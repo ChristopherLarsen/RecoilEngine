@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/TimeProfiler.h"
 #include "SMFReadMap.h"
 #include "SMFGroundDrawer.h"
 #include "SMFGroundTextures.h"
@@ -528,7 +529,7 @@ void CSMFGroundDrawer::SetupBigSquare(const DrawPass::e& drawPass, const int big
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (drawPass != DrawPass::Shadow) {
-		groundTextures->BindSquareTexture(bigSquareX, bigSquareY);
+		{ SCOPED_TIMER("Draw::World::Terrain::ROAM::Draw::Square::Bind"); groundTextures->BindSquareTexture(bigSquareX, bigSquareY); } // KT1 diag
 		smfRenderStates[RENDER_STATE_SEL]->SetSquareTexGen(bigSquareX, bigSquareY);
 
 		if (borderShader && borderShader->IsBound()) {
