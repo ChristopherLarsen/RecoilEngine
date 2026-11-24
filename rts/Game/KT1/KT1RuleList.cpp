@@ -10,6 +10,7 @@ namespace KT1 {
 	std::unique_ptr<Rule> MakeRibbons();  // UI/Ribbons: shot ribbons drawn by the engine (unsynced)
 	std::unique_ptr<Rule> MakeOwnPass();  // Rules/OwnPass: mov_own_pass walk and light-unit search (synced)
 	std::unique_ptr<Rule> MakeIconCull();  // UI/IconCull: engine icon passes skip icons that draw nothing (unsynced)
+	std::unique_ptr<Rule> MakeFarView();   // UI/FarView: far above the map, a baked map mesh instead of the full world pass (unsynced)
 
 	void AddAllRules(Registry& reg) {
 		reg.Add(MakeCensus());
@@ -17,5 +18,6 @@ namespace KT1 {
 		reg.Add(MakeRibbons());
 		reg.Add(MakeOwnPass());
 		reg.Add(MakeIconCull());
+		reg.Add(MakeFarView());
 	}
 }
