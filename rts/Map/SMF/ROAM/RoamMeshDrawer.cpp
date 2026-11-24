@@ -484,8 +484,8 @@ void CRoamMeshDrawer::DrawMesh(const DrawPass::e& drawPass)
 			if (!p.IsVisible(CCameraHandler::GetActiveCamera()))
 				continue;
 
-			p.SetSquareTexture(drawPass);
-			p.Draw();
+			{ SCOPED_TIMER("Draw::World::Terrain::ROAM::Draw::Square"); p.SetSquareTexture(drawPass); } // KT1 diag: FAR terrain cost split
+			{ SCOPED_TIMER("Draw::World::Terrain::ROAM::Draw::Mesh"); p.Draw(); } // KT1 diag
 		}
 	}
 }
