@@ -478,9 +478,11 @@ if (CMAKE_COMPILER_IS_GNUCXX)
 		check_and_add_flags(CMAKE_CXX_FLAGS "-fdiagnostics-color=auto")
 	endif (UNIX)
 
-	if (NOT MARCH_FLAG)
-		set(MARCH_FLAG "x86-64-v2") # supcom: owner's minimum CPU (2026-11-25), was "generic"
-	endif (NOT MARCH_FLAG)
+	if (NOT MARCH_FLAG AND NOT IS_ARM64_BUILD)
+		set(MARCH_FLAG "x86-64-v2") # supcom: owner's minimum CPU (2026-11-25), was "generic"; x86 only
+	elseif (NOT MARCH_FLAG)
+		set(MARCH_FLAG "generic")
+	endif ()
 
 	if (MARCH_FLAG STREQUAL "")
 		set(MARCH_FLAG "generic")
