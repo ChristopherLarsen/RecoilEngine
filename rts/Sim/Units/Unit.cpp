@@ -1587,6 +1587,7 @@ bool CUnit::ChangeTeam(int newteam, ChangeType type)
 	if (paletteIndex == static_cast<uint16_t>(oldteam))
 		paletteIndex = static_cast<uint16_t>(newteam);
 	allyteam = teamHandler.AllyTeam(newteam);
+	unitHandler.NeutralChanged(neutral, false);
 	neutral = false;
 
 	unitHandler.ChangeUnitTeam(this, oldteam, newteam);
@@ -1695,6 +1696,7 @@ void CUnit::ChangeTeamReset()
 void CUnit::SetNeutral(bool b) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// only intervene for units *becoming* neutral
+	unitHandler.NeutralChanged(neutral, b);
 	if (!(neutral = b))
 		return;
 
@@ -2479,6 +2481,7 @@ void CUnit::SlowUpdateCloak(bool stunCheck)
 		}
 	}
 
+	unitHandler.CloakedChanged(isCloaked, newCloak);
 	isCloaked = newCloak;
 }
 
@@ -2495,6 +2498,7 @@ bool CUnit::ScriptCloak()
 		return false;
 
 	wantCloak = true;
+	unitHandler.CloakedChanged(isCloaked, true);
 	isCloaked = true;
 
 	eventHandler.UnitCloaked(this);
@@ -2515,6 +2519,7 @@ bool CUnit::ScriptDecloak(const CSolidObject* object, const CWeapon* weapon)
 		return false;
 
 	// wantCloak = false;
+	unitHandler.CloakedChanged(isCloaked, false);
 	isCloaked = false;
 
 	eventHandler.UnitDecloaked(this);

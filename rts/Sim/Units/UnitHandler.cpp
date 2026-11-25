@@ -95,8 +95,19 @@ CUnit* CUnitHandler::NewUnit(const UnitDef* ud)
 
 
 
+void CUnitHandler::RecountFlagUnits() {
+	numNeutralUnits = 0;
+	numCloakedUnits = 0;
+	for (const CUnit* u: activeUnits) {
+		numNeutralUnits += int(u->IsNeutral());
+		numCloakedUnits += int(u->IsCloaked());
+	}
+	flagCountsValid = true;
+}
+
 void CUnitHandler::Init() {
 	RECOIL_DETAILED_TRACY_ZONE;
+	flagCountsValid = false;
 	GroundMoveSystem::Init();
 	GeneralMoveSystem::Init();
 	UnitTrapCheckSystem::Init();
@@ -306,6 +317,9 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 
 	teamHandler.Team(delUnitTeam)->RemoveUnit(delUnit, CTeam::RemoveDied);
 
+	NeutralChanged(delUnit->IsNeutral(), false);
+	CloakedChanged(delUnit->IsCloaked(), false);
+
 	if (activeSlowUpdateUnit > std::distance(activeUnits.begin(), it))
 		--activeSlowUpdateUnit;
 
@@ -472,6 +486,9 @@ void CUnitHandler::UpdatePreFrame()
 void CUnitHandler::Update()
 {
 	inUpdateCall = true;
+
+	if (!flagCountsValid)
+		RecountFlagUnits();
 
 	DeleteUnits();
 	UpdateUnitMoveTypes();

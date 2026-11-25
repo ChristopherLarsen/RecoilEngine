@@ -49,6 +49,13 @@ public:
 
 	float MaxUnitRadius() const { return maxUnitRadius; }
 
+	// simcut #8: exact counts of neutral and cloaked units (TraceRay skips its unit walk when both are 0)
+	int NumNeutralUnits() const { return numNeutralUnits; }
+	int NumCloakedUnits() const { return numCloakedUnits; }
+	void NeutralChanged(bool was, bool now) { numNeutralUnits += int(now) - int(was); }
+	void CloakedChanged(bool was, bool now) { numCloakedUnits += int(now) - int(was); }
+	void RecountFlagUnits();
+
 	/// Returns true if a unit of type unitID can be built, false otherwise
 	bool CanBuildUnit(const UnitDef* unitdef, int team) const;
 	bool GarbageCollectUnit(unsigned int id);
@@ -118,6 +125,11 @@ private:
 	float maxUnitRadius = 0.0f;
 
 	bool inUpdateCall = false;
+
+	// not serialized: rebuilt from the units at the first Update after Init or a load
+	int numNeutralUnits = 0;
+	int numCloakedUnits = 0;
+	bool flagCountsValid = false;
 };
 
 extern CUnitHandler unitHandler;
