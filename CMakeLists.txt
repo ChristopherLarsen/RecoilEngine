@@ -479,14 +479,19 @@ if (CMAKE_COMPILER_IS_GNUCXX)
 	endif (UNIX)
 
 	if (NOT MARCH_FLAG)
-		set(MARCH_FLAG "generic")
+		set(MARCH_FLAG "x86-64-v2") # supcom: owner's minimum CPU (2026-11-25), was "generic"
 	endif (NOT MARCH_FLAG)
 
 	if (MARCH_FLAG STREQUAL "")
 		set(MARCH_FLAG "generic")
 	endif (MARCH_FLAG STREQUAL "")
 
-	if (NOT MARCH_FLAG STREQUAL "generic")
+	if (NOT MARCH_FLAG STREQUAL "generic" AND MARCH_FLAG MATCHES "^x86-64-v[234]$")
+		# supcom (owner 2026-11-25: minimum CPU x86-64-v2; PERF-REVIEW-B R2-3): the x86-64 levels are -march values only
+		# (-mtune rejects them), and GCC's default -ffp-contract=fast would fuse a*b+c into FMA on v3+, which changes
+		# results against every other build and the arm64 Mac build. Contraction stays off at every level.
+		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=${MARCH_FLAG} -mtune=generic -ffp-contract=off")
+	elseif (NOT MARCH_FLAG STREQUAL "generic")
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=${MARCH_FLAG} -mtune=${MARCH_FLAG}") #march/mtune define SSE flags
 	elseif (IS_ARM64_BUILD)
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=armv8-a+simd ${FP_CONTRACT_FLAG}")
