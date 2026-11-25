@@ -8,6 +8,7 @@
 #include "Sim/Misc/YardmapStatusEffectsMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/Misc/SupComQueryStamp.h" // supcom: per-thread query stamps (PERF-REVIEW-C C-1)
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Objects/SolidObject.h"
@@ -212,10 +213,10 @@ CMoveMath::BlockType CMoveMath::IsBlockedNoSpeedModCheckDiff(const MoveDef& move
 			for (size_t i = 0, n = cell.size(); i < n; i++) {
 				CSolidObject* collidee = cell[i];
 
-				if (collidee->mtTempNum[thread] == tempNum)
+				if (SupComQueryStamp::Solid(thread, collidee) == tempNum)
 					continue;
 
-				collidee->mtTempNum[thread] = tempNum;
+				SupComQueryStamp::Solid(thread, collidee) = tempNum;
 
 				if (((ret |= ObjectBlockType(collidee, &colliderInfo)) & BLOCK_STRUCTURE) == 0)
 					continue;
@@ -398,10 +399,10 @@ CMoveMath::BlockType CMoveMath::RangeIsBlockedMt(int xmin, int xmax, int zmin, i
 			for (size_t i = 0, n = cell.size(); i < n; i++) {
 				CSolidObject* collidee = cell[i];
 
-				if (collidee->mtTempNum[thread] == tempNum)
+				if (SupComQueryStamp::Solid(thread, collidee) == tempNum)
 					continue;
 
-				collidee->mtTempNum[thread] = tempNum;
+				SupComQueryStamp::Solid(thread, collidee) = tempNum;
 
 				if (((ret |= ObjectBlockType(collidee, collider)) & BLOCK_STRUCTURE) == 0)
 					continue;

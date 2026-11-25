@@ -18,6 +18,7 @@
 	#include "Sim/Projectiles/Projectile.h"
 	#include "Sim/Units/Unit.h"
 	#include "Sim/Weapons/PlasmaRepulser.h"
+	#include "SupComQueryStamp.h" // supcom: per-thread query stamps (PERF-REVIEW-C C-1)
 #endif
 
 #include "System/Misc/TracyDefs.h"
@@ -102,6 +103,7 @@ void CQuadField::Init(int2 mapDims, int quadSize)
 	}
 
 	CountTeamUnits();
+	SupComQueryStamp::Init(); // supcom: per-thread query stamps (PERF-REVIEW-C C-1)
 #endif
 }
 
@@ -712,10 +714,10 @@ void CQuadField::GetUnits(QuadFieldQuery& qfq, const float3& pos, float radius)
 
 	for (const int qi: *qfQuery.quads) {
 		for (CUnit* u: baseQuads[qi].units) {
-			if (u->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Unit(curThread, u->id) == tempNum)
 				continue;
 
-			u->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Unit(curThread, u->id) = tempNum;
 			qfq.units->push_back(u);
 		}
 	}
@@ -735,10 +737,10 @@ void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& pos, float rad
 
 	for (const int qi: *qfQuery.quads) {
 		for (CUnit* u: baseQuads[qi].units) {
-			if (u->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Unit(curThread, u->id) == tempNum)
 				continue;
 
-			u->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Unit(curThread, u->id) = tempNum;
 
 			const float totRad       = radius + u->radius;
 			const float totRadSq     = totRad * totRad;
@@ -769,10 +771,10 @@ void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& mins, const fl
 	for (const int qi: *qfQuery.quads) {
 		for (CUnit* unit: baseQuads[qi].units) {
 
-			if (unit->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Unit(curThread, unit->id) == tempNum)
 				continue;
 
-			unit->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Unit(curThread, unit->id) = tempNum;
 
 			const float3& pos = unit->pos;
 			if (pos.x < mins.x || pos.x > maxs.x)
@@ -800,10 +802,10 @@ void CQuadField::GetFeaturesExact(QuadFieldQuery& qfq, const float3& pos, float 
 
 	for (const int qi: *qfQuery.quads) {
 		for (CFeature* f: baseQuads[qi].features) {
-			if (f->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Solid(curThread, f) == tempNum)
 				continue;
 
-			f->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Solid(curThread, f) = tempNum;
 
 			const float totRad       = radius + f->radius;
 			const float totRadSq     = totRad * totRad;
@@ -833,10 +835,10 @@ void CQuadField::GetFeaturesExact(QuadFieldQuery& qfq, const float3& mins, const
 
 	for (const int qi: *qfQuery.quads) {
 		for (CFeature* feature: baseQuads[qi].features) {
-			if (feature->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Solid(curThread, feature) == tempNum)
 				continue;
 
-			feature->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Solid(curThread, feature) = tempNum;
 
 			const float3& pos = feature->pos;
 			if (pos.x < mins.x || pos.x > maxs.x)
@@ -926,10 +928,10 @@ void CQuadField::GetSolidsExact(
 
 	for (const int qi: *qfQuery.quads) {
 		for (CUnit* u: baseQuads[qi].units) {
-			if (u->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Unit(curThread, u->id) == tempNum)
 				continue;
 
-			u->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Unit(curThread, u->id) = tempNum;
 
 			if (!u->HasPhysicalStateBit(physicalStateBits))
 				continue;
@@ -942,10 +944,10 @@ void CQuadField::GetSolidsExact(
 		}
 
 		for (CFeature* f: baseQuads[qi].features) {
-			if (f->mtTempNum[curThread] == tempNum)
+			if (SupComQueryStamp::Solid(curThread, f) == tempNum)
 				continue;
 
-			f->mtTempNum[curThread] = tempNum;
+			SupComQueryStamp::Solid(curThread, f) = tempNum;
 
 			if (!f->HasPhysicalStateBit(physicalStateBits))
 				continue;

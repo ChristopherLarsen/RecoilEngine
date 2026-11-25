@@ -164,7 +164,7 @@ void GroundMoveSystem::Update() {
         // TODO: the vars are synced and that's what is stopping this being MT'ed.
         // Need an alternative method to support sync values that doesn't stop MT.
         // Same for change heading above as well.
-        SCOPED_TIMER("Sim::Unit::MoveType::5::Update");
+        SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround"); // supcom: own name (PERF-REVIEW-C §4)
         auto view = Sim::registry.view<GroundMoveType>();
         view.each([&view](GroundMoveType& unitId){
             CUnit* unit = unitHandler.GetUnit(unitId.value);

@@ -6,6 +6,7 @@
 
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/Misc/SupComQueryStamp.h" // supcom: per-thread query stamps (PERF-REVIEW-C C-1)
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Objects/SolidObject.h"
 #include "System/Config/ConfigHandler.h"
@@ -64,10 +65,10 @@ static CMoveMath::BlockType FastDiff(const MoveDef& moveDef, int2 prevSqr, int2 
 			for (size_t i = 0, n = cell.size(); i < n; i++) {
 				CSolidObject* collidee = cell[i];
 
-				if (collidee->mtTempNum[thread] == tempNum)
+				if (SupComQueryStamp::Solid(thread, collidee) == tempNum)
 					continue;
 
-				collidee->mtTempNum[thread] = tempNum;
+				SupComQueryStamp::Solid(thread, collidee) = tempNum;
 
 				if (((ret |= CMoveMath::ObjectBlockType(collidee, &*colliderInfo)) & CMoveMath::BLOCK_STRUCTURE) == 0)
 					continue;
