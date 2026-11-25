@@ -5,6 +5,7 @@
 #include "Unit.h"
 #include "Game/SupComSelect.h" // supcom
 #include "UnitHandler.h"
+#include "SupComCarriers.h" // supcom
 #include "UnitDefHandler.h"
 #include "UnitLoader.h"
 #include "UnitMemPool.h"
@@ -411,6 +412,7 @@ void CUnit::PostInit(const CUnit* builder)
 void CUnit::PostLoad()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SupComCarriers::Stale(); // supcom: rebuild the carrier list after a load (PERF-REVIEW-C C-3)
 	UpdateRenderParams();
 	eventHandler.RenderUnitPreCreated(this);
 	eventHandler.RenderUnitCreated(this, isCloaked);
@@ -850,6 +852,7 @@ void CUnit::ReleaseTransportees(CUnit* attacker, bool selfDestruct, bool reclaim
 	}
 
 	transportedUnits.clear();
+	SupComCarriers::Changed(this); // supcom: carrier list (PERF-REVIEW-C C-3)
 }
 
 void CUnit::TransporteeKilled(const CObject* o)
@@ -870,6 +873,7 @@ void CUnit::TransporteeKilled(const CObject* o)
 
 	*iter = transportedUnits.back();
 	transportedUnits.pop_back();
+	SupComCarriers::Changed(this); // supcom: carrier list (PERF-REVIEW-C C-3)
 }
 
 void CUnit::UpdateResources()
@@ -2647,6 +2651,7 @@ bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 	SetMass(mass + unit->mass);
 
 	transportedUnits.push_back(tu);
+	SupComCarriers::Changed(this); // supcom: carrier list (PERF-REVIEW-C C-3)
 
 	unit->moveType->StopMoving(true, true);
 	unit->CalculateTerrainType();
@@ -2694,6 +2699,7 @@ bool CUnit::DetachUnitCore(CUnit* unit)
 
 		tu = transportedUnits.back();
 		transportedUnits.pop_back();
+		SupComCarriers::Changed(this); // supcom: carrier list (PERF-REVIEW-C C-3)
 
 		unit->UpdateVoidState(false);
 		unit->CalculateTerrainType();
