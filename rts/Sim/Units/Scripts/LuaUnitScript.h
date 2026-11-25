@@ -36,6 +36,17 @@ private:
 	// used to enforce SetDeathScriptFinished can only be used inside Killed
 	bool inKilled = false;
 
+	// simcut #12: opt-in cache of QueryWeapon / AimFromWeapon results, per Lua weapon number
+	// (Spring.UnitScript.SetFixedWeaponPieces). Not serialized: after a load the callins run again.
+	struct FixedPieceCache {
+		std::vector<uint8_t> fixed;  // [luaWeaponNum] != 0: the script declared this weapon's piece fixed
+		std::vector<int> piece;      // [luaWeaponNum]: cached piece, or NOT_CACHED
+		static constexpr int NOT_CACHED = -0x7fffffff;
+	};
+	FixedPieceCache fixedQuery;
+	FixedPieceCache fixedAimFrom;
+	int CachedQueryCallIn(FixedPieceCache& c, int fn, int luaWeaponNum);
+
 public:
 	// for creg use only
 	CLuaUnitScript() : CUnitScript(nullptr) {}
@@ -187,6 +198,7 @@ private:
 
 	// Lua COB function to work around lack of working CBCobThreadFinish
 	static int SetDeathScriptFinished(lua_State* L);
+	static int SetFixedWeaponPieces(lua_State* L);
 
 	static int GetPieceTranslation(lua_State* L); // matches Move
 	static int GetPieceRotation(lua_State* L);    // matches Turn

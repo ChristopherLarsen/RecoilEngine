@@ -35,6 +35,8 @@ CR_REG_METADATA(CLuaUnitScript, (
 	CR_MEMBER(scriptIndex),
 	CR_MEMBER(scriptNames),
 	CR_IGNORED(inKilled),
+	CR_IGNORED(fixedQuery),
+	CR_IGNORED(fixedAimFrom),
 	CR_SERIALIZER(Serialize),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetUnit)
@@ -375,6 +377,8 @@ void CLuaUnitScript::UpdateCallIn(const std::string& fname, int ref)
 	}
 
 	switch (num) {
+		case LUAFN_QueryWeapon:   fixedQuery.piece.assign(fixedQuery.piece.size(), FixedPieceCache::NOT_CACHED); break;
+		case LUAFN_AimFromWeapon: fixedAimFrom.piece.assign(fixedAimFrom.piece.size(), FixedPieceCache::NOT_CACHED); break;
 		case LUAFN_SetSFXOccupy:  hasSetSFXOccupy  = (ref != LUA_NOREF); break;
 		case LUAFN_RockUnit:      hasRockUnit      = (ref != LUA_NOREF); break;
 		case LUAFN_StartBuilding: hasStartBuilding = (ref != LUA_NOREF); break;
@@ -847,10 +851,21 @@ int CLuaUnitScript::QueryBuildInfo()
 }
 
 
+int CLuaUnitScript::CachedQueryCallIn(FixedPieceCache& c, int fn, int luaWeaponNum)
+{
+	if (luaWeaponNum < 0 || luaWeaponNum >= int(c.fixed.size()) || c.fixed[luaWeaponNum] == 0)
+		return RunQueryCallIn(fn, luaWeaponNum);
+
+	int& p = c.piece[luaWeaponNum];
+	if (p == FixedPieceCache::NOT_CACHED)
+		p = RunQueryCallIn(fn, luaWeaponNum);
+	return p;
+}
+
 int CLuaUnitScript::QueryWeapon(int weaponNum)
 {
 	ZoneScoped;
-	return RunQueryCallIn(LUAFN_QueryWeapon, weaponNum + LUA_WEAPON_BASE_INDEX);
+	return CachedQueryCallIn(fixedQuery, LUAFN_QueryWeapon, weaponNum + LUA_WEAPON_BASE_INDEX);
 }
 
 
@@ -871,7 +886,7 @@ void  CLuaUnitScript::AimShieldWeapon(CPlasmaRepulser* weapon)
 int CLuaUnitScript::AimFromWeapon(int weaponNum)
 {
 	ZoneScoped;
-	return RunQueryCallIn(LUAFN_AimFromWeapon, weaponNum + LUA_WEAPON_BASE_INDEX);
+	return CachedQueryCallIn(fixedAimFrom, LUAFN_AimFromWeapon, weaponNum + LUA_WEAPON_BASE_INDEX);
 }
 
 
@@ -1076,6 +1091,7 @@ bool CLuaUnitScript::PushEntries(lua_State* L)
 	REGISTER_LUA_CFUNC(WaitForScale);
 
 	REGISTER_LUA_CFUNC(SetDeathScriptFinished);
+	REGISTER_LUA_CFUNC(SetFixedWeaponPieces);
 
 	REGISTER_LUA_CFUNC(GetPieceTranslation);
 	REGISTER_LUA_CFUNC(GetPieceRotation);
@@ -1884,6 +1900,46 @@ int CLuaUnitScript::SetDeathScriptFinished(lua_State* L)
 		luaL_error(L, "%s(): not a Lua unit script or 'Killed' not called", __func__);
 
 	activeUnit->KilledScriptFinished(luaL_optint(L, 1, -1));
+	return 0;
+}
+
+/*** Declare that the active unit script's QueryWeapon / AimFromWeapon return a fixed piece, so the engine
+ * calls each at most once per weapon and reuses the answer (simcut #12). Only for scripts whose answer never
+ * changes (a script that cycles muzzles must leave that weapon out). Replacing the callin drops the cache.
+ *
+ * @function UnitScriptTable.SetFixedWeaponPieces
+ * @param aimFrom boolean|table true: every weapon; a table: {[weaponNum] = true, ...}; nil/false: none
+ * @param query boolean|table the same for QueryWeapon
+ */
+int CLuaUnitScript::SetFixedWeaponPieces(lua_State* L)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	if (activeUnit == nullptr || activeScript == nullptr)
+		return 0;
+
+	CLuaUnitScript* script = dynamic_cast<CLuaUnitScript*>(activeScript);
+	if (script == nullptr)
+		luaL_error(L, "%s(): not a Lua unit script", __func__);
+
+	const int numSlots = int(activeUnit->weapons.size()) + LUA_WEAPON_BASE_INDEX;
+	const auto Parse = [&](int arg, FixedPieceCache& c) {
+		c.fixed.assign(numSlots, 0);
+		c.piece.assign(numSlots, FixedPieceCache::NOT_CACHED);
+		if (lua_isboolean(L, arg)) {
+			if (lua_toboolean(L, arg))
+				std::fill(c.fixed.begin() + LUA_WEAPON_BASE_INDEX, c.fixed.end(), 1);
+			return;
+		}
+		if (!lua_istable(L, arg))
+			return;
+		for (int w = LUA_WEAPON_BASE_INDEX; w < numSlots; w++) {
+			lua_rawgeti(L, arg, w);
+			c.fixed[w] = uint8_t(lua_toboolean(L, -1) != 0);
+			lua_pop(L, 1);
+		}
+	};
+	Parse(1, script->fixedAimFrom);
+	Parse(2, script->fixedQuery);
 	return 0;
 }
 
