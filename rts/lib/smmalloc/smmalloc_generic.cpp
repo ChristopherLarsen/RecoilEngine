@@ -21,6 +21,7 @@
 // 	THE SOFTWARE.
 #include "smmalloc.h"
 #include <stdlib.h>
+#include <new> // supcom: the fallback goes through the global operator new/delete (mimalloc when USE_MIMALLOC)
 
 struct Header
 {
@@ -50,7 +51,8 @@ void* sm::GenericAllocator::Alloc(sm::GenericAllocator::TInstance instance, size
     void* p;
     void** p2;
     size_t offset = alignment - 1 + sizeof(Header);
-    if ((p = (void*)std::malloc(bytesCount + offset)) == NULL)
+    // supcom (PERF-REVIEW-B R4-5): was std::malloc, the C runtime heap; the engine replaces operator new with mimalloc
+    if ((p = ::operator new(bytesCount + offset, std::nothrow)) == NULL)
     {
         return NULL;
     }
@@ -70,7 +72,7 @@ void sm::GenericAllocator::Free(sm::GenericAllocator::TInstance instance, void* 
         return;
     }
     Header* h = reinterpret_cast<Header*>(reinterpret_cast<char*>(p) - sizeof(Header));
-    std::free(h->p);
+    ::operator delete(h->p); // supcom: pairs with the operator new above (was std::free)
 }
 
 void* sm::GenericAllocator::Realloc(sm::GenericAllocator::TInstance instance, void* p, size_t bytesCount, size_t alignment)
