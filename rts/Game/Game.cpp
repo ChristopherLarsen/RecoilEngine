@@ -241,6 +241,8 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 
 	, saveFileHandler(saveFile)
 {
+	KT1::Registry::Reset(); // KT1 hook: registry (a fresh rule set per game: the registry is a process static)
+
 	game = this;
 
 	memset(gameID, 0, sizeof(gameID));

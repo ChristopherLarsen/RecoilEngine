@@ -17,6 +17,7 @@
 //             are compared with the icon handler's (a few hundred string compares); a changed one is checked again.
 // Determinism: draw only.
 
+#include "Lua/LuaHandle.h"
 #include "KT1IconCull.h"
 
 #include <memory>
@@ -67,6 +68,7 @@ namespace IconCull {
 		IconCullRule() : KT1::Rule({"IconCull", 1, false, "(engine icon pass, unculled)", true}) {}
 
 		void LoadConfig(const LuaTable& cfg) override { alphaMax = cfg.GetInt("alpha_max", 0); }
+		~IconCullRule() override { active = false; empty.clear(); skipped = 0; }   // Registry::Reset: no state from a last game
 		void Start() override { active = true; }
 
 		void DrawWorld() override {           // once per drawn frame, before Draw::Screen: refresh changed icons, reset the counter
@@ -82,6 +84,7 @@ namespace IconCull {
 
 	private:
 		static int LStats(lua_State* L) {
+			if (CLuaHandle::GetHandleSynced(L)) return 0;   // a draw-side value: never to synced Lua
 			lua_newtable(L);
 			LuaPushNamedNumber(L, "emptyIcons", (lua_Number)emptyCount);
 			LuaPushNamedNumber(L, "checkedIcons", (lua_Number)checkedCount);

@@ -187,7 +187,13 @@ private:
 	static int LGet(lua_State* L) {
 		Fuel* r = Self();
 		const int id = luaL_checkint(L, 1);
-		if (r == nullptr || !r->Enabled() || !r->Tracked(id)) return 0;
+		if (r == nullptr || !r->Enabled()) return 0;
+		if (CLuaHandle::GetHandleSynced(L)) {
+			if (!r->Tracked(id)) return 0;   // synced: may start tracking the unit (full)
+		} else {
+			const CUnit* u = unitHandler.GetUnit(id);   // unsynced: read only, never start tracking (synced state)
+			if (u == nullptr || id < 0 || id >= (int)r->owner.size() || r->owner[id] != u) return 0;
+		}
 		lua_pushnumber(L, r->fuel[id]);
 		return 1;
 	}

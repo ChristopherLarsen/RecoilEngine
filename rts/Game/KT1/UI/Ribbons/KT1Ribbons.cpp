@@ -30,6 +30,7 @@
 // Draw:       one pool per (texture, base); a ring of segment instances on the GPU (only written slots are uploaded) and a head
 //             buffer rewritten each drawn frame; one instanced draw per buffer, the follower's GLSL (cfx_ribbons_gl4.lua RIBBON_VS/FS).
 
+#include "Lua/LuaHandle.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -613,7 +614,7 @@ private:
 	static Ribbons* Self() { return static_cast<Ribbons*>(Registry::Get().Find("Ribbons")); }
 	static int LStats(lua_State* L) {
 		const Ribbons* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->Enabled() || CLuaHandle::GetHandleSynced(L)) return 0;   // draw-side values: never to synced Lua
 		int segs = 0;
 		for (const auto& p : r->pools) segs += p->used;
 		lua_newtable(L);
@@ -634,7 +635,7 @@ private:
 	}
 	static int LSetLimits(lua_State* L) {
 		Ribbons* r = Self();
-		if (r == nullptr || !lua_istable(L, 1)) return 0;
+		if (r == nullptr || !lua_istable(L, 1) || CLuaHandle::GetHandleSynced(L)) return 0;
 		lua_getfield(L, 1, "limiting"); if (!lua_isnil(L, -1)) r->limiting = lua_toboolean(L, -1); lua_pop(L, 1);
 		lua_getfield(L, 1, "extrasMax"); if (lua_isnumber(L, -1)) { r->extrasNow = lua_tointeger(L, -1); r->lockHeavy = true; } lua_pop(L, 1);
 		lua_getfield(L, 1, "lifeMax"); if (lua_isnumber(L, -1)) { r->lifeMaxNow = lua_tointeger(L, -1); r->lockHeavy = true; } lua_pop(L, 1);
@@ -648,7 +649,7 @@ private:
 	// the frame and draw time, its life; for look checks (RIB-LOOK). Nil when none draws.
 	static int LDebug(lua_State* L) {
 		const Ribbons* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->Enabled() || CLuaHandle::GetHandleSynced(L)) return 0;
 		int best = -1;
 		for (const auto& kv : r->live) if (kv.second.drawing && (best < 0 || kv.first < best)) best = kv.first;
 		if (best < 0) return 0;
@@ -672,7 +673,7 @@ private:
 	}
 	static int LConfig(lua_State* L) {
 		const Ribbons* r = Self();
-		if (r == nullptr) return 0;
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L)) return 0;
 		lua_newtable(L);
 		LuaPushNamedNumber(L, "setting", r->setting);
 		LuaPushNamedNumber(L, "scale", r->scale);

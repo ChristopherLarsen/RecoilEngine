@@ -43,6 +43,14 @@ Registry& Registry::Get() {
 	return reg;
 }
 
+void Registry::Reset() {
+	Registry& reg = Get();
+	reg.rules.clear();   // each rule's destructor drops its own statics (IconCull)
+	reg.built = true;
+	reg.inited = reg.started = false;
+	AddAllRules(reg);
+}
+
 Rule* Registry::Find(const char* name) const {
 	if (name == nullptr) return nullptr;
 	const std::string k = Lower(name);

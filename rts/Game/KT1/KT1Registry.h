@@ -21,6 +21,8 @@ namespace KT1 {
 		static void DrawWorld(bool drawAboveWater);
 		// KT1 hook: registry (LuaSyncedRead::PushEntries): Spring.KT1 = { Rules, IsActive, <Name> = {...} }.
 		static void PushLua(lua_State* L);
+		// KT1 hook: registry (CGame::CGame): drop every rule and its state; the next Get() builds them anew for this game.
+		static void Reset();
 
 		Rule* Find(const char* name) const;         // by name, case-insensitive; nullptr when there is none
 		const std::vector<std::unique_ptr<Rule>>& All() const { return rules; }
