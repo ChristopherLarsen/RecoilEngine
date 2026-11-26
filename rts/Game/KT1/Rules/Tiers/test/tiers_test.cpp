@@ -34,6 +34,14 @@ static bool Has(const std::vector<int>& v, int f) { for (int x : v) if (x == f) 
 static bool AllFrom(const std::vector<int>& v, int from, int to) { for (int f = from; f <= to; ++f) if (!Has(v, f)) return false; return true; }
 
 int main() {
+	{   // grid every 2nd frame (rate-tiers 2026-11-26): rebuild on even frames; far reused only on odd frames for an unchanged unit
+		CHECK(GridRebuild(0) && !GridRebuild(1) && GridRebuild(2) && !GridRebuild(301), "grid rebuild phase: even frames");
+		CHECK(FarReusable(3, 2, false), "odd frame, unchanged, decided last frame: reuse");
+		CHECK(!FarReusable(4, 3, false), "even frame (grid rebuilt): decide again");
+		CHECK(!FarReusable(3, 2, true), "changed unit: decide again");
+		CHECK(!FarReusable(3, 1, false), "not decided last frame: decide again");
+	}
+
 	const int U = 4, P = 6;
 
 	// periods

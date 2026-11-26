@@ -76,6 +76,8 @@ struct Snap {
 	short heading = 0;
 	float health = 0.0f, build = 0.0f, capture = 0.0f;
 	int team = -1;
+	bool far = false;
+	int farFrame = -2;   // the frame far was last decided (TiersCore::FarReusable)
 };
 
 class TiersRule : public Rule {
@@ -107,9 +109,11 @@ public:
 			for (int b = 0; b < nAlly && b < 64; ++b)
 				if (!teamHandler.Ally(a, b)) enemyMask[a] |= (1ull << b);
 
-		grid.Clear();
-		for (const CUnit* u : units)
-			if (!u->isDead) grid.Add(u->pos.x, u->pos.z, u->allyteam);
+		if (TiersCore::GridRebuild(frame)) {   // even frames only (TiersCore::GRID_EVERY)
+			grid.Clear();
+			for (const CUnit* u : units)
+				if (!u->isDead) grid.Add(u->pos.x, u->pos.z, u->allyteam);
+		}
 
 		const int next = frame;   // the rule runs before the unit update of the same frame
 		nAsleep = nIdleNear = 0;
@@ -121,13 +125,20 @@ public:
 			TiersCore::Facts f;
 			f.changed = (s.unit != u || s.pos != u->pos || s.heading != u->heading || s.health != u->health
 				|| s.build != u->buildProgress || s.capture != u->captureProgress || s.team != u->team);
+			if (s.unit != u) s.farFrame = -2;
 			s.unit = u; s.pos = u->pos; s.heading = u->heading; s.health = u->health;
 			s.build = u->buildProgress; s.capture = u->captureProgress; s.team = u->team;
 
 			f.idle = !f.changed && Idle(u);   // a changed unit never sleeps (Decide); Idle() only feeds the unchanged ones
 			if (f.idle) {
-				const float reach = std::max(u->maxRange, u->unitDef->losRadius) + marginElmos;
-				f.far = (nAlly <= 64) && !grid.EnemyWithin(u->pos.x, u->pos.z, reach, enemyMask[u->allyteam]);
+				if (TiersCore::FarReusable(frame, s.farFrame, f.changed)) {
+					f.far = s.far;   // same grid, same position: the same answer
+				} else {
+					const float reach = std::max(u->maxRange, u->unitDef->losRadius) + marginElmos;
+					f.far = (nAlly <= 64) && !grid.EnemyWithin(u->pos.x, u->pos.z, reach, enemyMask[u->allyteam]);
+				}
+				s.far = f.far;
+				s.farFrame = frame;
 				nIdleNear += !f.far;
 			}
 			const bool sleep = TiersCore::Decide(f, next, id, period);

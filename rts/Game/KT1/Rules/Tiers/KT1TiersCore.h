@@ -32,6 +32,15 @@ namespace TiersCore {
 		return f.idle && !f.changed && f.far && !Visit(nextFrame, id, period);
 	}
 
+	// the occupancy grid is rebuilt on even frames only (fixed phase: deterministic); R7 allows a far test one rebuild stale
+	// (the 80-elmo margin covers a frame of the fastest unit's motion; rate-tiers, 2026-11-26)
+	constexpr int GRID_EVERY = 2;
+	inline bool GridRebuild(int frame) { return frame % GRID_EVERY == 0; }
+	// a unit's far answer from the previous frame still holds when the grid was not rebuilt and the unit did not change
+	inline bool FarReusable(int frame, int farFrame, bool changed) {
+		return !changed && !GridRebuild(frame) && farFrame == frame - 1;
+	}
+
 	// live state read at each hook during the frame (promotion at once)
 	struct Live {
 		bool queueEmpty = true, beingBuilt = false, transported = false, carrying = false, stunned = false;
