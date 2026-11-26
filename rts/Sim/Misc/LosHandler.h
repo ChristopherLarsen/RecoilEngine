@@ -132,6 +132,8 @@ public:
 	void UpdateHeightMapSynced(SRectangle rect);
 	void RemoveUnit(CUnit* unit, bool delayed = false);
 	void UpdateUnit(CUnit* unit, bool ignore = false);
+	// simcut #14: true when UpdateUnit(unit, false) would change nothing (read-only, safe to run in parallel)
+	bool UpdateUnitIsNoop(const CUnit* unit) const;
 
 private:
 	//void PostLoad();

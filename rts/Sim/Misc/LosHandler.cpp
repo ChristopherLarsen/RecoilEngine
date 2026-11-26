@@ -164,6 +164,40 @@ float ILosType::GetHeight(const CUnit* unit) const
 }
 
 
+bool ILosType::UpdateUnitIsNoop(const CUnit* unit) const
+{
+	// mirrors every early return of UpdateUnit below that leaves all state untouched
+	if (unit->isDead || unit->beingBuilt)
+		return true;
+
+	const SLosInstance* uli = unit->los[type];
+
+	const bool sightOnly = (type == LOS_TYPE_LOS) || (type == LOS_TYPE_AIRLOS);
+	const bool noSensors = (!unit->activated || unit->IsStunned());
+	if (!sightOnly && noSensors)
+		return (uli == nullptr); // RemoveUnit does nothing without an instance
+
+	if (sightOnly && losHandler->GetGlobalLOS(unit->allyteam))
+		return true;
+
+	const float radius = GetRadius(unit);
+	if (radius <= 0.0f)
+		return (uli == nullptr);
+
+	if (uli == nullptr)
+		return false;
+
+	int allyteam = unit->allyteam;
+	if (type == LOS_TYPE_JAMMER || type == LOS_TYPE_SONAR_JAMMER)
+		allyteam *= modInfo.separateJammers;
+
+	return ((uli->basePos    == PosToSquare(unit->midPos))
+	     && (uli->baseHeight == GetHeight(unit))
+	     && (uli->radius     == radius)
+	     && (uli->allyteam   == allyteam));
+}
+
+
 inline void ILosType::UpdateUnit(CUnit* unit, bool ignore)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -834,6 +868,28 @@ void CLosHandler::Update()
 	const size_t maxUnitIndex = minUnitIndex + losBatchSize + (activeUnits.size() % losBatchRate) * (losBatchMult == (losBatchRate - 1));
 	#endif
 
+	#if (USE_STAGGERED_UPDATES == 0)
+	// simcut #14: the read-only part of UpdateUnit split over units (all types at once), serial when the loop is tiny
+	static_assert(ILosType::LOS_TYPE_COUNT <= 8, "losNoopMask holds one bit per LOS type");
+	static std::vector<uint8_t> losNoopMask;
+	losNoopMask.resize(activeUnits.size());
+	{
+		ZoneScopedN("Sim::Los::NoopPrePass");
+		const auto prePass = [&](const int n) {
+			uint8_t m = 0;
+			for (size_t t = 0; t < losTypes.size(); t++)
+				m |= uint8_t(losTypes[t]->UpdateUnitIsNoop(activeUnits[n]) << t);
+			losNoopMask[n] = m;
+		};
+		if (activeUnits.size() >= 256) {
+			for_mt(0, activeUnits.size(), prePass);
+		} else {
+			for (size_t n = 0; n < activeUnits.size(); n++)
+				prePass(n);
+		}
+	}
+	#endif
+
 	for_mt(0, losTypes.size(), [&](const int idx) {
 		ILosType* lt = losTypes[idx];
 
@@ -843,11 +899,14 @@ void CLosHandler::Update()
 			lt->UpdateUnit(activeUnits[n], n < minUnitIndex || n >= maxUnitIndex);
 		}
 		#else
-		// all at once
+		// all at once; units the pre-pass found unchanged are skipped (UpdateUnit is a no-op for them,
+		// so the order of every state change is the same as walking all units)
 		{
 			ZoneScopedN("Sim::Los::UpdateLosTypeMT");
-			for (CUnit* u : activeUnits) {
-				lt->UpdateUnit(u, false);
+			const uint8_t bit = uint8_t(1u << idx);
+			for (size_t n = 0; n < activeUnits.size(); n++) {
+				if ((losNoopMask[n] & bit) == 0)
+					lt->UpdateUnit(activeUnits[n], false);
 			}
 		}
 		#endif

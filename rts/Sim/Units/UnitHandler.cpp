@@ -431,9 +431,16 @@ void CUnitHandler::SlowUpdateUnits()
 	// They dont have much of an effect if updated late-ish.
 	{
 		ZoneScopedN("Sim::Unit::SlowUpdateMT");
-		for_mt(0, updateBoundingVolumeList.size(), [](int i) {
+		// simcut #14: per-unit and order-free; skip the task fan-out for tiny lists
+		const auto bvUpdate = [](int i) {
 			updateBoundingVolumeList[i]->localModel.UpdateBoundingVolume();
-		});
+		};
+		if (updateBoundingVolumeList.size() >= 32) {
+			for_mt(0, updateBoundingVolumeList.size(), bvUpdate);
+		} else {
+			for (int i = 0; i < int(updateBoundingVolumeList.size()); i++)
+				bvUpdate(i);
+		}
 	}
 }
 
