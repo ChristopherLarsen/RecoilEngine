@@ -66,10 +66,16 @@ void SupComUnitPass::Update()
 	const int f = gs->frameNum;
 	if (eventFrame != f) { events.clear(); eventFrame = f; }
 
-	std::vector<Step*> live;
-	for (Step& s: Steps()) {
-		if (On(s))
-			live.push_back(&s);
+	// supcom (PERF-REVIEW-C C-11): built once, not allocated every frame; On() caches each step's mod option for the
+	// process already, so the list cannot change after the first frame
+	static std::vector<Step*> live;
+	static bool liveBuilt = false;
+	if (!liveBuilt) {
+		liveBuilt = true;
+		for (Step& s: Steps()) {
+			if (On(s))
+				live.push_back(&s);
+		}
 	}
 	if (live.empty())
 		return;                    // the zero-cost path: no step on

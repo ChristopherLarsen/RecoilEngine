@@ -2,6 +2,7 @@
 
 // #undef NDEBUG
 
+#include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "GroundMoveSystem.h"
 #include "Sim/MoveTypes/SupComHalfRate.h"
 #include "Sim/MoveTypes/SupComAvoidSnapshot.h"
@@ -108,6 +109,7 @@ void GroundMoveSystem::Update() {
 			CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
 
+			if (KT1::Tiers::Asleep(unit)) return; // KT1 hook: Tiers
 			if (SupComHalfRate::SkipGround(unit)) return; // supcom: idle half rate (SupComHalfRate.h)
 			moveType->UpdatePreCollisions();
 
@@ -162,7 +164,7 @@ void GroundMoveSystem::Update() {
         // TODO: the vars are synced and that's what is stopping this being MT'ed.
         // Need an alternative method to support sync values that doesn't stop MT.
         // Same for change heading above as well.
-        SCOPED_TIMER("Sim::Unit::MoveType::5::Update");
+        SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround"); // supcom: own name (PERF-REVIEW-C §4)
         auto view = Sim::registry.view<GroundMoveType>();
         view.each([&view](GroundMoveType& unitId){
             CUnit* unit = unitHandler.GetUnit(unitId.value);

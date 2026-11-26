@@ -1,10 +1,12 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include <cassert>
 
 #include "UnitHandler.h"
 #include "SupComUnitStatic.h"
 #include "SupComUnitPass.h"
+#include "SupComCarriers.h" // supcom
 #include "Sim/MoveTypes/SupComGroundMoveType.h" // supcom
 #include "Unit.h"
 #include "UnitDefHandler.h"
@@ -38,6 +40,22 @@
 #include "System/Config/ConfigHandler.h"
 CONFIG(bool, UpdateWeaponVectorsMT).deprecated(true);
 CONFIG(bool, UpdateBoundingVolumeMT).deprecated(true);
+
+// supcom (PERF-REVIEW-C C-2, 2026-11-25): the serial unit loops spend most of their per-unit time waiting for the unit's
+// memory (a loop that only touches each unit costs about 54 ns a unit). Prefetch a few units ahead: no change to what
+// runs or in what order.
+namespace {
+	constexpr size_t PREFETCH_AHEAD = 8;
+	inline void PrefetchUnit(const std::vector<CUnit*>& v, size_t i, const void* field) {
+	#if defined(__GNUC__) || defined(__clang__)
+		if (i + PREFETCH_AHEAD < v.size()) {
+			const CUnit* u = v[i + PREFETCH_AHEAD];
+			__builtin_prefetch(u);
+			__builtin_prefetch(reinterpret_cast<const char*>(u) + (reinterpret_cast<const char*>(field) - reinterpret_cast<const char*>(v[i])));
+		}
+	#endif
+	}
+}
 
 
 CR_BIND(CUnitHandler, )
@@ -100,6 +118,7 @@ void CUnitHandler::Init() {
 	GroundMoveSystem::Init();
 	GeneralMoveSystem::Init();
 	UnitTrapCheckSystem::Init();
+	SupComCarriers::Stale(); // supcom: a new game rebuilds the carrier list (PERF-REVIEW-C C-3)
 
 	{
 		// set the global (runtime-constant) unit-limit as the sum
@@ -211,6 +230,7 @@ void CUnitHandler::InsertActiveUnit(CUnit* unit)
 	#else
 	activeUnits.push_back(unit);
 	#endif
+	SupComCarriers::Added(unit); // supcom: insertion order for the carrier walk (PERF-REVIEW-C C-3)
 
 	units[unit->id] = unit;
 }
@@ -256,8 +276,10 @@ bool CUnitHandler::GarbageCollectUnit(unsigned int id)
 void CUnitHandler::QueueDeleteUnits()
 {
 	ZoneScoped;
+	SCOPED_TIMER("Sim::Unit::QueueDelete"); // supcom: timer (PERF-REVIEW-C §4)
 	// gather up dead units
 	for (activeUpdateUnit = 0; activeUpdateUnit < activeUnits.size(); ++activeUpdateUnit) {
+		PrefetchUnit(activeUnits, activeUpdateUnit, &activeUnits[activeUpdateUnit]->deathScriptFinished); // supcom C-2
 		QueueDeleteUnit(activeUnits[activeUpdateUnit]);
 	}
 }
@@ -280,6 +302,7 @@ bool CUnitHandler::QueueDeleteUnit(CUnit* unit)
 void CUnitHandler::DeleteUnits()
 {
 	ZoneScopedC(tracy::Color::Goldenrod);
+	SCOPED_TIMER("Sim::Unit::QueueDelete"); // supcom: timer (PERF-REVIEW-C §4)
 	while (!unitsToBeRemoved.empty()) {
 		DeleteUnit(unitsToBeRemoved.back());
 		unitsToBeRemoved.pop_back();
@@ -320,6 +343,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 
 	entt::entity delUnitEntity = delUnit->entityReference;
 
+	SupComCarriers::Deleted(delUnit); // supcom (PERF-REVIEW-C C-3)
 	CSolidObject::SetDeletingRefID(delUnit->id);
 	unitMemPool.free(delUnit);
 	CSolidObject::SetDeletingRefID(-1);
@@ -340,7 +364,13 @@ void CUnitHandler::UpdateUnitMoveTypes()
 void CUnitHandler::UpdateUnitLosStates()
 {
 	ZoneScopedC(tracy::Color::Goldenrod);
-	for (CUnit* unit: activeUnits) {
+	SCOPED_TIMER("Sim::Unit::LosStates"); // supcom: timer (PERF-REVIEW-C §4)
+	// the count is fixed at the start, as the range-for this replaces: a unit created by an event during the loop is not
+	// visited (activeUnits is reserved to maxUnits, so its storage never moves)
+	const size_t count = activeUnits.size();
+	for (size_t i = 0; i < count; ++i) {
+		CUnit* unit = activeUnits[i];
+		PrefetchUnit(activeUnits, i, &unit->losStatus[0]); // supcom C-2
 		for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at) {
 			unit->UpdateLosStatus(at);
 		}
@@ -376,7 +406,7 @@ void CUnitHandler::SlowUpdateUnits()
 
 			unit->SanityCheck();
 			unit->SlowUpdate();
-			unit->SlowUpdateWeapons();
+			if (!KT1::Tiers::Asleep(unit)) unit->SlowUpdateWeapons(); // KT1 hook: Tiers
 			unit->SanityCheck();
 
 			if (!unit->isDead && unit->localModel.GetBoundariesNeedsRecalc())
@@ -401,6 +431,7 @@ void CUnitHandler::UpdateUnits()
 	const size_t activeUnitCount = activeUnits.size();
 	for (size_t i = 0; i < activeUnitCount; ++i) {
 		CUnit* unit = activeUnits[i];
+		PrefetchUnit(activeUnits, i, &unit->moveType); // supcom C-2
 
 		unit->SanityCheck();
 		unit->Update();
@@ -431,7 +462,7 @@ void CUnitHandler::UpdateUnits()
 			if (static_cast<size_t>(idx) < activeUnitCount)
 				physicalStateChanges[idx] = unit->UpdateState();
 
-			unit->UpdateWeaponVectors();
+			if (!KT1::Tiers::Asleep(unit)) unit->UpdateWeaponVectors(); // KT1 hook: Tiers
 		}, 1, 64);
 	}
 
@@ -449,6 +480,7 @@ void CUnitHandler::UpdateUnitWeapons()
 {
 	SCOPED_TIMER("Sim::Unit::Weapon");
 	for (activeUpdateUnit = 0; activeUpdateUnit < activeUnits.size(); ++activeUpdateUnit) {
+		PrefetchUnit(activeUnits, activeUpdateUnit, &activeUnits[activeUpdateUnit]->weapons); // supcom C-2
 		activeUnits[activeUpdateUnit]->UpdateWeapons();
 	}
 }
@@ -475,7 +507,10 @@ void CUnitHandler::Update()
 
 	DeleteUnits();
 	UpdateUnitMoveTypes();
-	CSupComGroundMoveType::FlushCoastPolls(); // supcom
+	{
+		SCOPED_TIMER("Sim::Unit::FlushCoastPolls"); // supcom: timer (PERF-REVIEW-C §4)
+		CSupComGroundMoveType::FlushCoastPolls(); // supcom
+	}
 	SupComUnitPass::Update(); // supcom: the unit pass (SupComUnitPass.h)
 	QueueDeleteUnits();
 	UpdateUnitLosStates();
@@ -491,7 +526,9 @@ void CUnitHandler::UpdatePostAnimation()
 	SCOPED_TIMER("Sim::Unit::UpdatePostAnimation");
 	inUpdateCall = true;
 
-	for (auto* unit : activeUnits) {
+	// supcom (PERF-REVIEW-C C-3): only the units that carry something, in activeUnits order (UpdateTransportees does
+	// nothing for the others; SupComCarriers.h)
+	for (auto* unit : SupComCarriers::InOrder(activeUnits)) {
 		unit->UpdateTransportees();
 	}
 
