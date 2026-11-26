@@ -218,9 +218,10 @@ float TraceRay(
 	const bool scanForEnemies  = ((traceFlags & Collision::NOENEMIES   ) == 0);
 	const bool scanForAllies   = ((traceFlags & Collision::NOFRIENDLIES) == 0);
 	const bool scanForFeatures = ((traceFlags & Collision::NOFEATURES  ) == 0);
-	const bool scanForNeutrals = ((traceFlags & Collision::NONEUTRALS  ) == 0);
+	// simcut #8: with no neutral (cloaked) unit alive the neutral (cloaked) test can never be true: dropping it is exact
+	const bool scanForNeutrals = ((traceFlags & Collision::NONEUTRALS  ) == 0) && (unitHandler.NumNeutralUnits() > 0);
 	const bool scanForGround   = ((traceFlags & Collision::NOGROUND    ) == 0);
-	const bool scanForCloaked  = ((traceFlags & Collision::NOCLOAKED   ) == 0);
+	const bool scanForCloaked  = ((traceFlags & Collision::NOCLOAKED   ) == 0) && (unitHandler.NumCloakedUnits() > 0);
 
 	const bool scanForAnyUnits = scanForEnemies || scanForAllies || scanForNeutrals || scanForCloaked;
 
@@ -544,7 +545,7 @@ bool TestCone(
 		return true;
 
 	const bool scanForAllies   = ((traceFlags & Collision::NOFRIENDLIES) == 0);
-	const bool scanForNeutrals = ((traceFlags & Collision::NONEUTRALS  ) == 0);
+	const bool scanForNeutrals = ((traceFlags & Collision::NONEUTRALS  ) == 0) && (unitHandler.NumNeutralUnits() > 0); // simcut #8
 	const bool scanForFeatures = ((traceFlags & Collision::NOFEATURES  ) == 0);
 
 	for (const int quadIdx: *qfQuery.quads) {
@@ -611,7 +612,7 @@ bool TestTrajectoryCone(
 		return true;
 
 	const bool scanForAllies   = ((traceFlags & Collision::NOFRIENDLIES) == 0);
-	const bool scanForNeutrals = ((traceFlags & Collision::NONEUTRALS  ) == 0);
+	const bool scanForNeutrals = ((traceFlags & Collision::NONEUTRALS  ) == 0) && (unitHandler.NumNeutralUnits() > 0); // simcut #8
 	const bool scanForFeatures = ((traceFlags & Collision::NOFEATURES  ) == 0);
 
 	for (const int quadIdx: *qfQuery.quads) {
