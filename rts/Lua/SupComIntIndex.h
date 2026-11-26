@@ -15,6 +15,10 @@ namespace SupComIntIndex {
 	void PutC(const char* kind, int a, int id, double x, double z, double r2, int stamp, double ce);
 	void FreeC(const char* kind, int a, int id);
 	bool SeesAny(const char* kind, const int* allyTeams, int n, double x, double z);
+	/// the same with the kind found once (FindKind; nullptr: covers nothing). A handle holds until Lua clears or re-creates kinds:
+	/// find it again at each pass (KT1 Intel Run)
+	const void* FindKind(const char* kind);
+	bool SeesAnyK(const void* kind, const int* allyTeams, int n, double x, double z);
 }
 
 #endif

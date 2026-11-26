@@ -38,6 +38,8 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -78,8 +80,9 @@ public:
 	}
 
 	void GameFrame(int frame) override {
-		const unsigned int maxU = unitHandler.MaxUnits();
+		const unsigned int maxU = unitHandler.MaxUnits();   // per-id tables sized to it
 		if (owner.size() < maxU) {
+			seenAt.resize(maxU, -2);
 			owner.resize(maxU, nullptr);
 			moveRead.resize(maxU, 0);
 			isOpen.resize(maxU, 0);
@@ -90,34 +93,56 @@ public:
 		float maxSize = 0.0f;
 		const int slot = frame % slice;
 
-		// pass 1: moving flags, heaviest mover per team, largest mover size
-		for (unsigned int id = 0; id < maxU; ++id) {
-			CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr) { owner[id] = nullptr; continue; }
-			if (owner[id] != u) { owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1; }
+		// pass 1: moving flags, heaviest mover per team, largest mover size. Over the active units (order free: maxima and per-id
+		// flags); a unit not present last frame starts over, as the id walk reset an empty slot (seenAt: the last frame present).
+		cand.clear();
+		movers.clear();
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
+			const unsigned int id = u->id;
+			if (owner[id] != u || seenAt[id] != frame - 1) { owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1; }
+			seenAt[id] = frame;
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
-			if ((int)(id % (unsigned)slice) == slot)
+			const bool onSlot = (int)(id % (unsigned)slice) == slot;
+			if (onSlot) {
 				moveRead[id] = (u->speed.w > idleSpeed) ? 1 : 0;
+				cand.push_back((int)id);
+			}
 			if (!moveRead[id]) continue;
 			movingAt[id] = frame;
+			movers.push_back((int)id);
 			const int t = u->team;
 			if (t >= 0 && t < nt && mass[d] > heaviest[t]) heaviest[t] = mass[d];
 			maxSize = std::max(maxSize, size[d]);
 		}
 
-		// pass 2: standing light units on their slice frame look for a heavier moving unit of their team
+		// mover presence per team on a coarse grid (cell >= the search radius): no mover of the light's team in the 3x3 cells
+		// around it -> the quad query could find none (exact: the query's own circle lies inside those cells)
 		const float radius = maxSize + ahead + margin;
-		for (unsigned int id = 0; id < maxU; ++id) {
+		const bool gate = nt <= 64 && radius > 0.0f;
+		if (gate) {
+			gcell = std::max(radius, 64.0f);
+			gnx = std::max(1, (int)std::ceil(mapDims.mapx * SQUARE_SIZE / gcell) + 2);
+			gnz = std::max(1, (int)std::ceil(mapDims.mapy * SQUARE_SIZE / gcell) + 2);
+			gmask.assign((size_t)gnx * gnz, 0ull);
+			for (const int id : movers) {
+				const CUnit* u = owner[id];
+				if (u->team >= 0 && u->team < 64) gmask[GIdx(GC(u->pos.x, gnx), GC(u->pos.z, gnz))] |= (1ull << u->team);
+			}
+		}
+
+		// pass 2: standing light units on their slice frame look for a heavier moving unit of their team (ascending id)
+		std::sort(cand.begin(), cand.end());
+		for (const int cid : cand) {
+			const unsigned int id = (unsigned)cid;
 			CUnit* light = owner[id];
-			if (light == nullptr || (int)(id % (unsigned)slice) != slot) continue;
 			const int d = light->unitDef->id;
-			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
 			if (isOpen[id] || movingAt[id] == frame) continue;
 			const int t = light->team;
 			if (t < 0 || t >= nt || heaviest[t] < 0.0f || !(mass[d] < heaviest[t])) continue;
 			if (!(light->speed.w < idleSpeed)) continue;
 			if (light->commandAI != nullptr && !light->commandAI->commandQue.empty()) continue;
+			if (gate && !MoverNear(light->pos.x, light->pos.z, t)) continue;
 
 			QuadFieldQuery q;
 			q.threadOwner = 0;
@@ -151,6 +176,18 @@ public:
 	}
 
 private:
+	int GC(float v, int n) const { return std::clamp((int)std::floor(v / gcell) + 1, 0, n - 1); }
+	size_t GIdx(int i, int j) const { return (size_t)j * gnx + i; }
+	bool MoverNear(float x, float z, int t) const {
+		if (t < 0 || t >= 64) return true;
+		const int ci = GC(x, gnx), cj = GC(z, gnz);
+		const uint64_t bit = 1ull << t;
+		for (int j = std::max(0, cj - 1); j <= std::min(gnz - 1, cj + 1); ++j)
+			for (int i = std::max(0, ci - 1); i <= std::min(gnx - 1, ci + 1); ++i)
+				if (gmask[GIdx(i, j)] & bit) return true;
+		return false;
+	}
+
 	static constexpr size_t MAX_EVENTS = 2 * 4096;   // DESIGN: pairs queued beyond this wait: the light stays unopened until a pull makes room
 
 	static OwnPass* Self() { return static_cast<OwnPass*>(Registry::Get().Find("OwnPass")); }
@@ -190,6 +227,11 @@ private:
 	std::vector<int> movingAt;            // per unit id: the last frame the unit counted as moving
 	std::vector<float> heaviest;          // per team, this frame
 	std::vector<int> events;              // (light, heavy) pairs since the last pull
+	std::vector<int> seenAt;              // per unit id: the last frame it was in the active list
+	std::vector<int> cand, movers;        // this frame: slot ground units, moving ground units
+	std::vector<uint64_t> gmask;          // mover team bits per coarse cell (this frame)
+	float gcell = 64.0f;
+	int gnx = 1, gnz = 1;
 };
 
 } // namespace

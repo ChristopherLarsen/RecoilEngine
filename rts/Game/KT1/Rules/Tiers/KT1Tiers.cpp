@@ -124,8 +124,8 @@ public:
 			s.unit = u; s.pos = u->pos; s.heading = u->heading; s.health = u->health;
 			s.build = u->buildProgress; s.capture = u->captureProgress; s.team = u->team;
 
-			f.idle = Idle(u);
-			if (f.idle && !f.changed) {
+			f.idle = !f.changed && Idle(u);   // a changed unit never sleeps (Decide); Idle() only feeds the unchanged ones
+			if (f.idle) {
 				const float reach = std::max(u->maxRange, u->unitDef->losRadius) + marginElmos;
 				f.far = (nAlly <= 64) && !grid.EnemyWithin(u->pos.x, u->pos.z, reach, enemyMask[u->allyteam]);
 				nIdleNear += !f.far;

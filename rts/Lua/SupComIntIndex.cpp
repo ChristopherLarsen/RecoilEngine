@@ -252,6 +252,25 @@ bool SupComIntIndex::SeesAny(const char* kind, const int* allyTeams, int n, doub
 	return !ts.empty() && SeesOne(ki->second, ts, x, z);
 }
 
+const void* SupComIntIndex::FindKind(const char* kind)
+{
+	const auto ki = kinds.find(kind);
+	return ki == kinds.end() ? nullptr : &ki->second;
+}
+
+bool SupComIntIndex::SeesAnyK(const void* kind, const int* allyTeams, int n, double x, double z)
+{
+	if (kind == nullptr) return false;
+	const Kind& k = *static_cast<const Kind*>(kind);
+	static std::vector<const Team*> ts;
+	ts.clear();
+	for (int i = 0; i < n; ++i) {
+		const auto ti = k.teams.find(allyTeams[i]);
+		if (ti != k.teams.end()) ts.push_back(&ti->second);
+	}
+	return !ts.empty() && SeesOne(k, ts, x, z);
+}
+
 void SupComIntIndex::PutC(const char* kind, int a, int id, double x, double z, double r2, int stamp, double ce)
 {
 	PutK(&kinds[kind], a, id, x, z, r2, stamp, ce);   // a kind not yet initialised takes the defaults, as SupComIntPut

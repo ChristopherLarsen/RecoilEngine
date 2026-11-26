@@ -118,8 +118,11 @@ private:
 		return ar.st[id];
 	}
 
+	struct Kinds { const void* stealth_radar, *stealth_sonar, *jam_field, *cloak_field, *omni, *water_vision, *radar, *sonar, *radar_leave, *vision, *vision_leave; };
+	Kinds K{};   // the index kinds, found once per Run (the same answers as SeesAny by name)
+
 	void Decide(const CUnit* u, const UnitRec& r, int f, bool fresh) {
-		using SupComIntIndex::SeesAny;
+		using SupComIntIndex::SeesAnyK;
 		const int owner = u->allyteam;
 		const int d = u->unitDef->id;
 		const Def df = (d >= 0 && d < (int)defs.size()) ? defs[d] : Def{};
@@ -140,10 +143,10 @@ private:
 			} else {
 				if (!fieldsRead) {                                 // the owner's fields, once per unit
 					const int ol[1] = { owner };
-					const bool inStR = SeesAny("stealth_radar", ol, 1, x, z);
-					const bool inStS = SeesAny("stealth_sonar", ol, 1, x, z);
-					const bool inJam = SeesAny("jam_field", ol, 1, x, z);
-					const bool inCl = SeesAny("cloak_field", ol, 1, x, z);
+					const bool inStR = SeesAnyK(K.stealth_radar, ol, 1, x, z);
+					const bool inStS = SeesAnyK(K.stealth_sonar, ol, 1, x, z);
+					const bool inJam = SeesAnyK(K.jam_field, ol, 1, x, z);
+					const bool inCl = SeesAnyK(K.cloak_field, ol, 1, x, z);
 					const bool cloak = r.cloak || inCl;
 					if (!sub || df.floater) {
 						vok = !cloak;
@@ -155,15 +158,15 @@ private:
 				}
 				const int* gl = g.data();
 				const int gn = int(g.size());
-				bool seen = SeesAny("omni", gl, gn, x, z)
-					|| (sub && !r.cloak && rules.waterSeesSub && SeesAny("water_vision", gl, gn, x, z));
-				bool contact = (rok && SeesAny("radar", gl, gn, x, z)) || (sok && SeesAny("sonar", gl, gn, x, z));
+				bool seen = SeesAnyK(K.omni, gl, gn, x, z)
+					|| (sub && !r.cloak && rules.waterSeesSub && SeesAnyK(K.water_vision, gl, gn, x, z));
+				bool contact = (rok && SeesAnyK(K.radar, gl, gn, x, z)) || (sok && SeesAnyK(K.sonar, gl, gn, x, z));
 				if (!contact && rok && rules.cell > 0.0 && s.set && (s.now == 1 || s.also))
-					contact = SeesAny("radar_leave", gl, gn, x, z);      // radar's leaving lag
+					contact = SeesAnyK(K.radar_leave, gl, gn, x, z);      // radar's leaving lag
 				if (!seen && vok)
-					seen = SeesAny("vision", gl, gn, x, z);
+					seen = SeesAnyK(K.vision, gl, gn, x, z);
 				if (!seen && vok && rules.cell > 0.0 && s.set && s.now == 2)
-					seen = SeesAny("vision_leave", gl, gn, x, z);
+					seen = SeesAnyK(K.vision_leave, gl, gn, x, z);
 				now = seen ? 2 : (contact ? 1 : 0);
 				also = seen && contact;
 			}
@@ -178,6 +181,17 @@ private:
 	void Run(int f) {
 		ev.clear();
 		if (!rules.exact) return;
+		K.stealth_radar = SupComIntIndex::FindKind("stealth_radar");
+		K.stealth_sonar = SupComIntIndex::FindKind("stealth_sonar");
+		K.jam_field = SupComIntIndex::FindKind("jam_field");
+		K.cloak_field = SupComIntIndex::FindKind("cloak_field");
+		K.omni = SupComIntIndex::FindKind("omni");
+		K.water_vision = SupComIntIndex::FindKind("water_vision");
+		K.radar = SupComIntIndex::FindKind("radar");
+		K.sonar = SupComIntIndex::FindKind("sonar");
+		K.radar_leave = SupComIntIndex::FindKind("radar_leave");
+		K.vision = SupComIntIndex::FindKind("vision");
+		K.vision_leave = SupComIntIndex::FindKind("vision_leave");
 		gaia = teamHandler.GaiaAllyTeamID();
 		const int rate = rules.rate < 1 ? 1 : rules.rate;
 		ids.clear();
