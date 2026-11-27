@@ -170,6 +170,13 @@ public:
 	static size_t cacheHits;
 	static size_t cacheRefs;
 
+	// KT1 hook: Los split (diagnosis, step 0): per type, wall ns per phase and counts, summed over the game; logged at Kill.
+	struct KT1LosStat {
+		uint64_t nsUnits = 0, nsQueues = 0, nsRemove = 0, nsRaycast = 0, nsAdd = 0, nsCache = 0;
+		uint64_t frames = 0, unitCalls = 0, updates = 0, recalcs = 0, adds = 0, removes = 0, deleted = 0;
+		uint64_t sqAdd = 0, sqRemove = 0, recalcMoved1 = 0;
+	} kt1Stat;
+
 	spring::unordered_map<int, std::vector<SLosInstance*> > instanceHashes;
 
 	std::vector<CLosMap> losMaps;

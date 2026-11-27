@@ -15,6 +15,7 @@
 #include "System/SafeUtil.h"
 #include "System/TimeProfiler.h"
 #include "System/Threading/ThreadPool.h"
+#include <chrono> // KT1 hook: Los split
 
 #include "System/Misc/TracyDefs.h"
 
@@ -233,6 +234,7 @@ inline void ILosType::UpdateUnit(CUnit* unit, bool ignore)
 		return;
 
 	if (uli != nullptr) {
+		if (uli->radius == radius && uli->baseHeight == height && std::abs(uli->basePos.x - baseLos.x) <= 1 && std::abs(uli->basePos.y - baseLos.y) <= 1) kt1Stat.recalcMoved1++; // KT1 hook: Los split
 		unit->los[type] = nullptr;
 		UnrefInstance(uli);
 	}
@@ -496,9 +498,14 @@ inline int ILosType::GetHashNum(const int allyteam, const int2 baseLos, const fl
 }
 
 
+namespace { inline uint64_t KT1LosNow() { return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); } } // KT1 hook: Los split
+namespace { inline uint64_t KT1RleSquares(const SLosInstance* li) { uint64_t n = 0; for (const auto& r: li->squares) n += (r.length == SLosInstance::EMPTY_RLE.length ? 0 : r.length); return n; } }
+
 void ILosType::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	uint64_t kt1T = KT1LosNow(); // KT1 hook: Los split
+	kt1Stat.frames++;
 	// delayed delete
 	while (!delayedDeleteQue.empty() && delayedDeleteQue.front().timeoutTime < gs->frameNum) {
 		UnrefInstance(delayedDeleteQue.front().instance);
@@ -516,8 +523,11 @@ void ILosType::Update()
 	}
 
 	// no updates? -> early exit
-	if (losUpdate.empty())
+	if (losUpdate.empty()) {
+		kt1Stat.nsQueues += KT1LosNow() - kt1T; // KT1 hook: Los split
 		return;
+	}
+	kt1Stat.updates += losUpdate.size();
 
 
 	losRemove.clear();
@@ -568,11 +578,15 @@ void ILosType::Update()
 		}
 	}
 
+	{ const uint64_t t = KT1LosNow(); kt1Stat.nsQueues += t - kt1T; kt1T = t; } // KT1 hook: Los split
+	kt1Stat.recalcs += losRecalc.size(); kt1Stat.adds += losAdd.size(); kt1Stat.removes += losRemove.size(); kt1Stat.deleted += losDeleted.size();
+	for (SLosInstance* li: losRemove) kt1Stat.sqRemove += KT1RleSquares(li);
 	// remove sight
 	//FIXME multithread?
 	for (SLosInstance* li: losRemove) {
 		LosRemove(li);
 	}
+	{ const uint64_t t = KT1LosNow(); kt1Stat.nsRemove += t - kt1T; kt1T = t; } // KT1 hook: Los split
 
 	// raycast terrain
 	if (algoType == LOS_ALGO_RAYCAST)  {
@@ -584,11 +598,14 @@ void ILosType::Update()
 		});
 	}
 
+	{ const uint64_t t = KT1LosNow(); kt1Stat.nsRaycast += t - kt1T; kt1T = t; } // KT1 hook: Los split
+	for (SLosInstance* li: losAdd) kt1Stat.sqAdd += KT1RleSquares(li);
 	// add sight
 	for (SLosInstance* li: losAdd) {
 		assert(li->refCount > 0);
 		LosAdd(li);
 	}
+	{ const uint64_t t = KT1LosNow(); kt1Stat.nsAdd += t - kt1T; kt1T = t; } // KT1 hook: Los split
 
 	// delete / move to cache unused instances
 	if (algoType == LOS_ALGO_RAYCAST) {
@@ -609,6 +626,7 @@ void ILosType::Update()
 			DeleteInstance(li);
 		}
 	}
+	kt1Stat.nsCache += KT1LosNow() - kt1T; // KT1 hook: Los split
 
 	losUpdate.clear();
 }
@@ -762,6 +780,12 @@ void CLosHandler::Kill()
 	}
 	LOG_L(L_WARNING, "LosHandler MemUsage: ~%.1fMB", memUsage / (1024.f * 1024.f));*/
 
+	for (size_t i = 0; i < losTypes.size(); ++i) { // KT1 hook: Los split
+		const auto& s = losTypes[i]->kt1Stat; const double f = double(std::max<uint64_t>(1, s.frames)) * 1e6;
+		LOG("[KT1-LOS] type=%d algo=%d mip=%d frames=%llu ms/frame units=%.4f queues=%.4f remove=%.4f raycast=%.4f add=%.4f cache=%.4f | per frame: unitCalls=%.0f updates=%.1f recalcs=%.1f adds=%.1f removes=%.1f deleted=%.1f sqAdd=%.0f sqRemove=%.0f moved1=%.1f",
+			int(i), int(losTypes[i]->algoType), losTypes[i]->mipLevel, (unsigned long long)s.frames, s.nsUnits / f, s.nsQueues / f, s.nsRemove / f, s.nsRaycast / f, s.nsAdd / f, s.nsCache / f,
+			s.unitCalls * 1e6 / f, s.updates * 1e6 / f, s.recalcs * 1e6 / f, s.adds * 1e6 / f, s.removes * 1e6 / f, s.deleted * 1e6 / f, s.sqAdd * 1e6 / f, s.sqRemove * 1e6 / f, s.recalcMoved1 * 1e6 / f);
+	}
 	LOG("[LosHandler::%s] raycast instance cache-{hits,misses}={%u,%u}; shared=%.0f%%; cached=%.0f%%",
 		__func__, unsigned(ILosType::cacheHits), unsigned(ILosType::cacheFails),
 		100.0f * float(ILosType::cacheHits - ILosType::cacheRefs) / (ILosType::cacheHits + ILosType::cacheFails),
@@ -846,9 +870,11 @@ void CLosHandler::Update()
 		// all at once
 		{
 			ZoneScopedN("Sim::Los::UpdateLosTypeMT");
+			const uint64_t t0 = KT1LosNow(); // KT1 hook: Los split
 			for (CUnit* u : activeUnits) {
 				lt->UpdateUnit(u, false);
 			}
+			lt->kt1Stat.nsUnits += KT1LosNow() - t0; lt->kt1Stat.unitCalls += activeUnits.size();
 		}
 		#endif
 
