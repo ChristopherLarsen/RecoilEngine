@@ -166,6 +166,8 @@ void GroundMoveSystem::Update() {
         // Same for change heading above as well.
         SCOPED_TIMER("Sim::Unit::MoveType::5::Update");
         auto view = Sim::registry.view<GroundMoveType>();
+        {
+        SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround");   // timer only (2026-11-27 MoveType split)
         view.each([&view](GroundMoveType& unitId){
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
@@ -177,6 +179,7 @@ void GroundMoveSystem::Update() {
             unit->SanityCheck();
             #endif
         });
+        }
     }
 }
 

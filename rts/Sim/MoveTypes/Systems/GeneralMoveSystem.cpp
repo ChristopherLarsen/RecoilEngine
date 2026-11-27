@@ -12,6 +12,7 @@
 
 #include "System/EventHandler.h"
 #include "System/TimeProfiler.h"
+#include "Sim/MoveTypes/AAirMoveType.h"
 #include "System/Threading/ThreadPool.h"
 #include "Sim/Units/UnitDef.h"
 
@@ -38,7 +39,20 @@ void GeneralMoveSystem::Update() {
             unit->SanityCheck();
             #endif
 
-            if (moveType->Update())
+            // timers only (2026-11-27 MoveType split): landed aircraft, flying aircraft, the rest of the general move types
+            const AAirMoveType* air = dynamic_cast<const AAirMoveType*>(moveType);
+            bool moved;
+            if (air != nullptr && air->aircraftState == AAirMoveType::AIRCRAFT_LANDED) {
+                SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGeneral::AirLanded");
+                moved = moveType->Update();
+            } else if (air != nullptr) {
+                SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGeneral::AirOther");
+                moved = moveType->Update();
+            } else {
+                SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGeneral::NotAir");
+                moved = moveType->Update();
+            }
+            if (moved)
                 eventHandler.UnitMoved(unit);
 
             // this unit is not coming back, kill it now without any death
