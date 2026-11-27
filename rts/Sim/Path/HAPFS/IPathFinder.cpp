@@ -9,6 +9,7 @@
 #include "System/TimeProfiler.h"
 #include "System/Threading/SupComThreading.h"
 #include "SupComPathBatch.h"
+#include <chrono>
 
 #include "System/Misc/TracyDefs.h"
 
@@ -113,6 +114,12 @@ IPath::SearchResult IPathFinder::GetPath(
 	const unsigned int maxNodes
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const bool diag = SupComPathBatch::Active();
+	const int dl = SupComPathBatch::diagRefine ? 3 : (BLOCK_SIZE == 1 ? 0 : (BLOCK_SIZE == 16 ? 1 : 2));
+	using dclk = std::chrono::steady_clock;
+	auto dt = diag ? dclk::now() : dclk::time_point();
+	const auto dmark = [&](int part) { if (!diag) return; const auto n = dclk::now(); SupComPathBatch::DiagAdd(dl, part, (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(n - dt).count()); dt = n; };
+	if (diag) SupComPathBatch::DiagCount(dl, 0, 1);
 	startPos.ClampInBounds();
 
 	// clear the path
@@ -149,24 +156,32 @@ IPath::SearchResult IPathFinder::GetPath(
 	// }
 
 
+	dmark(SupComPathBatch::D_START);
 	const CPathCache::CacheItem& ci = GetCache(mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced);
 
 	if (ci.pathType != -1) {
 		path = ci.path;
+		dmark(SupComPathBatch::D_SHARED);
+		if (diag) SupComPathBatch::DiagCount(dl, 1, 1);
 		return ci.result;
 	}
+	dmark(SupComPathBatch::D_SHARED);
 
 	// supcom (SupComPathBatch.h, PathBatchCache): an earlier request of this frame's serial batch with the same key
 	const bool batch = (BLOCK_SIZE != 1) && SupComPathBatch::Active();
 	if (batch) {
 		if (const CPathCache::CacheItem* bi = SupComPathBatch::Find(BLOCK_SIZE, mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced)) {
 			path = bi->path;
+			dmark(SupComPathBatch::D_HIT);
+			if (diag) SupComPathBatch::DiagCount(dl, 2, 1);
 			return bi->result;
 		}
 	}
 
 	// start up a new search
 	const IPath::SearchResult result = InitSearch(moveDef, pfDef, owner);
+	dmark(SupComPathBatch::D_SEARCH);
+	if (diag) { SupComPathBatch::DiagCount(dl, 3, 1); SupComPathBatch::DiagCount(dl, 4, testedBlocks); SupComPathBatch::DiagCount(dl, 5, result == IPath::Ok); }
 
 	// if search was successful, generate new path and cache it
 	if (result == IPath::Ok || result == IPath::GoalOutOfRange) {
@@ -245,6 +260,8 @@ IPath::SearchResult IPathFinder::GetPath(
 	// 	debugLoggingActive = -1;
 	// }
 
+	dmark(SupComPathBatch::D_FINISH);
+	if (diag) SupComPathBatch::DiagCount(dl, 6, (long long)path.squares.size());
 	return result;
 }
 

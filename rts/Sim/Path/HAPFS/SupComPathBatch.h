@@ -34,6 +34,13 @@ namespace SupComPathBatch {
 	// counts of the last batch, for the log line (hits, misses)
 	void Counts(unsigned int& hits, unsigned int& misses, unsigned int& requests);
 	void CountRequest();
+
+	// DIAG (rvf-p1diag, not for a pin): time per level (0 max, 1 med, 2 low) and part, on the main thread in a batch
+	enum DiagPart { D_START = 0, D_SHARED, D_HIT, D_SEARCH, D_FINISH, D_NPARTS };
+	void DiagAdd(int level, int part, long long ns);
+	void DiagCount(int level, int what, long long n); // what: 0 calls, 1 shared hits, 2 batch hits, 3 searches, 4 tested blocks, 5 ok, 6 path squares
+	extern bool diagRefine;
+	void DiagLog(int frame);
 }
 
 #endif

@@ -588,7 +588,9 @@ void CPathManager::LowRes2MaxRes(MultiPath& multiPath, const float3& startPos, c
 
 	auto maxResPF = &maxResPFs[ThreadPool::GetThreadNum()];
 
+	SupComPathBatch::diagRefine = true;
 	const IPath::SearchResult result = maxResPF->GetPath(*multiPath.moveDef, pfd, owner, startPos, maxResPath, MAX_SEARCHED_NODES_ON_REFINE);
+	SupComPathBatch::diagRefine = false;
 
 	// If no refined path could be found, set goal as desired goal.
 	if (result == IPath::CantGetCloser || result == IPath::Error) {
@@ -880,6 +882,7 @@ void CPathManager::Update()
 				unsigned int h, m, r;
 				SupComPathBatch::Counts(h, m, r);
 				LOG("[PathBatch] frame %d: %d requests, coarse searches shared %u, searched %u", gs->frameNum, int(pathSearchView.size()), h, m);
+				SupComPathBatch::DiagLog(gs->frameNum);
 			}
 		}
 

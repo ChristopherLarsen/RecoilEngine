@@ -4,6 +4,7 @@
 
 #include "System/SupComSimSwitch.h"
 #include "System/Threading/ThreadPool.h"
+#include "System/Log/ILog.h"
 
 #include <cstdint>
 #include <cstring>
@@ -41,6 +42,7 @@ namespace SupComPathBatch {
 		bool active = false;
 		int on = -1;
 		unsigned int hits = 0, misses = 0, requests = 0;
+		long long diagNs[4][D_NPARTS]; long long diagN[4][7];
 	}
 
 	bool On() {
@@ -58,6 +60,8 @@ namespace SupComPathBatch {
 			return;
 		items.clear();
 		hits = misses = requests = 0;
+		std::memset(diagNs, 0, sizeof(diagNs));
+		std::memset(diagN, 0, sizeof(diagN));
 		SupComPathBatch::active = true;
 	}
 
@@ -87,6 +91,21 @@ namespace SupComPathBatch {
 		ci.goalRadius = goalRadius;
 		ci.pathType = pathType;
 		items.emplace(MakeKey(blockSize, strtBlock, goalBlock, goalRadius, pathType, synced), std::move(ci));
+	}
+
+	bool diagRefine = false;
+	void DiagAdd(int level, int part, long long ns) { diagNs[level][part] += ns; }
+	void DiagCount(int level, int what, long long n) { diagN[level][what] += n; }
+	void DiagLog(int frame) {
+		static const char* names[] = {"max", "med", "low", "refine"};
+		for (int l = 0; l < 4; l++) {
+			if (diagN[l][0] == 0) continue;
+			LOG("[PathDiag] frame %d %s: calls %lld shared %lld batch %lld searches %lld tested %lld ok %lld squares %lld | ms start %.2f shared %.2f hit %.2f search %.2f finish %.2f",
+				frame, names[l], diagN[l][0], diagN[l][1], diagN[l][2], diagN[l][3], diagN[l][4], diagN[l][5], diagN[l][6],
+				diagNs[l][D_START] * 1e-6, diagNs[l][D_SHARED] * 1e-6, diagNs[l][D_HIT] * 1e-6, diagNs[l][D_SEARCH] * 1e-6, diagNs[l][D_FINISH] * 1e-6);
+		}
+		std::memset(diagNs, 0, sizeof(diagNs));
+		std::memset(diagN, 0, sizeof(diagN));
 	}
 
 	void Counts(unsigned int& h, unsigned int& m, unsigned int& r) { h = hits; m = misses; r = requests; }
