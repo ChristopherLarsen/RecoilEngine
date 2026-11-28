@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/FxEvents/FxRuleCheck.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsPublish.h"
 #include "System/GlobalRNG.h"
 
 class CEventClient;
@@ -65,7 +66,7 @@ public:
 	}
 
 	void FrameStart(const SimContext& c);                  // the Lua GameFrame's place: the budget's step, then the step
-	void FrameEnd(const SimContext& c);                    // check mode: the step's compare
+	void FrameEnd(const SimContext& c);                    // the draw samples; check mode: the step's compare
 	void PushWrecks(const Core::Fx::FxEnv& env, int32_t weaponDef, const float3& at);
 
 	// effect names (resolved once each; synced calls only)
@@ -85,6 +86,7 @@ public:
 	Core::Fx::WorldQuery world;
 	Core::Fx::FxRuleCheck check;
 	CGlobalSyncedRNG shadowRandom;                         // check mode draws from a copy: the game's stream is not touched
+	std::unique_ptr<Publisher> publisher;                  // the draw samples; none in check mode (the Lua draws)
 	float gravity = 0.0f;                                  // elmos per step squared, as read at load
 	bool checking = false;
 	bool started = false;

@@ -18,6 +18,10 @@ list(APPEND KT1_SOURCES
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/FxEventsCheckLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FxEventsNames.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/FxEventsPublish.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/FxEventsPublishWork.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxSampleDefs.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxSampleStep.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FxEventsSilo.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FxEventsWorld.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxRuleAdapter.cpp"

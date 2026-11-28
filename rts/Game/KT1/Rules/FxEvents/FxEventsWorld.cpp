@@ -181,6 +181,7 @@ public:
 
 	void UnitCreated(const CUnit* u, const CUnit*) override {
 		if (Fakes::Is(u)) return;
+		if (s.publisher != nullptr) s.publisher->UnitCreated(u->id);
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitCreated(env, u->id, u->unitDef->id, u->buildProgress); });
 	}
 	void UnitFinished(const CUnit* u) override {
@@ -198,6 +199,7 @@ public:
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitDestroyed(env, in); });
 	}
 	void ProjectileCreated(const CProjectile* p) override {
+		if (s.publisher != nullptr) s.publisher->ProjectileCreated(p->id);
 		const Core::Fx::ProjectileIn in = ProjectileOf(*p);
 		if (in.weaponDef >= 0) s.Run([&](const FxEnv& env) { Core::Fx::OnProjectileCreated(env, in); });
 	}
@@ -215,9 +217,11 @@ public:
 		return false;   // never claims the explosion's effects
 	}
 	void FeatureCreated(const CFeature* f) override {
+		if (s.publisher != nullptr) s.publisher->FeatureCreated(*f);
 		s.Run([&](const FxEnv& env) { Core::Fx::OnFeatureCreated(env, f->id, f->def->id, ToVec(f->pos)); });
 	}
 	void FeatureDestroyed(const CFeature* f) override {
+		if (s.publisher != nullptr) s.publisher->FeatureDestroyed(f->id);
 		s.Run([&](const FxEnv& env) { Core::Fx::OnFeatureDestroyed(env, f->id); });
 	}
 

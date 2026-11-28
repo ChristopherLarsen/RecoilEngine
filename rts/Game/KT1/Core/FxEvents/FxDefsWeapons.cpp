@@ -6,9 +6,6 @@
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
 
 #include <algorithm>
-#include <array>
-#include <cctype>
-#include <cstdlib>
 #include <optional>
 
 #include "Game/KT1/Core/Common/Rate.h"
@@ -20,30 +17,12 @@ namespace {
 
 using DefsText::Find;
 using DefsText::IndexOf;
+using DefsText::Number;
+using DefsText::TIER_NAMES;
+using DefsText::TierOf;
 using DefsText::Value;
 
 constexpr float CONTACT_STEPS_PER_S = 30;   // KT1 lint: allow frame-literal DESIGN: fx_contact_every counts frames of the 30 Hz the looks were written for
-
-// weapon effect tiers in the order of Tier (customParams fx_scale)
-constexpr std::array<std::string_view, 4> TIER_NAMES = {"s", "m", "l", "xl"};   // DESIGN: one per Tier
-
-// customParams fx_scale's place; an unknown scale is the smallest, as the Lua's TIER_INDEX[scale] or 1
-int32_t TierOf(std::string_view scale) {
-	const auto found = std::find(TIER_NAMES.begin(), TIER_NAMES.end(), scale);
-	return found == TIER_NAMES.end() ? 0 : static_cast<int32_t>(found - TIER_NAMES.begin());
-}
-
-// the Lua's tonumber of a custom parameter
-std::optional<float> Number(const std::string* text) {
-	if (text == nullptr) return std::nullopt;
-	const char* begin = text->c_str();
-	char* end = nullptr;
-	const float value = std::strtof(begin, &end);
-	if (end == begin) return std::nullopt;
-	while (std::isspace(static_cast<unsigned char>(*end)) != 0) ++end;
-	if (*end != 0) return std::nullopt;
-	return value;
-}
 
 // gamedata/fx_blast.lua B.SizeClass; death: B.DEATH_OF_WEAPON's value, "" for a weapon's hit
 std::string_view SizeClass(std::string_view death, std::string_view scale, std::string_view arc) {
