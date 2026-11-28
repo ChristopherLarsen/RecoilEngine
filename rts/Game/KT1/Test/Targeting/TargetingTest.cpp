@@ -119,7 +119,7 @@ FakeWorld World() {
 
 } // namespace
 
-KT1_RATE_CASE("TGT-SCAN-STEPS", "SIM-RATE-001 R2: whole reference ticks rounded up, plus the extra tick, in steps") {
+KT1_RATE_CASE("TGT-SCAN-STEPS", "DESIGN scan delay: whole reference ticks rounded up, plus the extra tick, in steps") {
 	const TargetingParams p = Params(testCase.StepsPerSecond());
 	const int32_t perTick = testCase.StepsPerSecond() == 30 ? 3 : 1;
 	KT1_CHECK_EQ(ScanSteps(p, 0.3f), (3 + 1) * perTick);   // 0.3 / 0.1 is 3, not 4
@@ -128,12 +128,12 @@ KT1_RATE_CASE("TGT-SCAN-STEPS", "SIM-RATE-001 R2: whole reference ticks rounded 
 	KT1_CHECK_EQ(p.skipSteps, 5 * testCase.StepsPerSecond());
 }
 
-KT1_CASE("TGT-FIRST-SCAN", "first scans spread by unit and weapon within one delay") {
+KT1_RATE_CASE("TGT-FIRST-SCAN", "first scans spread by unit and weapon within one delay") {
 	const TargetingParams p = Params();
 	KT1_CHECK_EQ(FirstScan(p, 5, 1, 12, 100), 100 + 1 + (5 * 7 + 1) % 12);
 }
 
-KT1_CASE("TGT-RANK", "CMB-004 R4: the first group whose classes the def all has; none: 0") {
+KT1_RATE_CASE("TGT-RANK", "CMB-004 R4: the first group whose classes the def all has; none: 0") {
 	const TargetingDefs d = Defs();
 	KT1_CHECK_EQ(d.Rank(1, 4), 1);   // defence
 	KT1_CHECK_EQ(d.Rank(1, 1), 2);   // mobile
@@ -147,7 +147,7 @@ KT1_CASE("TGT-RANK", "CMB-004 R4: the first group whose classes the def all has;
 	KT1_CHECK(!HasClass(own, "heavy", false));   // the command gun knows the project's names only
 }
 
-KT1_CASE("TGT-LAYER", "CMB-018, CMB-019: layers and their refusal reasons") {
+KT1_RATE_CASE("TGT-LAYER", "CMB-018, CMB-019: layers and their refusal reasons") {
 	LayerReach ground; ground.surface = true;
 	LayerReach torp; torp.under = true; torp.below = true;
 	KT1_CHECK(LayerCheck(ground, false, Layer::Land, 0, 10) == Refusal::None);
@@ -163,7 +163,7 @@ KT1_CASE("TGT-LAYER", "CMB-018, CMB-019: layers and their refusal reasons") {
 	KT1_CHECK_EQ(std::string(RefusalName(Refusal::CannotTarget)), std::string("cannot_target"));
 }
 
-KT1_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a ridge") {
+KT1_RATE_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a ridge") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -171,7 +171,7 @@ KT1_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a ridg
 	KT1_CHECK(Acceptable(c, 1, 1, 10, false, w).ok);
 	w.u[10].los = 0;
 	TargetTest t = Acceptable(c, 1, 1, 10, false, w);
-	KT1_CHECK(!t.ok && t.failed);                     // CMB-027 R2: a check failed: skipped for a while
+	KT1_CHECK(!t.ok && t.failed);                     // DESIGN contact rule: a check failed: skipped for a while
 	w.u[10].los = 4;                                  // seen before (a remembered structure) is a contact
 	KT1_CHECK(Acceptable(c, 1, 1, 10, false, w).ok);
 	w.u[10].arriving = true;
@@ -184,7 +184,7 @@ KT1_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a ridg
 	KT1_CHECK(!Acceptable(c, 1, 1, 12, false, w).ok); // a ground weapon on a plane
 }
 
-KT1_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on hold fire; only one weapon") {
+KT1_RATE_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on hold fire; only one weapon") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -204,7 +204,7 @@ KT1_CASE("TGT-ENGAGE", "Engage: best rank, then longest reach; nothing on hold f
 	KT1_CHECK(!BestKey(c, 4, 1, kind, rank));
 }
 
-KT1_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can take is refused, the reason left on the unit") {
+KT1_RATE_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can take is refused, the reason left on the unit") {
 	TargetingDefs d = Defs();
 	d.units[5].weapons[0] = 1;   // a tank with weapon 1 alone
 	d.units.resize(6);
@@ -231,7 +231,7 @@ KT1_CASE("TGT-ORDER-REFUSAL", "CMB-018 R4: an attack order no weapon can take is
 	KT1_CHECK(OrderRefusal(c, 3, 12, false, w) == Refusal::None);         // a weapon outside the system decides itself
 }
 
-KT1_CASE("TGT-ALLOW-WEAPON", "AllowWeaponTarget: the engine step's choice, a player's attack order, the command gun's") {
+KT1_RATE_CASE("TGT-ALLOW-WEAPON", "AllowWeaponTarget: the engine step's choice, a player's attack order, the command gun's") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -251,7 +251,7 @@ KT1_CASE("TGT-ALLOW-WEAPON", "AllowWeaponTarget: the engine step's choice, a pla
 	KT1_CHECK(AllowTarget(s, c, 1, -1, 1, 1, 0, w));
 }
 
-KT1_CASE("TGT-INFLIGHT", "CMB-024: shots in flight count their share; off at factor 0") {
+KT1_RATE_CASE("TGT-INFLIGHT", "CMB-024: shots in flight count their share; off at factor 0") {
 	const TargetingDefs d = Defs();
 	TargetingConfig cfg;
 	cfg.overkill_inflight_factor = 0.5f;
@@ -275,7 +275,7 @@ KT1_CASE("TGT-INFLIGHT", "CMB-024: shots in flight count their share; off at fac
 	KT1_CHECK(!AddShot(s, c0, 503, 1, 10, 40, total));
 }
 
-KT1_CASE("TGT-COMMAND-GUN", "unit_cmd_gun: scan on its delay, first class then nearest, ties keep the engine's order") {
+KT1_RATE_CASE("TGT-COMMAND-GUN", "unit_cmd_gun: scan on its delay, first class then nearest, ties keep the engine's order") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -297,7 +297,7 @@ KT1_CASE("TGT-COMMAND-GUN", "unit_cmd_gun: scan on its delay, first class then n
 	KT1_CHECK(AllowTarget(s, c, 1, 10, 1, 3, 0, w) == false);
 }
 
-KT1_CASE("TGT-GUN-TIE", "COMBAT risk 8: equal rank and equal distance keep the first in the engine query order") {
+KT1_RATE_CASE("TGT-GUN-TIE", "COMBAT risk 8: equal rank and equal distance keep the first in the engine query order") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -321,7 +321,7 @@ KT1_CASE("TGT-GUN-TIE", "COMBAT risk 8: equal rank and equal distance keep the f
 	KT1_CHECK_EQ(s2.gunner[s2.units.index.SlotOf(1)].target, 10);
 }
 
-KT1_CASE("TGT-GUN-HOLD", "CMB-004 R3, R5: a held target is kept until it leaves tracking range, then the gun scans at once") {
+KT1_RATE_CASE("TGT-GUN-HOLD", "CMB-004 R3, R5: a held target is kept until it leaves tracking range, then the gun scans at once") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -345,7 +345,7 @@ KT1_CASE("TGT-GUN-HOLD", "CMB-004 R3, R5: a held target is kept until it leaves 
 	KT1_CHECK_EQ(s.gunner[slot].nextScan, p.gunScanSteps + 2 + p.gunScanSteps);
 }
 
-KT1_CASE("TGT-FRIENDS", "CMB-003 R6: friends on the line block only when the config turns the test on") {
+KT1_RATE_CASE("TGT-FRIENDS", "CMB-003 R6: friends on the line block only when the config turns the test on") {
 	const TargetingDefs d = Defs();
 	TargetingConfig cfg;
 	cfg.line_friends = true;
@@ -362,7 +362,7 @@ KT1_CASE("TGT-FRIENDS", "CMB-003 R6: friends on the line block only when the con
 	KT1_CHECK(Acceptable(TargetingContext{d, on}, 1, 1, 10, false, w).ok);
 }
 
-KT1_CASE("TGT-FOCUS", "the attack-move focus is stored per unit and cleared with the unit") {
+KT1_RATE_CASE("TGT-FOCUS", "the attack-move focus is stored per unit and cleared with the unit") {
 	const TargetingDefs d = Defs();
 	const TargetingParams p = Params();
 	const TargetingContext c{d, p};
@@ -386,4 +386,20 @@ KT1_RATE_CASE("TGT-FIRST-SCAN-RATE", "a new gun first scans within one scan dela
 	const int32_t every = ScanSteps(p, 0.3f);
 	const int32_t due = s.guns[s.units.index.SlotOf(9)].scanDue[0];
 	KT1_CHECK(due >= 101 && due <= 100 + every);
+}
+
+KT1_RATE_CASE("TGT-MIDGAME-CADENCE", "a gun made at step N first scans at N + 1 + (id * 7 + n) % every, as cmb_targeting.lua (on-mode stamp: the step that raised the event)") {
+	const TargetingDefs d = Defs();
+	const TargetingParams p = Params(testCase.StepsPerSecond());
+	const TargetingContext c{d, p};
+	TargetState s;
+	s.Init(64);
+	const int32_t every = ScanSteps(p, 0.3f);
+	for (const int32_t step : {1, 100, 777}) {
+		TargetUnitCreated(s, c, 9, 1, step);
+		const int32_t due = s.guns[s.units.index.SlotOf(9)].scanDue[0];
+		KT1_CHECK_EQ(due, step + 1 + (9 * 7 + 1) % every);   // Lua: GetGameFrame() + 1 + (u * 7 + n) % every
+		TargetUnitDestroyed(s, 9);
+		KT1_CHECK(!s.units.index.Has(9));
+	}
 }

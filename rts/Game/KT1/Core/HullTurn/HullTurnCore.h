@@ -2,7 +2,7 @@
 // KT1 Core: the hull turn to aim (LUA-FREE S19, COMBAT family), ported from LuaRules/Gadgets/cmb_hullturn.lua as the
 // Lua has it (owner 2026-11-28: port, then correct). No engine include: tested engine-free (Test/HullTurn).
 //
-// REQ MOV-005 v3 R6: a unit with no move order whose target lies outside the arc of every weapon that reaches it turns in
+// REQ MOV-005 v4 R6 (the Lua cites v3, superseded: correction note): a unit with no move order whose target lies outside the arc of every weapon that reaches it turns in
 // place, at no more than its turn rate, until an arc covers it. REQ MOV-005 v4 R7: a hover unit under a move order turns
 // its hull towards the target while it follows its route (the move type's supcomHeadingFree), and hands the hull back
 // once it faces the way it travels. Hold fire (ORD-002 v1 R4) never turns.

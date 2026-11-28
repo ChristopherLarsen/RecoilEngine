@@ -19,7 +19,7 @@ struct ClassName {
 	template<class S> void Describe(S& s) { s.Field("name", name); }
 };
 
-// the command unit's gun (REQ CMB-004 v2, CMD-004), a chooser of its own
+// the command unit's gun (CMD-004; the chooser itself is DESIGN, CMB-004 v2 withdrawn), a chooser of its own
 struct CommandGunConfig {
 	std::string weapon = "hum_cmd_gun";    // DESIGN: the weapon def whose target this chooser picks
 	float scan_interval_s = 0.6f;          // DESIGN (design command gun, 2026-10-29; REQ CMB-004 R1)
@@ -42,11 +42,11 @@ struct CommandGunConfig {
 
 struct TargetingConfig {
 	float elmos_per_mu = 8;                // REQ OUT-0001: elmos in one map unit
-	float ref_tick_s = 0.1f;               // REQ SIM-RATE-001: one reference tick
+	float ref_tick_s = 0.1f;               // DESIGN (was SIM-RATE-001, withdrawn): one reference tick
 	float engage_inset_mu = 0.5f;          // PLACEHOLDER REQ CMB-004 R2
 	float tracking_factor_default = 1.1f;  // PLACEHOLDER REQ CMB-004 R3
 	float scan_interval_default_s = 0.4f;  // PLACEHOLDER REQ CMB-004 R1
-	int scan_extra_ticks = 2;              // PLACEHOLDER REQ SIM-RATE-001 R2: reference ticks added to every scan delay
+	int scan_extra_ticks = 2;              // PLACEHOLDER (DESIGN; SIM-RATE-001 withdrawn): reference ticks added to every scan delay
 	float retarget_skip_s = 5.0f;          // DESIGN (2026-11-05): a target dropped on a failed check is passed over this long
 	float overkill_inflight_factor = 0;    // REQ CMB-024 v3: share of in-flight damage counted toward a kill; 0: off
 

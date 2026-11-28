@@ -63,7 +63,8 @@ bool FriendsClear(const TargetingContext& c, TargetingWorld& world, int32_t u, i
 	if (l2 <= 0) return true;
 	const float pad = p.lineFriendPad;
 	const int32_t ally = world.AllyTeam(u);
-	std::vector<int32_t> near;
+	static thread_local std::vector<int32_t> near;   // reused: no allocation per call (KT1 hot)
+	near.clear();
 	world.UnitsInRectangle(std::min(a[0], b[0]) - pad, std::min(a[2], b[2]) - pad, std::max(a[0], b[0]) + pad,
 		std::max(a[2], b[2]) + pad, near);
 	for (const int32_t o : near) {
@@ -507,7 +508,8 @@ int32_t GunScan(const TargetingContext& c, TargetingWorld& world, int32_t u) {
 	float x[3];
 	if (!world.Position(u, x)) return NONE;
 	const float reach = GunRangeMax(c.params, world, u) - c.params.gunInset;
-	std::vector<int32_t> near;
+	static thread_local std::vector<int32_t> near;   // reused: no allocation per call (KT1 hot)
+	near.clear();
 	world.UnitsInCylinder(x[0], x[2], reach, near);
 	int32_t best = NONE, bestRank = 0;
 	float bestDist = 0;

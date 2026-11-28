@@ -34,6 +34,8 @@ public:
 	Core::Targeting::TargetingParams params;
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
+	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
+	uint64_t startSeq = 0;
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 
@@ -42,7 +44,7 @@ private:
 	void RegisterAllow();
 	void RegisterSync();
 	void CommandGuns(const SimContext& c);
-	void Events(const SimContext& c);
+	void Events(const SimContext& c, bool skipStart);
 	void Created(const SimContext& c, int32_t id, int32_t def);
 	void Destroyed(const SimContext& c, int32_t id);
 	void ShotCreated(const SimContext& c, int32_t projectile, int32_t weaponDef);
