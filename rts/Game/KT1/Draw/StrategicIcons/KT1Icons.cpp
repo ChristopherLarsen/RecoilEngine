@@ -116,6 +116,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(Icons, 6400, IconsRule)
+KT1_REGISTER_SYSTEM(Icons, 6420, IconsRule)   // after Zoom (6400): its detail factor
 
 } // namespace KT1
