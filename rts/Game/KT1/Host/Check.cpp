@@ -2,8 +2,11 @@
 // KT1 Host: check-mode results to the log. See Check.h. Check mode only, so it logs at once, not through DisplayEvents.
 
 #include "Check.h"
+#include "CheckExpect.h"
 #include "KT1Trace.h"
 
+#include <algorithm>
+#include <map>
 #include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
@@ -22,8 +25,21 @@ constexpr double TOTAL_EVERY_S = 10.0;   // KT1 lint: allow double (a Rate argum
 Core::SimHost::CheckTally tally;
 Core::SimHost::CheckPairs pairs(tally);
 Core::SimHost::WriteGate writeGate;
+std::map<std::string, Core::SimHost::Expected, std::less<>> intended;   // by system, in name order
 
 void Line(const std::string& s) { LOG("%s", s.c_str()); }
+
+// asked only about a difference
+bool Excused(const CheckKey& k, const Check::Value* native, const Check::Value& lua) {
+	const auto it = intended.find(k.system);
+	if (it == intended.end()) return false;
+	Core::SimHost::Difference d;
+	d.column = k.what;
+	d.id = k.id;
+	if (native != nullptr) d.native = {native->v.data(), static_cast<size_t>(native->count)};
+	d.lua = {lua.v.data(), static_cast<size_t>(lua.count)};
+	return it->second.Take(d);
+}
 
 std::string FamilyOf(const std::string& system) {
 	const Rule* r = Registry::Get().Find(system.c_str());
@@ -41,6 +57,11 @@ void Describe(const CheckKey& k, const Check::Value* native, const Check::Value&
 }
 
 } // namespace
+
+Core::SimHost::Expected& CheckExpected(const char* system) {
+	pairs.Excuses(Excused);
+	return intended[system];
+}
 
 bool Check::InCheck(const char* system) {
 	const Rule* r = Registry::Get().Find(system);
@@ -74,7 +95,13 @@ size_t Check::Mark() { return pairs.Mark(); }
 void Check::CloseScope(size_t mark) { pairs.CloseScope(mark); }
 
 void Check::Float(const char* system, const char* what, int id, float engine, float lua) {
-	const bool same = Core::SimHost::CheckTally::SameBits(engine, lua);
+	bool same = Core::SimHost::CheckTally::SameBits(engine, lua);
+	if (!same) {
+		Value n, l;
+		n.v[0] = engine;
+		l.v[0] = lua;
+		same = Excused(CheckKey{system, what, {id, 0, 0}}, &n, l);
+	}
 	if (tally.Add(system, 1, same ? 0 : 1))
 		LOG("[KT1CHECK-DIFF] %s %s id=%d engine=%.9g lua=%.9g", system, what, id, engine, lua);
 }
@@ -92,11 +119,15 @@ void Check::CloseStep(int frame) {
 }
 
 // Answers still waiting for the other side are not counted here: the step is not over.
-void Check::Total() { tally.Totals(Line, FamilyOf); }
+void Check::Total() {
+	tally.Totals(Line, FamilyOf);
+	for (const auto& [system, list] : intended) list.Lines("[KT1CHECK] " + system, Line);
+}
 
 void Check::Reset() {
 	pairs.Clear();
 	tally.Clear();
+	intended.clear();
 }
 
 } // namespace KT1

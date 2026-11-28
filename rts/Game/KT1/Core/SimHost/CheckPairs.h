@@ -4,6 +4,7 @@
 // Both sides give an answer under the same key: what was asked (a call-in or a value's name) and up to three ids. The two
 // are compared as soon as both are there, in either order; the newest waiting answer of the other side is taken.
 //   native only   the replaced Lua was never asked (another gadget refused first): "unmatched", not a difference
+// A difference the Excuses function accepts (CheckExpected.h) is compared but not counted as one.
 //   Lua only      native has no answer for that key: a difference
 //   two inputs    both sides say what they were asked about and it is not the same (an earlier gadget changed it): unmatched
 // A native answer waits until its call's scope closes (an Allow* call) or the step ends (a value); a Lua answer always
@@ -16,6 +17,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <tuple>
@@ -49,6 +51,10 @@ class CheckPairs {
 public:
 	explicit CheckPairs(CheckTally& tally) : tally(tally) {}
 
+	// true: this difference is intended. `native` is null for a Lua answer with no native one. Kept by Clear().
+	using Excuse = std::function<bool(const CheckKey&, const CheckValue* native, const CheckValue& lua)>;
+	void Excuses(Excuse fn) { excused = std::move(fn); }
+
 	template<class F> void Native(const CheckKey& key, const CheckValue& value, F&& describe) { Give(key, value, true, describe); }
 	template<class F> void Lua(const CheckKey& key, const CheckValue& value, F&& describe) { Give(key, value, false, describe); }
 
@@ -77,7 +83,7 @@ public:
 		for (const auto& [key, waiting] : open) {
 			for (const Waiting& w : waiting) {
 				if (w.native) tally.Unmatched(key.system, 1);
-				else if (tally.Add(key.system, 1, 1)) describe(key, static_cast<const CheckValue*>(nullptr), w.value);
+				else Count(key, nullptr, w.value, false, describe);
 			}
 		}
 		open.clear();
@@ -124,13 +130,19 @@ private:
 		bool same = true;
 		for (int i = 0; i < std::min(native.count, lua.count); ++i)
 			same = same && CheckTally::SameBits(native.v[static_cast<size_t>(i)], lua.v[static_cast<size_t>(i)]);
-		if (tally.Add(key.system, 1, same ? 0 : 1)) describe(key, &native, lua);
+		Count(key, &native, lua, same, describe);
+	}
+
+	template<class F> void Count(const CheckKey& key, const CheckValue* native, const CheckValue& lua, bool same, F&& describe) {
+		const bool differs = !same && !(excused && excused(key, native, lua));
+		if (tally.Add(key.system, 1, differs ? 1 : 0)) describe(key, native, lua);
 	}
 
 	CheckTally& tally;
 	std::map<CheckKey, std::vector<Waiting>> open;
 	std::vector<std::pair<CheckKey, uint64_t>> scoped;
 	uint64_t serial = 0;
+	Excuse excused;
 };
 
 } // namespace KT1::Core::SimHost
