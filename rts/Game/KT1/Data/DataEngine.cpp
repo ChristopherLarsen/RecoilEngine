@@ -9,6 +9,7 @@
 #include "DataEngine.h"
 
 #include "Reload.h"
+#include "Game/GameSetup.h"
 #include "Game/IGameCommands.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/UnsyncedActionExecutor.h"
@@ -35,11 +36,11 @@ bool Apply(Rule& rule, const std::string& text) {
 	const Report report = rule.ReadConfig(text, GameStrictness());
 	Log(rule.Key(), report);
 	if (!report.accepted) {
-		LOG_L(L_WARNING, "[KT1] %s: %s not applied; the running values stay", rule.Info().name, PathFor(rule.Key()).c_str());
+		LOG_L(L_WARNING, "[KT1] %s: %s not applied; the running values stay", rule.Info().name, PathOf(rule.Key()).c_str());
 		return false;
 	}
 	rule.ConfigReloaded();
-	LOG("[KT1] %s: %s reloaded", rule.Info().name, PathFor(rule.Key()).c_str());
+	LOG("[KT1] %s: %s reloaded", rule.Info().name, PathOf(rule.Key()).c_str());
 	return true;
 }
 
@@ -59,7 +60,7 @@ void Command(const std::string& args) {
 	}
 	std::string text;
 	if (!ReadText(rule->Key(), text)) {
-		LOG_L(L_WARNING, "[KT1] reload: no %s in the game archive", PathFor(rule->Key()).c_str());
+		LOG_L(L_WARNING, "[KT1] reload: no %s in the game archive", PathOf(rule->Key()).c_str());
 		return;
 	}
 	Watched().Seen(rule->Key(), text);
@@ -122,7 +123,7 @@ void LoadJson(Rule& rule, const char* modeName) {
 	Log(rule.Key(), report);
 	const char* note = !found ? " (none: defaults)" : (report.accepted ? "" : " (rejected: defaults)");
 	LOG("[KT1] %s v%d %s, config %s%s%s%s mode=%s", rule.Info().name, rule.Info().version,
-	    rule.Info().synced ? "synced" : "unsynced", PathFor(rule.Key()).c_str(), note,
+	    rule.Info().synced ? "synced" : "unsynced", PathOf(rule.Key()).c_str(), note,
 	    rule.Family().empty() ? "" : " family=", rule.Family().c_str(), modeName);
 }
 
@@ -143,17 +144,26 @@ void AddModOptions(LuaParser& parser) {
 	parser.EndTable();
 }
 
+std::string PathOf(const std::string& system) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto data = options.find("data");
+	const std::string set = data == options.end() ? std::string() : SetName(data->second);
+	return PathInSet(system, set, [](const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_MOD); });
+}
+
 bool ReadText(const std::string& system, std::string& text) {
-	CFileHandler file(PathFor(system), SPRING_VFS_MOD);
+	CFileHandler file(PathOf(system), SPRING_VFS_MOD);
 	if (!file.FileExists()) return false;
 	text.clear();
 	return file.LoadStringData(text);
 }
 
 void Log(const std::string& system, const Report& report) {
+	if (report.issues.empty()) return;
+	const std::string path = PathOf(system);
 	for (const Issue& issue : report.issues) {
-		if (issue.error) LOG_L(L_ERROR, "[KT1] %s", Line(system, issue).c_str());
-		else LOG_L(L_WARNING, "[KT1] %s", Line(system, issue).c_str());
+		if (issue.error) LOG_L(L_ERROR, "[KT1] %s", Line(path, issue).c_str());
+		else LOG_L(L_WARNING, "[KT1] %s", Line(path, issue).c_str());
 	}
 }
 
