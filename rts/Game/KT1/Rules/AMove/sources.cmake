@@ -1,7 +1,7 @@
-# KT1 ORDERS family (LUA-FREE H01): stubs behind the family's headers. No system registers yet.
+# KT1 system fragment (rts/Game/KT1/sources.cmake): system AMove (family ORDERS, LUA-FREE S03, S04). It is in no family
+# switch until system Orders runs the unit turn natively (S12).
+kt1_system(NAMES AMove SOURCES KT1AMove.cpp AMoveApi.cpp AMoveBridge.cpp AMoveWorld.cpp)
 list(APPEND KT1_SOURCES
-	"${CMAKE_CURRENT_LIST_DIR}/AMoveApi.cpp"
-	"${CMAKE_CURRENT_LIST_DIR}/AMoveBridge.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMovePick.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveRoute.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveState.cpp"
