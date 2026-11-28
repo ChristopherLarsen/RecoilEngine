@@ -45,6 +45,8 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/EventClient.h"
+#include "System/EventHandler.h"
 
 namespace KT1::Targeting {
 
@@ -120,7 +122,10 @@ void TargetingRule::ConfigValues(Data::Values& v) const {
 
 void TargetingRule::Start() {
 	ReadDefs(defs, config);
-	if (SwitchMode() == Mode::On) FeedEngineStep(defs, params, config);
+	if (SwitchMode() == Mode::On) {
+		FeedEngineStep(defs, params, config);
+		AddFireStateClient();
+	}
 }
 
 void TargetingRule::PushLua(lua_State* L) { PushTargetingBridge(L); }
@@ -207,6 +212,7 @@ void TargetingRule::Destroyed(const SimContext& c, int32_t id) {
 	if (c.check) return;
 	SupComTargeting::UnitGone(id, c.frame + 1);
 	SupComTargeting::SetInflight(id, 0);
+	SupComTargeting::SetFocus(id, TG::NONE);   // Lua UnitDestroyed: GG.Cmb.focus[u] = nil (the step forgets the unit's focus)
 }
 
 // cmb_targeting.lua ProjectileCreated: a scanned weapon's shot at a unit counts toward its kill
@@ -261,8 +267,6 @@ void TargetingRule::RegisterAllow() {
 // cmb_targeting.lua AllowCommand, and its UnitCommand: a fire-state order makes the unit's guns look at once
 bool TargetingRule::AllowCommand(const CUnit* u, const Command& cmd) {
 	const int id = cmd.GetID();
-	if ((id == CMD_FIRE_STATE || id == config.fire_state_cmd) && Check::MayWrite())
-		SupComTargeting::FireStateChanged(u->id, CurrentFrame());
 	TG::OrderView o;
 	o.unit = u->id;
 	o.unitDef = u->unitDef->id;
@@ -279,6 +283,42 @@ bool TargetingRule::AllowCommand(const CUnit* u, const Command& cmd) {
 		Check::Native(NAME, "refusal", u->id, id, 0, static_cast<float>(why));
 	}
 	return allow;
+}
+
+// cmb_targeting.lua UnitCommand: an accepted fire-state order makes the unit's guns look at once (on mode; in check the
+// gadget feeds the step). An event client of its own: the call-in needs the command, after every Allow* said yes.
+namespace {
+constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, before the Lua handles (Orders' client is 19990)
+
+class FireStateClient final : public CEventClient {
+public:
+	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(r) {}
+	bool WantsEvent(const std::string& name) override { return name == "UnitCommand"; }
+	int GetReadAllyTeam() const override { return AllAccessTeam; }
+	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule.UnitCommand(u, c); }
+private:
+	TargetingRule& rule;
+};
+
+// Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
+FireStateClient* fireClient = nullptr;
+} // namespace
+
+void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
+	if (!On() || u == nullptr) return;
+	const int id = cmd.GetID();
+	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
+	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
+	if (slot == Core::DenseIndex::NONE) return;
+	bool guns = false;
+	for (const int32_t due : state.guns[slot].scanDue) guns = guns || due != TG::NONE;
+	if (guns) SupComTargeting::FireStateChanged(u->id, CurrentFrame());
+}
+
+void TargetingRule::AddFireStateClient() {
+	if (fireClient == nullptr) fireClient = new FireStateClient(*this);
+	else eventHandler.RemoveClient(fireClient);
+	eventHandler.AddClient(fireClient);
 }
 
 // the Lua's Spring.GetGameFrame() inside a call-in
