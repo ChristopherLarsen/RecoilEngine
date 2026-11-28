@@ -88,6 +88,18 @@ KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wr
 	KT1_CHECK(Near(p.posBirth[0], 100 - 6, 0.01f) && Coloured(p, 0.92f, 0.94f, 0.96f));
 }
 
+KT1_CASE("UFXW-PIECE-PLACE", "a piece's smoke starts where the step began: the sample's place less one step of flight") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Fx::ShotSample> pieces(1);
+	pieces[0].piece = 1, pieces[0].seen = 1, pieces[0].pos = {40, 50, 0}, pieces[0].vel = {40, 0, 0};
+	const std::vector<int32_t> ids{3};
+	EmitPieceTrails(rig.s, rig.At(0), e, pieces, ids);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	const auto& smoke = rig.P(Pool::Smoke).slots[0];
+	KT1_CHECK(smoke.posBirth[0] < 20.0f);     // about the start (0), well short of the end (40)
+}
+
 KT1_RATE_CASE("UFXW-CRATER", "a crater on dry ground under the cap, marks gone from the oldest end when their time is up") {
 	Rig rig(testCase, testCase.StepsPerSecond());
 	rig.scene.groundY = 20;

@@ -91,14 +91,16 @@ void EmitPieceTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	for (size_t i = 0; i < pieces.size() && n < t.max_pieces; i++) {
 		const Core::Fx::ShotSample& p = pieces[i];
 		if (p.piece == 0 || !Core::Fx::Sees(p.seen, e.allyTeam, f.fullView)) continue;
-		if (DetailOf(f.config, Distance(e.camera, p.pos), false, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
+		// the sample is the step's end; the Lua read the piece before the step moved it
+		const Vec3 at = {p.pos.x - p.vel.x, p.pos.y - p.vel.y, p.pos.z - p.vel.z};
+		if (DetailOf(f.config, Distance(e.camera, at), false, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
 		n++;
 		const int32_t id = i < ids.size() ? ids[i] : static_cast<int32_t>(i);
 		Reseed(s, Seed::Piece, id, f.time.step);
-		EmitPart(s, f, recipe.parts[0], p.pos, PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);
+		EmitPart(s, f, recipe.parts[0], at, PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);
 		// step + id: with a piece look on even steps only, odd ids never spark (as the Lua; a correction note)
 		if ((f.time.step + id) % sparkEvery == 0)
-			EmitPart(s, f, recipe.parts[1], p.pos, PartColour(f, Faction::Human, recipe.parts[1]), 1.0f);
+			EmitPart(s, f, recipe.parts[1], at, PartColour(f, Faction::Human, recipe.parts[1]), 1.0f);
 		Count(e, &Counters::pieceTrail);
 	}
 }
