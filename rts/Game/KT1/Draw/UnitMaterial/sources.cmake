@@ -1,2 +1,2 @@
-# KT1 UNITDRAW family (LUA-FREE H01): stubs behind the unit material header. No system registers yet.
-list(APPEND KT1_SOURCES "${CMAKE_CURRENT_LIST_DIR}/UnitMaterialValues.cpp")
+# KT1 UNITDRAW family: system UnitMaterial (LUA-FREE D06)
+kt1_system(NAMES UnitMaterial FAMILY unitdraw SOURCES KT1UnitMaterial.cpp UnitMaterialValues.cpp UnitMaterialPass.cpp)
