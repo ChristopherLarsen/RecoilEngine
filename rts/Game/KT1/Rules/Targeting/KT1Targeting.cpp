@@ -14,8 +14,9 @@
 // State:      Core TargetState: command guns, focus, in-flight damage, answers; synced columns when on
 // Writes:     the engine step (SupComTargeting::*), weapon targets, rules params cmb_refused and cmb_refused_frame; none
 //             in check
-// Check:      native "gun" (the command gun's target per unit per step) and "inflight" (target, on each change); the
-//             Allow answers through AllowChain. The gadgets answer the same keys.
+// Check:      native "gun" (the command gun's target per unit per step), "inflight" (target, on each change), "scan_due"
+//             (each gun's first scan at creation), "refusal" (an attack order's reason); the Allow answers through
+//             AllowChain. The gadgets answer the same keys.
 // Doc:        game-build docs/engine/rules/targeting.md
 
 #include <algorithm>
@@ -130,10 +131,10 @@ void TargetingRule::RegisterPhases() {
 	// (COMBAT A review 2026-11-28). The units made before step 0 also go to a FrameStart reader at step 0 only, ahead of
 	// CommandGuns, as the gadgets know them at GameFrame(0); FrameEnd then skips the units it already has.
 	const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-	Phases::Add(NAME, Phase::FrameStart, UNIT_EVENTS_ORDER, units, [this](const SimContext& c) { if (c.frame == 0) Events(c); });
+	Phases::Add(NAME, Phase::FrameStart, UNIT_EVENTS_ORDER, units, [this](const SimContext& c) { if (c.frame == 0) Events(c, false); });
 	Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { CommandGuns(c); });
 	const auto all = units | MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::ProjectileDestroyed);
-	Phases::Add(NAME, Phase::FrameEnd, 0, all, [this](const SimContext& c) { Events(c); });
+	Phases::Add(NAME, Phase::FrameEnd, 0, all, [this](const SimContext& c) { Events(c, startRead); });
 }
 
 void TargetingRule::RegisterSync() {
@@ -161,10 +162,13 @@ void TargetingRule::CommandGuns(const SimContext& c) {
 	}
 }
 
-void TargetingRule::Events(const SimContext& c) {
-	c.events.ForEachRaised([this, &c](const Event& e) {
+// skipStart: skip the events the step-0 FrameStart reader already handled (FrameEnd of step 0 sees them again)
+void TargetingRule::Events(const SimContext& c, bool skipStart) {
+	c.events.ForEachRaised([this, &c, skipStart](const Event& e) {
+		if (skipStart && e.seq <= startSeq) return;
+		if (c.phase == Phase::FrameStart) { startRead = true; startSeq = std::max(startSeq, e.seq); }
 		switch (e.type) {
-			case EventType::UnitCreated: if (!state.units.index.Has(e.id)) Created(c, e.id, e.def); break;   // step 0: known from FrameStart
+			case EventType::UnitCreated: Created(c, e.id, e.def); break;
 			case EventType::UnitDestroyed: Destroyed(c, e.id); break;
 			case EventType::ProjectileCreated: ShotCreated(c, e.id, e.def); break;
 			case EventType::ProjectileDestroyed: ShotGone(c, e.id); break;

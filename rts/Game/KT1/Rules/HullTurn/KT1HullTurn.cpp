@@ -116,8 +116,8 @@ private:
 		bool tracked = false;
 		int32_t def = 0;
 		HT::UnitState s;
-		bool groundMove = false;   // its move type, read once when tracked (a unit keeps its move type)
-		bool supComMove = false;
+		bool groundMove = false;   // its own move type, read once when tracked; MoveCtrl swaps in a script move type for a
+		bool supComMove = false;   // while (anm_hold.lua), so each visit also asks UsingScriptMoveType()
 	};
 
 	// Lua: the spec table, one entry per def that can turn and has a weapon with a limited arc
@@ -175,8 +175,9 @@ private:
 		if (def < 0 || def >= static_cast<int32_t>(has.size()) || !has[def] || units[id].tracked) return;
 		units[id] = Unit{true, def, {}};
 		if (const CUnit* u = unitHandler.GetUnit(id)) {
-			units[id].groundMove = dynamic_cast<const CGroundMoveType*>(u->moveType) != nullptr;
-			units[id].supComMove = dynamic_cast<const CSupComGroundMoveType*>(u->moveType) != nullptr;
+			const AMoveType* own = u->UsingScriptMoveType() ? u->prevMoveType : u->moveType;   // the one MoveCtrl gives back
+			units[id].groundMove = dynamic_cast<const CGroundMoveType*>(own) != nullptr;
+			units[id].supComMove = dynamic_cast<const CSupComGroundMoveType*>(own) != nullptr;
 		}
 		ids.insert(std::lower_bound(ids.begin(), ids.end(), id), id);
 	}
@@ -198,9 +199,10 @@ private:
 			const HT::DefSpec& s = specs[r.def];
 			HT::View v;
 			Read(u, s, v);
-			v.groundMoveType = r.groundMove;
+			const bool script = u->UsingScriptMoveType();   // Lua: dynamic_cast of the current move type
+			v.groundMoveType = r.groundMove && !script;
 			const HT::Out o = HT::Update(r.s, s, v, params, trig, shared);
-			Apply(c, u, r.supComMove, o);
+			Apply(c, u, r.supComMove && !script, o);
 			if (c.check) {
 				if (o.face) Check::Native(NAME, "face", id, 0, 0, o.faceA);
 				Check::Native(NAME, "turning", id, 0, 0, r.s.turning ? 1.0f : 0.0f);
