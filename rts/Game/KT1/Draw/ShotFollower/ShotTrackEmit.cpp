@@ -1,0 +1,280 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// KT1 ShotFollower: what a shot throws off while it flies (LUA-FREE D05; Puff, PathPuffs, PFX.Emit, the enter-water
+// burst, Arc and FamilyFrame of LuaRules/Gadgets/gfx_shots.lua). The random numbers come from the family's generator,
+// seeded by the shot and the step (the Lua used the unseeded one: look only).
+
+#include "Game/KT1/Draw/ShotFollower/ShotTrackParts.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
+
+namespace KT1::ShotFollower::Parts {
+namespace {
+using KT1::FxDraw::ParticleAdd;
+using KT1::FxDraw::ParticlePool;
+using KT1::FxDraw::Random;
+
+constexpr float PUFF_DRAG = 0.8f;             // DESIGN (gfx_shots.lua Puff)
+constexpr float ENTER_DRAG = 0.9f;            // DESIGN (gfx_shots.lua enter-water burst)
+constexpr float ENTER_HEIGHT = 0.5f;          // DESIGN: elmos above the surface the burst starts
+constexpr float ENTER_RISE = 0.8f;            // DESIGN: share of the burst's speed upwards
+constexpr float LIFE_LOW = 0.85f;             // DESIGN: a puff lives 0.85 to 1.15 of its life unless its recipe says
+constexpr float LIFE_SPAN = 0.3f;             // DESIGN
+constexpr float CORE_LIFE_S = 0.0666667f;     // DESIGN (gfx_shots.lua FamilyFrame): the dark core's two frames
+constexpr int32_t MAX_ARC_PIECES = 32;        // DESIGN: points of one arc at most
+
+float Jittered(float life, Random& random) { return life * (LIFE_LOW + LIFE_SPAN * random.Unit()); }
+
+ParticleAdd Particle(const Vec3& pos, const Vec3& vel, float birth, float life, float size0, float size1,
+	const float (&colour)[4]) {
+	ParticleAdd p;
+	p.pos = pos;
+	p.vel = vel;
+	p.birth = birth;
+	p.life = life;
+	p.size0 = size0;
+	p.size1 = size1;
+	p.color = ColourOf(colour);
+	return p;
+}
+
+bool Due(const Ctx& c, Slot slot, float everySeconds) {
+	return everySeconds > 0.0f && Plan::DueAt(c.in.step, c.s.tracks.shots.IdOf(slot), Core::Rate::Every(everySeconds));
+}
+
+// a stream's period in steps in this band
+int32_t Period(const PuffStream& p, Plan::Band band) {
+	const int32_t base = p.every_s > 0.0f ? Core::Rate::Every(p.every_s) : Plan::EveryFromRate(p.rate);
+	return Plan::StreamEverySteps(base, band, p.layer_cutoff);
+}
+
+// a trail laid along the path at its emission rate: this period's share, spread evenly over the stretch flown
+void PathPuffs(Ctx& c, Slot slot, const PuffStream& p, int32_t every, Random& random) {
+	ShotTracks& t = c.s.tracks;
+	const Vec3 pos = t.pos[slot], vel = t.vel[slot];
+	const Plan::PathPuffs laid = Plan::PathPuffsFor(c.in.config.plan, t.path[slot], c.in.step, p.rate, Length(vel),
+		p.pack_speed, every);
+	for (int32_t i = 1; i <= laid.count; ++i) {
+		const float back = (static_cast<float>(i) - 0.5f) / static_cast<float>(laid.slots) * laid.stepsBack;     // DESIGN: mid share
+		Puff(c, p, Sub(pos, Mul(vel, back)), vel, laid.lifeK, random);
+	}
+}
+
+Vec3 Normalised(const Vec3& v, const Vec3& otherwise) {
+	const float length = Length(v);
+	return length > 0.0f ? Mul(v, 1.0f / length) : otherwise;
+}
+Vec3 Cross(const Vec3& a, const Vec3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+
+// a direction inside the spread cone around `axis`, at a speed 0.6 to 1.4 of the layer's
+Vec3 ConeVelocity(const PoolLayer& layer, const Vec3& axis, float cosMax, Random& random) {
+	const float ct = 1.0f - random.Unit() * (1.0f - cosMax);
+	const float st = std::sqrt(std::max(0.0f, 1.0f - ct * ct));
+	const float turn = random.Unit() * TAU;
+	const bool upright = std::fabs(axis.y) >= 0.9f;     // DESIGN: near the vertical, cross with x instead
+	const Vec3 side = Normalised(Cross(axis, upright ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f}), {1.0f, 0.0f, 0.0f});
+	const Vec3 other = Cross(axis, side);
+	const float speed = layer.speed * (0.6f + 0.8f * random.Unit());     // DESIGN (gfx_shots.lua PFX.Emit)
+	return Mul(Add(Mul(axis, ct), Mul(Add(Mul(side, std::cos(turn)), Mul(other, std::sin(turn))), st)), speed);
+}
+
+float Between(const float (&range)[2], Random& random) { return range[0] + (range[1] - range[0]) * random.Unit(); }
+
+void OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, const Vec3& axis, float cosMax, float birth,
+	Random& random) {
+	Vec3 at = pos, vel;
+	if (layer.radius > 0.0f) {
+		const float angle = random.Unit() * TAU, r = layer.radius * std::sqrt(random.Unit());
+		at.x += std::cos(angle) * r;
+		at.z += std::sin(angle) * r;
+	}
+	if (layer.speed > 0.0f) vel = ConeVelocity(layer, axis, cosMax, random);
+	const float life = Between(layer.life, random);
+	const float size0 = Between(layer.size0, random), size1 = Between(layer.size1, random);
+	const float gain = layer.dark != 0.0f ? 0.0f : layer.gain;     // a darkening layer's colour is its ramp's alpha alone
+	ParticleAdd p = Particle(at, vel, birth, life, size0, size1, {gain, gain, gain, 1.0f});
+	p.gravity = layer.gravity;
+	p.drag = layer.drag;
+	KT1::FxDraw::AddParticle(pool, p);
+}
+
+// two unit vectors across the direction
+void Across(const Vec3& d, Vec3& a, Vec3& b) {
+	a = {-d.z, 0.0f, d.x};
+	float length = std::sqrt(a.x * a.x + a.z * a.z);
+	if (length < 1e-4f) {     // DESIGN: straight up or down
+		a = {1.0f, 0.0f, 0.0f};
+		length = 1.0f;
+	}
+	a = Mul(a, 1.0f / length);
+	b = Cross(d, a);
+}
+
+// the jagged polyline behind an electric shot, with its short forks; re-jittered from a seed of the shot and the step
+void Arc(Ctx& c, Slot slot, const ArcPart& arc) {
+	NamedRibbons* named = RibbonsOf(c.s, "hot");
+	const Vec3 pos = c.s.tracks.pos[slot], vel = c.s.tracks.vel[slot];
+	const float speed = Length(vel);
+	const int32_t pieces = std::min(arc.pieces, MAX_ARC_PIECES);
+	if (named == nullptr || speed < 1e-3f || pieces < 1) return;     // DESIGN: a standing shot has no arc
+	const Vec3 d = Mul(vel, 1.0f / speed);
+	Vec3 a, b;
+	Across(d, a, b);
+	Plan::Lcg random(static_cast<int64_t>(c.s.tracks.shots.IdOf(slot)) * 7919 + c.in.step);     // DESIGN (gfx_shots.lua Arc)
+	const auto signedUnit = [&random] { return random.Next() * 2.0f - 1.0f; };     // DESIGN: -1 to 1
+	std::array<Vec3, MAX_ARC_PIECES + 1> points{};
+	for (int32_t i = 0; i <= pieces; ++i) {
+		const float t = arc.length * static_cast<float>(i) / static_cast<float>(pieces);
+		const float jag = i == 0 ? 0.0f : arc.jag;
+		const float u = signedUnit() * jag, v = signedUnit() * jag;
+		points[i] = Add(Sub(pos, Mul(d, t)), Add(Mul(a, u), Mul(b, v)));
+	}
+	const float now = c.in.simNow;
+	const auto lay = [&](const Vec3& from, const Vec3& to, float width0, float width1, float life, const float (&colour)[4],
+		float alpha) {
+		KT1::FxDraw::AddSegment(named->core, {from, now}, {to, now},
+			{width0, width1, life, {colour[0], colour[1], colour[2], colour[3] * alpha}}, 0.0f);
+	};
+	for (int32_t i = 1; i <= pieces; ++i) {
+		lay(points[i], points[i - 1], arc.w0, arc.w1, arc.life, arc.rgba, 1.0f);
+		if (i <= 2) lay(points[i], points[i - 1], arc.w0 * 0.45f, arc.w1 * 0.45f, arc.life, arc.core, 1.0f);     // DESIGN: its bright root
+	}
+	for (int32_t branch = 0; branch < arc.branches; ++branch) {
+		const int32_t at = std::min(1 + static_cast<int32_t>(random.Next() * static_cast<float>(pieces - 1)), pieces);
+		const Vec3 from = points[at];
+		const float u = signedUnit(), v = signedUnit(), reach = arc.length * 0.3f;     // DESIGN (gfx_shots.lua Arc)
+		const Vec3 tip = Add(Sub(from, Mul(d, reach * 0.5f)), Mul(Add(Mul(a, u), Mul(b, v)), reach));     // DESIGN: half
+		lay(from, tip, arc.w0 * 0.6f, arc.w1 * 0.3f, arc.life * 0.8f, arc.rgba, 0.8f);     // DESIGN (gfx_shots.lua Arc)
+	}
+	++c.s.stats.arcs;
+}
+} // namespace
+
+// KT1 hot
+void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, Random& random) {
+	const bool pooled = !p.pfx.empty();
+	ParticlePool* pool = pooled ? LayerPoolOf(c.s, p.pfx.front().code) : PuffPoolOf(c.s, p.pool);
+	if (pool == nullptr) return;
+	if (!c.s.puffBudget.Admit()) {
+		++c.s.stats.puffsCapped;
+		return;
+	}
+	const TrackConfig& track = c.in.config.track;
+	const float back = track.puff_back * Core::Rate::StepsPerSecond();
+	const auto drift = [&] { return (random.Unit() - 0.5f) * track.puff_drift; };     // DESIGN: half
+	const float vx = -vel.x * back + drift();
+	const float vy = p.rise + drift();
+	const float vz = -vel.z * back + drift();
+	const float life = lifeK * (p.life_jitter > 0.0f
+		? p.life * (1.0f - p.life_jitter / 2.0f + p.life_jitter * random.Unit()) : Jittered(p.life, random));     // DESIGN: half
+	const float gain = pooled ? p.pfx.front().gain : 0.0f;
+	ParticleAdd add = Particle(pos, {vx, vy, vz}, c.in.simNow, life, p.s0, p.s1, p.rgba);
+	if (pooled) add.color = {gain, gain, gain, 1.0f};     // a textured pool: its ramp gives the colour
+	add.gravity = p.gravity;
+	add.drag = PUFF_DRAG;
+	KT1::FxDraw::AddParticle(*pool, add);
+	++c.s.stats.puffs;
+}
+
+void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
+	if (!c.mode.puffs) return;
+	ShotTracks& t = c.s.tracks;
+	const int32_t id = t.shots.IdOf(slot);
+	const Plan::Band band = static_cast<Plan::Band>(t.band[slot]);
+	Random random;
+	random.SeedFrom(static_cast<uint32_t>(id), static_cast<uint32_t>(c.in.step), SALT_PUFF);
+	const PuffStream& p = r.puffs;
+	if ((!p.pool.empty() || !p.pfx.empty())
+		&& Plan::StreamIn(p.layer_cutoff, p.cutoff, t.depth[slot], band, p.body, r.tiers)) {
+		const int32_t every = Period(p, band);
+		if (Plan::DueAt(c.in.step, id, every)) {
+			if (p.rate > 0.0f)
+				PathPuffs(c, slot, p, every, random);
+			else if (p.medium != "under" || t.pos[slot].y < c.in.config.track.under_depth)
+				Puff(c, p, t.pos[slot], t.vel[slot], 1.0f, random);
+		}
+	}
+	for (const PuffStream& q : r.extra_puffs) {     // further streams: their own cut-off, else near and mid
+		if (Plan::ExtraStreamIn(q.layer_cutoff, q.cutoff, t.depth[slot], band) && Due(c, slot, q.every_s))
+			Puff(c, q, t.pos[slot], t.vel[slot], 1.0f, random);
+	}
+}
+
+// the burst where the shot crosses the surface, once
+void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r) {
+	ShotTracks& t = c.s.tracks;
+	uint16_t& flags = t.flags[slot];
+	if (r.enter_water.empty() || !c.mode.puffs || t.band[slot] > Plan::BAND_MID || (flags & CROSSED) == 0
+		|| (flags & TrackFlag::Entered) != 0)
+		return;
+	flags |= TrackFlag::Entered;
+	Random random;
+	random.SeedFrom(static_cast<uint32_t>(t.shots.IdOf(slot)), static_cast<uint32_t>(c.in.step), SALT_ENTER);
+	const Vec3 at{t.pos[slot].x, ENTER_HEIGHT, t.pos[slot].z};
+	for (const Burst& b : r.enter_water) {
+		ParticlePool* pool = PuffPoolOf(c.s, b.pool);
+		if (pool == nullptr) continue;
+		for (int n = 0; n < b.count; ++n) {
+			if (!c.s.puffBudget.Admit()) {
+				++c.s.stats.puffsCapped;
+				break;
+			}
+			const float angle = random.Unit() * TAU;
+			const float v = b.speed * (0.5f + random.Unit() * 0.5f);     // DESIGN: half to full speed
+			const float life = Jittered(b.life, random);
+			ParticleAdd p = Particle(at, {std::cos(angle) * v, v * ENTER_RISE, std::sin(angle) * v}, c.in.simNow, life, b.s0, b.s1, b.rgba);
+			p.drag = ENTER_DRAG;
+			KT1::FxDraw::AddParticle(*pool, p);
+			++c.s.stats.puffs;
+		}
+	}
+}
+
+void EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed) {
+	if (list.empty()) return;
+	const float depth = Plan::ViewDepth(pos.x, pos.y, pos.z, c.in.camera.x, c.in.camera.y, c.in.camera.z, c.in.forward.x,
+		c.in.forward.y, c.in.forward.z, c.in.detailScale);
+	const Vec3 up{0.0f, 1.0f, 0.0f};
+	const Vec3 along = Normalised(dir, up);
+	Random random;
+	random.SeedFrom(seed, static_cast<uint32_t>(c.in.step));
+	for (const PoolLayer& layer : list) {
+		if (layer.cutoff >= 0.0f && depth > layer.cutoff) continue;
+		ParticlePool* pool = LayerPoolOf(c.s, layer.code);
+		if (pool == nullptr) continue;
+		const Vec3 axis = layer.along != 0.0f ? along : up;
+		const float cosMax = std::cos(std::min(180.0f, layer.spread) * TAU / 360.0f);     // DESIGN: degrees
+		for (const Birth& birth : layer.births)
+			for (int n = 0; n < birth.count; ++n)
+				OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random);
+	}
+}
+
+// an energy family's frame: its arc, trail waves, puffs falling in to the shot, and the dark core riding with it
+void FamilyStep(Ctx& c, Slot slot, const ShotRecipe& r) {
+	const ShotTracks& t = c.s.tracks;
+	const Vec3 pos = t.pos[slot];
+	const Vec3 perSecond = Mul(t.vel[slot], static_cast<float>(Core::Rate::StepsPerSecond()));
+	const float now = c.in.simNow;
+	if (r.arc.on && Due(c, slot, r.arc.every_s)) Arc(c, slot, r.arc);
+	const Burst& w = r.waves;
+	if (Due(c, slot, w.every_s)) {
+		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Particle(pos, {}, now, w.life, w.s0, w.s1, w.rgba));
+		++c.s.stats.waves;
+	}
+	const Burst& m = r.implode;
+	if (Due(c, slot, m.every_s)) {
+		KT1::FxDraw::Implode(c.s.puffs[GLOW], pos, m.radius, m.count, now, m.life, m.s0, m.s1, ColourOf(m.rgba), perSecond,
+			static_cast<uint32_t>(t.shots.IdOf(slot)) * 31u + static_cast<uint32_t>(c.in.step));     // DESIGN
+		c.s.stats.implode += static_cast<uint32_t>(std::max(m.count, 0));
+	}
+	if (r.core_size > 0.0f)
+		KT1::FxDraw::AddParticle(c.s.puffs[SMOKE],
+			Particle(pos, perSecond, now, CORE_LIFE_S, r.core_size, r.core_size, r.core_colour));
+}
+
+} // namespace KT1::ShotFollower::Parts
