@@ -17,7 +17,7 @@ namespace {
 // "id+" a tint written, "id-" the blank block written, in order
 std::string Writes(const UnitMaterialState& s) {
 	std::string out;
-	for (const UnitMaterialWrite& w : s.writes) out += std::to_string(w.id) + (w.values.tintOn == 1.0f ? "+" : "-") + " ";
+	for (const UnitMaterialWrite& w : s.writes) out += std::to_string(w.id) + (w.values.tintOn == TINT_MAIN_VIEW ? "+" : "-") + " ";
 	return out;
 }
 
@@ -42,7 +42,7 @@ KT1_CASE("UNITMAT-VALUES", "a selected model is its lit colour times the gain up
 	selected.selected = true;
 	for (const int level : {-1, 0, 1, 2, 3}) {
 		const UnitMaterialValues v = ValuesFor(config, selected, level);
-		KT1_CHECK(v.tintOn == 1.0f && v.tint[0] == 1.05f && v.tint[1] == 1.05f && v.tint[2] == 1.05f);
+		KT1_CHECK(v.tintOn == 2.0f && v.tint[0] == 1.05f && v.tint[1] == 1.05f && v.tint[2] == 1.05f);
 	}
 	for (const int level : {4, 7}) KT1_CHECK_EQ(ValuesFor(config, selected, level).tintOn, 0.0f);
 	KT1_CHECK_EQ(ValuesFor(config, {}, 0).tintOn, 0.0f);
@@ -63,7 +63,7 @@ KT1_CASE("UNITMAT-SET", "a write is queued only when the block would differ, and
 	s.Init(16);
 	UnitMaterialValues tint;
 	tint.tint[0] = 1.05f;
-	tint.tintOn = 1.0f;
+	tint.tintOn = TINT_MAIN_VIEW;
 	KT1_CHECK(!Set(s, 3, {}));                  // the block is blank already
 	KT1_CHECK(Set(s, 3, tint));
 	KT1_CHECK(!Set(s, 3, tint));

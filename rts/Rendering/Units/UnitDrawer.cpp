@@ -213,7 +213,7 @@ bool CUnitDrawer::ShouldDrawOpaqueUnit(CUnit* u, uint8_t thisPassMask)
 	if (thisPassMask == DrawFlags::SO_OPAQUE_FLAG && !u->HasDrawFlag(DrawFlags::SO_OPAQUE_FLAG))
 		return false;
 
-	if (KT1PlainShadow::maskFirst && (u->engineDrawMask & thisPassMask) != thisPassMask) // KT1 hook: masked units stop before the Lua material bins (as features)
+	if (KT1PlainShadow::StopsBeforeMaterial(u->engineDrawMask, thisPassMask)) // KT1 hook: masked units stop before the Lua material bins
 		return false;
 
 	if (LuaObjectDrawer::AddOpaqueMaterialObject(u, LUAOBJ_UNIT))
@@ -249,7 +249,7 @@ bool CUnitDrawer::ShouldDrawAlphaUnit(CUnit* u, uint8_t thisPassMask)
 	if (thisPassMask == DrawFlags::SO_ALPHAF_FLAG && !u->HasDrawFlag(DrawFlags::SO_ALPHAF_FLAG))
 		return false;
 
-	if (KT1PlainShadow::maskFirst && (u->engineDrawMask & thisPassMask) != thisPassMask) // KT1 hook: masked units stop before the Lua material bins (as features)
+	if (KT1PlainShadow::StopsBeforeMaterial(u->engineDrawMask, thisPassMask)) // KT1 hook: masked units stop before the Lua material bins
 		return false;
 
 	if (LuaObjectDrawer::AddAlphaMaterialObject(u, LUAOBJ_UNIT))
@@ -276,7 +276,7 @@ bool CUnitDrawer::ShouldDrawUnitShadow(CUnit* u)
 	if (KT1PlainShadow::Is(u->unitDef->id))
 		return ((u->engineDrawMask & thisPassMask) == thisPassMask);
 
-	if (KT1PlainShadow::maskFirst && (u->engineDrawMask & thisPassMask) != thisPassMask) // KT1 hook: masked units stop before the Lua material bins (as features)
+	if (KT1PlainShadow::StopsBeforeMaterial(u->engineDrawMask, thisPassMask)) // KT1 hook: masked units stop before the Lua material bins
 		return false;
 
 	if (LuaObjectDrawer::AddShadowMaterialObject(u, LUAOBJ_UNIT))

@@ -12,6 +12,10 @@
 
 namespace KT1::UnitMaterial {
 
+// DESIGN: UnitMaterialValues::tintOn as the model shader reads it: the tint in the main view's forward pass only, as the
+// widget drew it over the finished world (1 would tint reflections too: the wrecks' use of these slots)
+constexpr float TINT_MAIN_VIEW = 2.0f;
+
 // Queues in state.writes (emptied first) what differs from the blocks, and nothing while the selection counter and the
 // zoom level stand: the units that lost their tint first, then the selected ones in the list's order.
 // `selected`: ascending unit ids.
