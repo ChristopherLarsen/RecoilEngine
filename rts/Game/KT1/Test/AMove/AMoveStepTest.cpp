@@ -1,0 +1,231 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/AMove: the walk, the tick, the pick and the builder step (AMoveStep.h), at 30 and at 10 steps per second where
+// time matters. The expected behaviour is ord_orders.lua's.
+
+#include <string>
+
+#include "../KT1Test.h"
+
+#include "AMoveFake.h"
+#include "Game/KT1/Core/Common/Rate.h"
+
+using namespace AMoveTest;
+using KT1::Core::Rate;
+
+KT1_RATE_CASE("AM-PHASE", "the first upkeep is at once, then each unit keeps its own phase within the tick") {
+	Run run;
+	const Ord::Step tick = Rate::Every(0.2);
+	KT1_CHECK_EQ(run.params.tick, tick);
+	uint8_t flags = 0;
+	KT1_CHECK_EQ(NextUpkeep(flags, 13, 100, tick), 100 + 1 + 13 % tick);
+	KT1_CHECK_EQ(NextUpkeep(flags, 13, 200, tick), 200 + tick);
+	KT1_CHECK_EQ(NextPick(flags, 13, 200, tick), 200 + 1 + 13 % tick);
+}
+
+KT1_RATE_CASE("AM-START", "a start drives to the goal, shows route mode and notes a ground unit for the group cap") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.Start(1, 1000, 0);
+	KT1_CHECK_EQ(run.world.Take(), std::string("drive 1 1000,0"));
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	KT1_CHECK(run.state.Running(1, TAG));
+	KT1_CHECK_EQ(run.state.started.size(), size_t(1));
+}
+
+KT1_RATE_CASE("AM-ARRIVE", "at the goal the task ends and removes its order") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.Start(1, 1000, 0);
+	run.Steps(run.params.tick * 2);
+	run.world.Take();
+	run.world.At(1).x = 995;
+	std::string events;
+	for (int i = 0; i < run.params.tick && events.find("arrived") == std::string::npos; ++i) {
+		run.Step();
+		events = run.Events();
+	}
+	KT1_CHECK(events.find("1:arrived") != std::string::npos);
+	KT1_CHECK_EQ(run.world.Take(), std::string("remove 1 tag7"));
+	KT1_CHECK(run.state.SlotOf(1) == KT1::Core::DenseIndex::NONE);
+}
+
+KT1_RATE_CASE("AM-NEAR-GOAL", "near the goal without headway for two seconds counts as arrived") {
+	Run run;
+	run.world.Add(1, 980, 0, Soldier());   // 20 elmos out: past the arrival radius, within four of it
+	run.Start(1, 1000, 0);
+	int steps = 0;
+	while (run.state.SlotOf(1) != KT1::Core::DenseIndex::NONE && steps < 10 * run.params.tick + 200) {
+		run.Step();
+		++steps;
+	}
+	const int stall = 2 * testCase.StepsPerSecond();
+	KT1_CHECK_MSG(steps >= stall && steps <= stall + 2 * run.params.tick + 1, "arrived after the stall");
+}
+
+KT1_RATE_CASE("AM-FRONT-LOST", "a replaced front order ends the task at the unit's next tick, not before") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.Start(1, 1000, 0);
+	run.Step();                                  // the first tick; the next one is a phase of the tick away
+	run.world.At(1).front = {false, 8};
+	run.world.Take();
+	int steps = 0;
+	while (run.state.SlotOf(1) != KT1::Core::DenseIndex::NONE && steps < 20) {
+		run.Step();
+		++steps;
+	}
+	KT1_CHECK(steps >= 1 && steps <= run.params.tick);
+	KT1_CHECK_EQ(run.Events(), std::string("1:front_lost"));
+	KT1_CHECK_EQ(run.world.Take(), std::string(""));
+}
+
+KT1_RATE_CASE("AM-FIGHT", "a threat near the route is closed with, held at reach, and left when it leaves the strip") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 100, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 300,100 r90"));
+	KT1_CHECK(run.world.shown[1].first == Mode::Fight && run.world.shown[1].second == 2);
+	KT1_CHECK_EQ(run.state.AttackersOf(2).size(), size_t(1));
+	run.world.At(1).x = 250;                      // within reach: stop there, once
+	run.world.At(1).z = 60;
+	run.Steps(3 * run.params.tick);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 250,60 r1"));
+	run.world.At(2).z = 400;                      // out of the strip (150): back to where it left the route
+	run.Steps(run.params.tick);
+	const std::string log = run.world.Take();
+	KT1_CHECK_MSG(log.find("goal 1 0,0 r7.68") == 0, "the way back first");
+	KT1_CHECK(run.ModeOf(1) == Mode::Back);
+	run.world.At(1).x = 3;
+	run.world.At(1).z = 0;
+	run.Steps(2 * run.params.tick);
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	KT1_CHECK(run.world.Take().find("drive 1 1000,0") != std::string::npos);
+}
+
+KT1_RATE_CASE("AM-TARGET-DIED", "the units on a dead target look again on the next step") {
+	Run run(1000);                                // picks far apart
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 0, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.Steps(3);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	run.world.At(2).alive = false;
+	Walker w = run.W();
+	UnitDestroyed(w, 2);
+	run.world.bodies.erase(2);
+	run.Step();
+	KT1_CHECK(run.Events().find("1:pick_due") != std::string::npos);
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	KT1_CHECK_EQ(run.TargetOf(1), Ord::NO_UNIT);
+}
+
+KT1_RATE_CASE("AM-PICK-ORDER", "weapon 1's targets first, then rank, then distance, then the lower id") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 100, 0, Soldier(), 1).primary = false;   // nearest, but only another weapon takes it
+	run.world.Add(3, 400, 0, Soldier(), 1).rank = 1;
+	run.world.Add(4, 500, 0, Soldier(), 1);
+	run.world.Add(5, 500, 0, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	Walker w = run.W();
+	Choice c = PickEnemy(w, 1, 0, 0);
+	KT1_CHECK_EQ(c.target, 4);
+	KT1_CHECK(c.primary);
+	for (const int id : {3, 4, 5}) run.world.At(id).alive = false;
+	++w.now;
+	c = PickEnemy(w, 1, 0, 0);
+	KT1_CHECK_EQ(c.target, 2);
+	KT1_CHECK(!c.primary);
+}
+
+KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in sight halts a ground unit, never an aircraft") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 0, Worker(), 1);
+	run.world.Add(3, 200, 0, Worker(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK_EQ(run.TargetOf(1), 3);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
+	run.world.At(1).def.Set(Ord::DefFlag::CanFly, true);
+	Walker w = run.W();
+	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).harmless, Ord::NO_UNIT);
+}
+
+KT1_RATE_CASE("AM-HOLD-FIRE", "on hold fire the unit only drives") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier()).holds = true;
+	run.world.Add(2, 100, 0, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Steps(20);
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	KT1_CHECK_EQ(run.world.Take(), std::string(""));
+	KT1_CHECK_EQ(run.world.seenAsks, 0);
+}
+
+KT1_RATE_CASE("AM-BUILDER", "an armed builder repairs near the route; an enemy ends the step; then it drives on") {
+	Run run;
+	Ord::DefFacts builder = Soldier();
+	builder.Set(Ord::DefFlag::Repairs, true);
+	builder.Set(Ord::DefFlag::IsBuilder, true);
+	run.world.Add(1, 0, 0, builder);
+	run.world.Add(2, 200, 0, Soldier()).health = 76;     // above the repair threshold
+	run.world.Add(3, 250, 50, Soldier()).health = 75;
+	run.world.Add(4, 50, 300, Soldier()).health = 10;    // off the route
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK_EQ(run.world.Take(), std::string("repair 1 3"));
+	KT1_CHECK_EQ(run.Events(), std::string("1:pick_due 1:builder_step"));
+	run.world.At(1).own = {Ord::OwnKind::Repair, 9};     // the step is now at the front
+	run.world.At(1).front = {false, 9};
+	const Ord::UnitId own[] = {1};
+	run.Step(own);
+	KT1_CHECK(run.state.stepping.Contains(1));
+	run.world.Add(5, 150, 0, Soldier(), 1);
+	for (int i = 0; i < 2 * run.params.tick + 4 && run.world.log.empty(); ++i) run.Step();   // the next pick
+	KT1_CHECK_EQ(run.world.Take(), std::string("remove 1 tag9"));
+	KT1_CHECK(run.world.At(1).own.kind == Ord::OwnKind::None);
+	run.Step();
+	KT1_CHECK(!run.state.stepping.Contains(1));
+	KT1_CHECK_EQ(run.world.Take(), std::string("drive 1 1000,0"));
+}
+
+KT1_RATE_CASE("AM-BUILDER-WRECK", "with no friend to repair the nearest wreck with metal near the route is reclaimed") {
+	Run run;
+	Ord::DefFacts builder = Soldier();
+	builder.Set(Ord::DefFlag::Repairs, true);
+	builder.Set(Ord::DefFlag::IsBuilder, true);
+	run.world.Add(1, 0, 0, builder);
+	run.world.wrecks = {{4, 100, 0, 0}, {6, 300, 0, 5}, {8, 200, 0, 5}, {9, 100, 400, 50}};
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK_EQ(run.world.Take(), std::string("reclaim 1 8"));
+}
+
+KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slowest one's speed until their task ends") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier(60));
+	run.world.Add(2, 20, 0, Soldier(30));
+	run.world.Add(3, 40, 0, Soldier(90));
+	run.Start(1, 1000, 0);
+	run.Start(2, 1000, 0);
+	run.Start(3, 800, 0);                         // another point: alone
+	Walker w = run.W();
+	CapGroups(w);
+	KT1_CHECK_EQ(run.world.maxSpeed.size(), size_t(1));
+	KT1_CHECK_EQ(run.world.maxSpeed[1], static_cast<float>(30));
+	EndTask(w, 1);
+	KT1_CHECK_EQ(run.world.maxSpeed[1], static_cast<float>(60));
+	KT1_CHECK(run.state.started.empty());
+	KT1_CHECK(GroupKey(1000, 0) != GroupKey(static_cast<float>(1000) + static_cast<float>(1) / 4, 0));
+}
