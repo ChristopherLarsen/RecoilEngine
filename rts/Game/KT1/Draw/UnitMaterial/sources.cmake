@@ -1,2 +1,2 @@
-# KT1 UNITDRAW family: system UnitMaterial (LUA-FREE D06)
-kt1_system(NAMES UnitMaterial FAMILY unitdraw SOURCES KT1UnitMaterial.cpp UnitMaterialValues.cpp UnitMaterialPass.cpp)
+# KT1 UNITDRAW family: system UnitMaterial (LUA-FREE D06); the stubs behind the H01 values header until D06b
+kt1_system(NAMES UnitMaterial FAMILY unitdraw SOURCES KT1UnitMaterial.cpp UnitMaterialValues.cpp)
