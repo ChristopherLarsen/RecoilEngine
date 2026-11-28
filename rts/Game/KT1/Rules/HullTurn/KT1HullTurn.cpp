@@ -162,14 +162,6 @@ private:
 	}
 
 	void Track(const SimContext& c) {
-		if (!swept) {
-			// Lua gadget:Initialize: every unit already finished when the rule starts (no UnitFinished event reaches it)
-			swept = true;
-			for (const CUnit* u : unitHandler.GetActiveUnits()) {
-				if (u != nullptr && !u->beingBuilt && u->id >= 0 && u->id < static_cast<int32_t>(units.size()))
-					Add(u->id, u->unitDef->id);
-			}
-		}
 		c.events.ForEachRaised([this](const Event& e) {
 			if (e.id < 0 || e.id >= static_cast<int32_t>(units.size())) return;
 			if (e.type == EventType::UnitFinished) Add(e.id, e.def);
@@ -282,7 +274,6 @@ private:
 	std::vector<uint8_t> has;
 	std::vector<Unit> units;      // by unit id
 	std::vector<int32_t> ids;     // tracked ids, ascending
-	bool swept = false;           // the units present at the first step are added
 };
 
 } // namespace
