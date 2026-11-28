@@ -1,0 +1,216 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx: what the logic asks of the engine's draw side (its World callbacks and switches) and what arrives between
+// two drawn frames: display events, footfalls, blasts, charge messages and damage ticks (LUA-FREE D03).
+
+#include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+
+#include <cmath>
+#include <cstdlib>
+
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Host/DrawSight.h"
+#include "System/Config/ConfigHandler.h"
+
+namespace KT1::UnitFx {
+namespace {
+
+using KT1::FxDraw::Switch;
+
+// the tracks option as the gadget reads it: the mod option track_scale when it is a number, else the player's setting
+float TrackScale() {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find("track_scale");
+	if (it != options.end() && !it->second.empty()) {
+		char* end = nullptr;
+		const float v = std::strtof(it->second.c_str(), &end);
+		if (end != nullptr && *end == '\0') return v;
+	}
+	return configHandler->IsSet("KardashevTrackScale") ? configHandler->GetFloatSafe("KardashevTrackScale", 1.0f) : 1.0f;
+}
+
+bool Admitted(void*, Core::Fx::Priority priority) { return KT1::FxDraw::View().Admit(priority); }
+bool SeenPlace(void*, const Vec3& at) { return DrawSight::PosSeen(at.x, at.y, at.z); }
+
+} // namespace
+
+Frame System::MakeFrame(const DrawContext& ctx, int32_t step) const {
+	KT1::FxDraw::FxTime t;
+	t.step = step;
+	t.frame = ctx.facts.Frame();
+	t.now = t.simNow = static_cast<float>(step) * Core::Rate::StepSeconds();
+	const KT1::FxDraw::FxView& view = KT1::FxDraw::View();
+	return {config, roster, t, view.Scale(), view.FullView()};
+}
+
+Gates System::ReadGates() const {
+	const KT1::FxDraw::FxView& view = KT1::FxDraw::View();
+	Gates g;
+	const auto set = [&g](Gate gate, const KT1::FxDraw::SwitchState& s) { g.why[static_cast<size_t>(gate)] = WhyNot(s); };
+	set(Gate::Damage, view.State(Switch::Damage));
+	KT1::FxDraw::SwitchState feet = view.State(Switch::Tracks);
+	if (TrackScale() <= 0.0f) feet.on = false;
+	set(Gate::Foot, feet);
+	set(Gate::Abilities, view.State(Switch::Abilities));
+	set(Gate::Ambient, view.State(Switch::Ambient));
+	set(Gate::Decals, view.State(Switch::Decals));
+	set(Gate::Trees, view.State(Switch::Blasts));     // burning plants come from blasts and follow their switch
+	return g;
+}
+
+Env System::MakeEnv(const DrawContext& ctx) {
+	Env e;
+	e.book = &book;
+	e.world.ctx = this;
+	e.world.admit = &Admitted;
+	e.world.unit = &System::UnitAt;
+	e.world.muzzle = &System::MuzzleAt;
+	e.world.seen = &SeenPlace;
+	e.world.ground = &System::GroundOf;
+	e.world.plant = &System::PlantAt;
+	e.gates = ReadGates();
+	e.counters = &counters;
+	const float3 camera = ctx.facts.Camera().pos;
+	e.camera = {camera.x, camera.y, camera.z};
+	e.allyTeam = KT1::FxDraw::View().LocalAllyTeam();
+	e.biome = biome;
+	e.scars = scars;
+	e.criteriaDeaths = criteriaDeaths;
+	e.fullOpen = ZoomGates::GateOpen(zoomFull);
+	e.anyOpen = ZoomGates::GateOpen(zoomAny);
+	return e;
+}
+
+bool System::UnitAt(void* ctx, int32_t unit, UnitNow& out) {
+	const System& s = *static_cast<const System*>(ctx);
+	const DrawContext& draw = *s.drawing;
+	UnitView u;
+	if (!draw.view.Unit(unit, u)) return false;
+	out.pos = {u.drawPos.x, u.drawPos.y, u.drawPos.z};
+	const auto* defs = draw.view.Snapshots<Core::Fx::UnitDefFx>();
+	if (const Core::Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) {
+		out.faction = def->faction;
+		out.size = UnitSize(s.config, *def);
+		out.radius = def->radius;
+		out.height = def->height;
+	}
+	out.dist = draw.facts.Camera().pos.distance(u.drawPos);
+	out.icon = u.icon;
+	out.visible = u.inLos;
+	return true;
+}
+
+bool System::MuzzleAt(void* ctx, int32_t unit, int32_t weapon, Vec3& out) {
+	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
+	const auto* samples = draw.view.Snapshots<Core::Fx::MuzzleSample>();
+	const Core::Fx::MuzzleSample* m = samples != nullptr ? samples->Current(unit) : nullptr;
+	for (int i = 0; m != nullptr && i < m->count && i < Core::Fx::CHARGE_WEAPONS; i++) {
+		if (m->weapon[i] != weapon) continue;
+		out = m->muzzle[i];
+		return true;
+	}
+	return false;
+}
+
+float System::GroundOf(void* ctx, float x, float z) {
+	return static_cast<const System*>(ctx)->drawing->view.GroundHeight(x, z);
+}
+
+bool System::PlantAt(void* ctx, int32_t feature, PlantNow& out) {
+	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
+	const auto* features = draw.view.Snapshots<Core::Fx::FeatureFxSample>();
+	const Core::Fx::FeatureFxSample* sample = features != nullptr ? features->Current(feature) : nullptr;
+	if (sample == nullptr) return false;
+	out.pos = sample->pos;
+	out.rotX = sample->rotX;
+	out.rotZ = sample->rotZ;
+	const auto* defs = draw.view.Snapshots<Core::Fx::FeatureDefFx>();
+	if (const Core::Fx::FeatureDefFx* def = defs != nullptr ? defs->Current(sample->defId) : nullptr) out.radius = def->radius;
+	out.dist = draw.facts.Camera().pos.distance(float3(sample->pos.x, sample->pos.y, sample->pos.z));
+	return true;
+}
+
+// what arrived since the last drawn frame counts as of the newest step
+void System::HandleAsks(const DrawContext& ctx, int32_t step) {
+	if (asks.empty()) return;
+	std::vector<Ask> now;
+	now.swap(asks);
+	const Frame f = MakeFrame(ctx, step);
+	Env e = MakeEnv(ctx);
+	for (const Ask& ask : now) {
+		e.criteriaDeaths = criteriaDeaths;
+		Handle(ask, f, e);
+	}
+}
+
+void System::Handle(const Ask& ask, const Frame& f, Env& e) {
+	if (const auto* m = std::get_if<Core::Fx::Teleport>(&ask)) {
+		HandleTeleport(*m, f, e);
+	} else if (const auto* sac = std::get_if<Core::Fx::Sacrifice>(&ask)) {
+		UnitNow site;     // the site has to stand still
+		if (UnitAt(this, sac->site, site))
+			OnSacrifice(state, f, e, *sac, SeenPlace(nullptr, sac->pos) || SeenPlace(nullptr, sac->sitePos));
+	} else if (const auto* remnant = std::get_if<Core::Fx::Remnant>(&ask)) {
+		OnRemnant(state, f, e, *remnant);
+	} else if (const auto* crash = std::get_if<Core::Fx::Crash>(&ask)) {
+		OnCrash(state, f, e, *crash);
+	} else if (const auto* death = std::get_if<Core::Fx::Death>(&ask)) {
+		UnitGone(state, f, e, death->unit, death->pos, death->height);
+		std::erase_if(walkers.list, [death](const Walker& w) { return w.unit == death->unit; });
+	} else if (const auto* charge = std::get_if<Core::TimedRules::ChargeProgress>(&ask)) {
+		UnitNow u;
+		Vec3 muzzle;
+		if (!MuzzleAt(this, charge->unit, charge->weapon, muzzle) && UnitAt(this, charge->unit, u)) muzzle = u.pos;
+		OnCharge(state, f, *charge, muzzle);
+	} else if (const auto* fired = std::get_if<Core::TimedRules::ChargeFired>(&ask)) {
+		OnChargeFired(state, f, e, *fired);
+	} else if (const auto* tick = std::get_if<Core::Damage::DotTick>(&ask)) {
+		OnDotTick(state, f, e, *tick, {tick->pos[0], tick->pos[1], tick->pos[2]});   // DESIGN: x, y, z
+	} else if (const auto* foot = std::get_if<FootAsk>(&ask)) {
+		HandleFoot(*foot, f, e);
+	} else if (const auto* blast = std::get_if<BlastAsk>(&ask)) {
+		HandleBlast(*blast, f, e);
+	}
+}
+
+void System::HandleTeleport(const Core::Fx::Teleport& m, const Frame& f, const Env& e) {
+	UnitNow u;
+	const Core::Fx::Faction faction = UnitAt(this, m.unit, u) ? u.faction : Core::Fx::Faction::Human;
+	OnTeleport(state, f, e, m, faction, m.allyTeam == e.allyTeam);
+}
+
+void System::HandleFoot(const FootAsk& m, const Frame& f, const Env& e) {
+	Footfall(state, f, e, walkers, m.unit, m.at, GroundOf(this, m.at.x, m.at.z), m.size, m.legs, m.step);
+}
+
+void System::HandleBlast(const BlastAsk& m, const Frame& f, Env& e) {
+	criteriaDeaths = e.criteriaDeaths = m.criteria;
+	const DrawContext& draw = *drawing;
+	BlastIn in;
+	in.cls = m.cls;
+	in.pos = m.at;
+	in.groundY = draw.view.GroundHeight(m.at.x, m.at.z);
+	const auto* weapons = draw.view.Snapshots<Core::Fx::WeaponFx>();
+	in.weapon = (weapons != nullptr && m.weaponDef >= 0) ? weapons->Current(m.weaponDef) : nullptr;
+	std::vector<BurnCandidate> plants;     // the plants within the blast's reach that can still catch fire
+	const float reach = IgniteReach(config, m.cls);
+	const auto* features = draw.view.Snapshots<Core::Fx::FeatureFxSample>();
+	const auto* defs = draw.view.Snapshots<Core::Fx::FeatureDefFx>();
+	if (reach > 0.0f && features != nullptr && defs != nullptr) {
+		for (const int id : features->Ids()) {
+			const Core::Fx::FeatureFxSample* s = features->Current(id);
+			if (s == nullptr || s->canIgnite == 0) continue;
+			const float dx = s->pos.x - m.at.x, dz = s->pos.z - m.at.z;
+			if (dx * dx + dz * dz > reach * reach) continue;
+			const Core::Fx::FeatureDefFx* def = defs->Current(s->defId);
+			if (def != nullptr && def->treePoints > 0) plants.push_back({id, def->treePoints, s->pos, def->height});
+		}
+	}
+	DecalOut out;
+	OnBlast(state, f, e, in, plants, out);
+	Apply(out);
+}
+
+} // namespace KT1::UnitFx

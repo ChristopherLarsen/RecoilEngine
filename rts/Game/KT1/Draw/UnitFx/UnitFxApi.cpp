@@ -1,16 +1,30 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitFx: the API of the unit effects. Stub (LUA-FREE H01): step D03 writes the bodies.
+// KT1 UnitFx: the API of the unit effects (LUA-FREE D03). What is asked is taken at the next drawn frame.
 
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
 
+#include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+
 namespace KT1::UnitFx {
 
-bool Active() { return false; }
-void Foot(int32_t, float, float, float, Core::Fx::SizeBucket, int32_t, int32_t) {}
-void Blast(Core::Fx::BlastClass, float, float, float, int32_t) {}
-int32_t HealthBandOfUnit(int32_t) { return 0; }
-uint32_t Particles() { return 0; }
+bool Active() { return System::Running() != nullptr; }
 
-void PushUnitFxBridge(lua_State*) {}
+void Foot(int32_t unit, float x, float y, float z, Core::Fx::SizeBucket size, int32_t legs, int32_t step) {
+	if (System* s = System::Running()) s->Push(FootAsk{unit, {x, y, z}, size, legs, step});
+}
+
+void Blast(Core::Fx::BlastClass cls, float x, float y, float z, int32_t weaponDef) {
+	if (System* s = System::Running()) s->Push(BlastAsk{cls, {x, y, z}, weaponDef, true});
+}
+
+int32_t HealthBandOfUnit(int32_t unit) {
+	const System* s = System::Running();
+	return s != nullptr ? s->HealthBandOfUnit(unit) : 0;
+}
+
+uint32_t Particles() {
+	const System* s = System::Running();
+	return s != nullptr ? s->Particles() : 0;
+}
 
 } // namespace KT1::UnitFx

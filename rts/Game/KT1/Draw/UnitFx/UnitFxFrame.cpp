@@ -1,0 +1,210 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx: the sim steps (LUA-FREE D03; gfx_unit_fx.lua GameFrame, in its order), run in Genesis for every step since
+// the last drawn frame: what is in view is gathered for the polls and trails, and the logic emits.
+
+#include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "System/Log/ILog.h"
+#include "System/Matrix44f.h"
+
+namespace KT1::UnitFx {
+namespace {
+
+constexpr float CATCH_UP_S = 1.0f;        // DESIGN: steps older than this are not made up after a long frame
+constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
+constexpr float WRECK_RADIUS = 16.0f;     // PARITY: a wreck def without a radius (gfx_unit_fx.lua isUnitWreck)
+
+bool Due(int32_t step, float everySeconds) { return step % Core::Rate::Every(everySeconds) == 0; }
+
+bool InView(const CMatrix44f& viewProj, const Vec3& p) {
+	const float4 c = viewProj * float4(p.x, p.y, p.z, 1.0f);
+	return c.w > 0.0f && std::fabs(c.x) <= c.w && std::fabs(c.y) <= c.w;
+}
+
+} // namespace
+
+void System::Genesis(const DrawContext& ctx) {
+	gathered = false;
+	if (!Prepare(ctx.view)) {
+		asks.clear();
+		return;
+	}
+	KT1::FxDraw::View().Frame(ctx.facts);
+	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
+	const int32_t step = ctx.facts.Step();
+	if (lastStep < 0 || lastStep > step) lastStep = step - 1;
+	lastStep = std::max(lastStep, step - Core::Rate::Every(CATCH_UP_S));
+	if (!warned && step > Core::Rate::Every(SAMPLES_DUE_S) && ctx.view.Snapshots<Core::Fx::UnitFxSample>() == nullptr) {
+		warned = true;
+		LOG_L(L_WARNING, "[KT1] UnitFx: no unit samples are published (the fxevents system): units show no effect");
+	}
+	drawing = &ctx;
+	HandleAsks(ctx, step);
+	for (int32_t k = lastStep + 1; k <= step; k++) RunStep(ctx, k);
+	drawing = nullptr;
+	lastStep = step;
+}
+
+void System::RunStep(const DrawContext& ctx, int32_t step) {
+	const Frame f = MakeFrame(ctx, step);
+	const Env e = MakeEnv(ctx);
+	Polls(ctx, f, e);
+	DecalOut expired;
+	ExpireCraters(state, f, expired);
+	Apply(expired);
+	EmitDamage(state, f, e);
+	EmitLingering(state, f, e);
+	EmitTeleports(state, f, e);
+	EmitFalling(state, f, e);
+	EmitCharges(state, f, e);
+	Trails(ctx, f, e);
+	Pulse(ctx, f, e);
+	Plants(ctx, f, e);
+}
+
+// the units in view that are drawn as models (GetVisibleUnits without icons), once per drawn frame
+void System::Gather(const DrawContext& ctx) {
+	if (gathered) return;
+	gathered = true;
+	seen.clear();
+	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
+	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
+	if (samples == nullptr || defs == nullptr) return;
+	const int allyTeam = KT1::FxDraw::View().LocalAllyTeam();
+	const float3 camera = ctx.facts.Camera().pos;
+	UnitView u;
+	for (const int id : ctx.facts.VisibleUnits()) {
+		if (!ctx.view.Unit(id, u) || u.icon || u.hidden) continue;
+		SeenUnit s;
+		s.sample = samples->Current(id);
+		s.def = defs->Current(u.defId);
+		if (s.sample == nullptr || s.def == nullptr) continue;
+		s.unit = id;
+		s.defId = u.defId;
+		s.pos = {u.drawPos.x, u.drawPos.y, u.drawPos.z};
+		s.radius = s.def->radius;
+		s.height = s.def->height;
+		s.dist = camera.distance(u.drawPos);
+		s.groundY = ctx.view.GroundHeight(u.drawPos.x, u.drawPos.z);
+		s.visible = u.inLos;
+		s.allied = u.allyTeam == allyTeam;
+		seen.push_back(s);
+	}
+}
+
+void System::Polls(const DrawContext& ctx, const Frame& f, const Env& e) {
+	if (Due(f.time.step, config.poll_s)) {
+		Gather(ctx);
+		PollDamage(state, f, e, seen);
+		CountWalkers(walkers, f, &counters);
+	}
+	if (Due(f.time.step, config.ambient_poll_s)) PollPulsing(ctx, f, e);
+	ScanWrecks(ctx, f, e);
+}
+
+void System::PollPulsing(const DrawContext& ctx, const Frame& f, const Env& e) {
+	Gather(ctx);
+	pulsing.clear();
+	for (const SeenUnit& s : seen)
+		if (s.def->ambient != Core::Fx::AmbientKind::None) pulsing.push_back({s, *s.sample, *s.def});
+	pulsingNow.clear();
+	for (const Pulsing& p : pulsing) {
+		SeenUnit s = p.seen;
+		s.sample = &p.sample;
+		s.def = &p.def;
+		pulsingNow.push_back(s);
+	}
+	PollAmbient(state, f, e, pulsingNow);
+}
+
+// the structures of the last ambient poll, where they are now (a mobile jammer moves)
+void System::Pulse(const DrawContext& ctx, const Frame& f, const Env& e) {
+	if (state.ambient.empty()) return;
+	pulsingNow.clear();
+	UnitView u;
+	for (const Pulsing& p : pulsing) {
+		if (!ctx.view.Unit(p.seen.unit, u)) continue;
+		SeenUnit s = p.seen;
+		s.pos = {u.drawPos.x, u.drawPos.y, u.drawPos.z};
+		s.sample = &p.sample;
+		s.def = &p.def;
+		pulsingNow.push_back(s);
+	}
+	EmitAmbient(state, f, e, pulsingNow);
+}
+
+// unit wrecks that appeared get their tint and their scorch; gone ones are forgotten. The first look only tints.
+void System::ScanWrecks(const DrawContext& ctx, const Frame& f, const Env& e) {
+	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
+	const auto* defs = ctx.view.Snapshots<Core::Fx::FeatureDefFx>();
+	if (features == nullptr || defs == nullptr || !features->Ready()) return;
+	std::vector<Wreck> now;
+	for (const int id : features->Ids()) {
+		const Core::Fx::FeatureFxSample* sample = features->Current(id);
+		const Core::Fx::FeatureDefFx* def = sample != nullptr ? defs->Current(sample->defId) : nullptr;
+		if (def == nullptr || (def->flags & Core::Fx::FeatureDefFlag::UnitWreck) == 0) continue;
+		now.push_back({id, def->radius > 0.0f ? def->radius : WRECK_RADIUS});
+	}
+	const auto byId = [](const Wreck& a, const Wreck& b) { return a.feature < b.feature; };
+	std::sort(now.begin(), now.end(), byId);
+	for (const Wreck& w : now) {
+		if (std::binary_search(wrecks.begin(), wrecks.end(), w, byId)) continue;
+		Tint(w.feature);
+		if (!wrecksKnown) continue;
+		DecalOut out;
+		OnUnitWreck(state, f, e, features->Current(w.feature)->pos, w.radius, out);
+		Apply(out);
+	}
+	for (const Wreck& w : wrecks)
+		if (!std::binary_search(now.begin(), now.end(), w, byId)) FeatureGone(state, w.feature);
+	wrecks = std::move(now);
+	wrecksKnown = true;
+}
+
+void System::Trails(const DrawContext& ctx, const Frame& f, const Env& e) {
+	const TrailRules& t = config.trails;
+	const auto* shots = ctx.view.Snapshots<Core::Fx::ShotSample>();
+	if (shots != nullptr && Due(f.time.step, t.piece_every_s)) {
+		std::vector<Core::Fx::ShotSample> pieces;
+		std::vector<int32_t> ids;
+		for (const int id : shots->Ids()) {
+			const Core::Fx::ShotSample* s = shots->Current(id);
+			if (s == nullptr || s->piece == 0 || !InView(ctx.facts.Camera().viewProj, s->pos)) continue;
+			pieces.push_back(*s);
+			ids.push_back(id);
+		}
+		EmitPieceTrails(state, f, e, pieces, ids);
+	}
+	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
+	if (features != nullptr && Due(f.time.step, t.wreck_every_s)) {
+		std::vector<Core::Fx::FeatureFxSample> flying;
+		for (const Wreck& w : wrecks)
+			if (const Core::Fx::FeatureFxSample* s = features->Current(w.feature)) flying.push_back(*s);
+		EmitWreckTrails(state, f, e, flying);
+	}
+	if (Due(f.time.step, t.contrail_every_s)) {
+		Gather(ctx);
+		EmitContrails(state, f, e, seen);
+	}
+}
+
+// burning plants; one that is gone stops, and its id may burn again
+void System::Plants(const DrawContext& ctx, const Frame& f, const Env& e) {
+	const auto* features = ctx.view.Snapshots<Core::Fx::FeatureFxSample>();
+	if (features != nullptr && features->Ready()) {
+		std::vector<int32_t> gone;
+		for (const int32_t id : state.burnt)
+			if (features->Current(id) == nullptr) gone.push_back(id);
+		for (const int32_t id : gone) FeatureGone(state, id);
+	}
+	DecalOut out;
+	EmitTrees(state, f, e, out);
+	Apply(out);
+}
+
+} // namespace KT1::UnitFx
