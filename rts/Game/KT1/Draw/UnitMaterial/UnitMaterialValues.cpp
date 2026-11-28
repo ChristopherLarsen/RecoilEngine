@@ -33,7 +33,7 @@ UnitMaterialValues ValuesFor(const UnitMaterialConfig& config, const UnitMateria
 	// a level that is not known yet (below 0) does not hide the tint, as the widget it replaces drew before the first read
 	if (!facts.selected || facts.asIcon || facts.masked || zoomLevel > config.select_max_level) return values;
 	values.tint[0] = values.tint[1] = values.tint[2] = config.select_gain;
-	values.tintOn = 1.0f;
+	values.tintOn = TINT_MAIN_VIEW;
 	return values;
 }
 

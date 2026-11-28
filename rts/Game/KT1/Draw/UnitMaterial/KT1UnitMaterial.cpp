@@ -10,8 +10,8 @@
 //             inside a run. Unsynced: draw only; no check mode.
 // Config:     data/kt1/unitmaterial.json (UnitMaterialValues.h has the keys, defaults and labels)
 // Reads:      FrameFacts (the selection and its counter), ZoomGates::Level
-// Writes:     per-unit user uniforms 12..15 (DrawWrite::SetUnitUniforms); KT1PlainShadow::maskFirst while on, false when
-//             switched off (the stock order)
+// Writes:     per-unit user uniforms 12..15 (DrawWrite::SetUnitUniforms), tinted in the main view only;
+//             KT1PlainShadow::hiddenFirst while on, false when switched off (the stock order)
 // Draws:      nothing; its pass runs at Genesis, with the frame's facts and before the world
 // Timer:      KT1::UnitMaterial
 // Doc:        game-build docs/engine/rules/unitmaterial.md
@@ -46,7 +46,10 @@ public:
 		return Data::ParseInto(text, strictness, config);
 	}
 	void ConfigReloaded() override { UM::Dirty(state); }
-	void Start() override { DrawPhases::Add(this); }
+	void Start() override {
+		KT1PlainShadow::hiddenFirst = false;   // the flag outlives a game
+		DrawPhases::Add(this);
+	}
 
 	// DrawSystem
 	const char* Name() const override { return NAME; }
@@ -65,14 +68,14 @@ public:
 			UM::Running(&state);
 		}
 		applied = true;
-		KT1PlainShadow::maskFirst = true;
+		KT1PlainShadow::hiddenFirst = true;
 		UM::Pass(state, config, ctx.facts.Selected(), ctx.facts.SelectionChanges(), ZoomGates::Level(ctx.facts));
 		Write();
 	}
 
 	// the game ends: the units may be gone already, so nothing is written to them
 	void Kill() override {
-		KT1PlainShadow::maskFirst = false;
+		KT1PlainShadow::hiddenFirst = false;
 		applied = false;
 		UM::Running(nullptr);
 		state.Init(0);
@@ -92,7 +95,7 @@ private:
 		if (!applied) return;
 		UM::Forget(state);
 		Write();
-		KT1PlainShadow::maskFirst = false;
+		KT1PlainShadow::hiddenFirst = false;
 		applied = false;
 	}
 
