@@ -10,8 +10,10 @@
 // Reads:      DrawView; the icon set's creation order, classes and HUD options (Draw/StrategicIcons/IconSet.h)
 // Writes:     this session's SupComMiniMapUnitIcons (0 while it draws) and MiniMapRefreshRate (refresh_hz, or mod
 //             option mm_rate; 0: the engine's choice); both given back when the game ends
-// Draws:      MiniMap, before the Lua DrawInMiniMap: made anew each time the engine redraws the minimap
-// Lua:        Spring.KT1.MinimapUnits.SetShown(on), Shown(), Count()
+// Draws:      MiniMap, made anew each time the engine redraws the minimap: before the Lua DrawInMiniMap, or, while a
+//             widget hosts it (SetHosted), at that widget's own call of Draw(), so that Lua drawing under the unit layer
+//             stays under it (a gadget's contact markers, the fog widgets)
+// Lua:        Spring.KT1.MinimapUnits.SetShown(on), Shown(), Count(), SetHosted(on), Draw() (in DrawInMiniMap)
 // Check:      the GPU buffer is read back each draw and the differing instances counted
 // Timer:      KT1::MinimapUnits
 // Doc:        game-build docs/engine/rules/iconlexicon.md
@@ -28,9 +30,11 @@
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/TimeProfiler.h"
 #include "System/float3.h"
 
 namespace KT1 {
@@ -45,6 +49,7 @@ constexpr const char* REFRESH = "MiniMapRefreshRate";
 class MinimapUnitsRule;
 MinimapUnitsRule* current = nullptr;
 bool shownByLua = true;
+bool hostedByLua = false;
 
 class MinimapUnitsRule : public Rule, public DrawSystem {
 public:
@@ -53,6 +58,7 @@ public:
 	~MinimapUnitsRule() override {
 		current = nullptr;
 		shownByLua = true;
+		hostedByLua = false;
 	}
 
 	// Rule
@@ -69,6 +75,7 @@ public:
 	bool Active() const override { return Enabled(); }
 
 	void Draw(const DrawContext& ctx) override {
+		waiting = nullptr;
 		const IL::HudOptions& options = Icons::Options();
 		const bool wanted = Icons::Running() && shownByLua && !options.hidden && !options.minimapHidden;
 		if (!wanted || ctx.miniMapW <= 0 || ctx.miniMapH <= 0 || !InitGL()) {
@@ -76,11 +83,19 @@ public:
 			return;
 		}
 		SetRefresh();
-		const IL::MinimapView view{float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, static_cast<float>(ctx.miniMapW),
-		                           static_cast<float>(ctx.miniMapH)};
-		Build(ctx.view, view);
-		painter.Draw(state, Icons::Config(), view, SwitchMode() == Mode::Check);
+		view = {float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, static_cast<float>(ctx.miniMapW),
+		        static_cast<float>(ctx.miniMapH)};
+		waiting = &ctx.view;
+		if (!hostedByLua) Paint();
 		EngineIcons(false);
+	}
+
+	// the layer of this minimap redraw, once: from the phase, or from the hosting widget's call-in after it
+	void Paint() {
+		if (waiting == nullptr || !Enabled()) return;
+		Build(*waiting, view);
+		waiting = nullptr;
+		painter.Draw(state, Icons::Config(), view, SwitchMode() == Mode::Check);
 	}
 
 	void Kill() override {
@@ -91,6 +106,7 @@ public:
 		rateSet = false;
 		painter.Kill();
 		failed = false;
+		waiting = nullptr;
 	}
 
 	const IL::MinimapState& State() const { return state; }
@@ -148,6 +164,8 @@ private:
 	}
 
 	IL::MinimapState state;
+	IL::MinimapView view{};
+	const DrawView* waiting = nullptr;   // the redraw's facts, until the layer is painted
 	std::vector<IL::IconUnitFacts> facts;
 	std::vector<IL::Paint> paints;
 	MinimapUnits::MinimapPainter painter;
@@ -172,11 +190,25 @@ int LCount(lua_State* L) {
 	return 1;
 }
 
+int LSetHosted(lua_State* L) {
+	hostedByLua = lua_toboolean(L, 1);
+	return 0;
+}
+
+int LDraw(lua_State* L) {
+	if (current == nullptr || !hostedByLua || !LuaOpenGL::IsDrawingEnabled(L)) return 0;
+	SCOPED_TIMER("KT1::MinimapUnits");
+	current->Paint();
+	return 0;
+}
+
 void MinimapUnitsRule::PushLua(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;
 	LuaPushRawNamedCFunc(L, "SetShown", LSetShown);
 	LuaPushRawNamedCFunc(L, "Shown", LShown);
 	LuaPushRawNamedCFunc(L, "Count", LCount);
+	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
+	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 }
 
 } // namespace
