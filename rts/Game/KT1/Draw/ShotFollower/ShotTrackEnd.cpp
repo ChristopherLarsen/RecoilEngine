@@ -1,0 +1,133 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// KT1 ShotFollower: a shot that is gone (LUA-FREE D05; PFX.End, Impact, Stain and PFX.Hit of
+// LuaRules/Gadgets/gfx_shots.lua): its ribbons reach the end point, then the energy family's hit and the pooled look's
+// impact are made there.
+
+#include "Game/KT1/Draw/ShotFollower/ShotTrackParts.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
+
+namespace KT1::ShotFollower {
+namespace Parts {
+namespace {
+using KT1::FxDraw::ParticleAdd;
+
+constexpr float IMPACT_LIFT = 2.0f;           // DESIGN (gfx_shots.lua Impact): an impact under the ground is set above it
+constexpr float IMPACT_RISE = 4.0f;           // DESIGN: elmos above that point the implosion, ring and release sit
+constexpr float WAVE_RISE = 3.0f;             // DESIGN: and the waves
+constexpr float RELEASE_UP = 0.6f;            // DESIGN: share of the release's speed upwards
+constexpr float RELEASE_DRAG = 1.5f;          // DESIGN
+constexpr float STAIN_REACH = 30.0f;     // DESIGN: elmos; higher above the ground, no stain. KT1 lint: allow frame-literal a height in elmos
+
+float Ground(const FollowWorld& world, float x, float z) {
+	return world.groundHeight != nullptr ? world.groundHeight(world.ctx, x, z) : 0.0f;
+}
+
+ParticleAdd Still(const Vec3& pos, float birth, float life, float size0, float size1, const float (&colour)[4]) {
+	ParticleAdd p;
+	p.pos = pos;
+	p.birth = birth;
+	p.life = life;
+	p.size0 = size0;
+	p.size1 = size1;
+	p.color = ColourOf(colour);
+	return p;
+}
+
+// the ribbons' last stretch, to where the shot ended: only a ribbon drawn at the last step
+void Close(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
+	ShotTracks& t = c.s.tracks;
+	if ((t.flags[slot] & TrackFlag::Ribbon) == 0 || !r.ribbon.on) return;
+	const Vec3 p = t.pos[slot], v = t.vel[slot];
+	const Plan::Vec3 end = Plan::EndPoint({p.x, p.y, p.z}, {v.x, v.y, v.z}, c.in.config.plan.endLiftRibbon,
+		[&world](float x, float z) { return Ground(world, x, z); });
+	const Vec3 to{end.x, end.y, end.z};
+	const Vec3 d = Sub(to, t.prevPos[slot]);
+	const float min = c.in.config.plan.minEndElmos;
+	if (d.x * d.x + d.y * d.y + d.z * d.z < min * min) return;
+	const Plan::Heavy heavy = Plan::HeavyFor(c.in.config.plan, static_cast<int32_t>(c.s.plan.size()));
+	LaySegments(c, slot, r, to, t.life[slot], !heavy.noExtras, false);
+}
+
+// at most stains_max stains live: the oldest is marked run out (the system destroys its decal, then ExpireStains)
+void AddStain(Ctx& c, const Vec3& at, float size, float life) {
+	const float now = c.in.simNow;
+	const int32_t max = c.in.config.track.stains_max;
+	if (max <= 0 || c.s.stains.size() >= c.s.stains.capacity()) return;
+	c.s.stains.push_back({at, size, now + life, -1});
+	int32_t live = 0;
+	for (auto it = c.s.stains.rbegin(); it != c.s.stains.rend(); ++it)
+		if (it->until > now && ++live > max) it->until = now;
+}
+
+// an energy family's hit: matter falls in, a ring shrinks, the release flies out, waves follow, a stain is left
+void Impact(Ctx& c, Slot slot, const ImpactPart& i, const FollowWorld& world) {
+	const ShotTracks& t = c.s.tracks;
+	const int32_t id = t.shots.IdOf(slot);
+	Vec3 at = Add(t.pos[slot], t.vel[slot]);     // one step on: where it ended
+	const float ground = Ground(world, at.x, at.z);
+	if (at.y < ground) at.y = ground + IMPACT_LIFT;
+	const Vec3 high{at.x, at.y + IMPACT_RISE, at.z};
+	const float now = c.in.simNow;
+	if (i.implode) {
+		const Burst& m = i.implosion;
+		KT1::FxDraw::Implode(c.s.puffs[GLOW], high, m.radius, m.count, now, m.life, m.s0, m.s1, ColourOf(m.rgba), {},
+			static_cast<uint32_t>(id));
+	}
+	if (i.shrink.life > 0.0f)
+		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still(high, now, i.shrink.life, i.shrink.s0, i.shrink.s1, i.shrink.rgba));
+	if (const Burst& m = i.release; m.count > 0) {
+		Plan::Lcg random(static_cast<int64_t>(id) * 13 + c.in.step);     // DESIGN (gfx_shots.lua Impact)
+		for (int n = 0; n < m.count; ++n) {
+			const float u = random.Next() * 2.0f - 1.0f, v = random.Next() * TAU;     // DESIGN: -1 to 1
+			const float k = std::sqrt(std::max(0.0f, 1.0f - u * u));
+			ParticleAdd p = Still(high, now + m.delay, m.life, m.s0, m.s1, m.rgba);
+			p.vel = {k * std::cos(v) * m.speed, std::fabs(u) * m.speed * RELEASE_UP, k * std::sin(v) * m.speed};
+			p.drag = RELEASE_DRAG;
+			KT1::FxDraw::AddParticle(c.s.puffs[GLOW], p);
+		}
+		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still(high, now + m.delay, m.life, m.s0 * 2.0f, m.speed * m.life, m.rgba));     // DESIGN (gfx_shots.lua Impact): the ring starts twice a particle
+	}
+	for (int n = 0; n < i.waves.count; ++n)
+		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still({at.x, at.y + WAVE_RISE, at.z},
+			now + static_cast<float>(n) * i.waves.gap, i.waves.life, i.waves.s0, i.waves.s1, i.waves.rgba));
+	if (i.stain_size > 0.0f && ground > 0.0f && t.pos[slot].y - ground < STAIN_REACH)
+		AddStain(c, {at.x, ground, at.z}, i.stain_size, i.stain_life);
+	++c.s.stats.impacts;
+}
+
+// a pooled look's impact: the unit set and fragments where a unit is at the end point, else the ground set
+void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
+	if (r.muzzle.empty() && r.land.empty() && r.unit_hit.empty() && r.fragments.empty()) return;
+	const ShotTracks& t = c.s.tracks;
+	const int32_t id = t.shots.IdOf(slot);
+	const Vec3 p = t.pos[slot], v = t.vel[slot];
+	const Plan::Vec3 end = Plan::EndPoint({p.x, p.y, p.z}, {v.x, v.y, v.z}, c.in.config.plan.endLiftImpact,
+		[&world](float x, float z) { return Ground(world, x, z); });
+	const Vec3 at{end.x, end.y, end.z};
+	const bool onUnit = world.unitNear != nullptr && world.unitNear(world.ctx, at, c.in.config.track.unit_hit_radius);
+	EmitLayers(c, onUnit ? r.unit_hit : r.land, at, {0.0f, 1.0f, 0.0f}, SeedOf(id, SALT_HIT));
+	if (onUnit) EmitLayers(c, r.fragments, at, Mul(v, -1.0f), SeedOf(id, SALT_FRAGMENT));
+}
+} // namespace
+} // namespace Parts
+
+// `world.unitNear` must not count the shot's own unit (the system leaves ShotEnd::owner out)
+void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world) {
+	const Parts::Slot slot = s.tracks.shots.SlotOf(end.projectile);
+	if (slot == Core::DenseIndex::NONE) return;     // not followed, or out of the viewer's sight
+	Parts::Ctx c = Parts::MakeCtx(s, in);
+	const ShotRecipe& r = in.config.recipes[s.tracks.recipe[slot]];
+	s.tracks.pos[slot] = end.pos;
+	s.tracks.vel[slot] = end.vel;
+	Parts::Close(c, slot, r, world);
+	if (c.mode.puffs && r.impact.on) Parts::Impact(c, slot, r.impact, world);
+	Parts::Hit(c, slot, r, world);
+	Parts::RemoveTrack(s, end.projectile);
+}
+
+} // namespace KT1::ShotFollower

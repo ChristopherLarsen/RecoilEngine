@@ -1,16 +1,129 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 ShotFollower: the API of the shot follower. Stub (LUA-FREE H01): step D05 writes the bodies.
+// KT1 ShotFollower: the API of the shot follower and Spring.KT1.ShotFollower (LUA-FREE D05; ShotFollowerApi.h lists
+// the calls).
 
 #include "Game/KT1/Draw/ShotFollower/ShotFollowerApi.h"
 
-#include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
+#include "Game/KT1/Draw/ShotFollower/ShotSystem.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
 
 namespace KT1::ShotFollower {
+namespace {
 
-bool Active() { return false; }
-std::span<const Glow> Glows() { return {}; }
-bool Reload(const char*) { return false; }
+void Flag(lua_State* L, const char* name, bool value) {
+	lua_pushstring(L, name);
+	lua_pushboolean(L, value);
+	lua_rawset(L, -3);   // DESIGN: the table under the key and value
+}
 
-void PushShotFollowerBridge(lua_State*) {}
+int LGlows(lua_State* L) {
+	const System* s = System::Running();
+	lua_newtable(L);
+	if (s == nullptr) return 1;
+	int at = 0;
+	for (const Glow& g : s->State().glows)
+		for (const float v : {g.x, g.y, g.z, g.radius, g.amount, g.r, g.g, g.b}) {
+			lua_pushnumber(L, v);
+			lua_rawseti(L, -2, ++at);   // DESIGN: the list under the value
+		}
+	return 1;
+}
+
+int LReload(lua_State* L) {
+	System* s = System::Running();
+	const char* why = luaL_optstring(L, 1, "Lua");
+	lua_pushboolean(L, s != nullptr && s->Reload(why));
+	return 1;
+}
+
+int LMode(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const Plan::Mode m = s->ModeNow();
+	lua_newtable(L);
+	Flag(L, "ribbons", m.ribbons);
+	Flag(L, "keep", m.keep);
+	Flag(L, "missilesOnly", m.missilesOnly);
+	Flag(L, "puffs", m.puffs);
+	Flag(L, "pulse", m.pulse);
+	Flag(L, "flak", m.flak);
+	LuaPushNamedNumber(L, "lifeMul", m.lifeMul);
+	if (m.lifeMaxS >= 0.0f) LuaPushNamedNumber(L, "lifeMax", m.lifeMaxS);
+	lua_pushnumber(L, static_cast<int>(s->Setting()));
+	lua_pushboolean(L, s->Limiting());
+	return 3;     // DESIGN: the mode, the setting, whether the guard limits
+}
+
+int LStats(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const FollowerStats& c = s->State().stats;
+	const struct { const char* name; uint32_t value; } rows[] = {
+		{"shots", c.shots}, {"ribbons", c.ribbons}, {"capped", c.capped}, {"segments", c.segments}, {"puffs", c.puffs},
+		{"bodies", c.bodies}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
+		{"collapsed", c.collapsed}, {"enemySeen", c.enemySeen}, {"wake", c.wake}, {"arcs", c.arcs}, {"waves", c.waves},
+		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())}};
+	lua_newtable(L);
+	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
+	return 1;
+}
+
+int LCost(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const Costs& c = s->Cost();
+	lua_newtable(L);
+	LuaPushNamedNumber(L, "plan", c.planMs);
+	LuaPushNamedNumber(L, "draw", c.drawMs);
+	LuaPushNamedNumber(L, "draws", c.draws);
+	LuaPushNamedNumber(L, "frames", c.steps);
+	// the gadget's finer split, which the engine's one timer does not make
+	for (const char* name : {"scan", "ids", "band", "follow", "bodies", "fetch", "impact", "kb"}) LuaPushNamedNumber(L, name, 0);
+	return 1;
+}
+
+int LResetCost(lua_State*) {
+	if (System* s = System::Running()) s->ResetCost();
+	return 0;
+}
+
+int LHeavyStats(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	lua_newtable(L);
+	LuaPushNamedNumber(L, "frames", s->Heavy().frames);
+	LuaPushNamedNumber(L, "heavy", s->Heavy().heavy);
+	LuaPushNamedNumber(L, "maxShots", s->Heavy().maxShots);
+	return 1;
+}
+
+} // namespace
+
+bool Active() { return System::Running() != nullptr; }
+
+std::span<const Glow> Glows() {
+	const System* s = System::Running();
+	return s != nullptr ? std::span<const Glow>(s->State().glows) : std::span<const Glow>();
+}
+
+bool Reload(const char* why) {
+	System* s = System::Running();
+	return s != nullptr && s->Reload(why);
+}
+
+void PushShotFollowerBridge(lua_State* L) {
+	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
+	LuaPushRawNamedCFunc(L, "Glows", LGlows);
+	LuaPushRawNamedCFunc(L, "Reload", LReload);
+	LuaPushRawNamedCFunc(L, "Mode", LMode);
+	LuaPushRawNamedCFunc(L, "Stats", LStats);
+	LuaPushRawNamedCFunc(L, "Cost", LCost);
+	LuaPushRawNamedCFunc(L, "ResetCost", LResetCost);
+	LuaPushRawNamedCFunc(L, "HeavyStats", LHeavyStats);
+}
+
+// Rule::PushLua of the system
+void System::PushLua(lua_State* L) { PushShotFollowerBridge(L); }
 
 } // namespace KT1::ShotFollower
