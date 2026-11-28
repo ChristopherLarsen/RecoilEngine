@@ -11,7 +11,9 @@
 namespace KT1::GroundShade {
 
 namespace {
-constexpr double TWO_PI = 6.283185307179586;
+constexpr double TWO_PI = 6.283185307179586;   // DESIGN: one turn
+constexpr int CHANNELS = 3;                    // DESIGN: red, green, blue
+constexpr int32_t FULL_LEVEL = 2;              // DESIGN: the level with scorch and glow
 constexpr float WET_BAND_FLOOR = 0.001f;       // DESIGN: the shader divides its smoothstep by the band: never zero
 constexpr float DEFAULT_UNIT_RADIUS = 16.0f;   // DESIGN: a unit without a radius
 constexpr int32_t DEFAULT_FOOTPRINT = 4;       // DESIGN: a def without a footprint side
@@ -59,7 +61,7 @@ GlowDisc BuildingGlow(const ShadeConfig& c, float x, float z, int32_t xsize, int
 	g.x = x;
 	g.z = z;
 	g.radius = static_cast<float>(side) * c.glow_footprint + c.glow_add;
-	for (int i = 0; i < 3; ++i) g.rgb[i] = teamRgb[i] * c.glow_peak;
+	for (int i = 0; i < CHANNELS; ++i) g.rgb[i] = teamRgb[i] * c.glow_peak;
 	return g;
 }
 
@@ -92,12 +94,12 @@ void DiscVertices(const ShadeConfig& c, float x, float z, float radius, float pe
 // debug: the scorch texture's overlay (ground_shade_debug 1); for the glow overlay (2) the caller passes level 2
 ShadeUniforms UniformsOf(const ShadeConfig& c, const BiomeShade& biome, int32_t level, bool debug, const float (&eye)[3]) {
 	ShadeUniforms u;
-	for (int i = 0; i < 3; ++i) {
+	for (int i = 0; i < CHANNELS; ++i) {
 		u.eye[i] = eye[i];
 		u.wetTint[i] = c.wet_tint[i];
 		u.detailLight[i] = biome.light[i];
 	}
-	u.level = static_cast<float>(debug ? 2 : level);
+	u.level = static_cast<float>(debug ? FULL_LEVEL : level);
 	u.waterLevel = c.water_level;
 	u.wetBand = c.wet_band * biome.wet + WET_BAND_FLOOR;
 	u.detailAmp = biome.amp;
