@@ -367,16 +367,7 @@ void main(void)
 	gl_ClipDistance[1] = dot(modelPos, clipPlane1); //lower construction clip plane
 	gl_ClipDistance[2] = dot(worldPos, clipPlane2); //water clip plane
 
-	// KT1 hook: model tint. w = 1: every pass of this shader; w = 2: the main view's forward pass only (not the water
-	// reflection or refraction, nor the G-buffer)
-	{
-		vec4 t = kt1Uni[instData.y].v[7];
-		bool mainView = (cameraMode != 1 && cameraMode != 2);
-		#if (DEFERRED_MODE == 1)
-			mainView = false;
-		#endif
-		kt1Tint = (t.w > 0.5 && (t.w < 1.5 || mainView)) ? t.rgb : vec3(1.0);
-	}
+	{ vec4 t = kt1Uni[instData.y].v[7]; kt1Tint = (t.w > 0.5) ? t.rgb : vec3(1.0); } // KT1 hook: model tint
 	uint paletteIndex = instData.z & 0x07FFu; // mask 11 bits: 0..254 = team, 256..2047 = custom
 	teamCol = teamColor[paletteIndex];
 	teamCol.a = teamColorAlpha;
