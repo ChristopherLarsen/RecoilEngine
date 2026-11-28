@@ -147,7 +147,7 @@ struct GuardValues {
 	float goal_same_elmo = 0.001f;          // DESIGN: a rest point this near the ordered one is the order itself
 	int goal_records = 32;                  // DESIGN: ordered points kept per unit (REQ MOV-020 v2 R2)
 	float reclaim_still_elmo_s = 1.5f;      // DESIGN: at or under this speed a builder counts as stopped
-	float reclaim_latency_s = 0.1f;         // PARITY: stopped in reach before reclaim starts (reference fixture, 3 reference frames)
+	float reclaim_latency_s = 0.0f;         // DESIGN: the game hands its own value over (ord_reclaim_still.lua)
 	float reclaim_fresh_gap_s = 0.0f;       // DESIGN: 0: a step not asked on the step before restarts the latency
 	float idle_water_check_s = 0.16666667f; // DESIGN: seconds between the over-water looks (Lua: 5 frames)
 	int transfer_trim_tries = 5;            // DESIGN: steps a transferred factory's queue trim is repeated

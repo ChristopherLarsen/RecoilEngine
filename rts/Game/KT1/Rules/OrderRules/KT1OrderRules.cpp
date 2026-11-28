@@ -240,6 +240,7 @@ private:
 			if (name == "short_order_mu") v.short_order_mu = value;
 			else if (name == "goal_cell_mu") v.goal_cell_mu = value;
 			else if (name == "rest_short_mu") v.rest_short_mu = value;
+			else if (name == "reclaim_latency_s") v.reclaim_latency_s = value;
 			else taken = false;
 		}
 		lua_pushboolean(L, taken);
