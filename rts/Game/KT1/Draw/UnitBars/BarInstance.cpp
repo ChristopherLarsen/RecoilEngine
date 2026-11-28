@@ -6,8 +6,9 @@
 //             it is removed, with kt1_capture=1 its DrawScreen returns early while Spring.KT1.Enabled("UnitBars").
 // Switch:     mod option kt1_unitbars = 0 (default) / 1. Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
-// Reads:      DrawView and FrameFacts only; the HUD's choices from Icons::Options(); the level-of-detail factor from
-//             ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
+// Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
+//             (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
+//             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
 // Draws:      Screen phase (the widget's DrawScreen): the rectangles as one instanced draw in the widget's order, then
 //             the self-destruct countdowns with the engine font.
 // Timer:      KT1::UnitBars
@@ -24,10 +25,11 @@
 
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/InstanceBatch.h"
-#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Lua/LuaHandle.h"
+#include "lib/lua/include/LuaInclude.h"
 #include "Rendering/Fonts/glFont.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Shaders/Shader.h"
@@ -50,6 +52,58 @@ constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
 
 CB::BarState state;
+Core::IconLexicon::HudOptions options;     // set by hud_bars.lua (SetOptions); defaults: no HUD
+constexpr int CHANNELS = 3;                // DESIGN: red, green, blue
+
+void Flag(lua_State* L, const char* name, bool& out) {
+	lua_getfield(L, 1, name);
+	if (!lua_isnil(L, -1)) out = lua_toboolean(L, -1);
+	lua_pop(L, 1);
+}
+
+void Number(lua_State* L, const char* name, float& out) {
+	lua_getfield(L, 1, name);
+	if (lua_israwnumber(L, -1)) out = lua_tofloat(L, -1);
+	lua_pop(L, 1);
+}
+
+void Colour(lua_State* L, int index, const char* name, float (&out)[CHANNELS]) {
+	lua_getfield(L, index, name);
+	if (lua_istable(L, -1)) {
+		for (int i = 0; i < CHANNELS; ++i) {
+			lua_rawgeti(L, -1, i + 1);
+			out[i] = lua_tofloat(L, -1);
+			lua_pop(L, 1);
+		}
+	}
+	lua_pop(L, 1);
+}
+
+// Spring.KT1.UnitBars.SetOptions({ hidden, bars, enemybars, uiScale, palette = { healthy, damaged, critical } | false })
+int LSetOptions(lua_State* L) {
+	luaL_checktype(L, 1, LUA_TTABLE);
+	Flag(L, "hidden", options.hidden);
+	Flag(L, "bars", options.bars);
+	Flag(L, "enemybars", options.enemyBars);
+	Number(L, "uiScale", options.uiScale);
+	lua_getfield(L, 1, "palette");
+	if (lua_istable(L, -1)) {
+		options.paletteChosen = true;
+		const int palette = lua_gettop(L);
+		Colour(L, palette, "healthy", options.healthy);
+		Colour(L, palette, "damaged", options.damaged);
+		Colour(L, palette, "critical", options.critical);
+	} else if (!lua_isnil(L, -1)) {
+		options.paletteChosen = false;
+	}
+	lua_pop(L, 1);
+	return 0;
+}
+
+int LDrawn(lua_State* L) {
+	lua_pushnumber(L, state.drawn);
+	return 1;
+}
 
 const char* const VS = R"(#version 330
 layout (location = 0) in vec2 corner;
@@ -98,6 +152,15 @@ public:
 		return Data::ParseInto(text, strictness, config);
 	}
 	void Start() override { DrawPhases::Add(this); }
+	void PushLua(lua_State* L) override {
+		if (CLuaHandle::GetHandleSynced(L)) return;
+		const luaL_Reg calls[] = {{"SetOptions", LSetOptions}, {"Drawn", LDrawn}};
+		for (const luaL_Reg& call: calls) {
+			lua_pushstring(L, call.name);
+			lua_pushcfunction(L, call.func);
+			lua_rawset(L, -3);
+		}
+	}
 
 	// DrawSystem
 	const char* Name() const override { return NAME; }
@@ -189,7 +252,6 @@ private:
 	// KT1 hot
 	void Collect(const DrawContext& ctx) {
 		state.Begin();
-		const Core::IconLexicon::HudOptions& options = Icons::Options();
 		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
 		const DrawView& view = ctx.view;
 		const FrameFacts& facts = ctx.facts;
