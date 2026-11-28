@@ -1,12 +1,14 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: CueSim.h. Movement is looked at one share of the units a step; build loops once per check period; shots and
-// impacts come from the sim events. The build-beam rule is gamedata/fx_build_logic.lua BeamOn.
+// KT1 rule: CueSim.h. Movement is looked at every step with the unit pass's move step, else one share of the units a
+// step; build loops once per check period; shots and impacts come from the sim events.
+// The build-beam rule is gamedata/fx_build_logic.lua BeamOn.
 
 #include "CueSim.h"
 
 #include <cmath>
 #include <string>
 
+#include "Game/GameSetup.h"
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
@@ -32,6 +34,14 @@ namespace Cue = Core::Cues;
 constexpr float RANGE_SLACK = 24.0f;   // DESIGN: elmos beyond build distance plus target radius still at work (fx_build_logic.lua)
 
 CueSim* active = nullptr;
+
+// as snd_events: with the unit pass's move step on (mod option unitpass_move), starts and stops come every step, from the
+// speed the last unit update left; without it the gadget looked at one share of the units a step
+bool MovesEveryStep() {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find("unitpass_move");
+	return it != options.end() && it->second == "1";   // DESIGN: the option's value for on, as the unit pass reads it
+}
 
 std::string ClassOf(const UnitDef* def) {
 	if (def == nullptr) return {};
@@ -79,6 +89,7 @@ Subject Of(const CUnit* u) {
 void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	config = cfg;
 	params = Cue::MakeParams(config);
+	if (MovesEveryStep()) params.moveCheckSteps = 1;
 	state.Init(maxUnits, weaponDefs, config);
 	ids.reserve(maxUnits);
 }
@@ -89,7 +100,8 @@ void CueSim::Step(const SimContext& c) {
 	state.log.clear();                 // the log holds one step
 	Cue::BeginStep(state, params, c.frame);
 	Moves(c.frame);
-	if (c.frame % params.buildCheckSteps == 0) Loops();
+	// DESIGN: not at step 0, where the start gadgets are still giving the first orders (as snd_events)
+	if (c.frame > 0 && c.frame % params.buildCheckSteps == 0) Loops();
 }
 
 void CueSim::Track(const SimContext& c) {
