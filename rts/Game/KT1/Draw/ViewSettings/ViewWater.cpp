@@ -129,7 +129,8 @@ void ViewWorld::UpdateLook(const ViewNow& now) {
 	const View::GroundLookConfig& c = Shared().config.ground_look;
 	if (!haveLookBase) {
 		haveLookBase = true;
-		for (int i = 0; i < 4; ++i) lookBase.splat[i] = mapRendering->splatTexMults[i];   // DESIGN: four detail layers, three colour channels
+		// as the Lua behaved: it asked for the map's strengths through a call the engine lacks, so it always wrote these
+		for (int i = 0; i < 4; ++i) lookBase.splat[i] = c.splat_default[i];   // DESIGN: four detail layers
 		for (int i = 0; i < 3; ++i) {   // DESIGN: four detail layers, three colour channels
 			lookBase.ambient[i] = sunLighting->groundAmbientColor[i];
 			lookBase.diffuse[i] = sunLighting->groundDiffuseColor[i];

@@ -249,8 +249,11 @@ KT1_CASE("VIEW-LOOK", "the ground look moves only by a step or onto an end") {
 	base.diffuse[0] = 1;
 	base.splat[0] = 0.4f;
 	const GroundLook l = ApplyLook(c, base, 1, 1);
-	KT1_CHECK(Near(l.diffuse[0], 0.65f));
+	KT1_CHECK(Near(l.diffuse[0], 1.0f));                       // the Lua's dimming never ran: none by default
 	KT1_CHECK(l.splat[0] == 0.4f);
+	GroundLookConfig dimmed;
+	dimmed.near_dim = 0.35f;
+	KT1_CHECK(Near(ApplyLook(dimmed, base, 1, 1).diffuse[0], 0.65f));
 }
 
 KT1_CASE("VIEW-WATER", "the far cut gives the player's mode back; dynamic water is replaced") {
