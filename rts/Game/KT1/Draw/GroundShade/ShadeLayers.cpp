@@ -4,14 +4,15 @@
 // level gate (nothing is queued below level 2), the sight test and the clock.
 
 #include "Game/KT1/Draw/GroundShade/ShadeLayers.h"
+#include "Game/KT1/Draw/GroundShade/ShadeTrig.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace KT1::GroundShade {
 
 namespace {
-constexpr double TWO_PI = 6.283185307179586;   // DESIGN: one turn
+constexpr float LUA_PI = 3.14159265358979323846f;   // DESIGN: the script's math.pi (its numbers are floats)
+constexpr float TURN_HALVES = 2.0f;            // DESIGN: half turns in a turn
 constexpr int CHANNELS = 3;                    // DESIGN: red, green, blue
 constexpr int32_t FULL_LEVEL = 2;              // DESIGN: the level with scorch and glow
 constexpr float WET_BAND_FLOOR = 0.001f;       // DESIGN: the shader divides its smoothstep by the band: never zero
@@ -71,22 +72,22 @@ bool DecayDue(const ShadeState& s, const ShadeConfig& c, float now) { return now
 bool GlowDue(const ShadeState& s, const ShadeConfig& c, float now) { return now - s.lastGlow >= c.glow_every_s; }
 
 // One strip per band of the profile, 2 * (disc_segments + 1) vertices each, inner edge first; draw each run as its own
-// strip.
+// strip. All in float and in the Lua's order of operations (its numbers are floats), so the vertices are the Lua's.
 void DiscVertices(const ShadeConfig& c, float x, float z, float radius, float peak, const std::vector<ProfileStop>& profile,
 	const float (&rgb)[3], std::vector<DiscVertex>& out) {
 	const int32_t segments = c.disc_segments;
 	if (segments < 1) return;
-	const auto vertex = [&](double angle, float r, float v) {
-		out.push_back({static_cast<float>(x + std::cos(angle) * r), static_cast<float>(z + std::sin(angle) * r),
-			{rgb[0] * v, rgb[1] * v, rgb[2] * v, v}});
+	const auto vertex = [&](float c1, float s1, float r, float v) {
+		out.push_back({x + c1 * r, z + s1 * r, {rgb[0] * v, rgb[1] * v, rgb[2] * v, v}});
 	};
 	for (size_t k = 0; k + 1 < profile.size(); ++k) {
 		const float innerR = profile[k].radius * radius, innerV = profile[k].value * peak;
 		const float outerR = profile[k + 1].radius * radius, outerV = profile[k + 1].value * peak;
 		for (int32_t q = 0; q <= segments; ++q) {
-			const double angle = static_cast<double>(q) / segments * TWO_PI;
-			vertex(angle, innerR, innerV);
-			vertex(angle, outerR, outerV);
+			const float angle = static_cast<float>(q) / static_cast<float>(segments) * TURN_HALVES * LUA_PI;
+			const float cosine = DiscCos(angle), sine = DiscSin(angle);
+			vertex(cosine, sine, innerR, innerV);
+			vertex(cosine, sine, outerR, outerV);
 		}
 	}
 }
