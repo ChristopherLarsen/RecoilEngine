@@ -1,0 +1,316 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// KT1 UnitFx: damage smoke and fire, the smoke left by a unit that died burning, and structure ambience (LUA-FREE D03;
+// gfx_unit_fx.lua Poll, EmitDamage, UnitDestroyed, EmitLingering, AmbientPoll, EmitAmbient).
+
+#include <algorithm>
+
+#include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
+
+namespace KT1::UnitFx {
+namespace {
+
+using Core::Fx::AmbientKind;
+using Core::Fx::Faction;
+using Core::Fx::Priority;
+namespace UnitDefFlag = Core::Fx::UnitDefFlag;
+namespace UnitFlag = Core::Fx::UnitFlag;
+
+struct Candidate { float dist = 0.0f; int32_t unit = -1; int32_t at = 0; };
+
+// the nearest `cap`, ties by unit id (U.Nearest)
+void KeepNearest(std::vector<Candidate>& list, int32_t cap) {
+	std::sort(list.begin(), list.end(), [](const Candidate& a, const Candidate& b) {
+		return a.dist != b.dist ? a.dist < b.dist : a.unit < b.unit;
+	});
+	if (static_cast<int32_t>(list.size()) > cap) list.resize(static_cast<size_t>(std::max(cap, 0)));
+}
+
+bool IsStructure(const Core::Fx::UnitDefFx& def) {
+	return (def.flags & (UnitDefFlag::Building | UnitDefFlag::Immobile)) != 0 || def.speed == 0.0f;
+}
+
+void Forget(UnitFxState& s, int32_t unit) {
+	const Core::DenseIndex::Move move = s.damaged.Remove(unit);
+	s.key.Apply(move);
+	s.health.Apply(move);
+	s.since.Apply(move);
+	s.nextEmit.Apply(move);
+	s.size.Apply(move);
+	s.pos.Apply(move);
+}
+
+void ClearDamaged(UnitFxState& s) {
+	while (s.damaged.Size() > 0) Forget(s, s.damaged.IdOf(s.damaged.Size() - 1));
+}
+
+void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
+	const Core::Fx::UnitFxSample& sample = *u.sample;
+	const bool fresh = !s.damaged.Has(u.unit);
+	const Core::DenseIndex::Slot slot = s.damaged.Add(u.unit);
+	if (slot == Core::DenseIndex::NONE) return;
+	EmitterKey& key = s.key[slot];
+	if (fresh) {
+		s.since[slot] = TimeOfStep(f.time.step);
+		s.nextEmit[slot] = 0.0f;
+		key.faction = u.def != nullptr ? u.def->faction : Faction::Human;
+		s.size[slot] = u.def != nullptr ? UnitSize(f.config, *u.def) : 1.0f;
+	} else if (key.health == HealthBand::Heavy && sample.health < s.health[slot]) {
+		s.nextEmit[slot] = 1.0f;     // hit while burning: a burst is due
+	}
+	key.health = HealthBandOf(f.config, sample.health, sample.maxHealth, sample.build);
+	key.detail = DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen);
+	key.moving = sample.vel.x != 0.0f || sample.vel.y != 0.0f || sample.vel.z != 0.0f;
+	key.airborne = u.def != nullptr && (u.def->flags & UnitDefFlag::CanFly) != 0;
+	s.health[slot] = sample.health;
+	s.pos[slot] = u.pos;
+}
+
+// a point on the body, else near the top (the Lua's Point)
+Vec3 PointOn(KT1::FxDraw::Random& r, const UnitNow& u, bool onBody) {
+	const float angle = r.Unit() * Shape::TAU;
+	const float reach = u.radius * (onBody ? Shape::BODY_SPREAD : Shape::TOP_SPREAD) * r.Unit();
+	const float y = onBody ? u.height * (Shape::BODY_LOW + Shape::BODY_RANGE * r.Unit()) : u.height * Shape::TOP_HEIGHT;
+	return {u.pos.x + std::cos(angle) * reach, u.pos.y + y, u.pos.z + std::sin(angle) * reach};
+}
+
+void CountDamage(const Env& e, const Part& p) {
+	const uint32_t n = static_cast<uint32_t>(p.count);
+	if (p.pool == Pool::Spark) {
+		Count(e, &Counters::sparks, n);
+	} else if (p.pool == Pool::Glow) {
+		Count(e, &Counters::glows, n);
+		if (p.role == static_cast<int8_t>(PaletteRole::Main)) Count(e, &Counters::fire, n);
+	} else {
+		Count(e, &Counters::smoke, n);
+	}
+}
+
+// the part of a damage recipe to emit on this tick; at icon detail only the plume, one small puff (U.DamageParts)
+bool DuePart(const UnitFxConfig& c, const Part& in, const Part* plume, int32_t tick, DetailBand detail, Part& out) {
+	if (tick % in.every != 0) return false;
+	out = in;
+	if (detail == DetailBand::Half) return !in.secondary;
+	if (detail == DetailBand::Full) return true;
+	if (&in != plume) return false;
+	out.count = 1;
+	out.size0 = in.size0 * c.icon_smoke;
+	out.size1 = in.size1 * c.icon_smoke;
+	return true;
+}
+
+void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::DenseIndex::Slot slot) {
+	const EmitterKey key = s.key[slot];
+	const int32_t band = key.health == HealthBand::Heavy ? 1 : 0;
+	const Recipe& recipe = e.book->damage[static_cast<int>(key.faction)][band];
+	const int32_t tick = f.time.step - StepOfTime(s.since[slot]);
+	const bool burst = s.nextEmit[slot] > 0.0f;
+	const bool due = std::any_of(recipe.parts.begin(), recipe.parts.end(), [tick](const Part& p) { return tick % p.every == 0; });
+	if (!due && !burst) return;
+	s.nextEmit[slot] = 0.0f;
+	UnitNow now;
+	now.pos = s.pos[slot];
+	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, unit, now)) return;
+	s.pos[slot] = now.pos;
+	const Part* plume = nullptr;
+	for (const Part& p : recipe.parts)
+		if (!p.secondary) { plume = &p; break; }
+	Reseed(s, Seed::Damage, unit, f.time.step);
+	const float mul = s.size[slot];
+	Part p;
+	for (const Part& in : recipe.parts) {
+		if (!DuePart(f.config, in, plume, tick, key.detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
+		const Rgb colour = PartColour(f, key.faction, p);
+		for (int32_t i = 0; i < p.count; i++) {
+			const Vec3 at = PointOn(s.random, now, p.onBody);
+			EmitPart(s, f, p, at, colour, mul);
+		}
+		CountDamage(e, p);
+	}
+	if (!burst || key.detail == DetailBand::None) return;
+	for (const Part& b : e.book->burst[static_cast<int>(key.faction)].parts) {
+		const Rgb colour = PartColour(f, key.faction, b);
+		for (int32_t i = 0; i < b.count; i++) {
+			const Vec3 at = PointOn(s.random, now, true);
+			EmitPart(s, f, b, at, colour, mul);
+		}
+	}
+	Count(e, &Counters::bursts);
+}
+
+// the ambient effect a structure shows; a mobile jammer pulses too (the Lua's Info)
+AmbientKind AmbientOf(const Core::Fx::UnitDefFx& def) {
+	return (def.ambient == AmbientKind::Jammer || IsStructure(def)) ? def.ambient : AmbientKind::None;
+}
+
+bool PartShows(const Part& p, bool smoky, DetailBand detail) {
+	if ((p.smoky && !smoky) || (p.noSmoke && smoky)) return false;
+	return !(detail == DetailBand::Half && p.pool != Pool::Glow);
+}
+
+Rgb AmbientColour(const Frame& f, const Env& e, Faction faction, const Part& p, float groundY) {
+	if (!p.dust) return PartColour(f, faction, p);
+	if (groundY < 0.0f && !e.book->footSilt.parts.empty()) return PartColour(f, faction, e.book->footSilt.parts[0]);
+	return DustColour(f, e.biome);
+}
+
+void Pulse(UnitFxState& s, const Frame& f, const Part& p, const UnitNow& u, const Rgb& colour, float y) {
+	if (p.ring > 0.0f) {     // a ripple: glows round the structure moving outward
+		if (!Made(s, Pool::Glow)) return;
+		for (int32_t i = 1; i <= p.count; i++) {
+			const float a = Shape::TAU * static_cast<float>(i) / static_cast<float>(p.count);
+			const float speed = p.ring / p.life;
+			Mote(PoolIn(s, Pool::Glow), {u.pos.x + std::cos(a) * Shape::RIPPLE_RADIUS, y, u.pos.z + std::sin(a) * Shape::RIPPLE_RADIUS},
+				{std::cos(a) * speed, 0.0f, std::sin(a) * speed}, f.time.now, p.life, p.size0, p.size1, colour, p.alpha);
+		}
+		return;
+	}
+	for (int32_t i = 0; i < p.count; i++) {
+		const float a = s.random.Unit() * Shape::TAU;
+		const float r = u.radius * Shape::AMBIENT_SPREAD * s.random.Unit();
+		EmitPart(s, f, p, {u.pos.x + std::cos(a) * r, y, u.pos.z + std::sin(a) * r}, colour, 1.0f);
+	}
+}
+
+void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& seen) {
+	if (seen.def == nullptr || seen.sample == nullptr) return;
+	const AmbientKind kind = AmbientOf(*seen.def);
+	if (kind == AmbientKind::None) return;
+	const Recipe& recipe = e.book->ambient[static_cast<int>(kind) - 1];
+	if ((f.time.step + seen.unit * Shape::AMBIENT_STAGGER) % recipe.period != 0) return;
+	const DetailBand detail = DetailOf(f.config, seen.dist, seen.icon, e.fullOpen, e.anyOpen);
+	if ((seen.sample->flags & UnitFlag::Active) == 0 || detail == DetailBand::None) return;
+	const Faction faction = seen.def->faction;
+	const bool smoky = faction == Faction::Human || faction == Faction::Arachnid;     // DESIGN: U.AmbientParts' factions
+	const auto shows = [smoky, detail](const Part& p) { return PartShows(p, smoky, detail); };
+	if (std::none_of(recipe.parts.begin(), recipe.parts.end(), shows) || !Admit(e, Priority::Ambient)) return;
+	UnitNow u;
+	u.pos = seen.pos;
+	u.radius = seen.def->radius;
+	u.height = seen.def->height;
+	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, seen.unit, u)) return;
+	const float gy = GroundAt(e, u.pos.x, u.pos.z);
+	Reseed(s, Seed::Ambient, seen.unit, f.time.step);
+	for (const Part& p : recipe.parts) {
+		if (!shows(p)) continue;
+		float y = u.pos.y + u.height * Shape::AMBIENT_BASE;
+		if (p.at == Place::Top) y = u.pos.y + u.height * Shape::AMBIENT_TOP;
+		else if (p.at == Place::Ground) y = std::max(gy, 0.0f) + Shape::AMBIENT_LIFT;
+		Pulse(s, f, p, u, AmbientColour(f, e, faction, p, gy), y);
+		Count(e, &Counters::ambient, static_cast<uint32_t>(p.count));
+	}
+}
+
+} // namespace
+
+float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
+	return SizeFactor(c, def.radius) * (IsStructure(def) ? c.structure_size : 1.0f);
+}
+
+void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units) {
+	const int32_t cap = CapAt(f.config.damage_caps, f.scale);
+	if (!e.gates.Open(Gate::Damage) || cap <= 0) {
+		CountClosed(e, Gate::Damage);
+		ClearDamaged(s);
+		return;
+	}
+	std::vector<Candidate> found;
+	for (size_t i = 0; i < units.size(); i++) {
+		const SeenUnit& u = units[i];
+		if (u.sample == nullptr) continue;
+		if (HealthBandOf(f.config, u.sample->health, u.sample->maxHealth, u.sample->build) == HealthBand::None) continue;
+		if ((u.sample->flags & UnitFlag::Cloaked) != 0 && !u.allied && !f.fullView) CountSkip(e, Skip::Cloak);
+		else if (f.fullView || u.visible) found.push_back({u.dist, u.unit, static_cast<int32_t>(i)});
+		else CountSkip(e, Skip::Los);
+	}
+	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);
+	KeepNearest(found, cap);
+	std::vector<int32_t> kept;
+	kept.reserve(found.size());
+	for (const Candidate& c : found) kept.push_back(c.unit);
+	std::sort(kept.begin(), kept.end());
+	for (int32_t slot = s.damaged.Size() - 1; slot >= 0; slot--) {     // downwards: a removal moves the last slot here
+		const int32_t id = s.damaged.IdOf(slot);
+		if (!std::binary_search(kept.begin(), kept.end(), id)) Forget(s, id);
+	}
+	for (const Candidate& c : found) Look(s, f, e, units[static_cast<size_t>(c.at)]);
+	if (e.counters != nullptr) e.counters->units = static_cast<uint32_t>(s.damaged.Size());
+}
+
+// KT1 hot
+void EmitDamage(UnitFxState& s, const Frame& f, const Env& e) {
+	for (const int32_t unit : s.damaged.AscendingIds()) EmitUnit(s, f, e, unit, s.damaged.SlotOf(unit));
+}
+
+void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height) {
+	const Core::DenseIndex::Slot slot = s.damaged.SlotOf(unit);
+	if (slot == Core::DenseIndex::NONE) return;
+	const EmitterKey key = s.key[slot];
+	const float size = s.size[slot];
+	Forget(s, unit);
+	const Recipe& heavy = e.book->damage[static_cast<int>(key.faction)][1];
+	const bool smoke = std::any_of(heavy.parts.begin(), heavy.parts.end(),
+		[](const Part& p) { return p.role == static_cast<int8_t>(PaletteRole::Smoke); });
+	if (key.health != HealthBand::Heavy || !smoke || key.detail == DetailBand::None) return;
+	if (static_cast<int32_t>(s.lingering.size()) >= f.config.lingering_max) return;
+	const float until = TimeOfStep(f.time.step + Core::Rate::Steps(f.config.lingering_s));
+	s.lingering.push_back({Up(pos, height * Shape::LINGER_HEIGHT), size, until, TimeOfStep(f.time.step), key.faction});
+}
+
+void EmitLingering(UnitFxState& s, const Frame& f, const Env& e) {
+	const Recipe& light = e.book->damage[static_cast<int>(Faction::Human)][0];
+	const int32_t whole = std::max(Core::Rate::Steps(f.config.lingering_s), 1);
+	for (size_t i = 0; i < s.lingering.size();) {
+		Lingering& l = s.lingering[i];
+		const int32_t until = StepOfTime(l.until);
+		if (f.time.step >= until) {
+			l = s.lingering.back();
+			s.lingering.pop_back();
+			continue;
+		}
+		if (f.time.step >= StepOfTime(l.next)) {
+			l.next = TimeOfStep(f.time.step + Core::Rate::Every(f.config.lingering_every_s));
+			if (e.gates.Open(Gate::Damage) && !light.parts.empty() && Admit(e, Priority::Ambient)) {
+				const float fade = static_cast<float>(until - f.time.step) / static_cast<float>(whole);
+				Part q = light.parts[0];     // the human light smoke, fading, without its tints
+				q.pool = Made(s, Pool::Wreck) ? Pool::Wreck : q.pool;
+				q.sprite = Pool::Count;
+				q.grey = q.dark = q.gravity = 0.0f;
+				q.alpha *= Shape::LINGER_FADE_MIN + Shape::LINGER_FADE_VAR * fade;
+				Reseed(s, Seed::Lingering, static_cast<int32_t>(i), f.time.step);
+				EmitPart(s, f, q, l.pos, Role(f, l.faction, PaletteRole::Smoke), l.size);
+				Count(e, &Counters::wreck);
+			}
+		}
+		i++;
+	}
+}
+
+void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures) {
+	const int32_t cap = CapAt(f.config.ambient_caps, f.scale);
+	s.ambient.clear();
+	if (e.counters != nullptr) e.counters->ambUnits = 0;
+	if (!e.gates.Open(Gate::Ambient) || cap <= 0) {
+		CountClosed(e, Gate::Ambient);
+		return;
+	}
+	std::vector<Candidate> found;
+	for (const SeenUnit& u : structures) {
+		if (u.def == nullptr || u.sample == nullptr || AmbientOf(*u.def) == AmbientKind::None) continue;
+		if ((f.fullView || u.visible) && u.sample->build >= 1.0f) found.push_back({u.dist, u.unit, 0});
+	}
+	if (static_cast<int32_t>(found.size()) > cap) CountSkip(e, Skip::Cap);
+	KeepNearest(found, cap);
+	for (const Candidate& c : found) s.ambient.push_back(c.unit);
+	if (e.counters != nullptr) e.counters->ambUnits = static_cast<uint32_t>(s.ambient.size());
+}
+
+void EmitAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures) {
+	for (const int32_t unit : s.ambient) {
+		const auto it = std::lower_bound(structures.begin(), structures.end(), unit,
+			[](const SeenUnit& u, int32_t id) { return u.unit < id; });
+		if (it != structures.end() && it->unit == unit) EmitStructure(s, f, e, *it);
+	}
+}
+
+} // namespace KT1::UnitFx
