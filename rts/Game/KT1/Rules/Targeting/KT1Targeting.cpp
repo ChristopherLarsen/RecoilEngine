@@ -122,10 +122,8 @@ void TargetingRule::ConfigValues(Data::Values& v) const {
 
 void TargetingRule::Start() {
 	ReadDefs(defs, config);
-	if (SwitchMode() == Mode::On) {
-		FeedEngineStep(defs, params, config);
-		AddFireStateClient();
-	}
+	if (SwitchMode() == Mode::On) FeedEngineStep(defs, params, config);
+	if (SwitchMode() != Mode::Off) AddFireStateClient();   // check: compares the fire-state feed
 }
 
 void TargetingRule::PushLua(lua_State* L) { PushTargetingBridge(L); }
@@ -189,27 +187,28 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (def < 0 || static_cast<size_t>(def) >= defs.units.size()) return;
 	const auto slot = state.units.index.SlotOf(id);
 	if (slot == Core::DenseIndex::NONE) return;
-	if (c.check) {   // each gun's first scan step (the gadget's nextScan at UnitCreated)
-		for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
-			const int32_t due = state.guns[slot].scanDue[n];
-			if (due != TG::NONE) Check::Native(NAME, "scan_due", id, n + 1, 0, static_cast<float>(due));
-		}
-		return;
-	}
+	// the engine step's feed (Lua: SupComTgtAdd per gun, then SupComTgtWake at the first due); in check it is compared
+	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
 	int32_t first = TG::NONE;
 	for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
 		const int32_t due = state.guns[slot].scanDue[n];
 		if (due == TG::NONE) continue;
-		SupComTargeting::AddGun(id, n, defs.units[def].weapons[n], due);
+		if (c.check) Check::Native(NAME, "scan_due", id, n + 1, 0, static_cast<float>(due));
+		else SupComTargeting::AddGun(id, n, defs.units[def].weapons[n], due);
 		if (first == TG::NONE || due < first) first = due;
 	}
-	if (first != TG::NONE) SupComTargeting::WakeUnit(id, first);
+	if (first == TG::NONE) return;
+	if (c.check) Check::Native(NAME, "wake", id, 0, 0, static_cast<float>(first));
+	else SupComTargeting::WakeUnit(id, first);
 }
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitDestroyed
 void TargetingRule::Destroyed(const SimContext& c, int32_t id) {
 	TG::TargetUnitDestroyed(state, id);
-	if (c.check) return;
+	if (c.check) {   // Lua: SupComTgtDestroyed(u, Spring.GetGameFrame() + 1)
+		Check::Native(NAME, "gone", id, 0, 0, static_cast<float>(c.frame + 1));
+		return;
+	}
 	SupComTargeting::UnitGone(id, c.frame + 1);
 	SupComTargeting::SetInflight(id, 0);
 	SupComTargeting::SetFocus(id, TG::NONE);   // Lua UnitDestroyed: GG.Cmb.focus[u] = nil (the step forgets the unit's focus)
@@ -305,14 +304,20 @@ FireStateClient* fireClient = nullptr;
 } // namespace
 
 void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
-	if (!On() || u == nullptr) return;
+	if (!Enabled() || u == nullptr) return;
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
 	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
 	if (slot == Core::DenseIndex::NONE) return;
 	bool guns = false;
 	for (const int32_t due : state.guns[slot].scanDue) guns = guns || due != TG::NONE;
-	if (guns) SupComTargeting::FireStateChanged(u->id, CurrentFrame());
+	if (!guns) return;
+	if (SwitchMode() == Mode::Check) {   // Lua: SupComTgtFireState(u, f) in UnitCommand
+		const Check::Running running(NAME, true);
+		Check::Native(NAME, "fire_state", u->id, id, 0, static_cast<float>(CurrentFrame()));
+		return;
+	}
+	SupComTargeting::FireStateChanged(u->id, CurrentFrame());
 }
 
 void TargetingRule::AddFireStateClient() {
