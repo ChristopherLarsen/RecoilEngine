@@ -7,7 +7,9 @@
 // Switch:     mod option kt1_fxevents: 0, 1, check; not given: the family's kt1_fam_effects, else off
 // Config:     data/kt1/fxevents.json (Core/FxEvents/FxConfig.h)
 // Phases:     FrameStart (order 4100) the budget's step, due and repeated sets, wrecks in motion: the Lua GameFrame's place
-//             FrameEnd   (order 4100) check mode: the step's compare
+//             FrameEnd   (order 4100) publishes the draw samples (FxEventsPublish.h); check mode: the step's compare
+// Publishes:  Snapshot<T> of every def table (once, at Start) and sample (each step) of Core/FxEvents/FxSamples.h; not
+//             in check mode (the draw side stays on the Lua). Outputs only, not in the sync checksum
 // Events:     its own event client, before every Lua handle: each sim event is handled when it is raised, so units are
 //             read as of the event (FxEventsWorld.cpp)
 // State:      Core FxState; everything that decides a later random draw or a wreck's place is in the sync checksum
@@ -64,8 +66,14 @@ void System::Start() {
 		return (it == modOptions.end()) ? std::string() : std::string(it->second.c_str());
 	});
 	Core::Fx::ApplyToConfig(options, config);
-	const std::string problem = LoadFxDefs(config, defs);
+	Core::Fx::FxDrawDefs drawDefs;
+	const std::string problem = LoadFxDefs(config, defs, checking ? nullptr : &drawDefs);
 	if (!problem.empty()) LOG_L(L_ERROR, "[KT1] FxEvents: effect defs: %s", problem.c_str());
+	publisher.reset();
+	if (!checking) {
+		publisher = std::make_unique<Publisher>();
+		publisher->Start(drawDefs, config.work, gs->frameNum);
+	}
 	const Core::Fx::FxCapacity capacity = {MAX_UNITS, MAX_FEATURES, static_cast<int32_t>(weaponDefHandler->NumWeaponDefs())};
 	Core::Fx::InitFx(state, config, capacity, options.hasScale ? options.scale : config.core.scale);
 	SetupNames();
@@ -117,6 +125,7 @@ void System::FrameStart(const SimContext& c) {
 void System::FrameEnd(const SimContext& c) {
 	if (!started) return;
 	Deliver(c);
+	if (publisher != nullptr) publisher->Step(c.frame, world);   // after the step's own writes
 	if (!checking) return;
 	const Core::Fx::CheckResult r = check.Close(state.wrecks);
 	Check::Add(NAME, r.compared, r.differed, r.detail.empty() ? nullptr : r.detail.c_str());

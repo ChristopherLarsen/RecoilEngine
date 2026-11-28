@@ -12,6 +12,7 @@
 #include "Lua/LuaParser.h"
 #include "Lua/LuaSyncedRead.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
@@ -112,9 +113,10 @@ template<class Params> CoreFx::FxTextMap Copy(const Params& params) {
 	return out;
 }
 
-void Weapons(CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs) {
+void Weapons(CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs* draw) {
 	const int count = static_cast<int>(weaponDefHandler->GetWeaponDefsVec().size());
 	defs.weapons.assign(count, {});
+	if (draw != nullptr) draw->weaponCount = count;
 	for (int id = 0; id < count; ++id) {
 		if (const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id)) plan.NotePooled(Copy(wd->customParams));
 	}
@@ -127,13 +129,18 @@ void Weapons(CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs) {
 		facts.params = Copy(wd->customParams);
 		facts.damage = wd->damages.Get(0);
 		facts.areaOfEffect = wd->damages.damageAreaOfEffect;
+		facts.rgb[0] = wd->visuals.color.x;
+		facts.rgb[1] = wd->visuals.color.y;
+		facts.rgb[2] = wd->visuals.color.z;   // DESIGN: red, green, blue
 		defs.weapons[id] = plan.Weapon(facts);
+		if (draw != nullptr) draw->weapons.emplace_back(id, plan.SampleWeapon(facts));
 	}
 }
 
-void Units(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs) {
+void Units(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs* draw) {
 	const int count = static_cast<int>(unitDefHandler->GetUnitDefsVec().size());
 	defs.units.assign(count, {});
+	if (draw != nullptr) draw->unitCount = count;
 	for (int id = 0; id < count; ++id) {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 		if (ud == nullptr) continue;
@@ -149,30 +156,59 @@ void Units(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs) {
 		facts.speed = ud->speed;
 		const S3DModel* model = ud->LoadModel();     // as UnitDefs[id].radius
 		facts.radius = model != nullptr ? model->radius : 0.0f;
+		facts.height = model != nullptr ? model->height : 0.0f;
+		facts.buildDistance = ud->buildDistance;
+		facts.xsize = ud->xsize;
+		facts.zsize = ud->zsize;
+		facts.builds = ud->IsBuilderUnit() || ud->buildSpeed > 0.0f;
+		facts.canCloak = ud->canCloak;
 		defs.units[id] = plan.Unit(facts);
+		if (draw != nullptr) draw->units.emplace_back(id, plan.SampleUnit(facts));
 	}
 }
 
-void Features(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs) {
+// the size as FeatureDefs[id].radius and .height give it
+void FeatureSize(const FeatureDef& fd, CoreFx::FeatureDefFx& out) {
+	const S3DModel* model = nullptr;
+	if (fd.drawType == DRAWTYPE_MODEL) {
+		model = fd.LoadModel();
+	} else if (fd.drawType >= DRAWTYPE_TREE) {
+		out.radius = TREE_RADIUS;
+		out.height = TREE_RADIUS * 2.0f;   // DESIGN: LuaUtils::PushModelHeight, a tree without a model
+	}
+	if (model == nullptr) return;
+	out.radius = model->radius;
+	out.height = model->height;
+}
+
+void Features(const CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs* draw) {
 	const int count = static_cast<int>(featureDefHandler->GetFeatureDefsVec().size());
 	defs.features.assign(count, {});
+	if (draw != nullptr) draw->featureCount = count;
 	for (int id = 0; id < count; ++id) {
-		if (const FeatureDef* fd = featureDefHandler->GetFeatureDefByID(id))
-			defs.features[id] = plan.Feature(Copy(fd->customParams));
+		const FeatureDef* fd = featureDefHandler->GetFeatureDefByID(id);
+		if (fd == nullptr) continue;
+		const CoreFx::FxTextMap params = Copy(fd->customParams);
+		defs.features[id] = plan.Feature(params);
+		if (draw == nullptr) continue;
+		CoreFx::FeatureDefFx row = plan.SampleFeature(params, 0.0f, 0.0f);
+		if (CoreFx::FeatureSampled(row)) FeatureSize(*fd, row);   // only these defs' features are drawn
+		draw->features.emplace_back(id, row);
 	}
 }
 
 } // namespace
 
-std::string LoadFxDefs(const CoreFx::FxEventsConfig& config, CoreFx::FxDefs& defs) {
+std::string LoadFxDefs(const CoreFx::FxEventsConfig& config, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs* draw) {
 	defs = {};
+	if (draw != nullptr) *draw = {};
 	CoreFx::FxFacts facts;
 	if (std::string why = ReadFacts(facts); !why.empty()) return why;
 	if (std::string why = CoreFx::CheckFacts(facts, config); !why.empty()) return std::string(FACTS_FILE) + ": " + why;
 	CoreFx::FxDefsPlan plan(config, facts, ModOptions(), {nullptr, &EffectIdOf});
-	Weapons(plan, defs);
-	Units(plan, defs);
-	Features(plan, defs);
+	Weapons(plan, defs, draw);
+	Units(plan, defs, draw);
+	Features(plan, defs, draw);
 	if (!plan.Sets(defs))
 		LOG_L(L_WARNING, "[KT1] FxEvents: a death roster row names an unknown layer or class; the row is left out");
 	const WeaponDef* scorch = weaponDefHandler->GetWeaponDef(config.blast.giant_scorch_weapon);

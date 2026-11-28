@@ -1,0 +1,171 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxEvents: the publisher's samples that need a unit's pieces, orders or weapons (FxEventsPublish.h): builders at
+// work (gfx_build_fx.lua Collect, Source, Target, NewZap), walkers' feet (gfx_tracks.lua FootPos) and charged weapons'
+// barrel tips (gfx_unit_fx.lua EmitCharges). The rules are Core/FxEvents (FxBuildWork.h, FxSamplePlan.h). Synced code,
+// outputs only.
+
+#include "Game/KT1/Rules/FxEvents/FxEventsPublish.h"
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModel.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "System/SpringMath.h"
+#include "System/float3.h"
+
+namespace KT1::Fx {
+
+namespace {
+
+namespace CoreFx = Core::Fx;
+
+// Spring.GetUnitPiecePosDir: the piece's emit point in the world; false: no such piece
+bool PiecePos(const CUnit& u, int32_t piece, CoreFx::Vec3& out) {
+	if (piece < 0 || piece >= static_cast<int32_t>(u.localModel.pieces.size())) return false;
+	float3 pos, dir;
+	if (!u.localModel.pieces[piece].GetEmitDirPos(pos, dir)) return false;
+	out = ToVec(u.GetObjectSpacePos(pos));
+	return true;
+}
+
+// what the builder is told to do, as gfx_build_fx.lua Collect asks: the unit it builds, and only without one its command
+CoreFx::BuilderOrder OrderOf(const CUnit& u, int32_t idLimit) {
+	CoreFx::BuilderOrder order;
+	const CUnit* building = nullptr;
+	if (const CBuilder* builder = dynamic_cast<const CBuilder*>(&u)) building = builder->curBuild;
+	if (building == nullptr) {
+		if (const CFactory* factory = dynamic_cast<const CFactory*>(&u)) building = factory->curBuild;
+	}
+	if (building != nullptr) {
+		order.building = building->id;
+		return order;
+	}
+	const CCommandAI* ai = u.commandAI;
+	const CFactoryCAI* factoryAi = dynamic_cast<const CFactoryCAI*>(ai);
+	const CCommandQueue& queue = (factoryAi == nullptr) ? ai->commandQue : factoryAi->newUnitCommands;
+	if (queue.empty()) return order;
+	const Command& command = queue.front();
+	order.command = command.GetID();
+	order.parameters = static_cast<int32_t>(command.GetNumParams());
+	if (order.parameters > 0) {
+		const float first = command.GetParam(0);
+		if (first >= 0.0f && first < static_cast<float>(idLimit)) order.parameter = static_cast<int32_t>(first);
+	}
+	return order;
+}
+
+} // namespace
+
+void Publisher::PieceNames(const CUnit& u) {
+	pieceNames.clear();
+	for (const LocalModelPiece& piece : u.localModel.pieces)
+		pieceNames.emplace_back(piece.original->name);
+}
+
+// where a builder's beam starts: its nano piece by name, else near its top
+CoreFx::Vec3 Publisher::Source(const CUnit& u) {
+	UnitPieces& known = pieces[u.unitDef->id];
+	if (!known.nanoKnown) {
+		PieceNames(u);
+		known.nano = CoreFx::NanoPiece(work, pieceNames);
+		known.nanoKnown = true;
+	}
+	CoreFx::Vec3 at;
+	return PiecePos(u, known.nano, at) ? at : CoreFx::BuilderTop(ToVec(u.pos), u.height);
+}
+
+// the target's fields; false: it is gone
+bool Publisher::Aim(const CoreFx::BuildTarget& t, CoreFx::BuildSample& out) const {
+	if (t.feature) {
+		const CFeature* f = featureHandler.GetFeature(t.target);
+		if (f == nullptr) return false;
+		out.targetMid = CoreFx::FeatureAim(ToVec(f->pos));
+		out.targetBase = f->pos.y;
+		out.targetRadius = f->radius;
+		out.targetHeight = f->height;
+		return true;
+	}
+	const CUnit* u = unitHandler.GetUnit(t.target);
+	if (u == nullptr) return false;
+	out.targetMid = ToVec(u->midPos);
+	out.targetBase = u->pos.y;
+	out.targetRadius = u->radius;
+	out.targetHeight = u->height;
+	out.targetBuild = u->buildProgress;
+	return true;
+}
+
+// KT1 hot
+void Publisher::Build(const CUnit& u, const CoreFx::UnitNeed& need, int step) {
+	const int32_t maxUnits = static_cast<int32_t>(unitHandler.MaxUnits());
+	const CoreFx::BuilderOrder order = OrderOf(u, maxUnits + MAX_FEATURES);
+	const CoreFx::BuildTarget t = CoreFx::TargetOf(order, maxUnits);
+	CoreFx::BuildSample s;
+	if (!t.working || !Aim(t, s)) return;
+	if (order.building < 0) {   // under an order it is at work only within reach
+		const float dx = s.targetMid.x - u.pos.x, dz = s.targetMid.z - u.pos.z;
+		if (!CoreFx::InReach(work, math::sqrt(dx * dx + dz * dz), need.buildDistance, s.targetRadius)) return;
+	}
+	s.kind = t.kind;
+	s.targetIsFeature = t.feature;
+	s.target = t.target;
+	s.builderMoving = CoreFx::BuilderMoving(u.speed.x, u.speed.z, Core::Rate::StepSeconds());
+	s.source = Source(u);
+	if (CoreFx::WantsTargetPieces(t.kind, t.feature)) {
+		const CUnit& target = *unitHandler.GetUnit(t.target);   // Aim found it
+		std::array<int32_t, CoreFx::BUILD_POINTS> picks{};
+		const int32_t n = CoreFx::SpreadPieces(static_cast<int32_t>(target.localModel.pieces.size()), step, picks);
+		for (int32_t i = 0; i < n; ++i)
+			if (PiecePos(target, picks[i], s.targetPieces[s.points])) ++s.points;
+	}
+	builds.Put(u.id, unitSerial[u.id], s);
+}
+
+// KT1 hot
+void Publisher::Track(const CUnit& u) {
+	UnitPieces& known = pieces[u.unitDef->id];
+	if (!known.feetKnown) {
+		PieceNames(u);
+		known.feet = static_cast<uint8_t>(CoreFx::FootPieces(pieceNames, needs[u.unitDef->id].legs, known.foot));
+		known.feetKnown = true;
+	}
+	CoreFx::TrackSample s;
+	for (int32_t leg = 0; leg < known.feet; ++leg) {
+		CoreFx::Vec3 at;
+		if (!PiecePos(u, known.foot[leg], at)) break;
+		s.footX[leg] = at.x;
+		s.footZ[leg] = at.z;
+		s.feet = static_cast<uint8_t>(leg + 1);
+	}
+	tracks.Put(u.id, unitSerial[u.id], s);
+}
+
+// KT1 hot
+void Publisher::Muzzle(const CUnit& u) {
+	CoreFx::MuzzleSample s;
+	for (size_t i = 0; i < u.weapons.size(); ++i) {
+		const CWeapon* w = u.weapons[i];
+		const size_t def = static_cast<size_t>(w->weaponDef->id);
+		if (def >= chargedWeapon.size() || chargedWeapon[def] == 0) continue;
+		if (!CoreFx::AddMuzzle(s, static_cast<int32_t>(i), ToVec(w->weaponMuzzlePos))) break;
+	}
+	if (s.count > 0) muzzles.Put(u.id, unitSerial[u.id], s);
+}
+
+} // namespace KT1::Fx
