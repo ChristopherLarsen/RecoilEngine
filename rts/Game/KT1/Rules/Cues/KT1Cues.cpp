@@ -6,7 +6,8 @@
 //             fuel, layers, shields) and raises them through GG.SoundEvent, which calls this rule.
 // Switch:     mod option kt1_cues, else kt1_fam_frame; 0 (default) / 1 / check
 // Config:     data/kt1/cues.json (Core/Cues/CueRow.h has the keys, defaults and labels)
-// Phases:     FrameStart  tracks units; opens the step's budget; movement (one share), build loops
+// Phases:     FrameStart  tracks units; opens the step's budget; movement (every unit with unitpass_move, else one share),
+//                          build loops
 //             FrameEnd    shots and impacts in the order the engine raised them
 // Writes:     none to the sim. Cues leave as display events (Core/Cues/CueEvents.h); the audio side plays them
 //             (Audio/Cues/CueAudio.cpp).
