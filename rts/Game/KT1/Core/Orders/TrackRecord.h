@@ -33,8 +33,11 @@ struct TrackInit {
 	TrackOrderIds ids;
 	std::vector<uint32_t> defFlags;  // DefFacts::flags by unit def id, 0 .. defCount; the walk reads CanMove, CanFly,
 	                                 // Naval and OwnMove
+	std::vector<float> values;       // the data layer's track, refill and boxed values (TrackValues); empty: the defaults
 };
-// the config with the run's values over it
+// the track, refill and boxed members of a config, in their Describe order
+std::vector<float> TrackValues(const OrdersConfig& config);
+// the config with the recorded values, then the run's values, over it
 OrdersConfig TrackConfigOf(const OrdersConfig& base, const TrackInit& init);
 
 // what a run holds beside State

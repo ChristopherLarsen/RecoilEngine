@@ -97,6 +97,7 @@ KT1_CASE("ORD-TRK-TRACE-ROUNDTRIP", "an input row reads back as written; short, 
 	in.init.fillBudget = false;
 	in.init.settings.terrainDeforms = true;
 	in.init.settings.routeFollow = false;
+	in.init.values = {0.1f, 5, 8};
 	in.now = 91;
 	in.events = {{TrackEventKind::Fresh, 5, 2, 1, 2, 3, 90}, {TrackEventKind::Mark, 6, 0, 4, 5, 6, 91}};
 	in.movers = {5, 9};
@@ -122,6 +123,7 @@ KT1_CASE("ORD-TRK-TRACE-ROUNDTRIP", "an input row reads back as written; short, 
 	KT1_CHECK(back.units[0].facts.speed == 0.5f && back.units[0].probes[0].answer.nz == 14.0f);
 	KT1_CHECK(back.units[0].frontTag == 99u && back.units[0].route.endStep == 88);
 	KT1_CHECK(back.init.defFlags == in.init.defFlags && back.init.ids.alt == 128);
+	KT1_CHECK(back.init.values == in.init.values);
 	KT1_CHECK(back.init.settings.terrainDeforms && !back.init.settings.routeFollow && !back.init.fillBudget);
 	for (size_t cut = 0; cut < bytes.size(); ++cut)
 		KT1_CHECK(!Read(std::span<const uint8_t>(bytes.data(), cut), back));
@@ -187,11 +189,32 @@ KT1_RATE_CASE("ORD-TRK-TRACE-SCENARIO", "recorded passes replayed from their row
 	                     live->moveUnits.end()));
 }
 
+KT1_CASE("ORD-TRK-TRACE-VALUES", "the data layer's tracking values travel in the init; the run's own values win") {
+	OrdersConfig data;
+	data.track.progress_min_elmo = 12;
+	data.track.retry_max = 7;
+	data.refill.max_s = 4;
+	data.boxed.directions = 6;
+	data.track.give_up_s = 9;
+	TrackInit init;
+	init.arrivalRadiusMu = 1.2f;
+	init.giveUpS = 5;
+	init.values = TrackValues(data);
+	const OrdersConfig got = TrackConfigOf(OrdersConfig{}, init);
+	KT1_CHECK(got.track.progress_min_elmo == 12 && got.track.retry_max == 7);
+	KT1_CHECK(got.refill.max_s == 4 && got.boxed.directions == 6);
+	KT1_CHECK(got.track.give_up_s == 5);
+	KT1_CHECK(TrackValues(got).size() == init.values.size() && !init.values.empty());
+	init.values.clear();
+	KT1_CHECK(TrackConfigOf(OrdersConfig{}, init).track.progress_min_elmo == OrdersConfig{}.track.progress_min_elmo);
+}
+
 KT1_CASE("ORD-TRK-TRACE-COLUMNS", "the columns' keys and the orders in the engine's form") {
 	TrackOutput out;
 	out.due = {{3, 75, NO_STEP}};
 	out.stops = {{3, 700, 100}};
 	out.orders = {{3, TrackOrderKind::InsertMove, 0, 710, 8, 100}, {3, TrackOrderKind::Remove, 101, 0, 0, 0}};
+	out.failed = {{3, 75, FailReason::NoProgress}};
 	const TrackOrderIds ids{1, 2, 10, 128};
 	Trace::Outputs columns;
 	GiveTrackColumns(out, ids, columns);
@@ -200,6 +223,7 @@ KT1_CASE("ORD-TRK-TRACE-COLUMNS", "the columns' keys and the orders in the engin
 	KT1_CHECK_EQ(rows["giveup_due"][0].v[0], -1.0f);
 	KT1_CHECK_EQ(rows["stop_x"][0].v[0], 700.0f);
 	KT1_CHECK_EQ(rows["stop_z"][0].v[0], 100.0f);
+	KT1_CHECK_EQ(rows["order_failed"][0].v[0], 75.0f);
 	KT1_CHECK_EQ(rows["orders_given"].size(), 2u);
 	KT1_CHECK((rows["orders_given"][0].v == std::vector<float>{1, 128, 0, 10, 0, 710, 8, 100}));
 	KT1_CHECK((rows["orders_given"][1].v == std::vector<float>{2, 0, 101}));
