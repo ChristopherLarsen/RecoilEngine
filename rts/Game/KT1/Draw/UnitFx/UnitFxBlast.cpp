@@ -256,6 +256,18 @@ void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, 
 	Char(s, f, e, pos, radius * Shape::WRECK_CHAR, out);
 }
 
+float IgniteReach(const UnitFxConfig& c, BlastClass cls) {
+	const CraterRow* row = RowOf(c, cls);
+	return row != nullptr ? row->ignite_reach : 0.0f;
+}
+
+BlastClass BlastClassOf(std::string_view name) {
+	for (const BlastClass c : {BlastClass::SmallArms, BlastClass::TankShell, BlastClass::Artillery, BlastClass::BuildingDeath,
+		BlastClass::ExperimentalDeath})
+		if (name == ClassName(c)) return c;
+	return BlastClass::None;
+}
+
 void FeatureGone(UnitFxState& s, int32_t feature) {
 	std::erase_if(s.burning, [feature](const BurningPlant& b) { return b.feature == feature; });
 	const auto at = std::lower_bound(s.burnt.begin(), s.burnt.end(), feature);

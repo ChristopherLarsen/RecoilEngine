@@ -132,6 +132,8 @@ void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);
 void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out);
 void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out);
 void FeatureGone(UnitFxState& s, int32_t feature);
+float IgniteReach(const UnitFxConfig& c, Core::Fx::BlastClass cls);   // plants this near a blast catch fire; 0: none
+Core::Fx::BlastClass BlastClassOf(std::string_view name);             // a class's Lua name; None: unknown
 
 } // namespace KT1::UnitFx
 

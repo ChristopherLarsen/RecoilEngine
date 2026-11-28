@@ -1,0 +1,15 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 host: whether the viewer sees a place, for draw code (what Spring.IsPosInLos tells an unsynced gadget about its own
+// ally team; DrawView.h has no such read). No Sim/ include here.
+
+#ifndef KT1_HOST_DRAWSIGHT_H
+#define KT1_HOST_DRAWSIGHT_H
+
+namespace KT1::DrawSight {
+
+// the point is in the local ally team's line of sight; true with a full view
+bool PosSeen(float x, float y, float z);
+
+} // namespace KT1::DrawSight
+
+#endif

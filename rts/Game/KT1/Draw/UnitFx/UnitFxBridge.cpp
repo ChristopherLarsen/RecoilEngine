@@ -1,0 +1,145 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx: Spring.KT1.UnitFx, unsynced Lua only (LUA-FREE D03). Beside the calls UnitFxApi.h lists, what the
+// forwarding half of gfx_unit_fx.lua hands over while its other senders are still Lua:
+//   Foot(unit, x, y, z, "s" | "m" | "l" | "x", legs, step)      Blast(class, x, y, z, weaponDefID | nil, criteriaEffects)
+//   Charge(unit, weapon, progress)    ChargeFired(unit, weapon)    DotTick(unit | -1, x, y, z, radius)
+
+#include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
+
+#include <string_view>
+
+#include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+
+namespace KT1::UnitFx {
+namespace {
+
+float Number(lua_State* L, int i) { return static_cast<float>(luaL_checknumber(L, i)); }
+int32_t Whole(lua_State* L, int i) { return static_cast<int32_t>(luaL_checknumber(L, i)); }
+Vec3 Point(lua_State* L, int first) { return {Number(L, first), Number(L, first + 1), Number(L, first + 2)}; }   // DESIGN: x, y, z
+
+int LStats(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const Counters& c = s->Stats();
+	const auto skipped = [&c](Skip why) { return c.skipped[static_cast<size_t>(why)]; };
+	lua_newtable(L);
+	const struct { const char* name; uint32_t value; } rows[] = {
+		{"units", c.units}, {"smoke", c.smoke}, {"fire", c.fire}, {"sparks", c.sparks}, {"glows", c.glows}, {"bursts", c.bursts},
+		{"wreck", c.wreck}, {"foot", c.foot}, {"footUnits", c.footUnits}, {"charges", c.charges}, {"chargeMotes", c.chargeMotes},
+		{"departs", c.departs}, {"arrivals", c.arrivals}, {"lines", c.lines}, {"sacrifices", c.sacrifices},
+		{"remnants", c.remnants}, {"ambUnits", c.ambUnits}, {"ambient", c.ambient}, {"craters", c.craters}, {"crashes", c.crashes},
+		{"trail", c.trail}, {"unitWrecks", c.unitWrecks}, {"chargeGlows", c.chargeGlows}, {"chargeFires", c.chargeFires},
+		{"dotTicks", c.dotTicks}, {"chargedHits", c.chargedHits}, {"xlBeamHits", c.xlBeamHits}, {"pieceTrail", c.pieceTrail},
+		{"wreckTrail", c.wreckTrail}, {"contrail", c.contrail}, {"treesLit", c.treesLit}, {"treeFire", c.treeFire},
+		{"charred", c.charred}, {"spawned", s->Particles()}, {"requested", s->Particles() + skipped(Skip::Budget)}};
+	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
+	LuaPushNamedNumber(L, "craterNoTex", 0);
+	LuaPushNamedNumber(L, "wrecksDrawn", 0);     // the engine's own feature pass draws them
+	const struct { const char* name; Skip why; } reasons[] = {{"guard", Skip::Guard}, {"switch", Skip::Switch},
+		{"effects off", Skip::EffectsOff}, {"cap", Skip::Cap}, {"budget", Skip::Budget}, {"far", Skip::Far}, {"los", Skip::Los},
+		{"cloak", Skip::Cloak}};
+	lua_pushstring(L, "skipped");
+	lua_newtable(L);
+	for (const auto& r : reasons) LuaPushNamedNumber(L, r.name, skipped(r.why));
+	lua_rawset(L, -3);   // DESIGN: the table under the key and value
+	lua_pushstring(L, "craterNo");
+	lua_newtable(L);
+	LuaPushNamedNumber(L, "water", c.craterWater);
+	LuaPushNamedNumber(L, "air", c.craterAir);
+	lua_rawset(L, -3);   // DESIGN: the table under the key and value
+	return 1;
+}
+
+int LActive(lua_State* L) {
+	const System* s = System::Running();
+	lua_pushnumber(L, s != nullptr ? s->HealthBandOfUnit(Whole(L, 1)) : 0);
+	return 1;
+}
+
+int LState(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	lua_newtable(L);
+	LuaPushNamedNumber(L, "damaged", s->Damaged());
+	LuaPushNamedNumber(L, "walkers", s->Walking());
+	return 1;
+}
+
+int LSetWreckPass(lua_State* L) {
+	if (System* s = System::Running()) s->SetWreckPass(lua_toboolean(L, 1));
+	return 0;
+}
+
+int LFoot(lua_State* L) {
+	System* s = System::Running();
+	if (s == nullptr) return 0;
+	const std::string_view size = luaL_optstring(L, 5, "s");   // DESIGN: argument 5
+	FootAsk m;
+	m.unit = Whole(L, 1);
+	m.at = Point(L, 2);   // DESIGN: arguments 2 to 4
+	using Core::Fx::SizeBucket;
+	m.size = size == "x" ? SizeBucket::X : size == "l" ? SizeBucket::L : size == "m" ? SizeBucket::M : SizeBucket::S;
+	m.legs = Whole(L, 6);   // DESIGN: argument 6
+	m.step = Whole(L, 7);   // DESIGN: argument 7
+	s->Push(m);
+	return 0;
+}
+
+int LBlast(lua_State* L) {
+	System* s = System::Running();
+	if (s == nullptr) return 0;
+	BlastAsk m;
+	m.cls = BlastClassOf(luaL_checkstring(L, 1));
+	m.at = Point(L, 2);   // DESIGN: arguments 2 to 4
+	m.weaponDef = lua_isnumber(L, 5) ? Whole(L, 5) : -1;   // DESIGN: argument 5
+	m.criteria = lua_toboolean(L, 6);   // DESIGN: argument 6
+	s->Push(m);
+	return 0;
+}
+
+int LCharge(lua_State* L) {
+	if (System* s = System::Running())
+		s->Push(Core::TimedRules::ChargeProgress{Whole(L, 1), Whole(L, 2), Number(L, 3)});   // DESIGN: unit, weapon, progress
+	return 0;
+}
+
+int LChargeFired(lua_State* L) {
+	if (System* s = System::Running()) s->Push(Core::TimedRules::ChargeFired{Whole(L, 1), Whole(L, 2)});   // DESIGN: argument 2
+	return 0;
+}
+
+int LDotTick(lua_State* L) {
+	System* s = System::Running();
+	if (s == nullptr) return 0;
+	Core::Damage::DotTick m;
+	m.unit = Whole(L, 1);
+	const Vec3 at = Point(L, 2);   // DESIGN: arguments 2 to 4
+	m.pos[0] = at.x;
+	m.pos[1] = at.y;
+	m.pos[2] = at.z;   // DESIGN: z
+	m.radius = Number(L, 5);   // DESIGN: argument 5
+	s->Push(m);
+	return 0;
+}
+
+} // namespace
+
+void PushUnitFxBridge(lua_State* L) {
+	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
+	LuaPushRawNamedCFunc(L, "Stats", LStats);
+	LuaPushRawNamedCFunc(L, "Active", LActive);
+	LuaPushRawNamedCFunc(L, "State", LState);
+	LuaPushRawNamedCFunc(L, "SetWreckPass", LSetWreckPass);
+	LuaPushRawNamedCFunc(L, "Foot", LFoot);
+	LuaPushRawNamedCFunc(L, "Blast", LBlast);
+	LuaPushRawNamedCFunc(L, "Charge", LCharge);
+	LuaPushRawNamedCFunc(L, "ChargeFired", LChargeFired);
+	LuaPushRawNamedCFunc(L, "DotTick", LDotTick);
+}
+
+// Rule::PushLua of the system
+void System::PushLua(lua_State* L) { PushUnitFxBridge(L); }
+
+} // namespace KT1::UnitFx
