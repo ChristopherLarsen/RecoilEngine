@@ -50,6 +50,10 @@ private:
 	void ShotCreated(const SimContext& c, int32_t projectile, int32_t weaponDef);
 	void ShotGone(const SimContext& c, int32_t projectile);
 	bool AllowCommand(const CUnit* u, const Command& cmd);
+public:
+	void UnitCommand(const CUnit* u, const Command& cmd);   // the fire-state client's call
+private:
+	void AddFireStateClient();
 };
 
 } // namespace KT1::Targeting
