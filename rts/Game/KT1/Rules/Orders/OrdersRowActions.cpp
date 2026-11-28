@@ -9,8 +9,10 @@
 #include <array>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "OrdersInternal.h"
+#include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRules.h"
 #include "Game/KT1/Host/Check.h"
@@ -222,6 +224,30 @@ void NoteLivingReclaim(int builder, int target) {
 	state->reclaimUnits.Insert(builder);
 }
 
+namespace {
+
+// by unit def id; absent: the def has orders.json's values
+std::vector<std::pair<bool, CO::TransportTimes>>& Handed() {
+	static std::vector<std::pair<bool, CO::TransportTimes>> handed;
+	return handed;
+}
+
+CO::TransportTimes TimesOf(const CUnit& transport, const CO::DefFacts& facts) {
+	const size_t def = static_cast<size_t>(transport.unitDef->id);
+	if (def < Handed().size() && Handed()[def].first) return Handed()[def].second;
+	return CO::TimesFor(Config(), facts);
+}
+
+} // namespace
+
+void HandTransportTimes(int unitDefId, const CO::TransportTimes& times) {
+	if (unitDefId < 0) return;
+	if (static_cast<size_t>(unitDefId) >= Handed().size()) Handed().resize(unitDefId + 1);
+	Handed()[unitDefId] = {true, times};
+}
+
+void ForgetTransportTimes() { Handed().clear(); }
+
 bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAllows, int frame) {
 	CO::State* state = nullptr;
 	Slot slot{};
@@ -233,7 +259,7 @@ bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAll
 		return false;
 	}
 	const CO::TransportParams p = CO::MakeTransportParams(Config());
-	const CO::TransportTimes times = CO::TimesFor(Config(), facts);
+	const CO::TransportTimes times = TimesOf(transport, facts);
 	const CO::Step start = CO::OrderStart(state->orderClock[slot], CO::ClockKind::Load, frame, facts.Has(CO::DefFlag::UnloadAll));
 	if (!CO::AskLoad(state->loading[slot], cargo.id, frame, start, times.loadS, p)) return false;
 	state->orderClock[slot] = CO::OrderClock{};
@@ -255,7 +281,7 @@ bool AskTransportUnload(const CUnit& transport, const CUnit& cargo, float x, flo
 	} else {
 		state->reverseHold[slot] = CO::HoldClock{};
 	}
-	const CO::TransportTimes times = CO::TimesFor(Config(), facts);
+	const CO::TransportTimes times = TimesOf(transport, facts);
 	if (OffDrop(transport, x, z, times.dropAccuracy)) {
 		if (CO::Holding(state->dropHold[slot], frame, p.dropHold, p)) {
 			state->unloading[slot] = CO::GateClock{};   // the set-down clock starts on the point

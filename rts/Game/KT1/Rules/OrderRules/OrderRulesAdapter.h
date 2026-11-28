@@ -24,10 +24,17 @@
 #include "Game/KT1/Core/OrderRules/OrderRuleRow.h"
 #include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h"
 
 struct Command;
 class CUnit;
 class CFeature;
+
+// The transport gates' values the running data set holds and orders.json cannot (OrdersRowActions.cpp)
+namespace KT1::Orders::Internal {
+void HandTransportTimes(int unitDefId, const Core::Orders::TransportTimes& times);
+void ForgetTransportTimes();
+}
 
 namespace KT1::OrderRules {
 
