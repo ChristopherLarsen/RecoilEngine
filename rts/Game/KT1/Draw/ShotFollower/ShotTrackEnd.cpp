@@ -122,7 +122,7 @@ void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end,
 	if (slot == Core::DenseIndex::NONE) return;     // not followed, or out of the viewer's sight
 	Parts::Ctx c = Parts::MakeCtx(s, in);
 	const ShotRecipe& r = in.config.recipes[s.tracks.recipe[slot]];
-	s.tracks.pos[slot] = end.pos;
+	s.tracks.pos[slot] = Parts::Sub(end.pos, end.vel);     // its point at the step it ended in: one step on is the end
 	s.tracks.vel[slot] = end.vel;
 	Parts::Close(c, slot, r, world);
 	if (c.mode.puffs && r.impact.on) Parts::Impact(c, slot, r.impact, world);
