@@ -1,13 +1,289 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw: stubs of BarInstance.h (LUA-FREE H01). UNITDRAW step D11 writes the bodies.
+// KT1 draw system: UnitBars (version 1). The in-world status bars and marks over units (UNITDRAW D11), ported from
+// hud_bars.lua as the Lua has it (port, then correct). The rules are Core/IconLexicon/BarState (tested engine-free).
+//
+// Replaces:   the widget hud_bars.lua. Stand-down: the widget calls KT1.StandDown(widget, "UnitBars"); with the rule on
+//             it is removed, with kt1_capture=1 its DrawScreen returns early while Spring.KT1.Enabled("UnitBars").
+// Switch:     mod option kt1_unitbars = 0 (default) / 1. Unsynced: draw only. No check mode (a draw system: pixel proof).
+// Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
+// Reads:      DrawView and FrameFacts only; the HUD's choices from Icons::Options(); the level-of-detail factor from
+//             ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
+// Draws:      Screen phase (the widget's DrawScreen): the rectangles as one instanced draw in the widget's order, then
+//             the self-destruct countdowns with the engine font.
+// Timer:      KT1::UnitBars
+// Doc:        game-build docs/engine/rules/unitbars.md
 
 #include "BarInstance.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Draw/Common/InstanceBatch.h"
+#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/Fonts/glFont.h"
+#include "Rendering/GL/SubState.h"
+#include "Rendering/Shaders/Shader.h"
+#include "Rendering/Shaders/ShaderHandler.h"
+#include "System/Log/ILog.h"
+
 namespace KT1::UnitBars {
 
-const Core::UnitBars::BarState& State() {
-	static const Core::UnitBars::BarState none;
-	return none;
+namespace CB = Core::UnitBars;
+
+namespace {
+
+constexpr const char* NAME = "UnitBars";
+constexpr float GAME_FPS = 30.0f;          // KT1 lint: allow frame-literal the widget's SELFD_FPS = Game.gameSpeed (the engine's GAME_SPEED, not the sim rate)
+constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and the veterancy marks)
+constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hovered units past the cap
+constexpr int FONT_OPTIONS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;   // gl.Text(..., "co")
+constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
+constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
+constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
+
+CB::BarState state;
+
+const char* const VS = R"(#version 330
+layout (location = 0) in vec2 corner;
+layout (location = 1) in vec4 rect;
+layout (location = 2) in vec4 colour;
+uniform vec2 viewSize;
+out vec4 vColour;
+void main() {
+	vColour = colour;
+	vec2 p = mix(rect.xy, rect.zw, corner * 0.5 + 0.5);
+	gl_Position = vec4(p / viewSize * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+
+const char* const FS = R"(#version 330
+in vec4 vColour;
+out vec4 frag;
+void main() { frag = vColour; }
+)";
+
+// per def, read once: what the widget read of UnitDefs each frame
+struct DefFacts {
+	bool known = false;
+	float top = 0.0f;              // (d.height or 20) + 6
+	float shieldMax = 0.0f;        // customParams.shd_max_health
+	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
+	float fuelLow = 0.0f;          // customParams.spc_fuel_low_fraction or 0.19
+};
+
+// Lua tonumber(s); false when it is not a number
+bool Number(std::string_view s, float& out) {
+	const std::string text(s);
+	char* end = nullptr;
+	const float v = std::strtof(text.c_str(), &end);
+	if (end == text.c_str()) return false;
+	out = v;
+	return true;
 }
 
+class UnitBarsDraw : public Rule, public DrawSystem {
+public:
+	UnitBarsDraw() : Rule({NAME, 1, false, "LuaUI/Widgets/hud_bars.lua", false, false}) {}
+
+	// Rule
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		return Data::ParseInto(text, strictness, config);
+	}
+	void Start() override { DrawPhases::Add(this); }
+
+	// DrawSystem
+	const char* Name() const override { return NAME; }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::Screen); }
+	int Order() const override { return 0; }
+	bool Active() const override { return Enabled(); }
+	void Resumed() override { batch.Instances().MarkAll(); }
+
+	void Draw(const DrawContext& ctx) override {
+		if (!InitGL(ctx.view)) return;
+		Collect(ctx);
+		Upload();
+		const CameraFacts& cam = ctx.facts.Camera();
+		using namespace GL::State;
+		{
+			auto gl = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_FALSE),
+			                       DepthMask(GL_FALSE), Culling(GL_FALSE));
+			shader->Enable();
+			shader->SetUniform("viewSize", static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
+			batch.Draw();
+			shader->Disable();
+		}
+		DrawTexts();
+	}
+
+	void Kill() override {
+		batch.Kill();
+		if (shader != nullptr) shaderHandler->ReleaseProgramObject("[KT1]", NAME);
+		shader = nullptr;
+		failed = false;
+		defs.clear();
+		state.Begin();
+	}
+
+private:
+	bool InitGL(const DrawView& view) {
+		if (batch.Valid()) return true;
+		if (failed) return false;
+		failed = true;
+		shader = shaderHandler->CreateProgramObject("[KT1]", NAME);
+		shader->AttachShaderObject(shaderHandler->CreateShaderObject(VS, "", GL_VERTEX_SHADER));
+		shader->AttachShaderObject(shaderHandler->CreateShaderObject(FS, "", GL_FRAGMENT_SHADER));
+		shader->Link();
+		if (!shader->IsValid()) {
+			LOG_L(L_WARNING, "[KT1] %s shader: %s", NAME, shader->GetLog().c_str());
+			return false;
+		}
+		capacity = (std::max(0, config.max_bars) + EXTRA_UNITS) * MARKS_PER_UNIT;
+		InstanceBatch<BarInstance>::Config c;
+		c.name = "KT1UnitBars";
+		c.idCapacity = capacity;
+		// DESIGN: the instance layout, the shader's locations 1 (rectangle) and 2 (colour)
+		if (!batch.Init(c, {{1, 4, false, offsetof(BarInstance, rect)}, {2, 4, false, offsetof(BarInstance, colour)}})) return false;
+		state.Init(config.max_bars);
+		ReadDefs(view);
+		failed = false;
+		return true;
+	}
+
+	void ReadDefs(const DrawView& view) {
+		const int n = view.UnitDefCount();
+		defs.assign(static_cast<size_t>(n) + 1, DefFacts{});
+		for (int id = 1; id <= n; ++id) {
+			UnitDefView info;
+			if (!view.UnitDefInfo(id, info)) continue;
+			DefFacts& d = defs[id];
+			d.known = true;
+			const float height = view.UnitDefModelHeight(id);
+			d.top = height + config.lift;   // Lua: (d.height or 20) + 6; a def always has a height
+			std::string_view s;
+			if (view.UnitDefParam(id, "shd_max_health", s)) Number(s, d.shieldMax);
+			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) Number(s, d.fuelCapacity);
+			d.fuelLow = config.fuel_low_fraction;
+			if (view.UnitDefParam(id, "spc_fuel_low_fraction", s)) Number(s, d.fuelLow);
+		}
+	}
+
+	const DefFacts* DefOf(int defId) const {
+		return (defId > 0 && static_cast<size_t>(defId) < defs.size() && defs[defId].known) ? &defs[defId] : nullptr;
+	}
+
+	// Lua CamZoom: the camera state's dist, else the camera's height above the ground
+	float CameraZoom(const DrawContext& ctx) const {
+		if (ctx.facts.ZoomDist() >= 0.0f) return ctx.facts.ZoomDist();
+		const float3& p = ctx.facts.Camera().pos;
+		return p.y - std::max(ctx.view.GroundHeight(p.x, p.z), 0.0f);
+	}
+
+	// KT1 hot
+	void Collect(const DrawContext& ctx) {
+		state.Begin();
+		const Core::IconLexicon::HudOptions& options = Icons::Options();
+		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
+		const DrawView& view = ctx.view;
+		const FrameFacts& facts = ctx.facts;
+		const ViewerView viewer = view.Viewer();
+		const PointerFacts& pointer = facts.Pointer();
+		const int hovered = (pointer.hit.kind == RayHit::Unit) ? pointer.hit.unitId : -1;
+		const CameraFacts& cam = facts.Camera();
+		const float step = static_cast<float>(facts.Step());
+		for (const int id : facts.VisibleUnits()) {
+			CB::BarUnitFacts u;
+			u.id = id;
+			u.selected = facts.IsSelected(id);
+			u.hovered = id == hovered;
+			if (!CB::UnderCap(state, config, u)) break;
+			UnitStatus st;
+			if (!view.Status(id, st)) continue;
+			u.allied = st.allyTeam == viewer.allyTeam;
+			u.mine = st.team == viewer.team;
+			u.seen = u.allied || viewer.fullView || st.inLos;   // R4: in sight now, never radar or fog
+			if (!st.hasHealth || !(st.maxHealth > 0.0f)) continue;
+			u.health = st.health;
+			u.maxHealth = st.maxHealth;
+			u.buildProgress = st.hasBuild ? st.buildProgress : 1.0f;
+			float v = 0.0f;
+			u.upgrading = view.UnitRulesParam(id, "cmd_upgrading", v) && v == 1.0f;
+			u.upgradeProgress = view.UnitRulesParam(id, "cmd_upgrade_progress", v) ? v : 0.0f;
+			u.veterancy = view.UnitRulesParam(id, "vet_level", v) ? static_cast<int>(v) : 0;
+			if (u.allied && view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
+				u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
+			const DefFacts* d = DefOf(st.defId);
+			if (d != nullptr && d->shieldMax > 0.0f && view.UnitRulesParam(id, "shield_health", v)) {
+				u.hasShield = true;
+				float upV = 0.0f;
+				u.shieldUp = view.UnitRulesParam(id, "shield_up", upV) && upV == 1.0f;
+				u.shield = u.shieldUp ? std::max(0.0f, std::min(1.0f, v / d->shieldMax)) : 0.0f;
+			}
+			if (d != nullptr && d->fuelCapacity > 0.0f) {   // hud.Fuel(u)
+				const float f = view.UnitRulesParam(id, "spc_fuel", v) ? v : d->fuelCapacity;
+				u.hasFuel = true;
+				u.fuel = std::max(0.0f, std::min(1.0f, f / d->fuelCapacity));
+				u.fuelLow = u.fuel < d->fuelLow;
+			}
+			const float top = (d != nullptr) ? d->top : config.default_height + config.lift;
+			const float3 at(st.pos.x, st.pos.y + top, st.pos.z);
+			Project(cam, at, u.screen);
+			const float3 rel = st.pos - cam.pos;
+			u.cameraDistance = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
+			CB::AddUnitBars(state, config, options, u);
+		}
+	}
+
+	// Spring.WorldToScreenCoords (CCamera::CalcViewPortCoordinates)
+	static void Project(const CameraFacts& cam, const float3& p, float (&out)[3]) {
+		const float4 clip = cam.viewProj * float4(p, 1.0f);
+		const float w = clip.w;
+		out[0] = static_cast<float>(cam.viewW) * (clip.x / w + 1.0f) * HALF;
+		out[1] = static_cast<float>(cam.viewH) * (clip.y / w + 1.0f) * HALF;
+		out[2] = (clip.z / w + 1.0f) * HALF;
+	}
+
+	// the frame's rectangles into slots 0..n-1 in order; the tail removed from the top down so the order stays
+	void Upload() {
+		InstanceStore<BarInstance>& store = batch.Instances();
+		const int n = std::min(static_cast<int>(state.instances.size()), capacity);
+		for (int i = 0; i < n; ++i) store.Set(i, state.instances[i]);
+		for (int i = used - 1; i >= n; --i) store.Remove(i);
+		used = n;
+	}
+
+	void DrawTexts() const {
+		if (state.texts.empty() || font == nullptr) return;
+		font->SetOutlineColor(OUTLINE_GREY, OUTLINE_GREY, OUTLINE_GREY, OUTLINE_ALPHA);
+		for (const CB::BarText& t : state.texts) {
+			font->SetTextColor(t.colour[0], t.colour[1], t.colour[2], t.colour[3]);
+			font->glPrint(t.x, t.y, t.size, FONT_OPTIONS, "Self-destruct " + std::to_string(t.seconds));
+		}
+	}
+
+	CB::BarConfig config;
+	std::vector<DefFacts> defs;
+	InstanceBatch<BarInstance> batch;
+	Shader::IProgramObject* shader = nullptr;
+	int capacity = 0;
+	int used = 0;
+	bool failed = false;
+};
+
+} // namespace
+
+const CB::BarState& State() { return state; }
+
 } // namespace KT1::UnitBars
+
+namespace KT1 {
+// ORDER: UNITDRAW.spec.json unitbars 7200
+KT1_REGISTER_SYSTEM(UnitBars, 7200, UnitBars::UnitBarsDraw)
+} // namespace KT1
