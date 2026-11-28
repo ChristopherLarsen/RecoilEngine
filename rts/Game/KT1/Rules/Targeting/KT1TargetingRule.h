@@ -4,6 +4,8 @@
 #ifndef KT1_TARGETING_RULE_H
 #define KT1_TARGETING_RULE_H
 
+#include <vector>
+
 #include "KT1TargetingWorld.h"
 
 #include "Game/KT1/Core/Targeting/TargetState.h"
@@ -36,6 +38,8 @@ public:
 	EngineWorld world;
 	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
 	uint64_t startSeq = 0;
+	std::vector<int32_t> fireStateStep;   // by unit id: a fire-state order given in the unit's creation step (else NONE)
+	std::vector<int32_t> fireStateCmd;    // its command id
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 
