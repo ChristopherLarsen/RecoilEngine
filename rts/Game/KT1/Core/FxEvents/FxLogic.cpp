@@ -18,6 +18,10 @@
 
 namespace KT1::Core::Fx {
 
+namespace {
+constexpr Vec3 UP = {0.0f, 1.0f, 0.0f};   // DESIGN: the Lua's spawn direction
+}
+
 // the event map: a row turns the pair (sim event, display event) on. Core knows no def names, so a row with a unit
 // class or weapon filter turns nothing on. Also used by FxLogicUnits.cpp.
 bool Mapped(const FxEventsConfig& config, std::string_view on, std::string_view display) {
@@ -89,7 +93,7 @@ void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		hit = Spaced(env.state.contact, static_cast<int64_t>(key), env.step, w.contactSteps);
 	}
 	if (hit && w.unitHitTier >= 0 && env.world.unitsNear(env.world.ctx, in.pos, env.config.core.unit_hit_sphere)) hit = false;
-	if (hit) Spawn(env, w.hit, in.pos, {}, Priority::Hit);
+	if (hit) Spawn(env, w.hit, in.pos, UP, Priority::Hit);
 }
 
 void ParityMark(const FxEnv& env, int32_t weaponDef, const Vec3& pos, float size, float lifeS) {
@@ -129,7 +133,7 @@ void GatedMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	if (!g.on || !Gate(env, g, in.weaponDef, in.pos)) return;
 	const float ground = env.world.groundHeight(env.world.ctx, in.pos.x, in.pos.z);
 	if (!(ground > 0 && in.pos.y - ground < g.radius + env.config.core.gate_land_slack)) return;   // land, no air burst
-	Spawn(env, g.puff, {in.pos.x, ground, in.pos.z}, {}, Priority::Hit);
+	Spawn(env, g.puff, {in.pos.x, ground, in.pos.z}, UP, Priority::Hit);
 	if (!g.leaves) return;
 	const float k = DetMath::Mod(in.pos.x * LEAVE_X + in.pos.z * LEAVE_Z, LEAVE_MOD) / LEAVE_MOD;
 	const float size = (g.size + g.sizePlus * k) * g.radius * env.config.core.gate_size_factor;
@@ -159,7 +163,7 @@ void BlastPart(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 		if (env.step % Rate::Every(PRUNE_BEAMS_S) == 0)
 			std::erase_if(beams, [&](const KeyStep& k) { return env.step - k.step > gap; });
 	}
-	Spawn(env, w.blastCore, in.pos, {}, Priority::Hit);
+	Spawn(env, w.blastCore, in.pos, UP, Priority::Hit);
 	if (Mapped(env.config, "Explosion", "Blast"))
 		ForwardBlast(env, w.blastClass, w.blastFamily, w.faction, in.pos, in.weaponDef);
 }

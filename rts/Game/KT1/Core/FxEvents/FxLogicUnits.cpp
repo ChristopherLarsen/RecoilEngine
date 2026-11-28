@@ -18,6 +18,10 @@
 
 namespace KT1::Core::Fx {
 
+namespace {
+constexpr Vec3 UP = {0.0f, 1.0f, 0.0f};   // DESIGN: the Lua's spawn direction
+}
+
 bool Mapped(const FxEventsConfig& config, std::string_view on, std::string_view display);   // FxLogic.cpp
 
 namespace {
@@ -171,7 +175,7 @@ void GiantDeath(const FxEnv& env, const UnitGoneIn& in) {
 	if (d == nullptr || !d->giant || in.now.beingBuilt) return;
 	const Vec3& p = in.now.pos;
 	const Vec3 high = {p.x, p.y + env.config.blast.giant_lift, p.z};
-	Spawn(env, env.defs.giantCore, high, {}, Priority::Death);
+	Spawn(env, env.defs.giantCore, high, UP, Priority::Death);
 	if (Mapped(env.config, "UnitDestroyed", "Blast"))
 		ForwardBlast(env, BlastClass::ExperimentalDeath, BlastFamily::Cannon, Faction::Human, high, -1);
 	if (env.defs.giantScorchWeapon < 0 || !Mapped(env.config, "UnitDestroyed", "Scorch")) return;
@@ -233,7 +237,7 @@ void BuildAt(const FxEnv& env, int32_t unit, int32_t slot) {
 		const float x = now.pos.x + (Random(env) - HALF) * h;
 		const float y = now.pos.y + Random(env) * h * now.build;
 		const float z = now.pos.z + (Random(env) - HALF) * h;
-		if (!Spawn(env, effect, {x, y, z}, {}, Priority::Death)) continue;
+		if (!Spawn(env, effect, {x, y, z}, UP, Priority::Death)) continue;
 		BuildSet e;
 		e.unit = unit;
 		e.defId = now.defId;
@@ -254,7 +258,7 @@ void BuildSets(const FxEnv& env) {
 void SpawnSet(const FxEnv& env, int32_t set, int32_t unit, int32_t defId, const Vec3& pos, Priority priority) {
 	if (set < 0 || set >= static_cast<int32_t>(env.defs.deathSets.size())) return;
 	const EffectRef& effect = env.defs.deathSets[set];
-	if (!Spawn(env, effect, pos, {}, priority)) return;
+	if (!Spawn(env, effect, pos, UP, priority)) return;
 	DeathSet e;
 	e.unit = unit;
 	e.defId = defId;
