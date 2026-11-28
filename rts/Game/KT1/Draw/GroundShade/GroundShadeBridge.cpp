@@ -16,6 +16,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::GroundShade {
 namespace {
@@ -87,7 +88,10 @@ int LSetLimited(lua_State* L) {
 int LDraw(lua_State* L) {
 	System::FrameResult result;
 	System* s = System::Running();
-	if (s != nullptr && s->Hosted() && LuaOpenGL::IsDrawingEnabled(L)) result = s->Frame(Number(L, 1), true);
+	if (s != nullptr && s->Hosted() && LuaOpenGL::IsDrawingEnabled(L)) {
+		SCOPED_TIMER("KT1::GroundShade");
+		result = s->Frame(Number(L, 1), true);
+	}
 	lua_pushboolean(L, result.drawn);
 	lua_pushboolean(L, result.painted);
 	return 2;   // DESIGN: drawn, painted
@@ -95,7 +99,10 @@ int LDraw(lua_State* L) {
 
 int LPaint(lua_State* L) {
 	System* s = System::Running();
-	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) s->Frame(Number(L, 1), false);
+	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) {
+		SCOPED_TIMER("KT1::GroundShade");
+		s->Frame(Number(L, 1), false);
+	}
 	return 0;
 }
 
