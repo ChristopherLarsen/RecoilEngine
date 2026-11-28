@@ -69,11 +69,11 @@ bool ModNumber(const char* key, float& value) {
 	return end != at->second.c_str();
 }
 
-std::string RecipeName(const Core::Fx::WeaponFx& w) {
+std::string RecipeName(const Core::Fx::WeaponFx& w, bool variant) {
 	const size_t faction = std::min(static_cast<size_t>(w.faction), std::size(FACTIONS) - 1);
 	const size_t tier = std::min(static_cast<size_t>(w.tier), std::size(TIERS) - 1);
 	std::string name = std::string(w.fxClass) + "." + FACTIONS[faction] + "." + TIERS[tier];
-	if (w.fxVariant[0] != 0) name += std::string(".") + w.fxVariant;
+	if (variant && w.fxVariant[0] != 0) name += std::string(".") + w.fxVariant;
 	return name;
 }
 
@@ -172,7 +172,9 @@ void System::ReadWeapons(const DrawContext& ctx) {
 		const Core::Fx::WeaponFx* def = defs->Current(id);
 		if (def == nullptr || def->fxClass[0] == 0) continue;
 		weapons[id] = *def;
-		weapons[id].look = KT1::FxDraw::KeyOf(keys, RecipeName(*def));
+		weapons[id].look = KT1::FxDraw::KeyOf(keys, RecipeName(*def, true));
+		if (weapons[id].look == Core::Fx::NO_KEY)     // a variant without a row of its own looks as its class, as in the Lua
+			weapons[id].look = KT1::FxDraw::KeyOf(keys, RecipeName(*def, false));
 		weaponPointers[id] = &weapons[id];
 		if (weapons[id].look != Core::Fx::NO_KEY) ++followed;
 	}
