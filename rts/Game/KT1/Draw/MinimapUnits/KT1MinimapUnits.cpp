@@ -13,12 +13,14 @@
 // Draws:      MiniMap, made anew each time the engine redraws the minimap: before the Lua DrawInMiniMap, or, while a
 //             widget hosts it (SetHosted), at that widget's own call of Draw(), so that Lua drawing under the unit layer
 //             stays under it (a gadget's contact markers, the fog widgets)
-// Lua:        Spring.KT1.MinimapUnits.SetShown(on), Shown(), Count(), SetHosted(on), Draw() (in DrawInMiniMap)
+// Lua:        Spring.KT1.MinimapUnits.SetShown(on), Shown(), Count(), SetHosted(on), Draw() (in DrawInMiniMap),
+//             Instances() (a dev dump: this draw frame's instances in draw order, or nothing if it painted none)
 // Check:      the GPU buffer is read back each draw and the differing instances counted
 // Timer:      KT1::MinimapUnits
 // Doc:        game-build docs/engine/rules/iconlexicon.md
 
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -32,6 +34,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
+#include "Rendering/GlobalRendering.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
@@ -96,7 +99,10 @@ public:
 		Build(*waiting, view);
 		waiting = nullptr;
 		painter.Draw(state, Icons::Config(), view, SwitchMode() == Mode::Check);
+		paintedFrame = globalRendering->drawFrame;
 	}
+
+	bool PaintedThisFrame() const { return Enabled() && paintedFrame == globalRendering->drawFrame; }
 
 	void Kill() override {
 		if (SwitchMode() == Mode::Check && painter.Stats().draws > 0)
@@ -166,6 +172,7 @@ private:
 	IL::MinimapState state;
 	IL::MinimapView view{};
 	const DrawView* waiting = nullptr;   // the redraw's facts, until the layer is painted
+	unsigned paintedFrame = 0;           // the draw frame of the last paint (Instances)
 	std::vector<IL::IconUnitFacts> facts;
 	std::vector<IL::Paint> paints;
 	MinimapUnits::MinimapPainter painter;
@@ -202,6 +209,26 @@ int LDraw(lua_State* L) {
 	return 0;
 }
 
+// one instance a row: unit, slot, at x, at y, at w, cell 1..4, red, green, blue, alpha, mode, size, turns
+int LInstances(lua_State* L) {
+	if (current == nullptr || !current->PaintedThisFrame()) return 0;
+	const IL::MinimapState& state = current->State();
+	lua_createtable(L, static_cast<int>(state.instances.size()), 0);
+	for (size_t place = 0; place < state.instances.size(); ++place) {
+		const IL::MinimapInstance& in = state.instances[place];
+		const float row[] = {static_cast<float>(state.order[place]), in.unitSlot, in.at[0], in.at[1], in.at[3], in.cell[0],
+		                     in.cell[1], in.cell[2], in.cell[3], in.colour[0], in.colour[1], in.colour[2], in.colour[3],
+		                     in.mode, in.size, in.turns};
+		lua_createtable(L, static_cast<int>(std::size(row)), 0);
+		for (int i = 0; i < static_cast<int>(std::size(row)); ++i) {
+			lua_pushnumber(L, row[i]);
+			lua_rawseti(L, -2, i + 1);
+		}
+		lua_rawseti(L, -2, static_cast<int>(place) + 1);
+	}
+	return 1;
+}
+
 void MinimapUnitsRule::PushLua(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;
 	LuaPushRawNamedCFunc(L, "SetShown", LSetShown);
@@ -209,6 +236,7 @@ void MinimapUnitsRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Count", LCount);
 	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
 	LuaPushRawNamedCFunc(L, "Draw", LDraw);
+	LuaPushRawNamedCFunc(L, "Instances", LInstances);
 }
 
 } // namespace
