@@ -137,10 +137,14 @@ struct Rig {
 		for (int i = 0; i < n; ++i) samples[i].pos.x += samples[i].vel.x;
 		++step;
 	}
+	// the end event carries the shot as last known: where the last step saw it
 	void End(int32_t projectile) {
 		ShotEnd end;
 		end.projectile = projectile;
 		end.owner = 7;
+		end.vel = samples[projectile - 1].vel;
+		end.pos = samples[projectile - 1].pos;
+		end.pos.x -= end.vel.x;
 		EndShot(state, In(), end, world);
 	}
 	NamedRibbons* Ribbons(const char* look) {
