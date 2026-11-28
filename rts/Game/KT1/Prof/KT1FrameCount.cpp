@@ -53,8 +53,15 @@ namespace {
 		std::string tag = "cfg";
 	} st;
 
+	// DESIGN: the ft_ histograms' bucket edges in ms, as the line's ft_edges field prints them
 	constexpr float EDGES[] = {8.0f, 12.0f, 16.7f, 25.0f, 33.0f, 50.0f, 100.0f, 250.0f};
-	constexpr int NB = 9;
+	constexpr int NB = static_cast<int>(sizeof(EDGES) / sizeof(EDGES[0])) + 1;
+	constexpr int SPF = 4;                     // DESIGN: the spf field's buckets: 0, 1, 2 and 3 or more steps
+	constexpr int MAX_FRAME_STEPS = 255;       // DESIGN: a frame's step count is kept in one byte
+	constexpr int RESERVE_SAMPLES = 1 << 14;   // DESIGN: samples reserved at Open, so a window does not grow its lists early
+	constexpr int KIB_SHIFT = 10;              // DESIGN: bytes to KiB
+	constexpr double MS_PER_NS = 1e-6;         // DESIGN: profiler totals are in nanoseconds
+	constexpr float P50 = 0.5f, P95 = 0.95f, P99 = 0.99f;   // DESIGN: the percentiles of the line's p50, p95 and p99
 
 	void ReadConfig() {
 		if (st.cfgRead || configHandler == nullptr) return;
@@ -107,12 +114,12 @@ namespace {
 		KT1FrameCountAlloc::on.store(true, std::memory_order_relaxed);
 		st.t0 = spring_gettime();
 		st.profStart = ProfSnapshot();
-		st.frameMs.reserve(1 << 14); st.frameSteps.reserve(1 << 14); st.stepMs.reserve(1 << 14);
+		st.frameMs.reserve(RESERVE_SAMPLES); st.frameSteps.reserve(RESERVE_SAMPLES); st.stepMs.reserve(RESERVE_SAMPLES);
 	}
 
 	template<typename T> T Pct(std::vector<T> v, float q) {
 		if (v.empty()) return T(0);
-		const size_t k = std::min(v.size() - 1, size_t(q * (v.size() - 1) + 0.5f));
+		const size_t k = std::min(v.size() - 1, size_t(q * (v.size() - 1) + 0.5f));   // DESIGN: the nearest rank
 		std::nth_element(v.begin(), v.begin() + k, v.end());
 		return v[k];
 	}
@@ -134,36 +141,36 @@ namespace {
 			wall, unsigned(drawn), unsigned(st.steps), wall > 0? drawn / wall: 0.0, wall > 0? st.steps / wall: 0.0);
 		s += b;
 
-		unsigned spf[4] = {0, 0, 0, 0};
+		unsigned spf[SPF] = {};
 		unsigned hs[NB] = {}, h0[NB] = {};
 		for (size_t i = 0; i < drawn; ++i) {
-			const int k = std::min<int>(st.frameSteps[i], 3);
+			const int k = std::min<int>(st.frameSteps[i], SPF - 1);
 			++spf[k];
 			int j = 0; while (j < NB - 1 && st.frameMs[i] >= EDGES[j]) ++j;
 			++(st.frameSteps[i] > 0? hs[j]: h0[j]);
 		}
 		std::snprintf(b, sizeof(b), " spf=0:%u,1:%u,2:%u,3+:%u", spf[0], spf[1], spf[2], spf[3]); s += b;
-		std::snprintf(b, sizeof(b), " ft_ms=%.1f/%.1f/%.1f/%.1f ft_edges=8,12,16.7,25,33,50,100,250", Pct(st.frameMs, 0.5f), Pct(st.frameMs, 0.95f), Pct(st.frameMs, 0.99f), Max(st.frameMs)); s += b;
+		std::snprintf(b, sizeof(b), " ft_ms=%.1f/%.1f/%.1f/%.1f ft_edges=8,12,16.7,25,33,50,100,250", Pct(st.frameMs, P50), Pct(st.frameMs, P95), Pct(st.frameMs, P99), Max(st.frameMs)); s += b;
 		s += " ft_step=";   for (int j = 0; j < NB; ++j) { std::snprintf(b, sizeof(b), j? ",%u": "%u", hs[j]); s += b; }
 		s += " ft_nostep="; for (int j = 0; j < NB; ++j) { std::snprintf(b, sizeof(b), j? ",%u": "%u", h0[j]); s += b; }
-		std::snprintf(b, sizeof(b), " step_ms=%.2f/%.2f/%.2f/%.2f", Mean(st.stepMs), Pct(st.stepMs, 0.5f), Pct(st.stepMs, 0.95f), Max(st.stepMs)); s += b;
+		std::snprintf(b, sizeof(b), " step_ms=%.2f/%.2f/%.2f/%.2f", Mean(st.stepMs), Pct(st.stepMs, P50), Pct(st.stepMs, P95), Max(st.stepMs)); s += b;
 
 		// profiler deltas over the window, fixed lists
 		const auto now = ProfSnapshot();
 		s += " sys=";
 		for (size_t i = 0; i < sizeof(SIM_TIMERS) / sizeof(SIM_TIMERS[0]); ++i) {
-			const double ms = (Find(now, SIM_TIMERS[i]) - Find(st.profStart, SIM_TIMERS[i])) * 1e-6;
+			const double ms = (Find(now, SIM_TIMERS[i]) - Find(st.profStart, SIM_TIMERS[i])) * MS_PER_NS;
 			std::snprintf(b, sizeof(b), "%s%s:%.2f", i? ",": "", SIM_TIMERS[i], st.steps? ms / st.steps: 0.0); s += b;
 		}
 		s += " draw=";
 		for (size_t i = 0; i < sizeof(DRAW_TIMERS) / sizeof(DRAW_TIMERS[0]); ++i) {
-			const double ms = (Find(now, DRAW_TIMERS[i]) - Find(st.profStart, DRAW_TIMERS[i])) * 1e-6;
+			const double ms = (Find(now, DRAW_TIMERS[i]) - Find(st.profStart, DRAW_TIMERS[i])) * MS_PER_NS;
 			std::snprintf(b, sizeof(b), "%s%s:%.2f", i? ",": "", DRAW_TIMERS[i], drawn? ms / drawn: 0.0); s += b;
 		}
 
 		std::snprintf(b, sizeof(b), " new_n=%.0f/%u/%u new_kb=%.0f/%u/%u lua_n=%.0f/%u/%u",
-			Mean(st.allocN), Pct(st.allocN, 0.95f), Max(st.allocN), Mean(st.allocKB), Pct(st.allocKB, 0.95f), Max(st.allocKB),
-			Mean(st.luaN), Pct(st.luaN, 0.95f), Max(st.luaN)); s += b;
+			Mean(st.allocN), Pct(st.allocN, P95), Max(st.allocN), Mean(st.allocKB), Pct(st.allocKB, P95), Max(st.allocKB),
+			Mean(st.luaN), Pct(st.luaN, P95), Max(st.luaN)); s += b;
 
 		LOG("%s", s.c_str());
 	}
@@ -193,9 +200,9 @@ void DrawFrame() {
 	const uint64_t lua = LuaAllocs();
 	if (st.haveLastDraw) {
 		st.frameMs.push_back((now - st.lastDraw).toMilliSecsf());
-		st.frameSteps.push_back(uint8_t(std::min(st.stepsSinceDraw, 255)));
+		st.frameSteps.push_back(uint8_t(std::min(st.stepsSinceDraw, MAX_FRAME_STEPS)));
 		st.allocN.push_back(uint32_t(n - st.prevN));
-		st.allocKB.push_back(uint32_t((bytes - st.prevB) >> 10));
+		st.allocKB.push_back(uint32_t((bytes - st.prevB) >> KIB_SHIFT));
 		// the global Lua count is cleared now and then (spring_lua_alloc_update_stats); skip the frame it drops
 		if (lua >= st.prevLua) st.luaN.push_back(uint32_t(lua - st.prevLua));
 	}
