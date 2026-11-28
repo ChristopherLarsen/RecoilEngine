@@ -2,6 +2,7 @@
 // Core/Orders: the busy-unit turn in a trace (TurnTrace.h): the input row's round trip and a replay of a small trace, at
 // 30 and at 10 steps per second.
 
+#include <cmath>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -11,6 +12,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/TrackTrace.h"
 #include "Game/KT1/Core/Orders/TurnTrace.h"
 
 using namespace KT1::Core::Orders;
@@ -146,28 +148,54 @@ KT1_RATE_CASE("ORD-TRACE-BAD", "a short, long or out-of-range row is refused") {
 }
 
 namespace {
-	// the replay of the system, as a trace case makes it
-	class TurnReplay: public Trace::ReplaySystem {
+	// the replay of the system, as a trace case makes it: the move tracking (input "track") and the busy-unit turn
+	// (input "turn"), each on its own state, as the live adapters hold them
+	class OrdersReplay: public Trace::ReplaySystem {
 	public:
-		void Input(std::string_view, Trace::ByteReader& bytes, int32_t) override { got = Get(bytes, in); }
-		// the turn's columns (TurnTrace.h); other "Orders" check answers are other steps' parts of the system
+		OrdersReplay() {
+			// a replayed walk puts the recorded probe points back (ReplayTrackPort), so the maths library is not compared
+			run.params.trig.cos = [](float a) { return std::cos(a); };
+			run.params.trig.sin = [](float a) { return std::sin(a); };
+		}
+		void Input(std::string_view column, Trace::ByteReader& bytes, int32_t) override {
+			if (column == "turn")
+				gotTurn = Get(bytes, turn);
+			else if (column == "track")
+				gotTrack = Get(bytes, track);
+		}
+		// the two parts' columns (TurnTrace.h, TrackTrace.h); other "Orders" check answers are other steps' parts
 		bool Compares(std::string_view column) const override {
-			return column == "front_class" || column == "next_check" || column == "turn_list";
+			for (const char* mine: {"front_class", "next_check", "turn_list", "stale_due", "giveup_due", "stop_x", "stop_z",
+			                        "orders_given"}) {
+				if (column == mine)
+					return true;
+			}
+			return false;
 		}
 		void EndStep(int32_t, Trace::Outputs& columns) override {
-			if (!got)
-				return;
-			RunTurnStep(state, params, in, out);
-			GiveTurnColumns(out, columns);
-			got = false;
+			if (gotTrack) {
+				RunTrackStep(trackState, run, track, trackOut);
+				GiveTrackColumns(trackOut, run.ids, columns);
+				gotTrack = false;
+			}
+			if (gotTurn) {
+				RunTurnStep(turnState, params, turn, turnOut);
+				GiveTurnColumns(turnOut, columns);
+				gotTurn = false;
+			}
 		}
 
 	private:
-		State state;
+		State turnState;
 		TurnParams params;
-		TurnInput in;
-		TurnOutput out;
-		bool got = false;
+		TurnInput turn;
+		TurnOutput turnOut;
+		State trackState;
+		TrackRun run;
+		TrackInput track;
+		TrackOutput trackOut;
+		bool gotTurn = false;
+		bool gotTrack = false;
 	};
 
 	void Answer(Trace::Writer& w, std::string_view column, Step step, Trace::Key key, float value) {
@@ -220,14 +248,14 @@ namespace {
 }
 
 KT1_RATE_CASE("ORD-TRACE-REPLAY", "a recorded trace replays clean, and a different answer is found") {
-	TurnReplay clean;
+	OrdersReplay clean;
 	const Trace::ReplayResult r = Trace::Replay(SmallTrace(testCase.StepsPerSecond(), 0), clean);
 	KT1_CHECK_MSG(r.Clean(), r.error + (r.described.empty() ? "" : r.described[0]));
 	KT1_CHECK(r.steps == 2 && r.inputs == 2 && r.compared == 11);
-	TurnReplay spoiled;
+	OrdersReplay spoiled;
 	const Trace::ReplayResult d = Trace::Replay(SmallTrace(testCase.StepsPerSecond(), 1), spoiled);
 	KT1_CHECK(d.differences == 1 && d.firstDiffStep == 2);
 }
 
 // the recorded runs (core_tests.py --traces <dir>): LUA-FREE H02's trial
-KT1_TRACE_CASE(Orders, "Orders.kt1t") { return std::make_unique<TurnReplay>(); }
+KT1_TRACE_CASE(Orders, "Orders.kt1t") { return std::make_unique<OrdersReplay>(); }

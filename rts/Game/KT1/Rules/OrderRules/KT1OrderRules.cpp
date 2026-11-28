@@ -20,6 +20,9 @@
 //   Spring.KT1.OrderRules.Value(name, number) -> a guard value of the running data set, over the file's
 //   Spring.KT1.OrderRules.Accepts(unitDefID, words) -> a def's accepted-order words of the running data set
 //   Spring.KT1.OrderRules.PickupReach(unitDefID, elmos) -> a transport def's pickup reach
+//   Spring.KT1.OrderRules.GoalCell(unitID, rest_x, rest_z, x, y, z) -> mov_goal_cell.lua's record of an ordered point, for
+//     system Orders' waypoint step; taken whenever the gadget makes it, whatever this rule's switch, except in check mode,
+//     where this rule's row records it itself
 //   Spring.KT1.OrderRules.TransportTimes(unitDefID, load_s, unload_s, drop_elmos, interval_s) -> a transport def's load
 //     and set-down values of the running data set (interval under 0: none), in place of orders.json's
 // Doc:        game-build docs/engine/rules/orderrules.md
@@ -157,6 +160,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Accepts", LAccepts);
 		LuaPushRawNamedCFunc(L, "PickupReach", LPickupReach);
 		LuaPushRawNamedCFunc(L, "TransportTimes", LTransportTimes);
+		LuaPushRawNamedCFunc(L, "GoalCell", LGoalCell);
 	}
 
 private:
@@ -256,6 +260,24 @@ private:
 		const char* words = luaL_checkstring(L, 2);
 		lua_pushboolean(L, Self(L) != nullptr && Orders::Internal::HandAccepts(def, words));
 		return 1;
+	}
+
+	static int LGoalCell(lua_State* L) {
+		const OrderRulesRule* r = static_cast<const OrderRulesRule*>(Registry::Get().Find(NAME));
+		if (r == nullptr || r->SwitchMode() == Mode::Check || !CLuaHandle::GetHandleSynced(L)) return 0;
+		Core::Orders::State* state = Orders::Internal::State();
+		const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+		if (state == nullptr || u == nullptr) return 0;
+		Core::Orders::GoalCellRecord record;
+		record.restX = luaL_checkfloat(L, 2);
+		record.restZ = luaL_checkfloat(L, 3);
+		record.x = luaL_checkfloat(L, 4);
+		record.y = luaL_checkfloat(L, 5);
+		record.z = luaL_checkfloat(L, 6);
+		const auto slot = state->Track(u->id, u->unitDef->id);
+		if (slot != Core::DenseIndex::NONE)
+			Core::Orders::AddGoalCell(state->goalCells[slot], record, r->table.config.values.goal_records);
+		return 0;
 	}
 
 	static int LTransportTimes(lua_State* L) {

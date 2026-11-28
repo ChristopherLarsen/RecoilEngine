@@ -1,0 +1,32 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 ORDERS, step S10: the adapter of the move tracking pass, for check mode and trace recording (game-build
+// docs/engine/rules/orders.md "Move tracking: check and trace"). Core: Core/Orders/TrackStep.h, TrackRecord.h and
+// TrackTrace.h. System Orders owns it; with neither check nor recording nothing here runs.
+//
+// ord_orders.lua stays authoritative. Before its walk it hands over its unit list; what the walk reads of each unit is
+// read here at that moment. After the walk (the Lua has given its orders) Core runs the same pass on this adapter's own
+// state: the other questions (footprints, units ahead, fills) have the same answers then, since a pass moves no unit,
+// and the queue front read after a redirect is the order the Lua just inserted. The pass is recorded (trace input
+// "track") and, in check mode, its columns are reported. Nothing here gives an order or writes engine state.
+//
+// Lua (synced; each returns nothing when the adapter does not run; Spring.KT1.Orders.TurnWatch says whether it does):
+//   Spring.KT1.Orders.TrackBegin(step, movers, arrivalRadiusMu, giveUpS, schedule, skipFarOrderFill, skipFarRefill,
+//                                fillBudget, routeFollow, terrainDeforms)
+//       before the walk; movers: the units the walk visits, in its order
+//   Spring.KT1.Orders.TrackEnd()   after the walk
+
+#ifndef KT1_RULES_ORDERS_TRACK_H
+#define KT1_RULES_ORDERS_TRACK_H
+
+struct lua_State;
+
+namespace KT1::Orders::Track {
+
+// game setup (Orders' config load): check: the switch reads check; record: kt1_trace names Orders
+void Start(bool check, bool record);
+void Stop();                  // the rule's end: nothing more is collected and the state is freed
+void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.Orders)
+
+} // namespace KT1::Orders::Track
+
+#endif
