@@ -6,7 +6,7 @@
 //   giveup_due    (unit, 0, 0)  the same for the give-up time
 //   stop_x, stop_z (unit, 0, 0) the rules params ord_stop_x and ord_stop_z, at the passes that write them
 //   orders_given  (unit, 0, 0)  one row an order, in the order given: command id, options, then the parameters
-// Not registered with the replay yet: no trace case names these columns. No engine include.
+// The replay: Test/Orders/OrdersTraceTest.cpp (trace case Orders). No engine include.
 
 #ifndef KT1_CORE_ORDERS_TRACK_TRACE_H
 #define KT1_CORE_ORDERS_TRACK_TRACE_H

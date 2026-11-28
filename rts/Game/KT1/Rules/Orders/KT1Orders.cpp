@@ -6,7 +6,8 @@
 //             GetUnitCommandCount per unit). The gadget keeps every rule: the fill, the redirect, the stuck and give-up rules,
 //             the order list. With the rule off it walks in Lua as before.
 // Switch:     mod option kt1_orders (default off in the engine; the game's option is on). check: the Lua walks and decides;
-//             the busy-unit turn and the queue handling run beside it and are compared (no order given, nothing written)
+//             the move tracking, the busy-unit turn and the queue handling run beside it and are compared (no order given,
+//             nothing written)
 // Config:     gamedata/kt1/orders.lua or, with kt1_jsonconfig, data/kt1/orders.json (no tuning: the lists are exact). The
 //             family's tunables are read from data/kt1/orders.json by OrdersShared.cpp (check mode)
 // Unit data:  none. A ground mover is a def that can move and cannot fly (as the gadget's groundMover).
@@ -16,6 +17,7 @@
 //             Spring.KT1.Orders.Busy()   -> { unitID, ... }  ascending: units with a non-empty queue (synced only)
 //             Spring.KT1.Orders.Config() -> {}
 //             Spring.KT1.Orders.TurnWatch, TurnBegin, TurnRead, TurnEnd: the busy-unit turn (KT1OrdersTurn.h)
+//             Spring.KT1.Orders.TrackBegin, TrackEnd: the move tracking (KT1OrdersTrack.h)
 // Queue:      the queue GetUnitCurrentCommand and GetUnitCommandCount read: a factory's newUnitCommands, else commandQue.
 // Determinism: ids in ascending order; no float, no clock, no hash order.
 
@@ -23,6 +25,7 @@
 #include <memory>
 #include <vector>
 
+#include "KT1OrdersTrack.h"
 #include "KT1OrdersTurn.h"
 #include "OrdersInternal.h"
 
@@ -45,7 +48,10 @@ namespace {
 class OrdersRule : public Rule {
 public:
 	OrdersRule() : Rule({"Orders", 1, true, "LuaRules/Gadgets/ord_orders.lua (TrackMoves walk, 8-frame safety net)", false, true}) {}
-	~OrdersRule() override { Orders::Turn::Stop(); }
+	~OrdersRule() override {
+		Orders::Track::Stop();
+		Orders::Turn::Stop();
+	}
 
 	// game setup, through whichever loader the game's config files take
 	void LoadConfig(const LuaTable&) override { SetUp(); }
@@ -68,6 +74,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Busy", LBusy);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 		Orders::Turn::PushLua(L);
+		Orders::Track::PushLua(L);
 	}
 
 private:
@@ -82,6 +89,7 @@ private:
 		if (!Enabled()) return;
 		const bool check = SwitchMode() == Mode::Check;
 		Orders::Turn::Start(check, Trace::On("Orders"));
+		Orders::Track::Start(check, Trace::On("Orders"));
 		if (check) Orders::Internal::RegisterQueueHandling();   // check-safe; "on" takes it over with the Lua's stand-down
 	}
 

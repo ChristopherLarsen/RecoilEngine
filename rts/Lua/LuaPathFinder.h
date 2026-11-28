@@ -4,6 +4,20 @@
 #define LUA_PATH_FINDER_H
 
 struct lua_State;
+class CUnit;
+
+// the answer of Spring.GetUnitReachablePoint (KT1 hook: the native move tracking asks the same fill)
+struct UnitReachPoint {
+	static constexpr int DEFAULT_SQUARES = 65536;   // the Lua call's default limit
+
+	bool reached = false;             // the goal's square was reached
+	bool limited = false;             // the limit was hit first (Lua: nil)
+	float x = 0, z = 0;               // the footprint's centre on the visited square nearest the goal
+	int visited = 0;                  // squares
+};
+
+// the fill itself; synced, main thread only. false: the unit has no move class (the Lua call returns nothing)
+bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out);
 
 class LuaPathFinder {
 public:
