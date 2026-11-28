@@ -111,6 +111,7 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	fireStateCmd.assign(MAX_UNITS, 0);
 	RegisterPhases();
 	RegisterAllow();
+	AddFireStateClient();   // at setup, as Orders' UnitCmdDone client (in Start it got no call-in); acts only while enabled
 	if (SwitchMode() != Mode::Check) RegisterSync();
 	live = this;
 }
@@ -125,7 +126,6 @@ void TargetingRule::ConfigValues(Data::Values& v) const {
 void TargetingRule::Start() {
 	ReadDefs(defs, config);
 	if (SwitchMode() == Mode::On) FeedEngineStep(defs, params, config);
-	if (SwitchMode() != Mode::Off) AddFireStateClient();   // check: compares the fire-state feed
 }
 
 void TargetingRule::PushLua(lua_State* L) { PushTargetingBridge(L); }
