@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// Core/HullTurn/HullTurnCore.h, engine-free: the cases of cmb_hullturn.lua's Update (REQ MOV-005 v3 R6, v4 R7).
+// Core/HullTurn/HullTurnCore.h, engine-free: the cases of cmb_hullturn.lua's Update (REQ MOV-005 v4 R6, R7).
 
 #include "../KT1Test.h"
 

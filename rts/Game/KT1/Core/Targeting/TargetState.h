@@ -2,7 +2,7 @@
 // KT1 Targeting core: the targeting state and the decisions around the per-step choice (LUA-FREE H01, step S19). No
 // engine include: the adapter (Rules/Targeting) implements TargetingWorld, tests give their own.
 //
-// REQ CMB-004, CMB-016, CMB-018, CMB-019, CMB-024, CMB-027, ORD-002. Replaces cmb_targeting.lua and unit_cmd_gun.lua.
+// REQ CMB-016, CMB-018, CMB-019, CMB-024, ORD-002; the scan and contact rules are DESIGN (their requirements withdrawn). Replaces cmb_targeting.lua and unit_cmd_gun.lua.
 // NOT declared here: the per-step choice itself (due wheel, scan, holds, applying the target) runs in the fork already
 // (Lua/SupComTargeting.cpp, on by default through unitpass_target) and is reused; the adapter feeds it ranks, rules,
 // guns, focus and shots, and reads its targets back. Declared here is what the Lua still computes beside it: ranks, scan
@@ -111,7 +111,7 @@ struct TargetingParams {
 
 TargetingParams MakeTargetingParams(const TargetingConfig& config, const CommandIds& commands, int32_t stepsPerSecond);
 
-// REQ SIM-RATE-001 R2: a scan interval in seconds as a delay in steps (GG.Cmb.ScanFrames)
+// DESIGN (was SIM-RATE-001 R2, withdrawn): a scan interval in seconds as a delay in steps (GG.Cmb.ScanFrames)
 int32_t ScanSteps(const TargetingParams& params, float intervalSeconds);
 // a new gun's first scan: step + 1 + (unit * factor + weapon) mod the delay
 int32_t FirstScan(const TargetingParams& params, int32_t unit, int32_t weapon, int32_t scanSteps, int32_t step);
@@ -228,7 +228,7 @@ bool AddShot(TargetState& state, const TargetingContext& context, int32_t projec
 bool RemoveShot(TargetState& state, const TargetingContext& context, int32_t projectile, int32_t& target, float& total);
 float InFlight(const TargetState& state, int32_t target);
 
-// REQ CMB-027 R2: the army of allyTeam holds the unit as a contact or remembers it
+// DESIGN (was CMB-027 R2, withdrawn): the army of allyTeam holds the unit as a contact or remembers it
 bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam);
 
 struct TargetTest {

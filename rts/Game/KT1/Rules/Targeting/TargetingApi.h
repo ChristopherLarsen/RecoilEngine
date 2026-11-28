@@ -33,11 +33,11 @@ int32_t Focus(int32_t unit);
 void SetFocus(int32_t unit, int32_t target);    // -1: cleared
 
 float InFlight(int32_t target);                 // damage of the shots flying at it
-bool Contact(int32_t target, int32_t allyTeam); // REQ CMB-027 R2
+bool Contact(int32_t target, int32_t allyTeam); // DESIGN (CMB-027 withdrawn)
 // why a manual-fire order of the unit on the target is refused; None: it is not
 Core::Targeting::Refusal ManualFireRefusal(int32_t unit, int32_t target);
 
-int32_t ScanSteps(float intervalSeconds);       // REQ SIM-RATE-001 R2 (GG.Cmb.ScanFrames)
+int32_t ScanSteps(float intervalSeconds);       // DESIGN (SIM-RATE-001 withdrawn; GG.Cmb.ScanFrames)
 float ScanIntervalDefaultSeconds();
 int32_t ScanExtraSteps();                       // the extra reference ticks of a scan, in steps (defences read it)
 

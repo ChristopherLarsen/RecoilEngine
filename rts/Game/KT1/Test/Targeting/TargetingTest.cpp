@@ -119,7 +119,7 @@ FakeWorld World() {
 
 } // namespace
 
-KT1_RATE_CASE("TGT-SCAN-STEPS", "SIM-RATE-001 R2: whole reference ticks rounded up, plus the extra tick, in steps") {
+KT1_RATE_CASE("TGT-SCAN-STEPS", "DESIGN scan delay: whole reference ticks rounded up, plus the extra tick, in steps") {
 	const TargetingParams p = Params(testCase.StepsPerSecond());
 	const int32_t perTick = testCase.StepsPerSecond() == 30 ? 3 : 1;
 	KT1_CHECK_EQ(ScanSteps(p, 0.3f), (3 + 1) * perTick);   // 0.3 / 0.1 is 3, not 4
@@ -171,7 +171,7 @@ KT1_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a ridg
 	KT1_CHECK(Acceptable(c, 1, 1, 10, false, w).ok);
 	w.u[10].los = 0;
 	TargetTest t = Acceptable(c, 1, 1, 10, false, w);
-	KT1_CHECK(!t.ok && t.failed);                     // CMB-027 R2: a check failed: skipped for a while
+	KT1_CHECK(!t.ok && t.failed);                     // DESIGN contact rule: a check failed: skipped for a while
 	w.u[10].los = 4;                                  // seen before (a remembered structure) is a contact
 	KT1_CHECK(Acceptable(c, 1, 1, 10, false, w).ok);
 	w.u[10].arriving = true;
@@ -386,4 +386,20 @@ KT1_RATE_CASE("TGT-FIRST-SCAN-RATE", "a new gun first scans within one scan dela
 	const int32_t every = ScanSteps(p, 0.3f);
 	const int32_t due = s.guns[s.units.index.SlotOf(9)].scanDue[0];
 	KT1_CHECK(due >= 101 && due <= 100 + every);
+}
+
+KT1_RATE_CASE("TGT-MIDGAME-CADENCE", "a gun made at step N first scans at N + 1 + (id * 7 + n) % every, as cmb_targeting.lua (on-mode stamp: the step that raised the event)") {
+	const TargetingDefs d = Defs();
+	const TargetingParams p = Params(testCase.StepsPerSecond());
+	const TargetingContext c{d, p};
+	TargetState s;
+	s.Init(64);
+	const int32_t every = ScanSteps(p, 0.3f);
+	for (const int32_t step : {1, 100, 777}) {
+		TargetUnitCreated(s, c, 9, 1, step);
+		const int32_t due = s.guns[s.units.index.SlotOf(9)].scanDue[0];
+		KT1_CHECK_EQ(due, step + 1 + (9 * 7 + 1) % every);   // Lua: GetGameFrame() + 1 + (u * 7 + n) % every
+		TargetUnitDestroyed(s, 9);
+		KT1_CHECK(!s.units.index.Has(9));
+	}
 }

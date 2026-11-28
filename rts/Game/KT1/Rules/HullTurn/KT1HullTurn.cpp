@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: HullTurn (version 1). A unit whose target is outside every weapon's arc turns its hull to bring it in
-// (REQ MOV-005 v3 R6, v4 R7). Ported from cmb_hullturn.lua as the Lua has it (LUA-FREE S19; port, then correct).
+// (REQ MOV-005 v4 R6, R7). Ported from cmb_hullturn.lua as the Lua has it (LUA-FREE S19; port, then correct).
 //
 // Replaces:   LuaRules/Gadgets/cmb_hullturn.lua (it runs when this rule is off or in check mode)
 // Switch:     mod option kt1_hullturn = 0 (default) / 1 / check
