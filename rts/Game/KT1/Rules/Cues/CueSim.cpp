@@ -32,6 +32,9 @@ using Core::SimHost::EventType;
 namespace Cue = Core::Cues;
 
 constexpr float RANGE_SLACK = 24.0f;   // DESIGN: elmos beyond build distance plus target radius still at work (fx_build_logic.lua)
+constexpr float CHECK_GRID = 8.0f;     // DESIGN: check keys per elmo (snd_events answers with the same grid)
+
+int CheckKeyOf(float v) { return static_cast<int>(std::floor(v * CHECK_GRID)); }
 
 CueSim* active = nullptr;
 
@@ -196,7 +199,8 @@ void CueSim::Emit(std::string_view cue, const Subject& s) {
 	const float pos[3] = {s.pos.x, s.pos.y, s.pos.z};
 	Cue::Log(state, s.unit, Cue::CueId(state, cue), pos);
 	if (check) {
-		Check::Native(NAME, std::string(cue).c_str(), s.unit, 0, 0, s.pos.x);
+		// keyed by unit and place: one step holds many impacts, and one unit many shots
+		Check::Native(NAME, std::string(cue).c_str(), s.unit, CheckKeyOf(s.pos.x), CheckKeyOf(s.pos.z), s.pos.x);
 		return;
 	}
 	Cue::CueEvent e;
