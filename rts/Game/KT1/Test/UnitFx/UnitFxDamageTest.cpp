@@ -1,0 +1,184 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx Core tests: damage smoke and fire, lingering smoke and structure ambience: counts, places and colours in the
+// instance buffers (LUA-FREE D03).
+
+#include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
+
+using namespace UnitFxTest;
+
+namespace {
+
+// steps 1 .. 1 + seconds, a look first at step 0
+void Burn(Rig& rig, const Env& e, std::vector<Seen>& units, float seconds) {
+	const int32_t steps = KT1::Core::Rate::Steps(seconds);
+	for (Seen& u : units) rig.scene.units[u.view.unit] = Now(u);
+	const auto views = Views(units);
+	PollDamage(rig.s, rig.At(0), e, views);
+	for (int32_t step = 0; step < steps; step++) EmitDamage(rig.s, rig.At(step), e);
+}
+
+} // namespace
+
+KT1_RATE_CASE("UFXD-COUNTS", "a heavy human unit near: smoke, flames in the fire sprite and sparks at their cadences") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	std::vector<Seen> units{Seen(1, 20)};
+	Burn(rig, rig.Ask(), units, 2.0f);
+	const int32_t steps = KT1::Core::Rate::Steps(2.0f);
+	uint32_t want[3] = {0, 0, 0};
+	const float every[3] = {0.26666666f, 0.06666667f, 0.4f};
+	for (int i = 0; i < 3; i++)
+		for (int32_t t = 0; t < steps; t++) want[i] += t % KT1::Core::Rate::Every(every[i]) == 0;
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), want[0]);
+	KT1_CHECK_EQ(rig.Added(Pool::SpriteFire), want[1]);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 0u);     // the sprite pool takes the flames
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), want[2]);
+	KT1_CHECK_EQ(rig.counters.smoke, want[0]);
+	KT1_CHECK_EQ(rig.counters.fire, want[1]);
+	KT1_CHECK_EQ(rig.counters.sparks, want[2]);
+	KT1_CHECK_EQ(rig.counters.units, 1u);
+}
+
+KT1_CASE("UFXD-PLACE", "a puff starts near the unit's top in its faction's colour at the unit's size") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(2, 60)};
+	units[0].def.radius = 72.0f;     // twice the size
+	Burn(rig, rig.Ask(), units, 0.1f);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	const auto& p = rig.P(Pool::Smoke).slots[0];
+	KT1_CHECK(std::hypot(p.posBirth[0] - 200.0f, p.posBirth[2] - 50.0f) <= 72.0f * 0.2f + 1e-3f);
+	KT1_CHECK(Near(p.posBirth[1], 10.0f + 20.0f * 0.8f));
+	KT1_CHECK(Near(p.shape[0], 10.0f) && Near(p.shape[1], 32.0f) && Near(p.shape[3], 0.4f));
+	KT1_CHECK(Near(p.color[3], 0.28f));
+	KT1_CHECK(p.color[0] >= 0.36f && p.color[0] <= 0.78f);     // faction smoke mixed toward grey
+	KT1_CHECK(p.velLife[3] >= 2.2f * 0.8f && p.velLife[3] <= 2.2f * 1.2f);
+	KT1_CHECK(p.velLife[1] >= 22.0f * 0.7f * std::sqrt(2.0f) - 1e-3f && p.velLife[1] <= 22.0f * 1.3f * std::sqrt(2.0f) + 1e-3f);
+}
+
+KT1_CASE("UFXD-DETAIL", "half detail drops secondary parts; at icon distance only the plume, one half size puff") {
+	Rig near(testCase, 30), mid(testCase, 30), icon(testCase, 30);
+	std::vector<Seen> a{Seen(1, 20, 100)}, b{Seen(1, 20, 2000)}, c{Seen(1, 20, 5000)};
+	Burn(near, near.Ask(), a, 2.0f);
+	Burn(mid, mid.Ask(), b, 2.0f);
+	Burn(icon, icon.Ask(), c, 2.0f);
+	KT1_CHECK(near.Added(Pool::Spark) > 0);
+	KT1_CHECK_EQ(mid.Added(Pool::Spark), 0u);
+	KT1_CHECK_EQ(mid.Added(Pool::Smoke), near.Added(Pool::Smoke));
+	KT1_CHECK_EQ(icon.Added(Pool::Smoke), near.Added(Pool::Smoke));
+	KT1_CHECK_EQ(icon.Total(), icon.Added(Pool::Smoke));
+	KT1_CHECK(Near(icon.P(Pool::Smoke).slots[0].shape[0], 3.5f));
+}
+
+KT1_CASE("UFXD-POLL", "who burns: damaged, seen, not a hidden cloak; the nearest under the cap; none while the switch is off") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(1, 100), Seen(2, 50, 300), Seen(3, 50, 100), Seen(4, 50, 200), Seen(5, 50, 50), Seen(6, 50, 60)};
+	units[4].view.visible = false;
+	units[5].sample.flags |= Fx::UnitFlag::Cloaked;
+	rig.config.damage_caps = {{0, 0}, {1, 2}};
+	const auto views = Views(units);
+	Env e = rig.Ask();
+	PollDamage(rig.s, rig.At(0), e, views);
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 2);
+	KT1_CHECK(rig.s.damaged.Has(3) && rig.s.damaged.Has(4));
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Los)], 1u);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cloak)], 1u);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cap)], 1u);
+	e.gates.why[size_t(Gate::Damage)] = Why::Switch;
+	PollDamage(rig.s, rig.At(15), e, views);
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 0);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Switch)], 1u);
+}
+
+KT1_CASE("UFXD-BURST", "a burning unit that is hit bursts once, from its body") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(1, 20)};
+	const Env e = rig.Ask();
+	rig.scene.units[1] = Now(units[0]);
+	PollDamage(rig.s, rig.At(0), e, Views(units));
+	units[0].sample.health = 10;
+	PollDamage(rig.s, rig.At(15), e, Views(units));
+	EmitDamage(rig.s, rig.At(15), e);     // tick 15: no cadence is due but the flame's is not even: 15 % 2 != 0
+	KT1_CHECK_EQ(rig.counters.bursts, 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 6u);
+	const auto& p = rig.P(Pool::Spark).slots[0];
+	KT1_CHECK(Coloured(p, 1.0f, 0.72f, 0.32f));
+	KT1_CHECK(p.posBirth[1] >= 10.0f + 20.0f * 0.25f && p.posBirth[1] <= 10.0f + 20.0f * 0.75f);
+	EmitDamage(rig.s, rig.At(17), e);
+	KT1_CHECK_EQ(rig.counters.bursts, 1u);
+}
+
+KT1_CASE("UFXD-BUDGET", "a refused request emits nothing and counts as skipped") {
+	Rig rig(testCase, 30);
+	rig.scene.admits = false;
+	std::vector<Seen> units{Seen(1, 50)};
+	Burn(rig, rig.Ask(), units, 0.1f);
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Budget)], 1u);
+}
+
+KT1_RATE_CASE("UFXD-LINGER", "a unit that died burning leaves fading smoke for 20 s; a lightly damaged one none") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	std::vector<Seen> units{Seen(1, 20), Seen(2, 50)};
+	const Env e = rig.Ask();
+	PollDamage(rig.s, rig.At(0), e, Views(units));
+	UnitGone(rig.s, rig.At(0), e, 1, {10, 20, 30}, 25.0f);
+	UnitGone(rig.s, rig.At(0), e, 2, {10, 20, 30}, 25.0f);
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(1));
+	KT1_CHECK_EQ(rig.s.damaged.Size(), 0);
+	const int32_t whole = KT1::Core::Rate::Steps(20.0f), every = KT1::Core::Rate::Every(0.26666666f);
+	for (int32_t step = 0; step <= whole; step++) EmitLingering(rig.s, rig.At(step), e);
+	KT1_CHECK_EQ(rig.counters.wreck, uint32_t((whole - 1) / every + 1));
+	KT1_CHECK_EQ(rig.s.lingering.size(), size_t(0));
+	const auto& first = rig.P(Pool::Smoke).slots[0];
+	KT1_CHECK(Near(first.posBirth[0], 10.0f) && Near(first.posBirth[1], 20.0f + 25.0f * 0.4f));
+	KT1_CHECK(Near(first.color[3], 0.28f));
+	KT1_CHECK(Coloured(first, 0.36f, 0.35f, 0.34f));     // no grey mix
+	const auto& last = rig.P(Pool::Smoke).slots[rig.counters.wreck - 1];
+	KT1_CHECK(last.color[3] < 0.28f * 0.32f);
+}
+
+KT1_RATE_CASE("UFXD-AMBIENT", "structures pulse on their beat: a human plant glows and steams, smoke dropped at half detail") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	std::vector<Seen> units{Seen(3, 100)};
+	units[0].def.flags = Fx::UnitDefFlag::Building;
+	units[0].def.ambient = Fx::AmbientKind::Power;
+	const Env e = rig.Ask();
+	rig.scene.units[3] = Now(units[0]);
+	PollAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK_EQ(rig.counters.ambUnits, 1u);
+	const int32_t period = KT1::Core::Rate::Every(1.3333333f);
+	uint32_t beats = 0;
+	for (int32_t step = 0; step < period * 3; step++) {
+		EmitAmbient(rig.s, rig.At(step), e, Views(units));
+		beats += (step + 3 * 7) % period == 0;
+	}
+	KT1_CHECK_EQ(beats, 3u);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 3u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 6u);
+	KT1_CHECK_EQ(rig.counters.ambient, 9u);
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[0].posBirth[1], 10.0f + 20.0f * 0.9f));
+	units[0].view.dist = 2000;
+	for (int32_t step = 0; step < period; step++) EmitAmbient(rig.s, rig.At(step), e, Views(units));
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 6u);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 4u);
+	units[0].sample.flags = 0;     // switched off
+	for (int32_t step = 0; step < period; step++) EmitAmbient(rig.s, rig.At(step), e, Views(units));
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 4u);
+}
+
+KT1_CASE("UFXD-RIPPLE", "a jammer's ripple: sixteen glows on a ring moving outward; a Hadean plant never steams") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(0, 100), Seen(1, 100, 100, Faction::Hadean)};
+	units[0].def.ambient = Fx::AmbientKind::Jammer;     // a mobile jammer pulses too
+	units[1].def.ambient = Fx::AmbientKind::Power;
+	units[1].def.speed = 0;
+	const Env e = rig.Ask();
+	for (Seen& u : units) rig.scene.units[u.view.unit] = Now(u);
+	PollAmbient(rig.s, rig.At(0), e, Views(units));
+	EmitAmbient(rig.s, rig.At(0), e, Views(units));     // unit 0 on its beat
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 17u);
+	const auto& ring = rig.P(Pool::Glow).slots[16];
+	KT1_CHECK(Near(ring.posBirth[0], 6.0f) && Near(ring.posBirth[2], 50.0f) && Near(ring.velLife[0], 60.0f / 0.9f, 0.01f));
+	EmitAmbient(rig.s, rig.At(33), e, Views(units));    // unit 1: (33 + 7) % 40 == 0
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 19u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 0u);
+}

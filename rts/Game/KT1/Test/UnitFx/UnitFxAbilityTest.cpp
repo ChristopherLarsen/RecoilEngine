@@ -1,0 +1,181 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx Core tests: teleport, sacrifice, remnant, falling aircraft, charge glows and damage over time ticks
+// (LUA-FREE D03).
+
+#include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
+
+using namespace UnitFxTest;
+
+namespace {
+
+Fx::Teleport Jump(Fx::TeleportKind kind, float value) {
+	Fx::Teleport m;
+	m.kind = kind;
+	m.unit = 7;
+	m.from = {100, 5, 100};
+	m.to = {900, 5, 100};
+	m.value = value;
+	m.seenFrom = 1;     // the local ally team (0) sees the source only
+	return m;
+}
+
+UnitNow At(float x, float y, float z, Faction faction = Faction::Human) {
+	UnitNow u;
+	u.pos = {x, y, z};
+	u.faction = faction;
+	u.height = 40;
+	u.dist = 100;
+	u.visible = true;
+	return u;
+}
+
+} // namespace
+
+KT1_CASE("UFXA-JUMP-VIEWS", "an enemy sees the end it sees: the departure only, 36 motes and a column of 9") {
+	Rig rig(testCase, 30);
+	OnTeleport(rig.s, rig.At(10), rig.Ask(), Jump(Fx::TeleportKind::Jump, 120), Faction::Human, false);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 36u + 9u);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 0u);
+	KT1_CHECK(Coloured(rig.P(Pool::Glow).slots[0], 0.5f, 0.83f, 1.0f));     // Human energy reads cyan
+	const auto& column = rig.P(Pool::Glow).slots[36 + 8];
+	KT1_CHECK(Near(column.posBirth[0], 100) && Near(column.posBirth[1], 5 + 110) && Near(column.velLife[1], 40));
+	KT1_CHECK_EQ(rig.counters.departs, 1u);
+	KT1_CHECK_EQ(rig.counters.arrivals + rig.counters.lines, 0u);
+}
+
+KT1_CASE("UFXA-JUMP-OWN", "the owner's side sees both ends and the line; the ring is as wide as the reach") {
+	Rig rig(testCase, 30);
+	OnTeleport(rig.s, rig.At(10), rig.Ask(), Jump(Fx::TeleportKind::Jump, 120), Faction::Human, true);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 45u + 40u + 9u + 18u);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 20u);
+	const auto& ring = rig.P(Pool::Glow).slots[45];
+	KT1_CHECK(Near(std::hypot(ring.velLife[0], ring.velLife[2]), 120.0f / 0.6f, 0.01f));
+	KT1_CHECK(Near(ring.posBirth[0], 900) && Near(ring.posBirth[1], 8));
+	const auto& end = rig.P(Pool::Glow).slots[45 + 49 + 17];
+	KT1_CHECK(Near(end.posBirth[0], 900) && Near(end.posBirth[1], 25) && Near(end.color[3], 0.5f));
+}
+
+KT1_RATE_CASE("UFXA-CHARGE-PORTAL", "a portal charge pulses every 0.1 s with motes on a tightening ring, until the order ends") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.scene.units[7] = At(100, 5, 100);
+	const Env e = rig.Ask();
+	OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Start, 1.0f), Faction::Human, false);
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(1));
+	const int32_t every = KT1::Core::Rate::Every(0.1f);
+	for (int32_t step = 0; step < every * 3; step++) EmitTeleports(rig.s, rig.At(step), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 3u * 6u);
+	KT1_CHECK_EQ(rig.counters.chargeMotes, 15u);
+	const auto& mote = rig.P(Pool::Glow).slots[0];
+	KT1_CHECK(Near(std::hypot(mote.posBirth[0] - 100, mote.posBirth[2] - 100), 50.0f, 0.01f));
+	KT1_CHECK(Near(mote.color[3], 0.85f * 0.3f));
+	EmitTeleports(rig.s, rig.At(KT1::Core::Rate::Steps(2.1f)), e);     // a second past its end
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(0));
+	OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Start, 1.0f), Faction::Human, false);
+	OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Cancel, 0), Faction::Human, false);
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(0));
+}
+
+KT1_CASE("UFXA-PORTAL-CAP", "at most eight portals charge at once") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	for (int i = 0; i < 10; i++) {
+		Fx::Teleport m = Jump(Fx::TeleportKind::Start, 1);
+		m.unit = i;
+		OnTeleport(rig.s, rig.At(0), e, m, Faction::Human, true);
+	}
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(8));
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cap)], 2u);
+}
+
+KT1_CASE("UFXA-SACRIFICE", "56 motes flow into the site, a ring of 32 and a flash at the new height") {
+	Rig rig(testCase, 30);
+	Fx::Sacrifice m;
+	m.engineer = 1;
+	m.pos = {0, 0, 0};
+	m.sitePos = {200, 0, 0};
+	m.after = 0.5f;
+	m.siteRadius = 40;
+	m.siteHeight = 60;
+	OnSacrifice(rig.s, rig.At(3), rig.Ask(), m, true);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 56u + 32u + 1u);     // no flash sprite in this config: the glow pool
+	const auto& mote = rig.P(Pool::Glow).slots[0];
+	const float life = mote.velLife[3];
+	KT1_CHECK(Near(mote.posBirth[1] + mote.velLife[1] * life, 60 * 0.5f * 0.8f, 0.01f));
+	KT1_CHECK(Coloured(mote, 0.45f, 1.0f, 0.7f));
+	const auto& flash = rig.P(Pool::Glow).slots[88];
+	KT1_CHECK(Near(flash.posBirth[1], 30) && Near(flash.shape[0], 40) && Near(flash.posBirth[3], 0.1f + 0.9f * 0.7f));
+	OnSacrifice(rig.s, rig.At(3), rig.Ask(), m, false);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Los)], 1u);
+}
+
+KT1_CASE("UFXA-REMNANT", "40 rising motes and a ring of 24, only where the point was seen") {
+	Rig rig(testCase, 30);
+	Fx::Remnant m;
+	m.pos = {10, 0, 10};
+	OnRemnant(rig.s, rig.At(0), rig.Ask(), m);
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	m.seen = 1;
+	OnRemnant(rig.s, rig.At(0), rig.Ask(), m);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 64u);
+	KT1_CHECK(Coloured(rig.P(Pool::Glow).slots[0], 0.55f, 0.85f, 1.0f));
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[40].posBirth[0], 10 + 18 * std::cos(Shape::TAU / 24), 0.01f));
+}
+
+KT1_RATE_CASE("UFXA-FALLING", "a falling aircraft trails fire, black smoke and sparks until it is gone") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.scene.units[4] = At(0, 300, 0);
+	const Env e = rig.Ask();
+	Fx::Crash m;
+	m.unit = 4;
+	OnCrash(rig.s, rig.At(100), e, m);
+	const int32_t steps = KT1::Core::Rate::Steps(1.0f);
+	for (int32_t t = 0; t < steps; t++) EmitFalling(rig.s, rig.At(100 + t), e);
+	const int32_t fire = KT1::Core::Rate::Every(0.06666667f), spark = KT1::Core::Rate::Every(0.2f);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), uint32_t((steps - 1) / fire + 1));
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), uint32_t((steps - 1) / fire + 1));
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), uint32_t((steps - 1) / spark + 1));
+	rig.scene.units.clear();
+	EmitFalling(rig.s, rig.At(200), e);
+	KT1_CHECK(rig.s.falling.empty());
+}
+
+KT1_CASE("UFXA-WEAPON-CHARGE", "the glow grows with the charge, fades when it stalls and collapses at the shot") {
+	Rig rig(testCase, 30);
+	rig.scene.units[9] = At(0, 0, 0);
+	Env e = rig.Ask();
+	e.world.weaponTier = [](void*, int32_t, int32_t) { return Fx::Tier::L; };
+	OnCharge(rig.s, rig.At(0), {9, 1, 0.5f}, {5, 30, 5});
+	EmitCharges(rig.s, rig.At(0), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 1u);
+	const auto& p = rig.P(Pool::Glow).slots[0];
+	KT1_CHECK(Near(p.shape[0], 24 * 1.9f * (0.15f + 0.85f * 0.5f)) && Near(p.posBirth[1], 30) && Near(p.color[3], 0.9f));
+	KT1_CHECK(Near(p.velLife[3], 2.0f / 30, 1e-5f));
+	EmitCharges(rig.s, rig.At(15 + 6), e);     // 0.2 s past the stall: two thirds of the fade gone
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[1].color[3], 0.9f * (1.0f - 0.2f / 0.3f), 0.01f));
+	EmitCharges(rig.s, rig.At(30), e);
+	KT1_CHECK(rig.s.charging.empty());
+	OnCharge(rig.s, rig.At(40), {9, 1, 1.0f}, {5, 30, 5});
+	OnChargeFired(rig.s, rig.At(41), e, {9, 1});
+	const auto& end = rig.P(Pool::Glow).slots[rig.Added(Pool::Glow) - 1];
+	KT1_CHECK(Near(end.velLife[3], 0.12f) && Near(end.shape[1], 24 * 1.9f * 0.2f, 0.01f));
+	KT1_CHECK_EQ(rig.counters.chargeFires, 1u);
+	KT1_CHECK(rig.s.charging.empty());
+}
+
+KT1_CASE("UFXA-DOT", "a tick flares on the unit at half its height, three points for an area, 24 ticks a step") {
+	Rig rig(testCase, 30);
+	rig.scene.units[2] = At(50, 0, 50, Faction::Grey);
+	const Env e = rig.Ask();
+	OnDotTick(rig.s, rig.At(1), e, {2, {0, 0, 0}, 0}, {50, 0, 50});
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 3u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[0].posBirth[1], 20));
+	KT1_CHECK(Coloured(rig.P(Pool::Glow).slots[0], 0.55f, 0.5f, 1.0f));
+	OnDotTick(rig.s, rig.At(2), e, {-1, {0, 0, 0}, 80}, {0, 0, 0});
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 4u);
+	KT1_CHECK(std::hypot(rig.P(Pool::Glow).slots[1].posBirth[0], rig.P(Pool::Glow).slots[1].posBirth[2]) <= 48.01f);
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[1].posBirth[1], 4));
+	for (int i = 0; i < 40; i++) OnDotTick(rig.s, rig.At(3), e, {2, {0, 0, 0}, 0}, {50, 0, 50});
+	KT1_CHECK_EQ(rig.counters.dotTicks, 2u + 24u);
+}
