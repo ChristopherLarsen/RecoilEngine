@@ -292,7 +292,7 @@ KT1_CASE("DATA-BROKEN-SYNTAX", "every part of the text is checked, also what no 
 }
 
 KT1_CASE("DATA-LINE", "an issue prints with its file") {
-	KT1_CHECK_EQ(Line("orders", Issue{true, "a.b", "bad"}), std::string("data/kt1/orders.json: a.b: bad"));
+	KT1_CHECK_EQ(Line(PathFor("orders"), Issue{true, "a.b", "bad"}), std::string("data/kt1/orders.json: a.b: bad"));
 }
 
 KT1_CASE("DATA-RELOAD-POLL", "the files are looked at once a poll period, well within a second") {
@@ -333,6 +333,21 @@ KT1_CASE("DATA-SOURCE", "kt1_jsonconfig: unset and 0 read Lua, 1 reads JSON, che
 	KT1_CHECK(ParseSource("1") == Source::Json && ParseSource("true") == Source::Json);
 	KT1_CHECK(ParseSource("check") == Source::Check && ParseSource("CHECK") == Source::Check);
 	for (const Source s : {Source::Lua, Source::Json, Source::Check}) KT1_CHECK(ParseSource(SourceName(s)) == s);
+}
+
+KT1_CASE("DATA-SET", "the data set of the mod option gives its own file when the archive has it, else the default one") {
+	KT1_CHECK_EQ(SetName("design"), std::string("design"));
+	KT1_CHECK_EQ(SetName("set_2"), std::string("set_2"));
+	for (const char* bad : {"", "Design", "../x", "a/b", "a.b", "a b"}) KT1_CHECK_EQ(SetName(bad), std::string());
+
+	std::string asked;
+	const auto has = [&asked](const std::string& path) { asked = path; return path == "data/kt1/design/targeting.json"; };
+	KT1_CHECK_EQ(PathInSet("targeting", "design", has), std::string("data/kt1/design/targeting.json"));
+	KT1_CHECK_EQ(PathInSet("cargo", "design", has), std::string("data/kt1/cargo.json"));
+	KT1_CHECK_EQ(asked, std::string("data/kt1/design/cargo.json"));
+	asked.clear();
+	KT1_CHECK_EQ(PathInSet("targeting", "", has), std::string("data/kt1/targeting.json"));
+	KT1_CHECK(asked.empty());
 }
 
 KT1_CASE("DATA-COMPARE", "the compare counts every key and names each that differs in a bit or is on one side only") {
