@@ -4,6 +4,7 @@
 //
 // Lua (dev scenes only, unsynced), Spring.KT1.FxDecals (Spring.KT1.Decals is Draw/Rnd005's):
 //   ScorchStats()   -> { created, merged, dropped, alive, scale, biome }
+//   ScorchDeath(x, z, size, life s [, alpha]) -> placed (gfx_criteria_fx.lua's death marks; alpha left out: the mark's own)
 //   TrackStats()    -> { created, dropped, capped, prints, scuffs, washes, luaMs, frames, tracksOn, alive, scale, walkers,
 //                        hovers, rotors, treaders, cap, perFrame, fade, fadeFar }       luaMs: the engine pass's ms
 //   Steps(unitID)   -> { contacts per leg } | nil
