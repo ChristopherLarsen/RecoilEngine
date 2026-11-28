@@ -1,0 +1,305 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 ORDERS, step S10: see KT1OrdersTrack.h.
+
+#include "KT1OrdersTrack.h"
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "OrdersInternal.h"
+#include "OrdersTrackPort.h"
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/TrackTrace.h"
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/KT1Trace.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Map/ReadMap.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/EventClient.h"
+#include "System/EventHandler.h"
+#include "System/Log/ILog.h"
+#include "streflop_cond.h"   // math:: as the Lua math library (lmathlib): the probe and tie points are the Lua's floats
+
+namespace KT1::Orders {
+
+namespace CO = Core::Orders;
+
+namespace {
+
+constexpr const char* SYSTEM = "Orders";
+// DESIGN: directly after LuaRules, as the turn adapter's client
+constexpr int CLIENT_ORDER = LUA_HANDLE_ORDER_RULES + 1;
+constexpr int HALF_SQUARE = SQUARE_SIZE / 2;   // DESIGN: elmos of half footprint per footprint square (RS.BlockR's 4)
+constexpr int ARG_STEP = 1;          // DESIGN: TrackBegin's arguments
+constexpr int ARG_MOVERS = 2;        // DESIGN
+constexpr int ARG_ARRIVAL = 3;       // DESIGN
+constexpr int ARG_GIVE_UP = 4;       // DESIGN
+constexpr int ARG_SCHEDULE = 5;      // DESIGN
+constexpr int ARG_SKIP_FAR = 6;      // DESIGN
+constexpr int ARG_SKIP_REFILL = 7;   // DESIGN
+constexpr int ARG_BUDGET = 8;        // DESIGN
+constexpr int ARG_ROUTE = 9;         // DESIGN
+constexpr int ARG_DEFORM = 10;       // DESIGN
+
+float TrigCos(float a) { return math::cos(a); }
+float TrigSin(float a) { return math::sin(a); }
+
+struct Adapter {
+	bool active = false;             // call-ins are collected and the Lua calls answer
+	bool check = false;
+	bool walking = false;            // between TrackBegin and TrackEnd
+	std::unique_ptr<CO::State> state;    // from the first pass; the pass's own, not the turn's (Internal::State())
+	CO::TrackRun run;
+	float arrivalMu = 0, giveUpS = 0;    // the Lua's, as last seen
+	CO::ProbeParams probes;
+	CO::TrackInput in;               // the pass being collected
+	CO::TrackOutput out;
+	std::vector<CO::TrackEvent> events;  // since the last pass
+	std::vector<CO::TrackEvent> held;    // arrived during a pass: applied after it
+	std::vector<CO::TrackFacts> facts;   // read before the Lua's walk, ascending unit id
+};
+
+Adapter track;
+
+float MapX() { return static_cast<float>(mapDims.mapx * SQUARE_SIZE); }
+float MapZ() { return static_cast<float>(mapDims.mapy * SQUARE_SIZE); }
+
+// ---- call-ins -------------------------------------------------------------------------------------------------------
+
+void Note(const CO::TrackEvent& event) {
+	if (track.walking) {
+		track.held.push_back(event);
+		return;
+	}
+	track.events.push_back(event);
+	if (track.state != nullptr) CO::ApplyTrackEvent(*track.state, event);
+}
+
+void NoteMark(float x, float z, int xsize, int zsize) {
+	CO::TrackEvent e;
+	e.kind = CO::TrackEventKind::Mark;
+	e.x = x;
+	e.z = z;
+	e.radius = static_cast<float>(std::max(xsize, zsize) * HALF_SQUARE);   // RS.BlockR
+	e.step = gs->frameNum;
+	Note(e);
+}
+
+// a fake's call-ins never reach ord_orders.lua (gamedata/fake_units.lua)
+class TrackClient final : public CEventClient {
+public:
+	TrackClient() : CEventClient("[KT1OrdersTrack]", CLIENT_ORDER, true) {}
+	bool WantsEvent(const std::string& name) override {
+		return name == "UnitCreated" || name == "UnitDestroyed" || name == "UnitCommand" || name == "FeatureCreated"
+		       || name == "FeatureDestroyed";
+	}
+	int GetReadAllyTeam() const override { return AllAccessTeam; }
+
+	void UnitCreated(const CUnit* u, const CUnit*) override {
+		if (!track.active || Fakes::Is(u) || u->unitDef->canmove) return;
+		if (track.state != nullptr) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
+		NoteMark(u->pos.x, u->pos.z, u->unitDef->xsize, u->unitDef->zsize);
+	}
+	void UnitDestroyed(const CUnit* u, const CUnit*, int) override {
+		if (!track.active || Fakes::Is(u)) return;
+		if (track.state != nullptr) track.state->structures.Remove(u->id);
+		if (!u->unitDef->canmove) NoteMark(u->pos.x, u->pos.z, u->unitDef->xsize, u->unitDef->zsize);
+		CO::TrackEvent e;
+		e.kind = CO::TrackEventKind::Leave;
+		e.unit = u->id;
+		Note(e);
+	}
+	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override {
+		if (!track.active || Fakes::Is(u) || c.GetID() != CMD_MOVE) return;
+		CO::TrackEvent e;
+		e.kind = CO::TrackEventKind::Fresh;
+		e.unit = u->id;
+		e.defId = u->unitDef->id;
+		e.step = gs->frameNum;
+		Note(e);
+	}
+	void FeatureCreated(const CFeature* f) override { Blocking(f); }
+	void FeatureDestroyed(const CFeature* f) override { Blocking(f); }
+
+private:
+	static void Blocking(const CFeature* f) {
+		if (track.active && f->def->collidable) NoteMark(f->pos.x, f->pos.z, f->def->xsize, f->def->zsize);
+	}
+};
+
+// Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
+TrackClient* client = nullptr;
+
+// ---- one pass -------------------------------------------------------------------------------------------------------
+
+CO::TrackInit MakeInit(lua_State* L) {
+	CO::TrackInit init;
+	init.stepsPerSecond = Core::Rate::StepsPerSecond();
+	init.maxUnits = unitHandler.MaxUnits();
+	init.arrivalRadiusMu = luaL_checkfloat(L, ARG_ARRIVAL);
+	init.giveUpS = luaL_checkfloat(L, ARG_GIVE_UP);
+	init.schedule = lua_toboolean(L, ARG_SCHEDULE) != 0;
+	init.skipFarOrderFill = lua_toboolean(L, ARG_SKIP_FAR) != 0;
+	init.skipFarRefill = lua_toboolean(L, ARG_SKIP_REFILL) != 0;
+	init.fillBudget = lua_toboolean(L, ARG_BUDGET) != 0;
+	init.settings = {MapX(), MapZ(), lua_toboolean(L, ARG_DEFORM) != 0, lua_toboolean(L, ARG_ROUTE) != 0};
+	init.ids = {CMD_INSERT, CMD_REMOVE, CMD_MOVE, ALT_KEY};
+	for (const CO::DefFacts& def : Internal::Defs())
+		init.defFlags.push_back(def.flags);
+	return init;
+}
+
+// the pass keeps the first walk's values: a fixture switched during a run is not followed
+void WarnOnNewTimes(lua_State* L) {
+	const float arrival = luaL_checkfloat(L, ARG_ARRIVAL);
+	const float giveUp = luaL_checkfloat(L, ARG_GIVE_UP);
+	if (arrival == track.arrivalMu && giveUp == track.giveUpS) return;
+	LOG_L(L_WARNING, "[KT1] Orders: the move tracking's arrival radius or give-up time changed during the run");
+	track.arrivalMu = arrival;
+	track.giveUpS = giveUp;
+}
+
+// the first pass: the state from the init, then what happened before it and the structures already standing
+void SetUpState(const CO::TrackInput& in) {
+	track.state = std::make_unique<CO::State>();
+	track.run.params.trig = {TrigCos, TrigSin, nullptr};
+	CO::ApplyTrackInit(in.init, *track.state, track.run);
+	track.state->defs = Internal::Defs();   // the probes read more of a def than the walk's init carries
+	for (const CO::TrackEvent& event : in.events)
+		CO::ApplyTrackEvent(*track.state, event);
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (!u->unitDef->canmove && !Fakes::Is(u)) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
+	}
+	track.probes = CO::MakeProbeParams(Internal::Config(), MapX(), MapZ());
+	track.probes.trig = track.run.params.trig;
+}
+
+// the units the walk can visit: the Lua's list and every tracked move
+void ReadFacts() {
+	std::vector<CO::UnitId> units = track.in.movers;
+	for (const CO::UnitId unit : track.state->moveUnits)
+		units.push_back(unit);
+	std::sort(units.begin(), units.end());
+	units.erase(std::unique(units.begin(), units.end()), units.end());
+	track.facts.clear();
+	CO::TrackFacts f;
+	for (const CO::UnitId unit : units) {
+		if (ReadTrackFacts(unit, f)) track.facts.push_back(f);
+	}
+}
+
+// the check's rows, as ord_orders.lua answers them (RS.TrackGiven, RS.TrackEnd and ApplyRedirect)
+void Report(const CO::TrackOutput& out, const CO::TrackOrderIds& ids) {
+	const auto give = [](const char* column, int unit, int index, int field, float value) {
+		Check::Native(SYSTEM, column, unit, index, field, value);
+	};
+	for (const CO::TrackDue& due : out.due) {
+		give("stale_due", due.unit, 0, 0, static_cast<float>(due.stale));
+		give("giveup_due", due.unit, 0, 0, static_cast<float>(due.giveUp));
+	}
+	for (const CO::TrackStop& stop : out.stops) {
+		give("stop_x", stop.unit, 0, 0, stop.x);
+		give("stop_z", stop.unit, 0, 0, stop.z);
+	}
+	// a unit's orders of one pass follow each other (a unit is visited once)
+	CO::UnitId last = CO::NO_UNIT;
+	int index = 0;
+	for (const CO::TrackOrder& order : out.orders) {
+		index = (order.unit == last) ? index + 1 : 0;
+		last = order.unit;
+		const CO::OrderIssue issue = CO::ToIssue(order, ids);
+		give("order_field", issue.unit, index, 0, static_cast<float>(issue.id));
+		give("order_field", issue.unit, index, 1, static_cast<float>(issue.options));
+		for (int i = 0; i < issue.numParams; ++i)
+			give("order_field", issue.unit, index, i + 2, issue.params[i]);   // DESIGN: after the id and the options
+	}
+}
+
+void FinishPass() {
+	EngineTrackPort live(*track.state, track.probes, track.facts, false);
+	CO::RecordingTrackPort recording(live, track.in);
+	CO::WalkTracking(*track.state, track.run.params, track.run.settings, track.in.now, track.in.movers, recording,
+	                 track.out);
+	track.walking = false;
+	if (Trace::On(SYSTEM)) {
+		Core::Trace::Bytes bytes;
+		CO::Put(bytes, track.in);
+		Trace::Input(SYSTEM, "track", bytes.View());
+	}
+	if (track.check) Report(track.out, track.run.ids);
+	for (const CO::TrackEvent& event : track.held)
+		Note(event);
+	track.held.clear();
+}
+
+// ---- Lua ------------------------------------------------------------------------------------------------------------
+
+bool Caller(lua_State* L) { return track.active && CLuaHandle::GetHandleSynced(L); }
+
+int LBegin(lua_State* L) {
+	if (!Caller(L)) return 0;
+	luaL_checktype(L, ARG_MOVERS, LUA_TTABLE);
+	track.in = CO::TrackInput{};
+	track.in.now = luaL_checkint(L, ARG_STEP);
+	track.in.events.swap(track.events);
+	const int n = static_cast<int>(lua_objlen(L, ARG_MOVERS));
+	for (int i = 1; i <= n; ++i) {
+		lua_rawgeti(L, ARG_MOVERS, i);
+		track.in.movers.push_back(lua_toint(L, -1));
+		lua_pop(L, 1);
+	}
+	if (track.state == nullptr) {
+		track.in.hasInit = true;
+		track.in.init = MakeInit(L);
+		track.arrivalMu = track.in.init.arrivalRadiusMu;
+		track.giveUpS = track.in.init.giveUpS;
+		SetUpState(track.in);
+	} else {
+		WarnOnNewTimes(L);
+	}
+	ReadFacts();
+	track.walking = true;
+	return 0;
+}
+
+int LEnd(lua_State* L) {
+	if (Caller(L) && track.walking) FinishPass();
+	return 0;
+}
+
+} // namespace
+
+namespace Track {
+
+void Start(bool check, bool record) {
+	track = Adapter{};
+	if (!check && !record) return;
+	track.active = true;
+	track.check = check;
+	if (client == nullptr) client = new TrackClient();
+	else eventHandler.RemoveClient(client);
+	eventHandler.AddClient(client);
+}
+
+void Stop() { track = Adapter{}; }
+
+void PushLua(lua_State* L) {
+	LuaPushRawNamedCFunc(L, "TrackBegin", LBegin);
+	LuaPushRawNamedCFunc(L, "TrackEnd", LEnd);
+}
+
+} // namespace Track
+
+} // namespace KT1::Orders
