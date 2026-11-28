@@ -107,6 +107,8 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	ids.internalOption = INTERNAL_ORDER;
 	params = TG::MakeTargetingParams(c, ids, Core::Rate::StepsPerSecond());
 	state.Init(MAX_UNITS);
+	fireStateStep.assign(MAX_UNITS, TG::NONE);
+	fireStateCmd.assign(MAX_UNITS, 0);
 	RegisterPhases();
 	RegisterAllow();
 	if (SwitchMode() != Mode::Check) RegisterSync();
@@ -189,6 +191,9 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (slot == Core::DenseIndex::NONE) return;
 	// the engine step's feed (Lua: SupComTgtAdd per gun, then SupComTgtWake at the first due); in check it is compared
 	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
+	// a fire-state order given in the creation step (Lua UnitCommand right after UnitCreated): nextScan = f, wake f + 1
+	const bool fireState = static_cast<size_t>(id) < fireStateStep.size() && fireStateStep[id] == c.frame;
+	if (static_cast<size_t>(id) < fireStateStep.size()) fireStateStep[id] = TG::NONE;
 	int32_t first = TG::NONE;
 	for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
 		const int32_t due = state.guns[slot].scanDue[n];
@@ -200,6 +205,12 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (first == TG::NONE) return;
 	if (c.check) Check::Native(NAME, "wake", id, 0, 0, static_cast<float>(first));
 	else SupComTargeting::WakeUnit(id, first);
+	if (!fireState) return;
+	if (c.check) {
+		Check::Native(NAME, "fire_state", id, fireStateCmd[id], 0, static_cast<float>(c.frame));
+		return;
+	}
+	SupComTargeting::FireStateChanged(id, c.frame);
 }
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitDestroyed
@@ -308,7 +319,15 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
 	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
-	if (slot == Core::DenseIndex::NONE) return;
+	if (slot == Core::DenseIndex::NONE) {
+		// made this step (its UnitCreated reaches this rule at FrameEnd): the gadget already had its guns, so the order
+		// takes effect when Created adds them
+		if (u->id >= 0 && static_cast<size_t>(u->id) < fireStateStep.size()) {
+			fireStateStep[u->id] = CurrentFrame();
+			fireStateCmd[u->id] = id;
+		}
+		return;
+	}
 	bool guns = false;
 	for (const int32_t due : state.guns[slot].scanDue) guns = guns || due != TG::NONE;
 	if (!guns) return;
