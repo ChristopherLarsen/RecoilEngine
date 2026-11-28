@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Sim/MoveTypes/SupComMoveTimers.h" // supcom
 #include "Weapon.h"
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
@@ -324,6 +325,8 @@ void CWeapon::Update()
 	if (!HaveTarget() && !owner->HaveTarget() && salvoLeft == 0 && !weaponDef->stockpile)
 		return;
 
+	{
+	SupComMoveTimers::Section stT(SupComMoveTimers::WTarget); // supcom: profiler-only split (SupComMoveTimers.h)
 	// Fast auto targeting needs to trigger an immediate retarget once the target is dead.
 	bool fastAutoRetargetRequired = fastAutoRetargeting && HaveTarget()
 									&& currentTarget.unit != nullptr && currentTarget.unit->isDead;
@@ -347,13 +350,17 @@ void CWeapon::Update()
 		UpdateInterceptTarget();
 
 	currentTargetPos = GetLeadTargetPos(currentTarget);
+	}
 
+	{
+	SupComMoveTimers::Section st(SupComMoveTimers::WStock);
 	if (!UpdateStockpile())
 		return;
+	}
 
-	UpdateAim();
-	UpdateFire();
-	UpdateSalvo();
+	{ SupComMoveTimers::Section st(SupComMoveTimers::WAim); UpdateAim(); }
+	{ SupComMoveTimers::Section st(SupComMoveTimers::WFire); UpdateFire(); }
+	{ SupComMoveTimers::Section st(SupComMoveTimers::WSalvo); UpdateSalvo(); }
 }
 
 
@@ -480,7 +487,9 @@ void CWeapon::UpdateFire()
 		UpdateWeaponVectors();
 	} 
 
-	if (!TryTarget(currentTargetPos, currentTarget, true))
+	bool tried;
+	{ SupComMoveTimers::Section st(SupComMoveTimers::WTry); tried = TryTarget(currentTargetPos, currentTarget, true); }
+	if (!tried)
 		return;
 
 	// pre-check if we got enough resources (so CobBlockShot gets only called when really possible to shoot)

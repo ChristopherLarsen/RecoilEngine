@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Sim/MoveTypes/SupComMoveTimers.h" // supcom
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include <cassert>
 
@@ -449,9 +450,11 @@ void CUnitHandler::UpdateUnits()
 void CUnitHandler::UpdateUnitWeapons()
 {
 	SCOPED_TIMER("Sim::Unit::Weapon");
+	SupComMoveTimers::Begin(); // supcom: profiler-only split (SupComMoveTimers.h)
 	for (activeUpdateUnit = 0; activeUpdateUnit < activeUnits.size(); ++activeUpdateUnit) {
 		activeUnits[activeUpdateUnit]->UpdateWeapons();
 	}
+	SupComMoveTimers::Flush();
 }
 
 void CUnitHandler::UpdatePreFrame()

@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Sim/MoveTypes/SupComMoveTimers.h" // supcom
 #include <algorithm>
 
 #include "Projectile.h"
@@ -652,11 +653,13 @@ void CProjectileHandler::CheckCollisions()
 {
 	SCOPED_TIMER("Sim::Projectiles::Collisions");
 
-	CheckUnitFeatureCollisions(true ); // changes simulation state
-	CheckUnitFeatureCollisions(false); // does not change simulation state
+	SupComMoveTimers::Begin(); // supcom: profiler-only split (SupComMoveTimers.h)
+	{ SupComMoveTimers::Section st(SupComMoveTimers::PObjSynced);      CheckUnitFeatureCollisions(true ); } // changes simulation state
+	{ SupComMoveTimers::Section st(SupComMoveTimers::PObjUnsynced);    CheckUnitFeatureCollisions(false); } // does not change simulation state
 
-	CheckGroundCollisions(true ); // changes simulation state
-	CheckGroundCollisions(false); // does not change simulation state
+	{ SupComMoveTimers::Section st(SupComMoveTimers::PGroundSynced);   CheckGroundCollisions(true ); } // changes simulation state
+	{ SupComMoveTimers::Section st(SupComMoveTimers::PGroundUnsynced); CheckGroundCollisions(false); } // does not change simulation state
+	SupComMoveTimers::Flush();
 }
 
 

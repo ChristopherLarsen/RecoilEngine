@@ -20,6 +20,10 @@ namespace SupComMoveTimers {
 		GSeabed, GGapQueue, GYield, GMovedEvent,
 		// general view (::6::UpdateGeneral), by kind, and the flying aircraft's parts
 		AFlying, ALanded, AOther, Static, AFlight, AHeading, ACollisions, AMovedEvent,
+		// weapons (Sim::Unit::Weapon): CWeapon::Update parts, for weapons with something to do
+		WTarget, WStock, WAim, WFire, WTry, WSalvo,
+		// projectiles (Sim::Projectiles::Collisions): the four passes
+		PObjSynced, PObjUnsynced, PGroundSynced, PGroundUnsynced,
 		N
 	};
 	inline constexpr const char* NAMES[N] = {
@@ -44,6 +48,16 @@ namespace SupComMoveTimers {
 		"Sim::Unit::MoveType::6g::AirFlying::Heading",
 		"Sim::Unit::MoveType::6g::AirFlying::Collisions",
 		"Sim::Unit::MoveType::6g::UnitMovedEvent",
+		"Sim::Unit::Weapon::Target",
+		"Sim::Unit::Weapon::Stockpile",
+		"Sim::Unit::Weapon::Aim",
+		"Sim::Unit::Weapon::Fire",
+		"Sim::Unit::Weapon::Fire::TryTarget",
+		"Sim::Unit::Weapon::Salvo",
+		"Sim::Projectiles::Collisions::UnitFeatureSynced",
+		"Sim::Projectiles::Collisions::UnitFeatureUnsynced",
+		"Sim::Projectiles::Collisions::GroundSynced",
+		"Sim::Projectiles::Collisions::GroundUnsynced",
 	};
 	inline spring_time acc[N];
 	inline bool on = false;
