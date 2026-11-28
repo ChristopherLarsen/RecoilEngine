@@ -46,7 +46,7 @@ namespace {
 	}
 }
 
-KT1_CASE("HULL-R6-TURN", "an idle unit with its target beside it turns towards it by one step per visit") {
+KT1_RATE_CASE("HULL-R6-TURN", "an idle unit with its target beside it turns towards it by one step per visit") {
 	UnitState r; Shared sh;
 	const Out o = Update(r, Fixed(), Idle(100, 0), P(), TRIG, sh);
 	KT1_CHECK(o.face);
@@ -55,26 +55,26 @@ KT1_CASE("HULL-R6-TURN", "an idle unit with its target beside it turns towards i
 	KT1_CHECK_EQ(o.freeWrites, 0);
 }
 
-KT1_CASE("HULL-R6-COVERED", "a target already inside the arc causes no turn") {
+KT1_RATE_CASE("HULL-R6-COVERED", "a target already inside the arc causes no turn") {
 	UnitState r; Shared sh;
 	const Out o = Update(r, Fixed(), Idle(std::sin(0.3f) * 100, std::cos(0.3f) * 100), P(), TRIG, sh);
 	KT1_CHECK(!o.face);
 	KT1_CHECK(!r.turning);
 }
 
-KT1_CASE("HULL-R6-OUT-OF-RANGE", "a target no weapon reaches causes no turn") {
+KT1_RATE_CASE("HULL-R6-OUT-OF-RANGE", "a target no weapon reaches causes no turn") {
 	UnitState r; Shared sh;
 	KT1_CHECK(!Update(r, Fixed(), Idle(1000, 0), P(), TRIG, sh).face);
 }
 
-KT1_CASE("HULL-ORD-002-HOLD", "hold fire never turns") {
+KT1_RATE_CASE("HULL-ORD-002-HOLD", "hold fire never turns") {
 	UnitState r; Shared sh;
 	View v = Idle(100, 0);
 	v.fireState = 0;
 	KT1_CHECK(!Update(r, Fixed(), v, P(), TRIG, sh).face);
 }
 
-KT1_CASE("HULL-R6-MOVING", "a ground unit that moves (above the rest speed) or has a move order does not turn") {
+KT1_RATE_CASE("HULL-R6-MOVING", "a ground unit that moves (above the rest speed) or has a move order does not turn") {
 	UnitState r; Shared sh;
 	View v = Idle(100, 0);
 	v.speed = 0.06f;
@@ -84,7 +84,7 @@ KT1_CASE("HULL-R6-MOVING", "a ground unit that moves (above the rest speed) or h
 	KT1_CHECK(!Update(r, Fixed(), v, P(), TRIG, sh).face);
 }
 
-KT1_CASE("HULL-R6-ATTACK-GROUND", "an attack order on a ground point is the target, ahead of the weapon's own") {
+KT1_RATE_CASE("HULL-R6-ATTACK-GROUND", "an attack order on a ground point is the target, ahead of the weapon's own") {
 	UnitState r; Shared sh;
 	View v = Idle(std::sin(0.3f) * 100, std::cos(0.3f) * 100);   // the weapon's own target is covered
 	v.cmd = Cmd::Attack; v.nparams = 3; v.p1 = -100; v.p3 = 0;    // the order's point is to the left
@@ -93,7 +93,7 @@ KT1_CASE("HULL-R6-ATTACK-GROUND", "an attack order on a ground point is the targ
 	KT1_CHECK(std::fabs(o.faceA - (0.3f - 0.05f)) < 1e-6f);
 }
 
-KT1_CASE("HULL-R6-LAST-STEP", "the last step is only what is left to the arc edge, and a turning unit carries on to it") {
+KT1_RATE_CASE("HULL-R6-LAST-STEP", "the last step is only what is left to the arc edge, and a turning unit carries on to it") {
 	UnitState r; Shared sh;
 	const float b = 0.02f;   // the target 0.02 rad off the hull, the arc 0 and the tolerance 2 degrees: covered
 	View v = Idle(std::sin(0.3f + b) * 100, std::cos(0.3f + b) * 100);
@@ -104,7 +104,7 @@ KT1_CASE("HULL-R6-LAST-STEP", "the last step is only what is left to the arc edg
 	KT1_CHECK(std::fabs(o.faceA - (0.3f + b)) < 1e-5f);
 }
 
-KT1_CASE("HULL-AXIS", "a heading on an exact axis is kept `axis` short of it, against the turn") {
+KT1_RATE_CASE("HULL-AXIS", "a heading on an exact axis is kept `axis` short of it, against the turn") {
 	Out o;
 	Detail::Face(TRIG.pi / 2, 1, P(), TRIG, o);
 	KT1_CHECK(o.faceA < TRIG.pi / 2);
@@ -113,13 +113,13 @@ KT1_CASE("HULL-AXIS", "a heading on an exact axis is kept `axis` short of it, ag
 	KT1_CHECK(std::fabs(o.faceA - 1e-4f) < 1e-7f);
 }
 
-KT1_CASE("HULL-WRAP", "bearings wrap into [-pi, pi)") {
+KT1_RATE_CASE("HULL-WRAP", "bearings wrap into [-pi, pi)") {
 	KT1_CHECK(std::fabs(Wrap(3 * TRIG.pi / 2, TRIG) + TRIG.pi / 2) < 1e-5f);
 	KT1_CHECK(std::fabs(Wrap(-3 * TRIG.pi / 2, TRIG) - TRIG.pi / 2) < 1e-5f);
 	KT1_CHECK(std::fabs(Wrap(0.25f, TRIG) - 0.25f) < 1e-6f);
 }
 
-KT1_CASE("HULL-R7-TRACK", "a hover unit under a move order takes the hull and turns towards a target out of its arcs") {
+KT1_RATE_CASE("HULL-R7-TRACK", "a hover unit under a move order takes the hull and turns towards a target out of its arcs") {
 	UnitState r; Shared sh;
 	View v = Idle(100, 0);
 	v.cmd = Cmd::Moving; v.nparams = 3; v.p1 = 0; v.p3 = 500;
@@ -132,7 +132,7 @@ KT1_CASE("HULL-R7-TRACK", "a hover unit under a move order takes the hull and tu
 	KT1_CHECK(r.turning);
 }
 
-KT1_CASE("HULL-R7-RETURN", "with nothing to track the hull turns back to the travel direction, then is handed back") {
+KT1_RATE_CASE("HULL-R7-RETURN", "with nothing to track the hull turns back to the travel direction, then is handed back") {
 	UnitState r; Shared sh;
 	r.free = true;
 	View v = Idle(0, 0);
@@ -151,7 +151,7 @@ KT1_CASE("HULL-R7-RETURN", "with nothing to track the hull turns back to the tra
 	KT1_CHECK(!r.free);
 }
 
-KT1_CASE("HULL-R7-OTHER-ORDER", "any other order hands the hull back at once") {
+KT1_RATE_CASE("HULL-R7-OTHER-ORDER", "any other order hands the hull back at once") {
 	UnitState r; Shared sh;
 	r.free = true;
 	View v = Idle(100, 0);
@@ -162,7 +162,7 @@ KT1_CASE("HULL-R7-OTHER-ORDER", "any other order hands the hull back at once") {
 	KT1_CHECK(!r.free);
 }
 
-KT1_CASE("HULL-SWITCH-LATCH", "a move type that is not a ground one stops every heading-free write, as the Lua's pcall did") {
+KT1_RATE_CASE("HULL-SWITCH-LATCH", "a move type that is not a ground one stops every heading-free write, as the Lua's pcall did") {
 	UnitState r; Shared sh;
 	View v = Idle(100, 0);
 	v.cmd = Cmd::Moving;

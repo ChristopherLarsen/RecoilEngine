@@ -116,6 +116,8 @@ private:
 		bool tracked = false;
 		int32_t def = 0;
 		HT::UnitState s;
+		bool groundMove = false;   // its move type, read once when tracked (a unit keeps its move type)
+		bool supComMove = false;
 	};
 
 	// Lua: the spec table, one entry per def that can turn and has a weapon with a limited arc
@@ -172,6 +174,10 @@ private:
 	void Add(int32_t id, int32_t def) {
 		if (def < 0 || def >= static_cast<int32_t>(has.size()) || !has[def] || units[id].tracked) return;
 		units[id] = Unit{true, def, {}};
+		if (const CUnit* u = unitHandler.GetUnit(id)) {
+			units[id].groundMove = dynamic_cast<const CGroundMoveType*>(u->moveType) != nullptr;
+			units[id].supComMove = dynamic_cast<const CSupComGroundMoveType*>(u->moveType) != nullptr;
+		}
 		ids.insert(std::lower_bound(ids.begin(), ids.end(), id), id);
 	}
 
@@ -192,8 +198,9 @@ private:
 			const HT::DefSpec& s = specs[r.def];
 			HT::View v;
 			Read(u, s, v);
+			v.groundMoveType = r.groundMove;
 			const HT::Out o = HT::Update(r.s, s, v, params, trig, shared);
-			Apply(c, u, o);
+			Apply(c, u, r.supComMove, o);
 			if (c.check) {
 				if (o.face) Check::Native(NAME, "face", id, 0, 0, o.faceA);
 				Check::Native(NAME, "turning", id, 0, 0, r.s.turning ? 1.0f : 0.0f);
@@ -229,14 +236,13 @@ private:
 			if (t.type == Target_Unit && t.unit != nullptr) { v.wkind = 1; v.wx = t.unit->pos.x; v.wz = t.unit->pos.z; }
 			else if (t.type == Target_Pos) { v.wkind = KIND_POS; v.wx = t.groundPos.x; v.wz = t.groundPos.z; }
 		}
-		v.groundMoveType = dynamic_cast<const CGroundMoveType*>(u->moveType) != nullptr;
 	}
 
-	void Apply(const SimContext& c, CUnit* u, const HT::Out& o) const {
-		for (int32_t i = 0; i < o.freeWrites; ++i) {
+	void Apply(const SimContext& c, CUnit* u, bool supCom, const HT::Out& o) const {
+		for (int32_t i = 0; supCom && i < o.freeWrites; ++i) {
 			const bool on = o.free[i];
 			c.Write([u, on]() {
-				if (auto* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType)) mt->SetHeadingFree(on);
+				static_cast<CSupComGroundMoveType*>(u->moveType)->SetHeadingFree(on);   // supCom: read when tracked
 			});
 		}
 		if (o.face) {
