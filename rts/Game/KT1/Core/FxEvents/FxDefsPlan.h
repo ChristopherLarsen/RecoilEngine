@@ -3,7 +3,7 @@
 // say: effect names, tiers, and which weapon, unit and feature gets which row. It ports the start-up parts of fx_core,
 // fx_blasts (gamedata/fx_blast.lua), fx_build_sets, fx_death_sets, fx_script_relay, fx_wreck_physics, gfx_scorch,
 // gfx_criteria_fx and fx_depth. Rules/FxEvents/FxDefsBuild.cpp fills the facts (engine defs and gamedata/kt1/fxfacts.lua)
-// and resolves effect names. No engine include.
+// and resolves effect names. The draw side's def rows (FxSamplePlan.h) come from the same facts. No engine include.
 
 #ifndef KT1_FX_DEFS_PLAN_H
 #define KT1_FX_DEFS_PLAN_H
@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
 #include "Game/KT1/Core/FxEvents/FxState.h"
 
 namespace KT1::Core::Fx {
@@ -60,6 +61,7 @@ struct FxWeaponFacts {
 	FxTextMap params;
 	float damage = 0.0f;                 // armour class 0
 	float areaOfEffect = 0.0f;           // damages.damageAreaOfEffect, elmos
+	float rgb[3] = {0.0f, 0.0f, 0.0f};   // visuals.color
 };
 
 struct FxUnitFacts {
@@ -68,6 +70,11 @@ struct FxUnitFacts {
 	bool canFly = false, building = false, immobile = false, canMove = false;
 	float minWaterDepth = 0.0f, waterline = 0.0f, speed = 0.0f;
 	float radius = 0.0f;                 // the model's, elmos; 0: no model
+	// read by the draw side's row only
+	float height = 0.0f, buildDistance = 0.0f;   // the model's height; elmos
+	int32_t xsize = 0, zsize = 0;        // engine squares
+	bool builds = false;                 // isBuilder or buildSpeed > 0
+	bool canCloak = false;               // the def's canCloak
 };
 
 // ---------------------------------------------------------------- names
@@ -107,6 +114,10 @@ public:
 	SynFeatureDef Feature(const FxTextMap& params) const;
 	// death plan and sets, build slots, wreck values, the giant's core; false: a death roster row was left out
 	bool Sets(FxDefs& defs) const;
+	// the draw side's rows (FxSampleDefs.cpp)
+	WeaponFx SampleWeapon(const FxWeaponFacts& weapon) const;
+	UnitDefFx SampleUnit(const FxUnitFacts& unit) const;
+	FeatureDefFx SampleFeature(const FxTextMap& params, float radius, float height) const;
 
 private:
 	struct BlastPick {                   // gamedata/fx_blast.lua OfWeapon; cls "": no blast
