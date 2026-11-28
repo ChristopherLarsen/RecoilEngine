@@ -1,0 +1,314 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Engine-free tests of the decal logic (Lua-free D16): Draw/Decals against gfx_scorch.lua, gfx_terrain_decals.lua,
+// decal_cutoff.lua and gfx_tracks.lua, at 30 and 10 steps per second where a period is involved.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/Decals/DecalRequest.h"
+#include "Game/KT1/Draw/Decals/Dressing.h"
+#include "Game/KT1/Draw/Decals/TrackMarks.h"
+
+#include <cmath>
+#include <vector>
+
+using namespace KT1::FxDecals;
+using KT1::Core::Rate;
+using KT1::Core::Fx::Locomotion;
+using KT1::Core::Fx::Scorch;
+using KT1::Core::Fx::ScorchSource;
+using KT1::Core::Fx::UnitDefFx;
+using KT1::Core::Fx::WeaponFx;
+
+namespace {
+bool Near(float a, float b, float eps = 0.01f) { return std::fabs(a - b) <= eps; }
+
+float Flat(void*, float x, float) { return x < 500.0f ? 1.0f : 10.0f; }     // a wet strip along the west edge
+
+int Count(const DecalOutput& out, DecalOp op) {
+	int n = 0;
+	for (const DecalRequest& r : out.requests) n += r.op == op ? 1 : 0;
+	return n;
+}
+
+struct ScorchRig {
+	ScorchConfig config;
+	ScorchState state;
+	DecalOutput out;
+	MarkWorld world{nullptr, &Flat, 4096.0f, 4096.0f};
+	ScorchRig() {
+		state.tiers = {{40.0f, false}, {60.0f, true}, {20.0f, false}};
+		state.parityWeapon = {0, 0, 0};
+		state.textures = {"mainscar_1", "mainscar_2"};
+	}
+	void Hit(int def, float x, float z, int step, float y = 10.0f, ScorchSource source = ScorchSource::Explosion,
+		bool criteria = false) {
+		Scorch e;
+		e.weaponDef = def;
+		e.pos = {x, y, z};
+		e.source = source;
+		e.size = source == ScorchSource::Parity ? 400.0f : 0.0f;
+		OnScorch(state, config, e, criteria, step, static_cast<float>(step), world, out);
+	}
+};
+} // namespace
+
+KT1_CASE("DEC-TIER", "scorch tiers by area and damage as gfx_scorch.lua") {
+	const ScorchConfig c;
+	WeaponFx w;
+	w.damageAreaOfEffect = 64.0f;
+	KT1_CHECK(Near(TierOf(c, w, false).size, 83.2f));
+	w.damageAreaOfEffect = 16.0f;
+	w.damage = 100.0f;
+	KT1_CHECK(Near(TierOf(c, w, false).size, 30.0f));
+	w.damage = 10.0f;
+	KT1_CHECK(Near(TierOf(c, w, false).size, 20.8f));
+	w.damageAreaOfEffect = 8.0f;
+	KT1_CHECK(Near(TierOf(c, w, false).size, 18.0f));
+	w.damage = 300.0f;
+	KT1_CHECK(Near(TierOf(c, w, true).size, 72.0f) && TierOf(c, w, true).death);
+	w.damageAreaOfEffect = 400.0f;
+	KT1_CHECK(Near(TierOf(c, w, true).size, 150.0f));
+}
+
+KT1_CASE("DEC-SCORCH", "marks on dry ground near it; a near mark is renewed; a step makes its share") {
+	ScorchRig rig;
+	rig.Hit(0, 1000.0f, 1000.0f, 1);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), 1);
+	const DecalRequest& r = rig.out.requests[0];
+	KT1_CHECK(Near(r.halfX, 28.0f) && Near(r.alpha, 0.5f) && r.texture[0] != 0);
+	rig.Hit(0, 1004.0f, 1002.0f, 1);     // within half the mark's size
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.merged), 1);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Alpha), 1);
+	rig.Hit(0, 100.0f, 1000.0f, 1);               // water
+	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f);      // an air burst
+	rig.Hit(0, 4080.0f, 1000.0f, 1);              // the map edge
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
+	for (int i = 0; i < 6; ++i) rig.Hit(2, 1000.0f + 100.0f * static_cast<float>(i), 2000.0f, 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 5);     // 4 a step at scale 1
+	rig.Hit(1, 3000.0f, 3000.0f, 3, 10.0f, ScorchSource::Explosion, true);     // the criteria effects own death marks
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 5);
+	rig.Hit(1, 3000.0f, 3000.0f, 3, 10.0f, ScorchSource::Death);
+	KT1_CHECK(Near(rig.out.requests.back().halfX, 60.0f) && Near(rig.out.requests.back().alpha, 0.92f));
+	KT1_CHECK(rig.state.marks.back().life >= 200.0f && rig.state.marks.back().life <= 350.0f);
+}
+
+KT1_CASE("DEC-PARITY", "a look's own mark is sized by it and silences the weapon's tier mark") {
+	ScorchRig rig;
+	rig.Hit(0, 1000.0f, 1000.0f, 1, 10.0f, ScorchSource::Parity);
+	KT1_CHECK(Near(rig.out.requests[0].halfX, 150.0f) && Near(rig.out.requests[0].alpha, 0.5f));
+	rig.Hit(0, 2000.0f, 2000.0f, 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
+	KT1_CHECK(DeathMark(rig.state, rig.config, 2000.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
+	KT1_CHECK(!DeathMark(rig.state, rig.config, 100.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
+	KT1_CHECK(Near(rig.state.marks.back().life, 50.0f));
+}
+
+KT1_CASE("DEC-EXPIRE", "marks fade over their last seconds, go at their life, and the oldest go over the cap") {
+	ScorchRig rig;
+	rig.config.cap = 3;
+	for (int i = 0; i < 4; ++i) rig.Hit(2, 1000.0f + 100.0f * static_cast<float>(i), 1000.0f, i);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.marks.size()), 3);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.dropped), 1);
+	rig.state.marks[0].life = 100.0f;
+	rig.state.marks[0].born = 0.0f;
+	rig.out.requests.clear();
+	ExpireScorch(rig.state, rig.config, 90.0f, rig.out);     // 10 of the 25 fade seconds left
+	KT1_CHECK(Count(rig.out, DecalOp::Alpha) >= 1);
+	KT1_CHECK(Near(rig.state.marks[0].alpha, 0.2f));
+	ExpireScorch(rig.state, rig.config, 90.5f, rig.out);     // not yet again
+	rig.out.requests.clear();
+	ExpireScorch(rig.state, rig.config, 101.0f, rig.out);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), 1);
+	rig.state.scale = 0.0f;
+	ExpireScorch(rig.state, rig.config, 110.0f, rig.out);
+	KT1_CHECK(rig.state.marks.empty() && rig.state.grid.empty());
+}
+
+namespace {
+// land rising to the east of a shore at x = 1000
+float Coast(void*, float x, float) { return x < 1000.0f ? -20.0f : (x - 1000.0f) * 0.05f + 0.6f; }
+void Up(void*, float x, float, float (&n)[3]) {
+	n[0] = x > 3000.0f ? 0.3f : 0.0f;
+	n[1] = x > 3000.0f ? 0.95f : 1.0f;
+	n[2] = 0.0f;
+}
+} // namespace
+
+KT1_CASE("DEC-CUTOFF", "cut-offs by quantile as decal_cutoff.lua") {
+	const DressingConfig c;
+	KT1_CHECK(Near(CutoffElmos(c, 0.0f), 400.0f) && Near(CutoffElmos(c, 0.1f), 800.0f));
+	KT1_CHECK(Near(CutoffElmos(c, 0.5f), 2000.0f, 0.1f) && Near(CutoffElmos(c, 1.0f), 16000.0f, 1.0f));
+	KT1_CHECK(Near(CutoffElmos(c, 0.3f), 800.0f * std::sqrt(2.5f), 0.1f));
+	KT1_CHECK(CutoffQuantile(0.0f, 0.0f) == 0.0f);
+	const float q = CutoffQuantile(808.0f, 16.0f);
+	KT1_CHECK(q >= 0.0f && q < 1.0f && q == CutoffQuantile(815.0f, 23.0f));
+}
+
+KT1_CASE("DEC-DRESS", "the same map lays the same decals, each where its kind's rule holds; zoom hides by cut-off") {
+	DressingConfig c;
+	DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};
+	DressingIn in;
+	in.mapNameLength = 6;
+	in.biome = 2;
+	WichmannHill a, b;
+	SeedDressing(a, in, world);
+	SeedDressing(b, in, world);
+	for (int i = 0; i < 100; ++i) {
+		const float u = NextUnit(a);
+		KT1_CHECK(u >= 0.0f && u < 1.0f && u == NextUnit(b));
+	}
+	KT1_CHECK_EQ(DressingCount(c, world, 1.0f), 576);       // 2197 a million, 512 units a side
+	KT1_CHECK_EQ(DressingCount(c, world, 0.5f), 288);
+	KT1_CHECK_EQ(DressingCount(c, world, 1.5f), 576);
+	DressingState first, second;
+	DecalOutput one, two;
+	PlaceDressing(first, c, in, world, one);
+	PlaceDressing(second, c, in, world, two);
+	KT1_CHECK_EQ(static_cast<int>(first.created + first.dropped), 576);
+	KT1_CHECK(first.created > 500 && one.requests.size() == two.requests.size());
+	for (size_t i = 0; i < one.requests.size(); ++i) {
+		const DecalRequest& r = one.requests[i];
+		KT1_CHECK(r.x == two.requests[i].x && r.rotation == two.requests[i].rotation);
+		KT1_CHECK(Coast(nullptr, r.x, r.z) > 0.0f && r.halfX > 0.0f && r.cutoff >= 400.0f);
+	}
+	for (int type = 0; type < static_cast<int>(DressingType::Count); ++type) KT1_CHECK(first.byType[type] > 0);
+	KT1_CHECK(one.requests[0].texture[0] == 'm');
+	DecalOutput zoom;
+	ApplyZoom(first, 2000.0f, 0.9f, zoom);
+	const size_t hidden = zoom.requests.size();
+	KT1_CHECK(hidden > 0 && hidden < first.cuts.size() && zoom.requests[0].alpha == 0.0f);
+	ApplyZoom(first, 2000.0f, 0.9f, zoom);
+	KT1_CHECK_EQ(zoom.requests.size(), hidden);
+	ApplyZoom(first, 0.0f, 0.9f, zoom);
+	KT1_CHECK_EQ(zoom.requests.size(), hidden * 2);
+	KT1_CHECK(Near(zoom.requests.back().alpha, 0.9f) && first.hidden == 0);
+}
+
+KT1_CASE("DEC-BUDGET", "track caps by option value and class by movement") {
+	const TrackConfig c;
+	const TrackBudget off = BudgetOf(c, 0.0f), low = BudgetOf(c, 0.5f), mid = BudgetOf(c, 1.5f), high = BudgetOf(c, 2.0f);
+	KT1_CHECK(off.cap == 0 && off.perStep == 0 && off.thin);
+	KT1_CHECK(low.cap == 2000 && low.perStep == 12 && low.nearest == 150 && low.thin && !low.downwash);
+	KT1_CHECK(mid.cap == 7000 && mid.perStep == 52 && mid.nearest == 450 && Near(mid.printLife, 0.875f) && !mid.downwash);
+	KT1_CHECK(high.cap == 10000 && high.perStep == 80 && high.nearest == -1 && high.downwash && !high.thin);
+	UnitDefFx d;
+	d.loco = Locomotion::Treads;
+	KT1_CHECK(KindOf(d) == TrackKind::None);
+	d.flags = KT1::Core::Fx::UnitDefFlag::TreadMarks;
+	KT1_CHECK(KindOf(d) == TrackKind::Treads);
+	d.loco = Locomotion::Legs;
+	KT1_CHECK(KindOf(d) == TrackKind::None);
+	d.legs = 4;
+	KT1_CHECK(KindOf(d) == TrackKind::Prints);
+}
+
+namespace {
+struct TrackRig {
+	TrackConfig config;
+	TrackState state;
+	DecalOutput out;
+	std::vector<Contact> contacts;
+	UnitDefFx def;
+	std::vector<WalkerIn> units;
+	int step = 0;
+	TrackRig(int sps, Locomotion loco, int legs, float scale = 2.0f) {
+		Rate::SetStepsPerSecond(sps);
+		def.loco = loco;
+		def.legs = static_cast<uint8_t>(legs);
+		def.descW = 20.0f;
+		def.descL = 30.0f;
+		def.descStride = 12.0f;
+		state.scale = scale;
+		InitTracks(state, config, 64);
+		WalkerIn u;
+		u.unit = 0;
+		u.y = 1.0f;
+		u.groundY = 1.0f;
+		u.showable = true;
+		u.def = &def;
+		units = {u};
+		AddUnit(state, config, 0, 1, def, 0.0f, 0.0f);
+	}
+	// each step the unit moves `speed` elmos a second north
+	void Run(float seconds, float speed) {
+		const int steps = static_cast<int>(seconds * static_cast<float>(Rate::StepsPerSecond()) + 0.5f);
+		for (int i = 0; i < steps; ++i, ++step) {
+			units[0].z += speed * Rate::StepSeconds();
+			StepTracks(state, config, units, step, static_cast<float>(step) * Rate::StepSeconds(), contacts, out);
+		}
+	}
+};
+} // namespace
+
+KT1_RATE_CASE("DEC-WALK", "a walker prints once per leg contact along the distance walked") {
+	TrackRig rig(testCase.StepsPerSecond(), Locomotion::Legs, 4);
+	rig.Run(4.0f, 30.0f);     // 120 elmos: 10 cycles of 12, 4 legs
+	const int contacts = static_cast<int>(rig.contacts.size());
+	KT1_CHECK_MSG(contacts >= 37 && contacts <= 40, "contacts " + std::to_string(contacts));
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.prints), contacts);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), contacts);
+	const DecalRequest& r = rig.out.requests[0];
+	KT1_CHECK(Near(r.halfX, 3.5f) && Near(r.halfZ, 4.9f) && r.normalMap == 1 && r.zoomFade == 1);
+	KT1_CHECK(Near(r.alphaFalloff, 0.85f / (12.0f * 1.3f)));     // an l-size unit, High: full print life
+	KT1_CHECK(Near(std::fabs(r.x), 6.0f));                       // beside the body, a share of its width
+	const int created = Count(rig.out, DecalOp::Create);
+	rig.units[0].showable = false;
+	rig.Run(2.0f, 30.0f);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), created);
+	ExpireTracks(rig.state, 100.0f, rig.out);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), created);
+	KT1_CHECK(rig.state.prints.empty());
+}
+
+KT1_RATE_CASE("DEC-THIN", "below High a many-legged walker prints every second contact of a leg, twelve legs too") {
+	TrackRig rig(testCase.StepsPerSecond(), Locomotion::Legs, 6, 1.0f);
+	rig.Run(4.0f, 30.0f);
+	const int prints = static_cast<int>(rig.state.stats.prints), contacts = static_cast<int>(rig.contacts.size());
+	KT1_CHECK_MSG(contacts >= 55 && prints >= contacts / 2 - 6 && prints <= contacts / 2 + 6,
+		"prints " + std::to_string(prints) + " of " + std::to_string(contacts));
+	TrackRig many(testCase.StepsPerSecond(), Locomotion::Legs, 12);
+	many.Run(2.0f, 30.0f);
+	KT1_CHECK(many.contacts.size() >= 48 && many.contacts.size() <= 60);
+}
+
+KT1_RATE_CASE("DEC-HOVER", "hover units scuff every body length, rotors ring low over land on High only") {
+	TrackRig hover(testCase.StepsPerSecond(), Locomotion::Hover, 0);
+	hover.Run(4.0f, 31.0f);     // 124 elmos, a body is 30
+	KT1_CHECK_MSG(hover.state.stats.scuffs >= 3 && hover.state.stats.scuffs <= 4, std::to_string(hover.state.stats.scuffs));
+	KT1_CHECK(Near(hover.out.requests[0].halfX, 19.5f));
+	TrackRig rotor(testCase.StepsPerSecond(), Locomotion::Rotor, 0);
+	rotor.units[0].y = 31.0f;
+	rotor.Run(2.0f, 10.0f);
+	KT1_CHECK_EQ(static_cast<int>(rotor.state.stats.washes), 4);
+	KT1_CHECK(Near(rotor.out.requests[0].halfX, 41.25f) && Near(rotor.out.requests[0].alpha, 0.42f));
+	TrackRig low(testCase.StepsPerSecond(), Locomotion::Rotor, 0, 1.0f);
+	low.units[0].y = 31.0f;
+	low.state.budget = BudgetOf(low.config, 1.0f);
+	low.Run(2.0f, 10.0f);
+	KT1_CHECK_EQ(static_cast<int>(low.state.stats.washes), 0);
+}
+
+KT1_CASE("DEC-TREADS", "engine tracks are on for the nearest candidates; changes are listed once") {
+	TrackConfig c;
+	TrackState s;
+	s.scale = 0.5f;
+	c.budget.low_nearest = 4.0f;     // two at scale 0.5
+	InitTracks(s, c, 16);
+	UnitDefFx d;
+	d.loco = Locomotion::Wheels;
+	for (int u = 1; u <= 4; ++u) AddUnit(s, c, u, 1, d, 0.0f, 0.0f);
+	std::vector<TreadCandidate> candidates = {{1, 40.0f}, {2, 10.0f}, {3, 30.0f}, {4, 20.0f}};
+	SwitchTreads(s, candidates, true);
+	KT1_CHECK(s.switchOn.empty() && s.switchOff == std::vector<int32_t>({1, 3}));
+	KT1_CHECK_EQ(static_cast<int>(s.stats.tracksOn), 2);
+	SwitchTreads(s, candidates, true);
+	KT1_CHECK(s.switchOn.empty() && s.switchOff.empty());
+	SwitchTreads(s, candidates, false);
+	KT1_CHECK(s.switchOff == std::vector<int32_t>({2, 4}));
+	RemoveUnit(s, 2);
+	s.scale = 2.0f;
+	s.budget = BudgetOf(c, s.scale);
+	SwitchTreads(s, candidates, true);
+	KT1_CHECK(s.switchOn == std::vector<int32_t>({1, 3, 4}));
+}
