@@ -34,6 +34,7 @@ public:
 	Core::Targeting::TargetingParams params;
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
+	bool swept = false;   // the units present at the first step are added (CommandGuns)
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 

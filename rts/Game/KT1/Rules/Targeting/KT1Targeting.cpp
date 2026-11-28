@@ -146,6 +146,14 @@ void TargetingRule::RegisterSync() {
 
 // KT1 hot
 void TargetingRule::CommandGuns(const SimContext& c) {
+	if (!swept) {
+		// the units made before the first step (Lua: their UnitCreated reached the gadgets before GameFrame 0; the
+		// native events come at this step's FrameEnd, which then skips them)
+		swept = true;
+		for (const CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u != nullptr) Created(c, u->id, u->unitDef->id);
+		}
+	}
 	const TG::TargetingContext ctx{defs, params};
 	TG::RunCommandGuns(state, ctx, c.frame, world);
 	if (!c.check) return;
@@ -158,7 +166,7 @@ void TargetingRule::CommandGuns(const SimContext& c) {
 void TargetingRule::Events(const SimContext& c) {
 	c.events.ForEachRaised([this, &c](const Event& e) {
 		switch (e.type) {
-			case EventType::UnitCreated: Created(c, e.id, e.def); break;
+			case EventType::UnitCreated: if (!state.units.index.Has(e.id)) Created(c, e.id, e.def); break;   // swept at the first step
 			case EventType::UnitDestroyed: Destroyed(c, e.id); break;
 			case EventType::ProjectileCreated: ShotCreated(c, e.id, e.def); break;
 			case EventType::ProjectileDestroyed: ShotGone(c, e.id); break;
