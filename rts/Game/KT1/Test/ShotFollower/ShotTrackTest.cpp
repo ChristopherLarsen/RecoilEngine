@@ -137,14 +137,13 @@ struct Rig {
 		for (int i = 0; i < n; ++i) samples[i].pos.x += samples[i].vel.x;
 		++step;
 	}
-	// the end event carries the shot as last known: where the last step saw it
+	// the end event carries the place the shot ended: one step on from the last sample
 	void End(int32_t projectile) {
 		ShotEnd end;
 		end.projectile = projectile;
 		end.owner = 7;
 		end.vel = samples[projectile - 1].vel;
 		end.pos = samples[projectile - 1].pos;
-		end.pos.x -= end.vel.x;
 		EndShot(state, In(), end, world);
 	}
 	NamedRibbons* Ribbons(const char* look) {
@@ -180,6 +179,14 @@ KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past the
 	KT1_CHECK(!AddBody(bodies, {}));
 }
 
+KT1_RATE_CASE("SHOTT-POINT", "a shot's point is where the engine draws it as the step begins: one velocity behind the sample") {
+	Rig rig(testCase.StepsPerSecond());
+	const float step = rig.Shot(0).vel.x;
+	rig.Step();
+	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 1);
+	KT1_CHECK(Near(rig.state.bodies[0].items[0].posLen[0], 3.5f - step));     // the capsule leads by 0.35 of its 10
+}
+
 KT1_CASE("SHOTT-PRJDOT", "projectile dots as prjdot.lua") {
 	PrjDotConfig c;
 	KT1_CHECK(!PrjDotOn(c, 139.0f) && PrjDotOn(c, 140.0f));
@@ -213,7 +220,7 @@ KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, p
 	KT1_CHECK(smoke != nullptr && smoke->core.used > 0);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.segments), smoke->core.used);
 	for (int i = 1; i < smoke->core.used; ++i) KT1_CHECK(smoke->core.slots[i].p0t[0] == smoke->core.slots[i - 1].p1t[0]);
-	KT1_CHECK(smoke->core.slots[0].p0t[0] == 0.0f);
+	KT1_CHECK(smoke->core.slots[0].p0t[0] == -rig.samples[0].vel.x);     // one velocity behind the first sample
 	KT1_CHECK_EQ(smoke->head.used, 1);
 	KT1_CHECK(Near(static_cast<float>(rig.state.stats.puffs), 5.0f, 1.0f));     // one every 0.2 s
 	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 1);

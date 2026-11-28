@@ -36,6 +36,11 @@ Core::Fx::RosterKey RecipeKey(const FollowerConfig& config, std::span<const Core
 	return key < config.recipes.size() ? key : Core::Fx::NO_KEY;
 }
 
+// A shot's point at a step: where the engine draws it as the step begins (it draws between the previous place and the
+// sample's, WorldObject::GetDrawPos), which is also what gfx_shots.lua read in GameFrame. Bodies and ribbon heads carry on
+// from it along the velocity.
+Vec3 PointOf(const Core::Fx::ShotSample& m) { return Sub(m.pos, m.vel); }
+
 Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
 	ShotTracks& t = c.s.tracks;
 	const Slot slot = t.shots.Add(shot.projectile);
@@ -49,7 +54,7 @@ Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
 	Set(flags, TrackFlag::Enemy, m.ownerAllyTeam >= 0 && m.ownerAllyTeam != c.in.allyTeam);
 	Set(flags, TrackFlag::New, HasLayers(r));
 	t.flags[slot] = flags;
-	t.pos[slot] = t.prevPos[slot] = m.pos;
+	t.pos[slot] = t.prevPos[slot] = PointOf(m);
 	t.prevTime[slot] = c.in.simNow;
 	t.ribbonStep[slot] = t.checkAt[slot] = c.in.step;
 	t.phase[slot] = shot.projectile;
@@ -97,8 +102,9 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 		return false;
 	}
 	if (enemy) ++stats.enemySeen;
-	Set(flags, CROSSED, t.pos[slot].y > 0.0f && m.pos.y <= 0.0f);
-	t.pos[slot] = m.pos;
+	const Vec3 at = PointOf(m);
+	Set(flags, CROSSED, t.pos[slot].y > 0.0f && at.y <= 0.0f);
+	t.pos[slot] = at;
 	t.vel[slot] = m.vel;
 	const bool collapsed = Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon) && !r.layered);
 	Set(flags, TrackFlag::Collapsed, collapsed);
@@ -107,8 +113,8 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	if (Has(flags, TrackFlag::New)) {     // a pooled look's muzzle: first seen next to its owner
 		Set(flags, TrackFlag::New, false);
 		if (t.owner[slot] >= 0 && world.ownerNear != nullptr
-			&& world.ownerNear(world.ctx, t.owner[slot], m.pos, c.in.config.plan.muzzleNearOwnerElmos))
-			EmitLayers(c, r.muzzle, Sub(m.pos, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE));
+			&& world.ownerNear(world.ctx, t.owner[slot], at, c.in.config.plan.muzzleNearOwnerElmos))
+			EmitLayers(c, r.muzzle, Sub(at, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE));
 	}
 	return true;
 }
