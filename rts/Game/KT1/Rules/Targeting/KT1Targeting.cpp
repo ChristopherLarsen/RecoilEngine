@@ -232,7 +232,13 @@ void TargetingRule::RegisterAllow() {
 	AllowChain::AddWeaponTarget(NAME, 0, [this](unsigned a, unsigned t, unsigned n, unsigned wd, float*, Faked) {
 		const int32_t target = static_cast<int32_t>(t);
 		const int32_t weapon = static_cast<int32_t>(n);
-		if (target < 0 || weapon < 0) return true;   // the command AI's search question (-1, -1)
+		const bool watched = (wd < defs.weapons.size() && defs.weapons[wd].scanned)
+			|| static_cast<int32_t>(wd) == defs.gunWeaponDef;   // Lua: WD[weaponDefID] (cmb_targeting) or GUN (unit_cmd_gun)
+		if (target < 0 || weapon < 0 || !watched) {
+			// the gadgets return without answering: the command AI's search question (-1, -1), a weapon they do not watch
+			if (SwitchMode() == Mode::Check) AllowChain::TargetNotAsked();
+			if (target < 0 || weapon < 0) return true;
+		}
 		const TG::TargetingContext ctx{defs, params};
 		return TG::AllowTarget(state, ctx, static_cast<int32_t>(a), target, weapon + 1, static_cast<int32_t>(wd),
 			CurrentFrame(), world);
