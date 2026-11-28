@@ -12,6 +12,8 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/SimHost/CheckTally.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -21,10 +23,12 @@ using Core::SimHost::CheckKey;
 
 // DESIGN: seconds between total lines, so a run that ends without a game over still has a recent total
 constexpr double TOTAL_EVERY_S = 10.0;   // KT1 lint: allow double (a Rate argument)
+constexpr int UNMATCHED_NAMED = 100;     // DESIGN: unanswered keys named per system; the rest are only counted
 
 Core::SimHost::CheckTally tally;
 Core::SimHost::CheckPairs pairs(tally);
 Core::SimHost::WriteGate writeGate;
+std::map<std::string, int, std::less<>> named;   // unanswered keys named so far, by system
 std::map<std::string, Core::SimHost::Expected, std::less<>> intended;   // by system, in name order
 
 void Line(const std::string& s) { LOG("%s", s.c_str()); }
@@ -55,6 +59,18 @@ void Describe(const CheckKey& k, const Check::Value* native, const Check::Value&
 	LOG("[KT1CHECK-DIFF] %s %s ids=%d/%d/%d native=%.9g/%.9g lua=%.9g/%.9g", k.system.c_str(), k.what.c_str(),
 		k.id[0], k.id[1], k.id[2], native->v[0], native->v[1], lua.v[0], lua.v[1]);
 }
+
+// A native answer the Lua never gave. When id1 is a unit's id, `unit` says what became of it by now (the call's or
+// the step's end): one that answered at the frame start and is dead or none here died during the step.
+void Unanswered(const CheckKey& k, const Check::Value& native) {
+	if (named[k.system] >= UNMATCHED_NAMED) return;
+	++named[k.system];
+	const CUnit* u = (k.id[0] >= 0 && static_cast<unsigned>(k.id[0]) < unitHandler.MaxUnits()) ? unitHandler.GetUnit(k.id[0]) : nullptr;
+	LOG("[KT1CHECK-UNMATCHED] %s %s ids=%d/%d/%d native=%.9g/%.9g unit=%s", k.system.c_str(), k.what.c_str(),
+		k.id[0], k.id[1], k.id[2], native.v[0], native.v[1], (u == nullptr) ? "none" : (u->isDead ? "dead" : "alive"));
+}
+
+[[maybe_unused]] const bool listening = (pairs.OnUnanswered(Unanswered), true);
 
 } // namespace
 
@@ -128,6 +144,7 @@ void Check::Reset() {
 	pairs.Clear();
 	tally.Clear();
 	intended.clear();
+	named.clear();
 }
 
 } // namespace KT1

@@ -55,6 +55,10 @@ public:
 	using Excuse = std::function<bool(const CheckKey&, const CheckValue* native, const CheckValue& lua)>;
 	void Excuses(Excuse fn) { excused = std::move(fn); }
 
+	// called for every native answer counted unmatched because the Lua gave none (not for differing inputs)
+	using Lonely = std::function<void(const CheckKey&, const CheckValue& native)>;
+	void OnUnanswered(Lonely fn) { unanswered = std::move(fn); }
+
 	template<class F> void Native(const CheckKey& key, const CheckValue& value, F&& describe) { Give(key, value, true, describe); }
 	template<class F> void Lua(const CheckKey& key, const CheckValue& value, F&& describe) { Give(key, value, false, describe); }
 
@@ -69,7 +73,7 @@ public:
 				const uint64_t wanted = scoped.back().second;
 				const auto at = std::find_if(waiting.begin(), waiting.end(), [wanted](const Waiting& w) { return w.serial == wanted; });
 				if (at != waiting.end()) {
-					tally.Unmatched(it->first.system, 1);
+					Alone(it->first, at->value);
 					waiting.erase(at);
 					if (waiting.empty()) open.erase(it);
 				}
@@ -82,7 +86,7 @@ public:
 	template<class F> void CloseStep(F&& describe) {
 		for (const auto& [key, waiting] : open) {
 			for (const Waiting& w : waiting) {
-				if (w.native) tally.Unmatched(key.system, 1);
+				if (w.native) Alone(key, w.value);
 				else Count(key, nullptr, w.value, false, describe);
 			}
 		}
@@ -103,6 +107,11 @@ private:
 		bool native;
 		uint64_t serial;
 	};
+
+	void Alone(const CheckKey& key, const CheckValue& value) {
+		tally.Unmatched(key.system, 1);
+		if (unanswered) unanswered(key, value);
+	}
 
 	template<class F> void Give(const CheckKey& key, const CheckValue& value, bool native, F&& describe) {
 		const auto it = open.find(key);
@@ -143,6 +152,7 @@ private:
 	std::vector<std::pair<CheckKey, uint64_t>> scoped;
 	uint64_t serial = 0;
 	Excuse excused;
+	Lonely unanswered;
 };
 
 } // namespace KT1::Core::SimHost

@@ -67,6 +67,26 @@ KT1_CASE("CHECK-EXPECTED", "an intended difference is compared, counted by its r
 	KT1_CHECK_EQ(All(list), std::string(LINES));
 }
 
+KT1_CASE("CHECK-UNANSWERED", "every native answer the Lua never gave is handed on, at a call's end and at the step's") {
+	CheckTally tally;
+	CheckPairs pairs{tally};
+	std::string heard;
+	pairs.OnUnanswered([&](const CheckKey& k, const CheckValue&) { heard += std::to_string(k.id[0]) + ";"; });
+	const auto say = [](const CheckKey&, const CheckValue*, const CheckValue&) {};
+	CheckValue v;
+	const size_t mark = pairs.Mark();
+	pairs.Native(CheckKey{"S", "a", {1, 0, 0}}, v, say);
+	pairs.CloseScope(mark);
+	pairs.Native(CheckKey{"S", "t", {2, 0, 0}}, v, say);
+	pairs.Native(CheckKey{"S", "t", {3, 0, 0}}, v, say);
+	pairs.Lua(CheckKey{"S", "t", {3, 0, 0}}, v, say);
+	pairs.CloseStep(say);
+	KT1_CHECK_EQ(heard, std::string("1;2;"));
+	std::string total;
+	tally.Totals([&](const std::string& s) { total += s; });
+	KT1_CHECK_EQ(total, std::string("[KT1CHECK] S total n=1 diffs=0 unmatched=2 writes_skipped=0 cumulative"));
+}
+
 KT1_CASE("TRACE-EXPECTED", "a replay counts intended differences apart, and a clean replay may have them") {
 	Trace::Writer w;
 	w.Begin({"S", "e", "s", 30});
