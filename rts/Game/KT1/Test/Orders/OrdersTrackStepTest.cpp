@@ -1,0 +1,336 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Orders: the tracking pass (TrackStep.h) over several steps against a small world, at 30 and at 10 steps per
+// second. The expected steps are ord_orders.lua's.
+
+#include <string>
+#include <vector>
+
+#include "../KT1Test.h"
+#include "OrdersTrackFake.h"
+
+using namespace KT1::Test::Track;
+
+namespace {
+	struct Sim {
+		std::unique_ptr<State> s = NewState();
+		TrackRun run;
+		World w;
+		TrackOutput out;
+		std::vector<UnitId> movers;
+		std::vector<Failure> failed;
+		std::vector<TrackOrder> orders;
+
+		explicit Sim(int stepsPerSecond): run(NewRun(stepsPerSecond)) {}
+
+		void Pass(Step now) {
+			WalkTracking(*s, run.params, run.settings, now, movers, w, out);
+			failed.insert(failed.end(), out.failed.begin(), out.failed.end());
+			orders.insert(orders.end(), out.orders.begin(), out.orders.end());
+		}
+		// the passes of the steps from .. to
+		void Run(Step from, Step to) {
+			for (Step now = from; now <= to; ++now) {
+				if (TrackingDue(now, !s->freshUnits.Empty(), run.params))
+					Pass(now);
+			}
+		}
+		// a land unit at (100, 100) ordered to (900, 100)
+		Unit& Mover(UnitId id, int32_t def = LAND) {
+			Unit& u = w.Add(id, def, 100, 100);
+			w.Order(id, 900, 100);
+			movers.push_back(id);
+			return u;
+		}
+	};
+
+	std::string Fills(const World& w) {
+		std::string s;
+		for (const std::string& f: w.fills)
+			s += (s.empty() ? "" : " ") + f;
+		return s;
+	}
+
+	std::string Ids(const std::vector<UnitId>& ids) {
+		std::string s;
+		for (const UnitId id: ids)
+			s += (s.empty() ? "" : " ") + std::to_string(id);
+		return s;
+	}
+
+	// a ship whose goal is closed: the nearest reachable water is 200 elmos short of it
+	void ClosedGoal(Sim& sim) {
+		sim.Mover(3, SHIP).fill = Fill(Reach::Unreachable, 700, 100);
+	}
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-STUCK", "a unit standing alone short of its goal ends as unreachable at the stale step") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3);
+	const Step stale = static_cast<Step>(sim.run.params.stuckNoGain);
+	sim.Pass(0);
+	KT1_CHECK_EQ(sim.out.due.size(), 1u);
+	KT1_CHECK_EQ(sim.out.due[0].stale, stale);
+	KT1_CHECK_EQ(sim.out.due[0].giveUp, static_cast<Step>(sim.run.params.giveUp));
+	sim.Run(1, stale - 1);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(stale, stale);
+	KT1_CHECK_EQ(sim.failed.size(), 1u);
+	KT1_CHECK(sim.failed[0].why == FailReason::Unreachable && sim.failed[0].step == stale);
+	KT1_CHECK_EQ(sim.orders.size(), 1u);
+	KT1_CHECK(sim.orders[0].kind == TrackOrderKind::Remove && sim.orders[0].tag == 101u);
+	KT1_CHECK_EQ(sim.s->failedAt[sim.s->SlotOf(3)], stale);
+	KT1_CHECK(TrackOf(*sim.s, 3) == nullptr && sim.s->moveUnits.Empty());
+	KT1_CHECK_EQ(sim.s->failures.size(), 1u);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-QUEUED", "behind a friend: never stuck; no progress at give-up unless the friend moves") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	sim.Mover(3).ahead = {{9, 0}};
+	sim.Mover(4).ahead = {{9, 5}};
+	sim.Run(0, giveUp - 1);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(giveUp, giveUp * 2);
+	KT1_CHECK_EQ(sim.failed.size(), 1u);
+	KT1_CHECK(sim.failed[0].unit == 3 && sim.failed[0].why == FailReason::NoProgress);
+	KT1_CHECK_EQ(sim.failed[0].step, giveUp);
+	KT1_CHECK(TrackOf(*sim.s, 4) != nullptr);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-FRIEND-MOVE", "a friend ahead whose own move moved recently holds the give-up off") {
+	Sim sim(testCase.StepsPerSecond());
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	const Step recent = static_cast<Step>(sim.run.params.aheadRecent);
+	sim.Mover(3).ahead = {{4, 0}};
+	Unit& lead = sim.Mover(4);
+	lead.facts.speed = 5;
+	// the leader drives on, so its anchor keeps moving: the standing follower waits, though the leader reads as still here
+	for (Step now = 0; now <= giveUp + 30; ++now) {
+		lead.facts.x += 3;
+		sim.Run(now, now);
+	}
+	KT1_CHECK(sim.failed.empty());
+	// it stops: its anchor ages past stuck.time, and the follower gives up
+	const Step stopped = giveUp + 31;
+	Step now = stopped;
+	for (; now <= stopped + recent + 3 && sim.failed.empty(); ++now)
+		sim.Run(now, now);
+	KT1_CHECK(!sim.failed.empty() && sim.failed[0].unit == 3 && sim.failed[0].why == FailReason::NoProgress);
+	KT1_CHECK(!sim.failed.empty() && sim.failed[0].step >= stopped + recent - 4);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-BOXED", "a move of an enclosed unit ends at once, unless it stands in a yard") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3).boxed = true;
+	Unit& yard = sim.Mover(4);
+	yard.boxed = true;
+	yard.inFactory = true;
+	sim.Pass(0);
+	KT1_CHECK_EQ(sim.failed.size(), 1u);
+	KT1_CHECK(sim.failed[0].unit == 3 && sim.failed[0].why == FailReason::BoxedIn);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("4:order"));
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-SKIPS", "planes, carried units, other commands and internal moves are passed over") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3, PLANE);
+	sim.Mover(4).facts.carried = true;
+	sim.Mover(5);
+	sim.w.units[5].queue[0].internal = true;
+	sim.Mover(6);
+	sim.w.units[6].queue[0].kind = CommandKind::Patrol;
+	sim.movers.push_back(50);
+	sim.Pass(0);
+	KT1_CHECK(sim.s->moveUnits.Empty() && sim.orders.empty() && sim.w.fills.empty());
+	KT1_CHECK_EQ(Ids(sim.out.missing), std::string("50"));
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-ORDER", "the movers in their order, then the other tracked units ascending") {
+	Sim sim(testCase.StepsPerSecond());
+	for (const UnitId id: {9, 3, 7, 5})
+		sim.Mover(id);
+	sim.Pass(0);
+	KT1_CHECK_EQ(Ids(sim.out.visited), std::string("9 3 7 5"));
+	sim.movers = {7, 2};
+	sim.w.Add(2, LAND, 0, 0);
+	sim.Pass(3);
+	KT1_CHECK_EQ(Ids(sim.out.visited), std::string("7 2 3 5 9"));
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-BUDGET", "four whole floods a pass; the rest wait for the next pass in the movers' order") {
+	Sim sim(testCase.StepsPerSecond());
+	for (const UnitId id: {8, 3, 5, 4, 9, 6})
+		sim.Mover(id).fill = Fill(Reach::Undecided, 0, 0, SQUARES, false);
+	sim.Pass(0);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("8:order 3:order 5:order 4:order"));
+	KT1_CHECK_EQ(sim.out.fillSquares, 262144);
+	sim.w.fills.clear();
+	sim.Pass(sim.run.params.period);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("9:order 6:order"));
+	KT1_CHECK_EQ(sim.out.fillSquares, 131072);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-FAR", "a far goal gets no order fill until the unit has stood a second") {
+	Sim sim(testCase.StepsPerSecond());
+	Unit& u = sim.Mover(3);
+	sim.w.Order(3, 3000, 100);
+	sim.w.Add(4, SHIP, 100, 100);
+	sim.w.Order(4, 3000, 100);
+	sim.movers.push_back(4);
+	u.facts.speed = 5;
+	sim.Pass(0);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("4:order"));   // ships keep the order fill
+	KT1_CHECK(TrackOf(*sim.s, 3)->skipped);
+	KT1_CHECK_EQ(sim.out.due[0].stale, NO_STEP);
+	const Step trust = static_cast<Step>(sim.run.params.trustStill);
+	u.facts.speed = 0;
+	sim.w.fills.clear();
+	const Step stands = sim.run.params.period;
+	sim.Run(stands, stands + trust - 1);
+	KT1_CHECK(TrackOf(*sim.s, 3)->skipped);
+	sim.Run(stands + trust, stands + trust);
+	// the recorded fill had run before, so the made-up one is a refill
+	KT1_CHECK(!TrackOf(*sim.s, 3)->skipped);
+	bool filled = false;
+	for (const std::string& f: sim.w.fills)
+		filled = filled || f == "3:refill";
+	KT1_CHECK(filled);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-REDIRECT", "a closed goal: redirected to the nearest point, then ended there") {
+	Sim sim(testCase.StepsPerSecond());
+	ClosedGoal(sim);
+	sim.Pass(0);
+	KT1_CHECK_EQ(sim.orders.size(), 2u);
+	KT1_CHECK(sim.orders[0].kind == TrackOrderKind::InsertMove && sim.orders[1].kind == TrackOrderKind::Remove);
+	KT1_CHECK_EQ(sim.orders[1].tag, 101u);
+	KT1_CHECK(sim.w.probes > 0);
+	KT1_CHECK_EQ(sim.out.stops.size(), 1u);
+	// the point nearest the unit among those as near the goal: straight on the near side
+	KT1_CHECK(std::fabs(sim.out.stops[0].x - 700) < 0.01f && std::fabs(sim.out.stops[0].z - 100) < 0.01f);
+	const float aim = sim.out.stops[0].x + sim.run.params.arrive;
+	KT1_CHECK(std::fabs(sim.orders[0].x - aim) < 0.01f);
+	KT1_CHECK_EQ(sim.orders[0].y, (sim.orders[0].x + sim.orders[0].z) / 100);
+	const MoveTrack* m = TrackOf(*sim.s, 3);
+	KT1_CHECK(m != nullptr && m->failOnEnd && m->tag == 102u && m->start == 0 && m->gx == sim.out.stops[0].x);
+	KT1_CHECK(sim.s->stop[sim.s->SlotOf(3)].set);
+	// it arrives and stands
+	sim.w.units[3].facts.x = 700;
+	const Step period = sim.run.params.period;
+	const Step stop = static_cast<Step>(sim.run.params.stopStill);
+	sim.Run(period, period + stop - 1);
+	KT1_CHECK(sim.failed.empty());
+	sim.Run(period + stop, period + stop);
+	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].why == FailReason::Unreachable);
+	KT1_CHECK_EQ(sim.orders.size(), 3u);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-HELD", "no redirect in a stale fill; a far land verdict waits for the unit to stop") {
+	Sim sim(testCase.StepsPerSecond());
+	Unit& stale = sim.Mover(3, SHIP);
+	stale.fill = Fill(Reach::Unreachable, 105, 100);
+	Unit& detour = sim.Mover(4);
+	detour.fill = Fill(Reach::Unreachable, 400, 100, SQUARES);
+	detour.facts.speed = 5;
+	sim.Pass(0);
+	KT1_CHECK(sim.orders.empty());
+	KT1_CHECK(TrackOf(*sim.s, 3)->unreach && TrackOf(*sim.s, 4)->unreach);
+	// the detour stops: its far verdict is acted on at a later refill
+	detour.facts.speed = 0;
+	sim.Run(1, sim.run.params.refill * 3);
+	KT1_CHECK(sim.s->stop[sim.s->SlotOf(4)].set);
+	KT1_CHECK(!sim.s->stop[sim.s->SlotOf(3)].set);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-DROPPED", "a land move the engine drops at once is redirected from the drop fill") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3);
+	sim.Pass(0);
+	sim.w.units[3].queue.clear();
+	sim.w.units[3].fill = Fill(Reach::Undecided, 400, 100, SQUARES);
+	sim.w.fills.clear();
+	sim.Pass(sim.run.params.period);
+	KT1_CHECK_EQ(Fills(sim.w), std::string("3:drop"));
+	KT1_CHECK_EQ(sim.orders.size(), 2u);
+	KT1_CHECK(TrackOf(*sim.s, 3) != nullptr && TrackOf(*sim.s, 3)->failOnEnd);
+	KT1_CHECK_EQ(sim.out.fillSquares, 0);
+	// later than the window it is an ordinary end: nothing is asked
+	Sim late(testCase.StepsPerSecond());
+	late.Mover(3);
+	late.Pass(0);
+	late.w.units[3].queue.clear();
+	late.w.fills.clear();
+	late.Pass(static_cast<Step>(late.run.params.retryWindow) + 1);
+	KT1_CHECK(late.w.fills.empty() && late.orders.empty() && late.failed.empty() && late.s->moveUnits.Empty());
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-RETRY", "a redirect gone at once is given again three times, then failed") {
+	Sim sim(testCase.StepsPerSecond());
+	ClosedGoal(sim);
+	sim.Pass(0);
+	for (Step now = 1; now <= 3; ++now) {
+		sim.w.units[3].queue.clear();
+		sim.Pass(now);
+		const MoveTrack* m = TrackOf(*sim.s, 3);
+		KT1_CHECK(m != nullptr && m->tries == now && m->start == 0 && sim.out.orders.size() == 1);
+	}
+	sim.w.units[3].queue.clear();
+	sim.Pass(4);
+	KT1_CHECK(sim.out.orders.empty() && sim.failed.size() == 1 && TrackOf(*sim.s, 3) == nullptr);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-UNREACH-END", "the engine ending a move short of an unreachable goal is published") {
+	Sim sim(testCase.StepsPerSecond());
+	Unit& u = sim.Mover(3);
+	u.fill = Fill(Reach::Unreachable, 400, 100, SQUARES);
+	u.facts.speed = 5;
+	sim.Pass(0);
+	u.facts.x = 400;
+	u.queue = {{CommandKind::Attack, 200, 0, 0, false}};
+	sim.Pass(30);
+	KT1_CHECK(sim.failed.size() == 1 && sim.orders.empty() && sim.s->moveUnits.Empty());
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-FOLLOWER", "with the engine's route follower no move is ended for standing") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3, FOLLOWER).route.routeWaits = true;
+	sim.Mover(4);
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	sim.Run(0, giveUp * 2);
+	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].unit == 4);
+	KT1_CHECK_EQ(static_cast<int>(sim.s->routeEngine), 1);
+	KT1_CHECK(sim.out.due.size() == 1 && sim.out.due[0].stale == NO_STEP && sim.out.due[0].giveUp == NO_STEP);
+	// switched off, the old rules hold
+	Sim off(testCase.StepsPerSecond());
+	off.run.settings.routeFollow = false;
+	off.Mover(3, FOLLOWER).route.routeWaits = true;
+	off.Run(0, giveUp);
+	KT1_CHECK_EQ(off.failed.size(), 1u);
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-STUN", "a stunned unit's clocks wait") {
+	Sim sim(testCase.StepsPerSecond());
+	Unit& u = sim.Mover(3);
+	u.facts.stunned = true;
+	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
+	sim.Run(0, giveUp * 3);
+	KT1_CHECK(sim.failed.empty());
+}
+
+KT1_RATE_CASE("ORD-TRK-STEP-FRESH", "a ground mover's new move brings a pass forward one step, once") {
+	Sim sim(testCase.StepsPerSecond());
+	NoteFresh(*sim.s, 3, LAND, 7);
+	NoteFresh(*sim.s, 4, PLANE, 7);
+	KT1_CHECK_EQ(sim.s->freshUnits.Size(), 1);
+	sim.Pass(7);
+	KT1_CHECK_EQ(sim.s->freshUnits.Size(), 1);
+	sim.Pass(8);
+	KT1_CHECK(sim.s->freshUnits.Empty());
+	KT1_CHECK_EQ(sim.s->fresh[sim.s->SlotOf(3)], NO_STEP);
+	// a unit destroyed before the pass still brings it forward, once
+	NoteFresh(*sim.s, 3, LAND, 9);
+	sim.s->Forget(3);
+	KT1_CHECK(TrackingDue(10, !sim.s->freshUnits.Empty(), sim.run.params));
+	sim.Pass(10);
+	KT1_CHECK(sim.s->freshUnits.Empty() && sim.s->SlotOf(3) == KT1::Core::DenseIndex::NONE);
+}

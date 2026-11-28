@@ -1,0 +1,456 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Orders core: the move tracking walk behind TrackStep.h (ord_orders.lua TrackMoves, Fail, ApplyRedirect,
+// QueuedBehind, AheadMoving and EngineEndsBlocked; LUA-FREE S10), in the Lua's statement order. No engine include.
+
+#include "TrackStep.h"
+
+#include <algorithm>
+
+#include "Game/KT1/Core/Common/DetMath.h"
+
+namespace KT1::Core::Orders {
+
+namespace {
+
+struct Pass {
+	State& state;
+	const TrackParams& p;
+	const TrackSettings& set;
+	Step now;
+	TrackPort& port;
+	TrackOutput& out;
+};
+
+// the unit being visited
+struct Mover {
+	const TrackFacts& f;
+	const DefFacts& def;
+};
+
+float Gap2(float ax, float az, float bx, float bz) {
+	const float dx = ax - bx;
+	const float dz = az - bz;
+	return dx * dx + dz * dz;
+}
+
+// moves[u], or nullptr
+const MoveTrack* Held(const State& s, UnitId unit) {
+	const DenseIndex::Slot slot = s.SlotOf(unit);
+	return (slot != DenseIndex::NONE && s.move[slot].active) ? &s.move[slot] : nullptr;
+}
+
+// moves[u] = m
+void Store(State& s, const Mover& u, const MoveTrack& m) {
+	const DenseIndex::Slot slot = s.Track(u.f.unit, u.f.defId);
+	if (slot == DenseIndex::NONE)
+		return;
+	s.move[slot] = m;
+	s.moveUnits.Insert(u.f.unit);
+}
+
+// moves[u] = nil
+void Drop(State& s, UnitId unit) {
+	const DenseIndex::Slot slot = s.SlotOf(unit);
+	if (slot != DenseIndex::NONE)
+		s.move[slot] = MoveTrack{};
+	s.moveUnits.Erase(unit);
+}
+
+void Give(Pass& w, const TrackOrder& order) {
+	w.out.orders.push_back(order);
+	w.port.Give(order);
+}
+
+// order_failed and GG.Ord.failures
+void RecordFailure(Pass& w, const Mover& u, FailReason why) {
+	const DenseIndex::Slot slot = w.state.Track(u.f.unit, u.f.defId);
+	if (slot != DenseIndex::NONE)
+		w.state.failedAt[slot] = w.now;
+	w.port.Failed(u.f.unit, why);
+	const Failure failure{u.f.unit, w.now, why};
+	w.state.failures.push_back(failure);
+	w.out.failed.push_back(failure);
+}
+
+// Lua Fail: the move's order is removed, the failure published and the track dropped
+void Fail(Pass& w, const Mover& u, const MoveTrack& m, FailReason why) {
+	Give(w, {u.f.unit, TrackOrderKind::Remove, m.tag, 0, 0, 0});
+	RecordFailure(w, u, why);
+	Drop(w.state, u.f.unit);
+}
+
+bool Ends(Pass& w, const Mover& u) {
+	// the move type is read only where the answer is still open (a SupCom def, the engine not known yet)
+	RouteFacts route;
+	if (u.def.Has(DefFlag::OwnMove) && w.state.routeEngine < 0)
+		route = w.port.Route(u.f.unit);
+	return EngineEndsBlocked(w.state, &u.def, route, w.set.routeFollow);
+}
+
+// Lua QueuedBehind: a friendly unit that can move just ahead toward the goal
+bool QueuedBehind(Pass& w, const Mover& u, const MoveTrack& m) {
+	float px = 0;
+	float pz = 0;
+	if (!AheadPoint(u.f.x, u.f.z, m.gx, m.gz, w.p, px, pz))
+		return false;
+	for (const AheadUnit& v: w.port.Ahead(u.f.unit, px, pz, w.p.aheadRadius)) {
+		if (v.unit != u.f.unit)
+			return true;
+	}
+	return false;
+}
+
+// Lua AheadMoving: one of them moves, or its own tracked move moved recently
+bool AheadMoving(Pass& w, const Mover& u, const MoveTrack& m) {
+	float px = 0;
+	float pz = 0;
+	if (!AheadPoint(u.f.x, u.f.z, m.gx, m.gz, w.p, px, pz))
+		return false;
+	for (const AheadUnit& v: w.port.Ahead(u.f.unit, px, pz, w.p.aheadRadius)) {
+		if (v.unit != u.f.unit && CountsAsProgressing(v.speed, Held(w.state, v.unit), w.now, w.p))
+			return true;
+	}
+	return false;
+}
+
+// ---- the redirect --------------------------------------------------------------------------------------------------
+
+// Lua ApplyRedirect, R1 ties: of the reachable points as near the goal as (nx, nz), the one nearest the unit
+void BreakTies(Pass& w, const Mover& u, const MoveTrack& m, bool exact, float& nx, float& nz) {
+	const float r = DetMath::Dist2(nx - m.gx, nz - m.gz);
+	float bd = Gap2(nx, nz, u.f.x, u.f.z);
+	for (int32_t k = 0; k < w.p.tiePoints; ++k) {
+		float px = 0;
+		float pz = 0;
+		TiePoint(k, m.gx, m.gz, r, w.p, px, pz);
+		if (!(px > 0 && pz > 0 && px < w.set.mapX && pz < w.set.mapZ))
+			continue;
+		const FillAnswer a = w.port.Probe(u.f.unit, k, px, pz);
+		const bool ok = a.verdict == Reach::Reachable;
+		if (ok && a.hasNearest && exact) {
+			px = a.nx;
+			pz = a.nz;
+		}
+		const float d = Gap2(px, pz, u.f.x, u.f.z);
+		if (ok && d < bd && TieNear(px, pz, m.gx, m.gz, r, w.p.tieTolerance)) {
+			nx = px;
+			nz = pz;
+			bd = d;
+		}
+	}
+}
+
+// the redirect's move put in front: INSERT at the queue's head
+void InsertMove(Pass& w, UnitId unit, float tx, float tz) {
+	const float ty = w.port.GroundHeight(unit, tx, tz);
+	Give(w, {unit, TrackOrderKind::InsertMove, 0, tx, ty, tz});
+}
+
+void WriteStop(Pass& w, const Mover& u, float x, float z) {
+	const DenseIndex::Slot slot = w.state.Track(u.f.unit, u.f.defId);
+	if (slot != DenseIndex::NONE)
+		w.state.stop[slot] = {true, x, z};
+	w.port.SetStopPoint(u.f.unit, x, z);
+	w.out.stops.push_back({u.f.unit, x, z});
+}
+
+// Lua ApplyRedirect. `m` is stored: it stays the unit's track when the queue is empty afterwards.
+void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, float nx, float nz) {
+	const bool exact = w.port.Route(u.f.unit).exactGoal;
+	BreakTies(w, u, m, exact, nx, nz);
+	const int32_t tries = m.tries;
+	float tx = 0;
+	float tz = 0;
+	RedirectAim(u.f.x, u.f.z, nx, nz, exact, w.p, tx, tz);
+	WriteStop(w, u, nx, nz);
+	InsertMove(w, u.f.unit, tx, tz);
+	Give(w, {u.f.unit, TrackOrderKind::Remove, m.tag, 0, 0, 0});
+	uint32_t tag = 0;
+	if (w.port.FrontTag(u.f.unit, tag))
+		Store(w.state, u, RedirectedTrack(tag, nx, nz, tx, tz, w.now, NO_STEP, tries));
+}
+
+// ---- the fill ------------------------------------------------------------------------------------------------------
+
+// fix 1's and fix 3's condition: a land unit outside a factory whose goal lies beyond the flood
+bool FarOnOpenGround(Pass& w, const Mover& u, const MoveTrack& m) {
+	return !u.def.Has(DefFlag::Naval) && OrderFillBeyond(u.f.x, u.f.z, m.gx, m.gz, w.p.beyond)
+		&& !w.port.InFactory(u.f);
+}
+
+// the order's own fill: recorded unrun for a far goal (fix 1), or left to the next pass without budget (fix 2)
+bool OrderFillAllowed(Pass& w, const Mover& u, MoveTrack& m) {
+	if (!IsOrderFill(m))
+		return true;
+	if (w.p.skipFarOrderFill && FarOnOpenGround(w, u, m)) {
+		RecordSkippedFill(m, u.f.unit, w.now, u.f.x, u.f.z, w.p);
+		return false;
+	}
+	return BudgetLeft(w.state, w.p);
+}
+
+// a refill: only when something could have changed the verdict, and not a far undecided flood again (fix 3)
+bool RefillAllowed(Pass& w, const Mover& u, MoveTrack& m) {
+	if (m.nextReach == NO_STEP)
+		return true;
+	if (!RefillDue(m, w.now, u.f.x, u.f.z, w.state.changes, w.set.terrainDeforms, w.p)) {
+		PostponeRefill(m, u.f.unit, w.now, w.p);
+		return false;
+	}
+	if (m.lastReach == Reach::Undecided && w.p.skipFarRefill && FarOnOpenGround(w, u, m)) {
+		RecordSkippedFill(m, u.f.unit, w.now, u.f.x, u.f.z, w.p);
+		return false;
+	}
+	return true;
+}
+
+// whether the fill's verdict moves the order, with StaleFill's refusal
+bool WantsRedirect(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer& a) {
+	RedirectQuery q;
+	q.naval = u.def.Has(DefFlag::Naval);
+	q.verdict = a.verdict;
+	q.hasNearest = a.hasNearest;
+	q.nx = a.nx;
+	q.nz = a.nz;
+	q.gx = m.gx;
+	q.gz = m.gz;
+	q.hasVisited = a.hasVisited;
+	q.visited = a.visited;
+	// standing in a queue is not the engine giving up (PTH-002)
+	if (m.still != NO_STEP && !QueuedBehind(w, u, m))
+		q.stillSteps = static_cast<float>(w.now - m.still);
+	const Redirect r = RedirectUnreachable(q, w.p);
+	if (r == Redirect::No || (r == Redirect::IfBoxed && !w.port.BoxedIn(u.f)))
+		return false;
+	const bool stale = StaleIfNotBoxed(u.f.x, u.f.z, a.hasNearest, a.nx, a.nz, m.gx, m.gz, w.p.endSlack);
+	return !(stale && !w.port.BoxedIn(u.f));
+}
+
+// the schedule, the fill when due and the redirect; true: the move was redirected (and its track stored)
+bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
+	bool due = FillWanted(m, w.now, here, w.p) && OrderFillAllowed(w, u, m) && RefillAllowed(w, u, m);
+	bool makeUp = false;
+	if (MakeUpFillWanted(m, w.now, here, w.p) && !QueuedBehind(w, u, m)) {
+		due = BudgetLeft(w.state, w.p);
+		makeUp = due;
+	}
+	if (!due)
+		return false;
+	const FillKind kind = (m.nextReach != NO_STEP) ? FillKind::Refill : FillKind::Order;
+	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, kind);
+	if (kind == FillKind::Order || makeUp)
+		w.state.fillSquaresUsed += a.hasVisited ? static_cast<int32_t>(a.visited) : w.p.fillSquares;
+	NoteFill(m, u.f.unit, w.now, u.f.x, u.f.z, a.verdict, w.p);
+	if (!WantsRedirect(w, u, m, a))
+		return false;
+	Store(w.state, u, m);
+	ApplyRedirect(w, u, m, a.nx, a.nz);
+	return true;
+}
+
+// ---- the two walks of one unit -------------------------------------------------------------------------------------
+
+// the clocks of a move that goes on: forced stops, the redirect's stop point, stuck and give-up
+void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist) {
+	if (u.f.stunned || u.f.carried)                  // CMB-023 v2 R7
+		ForcedStop(m, u.f.x, u.f.z, w.now);
+	NoteSpeed(m, u.f.speed, w.now, w.p);
+	if (EndsAtRedirectStop(m, dist, w.now, w.p)) {
+		Fail(w, u, m, FailReason::Unreachable);
+		return;
+	}
+	const bool engineEnds = Ends(w, u);
+	const bool stuck = !engineEnds && IsStuck(m, dist, w.now, w.p);
+	const bool waited = !engineEnds && WaitedByPosition(m, u.f.x, u.f.z, w.now, w.p) && !AheadMoving(w, u, m);
+	if (stuck && !QueuedBehind(w, u, m))
+		Fail(w, u, m, FailReason::Unreachable);
+	else if (waited && dist > w.p.endSlack)
+		Fail(w, u, m, FailReason::NoProgress);
+	else
+		Store(w.state, u, m);
+}
+
+// a player's MOVE is in front
+void FollowMove(Pass& w, const Mover& u) {
+	const MoveTrack* held = Held(w.state, u.f.unit);
+	MoveTrack m;
+	if (held != nullptr && held->tag == u.f.tag) {
+		m = *held;
+	} else {
+		m = BeginTrack(u.f.tag, u.f.goalX, u.f.goalZ, w.now, u.f.x, u.f.z);
+		Store(w.state, u, m);
+		if (!w.port.InFactory(u.f) && w.port.BoxedIn(u.f)) {   // PTH-004 R5: at once (not in a yard)
+			Fail(w, u, m, FailReason::BoxedIn);
+			return;
+		}
+	}
+	const float dist = DetMath::Dist2(u.f.x - m.gx, u.f.z - m.gz);
+	NoteGain(m, dist, w.now, w.p);
+	const bool here = !w.port.InsideStructure(u.f);          // BLD-001 R5: not inside a new footprint
+	if (RunFill(w, u, m, here))
+		return;                                              // tracked from the next pass
+	CheckClocks(w, u, m, dist);
+}
+
+// the engine dropped the move at once (PTH-003 v2 R1, land classes); true: it was redirected
+bool RedirectDropped(Pass& w, const Mover& u, const MoveTrack& m) {
+	if (Ends(w, u) && !(w.port.Route(u.f.unit).endStep < m.start))
+		return false;
+	const float age = static_cast<float>(w.now - m.start);
+	if (!EngineDropped(age, u.f.x, u.f.z, m.hasStartPos, m.sx, m.sz, m.gx, m.gz, w.p))
+		return false;
+	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, FillKind::Drop);
+	if (a.verdict == Reach::Reachable || !a.hasNearest || !ShortOfGoal(u.f.x, u.f.z, a.nx, a.nz, w.p))
+		return false;
+	ApplyRedirect(w, u, m, a.nx, a.nz);
+	return true;
+}
+
+// a redirected move gone at once, the unit not near its point: given again; true: the new order is tracked
+bool GiveAgain(Pass& w, const Mover& u, const MoveTrack& m) {
+	const bool away = ShortOfGoal(u.f.x, u.f.z, m.gx, m.gz, w.p);
+	if (!RetryDroppedRedirect(m, away, !u.f.hasCommand, w.now, w.p))
+		return false;
+	InsertMove(w, u.f.unit, m.aimX, m.aimZ);
+	uint32_t tag = 0;
+	if (!w.port.FrontTag(u.f.unit, tag))
+		return false;
+	Store(w.state, u, RedirectedTrack(tag, m.gx, m.gz, m.aimX, m.aimZ, w.now, m.start, m.tries + 1));
+	return true;
+}
+
+// no player's MOVE in front: a tracked move has ended
+void EndedMove(Pass& w, const Mover& u) {
+	const MoveTrack* held = Held(w.state, u.f.unit);
+	if (held == nullptr)
+		return;
+	const MoveTrack m = *held;
+	if (!m.failOnEnd && !u.f.hasCommand && RedirectDropped(w, u, m))
+		return;
+	if (m.failOnEnd) {
+		if (GiveAgain(w, u, m))
+			return;
+		RecordFailure(w, u, FailReason::Unreachable);
+	} else if (m.unreach && ShortOfGoal(u.f.x, u.f.z, m.gx, m.gz, w.p)) {
+		RecordFailure(w, u, FailReason::Unreachable);        // the engine ended it short of an unreachable goal
+	}
+	Drop(w.state, u.f.unit);
+}
+
+// Lua: a ground mover, not carried; its front a MOVE without OPT_INTERNAL, else the end of a tracked move
+void VisitMover(Pass& w, UnitId unit) {
+	TrackFacts f;
+	if (!w.port.Read(unit, f)) {
+		w.out.missing.push_back(unit);
+		return;
+	}
+	const DefFacts* def = w.state.Def(f.defId);
+	if (def == nullptr || !def->GroundMover() || f.carried)
+		return;
+	const Mover u{f, *def};
+	if (f.hasCommand && f.kind == CommandKind::Move && !f.internal)
+		FollowMove(w, u);
+	else
+		EndedMove(w, u);
+}
+
+// Lua RS.Movers: the list handed in, then the tracked units not in it, ascending
+void OrderOfVisits(const State& s, std::span<const UnitId> movers, TrackOutput& out) {
+	out.others.assign(movers.begin(), movers.end());
+	std::sort(out.others.begin(), out.others.end());
+	out.visited.assign(movers.begin(), movers.end());
+	for (const UnitId unit: s.moveUnits) {
+		if (!std::binary_search(out.others.begin(), out.others.end(), unit))
+			out.visited.push_back(unit);
+	}
+}
+
+void CollectDue(const Pass& w) {
+	for (const UnitId unit: w.state.moveUnits) {
+		const MoveTrack* m = Held(w.state, unit);
+		if (m == nullptr)
+			continue;
+		const DefFacts* def = w.state.DefOf(unit);
+		const bool engineEnds = w.state.routeEngine == 1 && def != nullptr && def->Has(DefFlag::OwnMove);
+		TrackDue due{unit, NO_STEP, NO_STEP};
+		if (!engineEnds)
+			due = {unit, StaleDue(*m, w.p), GiveUpDue(*m, w.p)};
+		w.out.due.push_back(due);
+	}
+}
+
+} // namespace
+
+void TrackOutput::Clear() {
+	visited.clear();
+	orders.clear();
+	stops.clear();
+	failed.clear();
+	due.clear();
+	missing.clear();
+	others.clear();
+	fillSquares = 0;
+}
+
+OrderIssue ToIssue(const TrackOrder& order, const TrackOrderIds& ids) {
+	OrderIssue issue;
+	issue.unit = order.unit;
+	if (order.kind == TrackOrderKind::Remove) {
+		issue.id = ids.remove;
+		issue.params[issue.numParams++] = static_cast<float>(order.tag);
+		return issue;
+	}
+	issue.id = ids.insert;
+	issue.options = ids.alt;
+	// position 0, the order's id, its options (none), then the point
+	for (const float v: {0.0f, static_cast<float>(ids.move), 0.0f, order.x, order.y, order.z})
+		issue.params[issue.numParams++] = v;
+	return issue;
+}
+
+void NoteFresh(State& state, UnitId unit, int32_t defID, Step now) {
+	const DefFacts* def = state.Def(defID);
+	if (def == nullptr || !def->GroundMover())
+		return;
+	const DenseIndex::Slot slot = state.Track(unit, defID);
+	if (slot == DenseIndex::NONE)
+		return;
+	state.fresh[slot] = now;
+	state.freshUnits.Insert(unit);
+}
+
+// Lua: for u, ff in pairs(fresh) do if f > ff then fresh[u] = nil end end
+void DropStaleFresh(State& state, Step now) {
+	for (int32_t i = state.freshUnits.Size() - 1; i >= 0; --i) {
+		const UnitId unit = state.freshUnits.Ids()[i];
+		const DenseIndex::Slot slot = state.SlotOf(unit);
+		if (slot != DenseIndex::NONE && !(now > state.fresh[slot]))
+			continue;
+		if (slot != DenseIndex::NONE)
+			state.fresh[slot] = NO_STEP;
+		state.freshUnits.Erase(unit);
+	}
+}
+
+bool EngineEndsBlocked(State& state, const DefFacts* def, const RouteFacts& route, bool routeFollow) {
+	if (def == nullptr || !def->Has(DefFlag::OwnMove))
+		return false;
+	if (state.routeEngine < 0)
+		state.routeEngine = (route.routeWaits && routeFollow) ? 1 : 0;
+	return state.routeEngine == 1;
+}
+
+void WalkTracking(State& state, const TrackParams& params, const TrackSettings& settings, Step now,
+                  std::span<const UnitId> movers, TrackPort& port, TrackOutput& out) {
+	out.Clear();
+	state.fillSquaresUsed = 0;
+	Pass w{state, params, settings, now, port, out};
+	OrderOfVisits(state, movers, out);
+	for (const UnitId unit: out.visited)
+		VisitMover(w, unit);
+	DropStaleFresh(state, now);
+	CollectDue(w);
+	out.fillSquares = state.fillSquaresUsed;
+}
+
+} // namespace KT1::Core::Orders
