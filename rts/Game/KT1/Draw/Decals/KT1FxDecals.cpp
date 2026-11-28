@@ -1,0 +1,272 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system: FxDecals (version 1). Scorch marks from explosions, the decals laid on the terrain at game start with
+// their zoom cut-offs, and what units leave on the ground: footprints, hover scuffs, downwash rings and the engine's
+// tread tracks (LUA-FREE D16).
+//
+// Replaces:   LuaRules/Gadgets/gfx_scorch.lua (unsynced half), gfx_terrain_decals.lua and gfx_tracks.lua
+// Switch:     mod option kt1_fxdecals (empty: the family's, kt1_fam_effects), default off. Unsynced: ground decals only.
+// Config:     data/kt1/fxdecals.json (DecalSystem.h FxDecalsConfig; absent: its values); data/kt1/fxroster.json is not read
+// Reads:      DrawView, FrameFacts, the EFFECTS family's snapshots (Core/FxEvents/FxSamples.h: the fxevents system must
+//             be on) and its Scorch events
+// Draws:      nothing itself: Genesis makes, changes and removes engine ground decals
+// Lua:        Spring.KT1.FxDecals (DecalsApi.h)
+// Timer:      KT1::FxDecals
+// Doc:        game-build docs/engine/rules/fxdecals.md
+
+#include "Game/KT1/Draw/Decals/DecalSystem.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Draw/Common/DisplayListen.h"
+#include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "System/Log/ILog.h"
+#include "System/Misc/SpringTime.h"
+
+namespace KT1 {
+namespace FxDecals {
+namespace {
+
+constexpr const char* NAME = "FxDecals";
+constexpr int DRAW_ORDER = 6300;          // DESIGN: the system's run order is also its place among the draw systems
+constexpr size_t EVENTS_MAX = 1024;       // DESIGN: scorch events kept while no frame is drawn; later ones are dropped
+constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no samples this long into a game is reported once
+constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember", "lunar"};   // PARITY: gfx_terrain_decals.lua BIOMES
+constexpr int SCORCH_BIOMES = 5;          // PARITY: gfx_scorch.lua BIOMES (lunar has none: it takes the first's)
+constexpr int SCARS_PER_BIOME = 4;        // DESIGN: ScorchConfig::texture_format
+
+int BiomeNumber(const std::string& name) {     // 1 meadow .. 6 lunar; 0: not one of them
+	for (int i = 0; i < static_cast<int>(std::size(BIOMES)); ++i)
+		if (name == BIOMES[i]) return i + 1;
+	return 0;
+}
+
+} // namespace
+
+System::System() : Rule({NAME, 1, false, "LuaRules/Gadgets/gfx_scorch.lua", false, false}) {}
+
+Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictness) {
+	return Data::ParseInto(text, strictness, config);
+}
+
+void System::Start() {
+	events.reserve(EVENTS_MAX);
+	DrawPhases::Add(this);
+	DisplaySink::Listen<Core::Fx::Scorch>([this](const Core::Fx::Scorch& m) {
+		if (Enabled() && events.size() < EVENTS_MAX) events.push_back(m);
+	});
+}
+
+void System::ConfigReloaded() { Kill(); }     // the next Prepare lays everything again from the new values
+
+const char* System::Name() const { return NAME; }
+unsigned System::Phases() const { return PhaseBit(DrawPhase::Genesis); }
+int System::Order() const { return DRAW_ORDER; }
+
+void System::Resumed() { Kill(); }            // the marks made before the pause are of that time
+
+void System::Draw(const DrawContext& ctx) {
+	if (ctx.phase == DrawPhase::Genesis) Genesis(ctx);
+}
+
+// the gadgets' shutdown: every mark goes, and units get their tread tracks back
+void System::Kill() {
+	engine.RemoveAll();
+	DropUnits();
+	scorch = {};
+	dressing = {};
+	tracks = {};
+	out = {};
+	events.clear();
+	prepared = false;
+	lastStep = -1;
+	fadeFar = -1.0f;
+}
+
+System* System::Running() {
+	System* s = static_cast<System*>(Registry::Get().Find(NAME));
+	return (s != nullptr && s->Enabled()) ? s : nullptr;
+}
+
+float System::Now(int32_t step) const { return static_cast<float>(step) * Core::Rate::StepSeconds(); }
+
+float System::GroundOf(void*, float x, float z) { return CGround::GetHeightReal(x, z, false); }     // as DrawView::GroundHeight
+
+void System::NormalOf(void*, float x, float z, float (&normal)[3]) {
+	const float3& n = CGround::GetNormal(x, z, false);     // unsynced, as Spring.GetGroundNormal in draw code
+	normal[0] = n.x;     // DESIGN: x, y, z
+	normal[1] = n.y;
+	normal[2] = n.z;
+}
+
+MarkWorld System::World() {
+	return {this, &System::GroundOf, static_cast<float>(mapDims.mapx * SQUARE_SIZE), static_cast<float>(mapDims.mapy * SQUARE_SIZE)};
+}
+
+// the weapons' scorch tiers and the units' track descriptors; the def tables are committed once, at the start
+void System::ReadDefs(const DrawContext& ctx) {
+	const auto* weapons = ctx.view.Snapshots<Core::Fx::WeaponFx>();
+	scorch.tiers.assign(static_cast<size_t>(weapons->Capacity()), {});
+	scorch.parityWeapon.assign(scorch.tiers.size(), 0);
+	for (const int id : weapons->Ids())
+		if (const Core::Fx::WeaponFx* w = weapons->Current(id))
+			scorch.tiers[id] = TierOf(config.scorch, *w, (w->flags & Core::Fx::WeaponFlag::DeathWeapon) != 0);
+	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
+	unitDefs.assign(static_cast<size_t>(defs->Capacity()), {});
+	for (const int id : defs->Ids()) {
+		const Core::Fx::UnitDefFx* def = defs->Current(id);
+		if (def == nullptr) continue;
+		Core::Fx::UnitDefFx& d = unitDefs[id] = *def;
+		if (d.descW <= 0.0f) d.descW = 8.0f;     // PARITY: gamedata/track_classes.lua: a missing width or length
+		if (d.descL <= 0.0f) d.descL = 8.0f;     // PARITY: gamedata/track_classes.lua
+		if (d.descStride <= 0.0f) d.descStride = std::max(config.tracks.stride_min, d.descVmax * d.descGait);
+	}
+}
+
+void System::PlaceTerrain() {
+	DressingIn in;
+	in.mapNameLength = static_cast<int32_t>(gameSetup != nullptr ? gameSetup->mapName.size() : 0);
+	in.biome = BiomeNumber(biome);     // a map without a biome file counts as the first, as the gadget does
+	if (biome.empty()) in.biome = 1;
+	float scale = 1.0f;
+	if (!Engine::ConfigNumber(config.scorch.setting, scale)) Engine::ConfigNumber(config.scorch.setting_alias, scale);
+	in.scale = scale;
+	in.alpha = config.dressing.alpha;
+	Engine::ModNumber("terlook_decalalpha", in.alpha);
+	dressingAlpha = in.alpha;
+	const MarkWorld m = World();
+	const DressingWorld world{this, &System::GroundOf, &System::NormalOf, m.mapSizeX, m.mapSizeZ};
+	PlaceDressing(dressing, config.dressing, in, world, out);
+	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
+		biome.empty() ? BIOMES[0] : biome.c_str());
+}
+
+bool System::Prepare(const DrawContext& ctx) {
+	if (prepared) return true;
+	if (!Core::Rate::IsSet()) return false;
+	const auto* weapons = ctx.view.Snapshots<Core::Fx::WeaponFx>();
+	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
+	const auto* units = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
+	if (weapons == nullptr || defs == nullptr || units == nullptr || !weapons->Ready() || !defs->Ready() || !units->Ready()) {
+		if (!warned && ctx.facts.Step() > Core::Rate::Every(SAMPLES_DUE_S)) {
+			warned = true;
+			LOG_L(L_WARNING, "[KT1] FxDecals: no effect samples are published (the fxevents system): no decals");
+		}
+		return false;
+	}
+	ReadDefs(ctx);
+	biome = Engine::MapBiome();
+	const std::vector<std::string> known = Engine::KnownTextures();
+	const int number = BiomeNumber(biome);
+	const int first = (number >= 1 && number <= SCORCH_BIOMES) ? number - 1 : 0;
+	for (int k = 1; k <= SCARS_PER_BIOME; ++k) {
+		const std::string name = "mainscar_" + std::to_string(first * SCARS_PER_BIOME + k);
+		if (std::find(known.begin(), known.end(), name) != known.end()) scorch.textures.push_back(name);
+	}
+	InitTracks(tracks, config.tracks, units->Capacity());
+	followed.assign(static_cast<size_t>(units->Capacity()), -1);
+	decalsOn = Engine::DecalsOn();
+	nextOptions = 0.0f;
+	prepared = true;
+	PlaceTerrain();
+	LOG("[KT1] FxDecals: %d weapons, %d unit defs, %d scorch textures", static_cast<int>(weapons->Ids().size()),
+		static_cast<int>(defs->Ids().size()), static_cast<int>(scorch.textures.size()));
+	return true;
+}
+
+// the options, the engine's decal switch and the fade distance, every state_every_s
+void System::ReadOptions(float now) {
+	if (now < nextOptions) return;
+	nextOptions = now + config.tracks.state_every_s;
+	float value = 1.0f;
+	if (!Engine::ModNumber("decal_scale", value) && !Engine::ConfigNumber(config.scorch.setting, value))
+		Engine::ConfigNumber(config.scorch.setting_alias, value);
+	scorch.scale = value;
+	float track = 1.0f;
+	if (!Engine::ModNumber(config.tracks.mod_option, track)) Engine::ConfigNumber(config.tracks.setting, track);
+	tracks.scale = track;
+	tracks.budget = BudgetOf(config.tracks, track);
+	const bool on = Engine::DecalsOn();
+	if (on != decalsOn) {
+		decalsOn = on;
+		ForgetMarks(tracks);
+		fadeFar = -1.0f;
+	}
+	float asIcons = 0.0f, fade = 3000.0f, dist = 200.0f;   // KT1 lint: allow frame-literal PARITY: gfx_tracks.lua ApplyFade's defaults, elmos
+	Engine::ConfigNumber("UnitIconsAsUI", asIcons);
+	Engine::ConfigNumber("UnitIconFadeStart", fade);
+	Engine::ConfigNumber("UnitIconDist", dist);
+	const float farDist = asIcons != 0.0f ? fade * config.tracks.icon_size_factor : dist * config.tracks.icon_dist_factor;
+	if (farDist != fadeFar) {
+		fadeFar = farDist;
+		Engine::SetFade(farDist * config.tracks.fade_from, farDist);
+	}
+}
+
+// as decal_cutoff.lua ZoomElmos: the camera's distance to the ground at the view's centre
+bool System::ZoomElmos(const DrawContext& ctx, float& elmos) {
+	const CameraFacts& camera = ctx.facts.Camera();
+	const RayHit hit = ctx.view.Trace(camera.viewW / 2, camera.viewH / 2);     // DESIGN: the view's centre
+	if (!hit.hasGround) return false;
+	elmos = hit.ground.distance(camera.pos);
+	return true;
+}
+
+// KT1 hot
+void System::Genesis(const DrawContext& ctx) {
+	if (!Prepare(ctx)) {
+		events.clear();
+		return;
+	}
+	// the zoom cut-offs follow the camera, also while the game is paused
+	const double ms = spring_gettime().toMilliSecsf();
+	float zoom = 0.0f;
+	if (!dressing.cuts.empty() && ms >= nextZoomMs && ZoomElmos(ctx, zoom)) {
+		nextZoomMs = ms + 1000.0 * config.dressing.zoom_every_s;   // DESIGN: milliseconds
+		ApplyZoom(dressing, zoom, dressingAlpha, out);
+	}
+	const int32_t step = ctx.facts.Step();
+	if (step != lastStep) {
+		lastStep = step;
+		const float now = Now(step);
+		ReadOptions(now);
+		const MarkWorld world = World();
+		for (const Core::Fx::Scorch& e : events)
+			OnScorch(scorch, config.scorch, e, config.criteria_deaths, step, now, world, out);
+		events.clear();
+		ExpireScorch(scorch, config.scorch, now, out);
+		FeedUnits(ctx);
+		if (Core::Rate::Every(config.tracks.state_every_s) > 0 && step % Core::Rate::Every(config.tracks.state_every_s) == 0)
+			SwitchEngineTracks(ctx);
+		ExpireTracks(tracks, now, out);
+		if (tracks.scale > 0.0f && decalsOn) FeedTracks(ctx, step, now);
+	}
+	engine.Run(out);
+}
+
+uint32_t System::Submit(const DecalRequest& request) {
+	if (!prepared) return 0;
+	DecalRequest r = request;
+	if (r.op == DecalOp::Create) r.handle = out.nextHandle++;
+	return engine.Apply(r) ? r.handle : 0;
+}
+
+bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
+	if (!prepared) return false;
+	const bool made = DeathMark(scorch, config.scorch, x, z, size, lifeS, alpha, Now(lastStep), World(), out);
+	engine.Run(out);
+	return made;
+}
+
+} // namespace FxDecals
+
+KT1_REGISTER_SYSTEM(FxDecals, 6300, FxDecals::System)   // DESIGN: run order, docs/engine/families/EFFECTS.spec.json
+
+} // namespace KT1
