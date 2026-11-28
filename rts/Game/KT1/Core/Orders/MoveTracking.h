@@ -11,6 +11,7 @@
 
 #include <cstdint>
 
+#include "GuardRules.h"      // Trig
 #include "OrdersState.h"
 
 namespace KT1::Core::Orders {
@@ -48,6 +49,7 @@ struct TrackParams {
 	bool schedule = true;
 	bool skipFarOrderFill = true;
 	bool skipFarRefill = true;
+	Trig trig;                       // set by the caller after MakeTrackParams (TiePoint reads cos and sin)
 };
 // Rate must be set (the host sets it before any system starts)
 TrackParams MakeTrackParams(const OrdersConfig& config);
@@ -118,7 +120,7 @@ void RedirectAim(float x, float z, float nx, float nz, bool exactGoal, const Tra
 bool RetryDroppedRedirect(const MoveTrack& m, bool away, bool noCommand, Step now, const TrackParams& p);
 
 // footprint probes (PTH-004 v3 R5)
-void BoxProbe(int32_t k, int32_t directions, float x, float z, float radius, float& px, float& pz);
+void BoxProbe(int32_t k, int32_t directions, float x, float z, float radius, const Trig& trig, float& px, float& pz);
 // |px - vx| < hx + vhx and the same on z
 bool FootprintsOverlap(float px, float pz, float hx, float hz, float vx, float vz, float vhx, float vhz);
 bool InYard(float x, float z, float vx, float vz, float vhx, float vhz);       // within the longer half side, either facing

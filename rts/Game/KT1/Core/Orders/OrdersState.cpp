@@ -130,8 +130,8 @@ DenseIndex::Slot State::Track(UnitId unit, int32_t defID) {
 
 void State::Forget(UnitId unit) {
 	turn.Remove(unit);
-	for (SortedIdList* list: {&moveUnits, &freshUnits, &shieldUnits, &waypointUnits, &selfDestructUnits, &reclaimUnits,
-	                          &ferryUnits})
+	// freshUnits keeps the unit until the next tracking pass: the Lua's fresh[u] stays, and brings that pass forward
+	for (SortedIdList* list: {&moveUnits, &shieldUnits, &waypointUnits, &selfDestructUnits, &reclaimUnits, &ferryUnits})
 		list->Erase(unit);
 	structures.Remove(unit);
 	units.RemoveUnit(unit);

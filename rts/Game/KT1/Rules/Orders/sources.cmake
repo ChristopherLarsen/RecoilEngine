@@ -9,6 +9,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersShared.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/OrdersTargetPick.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/DefFacts.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/FootprintProbes.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/Grids.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/GuardRules.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/MoveTracking.cpp"
@@ -17,5 +18,8 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/OrdersState.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/QueueHandling.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/QueueRules.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TrackRecord.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TrackStep.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TrackTrace.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TurnStep.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TurnTrace.cpp")
