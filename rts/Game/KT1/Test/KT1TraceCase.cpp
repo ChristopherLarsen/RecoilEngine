@@ -44,6 +44,7 @@ namespace {
 			static_cast<long long>(ms));
 		for (const std::string& s : r.skipped) std::printf("[TRACE] %s skipped column %s\n", id.c_str(), s.c_str());
 		for (const std::string& d : r.described) std::printf("[TRACE] %s diff %s\n", id.c_str(), d.c_str());
+		for (const std::string& e : r.expectedLines) std::printf("[TRACE] %s %s\n", id.c_str(), e.c_str());
 		t.CountCheck();
 		if (!r.error.empty()) t.Fail(r.error);
 		else if (r.compared == 0) t.Fail("the trace has nothing to compare");
