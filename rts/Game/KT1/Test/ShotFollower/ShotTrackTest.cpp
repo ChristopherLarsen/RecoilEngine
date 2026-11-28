@@ -1,0 +1,319 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Engine-free tests of the shot follower's steps (Lua-free D05): Draw/ShotFollower/ShotTrack, the ribbon and body
+// pools it writes into (Draw/FxCommon/FxShapes) and the projectile dot rules, at 30 and 10 steps per second.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/ShotFollower/PrjDot.h"
+#include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
+
+#include <cmath>
+#include <vector>
+
+using namespace KT1::ShotFollower;
+using KT1::Core::Rate;
+using KT1::Core::Fx::ShotEnd;
+using KT1::Core::Fx::ShotSample;
+using KT1::Core::Fx::WeaponFx;
+using KT1::Test::AllocationCount;
+
+namespace {
+bool Near(float a, float b, float eps = 0.01f) { return std::fabs(a - b) <= eps; }
+
+float Flat(void*, float, float) { return 0.0f; }
+bool Never(void*, int32_t) { return false; }
+bool OwnerThere(void*, int32_t, const Vec3&, float) { return true; }
+bool UnitThere(void* ctx, const Vec3&, float) { return *static_cast<bool*>(ctx); }
+
+PoolLayer Layer(const char* code, int count) {
+	PoolLayer l;
+	l.code = code;
+	l.births = {{0.0f, count}};
+	l.life[0] = l.life[1] = 1.0f;
+	l.size0[0] = l.size0[1] = 2.0f;
+	return l;
+}
+
+// recipe 0: a missile with a ribbon, puffs and a capsule; 1: a pooled look; 2: an energy shot with a hit and a stain
+FollowerConfig Config() {
+	FollowerConfig c;
+	ShotRecipe missile;
+	missile.name = "missile";
+	missile.priority = 1;
+	missile.missile = true;
+	missile.ribbon.on = true;
+	missile.ribbon.look = "smoke";
+	missile.ribbon.w0 = 1.0f;
+	missile.ribbon.w1 = 3.0f;
+	missile.ribbon.life = 0.4f;
+	missile.puffs.pool = "smoke";
+	missile.puffs.every_s = 0.2f;
+	missile.puffs.life = 0.6f;
+	missile.body.on = true;
+	missile.body.look = "capsule";
+	missile.body.length = 10.0f;
+	missile.glow_radius = 20.0f;
+	missile.glow_amount = 0.5f;
+	ShotRecipe bolt;
+	bolt.name = "bolt";
+	bolt.muzzle = {Layer("flash", 3)};
+	bolt.land = {Layer("dirt", 5)};
+	bolt.unit_hit = {Layer("hit", 2)};
+	bolt.fragments = {Layer("frag", 4)};
+	ShotRecipe energy;
+	energy.name = "energy";
+	energy.family = true;
+	energy.impact.on = true;
+	energy.impact.implode = true;
+	energy.impact.implosion.count = 6;
+	energy.impact.implosion.radius = 10.0f;
+	energy.impact.implosion.life = 0.3f;
+	energy.impact.release.count = 4;
+	energy.impact.release.life = 0.5f;
+	energy.impact.release.speed = 20.0f;
+	energy.impact.waves.count = 2;
+	energy.impact.waves.life = 0.5f;
+	energy.impact.stain_size = 12.0f;
+	energy.impact.stain_life = 5.0f;
+	c.recipes = {missile, bolt, energy};
+	c.track.scan_max = 512;
+	c.track.stains_max = 2;
+	return c;
+}
+
+struct Rig {
+	FollowerConfig config = Config();
+	KT1::FxDraw::RosterConfig roster;
+	FollowerState state;
+	std::vector<WeaponFx> weapons = std::vector<WeaponFx>(3);
+	std::vector<const WeaponFx*> weaponPointers;
+	std::vector<ShotSample> samples;
+	std::vector<ShotIn> shots;
+	bool unit = false;
+	FollowWorld world;
+	int step = 0;
+	Plan::Setting setting = Plan::Setting::Full;
+	float scale = 1.0f;
+
+	explicit Rig(int sps) {
+		Rate::SetStepsPerSecond(sps);
+		for (size_t i = 0; i < weapons.size(); ++i) {
+			weapons[i].look = static_cast<KT1::Core::Fx::RosterKey>(i);
+			weaponPointers.push_back(&weapons[i]);
+		}
+		world = {&unit, &Flat, &Never, &OwnerThere, &UnitThere};
+		samples.reserve(512);
+		shots.reserve(512);
+		InitFollower(state, config, 1024);
+	}
+	FollowIn In() {
+		FollowIn in{config, roster};
+		in.step = step;
+		in.simNow = static_cast<float>(step) * Rate::StepSeconds();
+		in.scale = scale;
+		in.setting = setting;
+		in.camera = {0.0f, 500.0f, 0.0f};
+		in.forward = {0.0f, -1.0f, 0.0f};
+		return in;
+	}
+	// a level shot of weapon `def` flying along x at 300 elmos per second, 100 up
+	ShotSample& Shot(int32_t def) {
+		ShotSample m;
+		m.weaponDef = def;
+		m.owner = 7;
+		m.ownerAllyTeam = 0;
+		m.pos = {0.0f, 100.0f, 0.0f};
+		m.vel = {300.0f * Rate::StepSeconds(), 0.0f, 0.0f};
+		samples.push_back(m);
+		return samples.back();
+	}
+	// one step with the first `n` samples (ids 1..n), which then move on
+	void Step(int n = -1) {
+		if (n < 0) n = static_cast<int>(samples.size());
+		shots.clear();
+		for (int i = 0; i < n; ++i) shots.push_back({i + 1, &samples[i]});
+		FollowStep(state, In(), shots, weaponPointers, world);
+		for (int i = 0; i < n; ++i) samples[i].pos.x += samples[i].vel.x;
+		++step;
+	}
+	void End(int32_t projectile) {
+		ShotEnd end;
+		end.projectile = projectile;
+		end.owner = 7;
+		EndShot(state, In(), end, world);
+	}
+	NamedRibbons* Ribbons(const char* look) {
+		for (NamedRibbons& n : state.ribbons)
+			if (n.look == look) return &n;
+		return nullptr;
+	}
+	KT1::FxDraw::ParticlePool* Layers(const char* code) {
+		for (LayerPool& p : state.layers)
+			if (p.code == code) return &p.pool;
+		return nullptr;
+	}
+};
+} // namespace
+
+KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past their size") {
+	using namespace KT1::FxDraw;
+	RibbonPool pool;
+	RibbonPoolConfig config;
+	config.max = 3;
+	InitRibbons(pool, config);
+	for (int i = 0; i < 5; ++i)
+		AddSegment(pool, {{static_cast<float>(i), 0, 0}, 1.0f}, {{0, 0, 0}, 2.0f}, {1.0f, 2.0f, 0.5f, {}}, 4.0f);
+	KT1_CHECK_EQ(pool.used, 3);
+	KT1_CHECK_EQ(pool.next, 2);
+	KT1_CHECK(pool.slots[0].p0t[0] == 3.0f && pool.slots[1].p0t[0] == 4.0f && pool.slots[2].p0t[0] == 2.0f);
+	KT1_CHECK(Near(pool.lastEnd, 2.5f) && pool.dirtyLo == 0 && pool.dirtyHi == 3);
+	ClearRibbons(pool);
+	KT1_CHECK(pool.used == 0 && pool.next == 0 && pool.lastEnd == 0.0f);
+	InstanceList<BodyInstance> bodies;
+	InitBodies(bodies, 1);
+	KT1_CHECK(AddBody(bodies, {}));
+	KT1_CHECK(!AddBody(bodies, {}));
+}
+
+KT1_CASE("SHOTT-PRJDOT", "projectile dots as prjdot.lua") {
+	PrjDotConfig c;
+	KT1_CHECK(!PrjDotOn(c, 139.0f) && PrjDotOn(c, 140.0f));
+	const float camera[3] = {0.0f, 800.0f, 0.0f}, focus[3] = {0.0f, 0.0f, 600.0f};
+	KT1_CHECK(Near(PrjDotZoom(c, camera, focus), 125.0f));
+	float out[4];
+	const float team[3] = {0.1f, 0.2f, 0.3f};
+	PrjDotColour(c, team, out);
+	KT1_CHECK(Near(out[0], 1.0f) && Near(out[1], 0.85f));
+	c.force_yellow = false;
+	PrjDotColour(c, team, out);
+	KT1_CHECK(Near(out[0], 0.1f) && Near(out[3], 1.0f));
+	c.weapons = {{"nuke", 6.0f, "star"}};
+	c.icons = {{"star", 2}};
+	KT1_CHECK(Near(PrjDotPixels(c, -1.0f, "gun"), 2.0f) && Near(PrjDotPixels(c, 2.0f, "nuke"), 12.0f));
+	KT1_CHECK(Near(PrjIconPixels(c, 0.5f), 8.0f));
+	KT1_CHECK(PrjDotIconOf(c, "nuke") != nullptr && PrjDotIconOf(c, "gun") == nullptr);
+	c.icons_on = false;
+	KT1_CHECK(PrjDotIconOf(c, "nuke") == nullptr);
+	KT1_CHECK(Near(PrjDotGlow(c, 0.0f), 0.11f) && Near(PrjDotGlow(c, 0.625f), 0.2f));
+	c.glow_on = false;
+	KT1_CHECK(PrjDotGlow(c, 1.0f) == 0.0f);
+}
+
+KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, puffs, a body and a glow") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Shot(0);
+	const int steps = testCase.StepsPerSecond();     // one second
+	for (int i = 0; i < steps; ++i) rig.Step();
+	const NamedRibbons* smoke = rig.Ribbons("smoke");
+	KT1_CHECK(smoke != nullptr && smoke->core.used > 0);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.segments), smoke->core.used);
+	for (int i = 1; i < smoke->core.used; ++i) KT1_CHECK(smoke->core.slots[i].p0t[0] == smoke->core.slots[i - 1].p1t[0]);
+	KT1_CHECK(smoke->core.slots[0].p0t[0] == 0.0f);
+	KT1_CHECK_EQ(smoke->head.used, 1);
+	KT1_CHECK(Near(static_cast<float>(rig.state.stats.puffs), 5.0f, 1.0f));     // one every 0.2 s
+	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 1);
+	KT1_CHECK(Near(rig.state.bodies[0].items[0].posLen[3], 10.0f));
+	KT1_CHECK_EQ(static_cast<int>(rig.state.glows.size()), 1);
+	// gone: the closing stretch reaches one step on
+	const int used = smoke->core.used;
+	const float last = rig.samples[0].pos.x - rig.samples[0].vel.x;
+	rig.End(1);
+	KT1_CHECK_EQ(smoke->core.used, used + 1);
+	KT1_CHECK(Near(smoke->core.slots[used].p1t[0], last + rig.samples[0].vel.x));
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts anew when it returns") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotSample& m = rig.Shot(0);
+	m.ownerAllyTeam = 1;
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.fogged), 1);
+	m.seen = 1u;     // ally team 0 sees it
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	m.seen = 0u;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-GONE", "a shot absent from a step is kept for its end one step, then dropped") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Shot(0);
+	rig.Shot(0);
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 2);
+	rig.Step(0);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 2);
+	KT1_CHECK_EQ(rig.state.bodies[0].items.size() <= 2, true);
+	rig.End(1);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	rig.Step(0);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-CAP", "over the caps the nearest shots keep their ribbons; effects off draws bodies only") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.config.plan.caps[1].ribbons = 2;
+	for (int i = 0; i < 4; ++i) rig.Shot(0).pos.z = static_cast<float>(300 * i);
+	rig.Step();
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.ribbons), 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.capped), 2);
+	KT1_CHECK_EQ(rig.Ribbons("smoke")->head.used, 2);
+	rig.scale = 0.0f;
+	rig.state.bodies[0].items.clear();
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	KT1_CHECK_EQ(rig.Ribbons("smoke")->head.used, 0);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 4);
+}
+
+KT1_RATE_CASE("SHOTT-LAYERS", "a pooled look makes its muzzle once and its impact by what is at the end point") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+	rig.Step();
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("flash")->added), 6);
+	rig.End(1);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("dirt")->added), 5);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 0);
+	rig.unit = true;
+	rig.End(2);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("hit")->added), 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 4);
+}
+
+KT1_RATE_CASE("SHOTT-IMPACT", "an energy hit implodes, releases and stains; at most stains_max stains live") {
+	Rig rig(testCase.StepsPerSecond());
+	for (int i = 0; i < 3; ++i) rig.Shot(2).pos.y = 5.0f;
+	rig.world.groundHeight = [](void*, float, float) { return 1.0f; };
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.puffs[1].added), 10);     // 6 falling in, 4 released
+	KT1_CHECK_EQ(static_cast<int>(rig.state.puffs[2].added), 3);      // the release ring and 2 waves
+	rig.End(2);
+	rig.End(3);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.impacts), 3);
+	const float now = rig.In().simNow;
+	int live = 0;
+	for (const Stain& s : rig.state.stains) live += s.until > now ? 1 : 0;
+	KT1_CHECK_EQ(live, 2);
+	ExpireStains(rig.state, now);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stains.size()), 2);
+	ExpireStains(rig.state, now + 10.0f);
+	KT1_CHECK(rig.state.stains.empty());
+}
+
+KT1_RATE_CASE("SHOTT-STEADY", "steady steps allocate nothing") {
+	Rig rig(testCase.StepsPerSecond());
+	for (int i = 0; i < 100; ++i) rig.Shot(i % 3).pos.z = static_cast<float>(10 * i);
+	for (int i = 0; i < 3; ++i) rig.Step();
+	const long long before = AllocationCount();
+	for (int i = 0; i < 20; ++i) rig.Step();
+	rig.End(1);
+	rig.Step(50);
+	rig.Step(50);
+	KT1_CHECK_EQ(AllocationCount(), before);
+}

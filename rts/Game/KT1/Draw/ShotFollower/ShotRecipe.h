@@ -261,6 +261,7 @@ struct ImpactPart {                   // an energy family's own impact
 	bool on = false;                  // DATA
 	bool implode = false;             // DATA
 	bool pulse = false;               // DATA
+	Burst implosion;                  // the matter falling in, when implode
 	Burst shrink, release, waves;
 	float stain_size = 0.0f;          // DATA: 0: no stain
 	float stain_life = 0.0f;          // DATA
@@ -268,6 +269,7 @@ struct ImpactPart {                   // an energy family's own impact
 		s.Field("on", on);
 		s.Field("implode", implode);
 		s.Field("pulse", pulse);
+		s.Object("implosion", [&](auto& o) { implosion.Describe(o); });
 		s.Object("shrink", [&](auto& o) { shrink.Describe(o); });
 		s.Object("release", [&](auto& o) { release.Describe(o); });
 		s.Object("waves", [&](auto& o) { waves.Describe(o); });

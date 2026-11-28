@@ -1,0 +1,68 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 ShotFollower: what the follower's files share (ShotTrack.cpp: the step; ShotTrackEmit.cpp: puffs, pooled layers and
+// energy families; ShotTrackEnd.cpp: a shot that is gone). Not for others.
+
+#ifndef KT1_SHOT_TRACK_PARTS_H
+#define KT1_SHOT_TRACK_PARTS_H
+
+#include <string_view>
+
+#include "Game/KT1/Draw/FxCommon/FxRandom.h"
+#include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
+
+namespace KT1::ShotFollower::Parts {
+
+using Slot = Core::DenseIndex::Slot;
+
+// flag bits of the follower's own, above the header's TrackFlag range
+constexpr uint16_t SEEN = 1u << 15;       // among this step's shots
+constexpr uint16_t GONE = 1u << 14;       // absent from them: kept one step for its ShotEnd
+constexpr uint16_t CROSSED = 1u << 13;    // went from above the water to under it since the last step
+
+constexpr float TAU = 6.28318530717958647692f;     // DESIGN: a full turn
+
+enum PuffPool : int { SMOKE = 0, GLOW = 1, BUBBLE = 2, NO_PUFF = -1 };
+
+// the random streams of one shot in one step
+enum Salt : uint32_t { SALT_PUFF = 1, SALT_PATH = 2, SALT_ENTER = 3, SALT_MUZZLE = 4, SALT_HIT = 5, SALT_FRAGMENT = 6 };
+
+inline Vec3 Add(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Vec3 Sub(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Vec3 Mul(const Vec3& a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+float Length(const Vec3& a);
+// one seed per shot and kind of emission
+inline uint32_t SeedOf(int32_t projectile, Salt salt) { return static_cast<uint32_t>(projectile) * 8u + salt; }
+inline KT1::FxDraw::Rgba ColourOf(const float (&c)[4]) { return {c[0], c[1], c[2], c[3]}; }
+
+// what one step's work reads
+struct Ctx {
+	FollowerState& s;
+	const FollowIn& in;
+	const Plan::CapsRow* caps;
+	Plan::Mode mode;
+};
+Ctx MakeCtx(FollowerState& s, const FollowIn& in);
+
+int PuffIndex(std::string_view name);                       // smoke, glow, bubble; NO_PUFF
+KT1::FxDraw::ParticlePool* PuffPoolOf(FollowerState& s, std::string_view name);
+KT1::FxDraw::ParticlePool* LayerPoolOf(FollowerState& s, std::string_view code);
+NamedRibbons* RibbonsOf(FollowerState& s, std::string_view look);
+
+// ShotTrackEmit.cpp
+// one puff of a stream at `pos`; `vel` is the shot's, elmos per step; lifeK scales its life
+void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, KT1::FxDraw::Random& random);
+void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r);
+void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r);
+// a pooled look's muzzle or impact layers, along `dir`
+void EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed);
+void FamilyStep(Ctx& c, Slot slot, const ShotRecipe& r);
+
+// ShotTrack.cpp
+float Waver(const RibbonPart& r, float now);
+// the stretch from the shot's last ribbon point to `to`, the core and (when allowed) the dash and thread
+void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras, bool head);
+void RemoveTrack(FollowerState& s, int32_t projectile);
+
+} // namespace KT1::ShotFollower::Parts
+
+#endif

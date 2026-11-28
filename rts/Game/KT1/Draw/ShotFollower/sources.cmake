@@ -4,4 +4,6 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/PrjDot.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ShotFollowerApi.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ShotTrack.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/ShotTrackEmit.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/ShotTrackEnd.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/ShotFollower/ShotFollowerCore.cpp")
