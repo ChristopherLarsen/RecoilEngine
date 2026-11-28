@@ -109,9 +109,9 @@ struct GroundLookConfig {
 	float fill_up = 0.0f;                                       // REQ RND-006 v1 R12: no light flattening
 	float key_down = 0.0f;                                      // REQ RND-006 v1 R12: no light flattening
 	float close_from = 450.0f;                                  // DESIGN (owner 2026-11-07): full close-zoom dimming at and below
-	float near_dim = 0.35f;                                     // DESIGN (owner 2026-11-07): key light lowered by this when close
+	float near_dim = 0.0f;                                      // DESIGN: as the Lua behaved. Its 0.35 (owner 2026-11-07) never ran
 	float apply_step = 0.01f;                                   // DESIGN: written again only after a factor moved this far
-	float splat_default[4] = {0.4f, 0.4f, 0.4f, 0.4f};          // PLACEHOLDER: the generator's detail strengths when the map gives none
+	float splat_default[4] = {0.4f, 0.4f, 0.4f, 0.4f};          // PLACEHOLDER: the detail strengths written, as the Lua wrote them
 	template<class S> void Describe(S& s) {
 		s.Field("setting", setting);
 		s.Field("near_height", near_height);
