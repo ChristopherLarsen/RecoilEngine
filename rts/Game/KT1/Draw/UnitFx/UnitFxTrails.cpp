@@ -42,7 +42,7 @@ void Contact(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const V
 	if (size == SizeBucket::L || size == SizeBucket::X) Dust(s, f, e.book->footRing, at, mul, biomeRgb);
 }
 
-// many legs: every second contact
+// DESIGN: many legs: every second contact (U.FootThin)
 bool FootThin(const UnitFxConfig& c, int32_t legs, int32_t step) { return legs < c.foot_thin_legs || step % 2 == 0; }
 
 } // namespace

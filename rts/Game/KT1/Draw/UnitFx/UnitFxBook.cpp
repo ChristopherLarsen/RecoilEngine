@@ -96,7 +96,7 @@ Book MakeBook(const UnitFxConfig& c) {
 	Take(c, "foot.silt", book.footSilt, missing);
 	Take(c, "tree_fire", book.treeFire, missing);
 	Take(c, "tree_smoulder", book.treeSmoulder, missing);
-	Take(c, "trail.piece", book.pieceTrail, missing, 2);     // the smoke, then the spark
+	Take(c, "trail.piece", book.pieceTrail, missing, 2);     // DESIGN: two parts, the smoke then the spark
 	Take(c, "trail.wreck", book.wreckTrail, missing);
 	Take(c, "trail.contrail", book.contrail, missing);
 	Take(c, "teleport.arrive_spark", book.arriveSpark, missing);

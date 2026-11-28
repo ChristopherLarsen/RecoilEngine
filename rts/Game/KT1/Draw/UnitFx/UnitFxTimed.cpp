@@ -34,6 +34,7 @@ void Trail(UnitFxState& s, const Frame& f, const Env& e, const Falling& fall, co
 	for (const Part& p : e.book->crashTrail.parts) {
 		if (tick % p.every != 0 || detail == DetailBand::None || (detail == DetailBand::Half && p.secondary)) continue;
 		if (!Admit(e, Priority::State)) continue;
+		// DESIGN: the step doubled keeps the two pools' seeds apart
 		Reseed(s, Seed::Falling, fall.unit, f.time.step * 2 + static_cast<int32_t>(p.pool));
 		EmitPart(s, f, p, u.pos, PartColour(f, u.faction, p), u.size);
 		Count(e, &Counters::trail);

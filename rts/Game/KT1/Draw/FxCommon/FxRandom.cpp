@@ -12,6 +12,7 @@ namespace {
 constexpr uint64_t MULTIPLIER = 16807;        // DESIGN: the minimal standard generator, as the Lua effects use it
 constexpr uint64_t MODULUS = 2147483647;      // DESIGN: its modulus, 2^31 - 1
 constexpr uint64_t MIX = 2654435761u;         // DESIGN: spreads two or three numbers over the seed
+constexpr int HALF = 32;                      // DESIGN: folds the high half of a mixed word into the low one
 }
 
 void Random::Seed(uint32_t seed) {
@@ -21,9 +22,9 @@ void Random::Seed(uint32_t seed) {
 
 void Random::SeedFrom(uint32_t a, uint32_t b, uint32_t c) {
 	uint64_t h = (static_cast<uint64_t>(a) + 1) * MIX;
-	h = ((h ^ (h >> 32)) + b + 1) * MIX;
-	h = ((h ^ (h >> 32)) + c + 1) * MIX;
-	Seed(static_cast<uint32_t>(h ^ (h >> 32)));
+	h = ((h ^ (h >> HALF)) + b + 1) * MIX;
+	h = ((h ^ (h >> HALF)) + c + 1) * MIX;
+	Seed(static_cast<uint32_t>(h ^ (h >> HALF)));
 	Unit();     // near seeds give near first numbers: step on
 	Unit();
 }
