@@ -65,10 +65,10 @@ bool EnginePort::Valid(UnitId unit) { return U(unit) != nullptr; }
 
 bool EnginePort::Position(UnitId unit, float& x, float& z) {
 	const CUnit* u = U(unit);
-	if (u == nullptr || u->isDead) return false;
-	x = u->pos.x;
+	if (u == nullptr) return false;
+	x = u->pos.x;     // as Spring.GetUnitPosition: a dying unit still has its place, and its task runs on from there
 	z = u->pos.z;
-	return true;
+	return !u->isDead;
 }
 
 const CO::DefFacts& EnginePort::Facts(UnitId unit) {
