@@ -33,7 +33,8 @@ using Core::SimHost::EventType;
 namespace Cue = Core::Cues;
 
 constexpr float RANGE_SLACK = 24.0f;   // DESIGN: elmos beyond build distance plus target radius still at work (fx_build_logic.lua)
-constexpr float CHECK_GRID = 8.0f;     // DESIGN: check keys per elmo (snd_events answers with the same grid)
+constexpr float CHECK_GRID = 256.0f;   // DESIGN: check keys per elmo (snd_events answers with the same grid): fine enough that two
+                                       // impacts of one step do not share a key and pair crosswise
 
 int CheckKeyOf(float v) { return static_cast<int>(std::floor(v * CHECK_GRID)); }
 
@@ -129,7 +130,7 @@ void CueSim::Step(const SimContext& c) {
 	moves.clear();
 	Moves(c.frame);
 	// DESIGN: not at step 0, where the start gadgets are still giving the first orders (as snd_events)
-	if (c.frame > 0 && c.frame % params.buildCheckSteps == 0) Loops();
+	loopsDue = c.frame > 0 && c.frame % params.buildCheckSteps == 0;
 }
 
 void CueSim::Track(const SimContext& c) {
@@ -170,6 +171,8 @@ void CueSim::FlushMoves() {   // KT1 hot
 		Trigger(m.moving ? "move_start" : "move_stop", m.subject, ClassOf(u->unitDef), {});
 	}
 	moves.clear();
+	if (loopsDue) Loops();             // after the other gadgets' GameFrame, as the gadget read them
+	loopsDue = false;
 }
 
 void CueSim::Loops() {   // KT1 hot
