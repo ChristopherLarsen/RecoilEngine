@@ -364,7 +364,7 @@ class IntelLos : public Rule {
 public:
 	IntelLos() : Rule(Info()) {}
 	static RuleInfo Info() {
-		RuleInfo i{"IntelLos", 1, true, "LuaRules/Gadgets/int_coverage.lua (F.OnState's LOS calls for the kt1_intel events)", false};
+		RuleInfo i{"IntelLos", 1, true, "LuaRules/Gadgets/int_coverage.lua (F.OnState's LOS calls for the kt1_intel events)", true};   // default on (proof complete 2026-11-28)
 		i.checkSafe = true;
 		return i;
 	}
