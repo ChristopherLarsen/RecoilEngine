@@ -90,10 +90,10 @@ public:
 
 	bool Valid(UnitId u) override { return bodies.count(u) != 0; }
 	bool Position(UnitId u, float& x, float& z) override {
-		if (!Valid(u) || !At(u).alive) return false;
+		if (!Valid(u)) return false;
 		x = At(u).x;
 		z = At(u).z;
-		return true;
+		return At(u).alive;   // false: dying, its place still given
 	}
 	const Ord::DefFacts& Facts(UnitId u) override { return At(u).def; }
 	int32_t AllyOf(UnitId u) override { return At(u).ally; }

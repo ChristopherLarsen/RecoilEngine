@@ -200,8 +200,8 @@ bool RecordPort::Position(UnitId unit, float& x, float& z) {
 	const bool ok = inner.Position(unit, x, z);
 	if (New(Ask(Q::Position, unit))) {
 		PutBool(*row, ok);
-		row->Put(ok ? x : 0.0f);   // DESIGN: no place for a unit that is gone
-		row->Put(ok ? z : 0.0f);
+		row->Put(x);   // a dying unit's place too; of a unit that is gone, what the caller passed (0)
+		row->Put(z);
 	}
 	return ok;
 }
@@ -377,10 +377,11 @@ bool ReplayPort::Valid(UnitId unit) {
 bool ReplayPort::Position(UnitId unit, float& x, float& z) {
 	bool found = false;
 	ByteReader r = Find(Ask(Q::Position, unit), found);
-	if (!found || !GetBool(r)) return false;
+	if (!found) return false;
+	const bool alive = GetBool(r);
 	x = r.Get<float>();
 	z = r.Get<float>();
-	return true;
+	return alive;
 }
 
 const Orders::DefFacts& ReplayPort::Facts(UnitId unit) {
@@ -520,7 +521,9 @@ bool ReplayPort::SetMaxSpeed(UnitId unit, float speed) {   // KT1 lint: allow di
 }
 
 void ReplayPort::ShowMode(UnitId unit, Mode mode, UnitId target) {
-	focus[unit] = mode == Mode::Fight ? target : Orders::NO_UNIT;
+	const auto own = at.find(Ask(Q::Position, unit));   // a dying unit keeps no focus: targeting has dropped it
+	const bool dying = own != at.end() && data[own->second] == 0;
+	focus[unit] = (mode == Mode::Fight && !dying) ? target : Orders::NO_UNIT;
 }
 
 UnitId ReplayPort::FocusOf(UnitId unit) const {
