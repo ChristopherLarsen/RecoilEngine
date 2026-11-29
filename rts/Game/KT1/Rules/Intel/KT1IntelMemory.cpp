@@ -7,8 +7,8 @@
 // Phase:      none of its own: int_coverage calls it at its own places in its frame, so the order of changes is the Lua's.
 //             What an army sees (a swept record's place) and the ghost and LOS calls stay in int_coverage
 // State:      per army its records, markers and watched structures (Core/Intel/IntelMemoryCore.h); saved with the game
-// Check:      the same calls beside the Lua's; int_coverage compares List and Marks with its own tables. It writes only its
-//             own state in every mode: no engine write, no order, no event
+// Check:      the same calls beside the Lua's; once a second int_coverage has Report give the army's state to Host/Check and
+//             answers it from its own tables. It writes only its own state in every mode: no engine write, no order, no event
 // Lua:        Spring.KT1.IntelMemory, synced callers only (below). The engine never calls Lua
 // Doc:        game-build docs/engine/rules/intel-memory.md
 
@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Intel/IntelMemoryCore.h"
+#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 
@@ -69,6 +70,7 @@ public:
 	// Union(a, b) -> { u, dead, ... }                          Expire(frame, fade) -> { a, u, ... }
 	// Version(a) -> records, markers
 	// List(a) -> { [u] = { x, z, defID, dead, team, health, maxHealth } } or nil     Marks(a) -> { [u] = { x, z, f } } or nil
+	// Report(a)                  check mode: army a's records and markers to Host/Check ("IntelMemory", <what>, a, u)
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "OnChange", LOnChange);
 		LuaPushRawNamedCFunc(L, "Watch", LWatch);
@@ -83,6 +85,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Version", LVersion);
 		LuaPushRawNamedCFunc(L, "List", LList);
 		LuaPushRawNamedCFunc(L, "Marks", LMarks);
+		LuaPushRawNamedCFunc(L, "Report", LReport);
 	}
 
 private:
@@ -153,6 +156,7 @@ private:
 		const std::vector<int>& g = r->Group(L, 2);   // DESIGN: Lua argument places and values per entry
 		r->swept.clear();
 		r->memory.Sweep(a, g, luaL_checkint(L, 3), luaL_checkint(L, 4), lua_toboolean(L, 5), r->units, r->swept);
+		if (r->swept.empty()) return 0;         // most calls: no table made
 		lua_createtable(L, static_cast<int>(r->swept.size()) * 4, 0);   // DESIGN: four values a candidate
 		int n = 0;
 		for (const Mem::Candidate& c : r->swept) {
@@ -184,6 +188,7 @@ private:
 		if (r == nullptr) return 0;
 		r->copied.clear();
 		r->memory.Union(luaL_checkint(L, 1), luaL_checkint(L, 2), r->copied);
+		if (r->copied.empty()) return 0;
 		lua_createtable(L, static_cast<int>(r->copied.size()) * 2, 0);
 		int n = 0;
 		for (const Mem::Copied& c : r->copied) {
@@ -198,6 +203,7 @@ private:
 		if (r == nullptr) return 0;
 		r->expired.clear();
 		r->memory.Expire(luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->expired);
+		if (r->expired.empty()) return 0;
 		lua_createtable(L, static_cast<int>(r->expired.size()) * 2, 0);
 		int n = 0;
 		for (const Mem::Expired& e : r->expired) {
@@ -252,6 +258,36 @@ private:
 			lua_rawseti(L, -2, u);
 		}
 		return 1;
+	}
+
+	static void Answer(const char* what, int a, int u, float v) { Check::Native("IntelMemory", what, a, u, 0, v); }
+
+	// absent values (no snapshot) answer -1, as int_coverage does
+	static int LReport(lua_State* L) {
+		IntelMemory* r = Self(L);
+		if (r == nullptr || r->SwitchMode() != Mode::Check) return 0;
+		const int a = luaL_checkint(L, 1);
+		const auto* records = r->memory.Records(a);
+		const auto* marks = r->memory.Marks(a);
+		Answer("records", a, 0, records == nullptr ? 0.0f : static_cast<float>(records->size()));
+		Answer("marks", a, 0, marks == nullptr ? 0.0f : static_cast<float>(marks->size()));
+		if (records != nullptr)
+			for (const auto& [u, m] : *records) {
+				Answer("x", a, u, m.x);
+				Answer("z", a, u, m.z);
+				Answer("def", a, u, static_cast<float>(m.def));
+				Answer("dead", a, u, m.dead ? 1.0f : 0.0f);
+				Answer("team", a, u, m.snapshot ? static_cast<float>(m.team) : -1.0f);
+				Answer("health", a, u, m.snapshot ? m.health : -1.0f);
+				Answer("maxhealth", a, u, m.snapshot ? m.maxHealth : -1.0f);
+			}
+		if (marks != nullptr)
+			for (const auto& [u, m] : *marks) {
+				Answer("mark_x", a, u, m.x);
+				Answer("mark_z", a, u, m.z);
+				Answer("mark_f", a, u, static_cast<float>(m.frame));
+			}
+		return 0;
 	}
 
 	Mem::Memory memory;
