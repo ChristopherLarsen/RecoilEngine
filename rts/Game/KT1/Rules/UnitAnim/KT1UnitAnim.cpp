@@ -601,8 +601,8 @@ private:
 		Unit* U = r->Get(luaL_checkint(L, 1));
 		const int n = luaL_checkint(L, 2);
 		if (U == nullptr || n < 1 || n > (int)U->W.size()) return 0;
+		r->WakeUnit(*U);   // anim.lua wraps AimWeapon: the wake (and its tick) runs before aim.lua records the aim
 		U->W[n - 1].aimFrame = gs->frameNum;
-		r->WakeUnit(*U);
 		return 0;
 	}
 	// pm/aim.lua w.cstart: set in BlockShot (the charge starts), cleared in FireWeapon; the glow and the idle test read it
