@@ -18,6 +18,7 @@
 
 #include "EconomyBridge.h"
 #include "EconomySystem.h"
+#include "Game/KT1/Core/Economy/EconomySave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -28,8 +29,9 @@ namespace {
 
 class EconomyRule : public Rule {
 public:
-	// not synced state of its own to others; on by default (no), honours the check-mode contract (yes)
-	EconomyRule() : Rule({Economy::NAME, 1, true, "game_eco (settlement)", false, true}) {}
+	// not synced state of its own to others; on by default (no), honours the check-mode contract (yes); shows no fakes;
+	// saves its state in a saved game (LUA-FREE H06)
+	EconomyRule() : Rule({Economy::NAME, 1, true, "game_eco (settlement)", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -42,6 +44,12 @@ public:
 	}
 
 	void PushLua(lua_State* L) override { Economy::PushEconomyBridge(L); }
+
+	uint32_t SaveVersion() const override { return Core::Economy::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return system && version == Core::Economy::SAVE_VERSION && system->Load(in);
+	}
 
 	Economy::System* State() { return system.get(); }
 

@@ -13,6 +13,8 @@
 #include "Game/KT1/Core/Common/SortedIdList.h"
 #include "Game/KT1/Core/Economy/Upkeep.h"
 
+namespace KT1::Core::Registry { class Writer; class Reader; }   // Core/Registry/SaveChunks.h (LUA-FREE H06)
+
 namespace KT1::Core::Economy {
 
 // what a unit def says, read once
@@ -85,6 +87,8 @@ public:
 	bool Valid(UnitId unit) const { return unit >= 0 && static_cast<size_t>(unit) < units.size(); }
 	UnitEconomy& At(UnitId unit) { return units[static_cast<size_t>(unit)]; }
 	const UnitEconomy& At(UnitId unit) const { return units[static_cast<size_t>(unit)]; }
+	void Save(Registry::Writer& out) const;          // a saved game (EconomySave.cpp)
+	bool Load(Registry::Reader& in);
 
 private:
 	std::vector<UnitEconomy> units;

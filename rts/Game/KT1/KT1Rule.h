@@ -31,6 +31,8 @@
 #include <string>
 #include <string_view>
 
+#include "Core/Registry/Persist.h"
+#include "Core/Registry/SaveChunks.h"
 #include "Core/Registry/Switch.h"
 #include "Data/Check.h"
 #include "Data/Report.h"
@@ -49,6 +51,8 @@ namespace KT1 {
 		bool checkSafe = false;
 		// the sim host shows this system intel's fake units too (Host/Fakes.h); false: it sees real units only, as Lua gadgets do
 		bool seesFakes = false;
+		// what a saved game needs from it (Core/Registry/Persist.h): Unknown blocks a load while the rule runs (LUA-FREE H06)
+		Core::Registry::Persist persist = Core::Registry::Persist::Unknown;
 	};
 
 	class Rule {
@@ -83,6 +87,11 @@ namespace KT1 {
 		virtual void GameFrame(int frame) {}
 		virtual void DrawWorld() {}
 		virtual void PushLua(lua_State* L) {}
+		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on
+		// load. Load gets the version the save wrote and returns false to refuse it; it must read every byte Save wrote.
+		virtual uint32_t SaveVersion() const { return 1; }
+		virtual void Save(Core::Registry::Writer& out) const {}
+		virtual bool Load(Core::Registry::Reader& in, uint32_t version) { return false; }
 
 	private:
 		friend class Registry;

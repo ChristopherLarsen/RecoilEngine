@@ -17,6 +17,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+
 namespace KT1::Core::SimHost {
 
 // What each type fills in Event (unlisted fields are -1 or 0).
@@ -141,6 +143,55 @@ public:
 	}
 
 	size_t Held(EventType t) const { return lists[static_cast<size_t>(t)].size(); }
+	size_t HeldAll() const { size_t n = 0; for (const auto& l : lists) n += l.size(); return n; }
+
+	// A saved game (LUA-FREE H06): the events not every reader has taken, each reader's position and the next sequence
+	// number. The readers are registered again by the systems' Start, in the same order and with the same masks, before
+	// Load: another reader set is refused.
+	void Save(Registry::Writer& w) const {
+		w.U32(static_cast<uint32_t>(readers.size()));
+		for (const Reader& r : readers) {
+			w.U32(r.mask);
+			for (const size_t n : r.next) w.U32(static_cast<uint32_t>(n));
+		}
+		w.U32(static_cast<uint32_t>(nextSeq));
+		w.U32(static_cast<uint32_t>(nextSeq >> 32));
+		for (const auto& l : lists) {
+			w.U32(static_cast<uint32_t>(l.size()));
+			for (const Event& e : l) {
+				w.U32(static_cast<uint32_t>(e.seq)); w.U32(static_cast<uint32_t>(e.seq >> 32));
+				w.I32(e.id); w.I32(e.def); w.I32(e.team); w.I32(e.other); w.I32(e.arg); w.I32(e.arg2); w.F32(e.value);
+				for (const float p : e.pos) w.F32(p);
+				w.U8(static_cast<uint8_t>(e.type)); w.U8(e.flags);
+			}
+		}
+	}
+	bool Load(Registry::Reader& r) {
+		if (r.U32() != readers.size() || !r.Ok()) return false;
+		for (Reader& rd : readers) {
+			if (r.U32() != rd.mask) return false;
+			for (size_t& n : rd.next) n = r.U32();
+		}
+		nextSeq = r.U32();
+		nextSeq |= static_cast<uint64_t>(r.U32()) << 32;
+		for (size_t t = 0; t < EVENT_TYPES; ++t) {
+			const uint32_t n = r.U32();
+			if (!r.Ok() || n > (1u << 24)) return false;   // DESIGN: far above a step's events, so a corrupt count is refused
+			auto& l = lists[t];
+			l.assign(n, Event{});
+			for (Event& e : l) {
+				e.seq = r.U32(); e.seq |= static_cast<uint64_t>(r.U32()) << 32;
+				e.id = r.I32(); e.def = r.I32(); e.team = r.I32(); e.other = r.I32(); e.arg = r.I32(); e.arg2 = r.I32(); e.value = r.F32();
+				for (float& p : e.pos) p = r.F32();
+				e.type = static_cast<EventType>(r.U8()); e.flags = r.U8();
+				if (static_cast<size_t>(e.type) != t) return false;
+			}
+		}
+		for (const Reader& rd : readers)
+			for (size_t t = 0; t < EVENT_TYPES; ++t)
+				if (rd.next[t] > lists[t].size()) return false;
+		return r.Ok();
+	}
 
 private:
 	friend class EventBatch;
@@ -211,6 +262,9 @@ public:
 	void Compact() { for (EventLog& l : logs) l.Compact(); }
 	void Clear() { for (EventLog& l : logs) l.Clear(); }
 	size_t Held(EventType t) const { return logs[0].Held(t) + logs[1].Held(t); }
+	size_t HeldAll() const { return logs[0].HeldAll() + logs[1].HeldAll(); }
+	void Save(Registry::Writer& w) const { logs[0].Save(w); logs[1].Save(w); }
+	bool Load(Registry::Reader& r) { return logs[0].Load(r) && logs[1].Load(r); }
 
 private:
 	EventLog logs[2];   // [0] real units only, [1] every unit

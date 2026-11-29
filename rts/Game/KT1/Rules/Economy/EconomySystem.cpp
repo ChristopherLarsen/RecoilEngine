@@ -2,6 +2,7 @@
 // KT1 Economy: the system around the Core settle step. See EconomySystem.h and KT1Economy.cpp.
 
 #include "EconomySystem.h"
+#include "Game/KT1/Core/Economy/EconomySave.h"
 
 #include <algorithm>
 #include <cmath>
@@ -232,6 +233,27 @@ void System::Close() {
 	WriteStores();
 	WriteFields();
 	if (gs->frameNum % stepsPerHud == 0) WriteParams();
+}
+
+void System::Save(Core::Registry::Writer& out) const {
+	out.U32(handle);
+	out.U32(static_cast<uint32_t>(facts.free.size()));
+	for (const uint8_t f : facts.free) out.U8(f);
+	out.U32(static_cast<uint32_t>(facts.overflow.size()));
+	for (const int8_t o : facts.overflow) out.U8(static_cast<uint8_t>(o));
+	out.Bool(facts.overflowDefault);
+	Core::Economy::SaveAccess::Save(step, out);
+}
+
+bool System::Load(Core::Registry::Reader& in) {
+	handle = in.U32();
+	// per team, sized by Start: another team count is refused
+	if (in.U32() != static_cast<uint32_t>(facts.free.size()) || !in.Ok()) return false;
+	for (uint8_t& f : facts.free) f = in.U8();
+	if (in.U32() != static_cast<uint32_t>(facts.overflow.size()) || !in.Ok()) return false;
+	for (int8_t& o : facts.overflow) o = static_cast<int8_t>(in.U8());
+	facts.overflowDefault = in.Bool();
+	return in.Ok() && Core::Economy::SaveAccess::Load(step, in);
 }
 
 } // namespace KT1::Economy

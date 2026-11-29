@@ -6,6 +6,7 @@
 #define KT1_REGISTRY_H
 
 #include <memory>
+#include <iosfwd>
 #include <vector>
 
 #include "KT1Rule.h"
@@ -30,6 +31,15 @@ namespace KT1 {
 		// KT1 hook: registry (CGame::CGame): the sim host is reset and every rule destroyed; the next Get() makes fresh
 		// rules, and the next game reads its own switches and configs.
 		static void Reset();
+		// KT1 hook: load guard (CGame::Load, before the saved game is read): throws content_error naming every running
+		// synced rule that holds state the save does not have (Core/Registry/Persist.h, LUA-FREE H06 part 1)
+		static void CheckLoad();
+		// KT1 hook: save state (CCregLoadSaveHandler::SaveGame, after the engine's state): the KT1S block, one chunk per
+		// running synced rule that declares Persist::Saved (Core/Registry/SaveChunks.h)
+		static void SaveState(std::ostream& out);
+		// KT1 hook: load state (CCregLoadSaveHandler::LoadGame, at its end): reads the block and each rule's chunk; throws
+		// content_error for a missing or foreign block, a missing chunk, another version or a chunk read short
+		static void LoadState(std::istream& in);
 
 		Rule* Find(const char* name) const;         // by name, case-insensitive; nullptr when there is none
 		// Run-time switch for an unsynced (draw-side) rule only, for the in-run draw A/B (F07 capture): a rule the game
