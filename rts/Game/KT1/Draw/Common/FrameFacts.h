@@ -56,6 +56,8 @@ public:
 	// host: fills everything for drawn frame `drawFrame`; a second call for the same frame does nothing.
 	// walkVisible false: the units in view are left out (empty)
 	void Refresh(uint32_t drawFrame, const DrawView& view, bool walkVisible);
+	// host: a reader no system declares (a script): walks the units in view now if this fill left them out
+	void WalkLate(const DrawView& view);
 	void Reset();
 	// tests: read the pointer at this view pixel instead of the mouse; ClearPointer returns to the mouse
 	void SetPointer(int x, int y) { forced = true; forcedX = x; forcedY = y; }

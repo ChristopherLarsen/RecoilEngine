@@ -66,6 +66,7 @@ public:
 
 	// the facts for script and tests: those of the last DrawGenesis; with no active system, filled now for the frame
 	static const FrameFacts& Facts();
+	static const FrameFacts& FactsWithVisible();  // for a script that reads the units in view (no system)
 	static void SetPointer(int x, int y);
 	static void ClearPointer();
 };
