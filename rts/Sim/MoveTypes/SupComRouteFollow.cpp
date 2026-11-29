@@ -259,11 +259,16 @@ unsigned int CSupComGroundMoveType::RouteSearch(std::vector<float3>& pts)
 	}
 
 	id = pathManager->RequestPath(owner, owner->moveDef, pos, goalPos, goalRadius + extraRadius, true);
-	if (id == 0)
+	if (id == 0) {
+		if (RouteLog())
+			LOG("[SupComRoute] f=%d u=%d raw search: refused (id 0), goal dist %.1f", gs->frameNum, owner->id, pos.distance2D(goalPos));
 		return 0;
+	}
 
 	std::vector<int> starts;
 	pathManager->GetPathWayPoints(id, pts, starts);
+	if (RouteLog())
+		LOG("[SupComRoute] f=%d u=%d raw search: id %u, %d points (max %d med %d low %d), goal dist %.1f r %.1f", gs->frameNum, owner->id, id, int(pts.size()), starts.size() > 1? starts[1]: -1, starts.size() > 2? starts[2] - starts[1]: -1, starts.size() > 2? int(pts.size()) - starts[2]: -1, pos.distance2D(goalPos), goalRadius + extraRadius);
 
 	// a route none of whose points takes the unit anywhere is no route
 	bool anywhere = false;
@@ -622,8 +627,14 @@ void CSupComGroundMoveType::FlushRouteOps()
 		if (u == nullptr || u->isDead)
 			continue;
 		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
-		if (mt != nullptr)
-			mt->RouteFollowUpdate();
+		if (mt == nullptr)
+			continue;
+		const bool trace = RouteLog() && gs->frameNum <= 600;
+		if (trace)
+			LOG("[SupComRouteT] f=%d u=%d in p=%a,%a path %u next %d aim %d npts %d", gs->frameNum, id, u->pos.x, u->pos.z, mt->rfPathID, mt->rfNext, mt->rfAimIdx, int(mt->rfPts.size()));
+		mt->RouteFollowUpdate();
+		if (trace)
+			LOG("[SupComRouteT] f=%d u=%d out path %u next %d aim %d npts %d a=%a,%a", gs->frameNum, id, mt->rfPathID, mt->rfNext, mt->rfAimIdx, int(mt->rfPts.size()), mt->rfAim.x, mt->rfAim.z);
 	}
 	routeFlushing = false;
 }
