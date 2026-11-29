@@ -16,6 +16,7 @@ struct ViewShared {
 	Core::View::ViewSettingsConfig config;   // data/kt1/viewsettings.json
 	bool loaded = false;                     // the config was read this game
 	bool started = false;                    // Zoom has compiled the table
+	bool recompile = false;                  // the config was read again: Zoom compiles it before anyone indexes the rows
 	Core::View::ViewState view;
 	Core::View::ShadowState shadow;
 	Core::View::SceneState scene;

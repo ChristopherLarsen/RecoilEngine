@@ -61,6 +61,10 @@ public:
 
 	void Draw(const DrawContext&) override {
 		ViewShared& s = Shared();
+		if (s.recompile) {
+			s.recompile = false;
+			Compile();
+		}
 		const ViewNow now = ReadCamera();
 		View::ViewInputs in;
 		in.distance = now.zoomDist;

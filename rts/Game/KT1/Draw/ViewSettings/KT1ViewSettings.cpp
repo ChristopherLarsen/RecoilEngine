@@ -37,7 +37,10 @@ public:
 		Shared().loaded = Shared().loaded || report.accepted;
 		return report;
 	}
-	void ConfigReloaded() override { restart = true; }
+	void ConfigReloaded() override {
+		restart = true;
+		Shared().recompile = true;
+	}
 	void Start() override { DrawPhases::Add(this); }
 
 	const char* Name() const override { return NAME; }
@@ -61,6 +64,7 @@ public:
 
 	// the game ends: the engine's objects go with it, nothing is given back; the door stops listening
 	void Kill() override {
+		if (running) world.EndGame();
 		ViewDoor::Stop();
 		running = false;
 	}

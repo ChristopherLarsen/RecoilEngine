@@ -13,6 +13,7 @@
 #include "ViewShared.h"
 
 #include "Game/KT1/Host/ViewDoor/ViewDoor.h"
+#include "System/Misc/SpringTime.h"
 
 namespace KT1::ViewSet {
 
@@ -50,6 +51,8 @@ private:
 	std::map<int, Core::View::WreckZoom> wreckZoom;   // by feature def id
 	std::map<int, float> propCut;            // by feature def id, from the first feature of the def seen
 	int detail = 1;
+	bool propsPassed = false;                // a distance pass ran, at propsAt
+	spring_time propsAt;
 	float propScale = 0;
 	float longestCut = 0;
 

@@ -24,7 +24,8 @@ struct ViewOptions {
 	bool cullModels = true, cullEarly = true, cullProps = true, wreckCull = true, zoomSwitch = true;
 	bool shadowCap = true, shadowLog = false;
 	bool gates = true, reflGate = true, deferred = true;
-	int shadowMaxOverride = -1;  // dzg_shadow_max; < 0: none
+	bool hasShadowMax = false;   // dzg_shadow_max is given (-1: the shadow pass never)
+	int shadowMaxOverride = 0;
 	bool waterFar = false, waterGuard = true;
 	float propScale = -1.0f;     // prop_lod_scale; < 0: the config's
 };
