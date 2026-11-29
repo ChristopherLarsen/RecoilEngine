@@ -11,8 +11,9 @@ using Registry::Writer;
 namespace {
 
 constexpr uint8_t LAST_REFUSAL = static_cast<uint8_t>(Refusal::CannotTarget);
-constexpr size_t UNIT_BYTES = 4 + MAX_UNIT_WEAPONS * 8 + 4 + 4 + (1 + 1 + 4) + (1 + 4 + 4);   // one unit record
-constexpr size_t SHOT_BYTES = 4 + 4 + 4;
+constexpr size_t UNIT_BYTES = 4 + MAX_UNIT_WEAPONS * 8 + 4 + 4 + (1 + 1 + 4) + (1 + 4 + 4);   // DESIGN: one unit record, the bytes PutUnit writes
+constexpr size_t SHOT_BYTES = 4 + 4 + 4;   // DESIGN: one shot, the bytes SaveTargeting writes
+constexpr size_t ID_BYTES = 4;   // DESIGN: one gunner id
 
 void PutUnit(Writer& w, const TargetState& s, DenseIndex::Slot i) {
 	w.I32(s.units.index.IdOf(i));
@@ -76,7 +77,7 @@ bool LoadTargeting(TargetState& s, RuleSave& rule, Reader& r) {
 	for (size_t k = 0; k < count; ++k)
 		if (!GetUnit(r, s, k)) return false;
 	const uint32_t nGunners = r.U32();
-	if (!r.Fits(nGunners, 4) || nGunners > count) return false;
+	if (!r.Fits(nGunners, ID_BYTES) || nGunners > count) return false;
 	int32_t last = NONE;
 	for (uint32_t k = 0; k < nGunners; ++k) {
 		const int32_t id = r.I32();
