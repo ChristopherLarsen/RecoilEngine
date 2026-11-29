@@ -171,8 +171,10 @@ int TechNeeded(lua_State* L) {
 	System* system = Caller(L);
 	if (system == nullptr) return 0;
 	const int unit = luaL_checkint(L, 1);
-	if (!system->Frozen(unit)) return 0;
-	lua_pushnumber(L, system->tech.Tier(unitHandler.GetUnit(unit)->unitDef->id));
+	if (system->Frozen(unit))
+		lua_pushnumber(L, system->tech.Tier(unitHandler.GetUnit(unit)->unitDef->id));
+	else
+		lua_pushnil(L);   // one value either way, as GG.Tech.NeededTier gives
 	return 1;
 }
 

@@ -1,13 +1,15 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EconomyRules: what each unit def says, read as eco_tech.lua, eco_adjacency.lua and bld_reasons.lua read it at
-// load. A number that is not one whole valid number stops the engine with the def's and the key's name (an empty value is
-// an absent one; the Lua took the default or raised).
+// load. A number that is not one whole valid number stops the engine, on, with the def's and the key's name; in check
+// mode, which never stops a run, it is counted as a difference and read as the default (an empty value is an absent one;
+// the Lua took the default or raised).
 
 #include "EconomyRulesSystem.h"
 
 #include <cstdlib>
 #include <string>
 
+#include "Game/KT1/Host/Check.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/Log/ILog.h"
@@ -36,8 +38,12 @@ float Number(const UnitDef& def, const char* key, float fallback) {
 	const bool read = end != text->c_str();
 	while (read && (*end == ' ' || (*end >= '\t' && *end <= '\r'))) ++end;
 	if (!read || *end != '\0') {
-		LOG_L(L_FATAL, "[KT1] EconomyRules: unit def %s: customParams.%s is not a number: \"%s\"", def.name.c_str(), key,
-			text->c_str());
+		const std::string fault = "unit def " + def.name + ": customParams." + key + " is not a number: \"" + *text + "\"";
+		if (Check::InCheck(NAME)) {
+			Check::Add(NAME, 1, 1, fault.c_str());
+			return fallback;
+		}
+		LOG_L(L_FATAL, "[KT1] EconomyRules: %s", fault.c_str());
 		std::abort();
 	}
 	return value;

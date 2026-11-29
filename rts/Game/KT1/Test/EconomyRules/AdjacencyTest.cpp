@@ -122,8 +122,9 @@ KT1_CASE("ECOR-ADJ-FLOOR", "the upkeep factor never goes below 0, and a shared c
 	Log log;
 	a.Add(1, MAKER, 0, 80, 80, 0, log.Set());
 	a.Add(2, PLANT, 0, 64, 80, 0, log.Set());
-	a.Add(3, PLANT, 0, 96, 80, 0, log.Set());
-	KT1_CHECK(log.Take().back() != "1 1 1 0");
+	log.Take();
+	a.Add(3, PLANT, 0, 96, 80, 0, log.Set());             // two of 0.75 off: the maker's upkeep factor stops at 0
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"1 1 1 0", "2 1 1 1", "3 1 1 1"}));
 	KT1_CHECK(a.Bonus(a.All().at(1), 0).upkeep == 0);
 	a.Add(4, STORE_TWIN, 0, 80, 96, 0, log.Set());
 	KT1_CHECK(a.Bonus(a.All().at(1), 0).mass == 1.5f);
