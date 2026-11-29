@@ -512,7 +512,7 @@ private:
 		U.air = Flag(L, 2, "air"); U.pfwd = Flag(L, 2, "pfwd"); U.wings = Flag(L, 2, "wings");   // DESIGN: Lua stack index
 		// anim.lua canIdle: land locos (not a banking body) and aircraft; slowIdle: a hover or wake hull with a rock body
 		const bool hull = U.loco == L_HOVER || U.loco == L_WAKE;
-		U.canIdle = !hull && (U.air || (U.body != B_BANK && U.body != B_ROCK));
+		U.canIdle = !hull && (U.air ? U.body != B_ROCK : (U.body != B_BANK && U.body != B_ROCK));   // anim.lua: rock never idles, air or land
 		U.slowIdle = hull && U.body == B_ROCK;
 		U.trails = (int)Num(L, 2, "trail", 0);   // DESIGN: Lua stack index
 		if (U.dust) U.trails |= T_DUST;             // an older script sends only the dust flag
@@ -611,7 +611,7 @@ private:
 		Weapon& w = U->W[n - 1];
 		if (w.charging == on) return 0;
 		w.charging = on;
-		if (on) r->WakeUnit(*U);   // the Lua idle test fails while charging: a sleeping unit's Loop would not have slept
+		// no wake: aim.lua BlockShot does not wake the Loop; the idle test only reads charging at the next tick
 		return 0;
 	}
 	// pm/aim.lua AimWeapon poll with the turn bound (aim_bound): 0 = within tolerance, else the frames to sleep
@@ -657,9 +657,11 @@ private:
 		lua_pushnumber(L, U->idleTicks); lua_setfield(L, -2, "idle_ticks");
 		lua_pushnumber(L, U->trailOn);   lua_setfield(L, -2, "trail");
 		lua_pushnumber(L, U->liftSpin);  lua_setfield(L, -2, "lift_spin");
-		lua_pushnumber(L, U->wakes);     lua_setfield(L, -2, "wakes");
-		lua_pushnumber(L, U->bubbles);   lua_setfield(L, -2, "bubbles");
-		if (U->tilt) { lua_pushnumber(L, U->tiltDeg); lua_setfield(L, -2, "tilt_deg"); }
+		lua_pushnumber(L, U->t);         lua_setfield(L, -2, "t");
+		lua_pushnumber(L, U->wakeTick);  lua_setfield(L, -2, "wake_tick");
+		if (U->wakes > 0)   { lua_pushnumber(L, U->wakes);   lua_setfield(L, -2, "wakes"); }     // the Lua probe is nil until the first
+		if (U->bubbles > 0) { lua_pushnumber(L, U->bubbles); lua_setfield(L, -2, "bubbles"); }
+		if (U->tilt && U->tiltDegSet) { lua_pushnumber(L, U->tiltDeg); lua_setfield(L, -2, "tilt_deg"); }
 		return 1;
 	}
 	static int LEvents(lua_State* L) {
