@@ -87,14 +87,6 @@ void Remember(IconState& state, int32_t slot, const IconUnitFacts& unit, uint16_
 	state.kind[slot] = static_cast<uint8_t>(kind);
 }
 
-// the creation number of the last unit in the order
-uint32_t NewestBorn(const IconState& state) {
-	for (auto it = state.order.rbegin(); it != state.order.rend(); ++it) {
-		if (*it != GONE) return state.born[state.units.SlotOf(*it)];
-	}
-	return 0;
-}
-
 } // namespace
 
 Rgb FillColour(const Rgb& team, const IconStyleConfig& style) {
@@ -204,6 +196,7 @@ void IconState::Init(int32_t maxIds, int32_t maxInstances) {
 	dirty.clear();
 	dirty.reserve(static_cast<size_t>(limit));
 	bornCount = 0;
+	newestBorn = 0;
 	changes = 0;
 	rebuild = true;
 }
@@ -220,6 +213,13 @@ void IconSeen(IconState& state, int32_t id) {
 	if (slot == DenseIndex::NONE) return;
 	if (state.born[slot] == 0) state.born[slot] = ++state.bornCount;
 	IconMark(state, id);
+}
+
+// icon_lex drops a dying unit's creation number at UnitDestroyed: it keeps its place now and is drawn first
+// at the next rebuild (no rebuild is forced here)
+void IconDying(IconState& state, int32_t id) {
+	const int32_t slot = state.units.SlotOf(id);
+	if (slot != DenseIndex::NONE) state.born[slot] = 0;
 }
 
 void IconGone(IconState& state, int32_t id) {
@@ -294,9 +294,11 @@ void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& 
 			state.kind[state.units.SlotOf(facts[state.order[i]].id)] = static_cast<uint8_t>(IconKind::None);
 		state.order.resize(state.limit);
 	}
+	state.newestBorn = 0;
 	for (int32_t at = 0; at < static_cast<int32_t>(state.order.size()); ++at) {
 		const IconUnitFacts& unit = facts[state.order[at]];
 		const int32_t slot = state.units.SlotOf(unit.id);
+		state.newestBorn = std::max(state.newestBorn, state.born[slot]);
 		const IconKind kind = static_cast<IconKind>(state.kind[slot]);
 		MakeInstance(config, params, classOf(unit.defId), unit, paintOf(unit.team), kind, made);
 		state.order[at] = unit.id;
@@ -324,10 +326,11 @@ bool ApplyIcon(IconState& state, const IconConfig& config, const IconParams& par
 	if (at == GONE && shown) {
 		// only the newest unit has its place at the end; any other has to be inserted inside the order
 		const bool room = static_cast<int32_t>(state.order.size()) < state.limit;
-		if (!room || state.born[slot] <= NewestBorn(state)) {
+		if (!room || state.born[slot] <= state.newestBorn) {
 			state.rebuild = true;
 			return false;
 		}
+		state.newestBorn = state.born[slot];
 		at = static_cast<int32_t>(state.order.size());
 		state.order.push_back(unit.id);
 		state.instances.push_back(IconInstance{});

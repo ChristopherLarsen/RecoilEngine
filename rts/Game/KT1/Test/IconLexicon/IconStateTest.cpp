@@ -184,6 +184,27 @@ KT1_CASE("ICOSET-GONE", "a dead unit's instance leaves at once and its id can co
 	IconGone(w.state, 40);                            // unknown: nothing
 }
 
+KT1_CASE("ICOSET-DYING", "a dying unit forgets its creation number: it keeps its place, then draws first after a rebuild") {
+	World w;
+	IconCreated(w.state, 5);
+	IconCreated(w.state, 3);
+	w.Rebuild({w.Own(3), w.Own(5)});
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{5, 3}));
+	IconDying(w.state, 3);
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{5, 3}));
+	KT1_CHECK(!w.state.rebuild);
+	w.Rebuild({w.Own(3), w.Own(5)});
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{3, 5}));
+	IconCreated(w.state, 7);
+	IconCreated(w.state, 8);
+	KT1_CHECK(w.Apply(w.Own(8)));                     // the newest appends
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{3, 5, 8}));
+	IconDying(w.state, 8);
+	KT1_CHECK(!w.Apply(w.Own(7)));                    // older than the newest appended, though that one is dying
+	KT1_CHECK(w.state.rebuild);
+	IconDying(w.state, 40);                           // unknown: nothing
+}
+
 KT1_CASE("ICOSET-FLICKER", "a hit shows red for its window in draw seconds, over rewrites, then the own colour") {
 	World w;
 	IconCreated(w.state, 1);
