@@ -32,6 +32,21 @@ void Text(lua_State* L, const char* key, const char* value) {
 	lua_rawset(L, -3);
 }
 
+// the route's points as ord_orders.lua keeps them: pts = { { x, z }, ... }
+void Points(lua_State* L, const CA::Route& route) {
+	lua_pushstring(L, "pts");
+	lua_createtable(L, static_cast<int>(route.points.size()), 0);
+	for (size_t i = 0; i < route.points.size(); ++i) {
+		lua_createtable(L, 2, 0);
+		lua_pushnumber(L, route.points[i].x);
+		lua_rawseti(L, -2, 1);
+		lua_pushnumber(L, route.points[i].z);
+		lua_rawseti(L, -2, 2);
+		lua_rawseti(L, -2, static_cast<int>(i) + 1);
+	}
+	lua_rawset(L, -3);
+}
+
 const char* ModeName(CA::Mode mode) {
 	switch (mode) {
 		case CA::Mode::Route: return "route";
@@ -61,7 +76,7 @@ int LState(lua_State* L) {
 	const CA::State& s = r->state;
 	const auto slot = s.SlotOf(luaL_checkint(L, 1));
 	if (slot == Core::DenseIndex::NONE) return 0;
-	lua_createtable(L, 0, 8);
+	lua_createtable(L, 0, 9);
 	Number(L, "tag", static_cast<float>(s.tag[slot]));
 	Text(L, "mode", ModeName(static_cast<CA::Mode>(s.mode[slot])));
 	if (s.target[slot] != Core::Orders::NO_UNIT) Number(L, "target", static_cast<float>(s.target[slot]));
@@ -72,6 +87,7 @@ int LState(lua_State* L) {
 		Number(L, "rx", s.resume[slot].x);
 		Number(L, "rz", s.resume[slot].z);
 	}
+	Points(L, s.route[slot]);
 	return 1;
 }
 
