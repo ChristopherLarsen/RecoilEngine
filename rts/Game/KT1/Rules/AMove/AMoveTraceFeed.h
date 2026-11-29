@@ -3,7 +3,7 @@
 // is off, so ord_orders.lua drives, a shadow of the task runs at the Lua's call sites, reads the engine, writes nothing
 // and records each call with the answers it got. System Targeting must be on (in check mode its API answers neutrally, so nothing is recorded). Synced callers only:
 //
-//   Watch()                                        -> true: record (ask once, at load)
+//   Watch([arrival radius MU, repair threshold])   -> true: record (ask once, at load; the running data set's values)
 //   TraceWalk({ unitID, ... }, { unitID, tag, kind, ... })     before the Lua walk: the units whose front order changed,
 //                                                              and the task units the gadget holds a step for (OwnKind)
 //   TraceStart(unitID, tag, x, y, z, { x, z, ... })            a task starts; the pathfinder's points the Lua got

@@ -71,10 +71,19 @@ private:
 	EnginePort engine;
 };
 
+// The running data set's values, given at Watch: the native config holds the design ones until the Lua hands its own, and
+// in a recording nothing else does. 0: none given.
+struct Handed {
+	float arrivalMu = 0;          // CV.move.arrival_radius
+	float repairThreshold = 0;    // V.ord.patrol_repair_threshold
+};
+Handed handed;
+
 struct Shadow {
 	Shadow() : port(world, Orders::Internal::Defs()) {}
 	CA::State state;
 	CA::Params params;
+	CO::PatrolConfig patrol;
 	CA::Scratch scratch;
 	ShadowPort world;
 	CA::RecordPort port;
@@ -91,7 +100,9 @@ Shadow& Get() {
 	if (s != nullptr) return *s;
 	s = std::make_unique<Shadow>();
 	CA::TraceInit init;
-	const CO::OrdersConfig& config = Orders::Internal::Config();
+	CO::OrdersConfig config = Orders::Internal::Config();
+	if (handed.arrivalMu > 0) config.arrival_radius_mu = handed.arrivalMu;
+	if (handed.repairThreshold > 0) config.patrol.repair_threshold = handed.repairThreshold;
 	init.defs = Orders::Internal::Defs();
 	// the defaults of AMoveConfig, which data/kt1/amove.json holds too
 	init.params = CA::MakeParams(config, CO::AMoveConfig{}, init.defs);
@@ -99,6 +110,7 @@ Shadow& Get() {
 	init.maxUnits = static_cast<int32_t>(unitHandler.MaxUnits());
 	init.allyTeams = teamHandler.ActiveAllyTeams();
 	s->params = init.params;
+	s->patrol = init.patrol;
 	s->state.Init(init.maxUnits, init.allyTeams, init.params);
 	Core::Trace::Bytes row;
 	CA::Put(row, init);
@@ -115,7 +127,7 @@ void Feed(Shadow& s, CA::Call call) {
 	Core::Trace::Bytes row;
 	CA::Put(row, call);
 	s.port.Begin(row);
-	CA::Walker w{s.state, s.port, s.params, Orders::Internal::Config().patrol, s.scratch, call.now};
+	CA::Walker w{s.state, s.port, s.params, s.patrol, s.scratch, call.now};
 	CA::RunCall(w, call);
 	Trace::Input(SYSTEM, "call", row.View());
 }
@@ -132,7 +144,10 @@ template<class F> void Numbers(lua_State* L, int arg, F&& take) {
 	}
 }
 
+// Watch([arrival radius in map units, patrol repair threshold]) -> recording
 int LWatch(lua_State* L) {
+	handed.arrivalMu = static_cast<float>(luaL_optnumber(L, 1, 0));
+	handed.repairThreshold = static_cast<float>(luaL_optnumber(L, 2, 0));
 	const bool on = Recording(L);
 	lua_pushboolean(L, on);
 	return 1;
