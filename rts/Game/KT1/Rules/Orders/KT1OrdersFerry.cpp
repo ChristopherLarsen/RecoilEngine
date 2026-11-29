@@ -140,13 +140,11 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 void RunSelfDestructs(const SimContext& c) {
 	CO::State* s = State();
 	if (s == nullptr || c.check) return;
-	std::vector<CO::UnitId> due;
-	CO::TakeDueSelfDestructs(*s, c.frame, [&c](CO::UnitId u) { return c.ids.Contains(u); }, due);
-	for (const CO::UnitId u : due) {
+	CO::KillDueSelfDestructs(*s, c.frame, [&c](CO::UnitId u) { return c.ids.Contains(u); }, [&c](CO::UnitId u) {
 		CUnit* unit = unitHandler.GetUnit(u);
 		if (unit != nullptr && !unit->isDead)
 			c.Write([unit]() { unit->ForcedKillUnit(nullptr, true, false, -CSolidObject::DAMAGE_KILLED_LUA); });
-	}
+	});
 }
 
 // Lua: if f % H.Every(0.5) == 0 then for t, fr in SortedPairs(ferries) do Ferry(t, fr) or EndFerry(t)
