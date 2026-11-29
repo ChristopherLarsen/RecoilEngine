@@ -17,12 +17,9 @@
 #include <span>
 #include <vector>
 
-#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/SimHost/StateHash.h"
 
 namespace KT1::Core::IntelMemory {
-
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what Save writes changes
 
 // a pair's detection state, as Intel's event codes and int_coverage's F.NOW; NOTHING: the army had no state for the unit
 enum class Seen : int8_t { Nothing = -1, None = 0, Contact = 1, Sight = 2 };   // DESIGN
@@ -97,9 +94,6 @@ public:
 	uint32_t MarkVersion(int a) const;
 	// the whole state into the sync checksum: armies and unit ids ascending
 	void Hash(SimHost::StateHash& h) const;
-
-	void Save(Registry::Writer& out) const;
-	bool Load(Registry::Reader& in);       // false (and cleared) for a chunk cut short or with bytes left
 
 private:
 	struct Army {

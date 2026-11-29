@@ -10,8 +10,6 @@
 #include "Game/KT1/Core/Intel/IntelMemoryCore.h"
 
 using namespace KT1::Core::IntelMemory;
-using KT1::Core::Registry::Reader;
-using KT1::Core::Registry::Writer;
 
 namespace {
 	struct World : Units {
@@ -186,31 +184,4 @@ KT1_CASE("INTMEM-GIVEN", "a given unit is watched by no army until seen again") 
 	m.Unwatch(5);
 	m.Structures(0, ARMY0, w);
 	KT1_CHECK(Of(m, 0, 5) == nullptr);
-}
-
-KT1_CASE("INTMEM-SAVE", "save, load: the same bytes, and a cut chunk is refused") {
-	World w;
-	w.Put(5, 1, 100.5f, 200.25f);
-	Memory m;
-	m.Watch(0, 5, true);
-	m.Structures(0, ARMY0, w);
-	m.OnChange(0, 5, To(Seen::Sight, Seen::Contact), w);
-	m.Watch(0, 5, true);
-	m.OnChange(1, 9, To(Seen::Sight, Seen::None, true, true, 12), w);
-	m.See(1, 3, 4.0f, 5.0f, 2);
-	m.Died(1, 3, false);
-	Writer first;
-	m.Save(first);
-	Memory loaded;
-	Reader in(first.Bytes());
-	KT1_CHECK(loaded.Load(in));
-	Writer second;
-	loaded.Save(second);
-	KT1_CHECK(first.Bytes() == second.Bytes());
-	KT1_CHECK(Of(loaded, 1, 3)->dead);
-	KT1_CHECK(loaded.RecordVersion(0) != 0);
-	const std::string cut = first.Bytes().substr(0, first.Bytes().size() - 3);
-	Reader bad(cut);
-	KT1_CHECK(!loaded.Load(bad));
-	KT1_CHECK(loaded.Records(0) == nullptr);
 }
