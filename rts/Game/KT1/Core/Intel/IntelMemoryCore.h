@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/SimHost/StateHash.h"
 
 namespace KT1::Core::IntelMemory {
 
@@ -94,6 +95,8 @@ public:
 	const std::map<int, Mark>* Marks(int a) const;
 	uint32_t RecordVersion(int a) const;   // changes whenever what Records(a) answers changes
 	uint32_t MarkVersion(int a) const;
+	// the whole state into the sync checksum: armies and unit ids ascending
+	void Hash(SimHost::StateHash& h) const;
 
 	void Save(Registry::Writer& out) const;
 	bool Load(Registry::Reader& in);       // false (and cleared) for a chunk cut short or with bytes left
