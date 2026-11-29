@@ -35,7 +35,10 @@ class CueSim {
 public:
 	void Init(const Core::Cues::CueConfig& config, int maxUnits, int weaponDefs);
 	void Step(const SimContext& c);        // FrameStart: units from the events, this step's budget, movement, build loops
-	void Events(const SimContext& c);      // FrameEnd: shots and impacts, as the engine raised them
+	// raises the step's movement cues under the limit. The gadget calls it (Spring.KT1.Cues.Moves) where it raised its own:
+	// after its ability cues of the step and before the cues of unit scripts. AfterUnits calls it when nothing else did.
+	void FlushMoves();
+	void Events(const SimContext& c);      // FrameEnd: shots, impacts and destroyed units, as the engine raised them
 
 	// a cue under the step's limit; false: cut. check: reported to Host/Check instead of sent.
 	bool Send(std::string_view cue, const Subject& subject);
@@ -47,7 +50,14 @@ public:
 	const Core::Cues::CueParams& Params() const { return params; }
 
 private:
+	// a movement change read at FrameStart, waiting for its place under the limit
+	struct Move {
+		Subject subject;
+		bool moving = false;
+	};
+
 	void Track(const SimContext& c);
+	void Forget(int unit);
 	void Moves(int step);
 	void Loops();
 	void Fired(const Core::SimHost::Event& e);
@@ -57,6 +67,7 @@ private:
 	Core::Cues::CueParams params;
 	Core::Cues::CueState state;
 	std::vector<int> ids;             // scratch: the tracked units, ascending
+	std::vector<Move> moves;          // this step's movement changes, not yet raised
 	bool check = false;
 };
 

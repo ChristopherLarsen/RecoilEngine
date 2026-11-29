@@ -87,7 +87,7 @@ void CueState::Init(int32_t maxUnits, int32_t weaponDefs, const CueConfig& confi
 	for (const CueRow& row : config.rows) CueId(*this, row.cue);
 	log.clear();
 	step = 0;
-	budget = 0.0f;
+	budget = config.max_per_s * Rate::StepSeconds();   // cues raised before the first step pass, as the gadget's did
 	sent = 0;
 	cut = 0;
 }

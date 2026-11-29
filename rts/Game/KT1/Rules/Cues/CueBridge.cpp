@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "CueSim.h"
+#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"      // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Cues/CueAudio.h"    // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
@@ -39,8 +40,16 @@ int LRaiseAt(lua_State* L) {
 }
 
 int LAlert(lua_State* L) {
+	const Check::Running run(Cues::NAME, Check::InCheck(Cues::NAME));   // in check the Lua plays the alerts
 	if (Synced(L))
 		Cues::AlertAt(Text(L, 1), Text(L, 2), luaL_optfloat(L, 3, 0.0f), luaL_optfloat(L, 4, 0.0f), luaL_optint(L, 5, 0));   // DESIGN: Lua argument places
+	return 0;
+}
+
+// Moves() -> nothing, synced: the step's movement cues take their place under the limit now (CueSim::FlushMoves)
+int LMoves(lua_State* L) {
+	Cues::CueSim* sim = Cues::ActiveSim();
+	if (Synced(L) && sim != nullptr) sim->FlushMoves();
 	return 0;
 }
 
@@ -98,7 +107,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept},
+		{"Counts", LCounts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
