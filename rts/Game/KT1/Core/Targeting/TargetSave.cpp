@@ -80,10 +80,13 @@ bool LoadTargeting(TargetState& s, RuleSave& rule, Reader& r) {
 	int32_t last = NONE;
 	for (uint32_t k = 0; k < nGunners; ++k) {
 		const int32_t id = r.I32();
-		if (!r.Ok() || id <= last || !index.Has(id)) return false;   // ascending, and a unit with a record
+		// ascending, and a unit with a record that says it has the gun
+		if (!r.Ok() || id <= last || !index.Has(id) || !s.gunner[index.SlotOf(id)].present) return false;
 		s.gunners.Insert(id);
 		last = id;
 	}
+	for (DenseIndex::Slot i = 0; i < index.Size(); ++i)   // and every record with the gun is listed
+		if (s.gunner[i].present && !s.gunners.Contains(index.IdOf(i))) return false;
 	const uint32_t nShots = r.U32();
 	if (!r.Fits(nShots, SHOT_BYTES)) return false;
 	s.shots.reserve(nShots);
