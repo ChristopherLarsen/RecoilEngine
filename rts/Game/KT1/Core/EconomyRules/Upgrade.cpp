@@ -1,0 +1,262 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules core: upgrades and enhancements (Upgrade.h). Float operations in the Lua's order (LuaNumber is a
+// float).
+
+#include "Upgrade.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace KT1::Core::EconomyRules::Upgrade {
+
+namespace {
+
+constexpr int MASS = 0;
+constexpr int ENERGY = 1;
+// DESIGN (eco_upgrade.lua): the Lua's completion bound, 1 - 1e-9, which in its single precision is 1
+constexpr float DONE_AT = 1.0f - 1e-9f;
+
+} // namespace
+
+const char* Reason(Refusal r) {
+	switch (r) {
+		case Refusal::Unfinished: return "upgrade_unfinished";
+		case Refusal::PauseIdle: return "pause_idle";
+		default: return "";
+	}
+}
+
+const char* KindName(Kind k) { return k == Kind::Upgrade ? "upgrade" : "enhance"; }
+
+void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
+	settings = std::move(values);
+	tasks.clear();
+	defs.assign(inputs.size(), DefUpgrade{});
+	std::map<std::string, int> byName;
+	for (size_t i = 0; i < inputs.size(); ++i) {
+		if (!inputs[i].name.empty()) byName[inputs[i].name] = static_cast<int>(i);
+	}
+	for (size_t i = 0; i < inputs.size(); ++i) {
+		const DefInput& in = inputs[i];
+		DefUpgrade& d = defs[i];
+		d.name = in.name;
+		d.enhanceWork = in.enhanceWork;
+		d.enhanceUpkeep = in.enhanceUpkeep;
+		d.extractor = in.extractor;
+		d.buildDistance = in.buildDistance;
+		d.buildTime = in.buildTime;
+		d.metal = in.metal;
+		d.energy = in.energy;
+		// factories are never upgraded
+		if (!in.upgradeTo || in.plant) continue;
+		const auto it = byName.find(*in.upgradeTo);
+		if (it != byName.end()) d.to = it->second;
+	}
+}
+
+const DefUpgrade* Upgrades::Def(int def) const {
+	return (def >= 0 && static_cast<size_t>(def) < defs.size()) ? &defs[def] : nullptr;
+}
+
+const Task* Upgrades::Find(UnitId unit) const {
+	const auto it = tasks.find(unit);
+	return it == tasks.end() ? nullptr : &it->second;
+}
+
+void Upgrades::Created(UnitId unit, int def, World& world) {
+	const DefUpgrade* d = Def(def);
+	if (d == nullptr) return;
+	if (d->to != NONE) {
+		world.Button(unit, settings.upgradeCommand, settings.upgradeName, settings.upgradeAction,
+			settings.upgradeTip + defs[d->to].name);
+	}
+	if (d->enhanceWork) {
+		world.Button(unit, settings.enhanceCommand, settings.enhanceName, settings.enhanceAction, settings.enhanceTip);
+	}
+}
+
+// REQ BLD-003 R4: output and upkeep go on; the structure's own work is suspended while the task runs
+void Upgrades::State(UnitId unit, float state, World& world) {
+	world.State(unit, Param::State, state);
+	world.Suspend(unit, state == STATE_RUNNING);
+	world.State(unit, Param::Ahead, 0.0f);
+	if (state != STATE_RUNNING) world.State(unit, Param::Progress, 0.0f);
+}
+
+void Upgrades::Start(UnitId unit, Kind kind, World& world) {
+	const DefUpgrade* d = Def(world.Def(unit));
+	if (d == nullptr) return;
+	Task t;
+	t.serial = ++serial;
+	t.kind = kind;
+	t.start = world.Frame();
+	if (kind == Kind::Upgrade) {
+		const DefUpgrade* to = Def(d->to);
+		if (to == nullptr) return;
+		t.target = d->to;                       // REQ ECO-011 R2: the target's cost
+		t.work = to->buildTime;
+		t.m = to->metal;
+		t.e = to->energy;
+	} else {
+		if (!d->enhanceWork) return;
+		t.work = *d->enhanceWork;
+	}
+	tasks[unit] = t;
+	world.Started(unit, t);
+	State(unit, STATE_RUNNING, world);
+}
+
+// BLD-REFUND: a cancelled upgrade returns what its progress paid; what does not fit the stores is lost
+std::optional<Refund> Upgrades::Return(UnitId unit, const Task& task, World& world) {
+	if (task.progress <= 0) return std::nullopt;
+	const int team = world.Team(unit);
+	if (team == NONE) return std::nullopt;
+	const Refund r{unit, team, task.m * task.progress, task.e * task.progress};
+	const float amount[RESOURCES] = {r.m, r.e};
+	for (int res = MASS; res <= ENERGY; ++res) {
+		float stored = 0;
+		float storage = 0;
+		if (world.Store(team, res, stored, storage) && amount[res] > 0)
+			world.SetStore(team, res, std::min(storage, stored + amount[res]));
+	}
+	return r;
+}
+
+bool Upgrades::Taken(UnitId unit, World& world) {
+	if (tasks.erase(unit) == 0) return false;
+	State(unit, STATE_NONE, world);
+	return true;
+}
+
+Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
+	World& world) {
+	Answer a;
+	const DefUpgrade* d = Def(def);
+	const auto task = tasks.find(unit);
+	const bool running = task != tasks.end();
+	const auto cancel = [&]() {
+		a.refund = Return(unit, task->second, world);
+		tasks.erase(unit);
+		State(unit, STATE_NONE, world);
+	};
+	if (command == settings.upgradeCommand && d != nullptr && d->to != NONE) {
+		if (right) {
+			if (running) cancel();
+		} else if (!running) {
+			float built = 0;
+			// REQ BLD-003 R3: a structure under construction cannot be upgraded
+			if (world.Built(unit, built) && built < 1) {
+				a.allowed = false;
+				a.refusal = Refusal::Unfinished;
+				return a;
+			}
+			Start(unit, Kind::Upgrade, world);
+			const auto made = tasks.find(unit);
+			if (want && made != tasks.end() && *want != static_cast<float>(made->second.target)) {
+				made->second.chainTo = want;
+				world.Chained(unit, *want);
+			}
+		}
+		a.allowed = false;
+	} else if (command == settings.enhanceCommand && d != nullptr && d->enhanceWork) {
+		if (!running) Start(unit, Kind::Enhance, world);
+		a.allowed = false;
+	} else if (command == settings.waitCommand && d != nullptr && d->extractor && !running && !internal) {
+		a.allowed = false;
+		a.refusal = Refusal::PauseIdle;
+	} else if (command == settings.stopCommand && running) {
+		cancel();
+	}
+	return a;
+}
+
+const Task* Upgrades::Visit(UnitId unit, World& world) {
+	const auto it = tasks.find(unit);
+	if (it == tasks.end()) return nullptr;
+	if (!world.Alive(unit)) {
+		tasks.erase(it);
+		return nullptr;
+	}
+	return &it->second;
+}
+
+// REQ ECO-006 R3, BLD-003 R7: builders of the same or an allied army guarding the unit
+void Upgrades::Assist(UnitId unit, World& world, std::vector<UnitId>& builders) {
+	builders.clear();
+	Point at;
+	if (!world.Position(unit, at)) return;
+	const int team = world.Team(unit);
+	near.clear();
+	world.Near(at, settings.assistRadius, near);
+	for (const UnitId b : near) {
+		if (b == unit || !world.Allied(team, world.Team(b))) continue;
+		if (!world.Guards(b, unit, settings.assistLook)) continue;
+		Point from;
+		if (!world.Position(b, from)) continue;
+		const DefUpgrade* d = Def(world.Def(b));
+		const float reach = (d != nullptr ? d->buildDistance : 0.0f) + world.Radius(unit);
+		const float dx = from.x - at.x;
+		const float dz = from.z - at.z;
+		const bool inReach = dx * dx + dz * dz <= reach * reach;
+		if (inReach) builders.push_back(b);
+		const auto it = tasks.find(unit);
+		if (it == tasks.end()) continue;
+		Task& t = it->second;
+		t.assistSteps += inReach ? 1 : 0;
+		t.guardSteps += 1;
+		t.maxAssistDist = std::max(t.maxAssistDist, std::sqrt(dx * dx + dz * dz) - reach);
+	}
+}
+
+bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out) const {
+	const Task* t = Find(unit);
+	if (t == nullptr) return false;
+	float part = rate / t->work / settings.stepsPerSecond;       // REQ ECO-011 R1
+	out.team = world.Team(unit);
+	if (fixedSeconds) part = 1.0f / (*fixedSeconds * settings.stepsPerSecond);   // a fixed-time army (development)
+	out.serial = t->serial;
+	out.part = part;
+	out.m = t->m * part;                                          // REQ ECO-011 R2
+	out.e = t->e * part;
+	return true;
+}
+
+Granted Upgrades::Grant(UnitId unit, uint32_t asked, float part, float share, World& world) {
+	Granted g;
+	const auto it = tasks.find(unit);
+	if (it == tasks.end() || it->second.serial != asked) return g;
+	Task& t = it->second;
+	g.live = true;
+	// math.min(1, x): 1 unless x < 1 (a task of no work and no rate gives no number, and is done)
+	t.progress = std::min(1.0f, t.progress + part * share);
+	world.State(unit, Param::Progress, t.progress);
+	t.share = share;
+	g.task = t;
+	if (t.progress >= DONE_AT) {
+		g.done = true;
+		tasks.erase(it);
+		State(unit, STATE_NONE, world);
+	}
+	return g;
+}
+
+std::optional<float> Upgrades::After(UnitId old, UnitId made, Kind kind, std::optional<float> chainTo, World& world) {
+	const int next = made == NONE ? NONE : world.Def(made);
+	const DefUpgrade* n = Def(next);
+	if (chainTo && n != nullptr && static_cast<float>(next) != *chainTo && n->to != NONE) {
+		Start(made, Kind::Upgrade, world);
+		const auto it = tasks.find(made);
+		if (it != tasks.end()) {
+			it->second.chainTo = chainTo;
+			world.Chained(made, *chainTo);
+		}
+	}
+	if (kind != Kind::Enhance) return std::nullopt;
+	const DefUpgrade* d = Def(world.Def(old));
+	if (d == nullptr || !d->enhanceUpkeep || !(*d->enhanceUpkeep > 0)) return std::nullopt;
+	world.AddUpkeep(old, *d->enhanceUpkeep);                      // REQ ECO-002 R5: while installed
+	return d->enhanceUpkeep;
+}
+
+} // namespace KT1::Core::EconomyRules::Upgrade

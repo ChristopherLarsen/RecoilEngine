@@ -1,17 +1,19 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: EconomyRules (version 1). The economy's small rules, ported as the Lua has them. In this version: tech
-// progression (REQ ECO-013), adjacency bonuses (REQ ECO-014), build item availability reasons, and the deferred unit
-// rules (scout deploy, air launch, dock float-out). Upgrade and cancel are still Lua.
+// KT1 rule: EconomyRules (version 1). The economy's small rules, ported as the Lua has them: tech progression
+// (REQ ECO-013), adjacency bonuses (REQ ECO-014), build item availability reasons, the deferred unit rules (scout
+// deploy, air launch, dock float-out), structure upgrades and enhancements (REQ ECO-011), and cancel and decay
+// (REQ ECO-016, BLD-REFUND).
 //
-// Replaces:   eco_tech; eco_adjacency; bld_reasons; unit_t36_rules (each gadget stays as the stub that forwards its
-//             call-ins and hands in what only Lua knows: the restrictions table, the unit cap, fixed-time armies, the
-//             values of its data files)
+// Replaces:   eco_tech; eco_adjacency; bld_reasons; unit_t36_rules; eco_upgrade; eco_cancel (each gadget stays as the
+//             stub that forwards its call-ins and hands in what only Lua knows: the restrictions table, the unit cap,
+//             fixed-time armies, the values of its data files, paused builders, build rates, the upgrades' requests and
+//             the replacement of an upgraded structure)
 // Switch:     mod option kt1_economyrules = 0 / 1 / check; unset: the family's kt1_fam_econ. On needs kt1_economy on
 //             (families/ECON.md section 3)
 // Config:     data/kt1/economyrules.json (Core/EconomyRules/EconomyRulesConfig.h has the keys, defaults and labels).
 //             Not read by this version: every value is the Lua's, handed in
 // Phase:      none of its own: Spring.KT1.EconomyRules.*, at each gadget's place in the gadget chain
-// State:      Core/EconomyRules/T36.h, Tech.h, Adjacency.h, Reasons.h
+// State:      Core/EconomyRules/T36.h, Tech.h, Adjacency.h, Reasons.h, Upgrade.h, Cancel.h
 // Columns:    Core/EconomyRules/EconomyRulesColumns.h and Core/EconomyRules/Report.h (check and trace)
 // Check:      the same calls beside the Lua; the shadow decides from the same inputs and reports what it would give the
 //             engine. It writes nothing
@@ -36,8 +38,8 @@ namespace {
 class EconomyRulesRule : public Rule {
 public:
 	// synced; off by default; honours the check-mode contract
-	EconomyRulesRule() : Rule({EconomyRules::NAME, 1, true, "eco_tech; eco_adjacency; bld_reasons; unit_t36_rules", false,
-		true}) {}
+	EconomyRulesRule() : Rule({EconomyRules::NAME, 1, true,
+		"eco_tech; eco_adjacency; bld_reasons; unit_t36_rules; eco_upgrade; eco_cancel", false, true}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);

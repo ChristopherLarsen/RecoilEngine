@@ -1,0 +1,383 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules core, engine-free: structure upgrades and unit enhancements. Names, numbers and ids are the tests' own.
+
+#include "Game/KT1/Core/EconomyRules/Upgrade.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace KT1::Core::EconomyRules;
+using namespace KT1::Core::EconomyRules::Upgrade;
+
+enum Defs { MEX1, MEX2, MEX3, PLANT, LOST, TUNE, BUILDER, PLAIN, DEFS };
+constexpr int UP = 100;
+constexpr int ENH = 101;
+constexpr int WAIT = 5;
+constexpr int STOP = 0;
+
+std::vector<DefInput> Inputs() {
+	std::vector<DefInput> d(DEFS);
+	d[MEX1].name = "mex1";
+	d[MEX1].upgradeTo = "mex2";
+	d[MEX1].extractor = true;
+	d[MEX2].name = "mex2";
+	d[MEX2].upgradeTo = "mex3";
+	d[MEX2].buildTime = 8;
+	d[MEX2].metal = 40;
+	d[MEX2].energy = 80;
+	d[MEX3].name = "mex3";
+	d[MEX3].buildTime = 16;
+	d[MEX3].metal = 100;
+	d[MEX3].energy = 200;
+	d[PLANT].name = "plant";
+	d[PLANT].upgradeTo = "mex2";
+	d[PLANT].plant = true;
+	d[LOST].name = "lost";
+	d[LOST].upgradeTo = "nothing";
+	d[TUNE].name = "tune";
+	d[TUNE].enhanceWork = 4.0f;
+	d[TUNE].enhanceUpkeep = 3.0f;
+	d[BUILDER].name = "builder";
+	d[BUILDER].buildDistance = 20;
+	d[PLAIN].name = "plain";
+	d[PLAIN].enhanceWork = 0.0f;
+	return d;
+}
+
+std::string Num(float v) {
+	char text[32];
+	std::snprintf(text, sizeof(text), "%g", static_cast<double>(v));   // KT1 lint: allow double printf's argument
+	return text;
+}
+
+struct Unit {
+	Unit(int def = MEX1, int team = 0, float built = 1, Point at = {}, float radius = 5, bool dead = false,
+		int guards = NONE, int orderAt = 0):
+		def(def), team(team), built(built), at(at), radius(radius), dead(dead), guards(guards), orderAt(orderAt) {}
+	int def;
+	int team;
+	float built;
+	Point at;
+	float radius;
+	bool dead;
+	int guards;              // the unit its first order guards
+	int orderAt;             // how far down that order stands
+};
+
+class Fake : public World {
+public:
+	std::map<UnitId, Unit> units;
+	std::vector<std::string> did;
+	int frame = 7;
+	float stored[2] = {10, 20};
+	float storage[2] = {100, 100};
+	int looked = 0;
+	float radius = 0;
+
+	bool Alive(UnitId u) override { return units.count(u) != 0 && !units[u].dead; }
+	int Def(UnitId u) override { return units.count(u) != 0 ? units[u].def : NONE; }
+	int Team(UnitId u) override { return units.count(u) != 0 ? units[u].team : NONE; }
+	bool Built(UnitId u, float& progress) override {
+		if (units.count(u) == 0) return false;
+		progress = units[u].built;
+		return true;
+	}
+	bool Position(UnitId u, Point& out) override {
+		if (units.count(u) == 0) return false;
+		out = units[u].at;
+		return true;
+	}
+	float Radius(UnitId u) override { return units.count(u) != 0 ? units[u].radius : 0; }
+	void Near(const Point&, float r, std::vector<UnitId>& out) override {
+		radius = r;
+		for (const auto& [id, u] : units) out.push_back(id);
+	}
+	// armies 0 and 2 are allied
+	bool Allied(int team, int other) override { return team % 2 == other % 2; }
+	bool Guards(UnitId b, UnitId target, int look) override {
+		looked = look;
+		return units[b].guards == target && units[b].orderAt < look;
+	}
+	int Frame() override { return frame; }
+	void State(UnitId u, Param p, float v) override {
+		did.push_back("state " + std::to_string(u) + " " + std::to_string(static_cast<int>(p)) + " " + Num(v));
+	}
+	void Suspend(UnitId u, bool on) override { did.push_back("suspend " + std::to_string(u) + (on ? " 1" : " 0")); }
+	void AddUpkeep(UnitId u, float e) override { did.push_back("upkeep " + std::to_string(u) + " " + Num(e)); }
+	void Started(UnitId u, const Task& t) override {
+		did.push_back("started " + std::to_string(u) + " " + std::to_string(t.target) + " " + Num(t.work) + " " + Num(t.m) +
+			" " + Num(t.e));
+	}
+	void Chained(UnitId u, float step) override { did.push_back("chained " + std::to_string(u) + " " + Num(step)); }
+	bool Store(int team, int res, float& s, float& cap) override {
+		if (team < 0) return false;
+		s = stored[res];
+		cap = storage[res];
+		return true;
+	}
+	void SetStore(int team, int res, float v) override {
+		stored[res] = v;
+		did.push_back("store " + std::to_string(team) + " " + std::to_string(res) + " " + Num(v));
+	}
+	void Button(UnitId u, int cmd, const std::string& name, const std::string& action, const std::string& tip) override {
+		did.push_back("button " + std::to_string(u) + " " + std::to_string(cmd) + " " + name + " " + action + " " + tip);
+	}
+	bool Take(const std::vector<std::string>& want) {
+		const bool same = did == want;
+		did.clear();
+		return same;
+	}
+};
+
+Settings Values(float stepsPerSecond = 10) {
+	Settings s;
+	s.upgradeCommand = UP;
+	s.enhanceCommand = ENH;
+	s.waitCommand = WAIT;
+	s.stopCommand = STOP;
+	s.assistRadius = 300;
+	s.assistLook = 2;
+	s.stepsPerSecond = stepsPerSecond;
+	s.upgradeName = "U";
+	s.upgradeAction = "ua";
+	s.upgradeTip = "to ";
+	s.enhanceName = "E";
+	s.enhanceAction = "ea";
+	s.enhanceTip = "tune";
+	return s;
+}
+
+const std::vector<std::string> NOTHING;
+
+} // namespace
+
+KT1_CASE("ECOR-UP-DEFS", "the buttons of a def: an upgrade by name, none for a plant or an unknown name, an enhancement") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	up.Created(1, MEX1, w);
+	KT1_CHECK(w.Take({"button 1 100 U ua to mex2"}));
+	up.Created(2, TUNE, w);
+	KT1_CHECK(w.Take({"button 2 101 E ea tune"}));
+	up.Created(3, PLAIN, w);                                    // a work of nothing is still an enhancement
+	KT1_CHECK(w.Take({"button 3 101 E ea tune"}));
+	up.Created(4, PLANT, w);
+	up.Created(5, LOST, w);
+	up.Created(6, MEX3, w);
+	up.Created(7, -1, w);
+	up.Created(8, DEFS, w);
+	KT1_CHECK(w.Take(NOTHING));
+}
+
+KT1_CASE("ECOR-UP-START", "an order starts the target's cost; a structure being built and an idle extractor refuse") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 0, 0.5f};
+	Answer a = up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::Unfinished && !a.refund && up.Count() == 0 && w.did.empty());
+	KT1_CHECK(std::string(Reason(a.refusal)) == "upgrade_unfinished");
+	a = up.Command(1, MEX1, WAIT, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::PauseIdle && std::string(Reason(a.refusal)) == "pause_idle");
+	KT1_CHECK(up.Command(1, MEX1, WAIT, false, true, std::nullopt, w).allowed);       // the engine's own WAIT
+	w.units[1].built = 1;
+	a = up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Count() == 1);
+	KT1_CHECK(w.Take({"started 1 1 8 40 80", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	const Task* t = up.Find(1);
+	KT1_CHECK(t != nullptr && t->kind == Kind::Upgrade && t->start == 7 && t->progress == 0 && !t->chainTo);
+	KT1_CHECK(std::string(KindName(t->kind)) == "upgrade");
+	KT1_CHECK(up.Command(1, MEX1, UP, false, false, static_cast<float>(MEX3), w).allowed == false);
+	KT1_CHECK(!up.Find(1)->chainTo && w.did.empty());              // running: the order changes nothing
+	KT1_CHECK(up.Command(1, MEX1, WAIT, false, false, std::nullopt, w).allowed);     // a running upgrade may be paused
+	KT1_CHECK(up.Command(1, MEX1, 77, false, false, std::nullopt, w).allowed);
+	KT1_CHECK(up.Command(1, PLANT, UP, false, false, std::nullopt, w).allowed);      // no target: not this order
+	KT1_CHECK(up.Command(1, MEX1, ENH, false, false, std::nullopt, w).allowed);      // no enhancement
+}
+
+KT1_CASE("ECOR-UP-CHAIN-WANT", "a later step of the chain is kept; the target itself is not") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	w.units[2] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, static_cast<float>(MEX2), w);
+	KT1_CHECK(up.Find(1) != nullptr && !up.Find(1)->chainTo);
+	w.did.clear();
+	up.Command(2, MEX1, UP, false, false, 99.0f, w);                // any other number is kept, as the Lua
+	KT1_CHECK(up.Find(2)->chainTo && *up.Find(2)->chainTo == 99.0f);
+	KT1_CHECK(!w.did.empty() && w.did.back() == "chained 2 99");
+}
+
+KT1_CASE("ECOR-UP-CANCEL", "a right click or STOP returns the paid share, clipped to the storage") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 3};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	w.did.clear();
+	Answer a = up.Command(1, MEX1, UP, true, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && !a.refund && up.Count() == 0);          // nothing paid yet
+	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	const uint32_t serial = up.Find(1)->serial;
+	up.Grant(1, serial, 0.5f, 1.0f, w);
+	w.storage[1] = 50;
+	w.did.clear();
+	a = up.Command(1, MEX1, STOP, false, false, std::nullopt, w);
+	KT1_CHECK(a.allowed && a.refund && a.refund->team == 3 && a.refund->m == 20 && a.refund->e == 40);
+	KT1_CHECK(w.Take({"store 3 0 30", "store 3 1 50", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	KT1_CHECK(up.Command(1, MEX1, STOP, false, false, std::nullopt, w).allowed && w.did.empty());
+	KT1_CHECK(!up.Command(1, MEX1, UP, true, false, std::nullopt, w).allowed && w.did.empty());   // nothing to remove
+	// an enhancement costs nothing: no store is written
+	w.units[2] = {TUNE};
+	up.Command(2, TUNE, ENH, false, false, std::nullopt, w);
+	up.Grant(2, up.Find(2)->serial, 0.5f, 1.0f, w);
+	w.did.clear();
+	a = up.Command(2, TUNE, STOP, false, false, std::nullopt, w);
+	KT1_CHECK(a.refund && a.refund->m == 0 && a.refund->e == 0);
+	KT1_CHECK(w.Take({"state 2 0 0", "suspend 2 0", "state 2 1 0", "state 2 2 0"}));
+}
+
+KT1_CASE("ECOR-UP-LOSE", "a gone unit and an army change lose the task with no refund") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	for (UnitId u = 1; u <= 3; ++u) {
+		w.units[u] = {MEX1};
+		up.Command(u, MEX1, UP, false, false, std::nullopt, w);
+		up.Grant(u, up.Find(u)->serial, 0.5f, 1.0f, w);
+	}
+	w.did.clear();
+	KT1_CHECK(up.Taken(1, w) && !up.Taken(1, w) && up.Count() == 2);
+	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	up.Destroyed(2);
+	KT1_CHECK(up.Count() == 1 && up.Visit(3, w) != nullptr && up.Visit(2, w) == nullptr);
+	w.units[3].dead = true;
+	KT1_CHECK(up.Visit(3, w) == nullptr && up.Count() == 0 && w.did.empty());
+}
+
+KT1_CASE("ECOR-UP-ASSIST", "allied builders guarding the unit within reach, with what was seen of every guard") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 0, 1, {0, 0}, 5};
+	w.units[2] = {BUILDER, 2, 1, {25, 0}, 5, false, 1, 0};     // allied, on the edge of its reach (20 + 5)
+	w.units[3] = {BUILDER, 0, 1, {30, 40}, 5, false, 1, 1};    // guards from 50: beyond reach
+	w.units[4] = {BUILDER, 1, 1, {1, 0}, 5, false, 1, 0};      // an enemy
+	w.units[5] = {BUILDER, 0, 1, {1, 0}, 5, false, 1, 2};      // the guard order too far down
+	w.units[6] = {BUILDER, 0, 1, {1, 0}, 5, false, 9, 0};      // guards another
+	w.units[1].guards = 1;                                     // the unit itself never counts
+	std::vector<UnitId> builders{99};
+	up.Assist(1, w, builders);                                 // no task: the list alone
+	KT1_CHECK((builders == std::vector<UnitId>{2}) && w.radius == 300 && w.looked == 2);
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Find(1)->guardSteps == 0);
+	up.Assist(1, w, builders);
+	up.Assist(1, w, builders);
+	const Task* t = up.Find(1);
+	KT1_CHECK(t->guardSteps == 4 && t->assistSteps == 2 && t->maxAssistDist == 25);
+	w.units[3].guards = NONE;
+	Task before = *t;
+	up.Assist(1, w, builders);
+	KT1_CHECK(t->guardSteps == 5 && t->assistSteps == 3 && t->maxAssistDist == before.maxAssistDist);
+}
+
+KT1_CASE("ECOR-UP-COST", "a step's request: the rate's share of the work, or an army's fixed time") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 4};
+	Cost c;
+	KT1_CHECK(!up.CostOf(1, 2, std::nullopt, w, c));
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.CostOf(1, 2, std::nullopt, w, c));
+	const float part = 2.0f / 8.0f / 10.0f;
+	KT1_CHECK(c.team == 4 && c.part == part && c.m == 40 * part && c.e == 80 * part && c.serial == up.Find(1)->serial);
+	KT1_CHECK(up.CostOf(1, 2, 5.0f, w, c));
+	KT1_CHECK(c.part == 1.0f / 50.0f && c.m == 40 * c.part);
+}
+
+KT1_RATE_CASE("ECOR-UP-RATE", "an upgrade takes its work over its rate in seconds at every step rate") {
+	const int sps = testCase.StepsPerSecond();
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(static_cast<float>(sps)), Inputs());
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	int steps = 0;
+	Granted g;
+	while (up.Find(1) != nullptr && steps < 1000) {
+		Cost c;
+		up.CostOf(1, 2, std::nullopt, w, c);
+		g = up.Grant(1, c.serial, c.part, 1.0f, w);
+		++steps;
+	}
+	KT1_CHECK(g.done && g.task.progress == 1);
+	KT1_CHECK(std::abs(steps - 4 * sps) <= 1);                  // 8 of work at 2 a second
+}
+
+KT1_CASE("ECOR-UP-GRANT", "a grant adds its share; a grant for a task gone does nothing; no work is done at once") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	const uint32_t first = up.Find(1)->serial;
+	w.did.clear();
+	Granted g = up.Grant(1, first, 0.5f, 0.5f, w);
+	KT1_CHECK(g.live && !g.done && g.task.progress == 0.25f && g.task.share && *g.task.share == 0.5f);
+	KT1_CHECK(w.Take({"state 1 2 0.25"}));
+	up.Command(1, MEX1, STOP, false, false, std::nullopt, w);
+	KT1_CHECK(!up.Grant(1, first, 0.5f, 1, w).live);
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	w.did.clear();
+	KT1_CHECK(!up.Grant(1, first, 0.5f, 1, w).live && w.did.empty() && up.Find(1)->serial != first);
+	g = up.Grant(1, up.Find(1)->serial, 3.0f, 1, w);
+	KT1_CHECK(g.live && g.done && g.task.progress == 1 && up.Count() == 0);
+	KT1_CHECK(w.Take({"state 1 2 1", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	// the Lua's math.min(1, x) of no number is 1
+	w.units[2] = {PLAIN};
+	up.Command(2, PLAIN, ENH, false, false, std::nullopt, w);
+	Cost c;
+	up.CostOf(2, 0, std::nullopt, w, c);
+	KT1_CHECK(c.part != c.part);
+	g = up.Grant(2, c.serial, c.part, 1, w);
+	KT1_CHECK(g.done && g.task.progress == 1);
+	// just under one is not done
+	w.units[3] = {MEX1};
+	up.Command(3, MEX1, UP, false, false, std::nullopt, w);
+	g = up.Grant(3, up.Find(3)->serial, std::nextafter(1.0f, 0.0f), 1, w);
+	KT1_CHECK(g.live && !g.done);
+}
+
+KT1_CASE("ECOR-UP-AFTER", "the chain goes on until the named step or the end; an enhancement adds its upkeep") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	w.units[2] = {MEX2};
+	w.units[3] = {MEX3};
+	w.units[4] = {TUNE};
+	KT1_CHECK(!up.After(1, 2, Kind::Upgrade, std::nullopt, w) && up.Count() == 0 && w.did.empty());
+	up.After(1, 2, Kind::Upgrade, static_cast<float>(MEX2), w);             // the step named is reached
+	up.After(2, 3, Kind::Upgrade, 99.0f, w);                                // the end of the chain
+	up.After(1, NONE, Kind::Upgrade, 99.0f, w);                             // nothing was made
+	KT1_CHECK(up.Count() == 0 && w.did.empty());
+	up.After(1, 2, Kind::Upgrade, 99.0f, w);
+	KT1_CHECK(up.Find(2) != nullptr && *up.Find(2)->chainTo == 99.0f);
+	KT1_CHECK(w.Take({"started 2 2 16 100 200", "state 2 0 2", "suspend 2 1", "state 2 1 0", "chained 2 99"}));
+	const std::optional<float> added = up.After(4, NONE, Kind::Enhance, std::nullopt, w);
+	KT1_CHECK(added && *added == 3 && w.Take({"upkeep 4 3"}));
+	KT1_CHECK(!up.After(4, NONE, Kind::Upgrade, std::nullopt, w) && !up.After(1, NONE, Kind::Enhance, std::nullopt, w));
+	KT1_CHECK(w.did.empty());
+	up.Reset(Values(), Inputs());
+	KT1_CHECK(up.Count() == 0);
+}

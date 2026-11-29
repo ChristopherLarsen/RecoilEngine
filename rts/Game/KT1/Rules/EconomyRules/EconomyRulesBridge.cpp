@@ -217,6 +217,8 @@ void PushEconomyRulesBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TechBest", TechBest);
 	LuaPushRawNamedCFunc(L, "TechAllow", TechAllow);
 	PushBuildingFunctions(L);
+	PushUpgradeFunctions(L);
+	PushCancelFunctions(L);
 }
 
 } // namespace KT1::EconomyRules
