@@ -31,7 +31,7 @@ void Gain(const SimContext& context, int team, Core::Economy::Amounts amount);  
 
 Core::Economy::Amounts Stored(const SimContext& context, int team);
 float Income(const SimContext& context, int team, Core::Economy::Resource resource);   // per second, as booked
-Core::Economy::Amounts RequestedDrawn(const SimContext& context, int team);   // all settles: what requests drew
+Core::Economy::Amounts RequestedDrawn(const SimContext& context, int team);   // the last settle: what requests drew
 Core::Economy::Amounts OverflowGiven(const SimContext& context, int team);    // the last settle's surplus to allies
 float PowerFraction(const SimContext& context, int team);          // REQ ECO-003 R5, CMB-009 R2; 1: army not seen
 

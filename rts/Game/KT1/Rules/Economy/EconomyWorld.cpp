@@ -1,0 +1,128 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy: what the settle reads from the engine and what it writes back. Writes run only on a live system (Close
+// returns before them in check mode); SetBase is asked by Lua and asks MayWrite.
+
+#include "EconomySystem.h"
+
+#include <algorithm>
+
+#include "Game/KT1/Host/Check.h"
+#include "Lua/LuaRulesParams.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1::Economy {
+
+namespace {
+
+namespace CE = Core::Economy;
+
+float Value(const LuaRulesParams::Params& params, const char* name, float fallback) {
+	const auto it = params.find(name);
+	if (it == params.end()) return fallback;
+	const float* number = std::get_if<float>(&it->second.value);
+	return number != nullptr ? *number : fallback;
+}
+
+// as Spring.SetTeamRulesParam(team, name, value, { allied = true }) writes it
+void SetParam(CTeam& team, const char* name, float value) {
+	LuaRulesParams::Param& p = team.modParams[name];
+	p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+	p.value.emplace<float>(value);
+}
+
+int Radius(float range) { return std::clamp(static_cast<int>(range), 0, MAX_UNIT_SENSOR_RADIUS); }
+
+} // namespace
+
+bool EngineWorld::Active(int32_t unit) const {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return u == nullptr || u->activated;
+}
+
+int32_t EngineWorld::Team(int32_t unit) const {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return u != nullptr ? u->team : -1;
+}
+
+bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }
+
+CE::Amounts EngineWorld::Stored(int32_t team) const {
+	const ::CTeam* t = teamHandler.Team(team);
+	return {t->res.metal, t->res.energy};
+}
+
+CE::Amounts EngineWorld::Storage(int32_t team) const {
+	const ::CTeam* t = teamHandler.Team(team);
+	return {t->resStorage.metal, t->resStorage.energy};
+}
+
+// REQ MCH-004 R4: the team rules param (a test's override), else MATCH's switch, else the setup's default
+bool EngineWorld::Passes(int32_t team) const {
+	const float param = Value(teamHandler.Team(team)->modParams, "overflow_on", -1);
+	if (param >= 0) return param == 1;
+	if (static_cast<size_t>(team) < facts.overflow.size() && facts.overflow[team] >= 0) return facts.overflow[team] != 0;
+	return facts.overflowDefault;
+}
+
+bool EngineWorld::Takes(int32_t from, int32_t to) const {
+	return teamHandler.AlliedTeams(from, to) && !teamHandler.Team(to)->isDead;
+}
+
+// KT1 hot
+void System::WriteStores() {
+	for (int32_t team = 0; team < step.Teams(); ++team) {
+		if (!step.ArmyOf(team).active) continue;
+		const CE::Amounts store = step.Store(team);
+		::CTeam* t = teamHandler.Team(team);
+		t->res.metal = std::min(t->resStorage.metal, store.m);     // KT1 lint: allow direct-write a live system only (Close)
+		t->res.energy = std::min(t->resStorage.energy, store.e);   // KT1 lint: allow direct-write a live system only (Close)
+	}
+}
+
+void System::WriteFields() {
+	for (const CE::FieldWrite& write : step.FieldWrites()) {
+		CUnit* u = unitHandler.GetUnit(write.unit);
+		if (u == nullptr) continue;
+		if (write.sonar) u->sonarRadius = Radius(write.range);     // KT1 lint: allow direct-write a live system only (Close)
+		else u->radarRadius = Radius(write.range);                 // KT1 lint: allow direct-write a live system only (Close)
+		losHandler->KT1MarkSensors(u);
+	}
+}
+
+void System::WriteParams() {
+	for (int32_t team = 0; team < step.Teams(); ++team) {
+		if (!step.ArmyOf(team).active) continue;
+		::CTeam& t = *teamHandler.Team(team);
+		const CE::Spend spend = step.SpendOf(team);
+		SetParam(t, "eco_income_m", step.Income(team, CE::MASS, world));
+		SetParam(t, "eco_income_e", step.Income(team, CE::ENERGY, world));
+		SetParam(t, "eco_request_m", spend.requested.m);
+		SetParam(t, "eco_request_e", spend.requested.e);
+		SetParam(t, "eco_granted_m", spend.granted.m);
+		SetParam(t, "eco_granted_e", spend.granted.e);
+	}
+}
+
+// REQ ECO-001 R2: the army's maximum is the base plus the storage of its finished units
+void System::SetBase(int team, CE::Amounts storage) {
+	if (!teamHandler.IsValidTeam(team) || !Check::MayWrite()) return;
+	CE::Amounts sum;
+	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) {
+		if (u->buildProgress < 1) continue;
+		sum.m = sum.m + u->unitDef->storage.metal;
+		sum.e = sum.e + u->unitDef->storage.energy;
+	}
+	::CTeam* t = teamHandler.Team(team);
+	t->resStorage.metal = std::max(0.0f, storage.m + sum.m);       // KT1 lint: allow direct-write MayWrite is asked above
+	t->res.metal = std::min(t->res.metal, t->resStorage.metal);    // KT1 lint: allow direct-write MayWrite is asked above
+	t->resStorage.energy = std::max(0.0f, storage.e + sum.e);      // KT1 lint: allow direct-write MayWrite is asked above
+	t->res.energy = std::min(t->res.energy, t->resStorage.energy); // KT1 lint: allow direct-write MayWrite is asked above
+}
+
+} // namespace KT1::Economy
