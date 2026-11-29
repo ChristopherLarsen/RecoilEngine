@@ -206,6 +206,7 @@ private:
 	// ---- the tick (anim.lua Loop body) ----------------------------------------------------------------------------------------
 	void Tick(Unit& U, CUnit* u, int f) {
 		CUnitScript* S = u->script;
+		U.sleeping = false;   // anim.lua Loop: every pass starts awake; only this pass's idle test sleeps it again
 		Sense(U, u, f);
 		Loco(U, S);
 		AimTick(U, S, f);
