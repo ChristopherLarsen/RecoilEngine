@@ -18,12 +18,17 @@
 #include "SupComIntIndex.h"
 #include "SupComIntFacts.h"
 
+#include <algorithm>
+#include <cinttypes>
 #include <cmath>
+#include <istream>
+#include <ostream>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "LuaHandle.h"
+#include "Sim/Path/HAPFS/PathStateIO.h"   // supcom: the save-game Put/Get helpers (SaveState/LoadState)
 #include "LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
@@ -261,6 +266,79 @@ void SupComIntIndex::FreeC(const char* kind, int a, int id)
 {
 	const auto ki = kinds.find(kind);
 	if (ki != kinds.end()) FreeK(&ki->second, a, id);
+}
+
+// supcom: save games (SaveGameFullState). Kinds by name, teams and circles by id, so the bytes do not depend on hash order.
+namespace {
+	constexpr std::uint32_t INT_INDEX_STATE_VERSION = 1;
+}
+
+void SupComIntIndex::SaveState(std::ostream& os)
+{
+	using namespace HAPFS::StateIO;
+	Put(os, INT_INDEX_STATE_VERSION);
+	std::vector<std::string> names;
+	for (const auto& p : kinds) names.push_back(p.first);
+	std::sort(names.begin(), names.end());
+	Put(os, std::uint64_t(names.size()));
+	for (const std::string& name : names) {
+		const Kind& k = kinds.at(name);
+		PutVec(os, std::vector<char>(name.begin(), name.end()));
+		Put(os, k.S);
+		Put(os, k.cell);
+		std::vector<int> teamIds;
+		for (const auto& t : k.teams) teamIds.push_back(t.first);
+		std::sort(teamIds.begin(), teamIds.end());
+		Put(os, std::uint64_t(teamIds.size()));
+		for (const int a : teamIds) {
+			const Team& t = k.teams.at(a);
+			std::vector<int> ids;
+			for (const auto& c : t.circles) ids.push_back(c.first);
+			std::sort(ids.begin(), ids.end());
+			Put(os, a);
+			Put(os, std::uint64_t(ids.size()));
+			for (const int id : ids) {
+				const Circle& c = t.circles.at(id);
+				Put(os, id);
+				Put(os, c.x); Put(os, c.z); Put(os, c.r2); Put(os, c.ce); Put(os, c.stamp);
+			}
+		}
+	}
+}
+
+void SupComIntIndex::LoadState(std::istream& is)
+{
+	using namespace HAPFS::StateIO;
+	std::uint32_t version = 0;
+	Get(is, version);
+	if (version != INT_INDEX_STATE_VERSION)
+		throw content_error("[SupComIntIndex] save game has intel index state version " + std::to_string(version));
+	kinds.clear();
+	std::uint64_t nk = 0;
+	Get(is, nk);
+	for (std::uint64_t i = 0; i < nk; ++i) {
+		std::vector<char> nameChars;
+		GetVec(is, nameChars);
+		Kind& k = kinds[std::string(nameChars.begin(), nameChars.end())];
+		Get(is, k.S);
+		Get(is, k.cell);
+		std::uint64_t nt = 0;
+		Get(is, nt);
+		for (std::uint64_t j = 0; j < nt; ++j) {
+			int a = 0;
+			std::uint64_t nc = 0;
+			Get(is, a);
+			Get(is, nc);
+			k.teams[a];   // a team with no circles is kept as it was
+			for (std::uint64_t n = 0; n < nc; ++n) {
+				int id = 0, stamp = 0;
+				double x = 0, z = 0, r2 = 0, ce = 0;
+				Get(is, id);
+				Get(is, x); Get(is, z); Get(is, r2); Get(is, ce); Get(is, stamp);
+				PutK(&k, a, id, x, z, r2, stamp, ce);   // the same boxes as when it was put (they depend only on x, z, r2 and S)
+			}
+		}
+	}
 }
 
 void SupComIntIndex::PushSyncedCtrl(lua_State* L)

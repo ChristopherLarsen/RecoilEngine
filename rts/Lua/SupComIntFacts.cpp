@@ -35,13 +35,19 @@
 #include "SupComIntFacts.h"
 #include "SupComIntIndex.h"
 
+#include <algorithm>
+#include <cinttypes>
 #include <climits>
+#include <istream>
 #include <map>
+#include <ostream>
 #include <string>
+#include <type_traits>
 #include <unordered_set>
 #include <vector>
 
 #include "LuaHandle.h"
+#include "Sim/Path/HAPFS/PathStateIO.h"   // supcom: the save-game Put/Get helpers (SaveState/LoadState)
 #include "LuaUtils.h"
 #include "System/FastMath.h"
 #include "Map/Ground.h"
@@ -620,6 +626,116 @@ namespace {
 		}
 		return 0;
 	}
+}
+
+// supcom: save games (SaveGameFullState). Every value the pass keeps between calls: the config and per-def flags from Init, every
+// unit's source (map order: by id), the built set (sorted) and the last call's shadow flag. Written as it is in memory (saves load
+// only on the build that wrote them).
+namespace {
+	constexpr std::uint32_t INT_FACTS_STATE_VERSION = 1;
+
+	template<class T> void PutStamp(std::ostream& os, const T& s) {
+		using namespace HAPFS::StateIO;
+		Put(os, s.hasDr); Put(os, s.dr);
+		Put(os, s.hasSt); Put(os, s.stx); Put(os, s.stz); Put(os, s.stf); Put(os, s.str); Put(os, s.stfresh); Put(os, s.stamps);
+		PutVec(os, s.hf); PutVec(os, s.hx); PutVec(os, s.hz);
+		Put(os, s.hasShc); Put(os, s.shc); Put(os, s.shg); Put(os, s.scx); Put(os, s.scz); Put(os, s.lcx); Put(os, s.lcz);
+	}
+	template<class T> void GetStamp(std::istream& is, T& s) {
+		using namespace HAPFS::StateIO;
+		Get(is, s.hasDr); Get(is, s.dr);
+		Get(is, s.hasSt); Get(is, s.stx); Get(is, s.stz); Get(is, s.stf); Get(is, s.str); Get(is, s.stfresh); Get(is, s.stamps);
+		GetVec(is, s.hf); GetVec(is, s.hx); GetVec(is, s.hz);
+		Get(is, s.hasShc); Get(is, s.shc); Get(is, s.shg); Get(is, s.scx); Get(is, s.scz); Get(is, s.lcx); Get(is, s.lcz);
+	}
+
+	void PutSens(std::ostream& os, const Sens& c) {
+		using namespace HAPFS::StateIO;
+		Put(os, c.has); Put(os, c.r);
+		PutStamp(os, c);
+		Put(os, c.sda); Put(os, c.mark);
+		Put(os, c.px); Put(os, c.pz); Put(os, c.pr2); Put(os, c.pce);
+		Put(os, c.placed); Put(os, c.trail);
+		Put(os, c.tlx); Put(os, c.tlz); Put(os, c.tr2); Put(os, c.tce);
+	}
+	void GetSens(std::istream& is, Sens& c) {
+		using namespace HAPFS::StateIO;
+		Get(is, c.has); Get(is, c.r);
+		GetStamp(is, c);
+		Get(is, c.sda); Get(is, c.mark);
+		Get(is, c.px); Get(is, c.pz); Get(is, c.pr2); Get(is, c.pce);
+		Get(is, c.placed); Get(is, c.trail);
+		Get(is, c.tlx); Get(is, c.tlz); Get(is, c.tr2); Get(is, c.tce);
+	}
+
+	void PutSrc(std::ostream& os, const Src& s) {
+		using namespace HAPFS::StateIO;
+		Put(os, s.hasV); Put(os, s.hasW); Put(os, s.nv); Put(os, s.vr); Put(os, s.wr);
+		PutStamp(os, s);
+		Put(os, s.hasRk); Put(os, s.rkx); Put(os, s.rkz); Put(os, s.rdr); Put(os, s.rda);
+		Put(os, s.landed); Put(os, s.under);
+		Put(os, s.slotA); Put(os, s.mark);
+		Put(os, s.trail); Put(os, s.tlx); Put(os, s.tlz);
+		Put(os, s.calm);
+		for (int k = 0; k < NSENS; ++k) PutSens(os, s.sens[k]);
+		Put(os, s.anySens);
+		Put(os, s.upOff); Put(os, s.scale);
+	}
+	void GetSrc(std::istream& is, Src& s) {
+		using namespace HAPFS::StateIO;
+		Get(is, s.hasV); Get(is, s.hasW); Get(is, s.nv); Get(is, s.vr); Get(is, s.wr);
+		GetStamp(is, s);
+		Get(is, s.hasRk); Get(is, s.rkx); Get(is, s.rkz); Get(is, s.rdr); Get(is, s.rda);
+		Get(is, s.landed); Get(is, s.under);
+		Get(is, s.slotA); Get(is, s.mark);
+		Get(is, s.trail); Get(is, s.tlx); Get(is, s.tlz);
+		Get(is, s.calm);
+		for (int k = 0; k < NSENS; ++k) GetSens(is, s.sens[k]);
+		Get(is, s.anySens);
+		Get(is, s.upOff); Get(is, s.scale);
+	}
+}
+
+void SupComIntFacts::SaveState(std::ostream& os)
+{
+	using namespace HAPFS::StateIO;
+	static_assert(std::is_trivially_copyable<Cfg>::value, "Cfg is written as it is in memory");
+	Put(os, INT_FACTS_STATE_VERSION);
+	Put(os, cfg);
+	PutVec(os, defAir); PutVec(os, defLua); PutVec(os, defCloak); PutVec(os, defOnOff);
+	Put(os, std::uint64_t(srcs.size()));
+	for (const auto& p : srcs) {
+		Put(os, p.first);
+		PutSrc(os, p.second);
+	}
+	std::vector<int> built(builtC.begin(), builtC.end());
+	std::sort(built.begin(), built.end());
+	PutVec(os, built);
+	Put(os, lastShadow);
+}
+
+void SupComIntFacts::LoadState(std::istream& is)
+{
+	using namespace HAPFS::StateIO;
+	std::uint32_t version = 0;
+	Get(is, version);
+	if (version != INT_FACTS_STATE_VERSION)
+		throw content_error("[SupComIntFacts] save game has intel facts state version " + std::to_string(version));
+	Get(is, cfg);
+	GetVec(is, defAir); GetVec(is, defLua); GetVec(is, defCloak); GetVec(is, defOnOff);
+	srcs.clear();
+	std::uint64_t n = 0;
+	Get(is, n);
+	for (std::uint64_t i = 0; i < n; ++i) {
+		int u = 0;
+		Get(is, u);
+		GetSrc(is, srcs[u]);
+	}
+	std::vector<int> built;
+	GetVec(is, built);
+	builtC.clear();
+	builtC.insert(built.begin(), built.end());
+	Get(is, lastShadow);
 }
 
 void SupComIntFacts::PushSyncedCtrl(lua_State* L)
