@@ -9,18 +9,20 @@
 // Config:     gamedata/kt1/targeting.lua (Core/Targeting/TargetingConfig.h)
 // Phases:     FrameStart  the command guns, until unit_cmd_gun calls CallsStepGuns; then from its GameFrame (layer 0,
 //                         after ord_orders: Spring.KT1.Targeting.StepGuns), where the Lua ran
-//             FrameEnd    unit and projectile events of the step. The engine step ran before this step's FrameStart, so
-//                         it sees them at its next run, as it saw the Lua's immediate calls.
+//             call-ins    units, orders and shots as the gadget took them (an event client: UnitCreated, UnitDestroyed,
+//                         UnitCommand, ProjectileCreated, ProjectileDestroyed): the engine step gets its calls in the event
+//                         order and sees them at its next run, ahead of the next FrameStart, as it saw the Lua's
 // Allow:      AllowCommand (CMB-018 R4 refusals; a fire-state order wakes the unit's guns), AllowWeaponTarget
 // State:      Core TargetState: command guns, focus, in-flight damage, answers; synced columns when on
 // Writes:     the engine step (SupComTargeting::*), weapon targets, rules params cmb_refused and cmb_refused_frame; none
 //             in check
 // Check:      native "gun" (the command gun's target per unit per step), "inflight" (target, on each change), "scan_due"
-//             (each gun's first scan at creation), "refusal" (an attack order's reason); the Allow answers through
-//             AllowChain. The gadgets answer the same keys.
+//             (each gun's first scan at creation), "refusal" (an attack order's reason), "AllowCommand" (reported by the
+//             rule itself: from the chain, or from Ask at cmb_targeting's place). The gadgets answer the same keys.
 // Doc:        game-build docs/engine/rules/targeting.md
 
 #include <algorithm>
+#include <cstdint>
 
 #include "KT1TargetingDefs.h"
 #include "KT1TargetingRule.h"
@@ -29,7 +31,9 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/KT1Register.h"
@@ -54,17 +58,15 @@
 #include "System/TimeProfiler.h"
 
 namespace KT1::Targeting {
+constexpr int PREGAME_ORDER = -1;   // DESIGN: the pre-game replay (check mode) runs before the command guns (order 0)
 
 namespace TG = Core::Targeting;
 using Core::SimHost::Event;
-using Core::SimHost::EventType;
-using Core::SimHost::MaskOf;
 using Core::SimHost::Phase;
 
 namespace {
 
 TargetingRule* live = nullptr;
-constexpr int UNIT_EVENTS_ORDER = -1;   // DESIGN: the FrameStart unit-event reader runs before CommandGuns (order 0)
 
 void ReadGunConfig(const LuaTable& t, TG::CommandGunConfig& g) {
 	g.weapon = t.GetString("weapon", g.weapon);
@@ -112,8 +114,6 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	ids.internalOption = INTERNAL_ORDER;
 	params = TG::MakeTargetingParams(c, ids, Core::Rate::StepsPerSecond());
 	state.Init(MAX_UNITS);
-	fireStateStep.assign(MAX_UNITS, NO_ORDER);
-	fireStateCmd.assign(MAX_UNITS, 0);
 	RegisterPhases();
 	RegisterAllow();
 	AddFireStateClient();   // at setup, as Orders' UnitCmdDone client (in Start it got no call-in); acts only while enabled
@@ -151,9 +151,36 @@ int LStepGuns(lua_State* L) {
 	if (r != nullptr) r->StepGuns();
 	return 0;
 }
+// cmb_targeting's Initialize: the order check is asked from its AllowCommand from now on (Ask), at layer 0 behind the
+// gadgets that ran first in Lua (int_coverage refuses an unseen target before any refusal reason is written)
+int LAtPlace(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	if (r != nullptr) r->SetAtPlace(luaL_optboolean(L, 1, true));   // false: the gadget's Shutdown
+	lua_pushboolean(L, r != nullptr);
+	return 1;
+}
+// cmb_targeting's AllowCommand(unitID, unitDefID, teamID, cmdID, cmdParams, cmdOptions): the rule's answer there; in check
+// mode it is reported for the comparison and the gadget's own answer decides
+int LAsk(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	lua_pushboolean(L, r == nullptr || r->AskAtPlace(L));
+	return 1;
+}
 } // namespace
 
 void TargetingRule::SetLuaStepsGuns(bool on) { luaStepsGuns = on; }
+
+void TargetingRule::SetAtPlace(bool on) { atPlace = on; }
+
+// a unit that is gone: yes (the Lua's checks need the unit)
+bool TargetingRule::AskAtPlace(lua_State* L) {
+	if (!atPlace) return true;
+	const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+	if (u == nullptr) return true;
+	const ::Command cmd = PlacedAsk::ReadCommand(L, 1);
+	const Check::Running running(NAME, Check::InCheck(NAME));   // as the chain runs a validator
+	return AllowCommand(u, cmd);
+}
 
 void TargetingRule::StepGuns() {
 	if (!luaStepsGuns) return;
@@ -169,20 +196,20 @@ void TargetingRule::PushLua(lua_State* L) {
 	PushTargetingBridge(L);
 	LuaPushRawNamedCFunc(L, "CallsStepGuns", LCallsStepGuns);
 	LuaPushRawNamedCFunc(L, "StepGuns", LStepGuns);
+	LuaPushRawNamedCFunc(L, "AtPlace", LAtPlace);
+	LuaPushRawNamedCFunc(L, "Ask", LAsk);
 }
 
 void TargetingRule::RegisterPhases() {
-	// Unit and shot events at FrameEnd of the step that raised them, in raise order: c.frame is that step, and the engine's
-	// targeting step (SupComTargeting::Update, ahead of FrameStart) sees them from the next step on, as the gadgets did
-	// (COMBAT A review 2026-11-28). The units made before step 0 also go to a FrameStart reader at step 0 only, ahead of
-	// CommandGuns, as the gadgets know them at GameFrame(0); FrameEnd then skips the units it already has.
-	const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-	Phases::Add(NAME, Phase::FrameStart, UNIT_EVENTS_ORDER, units, [this](const SimContext& c) { if (c.frame == 0) Events(c, false); });
+	// Units are taken at their call-ins by the event client (UnitCreatedNow, UnitDestroyedNow), as the gadget did: the engine
+	// step gets AddGun, Wake, UnitGone and FireStateChanged in the engine's event order, and sees them from the next step on
+	// (SupComTargeting::Update, ahead of FrameStart). Shots likewise (ShotCreatedNow, ShotGoneNow): the gadget counted a
+	// shot's damage in flight at its ProjectileCreated, so the overkill test later in that step saw it (L12674: a frigate kept
+	// its target when the count came at FrameEnd)
 	// the command guns read cmd_arriving, the front order and the fire state that gadgets set in their GameFrame: they run
 	// from unit_cmd_gun's GameFrame (layer 0, after ord_orders: Spring.KT1.Targeting.StepGuns) once it says it calls it
+	Phases::Add(NAME, Phase::FrameStart, PREGAME_ORDER, 0, [this](const SimContext&) { ReplayPreGame(); });
 	Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { if (!luaStepsGuns) CommandGuns(c); });
-	const auto all = units | MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::ProjectileDestroyed);
-	Phases::Add(NAME, Phase::FrameEnd, 0, all, [this](const SimContext& c) { Events(c, startRead); });
 }
 
 void TargetingRule::RegisterSync() {
@@ -210,41 +237,15 @@ void TargetingRule::CommandGuns(const SimContext& c) {
 	}
 }
 
-// skipStart: skip the events the step-0 FrameStart reader already handled (FrameEnd of step 0 sees them again)
-void TargetingRule::Events(const SimContext& c, bool skipStart) {
-	c.events.ForEachRaised([this, &c, skipStart](const Event& e) {
-		if (skipStart && e.seq <= startSeq) { if (e.type == EventType::UnitCreated) ++diagSkipped; return; }   // DIAG 3
-		if (e.type == EventType::UnitCreated) ++diagCreated;   // DIAG 3
-		if (c.phase == Phase::FrameStart) { startRead = true; startSeq = std::max(startSeq, e.seq); }
-		switch (e.type) {
-			case EventType::UnitCreated: Created(c, e.id, e.def); break;
-			case EventType::UnitDestroyed: Destroyed(c, e.id); break;
-			case EventType::ProjectileCreated: ShotCreated(c, e.id, e.def); break;
-			case EventType::ProjectileDestroyed: ShotGone(c, e.id); break;
-			default: break;
-		}
-	});
-	if (c.check && (diagCreated | diagSkipped | diagNoSlot | diagStored) != 0)   // DIAG 3: one line per step and phase
-		LOG("[KT1DIAG] Targeting f=%d phase=%d created=%d skipped=%d noslot=%d stored=%d startSeq=%llu", c.frame,
-			static_cast<int>(c.phase), diagCreated, diagSkipped, diagNoSlot, diagStored, static_cast<unsigned long long>(startSeq));
-	diagCreated = diagSkipped = diagNoSlot = diagStored = 0;
-}
-
 // cmb_targeting.lua and unit_cmd_gun.lua UnitCreated
 void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	const TG::TargetingContext ctx{defs, params};
 	TG::TargetUnitCreated(state, ctx, id, def, c.frame);
 	if (def < 0 || static_cast<size_t>(def) >= defs.units.size()) return;
 	const auto slot = state.units.index.SlotOf(id);
-	if (slot == Core::DenseIndex::NONE) { ++diagNoSlot; return; }   // DIAG 3
+	if (slot == Core::DenseIndex::NONE) return;
 	// the engine step's feed (Lua: SupComTgtAdd per gun, then SupComTgtWake at the first due); in check it is compared
 	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
-	// a fire-state order given before Created reached this rule (Lua UnitCommand right after UnitCreated, or before the
-	// game at step -1): nextScan = its step, wake the step after
-	const bool inTable = static_cast<size_t>(id) < fireStateStep.size();
-	const int32_t orderStep = inTable ? fireStateStep[id] : NO_ORDER;
-	const bool fireState = orderStep != NO_ORDER;
-	if (inTable) fireStateStep[id] = NO_ORDER;
 	int32_t first = TG::NONE;
 	for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
 		const int32_t due = state.guns[slot].scanDue[n];
@@ -256,18 +257,94 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (first == TG::NONE) return;
 	if (c.check) Check::Native(NAME, "wake", id, 0, 0, static_cast<float>(first));
 	else SupComTargeting::WakeUnit(id, first);
-	if (!fireState) return;
-	if (c.check) {
-		Check::Native(NAME, "fire_state", id, inTable ? fireStateCmd[id] : 0, 0, static_cast<float>(orderStep));
-		return;
+}
+
+// the event client's UnitCreated: cmb_targeting's UnitCreated at its call-in (Lua: nextScan from GetGameFrame(), which is
+// 0 before the game). Real units only, as the gadget saw them
+void TargetingRule::UnitCreatedNow(const CUnit* u) {
+	// a unit killed inside an earlier UnitCreated (its Destroyed came first), or one already taken at its first order
+	if (!Enabled() || u == nullptr || u->unitDef == nullptr || u->isDead || Fakes::Is(u)) return;
+	if (state.units.index.SlotOf(u->id) != Core::DenseIndex::NONE || Deferred(u, u->unitDef->id, PreCall::Created)) return;
+	const bool check = SwitchMode() == Mode::Check;
+	const Core::SimHost::EventBatch none;
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	Created(c, u->id, u->unitDef->id);
+}
+
+// check mode before the game: keep the call-in for step 0 (see the header)
+bool TargetingRule::Deferred(const CUnit* u, int32_t command, PreCall call) {
+	if (gs->frameNum >= 0 || SwitchMode() != Mode::Check) return false;
+	preGame.push_back({u->id, command, call});
+	return true;
+}
+
+// step 0's FrameStart, before the command guns: the pre-game call-ins in their order (a unit gone since: skipped)
+void TargetingRule::ReplayPreGame() {
+	if (preGame.empty()) return;
+	const std::vector<PreGame> calls = std::move(preGame);
+	preGame.clear();
+	for (const PreGame& p : calls) {
+		if (p.call == PreCall::Destroyed) {   // by id: the unit is gone
+			const Core::SimHost::EventBatch none;
+			const SimContext c{CurrentFrame(), Phase::FrameStart, Core::SimHost::IdRange::All(), none, true};
+			const Check::Running running(NAME, true);
+			Destroyed(c, p.unit);
+			continue;
+		}
+		const CUnit* u = unitHandler.GetUnit(p.unit);
+		if (p.call == PreCall::Created) {
+			if (u != nullptr && !u->isDead) { UnitCreatedNow(u); continue; }
+			// made and gone before the game: as the gadget saw it, by id and def (command holds the def)
+			if (state.units.index.SlotOf(p.unit) != Core::DenseIndex::NONE) continue;
+			const Core::SimHost::EventBatch none;
+			const SimContext c{CurrentFrame(), Phase::FrameStart, Core::SimHost::IdRange::All(), none, true};
+			const Check::Running running(NAME, true);
+			Created(c, p.unit, p.command);
+			continue;
+		}
+		if (u == nullptr) continue;
+		Command cmd(p.command);
+		UnitCommand(u, cmd);
 	}
-	SupComTargeting::FireStateChanged(id, orderStep);
+}
+
+// the event client's ProjectileCreated and ProjectileDestroyed: cmb_targeting's, at the call-in (synced projectiles of a
+// weapon; the gadget watched its scanned weapons, ShotCreated and ShotGone test the rest)
+void TargetingRule::ShotCreatedNow(const CProjectile* p) {
+	if (!Enabled() || p == nullptr || !p->synced || !p->weapon) return;
+	const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+	if (wd == nullptr || wd->id < 0 || static_cast<size_t>(wd->id) >= defs.weapons.size() || !defs.weapons[wd->id].scanned) return;
+	const bool check = SwitchMode() == Mode::Check;
+	const Core::SimHost::EventBatch none;
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	ShotCreated(c, p->id, wd->id);
+}
+
+void TargetingRule::ShotGoneNow(const CProjectile* p) {
+	if (!Enabled() || p == nullptr || !p->synced || !p->weapon) return;
+	const bool check = SwitchMode() == Mode::Check;
+	const Core::SimHost::EventBatch none;
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	ShotGone(c, p->id);
+}
+
+// the event client's UnitDestroyed: cmb_targeting's UnitDestroyed at its call-in
+void TargetingRule::UnitDestroyedNow(const CUnit* u) {
+	if (!Enabled() || u == nullptr || u->unitDef == nullptr || Fakes::Is(u)) return;
+	if (Deferred(u, 0, PreCall::Destroyed)) return;
+	const bool check = SwitchMode() == Mode::Check;
+	const Core::SimHost::EventBatch none;
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	Destroyed(c, u->id);
 }
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitDestroyed
 void TargetingRule::Destroyed(const SimContext& c, int32_t id) {
 	TG::TargetUnitDestroyed(state, id);
-	if (id >= 0 && static_cast<size_t>(id) < fireStateStep.size()) fireStateStep[id] = NO_ORDER;   // the id may come back
 	if (c.check) {   // Lua: SupComTgtDestroyed(u, Spring.GetGameFrame() + 1)
 		Check::Native(NAME, "gone", id, 0, 0, static_cast<float>(c.frame + 1));
 		return;
@@ -307,8 +384,11 @@ void TargetingRule::ShotGone(const SimContext& c, int32_t projectile) {
 }
 
 void TargetingRule::RegisterAllow() {
+	// the order answer is reported by AllowCommand itself ("AllowCommand", the gadget's key), from the chain or from Ask at
+	// cmb_targeting's place: the chain reports none of its own, so a placed check is not also counted as a chain yes
+	AllowChain::ComparedByOwnKeys(NAME);
 	AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command& cmd, int, bool, bool, Faked) {
-		return AllowCommand(u, cmd);
+		return atPlace || AllowCommand(u, cmd);   // after AtPlace() cmb_targeting asks it from its AllowCommand (Ask)
 	});
 	AllowChain::AddWeaponTarget(NAME, 0, [this](unsigned a, unsigned t, unsigned n, unsigned wd, float*, Faked) {
 		const int32_t target = static_cast<int32_t>(t);
@@ -338,6 +418,7 @@ bool TargetingRule::AllowCommand(const CUnit* u, const Command& cmd) {
 	for (int32_t i = 0; i < std::min<int32_t>(o.nparams, static_cast<int32_t>(o.params.size())); ++i) o.params[i] = cmd.GetParam(i);
 	const TG::TargetingContext ctx{defs, params};
 	const bool allow = TG::AllowOrder(state, ctx, o, CurrentFrame(), world);
+	if (SwitchMode() == Mode::Check) Check::Native(NAME, "AllowCommand", u->id, id, 0, allow ? 1.0f : 0.0f);   // Lua: KCHK.Answer
 	if (!allow && SwitchMode() == Mode::Check) {
 		// the reason the gadget leaves in cmb_refused (Refusal's order, None = 0); its frame is this step
 		const auto slot = state.units.index.SlotOf(u->id);
@@ -350,16 +431,24 @@ bool TargetingRule::AllowCommand(const CUnit* u, const Command& cmd) {
 // cmb_targeting.lua UnitCommand: an accepted fire-state order makes the unit's guns look at once (on mode; in check the
 // gadget feeds the step). An event client of its own: the call-in needs the command, after every Allow* said yes.
 namespace {
-constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, before the Lua handles (Orders' client is 19990)
+constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, LuaRules and LuaUI (Orders' client is 19990)
 
 class FireStateClient final : public CEventClient {
 public:
-	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(r) {}
-	bool WantsEvent(const std::string& name) override { return name == "UnitCommand"; }
+	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(&r) {}
+	void Bind(TargetingRule& r) { rule = &r; }   // a new game builds a new rule
+	bool WantsEvent(const std::string& name) override {
+		return name == "UnitCommand" || name == "UnitCreated" || name == "UnitDestroyed" || name == "ProjectileCreated"
+			|| name == "ProjectileDestroyed";
+	}
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
-	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule.UnitCommand(u, c); }
+	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule->UnitCommand(u, c); }
+	void UnitCreated(const CUnit* u, const CUnit*) override { rule->UnitCreatedNow(u); }
+	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { rule->UnitDestroyedNow(u); }
+	void ProjectileCreated(const CProjectile* p) override { rule->ShotCreatedNow(p); }
+	void ProjectileDestroyed(const CProjectile* p) override { rule->ShotGoneNow(p); }
 private:
-	TargetingRule& rule;
+	TargetingRule* rule;
 };
 
 // Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
@@ -370,18 +459,12 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	if (!Enabled() || u == nullptr) return;
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
+	if (Deferred(u, id, PreCall::Command)) return;
+	// an order given inside a later gadget's UnitCreated (ord_orders' fire state) reaches this client before its own
+	// UnitCreated (it runs after LuaRules); cmb_targeting, earlier in that dispatch, already had the guns: take the unit now
+	if (state.units.index.SlotOf(u->id) == Core::DenseIndex::NONE) UnitCreatedNow(u);
 	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
-	if (slot == Core::DenseIndex::NONE) {
-		// made this step (its UnitCreated reaches this rule at FrameEnd): the gadget already had its guns, so the order
-		// takes effect when Created adds them
-		// Lua: guns[u] is nil for a dead unit, so its order is dropped (else a reused id would get it)
-		if (!u->isDead && u->id >= 0 && static_cast<size_t>(u->id) < fireStateStep.size()) {
-			fireStateStep[u->id] = CurrentFrame();
-			++diagStored;   // DIAG 3
-			fireStateCmd[u->id] = id;
-		}
-		return;
-	}
+	if (slot == Core::DenseIndex::NONE) return;   // the gadget: guns[u] nil (no guns, or not a unit it saw)
 	bool guns = false;
 	for (const int32_t due : state.guns[slot].scanDue) guns = guns || due != TG::NONE;
 	if (!guns) return;
@@ -395,12 +478,13 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 
 void TargetingRule::AddFireStateClient() {
 	if (fireClient == nullptr) fireClient = new FireStateClient(*this);
-	else eventHandler.RemoveClient(fireClient);
+	else { eventHandler.RemoveClient(fireClient); fireClient->Bind(*this); }
 	eventHandler.AddClient(fireClient);
 }
 
 // the Lua's Spring.GetGameFrame() inside a call-in
-int32_t TargetingRule::CurrentFrame() const { return gs->frameNum; }
+// Lua's Spring.GetGameFrame(): 0 before the game (gs->frameNum is -1 there)
+int32_t TargetingRule::CurrentFrame() const { return std::max(0, gs->frameNum); }
 
 } // namespace KT1::Targeting
 
