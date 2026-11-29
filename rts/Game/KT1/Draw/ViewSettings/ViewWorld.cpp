@@ -28,7 +28,7 @@ void ViewWorld::Begin(float longestPropCut, int propCount) {
 	s.scene.lookFar = -1.0f;
 	for (int i = 0; i < s.view.table.count; ++i)
 		if (!s.config.rows[i].target.empty()) WriteRow(i);
-	if (opt.cullProps) ApplyFeatureDistance(longestPropCut, propCount);
+	ApplyFeatureDistance(longestPropCut, propCount);   // with cull_props=0 too: the plants' last distance, as the widget
 	if (!opt.frontend) CheckWaterTextures();
 }
 

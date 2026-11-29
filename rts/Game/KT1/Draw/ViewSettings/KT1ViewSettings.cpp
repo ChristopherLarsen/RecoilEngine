@@ -4,7 +4,7 @@
 // Replaces:   LuaUI/Widgets/gfx_draw_zoom_gates, gfx_model_cull, gfx_shadow_zoom, gfx_prop_distance, gfx_wreck_cull,
 //             gfx_zoomswitch, gfx_water_far, gfx_water_guard, gfx_water_mode_guard, map_zoom_look (they stand down
 //             through LuaUI/lib/viewsettings_bridge.lua)
-// Switch:     mod option kt1_viewsettings (unset: kt1_fam_frame, else off). Spring.KT1.SetEnabled switches it inside a
+// Switch:     mod option kt1_viewsettings (unset: kt1_fam_frame, else on). Spring.KT1.SetEnabled switches it inside a
 //             run: it gives back what it changed in the next frame's Update, before the Lua widgets run again, and takes
 //             over in PreDraw, after they have given theirs back.
 // Config:     data/kt1/viewsettings.json
@@ -30,7 +30,7 @@ constexpr const char* NAME = "ViewSettings";
 
 class ViewSettings : public Rule, public DrawSystem {
 public:
-	ViewSettings() : Rule({NAME, 1, false, "(LuaUI zoom gate and view setting widgets)", false}) {}
+	ViewSettings() : Rule({NAME, 1, false, "(LuaUI zoom gate and view setting widgets)", true}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		const Data::Report report = Data::ParseInto(text, strictness, Shared().config);

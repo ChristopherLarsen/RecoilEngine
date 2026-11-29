@@ -48,6 +48,13 @@ void ViewObjects::BuildZooms() {
 	}
 }
 
+namespace {
+
+// the shadow and decal cut's camera distance: the zoom distance, else the camera's own height (gfx_shadow_zoom)
+float ShadowCameraDist(const ViewNow& now) { return now.zoomDist >= 0.0f ? now.zoomDist : now.pos.y; }
+
+} // namespace
+
 void ViewObjects::Begin(const ViewNow& now) {
 	ViewShared& s = Shared();
 	units.clear();
@@ -59,7 +66,7 @@ void ViewObjects::Begin(const ViewNow& now) {
 	s.shadow = View::ShadowState{};
 	const View::ShadowCutConfig& sc = s.config.shadow_cut;
 	s.shadow.far = !opt.frontend &&
-		View::ShadowNext(false, now.dist / sc.elmos_per_map_unit, ShadowCut(), sc.hysteresis);
+		View::ShadowNext(false, ShadowCameraDist(now) / sc.elmos_per_map_unit, ShadowCut(), sc.hysteresis);
 	ViewDoor::Listen();
 }
 
@@ -166,7 +173,7 @@ void ViewObjects::UpdateShadows(const ViewNow& now) {
 	View::ShadowState& s = Shared().shadow;
 	const View::ShadowCutConfig& c = Shared().config.shadow_cut;
 	StepShadowSweeps();
-	const float zoom = now.dist / c.elmos_per_map_unit;
+	const float zoom = ShadowCameraDist(now) / c.elmos_per_map_unit;
 	if (opt.shadowCap) {
 		const bool far = View::ShadowNext(s.decalsFar, zoom, c.decal_cap_elmos / c.elmos_per_map_unit, c.hysteresis);
 		if (far != s.decalsFar) {
