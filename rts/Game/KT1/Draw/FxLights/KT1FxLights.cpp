@@ -163,9 +163,10 @@ private:
 		return true;
 	}
 
-	// the player's switch and the frame rate guard; switched off, the lights showing go dark at once
+	// the player's switch and the frame rate guard; switched off, the lights showing go dark at once. Test mode reads them
+	// every drawn frame, as the gadget does.
 	void Poll() {
-		if (spring_gettime() < nextPoll) return;
+		if (!test && spring_gettime() < nextPoll) return;
 		nextPoll = spring_gettime() + spring_msecs(POLL_MS);
 		const std::string value = Setting(SWITCH_KEY);
 		const bool was = on;
