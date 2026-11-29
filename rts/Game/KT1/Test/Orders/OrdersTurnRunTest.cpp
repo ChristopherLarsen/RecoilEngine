@@ -1,0 +1,301 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core cases for the busy-unit turn's actions (Core/Orders/TurnRun.h): patrol, guard, assist, follow, reach and walk,
+// against a fake world that logs every order given.
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/TurnRun.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::Orders;
+using KT1::Core::Rate;
+
+namespace {
+
+constexpr int32_t DEF_TANK = 1;      // armed
+constexpr int32_t DEF_BUILDER = 2;   // builds and repairs
+constexpr int32_t DEF_FACTORY = 3;
+constexpr int32_t MAX_UNITS = 1000;
+
+float Cos(float a) { return std::cos(a); }
+float Sin(float a) { return std::sin(a); }
+float Atan2(float y, float x) { return std::atan2(y, x); }
+
+class World: public ActPort {
+public:
+	std::map<UnitId, UnitView> units;
+	std::map<UnitId, std::vector<OrderView>> queues;
+	std::map<UnitId, UnitId> building;
+	std::vector<std::string> log;
+	uint32_t nextTag = 100;
+	bool shield = false;
+	bool refuse = false;             // inserts are refused
+
+	bool Unit(UnitId u, UnitView& out) override {
+		const auto it = units.find(u);
+		if (it == units.end())
+			return false;
+		out = it->second;
+		return true;
+	}
+	void InCylinder(float x, float z, float r, std::vector<UnitId>& out) override {
+		out.clear();
+		for (const auto& [id, v]: units) {
+			if ((v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) <= r * r)
+				out.push_back(id);
+		}
+	}
+	bool Seen(int32_t, UnitId) override { return true; }
+	UnitId Building(UnitId u) override { return building.count(u) ? building[u] : NO_UNIT; }
+	void Queue(UnitId u, int32_t max, std::vector<OrderView>& out) override {
+		out = queues[u];
+		if (static_cast<int32_t>(out.size()) > max)
+			out.resize(max);
+	}
+	bool Feature(int32_t, float&, float&, float&) override { return false; }
+	float GroundHeight(float, float) override { return 0; }
+	bool CanStand(int32_t, float, float, float) override { return true; }
+	bool ShieldHasRoom(UnitId) override { return shield; }
+	bool Ring(UnitId, RingView&) override { return false; }
+	void SetRingSettled(UnitId, bool) override {}
+	void StartAMove(UnitId u, uint32_t tag, float, float, float) override {
+		log.push_back("amove " + std::to_string(u) + " " + std::to_string(tag));
+	}
+	void Remove(UnitId u, std::span<const uint32_t> tags) override {
+		std::string line = "remove " + std::to_string(u);
+		for (const uint32_t tag: tags) {
+			line += " " + std::to_string(tag);
+			auto& q = queues[u];
+			q.erase(std::remove_if(q.begin(), q.end(), [&](const OrderView& c) { return c.tag == tag; }), q.end());
+		}
+		log.push_back(line);
+	}
+	bool Insert(UnitId u, const StepOrderSpec& s, uint32_t& tag) override {
+		log.push_back("insert " + std::to_string(u) + " " + CommandKindName(s.kind) + " "
+		              + std::to_string(static_cast<int>(s.params[0])));
+		if (refuse)
+			return false;
+		OrderView v;
+		v.kind = s.kind;
+		v.internal = true;
+		v.tag = tag = nextTag++;
+		v.numParams = s.numParams;
+		std::copy_n(s.params, s.numParams, v.params.begin());
+		queues[u].insert(queues[u].begin(), v);
+		return true;
+	}
+};
+
+OrderView Order(CommandKind kind, uint32_t tag, float param, bool internal = false) {
+	OrderView v;
+	v.kind = kind;
+	v.tag = tag;
+	v.internal = internal;
+	v.numParams = 1;
+	v.params[0] = param;
+	return v;
+}
+
+struct Rig {
+	State state;
+	World world;
+	ActParams params;
+	ActScratch scratch;
+
+	explicit Rig(int steps) {
+		Rate::SetStepsPerSecond(steps);
+		OrdersConfig config;
+		state.Init(MAX_UNITS, DEF_FACTORY, 4096, 4096, config);
+		state.defs.assign(DEF_FACTORY + 1, DefFacts{});
+		DefFacts& tank = state.defs[DEF_TANK];
+		tank.reach = 300;
+		tank.vision = 300;
+		DefFacts& builder = state.defs[DEF_BUILDER];
+		builder.vision = 300;
+		builder.buildReach = 80;
+		builder.speed = 60;
+		builder.Set(DefFlag::Repairs, true);
+		builder.Set(DefFlag::Assists, true);
+		builder.Set(DefFlag::Reclaims, true);
+		state.defs[DEF_FACTORY].Set(DefFlag::FactoryOrPlant, true);
+		params = MakeActParams(config, MAX_UNITS, {Cos, Sin, Atan2});
+	}
+	void Put(UnitId id, int32_t def, int32_t ally, float x, float z, float health = 100) {
+		UnitView v;
+		v.defId = def;
+		v.ally = ally;
+		v.x = x;
+		v.z = z;
+		v.radius = 16;
+		v.health = health;
+		v.maxHealth = 100;
+		world.units[id] = v;
+		state.Track(id, def);
+	}
+	Actor At(Step now) { return {state, world, params, scratch, now}; }
+	const OwnStep& Own(UnitId u) { return state.own[state.SlotOf(u)]; }
+};
+
+} // namespace
+
+KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hold fire a builder repairs instead") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(5, DEF_TANK, 1, 300, 100);
+	rig.Put(4, DEF_TANK, 1, 200, 100);
+	rig.world.queues[1] = {Order(CommandKind::Patrol, 7, 0)};
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 1 attack 4"));
+	KT1_CHECK_EQ(rig.Own(1).target, 4);
+	// the step in front is the family's own: nothing more
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.Put(3, DEF_TANK, 0, 150, 100, 50);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.world.queues[1] = {Order(CommandKind::Attack, 9, 5, true), Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {9, OwnKind::Attack, 5};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(2));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("remove 1 9"));
+	KT1_CHECK_EQ(rig.world.log[1], std::string("remove 1 7"));
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded unit and notes it") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100, 40);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 2"));
+	KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], 2);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-SHIELD", "full health and room in the shield: the guard tops it up") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.world.shield = true;
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.state.guardShield[rig.state.SlotOf(1)], 2);
+	KT1_CHECK_EQ(rig.state.shieldUnits.Size(), 1);
+	rig.world.shield = false;
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.state.shieldUnits.Size(), 0);
+	KT1_CHECK(rig.world.log.empty());   // at rest and near: no follow
+}
+
+KT1_RATE_CASE("ORD-ACT-FOLLOW", "a guard far from its unit follows, and replaces its own earlier step") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 900, 100);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log[1], std::string("remove 1 100"));
+	KT1_CHECK_EQ(rig.Own(1).tag, 101u);
+}
+
+KT1_RATE_CASE("ORD-ACT-ASSIST", "a guard of a builder takes its work through a chain, and drops it when the work changes") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_BUILDER, 0, 120, 100);
+	rig.Put(3, DEF_BUILDER, 0, 140, 100);
+	rig.Put(4, DEF_TANK, 0, 160, 100, 40);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.world.queues[2] = {Order(CommandKind::Guard, 8, 3)};
+	rig.world.queues[3] = {Order(CommandKind::Repair, 9, 4)};
+	Actor a = rig.At(0);
+	const Task task = GuardTask(a, 1);
+	KT1_CHECK(task.kind == WorkKind::Repair);
+	KT1_CHECK_EQ(task.target, 4);
+	KT1_CHECK_EQ(task.lead, 3);
+	KT1_CHECK(CheckAssist(a, 1, 2));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 4"));
+	KT1_CHECK(CheckAssist(a, 1, 2));
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));   // the step it has is the one wanted
+	rig.world.queues[3].clear();
+	KT1_CHECK(!CheckAssist(a, 1, 2));
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("remove 1 100"));
+	KT1_CHECK(rig.Own(1).kind == OwnKind::None);
+}
+
+KT1_RATE_CASE("ORD-ACT-ASSIST-LOOP", "guards that guard each other have no work") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_BUILDER, 0, 120, 100);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.world.queues[2] = {Order(CommandKind::Guard, 8, 1)};
+	Actor a = rig.At(0);
+	const Task task = GuardTask(a, 1);
+	KT1_CHECK(task.kind == WorkKind::None);
+	KT1_CHECK_EQ(task.lead, 2);
+}
+
+KT1_RATE_CASE("ORD-ACT-REACH", "a builder held out of reach walks round to a spot, and the walk ends in reach") {
+	const int steps = testCase.StepsPerSecond();
+	Rig rig(steps);
+	rig.Put(1, DEF_BUILDER, 0, 100, 500);
+	rig.Put(2, DEF_TANK, 0, 500, 500, 40);
+	rig.world.queues[1] = {Order(CommandKind::Repair, 7, 2)};
+	Actor start = rig.At(0);
+	CheckReach(start, 1, CommandKind::Repair, 2);
+	KT1_CHECK(rig.world.log.empty());   // the first look only records
+	Actor later = rig.At(steps);        // one second without getting closer
+	CheckReach(later, 1, CommandKind::Repair, 2);
+	const size_t slot = rig.state.SlotOf(1);
+	const ReachWalk walk = rig.state.walk[slot];
+	KT1_CHECK(walk.active);
+	KT1_CHECK_EQ(static_cast<size_t>(walk.count), rig.world.log.size());
+	KT1_CHECK(walk.count >= 2);
+	Actor during = rig.At(steps + 3);
+	CheckWalk(during, 1);
+	KT1_CHECK(rig.state.walk[slot].active);
+	rig.world.units[1].x = 460;
+	CheckWalk(during, 1);
+	KT1_CHECK(!rig.state.walk[slot].active);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(1));
+}
+
+KT1_RATE_CASE("ORD-ACT-WORK", "the attack-move starts before the reach work; the strip removes and notes the step") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	TurnUnit unit;
+	unit.unit = 1;
+	unit.defId = DEF_TANK;
+	std::vector<OrderView> q = {Order(CommandKind::Repair, 5, 2, true), Order(CommandKind::Fight, 7, 0)};
+	SetTurnQueue(unit, q);
+	rig.world.queues[1] = q;
+	TurnWork work;
+	work.unit = 1;
+	work.startAMove = true;
+	work.stripBelow = 1;
+	Actor a = rig.At(12);
+	RunTurnWork(a, unit, work);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(2));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("amove 1 5"));
+	KT1_CHECK_EQ(rig.world.log[1], std::string("remove 1 5"));
+	KT1_CHECK_EQ(rig.state.stripped[rig.state.SlotOf(1)], 12);
+}

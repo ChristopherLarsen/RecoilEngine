@@ -24,4 +24,5 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TrackTrace.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TurnStep.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TurnActions.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TurnRun.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Orders/TurnTrace.cpp")

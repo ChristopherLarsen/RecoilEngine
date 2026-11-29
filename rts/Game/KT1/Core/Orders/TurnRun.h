@@ -1,0 +1,115 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Orders core: what the busy-unit turn does for one unit after TurnStep.h has planned it (LUA-FREE S05 on mode):
+// the attack-move start, the reach work, the guard check and the assist, the strip and the patrol check, in
+// ord_orders.lua's order (EngWork, CheckReach, CheckWalk, CheckGuard, CheckAssist, GG.Ord.GuardTask, CheckPatrol;
+// REQ ORD-004 v1, ORD-005 v2, ECO-006 v1 R3). The world is read and the orders are given through ActPort; the family's
+// own records (own, walk, stall, given, guardRepair, guardShield, stripped) are read and written in State. One run
+// serves the live engine, the check's dry run (a port that gives nothing) and the Core tests. No engine include.
+
+#ifndef KT1_CORE_ORDERS_TURN_RUN_H
+#define KT1_CORE_ORDERS_TURN_RUN_H
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "GuardRules.h"
+#include "OrdersState.h"
+#include "TurnStep.h"
+
+namespace KT1::Core::Orders {
+
+struct OrdersConfig;
+
+// a unit as the actions read it
+struct UnitView {
+	int32_t defId = 0;
+	int32_t ally = -1;
+	float x = 0, y = 0, z = 0;
+	float vx = 0, vz = 0;            // elmos per step
+	float radius = 0;
+	float health = 0, maxHealth = 0;
+	float build = 1;                 // build progress
+	bool beingBuilt = false;
+	bool dead = false;               // Spring.GetUnitIsDead
+	bool holdsFire = false;          // rules param fire_state is "hold"
+};
+
+struct RingView {
+	UnitId guarded = NO_UNIT;
+	float dx = 0, dz = 0;
+	bool settled = false;
+};
+
+struct StepOrderSpec {               // an order the turn puts in front
+	CommandKind kind = CommandKind::Other;   // Attack, Repair, Reclaim, Guard or Move
+	uint8_t numParams = 0;
+	float params[3] = {0, 0, 0};
+};
+
+class ActPort {
+public:
+	virtual ~ActPort() = default;
+
+	virtual bool Unit(UnitId unit, UnitView& out) = 0;     // false: no such unit (Spring.ValidUnitID)
+	// the units of the circle, in the engine's cylinder order; `out` is cleared
+	virtual void InCylinder(float x, float z, float radius, std::vector<UnitId>& out) = 0;
+	virtual bool Seen(int32_t ally, UnitId enemy) = 0;     // the army's intel sees it
+	virtual UnitId Building(UnitId builder) = 0;           // GetUnitIsBuilding; NO_UNIT: nothing
+	// the unit's queue now, at most `max` entries; `out` is cleared
+	virtual void Queue(UnitId unit, int32_t max, std::vector<OrderView>& out) = 0;
+	virtual bool Feature(int32_t feature, float& x, float& z, float& radius) = 0;   // radius <= 0: its def gives none
+	virtual float GroundHeight(float x, float z) = 0;
+	virtual bool CanStand(int32_t defId, float x, float y, float z) = 0;            // TestMoveOrder
+	virtual bool ShieldHasRoom(UnitId unit) = 0;
+	virtual bool Ring(UnitId unit, RingView& out) = 0;     // a group guard's ring place; false: none
+	virtual void SetRingSettled(UnitId unit, bool settled) = 0;
+
+	virtual void StartAMove(UnitId unit, uint32_t tag, float x, float y, float z) = 0;
+	// one CMD.REMOVE order naming the tags
+	virtual void Remove(UnitId unit, std::span<const uint32_t> tags) = 0;
+	// one internal order inserted at the front; true when it then is the front, `tag` its tag
+	virtual bool Insert(UnitId unit, const StepOrderSpec& order, uint32_t& tag) = 0;
+};
+
+struct ActParams {
+	GuardParams guard;
+	ReachParams reach;               // reach.trig is the caller's
+	float repairThreshold = 0;       // ORD-004 v1 R3
+	float repairEpsilon = 0;
+	int32_t maxUnits = 0;            // reclaim parameters from here up name features
+};
+ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig& trig);   // needs Core::Rate
+
+// reused lists, so a steady run allocates nothing
+struct ActScratch {
+	std::vector<OrderView> queue, queue2, guard;   // guard: CheckAssist's own queue
+	std::vector<UnitId> near, near2;
+	std::vector<uint32_t> tags;
+	std::vector<UnitId> chain;
+	std::vector<TurnStrip> strips;
+};
+
+struct Actor {
+	State& state;
+	ActPort& port;
+	const ActParams& params;
+	ActScratch& scratch;
+	Step now = 0;
+};
+
+// Everything `work` asks for, for the unit whose facts planned it. The unit must be tracked in the state.
+void RunTurnWork(Actor& actor, const TurnUnit& unit, const TurnWork& work);
+
+// the parts, for the tests
+void CheckPatrol(Actor& actor, UnitId unit);
+void CheckGuard(Actor& actor, UnitId unit, UnitId guarded, uint32_t orderTag);
+bool CheckAssist(Actor& actor, UnitId unit, UnitId guarded);
+Task GuardTask(Actor& actor, UnitId unit);   // kind None: nothing to do (lead may still be named)
+void CheckReach(Actor& actor, UnitId unit, CommandKind kind, float target);
+void CheckWalk(Actor& actor, UnitId unit);
+// ORD-006 and the reclaim rule of the family's frame: none here
+
+} // namespace KT1::Core::Orders
+
+#endif
