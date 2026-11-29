@@ -95,7 +95,12 @@ void System::Start() {
 	});
 }
 
-void System::ConfigReloaded() { Kill(); }     // the next Prepare makes the pools from the new rows
+// the next Prepare makes the pools from the new rows; who draws them is the gadgets' and stays
+void System::ConfigReloaded() {
+	const bool keep = hosted;
+	Kill();
+	hosted = keep;
+}
 
 const char* System::Name() const { return NAME; }
 unsigned System::Phases() const { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::World); }
@@ -132,8 +137,10 @@ void System::Kill() {
 	hosted = false;
 }
 
+System* System::Installed() { return static_cast<System*>(Registry::Get().Find(NAME)); }
+
 System* System::Running() {
-	System* s = static_cast<System*>(Registry::Get().Find(NAME));
+	System* s = Installed();
 	return (s != nullptr && s->Enabled()) ? s : nullptr;
 }
 

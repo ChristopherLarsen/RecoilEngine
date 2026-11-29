@@ -27,7 +27,7 @@ Part PartOf(lua_State* L, int i) {
 
 int LSetHosted(lua_State* L) {
 	const Part part = PartOf(L, 1);
-	if (System* s = System::Running()) s->SetHosted(part, lua_toboolean(L, 2));
+	if (System* s = System::Installed()) s->SetHosted(part, lua_toboolean(L, 2));
 	return 0;
 }
 

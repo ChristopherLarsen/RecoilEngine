@@ -63,6 +63,7 @@ public:
 
 	// the API (UnitFxApi.h)
 	static System* Running();                 // nullptr while the system is not on
+	static System* Installed();               // also while it is switched off: who draws is set at any time
 	void SetHosted(bool on) { hosted = on; }  // the Lua gadget draws the world pass, by Spring.KT1.UnitFx.Draw
 	bool DrawHosted();                        // false: not hosted, or no frame stepped yet
 	void Push(const Ask& ask);

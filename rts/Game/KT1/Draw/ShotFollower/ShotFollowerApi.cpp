@@ -102,7 +102,7 @@ int LHeavyStats(lua_State* L) {
 
 // the gadget draws the world pass itself, by Draw in its DrawWorld; the world phase then draws nothing
 int LSetHosted(lua_State* L) {
-	if (System* s = System::Running()) s->SetHosted(lua_toboolean(L, 1));
+	if (System* s = System::Installed()) s->SetHosted(lua_toboolean(L, 1));
 	return 0;
 }
 

@@ -55,6 +55,7 @@ public:
 
 	// the API (FxBuildApi.h, FxBuildBridge.cpp)
 	static System* Running();                 // nullptr while the system is not on
+	static System* Installed();               // also while it is switched off: who draws is set at any time
 	void Push(const Ask& ask);
 	void SetHosted(Part part, bool on);
 	bool DrawHosted(Part part);               // false: not hosted, or no frame stepped yet
