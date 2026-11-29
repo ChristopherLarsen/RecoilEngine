@@ -307,7 +307,7 @@ static int LuaPassCall(lua_State* L) {
 	const std::string callin = luaL_checkstring(L, 2);
 	const int top = lua_gettop(L);
 	ScopedTimer t(hashString(r.TimerName().c_str()));
-	const int n = r.PassCallIn(p->name, callin, L, 3);
+	const int n = r.PassCallIn(p->name, callin, L, 3);   // DESIGN: Lua stack index 3, the first call-in argument after the pass name and call-in name
 	return (n > 0 && lua_gettop(L) >= top + n) ? n : 0;
 }
 
