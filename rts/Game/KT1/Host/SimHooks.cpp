@@ -24,6 +24,8 @@ struct Chains {
 	ListenerChain<SimHooks::ProjectileFn> created;
 	ListenerChain<SimHooks::ProjectileFn> destroyed;
 	ListenerChain<SimHooks::UnitDestroyedFn> unitDestroyed;
+	ListenerChain<SimHooks::UnitDamagedFn> unitDamaged;
+	ListenerChain<SimHooks::UnitGivenFn> unitGiven;
 };
 
 Chains chains;
@@ -40,6 +42,8 @@ void SimHooks::AddExplosion(const char* system, int order, ExplosionFn fn) { Add
 void SimHooks::AddProjectileCreated(const char* system, int order, ProjectileFn fn) { Add(chains.created, system, order, std::move(fn)); }
 void SimHooks::AddProjectileDestroyed(const char* system, int order, ProjectileFn fn) { Add(chains.destroyed, system, order, std::move(fn)); }
 void SimHooks::AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn) { Add(chains.unitDestroyed, system, order, std::move(fn)); }
+void SimHooks::AddUnitDamaged(const char* system, int order, UnitDamagedFn fn) { Add(chains.unitDamaged, system, order, std::move(fn)); }
+void SimHooks::AddUnitGiven(const char* system, int order, UnitGivenFn fn) { Add(chains.unitGiven, system, order, std::move(fn)); }
 void SimHooks::Reset() { chains = Chains(); }
 
 namespace SimHookCalls {
@@ -79,6 +83,27 @@ void UnitDestroyed(const CUnit* unit, const CUnit* attacker, int weaponDefID) {
 	Hear(chains.unitDestroyed, Check::Gate(), Fakes::Is(unit), [&](const auto& l) {
 		ScopedTimer t(l.timer);
 		l.fn(unit, attacker, weaponDefID);
+		return false;
+	});
+}
+
+
+// KT1 hot
+void UnitDamaged(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer) {
+	if (chains.unitDamaged.Empty()) return;
+	Hear(chains.unitDamaged, Check::Gate(), Fakes::Is(unit), [&](const auto& l) {
+		ScopedTimer t(l.timer);
+		l.fn(unit, attacker, damage, weaponDefID, projectileID, paralyzer);
+		return false;
+	});
+}
+
+// KT1 hot
+void UnitGiven(const CUnit* unit, int oldTeam, int newTeam) {
+	if (chains.unitGiven.Empty()) return;
+	Hear(chains.unitGiven, Check::Gate(), Fakes::Is(unit), [&](const auto& l) {
+		ScopedTimer t(l.timer);
+		l.fn(unit, oldTeam, newTeam);
 		return false;
 	});
 }

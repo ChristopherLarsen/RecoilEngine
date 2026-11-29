@@ -23,6 +23,8 @@ namespace KT1::SimHookCalls { // KT1 hook: SimHooks (defined in Game/KT1/Host/Si
 	void ProjectileCreated(const CProjectile* projectile);
 	void ProjectileDestroyed(const CProjectile* projectile);
 	void UnitDestroyed(const CUnit* unit, const CUnit* attacker, int weaponDefID);
+	void UnitDamaged(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer);
+	void UnitGiven(const CUnit* unit, int oldTeam, int newTeam);
 }
 
 class CEventHandler
@@ -476,7 +478,12 @@ UNIT_CALLIN_NO_PARAM(UnitMoved)
 	}
 
 UNIT_CALLIN_INT_PARAMS(Taken)
-UNIT_CALLIN_INT_PARAMS(Given)
+
+inline void CEventHandler::UnitGiven(const CUnit* unit, int p1, int p2)
+{
+	KT1::SimHookCalls::UnitGiven(unit, p1, p2); // KT1 hook: SimHooks
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitGiven, unit, p1, p2)
+}
 
 
 #define UNIT_CALLIN_LOS_PARAM(name)                                        \
@@ -573,6 +580,7 @@ inline void CEventHandler::UnitDamaged(
 	int projectileID,
 	bool paralyzer)
 {
+	KT1::SimHookCalls::UnitDamaged(unit, attacker, damage, weaponDefID, projectileID, paralyzer); // KT1 hook: SimHooks
 	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitDamaged, unit, attacker, damage, weaponDefID, projectileID, paralyzer)
 }
 

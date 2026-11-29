@@ -12,8 +12,8 @@
 // Check mode: the listener runs and writes nothing (Check::MayWrite is false inside it), and its claim is ignored.
 // Writes in a listener go through Check::MayWrite, as everywhere; sounds, effects and log lines through DisplayEvents
 // (the call is inside the sim: nothing here touches a drawer or the sound system).
-// Intel's fake units (Fakes.h): UnitDestroyed of a fake reaches only systems with RuleInfo.seesFakes; explosions and
-// projectiles reach every listener, as the batched events do.
+// Intel's fake units (Fakes.h): a fake's unit call-ins (destroyed, damaged, given) reach only systems with
+// RuleInfo.seesFakes; explosions and projectiles reach every listener, as the batched events do.
 //
 // A listener may cause further events (splash damage that kills): their listeners run nested, inside this one.
 
@@ -35,11 +35,16 @@ public:
 	using ExplosionFn = std::function<bool(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params)>;
 	using ProjectileFn = std::function<void(const CProjectile* projectile)>;   // synced projectiles only
 	using UnitDestroyedFn = std::function<void(const CUnit* unit, const CUnit* attacker, int weaponDefID)>;
+	// after the damage is applied; paralyzer: a stun weapon's hit
+	using UnitDamagedFn = std::function<void(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer)>;
+	using UnitGivenFn = std::function<void(const CUnit* unit, int oldTeam, int newTeam)>;   // the unit is the new army's
 
 	static void AddExplosion(const char* system, int order, ExplosionFn fn);
 	static void AddProjectileCreated(const char* system, int order, ProjectileFn fn);
 	static void AddProjectileDestroyed(const char* system, int order, ProjectileFn fn);
 	static void AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn);
+	static void AddUnitDamaged(const char* system, int order, UnitDamagedFn fn);
+	static void AddUnitGiven(const char* system, int order, UnitGivenFn fn);
 	static void Reset();   // game shutdown
 };
 
