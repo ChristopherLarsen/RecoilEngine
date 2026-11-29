@@ -4,6 +4,7 @@
 #ifndef KT1_TARGETING_RULE_H
 #define KT1_TARGETING_RULE_H
 
+#include <cstdint>
 #include <vector>
 
 #include "KT1TargetingWorld.h"
@@ -41,7 +42,11 @@ public:
 	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
 	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
 	uint64_t startSeq = 0;
-	std::vector<int32_t> fireStateStep;   // by unit id: a fire-state order given in the unit's creation step (else NONE)
+	// by unit id: the step of a fire-state order given before Created reached this rule (else NO_ORDER). Not TG::NONE (-1):
+	// an order given before the game (step -1) is a real step
+	static constexpr int32_t NO_ORDER = INT32_MIN;
+	std::vector<int32_t> fireStateStep;
+	int32_t diagCreated = 0, diagSkipped = 0, diagNoSlot = 0, diagStored = 0;   // DIAG 3: per step, logged at FrameEnd
 	std::vector<int32_t> fireStateCmd;    // its command id
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
