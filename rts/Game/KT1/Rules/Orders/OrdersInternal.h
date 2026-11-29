@@ -79,6 +79,7 @@ void RegisterQueueHandling();
 // reclaims, RunSelfDestructs, move tracking, RunFerries
 void RunSelfDestructs(const SimContext& c);
 void RunFerries(const SimContext& c);
+void AddUnloadClient();   // the ferry's stop at set-down (UnitUnloaded)
 
 // ord_refuse.lua: rules params cmb_refused and cmb_refused_frame (the HUD shows the refusal once)
 void Refuse(int unit, const char* reason, int frame);

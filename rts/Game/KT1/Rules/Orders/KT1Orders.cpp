@@ -27,6 +27,7 @@
 
 #include "KT1OrdersTrack.h"
 #include "KT1OrdersTurn.h"
+#include "OrdersBridge.h"
 #include "OrdersInternal.h"
 
 #include "Game/GameSetup.h"
@@ -76,6 +77,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 		Orders::Turn::PushLua(L);
 		Orders::Track::PushLua(L);
+		PushOrdersBridge(L);   // the GG.Ord readers (S12)
 	}
 
 private:
