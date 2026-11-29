@@ -12,6 +12,8 @@
 //   Stored, Income, Rate, BookedSettles, RequestedDrawn, OverflowGiven, PowerFraction, FieldScale, UpkeepOn,
 //   UpkeepShare, UpkeepEnergy, Adjacency        the reads of EconomyApi.h, same names and arguments
 //   SetBuildSpeed, SetBase, SetExtra, SetAdjacency, SetProductionOff, SetWorkSuspended, AddUpkeep
+//   TotalDrawn(team) -> m, e                     all settles (GG.Eco.drawn)
+//   UnitCreated, UnitFinished, UnitDestroyed(unitID)   the stub forwards its call-ins, in its own place among gadgets
 //
 // Check mode: the stub makes the same calls beside the Lua economy (the shadow settles them, Step grants nothing) and
 // reports the Lua's results through Spring.KT1.Check. Writes outside synced Lua do nothing.
