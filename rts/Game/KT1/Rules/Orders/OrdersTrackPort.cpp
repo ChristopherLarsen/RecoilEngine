@@ -1,0 +1,185 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 ORDERS, step S10: see OrdersTrackPort.h.
+
+#include "OrdersTrackPort.h"
+
+#include <algorithm>
+#include <array>
+
+#include "OrdersInternal.h"
+
+#include "Game/KT1/Host/Check.h"
+#include "Lua/LuaPathFinder.h"
+#include "Lua/LuaRulesParams.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1::Orders {
+
+namespace CO = Core::Orders;
+
+namespace {
+
+constexpr int GOAL_Z = 2;   // DESIGN: a move's parameters are x, y, z
+
+// ord_orders.lua's fill as the walk takes it
+CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz) {
+	CO::FillAnswer a;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	UnitReachPoint r;
+	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r)) return a;
+	a.verdict = r.reached ? CO::Reach::Reachable : (r.limited ? CO::Reach::Undecided : CO::Reach::Unreachable);
+	a.hasNearest = true;
+	a.nx = r.x;
+	a.nz = r.z;
+	a.hasVisited = true;
+	a.visited = static_cast<float>(r.visited);
+	return a;
+}
+
+// as Spring.SetUnitRulesParam writes them (private)
+void SetParam(CUnit& u, const char* name, float value) {
+	LuaRulesParams::Param& p = u.modParams[name];
+	p.value.emplace<float>(value);
+}
+
+} // namespace
+
+bool ReadTrackFacts(CO::UnitId unit, CO::TrackFacts& out) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return false;
+	out = CO::TrackFacts{};
+	out.unit = unit;
+	out.defId = u->unitDef->id;
+	out.carried = u->GetTransporter() != nullptr;
+	out.stunned = u->IsStunned() || u->beingBuilt;      // Spring.GetUnitIsStunned's first result
+	static std::vector<CO::OrderView> front;            // reused: synced code is one thread
+	Internal::ReadQueue(unit, 1, front);
+	if (!front.empty()) {
+		const CO::OrderView& c = front.front();
+		out.hasCommand = true;
+		out.kind = c.kind;
+		out.internal = c.internal;
+		out.tag = c.tag;
+		out.goalX = (c.numParams > 0) ? c.params[0] : 0;
+		out.goalZ = (c.numParams > GOAL_Z) ? c.params[GOAL_Z] : 0;
+	}
+	out.x = u->pos.x;
+	out.z = u->pos.z;
+	out.speed = u->speed.w;
+	return true;
+}
+
+bool EngineProbeWorld::Place(CO::UnitId unit, CO::UnitPlace& out) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return false;
+	out = {u->unitDef->id, u->pos.x, u->pos.z, u->midPos.x, u->midPos.z};
+	return true;
+}
+
+// Spring.TestMoveOrder(defID, x, GroundHeight(x, z), z, 0, 0, 0, true, false, false), synced with full read
+bool EngineProbeWorld::GroundOpen(int32_t defID, float x, float z) {
+	const UnitDef* ud = unitDefHandler->GetUnitDefByID(defID);
+	if (ud == nullptr || ud->pathType == -1u) return false;
+	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud->pathType);
+	if (md == nullptr) return !ud->IsImmobileUnit();
+	const float3 pos(x, CGround::GetHeightReal(x, z, true), z);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	return md->TestMoveSquare(query, pos, ZeroVector, true, false, false);
+}
+
+bool EngineTrackPort::Read(CO::UnitId unit, CO::TrackFacts& out) {
+	const auto it = std::lower_bound(facts.begin(), facts.end(), unit,
+		[](const CO::TrackFacts& f, CO::UnitId id) { return f.unit < id; });
+	if (it == facts.end() || it->unit != unit) return false;
+	out = *it;
+	return true;
+}
+
+bool EngineTrackPort::InFactory(const CO::TrackFacts& f) {
+	EngineProbeWorld world;
+	return CO::InFactory(state, world, probes, f.unit, f.x, f.z, scratch);
+}
+
+bool EngineTrackPort::BoxedIn(const CO::TrackFacts& f) {
+	EngineProbeWorld world;
+	return CO::BoxedIn(state, world, probes, f.unit, f.defId, f.x, f.z, scratch);
+}
+
+bool EngineTrackPort::InsideStructure(const CO::TrackFacts& f) {
+	EngineProbeWorld world;
+	return CO::InsideStructure(state, world, probes, f.unit, f.x, f.z, scratch);
+}
+
+// Spring.GetUnitsInCylinder, filtered as QueuedBehind and AheadMoving filter it
+std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, float z, float radius) {
+	ahead.clear();
+	const CUnit* mover = unitHandler.GetUnit(unit);
+	if (mover == nullptr) return ahead;
+	QuadFieldQuery query;
+	quadField.GetUnitsExact(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* v : *query.units) {
+		if (v == mover || v->midPos.SqDistance2D(float3(x, 0.0f, z)) > radius * radius) continue;
+		if (!teamHandler.AlliedTeams(v->team, mover->team) || !v->unitDef->canmove) continue;
+		ahead.push_back({v->id, v->speed.w});
+	}
+	return ahead;
+}
+
+CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind) { return FillOf(unit, gx, gz); }
+
+CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z); }
+
+// this tree's move types report no supcomRouteWaits and no supcomRouteEndFrame; exactGoal as GetUnitMoveTypeData has it
+CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
+	CO::RouteFacts route;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u != nullptr && dynamic_cast<const CSupComGroundMoveType*>(u->moveType) != nullptr)
+		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
+	return route;
+}
+
+float EngineTrackPort::GroundHeight(CO::UnitId, float x, float z) { return CGround::GetHeightReal(x, z, true); }
+
+void EngineTrackPort::SetStopPoint(CO::UnitId unit, float x, float z) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (!write || u == nullptr || !Check::MayWrite()) return;
+	SetParam(*u, "ord_stop_x", x);
+	SetParam(*u, "ord_stop_z", z);
+}
+
+void EngineTrackPort::Give(const CO::TrackOrder& order) {
+	if (!write) return;
+	if (order.kind == CO::TrackOrderKind::Remove) {
+		Internal::Remove(order.unit, order.tag);
+		return;
+	}
+	// position 0, the move, no options of its own, the point
+	const std::array<float, 6> params = {0.0f, static_cast<float>(CMD_MOVE), 0.0f, order.x, order.y, order.z};
+	Internal::Give(order.unit, CMD_INSERT, params, ALT_KEY);
+}
+
+bool EngineTrackPort::FrontTag(CO::UnitId unit, uint32_t& tag) {
+	Internal::ReadQueue(unit, 1, queue);
+	if (queue.empty()) return false;
+	tag = queue.front().tag;
+	return true;
+}
+
+void EngineTrackPort::Failed(CO::UnitId unit, CO::FailReason) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (!write || u == nullptr || !Check::MayWrite()) return;
+	SetParam(*u, "order_failed", static_cast<float>(gs->frameNum));
+}
+
+} // namespace KT1::Orders

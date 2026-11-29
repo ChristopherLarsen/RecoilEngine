@@ -1,0 +1,48 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Host: the one way a system hears an engine event inside the call, before any Lua gadget does. For a rule whose
+// result must be there before the engine goes on: damage dealt inside an explosion, a projectile's record dropped before
+// its id is used again, a dead unit's ground freed. Everything that can wait for the step's end takes the batched events
+// instead (Phases::Add with an event mask).
+//
+// A system registers at game setup (LoadConfig), under its registered name:
+//   KT1::SimHooks::AddExplosion("Damage", 0, [this](int weaponDefID, const WeaponDef* wd, const CExplosionParams& p) {...});
+// Whether its listeners are in check mode is the system's switch. Order within an event: (order, system name). Every
+// listener hears every event; none can stop another or Lua.
+//
+// Check mode: the listener runs and writes nothing (Check::MayWrite is false inside it), and its claim is ignored.
+// Writes in a listener go through Check::MayWrite, as everywhere; sounds, effects and log lines through DisplayEvents
+// (the call is inside the sim: nothing here touches a drawer or the sound system).
+// Intel's fake units (Fakes.h): UnitDestroyed of a fake reaches only systems with RuleInfo.seesFakes; explosions and
+// projectiles reach every listener, as the batched events do.
+//
+// A listener may cause further events (splash damage that kills): their listeners run nested, inside this one.
+
+#ifndef KT1_HOST_SIM_HOOKS_H
+#define KT1_HOST_SIM_HOOKS_H
+
+#include <functional>
+
+class CProjectile;
+class CUnit;
+struct CExplosionParams;
+struct WeaponDef;
+
+namespace KT1 {
+
+class SimHooks {
+public:
+	// weaponDef is null for debris (weaponDefID under 0). True: the explosion's effects are claimed (no engine graphics).
+	using ExplosionFn = std::function<bool(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params)>;
+	using ProjectileFn = std::function<void(const CProjectile* projectile)>;   // synced projectiles only
+	using UnitDestroyedFn = std::function<void(const CUnit* unit, const CUnit* attacker, int weaponDefID)>;
+
+	static void AddExplosion(const char* system, int order, ExplosionFn fn);
+	static void AddProjectileCreated(const char* system, int order, ProjectileFn fn);
+	static void AddProjectileDestroyed(const char* system, int order, ProjectileFn fn);
+	static void AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn);
+	static void Reset();   // game shutdown
+};
+
+} // namespace KT1
+
+#endif

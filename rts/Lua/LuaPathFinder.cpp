@@ -276,10 +276,35 @@ int LuaPathFinder::GetUnitReachablePoint(lua_State* L)
 	if (unit == nullptr || unit->moveDef == nullptr)
 		return 0;
 
-	const MoveDef& md = *unit->moveDef;
 	const float gx = luaL_checkfloat(L, 2);
 	const float gz = luaL_checkfloat(L, 3);
-	const int maxSquares = std::max(1, luaL_optint(L, 4, 65536));
+	const int maxSquares = std::max(1, luaL_optint(L, 4, UnitReachPoint::DEFAULT_SQUARES));
+	UnitReachPoint answer;
+
+	if (!GetUnitReach(*unit, gx, gz, maxSquares, answer))
+		return 0;
+
+	if (answer.reached)
+		lua_pushboolean(L, true);
+	else if (answer.limited)
+		lua_pushnil(L);
+	else
+		lua_pushboolean(L, false);
+
+	lua_pushnumber(L, answer.x);
+	lua_pushnumber(L, answer.z);
+	lua_pushnumber(L, answer.visited);
+	return 4;
+}
+
+bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out)
+{
+	const CUnit* unit = &u;
+
+	if (unit->moveDef == nullptr)
+		return false;
+
+	const MoveDef& md = *unit->moveDef;
 
 	const int W = mapDims.mapx;
 	const int H = mapDims.mapy;
@@ -425,17 +450,9 @@ int LuaPathFinder::GetUnitReachablePoint(lua_State* L)
 			}
 		}
 
-		if (reached)
-			lua_pushboolean(L, true);
-		else if (limited)
-			lua_pushnil(L);
-		else
-			lua_pushboolean(L, false);
-
-		lua_pushnumber(L, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE);
-		lua_pushnumber(L, ((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE);
-		lua_pushnumber(L, pushed);
-		return 4;
+		out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
+			((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, pushed};
+		return true;
 	}
 
 	std::vector<int>& queue = fb.queue;
@@ -500,19 +517,11 @@ int LuaPathFinder::GetUnitReachablePoint(lua_State* L)
 		}
 	}
 
-	if (reached)
-		lua_pushboolean(L, true);
-	else if (limited)
-		lua_pushnil(L);
-	else
-		lua_pushboolean(L, false);
-
 	// the centre of the footprint standing on the square (an even footprint's centre is the square's corner): the
 	// point a move order can reach (PTH-001-F; half a square off, the order to it stopped short)
-	lua_pushnumber(L, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE);
-	lua_pushnumber(L, ((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE);
-	lua_pushnumber(L, int(queue.size()));
-	return 4;
+	out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
+		((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, int(queue.size())};
+	return true;
 }
 
 
