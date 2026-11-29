@@ -55,6 +55,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 namespace {
@@ -212,7 +213,10 @@ private:
 		OwnPass* r = Self();
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
 		r->luaDriven = true;
-		r->Step(gs->frameNum);
+		{
+			ScopedTimer t(hashString("KT1::OwnPass"));   // as the registry times GameFrame
+			r->Step(gs->frameNum);
+		}
 		return 0;
 	}
 	static int LConfig(lua_State* L) {

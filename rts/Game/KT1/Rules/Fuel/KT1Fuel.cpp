@@ -56,6 +56,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 namespace {
@@ -134,6 +135,7 @@ public:
 			const int d = u->unitDef->id;
 			const float c = cap[d];
 			if (owner[id] != u) { Begin(id, u, c); continue; }
+			if (luaDriven && born[id] == frame) continue;   // first seen in this step (Set from UnitCreated): no step yet, as the Lua
 			float v = fuel[id];
 			if (mult[id] >= 0.0f) {
 				v = std::min(c, v + recharge[d] * mult[id] * step);
@@ -192,8 +194,9 @@ private:
 		sent.resize(maxU, -1.0f);
 		mult.resize(maxU, -1.0f);
 		empty.resize(maxU, 0);
+		born.resize(maxU, -1);
 	}
-	void Begin(int id, const CUnit* u, float c) { owner[id] = u; fuel[id] = c; sent[id] = -1.0f; mult[id] = -1.0f; empty[id] = 0; }
+	void Begin(int id, const CUnit* u, float c) { born[id] = gs->frameNum; owner[id] = u; fuel[id] = c; sent[id] = -1.0f; mult[id] = -1.0f; empty[id] = 0; }
 	// A unit that uses fuel is tracked from the first time anyone asks for it (a gadget may set the fuel of an aircraft in the frame
 	// it is created, before the rule's next frame sees it): starts full, as the gadget's UnitCreated did.
 	bool Tracked(int id) {
@@ -252,7 +255,10 @@ private:
 		Fuel* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
 		r->luaDriven = true;
-		r->Step(gs->frameNum);
+		{
+			ScopedTimer t(hashString("KT1::Fuel"));   // as the registry times GameFrame
+			r->Step(gs->frameNum);
+		}
 		return 0;
 	}
 	static int LConfig(lua_State* L) {
@@ -273,6 +279,7 @@ private:
 	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused)
 	std::vector<float> fuel, sent, mult;             // per unit id
 	std::vector<char> empty;                         // per unit id
+	std::vector<int> born;                           // per unit id: the step it was first seen
 	std::vector<float> events;                       // (kind, unit, value) triples since the last pull
 	std::vector<int> ids;                            // scratch: this frame's fuel users
 	bool luaDriven = false;                          // the gadget calls Run()
