@@ -92,6 +92,8 @@ struct Unit {
 	bool air = false, pfwd = false, wings = false;   // air: the unit can fly (pm/anim.lua landedOnly idle; layer "air" above 3 elmos)
 	int trails = 0, trailOn = 0;                     // kinds the descriptor lists; kinds active at the last tick (probe trail.active)
 	std::vector<int> rotors, jets;
+	bool gear = false, gearDown = false;   // pm/work.lua a_gear: the landing gear (S02)
+	std::vector<int> gears;                 // gear1, gear2 up to the first missing one (work.lua walks them with ipairs)
 	std::vector<float> rotSpun, jetSpun; std::vector<char> rotSet, jetSet;   // loco.lua SpinTo: the last target per piece
 	int wingL = -1, wingR = -1;
 	float vmax = 0, washAgl = 0;
@@ -209,6 +211,7 @@ private:
 		U.sleeping = false;   // anim.lua Loop: every pass starts awake; only this pass's idle test sleeps it again
 		Sense(U, u, f);
 		Loco(U, S);
+		if (U.gear) Gear(U, S);   // anim.lua Loop: Loco.Tick, Work.Tick (only its gear part reaches an engine unit), Aim.Tick
 		AimTick(U, S, f);
 		// sleep (anim.lua Loop tail)
 		float ms = U.quiet ? 1000.0f : (float)tickMs;   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
@@ -229,6 +232,12 @@ private:
 			if (frames > 1) ms = std::max(1.0f, ms - (U.owner->id % frames) * float(FRAME_LEN));
 		}
 		U.wakeAt = f + SleepFrames(ms);
+	}
+
+	// pm/work.lua Tick, a_gear: the gear is down below GEAR_LOW above the ground, and every tick turns it there again
+	static void Gear(Unit& U, CUnitScript* S) {
+		U.gearDown = U.agl < 14;   // DESIGN: GEAR_LOW of scripts/pm/work.lua (elmos)
+		for (const int p : U.gears) S->Turn(p, 0, 3.0f, U.gearDown ? 0.0f : -1.5f);   // DESIGN: animation tuning of scripts/pm/work.lua
 	}
 
 	void Sense(Unit& U, CUnit* u, int f) {
@@ -515,6 +524,7 @@ private:
 		lua_pop(L, 1);
 		U.spin = Flag(L, 2, "spin"); U.dust = Flag(L, 2, "dust"); U.quiet = Flag(L, 2, "quiet");   // DESIGN: Lua stack index
 		U.air = Flag(L, 2, "air"); U.pfwd = Flag(L, 2, "pfwd"); U.wings = Flag(L, 2, "wings");   // DESIGN: Lua stack index
+		U.gear = Flag(L, 2, "gear"); Pieces(L, 2, "gears", U.gears);   // DESIGN: Lua stack index
 		// anim.lua canIdle: land locos (not a banking body) and aircraft; slowIdle: a hover or wake hull with a rock body
 		const bool hull = U.loco == L_HOVER || U.loco == L_WAKE;
 		U.canIdle = !hull && (U.air ? U.body != B_ROCK : (U.body != B_BANK && U.body != B_ROCK));   // anim.lua: rock never idles, air or land
@@ -667,6 +677,7 @@ private:
 		if (U->wakes > 0)   { lua_pushnumber(L, U->wakes);   lua_setfield(L, -2, "wakes"); }     // the Lua probe is nil until the first
 		if (U->bubbles > 0) { lua_pushnumber(L, U->bubbles); lua_setfield(L, -2, "bubbles"); }
 		if (U->tilt && U->tiltDegSet) { lua_pushnumber(L, U->tiltDeg); lua_setfield(L, -2, "tilt_deg"); }
+		if (U->gear) { lua_pushnumber(L, U->gearDown ? 1 : 0); lua_setfield(L, -2, "gear_down"); }
 		return 1;
 	}
 	static int LEvents(lua_State* L) {
@@ -690,6 +701,7 @@ private:
 		lua_pushnumber(L, r->fullUnits);  lua_setfield(L, -2, "full_units");
 		lua_pushnumber(L, r->maxMs);      lua_setfield(L, -2, "max_ms");
 		lua_pushboolean(L, 1);            lua_setfield(L, -2, "air");   // rotor and jet units (2026-11-27)
+		lua_pushboolean(L, 1);            lua_setfield(L, -2, "gear");  // the landing gear of pm/work.lua (S02)
 		lua_pushboolean(L, 1);            lua_setfield(L, -2, "s02");   // hover, wake, rock, tilt, charge glow, water trails (S02)
 		lua_pushnumber(L, 2);             lua_setfield(L, -2, "events");   // DESIGN: event format 2; Events gives code, id, x, y, z
 		return 1;
