@@ -23,8 +23,8 @@
 //             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
 //                                          returns): it runs before every gadget, so it saw the Lua's state one step late
 //             Spring.KT1.OwnPass.Run()     synced: this step's pass, at the Lua original's place; once a step
-// Rule, each frame f, over unit ids in ascending order (the Lua walked in order of appearing; ids are reused, so a tie between two
-// heavy candidates goes to the lower id, not the earlier arrival):
+// Rule, each frame f, over unit ids in ascending order (the Lua walked in order of appearing; the order matters only for which of
+// two heavy candidates is recorded, and that is the earliest listed, see Created):
 //   1. every ground mover (canmove, not canfly) whose id % slice == f % slice re-reads whether it moves (speed above idle_speed);
 //      the last read stays between. Moving units set the heaviest mass per team and the largest size.
 //   2. a ground mover on its slice frame that is not open, not moving, lighter than its team's heaviest mover and standing
@@ -126,9 +126,8 @@ public:
 		for (unsigned int id = 0; id < maxU; ++id) {
 			CUnit* u = unitHandler.GetUnit(id);
 			// a dead unit the engine still keeps (its death script runs) is out of the pass, as the Lua dropped it at UnitDestroyed
-			if (u == nullptr || u->isDead) { owner[id] = nullptr; listed[id] = 0; continue; }
+			if (u == nullptr || u->isDead) { owner[id] = nullptr; continue; }
 			if (owner[id] != u) {
-				if (owner[id] != nullptr) listed[id] = 0;   // another unit under the id, its death not reported
 				owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1;
 			}
 			List(id);
@@ -192,7 +191,7 @@ public:
 	}
 
 private:
-	static constexpr size_t MAX_EVENTS = 2 * 4096;   // DESIGN: pairs queued beyond this wait: the light stays unopened until a pull makes room
+	static constexpr size_t MAX_EVENTS = 2 * 65536;   // DESIGN: room for a pair of every unit (the Lua had no limit); beyond it the light stays unopened
 
 	void Grow() {
 		const unsigned int maxU = unitHandler.MaxUnits();
@@ -240,7 +239,13 @@ private:
 	}
 	static int LDrive(lua_State* L) {
 		OwnPass* r = Self();
-		if (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) r->luaDriven = true;
+		if (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) {
+			r->luaDriven = true;
+			// a gadget that loads (again) starts a new list and holds nothing, as the Lua's tables did
+			std::fill(r->listed.begin(), r->listed.end(), 0);
+			std::fill(r->isOpen.begin(), r->isOpen.end(), 0);
+			r->appeared = 0;
+		}
 		return 0;
 	}
 	static int LRun(lua_State* L) {
