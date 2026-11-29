@@ -96,8 +96,7 @@ public:
 	}
 
 	void Start() override {
-		luaDriven = false;
-		stepped = -1;
+		stepped = -1;   // not luaDriven: the gadget may call Drive() before the rules start
 		const int n = unitDefHandler->NumUnitDefs();
 		cap.assign(n + 1, 0.0f);
 		recharge.assign(n + 1, 0.0f);
@@ -251,7 +250,9 @@ private:
 	}
 	static int LRun(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
-		if (r != nullptr && r->luaDriven) r->Step(gs->frameNum);
+		if (r == nullptr) return 0;
+		r->luaDriven = true;
+		r->Step(gs->frameNum);
 		return 0;
 	}
 	static int LConfig(lua_State* L) {
