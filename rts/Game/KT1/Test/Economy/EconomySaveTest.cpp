@@ -1,0 +1,131 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy core cases (LUA-FREE H06 part 2): a step saved between settles and loaded into a fresh one settles on bit
+// for bit as the unbroken step does; another unit limit or team count, and a cut chunk, are refused.
+
+#include <map>
+#include <set>
+
+#include "Game/KT1/Core/Economy/EconomySave.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+
+using namespace KT1::Core::Economy;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::Writer;
+
+struct Game: World {
+	std::map<UnitId, int> team;
+	std::set<UnitId> off;
+	Amounts stored[2] = {{100, 100}, {0, 0}};
+	Amounts storage[2] = {{1000, 1000}, {1000, 1000}};
+	bool Active(UnitId u) const override { return off.count(u) == 0; }
+	int32_t Team(UnitId u) const override {
+		const auto it = team.find(u);
+		return it == team.end() ? -1 : it->second;
+	}
+	bool Free(int32_t) const override { return false; }
+	Amounts Stored(int32_t t) const override { return stored[t]; }
+	Amounts Storage(int32_t t) const override { return storage[t]; }
+	bool Passes(int32_t) const override { return false; }
+	bool Takes(int32_t, int32_t) const override { return false; }
+};
+
+StepValues Values() {
+	StepValues v;
+	v.stepsPerSecond = 30;
+	v.stepsPerSettle = 3;
+	v.settlesPerSecond = 10;
+	return v;
+}
+
+void Settle(EconomyStep& e, Game& game, Step now) {
+	e.Open(now, game);
+	Grant g;
+	while (e.Next(g)) e.Done(true);
+	e.Close(now, game);
+	for (int t = 0; t < e.Teams(); ++t)
+		if (e.ArmyOf(t).active) game.stored[t] = e.Store(t);
+}
+
+// a generator, a radar with upkeep and a builder's request, settled a while
+void Busy(EconomyStep& e, Game& game) {
+	e.Init(100, 2, Values());
+	game.team[7] = 0;
+	game.team[9] = 0;
+	DefEconomy gen;
+	gen.production = {1, 20};
+	e.Units().Finished(7, gen);
+	DefEconomy radar;
+	radar.upkeep = {0, 40};
+	radar.radar = 1000;
+	e.Units().Finished(9, radar);
+	for (Step s = 0; s < 60; s += 3) {
+		Request q;
+		q.team = 0;
+		q.amount = {2, 15};
+		q.unit = 7;
+		q.consumer = 1;
+		q.tag = static_cast<uint32_t>(s);
+		e.Request(q);
+		Settle(e, game, s);
+	}
+	// between settles, as a real save: a builder's request pending and a reclaim gain booked
+	Request q;
+	q.team = 0;
+	q.amount = {3, 7};
+	q.unit = 7;
+	q.consumer = 1;
+	q.tag = 99;
+	e.Request(q);
+	e.Gain(0, MASS, 4);
+}
+
+std::string Saved(const EconomyStep& e) {
+	Writer w;
+	SaveAccess::Save(e, w);
+	return w.Bytes();
+}
+
+} // namespace
+
+KT1_CASE("ECOS-SAVE-ROUNDTRIP", "a loaded step writes the same bytes and settles on exactly as the unbroken one") {
+	EconomyStep a;
+	Game ga;
+	Busy(a, ga);
+	const std::string bytes = Saved(a);
+
+	EconomyStep b;
+	b.Init(100, 2, StepValues{});
+	Reader r(bytes);
+	KT1_CHECK(SaveAccess::Load(b, r));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(Saved(b) == bytes);
+
+	Game gb = ga;
+	for (Step s = 60; s < 120; s += 3) { Settle(a, ga, s); Settle(b, gb, s); }
+	KT1_CHECK(ga.stored[0].m == gb.stored[0].m && ga.stored[0].e == gb.stored[0].e);
+	KT1_CHECK(a.PowerFraction(0) == b.PowerFraction(0));
+	KT1_CHECK(a.FieldScale(9) == b.FieldScale(9));
+	KT1_CHECK(Saved(a) == Saved(b));
+}
+
+KT1_CASE("ECOS-SAVE-REFUSE", "a step with another unit limit or team count, or a cut chunk, is refused") {
+	EconomyStep a;
+	Game ga;
+	Busy(a, ga);
+	const std::string bytes = Saved(a);
+	EconomyStep fewer;
+	fewer.Init(50, 2, StepValues{});
+	Reader r1(bytes);
+	KT1_CHECK(!SaveAccess::Load(fewer, r1));
+	EconomyStep teams;
+	teams.Init(100, 3, StepValues{});
+	Reader r2(bytes);
+	KT1_CHECK(!SaveAccess::Load(teams, r2));
+	EconomyStep cut;
+	cut.Init(100, 2, StepValues{});
+	const std::string half = bytes.substr(0, bytes.size() / 2);
+	Reader r3(half);
+	KT1_CHECK(!SaveAccess::Load(cut, r3) || !r3.Ok());
+}

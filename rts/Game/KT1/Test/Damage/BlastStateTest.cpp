@@ -1,0 +1,238 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Damage/BlastState.h (step S21), engine-free: death_blast.lua and spc_death.lua ForDef as the Lua has them.
+// Fixture values are invented (DESIGN), not the pack's.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Damage/BlastState.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <vector>
+
+using namespace KT1::Core::Damage;
+
+namespace {
+
+constexpr int32_t TANK = 1, BIG = 2, PLANE = 3, GIANTAIR = 4, WALLS = 5;   // unit defs
+
+struct FakeUnit {
+	int32_t def = TANK, team = 0;
+	float hp = 100, maxHp = 100;
+	float pos[3] = {};
+	float vel[3] = {};
+	bool dead = false, built = true, transported = false;
+	AirState air = AirState::NotAircraft;
+};
+
+struct FakeWorld : BlastWorld {
+	std::map<int32_t, FakeUnit> units;
+	float ground = 0;
+	struct Add { int32_t unit; float amount; int32_t wd; };
+	std::vector<Add> adds;
+	std::vector<int32_t> neutral, destroyed, credited, logged, scorched, cargoFell;
+	bool crashTakes = true;
+
+	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
+	bool DeadUnit(int32_t u) override { return units.count(u) && units[u].dead; }
+	int32_t UnitTeam(int32_t u) override { return units.count(u) ? units[u].team : NONE; }
+	bool Allied(int32_t a, int32_t b) override { return a == b; }
+	bool Truce(int32_t, int32_t) override { return false; }
+	bool Health(int32_t u, float& h, float& m) override { if (!units.count(u)) return false; h = units[u].hp; m = units[u].maxHp; return true; }
+	bool Position(int32_t u, float (&p)[3]) override { if (!units.count(u)) return false; for (int i = 0; i < 3; ++i) p[i] = units[u].pos[i]; return true; }
+	void UnitsInSphere(const float (&)[3], float, std::vector<int32_t>&) override {}
+	void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) override {
+		for (auto& [id, u] : units) { const float dx = u.pos[0] - x, dz = u.pos[2] - z; if (dx * dx + dz * dz <= r * r) out.push_back(id); }
+	}
+	void AddDamage(int32_t u, float amount, int32_t, int32_t wd) override { adds.push_back({u, amount, wd}); }
+	void ClearBlocking(int32_t) override {}
+	void Show(const DotTick&) override {}
+	void HitEffect(int32_t, const float (&)[3]) override {}
+	bool ProjectilePosition(int32_t, float (&)[3]) override { return false; }
+	void ProjectileVelocity(int32_t, float (&v)[3]) override { v[0] = v[1] = v[2] = 0; }
+	ProjectileAim Aim(int32_t) override { return {}; }
+	int32_t SpawnChild(int32_t, const float (&)[3], const float (&)[3], int32_t, int32_t) override { return NONE; }
+	void SetAim(int32_t, const ProjectileAim&) override {}
+	bool SetWeave(int32_t, float, int32_t) override { return false; }
+	void DeleteProjectile(int32_t) override {}
+	void BurstProjectile(int32_t) override {}
+	int32_t UnitDef(int32_t u) override { return units.count(u) ? units[u].def : NONE; }
+	bool BeingBuilt(int32_t u) override { return units.count(u) && !units[u].built; }
+	float BuildProgress(int32_t u) override { return (units.count(u) && !units[u].built) ? 0.5f : 1.0f; }
+	bool Transported(int32_t u) override { return units.count(u) && units[u].transported; }
+	AirState Air(int32_t u) override { return units.count(u) ? units[u].air : AirState::NotAircraft; }
+	bool Velocity(int32_t u, float (&v)[3]) override { if (!units.count(u)) return false; for (int i = 0; i < 3; ++i) v[i] = units[u].vel[i]; return true; }
+	float GroundHeight(float, float) override { return ground; }
+	bool StartCrash(int32_t u) override { if (crashTakes && units.count(u)) units[u].air = AirState::Crashing; return crashTakes; }
+	void SetNeutral(int32_t u) override { neutral.push_back(u); }
+	void StopOrder(int32_t) override {}
+	void SensorsOff(int32_t) override {}
+	void ShieldOff(int32_t) override {}
+	void Destroy(int32_t u) override { destroyed.push_back(u); }
+	bool CargoNoBlast(int32_t, int32_t) override { return false; }
+	void CargoFall(int32_t u, int32_t, int32_t, int32_t) override { cargoFell.push_back(u); }
+	int32_t ShieldBlast(const float (&)[3], float, float, int32_t, int32_t) override { return NONE; }
+	float Shelter(int32_t, int32_t, float amount) override { return amount; }
+	void CreditKill(int32_t attacker, float) override { credited.push_back(attacker); }
+	void CrashTrail(int32_t) override {}
+	void CrashBurst(const float (&)[3]) override {}
+	void Scorch(const float (&)[3]) override { scorched.push_back(1); }
+	void LogBlast(const BlastRecord& r) override { logged.push_back(r.unit); }
+};
+
+DamageConfig Config() {
+	DamageConfig c;
+	c.elmos_per_mu = 8;
+	c.giant_tier = 4;
+	c.armour = {{"heavy", {{"kinetic", 0.5f}}}};
+	c.default_armour_class = "unassigned";
+	c.death_blast_beat_s = 0.2f;
+	c.land_death_to_wreck_s = 0.3f;
+	c.structure_blasts = {{"T4-WALLS-X", 100, 2, 50, 4, ""}};
+	c.blasts = {{"T4-AIR-GIANT-X", 300, 3, ""}};
+	return c;
+}
+
+struct Fixture {
+	explicit Fixture(int sps) : config(Config()) {
+		armour.Build(config);
+		damage.units.resize(6);
+		damage.units[BIG].armourClass = armour.ClassIndex("heavy");
+		for (int i : {TANK, PLANE, GIANTAIR, WALLS}) damage.units[i].armourClass = armour.ClassIndex("none");
+		blasts.units.resize(6);
+		BlastDefSource tank; tank.deathBlast = "40, 1.5"; tank.mobile = true; tank.mass = 100;
+		blasts.units[TANK] = MakeBlastDef(tank, config, armour);
+		BlastDefSource plane; plane.canFly = true; plane.mass = 50; plane.deathBlast = "10,1";
+		blasts.units[PLANE] = MakeBlastDef(plane, config, armour);
+		BlastDefSource giant; giant.code = "T4-AIR-GIANT-X"; giant.tier = 4; giant.aircraft = true; giant.mobile = true; giant.mass = 9000;
+		blasts.units[GIANTAIR] = MakeBlastDef(giant, config, armour);
+		BlastDefSource walls; walls.code = "T4-WALLS-X"; walls.tier = 4;
+		blasts.units[WALLS] = MakeBlastDef(walls, config, armour);
+		params = MakeBlastParams(config, sps, 77);
+		state.Init(64);
+	}
+	BlastContext Cx() const { return {damage, blasts, armour, params}; }
+	void Add(int32_t id, int32_t def, int32_t team, float x, float y = 0) { FakeUnit u; u.def = def; u.team = team; u.pos[0] = x; u.pos[1] = y; world.units[id] = u; }
+	DamageConfig config;
+	ArmourTable armour;
+	DamageDefs damage;
+	BlastDefs blasts;
+	BlastParams params;
+	BlastState state;
+	FakeWorld world;
+};
+
+} // namespace
+
+KT1_CASE("BLAST-DEF", "a def's blast: custom params first, then a structure's two zones, then the roster by code; a giant that does not move has none; a command unit none") {
+	Fixture f(30);
+	const BlastDef& t = f.blasts.units[TANK];
+	KT1_CHECK(t.present); KT1_CHECK(t.kind == BlastKind::Death); KT1_CHECK_EQ(t.zone.damage, 40.0f); KT1_CHECK_EQ(t.zone.radius, 12.0f);
+	KT1_CHECK(f.blasts.units[PLANE].air);
+	const BlastDef& g = f.blasts.units[GIANTAIR];
+	KT1_CHECK(g.present); KT1_CHECK(g.crash); KT1_CHECK(!g.air); KT1_CHECK_EQ(g.zone.radius, 24.0f);
+	const BlastDef& w = f.blasts.units[WALLS];
+	KT1_CHECK(w.kind == BlastKind::Structure); KT1_CHECK(w.hasAlso); KT1_CHECK_EQ(w.also.radius, 32.0f);
+	BlastDefSource still; still.deathBlast = "10,1"; still.tier = 4;           // a giant that does not move: no kind
+	KT1_CHECK(!MakeBlastDef(still, f.config, f.armour).present);
+	BlastDefSource cmd; cmd.deathBlast = "10,1"; cmd.command = true;
+	KT1_CHECK(!MakeBlastDef(cmd, f.config, f.armour).present);
+	BlastDefSource bad; bad.deathBlast = "ten,1"; bad.code = "T4-AIR-GIANT-X";  // a bad custom param: none (no roster fall-back)
+	KT1_CHECK(!MakeBlastDef(bad, f.config, f.armour).present);
+	BlastDefSource typed; typed.deathBlast = "10, 1, kinetic";
+	KT1_CHECK_EQ(MakeBlastDef(typed, f.config, f.armour).zone.damageType, f.armour.TypeIndex("kinetic"));
+}
+
+KT1_RATE_CASE("CMB-008-R5", "a death blast goes off a beat after the kill, hits every army within its radius (3-D, edge inside) with the armour multiplier, not itself") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	const int beat = std::max(0, std::min(static_cast<int>(std::floor(0.2f * sps + 0.5f)), static_cast<int>(std::floor(0.3f * sps)) - 1));
+	KT1_CHECK_EQ(f.params.beatSteps, beat);
+	f.Add(1, TANK, 0, 0);
+	f.Add(2, TANK, 0, 12);                                                      // own army, on the edge
+	f.Add(3, BIG, 1, 6);                                                        // heavy: half
+	f.Add(4, TANK, 1, 13);                                                      // outside
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 100, f.world);
+	if (f.params.beatSteps > 0) {
+		KT1_CHECK(f.world.adds.empty());
+		RunBlasts(f.state, f.Cx(), 100 + f.params.beatSteps - 1, f.world);
+		KT1_CHECK(f.world.adds.empty());
+		RunBlasts(f.state, f.Cx(), 100 + f.params.beatSteps, f.world);
+	}
+	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 2);
+	KT1_CHECK_EQ(f.world.adds[0].unit, 2); KT1_CHECK_EQ(f.world.adds[0].amount, 40.0f); KT1_CHECK_EQ(f.world.adds[0].wd, 77);
+	KT1_CHECK_EQ(f.world.adds[1].unit, 3); KT1_CHECK_EQ(f.world.adds[1].amount, 20.0f);
+	KT1_CHECK(f.world.logged.empty());                                          // a death blast is not logged
+	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 2);
+}
+
+KT1_CASE("CMB-008-NOBLAST", "no blast for a unit removed, an unfinished unit or a removal") {
+	Fixture f(30);
+	f.params.beatSteps = 0;
+	f.Add(1, TANK, 0, 0); f.Add(2, TANK, 1, 4);
+	MarkNoBlast(f.state, 1);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 5, f.world);
+	f.world.units[1].built = false;
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 6, f.world);
+	f.world.units[1].built = true;
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, true, false}, 7, f.world);
+	KT1_CHECK(f.world.adds.empty());
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 8, f.world);   // the mark was used once
+	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+}
+
+KT1_CASE("SPC-014-R6", "a giant structure's two zones go off at once and add; the blast is logged") {
+	Fixture f(30);
+	f.Add(1, WALLS, 0, 0); f.Add(2, TANK, 1, 10); f.Add(3, TANK, 1, 30);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, WALLS, 0, NONE, false, false}, 5, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 3);                     // 2 in both zones, 3 in the outer only
+	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 2);
+	KT1_CHECK_EQ(f.state.lastBlast.hits[0].amount, 150.0f);
+	KT1_CHECK_EQ(f.state.lastBlast.radius, 32.0f);
+	KT1_CHECK_EQ(static_cast<int>(f.world.logged.size()), 1);
+}
+
+KT1_CASE("MOV-014-R1-R7", "an aircraft's killing hit in flight starts its fall: cargo, crash, credit, neutral; contact is its blast; water contact destroys it") {
+	Fixture f(30);
+	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+	f.Add(9, TANK, 1, 100);
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+	KT1_CHECK(f.state.falling.Contains(1));
+	KT1_CHECK_EQ(static_cast<int>(f.world.cargoFell.size()), 1);
+	KT1_CHECK_EQ(static_cast<int>(f.world.credited.size()), 1);
+	KT1_CHECK_EQ(static_cast<int>(f.world.neutral.size()), 1);
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 11, f.world);   // already falling
+	KT1_CHECK_EQ(static_cast<int>(f.world.credited.size()), 1);
+	f.world.units[1].pos[1] = 0; f.world.ground = -5;                           // over water at the surface
+	RunBlasts(f.state, f.Cx(), 40, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.destroyed.size()), 1);
+	KT1_CHECK(f.state.lastBlast.kind == BlastKind::FallImpact);
+	KT1_CHECK(f.world.scorched.empty());                                        // no scorch on water
+	BlastUnitDestroyed(f.state, f.Cx(), {1, PLANE, 0, NONE, false, false}, 41, f.world);
+	KT1_CHECK(!f.state.falling.Contains(1));
+	KT1_CHECK(f.state.lastBlast.step == 40);                                    // the contact was its death blast
+	Fixture g(30);
+	g.Add(1, PLANE, 0, 0, 50); g.world.units[1].air = AirState::Flying; g.world.units[1].hp = 0;
+	g.world.crashTakes = false;                                                  // the crash is not taken: it dies here
+	BlastUnitDamaged(g.state, g.Cx(), {1, PLANE, 0, 9, 1, false}, 10, g.world);
+	KT1_CHECK(!g.state.falling.Contains(1));
+}
+
+KT1_RATE_CASE("SPC-014-R3", "a giant aircraft without a fall of its own, killed in flight: its landing is worked out and the blast goes off there") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;
+	f.world.units[1].vel[0] = 2;
+	f.Add(2, TANK, 1, 0);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, false}, 10, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.state.falls.size()), 1);
+	const float g = f.params.fallGravity;
+	int n = 0; float y = 100, vy = 0;                                           // the same fall, worked here
+	while (true) { ++n; const float sy = vy - 0.5f * g; vy -= g; if (y + sy <= 0) break; y += sy; }
+	KT1_CHECK_EQ(f.state.falls[0].atStep, 10 + n);
+	KT1_CHECK_EQ(f.state.falls[0].pos[0], 2.0f * n);
+	RunBlasts(f.state, f.Cx(), 10 + n, f.world);
+	KT1_CHECK(f.state.lastBlast.kind == BlastKind::CrashWorkedOut);
+	KT1_CHECK_EQ(f.state.work, 1);
+}

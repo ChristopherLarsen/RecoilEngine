@@ -341,6 +341,11 @@ void TakeOver(CO::State& state) {
 	AddStructures();
 }
 
+void Resume(CO::State& state) {
+	track.native = true;
+	track.state = &state;
+}
+
 // TrackMoves on mode: the engine's movers, in ascending id (the list ord_orders.lua walks with the family off)
 void Run(const SimContext& context) {
 	if (!track.native) return;

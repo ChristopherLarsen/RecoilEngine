@@ -73,6 +73,10 @@ int LState(lua_State* L);
 void NativeJoin(int unit);
 void NativeCreated(int unit, int defID);
 void NativeLeave(int unit);
+// the step counts from the adapter's values, the def facts left as they are (a loaded game)
+void DeriveParams();
+// a loaded game, once the state is loaded and the values set: what the take-over registers (KT1OrdersSave.cpp)
+void ResumeTakeOver();
 
 } // namespace KT1::Orders::Turn
 

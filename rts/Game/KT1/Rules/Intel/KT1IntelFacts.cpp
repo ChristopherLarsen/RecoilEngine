@@ -12,6 +12,7 @@
 // Config:     the rule's numbers come from int_coverage through Init (int_values.lua, int_cell_values.lua, int_lag_values.lua);
 //             times in seconds, converted once to steps (IntelFactsCore Steps::From).
 // Timer:      KT1::IntelFacts (each Run call).
+// State:      Core/Intel/IntelFactsState.h (Init's cfg, per unit, source and slot), saved with the game (LUA-FREE H06 part 2).
 // Lua (synced only), Spring.KT1.IntelFacts (each call in full: game-build docs/engine/rules/intel-facts.md):
 //   Init(cfg) -> ok, Source(u, vr, wr, nv, sensors), UnitAnswers(u, upkeepOff, scale), Reset(), Slot(j, u), Fresh(u, on),
 //   Unsettle(u), Run(cand, cn, part, f, stamp, all0, shadow, fin, drop, ev, F, lean) -> nRead, nStill, nShot, nFin, nDrop, nEv,
@@ -23,7 +24,9 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <climits>
+#include <utility>
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
+#include "Game/KT1/Core/Intel/IntelFactsState.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -43,54 +46,21 @@ namespace {
 namespace C = IntelFactsCore;
 using namespace IntelFactsLua;
 
-constexpr int NONE = INT_MIN;
-constexpr int NSENS = 4;                                                   // DESIGN: the sensor kinds, fixed order (size)
+using C::NONE;
+using C::NSENS;                                                            // the sensor kinds, fixed order (size)
 const char* const SENS_NAME[NSENS] = { "radar", "sonar", "omni", "water_vision" };
 constexpr bool SENS_SWITCHED[NSENS] = { true, true, true, false };          // DESIGN: int_coverage SWITCHED (on/off-able)
 constexpr bool SENS_POWER[NSENS] = { true, true, false, false };            // DESIGN: int_coverage POWER_FIELD (ECO-003 v7 R5)
 constexpr int RADAR = 0, WATER_VISION = 3;                                  // DESIGN: indices of SENS_NAME
 constexpr float EV_LANDED = 1.0f, EV_UNDER = 2.0f;                          // DESIGN: event codes of ev (int_landed, under water)
 
-struct Placed {                       // a circle placed in a kind's index (VI.PutK's "same" test)
-	int a = NONE; int mark = 0;
-	float x = 0, z = 0, r2 = -1, ce = 0;
-	bool placed = false;
-};
-
-struct Sens {                         // one sensor kind's source (int_coverage sources[u][kind])
-	bool has = false; float r = 0;
-	bool hasDr = false; float dr = 0;
-	C::Stamped st; C::Shots sh;
-	Placed pc;
-	bool trail = false; float tlx = 0, tlz = 0, tr2 = 0, tce = 0;   // radar's leaving point (DESIGN)
-};
-
-struct Src {
-	bool present = false;
-	bool hasV = false, hasW = false, nv = false, anySens = false;
-	float vr = 0, wr = 0;
-	bool hasDr = false; float dr = 0;
-	C::Stamped st; C::Shots sh;
-	bool hasRk = false; float rkx = 0, rkz = 0, rdr = 0; int rda = NONE;
-	int landed = -1, under = -1;      // -1: not yet sent
-	int slotA = NONE; int mark = 0;   // the ally team its vision circle is placed for, its stamp
-	bool trail = false; float tlx = 0, tlz = 0;
-	bool calm = false;
-	bool upOff = false; float scale = 1.0f;
-	Sens sens[NSENS];
-};
-
-struct Unit {                         // per unit id
-	bool fresh = false, built = false, nv = false;
-	int slot = -1;
-};
-
-struct SlotRec {                      // per slot (int_coverage's F.slots index)
-	int u = -1;                       // the unit Lua put there (Slot), -1: empty
-	int readU = -1;                   // the unit last read in this slot (F.ids)
-	bool hasRow = false;
-	C::Row row;
-};
+// the state (Core/Intel/IntelFactsState.h; saved with the game, LUA-FREE H06 part 2)
+using C::Placed;
+using C::Sens;
+using C::Src;
+using C::Unit;
+using C::SlotRec;
+using C::Cfg;
 
 // DESIGN: cfg.sensors, int_coverage's unitpass_intel_sensors: Lua does the sensor kinds, this pass does them, or shadow
 constexpr int SENS_LUA = 0, SENS_ON = 1, SENS_SHADOW = 2;   // DESIGN
@@ -102,21 +72,15 @@ enum Col { C_PX, C_PZ, C_PY, C_PDEF, C_POWN, C_PCLOAK, C_FCX, C_FCZ, C_CCX, C_CC
 const char* const COL_NAME[C_N] = { "px", "pz", "py", "pdef", "pown", "pcloak", "fcx", "fcz", "ccx", "ccz", "vx", "vz", "vkey", "skey",
 	"fk", "ck", "fb", "cb", "psub", "pland" };
 
-struct Cfg {
-	C::Rules rules;
-	int sensors = SENS_LUA;
-	bool waterSeesSub = false, unfinished = false, ok = false;
-	float sensCell[NSENS] = {0, 0, 0, 0};
-	std::vector<uint8_t> air, lua, cloak, onoff, full;   // per def
-};
-
-class IntelFacts : public Rule {
+// The state it keeps between calls is Core/Intel/IntelFactsState.h's, all of it saved with the game (LUA-FREE H06 part 2).
+class IntelFacts : public Rule, private C::State {
 public:
 	IntelFacts() : Rule(Info()) {}
 
 	static RuleInfo Info() {
 		RuleInfo i{"IntelFacts", 1, true, "LuaRules/Gadgets/int_coverage.lua (facts copy of SupComIntFactsRun)", true};   // default on (proof complete 2026-11-28: check, verify, off/on pairs L12272 and L12276)
 		i.checkSafe = true;                                                // compute-only in check (design §8)
+		i.persist = Core::Registry::Persist::Saved;                        // LUA-FREE H06 part 2
 		return i;
 	}
 
@@ -124,6 +88,18 @@ public:
 		units.assign(unitHandler.MaxUnits(), Unit{});
 		srcs.assign(unitHandler.MaxUnits(), Src{});
 		slots.clear();
+	}
+
+	// after Start on load: everything int_coverage handed it (Init's cfg included: int_coverage does not call Init again after a
+	// load, F.efKey) and every unit's, source's and slot's state, as at the save
+	uint32_t SaveVersion() const override { return C::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { C::SaveState(*this, out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != C::SAVE_VERSION) return false;
+		C::State got;
+		if (!C::LoadState(got, in) || got.units.size() != units.size()) return false;   // per unit id: the same unit limit
+		static_cast<C::State&>(*this) = std::move(got);
+		return true;
 	}
 
 	void PushLua(lua_State* L) override {
@@ -351,12 +327,7 @@ private:
 	static int LCircle(lua_State* L);
 	static int LSensorCircle(lua_State* L);
 
-	Cfg cfg;
-	std::vector<Unit> units;              // per unit id
-	std::vector<int> freshIds;            // the units Fresh(u, true) marked since the last Run (cleared there)
-	std::vector<Src> srcs;                // per unit id
-	std::vector<SlotRec> slots;           // per slot, 1-based as Lua's (slot 0 unused)
-	bool lastShadow = false;
+	// cfg, units, freshIds, srcs, slots, lastShadow: C::State (saved)
 	bool lean = false;                    // this Run's lean flag
 	int col[C_N] = {};                    // this Run's stack index of each F column
 };

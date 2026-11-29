@@ -187,6 +187,10 @@ Core::SimHost::EventBatch SimEvents::Take(int reader) { return eventLog.Take(rea
 
 void SimEvents::Compact() { eventLog.Compact(); }
 
+void SimEvents::Save(Core::Registry::Writer& out) { eventLog.Save(out); }
+bool SimEvents::Load(Core::Registry::Reader& in) { return eventLog.Load(in); }
+size_t SimEvents::Held() { return eventLog.HeldAll(); }
+
 void SimEvents::Reset() {
 	delete client;
 	client = nullptr;

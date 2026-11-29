@@ -4,6 +4,7 @@
 #include "IntelMemoryCore.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace KT1::Core::IntelMemory {
 
@@ -183,6 +184,86 @@ void Memory::Hash(SimHost::StateHash& h) const {
 		}
 		for (const int u : army.watched) h.Add(u);
 	}
+}
+
+namespace {
+	// DESIGN: the fewest bytes Save writes per army (id, two versions, three counts), record, marker and watched unit
+	constexpr size_t ARMY_BYTES = 24, RECORD_BYTES = 30, MARK_BYTES = 16, WATCHED_BYTES = 4;
+}
+
+void Memory::Save(Registry::Writer& out) const {
+	out.U32(static_cast<uint32_t>(armies.size()));
+	for (const auto& [a, army] : armies) {
+		out.I32(a);
+		out.U32(army.recordVersion);
+		out.U32(army.markVersion);
+		out.U32(static_cast<uint32_t>(army.records.size()));
+		for (const auto& [u, r] : army.records) {
+			out.I32(u);
+			out.F32(r.x);
+			out.F32(r.z);
+			out.I32(r.def);
+			out.Bool(r.dead);
+			out.Bool(r.snapshot);
+			out.I32(r.team);
+			out.F32(r.health);
+			out.F32(r.maxHealth);
+		}
+		out.U32(static_cast<uint32_t>(army.marks.size()));
+		for (const auto& [u, m] : army.marks) {
+			out.I32(u);
+			out.F32(m.x);
+			out.F32(m.z);
+			out.I32(m.frame);
+		}
+		out.U32(static_cast<uint32_t>(army.watched.size()));
+		for (const int u : army.watched) out.I32(u);
+	}
+}
+
+bool Memory::Load(Registry::Reader& in) {
+	std::map<int, Army> got;
+	const uint32_t na = in.U32();
+	if (!in.Fits(na, ARMY_BYTES)) return false;
+	for (uint32_t i = 0; i < na && in.Ok(); ++i) {
+		const auto [at, isNew] = got.try_emplace(in.I32());
+		if (!isNew) return false;
+		Army& army = at->second;
+		army.recordVersion = in.U32();
+		army.markVersion = in.U32();
+		const uint32_t nr = in.U32();
+		if (!in.Fits(nr, RECORD_BYTES)) return false;
+		for (uint32_t k = 0; k < nr && in.Ok(); ++k) {
+			const int u = in.I32();
+			Record r;
+			r.x = in.F32();
+			r.z = in.F32();
+			r.def = in.I32();
+			r.dead = in.Bool();
+			r.snapshot = in.Bool();
+			r.team = in.I32();
+			r.health = in.F32();
+			r.maxHealth = in.F32();
+			if (!army.records.emplace(u, r).second) return false;
+		}
+		const uint32_t nm = in.U32();
+		if (!in.Fits(nm, MARK_BYTES)) return false;
+		for (uint32_t k = 0; k < nm && in.Ok(); ++k) {
+			const int u = in.I32();
+			Mark m;
+			m.x = in.F32();
+			m.z = in.F32();
+			m.frame = in.I32();
+			if (!army.marks.emplace(u, m).second) return false;
+		}
+		const uint32_t nw = in.U32();
+		if (!in.Fits(nw, WATCHED_BYTES)) return false;
+		for (uint32_t k = 0; k < nw && in.Ok(); ++k)
+			if (!army.watched.insert(in.I32()).second) return false;
+	}
+	if (!in.Ok()) return false;
+	armies = std::move(got);
+	return true;
 }
 
 } // namespace KT1::Core::IntelMemory

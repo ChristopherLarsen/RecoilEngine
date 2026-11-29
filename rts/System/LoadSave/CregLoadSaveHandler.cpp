@@ -6,6 +6,7 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "ExternalAI/EngineOutHandler.h"
 #include "CregLoadSaveHandler.h"
+#include "Game/KT1/KT1Registry.h" // KT1 hook: save state
 #include "Map/MapDamage.h"
 #include "Map/ReadMap.h"
 #include "Game/Game.h"
@@ -52,6 +53,8 @@
 #include "System/creg/Serializer.h"
 #include "System/GlobalRNG.h"
 #include "System/LoadSave/SupComSaveState.h"
+#include "Lua/SupComIntFacts.h"   // supcom: intel state in save games
+#include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
@@ -316,7 +319,18 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 			smoothGround.SaveState(oss);
 			mapDamage->SaveState(oss);
 			PrintSize("Terrain", ((int)oss.tellp()) - terrainStart);
+
+			// supcom: the intel index and the intel facts pass (synced Lua's engine state, int_coverage); the saved Lua
+			// remembers it set them up, so without them every frame after a load stops the synced GameFrame (H06 bug)
+			const int intelStart = oss.tellp();
+			SupComIntIndex::SaveState(oss);
+			SupComIntFacts::SaveState(oss);
+			PrintSize("Intel", ((int)oss.tellp()) - intelStart);
 			}
+
+			const int kt1Start = oss.tellp();
+			KT1::Registry::SaveState(oss); // KT1 hook: save state (LUA-FREE H06), before the AI data LoadAIData reads
+			PrintSize("KT1", ((int)oss.tellp()) - kt1Start);
 
 
 			// save AI state
@@ -437,12 +451,18 @@ void CCregLoadSaveHandler::LoadGame()
 		smoothGround.LoadState(iss);
 		mapDamage->LoadState(iss);
 
+		// supcom: the intel index and the intel facts pass, as saved (see SaveGame)
+		SupComIntIndex::LoadState(iss);
+		SupComIntFacts::LoadState(iss);
+
 		// supcom: the LOS maps are not saved (CLosHandler: the LOS types repopulate from the units), and they would
 		// repopulate only in the first frame's LOS update, after that frame's synced Lua has run, so Lua saw no line of
 		// sight for one frame (a gun dropped its held target as unseen, Q73). Rebuilt now from the loaded units, as the
 		// saving run's maps were at the end of the saved frame (the LOS update runs after all movement).
 		losHandler->Update();
 		}
+
+		KT1::Registry::LoadState(iss); // KT1 hook: load state (LUA-FREE H06), after every rule's Start (Game.cpp Setup)
 	}
 
 	LEAVE_SYNCED_CODE();

@@ -1,0 +1,222 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Orders/OrdersSave, engine-free (LUA-FREE H06 part 2): system Orders' state saved and loaded into a fresh one
+// writes the same bytes, gives every unit its old slot and turn place, and goes on as the unbroken one; another unit
+// limit, a used state, a cut chunk and a bad value are refused. The rule's part (what the game handed over) likewise.
+
+#include "../KT1Test.h"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/OrdersSave.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Core/Orders/TrackRecord.h"
+
+using namespace KT1::Core::Orders;
+using KT1::Core::DenseIndex;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::Writer;
+
+namespace {
+
+constexpr int32_t MAX_UNITS = 64;
+constexpr int32_t DEFS = 5;
+constexpr float MAP = 2048;
+
+void Fresh(State& s, int32_t maxUnits = MAX_UNITS) { s.Init(maxUnits, DEFS, MAP, MAP, OrdersConfig{}); }
+
+TrackEvent Event(TrackEventKind kind, UnitId unit, int32_t def, float x, float z, Step step) {
+	TrackEvent e;
+	e.kind = kind;
+	e.unit = unit;
+	e.defId = def;
+	e.x = x;
+	e.z = z;
+	e.radius = 16;
+	e.step = step;
+	return e;
+}
+
+// a state as a game leaves it between steps: units joined and gone (slots out of id order), the turn list after a
+// leave, a tracked move, a stalled builder, a ferry, a self-destruct, goal cells, a structure and blocking changes
+void Busy(State& s) {
+	Fresh(s);
+	for (int32_t d = 1; d <= DEFS; ++d) s.defs[d].Set(DefFlag::CanMove, true);   // ground movers: a move is fresh
+	for (const UnitId u : {3, 9, 5, 12, 20}) s.Track(u, 1 + u % DEFS);
+	for (const UnitId u : {5, 3, 9, 12, 20}) s.turn.Add(u);
+	ApplyTrackEvent(s, Event(TrackEventKind::Leave, 9, 0, 0, 0, 30));   // slot 1 now holds unit 20, turn slot 2 too
+	ApplyTrackEvent(s, Event(TrackEventKind::Fresh, 5, 1, 0, 0, 40));
+	ApplyTrackEvent(s, Event(TrackEventKind::Mark, -1, 0, 100, 200, 41));
+	ApplyTrackEvent(s, Event(TrackEventKind::Mark, -1, 0, 900, 50, 42));
+	s.structures.Add(12, 300, 400);
+	s.structures.Add(20, 310, 405);
+
+	const DenseIndex::Slot a = s.SlotOf(3);
+	s.own[a] = OwnStep{77, OwnKind::Repair, 12};
+	s.nextCheck[a] = 90;
+	s.frontClass[a] = static_cast<uint8_t>(FrontClass::OwnFightOrPatrol);
+	s.given[a].push_back({CommandKind::Repair, 12});
+	s.stall[a].active = true;
+	s.stall[a].kind = CommandKind::Reclaim;
+	s.stall[a].tried = 2;
+	s.stall[a].spots[1] = {1.5f, -2.25f};
+	s.walk[a].active = true;
+	s.walk[a].count = 1;
+	s.walk[a].tags[0] = 501;
+	s.move[a].active = true;
+	s.move[a].gx = 123.25f;
+	s.move[a].best = 0.1f;
+	s.move[a].lastReach = Reach::Unreachable;
+	s.moveUnits.Insert(3);
+	s.selfDestruct[a] = 500;
+	s.selfDestructUnits.Insert(3);
+	GoalCellRecord cell;
+	cell.x = 4;
+	cell.z = 5;
+	AddGoalCell(s.goalCells[a], cell, 4);
+	s.fireState[a] = static_cast<uint8_t>(FireState::Hold);
+
+	const DenseIndex::Slot t = s.SlotOf(12);
+	s.ferry[t].active = true;
+	s.ferry[t].marker = 33;
+	s.ferry[t].arrived.push_back({5, 44});
+	s.ferry[t].waiting = {5, 3};
+	s.ferryUnits.Insert(12);
+	s.loading[t].active = true;
+	s.loading[t].intervalS = 0.75f;
+	s.orderClock[t] = OrderClock{ClockKind::Unload, 41, true};
+	s.loadOrder[t] = {5};
+	s.waypointDue[s.SlotOf(5)] = WaypointDue{true, 1, 2, 3};
+	s.waypointUnits.Insert(5);
+
+	s.defs[1].reach = 300;
+	s.defs[2].tier = 3;
+	s.failures.push_back({5, 44, FailReason::BoxedIn});
+	s.routeEngine = 1;
+	s.fillSquaresUsed = 17;
+}
+
+std::string Saved(const State& s) {
+	Writer w;
+	SaveState(s, w);
+	return w.Bytes();
+}
+
+RuleSave Handed() {
+	RuleSave k;
+	k.hasHanded = true;
+	k.handed = {2, 3, 1.5f, 0.6f, 1.2f, 5, true};
+	k.accepts = {"", "move,stop", "", "guard"};
+	k.advance = {0, 0, 24.5f};
+	k.transport.resize(3);
+	k.transport[2] = {true, {1.5f, 2, 8, -1}};
+	k.rings = {{4, {12, 3.5f, -1, true}}, {7, {NO_UNIT, 0, 0, false}}};
+	k.taken = true;
+	k.paramsStale = false;
+	k.guardCheckS = 2;
+	k.guardRadius = 40;
+	k.track.giveUpS = 6;
+	k.track.terrainDeforms = true;
+	k.hasState = true;
+	return k;
+}
+
+std::string Saved(const RuleSave& k) {
+	Writer w;
+	SaveRule(k, w);
+	return w.Bytes();
+}
+
+} // namespace
+
+KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slots and turn order, and goes on as the unbroken one") {
+	State a;
+	Busy(a);
+	const std::string bytes = Saved(a);
+
+	State b;
+	Fresh(b);
+	Reader r(bytes);
+	KT1_CHECK(LoadState(b, r));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(Saved(b) == bytes);
+	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
+	KT1_CHECK_EQ(b.turn.Size(), a.turn.Size());
+	for (int32_t i = 0; i < a.turn.Size(); ++i) KT1_CHECK_EQ(b.turn.At(i), a.turn.At(i));
+	KT1_CHECK(b.changes.Near(100, 200, 4, 41) && !b.changes.Near(1900, 1900, 4, 0));
+	std::vector<UnitId> near;
+	b.structures.Candidates(305, 402, 10, near);
+	KT1_CHECK_EQ(near.size(), size_t(2));
+
+	// the same events after the load leave the same state (a leave moves the same slots)
+	for (State* s : {&a, &b}) {
+		ApplyTrackEvent(*s, Event(TrackEventKind::Leave, 3, 0, 0, 0, 50));
+		s->turn.Remove(5);
+		s->structures.Remove(12);
+		ApplyTrackEvent(*s, Event(TrackEventKind::Fresh, 30, 2, 0, 0, 51));
+	}
+	KT1_CHECK(Saved(a) == Saved(b));
+}
+
+KT1_CASE("ORDS-SAVE-REFUSE", "another unit limit, a used state, a cut chunk and a bad enum are refused") {
+	State a;
+	Busy(a);
+	const std::string bytes = Saved(a);
+
+	State fewer;
+	Fresh(fewer, MAX_UNITS / 2);
+	Reader r1(bytes);
+	KT1_CHECK(!LoadState(fewer, r1));
+
+	State used;
+	Fresh(used);
+	used.Track(1, 1);
+	Reader r2(bytes);
+	KT1_CHECK(!LoadState(used, r2));
+
+	for (const size_t cut : {bytes.size() / 2, bytes.size() - 1}) {
+		State c;
+		Fresh(c);
+		const std::string part = bytes.substr(0, cut);
+		Reader r3(part);
+		KT1_CHECK(!LoadState(c, r3) || !r3.Ok());
+	}
+
+	State bad;
+	Busy(bad);
+	bad.fireState[bad.SlotOf(3)] = static_cast<uint8_t>(FireState::Count);
+	const std::string badBytes = Saved(bad);
+	State c;
+	Fresh(c);
+	Reader r4(badBytes);
+	KT1_CHECK(!LoadState(c, r4));
+}
+
+KT1_CASE("ORDS-SAVE-RULE", "the rule's part (what the game handed over) loads back to the same bytes; bad rings and cut chunks are refused") {
+	const RuleSave k = Handed();
+	const std::string bytes = Saved(k);
+	RuleSave back;
+	Reader r(bytes);
+	KT1_CHECK(LoadRule(back, r, DEFS, MAX_UNITS));
+	KT1_CHECK(r.Ok() && r.AtEnd());
+	KT1_CHECK(Saved(back) == bytes);
+	KT1_CHECK(back.accepts == k.accepts && back.advance == k.advance && back.rings.size() == k.rings.size());
+
+	RuleSave unordered = Handed();
+	std::swap(unordered.rings[0], unordered.rings[1]);
+	const std::string unorderedBytes = Saved(unordered);
+	Reader r1(unorderedBytes);
+	KT1_CHECK(!LoadRule(back, r1, DEFS, MAX_UNITS));
+
+	RuleSave manyDefs = Handed();
+	manyDefs.advance.assign(DEFS + 2, 0.0f);
+	const std::string manyBytes = Saved(manyDefs);
+	Reader r2(manyBytes);
+	KT1_CHECK(!LoadRule(back, r2, DEFS, MAX_UNITS));
+
+	const std::string part = bytes.substr(0, bytes.size() - 1);
+	Reader r3(part);
+	KT1_CHECK(!LoadRule(back, r3, DEFS, MAX_UNITS) || !r3.Ok());
+}

@@ -1,0 +1,99 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: the state of rule IntelFacts (Rules/Intel/KT1IntelFacts.cpp) and its part of a saved game (LUA-FREE H06 part 2).
+// No engine include.
+//
+// Kept between calls, all of it saved:
+//   Cfg       everything Init set: the geometry, steps, cells, switches and the per-def tables (air, lua, cloak, onoff, full).
+//             int_coverage remembers it called Init (F.efKey in F.EngInit) and does not call it again after a load, so it is
+//             not rebuilt at load: it comes from the save.
+//   units     per unit id: fresh, built, nv and its slot
+//   freshIds  the units Fresh(u, true) marked since the last Run
+//   srcs      per unit id: its source as Source and UnitAnswers set it, its stamps, shot records and placed circles
+//   slots     per slot: the unit Lua put there, the unit last read there and its row
+//   lastShadow whether the last Run was a shadow (FreeVision reads it)
+// Not kept: a Run's lean flag and column stack indices (set at the start of each Run).
+
+#ifndef KT1_CORE_INTEL_FACTS_STATE_H
+#define KT1_CORE_INTEL_FACTS_STATE_H
+
+#include <climits>
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Intel/IntelFactsCore.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+
+namespace KT1::IntelFactsCore {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what SaveState writes changes
+
+constexpr int NONE = INT_MIN;          // DESIGN: no ally team
+constexpr int NSENS = 4;               // DESIGN: the sensor kinds (the adapter's SENS_NAME order)
+
+struct Placed {                       // a circle placed in a kind's index (VI.PutK's "same" test)
+	int a = NONE; int mark = 0;
+	float x = 0, z = 0, r2 = -1, ce = 0;
+	bool placed = false;
+};
+
+struct Sens {                         // one sensor kind's source (int_coverage sources[u][kind])
+	bool has = false; float r = 0;
+	bool hasDr = false; float dr = 0;
+	Stamped st; Shots sh;
+	Placed pc;
+	bool trail = false; float tlx = 0, tlz = 0, tr2 = 0, tce = 0;   // radar's leaving point (DESIGN)
+};
+
+struct Src {
+	bool present = false;
+	bool hasV = false, hasW = false, nv = false, anySens = false;
+	float vr = 0, wr = 0;
+	bool hasDr = false; float dr = 0;
+	Stamped st; Shots sh;
+	bool hasRk = false; float rkx = 0, rkz = 0, rdr = 0; int rda = NONE;
+	int landed = -1, under = -1;      // -1: not yet sent
+	int slotA = NONE; int mark = 0;   // the ally team its vision circle is placed for, its stamp
+	bool trail = false; float tlx = 0, tlz = 0;
+	bool calm = false;
+	bool upOff = false; float scale = 1.0f;
+	Sens sens[NSENS];
+};
+
+struct Unit {                         // per unit id
+	bool fresh = false, built = false, nv = false;
+	int slot = -1;
+};
+
+struct SlotRec {                      // per slot (int_coverage's F.slots index)
+	int u = -1;                       // the unit Lua put there (Slot), -1: empty
+	int readU = -1;                   // the unit last read in this slot (F.ids)
+	bool hasRow = false;
+	Row row;
+};
+
+struct Cfg {
+	Rules rules;
+	int sensors = 0;                  // the adapter's SENS_LUA
+	bool waterSeesSub = false, unfinished = false, ok = false;
+	float sensCell[NSENS] = {0, 0, 0, 0};
+	std::vector<uint8_t> air, lua, cloak, onoff, full;   // per def
+};
+
+struct State {
+	Cfg cfg;
+	std::vector<Unit> units;              // per unit id
+	std::vector<int> freshIds;            // the units Fresh(u, true) marked since the last Run (cleared there)
+	std::vector<Src> srcs;                // per unit id
+	std::vector<SlotRec> slots;           // per slot, 1-based as Lua's (slot 0 unused)
+	bool lastShadow = false;
+};
+
+// the whole state; per unit and per slot only the entries that differ from a new one, ascending: same state, same bytes
+void SaveState(const State& s, Core::Registry::Writer& out);
+// false, and s left as it was, for a chunk that is cut short or holds what the rule never makes (sizes that disagree, a slot
+// out of range, a shot record with columns of different lengths)
+bool LoadState(State& s, Core::Registry::Reader& in);
+
+} // namespace KT1::IntelFactsCore
+
+#endif

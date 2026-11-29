@@ -44,6 +44,8 @@ void Start(bool check, bool record, bool family);
 // on mode: the values; the family's live state the pass then runs on, with the structures standing; one pass
 void SetValues(const Values& values);
 void TakeOver(Core::Orders::State& state);
+// a loaded game: as TakeOver, with the structures already in the loaded state's grid
+void Resume(Core::Orders::State& state);
 void Run(const SimContext& context);
 void Stop();                  // the rule's end: nothing more is collected and the state is freed
 void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.Orders)
