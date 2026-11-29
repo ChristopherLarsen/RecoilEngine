@@ -193,6 +193,8 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
 	// a fire-state order given in the creation step (Lua UnitCommand right after UnitCreated): nextScan = f, wake f + 1
 	const bool fireState = static_cast<size_t>(id) < fireStateStep.size() && fireStateStep[id] == c.frame;
+	if (c.check && static_cast<size_t>(id) < fireStateStep.size() && fireStateStep[id] != TG::NONE)   // DIAG
+		Check::Native(NAME, "diag_fs_created", id, fireStateStep[id], 0, static_cast<float>(c.frame));
 	if (static_cast<size_t>(id) < fireStateStep.size()) fireStateStep[id] = TG::NONE;
 	int32_t first = TG::NONE;
 	for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
@@ -315,10 +317,18 @@ FireStateClient* fireClient = nullptr;
 } // namespace
 
 void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
+	if (u != nullptr && cmd.GetID() == CMD_FIRE_STATE && SwitchMode() == Mode::Check) {   // DIAG: the call-in arrives
+		const Check::Running running(NAME, true);
+		Check::Native(NAME, "diag_fs_callin", u->id, Enabled() ? 1 : 0, 0, static_cast<float>(CurrentFrame()));
+	}
 	if (!Enabled() || u == nullptr) return;
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
 	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
+	if (SwitchMode() == Mode::Check) {   // DIAG
+		const Check::Running running(NAME, true);
+		Check::Native(NAME, "diag_fs_cmd", u->id, id, slot == Core::DenseIndex::NONE ? 0 : 1, static_cast<float>(CurrentFrame()));
+	}
 	if (slot == Core::DenseIndex::NONE) {
 		// made this step (its UnitCreated reaches this rule at FrameEnd): the gadget already had its guns, so the order
 		// takes effect when Created adds them
@@ -330,7 +340,13 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	}
 	bool guns = false;
 	for (const int32_t due : state.guns[slot].scanDue) guns = guns || due != TG::NONE;
-	if (!guns) return;
+	if (!guns) {
+		if (SwitchMode() == Mode::Check) {   // DIAG
+			const Check::Running running(NAME, true);
+			Check::Native(NAME, "diag_fs_noguns", u->id, id, 0, static_cast<float>(CurrentFrame()));
+		}
+		return;
+	}
 	if (SwitchMode() == Mode::Check) {   // Lua: SupComTgtFireState(u, f) in UnitCommand
 		const Check::Running running(NAME, true);
 		Check::Native(NAME, "fire_state", u->id, id, 0, static_cast<float>(CurrentFrame()));
