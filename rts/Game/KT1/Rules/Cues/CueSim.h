@@ -65,7 +65,7 @@ public:
 	const Core::Cues::CueParams& Params() const { return params; }
 
 private:
-	// a movement change read at FrameStart, waiting for its place under the limit
+	// a movement change, read as it takes its place under the limit
 	struct Move {
 		Subject subject;   // as read when the movement cues take their place
 		bool moving = false;
