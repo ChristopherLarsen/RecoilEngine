@@ -379,7 +379,7 @@ KT1_RATE_CASE("ORDQ-SELFD-DUE-DURING", "on mode: what a kill does to a later uni
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	State s;
 	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
-	for (const UnitId u : {3, 8, 12, 15}) {
+	for (const UnitId u : {3, 8, 12, 15, 20}) {
 		const auto slot = s.Track(u, 1);
 		s.selfDestruct[slot] = 100;
 		s.selfDestructUnits.Insert(u);
@@ -393,8 +393,10 @@ KT1_RATE_CASE("ORDQ-SELFD-DUE-DURING", "on mode: what a kill does to a later uni
 		s.selfDestructUnits.Erase(8);
 		s.selfDestruct[s.SlotOf(12)] = 500;                     // counted anew
 		s.Forget(15);                                           // gone
+		KT1_CHECK_EQ(s.selfDestruct[s.SlotOf(3)], NO_STEP);
+		s.Forget(3);                                            // the dying unit: 20 moves into its slot
 	});
-	KT1_CHECK((killed == std::vector<UnitId>{3}));
+	KT1_CHECK((killed == std::vector<UnitId>{3, 20}));
 	KT1_CHECK(s.selfDestructUnits.Contains(12) && !s.selfDestructUnits.Contains(8) && !s.selfDestructUnits.Contains(15));
 }
 
@@ -402,7 +404,7 @@ KT1_RATE_CASE("ORDQ-WP-DUE-DROPPED", "on mode: the unit and a later one dropped 
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	State s;
 	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
-	for (const UnitId u : {3, 8}) {
+	for (const UnitId u : {3, 8, 12}) {
 		const auto slot = s.Track(u, 1);
 		s.waypointDue[slot].active = true;
 		s.waypointUnits.Insert(u);
@@ -410,10 +412,11 @@ KT1_RATE_CASE("ORDQ-WP-DUE-DROPPED", "on mode: the unit and a later one dropped 
 	std::vector<UnitId> given;
 	GiveDueWaypoints(s, [](UnitId) { return true; }, [&](const DueWaypoint& d) {
 		given.push_back(d.unit);
-		s.Forget(3);
+		if (d.unit != 3) return;
+		s.Forget(3);                                            // 12 moves into its slot
 		s.Forget(8);
 	});
-	KT1_CHECK((given == std::vector<UnitId>{3}));
+	KT1_CHECK((given == std::vector<UnitId>{3, 12}));
 	KT1_CHECK(s.waypointUnits.Empty());
 }
 
