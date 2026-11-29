@@ -154,6 +154,7 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	if (movesFromPass) params.moveCheckSteps = 1;
 	logSent = CGameSetup::GetModOptions().count("cue_log") != 0;   // DESIGN: set for a proof run only
 	state.Init(maxUnits, weaponDefs, config);
+	refilledByGadget = false;
 	ids.reserve(maxUnits);
 	moves.clear();
 	moves.reserve(maxUnits);
@@ -168,7 +169,14 @@ void CueSim::Step(const SimContext& c) {
 	loopsDue = c.frame % params.buildCheckSteps == 0;
 }
 
-void CueSim::EndStep() { Cue::Refill(state, params); }
+void CueSim::Refill() {
+	refilledByGadget = true;
+	Cue::Refill(state, params);
+}
+
+void CueSim::EndStep() {
+	if (!refilledByGadget) Cue::Refill(state, params);
+}
 
 // a unit as the gadget's UnitCreated sorted it, from the call-in, so one made mid-step counts from then on
 void CueSim::Created(const CUnit* u) {

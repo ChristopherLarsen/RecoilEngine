@@ -9,7 +9,7 @@
 // Phases:     FrameStart  numbers the step; its movement and build loops are due
 //             AfterUnits  reads movement and looks at the build loops, unless the gadget asked first
 //                          (Spring.KT1.Cues.Moves)
-//             FrameEnd    the next step's budget (after the gadgets' GameFramePost)
+//             FrameEnd    the next step's budget, for a gadget that does not call Spring.KT1.Cues.Refill
 // Call-ins:   shots, impacts, units created and destroyed, directly after LuaRules (CueSim.cpp)
 // Writes:     none to the sim. The audio side hands each cue to LuaUI at once (Audio/Cues/CueAudio.cpp).
 // State:      outputs only; nothing in the sync checksum

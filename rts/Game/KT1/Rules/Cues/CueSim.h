@@ -43,8 +43,10 @@ public:
 	// the cues of unit scripts. AfterUnits calls it when nothing else did. Without the unit pass's move step the gadget
 	// gives the order it walked its units in (`order`), so a step at the limit keeps the ones it kept; nullptr: by id
 	void FlushMoves(const std::vector<int>* order = nullptr);
-	// FrameEnd, after the gadgets' GameFramePost where snd_events reset its count: the next step's budget
-	void EndStep();
+	// a new count under the limit (Spring.KT1.Cues.Refill): the gadget calls it where it resets its own, at the start of its
+	// GameFrame, so what earlier GameFrame handlers raised is charged to the count before, as in the gadget
+	void Refill();
+	void EndStep();                        // FrameEnd: the next step's budget, for a gadget that never calls Refill
 	// shots, impacts and destroyed units, heard from the engine's call-ins directly after LuaRules, where the gadget
 	// (the last of the gadgets) heard them: the limit is spent in the gadget's order, nested explosions included
 	void Listen();
@@ -84,6 +86,7 @@ private:
 	bool movesDue = false;            // the movement of this step is still to be read
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
+	bool refilledByGadget = false;
 	bool logSent = false;
 	bool movesFromPass = false;       // mod option unitpass_move: the unit pass decides who moves
 };
