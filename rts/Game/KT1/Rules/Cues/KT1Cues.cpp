@@ -4,7 +4,7 @@
 // Replaces:   in LuaRules/Gadgets/snd_events.lua: the cue limit, shots, impacts, movement start and stop, the build loops
 //             and the delivery to the sound manager. The gadget stays for the facts only Lua holds (abilities, capture,
 //             fuel, layers, shields) and raises them through GG.SoundEvent, which calls this rule.
-// Switch:     mod option kt1_cues, else kt1_fam_frame; 0 (default) / 1 / check
+// Switch:     mod option kt1_cues, else kt1_fam_frame; 0 / 1 (default) / check
 // Config:     data/kt1/cues.json (Core/Cues/CueRow.h has the keys, defaults and labels)
 // Phases:     FrameStart  numbers the step; its movement and build loops are due
 //             AfterUnits  reads movement and looks at the build loops, unless the gadget asked first
@@ -38,7 +38,8 @@ using Core::SimHost::Phase;
 
 class CuesRule : public Rule {
 public:
-	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", false, true}) {}
+	// synced, default on (proof complete 2026-11-29), check-safe
+	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", true, true}) {}
 	~CuesRule() override {
 		sim.Unlisten();
 		SetActiveSim(nullptr);
