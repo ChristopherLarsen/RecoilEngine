@@ -15,6 +15,7 @@
 #include <span>
 #include <vector>
 
+#include "Game/KT1/Core/Economy/EconomyConfig.h"
 #include "Game/KT1/Core/Economy/EconomyTypes.h"
 
 namespace KT1::Core::Economy {
@@ -29,7 +30,7 @@ public:
 
 class Settlement {
 public:
-	void Init(int32_t teams, int32_t requests, int32_t standing);
+	void Init(int32_t teams, int32_t requests, int32_t standing, float accountingUnit = EconomyConfig{}.accounting_unit);
 	void Begin();                                                      // the rotation positions stay
 
 	void SetStore(int32_t team, Amounts stored, Amounts max);
@@ -68,6 +69,7 @@ private:
 	std::vector<Part> parts;
 	std::vector<uint32_t> turn;                                        // team * RESOURCES + res: the rotation counter
 	std::vector<int32_t> room;
+	float unit = 0;                                                    // the accounting unit
 };
 
 } // namespace KT1::Core::Economy

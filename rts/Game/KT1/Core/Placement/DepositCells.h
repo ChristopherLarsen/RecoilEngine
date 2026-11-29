@@ -1,0 +1,43 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement core: build-grid rectangles and resource deposits (gamedata/deposit_cells.lua and the grid half of
+// place_rules.lua; REQ BLD-001 R7, R10, BLD-009 R1). Positions in elmos, float as the Lua. Used by buildsteps (extractor
+// creation and orders) and placement. No engine include.
+#ifndef KT1_PLACEMENT_DEPOSIT_CELLS_H
+#define KT1_PLACEMENT_DEPOSIT_CELLS_H
+
+#include <span>
+
+namespace KT1::Core::Placement {
+
+struct Rect {
+	float x1 = 0, z1 = 0, x2 = 0, z2 = 0;
+};
+
+struct Half {
+	float x = 0, z = 0;
+};
+
+// a resource point of the map: nx by nz whole cells centred on (x, z); both 0: the one cell holding the point
+struct Deposit {
+	float x = 0, z = 0;
+	int nx = 0, nz = 0;
+};
+
+bool Overlap(const Rect& a, const Rect& b);                      // touching edges do not
+bool Inside(const Rect& a, const Rect& b);                       // shared edges allowed
+bool Nested(const Rect& site, const Rect& deposit);              // either inside the other
+Rect Around(float x, float z, Half half);
+Half FootprintHalf(int xsize, int zsize, int facing);            // a kind of xsize by zsize engine squares
+
+// the build position on the grid: fine is a kind in the 8-elmo unit (customParams.supcom_footprint_squares)
+void Snap(float x, float z, Half half, float cell, bool fine, float& outX, float& outZ);
+
+Rect DepositRect(const Deposit& deposit, float cell);
+// the first deposit (list order) nested with the footprint rectangle; -1: none
+int Find(std::span<const Deposit> deposits, const Rect& rect, float cell);
+// the deposit whose rectangle holds (x, z), within `slack` elmos; the nearer centre wins, then list order; -1: none
+int OnCell(std::span<const Deposit> deposits, float x, float z, float cell, float slack = 0);
+
+} // namespace KT1::Core::Placement
+
+#endif

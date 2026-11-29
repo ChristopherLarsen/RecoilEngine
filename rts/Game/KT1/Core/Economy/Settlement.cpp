@@ -10,7 +10,6 @@ namespace KT1::Core::Economy {
 
 namespace {
 
-constexpr float ACCOUNTING_UNIT = 0.001f;   // DESIGN eco.accounting_unit (coordinator 2026-11-21)
 constexpr float UNIT_SLACK = 1e-6f;         // DESIGN: a quotient a hair under a whole unit counts as that unit
 constexpr float SURPLUS_LEFT = 1e-9f;       // DESIGN: less surplus than this is not passed on
 
@@ -23,7 +22,8 @@ float ShareFor(const Army& army, Amounts amount) {   // ECO-003 R6: the smaller 
 
 } // namespace
 
-void Settlement::Init(int32_t teams, int32_t requestCount, int32_t standingCount) {
+void Settlement::Init(int32_t teams, int32_t requestCount, int32_t standingCount, float accountingUnit) {
+	unit = accountingUnit;
 	armies.assign(static_cast<size_t>(std::max<int32_t>(0, teams)), {});
 	turn.assign(armies.size() * RESOURCES, 0);
 	standing.clear();
@@ -131,10 +131,10 @@ void Settlement::Rotate(int32_t team, int res) {
 	const size_t n = parts.size();
 	if (n == 0) return;
 	std::sort(parts.begin(), parts.end(), [](const Part& x, const Part& y) { return x.unit != y.unit ? x.unit < y.unit : x.seq < y.seq; });
-	const float units = std::floor((Of(a.available, res) - otherDraw) / ACCOUNTING_UNIT + UNIT_SLACK);
+	const float units = std::floor((Of(a.available, res) - otherDraw) / unit + UNIT_SLACK);
 	float given = 0;
 	for (Part& p : parts) {
-		p.units = std::floor(share * p.request / ACCOUNTING_UNIT + UNIT_SLACK);
+		p.units = std::floor(share * p.request / unit + UNIT_SLACK);
 		given = given + p.units;
 	}
 	const size_t left = static_cast<size_t>(std::max(0.0f, std::min(static_cast<float>(n - 1), units - given)));
@@ -145,7 +145,7 @@ void Settlement::Rotate(int32_t team, int res) {
 		Part& p = parts[(start + j) % n];
 		p.units = p.units + 1;
 	}
-	for (const Part& p : parts) *p.granted = std::min(1.0f, p.units * ACCOUNTING_UNIT / p.request);
+	for (const Part& p : parts) *p.granted = std::min(1.0f, p.units * unit / p.request);
 }
 
 // KT1 hot
