@@ -10,6 +10,8 @@
 #include "ViewNow.h"
 #include "ViewShared.h"
 
+#include "System/Misc/SpringTime.h"
+
 namespace KT1::ViewSet {
 
 class ViewWorld {
@@ -19,6 +21,8 @@ public:
 	void Begin(float longestPropCut, int propCount);
 	void Update(const ViewNow& now);
 	void Release();
+	// the game ends: only what outlives it goes back (the water's reflection values and the saved water setting)
+	void EndGame();
 
 private:
 	void WriteRow(int row);
@@ -37,6 +41,8 @@ private:
 	float cegScale = -1.0f;
 	bool deferredOff = false;
 	bool haveWaterBase = false;
+	bool reflected = false;                  // the reflection strength was changed in this game, at reflectedAt
+	spring_time reflectedAt;
 	float fresnelMin = 0, fresnelMax = 0;
 	bool lookOn = true;
 	bool haveLookBase = false;

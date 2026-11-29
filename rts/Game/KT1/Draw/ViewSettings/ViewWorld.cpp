@@ -28,6 +28,8 @@ void ViewWorld::Begin(float longestPropCut, int propCount) {
 	s.scene.lookFar = -1.0f;
 	for (int i = 0; i < s.view.table.count; ++i)
 		if (!s.config.rows[i].target.empty()) WriteRow(i);
+	LOG("[DRAWZOOM] gates %s (engine)", opt.gates ? "on" : "off");   // the run manifests' marker, as the widget logged it
+	reflected = false;
 	ApplyFeatureDistance(longestPropCut, propCount);   // with cull_props=0 too: the plants' last distance, as the widget
 	if (!opt.frontend) CheckWaterTextures();
 }
@@ -40,7 +42,7 @@ void ViewWorld::WriteRow(int i) {
 	if (!holds && !row.write_other) return;
 	float value = holds ? row.value : row.other_value;
 	// the owner-decision captures' overrides of the shadow and reflection gates (mod options)
-	if (row.target == "SupComShadowMaxLevel" && opt.gates && opt.shadowMaxOverride >= 0) value = static_cast<float>(opt.shadowMaxOverride);
+	if (row.target == "SupComShadowMaxLevel" && opt.gates && opt.hasShadowMax) value = static_cast<float>(opt.shadowMaxOverride);
 	if (row.target == "SupComReflTexMaxLevel" && !opt.reflGate) value = static_cast<float>(Shared().config.draw_passes.always_level);
 	if (value == std::floor(value)) configHandler->Set(row.target, static_cast<int>(value), true);
 	else configHandler->Set(row.target, value, true);

@@ -100,7 +100,9 @@ void StepCull(CullState& state, float distance, std::vector<MaskWrite>& out) {
 }
 
 void RestoreCull(CullState& state, std::vector<MaskWrite>& out) {
-	for (size_t i = 0; i < state.zoom.size(); ++i) SetSet(state, i, false, out);
+	// a set that is not culled holds nothing hidden: a camera without a zoom distance asks every frame
+	for (size_t i = 0; i < state.zoom.size(); ++i)
+		if (state.culled[i] != 0) SetSet(state, i, false, out);
 }
 
 int ShadowClamp(const ShadowCutConfig& config, float value) {

@@ -34,14 +34,17 @@ void ViewObjects::BuildZooms() {
 	wreckZoom.clear();
 	for (const ViewDoor::UnitDefFacts& d : defs) {
 		const View::ModelDefFacts facts = {d.name, d.xsize, d.zsize, d.commandIcon};
-		const float zoom = View::CullZoom(c, View::ClassOf(c.model_cull, facts), detail);
+		const View::ModelClass cls = View::ClassOf(c.model_cull, facts);
+		const float zoom = View::CullZoom(c, cls, detail);
+		// model_cull_early=0 is the units' alone: the wreck widget kept its own copy of the cap
+		const float wreckAt = View::CullZoom(Shared().config, cls, detail);
 		if (d.defId >= static_cast<int>(unitZoom.size())) unitZoom.resize(d.defId + 1, NOT_LISTED);
 		unitZoom[d.defId] = zoom;
 		// an experimental's wreck is never cut
 		const bool never = d.tier >= c.model_cull.experimental_tier;
-		const auto put = [this, zoom, never](const std::string& name) {
+		const auto put = [this, wreckAt, never](const std::string& name) {
 			const int id = name.empty() ? -1 : ViewDoor::FeatureDefId(name);
-			if (id >= 0) View::MergeWreckZoom(wreckZoom[id], zoom, never);
+			if (id >= 0) View::MergeWreckZoom(wreckZoom[id], wreckAt, never);
 		};
 		if (!d.model.empty()) put("pmu_" + d.model);
 		put(d.wreck);
@@ -62,6 +65,7 @@ void ViewObjects::Begin(const ViewNow& now) {
 	models.Init(ViewDoor::MaxUnits());
 	wrecks.Init(ViewDoor::MaxFeatures());
 	props.Init(ViewDoor::MaxFeatures());
+	propsPassed = false;
 	BuildZooms();
 	s.shadow = View::ShadowState{};
 	const View::ShadowCutConfig& sc = s.config.shadow_cut;

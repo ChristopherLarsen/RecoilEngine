@@ -58,6 +58,11 @@ void ViewObjects::UpdateProps(const ViewNow& now) {
 		View::PropZoomPass(props, c, now.dist, View::ZoomSwitchLevel(z, value), writes);
 		WriteProps();
 	}
+	// a moving camera walks the cells at most once in step_s, as the widget's passes; a new prop is judged at once
+	const spring_time t = spring_gettime();
+	if (!props.dirty && propsPassed && (t - propsAt).toSecsf() < c.props.step_s) return;
+	propsPassed = true;
+	propsAt = t;
 	const float cam[3] = {now.pos.x, now.pos.y, now.pos.z};
 	View::PropDistancePass(props, c.props, cam, writes);
 	WriteProps();

@@ -4,6 +4,7 @@
 
 #include "ZoomBridge.h"
 
+#include "ViewNow.h"
 #include "ViewShared.h"
 #include "ZoomGatesApi.h"
 
@@ -97,7 +98,7 @@ int LShadowDistance(lua_State* L) {
 	const int setting = View::ShadowClamp(c, static_cast<float>(SettingInt(c.setting, c.setting_default)));
 	lua_pushinteger(L, setting);
 	lua_pushboolean(L, Shared().shadow.far);
-	lua_pushnumber(L, View::ShadowCutZoom(c, setting, true));
+	lua_pushnumber(L, View::ShadowCutZoom(c, setting, ViewSet::ModOption("shadow_zoom_cap") != "0"));
 	return 3;
 }
 

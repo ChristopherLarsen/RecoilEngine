@@ -21,6 +21,8 @@ namespace View = Core::View;
 
 namespace {
 
+constexpr float FOV_NO_ZOOM = 45.0f;   // DESIGN: degrees, as gfx_zoomswitch took for a camera without a zoom distance
+
 int WaterMode() { return static_cast<int>(IWater::GetWater()->GetID()); }
 
 // a changed water parameter takes effect by building the renderer again, as Spring.SetWaterParams did
@@ -80,8 +82,14 @@ void ViewWorld::UpdateReflection(const ViewNow& now) {
 	}
 	const View::ZoomSwitchConfig& z = Shared().config.zoom_switch;
 	const float value = configHandler->IsSet(z.setting) ? static_cast<float>(configHandler->GetInt(z.setting)) : z.default_level;
-	const float s = View::ReflectionStrength(z, now.dist, View::ZoomSwitchLevel(z, value), now.viewH, now.fov);
+	const float fov = now.zoomDist >= 0.0f ? now.fov : FOV_NO_ZOOM;
+	const float s = View::ReflectionStrength(z, now.dist, View::ZoomSwitchLevel(z, value), now.viewH, fov);
 	if (s == Shared().scene.reflection) return;
+	// a change builds the water renderer again: at most one in step_s, as the widget's passes; a later frame takes it up
+	const spring_time t = spring_gettime();
+	if (reflected && (t - reflectedAt).toSecsf() < z.step_s) return;
+	reflected = true;
+	reflectedAt = t;
 	Shared().scene.reflection = s;
 	SetReflection(s);
 }
@@ -110,6 +118,21 @@ void ViewWorld::RestoreWater() {
 		IWater::SetWater(scene.wantedWater);
 	scene.wantedWater = View::NO_WATER_MODE;
 	scene.waterFar = false;
+}
+
+void ViewWorld::EndGame() {
+	View::SceneState& scene = Shared().scene;
+	if (scene.reflection != 1.0f) {          // a global the next game's water would start from; no renderer is rebuilt here
+		if (haveWaterBase) {
+			waterRendering->fresnelMin = fresnelMin;
+			waterRendering->fresnelMax = fresnelMax;
+		}
+		waterRendering->reflectionStrength = 1.0f;
+		scene.reflection = 1.0f;
+	}
+	// the far cut wrote the basic mode into the player's setting
+	if (scene.wantedWater != View::NO_WATER_MODE) configHandler->Set("Water", scene.wantedWater);
+	scene.wantedWater = View::NO_WATER_MODE;
 }
 
 void ViewWorld::WriteLook(float far, float near) {

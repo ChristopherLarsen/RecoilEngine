@@ -40,7 +40,8 @@ ViewOptions ReadOptions() {
 	o.waterFar = ModOption("water_far") == "1";
 	o.waterGuard = On("water_guard");
 	const std::string shadowMax = ModOption("dzg_shadow_max");
-	if (!shadowMax.empty()) o.shadowMaxOverride = std::atoi(shadowMax.c_str());
+	o.hasShadowMax = !shadowMax.empty();
+	if (o.hasShadowMax) o.shadowMaxOverride = std::atoi(shadowMax.c_str());
 	const std::string scale = ModOption("prop_lod_scale");
 	if (!scale.empty()) o.propScale = std::strtof(scale.c_str(), nullptr);
 	return o;
