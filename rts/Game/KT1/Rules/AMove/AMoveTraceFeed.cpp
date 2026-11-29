@@ -146,8 +146,10 @@ template<class F> void Numbers(lua_State* L, int arg, F&& take) {
 
 // Watch([arrival radius in map units, patrol repair threshold]) -> recording
 int LWatch(lua_State* L) {
-	handed.arrivalMu = static_cast<float>(luaL_optnumber(L, 1, 0));
-	handed.repairThreshold = static_cast<float>(luaL_optnumber(L, 2, 0));
+	if (CLuaHandle::GetHandleSynced(L)) {   // the gadget's values: an unsynced caller gives none
+		handed.arrivalMu = static_cast<float>(luaL_optnumber(L, 1, 0));
+		handed.repairThreshold = static_cast<float>(luaL_optnumber(L, 2, 0));
+	}
 	const bool on = Recording(L);
 	lua_pushboolean(L, on);
 	return 1;
