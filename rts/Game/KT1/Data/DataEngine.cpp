@@ -16,6 +16,7 @@
 #include "Game/UnsyncedGameCommands.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaSyncedRead.h"
+#include "Lua/LuaUtils.h"
 #include "System/EventHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"

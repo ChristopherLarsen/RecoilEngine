@@ -41,7 +41,7 @@ struct WeaponRules {
 	float patternDamage = 0;       // damages.default or damages[0] or customParams.damage
 	float initial = 0;             // customParams.initial_damage
 	float dotTime = 0;             // seconds
-	int32_t dotPulses = 0;
+	float dotPulses = 0;
 	float aoe = 0;                 // damageAreaOfEffect or areaOfEffect, as the Lua value
 	float radius = 0;              // aoe / 2: cmb_damage's area test and pulses, and the pattern's pulses
 	float splashRadiusMu = 0;      // > 0: the first weapon of a splash unit (aoe / elmos_per_mu)
@@ -191,6 +191,8 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 	int32_t attacker, int32_t step);
 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef);
+// check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would
+void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step);
 void ProjectileDestroyed(DamageState& state, int32_t projectile);
 
 void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, World& world);
