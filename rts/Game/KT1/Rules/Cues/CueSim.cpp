@@ -12,6 +12,7 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Audio/Cues/CueAudio.h"   // KT1 lint: allow sim-draw-include cue delivery
 #include "Game/KT1/Core/Cues/CueEvents.h"
+#include "Game/KT1/Core/Cues/CueSave.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaHandle.h"
@@ -153,11 +154,59 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	movesFromPass = MovesEveryStep();
 	if (movesFromPass) params.moveCheckSteps = 1;
 	logSent = CGameSetup::GetModOptions().count("cue_log") != 0;   // DESIGN: set for a proof run only
+	unitLimit = maxUnits;
+	weaponDefCount = weaponDefs;
 	state.Init(maxUnits, weaponDefs, config);
 	refilledByGadget = false;
 	ids.reserve(maxUnits);
 	moves.clear();
 	moves.reserve(maxUnits);
+}
+
+void CueSim::Save(Core::Registry::Writer& out) const {
+	Cue::SimSave s;
+	s.movesDue = movesDue;
+	s.loopsDue = loopsDue;
+	s.refilledByGadget = refilledByGadget;
+	for (const Move& m : moves) {   // a subject of Of(u): its variant is empty
+		Cue::MoveSave v;
+		v.unit = m.subject.unit;
+		v.def = m.subject.def;
+		v.team = m.subject.team;
+		v.weapon = m.subject.weapon;
+		v.pos[0] = m.subject.pos.x;
+		v.pos[1] = m.subject.pos.y;
+		v.pos[2] = m.subject.pos.z;   // DESIGN: x, y, z
+		v.moving = m.moving;
+		s.moves.push_back(v);
+	}
+	Cue::SaveAll(state, s, out);
+}
+
+bool CueSim::Load(Core::Registry::Reader& in) {
+	state.Init(unitLimit, weaponDefCount, config);   // nothing from before the load stays (units heard since Start included)
+	moves.clear();
+	ids.clear();
+	Cue::SimSave s;
+	if (!Cue::LoadAll(state, s, in, {unitLimit, params.cuesPerStep})) {
+		state.Init(unitLimit, weaponDefCount, config);
+		movesDue = loopsDue = refilledByGadget = false;
+		return false;
+	}
+	movesDue = s.movesDue;
+	loopsDue = s.loopsDue;
+	refilledByGadget = s.refilledByGadget;
+	for (const Cue::MoveSave& v : s.moves) {
+		Move m;
+		m.subject.unit = v.unit;
+		m.subject.def = v.def;
+		m.subject.team = v.team;
+		m.subject.weapon = v.weapon;
+		m.subject.pos = float3(v.pos[0], v.pos[1], v.pos[2]);   // DESIGN: x, y, z
+		m.moving = v.moving;
+		moves.push_back(m);
+	}
+	return true;
 }
 
 void CueSim::Step(const SimContext& c) {
