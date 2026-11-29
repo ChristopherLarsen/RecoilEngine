@@ -449,7 +449,6 @@ private:
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
 		EngineWorld& w = r->world;
 		for (int* ref : {&w.energyRequest, &w.look}) {
-			if (w.L == L && *ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, *ref);   // the same state; a reloaded one is gone
 			*ref = LUA_NOREF;
 		}
 		w.L = L;

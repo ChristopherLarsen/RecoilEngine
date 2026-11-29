@@ -107,8 +107,7 @@ struct LuaHooks {
 	void Clear() {
 		if (L != nullptr) {
 			for (int* r : {&flightAim, &flightWeave, &hitEffect, &dotTick}) {
-				if (*r != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, *r);
-				*r = LUA_NOREF;
+				*r = LUA_NOREF;   // dropped, not unref'd: the state may be gone, or a new one at its address (a few slots a load)
 			}
 		}
 		L = nullptr;
