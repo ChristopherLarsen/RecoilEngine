@@ -169,7 +169,8 @@ bool ParseNumber(std::string_view s, float& out) {
 
 class UnitBarsDraw : public Rule, public DrawSystem {
 public:
-	UnitBarsDraw() : Rule({NAME, 1, false, "LuaUI/Widgets/hud_bars.lua", true, false})   // on by default (D11 proven: L12633) {}
+	// on by default (D11 proven: L12633)
+	UnitBarsDraw() : Rule({NAME, 1, false, "LuaUI/Widgets/hud_bars.lua", true, false})   {}
 
 	// Rule
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
