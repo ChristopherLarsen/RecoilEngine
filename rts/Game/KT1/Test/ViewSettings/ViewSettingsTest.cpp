@@ -14,6 +14,17 @@ using namespace KT1::Core::View;
 namespace {
 bool Near(float a, float b, float eps = 0.001f) { return std::fabs(a - b) <= eps; }
 
+// DESIGN: sweeps of this test's own; the defaults have none
+DetailConfig TestDetail() {
+	DetailConfig d;
+	d.sweeps = {
+		{"models", {100, 140}, {200, 220}, {240, 260}},
+		{"models_small", {50, 70}, {80, 100}, {90, 130}},
+		{"plants", {300, 340}, {400, -1}, {400, 500}},
+	};
+	return d;
+}
+
 ViewRow Row(const char* gate, const char* unit, float from, float to) {
 	ViewRow r;
 	r.gate = gate;
@@ -40,17 +51,19 @@ KT1_CASE("VIEW-LEVEL", "the level at each bound, the band for one level, none at
 }
 
 KT1_CASE("VIEW-DETAIL", "the detail option scales by the ratio of bracket midpoints") {
-	const DetailConfig d;
-	KT1_CHECK_EQ(DetailIndex(d, 30), 0);
-	KT1_CHECK_EQ(DetailIndex(d, 60), 1);
-	KT1_CHECK_EQ(DetailIndex(d, 120), 2);
+	const DetailConfig d = TestDetail();
+	KT1_CHECK_EQ(DetailIndex(d, 39), 0);
+	KT1_CHECK_EQ(DetailIndex(d, 40), 1);
+	KT1_CHECK_EQ(DetailIndex(d, 99), 1);
+	KT1_CHECK_EQ(DetailIndex(d, 100), 2);
 	KT1_CHECK(DetailFactor(d, "models", 1) == 1);
-	KT1_CHECK(Near(DetailFactor(d, "models", 0), 385.0f / 485.0f));
-	KT1_CHECK(Near(DetailFactor(d, "models", 2), 510.0f / 485.0f));
+	KT1_CHECK(Near(DetailFactor(d, "models", 0), 120.0f / 210.0f));
+	KT1_CHECK(Near(DetailFactor(d, "models", 2), 250.0f / 210.0f));
 	KT1_CHECK(DetailFactor(d, "plants", 2) == 1);                  // the middle bracket is open
-	KT1_CHECK(Near(DetailFactor(d, "plants", 0), 570.0f / 600.0f));
+	KT1_CHECK(Near(DetailFactor(d, "plants", 0), 320.0f / 400.0f));
 	KT1_CHECK(DetailFactor(d, "effects", 0) == DetailFactor(d, "models_small", 0));
 	KT1_CHECK(DetailFactor(d, "nothing", 0) == 1);
+	KT1_CHECK(DetailFactor(DetailConfig(), "models", 0) == 1);     // no sweep by default
 }
 
 KT1_CASE("VIEW-GATES", "rows hold by level or distance; a row is written only when its bit moves") {
@@ -90,13 +103,13 @@ KT1_CASE("VIEW-GATES", "rows hold by level or distance; a row is written only wh
 
 KT1_CASE("VIEW-SHADOW", "shadows end at the smaller of setting and cap, with a 2 percent band") {
 	const ShadowCutConfig c;
-	KT1_CHECK_EQ(ShadowClamp(c, 100), 200);
-	KT1_CHECK_EQ(ShadowClamp(c, 1000), 440);
-	KT1_CHECK_EQ(ShadowClamp(c, 269), 260);
-	KT1_CHECK_EQ(ShadowClamp(c, 271), 280);
-	const float cut = ShadowCutZoom(c, 260, true);
+	KT1_CHECK_EQ(ShadowClamp(c, 20), 100);
+	KT1_CHECK_EQ(ShadowClamp(c, 1000), 600);
+	KT1_CHECK_EQ(ShadowClamp(c, 304), 300);
+	KT1_CHECK_EQ(ShadowClamp(c, 306), 310);
+	const float cut = ShadowCutZoom(c, 300, true);
 	KT1_CHECK(cut == 102.5f);
-	KT1_CHECK(ShadowCutZoom(c, 260, false) == 260);
+	KT1_CHECK(ShadowCutZoom(c, 300, false) == 300);
 	KT1_CHECK(!ShadowNext(false, cut * 1.019f, cut, c.hysteresis));
 	KT1_CHECK(ShadowNext(false, cut * 1.021f, cut, c.hysteresis));
 	KT1_CHECK(ShadowNext(true, cut * 0.981f, cut, c.hysteresis));
@@ -115,6 +128,8 @@ KT1_CASE("VIEW-SHADOW", "shadows end at the smaller of setting and cap, with a 2
 
 KT1_CASE("VIEW-MODEL", "removal zoom by class, the detail factor and the 1500 cap") {
 	ViewSettingsConfig c;
+	c.detail = TestDetail();
+	c.detail.sweeps.push_back({"models_lead", {100, 120}, {140, 160}, {180, 200}});
 	KT1_CHECK(ClassOf(c.model_cull, {"x", 2, 2, true}) == ModelClass::Lead);
 	KT1_CHECK(ClassOf(c.model_cull, {"a_cmd_b", 6, 6, false}) == ModelClass::Lead);
 	KT1_CHECK(ClassOf(c.model_cull, {"x", 2, 6, false}) == ModelClass::Small);
@@ -176,7 +191,8 @@ KT1_CASE("VIEW-REFLECT", "reflections fade with the tank's screen length, in 32 
 }
 
 KT1_CASE("VIEW-PROPCUT", "a kind's last distance, scaled, with the play-zoom floor; its size class") {
-	const PropCullConfig c;
+	PropCullConfig c;
+	c.last_by_size[0] = 80;                                        // DESIGN: this test's own, under the floor below
 	const auto prop = [](const char* cls, float sideUnits, bool wreck = false) {
 		PropFacts f;
 		f.propClass = cls;
@@ -184,16 +200,16 @@ KT1_CASE("VIEW-PROPCUT", "a kind's last distance, scaled, with the play-zoom flo
 		f.wreck = wreck;
 		return f;
 	};
-	KT1_CHECK(PropCut(c, prop("knockable_single", 0), 0.5f) == 2560);
-	KT1_CHECK(PropCut(c, prop("boulder_small", 0), 0.5f) == 560);      // under the floor of 700: its own distance holds
-	KT1_CHECK(PropCut(c, prop("boulder_medium", 0), 0.5f) == 1040);
-	KT1_CHECK(PropCut(c, prop("tree", 9), 0.5f) == 2560);              // longest kinds stop at the plants'
+	KT1_CHECK(PropCut(c, prop("knockable_single", 0), 0.5f) == 2000);
+	KT1_CHECK(PropCut(c, prop("boulder_small", 0), 0.5f) == 640);      // under the floor of 700: its own distance holds
+	KT1_CHECK(PropCut(c, prop("boulder_medium", 0), 0.5f) == 1280);
+	KT1_CHECK(PropCut(c, prop("tree", 9), 0.5f) == 2000);              // longest kinds stop at the plants'
 	KT1_CHECK(PropCut(c, prop("tree", 9), 0) == 0);
 	KT1_CHECK(PropCut(c, prop("", 1), 0.5f) == NO_END);
 	KT1_CHECK(PropCut(c, prop("tree", 1, true), 0.5f) == NO_END);
 	PropFacts decor = prop("", 1, true);
 	decor.decor = true;
-	KT1_CHECK(PropCut(c, decor, 0.5f) == 2560);
+	KT1_CHECK(PropCut(c, decor, 0.5f) == 2000);
 	KT1_CHECK_EQ(PropSize(c, prop("knockable_cluster", 9)), 0);
 	KT1_CHECK_EQ(PropSize(c, prop("tree", 9)), 2);
 	KT1_CHECK_EQ(PropSize(c, prop("tree", 1.0f)), 1);

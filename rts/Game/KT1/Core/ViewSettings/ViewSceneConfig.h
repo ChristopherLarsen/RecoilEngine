@@ -26,11 +26,11 @@ struct PropClassBand {
 
 // each prop kind's own last distance (RND-003 v4 R5) and the zoom gate of map objects (RND-004 v1)
 struct PropCullConfig {
-	float elmos_per_map_unit = 8.0f;                   // PARITY:G0-RND units elmos_per_map_unit
-	float last_plant = 640.0f;                         // PARITY:G0-RND prop_zoom three_level_switch_distances (last), mu
-	float size_edges[3] = {0.6f, 1.2f, 3.0f};          // PARITY:G0-RND prop_zoom collision-box side bands, mu
-	float last_by_size[3] = {70.0f, 260.0f, 640.0f};   // PARITY:G0-RND prop_zoom last cut-off by size (median of each band), mu
-	float last_longest = 1890.0f;                      // PARITY:G0-RND prop_zoom last_cutoff_longest, mu
+	float elmos_per_map_unit = 8.0f;                   // REQ CAM-003 v4 R1
+	float last_plant = 500.0f;                         // DESIGN: no prop kind is drawn farther than this, mu
+	float size_edges[3] = {0.5f, 1.5f, 4.0f};          // DESIGN: collision-box side bands, mu
+	float last_by_size[3] = {120.0f, 320.0f, 500.0f};  // DESIGN: last distance by size band, mu
+	float last_longest = 1400.0f;                      // DESIGN: last distance past the last band, mu
 	float lod_scale = 0.5f;                            // DESIGN (owner 2026-11-20): every distance is scaled by this (option prop_lod_scale)
 	float fade_share = 1.0f;                           // REQ RND-002 v4 R2: FeatureFadeDistance as a share of FeatureDrawDistance (no fade)
 	float cut_floor_elmos = 700.0f;                    // DESIGN (2026-11-22): the scale never shortens a kind's own distance below this
@@ -44,9 +44,9 @@ struct PropCullConfig {
 	float move_elmos = 16.0f;                          // DESIGN: camera moves under this skip the distance pass
 	int full_mask = 255;                               // DESIGN: the engine's default draw mask, restored when the saved one was unusable
 	std::vector<PropClassBand> classes = {
-		{"knockable_single", 0},                       // DESIGN: our plant classes (three-level kinds in the pack)
+		{"knockable_single", 0},                       // DESIGN: our plant classes
 		{"knockable_cluster", 0},                      // DESIGN
-		{"boulder_small", 1},                          // DESIGN: rock classes to the pack's size bands
+		{"boulder_small", 1},                          // DESIGN: rock classes to the size bands
 		{"boulder_medium", 2},                         // DESIGN
 		{"boulder_large", 3},                          // DESIGN
 	};
