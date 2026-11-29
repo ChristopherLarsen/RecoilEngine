@@ -57,3 +57,14 @@ KT1_CASE("REG-LAYER-NAMES", "a taken or empty name is refused and the first pass
 	KT1_CHECK(!p.Add("", 0, 3));
 	KT1_CHECK(p.All().size() == 1 && p.Find("Orders +native") != nullptr && p.Find("Orders +native")->id == 1);
 }
+
+KT1_CASE("REG-LAYER-CALLINS", "a pass keeps the call-ins it lists, in order; none listed means GameFrame alone (empty)") {
+	LayerPasses p;
+	KT1_CHECK(p.Add("Orders +native", 0, 1, {"AllowCommand", "AllowUnitBuildStep"}));
+	KT1_CHECK(p.Add("Intel coverage +native", -5, 2));
+	const LayerPass* o = p.Find("Orders +native");
+	KT1_CHECK(o != nullptr && o->callins.size() == 2 && o->callins[0] == "AllowCommand" && o->callins[1] == "AllowUnitBuildStep");
+	KT1_CHECK(p.Find("Intel coverage +native")->callins.empty());
+	KT1_CHECK(p.All()[0].name == "Intel coverage +native");   // sorting carries the call-ins with their pass
+	KT1_CHECK(p.All()[1].callins.size() == 2);
+}

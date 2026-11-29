@@ -30,7 +30,12 @@ public:
 	void LoadConfig(const LuaTable& cfg) override;   // game setup: registers phases, validators and synced state
 	void PushLua(lua_State* L) override;             // KT1SimProbeLua.cpp
 	// LUA-FREE H07 test pass at Lua layer 0: what a layer -5 gadget set this frame, times 10 plus 1, for a layer 5 gadget
-	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({"SimProbe layer +pass", 0}); }
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		out.push_back({"SimProbe layer +pass", 0, {}});
+		out.push_back({"SimProbe layer +ask", 0, {"AllowCommand"}});   // H07 call-in case: counts the commands it is asked about
+	}
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;   // KT1SimProbeLua.cpp
+	int askCount = 0, askDeny = -1;   // AllowCommand asks seen; a cmdID it answers no to (-1: none)
 	void RunPass(const std::string& name, int frame) override { layerOut = layerIn * 10 + 1; layerFrame = frame; }   // DESIGN: a value no gadget writes
 	int layerIn = 0, layerOut = 0, layerFrame = -1;
 	bool CheckMode() const { return SwitchMode() == Mode::Check; }

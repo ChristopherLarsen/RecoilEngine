@@ -11,6 +11,11 @@
 // after the gadget whose place it takes: the gadget's name extended ("Orders" -> "Orders +native"), since a name sorts right
 // after its own prefix. Names are unique; the list is in the handler's order. The handler sorts by its order list between
 // layer and name; in synced LuaRules every active gadget has the same order value (12345), and the passes get it too.
+//
+// Call-ins (ORDERS 2026-11-29): a pass lists the gadget call-ins its gadget defines; none means GameFrame alone. Each call-in
+// of a pass is called where the handler calls that call-in for a gadget of its place. Note the handler walks the Allow*
+// call-ins (AllowCommand and the rest) in reverse order, highest layer first, and stops at the first false: the same
+// placement then answers after the gadgets above it and before those below, as the Lua original did.
 
 #ifndef KT1_CORE_REGISTRY_LUALAYERS_H
 #define KT1_CORE_REGISTRY_LUALAYERS_H
@@ -18,6 +23,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace KT1::Core::Registry {
@@ -26,6 +32,7 @@ struct LayerPass {
 	std::string name;     // sorts it among the gadgets of its layer; unique
 	double layer = 0;      // the gadget layer of the Lua original; KT1 lint: allow double (a Lua number: a float could tie layers Lua orders)
 	int32_t id = -1;      // the host's handle for the pass (the rule's own index); -1: none
+	std::vector<std::string> callins;   // the gadget call-ins the pass defines; empty: GameFrame
 };
 
 // the gadget handler's order (base content gadgets.lua Initialize): ascending layer, then name
@@ -36,9 +43,9 @@ inline bool LayerBefore(double la, const std::string& na, double lb, const std::
 class LayerPasses {
 public:
 	// false when the name is taken or empty: a second pass of that name is refused, the first stays
-	bool Add(const std::string& name, double layer, int32_t id) {
+	bool Add(const std::string& name, double layer, int32_t id, std::vector<std::string> callins = {}) {
 		if (name.empty() || Find(name) != nullptr) return false;
-		passes.push_back({name, layer, id});
+		passes.push_back({name, layer, id, std::move(callins)});
 		std::sort(passes.begin(), passes.end(), [](const LayerPass& a, const LayerPass& b) {
 			return LayerBefore(a.layer, a.name, b.layer, b.name);
 		});

@@ -261,7 +261,7 @@ void Registry::ListPasses() {
 		std::vector<Rule::LuaPass> list;
 		r.LuaPasses(list);
 		for (const Rule::LuaPass& p : list)
-			if (!layerPasses.Add(p.name, p.layer, static_cast<int32_t>(i)))
+			if (!layerPasses.Add(p.name, p.layer, static_cast<int32_t>(i), p.callins))
 				LOG_L(L_ERROR, "[KT1] %s: pass \"%s\" refused (empty, or the name is taken)", r.Info().name, p.name.c_str());
 	}
 }
@@ -271,9 +271,12 @@ static int LuaPasses(lua_State* L) {
 	const auto& all = Registry::Get().Passes().All();
 	lua_createtable(L, static_cast<int>(all.size()), 0);
 	for (size_t i = 0; i < all.size(); ++i) {
-		lua_createtable(L, 0, 2);
+		lua_createtable(L, 0, 3);
 		lua_pushstring(L, all[i].name.c_str()); lua_setfield(L, -2, "name");
 		lua_pushnumber(L, all[i].layer);        lua_setfield(L, -2, "layer");
+		lua_createtable(L, static_cast<int>(all[i].callins.size()), 0);
+		for (size_t c = 0; c < all[i].callins.size(); ++c) { lua_pushstring(L, all[i].callins[c].c_str()); lua_rawseti(L, -2, static_cast<int>(c) + 1); }
+		lua_setfield(L, -2, "callins");
 		lua_rawseti(L, -2, static_cast<int>(i) + 1);
 	}
 	return 1;
@@ -290,6 +293,22 @@ static int LuaRunPass(lua_State* L) {
 	ScopedTimer t(hashString(r.TimerName().c_str()));
 	r.RunPass(p->name, luaL_checkint(L, 2));
 	return 0;
+}
+
+// Spring.KT1.PassCall(name, callin, ...): a pass gadget's call-in other than GameFrame; synced Lua only. Returns the rule's
+// answer, or nothing (rule off, unknown pass): the pass gadget reads that as no answer.
+static int LuaPassCall(lua_State* L) {
+	if (!CLuaHandle::GetHandleSynced(L)) return 0;
+	Registry& reg = Registry::Get();
+	const Core::Registry::LayerPass* p = reg.Passes().Find(luaL_checkstring(L, 1));
+	if (p == nullptr || p->id < 0 || static_cast<size_t>(p->id) >= reg.All().size()) return 0;
+	Rule& r = *reg.All()[static_cast<size_t>(p->id)];
+	if (!r.Enabled()) return 0;
+	const std::string callin = luaL_checkstring(L, 2);
+	const int top = lua_gettop(L);
+	ScopedTimer t(hashString(r.TimerName().c_str()));
+	const int n = r.PassCallIn(p->name, callin, L, 3);
+	return (n > 0 && lua_gettop(L) >= top + n) ? n : 0;
 }
 
 static int LuaIsActive(lua_State* L) {
@@ -343,6 +362,7 @@ void Registry::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "IsActive", LuaIsActive);
 	LuaPushRawNamedCFunc(L, "Passes", LuaPasses);
 	LuaPushRawNamedCFunc(L, "RunPass", LuaRunPass);
+	LuaPushRawNamedCFunc(L, "PassCall", LuaPassCall);
 	LuaPushRawNamedCFunc(L, "Enabled", LuaEnabled);
 	LuaPushRawNamedCFunc(L, "Mode", LuaMode);
 	LuaPushRawNamedCFunc(L, "SetEnabled", LuaSetEnabled);
