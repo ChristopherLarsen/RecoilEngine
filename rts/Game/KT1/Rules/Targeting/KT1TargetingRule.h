@@ -21,6 +21,7 @@ namespace KT1::Targeting {
 class TargetingRule : public Rule {
 public:
 	void SetLuaStepsGuns(bool on);
+	void TakePendingOrders(int32_t id);
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";
 
@@ -42,12 +43,11 @@ public:
 	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
 	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
 	uint64_t startSeq = 0;
-	// by unit id: the step of a fire-state order given before Created reached this rule (else NO_ORDER). Not TG::NONE (-1):
-	// an order given before the game (step -1) is a real step
-	static constexpr int32_t NO_ORDER = INT32_MIN;
-	std::vector<int32_t> fireStateStep;
+	// the fire-state orders given before Created reached this rule, in the order given: Lua calls SupComTgtFireState once
+	// per order, so each is applied (and compared) once. Step -1: an order given before the game
+	struct PendingOrder { int32_t unit, step, cmd; };
+	std::vector<PendingOrder> pendingOrders;
 	int32_t diagCreated = 0, diagSkipped = 0, diagNoSlot = 0, diagStored = 0;   // DIAG 3: per step, logged at FrameEnd
-	std::vector<int32_t> fireStateCmd;    // its command id
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 
