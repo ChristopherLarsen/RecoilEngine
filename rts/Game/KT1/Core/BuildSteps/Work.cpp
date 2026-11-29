@@ -1,0 +1,141 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 BuildSteps core: see Work.h. Each expression keeps game_eco.lua's order of operations.
+
+#include "Work.h"
+
+#include <algorithm>
+
+namespace KT1::Core::BuildSteps {
+
+namespace {
+
+constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's "none left" bound for a value
+constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound
+constexpr float TRACE = 1e-12f;      // DESIGN: the Lua's bound for a step's mass
+
+} // namespace
+
+bool Latency::Done(UnitId builder, const Call& call) {
+	State& w = work[static_cast<size_t>(builder)];
+	if (w.key.kind == WorkKind::None || !(w.key == call.key) || w.last < call.now - call.settleSteps - 1 || (!call.anySpeed && call.moving)) {
+		w.key = call.key;
+		w.since = call.now;
+	}
+	w.last = call.now;
+	if (call.immediate) return true;
+	return static_cast<float>(call.now - w.since) >= call.latencySteps;
+}
+
+float BuildPart(float rate, float buildTime, float tps) { return rate / buildTime / tps; }
+
+void Advance(float part, float startHealth, float maxHealth, float& health, float& progress) {
+	const float next = std::min(1.0f, progress + part);
+	health = std::min(maxHealth, health + (maxHealth - startHealth) * (next - progress));
+	progress = next;
+}
+
+Repair RepairStep(float rate, float buildTime, float maxHealth, float costFactor, float tps) {
+	return {costFactor * rate / buildTime / tps, rate * maxHealth / buildTime / tps};
+}
+
+float Repaired(float health, float maxHealth, float gain) {
+	const float next = health + gain;
+	return next >= maxHealth - USED_UP ? maxHealth : next;
+}
+
+Amounts WreckValue(Amounts maxima, Amounts left) {
+	return {maxima.m > NOTHING ? maxima.m : std::max(0.0f, left.m), maxima.e > NOTHING ? maxima.e : std::max(0.0f, left.e)};
+}
+
+Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float multiplier, float tps) {
+	Taken t;
+	t.left = left;
+	const float full = std::max(value.m, value.e);
+	if (full <= NOTHING) {
+		t.gone = true;
+		return t;
+	}
+	const float part = factor * rate / (multiplier * full) / tps;
+	const float m0 = std::max(0.0f, left.m);
+	const float e0 = std::max(0.0f, left.e);
+	const float wantM = value.m * part;
+	const float wantE = value.e * part;
+	const float gainM = std::min(m0, wantM);
+	const float share = wantM > TRACE ? gainM / wantM : 1.0f;
+	const float gainE = std::min(e0, wantE * share);
+	if (gainM <= 0 && gainE <= 0) return t;
+	const float m1 = m0 - gainM;
+	const float e1 = e0 - gainE;
+	if (m1 <= USED_UP && e1 <= USED_UP) {       // used up: the rest, exactly
+		t.gain = {m0, e0};
+		t.gone = true;
+		return t;
+	}
+	t.gain = {gainM, gainE};
+	t.left = {m1, e1};
+	t.progress = std::max(m1 / std::max(value.m, NOTHING), e1 / std::max(value.e, NOTHING));
+	t.changed = true;
+	return t;
+}
+
+Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps, float free) {
+	Taken t;
+	t.left = left;
+	const float step = factor * rate / tps;
+	if (left.m > USED_UP) {
+		const float taken = std::min(step, left.m);
+		float energy = 0;
+		if (taken > 0) {
+			t.gain.m = std::min(taken, free);     // what does not fit is lost
+			if (left.e > USED_UP) energy = left.e * taken / left.m;
+			t.left.m = left.m - taken;
+			if (energy > 0) {
+				t.gain.e = energy;
+				t.left.e = left.e - energy;
+			}
+		}
+		t.gone = t.left.m <= USED_UP;
+		t.progress = t.left.m / std::max(maxima.m, NOTHING);
+	} else {
+		const float energy = std::min(step, std::max(0.0f, left.e));
+		if (energy > 0) t.gain.e = energy;
+		t.left = {0, std::max(0.0f, left.e - energy)};
+		t.gone = t.left.e <= USED_UP;
+		t.progress = t.left.e / std::max(maxima.e, NOTHING);
+	}
+	t.changed = !t.gone;
+	return t;
+}
+
+UnitReclaim UnitReclaimStep(float costMass, float costEnergy, float rate, float factor, float multiplier, float tps) {
+	const float seconds = multiplier * std::max(costMass, costEnergy) / (factor * rate);
+	return {seconds * tps > 1 ? 1.0f / (seconds * tps) : 1.0f};   // at least one settle
+}
+
+void Paid::Start(UnitId target, Amounts cost, float progress) {
+	Entry& p = paid[static_cast<size_t>(target)];
+	if (p.set) return;
+	p = {{cost.m * progress, cost.e * progress}, true};
+}
+
+void Paid::Add(UnitId target, Amounts cost, float part, float share) {
+	Entry& p = paid[static_cast<size_t>(target)];
+	if (!p.set) return;
+	p.amounts.m = p.amounts.m + cost.m * part * share;
+	p.amounts.e = p.amounts.e + cost.e * part * share;
+}
+
+void Paid::Take(UnitId target, Amounts cost, float part) {
+	Entry& p = paid[static_cast<size_t>(target)];
+	if (!p.set) return;
+	p.amounts.m = std::max(0.0f, p.amounts.m - cost.m * part);
+	p.amounts.e = std::max(0.0f, p.amounts.e - cost.e * part);
+}
+
+bool Paid::Of(UnitId target, Amounts& out) const {
+	const Entry& p = paid[static_cast<size_t>(target)];
+	if (p.set) out = p.amounts;
+	return p.set;
+}
+
+} // namespace KT1::Core::BuildSteps
