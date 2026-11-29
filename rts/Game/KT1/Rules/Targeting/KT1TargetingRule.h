@@ -14,6 +14,7 @@
 #include "Game/KT1/KT1Rule.h"
 
 class CUnit;
+class CProjectile;
 struct Command;
 
 struct lua_State;
@@ -27,6 +28,8 @@ public:
 	// the engine's event order, interleaved with the fire-state orders as in Lua (its wake queue keeps call order)
 	void UnitCreatedNow(const CUnit* u);
 	void UnitDestroyedNow(const CUnit* u);
+	void ShotCreatedNow(const CProjectile* p);   // cmb_targeting's ProjectileCreated, at the call-in
+	void ShotGoneNow(const CProjectile* p);
 	// check mode, before the game: the call-ins in order, replayed at step 0's FrameStart, where the gadget's answers to
 	// them are compared (its pre-game answers fall in step 0). On mode takes them at once (the engine step's call order)
 	enum class PreCall { Created, Command, Destroyed };
@@ -64,7 +67,6 @@ private:
 	void RegisterAllow();
 	void RegisterSync();
 	void CommandGuns(const SimContext& c);
-	void Events(const SimContext& c);   // the shot events
 	void Created(const SimContext& c, int32_t id, int32_t def);
 	void Destroyed(const SimContext& c, int32_t id);
 	void ShotCreated(const SimContext& c, int32_t projectile, int32_t weaponDef);

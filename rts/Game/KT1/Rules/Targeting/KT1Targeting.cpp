@@ -9,9 +9,9 @@
 // Config:     gamedata/kt1/targeting.lua (Core/Targeting/TargetingConfig.h)
 // Phases:     FrameStart  the command guns, until unit_cmd_gun calls CallsStepGuns; then from its GameFrame (layer 0,
 //                         after ord_orders: Spring.KT1.Targeting.StepGuns), where the Lua ran
-//             FrameEnd    projectile events of the step. Units at their call-ins (an event client, as the gadget's
-//                         UnitCreated, UnitDestroyed and UnitCommand): the engine step gets its calls in the event order
-//                         and sees them at its next run, ahead of the next FrameStart, as it saw the Lua's
+//             call-ins    units, orders and shots as the gadget took them (an event client: UnitCreated, UnitDestroyed,
+//                         UnitCommand, ProjectileCreated, ProjectileDestroyed): the engine step gets its calls in the event
+//                         order and sees them at its next run, ahead of the next FrameStart, as it saw the Lua's
 // Allow:      AllowCommand (CMB-018 R4 refusals; a fire-state order wakes the unit's guns), AllowWeaponTarget
 // State:      Core TargetState: command guns, focus, in-flight damage, answers; synced columns when on
 // Writes:     the engine step (SupComTargeting::*), weapon targets, rules params cmb_refused and cmb_refused_frame; none
@@ -62,8 +62,6 @@ constexpr int PREGAME_ORDER = -1;   // DESIGN: the pre-game replay (check mode) 
 
 namespace TG = Core::Targeting;
 using Core::SimHost::Event;
-using Core::SimHost::EventType;
-using Core::SimHost::MaskOf;
 using Core::SimHost::Phase;
 
 namespace {
@@ -205,13 +203,13 @@ void TargetingRule::PushLua(lua_State* L) {
 void TargetingRule::RegisterPhases() {
 	// Units are taken at their call-ins by the event client (UnitCreatedNow, UnitDestroyedNow), as the gadget did: the engine
 	// step gets AddGun, Wake, UnitGone and FireStateChanged in the engine's event order, and sees them from the next step on
-	// (SupComTargeting::Update, ahead of FrameStart). Shot events at FrameEnd of the step that raised them, in raise order.
+	// (SupComTargeting::Update, ahead of FrameStart). Shots likewise (ShotCreatedNow, ShotGoneNow): the gadget counted a
+	// shot's damage in flight at its ProjectileCreated, so the overkill test later in that step saw it (L12674: a frigate kept
+	// its target when the count came at FrameEnd)
 	// the command guns read cmd_arriving, the front order and the fire state that gadgets set in their GameFrame: they run
 	// from unit_cmd_gun's GameFrame (layer 0, after ord_orders: Spring.KT1.Targeting.StepGuns) once it says it calls it
 	Phases::Add(NAME, Phase::FrameStart, PREGAME_ORDER, 0, [this](const SimContext&) { ReplayPreGame(); });
 	Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { if (!luaStepsGuns) CommandGuns(c); });
-	const auto shots = MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::ProjectileDestroyed);
-	Phases::Add(NAME, Phase::FrameEnd, 0, shots, [this](const SimContext& c) { Events(c); });
 }
 
 void TargetingRule::RegisterSync() {
@@ -237,17 +235,6 @@ void TargetingRule::CommandGuns(const SimContext& c) {
 		const auto slot = state.units.index.SlotOf(id);
 		if (slot != Core::DenseIndex::NONE) Check::Native(NAME, "gun", id, 0, 0, static_cast<float>(state.gunner[slot].target));
 	}
-}
-
-// the shot events of the step (units come through the event client)
-void TargetingRule::Events(const SimContext& c) {
-	c.events.ForEachRaised([this, &c](const Event& e) {
-		switch (e.type) {
-			case EventType::ProjectileCreated: ShotCreated(c, e.id, e.def); break;
-			case EventType::ProjectileDestroyed: ShotGone(c, e.id); break;
-			default: break;
-		}
-	});
 }
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitCreated
@@ -320,6 +307,28 @@ void TargetingRule::ReplayPreGame() {
 		Command cmd(p.command);
 		UnitCommand(u, cmd);
 	}
+}
+
+// the event client's ProjectileCreated and ProjectileDestroyed: cmb_targeting's, at the call-in (synced projectiles of a
+// weapon; the gadget watched its scanned weapons, ShotCreated and ShotGone test the rest)
+void TargetingRule::ShotCreatedNow(const CProjectile* p) {
+	if (!Enabled() || p == nullptr || !p->synced || !p->weapon) return;
+	const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+	if (wd == nullptr || wd->id < 0 || static_cast<size_t>(wd->id) >= defs.weapons.size() || !defs.weapons[wd->id].scanned) return;
+	const bool check = SwitchMode() == Mode::Check;
+	const Core::SimHost::EventBatch none;
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	ShotCreated(c, p->id, wd->id);
+}
+
+void TargetingRule::ShotGoneNow(const CProjectile* p) {
+	if (!Enabled() || p == nullptr || !p->synced || !p->weapon) return;
+	const bool check = SwitchMode() == Mode::Check;
+	const Core::SimHost::EventBatch none;
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	ShotGone(c, p->id);
 }
 
 // the event client's UnitDestroyed: cmb_targeting's UnitDestroyed at its call-in
@@ -429,12 +438,15 @@ public:
 	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(&r) {}
 	void Bind(TargetingRule& r) { rule = &r; }   // a new game builds a new rule
 	bool WantsEvent(const std::string& name) override {
-		return name == "UnitCommand" || name == "UnitCreated" || name == "UnitDestroyed";
+		return name == "UnitCommand" || name == "UnitCreated" || name == "UnitDestroyed" || name == "ProjectileCreated"
+			|| name == "ProjectileDestroyed";
 	}
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule->UnitCommand(u, c); }
 	void UnitCreated(const CUnit* u, const CUnit*) override { rule->UnitCreatedNow(u); }
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { rule->UnitDestroyedNow(u); }
+	void ProjectileCreated(const CProjectile* p) override { rule->ShotCreatedNow(p); }
+	void ProjectileDestroyed(const CProjectile* p) override { rule->ShotGoneNow(p); }
 private:
 	TargetingRule* rule;
 };
