@@ -79,6 +79,10 @@ void System::Draw(const DrawContext& ctx) {
 
 // the gadgets' shutdown: every mark goes, and units get their tread tracks back
 void System::Kill() {
+	if (icons.allIcons && fadeFar >= 0.0f) {     // the engine's own marks and tread tracks show again
+		icons.allIcons = false;
+		ApplyFade(false);
+	}
 	feetForLua.clear();     // contacts of before a pause or a reload are not handed on
 	engine.RemoveAll();
 	DropUnits();
@@ -220,9 +224,9 @@ void System::ReadOptions(float now) {
 }
 
 // looked at every drawn frame, also while paused: the marks go in the frame the icons come
-void System::ApplyFade() {
+void System::ApplyFade(bool ask) {
 	if (fadeFar < 0.0f) return;     // the options have not been read yet
-	icons.allIcons = Engine::AllIconsTold();
+	if (ask) icons.allIcons = Engine::AllIconsTold();
 	float nearDist = 0.0f, farDist = 0.0f;
 	MarkFadeRange(config.tracks, icons, nearDist, farDist);
 	if (nearDist == sentNear && farDist == sentFar) return;
