@@ -3,7 +3,10 @@
 
 #include "AllowChain.h"
 
+#include <algorithm>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "Check.h"
 #include "Fakes.h"
@@ -35,6 +38,7 @@ struct Chains {
 };
 
 Chains chains;
+std::vector<std::string> ownKeys;   // ComparedByOwnKeys
 
 bool targetNotAsked = false;   // set during the running check validator's call
 
@@ -56,7 +60,8 @@ bool IsFake(unsigned unitID) { return IsFake(unitHandler.GetUnit(unitID)); }
 // KT1 hot
 template<class Fn, class... Args> bool Veto(const Chain<Fn>& chain, const char* callIn, int id1, int id2, Args&&... args) {
 	return AskVeto(chain, Check::Gate(), [&](const auto& system, bool yes) {
-		Check::Native(system.c_str(), callIn, id1, id2, 0, Answer(yes ? 1.0f : 0.0f));
+		if (std::find(ownKeys.begin(), ownKeys.end(), system.c_str()) != ownKeys.end()) Check::Excluded(system.c_str(), callIn);
+		else Check::Native(system.c_str(), callIn, id1, id2, 0, Answer(yes ? 1.0f : 0.0f));
 	}, args...);
 }
 
@@ -72,7 +77,11 @@ void AllowChain::AddWeaponTarget(const char* system, int order, TargetFn fn) { A
 void AllowChain::AddPreDamage(const char* system, int order, DamageFn fn) { Add(chains.damage, system, order, std::move(fn)); }
 void AllowChain::AddTransportLoad(const char* system, int order, TransportFn fn) { Add(chains.load, system, order, std::move(fn)); }
 void AllowChain::AddTransportUnload(const char* system, int order, TransportFn fn) { Add(chains.unload, system, order, std::move(fn)); }
-void AllowChain::Reset() { chains = Chains(); }
+void AllowChain::Reset() {
+	chains = Chains();
+	ownKeys.clear();
+}
+void AllowChain::ComparedByOwnKeys(const char* system) { ownKeys.emplace_back(system); }
 void AllowChain::TargetNotAsked() { targetNotAsked = true; }
 
 AllowChain::Call::Call() : mark(Check::Mark()) {}
