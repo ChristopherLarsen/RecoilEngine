@@ -13,6 +13,7 @@
 #include "Game/KT1/Audio/Cues/CueAudio.h"   // KT1 lint: allow sim-draw-include cue delivery
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaHandle.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -35,8 +36,6 @@
 namespace KT1::Cues {
 namespace {
 
-using Core::SimHost::Event;
-using Core::SimHost::EventType;
 namespace Cue = Core::Cues;
 
 constexpr float RANGE_SLACK = 24.0f;   // DESIGN: elmos beyond build distance plus target radius still at work (fx_build_logic.lua)
@@ -52,7 +51,7 @@ class CueClient final : public CEventClient {
 public:
 	explicit CueClient(CueSim& s) : CEventClient("[KT1Cues]", CLIENT_ORDER, true), sim(s) {}
 	bool WantsEvent(const std::string& name) override {
-		return name == "ProjectileCreated" || name == "Explosion" || name == "UnitDestroyed";
+		return name == "ProjectileCreated" || name == "Explosion" || name == "UnitCreated" || name == "UnitDestroyed";
 	}
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 	void ProjectileCreated(const CProjectile* p) override {
@@ -64,6 +63,8 @@ public:
 		sim.Impact(weaponDefID, params.owner, params.pos);
 		return false;   // never claims the explosion's effects
 	}
+	// the gadget never heard of a fake unit
+	void UnitCreated(const CUnit* u, const CUnit*) override { if (!Fakes::Is(u)) sim.Created(u); }
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { sim.Forget(u->id); }
 
 private:
@@ -149,7 +150,8 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	config = cfg;
 	params = Cue::MakeParams(config);
 	check = Check::InCheck(NAME);   // call-ins can come before the first step
-	if (MovesEveryStep()) params.moveCheckSteps = 1;
+	movesFromPass = MovesEveryStep();
+	if (movesFromPass) params.moveCheckSteps = 1;
 	logSent = CGameSetup::GetModOptions().count("cue_log") != 0;   // DESIGN: set for a proof run only
 	state.Init(maxUnits, weaponDefs, config);
 	ids.reserve(maxUnits);
@@ -159,7 +161,6 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 
 void CueSim::Step(const SimContext& c) {
 	check = c.check;
-	Track(c);
 	state.log.clear();                 // the log holds one step
 	state.step = c.frame;
 	moves.clear();
@@ -169,17 +170,10 @@ void CueSim::Step(const SimContext& c) {
 
 void CueSim::EndStep() { Cue::Refill(state, params); }
 
-void CueSim::Track(const SimContext& c) {
-	c.events.ForEachRaised([this](const Event& e) {
-		if (e.type == EventType::UnitDestroyed) {
-			Forget(e.id);
-			return;
-		}
-		const CUnit* u = unitHandler.GetUnit(e.id);
-		if (e.type != EventType::UnitCreated || u == nullptr) return;
-		const UnitDef* d = u->unitDef;
-		state.AddUnit(e.id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->IsBuilderUnit()});
-	});
+// a unit as the gadget's UnitCreated sorted it, from the call-in, so one made mid-step counts from then on
+void CueSim::Created(const CUnit* u) {
+	const UnitDef* d = u->unitDef;
+	state.AddUnit(u->id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->builder && d->buildSpeed > 0.0f});
 }
 
 // a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
@@ -194,7 +188,8 @@ void CueSim::Moves(int step) {   // KT1 hot
 		if (!Cue::MoveDue(params, id, step) || state.mobile[state.units.SlotOf(id)] == 0) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr) continue;
-		const bool moving = u->speed.w > params.movingSpeed;
+		// with the unit pass's move step, what it decided after the last move types (the events the gadget read); else the speed now
+		const bool moving = movesFromPass ? u->supcomPassMoving : u->speed.w > params.movingSpeed;
 		if (!Cue::MoveChanged(state, id, moving)) continue;
 		moves.push_back({Of(u), moving});
 	}

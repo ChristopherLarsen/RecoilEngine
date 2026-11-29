@@ -35,8 +35,6 @@ namespace KT1 {
 namespace Cues {
 namespace {
 
-using Core::SimHost::EventType;
-using Core::SimHost::MaskOf;
 using Core::SimHost::Phase;
 
 class CuesRule : public Rule {
@@ -54,8 +52,7 @@ public:
 	// game setup, before LuaRules and any unit; the config is read by then (the rule has only the .json file)
 	void Start() override {
 		sim.Init(config, MAX_UNITS, weaponDefHandler->NumWeaponDefs());
-		const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-		Phases::Add(NAME, Phase::FrameStart, 0, units, [this](const SimContext& c) { sim.Step(c); });
+		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { sim.Step(c); });
 		Phases::Add(NAME, Phase::AfterUnits, 0, 0, [this](const SimContext&) { sim.FlushMoves(); });
 		Phases::Add(NAME, Phase::FrameEnd, 0, 0, [this](const SimContext&) { sim.EndStep(); });
 		sim.Listen();

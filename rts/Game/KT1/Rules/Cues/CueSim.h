@@ -37,7 +37,7 @@ Subject Of(const CUnit* unit);
 class CueSim {
 public:
 	void Init(const Core::Cues::CueConfig& config, int maxUnits, int weaponDefs);
-	void Step(const SimContext& c);        // FrameStart: units from the events, this step's budget, movement, build loops
+	void Step(const SimContext& c);        // FrameStart: the step's number; movement and build loops are due
 	// raises the step's movement cues under the limit, then looks at the build loops when they are due. The gadget calls it
 	// (Spring.KT1.Cues.Moves), on and in check mode, where it did both itself: after its ability cues of the step and before
 	// the cues of unit scripts. AfterUnits calls it when nothing else did.
@@ -50,6 +50,7 @@ public:
 	void Unlisten();
 	void Shot(int weaponDef, int owner, const float3& pos);
 	void Impact(int weaponDef, const CUnit* owner, const float3& pos);
+	void Created(const CUnit* unit);
 	void Forget(int unit);
 	// check mode: the gadget sent a cue the engine does not hear of (an ability cue); it takes its place under the limit
 	void Spend();
@@ -71,7 +72,6 @@ private:
 		bool moving = false;
 	};
 
-	void Track(const SimContext& c);
 	void Moves(int step);
 	void Loops();
 
@@ -84,6 +84,7 @@ private:
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
 	bool logSent = false;
+	bool movesFromPass = false;       // mod option unitpass_move: the unit pass decides who moves
 };
 
 CueSim* ActiveSim();                  // the running rule's sim; nullptr: the rule is off
