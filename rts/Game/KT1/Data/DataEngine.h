@@ -15,6 +15,8 @@
 #include "Check.h"
 #include "Config.h"
 
+class LuaParser;
+
 namespace KT1 {
 	class Rule;
 }
@@ -23,13 +25,22 @@ namespace KT1::Data {
 
 Strictness GameStrictness();
 
-// The text of the system's config file; false when the game archive has none.
+// Call on every parser that reads a gamedata/kt1 config, before Execute: gives it Spring.GetModOptions, so a config
+// that includes the game's data tables gets the values the Lua gadgets get (mod option data=design and the fixtures
+// the tables read from options).
+void AddModOptions(LuaParser& parser);
+
+// The path of the system's JSON file in this game: its data set's own file (mod option "data", Config.h) when the archive
+// holds one, else data/kt1/<system>.json. For use once the game setup is read.
+std::string PathOf(const std::string& system);
+
+// The text of that file; false when the game archive has none.
 bool ReadText(const std::string& system, std::string& text);
 
 // One log line per issue.
 void Log(const std::string& system, const Report& report);
 
-// A typed struct with its defaults, overlaid by data/kt1/<system>.json when the file is there and accepted.
+// A typed struct with its defaults, overlaid by the system's JSON file when it is there and accepted.
 template <class T> T Load(const std::string& system) {
 	T value{};
 	std::string text;

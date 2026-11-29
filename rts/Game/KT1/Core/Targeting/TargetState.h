@@ -2,7 +2,7 @@
 // KT1 Targeting core: the targeting state and the decisions around the per-step choice (LUA-FREE H01, step S19). No
 // engine include: the adapter (Rules/Targeting) implements TargetingWorld, tests give their own.
 //
-// REQ CMB-004, CMB-016, CMB-018, CMB-019, CMB-024, CMB-027, ORD-002. Replaces cmb_targeting.lua and unit_cmd_gun.lua.
+// REQ CMB-016, CMB-018, CMB-019, CMB-024, ORD-002; the scan and contact rules are DESIGN (their requirements withdrawn). Replaces cmb_targeting.lua and unit_cmd_gun.lua.
 // NOT declared here: the per-step choice itself (due wheel, scan, holds, applying the target) runs in the fork already
 // (Lua/SupComTargeting.cpp, on by default through unitpass_target) and is reused; the adapter feeds it ranks, rules,
 // guns, focus and shots, and reads its targets back. Declared here is what the Lua still computes beside it: ranks, scan
@@ -76,6 +76,8 @@ struct TargetingDefs {
 	std::vector<WeaponTargets> weapons;          // by weapon def id
 	std::vector<UnitTargets> units;              // by unit def id
 	std::vector<std::vector<uint8_t>> ranks;     // [weapon def][unit def]; 0: not a target (BuildRanks)
+	std::vector<uint8_t> gunRanks;               // [unit def]: the command gun's rank, from its own list; 0: none
+	int32_t gunWeaponDef = NONE;                 // the command gun config's weapon def
 	int32_t Rank(int32_t weaponDef, int32_t unitDef) const {
 		if (weaponDef < 0 || static_cast<size_t>(weaponDef) >= ranks.size()) return 0;
 		const std::vector<uint8_t>& row = ranks[weaponDef];
@@ -109,13 +111,18 @@ struct TargetingParams {
 
 TargetingParams MakeTargetingParams(const TargetingConfig& config, const CommandIds& commands, int32_t stepsPerSecond);
 
-// REQ SIM-RATE-001 R2: a scan interval in seconds as a delay in steps (GG.Cmb.ScanFrames)
+// DESIGN (was SIM-RATE-001 R2, withdrawn): a scan interval in seconds as a delay in steps (GG.Cmb.ScanFrames)
 int32_t ScanSteps(const TargetingParams& params, float intervalSeconds);
 // a new gun's first scan: step + 1 + (unit * factor + weapon) mod the delay
 int32_t FirstScan(const TargetingParams& params, int32_t unit, int32_t weapon, int32_t scanSteps, int32_t step);
 // REQ CMB-004 R4: the first priority group whose classes the def all has, from 1; 0: none
 int32_t ComputeRank(const WeaponTargets& weapon, const UnitTargets& unit);
 void BuildRanks(TargetingDefs& defs);
+// unit_cmd_gun.lua: the command gun's rank of every unit def, the first class of its list the def has (the project's own
+// class names only; unknown names never match)
+void BuildGunRanks(TargetingDefs& defs, const std::vector<ClassName>& priorities);
+// whether the def has the class: "any" and "anything", its own target_classes, then the project's own names
+bool HasClass(const UnitTargets& unit, const std::string& name, bool ownClasses);
 // REQ CMB-018, CMB-019: None when the reach takes a target in this layer
 Refusal LayerCheck(const LayerReach& reach, bool targetAir, Layer layer, float y, float height);
 
@@ -221,7 +228,7 @@ bool AddShot(TargetState& state, const TargetingContext& context, int32_t projec
 bool RemoveShot(TargetState& state, const TargetingContext& context, int32_t projectile, int32_t& target, float& total);
 float InFlight(const TargetState& state, int32_t target);
 
-// REQ CMB-027 R2: the army of allyTeam holds the unit as a contact or remembers it
+// DESIGN (was CMB-027 R2, withdrawn): the army of allyTeam holds the unit as a contact or remembers it
 bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam);
 
 struct TargetTest {

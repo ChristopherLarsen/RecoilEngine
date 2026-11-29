@@ -23,6 +23,8 @@
 #include "KT1Register.h"
 #include "KT1Systems.h"
 #include "Host/HostReset.h"
+#include "Core/Registry/Persist.h"
+#include "System/Exceptions.h"
 
 #include <algorithm>
 #include <cctype>
@@ -168,6 +170,16 @@ void Registry::EnsureInit() {
 	}
 	if (configSource == Data::Source::Check) Data::LogCheck(check);
 	if (configSource == Data::Source::Json) Data::StartReload();   // before any rule's Start
+}
+
+void Registry::CheckLoad() {
+	Registry& r = Get();
+	r.EnsureInit();
+	std::vector<Core::Registry::PersistRow> rows;
+	for (const auto& rule : r.rules)
+		rows.push_back({rule->Info().name, rule->Info().synced, rule->SwitchMode(), rule->Info().persist});
+	const std::string m = Core::Registry::LoadBlockMessage(Core::Registry::LoadBlockers(rows));
+	if (!m.empty()) throw content_error(m);   // CGame::Load logs it and shows it
 }
 
 void Registry::Setup() {

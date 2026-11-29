@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Capture: the one question the frame loop asks the native frame capture (LUA-FREE-WORKPACKAGES F07). The capture
-// itself is a draw system (KT1Capture.cpp). Included by the one stock file with the "// KT1 hook: Capture" line.
+// itself is a draw system (KT1Capture.cpp). Included by the stock files with a "// KT1 hook: Capture" line.
 
 #ifndef KT1_CAPTURE_H
 #define KT1_CAPTURE_H
@@ -16,6 +16,11 @@ namespace KT1::Capture {
 	// True when no step after `step` (the last one issued) may be issued now. A hold only delays steps, as a pause does:
 	// none is dropped or merged, and what each computes is unchanged. Callers depend on this function only.
 	inline bool HoldAt(int step) { return step >= holdStep.load(std::memory_order_acquire); }
+
+	// Set for the whole of a capture run, read by the frame loop (draw thread only): the engine draws no pointer, which
+	// would stand wherever the machine's mouse is and differ between two pictures of the same frame.
+	inline bool pointerHidden = false;
+	inline bool PointerHidden() { return pointerHidden; }
 }
 
 #endif

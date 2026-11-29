@@ -150,8 +150,8 @@ float ViewDepth(float px, float py, float pz, float cx, float cy, float cz, floa
 bool PartIn(float cutoffElmos, bool hasCutoff, float depth, Band band, bool tiers, bool layered);
 // past the core's own cut-off: the core stops (a layered look keeps its other parts)
 bool CoreOut(float cutoffElmos, bool hasCutoff, float depth);
-// a puff stream: its own cut-off when it carries per-layer cut-offs (cutoff < 0 never), else the band rule (near and mid; a body
-// stream of a tiered look to the far band too)
+// a puff stream: within its own cut-off when it carries per-layer cut-offs (cutoff < 0 none), and in any case by the band rule
+// (near and mid; a body stream of a tiered look to the far band too)
 bool StreamIn(bool layerCutoff, float cutoffElmos, float depth, Band band, bool bodyStream, bool tiers);
 // a further stream (extraPuffs): its own cut-off, else near and mid
 bool ExtraStreamIn(bool layerCutoff, float cutoffElmos, float depth, Band band);

@@ -10,6 +10,7 @@
 // Values are compared bit for bit. A recorded row Core did not give, and a row Core gave that was not recorded, are
 // differences; the columns marked "not compared" are skipped. Inputs of a step are all given before its EndStep.
 // For a system that feeds back into its own inputs only the first differing step is evidence.
+// A system's intended differences (Expect; Core/SimHost/CheckExpected.h) are counted apart, rule by rule.
 
 #ifndef KT1_TRACE_REPLAY_H
 #define KT1_TRACE_REPLAY_H
@@ -24,6 +25,7 @@
 #include <vector>
 
 #include "TraceFile.h"
+#include "Game/KT1/Core/SimHost/CheckExpected.h"
 
 namespace KT1::Core::Trace {
 
@@ -55,6 +57,8 @@ public:
 	virtual void EndStep(int32_t step, Outputs& out) = 0;
 	// false: this replay does not compute the column; its recorded rows are not compared
 	virtual bool Compares(std::string_view) const { return true; }
+	// the system's intended differences, asked once before the first row
+	virtual void Expect(Core::SimHost::Expected&) {}
 };
 
 struct ReplayResult {
@@ -62,10 +66,12 @@ struct ReplayResult {
 	uint64_t inputs = 0;
 	uint64_t compared = 0;          // recorded and computed rows, a pair counted once
 	uint64_t differences = 0;
+	uint64_t expected = 0;          // intended differences, not in `differences`
 	int32_t firstDiffStep = -1;
 	std::vector<std::string> described;
 	std::string error;              // the trace itself is bad
 	std::vector<std::string> skipped;   // recorded columns the system does not compare, in the trace's order
+	std::vector<std::string> expectedLines;   // one per rule: "<system> expected <column> n= reason: ..."
 
 	bool Clean() const { return error.empty() && differences == 0 && compared > 0; }
 };
@@ -83,7 +89,19 @@ inline std::string Show(const Value* x) {
 	return s;
 }
 
-inline void Differ(ReplayResult& r, int32_t step, const std::string& column, const Value* recorded, const Value* computed) {
+inline void Differ(ReplayResult& r, int32_t step, const std::string& column, const Value* recorded, const Value* computed,
+		Core::SimHost::Expected& intended) {
+	if (!intended.Empty()) {
+		Core::SimHost::Difference d;
+		d.column = column;
+		d.id = (recorded != nullptr) ? recorded->key : computed->key;
+		if (computed != nullptr) d.native = computed->v;
+		if (recorded != nullptr) d.lua = recorded->v;
+		if (intended.Take(d)) {
+			++r.expected;
+			return;
+		}
+	}
 	++r.differences;
 	if (r.firstDiffStep < 0) r.firstDiffStep = step;
 	if (r.described.size() < DESCRIBED)
@@ -91,7 +109,7 @@ inline void Differ(ReplayResult& r, int32_t step, const std::string& column, con
 }
 
 inline void CompareColumn(ReplayResult& r, int32_t step, const std::string& column, bool ordered,
-		std::vector<Value>& recorded, std::vector<Value>& computed) {
+		std::vector<Value>& recorded, std::vector<Value>& computed, Core::SimHost::Expected& intended) {
 	if (!ordered) {
 		const auto byKey = [](const Value& a, const Value& b) { return a.key < b.key; };
 		std::stable_sort(recorded.begin(), recorded.end(), byKey);
@@ -107,7 +125,7 @@ inline void CompareColumn(ReplayResult& r, int32_t step, const std::string& colu
 			else a = nullptr;
 		}
 		++r.compared;
-		if (a == nullptr || b == nullptr || a->key != b->key || !SameBits(a->v, b->v)) Differ(r, step, column, a, b);
+		if (a == nullptr || b == nullptr || a->key != b->key || !SameBits(a->v, b->v)) Differ(r, step, column, a, b, intended);
 		i += (a != nullptr);
 		j += (b != nullptr);
 	}
@@ -120,7 +138,8 @@ struct Step {
 	std::map<std::string, std::vector<Value>, std::less<>> recorded;
 };
 
-inline void CloseStep(ReplayResult& r, Step& s, const std::vector<Column>& columns, ReplaySystem& system, Outputs& out) {
+inline void CloseStep(ReplayResult& r, Step& s, const std::vector<Column>& columns, ReplaySystem& system, Outputs& out,
+		Core::SimHost::Expected& intended) {
 	if (s.step == NO_STEP) return;
 	out.Clear();
 	system.EndStep(s.step, out);
@@ -129,7 +148,7 @@ inline void CloseStep(ReplayResult& r, Step& s, const std::vector<Column>& colum
 		if (c.IsInput() || !c.Compared() || !system.Compares(c.name)) continue;
 		std::vector<Value>& recorded = s.recorded[c.name];
 		std::vector<Value>& computed = out.Rows()[c.name];
-		CompareColumn(r, s.step, c.name, c.Ordered(), recorded, computed);
+		CompareColumn(r, s.step, c.name, c.Ordered(), recorded, computed, intended);
 	}
 	s.recorded.clear();
 }
@@ -153,6 +172,8 @@ inline ReplayResult Replay(std::span<const uint8_t> trace, ReplaySystem& system)
 		return r;
 	}
 	system.Begin(reader.Head());
+	Core::SimHost::Expected intended;
+	system.Expect(intended);
 	Detail::Step step;
 	Outputs out;
 	RowView row;
@@ -162,7 +183,7 @@ inline ReplayResult Replay(std::span<const uint8_t> trace, ReplaySystem& system)
 				r.error = "steps go back";
 				return r;
 			}
-			Detail::CloseStep(r, step, reader.Columns(), system, out);
+			Detail::CloseStep(r, step, reader.Columns(), system, out, intended);
 			step.step = row.step;
 		}
 		const Column& c = reader.Columns()[static_cast<size_t>(row.column)];
@@ -178,7 +199,8 @@ inline ReplayResult Replay(std::span<const uint8_t> trace, ReplaySystem& system)
 		}
 		if (!r.error.empty()) return r;
 	}
-	Detail::CloseStep(r, step, reader.Columns(), system, out);
+	Detail::CloseStep(r, step, reader.Columns(), system, out, intended);
+	intended.Lines(reader.Head().system, [&r](std::string line) { r.expectedLines.push_back(std::move(line)); });
 	if (!reader.Error().empty()) r.error = reader.Error();
 	else if (!reader.Complete()) r.error = "the trace is cut short";
 	for (const Column& c : reader.Columns())

@@ -1,0 +1,140 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx: the effect logic as gfx_unit_fx.lua has it (LUA-FREE D03). UnitFxState.h's functions cannot say which
+// switches are closed, ask the budget, count, find a unit again or ask what the viewer sees, so each has an overload here
+// that takes an Env; the ones of UnitFxState.h call it with every switch open and nothing to ask. Engine-free.
+// "step" below is the sim step of Frame::time (the Lua's game frame); `time.now` is the birth time of what is emitted.
+
+#ifndef KT1_UNIT_FX_LOGIC_H
+#define KT1_UNIT_FX_LOGIC_H
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string_view>
+#include <vector>
+
+#include "Game/KT1/Draw/Decals/DecalRequest.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Draw/UnitFx/UnitFxBook.h"
+
+namespace KT1::UnitFx {
+
+// ---------------------------------------------------------------- the switches
+
+enum class Why : uint8_t { Open, EffectsOff, Switch, Guard };             // why an optional effect does not start (U.Gate)
+enum class Gate : uint8_t { Damage, Foot, Abilities, Ambient, Decals, Trees, Count };
+struct Gates {
+	std::array<Why, static_cast<size_t>(Gate::Count)> why{};              // default: all open
+	Why Of(Gate g) const { return why[static_cast<size_t>(g)]; }
+	bool Open(Gate g) const { return Of(g) == Why::Open; }
+};
+Why WhyNot(const KT1::FxDraw::SwitchState& state);
+
+// ---------------------------------------------------------------- counters (the Lua's stats)
+
+enum class Skip : uint8_t { Guard, Switch, EffectsOff, Cap, Budget, Far, Los, Cloak, Count };
+struct Counters {
+	uint32_t units = 0, smoke = 0, fire = 0, sparks = 0, glows = 0, bursts = 0, wreck = 0, foot = 0, footUnits = 0,
+		charges = 0, chargeMotes = 0, departs = 0, arrivals = 0, lines = 0, sacrifices = 0, remnants = 0, ambUnits = 0,
+		ambient = 0, craters = 0, craterWater = 0, craterAir = 0, crashes = 0, trail = 0, unitWrecks = 0, chargeGlows = 0,
+		chargeFires = 0, dotTicks = 0, chargedHits = 0, xlBeamHits = 0, pieceTrail = 0, wreckTrail = 0, contrail = 0,
+		treesLit = 0, treeFire = 0, charred = 0;
+	std::array<uint32_t, static_cast<size_t>(Skip::Count)> skipped{};
+};
+
+// ---------------------------------------------------------------- what is asked of the caller
+
+struct UnitNow {                          // a unit as it is now (Spring.GetUnitPosition and its def)
+	Vec3 pos;
+	Core::Fx::Faction faction = Core::Fx::Faction::Human;
+	float size = 1.0f;                    // the recipe size factor (UnitSize)
+	float radius = 0.0f, height = 0.0f;   // of its def
+	float dist = 0.0f;                    // camera distance
+	bool icon = false;
+	bool visible = false;                 // in the local ally team's sight, or a full view
+};
+struct PlantNow { Vec3 pos; float rotX = 0.0f, rotZ = 0.0f, radius = 0.0f, dist = 0.0f; };
+
+struct World {                            // every pointer may be null: the default of each is beside it
+	void* ctx = nullptr;
+	bool (*admit)(void* ctx, Core::Fx::Priority priority) = nullptr;                     // every request admitted
+	bool (*unit)(void* ctx, int32_t unit, UnitNow& out) = nullptr;                       // unknown: the stored place
+	bool (*muzzle)(void* ctx, int32_t unit, int32_t weapon, Vec3& out) = nullptr;        // the stored muzzle
+	Core::Fx::Tier (*weaponTier)(void* ctx, int32_t unit, int32_t weapon) = nullptr;     // S
+	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view
+	float (*ground)(void* ctx, float x, float z) = nullptr;                              // 0
+	bool (*plant)(void* ctx, int32_t feature, PlantNow& out) = nullptr;                  // the stored place
+};
+
+struct Env {
+	const Book* book = nullptr;           // required
+	World world;
+	Gates gates;
+	Counters* counters = nullptr;
+	Vec3 camera;
+	int32_t allyTeam = -1;                // the local one; -1: only a full view sees by a seen mask
+	std::string_view biome = "meadow";
+	std::span<const std::string> scars;   // the biome's scorch textures; empty: no burn or char marks
+	bool criteriaDeaths = false;          // the criteria effects mark deaths (no crater of a death, no char under a wreck)
+	bool fullOpen = true, anyOpen = true; // the zoom gates
+};
+
+struct MarkWant { int32_t ring = -1; KT1::FxDecals::DecalRequest request; };   // ring: its entry in UnitFxState::craters
+struct DecalOut { std::vector<MarkWant> wanted; std::vector<int32_t> removed; };  // removed: engine handles to remove
+
+struct Walker { int32_t unit = -1, step = 0; };
+struct Walkers { std::vector<Walker> list; int32_t counted = 0; };           // units that raised dust, and the last count
+
+// ---------------------------------------------------------------- damage, lingering smoke, ambience
+
+float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def);       // SizeFactor, larger for structures
+void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
+void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
+// a unit died at `pos`: lingering smoke if it burned
+void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& pos, float height);
+void EmitLingering(UnitFxState& s, const Frame& f, const Env& e);
+void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures);
+// `structures`: ascending unit id, as the last PollAmbient saw them
+void EmitAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures);
+
+// ---------------------------------------------------------------- abilities, charges, ticks
+
+void OnTeleport(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, Core::Fx::Faction faction,
+	bool allied);
+void EmitTeleports(UnitFxState& s, const Frame& f, const Env& e);
+void OnSacrifice(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Sacrifice& m, bool seen);
+void OnRemnant(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Remnant& m);
+void OnCrash(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Crash& m);
+void EmitFalling(UnitFxState& s, const Frame& f, const Env& e);
+void OnCharge(UnitFxState& s, const Frame& f, const Core::TimedRules::ChargeProgress& m, const Vec3& muzzle);
+void OnChargeFired(UnitFxState& s, const Frame& f, const Env& e, const Core::TimedRules::ChargeFired& m);
+void EmitCharges(UnitFxState& s, const Frame& f, const Env& e);
+void OnDotTick(UnitFxState& s, const Frame& f, const Env& e, const Core::Damage::DotTick& m, const Vec3& at);
+float ChargeSize(const ChargeGlowLook& c, float progress, Core::Fx::Tier tier);
+float ChargeFade(const ChargeGlowLook& c, float stoppedFor);                  // seconds without a new progress
+
+// ---------------------------------------------------------------- footfalls, trails, blasts, plants, wrecks
+
+void Footfall(UnitFxState& s, const Frame& f, const Env& e, Walkers& walkers, int32_t unit, const Vec3& foot, float groundY,
+	Core::Fx::SizeBucket size, int32_t legs, int32_t step);
+// the same without a unit: no walker cap, the dust colour given
+void Footfall(UnitFxState& s, const Frame& f, const Env& e, const Vec3& foot, float groundY, Core::Fx::SizeBucket size,
+	int32_t legs, int32_t step, const float biomeRgb[3]);
+void CountWalkers(Walkers& walkers, const Frame& f, Counters* counters);
+// ids: the projectile ids of `pieces`, same order
+void EmitPieceTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::ShotSample> pieces,
+	std::span<const int32_t> ids);
+void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::FeatureFxSample> wrecks);
+void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);
+void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std::span<const BurnCandidate> plants,
+	DecalOut& out);
+void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);
+void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out);
+void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out);
+void FeatureGone(UnitFxState& s, int32_t feature);
+float IgniteReach(const UnitFxConfig& c, Core::Fx::BlastClass cls);   // plants this near a blast catch fire; 0: none
+Core::Fx::BlastClass BlastClassOf(std::string_view name);             // a class's Lua name; None: unknown
+
+} // namespace KT1::UnitFx
+
+#endif

@@ -52,6 +52,10 @@
 
 namespace KT1 {
 namespace {
+	// KT1 lint: allow frame-literal speeds of scripts/pm/loco.lua, not frame counts
+	constexpr float PROP_MAX = 30;     // DESIGN: loco.lua prop spin cap, rad/s
+	// KT1 lint: allow frame-literal speeds of scripts/pm/loco.lua, not frame counts
+	constexpr float TILT_DEG_S = 30;   // DESIGN: loco.lua nacelle tilt speed, degrees per second
 
 constexpr float TAU = 2.0f * 3.14159265358979323846f;   // math.pi in Lua is the same float; DESIGN: math constant
 constexpr float PI = TAU / 2.0f;   // DESIGN: math constant
@@ -61,11 +65,15 @@ float LuaMod(float a, float b) { return a - math::floor(a / b) * b; }   // Lua's
 float Rad(float d) { return d * math::DEG_TO_RAD; }                         // math.rad
 float Deg(float r) { return r / math::DEG_TO_RAD; }                         // math.deg
 
-enum Loco { L_FIXED, L_TREADS, L_WHEELS, L_LEGS, L_ROTOR, L_JET };
+enum Loco { L_FIXED, L_TREADS, L_WHEELS, L_LEGS, L_ROTOR, L_JET, L_HOVER, L_WAKE };
 // trail kinds (pm/loco.lua Trails): a bit each, in the order the descriptor lists them is irrelevant (a set)
-enum Trail { T_DUST = 1, T_TREADS = 2, T_FEET = 4, T_CONTRAIL = 8, T_EXHAUST = 16, T_GLOW = 32 };   // DESIGN: trail kind bits
-constexpr int N_TRAIL = 6;   // DESIGN: number of trail kinds
-enum Body { B_STATIC, B_TERRAIN, B_BANK };
+enum Trail { T_DUST = 1, T_TREADS = 2, T_FEET = 4, T_CONTRAIL = 8, T_EXHAUST = 16, T_GLOW = 32, T_SPRAY = 64, T_SILT = 128, T_BUBBLES = 256 };   // DESIGN: trail kind bits
+constexpr int N_TRAIL = 9;   // DESIGN: number of trail kinds
+enum Body { B_STATIC, B_TERRAIN, B_BANK, B_ROCK };
+// anim.lua Sense: the layer the Lua names ("air", "land", "water surface", "under water", "sea floor")
+enum Layer { Y_AIR, Y_LAND, Y_SURFACE, Y_UNDER, Y_FLOOR };
+// effect events (Events, events = 2): code, unitID, x, y, z; the codes follow loco.lua Trails' fxMove kinds and order
+enum Fx { FX_DUST = 1, FX_DOWNWASH = 2, FX_SPRAY = 3, FX_BUBBLES = 4, FX_SILT = 5 };   // DESIGN: event codes
 
 struct Weapon {
 	int yaw = -1, pit = -1;                    // aim pieces (script numbers, 0-based; -1 none)
@@ -73,18 +81,28 @@ struct Weapon {
 	float rest = 0, yawRate = 0, pitchRate = 0, tol = 0;
 	int aimFrame = -9999;   // DESIGN: never-aimed sentinel
 	bool rested = false;
+	int glow = -1;             // charge glow piece (pm/aim.lua: shown while charging)
+	bool charging = false;     // pm/aim.lua w.cstart set (BlockShot) and not yet cleared (FireWeapon): Lua sends it with Charge
 };
 
 struct Unit {
 	CUnit* owner = nullptr;
 	int loco = L_FIXED, body = B_STATIC;
-	bool spin = false, dust = false, quiet = false, canIdle = true;
+	bool spin = false, dust = false, quiet = false, canIdle = true, slowIdle = false;
 	bool air = false, pfwd = false, wings = false;   // air: the unit can fly (pm/anim.lua landedOnly idle; layer "air" above 3 elmos)
 	int trails = 0, trailOn = 0;                     // kinds the descriptor lists; kinds active at the last tick (probe trail.active)
 	std::vector<int> rotors, jets;
+	bool gear = false, gearDown = false;   // pm/work.lua a_gear: the landing gear (S02)
+	std::vector<int> gears;                 // gear1, gear2 up to the first missing one (work.lua walks them with ipairs)
 	std::vector<float> rotSpun, jetSpun; std::vector<char> rotSet, jetSet;   // loco.lua SpinTo: the last target per piece
 	int wingL = -1, wingR = -1;
 	float vmax = 0, washAgl = 0;
+	std::vector<int> fans; std::vector<float> fanSpun; std::vector<char> fanSet;   // hover lift fans (loco.lua R5)
+	int prop = -1, wakeP = -1;                        // ship propeller and wake piece (loco.lua R7)
+	float propSpun = 0; char propSet = 0;
+	float rockAmp = 0, hoverH = 0.5f;                 // ROCK[band] degrees; hover_h (PLACEHOLDER: loco.lua default 0.5)
+	bool tilt = false; float tiltWant = 0, tiltDeg = 0; bool tiltDegSet = false, tiltStill = true;   // descriptor tilt=x:<deg>
+	int layer = Y_LAND, wakes = 0, bubbles = 0;      // probes trail.wakes, trail.bubbles
 	int base = -1;
 	std::vector<int> wheels, legs, feet;
 	std::vector<float> wside, wang, legOff, legAng;
@@ -96,7 +114,7 @@ struct Unit {
 	float px = 0, py = 0, pz = 0, hd = 0, vs = 0, speed = 0, turn = 0, gh = 0, dt = 0.1f, t = 0;   // PLACEHOLDER: state before the first tick (dt: one 100 ms tick)
 	bool ghSet = false, land = true, inAir = false;
 	float vsPrev = 0, acc = 0, agl = 0, liftSpin = 0;
-	float trailTk[N_TRAIL] = {-1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f};   // DESIGN: no trail yet
+	float trailTk[N_TRAIL] = {-1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f};   // DESIGN: no trail yet
 	float phase = 0, cycle = 0, rate = 0, sl = 0, sr = 0, pitch = 0, roll = 0, rollSent = 0, pitchSent = 0;
 	bool tiltSet = false; float tiltX = 0, tiltZ = 0, tiltH = 0, tiltP = 0, tiltR = 0;
 };
@@ -170,13 +188,18 @@ public:
 		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Aimed", LAimed);
 		LuaPushRawNamedCFunc(L, "AimWait", LAimWait);
+		LuaPushRawNamedCFunc(L, "Charge", LCharge);
 		LuaPushRawNamedCFunc(L, "State", LState);
 		LuaPushRawNamedCFunc(L, "Events", LEvents);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 	}
 
 private:
-	static constexpr size_t MAX_EVENTS = 4 * 4096;   // DESIGN: dust beyond this between pulls is dropped (look only)
+	static constexpr size_t MAX_EVENTS = 5 * 4096;   // DESIGN: effects beyond this between pulls are dropped (look only)
+	void Event(int code, int id, float x, float y, float z) {
+		if (events.size() + 5 > MAX_EVENTS) return;   // DESIGN: one event is 5 numbers
+		events.push_back((float)code); events.push_back((float)id); events.push_back(x); events.push_back(y); events.push_back(z);
+	}
 
 	static constexpr int FRAME_MS = 1000 / GAME_SPEED;   // base unit_script.lua Sleep: floor(1000 / gameSpeed), 33 at 30 Hz; DESIGN: milliseconds per second (base unit_script.lua Sleep)
 	static constexpr double FRAME_LEN = double(int(1000000.0 / GAME_SPEED)) / 1000.0;   // the stagger frame length, ms to 3 decimals: 33.333 at 30 Hz (the old literal), 100 at 10 (anim.lua: floor(1000000 / Game.gameSpeed) / 1000); KT1 lint: allow double,number-label a compile-time ms constant rounded as anim.lua, narrowed to float where used; DESIGN: microseconds and milliseconds
@@ -185,19 +208,23 @@ private:
 	// ---- the tick (anim.lua Loop body) ----------------------------------------------------------------------------------------
 	void Tick(Unit& U, CUnit* u, int f) {
 		CUnitScript* S = u->script;
+		U.sleeping = false;   // anim.lua Loop: every pass starts awake; only this pass's idle test sleeps it again
 		Sense(U, u, f);
 		Loco(U, S);
+		if (U.gear) Gear(U, S);   // anim.lua Loop: Loco.Tick, Work.Tick (only its gear part reaches an engine unit), Aim.Tick
 		AimTick(U, S, f);
 		// sleep (anim.lua Loop tail)
 		float ms = U.quiet ? 1000.0f : (float)tickMs;   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 		if (U.canIdle && ms > 100) {   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 			if (math::fabs(U.vs) <= 0.3f && math::fabs(U.turn) <= 0.05f && AimIdle(U) && !u->beingBuilt   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
-				&& (!U.air || (U.land && U.agl <= 1 && U.liftSpin < 0.02f && math::fabs(U.pitch) < 0.05f && math::fabs(U.roll) < 0.05f)))   // an aircraft idles landed, spun down; PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
+				&& (!U.air || (U.tiltStill && U.land && U.agl <= 1 && U.liftSpin < 0.02f && math::fabs(U.pitch) < 0.05f && math::fabs(U.roll) < 0.05f)))   // an aircraft idles landed, spun down, nacelles still; PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 				++U.idleTicks; else U.idleTicks = 0;
 			if (U.idleTicks >= idleTicksN) {
 				ms = std::min(8000.0f, std::max(2000.0f, 2.0f * unitCount));   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 				U.sleeping = true;
 			}
+		} else if (U.slowIdle && ms > 100) {   // DESIGN: anim.lua slowIdle (100 ms): a still rocking hull ticks at most once a second
+			if (math::fabs(U.vs) <= 0.3f && math::fabs(U.turn) <= 0.05f && AimIdle(U) && !u->beingBuilt) ms = std::max(ms, 1000.0f);   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 		}
 		if (U.first) {
 			U.first = false;
@@ -205,6 +232,12 @@ private:
 			if (frames > 1) ms = std::max(1.0f, ms - (U.owner->id % frames) * float(FRAME_LEN));
 		}
 		U.wakeAt = f + SleepFrames(ms);
+	}
+
+	// pm/work.lua Tick, a_gear: the gear is down below GEAR_LOW above the ground, and every tick turns it there again
+	static void Gear(Unit& U, CUnitScript* S) {
+		U.gearDown = U.agl < 14;   // DESIGN: GEAR_LOW of scripts/pm/work.lua (elmos)
+		for (const int p : U.gears) S->Turn(p, 0, 3.0f, U.gearDown ? 0.0f : -1.5f);   // DESIGN: animation tuning of scripts/pm/work.lua
 	}
 
 	void Sense(Unit& U, CUnit* u, int f) {
@@ -226,8 +259,10 @@ private:
 		U.px = x; U.py = y; U.pz = z; U.hd = hd;
 		if (!U.ghSet || dx != 0 || dz != 0) { U.gh = (float)CGround::GetHeightReal((float)x, (float)z, true); U.ghSet = true; }
 		U.agl = y - U.gh;
-		U.inAir = U.air && U.agl > 3;                // anim.lua Sense: canFly and agl > 3 is "air", else gh >= 0 is "land"; DESIGN: air threshold of scripts/pm/anim.lua Sense
+		U.inAir = U.air && U.agl > 3;                // anim.lua Sense: canFly and agl > 3 is "air", else gh >= 0 is "land"; PLACEHOLDER: air threshold of scripts/pm/anim.lua Sense (no label there)
 		U.land = !U.inAir && U.gh >= 0;
+		// below that, y < -2.5 is "sea floor" (agl < 3) or "under water", else "water surface"; DESIGN: layer thresholds of scripts/pm/anim.lua Sense
+		U.layer = U.inAir ? Y_AIR : (U.land ? Y_LAND : (y < -2.5f ? (U.agl < 3 ? Y_FLOOR : Y_UNDER) : Y_SURFACE));
 	}
 
 	void GroundTilt(Unit& U, float& p, float& r) {
@@ -299,6 +334,10 @@ private:
 		// the body (R8)
 		float tp = 0, tr = 0;
 		if (U.body == B_TERRAIN && U.land) GroundTilt(U, tp, tr);
+		else if (U.body == B_ROCK) {                  // gentle rock (R5, R7): ROCK[band], more while moving
+			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
+		}
 		else if (U.body == B_BANK) {
 			const float share = std::min(1.0f, math::fabs(U.turn) / U.bankRate);
 			tr = (U.turn > 0 ? -1 : 1) * U.cap * share;
@@ -318,12 +357,36 @@ private:
 				S->Turn(U.base, 0, 6.0f, (float)(-Rad(U.pitch)));   // DESIGN: animation tuning of scripts/pm/loco.lua
 			}
 		}
-		// rotor and jet aircraft (loco.lua R6; tilt-rotor units stay with the Lua)
+		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
+		if (U.loco == L_HOVER) {
+			if (U.base >= 0) S->Move(U.base, 1, 6.0f, (float)(U.hoverH * (1 + 0.5f * math::sin(U.t * (moving ? 5.0f : 2.4f)))));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			for (size_t i = 0; i < U.fans.size(); ++i)
+				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+		} else if (U.loco == L_WAKE) {
+			if (U.base >= 0 && U.body != B_ROCK)
+				S->Turn(U.base, 2, 1.0f, (float)Rad(0.8f * math::sin(U.t * 1.3f)));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.prop >= 0)
+				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, moving);
+		}
 		if (U.loco == L_ROTOR || U.loco == L_JET) {
 			const bool up = U.inAir || U.agl > 1;
 			const float target = up ? 1.0f : 0.0f;
 			U.liftSpin = U.liftSpin + (target - U.liftSpin) * std::min(1.0f, dt / (up ? 0.4f : 1.5f));   // DESIGN: animation tuning of scripts/pm/loco.lua
-			for (size_t i = 0; i < U.rotors.size(); ++i)
+			if (U.tilt) {
+				// descriptor tilt=x:<deg> (owner 2026-11-05): the rotor pieces are nacelles that never spin; below 25% of vmax, or
+				// landed, they swing <deg> about x at 30 deg/s (PLACEHOLDER: the owner's bug report, no requirement id)
+				const bool slow = (!up) || U.speed < 0.25f * std::max(U.vmax, 1.0f);   // PLACEHOLDER: as loco.lua
+				const float want = slow ? U.tiltWant : 0.0f;
+				const float step = TILT_DEG_S * dt;   // PLACEHOLDER: as loco.lua
+				if (!U.tiltDegSet) { U.tiltDeg = want; U.tiltDegSet = true; }
+				U.tiltDeg = U.tiltDeg + std::max(-step, std::min(step, want - U.tiltDeg));
+				U.tiltStill = (U.tiltDeg == want);
+				for (size_t i = 0; i < U.rotors.size(); ++i) {
+					SpinTo(S, U.rotors[i], 1, 0.0f, 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+					S->Turn(U.rotors[i], 0, (float)Rad(TILT_DEG_S), (float)Rad(U.tiltDeg));   // DESIGN: animation tuning of scripts/pm/loco.lua
+				}
+			} else for (size_t i = 0; i < U.rotors.size(); ++i)
 				SpinTo(S, U.rotors[i], 1, U.liftSpin > 0.02f ? 38 * U.liftSpin : 0.0f, U.liftSpin > 0.02f ? 8.0f : 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			for (size_t i = 0; i < U.jets.size(); ++i)
 				SpinTo(S, U.jets[i], 2, moving ? 60.0f : 8.0f, 20.0f, U.jetSpun[i], U.jetSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
@@ -340,6 +403,9 @@ private:
 			if (!(U.trails & kind)) continue;
 			bool ok = false;
 			if (kind == T_DUST || kind == T_TREADS || kind == T_FEET) ok = U.land;
+			else if (kind == T_SPRAY) ok = U.layer == Y_SURFACE;
+			else if (kind == T_SILT) ok = U.layer == Y_FLOOR;
+			else if (kind == T_BUBBLES) ok = U.layer == Y_UNDER || U.layer == Y_FLOOR;
 			else if (kind == T_CONTRAIL) ok = U.inAir && U.speed > 0.5f * std::max(U.vmax, 10.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			else ok = U.inAir;   // exhaust, thruster_glow
 			if (ok) {
@@ -350,13 +416,12 @@ private:
 		U.trailOn = on;
 		if (moving) {
 			++U.wakeTick;
-			if (U.wakeTick % wakeEvery == 0) {
-				if ((on & T_DUST) && events.size() + 4 <= MAX_EVENTS) {   // DESIGN: one dust event is 4 numbers
-					events.push_back(U.owner->id); events.push_back(U.px); events.push_back(U.gh); events.push_back(U.pz);
-				}
-				if (U.loco == L_ROTOR && U.inAir && U.agl < U.washAgl && events.size() + 4 <= MAX_EVENTS) {   // downwash: the id negated; DESIGN: one dust event is 4 numbers
-					events.push_back(-U.owner->id); events.push_back(U.px); events.push_back(U.gh); events.push_back(U.pz);
-				}
+			if (U.wakeTick % wakeEvery == 0) {   // loco.lua Trails' fxMove order: dust, spray (and wake), bubbles, silt, downwash
+				if (on & T_DUST) Event(FX_DUST, U.owner->id, U.px, U.gh, U.pz);
+				if (on & T_SPRAY) { Event(FX_SPRAY, U.owner->id, U.px, 0, U.pz); ++U.wakes; }
+				if (on & T_BUBBLES) { Event(FX_BUBBLES, U.owner->id, U.px, -6, U.pz); ++U.bubbles; }   // DESIGN: bubble depth of scripts/pm/loco.lua
+				if (on & T_SILT) Event(FX_SILT, U.owner->id, U.px, U.gh + 3, U.pz);   // DESIGN: silt height of scripts/pm/loco.lua
+				if (U.loco == L_ROTOR && U.inAir && U.agl < U.washAgl) Event(FX_DOWNWASH, U.owner->id, U.px, U.gh, U.pz);
 			}
 		}
 	}
@@ -364,6 +429,7 @@ private:
 	// pm/aim.lua Tick: the rest pose (R9)
 	void AimTick(Unit& U, CUnitScript* S, int f) {
 		for (Weapon& w : U.W) {
+			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
 			if (f - w.aimFrame > restDelay && !w.rested && w.aimFrame > -9000) {   // DESIGN: never-aimed sentinel
 				w.rested = true;
 				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);
@@ -373,7 +439,7 @@ private:
 		}
 	}
 	static bool AimIdle(const Unit& U) {
-		for (const Weapon& w : U.W) if (!(w.rested || w.aimFrame <= -9000)) return false;   // DESIGN: never-aimed sentinel
+		for (const Weapon& w : U.W) if (!(w.rested || w.aimFrame <= -9000) || w.charging) return false;   // DESIGN: never-aimed sentinel
 		return true;
 	}
 
@@ -445,13 +511,24 @@ private:
 		Unit& U = r->units[id];
 		U = Unit();
 		U.owner = u;
-		static const char* LOCO[] = {"fixed", "treads", "wheels", "legs", "rotor", "jet"};
-		static const char* BODY[] = {"static", "follow_terrain", "bank"};
-		U.loco = Str(L, 2, "loco", LOCO, 6, L_FIXED);   // DESIGN: Lua stack index and name table size
-		U.body = Str(L, 2, "body", BODY, 3, B_STATIC);   // DESIGN: Lua stack index and name table size
+		static const char* LOCO[] = {"fixed", "treads", "wheels", "legs", "rotor", "jet", "hover", "wake"};
+		static const char* BODY[] = {"static", "follow_terrain", "bank", "rock"};
+		U.loco = Str(L, 2, "loco", LOCO, 8, L_FIXED);   // DESIGN: Lua stack index and name table size
+		U.body = Str(L, 2, "body", BODY, 4, B_STATIC);   // DESIGN: Lua stack index and name table size
+		Pieces(L, 2, "fans", U.fans);   // DESIGN: Lua stack index
+		U.fanSpun.assign(U.fans.size(), 0); U.fanSet.assign(U.fans.size(), 0);
+		U.prop = (int)Num(L, 2, "prop", 0) - 1; U.wakeP = (int)Num(L, 2, "wake", 0) - 1;   // DESIGN: Lua stack index; Lua counts pieces from 1
+		U.rockAmp = Num(L, 2, "rock_amp", 0); U.hoverH = Num(L, 2, "hover_h", 0.5f);   // DESIGN: Lua stack index; PLACEHOLDER: loco.lua's hover_h default
+		lua_getfield(L, 2, "tilt");   // DESIGN: Lua stack index
+		U.tilt = lua_isnumber(L, -1) != 0; U.tiltWant = U.tilt ? lua_tonumber(L, -1) : 0.0f;
+		lua_pop(L, 1);
 		U.spin = Flag(L, 2, "spin"); U.dust = Flag(L, 2, "dust"); U.quiet = Flag(L, 2, "quiet");   // DESIGN: Lua stack index
 		U.air = Flag(L, 2, "air"); U.pfwd = Flag(L, 2, "pfwd"); U.wings = Flag(L, 2, "wings");   // DESIGN: Lua stack index
-		U.canIdle = U.air || U.body != B_BANK;       // anim.lua: a banking body idles only on an aircraft
+		U.gear = Flag(L, 2, "gear"); Pieces(L, 2, "gears", U.gears);   // DESIGN: Lua stack index
+		// anim.lua canIdle: land locos (not a banking body) and aircraft; slowIdle: a hover or wake hull with a rock body
+		const bool hull = U.loco == L_HOVER || U.loco == L_WAKE;
+		U.canIdle = !hull && (U.air ? U.body != B_ROCK : (U.body != B_BANK && U.body != B_ROCK));   // anim.lua: rock never idles, air or land
+		U.slowIdle = hull && U.body == B_ROCK;
 		U.trails = (int)Num(L, 2, "trail", 0);   // DESIGN: Lua stack index
 		if (U.dust) U.trails |= T_DUST;             // an older script sends only the dust flag
 		U.vmax = Num(L, 2, "vmax", 0); U.washAgl = Num(L, 2, "wash_agl", 0);   // DESIGN: Lua stack index; 0 when the descriptor gives none
@@ -483,6 +560,7 @@ private:
 					W.yaw = (int)Num(L, e, "yaw", 0) - 1; W.pit = (int)Num(L, e, "pit", 0) - 1;
 					W.turret = (int)Num(L, e, "turret", 0) - 1; W.barrel = (int)Num(L, e, "barrel", 0) - 1; W.barrelb = (int)Num(L, e, "barrelb", 0) - 1;
 					W.rest = Num(L, e, "rest", 0); W.yawRate = Num(L, e, "yaw_rate", 1); W.pitchRate = Num(L, e, "pitch_rate", 1); W.tol = Num(L, e, "tol", 0);
+					W.glow = (int)Num(L, e, "glow", 0) - 1;   // Lua counts pieces from 1
 				}
 				lua_pop(L, 1);
 			}
@@ -533,8 +611,22 @@ private:
 		Unit* U = r->Get(luaL_checkint(L, 1));
 		const int n = luaL_checkint(L, 2);
 		if (U == nullptr || n < 1 || n > (int)U->W.size()) return 0;
+		r->WakeUnit(*U);   // anim.lua wraps AimWeapon: the wake (and its tick) runs before aim.lua records the aim
 		U->W[n - 1].aimFrame = gs->frameNum;
-		r->WakeUnit(*U);
+		return 0;
+	}
+	// pm/aim.lua w.cstart: set in BlockShot (the charge starts), cleared in FireWeapon; the glow and the idle test read it
+	static int LCharge(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		Unit* U = r->Get(luaL_checkint(L, 1));
+		const int n = luaL_checkint(L, 2);
+		if (U == nullptr || n < 1 || n > (int)U->W.size()) return 0;
+		const bool on = lua_toboolean(L, 3) != 0;
+		Weapon& w = U->W[n - 1];
+		if (w.charging == on) return 0;
+		w.charging = on;
+		// no wake: aim.lua BlockShot does not wake the Loop; the idle test only reads charging at the next tick
 		return 0;
 	}
 	// pm/aim.lua AimWeapon poll with the turn bound (aim_bound): 0 = within tolerance, else the frames to sleep
@@ -580,6 +672,12 @@ private:
 		lua_pushnumber(L, U->idleTicks); lua_setfield(L, -2, "idle_ticks");
 		lua_pushnumber(L, U->trailOn);   lua_setfield(L, -2, "trail");
 		lua_pushnumber(L, U->liftSpin);  lua_setfield(L, -2, "lift_spin");
+		lua_pushnumber(L, U->t);         lua_setfield(L, -2, "t");
+		lua_pushnumber(L, U->wakeTick);  lua_setfield(L, -2, "wake_tick");
+		if (U->wakes > 0)   { lua_pushnumber(L, U->wakes);   lua_setfield(L, -2, "wakes"); }     // the Lua probe is nil until the first
+		if (U->bubbles > 0) { lua_pushnumber(L, U->bubbles); lua_setfield(L, -2, "bubbles"); }
+		if (U->tilt && U->tiltDegSet) { lua_pushnumber(L, U->tiltDeg); lua_setfield(L, -2, "tilt_deg"); }
+		lua_pushnumber(L, U->gearDown ? 1 : 0); lua_setfield(L, -2, "gear_down");   // work.lua Init sets gear.down = 0 for every unit
 		return 1;
 	}
 	static int LEvents(lua_State* L) {
@@ -603,6 +701,9 @@ private:
 		lua_pushnumber(L, r->fullUnits);  lua_setfield(L, -2, "full_units");
 		lua_pushnumber(L, r->maxMs);      lua_setfield(L, -2, "max_ms");
 		lua_pushboolean(L, 1);            lua_setfield(L, -2, "air");   // rotor and jet units (2026-11-27)
+		lua_pushboolean(L, 1);            lua_setfield(L, -2, "gear");  // the landing gear of pm/work.lua (S02)
+		lua_pushboolean(L, 1);            lua_setfield(L, -2, "s02");   // hover, wake, rock, tilt, charge glow, water trails (S02)
+		lua_pushnumber(L, 2);             lua_setfield(L, -2, "events");   // DESIGN: event format 2; Events gives code, id, x, y, z
 		return 1;
 	}
 

@@ -1,0 +1,146 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxDecals: the system's class, shared by its engine files (LUA-FREE D16): KT1FxDecals.cpp (life, steps, scorch and
+// dressing), DecalTracksFeed.cpp (the units the tracks follow), DecalEngine.cpp (the engine's ground decals),
+// DecalsApi.cpp (API and bridge). The logic is engine-free (DecalRequest.h, Dressing.h, TrackMarks.h).
+
+#ifndef KT1_DECAL_SYSTEM_H
+#define KT1_DECAL_SYSTEM_H
+
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include "Game/KT1/Draw/Decals/DecalRequest.h"
+#include "Game/KT1/Draw/Decals/Dressing.h"
+#include "Game/KT1/Draw/Decals/TrackMarks.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/KT1Rule.h"
+
+namespace KT1::FxDecals {
+
+struct FxDecalsConfig {               // game/data/kt1/fxdecals.json (absent: these values)
+	ScorchConfig scorch;
+	DressingConfig dressing;
+	TrackConfig tracks;
+	bool criteria_deaths = true;      // DESIGN: a unit's death mark is the criteria effects' (they ask by ScorchDeath)
+	template<class S> void Describe(S& s) {
+		s.Object("scorch", [&](auto& o) { scorch.Describe(o); });
+		s.Object("dressing", [&](auto& o) { dressing.Describe(o); });
+		s.Object("tracks", [&](auto& o) { tracks.Describe(o); });
+		s.Field("criteria_deaths", criteria_deaths);
+	}
+};
+
+// the engine's decal of each of the logic's handles (DecalEngine.cpp)
+class EngineDecals {
+public:
+	bool Apply(const DecalRequest& request);        // false: the engine would not make the mark
+	void Run(DecalOutput& out);                     // applies and empties the requests
+	void RemoveAll();
+	void Forget() { ids.clear(); }                  // the engine's decals were switched: they are gone
+
+private:
+	std::unordered_map<uint32_t, uint32_t> ids;     // handle -> engine decal id
+};
+
+namespace Engine {
+std::vector<std::string> KnownTextures();
+std::string MapBiome();                             // mapconfig/map_meta.lua biome; empty: none
+// the decal rates of gamedata/render_values.lua (RateRows); empty: the game ships none
+std::vector<RateRow> GameRates(float fallback);
+bool MapNumber(const std::string& key, float& value);   // a number of the map's mapinfo.lua; false: none
+bool DecalsOn();                                    // engine config GroundDecals
+void SetTreads(int32_t unit, bool on);              // Spring.SetUnitLeaveTracks
+void SetFade(float nearDist, float farDist);        // Spring.SetGroundDecalDistanceFade; nothing on an engine without it
+bool TakesTracks(float x, float z);                 // the ground type's receiveTracks
+bool InView(float x, float y, float z, float radius);
+bool ConfigNumber(const std::string& key, float& value);   // false: unset or not a number
+bool ModNumber(const std::string& key, float& value);
+bool AllIconsTold();                                // the icon drawer's answer, engine config KT1AllIcons
+}
+
+class System final : public Rule, public DrawSystem {
+public:
+	System();
+
+	// Rule
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override;
+	void Start() override;
+	void ConfigReloaded() override;
+	void PushLua(lua_State* L) override;
+
+	// DrawSystem
+	const char* Name() const override;
+	unsigned Phases() const override;
+	int Order() const override;
+	bool Active() const override { return Enabled(); }
+	void Resumed() override;
+	void Draw(const DrawContext& ctx) override;
+	void Kill() override;
+
+	// the API (DecalsApi.h)
+	static System* Running();                       // nullptr while the system is not on
+	uint32_t Submit(const DecalRequest& request);
+	bool ScorchDeath(float x, float z, float size, float lifeS, float alpha);
+	const ScorchState& Scorch() const { return scorch; }
+	const TrackState& Tracks() const { return tracks; }
+	const DressingState& Dressing() const { return dressing; }
+	const std::string& Biome() const { return biome; }
+	int32_t Walkers(TrackKind kind) const;
+	int32_t Legs(int32_t defId) const {
+		return (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) ? unitDefs[defId].legs : 0;
+	}
+	float FadeFar() const { return fadeFar; }
+	bool EveryUnitIsAnIcon() const { return icons.allIcons; }
+	std::vector<Contact>& FeetForLua() { return feetForLua; }     // contacts the engine's unit effects did not take
+	void KeepFeetForLua();                          // the newest of this frame's and the waiting ones
+
+private:
+	// KT1FxDecals.cpp
+	bool Prepare(const DrawContext& ctx);           // false: not ready
+	void ReadDefs(const DrawContext& ctx);
+	void PlaceTerrain();
+	static bool ZoomElmos(const DrawContext& ctx, float& elmos);
+	void ReadOptions(float now);
+	void Genesis(const DrawContext& ctx);
+	float Now(int32_t step) const;
+	MarkWorld World();
+	static float GroundOf(void* ctx, float x, float z);
+	static void NormalOf(void* ctx, float x, float z, float (&normal)[3]);
+
+	// DecalTracksFeed.cpp
+	void FeedUnits(const DrawContext& ctx);         // adds and removes the units the tracks follow
+	void FeedTracks(const DrawContext& ctx, int32_t from, int32_t to);     // the sim steps this frame covers
+	void SwitchEngineTracks(const DrawContext& ctx);
+	void Tint(size_t from);                         // the biome's tint on the track marks from this request on
+	void DropUnits();
+
+	FxDecalsConfig config;
+	ScorchState scorch;
+	DressingState dressing;
+	TrackState tracks;
+	DecalOutput out;
+	EngineDecals engine;
+	std::vector<Core::Fx::Scorch> events;           // since the last step, in order
+	std::vector<Core::Fx::UnitDefFx> unitDefs;      // by unit def id, the track descriptor's defaults filled in
+	std::vector<int32_t> followed;                  // by unit id: the def the tracks follow it as; -1: none
+	std::vector<int32_t> followedIds;               // those ids, ascending
+	std::vector<WalkerIn> walkers;
+	std::vector<Core::Fx::TrackSample> feet;        // as walkers: their feet at the step's start
+	std::vector<Contact> contacts;
+	std::vector<Contact> feetForLua;                // until Spring.KT1.FxDecals.Feet() takes them
+	std::vector<TreadCandidate> treaders;
+	IconView icons;                                 // the options' part every state_every_s, allIcons per frame
+	float sentNear = -1.0f, sentFar = -1.0f;        // the fade last given to the engine
+	void ApplyFade(bool ask = true);                // ask: read the icon drawer's answer first
+	std::string biome;
+	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f;
+	double nextZoomMs = 0.0;
+	int32_t lastStep = -1;
+	bool prepared = false, decalsOn = true, warned = false;
+};
+
+} // namespace KT1::FxDecals
+
+#endif

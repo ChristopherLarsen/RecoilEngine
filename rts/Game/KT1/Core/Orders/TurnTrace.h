@@ -5,6 +5,7 @@
 //   front_class  (unit, 0, 0)   FrontClass of each unit given a turn
 //   next_check   (unit, 0, 0)   nextCheck[u] after its turn, -1 unset
 //   turn_list    (0, 0, 1) the length, then (0, i, 0) the unit, i from 0
+//   strip_tag    (unit, n, 0)   the tag of the unit's n-th removal of engine work in that visit (CMD.REMOVE { tag })
 // The Lua's front_class, from its locals after the classification: None when id == nil; else Assist when AssistStep
 // turned the order into the guard; else Guard when id == CMD.GUARD; else EngineWork when an entry ahead of the order is
 // an engine-work command that is not the unit's own step (ours[u].tag); else OwnFightOrPatrol when id is FIGHT or

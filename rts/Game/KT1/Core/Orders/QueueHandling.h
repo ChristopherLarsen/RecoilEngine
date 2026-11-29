@@ -127,9 +127,85 @@ bool LeaveDue(const FerryRoute& route, int32_t carried, bool full, Step now, con
 void BeginTrip(FerryRoute& route, std::span<const UnitId> carried, Step now);
 bool ReturnNeeded(float x, float z, float markerX, float markerZ, const FerryParams& p);
 
+// One ferry visit (Lua Ferry(t, fr)) as the ordered writes the adapter gives, in the Lua's order.
+struct FerryAction {
+	enum class Kind : uint8_t {
+		Stop,          // CMD_STOP to `unit` (a trip unit set down)
+		Load,          // CMD_LOAD_UNITS `unit`, queued (SHIFT) when `queued`
+		NoteRefused,   // Cargo NoteRefused(t, count) for the units left behind
+		Unload,        // count == 1: CMD_UNLOAD_UNIT at the end point; else CMD_UNLOAD_UNITS with the drop radius
+		MoveBack,      // CMD_MOVE to the marker
+	};
+	Kind kind = Kind::Stop;
+	UnitId unit = NO_UNIT;
+	int32_t count = 0;
+	bool queued = false;
+	bool operator==(const FerryAction&) const = default;
+};
+// What the visit reads from the world; the load choice (GG.SpcCargo.SelectLoad) is the cargo system's.
+class FerryWorld {
+public:
+	virtual ~FerryWorld() = default;
+	virtual bool SetDown(UnitId unit) const = 0;   // alive and not carried
+	virtual void SelectLoad(std::span<const UnitId> waiting, std::vector<UnitId>& taken, std::vector<UnitId>& left) const = 0;
+	virtual bool Full() const = 0;
+};
+struct FerryFacts {
+	std::span<const UnitId> guarding;   // see NoteWaiting
+	std::span<const UnitId> carried;    // the transport's cargo, in its order
+	bool queueEmpty = true;
+	bool frontIsLoad = false;
+	float x = 0, z = 0;                 // the transport
+	float markerX = 0, markerZ = 0;
+};
+void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& world, Step now, const FerryParams& p,
+               std::vector<FerryAction>& out);
+// Lua UnitUnloaded: a unit of the trip is stopped the moment it is set down (its guard order would walk it back)
+bool StopOnSetDown(const FerryRoute& route, UnitId cargo);
+
+// Lua GameFrame: for u, p in SortedPairs(waypointDue) do ... INSERT the waypoint step. Appends the active entries to
+// give, ascending, and clears each one taken. known(u) false: skipped and kept; not in the state: dropped.
+struct DueWaypoint {
+	UnitId unit = NO_UNIT;
+	float x = 0, y = 0, z = 0;
+	bool operator==(const DueWaypoint&) const = default;
+};
+template <typename Known>
+void TakeDueWaypoints(State& s, Known&& known, std::vector<DueWaypoint>& due) {
+	due.clear();
+	const std::vector<UnitId> ids(s.waypointUnits.Ids().begin(), s.waypointUnits.Ids().end());
+	for (const UnitId u : ids) {
+		if (!known(u)) continue;
+		const auto slot = s.SlotOf(u);
+		if (slot != DenseIndex::NONE) {
+			const WaypointDue d = s.waypointDue[slot];
+			s.waypointDue[slot] = WaypointDue{};
+			if (d.active) due.push_back({u, d.x, d.y, d.z});
+		}
+		s.waypointUnits.Erase(u);
+	}
+}
+
 // ---- self-destruct (ORD-010 v6 R4) --------------------------------------------------------------------------------
 
 Step SelfDestructAt(Step now, float delayS);
+// Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true). Clears each due entry
+// and appends the units to kill, ascending. known(u) false: skipped and kept; not in the state: dropped.
+template <typename Known>
+void TakeDueSelfDestructs(State& s, Step now, Known&& known, std::vector<UnitId>& due) {
+	due.clear();
+	const std::vector<UnitId> ids(s.selfDestructUnits.Ids().begin(), s.selfDestructUnits.Ids().end());
+	for (const UnitId u : ids) {
+		if (!known(u)) continue;
+		const auto slot = s.SlotOf(u);
+		if (slot == DenseIndex::NONE) { s.selfDestructUnits.Erase(u); continue; }
+		const Step at = s.selfDestruct[slot];
+		if (at == NO_STEP || now < at) continue;
+		s.selfDestruct[slot] = NO_STEP;
+		s.selfDestructUnits.Erase(u);
+		due.push_back(u);
+	}
+}
 
 } // namespace KT1::Core::Orders
 

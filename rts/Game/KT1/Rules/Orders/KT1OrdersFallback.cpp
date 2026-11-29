@@ -4,8 +4,8 @@
 //
 //   CommandFallback  the waypoint step (CMD 39401) and the attack-move order (39404: kept while its task runs)
 //   UnitCmdDone      a cut move gets a waypoint step (an event client of its own: the call-in needs the command)
-//   FrameStart       PHASE_PRE_TURN + 10: the due waypoint steps are inserted in front, ascending unit id, after the
-//                    tracking pass and the ferries (the Lua's GameFrame order)
+//   The step         the due waypoint steps are inserted in front, ascending unit id, after the tracking pass and the
+//                    ferries (the Lua's GameFrame order): on mode from Spring.KT1.Orders.Step, check mode in a frame phase
 //   Internal         Remove, InsertAhead, SetMoveGoal (OrdersInternal.h)
 // Orders' LoadConfig calls RegisterQueueHandling (agreed with S05/S10, 2026-11-28). Check mode: the CommandFallback
 // answer goes through CommandHooks; the cut point is reported as "waypoint_due" (unit, x, z); nothing is written.
@@ -130,10 +130,7 @@ void OnCmdDone(const CUnit* u, const Command& c) {
 		}
 	}
 	// Lua: local o = ours[u]; if o and o.tag == tag then ours[u] = nil GG.Ord.guardRepair[u] = nil end
-	if (!Check::InCheck(SYSTEM) && s->own[slot].tag == c.GetTag() && s->own[slot].kind != CO::OwnKind::None) {
-		s->own[slot] = CO::OwnStep{};
-		s->guardRepair[slot] = CO::NO_UNIT;
-	}
+	if (!Check::InCheck(SYSTEM)) Internal::ClearOwn(u->id, c.GetTag());   // the turn's state (S05/S10): it clears both
 }
 
 class CmdDoneClient final : public CEventClient {
@@ -154,19 +151,12 @@ CmdDoneClient* client = nullptr;
 void InsertDue(const SimContext& c) {
 	CO::State* s = Internal::State();
 	if (s == nullptr) return;
-	const std::vector<int32_t> due(s->waypointUnits.Ids().begin(), s->waypointUnits.Ids().end());
-	for (const int32_t u : due) {
-		if (!c.ids.Contains(u)) continue;
-		const auto slot = s->SlotOf(u);
-		if (slot != Core::DenseIndex::NONE) {
-			const CO::WaypointDue d = s->waypointDue[slot];
-			s->waypointDue[slot] = CO::WaypointDue{};
-			if (d.active && unitHandler.GetUnit(u) != nullptr) {
-				const float p[] = {0, static_cast<float>(CO::CUSTOM_WAYPOINT), static_cast<float>(INTERNAL_ORDER), d.x, d.y, d.z};
-				Internal::Give(u, CMD_INSERT, p, ALT_KEY);
-			}
-		}
-		s->waypointUnits.Erase(u);
+	std::vector<CO::DueWaypoint> due;
+	CO::TakeDueWaypoints(*s, [&c](CO::UnitId u) { return c.ids.Contains(u); }, due);
+	for (const CO::DueWaypoint& d : due) {
+		if (unitHandler.GetUnit(d.unit) == nullptr) continue;
+		const float p[] = {0, static_cast<float>(CO::CUSTOM_WAYPOINT), static_cast<float>(INTERNAL_ORDER), d.x, d.y, d.z};
+		Internal::Give(d.unit, CMD_INSERT, p, ALT_KEY);
 	}
 }
 
@@ -202,15 +192,20 @@ void SetMoveGoal(int unit, float x, float y, float z, float radius) {
 	u->moveType->StartMoving(float3(x, y, z), radius, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write called from CommandFallback, which has no SimContext; Check::MayWrite guards it above
 }
 
+void QueueValuesChanged() { waypoint = CO::MakeWaypointParams(Config()); }
+
 // called from Orders' LoadConfig (game setup)
-void RegisterQueueHandling() {
+void InsertDueSteps(const SimContext& c) { InsertDue(c); }
+
+void RegisterQueueHandling(bool ownPhase) {
 	waypoint = CO::MakeWaypointParams(Config());
 	Cargo::Init();
 	CommandHooks::AddFallback(SYSTEM, FALLBACK_ORDER, [](const CUnit* u, const Command& c, Faked) { return OnFallback(u, c); });
-	Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, WAYPOINT_PHASE, 0, [](const SimContext& c) { InsertDue(c); });
+	if (ownPhase) Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, WAYPOINT_PHASE, 0, InsertDueSteps);
 	if (client == nullptr) client = new CmdDoneClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);
+	AddUnloadClient();
 }
 
 } // namespace Internal

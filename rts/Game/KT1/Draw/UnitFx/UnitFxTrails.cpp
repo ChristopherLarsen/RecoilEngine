@@ -1,0 +1,146 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// KT1 UnitFx: footfall dust and the trails of flying pieces, thrown wrecks and high aircraft (LUA-FREE D03;
+// gfx_unit_fx.lua Foot, CountWalkers, EmitTrails).
+
+#include <algorithm>
+
+#include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
+
+namespace KT1::UnitFx {
+namespace {
+
+using Core::Fx::Faction;
+using Core::Fx::Priority;
+using Core::Fx::SizeBucket;
+
+enum class Medium : uint8_t { Ground, Water, Under };
+
+Medium FootMedium(const UnitFxConfig& c, float footY, float groundY) {
+	if (groundY >= 0.0f) return Medium::Ground;
+	return footY > -c.foot_surface ? Medium::Water : Medium::Under;
+}
+
+void Dust(UnitFxState& s, const Frame& f, const Recipe& recipe, const Vec3& at, float mul, const float biomeRgb[3]) {
+	for (const Part& p : recipe.parts) {
+		const Rgb colour = p.dust ? Rgb{biomeRgb[0], biomeRgb[1], biomeRgb[2]} : PartColour(f, Faction::Human, p);
+		for (int32_t i = 0; i < p.count; i++) EmitPart(s, f, p, at, colour, mul);
+	}
+}
+
+// the parts of one foot contact: dust (and a ring for large walkers), spray on water, silt under it
+void Contact(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& foot, float groundY, SizeBucket size,
+	const float biomeRgb[3]) {
+	const Medium medium = FootMedium(f.config, foot.y, groundY);
+	const Vec3 at{foot.x, (medium == Medium::Ground ? groundY : foot.y) + Shape::FOOT_LIFT, foot.z};
+	const int bucket = std::clamp(static_cast<int>(size), 0, static_cast<int>(SizeBucket::Count) - 1);
+	const float mul = f.config.foot_size[bucket];
+	Reseed(s, Seed::Foot, unit, f.time.step);
+	if (medium == Medium::Water) return Dust(s, f, e.book->footSpray, at, mul, biomeRgb);
+	if (medium == Medium::Under) return Dust(s, f, e.book->footSilt, at, mul, biomeRgb);
+	Dust(s, f, e.book->footDust, at, mul, biomeRgb);
+	if (size == SizeBucket::L || size == SizeBucket::X) Dust(s, f, e.book->footRing, at, mul, biomeRgb);
+}
+
+// DESIGN: many legs: every second contact (U.FootThin)
+bool FootThin(const UnitFxConfig& c, int32_t legs, int32_t step) { return legs < c.foot_thin_legs || step % 2 == 0; }
+
+} // namespace
+
+void CountWalkers(Walkers& walkers, const Frame& f, Counters* counters) {
+	const int32_t oldest = f.time.step - Core::Rate::Every(Shape::FOOT_MEMORY_S);
+	std::erase_if(walkers.list, [oldest](const Walker& w) { return w.step < oldest; });
+	walkers.counted = static_cast<int32_t>(walkers.list.size());
+	if (counters != nullptr) counters->footUnits = static_cast<uint32_t>(walkers.counted);
+}
+
+void Footfall(UnitFxState& s, const Frame& f, const Env& e, Walkers& walkers, int32_t unit, const Vec3& foot, float groundY,
+	SizeBucket size, int32_t legs, int32_t step) {
+	if (!Made(s, Pool::Smoke)) return;
+	if (!e.gates.Open(Gate::Foot)) return CountClosed(e, Gate::Foot);
+	const int32_t cap = CapAt(f.config.walker_caps, f.scale);
+	const auto known = std::find_if(walkers.list.begin(), walkers.list.end(), [unit](const Walker& w) { return w.unit == unit; });
+	const bool counted = known != walkers.list.end() && known->step >= f.time.step - Core::Rate::Every(Shape::FOOT_MEMORY_S);
+	// the walkers are counted at each look only, so more than the cap can join between two looks (as the Lua)
+	if (!counted && walkers.counted >= cap) return CountSkip(e, Skip::Cap);
+	if (!FootThin(f.config, legs, step)) return;
+	if (Distance(e.camera, foot) > f.config.near_dist) return CountSkip(e, Skip::Far);
+	if (!AdmitOrSkip(e, Priority::Ambient)) return;
+	if (known != walkers.list.end()) known->step = f.time.step;
+	else walkers.list.push_back({unit, f.time.step});
+	const Rgb dust = DustColour(f, e.biome);
+	const float rgb[3] = {dust.r, dust.g, dust.b};
+	Contact(s, f, e, unit, foot, groundY, size, rgb);
+	Count(e, &Counters::foot);
+}
+
+void Footfall(UnitFxState& s, const Frame& f, const Env& e, const Vec3& foot, float groundY, SizeBucket size, int32_t legs,
+	int32_t step, const float biomeRgb[3]) {
+	if (!Made(s, Pool::Smoke) || !FootThin(f.config, legs, step) || !AdmitOrSkip(e, Priority::Ambient)) return;
+	Contact(s, f, e, 0, foot, groundY, size, biomeRgb);
+	Count(e, &Counters::foot);
+}
+
+void EmitPieceTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::ShotSample> pieces,
+	std::span<const int32_t> ids) {
+	const TrailRules& t = f.config.trails;
+	const Recipe& recipe = e.book->pieceTrail;
+	if (!e.gates.Open(Gate::Trees) || f.time.step % Core::Rate::Every(t.piece_every_s) != 0 || recipe.parts.empty()) return;
+	const int32_t sparkEvery = Core::Rate::Every(Shape::PIECE_SPARK_S);
+	int32_t n = 0;
+	for (size_t i = 0; i < pieces.size() && n < t.max_pieces; i++) {
+		const Core::Fx::ShotSample& p = pieces[i];
+		if (p.piece == 0 || !Core::Fx::Sees(p.seen, e.allyTeam, f.fullView)) continue;
+		// the sample is the step's end; the Lua read the piece before the step moved it
+		const Vec3 at = {p.pos.x - p.vel.x, p.pos.y - p.vel.y, p.pos.z - p.vel.z};
+		if (DetailOf(f.config, Distance(e.camera, at), false, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
+		n++;
+		const int32_t id = i < ids.size() ? ids[i] : static_cast<int32_t>(i);
+		Reseed(s, Seed::Piece, id, f.time.step);
+		EmitPart(s, f, recipe.parts[0], at, PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);
+		// step + id: with a piece look on even steps only, odd ids never spark (as the Lua; a correction note)
+		if ((f.time.step + id) % sparkEvery == 0)
+			EmitPart(s, f, recipe.parts[1], at, PartColour(f, Faction::Human, recipe.parts[1]), 1.0f);
+		Count(e, &Counters::pieceTrail);
+	}
+}
+
+void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::FeatureFxSample> wrecks) {
+	const TrailRules& t = f.config.trails;
+	const Recipe& recipe = e.book->wreckTrail;
+	if (!e.gates.Open(Gate::Trees) || f.time.step % Core::Rate::Every(t.wreck_every_s) != 0 || recipe.parts.empty()) return;
+	int32_t n = 0;
+	for (size_t i = 0; i < wrecks.size() && n < t.max_wrecks; i++) {
+		const Vec3 pos = wrecks[i].pos;
+		if (pos.y - GroundAt(e, pos.x, pos.z) <= t.wreck_min_air || !SeenAt(f, e, pos)) continue;
+		n++;
+		Reseed(s, Seed::Wreck, static_cast<int32_t>(i), f.time.step);
+		EmitPart(s, f, recipe.parts[0], pos, PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);
+		Count(e, &Counters::wreckTrail);
+	}
+}
+
+void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft) {
+	const TrailRules& t = f.config.trails;
+	const Recipe& recipe = e.book->contrail;
+	if (!e.gates.Open(Gate::Damage) || f.time.step % Core::Rate::Every(t.contrail_every_s) != 0 || recipe.parts.empty()) return;
+	const float perSecond = static_cast<float>(Core::Rate::StepsPerSecond());
+	const float back = Shape::CONTRAIL_BACK_S * perSecond;     // steps of flight
+	int32_t n = 0;
+	for (size_t i = 0; i < aircraft.size() && n < t.max_air; i++) {
+		const SeenUnit& u = aircraft[i];
+		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
+		if (!f.fullView && !u.visible) continue;
+		const Vec3 v = u.sample->vel;     // elmos per step
+		const float height = u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f);
+		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
+		if (height < t.contrail_min_height || speed < t.contrail_min_speed) continue;
+		n++;
+		Reseed(s, Seed::Contrail, u.unit, f.time.step);
+		EmitPart(s, f, recipe.parts[0], {u.pos.x - v.x * back, u.pos.y, u.pos.z - v.z * back},
+			PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);
+		Count(e, &Counters::contrail);
+	}
+}
+
+} // namespace KT1::UnitFx

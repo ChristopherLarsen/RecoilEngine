@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Lua/SupComUnitQuery.h"
@@ -470,6 +471,7 @@ void CGame::Load(const std::string& mapFileName)
 		try {
 			LOG("[Game::%s][6] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
+			if (saveFileHandler != nullptr) KT1::Registry::CheckLoad(); // KT1 hook: load guard (LUA-FREE H06), before any rule starts
 			KT1::Registry::Setup(); // KT1 hook: Setup
 			LoadLua(saveFileHandler != nullptr, false);
 			Watchdog::ClearTimer(WDT_LOAD);
@@ -1586,7 +1588,7 @@ bool CGame::Draw() {
 		DrawInputText();
 		DrawInterfaceWidgets();
 		RmlGui::RenderFrame();
-		mouse->DrawCursor();
+		if (!KT1::Capture::PointerHidden()) mouse->DrawCursor(); // KT1 hook: Capture (no pointer in a capture run)
 
 		eventHandler.DrawScreenPost();
 	}

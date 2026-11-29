@@ -193,7 +193,7 @@ struct BoxedConfig {
 
 struct WaypointUnit {
 	std::string unit;                    // unit def name
-	float advance_mu = 0.0f;             // DESIGN: 0 = the arrival radius; REQ MOV-020 v2 values in orders.json
+	float advance_mu = 0.0f;             // DESIGN: 0 = the arrival radius; the game hands its data set's (OrderRules.WaypointAdvance, MOV-020)
 
 	template<class S> void Describe(S& s) {
 		s.Field("unit", unit);

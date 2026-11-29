@@ -337,11 +337,29 @@ void EndedMove(Pass& w, const Mover& u) {
 	Drop(w.state, u.f.unit);
 }
 
+// The engine deleted a unit whose move is tracked (a dying unit's move, tracked again after its UnitDestroyed): the Lua
+// walk reads no command for it (its def cached), so the move ends there, as a failure when it was a redirect
+void GoneUnit(Pass& w, UnitId unit) {
+	const MoveTrack* held = Held(w.state, unit);
+	if (held == nullptr)
+		return;
+	if (held->failOnEnd) {
+		const DenseIndex::Slot slot = w.state.SlotOf(unit);
+		w.state.failedAt[slot] = w.now;
+		w.port.Failed(unit, FailReason::Unreachable);
+		const Failure failure{unit, w.now, FailReason::Unreachable};
+		w.state.failures.push_back(failure);
+		w.out.failed.push_back(failure);
+	}
+	Drop(w.state, unit);
+}
+
 // Lua: a ground mover, not carried; its front a MOVE without OPT_INTERNAL, else the end of a tracked move
 void VisitMover(Pass& w, UnitId unit) {
 	TrackFacts f;
 	if (!w.port.Read(unit, f)) {
 		w.out.missing.push_back(unit);
+		GoneUnit(w, unit);
 		return;
 	}
 	const DefFacts* def = w.state.Def(f.defId);

@@ -1,0 +1,84 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: the sim half of the sound cues (LUA-FREE D10): the facts it reads from the engine and the one way a cue
+// leaves the sim. Shared by the rule (KT1Cues.cpp), the cue API (CueApi.cpp) and the bridge. Outputs only: nothing here
+// is read by the simulation.
+
+#ifndef KT1_RULES_CUE_SIM_H
+#define KT1_RULES_CUE_SIM_H
+
+#include <string_view>
+#include <vector>
+
+#include "Game/KT1/Core/Cues/CueState.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "System/float3.h"
+
+class CUnit;
+
+namespace KT1::Cues {
+
+constexpr const char* NAME = "Cues";
+// DESIGN: check keys per elmo: fine enough that two impacts of one step do not share a key and pair crosswise. Lua reads it
+// (Spring.KT1.Cues.CheckGrid) and answers with the same grid
+constexpr float CHECK_GRID = 256.0f;
+
+// what a cue is about
+struct Subject {
+	int unit = 0;                     // 0: a point
+	int def = 0;
+	int team = 0;
+	int weapon = 0;                   // the weapon def of a fire or impact cue
+	float3 pos;
+	std::string_view variant;
+};
+
+Subject Of(const CUnit* unit);
+
+class CueSim {
+public:
+	void Init(const Core::Cues::CueConfig& config, int maxUnits, int weaponDefs);
+	void Step(const SimContext& c);        // FrameStart: units from the events, this step's budget, movement, build loops
+	// raises the step's movement cues under the limit, then looks at the build loops when they are due. The gadget calls it
+	// (Spring.KT1.Cues.Moves), on and in check mode, where it did both itself: after its ability cues of the step and before
+	// the cues of unit scripts. AfterUnits calls it when nothing else did.
+	void FlushMoves();
+	void Events(const SimContext& c);      // FrameEnd: shots, impacts and destroyed units, as the engine raised them
+
+	// a cue under the step's limit; false: cut. check: reported to Host/Check instead of sent.
+	bool Send(std::string_view cue, const Subject& subject);
+	void Emit(std::string_view cue, const Subject& subject);      // outside the limit (shields, as before)
+	void Loop(int unit, bool on);                                 // a builder's loop: outside the limit
+	void Trigger(std::string_view on, const Subject& subject, std::string_view unitClass, std::string_view weapon);
+
+	Core::Cues::CueState& State() { return state; }
+	const Core::Cues::CueParams& Params() const { return params; }
+
+private:
+	// a movement change read at FrameStart, waiting for its place under the limit
+	struct Move {
+		Subject subject;
+		bool moving = false;
+	};
+
+	void Track(const SimContext& c);
+	void Forget(int unit);
+	void Moves(int step);
+	void Loops();
+	void Fired(const Core::SimHost::Event& e);
+	void Hit(const Core::SimHost::Event& e);
+
+	Core::Cues::CueConfig config;
+	Core::Cues::CueParams params;
+	Core::Cues::CueState state;
+	std::vector<int> ids;             // scratch: the tracked units, ascending
+	std::vector<Move> moves;          // this step's movement changes, not yet raised
+	bool loopsDue = false;            // the build loops are to be looked at in this step
+	bool check = false;
+};
+
+CueSim* ActiveSim();                  // the running rule's sim; nullptr: the rule is off
+void SetActiveSim(CueSim* sim);
+
+} // namespace KT1::Cues
+
+#endif

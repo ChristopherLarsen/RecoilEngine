@@ -1,0 +1,218 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 AMove: the engine's answers to the walk (AMoveRuntime.h EnginePort). Each does what the ord_orders.lua call it
+// stands for does. Unit lists leave out intel's fake units, as every Lua read does.
+
+#include "AMoveRuntime.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Game/KT1/Rules/Targeting/TargetingApi.h"
+#include "Lua/LuaRulesParams.h"
+#include "Map/Ground.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/GroundMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/Path/IPathManager.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/SpringHash.h"
+
+namespace KT1::AMove {
+
+namespace CA = Core::AMove;
+namespace CO = Core::Orders;
+
+namespace {
+
+constexpr char SPEED_KEY[] = "maxWantedSpeed";   // DESIGN: the move type's member (engine fact)
+
+CUnit* U(int32_t id) { return (id < 0) ? nullptr : unitHandler.GetUnit(id); }
+
+// Seen as GG.Int.state says "seen": the sight bit, once the game's intel rule has taken the unit over (the bit's mask).
+// A unit intel has not decided yet is not seen, though the engine's own sight may already hold it.
+bool Sees(const CUnit& u, int32_t ally) {
+	constexpr uint8_t DECIDED_AND_SEEN = LOS_INLOS | LOS_INLOS_MASK;
+	return ally >= 0 && (u.losStatus[ally] & DECIDED_AND_SEEN) == DECIDED_AND_SEEN;
+}
+
+CA::Engaged Of(const Core::Targeting::Engagement& e) { return {e.found, e.reach, e.rank}; }
+
+// the slot of the unit's record in system Orders' state; false while Orders holds none
+bool OwnSlot(int32_t unit, CO::State*& state, Core::DenseIndex::Slot& slot) {
+	state = Orders::Internal::State();
+	if (state == nullptr) return false;
+	slot = state->SlotOf(unit);
+	return slot != Core::DenseIndex::NONE;
+}
+
+// Spring.SetUnitRulesParam(u, key, value, { allied = true })
+void Param(CUnit& u, const char* key, float value) {
+	LuaRulesParams::Param& p = u.modParams[key];
+	p.value.emplace<float>(value);
+	p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+}
+
+} // namespace
+
+bool EnginePort::Valid(UnitId unit) { return U(unit) != nullptr; }
+
+bool EnginePort::Position(UnitId unit, float& x, float& z) {
+	const CUnit* u = U(unit);
+	if (u == nullptr) return false;
+	x = u->pos.x;     // as Spring.GetUnitPosition: a dying unit still has its place, and its task runs on from there
+	z = u->pos.z;
+	return !u->isDead;
+}
+
+const CO::DefFacts& EnginePort::Facts(UnitId unit) {
+	static const CO::DefFacts none;
+	const CUnit* u = U(unit);
+	const auto& defs = Orders::Internal::Defs();
+	if (u == nullptr || u->unitDef->id >= static_cast<int>(defs.size())) return none;
+	return defs[u->unitDef->id];
+}
+
+int32_t EnginePort::AllyOf(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u ? u->allyteam : -1;
+}
+
+bool EnginePort::HoldsFire(UnitId unit) {
+	const CUnit* u = U(unit);
+	// without the targeting rule there is nothing to engage with: the unit only drives, as the Lua without GG.Cmb
+	return u != nullptr && (!Targeting::Active() || u->fireState == FIRESTATE_HOLDFIRE);
+}
+
+CA::FrontOrder EnginePort::Front(UnitId unit) {
+	Orders::Internal::ReadQueue(unit, 1, queue);
+	if (queue.empty()) return {};
+	return {queue[0].kind == CO::CommandKind::AMove, queue[0].tag};
+}
+
+CA::StepOrder EnginePort::OwnStepOf(UnitId unit) {
+	CO::State* state = nullptr;
+	Core::DenseIndex::Slot slot{};
+	if (!OwnSlot(unit, state, slot)) return {};
+	return {state->own[slot].kind, state->own[slot].tag};
+}
+
+int32_t EnginePort::ScanSteps(UnitId unit) {
+	const float seconds = Facts(unit).scanPeriodS;
+	return seconds > 0 ? Targeting::ScanSteps(seconds) : 0;
+}
+
+CA::Engaged EnginePort::Engage(UnitId unit, UnitId target, bool noLine, int32_t onlyWeapon) {
+	return Of(Targeting::Engage(unit, target, noLine, onlyWeapon));
+}
+
+CA::EngagedPair EnginePort::Engage2(UnitId unit, UnitId target) {
+	const Core::Targeting::Engagement2 e = Targeting::Engage2(unit, target, true);
+	return {Of(e.primary), Of(e.best)};
+}
+
+bool EnginePort::BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& rank) {
+	const CUnit* t = U(target);
+	return t != nullptr && Targeting::BestKey(unit, t->unitDef->id, group, rank);
+}
+
+void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (u->allyteam == ally || u->isDead || Fakes::Is(u) || !Sees(*u, ally)) continue;
+		out.push_back({u->id, u->pos.x, u->pos.z});
+	}
+	std::sort(out.begin(), out.end(), [](const CA::SeenUnit& a, const CA::SeenUnit& b) { return a.id < b.id; });
+}
+
+bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
+	const CUnit* u = U(enemy);
+	return u != nullptr && !u->isDead && Sees(*u, ally);
+}
+
+// Spring.GetUnitsInCylinder (by mid position), then the Lua's tests: same army, finished, not the builder
+void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::vector<CA::Friend>& out) {
+	const CUnit* self = U(builder);
+	if (self == nullptr) return;
+	const float r2 = radius * radius;
+	const float3 centre(x, 0.0f, z);
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* u : *q.units) {
+		if (u->id == builder || u->allyteam != self->allyteam || u->beingBuilt || Fakes::Is(u)) continue;
+		if (u->midPos.SqDistance2D(centre) > r2) continue;
+		out.push_back({u->id, u->pos.x, u->pos.z, u->health, u->maxHealth});
+	}
+}
+
+// Spring.GetFeaturesInCylinder and GetFeatureResources
+void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& out) {
+	QuadFieldQuery q;
+	quadField.GetFeaturesExact(q, float3(x, 0.0f, z), radius, false);
+	for (const CFeature* f : *q.features) out.push_back({f->id, f->pos.x, f->pos.z, f->resources.metal});
+}
+
+// Spring.RequestPath(moveDef, from, to, arrival radius) and GetPathWayPoints; the path is dropped at once
+void EnginePort::Path(UnitId unit, const CA::Goal& goal, std::vector<CA::Point>& out) {
+	const CUnit* u = U(unit);
+	if (u == nullptr || u->unitDef->canfly || u->unitDef->pathType == -1u) return;
+	const MoveDef* moveDef = moveDefHandler.GetMoveDefByPathType(u->unitDef->pathType);
+	const float3 start(u->pos.x, CGround::GetHeightReal(u->pos.x, u->pos.z, true), u->pos.z);
+	const float3 end(goal.x, CGround::GetHeightReal(goal.x, goal.z, true), goal.z);
+	const float radius = Orders::Internal::Config().ArrivalElmo();
+	const unsigned int id = pathManager->RequestPath(nullptr, moveDef, start, end, radius, true, true);
+	if (id == 0) return;
+	std::vector<float3> points;
+	std::vector<int> starts;
+	pathManager->GetPathWayPoints(id, points, starts);
+	pathManager->DeletePath(id);
+	for (const float3& p : points) out.push_back({p.x, p.z});
+}
+
+void EnginePort::MoveGoal(UnitId unit, float x, float z, float radius) {
+	Orders::Internal::SetMoveGoal(unit, x, CGround::GetHeightReal(x, z, true), z, radius);
+}
+
+void EnginePort::DriveTo(UnitId unit, const CA::Goal& goal) {
+	Orders::Internal::SetMoveGoal(unit, goal.x, goal.y, goal.z, 0);
+}
+
+void EnginePort::RemoveOrder(UnitId unit, uint32_t tag) { Orders::Internal::Remove(unit, tag); }
+
+void EnginePort::DropOwnStep(UnitId unit) {
+	CO::State* state = nullptr;
+	Core::DenseIndex::Slot slot{};
+	if (OwnSlot(unit, state, slot)) state->own[slot] = CO::OwnStep{};
+}
+
+void EnginePort::InsertStep(UnitId unit, CO::OwnKind kind, int32_t target) {
+	const bool repair = kind == CO::OwnKind::Repair;
+	// a wreck is named to the command as the unit limit plus its id
+	const float param[] = {static_cast<float>(repair ? target : static_cast<int32_t>(unitHandler.MaxUnits()) + target)};
+	Orders::Internal::InsertAhead(unit, repair ? CMD_REPAIR : CMD_RECLAIM, param, kind, target);
+}
+
+// MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed): refused for any move type but ground
+bool EnginePort::SetMaxSpeed(UnitId unit, float speed) {   // KT1 lint: allow direct-write the Port's name for the write below
+	CUnit* u = U(unit);
+	CGroundMoveType* ground = (u == nullptr) ? nullptr : dynamic_cast<CGroundMoveType*>(u->moveType);
+	if (ground == nullptr || !Check::MayWrite()) return false;
+	float value = speed;
+	ground->SetMemberValue(spring::LiteHash(SPEED_KEY, sizeof(SPEED_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write MayWrite is asked above
+	return true;
+}
+
+void EnginePort::ShowMode(UnitId unit, CA::Mode mode, UnitId target) {
+	Targeting::SetFocus(unit, mode == CA::Mode::Fight ? target : -1);
+	CUnit* u = U(unit);
+	if (u == nullptr || !Check::MayWrite()) return;
+	Param(*u, "amove_state", static_cast<float>(CA::ModeParam(mode)));
+	Param(*u, "amove_target", static_cast<float>(target == CO::NO_UNIT ? 0 : target));
+}
+
+} // namespace KT1::AMove

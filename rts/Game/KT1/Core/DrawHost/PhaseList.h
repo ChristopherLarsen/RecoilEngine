@@ -77,6 +77,11 @@ public:
 		return std::any_of(entries.begin(), entries.end(), [](const Entry& e) { return e.enabled; });
 	}
 
+	// an enabled system for which fn(entry) holds
+	template<typename Fn> bool AnyEnabledWhere(Fn&& fn) const {
+		return std::any_of(entries.begin(), entries.end(), [&fn](const Entry& e) { return e.enabled && fn(e); });
+	}
+
 	// fn(entry) for every enabled system of the phase, in order; fn must not add or remove systems
 	template<typename Fn> void ForPhase(DrawPhase p, Fn&& fn) const {
 		for (const Entry& e : entries) {

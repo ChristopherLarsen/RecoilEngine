@@ -30,6 +30,9 @@ namespace KT1 {
 		// KT1 hook: registry (CGame::CGame): the sim host is reset and every rule destroyed; the next Get() makes fresh
 		// rules, and the next game reads its own switches and configs.
 		static void Reset();
+		// KT1 hook: load guard (CGame::Load, before the saved game is read): throws content_error naming every running
+		// synced rule that holds state the save does not have (Core/Registry/Persist.h, LUA-FREE H06 part 1)
+		static void CheckLoad();
 
 		Rule* Find(const char* name) const;         // by name, case-insensitive; nullptr when there is none
 		// Run-time switch for an unsynced (draw-side) rule only, for the in-run draw A/B (F07 capture): a rule the game
@@ -46,7 +49,7 @@ namespace KT1 {
 		std::vector<std::unique_ptr<Rule>> rules;
 		bool built = false, inited = false;
 		Core::SimHost::StartGate starts;
-		Data::Source configSource = Data::Source::Lua;   // mod option kt1_jsonconfig
+		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
 	};
 }
 

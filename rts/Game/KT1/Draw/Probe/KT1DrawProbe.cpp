@@ -133,6 +133,7 @@ public:
 
 	// DrawSystem
 	const char* Name() const override { return "DrawProbe"; }
+	bool ReadsVisibleUnits() const override { return true; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldAlpha); }
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { batch.Instances().MarkAll(); }
@@ -220,7 +221,7 @@ DrawProbe::~DrawProbe() {
 
 int DrawProbe::LuaFacts(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return 0;   // draw-side state never reaches synced code
-	const FrameFacts& f = DrawPhases::Facts();
+	const FrameFacts& f = DrawPhases::FactsWithVisible();
 	if (!f.Valid()) return 0;
 	lua_createtable(L, 0, 9);
 	LuaPushNamedNumber(L, "frame", f.Frame());

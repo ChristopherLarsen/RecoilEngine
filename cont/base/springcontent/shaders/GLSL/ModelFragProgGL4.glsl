@@ -88,6 +88,78 @@ vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
 	out vec4 fragColor;
 #endif
 
+// KT1 hook: D06b begin: our unit shading, game-build code/shaders/art_unit.frag (texture contract 1.0) on this pass's
+// inputs. As there, position and normal are in eye space while the sun, camera position and shadow matrix are in world
+// space (game-build correction note UNITDRAW 6, kept so the engine's picture is the Lua material's).
+#if (DEFERRED_MODE == 0)
+layout(binding = 6) uniform sampler2D kt1NormalTex;
+uniform float kt1ArtEmissive = 2.0;
+uniform float kt1ArtEnv = 1.0;
+in vec3 kt1EyePos;
+in vec3 kt1EyeNormal;
+flat in vec3 kt1CamPos;
+in vec4 kt1ArtShadow;
+#endif
+uniform int kt1ArtShading = 0;
+
+#if (DEFERRED_MODE == 0)
+// cotangent frame from screen derivatives (S3O has no tangents); built on (u, 1 - v) as the bake's tangent space
+vec3 kt1PerturbNormal(vec3 N, vec3 p, vec2 uv, vec3 t) {
+	vec3 dp1 = dFdx(p);
+	vec3 dp2 = dFdy(p);
+	vec2 duv1 = dFdx(uv);
+	vec2 duv2 = dFdy(uv);
+	vec3 dp2perp = cross(dp2, N);
+	vec3 dp1perp = cross(N, dp1);
+	vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+	vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+	float invmax = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+	return normalize(mat3(T * invmax, B * invmax, N) * t);
+}
+
+vec3 kt1ArtColor(vec4 t1, vec4 t2) {
+	vec3 nm = texture(kt1NormalTex, uvCoord.xy).rgb * 2.0 - 1.0;
+	float emissive = t2.r;
+	float roughness = clamp(t2.g, 0.0, 1.0);
+	float ao = t2.b;
+	float metal = t2.a;
+
+	vec3 Ng = normalize(kt1EyeNormal);
+	vec3 N = kt1PerturbNormal(Ng, kt1EyePos, vec2(uvCoord.x, 1.0 - uvCoord.y), nm);
+	vec3 V = normalize(kt1CamPos - kt1EyePos);
+	vec3 L = normalize(sunDir.xyz);
+
+	vec3 albedo = mix(t1.rgb, teamCol.rgb, t1.a);
+
+	float shadow = 1.0;
+	#if (USE_SHADOWS == 1)
+		shadow = mix(1.0 - shadowDensity.y, 1.0, textureProj(shadowTex, kt1ArtShadow));
+	#endif
+	float ndl = max(dot(N, L), 0.0);
+	float facing = smoothstep(0.0, 0.25, dot(Ng, L));
+
+	vec3 diffuseColor = albedo * (1.0 - metal);
+	vec3 light = sunAmbientModel.rgb * ao + sunDiffuseModel.rgb * ndl * facing * shadow * mix(1.0, ao, 0.5);
+	vec3 color = diffuseColor * light;
+
+	vec3 H = normalize(L + V);
+	float shininess = exp2(1.0 + 9.0 * (1.0 - roughness));
+	float spec = pow(max(dot(N, H), 0.0), shininess) * (shininess + 8.0) / 25.0 * facing * shadow;
+	vec3 specTint = mix(vec3(0.04), albedo, metal);
+	color += sunSpecularModel.rgb * specTint * spec * (1.0 - roughness * 0.5);
+
+	vec3 env = texture(reflectTex, reflect(-V, N)).rgb;
+	float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+	float reflectAmount = (1.0 - roughness) * (0.1 + 0.9 * metal) + fres * 0.15 * (1.0 - roughness);
+	color = mix(color, env * specTint * 2.0 + color * 0.3, clamp(reflectAmount, 0.0, 1.0) * kt1ArtEnv);
+
+	color = mix(color, albedo * kt1ArtEmissive, clamp(emissive, 0.0, 1.0));
+
+	return mix(fogColor.rgb, color, fogFactor);
+}
+#endif
+// KT1 hook: D06b end
+
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
 
@@ -97,8 +169,19 @@ void main(void)
 	vec4 texColor2 = texture(tex2, uvCoord.xy);
 
 	float alpha = teamCol.a * float(texColor2.a >= 0.5);
+	// KT1 hook: D06b: our texture 2 alpha is metalness, not a cut-out; the opaque, finished model only
+	bool kt1Art = kt1ArtShading != 0 && shadingMode == 0 && teamCol.a > 0.999 && nanoColor.a == 0.0; // interpolated 1
+	if (kt1Art) alpha = 1.0;
 	if (AlphaDiscard(alpha))
 		discard;
+
+#if (DEFERRED_MODE == 0)
+	if (kt1Art) { // KT1 hook: D06b
+		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
+		fragColor.rgb *= kt1Tint;
+		return;
+	} // KT1 hook: D06b end
+#endif
 
 	texColor1.rgb = mix(texColor1.rgb, teamCol.rgb, texColor1.a);
 	vec3 finalColor = texColor1.rgb;

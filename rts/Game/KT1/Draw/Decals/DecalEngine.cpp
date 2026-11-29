@@ -1,0 +1,171 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxDecals: the engine's ground decals and what else the decal system asks of the engine (LUA-FREE D16;
+// DecalSystem.h). Each call does what the Spring call of the same name does (Lua/LuaUnsyncedCtrl.cpp, LuaSyncedRead.cpp).
+
+#include "Game/KT1/Draw/Decals/DecalSystem.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#include "Game/Camera.h"
+#include "Game/GameSetup.h"
+#include "Lua/LuaParser.h"
+#include "Map/MapParser.h"
+#include "Map/MapInfo.h"
+#include "Map/ReadMap.h"
+#include "Rendering/Env/Decals/GroundDecal.h"
+#include "Rendering/Env/IGroundDecalDrawer.h"
+#include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
+#include "System/Config/ConfigHandler.h"
+
+namespace KT1::FxDecals {
+namespace {
+
+// Spring.SetGroundDecalPosAndDims: the corners round the middle, and the projection height
+void Place(GroundDecal& d, float x, float z, float halfX, float halfZ) {
+	const float2 mid(x, z);
+	d.posTL = mid + float2(-halfX, -halfZ);
+	d.posTR = mid + float2(halfX, -halfZ);
+	d.posBR = mid + float2(halfX, halfZ);
+	d.posBL = mid + float2(-halfX, halfZ);
+	d.height = std::sqrt(halfX * halfX + halfZ * halfZ);
+}
+
+template<class Drawer> void Fade(Drawer* drawer, float nearDist, float farDist) {
+	if constexpr (requires { drawer->SetDistanceFade(nearDist, farDist, true); })
+		drawer->SetDistanceFade(nearDist, farDist, true);
+}
+
+} // namespace
+
+bool EngineDecals::Apply(const DecalRequest& r) {
+	if (groundDecals == nullptr) return false;
+	if (r.op == DecalOp::Create) {
+		const uint32_t id = groundDecals->CreateLuaDecal();
+		if (id == 0) return false;
+		const std::string name = r.texture;
+		if (!groundDecals->SetDecalTexture(id, name, true)) {
+			groundDecals->DeleteLuaDecal(id);
+			return false;
+		}
+		if (r.normalMap != 0) groundDecals->SetDecalTexture(id, name + "_normal", false);
+		GroundDecal* d = groundDecals->GetDecalById(id);
+		if (d == nullptr) return false;
+		Place(*d, r.x, r.z, r.halfX, r.halfZ);
+		d->rot = r.rotation;
+		d->alpha = r.alpha;
+		d->alphaFalloff = r.alphaFalloff / GAME_SPEED;     // KT1 lint: allow frame-literal the engine stores a loss per frame, as its Lua call does
+		d->tintColor = SColor{float4(r.tint[0], r.tint[1], r.tint[2], r.tint[3])};
+		if (r.zoomFade != 0) d->userDefined[0].x = 1.0f;     // DESIGN: gfx_tracks.lua's fade flag, user data 0 x
+		ids[r.handle] = id;
+		return true;
+	}
+	const auto at = ids.find(r.handle);
+	if (at == ids.end()) return false;
+	if (r.op == DecalOp::Remove) {
+		groundDecals->DeleteLuaDecal(at->second);
+		ids.erase(at);
+		return true;
+	}
+	GroundDecal* d = groundDecals->GetDecalById(at->second);
+	if (d == nullptr) return false;
+	d->alpha = r.alpha;
+	return true;
+}
+
+void EngineDecals::Run(DecalOutput& out) {
+	for (const DecalRequest& r : out.requests) Apply(r);
+	out.requests.clear();
+}
+
+void EngineDecals::RemoveAll() {
+	if (groundDecals != nullptr)
+		for (const auto& [handle, id] : ids) groundDecals->DeleteLuaDecal(id);     // draw only: the order does not show
+	ids.clear();
+}
+
+namespace Engine {
+
+std::vector<std::string> KnownTextures() {
+	return groundDecals != nullptr ? groundDecals->GetDecalTextures(true) : std::vector<std::string>();
+}
+
+std::string MapBiome() {
+	LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+	return parser.Execute() ? parser.GetRoot().GetString("biome", "") : std::string();
+}
+
+std::vector<RateRow> GameRates(float fallback) {
+	LuaParser parser("gamedata/render_values.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+	if (!parser.Execute()) return {};
+	const LuaTable root = parser.GetRoot();
+	const LuaTable classTable = root.SubTable("SIZE_CLASSES"), rateTable = root.SubTable("DECAL_RATE");
+	std::vector<int> classes;
+	std::vector<RateRow> given;
+	for (int i = 1; i <= classTable.GetLength(); ++i) {     // DESIGN: a Lua list from 1
+		const int size = classTable.GetInt(i, 0);
+		classes.push_back(size);
+		if (rateTable.KeyExists(size)) given.push_back({size, rateTable.GetFloat(size, fallback)});
+	}
+	return RateRows(classes, given, fallback);
+}
+
+bool MapNumber(const std::string& key, float& value) {
+	MapParser parser(gameSetup->MapFileName());     // as the engine reads the map's info, the map options with it
+	if (!parser.IsValid()) return false;
+	const LuaTable root = parser.GetRoot();
+	if (!root.KeyExists(key)) return false;
+	value = root.GetFloat(key, value);
+	return true;
+}
+
+bool DecalsOn() { return configHandler == nullptr || !configHandler->IsSet("GroundDecals") || configHandler->GetInt("GroundDecals") != 0; }
+
+void SetTreads(int32_t unit, bool on) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (u != nullptr && groundDecals != nullptr) groundDecals->SetUnitLeaveTracks(u, on);
+}
+
+void SetFade(float nearDist, float farDist) {
+	if (groundDecals != nullptr) Fade(groundDecals, nearDist, farDist);
+}
+
+bool TakesTracks(float x, float z) {
+	const int ix = static_cast<int>(std::clamp(x, 0.0f, float3::maxxpos) / (SQUARE_SIZE * 2));     // DESIGN: a type map square is two
+	const int iz = static_cast<int>(std::clamp(z, 0.0f, float3::maxzpos) / (SQUARE_SIZE * 2));     // DESIGN
+	const int index = std::min(mapDims.hmapx * mapDims.hmapy - 1, mapDims.hmapx * iz + ix);
+	return mapInfo->terrainTypes[readMap->GetTypeMapSynced()[index]].receiveTracks;
+}
+
+bool InView(float x, float y, float z, float radius) { return camera != nullptr && camera->InView(float3(x, y, z), radius); }
+
+bool ConfigNumber(const std::string& key, float& value) {
+	if (configHandler == nullptr || !configHandler->IsSet(key)) return false;
+	const std::string text = configHandler->GetString(key);
+	char* end = nullptr;
+	const float read = std::strtof(text.c_str(), &end);
+	if (end == text.c_str()) return false;
+	value = read;
+	return true;
+}
+
+bool AllIconsTold() {
+	float told = 0.0f;
+	return ConfigNumber("KT1AllIcons", told) && told != 0.0f;
+}
+
+bool ModNumber(const std::string& key, float& value) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto at = options.find(key);
+	if (at == options.end() || at->second.empty()) return false;
+	char* end = nullptr;
+	const float read = std::strtof(at->second.c_str(), &end);
+	if (end == at->second.c_str()) return false;
+	value = read;
+	return true;
+}
+
+} // namespace Engine
+
+} // namespace KT1::FxDecals

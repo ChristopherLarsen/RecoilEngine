@@ -7,6 +7,7 @@
 
 #include "GuardRules.h"
 #include "OrdersConfig.h"
+#include "TurnActions.h"
 #include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Orders {
@@ -41,33 +42,6 @@ ReachAction PlanReach(const TurnUnit& unit, bool assists, const TurnParams& para
 	return (work && front.numParams == 1) ? ReachAction::CheckReach : ReachAction::ForgetStall;
 }
 
-// the guard, fight and patrol branches: they alone keep a next check
-void Schedule(TurnWork& work, const TurnUnit& unit, const TurnParams& params, Step now, Step& next) {
-	const CommandKind order = work.front.order;
-	const int32_t at = work.front.orderIndex;
-	if (order == CommandKind::Guard && unit.queue[at].numParams >= 1) {
-		work.guarded = unit.queue[at].params[0];
-		work.orderTag = unit.queue[at].tag;
-		if (CheckDue(next, now)) {
-			next = now + params.guardCheck;
-			work.guard = GuardAction::Check;
-		} else if (unit.own.kind == OwnKind::Assist) {
-			work.guard = GuardAction::Assist;
-		}
-		return;
-	}
-	if (order == CommandKind::Fight || order == CommandKind::Patrol) {
-		work.stripBelow = at;
-		if (CheckDue(next, now)) {
-			const bool patrol = order == CommandKind::Patrol;
-			next = NextPatrolCheck(next, now, patrol ? params.patrolCheck : params.fightCheck, unit.unit);
-			work.patrolCheck = patrol;   // a fight's check only moves its clock
-		}
-		return;
-	}
-	next = NO_STEP;
-}
-
 void Apply(State& state, std::span<const TurnEvent> events) {
 	for (const TurnEvent& e: events) {
 		if (e.kind == TurnEventKind::Join)
@@ -99,7 +73,8 @@ public:
 		return empty;
 	}
 
-	void Act(const TurnUnit& facts, const TurnWork&) {
+	void Act(const TurnUnit& facts, const TurnWork& work) {
+		StripEntries(facts, work.stripBelow, out.strips);
 		Apply(state, facts.during);
 		if (facts.gone)
 			state.Forget(facts.unit);
@@ -130,6 +105,7 @@ void ClearOutput(TurnOutput& out) {
 	out.work.clear();
 	out.listAfter.clear();
 	out.missing.clear();
+	out.strips.clear();
 }
 
 } // namespace
@@ -221,7 +197,34 @@ void ApplySafetyNet(State& state, const TurnParams& params, Step now, std::span<
 		state.turn.Add(unit);
 }
 
-TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnUnit& unit) {
+// they alone keep a next check
+void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params, Step now, Step& next) {
+	const CommandKind order = work.front.order;
+	const int32_t at = work.front.orderIndex;
+	if (order == CommandKind::Guard && unit.queue[at].numParams >= 1) {
+		work.guarded = unit.queue[at].params[0];
+		work.orderTag = unit.queue[at].tag;
+		if (CheckDue(next, now)) {
+			next = now + params.guardCheck;
+			work.guard = GuardAction::Check;
+		} else if (unit.own.kind == OwnKind::Assist) {
+			work.guard = GuardAction::Assist;
+		}
+		return;
+	}
+	if (order == CommandKind::Fight || order == CommandKind::Patrol) {
+		work.stripBelow = at;
+		if (CheckDue(next, now)) {
+			const bool patrol = order == CommandKind::Patrol;
+			next = NextPatrolCheck(next, now, patrol ? params.patrolCheck : params.fightCheck, unit.unit);
+			work.patrolCheck = patrol;   // a fight's check only moves its clock
+		}
+		return;
+	}
+	next = NO_STEP;
+}
+
+TurnWork PlanTurn(const State& state, const TurnParams& params, Step now, const TurnUnit& unit) {
 	TurnWork work;
 	work.unit = unit.unit;
 	const DefFacts* def = state.Def(unit.defId);
@@ -234,10 +237,15 @@ TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnU
 	}
 	if (work.front.order != NO_ORDER && !work.plain)
 		work.reach = PlanReach(unit, assists, params, now);
+	return work;
+}
+
+TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnUnit& unit) {
+	TurnWork work = PlanTurn(state, params, now, unit);
 	const DenseIndex::Slot slot = state.Track(unit.unit, unit.defId);
 	if (slot == DenseIndex::NONE)
 		return work;
-	Schedule(work, unit, params, now, state.nextCheck[slot]);
+	ScheduleTurn(work, unit, params, now, state.nextCheck[slot]);
 	state.frontClass[slot] = static_cast<uint8_t>(work.front.frontClass);
 	state.turnThisStep.push_back(unit.unit);
 	return work;

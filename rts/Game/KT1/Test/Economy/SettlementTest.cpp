@@ -1,0 +1,226 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy core cases (S17): the settle, the rotating remainder, upkeep, the power window and the overflow.
+// Amounts are chosen to be exact in float where a case compares for equality.
+
+#include <cmath>
+#include <vector>
+
+#include "Game/KT1/Core/Economy/Settlement.h"
+#include "Game/KT1/Core/Economy/Upkeep.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+
+using namespace KT1::Core::Economy;
+
+bool Near(float a, float b, float slack = 0.001f) { return std::fabs(a - b) <= slack; }
+
+struct Rules: OverflowRules {
+	std::vector<int> pass;
+	std::vector<int> side;
+	bool Passes(int32_t team) const override { return pass[static_cast<size_t>(team)] != 0; }
+	bool Takes(int32_t from, int32_t to) const override { return side[static_cast<size_t>(from)] == side[static_cast<size_t>(to)]; }
+};
+
+Rules NoOverflow(int teams) {
+	Rules r;
+	r.pass.assign(static_cast<size_t>(teams), 0);
+	r.side.assign(static_cast<size_t>(teams), 0);
+	return r;
+}
+
+// every request drawn in order, then the standing units: the shares, requests first
+std::vector<float> DrawAll(Settlement& s, size_t requests, const Rules& rules) {
+	std::vector<float> shares;
+	for (size_t i = 0; i < requests; ++i) shares.push_back(s.Draw(i));
+	s.DrawStanding();
+	for (size_t i = 0; i < s.StandingUnits().size(); ++i) shares.push_back(s.ShareOfStanding(i));
+	s.Overflow(rules);
+	return shares;
+}
+
+} // namespace
+
+KT1_CASE("ECOS-SHARE", "a shortage gives every consumer of the resource the same share, and a mixed consumer its smaller one") {
+	Settlement s;
+	s.Init(1, 4, 0);
+	s.Begin();
+	s.SetStore(0, {8, 100}, {1000, 1000});
+	s.AddIncome(0, MASS, 2);
+	std::vector<Request> list = {{0, {10, 0}}, {0, {10, 5}}, {0, {0, 20}}};
+	s.AddRequests(list);
+	s.Share();
+	const std::vector<float> shares = DrawAll(s, list.size(), NoOverflow(1));
+	KT1_CHECK_EQ(s.ArmyOf(0).share[MASS], 0.5f);
+	KT1_CHECK_EQ(s.ArmyOf(0).share[ENERGY], 1.0f);
+	KT1_CHECK_EQ(shares[0], 0.5f);
+	KT1_CHECK_EQ(shares[1], 0.5f);
+	KT1_CHECK_EQ(shares[2], 1.0f);
+	KT1_CHECK_EQ(s.Store(0).m, 0.0f);
+	KT1_CHECK_EQ(s.Store(0).e, 100.0f - 2.5f - 20.0f);
+}
+
+KT1_CASE("ECOS-IDLE", "an army with nothing produced, gained or asked is not active") {
+	Settlement s;
+	s.Init(2, 1, 0);
+	s.Begin();
+	s.SetStore(0, {5, 5}, {10, 10});
+	s.SetStore(1, {5, 5}, {10, 10});
+	s.AddIncome(0, ENERGY, 1);
+	std::vector<Request> list;
+	s.AddRequests(list);
+	s.Share();
+	DrawAll(s, 0, NoOverflow(2));
+	KT1_CHECK(s.ArmyOf(0).active);
+	KT1_CHECK(!s.ArmyOf(1).active);
+	KT1_CHECK_EQ(s.Store(0).e, 6.0f);
+}
+
+KT1_CASE("ECOS-ROTATE", "the units left over go one each in unit id order, from a start that moves on every settle") {
+	Settlement s;
+	s.Init(1, 3, 0);
+	std::vector<int> topped;
+	for (int step = 0; step < 4; ++step) {
+		s.Begin();
+		s.SetStore(0, {2.0005f, 0}, {100, 100});   // 2000 units over three requests of 1: 666 each and 2 left over
+		std::vector<Request> list = {{0, {1, 0}, 30}, {0, {1, 0}, 10}, {0, {1, 0}, 20}};
+		s.AddRequests(list);
+		s.Share();
+		const std::vector<float> shares = DrawAll(s, list.size(), NoOverflow(1));
+		int mask = 0;
+		for (size_t i = 0; i < shares.size(); ++i) {
+			KT1_CHECK(Near(shares[i], 2.0f / 3.0f, 0.0015f));
+			if (shares[i] > 0.6665f) mask |= 1 << (list[i].unit / 10);   // bit 1..3: the unit that got one more
+		}
+		topped.push_back(mask);
+		KT1_CHECK(s.ArmyOf(0).drawn.m <= 2.0005f);
+	}
+	// two of units 10, 20, 30 each settle, starting one further on
+	KT1_CHECK_EQ(topped[0], (1 << 1) | (1 << 2));
+	KT1_CHECK_EQ(topped[1], (1 << 2) | (1 << 3));
+	KT1_CHECK_EQ(topped[2], (1 << 3) | (1 << 1));
+	KT1_CHECK_EQ(topped[3], topped[0]);
+}
+
+KT1_CASE("ECOS-REFUND", "a failed grant is not charged") {
+	Settlement s;
+	s.Init(1, 2, 0);
+	s.Begin();
+	s.SetStore(0, {100, 100}, {100, 100});
+	std::vector<Request> list = {{0, {10, 4}}, {0, {1, 1}}};
+	s.AddRequests(list);
+	s.Share();
+	KT1_CHECK_EQ(s.Draw(0), 1.0f);
+	s.Refund(0);
+	s.Draw(1);
+	s.DrawStanding();
+	s.Overflow(NoOverflow(1));
+	KT1_CHECK_EQ(s.Store(0).m, 99.0f);
+	KT1_CHECK_EQ(s.Store(0).e, 99.0f);
+}
+
+KT1_CASE("ECOS-STANDING", "upkeep is drawn in one sum at full supply and unit by unit in a shortage") {
+	Settlement s;
+	s.Init(1, 1, 2);
+	for (const float stored : {100.0f, 3.0f}) {
+		s.Begin();
+		s.SetStore(0, {0, stored}, {100, 100});
+		s.AddStanding(5, 0, {0, 4});
+		s.AddStanding(9, 0, {0, 2});
+		std::vector<Request> list;
+		s.AddRequests(list);
+		s.Share();
+		const std::vector<float> shares = DrawAll(s, 0, NoOverflow(1));
+		if (stored > 6) {
+			KT1_CHECK(s.ArmyOf(0).standingFull);
+			KT1_CHECK_EQ(s.Store(0).e, 94.0f);
+			KT1_CHECK_EQ(shares[1], 1.0f);
+		} else {
+			KT1_CHECK(!s.ArmyOf(0).standingFull);
+			KT1_CHECK(Near(shares[0], 0.5f, 0.0015f));   // whole units (R9): a share may be one unit off
+			KT1_CHECK(Near(shares[1], 0.5f, 0.0015f));
+			KT1_CHECK(Near(s.Store(0).e, 0.0f));
+		}
+	}
+}
+
+KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up to their room; the rest is lost") {
+	Settlement s;
+	s.Init(4, 1, 0);
+	s.Begin();
+	s.SetStore(0, {100, 0}, {100, 10});
+	s.SetStore(1, {99, 0}, {100, 10});
+	s.SetStore(2, {0, 0}, {100, 10});
+	s.SetStore(3, {0, 0}, {100, 10});   // another side
+	s.AddIncome(0, MASS, 20);
+	for (int team = 1; team < 4; ++team) s.AddIncome(team, ENERGY, 0);
+	std::vector<Request> list;
+	s.AddRequests(list);
+	s.Share();
+	Rules rules = NoOverflow(4);
+	rules.pass[0] = 1;
+	rules.side[3] = 1;
+	DrawAll(s, 0, rules);
+	KT1_CHECK_EQ(s.ArmyOf(0).given.m, 20.0f);
+	KT1_CHECK_EQ(s.Store(0).m, 100.0f);
+	KT1_CHECK_EQ(s.Store(1).m, 100.0f);
+	KT1_CHECK_EQ(s.Store(2).m, 19.0f);
+	KT1_CHECK_EQ(s.Store(3).m, 0.0f);
+}
+
+KT1_CASE("ECOS-UPKEEP", "a stalled unit waits its restart delay once supply returns; a field does not") {
+	Upkeep unit, field;
+	unit.perSecond = field.perSecond = {0, 20};
+	Amounts per;
+	KT1_CHECK(BeginUpkeep(unit, true, 0, false, 0.5f, 10, per));
+	KT1_CHECK_EQ(per.e, 1.0f);
+	EndUpkeep(unit, 0, 0, false, 30);
+	EndUpkeep(field, 0, 0, true, 30);
+	KT1_CHECK(!unit.on && !field.on);
+	EndUpkeep(unit, 1, 3, false, 30);
+	EndUpkeep(field, 1, 3, true, 30);
+	KT1_CHECK(!unit.on);
+	KT1_CHECK(field.on);
+	KT1_CHECK(!BeginUpkeep(unit, true, 32, false, 1, 10, per));
+	KT1_CHECK(BeginUpkeep(unit, true, 33, false, 1, 10, per));
+	EndUpkeep(unit, 1, 33, false, 30);
+	KT1_CHECK(unit.on);
+	KT1_CHECK(!BeginUpkeep(unit, false, 36, false, 1, 10, per));
+	KT1_CHECK(!unit.pay);
+	KT1_CHECK(!BeginUpkeep(unit, true, 39, true, 1, 10, per));   // a free army: on, full share, no consumer
+	KT1_CHECK(unit.on && unit.share == 1);
+}
+
+KT1_CASE("ECOS-POWER", "the power fraction is the window's mean; fields also wait after a share of zero") {
+	PowerWindow p;
+	for (int i = 0; i < 2; ++i) p.Settle(0, i, 4, 5);
+	KT1_CHECK_EQ(p.Fraction(), 0.5f);
+	KT1_CHECK_EQ(p.RawFraction(), 0.5f);
+	KT1_CHECK(Near(p.Scale(), 0.71f));
+	p.Settle(1, 2, 4, 5);   // returns at step 2: fields are fed from step 7 on
+	KT1_CHECK_EQ(p.Fraction(), 0.25f);
+	KT1_CHECK_EQ(p.RawFraction(), 0.5f);
+	for (int i = 3; i < 7; ++i) p.Settle(1, i, 4, 5);
+	KT1_CHECK_EQ(p.Fraction(), 0.0f);
+	KT1_CHECK_EQ(p.RawFraction(), 1.0f);
+	p.Settle(1, 7, 4, 5);
+	KT1_CHECK_EQ(p.Fraction(), 0.25f);
+}
+
+KT1_CASE("ECOS-FIELD", "a field range is written when it moves a step, or reaches nothing or full") {
+	float range = -1;
+	KT1_CHECK(FieldRange(100, 0.25f, false, 0, 1, range));
+	KT1_CHECK_EQ(range, 50.0f);
+	KT1_CHECK(!FieldRange(100, 0.2501f, true, 50, 1, range));
+	KT1_CHECK(FieldRange(100, 1, true, 99.5f, 1, range));
+	KT1_CHECK_EQ(range, 100.0f);
+	KT1_CHECK(FieldRange(100, 0, true, 0.5f, 1, range));
+	KT1_CHECK(!FieldRange(100, 0, true, 0, 1, range));
+}
+
+KT1_CASE("ECOS-BOOKED", "booked output is the base times adjacency plus the extra, and nothing while off") {
+	const Amounts on = Booked({2, 10}, {0, 1}, {1.5f, 2}, {1, -1}, false);
+	KT1_CHECK_EQ(on.m, 4.0f);
+	KT1_CHECK_EQ(on.e, 21.0f);
+	KT1_CHECK_EQ(Booked({2, 10}, {}, {1, 1}, {}, true).e, 0.0f);
+}

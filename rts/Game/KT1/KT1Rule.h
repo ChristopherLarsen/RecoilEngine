@@ -8,7 +8,8 @@
 // A rule's life, in this order:
 //   1. Construct        the registry makes every rule once (each registers itself: KT1Register.h), before anything else is known.
 //   2. LoadConfig or    on first use in a game, by mod option kt1_jsonconfig (Data/Check.h): the table gamedata/kt1/<name>.lua
-//      ReadConfig       returns (0, the default), or the text of data/kt1/<name>.json (1; "{}" when there is none).
+//      ReadConfig       returns (0), or the text of data/kt1/<name>.json (1, and the default when it ships; "{}" when
+//                       there is none).
 //                       Only for an enabled rule, except in check, which reads both for every rule and compares ConfigValues.
 //                       Tuning lives there: no number that a designer may change is a C++ constant. In a game that reads
 //                       JSON an unsynced rule's file may be read again while it runs (Data/DataEngine.h), then ConfigReloaded.
@@ -30,6 +31,7 @@
 #include <string>
 #include <string_view>
 
+#include "Core/Registry/Persist.h"
 #include "Core/Registry/Switch.h"
 #include "Data/Check.h"
 #include "Data/Report.h"
@@ -48,6 +50,8 @@ namespace KT1 {
 		bool checkSafe = false;
 		// the sim host shows this system intel's fake units too (Host/Fakes.h); false: it sees real units only, as Lua gadgets do
 		bool seesFakes = false;
+		// what a saved game needs from it (Core/Registry/Persist.h): Unknown blocks a load while the rule runs (LUA-FREE H06)
+		Core::Registry::Persist persist = Core::Registry::Persist::Unknown;
 	};
 
 	class Rule {

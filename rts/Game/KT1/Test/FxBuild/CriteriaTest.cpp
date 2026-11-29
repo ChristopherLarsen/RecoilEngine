@@ -1,0 +1,233 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxBuild Core tests: the criteria effects (LUA-FREE D15). A death's blast times are the shared plan's
+// (Core/FxEvents/FxCriteria.h); the cases ask it and check what happens at those times.
+
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+#include "Game/KT1/Test/FxBuild/FxBuildTestRig.h"
+
+using namespace FxBuildTest;
+
+namespace {
+
+struct Rig {
+	FxBuildConfig c;
+	CriteriaState s;
+	CriteriaBook book;
+	CriteriaEnv env;
+	std::vector<DeathMarkAsk> marks;
+
+	Rig() {
+		c.criteria.flash_pool.max = c.criteria.core_pool.max = c.criteria.smoke_pool.max = 256;
+		c.criteria.spark_pool.max = 1024;
+		InitCriteria(s, book, c.criteria);
+	}
+	const KT1::FxDraw::ParticlePool& P(CriteriaPool p) const { return s.pools[static_cast<int>(p)]; }
+	void Step(float now, uint32_t frame = 1) {
+		StepCriteria(s, book, c.criteria, c.shake, env, now, frame, marks);
+	}
+	void Hit(const Fx::WeaponFx* weapon, float now) {
+		OnHit(s, c.criteria, c.shake, {100, 10, 200}, weapon, env, now);
+	}
+	// a finished structure 32 elmos in radius (4 U); returns the time its main blast is due by
+	float Die(Fx::DeathMedium medium, float now) {
+		Fx::CritDeath e;
+		e.unit = 77;
+		e.defId = 5;
+		e.team = 2;
+		e.heading = 16384;
+		e.pos = {500, 20, 600};
+		e.medium = medium;
+		Fx::UnitDefFx def;
+		def.radius = 32;
+		def.height = 40;
+		def.parts = 6;
+		OnDeath(s, book, c.criteria, c.timing, e, def, now);
+		return now + Plan(medium).delayS + Plan(medium).mainS + 0.001f;
+	}
+	Fx::DeathChain Plan(Fx::DeathMedium medium) const {
+		Fx::CriteriaRng rng(77);
+		return Fx::PlanDeathChain(c.timing, 4.0f, medium, true, 0.0f, rng);
+	}
+};
+
+Fx::WeaponFx Weapon(const char* cls, uint32_t flags = 0) {
+	Fx::WeaponFx w;
+	std::strncpy(w.fxClass, cls, sizeof(w.fxClass) - 1);
+	w.flags = flags;
+	return w;
+}
+
+} // namespace
+
+KT1_CASE("FXC-BANDS", "a death's band comes of its radius in map units and where it was; debris counts grow with it") {
+	const CriteriaConfig c;
+	KT1_CHECK(BandOfDeath(c, 0.5f, Fx::DeathMedium::Air) == DeathBand::AirSmall);
+	KT1_CHECK(BandOfDeath(c, 3.0f, Fx::DeathMedium::Air) == DeathBand::AirMedium);
+	KT1_CHECK(BandOfDeath(c, 8.0f, Fx::DeathMedium::Air) == DeathBand::AirLarge);
+	KT1_CHECK(BandOfDeath(c, 1.5f, Fx::DeathMedium::Water) == DeathBand::WaterSmall);
+	KT1_CHECK(BandOfDeath(c, 3.0f, Fx::DeathMedium::Water) == DeathBand::WaterMedium);
+	KT1_CHECK(BandOfDeath(c, 0.5f, Fx::DeathMedium::Land) == DeathBand::Small);
+	KT1_CHECK(BandOfDeath(c, 2.0f, Fx::DeathMedium::Land) == DeathBand::Medium);
+	KT1_CHECK(BandOfDeath(c, 4.0f, Fx::DeathMedium::Land) == DeathBand::Large);
+	int32_t least = 0, most = 0;
+	DebrisRange(c, 1.0f, least, most);
+	KT1_CHECK(least == 7 && most == 15);
+	DebrisRange(c, 0.1f, least, most);
+	KT1_CHECK(least == 1 && most == 1);
+}
+
+KT1_CASE("FXC-HIT", "a hit flashes: an orange rim of 3 to 5 map units, a white core of 0.6 of it, two fire puffs") {
+	Rig rig;
+	rig.Hit(nullptr, 2.0f);
+	KT1_CHECK_EQ(rig.P(CriteriaPool::Flash).added, 1u);
+	KT1_CHECK_EQ(rig.P(CriteriaPool::Core).added, 1u);
+	KT1_CHECK_EQ(rig.P(CriteriaPool::Smoke).added, 2u);
+	const auto& rim = rig.P(CriteriaPool::Flash).slots[0];
+	const auto& core = rig.P(CriteriaPool::Core).slots[0];
+	const float r = rim.shape[0];
+	KT1_CHECK(r >= 24.0f && r <= 40.0f);
+	KT1_CHECK(Near(rim.shape[1], r * 1.15f) && Near(core.shape[0], r * 0.6f) && Near(core.shape[1], r * 0.65f));
+	KT1_CHECK(Near3(rim.color, 1.0f, 0.78f, 0.45f) && Near3(core.color, 1.0f, 1.0f, 0.95f));
+	KT1_CHECK(Near3(rim.posBirth, 100, 10 + r * 0.3f, 200) && Near(rim.posBirth[3], 2.0f));
+	KT1_CHECK(rim.velLife[3] >= 1.0f && rim.velLife[3] <= 1.5f);
+	KT1_CHECK_EQ(rig.s.stats.hits, 1u);
+	KT1_CHECK_EQ(rig.s.stats.shakes, 0u);
+}
+
+KT1_CASE("FXC-HIT-KINDS", "missiles and shells flash a quarter as wide; a gauss hit shakes, unless the switch is off") {
+	Rig rig;
+	const Fx::WeaponFx shell = Weapon("shell");
+	rig.Hit(&shell, 1.0f);
+	const auto& rim = rig.P(CriteriaPool::Flash).slots[0];
+	KT1_CHECK(rim.shape[0] >= 6.0f && rim.shape[0] <= 10.0f);
+	KT1_CHECK(rim.velLife[3] >= 0.3f && rim.velLife[3] <= 0.45f);
+	const Fx::WeaponFx gauss = Weapon("beam", Fx::WeaponFlag::Gauss);
+	rig.Hit(&gauss, 1.0f);
+	KT1_CHECK_EQ(rig.s.shake.shakes.size(), size_t(1));
+	KT1_CHECK(Near(rig.s.shake.shakes[0].reach, 20) && Near(rig.s.shake.shakes[0].strength, 1));
+	rig.env.shakeOn = false;
+	rig.Hit(&gauss, 1.0f);
+	KT1_CHECK_EQ(rig.s.shake.shakes.size(), size_t(1));
+}
+
+KT1_CASE("FXC-SHAKE", "the shake falls with distance and time and ends; its offset wobbles by the clock") {
+	const ShakeConfig c;
+	const Shake k{{0, 0, 0}, 20, 1, 1.0f, 10.0f};
+	KT1_CHECK(Near(ShakeAmp(c, k, 0, 0), 4.0f) && Near(ShakeAmp(c, k, 80, 0.5f), 2.0f));
+	KT1_CHECK(Near(ShakeAmp(c, k, 160, 0), 0) && Near(ShakeAmp(c, k, 0, 1.1f), 0));
+	ShakeState s;
+	s.shakes.push_back(k);
+	Fx::Vec3 offset;
+	KT1_CHECK(CameraOffset(s, c, {0, 0, 0}, 10.5f, offset));
+	const float amp = 2.0f, t = 10.5f * 37.0f;
+	KT1_CHECK(At(offset, amp * std::sin(t * 1.7f), amp * 0.6f * std::sin(t * 2.3f + 1.0f),
+		amp * std::sin(t * 1.3f + 2.0f), 0.01f));
+	KT1_CHECK(!CameraOffset(s, c, {0, 0, 0}, 11.5f, offset));
+	KT1_CHECK_EQ(s.shakes.size(), size_t(0));
+}
+
+KT1_CASE("FXC-SHAKE-PAUSED", "a paused game holds the offset: nothing is computed or dropped, even at an earlier time") {
+	const ShakeConfig c;
+	ShakeState s;
+	s.shakes.push_back({{0, 0, 0}, 20, 1, 1.0f, 10.0f});     // born at 10 s
+	bool shaking = false;
+	Fx::Vec3 offset;
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 10.02f, false, shaking, offset) == ShakeWrite::Set && shaking);
+	const Fx::Vec3 held = offset;
+	// the pause steps the drawn time back to before the shake was born
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 9.99f, true, shaking, offset) == ShakeWrite::Hold);
+	KT1_CHECK(shaking && At(offset, held.x, held.y, held.z, 0.0f) && s.shakes.size() == size_t(1));
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, true, shaking, offset) == ShakeWrite::Hold && s.shakes.size() == size_t(1));
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, false, shaking, offset) == ShakeWrite::End && !shaking);
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.1f, false, shaking, offset) == ShakeWrite::Hold);
+}
+
+KT1_CASE("FXC-MARKS-WAIT", "death marks wait for the Lua decals up to their cap; past it the oldest goes") {
+	std::vector<DeathMarkAsk> waiting;
+	const int cap = static_cast<int>(Crit::MARKS_WAITING_MAX);
+	for (int i = 0; i < cap + 100; i++) {
+		DeathMarkAsk m;
+		m.x = static_cast<float>(i);
+		KeepMark(waiting, m);
+		if (i == 199) KT1_CHECK_EQ(waiting.size(), size_t(200));   // a burst past the old 64 is whole
+	}
+	KT1_CHECK_EQ(waiting.size(), Crit::MARKS_WAITING_MAX);
+	KT1_CHECK(Near(waiting.front().x, 100.0f) && Near(waiting.back().x, static_cast<float>(cap + 99)));
+}
+
+KT1_CASE("FXC-DEATH-PLAN", "a death queues the planned blasts and keeps the model until just past the main one") {
+	Rig rig;
+	const Fx::DeathChain plan = rig.Plan(Fx::DeathMedium::Land);
+	rig.Die(Fx::DeathMedium::Land, 3.0f);
+	KT1_CHECK_EQ(rig.s.queue.size(), size_t(plan.count) + 1);
+	KT1_CHECK_EQ(rig.s.dying.size(), size_t(1));
+	const Dying& g = rig.s.dying[0];
+	KT1_CHECK(g.unit == 77 && g.defId == 5 && g.team == 2 && g.heading == 16384);
+	KT1_CHECK(Near(g.radius, 3 * 32 + 40) && Near(g.until, 3.0f + plan.delayS + plan.mainS + 0.067f));
+	KT1_CHECK_EQ(rig.book.arcs.size(), size_t(plan.count > 0 ? 1 : 0));
+	KT1_CHECK_EQ(rig.s.stats.deaths, 1u);
+}
+
+KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks for a mark and leaves a cloud and plumes") {
+	Rig rig;
+	const Fx::DeathChain plan = rig.Plan(Fx::DeathMedium::Land);
+	const float due = rig.Die(Fx::DeathMedium::Land, 3.0f);
+	rig.Step(due);
+	KT1_CHECK(rig.s.queue.empty());
+	KT1_CHECK_EQ(rig.s.stats.chains, static_cast<uint32_t>(plan.count));
+	KT1_CHECK_EQ(rig.marks.size(), size_t(1));
+	KT1_CHECK(Near(rig.marks[0].x, 500) && Near(rig.marks[0].z, 600) && Near(rig.marks[0].size, 64) &&
+		Near(rig.marks[0].alpha, 0.3f));
+	KT1_CHECK(rig.marks[0].life >= 200 && rig.marks[0].life <= 350);
+	const int32_t chainDebris = std::min(400, 8 * plan.count);
+	const int32_t own = static_cast<int32_t>(rig.s.stats.debris) - chainDebris;
+	KT1_CHECK(own >= 25 && own <= 60);          // 4 U: 25 to 60 pieces
+	KT1_CHECK_EQ(rig.s.stats.shakes, static_cast<uint32_t>(plan.count) + 1u);
+	const auto main = std::find_if(rig.s.shake.shakes.begin(), rig.s.shake.shakes.end(),
+		[](const Shake& k) { return Near(k.reach, 120); });
+	KT1_CHECK(main != rig.s.shake.shakes.end() && Near(main->strength, 4) && Near(main->time, 0.5f));
+	KT1_CHECK_EQ(rig.s.plumes.size(), size_t(3));          // the cloud, and 8 U of wreck over 5, plus 1
+	KT1_CHECK_EQ(rig.s.stats.plumes, 2u);
+	KT1_CHECK(rig.book.plumes.size() == 3 && rig.book.plumes[0].kind == PlumeKind::Cloud &&
+		rig.book.plumes[1].kind == PlumeKind::Wisp);
+	rig.Step(due + 0.1f, 2);
+	KT1_CHECK(rig.s.dying.empty());
+	for (int i = 0; i < 200; i++) rig.Step(due + 0.1f * static_cast<float>(i + 2), 3 + i);
+	KT1_CHECK(rig.s.plumes.empty() && rig.book.plumes.empty() && rig.book.deaths.empty() && rig.book.arcs.empty());
+}
+
+KT1_CASE("FXC-DEATH-GUARDED", "while the guard limits a death keeps its flash, mark and shake and loses debris and smoke") {
+	Rig rig;
+	rig.env.optional = false;
+	const float due = rig.Die(Fx::DeathMedium::Land, 3.0f);
+	rig.Step(due);
+	KT1_CHECK_EQ(rig.s.stats.debris, 0u);
+	KT1_CHECK_EQ(rig.s.plumes.size(), size_t(0));
+	KT1_CHECK_EQ(rig.marks.size(), size_t(1));
+	KT1_CHECK(rig.s.stats.shakes >= 1u && rig.P(CriteriaPool::Flash).added >= 1u);
+}
+
+KT1_CASE("FXC-DEATH-MEDIUM", "on water a death leaves foam and no mark; in the air neither, and no model stays") {
+	Rig water;
+	water.Step(water.Die(Fx::DeathMedium::Water, 1.0f));
+	KT1_CHECK(water.marks.empty() && water.s.dying.empty());
+	KT1_CHECK(water.book.plumes.size() == 1 && water.book.plumes[0].kind == PlumeKind::Foam);
+	KT1_CHECK(Near(water.s.plumes[0].pos.y, 0) && Near(water.s.plumes[0].scale, 48));
+	Rig air;
+	air.Step(air.Die(Fx::DeathMedium::Air, 1.0f));
+	KT1_CHECK(air.marks.empty() && air.s.dying.empty() && air.s.plumes.empty());
+}
+
+KT1_CASE("FXC-DEBRIS-CAP", "at most 400 debris pieces in one drawn frame") {
+	Rig rig;
+	KT1_CHECK_EQ(Debris(rig.s, rig.c.criteria, rig.c.shake, {0, 0, 0}, 300, 1.0f, 1.0f, 9), 300);
+	KT1_CHECK_EQ(Debris(rig.s, rig.c.criteria, rig.c.shake, {0, 0, 0}, 300, 1.0f, 1.0f, 9), 100);
+	KT1_CHECK_EQ(Debris(rig.s, rig.c.criteria, rig.c.shake, {0, 0, 0}, 300, 1.0f, 1.0f, 10), 300);
+	const auto& piece = rig.P(CriteriaPool::Spark).slots[0];
+	KT1_CHECK(Near(piece.shape[2], -220) && Near(piece.shape[0], 2.4f) && Near(piece.color[0], 1.0f) &&
+		Near(piece.posBirth[1], 2));
+	KT1_CHECK(piece.color[1] >= 0.5f && piece.color[1] <= 0.7f);
+}

@@ -124,6 +124,7 @@ namespace Capture {
 		void CaptureRule::Stop() {
 			running = false;
 			holdStep = INT_MAX;
+			pointerHidden = false;
 		}
 
 		void CaptureRule::Start() {
@@ -158,6 +159,7 @@ namespace Capture {
 			abSystem = ModOption("kt1_capture_ab");
 			sequence = CaptureCore::Sequence(std::move(script), !abSystem.empty());
 			holdStep = sequence.HoldFrame();
+			pointerHidden = true;
 			running = true;
 			active = this;
 			LOG("[KT1CAPTURE] script %s: %d shot(s), ab=%s", name.c_str(), (int)sequence.Get().shots.size(), abSystem.empty() ? "none" : abSystem.c_str());

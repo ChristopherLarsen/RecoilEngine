@@ -192,6 +192,8 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 	EndAimedOrders(unit);
 }
 
+Table* trimmed = nullptr;   // the rule's table, from RegisterFrameWork
+
 // KT1 hot
 void RepeatTrims(Table& table, const SimContext& c) {
 	if (table.state.transfers.Ids().empty()) return;
@@ -266,7 +268,12 @@ void HashState(Table& table, Core::SimHost::StateHash& h) {
 
 } // namespace
 
+void RepeatTrimsStep(const SimContext& c) {
+	if (trimmed != nullptr) RepeatTrims(*trimmed, c);
+}
+
 void RegisterFrameWork(Table& table) {
+	trimmed = &table;
 	const auto* options = &CGameSetup::GetModOptions();
 	const auto water = options->find("air_idle_water");
 	if (water != options->end() && water->second == "0") table.config.air_idle_water = false;
@@ -279,7 +286,7 @@ void RegisterFrameWork(Table& table) {
 	Phases::Add(NAME, Phase::AfterUnits, Orders::PHASE_IDLE_WATER, EVENTS,
 		[&table](const SimContext& c) { TakeEvents(table, c); });
 	Phases::Add(NAME, Phase::FrameStart, Orders::PHASE_TRANSFER, 0,
-		[&table](const SimContext& c) { RepeatTrims(table, c); });
+		[&table](const SimContext& c) { if (!Orders::Internal::StepTaken()) RepeatTrims(table, c); });
 	SyncState::Add(NAME, "guards", [&table](Core::SimHost::StateHash& h) { HashState(table, h); });
 }
 

@@ -2,8 +2,8 @@
 // KT1 ORDERS: what OrderRules' native rows do to Orders' state (LUA-FREE S11, S14; OrdersInternal.h): the fire state,
 // the self-destruct countdown, the ferry route, the dive toggle, the reclaim record and the transport gates, as
 // ord_orders.lua has them. State is written whenever system Orders holds it; the engine only when Check::MayWrite.
-// Not carried over: the ferry order's acknowledgement mark (SendToUnsynced "order_ack", fx_strategic.lua), and the
-// no-blast mark on a removed marker (death_blast.lua; the marker has no death blast).
+// The ferry order's acknowledgement (SendToUnsynced "order_ack") is the display event OrderAck; no native listener draws
+// it yet. Not carried over: the no-blast mark on a removed marker (death_blast.lua; the marker has no death blast).
 
 #include <algorithm>
 #include <array>
@@ -13,9 +13,11 @@
 
 #include "OrdersInternal.h"
 #include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
+#include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRules.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -183,6 +185,8 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	route.ez = params[END_Z];
 	state->ferry[slot] = std::move(route);
 	state->ferryUnits.Insert(transport);
+	// UI-153 v6 R6: the order is carried out here, so the engine reports no UnitCommand
+	DisplayEvents::Send(CO::OrderAck{transport, CO::CUSTOM_FERRY, params[0], params[1], params[POINT_Z], team});
 	if (!Check::MayWrite()) return;
 	// the route for the order lines (hud_orderribbons.lua); drawing only
 	constexpr int ALLIED = LuaRulesParams::RULESPARAMLOS_ALLIED;

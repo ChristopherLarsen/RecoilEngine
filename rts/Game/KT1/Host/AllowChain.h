@@ -34,6 +34,8 @@
 //   UnitPreDamaged          unitID, projectileID, weaponDefID      newDamage, impulse (1)   damage
 //   AllowUnitTransportLoad  transporterID, cargoID, 0              allow                    (also ...Unload)
 // AllowUnitCreation: drop is compared only when both refuse. AllowWeaponTarget: priority only when both allow.
+// AllowWeaponTarget calls the replaced handler returns from without answering (a command AI's search, a weapon it does
+// not watch): the check validator says TargetNotAsked() during the call, and no native answer is reported for it.
 // Never asked (another gadget refused first, or the engine did not call Lua): the native answer counts as "unmatched",
 // not as a difference. The handler answered and no native answer has that key: a difference. Input differs (an earlier
 // gadget changed the damage or priority): unmatched. A call a live validator refused is not compared.
@@ -93,6 +95,10 @@ public:
 	static void AddTransportLoad(const char* system, int order, TransportFn fn);
 	static void AddTransportUnload(const char* system, int order, TransportFn fn);
 	static void Reset();   // game shutdown
+
+	// Called by a check-mode AllowWeaponTarget validator during its call: the Lua handler it replaces does not answer
+	// this one, so the native answer is not reported. A Lua answer given anyway is then a difference.
+	static void TargetNotAsked();
 
 	// KT1 hook: SimHost (CEventHandler). A Call lives across one call-in: check-mode answers the replaced Lua has not
 	// matched by its end are unmatched.

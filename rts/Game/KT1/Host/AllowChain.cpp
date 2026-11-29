@@ -3,6 +3,8 @@
 
 #include "AllowChain.h"
 
+#include <utility>
+
 #include "Check.h"
 #include "Fakes.h"
 #include "Game/KT1/Core/SimHost/Validators.h"
@@ -33,6 +35,8 @@ struct Chains {
 };
 
 Chains chains;
+
+bool targetNotAsked = false;   // set during the running check validator's call
 
 template<class Fn> void Add(Chain<Fn>& chain, const char* system, int order, Fn fn) {
 	chain.Add(order, system, {system, Check::InCheck(system), std::move(fn), Fakes::Sees(system)});
@@ -69,6 +73,7 @@ void AllowChain::AddPreDamage(const char* system, int order, DamageFn fn) { Add(
 void AllowChain::AddTransportLoad(const char* system, int order, TransportFn fn) { Add(chains.load, system, order, std::move(fn)); }
 void AllowChain::AddTransportUnload(const char* system, int order, TransportFn fn) { Add(chains.unload, system, order, std::move(fn)); }
 void AllowChain::Reset() { chains = Chains(); }
+void AllowChain::TargetNotAsked() { targetNotAsked = true; }
 
 AllowChain::Call::Call() : mark(Check::Mark()) {}
 AllowChain::Call::~Call() { Check::CloseScope(mark); }
@@ -138,7 +143,9 @@ bool AllowChain::AskWeaponTarget(unsigned attackerID, unsigned targetID, unsigne
 		}
 		const float incoming = (priority != nullptr) ? *priority : 0.0f;
 		float own = incoming;
+		const bool outer = std::exchange(targetNotAsked, false);   // a call inside a call keeps its own
 		const bool yes = item.value.fn(attackerID, targetID, weaponNum, weaponDefID, (priority != nullptr) ? &own : nullptr, faked);
+		if (std::exchange(targetNotAsked, outer)) continue;
 		Check::Value v = Answer(yes ? 1.0f : 0.0f);
 		v.v[1] = own;
 		v.count = (yes && priority != nullptr) ? Check::Value::BOTH : 1;

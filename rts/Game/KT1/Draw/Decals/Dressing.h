@@ -125,6 +125,7 @@ struct DressingState {
 	uint32_t created = 0, dropped = 0, wanted = 0;
 	uint32_t byType[static_cast<int>(DressingType::Count)] = {};
 	bool done = false;
+	bool missing = false;             // a kind has no texture: nothing was laid
 };
 
 struct DressingWorld {                // asked of the caller
@@ -139,6 +140,7 @@ struct DressingIn {
 	int32_t biome = 0;                // 1 meadow .. 5 ember, 6 lunar; 0: no dressing textures
 	float scale = 1.0f;               // the decal option
 	float alpha = 0.9f;
+	const std::vector<std::string>* known = nullptr;     // the engine's decal textures; nullptr: not asked
 };
 
 void SeedDressing(WichmannHill& rng, const DressingIn& in, const DressingWorld& world);
@@ -146,6 +148,10 @@ float NextUnit(WichmannHill& rng);                              // [0, 1)
 float CutoffElmos(const DressingConfig& c, float quantile);     // geometric interpolation between the rows
 float CutoffQuantile(float x, float z);                         // a hash of the position's cell
 int32_t DressingCount(const DressingConfig& c, const DressingWorld& world, float scale);
+// The rate rows of a game's drawing values (gamedata/render_values.lua SIZE_CLASSES, DECAL_RATE): one per size class
+// in the classes' order, with the class's own rate where `given` has one, else `fallback` (gfx_terrain_decals.lua
+// DecalRate: the nearest class, then its rate). No class: no row.
+std::vector<RateRow> RateRows(const std::vector<int>& classes, const std::vector<RateRow>& given, float fallback);
 void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& in, const DressingWorld& world,
 	DecalOutput& out);
 // hides the decals whose cut-off the camera zoom has reached and shows the others again

@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/TrackTrace.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/KT1Trace.h"
 #include "Lua/LuaHandle.h"
@@ -35,6 +36,7 @@
 namespace KT1::Orders {
 
 namespace CO = Core::Orders;
+using Track::Values;
 
 namespace {
 
@@ -60,7 +62,12 @@ struct Adapter {
 	bool active = false;             // call-ins are collected and the Lua calls answer
 	bool check = false;
 	bool walking = false;            // between TrackBegin and TrackEnd
-	std::unique_ptr<CO::State> state;    // from the first pass; the pass's own, not the turn's (Internal::State())
+	std::unique_ptr<CO::State> own;      // check and recording: the pass's own state, from the first pass
+	CO::State* state = nullptr;          // the pass's state: `own`, or on mode the family's (Internal::State())
+	bool native = false;                 // on mode: the pass gives its orders
+	bool ready = false;                  // on mode: run and probes are set from `values`
+	Values values;
+	std::vector<CO::UnitId> movers;      // on mode, reused
 	CO::TrackRun run;
 	float arrivalMu = 0, giveUpS = 0;    // the Lua's, as last seen
 	CO::ProbeParams probes;
@@ -79,6 +86,11 @@ float MapZ() { return static_cast<float>(mapDims.mapy * SQUARE_SIZE); }
 // ---- call-ins -------------------------------------------------------------------------------------------------------
 
 void Note(const CO::TrackEvent& event) {
+	if (track.native) {
+		// the turn adapter drops a dead unit's records; the pass's grids and the fresh list take the rest
+		if (event.kind != CO::TrackEventKind::Leave) CO::ApplyTrackEvent(*track.state, event);
+		return;
+	}
 	if (track.walking) {
 		track.held.push_back(event);
 		return;
@@ -144,21 +156,28 @@ TrackClient* client = nullptr;
 
 // ---- one pass -------------------------------------------------------------------------------------------------------
 
-CO::TrackInit MakeInit(lua_State* L) {
+CO::TrackInit MakeInit(const Values& v) {
 	CO::TrackInit init;
 	init.stepsPerSecond = Core::Rate::StepsPerSecond();
 	init.maxUnits = unitHandler.MaxUnits();
-	init.arrivalRadiusMu = luaL_checkfloat(L, ARG_ARRIVAL);
-	init.giveUpS = luaL_checkfloat(L, ARG_GIVE_UP);
-	init.schedule = lua_toboolean(L, ARG_SCHEDULE) != 0;
-	init.skipFarOrderFill = lua_toboolean(L, ARG_SKIP_FAR) != 0;
-	init.skipFarRefill = lua_toboolean(L, ARG_SKIP_REFILL) != 0;
-	init.fillBudget = lua_toboolean(L, ARG_BUDGET) != 0;
-	init.settings = {MapX(), MapZ(), lua_toboolean(L, ARG_DEFORM) != 0, lua_toboolean(L, ARG_ROUTE) != 0};
+	init.arrivalRadiusMu = v.arrivalMu;
+	init.giveUpS = v.giveUpS;
+	init.schedule = v.schedule;
+	init.skipFarOrderFill = v.skipFarOrderFill;
+	init.skipFarRefill = v.skipFarRefill;
+	init.fillBudget = v.fillBudget;
+	init.settings = {MapX(), MapZ(), v.terrainDeforms, v.routeFollow};
 	init.ids = {CMD_INSERT, CMD_REMOVE, CMD_MOVE, ALT_KEY};
 	for (const CO::DefFacts& def : Internal::Defs())
 		init.defFlags.push_back(def.flags);
+	init.values = CO::TrackValues(Internal::Config());
 	return init;
+}
+
+void AddStructures() {
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (!u->unitDef->canmove && !Fakes::Is(u)) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
+	}
 }
 
 // the pass keeps the first walk's values: a fixture switched during a run is not followed
@@ -173,15 +192,14 @@ void WarnOnNewTimes(lua_State* L) {
 
 // the first pass: the state from the init, then what happened before it and the structures already standing
 void SetUpState(const CO::TrackInput& in) {
-	track.state = std::make_unique<CO::State>();
+	track.own = std::make_unique<CO::State>();
+	track.state = track.own.get();
 	track.run.params.trig = {TrigCos, TrigSin, nullptr};
 	CO::ApplyTrackInit(in.init, *track.state, track.run);
 	track.state->defs = Internal::Defs();   // the probes read more of a def than the walk's init carries
 	for (const CO::TrackEvent& event : in.events)
 		CO::ApplyTrackEvent(*track.state, event);
-	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (!u->unitDef->canmove && !Fakes::Is(u)) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
-	}
+	AddStructures();
 	track.probes = CO::MakeProbeParams(Internal::Config(), MapX(), MapZ());
 	track.probes.trig = track.run.params.trig;
 }
@@ -200,6 +218,18 @@ void ReadFacts() {
 	}
 }
 
+// OrdersRule's Movers(): ground movers not carried whose current command is a move without the internal option
+void ReadMovers(std::vector<CO::UnitId>& out) {
+	out.clear();
+	std::vector<CO::OrderView> front;
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (!u->unitDef->canmove || u->unitDef->canfly || u->GetTransporter() != nullptr) continue;
+		Internal::ReadQueue(u->id, 1, front);
+		if (!front.empty() && front[0].kind == CO::CommandKind::Move && !front[0].internal) out.push_back(u->id);
+	}
+	std::sort(out.begin(), out.end());
+}
+
 // the check's rows, as ord_orders.lua answers them (RS.TrackGiven, RS.TrackEnd and ApplyRedirect)
 void Report(const CO::TrackOutput& out, const CO::TrackOrderIds& ids) {
 	const auto give = [](const char* column, int unit, int index, int field, float value) {
@@ -213,6 +243,8 @@ void Report(const CO::TrackOutput& out, const CO::TrackOrderIds& ids) {
 		give("stop_x", stop.unit, 0, 0, stop.x);
 		give("stop_z", stop.unit, 0, 0, stop.z);
 	}
+	for (const CO::Failure& failure : out.failed)
+		give("order_failed", failure.unit, 0, 0, static_cast<float>(failure.step));
 	// a unit's orders of one pass follow each other (a unit is visited once)
 	CO::UnitId last = CO::NO_UNIT;
 	int index = 0;
@@ -246,7 +278,7 @@ void FinishPass() {
 
 // ---- Lua ------------------------------------------------------------------------------------------------------------
 
-bool Caller(lua_State* L) { return track.active && CLuaHandle::GetHandleSynced(L); }
+bool Caller(lua_State* L) { return track.active && !track.native && CLuaHandle::GetHandleSynced(L); }
 
 int LBegin(lua_State* L) {
 	if (!Caller(L)) return 0;
@@ -262,10 +294,12 @@ int LBegin(lua_State* L) {
 	}
 	if (track.state == nullptr) {
 		track.in.hasInit = true;
-		track.in.init = MakeInit(L);
+		track.in.init = MakeInit(Track::ReadValues(L, ARG_ARRIVAL));
 		track.arrivalMu = track.in.init.arrivalRadiusMu;
 		track.giveUpS = track.in.init.giveUpS;
 		SetUpState(track.in);
+		// the waypoint step checked beside the Lua arrives where the Lua does (on mode: the take-over hands every value)
+		if (track.check) Internal::HandArrivalRadius(track.arrivalMu);
 	} else {
 		WarnOnNewTimes(L);
 	}
@@ -283,9 +317,52 @@ int LEnd(lua_State* L) {
 
 namespace Track {
 
-void Start(bool check, bool record) {
+Values ReadValues(lua_State* L, int first) {
+	Values v;
+	v.arrivalMu = luaL_checkfloat(L, first);
+	v.giveUpS = luaL_checkfloat(L, first + 1);
+	v.schedule = lua_toboolean(L, first + 2) != 0;          // DESIGN: Values' order
+	v.skipFarOrderFill = lua_toboolean(L, first + 3) != 0;  // DESIGN
+	v.skipFarRefill = lua_toboolean(L, first + 4) != 0;     // DESIGN
+	v.fillBudget = lua_toboolean(L, first + 5) != 0;        // DESIGN
+	v.routeFollow = lua_toboolean(L, first + 6) != 0;       // DESIGN
+	v.terrainDeforms = lua_toboolean(L, first + 7) != 0;    // DESIGN
+	return v;
+}
+
+void SetValues(const Values& values) {
+	track.values = values;
+	track.ready = false;
+}
+
+void TakeOver(CO::State& state) {
+	track.native = true;
+	track.state = &state;
+	AddStructures();
+}
+
+// TrackMoves on mode: the engine's movers, in ascending id (the list ord_orders.lua walks with the family off)
+void Run(const SimContext& context) {
+	if (!track.native) return;
+	if (!track.ready) {
+		track.run.params.trig = {TrigCos, TrigSin, nullptr};
+		CO::MakeTrackRun(MakeInit(track.values), track.run);
+		track.probes = CO::MakeProbeParams(Internal::Config(), MapX(), MapZ());
+		track.probes.trig = track.run.params.trig;
+		track.ready = true;
+	}
+	ReadMovers(track.movers);
+	track.in = CO::TrackInput{};
+	track.in.now = context.frame;
+	track.in.movers = track.movers;
+	ReadFacts();
+	EngineTrackPort live(*track.state, track.probes, track.facts, true);
+	CO::WalkTracking(*track.state, track.run.params, track.run.settings, context.frame, track.movers, live, track.out);
+}
+
+void Start(bool check, bool record, bool family) {
 	track = Adapter{};
-	if (!check && !record) return;
+	if (!check && !record && !family) return;
 	track.active = true;
 	track.check = check;
 	if (client == nullptr) client = new TrackClient();

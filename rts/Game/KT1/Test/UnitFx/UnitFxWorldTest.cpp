@@ -1,0 +1,241 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitFx Core tests: footfalls, trails, craters, burning plants, heavy hits, wreck scorches and the header's own
+// functions (LUA-FREE D03).
+
+#include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
+
+using namespace UnitFxTest;
+using KT1::FxDecals::MarkKind;
+
+namespace {
+
+BlastIn At(Fx::BlastClass cls, float x, float groundY, float above = 0.0f) {
+	BlastIn in;
+	in.cls = cls;
+	in.pos = {x, groundY + above, 0};
+	in.groundY = groundY;
+	return in;
+}
+
+} // namespace
+
+KT1_CASE("UFXW-FOOT", "dust in the biome's colour on the ground, a ring for large walkers, spray and silt in water") {
+	Rig rig(testCase, 30);
+	Env e = rig.Ask();
+	e.biome = "tundra";
+	Walkers w;
+	Footfall(rig.s, rig.At(10), e, w, 1, {10, 5, 10}, 5, Fx::SizeBucket::M, 2, 1);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 2u);
+	const auto& dust = rig.P(Pool::Smoke).slots[0];
+	KT1_CHECK(Coloured(dust, 0.86f, 0.9f, 0.95f) && Near(dust.posBirth[1], 6) && Near(dust.shape[0], 3));
+	Footfall(rig.s, rig.At(10), e, w, 2, {10, 5, 10}, 5, Fx::SizeBucket::L, 2, 1);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 2u + 6u);
+	KT1_CHECK(Near(rig.P(Pool::Smoke).slots[2].shape[0], 3 * 1.7f));
+	Footfall(rig.s, rig.At(10), e, w, 3, {10, -1, 10}, -20, Fx::SizeBucket::M, 2, 1);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 3u);
+	KT1_CHECK(Near(rig.P(Pool::Spark).slots[0].posBirth[1], 0));
+	Footfall(rig.s, rig.At(10), e, w, 4, {10, -30, 10}, -40, Fx::SizeBucket::M, 2, 1);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 10u);
+	KT1_CHECK(Coloured(rig.P(Pool::Smoke).slots[8], 0.5f, 0.46f, 0.38f));
+	KT1_CHECK_EQ(rig.counters.foot, 4u);
+}
+
+KT1_CASE("UFXW-FOOT-RULES", "six legs: every second contact; far contacts skip; the walker cap counts the last second") {
+	Rig rig(testCase, 30);
+	rig.config.walker_caps = {{0, 0}, {1, 1}};
+	Env e = rig.Ask();
+	Walkers w;
+	Footfall(rig.s, rig.At(0), e, w, 1, {0, 0, 0}, 0, Fx::SizeBucket::M, 6, 1);
+	KT1_CHECK_EQ(rig.counters.foot, 0u);
+	Footfall(rig.s, rig.At(0), e, w, 1, {0, 0, 0}, 0, Fx::SizeBucket::M, 6, 2);
+	KT1_CHECK_EQ(rig.counters.foot, 1u);
+	Footfall(rig.s, rig.At(0), e, w, 1, {5000, 0, 0}, 0, Fx::SizeBucket::M, 2, 2);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Far)], 1u);
+	CountWalkers(w, rig.At(15), &rig.counters);
+	KT1_CHECK_EQ(w.counted, 1);
+	Footfall(rig.s, rig.At(16), e, w, 2, {0, 0, 0}, 0, Fx::SizeBucket::M, 2, 2);
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cap)], 1u);
+	Footfall(rig.s, rig.At(16), e, w, 1, {0, 0, 0}, 0, Fx::SizeBucket::M, 2, 2);
+	KT1_CHECK_EQ(rig.counters.foot, 2u);
+	CountWalkers(w, rig.At(90), &rig.counters);
+	KT1_CHECK_EQ(w.counted, 0);
+}
+
+KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wrecks in the air and high fast aircraft trail") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Fx::ShotSample> pieces(3);
+	for (auto& p : pieces) p.piece = 1, p.seen = 1, p.pos = {0, 50, 0};
+	pieces[2].piece = 0;
+	const std::vector<int32_t> ids{2, 3, 4};
+	for (int32_t step = 0; step < 8; step++) EmitPieceTrails(rig.s, rig.At(step), e, pieces, ids);
+	KT1_CHECK_EQ(rig.counters.pieceTrail, 8u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 8u);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 2u);     // id 2 on steps 2 and 6; id 3 never
+	std::vector<Fx::FeatureFxSample> wrecks(2);
+	wrecks[0].pos = {0, 20, 0};
+	wrecks[1].pos = {0, 3, 0};
+	EmitWreckTrails(rig.s, rig.At(3), e, wrecks);
+	EmitWreckTrails(rig.s, rig.At(4), e, wrecks);
+	KT1_CHECK_EQ(rig.counters.wreckTrail, 1u);
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 200;
+	air[0].sample.vel = {3, 0, 0};
+	air[1].sample.vel = {1, 0, 0};     // 30 elmos/s: too slow
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 1u);
+	const auto& p = rig.P(Pool::Smoke).slots[rig.Added(Pool::Smoke) - 1];
+	KT1_CHECK(Near(p.posBirth[0], 100 - 6, 0.01f) && Coloured(p, 0.92f, 0.94f, 0.96f));
+}
+
+KT1_CASE("UFXW-PIECE-PLACE", "a piece's smoke starts where the step began: the sample's place less one step of flight") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Fx::ShotSample> pieces(1);
+	pieces[0].piece = 1, pieces[0].seen = 1, pieces[0].pos = {40, 50, 0}, pieces[0].vel = {40, 0, 0};
+	const std::vector<int32_t> ids{3};
+	EmitPieceTrails(rig.s, rig.At(0), e, pieces, ids);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	const auto& smoke = rig.P(Pool::Smoke).slots[0];
+	KT1_CHECK(smoke.posBirth[0] < 20.0f);     // about the start (0), well short of the end (40)
+}
+
+KT1_RATE_CASE("UFXW-CRATER", "a crater on dry ground under the cap, marks gone from the oldest end when their time is up") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.scene.groundY = 20;
+	const Env e = rig.Ask();
+	DecalOut out;
+	OnBlast(rig.s, rig.At(5), e, At(Fx::BlastClass::Artillery, 100, 20), {}, out);
+	KT1_CHECK_EQ(out.wanted.size(), size_t(1));
+	const auto& r = out.wanted[0].request;
+	KT1_CHECK(r.kind == MarkKind::Crater && r.normalMap == 1 && Near(r.halfX, 34) && Near(r.alphaFalloff, 1.0f / 120, 1e-6f));
+	KT1_CHECK(std::string(r.texture) == "fx_crater_meadow_1" || std::string(r.texture) == "fx_crater_meadow_2");
+	OnBlast(rig.s, rig.At(5), e, At(Fx::BlastClass::Artillery, 100, -5), {}, out);
+	OnBlast(rig.s, rig.At(5), e, At(Fx::BlastClass::Artillery, 100, 20, 25), {}, out);
+	OnBlast(rig.s, rig.At(5), e, At(Fx::BlastClass::TankShell, 100, 20), {}, out);
+	KT1_CHECK_EQ(out.wanted.size(), size_t(1));
+	KT1_CHECK_EQ(rig.counters.craterWater, 1u);
+	KT1_CHECK_EQ(rig.counters.craterAir, 1u);
+	rig.s.craters[0].decal = 11;
+	const int32_t end = 5 + KT1::Core::Rate::Steps(120.0f);
+	ExpireCraters(rig.s, rig.At(end - 1), out);
+	KT1_CHECK_EQ(rig.s.craters.size(), size_t(1));
+	ExpireCraters(rig.s, rig.At(end), out);
+	KT1_CHECK(rig.s.craters.empty());
+	KT1_CHECK(out.removed.size() == 1 && out.removed[0] == 11);
+}
+
+KT1_CASE("UFXW-CRATER-CAP", "over the cap the oldest mark goes; a death leaves none while the criteria effects mark it") {
+	Rig rig(testCase, 30);
+	rig.config.crater_caps = {{0, 0}, {1, 2}};
+	rig.scene.groundY = 20;
+	Env e = rig.Ask();
+	DecalOut out;
+	for (int i = 0; i < 3; i++) {
+		OnBlast(rig.s, rig.At(i), e, At(Fx::BlastClass::Artillery, 100.0f * i, 20), {}, out);
+		rig.s.craters.back().decal = 20 + i;
+	}
+	KT1_CHECK_EQ(rig.s.craters.size(), size_t(2));
+	KT1_CHECK(out.removed.size() == 1 && out.removed[0] == 20);
+	KT1_CHECK_EQ(out.wanted.back().ring, 1);
+	e.criteriaDeaths = true;
+	OnBlast(rig.s, rig.At(9), e, At(Fx::BlastClass::BuildingDeath, 0, 20), {}, out);
+	KT1_CHECK_EQ(rig.counters.craters, 3u);
+}
+
+KT1_RATE_CASE("UFXW-TREES", "a blast lights each plant once; it burns, leaves a ring and smoulders ten seconds") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	const Env e = rig.Ask();
+	DecalOut out;
+	const std::vector<BurnCandidate> plants{{5, 3, {10, 0, 10}, 40}, {6, 0, {20, 0, 10}, 40}};
+	OnBlast(rig.s, rig.At(0), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	OnBlast(rig.s, rig.At(1), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 1u);
+	const int32_t burn = StepOfTime(rig.s.burning[0].burn);
+	KT1_CHECK(burn >= KT1::Core::Rate::Steps(8.0f) - 1 && burn <= KT1::Core::Rate::Steps(15.0f));
+	EmitTrees(rig.s, rig.At(0), e, out);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 3u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 3u);
+	const auto& flame = rig.P(Pool::Glow).slots[0];
+	KT1_CHECK(flame.posBirth[1] >= 40 * 0.55f && flame.posBirth[1] <= 40 * 0.95f && Coloured(flame, 1.0f, 0.55f, 0.15f));
+	KT1_CHECK(Near(std::hypot(flame.posBirth[0] - 10, flame.posBirth[2] - 10), 8 * 0.6f, 0.01f));
+	for (int32_t step = 1; step <= burn; step++) EmitTrees(rig.s, rig.At(step), e, out);
+	KT1_CHECK_EQ(out.wanted.size(), size_t(1));
+	KT1_CHECK(Near(out.wanted[0].request.halfX, 8 * 2.2f) && Near(out.wanted[0].request.alpha, 0.85f));
+	const uint32_t flames = rig.Added(Pool::Glow);
+	const int32_t ends = burn + KT1::Core::Rate::Steps(10.0f);
+	for (int32_t step = burn + 1; step <= ends; step++) EmitTrees(rig.s, rig.At(step), e, out);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), flames);
+	KT1_CHECK(rig.s.burning.empty());
+	OnBlast(rig.s, rig.At(ends), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 1u);
+	FeatureGone(rig.s, 5);
+	OnBlast(rig.s, rig.At(ends + 1), e, At(Fx::BlastClass::TankShell, 0, -1), plants, out);
+	KT1_CHECK_EQ(rig.counters.treesLit, 2u);
+}
+
+KT1_CASE("UFXW-HEAVY", "a charged hit: flash, ring of 28 and a scorch; an XL beam: an end light and a tinted burn") {
+	Rig rig(testCase, 30);
+	rig.scene.groundY = 20;
+	const Env e = rig.Ask();
+	Fx::WeaponFx weapon;
+	weapon.flags = Fx::WeaponFlag::Charged;
+	weapon.tier = Fx::Tier::M;
+	BlastIn in = At(Fx::BlastClass::SmallArms, 100, 20, 2);
+	in.weapon = &weapon;
+	DecalOut out;
+	OnBlast(rig.s, rig.At(0), e, in, {}, out);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 29u);
+	KT1_CHECK(Near(rig.P(Pool::Glow).slots[0].shape[0], 40 * 1.4f) && Coloured(rig.P(Pool::Glow).slots[0], 0.5f, 0.83f, 1.0f));
+	KT1_CHECK(out.wanted.size() == 1 && Near(out.wanted[0].request.halfX, 34 * 1.4f));
+	weapon.flags = Fx::WeaponFlag::XlBeam;
+	OnBlast(rig.s, rig.At(0), e, in, {}, out);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 30u);
+	KT1_CHECK(out.wanted.size() == 2 && Near(out.wanted[1].request.halfX, 30));
+	KT1_CHECK(Near(out.wanted[1].request.tint[0], 0.5f * 0.6f + 0.4f) && Near(out.wanted[1].request.tint[3], 0.5f));
+}
+
+KT1_CASE("UFXW-WRECK", "a new unit wreck is scorched unless the criteria effects mark the death") {
+	Rig rig(testCase, 30);
+	Env e = rig.Ask();
+	DecalOut out;
+	OnUnitWreck(rig.s, rig.At(0), e, {1, 0, 1}, 20, out);
+	KT1_CHECK(out.wanted.size() == 1 && Near(out.wanted[0].request.halfX, 20 * 0.8f * 2.2f));
+	e.criteriaDeaths = true;
+	OnUnitWreck(rig.s, rig.At(0), e, {1, 0, 1}, 20, out);
+	KT1_CHECK_EQ(out.wanted.size(), size_t(1));
+	KT1_CHECK_EQ(rig.counters.unitWrecks, 2u);
+}
+
+KT1_CASE("UFXW-HEADER", "the header's functions emit with every switch open, and ask nothing of the caller") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(1, 20)};
+	PollDamage(rig.s, rig.At(0), Views(units));
+	EmitDamage(rig.s, rig.At(0));
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::SpriteFire), 1u);
+	std::vector<MarkAsk> marks;
+	std::vector<int32_t> craters;
+	Frame f = rig.At(0);
+	f.fullView = true;
+	OnBlast(rig.s, f, At(Fx::BlastClass::Artillery, 10, 20), {}, marks, craters);
+	KT1_CHECK(craters.size() == 1 && marks.empty());
+	const float rgb[3] = {0.1f, 0.2f, 0.3f};
+	Footfall(rig.s, f, {0, 1, 0}, 1, Fx::SizeBucket::S, 2, 1, rgb);
+	KT1_CHECK(Coloured(rig.P(Pool::Smoke).slots[1], 0.1f, 0.2f, 0.3f));
+}
+
+KT1_CASE("UFXW-REPEAT", "the same scene emits the same particles twice") {
+	Rig a(testCase, 30), b(testCase, 30);
+	for (Rig* rig : {&a, &b}) {
+		std::vector<Seen> units{Seen(1, 20), Seen(2, 50)};
+		const Env e = rig->Ask();
+		for (Seen& u : units) rig->scene.units[u.view.unit] = Now(u);
+		PollDamage(rig->s, rig->At(0), e, Views(units));
+		for (int32_t step = 0; step < 60; step++) EmitDamage(rig->s, rig->At(step), e);
+	}
+	KT1_CHECK_EQ(a.Total(), b.Total());
+	for (int i = 0; i < int(Pool::Count); i++)
+		for (int k = 0; k < a.s.pools[i].used; k++)
+			KT1_CHECK_EQ(a.s.pools[i].slots[k].posBirth[0], b.s.pools[i].slots[k].posBirth[0]);
+}

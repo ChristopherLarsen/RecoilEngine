@@ -15,6 +15,12 @@ namespace KT1PlainShadow {
 	// the unit draw mask is tested before the Lua material bins (opaque, alpha, shadow), as for features; off: stock order
 	// (Spring.KT1.Draw.SetUnitMaskBeforeMaterial; default off, reset at game start)
 	inline bool maskFirst = false;
+	// a unit whose draw mask is 0 stops before the Lua material bins, and a partial mask keeps the stock order: what a
+	// unit handed to Lua draw while masked came to (KT1 system UnitMaterial; default off, off at game start)
+	inline bool hiddenFirst = false;
+	inline bool StopsBeforeMaterial(uint8_t mask, uint8_t passMask) {
+		return (maskFirst && (mask & passMask) != passMask) || (hiddenFirst && mask == 0);
+	}
 	inline bool Is(int defID) { return defID >= 0 && defID < static_cast<int>(defs.size()) && defs[defID] != 0; }
 	inline void Set(int defID, bool v) {
 		if (defID < 0) return;

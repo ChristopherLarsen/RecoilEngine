@@ -1,18 +1,262 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 engine-free
-// KT1 FxBuild: the beams and welds. Stub (LUA-FREE H01): step D15 writes the bodies.
+// KT1 FxBuild: the beams, welding arcs, sparks and construction bands (LUA-FREE D15; gfx_build_fx.lua Draw and the drawn
+// half of gamedata/fx_build_logic.lua). The work itself (who builds what, within reach) comes from the sim's samples.
 
-#include "Game/KT1/Draw/FxBuild/BuildBeams.h"
+#include "Game/KT1/Draw/FxBuild/BuildBeamsLogic.h"
+
+#include <algorithm>
+#include <cmath>
 
 namespace KT1::FxBuild {
+namespace {
 
-BeamLook LookOfBeam(const BeamsConfig&, Core::Fx::BuildWork, bool, Core::Fx::Faction) { return {}; }
-bool Welds(Core::Fx::BuildWork) { return false; }
-Vec3 SurfaceEnd(const BeamsConfig&, const Vec3&, const Vec3&, float) { return {}; }
-void BandOf(float, float, float& bandY, float& left) { bandY = 0.0f; left = 0.0f; }
-Vec3 WeldPoint(const BeamsConfig&, const Core::Fx::BuildSample&, KT1::FxDraw::Random&) { return {}; }
-Vec3 SparkAt(const BeamsConfig&, const Spark&, float) { return {}; }
-void InitBeamsState(BeamsState&, const BeamsConfig&) {}
-void StepBeams(BeamsState&, const BeamsConfig&, std::span<const BuilderIn>, bool, float) {}
+namespace Shape = BeamShape;
+using KT1::FxDraw::Random;
+using KT1::FxDraw::Rgba;
+using Core::Fx::BuildSample;
+using Core::Fx::BuildWork;
+
+float RadiusOf(const BuildSample& w) { return w.targetRadius > 0.0f ? w.targetRadius : Shape::TARGET_RADIUS; }
+
+Rgba Colour(const float (&rgb)[3], float alpha) { return {rgb[0], rgb[1], rgb[2], alpha}; }   // DESIGN: red, green, blue
+
+// a straight line of light: no flow, no orbs, the plain form
+void Line(BeamsState& s, const Vec3& from, const Vec3& to, float width, const Rgba& colour) {
+	KT1::FxDraw::AddBeam(s.beams, from, to, width, colour, 0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+// indices of the wanted items, nearest first (equal distances keep their order), at most `most`
+template<class T, class Want> void Nearest(std::vector<int32_t>& order, std::span<const T> items, int32_t most, Want want) {
+	order.clear();
+	for (int32_t i = 0; i < static_cast<int32_t>(items.size()); i++)
+		if (want(items[i])) order.push_back(i);
+	std::sort(order.begin(), order.end(), [&items](int32_t a, int32_t b) {
+		return items[a].dist != items[b].dist ? items[a].dist < items[b].dist : a < b;
+	});
+	if (static_cast<int32_t>(order.size()) > most) order.resize(std::max(most, 0));
+}
+
+void ThrowSparks(BeamsState& s, const WeldLook& weld, const Vec3& at, float now) {
+	for (int i = 0; i < weld.sparks && weld.max_sparks > 0; i++) {
+		const float angle = s.random.Unit() * Shape::SPARK_TURN;
+		const float speed = weld.spark_speed * (Shape::SPARK_SPEED_FLOOR + Shape::SPARK_SPEED_SPAN * s.random.Unit());
+		const float up = speed * (Shape::SPARK_UP_FLOOR + Shape::SPARK_UP_SPAN * s.random.Unit());
+		if (static_cast<int>(s.sparks.size()) >= weld.max_sparks) s.sparks.erase(s.sparks.begin());   // the oldest gives way
+		s.sparks.push_back({at, {std::cos(angle) * speed, up, std::sin(angle) * speed}, now});
+	}
+}
+
+// the target the builder's zap is on; without a memory every zap counts as on the same target
+bool SameTarget(const BeamsMemory* memory, int32_t builder, int32_t target) {
+	if (memory == nullptr) return true;
+	for (const ZapTarget& t : memory->targets)
+		if (t.builder == builder) return t.target == target;
+	return false;
+}
+
+void Remember(BeamsMemory* memory, int32_t builder, int32_t target) {
+	if (memory == nullptr) return;
+	for (ZapTarget& t : memory->targets)
+		if (t.builder == builder) {
+			t.target = target;
+			return;
+		}
+	memory->targets.push_back({builder, target});
+}
+
+// the welding arc: the builder's zap while it lives on this target, else a new one with its sparks
+void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* memory, float now) {
+	const BuildSample& w = *b.work;
+	auto zap = std::find_if(s.zaps.begin(), s.zaps.end(), [&b](const Zap& z) { return z.builder == b.builder; });
+	const bool live = zap != s.zaps.end() && now >= zap->born && now - zap->born < c.weld.life
+		&& SameTarget(memory, b.builder, w.target);
+	if (!live) {
+		s.random.SeedFrom(static_cast<uint32_t>(b.builder), static_cast<uint32_t>(w.target),
+			static_cast<uint32_t>(now * 1000.0f));   // DESIGN: a zap's numbers are of its builder, target and millisecond
+		const Zap fresh{w.source, WeldPoint(c, w, s.random), now, b.builder};
+		if (zap == s.zaps.end()) {
+			s.zaps.push_back(fresh);
+			zap = s.zaps.end() - 1;
+		} else {
+			*zap = fresh;
+		}
+		Remember(memory, b.builder, w.target);
+		ThrowSparks(s, c.weld, fresh.to, now);
+		s.stats.welds++;
+	}
+	const float k = 1.0f - (now - zap->born) / c.weld.life;     // a slight fade through the zap
+	Line(s, w.source, zap->to, c.weld.glow,
+		Colour(c.weld.rgb, c.weld.glow_alpha * (Shape::ZAP_FADE_FLOOR + Shape::ZAP_FADE_SPAN * k)));
+	Line(s, w.source, zap->to, c.weld.core, Colour(c.weld.rgb, c.weld.core_alpha));
+	s.stats.beams++;
+}
+
+void Stream(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, bool limiting) {
+	const BuildSample& w = *b.work;
+	const BeamLook look = LookOfBeam(c, w.kind, limiting, b.faction);
+	if (!look.on) return;
+	const float phase = static_cast<float>(b.builder % Shape::PHASE_STEPS) / static_cast<float>(Shape::PHASE_STEPS);
+	KT1::FxDraw::AddBeam(s.beams, w.source, SurfaceEnd(c, w.source, w.targetMid, RadiusOf(w)), look.width,
+		{look.colour.r, look.colour.g, look.colour.b, c.beam_alpha}, look.flow, look.orbs ? 1.0f : 0.0f, phase,
+		static_cast<float>(look.form.id));
+	s.stats.beams++;
+	if (look.orbs) s.stats.orbs++;
+}
+
+// a zap past its life is never drawn again: forgotten
+void ForgetZaps(BeamsState& s, const BeamsConfig& c, BeamsMemory* memory, float now) {
+	std::erase_if(s.zaps, [&](const Zap& z) { return now - z.born >= c.weld.life; });
+	if (memory == nullptr) return;
+	std::erase_if(memory->targets, [&s](const ZapTarget& t) {
+		return std::none_of(s.zaps.begin(), s.zaps.end(), [&t](const Zap& z) { return z.builder == t.builder; });
+	});
+}
+
+// the sparks: short streaks along their fall
+void DrawSparks(BeamsState& s, const BeamsConfig& c, float now) {
+	const WeldLook& weld = c.weld;
+	std::erase_if(s.sparks, [&](const Spark& k) { return now - k.born >= weld.spark_life; });
+	for (const Spark& spark : s.sparks) {
+		const float t = now - spark.born;
+		if (t < 0.0f) continue;
+		Line(s, SparkAt(c, spark, std::max(0.0f, t - weld.spark_trail)), SparkAt(c, spark, t), weld.spark_width,
+			Colour(weld.spark_rgb, 1.0f - Shape::SPARK_FADE * t / weld.spark_life));
+		s.stats.sparks++;
+	}
+}
+
+} // namespace
+
+BeamLook LookOfBeam(const BeamsConfig& c, BuildWork kind, bool limiting, Core::Fx::Faction faction) {
+	const int32_t k = static_cast<int32_t>(kind);
+	if (k < 0 || k >= BEAM_KINDS) return {};
+	int32_t f = static_cast<int32_t>(faction);
+	if (f < 0 || f >= static_cast<int32_t>(Core::Fx::Faction::Count)) f = 0;     // an unknown race builds the Human way
+	const BeamStyle& style = c.styles[k];
+	BeamLook look;
+	look.on = true;
+	look.colour = {style.rgb[0], style.rgb[1], style.rgb[2]};   // DESIGN: red, green, blue
+	look.orbColour = {style.orb[0], style.orb[1], style.orb[2]};   // DESIGN: red, green, blue
+	look.flow = style.flow;
+	look.form = c.forms[f];
+	look.width = style.width * look.form.width;
+	look.orbs = style.orbs && !limiting;
+	return look;
+}
+
+bool Welds(BuildWork kind) { return kind == BuildWork::Build || kind == BuildWork::Repair; }
+
+Vec3 SurfaceEnd(const BeamsConfig& c, const Vec3& source, const Vec3& target, float targetRadius) {
+	const float dx = target.x - source.x, dy = target.y - source.y, dz = target.z - source.z;
+	const float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+	if (len < Shape::SHORT_BEAM) return target;
+	const float back = std::min(c.surface_share * targetRadius, len * Shape::BACK_SHARE_MAX);
+	const float k = back / len;
+	return {target.x - dx * k, target.y - dy * k, target.z - dz * k};
+}
+
+void BandOf(float progress, float height, float& bandY, float& left) {
+	const float p = std::clamp(progress, 0.0f, 1.0f);
+	bandY = p * height;
+	left = 1.0f - p;
+}
+
+// a random sampled piece of the part built so far, strayed a little; without pieces a point in the built part of the body
+Vec3 WeldPoint(const BeamsConfig& c, const BuildSample& work, Random& random) {
+	const float base = work.targetBase;
+	const float top = base + std::max(c.weld.built_floor, work.targetBuild) * work.targetHeight + c.weld.over;
+	const int32_t points = std::min<int32_t>(work.points, Core::Fx::BUILD_POINTS);
+	const Vec3* fit[Core::Fx::BUILD_POINTS] = {};
+	const Vec3* low = nullptr;
+	int32_t n = 0;
+	for (int32_t i = 0; i < points; i++) {
+		const Vec3& p = work.targetPieces[i];
+		if (p.y <= top) fit[n++] = &p;
+		if (low == nullptr || p.y < low->y) low = &p;
+	}
+	const float reach = c.weld.jitter * RadiusOf(work);
+	const auto stray = [&random, reach]() { return random.Signed() * reach; };
+	const Vec3* p = low;
+	if (n >= 2) p = fit[static_cast<int32_t>(random.Unit() * static_cast<float>(n)) % n];   // DESIGN: a choice needs two
+	else if (n == 1) p = fit[0];
+	Vec3 out;
+	if (p == nullptr) {
+		out.x = work.targetMid.x + stray();
+		out.y = std::min(top, base + random.Unit() * (top - base));
+		out.z = work.targetMid.z + stray();
+		return out;
+	}
+	out.x = p->x + stray();
+	out.y = std::min(top, p->y + stray() * Shape::WELD_Y_JITTER);
+	out.z = p->z + stray();
+	return out;
+}
+
+Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age) {
+	const float fall = 0.5f * c.weld.gravity * age * age;   // DESIGN: half g t squared
+	return {spark.pos.x + spark.vel.x * age, spark.pos.y + spark.vel.y * age - fall, spark.pos.z + spark.vel.z * age};
+}
+
+void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
+	const int32_t sparks = std::max(c.weld.max_sparks, 0);
+	// two ribbons a weld, a band round each framed unit, one a spark
+	KT1::FxDraw::InitBeams(s.beams, 2 * c.max_beams + Shape::BAND_EDGES * c.max_frames + sparks);   // DESIGN: halo and core
+	s.zaps.clear();
+	s.sparks.clear();
+	s.order.clear();
+	s.zaps.reserve(static_cast<size_t>(std::max(c.max_beams, 0)));
+	s.sparks.reserve(static_cast<size_t>(sparks));
+	s.random.Seed(1);
+	s.stats = {};
+}
+
+void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> builders, const BeamsEnv& env, float now) {
+	s.beams.items.clear();
+	if (env.stream != nullptr) env.stream->clear();
+	Nearest(s.order, builders, c.max_beams, [](const BuilderIn& b) { return b.visible && b.work != nullptr; });
+	for (const int32_t i : s.order) {
+		const BuilderIn& b = builders[i];
+		const BuildSample& w = *b.work;
+		const bool reclaim = w.kind == BuildWork::Reclaim;
+		if (reclaim && env.memory != nullptr) env.memory->reclaim++;
+		if (reclaim && env.stream != nullptr)
+			env.stream->push_back({b.builder, w.source, w.targetMid, RadiusOf(w), w.builderMoving != 0});
+		else if (Welds(w.kind) && w.targetIsFeature == 0)
+			Weld(s, c, b, env.memory, now);
+		else
+			Stream(s, c, b, env.limiting);
+	}
+	ForgetZaps(s, c, env.memory, now);
+	DrawSparks(s, c, now);
+}
+
+void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> builders, bool limiting, float now) {
+	BeamsEnv env;
+	env.limiting = limiting;
+	StepBeams(s, c, builders, env, now);
+}
+
+void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> frames, std::vector<int32_t>& drawn) {
+	drawn.clear();
+	Nearest(s.order, frames, c.max_frames, [](const FrameIn&) { return true; });
+	const Rgba colour = Colour(c.styles[static_cast<int>(BuildWork::Build)].rgb, c.band_alpha);
+	for (const int32_t i : s.order) {
+		const FrameIn& f = frames[i];
+		float bandY = 0.0f, left = 0.0f;
+		BandOf(f.progress, f.height, bandY, left);
+		const float hx = static_cast<float>(f.xsize > 0 ? f.xsize : Shape::DEFAULT_SQUARES) * Shape::ELMOS_PER_HALF_SQUARE;
+		const float hz = static_cast<float>(f.zsize > 0 ? f.zsize : Shape::DEFAULT_SQUARES) * Shape::ELMOS_PER_HALF_SQUARE;
+		const float y = f.pos.y + bandY;
+		const Vec3 a{f.pos.x - hx, y, f.pos.z - hz}, b{f.pos.x + hx, y, f.pos.z - hz};
+		const Vec3 d{f.pos.x - hx, y, f.pos.z + hz}, e{f.pos.x + hx, y, f.pos.z + hz};
+		Line(s, a, b, c.band_width, colour);
+		Line(s, b, e, c.band_width, colour);
+		Line(s, e, d, c.band_width, colour);
+		Line(s, d, a, c.band_width, colour);
+		s.stats.bands++;
+		drawn.push_back(f.unit);
+	}
+}
 
 } // namespace KT1::FxBuild

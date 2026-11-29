@@ -15,12 +15,23 @@ namespace KT1::Data {
 Source ParseSource(std::string_view option) {
 	std::string v(option);
 	std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	if (v.empty() || v == "default") return Source::Default;
 	if (v == "1" || v == "true") return Source::Json;
 	return v == "check" ? Source::Check : Source::Lua;
 }
 
 const char* SourceName(Source source) {
-	return source == Source::Json ? "1" : (source == Source::Check ? "check" : "0");
+	switch (source) {
+		case Source::Default: return "default";
+		case Source::Json: return "1";
+		case Source::Check: return "check";
+		case Source::Lua: break;
+	}
+	return "0";
+}
+
+bool ReadsJson(Source source, bool hasJson, bool hasBaseJson, bool hasLua) {
+	return hasJson && (!hasLua || source == Source::Json || (source == Source::Default && hasBaseJson));
 }
 
 void Values::Add(const std::string& key, bool value) { all.emplace_back(key, value ? "true" : "false"); }

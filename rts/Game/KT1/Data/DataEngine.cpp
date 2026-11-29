@@ -15,6 +15,7 @@
 #include "Game/UnsyncedActionExecutor.h"
 #include "Game/UnsyncedGameCommands.h"
 #include "Lua/LuaParser.h"
+#include "Lua/LuaSyncedRead.h"
 #include "Lua/LuaUtils.h"
 #include "System/EventHandler.h"
 #include "System/FileSystem/FileHandler.h"
@@ -36,11 +37,11 @@ bool Apply(Rule& rule, const std::string& text) {
 	const Report report = rule.ReadConfig(text, GameStrictness());
 	Log(rule.Key(), report);
 	if (!report.accepted) {
-		LOG_L(L_WARNING, "[KT1] %s: %s not applied; the running values stay", rule.Info().name, PathFor(rule.Key()).c_str());
+		LOG_L(L_WARNING, "[KT1] %s: %s not applied; the running values stay", rule.Info().name, PathOf(rule.Key()).c_str());
 		return false;
 	}
 	rule.ConfigReloaded();
-	LOG("[KT1] %s: %s reloaded", rule.Info().name, PathFor(rule.Key()).c_str());
+	LOG("[KT1] %s: %s reloaded", rule.Info().name, PathOf(rule.Key()).c_str());
 	return true;
 }
 
@@ -60,7 +61,7 @@ void Command(const std::string& args) {
 	}
 	std::string text;
 	if (!ReadText(rule->Key(), text)) {
-		LOG_L(L_WARNING, "[KT1] reload: no %s in the game archive", PathFor(rule->Key()).c_str());
+		LOG_L(L_WARNING, "[KT1] reload: no %s in the game archive", PathOf(rule->Key()).c_str());
 		return;
 	}
 	Watched().Seen(rule->Key(), text);
@@ -99,18 +100,6 @@ private:
 	PollClock clock;
 };
 
-// Spring.GetModOptions() inside a rule's gamedata/kt1/<key>.lua: the game's mod options, as the gadgets see them, so
-// gamedata/data_source.lua picks the same data set (data=design) for both paths (S21 flip review 2026-11-29)
-int ModOptions(lua_State* L) {
-	lua_newtable(L);
-	for (const auto& [key, value] : CGameSetup::GetModOptions()) {   // fills a table: no result depends on the order
-		lua_pushlstring(L, key.data(), key.size());
-		lua_pushlstring(L, value.data(), value.size());
-		lua_rawset(L, -3);
-	}
-	return 1;
-}
-
 std::string LuaPathFor(const std::string& system) { return "gamedata/kt1/" + system + ".lua"; }
 
 bool HasLua(const std::string& system) { return CFileHandler::FileExists(LuaPathFor(system), SPRING_VFS_MOD_BASE); }
@@ -119,9 +108,7 @@ bool HasLua(const std::string& system) { return CFileHandler::FileExists(LuaPath
 bool ReadLua(Rule& rule, std::string& error) {
 	// setup {true}: the parser needs its own Lua state
 	LuaParser parser(LuaPathFor(rule.Key()), SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {rule.Info().synced}, {true});
-	parser.GetTable("Spring");
-	parser.AddFunc("GetModOptions", ModOptions);
-	parser.EndTable();
+	AddModOptions(parser);
 	const bool ok = parser.Execute();
 	rule.LoadConfig(parser.GetRoot());   // an invalid root reads every field as its default
 	if (!ok) error = parser.GetErrorLog();
@@ -137,7 +124,7 @@ void LoadJson(Rule& rule, const char* modeName) {
 	Log(rule.Key(), report);
 	const char* note = !found ? " (none: defaults)" : (report.accepted ? "" : " (rejected: defaults)");
 	LOG("[KT1] %s v%d %s, config %s%s%s%s mode=%s", rule.Info().name, rule.Info().version,
-	    rule.Info().synced ? "synced" : "unsynced", PathFor(rule.Key()).c_str(), note,
+	    rule.Info().synced ? "synced" : "unsynced", PathOf(rule.Key()).c_str(), note,
 	    rule.Family().empty() ? "" : " family=", rule.Family().c_str(), modeName);
 }
 
@@ -152,17 +139,32 @@ Strictness GameStrictness() {
 	return CFileHandler::FileExists(PathFor("dev_data"), SPRING_VFS_MOD) ? Strictness::Dev : Strictness::Release;
 }
 
+void AddModOptions(LuaParser& parser) {
+	parser.GetTable("Spring");
+	parser.AddFunc("GetModOptions", LuaSyncedRead::GetModOptions);   // as the engine's modrules parser has it
+	parser.EndTable();
+}
+
+std::string PathOf(const std::string& system) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto data = options.find("data");
+	const std::string set = data == options.end() ? std::string() : SetName(data->second);
+	return PathInSet(system, set, [](const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_MOD); });
+}
+
 bool ReadText(const std::string& system, std::string& text) {
-	CFileHandler file(PathFor(system), SPRING_VFS_MOD);
+	CFileHandler file(PathOf(system), SPRING_VFS_MOD);
 	if (!file.FileExists()) return false;
 	text.clear();
 	return file.LoadStringData(text);
 }
 
 void Log(const std::string& system, const Report& report) {
+	if (report.issues.empty()) return;
+	const std::string path = PathOf(system);
 	for (const Issue& issue : report.issues) {
-		if (issue.error) LOG_L(L_ERROR, "[KT1] %s", Line(system, issue).c_str());
-		else LOG_L(L_WARNING, "[KT1] %s", Line(system, issue).c_str());
+		if (issue.error) LOG_L(L_ERROR, "[KT1] %s", Line(path, issue).c_str());
+		else LOG_L(L_WARNING, "[KT1] %s", Line(path, issue).c_str());
 	}
 }
 
@@ -171,7 +173,8 @@ void LoadRule(Rule& rule, Source source, const char* modeName) {
 	// The file the setting names, else the other one: a rule written after the .lua configs has only a .json file, and one
 	// not yet converted has only LoadConfig (which may also be where it sets itself up, file or no file).
 	const bool hasJson = ReadText(rule.Key(), text);
-	if (hasJson && (source == Source::Json || !HasLua(rule.Key()))) return LoadJson(rule, modeName);
+	const bool hasBaseJson = CFileHandler::FileExists(PathFor(rule.Key()), SPRING_VFS_MOD);
+	if (ReadsJson(source, hasJson, hasBaseJson, HasLua(rule.Key()))) return LoadJson(rule, modeName);
 	std::string error;
 	const bool ok = ReadLua(rule, error);
 	LOG("[KT1] %s v%d %s, config %s%s%s%s%s mode=%s", rule.Info().name, rule.Info().version,

@@ -41,6 +41,7 @@ struct Shared {
 	std::unique_ptr<OrdersConfig> config;
 	std::vector<DefFacts> defs;                      // empty: to be built
 	std::vector<std::string> handedAccepts;          // by unit def id; empty: the game handed none
+	std::vector<float> handedAdvance;                // by unit def id, elmos; 0: the game handed none
 };
 
 Shared& Data() {
@@ -85,7 +86,7 @@ void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
 	d.Set(DefFlag::Factory, ud.IsFactoryUnit());
 	d.Set(DefFlag::FactoryOrPlant, ud.IsFactoryUnit() || Is(ud, "plant", "1"));
 	d.Set(DefFlag::CommandUnit, command);
-	d.Set(DefFlag::Reclaimable, !command && !Is(ud, "icon_cmd", "support") && !Is(ud, "eco_reclaimable", "0"));
+	d.Set(DefFlag::Reclaimable, !Is(ud, "eco_reclaimable", "0"));
 	d.Set(DefFlag::Submarine, Is(ud, "supcom_submarine", "1"));
 	d.Set(DefFlag::StartsSubmerged, Is(ud, "supcom_start_submerged", "1"));
 	d.Set(DefFlag::OwnMove, Is(ud, "supcom_move", "1"));
@@ -182,6 +183,22 @@ const CCommandQueue& QueueOf(const CUnit& u) {
 
 const Core::Orders::OrdersConfig& Config() { return MutableConfig(); }
 
+void HandValues(const HandedValues& v) {
+	OrdersConfig& config = MutableConfig();
+	config.guard.check_s = v.guardCheckS;
+	config.patrol.patrol_check_s = v.patrolCheckS;
+	config.patrol.fight_check_s = v.fightCheckS;
+	config.patrol.repair_threshold = v.repairThreshold;
+	config.arrival_radius_mu = v.arrivalMu;
+	config.selfdestruct_delay_s = v.selfDestructS;
+	config.waypoint.step_all = v.stepAll;
+}
+
+void HandArrivalRadius(float mapUnits) {
+	MutableConfig().arrival_radius_mu = mapUnits;
+	QueueValuesChanged();
+}
+
 const std::vector<Core::Orders::DefFacts>& Defs() {
 	Shared& s = Data();
 	if (!s.defs.empty()) return s.defs;
@@ -191,6 +208,7 @@ const std::vector<Core::Orders::DefFacts>& Defs() {
 	for (int id = 1; id <= count; ++id) {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 		if (ud != nullptr) s.defs[id] = FactsOf(*ud, config);
+		if (id < static_cast<int>(s.handedAdvance.size()) && s.handedAdvance[id] > 0) s.defs[id].waypointAdvance = s.handedAdvance[id];
 	}
 	return s.defs;
 }
@@ -200,6 +218,16 @@ void ResetShared() {
 	s.config.reset();
 	s.defs.clear();
 	s.handedAccepts.clear();
+	s.handedAdvance.clear();
+}
+
+bool HandWaypointAdvance(int unitDefId, float elmos) {
+	if (unitDefId <= 0 || unitDefId > static_cast<int>(unitDefHandler->NumUnitDefs())) return false;
+	Shared& s = Data();
+	if (unitDefId >= static_cast<int>(s.handedAdvance.size())) s.handedAdvance.resize(unitDefId + 1, 0.0f);
+	s.handedAdvance[unitDefId] = elmos;
+	s.defs.clear();
+	return true;
 }
 
 bool HandAccepts(int unitDefId, std::string_view words) {

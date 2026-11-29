@@ -62,6 +62,7 @@ struct HostState {
 	std::unique_ptr<LastUpdateClient> lastClient;
 	std::deque<std::string> timers;   // never cleared: the profiler keeps the names
 	uint32_t endedFrame = 0;
+	bool scriptReads = false;         // a script has read the units in view: they are walked in every fill from then on
 };
 
 HostState& State() {
@@ -82,10 +83,16 @@ const char* TimerName(const std::string& system) {
 	return s.timers.back().c_str();
 }
 
-void RefreshFacts() {
+// `visible`: walk the units in view too (a whole-army walk, so only for a reader)
+void RefreshFacts(bool visible) {
 	HostState& s = State();
 	s.view.BeginFrame(globalRendering->drawFrame);
-	s.facts.Refresh(globalRendering->drawFrame, s.view);
+	s.facts.Refresh(globalRendering->drawFrame, s.view, visible);
+}
+
+bool VisibleWanted() {
+	if (State().scriptReads) return true;
+	return State().systems.AnyEnabledWhere([](const PhaseList<DrawSystem>::Entry& e) { return e.system->ReadsVisibleUnits(); });
 }
 
 // the switches take effect between frames: a system is in a whole frame or not at all
@@ -137,7 +144,7 @@ void RunPhase(DrawPhase phase) {
 	if (phase == DrawPhase::Update) DrawFeed::Deliver();     // the same for the unit and feature events
 	if (phase == DrawPhase::PreDraw) SyncSwitches();
 	// Genesis is where the frame's camera and positions are settled: the facts are made there for every later phase
-	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) RefreshFacts();
+	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) RefreshFacts(VisibleWanted());
 	if (!s.systems.Wants(phase)) return;
 	DrawContext ctx{phase, s.view, s.facts};
 	if (phase == DrawPhase::MiniMap) {
@@ -187,14 +194,25 @@ void DrawPhases::Kill() {
 	s.facts.Reset();
 	s.view.Reset();
 	s.endedFrame = 0;
+	s.scriptReads = false;
 	HostAudit::Set(false);
 	SnapshotBoard::Get().Clear();
 }
 
 const FrameFacts& DrawPhases::Facts() {
 	// with an active system, DrawGenesis fills them (an earlier fill in the frame would hold the old camera)
-	if (State().client == nullptr || !State().systems.AnyEnabled()) RefreshFacts();
+	if (State().client == nullptr || !State().systems.AnyEnabled()) RefreshFacts(true);   // the caller may read all
 	return State().facts;
+}
+
+// The first such read of a game, in a frame whose fill had no reader, walks at the call: the camera and units of that
+// moment. Every later fill walks at DrawGenesis, as for a system.
+const FrameFacts& DrawPhases::FactsWithVisible() {
+	HostState& s = State();
+	s.scriptReads = true;
+	Facts();
+	s.facts.WalkLate(s.view);
+	return s.facts;
 }
 
 void DrawPhases::SetPointer(int x, int y) { State().facts.SetPointer(x, y); }

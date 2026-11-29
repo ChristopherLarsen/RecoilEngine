@@ -292,7 +292,7 @@ KT1_CASE("DATA-BROKEN-SYNTAX", "every part of the text is checked, also what no 
 }
 
 KT1_CASE("DATA-LINE", "an issue prints with its file") {
-	KT1_CHECK_EQ(Line("orders", Issue{true, "a.b", "bad"}), std::string("data/kt1/orders.json: a.b: bad"));
+	KT1_CHECK_EQ(Line(PathFor("orders"), Issue{true, "a.b", "bad"}), std::string("data/kt1/orders.json: a.b: bad"));
 }
 
 KT1_CASE("DATA-RELOAD-POLL", "the files are looked at once a poll period, well within a second") {
@@ -328,11 +328,41 @@ KT1_CASE("DATA-RELOAD-COMMAND", "the command names one system") {
 	KT1_CHECK(ReloadTarget("load a").empty());
 }
 
-KT1_CASE("DATA-SOURCE", "kt1_jsonconfig: unset and 0 read Lua, 1 reads JSON, check reads both") {
-	for (const char* lua : {"", "0", "false", "off", "2", "yes"}) KT1_CHECK_MSG(ParseSource(lua) == Source::Lua, lua);
+KT1_CASE("DATA-SOURCE", "kt1_jsonconfig: unset is the default, 0 reads Lua, 1 reads JSON, check reads both") {
+	for (const char* lua : {"0", "false", "off", "2", "yes"}) KT1_CHECK_MSG(ParseSource(lua) == Source::Lua, lua);
+	KT1_CHECK(ParseSource("") == Source::Default && ParseSource("Default") == Source::Default);
 	KT1_CHECK(ParseSource("1") == Source::Json && ParseSource("true") == Source::Json);
 	KT1_CHECK(ParseSource("check") == Source::Check && ParseSource("CHECK") == Source::Check);
-	for (const Source s : {Source::Lua, Source::Json, Source::Check}) KT1_CHECK(ParseSource(SourceName(s)) == s);
+	for (const Source s : {Source::Default, Source::Lua, Source::Json, Source::Check}) KT1_CHECK(ParseSource(SourceName(s)) == s);
+}
+
+KT1_CASE("DATA-DEFAULT", "by default a system reads JSON when its default file ships; a set file alone keeps the .lua") {
+	const auto reads = [](Source s, bool json, bool base, bool lua) { return ReadsJson(s, json, base, lua); };
+	KT1_CHECK(reads(Source::Default, true, true, true));      // census: both files
+	KT1_CHECK(!reads(Source::Default, true, false, true));    // targeting in a data set: only the set's file
+	KT1_CHECK(!reads(Source::Default, false, false, true));   // cargo: no JSON
+	KT1_CHECK(reads(Source::Json, true, false, true));        // asked for: the set's file
+	KT1_CHECK(!reads(Source::Lua, true, true, true));
+	for (const Source s : {Source::Default, Source::Lua, Source::Json, Source::Check}) {
+		KT1_CHECK(reads(s, true, false, false) && reads(s, true, true, false));   // no .lua: the JSON at any setting
+		KT1_CHECK(!reads(s, false, false, false));
+	}
+	KT1_CHECK(!reads(Source::Check, true, true, true));       // check runs on the Lua values
+}
+
+KT1_CASE("DATA-SET", "the data set of the mod option gives its own file when the archive has it, else the default one") {
+	KT1_CHECK_EQ(SetName("design"), std::string("design"));
+	KT1_CHECK_EQ(SetName("set_2"), std::string("set_2"));
+	for (const char* bad : {"", "Design", "../x", "a/b", "a.b", "a b"}) KT1_CHECK_EQ(SetName(bad), std::string());
+
+	std::string asked;
+	const auto has = [&asked](const std::string& path) { asked = path; return path == "data/kt1/design/targeting.json"; };
+	KT1_CHECK_EQ(PathInSet("targeting", "design", has), std::string("data/kt1/design/targeting.json"));
+	KT1_CHECK_EQ(PathInSet("cargo", "design", has), std::string("data/kt1/cargo.json"));
+	KT1_CHECK_EQ(asked, std::string("data/kt1/design/cargo.json"));
+	asked.clear();
+	KT1_CHECK_EQ(PathInSet("targeting", "", has), std::string("data/kt1/targeting.json"));
+	KT1_CHECK(asked.empty());
 }
 
 KT1_CASE("DATA-COMPARE", "the compare counts every key and names each that differs in a bit or is on one side only") {

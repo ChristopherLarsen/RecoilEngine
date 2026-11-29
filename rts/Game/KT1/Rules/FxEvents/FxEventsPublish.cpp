@@ -1,0 +1,235 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxEvents: the publisher's start, its events and the samples of every unit, shot and feature (FxEventsPublish.h;
+// the builders, walkers and charged weapons: FxEventsPublishWork.cpp). Values are read as the Lua draw files' Spring
+// calls answer them, at the end of the step, without any sight filter: the draw side filters. Synced code, outputs only.
+
+#include "Game/KT1/Rules/FxEvents/FxEventsPublish.h"
+
+#include <string>
+
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
+#include "Lua/LuaRulesParams.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "System/Matrix44f.h"
+#include "System/TimeProfiler.h"
+#include "System/float3.h"
+
+namespace KT1::Fx {
+
+namespace {
+
+namespace CoreFx = Core::Fx;
+
+constexpr size_t PIECE_NAMES = 256;     // DESIGN: room for a model's piece names (a larger model grows it once)
+
+// the rules params the draw files read (made once: a step builds no string)
+const std::string CLOAK_PARAM = "int_cloak";
+const std::string IGNITE_PARAM = "plant_can_ignite";
+
+// the rules param is the number `value` (a boolean or a string is not, as in the Lua's comparison)
+bool ParamIs(const LuaRulesParams::Params& params, const std::string& key, float value) {
+	if (params.empty()) return false;
+	const auto found = params.find(key);
+	if (found == params.end()) return false;
+	const float* number = std::get_if<float>(&found->second.value);
+	return number != nullptr && *number == value;
+}
+
+template<class T> void Table(Snapshot<T>& snapshot, const std::vector<std::pair<int32_t, T>>& rows, int32_t count, int step) {
+	snapshot.Init(count);
+	snapshot.Begin(step);
+	for (const auto& [id, row] : rows)
+		snapshot.Put(id, 0u, row);
+	snapshot.Commit();
+	SnapshotBoard::Get().Publish(snapshot);
+}
+
+template<class T> void Samples(Snapshot<T>& snapshot, int count) {
+	snapshot.Init(count);
+	SnapshotBoard::Get().Publish(snapshot);
+}
+
+uint32_t SerialOf(const std::vector<uint32_t>& serials, int id) {
+	return (id >= 0 && id < static_cast<int>(serials.size())) ? serials[id] : 0u;
+}
+
+void Next(std::vector<uint32_t>& serials, int id) {
+	if (id >= 0 && id < static_cast<int>(serials.size())) ++serials[id];
+}
+
+} // namespace
+
+void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkConfig& workConfig, int step) {
+	work = workConfig;
+	const int maxUnits = static_cast<int>(unitHandler.MaxUnits());
+	Defs(defs, step);
+	Samples(units, maxUnits);
+	Samples(builds, maxUnits);
+	Samples(tracks, maxUnits);
+	Samples(muzzles, maxUnits);
+	Samples(shots, MAX_PROJECTILES);
+	Samples(features, MAX_FEATURES);
+	unitSerial.assign(maxUnits, 0u);
+	shotSerial.assign(MAX_PROJECTILES, 0u);
+	featureSerial.assign(MAX_FEATURES, 0u);
+	rotations.assign(MAX_FEATURES, {});
+	sampled.Init(MAX_FEATURES);
+	pieceNames.reserve(PIECE_NAMES);
+	swept = false;
+}
+
+// the def tables, and what a step needs to know of each def
+void Publisher::Defs(const CoreFx::FxDrawDefs& defs, int step) {
+	Table(weaponDefs, defs.weapons, defs.weaponCount, step);
+	Table(unitDefs, defs.units, defs.unitCount, step);
+	Table(featureDefs, defs.features, defs.featureCount, step);
+	chargedWeapon.assign(defs.weaponCount, 0);
+	for (const auto& [id, row] : defs.weapons)
+		chargedWeapon[id] = (row.flags & CoreFx::WeaponFlag::Charged) != 0;
+	needs.assign(defs.unitCount, {});
+	pieces.assign(defs.unitCount, {});
+	for (const auto& [id, row] : defs.units) {
+		needs[id] = CoreFx::NeedOf(row);
+		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+		if (ud == nullptr) continue;
+		for (const UnitDefWeapon& w : ud->weapons) {
+			if (w.def != nullptr && w.def->id < defs.weaponCount && chargedWeapon[w.def->id] != 0) needs[id].charged = true;
+		}
+	}
+	featureKind.assign(defs.featureCount, 0);
+	for (const auto& [id, row] : defs.features)
+		featureKind[id] = CoreFx::FeatureSampled(row) ? static_cast<uint8_t>(1 + row.treePoints) : 0;
+}
+
+void Publisher::UnitCreated(int id) { Next(unitSerial, id); }
+
+void Publisher::ProjectileCreated(int id) { Next(shotSerial, id); }
+
+void Publisher::FeatureCreated(const CFeature& feature) {
+	Next(featureSerial, feature.id);
+	AddFeature(feature);
+}
+
+void Publisher::FeatureDestroyed(int id) { sampled.Remove(id); }
+
+void Publisher::AddFeature(const CFeature& feature) {
+	const int def = feature.def->id;
+	if (def >= 0 && def < static_cast<int>(featureKind.size()) && featureKind[def] != 0) sampled.Add(feature.id);
+}
+
+void Publisher::Step(int step, const CoreFx::WorldQuery& world) {
+	SCOPED_TIMER("KT1::FxEvents::Publish");
+	if (!swept) {   // the map's features were made before the event client
+		swept = true;
+		for (const int id : featureHandler.GetActiveFeatureIDs())
+			if (const CFeature* f = featureHandler.GetFeature(id)) AddFeature(*f);
+	}
+	Units(step);
+	Shots(step, world);
+	Features(step);
+}
+
+CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed& need) const {
+	CoreFx::UnitFxSample s;
+	s.pos = ToVec(u.pos);
+	s.vel = ToVec(u.speed);
+	s.front = ToVec(u.frontdir);
+	s.health = u.health;
+	s.maxHealth = u.maxHealth;
+	s.build = u.buildProgress;
+	s.radius = u.radius;
+	s.height = u.height;
+	if (u.activated) s.flags |= CoreFx::UnitFlag::Active;
+	if (u.isCloaked || (need.mayCloak && ParamIs(u.modParams, CLOAK_PARAM, 1.0f))) s.flags |= CoreFx::UnitFlag::Cloaked;
+	if (u.beingBuilt) s.flags |= CoreFx::UnitFlag::BeingBuilt;
+	if (u.GetTransporter() != nullptr) s.flags |= CoreFx::UnitFlag::Carried;
+	s.facing = static_cast<uint8_t>(static_cast<int>(u.buildFacing));
+	return s;
+}
+
+// KT1 hot
+void Publisher::Units(int step) {
+	units.Begin(step);
+	builds.Begin(step);
+	tracks.Begin(step);
+	muzzles.Begin(step);
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (Fakes::Is(u)) continue;
+		const size_t def = static_cast<size_t>(u->unitDef->id);
+		const CoreFx::UnitNeed need = def < needs.size() ? needs[def] : CoreFx::UnitNeed{};
+		units.Put(u->id, SerialOf(unitSerial, u->id), SampleOf(*u, need));
+		if (need.builder) Build(*u, need, step);
+		if (need.legs > 0) Track(*u);
+		if (need.charged) Muzzle(*u);
+	}
+	units.Commit();
+	builds.Commit();
+	tracks.Commit();
+	muzzles.Commit();
+}
+
+// KT1 hot
+void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
+	shots.Begin(step);
+	const int maxUnits = static_cast<int>(unitHandler.MaxUnits());
+	const auto& list = projectileHandler.GetActiveProjectiles(true);
+	for (size_t i = 0; i < list.size(); ++i) {
+		const CProjectile* p = list[i];
+		if (!p->weapon && !p->piece) continue;
+		CoreFx::ShotSample s;
+		s.pos = ToVec(p->pos);
+		s.vel = ToVec(p->speed);
+		if (p->weapon) {
+			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+			s.weaponDef = (wd != nullptr) ? wd->id : -1;
+		}
+		const int owner = static_cast<int>(p->GetOwnerID());
+		if (owner >= 0 && owner < maxUnits) {
+			s.owner = owner;
+			// as gfx_shots: the owner's ally team while the unit is there, else none
+			if (const CUnit* u = unitHandler.GetUnit(owner)) s.ownerAllyTeam = u->allyteam;
+		}
+		s.seen = world.seen(world.ctx, s.pos);
+		s.piece = p->piece;
+		shots.Put(p->id, SerialOf(shotSerial, p->id), s);
+	}
+	shots.Commit();
+}
+
+// KT1 hot
+void Publisher::Features(int step) {
+	features.Begin(step);
+	for (const int32_t id : sampled.AscendingIds()) {
+		const CFeature* f = featureHandler.GetFeature(id);
+		if (f == nullptr) continue;
+		CoreFx::FeatureFxSample s;
+		s.pos = ToVec(f->pos);
+		s.defId = f->def->id;
+		const CMatrix44f& m = f->GetTransformMatrixRef(true);
+		const std::array<float, 9> basis = {m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]};
+		FeatureRot& rot = rotations[id];
+		if (basis != rot.basis) {   // GetFeatureRotation, only for a feature that turned
+			const float3 angles = m.GetEulerAnglesLftHand();
+			rot = {basis, angles[CMatrix44f::ANGLE_P], angles[CMatrix44f::ANGLE_R]};
+		}
+		s.rotX = rot.x;
+		s.rotZ = rot.z;
+		const bool plant = featureKind[s.defId] > 1;
+		s.canIgnite = (plant && ParamIs(f->modParams, IGNITE_PARAM, 0.0f)) ? 0 : 1;
+		features.Put(id, featureSerial[id], s);
+	}
+	features.Commit();
+}
+
+} // namespace KT1::Fx

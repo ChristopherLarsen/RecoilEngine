@@ -1,0 +1,86 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxEvents: publishes what the family's draw systems read (Core/FxEvents/FxSamples.h) as Host/Snapshot<T>: the def
+// tables once at Start, the samples at each step's end. Made only with the switch on (not in check mode, where the Lua
+// draws). Outputs only: it reads the sim and writes nothing synced, draws no random number and is not in the sync checksum
+// (a piece position it reads may fill the engine's own cache of that piece's transform, as any piece read does).
+// No allocation in a step: every buffer is sized at Start, and a unit def's piece numbers are found once, at its first unit.
+
+#ifndef KT1_FX_EVENTS_PUBLISH_H
+#define KT1_FX_EVENTS_PUBLISH_H
+
+#include <array>
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
+#include "Game/KT1/Core/Common/DenseIndex.h"
+#include "Game/KT1/Core/FxEvents/FxBuildWork.h"
+#include "Game/KT1/Core/FxEvents/FxSamplePlan.h"
+#include "Game/KT1/Core/FxEvents/FxWorld.h"
+#include "Game/KT1/Host/Snapshot.h"
+
+class CFeature;
+class CUnit;
+
+namespace KT1::Fx {
+
+class Publisher {
+public:
+	// game setup: sizes every buffer, commits the def tables and puts every snapshot on the board
+	void Start(const Core::Fx::FxDrawDefs& defs, const Core::Fx::BuildWorkConfig& work, int step);
+	void Step(int step, const Core::Fx::WorldQuery& world);     // a step's end: every sample
+
+	// a new object has its id: Snapshot::Previous must not blend it with the one that had the id before
+	void UnitCreated(int id);
+	void ProjectileCreated(int id);
+	void FeatureCreated(const CFeature& feature);
+	void FeatureDestroyed(int id);
+
+private:
+	// piece numbers of a unit def, found at its first unit that needs them
+	struct UnitPieces {
+		std::array<int32_t, Core::Fx::TRACK_FEET> foot{};
+		int32_t nano = -1;
+		uint8_t feet = 0;
+		bool nanoKnown = false, feetKnown = false;
+	};
+	struct FeatureRot { std::array<float, 9> basis{}; float x = 0.0f, z = 0.0f; };   // DESIGN: a 3 x 3 rotation
+
+	void Defs(const Core::Fx::FxDrawDefs& defs, int step);
+	void Units(int step);                                                    // FxEventsPublish.cpp
+	void Shots(int step, const Core::Fx::WorldQuery& world);
+	void Features(int step);
+	void AddFeature(const CFeature& feature);
+	Core::Fx::UnitFxSample SampleOf(const CUnit& unit, const Core::Fx::UnitNeed& need) const;
+	void Build(const CUnit& unit, const Core::Fx::UnitNeed& need, int step);   // FxEventsPublishWork.cpp
+	void Track(const CUnit& unit);
+	void Muzzle(const CUnit& unit);
+	bool Aim(const Core::Fx::BuildTarget& work, Core::Fx::BuildSample& out) const;
+	Core::Fx::Vec3 Source(const CUnit& unit);
+	void PieceNames(const CUnit& unit);                                      // into `pieceNames`
+
+	Core::Fx::BuildWorkConfig work;
+	Snapshot<Core::Fx::WeaponFx> weaponDefs;
+	Snapshot<Core::Fx::UnitDefFx> unitDefs;
+	Snapshot<Core::Fx::FeatureDefFx> featureDefs;
+	Snapshot<Core::Fx::ShotSample> shots;
+	Snapshot<Core::Fx::UnitFxSample> units;
+	Snapshot<Core::Fx::FeatureFxSample> features;
+	Snapshot<Core::Fx::BuildSample> builds;
+	Snapshot<Core::Fx::TrackSample> tracks;
+	Snapshot<Core::Fx::MuzzleSample> muzzles;
+
+	std::vector<Core::Fx::UnitNeed> needs;          // by unit def id
+	std::vector<UnitPieces> pieces;                 // by unit def id
+	std::vector<uint8_t> chargedWeapon;             // by weapon def id
+	std::vector<uint8_t> featureKind;               // by feature def id: 0 not sampled
+	std::vector<uint32_t> unitSerial, shotSerial, featureSerial;
+	std::vector<FeatureRot> rotations;              // by feature id: recomputed only when the feature turned
+	Core::DenseIndex sampled;                       // the features that get a sample
+	std::vector<std::string_view> pieceNames;       // scratch: a model's piece names
+	bool swept = false;                             // the features made before the event client are in `sampled`
+};
+
+} // namespace KT1::Fx
+
+#endif

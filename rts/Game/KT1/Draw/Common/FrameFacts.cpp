@@ -10,6 +10,7 @@
 #include "Game/UI/MouseHandler.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/SupComZoomLevel.h"
+#include "System/Log/ILog.h"
 
 namespace KT1 {
 
@@ -25,10 +26,12 @@ void FrameFacts::Reset() {
 	step = 0;
 	frame = 0;
 	valid = false;
+	walked = false;
+	told = false;
 	forced = false;
 }
 
-void FrameFacts::Refresh(uint32_t drawFrame, const DrawView& view) {
+void FrameFacts::Refresh(uint32_t drawFrame, const DrawView& view, bool walkVisible) {
 	if (valid && frame == drawFrame) return;
 	const int capacity = view.UnitCapacity();
 	if (visibleBits.Capacity() != capacity) {   // the first frame of a game
@@ -45,7 +48,26 @@ void FrameFacts::Refresh(uint32_t drawFrame, const DrawView& view) {
 	stepFraction = globalRendering->timeOffset;
 	ReadPointer(view);
 	selection.Update(selectedUnitsHandler.selectedUnits);
+	walked = walkVisible;
+	if (walked) {
+		ReadVisible(view);
+	} else {
+		visibleBits.Clear();
+		visible.clear();
+	}
+}
+
+void FrameFacts::WalkLate(const DrawView& view) {
+	if (walked || !valid) return;
+	walked = true;
 	ReadVisible(view);
+}
+
+void FrameFacts::NeedWalked() const {
+	if (walked || !valid || told) return;
+	told = true;
+	LOG_L(L_ERROR, "[KT1] FrameFacts: the units in view were read in drawn frame %u without them; a draw system that "
+	               "reads them declares ReadsVisibleUnits()", frame);
 }
 
 void FrameFacts::ReadCamera() {
