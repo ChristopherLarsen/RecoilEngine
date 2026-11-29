@@ -17,7 +17,8 @@
 // Lua (synced handles only):
 //   Spring.KT1.OrderRules.Handles(gadget)     -> the engine answers that gadget's order calls now (it returns true)
 //   Spring.KT1.OrderRules.Passing(row, on)    the Lua gives the order row `row` would give: the row lets it through
-//   Spring.KT1.OrderRules.Value(name, number) -> a guard value of the running data set, over the file's
+//   Spring.KT1.OrderRules.Value(name, number) -> a guard value of the running data set, over the file's; also
+//     area_reclaim_prop_min_worth, the area reclaim's minimum mass, which the file does not hold (ECO-019 v2 R3)
 //   Spring.KT1.OrderRules.Accepts(unitDefID, words) -> a def's accepted-order words of the running data set
 //   Spring.KT1.OrderRules.PickupReach(unitDefID, elmos) -> a transport def's pickup reach
 //   Spring.KT1.OrderRules.WaypointAdvance(unitDefID, elmos) -> a def's waypoint advance radius (ord_orders.lua wpAdv),
@@ -152,6 +153,7 @@ public:
 		RegisterFrameWork(table);
 		RegisterTransportOrders();
 		Orders::Internal::ForgetTransportTimes();   // a new game: the data set hands them again
+		table.areaMinWorth = 0.0f;                  // the same: ord_edge.lua hands it at load
 		LOG("[KT1] %s: %d rows", NAME, static_cast<int>(table.compiled.size()));
 	}
 
@@ -252,6 +254,7 @@ private:
 			else if (name == "goal_cell_mu") v.goal_cell_mu = value;
 			else if (name == "rest_short_mu") v.rest_short_mu = value;
 			else if (name == "reclaim_latency_s") v.reclaim_latency_s = value;
+			else if (name == Rows::AREA_MIN_WORTH) r->table.areaMinWorth = value;
 			else taken = false;
 		}
 		lua_pushboolean(L, taken);
