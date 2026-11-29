@@ -55,6 +55,7 @@
 
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Lua/SupComIntIndex.h"
@@ -117,10 +118,8 @@ private:
 		return false;
 	}
 
-	static bool IsSub(const CUnit* u) {
-		if (const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(u->moveType))
-			return std::string(gm->GetLayerName()) == "sub";
-		return false;
+	static bool IsSub(const CUnit* u) {   // seabed units are under water too (int_coverage's Submerged: layer, then height below 0)
+		return KT1::IntelFactsLua::Submerged(u, u->pos.y, KT1::IntelFactsLua::Layer(u));
 	}
 
 	UnitRec& Rec(int id) {

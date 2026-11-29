@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule IntelFacts: helpers of its adapter (KT1IntelFacts.cpp only): Lua tables, a unit's batch flags and layer.
+// KT1 rule IntelFacts: helpers of its adapter (KT1IntelFacts.cpp; KT1Intel.cpp uses Layer and Submerged): Lua tables, a unit's batch flags and layer.
 
 #ifndef KT1_INTEL_FACTS_LUA_H
 #define KT1_INTEL_FACTS_LUA_H
