@@ -16,6 +16,10 @@
 //             Spring.KT1.OwnPass.Closed(light) the Lua released the light unit: the rule may open it again (synced only)
 //             Spring.KT1.OwnPass.Config()      -> { slice, ahead, search_margin, idle_speed }
 //             Spring.KT1.OwnPass.Destroyed(unitID) synced, from UnitDestroyed: the unit's state is dropped (a reused id starts fresh)
+//             Spring.KT1.OwnPass.Created(unitID)   synced, from UnitCreated (and for older units, before the first Run, in
+//                                          GetAllUnits order): lists the unit, once. Of two heavy units in reach the pass
+//                                          records the one listed first, as the Lua walk did; a unit not reported is listed
+//                                          when the pass first sees it (ascending id)
 //             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
 //                                          returns): it runs before every gadget, so it saw the Lua's state one step late
 //             Spring.KT1.OwnPass.Run()     synced: this step's pass, at the Lua original's place; once a step
@@ -25,9 +29,9 @@
 //      the last read stays between. Moving units set the heaviest mass per team and the largest size.
 //   2. a ground mover on its slice frame that is not open, not moving, lighter than its team's heaviest mover and standing
 //      (speed below idle_speed, empty command queue) looks for a moving unit of its team, heavier, within the heavy's size + ahead
-//      + search_margin and within the two sizes + ahead of it; the lowest id found opens the pair: an event (light, heavy).
+//      + search_margin and within the two sizes + ahead of it; the earliest listed one found opens the pair: an event (light, heavy).
 // Determinism: the walk is over ids 0..MaxUnits in order; float maths on synced state (position, speed, def mass and size) in one fixed
-// expression order; the search result is the lowest id, so the order the quad field returns units in never reaches a result;
+// expression order; the search result is the earliest listed unit, so the order the quad field returns units in never reaches a result;
 // no thread, clock or hash-ordered container is read; per-team maxima are order-free.
 // Events:     pairs, in light-id order; the gadget pulls them in its GameFrame (after this rule), as the Lua did in the same frame.
 // Doc:        game-build docs/engine/rules/ownpass.md
@@ -112,12 +116,7 @@ public:
 		if (frame == stepped) return;
 		stepped = frame;
 		const unsigned int maxU = unitHandler.MaxUnits();
-		if (owner.size() < maxU) {
-			owner.resize(maxU, nullptr);
-			moveRead.resize(maxU, 0);
-			isOpen.resize(maxU, 0);
-			movingAt.resize(maxU, -1);
-		}
+		Grow();
 		const int nt = teamHandler.ActiveTeams();
 		heaviest.assign(nt, -1.0f);
 		float maxSize = 0.0f;
@@ -127,8 +126,12 @@ public:
 		for (unsigned int id = 0; id < maxU; ++id) {
 			CUnit* u = unitHandler.GetUnit(id);
 			// a dead unit the engine still keeps (its death script runs) is out of the pass, as the Lua dropped it at UnitDestroyed
-			if (u == nullptr || u->isDead) { owner[id] = nullptr; continue; }
-			if (owner[id] != u) { owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1; }
+			if (u == nullptr || u->isDead) { owner[id] = nullptr; listed[id] = 0; continue; }
+			if (owner[id] != u) {
+				if (owner[id] != nullptr) listed[id] = 0;   // another unit under the id, its death not reported
+				owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1;
+			}
+			List(id);
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
 			if ((int)(id % (unsigned)slice) == slot)
@@ -160,7 +163,7 @@ public:
 			int first = -1;
 			for (CUnit* h : *q.units) {
 				if (h->team != t || h->id == light->id || movingAt[h->id] != frame) continue;
-				if (first >= 0 && (int)h->id > first) continue;
+				if (first >= 0 && listed[h->id] > listed[first]) continue;
 				const int hd = h->unitDef->id;
 				if (hd < 0 || hd >= (int)ground.size() || !ground[hd] || !(mass[hd] > mass[d])) continue;
 				const float r = size[hd];
@@ -182,6 +185,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Events", LEvents);
 		LuaPushRawNamedCFunc(L, "Closed", LClosed);
 		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
+		LuaPushRawNamedCFunc(L, "Created", LCreated);
 		LuaPushRawNamedCFunc(L, "Drive", LDrive);
 		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
@@ -189,6 +193,17 @@ public:
 
 private:
 	static constexpr size_t MAX_EVENTS = 2 * 4096;   // DESIGN: pairs queued beyond this wait: the light stays unopened until a pull makes room
+
+	void Grow() {
+		const unsigned int maxU = unitHandler.MaxUnits();
+		if (owner.size() >= maxU) return;
+		owner.resize(maxU, nullptr);
+		moveRead.resize(maxU, 0);
+		isOpen.resize(maxU, 0);
+		movingAt.resize(maxU, -1);
+		listed.resize(maxU, 0);
+	}
+	void List(int id) { if (listed[id] == 0) listed[id] = ++appeared; }
 
 	static OwnPass* Self() { return static_cast<OwnPass*>(Registry::Get().Find("OwnPass")); }
 
@@ -211,7 +226,16 @@ private:
 		OwnPass* r = Self();
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (id >= 0 && id < (int)r->owner.size()) { r->owner[id] = nullptr; r->isOpen[id] = 0; r->movingAt[id] = -1; r->moveRead[id] = 0; }
+		if (id >= 0 && id < (int)r->owner.size()) { r->owner[id] = nullptr; r->isOpen[id] = 0; r->movingAt[id] = -1; r->moveRead[id] = 0; r->listed[id] = 0; }
+		return 0;
+	}
+	static int LCreated(lua_State* L) {
+		OwnPass* r = Self();
+		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
+		const int id = luaL_checkint(L, 1);
+		if (id < 0 || id >= (int)unitHandler.MaxUnits()) return 0;
+		r->Grow();
+		r->List(id);
 		return 0;
 	}
 	static int LDrive(lua_State* L) {
@@ -248,6 +272,8 @@ private:
 	std::vector<CUnit*> owner;            // per unit id: who the state below belongs to (an id is reused)
 	std::vector<char> moveRead, isOpen;   // per unit id
 	std::vector<int> movingAt;            // per unit id: the last frame the unit counted as moving
+	std::vector<int> listed;              // per unit id: its place in the order the units appeared, 0: not listed
+	int appeared = 0;                     // units listed so far
 	std::vector<float> heaviest;          // per team, this frame
 	std::vector<int> events;              // (light, heavy) pairs since the last pull
 	bool luaDriven = false;               // the gadget calls Run()

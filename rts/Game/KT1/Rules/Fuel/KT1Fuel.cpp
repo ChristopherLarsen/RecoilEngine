@@ -17,7 +17,7 @@
 //               1 empty (value 0), 2 fuel again after empty (value: fuel), 3 low (value: fuel; docked ones too),
 //               4 gauge (value: fuel; sent when it moved by gauge_step of the capacity, or crossed empty or full),
 //               5 gone (value 0): the engine deleted the aircraft; the gadget drops what it keeps for it
-//             Spring.KT1.Fuel.Created(unitID)   synced, from UnitCreated: a fresh aircraft (full), also on a reused id
+//             Spring.KT1.Fuel.Created(unitID)   synced, from UnitCreated: a full aircraft, also on a reused id (empty and gauge state stay, as the Lua's)
 //             Spring.KT1.Fuel.Destroyed(unitID) synced, from UnitDestroyed: its gauge, empty and dock state and its last
 //                                          step are dropped, the fuel stays: the dead aircraft is stepped (by low_every
 //                                          frames) while the engine keeps it, as the Lua did
