@@ -188,6 +188,18 @@ float CutoffQuantile(float x, float z) {
 	return Mod(ix * 73856093.0f + iz * 19349663.0f, 1000003.0f) / 1000003.0f;   // DESIGN: a position hash
 }
 
+std::vector<RateRow> RateRows(const std::vector<int>& classes, const std::vector<RateRow>& given, float fallback) {
+	std::vector<RateRow> rows;
+	rows.reserve(classes.size());
+	for (const int size : classes) {
+		RateRow row{size, fallback};
+		for (const RateRow& g : given)
+			if (g.size_units == size) row.per_million = g.per_million;
+		rows.push_back(row);
+	}
+	return rows;
+}
+
 int32_t DressingCount(const DressingConfig& c, const DressingWorld& world, float scale) {
 	const float ux = world.mapSizeX / c.map_unit, uz = world.mapSizeZ / c.map_unit;
 	const float rate = RateOf(c, std::sqrt(ux * uz));

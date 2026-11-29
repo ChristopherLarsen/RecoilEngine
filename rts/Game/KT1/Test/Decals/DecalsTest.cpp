@@ -312,3 +312,18 @@ KT1_CASE("DEC-TREADS", "engine tracks are on for the nearest candidates; changes
 	SwitchTreads(s, candidates, true);
 	KT1_CHECK(s.switchOn == std::vector<int32_t>({1, 3, 4}));
 }
+
+KT1_CASE("DEC-RATES", "the game's drawing values give one rate row per size class: the nearest class, then its rate") {
+	const std::vector<RateRow> rows = RateRows({256, 512, 1024, 2048, 4096}, {{1024, 2197.0f}, {4096, 261.0f}}, 100.0f);
+	KT1_CHECK_EQ(rows.size(), size_t(5));
+	DressingConfig c;
+	c.rates = rows;
+	const auto count = [&c](float elmos) {
+		DressingWorld world{nullptr, &Coast, &Up, elmos, elmos};
+		return DressingCount(c, world, 1.0f);
+	};
+	KT1_CHECK_EQ(count(32768.0f), 4379);      // 4096 units a side, 261 a million
+	KT1_CHECK_EQ(count(16384.0f), 419);       // 2048: a class without a rate takes the fallback, not a neighbour's
+	KT1_CHECK_EQ(count(8192.0f), 2304);       // 1024
+	KT1_CHECK(RateRows({}, {{1024, 1.0f}}, 100.0f).empty());
+}
