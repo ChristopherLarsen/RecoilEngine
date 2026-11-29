@@ -70,6 +70,15 @@ void Busy(EconomyStep& e, Game& game) {
 		e.Request(q);
 		Settle(e, game, s);
 	}
+	// between settles, as a real save: a builder's request pending and a reclaim gain booked
+	Request q;
+	q.team = 0;
+	q.amount = {3, 7};
+	q.unit = 7;
+	q.consumer = 1;
+	q.tag = 99;
+	e.Request(q);
+	e.Gain(0, MASS, 4);
 }
 
 std::string Saved(const EconomyStep& e) {

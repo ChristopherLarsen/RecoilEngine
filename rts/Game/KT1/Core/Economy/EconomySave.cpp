@@ -3,8 +3,6 @@
 
 #include "Game/KT1/Core/Economy/EconomySave.h"
 
-#include <cassert>
-
 namespace KT1::Core::Economy {
 
 namespace {
@@ -17,9 +15,9 @@ void Get(Reader& r, Amounts& a) { a.m = r.F32(); a.e = r.F32(); }
 
 void PutCount(Writer& w, size_t n) { w.U32(static_cast<uint32_t>(n)); }
 // a count read back: false (the chunk is refused) past what is left, so a corrupt count cannot allocate without end
-bool GetCount(Reader& r, size_t& n, size_t most) {
+bool GetCount(Reader& r, size_t& n, size_t most, size_t each = 1) {
 	n = r.U32();
-	return r.Ok() && n <= most;
+	return r.Ok() && n <= most && r.Fits(n, each);
 }
 constexpr size_t MOST = 1u << 22;   // DESIGN: far above any list a settle keeps (units, requests, grants)
 
@@ -115,7 +113,7 @@ bool PowerWindow::Load(Registry::Reader& r) {
 	if (!Get(r, fed) || !Get(r, plain)) return false;
 	sum = r.F32(); plainSum = r.F32(); last = r.F32(); at = r.I32(); waitUntil = r.I32(); fraction = r.F32(); raw = r.F32();
 	scale = r.F32();
-	return r.Ok();
+	return r.Ok() && at >= 0 && static_cast<size_t>(at) <= fed.size() && plain.size() == fed.size();   // at is 1-based, 0: none yet
 }
 
 void Ledger::Save(Registry::Writer& w) const {
@@ -128,7 +126,11 @@ bool Ledger::Load(Registry::Reader& r) {
 	size_t n = 0;
 	if (!GetCount(r, n, MOST) || n != units.size()) return false;   // another unit limit: refused
 	for (UnitEconomy& u : units) Get(r, u);
-	return Get(r, producers) && Get(r, upkeeps);
+	if (!Get(r, producers) || !Get(r, upkeeps)) return false;
+	for (const SortedIdList* list : {&producers, &upkeeps})
+		for (const SortedIdList::Id id : *list)
+			if (!Valid(id)) return false;
+	return true;
 }
 
 void Settlement::Save(Registry::Writer& w) const {
@@ -149,7 +151,7 @@ bool Settlement::Load(Registry::Reader& r) {
 }
 
 void SaveAccess::Save(const EconomyStep& s, Registry::Writer& w) {
-	assert(!s.settling);   // the engine saves between frames; a settle opens and closes in one
+	w.Bool(s.settling);   // the engine saves between frames, where a settle is closed; one left open is refused on load
 	s.ledger.Save(w);
 	s.settlement.Save(w);
 	Put(w, s.values);
@@ -169,7 +171,7 @@ void SaveAccess::Save(const EconomyStep& s, Registry::Writer& w) {
 }
 
 bool SaveAccess::Load(EconomyStep& s, Registry::Reader& r) {
-	if (s.settling || !s.ledger.Load(r) || !s.settlement.Load(r)) return false;
+	if (r.Bool() || s.settling || !s.ledger.Load(r) || !s.settlement.Load(r)) return false;   // saved inside a settle
 	Get(r, s.values);
 	size_t n = 0;
 	if (!GetCount(r, n, MOST) || n != s.armies.size()) return false;
@@ -181,7 +183,10 @@ bool SaveAccess::Load(EconomyStep& s, Registry::Reader& r) {
 	}
 	if (!GetCount(r, n, MOST)) return false;
 	s.pending.assign(n, {});
-	for (Request& q : s.pending) Get(r, q);
+	for (Request& q : s.pending) {
+		Get(r, q);
+		if (!s.ValidTeam(q.team)) return false;
+	}
 	if (!GetCount(r, n, MOST)) return false;
 	s.granted.assign(n, {});
 	for (Grant& g : s.granted) { g.consumer = r.U32(); g.tag = r.U32(); g.unit = r.I32(); g.share = r.F32(); }

@@ -33,6 +33,10 @@ KT1_CASE("SIMEV-SAVE-PENDING", "events not yet taken at a save are taken after t
 	a.Push(Ev(EventType::UnitCreated, 5, 0), false);
 	a.Push(Ev(EventType::UnitDamaged, 5, 12.5f), false);
 	a.Take(0);                                  // the first reader took both; the second has not
+	a.Take(1);
+	a.Compact();                                // what both took is dropped: positions move down
+	a.Push(Ev(EventType::UnitDamaged, 7, 2), false);
+	a.Take(0);
 	a.Push(Ev(EventType::UnitDamaged, 9, 3), true);
 	Writer w;
 	a.Save(w);
@@ -49,6 +53,7 @@ KT1_CASE("SIMEV-SAVE-PENDING", "events not yet taken at a save are taken after t
 		for (size_t i = 0; i < x.Size(EventType::UnitDamaged) && i < y.Size(EventType::UnitDamaged); ++i) {
 			KT1_CHECK(x.At(EventType::UnitDamaged, i).seq == y.At(EventType::UnitDamaged, i).seq);
 			KT1_CHECK(x.At(EventType::UnitDamaged, i).value == y.At(EventType::UnitDamaged, i).value);
+			KT1_CHECK(x.At(EventType::UnitDamaged, i).pos[0] == y.At(EventType::UnitDamaged, i).pos[0]);
 		}
 	}
 	a.Push(Ev(EventType::UnitCreated, 11, 0), false);

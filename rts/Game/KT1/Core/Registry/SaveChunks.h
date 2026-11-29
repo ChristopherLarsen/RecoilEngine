@@ -35,6 +35,7 @@ private:
 class Reader {
 public:
 	explicit Reader(const std::string& b) : bytes(b) {}
+	explicit Reader(std::string&&) = delete;   // it keeps a reference: never over a temporary
 	uint8_t U8() { if (pos >= bytes.size()) { ok = false; return 0; } return static_cast<uint8_t>(bytes[pos++]); }
 	uint32_t U32() { uint32_t v = 0; for (int i = 0; i < 4; ++i) v |= static_cast<uint32_t>(U8()) << (8 * i); return v; }
 	int32_t I32() { return static_cast<int32_t>(U32()); }
@@ -49,6 +50,9 @@ public:
 	}
 	bool Ok() const { return ok; }
 	bool AtEnd() const { return pos == bytes.size(); }
+	size_t Left() const { return bytes.size() - pos; }
+	// a count of items of at least `each` bytes: false (and !Ok) when the bytes left cannot hold them
+	bool Fits(size_t count, size_t each) { if (each != 0 && count > Left() / each) ok = false; return ok; }
 private:
 	const std::string& bytes;
 	size_t pos = 0;

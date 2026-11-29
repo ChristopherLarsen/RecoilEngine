@@ -90,6 +90,7 @@ private:
 
 class EventLog {
 public:
+	static constexpr size_t EVENT_BYTES = 54;   // DESIGN: what Save writes per event (seq 8, six ids 24, value 4, pos 12, type and flags 2)
 	// A new reader sees events raised from now on, of the types in its mask.
 	int AddReader(EventMask mask) {
 		Reader r;
@@ -176,7 +177,7 @@ public:
 		nextSeq |= static_cast<uint64_t>(r.U32()) << 32;
 		for (size_t t = 0; t < EVENT_TYPES; ++t) {
 			const uint32_t n = r.U32();
-			if (!r.Ok() || n > (1u << 24)) return false;   // DESIGN: far above a step's events, so a corrupt count is refused
+			if (!r.Ok() || n > (1u << 24) || !r.Fits(n, EVENT_BYTES)) return false;   // DESIGN: far above a step's events
 			auto& l = lists[t];
 			l.assign(n, Event{});
 			for (Event& e : l) {

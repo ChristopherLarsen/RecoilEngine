@@ -238,6 +238,11 @@ void Registry::LoadState(std::istream& in) {
 		if (in.gcount() != static_cast<std::streamsize>(n) - SIZE_BYTES || !Core::Registry::ReadBlock(block, chunks, why))
 			throw content_error("[KT1] load: " + (why.empty() ? std::string("the KT1 block is cut short") : why));
 	}
+	if (!chunks.empty() || at != in.tellg()) {   // a block was read: it must hold the sim host's chunk
+		bool host = false;
+		for (const Core::Registry::Chunk& c : chunks) host = host || c.name == HOST_CHUNK;
+		if (!host) throw content_error("[KT1] load: the KT1 block has no sim host chunk");
+	}
 	for (const Core::Registry::Chunk& c : chunks) {
 		if (c.name != HOST_CHUNK) continue;
 		Core::Registry::Reader reader(c.bytes);
