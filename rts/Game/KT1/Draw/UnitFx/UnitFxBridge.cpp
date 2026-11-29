@@ -10,7 +10,9 @@
 
 #include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::UnitFx {
 namespace {
@@ -124,10 +126,29 @@ int LDotTick(lua_State* L) {
 	return 0;
 }
 
+// the gadget draws the world pass itself, by Draw in its DrawWorld; the world phase then draws nothing
+int LSetHosted(lua_State* L) {
+	if (System* s = System::Running()) s->SetHosted(lua_toboolean(L, 1));
+	return 0;
+}
+
+int LDraw(lua_State* L) {
+	bool drawn = false;
+	System* s = System::Running();
+	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) {
+		SCOPED_TIMER("KT1::UnitFx");
+		drawn = s->DrawHosted();
+	}
+	lua_pushboolean(L, drawn);
+	return 1;
+}
+
 } // namespace
 
 void PushUnitFxBridge(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
+	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
+	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 	LuaPushRawNamedCFunc(L, "Stats", LStats);
 	LuaPushRawNamedCFunc(L, "Active", LActive);
 	LuaPushRawNamedCFunc(L, "State", LState);

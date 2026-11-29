@@ -150,6 +150,8 @@ void System::Kill() {
 	clock = {};
 	hitCalls = ghostsDrawn = 0;
 	prepared = shaking = buildOn = false;
+	view = nullptr;
+	hosted = 0;
 }
 
 System* System::Running() {
