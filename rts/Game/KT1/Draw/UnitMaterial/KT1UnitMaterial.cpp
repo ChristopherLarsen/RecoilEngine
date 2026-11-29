@@ -9,9 +9,9 @@
 //             Also the unit loop of LuaUI/Widgets/gfx_select_bright.lua (owner 2026-11-28: as stock, effects in front of
 //             a selected unit brightened too): the widget keeps its blend state and layer and calls DrawSelected() there;
 //             no true answer (system off) means it loops itself.
-// Switch:     mod option kt1_unitmaterial = 0 (default) / 1, family kt1_fam_unitdraw. Spring.KT1.SetEnabled switches it
+// Switch:     mod option kt1_unitmaterial = 1 (default) / 0, family kt1_fam_unitdraw. Spring.KT1.SetEnabled switches it
 //             inside a run. Unsynced: draw only; no check mode.
-// Shading:    mod option kt1_unitmaterial_shading = 1 (default off; not with art_shader = 0). The gadget then binds no
+// Shading:    mod option kt1_unitmaterial_shading = 1 (default) / 0 (never with art_shader = 0). The gadget then binds no
 //             material to a definition the engine says it shades; the engine asks plain shadows for those.
 // Config:     none read: the shading takes the defaults of UnitMaterialValues.h.
 // Writes:     KT1PlainShadow::hiddenFirst while on, false when switched off (the stock order)
@@ -97,15 +97,15 @@ int LShading(lua_State* L);
 
 class UnitMaterialRule : public Rule, public DrawSystem {
 public:
-	// DESIGN: version 4 (1 also wrote the selection tint, 2 only masked, 3 added the redraw). The last two: on by default (no), check mode (no: captures)
-	UnitMaterialRule() : Rule({NAME, 4, false, "gfx_unit_shader.lua's masked draw, gfx_select_bright.lua's loop", false, false}) {}
+	// DESIGN: version 4 (1 also wrote the selection tint, 2 only masked, 3 added the redraw). The last two: on by default (yes, since 2026-11-29), check mode (no: captures)
+	UnitMaterialRule() : Rule({NAME, 4, false, "gfx_unit_shader.lua's masked draw, gfx_select_bright.lua's loop", true, false}) {}
 
 	// Rule
 	void Start() override {
 		KT1PlainShadow::hiddenFirst = false;   // the flag outlives a game
 		DrawPhases::Add(this);
 		UnitArtShade::Reset();
-		shadingWanted = ModOptionIs("kt1_unitmaterial_shading", "1") && !ModOptionIs("art_shader", "0");
+		shadingWanted = !ModOptionIs("kt1_unitmaterial_shading", "0") && !ModOptionIs("art_shader", "0");
 		current = this;
 		logged = false;
 	}
