@@ -231,7 +231,7 @@ void OverlapPairs(ShieldState& state, Blast& b, ShieldWorld& world) {
 			reached.push_back(o);
 		}
 	}
-	if (reached.size() < 2) return;
+	if (reached.size() < 2) return;   // DESIGN: the Lua formula's constant
 	std::vector<int32_t> units;
 	world.UnitsInSphere(b.x, b.y, b.z, b.r, units);
 	std::vector<std::vector<size_t>> under(units.size());
@@ -248,7 +248,7 @@ void OverlapPairs(ShieldState& state, Blast& b, ShieldWorld& world) {
 	for (const int32_t v : again) {
 		const std::vector<size_t>* l = nullptr;
 		for (size_t k = 0; k < units.size(); ++k) if (units[k] == v && !under[k].empty()) { l = &under[k]; break; }
-		if (l == nullptr || l->size() != 2) continue;
+		if (l == nullptr || l->size() != 2) continue;   // DESIGN: the Lua formula's constant
 		const size_t i = (*l)[0], j = (*l)[1];
 		if (count[i] == 1 && count[j] == 1 && reached[i].ally == reached[j].ally) {
 			b.SetGot(reached[i].unit, 0);

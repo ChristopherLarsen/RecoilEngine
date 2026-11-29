@@ -112,7 +112,7 @@ struct ShieldState {
 	std::vector<bool> hasDef;          // by unit def id
 	std::vector<Shield> shields;       // ascending unit id
 	ShieldValues values;
-	int32_t stepsPerSecond = 30;
+	int32_t stepsPerSecond = 1;   // set from Core::Rate by the adapter (tests set their own)
 
 	Shield* Find(int32_t unit);
 	const Shield* Find(int32_t unit) const;

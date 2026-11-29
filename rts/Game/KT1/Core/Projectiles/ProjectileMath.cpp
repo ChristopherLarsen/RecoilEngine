@@ -10,7 +10,7 @@ Arc LowArc(float v, float g, const V3& p, const V3& a) {
 	const float dx = a.x - p.x, dz = a.z - p.z;
 	const float R = std::sqrt(dx * dx + dz * dz);
 	const float v2 = v * v;
-	const float disc = v2 * v2 - g * (g * R * R + 2 * (a.y - p.y) * v2);
+	const float disc = v2 * v2 - g * (g * R * R + 2 * (a.y - p.y) * v2);   // DESIGN: the Lua formula's constant
 	if (R < 1 || disc < 0) return r;
 	r.ok = true;
 	r.theta = std::atan((v2 - std::sqrt(disc)) / (g * R));
@@ -25,8 +25,8 @@ SpreadResult Spread(float px, float pz, float ax, float az, float spread, float 
 	const float ll = std::sqrt(lx * lx + lz * lz);
 	if (ll > 1e-6f) { lx = lx / ll; lz = lz / ll; } else { lx = 0; lz = 1; }   // DESIGN: the Lua's guard; a shot at its own feet
 	SpreadResult s;
-	s.along = (r1 * 2 - 1) * spread;
-	s.across = (r2 * 2 - 1) * std::sqrt(std::max(0.0f, spread * spread - s.along * s.along));
+	s.along = (r1 * 2 - 1) * spread;   // DESIGN: the Lua formula's constant
+	s.across = (r2 * 2 - 1) * std::sqrt(std::max(0.0f, spread * spread - s.along * s.along));   // DESIGN: the Lua formula's constant
 	s.ax = ax + lx * s.along - lz * s.across;
 	s.az = az + lz * s.along + lx * s.across;
 	return s;
@@ -36,8 +36,8 @@ Launch HighArc(float px, float pz, float ax, float az, float g, float theta) {
 	Launch l;
 	const float dx = ax - px, dz = az - pz;
 	l.R = std::sqrt(dx * dx + dz * dz);
-	l.v = std::sqrt(l.R * g / std::sin(2 * theta));
-	const float hx = dx / std::max(l.R, 1e-6f), hz = dz / std::max(l.R, 1e-6f);
+	l.v = std::sqrt(l.R * g / std::sin(2 * theta));   // DESIGN: the Lua formula's constant
+	const float hx = dx / std::max(l.R, 1e-6f), hz = dz / std::max(l.R, 1e-6f);   // DESIGN: the Lua formula's constant
 	l.vel = V3{hx * l.v * std::cos(theta), l.v * std::sin(theta), hz * l.v * std::cos(theta)};
 	return l;
 }
@@ -45,7 +45,7 @@ Launch HighArc(float px, float pz, float ax, float az, float g, float theta) {
 V3 Rotate(const V3& v, const V3& t, float maxA) {
 	const float dot = std::max(-1.0f, std::min(1.0f, v.x * t.x + v.y * t.y + v.z * t.z));
 	const float a = std::acos(dot);
-	if (a <= maxA || a < 1e-6f) return t;
+	if (a <= maxA || a < 1e-6f) return t;   // DESIGN: the Lua formula's constant
 	const float k = maxA / a;
 	const V3 r{v.x + (t.x - v.x) * k, v.y + (t.y - v.y) * k, v.z + (t.z - v.z) * k};
 	const float n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
