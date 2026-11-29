@@ -160,6 +160,8 @@ struct FerryFacts {
 };
 void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& world, Step now, const FerryParams& p,
                std::vector<FerryAction>& out);
+// Lua UnitUnloaded: a unit of the trip is stopped the moment it is set down (its guard order would walk it back)
+bool StopOnSetDown(const FerryRoute& route, UnitId cargo);
 
 // Lua GameFrame: for u, p in SortedPairs(waypointDue) do ... INSERT the waypoint step. Appends the active entries to
 // give, ascending, and clears each one taken. known(u) false: skipped and kept; not in the state: dropped.

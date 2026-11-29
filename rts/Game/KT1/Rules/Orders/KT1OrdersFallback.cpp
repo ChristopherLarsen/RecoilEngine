@@ -201,6 +201,7 @@ void RegisterQueueHandling() {
 	if (client == nullptr) client = new CmdDoneClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);
+	AddUnloadClient();
 }
 
 } // namespace Internal

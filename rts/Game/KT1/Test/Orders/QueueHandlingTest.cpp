@@ -393,3 +393,59 @@ KT1_RATE_CASE("ORDQ-WP-DUE", "on mode: active due steps ascending, each cleared;
 	KT1_CHECK(s.waypointUnits.Contains(5) && !s.waypointUnits.Contains(14) && !s.waypointUnits.Contains(2));
 	KT1_CHECK(!s.waypointDue[s.SlotOf(9)].active);
 }
+
+KT1_RATE_CASE("ORDQ-FERRY-SETDOWN", "on mode: a trip unit is stopped as it is set down; others and an idle route are not") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	FerryRoute r;
+	r.active = true;
+	KT1_CHECK(!StopOnSetDown(r, 4));
+	const std::vector<UnitId> trip = {4, 6};
+	BeginTrip(r, trip, 10);
+	KT1_CHECK(StopOnSetDown(r, 6));
+	KT1_CHECK(!StopOnSetDown(r, 5));
+	r.active = false;
+	KT1_CHECK(!StopOnSetDown(r, 6));
+}
+
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-UNLOAD-N", "on mode: arrived with several aboard and no order, the area set-down again") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	const std::vector<UnitId> cargo = {4, 6, 9};
+	BeginTrip(r, cargo, 10);
+	FakeWorld w;
+	std::vector<FerryAction> out;
+	FerryFacts f;
+	f.carried = cargo;
+	PlanFerry(r, f, w, 20, p, out);
+	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::Unload, NO_UNIT, 3, false}));
+}
+
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-DELAY", "on mode: not full, the trip begins leave_delay after the last arrival") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	FakeWorld w;
+	std::vector<FerryAction> out;
+	const std::vector<UnitId> cargo = {4};
+	FerryFacts f;
+	f.carried = cargo;
+	f.queueEmpty = false;   // a player's order ahead: no move back either
+	const Step last = 100;
+	r.lastArrival = last;
+	PlanFerry(r, f, w, last + static_cast<Step>(std::ceil(p.leaveDelay)) - 1, p, out);
+	KT1_CHECK(out.empty() && !r.onTrip);
+	PlanFerry(r, f, w, last + static_cast<Step>(std::ceil(p.leaveDelay)), p, out);
+	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::Unload, NO_UNIT, 1, false}));
+	KT1_CHECK(r.onTrip);
+}
+
+KT1_RATE_CASE("ORDQ-WP-DUE-GONE", "on mode: a due unit no longer in the state is dropped from the list") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	s.waypointUnits.Insert(8);   // never tracked
+	std::vector<DueWaypoint> due;
+	TakeDueWaypoints(s, [](UnitId) { return true; }, due);
+	KT1_CHECK(due.empty() && !s.waypointUnits.Contains(8));
+}

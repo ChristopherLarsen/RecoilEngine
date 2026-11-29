@@ -89,6 +89,37 @@ int LFailures(lua_State* L) {
 	return 1;
 }
 
+// HasFerry(transportID) -> bool; FerryMarker(transportID) -> unitID|nil; FerryWaiting(transportID) -> { unitID, ... }
+const CO::FerryRoute* Route(lua_State* L, CO::State* s) {
+	const auto slot = s->SlotOf(Unit(L, 1));
+	if (slot == Core::DenseIndex::NONE || !s->ferry[slot].active) return nullptr;
+	return &s->ferry[slot];
+}
+int LHasFerry(lua_State* L) {
+	CO::State* s = Live(L);
+	if (s == nullptr) return 0;
+	lua_pushboolean(L, Route(L, s) != nullptr);
+	return 1;
+}
+int LFerryMarker(lua_State* L) {
+	CO::State* s = Live(L);
+	const CO::FerryRoute* r = (s == nullptr) ? nullptr : Route(L, s);
+	if (r == nullptr || r->marker == CO::NO_UNIT) return 0;
+	lua_pushnumber(L, r->marker);
+	return 1;
+}
+int LFerryWaiting(lua_State* L) {
+	CO::State* s = Live(L);
+	const CO::FerryRoute* r = (s == nullptr) ? nullptr : Route(L, s);
+	if (r == nullptr) return 0;
+	lua_createtable(L, static_cast<int>(r->waiting.size()), 0);
+	for (size_t i = 0; i < r->waiting.size(); ++i) {
+		lua_pushnumber(L, r->waiting[i]);
+		lua_rawseti(L, -2, static_cast<int>(i + 1));
+	}
+	return 1;
+}
+
 } // namespace
 
 void PushOrdersBridge(lua_State* L) {
@@ -97,6 +128,9 @@ void PushOrdersBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "ClearGuardShield", LClearGuardShield);
 	LuaPushRawNamedCFunc(L, "Refused", LRefused);
 	LuaPushRawNamedCFunc(L, "Failures", LFailures);
+	LuaPushRawNamedCFunc(L, "HasFerry", LHasFerry);
+	LuaPushRawNamedCFunc(L, "FerryMarker", LFerryMarker);
+	LuaPushRawNamedCFunc(L, "FerryWaiting", LFerryWaiting);
 }
 
 } // namespace KT1
