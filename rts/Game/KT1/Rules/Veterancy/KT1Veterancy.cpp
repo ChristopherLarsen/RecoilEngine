@@ -19,12 +19,17 @@
 // Lua (synced handles only): Spring.KT1.Veterancy.Level, Xp, Bounds, Credit, CreditCargo, Set, SetBase,
 //   Hooks({ carrier = fn(unitID) -> transportID | nil, stored = fn(transportID) -> { unitID, ... } }),
 //   Debug.UseFixture, Debug.SetCost, Debug.Rebuild, Debug.ClassFactor (VetBridge.h)
+// Save:       Persist::Saved (Core/Veterancy/VetSave.h): the units' records, kill credit, cargo shares and regeneration;
+//             whether it runs; what the Lua handed once (Drive, the Hooks refs, the fixture). Not saved: config, defs.
 // Doc:        game-build docs/engine/rules/veterancy.md
+
+#include "VetLuaRef.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Core/Veterancy/VetConfig.h"
+#include "Game/KT1/Core/Veterancy/VetSave.h"
 #include "Game/KT1/Core/Veterancy/VetState.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
@@ -112,6 +117,7 @@ public:
 	std::map<std::pair<int, int32_t>, int> seq;
 	int seqStep = -1;
 	lua_State* L = nullptr;
+	uint8_t handle = 0;                     // which Lua L is (LuaHandleOf), for a save
 	int carrier = LUA_NOREF, stored = LUA_NOREF;
 
 	static CUnit* U(int32_t id) { return id >= 0 ? unitHandler.GetUnit(id) : nullptr; }
@@ -205,7 +211,7 @@ public:
 class VeterancyRule : public Rule {
 public:
 	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
-	VeterancyRule() : Rule({NAME, 1, true, "unit_veterancy", true, true, false}) {}
+	VeterancyRule() : Rule({NAME, 1, true, "unit_veterancy", true, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -292,6 +298,51 @@ public:
 		LuaPushRawNamedCFunc(L, "Rebuild", LRebuild);
 		LuaPushRawNamedCFunc(L, "ClassFactor", LClassFactor);
 		lua_rawset(L, -3);
+	}
+
+	// LUA-FREE H06 part 2 (Core/Veterancy/VetSave.h). Load runs after Start: the config and defs are this run's, made from
+	// the same game files.
+	uint32_t SaveVersion() const override { return SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		VetRuleSave k;
+		k.running = running;
+		k.driven = driven;
+		k.handle = world.handle;
+		k.carrier = world.carrier;
+		k.stored = world.stored;
+		k.hasFixture = fixture != nullptr;
+		if (fixture != nullptr) k.fixture = fixture->name;
+		SaveRule(k, out);
+		if (running) Core::Veterancy::Save(state, out);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		// nothing from before the load stays: a Drive, Hooks or UseFixture made since Start belongs to the Lua state the
+		// load replaced
+		driven = false;
+		fixture = nullptr;
+		world.L = nullptr;
+		world.handle = 0;
+		world.carrier = world.stored = LUA_NOREF;
+		world.seq.clear();
+		world.seqStep = -1;
+		if (version != SAVE_VERSION) return false;
+		VetRuleSave k;
+		if (!LoadRule(k, in) || k.running != running) return false;   // another mod option veterancy, or host
+		lua_State* L = nullptr;
+		if (k.handle != 0 && (L = KT1::Veterancy::SyncedLua(k.handle)) == nullptr) return false;   // the Lua that made the refs is gone
+		const VetFixture* fx = nullptr;
+		if (k.hasFixture) {
+			for (const VetFixture& f : config.fixtures) if (f.name == k.fixture) fx = &f;   // the last of the name, as LUseFixture
+			if (fx == nullptr) return false;
+		}
+		if (running && !Core::Veterancy::Load(state, in)) return false;
+		driven = k.driven;
+		fixture = fx;
+		world.L = L;
+		world.handle = k.handle;
+		world.carrier = k.carrier;
+		world.stored = k.stored;
+		return true;
 	}
 
 private:
@@ -482,6 +533,7 @@ private:
 			*ref = LUA_NOREF;
 		}
 		w.L = L;
+		w.handle = KT1::Veterancy::LuaHandleOf(L);
 		const std::pair<const char*, int*> keys[] = {{"carrier", &w.carrier}, {"stored", &w.stored}};
 		for (const auto& [key, ref] : keys) {
 			lua_getfield(L, 1, key);

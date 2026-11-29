@@ -18,12 +18,17 @@
 // Lua (synced handles only): Spring.KT1.TimedRules.ChargeFire, ChargeWind, ChargeGrant, Stunned, SetStunEnabled,
 //   Hooks({ energyRequest = fn(teamID, want, unitID, weapon), look = fn(kind, unitID, weapon, progress) }), Debug.StunEnd, Debug.StunLog, Debug.Charge,
 //   Debug.SetCharge, Debug.KeepShots, Debug.Shots (TimedRulesBridge.h)
+// Save:       Persist::Saved (Core/TimedRules/TimedSave.h): the rows' state, and what the glue Lua handed once (Drive, the
+//             Hooks refs). Rebuilt at Start, not saved: the config, the defs and params, the row ids and effects.
 // Doc:        game-build docs/engine/rules/timedrules.md
+
+#include "TimedRulesLuaRef.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Core/TimedRules/TimedRule.h"
+#include "Game/KT1/Core/TimedRules/TimedSave.h"
 #include "Game/KT1/Core/TimedRules/TimedState.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
@@ -91,6 +96,7 @@ class EngineWorld final : public TimedWorld {
 public:
 	bool check = false;
 	lua_State* L = nullptr;                 // the synced Lua that registered energyRequest
+	uint8_t handle = 0;                     // which one (LuaHandleOf), for a save
 	int energyRequest = LUA_NOREF;
 	int look = LUA_NOREF;
 
@@ -222,7 +228,7 @@ private:
 class TimedRulesRule : public Rule {
 public:
 	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
-	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, true, false}) {}
+	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -288,6 +294,38 @@ public:
 		LuaPushRawNamedCFunc(L, "KeepShots", LKeepShots);
 		LuaPushRawNamedCFunc(L, "Shots", LShots);
 		lua_rawset(L, -3);
+	}
+
+	// LUA-FREE H06 part 2 (Core/TimedRules/TimedSave.h). Load runs after Start: the defs, params, row ids and effects are
+	// this run's, made from the same game files.
+	uint32_t SaveVersion() const override { return SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		TimedHooks h;
+		h.driven = driven;
+		h.handle = world.handle;
+		h.energyRequest = world.energyRequest;
+		h.look = world.look;
+		SaveHooks(h, out);
+		Core::TimedRules::Save(state, out);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		// nothing from before the load stays: a Drive or Hooks made since Start belongs to the Lua state the load replaced
+		driven = false;
+		world.L = nullptr;
+		world.handle = 0;
+		world.energyRequest = world.look = LUA_NOREF;
+		if (version != SAVE_VERSION) return false;
+		TimedHooks h;
+		if (!LoadHooks(h, in)) return false;
+		lua_State* L = nullptr;
+		if (h.handle != 0 && (L = KT1::TimedRules::SyncedLua(h.handle)) == nullptr) return false;   // the Lua that made the refs is gone
+		if (!Core::TimedRules::Load(state, Cx(), in)) return false;
+		driven = h.driven;
+		world.L = L;
+		world.handle = h.handle;
+		world.energyRequest = h.energyRequest;
+		world.look = h.look;
+		return true;
 	}
 
 private:
@@ -474,6 +512,7 @@ private:
 			*ref = LUA_NOREF;
 		}
 		w.L = L;
+		w.handle = KT1::TimedRules::LuaHandleOf(L);
 		const std::pair<const char*, int*> keys[] = {{"energyRequest", &w.energyRequest}, {"look", &w.look}};
 		for (const auto& [key, ref] : keys) {
 			lua_getfield(L, 1, key);
