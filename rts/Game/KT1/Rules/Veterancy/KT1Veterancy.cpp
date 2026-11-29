@@ -380,6 +380,7 @@ private:
 			e.attacker = a != nullptr ? a->id : NONE;
 			e.attackerTeam = a != nullptr ? a->team : NONE;
 			VetUnitDamaged(state, e, world);
+			if (!paralyzer && u->health <= 0) VetNoteLethal(state, u->id, gs->frameNum, world);   // FALLBACK (TF-CARRIER-STORED-XP)
 		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* a, int) {
 			VetDeath e;
