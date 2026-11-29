@@ -1,0 +1,175 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules: the system around the Core parts, a factory's exit leg, the adjacency factors' hand-over to the
+// economy, and where the reported values go. See EconomyRulesSystem.h and KT1EconomyRules.cpp.
+
+#include "EconomyRulesSystem.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/EconomyRules/Report.h"
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/KT1Trace.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
+#include "System/SpringMath.h"
+
+namespace KT1::EconomyRules {
+
+namespace {
+
+constexpr size_t MOVES_READ = 16;     // DESIGN (unit_t36_rules.lua): the orders looked through for the ship's moves
+
+constexpr unsigned int PLACE = 3;    // DESIGN (engine fact): a move order's x, y and z
+
+// the queued moves' targets among the unit's first orders, as Spring.GetUnitCommands gives them (a factory: the orders
+// its new units get)
+std::vector<CR::Point> QueuedMoves(const CUnit& u) {
+	const CFactoryCAI* factory = dynamic_cast<const CFactoryCAI*>(u.commandAI);
+	const CCommandQueue& queue = factory != nullptr ? factory->newUnitCommands : u.commandAI->commandQue;
+	std::vector<CR::Point> moves;
+	size_t read = 0;
+	for (const ::Command& c : queue) {
+		if (read++ >= MOVES_READ) break;
+		if (c.GetID() == CMD_MOVE && c.GetNumParams() >= PLACE) moves.push_back({c.GetParam(0), c.GetParam(2)});   // DESIGN: x, z
+	}
+	return moves;
+}
+
+// the facts of Core's Leaver; false: a unit or factory that is not there
+bool ReadLeaver(int unit, int def, int factory, int factoryDef, CR::T36::Leaver& out) {
+	const UnitDef* built = unitDefHandler->GetUnitDefByID(def);
+	const UnitDef* kind = unitDefHandler->GetUnitDefByID(factoryDef);
+	if (kind == nullptr) return false;
+	out.factory = CR::T36::KindOf(kind->name);
+	if (out.factory != CR::T36::Kind::AirFactory && out.factory != CR::T36::Kind::Dock) return false;
+	const CUnit* f = unitHandler.GetUnit(factory);
+	if (built == nullptr || f == nullptr || unitHandler.GetUnit(unit) == nullptr) return false;
+	out.flies = built->canfly;
+	out.unitX = built->xsize;
+	out.unitZ = built->zsize;
+	out.factoryX = f->unitDef->xsize;
+	out.factoryZ = f->unitDef->zsize;
+	out.at = {f->pos.x, f->pos.z};
+	out.facing = f->buildFacing;
+	return true;
+}
+
+// the Lua's fac_test lines (a test run only)
+void LogLeg(const CR::T36::Leaver& l, const std::vector<CR::Point>& moves, const CR::T36::Leg& leg) {
+	std::string targets;
+	for (const CR::Point& m : moves) {
+		char text[64];
+		snprintf(text, sizeof(text), "%s%.0f,%.0f", targets.empty() ? "" : " ", m.x, m.z);
+		targets += text;
+	}
+	LOG("[FAC] dock exit: ship moves %s", targets.c_str());
+	char rally[64] = "none";
+	if (leg.hasRally) snprintf(rally, sizeof(rally), "%.0f,%.0f", leg.rally.x, leg.rally.z);
+	LOG("[FAC] dock exit: rally %s, facing %d, exit facing %d, float to %.0f,%.0f (dock %d x %d, ship %d x %d, "
+		"min offset %.0f, dock at %.0f,%.0f)", rally, l.facing, leg.facing, leg.to.x, leg.to.z, l.factoryX, l.factoryZ,
+		l.unitX, l.unitZ, leg.minOffset, l.at.x, l.at.z);
+}
+
+// as Spring.SetUnitDirection (the ship faces the back exit), then Spring.GiveOrderToUnit(u, CMD.INSERT,
+// { 0, CMD.MOVE, 0, x, y, z }, CMD.OPT_ALT)
+void Order(CUnit& u, const CR::T36::Leg& leg, float height) {
+	if (!Check::MayWrite()) return;
+	if (leg.turn) {
+		const CR::Point d = CR::T36::FacingDir(leg.facing);
+		u.ForcedSpin(float3(d.x, 0.0f, d.z).SafeNormalize());   // KT1 lint: allow direct-write MayWrite is asked above
+	}
+	::Command c(CMD_INSERT, ALT_KEY);
+	c.PushParam(0);
+	c.PushParam(CMD_MOVE);
+	c.PushParam(0);
+	c.PushParam(leg.to.x);
+	c.PushParam(height);
+	c.PushParam(leg.to.z);
+	u.commandAI->GiveCommand(c, -1, true, true);   // KT1 lint: allow direct-write,number-label MayWrite is asked; no player
+}
+
+} // namespace
+
+void Give(bool checking, const char* column, int id, int index, int count, float value) {
+	if (checking) {
+		Check::Native(NAME, column, id, index, count, value);
+	} else if (Trace::On(NAME)) {
+		// in check mode the recorder takes Lua's answers (Check::Lua) under the same keys instead
+		Trace::Output(NAME, column, {id, index, count}, {&value, 1});
+	}
+}
+
+bool System::Checking() const { return Check::InCheck(NAME); }
+
+void System::ResetScouts(int period) {
+	scouts.Reset(Core::Rate::StepsPerSecond(), period);
+	scoutWorld.checking = Checking();
+	luaMoves.clear();
+}
+
+void System::ResetTech() { tech.Reset(ReadTechDefs()); }
+
+void System::ResetAdjacency() { adjacency.Reset(ReadAdjacencyDefs()); }
+
+void System::ResetReasons(CR::Reasons::Settings settings, bool debug) {
+	reasons.Reset(std::move(settings));
+	buttons.checking = Checking();
+	buttons.debug = debug;
+	buttons.tech = &tech;
+	buttons.options = ReadBuildOptions();
+	buttons.luaRead.clear();
+}
+
+void System::FromFactory(int unit, int def, int factory, int factoryDef) {
+	CR::T36::Leaver l;
+	if (!ReadLeaver(unit, def, factory, factoryDef, l)) return;
+	CUnit* u = unitHandler.GetUnit(unit);
+	// in check mode Lua has already put its own order in the queue: its reading of the queue is the input
+	const std::vector<CR::Point> moves = Checking() ? luaMoves[unit] : QueuedMoves(*u);
+	luaMoves.erase(unit);
+	const CR::T36::Leg leg = CR::T36::Leave(l, moves, unitValues);
+	if (!leg.move) return;
+	const float height = CGround::GetHeightReal(leg.to.x, leg.to.z, true);
+	CR::ReportLeg(unit, leg, height, Reporter(Checking()));
+	if (factoryLog && l.factory == CR::T36::Kind::Dock && !Checking()) LogLeg(l, moves, leg);
+	if (!Checking()) Order(*u, leg, height);
+}
+
+// REQ ECO-014: the factors are the economy's (as GG.Eco.SetAdjacency with the engine economy on)
+void System::Factors(int unit, const CR::Adjacency::Factors& f) {
+	CR::ReportFactors(unit, f, Reporter(Checking()));
+	if (Checking()) return;
+	static const Core::SimHost::EventBatch NO_EVENTS;
+	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NO_EVENTS, false};
+	Economy::SetAdjacency(context, unit, f.energy, f.mass, f.upkeep);
+}
+
+void System::Add(int unit, int def, float gap) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return;
+	adjacency.Add(unit, def, u->team, u->pos.x, u->pos.z, gap,
+		[this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
+}
+
+void System::Remove(int unit, float gap) {
+	adjacency.Remove(unit, gap, [this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
+}
+
+bool System::Frozen(int unit) const {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return u != nullptr && tech.Frozen(u->unitDef->id, u->team);
+}
+
+} // namespace KT1::EconomyRules
