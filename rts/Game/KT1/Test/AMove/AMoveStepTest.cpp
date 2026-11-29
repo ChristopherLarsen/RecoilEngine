@@ -2,6 +2,7 @@
 // Core/AMove: the walk, the tick, the pick and the builder step (AMoveStep.h), at 30 and at 10 steps per second where
 // time matters. The expected behaviour is ord_orders.lua's.
 
+#include <algorithm>
 #include <string>
 
 #include "../KT1Test.h"
@@ -69,12 +70,15 @@ KT1_RATE_CASE("AM-FRONT-LOST", "a replaced front order ends the task at the unit
 	run.Step();                                  // the first tick; the next one is a phase of the tick away
 	run.world.At(1).front = {false, 8};
 	run.world.Take();
+	const KT1::Core::DenseIndex::Slot slot = run.state.SlotOf(1);
+	const Ord::Step wait = std::min(run.state.due[slot], run.state.pickDue[slot]) - run.now;
+	KT1_CHECK(wait > 1);                         // the next tick is not the next step
 	int steps = 0;
 	while (run.state.SlotOf(1) != KT1::Core::DenseIndex::NONE && steps < 20) {
 		run.Step();
 		++steps;
 	}
-	KT1_CHECK(steps >= 1 && steps <= run.params.tick);
+	KT1_CHECK_EQ(steps, static_cast<int>(wait));
 	KT1_CHECK_EQ(run.Events(), std::string("1:front_lost"));
 	KT1_CHECK_EQ(run.world.Take(), std::string(""));
 }
@@ -109,19 +113,21 @@ KT1_RATE_CASE("AM-FIGHT", "a threat near the route is closed with, held at reach
 
 KT1_RATE_CASE("AM-TARGET-DIED", "the units on a dead target look again on the next step") {
 	Run run(1000);                                // picks far apart
-	run.world.Add(1, 0, 0, Soldier());
+	constexpr UnitId U = 50;                      // its pick phase is 50 steps on
+	run.world.Add(U, 0, 0, Soldier());
 	run.world.Add(2, 300, 0, Soldier(), 1);
-	run.Start(1, 1000, 0);
+	run.Start(U, 1000, 0);
 	run.Steps(3);
-	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	KT1_CHECK_EQ(run.TargetOf(U), 2);
+	KT1_CHECK(run.state.pickDue[run.state.SlotOf(U)] > run.now + 10);
 	run.world.At(2).alive = false;
 	Walker w = run.W();
 	UnitDestroyed(w, 2);
 	run.world.bodies.erase(2);
 	run.Step();
-	KT1_CHECK(run.Events().find("1:pick_due") != std::string::npos);
-	KT1_CHECK(run.ModeOf(1) == Mode::Route);
-	KT1_CHECK_EQ(run.TargetOf(1), Ord::NO_UNIT);
+	KT1_CHECK(run.Events().find("50:pick_due") != std::string::npos);     // only the death brings the pick forward
+	KT1_CHECK(run.ModeOf(U) == Mode::Route);
+	KT1_CHECK_EQ(run.TargetOf(U), Ord::NO_UNIT);
 }
 
 KT1_RATE_CASE("AM-PICK-ORDER", "weapon 1's targets first, then rank, then distance, then the lower id") {
