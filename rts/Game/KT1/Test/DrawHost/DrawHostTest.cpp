@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/InstanceStore.h"
+#include "Game/KT1/Core/DrawHost/OnDemand.h"
 #include "Game/KT1/Core/DrawHost/PhaseList.h"
 #include "Game/KT1/Core/DrawHost/SelectionTracker.h"
 #include "Game/KT1/Host/Snapshot.h"
@@ -239,3 +240,47 @@ KT1_CASE("DRAWHOST-NOALLOC", "no allocation per drawn frame after Init") {
 	}
 	KT1_CHECK_EQ(AllocationCount(), before);
 }
+
+namespace {
+
+// a stand-in camera: it holds the ids below its limit
+struct TestCamera { int sees = 0; };
+
+} // namespace
+
+KT1_CASE("DRAWHOST-ONDEMAND-PASS", "a first read after a pass switch builds from the camera of the fill") {
+	OnDemand<TestCamera> demand;
+	TestCamera active{3};
+	KT1_CHECK(!demand.NewFrame(active));   // nobody has read yet
+	active.sees = 9;                       // a shadow or reflection pass puts its camera in place
+	int builtFrom = -1, builds = 0;
+	const auto build = [&](const TestCamera& c) { builtFrom = c.sees; ++builds; };
+	demand.Read(build);
+	KT1_CHECK_EQ(builtFrom, 3);
+	demand.Read(build);                    // once a frame
+	KT1_CHECK_EQ(builds, 1);
+}
+
+KT1_CASE("DRAWHOST-ONDEMAND-EAGER", "read frames build at the fill; a frame nobody read ends that") {
+	OnDemand<TestCamera> demand;
+	int builds = 0, builtFrom = -1;
+	const auto build = [&](const TestCamera& c) { builtFrom = c.sees; ++builds; };
+	KT1_CHECK(!demand.NewFrame({1}));
+	KT1_CHECK_EQ(builds, 0);
+	demand.Read(build);
+	KT1_CHECK(demand.NewFrame({2}));       // read last frame: build now
+	demand.Build(build);
+	KT1_CHECK_EQ(builtFrom, 2);
+	demand.Read(build);                    // the reader finds it made
+	KT1_CHECK_EQ(builds, 2);
+	KT1_CHECK(demand.NewFrame({3}));
+	demand.Build(build);                   // built, and this frame nobody reads
+	KT1_CHECK(!demand.NewFrame({4}));
+	KT1_CHECK(!demand.Ready());
+	KT1_CHECK_EQ(builds, 3);
+	demand.Read(build);                    // the next first read builds from this frame's camera
+	KT1_CHECK_EQ(builtFrom, 4);
+	demand.Reset();
+	KT1_CHECK(!demand.Ready() && !demand.NewFrame({5}));
+}
+
