@@ -23,17 +23,19 @@
 //             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
 //                                          returns): it runs before every gadget, so it saw the Lua's state one step late
 //             Spring.KT1.OwnPass.Run()     synced: this step's pass, at the Lua original's place; once a step
-// Rule, each frame f, over unit ids in ascending order (the Lua walked in order of appearing; the order matters only for which of
-// two heavy candidates is recorded, and that is the earliest listed, see Created):
+// Rule, each frame f. Step 1 goes over unit ids in ascending order (no result depends on that order, beyond the listing of
+// units not reported to Created). Step 2 goes over the list of ground movers as the Lua kept it: a unit is appended when
+// listed, and at its death the last one takes its place. Of two heavy candidates the earliest listed is recorded, see Created.
 //   1. every ground mover (canmove, not canfly) whose id % slice == f % slice re-reads whether it moves (speed above idle_speed);
 //      the last read stays between. Moving units set the heaviest mass per team and the largest size.
 //   2. a ground mover on its slice frame that is not open, not moving, lighter than its team's heaviest mover and standing
 //      (speed below idle_speed, empty command queue) looks for a moving unit of its team, heavier, within the heavy's size + ahead
 //      + search_margin and within the two sizes + ahead of it; the earliest listed one found opens the pair: an event (light, heavy).
-// Determinism: the walk is over ids 0..MaxUnits in order; float maths on synced state (position, speed, def mass and size) in one fixed
+// Determinism: the walks are over ids 0..MaxUnits in order and over the list, whose order is set by the Created and
+// Destroyed calls alone; float maths on synced state (position, speed, def mass and size) in one fixed
 // expression order; the search result is the earliest listed unit, so the order the quad field returns units in never reaches a result;
 // no thread, clock or hash-ordered container is read; per-team maxima are order-free.
-// Events:     pairs, in light-id order; the gadget pulls them in its GameFrame (after this rule), as the Lua did in the same frame.
+// Events:     pairs, in the list order of the light units; the gadget pulls them in its GameFrame (after this rule), as the Lua did in the same frame.
 // Doc:        game-build docs/engine/rules/ownpass.md
 
 #include <algorithm>
@@ -144,9 +146,9 @@ public:
 
 		// pass 2: standing light units on their slice frame look for a heavier moving unit of their team
 		const float radius = maxSize + ahead + margin;
-		for (unsigned int id = 0; id < maxU; ++id) {
+		for (const int id : walk) {
 			CUnit* light = owner[id];
-			if (light == nullptr || (int)(id % (unsigned)slice) != slot) continue;
+			if (light == nullptr || id % slice != slot) continue;
 			const int d = light->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
 			if (isOpen[id] || movingAt[id] == frame) continue;
@@ -174,7 +176,7 @@ public:
 			}
 			if (first >= 0 && events.size() < MAX_EVENTS) {
 				isOpen[id] = 1;
-				events.push_back((int)id);
+				events.push_back(id);
 				events.push_back(first);
 			}
 		}
@@ -201,12 +203,27 @@ private:
 		isOpen.resize(maxU, 0);
 		movingAt.resize(maxU, -1);
 		listed.resize(maxU, 0);
+		walkAt.resize(maxU, 0);
 	}
 	// ground movers only, as the Lua listed: a place left behind on a dead structure or aircraft (listed after its death, inside
 	// a creation call-in) would give the next heavy unit under the id an earlier place. From the def, so Start() need not have run
 	void List(int id, const CUnit* u) {
 		const UnitDef* ud = u->unitDef;
-		if (listed[id] == 0 && ud->canmove && !ud->canfly) listed[id] = ++appeared;
+		if (listed[id] != 0 || !ud->canmove || ud->canfly) return;
+		listed[id] = ++appeared;
+		walk.push_back(id);
+		walkAt[id] = (int)walk.size();
+	}
+	// the last one in the list takes the dead unit's place, as in the Lua
+	void Unlist(int id) {
+		listed[id] = 0;
+		const int at = walkAt[id];
+		if (at == 0) return;
+		const int last = walk.back();
+		walk[at - 1] = last;
+		walkAt[last] = at;
+		walk.pop_back();
+		walkAt[id] = 0;
 	}
 
 	static OwnPass* Self() { return static_cast<OwnPass*>(Registry::Get().Find("OwnPass")); }
@@ -230,7 +247,7 @@ private:
 		OwnPass* r = Self();
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (id >= 0 && id < (int)r->owner.size()) { r->owner[id] = nullptr; r->isOpen[id] = 0; r->movingAt[id] = -1; r->moveRead[id] = 0; r->listed[id] = 0; }
+		if (id >= 0 && id < (int)r->owner.size()) { r->owner[id] = nullptr; r->isOpen[id] = 0; r->movingAt[id] = -1; r->moveRead[id] = 0; r->Unlist(id); }
 		return 0;
 	}
 	static int LCreated(lua_State* L) {
@@ -251,6 +268,8 @@ private:
 			// a gadget that loads (again) starts a new list and holds nothing, as the Lua's tables did
 			std::fill(r->listed.begin(), r->listed.end(), 0);
 			std::fill(r->isOpen.begin(), r->isOpen.end(), 0);
+			std::fill(r->walkAt.begin(), r->walkAt.end(), 0);
+			r->walk.clear();
 			r->appeared = 0;
 		}
 		return 0;
@@ -286,6 +305,8 @@ private:
 	std::vector<int> movingAt;            // per unit id: the last frame the unit counted as moving
 	std::vector<int> listed;              // per unit id: its place in the order the units appeared, 0: not listed
 	int appeared = 0;                     // units listed so far
+	std::vector<int> walk;                // the listed unit ids, in the Lua list's order
+	std::vector<int> walkAt;              // per unit id: its index in walk + 1, 0: not in it
 	std::vector<float> heaviest;          // per team, this frame
 	std::vector<int> events;              // (light, heavy) pairs since the last pull
 	bool luaDriven = false;               // the gadget calls Run()
