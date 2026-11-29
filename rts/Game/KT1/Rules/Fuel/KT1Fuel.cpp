@@ -44,6 +44,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -152,10 +153,10 @@ public:
 			const int id = ord[i];
 			if (!tracked[id]) continue;
 			if (!((int)((i + 1) % (size_t)every) == slot || fuel[id] <= nearEmpty || mult[id] >= 0.0f || empty[id])) continue;
-			const int dt = frame - (at[id] >= 0 ? at[id] : frame - every);
+			const int dt = frame - (at[id] != NONE ? at[id] : frame - every);
 			if (dt <= 0) continue;
 			const CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr || u != owner[id]) { Forget(id); continue; }
+			if (u == nullptr || u != owner[id] || !(cap[u->unitDef->id < (int)cap.size() ? u->unitDef->id : 0] > 0.0f)) { Forget(id); continue; }
 			at[id] = frame;
 			const int d = u->unitDef->id;
 			const float c = cap[d];
@@ -197,7 +198,8 @@ public:
 	}
 
 private:
-	static constexpr size_t MAX_EVENTS = 3 * 16384;   // DESIGN: events held between pulls (the gadget pulls every frame)
+	static constexpr size_t MAX_EVENTS = 3 * 131072;   // DESIGN: events held between pulls (the gadget pulls every frame): room for 3 an aircraft at the unit limit
+	static constexpr int NONE = std::numeric_limits<int>::min();   // no frame
 
 	void Push(int kind, int id, float v) {
 		if (events.size() + 3 > MAX_EVENTS) return;   // DESIGN: one event is 3 numbers
@@ -219,16 +221,17 @@ private:
 		sent.resize(maxU, -1.0f);
 		mult.resize(maxU, -1.0f);
 		empty.resize(maxU, 0);
-		at.resize(maxU, -1);
+		at.resize(maxU, NONE);
+		begun.resize(maxU, NONE);
 		tracked.resize(maxU, 0);
 	}
 	void Begin(int id, const CUnit* u, float c) {
-		owner[id] = u; fuel[id] = c; sent[id] = -1.0f; mult[id] = -1.0f; empty[id] = 0;
-		at[id] = gs->frameNum; tracked[id] = 1;
+		owner[id] = u; fuel[id] = c; mult[id] = -1.0f;   // sent and empty stay, as the Lua's creation left fuelSent and emptied
+		at[id] = gs->frameNum; begun[id] = gs->frameNum; tracked[id] = 1;
 		ord.push_back(id);
 	}
 	// the aircraft of this state is gone: found at its first due step after the engine deleted it, as the Lua found it
-	void Forget(int id) { owner[id] = nullptr; tracked[id] = 0; at[id] = -1; Push(5, id, 0.0f); }   // DESIGN: event code of this rule's Lua pull protocol
+	void Forget(int id) { owner[id] = nullptr; tracked[id] = 0; at[id] = NONE; begun[id] = NONE; sent[id] = -1.0f; empty[id] = 0; Push(5, id, 0.0f); }   // DESIGN: event code of this rule's Lua pull protocol
 	// A unit that uses fuel is tracked from the first time anyone asks for it (a gadget may set the fuel of an aircraft in the frame
 	// it is created, before the rule's next frame sees it): starts full, as the gadget's UnitCreated did.
 	bool Tracked(int id) {
@@ -254,7 +257,13 @@ private:
 	static int LGet(lua_State* L) {
 		Fuel* r = Self();
 		const int id = luaL_checkint(L, 1);
-		if (r == nullptr || !r->Enabled() || !r->Tracked(id)) return 0;
+		if (r == nullptr || !r->Enabled()) return 0;
+		if (CLuaHandle::GetHandleSynced(L)) {
+			if (!r->Tracked(id)) return 0;
+		} else {   // unsynced: reads what the synced side holds, begins nothing
+			const CUnit* u = (id >= 0 && id < (int)r->owner.size()) ? unitHandler.GetUnit(id) : nullptr;
+			if (u == nullptr || r->owner[id] != u) return 0;
+		}
 		lua_pushnumber(L, r->fuel[id]);
 		return 1;
 	}
@@ -288,14 +297,14 @@ private:
 		r->Grow();
 		// not twice for a unit already begun this frame (a gadget below read its fuel first); an older state under this id and
 		// address belongs to a unit that is gone
-		if (!(r->owner[id] == u && r->at[id] == gs->frameNum)) r->Begin(id, u, r->cap[d]);
+		if (!(r->owner[id] == u && r->begun[id] == gs->frameNum)) r->Begin(id, u, r->cap[d]);
 		return 0;
 	}
 	static int LDestroyed(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || id < 0 || id >= (int)r->tracked.size() || !r->tracked[id]) return 0;
-		r->at[id] = -1; r->sent[id] = -1.0f; r->mult[id] = -1.0f; r->empty[id] = 0;
+		r->at[id] = NONE; r->begun[id] = NONE; r->sent[id] = -1.0f; r->mult[id] = -1.0f; r->empty[id] = 0;
 		return 0;
 	}
 	static int LDrive(lua_State* L) {
@@ -331,7 +340,8 @@ private:
 	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused)
 	std::vector<float> fuel, sent, mult;             // per unit id
 	std::vector<char> empty;                         // per unit id
-	std::vector<int> at;                             // per unit id: the frame of the last step, -1: none
+	std::vector<int> at;                             // per unit id: the frame of the last step, or NONE
+	std::vector<int> begun;                          // per unit id: the frame the state began, NONE after Destroyed
 	std::vector<char> tracked;                       // per unit id: has fuel state
 	std::vector<int> ord;                            // the walk order (ids; one id may stand twice until it is renewed)
 	std::vector<float> events;                       // (kind, unit, value) triples since the last pull
