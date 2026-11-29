@@ -483,6 +483,8 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 		return;
 	}
 	if (progressState != Active || atGoal) {
+		if (rfActive && RouteLog())
+			LOG("[SupComRoute] f=%d u=%d follower off: progress %d atGoal %d pathID %u", gs->frameNum, owner->id, int(progressState), int(atGoal), pathID);
 		rfActive = false;
 		rfWaitUntil = -1;
 		return;
@@ -506,6 +508,8 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 			if (pathID != 0)
 				RouteLoad(pathID);
 			rfRequests++;
+			if (RouteLog())
+				LOG("[SupComRoute] f=%d u=%d order start: engine path %u, %d points, searches %d", gs->frameNum, owner->id, pathID, int(rfPts.size()), rfRequests);
 		}
 	}
 
