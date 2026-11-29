@@ -140,6 +140,15 @@ void CInfoConsole::Update()
 	if (smallFont == nullptr)
 		return;
 
+	// KT1 (Lua3, 2026-11-29): a console with no area (InfoConsoleGeometry with width or height 0) is never drawn,
+	// so keep no lines for it: wrapping to a negative width and an underflowed line cap kept every line until its
+	// timeout (burst runs grew from 2.8 to 10-12 GB). rawLines (bounded by maxRawLines) still feed Lua.
+	if (!enabled) {
+		tmpInfoLines.clear();
+		infoLines.clear();
+		return;
+	}
+
 	for (const auto& til : tmpInfoLines) {
 		if (til.timeout <= spring_gettime())
 			continue;
@@ -160,7 +169,9 @@ void CInfoConsole::Update()
 	const float fontHeight = smallFont->GetLineHeight();
 
 	// height=0 will likely be the case on HEADLESS only
-	maxLines = (fontHeight > 0.0f)? math::floor(maxHeight / (fontSize * fontHeight)): 1;
+	// KT1: never below one line (a negative quotient converted to size_t made the cap huge)
+	const float fitLines = (fontHeight > 0.0f)? math::floor(maxHeight / (fontSize * fontHeight)): 1.0f;
+	maxLines = (fitLines > 1.0f)? static_cast<size_t>(fitLines): 1;
 
 	for (size_t i = infoLines.size(); i > maxLines; i--) {
 		infoLines.pop_front();
