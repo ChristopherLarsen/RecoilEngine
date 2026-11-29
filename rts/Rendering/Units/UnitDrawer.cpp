@@ -3,6 +3,7 @@
 #include "UnitDrawer.h"
 #include "KT1PlainShadow.h" // KT1 hook: plain shadows
 #include "Game/KT1/Draw/IconCull/KT1IconCull.h" // KT1 hook: IconCull
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: D06b
 
 #include <algorithm>
 #include <cassert>
@@ -1997,6 +1998,8 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		const bool kt1Shaded = !drawReflection && !drawRefraction && // KT1 hook: D06b
+			KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i)); // KT1 hook: D06b
 
 		static vector<const ObjType*> beingBuilt;
 		beingBuilt.clear();
@@ -2005,7 +2008,7 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 			if (!ShouldDrawOpaqueUnit(o, thisPassMask))
 				continue;
 
-			if (o->beingBuilt && o->unitDef->showNanoFrame) {
+			if (o->beingBuilt && o->unitDef->showNanoFrame && !kt1Shaded) { // KT1 hook: D06b: ours whole, as the Lua material
 				beingBuilt.emplace_back(o);
 				continue;
 			}
@@ -2021,6 +2024,7 @@ void CUnitDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bool 
 	}
 
 	smv.Unbind();
+	KT1::UnitArtShade::End(modelDrawerState->ActiveShader()); // KT1 hook: D06b
 }
 
 void CUnitDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, bool drawRefraction) const
