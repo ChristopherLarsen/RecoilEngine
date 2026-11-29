@@ -2,8 +2,8 @@
 // KT1 draw system: UnitBars (version 1). The in-world status bars and marks over units (UNITDRAW D11), ported from
 // hud_bars.lua as the Lua has it (port, then correct). The rules are Core/IconLexicon/BarState (tested engine-free).
 //
-// Replaces:   the widget hud_bars.lua. Stand-down: the widget calls KT1.StandDown(widget, "UnitBars"); with the rule on
-//             it is removed, with kt1_capture=1 its DrawScreen returns early while Spring.KT1.Enabled("UnitBars").
+// Replaces:   the drawing of the widget hud_bars.lua. Stand-down: its EngineDraws gate (Spring.KT1.Enabled("UnitBars")
+//             and Spring.KT1.UnitBars.Live()); the widget stays loaded and sends its options every Update.
 // Switch:     mod option kt1_unitbars = 0 (default) / 1. Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
 // Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
@@ -45,8 +45,11 @@ namespace {
 constexpr const char* NAME = "UnitBars";
 constexpr float GAME_FPS = 30.0f;          // KT1 lint: allow frame-literal the widget's SELFD_FPS = Game.gameSpeed (the engine's GAME_SPEED, not the sim rate)
 constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and the veterancy marks)
+constexpr int GROWTH = 2;                  // DESIGN: the instance room at least doubles when a frame needs more
 constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hovered units past the cap
-constexpr int FONT_OPTIONS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;   // gl.Text(..., "co")
+// gl.Text(..., "co"). FONT_NORM: the engine's DrawScreen projection is 0..1, not the Lua's pixel matrices; x and y are
+// given as fractions of the view, the size in px (the font normalises it)
+constexpr int FONT_OPTIONS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE | FONT_NORM;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
 constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
@@ -67,16 +70,19 @@ void Number(lua_State* L, const char* name, float& out) {
 	lua_pop(L, 1);
 }
 
+// a palette colour: three numbers, else the colour is left as it was
 void Colour(lua_State* L, int index, const char* name, float (&out)[CHANNELS]) {
 	lua_getfield(L, index, name);
-	if (lua_istable(L, -1)) {
-		for (int i = 0; i < CHANNELS; ++i) {
-			lua_rawgeti(L, -1, i + 1);
-			out[i] = lua_tofloat(L, -1);
-			lua_pop(L, 1);
-		}
+	float rgb[CHANNELS] = {};
+	bool ok = lua_istable(L, -1);
+	for (int i = 0; ok && i < CHANNELS; ++i) {
+		lua_rawgeti(L, -1, i + 1);
+		ok = lua_israwnumber(L, -1);
+		if (ok) rgb[i] = lua_tofloat(L, -1);
+		lua_pop(L, 1);
 	}
 	lua_pop(L, 1);
+	if (ok) std::copy(rgb, rgb + CHANNELS, out);
 }
 
 // Spring.KT1.UnitBars.SetOptions({ hidden, bars, enemybars, uiScale, palette = { healthy, damaged, critical } | false })
@@ -102,6 +108,12 @@ int LSetOptions(lua_State* L) {
 
 int LDrawn(lua_State* L) {
 	lua_pushnumber(L, state.drawn);
+	return 1;
+}
+
+bool live = false;   // the GL side is set up and drawing; while false hud_bars draws itself
+int LLive(lua_State* L) {
+	lua_pushboolean(L, live);
 	return 1;
 }
 
@@ -133,12 +145,14 @@ struct DefFacts {
 	float fuelLow = 0.0f;          // customParams.spc_fuel_low_fraction or 0.19
 };
 
-// Lua tonumber(s); false when it is not a number
-bool Number(std::string_view s, float& out) {
+// Lua tonumber(s): the whole string a number (spaces around it allowed), else false and `out` untouched
+bool ParseNumber(std::string_view s, float& out) {
 	const std::string text(s);
 	char* end = nullptr;
 	const float v = std::strtof(text.c_str(), &end);
 	if (end == text.c_str()) return false;
+	while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
+	if (*end != '\0' || !std::isfinite(v)) return false;
 	out = v;
 	return true;
 }
@@ -154,7 +168,7 @@ public:
 	void Start() override { DrawPhases::Add(this); }
 	void PushLua(lua_State* L) override {
 		if (CLuaHandle::GetHandleSynced(L)) return;
-		const luaL_Reg calls[] = {{"SetOptions", LSetOptions}, {"Drawn", LDrawn}};
+		const luaL_Reg calls[] = {{"SetOptions", LSetOptions}, {"Drawn", LDrawn}, {"Live", LLive}};
 		for (const luaL_Reg& call: calls) {
 			lua_pushstring(L, call.name);
 			lua_pushcfunction(L, call.func);
@@ -184,7 +198,7 @@ public:
 			batch.Draw();
 			shader->Disable();
 		}
-		DrawTexts();
+		DrawTexts(cam);
 	}
 
 	void Kill() override {
@@ -192,9 +206,14 @@ public:
 		if (shader != nullptr) shaderHandler->ReleaseProgramObject("[KT1]", NAME);
 		shader = nullptr;
 		failed = false;
+		live = false;
+		used = 0;
+		capacity = 0;
 		defs.clear();
 		state.Begin();
 	}
+	// the buffer size and the per-def values come from the config: built again at the next draw
+	void ConfigReloaded() override { Kill(); }
 
 private:
 	bool InitGL(const DrawView& view) {
@@ -213,11 +232,11 @@ private:
 		InstanceBatch<BarInstance>::Config c;
 		c.name = "KT1UnitBars";
 		c.idCapacity = capacity;
-		// DESIGN: the instance layout, the shader's locations 1 (rectangle) and 2 (colour)
-		if (!batch.Init(c, {{1, 4, false, offsetof(BarInstance, rect)}, {2, 4, false, offsetof(BarInstance, colour)}})) return false;
+		if (!InitBatch(c)) return false;
 		state.Init(config.max_bars);
 		ReadDefs(view);
 		failed = false;
+		live = true;
 		return true;
 	}
 
@@ -232,10 +251,10 @@ private:
 			const float height = view.UnitDefModelHeight(id);
 			d.top = height + config.lift;   // Lua: (d.height or 20) + 6; a def always has a height
 			std::string_view s;
-			if (view.UnitDefParam(id, "shd_max_health", s)) Number(s, d.shieldMax);
-			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) Number(s, d.fuelCapacity);
+			if (view.UnitDefParam(id, "shd_max_health", s)) ParseNumber(s, d.shieldMax);
+			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
 			d.fuelLow = config.fuel_low_fraction;
-			if (view.UnitDefParam(id, "spc_fuel_low_fraction", s)) Number(s, d.fuelLow);
+			if (view.UnitDefParam(id, "spc_fuel_low_fraction", s)) ParseNumber(s, d.fuelLow);
 		}
 	}
 
@@ -316,18 +335,38 @@ private:
 	// the frame's rectangles into slots 0..n-1 in order; the tail removed from the top down so the order stays
 	void Upload() {
 		InstanceStore<BarInstance>& store = batch.Instances();
-		const int n = std::min(static_cast<int>(state.instances.size()), capacity);
+		const int want = static_cast<int>(state.instances.size());
+		if (want > capacity) Grow(want);
+		const int n = std::min(want, capacity);
 		for (int i = 0; i < n; ++i) store.Set(i, state.instances[i]);
 		for (int i = used - 1; i >= n; --i) store.Remove(i);
 		used = n;
 	}
 
-	void DrawTexts() const {
-		if (state.texts.empty() || font == nullptr) return;
+	// DESIGN: the instance layout, the shader's locations 1 (rectangle) and 2 (colour)
+	bool InitBatch(const InstanceBatch<BarInstance>::Config& c) {
+		return batch.Init(c, {{1, 4, false, offsetof(BarInstance, rect)}, {2, 4, false, offsetof(BarInstance, colour)}});   // DESIGN: shader locations 1 and 2, 4 floats each
+	}
+
+	// selected and hovered units go past the cap (Lua: no limit for them): the batch is set up again with room for this
+	// frame, at least doubled; this frame's rectangles then go into it from slot 0
+	void Grow(int want) {
+		const int room = std::max(want, capacity * GROWTH);
+		batch.Kill();
+		used = 0;
+		InstanceBatch<BarInstance>::Config c;
+		c.name = "KT1UnitBars";
+		c.idCapacity = room;
+		capacity = InitBatch(c) ? room : 0;
+	}
+
+	void DrawTexts(const CameraFacts& cam) const {
+		if (state.texts.empty() || font == nullptr || cam.viewW <= 0 || cam.viewH <= 0) return;
+		const float sx = 1.0f / static_cast<float>(cam.viewW), sy = 1.0f / static_cast<float>(cam.viewH);
 		font->SetOutlineColor(OUTLINE_GREY, OUTLINE_GREY, OUTLINE_GREY, OUTLINE_ALPHA);
 		for (const CB::BarText& t : state.texts) {
 			font->SetTextColor(t.colour[0], t.colour[1], t.colour[2], t.colour[3]);
-			font->glPrint(t.x, t.y, t.size, FONT_OPTIONS, "Self-destruct " + std::to_string(t.seconds));
+			font->glPrint(t.x * sx, t.y * sy, t.size, FONT_OPTIONS, "Self-destruct " + std::to_string(t.seconds));
 		}
 	}
 
