@@ -48,6 +48,11 @@ KT1_CASE("SND-PARAMS", "seconds become steps of the rate; counts the gadget made
 	KT1_CHECK_EQ(b.params.movingSpeed, 0.3f);
 	KT1_CHECK_EQ(b.params.captureStallSteps, 30);
 	KT1_CHECK_EQ(b.params.buildCheckSteps, 10);
+	CueConfig zero;
+	zero.build_check_steps = 0;
+	zero.capture_stall_steps = 0;
+	KT1_CHECK_EQ(MakeParams(zero).buildCheckSteps, 1);
+	KT1_CHECK_EQ(MakeParams(zero).captureStallSteps, 1);
 }
 
 KT1_CASE("SND-LIMIT-30", "16 a step; the rest is counted as cut; unused ones are not saved") {

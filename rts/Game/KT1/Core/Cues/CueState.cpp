@@ -59,8 +59,8 @@ CueParams MakeParams(const CueConfig& c) {
 	p.movingSpeed = c.moving_speed_per_step;
 	p.moveCheckSteps = Rate::Every(c.move_check_s);
 	p.beamGapSteps = c.beam_gap_steps;
-	p.captureStallSteps = c.capture_stall_steps;
-	p.buildCheckSteps = c.build_check_steps;
+	p.captureStallSteps = std::max<int32_t>(1, c.capture_stall_steps);   // DESIGN: a period is at least one step
+	p.buildCheckSteps = std::max<int32_t>(1, c.build_check_steps);       // DESIGN: divided by
 	p.shieldHitGapSteps = Rate::Steps(c.shield_hit_gap_s);
 	p.fuelLowFraction = c.fuel_low_fraction;
 	p.fuelFallEpsilon = c.fuel_fall_epsilon;
