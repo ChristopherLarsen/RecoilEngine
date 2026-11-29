@@ -216,6 +216,20 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("order 1 5"));
 }
 
+KT1_CASE("ECOB-WALK-RECLAIM-AREA", "an unfinished unit goes to a guard's step, never to an area reclaim; a one-target order takes it") {
+	for (const auto& order : {CommandFacts{true, true, true, 1, 3.0f, false},    // a step the engine made, no area
+	                          CommandFacts{true, true, true, 1, 3.0f, true},     // the same step for an area reclaim
+	                          CommandFacts{true, true, false, 1, 3.0f, true}}) { // the player's order, an area behind it
+		Run r;
+		r.world.Add(3, SITE, 1, 0.5f, 50);
+		r.world.orders[1] = order;
+		r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+		r.Step(3);
+		const bool taken = !order.internal || !order.area;
+		KT1_CHECK_EQ(r.world.units[3].progress < 0.5f, taken);
+	}
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete capture pauses, replaces the unit and carries health") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
@@ -287,8 +301,11 @@ std::vector<std::vector<uint8_t>> Recorded(std::vector<Noted>& notes) {
 	r.world.units[2].progress = 0.999f;
 	r.world.Add(3, SITE, 1, 1, 0.5f);
 	r.world.orders[1] = {true, true, false, 1, 3.0f};
-	for (const int32_t now : {0, 3, 6}) {
-		apply(Change(Op::ReclaimStep, 1, 3));
+	r.world.Add(4, SITE, 1, 0.5f, 50);
+	for (const int32_t now : {0, 3, 6, 9}) {
+		// last, a refused step: the engine's own for an area reclaim, on an unfinished unit
+		if (now == 9) r.world.orders[1] = {true, true, true, 1, 4.0f, true};
+		apply(Change(Op::ReclaimStep, 1, now == 9 ? 4 : 3));
 		Pending p;
 		PutStep(b, now);
 		send();

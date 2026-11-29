@@ -133,15 +133,16 @@ struct Guards {
 	}
 };
 
-// the first order of a unit's own queue
+// the first order of a unit's own queue, and whether the unit works an area reclaim
 struct CommandFacts {
 	bool any = false;
 	bool reclaim = false;
 	bool internal = false;
 	int32_t params = 0;
 	float first = 0;               // the first parameter
+	bool area = false;             // an area reclaim is the first order, or behind the step the engine made from it
 
-	template<class S> void Visit(S&& s) { s(any); s(reclaim); s(internal); s(params); s(first); }
+	template<class S> void Visit(S&& s) { s(any); s(reclaim); s(internal); s(params); s(first); s(area); }
 };
 
 struct FeatureFacts {

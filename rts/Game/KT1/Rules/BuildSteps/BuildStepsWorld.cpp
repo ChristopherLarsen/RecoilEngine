@@ -37,6 +37,9 @@ const CCommandQueue& Own(const CUnit& unit) {
 	return factory != nullptr ? factory->newUnitCommands : unit.commandAI->commandQue;
 }
 
+constexpr int AREA_PARAMS = 4;   // DESIGN (engine fact): an area order's point and radius
+constexpr int AREA_LOOK = 2;     // DESIGN: the front, and the order behind the step the engine pushed
+
 bool Waits(const CCommandQueue& queue) { return !queue.empty() && queue.front().GetID() == CMD_WAIT; }
 
 } // namespace
@@ -117,6 +120,11 @@ CB::CommandFacts EngineWorld::Order(CB::UnitId unit) {
 	f.internal = c.IsInternalOrder();
 	f.params = static_cast<int32_t>(c.GetNumParams());
 	f.first = f.params > 0 ? c.GetParam(0) : 0.0f;
+	int look = AREA_LOOK;
+	for (const Command& q : Own(*u)) {
+		f.area = f.area || (q.GetID() == CMD_RECLAIM && q.GetNumParams() == AREA_PARAMS);
+		if (--look == 0) break;
+	}
 	return f;
 }
 
