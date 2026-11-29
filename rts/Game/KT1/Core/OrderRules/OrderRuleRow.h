@@ -39,7 +39,7 @@ enum class Condition : uint8_t {
 	BeyondMap,             // a move point off the map, unit cannot fly
 	EnemyUnseen,           // a unit target of another side, neither in sight nor on radar
 	EnemyTarget,           // guard of a unit of another side
-	UnreclaimableTarget,   // reclaim of itself or of a command or support unit (ECO-019 R1, R3)
+	UnreclaimableTarget,   // reclaim of itself or of a unit without the data flag (ECO-019 v2 R1)
 	AttackMovePoint,       // engine fight to a point on a mobile non-factory: re-issued as attack-move, unarmed as move
 	RecordGiven,           // native, allows: repair and reclaim orders given (the assist step test reads them)
 	NotAccepted,           // ORD-010 R6: the unit's pack accepted-order set lacks the order

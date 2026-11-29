@@ -347,7 +347,6 @@ void Start(bool check, bool record, bool family) {
 	turn.check = check;
 	turn.family = family;
 	if (check) Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, PHASE_PRE_TURN, 0, PreTurn);
-	if (family) AddNativePhases();
 	if (client == nullptr) client = new TurnClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);
@@ -366,6 +365,7 @@ void PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TurnEnd", LEnd);
 	LuaPushRawNamedCFunc(L, "TurnState", LState);
 	LuaPushRawNamedCFunc(L, "Native", LNative);
+	LuaPushRawNamedCFunc(L, "Step", LStep);
 	LuaPushRawNamedCFunc(L, "RingPlace", LRingPlace);
 }
 

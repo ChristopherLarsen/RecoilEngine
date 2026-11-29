@@ -1,10 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 AMove (family ORDERS, steps S03 and S04): the attack-move task of ord_orders.lua, run by the engine. The task's
-// rules are Core/AMove; this file runs the walk in the family's phase and hears deaths.
+// rules are Core/AMove; this file gives the walk system Orders calls in its step, and hears deaths.
 //
 // Switch kt1_amove, default off, no family switch yet: it needs system Orders running the unit turn natively (S12), which
 // starts the tasks and keeps the family's own steps, and system Targeting on. With the Lua's turn still running, switching
 // it on would drive every attack-move twice. No check mode: the family's proof is the same seed with the family off and on.
+// The walk runs inside Spring.KT1.Orders.Step (ord_orders' GameFrame, numbered as that frame), between Orders' pre-turn
+// and its turn, only while this system is installed.
 
 #include <memory>
 #include <string>
@@ -16,7 +18,6 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Fakes.h"
-#include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
@@ -70,24 +71,24 @@ Core::AMove::Walker WalkerOf(Runtime& r, int step) {
 	return {r.state, r.port, r.params, Orders::Internal::Config().patrol, r.scratch, step};
 }
 
+// ord_orders.lua AMoveFrame: the units due, and those the family holds a step for
+void Walk(const SimContext& c) {
+	Runtime* r = Live();
+	if (r == nullptr) return;
+	r->own.clear();
+	for (const int32_t unit : r->state.units.index.AscendingIds()) {
+		if (r->port.OwnStepOf(unit).kind != Core::Orders::OwnKind::None) r->own.push_back(unit);
+	}
+	Core::AMove::Walker w = WalkerOf(*r, c.frame);
+	Core::AMove::RunWalk(w, r->own);
+}
+
 } // namespace AMove
 
 namespace {
 
 constexpr const char* SYSTEM = "AMove";
 constexpr int CLIENT_ORDER = LUA_HANDLE_ORDER_RULES + 3;   // DESIGN: after LuaRules, as the family's other clients
-
-// ord_orders.lua AMoveFrame: the units due, and those the family holds a step for
-void Walk(const SimContext& c) {
-	AMove::Runtime* r = AMove::Live();
-	if (r == nullptr) return;
-	r->own.clear();
-	for (const int32_t unit : r->state.units.index.AscendingIds()) {
-		if (r->port.OwnStepOf(unit).kind != Core::Orders::OwnKind::None) r->own.push_back(unit);
-	}
-	Core::AMove::Walker w = AMove::WalkerOf(*r, c.frame);
-	Core::AMove::RunWalk(w, r->own);
-}
 
 class Deaths final : public CEventClient {
 public:
@@ -124,7 +125,6 @@ public:
 
 	void Start() override {
 		AMove::Install(config);
-		Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, Orders::PHASE_AMOVE, 0, Walk);
 		RegisterDeaths();
 		LOG("[KT1] %s: native attack-move", SYSTEM);
 	}

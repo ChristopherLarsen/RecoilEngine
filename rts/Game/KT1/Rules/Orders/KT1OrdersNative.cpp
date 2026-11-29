@@ -1,16 +1,20 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 ORDERS, steps S05 and S10 on mode (game-build docs/engine/rules/orders.md): with kt1_fam_orders on, and once
-// synced Lua has handed over (Spring.KT1.Orders.Native), this engine runs ord_orders.lua's frame parts that are native:
-// dropped reclaims, self-destructs, the move tracking, ferries (PHASE_PRE_TURN), then the busy-unit turn with its
-// actions and the attack-move speed caps (PHASE_TURN). The same actions run dry in check mode, beside the Lua.
+// synced Lua has handed over (Spring.KT1.Orders.Native), this engine runs ord_orders.lua's frame parts that are native,
+// when the gadget's GameFrame calls Spring.KT1.Orders.Step: dropped reclaims, self-destructs, the move tracking, ferries,
+// the waypoint inserts, the attack-move walk, then the busy-unit turn with its actions and the attack-move speed caps.
+// From the gadget's call, not from a frame phase: the passes read what gadgets of lower layers wrote in the same step
+// (intel's sight bits). The same actions run dry in check mode, beside the Lua.
 //
 // Lua (synced):
 //   Spring.KT1.Orders.Native(guardCheckS, patrolCheckS, fightCheckS, guardRadiusMu, repairThreshold, arrivalRadiusMu,
 //                            giveUpS, schedule, skipFarOrderFill, skipFarRefill, fillBudget, routeFollow, deforms,
-//                            selfDestructDelayS, stepAll)
+//                            selfDestructDelayS, stepAll, callsStep)
 //       -> true when this engine now gives those orders (the gadget then stands its own parts down); false while a
 //       system it relies on is not on (AMove, Targeting, OrderRules); nothing without kt1_fam_orders. Call it at load,
-//       before the first unit, and again when a value changes (a fixture).
+//       before the first unit, and again when a value changes (a fixture). callsStep: the caller runs Step each
+//       GameFrame; without it nothing is taken over (an older gadget keeps its passes).
+//   Spring.KT1.Orders.Step() -> true after the passes of this step; nothing before the hand-over. Once a GameFrame.
 //   Spring.KT1.Orders.TurnState(unitID, ownKind, ownTag, ownTarget, walkTags|nil, given|nil, guardRepair|nil,
 //                               guardShield|nil)   check: what the Lua holds of a unit now
 
@@ -31,11 +35,14 @@
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
+#include "System/StringHash.h"
+#include "System/TimeProfiler.h"
 #include "streflop_cond.h"   // math:: as the Lua math library: the spots and walk points are the Lua's floats
 
 namespace KT1::Orders::Turn {
@@ -45,6 +52,10 @@ namespace CO = Core::Orders;
 namespace {
 
 constexpr const char* SYSTEM = "Orders";
+constexpr const char* TIMER = "KT1::Orders";
+constexpr const char* AMOVE = "AMove";
+constexpr const char* AMOVE_TIMER = "KT1::AMove";
+constexpr const char* ORDER_RULES = "OrderRules";
 constexpr int RECLAIM_READ = 8;      // DESIGN: entries DropLivingReclaims looks at
 constexpr float HALF = 0.5f;         // DESIGN: the guard rules take half the guard radius
 
@@ -195,6 +206,7 @@ constexpr int V_GUARD_S = 1, V_PATROL_S = 2, V_FIGHT_S = 3, V_RADIUS = 4, V_THRE
 constexpr int V_ARRIVAL = 6;         // DESIGN: Track::Values from here (KT1OrdersTrack.cpp reads them)
 constexpr int V_SELFD_S = 14;        // DESIGN: after them
 constexpr int V_STEP_ALL = 15;       // DESIGN
+constexpr int V_CALLS_STEP = 16;     // DESIGN
 
 void TakeValues(lua_State* L) {
 	if (!turn.taken) turn.config = Internal::Config();
@@ -223,17 +235,43 @@ float Number(lua_State* L, int index, float otherwise) {
 	return lua_isnoneornil(L, index) ? otherwise : lua_tofloat(L, index);
 }
 
+// one pass, run as its system's code
+void RunPass(const char* system, void (*pass)(const SimContext&), const SimContext& context) {
+	const Check::Running running(system, false);
+	pass(context);
+}
+
+void TimedAMove(const SimContext& context) {
+	const ScopedTimer timer(hashString(AMOVE_TIMER));
+	AMove::Walk(context);
+}
+
 } // namespace
 
-void AddNativePhases() {
-	Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, PHASE_PRE_TURN, 0, PreTurn);
-	Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, PHASE_TURN, 0, Walk);
+// the passes of one step, in the order of ord_orders.lua's GameFrame
+int LStep(lua_State* L) {
+	if (!turn.taken || !CLuaHandle::GetHandleSynced(L)) return 0;
+	const ScopedTimer timer(hashString(TIMER));
+	const Core::SimHost::EventBatch none;
+	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
+	RunPass(SYSTEM, PreTurn, context);
+	RunPass(SYSTEM, Internal::InsertDueSteps, context);
+	RunPass(AMOVE, TimedAMove, context);
+	RunPass(SYSTEM, Walk, context);
+	RunPass(ORDER_RULES, OrderRules::RepeatTrimsStep, context);
+	lua_pushboolean(L, 1);
+	return 1;
 }
 
 int LNative(lua_State* L) {
 	if (!turn.family || !CLuaHandle::GetHandleSynced(L)) return 0;
 	if (const char* missing = NotOn(); missing != nullptr) {
 		LOG_L(L_WARNING, "[KT1] Orders: kt1_fam_orders asks for the native turn, but %s is not on; the Lua keeps it", missing);
+		lua_pushboolean(L, 0);
+		return 1;
+	}
+	if (!lua_toboolean(L, V_CALLS_STEP)) {
+		LOG_L(L_WARNING, "[KT1] Orders: the gadget does not call Step; the Lua keeps the turn");
 		lua_pushboolean(L, 0);
 		return 1;
 	}
@@ -249,7 +287,9 @@ int LNative(lua_State* L) {
 			if (!Fakes::Is(u)) turn.state->Track(u->id, u->unitDef->id);
 		}
 		Track::TakeOver(*turn.state);
-		Internal::RegisterQueueHandling();   // the waypoint step and its insert are native from the same moment
+		CTimeProfiler::RegisterTimer(TIMER);
+		CTimeProfiler::RegisterTimer(AMOVE_TIMER);
+		Internal::RegisterQueueHandling(false);   // the waypoint step is native from the same moment; Step inserts it
 		LOG("[KT1] Orders: native turn and tracking (kt1_fam_orders)");
 	}
 	lua_pushboolean(L, 1);
@@ -365,3 +405,9 @@ void NativeLeave(int unit) {
 }
 
 } // namespace KT1::Orders::Turn
+
+namespace KT1::Orders::Internal {
+
+bool StepTaken() { return Turn::turn.taken; }
+
+} // namespace KT1::Orders::Internal
