@@ -130,10 +130,7 @@ void OnCmdDone(const CUnit* u, const Command& c) {
 		}
 	}
 	// Lua: local o = ours[u]; if o and o.tag == tag then ours[u] = nil GG.Ord.guardRepair[u] = nil end
-	if (!Check::InCheck(SYSTEM) && s->own[slot].tag == c.GetTag() && s->own[slot].kind != CO::OwnKind::None) {
-		s->own[slot] = CO::OwnStep{};
-		s->guardRepair[slot] = CO::NO_UNIT;
-	}
+	if (!Check::InCheck(SYSTEM)) Internal::ClearOwn(u->id, c.GetTag());   // the turn's state (S05/S10): it clears both
 }
 
 class CmdDoneClient final : public CEventClient {
