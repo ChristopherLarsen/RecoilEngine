@@ -46,7 +46,7 @@ namespace KT1 {
 		std::vector<std::unique_ptr<Rule>> rules;
 		bool built = false, inited = false;
 		Core::SimHost::StartGate starts;
-		Data::Source configSource = Data::Source::Lua;   // mod option kt1_jsonconfig
+		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
 	};
 }
 

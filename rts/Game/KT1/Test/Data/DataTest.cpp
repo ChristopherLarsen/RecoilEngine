@@ -328,11 +328,26 @@ KT1_CASE("DATA-RELOAD-COMMAND", "the command names one system") {
 	KT1_CHECK(ReloadTarget("load a").empty());
 }
 
-KT1_CASE("DATA-SOURCE", "kt1_jsonconfig: unset and 0 read Lua, 1 reads JSON, check reads both") {
-	for (const char* lua : {"", "0", "false", "off", "2", "yes"}) KT1_CHECK_MSG(ParseSource(lua) == Source::Lua, lua);
+KT1_CASE("DATA-SOURCE", "kt1_jsonconfig: unset is the default, 0 reads Lua, 1 reads JSON, check reads both") {
+	for (const char* lua : {"0", "false", "off", "2", "yes"}) KT1_CHECK_MSG(ParseSource(lua) == Source::Lua, lua);
+	KT1_CHECK(ParseSource("") == Source::Default && ParseSource("Default") == Source::Default);
 	KT1_CHECK(ParseSource("1") == Source::Json && ParseSource("true") == Source::Json);
 	KT1_CHECK(ParseSource("check") == Source::Check && ParseSource("CHECK") == Source::Check);
-	for (const Source s : {Source::Lua, Source::Json, Source::Check}) KT1_CHECK(ParseSource(SourceName(s)) == s);
+	for (const Source s : {Source::Default, Source::Lua, Source::Json, Source::Check}) KT1_CHECK(ParseSource(SourceName(s)) == s);
+}
+
+KT1_CASE("DATA-DEFAULT", "by default a system reads JSON when its default file ships; a set file alone keeps the .lua") {
+	const auto reads = [](Source s, bool json, bool base, bool lua) { return ReadsJson(s, json, base, lua); };
+	KT1_CHECK(reads(Source::Default, true, true, true));      // census: both files
+	KT1_CHECK(!reads(Source::Default, true, false, true));    // targeting in a data set: only the set's file
+	KT1_CHECK(!reads(Source::Default, false, false, true));   // cargo: no JSON
+	KT1_CHECK(reads(Source::Json, true, false, true));        // asked for: the set's file
+	KT1_CHECK(!reads(Source::Lua, true, true, true));
+	for (const Source s : {Source::Default, Source::Lua, Source::Json, Source::Check}) {
+		KT1_CHECK(reads(s, true, false, false) && reads(s, true, true, false));   // no .lua: the JSON at any setting
+		KT1_CHECK(!reads(s, false, false, false));
+	}
+	KT1_CHECK(!reads(Source::Check, true, true, true));       // check runs on the Lua values
 }
 
 KT1_CASE("DATA-SET", "the data set of the mod option gives its own file when the archive has it, else the default one") {

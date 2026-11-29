@@ -36,7 +36,8 @@
 // DisplayEvents and answers no Allow call, and its shadow state is not in the sync checksum. A rule declares that it
 // honours this with RuleInfo.checkSafe = true; check on a rule without it stops the engine at start (never a silent off).
 
-// One switch belongs to the framework, not to a system: mod option kt1_jsonconfig (0, 1, check; default 0; Data/Check.h)
+// One switch belongs to the framework, not to a system: mod option kt1_jsonconfig (0, 1, check; unset: JSON where the
+// default file ships; Data/Check.h)
 // picks the config files every system reads. Its check mode is not a system's check mode: nothing runs twice in the game
 // and it writes nothing, it only reads both files at start and compares the values.
 
