@@ -68,6 +68,7 @@ private:
 	void Hover(const FrameFacts& frame);
 	void Apply(const DrawContext& ctx);
 	void ApplyContacts(const DrawContext& ctx);
+	void ApplyLost(const DrawContext& ctx);
 	bool ApplyUnit(const DrawContext& ctx, int id);
 	void Rebuild(const DrawContext& ctx);
 };
