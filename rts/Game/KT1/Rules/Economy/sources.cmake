@@ -10,6 +10,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/EconomySystem.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/EconomyWorld.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Economy/EconomyStep.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Economy/EconomyTrace.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Economy/Ledger.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Economy/Settlement.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Economy/Upkeep.cpp")

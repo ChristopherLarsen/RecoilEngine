@@ -19,6 +19,15 @@ System* Writer() {
 	return (system != nullptr && Check::MayWrite()) ? system : nullptr;
 }
 
+// a setter's change about `unit`, applied by a caller that may write
+template<class Fill> void Set(CE::Op op, int unit, Fill&& fill) {
+	if (System* system = Writer()) {
+		CE::Input in = System::Change(op, unit);
+		fill(in);
+		system->Do(in);
+	}
+}
+
 } // namespace
 
 bool Active() { return Live() != nullptr; }
@@ -36,8 +45,8 @@ void Request(const SimContext&, int team, CE::Amounts amount, ConsumerId consume
 void Gain(const SimContext&, int team, CE::Amounts amount) {
 	System* system = Writer();
 	if (system == nullptr) return;
-	system->Core().Gain(team, CE::MASS, amount.m);
-	system->Core().Gain(team, CE::ENERGY, amount.e);
+	system->Gain(team, CE::MASS, amount.m);
+	system->Gain(team, CE::ENERGY, amount.e);
 }
 
 CE::Amounts Stored(const SimContext&, int team) {
@@ -66,7 +75,7 @@ float PowerFraction(const SimContext&, int team) {
 }
 
 void SetBuildSpeed(const SimContext&, int unit, float speed) {
-	if (System* system = Writer()) system->Core().Units().SetRate(unit, speed);
+	Set(CE::Op::Rate, unit, [&](CE::Input& in) { in.rate = speed; });
 }
 
 float Rate(const SimContext&, int unit) {
@@ -81,11 +90,11 @@ void SetBase(const SimContext&, int team, CE::Amounts storage) {
 }
 
 void SetExtra(const SimContext&, int unit, CE::Amounts perSecond) {
-	if (System* system = Writer()) system->Core().Units().SetExtra(unit, perSecond);
+	Set(CE::Op::Extra, unit, [&](CE::Input& in) { in.amount = perSecond; });
 }
 
 void SetAdjacency(const SimContext&, int unit, float energy, float mass, float upkeep) {
-	if (System* system = Writer()) system->Core().Units().SetAdjacency(unit, {energy, mass, upkeep});
+	Set(CE::Op::Adjacency, unit, [&](CE::Input& in) { in.factors = {energy, mass, upkeep}; });
 }
 
 void Adjacency(const SimContext&, int unit, float& energy, float& mass, float& upkeep) {
@@ -97,15 +106,15 @@ void Adjacency(const SimContext&, int unit, float& energy, float& mass, float& u
 }
 
 void SetProductionOff(const SimContext&, int unit, bool off) {
-	if (System* system = Writer()) system->Core().Units().SetProductionOff(unit, off);
+	Set(CE::Op::ProductionOff, unit, [&](CE::Input& in) { in.on = off; });
 }
 
 void SetWorkSuspended(const SimContext&, int unit, bool suspended) {
-	if (System* system = Writer()) system->Core().Units().SetWorkSuspended(unit, suspended);
+	Set(CE::Op::WorkSuspended, unit, [&](CE::Input& in) { in.on = suspended; });
 }
 
 void AddUpkeep(const SimContext&, int unit, CE::Amounts perSecond) {
-	if (System* system = Writer()) system->Core().Units().AddUpkeep(unit, perSecond);
+	Set(CE::Op::Upkeep, unit, [&](CE::Input& in) { in.amount = perSecond; });
 }
 
 bool UpkeepOn(const SimContext&, int unit) {
