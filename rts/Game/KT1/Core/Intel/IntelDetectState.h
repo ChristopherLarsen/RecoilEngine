@@ -19,13 +19,13 @@
 
 namespace KT1::Core::IntelDetect {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what Save writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what Save writes changes
 
 // DESIGN: a pair's detection state (rules/intel.md; int_coverage F.NOW)
 constexpr unsigned char ST_NONE = 0, ST_CONTACT = 1, ST_SEEN = 2;   // DESIGN
 
 struct RulesT { bool exact = false, waterSeesSub = false, sonarShips = false, losVerify = false; float cell = 0.0f; int rate = 1; };
-struct Def { bool floater = false, jam = false, canMove = false; };
+struct Def { bool floater = false, jam = false, canMove = false, hover = false, layered = false; };   // layered: the def table carried hover (S07g)
 struct UnitRec { bool seen = false; int ally = -1; bool cloak = false, fake = false; };   // seen: visited since it was made
 struct St { unsigned char now = 0; bool also = false, set = false; int frame = -1; };
 struct Army { std::vector<int> group; std::vector<St> st; };

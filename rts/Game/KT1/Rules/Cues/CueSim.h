@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Cues/CueState.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "System/float3.h"
 
@@ -68,6 +69,11 @@ public:
 	Core::Cues::CueState& State() { return state; }
 	const Core::Cues::CueParams& Params() const { return params; }
 
+	// LUA-FREE H06 part 2 (Core/Cues/CueSave.h lists what is kept): the state and the adapter's values between calls.
+	// Load runs after Init on load; false: refused, and nothing loaded stays.
+	void Save(Core::Registry::Writer& out) const;
+	bool Load(Core::Registry::Reader& in);
+
 private:
 	// a movement change, read as it takes its place under the limit
 	struct Move {
@@ -89,6 +95,8 @@ private:
 	bool refilledByGadget = false;
 	bool logSent = false;
 	bool movesFromPass = false;       // mod option unitpass_move: the unit pass decides who moves
+	int unitLimit = 0;                // Init's sizes, for a fresh state on Load
+	int weaponDefCount = 0;
 };
 
 CueSim* ActiveSim();                  // the running rule's sim; nullptr: the rule is off

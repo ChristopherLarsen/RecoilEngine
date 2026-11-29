@@ -12,7 +12,8 @@
 //             FrameEnd    the next step's budget, for a gadget that does not call Spring.KT1.Cues.Refill
 // Call-ins:   shots, impacts, units created and destroyed, directly after LuaRules (CueSim.cpp)
 // Writes:     none to the sim. The audio side hands each cue to LuaUI at once (Audio/Cues/CueAudio.cpp).
-// State:      outputs only; nothing in the sync checksum
+// State:      outputs only; nothing in the sync checksum. Saved (LUA-FREE H06 part 2): the unit set and every value the
+//             rules keep between calls (Core/Cues/CueSave.h); a load in check mode is refused (Host/Check is not saved)
 // Check:      each cue is given to Host/Check under its name (unit id and place; x), with /y, /team, /def, /weapon and
 //             /variant (its length); loop changes under "loop"
 // Lua:        Spring.KT1.Cues (Audio/Cues/CueBridge.h)
@@ -23,6 +24,7 @@
 
 #include "Game/KT1/Audio/Cues/CueAudio.h"    // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Cues/CueBridge.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Core/Cues/CueSave.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/KT1Register.h"
@@ -38,8 +40,8 @@ using Core::SimHost::Phase;
 
 class CuesRule : public Rule {
 public:
-	// synced, default on (proof complete 2026-11-29), check-safe
-	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", true, true}) {}
+	// synced, default on (proof complete 2026-11-29), check-safe, intel's fakes (no), saved (H06)
+	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", true, true, false, Core::Registry::Persist::Saved}) {}
 	~CuesRule() override {
 		sim.Unlisten();
 		SetActiveSim(nullptr);
@@ -61,6 +63,13 @@ public:
 	}
 
 	void PushLua(lua_State* L) override { PushCuesBridge(L); }
+
+	// LUA-FREE H06 part 2: what is kept and why, Core/Cues/CueSave.h. Check mode: its comparison (Host/Check) is not saved
+	uint32_t SaveVersion() const override { return Core::Cues::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { sim.Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == Core::Cues::SAVE_VERSION && !sim.Checking() && sim.Load(in);
+	}
 
 private:
 	Core::Cues::CueConfig config;
