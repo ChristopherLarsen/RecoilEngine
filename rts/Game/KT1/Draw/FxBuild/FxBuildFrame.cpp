@@ -65,6 +65,7 @@ void System::Shake(const DrawContext& ctx) {
 }
 
 void System::Step(const DrawContext& ctx) {
+	view = &ctx.view;
 	sites.clear();
 	if (!Prepare() || frontend) {
 		asks.clear();

@@ -37,6 +37,7 @@ void DrawSiteModel(int32_t defId, int32_t team, const float (&rgb)[3], float alp
 	using namespace GL::State;
 	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_TRUE),
 		DepthMask(GL_FALSE), Culling(GL_TRUE), CullFace(GL_BACK));
+	glDisable(GL_TEXTURE_2D);   // as the Lua's gl.Texture(false): an earlier drawer's texture is not the ghost's
 	glColor4f(rgb[0], rgb[1], rgb[2], alpha);   // DESIGN: red, green, blue
 	glPushMatrix();
 	glTranslatef(x, y, z);

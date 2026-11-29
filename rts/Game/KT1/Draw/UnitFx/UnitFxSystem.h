@@ -63,6 +63,9 @@ public:
 
 	// the API (UnitFxApi.h)
 	static System* Running();                 // nullptr while the system is not on
+	static System* Installed();               // also while it is switched off: who draws is set at any time
+	void SetHosted(bool on) { hosted = on; }  // the Lua gadget draws the world pass, by Spring.KT1.UnitFx.Draw
+	bool DrawHosted();                        // false: not hosted, or no frame stepped yet
 	void Push(const Ask& ask);
 	int32_t HealthBandOfUnit(int32_t unit) const;
 	uint32_t Particles() const;
@@ -106,6 +109,8 @@ private:
 	static bool PlantAt(void* ctx, int32_t feature, PlantNow& out);
 
 	UnitFxConfig config;
+	const DrawView* view = nullptr;           // the frame's, from Genesis: what a hosted draw is given
+	bool hosted = false;
 	KT1::FxDraw::RosterConfig roster;
 	Book book;
 	UnitFxState state;

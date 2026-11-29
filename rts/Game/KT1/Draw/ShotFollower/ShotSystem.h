@@ -44,6 +44,9 @@ public:
 
 	// the API (ShotFollowerApi.h)
 	static System* Running();                 // nullptr while the system is not on
+	static System* Installed();               // also while it is switched off: who draws is set at any time
+	void SetHosted(bool on) { hosted = on; }  // the Lua gadget draws the world pass, by Spring.KT1.ShotFollower.Draw
+	bool DrawHosted();                        // false: not hosted, or no frame stepped yet
 	bool Reload(const char* why);
 	const FollowerState& State() const { return state; }
 	const HeavyStats& Heavy() const { return heavy; }
@@ -76,6 +79,8 @@ private:
 	void DrawRibbons(const DrawContext& ctx, bool smoke);
 
 	FollowerConfig config;
+	const DrawView* view = nullptr;           // the frame's, from Genesis: what a hosted draw is given
+	bool hosted = false;
 	KT1::FxDraw::RosterConfig roster;
 	FollowerState state;
 	struct RibbonPair { std::unique_ptr<KT1::FxDraw::RibbonRenderer> core, head; };

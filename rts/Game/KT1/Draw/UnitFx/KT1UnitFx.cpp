@@ -155,7 +155,13 @@ void System::DrawPools(const DrawContext& ctx) {
 
 void System::Draw(const DrawContext& ctx) {
 	if (ctx.phase == DrawPhase::Genesis) Genesis(ctx);
-	else DrawPools(ctx);
+	else if (!hosted) DrawPools(ctx);
+}
+
+bool System::DrawHosted() {
+	if (!hosted || view == nullptr) return false;
+	DrawPools(DrawContext{DrawPhase::World, *view, DrawPhases::Facts()});
+	return true;
 }
 
 void System::Kill() {
@@ -172,10 +178,14 @@ void System::Kill() {
 	clock = {};
 	lastStep = -1;
 	prepared = failed = wrecksKnown = false;
+	view = nullptr;
+	hosted = false;
 }
 
+System* System::Installed() { return static_cast<System*>(Registry::Get().Find(NAME)); }
+
 System* System::Running() {
-	System* s = static_cast<System*>(Registry::Get().Find(NAME));
+	System* s = Installed();
 	return (s != nullptr && s->Enabled()) ? s : nullptr;
 }
 

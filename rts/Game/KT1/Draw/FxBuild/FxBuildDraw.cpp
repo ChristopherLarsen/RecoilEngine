@@ -77,17 +77,40 @@ void DrawColoured(std::span<const ReclaimVertex> vertices, uint32_t mode) {
 }
 
 void System::DrawWorldPhase(const DrawContext& ctx) {
+	for (int i = 0; i < static_cast<int>(Part::Count); ++i)
+		if ((hosted & (1u << i)) == 0) DrawPart(static_cast<Part>(i), ctx);
+}
+
+void System::SetHosted(Part part, bool on) {
+	const uint32_t bit = 1u << static_cast<int>(part);
+	hosted = on ? (hosted | bit) : (hosted & ~bit);
+}
+
+bool System::DrawHosted(Part part) {
+	if (view == nullptr || (hosted & (1u << static_cast<int>(part))) == 0) return false;
+	DrawPart(part, DrawContext{DrawPhase::World, *view, DrawPhases::Facts()});
+	return true;
+}
+
+void System::DrawPart(Part part, const DrawContext& ctx) {
 	if (!prepared || frontend) return;
-	DrawPuffs();
-	if (criteriaOn) {
-		DrawDying();
-		DrawCriteriaPools(ctx);
+	switch (part) {
+		case Part::Puff: DrawPuffs(); break;
+		case Part::Criteria:
+			if (criteriaOn) {
+				DrawDying();
+				DrawCriteriaPools(ctx);
+			}
+			break;
+		case Part::Beams:
+			if (buildOn && beamsDrawable) {
+				beamRenderer.Draw(beams.beams, ctx.facts, clock.now);
+				DrawSites();
+			}
+			break;
+		case Part::Stream: DrawStream(); break;
+		case Part::Count: break;
 	}
-	if (buildOn && beamsDrawable) {
-		beamRenderer.Draw(beams.beams, ctx.facts, clock.now);
-		DrawSites();
-	}
-	DrawStream();
 }
 
 // what is there, plus its own brightness times the puff
