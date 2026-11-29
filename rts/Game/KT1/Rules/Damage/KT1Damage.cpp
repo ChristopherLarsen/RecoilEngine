@@ -63,6 +63,7 @@
 #include "System/Log/ILog.h"
 
 #include <cmath>
+#include <cctype>
 #include <cstdlib>
 #include <map>
 #include <string>
@@ -76,7 +77,7 @@ using namespace Core::Damage;
 using Core::SimHost::Phase;
 
 constexpr const char* NAME = "Damage";
-constexpr const char* TRUCE_OPTION = "truce";       // game_options.lua: O.Number("truce", 0), seconds
+constexpr const char* TRUCE_OPTION = "truce";       // game_options.lua: O.Number("truce", 0), seconds (truce, else opt_truce)
 
 // Lua's tonumber on a custom param; `fallback` when absent or not a number
 float Number(const spring::unordered_map<std::string, std::string>& cp, const char* key, float fallback, bool* found = nullptr) {
@@ -378,12 +379,14 @@ public:
 private:
 	static float TruceSeconds() {
 		const auto& opts = CGameSetup::GetModOptions();
-		const auto it = opts.find(TRUCE_OPTION);
-		if (it == opts.end()) return 0;
+		auto it = opts.find(TRUCE_OPTION);
+		if (it == opts.end() || it->second.empty()) it = opts.find(std::string("opt_") + TRUCE_OPTION);   // O.Raw
+		if (it == opts.end() || it->second.empty()) return 0;
 		const char* s = it->second.c_str();
 		char* end = nullptr;
 		const float v = std::strtof(s, &end);
-		return end == s ? 0.0f : v;
+		while (end != s && std::isspace(static_cast<unsigned char>(*end))) ++end;
+		return (end == s || *end != '\0') ? 0.0f : v;                                  // tonumber: the whole string, else the default
 	}
 
 	void BuildDefs() {
@@ -400,7 +403,7 @@ private:
 			w.aoe = aoe;
 			w.radius = aoe / 2;   // KT1 lint: allow number-label cmb_damage: (damageAreaOfEffect) / 2
 			w.dotTime = Number(cp, "dot_time", 0);
-			w.dotPulses = static_cast<int32_t>(Number(cp, "dot_pulses", 0));
+			w.dotPulses = Number(cp, "dot_pulses", 0);
 			if (Param(cp, "scan_interval") != nullptr) {                                 // cmb_damage's WD
 				w.rules = true;
 				ruled += 1;
@@ -469,9 +472,10 @@ private:
 			return false;
 		});
 		SimHooks::AddProjectileCreated(NAME, 0, [this](const CProjectile* p) {
-			if (!p->weapon || spawning) return;                                         // a child the Lua spawns (check)
+			if (!p->weapon) return;
 			const CWeaponProjectile* w = static_cast<const CWeaponProjectile*>(p);
 			if (w->GetWeaponDef() == nullptr) return;
+			if (spawning) { AdoptChild(state, p->id, w->GetWeaponDef()->id, gs->frameNum); return; }   // a child the Lua spawns (check)
 			ProjectileCreated(state, defs, p->id, static_cast<int32_t>(p->GetOwnerID()), w->GetWeaponDef()->id);
 		});
 		SimHooks::AddProjectileDestroyed(NAME, 0, [this](const CProjectile* p) { ProjectileDestroyed(state, p->id); });
@@ -496,7 +500,10 @@ private:
 		hit.damage = damage;
 		hit.paralyzer = d.paralyzer;
 		const HitResult first = DamageRules(state, defs, params, hit, gs->frameNum, world);
-		if (check && (first.rules & RULE_KILL) != 0) Check::Native(NAME, "lastKill", hit.unit, 0, 0, first.damage);
+		if (check && (first.rules & RULE_KILL) != 0) {                                 // the Lua answers the hit before max(damage, hp)
+			const Core::DenseIndex::Slot s = state.hurt.SlotOf(hit.unit);
+			if (s != Core::DenseIndex::NONE) Check::Native(NAME, "lastKill", hit.unit, 0, 0, state.lastKill[s].amount);
+		}
 		const HitResult r = PatternRules(state, defs, params, hit, first);
 		damage = r.damage;
 		impulseMult *= r.impulse;
@@ -512,7 +519,8 @@ private:
 		DamageRule* r = Self(L);
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
 		LuaHooks& h = r->world.hooks;
-		h.Clear();
+		if (h.L == L) h.Clear();                                                      // the same state: free its refs
+		else h = LuaHooks{};                                                          // a reloaded state: the old one is gone
 		h.L = L;
 		const std::pair<const char*, int*> keys[] = {{"flightAim", &h.flightAim}, {"flightWeave", &h.flightWeave}, {"hitEffect", &h.hitEffect}};
 		for (const auto& [key, ref] : keys) {

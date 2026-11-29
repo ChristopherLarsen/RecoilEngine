@@ -158,10 +158,10 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 			ShotMemory* seen = Find(state.shots, hit.projectile);
 			if (!(w->radius > 0 && seen != nullptr && seen->dot)) {
 				Insert(state.shots, hit.projectile).dot = true;                                // an area shot pulses once (a point shot each hit, as the Lua)
-				const float gap = w->dotTime / static_cast<float>(w->dotPulses - 1);          // CMB-006 R6
+				const float gap = w->dotTime / (w->dotPulses - 1);          // CMB-006 R6
 				float pos[3] = {};
 				world.Position(hit.unit, pos);
-				for (int32_t i = 1; i <= w->dotPulses - 1; ++i) {
+				for (int32_t i = 1; static_cast<float>(i) <= w->dotPulses - 1; ++i) {
 					DotPulse p;
 					p.atStep = After(step, static_cast<float>(i) * gap, params.stepsPerSecond);
 					p.unit = hit.unit; p.weaponDef = hit.weaponDef; p.attacker = hit.attacker; p.area = w->radius > 0;
@@ -241,8 +241,8 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 		state.stages.push_back(p);
 	};
 	if (w->pattern == Pattern::Incendiary && w->dotPulses >= MIN_PULSES && w->dotTime > 0) {            // R3
-		const float gap = w->dotTime / static_cast<float>(w->dotPulses - 1);                    // CMB-006 R6 spacing
-		for (int32_t i = 1; i <= w->dotPulses - 1; ++i)
+		const float gap = w->dotTime / (w->dotPulses - 1);                    // CMB-006 R6 spacing
+		for (int32_t i = 1; static_cast<float>(i) <= w->dotPulses - 1; ++i)
 			schedule(After(step, static_cast<float>(i) * gap, params.stepsPerSecond), w->patternDamage);
 	} else if (w->pattern == Pattern::TwoStage && params.twoStageSecond >= 0 && params.twoStageDelayS >= 0) {   // R4
 		schedule(After(step, params.twoStageDelayS, params.stepsPerSecond), w->patternDamage * params.twoStageSecond);
@@ -258,6 +258,13 @@ void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t proje
 	SplitParent& p = Insert(state.parents, projectile);
 	p.weaponDef = weaponDef;
 	p.owner = owner;
+}
+
+void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step) {
+	Erase(state.parents, projectile);
+	SplitChild& c = Insert(state.children, projectile);
+	c.weaponDef = weaponDef;
+	c.bornStep = step;
 }
 
 void ProjectileDestroyed(DamageState& state, int32_t projectile) {
@@ -350,8 +357,8 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 	if (state.stages.empty()) return;
 	std::vector<PatternPulse> keep;
 	std::vector<int32_t> units;
-	const std::vector<PatternPulse> due = state.stages;
-	for (const PatternPulse& p : due) {
+	for (size_t i = 0; i < state.stages.size(); ++i) {                               // ipairs(pending): it sees pulses an impact adds meanwhile
+		const PatternPulse p = state.stages[i];                                        // a copy: the impact may grow the list
 		if (step < p.atStep) { keep.push_back(p); continue; }
 		state.inStage = true;
 		units.clear();

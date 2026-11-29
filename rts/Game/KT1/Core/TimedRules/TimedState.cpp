@@ -309,9 +309,9 @@ void RunCharges(TimedState& state, const TimedContext& cx, int32_t step, TimedWo
 void RunCrush(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& world) {
 	const TimedParams& p = cx.params;
 	std::vector<int32_t> ids(state.crushers.begin(), state.crushers.end());   // a crusher destroyed meanwhile is skipped
-	std::vector<int32_t> list;
+	std::vector<int32_t> list, killed;
 	for (int32_t c : ids) {
-		if (!state.crushers.Contains(c)) continue;
+		if (!state.crushers.Contains(c) || std::find(killed.begin(), killed.end(), c) != killed.end()) continue;
 		float v[3];
 		const bool moving = world.Velocity(c, v) && (v[0] * v[0] + v[2] * v[2]) > p.crushMoveThreshold;
 		if (!moving && !world.HasOrder(c)) continue;          // walking, or blocked in front of it with an order
@@ -330,8 +330,10 @@ void RunCrush(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& wo
 			const float dx = up[0] - cp[0], dz = up[2] - cp[2];
 			const float dist = std::sqrt(dx * dx + dz * dz);
 			const bool allied = world.Allied(world.UnitTeam(u), team);
-			if (!allied && dist <= cr + p.crushContactPad + world.Radius(u))   // R1, R2, R3: Legal, InContact
+			if (!allied && dist <= cr + p.crushContactPad + world.Radius(u)) {   // R1, R2, R3: Legal, InContact
 				world.Destroy(u, c);
+				killed.push_back(u);
+			}
 		}
 	}
 }

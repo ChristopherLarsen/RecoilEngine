@@ -12,8 +12,9 @@
 //             rule logs that it cannot run and registers nothing.
 // Phase:      FrameStart: RunRegen (the gadget's GameFrame)
 // Check:      compute only; writes ask Check::MayWrite. Keys, what the rule feeds the engine:
-//               maxhp (unit, 0, step), hp (unit, 0, step)    SetUnitMaxHealth, SetUnitHealth
-//               vet (unit, level, step)                      vet_xp as Publish writes it
+//               maxhp (unit, n, step), hp (unit, n, step)    SetUnitMaxHealth, SetUnitHealth
+//               vet (unit, n, step), level (unit, n, step)   vet_xp and vet_level as Publish writes them
+//             n counts the unit's answers of that key in the step (a kill can pay one unit twice)
 //             The Lua hands the rule what other gadgets call (Credit, CreditCargo, Set, SetBase, SetCost).
 // Lua (synced handles only): Spring.KT1.Veterancy.Level, Xp, Bounds, Credit, CreditCargo, Set, SetBase,
 //   Hooks({ carrier = fn(unitID) -> transportID | nil, stored = fn(transportID) -> { unitID, ... } }),
@@ -46,7 +47,10 @@
 #include "System/Log/ILog.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,7 +95,8 @@ bool Number(const std::string* s, float& out) {
 	if (s == nullptr) return false;
 	char* end = nullptr;
 	const float v = std::strtof(s->c_str(), &end);
-	if (end == s->c_str()) return false;
+	while (end != s->c_str() && std::isspace(static_cast<unsigned char>(*end))) ++end;
+	if (end == s->c_str() || *end != '\0') return false;                // tonumber: the whole string, else nil
 	out = v;
 	return true;
 }
@@ -99,6 +104,13 @@ bool Number(const std::string* s, float& out) {
 class EngineWorld final : public VetWorld {
 public:
 	bool check = false;
+	// check keys' second id: the answer's number for this unit, key and step (unit_veterancy.lua counts the same)
+	int Seq(int key, int32_t u) {
+		if (seqStep != gs->frameNum) { seqStep = gs->frameNum; seq.clear(); }
+		return seq[{key, u}]++;
+	}
+	std::map<std::pair<int, int32_t>, int> seq;
+	int seqStep = -1;
 	lua_State* L = nullptr;
 	int carrier = LUA_NOREF, stored = LUA_NOREF;
 
@@ -156,7 +168,7 @@ public:
 		lua_pop(L, 1);
 	}
 	void SetMaxHealth(int32_t u, float m) override {
-		if (check) Check::Native(NAME, "maxhp", u, 0, gs->frameNum, m);
+		if (check) Check::Native(NAME, "maxhp", u, Seq(0, u), gs->frameNum, m);
 		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
@@ -164,14 +176,18 @@ public:
 		x->health = std::min(x->maxHealth, x->health);      // KT1 lint: allow direct-write as Spring.SetUnitMaxHealth, gated above
 	}
 	void SetHealth(int32_t u, float h) override {
-		if (check) Check::Native(NAME, "hp", u, 0, gs->frameNum, h);
+		if (check) Check::Native(NAME, "hp", u, Seq(1, u), gs->frameNum, h);
 		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x != nullptr) x->health = std::min(x->maxHealth, h);   // KT1 lint: allow direct-write as Spring.SetUnitHealth, gated above
 	}
 	// the five rules params, { inlos = true }
 	void WriteParams(int32_t u, const VetMark& m) override {
-		if (check) Check::Native(NAME, "vet", u, m.level, gs->frameNum, m.xp);
+		if (check) {
+			const int n = Seq(2, u);   // KT1 lint: allow number-label the vet key's counter
+			Check::Native(NAME, "vet", u, n, gs->frameNum, m.xp);
+			Check::Native(NAME, "level", u, n, gs->frameNum, static_cast<float>(m.level));
+		}
 		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
@@ -179,7 +195,7 @@ public:
 			{"vet_prev", m.prev}, {"vet_next", m.next}, {"vet_regen", m.regen}};
 		for (const auto& [name, value] : values) {
 			LuaRulesParams::Param& p = x->modParams[name];
-			p.los = LuaRulesParams::RULESPARAMLOS_INLOS;
+			p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;   // { inlos = true } as Spring.SetUnitRulesParam stores it
 			p.value.emplace<float>(value);
 		}
 	}
@@ -333,7 +349,7 @@ private:
 			d.code = eco != nullptr ? *eco : (parity != nullptr ? *parity : std::string());
 			d.cls = ClassOf(cp);
 			float tier = 0;
-			d.tier = Number(Param(cp, "eco_tier"), tier) ? static_cast<int32_t>(tier) : 0;
+			d.tier = (Number(Param(cp, "eco_tier"), tier) && tier == std::floor(tier)) ? static_cast<int32_t>(tier) : 0;   // a fraction indexes no row
 			float own = -1;
 			d.ownFactor = Number(Param(cp, "vet_mass_factor"), own) ? own : -1.0f;
 			d.command = Is(cp, "command_unit", "1");
@@ -410,12 +426,15 @@ private:
 	}
 	static int LCredit(lua_State* L) {
 		VeterancyRule* r = Self(L);
-		if (r != nullptr) Credit(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
+		if (r == nullptr) return 0;
+		const Check::Running run(NAME, r->check);
+		Credit(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
 		return 0;
 	}
 	static int LCreditCargo(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
+		const Check::Running run(NAME, r->check);
 		const int attacker = lua_isnumber(L, 3) ? lua_toint(L, 3) : NONE;           // KT1 lint: allow number-label Lua argument position
 		const int attackerTeam = lua_isnumber(L, 4) ? lua_toint(L, 4) : NONE;       // KT1 lint: allow number-label Lua argument position
 		CreditCargo(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkint(L, 2), attacker, attackerTeam, gs->frameNum, r->world);
@@ -431,7 +450,9 @@ private:
 	}
 	static int LSetBase(lua_State* L) {
 		VeterancyRule* r = Self(L);
-		if (r != nullptr) SetBase(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
+		if (r == nullptr) return 0;
+		const Check::Running run(NAME, r->check);
+		SetBase(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
 		return 0;
 	}
 	static int LHooks(lua_State* L) {
@@ -439,7 +460,7 @@ private:
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
 		EngineWorld& w = r->world;
 		for (int* ref : {&w.carrier, &w.stored}) {
-			if (w.L != nullptr && *ref != LUA_NOREF) luaL_unref(w.L, LUA_REGISTRYINDEX, *ref);
+			if (w.L == L && *ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, *ref);   // the same state; a reloaded one is gone
 			*ref = LUA_NOREF;
 		}
 		w.L = L;
@@ -468,7 +489,9 @@ private:
 	}
 	static int LRebuild(lua_State* L) {
 		VeterancyRule* r = Self(L);
-		if (r != nullptr) Rebuild(r->state, r->Cx(), luaL_checkint(L, 1), r->world);
+		if (r == nullptr) return 0;
+		const Check::Running run(NAME, r->check);
+		Rebuild(r->state, r->Cx(), luaL_checkint(L, 1), r->world);
 		return 0;
 	}
 	static int LClassFactor(lua_State* L) {
@@ -480,7 +503,8 @@ private:
 			{"other", VetClass::Other}};
 		for (const auto& [n, cls] : names) {
 			if (c != n) continue;
-			const float f = ClassFactor(r->Cx(), cls);
+			const VetContext base{r->config, nullptr, r->defs, GAME_SPEED};   // GG.Vet.ClassFactor: VV.factor_class, no fixture
+			const float f = ClassFactor(base, cls);
 			if (f == 0) return 0;
 			lua_pushnumber(L, f);
 			return 1;

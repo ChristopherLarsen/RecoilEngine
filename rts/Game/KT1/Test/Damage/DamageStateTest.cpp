@@ -294,3 +294,50 @@ KT1_CASE("DMG-CMB-007-R2", "armour: a listed class and type multiply; an unliste
 	KT1_CHECK_EQ(t.Mult(t.ClassIndex("nobody"), t.TypeIndex("")), 1.5f);       // the default class and type
 	KT1_CHECK_EQ(t.TypeIndex("plasma"), NONE);
 }
+
+namespace {
+// a death in a stage pulse fires a weapon with an impact pattern (the Explosion hook runs inside AddDamage)
+struct ChainWorld : FakeWorld {
+	const DamageParams* params = nullptr;
+	bool fired = false;
+	int32_t step = 0;
+	void AddDamage(int32_t u, float amount, int32_t attacker, int32_t wd) override {
+		FakeWorld::AddDamage(u, amount, attacker, wd);
+		if (fired) return;
+		fired = true;
+		const float at[3] = {0, 0, 0};
+		PatternImpact(*state, *defs, *params, TWO, at, NONE, step);
+	}
+};
+} // namespace
+
+KT1_RATE_CASE("DMG-STAGE-GROW", "a pulse an impact adds while the stages run is kept, as ipairs(pending) keeps it") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); ChainWorld w;
+	const DamageParams p = Params(sps);
+	w.state = &s; w.defs = &d; w.params = &p;
+	w.units[1] = {};
+	const float at[3] = {0, 0, 0};
+	PatternImpact(s, d, p, TWO, at, NONE, 0);
+	const int32_t due = s.stages.back().atStep;
+	w.step = due;
+	RunPatternPulses(s, d, due, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);
+	KT1_CHECK_EQ(static_cast<int>(s.stages.size()), 1);                        // the second impact's stage waits
+	const int32_t next = 2 * due;
+	KT1_CHECK_EQ(s.stages[0].atStep, next);
+}
+
+KT1_RATE_CASE("DMG-ADOPT", "check mode: a child the Lua spawned takes 1 / n of a hit and bursts on time") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(sps);
+	ProjectileCreated(s, d, 200, 1, TORP);                                      // the engine's hook ran first: it looks like a parent
+	AdoptChild(s, 200, TORP, 3);
+	KT1_CHECK(s.parents.empty());
+	KT1_CHECK_EQ(static_cast<int>(s.children.size()), 1);
+	w.units[1] = {}; w.units[1].hp = 1000;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 30, TORP, 200, NONE), 0, w).damage, 10.0f);
+	RunSplits(s, d, p, 3 + sps, w);
+	KT1_CHECK_EQ(static_cast<int>(w.burst.size()), 1);
+}
