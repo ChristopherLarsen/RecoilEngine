@@ -57,7 +57,7 @@ void System::Tint(size_t from) {
 }
 
 // KT1 hot
-void System::FeedTracks(const DrawContext& ctx, int32_t step, float now) {
+void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 	const auto* legs = ctx.view.Snapshots<Core::Fx::TrackSample>();
 	walkers.clear();
@@ -76,7 +76,9 @@ void System::FeedTracks(const DrawContext& ctx, int32_t step, float now) {
 		w.frontX = s->front.x;
 		w.frontZ = s->front.z;
 		w.groundY = ctx.view.GroundHeight(w.x, w.z);
-		w.showable = u.inLos && !u.icon && !u.hidden && Engine::InView(w.x, w.y, w.z, config.tracks.view_margin);
+		// a unit carried in sight (on a transport's piece) is not hidden, but leaves nothing
+		w.showable = u.inLos && !u.icon && !u.hidden && (s->flags & Core::Fx::UnitFlag::Carried) == 0
+			&& Engine::InView(w.x, w.y, w.z, config.tracks.view_margin);
 		w.takesTracks = Engine::TakesTracks(w.x, w.z);
 		w.def = &unitDefs[followed[id]];
 		const Core::Fx::TrackSample* t = legs != nullptr ? legs->Current(id) : nullptr;
@@ -92,9 +94,9 @@ void System::FeedTracks(const DrawContext& ctx, int32_t step, float now) {
 		walkers.push_back(w);
 	}
 	contacts.clear();
-	const size_t from = out.requests.size();
-	StepTracks(tracks, config.tracks, walkers, step, now, contacts, out);
-	Tint(from);
+	const size_t first = out.requests.size();
+	StepTracksOver(tracks, config.tracks, walkers, from, to, contacts, out);
+	Tint(first);
 	for (const Contact& c : contacts)
 		KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
 }

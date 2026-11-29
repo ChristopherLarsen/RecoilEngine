@@ -7,6 +7,7 @@
 #include "Game/KT1/Draw/Decals/Dressing.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -113,11 +114,31 @@ size_t PickType(WichmannHill& rng, const DressingConfig& c) {
 	return 0;
 }
 
-void Lay(DressingState& s, const DressingConfig& c, const DressingIn& in, WichmannHill& rng, size_t kind, const Spot& spot,
-	DecalOutput& out) {
-	// 12 textures per biome (6 kinds, 2 each), after the scorch marks
-	const int number = c.first_texture + (in.biome - 1) * c.per_biome + static_cast<int>(kind) * 2     // DESIGN: two per kind
-		+ 1 + static_cast<int>(std::floor(NextUnit(rng) * 2.0f));                                  // DESIGN: one of the two
+using KindTextures = std::array<std::array<int, 2>, static_cast<size_t>(DressingType::Count)>;     // DESIGN: two per kind
+
+// 12 textures per biome (6 kinds, 2 each), after the scorch marks. A kind of which the engine knows one texture takes it
+// twice; false: it knows none of a kind's.
+bool TexturesOf(const DressingConfig& c, const DressingIn& in, KindTextures& numbers) {
+	for (size_t kind = 0; kind < numbers.size(); ++kind) {
+		const int first = c.first_texture + (in.biome - 1) * c.per_biome + static_cast<int>(kind) * 2 + 1;     // DESIGN
+		std::array<int, 2>& pair = numbers[kind];     // DESIGN
+		pair = {first, first + 1};
+		if (in.known == nullptr) continue;
+		bool has[2] = {};     // DESIGN
+		for (size_t i = 0; i < pair.size(); ++i) {
+			char name[TEXTURE_NAME];
+			std::snprintf(name, sizeof(name), c.texture_format.c_str(), pair[i]);
+			has[i] = std::find(in.known->begin(), in.known->end(), name) != in.known->end();
+		}
+		if (!has[0] && !has[1]) return false;
+		if (!has[0]) pair[0] = pair[1];
+		if (!has[1]) pair[1] = pair[0];
+	}
+	return true;
+}
+
+void Lay(DressingState& s, const DressingConfig& c, const DressingIn& in, WichmannHill& rng, size_t kind, int number,
+	const Spot& spot, DecalOutput& out) {
 	DecalRequest r;
 	r.kind = MarkKind::Dressing;
 	r.handle = out.nextHandle++;
@@ -213,6 +234,11 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 	if (scale <= 0.0f || in.biome <= 0 || c.types.size() < static_cast<size_t>(DressingType::Count)) return;
 	const int32_t want = DressingCount(c, world, scale);
 	s.wanted = static_cast<uint32_t>(std::max(want, 0));
+	KindTextures textures{};
+	if (!TexturesOf(c, in, textures)) {
+		s.missing = true;
+		return;
+	}
 	s.cuts.reserve(s.wanted);
 	WichmannHill rng;
 	SeedDressing(rng, in, world);
@@ -225,7 +251,8 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 				spot.x = Between(rng, c.margin, world.mapSizeX - c.margin);
 				spot.z = Between(rng, c.margin, world.mapSizeZ - c.margin);
 				if (!Rule(rng, c, static_cast<DressingType>(kind), world, spot)) continue;
-				Lay(s, c, in, rng, kind, spot, out);
+				const size_t which = NextUnit(rng) < 0.5f ? 0 : 1;     // DESIGN: one of the two, as floor(draw x 2)
+				Lay(s, c, in, rng, kind, textures[kind][which], spot, out);
 				placed = true;
 				break;
 			}

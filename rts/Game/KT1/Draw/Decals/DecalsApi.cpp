@@ -64,8 +64,9 @@ int LSteps(lua_State* L) {
 	const auto slot = t.units.SlotOf(unit);
 	if (slot == Core::DenseIndex::NONE || t.kind[slot] != static_cast<uint8_t>(TrackKind::Prints)) return 0;
 	lua_newtable(L);
-	for (int k = 0; k < Core::Fx::TRACK_FEET; ++k) {
-		lua_pushnumber(L, t.steps[k][slot]);
+	const int legs = s->Legs(t.defId[slot]);     // one per leg, as the gadget; past the published feet a shared count
+	for (int k = 0; k < legs; ++k) {
+		lua_pushnumber(L, t.steps[k % Core::Fx::TRACK_FEET][slot]);
 		lua_rawseti(L, -2, k + 1);     // DESIGN: legs from 1
 	}
 	return 1;

@@ -24,7 +24,7 @@ auto GridAt(ScorchState& s, int64_t cell) {
 
 ScorchMark* MarkOf(ScorchState& s, uint32_t handle) {
 	for (ScorchMark& m : s.marks)
-		if (m.handle == handle) return &m;
+		if (m.live && m.handle == handle) return &m;
 	return nullptr;
 }
 
@@ -37,13 +37,18 @@ void Simple(DecalOutput& out, DecalOp op, MarkKind kind, uint32_t handle, float 
 	out.requests.push_back(r);
 }
 
-// takes the mark at `index` away, with its cell's entry when that still names it
-void Drop(ScorchState& s, size_t index, DecalOutput& out) {
-	const ScorchMark m = s.marks[index];
+// takes the mark's decal away, with its cell's entry when that still names it; its place stays (gfx_scorch.lua: the
+// ring's head passes it later, and until then it counts toward the cap)
+void Retire(ScorchState& s, ScorchMark& m, DecalOutput& out) {
+	if (!m.live) return;
+	m.live = false;
 	Simple(out, DecalOp::Remove, MarkKind::Scorch, m.handle, 0.0f);
 	const auto at = GridAt(s, m.cell);
 	if (at != s.grid.end() && at->cell == m.cell && at->handle == m.handle) s.grid.erase(at);
-	s.marks.erase(s.marks.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+void PassOldest(ScorchState& s) {
+	s.marks.erase(s.marks.begin());
 	s.stats.alive = static_cast<uint32_t>(s.marks.size());
 }
 
@@ -51,8 +56,9 @@ void Drop(ScorchState& s, size_t index, DecalOutput& out) {
 void Trim(ScorchState& s, const ScorchConfig& c, DecalOutput& out) {
 	const size_t cap = static_cast<size_t>(std::max(0.0f, std::floor(static_cast<float>(c.cap) * s.scale)));
 	while (s.marks.size() > cap) {
-		Drop(s, 0, out);
-		++s.stats.dropped;
+		if (s.marks.front().live) ++s.stats.dropped;
+		Retire(s, s.marks.front(), out);
+		PassOldest(s);
 	}
 }
 
@@ -105,7 +111,7 @@ bool Admit(ScorchState& s, const ScorchConfig& c, int32_t step) {
 		s.step = step;
 		s.made = 0;
 	}
-	if (s.made >= std::max(1, static_cast<int32_t>(std::floor(c.per_step * s.scale)))) return false;
+	if (s.made >= std::max(1, static_cast<int32_t>(std::floor(c.per_step * s.scale))) * std::max(1, s.span)) return false;
 	++s.made;
 	return true;
 }
@@ -192,11 +198,14 @@ void ExpireScorch(ScorchState& s, const ScorchConfig& c, float now, DecalOutput&
 	s.nextExpire = now + c.expire_every_s;
 	Trim(s, c, out);
 	size_t i = 0;
-	for (int looked = 0; i < s.marks.size() && looked < c.scan_max; ++looked) {     // a renewed mark is born later than its place says
+	// by place from the oldest: a renewed mark is born later than its place says
+	while (i < s.marks.size() && i <= static_cast<size_t>(std::max(c.scan_max, 0))) {
 		ScorchMark& m = s.marks[i];
 		const float age = now - m.born;
-		if (age >= m.life) {
-			Drop(s, i, out);
+		if (!m.live || age >= m.life) {
+			Retire(s, m, out);
+			if (i == 0) PassOldest(s);
+			else ++i;
 			continue;
 		}
 		if (m.life - age < c.fade_s) {
@@ -211,7 +220,8 @@ void ExpireScorch(ScorchState& s, const ScorchConfig& c, float now, DecalOutput&
 }
 
 void ClearScorch(ScorchState& s, DecalOutput& out) {
-	for (const ScorchMark& m : s.marks) Simple(out, DecalOp::Remove, MarkKind::Scorch, m.handle, 0.0f);
+	for (const ScorchMark& m : s.marks)
+		if (m.live) Simple(out, DecalOp::Remove, MarkKind::Scorch, m.handle, 0.0f);
 	s.marks.clear();
 	s.grid.clear();
 	s.stats.alive = 0;

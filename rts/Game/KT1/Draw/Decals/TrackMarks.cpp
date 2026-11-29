@@ -296,6 +296,12 @@ void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> u
 	Trim(s, out);
 }
 
+void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t from, int32_t to,
+	std::vector<Contact>& contacts, DecalOutput& out) {
+	for (int32_t step = from; step <= to; ++step)
+		StepTracks(s, c, units, step, static_cast<float>(step) * Core::Rate::StepSeconds(), contacts, out);
+}
+
 // engine tracks on only for the candidates, and below the all scale only for those nearest the view centre
 void SwitchTreads(TrackState& s, std::span<TreadCandidate> candidates, bool decalsOn) {
 	s.switchOn.clear();
