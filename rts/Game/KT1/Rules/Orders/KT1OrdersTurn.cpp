@@ -144,7 +144,9 @@ public:
 	void UnitCreated(const CUnit* u, const CUnit*) override {
 		if (turn.taken && !Fakes::Is(u)) Turn::NativeCreated(u->id, u->unitDef->id);
 	}
+	// KT1 lint: allow check-write Note calls NativeLeave only when turn.taken (on mode)
 	void UnitCommand(const CUnit* u, const Command&, int, bool, bool) override { Note(CO::TurnEventKind::Join, u); }
+	// KT1 lint: allow check-write Note calls NativeLeave only when turn.taken (on mode)
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { Note(CO::TurnEventKind::Leave, u); }
 };
 
