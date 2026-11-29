@@ -8,8 +8,19 @@
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
+#include "Game/KT1/KT1Registry.h"
 
 namespace KT1::FxDecals {
+
+namespace {
+constexpr size_t FEET_KEPT = 512;     // DESIGN: contacts kept for Lua between two of its updates; later ones are dropped
+
+// the engine's unit effects take the footfall dust only while they are on
+bool UnitEffectsOn() {
+	const Rule* rule = Registry::Get().Find("UnitFx");
+	return rule != nullptr && rule->Enabled() && rule->SwitchMode() == Rule::Mode::On;
+}
+} // namespace
 
 void System::DropUnits() {
 	for (const int32_t id : followedIds)
@@ -97,8 +108,11 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	const size_t first = out.requests.size();
 	StepTracksOver(tracks, config.tracks, walkers, from, to, contacts, out);
 	Tint(first);
-	for (const Contact& c : contacts)
-		KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
+	const bool native = UnitEffectsOn();
+	for (const Contact& c : contacts) {     // footfall dust: ours, else the Lua unit effects ask for it
+		if (native) KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
+		else if (feetForLua.size() < FEET_KEPT) feetForLua.push_back(c);
+	}
 }
 
 // the engine's tread tracks: units not drawn as icons, below the all scale the nearest the view's centre

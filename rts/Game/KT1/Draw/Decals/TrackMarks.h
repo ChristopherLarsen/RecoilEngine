@@ -188,11 +188,24 @@ struct TrackStats {
 	float costMs = 0.0f;
 };
 
+struct WalkerIn {                              // a unit of the state, as it is now
+	int32_t unit = -1;
+	float x = 0.0f, y = 0.0f, z = 0.0f, frontX = 0.0f, frontZ = 1.0f, groundY = 0.0f;
+	bool showable = false;                     // seen, near the view, no icon, not carried
+	bool takesTracks = true;                   // the ground type
+	const Core::Fx::UnitDefFx* def = nullptr;
+	const Core::Fx::TrackSample* feet = nullptr;   // nullptr: none published
+	float backX = 0.0f, backZ = 0.0f;          // StepTracksOver: how far this step's place lies behind the one given
+};
+
 struct TrackState {
 	Core::DenseIndex units;                          // units that leave something, by unit id
 	Core::Column<uint8_t> kind;                      // TrackKind
 	Core::Column<int32_t> defId;
 	Core::Column<float> x, z, phase, travelled, next;
+	Core::Column<float> seenX, seenZ;                // where StepTracksOver was last given the unit,
+	Core::Column<int32_t> seenStep;                  // and at which step; -1: not yet
+	std::vector<WalkerIn> stepped;                   // scratch: the units at a passed-over step
 	Core::Column<uint8_t> engineOn;                  // treads: the engine's tracks are switched on
 	Core::Column<uint32_t> steps[Core::Fx::TRACK_FEET];   // contacts of each leg
 	std::vector<LiveMark> prints, shortMarks;  // alive, in creation order
@@ -204,14 +217,6 @@ struct TrackState {
 	TrackStats stats;
 };
 
-struct WalkerIn {                              // a unit of the state, as it is now
-	int32_t unit = -1;
-	float x = 0.0f, y = 0.0f, z = 0.0f, frontX = 0.0f, frontZ = 1.0f, groundY = 0.0f;
-	bool showable = false;                     // seen, near the view, no icon, not carried
-	bool takesTracks = true;                   // the ground type
-	const Core::Fx::UnitDefFx* def = nullptr;
-	const Core::Fx::TrackSample* feet = nullptr;   // nullptr: none published
-};
 struct Contact { int32_t unit = -1; float x = 0.0f, y = 0.0f, z = 0.0f; uint8_t size = 0; int32_t legs = 0, step = 0; };
 
 TrackBudget BudgetOf(const TrackConfig& c, float scale);
@@ -222,8 +227,9 @@ void RemoveUnit(TrackState& s, int32_t unit);
 // one step: walkers (their contacts are appended to `contacts`), hovers and rotors
 void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t step, float now,
 	std::vector<Contact>& contacts, DecalOutput& out);
-// the sim steps from..to of one drawn frame, each with its own share of new marks; the units are as they are now, so a
-// walker moves at its own step among them and contacts follow the distance walked
+// the sim steps from..to of one drawn frame, each with its own share of new marks; the units are given as they are at
+// `to`. At each earlier step a unit stands on the straight way from where it was last given, so every step lays its own
+// marks, as the gadget did in each GameFrame
 void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t from, int32_t to,
 	std::vector<Contact>& contacts, DecalOutput& out);
 // treaders: which get the engine's tracks (not icons; below the all scale the nearest the view centre); `candidates`

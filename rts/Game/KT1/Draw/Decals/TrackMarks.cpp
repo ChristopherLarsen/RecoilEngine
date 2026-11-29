@@ -127,8 +127,8 @@ void Trim(TrackState& s, DecalOutput& out) {
 // where leg `leg` stands: its published foot, else beside the body, the rows spread along its length
 void FootPos(const TrackConfig& c, const WalkerIn& u, int legs, int leg, float& x, float& z) {
 	if (u.feet != nullptr && leg < u.feet->feet && leg < Core::Fx::TRACK_FEET) {
-		x = u.feet->footX[leg];
-		z = u.feet->footZ[leg];
+		x = u.feet->footX[leg] - u.backX;
+		z = u.feet->footZ[leg] - u.backZ;
 		return;
 	}
 	const int rows = std::max(1, (legs + 1) / 2);     // DESIGN: legs in pairs
@@ -237,7 +237,9 @@ void InitTracks(TrackState& s, const TrackConfig& c, int32_t maxUnits) {
 	s.units.Init(maxUnits);
 	s.kind.Init(s.units);
 	s.defId.Init(s.units, -1);
-	for (auto* column : {&s.x, &s.z, &s.phase, &s.travelled, &s.next}) column->Init(s.units);
+	for (auto* column : {&s.x, &s.z, &s.phase, &s.travelled, &s.next, &s.seenX, &s.seenZ}) column->Init(s.units);
+	s.seenStep.Init(s.units, -1);
+	s.stepped.reserve(static_cast<size_t>(std::max(maxUnits, 0)));
 	s.engineOn.Init(s.units);
 	for (auto& column : s.steps) column.Init(s.units);
 	s.prints.clear();
@@ -261,6 +263,8 @@ void AddUnit(TrackState& s, const TrackConfig&, int32_t unit, int32_t defId, con
 	s.defId[slot] = defId;
 	s.x[slot] = x;
 	s.z[slot] = z;
+	s.seenX[slot] = x;
+	s.seenZ[slot] = z;
 	s.engineOn[slot] = kind == TrackKind::Treads ? ON : 0;     // the unit definition starts it with tracks on
 }
 
@@ -268,7 +272,8 @@ void RemoveUnit(TrackState& s, int32_t unit) {
 	const Core::DenseIndex::Move move = s.units.Remove(unit);
 	s.kind.Apply(move);
 	s.defId.Apply(move);
-	for (auto* column : {&s.x, &s.z, &s.phase, &s.travelled, &s.next}) column->Apply(move);
+	for (auto* column : {&s.x, &s.z, &s.phase, &s.travelled, &s.next, &s.seenX, &s.seenZ}) column->Apply(move);
+	s.seenStep.Apply(move);
 	s.engineOn.Apply(move);
 	for (auto& column : s.steps) column.Apply(move);
 }
@@ -296,10 +301,35 @@ void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> u
 	Trim(s, out);
 }
 
+// KT1 hot
 void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t from, int32_t to,
 	std::vector<Contact>& contacts, DecalOutput& out) {
-	for (int32_t step = from; step <= to; ++step)
-		StepTracks(s, c, units, step, static_cast<float>(step) * Core::Rate::StepSeconds(), contacts, out);
+	for (int32_t step = from; step <= to; ++step) {
+		std::span<const WalkerIn> there = units;
+		if (step < to) {     // a passed-over step: each unit where it was then
+			s.stepped.assign(units.begin(), units.end());
+			for (WalkerIn& u : s.stepped) {
+				const Slot slot = s.units.SlotOf(u.unit);
+				if (slot == Core::DenseIndex::NONE) continue;
+				const int32_t last = s.seenStep[slot] >= 0 ? s.seenStep[slot] : from - 1;
+				if (to <= last) continue;
+				const float behind = std::clamp(static_cast<float>(to - step) / static_cast<float>(to - last), 0.0f, 1.0f);
+				u.backX = (u.x - s.seenX[slot]) * behind;
+				u.backZ = (u.z - s.seenZ[slot]) * behind;
+				u.x -= u.backX;
+				u.z -= u.backZ;
+			}
+			there = s.stepped;
+		}
+		StepTracks(s, c, there, step, static_cast<float>(step) * Core::Rate::StepSeconds(), contacts, out);
+	}
+	for (const WalkerIn& u : units) {
+		const Slot slot = s.units.SlotOf(u.unit);
+		if (slot == Core::DenseIndex::NONE) continue;
+		s.seenX[slot] = u.x;
+		s.seenZ[slot] = u.z;
+		s.seenStep[slot] = to;
+	}
 }
 
 // engine tracks on only for the candidates, and below the all scale only for those nearest the view centre

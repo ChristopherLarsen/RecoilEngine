@@ -91,6 +91,7 @@ public:
 		return (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) ? unitDefs[defId].legs : 0;
 	}
 	float FadeFar() const { return fadeFar; }
+	std::vector<Contact>& FeetForLua() { return feetForLua; }     // contacts the engine's unit effects did not take
 
 private:
 	// KT1FxDecals.cpp
@@ -125,6 +126,7 @@ private:
 	std::vector<WalkerIn> walkers;
 	std::vector<Core::Fx::TrackSample> feet;        // as walkers: their feet at the step's start
 	std::vector<Contact> contacts;
+	std::vector<Contact> feetForLua;                // until Spring.KT1.FxDecals.Feet() takes them
 	std::vector<TreadCandidate> treaders;
 	std::string biome;
 	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f;

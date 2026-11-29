@@ -382,6 +382,32 @@ KT1_RATE_CASE("DEC-CATCHUP", "a frame that covers several sim steps follows ever
 	KT1_CHECK_EQ(static_cast<int>(scorch.state.stats.created), 12);     // 4 a step, three steps
 }
 
+KT1_RATE_CASE("DEC-PASSED-STEPS", "a frame that covers several steps lays the marks the steps would have laid one by one") {
+	for (const Locomotion loco : {Locomotion::Hover, Locomotion::Legs}) {
+		const int legs = loco == Locomotion::Legs ? 4 : 0;
+		TrackRig single(testCase.StepsPerSecond(), loco, legs), grouped(testCase.StepsPerSecond(), loco, legs);
+		const float stride = 91.7137f * Rate::StepSeconds();     // elmos a step; no contact falls on a step exactly
+		constexpr int STEPS = 120, FRAME = 5;
+		for (int step = 0; step < STEPS; ++step) {
+			single.units[0].z += stride;
+			StepTracksOver(single.state, single.config, single.units, step, step, single.contacts, single.out);
+		}
+		for (int from = 0; from < STEPS; from += FRAME) {
+			grouped.units[0].z += stride * static_cast<float>(FRAME);
+			StepTracksOver(grouped.state, grouped.config, grouped.units, from, from + FRAME - 1, grouped.contacts, grouped.out);
+		}
+		KT1_CHECK(!single.out.requests.empty());
+		KT1_CHECK_EQ(static_cast<int>(grouped.contacts.size()), static_cast<int>(single.contacts.size()));
+		KT1_CHECK_EQ(Count(grouped.out, DecalOp::Create), Count(single.out, DecalOp::Create));
+		if (grouped.out.requests.size() != single.out.requests.size()) continue;
+		float worst = 0.0f;
+		for (size_t i = 0; i < single.out.requests.size(); ++i)
+			worst = std::max(worst, std::fabs(grouped.out.requests[i].z - single.out.requests[i].z)
+				+ std::fabs(grouped.out.requests[i].x - single.out.requests[i].x));
+		KT1_CHECK_MSG(worst < 0.01f, "a mark lies " + std::to_string(worst) + " elmos off");
+	}
+}
+
 KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind with none turns the dressing off") {
 	DressingConfig c;
 	const DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};
