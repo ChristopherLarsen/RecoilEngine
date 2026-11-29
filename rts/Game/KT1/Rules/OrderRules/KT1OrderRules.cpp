@@ -168,6 +168,7 @@ public:
 
 private:
 	void RegisterValidators() {
+		AllowChain::ComparedByOwnKeys(NAME);   // Run() compares each row group; all five call-ins here are veto chains
 		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const ::Command& c, int, bool, bool, Faked) {
 			return AskOrder(*u, c);
 		});

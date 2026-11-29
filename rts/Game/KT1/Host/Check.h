@@ -43,6 +43,7 @@ public:
 	static void Native(const char* system, const char* what, int id1, int id2, int id3, const Value& value);
 	static void Native(const char* system, const char* what, int id1, int id2, int id3, float value);
 	static void Lua(const char* system, const char* what, int id1, int id2, int id3, const Value& value);
+	static void Excluded(const char* system, const char* name);   // an answer left out of the comparison, counted
 
 	// A call's scope: native answers given inside it that Lua does not match are unmatched when it closes.
 	static size_t Mark();
