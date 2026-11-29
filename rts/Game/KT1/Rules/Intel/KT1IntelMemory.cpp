@@ -55,9 +55,9 @@ public:
 
 class IntelMemory : public Rule {
 public:
-	// synced, off by default, check-safe, no fakes
+	// synced, default on (proof complete 2026-11-29), check-safe, no fakes
 	IntelMemory() : Rule({"IntelMemory", 1, true, "LuaRules/Gadgets/int_coverage.lua (structure memory, last-known markers)",
-	                      false, true, false}) {}
+	                      true, true, false}) {}
 
 	void Start() override {
 		memory.Clear();

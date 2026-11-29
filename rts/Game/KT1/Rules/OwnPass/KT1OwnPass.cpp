@@ -15,6 +15,9 @@
 // Lua:        Spring.KT1.OwnPass.Events()      -> { light, heavy, ... }   pairs opened since the last pull, then cleared (synced only)
 //             Spring.KT1.OwnPass.Closed(light) the Lua released the light unit: the rule may open it again (synced only)
 //             Spring.KT1.OwnPass.Config()      -> { slice, ahead, search_margin, idle_speed }
+//             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
+//                                          returns): it runs before every gadget, so it saw the Lua's state one step late
+//             Spring.KT1.OwnPass.Run()     synced: this step's pass, at the Lua original's place; once a step
 // Rule, each frame f, over unit ids in ascending order (the Lua walked in order of appearing; ids are reused, so a tie between two
 // heavy candidates goes to the lower id, not the earlier arrival):
 //   1. every ground mover (canmove, not canfly) whose id % slice == f % slice re-reads whether it moves (speed above idle_speed);
@@ -45,12 +48,14 @@
 #include "Lua/LuaUtils.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 namespace {
@@ -84,6 +89,7 @@ public:
 	}
 
 	void Start() override {
+		stepped = -1;   // not luaDriven: the gadget may call Drive() before the rules start
 		const int n = unitDefHandler->NumUnitDefs();
 		ground.assign(n + 1, 0);
 		mass.assign(n + 1, 0.0f);
@@ -99,7 +105,11 @@ public:
 		}
 	}
 
-	void GameFrame(int frame) override {
+	void GameFrame(int frame) override { if (!luaDriven) Step(frame); }
+
+	void Step(int frame) {
+		if (frame == stepped) return;
+		stepped = frame;
 		const unsigned int maxU = unitHandler.MaxUnits();
 		if (owner.size() < maxU) {
 			owner.resize(maxU, nullptr);
@@ -169,6 +179,8 @@ public:
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Events", LEvents);
 		LuaPushRawNamedCFunc(L, "Closed", LClosed);
+		LuaPushRawNamedCFunc(L, "Drive", LDrive);
+		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 	}
 
@@ -192,6 +204,21 @@ private:
 		if (id >= 0 && id < (int)r->isOpen.size()) r->isOpen[id] = 0;
 		return 0;
 	}
+	static int LDrive(lua_State* L) {
+		OwnPass* r = Self();
+		if (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) r->luaDriven = true;
+		return 0;
+	}
+	static int LRun(lua_State* L) {
+		OwnPass* r = Self();
+		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
+		r->luaDriven = true;
+		{
+			ScopedTimer t(hashString("KT1::OwnPass"));   // as the registry times GameFrame
+			r->Step(gs->frameNum);
+		}
+		return 0;
+	}
 	static int LConfig(lua_State* L) {
 		const OwnPass* r = Self();
 		if (r == nullptr) return 0;
@@ -213,6 +240,8 @@ private:
 	std::vector<int> movingAt;            // per unit id: the last frame the unit counted as moving
 	std::vector<float> heaviest;          // per team, this frame
 	std::vector<int> events;              // (light, heavy) pairs since the last pull
+	bool luaDriven = false;               // the gadget calls Run()
+	int stepped = -1;                     // the last step run
 };
 
 } // namespace

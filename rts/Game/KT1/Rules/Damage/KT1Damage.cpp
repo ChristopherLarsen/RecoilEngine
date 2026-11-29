@@ -114,8 +114,8 @@ using namespace DamageWorldImpl;
 
 class DamageRule : public Rule {
 public:
-	// the last three: on by default (no), honours the check-mode contract (yes), sees intel's fakes (no)
-	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", false, true, false}) {}
+	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
+	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, true, false}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);

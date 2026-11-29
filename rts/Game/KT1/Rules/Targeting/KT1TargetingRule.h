@@ -4,6 +4,7 @@
 #ifndef KT1_TARGETING_RULE_H
 #define KT1_TARGETING_RULE_H
 
+#include <cstdint>
 #include <vector>
 
 #include "KT1TargetingWorld.h"
@@ -19,6 +20,9 @@ namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
+	void SetLuaStepsGuns(bool on);
+	void TakePendingOrders(int32_t id);
+	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";
 
 	TargetingRule();
@@ -36,10 +40,14 @@ public:
 	Core::Targeting::TargetingParams params;
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
+	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
 	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
 	uint64_t startSeq = 0;
-	std::vector<int32_t> fireStateStep;   // by unit id: a fire-state order given in the unit's creation step (else NONE)
-	std::vector<int32_t> fireStateCmd;    // its command id
+	// the fire-state orders given before Created reached this rule, in the order given: Lua calls SupComTgtFireState once
+	// per order, so each is applied (and compared) once. Step -1: an order given before the game
+	struct PendingOrder { int32_t unit, step, cmd; };
+	std::vector<PendingOrder> pendingOrders;
+	int32_t diagCreated = 0, diagSkipped = 0, diagNoSlot = 0, diagStored = 0;   // DIAG 3: per step, logged at FrameEnd
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 

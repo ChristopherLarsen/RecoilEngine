@@ -1,0 +1,562 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Wrecks core, engine-free: the arithmetic of the ECO-009 cases on the SF-ECO-9 fixture, the delays at both sim
+// rates, held cargo wrecks, the order of the pass, damage to a wreck, poses, and the live unit cost
+// (the reported values: ReportTest.cpp).
+
+#include "Game/KT1/Core/Wrecks/Book.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace KT1::Core::Wrecks;
+
+// unit defs of the cases
+constexpr int T1 = 0, T2 = 1, T3 = 2, GIANT = 3, STRUCTURE = 4, SHIP = 5, NOLEAVE = 6, OWN = 7;
+constexpr int WRECK_DEF = 90, OWN_DEF = 91;
+constexpr int LAND = 20;       // our own unit ids from here
+constexpr int PAST = 100;      // steps: past every delay of the cases
+
+struct Fake: World {
+	struct Feat {
+		int def = 0, heading = 0;
+		float x = 0, y = 0, z = 0, health = 100;
+		float metal = 1, maxMetal = 1, energy = 1, maxEnergy = 1;
+		Angles angles{};
+		bool laid = false;
+	};
+	std::map<int, UnitFacts> units;
+	std::map<int, Feat> features;
+	std::vector<std::string> log;
+	std::vector<int> costAsked;
+	float ground = 0;
+	float groundWest = 0;     // the ground where x is below 0
+	int nextFeature = 0;
+	bool full = false;
+
+	UnitFacts Unit(int id) override {
+		const auto it = units.find(id);
+		return it == units.end() ? UnitFacts{} : it->second;
+	}
+	Cost cost{100, 400};      // REQ ECO-009 cases: every def's cost
+	Cost UnitCost(int def) override {
+		costAsked.push_back(def);
+		return cost;
+	}
+	float Ground(float x, float) override { return x < 0 ? groundWest : ground; }
+	FeatureFacts Feature(int id) override {
+		const auto it = features.find(id);
+		if (it == features.end()) return {};
+		const Feat& f = it->second;
+		return {true, f.health, f.metal, f.maxMetal, f.energy, f.maxEnergy};
+	}
+	int Make(const Creation& c) override {
+		log.push_back("make " + std::to_string(c.unit));
+		if (full) return NONE;
+		Feat f;
+		f.def = c.def;
+		f.heading = c.heading;
+		f.x = c.x;
+		f.y = c.y;
+		f.z = c.z;
+		f.angles = {0, 1, 0};
+		features[nextFeature] = f;
+		return nextFeature++;
+	}
+	void Block(int, const Creation& c) override { log.push_back("block " + std::to_string(c.unit)); }
+	Angles Rotation(int id) override { return features[id].angles; }
+	void Lay(int id, int, const Angles& a) override {
+		features[id].angles = a;
+		features[id].laid = true;
+		log.push_back("lay " + std::to_string(id));
+	}
+	void Keep(int id, const Angles& a) override {
+		features[id].angles = a;
+		log.push_back("keep " + std::to_string(id));
+	}
+	void Finish(int id, const Wreck& w) override {
+		Feat& f = features[id];
+		f.health = w.health;
+		f.metal = f.maxMetal = w.metal;
+		f.energy = f.maxEnergy = w.energy;
+		log.push_back("finish " + std::to_string(w.unit));
+	}
+	void Shrink(int id, float m, float e, float mm, float me) override {
+		Feat& f = features[id];
+		f.metal = m;
+		f.energy = e;
+		f.maxMetal = mm;
+		f.maxEnergy = me;
+	}
+};
+
+std::vector<DefFacts> Defs() {
+	std::vector<DefFacts> defs(8);
+	for (DefFacts& d : defs) {
+		d.leaves = true;
+		d.wreck = WRECK_DEF;
+	}
+	defs[T2].tier = 2;
+	defs[T3].tier = 3;
+	defs[GIANT].tier = 4;
+	defs[STRUCTURE].structure = true;
+	defs[SHIP].ship = true;
+	defs[NOLEAVE].leaves = false;
+	defs[OWN].ownModel = true;
+	defs[OWN].wreck = OWN_DEF;
+	return defs;
+}
+
+// REQ ECO-009: the SF-ECO-9 fixture
+Values Fixture() {
+	Values v;
+	v.eco = true;
+	v.massFactor = 0.8f;
+	v.energyFactor = 0.25f;
+	v.healthFactor = 0.5f;
+	v.tierFactor = {1.0f, 0.75f, 0.5f, 0.4f};
+	v.waterFactor = 0.5f;
+	v.overkillLimit = 1;
+	v.minBuilt = 0.5f;
+	v.delay = 0.2f;
+	return v;
+}
+
+struct Game {
+	Fake world;
+	Book book;
+	int rate;
+
+	explicit Game(int sps = 30, Values values = Fixture(), bool rateFix = true): rate(sps) {
+		Settings s;
+		s.stepsPerSecond = sps;
+		s.rateFix = rateFix;
+		s.damageScale = 0.25f;     // our own test value
+		s.poseHold = 2;
+		s.posePeriod = 1;
+		book.Reset(s, Defs(), true, -1);
+		book.SetValues(values);
+	}
+	void Spawn(int unit, float progress = 1, float y = 0) {
+		UnitFacts u;
+		u.exists = true;
+		u.health = 600;            // REQ ECO-009 cases
+		u.maxHealth = 600;         // REQ ECO-009 cases
+		u.progress = progress;
+		u.x = 1600;
+		u.y = y;
+		u.z = 1000;
+		u.heading = 77;
+		world.units[unit] = u;
+	}
+	// the killing hit leaves the unit `over` of its maximum below zero, then it dies
+	Result Kill(int unit, int def, int frame, float over = 0, Death death = {}) {
+		const float damage = world.units[unit].health + over * world.units[unit].maxHealth;
+		world.units[unit].health -= damage;
+		book.Damaged(unit, damage, false, world);
+		death.unit = unit;
+		death.def = def;
+		death.frame = frame;
+		return book.Died(death, world);
+	}
+	// runs one step; returns the wrecks placed
+	std::vector<Placed> Step(int frame, const DeathPose& pose = {}, const std::vector<PoseNow>& poses = {}) {
+		std::vector<Placed> placed;
+		book.Begin(frame);
+		for (;;) {
+			const Pause p = book.Next(world);
+			if (p.kind == Pause::Kind::None) return placed;
+			if (p.kind == Pause::Kind::Poses) book.Poses(poses, world);
+			else if (p.kind == Pause::Kind::Pose) book.Pose(pose, world);
+			else placed.push_back(p.placed);
+		}
+	}
+	// the step at which the next wreck appears, from `from`
+	int Appears(int from) {
+		for (int f = from; f <= from + PAST * rate; ++f) {
+			if (!Step(f).empty()) return f;
+		}
+		return NONE;
+	}
+};
+
+bool Near(float a, float b) { return std::fabs(a - b) <= 1e-3f; }
+
+struct Row {
+	const char* id;
+	int def;
+	float over, built;
+	bool water;
+	float metal, energy;
+};
+
+} // namespace
+
+KT1_CASE("WRECK-VALUES", "ECO-009 A to D and I: mass, energy and health by tier, water and overkill") {
+	const Row rows[] = {{"A", T1, 0, 1, false, 80, 100}, {"B", T1, 0.25f, 1, false, 60, 75}, {"C", T2, 0, 1, false, 60, 100},
+		{"D", T3, 0, 1, true, 20, 50}, {"built", T1, 0, 0.6f, false, 48, 60}, {"half", T1, 0, 0.5f, false, 40, 50},
+		{"overkill 1", T1, 1, 1, false, 0, 0}, {"giant", GIANT, 0, 1, false, 32, 100}, {"all", T2, 0.25f, 0.6f, true, 13.5f, 22.5f}};
+	for (const Row& r : rows) {
+		Game g;
+		g.world.ground = r.water ? -40.0f : 0.0f;
+		g.Spawn(LAND, r.built, r.water ? -40.0f : 0.0f);
+		const Result got = g.Kill(LAND, r.def, 0, r.over);
+		KT1_CHECK_MSG(got.outcome == Outcome::Pending, r.id);
+		KT1_CHECK_MSG(Near(got.wreck.metal, r.metal) && Near(got.wreck.energy, r.energy), r.id);
+		KT1_CHECK_MSG(Near(got.wreck.health, 300), r.id);
+		KT1_CHECK(got.wreck.water == r.water && got.wreck.heading == 77);
+	}
+}
+
+KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the Lua's order") {
+	Game g;
+	const auto outcome = [&](int def, float over, float built, Death death = {}) {
+		g.Spawn(LAND, built);
+		return g.Kill(LAND, def, 0, over, death).outcome;
+	};
+	KT1_CHECK(outcome(T1, 1.2f, 1) == Outcome::Overkill);
+	KT1_CHECK(outcome(T1, 0, 0.4f) == Outcome::HalfBuilt);
+	KT1_CHECK(outcome(NOLEAVE, 0, 1) == Outcome::LeavesFalse);
+	KT1_CHECK(outcome(STRUCTURE, 0, 0.9f) == Outcome::UnfinishedStructure);
+	KT1_CHECK(outcome(STRUCTURE, 0, 1) == Outcome::Pending);
+	Death factory;
+	factory.inFactory = true;
+	KT1_CHECK(outcome(T1, 0, 0.9f, factory) == Outcome::UnfinishedStructure);
+	KT1_CHECK(outcome(T1, 0, 1, factory) == Outcome::Pending);
+	KT1_CHECK(outcome(GIANT, 0, 0.9f) == Outcome::UnfinishedGiant);
+	Death cargo;
+	cargo.cargo.kind = Cargo::Kind::None;
+	KT1_CHECK(outcome(NOLEAVE, 0, 1, cargo) == Outcome::Cargo);
+	Death removed;
+	removed.noWreck = true;
+	KT1_CHECK(outcome(NOLEAVE, 0, 1, removed) == Outcome::Removed);
+	KT1_CHECK(std::string(Reason(Outcome::Overkill)) == "overkill" && Reason(Outcome::Cargo) == nullptr);
+}
+
+KT1_CASE("WRECK-NOFEATURE", "no values or no wreck feature: nothing is decided") {
+	Game g(30, Values{});
+	g.Spawn(LAND);
+	KT1_CHECK(g.Kill(LAND, T1, 0).outcome == Outcome::NoFeature);
+	Game other;
+	Settings s;
+	s.stepsPerSecond = 30;
+	other.book.Reset(s, Defs(), false, -1);
+	other.book.SetValues(Fixture());
+	other.Spawn(LAND);
+	KT1_CHECK(other.Kill(LAND, T1, 0).outcome == Outcome::NoFeature);
+}
+
+KT1_CASE("WRECK-FACTORS", "the unit's own factors, a tier the list does not hold, and no water factor") {
+	Values v = Fixture();
+	v.waterFactor.reset();
+	Game g(30, v);
+	std::vector<DefFacts> defs = Defs();
+	defs[T1].massFactor = 0.5f;
+	defs[T1].energyFactor = 0.0f;
+	defs[T1].healthFactor = 1.0f;
+	defs[T2].tier = 1.5f;
+	Settings s;
+	s.stepsPerSecond = 30;
+	g.book.Reset(s, defs, true, -1);
+	g.book.SetValues(v);
+	g.world.ground = -10;
+	g.Spawn(LAND);
+	const Result own = g.Kill(LAND, T1, 0);
+	KT1_CHECK(Near(own.wreck.metal, 50) && own.wreck.energy == 0 && Near(own.wreck.health, 600) && own.wreck.water);
+	g.Spawn(LAND + 1);
+	KT1_CHECK(Near(g.Kill(LAND + 1, T2, 0).wreck.metal, 80));
+}
+
+KT1_CASE("WRECK-NEGATIVE", "an overkill above 1 under a limit above 1 gives negative values, as the Lua computes them") {
+	Values v = Fixture();
+	v.overkillLimit = 2;
+	Game g(30, v);
+	g.Spawn(LAND);
+	const Result r = g.Kill(LAND, T1, 0, 1.5f);
+	KT1_CHECK(r.outcome == Outcome::Pending && Near(r.wreck.metal, -40) && Near(r.wreck.energy, -50));
+}
+
+KT1_CASE("WRECK-HIT", "overkill is the last damaging hit's; a paralyzer is no hit; the hit is forgotten at the death") {
+	Game g;
+	g.Spawn(LAND);
+	g.world.units[LAND].health = -900;
+	g.book.Damaged(LAND, 1000, false, g.world);        // 900 beyond the 100 left: 1.5 of the maximum
+	g.book.Damaged(LAND, 5000, true, g.world);
+	Death d;
+	d.unit = LAND;
+	d.def = T1;
+	KT1_CHECK(g.book.Died(d, g.world).outcome == Outcome::Overkill);
+	KT1_CHECK(g.book.Died(d, g.world).outcome == Outcome::Pending);
+	KT1_CHECK(!g.book.Damaged(LAND + 5, 1, false, g.world).set);
+}
+
+KT1_CASE("WRECK-MARKS", "a reclaimed unit counts no overkill, once; a removed mark stays for the id") {
+	Game g;
+	g.book.MarkNoOverkill(LAND);
+	g.Spawn(LAND);
+	// a death refused before the overkill is read leaves the mark
+	KT1_CHECK(!g.Kill(LAND, NOLEAVE, 0, 3).usedNoOverkill);
+	g.Spawn(LAND);
+	const Result r = g.Kill(LAND, T1, 0, 3);
+	KT1_CHECK(r.outcome == Outcome::Pending && r.usedNoOverkill && Near(r.wreck.metal, 80));
+	g.Spawn(LAND);
+	KT1_CHECK(g.Kill(LAND, T1, 0, 3).outcome == Outcome::Overkill);
+	g.book.MarkNoWreck(LAND);
+	for (int i = 0; i < 2; ++i) {
+		g.Spawn(LAND);
+		KT1_CHECK(g.Kill(LAND, T1, 0).outcome == Outcome::Removed);
+	}
+}
+
+KT1_RATE_CASE("WRECK-DELAYS", "the land, ship, own and cargo delays in steps at both rates") {
+	const int sps = testCase.StepsPerSecond();
+	const auto steps = [&](float s) { return static_cast<int>(std::floor(s * static_cast<float>(sps) + 0.5f)); };
+	const auto run = [&](Values v, int def, Cargo::Kind kind, std::optional<float> own = std::nullopt) {
+		Game g(sps, v);
+		std::vector<DefFacts> defs = Defs();
+		defs[def].deathDelay = own;
+		Settings s;
+		s.stepsPerSecond = sps;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(v);
+		g.Spawn(LAND);
+		Death d;
+		d.cargo.kind = kind;
+		d.cargo.x = 1600;
+		const Result r = g.Kill(LAND, def, 10, 0, d);
+		KT1_CHECK_EQ(g.Appears(10), r.wreck.at);
+		return r.wreck.at - 10;
+	};
+	Values v = Fixture();      // wreck_delay 0.2 s
+	v.deathTicks = 4;          // our own test value: 0.4 s
+	v.shipDelay = 3;           // our own test value
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::Absent), steps(0.2f));
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::At), steps(4 * TICK_SECONDS));
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::Plain), steps(4 * TICK_SECONDS));
+	KT1_CHECK_EQ(run(v, SHIP, Cargo::Kind::Absent), steps(3));
+	KT1_CHECK_EQ(run(v, SHIP, Cargo::Kind::At), steps(4 * TICK_SECONDS));
+	KT1_CHECK_EQ(run(v, SHIP, Cargo::Kind::Absent, 1.0f), steps(3));       // as the Lua: a ship's own delay is not read
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::Absent, 1.0f), steps(1));
+	v.landDeathDelay = 0.7f;
+	v.deathDelay = 0.7f;
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::Absent), steps(0.7f));
+	KT1_CHECK_EQ(run(v, SHIP, Cargo::Kind::Absent), steps(0.7f));
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::At), steps(0.7f));
+	v = Fixture();
+	v.delay = 0;
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::Absent), 1);                      // at least one step
+	KT1_CHECK_EQ(run(v, SHIP, Cargo::Kind::Absent), 1);
+	KT1_CHECK_EQ(run(v, T1, Cargo::Kind::At), 1);
+}
+
+KT1_CASE("WRECK-ORDER", "wrecks due together appear in the order of the deaths, each fed to the engine as the Lua does") {
+	Game g;
+	Values v = Fixture();
+	for (const int unit : {30, 10, 20}) {          // our own ids, not in id order
+		v.delay = unit == 30 ? 0.3f : 0.2f;        // the first dies with a longer delay
+		g.book.SetValues(v);
+		g.Spawn(unit);
+		g.Kill(unit, T1, 0);
+	}
+	KT1_CHECK(g.Step(5).empty());
+	// steps 6 to 9 are not run: all three are due, in the order made
+	const std::vector<Placed> placed = g.Step(9);
+	KT1_CHECK_EQ(placed.size(), 3u);
+	KT1_CHECK(placed[0].wreck.unit == 30 && placed[1].wreck.unit == 10 && placed[2].wreck.unit == 20);
+	const std::vector<std::string> expected = {"make 30", "block 30", "finish 30", "make 10", "block 10", "finish 10",
+		"make 20", "block 20", "finish 20"};
+	KT1_CHECK(g.world.log == expected);
+	KT1_CHECK(g.world.features[0].def == WRECK_DEF && g.world.features[0].heading == 77 && g.world.features[0].y == 0);
+	int feature = NONE;
+	KT1_CHECK(g.book.MadeOf(10, feature) == Made::Placed && feature == 1 && g.book.Ours(1) && g.book.Pending() == 0);
+	g.world.log.clear();
+	g.Step(9);                                      // the same step again does nothing
+	KT1_CHECK(g.world.log.empty());
+}
+
+KT1_CASE("WRECK-FULL", "a wreck the engine cannot make is dropped; its pose is still asked for") {
+	Game g;
+	g.world.full = true;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 0);
+	g.book.Begin(6);
+	const Pause p = g.book.Next(g.world);
+	KT1_CHECK(p.kind == Pause::Kind::Pose && p.unit == LAND);
+	g.book.Pose({true, 1, 1}, g.world);
+	KT1_CHECK(g.book.Next(g.world).kind == Pause::Kind::None);
+	int feature = NONE;
+	KT1_CHECK(g.book.MadeOf(LAND, feature) == Made::Unknown && g.book.Pending() == 0);   // nothing recorded, as the Lua
+}
+
+KT1_CASE("WRECK-RECORD", "a pending wreck leaves the id's earlier record, as the Lua's made table") {
+	Game g;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 0);
+	g.Step(6);
+	int feature = NONE;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 10);
+	KT1_CHECK(g.book.MadeOf(LAND, feature) == Made::Placed && feature == 0);
+}
+
+KT1_CASE("WRECK-CARGO", "ORD-014: held until the contact, placed there, released or dropped once") {
+	Game g;
+	Values v = Fixture();
+	v.deathTicks = 3;
+	g.book.SetValues(v);
+	g.world.groundWest = -40;
+	Death hold;
+	hold.cargo.kind = Cargo::Kind::Hold;
+	g.Spawn(LAND);
+	const Result r = g.Kill(LAND, T1, 0, 0, hold);
+	int feature = NONE;
+	KT1_CHECK(r.outcome == Outcome::Held && g.book.Holds(LAND) && g.book.MadeOf(LAND, feature) == Made::Held);
+	KT1_CHECK(g.Step(100).empty());
+	Wreck released;
+	KT1_CHECK(g.book.Release(LAND, -5, 0, 7, 101, g.world, released));
+	KT1_CHECK(released.at == 101 + 9 && released.water && Near(released.metal, 40) && released.x == -5 && released.z == 7);
+	KT1_CHECK(g.book.MadeOf(LAND, feature) == Made::Unknown && !g.book.Release(LAND, 0, 0, 0, 101, g.world, released));
+	KT1_CHECK_EQ(g.Appears(101), 110);
+	g.Spawn(LAND + 1);
+	g.Kill(LAND + 1, T1, 120, 0, hold);
+	KT1_CHECK(g.book.Drop(LAND + 1) && !g.book.Drop(LAND + 1) && g.book.MadeOf(LAND + 1, feature) == Made::None);
+	// R7: a landed transport's cargo dies at a given place, on the ground there
+	Death at;
+	at.cargo.kind = Cargo::Kind::At;
+	at.cargo.x = -50;
+	g.Spawn(LAND + 2, 1, 30);
+	const Result landed = g.Kill(LAND + 2, T1, 130, 0, at);
+	KT1_CHECK(landed.wreck.water && landed.wreck.x == -50 && Near(landed.wreck.metal, 40));
+}
+
+KT1_CASE("WRECK-LATE", "a release whose contact is long past is made on the next step") {
+	Game g;
+	Death hold;
+	hold.cargo.kind = Cargo::Kind::Hold;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 0, 0, hold);
+	g.Step(50);
+	Wreck released;
+	g.book.Release(LAND, 0, 0, 0, 20, g.world, released);
+	KT1_CHECK(released.at < 50 && g.Step(50).empty());
+	KT1_CHECK_EQ(g.Step(51).size(), 1u);
+}
+
+KT1_CASE("WRECK-REENTRY", "a wreck released during the pass and already due is made in the same pass, as the Lua's walk") {
+	Game g;
+	Death hold;
+	hold.cargo.kind = Cargo::Kind::Hold;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 0, 0, hold);
+	g.Spawn(LAND + 1);
+	g.Kill(LAND + 1, T1, 0);
+	g.book.Begin(6);
+	KT1_CHECK(g.book.Next(g.world).unit == LAND + 1);
+	Wreck released;
+	g.book.Release(LAND, 0, 0, 0, 0, g.world, released);     // due at step 6 already
+	g.book.Pose({}, g.world);
+	KT1_CHECK(g.book.Next(g.world).kind == Pause::Kind::Placed);
+	const Pause again = g.book.Next(g.world);
+	KT1_CHECK(again.kind == Pause::Kind::Pose && again.unit == LAND);
+	g.book.Pose({}, g.world);
+	KT1_CHECK(g.book.Next(g.world).kind == Pause::Kind::Placed);
+	KT1_CHECK(g.book.Next(g.world).kind == Pause::Kind::None && g.book.Pending() == 0);
+	KT1_CHECK(g.Step(7).empty());
+}
+
+KT1_CASE("WRECK-DAMAGE","ECO-009 G, R5: value in proportion to health; a weapon's damage is scaled") {
+	Game g;
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 0);
+	g.Step(6);
+	KT1_CHECK(g.book.FeatureDamaged(0, 150, false, g.world) == 150);
+	const Fake::Feat& f = g.world.features[0];
+	KT1_CHECK(Near(f.metal, 40) && Near(f.energy, 50) && Near(f.maxMetal, 80) && Near(f.maxEnergy, 100));
+	g.world.features[0].health = 150;                   // the engine takes the damage after the call
+	KT1_CHECK(g.book.FeatureDamaged(0, 400, true, g.world) == 100);       // our own scale 0.25
+	KT1_CHECK(Near(g.world.features[0].metal, 40.0f / 3));
+	KT1_CHECK(g.book.FeatureDamaged(5, 400, true, g.world) == 400);       // not a wreck of ours
+	g.world.features[0].health = 0;
+	g.book.FeatureDamaged(0, 1, false, g.world);
+	KT1_CHECK(g.world.features[0].metal == 0);
+	g.book.FeatureDestroyed(0);
+	KT1_CHECK(!g.book.Ours(0) && g.book.FeatureDamaged(0, 9, true, g.world) == 9);
+}
+
+KT1_RATE_CASE("WRECK-POSE", "a posed wreck is turned back every step while young, then once a second, never while moving") {
+	const int sps = testCase.StepsPerSecond();
+	Game g(sps);
+	g.Spawn(LAND);
+	g.Kill(LAND, OWN, 0);
+	const int born = g.book.Current().delay > 0 ? g.book.Steps(0.2f) : 1;
+	std::vector<Placed> placed;
+	placed = g.Step(born, {true, 1.4f, 0.5f});
+	KT1_CHECK_EQ(placed.size(), 1u);
+	KT1_CHECK(placed[0].posed && Near(placed[0].laid[0], 1.4f) && Near(placed[0].laid[1], 1) && Near(placed[0].laid[2], 0.5f));
+	KT1_CHECK(g.world.features[0].def == OWN_DEF && g.world.features[0].laid && g.book.Posed() == 1);
+	const std::vector<PoseNow> still = {{true, false, {1, 2, 3}}};
+	int young = 0, old = 0;
+	for (int f = born + 1; f < born + 6 * sps; ++f) {
+		g.world.log.clear();
+		g.Step(f, {}, still);
+		if (g.world.log.empty()) continue;
+		if (f - born < 2 * sps) ++young;
+		else {
+			++old;
+			KT1_CHECK_EQ(f % sps, 0);
+		}
+	}
+	KT1_CHECK_EQ(young, 2 * sps - 1);
+	KT1_CHECK_EQ(old, 4);
+	g.world.log.clear();
+	g.Step(7 * sps, {}, {{true, true, {}}});
+	KT1_CHECK(g.world.log.empty() && g.book.Posed() == 1);        // moving: left alone
+	g.Step(8 * sps, {}, {{false, false, {}}});
+	KT1_CHECK_EQ(g.book.Posed(), 0u);                             // no pose any more: dropped
+}
+
+KT1_CASE("WRECK-POSE-WALK", "without the rate fix every posed wreck is asked every step; an unposed model is never laid") {
+	Game g(30, Fixture(), false);
+	g.Spawn(LAND);
+	g.Kill(LAND, OWN, 0);
+	g.Spawn(LAND + 1);
+	g.Kill(LAND + 1, T1, 0);
+	const std::vector<Placed> placed = g.Step(6, {true, 1, 1});
+	KT1_CHECK(placed.size() == 2 && placed[0].posed && !placed[1].posed && g.book.Posed() == 1);
+	g.book.Begin(101);
+	const Pause p = g.book.Next(g.world);
+	KT1_CHECK(p.kind == Pause::Kind::Poses && p.features.size() == 1);
+	Game fixed;
+	fixed.Spawn(LAND);
+	fixed.Kill(LAND, OWN, 0);
+	fixed.Step(6, {true, 1, 1});
+	fixed.Step(101, {}, {{true, false, {}}});       // young no longer, not a whole second
+	fixed.book.Begin(102);
+	KT1_CHECK(fixed.book.Next(fixed.world).kind == Pause::Kind::None);
+}
+
+KT1_CASE("WRECK-COST", "a def's cost is read at each death, as it is then, and only when a wreck comes to a value") {
+	Game g;
+	g.Spawn(LAND);
+	KT1_CHECK(Near(g.Kill(LAND, T1, 0).wreck.dryMetal, 80));
+	g.world.cost = {1, 1};     // the nocost cheat's rewrite
+	g.Spawn(LAND + 1);
+	const Result cheap = g.Kill(LAND + 1, T1, 1);
+	KT1_CHECK(Near(cheap.wreck.dryMetal, 0.8f) && Near(cheap.wreck.dryEnergy, 0.25f));
+	g.world.cost = {200, 800};
+	g.Spawn(LAND + 2);
+	KT1_CHECK(Near(g.Kill(LAND + 2, T1, 2).wreck.dryMetal, 160));
+	KT1_CHECK(g.world.costAsked == std::vector<int>({T1, T1, T1}));
+	g.world.costAsked.clear();
+	g.Spawn(LAND + 3);
+	g.Kill(LAND + 3, NOLEAVE, 3);
+	g.Spawn(LAND + 4);
+	g.Kill(LAND + 4, T1, 3, 2);
+	g.Spawn(LAND + 5, 0.4f);
+	g.Kill(LAND + 5, T1, 3);
+	KT1_CHECK(g.world.costAsked.empty());
+}

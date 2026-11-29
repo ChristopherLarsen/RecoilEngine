@@ -532,7 +532,7 @@ void RunCommandGuns(TargetState& s, const TargetingContext& c, int32_t step, Tar
 	const CommandIds& ids = c.params.commands;
 	for (const int32_t u : s.gunners.Ids()) {
 		const auto slot = s.units.index.SlotOf(u);
-		if (slot == DenseIndex::NONE) continue;
+		if (slot == DenseIndex::NONE || world.DeadUnit(u)) continue;   // Lua: gunners[u] = nil in UnitDestroyed, at once
 		CommandGunner& g = s.gunner[slot];
 		if (g.target != NONE) {
 			float d = 0;

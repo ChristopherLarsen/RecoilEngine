@@ -151,13 +151,11 @@ CmdDoneClient* client = nullptr;
 void InsertDue(const SimContext& c) {
 	CO::State* s = Internal::State();
 	if (s == nullptr) return;
-	std::vector<CO::DueWaypoint> due;
-	CO::TakeDueWaypoints(*s, [&c](CO::UnitId u) { return c.ids.Contains(u); }, due);
-	for (const CO::DueWaypoint& d : due) {
-		if (unitHandler.GetUnit(d.unit) == nullptr) continue;
+	CO::GiveDueWaypoints(*s, [&c](CO::UnitId u) { return c.ids.Contains(u); }, [](const CO::DueWaypoint& d) {
+		if (unitHandler.GetUnit(d.unit) == nullptr) return;
 		const float p[] = {0, static_cast<float>(CO::CUSTOM_WAYPOINT), static_cast<float>(INTERNAL_ORDER), d.x, d.y, d.z};
 		Internal::Give(d.unit, CMD_INSERT, p, ALT_KEY);
-	}
+	});
 }
 
 } // namespace
