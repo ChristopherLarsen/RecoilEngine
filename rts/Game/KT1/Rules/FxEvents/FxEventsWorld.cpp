@@ -47,6 +47,8 @@ float3 ToFloat3(const Vec3& v) { return float3(v.x, v.y, v.z); }
 
 System& Of(void* ctx) { return *static_cast<System*>(ctx); }
 
+} // namespace
+
 UnitNow NowOf(const CUnit& u) {
 	UnitNow n;
 	n.pos = ToVec(u.pos);
@@ -67,6 +69,8 @@ UnitNow NowOf(const CUnit& u) {
 	n.beingBuilt = u.beingBuilt;
 	return n;
 }
+
+namespace {
 
 float GroundHeight(void*, float x, float z) { return CGround::GetHeightReal(x, z, true); }
 
@@ -195,7 +199,8 @@ public:
 	}
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override {
 		if (Fakes::Is(u)) return;
-		const Core::Fx::UnitGoneIn in = {u->id, NowOf(*u)};
+		const bool later = (s.driven & Core::Fx::PartBit(Core::Fx::FxPart::Deaths)) != 0;
+		const Core::Fx::UnitGoneIn in = {u->id, NowOf(*u), later};
 		s.Run([&](const FxEnv& env) { Core::Fx::OnUnitDestroyed(env, in); });
 	}
 	void ProjectileCreated(const CProjectile* p) override {

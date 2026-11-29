@@ -6,12 +6,14 @@
 //             fx_wreck_physics (each stands down when this is on)
 // Switch:     mod option kt1_fxevents: 0, 1, check; not given: the family's kt1_fam_effects, else off
 // Config:     data/kt1/fxevents.json (Core/FxEvents/FxConfig.h)
-// Phases:     FrameStart (order 4100) the budget's step, due and repeated sets, wrecks in motion: the Lua GameFrame's place
+// Phases:     the step's four parts run from Spring.KT1.Fx.Run at their gadgets' GameFrame places once those call
+//             Spring.KT1.Fx.Drive (FxEventsBridge.h); a part no gadget drives runs at FrameStart (order 4100)
 //             FrameEnd   (order 4100) publishes the draw samples (FxEventsPublish.h); check mode: the step's compare
 // Publishes:  Snapshot<T> of every def table (once, at Start) and sample (each step) of Core/FxEvents/FxSamples.h; not
 //             in check mode (the draw side stays on the Lua). Outputs only, not in the sync checksum
 // Events:     its own event client, before every Lua handle: each sim event is handled when it is raised, so units are
-//             read as of the event (FxEventsWorld.cpp)
+//             read as of the event (FxEventsWorld.cpp). A death's sets (synced draws) are queued from
+//             fx_death_sets' UnitDestroyed (Spring.KT1.Fx.Died) once "deaths" is driven
 // State:      Core FxState; everything that decides a later random draw or a wreck's place is in the sync checksum
 // Writes:     wreck position, rotation, move control and draw flag, through SimContext::Write
 // Random:     the synced generator, in the Lua's order and number per call (check mode: a copy of it)
@@ -21,6 +23,8 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/Phases.h"
@@ -33,6 +37,7 @@
 #include "Game/GameSetup.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/EventClient.h"
 #include "System/Log/ILog.h"
@@ -45,11 +50,25 @@ constexpr int PHASE_ORDER = 4100;   // DESIGN: the rule's run order, inside the 
 
 System* running = nullptr;
 
+// the driven parts' names; the bits past the Core's parts are the rule's own
+constexpr uint32_t BUDGET_BIT = Core::Fx::PartBit(Core::Fx::FxPart::Wrecks) << 1;
+constexpr std::pair<std::string_view, uint32_t> PARTS[] = {{"budget", BUDGET_BIT},
+	{"build", Core::Fx::PartBit(Core::Fx::FxPart::Build)}, {"deaths", Core::Fx::PartBit(Core::Fx::FxPart::Deaths)},
+	{"wrecks", Core::Fx::PartBit(Core::Fx::FxPart::Wrecks)}};
+
+uint32_t BitOf(std::string_view part) {
+	for (const auto& [name, bit]: PARTS)
+		if (name == part) return bit;
+	return 0;
+}
+
 } // namespace
 
 System* Live() { return (running != nullptr && running->started && !running->checking) ? running : nullptr; }
 
 System* Shadow() { return (running != nullptr && running->started && running->checking) ? running : nullptr; }
+
+System* Held() { return running; }
 
 void SetSystem(System* system) { running = system; }
 
@@ -109,6 +128,34 @@ bool System::ForwardBlast(Core::Fx::BlastClass cls, Core::Fx::BlastFamily family
 	return sent;
 }
 
+bool System::Drive(std::string_view part) {
+	const uint32_t bit = BitOf(part);
+	driven |= bit;
+	return bit != 0;
+}
+
+bool System::RunPart(std::string_view part) {
+	const uint32_t bit = BitOf(part);
+	if (!started || (driven & bit) == 0) return false;
+	if (checking) shadowRandom = gsRNG;   // the Lua draws the same numbers next
+	Run([bit](const Core::Fx::FxEnv& env) {
+		if (bit == BUDGET_BIT) {
+			Core::Fx::StartStep(env);
+			return;
+		}
+		for (const Core::Fx::FxPart p: {Core::Fx::FxPart::Build, Core::Fx::FxPart::Deaths, Core::Fx::FxPart::Wrecks})
+			if (bit == Core::Fx::PartBit(p)) Core::Fx::StepPart(env, p);
+	});
+	return true;
+}
+
+void System::Died(const CUnit& unit) {
+	if (!started || (driven & Core::Fx::PartBit(Core::Fx::FxPart::Deaths)) == 0) return;
+	if (checking) shadowRandom = gsRNG;
+	const Core::Fx::UnitGoneIn in = {unit.id, NowOf(unit)};
+	Run([&](const Core::Fx::FxEnv& env) { Core::Fx::OnDeathSets(env, in); });
+}
+
 void System::FrameStart(const SimContext& c) {
 	if (!started) return;
 	if (checking) {
@@ -117,8 +164,8 @@ void System::FrameStart(const SimContext& c) {
 	}
 	Core::Fx::FxEnv env = Env();
 	env.step = c.frame;
-	Core::Fx::StartStep(env);
-	Core::Fx::StepFx(env);
+	if ((driven & BUDGET_BIT) == 0) Core::Fx::StartStep(env);
+	Core::Fx::StepFx(env, driven);
 	Deliver(c);   // the wreck writes land before anything reads a wreck again
 }
 

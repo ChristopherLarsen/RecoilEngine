@@ -41,8 +41,9 @@ void OnExplosion(const FxEnv& env, const ExplosionIn& in);
 struct UnitHitIn { int32_t unit = -1, attacker = -1, weaponDef = -1; float damage = 0.0f; };
 void OnUnitDamaged(const FxEnv& env, const UnitHitIn& in);               // confirmation; damage-state tracking
 
-struct UnitGoneIn { int32_t unit = -1; UnitNow now; };                   // read while the unit still exists
+struct UnitGoneIn { int32_t unit = -1; UnitNow now; bool setsLater = false; };   // setsLater: OnDeathSets follows                   // read while the unit still exists
 void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in);            // death sets, Death, FogDeath, CritDeath, giant ring
+void OnDeathSets(const FxEnv& env, const UnitGoneIn& in);                // the death sets alone (fx_death_sets' place)
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build);
 void OnUnitFinished(const FxEnv& env, int32_t unit);
 
@@ -52,8 +53,14 @@ void OnProjectileDestroyed(const FxEnv& env, const ProjectileIn& in);    // Shot
 void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Vec3& pos);   // hides a unit wreck
 void OnFeatureDestroyed(const FxEnv& env, int32_t feature);
 
-// the end of the step: due death sets, damage states, build sets, wrecks to show again, wrecks in motion
-void StepFx(const FxEnv& env);
+// The step's work, in parts that a caller may run at the places of the gadgets they replace: fx_build_sets, then
+// fx_death_sets (due sets, damage states), then fx_wreck_physics
+enum class FxPart : uint8_t { Build, Deaths, Wrecks };
+constexpr uint32_t PartBit(FxPart part) { return 1u << static_cast<uint32_t>(part); }
+void StepPart(const FxEnv& env, FxPart part);
+// the step: the build, death and damage-state sets, wrecks to show again, wrecks in motion; later: PartBit of the parts
+// the caller runs itself with StepPart
+void StepFx(const FxEnv& env, uint32_t later = 0);
 
 // a classified blast from a rule (GG.CombatFx.Forward); false: over the step's limit
 bool ForwardBlast(const FxEnv& env, BlastClass cls, BlastFamily family, Faction faction, const Vec3& pos, int32_t weaponDef);

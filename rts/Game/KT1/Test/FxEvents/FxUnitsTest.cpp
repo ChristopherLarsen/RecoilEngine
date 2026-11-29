@@ -152,6 +152,30 @@ KT1_RATE_CASE("FXEV-DEATH-SETS", "a death's sets wait their drawn ticks and spaw
 	KT1_CHECK(r.state.pending.empty());
 }
 
+KT1_RATE_CASE("FXEV-PARTS", "a part the caller runs itself is left out of the step, and runs with the same result") {
+	Rig r;
+	Units(r);
+	DeathData(r);
+	r.Init();
+	const int tick = Rate::Every(0.1f);
+	UnitGoneIn gone = {7, Land(2), true};
+	OnUnitDestroyed(r.Env(10), gone);                    // setsLater: no draw, nothing queued
+	KT1_CHECK(r.world.ranges.empty());
+	KT1_CHECK(r.state.pending.empty());
+	OnDeathSets(r.Env(10), gone);
+	KT1_CHECK_EQ(r.world.ranges.size(), size_t(1));
+	KT1_CHECK(!r.state.pending.empty());
+	const int due = 10 + 2 * tick;
+	StepFx(r.Env(due), PartBit(FxPart::Deaths));
+	KT1_CHECK(r.out.spawns.empty());
+	StepPart(r.Env(due), FxPart::Build);
+	StepPart(r.Env(due), FxPart::Wrecks);
+	KT1_CHECK(r.out.spawns.empty());
+	StepPart(r.Env(due), FxPart::Deaths);
+	KT1_CHECK_EQ(r.out.spawns.size(), size_t(2));
+	KT1_CHECK(r.state.pending.empty());
+}
+
 KT1_RATE_CASE("FXEV-DEATH-TIMED", "a wide structure's timed hits draw three places and one wait each, then the sets") {
 	Rig r;
 	Units(r);
