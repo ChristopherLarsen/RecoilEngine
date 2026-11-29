@@ -29,9 +29,10 @@ public:
 	void UnitDestroyedNow(const CUnit* u);
 	// check mode, before the game: the call-ins in order, replayed at step 0's FrameStart, where the gadget's answers to
 	// them are compared (its pre-game answers fall in step 0). On mode takes them at once (the engine step's call order)
-	struct PreGame { int32_t unit; int32_t command; bool created; };
+	enum class PreCall { Created, Command, Destroyed };
+	struct PreGame { int32_t unit; int32_t command; PreCall call; };
 	std::vector<PreGame> preGame;
-	bool Deferred(const CUnit* u, int32_t command, bool created);
+	bool Deferred(const CUnit* u, int32_t command, PreCall call);
 	void ReplayPreGame();
 	void SetAtPlace(bool on);
 	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1

@@ -277,7 +277,7 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 void TargetingRule::UnitCreatedNow(const CUnit* u) {
 	// a unit killed inside an earlier UnitCreated (its Destroyed came first), or one already taken at its first order
 	if (!Enabled() || u == nullptr || u->unitDef == nullptr || u->isDead || Fakes::Is(u)) return;
-	if (state.units.index.SlotOf(u->id) != Core::DenseIndex::NONE || Deferred(u, 0, true)) return;
+	if (state.units.index.SlotOf(u->id) != Core::DenseIndex::NONE || Deferred(u, u->unitDef->id, PreCall::Created)) return;
 	const bool check = SwitchMode() == Mode::Check;
 	const Core::SimHost::EventBatch none;
 	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
@@ -286,9 +286,9 @@ void TargetingRule::UnitCreatedNow(const CUnit* u) {
 }
 
 // check mode before the game: keep the call-in for step 0 (see the header)
-bool TargetingRule::Deferred(const CUnit* u, int32_t command, bool created) {
+bool TargetingRule::Deferred(const CUnit* u, int32_t command, PreCall call) {
 	if (gs->frameNum >= 0 || SwitchMode() != Mode::Check) return false;
-	preGame.push_back({u->id, command, created});
+	preGame.push_back({u->id, command, call});
 	return true;
 }
 
@@ -298,9 +298,25 @@ void TargetingRule::ReplayPreGame() {
 	const std::vector<PreGame> calls = std::move(preGame);
 	preGame.clear();
 	for (const PreGame& p : calls) {
+		if (p.call == PreCall::Destroyed) {   // by id: the unit is gone
+			const Core::SimHost::EventBatch none;
+			const SimContext c{CurrentFrame(), Phase::FrameStart, Core::SimHost::IdRange::All(), none, true};
+			const Check::Running running(NAME, true);
+			Destroyed(c, p.unit);
+			continue;
+		}
 		const CUnit* u = unitHandler.GetUnit(p.unit);
+		if (p.call == PreCall::Created) {
+			if (u != nullptr && !u->isDead) { UnitCreatedNow(u); continue; }
+			// made and gone before the game: as the gadget saw it, by id and def (command holds the def)
+			if (state.units.index.SlotOf(p.unit) != Core::DenseIndex::NONE) continue;
+			const Core::SimHost::EventBatch none;
+			const SimContext c{CurrentFrame(), Phase::FrameStart, Core::SimHost::IdRange::All(), none, true};
+			const Check::Running running(NAME, true);
+			Created(c, p.unit, p.command);
+			continue;
+		}
 		if (u == nullptr) continue;
-		if (p.created) { UnitCreatedNow(u); continue; }
 		Command cmd(p.command);
 		UnitCommand(u, cmd);
 	}
@@ -309,6 +325,7 @@ void TargetingRule::ReplayPreGame() {
 // the event client's UnitDestroyed: cmb_targeting's UnitDestroyed at its call-in
 void TargetingRule::UnitDestroyedNow(const CUnit* u) {
 	if (!Enabled() || u == nullptr || u->unitDef == nullptr || Fakes::Is(u)) return;
+	if (Deferred(u, 0, PreCall::Destroyed)) return;
 	const bool check = SwitchMode() == Mode::Check;
 	const Core::SimHost::EventBatch none;
 	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
@@ -430,7 +447,7 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	if (!Enabled() || u == nullptr) return;
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
-	if (Deferred(u, id, false)) return;
+	if (Deferred(u, id, PreCall::Command)) return;
 	// an order given inside a later gadget's UnitCreated (ord_orders' fire state) reaches this client before its own
 	// UnitCreated (it runs after LuaRules); cmb_targeting, earlier in that dispatch, already had the guns: take the unit now
 	if (state.units.index.SlotOf(u->id) == Core::DenseIndex::NONE) UnitCreatedNow(u);
