@@ -127,7 +127,7 @@ void UpgradeWorld::State(CR::UnitId unit, CR::Upgrade::Param param, float value)
 // as GG.Eco.SetProductionOff(u, false) and GG.Eco.SetWorkSuspended(u, suspended) with the engine economy on
 void UpgradeWorld::Suspend(CR::UnitId unit, bool suspended) {
 	CR::ReportUpgradeParam(unit, CR::PARAM_SUSPENDED, suspended ? 1.0f : 0.0f, Reporter(checking));
-	if (checking) return;
+	if (checking || !Check::MayWrite()) return;
 	const SimContext context = Context();
 	Economy::SetProductionOff(context, unit, false);
 	Economy::SetWorkSuspended(context, unit, suspended);
@@ -135,7 +135,7 @@ void UpgradeWorld::Suspend(CR::UnitId unit, bool suspended) {
 
 void UpgradeWorld::AddUpkeep(CR::UnitId unit, float energyPerSecond) {
 	CR::ReportUpkeep(unit, energyPerSecond, Reporter(checking));
-	if (checking) return;
+	if (checking || !Check::MayWrite()) return;
 	Economy::AddUpkeep(Context(), unit, {0.0f, energyPerSecond});
 }
 
