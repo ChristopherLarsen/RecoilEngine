@@ -9,10 +9,12 @@
 #include "DataEngine.h"
 
 #include "Reload.h"
+#include "Game/GameSetup.h"
 #include "Game/IGameCommands.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/UnsyncedActionExecutor.h"
 #include "Game/UnsyncedGameCommands.h"
+#include "Lua/LuaInclude.h"
 #include "Lua/LuaParser.h"
 #include "System/EventHandler.h"
 #include "System/FileSystem/FileHandler.h"
@@ -97,6 +99,18 @@ private:
 	PollClock clock;
 };
 
+// Spring.GetModOptions() inside a rule's gamedata/kt1/<key>.lua: the game's mod options, as the gadgets see them, so
+// gamedata/data_source.lua picks the same data set (data=design) for both paths (S21 flip review 2026-11-29)
+int ModOptions(lua_State* L) {
+	lua_newtable(L);
+	for (const auto& [key, value] : CGameSetup::GetModOptions()) {   // fills a table: no result depends on the order
+		lua_pushlstring(L, key.data(), key.size());
+		lua_pushlstring(L, value.data(), value.size());
+		lua_rawset(L, -3);
+	}
+	return 1;
+}
+
 std::string LuaPathFor(const std::string& system) { return "gamedata/kt1/" + system + ".lua"; }
 
 bool HasLua(const std::string& system) { return CFileHandler::FileExists(LuaPathFor(system), SPRING_VFS_MOD_BASE); }
@@ -105,6 +119,9 @@ bool HasLua(const std::string& system) { return CFileHandler::FileExists(LuaPath
 bool ReadLua(Rule& rule, std::string& error) {
 	// setup {true}: the parser needs its own Lua state
 	LuaParser parser(LuaPathFor(rule.Key()), SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {rule.Info().synced}, {true});
+	parser.GetTable("Spring");
+	parser.AddFunc("GetModOptions", ModOptions);
+	parser.EndTable();
 	const bool ok = parser.Execute();
 	rule.LoadConfig(parser.GetRoot());   // an invalid root reads every field as its default
 	if (!ok) error = parser.GetErrorLog();
