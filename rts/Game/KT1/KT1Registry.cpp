@@ -30,6 +30,8 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <istream>
+#include <ostream>
 #include <string_view>
 
 #include "Core/Common/Rate.h"
@@ -180,6 +182,62 @@ void Registry::CheckLoad() {
 		rows.push_back({rule->Info().name, rule->Info().synced, rule->SwitchMode(), rule->Info().persist});
 	const std::string m = Core::Registry::LoadBlockMessage(Core::Registry::LoadBlockers(rows));
 	if (!m.empty()) throw content_error(m);   // CGame::Load logs it and shows it
+}
+
+namespace {
+	bool SavesState(const Rule& r) { return r.Enabled() && r.Info().synced && r.Info().persist == Core::Registry::Persist::Saved; }
+}
+
+void Registry::SaveState(std::ostream& out) {
+	std::vector<Core::Registry::Chunk> chunks;
+	for (const auto& r : Get().rules) {
+		if (!SavesState(*r)) continue;
+		Core::Registry::Writer w;
+		r->Save(w);
+		chunks.push_back({r->Info().name, r->SaveVersion(), w.Bytes()});
+	}
+	const std::string block = Core::Registry::WriteBlock(chunks);
+	Core::Registry::Writer size;
+	size.U32(static_cast<uint32_t>(block.size()));
+	out.write(size.Bytes().data(), 4);
+	out.write(block.data(), static_cast<std::streamsize>(block.size()));
+	LOG("[KT1] save: %u rule chunk(s), %u bytes", static_cast<unsigned>(chunks.size()), static_cast<unsigned>(block.size()));
+}
+
+void Registry::LoadState(std::istream& in) {
+	// a save from an engine without H06 has no block: rewind, so the AI data after it still reads, and every running
+	// Saved rule is then refused below as having no chunk
+	std::vector<Core::Registry::Chunk> chunks;
+	const std::streampos at = in.tellg();
+	std::string head(8, char(0));
+	in.read(head.data(), 8);
+	Core::Registry::Reader headReader(head);
+	const uint32_t n = headReader.U32();
+	if (in.gcount() != 8 || headReader.U32() != Core::Registry::BLOCK_MAGIC) {
+		in.clear();
+		in.seekg(at);
+		LOG("[KT1] load: the save has no KT1 block (made by an engine without H06)");
+	} else {
+		if (n < 4 || n > (64u << 20)) throw   // DESIGN: 64 MiB, far above any rule state, so a corrupt size is refused content_error("[KT1] load: the KT1 block is cut short");
+		std::string block = head.substr(4);
+		block.resize(n, char(0));
+		in.read(block.data() + 4, static_cast<std::streamsize>(n) - 4);
+		std::string why;
+		if (in.gcount() != static_cast<std::streamsize>(n) - 4 || !Core::Registry::ReadBlock(block, chunks, why))
+			throw content_error("[KT1] load: " + (why.empty() ? std::string("the KT1 block is cut short") : why));
+	}
+	for (const auto& r : Get().rules) {
+		if (!SavesState(*r)) continue;
+		const std::string problem = Core::Registry::ChunkProblem(chunks, r->Info().name, r->SaveVersion());
+		if (!problem.empty()) throw content_error("[KT1] load: " + problem);
+		for (const Core::Registry::Chunk& c : chunks) {
+			if (c.name != r->Info().name) continue;
+			Core::Registry::Reader reader(c.bytes);
+			if (!r->Load(reader, c.version) || !reader.Ok() || !reader.AtEnd())
+				throw content_error(std::string("[KT1] load: ") + r->Info().name + ": its chunk did not read back");
+		}
+	}
+	LOG("[KT1] load: %u rule chunk(s) read", static_cast<unsigned>(chunks.size()));
 }
 
 void Registry::Setup() {
