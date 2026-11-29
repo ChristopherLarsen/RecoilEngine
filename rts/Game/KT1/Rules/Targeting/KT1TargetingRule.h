@@ -24,6 +24,7 @@ class TargetingRule : public Rule {
 public:
 	void SetLuaStepsGuns(bool on);
 	void TakePendingOrders(int32_t id);
+	void NoteCreated(const CUnit* u);   // the event client: a unit made, in the engine's order
 	void SetAtPlace(bool on);
 	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
@@ -50,8 +51,13 @@ public:
 	uint64_t startSeq = 0;
 	// the fire-state orders given before Created reached this rule, in the order given: Lua calls SupComTgtFireState once
 	// per order, so each is applied (and compared) once. Step -1: an order given before the game
-	struct PendingOrder { int32_t unit, step, cmd; };
+	// after: the units made in this batch before the order was given (createdSeen then). The engine step queues each wake in
+	// call order, so the orders are applied between the batch's Created calls as they were given in Lua
+	struct PendingOrder { int32_t unit, step, cmd, after; };
 	std::vector<PendingOrder> pendingOrders;
+	int32_t createdSeen = 0;                 // real units made since the last FrameEnd batch (the event client's count)
+	std::vector<int32_t> createdInBatch;     // the ids this Events call has passed to Created
+	void ApplyOrders(const SimContext& c, int32_t upTo);
 	int32_t diagCreated = 0, diagSkipped = 0, diagNoSlot = 0, diagStored = 0;   // DIAG 3: per step, logged at FrameEnd
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;

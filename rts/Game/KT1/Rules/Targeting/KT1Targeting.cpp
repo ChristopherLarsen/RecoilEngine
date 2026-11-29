@@ -21,6 +21,7 @@
 // Doc:        game-build docs/engine/rules/targeting.md
 
 #include <algorithm>
+#include <cstdint>
 
 #include "KT1TargetingDefs.h"
 #include "KT1TargetingRule.h"
@@ -29,6 +30,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -241,18 +243,27 @@ void TargetingRule::CommandGuns(const SimContext& c) {
 
 // skipStart: skip the events the step-0 FrameStart reader already handled (FrameEnd of step 0 sees them again)
 void TargetingRule::Events(const SimContext& c, bool skipStart) {
-	c.events.ForEachRaised([this, &c, skipStart](const Event& e) {
+	int32_t made = 0;   // the batch's creations so far, skipped ones included (createdSeen counted them too)
+	createdInBatch.clear();
+	c.events.ForEachRaised([this, &c, skipStart, &made](const Event& e) {
+		if (e.type == EventType::UnitCreated) ++made;
 		if (skipStart && e.seq <= startSeq) { if (e.type == EventType::UnitCreated) ++diagSkipped; return; }   // DIAG 3
 		if (e.type == EventType::UnitCreated) ++diagCreated;   // DIAG 3
 		if (c.phase == Phase::FrameStart) { startRead = true; startSeq = std::max(startSeq, e.seq); }
 		switch (e.type) {
-			case EventType::UnitCreated: Created(c, e.id, e.def); break;
+			case EventType::UnitCreated:
+				Created(c, e.id, e.def);
+				createdInBatch.push_back(e.id);
+				ApplyOrders(c, made);
+				break;
 			case EventType::UnitDestroyed: Destroyed(c, e.id); break;
 			case EventType::ProjectileCreated: ShotCreated(c, e.id, e.def); break;
 			case EventType::ProjectileDestroyed: ShotGone(c, e.id); break;
 			default: break;
 		}
 	});
+	ApplyOrders(c, INT32_MAX);   // the orders given after the batch's last creation
+	if (c.phase == Phase::FrameEnd) createdSeen = 0;
 	if (c.check && (diagCreated | diagSkipped | diagNoSlot | diagStored) != 0)   // DIAG 3: one line per step and phase
 		LOG("[KT1DIAG] Targeting f=%d phase=%d created=%d skipped=%d noslot=%d stored=%d startSeq=%llu", c.frame,
 			static_cast<int>(c.phase), diagCreated, diagSkipped, diagNoSlot, diagStored, static_cast<unsigned long long>(startSeq));
@@ -261,11 +272,6 @@ void TargetingRule::Events(const SimContext& c, bool skipStart) {
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitCreated
 void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
-	// the fire-state orders given before Created reached this rule (Lua UnitCommand right after UnitCreated, or before the
-	// game at step -1), taken first so an early return leaves none behind; each applied in turn below (its own step)
-	std::vector<PendingOrder> orders;
-	for (const PendingOrder& o : pendingOrders) if (o.unit == id) orders.push_back(o);
-	if (!orders.empty()) TakePendingOrders(id);
 	const TG::TargetingContext ctx{defs, params};
 	TG::TargetUnitCreated(state, ctx, id, def, c.frame);
 	if (def < 0 || static_cast<size_t>(def) >= defs.units.size()) return;
@@ -284,10 +290,31 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (first == TG::NONE) return;
 	if (c.check) Check::Native(NAME, "wake", id, 0, 0, static_cast<float>(first));
 	else SupComTargeting::WakeUnit(id, first);
-	for (const PendingOrder& o : orders) {
-		if (c.check) Check::Native(NAME, "fire_state", id, o.cmd, 0, static_cast<float>(o.step));
-		else SupComTargeting::FireStateChanged(id, o.step);
+}
+
+// the fire-state orders given before Created reached this rule (Lua: UnitCommand after the unit's UnitCreated, or before
+// the game at step -1), in the order given, each once both its unit has been through Created in this batch and the
+// creations made before the order have (upTo: the batch's creations so far). Lua calls SupComTgtFireState per order only
+// for a unit with guns (guns[u]); the others are dropped. An order whose unit is not in the batch waits (Destroyed drops it)
+void TargetingRule::ApplyOrders(const SimContext& c, int32_t upTo) {
+	size_t keep = 0;
+	for (size_t i = 0; i < pendingOrders.size(); ++i) {
+		const PendingOrder o = pendingOrders[i];
+		const bool made = std::find(createdInBatch.begin(), createdInBatch.end(), o.unit) != createdInBatch.end();
+		if (o.after > upTo || !made) { pendingOrders[keep++] = o; continue; }
+		const auto slot = state.units.index.SlotOf(o.unit);
+		bool guns = false;
+		if (slot != Core::DenseIndex::NONE)
+			for (const int32_t due : state.guns[slot].scanDue) guns = guns || due != TG::NONE;
+		if (!guns) continue;
+		if (c.check) Check::Native(NAME, "fire_state", o.unit, o.cmd, 0, static_cast<float>(o.step));
+		else SupComTargeting::FireStateChanged(o.unit, o.step);
 	}
+	pendingOrders.resize(keep);
+}
+
+void TargetingRule::NoteCreated(const CUnit* u) {
+	if (u != nullptr && !Fakes::Is(u)) ++createdSeen;   // the rule's event log holds real units only
 }
 
 // drops the unit's pending fire-state orders (applied by Created, or the unit is gone and its id may come back)
@@ -391,9 +418,10 @@ constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, LuaRu
 class FireStateClient final : public CEventClient {
 public:
 	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(r) {}
-	bool WantsEvent(const std::string& name) override { return name == "UnitCommand"; }
+	bool WantsEvent(const std::string& name) override { return name == "UnitCommand" || name == "UnitCreated"; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule.UnitCommand(u, c); }
+	void UnitCreated(const CUnit* u, const CUnit*) override { rule.NoteCreated(u); }
 private:
 	TargetingRule& rule;
 };
@@ -412,7 +440,7 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 		// takes effect when Created adds them
 		// Lua: guns[u] is nil for a dead unit, so its order is dropped (else a reused id would get it)
 		if (!u->isDead) {
-			pendingOrders.push_back({u->id, CurrentFrame(), id});
+			pendingOrders.push_back({u->id, CurrentFrame(), id, createdSeen});
 			++diagStored;   // DIAG 3
 		}
 		return;
