@@ -20,7 +20,7 @@ namespace KT1::FxBuild {
 using Core::Fx::Vec3;
 using KT1::FxDraw::Rgb;
 
-constexpr int32_t BEAM_KINDS = 4;     // PARITY: Core::Fx::BuildWork
+constexpr int32_t BEAM_KINDS = 4;     // DESIGN: the members of Core::Fx::BuildWork
 
 struct BeamStyle {
 	float rgb[3] = {1.0f, 1.0f, 1.0f};    // DESIGN

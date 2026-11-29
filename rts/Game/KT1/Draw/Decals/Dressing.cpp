@@ -150,7 +150,7 @@ void Lay(DressingState& s, const DressingConfig& c, const DressingIn& in, Wichma
 	r.rotation = spot.rotation;
 	r.alpha = in.alpha;
 	if (c.cutoff_on) {
-		r.cutoff = CutoffElmos(c, CutoffQuantile(spot.x, spot.z));
+		r.cutoff = CutoffElmos(c, CutoffQuantile(spot.x, spot.z, c.map_unit));
 		s.cuts.push_back({r.cutoff, r.handle});
 	}
 	out.requests.push_back(r);
@@ -204,8 +204,8 @@ float CutoffElmos(const DressingConfig& c, float quantile) {
 	return c.cutoffs.back().cutoff * c.map_unit;
 }
 
-float CutoffQuantile(float x, float z) {
-	const float ix = std::floor(x / 8.0f), iz = std::floor(z / 8.0f);          // PARITY:G0-TERBUILD the 8-elmo cell
+float CutoffQuantile(float x, float z, float cell) {
+	const float ix = std::floor(x / cell), iz = std::floor(z / cell);
 	return Mod(ix * 73856093.0f + iz * 19349663.0f, 1000003.0f) / 1000003.0f;   // DESIGN: a position hash
 }
 

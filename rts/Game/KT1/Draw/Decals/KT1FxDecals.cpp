@@ -39,8 +39,8 @@ constexpr int DRAW_ORDER = 6300;          // DESIGN: the system's run order is a
 constexpr size_t EVENTS_MAX = 1024;       // DESIGN: scorch events kept while no frame is drawn; later ones are dropped
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no samples this long into a game is reported once
 constexpr float CATCH_UP_S = 1.0f;        // DESIGN: steps older than this are not made up after a long frame (as UnitFx)
-constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember", "lunar"};   // PARITY: gfx_terrain_decals.lua BIOMES
-constexpr int SCORCH_BIOMES = 5;          // PARITY: gfx_scorch.lua BIOMES (lunar has none: it takes the first's)
+constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember", "lunar"};   // DESIGN: our biomes, in gfx_terrain_decals.lua's order
+constexpr int SCORCH_BIOMES = 5;          // DESIGN: gfx_scorch.lua's biomes (lunar has none: it takes the first's)
 constexpr int SCARS_PER_BIOME = 4;        // DESIGN: ScorchConfig::texture_format
 
 int BiomeNumber(const std::string& name) {     // 1 meadow .. 6 lunar; 0: not one of them
@@ -131,8 +131,8 @@ void System::ReadDefs(const DrawContext& ctx) {
 		const Core::Fx::UnitDefFx* def = defs->Current(id);
 		if (def == nullptr) continue;
 		Core::Fx::UnitDefFx& d = unitDefs[id] = *def;
-		if (d.descW <= 0.0f) d.descW = 8.0f;     // PARITY: gamedata/track_classes.lua: a missing width or length
-		if (d.descL <= 0.0f) d.descL = 8.0f;     // PARITY: gamedata/track_classes.lua
+		if (d.descW <= 0.0f) d.descW = 8.0f;     // DESIGN: gamedata/track_classes.lua: a missing width or length
+		if (d.descL <= 0.0f) d.descL = 8.0f;     // DESIGN: gamedata/track_classes.lua
 		if (d.descStride <= 0.0f) d.descStride = std::max(config.tracks.stride_min, d.descVmax * d.descGait);
 	}
 }

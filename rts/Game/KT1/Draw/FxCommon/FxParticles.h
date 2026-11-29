@@ -31,7 +31,7 @@ static_assert(sizeof(ParticleInstance) == 64);
 
 enum class ParticleLook : uint8_t { Smoke, Spark, Bubble, Glow };
 
-constexpr int32_t RAMP_KEYS = 5;      // PARITY: pool colour ramps have keys at life 0, 0.25, 0.5, 0.75, 1
+constexpr int32_t RAMP_KEYS = 5;      // DESIGN: pool colour ramps have keys at each quarter of life
 
 struct RampKey {
 	float rgba[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DATA

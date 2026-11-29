@@ -127,6 +127,7 @@ struct WreckState {
 	int32_t nextSeq = 0;
 	int32_t lastThud = -1;                    // step of the last thud anywhere; -1: none
 	int32_t budgetStep = -1, budget = 0;      // explosions still looked at this step
+	int32_t clearedStep = -1;                 // the step whose pushes column StartWreckStep emptied
 };
 
 struct WreckNear { int32_t feature = -1; Vec3 pos; };
@@ -145,6 +146,9 @@ void ClearWreckPose(WreckState& s, int32_t feature);
 void ExplodeNearWrecks(WreckState& s, const WreckConfig& c, const WreckParams& p, const WreckPushWeapon& w, int32_t weaponDef,
 	const Vec3& at, std::vector<WreckNear>& near, int32_t step, const WorldQuery& world, FxOutput& out);
 // every wreck in motion, one step; writes, releases and thuds go to `out`
+// For a caller that runs StepWrecks later in the step than the step's first outside push: empties the step's pushes
+// (the column the check mode compares) at the step's start; StepWrecks then keeps what was pushed since
+void StartWreckStep(WreckState& s, int32_t step);
 void StepWrecks(WreckState& s, const WreckConfig& c, const WreckParams& p, int32_t step, const WorldQuery& world, FxOutput& out);
 
 } // namespace KT1::Core::Fx

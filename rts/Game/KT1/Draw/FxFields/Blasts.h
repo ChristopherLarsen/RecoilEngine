@@ -16,8 +16,8 @@
 
 namespace KT1::FxFields {
 
-constexpr int32_t BLAST_CLASSES = 5;      // PARITY: Core::Fx::BlastClass without None
-constexpr int32_t BLAST_FAMILIES = 7;     // PARITY: Core::Fx::BlastFamily without None
+constexpr int32_t BLAST_CLASSES = 5;      // DESIGN: Core::Fx::BlastClass without None
+constexpr int32_t BLAST_FAMILIES = 7;     // DESIGN: Core::Fx::BlastFamily without None
 
 struct BlastClassLook {
 	int smoke_count = 0;                  // DESIGN

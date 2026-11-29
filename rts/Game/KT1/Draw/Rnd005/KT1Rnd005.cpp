@@ -4,7 +4,7 @@
 // Spring.KT1.Terrain (R11)  Form(): the terrain renderer form the engine created ("roam", "basic", "none" in a headless engine). The form
 //                           comes from the graphics setting at terrain creation; nothing here reads the camera or the zoom.
 // Spring.KT1.Draw    (R12)  SetCutoff(name, v) / GetCutoff(name): named draw cut-offs in the camera measure (camera distance in elmos);
-//                           "unit_text" defaults to 80 (the parity value), nearer than the health-bar cut-off. CameraMeasure(): the
+//                           "unit_text" defaults to 80 (a design value), nearer than the health-bar cut-off. CameraMeasure(): the
 //                           camera's distance to the ground point at the screen centre (elmos), the measure the cut-offs are read in.
 //                           ModelTint(): 12, the first of the four per-object user uniforms (12..15) the GL4 model shaders read as a
 //                           tint: gl.SetFeatureBufferUniforms(id, {r, g, b, 1}, 12) darkens that feature in the engine's own pass;
@@ -49,7 +49,7 @@ namespace {
 
 std::map<std::string, float>& Cutoffs()
 {
-	static std::map<std::string, float> c = {{"unit_text", 80.0f}};   // PARITY (RND-005 v2 R12): unit timer text, in the camera measure
+	static std::map<std::string, float> c = {{"unit_text", 80.0f}};   // DESIGN: unit timer text, in the camera measure (today's value; its old source is withdrawn)
 	return c;
 }
 

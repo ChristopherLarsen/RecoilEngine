@@ -96,7 +96,7 @@ KT1_CASE("DEC-SCORCH", "marks on dry ground near it; a near mark is renewed; a s
 	KT1_CHECK(rig.state.marks.back().life >= 200.0f && rig.state.marks.back().life <= 350.0f);
 }
 
-KT1_CASE("DEC-PARITY", "a look's own mark is sized by it and silences the weapon's tier mark") {
+KT1_CASE("DEC-OWNMARK", "a look's own mark is sized by it and silences the weapon's tier mark") {
 	ScorchRig rig;
 	rig.Hit(0, 1000.0f, 1000.0f, 1, 10.0f, ScorchSource::Parity);
 	KT1_CHECK(Near(rig.out.requests[0].halfX, 150.0f) && Near(rig.out.requests[0].alpha, 0.5f));
@@ -140,13 +140,15 @@ void Up(void*, float x, float, float (&n)[3]) {
 } // namespace
 
 KT1_CASE("DEC-CUTOFF", "cut-offs by quantile as decal_cutoff.lua") {
-	const DressingConfig c;
-	KT1_CHECK(Near(CutoffElmos(c, 0.0f), 400.0f) && Near(CutoffElmos(c, 0.1f), 800.0f));
-	KT1_CHECK(Near(CutoffElmos(c, 0.5f), 2000.0f, 0.1f) && Near(CutoffElmos(c, 1.0f), 16000.0f, 1.0f));
-	KT1_CHECK(Near(CutoffElmos(c, 0.3f), 800.0f * std::sqrt(2.5f), 0.1f));
-	KT1_CHECK(CutoffQuantile(0.0f, 0.0f) == 0.0f);
-	const float q = CutoffQuantile(808.0f, 16.0f);
-	KT1_CHECK(q >= 0.0f && q < 1.0f && q == CutoffQuantile(815.0f, 23.0f));
+	DressingConfig c;
+	c.map_unit = 8.0f;
+	c.cutoffs = {{0.0f, 10.0f}, {0.5f, 40.0f}, {1.0f, 160.0f}};   // the test's own table
+	KT1_CHECK(Near(CutoffElmos(c, 0.0f), 80.0f) && Near(CutoffElmos(c, 0.5f), 320.0f, 0.1f));
+	KT1_CHECK(Near(CutoffElmos(c, 1.0f), 1280.0f, 0.5f));
+	KT1_CHECK(Near(CutoffElmos(c, 0.25f), 160.0f, 0.1f));             // between rows: geometric
+	KT1_CHECK(CutoffQuantile(0.0f, 0.0f, 8.0f) == 0.0f);
+	const float q = CutoffQuantile(808.0f, 16.0f, 8.0f);
+	KT1_CHECK(q >= 0.0f && q < 1.0f && q == CutoffQuantile(815.0f, 23.0f, 8.0f));
 }
 
 KT1_CASE("DEC-DRESS", "the same map lays the same decals, each where its kind's rule holds; zoom hides by cut-off") {

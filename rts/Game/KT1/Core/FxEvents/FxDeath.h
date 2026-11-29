@@ -3,7 +3,7 @@
 // gamedata/fx_death_logic.lua). Sizes in map units, times in ticks. No engine include.
 //
 // The roster (the lists and the sequence numbers) is data: its defaults are empty and the data file gives them, from the
-// values the Lua reads in gamedata/fx_dth_roster.lua (parity pack G0-WVFXDTH).
+// values the Lua reads in gamedata/fx_dth_roster.lua (the development roster).
 
 #ifndef KT1_FX_DEATH_H
 #define KT1_FX_DEATH_H
@@ -71,7 +71,7 @@ struct DamageStateRow {
 
 struct DeathConfig {
 	bool enabled = true;              // DESIGN: the Lua's mod option fx_dth_sets
-	float tick_s = 0.1f;              // PARITY: G0-WVFXDTH one tick
+	float tick_s = 0.15f;             // DESIGN: one tick of the waits below
 	float scan_s = 0.5f;              // DESIGN: damaged units' health is read twice a second
 	float state_repeat_s = 2.0f;      // DESIGN: a damage-state emitter is made again after this
 	float map_unit = 8.0f;            // REQ OUT-0001: elmos per map unit
@@ -86,8 +86,8 @@ struct DeathConfig {
 	float timed_count_per_legacy[2] = {0.0f, 0.0f};   // DATA: hits per map unit of width (the second is used)
 	float timed_offset_box_fraction = 0.0f;           // DATA
 	int timed_pause_ticks = 0;        // DATA: before the final sets
-	std::string timed_set = "H1";     // PARITY: G0-WVFXDTH the timed run's hit
-	std::string air_kill_set = "H2";  // PARITY: G0-WVFXDTH one hit at a kill in flight
+	std::string timed_set;            // DATA: the timed run's hit (empty: none)
+	std::string air_kill_set;         // DATA: one hit at a kill in flight (empty: none)
 	std::vector<DamageCountRow> damage_counts;        // DATA
 	std::vector<DamageStateRow> damage_states;        // DATA
 	template<class S> void Describe(S& s) {

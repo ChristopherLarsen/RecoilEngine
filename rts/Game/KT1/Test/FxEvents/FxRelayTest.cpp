@@ -97,7 +97,7 @@ KT1_CASE("FXREL-CHAIN", "a death's delay and chain are rolled from the unit id, 
 	}
 	CriteriaRng rng(7), expect(7);
 	const DeathChain chain = PlanDeathChain(c, 4.0f, DeathMedium::Land, true, 0.0f, rng);
-	KT1_CHECK_EQ(chain.delayS, 0.2f + 0.1f * expect.Next());
+	KT1_CHECK_EQ(chain.delayS, c.start_delay_s + c.start_delay_random_s * expect.Next());
 	const int n = std::max(1, std::min(8, static_cast<int>(std::floor(0.75f * 4.0f * (1.0f + expect.Next())))));
 	KT1_CHECK_EQ(chain.count, n);
 	KT1_CHECK_EQ(chain.mainS, 1.6f);

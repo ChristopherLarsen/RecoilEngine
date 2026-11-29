@@ -18,7 +18,7 @@ using Core::Fx::WeaponType;
 constexpr std::string_view TYPE_NAMES[] = {"Other", "Cannon", "EmgCannon", "LaserCannon", "BeamLaser", "LightningCannon",
 	"MissileLauncher", "StarburstLauncher", "Flame", "DGun", "AircraftBomb", "TorpedoLauncher", "Shield", "Melee"};
 static_assert(std::size(TYPE_NAMES) == static_cast<size_t>(WeaponType::Melee) + 1);
-constexpr std::string_view FALLBACK = "Cannon";   // PARITY: muzzle.lua ForWeapon: a type without a row takes the Cannon row
+constexpr std::string_view FALLBACK = "Cannon";   // DESIGN: muzzle.lua ForWeapon: a type without a row takes the Cannon row
 constexpr float EXPIRY_SLACK = 0.005f;            // DESIGN: seconds, under a step and above a long game's float spacing
 
 float Dist2(const Vec3& a, const Vec3& b) {
@@ -58,7 +58,7 @@ Flash FlashOf(const LightsConfig& c, const Core::Fx::WeaponFx& weapon, float ste
 	if ((weapon.flags & Flag::MuzzleColour) != 0) {
 		f.color = {weapon.muzzleRgb[0], weapon.muzzleRgb[1], weapon.muzzleRgb[2]};
 	} else if (row->beam_color && (weapon.flags & Flag::BeamColour) != 0) {
-		// PARITY: muzzle.lua: the beam's colour halfway to white, so a dark beam still lights the ground
+		// DESIGN: muzzle.lua: the beam's colour halfway to white, so a dark beam still lights the ground
 		f.color = {0.5f + 0.5f * weapon.beamRgb[0], 0.5f + 0.5f * weapon.beamRgb[1], 0.5f + 0.5f * weapon.beamRgb[2]};
 	}
 	const float size = std::sqrt(std::max(weapon.damage, 1.0f) / c.damage_ref);

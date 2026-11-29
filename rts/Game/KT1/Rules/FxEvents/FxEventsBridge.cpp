@@ -8,10 +8,13 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/float3.h"
 
 namespace KT1::Fx {
@@ -281,6 +284,28 @@ int LWreckWeapon(lua_State* L) {
 	return 1 + 1 + 1;
 }
 
+// ---------------------------------------------------------------- the driven parts (on and check)
+
+int LDrive(lua_State* L) {
+	System* s = Held();
+	const std::string_view part = Text(L, 1);
+	if (s != nullptr && Synced(L) && !s->Drive(part)) luaL_error(L, "Spring.KT1.Fx.Drive: no part %s", lua_tostring(L, 1));
+	return 0;
+}
+
+int LRun(lua_State* L) {
+	System* s = Held();
+	return Bool(L, s != nullptr && Synced(L) && s->RunPart(Text(L, 1)));
+}
+
+int LDied(lua_State* L) {
+	System* s = Held();
+	if (s == nullptr || !Synced(L)) return 0;
+	const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+	if (u != nullptr && !Fakes::Is(u)) s->Died(*u);
+	return 0;
+}
+
 } // namespace
 
 void PushFxBridge(lua_State* L) {
@@ -293,7 +318,8 @@ void PushFxBridge(lua_State* L) {
 		{"ClassOf", LClassOf}, {"FamilyOf", LFamilyOf}, {"Scale", LScale}, {"Counts", LCounts}, {"Stats", LStats},
 		{"Intercepts", LIntercepts}, {"CombatStats", LCombatStats}, {"WreckPlaced", LWreckPlaced},
 		{"WreckMoving", LWreckMoving}, {"WreckPush", LWreckPush}, {"WreckPose", LWreckPose}, {"WreckInfo", LWreckInfo},
-		{"WreckList", LWreckList}, {"WreckWeapon", LWreckWeapon}, {"Silo", LuaSilo}};
+		{"WreckList", LWreckList}, {"WreckWeapon", LWreckWeapon}, {"Silo", LuaSilo}, {"Drive", LDrive},
+		{"Run", LRun}, {"Died", LDied}};
 	for (const auto& [name, fn]: calls) LuaPushRawNamedCFunc(L, name, fn);
 	// the registry has this rule's table below the pushed pair and the KT1 table below its name (FxEventsBridge.h)
 	lua_rawset(L, -5);

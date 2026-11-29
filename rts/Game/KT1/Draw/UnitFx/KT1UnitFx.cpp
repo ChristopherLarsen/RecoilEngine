@@ -45,8 +45,8 @@ constexpr size_t ASKS_MAX = 4096;         // DESIGN: events kept while no frame 
 constexpr Pool DRAW_ORDER_OF[] = {Pool::Wreck, Pool::SpriteDust, Pool::SpriteSmoke, Pool::Smoke, Pool::SpriteFire,
 	Pool::Glow, Pool::SpriteSpark, Pool::SpriteFlash, Pool::Spark};
 static_assert(std::size(DRAW_ORDER_OF) == static_cast<size_t>(Pool::Count));
-constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember"};   // PARITY: gamedata/resources.lua graphics.scars order
-constexpr int SCARS_PER_BIOME = 4;        // PARITY: gamedata/resources.lua graphics.scars
+constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember"};   // DESIGN: our biomes, in gamedata/resources.lua graphics.scars order
+constexpr int SCARS_PER_BIOME = 4;        // DESIGN: gamedata/resources.lua graphics.scars
 
 bool IsBasePool(Pool p) { return p == Pool::Smoke || p == Pool::Spark || p == Pool::Glow; }
 
