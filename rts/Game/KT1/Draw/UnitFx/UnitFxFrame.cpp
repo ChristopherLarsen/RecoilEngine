@@ -17,7 +17,7 @@ namespace {
 
 constexpr float CATCH_UP_S = 1.0f;        // DESIGN: steps older than this are not made up after a long frame
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
-constexpr float WRECK_RADIUS = 16.0f;     // PARITY: a wreck def without a radius (gfx_unit_fx.lua isUnitWreck)
+constexpr float WRECK_RADIUS = 16.0f;     // DESIGN: a wreck def without a radius (gfx_unit_fx.lua isUnitWreck)
 
 bool Due(int32_t step, float everySeconds) { return step % Core::Rate::Every(everySeconds) == 0; }
 

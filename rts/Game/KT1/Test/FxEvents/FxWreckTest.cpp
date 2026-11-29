@@ -191,6 +191,17 @@ KT1_RATE_CASE("FXWRECK-ORDER", "an explosion pushes nearest first, then lowest i
 	CHECK(f.s.impulse[f.s.moving.SlotOf(5)].x == 0.0f, "cleared in a step without an explosion");
 }
 
+KT1_RATE_CASE("FXWRECK-STEPSTART", "a step started apart keeps the pushes given before its wreck part runs") {
+	Fixture f;
+	f.Place(5, 500.0f, 500.0f);
+	StartWreckStep(f.s, 10);
+	PushWreck(f.s, f.c, 5, 1.0f, 0.0f, 0.0f, 0.0f);
+	f.Step(10);
+	CHECK(f.s.impulse[f.s.moving.SlotOf(5)].x == 1.0f, "the outside push is still in the step's column");
+	StartWreckStep(f.s, 11);
+	CHECK(f.s.impulse[f.s.moving.SlotOf(5)].x == 0.0f, "the next step starts empty");
+}
+
 KT1_RATE_CASE("FXWRECK-LIMITS", "wrecks an explosion moves, explosions a step and wrecks in motion are limited") {
 	Fixture f;
 	const WreckPushWeapon weapon{500.0f, 400.0f, true, false};

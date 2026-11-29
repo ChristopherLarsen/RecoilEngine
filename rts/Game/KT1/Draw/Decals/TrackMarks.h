@@ -238,8 +238,8 @@ void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerI
 struct IconView {
 	bool allIcons = false;                    // the icon drawer's answer
 	bool screenIcons = false;                 // engine config UnitIconsAsUI
-	float fadeStart = 3000.0f;                // PARITY: gfx_tracks.lua's default for engine config UnitIconFadeStart
-	float iconDist = 200.0f;                  // PARITY: and for UnitIconDist
+	float fadeStart = 3000.0f;                // DESIGN: gfx_tracks.lua's default for engine config UnitIconFadeStart
+	float iconDist = 200.0f;                  // DESIGN: and for UnitIconDist
 };
 float MarkFadeFar(const TrackConfig& c, const IconView& view);     // where the marks' fade ends, elmos
 // the marks' fade as Spring.SetGroundDecalDistanceFade takes it; with every unit an icon, no mark laid before shows either

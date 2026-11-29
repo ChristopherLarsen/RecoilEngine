@@ -15,10 +15,10 @@
 namespace KT1::FxBuild {
 
 struct SiteGhostConfig {              // "site_ghost"
-	float tint_valid[3] = {0.0f, 0.847059f, 0.0f};    // PARITY: c BVI-01 (G0-BLDVIS valid_active_rgb)
+	float tint_valid[3] = {0.0f, 0.847059f, 0.0f};    // DESIGN: a site that may be built
 	float tint_note[3] = {0.95f, 0.75f, 0.20f};       // PLACEHOLDER: valid with a note
-	float tint_refused[3] = {0.847059f, 0.0f, 0.0f};  // PARITY: c BVI-01 (G0-BLDVIS blocked_active_rgb)
-	float tint_queued[3] = {0.0f, 0.501961f, 1.0f};   // PARITY: c BVI-01 (G0-BLDVIS queued_site_rgb)
+	float tint_refused[3] = {0.847059f, 0.0f, 0.0f};  // DESIGN: a refused site
+	float tint_queued[3] = {0.0f, 0.501961f, 1.0f};   // DESIGN: a queued site
 	float skirt_alpha = 0.30f;        // DESIGN
 	float queued_model_alpha = 0.35f; // DESIGN
 	float idle_model_alpha = 0.25f;   // DESIGN

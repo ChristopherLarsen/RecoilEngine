@@ -47,8 +47,8 @@ struct RateRow {
 };
 
 struct QuantileRow {
-	float quantile = 0.0f;            // PARITY:G0-TERBUILD decal_cutoff (the ends DESIGN)
-	float cutoff = 0.0f;              // PARITY:G0-TERBUILD camera zoom distance, map units (the ends DESIGN)
+	float quantile = 0.0f;            // DATA: a position's share, 0 .. 1
+	float cutoff = 0.0f;              // DATA: camera zoom distance at that share, map units
 	template<class S> void Describe(S& s) {
 		s.Field("quantile", quantile);
 		s.Field("cutoff", cutoff);
@@ -85,7 +85,7 @@ struct DressingConfig {
 		{"outcrop", 16.0f, 3.0f, 0.0f, 0.04f, 1.0f, {50.0f, 110.0f}, {0.0f, 0.0f}},
 		{"tracks", 16.0f, 3.0f, 0.0f, 0.0f, 0.15f, {40.0f, 60.0f}, {110.0f, 160.0f}},
 	};
-	std::vector<QuantileRow> cutoffs = {{0.0f, 50.0f}, {0.1f, 100.0f}, {0.5f, 250.0f}, {0.9f, 1000.0f}, {1.0f, 2000.0f}};   // PARITY:G0-TERBUILD
+	std::vector<QuantileRow> cutoffs = {{0.0f, 60.0f}, {0.1f, 120.0f}, {0.5f, 300.0f}, {0.9f, 900.0f}, {1.0f, 1800.0f}};   // DESIGN
 	template<class S> void Describe(S& s) {
 		s.List("rates", rates, [](auto& o, RateRow& r) { r.Describe(o); });
 		s.Field("rate_default", rate_default);
@@ -146,7 +146,7 @@ struct DressingIn {
 void SeedDressing(WichmannHill& rng, const DressingIn& in, const DressingWorld& world);
 float NextUnit(WichmannHill& rng);                              // [0, 1)
 float CutoffElmos(const DressingConfig& c, float quantile);     // geometric interpolation between the rows
-float CutoffQuantile(float x, float z);                         // a hash of the position's cell
+float CutoffQuantile(float x, float z, float cell);             // a hash of the position's cell (a square of `cell` elmos)
 int32_t DressingCount(const DressingConfig& c, const DressingWorld& world, float scale);
 // The rate rows of a game's drawing values (gamedata/render_values.lua SIZE_CLASSES, DECAL_RATE): one per size class
 // in the classes' order, with the class's own rate where `given` has one, else `fallback` (gfx_terrain_decals.lua

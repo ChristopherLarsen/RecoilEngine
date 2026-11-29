@@ -15,8 +15,8 @@ namespace KT1::Core::Fx {
 struct CriteriaTimingConfig {
 	float map_unit = 8.0f;              // DESIGN: elmos per U (FX-PIPELINE.md)
 	float air_above = 24.0f;            // DESIGN: higher above ground or water than this is an air death, elmos
-	float start_delay_s = 0.2f;         // PARITY: measured, a land death's effects start this long after the kill
-	float start_delay_random_s = 0.1f;  // PARITY: plus up to this (none in the air)
+	float start_delay_s = 0.15f;        // DESIGN: a land death's effects start this long after the kill
+	float start_delay_random_s = 0.05f; // DESIGN: plus up to this (none in the air)
 	float chain_min_radius = 1.0f;      // DESIGN: smaller structures have no chain, U
 	float chain_span_max_s = 2.0f;      // DESIGN: the longest span from the arcs to the main blast
 	float chain_span_per_radius_s = 0.4f;     // DESIGN: span per U of footprint radius

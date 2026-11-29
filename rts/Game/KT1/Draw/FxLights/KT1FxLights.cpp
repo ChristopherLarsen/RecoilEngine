@@ -52,10 +52,10 @@ namespace {
 
 constexpr const char* NAME = "FxLights";
 constexpr int DRAW_ORDER = 6510;                  // DESIGN: docs/engine/families/EFFECTS.spec.json
-constexpr size_t SHOTS_WAITING = 4096;            // PARITY: gfx_fx_lights.lua MAX_SCAN: shots kept for one drawn frame
+constexpr size_t SHOTS_WAITING = 4096;            // DESIGN: gfx_fx_lights.lua MAX_SCAN: shots kept for one drawn frame
 constexpr int32_t SAMPLES_DUE_S = 10;             // DESIGN: warn when the samples are still missing after this
-constexpr float POLL_MS = 500.0f;                 // PARITY: LuaUI/fx/config.lua poll
-constexpr float REPORT_S = 5.0f;                  // PARITY: gfx_fx_lights.lua: the test line's period
+constexpr float POLL_MS = 500.0f;                 // DESIGN: LuaUI/fx/config.lua poll
+constexpr float REPORT_S = 5.0f;                  // DESIGN: gfx_fx_lights.lua: the test line's period
 constexpr const char* SWITCH_KEY = "KardashevFxLights";
 constexpr const char* LIMITING_KEY = "KardashevFxGuardLimiting";
 constexpr const char* STATS_KEY = "KardashevFxLightStats";
@@ -103,7 +103,7 @@ public:
 		prepared = false;
 	}
 	void Start() override {
-		if (ModFlag("frontend")) return;      // PARITY: the gadget is off on the front end
+		if (ModFlag("frontend")) return;      // DESIGN: the gadget is off on the front end
 		test = ModFlag("fxopt_test");
 		DrawPhases::Add(this);
 		DisplaySink::ListenRaw(Core::Fx::ShotStart::TYPE, [this](const Core::SimHost::DisplayEvent& e) {
@@ -269,7 +269,7 @@ private:
 		const float3 color(l.color.r, l.color.g, l.color.b);
 		const float position[3] = {l.pos.x, l.pos.y, l.pos.z};
 		const float decay[3] = {f.decayPerStep, f.decayPerStep, f.decayPerStep};
-		const float keep[3] = {1.0f, 1.0f, 1.0f};     // PARITY: factors of 1; 1 as the decay type: multiply each step
+		const float keep[3] = {1.0f, 1.0f, 1.0f};     // DESIGN: factors of 1; 1 as the decay type: multiply each step
 		GL::Light light;
 		light.SetPosition(position);
 		light.SetDiffuseColor(color);
@@ -280,7 +280,7 @@ private:
 		light.SetDecayFunctionType(keep);
 		light.SetRadius(l.radius);
 		light.SetTTL(static_cast<unsigned>(std::lround(l.life / Core::Rate::StepSeconds())));
-		light.SetPriority(0);            // PARITY: the gadget's priority below 1 reads as 0
+		light.SetPriority(0);            // DESIGN: the gadget's priority below 1 reads as 0
 		light.SetIgnoreLOS(false);
 		const unsigned id = handler->AddLight(light);
 		if (id != static_cast<unsigned>(-1)) held.push_back({id, map, l.born + l.life});

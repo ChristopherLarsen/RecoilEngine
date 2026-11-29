@@ -51,7 +51,7 @@ enum class RibbonLook : uint8_t { Hot, Smoke };
 enum class BodyLook : uint8_t { Capsule, Glow, Bomb };
 enum class GroundLook : uint8_t { Glow, Frame };
 
-constexpr int32_t GROUND_QUAD_CELLS = 8;    // PARITY: cells along one side of a ground quad's mesh
+constexpr int32_t GROUND_QUAD_CELLS = 8;    // DESIGN: cells along one side of a ground quad's mesh
 
 struct RibbonPoolConfig {
 	std::string look = "hot";   // DESIGN: hot, smoke

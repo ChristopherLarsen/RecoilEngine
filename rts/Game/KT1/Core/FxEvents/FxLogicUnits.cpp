@@ -351,10 +351,12 @@ void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in) {
 	RaiseFogDeath(env, in.now);
 	ForgetBuilding(env.state, in.unit);
 	ForgetDamaged(env.state, in.unit);
-	QueueDeathSets(env, in);
+	if (!in.setsLater) QueueDeathSets(env, in);
 	GiantDeath(env, in);
 	CriteriaDeath(env, in);
 }
+
+void OnDeathSets(const FxEnv& env, const UnitGoneIn& in) { QueueDeathSets(env, in); }
 
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build) {
 	if (!env.config.build.enabled) return;
@@ -387,13 +389,27 @@ void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Ve
 
 void OnFeatureDestroyed(const FxEnv& env, int32_t feature) { ForgetWreck(env.state.wrecks, feature, env.out); }
 
-void StepFx(const FxEnv& env) {
-	BuildSets(env);
-	DueSets(env);
-	DamageStates(env);
-	ShowWrecks(env);
-	if (env.config.wreck.enabled)
-		StepWrecks(env.state.wrecks, env.config.wreck, env.defs.wreck, env.step, env.world, env.out);
+void StepPart(const FxEnv& env, FxPart part) {
+	switch (part) {
+		case FxPart::Build:
+			BuildSets(env);
+			break;
+		case FxPart::Deaths:
+			DueSets(env);
+			DamageStates(env);
+			break;
+		case FxPart::Wrecks:
+			if (env.config.wreck.enabled)
+				StepWrecks(env.state.wrecks, env.config.wreck, env.defs.wreck, env.step, env.world, env.out);
+			break;
+	}
+}
+
+void StepFx(const FxEnv& env, uint32_t later) {
+	for (const FxPart part : {FxPart::Build, FxPart::Deaths})
+		if ((later & PartBit(part)) == 0) StepPart(env, part);
+	ShowWrecks(env);   // no draw, no spawn: its place among the parts does not matter
+	if ((later & PartBit(FxPart::Wrecks)) == 0) StepPart(env, FxPart::Wrecks);
 }
 
 } // namespace KT1::Core::Fx
