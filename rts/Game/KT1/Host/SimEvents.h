@@ -19,6 +19,10 @@ public:
 	static int Subscribe(Core::SimHost::EventMask mask, bool seesFakes = false);
 	static Core::SimHost::EventBatch Take(int reader);
 	static void Compact();   // the step's end: no batch alive
+	// a saved game (LUA-FREE H06): the events raised but not yet taken by every reader (Core/SimHost/SimEventLog.h)
+	static void Save(Core::Registry::Writer& out);
+	static bool Load(Core::Registry::Reader& in);
+	static size_t Held();
 	static void Reset();     // game shutdown: the client leaves the event handler, every reader is forgotten
 };
 
