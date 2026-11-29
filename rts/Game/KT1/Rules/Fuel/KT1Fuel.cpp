@@ -60,6 +60,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Fuel/FuelState.h"
+#include "Game/KT1/Core/Fuel/FuelOwners.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Fuel/FuelConfig.h"
 #include "Lua/LuaHandle.h"
@@ -69,6 +70,8 @@
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "System/EventClient.h"
+#include "System/EventHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -85,6 +88,8 @@ float Param(const UnitDef* ud, const char* key, float def) {
 	const float v = std::strtof(it->second.c_str(), &end);
 	return (end != it->second.c_str()) ? v : def;
 }
+
+void RegisterFuelDeaths();
 
 class Fuel : public Rule {
 public:
@@ -152,6 +157,7 @@ public:
 	}
 
 	void Start() override {
+		RegisterFuelDeaths();
 		stepped = -1;   // not luaDriven: the gadget may call Drive() before the rules start
 		const int n = unitDefHandler->NumUnitDefs();
 		cap.assign(n + 1, 0.0f);
@@ -172,6 +178,15 @@ public:
 
 	void GameFrame(int frame) override { if (!luaDriven) Step(frame); }
 
+	// The engine made u. A state already bound to u's id and address and not begun in this frame (by the gadget's Created,
+	// which runs first) is a dead unit's: the pool handed its id and address to u, so the address alone cannot tell them apart
+	// (saveload-fix 2026-11-29; with or without a save). It is forgotten (event 5, as at a due step) and u is taken up full.
+	static void Born(const CUnit* u) {
+		Fuel* r = Self();
+		if (r == nullptr || !r->Enabled() || u == nullptr || r->begun.size() <= (size_t)u->id || r->begun[u->id] == gs->frameNum) return;
+		if (r->owners.Is(u->id, u)) r->Forget(u->id);   // the dead one's gone event, and its gauge and empty state dropped (review 2026-11-29)
+	}
+
 	void Step(int frame) {
 		if (frame == stepped) return;
 		stepped = frame;
@@ -181,7 +196,7 @@ public:
 		ids.clear();
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			const int d = u->unitDef->id;
-			if (d >= 0 && d < (int)cap.size() && cap[d] > 0.0f && owner[u->id] != u) ids.push_back(u->id);
+			if (d >= 0 && d < (int)cap.size() && cap[d] > 0.0f && !owners.Is(u->id, u)) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());
 		for (const int id : ids) {
@@ -202,7 +217,7 @@ public:
 			const int dt = frame - (at[id] != NONE ? at[id] : frame - every);
 			if (dt <= 0) continue;
 			const CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr || u != owner[id] || !(cap[u->unitDef->id < (int)cap.size() ? u->unitDef->id : 0] > 0.0f)) { Forget(id); continue; }
+			if (!owners.Is(id, u) || !(cap[u->unitDef->id < (int)cap.size() ? u->unitDef->id : 0] > 0.0f)) { Forget(id); continue; }
 			at[id] = frame;
 			const int d = u->unitDef->id;
 			const float c = cap[d];
@@ -262,8 +277,8 @@ private:
 	}
 	void Grow() {
 		const unsigned int maxU = unitHandler.MaxUnits();
-		if (owner.size() >= maxU) return;
-		owner.resize(maxU, nullptr);
+		if (owners.Size() >= maxU) return;
+		owners.Grow(maxU);
 		fuel.resize(maxU, 0.0f);
 		sent.resize(maxU, -1.0f);
 		mult.resize(maxU, -1.0f);
@@ -273,12 +288,12 @@ private:
 		tracked.resize(maxU, 0);
 	}
 	void Begin(int id, const CUnit* u, float c) {
-		owner[id] = u; fuel[id] = c; mult[id] = -1.0f;   // sent and empty stay, as the Lua's creation left fuelSent and emptied
+		owners.Bind(id, u); fuel[id] = c; mult[id] = -1.0f;   // sent and empty stay, as the Lua's creation left fuelSent and emptied
 		at[id] = gs->frameNum; begun[id] = gs->frameNum; tracked[id] = 1;
 		ord.push_back(id);
 	}
 	// the aircraft of this state is gone: found at its first due step after the engine deleted it, as the Lua found it
-	void Forget(int id) { owner[id] = nullptr; tracked[id] = 0; at[id] = NONE; begun[id] = NONE; sent[id] = -1.0f; empty[id] = 0; Push(5, id, 0.0f); }   // DESIGN: event code of this rule's Lua pull protocol
+	void Forget(int id) { owners.Clear(id); tracked[id] = 0; at[id] = NONE; begun[id] = NONE; sent[id] = -1.0f; empty[id] = 0; Push(5, id, 0.0f); }   // DESIGN: event code of this rule's Lua pull protocol
 	// A unit that uses fuel is tracked from the first time anyone asks for it (a gadget may set the fuel of an aircraft in the frame
 	// it is created, before the rule's next frame sees it): starts full, as the gadget's UnitCreated did.
 	bool Tracked(int id) {
@@ -288,8 +303,8 @@ private:
 		const int d = u->unitDef->id;
 		if (d < 0 || d >= (int)cap.size() || !(cap[d] > 0.0f)) return false;
 		Grow();
-		if (id >= (int)owner.size()) return false;
-		if (owner[id] != u) Begin(id, u, cap[d]);
+		if (id >= (int)owners.Size()) return false;
+		if (!owners.Is(id, u)) Begin(id, u, cap[d]);
 		return true;
 	}
 
@@ -308,8 +323,8 @@ private:
 		if (CLuaHandle::GetHandleSynced(L)) {
 			if (!r->Tracked(id)) return 0;
 		} else {   // unsynced: reads what the synced side holds, begins nothing
-			const CUnit* u = (id >= 0 && id < (int)r->owner.size()) ? unitHandler.GetUnit(id) : nullptr;
-			if (u == nullptr || r->owner[id] != u) return 0;
+			const CUnit* u = (id >= 0 && id < (int)r->owners.Size()) ? unitHandler.GetUnit(id) : nullptr;
+			if (!r->owners.Is(id, u)) return 0;
 		}
 		lua_pushnumber(L, r->fuel[id]);
 		return 1;
@@ -318,7 +333,7 @@ private:
 		Fuel* r = SyncedSelf(L);
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Tracked(id) || lua_isnoneornil(L, 2)) return 0;
-		const float c = r->cap[r->owner[id]->unitDef->id];
+		const float c = r->cap[r->owners.Of(id)->unitDef->id];
 		r->fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
 		return 0;
 	}
@@ -344,7 +359,7 @@ private:
 		r->Grow();
 		// not twice for a unit already begun this frame (a gadget below read its fuel first); an older state under this id and
 		// address belongs to a unit that is gone
-		if (!(r->owner[id] == u && r->begun[id] == gs->frameNum)) r->Begin(id, u, r->cap[d]);
+		if (!(r->owners.Is(id, u) && r->begun[id] == gs->frameNum)) r->Begin(id, u, r->cap[d]);
 		return 0;
 	}
 	static int LDestroyed(lua_State* L) {
@@ -384,7 +399,7 @@ private:
 	float climbAbove = 4.0f, gaugeStep = 0.005f, lowDefault = 0.19f;   // DESIGN: fallbacks of gamedata/kt1/fuel.lua
 	int lowEvery = 5;   // DESIGN: fallback of gamedata/kt1/fuel.lua low_every, a frame count (SIM-10HZ stage 0)
 	std::vector<float> cap, recharge, ground, low;   // per def id
-	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused)
+	Core::Fuel::Owners<CUnit> owners;                // per unit id: who the state belongs to (an id, and its address, is reused)
 	std::vector<float> fuel, sent, mult;             // per unit id
 	std::vector<char> empty;                         // per unit id
 	std::vector<int> at;                             // per unit id: the frame of the last step, or NONE
@@ -396,6 +411,25 @@ private:
 	bool luaDriven = false;                          // the gadget calls Run()
 	int stepped = -1;                                // the last step run
 };
+
+// The engine's UnitCreated for the rule (not UnitDestroyed: the engine keeps a dead aircraft a few frames and the rule steps
+// it, as the Lua did). Without it a unit reusing a dead one's id and address kept the dead unit's tank.
+class FuelDeaths final : public CEventClient {
+public:
+	FuelDeaths() : CEventClient("[KT1Fuel]", CLIENT_ORDER, true) {}
+	bool WantsEvent(const std::string& name) override { return name == "UnitCreated"; }
+	int GetReadAllyTeam() const override { return AllAccessTeam; }
+	void UnitCreated(const CUnit* u, const CUnit*) override { Fuel::Born(u); }
+private:
+	static constexpr int CLIENT_ORDER = LUA_HANDLE_ORDER_RULES + 6;   // DESIGN: after LuaRules (the gadget's Created first), a free number of the family
+};
+
+void RegisterFuelDeaths() {
+	static FuelDeaths* client = nullptr;
+	if (client == nullptr) client = new FuelDeaths();
+	else eventHandler.RemoveClient(client);
+	eventHandler.AddClient(client);
+}
 
 } // namespace
 
