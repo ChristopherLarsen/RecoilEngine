@@ -119,6 +119,10 @@ int32_t CueId(CueState& state, std::string_view name) {
 
 void BeginStep(CueState& state, const CueParams& params, int32_t step) {
 	state.step = step;
+	Refill(state, params);
+}
+
+void Refill(CueState& state, const CueParams& params) {
 	// whole cues left over are lost with their step; the fraction is carried, so a rate under one a step still passes
 	const float carried = std::max(0.0f, state.budget - std::floor(state.budget + BUDGET_SLACK));
 	state.budget = carried + params.cuesPerStep;
@@ -138,12 +142,16 @@ void Log(CueState& state, int32_t unit, int32_t cue, const float (&pos)[3]) {
 	state.log.push_back({state.step, unit, cue, {pos[0], pos[1], pos[2]}});
 }
 
-bool RowMatches(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon, TeamRelation relation) {
+bool RowFits(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon) {
 	const EventMapRow& m = row.map;
 	if (m.on != on) return false;
 	if (!m.unit_class.empty() && m.unit_class != unitClass) return false;
-	if (!m.weapon.empty() && m.weapon != weapon) return false;
-	const TeamRelation wanted = ParseRelation(m.relation);
+	return m.weapon.empty() || m.weapon == weapon;
+}
+
+bool RowMatches(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon, TeamRelation relation) {
+	if (!RowFits(row, on, unitClass, weapon)) return false;
+	const TeamRelation wanted = ParseRelation(row.map.relation);
 	if (wanted == TeamRelation::Any || wanted == relation) return true;
 	return wanted == TeamRelation::Allied && relation == TeamRelation::Own;   // the viewer's own team is allied
 }

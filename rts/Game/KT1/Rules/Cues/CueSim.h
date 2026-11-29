@@ -42,13 +42,18 @@ public:
 	// (Spring.KT1.Cues.Moves), on and in check mode, where it did both itself: after its ability cues of the step and before
 	// the cues of unit scripts. AfterUnits calls it when nothing else did.
 	void FlushMoves();
-	void Events(const SimContext& c);      // FrameEnd: what Drain has not taken yet
-	// the shots, impacts and destroyed units raised since the last look, in the engine's order. Taken before each cue Lua
-	// raises and before the movement cues, so the step's limit is spent in the order the gadget spent it
-	void Drain();
+	// FrameEnd, after the gadgets' GameFramePost where snd_events reset its count: the next step's budget
+	void EndStep();
+	// shots, impacts and destroyed units, heard from the engine's call-ins directly after LuaRules, where the gadget
+	// (the last of the gadgets) heard them: the limit is spent in the gadget's order, nested explosions included
+	void Listen();
+	void Unlisten();
+	void Shot(int weaponDef, int owner, const float3& pos);
+	void Impact(int weaponDef, const CUnit* owner, const float3& pos);
+	void Forget(int unit);
 	// check mode: the gadget sent a cue the engine does not hear of (an ability cue); it takes its place under the limit
 	void Spend();
-	void SetShotReader(int reader) { shots = reader; }   // SimEvents reader of the shots, impacts and destroyed units
+	bool Checking() const { return check; }   // check mode: nothing is delivered
 
 	// a cue under the step's limit; false: cut. check: reported to Host/Check instead of sent.
 	bool Send(std::string_view cue, const Subject& subject);
@@ -62,26 +67,23 @@ public:
 private:
 	// a movement change read at FrameStart, waiting for its place under the limit
 	struct Move {
-		Subject subject;
+		Subject subject;   // as read when the movement cues take their place
 		bool moving = false;
 	};
 
 	void Track(const SimContext& c);
-	void Forget(int unit);
 	void Moves(int step);
 	void Loops();
-	void Fired(const Core::SimHost::Event& e);
-	void Hit(const Core::SimHost::Event& e);
 
 	Core::Cues::CueConfig config;
 	Core::Cues::CueParams params;
 	Core::Cues::CueState state;
 	std::vector<int> ids;             // scratch: the tracked units, ascending
 	std::vector<Move> moves;          // this step's movement changes, not yet raised
+	bool movesDue = false;            // the movement of this step is still to be read
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
 	bool logSent = false;
-	int shots = -1;
 };
 
 CueSim* ActiveSim();                  // the running rule's sim; nullptr: the rule is off

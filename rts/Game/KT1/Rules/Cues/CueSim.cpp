@@ -8,14 +8,16 @@
 #include <cmath>
 #include <string>
 
+#include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Audio/Cues/CueAudio.h"   // KT1 lint: allow sim-draw-include cue delivery
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Host/Check.h"
-#include "Game/KT1/Host/DisplayEvents.h"
-#include "Game/KT1/Host/SimEvents.h"
+#include "Lua/LuaHandle.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -26,6 +28,8 @@
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/EventClient.h"
+#include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 
 namespace KT1::Cues {
@@ -40,6 +44,34 @@ constexpr float RANGE_SLACK = 24.0f;   // DESIGN: elmos beyond build distance pl
 int CheckKeyOf(float v) { return static_cast<int>(std::floor(v * CHECK_GRID)); }
 
 CueSim* active = nullptr;
+
+// DESIGN: after LuaRules, so a cue a gadget raises inside the same call-in, and an explosion nested in it, come first
+constexpr int CLIENT_ORDER = LUA_HANDLE_ORDER_RULES + 5;
+
+class CueClient final : public CEventClient {
+public:
+	explicit CueClient(CueSim& s) : CEventClient("[KT1Cues]", CLIENT_ORDER, true), sim(s) {}
+	bool WantsEvent(const std::string& name) override {
+		return name == "ProjectileCreated" || name == "Explosion" || name == "UnitDestroyed";
+	}
+	int GetReadAllyTeam() const override { return AllAccessTeam; }
+	void ProjectileCreated(const CProjectile* p) override {
+		if (!p->weapon) return;
+		const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+		if (wd != nullptr) sim.Shot(wd->id, static_cast<int>(p->GetOwnerID()), p->pos);
+	}
+	bool Explosion(int weaponDefID, const WeaponDef*, const CExplosionParams& params) override {
+		sim.Impact(weaponDefID, params.owner, params.pos);
+		return false;   // never claims the explosion's effects
+	}
+	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { sim.Forget(u->id); }
+
+private:
+	CueSim& sim;
+};
+
+// Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
+CueClient* client = nullptr;
 
 // one answer per value the manager reads (snd_events answers the same names): x under the cue's own name
 void CheckCue(const std::string& cue, const Subject& s) {
@@ -116,6 +148,7 @@ Subject Of(const CUnit* u) {
 void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	config = cfg;
 	params = Cue::MakeParams(config);
+	check = Check::InCheck(NAME);   // call-ins can come before the first step
 	if (MovesEveryStep()) params.moveCheckSteps = 1;
 	logSent = CGameSetup::GetModOptions().count("cue_log") != 0;   // DESIGN: set for a proof run only
 	state.Init(maxUnits, weaponDefs, config);
@@ -128,12 +161,13 @@ void CueSim::Step(const SimContext& c) {
 	check = c.check;
 	Track(c);
 	state.log.clear();                 // the log holds one step
-	Cue::BeginStep(state, params, c.frame);
+	state.step = c.frame;
 	moves.clear();
-	Moves(c.frame);
-	// DESIGN: not at step 0, where the start gadgets are still giving the first orders (as snd_events)
-	loopsDue = c.frame > 0 && c.frame % params.buildCheckSteps == 0;
+	movesDue = true;
+	loopsDue = c.frame % params.buildCheckSteps == 0;
 }
+
+void CueSim::EndStep() { Cue::Refill(state, params); }
 
 void CueSim::Track(const SimContext& c) {
 	c.events.ForEachRaised([this](const Event& e) {
@@ -167,7 +201,8 @@ void CueSim::Moves(int step) {   // KT1 hot
 }
 
 void CueSim::FlushMoves() {   // KT1 hot
-	Drain();   // blasts other gadgets set off in their GameFrame take their place first, as in the gadget
+	if (movesDue) Moves(state.step);   // read here, where the gadget read speed and place
+	movesDue = false;
 	for (const Move& m : moves) {
 		const CUnit* u = unitHandler.GetUnit(m.subject.unit);
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: the gadget raised nothing
@@ -190,56 +225,51 @@ void CueSim::Loops() {   // KT1 hot
 	}
 }
 
-void CueSim::Events(const SimContext& c) {
-	check = c.check;
-	Drain();
-}
-
-void CueSim::Drain() {   // KT1 hot
-	if (shots < 0) return;
-	SimEvents::Take(shots).ForEachRaised([this](const Event& e) {
-		if (e.type == EventType::UnitDestroyed) Forget(e.id);
-		else if (e.type == EventType::ProjectileCreated) Fired(e);
-		else if (e.type == EventType::Explosion) Hit(e);
-	});
-}
-
 void CueSim::Spend() {
 	if (!check) return;
-	Drain();
 	// the gadget answers 1 for every cue it sent: a 0 here is a step where the engine's limit was already full
 	Check::Native(NAME, "spend", 0, 0, 0, Cue::Admit(state) ? 1.0f : 0.0f);
 }
 
-void CueSim::Fired(const Event& e) {   // KT1 hot
-	if (e.def < 0 || e.other < 0) return;
-	const CUnit* owner = unitHandler.GetUnit(e.other);
+void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
+	if (weaponDef < 0 || ownerId < 0) return;
+	const CUnit* owner = unitHandler.GetUnit(ownerId);
 	if (owner == nullptr) return;
-	const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(e.def);
+	const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
 	if (wd == nullptr) return;
 	Subject s = Of(owner);
-	s.weapon = e.def;
-	s.pos = float3(e.pos[0], e.pos[1], e.pos[2]);
+	s.weapon = weaponDef;
+	s.pos = pos;
 	Trigger("ProjectileCreated", s, ClassOf(owner->unitDef), wd->name);
 }
 
-void CueSim::Hit(const Event& e) {   // KT1 hot
-	const WeaponDef* wd = e.def < 0 ? nullptr : weaponDefHandler->GetWeaponDefByID(e.def);
+void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos) {   // KT1 hot
+	const WeaponDef* wd = weaponDef < 0 ? nullptr : weaponDefHandler->GetWeaponDefByID(weaponDef);
 	if (wd == nullptr) return;
-	if (config.beam_weapon_type == wd->type.c_str() && !Cue::BeamAdmit(state, params, e.def)) return;
-	const CUnit* owner = e.other < 0 ? nullptr : unitHandler.GetUnit(e.other);
+	if (config.beam_weapon_type == wd->type.c_str() && !Cue::BeamAdmit(state, params, weaponDef)) return;
 	Subject s;                          // an impact is at a point: no unit, no def
 	s.team = owner == nullptr ? 0 : owner->team;
-	s.weapon = e.def;
-	s.pos = float3(e.pos[0], e.pos[1], e.pos[2]);
+	s.weapon = weaponDef;
+	s.pos = pos;
 	Trigger("Explosion", s, {}, wd->name);
 }
 
-// A row filtered by the viewer's relation cannot be decided in the sim; such rows raise nothing (rule doc).
+void CueSim::Listen() {
+	if (client != nullptr) return;
+	client = new CueClient(*this);
+	eventHandler.AddClient(client);
+}
+
+void CueSim::Unlisten() {
+	delete client;   // ~CEventClient removes it from the event handler
+	client = nullptr;
+}
+
+// Every row that fits raises for every viewer, as the gadget raised every cue: who hears it is the manager's choice
 void CueSim::Trigger(std::string_view on, const Subject& subject, std::string_view unitClass, std::string_view weapon) {
 	for (size_t i = 0; i < config.rows.size(); ++i) {
 		const Cue::CueRow& row = config.rows[i];
-		if (!Cue::RowMatches(row, on, unitClass, weapon, Core::TeamRelation::Any)) continue;
+		if (!Cue::RowFits(row, on, unitClass, weapon)) continue;
 		if (!Cue::RowAdmit(state, config, static_cast<int32_t>(i))) continue;
 		Subject s = subject;
 		s.variant = row.variant;
@@ -272,7 +302,7 @@ void CueSim::Emit(std::string_view cue, const Subject& s) {
 	for (int i = 0; i < 3; ++i) e.pos[i] = pos[i];   // DESIGN: x, y, z
 	Cue::SetName(e.cue, cue);
 	Cue::SetName(e.variant, s.variant);
-	DisplayEvents::Send(e);
+	CueAudio::Deliver(e);   // at once, as the gadget's SendToUnsynced did
 }
 
 void CueSim::Loop(int unit, bool on) {
@@ -283,7 +313,7 @@ void CueSim::Loop(int unit, bool on) {
 	Cue::CueLoopEvent e;
 	e.unit = unit;
 	e.on = on ? 1 : 0;
-	DisplayEvents::Send(e);
+	CueAudio::Deliver(e);
 }
 
 } // namespace KT1::Cues

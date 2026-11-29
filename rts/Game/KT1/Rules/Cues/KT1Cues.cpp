@@ -26,7 +26,6 @@
 #include "Game/KT1/Audio/Cues/CueBridge.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Host/Phases.h"
-#include "Game/KT1/Host/SimEvents.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -43,7 +42,10 @@ using Core::SimHost::Phase;
 class CuesRule : public Rule {
 public:
 	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", false, true}) {}
-	~CuesRule() override { SetActiveSim(nullptr); }
+	~CuesRule() override {
+		sim.Unlisten();
+		SetActiveSim(nullptr);
+	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -53,11 +55,10 @@ public:
 	void Start() override {
 		sim.Init(config, MAX_UNITS, weaponDefHandler->NumWeaponDefs());
 		const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-		const auto ends = MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::Explosion) | MaskOf(EventType::UnitDestroyed);
 		Phases::Add(NAME, Phase::FrameStart, 0, units, [this](const SimContext& c) { sim.Step(c); });
 		Phases::Add(NAME, Phase::AfterUnits, 0, 0, [this](const SimContext&) { sim.FlushMoves(); });
-		Phases::Add(NAME, Phase::FrameEnd, 0, 0, [this](const SimContext& c) { sim.Events(c); });
-		sim.SetShotReader(SimEvents::Subscribe(ends));   // read by Drain, also between the phases
+		Phases::Add(NAME, Phase::FrameEnd, 0, 0, [this](const SimContext&) { sim.EndStep(); });
+		sim.Listen();
 		SetActiveSim(&sim);
 		CueAudio::Install();
 	}

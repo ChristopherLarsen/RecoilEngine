@@ -9,7 +9,6 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Core/Cues/CueState.h"
-#include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Lua/LuaUI.h"
 #include "Map/Ground.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -38,7 +37,9 @@ bool Held(std::string_view cue) {
 	return true;
 }
 
-void Play(const Cue::CueEvent& e) {
+} // namespace
+
+void Deliver(const Cue::CueEvent& e) {
 	if (luaUI == nullptr || Held(e.cue)) return;
 	luaUI->KT1CallGlobal("SoundCue", [&e](lua_State* L) {
 		lua_pushstring(L, e.cue);
@@ -52,7 +53,7 @@ void Play(const Cue::CueEvent& e) {
 	});
 }
 
-void Loop(const Cue::CueLoopEvent& e) {
+void Deliver(const Cue::CueLoopEvent& e) {
 	if (luaUI == nullptr) return;
 	luaUI->KT1CallGlobal("SoundBuildLoop", [&e](lua_State* L) {
 		lua_pushinteger(L, e.unit);
@@ -61,7 +62,7 @@ void Loop(const Cue::CueLoopEvent& e) {
 	});
 }
 
-void Alert(const Cue::CueAlertEvent& e) {
+void Deliver(const Cue::CueAlertEvent& e) {
 	if (luaUI == nullptr) return;
 	luaUI->KT1CallGlobal("SoundAlert", [&e](lua_State* L) {
 		lua_pushstring(L, e.kind);
@@ -73,14 +74,7 @@ void Alert(const Cue::CueAlertEvent& e) {
 	});
 }
 
-} // namespace
-
-void Install() {
-	gates.clear();
-	DisplaySink::Listen<Cue::CueEvent>([](const Cue::CueEvent& e) { Play(e); });
-	DisplaySink::Listen<Cue::CueLoopEvent>([](const Cue::CueLoopEvent& e) { Loop(e); });
-	DisplaySink::Listen<Cue::CueAlertEvent>([](const Cue::CueAlertEvent& e) { Alert(e); });
-}
+void Install() { gates.clear(); }
 
 void SetZoomCut(std::string_view cue, float height) {
 	if (!cue.empty()) gates[std::string(cue)].cut = std::max(0.0f, height);

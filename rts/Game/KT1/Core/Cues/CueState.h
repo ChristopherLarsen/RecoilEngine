@@ -99,8 +99,10 @@ struct CueState {
 
 int32_t CueId(CueState& state, std::string_view name);
 void BeginStep(CueState& state, const CueParams& params, int32_t step);
+void Refill(CueState& state, const CueParams& params);   // the next step's budget
 bool Admit(CueState& state);                      // false: over the limit, counted as cut
 void Log(CueState& state, int32_t unit, int32_t cue, const float (&pos)[3]);
+bool RowFits(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon);
 bool RowMatches(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon, TeamRelation relation);
 bool RowAdmit(CueState& state, const CueConfig& config, int32_t row);
 bool BeamAdmit(CueState& state, const CueParams& params, int32_t weaponDef);
