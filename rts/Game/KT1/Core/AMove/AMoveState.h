@@ -110,6 +110,9 @@ public:
 	void TakeDue(Step now, std::span<const UnitId> withOwnStep, std::vector<UnitId>& out);
 	void NoteStarted(UnitId unit, float gx, float gz);
 	void BeginStep();                                        // empties events and started
+	// a loaded game (AMoveSave.cpp): the wheel made again with `last` as its last taken step, each task due at
+	// min(due, pickDue) as Schedule puts it
+	void RebuildWheel(Step last);
 
 	SimHost::UnitColumns units;
 	Column<uint8_t> mode;            // Mode; rules param amove_state

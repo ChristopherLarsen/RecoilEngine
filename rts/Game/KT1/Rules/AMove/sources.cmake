@@ -4,6 +4,7 @@ kt1_system(NAMES AMove SOURCES KT1AMove.cpp AMoveApi.cpp AMoveBridge.cpp AMoveWo
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMovePick.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveRoute.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveSave.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveState.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveStep.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/AMove/AMoveTrace.cpp")
