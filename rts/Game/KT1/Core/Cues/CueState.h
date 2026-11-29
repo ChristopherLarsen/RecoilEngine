@@ -23,7 +23,7 @@ namespace KT1::Core::Cues {
 
 // the config in sim units, made once at game setup (Core::Rate)
 struct CueParams {
-	float cuesPerStep = 0.0f;
+	int32_t cuesPerStep = 0;
 	float movingSpeed = 0.0f;        // elmos per step
 	int32_t moveCheckSteps = 1;
 	int32_t beamGapSteps = 0;
@@ -89,7 +89,7 @@ struct CueState {
 	std::vector<CueLogEntry> log;
 
 	int32_t step = 0;
-	float budget = 0.0f;             // cues still admitted this step
+	int32_t budget = 0;              // cues still admitted this step
 	uint32_t sent = 0, cut = 0;      // totals (game rules params snd_sent, snd_cut)
 
 	void Init(int32_t maxUnits, int32_t weaponDefs, const CueConfig& config);

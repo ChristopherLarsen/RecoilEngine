@@ -47,7 +47,7 @@ KT1_CASE("SND-PARAMS", "seconds become steps and per-step shares of the rate") {
 	KT1_CHECK_EQ(b.params.captureStallSteps, 10);
 }
 
-KT1_CASE("SND-LIMIT-30", "480 a second is 16 a step at 30; the rest is counted as cut; unused ones are not saved") {
+KT1_CASE("SND-LIMIT-30", "16 a step; the rest is counted as cut; unused ones are not saved") {
 	Fixture f(30);
 	KT1_CHECK_EQ(f.Admitted(30, 20), 480);
 	KT1_CHECK_EQ(f.state.cut, 120u);
@@ -58,13 +58,13 @@ KT1_CASE("SND-LIMIT-30", "480 a second is 16 a step at 30; the rest is counted a
 	KT1_CHECK_EQ(n, 16);
 }
 
-KT1_CASE("SND-LIMIT-10", "the same 480 a second at 10 steps; a rate under one a step still passes") {
+KT1_CASE("SND-LIMIT-10", "16 a step at 10 steps too: the limit is a step's, whatever the rate") {
 	Fixture f(10);
-	KT1_CHECK_EQ(f.Admitted(10, 100), 480);
-	f.config.max_per_s = 5.0f;
+	KT1_CHECK_EQ(f.Admitted(10, 100), 160);
+	f.config.max_per_step = 2;
 	f.state.Init(64, 8, f.config);
 	f.params = MakeParams(f.config);
-	KT1_CHECK_EQ(f.Admitted(20, 3), 10);
+	KT1_CHECK_EQ(f.Admitted(20, 3), 40);
 }
 
 KT1_CASE("SND-ROWS", "a row matches its event and filters; gap and per-second limits") {

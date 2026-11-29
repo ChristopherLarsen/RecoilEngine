@@ -4,14 +4,12 @@
 #include "CueState.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Cues {
 namespace {
 
-constexpr float BUDGET_SLACK = 0.001f;   // DESIGN: float error allowed when a step's share of cues adds up to a whole one
 constexpr int32_t NEVER = -1;            // DESIGN: no step yet
 
 template<typename F> void ForColumns(CueState& s, F f) {
@@ -58,7 +56,7 @@ uint8_t RepairStep(CueState& s, const CueParams& p, DenseIndex::Slot i, const Fu
 CueParams MakeParams(const CueConfig& c) {
 	CueParams p;
 	const float step = Rate::StepSeconds();
-	p.cuesPerStep = c.max_per_s * step;
+	p.cuesPerStep = c.max_per_step;
 	p.movingSpeed = c.moving_speed * step;
 	p.moveCheckSteps = Rate::Every(c.move_check_s);
 	p.beamGapSteps = Rate::Steps(c.beam_gap_s);
@@ -87,7 +85,7 @@ void CueState::Init(int32_t maxUnits, int32_t weaponDefs, const CueConfig& confi
 	for (const CueRow& row : config.rows) CueId(*this, row.cue);
 	log.clear();
 	step = 0;
-	budget = config.max_per_s * Rate::StepSeconds();   // cues raised before the first step pass, as the gadget's did
+	budget = config.max_per_step;   // cues raised before the first step pass, as the gadget's did
 	sent = 0;
 	cut = 0;
 }
@@ -123,17 +121,15 @@ void BeginStep(CueState& state, const CueParams& params, int32_t step) {
 }
 
 void Refill(CueState& state, const CueParams& params) {
-	// whole cues left over are lost with their step; the fraction is carried, so a rate under one a step still passes
-	const float carried = std::max(0.0f, state.budget - std::floor(state.budget + BUDGET_SLACK));
-	state.budget = carried + params.cuesPerStep;
+	state.budget = params.cuesPerStep;   // cues left over are lost with their step
 }
 
 bool Admit(CueState& state) {
-	if (state.budget < 1.0f - BUDGET_SLACK) {
+	if (state.budget <= 0) {
 		++state.cut;
 		return false;
 	}
-	state.budget -= 1.0f;
+	--state.budget;
 	++state.sent;
 	return true;
 }
