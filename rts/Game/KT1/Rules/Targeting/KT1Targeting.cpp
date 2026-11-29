@@ -300,7 +300,7 @@ bool TargetingRule::AllowCommand(const CUnit* u, const Command& cmd) {
 // cmb_targeting.lua UnitCommand: an accepted fire-state order makes the unit's guns look at once (on mode; in check the
 // gadget feeds the step). An event client of its own: the call-in needs the command, after every Allow* said yes.
 namespace {
-constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, before the Lua handles (Orders' client is 19990)
+constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, LuaRules and LuaUI (Orders' client is 19990)
 
 class FireStateClient final : public CEventClient {
 public:

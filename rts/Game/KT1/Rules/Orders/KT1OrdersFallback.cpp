@@ -44,7 +44,7 @@ namespace {
 constexpr const char* SYSTEM = "Orders";
 constexpr int WAYPOINT_PHASE = PHASE_PRE_TURN + 10;   // DESIGN: after the tracking and ferry passes of PHASE_PRE_TURN
 constexpr int FALLBACK_ORDER = 0;                     // DESIGN: the family's only CommandFallback
-constexpr int CLIENT_ORDER = 19990;                   // DESIGN: after the KT1 event feed, before the Lua handles
+constexpr int CLIENT_ORDER = 19990;                   // DESIGN: after the KT1 event feed, LuaRules and LuaUI
 constexpr int POINT_PARAMS = 3;                       // DESIGN (engine fact): x, y, z
 constexpr int INDEX_Z = POINT_PARAMS - 1;             // DESIGN (engine fact): the z parameter
 
