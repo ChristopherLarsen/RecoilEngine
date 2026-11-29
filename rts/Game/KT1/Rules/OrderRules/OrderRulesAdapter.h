@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/OrderRules/AreaSelect.h"
 #include "Game/KT1/Core/OrderRules/GuardLogic.h"
 #include "Game/KT1/Core/OrderRules/OrderRuleRow.h"
 #include "Game/KT1/Core/Orders/DefFacts.h"
@@ -57,6 +58,8 @@ struct Table {
 	std::array<std::vector<Group>, static_cast<size_t>(Rows::CallIn::Count)> groups;
 	std::array<int32_t, Rows::MAX_ROWS> luaPassing{};   // by source row: the replaced Lua is giving that row's own order
 	std::vector<float> pickupReach;  // elmos by unit def id (0: none), handed over by the game (ORD-013 v3 R3)
+	// mass: an area reclaim gathers only props above it (ECO-019 v2 R3), handed over by the game; DESIGN: 0 without a value
+	float areaMinWorth = 0.0f;
 	Rows::State state;
 
 	// config.rows to compiled and groups; a row with an unknown name is logged and left out
