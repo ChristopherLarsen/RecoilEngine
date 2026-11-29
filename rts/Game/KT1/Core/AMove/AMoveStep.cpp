@@ -91,7 +91,12 @@ namespace {
 			if (ModeOf(w, slot) != Mode::Route) Drive(w, unit);
 			return;
 		}
-		if (ModeOf(w, slot) == Mode::Fight && Fight(w, unit, slot, x, z, g)) return;
+		if (ModeOf(w, slot) == Mode::Fight && Fight(w, unit, slot, x, z, g)) {
+			// no pick while the target holds, but the pick's time moves on: else the fight would run every step
+			if (w.now >= w.state.pickDue[slot])
+				w.state.pickDue[slot] = NextPick(w.state.flags[slot], unit, w.now, PickTick(w, unit));
+			return;
+		}
 		if (ModeOf(w, slot) == Mode::Route) AdvanceLeg(w.state.route[slot], x, z);
 		// only the pick waits for the weapon's scan delay; between picks there is no new target and a halt holds
 		Choice choice;

@@ -251,3 +251,16 @@ KT1_RATE_CASE("AM-CAP-REPLACE", "a task that replaces a capped one starts at the
 	EndTask(w, 1);
 	KT1_CHECK_EQ(run.world.maxSpeed[1], static_cast<float>(60));
 }
+
+KT1_RATE_CASE("AM-FIGHT-TICK", "a fighting unit runs at its upkeep, not at every step") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 100, Soldier(), 1);     // out of reach: each fight upkeep closes in again
+	run.Start(1, 1000, 0);
+	run.Steps(2 * run.params.tick);
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	run.world.log.clear();
+	constexpr int TICKS = 10;
+	run.Steps(TICKS * run.params.tick);
+	KT1_CHECK(run.world.log.size() >= size_t(TICKS - 1) && run.world.log.size() <= size_t(TICKS + 1));
+}
