@@ -1,0 +1,72 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 registry core tests (LUA-FREE H06 part 2): the native rules' save block round-trips byte for byte, and a wrong
+// version, a missing chunk or a cut block is refused.
+
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+#include <cmath>
+
+namespace {
+
+using namespace KT1::Core::Registry;
+
+std::string Sample() {
+	Writer w;
+	w.U32(7); w.I32(-3); w.F32(0.1f); w.F32(-0.0f); w.Bool(true); w.Str("stores");
+	return w.Bytes();
+}
+
+} // namespace
+
+KT1_CASE("REG-SAVE-VALUES", "every value reads back as written, a float bit for bit") {
+	const std::string b = Sample();
+	Reader r(b);
+	KT1_CHECK(r.U32() == 7);
+	KT1_CHECK(r.I32() == -3);
+	const float f = r.F32();
+	KT1_CHECK(f == 0.1f);
+	const float z = r.F32();
+	KT1_CHECK(z == 0.0f && std::signbit(z));
+	KT1_CHECK(r.Bool());
+	KT1_CHECK(r.Str() == "stores");
+	KT1_CHECK(r.Ok() && r.AtEnd());
+}
+
+KT1_CASE("REG-SAVE-BYTES", "the bytes are little-endian and fixed: the same state gives the same block on every machine") {
+	Writer w;
+	w.U32(0x01020304u);
+	w.F32(1.0f);
+	const std::string want("\x04\x03\x02\x01\x00\x00\x80\x3f", 8);
+	KT1_CHECK(w.Bytes() == want);
+	const std::string a = WriteBlock({{"Economy", 1, Sample()}}), b = WriteBlock({{"Economy", 1, Sample()}});
+	KT1_CHECK(a == b);
+	KT1_CHECK(a.compare(0, 4, "KT1S") == 0);
+}
+
+KT1_CASE("REG-SAVE-ROUNDTRIP", "a block of several chunks reads back to the same chunks") {
+	const std::vector<Chunk> in = {{"Economy", 2, Sample()}, {"UnitAnim", 1, std::string()}};
+	std::vector<Chunk> out;
+	std::string why;
+	KT1_CHECK(ReadBlock(WriteBlock(in), out, why));
+	KT1_CHECK(out.size() == 2);
+	KT1_CHECK(out.size() == 2 && out[0].name == "Economy" && out[0].version == 2 && out[0].bytes == in[0].bytes);
+	KT1_CHECK(out.size() == 2 && out[1].name == "UnitAnim" && out[1].bytes.empty());
+	KT1_CHECK(ChunkProblem(out, "Economy", 2).empty());
+}
+
+KT1_CASE("REG-SAVE-REFUSE", "a wrong chunk version, a missing chunk, a cut block and a foreign block are refused") {
+	const std::vector<Chunk> in = {{"Economy", 2, Sample()}};
+	KT1_CHECK(ChunkProblem(in, "Economy", 3) == "Economy: save version 2, this engine reads 3");
+	KT1_CHECK(ChunkProblem(in, "UnitAnim", 1) == "UnitAnim: no chunk in the save");
+	std::vector<Chunk> out;
+	std::string why;
+	const std::string block = WriteBlock(in);
+	KT1_CHECK(!ReadBlock(block.substr(0, block.size() - 1), out, why) && !why.empty());
+	KT1_CHECK(!ReadBlock(block + "x", out, why));
+	KT1_CHECK(!ReadBlock(std::string("junk"), out, why));
+	const std::string one("\x01", 1);
+	Reader r(one);
+	r.U32();
+	KT1_CHECK(!r.Ok());
+}

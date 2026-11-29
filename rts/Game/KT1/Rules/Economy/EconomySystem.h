@@ -79,6 +79,11 @@ public:
 
 	ConsumerId AddConsumer(void* self, GrantFn grant);
 
+	// a saved game (LUA-FREE H06): the Lua facts, the handle the restored Lua's closures are keyed by, and the settle state
+	// (Core/Economy/EconomySave.h). Consumers, defs and the config are rebuilt by Start.
+	void Save(Core::Registry::Writer& out) const;
+	bool Load(Core::Registry::Reader& in);
+
 	Core::Economy::EconomyStep& Core() { return step; }
 	LuaFacts& Facts() { return facts; }
 	const EngineWorld& World() const { return world; }

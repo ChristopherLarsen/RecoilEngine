@@ -2,9 +2,9 @@
 // KT1 registry core: whether a saved game may be loaded with the systems the game switched on (LUA-FREE H06 part 1).
 // No engine include.
 //
-// The KT1 host saves no rule state yet (H06 part 2 adds each system's Save and Load). A synced system that holds state and
-// runs (on or check) would start a loaded game empty: the economy with no stores, the animation with no poses. So the load
-// stops instead, naming every such system. A system declares in RuleInfo.persist:
+// A synced system that holds state and runs (on or check) but does not save it (H06 part 2: Rule::Save and Load) would
+// start a loaded game empty: the animation with no poses. So the load stops instead, naming every such system. A system
+// declares in RuleInfo.persist:
 //
 //   Unknown    (the default) treated as holding state: it blocks a load while it runs
 //   Stateless  nothing to save: every value it uses is read again from the sim each frame

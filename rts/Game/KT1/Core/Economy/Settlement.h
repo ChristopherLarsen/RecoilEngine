@@ -18,6 +18,8 @@
 #include "Game/KT1/Core/Economy/EconomyConfig.h"
 #include "Game/KT1/Core/Economy/EconomyTypes.h"
 
+namespace KT1::Core::Registry { class Writer; class Reader; }   // Core/Registry/SaveChunks.h (LUA-FREE H06)
+
 namespace KT1::Core::Economy {
 
 // who may pass surplus to whom
@@ -49,6 +51,8 @@ public:
 	int32_t Teams() const { return static_cast<int32_t>(armies.size()); }
 	const Army& ArmyOf(int32_t team) const { return armies[static_cast<size_t>(team)]; }
 	std::span<Standing> StandingUnits() { return standing; }
+	void Save(Registry::Writer& out) const;                            // between settles (EconomySave.cpp)
+	bool Load(Registry::Reader& in);
 
 private:
 	struct Part {
