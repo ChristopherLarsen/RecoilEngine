@@ -188,6 +188,14 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	TG::TargetUnitCreated(state, ctx, id, def, c.frame);
 	if (def < 0 || static_cast<size_t>(def) >= defs.units.size()) return;
 	const auto slot = state.units.index.SlotOf(id);
+	if (c.check) {   // DIAG 2: every Created: the def, whether it has a slot, the stored order step, the guns with a first scan
+		int32_t due = 0;
+		if (slot != Core::DenseIndex::NONE)
+			for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) due += (state.guns[slot].scanDue[n] != TG::NONE) ? 1 : 0;
+		const int32_t stored = (static_cast<size_t>(id) < fireStateStep.size()) ? fireStateStep[id] : -2;
+		Check::Native(NAME, "diag_cr", id, def, slot == Core::DenseIndex::NONE ? 0 : 1 + due, static_cast<float>(stored));
+		Check::Native(NAME, "diag_cr_frame", id, static_cast<int32_t>(c.phase), 0, static_cast<float>(c.frame));
+	}
 	if (slot == Core::DenseIndex::NONE) return;
 	// the engine step's feed (Lua: SupComTgtAdd per gun, then SupComTgtWake at the first due); in check it is compared
 	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
