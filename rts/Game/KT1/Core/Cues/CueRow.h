@@ -53,9 +53,9 @@ struct CueZoomGate {
 	}
 };
 
-// max_per_step, moving_speed_per_step and beam_gap_steps are counted in sim steps because the Lua counted in frames: new
-// native rules take seconds through Rate, and these three stay so only to be identical to snd_events whatever the step
-// rate (plan owner 2026-11-29). Revisit after the port if the step rate is ever changed.
+// The fields ending in _step or _steps are counted in sim steps because the Lua counted in frames: new native rules take
+// seconds through Rate, and these stay so only to be identical to the Lua whatever the step rate (plan owner
+// 2026-11-29). They are listed in docs/engine/LUA-FREE-PER-STEP.md, to be converted with the 10 Hz step.
 struct CueConfig {
 	int32_t max_per_step = 16;                // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per sim step, whatever the step rate (snd_events MAX_PER_FRAME); the rest is dropped
 	float max_per_s = 480.0f;                 // DESIGN: not read (the limit is a step's); kept so data files that give it load
@@ -70,8 +70,10 @@ struct CueConfig {
 	float fuel_move_epsilon = 0.0001f;        // DESIGN: fuel seconds a rise or fall must exceed
 	float health_epsilon = 0.001f;            // DESIGN: health a repair must add
 	float capture_epsilon = 0.000001f;        // DESIGN: capture progress that counts as growth
-	float capture_stall_s = 1.0f;             // DESIGN: seconds without growth before capture_stall (ECO-010 v2 cues)
-	float build_check_s = 0.33333334f;        // DESIGN: seconds between the beam-on checks of the build loops
+	int32_t capture_stall_steps = 30;         // DESIGN: sim steps without growth before capture_stall (snd_events, ECO-010 v2 cues)   // KT1 lint: allow frame-literal the gadget counts frames (plan owner 2026-11-29)
+	float capture_stall_s = 1.0f;             // DESIGN: not read (counted in steps); kept so data files that give it load
+	int32_t build_check_steps = 10;           // DESIGN: sim steps between the beam-on checks of the build loops (fx_build_logic LOOP_CHECK, frames)
+	float build_check_s = 0.33333334f;        // DESIGN: not read (counted in steps); kept so data files that give it load
 	float build_distance_default = 128.0f;    // DESIGN: elmos, where a def gives none
 	float shield_hit_gap_s = 0.25f;           // DESIGN (2026-10-30, shields-review): seconds between hit sounds of one shield
 	std::string strategic_alert = "nuclear_launch";   // REQ UI-GAP-001 R7: the other sides are told, without a position
@@ -100,7 +102,9 @@ struct CueConfig {
 		s.Field("fuel_move_epsilon", fuel_move_epsilon);
 		s.Field("health_epsilon", health_epsilon);
 		s.Field("capture_epsilon", capture_epsilon);
+		s.Field("capture_stall_steps", capture_stall_steps);
 		s.Field("capture_stall_s", capture_stall_s);
+		s.Field("build_check_steps", build_check_steps);
 		s.Field("build_check_s", build_check_s);
 		s.Field("build_distance_default", build_distance_default);
 		s.Field("shield_hit_gap_s", shield_hit_gap_s);
