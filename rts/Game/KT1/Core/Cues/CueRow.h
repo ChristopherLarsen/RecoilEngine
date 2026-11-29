@@ -54,7 +54,8 @@ struct CueZoomGate {
 };
 
 struct CueConfig {
-	float max_per_s = 480.0f;                 // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per second (16 a step at the reference rate); the rest is dropped
+	int32_t max_per_step = 16;                // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per sim step, whatever the step rate (snd_events MAX_PER_FRAME); the rest is dropped
+	float max_per_s = 480.0f;                 // DESIGN: not read (the limit is a step's); kept so data files that give it load
 	float move_check_s = 0.33333334f;         // DESIGN: seconds in which every mobile unit's movement is looked at once
 	float moving_speed = 9.0f;                // DESIGN: elmos per second above which a unit counts as moving
 	float beam_gap_s = 0.2f;                  // DESIGN: seconds between impact cues of one beam weapon
@@ -81,6 +82,7 @@ struct CueConfig {
 		PlainRow("move_stop", "move_stop"),       // DESIGN
 	};
 	template<class S> void Describe(S& s) {
+		s.Field("max_per_step", max_per_step);
 		s.Field("max_per_s", max_per_s);
 		s.Field("move_check_s", move_check_s);
 		s.Field("moving_speed", moving_speed);

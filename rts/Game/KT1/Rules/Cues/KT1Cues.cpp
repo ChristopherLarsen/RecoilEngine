@@ -6,13 +6,12 @@
 //             fuel, layers, shields) and raises them through GG.SoundEvent, which calls this rule.
 // Switch:     mod option kt1_cues, else kt1_fam_frame; 0 (default) / 1 / check
 // Config:     data/kt1/cues.json (Core/Cues/CueRow.h has the keys, defaults and labels)
-// Phases:     FrameStart  tracks units; opens the step's budget; reads movement (every unit with unitpass_move, else
-//                          one share)
-//             AfterUnits  raises the movement cues and looks at the build loops, unless the gadget asked first
+// Phases:     FrameStart  numbers the step; its movement and build loops are due
+//             AfterUnits  reads movement and looks at the build loops, unless the gadget asked first
 //                          (Spring.KT1.Cues.Moves)
-//             FrameEnd    shots, impacts and destroyed units in the order the engine raised them
-// Writes:     none to the sim. Cues leave as display events (Core/Cues/CueEvents.h); the audio side plays them
-//             (Audio/Cues/CueAudio.cpp).
+//             FrameEnd    the next step's budget, for a gadget that does not call Spring.KT1.Cues.Refill
+// Call-ins:   shots, impacts, units created and destroyed, directly after LuaRules (CueSim.cpp)
+// Writes:     none to the sim. The audio side hands each cue to LuaUI at once (Audio/Cues/CueAudio.cpp).
 // State:      outputs only; nothing in the sync checksum
 // Check:      each cue is given to Host/Check under its name (unit id and place; x), with /y, /team, /def, /weapon and
 //             /variant (its length); loop changes under "loop"
@@ -35,14 +34,15 @@ namespace KT1 {
 namespace Cues {
 namespace {
 
-using Core::SimHost::EventType;
-using Core::SimHost::MaskOf;
 using Core::SimHost::Phase;
 
 class CuesRule : public Rule {
 public:
 	CuesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/snd_events.lua", false, true}) {}
-	~CuesRule() override { SetActiveSim(nullptr); }
+	~CuesRule() override {
+		sim.Unlisten();
+		SetActiveSim(nullptr);
+	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -51,11 +51,10 @@ public:
 	// game setup, before LuaRules and any unit; the config is read by then (the rule has only the .json file)
 	void Start() override {
 		sim.Init(config, MAX_UNITS, weaponDefHandler->NumWeaponDefs());
-		const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-		const auto ends = MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::Explosion) | MaskOf(EventType::UnitDestroyed);
-		Phases::Add(NAME, Phase::FrameStart, 0, units, [this](const SimContext& c) { sim.Step(c); });
+		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { sim.Step(c); });
 		Phases::Add(NAME, Phase::AfterUnits, 0, 0, [this](const SimContext&) { sim.FlushMoves(); });
-		Phases::Add(NAME, Phase::FrameEnd, 0, ends, [this](const SimContext& c) { sim.Events(c); });
+		Phases::Add(NAME, Phase::FrameEnd, 0, 0, [this](const SimContext&) { sim.EndStep(); });
+		sim.Listen();
 		SetActiveSim(&sim);
 		CueAudio::Install();
 	}

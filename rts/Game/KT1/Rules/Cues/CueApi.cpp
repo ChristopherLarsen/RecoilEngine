@@ -1,13 +1,13 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: the bodies of Audio/Cues/CueApi.h (LUA-FREE D10; they read units, so they live with the sim rule).
 
-#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Cues/CueApi.h"     // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Cues/CueAudio.h"   // KT1 lint: allow sim-draw-include cue delivery
 
 #include <string>
 
 #include "CueSim.h"
 #include "Game/KT1/Core/Cues/CueEvents.h"
-#include "Game/KT1/Host/DisplayEvents.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 
@@ -19,14 +19,15 @@ const CUnit* Live(int id) {
 }
 
 void SendAlert(std::string_view kind, std::string_view severity, float x, float z, int allyTeam) {
-	if (ActiveSim() == nullptr) return;
+	const CueSim* sim = ActiveSim();
+	if (sim == nullptr || sim->Checking()) return;   // check: the gadget plays the alerts
 	Core::Cues::CueAlertEvent e;
 	e.allyTeam = allyTeam;
 	e.x = x;
 	e.z = z;
 	Core::Cues::SetName(e.kind, kind);
 	Core::Cues::SetName(e.severity, severity);
-	DisplayEvents::Send(e);
+	CueAudio::Deliver(e);
 }
 
 } // namespace
