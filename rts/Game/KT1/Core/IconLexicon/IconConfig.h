@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 core: the config of the strategic and minimap icons (LUA-FREE H01, UNITDRAW §4.3). No engine include.
 // Replaces the tunables of the widgets icon_lex and icon_minimap, LuaUI/lib/{icon_shape,icon_size,cam_switch}.lua,
-// design/ui/icon_sizes.lua with its parity overlay gamedata/gen/overlay_icon.lua, and LuaUI/config/icon_atlas.lua.
+// design/ui/icon_sizes.lua with its generated parity overlay, and LuaUI/config/icon_atlas.lua.
 // The converter writes the values of the data source in use (design or overlay) into the file; the defaults are the
 // design file's. Sizes are icon pixels at scale one. The adapter reads the mod options icon_lex and icon_gl4.
 

@@ -213,6 +213,7 @@ void Runtime::OnEvent(const DrawFeed::Event& e, bool running) {
 			break;
 		case Kind::UnitRemoved: IL::IconGone(state, e.id); break;
 		case Kind::UnitDestroyed:   // a killing hit shows no red (icon_lex clears the unit's flicker)
+			IL::IconDying(state, e.id);   // and its creation number: it draws first after the next rebuild
 			if (state.units.Has(e.id) && state.flickerUntil[state.units.SlotOf(e.id)] > 0.0f)
 				state.flickerUntil[state.units.SlotOf(e.id)] = FLICKER_OVER;
 			break;

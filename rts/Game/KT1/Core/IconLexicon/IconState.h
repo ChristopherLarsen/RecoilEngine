@@ -105,6 +105,7 @@ struct IconState {
 	std::vector<int32_t> pending;            // units an event named since the last apply
 	std::vector<SlotRange> dirty;            // instance ranges the GPU lacks
 	uint32_t bornCount = 0;
+	uint32_t newestBorn = 0;                 // the largest creation number in the order at the last rebuild or append
 	uint32_t changes = 0;                    // moves when order or instances change
 	bool rebuild = true;                     // the whole set is to be made again
 
@@ -113,6 +114,7 @@ struct IconState {
 
 void IconCreated(IconState& state, int32_t id);     // takes a creation number
 void IconSeen(IconState& state, int32_t id);        // one at first sight, when it has none
+void IconDying(IconState& state, int32_t id);       // its creation number is forgotten; it keeps its place until the next rebuild
 void IconGone(IconState& state, int32_t id);        // its instance leaves at once, its creation number is forgotten
 void IconMark(IconState& state, int32_t id);        // rewrite this unit at the next apply
 void IconMarkAll(IconState& state);                 // selection, players, options, switch: rebuild
