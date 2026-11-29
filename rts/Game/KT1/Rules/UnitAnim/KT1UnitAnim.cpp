@@ -677,7 +677,7 @@ private:
 		if (U->wakes > 0)   { lua_pushnumber(L, U->wakes);   lua_setfield(L, -2, "wakes"); }     // the Lua probe is nil until the first
 		if (U->bubbles > 0) { lua_pushnumber(L, U->bubbles); lua_setfield(L, -2, "bubbles"); }
 		if (U->tilt && U->tiltDegSet) { lua_pushnumber(L, U->tiltDeg); lua_setfield(L, -2, "tilt_deg"); }
-		if (U->gear) { lua_pushnumber(L, U->gearDown ? 1 : 0); lua_setfield(L, -2, "gear_down"); }
+		lua_pushnumber(L, U->gearDown ? 1 : 0); lua_setfield(L, -2, "gear_down");   // work.lua Init sets gear.down = 0 for every unit
 		return 1;
 	}
 	static int LEvents(lua_State* L) {
