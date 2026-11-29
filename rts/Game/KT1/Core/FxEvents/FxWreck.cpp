@@ -432,8 +432,13 @@ void ExplodeNearWrecks(WreckState& s, const WreckConfig& c, const WreckParams& p
 		PushFrom(s, c, p, w, weaponDef, at, near[n], world, out);
 }
 
+void StartWreckStep(WreckState& s, int32_t step) {
+	s.clearedStep = step;
+	ClearImpulses(s);
+}
+
 void StepWrecks(WreckState& s, const WreckConfig& c, const WreckParams& p, int32_t step, const WorldQuery& world, FxOutput& out) {
-	if (s.budgetStep != step)
+	if (s.budgetStep != step && s.clearedStep != step)
 		ClearImpulses(s);
 	for (DenseIndex::Slot i = 0; i < s.moving.Size();) {
 		const int32_t feature = s.moving.IdOf(i);

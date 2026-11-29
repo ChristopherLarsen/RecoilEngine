@@ -3,7 +3,8 @@
 // down slopes or are pushed by explosions (game-build docs/engine/rules/fxevents.md).
 //
 // Replaces:   the synced halves of LuaRules/Gadgets/fx_core, fx_build_sets, fx_death_sets, fx_script_relay, fx_events and
-//             fx_wreck_physics (each stands down when this is on)
+//             fx_wreck_physics: when this is on their work is done here (fx_core, fx_build_sets, fx_death_sets and
+//             fx_wreck_physics stay loaded to call the step's parts at their places)
 // Switch:     mod option kt1_fxevents: 0, 1, check; not given: the family's kt1_fam_effects, else off
 // Config:     data/kt1/fxevents.json (Core/FxEvents/FxConfig.h)
 // Phases:     the step's four parts run from Spring.KT1.Fx.Run at their gadgets' GameFrame places once those call
@@ -165,6 +166,8 @@ void System::FrameStart(const SimContext& c) {
 	Core::Fx::FxEnv env = Env();
 	env.step = c.frame;
 	if ((driven & BUDGET_BIT) == 0) Core::Fx::StartStep(env);
+	if ((driven & Core::Fx::PartBit(Core::Fx::FxPart::Wrecks)) != 0)
+		Core::Fx::StartWreckStep(state.wrecks, c.frame);   // pushes come before the wreck part runs
 	Core::Fx::StepFx(env, driven);
 	Deliver(c);   // the wreck writes land before anything reads a wreck again
 }

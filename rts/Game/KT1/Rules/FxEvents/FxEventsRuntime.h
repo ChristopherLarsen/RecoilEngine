@@ -96,7 +96,7 @@ public:
 	float gravity = 0.0f;                                  // elmos per step squared, as read at load
 	bool checking = false;
 	bool started = false;
-	uint32_t driven = 0;                                   // bit per driven part (DrivenBit)
+	uint32_t driven = 0;                                   // bit per driven part (FxEventsRule.cpp PARTS)
 	uint32_t forwarded = 0, capped = 0;                    // ForwardBlast's calls (the bridge's CombatStats)
 
 private:
