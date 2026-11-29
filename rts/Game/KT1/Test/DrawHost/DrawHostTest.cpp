@@ -36,6 +36,22 @@ struct Lcg {
 
 } // namespace
 
+KT1_CASE("DRAWHOST-PHASES-READERS", "the host asks only the enabled systems what they read") {
+	struct Sys { bool reads; };
+	Sys plain{false}, reader{true};
+	PhaseList<Sys> list;
+	const auto reads = [](const PhaseList<Sys>::Entry& e) { return e.system->reads; };
+	KT1_CHECK(!list.AnyEnabledWhere(reads));
+	list.Add(&plain, "Plain", 0, PhaseBit(DrawPhase::Screen));
+	KT1_CHECK(!list.AnyEnabledWhere(reads));
+	list.Add(&reader, "Reader", 0, PhaseBit(DrawPhase::Screen));
+	KT1_CHECK(list.AnyEnabledWhere(reads));
+	list.SetEnabled("Reader", false);
+	KT1_CHECK(!list.AnyEnabledWhere(reads));
+	list.SetEnabled("Reader", true);
+	KT1_CHECK(list.AnyEnabledWhere(reads));
+}
+
 KT1_CASE("DRAWHOST-IDBITS", "ids come out ascending; ids out of range are ignored") {
 	IdBits b;
 	b.Init(200);

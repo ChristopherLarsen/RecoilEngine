@@ -46,6 +46,8 @@ public:
 	virtual unsigned Phases() const = 0;           // PhaseBit(...) | ...
 	virtual int Order() const { return 0; }        // lower draws first
 	virtual bool Active() const { return true; }   // a registry rule returns Enabled()
+	// true: it reads FrameFacts' units in view, which are walked only in a frame with such a system enabled
+	virtual bool ReadsVisibleUnits() const { return false; }
 	virtual void Resumed() {}                      // active again after frames without it: forget what may be old
 	virtual void Draw(const DrawContext& ctx) = 0;
 	virtual void Kill() {}                         // the game ends: release GL objects

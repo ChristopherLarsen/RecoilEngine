@@ -133,6 +133,7 @@ public:
 
 	// DrawSystem
 	const char* Name() const override { return "DrawProbe"; }
+	bool ReadsVisibleUnits() const override { return true; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldAlpha); }
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { batch.Instances().MarkAll(); }

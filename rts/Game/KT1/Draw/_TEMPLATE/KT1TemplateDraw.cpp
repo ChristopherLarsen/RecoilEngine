@@ -89,6 +89,7 @@ public:
 	// DrawSystem
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldAlpha); }
+	bool ReadsVisibleUnits() const override { return true; }   // only a system that reads ctx.facts.VisibleUnits
 	int Order() const override { return 0; }
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { batch.Instances().MarkAll(); }
