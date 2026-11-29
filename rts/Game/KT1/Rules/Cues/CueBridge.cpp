@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "CueSim.h"
+#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"      // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Cues/CueAudio.h"    // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
@@ -39,6 +40,7 @@ int LRaiseAt(lua_State* L) {
 }
 
 int LAlert(lua_State* L) {
+	const Check::Running run(Cues::NAME, Check::InCheck(Cues::NAME));   // in check the Lua plays the alerts
 	if (Synced(L))
 		Cues::AlertAt(Text(L, 1), Text(L, 2), luaL_optfloat(L, 3, 0.0f), luaL_optfloat(L, 4, 0.0f), luaL_optint(L, 5, 0));   // DESIGN: Lua argument places
 	return 0;
