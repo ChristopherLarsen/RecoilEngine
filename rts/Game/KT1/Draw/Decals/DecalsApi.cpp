@@ -78,6 +78,7 @@ int LFeet(lua_State* L) {
 	System* s = System::Running();
 	if (s == nullptr) return 0;
 	std::vector<Contact>& feet = s->FeetForLua();
+	if (feet.empty()) return 0;
 	constexpr const char* SIZES[] = {"s", "m", "l", "x"};     // DESIGN: in the order of the size rows
 	lua_newtable(L);
 	int n = 0;

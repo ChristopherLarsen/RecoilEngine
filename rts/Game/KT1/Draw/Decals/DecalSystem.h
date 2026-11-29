@@ -92,6 +92,7 @@ public:
 	}
 	float FadeFar() const { return fadeFar; }
 	std::vector<Contact>& FeetForLua() { return feetForLua; }     // contacts the engine's unit effects did not take
+	void KeepFeetForLua();                          // the newest of this frame's and the waiting ones
 
 private:
 	// KT1FxDecals.cpp

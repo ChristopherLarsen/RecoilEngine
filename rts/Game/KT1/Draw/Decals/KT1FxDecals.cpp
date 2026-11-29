@@ -79,6 +79,7 @@ void System::Draw(const DrawContext& ctx) {
 
 // the gadgets' shutdown: every mark goes, and units get their tread tracks back
 void System::Kill() {
+	feetForLua.clear();     // contacts of before a pause or a reload are not handed on
 	engine.RemoveAll();
 	DropUnits();
 	scorch = {};

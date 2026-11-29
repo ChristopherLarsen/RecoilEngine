@@ -13,7 +13,7 @@
 namespace KT1::FxDecals {
 
 namespace {
-constexpr size_t FEET_KEPT = 512;     // DESIGN: contacts kept for Lua between two of its updates; later ones are dropped
+constexpr size_t FEET_KEPT = 512;     // DESIGN: contacts kept for Lua between two of its updates; the oldest go first
 
 // the engine's unit effects take the footfall dust only while they are on
 bool UnitEffectsOn() {
@@ -21,6 +21,14 @@ bool UnitEffectsOn() {
 	return rule != nullptr && rule->Enabled() && rule->SwitchMode() == Rule::Mode::On;
 }
 } // namespace
+
+void System::KeepFeetForLua() {
+	feetForLua.reserve(FEET_KEPT);
+	const size_t taken = std::min(contacts.size(), FEET_KEPT);
+	if (feetForLua.size() + taken > FEET_KEPT)
+		feetForLua.erase(feetForLua.begin(), feetForLua.begin() + static_cast<std::ptrdiff_t>(feetForLua.size() + taken - FEET_KEPT));
+	feetForLua.insert(feetForLua.end(), contacts.end() - static_cast<std::ptrdiff_t>(taken), contacts.end());
+}
 
 void System::DropUnits() {
 	for (const int32_t id : followedIds)
@@ -109,10 +117,10 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	StepTracksOver(tracks, config.tracks, walkers, from, to, contacts, out);
 	Tint(first);
 	const bool native = UnitEffectsOn();
-	for (const Contact& c : contacts) {     // footfall dust: ours, else the Lua unit effects ask for it
-		if (native) KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
-		else if (feetForLua.size() < FEET_KEPT) feetForLua.push_back(c);
-	}
+	if (!native) KeepFeetForLua();           // footfall dust: ours, else the Lua unit effects ask for it
+	else
+		for (const Contact& c : contacts)
+			KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
 }
 
 // the engine's tread tracks: units not drawn as icons, below the all scale the nearest the view's centre

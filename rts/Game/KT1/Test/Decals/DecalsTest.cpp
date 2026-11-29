@@ -408,6 +408,21 @@ KT1_RATE_CASE("DEC-PASSED-STEPS", "a frame that covers several steps lays the ma
 	}
 }
 
+KT1_RATE_CASE("DEC-JUMP", "a unit that jumped within one drawn frame leaves no mark on the way") {
+	TrackRig rig(testCase.StepsPerSecond(), Locomotion::Hover, 0);
+	constexpr int STEPS = 60, FRAME = 5;
+	constexpr float JUMP = 5000.0f;
+	for (int from = 0; from < STEPS; from += FRAME) {
+		rig.units[0].z += from == STEPS / 2 ? JUMP : 20.0f;
+		StepTracksOver(rig.state, rig.config, rig.units, from, from + FRAME - 1, rig.contacts, rig.out);
+	}
+	KT1_CHECK(!rig.out.requests.empty());
+	int between = 0;
+	for (const DecalRequest& r : rig.out.requests)
+		if (r.op == DecalOp::Create && r.z > 500.0f && r.z < JUMP - 100.0f) ++between;
+	KT1_CHECK_EQ(between, 0);
+}
+
 KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind with none turns the dressing off") {
 	DressingConfig c;
 	const DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};

@@ -301,6 +301,9 @@ void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> u
 	Trim(s, out);
 }
 
+// a unit that moved faster than this since it was last given has jumped (a teleport, a reused id): it left no way between
+constexpr float JUMP_ELMOS_PER_S = 1200.0f;     // DESIGN: above any unit's speed
+
 // KT1 hot
 void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t from, int32_t to,
 	std::vector<Contact>& contacts, DecalOutput& out) {
@@ -313,9 +316,12 @@ void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerI
 				if (slot == Core::DenseIndex::NONE) continue;
 				const int32_t last = s.seenStep[slot] >= 0 ? s.seenStep[slot] : from - 1;
 				if (to <= last) continue;
+				const float dx = u.x - s.seenX[slot], dz = u.z - s.seenZ[slot];
+				const float most = JUMP_ELMOS_PER_S * static_cast<float>(to - last) * Core::Rate::StepSeconds();
+				if (dx * dx + dz * dz > most * most) continue;
 				const float behind = std::clamp(static_cast<float>(to - step) / static_cast<float>(to - last), 0.0f, 1.0f);
-				u.backX = (u.x - s.seenX[slot]) * behind;
-				u.backZ = (u.z - s.seenZ[slot]) * behind;
+				u.backX = dx * behind;
+				u.backZ = dz * behind;
 				u.x -= u.backX;
 				u.z -= u.backZ;
 			}
