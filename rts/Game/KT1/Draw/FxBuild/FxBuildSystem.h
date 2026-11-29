@@ -1,0 +1,120 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxBuild: the system's class, shared by its engine files (LUA-FREE D15): KT1FxBuild.cpp (life and what arrives),
+// FxBuildFrame.cpp (a drawn frame's step), FxBuildDraw.cpp (the world drawing), FxBuildApi.cpp and FxBuildBridge.cpp.
+// The logic itself is engine-free (BuildBeamsLogic.h, CriteriaLogic.h, ReclaimLogic.h, FogPuffMesh.h, SiteGhost.h).
+
+#ifndef KT1_FX_BUILD_SYSTEM_H
+#define KT1_FX_BUILD_SYSTEM_H
+
+#include <array>
+#include <variant>
+#include <vector>
+
+#include "Game/KT1/Draw/FxBuild/BuildBeamsLogic.h"
+#include "Game/KT1/Draw/FxBuild/CriteriaLogic.h"
+#include "Game/KT1/Draw/FxBuild/FogPuffMesh.h"
+#include "Game/KT1/Draw/FxBuild/FxBuildConfig.h"
+#include "Game/KT1/Draw/FxBuild/ReclaimLogic.h"
+#include "Game/KT1/Draw/FxCommon/FxRender.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/KT1Rule.h"
+
+namespace KT1::FxBuild {
+
+constexpr int32_t CRITERIA_POOLS = static_cast<int32_t>(CriteriaPool::Count);
+
+struct HitAsk { Core::Fx::Vec3 pos; int32_t weaponDef = -1; };
+// what arrived since the last drawn frame, in order
+using Ask = std::variant<Core::Fx::CritDeath, Core::Fx::FogDeath, HitAsk>;
+
+struct SiteDraw { int32_t defId = -1, team = 0, facing = 0; Core::Fx::Vec3 pos; float progress = 0.0f; };
+
+class System final : public Rule, public DrawSystem {
+public:
+	System();
+
+	// Rule
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override;
+	void Start() override;
+	void ConfigReloaded() override;
+	void PushLua(lua_State* L) override;
+
+	// DrawSystem
+	const char* Name() const override;
+	unsigned Phases() const override;
+	int Order() const override;
+	bool Active() const override { return Enabled(); }
+	void Resumed() override;
+	void Draw(const DrawContext& ctx) override;
+	void Kill() override;
+
+	// the API (FxBuildApi.h, FxBuildBridge.cpp)
+	static System* Running();                 // nullptr while the system is not on
+	void Push(const Ask& ask);
+	bool CriteriaEnabled() const { return criteriaOn; }
+	const BuildStats& Beams() const { return beams.stats; }
+	uint32_t Reclaimers() const { return beamsMemory.reclaim; }
+	uint32_t Ghosts() const { return ghostsDrawn; }
+	const CriteriaStats& Criteria() const { return criteria.stats; }
+	uint32_t HitCalls() const { return hitCalls; }
+	const ReclaimStats& Reclaim() const { return reclaim.stats; }
+	// the death marks no decal system took, for the Lua one (the list is emptied)
+	std::vector<DeathMarkAsk> TakeMarks();
+
+private:
+	// KT1FxBuild.cpp
+	bool Prepare();                           // false: not ready, or no GL
+	void ReadSwitches();
+
+	// FxBuildFrame.cpp
+	void Shake(const DrawContext& ctx);       // PreDraw: the camera offset of the live shakes
+	void Step(const DrawContext& ctx);        // Genesis
+	void HandleAsks(const DrawContext& ctx, const CriteriaEnv& env);
+	void HandleDeath(const DrawContext& ctx, const Core::Fx::CritDeath& e, const CriteriaEnv& env);
+	void HandleHit(const DrawContext& ctx, const HitAsk& hit, const CriteriaEnv& env);
+	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
+	void StepBuild(const DrawContext& ctx);
+	void GatherBuilders(const DrawContext& ctx);
+	void GatherFrames(const DrawContext& ctx);
+	void PlaceMarks();
+
+	// FxBuildDraw.cpp
+	void DrawWorldPhase(const DrawContext& ctx);
+	void DrawPuffs();
+	void DrawDying();
+	void DrawCriteriaPools(const DrawContext& ctx);
+	void DrawSites();
+	void DrawStream();
+
+	FxBuildConfig config;
+	CriteriaState criteria;
+	CriteriaBook book;
+	BeamsState beams;
+	BeamsMemory beamsMemory;
+	ReclaimState reclaim;
+	ReclaimMemory reclaimMemory;
+	FogPuffState fog;
+	std::vector<ReclaimPair> pairs;           // the stream's, of the last frame the build effects were on
+	std::vector<Ask> asks;
+	std::vector<Core::Fx::BuildSample> work;  // the samples where they are drawn this frame
+	std::vector<BuilderIn> builders;
+	std::vector<FrameIn> frames;
+	std::vector<int32_t> banded;              // the framed units, nearest first
+	std::vector<SiteDraw> sites, framed;      // the ghosts to draw; scratch beside `frames`
+	std::vector<DeathMarkAsk> marks, unplaced;
+	std::vector<ReclaimVertex> triangles, lines;
+	std::array<KT1::FxDraw::ParticleRenderer, CRITERIA_POOLS> particles;
+	std::array<bool, CRITERIA_POOLS> drawable{};
+	KT1::FxDraw::BeamRenderer beamRenderer;
+	KT1::FxDraw::FxTime clock;
+	int32_t reclaimVersion = 0;
+	uint32_t hitCalls = 0, ghostsDrawn = 0;
+	float shakeTime = -1.0f;                  // the game time the shake was last written at
+	bool beamsDrawable = false, buildOn = false, limiting = false, criteriaOn = true, shaking = false;
+	bool drawCull = true, frontend = false, prepared = false, warned = false;
+};
+
+} // namespace KT1::FxBuild
+
+#endif

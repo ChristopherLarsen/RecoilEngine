@@ -1,0 +1,223 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxBuild: a drawn frame's step (LUA-FREE D15): in Genesis what arrived since the last frame, the timed effects, the
+// builders and frames in view and the stream; in PreDraw the camera shake. The Lua did this in Update and DrawWorld.
+
+#include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
+
+#include <algorithm>
+
+#include "Game/Camera.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/Decals/DecalsApi.h"
+#include "Game/KT1/Host/DrawSight.h"
+#include "System/Log/ILog.h"
+
+namespace KT1::FxBuild {
+namespace {
+
+using KT1::FxDraw::Switch;
+using KT1::FxDraw::SwitchState;
+namespace Fx = KT1::Core::Fx;
+
+constexpr size_t UNPLACED_MAX = 64;       // DESIGN: death marks kept for the Lua decals while nobody takes them
+constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
+
+// A sample holds the step's end; the engine draws a moving unit between its start and its end, the share of the step the
+// frame is past it: from the sample, less a step's way, plus that share of it.
+Vec3 DrawnShift(const Snapshot<Fx::UnitFxSample>* units, int id, float fraction) {
+	const Fx::UnitFxSample* s = units != nullptr ? units->Current(id) : nullptr;
+	if (s == nullptr) return {};
+	const float k = fraction - 1.0f;
+	return {s->vel.x * k, s->vel.y * k, s->vel.z * k};
+}
+
+void Move(Vec3& p, const Vec3& by) {
+	p.x += by.x;
+	p.y += by.y;
+	p.z += by.z;
+}
+
+float SquaredFrom(const float3& eye, const Vec3& p) {
+	const float dx = eye.x - p.x, dy = eye.y - p.y, dz = eye.z - p.z;
+	return dx * dx + dy * dy + dz * dz;
+}
+
+CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake) {
+	CriteriaEnv env;
+	env.optional = blasts.effects && blasts.on && !(blasts.limiting && blasts.guard);
+	env.shakeOn = shake.on;
+	return env;
+}
+
+} // namespace
+
+// the camera offset is held while the game stands (a captured frame shows the shake)
+void System::Shake(const DrawContext& ctx) {
+	if (!prepared) return;
+	const KT1::FxDraw::FxTime now = KT1::FxDraw::TimeOf(ctx.facts, {});
+	const bool stands = now.now == shakeTime;
+	shakeTime = now.now;
+	const float3 eye = ctx.facts.Camera().pos;
+	Vec3 offset;
+	const bool felt = CameraOffset(criteria.shake, config.shake, {eye.x, eye.y, eye.z}, now.now, offset);
+	if (stands) return;
+	if (felt) {
+		camera->posOffset = float3(offset.x, offset.y, offset.z);
+		camera->tiltOffset = ZeroVector;
+		shaking = true;
+	} else if (shaking) {     // written only to end our own shake: other effects set the offset too
+		camera->posOffset = camera->tiltOffset = ZeroVector;
+		shaking = false;
+	}
+}
+
+void System::Step(const DrawContext& ctx) {
+	sites.clear();
+	if (!Prepare() || frontend) {
+		asks.clear();
+		return;
+	}
+	KT1::FxDraw::FxView& view = KT1::FxDraw::View();
+	view.Frame(ctx.facts);
+	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
+	const CriteriaEnv env = EnvOf(view.State(Switch::Blasts), view.State(Switch::Shake));
+	// the stream steps with the pairs of the last frame the beams were made, as the Lua's Update before its DrawWorld
+	StepReclaim(reclaim, config.reclaim, reclaimVersion, pairs, clock.delta, reclaimMemory);
+	HandleAsks(ctx, env);
+	if (criteriaOn) {
+		marks.clear();
+		StepCriteria(criteria, book, config.criteria, config.shake, env, clock.now, ctx.facts.Frame(), marks);
+		PlaceMarks();
+	}
+	ExpirePuffs(fog, config.fog_puff, clock.now);
+	StepBuild(ctx);
+	const CameraFacts& cam = ctx.facts.Camera();
+	BuildVertices(reclaim, config.reclaim, reclaimVersion, reclaimMemory, {cam.right.x, cam.right.y, cam.right.z},
+		{cam.up.x, cam.up.y, cam.up.z});
+	VortexLines(config.reclaim, reclaimVersion, pairs, lines);
+}
+
+void System::HandleAsks(const DrawContext& ctx, const CriteriaEnv& env) {
+	std::vector<Ask> now;
+	now.swap(asks);
+	for (const Ask& ask : now) {
+		if (const auto* death = std::get_if<Fx::CritDeath>(&ask)) HandleDeath(ctx, *death, env);
+		else if (const auto* gone = std::get_if<Fx::FogDeath>(&ask)) HandleFogDeath(ctx, *gone);
+		else if (const auto* hit = std::get_if<HitAsk>(&ask)) HandleHit(ctx, *hit, env);
+	}
+}
+
+void System::HandleDeath(const DrawContext& ctx, const Fx::CritDeath& e, const CriteriaEnv& env) {
+	const KT1::FxDraw::FxView& view = KT1::FxDraw::View();
+	if (!criteriaOn || !view.State(Switch::Blasts).effects || !view.Sees(e.seen)) return;
+	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
+	const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(e.defId) : nullptr;
+	if (def != nullptr) OnDeath(criteria, book, config.criteria, config.timing, e, *def, clock.now);
+}
+
+void System::HandleHit(const DrawContext& ctx, const HitAsk& hit, const CriteriaEnv& env) {
+	if (!criteriaOn) return;
+	hitCalls++;
+	if (!KT1::FxDraw::View().State(Switch::Blasts).effects || !DrawSight::PosSeen(hit.pos.x, hit.pos.y, hit.pos.z)) return;
+	const auto* weapons = ctx.view.Snapshots<Fx::WeaponFx>();
+	const Fx::WeaponFx* weapon = (weapons != nullptr && hit.weaponDef >= 0) ? weapons->Current(hit.weaponDef) : nullptr;
+	OnHit(criteria, config.criteria, config.shake, hit.pos, weapon, env, clock.now);
+}
+
+void System::HandleFogDeath(const DrawContext& ctx, const Fx::FogDeath& e) {
+	const KT1::FxDraw::FxView& view = KT1::FxDraw::View();
+	const int32_t ally = view.LocalAllyTeam();
+	OnFogDeath(fog, config.fog_puff, e, Fx::Sees(e.seen, ally, false), e.allyTeam == ally, view.FullView(),
+		ctx.view.GroundHeight(e.pos.x, e.pos.z), clock.now);
+}
+
+// a mark nobody takes natively waits for the Lua decals (FxBuildBridge.cpp TakeMarks)
+void System::PlaceMarks() {
+	for (const DeathMarkAsk& m : marks) {
+		if (KT1::FxDecals::Active()) KT1::FxDecals::ScorchDeath(m.x, m.z, m.size, m.life, m.alpha);
+		else if (unplaced.size() < UNPLACED_MAX) unplaced.push_back(m);
+	}
+	marks.clear();
+}
+
+// with the build effects off nothing is made or drawn, and the stream keeps the last pairs (as the Lua's)
+void System::StepBuild(const DrawContext& ctx) {
+	const SwitchState state = KT1::FxDraw::View().State(Switch::BuildFx);
+	buildOn = state.effects && state.on;
+	limiting = state.limiting && state.guard;
+	if (!buildOn) return;
+	if (!warned && ctx.facts.Step() > Core::Rate::Every(SAMPLES_DUE_S) && ctx.view.Snapshots<Fx::UnitFxSample>() == nullptr) {
+		warned = true;
+		LOG_L(L_WARNING, "[KT1] FxBuild: no unit samples are published (the fxevents system): no build effect shows");
+	}
+	GatherBuilders(ctx);
+	BeamsEnv env;
+	env.limiting = limiting;
+	env.stream = reclaimVersion > 0 ? &pairs : nullptr;
+	env.memory = &beamsMemory;
+	if (env.stream == nullptr) pairs.clear();
+	StepBeams(beams, config.beams, builders, env, clock.now);
+	GatherFrames(ctx);
+	StepBands(beams, config.beams, frames, banded);
+	const auto byUnit = [](const FrameIn& f, int32_t unit) { return f.unit < unit; };
+	for (const int32_t unit : banded) {
+		const auto it = std::lower_bound(frames.begin(), frames.end(), unit, byUnit);
+		if (it != frames.end() && it->unit == unit) sites.push_back(framed[it - frames.begin()]);
+	}
+}
+
+// the builders at work that are in view, seen and drawn as models, at the places they are drawn
+void System::GatherBuilders(const DrawContext& ctx) {
+	work.clear();
+	builders.clear();
+	const auto* samples = ctx.view.Snapshots<Fx::BuildSample>();
+	if (samples == nullptr) return;
+	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
+	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
+	work.reserve(samples->Ids().size());     // the builders point into it
+	const float fraction = ctx.facts.StepFraction();
+	const float3 eye = ctx.facts.Camera().pos;
+	UnitView u;
+	for (const int id : samples->Ids()) {
+		const Fx::BuildSample* s = samples->Current(id);
+		if (s == nullptr || !ctx.facts.IsVisible(id) || !ctx.view.Unit(id, u) || !u.inLos || u.icon) continue;
+		Fx::BuildSample& w = work.emplace_back(*s);
+		Move(w.source, DrawnShift(units, id, fraction));
+		if (w.targetIsFeature == 0) {
+			const Vec3 by = DrawnShift(units, w.target, fraction);
+			Move(w.targetMid, by);
+			w.targetBase += by.y;
+			for (int i = 0; i < w.points && i < Fx::BUILD_POINTS; i++) Move(w.targetPieces[i], by);
+		}
+		BuilderIn b;
+		b.builder = id;
+		b.work = &w;
+		if (const Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) b.faction = def->faction;
+		b.dist = SquaredFrom(eye, w.source);
+		b.visible = true;
+		builders.push_back(b);
+	}
+}
+
+// the units under construction that are in view and drawn as models, ascending id
+void System::GatherFrames(const DrawContext& ctx) {
+	frames.clear();
+	framed.clear();
+	const auto* units = ctx.view.Snapshots<Fx::UnitFxSample>();
+	const auto* defs = ctx.view.Snapshots<Fx::UnitDefFx>();
+	if (units == nullptr || defs == nullptr) return;
+	const float3 eye = ctx.facts.Camera().pos;
+	UnitView u;
+	for (const int id : ctx.facts.VisibleUnits()) {
+		const Fx::UnitFxSample* s = units->Current(id);
+		if (s == nullptr || (s->flags & Fx::UnitFlag::BeingBuilt) == 0) continue;
+		if (!ctx.view.Unit(id, u) || !u.inLos || u.icon) continue;
+		const Fx::UnitDefFx* def = defs->Current(u.defId);
+		if (def == nullptr) continue;
+		const Vec3 at{u.drawPos.x, u.drawPos.y, u.drawPos.z};
+		frames.push_back({id, at, s->height, s->build, def->xsize, def->zsize, SquaredFrom(eye, at)});
+		framed.push_back({u.defId, u.team, s->facing, at, s->build});
+	}
+}
+
+} // namespace KT1::FxBuild

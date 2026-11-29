@@ -1,0 +1,174 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system: FxBuild (version 1). The build, repair, reclaim and capture beams, welding arcs and sparks, the band
+// and ghost of a unit under construction, the reclaim stream, the criteria effects (hit flash, death blasts, debris,
+// plumes, dying model, camera shake) and the fog death puff (LUA-FREE D15).
+//
+// Replaces:   LuaRules/Gadgets/gfx_build_fx.lua, gfx_reclaim_particles.lua and the drawing halves of gfx_criteria_fx.lua
+//             and gfx_fog_death_puff.lua; LuaUI/Widgets/gfx_criteria_shake.lua. With the rule on the gadgets forward what
+//             other gadgets hand them; in capture mode (kt1_capture) they run whole with their draws gated.
+// Switch:     mod option kt1_fxbuild (empty: the family's, kt1_fam_effects), default off. Unsynced: draw only.
+// Config:     data/kt1/fxbuild.json (FxBuildConfig.h)
+// Reads:      DrawView, FrameFacts, the EFFECTS family's snapshots (Core/FxEvents/FxSamples.h: the fxevents system must
+//             be on) and its CritDeath and FogDeath events. No Sim/ include.
+// Draws:      Genesis: the frame's step; World: puffs, dying models, particles, beams, ghosts, the stream. PreDraw: the
+//             camera shake.
+// Lua:        Spring.KT1.FxBuild (FxBuildApi.h, FxBuildBridge.cpp)
+// Timer:      KT1::FxBuild
+// Doc:        game-build docs/engine/rules/fxbuild.md
+
+#include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
+
+#include <cstdlib>
+#include <string>
+
+#include "Game/Camera.h"
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Draw/Common/DisplayListen.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/Log/ILog.h"
+
+namespace KT1 {
+namespace FxBuild {
+namespace {
+
+constexpr const char* NAME = "FxBuild";
+constexpr int DRAW_ORDER = 6900;          // DESIGN: the system's run order is also its place among the draw systems
+constexpr size_t ASKS_MAX = 4096;         // DESIGN: events kept while no frame is drawn; later ones are dropped
+constexpr const char* POOL_NAMES[] = {"FxBuild.flash", "FxBuild.core", "FxBuild.spark", "FxBuild.smoke"};   // DESIGN
+static_assert(std::size(POOL_NAMES) == static_cast<size_t>(CriteriaPool::Count));
+
+// the mod option's text; nullptr: not set
+const std::string* ModOption(const std::string& key) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find(key);
+	return it != options.end() ? &it->second : nullptr;
+}
+
+bool OptionIs(const std::string& key, const char* value) {
+	const std::string* v = ModOption(key);
+	return v != nullptr && *v == value;
+}
+
+} // namespace
+
+System::System() : Rule({NAME, 1, false, "LuaRules/Gadgets/gfx_build_fx.lua", false, false}) {}
+
+Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictness) {
+	return Data::ParseInto(text, strictness, config);
+}
+
+void System::Start() {
+	KT1::FxDraw::View().Init({});
+	DrawPhases::Add(this);
+	DisplaySink::Listen<Core::Fx::CritDeath>([this](const Core::Fx::CritDeath& m) { Push(m); });
+	DisplaySink::Listen<Core::Fx::FogDeath>([this](const Core::Fx::FogDeath& m) { Push(m); });
+}
+
+void System::ConfigReloaded() {
+	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
+	beamRenderer.Kill();
+	prepared = false;     // the pools are made again, empty
+}
+
+const char* System::Name() const { return NAME; }
+unsigned System::Phases() const {
+	return PhaseBit(DrawPhase::PreDraw) | PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::World);
+}
+int System::Order() const { return DRAW_ORDER; }
+
+void System::Resumed() {
+	asks.clear();
+	pairs.clear();
+	sites.clear();
+	beams.beams.items.clear();
+	clock = {};
+}
+
+// what the Lua gadgets read once, as they load
+void System::ReadSwitches() {
+	frontend = OptionIs("frontend", "1");
+	criteriaOn = !OptionIs(config.criteria.mod_option_off, "1");
+	drawCull = !OptionIs("draw_cut", "0");
+	int version = configHandler->IsSet(config.reclaim.setting)
+		? configHandler->GetIntSafe(config.reclaim.setting, config.reclaim.version) : config.reclaim.version;
+	if (const std::string* option = ModOption(config.reclaim.mod_option); option != nullptr && !option->empty()) {
+		char* end = nullptr;
+		const long v = std::strtol(option->c_str(), &end, 10);   // DESIGN: decimal
+		if (end != nullptr && *end == '\0') version = static_cast<int>(v);
+	}
+	reclaimVersion = (version >= 1 && version <= RECLAIM_VERSIONS) ? version : 0;
+}
+
+bool System::Prepare() {
+	if (prepared) return true;
+	if (!Core::Rate::IsSet()) return false;
+	ReadSwitches();
+	InitCriteria(criteria, book, config.criteria);
+	InitBeamsState(beams, config.beams);
+	beamsMemory = {};
+	InitReclaim(reclaim, config.reclaim);
+	reclaimMemory = {};
+	fog = {};
+	pairs.clear();
+	for (int i = 0; i < CRITERIA_POOLS; i++) {
+		KT1::FxDraw::ParticlePool& pool = criteria.pools[i];
+		drawable[i] = !pool.slots.empty() && particles[i].Init(POOL_NAMES[i], pool.config);
+		if (drawable[i] || pool.slots.empty() || pool.config.texture.empty()) continue;
+		pool.config.texture.clear();     // a textured pool that cannot be made: the look's own shader
+		pool.config.frames = 1;
+		drawable[i] = particles[i].Init(POOL_NAMES[i], pool.config);
+	}
+	beamsDrawable = beamRenderer.Init("FxBuild.beams", beams.beams.max);
+	if (!beamsDrawable) LOG_L(L_WARNING, "[KT1] FxBuild: build beams off (no beam renderer)");
+	prepared = true;
+	return true;
+}
+
+void System::Draw(const DrawContext& ctx) {
+	if (ctx.phase == DrawPhase::PreDraw) Shake(ctx);
+	else if (ctx.phase == DrawPhase::Genesis) Step(ctx);
+	else DrawWorldPhase(ctx);
+}
+
+void System::Kill() {
+	if (shaking) camera->posOffset = camera->tiltOffset = ZeroVector;
+	for (KT1::FxDraw::ParticleRenderer& r : particles) r.Kill();
+	beamRenderer.Kill();
+	criteria = {};
+	book = {};
+	beams = {};
+	reclaim = {};
+	fog = {};
+	asks.clear();
+	pairs.clear();
+	sites.clear();
+	unplaced.clear();
+	clock = {};
+	hitCalls = ghostsDrawn = 0;
+	prepared = shaking = buildOn = false;
+}
+
+System* System::Running() {
+	System* s = static_cast<System*>(Registry::Get().Find(NAME));
+	return (s != nullptr && s->Enabled()) ? s : nullptr;
+}
+
+void System::Push(const Ask& ask) {
+	if (Enabled() && asks.size() < ASKS_MAX) asks.push_back(ask);
+}
+
+std::vector<DeathMarkAsk> System::TakeMarks() {
+	std::vector<DeathMarkAsk> out;
+	out.swap(unplaced);
+	return out;
+}
+
+} // namespace FxBuild
+
+KT1_REGISTER_SYSTEM(FxBuild, 6900, FxBuild::System)   // DESIGN: run order, docs/engine/families/EFFECTS.spec.json
+
+} // namespace KT1
