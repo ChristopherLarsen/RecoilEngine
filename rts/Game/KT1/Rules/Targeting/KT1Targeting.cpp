@@ -258,7 +258,7 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	else SupComTargeting::WakeUnit(id, first);
 	if (!fireState) return;
 	if (c.check) {
-		Check::Native(NAME, "fire_state", id, fireStateCmd[id], 0, static_cast<float>(orderStep));
+		Check::Native(NAME, "fire_state", id, inTable ? fireStateCmd[id] : 0, 0, static_cast<float>(orderStep));
 		return;
 	}
 	SupComTargeting::FireStateChanged(id, orderStep);
@@ -374,7 +374,8 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	if (slot == Core::DenseIndex::NONE) {
 		// made this step (its UnitCreated reaches this rule at FrameEnd): the gadget already had its guns, so the order
 		// takes effect when Created adds them
-		if (u->id >= 0 && static_cast<size_t>(u->id) < fireStateStep.size()) {
+		// Lua: guns[u] is nil for a dead unit, so its order is dropped (else a reused id would get it)
+		if (!u->isDead && u->id >= 0 && static_cast<size_t>(u->id) < fireStateStep.size()) {
 			fireStateStep[u->id] = CurrentFrame();
 			++diagStored;   // DIAG 3
 			fireStateCmd[u->id] = id;
