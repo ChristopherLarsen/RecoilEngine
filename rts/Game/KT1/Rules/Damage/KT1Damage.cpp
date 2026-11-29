@@ -9,7 +9,8 @@
 // Hooks:      AllowChain PreDamage order 0: DamageRules, then PatternRules (the Lua layers -10 and -9); impulse factor 0.
 //             SimHooks: Explosion (SplashExplosion, then PatternImpact), ProjectileCreated, ProjectileDestroyed,
 //             UnitDestroyed (the unit stops blocking).
-// Phase:      FrameStart: RunDotPulses, RunSplits, RunPatternPulses (the two gadgets' GameFrame, in their order)
+// Phase:      the gadgets' GameFrame once they call Drive(): Run("dot") from cmb_damage (-10): RunDotPulses;
+//             Run("patterns") from cmb_impact_patterns (-9): RunSplits, RunPatternPulses. Undriven: all at FrameStart.
 // Check:      compute only; every World write asks Check::MayWrite. Keys (docs/engine/rules/damage.md):
 //               UnitPreDamaged (unit, projectile, weapon def)   AllowChain against cmb_impact_patterns' answer
 //               AddDamage (unit, weapon def, n-th of the pair this step)  the amount fed to the engine
@@ -23,6 +24,8 @@
 //   Spring.KT1.Damage.Within(kind, on)                kind "dot", "splash", "stage" or "spawn"; check mode only
 //   Spring.KT1.Damage.LastKill(unitID)                -> amount, before, max | nothing
 //   Spring.KT1.Damage.Splits()                        -> torpedoes that split
+//   Spring.KT1.Damage.Drive()                         the passes run from Run, at the gadgets' places (on and check)
+//   Spring.KT1.Damage.Run(pass)                       "dot" or "patterns": that pass for this step
 // Determinism: the Core's lists in schedule or id order; unit queries in the engine's quad-field order, as the Lua's.
 // Doc:        game-build docs/engine/rules/damage.md
 
@@ -382,6 +385,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Within", LWithin);
 		LuaPushRawNamedCFunc(L, "LastKill", LLastKill);
 		LuaPushRawNamedCFunc(L, "Splits", LSplits);
+		LuaPushRawNamedCFunc(L, "Drive", LDrive);
+		LuaPushRawNamedCFunc(L, "Run", LRun);
 	}
 
 private:
@@ -489,10 +494,21 @@ private:
 		SimHooks::AddProjectileDestroyed(NAME, 0, [this](const CProjectile* p) { ProjectileDestroyed(state, p->id); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) { world.ClearBlocking(u->id); });
 		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
-			RunDotPulses(state, defs, c.frame, world);
-			RunSplits(state, defs, params, c.frame, world);
-			RunPatternPulses(state, defs, c.frame, world);
+			if (driven) return;                                                        // the gadgets call Run
+			Pass("dot", c.frame);
+			Pass("patterns", c.frame);
 		});
+	}
+
+	// a pass of the step, at the Lua's place (cmb_damage -10: dot; cmb_impact_patterns -9: patterns); false: no such pass
+	bool Pass(const std::string& pass, int32_t frame) {
+		if (pass == "dot") { RunDotPulses(state, defs, frame, world); return true; }
+		if (pass == "patterns") {
+			RunSplits(state, defs, params, frame, world);
+			RunPatternPulses(state, defs, frame, world);
+			return true;
+		}
+		return false;
 	}
 
 	// KT1 hot
@@ -564,6 +580,20 @@ private:
 		return 3;
 	}
 
+	static int LDrive(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r != nullptr) r->driven = true;
+		return 0;
+	}
+
+	static int LRun(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr || !r->driven) return 0;
+		const Check::Running run(NAME, r->check);
+		if (!r->Pass(luaL_checkstring(L, 1), gs->frameNum)) luaL_error(L, "Spring.KT1.Damage.Run: no pass %s", lua_tostring(L, 1));
+		return 0;
+	}
+
 	static int LSplits(lua_State* L) {
 		DamageRule* r = Self(L);
 		if (r == nullptr) return 0;
@@ -577,6 +607,7 @@ private:
 	DamageState state;
 	EngineWorld world;
 	bool check = false;
+	bool driven = false;                       // the gadgets call Run at their places (Drive)
 	bool spawning = false;
 	int ruled = 0, splitDefs = 0, splashDefs = 0;
 };

@@ -276,6 +276,8 @@ public:
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Level", LLevel);
+		LuaPushRawNamedCFunc(L, "Drive", LDrive);
+		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Xp", LXp);
 		LuaPushRawNamedCFunc(L, "Bounds", LBounds);
 		LuaPushRawNamedCFunc(L, "Credit", LCredit);
@@ -391,12 +393,29 @@ private:
 			VetAllowTransfer(state, u->id, capture);
 			return true;
 		});
-		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext&) { RunRegen(state, Cx(), world); });
+		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext&) {
+			if (!driven) RunRegen(state, Cx(), world);                                 // driven: unit_veterancy calls Run("regen")
+		});
 	}
 
 	static VeterancyRule* Self(lua_State* L) {
 		VeterancyRule* r = static_cast<VeterancyRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled() && r->running && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	// Run order (docs/engine/LUA-FREE-RUN-ORDER.md): Drive() hands the regen to unit_veterancy's GameFrame (layer 0)
+	static int LDrive(lua_State* L) {
+		VeterancyRule* r = Self(L);
+		if (r != nullptr) r->driven = true;
+		return 0;
+	}
+	static int LRun(lua_State* L) {
+		VeterancyRule* r = Self(L);
+		if (r == nullptr || !r->driven) return 0;
+		const Check::Running run(NAME, r->check);
+		const std::string pass = luaL_checkstring(L, 1);
+		if (pass == "regen") RunRegen(r->state, r->Cx(), r->world);
+		else luaL_error(L, "Spring.KT1.Veterancy.Run: no pass %s", pass.c_str());
+		return 0;
 	}
 	static int LLevel(lua_State* L) {
 		VeterancyRule* r = Self(L);
@@ -517,6 +536,7 @@ private:
 	EngineWorld world;
 	const VetFixture* fixture = nullptr;
 	bool check = false, running = false;
+	bool driven = false;                       // unit_veterancy calls Run("regen") at its place (Drive)
 	int commandDefs = 0;
 };
 

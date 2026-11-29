@@ -277,6 +277,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Stunned", LStunned);
 		LuaPushRawNamedCFunc(L, "SetStunEnabled", LSetStunEnabled);
 		LuaPushRawNamedCFunc(L, "Hooks", LHooks);
+		LuaPushRawNamedCFunc(L, "Drive", LDrive);
+		LuaPushRawNamedCFunc(L, "Run", LRun);
 		lua_pushstring(L, "Debug");
 		lua_newtable(L);
 		LuaPushRawNamedCFunc(L, "StunEnd", LStunEnd);
@@ -391,6 +393,7 @@ private:
 				const CUnit* x = unitHandler.GetUnit(e.id);
 				if (x != nullptr && !x->isDead && x->unitDef != nullptr && x->unitDef->id == e.def) TimedUnitCreated(state, cx, e.id, e.def);   // killed meanwhile: its destroy came first
 			});
+			if (driven) return;                                                        // the gadgets call Run
 			RunDue(state, cx, c.frame, world);
 			RunCrush(state, cx, c.frame, world);
 			RunCharges(state, cx, c.frame, world);
@@ -400,6 +403,25 @@ private:
 	static TimedRulesRule* Self(lua_State* L) {
 		TimedRulesRule* r = static_cast<TimedRulesRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	// Run order (docs/engine/LUA-FREE-RUN-ORDER.md): Drive() hands the passes to the gadgets' GameFrame, at layer 0 in name
+	// order: Run("stun") from cmb_stun (RunDue), Run("crush") from cmb_crush, Run("charge") from cmb_charge
+	static int LDrive(lua_State* L) {
+		TimedRulesRule* r = Self(L);
+		if (r != nullptr) r->driven = true;
+		return 0;
+	}
+	static int LRun(lua_State* L) {
+		TimedRulesRule* r = Self(L);
+		if (r == nullptr || !r->driven) return 0;
+		const Check::Running run(NAME, r->check);
+		const std::string pass = luaL_checkstring(L, 1);
+		const TimedContext cx = r->Cx();
+		if (pass == "stun") RunDue(r->state, cx, gs->frameNum, r->world);
+		else if (pass == "crush") RunCrush(r->state, cx, gs->frameNum, r->world);
+		else if (pass == "charge") RunCharges(r->state, cx, gs->frameNum, r->world);
+		else luaL_error(L, "Spring.KT1.TimedRules.Run: no pass %s", pass.c_str());
+		return 0;
 	}
 	static int LChargeFire(lua_State* L) {
 		TimedRulesRule* r = Self(L);
@@ -526,6 +548,7 @@ private:
 	TimedState state;
 	EngineWorld world;
 	bool check = false;
+	bool driven = false;                       // the gadgets call Run at their places (Drive)
 	int stunDefs = 0, chargeDefs = 0, crusherDefs = 0;
 };
 
