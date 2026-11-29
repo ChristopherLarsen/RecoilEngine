@@ -10,7 +10,6 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/Env/MapRendering.h"
-#include "Rendering/Env/SunLighting.h"
 #include "Rendering/Env/WaterRendering.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/FileSystem/FileHandler.h"
@@ -37,8 +36,7 @@ bool Exists(const std::string& path) { return CFileHandler::FileExists(path, SPR
 } // namespace
 
 // a missing water texture is logged and swapped for the engine's base one, so the water never turns a flat colour
-void ViewWorld::CheckWaterTextures() {
-	if (!opt.waterGuard) return;
+void ViewWorld::CheckWaterTextures() {   // water_guard=0 turns off the mode guard only, as the widgets read it
 	const View::WaterConfig& w = Shared().config.water;
 	const std::pair<std::string*, const std::string*> textures[] = {
 		{&waterRendering->normalTexture, &w.base_normal},
@@ -118,11 +116,8 @@ void ViewWorld::WriteLook(float far, float near) {
 	const View::GroundLook l = View::ApplyLook(Shared().config.ground_look, lookBase, far, near);
 	mapRendering->splatTexMults = float4(l.splat[0], l.splat[1], l.splat[2], l.splat[3]);
 	readMap->GetGroundDrawer()->UpdateRenderState();
-	CSunLighting sun = *sunLighting;
-	sun.SetValue("groundAmbientColor", float4(l.ambient[0], l.ambient[1], l.ambient[2], sun.groundAmbientColor.w));
-	sun.SetValue("groundDiffuseColor", float4(l.diffuse[0], l.diffuse[1], l.diffuse[2], sun.groundDiffuseColor.w));
-	*sunLighting = sun;
-	sunLighting->SetUpdated();
+	// the sun is not written: the widget never could (it read it through a call the engine lacks), so a later sun
+	// change stays
 }
 
 void ViewWorld::UpdateLook(const ViewNow& now) {
@@ -131,10 +126,6 @@ void ViewWorld::UpdateLook(const ViewNow& now) {
 		haveLookBase = true;
 		// as the Lua behaved: it asked for the map's strengths through a call the engine lacks, so it always wrote these
 		for (int i = 0; i < 4; ++i) lookBase.splat[i] = c.splat_default[i];   // DESIGN: four detail layers
-		for (int i = 0; i < 3; ++i) {   // DESIGN: four detail layers, three colour channels
-			lookBase.ambient[i] = sunLighting->groundAmbientColor[i];
-			lookBase.diffuse[i] = sunLighting->groundDiffuseColor[i];
-		}
 	}
 	View::SceneState& scene = Shared().scene;
 	const float far = View::LookFar(c, now.lookHeight), near = View::LookNear(c, now.lookHeight);
