@@ -95,6 +95,7 @@ ChargeSlot* ChargeOf(TimedState& state, const TimedContext& cx, int32_t unit, in
 	if (d < 0 || d >= static_cast<int32_t>(cx.defs.units.size())) return nullptr;
 	const int32_t wd = cx.defs.units[d].weapons[weapon - 1];
 	if (wd <= 0 || wd >= static_cast<int32_t>(cx.defs.charges.size()) || cx.defs.charges[wd].cost <= 0) return nullptr;
+	if (!state.units.index.Has(unit)) TimedUnitCreated(state, cx, unit, d);                    // the Lua's tables need no entry
 	const DenseIndex::Slot s = state.units.index.SlotOf(unit);
 	if (s == DenseIndex::NONE) return nullptr;
 	ChargeSlot& c = state.charge[s][weapon - 1];
@@ -169,6 +170,7 @@ void TimedUnitDestroyed(TimedState& state, int32_t unit) {
 
 bool Stun(TimedState& state, const TimedContext& cx, int32_t unit, const StunEntry& e, int32_t weaponDef, int32_t step,
 	TimedWorld& world) {
+	if (!state.units.index.Has(unit)) TimedUnitCreated(state, cx, unit, world.UnitDef(unit));   // the Lua's tables need no entry
 	const int32_t row = RuleIndex(state, STUN_ROW);
 	const int32_t untilStep = step + e.steps;
 	if (DueStep(state, row, unit) >= untilStep) return false;    // R8: no stacking, the later end stands
