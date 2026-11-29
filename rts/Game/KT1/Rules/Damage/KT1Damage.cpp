@@ -1,33 +1,568 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Damage (version 1). Skeleton of the combat family (game-build tools/engine/kt1_scaffold.py):
-// no logic yet. This file is the port's from here: the generator never rewrites it.
+// KT1 rule: Damage (version 1). The combat damage rules of cmb_damage.lua and cmb_impact_patterns.lua (REQ CMB-006,
+// CMB-008, CMB-022) in the engine: the UnitPreDamaged rules, the area hit of the window bombs, damage over time, the
+// two-stage and incendiary patterns, and the torpedoes that split on water. death_blast stays Lua (BlastState, later).
 //
-// Replaces:   cmb_damage; cmb_impact_patterns; death_blast
+// Replaces:   cmb_damage; cmb_impact_patterns (each stands down when this is on: Spring.KT1.Mode("Damage") == "on")
 // Switch:     mod option kt1_damage = 0 / 1 / check; unset: the family's kt1_fam_combat
-// Config:     data/kt1/damage.json (Core/Damage/DamageConfig.h has the keys, defaults and labels)
-// Phase:      pre_damaged_chain (spec)
-// Columns:    Core/Damage/DamageColumns.h (check, trace, replay)
-// Check:      spec check_safe: no. RuleInfo.checkSafe stays false until the port computes the columns and reports
-//             them (ReportDamageColumns)
+// Config:     gamedata/kt1/damage.lua (it reads the tables the gadgets read), or data/kt1/damage.json
+// Hooks:      AllowChain PreDamage order 0: DamageRules, then PatternRules (the Lua layers -10 and -9); impulse factor 0.
+//             SimHooks: Explosion (SplashExplosion, then PatternImpact), ProjectileCreated, ProjectileDestroyed,
+//             UnitDestroyed (the unit stops blocking).
+// Phase:      FrameStart: RunDotPulses, RunSplits, RunPatternPulses (the two gadgets' GameFrame, in their order)
+// Check:      compute only; every World write asks Check::MayWrite. Keys (docs/engine/rules/damage.md):
+//               UnitPreDamaged (unit, projectile, weapon def)   AllowChain against cmb_impact_patterns' answer
+//               AddDamage (unit, weapon def, n-th of the pair this step)  the amount fed to the engine
+//               lastKill (unit)                                 the killing hit's amount
+//               split (parent projectile)                       the children asked for
+//             In check the Lua gives the damage; Spring.KT1.Damage.Within tells the rule which of its own
+//             (dot, splash, stage) a hit is, and that a child spawn is the Lua's (spawn).
+// Lua (synced handles only):
+//   Spring.KT1.Damage.Hooks({ flightAim = fn(projectileID, unitID | nil, x, y, z), flightWeave = fn(projectileID,
+//                             elmos, everyFrames) -> bool, hitEffect = fn(weaponDefID, x, y, z) })
+//   Spring.KT1.Damage.Within(kind, on)                kind "dot", "splash", "stage" or "spawn"; check mode only
+//   Spring.KT1.Damage.LastKill(unitID)                -> amount, before, max | nothing
+//   Spring.KT1.Damage.Splits()                        -> torpedoes that split
+// Determinism: the Core's lists in schedule or id order; unit queries in the engine's quad-field order, as the Lua's.
 // Doc:        game-build docs/engine/rules/damage.md
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Core/Damage/DamageConfig.h"
+#include "Game/KT1/Core/Damage/DamageState.h"
+#include "Game/KT1/Host/AllowChain.h"
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Host/SimHooks.h"
+#include "Game/GameHelper.h"
+#include "Game/GameSetup.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/ProjectileParams.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/Log/ILog.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace KT1 {
 namespace {
 
+using namespace Core::Damage;
+using Core::SimHost::Phase;
+
+constexpr const char* NAME = "Damage";
+constexpr const char* TRUCE_OPTION = "truce";       // game_options.lua: O.Number("truce", 0), seconds
+
+// Lua's tonumber on a custom param; `fallback` when absent or not a number
+float Number(const spring::unordered_map<std::string, std::string>& cp, const char* key, float fallback, bool* found = nullptr) {
+	const auto it = cp.find(key);
+	if (found) *found = false;
+	if (it == cp.end()) return fallback;
+	const char* s = it->second.c_str();
+	char* end = nullptr;
+	const float v = std::strtof(s, &end);
+	if (end == s) return fallback;
+	while (*end == ' ' || *end == '\t') ++end;
+	if (*end != '\0') return fallback;
+	if (found) *found = true;
+	return v;
+}
+
+const std::string* Param(const spring::unordered_map<std::string, std::string>& cp, const char* key) {
+	const auto it = cp.find(key);
+	return it == cp.end() ? nullptr : &it->second;
+}
+
+// the synced Lua functions the rules that are still Lua give the damage system (GG.CmbProjectiles, GG.Fx)
+struct LuaHooks {
+	lua_State* L = nullptr;
+	int flightAim = LUA_NOREF, flightWeave = LUA_NOREF, hitEffect = LUA_NOREF;
+
+	void Clear() {
+		if (L != nullptr) {
+			for (int* r : {&flightAim, &flightWeave, &hitEffect}) {
+				if (*r != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, *r);
+				*r = LUA_NOREF;
+			}
+		}
+		L = nullptr;
+	}
+	// pushes the function; false (nothing pushed) when it is absent
+	bool Push(int ref) const {
+		if (L == nullptr || ref == LUA_NOREF) return false;
+		lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+		return true;
+	}
+	// calls the pushed function with n arguments; the first result as a boolean
+	bool Call(int n, const char* what) const {
+		if (lua_pcall(L, n, 1, 0) != 0) {
+			LOG_L(L_ERROR, "[KT1] Damage: hook %s failed: %s", what, lua_tostring(L, -1));
+			lua_pop(L, 1);
+			return false;
+		}
+		const bool r = lua_toboolean(L, -1) != 0;
+		lua_pop(L, 1);
+		return r;
+	}
+};
+
+void UnitsExact(const float3& mins, const float3& maxs, std::vector<CUnit*>& out) {
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, mins, maxs);
+	out.assign(q.units->begin(), q.units->end());
+}
+
+class EngineWorld final : public World {
+public:
+	LuaHooks hooks;
+	bool check = false;
+	float truceUntil = 0;                        // frames: game_options' truceUntil
+	int32_t asked = 0;                           // children asked for since the last parent was removed (check: split)
+	std::map<std::pair<int32_t, int32_t>, int32_t> seq;   // (unit, weapon def) -> AddDamage calls this step
+	int32_t seqFrame = -1;
+
+	static CUnit* U(int32_t id) { return id >= 0 ? unitHandler.GetUnit(id) : nullptr; }
+	static CProjectile* P(int32_t id) { return id >= 0 ? projectileHandler.GetProjectileBySyncedID(id) : nullptr; }
+
+	bool ValidUnit(int32_t unit) override { return U(unit) != nullptr; }
+	bool DeadUnit(int32_t unit) override { const CUnit* u = U(unit); return u != nullptr && u->isDead; }
+	int32_t UnitTeam(int32_t unit) override { const CUnit* u = U(unit); return u != nullptr ? u->team : NONE; }
+	bool Allied(int32_t a, int32_t b) override { return teamHandler.AlliedTeams(a, b); }
+	// GG.Options.Truce: attackerTeam and team and frame < truceUntil and not allied
+	bool Truce(int32_t attackerTeam, int32_t team) override {
+		return attackerTeam != NONE && team != NONE && static_cast<float>(gs->frameNum) < truceUntil && !teamHandler.AlliedTeams(attackerTeam, team);
+	}
+	bool Health(int32_t unit, float& health, float& maxHealth) override {
+		const CUnit* u = U(unit);
+		if (u == nullptr) return false;
+		health = u->health;
+		maxHealth = u->maxHealth;
+		return true;
+	}
+	bool Position(int32_t unit, float (&pos)[3]) override {
+		const CUnit* u = U(unit);
+		if (u == nullptr) return false;
+		pos[0] = u->pos.x; pos[1] = u->pos.y; pos[2] = u->pos.z;
+		return true;
+	}
+	// Spring.GetUnitsInSphere: the quad field's units in the box, by mid position; intel's fakes left out
+	void UnitsInSphere(const float (&p)[3], float radius, std::vector<int32_t>& out) override {
+		const float3 c(p[0], p[1], p[2]);
+		const float r2 = radius * radius;
+		UnitsExact(float3(p[0] - radius, 0.0f, p[2] - radius), float3(p[0] + radius, 0.0f, p[2] + radius), scratch);
+		for (const CUnit* u : scratch)
+			if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r2) out.push_back(u->id);
+	}
+	void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) override {
+		const float r2 = radius * radius;
+		UnitsExact(float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius), scratch);
+		for (const CUnit* u : scratch)
+			if (!Fakes::Is(u) && u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= r2) out.push_back(u->id);
+	}
+	// Spring.AddUnitDamage(unit, amount, 0, attacker, weaponDef)
+	void AddDamage(int32_t unit, float amount, int32_t attacker, int32_t weaponDef) override {
+		if (check) {
+			if (seqFrame != gs->frameNum) { seq.clear(); seqFrame = gs->frameNum; }
+			const int32_t n = seq[{unit, weaponDef}]++;
+			Check::Native(NAME, "AddDamage", unit, weaponDef, n, amount);
+		}
+		if (!Check::MayWrite()) return;
+		CUnit* u = U(unit);
+		if (u == nullptr) return;
+		DamageArray damages;
+		damages.Set(u->armorType, amount);
+		u->DoDamage(damages, ZeroVector, U(attacker), weaponDef, -1);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+	}
+	// Spring.SetUnitBlocking(unit, false, false, false)
+	void ClearBlocking(int32_t unit) override {
+		if (!Check::MayWrite()) return;
+		CUnit* u = U(unit);
+		if (u == nullptr) return;
+		u->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+		u->UnBlock();
+		u->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
+	}
+	void Show(const DotTick& tick) override { DisplayEvents::Send(tick); }
+	void HitEffect(int32_t weaponDef, const float (&pos)[3]) override {
+		if (!Check::MayWrite() || !hooks.Push(hooks.hitEffect)) return;
+		lua_pushnumber(hooks.L, weaponDef);
+		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1]); lua_pushnumber(hooks.L, pos[2]);
+		hooks.Call(4, "hitEffect");   // KT1 lint: allow number-label the Lua arguments pushed
+	}
+	bool ProjectilePosition(int32_t projectile, float (&pos)[3]) override {
+		const CProjectile* p = P(projectile);
+		if (p == nullptr) return false;
+		pos[0] = p->pos.x; pos[1] = p->pos.y; pos[2] = p->pos.z;
+		return true;
+	}
+	void ProjectileVelocity(int32_t projectile, float (&v)[3]) override {
+		const CProjectile* p = P(projectile);
+		if (p == nullptr) { v[0] = v[1] = v[2] = 0; return; }
+		v[0] = p->speed.x; v[1] = p->speed.y; v[2] = p->speed.z;
+	}
+	// Spring.GetProjectileTarget
+	ProjectileAim Aim(int32_t projectile) override {
+		ProjectileAim a;
+		const CProjectile* p = P(projectile);
+		if (p == nullptr || !p->weapon) return a;
+		const CWeaponProjectile* w = static_cast<const CWeaponProjectile*>(p);
+		const CWorldObject* t = w->GetTargetObject();
+		a.present = true;
+		if (t == nullptr) {
+			a.ground = true;
+			a.type = 'g';
+			const float3 tp = w->GetTargetPos();
+			a.pos[0] = tp.x; a.pos[1] = tp.y; a.pos[2] = tp.z;
+			return a;
+		}
+		a.id = t->id;
+		if (dynamic_cast<const CUnit*>(t) != nullptr) a.type = 'u';
+		else if (dynamic_cast<const CFeature*>(t) != nullptr) a.type = 'f';
+		else a.type = 'p';
+		return a;
+	}
+	// Spring.SpawnProjectile(weaponDef, { pos, speed, owner, team }); team nil: Gaia
+	int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&v)[3], int32_t owner, int32_t team) override {
+		asked += 1;
+		if (!Check::MayWrite()) return NONE;
+		ProjectileParams params;
+		params.weaponDef = weaponDefHandler->GetWeaponDefByID(weaponDef);
+		if (params.weaponDef == nullptr) return NONE;
+		params.pos = float3(pos[0], pos[1], pos[2]);
+		params.speed = float3(v[0], v[1], v[2]);
+		params.ownerID = owner;
+		params.teamID = team != NONE ? team : teamHandler.GaiaTeamID();
+		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write gated by MayWrite above (FrameStart, as the Lua)
+		return id == static_cast<unsigned int>(-1) ? NONE : static_cast<int32_t>(id);
+	}
+	// Spring.SetProjectileTarget(child, ...) and the child's flight (GG.CmbProjectiles.flights)
+	void SetAim(int32_t projectile, const ProjectileAim& aim) override {
+		if (!Check::MayWrite()) return;
+		CProjectile* p = P(projectile);
+		if (p != nullptr && p->weapon) {
+			CWeaponProjectile* w = static_cast<CWeaponProjectile*>(p);
+			if (CWorldObject* old = w->GetTargetObject()) {
+				w->DeleteDeathDependence(old, DepType(old));
+				w->SetTargetObject(nullptr);
+			}
+			if (aim.ground) {
+				w->SetTargetPos(float3(aim.pos[0], aim.pos[1], aim.pos[2]));
+			} else {
+				CWorldObject* t = nullptr;
+				if (aim.type == 'u') t = U(aim.id);
+				else if (aim.type == 'f') t = featureHandler.GetFeature(aim.id);
+				else if (aim.type == 'p') t = P(aim.id);
+				if (t != nullptr) {
+					w->AddDeathDependence(t, DepType(t));
+					w->SetTargetObject(t);
+				}
+			}
+		}
+		if (!hooks.Push(hooks.flightAim)) return;
+		lua_pushnumber(hooks.L, projectile);
+		if (aim.ground) {
+			lua_pushnil(hooks.L);
+			lua_pushnumber(hooks.L, aim.pos[0]); lua_pushnumber(hooks.L, aim.pos[1]); lua_pushnumber(hooks.L, aim.pos[2]);
+			hooks.Call(5, "flightAim");   // KT1 lint: allow number-label the Lua arguments pushed
+		} else {
+			lua_pushnumber(hooks.L, aim.id);
+			hooks.Call(2, "flightAim");   // KT1 lint: allow number-label the Lua arguments pushed
+		}
+	}
+	bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) override {
+		if (!Check::MayWrite() || !hooks.Push(hooks.flightWeave)) return false;
+		lua_pushnumber(hooks.L, projectile);
+		lua_pushnumber(hooks.L, amplitude);
+		lua_pushnumber(hooks.L, everySteps);
+		return hooks.Call(3, "flightWeave");   // KT1 lint: allow number-label the Lua arguments pushed
+	}
+	void DeleteProjectile(int32_t projectile) override {
+		if (check) Check::Native(NAME, "split", projectile, 0, 0, static_cast<float>(asked));
+		asked = 0;
+		if (!Check::MayWrite()) return;
+		if (CProjectile* p = P(projectile)) p->Delete();
+	}
+	void BurstProjectile(int32_t projectile) override {
+		if (!Check::MayWrite()) return;
+		if (CProjectile* p = P(projectile)) p->Collision();
+	}
+
+private:
+	static DependenceType DepType(const CWorldObject* o) {
+		if (dynamic_cast<const CSolidObject*>(o) != nullptr) return DEPENDENCE_WEAPONTARGET;
+		if (dynamic_cast<const CWeaponProjectile*>(o) != nullptr) return DEPENDENCE_INTERCEPTTARGET;
+		return DEPENDENCE_NONE;
+	}
+	std::vector<CUnit*> scratch;
+};
+
 class DamageRule : public Rule {
 public:
-	DamageRule() : Rule({"Damage", 1, true, "cmb_damage; cmb_impact_patterns; death_blast", false}) {}
+	// the last three: on by default (no), honours the check-mode contract (yes), sees intel's fakes (no)
+	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns", false, true, false}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}
 
+	// gamedata/kt1/damage.lua: the values the gadgets read (cmb_values.lua, eco_values.lua V.pattern)
+	void LoadConfig(const LuaTable& t) override {
+		DamageConfig& c = config;
+		c.elmos_per_mu = t.GetFloat("elmos_per_mu", c.elmos_per_mu);
+		c.death_threshold = t.GetFloat("death_threshold", c.death_threshold);
+		c.splash_query_pad = t.GetFloat("splash_query_pad", c.splash_query_pad);
+		if (t.KeyExists("splash_codes")) {
+			const LuaTable codes = t.SubTable("splash_codes");
+			c.splash_codes.clear();
+			for (int i = 1; i <= codes.GetLength(); ++i) c.splash_codes.push_back({codes.GetString(i, "")});
+		}
+		c.two_stage_first_fraction = t.GetFloat("two_stage_first_fraction", c.two_stage_first_fraction);
+		c.two_stage_second_fraction = t.GetFloat("two_stage_second_fraction", c.two_stage_second_fraction);
+		c.two_stage_second_delay_s = t.GetFloat("two_stage_second_delay_s", c.two_stage_second_delay_s);
+		c.weave_hold_s = t.GetFloat("weave_hold_s", c.weave_hold_s);
+		c.weave_start_amplitude_mu = t.GetFloat("weave_start_amplitude_mu", c.weave_start_amplitude_mu);
+		c.weave_step_s = t.GetFloat("weave_step_s", c.weave_step_s);
+		c.weave_end_amplitude_mu = t.GetFloat("weave_end_amplitude_mu", c.weave_end_amplitude_mu);
+		c.weave_end_frequency = t.GetFloat("weave_end_frequency", c.weave_end_frequency);
+		if (t.KeyExists("weave_steps")) {
+			const LuaTable steps = t.SubTable("weave_steps");
+			c.weave_steps.clear();
+			for (int i = 1; i <= steps.GetLength(); ++i) c.weave_steps.push_back({steps.GetFloat(i, 0.0f)});
+		}
+	}
+
+	void Start() override {
+		check = SwitchMode() == Mode::Check;
+		world.check = check;
+		world.truceUntil = TruceSeconds() * static_cast<float>(GAME_SPEED);
+		params = MakeParams(config, GAME_SPEED);
+		BuildDefs();
+		state.Init(MAX_UNITS);
+		Register();
+		LOG("[KT1] %s: %d weapon defs with rules, %d split, %d splash; mode=%s", NAME, ruled, splitDefs, splashDefs,
+		    ModeName(SwitchMode()));
+	}
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "Hooks", LHooks);
+		LuaPushRawNamedCFunc(L, "Within", LWithin);
+		LuaPushRawNamedCFunc(L, "LastKill", LLastKill);
+		LuaPushRawNamedCFunc(L, "Splits", LSplits);
+	}
+
 private:
-	KT1::Core::Damage::DamageConfig config;
+	static float TruceSeconds() {
+		const auto& opts = CGameSetup::GetModOptions();
+		const auto it = opts.find(TRUCE_OPTION);
+		if (it == opts.end()) return 0;
+		const char* s = it->second.c_str();
+		char* end = nullptr;
+		const float v = std::strtof(s, &end);
+		return end == s ? 0.0f : v;
+	}
+
+	void BuildDefs() {
+		const auto& wds = weaponDefHandler->GetWeaponDefsVec();
+		defs.weapons.assign(wds.size(), WeaponRules{});
+		ruled = splitDefs = splashDefs = 0;
+		for (const WeaponDef& wd : wds) {
+			if (wd.id < 0 || static_cast<size_t>(wd.id) >= defs.weapons.size()) continue;
+			WeaponRules& w = defs.weapons[wd.id];
+			const auto& cp = wd.customParams;
+			const std::string* pattern = Param(cp, "impact_pattern");
+			const float aoe = wd.damages.damageAreaOfEffect;
+			const float d0 = wd.damages.Get(0);
+			w.aoe = aoe;
+			w.radius = aoe / 2;   // KT1 lint: allow number-label cmb_damage: (damageAreaOfEffect) / 2
+			w.dotTime = Number(cp, "dot_time", 0);
+			w.dotPulses = static_cast<int32_t>(Number(cp, "dot_pulses", 0));
+			if (Param(cp, "scan_interval") != nullptr) {                                 // cmb_damage's WD
+				w.rules = true;
+				ruled += 1;
+				const std::string* ff = Param(cp, "friendly_fire");
+				const std::string* self = Param(cp, "self_damage");
+				w.friendlyFire = ff != nullptr && *ff == "1";
+				w.selfDamage = self != nullptr && *self == "1";
+				w.initial = Number(cp, "initial_damage", 0);
+				w.patternDot = pattern != nullptr && *pattern == "incendiary";
+				w.damage = d0;
+			}
+			if (pattern != nullptr) {                                                     // cmb_impact_patterns' WD and SPLIT
+				bool hasCount = false;
+				const float count = Number(cp, "split_count", 0, &hasCount);
+				if (*pattern == "split_on_water" && hasCount) {
+					w.split = true;
+					w.pattern = Pattern::SplitOnWater;
+					w.splitCount = static_cast<int32_t>(std::floor(count));
+					const std::string* weave = Param(cp, "split_weave");
+					w.splitDecaying = weave != nullptr && *weave == "decaying";
+					w.childWeaveMu = Number(cp, "split_child_weave", 0);
+					w.childWeaveFrequency = Number(cp, "split_child_weave_frequency", 0);
+					w.selfDestructS = Number(cp, "split_child_self_destruct", -1);
+					splitDefs += 1;
+				}
+				if (*pattern == "incendiary" || *pattern == "two_stage") {
+					w.pattern = *pattern == "incendiary" ? Pattern::Incendiary : Pattern::TwoStage;
+					w.patternDamage = d0;
+					w.hasHitEffect = Param(cp, "fx_hit") != nullptr;
+				}
+			}
+		}
+		const auto& uds = unitDefHandler->GetUnitDefsVec();
+		defs.units.assign(uds.size(), UnitRules{});
+		if (!defs.units.empty()) defs.units[0].damageable = false;                     // no def: as damageable[nil] (C-DMG-2)
+		for (size_t id = 1; id < uds.size(); ++id) {
+			const UnitDef& ud = uds[id];
+			UnitRules& u = defs.units[id];
+			const std::string* dmg = Param(ud.customParams, "cmb_damageable");
+			const std::string* code = Param(ud.customParams, "eco_code");
+			u.damageable = dmg == nullptr || *dmg != "0";
+			u.profiled = code != nullptr;
+			if (code == nullptr) continue;
+			bool splash = false;
+			for (const SplashCode& s : config.splash_codes) splash = splash || s.code == *code;
+			const WeaponDef* first = ud.weapons[0].def;
+			if (!splash || first == nullptr || static_cast<size_t>(first->id) >= defs.weapons.size()) continue;
+			WeaponRules& w = defs.weapons[first->id];
+			if (w.rules && w.radius > 0) {
+				w.splashRadiusMu = w.aoe / config.elmos_per_mu;
+				splashDefs += 1;
+			}
+		}
+	}
+
+	void Register() {
+		AllowChain::AddPreDamage(NAME, 0, [this](const PreDamage& d, float& damage, float& impulseMult, Faked) {
+			PreDamaged(d, damage, impulseMult);
+		});
+		SimHooks::AddExplosion(NAME, 0, [this](int wdID, const WeaponDef*, const CExplosionParams& p) {
+			if (wdID < 0) return false;
+			const float pos[3] = {p.pos.x, p.pos.y, p.pos.z};
+			const int32_t attacker = p.owner != nullptr ? p.owner->id : NONE;
+			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
+			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum);      // cmb_impact_patterns (-9)
+			return false;
+		});
+		SimHooks::AddProjectileCreated(NAME, 0, [this](const CProjectile* p) {
+			if (!p->weapon || spawning) return;                                         // a child the Lua spawns (check)
+			const CWeaponProjectile* w = static_cast<const CWeaponProjectile*>(p);
+			if (w->GetWeaponDef() == nullptr) return;
+			ProjectileCreated(state, defs, p->id, static_cast<int32_t>(p->GetOwnerID()), w->GetWeaponDef()->id);
+		});
+		SimHooks::AddProjectileDestroyed(NAME, 0, [this](const CProjectile* p) { ProjectileDestroyed(state, p->id); });
+		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) { world.ClearBlocking(u->id); });
+		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
+			RunDotPulses(state, defs, c.frame, world);
+			RunSplits(state, defs, params, c.frame, world);
+			RunPatternPulses(state, defs, c.frame, world);
+		});
+	}
+
+	// KT1 hot
+	void PreDamaged(const PreDamage& d, float& damage, float& impulseMult) {
+		Hit hit;
+		hit.unit = d.unit->id;
+		hit.unitDef = d.unit->unitDef != nullptr ? d.unit->unitDef->id : NONE;
+		hit.unitTeam = d.unit->team;
+		hit.attacker = d.attacker != nullptr ? d.attacker->id : NONE;
+		hit.attackerTeam = d.attacker != nullptr ? d.attacker->team : NONE;
+		hit.weaponDef = d.weaponDefID;
+		hit.projectile = d.projectileID;
+		hit.damage = damage;
+		hit.paralyzer = d.paralyzer;
+		const HitResult first = DamageRules(state, defs, params, hit, gs->frameNum, world);
+		if (check && (first.rules & RULE_KILL) != 0) Check::Native(NAME, "lastKill", hit.unit, 0, 0, first.damage);
+		const HitResult r = PatternRules(state, defs, params, hit, first);
+		damage = r.damage;
+		impulseMult *= r.impulse;
+	}
+
+	// the running rule for a synced caller, else nullptr
+	static DamageRule* Self(lua_State* L) {
+		DamageRule* r = static_cast<DamageRule*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+
+	static int LHooks(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr || !lua_istable(L, 1)) return 0;
+		LuaHooks& h = r->world.hooks;
+		h.Clear();
+		h.L = L;
+		const std::pair<const char*, int*> keys[] = {{"flightAim", &h.flightAim}, {"flightWeave", &h.flightWeave}, {"hitEffect", &h.hitEffect}};
+		for (const auto& [key, ref] : keys) {
+			lua_getfield(L, 1, key);
+			if (lua_isfunction(L, -1)) *ref = luaL_ref(L, LUA_REGISTRYINDEX);
+			else lua_pop(L, 1);
+		}
+		return 0;
+	}
+
+	// check mode: the Lua's own damage and spawns, as cmb_damage's inPulse / ownSplash and the patterns' inStage2 say
+	static int LWithin(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr || !r->check) return 0;
+		const std::string kind = luaL_checkstring(L, 1);
+		const bool on = lua_toboolean(L, 2) != 0;
+		if (kind == "dot") r->state.inDot = on;
+		else if (kind == "splash") r->state.inSplash = on;
+		else if (kind == "stage") r->state.inStage = on;
+		else if (kind == "spawn") r->spawning = on;
+		return 0;
+	}
+
+	static int LLastKill(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const Core::DenseIndex::Slot s = r->state.hurt.SlotOf(luaL_checkint(L, 1));
+		if (s == Core::DenseIndex::NONE || !r->state.lastKill[s].set) return 0;
+		const KillRecord& k = r->state.lastKill[s];
+		lua_pushnumber(L, k.amount);
+		lua_pushnumber(L, k.before);
+		lua_pushnumber(L, k.max);
+		return 3;
+	}
+
+	static int LSplits(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_pushnumber(L, r->state.splits);
+		return 1;
+	}
+
+	DamageConfig config;
+	DamageParams params;
+	DamageDefs defs;
+	DamageState state;
+	EngineWorld world;
+	bool check = false;
+	bool spawning = false;
+	int ruled = 0, splitDefs = 0, splashDefs = 0;
 };
 
 } // namespace
