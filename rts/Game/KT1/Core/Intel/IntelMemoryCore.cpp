@@ -188,6 +188,7 @@ void Memory::Hash(SimHost::StateHash& h) const {
 
 namespace {
 	// DESIGN: the fewest bytes Save writes per army (id, two versions, three counts), record, marker and watched unit
+	// KT1 lint: allow frame-literal RECORD_BYTES is a byte count (the fields one record writes), not frames
 	constexpr size_t ARMY_BYTES = 24, RECORD_BYTES = 30, MARK_BYTES = 16, WATCHED_BYTES = 4;
 }
 

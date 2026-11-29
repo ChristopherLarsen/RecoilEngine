@@ -11,11 +11,11 @@
 //             Lua loop walking every (unit, army) pair.
 // Switch:     mod option kt1_intel (default off)
 // Config:     gamedata/kt1/intel.lua or, with kt1_jsonconfig, data/kt1/intel.json (no tuning values: the rule numbers come from int_values.lua through Rules())
-// Unit data:  per def floater, jam, canMove: pushed once by the gadget (Defs), from its own tables
+// Unit data:  per def floater, jam, canMove, hover: pushed once by the gadget (Defs), from its own tables
 // Timer:      KT1::Intel (each Run() call)
 // Lua (synced only):
 //   Spring.KT1.Intel.Rules{exact, water_sees_sub, sonar_ships, cell, rate}   exact false: Run decides nothing
-//   Spring.KT1.Intel.Defs{[defID] = {floater, jam, canMove}}
+//   Spring.KT1.Intel.Defs{[defID] = {floater, jam, canMove, hover}}   hover: motion class hover (absent: the hull test, def floater)
 //   Spring.KT1.Intel.Group(a, {ally teams of a's group, a included})
 //   Spring.KT1.Intel.UnitFlags(u, cloak, fake)                              a fake unit is skipped (Lua decides it)
 //   Spring.KT1.Intel.Forget(u)                                              a unit died: its states start over
@@ -28,7 +28,7 @@
 //   u in a's group (an ally's unit): seen, also a contact (Lua's trivial branch).
 //   Otherwise, fields of u's OWNER: stealth_radar, stealth_sonar, jam_field, cloak_field at u; cloak = u's own cloak or the field.
 //   Not a sub, or a ship: vision ok = not cloak; radar ok = not in stealth radar and (u jams or not in a jam field).
-//   A sub, or a ship with sonar_ships: sonar ok = not in stealth sonar.
+//   Under water, or (sonar_ships) on the water surface and not hover (INT-002 v2 R5, S07g): sonar ok = not in stealth sonar.
 //   seen = omni, or (a sub, not self-cloaked, water_sees_sub) water vision; or (vision ok) vision; or (vision ok, cell rule, seen
 //   before) vision_leave (the leaving lag). contact = (radar ok and radar) or (sonar ok and sonar) or (radar ok, cell rule, a
 //   contact before, radar_leave: radar's leaving lag, INT-005 v8). Every coverage is "any circle of a's group" in the int_cpp
@@ -133,6 +133,17 @@ private:
 		return KT1::IntelFactsLua::Submerged(u, u->pos.y, KT1::IntelFactsLua::Layer(u));
 	}
 
+	// INT-002 v2 R5, R7, R8 (S07g): sonar judges the layer a unit is in now, not its hull. On the water surface: move layer
+	// "water" (a ship, a surfaced submersible, an amphibious floater afloat), except a hover unit, whose layer over water is
+	// "water" too (motion class from the def's `hover`). Under water is IsSub. Air, land: neither. Replaces the hull test
+	// (def floater) of the original int_coverage rule, which missed a floater afloat (INT-002-I) and a surfaced sub (-N).
+	// A game that sends no hover keeps the hull test, so this engine on an older game decides as before.
+	static bool OnWaterSurface(const CUnit* u, const Def& df) {
+		if (!df.layered || dynamic_cast<const CSupComGroundMoveType*>(u->moveType) == nullptr)
+			return df.floater;   // no move layer (a floating structure, air): the def decides, as before
+		return !df.hover && KT1::IntelFactsLua::Layer(u) == KT1::IntelFactsLua::LAYER_WATER;
+	}
+
 	UnitRec& Rec(int id) {
 		if (id >= (int)recs.size()) recs.resize(id + 1);
 		return recs[id];
@@ -191,7 +202,7 @@ private:
 						vok = !cloak;
 						rok = !inStR && (df.jam || !inJam);
 					}
-					if (sub || (df.floater && rules.sonarShips))
+					if (sub || (rules.sonarShips && OnWaterSurface(u, df)))
 						sok = !inStS;
 					fieldsRead = true;
 				}
@@ -252,6 +263,13 @@ private:
 		for (auto& p : armies) StOf(p.second, id) = St{};
 	}
 
+	static bool Has(lua_State* L, int t, const char* k) {
+		lua_getfield(L, t, k);
+		const bool b = !lua_isnil(L, -1);
+		lua_pop(L, 1);
+		return b;
+	}
+
 	static bool Bool(lua_State* L, int t, const char* k) {
 		lua_getfield(L, t, k);
 		const bool b = lua_toboolean(L, -1);
@@ -283,7 +301,7 @@ private:
 			const int id = lua_toint(L, -2);
 			if (id < 0 || id >= (int)r->defs.size()) continue;
 			const int t = lua_gettop(L);
-			r->defs[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove") };
+			r->defs[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover") };
 		}
 		return 0;
 	}

@@ -15,7 +15,7 @@ using Registry::Writer;
 constexpr size_t MOST = 1u << 16;   // DESIGN: above the engine's unit limit (32000), so above any unit, def or group count
 // DESIGN: the bytes Save writes per def, per changed unit record (index, seen, ally, cloak, fake), per changed pair state
 // (index, now, also, set, frame), per group member, and the fewest per army (id, group count, state size, changed count)
-constexpr size_t DEF_BYTES = 3, REC_BYTES = 11, ST_BYTES = 11, MEMBER_BYTES = 4, ARMY_BYTES = 16;
+constexpr size_t DEF_BYTES = 5, REC_BYTES = 11, ST_BYTES = 11, MEMBER_BYTES = 4, ARMY_BYTES = 16;
 
 void PutCount(Writer& w, size_t n) { w.U32(static_cast<uint32_t>(n)); }
 bool GetCount(Reader& r, size_t& n, size_t each) {
@@ -61,7 +61,7 @@ void Save(const State& s, Writer& w) {
 	w.F32(s.rules.cell); w.I32(s.rules.rate);
 	w.Bool(s.turns); w.I32(s.turn);
 	PutCount(w, s.defs.size());
-	for (const Def& d : s.defs) { w.Bool(d.floater); w.Bool(d.jam); w.Bool(d.canMove); }
+	for (const Def& d : s.defs) { w.Bool(d.floater); w.Bool(d.jam); w.Bool(d.canMove); w.Bool(d.hover); w.Bool(d.layered); }
 	PutSparse(w, s.recs, [&](const UnitRec& u) { w.Bool(u.seen); w.I32(u.ally); w.Bool(u.cloak); w.Bool(u.fake); });
 	PutCount(w, s.armies.size());
 	for (const auto& [a, ar] : s.armies) {
@@ -80,7 +80,7 @@ bool Load(State& s, Reader& r) {
 	size_t n = 0;
 	if (!GetCount(r, n, DEF_BYTES)) return false;
 	got.defs.assign(n, Def{});
-	for (Def& d : got.defs) { d.floater = r.Bool(); d.jam = r.Bool(); d.canMove = r.Bool(); }
+	for (Def& d : got.defs) { d.floater = r.Bool(); d.jam = r.Bool(); d.canMove = r.Bool(); d.hover = r.Bool(); d.layered = r.Bool(); }
 	if (!GetSparse(r, got.recs, REC_BYTES,
 	               [&](UnitRec& u) { u.seen = r.Bool(); u.ally = r.I32(); u.cloak = r.Bool(); u.fake = r.Bool(); }))
 		return false;

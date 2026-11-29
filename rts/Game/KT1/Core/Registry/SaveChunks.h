@@ -26,6 +26,7 @@ public:
 	void F32(float v) { uint32_t b; std::memcpy(&b, &v, sizeof b); U32(b); }
 	void U64(uint64_t v) { U32(static_cast<uint32_t>(v)); U32(static_cast<uint32_t>(v >> 32)); }
 	void I64(int64_t v) { U64(static_cast<uint64_t>(v)); }
+	// KT1 lint: allow double the save bytes of a double field, copied bit for bit (no arithmetic)
 	void F64(double v) { uint64_t b; std::memcpy(&b, &v, sizeof b); U64(b); }
 	void Bool(bool v) { U8(v ? 1 : 0); }
 	void Str(const std::string& s) { U32(static_cast<uint32_t>(s.size())); bytes += s; }
@@ -45,6 +46,7 @@ public:
 	float F32() { const uint32_t b = U32(); float v; std::memcpy(&v, &b, sizeof v); return v; }
 	uint64_t U64() { const uint64_t lo = U32(); return lo | (static_cast<uint64_t>(U32()) << 32); }
 	int64_t I64() { return static_cast<int64_t>(U64()); }
+	// KT1 lint: allow double the save bytes of a double field, copied bit for bit (no arithmetic)
 	double F64() { const uint64_t b = U64(); double v; std::memcpy(&v, &b, sizeof v); return v; }
 	bool Bool() { return U8() != 0; }
 	std::string Str() {

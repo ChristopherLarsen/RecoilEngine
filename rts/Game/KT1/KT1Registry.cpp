@@ -187,7 +187,7 @@ void Registry::CheckLoad() {
 
 namespace {
 	constexpr int SIZE_BYTES = 4;   // DESIGN: the block's size, a little-endian uint32, written before it
-	constexpr uint32_t MAX_BLOCK_BYTES = 1u << 30;   // DESIGN: 1 GiB, far above any rule state (about 40 MB at 16,000 units), so a corrupt size is refused
+	constexpr uint32_t MAX_BLOCK_BYTES = 1024u * 1024u * 1024u;   // DESIGN: 1 GiB, far above any rule state (about 40 MB at 16,000 units), so a corrupt size is refused
 	constexpr char HOST_CHUNK[] = "@SimHost";   // DESIGN: no rule name starts with @
 	constexpr uint32_t HOST_VERSION = 1;        // DESIGN: bump when SimEventLog Save changes
 	constexpr int HEAD_BYTES = 8;   // DESIGN: the size and the block's magic, read to tell a KT1 block from AI data
