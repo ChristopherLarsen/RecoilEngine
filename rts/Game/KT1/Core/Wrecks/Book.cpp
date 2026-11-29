@@ -149,8 +149,9 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	const float keep = (1.0f - overkill) * build;
 	Wreck& w = result.wreck;
 	w.heading = u.heading;
-	w.dryMetal = def.metal * def.massFactor.value_or(values.massFactor) * tierFactor * keep;   // REQ ECO-009 R2
-	w.dryEnergy = def.energy * def.energyFactor.value_or(values.energyFactor) * keep;          // REQ ECO-009 R3
+	const Cost cost = world.UnitCost(death.def);
+	w.dryMetal = cost.metal * def.massFactor.value_or(values.massFactor) * tierFactor * keep;  // REQ ECO-009 R2
+	w.dryEnergy = cost.energy * def.energyFactor.value_or(values.energyFactor) * keep;         // REQ ECO-009 R3
 	w.health = u.maxHealth * def.healthFactor.value_or(values.healthFactor);                   // REQ ECO-009 R4
 	w.overkill = overkill;
 	w.def = death.def;

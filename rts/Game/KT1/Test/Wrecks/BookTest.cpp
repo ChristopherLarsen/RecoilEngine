@@ -1,9 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Wrecks core, engine-free: the arithmetic of the ECO-009 cases on the SF-ECO-9 fixture, the delays at both sim
-// rates, held cargo wrecks, the order of the pass, damage to a wreck, poses, and the reported values.
+// rates, held cargo wrecks, the order of the pass, damage to a wreck, poses, and the live unit cost
+// (the reported values: ReportTest.cpp).
 
 #include "Game/KT1/Core/Wrecks/Book.h"
-#include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <cmath>
@@ -32,6 +32,7 @@ struct Fake: World {
 	std::map<int, UnitFacts> units;
 	std::map<int, Feat> features;
 	std::vector<std::string> log;
+	std::vector<int> costAsked;
 	float ground = 0;
 	float groundWest = 0;     // the ground where x is below 0
 	int nextFeature = 0;
@@ -40,6 +41,11 @@ struct Fake: World {
 	UnitFacts Unit(int id) override {
 		const auto it = units.find(id);
 		return it == units.end() ? UnitFacts{} : it->second;
+	}
+	Cost cost{100, 400};      // REQ ECO-009 cases: every def's cost
+	Cost UnitCost(int def) override {
+		costAsked.push_back(def);
+		return cost;
 	}
 	float Ground(float x, float) override { return x < 0 ? groundWest : ground; }
 	FeatureFacts Feature(int id) override {
@@ -92,8 +98,6 @@ std::vector<DefFacts> Defs() {
 	std::vector<DefFacts> defs(8);
 	for (DefFacts& d : defs) {
 		d.leaves = true;
-		d.metal = 100;       // REQ ECO-009 cases
-		d.energy = 400;      // REQ ECO-009 cases
 		d.wreck = WRECK_DEF;
 	}
 	defs[T2].tier = 2;
@@ -535,22 +539,24 @@ KT1_CASE("WRECK-POSE-WALK", "without the rate fix every posed wreck is asked eve
 	KT1_CHECK(fixed.book.Next(fixed.world).kind == Pause::Kind::None);
 }
 
-KT1_CASE("WRECK-REPORT", "each decision's values under the keys the Lua answers") {
+KT1_CASE("WRECK-COST", "a def's cost is read at each death, as it is then, and only when a wreck comes to a value") {
 	Game g;
 	g.Spawn(LAND);
-	const Result r = g.Kill(LAND, T1, 4);
-	std::vector<std::string> keys;
-	const auto give = [&](const char* column, int id, int index, int count, float) {
-		keys.push_back(std::string(column) + " " + std::to_string(id) + " " + std::to_string(index) + " " + std::to_string(count));
-	};
-	ReportDeath(LAND, r, give);
-	KT1_CHECK(keys.size() == 12 && keys[0] == "wreck_none 20 0 0" && keys[3] == "wreck_value 20 2 0" && keys.back() == "pending_step 20 0 0");
-	keys.clear();
-	Result none;
-	none.outcome = Outcome::Overkill;
-	ReportDeath(LAND, none, give);
-	KT1_CHECK_EQ(keys.size(), 1u);
-	keys.clear();
-	ReportResources(3, 1, 2, 3, 4, give);
-	KT1_CHECK(keys.size() == 5 && keys[0] == "wreck_resources 3 0 1" && keys[4] == "wreck_resources 3 3 0");
+	KT1_CHECK(Near(g.Kill(LAND, T1, 0).wreck.dryMetal, 80));
+	g.world.cost = {1, 1};     // the nocost cheat's rewrite
+	g.Spawn(LAND + 1);
+	const Result cheap = g.Kill(LAND + 1, T1, 1);
+	KT1_CHECK(Near(cheap.wreck.dryMetal, 0.8f) && Near(cheap.wreck.dryEnergy, 0.25f));
+	g.world.cost = {200, 800};
+	g.Spawn(LAND + 2);
+	KT1_CHECK(Near(g.Kill(LAND + 2, T1, 2).wreck.dryMetal, 160));
+	KT1_CHECK(g.world.costAsked == std::vector<int>({T1, T1, T1}));
+	g.world.costAsked.clear();
+	g.Spawn(LAND + 3);
+	g.Kill(LAND + 3, NOLEAVE, 3);
+	g.Spawn(LAND + 4);
+	g.Kill(LAND + 4, T1, 3, 2);
+	g.Spawn(LAND + 5, 0.4f);
+	g.Kill(LAND + 5, T1, 3);
+	KT1_CHECK(g.world.costAsked.empty());
 }

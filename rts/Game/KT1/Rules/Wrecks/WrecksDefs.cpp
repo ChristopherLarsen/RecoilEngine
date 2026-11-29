@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Wrecks: what each unit def says, read as eco_wrecks.lua reads it at load. A number that is not one whole valid
-// number stops the engine with the def's and the key's name (an empty value is an absent one; the Lua took the default).
+// KT1 Wrecks: what each unit def says, read as eco_wrecks.lua reads it at load (its cost is not here: the Lua reads it at
+// each death, and so does the world, WrecksWorld.cpp). A number that is not one whole valid number stops the engine with
+// the def's and the key's name (an empty value is an absent one; the Lua took the default).
 
 #include "WrecksSystem.h"
 
@@ -78,8 +79,6 @@ CW::DefFacts Read(const UnitDef& def, int fallback) {
 	d.energyFactor = Number(def, "eco_wreck_energy");
 	d.healthFactor = Number(def, "eco_wreck_health");
 	d.deathDelay = Number(def, "death_delay");
-	d.metal = def.cost.metal;
-	d.energy = def.cost.energy;
 	const std::string* placeholder = Text(def, "pm_wreck");
 	const int pm = placeholder != nullptr ? FeatureOf(*placeholder) : CW::NONE;
 	const int own = OwnWreck(def);

@@ -14,6 +14,8 @@
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
@@ -76,6 +78,13 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.z = u->pos.z;
 	f.heading = u->heading;
 	return f;
+}
+
+// as UnitDefs[def].metalCost and .energyCost, read live
+CW::Cost EngineWorld::UnitCost(int def) {
+	const UnitDef* d = unitDefHandler->GetUnitDefByID(def);
+	if (d == nullptr) return {};
+	return {d->cost.metal, d->cost.energy};
 }
 
 float EngineWorld::Ground(float x, float z) { return CGround::GetHeightReal(x, z, true); }

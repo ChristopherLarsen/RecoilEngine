@@ -40,8 +40,12 @@ struct DefFacts {
 	float tier = 1;            // DESIGN: eco_tier, 1 when absent
 	std::optional<float> massFactor, energyFactor, healthFactor;   // the unit's own (REQ ECO-009 R2 to R4)
 	std::optional<float> deathDelay;                               // customParams.death_delay, s
-	float metal = 0, energy = 0;                                   // cost
 	int wreck = NONE;          // the wreck's feature def
+};
+
+// a unit def's cost: not kept with the facts, since the engine rewrites it in a running game (the nocost cheat)
+struct Cost {
+	float metal = 0, energy = 0;
 };
 
 // the active values, handed in as the Lua reads them at each death (GG.Eco.values.eco, GG.Cmb.values.cmb)
@@ -141,6 +145,7 @@ class World {
 public:
 	virtual ~World() = default;
 	virtual UnitFacts Unit(int unit) = 0;
+	virtual Cost UnitCost(int def) = 0;                            // as the def has it now
 	virtual float Ground(float x, float z) = 0;
 	virtual FeatureFacts Feature(int feature) = 0;
 	virtual int Make(const Creation& creation) = 0;                // NONE: not made

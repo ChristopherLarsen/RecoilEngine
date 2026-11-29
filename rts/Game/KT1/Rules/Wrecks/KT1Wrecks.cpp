@@ -7,8 +7,9 @@
 //             Step: the cargo's fate, the marks of other gadgets, the death poses and the wreck physics stay Lua)
 // Switch:     mod option kt1_wrecks = 0 / 1 / check; unset: the family's kt1_fam_econ. On needs kt1_economy on
 //             (families/ECON.md section 3)
-// Config:     data/kt1/wrecks.json (Core/Wrecks/WrecksConfig.h has the keys, defaults and labels); only the pose times are
-//             read from it: the other values are the Lua's, handed in at each death
+// Config:     data/kt1/wrecks.json (Core/Wrecks/WrecksConfig.h has the keys, defaults and labels). Read from it: the pose
+//             times, and explosion_damage_scale after a loaded save (no gadget code runs at a load to hand it in). The
+//             other values are the Lua's, handed in at each death
 // Phase:      none of its own: Spring.KT1.Wrecks.*, at eco_wrecks' place in the gadget chain
 // State:      per unit and feature, one DueWheel (Core/Wrecks/Book.h)
 // Columns:    Core/Wrecks/WrecksColumns.h and Core/Wrecks/WrecksReport.h (check and trace)
