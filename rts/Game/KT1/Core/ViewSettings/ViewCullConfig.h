@@ -2,7 +2,7 @@
 // KT1 core: ViewSettings' config for the level-of-detail option, model and wreck removal, the shadow cut and the draw
 // passes (LUA-FREE H01, FRAME §4.2; part of data/kt1/viewsettings.json). No engine include.
 // Replaces the tunables of LuaUI/lib/{detail_option,model_cull,shadow_zoom,draw_zoom_gates}.lua, the widgets gfx_model_cull,
-// gfx_wreck_cull, gfx_shadow_zoom, gfx_draw_zoom_gates and their rows of gamedata/render_values.lua.
+// gfx_wreck_cull, gfx_shadow_zoom, gfx_draw_zoom_gates and the game tables they read.
 // "mu" is one map unit of the camera zoom (elmos_per_map_unit elmos). Mod options stay options: the adapter reads
 // cull_models, model_cull_early, wreck_cull, shadow_zoom_cap, draw_zoom_gates, dzg_shadow_max, dzg_refl, dzg_deferred.
 

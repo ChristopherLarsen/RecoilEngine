@@ -3,7 +3,7 @@
 // part of data/kt1/viewsettings.json). No engine include.
 // Replaces the tunables of the widgets gfx_prop_distance, gfx_zoomswitch, gfx_water_far, gfx_water_guard,
 // gfx_water_mode_guard and map_zoom_look, LuaUI/lib/{proplod,zoomswitch,zoomrates}.lua, gamedata/zoomswitch_values.lua and
-// the prop rows of gamedata/render_values.lua. The adapter reads the mod options cull_props, prop_lod_scale, zoomswitch,
+// the prop tables those read. The adapter reads the mod options cull_props, prop_lod_scale, zoomswitch,
 // water_far and water_guard.
 
 #ifndef KT1_CORE_VIEW_SCENE_CONFIG_H
@@ -28,7 +28,7 @@ struct PropClassBand {
 struct PropCullConfig {
 	float elmos_per_map_unit = 8.0f;                   // REQ CAM-003 v4 R1
 	float last_plant = 500.0f;                         // DESIGN: no prop kind is drawn farther than this, mu
-	float size_edges[3] = {0.5f, 1.5f, 4.0f};          // DESIGN: collision-box side bands, mu
+	float size_edges[3] = {0.5f, 1.5f, 4.0f};          // DESIGN: bands of a collision box's side, mu
 	float last_by_size[3] = {120.0f, 320.0f, 500.0f};  // DESIGN: last distance by size band, mu
 	float last_longest = 1400.0f;                      // DESIGN: last distance past the last band, mu
 	float lod_scale = 0.5f;                            // DESIGN (owner 2026-11-20): every distance is scaled by this (option prop_lod_scale)
