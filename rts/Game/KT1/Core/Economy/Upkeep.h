@@ -1,0 +1,66 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy core: an upkeep unit's switch and restart (ECO-002 R5, ECO-003 R5), the army's power fraction and the field
+// ranges that follow it (ECO-003 v6 R5 a, CMB-009 R2), and a producer's booked output (ECO-014 R3). As game_eco.lua, in
+// its float order. Config gives seconds; the caller converts them to steps (Core/Common/Rate.h). No engine include.
+
+#ifndef KT1_CORE_ECONOMY_UPKEEP_H
+#define KT1_CORE_ECONOMY_UPKEEP_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Economy/EconomyTypes.h"
+
+namespace KT1::Core::Economy {
+
+using Step = int32_t;
+constexpr Step NO_STEP = -1;
+
+struct Upkeep {
+	Amounts perSecond;             // the def's, plus installed enhancements
+	bool on = true;
+	bool pay = false;              // took part in the last settle (its toggle on, no restart wait)
+	bool stalled = false;          // got nothing: waits for its restart delay once supply returns
+	bool hasShare = false;
+	float share = 0;               // of the last settle that reached it
+	Step restartAt = NO_STEP;
+};
+
+// before the settle. True: it is a standing consumer of `perSettle` now (a fixed-time army runs free and is not).
+bool BeginUpkeep(Upkeep& k, bool active, Step now, bool freeArmy, float adjacency, float settlesPerSecond, Amounts& perSettle);
+
+// after the settle: its share. isField: a radar, sonar or jamming unit waits per army, not here. restartSteps: its delay.
+void EndUpkeep(Upkeep& k, float share, Step now, bool isField, Step restartSteps);
+
+// a producer's booked output per second (ECO-014 v2 R3: adjacency adds to the base; extra is added after)
+Amounts Booked(Amounts def, Amounts engineMake, Amounts adjacency, Amounts extra, bool off);
+
+// one army's energy share averaged over the window (a ring with a running sum)
+class PowerWindow {
+public:
+	// share: this settle's energy share. window: its length in settles. wait: the field restart wait in steps.
+	void Settle(float share, Step now, int32_t window, Step wait);
+
+	float Fraction() const { return fraction; }      // fields: with the restart wait
+	float RawFraction() const { return raw; }        // shields and abilities: without it
+	float Scale() const { return scale; }            // the field range factor, in whole per cents
+
+private:
+	std::vector<float> fed;
+	std::vector<float> plain;
+	float sum = 0;
+	float plainSum = 0;
+	float last = 1;
+	int32_t at = 0;                // the slot written last, 1-based as the Lua's
+	Step waitUntil = NO_STEP;
+	float fraction = 1;
+	float raw = 1;
+	float scale = 1;
+};
+
+// a field's range: written only when it moves by `step` elmos or more, or reaches 0 or full. True: write `range`.
+bool FieldRange(float full, float fraction, bool hasHad, float had, float step, float& range);
+
+} // namespace KT1::Core::Economy
+
+#endif

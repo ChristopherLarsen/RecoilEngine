@@ -1,0 +1,28 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Wrecks: today's GG.Wrecks and GG.Eco.noWreck (LUA-FREE ECON step S20). While the system is off every read answers
+// its neutral value: ask Active() first. Writes made while the caller runs in check mode are skipped.
+#ifndef KT1_RULES_WRECKS_API_H
+#define KT1_RULES_WRECKS_API_H
+
+#include <cstdint>
+
+namespace KT1 {
+
+struct SimContext;
+
+namespace Wrecks {
+
+enum class Made : uint8_t { Unknown, None, Held, Placed };
+
+bool Active();
+
+void NoWreck(const SimContext& context, int unit);                 // removed (capture, upgrade, test): no wreck
+void NoOverkill(const SimContext& context, int unit);              // its death counts no overkill
+bool Release(const SimContext& context, int unit, float x, float y, float z);   // REQ ORD-014 R2; false: none held
+void Drop(const SimContext& context, int unit);                    // a held wreck that will never be placed
+Made MadeOf(const SimContext& context, int unit, int& feature);    // feature: set when Placed
+
+} // namespace Wrecks
+} // namespace KT1
+
+#endif

@@ -1,0 +1,158 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy: the system around the Core settle step. See EconomySystem.h and KT1Economy.cpp.
+
+#include "EconomySystem.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
+#include "System/StringHash.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1::Economy {
+
+namespace {
+
+namespace CE = Core::Economy;
+
+constexpr float HALF = 0.5f;   // DESIGN: round half up, as the Lua's floor(x + 0.5)
+
+float Param(const UnitDef& def, const char* key, float fallback) {
+	const auto it = def.customParams.find(key);
+	if (it == def.customParams.end() || it->second.empty()) return fallback;
+	char* end = nullptr;
+	const float value = std::strtof(it->second.c_str(), &end);
+	return end == it->second.c_str() ? fallback : value;
+}
+
+CE::DefEconomy Read(const UnitDef& def) {
+	CE::DefEconomy d;
+	d.production = {Param(def, "eco_production_mass", 0), Param(def, "eco_production_energy", 0)};
+	d.engineMake = {def.resourceMake.metal, def.resourceMake.energy};
+	d.upkeep = {Param(def, "eco_upkeep_mass", 0), Param(def, "eco_upkeep_energy", 0)};
+	d.radar = std::max(0.0f, Param(def, "eco_radar", 0));
+	d.sonar = std::max(0.0f, Param(def, "eco_sonar", 0));
+	d.restartDelay = Param(def, "eco_restart_delay", -1);
+	return d;
+}
+
+} // namespace
+
+bool System::Checking() const { return Check::InCheck(NAME); }
+
+void System::Start() {
+	const auto& all = unitDefHandler->GetUnitDefsVec();
+	defs.assign(all.size(), {});
+	buildSpeed.assign(all.size(), 0);
+	for (const UnitDef& def : all) {
+		if (def.id < 0 || static_cast<size_t>(def.id) >= all.size()) continue;
+		defs[def.id] = Read(def);
+		if (def.builder && def.buildSpeed > 0) buildSpeed[def.id] = def.buildSpeed;
+	}
+	const int teams = teamHandler.ActiveTeams();
+	facts.free.assign(teams, 0);
+	facts.overflow.assign(teams, -1);
+	facts.overflowDefault = config.overflow_default;
+	const float sps = static_cast<float>(Core::Rate::StepsPerSecond());
+	CE::StepValues values;
+	values.stepsPerSecond = sps;
+	// REQ ECO-002 R2 books every step; the settle's own period is the config's (DESIGN)
+	values.stepsPerSettle = std::max(1, static_cast<int>(std::floor(sps * config.settle_s + HALF)));
+	values.settlesPerSecond = sps / static_cast<float>(values.stepsPerSettle);
+	values.powerWindowSeconds = config.power_average_window_s;
+	values.fieldRestartSeconds = config.field_restart_delay_s;
+	values.stallRestartSeconds = config.stall_restart_delay_s;
+	values.spendSeconds = config.spend_average_s;
+	values.fieldStep = config.field_step_elmo;
+	values.accountingUnit = config.accounting_unit;
+	step.Init(MAX_UNITS, teams, values);
+	consumers.assign(1, {});   // LUA_CONSUMER
+	handle = 0;
+	stepsPerHud = Core::Rate::Every(config.hud_period_s);
+	CTimeProfiler::RegisterTimer("KT1::Economy");
+}
+
+void System::Created(const CUnit& unit) {
+	const int def = unit.unitDef->id;
+	if (def >= 0 && static_cast<size_t>(def) < buildSpeed.size() && buildSpeed[def] > 0)
+		step.Units().Builder(unit.id, buildSpeed[def]);
+}
+
+void System::Finished(const CUnit& unit) {
+	const int def = unit.unitDef->id;
+	if (def < 0 || static_cast<size_t>(def) >= defs.size()) return;
+	step.Units().Finished(unit.id, defs[def]);
+	if (!step.Units().At(unit.id).producer || !Check::MayWrite()) return;
+	// cancel the engine's own lump income for this unit: an unconditional make adds to the def's, in half-second parts
+	CUnit* u = const_cast<CUnit*>(&unit);
+	u->resourcesUncondMake.metal = -unit.unitDef->resourceMake.metal * HALF;   // KT1 lint: allow direct-write MayWrite is asked above
+	u->resourcesUncondMake.energy = -unit.unitDef->resourceMake.energy * HALF;   // KT1 lint: allow direct-write MayWrite is asked above
+}
+
+void System::Destroyed(int unit) { step.Destroyed(unit); }
+
+void System::SetValues(float windowSeconds, float fieldRestartSeconds, float stallRestartSeconds) {
+	CE::StepValues values = step.Values();
+	values.powerWindowSeconds = windowSeconds;
+	values.fieldRestartSeconds = fieldRestartSeconds;
+	values.stallRestartSeconds = stallRestartSeconds;
+	step.SetValues(values);
+}
+
+void System::Request(int team, CE::Amounts amount, ConsumerId consumer, int unit, uint32_t tag) {
+	step.Request({team, amount, unit, consumer, tag});
+}
+
+ConsumerId System::AddConsumer(void* self, GrantFn grant) {
+	consumers.push_back({self, grant});
+	return static_cast<ConsumerId>(consumers.size() - 1);
+}
+
+// KT1 hot
+bool System::Step(CE::Grant& out) {
+	ScopedTimer timer(hashString("KT1::Economy"));
+	if (!step.Settling()) step.Open(gs->frameNum, world);
+	const bool check = Checking();
+	static const Core::SimHost::EventBatch NONE;
+	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, check};
+	CE::Grant grant;
+	while (step.Next(grant)) {
+		if (grant.consumer == LUA_CONSUMER) {
+			if (!check) {
+				out = grant;
+				return true;
+			}
+		} else if (grant.consumer < consumers.size()) {
+			const Consumer& c = consumers[grant.consumer];
+			c.grant(c.self, context, grant.unit, grant.tag, grant.share);
+		}
+		step.Done(true);
+	}
+	Close();
+	return false;
+}
+
+void System::Close() {
+	step.Close(gs->frameNum, world);
+	if (Checking()) {
+		Report();
+		return;
+	}
+	WriteStores();
+	WriteFields();
+	if (gs->frameNum % stepsPerHud == 0) WriteParams();
+}
+
+} // namespace KT1::Economy

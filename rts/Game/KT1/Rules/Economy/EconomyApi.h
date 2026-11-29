@@ -1,0 +1,57 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy: the one way anything spends or is granted (today's GG.Eco; LUA-FREE ECON step S17). Unit and team ids and
+// plain values. While system Economy is off every read answers its neutral value, every write does nothing and Lua owns
+// the state: ask Active() first. Writes made while the caller runs in check mode are skipped.
+//
+// A consumer registers once at setup and asks each step; its grant runs in the next settle, in the order asked, among the
+// Lua requests. A request made during a settle goes to the next one. No allocation per request.
+#ifndef KT1_RULES_ECONOMY_API_H
+#define KT1_RULES_ECONOMY_API_H
+
+#include <cstdint>
+
+#include "Game/KT1/Core/Economy/EconomyTypes.h"
+
+namespace KT1 {
+
+struct SimContext;
+
+namespace Economy {
+
+using ConsumerId = uint32_t;
+// share: 0 to 1 of what was asked; unit and tag as asked (the unit may be gone: check)
+using GrantFn = void (*)(void* self, const SimContext& context, int unit, uint32_t tag, float share);
+
+bool Active();
+
+ConsumerId AddConsumer(const char* system, void* self, GrantFn grant);
+// amount: per settle. unit: takes part in the rotating remainder (REQ ECO-003 R9); -1: its exact share
+void Request(const SimContext& context, int team, Core::Economy::Amounts amount, ConsumerId consumer, int unit, uint32_t tag);
+void Gain(const SimContext& context, int team, Core::Economy::Amounts amount);   // reclaim income of this settle
+
+Core::Economy::Amounts Stored(const SimContext& context, int team);
+float Income(const SimContext& context, int team, Core::Economy::Resource resource);   // per second, as booked
+Core::Economy::Amounts RequestedDrawn(const SimContext& context, int team);   // the last settle: what requests drew
+Core::Economy::Amounts OverflowGiven(const SimContext& context, int team);    // the last settle's surplus to allies
+float PowerFraction(const SimContext& context, int team);          // REQ ECO-003 R5, CMB-009 R2; 1: army not seen
+
+void SetBuildSpeed(const SimContext& context, int unit, float speed);   // GG's SetUnitBuildSpeed record
+float Rate(const SimContext& context, int unit);                   // build work per second; 0: not a builder
+void SetBase(const SimContext& context, int team, Core::Economy::Amounts storage);   // REQ ECO-001 R2
+void SetExtra(const SimContext& context, int unit, Core::Economy::Amounts perSecond);
+void SetAdjacency(const SimContext& context, int unit, float energy, float mass, float upkeep);   // REQ ECO-014
+void Adjacency(const SimContext& context, int unit, float& energy, float& mass, float& upkeep);
+void SetProductionOff(const SimContext& context, int unit, bool off);
+void SetWorkSuspended(const SimContext& context, int unit, bool suspended);   // REQ BLD-003 R4
+void AddUpkeep(const SimContext& context, int unit, Core::Economy::Amounts perSecond);   // an enhancement's
+
+bool UpkeepOn(const SimContext& context, int unit);                // paid and not suspended
+bool UpkeepShare(const SimContext& context, int unit, float& out);   // false: none yet
+bool UpkeepEnergy(const SimContext& context, int unit, float& out);  // per second after adjacency; false: no upkeep
+float FieldScale(const SimContext& context, int unit);             // the field range factor; 1: no upkeep
+int BookedSettles(const SimContext& context, int unit);            // settles that booked the unit's income
+
+} // namespace Economy
+} // namespace KT1
+
+#endif
