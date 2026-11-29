@@ -185,6 +185,8 @@ void Registry::CheckLoad() {
 }
 
 namespace {
+	constexpr int SIZE_BYTES = 4;   // DESIGN: the block's size, a little-endian uint32, written before it
+	constexpr int HEAD_BYTES = 8;   // DESIGN: the size and the block's magic, read to tell a KT1 block from AI data
 	bool SavesState(const Rule& r) { return r.Enabled() && r.Info().synced && r.Info().persist == Core::Registry::Persist::Saved; }
 }
 
@@ -199,7 +201,7 @@ void Registry::SaveState(std::ostream& out) {
 	const std::string block = Core::Registry::WriteBlock(chunks);
 	Core::Registry::Writer size;
 	size.U32(static_cast<uint32_t>(block.size()));
-	out.write(size.Bytes().data(), 4);
+	out.write(size.Bytes().data(), SIZE_BYTES);
 	out.write(block.data(), static_cast<std::streamsize>(block.size()));
 	LOG("[KT1] save: %u rule chunk(s), %u bytes", static_cast<unsigned>(chunks.size()), static_cast<unsigned>(block.size()));
 }
@@ -209,21 +211,21 @@ void Registry::LoadState(std::istream& in) {
 	// Saved rule is then refused below as having no chunk
 	std::vector<Core::Registry::Chunk> chunks;
 	const std::streampos at = in.tellg();
-	std::string head(8, char(0));
-	in.read(head.data(), 8);
+	std::string head(HEAD_BYTES, char(0));
+	in.read(head.data(), HEAD_BYTES);
 	Core::Registry::Reader headReader(head);
 	const uint32_t n = headReader.U32();
-	if (in.gcount() != 8 || headReader.U32() != Core::Registry::BLOCK_MAGIC) {
+	if (in.gcount() != HEAD_BYTES || headReader.U32() != Core::Registry::BLOCK_MAGIC) {
 		in.clear();
 		in.seekg(at);
 		LOG("[KT1] load: the save has no KT1 block (made by an engine without H06)");
 	} else {
-		if (n < 4 || n > (64u << 20)) throw   // DESIGN: 64 MiB, far above any rule state, so a corrupt size is refused content_error("[KT1] load: the KT1 block is cut short");
-		std::string block = head.substr(4);
+		if (n < SIZE_BYTES || n > (64u << 20)) throw   // DESIGN: 64 MiB, far above any rule state, so a corrupt size is refused content_error("[KT1] load: the KT1 block is cut short");
+		std::string block = head.substr(SIZE_BYTES);
 		block.resize(n, char(0));
-		in.read(block.data() + 4, static_cast<std::streamsize>(n) - 4);
+		in.read(block.data() + SIZE_BYTES, static_cast<std::streamsize>(n) - SIZE_BYTES);
 		std::string why;
-		if (in.gcount() != static_cast<std::streamsize>(n) - 4 || !Core::Registry::ReadBlock(block, chunks, why))
+		if (in.gcount() != static_cast<std::streamsize>(n) - SIZE_BYTES || !Core::Registry::ReadBlock(block, chunks, why))
 			throw content_error("[KT1] load: " + (why.empty() ? std::string("the KT1 block is cut short") : why));
 	}
 	for (const auto& r : Get().rules) {
