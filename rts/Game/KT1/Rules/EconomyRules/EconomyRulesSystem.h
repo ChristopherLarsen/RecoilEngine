@@ -1,0 +1,112 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules, the adapter's own header: the system around the Core parts, the engine's reads and writes, the unit
+// defs' facts and the Lua bridge. In check mode the worlds write nothing: they report what they would feed the engine,
+// and answer the reads of what Lua has since changed with what Lua read itself.
+#ifndef KT1_RULES_ECONOMY_RULES_SYSTEM_H
+#define KT1_RULES_ECONOMY_RULES_SYSTEM_H
+
+#include <map>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/EconomyRules/Adjacency.h"
+#include "Game/KT1/Core/EconomyRules/Reasons.h"
+#include "Game/KT1/Core/EconomyRules/T36.h"
+#include "Game/KT1/Core/EconomyRules/Tech.h"
+
+struct lua_State;
+
+namespace KT1::EconomyRules {
+
+namespace CR = Core::EconomyRules;
+
+constexpr char NAME[] = "EconomyRules";
+
+// one reported value: the check's answer in check mode, a trace row of a recording run otherwise
+// (Core/EconomyRules/Report.h has the keys)
+void Give(bool checking, const char* column, int id, int index, int count, float value);
+
+inline auto Reporter(bool checking) {
+	return [checking](const char* column, int id, int index, int count, float value) {
+		Give(checking, column, id, index, count, value);
+	};
+}
+
+// the scout pass's reads and writes, as the Spring calls unit_t36_rules.lua makes do them
+class ScoutWorld: public CR::T36::World {
+public:
+	bool Valid(CR::UnitId unit) override;
+	bool Position(CR::UnitId unit, CR::Point& out) override;
+	bool MoveWanted(CR::UnitId unit) override;
+	void Hold(CR::UnitId unit, bool on) override;
+	void Deployed(CR::UnitId unit, bool on) override;
+
+	bool checking = false;
+};
+
+// the build buttons' reads and writes, for one pass: `lua` and `restrictedAt` name the restrictions table the pass was
+// given
+class ButtonWorld: public CR::Reasons::World {
+public:
+	bool Builder(CR::UnitId unit, int& def, int& team) override;
+	std::span<const int> Options(int def) override;
+	std::optional<float> Needed(CR::UnitId unit) override;
+	bool Restricted(int def) override;
+	void Looked(CR::UnitId unit, int def, int team, const std::optional<float>& need) override;
+	int Find(CR::UnitId unit, int option) override;
+	std::string Tooltip(CR::UnitId unit, int index, int option) override;
+	void Edit(CR::UnitId unit, int index, int option, CR::Reasons::Reason reason, const std::string& tooltip) override;
+
+	bool checking = false;
+	bool debug = false;                                   // mod option bld_reasons_debug
+	const CR::Tech::Tech* tech = nullptr;
+	std::vector<std::vector<int>> options;                // by unit def id
+	std::map<std::pair<int, int>, std::string> luaRead;   // check: (unit, option) -> the tooltip Lua read
+	lua_State* lua = nullptr;
+	int restrictedAt = 0;
+};
+
+class System {
+public:
+	bool Checking() const;
+
+	void ResetScouts(int period);
+	void ResetTech();
+	void ResetAdjacency();
+	void ResetReasons(CR::Reasons::Settings settings, bool debug);
+
+	// a unit left a factory; luaMoves: check mode, the moves Lua read before it ordered
+	void FromFactory(int unit, int def, int factory, int factoryDef);
+	// adjacency: a structure finished, or one gone; the factors are the economy's
+	void Add(int unit, int def, float gap);
+	void Remove(int unit, float gap);
+
+	bool Frozen(int unit) const;                          // GG.Tech.Frozen
+
+	CR::T36::Scouts scouts;
+	CR::T36::Values unitValues;
+	ScoutWorld scoutWorld;
+	bool factoryLog = false;                              // mod option fac_test
+	std::map<int, std::vector<CR::Point>> luaMoves;       // check: by unit
+	CR::Tech::Tech tech;
+	CR::Adjacency::Adjacency adjacency;
+	CR::Reasons::Reasons reasons;
+	ButtonWorld buttons;
+
+private:
+	void Factors(int unit, const CR::Adjacency::Factors& f);
+};
+
+// what each unit def says, as the gadgets read it at load (EconomyRulesDefs.cpp)
+std::vector<CR::Tech::DefInput> ReadTechDefs();
+std::vector<CR::Adjacency::DefInput> ReadAdjacencyDefs();
+std::vector<std::vector<int>> ReadBuildOptions();
+
+// the running system: nullptr when it is off
+System* Running();
+
+} // namespace KT1::EconomyRules
+
+#endif

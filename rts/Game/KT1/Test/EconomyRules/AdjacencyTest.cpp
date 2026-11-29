@@ -1,0 +1,147 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules core, engine-free: adjacency bonuses. Footprints and fractions are the tests' own.
+
+#include "Game/KT1/Core/EconomyRules/Adjacency.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace KT1::Core::EconomyRules::Adjacency;
+
+enum Def { PLANT, STORE, MAKER, PLAIN, NO_ENERGY, STORE_TWIN };
+
+// every footprint 2 by 2 map units
+std::vector<DefInput> Defs() {
+	std::vector<DefInput> d(6);
+	for (DefInput& in : d) in.width = in.depth = 2;
+	d[PLANT].code = "plant";                       // makes energy, takes upkeep off its neighbours
+	d[PLANT].productionEnergy = 10;
+	d[PLANT].gives.upkeep = 0.25f;
+	d[STORE].code = "store";                       // raises energy and mass production
+	d[STORE].gives.energy = 0.125f;
+	d[STORE].gives.mass = 0.5f;
+	d[MAKER].code = "maker";                       // makes mass and pays upkeep
+	d[MAKER].productionMass = 2;
+	d[MAKER].upkeepEnergy = 5;
+	d[PLAIN].code = "plain";
+	d[NO_ENERGY].code = "deaf";
+	d[NO_ENERGY].productionEnergy = 10;
+	d[NO_ENERGY].productionMass = 10;
+	d[NO_ENERGY].getsEnergy = false;
+	d[STORE_TWIN].code = "store";                  // shares the code and gives nothing: its structures give too
+	d[STORE_TWIN].upkeepEnergy = 1;
+	return d;
+}
+
+struct Log {
+	std::vector<std::string> rows;
+	auto Set() {
+		return [this](int unit, const Factors& f) {
+			char text[64];
+			std::snprintf(text, sizeof(text), "%d %g %g %g", unit, static_cast<double>(f.energy),   // KT1 lint: allow double printf
+				static_cast<double>(f.mass), static_cast<double>(f.upkeep));                       // KT1 lint: allow double printf
+			rows.push_back(text);
+		};
+	}
+	std::vector<std::string> Take() {
+		std::vector<std::string> out;
+		out.swap(rows);
+		return out;
+	}
+};
+
+Structure At(float x, float z) {
+	Structure s;
+	s.x = x;
+	s.z = z;
+	s.hx = s.hz = 1;
+	return s;
+}
+
+} // namespace
+
+KT1_CASE("ECOR-ADJ-TOUCH", "sides face with at most the gap between them and overlap; corners do not count") {
+	KT1_CHECK(Touching(At(0, 0), At(2, 0), 0));
+	KT1_CHECK(Touching(At(0, 0), At(0, -2), 0));
+	KT1_CHECK(Touching(At(0, 0), At(3, 0), 1));
+	KT1_CHECK(!Touching(At(0, 0), At(3.001f, 0), 1));
+	KT1_CHECK(Touching(At(0, 0), At(2, 1.999f), 0));
+	KT1_CHECK(!Touching(At(0, 0), At(2, 2), 0));          // a corner
+	KT1_CHECK(!Touching(At(0, 0), At(3, 3), 1));          // diagonally across the gap
+	KT1_CHECK(!Touching(At(0, 0), At(1, 0), 0));          // overlapping footprints
+	KT1_CHECK(!Touching(At(0, 0), At(0, 3.001f), 1));
+}
+
+KT1_CASE("ECOR-ADJ-BONUS", "bonuses add per neighbour of the same army and end when it goes") {
+	Adjacency a;
+	a.Reset(Defs());
+	Log log;
+	KT1_CHECK(a.Any());
+	a.Add(10, PLANT, 0, 80, 80, 1, log.Set());            // elmos: map units 10, 10
+	KT1_CHECK(log.Take() == std::vector<std::string>{"10 1 1 1"});
+	a.Add(11, STORE, 0, 96, 80, 1, log.Set());            // touching east
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "11 1 1 1"}));
+	a.Add(9, STORE, 0, 64, 80, 1, log.Set());             // a second one west: they add, in ascending unit id
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"9 1 1 1", "10 1.25 1 1", "11 1 1 1"}));
+	a.Add(12, STORE, 1, 80, 96, 1, log.Set());            // another army: gives nothing
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"9 1 1 1", "10 1.25 1 1", "11 1 1 1", "12 1 1 1"}));
+	a.Remove(9, 1, log.Set());
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"9 1 1 1", "10 1.125 1 1", "11 1 1 1", "12 1 1 1"}));
+	a.Remove(9, 1, log.Set());
+	KT1_CHECK(log.Take().empty());
+}
+
+KT1_CASE("ECOR-ADJ-KINDS", "mass producers, upkeep takers, units that take none and defs that are not relevant") {
+	Adjacency a;
+	a.Reset(Defs());
+	Log log;
+	a.Add(1, MAKER, 0, 80, 80, 0, log.Set());
+	a.Add(2, STORE, 0, 96, 80, 0, log.Set());
+	log.Take();
+	a.Add(3, PLANT, 0, 64, 80, 0, log.Set());
+	// the maker: mass 1.5 from the store, upkeep 0.75 from the plant; no energy, it makes none
+	KT1_CHECK(log.Take().front() == "1 1 1.5 0.75");
+	a.Add(4, NO_ENERGY, 0, 80, 96, 0, log.Set());
+	log.Take();
+	a.Add(5, STORE, 0, 96, 96, 0, log.Set());
+	const std::vector<std::string> rows = log.Take();
+	KT1_CHECK(std::find(rows.begin(), rows.end(), "4 1 1.5 1") != rows.end());
+	a.Add(6, PLAIN, 0, 80, 64, 0, log.Set());             // not relevant: no structure
+	KT1_CHECK(log.Take().empty() && a.All().count(6) == 0);
+}
+
+KT1_CASE("ECOR-ADJ-FLOOR", "the upkeep factor never goes below 0, and a shared code gives what its giver gives") {
+	std::vector<DefInput> d = Defs();
+	d[PLANT].gives.upkeep = 0.75f;
+	Adjacency a;
+	a.Reset(d);
+	Log log;
+	a.Add(1, MAKER, 0, 80, 80, 0, log.Set());
+	a.Add(2, PLANT, 0, 64, 80, 0, log.Set());
+	log.Take();
+	a.Add(3, PLANT, 0, 96, 80, 0, log.Set());             // two of 0.75 off: the maker's upkeep factor stops at 0
+	KT1_CHECK(log.Take() == (std::vector<std::string>{"1 1 1 0", "2 1 1 1", "3 1 1 1"}));
+	KT1_CHECK(a.Bonus(a.All().at(1), 0).upkeep == 0);
+	a.Add(4, STORE_TWIN, 0, 80, 96, 0, log.Set());
+	KT1_CHECK(a.Bonus(a.All().at(1), 0).mass == 1.5f);
+}
+
+KT1_CASE("ECOR-ADJ-REACH", "only structures near the one that changed are written; no giver: nothing at all") {
+	Adjacency a;
+	a.Reset(Defs());
+	Log log;
+	a.Add(1, PLANT, 0, 80, 80, 1, log.Set());
+	a.Add(2, PLANT, 0, 80 + 19 * 8, 80, 1, log.Set());    // 19 map units: reach 1 + 16 plus both half extents is 19
+	KT1_CHECK(log.Take().size() == 3);
+	a.Add(3, PLANT, 0, 80, 80 + 20 * 8, 1, log.Set());    // 20: too far
+	KT1_CHECK(log.Take() == std::vector<std::string>{"3 1 1 1"});
+	std::vector<DefInput> none(2);
+	none[0].productionEnergy = 5;
+	a.Reset(none);
+	a.Add(1, 0, 0, 80, 80, 1, log.Set());
+	KT1_CHECK(!a.Any() && log.Take().empty() && a.All().empty());
+}
