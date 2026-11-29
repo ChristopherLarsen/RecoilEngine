@@ -5,7 +5,7 @@
 // Replaces:   the drawing of the widget hud_bars.lua. The widget stays loaded as the host: its DrawScreen (layer -46, the
 //             Lua's place among the HUD widgets) calls Spring.KT1.UnitBars.Draw, and draws itself when that is false.
 //             Without the widget nothing draws the bars (it also sends its options every Update).
-// Switch:     mod option kt1_unitbars = 0 (default) / 1. Unsynced: draw only. No check mode (a draw system: pixel proof).
+// Switch:     mod option kt1_unitbars = 0 / 1 (default). Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
 // Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
 //             (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
@@ -169,7 +169,8 @@ bool ParseNumber(std::string_view s, float& out) {
 
 class UnitBarsDraw : public Rule, public DrawSystem {
 public:
-	UnitBarsDraw() : Rule({NAME, 1, false, "LuaUI/Widgets/hud_bars.lua", false, false}) {}
+	// on by default (D11 proven: L12633)
+	UnitBarsDraw() : Rule({NAME, 1, false, "LuaUI/Widgets/hud_bars.lua", true, false})   {}
 
 	// Rule
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
