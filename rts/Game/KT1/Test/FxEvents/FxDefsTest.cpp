@@ -84,6 +84,8 @@ FxEventsConfig Config() {
 	FxEventsConfig c;
 	c.blast.cores = {{"artillery", "sp_blast_artillery"}, {"tank_shell", "sp_blast_tank_shell"}};
 	c.death.bound_xz_factor = 0.25f;
+	c.death.timed_set = "H1";
+	c.death.air_kill_set = "H2";
 	c.death.selection = {{"land", 0.0f, -1.0f, "S1", "S9", 0.0f}};
 	c.build.slots = {{2, "fxs_bld_A4+fxs_bld_NONE+fxs_bld_A4", 0.2f, true}, {3, "fxs_bld_C4B", 0.4f, false}, {9, "fxs_bld_A4", 0.2f, false}};
 	return c;

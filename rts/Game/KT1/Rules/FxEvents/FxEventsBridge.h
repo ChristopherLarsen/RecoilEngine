@@ -38,6 +38,12 @@
 //   WreckList()                                    -> { featureID, ... } in motion, in order
 //   WreckWeapon(weaponDefID)                       -> damage, radius, tumbles | nil
 //
+// The step at the gadgets' places (on and check). part: "budget" (fx_core), "build" (fx_build_sets), "deaths"
+// (fx_death_sets), "wrecks" (fx_wreck_physics). A part no gadget drives runs at FrameStart.
+//   Drive(part)                                                   at the gadget's load: the part runs from Run
+//   Run(part)                                      -> bool        in the gadget's GameFrame: false when not driven
+//   Died(unitID)                                                  in fx_death_sets' UnitDestroyed: the death's sets
+//
 // The silo relay (spc_silo, while it is Lua), once a frame; records are the Lua's own tables with a `key` number:
 //   Silo(missiles, interceptors, redirects)
 //

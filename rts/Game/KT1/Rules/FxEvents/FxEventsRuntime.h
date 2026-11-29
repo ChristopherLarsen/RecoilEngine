@@ -26,6 +26,7 @@
 #include "System/GlobalRNG.h"
 
 class CEventClient;
+class CUnit;
 class float3;
 struct lua_State;
 
@@ -65,7 +66,12 @@ public:
 		}
 	}
 
-	void FrameStart(const SimContext& c);                  // the Lua GameFrame's place: the budget's step, then the step
+	// the step's parts the Lua gadgets run at their own places: "budget" (fx_core), "build" (fx_build_sets),
+	// "deaths" (fx_death_sets, its UnitDestroyed included), "wrecks" (fx_wreck_physics). false: no such part
+	bool Drive(std::string_view part);
+	bool RunPart(std::string_view part);                   // a driven part, now; false: not driven (it ran at FrameStart)
+	void Died(const CUnit& unit);                          // driven deaths: the dead unit's sets, in its call-in
+	void FrameStart(const SimContext& c);                  // the parts no gadget drives: the budget's step, then the step
 	void FrameEnd(const SimContext& c);                    // the draw samples; check mode: the step's compare
 	void PushWrecks(const Core::Fx::FxEnv& env, int32_t weaponDef, const float3& at);
 
@@ -90,6 +96,7 @@ public:
 	float gravity = 0.0f;                                  // elmos per step squared, as read at load
 	bool checking = false;
 	bool started = false;
+	uint32_t driven = 0;                                   // bit per driven part (FxEventsRule.cpp PARTS)
 	uint32_t forwarded = 0, capped = 0;                    // ForwardBlast's calls (the bridge's CombatStats)
 
 private:
@@ -108,10 +115,12 @@ private:
 
 System* Live();      // started with the switch on; else nullptr
 System* Shadow();    // started in check mode; else nullptr
+System* Held();      // the rule's System, started or not
 void SetSystem(System* system);   // the rule's own: its System while it exists
 
 ClientPtr MakeEventClient(System& system);
 Core::Fx::Vec3 ToVec(const float3& v);
+Core::Fx::UnitNow NowOf(const CUnit& u);
 
 void PushCheckTable(lua_State* L);   // Spring.KT1.FxEvents: what the Lua reports in check mode
 int LuaSilo(lua_State* L);           // Spring.KT1.Fx.Silo

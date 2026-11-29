@@ -15,7 +15,7 @@
 namespace KT1::FxDraw {
 namespace {
 
-constexpr int GRADE_KEYS = 3;      // PARITY: a pool's grade is edge, middle and hot
+constexpr int GRADE_KEYS = 3;      // DESIGN: a pool's grade is edge, middle and hot
 
 const char* LookShader(ParticleLook look) {
 	switch (look) {
