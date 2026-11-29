@@ -102,11 +102,11 @@ const std::string* Param(const spring::unordered_map<std::string, std::string>& 
 // the synced Lua functions the rules that are still Lua give the damage system (GG.CmbProjectiles, GG.Fx)
 struct LuaHooks {
 	lua_State* L = nullptr;
-	int flightAim = LUA_NOREF, flightWeave = LUA_NOREF, hitEffect = LUA_NOREF;
+	int flightAim = LUA_NOREF, flightWeave = LUA_NOREF, hitEffect = LUA_NOREF, dotTick = LUA_NOREF;
 
 	void Clear() {
 		if (L != nullptr) {
-			for (int* r : {&flightAim, &flightWeave, &hitEffect}) {
+			for (int* r : {&flightAim, &flightWeave, &hitEffect, &dotTick}) {
 				if (*r != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, *r);
 				*r = LUA_NOREF;
 			}
@@ -208,7 +208,16 @@ public:
 		u->UnBlock();
 		u->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
 	}
-	void Show(const DotTick& tick) override { DisplayEvents::Send(tick); }
+	// the event, and the glue's dotTick hook: SendToUnsynced("dot_tick", unit or -1, x, y, z, radius) for gfx_unit_fx, as the
+	// gadgets sent it, until UnitFx draws the event (its OnDotTick is a stub; S21 flip review 2026-11-29)
+	void Show(const DotTick& tick) override {
+		DisplayEvents::Send(tick);
+		if (!Check::MayWrite() || !hooks.Push(hooks.dotTick)) return;
+		lua_pushnumber(hooks.L, tick.unit);
+		lua_pushnumber(hooks.L, tick.pos[0]); lua_pushnumber(hooks.L, tick.pos[1]); lua_pushnumber(hooks.L, tick.pos[2]);
+		lua_pushnumber(hooks.L, tick.radius);
+		hooks.Call(5, "dotTick");   // KT1 lint: allow number-label the Lua arguments pushed
+	}
 	void HitEffect(int32_t weaponDef, const float (&pos)[3]) override {
 		if (!Check::MayWrite() || !hooks.Push(hooks.hitEffect)) return;
 		lua_pushnumber(hooks.L, weaponDef);
@@ -522,7 +531,7 @@ private:
 		if (h.L == L) h.Clear();                                                      // the same state: free its refs
 		else h = LuaHooks{};                                                          // a reloaded state: the old one is gone
 		h.L = L;
-		const std::pair<const char*, int*> keys[] = {{"flightAim", &h.flightAim}, {"flightWeave", &h.flightWeave}, {"hitEffect", &h.hitEffect}};
+		const std::pair<const char*, int*> keys[] = {{"flightAim", &h.flightAim}, {"flightWeave", &h.flightWeave}, {"hitEffect", &h.hitEffect}, {"dotTick", &h.dotTick}};
 		for (const auto& [key, ref] : keys) {
 			lua_getfield(L, 1, key);
 			if (lua_isfunction(L, -1)) *ref = luaL_ref(L, LUA_REGISTRYINDEX);
