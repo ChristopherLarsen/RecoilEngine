@@ -79,13 +79,13 @@ public:
 
 	void Draw(const DrawContext& ctx) override {
 		waiting = nullptr;
+		SetRefresh();   // from the first draw, shown or not (icon_minimap sets it when it loads)
 		const IL::HudOptions& options = Icons::Options();
 		const bool wanted = Icons::Running() && shownByLua && !options.hidden && !options.minimapHidden;
 		if (!wanted || ctx.miniMapW <= 0 || ctx.miniMapH <= 0 || !InitGL()) {
 			EngineIcons(true);
 			return;
 		}
-		SetRefresh();
 		view = {float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, static_cast<float>(ctx.miniMapW),
 		        static_cast<float>(ctx.miniMapH)};
 		waiting = &ctx.view;
@@ -162,7 +162,12 @@ private:
 		int rate = Icons::Config().minimap.refresh_hz;
 		const auto& options = CGameSetup::GetModOptions();
 		const auto it = options.find("mm_rate");
-		if (it != options.end()) rate = static_cast<int>(std::atof(it->second.c_str()));
+		if (it != options.end()) {
+			const char* text = it->second.c_str();
+			char* end = nullptr;
+			const double value = std::strtod(text, &end);
+			if (end != text && *end == '\0') rate = static_cast<int>(value);   // not a number: the config's (icon_minimap)
+		}
 		if (rate <= 0) return;
 		rateWas = configHandler->GetIntSafe(REFRESH, 0);
 		configHandler->Set(REFRESH, rate, true);
