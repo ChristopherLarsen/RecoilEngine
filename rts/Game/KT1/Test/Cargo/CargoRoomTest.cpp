@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Core/Cargo/CargoRoom, engine-free: spc_cargo.lua's SelectLoad and Full (REQ ORD-009 v2 R1-R3, ORD-011 v3 R1, R2), with the
-// roster's room model (G0-PFD [cargo]) and the SF-ORD-11 transport (4 small, 2 medium, 1 large).
+// roster's room model (the data file's cargo table) and the SF-ORD-11 transport (4 small, 2 medium, 1 large).
 
 #include "../KT1Test.h"
 
