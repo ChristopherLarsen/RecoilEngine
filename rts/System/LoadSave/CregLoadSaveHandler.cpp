@@ -53,6 +53,7 @@
 #include "System/creg/Serializer.h"
 #include "System/GlobalRNG.h"
 #include "System/LoadSave/SupComSaveState.h"
+#include "Lua/SupComTargeting.h"
 #include "Lua/SupComIntFacts.h"   // supcom: intel state in save games
 #include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -325,6 +326,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 			const int intelStart = oss.tellp();
 			SupComIntIndex::SaveState(oss);
 			SupComIntFacts::SaveState(oss);
+			SupComTargeting::SaveState(oss);   // the targeting step: set up once by cmb_targeting or KT1 Targeting (H06)
 			PrintSize("Intel", ((int)oss.tellp()) - intelStart);
 			}
 
@@ -454,6 +456,7 @@ void CCregLoadSaveHandler::LoadGame()
 		// supcom: the intel index and the intel facts pass, as saved (see SaveGame)
 		SupComIntIndex::LoadState(iss);
 		SupComIntFacts::LoadState(iss);
+		SupComTargeting::LoadState(iss);   // the targeting step, as saved
 
 		// supcom: the LOS maps are not saved (CLosHandler: the LOS types repopulate from the units), and they would
 		// repopulate only in the first frame's LOS update, after that frame's synced Lua has run, so Lua saw no line of
