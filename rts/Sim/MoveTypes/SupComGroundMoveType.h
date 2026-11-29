@@ -145,7 +145,11 @@ private:
 public:
 	/// one-line hook in CUnitHandler::Update after UpdateUnitMoveTypes (MOV-020 R1 coast polls)
 	static void FlushCoastPolls();
+	/// SupComRouteFollow: the route searches and order ends asked for in the move update, made serially (FlushCoastPolls)
+	static void FlushRouteOps();
 private:
+	void RouteDefer(int op, const char* why = nullptr);
+	static std::vector<int> routeOps;
 	static std::vector<int> coastPolls;
 	static std::vector<int> arrivePolls; // MOV-020-A: arrivals found after the move, reported after the loop
 	/// the waypoint, or the nearest point where the footprint fits; round a corner, a point to go to first
@@ -296,6 +300,8 @@ private:
 	bool headingFree = false;    ///< hover unit following its route without turning (MOV-005 R7, set from Lua)
 
 	// SupComRouteFollow state (saved)
+	int rfDeferred = 0;          ///< a route op asked for in the move update, made serially: 1 replacement search, 2 fresh search, 3 order end (not saved: frame-local)
+	const char* rfDeferWhy = nullptr;
 	std::vector<float3> rfPts;   ///< the route being followed (start to end)
 	std::vector<int> rfScript;   ///< test hook: scripted search results (not saved: tests only)
 	float3 rfAim;                ///< the aim point

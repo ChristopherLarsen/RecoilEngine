@@ -37,10 +37,12 @@
 #include "Sim/Path/IPathManager.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/StringUtil.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Threading/SpringThreading.h"
 
 #include <algorithm>
 #include <limits>
@@ -480,6 +482,9 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 		return;
 	}
 
+	if (rfDeferred != 0)
+		return;
+
 	const int frame = gs->frameNum;
 	const float3 pos = owner->pos;
 
@@ -491,9 +496,8 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 		rfRecheckFrame = frame + RecheckFrames() - (owner->id % RecheckFrames());
 		if (rfScriptPos < int(rfScript.size())) {
 			// test hook: the order's first search is the script's (an empty one ends the order before the unit moves: R7, PTH-002 R10)
-			RouteRequest(true);
-			if (progressState != Active)
-				return;
+			RouteDefer(2);
+			return;
 		} else {
 			// StartMoving made the first search (an empty one failed the order there)
 			if (pathID != 0)
@@ -504,10 +508,10 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 
 	if (pathID == 0) {
 		// no route held while moving (an engine path lost): a fresh search, as at the start of a round
-		if (rfWaitUntil < 0)
-			RouteRequest(true);
-		if (progressState != Active)
+		if (rfWaitUntil < 0) {
+			RouteDefer(2);
 			return;
+		}
 	}
 
 	// the engine switched to another path of its own (it re-plans a route under a new id only on terrain changes)
@@ -525,7 +529,7 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 		if (frame < rfWaitUntil)
 			return;
 		rfWaitUntil = -1;
-		RouteRequest(false);
+		RouteDefer(1);
 		return;
 	}
 
@@ -534,7 +538,7 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 	// PTH-003 R1 (R7 of PTH-007): a route that ends outside the goal area is followed to its end, and the order ends there
 	if (n > 0 && rfAimIdx == n - 1 && !rfPts[n - 1].same(goalPos) &&
 	    pos.SqDistance2D(rfPts[n - 1]) <= Square(std::max(goalRadius + extraRadius, float(SQUARE_SIZE)))) {
-		RouteEnd("end of a route outside the goal area");
+		RouteDefer(3, "end of a route outside the goal area");
 		return;
 	}
 
@@ -562,7 +566,7 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 
 	// R4, PTH-002 R10: stuck beyond stuck_time with no point to steer at: the order ends, with no new search
 	if (stuck) {
-		RouteEnd("stuck, no aim point");
+		RouteDefer(3, "stuck, no aim point");
 		return;
 	}
 
@@ -575,5 +579,47 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 		return;
 	}
 
-	RouteRequest(false);
+	RouteDefer(1);
+}
+
+// pathing fix 4 crash (train 21, frame 331): RouteFollowUpdate runs in the move update, on the thread-pool workers, where a path
+// request (HAPFS RequestPath), a path delete or an order end (Fail, the command AI's next order) is not safe. It asks for them here;
+// FlushRouteOps makes them after the move loop, in ascending unit id, the same on every client and with any number of threads.
+std::vector<int> CSupComGroundMoveType::routeOps;
+static spring::mutex routeOpsMutex;
+
+void CSupComGroundMoveType::RouteDefer(int op, const char* why)
+{
+	rfDeferred = op;
+	rfDeferWhy = why;
+	std::lock_guard<spring::mutex> lock(routeOpsMutex);
+	routeOps.push_back(owner->id);
+}
+
+void CSupComGroundMoveType::FlushRouteOps()
+{
+	if (routeOps.empty())
+		return;
+	std::vector<int> ids;
+	ids.swap(routeOps);
+	std::sort(ids.begin(), ids.end());
+
+	for (const int id: ids) {
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr)
+			continue;
+		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
+		if (mt == nullptr)
+			continue;
+		const int op = mt->rfDeferred;
+		const char* why = mt->rfDeferWhy;
+		mt->rfDeferred = 0;
+		mt->rfDeferWhy = nullptr;
+		if (op == 0 || mt->progressState != Active || !mt->rfActive)
+			continue;
+		if (op == 3)
+			mt->RouteEnd(why);
+		else
+			mt->RouteRequest(op == 2);
+	}
 }

@@ -728,6 +728,7 @@ std::vector<int> CSupComGroundMoveType::arrivePolls;
 
 void CSupComGroundMoveType::FlushCoastPolls()
 {
+	FlushRouteOps(); // SupComRouteFollow: searches and order ends asked for in the move update
 	// one-line hook in CUnitHandler::Update after the move-type loop: the command AI polls of units coasting between
 	// queued points (MOV-020 R1), outside the loop, in the order they were asked for
 	if (!arrivePolls.empty()) {
