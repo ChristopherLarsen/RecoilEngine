@@ -49,6 +49,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 
 namespace KT1 {
 namespace {
@@ -162,11 +163,24 @@ public:
 	// Without Lua driving (an older game), the rule ticks here with its own count. With Run (pm framework 2026-11-27), the ticks run
 	// where the Lua Loop threads would wake (the unit script framework's GameFrame) with the Lua's own tick length and unit count.
 	void GameFrame(int frame) override {
+		if (frame > 0 && frame % (GAME_SPEED * 10) == 0) Report(frame);   // DESIGN: one count line every 10 s of game time (proof subject)
 		if (luaDriven || ids.empty()) return;
 		const int n = (int)unitHandler.GetActiveUnits().size();
 		tickMs = (n <= fullUnits) ? 100 : std::min(maxMs, (int)math::floor(100.0f * n / fullUnits));   // DESIGN: the 100 ms tick (gamedata/kt1/unitanim.lua full_units, pm_tick.lua)
 		unitCount = n;
 		TickDue(frame);
+	}
+	// [KT1] UnitAnim count line: what the rule animates now and the ticks it has run, by the classes the steps add (log only)
+	void Report(int frame) const {
+		int n = 0, hover = 0, wake = 0, air = 0, gear = 0, tilt = 0;
+		for (const int id : ids) {
+			const Unit& U = units[id];
+			if (U.owner == nullptr) continue;
+			++n;
+			hover += U.loco == L_HOVER; wake += U.loco == L_WAKE; air += U.air; gear += U.gear; tilt += U.tilt;
+		}
+		LOG("[KT1] UnitAnim count f=%d units=%d ticks=%lld hover=%d wake=%d air=%d gear=%d tilt=%d", frame, n, (long long)ticks,
+		    hover, wake, air, gear, tilt);
 	}
 	void TickDue(int frame) {
 		for (size_t i = 0; i < ids.size(); ) {
@@ -208,6 +222,7 @@ private:
 	// ---- the tick (anim.lua Loop body) ----------------------------------------------------------------------------------------
 	void Tick(Unit& U, CUnit* u, int f) {
 		CUnitScript* S = u->script;
+		++ticks;
 		U.sleeping = false;   // anim.lua Loop: every pass starts awake; only this pass's idle test sleeps it again
 		Sense(U, u, f);
 		Loco(U, S);
@@ -714,6 +729,7 @@ private:
 	float rollEps = 0.05f, spinRate = 0.6f;   // DESIGN: fallbacks of gamedata/kt1/unitanim.lua
 	int tickMs = 100, unitCount = 0;   // DESIGN: the 100 ms tick (pm_tick.lua)
 	std::vector<Unit> units;      // per unit id
+	int64_t ticks = 0;            // ticks run this game (the count line)
 	std::vector<int> ids;         // registered ids, ascending
 	std::vector<float> events;   // unitID (negated: rotor downwash, else dust), x, ground height, z
 };
