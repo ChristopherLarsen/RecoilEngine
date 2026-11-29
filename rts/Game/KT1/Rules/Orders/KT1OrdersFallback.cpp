@@ -192,6 +192,8 @@ void SetMoveGoal(int unit, float x, float y, float z, float radius) {
 	u->moveType->StartMoving(float3(x, y, z), radius, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write called from CommandFallback, which has no SimContext; Check::MayWrite guards it above
 }
 
+void QueueValuesChanged() { waypoint = CO::MakeWaypointParams(Config()); }
+
 // called from Orders' LoadConfig (game setup)
 void RegisterQueueHandling() {
 	waypoint = CO::MakeWaypointParams(Config());
@@ -201,6 +203,7 @@ void RegisterQueueHandling() {
 	if (client == nullptr) client = new CmdDoneClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);
+	AddUnloadClient();
 }
 
 } // namespace Internal

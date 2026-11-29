@@ -5,6 +5,7 @@
 
 #include "AMoveRuntime.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
 
 namespace KT1::AMove {
 
@@ -13,6 +14,11 @@ namespace CA = Core::AMove;
 const CA::State* State() {
 	const Runtime* r = Live();
 	return r ? &r->state : nullptr;
+}
+
+void ConfigChanged() {
+	if (Runtime* r = Live(); r != nullptr)
+		r->params = CA::MakeParams(Orders::Internal::Config(), r->config, Orders::Internal::Defs());
 }
 
 void Start(const SimContext& context, int unit, std::uint32_t tag, float x, float y, float z) {

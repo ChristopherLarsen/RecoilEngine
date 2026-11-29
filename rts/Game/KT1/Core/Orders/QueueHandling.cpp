@@ -340,6 +340,11 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 	if (ReturnNeeded(f.x, f.z, f.markerX, f.markerZ, p)) out.push_back({K::MoveBack, NO_UNIT, 0, false});
 }
 
+// Lua: local fr = ferries[t]; if not (fr and fr.trip) then return end; for _, x in ipairs(fr.trip) do if x == c then STOP
+bool StopOnSetDown(const FerryRoute& route, UnitId cargo) {
+	return route.active && std::find(route.trip.begin(), route.trip.end(), cargo) != route.trip.end();
+}
+
 // ---- self-destruct (ORD-010 v6 R4) -----------------------------------------------------------------------------------
 
 // Lua: Spring.GetGameFrame() + math.floor(OV.ord.selfdestruct_delay * FPS + 0.5)

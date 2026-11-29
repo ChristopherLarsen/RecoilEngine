@@ -51,6 +51,15 @@ void ResetShared();
 // What the running data set holds and the JSON cannot, handed over by synced Lua at load (system OrderRules): a def's
 // accepted-order words (rebuilds Defs()). false: no such def.
 bool HandAccepts(int unitDefId, std::string_view words);
+// the running data set's self-destruct delay (a fixture changes it), seconds, over the config's
+// The running data set's values the on mode runs on, over the config's: the waypoint step, AMove and the self-destruct
+// rows read them too (Spring.KT1.Orders.Native).
+struct HandedValues {
+	float guardCheckS, patrolCheckS, fightCheckS, repairThreshold, arrivalMu, selfDestructS;
+	bool stepAll;   // mod option ord_step_all
+};
+void HandValues(const HandedValues& values);
+void QueueValuesChanged();   // the waypoint step reads the config again
 // A def's waypoint advance radius (ord_orders.lua wpAdv, MOV-020), elmos, over the config's waypoint.units (rebuilds
 // Defs()). false: no such def.
 bool HandWaypointAdvance(int unitDefId, float elmos);
@@ -77,6 +86,7 @@ void RegisterQueueHandling();
 // reclaims, RunSelfDestructs, move tracking, RunFerries
 void RunSelfDestructs(const SimContext& c);
 void RunFerries(const SimContext& c);
+void AddUnloadClient();   // the ferry's stop at set-down (UnitUnloaded)
 
 // ord_refuse.lua: rules params cmb_refused and cmb_refused_frame (the HUD shows the refusal once)
 void Refuse(int unit, const char* reason, int frame);

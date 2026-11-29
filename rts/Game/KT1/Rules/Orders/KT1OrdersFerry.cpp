@@ -15,6 +15,7 @@
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Sim/Misc/QuadField.h"
@@ -22,6 +23,8 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/EventClient.h"
+#include "System/EventHandler.h"
 
 namespace KT1::Orders::Internal {
 
@@ -159,6 +162,37 @@ void RunFerries(const SimContext& c) {
 		if (unitHandler.GetUnit(t) == nullptr || slot == Core::DenseIndex::NONE || !s->ferry[slot].active) { EndFerry(t); continue; }
 		Ferry(*s, t, s->ferry[slot], c.frame, p);
 	}
+}
+
+namespace {
+
+constexpr int UNLOAD_CLIENT_ORDER = 19992;   // DESIGN: beside Orders' UnitCmdDone client (19990)
+constexpr const char* SYSTEM = "Orders";
+
+// Lua gadget:UnitUnloaded: a trip unit is stopped as it is set down (on mode; check writes nothing)
+class UnloadClient final : public CEventClient {
+public:
+	UnloadClient() : CEventClient("[KT1OrdersFerry]", UNLOAD_CLIENT_ORDER, true) {}
+	bool WantsEvent(const std::string& name) override { return name == "UnitUnloaded"; }
+	int GetReadAllyTeam() const override { return AllAccessTeam; }
+	void UnitUnloaded(const CUnit* u, const CUnit* t) override {
+		CO::State* s = State();
+		if (s == nullptr || u == nullptr || t == nullptr || Check::InCheck(SYSTEM)) return;
+		const auto slot = s->SlotOf(t->id);
+		if (slot != Core::DenseIndex::NONE && CO::StopOnSetDown(s->ferry[slot], u->id)) Give(u->id, CMD_STOP, {}, 0);
+	}
+};
+
+// Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
+UnloadClient* unloadClient = nullptr;
+
+} // namespace
+
+// called from RegisterQueueHandling (game setup)
+void AddUnloadClient() {
+	if (unloadClient == nullptr) unloadClient = new UnloadClient();
+	else eventHandler.RemoveClient(unloadClient);
+	eventHandler.AddClient(unloadClient);
 }
 
 } // namespace KT1::Orders::Internal

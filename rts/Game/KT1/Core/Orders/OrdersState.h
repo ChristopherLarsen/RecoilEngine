@@ -114,6 +114,7 @@ struct ReachStall {                  // a builder's repair or reclaim target out
 };
 
 struct ReachWalk {                   // the move steps of a walk to a spot, by tag
+	bool active = false;             // reachTag[u] ~= nil (a walk with no steps kept is still one)
 	int32_t count = 0;
 	std::array<uint32_t, WALK_ORDERS> tags{};
 	bool Has(uint32_t tag) const;

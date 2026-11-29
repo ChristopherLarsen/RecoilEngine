@@ -135,6 +135,10 @@ struct TurnWork {
 
 // ORDB's safety net: on its steps, every unit of `busy` (those with a queue, in the order the walk reads them) joins
 void ApplySafetyNet(State& state, const TurnParams& params, Step now, std::span<const UnitId> busy);
+// a unit's turn as planned from its facts, nothing written and no check scheduled
+TurnWork PlanTurn(const State& state, const TurnParams& params, Step now, const TurnUnit& unit);
+// the guard, fight and patrol branches of the turn: the work's guard, strip and patrol check, and the unit's next check
+void ScheduleTurn(TurnWork& work, const TurnUnit& unit, const TurnParams& params, Step now, Step& next);
 // one unit's turn: tracks the unit, writes its nextCheck and frontClass, records it in turnThisStep
 TurnWork VisitUnit(State& state, const TurnParams& params, Step now, const TurnUnit& unit);
 // after the caller's work: an empty queue takes the unit out (the slot at `cursor` then holds the last unit) and clears

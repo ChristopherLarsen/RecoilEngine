@@ -1,0 +1,529 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Orders core: see TurnRun.h. Statement order is ord_orders.lua's: the order of the orders given reaches the sim.
+
+#include "TurnRun.h"
+
+#include <algorithm>
+
+#include "OrdersConfig.h"
+#include "QueueRules.h"
+#include "TurnActions.h"
+#include "Game/KT1/Core/Common/DetMath.h"
+
+namespace KT1::Core::Orders {
+
+namespace {
+
+constexpr int32_t FRONT = 1;         // DESIGN: entries read to see the front order
+constexpr uint8_t POINT = 3;         // DESIGN: a move's parameters, x y z
+
+DenseIndex::Slot SlotOf(const Actor& a, UnitId unit) { return a.state.SlotOf(unit); }
+
+OwnStep OwnOf(const Actor& a, UnitId unit) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	return slot == DenseIndex::NONE ? OwnStep{} : a.state.own[slot];
+}
+
+bool IsOwnEntry(const OwnStep& own, const OrderView& entry) {
+	return own.kind != OwnKind::None && own.tag == entry.tag;
+}
+
+// the front order now; false: an empty queue
+bool Front(Actor& a, UnitId unit, OrderView& out) {
+	a.port.Queue(unit, FRONT, a.scratch.queue2);
+	if (a.scratch.queue2.empty())
+		return false;
+	out = a.scratch.queue2.front();
+	return true;
+}
+
+void RemoveOne(Actor& a, UnitId unit, uint32_t tag) {
+	a.port.Remove(unit, std::span<const uint32_t>(&tag, 1));
+}
+
+// ord_orders.lua Insert: the step becomes the unit's own when it took the front
+void InsertOwn(Actor& a, UnitId unit, CommandKind kind, std::span<const float> params, OwnKind own, int32_t target) {
+	StepOrderSpec spec;
+	spec.kind = kind;
+	spec.numParams = static_cast<uint8_t>(std::min<size_t>(params.size(), POINT));
+	std::copy_n(params.begin(), spec.numParams, spec.params);
+	uint32_t tag = 0;
+	if (!a.port.Insert(unit, spec, tag))
+		return;
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (slot != DenseIndex::NONE)
+		a.state.own[slot] = {tag, own, target};
+}
+
+void InsertOnUnit(Actor& a, UnitId unit, CommandKind kind, int32_t param, OwnKind own, int32_t target) {
+	const float p = static_cast<float>(param);
+	InsertOwn(a, unit, kind, std::span<const float>(&p, 1), own, target);
+}
+
+void SetShield(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId guarded) {
+	a.state.guardShield[slot] = guarded;
+	if (guarded == NO_UNIT)
+		a.state.shieldUnits.Erase(unit);
+	else
+		a.state.shieldUnits.Insert(unit);
+}
+
+float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.x, a.z - b.z); }
+
+// the nearest enemy the unit's army sees within `reach`; ties: unit id
+UnitId NearestSeenEnemy(Actor& a, const UnitView& me, float reach) {
+	Nearest best;
+	a.port.InCylinder(me.x, me.z, reach, a.scratch.near);
+	for (const UnitId e: a.scratch.near) {
+		UnitView v;
+		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || !a.port.Seen(me.ally, e))
+			continue;
+		best.OfferByLowestId(e, Gap(me, v));
+	}
+	return best.id;
+}
+
+// R2: an enemy near the guarded unit, the first of the nearest in the engine's order
+UnitId EnemyNearGuarded(Actor& a, const UnitView& me, const UnitView& guarded) {
+	Nearest best;
+	a.port.InCylinder(guarded.x, guarded.z, a.params.guard.half, a.scratch.near);
+	for (const UnitId e: a.scratch.near) {
+		UnitView v;
+		if (!a.port.Unit(e, v) || v.ally == me.ally || !a.port.Seen(me.ally, e))
+			continue;
+		best.OfferFirst(e, Gap(guarded, v));
+	}
+	return best.id;
+}
+
+// R5: follow the guarded unit, or keep to the group guard's ring place
+void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	OrderView front;
+	const bool hasFront = Front(a, unit, front);
+	UnitView g, me;
+	if (!a.port.Unit(guarded, g) || !a.port.Unit(unit, me))
+		return;
+	FollowFacts f;
+	f.gx = g.x;
+	f.gy = g.y;
+	f.gz = g.z;
+	f.vx = g.vx;
+	f.vz = g.vz;
+	f.ux = me.x;
+	f.uz = me.z;
+	f.repairs = def.Has(DefFlag::Repairs);
+	if (hasFront && front.kind == CommandKind::Move && front.numParams >= POINT) {
+		f.frontIsMove = true;
+		f.frontX = front.params[0];
+		f.frontZ = front.params[2];
+	}
+	RingView ring;
+	if (a.port.Ring(unit, ring) && ring.guarded == guarded) {
+		f.hasRing = true;
+		f.ringDx = ring.dx;
+		f.ringDz = ring.dz;
+		f.ringSettled = ring.settled;
+	}
+	const FollowPlan plan = PlanFollow(f, a.params.guard);
+	if (f.hasRing)
+		a.port.SetRingSettled(unit, plan.ringSettled);
+	if (!plan.move)
+		return;
+	if (plan.removeOwnFront && hasFront && IsOwnEntry(a.state.own[slot], front)) {
+		RemoveOne(a, unit, front.tag);
+		a.state.own[slot] = OwnStep{};
+	}
+	const float point[3] = {plan.x, plan.y, plan.z};
+	InsertOwn(a, unit, CommandKind::Move, point, OwnKind::Follow, guarded);
+}
+
+// ---- the guard's chain (GG.Ord.GuardTask) ---------------------------------------------------------------------------
+
+// the order that is the work of `unit` as a lead; false: none
+bool LeadWork(Actor& a, UnitId unit, OrderView& out) {
+	a.port.Queue(unit, GUARD_READ, a.scratch.queue);
+	if (a.scratch.queue.empty())
+		return false;
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	static const ReachWalk noWalk;
+	static const std::vector<GivenWork> noGiven;
+	const bool known = slot != DenseIndex::NONE;
+	const int32_t at = LeadWorkIndex(a.scratch.queue, known ? a.state.walk[slot] : noWalk,
+	                                 known ? a.state.given[slot] : noGiven, OwnOf(a, unit));
+	if (at < 0)
+		return false;
+	out = a.scratch.queue[at];
+	return true;
+}
+
+WorkFacts FactsOfWork(Actor& a, UnitId lead, const OrderView& work) {
+	WorkFacts f;
+	UnitView v;
+	if (work.kind == CommandKind::Repair && work.numParams == 1) {
+		f.targetValid = a.port.Unit(static_cast<UnitId>(work.params[0]), v);
+		if (f.targetValid)
+			f.targetBuild = v.build;
+		return f;
+	}
+	f.building = a.port.Building(lead);
+	if (f.building != NO_UNIT && a.port.Unit(f.building, v))
+		f.buildingBuild = v.build;
+	return f;
+}
+
+// ---- reach ----------------------------------------------------------------------------------------------------------
+
+struct Target {
+	int32_t id = NO_UNIT;            // a unit id, or a feature id
+	float x = 0, z = 0;
+	float radius = 0;
+	bool feature = false;
+};
+
+// WorkTarget: the target of a one-target repair or reclaim order; false: gone
+bool WorkTarget(Actor& a, CommandKind kind, float param, Target& out) {
+	const int32_t p = static_cast<int32_t>(param);
+	out.feature = kind == CommandKind::Reclaim && p >= a.params.maxUnits;
+	out.id = out.feature ? p - a.params.maxUnits : p;
+	if (out.feature) {
+		if (!a.port.Feature(out.id, out.x, out.z, out.radius))
+			return false;
+		if (out.radius < 0)
+			out.radius = a.params.reach.featureRadius;
+		return true;
+	}
+	UnitView v;
+	if (!a.port.Unit(out.id, v))
+		return false;
+	out.x = v.x;
+	out.z = v.z;
+	out.radius = v.radius >= 0 ? v.radius : a.params.reach.unitRadius;
+	return true;
+}
+
+bool SpotFree(Actor& a, int32_t defId, UnitId unit, const Target& t, float sx, float sz) {
+	if (!a.port.CanStand(defId, sx, a.port.GroundHeight(sx, sz), sz))
+		return false;
+	a.port.InCylinder(sx, sz, a.params.reach.clear, a.scratch.near2);
+	// the Lua compares unit ids with the target's id, a wreck's included
+	return std::all_of(a.scratch.near2.begin(), a.scratch.near2.end(),
+	                   [&](UnitId v) { return v == unit || v == t.id; });
+}
+
+// the nearest free, untried spot round the target
+bool FindSpot(Actor& a, const ReachStall& stall, int32_t defId, UnitId unit, const UnitView& me, const Target& t,
+              float reach, float& bx, float& bz) {
+	const ReachParams& p = a.params.reach;
+	const float r = SpotRadius(t.radius, reach, p);
+	bool found = false;
+	float best = 0;
+	for (int32_t i = 0; i < p.spots; ++i) {
+		float sx = 0, sz = 0;
+		SpotPoint(i, t.x, t.z, r, p, sx, sz);
+		bool free = SpotFree(a, defId, unit, t, sx, sz);
+		if (SpotTried(stall, sx, sz, p))
+			free = false;
+		const float dd = (sx - me.x) * (sx - me.x) + (sz - me.z) * (sz - me.z);
+		if (free && (!found || dd < best)) {
+			found = true;
+			best = dd;
+			bx = sx;
+			bz = sz;
+		}
+	}
+	return found;
+}
+
+// the way round to the spot, put in front of the work, and the tags of its steps
+void StartWalk(Actor& a, UnitId unit, DenseIndex::Slot slot, const Walk& walk) {
+	for (int32_t i = walk.count - 1; i >= 0; --i) {
+		StepOrderSpec spec;
+		spec.kind = CommandKind::Move;
+		spec.numParams = POINT;
+		spec.params[0] = walk.points[i][0];
+		spec.params[1] = a.port.GroundHeight(walk.points[i][0], walk.points[i][1]);
+		spec.params[2] = walk.points[i][1];
+		uint32_t tag = 0;
+		a.port.Insert(unit, spec, tag);
+	}
+	a.port.Queue(unit, walk.count, a.scratch.queue);
+	ReachWalk w;
+	w.active = true;
+	for (const OrderView& c: a.scratch.queue) {
+		if (c.kind == CommandKind::Move && w.count < static_cast<int32_t>(WALK_ORDERS))
+			w.tags[w.count++] = c.tag;
+	}
+	a.state.walk[slot] = w;
+}
+
+void Strip(Actor& a, const TurnUnit& unit, int32_t below) {
+	a.scratch.strips.clear();
+	StripEntries(unit, below, a.scratch.strips);
+	const DenseIndex::Slot slot = SlotOf(a, unit.unit);
+	for (const TurnStrip& s: a.scratch.strips) {
+		RemoveOne(a, unit.unit, s.tag);
+		if (slot != DenseIndex::NONE)
+			a.state.stripped[slot] = a.now;
+	}
+}
+
+void ReachWork(Actor& a, const TurnUnit& unit, ReachAction action) {
+	const DenseIndex::Slot slot = SlotOf(a, unit.unit);
+	if (action == ReachAction::CheckWalk)
+		CheckWalk(a, unit.unit);
+	else if (action == ReachAction::CheckReach)
+		CheckReach(a, unit.unit, unit.queue[0].kind, unit.queue[0].params[0]);
+	else if (action == ReachAction::ForgetStall && slot != DenseIndex::NONE)
+		a.state.stall[slot] = ReachStall{};
+}
+
+} // namespace
+
+ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig& trig) {
+	ActParams p;
+	p.guard = MakeGuardParams(config);
+	p.reach = MakeReachParams(config);
+	p.reach.trig = trig;
+	p.repairThreshold = config.patrol.repair_threshold;
+	p.repairEpsilon = config.patrol.repair_epsilon;
+	p.maxUnits = maxUnits;
+	return p;
+}
+
+void CheckPatrol(Actor& a, UnitId unit) {
+	OrderView front;
+	if (Front(a, unit, front) && IsOwnEntry(OwnOf(a, unit), front))
+		return;
+	const DefFacts* def = a.state.DefOf(unit);
+	UnitView me;
+	if (def == nullptr || !a.port.Unit(unit, me))
+		return;
+	if (def->Armed() && !me.holdsFire) {
+		const UnitId e = NearestSeenEnemy(a, me, def->reach);
+		if (e != NO_UNIT) {
+			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
+			return;
+		}
+	}
+	if (!def->Has(DefFlag::Repairs))
+		return;
+	Nearest best;
+	a.port.InCylinder(me.x, me.z, def->vision, a.scratch.near);
+	for (const UnitId v: a.scratch.near) {
+		UnitView o;
+		if (v == unit || !a.port.Unit(v, o) || o.ally != me.ally || o.beingBuilt)
+			continue;
+		if (NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon))
+			best.OfferFirst(v, Gap(me, o));
+	}
+	if (best.id != NO_UNIT)
+		InsertOnUnit(a, unit, CommandKind::Repair, best.id, OwnKind::Repair, best.id);
+}
+
+Task GuardTask(Actor& a, UnitId unit) {
+	Task none;
+	OrderView c;
+	if (!LeadWork(a, unit, c) || c.kind != CommandKind::Guard)
+		return none;
+	std::vector<UnitId>& seen = a.scratch.chain;
+	seen.assign(1, unit);
+	for (;;) {
+		const UnitId g = c.numParams > 0 ? static_cast<UnitId>(c.params[0]) : NO_UNIT;
+		UnitView v;
+		if (g == NO_UNIT || !a.port.Unit(g, v) || std::find(seen.begin(), seen.end(), g) != seen.end())
+			return none;
+		const DefFacts* def = a.state.Def(v.defId);
+		if (def != nullptr && def->Has(DefFlag::FactoryOrPlant))
+			return {WorkKind::Factory, g, false, g};
+		if (def == nullptr || !def->Has(DefFlag::Assists))
+			return none;
+		seen.push_back(g);
+		none.lead = g;
+		if (!LeadWork(a, g, c))
+			return none;
+		const OrderView work = c;
+		Task task = WorkOf(work, FactsOfWork(a, g, work), a.params.maxUnits);
+		if (task.kind != WorkKind::Guard) {
+			if (task.kind == WorkKind::None)
+				return none;
+			task.lead = g;
+			return task;
+		}
+	}
+}
+
+bool CheckAssist(Actor& a, UnitId unit, UnitId guarded) {
+	const DefFacts* def = a.state.DefOf(unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (def == nullptr || slot == DenseIndex::NONE || !def->Has(DefFlag::Assists))
+		return false;
+	std::vector<OrderView>& queue = a.scratch.guard;
+	a.port.Queue(unit, GUARD_READ, queue);
+	OwnStep& own = a.state.own[slot];
+	if (!queue.empty() && IsOwnEntry(own, queue[0]) && (own.kind == OwnKind::Attack || own.kind == OwnKind::Repair))
+		return false;   // R2, R4 first
+	const Task task = GuardTask(a, unit);
+	const AssistWant want = WantedAssist(task, unit, guarded, *def, a.params.maxUnits);
+	if (want.leaveAlone)
+		return false;
+	const AssistFound found = FindAssistStep(queue, a.state.walk[slot], a.state.given[slot], own);
+	if (found.step >= 0) {
+		const OrderView& have = queue[found.step];
+		if (want.wanted && have.kind == want.kind && have.numParams >= 1
+		    && have.params[0] == static_cast<float>(want.param)) {
+			if (!IsOwnEntry(own, have))
+				own = {have.tag, OwnKind::Assist, task.target};   // the engine's own push
+			return true;
+		}
+		const bool mine = IsOwnEntry(own, have);
+		RemoveOne(a, unit, have.tag);
+		if (mine)
+			own = OwnStep{};
+	}
+	ReachWalk& walk = a.state.walk[slot];
+	if (walk.active) {   // a walk for the old work
+		a.scratch.tags.assign(walk.tags.begin(), walk.tags.begin() + walk.count);
+		std::sort(a.scratch.tags.begin(), a.scratch.tags.end());
+		if (!a.scratch.tags.empty())
+			a.port.Remove(unit, a.scratch.tags);
+		walk = ReachWalk{};
+	}
+	if (!want.wanted)
+		return false;
+	if (own.kind == OwnKind::Follow) {
+		for (const OrderView& c: queue) {
+			if (c.tag == own.tag)
+				RemoveOne(a, unit, c.tag);
+		}
+		own = OwnStep{};
+	}
+	InsertOnUnit(a, unit, want.kind, want.param, OwnKind::Assist, task.target);
+	return a.state.own[slot].kind == OwnKind::Assist;
+}
+
+void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
+	const DefFacts* def = a.state.DefOf(unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (def == nullptr || slot == DenseIndex::NONE)
+		return;
+	OrderView front;
+	bool hasFront = Front(a, unit, front);
+	const bool frontOwn = hasFront && IsOwnEntry(a.state.own[slot], front);
+	UnitView g;
+	if (!a.port.Unit(guarded, g) || g.dead) {   // R6: the order ends, with the step put ahead of it
+		if (frontOwn)
+			RemoveOne(a, unit, front.tag);
+		RemoveOne(a, unit, orderTag);
+		return;
+	}
+	const OwnKind ownKind = a.state.own[slot].kind;
+	if (frontOwn && ownKind != OwnKind::Follow && ownKind != OwnKind::Assist)
+		return;
+	UnitView me;
+	if (!a.port.Unit(unit, me))
+		return;
+	if (def->Armed()) {   // R2
+		const UnitId e = EnemyNearGuarded(a, me, g);
+		if (e != NO_UNIT) {
+			if (frontOwn)
+				RemoveOne(a, unit, front.tag);
+			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
+			return;
+		}
+	}
+	if (def->Has(DefFlag::Repairs)) {   // R4
+		if (g.health < g.maxHealth && !g.beingBuilt) {
+			if (frontOwn)
+				RemoveOne(a, unit, front.tag);
+			InsertOnUnit(a, unit, CommandKind::Repair, guarded, OwnKind::Repair, guarded);
+			a.state.guardRepair[slot] = guarded;
+			SetShield(a, unit, slot, NO_UNIT);
+			return;
+		}
+		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
+		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);
+	}
+	if (!CheckAssist(a, unit, guarded))
+		Follow(a, unit, guarded, *def);
+}
+
+void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
+	const DefFacts* def = a.state.DefOf(unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (def == nullptr || slot == DenseIndex::NONE)
+		return;
+	ReachStall& stall = a.state.stall[slot];
+	Target t;
+	if (!WorkTarget(a, kind, target, t) || (!t.feature && a.port.Building(unit) == t.id)) {
+		stall = ReachStall{};
+		return;
+	}
+	UnitView me;
+	if (!a.port.Unit(unit, me))
+		return;
+	const float reach = def->buildReach + t.radius;
+	const float dist = DetMath::Dist2(me.x - t.x, me.z - t.z);
+	if (!NoteReach(stall, kind, target, dist, reach, a.now, a.params.reach))
+		return;
+	float sx = 0, sz = 0;
+	const bool found = FindSpot(a, stall, me.defId, unit, me, t, reach, sx, sz);
+	NoteSpotSearch(stall, dist, a.now);
+	if (!found)
+		return;
+	NoteSpot(stall, sx, sz);
+	const Walk walk = PlanWalk(me.x, me.z, t.x, t.z, sx, sz, dist, reach, a.params.reach);
+	StartWalk(a, unit, slot, walk);
+	BeginWalk(stall, walk.length, def->speed, a.now, a.params.reach);
+}
+
+void CheckWalk(Actor& a, UnitId unit) {
+	const DefFacts* def = a.state.DefOf(unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (def == nullptr || slot == DenseIndex::NONE)
+		return;
+	a.port.Queue(unit, WALK_READ, a.scratch.queue);
+	const OrderView* work = nullptr;
+	a.scratch.tags.clear();
+	for (const OrderView& c: a.scratch.queue) {
+		if (a.state.walk[slot].Has(c.tag))
+			a.scratch.tags.push_back(c.tag);
+		else if (work == nullptr)
+			work = &c;
+	}
+	const bool onWork = work != nullptr && (work->kind == CommandKind::Repair || work->kind == CommandKind::Reclaim)
+	                    && work->numParams == 1;
+	bool done = a.scratch.tags.empty() || !onWork;
+	if (!done) {
+		Target t;
+		UnitView me;
+		done = !WorkTarget(a, work->kind, work->params[0], t) || !a.port.Unit(unit, me)
+		       || WalkArrived(me.x, me.z, t.x, t.z, def->buildReach + t.radius, a.params.reach);
+	}
+	ReachStall& stall = a.state.stall[slot];
+	if (!done && !WalkExpired(stall, a.now))
+		return;
+	if (!a.scratch.tags.empty())
+		a.port.Remove(unit, a.scratch.tags);
+	a.state.walk[slot] = ReachWalk{};
+	EndWalk(stall, a.now);
+}
+
+void RunTurnWork(Actor& a, const TurnUnit& unit, const TurnWork& work) {
+	if (work.startAMove) {
+		const OrderView& order = unit.queue[0];
+		a.port.StartAMove(unit.unit, order.tag, order.params[0], order.params[1], order.params[2]);
+	}
+	ReachWork(a, unit, work.reach);
+	const UnitId guarded = static_cast<UnitId>(work.guarded);
+	if (work.guard == GuardAction::Check)
+		CheckGuard(a, unit.unit, guarded, work.orderTag);
+	else if (work.guard == GuardAction::Assist)
+		CheckAssist(a, unit.unit, guarded);
+	if (work.stripBelow > 0)
+		Strip(a, unit, work.stripBelow);
+	if (work.patrolCheck)
+		CheckPatrol(a, unit.unit);
+}
+
+} // namespace KT1::Core::Orders
