@@ -386,7 +386,7 @@ KT1_RATE_CASE("ORDQ-WP-DUE", "on mode: active due steps ascending, each cleared;
 		s.waypointUnits.Insert(u);
 	}
 	std::vector<DueWaypoint> due;
-	TakeDueWaypoints(s, [](UnitId u) { return u != 5; }, due);
+	GiveDueWaypoints(s, [](UnitId u) { return u != 5; }, [&due](const DueWaypoint& d) { due.push_back(d); });
 	KT1_CHECK_EQ(due.size(), size_t(2));
 	KT1_CHECK(due[0] == (DueWaypoint{2, 2, 1, 2}));
 	KT1_CHECK(due[1] == (DueWaypoint{9, 9, 1, 2}));
@@ -446,6 +446,33 @@ KT1_RATE_CASE("ORDQ-WP-DUE-GONE", "on mode: a due unit no longer in the state is
 	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
 	s.waypointUnits.Insert(8);   // never tracked
 	std::vector<DueWaypoint> due;
-	TakeDueWaypoints(s, [](UnitId) { return true; }, due);
+	GiveDueWaypoints(s, [](UnitId) { return true; }, [&due](const DueWaypoint& d) { due.push_back(d); });
 	KT1_CHECK(due.empty() && !s.waypointUnits.Contains(8));
+}
+
+KT1_RATE_CASE("ORDQ-WP-DUE-DURING", "on mode: a point set during the insert goes with the entry; one for a later unit is read at its visit") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	const auto set = [&s](UnitId u, float x) {
+		const auto slot = s.Track(u, 1);
+		WaypointDue d;
+		d.active = true;
+		d.x = x;
+		s.waypointDue[slot] = d;
+		s.waypointUnits.Insert(u);
+	};
+	set(3, 10);
+	set(8, 20);
+	std::vector<DueWaypoint> given;
+	GiveDueWaypoints(s, [](UnitId) { return true; }, [&](const DueWaypoint& d) {
+		given.push_back(d);
+		if (d.unit == 3) { set(3, 11); set(8, 21); set(5, 31); }
+	});
+	KT1_CHECK_EQ(given.size(), size_t(2));
+	KT1_CHECK(given[0] == (DueWaypoint{3, 10, 0, 0}));
+	KT1_CHECK(given[1] == (DueWaypoint{8, 21, 0, 0}));
+	KT1_CHECK(!s.waypointUnits.Contains(3) && !s.waypointDue[s.SlotOf(3)].active);
+	KT1_CHECK(!s.waypointUnits.Contains(8));
+	KT1_CHECK(s.waypointUnits.Contains(5) && s.waypointDue[s.SlotOf(5)].active);   // new during the pass: next call
 }
