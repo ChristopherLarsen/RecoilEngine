@@ -207,7 +207,8 @@ void CueSim::Drain() {   // KT1 hot
 void CueSim::Spend() {
 	if (!check) return;
 	Drain();
-	Cue::Admit(state);
+	// the gadget answers 1 for every cue it sent: a 0 here is a step where the engine's limit was already full
+	Check::Native(NAME, "spend", 0, 0, 0, Cue::Admit(state) ? 1.0f : 0.0f);
 }
 
 void CueSim::Fired(const Event& e) {   // KT1 hot
