@@ -18,6 +18,14 @@ struct Command;
 struct BuildInfo;
 class LuaMaterial;
 struct WeaponDef;
+namespace KT1::SimHookCalls { // KT1 hook: SimHooks (defined in Game/KT1/Host/SimHooks.cpp)
+	bool Explosion(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params);
+	void ProjectileCreated(const CProjectile* projectile);
+	void ProjectileDestroyed(const CProjectile* projectile);
+	void UnitDestroyed(const CUnit* unit, const CUnit* attacker, int weaponDefID);
+	void UnitDamaged(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer);
+	void UnitGiven(const CUnit* unit, int oldTeam, int newTeam);
+}
 
 class CEventHandler
 {
@@ -432,6 +440,7 @@ inline void CEventHandler::UnitCreated(const CUnit* unit, const CUnit* builder)
 
 inline void CEventHandler::UnitDestroyed(const CUnit* unit, const CUnit* attacker, int weaponDefID)
 {
+	KT1::SimHookCalls::UnitDestroyed(unit, attacker, weaponDefID); // KT1 hook: SimHooks
 	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitDestroyed, unit, attacker, weaponDefID)
 }
 
@@ -469,7 +478,12 @@ UNIT_CALLIN_NO_PARAM(UnitMoved)
 	}
 
 UNIT_CALLIN_INT_PARAMS(Taken)
-UNIT_CALLIN_INT_PARAMS(Given)
+
+inline void CEventHandler::UnitGiven(const CUnit* unit, int p1, int p2)
+{
+	KT1::SimHookCalls::UnitGiven(unit, p1, p2); // KT1 hook: SimHooks
+	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitGiven, unit, p1, p2)
+}
 
 
 #define UNIT_CALLIN_LOS_PARAM(name)                                        \
@@ -566,6 +580,7 @@ inline void CEventHandler::UnitDamaged(
 	int projectileID,
 	bool paralyzer)
 {
+	KT1::SimHookCalls::UnitDamaged(unit, attacker, damage, weaponDefID, projectileID, paralyzer); // KT1 hook: SimHooks
 	ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(UnitDamaged, unit, attacker, damage, weaponDefID, projectileID, paralyzer)
 }
 
@@ -685,6 +700,7 @@ inline void CEventHandler::FeatureMoved(const CFeature* feature, const float3& o
 
 inline void CEventHandler::ProjectileCreated(const CProjectile* proj, int allyTeam)
 {
+	if (proj->synced) KT1::SimHookCalls::ProjectileCreated(proj); // KT1 hook: SimHooks
 	const size_t count = listProjectileCreated.size();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listProjectileCreated[i];
@@ -698,6 +714,7 @@ inline void CEventHandler::ProjectileCreated(const CProjectile* proj, int allyTe
 
 inline void CEventHandler::ProjectileDestroyed(const CProjectile* proj, int allyTeam)
 {
+	if (proj->synced) KT1::SimHookCalls::ProjectileDestroyed(proj); // KT1 hook: SimHooks
 	const size_t count = listProjectileDestroyed.size();
 
 	for (size_t i = 0; i < count; i++) {
@@ -720,6 +737,7 @@ inline void CEventHandler::UnsyncedHeightMapUpdate(const SRectangle& rect)
 
 inline bool CEventHandler::Explosion(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params)
 {
+	const bool kt1 = KT1::SimHookCalls::Explosion(weaponDefID, weaponDef, params); // KT1 hook: SimHooks
 	auto& clients = listExplosion;
 
 	for (size_t i = 0; i < clients.size(); ) {
@@ -736,7 +754,7 @@ inline bool CEventHandler::Explosion(int weaponDefID, const WeaponDef* weaponDef
 		return true;
 	}
 
-	return false;
+	return kt1; // KT1 hook: SimHooks
 }
 
 
