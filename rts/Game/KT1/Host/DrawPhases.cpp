@@ -62,6 +62,7 @@ struct HostState {
 	std::unique_ptr<LastUpdateClient> lastClient;
 	std::deque<std::string> timers;   // never cleared: the profiler keeps the names
 	uint32_t endedFrame = 0;
+	bool scriptReads = false;         // a script has read the units in view: they are walked in every fill from then on
 };
 
 HostState& State() {
@@ -90,6 +91,7 @@ void RefreshFacts(bool visible) {
 }
 
 bool VisibleWanted() {
+	if (State().scriptReads) return true;
 	return State().systems.AnyEnabledWhere([](const PhaseList<DrawSystem>::Entry& e) { return e.system->ReadsVisibleUnits(); });
 }
 
@@ -192,6 +194,7 @@ void DrawPhases::Kill() {
 	s.facts.Reset();
 	s.view.Reset();
 	s.endedFrame = 0;
+	s.scriptReads = false;
 	HostAudit::Set(false);
 	SnapshotBoard::Get().Clear();
 }
@@ -200,6 +203,16 @@ const FrameFacts& DrawPhases::Facts() {
 	// with an active system, DrawGenesis fills them (an earlier fill in the frame would hold the old camera)
 	if (State().client == nullptr || !State().systems.AnyEnabled()) RefreshFacts(true);   // the caller may read all
 	return State().facts;
+}
+
+// The first such read of a game, in a frame whose fill had no reader, walks at the call: the camera and units of that
+// moment. Every later fill walks at DrawGenesis, as for a system.
+const FrameFacts& DrawPhases::FactsWithVisible() {
+	HostState& s = State();
+	s.scriptReads = true;
+	Facts();
+	s.facts.WalkLate(s.view);
+	return s.facts;
 }
 
 void DrawPhases::SetPointer(int x, int y) { State().facts.SetPointer(x, y); }

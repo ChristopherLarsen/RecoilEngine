@@ -57,6 +57,12 @@ void FrameFacts::Refresh(uint32_t drawFrame, const DrawView& view, bool walkVisi
 	}
 }
 
+void FrameFacts::WalkLate(const DrawView& view) {
+	if (walked || !valid) return;
+	walked = true;
+	ReadVisible(view);
+}
+
 void FrameFacts::NeedWalked() const {
 	if (walked || !valid || told) return;
 	told = true;
