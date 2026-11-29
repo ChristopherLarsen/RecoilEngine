@@ -35,15 +35,17 @@ FuelFacts Fuel(float fuel, bool pad = false, float health = 100.0f) { return {fu
 
 } // namespace
 
-KT1_CASE("SND-PARAMS", "seconds become steps and per-step shares of the rate") {
+KT1_CASE("SND-PARAMS", "seconds become steps of the rate; the beam gap and the moving threshold are a step's at any rate") {
 	const Fixture a(30);
 	KT1_CHECK_EQ(a.params.moveCheckSteps, 10);
 	KT1_CHECK_EQ(a.params.beamGapSteps, 6);
+	KT1_CHECK_EQ(a.params.movingSpeed, 0.3f);
 	KT1_CHECK_EQ(a.params.captureStallSteps, 30);
 	KT1_CHECK_EQ(a.params.shieldHitGapSteps, 8);
 	const Fixture b(10);
 	KT1_CHECK_EQ(b.params.moveCheckSteps, 3);
-	KT1_CHECK_EQ(b.params.beamGapSteps, 2);
+	KT1_CHECK_EQ(b.params.beamGapSteps, 6);
+	KT1_CHECK_EQ(b.params.movingSpeed, 0.3f);
 	KT1_CHECK_EQ(b.params.captureStallSteps, 10);
 }
 

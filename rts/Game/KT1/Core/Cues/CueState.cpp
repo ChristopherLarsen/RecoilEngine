@@ -55,11 +55,10 @@ uint8_t RepairStep(CueState& s, const CueParams& p, DenseIndex::Slot i, const Fu
 
 CueParams MakeParams(const CueConfig& c) {
 	CueParams p;
-	const float step = Rate::StepSeconds();
 	p.cuesPerStep = c.max_per_step;
-	p.movingSpeed = c.moving_speed * step;
+	p.movingSpeed = c.moving_speed_per_step;
 	p.moveCheckSteps = Rate::Every(c.move_check_s);
-	p.beamGapSteps = Rate::Steps(c.beam_gap_s);
+	p.beamGapSteps = c.beam_gap_steps;
 	p.captureStallSteps = Rate::Every(c.capture_stall_s);
 	p.buildCheckSteps = Rate::Every(c.build_check_s);
 	p.shieldHitGapSteps = Rate::Steps(c.shield_hit_gap_s);

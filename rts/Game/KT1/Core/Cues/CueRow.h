@@ -53,12 +53,17 @@ struct CueZoomGate {
 	}
 };
 
+// max_per_step, moving_speed_per_step and beam_gap_steps are counted in sim steps because the Lua counted in frames: new
+// native rules take seconds through Rate, and these three stay so only to be identical to snd_events whatever the step
+// rate (plan owner 2026-11-29). Revisit after the port if the step rate is ever changed.
 struct CueConfig {
 	int32_t max_per_step = 16;                // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per sim step, whatever the step rate (snd_events MAX_PER_FRAME); the rest is dropped
 	float max_per_s = 480.0f;                 // DESIGN: not read (the limit is a step's); kept so data files that give it load
-	float move_check_s = 0.33333334f;         // DESIGN: seconds in which every mobile unit's movement is looked at once
-	float moving_speed = 9.0f;                // DESIGN: elmos per second above which a unit counts as moving
-	float beam_gap_s = 0.2f;                  // DESIGN: seconds between impact cues of one beam weapon
+	float move_check_s = 0.33333334f;         // DESIGN: seconds in which every mobile unit's movement is looked at once (where the gadget gives its walk order, its own share)
+	float moving_speed_per_step = 0.3f;       // DESIGN: elmos per sim step above which a unit counts as moving (snd_events MOVING_SPEED, elmos a frame)
+	float moving_speed = 9.0f;                // DESIGN: not read (the threshold is a step's); kept so data files that give it load
+	int32_t beam_gap_steps = 6;               // DESIGN: sim steps between impact cues of one beam weapon (snd_events BEAM_GAP, frames)
+	float beam_gap_s = 0.2f;                  // DESIGN: not read (the gap is counted in steps); kept so data files that give it load
 	std::string beam_weapon_type = "BeamLaser";   // DESIGN: the weapon type the beam gap applies to
 	float fuel_low_fraction = 0.19f;          // DESIGN (2026-11-10): where the unit sets none (spc_fuel_low_fraction)
 	float fuel_fall_epsilon = 0.000001f;      // DESIGN: fuel seconds below which a change counts as none (low, full)
@@ -85,7 +90,9 @@ struct CueConfig {
 		s.Field("max_per_step", max_per_step);
 		s.Field("max_per_s", max_per_s);
 		s.Field("move_check_s", move_check_s);
+		s.Field("moving_speed_per_step", moving_speed_per_step);
 		s.Field("moving_speed", moving_speed);
+		s.Field("beam_gap_steps", beam_gap_steps);
 		s.Field("beam_gap_s", beam_gap_s);
 		s.Field("beam_weapon_type", beam_weapon_type);
 		s.Field("fuel_low_fraction", fuel_low_fraction);
