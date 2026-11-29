@@ -29,7 +29,7 @@ namespace {
 		s.turn = 1;
 		s.defs.assign(5, Def{});
 		s.defs[2] = Def{true, false, true};
-		s.defs[4] = Def{false, true, true};
+		s.defs[4] = Def{false, true, true, true, true};
 		s.recs.assign(UNITS, UnitRec{});
 		s.recs[7] = UnitRec{true, 1, true, false};
 		s.recs[42] = UnitRec{true, 0, false, true};
@@ -67,7 +67,7 @@ KT1_CASE("INTDET-SAVE", "save, load into a fresh state: the same bytes and the s
 	KT1_CHECK(loaded.turns);
 	KT1_CHECK_EQ(loaded.turn, 1);
 	KT1_CHECK_EQ(loaded.defs.size(), size_t(5));
-	KT1_CHECK(loaded.defs[4].jam && loaded.defs[4].canMove && !loaded.defs[4].floater);
+	KT1_CHECK(loaded.defs[4].jam && loaded.defs[4].canMove && !loaded.defs[4].floater && loaded.defs[4].hover && loaded.defs[4].layered && !loaded.defs[2].hover);
 	KT1_CHECK(loaded.recs[42].fake && loaded.recs[42].seen);
 	KT1_CHECK_EQ(loaded.recs[42].ally, 0);
 	KT1_CHECK_EQ(loaded.armies.size(), size_t(2));
