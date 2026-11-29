@@ -84,6 +84,8 @@ struct TurnUnit {
 	bool hasTask = false;            // amove[u] ~= nil
 	uint32_t taskTag = 0;            // amove[u].tag
 	std::vector<TurnEvent> during;   // the joins and leaves while its turn ran, in the order the call-ins came
+	// bit i: queue[i] is an attack naming one valid unit whose def has no weapon (the Lua's `not reach[def]`)
+	uint8_t unarmedAttacks = 0;
 };
 // fills queue and numQueue, at most QUEUE_READ entries
 void SetTurnQueue(TurnUnit& unit, std::span<const OrderView> queue);
@@ -169,6 +171,13 @@ struct TurnInput {
 	std::vector<TurnUnit> units;
 };
 
+// an entry the turn removes ahead of a patrol or fight order (TurnActions.h): the unit's n-th removal of that visit
+struct TurnStrip {
+	UnitId unit = NO_UNIT;
+	int32_t index = 0;
+	uint32_t tag = 0;
+};
+
 struct TurnOutput {
 	std::vector<UnitId> turnList;    // the units given a turn, in order
 	std::vector<uint8_t> frontClass; // FrontClass, one per visit
@@ -176,6 +185,7 @@ struct TurnOutput {
 	std::vector<TurnWork> work;      // one per visit
 	std::vector<UnitId> listAfter;   // ORDB.list after the walk
 	std::vector<UnitId> missing;     // visited with no record in the input (read as an empty queue)
+	std::vector<TurnStrip> strips;   // the removals, in the order given
 };
 
 // init (when sent), events, safety net, walk. Reads nothing but `state`, `params` and `in`; `out` is overwritten.

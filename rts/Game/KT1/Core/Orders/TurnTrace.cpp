@@ -171,6 +171,7 @@ void PutUnit(Bytes& b, const TurnUnit& u) {
 	b.Put(u.numQueue);
 	for (size_t i = 0; i < u.numQueue && i < u.queue.size(); ++i)
 		PutOrder(b, u.queue[i]);
+	b.Put(u.unarmedAttacks);
 	PutLuaState(b, u);
 	PutEvents(b, u.during);
 }
@@ -187,6 +188,7 @@ bool GetUnit(ByteReader& b, TurnUnit& u) {
 	u.queue = {};
 	for (size_t i = 0; i < u.numQueue; ++i)
 		ok = GetOrder(b, u.queue[i]) && ok;
+	u.unarmedAttacks = b.Get<uint8_t>();
 	return GetLuaState(b, u) && GetEvents(b, u.during) && ok;
 }
 
@@ -239,6 +241,10 @@ void GiveTurnColumns(const TurnOutput& out, Trace::Outputs& columns) {
 		const Trace::ReplayColumns unit{columns, out.turnList[i]};
 		unit("front_class", out.frontClass[i], true);
 		unit("next_check", out.nextCheck[i], true);
+	}
+	for (const TurnStrip& strip: out.strips) {
+		const float tag[] = {static_cast<float>(strip.tag)};
+		columns.Give("strip_tag", {strip.unit, strip.index, 0}, tag);
 	}
 	const Trace::ReplayColumns list{columns, 0};
 	list("turn_list", out.turnList, true);
