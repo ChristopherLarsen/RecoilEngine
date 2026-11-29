@@ -109,6 +109,7 @@ void Check::Lua(const char* system, const char* what, int id1, int id2, int id3,
 size_t Check::Mark() { return pairs.Mark(); }
 
 void Check::CloseScope(size_t mark) { pairs.CloseScope(mark); }
+void Check::Excluded(const char* system, const char* name) { tally.Excluded(system, name); }
 
 void Check::Float(const char* system, const char* what, int id, float engine, float lua) {
 	bool same = Core::SimHost::CheckTally::SameBits(engine, lua);

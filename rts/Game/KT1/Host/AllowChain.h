@@ -100,6 +100,11 @@ public:
 	// this one, so the native answer is not reported. A Lua answer given anyway is then a difference.
 	static void TargetNotAsked();
 
+	// A system whose check validators on the veto chains compare under keys of their own (OrderRules: one per row group,
+	// as its Lua bridge answers per gadget): no Lua answers under the call-in's name, so the chain's own answer is not
+	// reported, only counted: "[KT1CHECK] <system> excluded <call-in> n=". Call it when registering the validators.
+	static void ComparedByOwnKeys(const char* system);
+
 	// KT1 hook: SimHost (CEventHandler). A Call lives across one call-in: check-mode answers the replaced Lua has not
 	// matched by its end are unmatched.
 	class Call {
