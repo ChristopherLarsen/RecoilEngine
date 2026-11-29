@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -335,4 +336,19 @@ KT1_RATE_CASE("TMR-WHEEL", "Arm keeps the later end; ends come out row by row in
 	KT1_CHECK_EQ(static_cast<int>(seen.ends.size()), 4);
 	Disarm(f.state, 0, 2);
 	KT1_CHECK_EQ(DueStep(f.state, 0, 2), NONE);
+}
+
+KT1_CASE("TMR-LIMITS", "weapon numbers 1 to MAX_UNIT_WEAPONS have a charge slot, others none; rows past MAX_RULES are not read") {
+	Fixture f(30);
+	f.defs.units[TANK].weapons[MAX_UNIT_WEAPONS - 1] = CHARGED;
+	f.Add(1, At(0, 3));
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 1, MAX_UNIT_WEAPONS, 0, f.world));   // the last number: a charged weapon, not full
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, MAX_UNIT_WEAPONS + 1, 0, f.world)); // past the last: no slot, it fires
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 0, 0, f.world));                    // weapon numbers start at 1
+	TimedRulesConfig many;
+	for (int i = 0; i < MAX_RULES + 2; ++i) many.rows.push_back({"extra" + std::to_string(i), "Armed", 0, "", ""});
+	TimedState s;
+	s.Init(8, many);
+	KT1_CHECK_EQ(static_cast<int>(s.rowIds.size()), MAX_RULES);
+	KT1_CHECK_EQ(RuleIndex(s, "extra" + std::to_string(MAX_RULES)), NONE);
 }
