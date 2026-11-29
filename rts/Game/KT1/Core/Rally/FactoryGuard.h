@@ -1,0 +1,60 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Rally core (LUA-FREE S15): factory guard on a factory (REQ FAC-002 v5 R9, R10) - the decisions of
+// LuaRules/Gadgets/fac_guard.lua: AllowCommand's answer, the target's waiting entries, and the assist record's step each
+// look (GameFrame every LOOK_F frames). Pure; the rule reads the queues and gives the orders. No engine include.
+
+#ifndef KT1_CORE_RALLY_FACTORY_GUARD_H
+#define KT1_CORE_RALLY_FACTORY_GUARD_H
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "RallyCore.h"
+
+namespace KT1::Core::Rally {
+
+// fac_guard.lua AllowCommand: Pass (true), Refuse (false: R9) or Assist (true, and the record starts: R10)
+enum class GuardAllow : uint8_t { Pass, Refuse, Assist };
+struct GuardFacts {
+	bool guard = false;            // cmdID == CMD.GUARD
+	bool orderedFactory = false;
+	bool hasTarget = false;        // params[1] is a valid unit
+	bool targetFactory = false;
+	bool targetSelf = false;
+	bool fromLua = false;
+};
+GuardAllow AllowGuard(const GuardFacts& f);
+
+// the first-start delay in frames: floor(ASSIST_START_S * FPS + 0.5) (fac_gap_values.lua ASSIST_START_S, default 0.5)
+int32_t StartFrames(Num assistStartS, int32_t fps);
+int32_t LookFrames();   // LOOK_F
+
+// fac_guard.lua Waiting(b): the target's build entries (negative command ids) without the item it is building
+void Waiting(std::span<const int32_t> queueCmds, bool building, std::vector<int32_t>& out);
+
+// fac_guard.lua assist[a]
+struct AssistRecord {
+	UnitId of = -1;
+	int32_t at = 0;           // frame of the click
+	bool waiting = false;     // s.wait
+	int32_t n0 = 0;           // the target's queue length when the removal was asked
+	int32_t def = 0;          // the build command taken
+	int32_t waitAt = 0;
+};
+struct AssistFacts {
+	bool alive = true;              // both factories valid and alive
+	bool ownGuard = false;          // the guard on `of` is still in A's queue
+	int32_t targetQueue = 0;        // #GetFactoryCommands(b)
+	bool assistantBuilding = false;
+	bool assistantHasBuild = false; // a build entry in A's own queue
+	bool targetBuilding = false;
+	int32_t firstWaiting = 0;       // Waiting(b)[1].id; 0: none
+};
+enum class AssistAct : uint8_t { None, Release, AskRemove, GiveAssistant, WaitExpired };
+// one look at frame f; AskRemove: give `of` record.def with the right-click option; GiveAssistant: give A record.def
+AssistAct AssistStep(AssistRecord& r, const AssistFacts& facts, int32_t f, int32_t startFrames);
+
+} // namespace KT1::Core::Rally
+
+#endif

@@ -1,0 +1,134 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Rally core (LUA-FREE S15): factory rally orders and the factory exit of LuaRules/Gadgets/ord_rally.lua, and the
+// exit rules of gamedata/fac_exit.lua. Pure; the future rule (Rules/Formations, rally part) reads the factory, the
+// unit and its queue and gives the orders. No engine include. Command ids stay the rule's: here a command is a kind.
+//
+// Not ported: ord_rally.lua Exit and the side step (SIDE_STEP_ON false, EXIT_ONE_OWNER true: ground units take
+// GroundExit, so that path never runs; it is deleted with the Lua), the HUD's message strings (the rule parses them).
+
+#ifndef KT1_CORE_RALLY_RALLY_CORE_H
+#define KT1_CORE_RALLY_RALLY_CORE_H
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "Game/KT1/Core/Common/DetMath.h"
+
+namespace KT1::Core::Rally {
+
+using Num = DetMath::LuaNumber;
+using UnitId = int32_t;
+
+// ord_rally.lua KINDS, and everything else
+enum class Kind : uint8_t { Move, Fight, Patrol, Guard, Other };
+
+// one rally order: to a point (x, y, z) or, a guard, to a unit
+struct RallyOrder {
+	Kind kind = Kind::Move;
+	bool point = true;
+	Num x = 0, y = 0, z = 0;
+	UnitId target = -1;
+	bool operator==(const RallyOrder&) const = default;
+};
+
+// ord_rally.lua rally[fac] with Set and Clear
+class RallyList {
+public:
+	// Set(fac, cmd, params, add): without add the list is replaced; at most MaxOrders kept (later ones dropped)
+	void Set(const RallyOrder& order, bool add);
+	void Clear() { orders.clear(); }
+	std::span<const RallyOrder> Orders() const { return orders; }
+	static int32_t MaxOrders();
+
+private:
+	std::vector<RallyOrder> orders;
+};
+
+// ord_rally.lua AllowCommand on a factory: Keep (taken as rally, refused to the engine) or Pass
+enum class Allow : uint8_t { Pass, Keep };
+struct AllowFacts {
+	bool factory = false;
+	Kind kind = Kind::Other;
+	int32_t numParams = 0;          // -1: no params table
+	Num px = 0, pz = 0;             // params[1], params[3] when numParams >= 3
+	bool hasPosition = false;       // the factory's position was read
+	Num fx = 0, fz = 0;
+	int32_t xsize = 0, zsize = 0;   // the factory def's footprint, squares
+	bool targetValid = false;       // numParams == 1: params[1] is a valid unit
+	bool targetFactory = false;
+	bool fromLua = false;
+};
+Allow AllowRally(const AllowFacts& f);
+
+// build facing 0..3 (south, east, north, west): the forward vector (ord_rally.lua FWD)
+void Forward(int32_t facing, Num& fx, Num& fz);
+
+// one exit point { side, fwd }, map units (fac_gap_values.lua EXIT_POINTS; customParams eco_side_x / _z mirrored)
+struct ExitPoint {
+	Num side = 0, fwd = 0;
+};
+// customParams eco_side_x / eco_side_z: two points, mirrored
+void MirroredPoints(Num sideX, Num sideZ, std::vector<ExitPoint>& out);
+
+// the frames a released land unit is held still (ECO-012 v4 R3 (b)): floor(MOVE_OFF_DELAY * gameSpeed + 0.5)
+int32_t MoveOffDelayFrames(Num delaySeconds, int32_t gameSpeed);
+
+// GroundExit: one order of a ground unit's whole exit queue
+struct ExitOrder {
+	RallyOrder order;
+	bool shift = false;
+	bool internal = false;   // the exit legs (CMD.OPT_INTERNAL)
+};
+struct QueuedView {          // a queued order of the new unit
+	bool move = false;
+	bool point = false;
+	Num x = 0, z = 0;
+};
+struct GroundExitFacts {
+	Num fx = 0, fz = 0;
+	int32_t facing = 0;
+	int32_t facXsize = 0, facZsize = 0;     // squares
+	int32_t unitXsize = 0, unitZsize = 0;
+	std::span<const ExitPoint> points;      // empty: none
+	std::span<const RallyOrder> rally;      // the factory's (or the assisted factory's) list
+	std::span<const bool> guardValid;       // per rally order: a guard's target is still valid
+	bool rest = false;                      // FAC-002 R10: the assisted factory is valid
+	Num restX = 0, restZ = 0;
+	int32_t restFacing = 0;
+	Num exitSide = 0, exitFwd = 0;          // map units (fac_gap_values.lua EXIT_SIDE, EXIT_FWD; 4 and 4 by default)
+};
+// the engine's own steps only (moves near the factory): else the exit is left alone
+bool EngineStepsOnly(std::span<const QueuedView> queue, Num fx, Num fz);
+// the orders to give, in order (y left 0: the rule reads the ground height)
+void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out);
+
+// air and naval units: R3d's side point (the world point of the exit point nearest the first rally point); false: none
+bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first, Num& x, Num& z);
+
+// Rebuild: which of the unit's queued orders are the engine's steps to drop (by tag)
+struct QueueEntry {
+	int32_t cmd = 0;
+	bool move = false;
+	bool waypoint = false;   // 39401, the orders gadget's waypoint step
+	bool point = false;
+	Num x = 0, z = 0;
+	int32_t tag = 0;
+};
+// `rallyCmds`: the rally orders' command ids in order; `given`: how many were given. False: the queue's tail is not the
+// rally any more (leave the unit alone for good).
+bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> rallyCmds, int32_t given, bool fly, bool side,
+                  bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop);
+
+// gamedata/fac_exit.lua (REQ FAC-002 v2 R2, R4, R5, R7)
+bool PadFree(Num dist, Num sideA, Num sideB, Num fraction, bool destroyed);
+Num ShipExitOffset(Num base, Num step, Num length);
+struct WorldPoint {
+	Num x = 0, z = 0;
+};
+int32_t NearestExit(std::span<const WorldPoint> exits, Num rx, Num rz);   // 0-based; -1: none
+Num PassLimit(Num rolloff, Num margin);
+
+} // namespace KT1::Core::Rally
+
+#endif
