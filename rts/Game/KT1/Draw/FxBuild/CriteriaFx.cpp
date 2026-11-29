@@ -199,4 +199,21 @@ bool CameraOffset(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, f
 	return true;
 }
 
+ShakeWrite ShakeStep(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, bool paused,
+	bool& shaking, Fx::Vec3& offset) {
+	if (paused) return ShakeWrite::Hold;
+	if (CameraOffset(s, c, camera, now, offset)) {
+		shaking = true;
+		return ShakeWrite::Set;
+	}
+	if (!shaking) return ShakeWrite::Hold;
+	shaking = false;
+	return ShakeWrite::End;
+}
+
+void KeepMark(std::vector<DeathMarkAsk>& waiting, const DeathMarkAsk& mark) {
+	if (waiting.size() >= Crit::MARKS_WAITING_MAX) waiting.erase(waiting.begin());
+	waiting.push_back(mark);
+}
+
 } // namespace KT1::FxBuild

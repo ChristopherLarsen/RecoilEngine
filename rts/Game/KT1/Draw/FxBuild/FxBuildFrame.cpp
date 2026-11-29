@@ -9,6 +9,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
+#include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
 #include "System/Log/ILog.h"
 
@@ -19,7 +20,6 @@ using KT1::FxDraw::Switch;
 using KT1::FxDraw::SwitchState;
 namespace Fx = KT1::Core::Fx;
 
-constexpr size_t UNPLACED_MAX = 64;       // DESIGN: death marks kept for the Lua decals while nobody takes them
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no unit samples this long into a game is reported once
 
 // A sample holds the step's end; the engine draws a moving unit between its start and its end, the share of the step the
@@ -51,24 +51,17 @@ CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake) {
 
 } // namespace
 
-// the camera offset is held while the game stands (a captured frame shows the shake)
+// the camera offset of the live shakes; a paused game holds the last one (read only: the viewer's frame)
 void System::Shake(const DrawContext& ctx) {
 	if (!prepared) return;
 	const KT1::FxDraw::FxTime now = KT1::FxDraw::TimeOf(ctx.facts, {});
-	const bool stands = now.now == shakeTime;
-	shakeTime = now.now;
 	const float3 eye = ctx.facts.Camera().pos;
 	Vec3 offset;
-	const bool felt = CameraOffset(criteria.shake, config.shake, {eye.x, eye.y, eye.z}, now.now, offset);
-	if (stands) return;
-	if (felt) {
-		camera->posOffset = float3(offset.x, offset.y, offset.z);
-		camera->tiltOffset = ZeroVector;
-		shaking = true;
-	} else if (shaking) {     // written only to end our own shake: other effects set the offset too
-		camera->posOffset = camera->tiltOffset = ZeroVector;
-		shaking = false;
-	}
+	const ShakeWrite write = ShakeStep(criteria.shake, config.shake, {eye.x, eye.y, eye.z}, now.now, DrawPause::Paused(),
+		shaking, offset);
+	if (write == ShakeWrite::Hold) return;
+	camera->posOffset = write == ShakeWrite::Set ? float3(offset.x, offset.y, offset.z) : float3(ZeroVector);
+	camera->tiltOffset = ZeroVector;
 }
 
 void System::Step(const DrawContext& ctx) {
@@ -135,7 +128,7 @@ void System::HandleFogDeath(const DrawContext& ctx, const Fx::FogDeath& e) {
 void System::PlaceMarks() {
 	for (const DeathMarkAsk& m : marks) {
 		if (KT1::FxDecals::Active()) KT1::FxDecals::ScorchDeath(m.x, m.z, m.size, m.life, m.alpha);
-		else if (unplaced.size() < UNPLACED_MAX) unplaced.push_back(m);
+		else KeepMark(unplaced, m);
 	}
 	marks.clear();
 }

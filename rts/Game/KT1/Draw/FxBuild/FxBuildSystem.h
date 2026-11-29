@@ -110,7 +110,6 @@ private:
 	KT1::FxDraw::FxTime clock;
 	int32_t reclaimVersion = 0;
 	uint32_t hitCalls = 0, ghostsDrawn = 0;
-	float shakeTime = -1.0f;                  // the game time the shake was last written at
 	bool beamsDrawable = false, buildOn = false, limiting = false, criteriaOn = true, shaking = false;
 	bool drawCull = true, frontend = false, prepared = false, warned = false;
 };

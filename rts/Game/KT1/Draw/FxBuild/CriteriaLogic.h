@@ -8,6 +8,7 @@
 #ifndef KT1_CRITERIA_LOGIC_H
 #define KT1_CRITERIA_LOGIC_H
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -126,6 +127,8 @@ constexpr float ARC_FLASH_SIZE1 = 5.0f;      // DESIGN
 constexpr float ARC_FLASH_ALPHA = 0.8f;      // DESIGN
 // the dying model's cull sphere: this many unit radii plus the height
 constexpr float GHOST_CULL_RADII = 3.0f;     // DESIGN
+// death marks kept for the Lua decals until they are taken
+constexpr size_t MARKS_WAITING_MAX = 800;    // DESIGN: gfx_scorch.lua's cap of marks at its highest setting (400 x 2)
 // camera shake wobble (gfx_criteria_shake.lua)
 constexpr float SHAKE_RATE = 37.0f;          // DESIGN: radians per second times the axis rate
 constexpr float SHAKE_UP_SHARE = 0.6f;       // DESIGN
@@ -179,6 +182,16 @@ int32_t Debris(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& sha
 	float bound, float now, uint32_t frame);
 void AddShake(CriteriaState& s, const CriteriaEnv& env, const Core::Fx::Vec3& pos, float reach, float strength, float time,
 	float now);
+
+// a mark waits for the Lua decals: past their cap the oldest goes, as there
+void KeepMark(std::vector<DeathMarkAsk>& waiting, const DeathMarkAsk& mark);
+// what a drawn frame does with the camera offset
+enum class ShakeWrite : uint8_t { Hold, Set, End };
+// A paused game holds the last offset and computes nothing (the paused flag, as gfx_criteria_shake.lua: the drawn
+// time steps back when the game pauses). Set: write `offset`. End: our own shake is over, write none. `shaking` is
+// whether the offset written last is ours; with no shake of ours nothing is written (others set the offset too).
+ShakeWrite ShakeStep(ShakeState& s, const ShakeConfig& c, const Core::Fx::Vec3& camera, float now, bool paused,
+	bool& shaking, Core::Fx::Vec3& offset);
 
 } // namespace KT1::FxBuild
 

@@ -129,6 +129,35 @@ KT1_CASE("FXC-SHAKE", "the shake falls with distance and time and ends; its offs
 	KT1_CHECK_EQ(s.shakes.size(), size_t(0));
 }
 
+KT1_CASE("FXC-SHAKE-PAUSED", "a paused game holds the offset: nothing is computed or dropped, even at an earlier time") {
+	const ShakeConfig c;
+	ShakeState s;
+	s.shakes.push_back({{0, 0, 0}, 20, 1, 1.0f, 10.0f});     // born at 10 s
+	bool shaking = false;
+	Fx::Vec3 offset;
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 10.02f, false, shaking, offset) == ShakeWrite::Set && shaking);
+	const Fx::Vec3 held = offset;
+	// the pause steps the drawn time back to before the shake was born
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 9.99f, true, shaking, offset) == ShakeWrite::Hold);
+	KT1_CHECK(shaking && At(offset, held.x, held.y, held.z, 0.0f) && s.shakes.size() == size_t(1));
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, true, shaking, offset) == ShakeWrite::Hold && s.shakes.size() == size_t(1));
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, false, shaking, offset) == ShakeWrite::End && !shaking);
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.1f, false, shaking, offset) == ShakeWrite::Hold);
+}
+
+KT1_CASE("FXC-MARKS-WAIT", "death marks wait for the Lua decals up to their cap; past it the oldest goes") {
+	std::vector<DeathMarkAsk> waiting;
+	const int cap = static_cast<int>(Crit::MARKS_WAITING_MAX);
+	for (int i = 0; i < cap + 100; i++) {
+		DeathMarkAsk m;
+		m.x = static_cast<float>(i);
+		KeepMark(waiting, m);
+		if (i == 199) KT1_CHECK_EQ(waiting.size(), size_t(200));   // a burst past the old 64 is whole
+	}
+	KT1_CHECK_EQ(waiting.size(), Crit::MARKS_WAITING_MAX);
+	KT1_CHECK(Near(waiting.front().x, 100.0f) && Near(waiting.back().x, static_cast<float>(cap + 99)));
+}
+
 KT1_CASE("FXC-DEATH-PLAN", "a death queues the planned blasts and keeps the model until just past the main one") {
 	Rig rig;
 	const Fx::DeathChain plan = rig.Plan(Fx::DeathMedium::Land);
