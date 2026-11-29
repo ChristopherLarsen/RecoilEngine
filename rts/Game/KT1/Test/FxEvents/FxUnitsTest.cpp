@@ -40,6 +40,8 @@ void Units(Rig& r) {
 void DeathData(Rig& r) {
 	DeathConfig& c = r.config.death;
 	c.bound_xz_factor = 0.5f;
+	c.tick_s = 0.2f;
+	c.timed_set = "TS";
 	c.selection.push_back({"land", 0.0f, -1.0f, "S", "X", 100.0f});
 	c.sequence.push_back({"mobile", 2, 4});
 	c.sequence.push_back({"structure", 1, 1});
@@ -134,8 +136,8 @@ KT1_RATE_CASE("FXEV-DEATH-SETS", "a death's sets wait their drawn ticks and spaw
 	Units(r);
 	DeathData(r);
 	r.Init();
-	const int tick = Rate::Every(0.1f);
-	KT1_CHECK_EQ(tick, testCase.StepsPerSecond() == 30 ? 3 : 1);
+	const int tick = Rate::Every(r.config.death.tick_s);
+	KT1_CHECK_EQ(tick, testCase.StepsPerSecond() == 30 ? 6 : 2);
 	OnUnitDestroyed(r.Env(10), {7, Land(2)});
 	KT1_CHECK_EQ(r.world.ranges.size(), size_t(1));      // one draw: the wait, 2 to 4 ticks
 	KT1_CHECK_EQ(r.world.draws, 0);
@@ -157,7 +159,7 @@ KT1_RATE_CASE("FXEV-PARTS", "a part the caller runs itself is left out of the st
 	Units(r);
 	DeathData(r);
 	r.Init();
-	const int tick = Rate::Every(0.1f);
+	const int tick = Rate::Every(r.config.death.tick_s);
 	UnitGoneIn gone = {7, Land(2), true};
 	OnUnitDestroyed(r.Env(10), gone);                    // setsLater: no draw, nothing queued
 	KT1_CHECK(r.world.ranges.empty());
@@ -182,7 +184,7 @@ KT1_RATE_CASE("FXEV-DEATH-TIMED", "a wide structure's timed hits draw three plac
 	r.defs.units[1].giant = false;
 	DeathData(r);
 	r.Init();
-	const int tick = Rate::Every(0.1f);
+	const int tick = Rate::Every(r.config.death.tick_s);
 	UnitNow u = Land(1);
 	u.box[0] = u.box[2] = 24.0f;                         // 3 map units: 3 hits
 	OnUnitDestroyed(r.Env(10), {7, u});

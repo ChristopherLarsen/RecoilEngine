@@ -50,7 +50,7 @@ constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no shot samples this long i
 constexpr float STAIN_TURN_X = 0.37f;     // DESIGN (gfx_shots.lua Stain): a stain's rotation by its place
 constexpr float STAIN_TURN_Z = 0.11f;     // DESIGN (gfx_shots.lua Stain)
 constexpr float FULL_TURN = 6.283f;       // DESIGN (gfx_shots.lua Stain)
-constexpr int STAIN_TEXTURES = 4;         // PARITY: mainscar_1 .. 4 (gfx_shots.lua Stain)
+constexpr int STAIN_TEXTURES = 4;         // DESIGN: mainscar_1 .. 4 (gfx_shots.lua Stain)
 constexpr const char* FACTIONS[] = {"hum", "ara", "gry", "had"};   // DESIGN: in the order of Core::Fx::Faction
 constexpr const char* TIERS[] = {"s", "m", "l", "xl"};             // DESIGN: in the order of Core::Fx::Tier
 

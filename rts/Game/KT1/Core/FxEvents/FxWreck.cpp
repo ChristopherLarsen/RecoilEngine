@@ -25,7 +25,7 @@ constexpr int ROOT_DIGITS = 24;          // DESIGN: binary digits taken of a par
 constexpr int32_t SPIN_X_CYCLE = 3;      // PLACEHOLDER: the placing numbers after which the x spin share repeats
 constexpr int32_t SPIN_Y_CYCLE = 5;      // PLACEHOLDER: the same for y
 constexpr int32_t SPIN_Z_CYCLE = 2;      // PLACEHOLDER: the same for z
-constexpr int32_t PARITY_CYCLE = 2;      // DESIGN: even or odd feature id (a wreck at the very centre)
+constexpr int32_t SIDES = 2;      // DESIGN: even or odd feature id (a wreck at the very centre)
 
 // share^periods with + * and sqrt only (no pow: it differs between C libraries). One period is the share itself.
 float ShareOver(float share, float periods) {
@@ -272,7 +272,7 @@ void PushFrom(WreckState& s, const WreckConfig& c, const WreckParams& p, const W
 		return;
 	const float mass = world.featureMass(world.ctx, e.feature);
 	const float v = p.pushSpeed * dmul * share / (1.0f + mass / c.push_mass_ref);
-	float ux = (e.feature % PARITY_CYCLE == 0) ? 1.0f : -1.0f, uz = 0.0f;
+	float ux = (e.feature % SIDES == 0) ? 1.0f : -1.0f, uz = 0.0f;
 	if (d > CENTRE_EPS) {
 		ux = ex / d;
 		uz = ez / d;

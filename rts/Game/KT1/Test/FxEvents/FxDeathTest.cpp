@@ -27,6 +27,8 @@ DeathConfig Roster() {
 		{"air", 0.0f, -1.0f, "AA", "", 0.0f},
 		{"sub", 0.0f, -1.0f, "SA", "", 0.0f},
 	};
+	c.timed_set = "TS";
+	c.air_kill_set = "AK";
 	c.sequence = {{"mobile", 1, 6}, {"structure", 2, 7}, {"air", 0, 0}, {"command", 9, 4}};
 	c.damage_counts = {{0.0f, 1, 1.0f}, {12.0f, 4, 1.0f}, {30.0f, 6, 1.0f}};
 	c.damage_states = {
@@ -64,7 +66,7 @@ KT1_CASE("FXDEATH-RESOLVE", "set names resolved once, alternatives split, the hi
 	const auto& alts = p.states[0][1].alternatives;
 	CHECK(alts.size() == 2 && alts[0].size() == 2 && alts[1].size() == 1, "empty pieces are skipped");
 	CHECK(Name(p, alts[0][1]) == "M3" && alts[1][0] == p.states[0][0].alternatives[1][0], "one index per name");
-	CHECK(Name(p, p.timedSet) == "H1" && Name(p, p.airKillSet) == "H2", "the two single sets");
+	CHECK(Name(p, p.timedSet) == "TS" && Name(p, p.airKillSet) == "AK", "the two single sets");
 	CHECK(p.topFraction == 0.9f, "highest threshold of any class");
 	for (size_t i = 0; i < p.sets.size(); ++i)
 		for (size_t j = i + 1; j < p.sets.size(); ++j)
@@ -108,8 +110,8 @@ KT1_RATE_CASE("FXDEATH-PARTS", "one draw a death, then the sets by kind, layer a
 	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Land, 3.0f, d) == "7 timed LB -", "timed from the threshold");
 	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Land, 1.5f, d) == "7 - LA -", "under it");
 	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Sub, 5.0f, d) == "7 timed - -", "sub-surface: the timed run only");
-	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Air, 5.0f, d) == "7 - H2 -", "in the air: one hit, no timed run");
-	CHECK(Parts(c, p, DeathKind::Air, DeathLayer::Air, 1.0f, d) == "0 - H2 -", "a kill in flight");
+	CHECK(Parts(c, p, DeathKind::Structure, DeathLayer::Air, 5.0f, d) == "7 - AK -", "in the air: one hit, no timed run");
+	CHECK(Parts(c, p, DeathKind::Air, DeathLayer::Air, 1.0f, d) == "0 - AK -", "a kill in flight");
 	CHECK(Parts(c, p, DeathKind::Command, DeathLayer::Land, 1.0f, d) == "9 - LA -", "an upper bound under the lower");
 	CHECK(d.calls.size() == 11, "one draw each, drawn also for an empty wait");
 	CHECK(d.calls[0].first == 1 && d.calls[0].second == 6 && d.calls[9].first == 0 && d.calls[9].second == 0

@@ -4,7 +4,7 @@
 // Spring.KT1.Terrain (R11)  Form(): the terrain renderer form the engine created ("roam", "basic", "none" in a headless engine). The form
 //                           comes from the graphics setting at terrain creation; nothing here reads the camera or the zoom.
 // Spring.KT1.Draw    (R12)  SetCutoff(name, v) / GetCutoff(name): named draw cut-offs in the camera measure (camera distance in elmos);
-//                           "unit_text" defaults to 80 (the parity value), nearer than the health-bar cut-off. CameraMeasure(): the
+//                           "unit_text" is read from data/kt1/drawcutoffs.json (absent: DrawCutoffs). CameraMeasure(): the
 //                           camera's distance to the ground point at the screen centre (elmos), the measure the cut-offs are read in.
 //                           ModelTint(): 12, the first of the four per-object user uniforms (12..15) the GL4 model shaders read as a
 //                           tint: gl.SetFeatureBufferUniforms(id, {r, g, b, 1}, 12) darkens that feature in the engine's own pass;
@@ -41,15 +41,21 @@
 #include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Rendering/Units/KT1PlainShadow.h"
+#include "Game/KT1/Data/Config.h"
 #include "Sim/Units/UnitDefHandler.h"   // KT1 lint: allow draw-sim-include unit def tables, fixed after load; no work package removes it yet (978a128725)
 
 namespace KT1 {
 namespace Rnd005 {
 namespace {
 
+struct DrawCutoffs {                  // game/data/kt1/drawcutoffs.json
+	float unit_text = 100.0f;         // DESIGN: unit timer text, in the camera measure
+	template<class S> void Describe(S& s) { s.Field("unit_text", unit_text); }
+};
+
 std::map<std::string, float>& Cutoffs()
 {
-	static std::map<std::string, float> c = {{"unit_text", 80.0f}};   // PARITY (RND-005 v2 R12): unit timer text, in the camera measure
+	static std::map<std::string, float> c = {{"unit_text", DrawCutoffs{}.unit_text}};
 	return c;
 }
 
@@ -216,6 +222,18 @@ public:
 	}
 };
 
+// The values of Draw's cut-offs, from their own file: an engine without this system leaves the file alone
+class DrawCutoffsRule : public Rule {
+public:
+	DrawCutoffsRule() : Rule({"DrawCutoffs", 1, false, "(RND-005 R12 cut-off values)", true}) {}
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		DrawCutoffs values;
+		const Data::Report report = Data::ParseInto(text, strictness, values);
+		Cutoffs()["unit_text"] = values.unit_text;
+		return report;
+	}
+};
+
 class DecalsRule : public Rule {
 public:
 	DecalsRule() : Rule({"Decals", 1, false, "(RND-005 R13 decal fade)", true}) {}
@@ -235,6 +253,7 @@ public:
 
 KT1_REGISTER_SYSTEM(Terrain, 1100, Rnd005::TerrainRule)
 KT1_REGISTER_SYSTEM(Draw, 1200, Rnd005::DrawRule)
+KT1_REGISTER_SYSTEM(DrawCutoffs, 1201, Rnd005::DrawCutoffsRule)
 KT1_REGISTER_SYSTEM(Decals, 1300, Rnd005::DecalsRule)
 
 } // namespace KT1
