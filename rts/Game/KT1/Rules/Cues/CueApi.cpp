@@ -37,6 +37,7 @@ bool Raise(std::string_view cue, int unitId, std::string_view variant) {
 	if (sim == nullptr || cue.empty() || u == nullptr) return false;
 	Subject s = Of(u);
 	s.variant = variant;
+	sim->Drain();
 	return sim->Send(cue, s);
 }
 
@@ -47,6 +48,7 @@ bool RaiseAt(std::string_view cue, const float3& pos, int team, std::string_view
 	s.team = team;
 	s.pos = pos;
 	s.variant = variant;
+	sim->Drain();
 	return sim->Send(cue, s);
 }
 

@@ -42,7 +42,13 @@ public:
 	// (Spring.KT1.Cues.Moves), on and in check mode, where it did both itself: after its ability cues of the step and before
 	// the cues of unit scripts. AfterUnits calls it when nothing else did.
 	void FlushMoves();
-	void Events(const SimContext& c);      // FrameEnd: shots, impacts and destroyed units, as the engine raised them
+	void Events(const SimContext& c);      // FrameEnd: what Drain has not taken yet
+	// the shots, impacts and destroyed units raised since the last look, in the engine's order. Taken before each cue Lua
+	// raises and before the movement cues, so the step's limit is spent in the order the gadget spent it
+	void Drain();
+	// check mode: the gadget sent a cue the engine does not hear of (an ability cue); it takes its place under the limit
+	void Spend();
+	void SetShotReader(int reader) { shots = reader; }   // SimEvents reader of the shots, impacts and destroyed units
 
 	// a cue under the step's limit; false: cut. check: reported to Host/Check instead of sent.
 	bool Send(std::string_view cue, const Subject& subject);
@@ -74,6 +80,7 @@ private:
 	std::vector<Move> moves;          // this step's movement changes, not yet raised
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
+	int shots = -1;
 };
 
 CueSim* ActiveSim();                  // the running rule's sim; nullptr: the rule is off
