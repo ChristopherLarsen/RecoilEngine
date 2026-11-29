@@ -13,9 +13,9 @@
 // layer and name; in synced LuaRules every active gadget has the same order value (12345), and the passes get it too.
 //
 // Call-ins (ORDERS 2026-11-29): a pass lists the gadget call-ins its gadget defines; none means GameFrame alone. Each call-in
-// of a pass is called where the handler calls that call-in for a gadget of its place. Note the handler walks the Allow*
-// call-ins (AllowCommand and the rest) in reverse order, highest layer first, and stops at the first false: the same
-// placement then answers after the gadgets above it and before those below, as the Lua original did.
+// of a pass is called where the handler calls that call-in for a gadget of its place: the handler calls every call-in in
+// one order, layer then name (its lists are stored and walked in reverse, base gadgets.lua), and an Allow* call-in
+// (AllowCommand and the rest) stops at the first false, so the pass answers where the Lua original did (H07-CALLIN).
 
 #ifndef KT1_CORE_REGISTRY_LUALAYERS_H
 #define KT1_CORE_REGISTRY_LUALAYERS_H
