@@ -51,6 +51,9 @@ public:
 	void ConfigValues(Data::Values& values) const override;
 	void Start() override;
 	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override;
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 
 	Core::Targeting::TargetState state;
 	Core::Targeting::TargetingDefs defs;
