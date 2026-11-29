@@ -25,7 +25,7 @@ void Add(TargetState& s, int32_t id) {
 	s.focus[slot] = NONE;
 }
 
-// units 9, 3, 40 (slot order differs from id order), then 3 removed (40 moves into its slot); a gunner; two shots
+// units 9, 3, 40 (slot order differs from id order), then 3 removed (12, the last slot, moves into its slot); a gunner; two shots
 void Busy(TargetState& s) {
 	s.Init(UNITS);
 	Add(s, 9); Add(s, 3); Add(s, 40); Add(s, 12);
