@@ -231,6 +231,11 @@ void TargetingRule::Events(const SimContext& c, bool skipStart) {
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitCreated
 void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
+	// the fire-state orders given before Created reached this rule (Lua UnitCommand right after UnitCreated, or before the
+	// game at step -1), taken first so an early return leaves none behind; each applied in turn below (its own step)
+	std::vector<PendingOrder> orders;
+	for (const PendingOrder& o : pendingOrders) if (o.unit == id) orders.push_back(o);
+	if (!orders.empty()) TakePendingOrders(id);
 	const TG::TargetingContext ctx{defs, params};
 	TG::TargetUnitCreated(state, ctx, id, def, c.frame);
 	if (def < 0 || static_cast<size_t>(def) >= defs.units.size()) return;
@@ -238,11 +243,6 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (slot == Core::DenseIndex::NONE) { ++diagNoSlot; return; }   // DIAG 3
 	// the engine step's feed (Lua: SupComTgtAdd per gun, then SupComTgtWake at the first due); in check it is compared
 	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
-	// the fire-state orders given before Created reached this rule (Lua UnitCommand right after UnitCreated, or before the
-	// game at step -1), each in turn: nextScan = its step, wake the step after
-	std::vector<PendingOrder> orders;
-	for (const PendingOrder& o : pendingOrders) if (o.unit == id) orders.push_back(o);
-	TakePendingOrders(id);
 	int32_t first = TG::NONE;
 	for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
 		const int32_t due = state.guns[slot].scanDue[n];
