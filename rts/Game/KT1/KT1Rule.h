@@ -8,7 +8,8 @@
 // A rule's life, in this order:
 //   1. Construct        the registry makes every rule once (each registers itself: KT1Register.h), before anything else is known.
 //   2. LoadConfig or    on first use in a game, by mod option kt1_jsonconfig (Data/Check.h): the table gamedata/kt1/<name>.lua
-//      ReadConfig       returns (0, the default), or the text of data/kt1/<name>.json (1; "{}" when there is none).
+//      ReadConfig       returns (0), or the text of data/kt1/<name>.json (1, and the default when it ships; "{}" when
+//                       there is none).
 //                       Only for an enabled rule, except in check, which reads both for every rule and compares ConfigValues.
 //                       Tuning lives there: no number that a designer may change is a C++ constant. In a game that reads
 //                       JSON an unsynced rule's file may be read again while it runs (Data/DataEngine.h), then ConfigReloaded.

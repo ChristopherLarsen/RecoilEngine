@@ -172,7 +172,8 @@ void LoadRule(Rule& rule, Source source, const char* modeName) {
 	// The file the setting names, else the other one: a rule written after the .lua configs has only a .json file, and one
 	// not yet converted has only LoadConfig (which may also be where it sets itself up, file or no file).
 	const bool hasJson = ReadText(rule.Key(), text);
-	if (hasJson && (source == Source::Json || !HasLua(rule.Key()))) return LoadJson(rule, modeName);
+	const bool hasBaseJson = CFileHandler::FileExists(PathFor(rule.Key()), SPRING_VFS_MOD);
+	if (ReadsJson(source, hasJson, hasBaseJson, HasLua(rule.Key()))) return LoadJson(rule, modeName);
 	std::string error;
 	const bool ok = ReadLua(rule, error);
 	LOG("[KT1] %s v%d %s, config %s%s%s%s%s mode=%s", rule.Info().name, rule.Info().version,

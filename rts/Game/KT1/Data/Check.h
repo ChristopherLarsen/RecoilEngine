@@ -12,11 +12,17 @@
 
 namespace KT1::Data {
 
-// "0" (and unset): the rules read gamedata/kt1/<rule>.lua. "1": data/kt1/<rule>.json. "check": both are read at game
-// start, every value is compared bit for bit, and the Lua values are used.
-enum class Source { Lua, Json, Check };
-Source ParseSource(std::string_view option);   // "1" or "true": Json; "check": Check; anything else: Lua
-const char* SourceName(Source source);         // "0", "1", "check"
+// Unset (and "default"): a system with data/kt1/<rule>.json reads its JSON, any other gamedata/kt1/<rule>.lua; a data
+// set's own file alone does not move a system off its .lua (cargo and targeting, whose tables read mod options). "0":
+// gamedata/kt1/<rule>.lua. "1": data/kt1/<rule>.json, a set's own file too, and unsynced rules reload it live. "check":
+// both are read at game start, every value is compared bit for bit, and the Lua values are used. A system with one file
+// only reads that one at any setting.
+enum class Source { Default, Lua, Json, Check };
+Source ParseSource(std::string_view option);   // "" or "default"; "1" or "true": Json; "check": Check; anything else: Lua
+const char* SourceName(Source source);         // "default", "0", "1", "check"
+// Whether a system reads its JSON file. hasJson: there is a file it would read (its data set's, else the default one);
+// hasBaseJson: the default data/kt1/<rule>.json is there; hasLua: gamedata/kt1/<rule>.lua is there.
+bool ReadsJson(Source source, bool hasJson, bool hasBaseJson, bool hasLua);
 
 // The values a rule runs on, by name (Rule::ConfigValues).
 class Values {
