@@ -5,10 +5,17 @@
 #ifndef SUPCOM_INT_FACTS_H
 #define SUPCOM_INT_FACTS_H
 
+#include <iosfwd>
+
 struct lua_State;
 
 namespace SupComIntFacts {
 	void PushSyncedCtrl(lua_State* L);
+	/// save games (SaveGameFullState, CregLoadSaveHandler): the pass's config, per-def flags and per-unit sources. The saved Lua
+	/// remembers that it called SupComIntFactsInit (int_coverage F.efKey), so a load must restore this state or every frame after it
+	/// throws "SupComIntFactsInit first" and stops the synced GameFrame of every gadget after int_coverage.
+	void SaveState(std::ostream& os);
+	void LoadState(std::istream& is);
 }
 
 #endif

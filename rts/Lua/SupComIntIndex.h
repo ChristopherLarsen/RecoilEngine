@@ -5,6 +5,8 @@
 #ifndef SUPCOM_INT_INDEX_H
 #define SUPCOM_INT_INDEX_H
 
+#include <iosfwd>
+
 struct lua_State;
 
 namespace SupComIntIndex {
@@ -15,6 +17,11 @@ namespace SupComIntIndex {
 	void PutC(const char* kind, int a, int id, double x, double z, double r2, int stamp, double ce);
 	void FreeC(const char* kind, int a, int id);
 	bool SeesAny(const char* kind, const int* allyTeams, int n, double x, double z);
+	/// save games (SaveGameFullState, CregLoadSaveHandler): every kind's bucket size, cell and circles. The saved Lua remembers
+	/// which kinds it initialised (int_coverage I.kd), so a load must restore them; buckets are rebuilt from the circles (any-hit
+	/// answers do not depend on the order ids sit in a bucket).
+	void SaveState(std::ostream& os);
+	void LoadState(std::istream& is);
 }
 
 #endif

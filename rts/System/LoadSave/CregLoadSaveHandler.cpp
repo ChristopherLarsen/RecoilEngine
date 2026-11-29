@@ -52,6 +52,8 @@
 #include "System/creg/Serializer.h"
 #include "System/GlobalRNG.h"
 #include "System/LoadSave/SupComSaveState.h"
+#include "Lua/SupComIntFacts.h"   // supcom: intel state in save games
+#include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
@@ -316,6 +318,13 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 			smoothGround.SaveState(oss);
 			mapDamage->SaveState(oss);
 			PrintSize("Terrain", ((int)oss.tellp()) - terrainStart);
+
+			// supcom: the intel index and the intel facts pass (synced Lua's engine state, int_coverage); the saved Lua
+			// remembers it set them up, so without them every frame after a load stops the synced GameFrame (H06 bug)
+			const int intelStart = oss.tellp();
+			SupComIntIndex::SaveState(oss);
+			SupComIntFacts::SaveState(oss);
+			PrintSize("Intel", ((int)oss.tellp()) - intelStart);
 			}
 
 
@@ -436,6 +445,10 @@ void CCregLoadSaveHandler::LoadGame()
 		// recalculation (CReadMap::PostLoad) queues the whole smooth mesh again
 		smoothGround.LoadState(iss);
 		mapDamage->LoadState(iss);
+
+		// supcom: the intel index and the intel facts pass, as saved (see SaveGame)
+		SupComIntIndex::LoadState(iss);
+		SupComIntFacts::LoadState(iss);
 
 		// supcom: the LOS maps are not saved (CLosHandler: the LOS types repopulate from the units), and they would
 		// repopulate only in the first frame's LOS update, after that frame's synced Lua has run, so Lua saw no line of
