@@ -112,8 +112,7 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	ids.internalOption = INTERNAL_ORDER;
 	params = TG::MakeTargetingParams(c, ids, Core::Rate::StepsPerSecond());
 	state.Init(MAX_UNITS);
-	fireStateStep.assign(MAX_UNITS, NO_ORDER);
-	fireStateCmd.assign(MAX_UNITS, 0);
+	pendingOrders.clear();
 	RegisterPhases();
 	RegisterAllow();
 	AddFireStateClient();   // at setup, as Orders' UnitCmdDone client (in Start it got no call-in); acts only while enabled
@@ -239,12 +238,11 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (slot == Core::DenseIndex::NONE) { ++diagNoSlot; return; }   // DIAG 3
 	// the engine step's feed (Lua: SupComTgtAdd per gun, then SupComTgtWake at the first due); in check it is compared
 	// with the gadget's own calls instead of made: "scan_due" per gun and "wake"
-	// a fire-state order given before Created reached this rule (Lua UnitCommand right after UnitCreated, or before the
-	// game at step -1): nextScan = its step, wake the step after
-	const bool inTable = static_cast<size_t>(id) < fireStateStep.size();
-	const int32_t orderStep = inTable ? fireStateStep[id] : NO_ORDER;
-	const bool fireState = orderStep != NO_ORDER;
-	if (inTable) fireStateStep[id] = NO_ORDER;
+	// the fire-state orders given before Created reached this rule (Lua UnitCommand right after UnitCreated, or before the
+	// game at step -1), each in turn: nextScan = its step, wake the step after
+	std::vector<PendingOrder> orders;
+	for (const PendingOrder& o : pendingOrders) if (o.unit == id) orders.push_back(o);
+	TakePendingOrders(id);
 	int32_t first = TG::NONE;
 	for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) {
 		const int32_t due = state.guns[slot].scanDue[n];
@@ -256,18 +254,22 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 	if (first == TG::NONE) return;
 	if (c.check) Check::Native(NAME, "wake", id, 0, 0, static_cast<float>(first));
 	else SupComTargeting::WakeUnit(id, first);
-	if (!fireState) return;
-	if (c.check) {
-		Check::Native(NAME, "fire_state", id, inTable ? fireStateCmd[id] : 0, 0, static_cast<float>(orderStep));
-		return;
+	for (const PendingOrder& o : orders) {
+		if (c.check) Check::Native(NAME, "fire_state", id, o.cmd, 0, static_cast<float>(o.step));
+		else SupComTargeting::FireStateChanged(id, o.step);
 	}
-	SupComTargeting::FireStateChanged(id, orderStep);
+}
+
+// drops the unit's pending fire-state orders (applied by Created, or the unit is gone and its id may come back)
+void TargetingRule::TakePendingOrders(int32_t id) {
+	pendingOrders.erase(std::remove_if(pendingOrders.begin(), pendingOrders.end(), [id](const PendingOrder& o) { return o.unit == id; }),
+		pendingOrders.end());
 }
 
 // cmb_targeting.lua and unit_cmd_gun.lua UnitDestroyed
 void TargetingRule::Destroyed(const SimContext& c, int32_t id) {
 	TG::TargetUnitDestroyed(state, id);
-	if (id >= 0 && static_cast<size_t>(id) < fireStateStep.size()) fireStateStep[id] = NO_ORDER;   // the id may come back
+	TakePendingOrders(id);   // the id may come back
 	if (c.check) {   // Lua: SupComTgtDestroyed(u, Spring.GetGameFrame() + 1)
 		Check::Native(NAME, "gone", id, 0, 0, static_cast<float>(c.frame + 1));
 		return;
@@ -375,10 +377,9 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 		// made this step (its UnitCreated reaches this rule at FrameEnd): the gadget already had its guns, so the order
 		// takes effect when Created adds them
 		// Lua: guns[u] is nil for a dead unit, so its order is dropped (else a reused id would get it)
-		if (!u->isDead && u->id >= 0 && static_cast<size_t>(u->id) < fireStateStep.size()) {
-			fireStateStep[u->id] = CurrentFrame();
+		if (!u->isDead) {
+			pendingOrders.push_back({u->id, CurrentFrame(), id});
 			++diagStored;   // DIAG 3
-			fireStateCmd[u->id] = id;
 		}
 		return;
 	}
