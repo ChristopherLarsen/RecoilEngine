@@ -18,6 +18,9 @@ class CUnit;
 namespace KT1::Cues {
 
 constexpr const char* NAME = "Cues";
+// DESIGN: check keys per elmo: fine enough that two impacts of one step do not share a key and pair crosswise. Lua reads it
+// (Spring.KT1.Cues.CheckGrid) and answers with the same grid
+constexpr float CHECK_GRID = 256.0f;
 
 // what a cue is about
 struct Subject {
@@ -35,8 +38,9 @@ class CueSim {
 public:
 	void Init(const Core::Cues::CueConfig& config, int maxUnits, int weaponDefs);
 	void Step(const SimContext& c);        // FrameStart: units from the events, this step's budget, movement, build loops
-	// raises the step's movement cues under the limit. The gadget calls it (Spring.KT1.Cues.Moves) where it raised its own:
-	// after its ability cues of the step and before the cues of unit scripts. AfterUnits calls it when nothing else did.
+	// raises the step's movement cues under the limit, then looks at the build loops when they are due. The gadget calls it
+	// (Spring.KT1.Cues.Moves), on and in check mode, where it did both itself: after its ability cues of the step and before
+	// the cues of unit scripts. AfterUnits calls it when nothing else did.
 	void FlushMoves();
 	void Events(const SimContext& c);      // FrameEnd: shots, impacts and destroyed units, as the engine raised them
 
@@ -68,6 +72,7 @@ private:
 	Core::Cues::CueState state;
 	std::vector<int> ids;             // scratch: the tracked units, ascending
 	std::vector<Move> moves;          // this step's movement changes, not yet raised
+	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
 };
 
