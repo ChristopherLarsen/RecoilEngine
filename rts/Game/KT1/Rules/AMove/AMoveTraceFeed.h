@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 AMove: the trace's engine side (Core/AMove/AMoveTrace.h; LUA-FREE H02). While kt1_trace names AMove and the system
 // is off, so ord_orders.lua drives, a shadow of the task runs at the Lua's call sites, reads the engine, writes nothing
-// and records each call with the answers it got. System Targeting must be on or check. Synced callers only:
+// and records each call with the answers it got. System Targeting must be on (in check mode its API answers neutrally, so nothing is recorded). Synced callers only:
 //
 //   Watch()                                        -> true: record (ask once, at load)
 //   TraceWalk({ unitID, ... }, { unitID, tag, kind, ... })     before the Lua walk: the units whose front order changed,

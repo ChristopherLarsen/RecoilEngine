@@ -35,7 +35,12 @@ constexpr char SPEED_KEY[] = "maxWantedSpeed";   // DESIGN: the move type's memb
 
 CUnit* U(int32_t id) { return (id < 0) ? nullptr : unitHandler.GetUnit(id); }
 
-bool Sees(const CUnit& u, int32_t ally) { return ally >= 0 && (u.losStatus[ally] & LOS_INLOS) != 0; }
+// Seen as GG.Int.state says "seen": the sight bit, once the game's intel rule has taken the unit over (the bit's mask).
+// A unit intel has not decided yet is not seen, though the engine's own sight may already hold it.
+bool Sees(const CUnit& u, int32_t ally) {
+	constexpr uint8_t DECIDED_AND_SEEN = LOS_INLOS | LOS_INLOS_MASK;
+	return ally >= 0 && (u.losStatus[ally] & DECIDED_AND_SEEN) == DECIDED_AND_SEEN;
+}
 
 CA::Engaged Of(const Core::Targeting::Engagement& e) { return {e.found, e.reach, e.rank}; }
 
@@ -81,7 +86,8 @@ int32_t EnginePort::AllyOf(UnitId unit) {
 
 bool EnginePort::HoldsFire(UnitId unit) {
 	const CUnit* u = U(unit);
-	return u != nullptr && u->fireState == FIRESTATE_HOLDFIRE;
+	// without the targeting rule there is nothing to engage with: the unit only drives, as the Lua without GG.Cmb
+	return u != nullptr && (!Targeting::Active() || u->fireState == FIRESTATE_HOLDFIRE);
 }
 
 CA::FrontOrder EnginePort::Front(UnitId unit) {

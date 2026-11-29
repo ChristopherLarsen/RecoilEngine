@@ -82,7 +82,8 @@ namespace {
 	};
 
 	// two attack-moving units, a threat that dies, and the goal reached
-	std::vector<uint8_t> Scene(int stepsPerSecond, size_t& rows) {
+	// spoil: one recorded row says another value than Core computes
+	std::vector<uint8_t> Scene(int stepsPerSecond, size_t& rows, bool spoil = false) {
 		Recording r(stepsPerSecond);
 		r.world.Add(1, 0, 0, Soldier(90));
 		r.world.Add(4, 0, 20, Worker());
@@ -111,6 +112,7 @@ namespace {
 				r.world.At(1).z = 0;
 			}
 		}
+		if (spoil) r.writer.Output("state", 0, r.run.now, {4, 0, 0}, {{99.0f}});
 		rows = r.rows;
 		return r.Finish();
 	}
@@ -153,13 +155,17 @@ KT1_CASE("AM-TRACE-ROUNDTRIP", "the init and call rows give back every field; a 
 	KT1_CHECK(!Get(cut, d));
 }
 
-KT1_RATE_CASE("AM-TRACE-REPLAY", "a recorded run replays clean from its rows, and a changed answer is found") {
+KT1_RATE_CASE("AM-TRACE-REPLAY", "a recorded run replays clean from its rows, and a row that differs is found") {
 	size_t rows = 0;
 	const std::vector<uint8_t> trace = Scene(testCase.StepsPerSecond(), rows);
 	TraceReplayer clean;
 	const Trace::ReplayResult r = Trace::Replay(trace, clean);
 	KT1_CHECK_MSG(r.Clean(), r.error + clean.Error() + (r.described.empty() ? "" : r.described[0]));
 	KT1_CHECK(r.compared == rows && rows > 40 && r.skipped.empty());
+	size_t again = 0;
+	const std::vector<uint8_t> spoiled = Scene(testCase.StepsPerSecond(), again, true);
+	TraceReplayer other;
+	KT1_CHECK(Trace::Replay(spoiled, other).differences > 0);
 }
 
 KT1_RATE_CASE("AM-TRACE-MISSING", "a question without a recorded answer shows as a difference") {
@@ -170,6 +176,7 @@ KT1_RATE_CASE("AM-TRACE-MISSING", "a question without a recorded answer shows as
 	start.tag = TAG;
 	start.goal = {1000, 0, 0};
 	rec.Do(start);
+	rec.Do(Recording::Of(CallKind::Rows));     // matching rows: the trace knows its output columns
 	++rec.run.now;
 	// a walk written without its answers
 	Call walk = Recording::Of(CallKind::Walk);
@@ -177,10 +184,11 @@ KT1_RATE_CASE("AM-TRACE-MISSING", "a question without a recorded answer shows as
 	Trace::Bytes bare;
 	Put(bare, walk);
 	rec.writer.Row(rec.writer.ColumnOf("call", Trace::INPUT), rec.run.now, bare.View());
-	rec.writer.Output("state", 0, rec.run.now, {1, 0, 0}, {{0.0f}});
+	// no output row is written for this step and a walk gives none: only the missing answers can differ
 	TraceReplayer replay;
 	const Trace::ReplayResult r = Trace::Replay(rec.Finish(), replay);
 	KT1_CHECK(r.differences > 0);
+	KT1_CHECK(r.firstDiffStep == rec.run.now);     // the rows before it are clean
 }
 
 // the recorded runs (core_tests.py --traces <dir>): ORDERS B's proof of S03 and S04
