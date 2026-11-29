@@ -372,3 +372,24 @@ KT1_RATE_CASE("ORDQ-SELFD-DUE", "on mode: due units ascending and cleared; later
 	TakeDueSelfDestructs(s, 99, [](UnitId) { return true; }, due);
 	KT1_CHECK(due.empty());
 }
+
+KT1_RATE_CASE("ORDQ-WP-DUE", "on mode: active due steps ascending, each cleared; inactive ones dropped, unknown ones kept") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	for (const UnitId u : {9, 2, 5, 14}) {
+		const auto slot = s.Track(u, 1);
+		WaypointDue d;
+		d.active = (u != 14);
+		d.x = static_cast<float>(u); d.y = 1; d.z = 2;
+		s.waypointDue[slot] = d;
+		s.waypointUnits.Insert(u);
+	}
+	std::vector<DueWaypoint> due;
+	TakeDueWaypoints(s, [](UnitId u) { return u != 5; }, due);
+	KT1_CHECK_EQ(due.size(), size_t(2));
+	KT1_CHECK(due[0] == (DueWaypoint{2, 2, 1, 2}));
+	KT1_CHECK(due[1] == (DueWaypoint{9, 9, 1, 2}));
+	KT1_CHECK(s.waypointUnits.Contains(5) && !s.waypointUnits.Contains(14) && !s.waypointUnits.Contains(2));
+	KT1_CHECK(!s.waypointDue[s.SlotOf(9)].active);
+}

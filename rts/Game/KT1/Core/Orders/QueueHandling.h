@@ -161,6 +161,29 @@ struct FerryFacts {
 void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& world, Step now, const FerryParams& p,
                std::vector<FerryAction>& out);
 
+// Lua GameFrame: for u, p in SortedPairs(waypointDue) do ... INSERT the waypoint step. Appends the active entries to
+// give, ascending, and clears each one taken. known(u) false: skipped and kept; not in the state: dropped.
+struct DueWaypoint {
+	UnitId unit = NO_UNIT;
+	float x = 0, y = 0, z = 0;
+	bool operator==(const DueWaypoint&) const = default;
+};
+template <typename Known>
+void TakeDueWaypoints(State& s, Known&& known, std::vector<DueWaypoint>& due) {
+	due.clear();
+	const std::vector<UnitId> ids(s.waypointUnits.Ids().begin(), s.waypointUnits.Ids().end());
+	for (const UnitId u : ids) {
+		if (!known(u)) continue;
+		const auto slot = s.SlotOf(u);
+		if (slot != DenseIndex::NONE) {
+			const WaypointDue d = s.waypointDue[slot];
+			s.waypointDue[slot] = WaypointDue{};
+			if (d.active) due.push_back({u, d.x, d.y, d.z});
+		}
+		s.waypointUnits.Erase(u);
+	}
+}
+
 // ---- self-destruct (ORD-010 v6 R4) --------------------------------------------------------------------------------
 
 Step SelfDestructAt(Step now, float delayS);
