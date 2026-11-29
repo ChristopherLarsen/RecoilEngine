@@ -2,8 +2,8 @@
 // KT1 UNITDRAW: which of the engine's model texture batches take our unit shading, and each one's normal map (LUA-FREE
 // D06b; the def pass and the texture names of LuaRules/Gadgets/gfx_unit_shader.lua). The engine's model pass binds its
 // textures once per texture type and draws every model of that type in one batch, so the shading is chosen per texture
-// type: a type whose definitions disagree cannot be drawn that way and is reported. Engine-free. No stock hook reads it
-// yet (docs/engine/rules/unitmaterial.md, D06b).
+// type: a type whose definitions disagree cannot be drawn that way and is reported. Engine-free. Read by
+// Draw/UnitMaterial/UnitArtShade.cpp (docs/engine/rules/unitmaterial.md, D06b).
 
 #ifndef KT1_CORE_UNIT_MATERIAL_ART_TABLE_H
 #define KT1_CORE_UNIT_MATERIAL_ART_TABLE_H

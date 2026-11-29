@@ -374,10 +374,9 @@ void main(void)
 
 	{ vec4 t = kt1Uni[instData.y].v[7]; kt1Tint = (t.w > 0.5) ? t.rgb : vec3(1.0); } // KT1 hook: model tint
 	if (kt1ArtShading != 0) { // KT1 hook: D06b: the Lua unit material's inputs, in the pass's eye space
-		mat4 view = (cameraMode == 1) ? reflectionView : cameraView;
-		kt1EyePos = (view * worldPos).xyz;
-		kt1EyeNormal = mat3(view) * worldNormal;
-		kt1CamPos = inverse(view)[3].xyz;
+		kt1EyePos = (cameraView * worldPos).xyz; // the player's pass only: reflections keep the stock shading
+		kt1EyeNormal = mat3(cameraView) * worldNormal;
+		kt1CamPos = cameraViewInv[3].xyz;
 		kt1ArtShadow = shadowView * vec4(kt1EyePos, 1.0);
 		kt1ArtShadow.xy += vec2(0.5);
 	} // KT1 hook: D06b end

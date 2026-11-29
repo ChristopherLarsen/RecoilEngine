@@ -170,7 +170,7 @@ void main(void)
 
 	float alpha = teamCol.a * float(texColor2.a >= 0.5);
 	// KT1 hook: D06b: our texture 2 alpha is metalness, not a cut-out; the opaque, finished model only
-	bool kt1Art = kt1ArtShading != 0 && shadingMode == 0 && teamCol.a >= 1.0 && nanoColor.a == 0.0;
+	bool kt1Art = kt1ArtShading != 0 && shadingMode == 0 && teamCol.a > 0.999 && nanoColor.a == 0.0; // interpolated 1
 	if (kt1Art) alpha = 1.0;
 	if (AlphaDiscard(alpha))
 		discard;

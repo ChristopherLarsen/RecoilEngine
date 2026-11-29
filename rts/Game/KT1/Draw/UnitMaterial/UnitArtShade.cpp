@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/GameSetup.h"
@@ -17,6 +19,7 @@
 #include "Rendering/Models/IModelParser.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/NamedTextures.h"
+#include "Rendering/Units/KT1PlainShadow.h"
 #include "Sim/Units/UnitDef.h"          // KT1 lint: allow draw-sim-include the table is made from the unit definitions, once
 #include "Sim/Units/UnitDefHandler.h"   // KT1 lint: allow draw-sim-include the table is made from the unit definitions, once
 #include "System/Log/ILog.h"
@@ -28,8 +31,13 @@ namespace UM = Core::UnitMaterial;
 
 struct State {
 	std::vector<std::string> normalByType;    // by texture type; empty: the stock shading
+	std::vector<int> defs;                    // the definitions of those types
+	std::vector<uint8_t> shadedDef;           // by definition id
+	std::vector<uint8_t> plainBefore;         // their plain-shadow flags before we set them, in the order of defs
 	float emissive = 0.0f, env = 0.0f;
 	bool made = false, on = false, bound = false, used = false;
+	bool seen = false;                        // the hooked loop ran since the last SetOn
+	bool shading = false;                     // on and the loop runs: Shades answers and plain shadows are set
 };
 State s;
 
@@ -38,13 +46,29 @@ std::string Param(const UnitDef& def, const std::string& key) {
 	return (it != def.customParams.end()) ? it->second : std::string();
 }
 
+// our definitions' shadows in the instanced pass in the plain form (their texture 2 alpha is metalness, which the stock
+// shadow pass cuts out); switched off, each flag goes back to what it was
+void SetShading(bool shading) {
+	if (shading == s.shading) return;
+	s.shading = shading;
+	if (shading) s.plainBefore.clear();
+	for (size_t i = 0; i < s.defs.size(); i++) {
+		const int id = s.defs[i];
+		if (shading) s.plainBefore.push_back(KT1PlainShadow::Is(id) ? 1 : 0);
+		KT1PlainShadow::Set(id, shading || (i < s.plainBefore.size() && s.plainBefore[i] != 0));
+	}
+}
+
 void Make() {
 	const KT1::UnitMaterial::UnitMaterialConfig config;      // the defaults: art_unit's values
 	s.emissive = config.emissive_gain;
 	s.env = config.env_amount;
 	const auto& options = CGameSetup::GetModOptions();
-	if (const auto at = options.find("art_env"); at != options.end() && !at->second.empty())
-		s.env = static_cast<float>(std::atof(at->second.c_str()));
+	if (const auto at = options.find("art_env"); at != options.end()) {   // not a number: the default, as the Lua
+		char* end = nullptr;
+		const float value = std::strtof(at->second.c_str(), &end);
+		if (end != at->second.c_str() && *end == 0) s.env = value;
+	}
 
 	std::vector<UM::ArtDef> defs;
 	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
@@ -57,6 +81,8 @@ void Make() {
 		defs.push_back({def.id, model->textureType, Param(def, config.shader_param) == "1", Param(def, "art_model"),
 			path.empty() ? def.modelName : path});
 	}
+	std::vector<std::pair<int, int>> types;      // definition id, texture type
+	for (const UM::ArtDef& d : defs) types.emplace_back(d.defId, d.textureType);
 	s.normalByType.clear();
 	int shaded = 0;
 	for (const UM::ArtType& t : UM::BuildArtTable(std::move(defs))) {
@@ -68,7 +94,8 @@ void Make() {
 		}
 		if (t.textureType < 0)
 			continue;
-		if (CNamedTextures::GetInfo(t.normalMap, true) == nullptr) {
+		const CNamedTextures::TexInfo* map = CNamedTextures::GetInfo(t.normalMap, true);
+		if (map == nullptr || map->id == 0) {      // a failed load leaves an entry with no texture
 			LOG_L(L_WARNING, "[KT1] UnitMaterial shading: no normal map %s", t.normalMap.c_str());
 			continue;
 		}
@@ -77,7 +104,17 @@ void Make() {
 		s.normalByType[t.textureType] = t.normalMap;
 		shaded++;
 	}
-	LOG("[KT1] UnitMaterial shading in the engine: %d texture type(s)", shaded);
+	for (const auto& [id, type] : types) {
+		if (type < 0 || static_cast<size_t>(type) >= s.normalByType.size() || s.normalByType[type].empty()) continue;
+		if (static_cast<size_t>(id) >= s.shadedDef.size()) s.shadedDef.resize(id + 1, 0);
+		s.shadedDef[id] = 1;
+		s.defs.push_back(id);
+	}
+	if (shaded > 0) {
+		LOG("[KT1] UnitMaterial shading in the engine: %d texture type(s), %d definition(s)", shaded, static_cast<int>(s.defs.size()));
+	} else {
+		LOG_L(L_WARNING, "[KT1] UnitMaterial shading: no texture type to shade");
+	}
 	s.made = true;
 }
 
@@ -87,24 +124,35 @@ void SetOn(bool on) {
 	if (on && !s.made && unitDefHandler != nullptr)
 		Make();
 	s.on = on && s.made;
+	SetShading(s.on && s.seen);
+	s.seen = false;
 }
 
-void Reset() { s = State(); }
+void Reset() {
+	SetShading(false);
+	s = State();
+}
 
-void BindType(Shader::IProgramObject* shader, int modelType, int textureType) {
+bool Shades(int unitDefID) {
+	return s.shading && unitDefID >= 0 && static_cast<size_t>(unitDefID) < s.shadedDef.size() && s.shadedDef[unitDefID] != 0;
+}
+
+bool BindType(Shader::IProgramObject* shader, int modelType, int textureType) {
+	s.seen = true;
 	if (!s.on || shader == nullptr)
-		return;
+		return false;
 	const bool ours = modelType != MODELTYPE_3DO && textureType >= 0 &&
 		static_cast<size_t>(textureType) < s.normalByType.size() && !s.normalByType[textureType].empty();
 	shader->SetUniform("kt1ArtShading", ours ? 1 : 0);
 	s.used = true;
 	if (!ours)
-		return;
+		return false;
 	shader->SetUniform("kt1ArtEmissive", s.emissive);
 	shader->SetUniform("kt1ArtEnv", s.env);
 	glActiveTexture(GL_TEXTURE0 + NORMAL_UNIT);
 	s.bound = CNamedTextures::Bind(s.normalByType[textureType]) || s.bound;
 	glActiveTexture(GL_TEXTURE0);
+	return true;
 }
 
 void End(Shader::IProgramObject* shader) {

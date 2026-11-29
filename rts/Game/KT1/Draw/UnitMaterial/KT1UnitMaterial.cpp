@@ -12,13 +12,13 @@
 // Switch:     mod option kt1_unitmaterial = 0 (default) / 1, family kt1_fam_unitdraw. Spring.KT1.SetEnabled switches it
 //             inside a run. Unsynced: draw only; no check mode.
 // Shading:    mod option kt1_unitmaterial_shading = 1 (default off; not with art_shader = 0). The gadget then binds no
-//             material and asks plain shadows for the flagged definitions.
+//             material to a definition the engine says it shades; the engine asks plain shadows for those.
 // Config:     none read: the shading takes the defaults of UnitMaterialValues.h.
 // Writes:     KT1PlainShadow::hiddenFirst while on, false when switched off (the stock order)
 // Draws:      the selected units again, each as gl.Unit(unit, true) does, in the caller's GL state; the material flag is
 //             set at Genesis, before the world
 // Lua:        Spring.KT1.UnitMaterial.DrawSelected() -> true when the engine did the redraw (unsynced, draw call-ins);
-//             Shading() -> true while the engine shades the flagged definitions (unsynced)
+//             Shading(unitDefID) -> true while the engine shades that definition (unsynced)
 // Timer:      KT1::UnitMaterial
 // Doc:        game-build docs/engine/rules/unitmaterial.md
 
@@ -157,7 +157,7 @@ int LDrawSelected(lua_State* L) {
 }
 
 int LShading(lua_State* L) {
-	lua_pushboolean(L, current != nullptr && current->Shades());
+	lua_pushboolean(L, current != nullptr && current->Shades() && UnitArtShade::Shades(luaL_checkint(L, 1)));
 	return 1;
 }
 
