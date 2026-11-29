@@ -71,7 +71,7 @@ struct DefFacts {
 	bool command = false;          // customParams.command_unit
 	bool canFly = false;
 	bool capturable = false;
-	bool reclaimable = false;      // not a command or support command unit, nor marked otherwise
+	bool reclaimable = false;      // the unit data's flag (REQ ECO-019 v2 R1)
 	bool needsPoint = false;       // goes on a resource point
 	bool fine = false;             // the 8-elmo build grid
 	bool hasGap = false;           // eco_fac_gap given

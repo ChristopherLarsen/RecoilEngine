@@ -40,8 +40,8 @@ struct BuildStepsConfig {
 	float reclaim_rate_factor = 4.0f;                     // PLACEHOLDER (design/rules.lua; REQ ECO-008 R1)
 	float capture_rate_factor = 1.5f;                     // PLACEHOLDER (design/rules.lua; REQ ECO-010 R1)
 	float repair_cost_factor = 0.75f;                     // DESIGN (design/rules.lua; REQ ECO-007 R2)
-	float unit_reclaim_rate_factor = 0;                   // DESIGN: unset, the data file gives it (ECON-questions Q1)
-	float unit_reclaim_time_mult = 1.0f;                  // DESIGN: neutral
+	float unit_reclaim_rate_factor = 0;                   // PROVISIONAL: unset, the data file gives it (ECO-019 v2 OPEN-LR-3)
+	float unit_reclaim_time_mult = 1.0f;                  // PROVISIONAL: neutral (OPEN-LR-3)
 	float wreck_reclaim_time_mult = 1.0f;                 // DESIGN: neutral when the data has none
 	float capture_grace_s = 3.0f;                         // PLACEHOLDER: capture work kept with no captor (REQ ECO-010 R4)
 	float work_start_latency_s = 0.2f;                    // PLACEHOLDER (REQ ORD-006 R2)

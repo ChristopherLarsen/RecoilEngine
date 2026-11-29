@@ -49,8 +49,7 @@ CB::DefFacts Read(const UnitDef& def) {
 	d.command = Is(def, "command_unit", "1");
 	d.canFly = def.canfly;
 	d.capturable = !Is(def, "eco_capturable", "0") && def.capturable;
-	// PLACEHOLDER (ECON-questions Q1): command and support command units are not reclaimed
-	d.reclaimable = !d.command && !Is(def, "icon_cmd", "support") && !Is(def, "eco_reclaimable", "0");
+	d.reclaimable = !Is(def, "eco_reclaimable", "0");   // REQ ECO-019 v2 R1: the unit data's flag
 	d.needsPoint = Is(def, "eco_needs_point", "1");
 	d.fine = Is(def, "supcom_footprint_squares", "1");
 	d.buildSpeed = def.buildSpeed;
