@@ -1,7 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system: UnitMaterial (version 3). A unit with no draw mask stays out of the Lua material pass, so the unit
+// KT1 draw system: UnitMaterial (version 4). A unit with no draw mask stays out of the Lua material pass, so the unit
 // shader gadget neither walks its units nor takes them into Lua draw; and the selected units' brightness redraw loops in
-// the engine, at its widget's place in the frame.
+// the engine, at its widget's place in the frame. With its shading option also our unit shading in the engine's model
+// pass (UnitArtShade.h).
 //
 // Replaces:   the SetUnitLuaDraw and DrawUnit work of LuaRules/Gadgets/gfx_unit_shader.lua. Stand-down (game side): the
 //             gadget asks Spring.KT1.Enabled("UnitMaterial") every frame and keeps binding its material.
@@ -10,17 +11,22 @@
 //             no true answer (system off) means it loops itself.
 // Switch:     mod option kt1_unitmaterial = 0 (default) / 1, family kt1_fam_unitdraw. Spring.KT1.SetEnabled switches it
 //             inside a run. Unsynced: draw only; no check mode.
-// Config:     none read. UnitMaterialValues.h (H01) holds the keys the engine's own unit shading will read (D06b).
+// Shading:    mod option kt1_unitmaterial_shading = 1 (default off; not with art_shader = 0). The gadget then binds no
+//             material and asks plain shadows for the flagged definitions.
+// Config:     none read: the shading takes the defaults of UnitMaterialValues.h.
 // Writes:     KT1PlainShadow::hiddenFirst while on, false when switched off (the stock order)
 // Draws:      the selected units again, each as gl.Unit(unit, true) does, in the caller's GL state; the material flag is
 //             set at Genesis, before the world
-// Lua:        Spring.KT1.UnitMaterial.DrawSelected() -> true when the engine did the redraw (unsynced, draw call-ins)
+// Lua:        Spring.KT1.UnitMaterial.DrawSelected() -> true when the engine did the redraw (unsynced, draw call-ins);
+//             Shading() -> true while the engine shades the flagged definitions (unsynced)
 // Timer:      KT1::UnitMaterial
 // Doc:        game-build docs/engine/rules/unitmaterial.md
 
 #include "System/TimeProfiler.h"   // before the drawers: Rendering/Common/ModelDrawer.h uses SCOPED_TIMER without it
 #include "Game/Camera.h"
+#include "Game/GameSetup.h"
 #include "Game/KT1/Core/UnitMaterial/SelectRedraw.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -78,19 +84,28 @@ int RedrawSelected(const UM::SelectRedrawReader& reader) {
 	return drawn;
 }
 
+bool ModOptionIs(const char* key, const char* value) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto at = options.find(key);
+	return at != options.end() && at->second == value;
+}
+
 class UnitMaterialRule;
 UnitMaterialRule* current = nullptr;
 int LDrawSelected(lua_State* L);
+int LShading(lua_State* L);
 
 class UnitMaterialRule : public Rule, public DrawSystem {
 public:
-	// DESIGN: version 3 (1 also wrote the selection tint, 2 only masked). The last two: on by default (no), check mode (no: captures)
-	UnitMaterialRule() : Rule({NAME, 3, false, "gfx_unit_shader.lua's masked draw, gfx_select_bright.lua's loop", false, false}) {}
+	// DESIGN: version 4 (1 also wrote the selection tint, 2 only masked, 3 added the redraw). The last two: on by default (no), check mode (no: captures)
+	UnitMaterialRule() : Rule({NAME, 4, false, "gfx_unit_shader.lua's masked draw, gfx_select_bright.lua's loop", false, false}) {}
 
 	// Rule
 	void Start() override {
 		KT1PlainShadow::hiddenFirst = false;   // the flag outlives a game
 		DrawPhases::Add(this);
+		UnitArtShade::Reset();
+		shadingWanted = ModOptionIs("kt1_unitmaterial_shading", "1") && !ModOptionIs("art_shader", "0");
 		current = this;
 		logged = false;
 	}
@@ -98,7 +113,9 @@ public:
 		if (CLuaHandle::GetHandleSynced(L))
 			return;
 		LuaPushRawNamedCFunc(L, "DrawSelected", LDrawSelected);
+		LuaPushRawNamedCFunc(L, "Shading", LShading);
 	}
+	bool Shades() const { return Enabled() && shadingWanted; }
 	// once per switch-on, the line a capture proof reads: the engine did the redraw
 	void Drew(int units) {
 		if (logged || units == 0)
@@ -112,19 +129,22 @@ public:
 	unsigned Phases() const override { return PhaseBit(DrawPhase::Genesis); }
 	int Order() const override { return 0; }
 	// still active for one frame after a switch-off, to give the stock order back
-	bool Active() const override { return Enabled() || KT1PlainShadow::hiddenFirst; }
+	bool Active() const override { return Enabled() || KT1PlainShadow::hiddenFirst; }   // shading ends with hiddenFirst
 	void Draw(const DrawContext&) override {
 		KT1PlainShadow::hiddenFirst = Enabled();
+		UnitArtShade::SetOn(Shades());
 		if (!Enabled())
 			logged = false;
 	}
 	void Kill() override {
 		KT1PlainShadow::hiddenFirst = false;
+		UnitArtShade::Reset();
 		current = nullptr;
 	}
 
 private:
 	bool logged = false;
+	bool shadingWanted = false;
 };
 
 int LDrawSelected(lua_State* L) {
@@ -133,6 +153,11 @@ int LDrawSelected(lua_State* L) {
 	SCOPED_TIMER("KT1::UnitMaterial");
 	current->Drew(RedrawSelected({CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L)}));
 	lua_pushboolean(L, true);
+	return 1;
+}
+
+int LShading(lua_State* L) {
+	lua_pushboolean(L, current != nullptr && current->Shades());
 	return 1;
 }
 

@@ -125,6 +125,11 @@ out float gl_ClipDistance[3];
 struct KT1ModelUniforms { vec4 v[8]; };
 layout(std140, binding = 1) readonly buffer KT1ModelUniformBuffer { KT1ModelUniforms kt1Uni[]; };
 flat out vec3 kt1Tint;
+uniform int kt1ArtShading = 0; // KT1 hook: D06b (our unit shading, ModelFragProgGL4.glsl)
+out vec3 kt1EyePos; // KT1 hook: D06b
+out vec3 kt1EyeNormal; // KT1 hook: D06b
+flat out vec3 kt1CamPos; // KT1 hook: D06b
+out vec4 kt1ArtShadow; // KT1 hook: D06b
 
 #line 1122
 
@@ -368,6 +373,14 @@ void main(void)
 	gl_ClipDistance[2] = dot(worldPos, clipPlane2); //water clip plane
 
 	{ vec4 t = kt1Uni[instData.y].v[7]; kt1Tint = (t.w > 0.5) ? t.rgb : vec3(1.0); } // KT1 hook: model tint
+	if (kt1ArtShading != 0) { // KT1 hook: D06b: the Lua unit material's inputs, in the pass's eye space
+		mat4 view = (cameraMode == 1) ? reflectionView : cameraView;
+		kt1EyePos = (view * worldPos).xyz;
+		kt1EyeNormal = mat3(view) * worldNormal;
+		kt1CamPos = inverse(view)[3].xyz;
+		kt1ArtShadow = shadowView * vec4(kt1EyePos, 1.0);
+		kt1ArtShadow.xy += vec2(0.5);
+	} // KT1 hook: D06b end
 	uint paletteIndex = instData.z & 0x07FFu; // mask 11 bits: 0..254 = team, 256..2047 = custom
 	teamCol = teamColor[paletteIndex];
 	teamCol.a = teamColorAlpha;
