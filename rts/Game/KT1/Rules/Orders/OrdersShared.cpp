@@ -41,6 +41,7 @@ struct Shared {
 	std::unique_ptr<OrdersConfig> config;
 	std::vector<DefFacts> defs;                      // empty: to be built
 	std::vector<std::string> handedAccepts;          // by unit def id; empty: the game handed none
+	std::vector<float> handedAdvance;                // by unit def id, elmos; 0: the game handed none
 };
 
 Shared& Data() {
@@ -191,6 +192,7 @@ const std::vector<Core::Orders::DefFacts>& Defs() {
 	for (int id = 1; id <= count; ++id) {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 		if (ud != nullptr) s.defs[id] = FactsOf(*ud, config);
+		if (id < static_cast<int>(s.handedAdvance.size()) && s.handedAdvance[id] > 0) s.defs[id].waypointAdvance = s.handedAdvance[id];
 	}
 	return s.defs;
 }
@@ -200,6 +202,16 @@ void ResetShared() {
 	s.config.reset();
 	s.defs.clear();
 	s.handedAccepts.clear();
+	s.handedAdvance.clear();
+}
+
+bool HandWaypointAdvance(int unitDefId, float elmos) {
+	if (unitDefId <= 0 || unitDefId > static_cast<int>(unitDefHandler->NumUnitDefs())) return false;
+	Shared& s = Data();
+	if (unitDefId >= static_cast<int>(s.handedAdvance.size())) s.handedAdvance.resize(unitDefId + 1, 0.0f);
+	s.handedAdvance[unitDefId] = elmos;
+	s.defs.clear();
+	return true;
 }
 
 bool HandAccepts(int unitDefId, std::string_view words) {

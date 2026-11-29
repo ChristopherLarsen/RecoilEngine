@@ -20,6 +20,8 @@
 //   Spring.KT1.OrderRules.Value(name, number) -> a guard value of the running data set, over the file's
 //   Spring.KT1.OrderRules.Accepts(unitDefID, words) -> a def's accepted-order words of the running data set
 //   Spring.KT1.OrderRules.PickupReach(unitDefID, elmos) -> a transport def's pickup reach
+//   Spring.KT1.OrderRules.WaypointAdvance(unitDefID, elmos) -> a def's waypoint advance radius (ord_orders.lua wpAdv),
+//     for system Orders; taken whatever this rule's switch
 //   Spring.KT1.OrderRules.GoalCell(unitID, rest_x, rest_z, x, y, z) -> mov_goal_cell.lua's record of an ordered point, for
 //     system Orders' waypoint step; taken whenever the gadget makes it, whatever this rule's switch, except in check mode,
 //     where this rule's row records it itself
@@ -161,6 +163,7 @@ public:
 		LuaPushRawNamedCFunc(L, "PickupReach", LPickupReach);
 		LuaPushRawNamedCFunc(L, "TransportTimes", LTransportTimes);
 		LuaPushRawNamedCFunc(L, "GoalCell", LGoalCell);
+		LuaPushRawNamedCFunc(L, "WaypointAdvance", LWaypointAdvance);
 	}
 
 private:
@@ -259,6 +262,14 @@ private:
 		const int def = luaL_checkint(L, 1);
 		const char* words = luaL_checkstring(L, 2);
 		lua_pushboolean(L, Self(L) != nullptr && Orders::Internal::HandAccepts(def, words));
+		return 1;
+	}
+
+	// taken whatever this rule's switch: system Orders' waypoint step reads it, also in check mode
+	static int LWaypointAdvance(lua_State* L) {
+		const int def = luaL_checkint(L, 1);
+		const float elmos = luaL_checkfloat(L, 2);
+		lua_pushboolean(L, CLuaHandle::GetHandleSynced(L) && Orders::Internal::HandWaypointAdvance(def, elmos));
 		return 1;
 	}
 
