@@ -161,6 +161,30 @@ void Memory::Expire(int frame, float fade, std::vector<Expired>& out) {
 	}
 }
 
+void Memory::Hash(SimHost::StateHash& h) const {
+	for (const auto& [a, army] : armies) {
+		h.Add(a);
+		for (const auto& [u, r] : army.records) {
+			h.Add(u);
+			h.Add(r.x);
+			h.Add(r.z);
+			h.Add(r.def);
+			h.Add(static_cast<int>(r.dead));
+			h.Add(static_cast<int>(r.snapshot));
+			h.Add(r.team);
+			h.Add(r.health);
+			h.Add(r.maxHealth);
+		}
+		for (const auto& [u, m] : army.marks) {
+			h.Add(u);
+			h.Add(m.x);
+			h.Add(m.z);
+			h.Add(m.frame);
+		}
+		for (const int u : army.watched) h.Add(u);
+	}
+}
+
 void Memory::Save(Registry::Writer& out) const {
 	out.U32(static_cast<uint32_t>(armies.size()));
 	for (const auto& [a, army] : armies) {

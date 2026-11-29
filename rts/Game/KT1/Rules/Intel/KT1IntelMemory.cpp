@@ -17,6 +17,7 @@
 
 #include "Game/KT1/Core/Intel/IntelMemoryCore.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 
@@ -57,7 +58,12 @@ public:
 	IntelMemory() : Rule({"IntelMemory", 1, true, "LuaRules/Gadgets/int_coverage.lua (structure memory, last-known markers)",
 	                      false, true, false, Core::Registry::Persist::Saved}) {}
 
-	void Start() override { memory.Clear(); }
+	void Start() override {
+		memory.Clear();
+		// in check the state is a shadow and stays out of the checksum (KT1Register.h)
+		if (SwitchMode() == Mode::On)
+			SyncState::Add("IntelMemory", "armies", [this](Core::SimHost::StateHash& h) { memory.Hash(h); });
+	}
 
 	uint32_t SaveVersion() const override { return Mem::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { memory.Save(out); }
@@ -129,7 +135,9 @@ private:
 		c.x = luaL_checkfloat(L, 7);
 		c.z = luaL_checkfloat(L, 8);
 		c.frame = luaL_checkint(L, 9);
-		lua_pushnumber(L, static_cast<int>(r->memory.OnChange(a, u, c, r->units)));
+		const int code = static_cast<int>(r->memory.OnChange(a, u, c, r->units));
+		r->Compare("change", a, u, 0, static_cast<float>(code));
+		lua_pushnumber(L, code);
 		return 1;
 	}
 
@@ -187,7 +195,9 @@ private:
 		IntelMemory* r = Self(L);
 		if (r == nullptr) return 0;
 		r->copied.clear();
-		r->memory.Union(luaL_checkint(L, 1), luaL_checkint(L, 2), r->copied);
+		const int a = luaL_checkint(L, 1), b = luaL_checkint(L, 2);
+		r->memory.Union(a, b, r->copied);
+		for (const Mem::Copied& c : r->copied) r->Compare("union", a, c.unit, b, c.dead ? 1.0f : 0.0f);
 		if (r->copied.empty()) return 0;
 		lua_createtable(L, static_cast<int>(r->copied.size()) * 2, 0);
 		int n = 0;
@@ -203,6 +213,7 @@ private:
 		if (r == nullptr) return 0;
 		r->expired.clear();
 		r->memory.Expire(luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->expired);
+		for (const Mem::Expired& e : r->expired) r->Compare("expire", e.army, e.unit, 0, 1.0f);
 		if (r->expired.empty()) return 0;
 		lua_createtable(L, static_cast<int>(r->expired.size()) * 2, 0);
 		int n = 0;
@@ -258,6 +269,11 @@ private:
 			lua_rawseti(L, -2, u);
 		}
 		return 1;
+	}
+
+	// check mode: what a call answered, beside int_coverage's own answer
+	void Compare(const char* what, int a, int u, int b, float v) const {
+		if (SwitchMode() == Mode::Check) Check::Native("IntelMemory", what, a, u, b, v);
 	}
 
 	static void Answer(const char* what, int a, int u, float v) { Check::Native("IntelMemory", what, a, u, 0, v); }
