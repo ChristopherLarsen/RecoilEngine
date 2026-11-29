@@ -214,6 +214,17 @@ void State::BeginStep() {
 	started.clear();
 }
 
+// TakeDue gives the same units from this wheel as from the saved one. Every write of due or pickDue is followed by
+// Schedule (Start, TargetDied, the end of Visit), and a unit taken while due is always visited and so scheduled again;
+// so each task always has an entry waiting at max(min(due, pickDue), Now() + 1). Other entries (older schedules, ended
+// tasks) give a unit only when due <= now or pickDue <= now, and then that entry gives it too. So the wheel's part of
+// TakeDue is exactly the tasks with min(due, pickDue) <= now: a function of the saved columns and Now() alone. Take
+// sorts and drops repeats, so neither the order within a bucket nor ring against heap matters.
+void State::RebuildWheel(Step last) {
+	wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, units.index.Capacity(), last);
+	for (DenseIndex::Slot i = 0; i < units.index.Size(); ++i) Schedule(units.index.IdOf(i));
+}
+
 Step NextUpkeep(uint8_t& flags, UnitId unit, Step now, Step tick) { return Phased(flags, UPKEEP_PHASED, unit, now, tick); }
 Step NextPick(uint8_t& flags, UnitId unit, Step now, Step tick) { return Phased(flags, PICK_PHASED, unit, now, tick); }
 

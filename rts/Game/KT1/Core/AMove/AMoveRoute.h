@@ -14,6 +14,11 @@
 
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 
+namespace KT1::Core::Registry {
+class Writer;
+class Reader;
+}
+
 namespace KT1::Core::AMove {
 
 struct Point {
@@ -57,6 +62,10 @@ public:
 	// appends the units of every cell the square of half side `r` round (x, z) touches, a cell once per `visited` set
 	void Cells(int32_t ally, float x, float z, float r, std::vector<int64_t>& visited,
 	           std::vector<Orders::UnitId>& out) const;
+
+	// a saved game (AMoveSave.cpp): Load needs a cache made by Init with the same armies and cell size
+	void Save(Registry::Writer& w) const;
+	bool Load(Registry::Reader& r, int32_t maxUnits);
 
 private:
 	struct Army {

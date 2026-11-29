@@ -16,6 +16,13 @@
 // Live:       a group whose rows change Orders' state acts only while system Orders holds that state
 // Check:      each group's answer and each rewritten order (OrderRulesAdapter.h has the keys). Compute-only: every
 //             engine write asks Check::MayWrite or goes through SimContext
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/OrderRules/OrderRulesSave.h: each held unit's guard record in
+//             slot order (reissue bits, reclaim-still, idle-water, unload set-down, transfer trim), the landers and pending
+//             trims, and what the game handed once (AtPlace, Passing counts, PickupReach, Value's four guard values).
+//             Rebuilt, not saved: the rows, groups and file values (Start, from the data file), air_idle_water (Start,
+//             from the mod option), settingIdleMode and the per-step trace `reissued`. Orders saves the values this rule
+//             hands it (Accepts, WaypointAdvance, TransportTimes, GoalCell). Check mode refuses a load (its compare state
+//             is not saved).
 // Lua (synced handles only):
 //   Spring.KT1.OrderRules.Handles(gadget)     -> the engine answers that gadget's order calls now (it returns true)
 //   Spring.KT1.OrderRules.AtPlace()           -> the rows are asked by Ask from here on, not by the Allow chain
@@ -34,10 +41,14 @@
 //     and set-down values of the running data set (interval under 0: none), in place of orders.json's
 // Doc:        game-build docs/engine/rules/orderrules.md
 
+#include <algorithm>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "OrderRulesAdapter.h"
+#include "Game/KT1/Core/OrderRules/OrderRulesSave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
@@ -148,8 +159,46 @@ constexpr int CALL_ARGS = 3;   // DESIGN: the stack index of Ask's call-in argum
 
 class OrderRulesRule : public Rule {
 public:
-	// the last two: on by default (no), honours the check-mode contract (yes)
-	OrderRulesRule() : Rule({NAME, 1, true, "ord_orders.lua: AllowCommand, AllowUnitBuildStep, AllowUnitTransportLoad/Unload; ord_refuse.lua; ord_edge; ord_known_target; ord_reclaim_still; ord_transfer; mov_goal_cell; mov_shift_keep; mov_short_order; mov_air_unload_gap; mov_air_idle_water", false, true}) {}
+	// the last four: on by default (no), honours the check-mode contract (yes), sees fakes (no), saves its state (LUA-FREE H06)
+	OrderRulesRule() : Rule({NAME, 1, true, "ord_orders.lua: AllowCommand, AllowUnitBuildStep, AllowUnitTransportLoad/Unload; ord_refuse.lua; ord_edge; ord_known_target; ord_reclaim_still; ord_transfer; mov_goal_cell; mov_shift_keep; mov_short_order; mov_air_unload_gap; mov_air_idle_water", false, true, false, Core::Registry::Persist::Saved}) {}
+
+	// LUA-FREE H06 part 2: the guard state and what the game handed over (Core/OrderRules/OrderRulesSave.h)
+	uint32_t SaveVersion() const override { return Rows::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		const Rows::State& s = table.state;
+		// a record whose unit is gone waits only for its UnitDestroyed event (saved by the sim host): not written
+		std::vector<char> held(static_cast<size_t>(s.units.index.Capacity()), 0);
+		for (const int32_t id : s.units.index.SlotIds()) held[id] = unitHandler.GetUnit(id) != nullptr ? 1 : 0;
+		Rows::Handed h;
+		h.atPlace = atPlace;
+		h.rowCount = static_cast<uint32_t>(table.config.rows.size());
+		std::copy(table.luaPassing.begin(), table.luaPassing.end(), h.passing.begin());
+		h.pickupReach = table.pickupReach;
+		const Rows::GuardValues& v = table.config.values;
+		h.shortOrderMu = v.short_order_mu; h.goalCellMu = v.goal_cell_mu; h.restShortMu = v.rest_short_mu;
+		h.reclaimLatencyS = v.reclaim_latency_s;
+		Rows::Save(s, held, h, out);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		// check mode: the comparison's state is not saved
+		if (version != Rows::SAVE_VERSION || SwitchMode() == Mode::Check) return false;
+		Rows::Handed h;
+		std::vector<int32_t> ids;
+		if (!Rows::Load(table.state, h, in, unitDefHandler->NumUnitDefs(), ids)) return false;
+		// the Passing counts are by row of the data file: the load needs the same rows
+		if (h.rowCount != table.config.rows.size()) return false;
+		// the save's units are loaded before this: a held id with no unit is bad data
+		for (const int32_t id : ids)
+			if (unitHandler.GetUnit(id) == nullptr) return false;
+		atPlace = h.atPlace;
+		table.luaPassing = h.passing;
+		table.pickupReach = std::move(h.pickupReach);
+		Rows::GuardValues& v = table.config.values;
+		v.short_order_mu = h.shortOrderMu; v.goal_cell_mu = h.goalCellMu; v.rest_short_mu = h.restShortMu;
+		v.reclaim_latency_s = h.reclaimLatencyS;
+		LOG("[KT1] %s: load: %d unit record(s)", NAME, table.state.units.index.Size());
+		return true;
+	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, table.config);
