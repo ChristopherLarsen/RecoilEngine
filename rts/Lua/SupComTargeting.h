@@ -6,6 +6,8 @@
 #ifndef SUPCOM_TARGETING_H
 #define SUPCOM_TARGETING_H
 
+#include <iosfwd>
+
 struct lua_State;
 class CWeapon;
 
@@ -42,6 +44,12 @@ namespace SupComTargeting {
 	int TargetOf(int unitID, int weaponIndex0);
 	int NextScanOf(int unitID, int weaponIndex0);
 	void Stats(int& scans, int& candidates, int& holds);   // since the last call
+
+	// save games (SaveGameFullState, CregLoadSaveHandler): every value the step keeps between frames (mode, rules, weapons,
+	// ranks, guns, the due wheel, shooters, focus, damage in flight, the units gone this frame). The saved Lua (cmb_targeting,
+	// off) or the KT1 Targeting rule (on) set them up once and do not again after a load (LUA-FREE H06, Targeting)
+	void SaveState(std::ostream& os);
+	void LoadState(std::istream& is);
 }
 
 #endif

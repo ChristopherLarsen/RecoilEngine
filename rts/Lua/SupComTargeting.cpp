@@ -10,10 +10,15 @@
 #include <map>
 #include <set>
 #include <string>
+#include <istream>
+#include <ostream>
+#include <type_traits>
 #include <variant>
 #include <vector>
 
 #include "LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Path/HAPFS/PathStateIO.h"   // supcom: the save-game Put/Get helpers (SaveState/LoadState)
 #include "Map/Ground.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
@@ -742,4 +747,115 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 	LuaPushRawNamedCFunc(L, "SupComTgtGet", Get);
 	LuaPushRawNamedCFunc(L, "SupComTgtStats", StatsL);
 	LuaPushRawNamedCFunc(L, "SupComTgtProf", Prof);
+}
+
+namespace {
+constexpr std::uint32_t TARGETING_STATE_VERSION = 1;   // DESIGN: bump when SaveState writes something else
+
+void PutGun(std::ostream& os, const Gun& g) {
+	using namespace HAPFS::StateIO;
+	Put(os, g.n); Put(os, g.wd); Put(os, g.target); Put(os, g.nextScan); Put(os, g.nextBetter); Put(os, g.reg);
+	Put(os, g.groundOff); Put(os, g.avoid0); PutVec(os, g.skip); Put(os, g.hasSkip); Put(os, g.skipEnd);
+}
+void GetGun(std::istream& is, Gun& g) {
+	using namespace HAPFS::StateIO;
+	Get(is, g.n); Get(is, g.wd); Get(is, g.target); Get(is, g.nextScan); Get(is, g.nextBetter); Get(is, g.reg);
+	Get(is, g.groundOff); Get(is, g.avoid0); GetVec(is, g.skip); Get(is, g.hasSkip); Get(is, g.skipEnd);
+}
+void PutWDef(std::ostream& os, const WDef& w) {
+	using namespace HAPFS::StateIO;
+	Put(os, w.used); Put(os, w.scan); Put(os, w.track); Put(os, w.retarget); Put(os, w.direct); Put(os, w.rangeMin);
+	Put(os, w.air); Put(os, w.surface); Put(os, w.under); Put(os, w.seafloor); Put(os, w.above); Put(os, w.below); Put(os, w.noGround);
+}
+void GetWDef(std::istream& is, WDef& w) {
+	using namespace HAPFS::StateIO;
+	Get(is, w.used); Get(is, w.scan); Get(is, w.track); Get(is, w.retarget); Get(is, w.direct); Get(is, w.rangeMin);
+	Get(is, w.air); Get(is, w.surface); Get(is, w.under); Get(is, w.seafloor); Get(is, w.above); Get(is, w.below); Get(is, w.noGround);
+}
+// a count read from a save: refused above the limit (a corrupt save stops with a content error, not an allocation failure)
+std::uint64_t Count(std::istream& is, std::uint64_t limit) {
+	std::uint64_t n = 0;
+	HAPFS::StateIO::Get(is, n);
+	if (n > limit)
+		throw content_error("[SupComTargeting] save game targeting state count out of range");
+	return n;
+}
+} // namespace
+
+void SupComTargeting::SaveState(std::ostream& os)
+{
+	using namespace HAPFS::StateIO;
+	Put(os, TARGETING_STATE_VERSION);
+	Put(os, mode); Put(os, inset); Put(os, skipFrames); Put(os, overkill);
+	Put(os, std::uint64_t(wdefs.size()));
+	for (const WDef& w: wdefs) PutWDef(os, w);   // field by field: no padding bytes in the save
+	Put(os, std::uint64_t(ranks.size()));
+	for (const auto& r: ranks) PutVec(os, r);
+	Put(os, std::uint64_t(guns.size()));
+	for (const auto& list: guns) {
+		Put(os, std::uint64_t(list.size()));
+		for (const Gun& g: list) PutGun(os, g);
+	}
+	PutVec(os, nextVisit);
+	Put(os, std::uint64_t(due.size()));
+	for (const auto& d: due) { Put(os, d.first); PutVec(os, d.second); }
+	Put(os, std::uint64_t(shooters.size()));
+	for (const auto& s: shooters) PutVec(os, s);
+	PutVec(os, focus);
+	const std::vector<int> fu(focusUnits.begin(), focusUnits.end());
+	PutVec(os, fu);
+	PutVec(os, inflight);
+	PutVec(os, deadNow);
+	PutVec(os, deadFlag);
+}
+
+void SupComTargeting::LoadState(std::istream& is)
+{
+	using namespace HAPFS::StateIO;
+	std::uint32_t version = 0;
+	Get(is, version);
+	if (version != TARGETING_STATE_VERSION)
+		throw content_error("[SupComTargeting] save game has targeting state version " + std::to_string(version));
+	Reset();
+	Get(is, mode); Get(is, inset); Get(is, skipFrames); Get(is, overkill);
+	const std::uint64_t maxDefs = std::uint64_t(weaponDefHandler->NumWeaponDefs()) + 1;
+	const std::uint64_t maxUnits = std::max<std::uint64_t>(1, unitHandler.MaxUnits());
+	std::uint64_t n = Count(is, maxDefs);
+	wdefs.assign(n, WDef());
+	for (WDef& w: wdefs) GetWDef(is, w);
+	n = Count(is, maxDefs);
+	ranks.assign(n, {});
+	for (auto& r: ranks) GetVec(is, r);
+	n = Count(is, maxUnits);
+	guns.assign(n, {});
+	for (auto& list: guns) {
+		list.resize(Count(is, MAX_WEAPONS_PER_UNIT));
+		for (Gun& g: list) {
+			GetGun(is, g);
+			if (g.wd < 0 || g.wd >= (int)wdefs.size())
+				throw content_error("[SupComTargeting] save game gun with an unknown weapon def");
+		}
+	}
+	GetVec(is, nextVisit);
+	n = Count(is, maxUnits * 64);   // DESIGN: frames in the due wheel; far above any real count
+	due.clear();
+	for (std::uint64_t i = 0; i < n; i++) {
+		int f = 0;
+		Get(is, f);
+		GetVec(is, due[f]);
+	}
+	n = Count(is, maxUnits);
+	shooters.assign(n, {});
+	for (auto& s: shooters) GetVec(is, s);
+	GetVec(is, focus);
+	std::vector<int> fu;
+	GetVec(is, fu);
+	focusUnits.clear();
+	focusUnits.insert(fu.begin(), fu.end());
+	GetVec(is, inflight);
+	GetVec(is, deadNow);
+	GetVec(is, deadFlag);
+	if (nextVisit.size() != guns.size() || shooters.size() != guns.size() || focus.size() != guns.size()
+		|| inflight.size() != guns.size() || deadFlag.size() != guns.size() || ranks.size() != wdefs.size())
+		throw content_error("[SupComTargeting] save game targeting state sizes disagree");
 }
