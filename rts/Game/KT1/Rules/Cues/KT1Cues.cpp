@@ -6,13 +6,15 @@
 //             fuel, layers, shields) and raises them through GG.SoundEvent, which calls this rule.
 // Switch:     mod option kt1_cues, else kt1_fam_frame; 0 (default) / 1 / check
 // Config:     data/kt1/cues.json (Core/Cues/CueRow.h has the keys, defaults and labels)
-// Phases:     FrameStart  tracks units; opens the step's budget; movement (every unit with unitpass_move, else one share),
-//                          build loops
-//             FrameEnd    shots and impacts in the order the engine raised them
+// Phases:     FrameStart  tracks units; opens the step's budget; reads movement (every unit with unitpass_move, else
+//                          one share); build loops
+//             AfterUnits  raises the movement cues, unless the gadget asked for them first (Spring.KT1.Cues.Moves)
+//             FrameEnd    shots, impacts and destroyed units in the order the engine raised them
 // Writes:     none to the sim. Cues leave as display events (Core/Cues/CueEvents.h); the audio side plays them
 //             (Audio/Cues/CueAudio.cpp).
 // State:      outputs only; nothing in the sync checksum
-// Check:      each cue is given to Host/Check under its name (unit id, x); loop changes under "loop"
+// Check:      each cue is given to Host/Check under its name (unit id and place; x), with /y, /team, /def, /weapon and
+//             /variant (its length); loop changes under "loop"
 // Lua:        Spring.KT1.Cues (Audio/Cues/CueBridge.h)
 // Timer:      KT1::Cues
 // Doc:        game-build docs/engine/rules/cues.md
@@ -49,9 +51,10 @@ public:
 	void Start() override {
 		sim.Init(config, MAX_UNITS, weaponDefHandler->NumWeaponDefs());
 		const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-		const auto hits = MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::Explosion);
+		const auto ends = MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::Explosion) | MaskOf(EventType::UnitDestroyed);
 		Phases::Add(NAME, Phase::FrameStart, 0, units, [this](const SimContext& c) { sim.Step(c); });
-		Phases::Add(NAME, Phase::FrameEnd, 0, hits, [this](const SimContext& c) { sim.Events(c); });
+		Phases::Add(NAME, Phase::AfterUnits, 0, 0, [this](const SimContext&) { sim.FlushMoves(); });
+		Phases::Add(NAME, Phase::FrameEnd, 0, ends, [this](const SimContext& c) { sim.Events(c); });
 		SetActiveSim(&sim);
 		CueAudio::Install();
 	}

@@ -16,6 +16,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -37,6 +38,19 @@ constexpr float CHECK_GRID = 8.0f;     // DESIGN: check keys per elmo (snd_event
 int CheckKeyOf(float v) { return static_cast<int>(std::floor(v * CHECK_GRID)); }
 
 CueSim* active = nullptr;
+
+// one answer per value the manager reads (snd_events answers the same names): x under the cue's own name
+void CheckCue(const std::string& cue, const Subject& s) {
+	const auto answer = [&s](const std::string& what, float value) {
+		Check::Native(NAME, what.c_str(), s.unit, CheckKeyOf(s.pos.x), CheckKeyOf(s.pos.z), value);
+	};
+	answer(cue, s.pos.x);
+	answer(cue + "/y", s.pos.y);
+	answer(cue + "/team", static_cast<float>(s.team));
+	answer(cue + "/def", static_cast<float>(s.def));
+	answer(cue + "/weapon", static_cast<float>(s.weapon));
+	answer(cue + "/variant", static_cast<float>(s.variant.size()));
+}
 
 // as snd_events: with the unit pass's move step on (mod option unitpass_move), starts and stops come every step, from the
 // speed the last unit update left; without it the gadget looked at one share of the units a step
@@ -63,13 +77,21 @@ const CSolidObject* OrderTarget(const Command& c) {
 	return (id >= 0 && id < maxUnits) ? unitHandler.GetUnit(id) : nullptr;
 }
 
+// the queue Spring.GetUnitCurrentCommand reads: a factory's is the orders for its new units
+const CCommandQueue* CurrentQueue(const CUnit* u) {
+	if (u->commandAI == nullptr) return nullptr;
+	const CFactoryCAI* factory = dynamic_cast<const CFactoryCAI*>(u->commandAI);
+	return factory == nullptr ? &u->commandAI->commandQue : &factory->newUnitCommands;
+}
+
 bool BeamOn(const CUnit* u) {
 	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
 	if (builder != nullptr && builder->curBuild != nullptr) return true;
 	const CFactory* factory = dynamic_cast<const CFactory*>(u);
 	if (factory != nullptr && factory->curBuild != nullptr) return true;
-	if (u->commandAI == nullptr || u->commandAI->commandQue.empty()) return false;
-	const CSolidObject* target = OrderTarget(u->commandAI->commandQue.front());
+	const CCommandQueue* queue = CurrentQueue(u);
+	if (queue == nullptr || queue->empty()) return false;
+	const CSolidObject* target = OrderTarget(queue->front());
 	if (target == nullptr) return false;
 	const float dx = target->pos.x - u->pos.x, dz = target->pos.z - u->pos.z;
 	return std::sqrt(dx * dx + dz * dz) <= u->unitDef->buildDistance + target->radius + RANGE_SLACK;
@@ -95,6 +117,8 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	if (MovesEveryStep()) params.moveCheckSteps = 1;
 	state.Init(maxUnits, weaponDefs, config);
 	ids.reserve(maxUnits);
+	moves.clear();
+	moves.reserve(maxUnits);
 }
 
 void CueSim::Step(const SimContext& c) {
@@ -102,6 +126,7 @@ void CueSim::Step(const SimContext& c) {
 	Track(c);
 	state.log.clear();                 // the log holds one step
 	Cue::BeginStep(state, params, c.frame);
+	moves.clear();
 	Moves(c.frame);
 	// DESIGN: not at step 0, where the start gadgets are still giving the first orders (as snd_events)
 	if (c.frame > 0 && c.frame % params.buildCheckSteps == 0) Loops();
@@ -110,7 +135,7 @@ void CueSim::Step(const SimContext& c) {
 void CueSim::Track(const SimContext& c) {
 	c.events.ForEachRaised([this](const Event& e) {
 		if (e.type == EventType::UnitDestroyed) {
-			if (state.RemoveUnit(e.id)) Loop(e.id, false);
+			Forget(e.id);
 			return;
 		}
 		const CUnit* u = unitHandler.GetUnit(e.id);
@@ -118,6 +143,11 @@ void CueSim::Track(const SimContext& c) {
 		const UnitDef* d = u->unitDef;
 		state.AddUnit(e.id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->IsBuilderUnit()});
 	});
+}
+
+// a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
+void CueSim::Forget(int unit) {
+	if (state.RemoveUnit(unit)) Loop(unit, false);
 }
 
 void CueSim::Moves(int step) {   // KT1 hot
@@ -129,8 +159,17 @@ void CueSim::Moves(int step) {   // KT1 hot
 		if (u == nullptr) continue;
 		const bool moving = u->speed.w > params.movingSpeed;
 		if (!Cue::MoveChanged(state, id, moving)) continue;
-		Trigger(moving ? "move_start" : "move_stop", Of(u), ClassOf(u->unitDef), {});
+		moves.push_back({Of(u), moving});
 	}
+}
+
+void CueSim::FlushMoves() {   // KT1 hot
+	for (const Move& m : moves) {
+		const CUnit* u = unitHandler.GetUnit(m.subject.unit);
+		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: the gadget raised nothing
+		Trigger(m.moving ? "move_start" : "move_stop", m.subject, ClassOf(u->unitDef), {});
+	}
+	moves.clear();
 }
 
 void CueSim::Loops() {   // KT1 hot
@@ -148,7 +187,8 @@ void CueSim::Loops() {   // KT1 hot
 void CueSim::Events(const SimContext& c) {
 	check = c.check;
 	c.events.ForEachRaised([this](const Event& e) {
-		if (e.type == EventType::ProjectileCreated) Fired(e);
+		if (e.type == EventType::UnitDestroyed) Forget(e.id);
+		else if (e.type == EventType::ProjectileCreated) Fired(e);
 		else if (e.type == EventType::Explosion) Hit(e);
 	});
 }
@@ -200,7 +240,7 @@ void CueSim::Emit(std::string_view cue, const Subject& s) {
 	Cue::Log(state, s.unit, Cue::CueId(state, cue), pos);
 	if (check) {
 		// keyed by unit and place: one step holds many impacts, and one unit many shots
-		Check::Native(NAME, std::string(cue).c_str(), s.unit, CheckKeyOf(s.pos.x), CheckKeyOf(s.pos.z), s.pos.x);
+		CheckCue(std::string(cue), s);
 		return;
 	}
 	Cue::CueEvent e;

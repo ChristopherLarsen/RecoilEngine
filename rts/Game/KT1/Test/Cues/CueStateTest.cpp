@@ -199,3 +199,15 @@ KT1_CASE("SOUND-ZOOM", "a cue is held back above its cut; cut 0 never holds") {
 	KT1_CHECK(!ZoomHeld(1000.0f, 1000.0f));
 	KT1_CHECK(ZoomHeld(1000.5f, 1000.0f));
 }
+
+KT1_CASE("SND-LIMIT-FIRST", "a cue raised before the first step passes, under that step's limit") {
+	Fixture f(30);
+	int n = 0;
+	for (int k = 0; k < 20; ++k) n += Admit(f.state) ? 1 : 0;
+	KT1_CHECK_EQ(n, 16);
+	BeginStep(f.state, f.params, 0);
+	n = 0;
+	for (int k = 0; k < 20; ++k) n += Admit(f.state) ? 1 : 0;
+	KT1_CHECK_EQ(n, 16);
+}
+

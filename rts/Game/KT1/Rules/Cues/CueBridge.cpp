@@ -44,6 +44,13 @@ int LAlert(lua_State* L) {
 	return 0;
 }
 
+// Moves() -> nothing, synced: the step's movement cues take their place under the limit now (CueSim::FlushMoves)
+int LMoves(lua_State* L) {
+	Cues::CueSim* sim = Cues::ActiveSim();
+	if (Synced(L) && sim != nullptr) sim->FlushMoves();
+	return 0;
+}
+
 int LLoop(lua_State* L) {
 	Cues::CueSim* sim = Cues::ActiveSim();
 	if (Synced(L) && sim != nullptr) sim->Loop(luaL_checkint(L, 1), lua_toboolean(L, 2) != 0);
@@ -98,7 +105,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept},
+		{"Counts", LCounts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
