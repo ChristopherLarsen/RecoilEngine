@@ -103,7 +103,7 @@ struct BlastSyncConfig {
 	}
 };
 
-constexpr int32_t BUILD_SLOTS = 4;    // DESIGN: one build slot per faction
+constexpr int32_t BUILD_SLOTS = 4;    // PARITY: G0-WVFXBLD faction slots
 
 struct BuildSlotRow {
 	int slot = 0;                     // DATA: 1 .. BUILD_SLOTS
