@@ -178,6 +178,25 @@ void Runtime::ApplyContacts(const DrawContext& ctx) {
 	}
 }
 
+// a unit of another side can die, or leave this side's view in a transfer, with no event reaching the viewer
+// (RenderUnitDestroyed goes to the unit's own side only): a full icon whose unit can no longer be read is rewritten,
+// which hides it before its uniform slot can serve another object
+void Runtime::ApplyLost(const DrawContext& ctx) {
+	if (viewer.fullView) return;
+	scratch.clear();
+	UnitStatus s;
+	for (const int32_t id : state.order) {
+		if (id < 0 || !state.units.Has(id)) continue;
+		const int32_t slot = state.units.SlotOf(id);
+		if (state.kind[slot] != static_cast<uint8_t>(IL::IconKind::Full)) continue;
+		if (ctx.view.TeamAllyTeam(state.team[slot]) == viewer.allyTeam) continue;
+		if (!ctx.view.Status(id, s)) scratch.push_back(id);
+	}
+	for (const int32_t id : scratch) {
+		if (!ApplyUnit(ctx, id)) return;
+	}
+}
+
 void Runtime::Rebuild(const DrawContext& ctx) {
 	facts.clear();
 	IL::IconUnitFacts unit;
@@ -198,6 +217,7 @@ void Runtime::Update(const DrawContext& ctx) {
 	if (++age >= config.view.refresh_frames) IL::IconMarkAll(state);   // a change no event named
 	if (!state.rebuild) Apply(ctx);
 	if (!state.rebuild) ApplyContacts(ctx);
+	if (!state.rebuild) ApplyLost(ctx);
 	if (state.rebuild) Rebuild(ctx);
 	IL::FlickerStep(state, config.view, Seconds());
 }

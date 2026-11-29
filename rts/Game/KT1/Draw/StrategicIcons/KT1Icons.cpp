@@ -58,7 +58,8 @@ public:
 		using Kind = DrawFeed::Kind;
 		DrawFeed::Mask kinds = 0;
 		for (const Kind kind: {Kind::UnitCreated, Kind::UnitFinished, Kind::UnitRemoved, Kind::UnitEnteredLos, Kind::UnitLeftLos,
-		                       Kind::UnitEnteredRadar, Kind::UnitLeftRadar, Kind::UnitGiven, Kind::UnitCloaked,
+		                       Kind::UnitEnteredRadar, Kind::UnitLeftRadar, Kind::UnitTaken, Kind::UnitGiven,
+		                       Kind::UnitCloaked,
 		                       Kind::UnitDecloaked, Kind::UnitDamaged, Kind::PlayerChanged})
 			kinds |= DrawFeed::Bit(kind);
 		DrawFeed::Listen(kinds, [this](const DrawFeed::Event& e) { runtime->OnEvent(e, Enabled()); });
