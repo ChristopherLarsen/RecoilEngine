@@ -29,6 +29,13 @@ KT1_CASE("REG-LOAD-BLOCK", "a running synced system with no declaration stops th
 	KT1_CHECK(m.find(" Economy UnitAnim.") != std::string::npos);
 }
 
+KT1_CASE("REG-LOAD-ONE", "one blocker among saved and stateless systems is named alone") {
+	const auto b = LoadBlockers({Row("Economy", true, SwitchMode::Check, Persist::Saved),
+		Row("UnitAnim", true, SwitchMode::On, Persist::Unknown), Row("Census", true, SwitchMode::On, Persist::Stateless)});
+	KT1_CHECK(b.size() == 1 && b[0] == "UnitAnim");
+	KT1_CHECK(LoadBlockMessage(b).find("have: UnitAnim. ") != std::string::npos);
+}
+
 KT1_CASE("REG-LOAD-UNSYNCED", "an unsynced system never stops a load") {
 	KT1_CHECK(LoadBlockers({Row("UnitDraw", false, SwitchMode::On, Persist::Unknown)}).empty());
 }
