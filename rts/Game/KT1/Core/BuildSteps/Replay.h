@@ -5,10 +5,11 @@
 //   Input      one change from outside (Walk::Apply)
 //   Step, Grant, AllowCommand, AllowCreation     one call into the walk, before it is made
 //   Read       one World read: which, its argument, the answer
-//   Return     one World write came back (Create: with the new id). Changes and calls made during the write (the Lua
-//              call-ins it raises) are the rows before it
+//   Return     one World write came back: which and what it was given (Create: then the new id). Changes and calls made
+//              during the write (the Lua call-ins it raises) are the rows before it
 // The adapter records through Recorder, which wraps its World; Replayer is the World that answers from the rows, so a
-// replay feeds Core what the engine fed it. The columns are what the walk notes (World::Note). No engine include.
+// replay feeds Core what the engine fed it. The columns are what the walk notes (World::Note); a replayed walk that
+// writes anything else than the recorded one did fails the replay. No engine include.
 
 #ifndef KT1_CORE_BUILD_STEPS_REPLAY_H
 #define KT1_CORE_BUILD_STEPS_REPLAY_H
@@ -26,6 +27,8 @@ namespace KT1::Core::BuildSteps {
 enum class Row : uint8_t { Init, Input, Step, Grant, AllowCommand, AllowCreation, Read, Return };
 enum class Read : uint8_t { Unit, Where, Building, Paused, Queued, HasOrders, GuardsOf, Order, Feature, Stored, Storage,
 	TeamValue, Near };
+enum class Write : uint8_t { Health, Build, MaxHealth, Capture, Destroy, Create, DestroyFeature, SetFeature, Request,
+	Gain, ReclaimOrder, UnitValue, TeamValue };
 
 void PutInit(Trace::Bytes& bytes, int32_t maxUnits, int32_t teams, const Values& values, std::span<const DefFacts> defs,
 	CommandIds commands);
@@ -74,7 +77,7 @@ public:
 
 private:
 	template<class T> T Answer(Read which, int32_t argument, T answer);
-	void Returned();
+	template<class... A> void Returned(Write which, A... args);
 	void Send();
 
 	World& inner;
@@ -113,19 +116,19 @@ public:
 	float TeamValue(int32_t team, Param param) override;
 	void Near(const Core::Placement::Rect& rect, std::vector<NearUnit>& out) override;
 
-	void SetHealth(UnitId, float) override { Returned(); }
-	void SetBuild(UnitId, float, float) override { Returned(); }
-	void SetMaxHealth(UnitId, float) override { Returned(); }
-	void SetCapture(UnitId, float) override { Returned(); }
-	void Destroy(UnitId) override { Returned(); }
+	void SetHealth(UnitId unit, float health) override;
+	void SetBuild(UnitId unit, float health, float progress) override;
+	void SetMaxHealth(UnitId unit, float health) override;
+	void SetCapture(UnitId unit, float progress) override;
+	void Destroy(UnitId unit) override;
 	UnitId Create(int32_t def, const Place& place, int32_t facing, int32_t team) override;
-	void DestroyFeature(int32_t) override { Returned(); }
-	void SetFeature(int32_t, Amounts, float, Amounts) override { Returned(); }
-	void Request(int32_t, Amounts, UnitId, uint32_t) override { Returned(); }
-	void Gain(int32_t, Amounts) override { Returned(); }
-	void ReclaimOrder(UnitId, int32_t) override { Returned(); }
-	void UnitValue(UnitId, Param, float) override { Returned(); }
-	void SetTeamValue(int32_t, Param, float, bool) override { Returned(); }
+	void DestroyFeature(int32_t feature) override;
+	void SetFeature(int32_t feature, Amounts left, float progress, Amounts maxima) override;
+	void Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) override;
+	void Gain(int32_t team, Amounts amount) override;
+	void ReclaimOrder(UnitId builder, int32_t feature) override;
+	void UnitValue(UnitId unit, Param param, float value) override;
+	void SetTeamValue(int32_t team, Param param, float value, bool allied) override;
 	void Rolled(const RollLine&) override {}
 	void Note(Column column, int32_t id, int32_t index, float value) override {
 		computed.push_back({column, id, index, value});
@@ -138,6 +141,8 @@ private:
 	void Init(Trace::ByteReader& in);
 	template<class T> T Answered(Read which, int32_t argument);
 	Trace::ByteReader Returned();                      // the rows of the write, then its Return's payload
+	// the same, and the write must be the recorded one; the reader is past its arguments
+	template<class... A> Trace::ByteReader Written(Write which, A... args);
 
 	Walk walk;
 	std::deque<Bytes> rows;

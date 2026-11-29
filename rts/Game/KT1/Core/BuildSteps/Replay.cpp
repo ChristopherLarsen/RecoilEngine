@@ -114,45 +114,80 @@ void Recorder::Near(const Core::Placement::Rect& rect, std::vector<NearUnit>& ou
 	Send();
 }
 
-void Recorder::Returned() {
+template<class... A> void Recorder::Returned(Write which, A... args) {
 	Kind(bytes, Row::Return);
+	Fields::Arguments(bytes, which, args...);
 	Send();
 }
 
-void Recorder::SetHealth(UnitId unit, float health) { inner.SetHealth(unit, health); Returned(); }
-void Recorder::SetBuild(UnitId unit, float health, float progress) { inner.SetBuild(unit, health, progress); Returned(); }
-void Recorder::SetMaxHealth(UnitId unit, float health) { inner.SetMaxHealth(unit, health); Returned(); }
-void Recorder::SetCapture(UnitId unit, float progress) { inner.SetCapture(unit, progress); Returned(); }
-void Recorder::Destroy(UnitId unit) { inner.Destroy(unit); Returned(); }
+void Recorder::SetHealth(UnitId unit, float health) {
+	inner.SetHealth(unit, health);
+	Returned(Write::Health, unit, health);
+}
+
+void Recorder::SetBuild(UnitId unit, float health, float progress) {
+	inner.SetBuild(unit, health, progress);
+	Returned(Write::Build, unit, health, progress);
+}
+
+void Recorder::SetMaxHealth(UnitId unit, float health) {
+	inner.SetMaxHealth(unit, health);
+	Returned(Write::MaxHealth, unit, health);
+}
+
+void Recorder::SetCapture(UnitId unit, float progress) {
+	inner.SetCapture(unit, progress);
+	Returned(Write::Capture, unit, progress);
+}
+
+void Recorder::Destroy(UnitId unit) {
+	inner.Destroy(unit);
+	Returned(Write::Destroy, unit);
+}
 
 UnitId Recorder::Create(int32_t def, const Place& place, int32_t facing, int32_t team) {
+	const Place at = place;      // the call may change what `place` refers to
 	const UnitId made = inner.Create(def, place, facing, team);
 	Kind(bytes, Row::Return);
+	Fields::Arguments(bytes, Write::Create, def, at, facing, team);
 	bytes.Put(made);
 	Send();
 	return made;
 }
 
-void Recorder::DestroyFeature(int32_t feature) { inner.DestroyFeature(feature); Returned(); }
+void Recorder::DestroyFeature(int32_t feature) {
+	inner.DestroyFeature(feature);
+	Returned(Write::DestroyFeature, feature);
+}
 
 void Recorder::SetFeature(int32_t feature, Amounts left, float progress, Amounts maxima) {
 	inner.SetFeature(feature, left, progress, maxima);
-	Returned();
+	Returned(Write::SetFeature, feature, left, progress, maxima);
 }
 
 void Recorder::Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) {
 	inner.Request(team, amount, unit, tag);
-	Returned();
+	Returned(Write::Request, team, amount, unit, tag);
 }
 
-void Recorder::Gain(int32_t team, Amounts amount) { inner.Gain(team, amount); Returned(); }
+void Recorder::Gain(int32_t team, Amounts amount) {
+	inner.Gain(team, amount);
+	Returned(Write::Gain, team, amount);
+}
 
-void Recorder::ReclaimOrder(UnitId builder, int32_t feature) { inner.ReclaimOrder(builder, feature); Returned(); }
-void Recorder::UnitValue(UnitId unit, Param param, float value) { inner.UnitValue(unit, param, value); Returned(); }
+void Recorder::ReclaimOrder(UnitId builder, int32_t feature) {
+	inner.ReclaimOrder(builder, feature);
+	Returned(Write::ReclaimOrder, builder, feature);
+}
+
+void Recorder::UnitValue(UnitId unit, Param param, float value) {
+	inner.UnitValue(unit, param, value);
+	Returned(Write::UnitValue, unit, static_cast<int32_t>(param), value);
+}
 
 void Recorder::SetTeamValue(int32_t team, Param param, float value, bool allied) {
 	inner.SetTeamValue(team, param, value, allied);
-	Returned();
+	Returned(Write::TeamValue, team, static_cast<int32_t>(param), value, allied);
 }
 
 } // namespace KT1::Core::BuildSteps

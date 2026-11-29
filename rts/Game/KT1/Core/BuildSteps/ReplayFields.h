@@ -81,6 +81,18 @@ template<class S> void Creation(S& s, CreationAsk& ask) {
 	s(ask.def); s(ask.placed); s(ask.x); s(ask.z); s(ask.facing);
 }
 
+// a world write as its Return row holds it: the recorder puts what the engine was given, the replayer compares what the
+// replayed walk gives
+template<class... A> void Arguments(Trace::Bytes& bytes, Write which, A... args) {
+	bytes.Put(static_cast<uint8_t>(which));
+	Put put{bytes};
+	const auto one = [&put](auto value) {
+		if constexpr (requires { put(value); }) put(value);
+		else Each(put, value);
+	};
+	(one(args), ...);
+}
+
 } // namespace KT1::Core::BuildSteps::Fields
 
 #endif

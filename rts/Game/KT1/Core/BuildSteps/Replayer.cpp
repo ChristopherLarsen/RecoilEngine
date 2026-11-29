@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 BuildSteps core: the replaying World (Replay.h). A row the walk does not expect next ends the replay: Failed().
 
+#include <algorithm>
+
 #include "Replay.h"
 
 #include "ReplayFields.h"
@@ -140,10 +142,53 @@ void Replayer::Near(const Core::Placement::Rect&, std::vector<NearUnit>& out) {
 	if (!read || !same || in.Failed()) failed = true;
 }
 
-UnitId Replayer::Create(int32_t, const Place&, int32_t, int32_t) {
+template<class... A> Trace::ByteReader Replayer::Written(Write which, A... args) {
 	Trace::ByteReader in = Returned();
+	if (failed) return in;
+	Trace::Bytes asked;
+	Fields::Arguments(asked, which, args...);
+	const std::span<const uint8_t> want = asked.View();
+	const std::span<const uint8_t> got = in.Take(want.size());
+	failed = !std::equal(want.begin(), want.end(), got.begin(), got.end());
+	return in;
+}
+
+void Replayer::SetHealth(UnitId unit, float health) { Written(Write::Health, unit, health); }
+
+void Replayer::SetBuild(UnitId unit, float health, float progress) { Written(Write::Build, unit, health, progress); }
+
+void Replayer::SetMaxHealth(UnitId unit, float health) { Written(Write::MaxHealth, unit, health); }
+
+void Replayer::SetCapture(UnitId unit, float progress) { Written(Write::Capture, unit, progress); }
+
+void Replayer::Destroy(UnitId unit) { Written(Write::Destroy, unit); }
+
+UnitId Replayer::Create(int32_t def, const Place& place, int32_t facing, int32_t team) {
+	Trace::ByteReader in = Written(Write::Create, def, place, facing, team);
 	const UnitId made = in.Get<int32_t>();
 	return failed ? NONE : made;
+}
+
+void Replayer::DestroyFeature(int32_t feature) { Written(Write::DestroyFeature, feature); }
+
+void Replayer::SetFeature(int32_t feature, Amounts left, float progress, Amounts maxima) {
+	Written(Write::SetFeature, feature, left, progress, maxima);
+}
+
+void Replayer::Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) {
+	Written(Write::Request, team, amount, unit, tag);
+}
+
+void Replayer::Gain(int32_t team, Amounts amount) { Written(Write::Gain, team, amount); }
+
+void Replayer::ReclaimOrder(UnitId builder, int32_t feature) { Written(Write::ReclaimOrder, builder, feature); }
+
+void Replayer::UnitValue(UnitId unit, Param param, float value) {
+	Written(Write::UnitValue, unit, static_cast<int32_t>(param), value);
+}
+
+void Replayer::SetTeamValue(int32_t team, Param param, float value, bool allied) {
+	Written(Write::TeamValue, team, static_cast<int32_t>(param), value, allied);
 }
 
 } // namespace KT1::Core::BuildSteps

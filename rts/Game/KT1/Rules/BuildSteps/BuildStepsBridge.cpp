@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 BuildSteps: Spring.KT1.BuildSteps (BuildStepsBridge.h). Every function does nothing while the system is off or in
-// check mode, and writes nothing outside synced Lua.
+// check mode. Only synced Lua writes, and only synced Lua reads: the Lua's tables were its own, and they hold every
+// army's builds.
 
 #include "BuildStepsBridge.h"
 
@@ -23,7 +24,7 @@ constexpr int QUEUED_ARG = 3;     // DESIGN: AllowCommand's arguments
 constexpr int PARAMS_ARG = 4;     // DESIGN
 constexpr int FACING_ARG = 4;     // DESIGN: AllowCreation's
 
-System* Reader() { return Live(); }
+System* Reader(lua_State* L) { return CLuaHandle::GetHandleSynced(L) ? Live() : nullptr; }
 System* Writer(lua_State* L) { return CLuaHandle::GetHandleSynced(L) ? Live() : nullptr; }
 
 int Id(lua_State* L, int at) { return luaL_checkint(L, at); }
@@ -221,7 +222,7 @@ int Events(lua_State* L) {
 }
 
 int Working(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	int target = CB::NONE;
 	bool feature = false;
 	if (system == nullptr || !system->Core().Working(Id(L, 1), gs->frameNum, target, feature)) return 0;
@@ -237,7 +238,7 @@ int Nil(lua_State* L) {
 }
 
 int CaptureProgress(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	float progress = 0;
 	if (system == nullptr || !lua_isnumber(L, 1) || !system->Core().CaptureProgress(lua_toint(L, 1), progress)) return Nil(L);
 	lua_pushnumber(L, progress);
@@ -245,7 +246,7 @@ int CaptureProgress(lua_State* L) {
 }
 
 int BuiltBy(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	const int factory = (system != nullptr && lua_isnumber(L, 1)) ? system->Core().BuiltBy(lua_toint(L, 1)) : CB::NONE;
 	if (factory == CB::NONE) return Nil(L);
 	lua_pushnumber(L, factory);
@@ -262,7 +263,7 @@ int SetBuiltBy(lua_State* L) {
 }
 
 int BuiltTargets(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	std::vector<CB::UnitId> ids;
 	if (system != nullptr) system->Core().BuiltTargets(ids);
 	PushIds(L, ids);
@@ -270,7 +271,7 @@ int BuiltTargets(lua_State* L) {
 }
 
 int Paid(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	CB::Amounts paid;
 	if (system == nullptr || !lua_isnumber(L, 1) || !system->Core().PaidOf(lua_toint(L, 1), paid)) return 0;
 	lua_pushnumber(L, paid.m);
@@ -279,7 +280,7 @@ int Paid(lua_State* L) {
 }
 
 int WreckMult(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	float mult = 0;
 	if (system == nullptr || !lua_isnumber(L, 1) || !system->Core().WreckMult(lua_toint(L, 1), mult)) return Nil(L);
 	lua_pushnumber(L, mult);

@@ -345,6 +345,19 @@ KT1_CASE("ECOB-REPLAY", "a recorded run replays with every column the same, chan
 		same = a.column == b.column && a.id == b.id && a.index == b.index && a.value == b.value;
 	}
 	KT1_CHECK(same);
+	size_t wrong = rows.size();                // a write the walk does not make: the last byte of a write's arguments
+	for (size_t i = 0; i < rows.size(); ++i)
+		if (static_cast<Row>(rows[i].front()) == Row::Return && rows[i].size() > 2
+				&& static_cast<Write>(rows[i][1]) != Write::Create) wrong = i;
+	KT1_CHECK(wrong < rows.size());
+	Replayer other;
+	for (size_t i = 0; i < rows.size(); ++i) {
+		std::vector<uint8_t> row = rows[i];
+		if (i == wrong) row.back() ^= 1;
+		other.Add(row);
+	}
+	other.Run();
+	KT1_CHECK(other.Failed());
 	Replayer cut;                              // a missing answer ends it
 	for (size_t i = 0; i < rows.size(); ++i)
 		if (i != rows.size() / 2) cut.Add(rows[i]);
