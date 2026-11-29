@@ -30,6 +30,7 @@
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/KT1Register.h"
@@ -150,9 +151,36 @@ int LStepGuns(lua_State* L) {
 	if (r != nullptr) r->StepGuns();
 	return 0;
 }
+// cmb_targeting's Initialize: the order check is asked from its AllowCommand from now on (Ask), at layer 0 behind the
+// gadgets that ran first in Lua (int_coverage refuses an unseen target before any refusal reason is written)
+int LAtPlace(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	if (r != nullptr) r->SetAtPlace(luaL_optboolean(L, 1, true));   // false: the gadget's Shutdown
+	lua_pushboolean(L, r != nullptr);
+	return 1;
+}
+// cmb_targeting's AllowCommand(unitID, unitDefID, teamID, cmdID, cmdParams, cmdOptions): the rule's answer there; in check
+// mode it is reported for the comparison and the gadget's own answer decides
+int LAsk(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	lua_pushboolean(L, r == nullptr || r->AskAtPlace(L));
+	return 1;
+}
 } // namespace
 
 void TargetingRule::SetLuaStepsGuns(bool on) { luaStepsGuns = on; }
+
+void TargetingRule::SetAtPlace(bool on) { atPlace = on; }
+
+// a unit that is gone: yes (the Lua's checks need the unit)
+bool TargetingRule::AskAtPlace(lua_State* L) {
+	if (!atPlace) return true;
+	const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+	if (u == nullptr) return true;
+	const ::Command cmd = PlacedAsk::ReadCommand(L, 1);
+	const Check::Running running(NAME, Check::InCheck(NAME));   // as the chain runs a validator
+	return AllowCommand(u, cmd);
+}
 
 void TargetingRule::StepGuns() {
 	if (!luaStepsGuns) return;
@@ -168,6 +196,8 @@ void TargetingRule::PushLua(lua_State* L) {
 	PushTargetingBridge(L);
 	LuaPushRawNamedCFunc(L, "CallsStepGuns", LCallsStepGuns);
 	LuaPushRawNamedCFunc(L, "StepGuns", LStepGuns);
+	LuaPushRawNamedCFunc(L, "AtPlace", LAtPlace);
+	LuaPushRawNamedCFunc(L, "Ask", LAsk);
 }
 
 void TargetingRule::RegisterPhases() {
@@ -309,8 +339,11 @@ void TargetingRule::ShotGone(const SimContext& c, int32_t projectile) {
 }
 
 void TargetingRule::RegisterAllow() {
+	// the order answer is reported by AllowCommand itself ("AllowCommand", the gadget's key), from the chain or from Ask at
+	// cmb_targeting's place: the chain reports none of its own, so a placed check is not also counted as a chain yes
+	AllowChain::ComparedByOwnKeys(NAME);
 	AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command& cmd, int, bool, bool, Faked) {
-		return AllowCommand(u, cmd);
+		return atPlace || AllowCommand(u, cmd);   // after AtPlace() cmb_targeting asks it from its AllowCommand (Ask)
 	});
 	AllowChain::AddWeaponTarget(NAME, 0, [this](unsigned a, unsigned t, unsigned n, unsigned wd, float*, Faked) {
 		const int32_t target = static_cast<int32_t>(t);
@@ -340,6 +373,7 @@ bool TargetingRule::AllowCommand(const CUnit* u, const Command& cmd) {
 	for (int32_t i = 0; i < std::min<int32_t>(o.nparams, static_cast<int32_t>(o.params.size())); ++i) o.params[i] = cmd.GetParam(i);
 	const TG::TargetingContext ctx{defs, params};
 	const bool allow = TG::AllowOrder(state, ctx, o, CurrentFrame(), world);
+	if (SwitchMode() == Mode::Check) Check::Native(NAME, "AllowCommand", u->id, id, 0, allow ? 1.0f : 0.0f);   // Lua: KCHK.Answer
 	if (!allow && SwitchMode() == Mode::Check) {
 		// the reason the gadget leaves in cmb_refused (Refusal's order, None = 0); its frame is this step
 		const auto slot = state.units.index.SlotOf(u->id);
