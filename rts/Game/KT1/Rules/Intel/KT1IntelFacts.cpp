@@ -115,7 +115,7 @@ public:
 	IntelFacts() : Rule(Info()) {}
 
 	static RuleInfo Info() {
-		RuleInfo i{"IntelFacts", 1, true, "LuaRules/Gadgets/int_coverage.lua (facts copy of SupComIntFactsRun)", false};
+		RuleInfo i{"IntelFacts", 1, true, "LuaRules/Gadgets/int_coverage.lua (facts copy of SupComIntFactsRun)", true};   // default on (proof complete 2026-11-28: check, verify, off/on pairs L12272 and L12276)
 		i.checkSafe = true;                                                // compute-only in check (design §8)
 		return i;
 	}
