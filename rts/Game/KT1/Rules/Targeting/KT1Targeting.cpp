@@ -273,17 +273,19 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 // the event client's UnitCreated: cmb_targeting's UnitCreated at its call-in (Lua: nextScan from GetGameFrame(), which is
 // 0 before the game). Real units only, as the gadget saw them
 void TargetingRule::UnitCreatedNow(const CUnit* u) {
-	if (!Enabled() || u == nullptr || Fakes::Is(u) || u->unitDef == nullptr) return;
+	// a unit killed inside an earlier UnitCreated (its Destroyed came first), or one already taken at its first order
+	if (!Enabled() || u == nullptr || u->unitDef == nullptr || u->isDead || Fakes::Is(u)) return;
+	if (state.units.index.SlotOf(u->id) != Core::DenseIndex::NONE) return;
 	const bool check = SwitchMode() == Mode::Check;
 	const Core::SimHost::EventBatch none;
-	const SimContext c{std::max(0, CurrentFrame()), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
+	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
 	const Check::Running running(NAME, check);
 	Created(c, u->id, u->unitDef->id);
 }
 
 // the event client's UnitDestroyed: cmb_targeting's UnitDestroyed at its call-in
 void TargetingRule::UnitDestroyedNow(const CUnit* u) {
-	if (!Enabled() || u == nullptr || Fakes::Is(u)) return;
+	if (!Enabled() || u == nullptr || u->unitDef == nullptr || Fakes::Is(u)) return;
 	const bool check = SwitchMode() == Mode::Check;
 	const Core::SimHost::EventBatch none;
 	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
@@ -384,16 +386,17 @@ constexpr int CLIENT_ORDER = 19991;   // DESIGN: after the KT1 event feed, LuaRu
 
 class FireStateClient final : public CEventClient {
 public:
-	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(r) {}
+	explicit FireStateClient(TargetingRule& r) : CEventClient("[KT1Targeting]", CLIENT_ORDER, true), rule(&r) {}
+	void Bind(TargetingRule& r) { rule = &r; }   // a new game builds a new rule
 	bool WantsEvent(const std::string& name) override {
 		return name == "UnitCommand" || name == "UnitCreated" || name == "UnitDestroyed";
 	}
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
-	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule.UnitCommand(u, c); }
-	void UnitCreated(const CUnit* u, const CUnit*) override { rule.UnitCreatedNow(u); }
-	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { rule.UnitDestroyedNow(u); }
+	void UnitCommand(const CUnit* u, const Command& c, int, bool, bool) override { rule->UnitCommand(u, c); }
+	void UnitCreated(const CUnit* u, const CUnit*) override { rule->UnitCreatedNow(u); }
+	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { rule->UnitDestroyedNow(u); }
 private:
-	TargetingRule& rule;
+	TargetingRule* rule;
 };
 
 // Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
@@ -404,6 +407,9 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	if (!Enabled() || u == nullptr) return;
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
+	// an order given inside a later gadget's UnitCreated (ord_orders' fire state) reaches this client before its own
+	// UnitCreated (it runs after LuaRules); cmb_targeting, earlier in that dispatch, already had the guns: take the unit now
+	if (state.units.index.SlotOf(u->id) == Core::DenseIndex::NONE) UnitCreatedNow(u);
 	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
 	if (slot == Core::DenseIndex::NONE) return;   // the gadget: guns[u] nil (no guns, or not a unit it saw)
 	bool guns = false;
@@ -419,12 +425,13 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 
 void TargetingRule::AddFireStateClient() {
 	if (fireClient == nullptr) fireClient = new FireStateClient(*this);
-	else eventHandler.RemoveClient(fireClient);
+	else { eventHandler.RemoveClient(fireClient); fireClient->Bind(*this); }
 	eventHandler.AddClient(fireClient);
 }
 
 // the Lua's Spring.GetGameFrame() inside a call-in
-int32_t TargetingRule::CurrentFrame() const { return gs->frameNum; }
+// Lua's Spring.GetGameFrame(): 0 before the game (gs->frameNum is -1 there)
+int32_t TargetingRule::CurrentFrame() const { return std::max(0, gs->frameNum); }
 
 } // namespace KT1::Targeting
 

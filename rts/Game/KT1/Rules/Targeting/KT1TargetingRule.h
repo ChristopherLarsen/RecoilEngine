@@ -49,8 +49,6 @@ public:
 	EngineWorld world;
 	bool atPlace = false;   // cmb_targeting asks the order check from its AllowCommand (AtPlace): the chain answers yes
 	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
-	// the fire-state orders given before Created reached this rule, in the order given: Lua calls SupComTgtFireState once
-	// per order, so each is applied (and compared) once. Step -1: an order given before the game
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 
