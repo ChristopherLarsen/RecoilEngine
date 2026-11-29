@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: CueSim.h. Movement is looked at every step with the unit pass's move step, else one share of the units a
-// step; build loops once per check period; shots and impacts come from the sim events.
+// step; build loops once per check period; shots and impacts come from the engine's call-ins.
 // The build-beam rule is gamedata/fx_build_logic.lua BeamOn.
 
 #include "CueSim.h"

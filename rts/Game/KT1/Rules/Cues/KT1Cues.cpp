@@ -6,13 +6,12 @@
 //             fuel, layers, shields) and raises them through GG.SoundEvent, which calls this rule.
 // Switch:     mod option kt1_cues, else kt1_fam_frame; 0 (default) / 1 / check
 // Config:     data/kt1/cues.json (Core/Cues/CueRow.h has the keys, defaults and labels)
-// Phases:     FrameStart  tracks units; opens the step's budget; reads movement (every unit with unitpass_move, else
-//                          one share)
-//             AfterUnits  raises the movement cues and looks at the build loops, unless the gadget asked first
+// Phases:     FrameStart  numbers the step; its movement and build loops are due
+//             AfterUnits  reads movement and looks at the build loops, unless the gadget asked first
 //                          (Spring.KT1.Cues.Moves)
-//             FrameEnd    shots, impacts and destroyed units in the order the engine raised them
-// Writes:     none to the sim. Cues leave as display events (Core/Cues/CueEvents.h); the audio side plays them
-//             (Audio/Cues/CueAudio.cpp).
+//             FrameEnd    the next step's budget (after the gadgets' GameFramePost)
+// Call-ins:   shots, impacts, units created and destroyed, directly after LuaRules (CueSim.cpp)
+// Writes:     none to the sim. The audio side hands each cue to LuaUI at once (Audio/Cues/CueAudio.cpp).
 // State:      outputs only; nothing in the sync checksum
 // Check:      each cue is given to Host/Check under its name (unit id and place; x), with /y, /team, /def, /weapon and
 //             /variant (its length); loop changes under "loop"
