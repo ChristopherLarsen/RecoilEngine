@@ -57,6 +57,7 @@ bool TakesTracks(float x, float z);                 // the ground type's receive
 bool InView(float x, float y, float z, float radius);
 bool ConfigNumber(const std::string& key, float& value);   // false: unset or not a number
 bool ModNumber(const std::string& key, float& value);
+bool AllIconsTold();                                // the icon drawer's answer, engine config KT1AllIcons
 }
 
 class System final : public Rule, public DrawSystem {
@@ -91,6 +92,9 @@ public:
 		return (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) ? unitDefs[defId].legs : 0;
 	}
 	float FadeFar() const { return fadeFar; }
+	bool EveryUnitIsAnIcon() const { return icons.allIcons; }
+	std::vector<Contact>& FeetForLua() { return feetForLua; }     // contacts the engine's unit effects did not take
+	void KeepFeetForLua();                          // the newest of this frame's and the waiting ones
 
 private:
 	// KT1FxDecals.cpp
@@ -125,7 +129,11 @@ private:
 	std::vector<WalkerIn> walkers;
 	std::vector<Core::Fx::TrackSample> feet;        // as walkers: their feet at the step's start
 	std::vector<Contact> contacts;
+	std::vector<Contact> feetForLua;                // until Spring.KT1.FxDecals.Feet() takes them
 	std::vector<TreadCandidate> treaders;
+	IconView icons;                                 // the options' part every state_every_s, allIcons per frame
+	float sentNear = -1.0f, sentFar = -1.0f;        // the fade last given to the engine
+	void ApplyFade();
 	std::string biome;
 	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f;
 	double nextZoomMs = 0.0;

@@ -150,6 +150,11 @@ bool ConfigNumber(const std::string& key, float& value) {
 	return true;
 }
 
+bool AllIconsTold() {
+	float told = 0.0f;
+	return ConfigNumber("KT1AllIcons", told) && told != 0.0f;
+}
+
 bool ModNumber(const std::string& key, float& value) {
 	const auto& options = CGameSetup::GetModOptions();
 	const auto at = options.find(key);

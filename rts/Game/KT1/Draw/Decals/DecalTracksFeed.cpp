@@ -8,8 +8,27 @@
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
+#include "Game/KT1/KT1Registry.h"
 
 namespace KT1::FxDecals {
+
+namespace {
+constexpr size_t FEET_KEPT = 512;     // DESIGN: contacts kept for Lua between two of its updates; the oldest go first
+
+// the engine's unit effects take the footfall dust only while they are on
+bool UnitEffectsOn() {
+	const Rule* rule = Registry::Get().Find("UnitFx");
+	return rule != nullptr && rule->Enabled() && rule->SwitchMode() == Rule::Mode::On;
+}
+} // namespace
+
+void System::KeepFeetForLua() {
+	feetForLua.reserve(FEET_KEPT);
+	const size_t taken = std::min(contacts.size(), FEET_KEPT);
+	if (feetForLua.size() + taken > FEET_KEPT)
+		feetForLua.erase(feetForLua.begin(), feetForLua.begin() + static_cast<std::ptrdiff_t>(feetForLua.size() + taken - FEET_KEPT));
+	feetForLua.insert(feetForLua.end(), contacts.end() - static_cast<std::ptrdiff_t>(taken), contacts.end());
+}
 
 void System::DropUnits() {
 	for (const int32_t id : followedIds)
@@ -77,7 +96,7 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 		w.frontZ = s->front.z;
 		w.groundY = ctx.view.GroundHeight(w.x, w.z);
 		// a unit carried in sight (on a transport's piece) is not hidden, but leaves nothing
-		w.showable = u.inLos && !u.icon && !u.hidden && (s->flags & Core::Fx::UnitFlag::Carried) == 0
+		w.showable = u.inLos && !icons.allIcons && !u.icon && !u.hidden && (s->flags & Core::Fx::UnitFlag::Carried) == 0
 			&& Engine::InView(w.x, w.y, w.z, config.tracks.view_margin);
 		w.takesTracks = Engine::TakesTracks(w.x, w.z);
 		w.def = &unitDefs[followed[id]];
@@ -97,8 +116,11 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	const size_t first = out.requests.size();
 	StepTracksOver(tracks, config.tracks, walkers, from, to, contacts, out);
 	Tint(first);
-	for (const Contact& c : contacts)
-		KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
+	const bool native = UnitEffectsOn();
+	if (!native) KeepFeetForLua();           // footfall dust: ours, else the Lua unit effects ask for it
+	else
+		for (const Contact& c : contacts)
+			KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
 }
 
 // the engine's tread tracks: units not drawn as icons, below the all scale the nearest the view's centre
@@ -110,7 +132,7 @@ void System::SwitchEngineTracks(const DrawContext& ctx) {
 	treaders.clear();
 	UnitView u;
 	for (const int32_t id : followedIds) {
-		if (KindOf(unitDefs[followed[id]]) != TrackKind::Treads || !ctx.view.Unit(id, u) || u.icon) continue;
+		if (icons.allIcons || KindOf(unitDefs[followed[id]]) != TrackKind::Treads || !ctx.view.Unit(id, u) || u.icon) continue;
 		const float dx = u.drawPos.x - cx, dz = u.drawPos.z - cz;
 		treaders.push_back({id, dx * dx + dz * dz});
 	}

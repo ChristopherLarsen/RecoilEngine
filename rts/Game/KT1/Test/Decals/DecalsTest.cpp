@@ -382,6 +382,66 @@ KT1_RATE_CASE("DEC-CATCHUP", "a frame that covers several sim steps follows ever
 	KT1_CHECK_EQ(static_cast<int>(scorch.state.stats.created), 12);     // 4 a step, three steps
 }
 
+KT1_RATE_CASE("DEC-PASSED-STEPS", "a frame that covers several steps lays the marks the steps would have laid one by one") {
+	for (const Locomotion loco : {Locomotion::Hover, Locomotion::Legs}) {
+		const int legs = loco == Locomotion::Legs ? 4 : 0;
+		TrackRig single(testCase.StepsPerSecond(), loco, legs), grouped(testCase.StepsPerSecond(), loco, legs);
+		const float stride = 91.7137f * Rate::StepSeconds();     // elmos a step; no contact falls on a step exactly
+		constexpr int STEPS = 120, FRAME = 5;
+		for (int step = 0; step < STEPS; ++step) {
+			single.units[0].z += stride;
+			StepTracksOver(single.state, single.config, single.units, step, step, single.contacts, single.out);
+		}
+		for (int from = 0; from < STEPS; from += FRAME) {
+			grouped.units[0].z += stride * static_cast<float>(FRAME);
+			StepTracksOver(grouped.state, grouped.config, grouped.units, from, from + FRAME - 1, grouped.contacts, grouped.out);
+		}
+		KT1_CHECK(!single.out.requests.empty());
+		KT1_CHECK_EQ(static_cast<int>(grouped.contacts.size()), static_cast<int>(single.contacts.size()));
+		KT1_CHECK_EQ(Count(grouped.out, DecalOp::Create), Count(single.out, DecalOp::Create));
+		if (grouped.out.requests.size() != single.out.requests.size()) continue;
+		float worst = 0.0f;
+		for (size_t i = 0; i < single.out.requests.size(); ++i)
+			worst = std::max(worst, std::fabs(grouped.out.requests[i].z - single.out.requests[i].z)
+				+ std::fabs(grouped.out.requests[i].x - single.out.requests[i].x));
+		KT1_CHECK_MSG(worst < 0.01f, "a mark lies " + std::to_string(worst) + " elmos off");
+	}
+}
+
+KT1_RATE_CASE("DEC-JUMP", "a unit that jumped within one drawn frame leaves no mark on the way") {
+	TrackRig rig(testCase.StepsPerSecond(), Locomotion::Hover, 0);
+	constexpr int STEPS = 60, FRAME = 5;
+	constexpr float JUMP = 5000.0f;
+	for (int from = 0; from < STEPS; from += FRAME) {
+		rig.units[0].z += from == STEPS / 2 ? JUMP : 20.0f;
+		StepTracksOver(rig.state, rig.config, rig.units, from, from + FRAME - 1, rig.contacts, rig.out);
+	}
+	KT1_CHECK(!rig.out.requests.empty());
+	int between = 0;
+	for (const DecalRequest& r : rig.out.requests)
+		if (r.op == DecalOp::Create && r.z > 500.0f && r.z < JUMP - 100.0f) ++between;
+	KT1_CHECK_EQ(between, 0);
+}
+
+// GAME-DESIGN.md 2026-11-29 (owner, c76a351): a unit drawn as a strategic icon draws none of its ground marks
+KT1_CASE("DEC-ICON-VIEW", "with every unit an icon no mark shows; otherwise the marks fade out by where the icons take over") {
+	const TrackConfig config;
+	IconView view;
+	view.screenIcons = true;
+	view.fadeStart = 1040.0f;
+	float nearDist = -1.0f, farDist = -1.0f;
+	MarkFadeRange(config, view, nearDist, farDist);
+	KT1_CHECK_EQ(farDist, 1040.0f * config.icon_size_factor);
+	KT1_CHECK_EQ(nearDist, farDist * config.fade_from);
+	view.allIcons = true;
+	MarkFadeRange(config, view, nearDist, farDist);
+	KT1_CHECK_EQ(nearDist, 0.0f);
+	KT1_CHECK_EQ(farDist, 1.0f);                                           // every mark is beyond it
+	KT1_CHECK_EQ(MarkFadeFar(config, view), 1040.0f * config.icon_size_factor);   // the distance the stats report stays
+	view.screenIcons = false;
+	KT1_CHECK_EQ(MarkFadeFar(config, view), view.iconDist * config.icon_dist_factor);
+}
+
 KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind with none turns the dressing off") {
 	DressingConfig c;
 	const DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};

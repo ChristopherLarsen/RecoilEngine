@@ -53,6 +53,7 @@ int LTrackStats(lua_State* L) {
 	lua_newtable(L);
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
 	LuaPushNamedBool(L, "fade", true);
+	LuaPushNamedBool(L, "allIcons", s->EveryUnitIsAnIcon());
 	return 1;
 }
 
@@ -69,6 +70,34 @@ int LSteps(lua_State* L) {
 		lua_pushnumber(L, t.steps[k % Core::Fx::TRACK_FEET][slot]);
 		lua_rawseti(L, -2, k + 1);     // DESIGN: legs from 1
 	}
+	return 1;
+}
+
+// Feet(): the foot contacts since the last call that the engine's unit effects did not take, flat:
+// unit, x, y, z, size ("s", "m", "l" or "x"), legs, the leg's contact count; as GG.UnitFx.Foot takes them
+int LFeet(lua_State* L) {
+	System* s = System::Running();
+	if (s == nullptr) return 0;
+	std::vector<Contact>& feet = s->FeetForLua();
+	if (feet.empty()) return 0;
+	constexpr const char* SIZES[] = {"s", "m", "l", "x"};     // DESIGN: in the order of the size rows
+	lua_newtable(L);
+	int n = 0;
+	const auto number = [L, &n](float v) {
+		lua_pushnumber(L, v);
+		lua_rawseti(L, -2, ++n);     // DESIGN: a flat list from 1
+	};
+	for (const Contact& c : feet) {
+		number(static_cast<float>(c.unit));
+		number(c.x);
+		number(c.y);
+		number(c.z);
+		lua_pushstring(L, SIZES[std::min<int>(c.size, 3)]);     // DESIGN: the largest row's letter past it
+		lua_rawseti(L, -2, ++n);     // DESIGN
+		number(static_cast<float>(c.legs));
+		number(static_cast<float>(c.step));
+	}
+	feet.clear();
 	return 1;
 }
 
@@ -109,6 +138,7 @@ void PushFxDecalsBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "ScorchDeath", LScorchDeath);
 	LuaPushRawNamedCFunc(L, "TrackStats", LTrackStats);
 	LuaPushRawNamedCFunc(L, "Steps", LSteps);
+	LuaPushRawNamedCFunc(L, "Feet", LFeet);
 	LuaPushRawNamedCFunc(L, "TerrainStats", LTerrainStats);
 }
 
