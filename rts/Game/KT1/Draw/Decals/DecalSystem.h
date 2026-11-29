@@ -133,7 +133,7 @@ private:
 	std::vector<TreadCandidate> treaders;
 	IconView icons;                                 // the options' part every state_every_s, allIcons per frame
 	float sentNear = -1.0f, sentFar = -1.0f;        // the fade last given to the engine
-	void ApplyFade();
+	void ApplyFade(bool ask = true);                // ask: read the icon drawer's answer first
 	std::string biome;
 	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f;
 	double nextZoomMs = 0.0;
