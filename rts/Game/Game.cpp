@@ -471,6 +471,7 @@ void CGame::Load(const std::string& mapFileName)
 		try {
 			LOG("[Game::%s][6] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
+			if (saveFileHandler != nullptr) KT1::Registry::CheckLoad(); // KT1 hook: load guard (LUA-FREE H06), before any rule starts
 			KT1::Registry::Setup(); // KT1 hook: Setup
 			LoadLua(saveFileHandler != nullptr, false);
 			Watchdog::ClearTimer(WDT_LOAD);
