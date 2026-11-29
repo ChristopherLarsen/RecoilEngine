@@ -5,6 +5,7 @@
 #include "AMoveBridge.h"
 
 #include "AMoveRuntime.h"
+#include "AMoveTraceFeed.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -111,6 +112,7 @@ void PushAMoveBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Start", LStart);
 	LuaPushRawNamedCFunc(L, "End", LEnd);
 	LuaPushRawNamedCFunc(L, "CapGroups", LCapGroups);
+	AMove::PushAMoveTrace(L);
 }
 
 } // namespace KT1

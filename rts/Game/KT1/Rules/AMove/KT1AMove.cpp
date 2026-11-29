@@ -12,6 +12,7 @@
 #include "AMoveApi.h"
 #include "AMoveBridge.h"
 #include "AMoveRuntime.h"
+#include "AMoveTraceFeed.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -112,7 +113,10 @@ void RegisterDeaths() {
 class AMoveRule : public Rule {
 public:
 	AMoveRule() : Rule({SYSTEM, 1, true, "LuaRules/Gadgets/ord_orders.lua (attack-move task)", false, false}) {}
-	~AMoveRule() override { AMove::Uninstall(); }
+	~AMoveRule() override {
+		AMove::ResetShadow();
+		AMove::Uninstall();
+	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
