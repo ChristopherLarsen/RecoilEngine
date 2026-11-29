@@ -51,6 +51,9 @@ void ResetShared();
 // What the running data set holds and the JSON cannot, handed over by synced Lua at load (system OrderRules): a def's
 // accepted-order words (rebuilds Defs()). false: no such def.
 bool HandAccepts(int unitDefId, std::string_view words);
+// A def's waypoint advance radius (ord_orders.lua wpAdv, MOV-020), elmos, over the config's waypoint.units (rebuilds
+// Defs()). false: no such def.
+bool HandWaypointAdvance(int unitDefId, float elmos);
 Core::Orders::State* State();            // nullptr while system Orders is off
 
 // the unit's queue as the engine holds it (a factory: its orders for new units), at most `max` entries; `out` is cleared
