@@ -487,6 +487,7 @@ void CGame::Load(const std::string& mapFileName)
 
 			if (!globalQuit && saveFileHandler != nullptr) {
 				loadscreen->SetLoadMessage("Loading Saved Game");
+				KT1::Registry::CheckLoad(); // KT1 hook: load guard (LUA-FREE H06)
 				{
 					auto lock = CLoadLock::GetUniqueLock();
 					saveFileHandler->LoadGame();

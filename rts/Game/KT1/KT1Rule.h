@@ -30,6 +30,7 @@
 #include <string>
 #include <string_view>
 
+#include "Core/Registry/Persist.h"
 #include "Core/Registry/Switch.h"
 #include "Data/Check.h"
 #include "Data/Report.h"
@@ -48,6 +49,8 @@ namespace KT1 {
 		bool checkSafe = false;
 		// the sim host shows this system intel's fake units too (Host/Fakes.h); false: it sees real units only, as Lua gadgets do
 		bool seesFakes = false;
+		// what a saved game needs from it (Core/Registry/Persist.h): Unknown blocks a load while the rule runs (LUA-FREE H06)
+		Core::Registry::Persist persist = Core::Registry::Persist::Unknown;
 	};
 
 	class Rule {
