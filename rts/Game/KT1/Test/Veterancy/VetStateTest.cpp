@@ -261,3 +261,66 @@ KT1_RATE_CASE("VET-002-R5-REGEN", "a level's regeneration adds its health a seco
 	VetUnitDestroyed(f.state, f.cx, {1, HEAVY, 0, NONE, NONE}, 1, f.world);
 	KT1_CHECK(f.state.regenerating.Empty());
 }
+
+namespace {
+
+// TF-CARRIER-STORED-XP: the live ids (run L12732, frame 355), a full-size table and 20 earlier units, so the
+// dense-index swap moves the carrier's slot while its aircraft are removed. `layout`: 0 the carrier before the
+// aircraft (units entered after both), 1 the carrier after them (units after it), 2 the carrier in the last slot.
+void StoredLayout(KT1::Test::Case& testCase, int layout) {
+	constexpr int32_t KILLER = 20070, CARRIER = 13931, A1 = 12027, A2 = 23150, STEP = 355;
+	VetConfig config = Config();
+	VetDefs defs = Defs();
+	defs.units[HEAVY].mass = 100000;                                             // the killer: a large band
+	VetContext cx{config, nullptr, defs, 30};
+	VetState state;
+	state.Init(32000);
+	FakeWorld world;
+	auto add = [&](int32_t id, int32_t def, int32_t team) {
+		FakeUnit u; u.def = def; u.team = team; u.hp = u.maxHp = defs.units[def].health; world.units[id] = u;
+	};
+	add(KILLER, HEAVY, 2);
+	add(CARRIER, TANK, 0); add(A1, TANK, 0); add(A2, TANK, 0);
+	std::vector<int32_t> early;
+	for (int32_t i = 0; i < 20; ++i) { early.push_back(100 + i * 37); add(early.back(), TANK, i % 2 == 0 ? 0 : 3); }
+	// the killer's damage first, and the shared killers of other fights
+	VetUnitDamaged(state, {early[0], 0, KILLER, 2, 10, false}, world);
+	for (int32_t i = 1; i < 20; i += 2) VetUnitDamaged(state, {early[i - 1], 0, early[i], 3, 5, false}, world);
+	auto enterCarrier = [&]() { SetCost(state, CARRIER, 100); };
+	auto enterAir = [&]() { SetCost(state, A1, 50); SetCost(state, A2, 50); };
+	auto filler = [&](int32_t base) { for (int32_t i = 0; i < 3; ++i) { add(base + i, TANK, 0); SetCost(state, base + i, 10); } };
+	if (layout == 0) { enterCarrier(); enterAir(); filler(500); }
+	else if (layout == 1) { enterAir(); enterCarrier(); filler(500); }
+	else { filler(500); enterAir(); enterCarrier(); }
+	if (layout == 2) KT1_CHECK_EQ(state.units.index.SlotOf(CARRIER), state.units.index.Size() - 1);
+	world.units[CARRIER].hp = -900;                                              // the lethal hit: health below 0 at the listener
+	VetUnitDamaged(state, {CARRIER, 0, KILLER, 2, 1000, false}, world);
+	world.units[CARRIER].cargo = {A1, A2};                                       // GG.SpcCargo.stored at the hit
+	VetNoteLethal(state, CARRIER, STEP, world);
+	world.units[CARRIER].cargo.clear();
+	float due = 0;
+	for (int32_t a : {A1, A2}) {                                                 // ord_cargo_death inside the hit
+		world.units[a].carrier = CARRIER;                                        // the hook answers the carrier
+		VetUnitDestroyed(state, cx, {a, TANK, 0, NONE, NONE}, STEP, world);
+		world.units.erase(a);
+		due += 50;
+		const auto cs = state.units.index.SlotOf(CARRIER);
+		KT1_CHECK(cs != KT1::Core::DenseIndex::NONE);
+		KT1_CHECK_EQ(state.cargoStep[cs], STEP);
+		float sum = 0;
+		for (float m : state.cargoDue[cs]) sum += m;
+		KT1_CHECK_MSG(std::fabs(sum - due) < 1e-3f, "cargoDue on the carrier's slot after a removal");
+		KT1_CHECK(state.units.index.SlotOf(a) == KT1::Core::DenseIndex::NONE);
+	}
+	world.units[CARRIER].dead = true;
+	VetUnitDestroyed(state, cx, {CARRIER, TANK, 0, KILLER, 2}, STEP, world);
+	const auto ks = state.units.index.SlotOf(KILLER);
+	KT1_CHECK(ks != KT1::Core::DenseIndex::NONE);
+	KT1_CHECK_MSG(std::fabs(state.xp[ks] - 200.0f) < 1e-3f, "the killer is paid 100 + 50 + 50");
+}
+
+} // namespace
+
+KT1_CASE("ORD-014-R5-STORED-LAYOUT", "stored aircraft pay through the carrier with the live ids, a full table and the slot swap: carrier before, after, last") {
+	for (int layout = 0; layout < 3; ++layout) StoredLayout(testCase, layout);
+}
