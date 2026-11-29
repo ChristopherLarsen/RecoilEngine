@@ -2,14 +2,15 @@
 // KT1 draw system: UnitBars (version 1). The in-world status bars and marks over units (UNITDRAW D11), ported from
 // hud_bars.lua as the Lua has it (port, then correct). The rules are Core/IconLexicon/BarState (tested engine-free).
 //
-// Replaces:   the drawing of the widget hud_bars.lua. Stand-down: its EngineDraws gate (Spring.KT1.Enabled("UnitBars")
-//             and Spring.KT1.UnitBars.Live()); the widget stays loaded and sends its options every Update.
+// Replaces:   the drawing of the widget hud_bars.lua. The widget stays loaded as the host: its DrawScreen (layer -46, the
+//             Lua's place among the HUD widgets) calls Spring.KT1.UnitBars.Draw, and draws itself when that is false.
+//             Without the widget nothing draws the bars (it also sends its options every Update).
 // Switch:     mod option kt1_unitbars = 0 (default) / 1. Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
 // Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
 //             (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
 //             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
-// Draws:      Screen phase (the widget's DrawScreen): the rectangles as one instanced draw in the widget's order, then
+// Draws:      from hud_bars' DrawScreen (the Screen phase only keeps the frame's view and facts): the rectangles as one instanced draw in the widget's order, then
 //             the self-destruct countdowns with the engine font.
 // Timer:      KT1::UnitBars
 // Doc:        game-build docs/engine/rules/unitbars.md
@@ -31,6 +32,7 @@
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Rendering/Fonts/glFont.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
@@ -49,10 +51,7 @@ constexpr float GAME_FPS = 30.0f;          // KT1 lint: allow frame-literal the 
 constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and the veterancy marks)
 constexpr int GROWTH = 2;                  // DESIGN: the instance room at least doubles when a frame needs more
 constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hovered units past the cap
-// gl.Text(..., "co"). FONT_NORM: the engine's DrawScreen projection is 0..1, not the Lua's pixel matrices; x and y are
-// given as fractions of the view, the size in px (the font normalises it)
-constexpr int FONT_OPTIONS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE | FONT_NORM;
-// inside hud_bars' DrawScreen (Spring.KT1.UnitBars.Draw) the matrices are the Lua's, in pixels
+// gl.Text(..., "co") inside hud_bars' DrawScreen: the matrices are the Lua's, in pixels (no FONT_NORM)
 constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
 constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
@@ -205,13 +204,18 @@ public:
 	void Draw(const DrawContext& ctx) override {
 		frameView = &ctx.view;
 		frameFacts = &ctx.facts;
+		frameStamp = globalRendering->drawFrame;
 	}
 
 	// from hud_bars' DrawScreen (LDraw); false: not drawn here, the widget draws
 	bool DrawHosted() {
-		if (!Enabled() || frameView == nullptr || frameFacts == nullptr) return false;
+		// only this frame's facts (the Screen phase ran this frame), and once a frame: a second call is the widget's to draw
+		if (!Enabled() || frameView == nullptr || frameFacts == nullptr || frameStamp != globalRendering->drawFrame) return false;
+		if (drewStamp == frameStamp) return false;
+		drewStamp = frameStamp;
 		const DrawContext ctx{DrawPhase::Screen, *frameView, *frameFacts};
-		const ScopedTimer timer(hashString((std::string("KT1::") + NAME).c_str()));
+		static const unsigned TIMER = hashString((std::string("KT1::") + NAME).c_str());
+		const ScopedTimer timer(TIMER);
 		DrawBars(ctx);
 		return live;
 	}
@@ -412,6 +416,7 @@ private:
 	bool failed = false;
 	const DrawView* frameView = nullptr;     // this frame's, from the Screen phase
 	const FrameFacts* frameFacts = nullptr;
+	unsigned frameStamp = 0, drewStamp = 0;   // globalRendering->drawFrame of the Screen phase and of the last hosted draw
 	static inline UnitBarsDraw* self = nullptr;   // for hud_bars' Draw call
 };
 
