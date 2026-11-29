@@ -60,6 +60,8 @@ struct HandedValues {
 };
 void HandValues(const HandedValues& values);
 void QueueValuesChanged();   // the waypoint step reads the config again
+// the running data set's arrival radius alone, over the config's (check mode); the waypoint step reads it again
+void HandArrivalRadius(float mapUnits);
 // A def's waypoint advance radius (ord_orders.lua wpAdv, MOV-020), elmos, over the config's waypoint.units (rebuilds
 // Defs()). false: no such def.
 bool HandWaypointAdvance(int unitDefId, float elmos);
