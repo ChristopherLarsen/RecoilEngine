@@ -1,0 +1,162 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxBuild Core tests: the beams, the welding arcs and their sparks, the stream's hand-over and the construction bands
+// (LUA-FREE D15).
+
+#include <vector>
+
+#include "Game/KT1/Test/FxBuild/FxBuildTestRig.h"
+
+using namespace FxBuildTest;
+
+namespace {
+
+Fx::BuildSample Work(Fx::BuildWork kind, int32_t target = 50) {
+	Fx::BuildSample w;
+	w.kind = kind;
+	w.target = target;
+	w.source = {0, 0, 0};
+	w.targetMid = {100, 0, 0};
+	w.targetRadius = 20;
+	w.targetHeight = 40;
+	w.targetBuild = 0.5f;
+	return w;
+}
+
+BuilderIn Builder(int32_t id, const Fx::BuildSample& w, float dist = 1.0f, Fx::Faction faction = Fx::Faction::Human) {
+	return {id, &w, faction, dist, true};
+}
+
+struct Rig {
+	BeamsConfig c;
+	BeamsState s;
+	BeamsMemory memory;
+	std::vector<ReclaimPair> pairs;
+
+	Rig() { InitBeamsState(s, c); }
+	void Step(const std::vector<BuilderIn>& builders, float now, bool stream = false, bool limiting = false) {
+		BeamsEnv env;
+		env.limiting = limiting;
+		env.stream = stream ? &pairs : nullptr;
+		env.memory = &memory;
+		StepBeams(s, c, builders, env, now);
+	}
+};
+
+} // namespace
+
+KT1_CASE("FXB-WELD", "building a unit welds it: a halo and a core to one point on its built part, five sparks") {
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Build);
+	w.points = 2;
+	w.targetPieces[0] = {95, 5, 0};
+	w.targetPieces[1] = {105, 100, 0};          // above the built half
+	rig.Step({Builder(3, w)}, 10.0f);
+	KT1_CHECK_EQ(rig.s.stats.beams, 1u);
+	KT1_CHECK_EQ(rig.s.stats.welds, 1u);
+	KT1_CHECK_EQ(rig.s.stats.sparks, 5u);
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(2 + 5));
+	const auto& halo = rig.s.beams.items[0];
+	const auto& core = rig.s.beams.items[1];
+	KT1_CHECK(Near(halo.startW[3], 3.2f) && Near(core.startW[3], 0.7f));
+	KT1_CHECK(Near(halo.color[3], 0.28f) && Near(core.color[3], 1.0f));
+	// within the stray of the one built piece (0.35 of the radius), never above the built part (20) plus 2
+	KT1_CHECK(std::fabs(core.endPhase[0] - 95) <= 7.0f && std::fabs(core.endPhase[2]) <= 7.0f);
+	KT1_CHECK(core.endPhase[1] <= 22.0f && std::fabs(core.endPhase[1] - 5) <= 3.5f);
+}
+
+KT1_CASE("FXB-WELD-LIFE", "a zap holds a tenth of a second on its target, fading; a new target gets a new one at once") {
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Repair);
+	rig.Step({Builder(3, w)}, 10.0f);
+	const float x = rig.s.beams.items[1].endPhase[0];
+	rig.Step({Builder(3, w)}, 10.05f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 1u);
+	KT1_CHECK(Near(rig.s.beams.items[1].endPhase[0], x));
+	KT1_CHECK(Near(rig.s.beams.items[0].color[3], 0.28f * 0.8f, 0.002f));
+	w.target = 51;
+	rig.Step({Builder(3, w)}, 10.07f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 2u);
+	rig.Step({Builder(3, w)}, 10.18f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 3u);
+	rig.Step({}, 11.0f);
+	KT1_CHECK_EQ(rig.s.zaps.size() + rig.s.sparks.size() + rig.s.beams.items.size(), size_t(0));
+	KT1_CHECK_EQ(rig.memory.targets.size(), size_t(0));
+}
+
+KT1_CASE("FXB-BEAM-KINDS", "reclaim is an amber beam flowing back with orbs, capture violet, a build on a feature green") {
+	Rig rig;
+	const Fx::BuildSample reclaim = Work(Fx::BuildWork::Reclaim);
+	const Fx::BuildSample capture = Work(Fx::BuildWork::Capture);
+	Fx::BuildSample feature = Work(Fx::BuildWork::Build);
+	feature.targetIsFeature = 1;
+	rig.Step({Builder(20, reclaim, 1), Builder(21, capture, 2, Fx::Faction::Arachnid), Builder(22, feature, 3)}, 1.0f);
+	KT1_CHECK_EQ(rig.s.stats.beams, 3u);
+	KT1_CHECK_EQ(rig.s.stats.welds, 0u);
+	KT1_CHECK_EQ(rig.s.stats.orbs, 1u);
+	KT1_CHECK_EQ(rig.memory.reclaim, 1u);
+	const auto& a = rig.s.beams.items[0];
+	KT1_CHECK(Near3(a.color, 1.0f, 0.72f, 0.30f) && Near(a.color[3], 0.95f));
+	KT1_CHECK(Near(a.startW[3], 2.6f * 1.7f) && Near(a.endPhase[0], 100 - 11) && Near(a.endPhase[3], 3.0f / 17.0f));
+	KT1_CHECK(Near(a.params[0], -1.0f) && Near(a.params[1], 1.0f) && Near(a.params[2], 1.0f));
+	const auto& b = rig.s.beams.items[1];
+	KT1_CHECK(Near3(b.color, 0.85f, 0.55f, 1.0f) && Near(b.startW[3], 2.2f * 1.9f) && Near(b.params[2], 3.0f));
+	KT1_CHECK(Near3(rig.s.beams.items[2].color, 0.45f, 1.0f, 0.70f));
+	rig.Step({Builder(20, reclaim)}, 1.1f, false, true);
+	KT1_CHECK_EQ(rig.s.stats.orbs, 1u);           // the guard drops the orbs
+	KT1_CHECK(Near(rig.s.beams.items[0].params[1], 0.0f));
+}
+
+KT1_CASE("FXB-BEAM-STREAM", "with a stream version reclaim work goes to the stream, with whether the builder moves") {
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Reclaim);
+	w.builderMoving = 1;
+	rig.Step({Builder(8, w)}, 1.0f, true);
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(0));
+	KT1_CHECK_EQ(rig.pairs.size(), size_t(1));
+	KT1_CHECK(rig.pairs[0].builder == 8 && rig.pairs[0].moving);
+	KT1_CHECK(At(rig.pairs[0].target, 100, 0, 0) && Near(rig.pairs[0].targetRadius, 20));
+	KT1_CHECK_EQ(rig.memory.reclaim, 1u);
+}
+
+KT1_CASE("FXB-BEAM-CAP", "the nearest builders in view are drawn, at most max_beams") {
+	Rig rig;
+	rig.c.max_beams = 2;
+	const Fx::BuildSample w = Work(Fx::BuildWork::Capture);
+	BuilderIn hidden = Builder(4, w, 0.5f);
+	hidden.visible = false;
+	rig.Step({Builder(1, w, 30), Builder(2, w, 10), Builder(3, w, 20), hidden}, 1.0f);
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(2));
+	KT1_CHECK(Near(rig.s.beams.items[0].endPhase[3], 2.0f / 17.0f) && Near(rig.s.beams.items[1].endPhase[3], 3.0f / 17.0f));
+}
+
+KT1_CASE("FXB-SPARKS", "sparks fall, live under a third of a second, and the oldest gives way at the cap") {
+	Rig rig;
+	const Spark k{{0, 0, 0}, {1, 2, 3}, 0.0f};
+	KT1_CHECK(At(SparkAt(rig.c, k, 0.5f), 0.5f, 1.0f - 20.0f, 1.5f));
+	rig.c.weld.max_sparks = 7;
+	InitBeamsState(rig.s, rig.c);
+	const Fx::BuildSample w = Work(Fx::BuildWork::Build);
+	rig.Step({Builder(1, w), Builder(2, w)}, 5.0f);
+	KT1_CHECK_EQ(rig.s.sparks.size(), size_t(7));
+	rig.Step({}, 5.3f);
+	KT1_CHECK_EQ(rig.s.sparks.size(), size_t(0));
+}
+
+KT1_CASE("FXB-BANDS", "a unit under construction has a green band round its footprint at the built height, nearest first") {
+	Rig rig;
+	rig.c.max_frames = 2;
+	const std::vector<FrameIn> frames = {{5, {100, 10, 200}, 40, 0.25f, 4, 6, 9}, {6, {0, 0, 0}, 40, 1.0f, 0, 0, 1},
+		{7, {0, 0, 0}, 40, 0.5f, 2, 2, 50}};
+	std::vector<int32_t> drawn;
+	StepBands(rig.s, rig.c, frames, drawn);
+	KT1_CHECK((drawn == std::vector<int32_t>{6, 5}));
+	KT1_CHECK_EQ(rig.s.stats.bands, 2u);
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(8));
+	KT1_CHECK(Near(rig.s.beams.items[0].startW[0], -8) && Near(rig.s.beams.items[0].startW[1], 40));
+	const auto& side = rig.s.beams.items[4];
+	KT1_CHECK(Near3(side.startW, 100 - 16, 20, 200 - 24) && Near3(side.endPhase, 100 + 16, 20, 200 - 24));
+	KT1_CHECK(Near(side.startW[3], 1.6f) && Near3(side.color, 0.45f, 1.0f, 0.70f) && Near(side.color[3], 0.9f));
+	float bandY = 0, left = 0;
+	BandOf(1.4f, 30, bandY, left);
+	KT1_CHECK(Near(bandY, 30) && Near(left, 0));
+}

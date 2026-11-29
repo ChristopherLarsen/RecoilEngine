@@ -1,16 +1,22 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 FxBuild: the API of the build and criteria effects. Stub (LUA-FREE H01): step D15 writes the bodies.
+// KT1 FxBuild: the API of the build and criteria effects (LUA-FREE D15). A hit is taken at the next drawn frame. The Lua
+// bridge is FxBuildBridge.cpp.
 
 #include "Game/KT1/Draw/FxBuild/FxBuildApi.h"
 
-#include "Game/KT1/Draw/FxBuild/FxBuildConfig.h"
+#include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 
 namespace KT1::FxBuild {
 
-bool Active() { return false; }
-bool CriteriaOn() { return false; }
-void Hit(float, float, float, int32_t) {}
+bool Active() { return System::Running() != nullptr; }
 
-void PushFxBuildBridge(lua_State*) {}
+bool CriteriaOn() {
+	const System* s = System::Running();
+	return s != nullptr && s->CriteriaEnabled();
+}
+
+void Hit(float x, float y, float z, int32_t weaponDef) {
+	if (System* s = System::Running()) s->Push(HitAsk{{x, y, z}, weaponDef});
+}
 
 } // namespace KT1::FxBuild

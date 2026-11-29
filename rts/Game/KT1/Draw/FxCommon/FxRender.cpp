@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EFFECTS draw: the GL renderers of the family's pools (FxRender.h; LUA-FREE D03). Here: what they share, the ribbons
-// and the shot bodies (the GL half of LuaRules/cfx_ribbons_gl4.lua). The particle renderer is FxParticleRender.cpp; the
-// beam and ground quad renderers are still stubs and draw nothing (Init answers false).
+// and the shot bodies (the GL half of LuaRules/cfx_ribbons_gl4.lua). The particle renderer is FxParticleRender.cpp, the
+// beams FxBeamRender.cpp, the ground quads FxGroundRender.cpp.
 
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 
@@ -200,19 +200,5 @@ void BodyRenderer::Draw(const InstanceList<BodyInstance>& list, const FrameFacts
 }
 
 void BodyRenderer::Kill() { KillFxGl(gl); }
-
-// ---------------------------------------------------------------- beams and ground quads (not written yet)
-
-BeamRenderer::BeamRenderer() = default;
-BeamRenderer::~BeamRenderer() = default;
-bool BeamRenderer::Init(const char*, int32_t) { return false; }
-void BeamRenderer::Draw(const InstanceList<BeamInstance>&, const FrameFacts&, float) {}
-void BeamRenderer::Kill() {}
-
-GroundQuadRenderer::GroundQuadRenderer() = default;
-GroundQuadRenderer::~GroundQuadRenderer() = default;
-bool GroundQuadRenderer::Init(const char*, GroundLook, int32_t, float) { return false; }
-void GroundQuadRenderer::Draw(const InstanceList<GroundQuad>&, const FrameFacts&, float) {}
-void GroundQuadRenderer::Kill() {}
 
 } // namespace KT1::FxDraw

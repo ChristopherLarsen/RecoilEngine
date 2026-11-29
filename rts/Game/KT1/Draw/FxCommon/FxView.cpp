@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/Misc/SpringTime.h"
 
 namespace KT1::FxDraw {
 namespace {
@@ -23,6 +24,7 @@ constexpr const char* SWITCH_KEYS[] = {"KardashevFxLights", "KardashevFxBlasts",
 static_assert(std::size(SWITCH_KEYS) == static_cast<size_t>(Switch::Count));
 
 int32_t budgetStep = -1;     // the step the budget was last moved to (one view per process)
+spring_time pollFrom;        // the wall clock the settings poll counts from
 
 // the setting's text, empty when unset
 std::string Text(const std::string& key) {
@@ -56,7 +58,8 @@ void FxView::Init(const FxViewConfig& c) {
 void FxView::Frame(const FrameFacts& facts) {
 	if (facts.Frame() == lastFrame || !Core::Rate::IsSet()) return;
 	lastFrame = facts.Frame();
-	const float now = static_cast<float>(facts.Step()) * Core::Rate::StepSeconds();
+	// by the wall clock (cfx_switches.lua): a setting changed while the game is paused applies while it is
+	const float now = (spring_gettime() - pollFrom).toSecsf();
 	if (now >= nextPoll) {
 		nextPoll = now + config.poll_s;
 		const float scale = ScaleSetting(config);
@@ -82,6 +85,7 @@ int32_t FxView::LocalTeam() const { return gu->myTeam; }
 int32_t FxView::LocalAllyTeam() const { return gu->myAllyTeam; }
 
 void FxView::Reset() {
+	pollFrom = spring_gettime();
 	nextPoll = 0.0f;
 	lastFrame = 0;
 	budgetStep = -1;

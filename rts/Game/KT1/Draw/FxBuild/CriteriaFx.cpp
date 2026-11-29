@@ -1,19 +1,219 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 engine-free
-// KT1 FxBuild: the criteria effects and their shake. Stub (LUA-FREE H01): step D15 writes the bodies.
+// KT1 FxBuild: the criteria effects, what happens at once: the flash of a weapon hit, a unit's death (its timed blasts,
+// arcs and dying model) and the camera shake (LUA-FREE D15; gfx_criteria_fx.lua Hit and OnDeath, gfx_criteria_shake.lua).
+// What the timed events and the plumes do is CriteriaTimed.cpp.
 
-#include "Game/KT1/Draw/FxBuild/CriteriaFx.h"
+#include "Game/KT1/Draw/FxBuild/CriteriaLogic.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string_view>
 
 namespace KT1::FxBuild {
+namespace {
 
-DeathBand BandOfDeath(const CriteriaConfig&, float, Core::Fx::DeathMedium) { return DeathBand::Small; }
-void DebrisRange(const CriteriaConfig&, float, int32_t& least, int32_t& most) { least = 0; most = 0; }
-void OnHit(CriteriaState&, const CriteriaConfig&, const ShakeConfig&, const Core::Fx::Vec3&, const Core::Fx::WeaponFx*, bool,
-	float) {}
-void OnDeath(CriteriaState&, const CriteriaConfig&, const Core::Fx::CriteriaTimingConfig&, const Core::Fx::CritDeath&,
-	const Core::Fx::UnitDefFx&, float) {}
-void StepCriteria(CriteriaState&, const CriteriaConfig&, const ShakeConfig&, float, uint32_t, std::vector<DeathMarkAsk>&) {}
-float ShakeAmp(const ShakeConfig&, const Shake&, float, float) { return 0.0f; }
-bool CameraOffset(ShakeState&, const ShakeConfig&, const Core::Fx::Vec3&, float, Core::Fx::Vec3&) { return false; }
+using Core::Fx::DeathMedium;
+using KT1::FxDraw::AddParticle;
+using KT1::FxDraw::ParticleAdd;
+namespace Fx = Core::Fx;
+
+KT1::FxDraw::ParticlePool& Pool(CriteriaState& s, CriteriaPool p) { return s.pools[static_cast<int>(p)]; }
+
+KT1::FxDraw::Rgba Colour(const float (&rgb)[3], float alpha, float gain = 1.0f) {
+	return {rgb[0] * gain, rgb[1] * gain, rgb[2] * gain, alpha};   // DESIGN: red, green, blue
+}
+
+// missiles and shells flash smaller and shorter
+bool SmallFlash(const Fx::WeaponFx& weapon) {
+	const std::string_view cls(weapon.fxClass, std::find(weapon.fxClass, weapon.fxClass + Fx::NAME_LEN, '\0'));
+	return cls == "missile" || cls == "shell";
+}
+
+void HitCloud(CriteriaState& s, const CriteriaConfig& c, const Fx::Vec3& pos, float radius, float now) {
+	for (int32_t i = 0; i < Crit::HIT_PUFFS; i++) {
+		ParticleAdd p;
+		const float spread = radius * Crit::HIT_PUFF_SPREAD;
+		p.pos.x = pos.x + (s.random.Unit() - 0.5f) * spread;   // DESIGN: either way by half
+		p.pos.y = pos.y + Crit::HIT_PUFF_LIFT;
+		p.pos.z = pos.z + (s.random.Unit() - 0.5f) * spread;   // DESIGN: either way by half
+		p.vel = {0.0f, Crit::HIT_PUFF_RISE, 0.0f};
+		p.birth = now;
+		p.life = Crit::HIT_PUFF_LIFE;
+		p.size0 = radius * Crit::HIT_PUFF_SIZE0;
+		p.size1 = radius * Crit::HIT_PUFF_SIZE1;
+		p.drag = Crit::HIT_PUFF_DRAG;
+		p.color = Colour(c.fire_colour, Crit::HIT_PUFF_ALPHA);
+		AddParticle(Pool(s, CriteriaPool::Smoke), p);
+	}
+}
+
+DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timing, const Fx::CritDeath& e,
+	const Fx::UnitDefFx& def) {
+	DeathRec d;
+	d.pos = e.pos;
+	d.radius = d.bound = def.radius / timing.map_unit;     // the model radius until real footprints exist
+	d.medium = e.medium == DeathMedium::None ? DeathMedium::Land : e.medium;
+	d.structure = def.speed == 0.0f && (def.flags & Fx::UnitDefFlag::CanFly) == 0;
+	d.smokes = d.medium == DeathMedium::Land && (def.flags & Fx::UnitDefFlag::AnimatedDeath) == 0;
+	d.parts = def.parts > 0 ? def.parts : c.plume_parts;
+	return d;
+}
+
+} // namespace
+
+DeathBand BandOfDeath(const CriteriaConfig& c, float radius, DeathMedium medium) {
+	if (medium == DeathMedium::Air) {
+		if (radius < c.air_small) return DeathBand::AirSmall;
+		return radius > c.air_large ? DeathBand::AirLarge : DeathBand::AirMedium;
+	}
+	if (medium == DeathMedium::Water) return radius < c.water_small ? DeathBand::WaterSmall : DeathBand::WaterMedium;
+	if (radius < c.air_small) return DeathBand::Small;     // the Lua's land limit is the air one's number
+	return radius > c.large ? DeathBand::Large : DeathBand::Medium;
+}
+
+void DebrisRange(const CriteriaConfig& c, float bound, int32_t& least, int32_t& most) {
+	least = static_cast<int32_t>(std::floor(1.0f + c.debris_lo * bound));
+	most = std::max(least, static_cast<int32_t>(std::floor(c.debris_hi * bound)));
+}
+
+void InitCriteria(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c) {
+	const KT1::FxDraw::ParticlePoolConfig* configs[] = {&c.flash_pool, &c.core_pool, &c.spark_pool, &c.smoke_pool};
+	static_assert(std::size(configs) == static_cast<size_t>(CriteriaPool::Count));
+	for (size_t i = 0; i < std::size(configs); i++) KT1::FxDraw::InitPool(s.pools[i], *configs[i]);
+	s.queue.clear();
+	s.dying.clear();
+	s.plumes.clear();
+	s.shake.shakes.clear();
+	s.random.Seed(1);
+	s.frame = 0;
+	s.frameDebris = 0;
+	s.stats = {};
+	book = {};
+}
+
+// an orange rim at the flash radius and a white-hot core
+void Flash(CriteriaState& s, const CriteriaConfig& c, const Fx::Vec3& pos, float radius, float life, float now,
+	float coreShare, float gain) {
+	ParticleAdd rim;
+	rim.pos = {pos.x, pos.y + radius * Crit::FLASH_LIFT, pos.z};
+	rim.birth = now;
+	rim.life = life;
+	rim.size0 = radius;
+	rim.size1 = radius * Crit::RIM_GROWTH;
+	rim.color = Colour(c.rim_colour, gain > 0.0f ? Crit::DEATH_RIM_ALPHA : 1.0f);
+	AddParticle(Pool(s, CriteriaPool::Flash), rim);
+	ParticleAdd core = rim;
+	core.size0 = radius * coreShare;
+	core.size1 = radius * (coreShare + Crit::CORE_GROWTH);
+	core.color = Colour(c.hit_colour, 1.0f, gain > 0.0f ? gain : 1.0f);
+	KT1::FxDraw::ParticlePool& cores = Pool(s, CriteriaPool::Core);
+	AddParticle(cores.slots.empty() ? Pool(s, CriteriaPool::Flash) : cores, core);
+}
+
+void AddShake(CriteriaState& s, const CriteriaEnv& env, const Fx::Vec3& pos, float reach, float strength, float time,
+	float now) {
+	if (!env.shakeOn) return;
+	s.shake.shakes.push_back({pos, reach, strength, time, now});
+	s.stats.shakes++;
+}
+
+void OnHit(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, const Fx::Vec3& pos,
+	const Fx::WeaponFx* weapon, const CriteriaEnv& env, float now) {
+	s.random.SeedFrom(static_cast<uint32_t>(static_cast<int32_t>(pos.x)), static_cast<uint32_t>(static_cast<int32_t>(pos.z)),
+		s.stats.hits);
+	float radius = (c.hit_radius_min + (c.hit_radius_max - c.hit_radius_min) * s.random.Unit()) * shake.map_unit;
+	float life = c.hit_life_min + (c.hit_life_max - c.hit_life_min) * s.random.Unit();
+	if (weapon != nullptr && SmallFlash(*weapon)) {
+		radius *= c.hit_scale_radius;
+		life *= c.hit_scale_life;
+	}
+	Flash(s, c, pos, radius, life, now);
+	HitCloud(s, c, pos, radius, now);
+	s.stats.hits++;
+	if (weapon != nullptr && (weapon->flags & Fx::WeaponFlag::Gauss) != 0)
+		AddShake(s, env, pos, shake.gauss_reach, shake.gauss_strength, shake.gauss_time, now);
+}
+
+void OnHit(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, const Fx::Vec3& pos,
+	const Fx::WeaponFx* weapon, bool, float now) {
+	OnHit(s, c, shake, pos, weapon, CriteriaEnv{}, now);     // the Lua draws a hit on water as one on land
+}
+
+void OnDeath(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timing,
+	const Fx::CritDeath& e, const Fx::UnitDefFx& def, float now) {
+	s.stats.deaths++;
+	DeathRec d = RecordOf(c, timing, e, def);
+	d.id = book.nextDeath++;
+	Fx::CriteriaRng rng(e.unit);     // the same numbers as the synced half, which hides the wreck until the main blast
+	const Fx::DeathChain chain = Fx::PlanDeathChain(timing, d.radius, d.medium, d.structure, 0.0f, rng);
+	const float from = now + chain.delayS;
+	for (int32_t i = 0; i < chain.count && i < Fx::CHAIN_MAX; i++)
+		s.queue.push_back({from + chain.timesS[i], Timed::Chain, d.id, d.pos, d.radius});
+	s.queue.push_back({from + chain.mainS, Timed::Main, d.id, d.pos, d.radius});
+	if (chain.count > 0) book.arcs.push_back({d.id, from, from + chain.mainS * c.arc_share, from});
+	if (d.medium == DeathMedium::Land) {
+		const float until = now + chain.delayS + chain.mainS + c.ghost_extra_s;
+		const float cull = Crit::GHOST_CULL_RADII * def.radius + def.height;
+		s.dying.push_back({e.unit, e.defId, e.team, e.heading, e.pos, cull, now, until});
+	}
+	book.deaths.push_back(d);
+}
+
+void OnDeath(CriteriaState& s, const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timing, const Fx::CritDeath& e,
+	const Fx::UnitDefFx& def, float now) {
+	CriteriaBook book;
+	OnDeath(s, book, c, timing, e, def, now);
+}
+
+void StepCriteria(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, float now, uint32_t frame,
+	std::vector<DeathMarkAsk>& marks) {
+	CriteriaBook book;
+	book.plumes.resize(s.plumes.size());
+	StepCriteria(s, book, c, shake, CriteriaEnv{}, now, frame, marks);
+}
+
+float ShakeAmp(const ShakeConfig& c, const Shake& shake, float distance, float age) {
+	if (age < 0.0f || age > shake.time) return 0.0f;
+	const float reach = shake.reach * c.map_unit;
+	if (distance >= reach) return 0.0f;
+	return shake.strength * c.strength_elmos * (1.0f - distance / reach);
+}
+
+// the strongest live shake, fading over its time, as a wobble from the clock
+bool CameraOffset(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, Fx::Vec3& offset) {
+	std::erase_if(s.shakes, [now](const Shake& k) { return now - k.born > k.time; });
+	float amp = 0.0f;
+	for (const Shake& k : s.shakes) {
+		const float dx = camera.x - k.pos.x, dy = camera.y - k.pos.y, dz = camera.z - k.pos.z;
+		const float age = now - k.born;
+		if (k.time <= 0.0f) continue;
+		amp = std::max(amp, ShakeAmp(c, k, std::sqrt(dx * dx + dy * dy + dz * dz), age) * (1.0f - age / k.time));
+	}
+	offset = {};
+	if (!(amp > c.threshold)) return false;
+	const float t = now * Crit::SHAKE_RATE;
+	offset.x = amp * std::sin(t * c.wobble[0]);
+	offset.y = amp * Crit::SHAKE_UP_SHARE * std::sin(t * c.wobble[1] + Crit::SHAKE_UP_PHASE);
+	offset.z = amp * std::sin(t * c.wobble[2] + Crit::SHAKE_Z_PHASE);   // DESIGN: the third axis
+	return true;
+}
+
+ShakeWrite ShakeStep(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, bool paused,
+	bool& shaking, Fx::Vec3& offset) {
+	if (paused) return ShakeWrite::Hold;
+	if (CameraOffset(s, c, camera, now, offset)) {
+		shaking = true;
+		return ShakeWrite::Set;
+	}
+	if (!shaking) return ShakeWrite::Hold;
+	shaking = false;
+	return ShakeWrite::End;
+}
+
+void KeepMark(std::vector<DeathMarkAsk>& waiting, const DeathMarkAsk& mark) {
+	if (waiting.size() >= Crit::MARKS_WAITING_MAX) waiting.erase(waiting.begin());
+	waiting.push_back(mark);
+}
 
 } // namespace KT1::FxBuild
