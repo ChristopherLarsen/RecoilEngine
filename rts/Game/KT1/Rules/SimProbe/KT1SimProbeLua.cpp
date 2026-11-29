@@ -95,6 +95,29 @@ int LCounts(lua_State* L) {
 	return 1;
 }
 
+// LUA-FREE H07: LayerSet(v) by the layer -5 gadget; LayerGet() -> out, frame of the pass's last run, by the layer 5 gadget
+int LLayerSet(lua_State* L) {
+	SimProbeRule* p = Self(L);
+	if (p == nullptr) return 0;
+	p->layerIn = luaL_checkint(L, 1);
+	return 0;
+}
+// LayerAsk(denyCmd) -> asks so far; denyCmd (optional) becomes the cmdID the ask pass refuses
+int LLayerAsk(lua_State* L) {
+	SimProbeRule* p = Self(L);
+	if (p == nullptr) return 0;
+	if (lua_isnumber(L, 1)) p->askDeny = lua_toint(L, 1);
+	lua_pushnumber(L, p->askCount);
+	return 1;
+}
+int LLayerGet(lua_State* L) {
+	const SimProbeRule* p = Self(L);
+	if (p == nullptr) return 0;
+	lua_pushnumber(L, p->layerOut);
+	lua_pushnumber(L, p->layerFrame);
+	return 2;
+}
+
 int LDenyCommand(lua_State* L) {
 	const SimProbeRule* p = Self(L);
 	if (p == nullptr) return 0;
@@ -110,6 +133,17 @@ void SimProbeRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "State", LState);
 	LuaPushRawNamedCFunc(L, "Counts", LCounts);
 	LuaPushRawNamedCFunc(L, "DenyCommand", LDenyCommand);
+	LuaPushRawNamedCFunc(L, "LayerSet", LLayerSet);
+	LuaPushRawNamedCFunc(L, "LayerGet", LLayerGet);
+	LuaPushRawNamedCFunc(L, "LayerAsk", LLayerAsk);
+}
+
+// LUA-FREE H07 call-in pass: AllowCommand(unitID, unitDefID, unitTeam, cmdID, ...) from the pass gadget
+int SimProbeRule::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
+	if (callin != "AllowCommand") return 0;
+	++askCount;
+	lua_pushboolean(L, luaL_optint(L, first + 3, -1) != askDeny);
+	return 1;
 }
 
 } // namespace SimProbe

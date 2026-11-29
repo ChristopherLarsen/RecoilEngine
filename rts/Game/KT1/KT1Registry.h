@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "KT1Rule.h"
+#include "Core/Registry/LuaLayers.h"
 #include "Core/SimHost/StartGate.h"
 #include "Prof/KT1FrameCount.h" // KT1 hook: FrameCount (dev frame counters; stock files call KT1::FrameCount::*)
 
@@ -39,6 +40,8 @@ namespace KT1 {
 		// switched on or to check may be turned off and on again; a synced rule, or one the game switched off, is refused.
 		bool SetEnabled(const char* name, bool on);
 		const std::vector<std::unique_ptr<Rule>>& All() const { return rules; }
+		// LUA-FREE H07: every enabled synced rule's Lua-layer passes, in the gadget handler's order (id: the rule's index)
+		const Core::Registry::LayerPasses& Passes() const { return layerPasses; }
 
 	private:
 		void EnsureInit();     // switches and configs, once a game is set up
@@ -50,6 +53,8 @@ namespace KT1 {
 		bool built = false, inited = false;
 		Core::SimHost::StartGate starts;
 		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
+		Core::Registry::LayerPasses layerPasses;
+		void ListPasses();   // once, at the end of EnsureInit
 	};
 }
 
