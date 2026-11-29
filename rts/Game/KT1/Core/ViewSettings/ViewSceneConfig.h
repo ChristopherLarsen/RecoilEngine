@@ -26,7 +26,7 @@ struct PropClassBand {
 
 // each prop kind's own last distance (RND-003 v4 R5) and the zoom gate of map objects (RND-004 v1)
 struct PropCullConfig {
-	float elmos_per_map_unit = 8.0f;                   // REQ CAM-003 v4 R1
+	float elmos_per_map_unit = 8.0f;                   // REQ CAM-001 v5 Units
 	float last_plant = 500.0f;                         // DESIGN: no prop kind is drawn farther than this, mu
 	float size_edges[3] = {0.5f, 1.5f, 4.0f};          // DESIGN: bands of a collision box's side, mu
 	float last_by_size[3] = {120.0f, 320.0f, 500.0f};  // DESIGN: last distance by size band, mu

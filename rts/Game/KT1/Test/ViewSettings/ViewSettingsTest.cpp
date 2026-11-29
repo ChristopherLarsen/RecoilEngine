@@ -140,6 +140,7 @@ KT1_CASE("VIEW-MODEL", "removal zoom by class, the detail factor and the 1500 ca
 	KT1_CHECK(CullZoom(c, ModelClass::Lead, 1) == 236.5f * 8);
 	KT1_CHECK(CullZoom(c, ModelClass::Small, 1) == 1760);
 	KT1_CHECK(CullZoom(c, ModelClass::Large, 1) == 3680);
+	KT1_CHECK(Near(CullZoom(c, ModelClass::Lead, 0), 236.5f * 8 * 110.0f / 150.0f, 0.01f));
 }
 
 KT1_CASE("VIEW-WRECK", "a wreck takes the farthest zoom of its units; an experimental's is never cut") {

@@ -82,7 +82,7 @@ struct ModelCullConfig {
 // a draw mask change
 struct ShadowCutConfig {
 	std::string setting = "KardashevShadowDistance";  // DESIGN: the engine config key, mu of camera zoom
-	float elmos_per_map_unit = 8.0f;                  // REQ CAM-003 v4 R1
+	float elmos_per_map_unit = 8.0f;                  // REQ CAM-001 v5 Units
 	int setting_min = 100;                            // DESIGN: the setting's range, step and default, mu of camera zoom
 	int setting_max = 600;                            // DESIGN
 	int setting_step = 10;                            // DESIGN
