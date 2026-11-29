@@ -1,0 +1,179 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields core (LUA-FREE S22): the shield rules of cmb_shields.lua, ported as the Lua has them. No engine include: the
+// adapter (Rules/Shields) implements ShieldWorld, tests give their own.
+//
+// REQ CMB-009 v1..v4 (bubble state, energy, collapse, recharge, regeneration, decay at zero power), CMB-010 v1..v6
+// (absorbing, bleed-through, spill, area hits and the covering bubbles), CMB-011 v1 (personal), CMB-012 v1 (transport,
+// anti-artillery). Every number is the Lua number type (float); times are converted to steps as the Lua did,
+// floor(seconds x steps per second + 0.5) (Core::Rate::Steps).
+//
+// Not here (the adapter's): reading defs and values, the projectile walk (which shot crosses into which bubble), the
+// energy request, rules params and the look-only messages and log.
+
+#ifndef KT1_CORE_SHIELDS_SHIELDSTATE_H
+#define KT1_CORE_SHIELDS_SHIELDSTATE_H
+
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace KT1::Core::Shields {
+
+constexpr int32_t NONE = -1;
+
+enum class Kind : uint8_t { Bubble, Personal, Transport, AntiArtillery, Other };
+Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
+
+// why a shield went down (the log's reason; "off" also when switched off)
+enum class Reason : uint8_t { None, Collapsed, Off, Carried, Drained };
+
+// per unit def with customParams shd_kind
+struct ShieldDef {
+	Kind kind = Kind::Other;
+	float max = 0;                 // shd_max_health
+	float radius = 0;              // elmos (shd_radius x elmos per map unit)
+	float height = 0;              // elmos above the unit's position (shd_center_height)
+	float decay = -1;              // seconds, shd_decay_time or the values' shd.decay_time; < 0: none (DECAY_TIME)
+	float regen = 0;               // per second
+	float regenDelay = 0;          // seconds
+	float recharge = -1;           // seconds; < 0: the values' recharge_time_default
+	float drainRecharge = 0;       // seconds
+	float upkeep = 0;              // energy per second
+	float spill = -1;              // fraction; < 0: the values' spill_fraction_default
+	std::vector<std::pair<std::string, float>> absorb;   // shd_absorb "type:mult", in the string's order (a repeat: the last)
+	std::string armour;            // cmb_armour_class or armour_profile or "unassigned"
+	bool HasAbsorb(const std::string& dtype, float& mult) const;
+};
+
+// the values the rules read (cmb_values.lua shd, design/rules.lua)
+struct ShieldValues {
+	float rechargeDefault = 0;     // shd.recharge_time_default
+	float spillDefault = 0;        // shd.spill_fraction_default
+	float decayDefault = 5.0f;     // DESIGN (owner 2026-11-20): DECAY_TIME when no def or value gives one
+	float decayOverride = -1;      // GG.Shields.SetDecayTime (tests); < 0: none
+};
+
+// a hit's attacker and the step it was in (CMB-010 R6)
+struct ByAttacker {
+	int32_t attacker = NONE;
+	int32_t step = NONE;
+	float take = 0;                // spill only: what was taken this step
+};
+
+struct Shield {
+	int32_t unit = NONE;
+	int32_t def = NONE;            // unit def id
+	float health = 0;
+	bool up = true;
+	Reason reason = Reason::None;
+	int32_t upAt = NONE;           // the step it comes back up; NONE: not set
+	int32_t regenAt = 0;
+	bool collapsed = false;
+	bool wantOn = false;
+	bool shortage = false;         // the Lua's s.short
+	int32_t decaying = NONE;       // the step it reaches zero while decaying; NONE: not decaying
+	float frac = 1;                // the last power fraction
+	bool hasFrac = false;          // s.frac set (regeneration uses 1 until then)
+	std::vector<ByAttacker> directBy, spillBy;   // ascending attacker (NONE for no attacker)
+	// look only (rules params and messages), kept so the adapter sends only changes
+	int32_t sentFlick = NONE, sentUp = NONE, sentStep = NONE, sentAt = 0;
+};
+
+// what the engine gives the rules
+class ShieldWorld {
+public:
+	virtual ~ShieldWorld() = default;
+	virtual bool Position(int32_t unit, float (&pos)[3]) = 0;          // false: gone
+	virtual bool MidPosition(int32_t unit, float (&pos)[3]) = 0;       // the unit's mid point; false: gone
+	virtual int32_t AllyTeam(int32_t unit) = 0;
+	virtual bool TeamsAllied(int32_t unitA, int32_t unitB) = 0;       // Spring.AreTeamsAllied of the units' teams
+	virtual void UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) = 0;   // the engine's order
+	virtual float ArmourMult(const std::string& armour, const std::string& dtype) = 0;   // CV().mult or the fixture's
+};
+
+// an area hit (CMB-010 v6 R4, R8)
+struct Blast {
+	float x = 0, y = 0, z = 0, r = 0;   // elmos
+	float amount = 0;
+	std::string dtype;
+	int32_t ally = NONE;           // NONE: no army (every bubble is "not enemy": Enemy needs an ally)
+	int32_t attacker = NONE;
+	int32_t step = 0;
+	std::vector<std::pair<int32_t, float>> got;       // bubble unit -> absorbed, ascending unit
+	std::vector<std::pair<int32_t, bool>> outside;    // bubble unit -> reached from outside, ascending unit
+	bool hasOutside = false;
+	bool Got(int32_t unit, float* value = nullptr) const;
+	void SetGot(int32_t unit, float value);
+};
+
+struct ShieldState {
+	std::vector<ShieldDef> defs;       // by unit def id; kind Other and max 0 when the def has no shield
+	std::vector<bool> hasDef;          // by unit def id
+	std::vector<Shield> shields;       // ascending unit id
+	ShieldValues values;
+	int32_t stepsPerSecond = 30;
+
+	Shield* Find(int32_t unit);
+	const Shield* Find(int32_t unit) const;
+	void UnitCreated(int32_t unit, int32_t unitDef);   // a shield at full health, up
+	void UnitDestroyed(int32_t unit);
+	int32_t Steps(float seconds) const;                // floor(seconds x rate + 0.5), as the Lua
+	float DecayTime(const ShieldDef& d) const;
+};
+
+// the bubble's sphere centre: the unit's position raised by its height
+bool Centre(const ShieldState& state, const Shield& s, ShieldWorld& world, float (&c)[3]);
+bool Inside(const ShieldState& state, int32_t unit, float x, float y, float z, ShieldWorld& world);
+bool Overlap(const ShieldState& state, int32_t a, int32_t b, ShieldWorld& world);
+
+float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world);
+
+void Collapse(ShieldState& state, Shield& s, int32_t step);
+void Down(Shield& s, Reason reason);
+
+struct AbsorbResult {
+	float passed = 0;              // what reaches beneath (a direct hit: 0)
+	float lost = 0;                // min(health before, amount x m)
+	float take = 0;                // amount x m
+	bool absorbed = false;         // the shield was up
+};
+// one hit of amount (before multipliers) on shield s (CMB-010 R2, R3, R5, R6)
+AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
+	int32_t attacker, ShieldWorld& world);
+// CMB-010 R5, R6: a direct hit's spill to allied up bubbles overlapping b, ascending unit
+void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype, int32_t step, int32_t attacker,
+	ShieldWorld& world);
+// GG.Shields.Hit: Absorb, then a bubble's spill when direct; returns what passed
+float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dtype, bool direct, int32_t attacker,
+	int32_t step, ShieldWorld& world);
+
+// a blast bursts: every up enemy bubble it reaches absorbs once (R4, R8; the overlap pair rule)
+void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world);
+// what unit u takes of blast b whose full hit is damage (R8)
+float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float damage, ShieldWorld& world);
+
+// the room left in an up shield below full; false otherwise
+bool Room(const ShieldState& state, int32_t unit, float& room, float& max);
+float TopUp(ShieldState& state, int32_t unit, float amount);   // what it added
+
+// a personal shield's hit at UnitPreDamaged (CMB-011 R1, R2): returns the excess that reaches the owner
+float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step);
+
+// one step of a shield's state (CMB-009 R2, R4, R6, R7, R8, R10), from GameFrame's walk
+struct StepInputs {
+	bool active = true;            // Spring.GetUnitIsActive ~= false
+	bool carried = false;
+	bool upkeepRequested = false;  // the upkeep was requested (upkeep > 0 and the economy is there)
+	float powerFraction = 1;       // GG.Eco.PowerFraction (1 when the economy gives none)
+	bool returnLevel = true;       // ReturnLevel(team), read only when the Lua reads it
+};
+// events for the log (look only)
+enum class StepEvent : uint8_t { None = 0, Down = 1, DecayStart = 2, DecayEnd = 4, Up = 8, Full = 16 };
+uint8_t StepShield(ShieldState& state, Shield& s, int32_t step, const StepInputs& in);
+// whether StepShield will read ReturnLevel this step (the adapter reads the team's store only then)
+bool NeedsReturnLevel(const Shield& s, const StepInputs& in);
+
+} // namespace KT1::Core::Shields
+
+#endif

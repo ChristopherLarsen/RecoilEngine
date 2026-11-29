@@ -1,0 +1,391 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields core (LUA-FREE S22): see ShieldState.h. Each function names the cmb_shields.lua function it ports.
+
+#include "Game/KT1/Core/Shields/ShieldState.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Shields {
+
+namespace {
+
+float Dist3(const float (&a)[3], float x, float y, float z) {
+	const float dx = a[0] - x, dy = a[1] - y, dz = a[2] - z;
+	return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+ByAttacker* FindBy(std::vector<ByAttacker>& list, int32_t attacker) {
+	for (ByAttacker& b : list) if (b.attacker == attacker) return &b;
+	return nullptr;
+}
+ByAttacker& SetBy(std::vector<ByAttacker>& list, int32_t attacker) {
+	auto at = std::lower_bound(list.begin(), list.end(), attacker,
+		[](const ByAttacker& b, int32_t a) { return b.attacker < a; });
+	if (at != list.end() && at->attacker == attacker) return *at;
+	return *list.insert(at, ByAttacker{attacker, NONE, 0});
+}
+void EraseBy(std::vector<ByAttacker>& list, int32_t attacker) {
+	list.erase(std::remove_if(list.begin(), list.end(), [attacker](const ByAttacker& b) { return b.attacker == attacker; }),
+		list.end());
+}
+
+// Lua Enemy(ally, u): ally ~= nil and ally ~= Spring.GetUnitAllyTeam(u)
+bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE && ally != world.AllyTeam(unit); }
+
+// GetUnitPosition(u, true): the mid point when given, else the base
+bool MidOrBase(ShieldWorld& world, int32_t unit, float (&p)[3]) {
+	if (world.MidPosition(unit, p)) return true;
+	return world.Position(unit, p);
+}
+
+const float* GotOf(const Blast& b, int32_t unit) {
+	for (const auto& g : b.got) if (g.first == unit) return &g.second;
+	return nullptr;
+}
+
+} // namespace
+
+Kind KindOf(const std::string& name) {
+	if (name == "bubble") return Kind::Bubble;
+	if (name == "personal") return Kind::Personal;
+	if (name == "transport") return Kind::Transport;
+	if (name == "anti_artillery") return Kind::AntiArtillery;
+	return Kind::Other;
+}
+
+bool ShieldDef::HasAbsorb(const std::string& dtype, float& mult) const {
+	bool found = false;
+	for (const auto& a : absorb)   // a repeated type: the last, as the Lua table's assignment
+		if (a.first == dtype) { mult = a.second; found = true; }
+	return found;
+}
+
+bool Blast::Got(int32_t unit, float* value) const {
+	const float* g = GotOf(*this, unit);
+	if (g != nullptr && value != nullptr) *value = *g;
+	return g != nullptr;
+}
+void Blast::SetGot(int32_t unit, float value) {
+	auto at = std::lower_bound(got.begin(), got.end(), unit,
+		[](const std::pair<int32_t, float>& g, int32_t u) { return g.first < u; });
+	if (at != got.end() && at->first == unit) at->second = value;
+	else got.insert(at, {unit, value});
+}
+
+Shield* ShieldState::Find(int32_t unit) {
+	auto at = std::lower_bound(shields.begin(), shields.end(), unit, [](const Shield& s, int32_t u) { return s.unit < u; });
+	return (at != shields.end() && at->unit == unit) ? &*at : nullptr;
+}
+const Shield* ShieldState::Find(int32_t unit) const { return const_cast<ShieldState*>(this)->Find(unit); }
+
+void ShieldState::UnitCreated(int32_t unit, int32_t unitDef) {
+	if (unitDef < 0 || static_cast<size_t>(unitDef) >= hasDef.size() || !hasDef[unitDef]) return;
+	Shield s;
+	s.unit = unit;
+	s.def = unitDef;
+	s.health = defs[unitDef].max;
+	auto at = std::lower_bound(shields.begin(), shields.end(), unit, [](const Shield& a, int32_t u) { return a.unit < u; });
+	if (at != shields.end() && at->unit == unit) *at = s;   // Lua: shields[u] = {...} replaces
+	else shields.insert(at, s);
+}
+
+void ShieldState::UnitDestroyed(int32_t unit) {
+	shields.erase(std::remove_if(shields.begin(), shields.end(), [unit](const Shield& s) { return s.unit == unit; }),
+		shields.end());
+}
+
+// math.floor(seconds * FPS + 0.5), in the Lua number type
+int32_t ShieldState::Steps(float seconds) const {
+	return static_cast<int32_t>(std::floor(seconds * static_cast<float>(stepsPerSecond) + 0.5f));   // DESIGN: the Lua's rounding
+}
+
+// DecayTime(d): decayOverride or d.decay or DECAY_TIME
+float ShieldState::DecayTime(const ShieldDef& d) const {
+	if (values.decayOverride >= 0) return values.decayOverride;
+	if (d.decay >= 0) return d.decay;
+	return values.decayDefault;
+}
+
+bool Centre(const ShieldState& state, const Shield& s, ShieldWorld& world, float (&c)[3]) {
+	if (!world.Position(s.unit, c)) return false;
+	c[1] += state.defs[s.def].height;
+	return true;
+}
+
+// GG.Shields.Inside
+bool Inside(const ShieldState& state, int32_t unit, float x, float y, float z, ShieldWorld& world) {
+	const Shield* s = state.Find(unit);
+	if (s == nullptr || state.defs[s->def].radius <= 0) return false;
+	float c[3];
+	return Centre(state, *s, world, c) && Dist3(c, x, y, z) < state.defs[s->def].radius;
+}
+
+// GG.Shields.Overlap
+bool Overlap(const ShieldState& state, int32_t a, int32_t b, ShieldWorld& world) {
+	const Shield* sa = state.Find(a);
+	const Shield* sb = state.Find(b);
+	if (sa == nullptr || sb == nullptr) return false;
+	float ca[3], cb[3];
+	if (!Centre(state, *sa, world, ca) || !Centre(state, *sb, world, cb)) return false;
+	return Dist3(ca, cb[0], cb[1], cb[2]) < state.defs[sa->def].radius + state.defs[sb->def].radius;
+}
+
+// Mult(s, def, dtype): the shield's absorb multiplier for the type, else its owner's armour multiplier
+float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world) {
+	float m = 1;
+	if (def.HasAbsorb(dtype, m)) return m;
+	return world.ArmourMult(def.armour, dtype);
+}
+
+void Down(Shield& s, Reason reason) {
+	s.up = false;
+	s.reason = reason;
+	s.upAt = NONE;
+}
+
+void Collapse(ShieldState& state, Shield& s, int32_t step) {   // CMB-009 R3, R4
+	s.health = 0;
+	Down(s, Reason::Collapsed);
+	const ShieldDef& d = state.defs[s.def];
+	const float rech = d.recharge >= 0 ? d.recharge : state.values.rechargeDefault;
+	s.upAt = step + state.Steps(std::max(rech, d.drainRecharge));
+	s.collapsed = true;
+}
+
+AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
+		int32_t attacker, ShieldWorld& world) {
+	AbsorbResult r;
+	if (!s.up) { r.passed = amount; return r; }
+	const ShieldDef& d = state.defs[s.def];
+	// CMB-010 R6: a spill from this attacker taken earlier in this step is given back
+	if (direct) {
+		const ByAttacker* sp = FindBy(s.spillBy, attacker);
+		if (sp != nullptr && sp->step == step) {
+			s.health = std::min(d.max, s.health + sp->take);
+			EraseBy(s.spillBy, attacker);
+		}
+	}
+	const float m = Mult(d, dtype, world);
+	r.take = amount * m;
+	r.lost = std::min(s.health, r.take);
+	s.health = s.health - r.take;
+	if (s.health <= 0) Collapse(state, s, step);
+	else s.regenAt = step + state.Steps(d.regenDelay);   // R3, R5
+	if (direct) SetBy(s.directBy, attacker).step = step;
+	r.passed = direct ? 0 : amount;
+	r.absorbed = true;
+	return r;
+}
+
+void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype, int32_t step, int32_t attacker,
+		ShieldWorld& world) {
+	const ShieldDef& bd = state.defs[b.def];
+	const float frac = bd.spill >= 0 ? bd.spill : state.values.spillDefault;
+	if (frac <= 0) return;
+	float bc[3];
+	if (!Centre(state, b, world, bc)) return;
+	const int32_t bUnit = b.unit;
+	for (Shield& o : state.shields) {   // ascending unit (SortedPairs)
+		if (o.unit == bUnit || !o.up || state.defs[o.def].kind != Kind::Bubble) continue;
+		if (!world.TeamsAllied(o.unit, bUnit) || !Overlap(state, bUnit, o.unit, world)) continue;
+		const ByAttacker* db = FindBy(o.directBy, attacker);
+		if (db != nullptr && db->step == step) continue;   // R6
+		const ShieldDef& od = state.defs[o.def];
+		const float take = frac * amount * Mult(od, dtype, world);
+		o.health = o.health - take;
+		ByAttacker& sp = SetBy(o.spillBy, attacker);
+		sp.take = take + (sp.step == step ? sp.take : 0);
+		sp.step = step;
+		if (o.health <= 0) Collapse(state, o, step);
+		else o.regenAt = step + state.Steps(od.regenDelay);
+	}
+}
+
+float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dtype, bool direct, int32_t attacker,
+		int32_t step, ShieldWorld& world) {
+	Shield* s = state.Find(unit);
+	if (s == nullptr) return amount;
+	const AbsorbResult r = Absorb(state, *s, amount, dtype, step, direct, attacker, world);
+	s = state.Find(unit);
+	if (direct && state.defs[s->def].kind == Kind::Bubble) Spill(state, *s, amount, dtype, step, attacker, world);
+	return r.passed;
+}
+
+namespace {
+struct Reached { int32_t unit; float c[3]; float r; int32_t ally; };
+
+// OverlapPairs(b): CMB-010 v6 R8's measured case, one unit under exactly two allied bubbles reached from outside
+void OverlapPairs(ShieldState& state, Blast& b, ShieldWorld& world) {
+	std::vector<Reached> reached;
+	for (const Shield& s : state.shields) {
+		const ShieldDef& d = state.defs[s.def];
+		if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !Enemy(b.ally, s.unit, world)) continue;
+		Reached o;
+		if (!Centre(state, s, world, o.c)) continue;
+		const float dist = Dist3(o.c, b.x, b.y, b.z);
+		if (dist >= d.radius && dist < d.radius + b.r) {
+			o.unit = s.unit;
+			o.r = d.radius;
+			o.ally = world.AllyTeam(s.unit);
+			reached.push_back(o);
+		}
+	}
+	if (reached.size() < 2) return;
+	std::vector<int32_t> units;
+	world.UnitsInSphere(b.x, b.y, b.z, b.r, units);
+	std::vector<std::vector<size_t>> under(units.size());
+	std::vector<int32_t> count(reached.size(), 0);
+	for (size_t k = 0; k < units.size(); ++k) {
+		float p[3];
+		if (!MidOrBase(world, units[k], p)) continue;
+		for (size_t i = 0; i < reached.size(); ++i)
+			if (Dist3(reached[i].c, p[0], p[1], p[2]) < reached[i].r) { under[k].push_back(i); ++count[i]; }
+	}
+	// the Lua's second query returns the same units; under[] is keyed by unit, so a unit listed twice reads its one entry
+	std::vector<int32_t> again;
+	world.UnitsInSphere(b.x, b.y, b.z, b.r, again);
+	for (const int32_t v : again) {
+		const std::vector<size_t>* l = nullptr;
+		for (size_t k = 0; k < units.size(); ++k) if (units[k] == v && !under[k].empty()) { l = &under[k]; break; }
+		if (l == nullptr || l->size() != 2) continue;
+		const size_t i = (*l)[0], j = (*l)[1];
+		if (count[i] == 1 && count[j] == 1 && reached[i].ally == reached[j].ally) {
+			b.SetGot(reached[i].unit, 0);
+			b.SetGot(reached[j].unit, 0);
+		}
+	}
+}
+} // namespace
+
+void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world) {
+	OverlapPairs(state, b, world);
+	for (size_t k = 0; k < state.shields.size(); ++k) {
+		Shield& s = state.shields[k];
+		const ShieldDef& d = state.defs[s.def];
+		if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !Enemy(b.ally, s.unit, world)) continue;
+		float c[3];
+		if (!Centre(state, s, world, c)) continue;
+		const float dist = Dist3(c, b.x, b.y, b.z);
+		if (!(dist < d.radius + b.r)) continue;
+		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world);
+		b.SetGot(s.unit, r.lost);
+		b.hasOutside = true;
+		auto at = std::lower_bound(b.outside.begin(), b.outside.end(), s.unit,
+			[](const std::pair<int32_t, bool>& o, int32_t u) { return o.first < u; });
+		if (at != b.outside.end() && at->first == s.unit) at->second = dist >= d.radius;
+		else b.outside.insert(at, {s.unit, dist >= d.radius});
+	}
+}
+
+// Cover(b, u)
+float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float damage, ShieldWorld& world) {
+	if (b.amount <= 0) return damage;
+	float a = 0;
+	if (b.hasOutside) {
+		float p[3];
+		if (MidOrBase(world, unit, p)) {
+			for (const auto& o : b.outside) {
+				const Shield* s = state.Find(o.first);
+				if (!o.second || s == nullptr) continue;
+				float c[3];
+				if (Centre(state, *s, world, c) && Dist3(c, p[0], p[1], p[2]) < state.defs[s->def].radius) {
+					float g = 0;
+					b.Got(o.first, &g);
+					a = a + g;
+				}
+			}
+		}
+	}
+	if (a <= 0) return damage;
+	return damage * std::max(0.0f, b.amount - a) / b.amount;
+}
+
+bool Room(const ShieldState& state, int32_t unit, float& room, float& max) {
+	const Shield* s = state.Find(unit);
+	if (s == nullptr || !s->up) return false;
+	const float m = state.defs[s->def].max;
+	if (!(s->health < m)) return false;
+	room = m - s->health;
+	max = m;
+	return true;
+}
+
+float TopUp(ShieldState& state, int32_t unit, float amount) {
+	Shield* s = state.Find(unit);
+	if (s == nullptr || !s->up || !(amount > 0)) return 0;
+	const float add = std::min(amount, state.defs[s->def].max - s->health);
+	if (add <= 0) return 0;
+	s->health = s->health + add;
+	return add;
+}
+
+float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step) {
+	const float before = s.health;
+	s.health = s.health - damage;
+	const float excess = std::max(0.0f, damage - before);
+	if (s.health <= 0) Collapse(state, s, step);
+	else s.regenAt = step + state.Steps(state.defs[s.def].regenDelay);
+	return excess;
+}
+
+bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
+	return in.active && !in.carried && in.upkeepRequested && in.powerFraction > 0 && s.shortage;
+}
+
+// GameFrame's state walk, for one shield
+uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& in) {
+	uint8_t ev = 0;
+	const ShieldDef& d = state.defs[s.def];
+	if ((!in.active || in.carried) && (s.up || s.upAt != NONE)) {
+		if (s.up) { Down(s, in.carried ? Reason::Carried : Reason::Off); ev |= static_cast<uint8_t>(StepEvent::Down); }   // R7, R8
+		s.upAt = NONE;
+		s.wantOn = true;
+	}
+	if (!in.active || in.carried) return ev;
+	if (in.upkeepRequested) {
+		const float frac = in.powerFraction;
+		s.frac = frac;
+		s.hasFrac = true;
+		if (frac > 0) {
+			if (s.decaying != NONE) { s.decaying = NONE; ev |= static_cast<uint8_t>(StepEvent::DecayEnd); }   // R10
+			if (s.shortage && in.returnLevel) {
+				s.shortage = false;
+				if (s.upAt == NONE) s.upAt = f + state.Steps(d.drainRecharge);
+			}
+		} else if (s.up) {   // R10: zero power, decay
+			if (s.decaying == NONE) {
+				s.decaying = f + state.Steps(state.DecayTime(d));
+				ev |= static_cast<uint8_t>(StepEvent::DecayStart);
+			}
+			const int32_t left = s.decaying - f;
+			s.health = left > 0 ? std::max(0.0f, s.health - s.health / static_cast<float>(left)) : 0;
+			if (s.health <= 0) {
+				s.decaying = NONE;
+				Down(s, Reason::Drained);
+				ev |= static_cast<uint8_t>(StepEvent::Down);
+				s.upAt = NONE;
+				s.shortage = true;
+			}
+		} else {
+			s.shortage = true;
+		}
+	}
+	if (!s.up && s.wantOn) {
+		s.wantOn = false;
+		s.upAt = f + state.Steps(d.drainRecharge);   // R7
+	}
+	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage) {
+		s.up = true;
+		if (s.collapsed) { s.health = d.max; s.collapsed = false; }   // R4
+		s.upAt = NONE;
+		ev |= static_cast<uint8_t>(StepEvent::Up);
+	}
+	if (s.up && s.decaying == NONE && s.health < d.max && f >= s.regenAt && d.regen > 0) {   // R6, scaled by the power fraction
+		s.health = std::min(d.max, s.health + d.regen * (s.hasFrac ? s.frac : 1.0f) / static_cast<float>(state.stepsPerSecond));
+		if (s.health >= d.max) ev |= static_cast<uint8_t>(StepEvent::Full);
+	}
+	return ev;
+}
+
+} // namespace KT1::Core::Shields
