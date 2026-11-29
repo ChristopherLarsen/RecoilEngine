@@ -179,7 +179,7 @@ void Registry::CheckLoad() {
 	for (const auto& rule : r.rules)
 		rows.push_back({rule->Info().name, rule->Info().synced, rule->SwitchMode(), rule->Info().persist});
 	const std::string m = Core::Registry::LoadBlockMessage(Core::Registry::LoadBlockers(rows));
-	if (!m.empty()) { LOG_L(L_ERROR, "%s", m.c_str()); throw content_error(m); }
+	if (!m.empty()) throw content_error(m);   // CGame::Load logs it and shows it
 }
 
 void Registry::Setup() {

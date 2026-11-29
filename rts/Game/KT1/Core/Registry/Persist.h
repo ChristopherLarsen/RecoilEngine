@@ -45,7 +45,8 @@ inline std::string LoadBlockMessage(const std::vector<std::string>& blockers) {
 	if (blockers.empty()) return {};
 	std::string m = "[KT1] this saved game cannot be loaded: these native systems hold state the save does not have:";
 	for (const std::string& b : blockers) m += " " + b;
-	m += ". Switch them off (kt1_<system>=0) to load it with their Lua instead (LUA-FREE H06).";
+	m += ". A save keeps the switches it was made with, and their Lua stood down, so it cannot be loaded until these systems save"
+	     " their state (LUA-FREE H06 part 2).";
 	return m;
 }
 
