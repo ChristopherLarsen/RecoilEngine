@@ -268,6 +268,7 @@ public:
 		check = SwitchMode() == Mode::Check;
 		world.check = check;
 		BuildDefs();
+		g_vetDebugSink = [](const char* line) { LOG_L(L_INFO, "[KT1VETDBG] %s", line); };   // DEBUG ONLY (kt1-vet-debug): on in this build
 		state.Init(MAX_UNITS);
 		Register();
 		running = true;
@@ -387,6 +388,7 @@ private:
 			e.unit = u->id; e.unitDef = u->unitDef != nullptr ? u->unitDef->id : NONE; e.team = u->team;
 			e.attacker = a != nullptr ? a->id : NONE;
 			e.attackerTeam = a != nullptr ? a->team : NONE;
+			LOG_L(L_INFO, "[KT1VETDBG] UnitDestroyed unit=%d attacker=%d attackerTeam=%d step=%d", e.unit, e.attacker, e.attackerTeam, gs->frameNum);
 			VetUnitDestroyed(state, Cx(), e, gs->frameNum, world);
 		});
 		AddGiven<SimHooks>(0, [this](const CUnit* u, int, int) { VetUnitGiven(state, Cx(), u->id, world); });

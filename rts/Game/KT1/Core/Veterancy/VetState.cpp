@@ -8,10 +8,24 @@
 #include "Game/KT1/Core/Veterancy/VetState.h"
 
 #include <algorithm>
+#include <cstdarg>
+#include <cstdio>
 
 namespace KT1::Core::Veterancy {
 
+void (*g_vetDebugSink)(const char* line) = nullptr;   // DEBUG ONLY
+
 namespace {
+
+void Dbg(const char* fmt, ...) {   // DEBUG ONLY (kt1-vet-debug)
+	if (g_vetDebugSink == nullptr) return;
+	char buf[512];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	g_vetDebugSink(buf);
+}
 
 constexpr const char* REDISTRIBUTE = "redistribute";
 constexpr int32_t NAVAL_ROW_LIMIT = 3;      // DESIGN unit_veterancy: rows 1 to 3 (t1, t2, t3_and_command) move one up when naval
@@ -129,6 +143,8 @@ float CargoShare(const VetState& s, const VetContext& cx, int32_t c, int32_t d, 
 	const DenseIndex::Slot slot = SlotOf(s, c);
 	const VetDef* def = cx.defs.Unit(d);
 	const float cost = (slot != DenseIndex::NONE && s.cost[slot] >= 0) ? s.cost[slot] : (def != nullptr ? def->mass : 0.0f);
+	Dbg("CargoShare c=%d def=%d slot=%d costCol=%g defMass=%g cost=%g hp=%g max=%g frac=%g share=%g", c, d, static_cast<int>(slot),
+		slot != DenseIndex::NONE ? s.cost[slot] : -999.0f, def != nullptr ? def->mass : -999.0f, cost, hp, mx, f, cost * f);
 	return cost * f;
 }
 
@@ -150,9 +166,11 @@ void LiveCargo(VetState& s, const VetContext& cx, int32_t t, int32_t step, std::
 }
 
 void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t attacker, float mass, VetWorld& world) {
-	if (mass <= 0) return;
+	if (mass <= 0) { Dbg("Pay u=%d attacker=%d mass=%g: mass<=0, return", u, attacker, mass); return; }
 	const DenseIndex::Slot slot = SlotOf(s, u);
 	float sum = slot != DenseIndex::NONE ? s.dealtSum[slot] : 0.0f;
+	Dbg("Pay u=%d team=%d attacker=%d mass=%g slot=%d dealtSum=%g dealtCount=%d", u, team, attacker, mass, static_cast<int>(slot), sum,
+		slot != DenseIndex::NONE ? static_cast<int>(s.dealt[slot].size()) : -1);
 	if (sum > 0) {
 		std::vector<VetShare> paid;
 		float paidSum = 0;
@@ -161,8 +179,11 @@ void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t att
 			if (at != NONE && !world.Allied(team, at)) { paid.push_back(sh); paidSum += sh.damage; }
 		}
 		if (cx.config.lost_share == REDISTRIBUTE) sum = paidSum;
+		Dbg("Pay u=%d paid=%d paidSum=%g sum=%g", u, static_cast<int>(paid.size()), paidSum, sum);
+		for (const VetShare& sh : paid) Dbg("Pay u=%d -> attacker=%d damage=%g credit=%g", u, sh.attacker, sh.damage, mass * sh.damage / sum);
 		for (const VetShare& sh : paid) Credit(s, cx, sh.attacker, mass * sh.damage / sum, world);   // REQ VET-003 R1
 	} else {
+		Dbg("Pay u=%d no dealt: whole mass %g to attacker=%d", u, mass, attacker);
 		Credit(s, cx, attacker, mass, world);                                                          // REQ VET-001 R1
 	}
 }
@@ -253,23 +274,28 @@ VetMark Mark(const VetState& s, const VetContext& cx, int32_t unit, int32_t unit
 }
 
 void Credit(VetState& s, const VetContext& cx, int32_t unit, float mass, VetWorld& world) {
-	if (!world.ValidUnit(unit) || world.DeadUnit(unit)) return;
+	if (!world.ValidUnit(unit)) { Dbg("Credit unit=%d mass=%g: invalid, return", unit, mass); return; }
+	if (world.DeadUnit(unit)) { Dbg("Credit unit=%d mass=%g: dead, return", unit, mass); return; }
 	const int32_t d = world.UnitDef(unit);
 	const VetDef* def = cx.defs.Unit(d);
-	if (def == nullptr || !def->canGain) return;                                                 // REQ VET-001 R5
+	if (def == nullptr || !def->canGain) { Dbg("Credit unit=%d mass=%g def=%d: %s, return", unit, mass, d, def == nullptr ? "no def" : "!canGain"); return; }   // REQ VET-001 R5
 	const DenseIndex::Slot slot = Enter(s, unit);
-	if (slot == DenseIndex::NONE) return;
+	if (slot == DenseIndex::NONE) { Dbg("Credit unit=%d mass=%g: no slot, return", unit, mass); return; }
 	const int32_t n = s.level[slot];
+	const float xpBefore = s.xp[slot];
 	float nxt = 0;
 	if (Threshold(cx, d, n + 1, nxt)) {
 		float prev = 0;
 		if (!(n > 0 && Threshold(cx, d, n, prev))) prev = 0;
 		s.xp[slot] += std::min(mass, nxt - prev);                                                // REQ VET-002 R1
 		s.hasXp[slot] = 1;
+		Dbg("Credit unit=%d mass=%g n=%d nxt=%g prev=%g xp %g -> %g%s", unit, mass, n, nxt, prev, xpBefore, s.xp[slot],
+			s.xp[slot] >= nxt - cx.config.level_epsilon ? " LEVEL UP" : "");
 		if (s.xp[slot] >= nxt - cx.config.level_epsilon) SetLevel(s, cx, unit, n + 1, true, world);
 	} else {
 		s.xp[slot] += mass;                                                                       // after the last level
 		s.hasXp[slot] = 1;
+		Dbg("Credit unit=%d mass=%g n=%d no next level: xp %g -> %g", unit, mass, n, xpBefore, s.xp[slot]);
 	}
 	Publish(s, cx, unit, world);
 }
@@ -354,6 +380,8 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 	const DenseIndex::Slot us = SlotOf(s, u);
 	if (t == NONE && us != DenseIndex::NONE && s.heldStep[us] == step) t = s.heldBy[us];       // FALLBACK: VetNoteLethal
 	const bool paidNow = us != DenseIndex::NONE && s.cargoPaid[us] == step;
+	Dbg("VetUnitDestroyed u=%d step=%d enemyKill=%d t=%d us=%d paidNow=%d heldBy=%d heldStep=%d", u, step, enemyKill ? 1 : 0, t,
+		static_cast<int>(us), paidNow ? 1 : 0, us != DenseIndex::NONE ? s.heldBy[us] : -999, us != DenseIndex::NONE ? s.heldStep[us] : -999);
 	if (!enemyKill && t != NONE && !paidNow) {                                                    // ORD-014 R1, R5
 		const float own = CargoShare(s, cx, u, e.unitDef, world);
 		const DenseIndex::Slot ts = Enter(s, t);
@@ -363,6 +391,10 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 			due.push_back(own);
 			if (us2 != DenseIndex::NONE && s.cargoStep[us2] == step)
 				for (float m : s.cargoDue[us2]) due.push_back(m);                                   // R4 nesting
+			Dbg("VetUnitDestroyed u=%d own=%g -> t=%d ts=%d due.size=%d cargoStep[ts]=%d", u, own, t, static_cast<int>(ts),
+				static_cast<int>(due.size()), s.cargoStep[ts]);
+		} else {
+			Dbg("VetUnitDestroyed u=%d own=%g t=%d: no slot for t", u, own, t);
 		}
 	}
 	if (enemyKill) {
@@ -374,8 +406,12 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 		Pay(s, cx, u, e.team, e.attacker, mass, world);
 		std::vector<float> shares;
 		const DenseIndex::Slot slot2 = SlotOf(s, u);
+		Dbg("EnemyKill u=%d mass=%g slot2=%d cargoStep=%d step=%d dueSize=%d", u, mass, static_cast<int>(slot2),
+			slot2 != DenseIndex::NONE ? s.cargoStep[slot2] : -999, step, slot2 != DenseIndex::NONE ? static_cast<int>(s.cargoDue[slot2].size()) : -1);
 		if (slot2 != DenseIndex::NONE && s.cargoStep[slot2] == step) shares = s.cargoDue[slot2];
 		LiveCargo(s, cx, u, step, shares, world);
+		Dbg("EnemyKill u=%d shares.size=%d", u, static_cast<int>(shares.size()));
+		for (size_t i = 0; i < shares.size(); ++i) Dbg("EnemyKill u=%d share[%d]=%g", u, static_cast<int>(i), shares[i]);
 		for (float m : shares) Pay(s, cx, u, e.team, e.attacker, m, world);                       // ORD-014 R5
 	}
 	const DenseIndex::Slot slot = SlotOf(s, u);

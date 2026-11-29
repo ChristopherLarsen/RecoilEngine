@@ -143,6 +143,9 @@ struct VetDeath {
 	int32_t attackerTeam = NONE;
 };
 
+// DEBUG ONLY (kt1-vet-debug, not for a train): the adapter sets this to a LOG_L sink; nullptr: silent
+extern void (*g_vetDebugSink)(const char* line);
+
 void VetUnitDamaged(VetState& state, const VetDamage& damage, VetWorld& world);
 // FALLBACK (TF-CARRIER-STORED-XP, S26): at a transport's lethal hit, its cargo as Cargo() lists it then. A cargo unit that
 // dies later in that step while Carrier() answers NONE is taken as carried by it (the stored aircraft that
