@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -259,4 +260,115 @@ KT1_RATE_CASE("ORDQ-SELFD", "ORD-010 R4: the unit dies the delay later, rounded 
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	KT1_CHECK_EQ(SelfDestructAt(100, 5.0f), 100 + 5 * testCase.StepsPerSecond());
 	KT1_CHECK_EQ(SelfDestructAt(0, 0.25f), testCase.StepsPerSecond() == 30 ? 8 : 3);
+}
+
+namespace {
+
+using K = FerryAction::Kind;
+
+// a cargo system that takes the first `room` waiting units
+class FakeWorld final : public FerryWorld {
+public:
+	int room = 0;
+	bool full = false;
+	std::vector<UnitId> carriedNow;   // not set down
+	bool SetDown(UnitId u) const override {
+		return std::find(carriedNow.begin(), carriedNow.end(), u) == carriedNow.end();
+	}
+	void SelectLoad(std::span<const UnitId> waiting, std::vector<UnitId>& taken, std::vector<UnitId>& left) const override {
+		taken.clear(); left.clear();
+		for (const UnitId u : waiting) (static_cast<int>(taken.size()) < room ? taken : left).push_back(u);
+	}
+	bool Full() const override { return full; }
+};
+
+} // namespace
+
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-LOAD", "on mode: one load each in the waiting order, queued after the first; none while loading") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	FakeWorld w;
+	w.room = 2;
+	std::vector<FerryAction> out;
+	const std::vector<UnitId> g1 = {9};
+	FerryFacts f;
+	f.guarding = g1;
+	f.frontIsLoad = true;   // loading: nothing yet
+	PlanFerry(r, f, w, 10, p, out);
+	KT1_CHECK(out.empty());
+	const std::vector<UnitId> g2 = {3, 7, 9};
+	f.guarding = g2;
+	f.frontIsLoad = false;
+	PlanFerry(r, f, w, 20, p, out);   // 9 arrived first: waiting is arrival step, then id
+	KT1_CHECK_EQ(out.size(), size_t(2));
+	KT1_CHECK(out[0] == (FerryAction{K::Load, 9, 0, false}));
+	KT1_CHECK(out[1] == (FerryAction{K::Load, 3, 0, true}));
+}
+
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-LEAVE", "on mode: note the refused, begin the trip, then the set-down; one unit at the end point") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	FakeWorld w;
+	w.full = true;
+	std::vector<FerryAction> out;
+	const std::vector<UnitId> g = {5, 8};
+	const std::vector<UnitId> cargo = {4};
+	FerryFacts f;
+	f.guarding = g;
+	f.carried = cargo;
+	PlanFerry(r, f, w, 40, p, out);
+	KT1_CHECK_EQ(out.size(), size_t(2));
+	KT1_CHECK(out[0] == (FerryAction{K::NoteRefused, NO_UNIT, 2, false}));
+	KT1_CHECK(out[1] == (FerryAction{K::Unload, NO_UNIT, 1, false}));
+	KT1_CHECK(r.onTrip);
+	KT1_CHECK_EQ(r.leftAt, 40);
+	f.queueEmpty = false;   // on the way: nothing
+	PlanFerry(r, f, w, 50, p, out);
+	KT1_CHECK(out.empty());
+	f.queueEmpty = true;    // arrived with cargo, no order: the set-down again
+	PlanFerry(r, f, w, 60, p, out);
+	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::Unload, NO_UNIT, 1, false}));
+}
+
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-DONE", "on mode: stop each trip unit set down, then go back to the marker") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	const std::vector<UnitId> trip = {4, 6, 11};
+	BeginTrip(r, trip, 100);
+	FakeWorld w;
+	w.carriedNow = {6};     // still carried: no stop
+	std::vector<FerryAction> out;
+	FerryFacts f;
+	f.x = 1000; f.z = 0;
+	PlanFerry(r, f, w, 200, p, out);
+	KT1_CHECK_EQ(out.size(), size_t(3));
+	KT1_CHECK(out[0] == (FerryAction{K::Stop, 4, 0, false}));
+	KT1_CHECK(out[1] == (FerryAction{K::Stop, 11, 0, false}));
+	KT1_CHECK(out[2] == (FerryAction{K::MoveBack, NO_UNIT, 0, false}));
+	KT1_CHECK(!r.onTrip && r.trip.empty());
+	f.x = 0;                // at the marker: nothing
+	PlanFerry(r, f, w, 210, p, out);
+	KT1_CHECK(out.empty());
+}
+
+KT1_RATE_CASE("ORDQ-SELFD-DUE", "on mode: due units ascending and cleared; later and unknown ones kept") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	for (const UnitId u : {12, 3, 7, 20}) {
+		const auto slot = s.Track(u, 1);
+		s.selfDestruct[slot] = (u == 20) ? 500 : 100;
+		s.selfDestructUnits.Insert(u);
+	}
+	std::vector<UnitId> due;
+	TakeDueSelfDestructs(s, 100, [](UnitId u) { return u != 7; }, due);
+	KT1_CHECK((due == std::vector<UnitId>{3, 12}));
+	KT1_CHECK(s.selfDestructUnits.Contains(7) && s.selfDestructUnits.Contains(20));
+	KT1_CHECK(!s.selfDestructUnits.Contains(3));
+	KT1_CHECK_EQ(s.selfDestruct[s.SlotOf(3)], NO_STEP);
+	TakeDueSelfDestructs(s, 99, [](UnitId) { return true; }, due);
+	KT1_CHECK(due.empty());
 }

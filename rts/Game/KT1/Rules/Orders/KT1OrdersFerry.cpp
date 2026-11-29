@@ -77,8 +77,22 @@ void Guarding(int team, int marker, float mx, float mz, float radius, std::vecto
 	std::sort(out.begin(), out.end());
 }
 
-// Lua Ferry(t, fr)
+// GG.SpcCargo and the unit facts PlanFerry reads
+class World final : public CO::FerryWorld {
+public:
+	explicit World(int t) : t(t) {}
+	bool SetDown(CO::UnitId u) const override { const CUnit* cu = U(u); return cu != nullptr && cu->GetTransporter() == nullptr; }
+	void SelectLoad(std::span<const CO::UnitId> waiting, std::vector<CO::UnitId>& taken, std::vector<CO::UnitId>& left) const override {
+		Cargo::SelectLoad(t, waiting, taken, left);
+	}
+	bool Full() const override { return Cargo::Full(t); }
+private:
+	int t;
+};
+
+// Lua Ferry(t, fr): the facts, then PlanFerry's writes in its order
 void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams& p) {
+	using K = CO::FerryAction::Kind;
 	const CUnit* tr = U(t);
 	const CUnit* marker = U(fr.marker);
 	if (tr == nullptr) return;
@@ -86,45 +100,34 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	const float mx = marker->pos.x, my = marker->pos.y, mz = marker->pos.z;
 	std::vector<CO::UnitId> guarding;
 	Guarding(tr->team, fr.marker, mx, mz, p.gather, guarding);
-	CO::NoteWaiting(fr, guarding, f);
 	const CCommandQueue& q = tr->commandAI->commandQue;
 	std::vector<CO::UnitId> carried;
 	for (const CUnit::TransportedUnit& tu : tr->transportedUnits) carried.push_back(tu.unit->id);
-	switch (CO::CheckTrip(fr, q.empty(), static_cast<int32_t>(carried.size()))) {
-		case CO::TripState::Busy: return;
-		case CO::TripState::Unload: Unload(s, t, fr, carried.size(), p); return;
-		case CO::TripState::Done:
-			for (const CO::UnitId c : fr.trip) {
-				const CUnit* cu = U(c);
-				if (cu != nullptr && cu->GetTransporter() == nullptr) Give(c, CMD_STOP, {}, 0);
+	CO::FerryFacts facts;
+	facts.guarding = guarding;
+	facts.carried = carried;
+	facts.queueEmpty = q.empty();
+	facts.frontIsLoad = !q.empty() && q.front().GetID() == CMD_LOAD_UNITS;
+	facts.x = tr->pos.x; facts.z = tr->pos.z;
+	facts.markerX = mx; facts.markerZ = mz;
+	std::vector<CO::FerryAction> plan;
+	CO::PlanFerry(fr, facts, World(t), f, p, plan);
+	for (const CO::FerryAction& act : plan) {
+		switch (act.kind) {
+			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;
+			case K::Load: {
+				const float u[] = {static_cast<float>(act.unit)};
+				FerryOrder(s, t, CMD_LOAD_UNITS, u, act.queued ? SHIFT_KEY : 0);
+				break;
 			}
-			fr.trip.clear();
-			fr.onTrip = false;
-			break;
-		case CO::TripState::NotOnTrip: break;
-	}
-	if (!q.empty() && q.front().GetID() == CMD_LOAD_UNITS) return;
-	// Lua: taken, left = GG.SpcCargo.SelectLoad(t, fr.waiting); one load order each, queued
-	std::vector<int32_t> taken, left;
-	Cargo::SelectLoad(t, fr.waiting, taken, left);
-	if (!taken.empty()) {
-		for (size_t i = 0; i < taken.size(); ++i) {
-			const float u[] = {static_cast<float>(taken[i])};
-			FerryOrder(s, t, CMD_LOAD_UNITS, u, i > 0 ? SHIFT_KEY : 0);
+			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
+			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p); break;
+			case K::MoveBack: {
+				const float to[POINT] = {mx, my, mz};
+				FerryOrder(s, t, CMD_MOVE, to, 0);
+				break;
+			}
 		}
-		return;
-	}
-	if (!carried.empty() && CO::LeaveDue(fr, static_cast<int32_t>(carried.size()), Cargo::Full(t), f, p)) {
-		// Lua Leave: the note for the units left behind, the trip, the set-down
-		if (!left.empty()) Cargo::NoteRefused(t, static_cast<int32_t>(left.size()), false, f);
-		CO::BeginTrip(fr, carried, f);
-		Unload(s, t, fr, carried.size(), p);
-		return;
-	}
-	if (!q.empty()) return;
-	if (CO::ReturnNeeded(tr->pos.x, tr->pos.z, mx, mz, p)) {
-		const float to[POINT] = {mx, my, mz};
-		FerryOrder(s, t, CMD_MOVE, to, 0);
 	}
 }
 
@@ -134,15 +137,9 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 void RunSelfDestructs(const SimContext& c) {
 	CO::State* s = State();
 	if (s == nullptr || c.check) return;
-	const std::vector<int32_t> ids(s->selfDestructUnits.Ids().begin(), s->selfDestructUnits.Ids().end());
-	for (const int32_t u : ids) {
-		if (!c.ids.Contains(u)) continue;
-		const auto slot = s->SlotOf(u);
-		if (slot == Core::DenseIndex::NONE) { s->selfDestructUnits.Erase(u); continue; }
-		const CO::Step at = s->selfDestruct[slot];
-		if (at == CO::NO_STEP || c.frame < at) continue;
-		s->selfDestruct[slot] = CO::NO_STEP;
-		s->selfDestructUnits.Erase(u);
+	std::vector<CO::UnitId> due;
+	CO::TakeDueSelfDestructs(*s, c.frame, [&c](CO::UnitId u) { return c.ids.Contains(u); }, due);
+	for (const CO::UnitId u : due) {
 		CUnit* unit = unitHandler.GetUnit(u);
 		if (unit != nullptr && !unit->isDead)
 			c.Write([unit]() { unit->ForcedKillUnit(nullptr, true, false, -CSolidObject::DAMAGE_KILLED_LUA); });

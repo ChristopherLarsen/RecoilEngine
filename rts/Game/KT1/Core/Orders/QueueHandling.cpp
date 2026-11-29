@@ -305,6 +305,41 @@ bool ReturnNeeded(float x, float z, float markerX, float markerZ, const FerryPar
 	return Sq(x - markerX) + Sq(z - markerZ) > p.returnDistance * p.returnDistance;
 }
 
+// Lua Ferry(t, fr), from the guard count on (the marker check and the cargo list are the adapter's)
+void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, Step now, const FerryParams& p,
+               std::vector<FerryAction>& out) {
+	using K = FerryAction::Kind;
+	out.clear();
+	NoteWaiting(route, f.guarding, now);
+	const int32_t carried = static_cast<int32_t>(f.carried.size());
+	switch (CheckTrip(route, f.queueEmpty, carried)) {
+		case TripState::Busy: return;
+		case TripState::Unload: out.push_back({K::Unload, NO_UNIT, carried, false}); return;
+		case TripState::Done:
+			for (const UnitId u : route.trip)
+				if (world.SetDown(u)) out.push_back({K::Stop, u, 0, false});
+			route.trip.clear();
+			route.onTrip = false;
+			break;
+		case TripState::NotOnTrip: break;
+	}
+	if (f.frontIsLoad) return;
+	std::vector<UnitId> taken, left;
+	world.SelectLoad(route.waiting, taken, left);
+	if (!taken.empty()) {
+		for (size_t i = 0; i < taken.size(); ++i) out.push_back({K::Load, taken[i], 0, i > 0});
+		return;
+	}
+	if (carried > 0 && LeaveDue(route, carried, world.Full(), now, p)) {
+		if (!left.empty()) out.push_back({K::NoteRefused, NO_UNIT, static_cast<int32_t>(left.size()), false});
+		BeginTrip(route, f.carried, now);
+		out.push_back({K::Unload, NO_UNIT, carried, false});
+		return;
+	}
+	if (!f.queueEmpty) return;
+	if (ReturnNeeded(f.x, f.z, f.markerX, f.markerZ, p)) out.push_back({K::MoveBack, NO_UNIT, 0, false});
+}
+
 // ---- self-destruct (ORD-010 v6 R4) -----------------------------------------------------------------------------------
 
 // Lua: Spring.GetGameFrame() + math.floor(OV.ord.selfdestruct_delay * FPS + 0.5)
