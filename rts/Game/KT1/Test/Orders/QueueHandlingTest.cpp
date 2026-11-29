@@ -364,13 +364,57 @@ KT1_RATE_CASE("ORDQ-SELFD-DUE", "on mode: due units ascending and cleared; later
 		s.selfDestructUnits.Insert(u);
 	}
 	std::vector<UnitId> due;
-	TakeDueSelfDestructs(s, 100, [](UnitId u) { return u != 7; }, due);
+	const auto kill = [&due](UnitId u) { due.push_back(u); };
+	KillDueSelfDestructs(s, 100, [](UnitId u) { return u != 7; }, kill);
 	KT1_CHECK((due == std::vector<UnitId>{3, 12}));
 	KT1_CHECK(s.selfDestructUnits.Contains(7) && s.selfDestructUnits.Contains(20));
 	KT1_CHECK(!s.selfDestructUnits.Contains(3));
 	KT1_CHECK_EQ(s.selfDestruct[s.SlotOf(3)], NO_STEP);
-	TakeDueSelfDestructs(s, 99, [](UnitId) { return true; }, due);
+	due.clear();
+	KillDueSelfDestructs(s, 99, [](UnitId) { return true; }, kill);
 	KT1_CHECK(due.empty());
+}
+
+KT1_RATE_CASE("ORDQ-SELFD-DUE-DURING", "on mode: what a kill does to a later unit's countdown holds in the same pass") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	for (const UnitId u : {3, 8, 12, 15}) {
+		const auto slot = s.Track(u, 1);
+		s.selfDestruct[slot] = 100;
+		s.selfDestructUnits.Insert(u);
+	}
+	std::vector<UnitId> killed;
+	KillDueSelfDestructs(s, 100, [](UnitId) { return true; }, [&](UnitId u) {
+		killed.push_back(u);
+		if (u != 3) return;
+		KT1_CHECK(!s.selfDestructUnits.Contains(3));            // cleared before the kill
+		s.selfDestruct[s.SlotOf(8)] = NO_STEP;                  // stopped
+		s.selfDestructUnits.Erase(8);
+		s.selfDestruct[s.SlotOf(12)] = 500;                     // counted anew
+		s.Forget(15);                                           // gone
+	});
+	KT1_CHECK((killed == std::vector<UnitId>{3}));
+	KT1_CHECK(s.selfDestructUnits.Contains(12) && !s.selfDestructUnits.Contains(8) && !s.selfDestructUnits.Contains(15));
+}
+
+KT1_RATE_CASE("ORDQ-WP-DUE-DROPPED", "on mode: the unit and a later one dropped during its insert") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	for (const UnitId u : {3, 8}) {
+		const auto slot = s.Track(u, 1);
+		s.waypointDue[slot].active = true;
+		s.waypointUnits.Insert(u);
+	}
+	std::vector<UnitId> given;
+	GiveDueWaypoints(s, [](UnitId) { return true; }, [&](const DueWaypoint& d) {
+		given.push_back(d.unit);
+		s.Forget(3);
+		s.Forget(8);
+	});
+	KT1_CHECK((given == std::vector<UnitId>{3}));
+	KT1_CHECK(s.waypointUnits.Empty());
 }
 
 KT1_RATE_CASE("ORDQ-WP-DUE", "on mode: active due steps ascending, each cleared; inactive ones dropped, unknown ones kept") {

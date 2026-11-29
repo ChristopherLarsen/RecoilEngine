@@ -191,21 +191,22 @@ void GiveDueWaypoints(State& s, Known&& known, Give&& give) {
 // ---- self-destruct (ORD-010 v6 R4) --------------------------------------------------------------------------------
 
 Step SelfDestructAt(Step now, float delayS);
-// Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true). Clears each due entry
-// and appends the units to kill, ascending. known(u) false: skipped and kept; not in the state: dropped.
-template <typename Known>
-void TakeDueSelfDestructs(State& s, Step now, Known&& known, std::vector<UnitId>& due) {
-	due.clear();
+// Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true). Visits the units
+// counting down at the call, ascending, reading each countdown at its visit and clearing it before kill(u): what an
+// earlier kill does to a later unit's countdown holds, as in the Lua. known(u) false: skipped and kept; not in the
+// state: dropped.
+template <typename Known, typename Kill>
+void KillDueSelfDestructs(State& s, Step now, Known&& known, Kill&& kill) {
 	const std::vector<UnitId> ids(s.selfDestructUnits.Ids().begin(), s.selfDestructUnits.Ids().end());
 	for (const UnitId u : ids) {
-		if (!known(u)) continue;
+		if (!known(u) || !s.selfDestructUnits.Contains(u)) continue;
 		const auto slot = s.SlotOf(u);
 		if (slot == DenseIndex::NONE) { s.selfDestructUnits.Erase(u); continue; }
 		const Step at = s.selfDestruct[slot];
 		if (at == NO_STEP || now < at) continue;
 		s.selfDestruct[slot] = NO_STEP;
 		s.selfDestructUnits.Erase(u);
-		due.push_back(u);
+		kill(u);
 	}
 }
 
