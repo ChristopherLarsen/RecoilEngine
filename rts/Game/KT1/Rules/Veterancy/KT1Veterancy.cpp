@@ -204,8 +204,8 @@ public:
 
 class VeterancyRule : public Rule {
 public:
-	// the last three: on by default (no), honours the check-mode contract (yes), sees intel's fakes (no)
-	VeterancyRule() : Rule({NAME, 1, true, "unit_veterancy", false, true, false}) {}
+	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
+	VeterancyRule() : Rule({NAME, 1, true, "unit_veterancy", true, true, false}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
