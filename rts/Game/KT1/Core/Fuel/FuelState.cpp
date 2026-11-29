@@ -95,7 +95,7 @@ bool State::Load(Registry::Reader& r, size_t maxUnits, std::vector<int32_t>& hel
 	const uint32_t count = r.U32();
 	if (!r.Ok() || count > MAX_EVENTS || count % 3 != 0 || !r.Fits(count, 4)) return false;   // DESIGN: one event is 3 floats of 4 bytes
 	events.resize(count);
-	for (uint32_t i = 0; i < count; i += 3) {
+	for (uint32_t i = 0; i < count; i += 3) {   // DESIGN: one event is 3 numbers (kind, unit, value)
 		const float kind = r.F32(), id = r.F32(), v = r.F32();
 		// kind and unit are whole numbers written as floats (Push)
 		if (!r.Ok() || !IsWhole(kind, 1.0f, static_cast<float>(EVENT_KINDS) + 1.0f) || !IsWhole(id, 0.0f, static_cast<float>(size)))

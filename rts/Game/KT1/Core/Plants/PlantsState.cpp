@@ -18,7 +18,7 @@ bool State::Load(Registry::Reader& r, size_t maxUnits, size_t maxFeatures) {
 		const uint32_t n = r.U32();
 		if (!r.Ok() || n > MAX_EVENTS || n % 2 != 0 || !r.Fits(n, 4)) return false;   // DESIGN: one event is 2 numbers of 4 bytes
 		ev.resize(n);
-		for (uint32_t i = 0; i < n; i += 2) {
+		for (uint32_t i = 0; i < n; i += 2) {   // DESIGN: an event is 2 ids (unit, feature)
 			const int32_t unit = r.I32(), feature = r.I32();
 			if (!r.Ok() || unit < 0 || static_cast<size_t>(unit) >= maxUnits || feature < 0 || static_cast<size_t>(feature) >= maxFeatures) return false;
 			ev[i] = unit;

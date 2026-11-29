@@ -274,7 +274,7 @@ bool ChangeGrid::Load(Reader& r) {
 	const int32_t f = r.I32(), x = r.I32(), z = r.I32();
 	if (!r.Ok() || !SameBits(c, cell) || f != first || x != wide || z != deep) return false;   // another map or cell size
 	size_t n = 0;
-	if (!GetCount(r, n, cells.size(), 2 * ID_BYTES)) return false;
+	if (!GetCount(r, n, cells.size(), 2 * ID_BYTES)) return false;   // DESIGN: an entry is 2 ids (cell key, unit)
 	cells.assign(cells.size(), NO_STEP);
 	size_t next = 0;   // the indices ascend
 	for (size_t k = 0; k < n; ++k) {
@@ -305,7 +305,7 @@ bool StructureGrid::Load(Reader& r) {
 	const uint32_t units = r.U32();
 	if (!r.Ok() || !SameBits(c, cell) || x != wide || z != deep || units != cellOf.size()) return false;
 	size_t n = 0;
-	if (!GetCount(r, n, cells.size(), 2 * ID_BYTES)) return false;
+	if (!GetCount(r, n, cells.size(), 2 * ID_BYTES)) return false;   // DESIGN: an entry is 2 ids (cell key, unit)
 	for (std::vector<UnitId>& in : cells) in.clear();
 	cellOf.assign(cellOf.size(), -1);   // DESIGN: -1, not in the grid
 	size_t next = 0;
