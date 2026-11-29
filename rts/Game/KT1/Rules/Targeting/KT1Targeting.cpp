@@ -192,7 +192,7 @@ void TargetingRule::Created(const SimContext& c, int32_t id, int32_t def) {
 		int32_t due = 0;
 		if (slot != Core::DenseIndex::NONE)
 			for (int32_t n = 0; n < TG::MAX_UNIT_WEAPONS; ++n) due += (state.guns[slot].scanDue[n] != TG::NONE) ? 1 : 0;
-		const int32_t stored = (static_cast<size_t>(id) < fireStateStep.size()) ? fireStateStep[id] : -2;
+		const int32_t stored = (static_cast<size_t>(id) < fireStateStep.size()) ? fireStateStep[id] : -2;   // DESIGN (diag): -2, the id is past the table
 		Check::Native(NAME, "diag_cr", id, def, slot == Core::DenseIndex::NONE ? 0 : 1 + due, static_cast<float>(stored));
 		Check::Native(NAME, "diag_cr_frame", id, static_cast<int32_t>(c.phase), 0, static_cast<float>(c.frame));
 	}
