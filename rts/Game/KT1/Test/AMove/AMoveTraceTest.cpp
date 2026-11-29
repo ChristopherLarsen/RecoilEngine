@@ -60,7 +60,8 @@ namespace {
 			Trace::Outputs out;
 			book.Give(run.state, [&](UnitId u) {
 				const auto it = world.shown.find(u);
-				return it != world.shown.end() && it->second.first == Mode::Fight ? it->second.second : Ord::NO_UNIT;
+				const bool fights = it != world.shown.end() && it->second.first == Mode::Fight && world.At(u).alive;
+				return fights ? it->second.second : Ord::NO_UNIT;     // the targeting rule keeps none for a dying unit
 			}, out);
 			for (const auto& [column, values] : out.Rows()) {
 				for (const Trace::Value& v : values) {
@@ -189,6 +190,26 @@ KT1_RATE_CASE("AM-TRACE-MISSING", "a question without a recorded answer shows as
 	const Trace::ReplayResult r = Trace::Replay(rec.Finish(), replay);
 	KT1_CHECK(r.differences > 0);
 	KT1_CHECK(r.firstDiffStep == rec.run.now);     // the rows before it are clean
+}
+
+KT1_RATE_CASE("AM-TRACE-DYING", "a dying unit's task runs from where it is, in the recording and its replay; it keeps no focus") {
+	Recording rec(testCase.StepsPerSecond());
+	rec.world.Add(1, 500, 0, Soldier()).alive = false;
+	rec.world.Add(2, 560, 0, Soldier(), 1);       // nearest the unit
+	rec.world.Add(3, 400, 0, Soldier(), 1);       // nearest the map's corner
+	rec.Init();
+	Call start = Recording::Of(CallKind::Start, 1);
+	start.tag = TAG;
+	start.goal = {1000, 0, 0};
+	rec.Do(start);
+	rec.Do(Recording::Of(CallKind::Rows));
+	++rec.run.now;
+	rec.Do(Recording::Of(CallKind::Walk));
+	KT1_CHECK_EQ(rec.run.TargetOf(1), 2);
+	rec.Do(Recording::Of(CallKind::Rows));
+	TraceReplayer replay;
+	const Trace::ReplayResult r = Trace::Replay(rec.Finish(), replay);
+	KT1_CHECK_MSG(r.Clean(), r.error + replay.Error() + (r.described.empty() ? "" : r.described[0]));
 }
 
 // the recorded runs (core_tests.py --traces <dir>): ORDERS B's proof of S03 and S04

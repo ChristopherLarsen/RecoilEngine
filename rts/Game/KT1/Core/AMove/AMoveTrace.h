@@ -7,7 +7,7 @@
 //
 // The compared columns are AMoveColumns.h's, per unit: given at the Rows call (after the Lua's unit turn) for every task
 // whose row changed or that raised an event, and once for a task that ended (state TASK_ENDED). `state` is the rules
-// param amove_state, `due` the earlier of the upkeep and the pick, `focus` the last focus ShowMode gave, `events` the
+// param amove_state, `due` the earlier of the upkeep and the pick, `focus` the last focus ShowMode gave (none for a dying unit), `events` the
 // EventKind numbers of the step's walk.
 // No engine include.
 
