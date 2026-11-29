@@ -14,6 +14,7 @@
 //   Start(unitID, tag, x, y, z)     ->                         the order reached the front (while the unit turn is Lua)
 //   End(unitID)                     ->
 //   CapGroups()                     ->                         after the Lua unit turn
+// The trace's calls, for the system off with kt1_trace=AMove: AMoveTraceFeed.h.
 
 #ifndef KT1_RULES_AMOVE_BRIDGE_H
 #define KT1_RULES_AMOVE_BRIDGE_H
