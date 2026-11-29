@@ -83,7 +83,9 @@ void ViewObjects::WriteCull(View::CullState& state, bool feature, bool unitRule)
 			ViewDoor::SetMask(feature, w.id, 0);
 		} else {
 			const uint8_t saved = state.savedMask[slot];
-			ViewDoor::SetMask(feature, w.id, unitRule ? View::ShadowMask(c.shadow_cut, saved, Shared().shadow.far) : saved);
+			// a unit or wreck shown again takes the shadow bits of now, not those saved when it was hidden (RND-002 v4 R8)
+			const bool cut = unitRule || !opt.frontend;
+			ViewDoor::SetMask(feature, w.id, cut ? View::ShadowMask(c.shadow_cut, saved, Shared().shadow.far) : saved);
 		}
 	}
 	writes.clear();

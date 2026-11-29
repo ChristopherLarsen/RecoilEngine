@@ -21,7 +21,10 @@ void ViewObjects::WriteProps() {
 			props.savedMask[slot] = m != 0 ? m : static_cast<uint8_t>(Shared().config.props.full_mask);
 			ViewDoor::SetMask(true, w.id, 0);
 		} else {
-			ViewDoor::SetMask(true, w.id, props.savedMask[slot]);
+			// shown again with the shadow bits of now (RND-002 v4 R8)
+			const uint8_t saved = props.savedMask[slot];
+			ViewDoor::SetMask(true, w.id, opt.frontend ? saved :
+				View::ShadowMask(Shared().config.shadow_cut, saved, Shared().shadow.far));
 		}
 	}
 	writes.clear();
