@@ -33,8 +33,6 @@ using Core::SimHost::EventType;
 namespace Cue = Core::Cues;
 
 constexpr float RANGE_SLACK = 24.0f;   // DESIGN: elmos beyond build distance plus target radius still at work (fx_build_logic.lua)
-constexpr float CHECK_GRID = 256.0f;   // DESIGN: check keys per elmo (snd_events answers with the same grid): fine enough that two
-                                       // impacts of one step do not share a key and pair crosswise
 
 int CheckKeyOf(float v) { return static_cast<int>(std::floor(v * CHECK_GRID)); }
 
@@ -181,7 +179,7 @@ void CueSim::Loops() {   // KT1 hot
 	for (const int id : ids) {
 		if (state.builder[state.units.SlotOf(id)] == 0) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
-		if (u == nullptr) continue;
+		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: Forget stops its loop
 		const bool on = BeamOn(u);
 		if (Cue::LoopChanged(state, id, on)) Loop(id, on);
 	}

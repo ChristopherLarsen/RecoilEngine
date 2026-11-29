@@ -18,6 +18,9 @@ class CUnit;
 namespace KT1::Cues {
 
 constexpr const char* NAME = "Cues";
+// DESIGN: check keys per elmo: fine enough that two impacts of one step do not share a key and pair crosswise. Lua reads it
+// (Spring.KT1.Cues.CheckGrid) and answers with the same grid
+constexpr float CHECK_GRID = 256.0f;
 
 // what a cue is about
 struct Subject {

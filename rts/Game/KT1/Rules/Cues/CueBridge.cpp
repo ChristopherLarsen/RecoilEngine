@@ -113,6 +113,8 @@ void PushCuesBridge(lua_State* L) {
 		lua_pushcfunction(L, f.func);
 		lua_setfield(L, -2, f.name);
 	}
+	lua_pushnumber(L, Cues::CHECK_GRID);
+	lua_setfield(L, -2, "CheckGrid");
 }
 
 } // namespace KT1
