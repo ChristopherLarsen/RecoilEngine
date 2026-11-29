@@ -16,12 +16,16 @@
 class CUnit;
 struct Command;
 
+struct lua_State;
+
 namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
 	void SetLuaStepsGuns(bool on);
 	void TakePendingOrders(int32_t id);
+	void SetAtPlace(bool on);
+	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";
 
@@ -40,6 +44,7 @@ public:
 	Core::Targeting::TargetingParams params;
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
+	bool atPlace = false;   // cmb_targeting asks the order check from its AllowCommand (AtPlace): the chain answers yes
 	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
 	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
 	uint64_t startSeq = 0;
