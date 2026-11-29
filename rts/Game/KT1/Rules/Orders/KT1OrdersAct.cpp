@@ -10,6 +10,7 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
@@ -129,13 +130,14 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	return true;
 }
 
-// Spring.GetUnitsInCylinder: the quad field's order, then the mid position inside the circle
+// Spring.GetUnitsInCylinder as the gadgets see it: the quad field's order, the mid position inside the circle, and no
+// fake contacts (fake_units.lua)
 void EngineActPort::InCylinder(float x, float z, float radius, std::vector<CO::UnitId>& out) {
 	out.clear();
 	QuadFieldQuery query;
 	quadField.GetUnitsExact(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *query.units) {
-		if (u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius) out.push_back(u->id);
+		if (!Fakes::Is(u) && u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius) out.push_back(u->id);
 	}
 }
 

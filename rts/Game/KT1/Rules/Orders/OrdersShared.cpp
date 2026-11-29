@@ -183,7 +183,16 @@ const CCommandQueue& QueueOf(const CUnit& u) {
 
 const Core::Orders::OrdersConfig& Config() { return MutableConfig(); }
 
-void HandSelfDestructDelay(float seconds) { MutableConfig().selfdestruct_delay_s = seconds; }
+void HandValues(const HandedValues& v) {
+	OrdersConfig& config = MutableConfig();
+	config.guard.check_s = v.guardCheckS;
+	config.patrol.patrol_check_s = v.patrolCheckS;
+	config.patrol.fight_check_s = v.fightCheckS;
+	config.patrol.repair_threshold = v.repairThreshold;
+	config.arrival_radius_mu = v.arrivalMu;
+	config.selfdestruct_delay_s = v.selfDestructS;
+	config.waypoint.step_all = v.stepAll;
+}
 
 const std::vector<Core::Orders::DefFacts>& Defs() {
 	Shared& s = Data();

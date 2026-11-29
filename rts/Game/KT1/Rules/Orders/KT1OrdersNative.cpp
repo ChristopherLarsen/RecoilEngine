@@ -7,9 +7,10 @@
 // Lua (synced):
 //   Spring.KT1.Orders.Native(guardCheckS, patrolCheckS, fightCheckS, guardRadiusMu, repairThreshold, arrivalRadiusMu,
 //                            giveUpS, schedule, skipFarOrderFill, skipFarRefill, fillBudget, routeFollow, deforms,
-//                            selfDestructDelayS)
-//       -> true when this engine now gives those orders (the gadget then stands its own parts down), else nothing. Call
-//       it at load, before the first unit, and again when a value changes (a fixture).
+//                            selfDestructDelayS, stepAll)
+//       -> true when this engine now gives those orders (the gadget then stands its own parts down); false while a
+//       system it relies on is not on (AMove, Targeting, OrderRules); nothing without kt1_fam_orders. Call it at load,
+//       before the first unit, and again when a value changes (a fixture).
 //   Spring.KT1.Orders.TurnState(unitID, ownKind, ownTag, ownTarget, walkTags|nil, given|nil, guardRepair|nil,
 //                               guardShield|nil)   check: what the Lua holds of a unit now
 
@@ -25,6 +26,8 @@
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -142,7 +145,10 @@ void BusyUnits(std::vector<CO::UnitId>& out) {
 // ord_orders.lua DropLivingReclaims: a reclaim step on a unit that may not take it goes, with the refusal's note
 void DropLivingReclaims(const SimContext& c) {
 	CO::State& state = *turn.state;
-	for (const CO::UnitId builder : state.reclaimUnits) {
+	static std::vector<CO::UnitId> due;   // reused: a snapshot, as the Lua's walk (an order given here may add one)
+	due.assign(state.reclaimUnits.Ids().begin(), state.reclaimUnits.Ids().end());
+	for (const CO::UnitId builder : due) {
+		state.reclaimUnits.Erase(builder);
 		const Core::DenseIndex::Slot slot = state.SlotOf(builder);
 		if (slot == Core::DenseIndex::NONE) continue;
 		const float target = static_cast<float>(state.livingReclaim[slot]);
@@ -155,8 +161,6 @@ void DropLivingReclaims(const SimContext& c) {
 			break;
 		}
 	}
-	while (state.reclaimUnits.Size() > 0)
-		state.reclaimUnits.Erase(state.reclaimUnits.Ids()[state.reclaimUnits.Size() - 1]);
 }
 
 void PreTurn(const SimContext& c) {
@@ -190,6 +194,7 @@ void Walk(const SimContext& c) {
 constexpr int V_GUARD_S = 1, V_PATROL_S = 2, V_FIGHT_S = 3, V_RADIUS = 4, V_THRESHOLD = 5;   // DESIGN: Native's arguments
 constexpr int V_ARRIVAL = 6;         // DESIGN: Track::Values from here (KT1OrdersTrack.cpp reads them)
 constexpr int V_SELFD_S = 14;        // DESIGN: after them
+constexpr int V_STEP_ALL = 15;       // DESIGN
 
 void TakeValues(lua_State* L) {
 	if (!turn.taken) turn.config = Internal::Config();
@@ -199,8 +204,19 @@ void TakeValues(lua_State* L) {
 	turn.guardRadius = luaL_checkfloat(L, V_RADIUS);
 	turn.repairThreshold = luaL_checkfloat(L, V_THRESHOLD);
 	turn.trackValues = Track::ReadValues(L, V_ARRIVAL);
-	if (!lua_isnoneornil(L, V_SELFD_S)) Internal::HandSelfDestructDelay(luaL_checkfloat(L, V_SELFD_S));
+	Internal::HandValues({turn.config.guard.check_s, turn.config.patrol.patrol_check_s, turn.config.patrol.fight_check_s,
+	                      turn.repairThreshold, luaL_checkfloat(L, V_ARRIVAL), luaL_checkfloat(L, V_SELFD_S),
+	                      lua_toboolean(L, V_STEP_ALL) != 0});
 	turn.paramsStale = true;
+}
+
+// The systems whose work the stood-down Lua did, or whose rows write the state this one now drives.
+const char* NotOn() {
+	for (const char* name : {"AMove", "Targeting", "OrderRules"}) {
+		const Rule* rule = Registry::Get().Find(name);
+		if (rule == nullptr || rule->SwitchMode() != Rule::Mode::On) return name;
+	}
+	return nullptr;
 }
 
 float Number(lua_State* L, int index, float otherwise) {
@@ -216,8 +232,15 @@ void AddNativePhases() {
 
 int LNative(lua_State* L) {
 	if (!turn.family || !CLuaHandle::GetHandleSynced(L)) return 0;
+	if (const char* missing = NotOn(); missing != nullptr) {
+		LOG_L(L_WARNING, "[KT1] Orders: kt1_fam_orders asks for the native turn, but %s is not on; the Lua keeps it", missing);
+		lua_pushboolean(L, 0);
+		return 1;
+	}
 	TakeValues(L);
 	Track::SetValues(turn.trackValues);
+	AMove::ConfigChanged();
+	if (turn.taken) Internal::QueueValuesChanged();   // before the take-over RegisterQueueHandling reads it
 	if (!turn.taken) {
 		turn.taken = true;
 		turn.port.SetUp(true);
@@ -326,7 +349,11 @@ void NativeJoin(int unit) {
 }
 
 void NativeCreated(int unit, int defID) {
-	if (turn.state != nullptr) turn.state->Track(unit, defID);
+	if (turn.state == nullptr) return;
+	const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
+	// an id taken again keeps no record of the unit that had it
+	if (slot != Core::DenseIndex::NONE && turn.state->defId[slot] != defID) turn.state->Forget(unit);
+	turn.state->Track(unit, defID);
 }
 
 // UnitDestroyed: the ferry ends first (its marker goes), then every record of the unit

@@ -19,6 +19,9 @@ namespace AMove {
 // nullptr while the system is off
 const Core::AMove::State* State();
 
+// the family's config changed (the on-mode hand-over): derive the parameters again
+void ConfigChanged();
+
 // the attack-move order reached the front of the unit's queue (the Orders turn): asks the route and drives
 void Start(const SimContext& context, int unit, std::uint32_t tag, float x, float y, float z);
 bool Running(int unit, std::uint32_t tag);            // the unit's task is for this order
