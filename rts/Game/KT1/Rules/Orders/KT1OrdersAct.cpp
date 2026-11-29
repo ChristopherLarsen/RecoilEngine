@@ -101,6 +101,18 @@ bool RingSettled(CO::UnitId unit, bool& settled) {
 	return true;
 }
 
+void SaveRings(std::vector<CO::RingEntry>& out) {
+	out.clear();
+	for (const auto& [unit, ring] : Rings()) out.push_back({unit, ring});
+	// the map's order is not the same on every machine: the save is in unit order
+	std::sort(out.begin(), out.end(), [](const CO::RingEntry& a, const CO::RingEntry& b) { return a.unit < b.unit; });
+}
+
+void LoadRings(const std::vector<CO::RingEntry>& in) {
+	Rings().clear();
+	for (const CO::RingEntry& e : in) Rings()[e.unit] = e.ring;
+}
+
 void EngineActPort::Begin(const SimContext* c, CO::UnitId unit) {
 	context = c;
 	current = unit;

@@ -6,8 +6,8 @@
 // Switch:     mod option kt1_intelmemory = 0 / 1 / check
 // Phase:      none of its own: int_coverage calls it at its own places in its frame, so the order of changes is the Lua's.
 //             What an army sees (a swept record's place) and the ghost and LOS calls stay in int_coverage
-// State:      per army its records, markers and watched structures (Core/Intel/IntelMemoryCore.h). Not yet saved with a
-//             game: Save and Load are on branch kt1-s07d-memory and come with H06 part 2
+// State:      per army its records, markers and watched structures (Core/Intel/IntelMemoryCore.h); saved with the game,
+//             versions included (LUA-FREE H06 part 2: int_coverage's saved readers hold tables made at a version)
 // Check:      the same calls beside the Lua's; once a second int_coverage has Report give the army's state to Host/Check and
 //             answers it from its own tables. It writes only its own state in every mode: no engine write, no order, no event
 // Lua:        Spring.KT1.IntelMemory, synced callers only (below). The engine never calls Lua
@@ -55,9 +55,9 @@ public:
 
 class IntelMemory : public Rule {
 public:
-	// synced, default on (proof complete 2026-11-29), check-safe, no fakes
+	// synced, default on (proof complete 2026-11-29), check-safe, no fakes; saves its state (LUA-FREE H06)
 	IntelMemory() : Rule({"IntelMemory", 1, true, "LuaRules/Gadgets/int_coverage.lua (structure memory, last-known markers)",
-	                      true, true, false}) {}
+	                      true, true, false, Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
 		memory.Clear();
@@ -65,6 +65,10 @@ public:
 		if (SwitchMode() == Mode::On)
 			SyncState::Add("IntelMemory", "armies", [this](Core::SimHost::StateHash& h) { memory.Hash(h); });
 	}
+
+	uint32_t SaveVersion() const override { return Mem::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { memory.Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == Mem::SAVE_VERSION && memory.Load(in); }
 
 	// OnChange(a, u, before, now, track, markers, x, z, frame) -> 0, 1 (marker set), 2 (marker dropped); before: nil or a code
 	// Watch(a, u, on)            See(a, u, x, z, defID)        Structures(a, group)

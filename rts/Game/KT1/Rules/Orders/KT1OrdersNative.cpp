@@ -69,11 +69,7 @@ CO::ActParams actParams;
 void Derive() {
 	// the game hands some def facts over while it loads (accepted orders, waypoint radii), after the hand-over too
 	turn.state->defs = Internal::Defs();
-	turn.config.guard.half_radius_mu = turn.guardRadius * HALF;
-	turn.config.patrol.repair_threshold = turn.repairThreshold;
-	turn.params = CO::MakeTurnParams(turn.config);
-	actParams = CO::MakeActParams(turn.config, unitHandler.MaxUnits(), {TrigCos, TrigSin, TrigAtan2});
-	turn.paramsStale = false;
+	DeriveParams();
 }
 
 CO::Actor ActorAt(CO::Step now) { return {*turn.state, turn.port, actParams, turn.scratch, now}; }
@@ -247,6 +243,25 @@ void TimedAMove(const SimContext& context) {
 }
 
 } // namespace
+
+// Derive without the def facts (a loaded game has them from the save)
+void DeriveParams() {
+	turn.config.guard.half_radius_mu = turn.guardRadius * HALF;
+	turn.config.patrol.repair_threshold = turn.repairThreshold;
+	turn.params = CO::MakeTurnParams(turn.config);
+	actParams = CO::MakeActParams(turn.config, unitHandler.MaxUnits(), {TrigCos, TrigSin, TrigAtan2});
+	turn.paramsStale = false;
+}
+
+// LNative's take-over, for a loaded game: the state, the values and the tracking's structures are the save's already
+void ResumeTakeOver() {
+	turn.port.SetUp(true);
+	Track::Resume(*turn.state);
+	CTimeProfiler::RegisterTimer(TIMER);
+	CTimeProfiler::RegisterTimer(AMOVE_TIMER);
+	Internal::RegisterQueueHandling(false);
+	LOG("[KT1] Orders: native turn and tracking (kt1_fam_orders), from the saved game");
+}
 
 // the passes of one step, in the order of ord_orders.lua's GameFrame
 int LStep(lua_State* L) {

@@ -20,6 +20,8 @@
 //             Spring.KT1.Orders.TrackBegin, TrackEnd: the move tracking (KT1OrdersTrack.h)
 // Queue:      the queue GetUnitCurrentCommand and GetUnitCommandCount read: a factory's newUnitCommands, else commandQue.
 // Determinism: ids in ascending order; no float, no clock, no hash order.
+// Save:       Persist::Saved (KT1OrdersSave.cpp): the family's state and what the game handed over at load; check mode
+//             refuses a load.
 
 #include <algorithm>
 #include <memory>
@@ -31,6 +33,7 @@
 #include "OrdersInternal.h"
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/KT1Trace.h"
@@ -49,7 +52,9 @@ namespace {
 
 class OrdersRule : public Rule {
 public:
-	OrdersRule() : Rule({"Orders", 1, true, "LuaRules/Gadgets/ord_orders.lua (TrackMoves walk, 8-frame safety net)", false, true}) {}
+	// the last four: off by default, check-safe, sees real units only, saves its state (KT1OrdersSave.cpp)
+	OrdersRule() : Rule({"Orders", 1, true, "LuaRules/Gadgets/ord_orders.lua (TrackMoves walk, 8-frame safety net)", false, true,
+	                     false, Core::Registry::Persist::Saved}) {}
 	~OrdersRule() override {
 		Orders::Track::Stop();
 		Orders::Turn::Stop();
@@ -69,6 +74,13 @@ public:
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
 			ground[d] = (ud != nullptr && ud->canmove && !ud->canfly) ? 1 : 0;
 		}
+	}
+
+	// LUA-FREE H06 part 2: the family's state and what the game handed over (Core/Orders/OrdersSave.h)
+	uint32_t SaveVersion() const override { return Core::Orders::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { Orders::Turn::Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == Core::Orders::SAVE_VERSION && Orders::Turn::Load(in);
 	}
 
 	void PushLua(lua_State* L) override {

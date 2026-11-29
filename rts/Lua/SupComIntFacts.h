@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // supcom: int_coverage's per-unit facts and vision-source stamping in the engine (game-build docs/engine/INTEL-FACTS-ENGINE-SPEC.md).
-// Only SupComIntIndex.cpp includes this (it registers the calls next to the circle index).
+// SupComIntIndex.cpp includes this (it registers the calls next to the circle index); CregLoadSaveHandler.cpp for SaveState/LoadState.
 
 #ifndef SUPCOM_INT_FACTS_H
 #define SUPCOM_INT_FACTS_H

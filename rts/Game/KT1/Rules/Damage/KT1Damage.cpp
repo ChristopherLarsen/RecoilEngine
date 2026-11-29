@@ -102,6 +102,7 @@
 #include <vector>
 #include "Game/KT1/Rules/Damage/DamageWorld.h"
 #include "Game/KT1/Rules/Damage/DamageBlastDefs.h"
+#include "Game/KT1/Rules/Damage/DamageSaveAdapter.h"
 
 namespace KT1 {
 namespace {
@@ -114,8 +115,8 @@ using namespace DamageWorldImpl;
 
 class DamageRule : public Rule {
 public:
-	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
-	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, true, false}) {}
+	// the last four: on by default (yes, the flip: proven 2026-11-28), check-mode contract (yes), intel's fakes (no), saved (H06)
+	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -180,6 +181,16 @@ public:
 		LuaPushRawNamedCFunc(L, "BlastCreated", LBlastCreated);
 		LuaPushRawNamedCFunc(L, "BlastDamaged", LBlastDamaged);
 		LuaPushRawNamedCFunc(L, "BlastDied", LBlastDied);
+	}
+
+	// LUA-FREE H06 part 2: what is kept and why, DamageSaveAdapter.h and Core/Damage/DamageSave.h
+	uint32_t SaveVersion() const override { return SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { SaveAll(state, blast, AdapterOf(driven, world), out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		AdapterSave a;
+		if (version != SAVE_VERSION || check || !LoadRule(in, defs, state, blast, a, world)) return false;   // check: not saved
+		driven = a.driven;   // spawning stays false: check only
+		return true;
 	}
 
 private:
@@ -275,7 +286,6 @@ private:
 			}
 		}
 	}
-
 
 	BlastContext Bx() const { return BlastContext{defs, blastDefs, armour, blastParams}; }
 

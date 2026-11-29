@@ -29,6 +29,8 @@ namespace KT1::Core::TimedRules {
 constexpr int32_t NONE = -1;
 constexpr int32_t MAX_RULES = 16;           // rows of the table
 constexpr int32_t MAX_UNIT_WEAPONS = 16;    // weapon numbers 1 .. this
+constexpr int32_t WHEEL_BUCKETS = 512;      // DESIGN: steps the ring holds; later ends wait in the overflow heap
+constexpr int32_t WHEEL_PER_BUCKET = 16;    // DESIGN: reserved ends per step
 
 // one stun entry in sim units
 struct StunEntry {

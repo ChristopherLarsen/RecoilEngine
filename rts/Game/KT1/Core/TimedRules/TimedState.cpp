@@ -16,8 +16,6 @@ namespace KT1::Core::TimedRules {
 namespace {
 
 constexpr float ROUND = 0.5f;                    // DESIGN: seconds to steps rounds half up (cmb_stun: floor(s * FPS + 0.5))
-constexpr int32_t WHEEL_BUCKETS = 512;           // DESIGN: steps the ring holds; later ends wait in the overflow heap
-constexpr int32_t WHEEL_PER_BUCKET = 16;         // DESIGN: reserved ends per step
 constexpr const char* CLEAR_PARALYZE = "clear_paralyze";
 constexpr const char* STUN_ROW = "stun";
 
