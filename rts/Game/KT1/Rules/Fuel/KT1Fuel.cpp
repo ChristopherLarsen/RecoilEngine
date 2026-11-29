@@ -22,6 +22,9 @@
 //                                                         recharge x mult per second; nil: not docked
 //             Spring.KT1.Fuel.SetLowDefault(fraction)    synced only
 //             Spring.KT1.Fuel.Config()
+//             Spring.KT1.Fuel.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
+//                                          returns): it runs before every gadget, so it saw the Lua's state one step late
+//             Spring.KT1.Fuel.Run()     synced: this step's pass, at the Lua original's place; once a step
 // Rule, each frame, over the live fuel users in ascending unit id; an aircraft is seen first with a full tank (as the gadget's UnitCreated):
 //   docked (mult set): fuel = min(cap, fuel + recharge x mult / 30)
 //   carried by a transport: unchanged
@@ -48,6 +51,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -92,6 +96,8 @@ public:
 	}
 
 	void Start() override {
+		luaDriven = false;
+		stepped = -1;
 		const int n = unitDefHandler->NumUnitDefs();
 		cap.assign(n + 1, 0.0f);
 		recharge.assign(n + 1, 0.0f);
@@ -109,7 +115,11 @@ public:
 		}
 	}
 
-	void GameFrame(int frame) override {
+	void GameFrame(int frame) override { if (!luaDriven) Step(frame); }
+
+	void Step(int frame) {
+		if (frame == stepped) return;
+		stepped = frame;
 		Grow();
 		const float step = 1.0f / GAME_SPEED;
 		const int lowSlot = frame % lowEvery;
@@ -155,6 +165,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Set", LSet);
 		LuaPushRawNamedCFunc(L, "Dock", LDock);
 		LuaPushRawNamedCFunc(L, "SetLowDefault", LSetLowDefault);
+		LuaPushRawNamedCFunc(L, "Drive", LDrive);
+		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 	}
 
@@ -232,6 +244,16 @@ private:
 		if (r != nullptr) r->lowDefault = luaL_checkfloat(L, 1);
 		return 0;
 	}
+	static int LDrive(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		if (r != nullptr) r->luaDriven = true;
+		return 0;
+	}
+	static int LRun(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		if (r != nullptr && r->luaDriven) r->Step(gs->frameNum);
+		return 0;
+	}
 	static int LConfig(lua_State* L) {
 		const Fuel* r = Self();
 		if (r == nullptr) return 0;
@@ -252,6 +274,8 @@ private:
 	std::vector<char> empty;                         // per unit id
 	std::vector<float> events;                       // (kind, unit, value) triples since the last pull
 	std::vector<int> ids;                            // scratch: this frame's fuel users
+	bool luaDriven = false;                          // the gadget calls Run()
+	int stepped = -1;                                // the last step run
 };
 
 } // namespace
