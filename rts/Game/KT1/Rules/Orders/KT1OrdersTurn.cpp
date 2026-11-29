@@ -121,6 +121,21 @@ void CloseVisit() {
 	last.queueLenAfter = static_cast<int32_t>(turn.queue.size());
 }
 
+// the strip's question about each attack in the queue: one valid unit whose def has no weapon
+std::uint8_t UnarmedAttacks(const CO::TurnUnit& unit) {
+	const std::vector<CO::DefFacts>& defs = Internal::Defs();
+	unsigned bits = 0;
+	for (int i = 0; i < unit.numQueue; ++i) {
+		const CO::OrderView& entry = unit.queue[i];
+		if (entry.kind != CO::CommandKind::Attack || entry.numParams != 1) continue;
+		const CUnit* target = unitHandler.GetUnit(static_cast<int>(entry.params[0]));
+		if (target == nullptr) continue;
+		const size_t def = static_cast<size_t>(target->unitDef->id);
+		if (def < defs.size() && !defs[def].Armed()) bits |= 1u << i;
+	}
+	return static_cast<std::uint8_t>(bits);
+}
+
 void ReadEngine(CO::TurnUnit& unit) {
 	const CUnit* u = unitHandler.GetUnit(unit.unit);
 	if (u == nullptr) return;
@@ -128,6 +143,7 @@ void ReadEngine(CO::TurnUnit& unit) {
 	QueueOf(unit.unit);
 	unit.queueLen = static_cast<int32_t>(turn.queue.size());
 	CO::SetTurnQueue(unit, turn.queue);
+	unit.unarmedAttacks = UnarmedAttacks(unit);
 }
 
 float NumberAt(lua_State* L, int table, int i) {
@@ -197,6 +213,10 @@ void Report(const CO::TurnOutput& out) {
 		Check::Native(SYSTEM, "front_class", unit, 0, 0, static_cast<float>(out.frontClass[i]));
 		Check::Native(SYSTEM, "next_check", unit, 0, 0, static_cast<float>(out.nextCheck[i]));
 	}
+	for (size_t i = out.strips.size(); i-- > 0;) {
+		const CO::TurnStrip& strip = out.strips[i];
+		Check::Native(SYSTEM, "strip_tag", strip.unit, strip.index, 0, static_cast<float>(strip.tag));
+	}
 	const int size = static_cast<int>(out.turnList.size());
 	Check::Native(SYSTEM, "turn_list", 0, 0, 1, static_cast<float>(size));
 	for (int i = 0; i < size; ++i)
@@ -245,6 +265,13 @@ int LBegin(lua_State* L) {
 	return 0;
 }
 
+// whether this engine compares the turn's actions (so the Lua answers their columns)
+int LActs(lua_State* L) {
+	if (!Caller(L)) return 0;
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
 int LRead(lua_State* L) {
 	if (!Caller(L) || !turn.walking) return 0;
 	CloseVisit();
@@ -269,6 +296,16 @@ namespace Internal {
 
 Core::Orders::State* State() { return turn.state.get(); }
 
+void ClearOwn(int unit, std::uint32_t tag) {
+	if (turn.state == nullptr) return;
+	const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
+	if (slot == Core::DenseIndex::NONE) return;
+	CO::OwnStep& own = turn.state->own[slot];
+	if (own.kind == CO::OwnKind::None || own.tag != tag) return;
+	own = CO::OwnStep{};
+	turn.state->guardRepair[slot] = CO::NO_UNIT;
+}
+
 } // namespace Internal
 
 namespace Turn {
@@ -288,6 +325,7 @@ void Stop() { turn = Adapter{}; }
 
 void PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TurnWatch", LWatch);
+	LuaPushRawNamedCFunc(L, "TurnActs", LActs);
 	LuaPushRawNamedCFunc(L, "TurnBegin", LBegin);
 	LuaPushRawNamedCFunc(L, "TurnRead", LRead);
 	LuaPushRawNamedCFunc(L, "TurnEnd", LEnd);

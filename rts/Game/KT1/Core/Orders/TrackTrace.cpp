@@ -77,6 +77,7 @@ template<class S> void InitFields(S& s, Ref<S, TrackInit> v) {
 	s(v.ids.move);
 	s(v.ids.alt);
 	s.List(v.defFlags, [](S& at, auto& flags) { at(flags); });
+	s.List(v.values, [](S& at, auto& value) { at(value); });
 }
 
 template<class S> void EventFields(S& s, Ref<S, TrackEvent> v) {
@@ -191,6 +192,8 @@ void GiveTrackColumns(const TrackOutput& out, const TrackOrderIds& ids, Trace::O
 		unit("stop_x", stop.x, true);
 		unit("stop_z", stop.z, true);
 	}
+	for (const Failure& failure: out.failed)
+		Trace::ReplayColumns{columns, failure.unit}("order_failed", failure.step, true);
 	for (const TrackOrder& order: out.orders) {
 		const OrderIssue issue = ToIssue(order, ids);
 		std::vector<float> values = {static_cast<float>(issue.id), static_cast<float>(issue.options)};

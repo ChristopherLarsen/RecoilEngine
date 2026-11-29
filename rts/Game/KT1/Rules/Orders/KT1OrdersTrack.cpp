@@ -158,6 +158,7 @@ CO::TrackInit MakeInit(lua_State* L) {
 	init.ids = {CMD_INSERT, CMD_REMOVE, CMD_MOVE, ALT_KEY};
 	for (const CO::DefFacts& def : Internal::Defs())
 		init.defFlags.push_back(def.flags);
+	init.values = CO::TrackValues(Internal::Config());
 	return init;
 }
 
@@ -213,6 +214,8 @@ void Report(const CO::TrackOutput& out, const CO::TrackOrderIds& ids) {
 		give("stop_x", stop.unit, 0, 0, stop.x);
 		give("stop_z", stop.unit, 0, 0, stop.z);
 	}
+	for (const CO::Failure& failure : out.failed)
+		give("order_failed", failure.unit, 0, 0, static_cast<float>(failure.step));
 	// a unit's orders of one pass follow each other (a unit is visited once)
 	CO::UnitId last = CO::NO_UNIT;
 	int index = 0;

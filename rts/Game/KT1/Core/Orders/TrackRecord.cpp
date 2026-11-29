@@ -10,8 +10,43 @@
 
 namespace KT1::Core::Orders {
 
+namespace {
+
+struct GatherValues {
+	std::vector<float>& out;
+	template<class T> void Field(const char*, T& v) { out.push_back(static_cast<float>(v)); }
+};
+
+struct ApplyValues {
+	const std::vector<float>& in;
+	size_t at = 0;
+	template<class T> void Field(const char*, T& v) {
+		if (at < in.size())
+			v = static_cast<T>(in[at]);
+		++at;
+	}
+};
+
+template<class S> void TrackMembers(OrdersConfig& config, S& s) {
+	config.track.Describe(s);
+	config.refill.Describe(s);
+	config.boxed.Describe(s);
+}
+
+} // namespace
+
+std::vector<float> TrackValues(const OrdersConfig& config) {
+	OrdersConfig copy = config;
+	std::vector<float> out;
+	GatherValues gather{out};
+	TrackMembers(copy, gather);
+	return out;
+}
+
 OrdersConfig TrackConfigOf(const OrdersConfig& base, const TrackInit& init) {
 	OrdersConfig config = base;
+	ApplyValues apply{init.values};
+	TrackMembers(config, apply);
 	config.arrival_radius_mu = init.arrivalRadiusMu;
 	config.track.give_up_s = init.giveUpS;
 	config.refill.schedule = init.schedule;

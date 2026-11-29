@@ -166,7 +166,8 @@ namespace {
 		// the two parts' columns (TurnTrace.h, TrackTrace.h); other "Orders" check answers are other steps' parts
 		bool Compares(std::string_view column) const override {
 			for (const char* mine: {"front_class", "next_check", "turn_list", "stale_due", "giveup_due", "stop_x", "stop_z",
-			                        "orders_given"}) {
+			                        "orders_given", "order_failed",
+			                        "strip_tag"}) {
 				if (column == mine)
 					return true;
 			}

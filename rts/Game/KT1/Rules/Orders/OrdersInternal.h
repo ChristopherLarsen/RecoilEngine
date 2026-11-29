@@ -52,6 +52,8 @@ void ResetShared();
 // accepted-order words (rebuilds Defs()). false: no such def.
 bool HandAccepts(int unitDefId, std::string_view words);
 Core::Orders::State* State();            // nullptr while system Orders is off
+// UnitCmdDone (S12): drops ours[u] and guardRepair when the unit's own step has this tag
+void ClearOwn(int unit, std::uint32_t tag);
 
 // the unit's queue as the engine holds it (a factory: its orders for new units), at most `max` entries; `out` is cleared
 void ReadQueue(int unit, int max, std::vector<Core::Orders::OrderView>& out);

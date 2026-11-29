@@ -7,6 +7,7 @@
 
 #include "GuardRules.h"
 #include "OrdersConfig.h"
+#include "TurnActions.h"
 #include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Orders {
@@ -99,7 +100,8 @@ public:
 		return empty;
 	}
 
-	void Act(const TurnUnit& facts, const TurnWork&) {
+	void Act(const TurnUnit& facts, const TurnWork& work) {
+		StripEntries(facts, work.stripBelow, out.strips);
 		Apply(state, facts.during);
 		if (facts.gone)
 			state.Forget(facts.unit);
@@ -130,6 +132,7 @@ void ClearOutput(TurnOutput& out) {
 	out.work.clear();
 	out.listAfter.clear();
 	out.missing.clear();
+	out.strips.clear();
 }
 
 } // namespace

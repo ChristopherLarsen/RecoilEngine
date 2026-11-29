@@ -145,6 +145,22 @@ KT1_RATE_CASE("ORD-TRK-STEP-SKIPS", "planes, carried units, other commands and i
 	KT1_CHECK_EQ(Ids(sim.out.missing), std::string("50"));
 }
 
+KT1_RATE_CASE("ORD-TRK-STEP-GONE", "a tracked unit the engine deleted: its move ends, a redirected one as a failure") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.Mover(3);
+	ClosedGoal(sim);   // unit 3 again, as a ship: redirected at its first pass
+	sim.Mover(4);
+	sim.movers = {3, 4};
+	sim.Pass(0);
+	KT1_CHECK_EQ(sim.out.due.size(), 2u);
+	KT1_CHECK(TrackOf(*sim.s, 3)->failOnEnd && !TrackOf(*sim.s, 4)->failOnEnd);
+	sim.w.units.erase(3);
+	sim.w.units.erase(4);
+	sim.Pass(sim.run.params.period);
+	KT1_CHECK(sim.out.due.empty() && sim.s->moveUnits.Empty());
+	KT1_CHECK(sim.out.failed.size() == 1 && sim.out.failed[0].unit == 3);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-ORDER", "the movers in their order, then the other tracked units ascending") {
 	Sim sim(testCase.StepsPerSecond());
 	for (const UnitId id: {9, 3, 7, 5})
