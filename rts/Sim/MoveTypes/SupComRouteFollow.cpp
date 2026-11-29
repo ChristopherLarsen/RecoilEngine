@@ -244,7 +244,7 @@ unsigned int CSupComGroundMoveType::RouteSearch(std::vector<float3>& pts)
 		if (k == 0)
 			return 0;
 
-		id = pathManager->RequestPath(owner, owner->moveDef, pos, goalPos, goalRadius + extraRadius, true);
+		id = pathManager->RequestPath(owner, owner->moveDef, pos, goalPos, goalRadius + extraRadius, true, true); // immediate: answered now (the serial flush), not queued
 		const float3 dir = ((goalPos - pos) * XZVector).SafeNormalize2D();
 		if (k > 0) {
 			for (int i = 1; i <= k; i++)
@@ -258,7 +258,7 @@ unsigned int CSupComGroundMoveType::RouteSearch(std::vector<float3>& pts)
 		return id;
 	}
 
-	id = pathManager->RequestPath(owner, owner->moveDef, pos, goalPos, goalRadius + extraRadius, true);
+	id = pathManager->RequestPath(owner, owner->moveDef, pos, goalPos, goalRadius + extraRadius, true, true); // immediate: answered now (the serial flush), not queued
 	if (id == 0) {
 		if (RouteLog())
 			LOG("[SupComRoute] f=%d u=%d raw search: refused (id 0), goal dist %.1f", gs->frameNum, owner->id, pos.distance2D(goalPos));
