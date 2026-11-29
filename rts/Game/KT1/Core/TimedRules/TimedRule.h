@@ -2,7 +2,7 @@
 // KT1 TimedRules core: one row type for "when this happens to a unit, do that, and undo it later", and the system's
 // config, game/data/kt1/timedrules.json (LUA-FREE H01, COMBAT §4.3; step S21). No engine include.
 //
-// Replaces the per-unit timer walks of cmb_stun.lua (with gamedata/cmb_stun.lua), cmb_charge.lua and cmb_crush.lua
+// Replaces the per-unit timer walks of cmb_stun.lua (with its stun data file), cmb_charge.lua and cmb_crush.lua
 // (with gamedata/cmb_crush.lua). A row names a trigger, a duration in seconds (made steps with Core::Rate) and the
 // effect names at the start and at the end; per-unit state of every row waits on one DueWheel (TimedState.h). Later
 // families add rows to the file and register their effects (TimedRulesApi.h): no change here.

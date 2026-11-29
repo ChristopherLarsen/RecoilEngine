@@ -89,7 +89,7 @@ struct DamageConfig {
 
 	// the death delay (read by wrecks, cargo and death animation through DamageApi.h) and the death blast
 	float death_delay_s = -1;                      // DESIGN: unset (below 0); a combat fixture sets it
-	float land_death_to_wreck_s = 0.2f;            // PARITY:G0-CMB cmb_roster.lua land_death_to_wreck_ticks = 2 (x 0.1 s)
+	float land_death_to_wreck_s = 0;               // DESIGN: unset; the data file gives the land death-to-wreck delay
 	float ship_death_to_wreck_s = 15;              // PLACEHOLDER REQ ECO-009 R6
 	float death_blast_beat_s = 0;                  // DESIGN (2026-11-11): seconds from a kill to its death blast
 	float blast_query_pad = 16;                    // DESIGN: elmos added to a blast's cylinder query
