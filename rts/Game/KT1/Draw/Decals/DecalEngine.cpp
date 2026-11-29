@@ -11,6 +11,7 @@
 #include "Game/Camera.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaParser.h"
+#include "Map/MapParser.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Env/Decals/GroundDecal.h"
@@ -93,6 +94,30 @@ std::vector<std::string> KnownTextures() {
 std::string MapBiome() {
 	LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
 	return parser.Execute() ? parser.GetRoot().GetString("biome", "") : std::string();
+}
+
+std::vector<RateRow> GameRates(float fallback) {
+	LuaParser parser("gamedata/render_values.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+	if (!parser.Execute()) return {};
+	const LuaTable root = parser.GetRoot();
+	const LuaTable classTable = root.SubTable("SIZE_CLASSES"), rateTable = root.SubTable("DECAL_RATE");
+	std::vector<int> classes;
+	std::vector<RateRow> given;
+	for (int i = 1; i <= classTable.GetLength(); ++i) {     // DESIGN: a Lua list from 1
+		const int size = classTable.GetInt(i, 0);
+		classes.push_back(size);
+		if (rateTable.KeyExists(size)) given.push_back({size, rateTable.GetFloat(size, fallback)});
+	}
+	return RateRows(classes, given, fallback);
+}
+
+bool MapNumber(const std::string& key, float& value) {
+	MapParser parser(gameSetup->MapFileName());     // as the engine reads the map's info, the map options with it
+	if (!parser.IsValid()) return false;
+	const LuaTable root = parser.GetRoot();
+	if (!root.KeyExists(key)) return false;
+	value = root.GetFloat(key, value);
+	return true;
 }
 
 bool DecalsOn() { return configHandler == nullptr || !configHandler->IsSet("GroundDecals") || configHandler->GetInt("GroundDecals") != 0; }

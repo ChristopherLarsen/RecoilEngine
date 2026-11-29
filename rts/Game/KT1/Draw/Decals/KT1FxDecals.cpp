@@ -139,11 +139,14 @@ void System::PlaceTerrain() {
 	if (!Engine::ConfigNumber(config.scorch.setting, scale)) Engine::ConfigNumber(config.scorch.setting_alias, scale);
 	in.scale = scale;
 	in.alpha = config.dressing.alpha;
+	Engine::MapNumber("decalAlpha", in.alpha);     // the map's own, under the dev option's
 	Engine::ModNumber("terlook_decalalpha", in.alpha);
 	dressingAlpha = in.alpha;
 	const MarkWorld m = World();
 	const DressingWorld world{this, &System::GroundOf, &System::NormalOf, m.mapSizeX, m.mapSizeZ};
-	PlaceDressing(dressing, config.dressing, in, world, out);
+	DressingConfig laid = config.dressing;
+	if (laid.rates.empty()) laid.rates = Engine::GameRates(laid.rate_default);     // the config's rows, else the game's
+	PlaceDressing(dressing, laid, in, world, out);
 	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
 		biome.empty() ? BIOMES[0] : biome.c_str());
 }
