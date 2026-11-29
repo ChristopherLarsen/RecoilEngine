@@ -156,7 +156,7 @@ KT1_CASE("FXL-ADD", "a flash makes a lifted engine light and a ground glow with 
 	KT1_CHECK(l.stats.flashes == 1 && l.stats.engine == 1 && l.stats.glows == 1);
 }
 
-KT1_CASE("FXL-LIMITS", "engine lights stop at the smaller of our limit and the engine's, glows at the pool's") {
+KT1_CASE("FXL-LIMITS", "each step offers its first flashes up to the smaller of our limit and the engine's; glows stop at the pool's") {
 	LightsConfig c;
 	std::vector<PlannedLight> plan;
 	for (int i = 0; i < 12; i++) plan.push_back({{i * 100.0f, 0, 0}, 0, 1.0f});
@@ -166,15 +166,19 @@ KT1_CASE("FXL-LIMITS", "engine lights stop at the smaller of our limit and the e
 	KT1_CHECK(Near(eight.engineLights[7].pos.x, 700.0f));
 	LightList three = Lists(c, 3);
 	AddFlashes(three, c, plan, 0.0f);
-	AddFlashes(three, c, plan, STEP);                    // the slots are taken until their lights end
-	KT1_CHECK(three.engineLights.size() == 3 && three.stats.engine == 3 && three.stats.flashes == 24);
+	AddFlashes(three, c, plan, STEP);                    // offered again: the engine says which find a free slot
+	KT1_CHECK(three.engineLights.size() == 3 && three.stats.engine == 6 && three.stats.flashes == 24);
+	KT1_CHECK(Near(three.engineLights[0].born, STEP) && Near(three.engineLights[2].pos.x, 200.0f));
+	const std::vector<PlannedLight> one = {{{900, 0, 0}, 0, 1.0f}};
+	AddFlashes(three, c, one, 2.0f * STEP);              // the oldest makes room; the new offer is last
+	KT1_CHECK(three.engineLights.size() == 3 && Near(three.engineLights[2].pos.x, 900.0f) && Near(three.engineLights[0].pos.x, 100.0f));
 	c.glows_alive = 5;
 	LightList none = Lists(c, 0);
 	AddFlashes(none, c, plan, 0.0f);
 	KT1_CHECK(none.engineLights.empty() && none.glows.items.size() == 5 && none.stats.glows == 5);
 }
 
-KT1_CASE("FXL-EXPIRE", "a light goes after its steps and frees its place; the others keep their order") {
+KT1_CASE("FXL-EXPIRE", "a light goes after its steps, late in a long game too; the others keep their order") {
 	const LightsConfig c;
 	LightList l = Lists(c, 2);
 	const std::vector<PlannedLight> shortLived = {{{1, 0, 0}, 0, 1.0f}};     // 5 steps
@@ -189,4 +193,11 @@ KT1_CASE("FXL-EXPIRE", "a light goes after its steps and frees its place; the ot
 	KT1_CHECK(l.engineLights.size() == 2 && Near(l.engineLights[1].pos.x, 1.0f));
 	ExpireLights(l, 40.0f * STEP);
 	KT1_CHECK(l.engineLights.empty() && l.glows.items.empty());
+	for (int step = 200000; step < 200100; step++) {     // about 1.9 hours in
+		AddFlashes(l, c, shortLived, static_cast<float>(step) * STEP);
+		ExpireLights(l, static_cast<float>(step + 4) * STEP);
+		KT1_CHECK_EQ(l.glows.items.size(), 1u);
+		ExpireLights(l, static_cast<float>(step + 5) * STEP);
+		KT1_CHECK_EQ(l.glows.items.size(), 0u);
+	}
 }

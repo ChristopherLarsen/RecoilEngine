@@ -16,6 +16,7 @@
 // Doc:        game-build docs/engine/rules/fxlights.md
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -31,7 +32,6 @@
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
-#include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/FxLights/LightList.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -69,8 +69,13 @@ bool ModFlag(const char* key) {
 	return at != options.end() && at->second == "1";
 }
 
+// the setting's text, trimmed and in lower case, as the Lua read it; empty when unset
 std::string Setting(const char* key) {
-	return (configHandler != nullptr && configHandler->IsSet(key)) ? configHandler->GetString(key) : std::string();
+	if (configHandler == nullptr || !configHandler->IsSet(key)) return {};
+	std::string v = configHandler->GetString(key);
+	std::erase_if(v, [](unsigned char c) { return std::isspace(c) != 0; });
+	std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return v;
 }
 
 bool InView(const CMatrix44f& viewProj, const Vec3& p) {
@@ -111,15 +116,14 @@ public:
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::WorldPreUnit); }
 	int Order() const override { return DRAW_ORDER; }
-	bool Active() const override { return Enabled(); }
+	// still active after a switch-off while lights of ours show, to darken them (a paused game decays none)
+	bool Active() const override { return Enabled() || !held.empty(); }
 	void Resumed() override {
-		waiting.clear();
-		Dim();
-		list.engineLights.clear();
-		list.glows.items.clear();
+		Clear();
 	}
 	void Draw(const DrawContext& ctx) override {
-		if (ctx.phase == DrawPhase::Genesis) Genesis(ctx);
+		if (!Enabled()) Clear();
+		else if (ctx.phase == DrawPhase::Genesis) Genesis(ctx);
 		else DrawGlows(ctx);
 	}
 	void Kill() override {
@@ -130,11 +134,19 @@ public:
 		held.clear();
 		clock = {};
 		prepared = warned = false;
+		mapOffers = 0;
 		nextPoll = spring_time();
 		lastReport = 0;
 	}
 
 private:
+	void Clear() {
+		waiting.clear();
+		Dim();
+		list.engineLights.clear();
+		list.glows.items.clear();
+	}
+
 	bool Prepare(const DrawContext& ctx) {
 		if (prepared) return true;
 		if (!Core::Rate::IsSet()) return false;
@@ -147,9 +159,14 @@ private:
 			return false;
 		}
 		list.flashes.assign(static_cast<size_t>(defs->Capacity()), {});
-		for (const int id : defs->Ids())
-			if (const Core::Fx::WeaponFx* def = defs->Current(id))
-				list.flashes[id] = FlashOf(config, *def, Core::Rate::StepSeconds());
+		unmoving.assign(list.flashes.size(), false);
+		for (const int id : defs->Ids()) {
+			const Core::Fx::WeaponFx* def = defs->Current(id);
+			if (def == nullptr) continue;
+			list.flashes[id] = FlashOf(config, *def, Core::Rate::StepSeconds());
+			// hit-scan projectiles stay at their start and carry the whole beam as their speed (WeaponDef::IsHitScanWeapon)
+			unmoving[id] = def->type == Core::Fx::WeaponType::BeamLaser || def->type == Core::Fx::WeaponType::LightningCannon;
+		}
 		mapLights = std::clamp(configHandler->GetInt("MaxDynamicMapLights"), 0, std::max(config.engine_lights, 0));
 		modelLights = std::clamp(configHandler->GetInt("MaxDynamicModelLights"), 0, std::max(config.engine_lights, 0));
 		InitLights(list, config, std::max(mapLights, modelLights));
@@ -191,7 +208,7 @@ private:
 				shots.clear();
 				size_t i = first;
 				for (; i < waiting.size() && waiting[i].step == step; i++)
-					if (Wanted(ctx, waiting[i].shot)) shots.push_back({waiting[i].shot.pos, waiting[i].shot.weaponDef});
+					if (Wanted(ctx, waiting[i].shot)) shots.push_back({At(waiting[i].shot), waiting[i].shot.weaponDef});
 				first = i;
 				RunStep(ctx, static_cast<float>(step) * stepS);
 			}
@@ -202,10 +219,18 @@ private:
 		if (test) Report(ctx.facts.Step());
 	}
 
-	// a shot that flashes: its weapon has a flash, the player sees it, it is in view and still at its owner
+	// Where the gadget put the flash: it saw a shot one step after it was made and stepped back along the velocity. A
+	// moving shot then lands on its first position. A hit-scan shot never moved, so the gadget put its flash one beam
+	// length behind the muzzle (ported as it is; correction note D04-1 in docs/engine/families/EFFECTS.md).
+	Vec3 At(const Core::Fx::ShotStart& s) const {
+		return unmoving[s.weaponDef] ? MuzzleOf(s.pos, s.vel) : s.pos;
+	}
+
+	// a shot that flashes: its weapon has a flash, it is in view and still at its owner. No sight test: the gadget had
+	// none (correction note D04-2).
 	bool Wanted(const DrawContext& ctx, const Core::Fx::ShotStart& s) const {
 		if (s.weaponDef < 0 || static_cast<size_t>(s.weaponDef) >= list.flashes.size() || !list.flashes[s.weaponDef].on) return false;
-		if (!KT1::FxDraw::View().Sees(s.seen) || !InView(ctx.facts.Camera().viewProj, s.pos)) return false;
+		if (!InView(ctx.facts.Camera().viewProj, s.pos)) return false;
 		if (s.owner < 0) return true;
 		const auto* units = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 		const Core::Fx::UnitFxSample* owner = (units != nullptr) ? units->Current(s.owner) : nullptr;
@@ -226,11 +251,12 @@ private:
 		const int32_t dropped = PlanFlashes(config, list, shots, config.glow_budget, {cam.x, cam.y, cam.z}, list.plan);
 		list.stats.dropped += static_cast<uint32_t>(dropped);
 		list.stats.merged += count - static_cast<uint32_t>(list.plan.size()) - static_cast<uint32_t>(dropped);
-		const size_t before = list.engineLights.size();
 		AddFlashes(list, config, list.plan, born);
-		// the new engine lights are those of the plan's first entries
-		for (size_t j = 0; before + j < list.engineLights.size(); j++) {
-			const Light& l = list.engineLights[before + j];
+		// the list ends with this plan's offers, those of its first entries
+		const size_t offers = std::min(list.plan.size(), list.engineLights.capacity());
+		mapOffers += static_cast<uint32_t>(std::min(offers, static_cast<size_t>(mapLights)));   // what the gadget counted
+		for (size_t j = 0; j < offers; j++) {
+			const Light& l = list.engineLights[list.engineLights.size() - offers + j];
 			const Flash& f = list.flashes[list.plan[j].weaponDef];
 			if (static_cast<int>(j) < mapLights) Shine(true, l, f);
 			if (static_cast<int>(j) < modelLights) Shine(false, l, f);
@@ -277,13 +303,13 @@ private:
 	void Report(int32_t step) {
 		const LightStats& s = list.stats;
 		char text[96];
-		std::snprintf(text, sizeof(text), "%u %u %u %u %u", s.shots, s.flashes, s.skipped, s.engine, s.glows);
+		std::snprintf(text, sizeof(text), "%u %u %u %u %u", s.shots, s.flashes, s.skipped, mapOffers, s.glows);
 		configHandler->SetString(STATS_KEY, text, true);
 		const int32_t period = Core::Rate::Every(REPORT_S);
 		if (step / period == lastReport) return;
 		lastReport = step / period;
 		LOG("[FXLIGHT] frame %d on %s limiting %s shots %u flashes %u merged %u engine %u glows %u skipped %u dropped %u", step,
-			on ? "true" : "false", limiting ? "true" : "false", s.shots, s.flashes, s.merged, s.engine, s.glows, s.skipped,
+			on ? "true" : "false", limiting ? "true" : "false", s.shots, s.flashes, s.merged, mapOffers, s.glows, s.skipped,
 			s.dropped);
 	}
 
@@ -298,10 +324,12 @@ private:
 	std::vector<Waiting> waiting;
 	std::vector<ShotLight> shots;
 	std::vector<Held> held;
+	std::vector<bool> unmoving;                   // by weapon def id
 	KT1::FxDraw::FxTime clock;
 	spring_time nextPoll;
 	ZoomGates::GateId gate = ZoomGates::NO_GATE;
 	int32_t lastReport = 0;
+	uint32_t mapOffers = 0;
 	int mapLights = 0, modelLights = 0;
 	bool prepared = false, drawable = false, warned = false, test = false, on = true, limiting = false;
 };

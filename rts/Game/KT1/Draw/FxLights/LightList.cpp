@@ -19,7 +19,7 @@ constexpr std::string_view TYPE_NAMES[] = {"Other", "Cannon", "EmgCannon", "Lase
 	"MissileLauncher", "StarburstLauncher", "Flame", "DGun", "AircraftBomb", "TorpedoLauncher", "Shield", "Melee"};
 static_assert(std::size(TYPE_NAMES) == static_cast<size_t>(WeaponType::Melee) + 1);
 constexpr std::string_view FALLBACK = "Cannon";   // PARITY: muzzle.lua ForWeapon: a type without a row takes the Cannon row
-constexpr float EXPIRY_SLACK = 1e-4f;             // DESIGN: seconds; a light made n steps ago is over despite rounding
+constexpr float EXPIRY_SLACK = 0.005f;            // DESIGN: seconds, under a step and above a long game's float spacing
 
 float Dist2(const Vec3& a, const Vec3& b) {
 	const float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
@@ -114,7 +114,7 @@ int32_t PlanFlashes(const LightsConfig& c, const LightList& list, std::span<cons
 }
 
 // The engine-light limit is the room reserved in engineLights (the header holds no other place for it): AddFlashes never
-// grows the list past it.
+// grows the list past it. FXL-LIMITS pins that on our compiler.
 void InitLights(LightList& list, const LightsConfig& c, int32_t engineLimit) {
 	list.engineLights = std::vector<Light>();
 	list.engineLights.reserve(static_cast<size_t>(std::max(std::min(c.engine_lights, engineLimit), 0)));
@@ -124,14 +124,18 @@ void InitLights(LightList& list, const LightsConfig& c, int32_t engineLimit) {
 	list.stats = {};
 }
 
-// A light takes a free engine slot or none (the engine ranks lights by a whole-number priority, 0 for every flash, so none
-// puts another out); every flash gets a glow while the pool has room.
+// As gfx_fx_lights.lua: the first flashes of every plan, up to the limit, are offered to the engine, whatever was offered
+// before; the engine accepts or refuses each. engineLights ends with this plan's offers, in plan order, and drops its
+// oldest past the limit. Every flash gets a glow while the pool has room.
 void AddFlashes(LightList& list, const LightsConfig& c, std::span<const PlannedLight> plan, float now) {
+	size_t offered = 0;
 	for (const PlannedLight& p : plan) {
 		const Flash* f = FlashAt(list, p.weaponDef);
 		if (f == nullptr) continue;
 		list.stats.flashes++;
-		if (list.engineLights.size() < list.engineLights.capacity()) {
+		if (offered < list.engineLights.capacity()) {
+			if (list.engineLights.size() == list.engineLights.capacity()) list.engineLights.erase(list.engineLights.begin());
+			offered++;
 			const float b = p.bright * c.light_gain * c.ground_light;
 			list.engineLights.push_back({{p.pos.x, p.pos.y + c.light_lift, p.pos.z},
 				{f->color.r * b, f->color.g * b, f->color.b * b}, f->radius, now, f->life});
