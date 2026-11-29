@@ -24,19 +24,19 @@ namespace KT1::Core::Registry {
 
 struct LayerPass {
 	std::string name;     // sorts it among the gadgets of its layer; unique
-	float layer = 0;      // the gadget layer of the Lua original
+	double layer = 0;      // the gadget layer of the Lua original; KT1 lint: allow double (a Lua number: a float could tie layers Lua orders)
 	int32_t id = -1;      // the host's handle for the pass (the rule's own index); -1: none
 };
 
 // the gadget handler's order (base content gadgets.lua Initialize): ascending layer, then name
-inline bool LayerBefore(float la, const std::string& na, float lb, const std::string& nb) {
+inline bool LayerBefore(double la, const std::string& na, double lb, const std::string& nb) {
 	return la != lb ? la < lb : na < nb;
 }
 
 class LayerPasses {
 public:
 	// false when the name is taken or empty: a second pass of that name is refused, the first stays
-	bool Add(const std::string& name, float layer, int32_t id) {
+	bool Add(const std::string& name, double layer, int32_t id) {
 		if (name.empty() || Find(name) != nullptr) return false;
 		passes.push_back({name, layer, id});
 		std::sort(passes.begin(), passes.end(), [](const LayerPass& a, const LayerPass& b) {
@@ -57,7 +57,7 @@ private:
 
 // where a pass runs among gadgets (name, layer) given in any order: the index of the first gadget it runs before
 // (gadgets.size() when it runs last). What the engine case checks against the handler's real list.
-struct Gadget { std::string name; float layer = 0; };
+struct Gadget { std::string name; double layer = 0; };
 inline size_t PlaceAmong(const LayerPass& p, const std::vector<Gadget>& gadgets) {
 	std::vector<Gadget> g = gadgets;
 	std::sort(g.begin(), g.end(), [](const Gadget& a, const Gadget& b) { return LayerBefore(a.layer, a.name, b.layer, b.name); });

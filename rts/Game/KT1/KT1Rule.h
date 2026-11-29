@@ -90,7 +90,7 @@ namespace KT1 {
 		// LUA-FREE H07: the passes this rule runs at a Lua gadget layer (Core/Registry/LuaLayers.h), listed once the game is
 		// set up: a name that sorts it among that layer's gadgets and the layer. The game gives each a gadget of its own
 		// (code/LuaRules/kt1_passes.lua), which calls RunPass with the name every frame, in that gadget's place.
-		struct LuaPass { std::string name; float layer = 0; };
+		struct LuaPass { std::string name; double layer = 0; };   // KT1 lint: allow double (a Lua gadget layer is a Lua number)
 		virtual void LuaPasses(std::vector<LuaPass>& out) const {}
 		virtual void RunPass(const std::string& name, int frame) {}
 
