@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/KT1Trace.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -78,6 +79,11 @@ void System::Start() {
 	values.fieldStep = config.field_step_elmo;
 	values.accountingUnit = config.accounting_unit;
 	step.Init(MAX_UNITS, teams, values);
+	if (Trace::On(NAME)) {
+		taken.Init(MAX_UNITS, teams);
+		CE::PutInit(bytes, MAX_UNITS, teams, values);
+		Record("init");
+	}
 	consumers.assign(1, {});   // LUA_CONSUMER
 	handle = 0;
 	stepsPerHud = Core::Rate::Every(config.hud_period_s);
@@ -86,14 +92,18 @@ void System::Start() {
 
 void System::Created(const CUnit& unit) {
 	const int def = unit.unitDef->id;
-	if (def >= 0 && static_cast<size_t>(def) < buildSpeed.size() && buildSpeed[def] > 0)
-		step.Units().Builder(unit.id, buildSpeed[def]);
+	if (def < 0 || static_cast<size_t>(def) >= buildSpeed.size() || buildSpeed[def] <= 0) return;
+	CE::Input in = Change(CE::Op::Builder, unit.id);
+	in.rate = buildSpeed[def];
+	Do(in);
 }
 
 void System::Finished(const CUnit& unit) {
 	const int def = unit.unitDef->id;
 	if (def < 0 || static_cast<size_t>(def) >= defs.size()) return;
-	step.Units().Finished(unit.id, defs[def]);
+	CE::Input in = Change(CE::Op::Finished, unit.id);
+	in.def = defs[def];
+	Do(in);
 	if (!step.Units().At(unit.id).producer || !Check::MayWrite()) return;
 	// cancel the engine's own lump income for this unit: an unconditional make adds to the def's, in half-second parts
 	CUnit* u = const_cast<CUnit*>(&unit);
@@ -101,18 +111,62 @@ void System::Finished(const CUnit& unit) {
 	u->resourcesUncondMake.energy = -unit.unitDef->resourceMake.energy * HALF;   // KT1 lint: allow direct-write MayWrite is asked above
 }
 
-void System::Destroyed(int unit) { step.Destroyed(unit); }
+void System::Destroyed(int unit) { Do(Change(CE::Op::Destroyed, unit)); }
 
 void System::SetValues(float windowSeconds, float fieldRestartSeconds, float stallRestartSeconds) {
-	CE::StepValues values = step.Values();
-	values.powerWindowSeconds = windowSeconds;
-	values.fieldRestartSeconds = fieldRestartSeconds;
-	values.stallRestartSeconds = stallRestartSeconds;
-	step.SetValues(values);
+	CE::Input in = Change(CE::Op::Values, CE::NO_UNIT);
+	in.values = step.Values();
+	in.values.powerWindowSeconds = windowSeconds;
+	in.values.fieldRestartSeconds = fieldRestartSeconds;
+	in.values.stallRestartSeconds = stallRestartSeconds;
+	Do(in);
 }
 
 void System::Request(int team, CE::Amounts amount, ConsumerId consumer, int unit, uint32_t tag) {
-	step.Request({team, amount, unit, consumer, tag});
+	CE::Input in = Change(CE::Op::Request, unit);
+	in.team = team;
+	in.amount = amount;
+	in.consumer = consumer;
+	in.tag = tag;
+	Do(in);
+}
+
+void System::Gain(int team, CE::Resource resource, float amount) {
+	CE::Input in = Change(CE::Op::Gain, CE::NO_UNIT);
+	in.team = team;
+	in.resource = resource;
+	(resource == CE::MASS ? in.amount.m : in.amount.e) = amount;
+	Do(in);
+}
+
+CE::Input System::Change(CE::Op op, int unit) {
+	CE::Input in;
+	in.op = op;
+	in.unit = unit;
+	return in;
+}
+
+void System::Do(const CE::Input& in) {
+	if (Trace::On(NAME)) {
+		CE::Put(bytes, in);
+		Record("op");
+	}
+	CE::Apply(step, in);
+}
+
+void System::Record(const char* column) {
+	Trace::Input(NAME, column, bytes.View());
+	bytes.Clear();
+}
+
+// check mode only: a replay grants every request, as the shadow settle does
+void System::RecordSettle() {
+	if (!Checking() || !Trace::On(NAME)) return;
+	taken.Take(step, world);
+	bytes.Put(static_cast<int32_t>(gs->frameNum));
+	bytes.Put(static_cast<uint8_t>(gs->frameNum % stepsPerHud == 0 ? 1 : 0));
+	taken.Put(bytes);
+	Record("settle");
 }
 
 ConsumerId System::AddConsumer(void* self, GrantFn grant) {
@@ -123,7 +177,10 @@ ConsumerId System::AddConsumer(void* self, GrantFn grant) {
 // KT1 hot
 bool System::Step(CE::Grant& out) {
 	ScopedTimer timer(hashString("KT1::Economy"));
-	if (!step.Settling()) step.Open(gs->frameNum, world);
+	if (!step.Settling()) {
+		RecordSettle();
+		step.Open(gs->frameNum, world);
+	}
 	const bool check = Checking();
 	static const Core::SimHost::EventBatch NONE;
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, check};

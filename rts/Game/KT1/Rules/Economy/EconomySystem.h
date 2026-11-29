@@ -12,6 +12,7 @@
 #include "EconomyApi.h"
 #include "Game/KT1/Core/Economy/EconomyConfig.h"
 #include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Core/Economy/EconomyTrace.h"
 
 class CUnit;
 
@@ -67,6 +68,12 @@ public:
 	bool Step(Core::Economy::Grant& out);
 	void Done(bool ok) { step.Done(ok); }
 
+	// the one way Core is changed between settles: applied, and recorded when the run is traced
+	void Do(const Core::Economy::Input& in);
+	// an input of `op` about `unit`
+	static Core::Economy::Input Change(Core::Economy::Op op, int unit);
+	void Gain(int team, Core::Economy::Resource resource, float amount);
+
 	void SetBase(int team, Core::Economy::Amounts storage);
 
 	ConsumerId AddConsumer(void* self, GrantFn grant);
@@ -77,16 +84,19 @@ public:
 
 private:
 	void Close();
+	void RecordSettle();
+	void Record(const char* column);
 	void WriteStores();
 	void WriteFields();
 	void WriteParams();
 	void Report();
-	void ReportUnits();
 
 	const Core::Economy::EconomyConfig& config;
 	LuaFacts facts;
 	EngineWorld world;
 	Core::Economy::EconomyStep step;
+	Core::Economy::Snapshot taken;                // the world as a settle's trace row holds it
+	Core::Trace::Bytes bytes;                     // the trace row under way
 	std::vector<Core::Economy::DefEconomy> defs;  // by unit def id
 	std::vector<float> buildSpeed;                // by unit def id; 0: not a builder
 	std::vector<Consumer> consumers;

@@ -65,8 +65,8 @@ int Gain(lua_State* L) {
 	System* system = Writer(L);
 	if (system == nullptr) return 0;
 	const int team = luaL_checkint(L, 1);
-	if (lua_isnumber(L, 2)) system->Core().Gain(team, CE::MASS, lua_tofloat(L, 2));
-	if (lua_isnumber(L, 3)) system->Core().Gain(team, CE::ENERGY, lua_tofloat(L, 3));
+	if (lua_isnumber(L, 2)) system->Gain(team, CE::MASS, lua_tofloat(L, 2));
+	if (lua_isnumber(L, 3)) system->Gain(team, CE::ENERGY, lua_tofloat(L, 3));
 	return 0;
 }
 
@@ -134,9 +134,18 @@ int UnitDestroyed(lua_State* L) {
 	return 0;
 }
 
-int SetBuildSpeed(lua_State* L) {
-	if (System* system = Writer(L)) system->Core().Units().SetRate(Unit(L, 1), luaL_checkfloat(L, 2));
+// the setters' change: the unit is the first argument
+template<class Fill> int Set(lua_State* L, CE::Op op, Fill&& fill) {
+	if (System* system = Writer(L)) {
+		CE::Input in = System::Change(op, Unit(L, 1));
+		fill(in);
+		system->Do(in);
+	}
 	return 0;
+}
+
+int SetBuildSpeed(lua_State* L) {
+	return Set(L, CE::Op::Rate, [L](CE::Input& in) { in.rate = luaL_checkfloat(L, 2); });
 }
 
 int SetBase(lua_State* L) {
@@ -145,29 +154,25 @@ int SetBase(lua_State* L) {
 }
 
 int SetExtra(lua_State* L) {
-	if (System* system = Writer(L)) system->Core().Units().SetExtra(Unit(L, 1), {luaL_optfloat(L, 2, 0), luaL_optfloat(L, 3, 0)});
-	return 0;
+	return Set(L, CE::Op::Extra, [L](CE::Input& in) { in.amount = {luaL_optfloat(L, 2, 0), luaL_optfloat(L, 3, 0)}; });
 }
 
 int SetAdjacency(lua_State* L) {
-	if (System* system = Writer(L))
-		system->Core().Units().SetAdjacency(Unit(L, 1), {luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)});
-	return 0;
+	return Set(L, CE::Op::Adjacency, [L](CE::Input& in) {
+		in.factors = {luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)};
+	});
 }
 
 int SetProductionOff(lua_State* L) {
-	if (System* system = Writer(L)) system->Core().Units().SetProductionOff(Unit(L, 1), lua_toboolean(L, 2));
-	return 0;
+	return Set(L, CE::Op::ProductionOff, [L](CE::Input& in) { in.on = lua_toboolean(L, 2); });
 }
 
 int SetWorkSuspended(lua_State* L) {
-	if (System* system = Writer(L)) system->Core().Units().SetWorkSuspended(Unit(L, 1), lua_toboolean(L, 2));
-	return 0;
+	return Set(L, CE::Op::WorkSuspended, [L](CE::Input& in) { in.on = lua_toboolean(L, 2); });
 }
 
 int AddUpkeep(lua_State* L) {
-	if (System* system = Writer(L)) system->Core().Units().AddUpkeep(Unit(L, 1), {luaL_optfloat(L, 2, 0), luaL_optfloat(L, 3, 0)});
-	return 0;
+	return Set(L, CE::Op::Upkeep, [L](CE::Input& in) { in.amount = {luaL_optfloat(L, 2, 0), luaL_optfloat(L, 3, 0)}; });
 }
 
 int Income(lua_State* L) {
