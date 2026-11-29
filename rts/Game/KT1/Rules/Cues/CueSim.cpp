@@ -190,7 +190,8 @@ void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
 	}
 	for (const int id : ids) {
 		const auto slot = state.units.SlotOf(id);
-		if (slot == Core::DenseIndex::NONE || !Cue::MoveDue(params, id, step) || state.mobile[slot] == 0) continue;
+		// a list the gadget gives is its own share of the units: only a walk by id is cut to this step's share here
+		if (slot == Core::DenseIndex::NONE || (order == nullptr && !Cue::MoveDue(params, id, step)) || state.mobile[slot] == 0) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr) continue;
 		// with the unit pass's move step, what it decided after the last move types (the events the gadget read); else the speed now
