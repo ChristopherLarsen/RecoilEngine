@@ -125,6 +125,7 @@ struct DressingState {
 	uint32_t created = 0, dropped = 0, wanted = 0;
 	uint32_t byType[static_cast<int>(DressingType::Count)] = {};
 	bool done = false;
+	bool missing = false;             // a kind has no texture: nothing was laid
 };
 
 struct DressingWorld {                // asked of the caller
@@ -139,6 +140,7 @@ struct DressingIn {
 	int32_t biome = 0;                // 1 meadow .. 5 ember, 6 lunar; 0: no dressing textures
 	float scale = 1.0f;               // the decal option
 	float alpha = 0.9f;
+	const std::vector<std::string>* known = nullptr;     // the engine's decal textures; nullptr: not asked
 };
 
 void SeedDressing(WichmannHill& rng, const DressingIn& in, const DressingWorld& world);

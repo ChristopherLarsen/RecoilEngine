@@ -38,6 +38,7 @@ constexpr const char* NAME = "FxDecals";
 constexpr int DRAW_ORDER = 6300;          // DESIGN: the system's run order is also its place among the draw systems
 constexpr size_t EVENTS_MAX = 1024;       // DESIGN: scorch events kept while no frame is drawn; later ones are dropped
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no samples this long into a game is reported once
+constexpr float CATCH_UP_S = 1.0f;        // DESIGN: steps older than this are not made up after a long frame (as UnitFx)
 constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember", "lunar"};   // PARITY: gfx_terrain_decals.lua BIOMES
 constexpr int SCORCH_BIOMES = 5;          // PARITY: gfx_scorch.lua BIOMES (lunar has none: it takes the first's)
 constexpr int SCARS_PER_BIOME = 4;        // DESIGN: ScorchConfig::texture_format
@@ -100,7 +101,7 @@ float System::Now(int32_t step) const { return static_cast<float>(step) * Core::
 float System::GroundOf(void*, float x, float z) { return CGround::GetHeightReal(x, z, false); }     // as DrawView::GroundHeight
 
 void System::NormalOf(void*, float x, float z, float (&normal)[3]) {
-	const float3& n = CGround::GetNormal(x, z, false);     // unsynced, as Spring.GetGroundNormal in draw code
+	const float3 n = CGround::GetSmoothNormal(x, z, false);     // unsynced, smoothed: Spring.GetGroundNormal's default
 	normal[0] = n.x;     // DESIGN: x, y, z
 	normal[1] = n.y;
 	normal[2] = n.z;
@@ -138,6 +139,8 @@ void System::PlaceTerrain() {
 	float scale = 1.0f;
 	if (!Engine::ConfigNumber(config.scorch.setting, scale)) Engine::ConfigNumber(config.scorch.setting_alias, scale);
 	in.scale = scale;
+	const std::vector<std::string> known = Engine::KnownTextures();
+	in.known = &known;
 	in.alpha = config.dressing.alpha;
 	Engine::MapNumber("decalAlpha", in.alpha);     // the map's own, under the dev option's
 	Engine::ModNumber("terlook_decalalpha", in.alpha);
@@ -147,6 +150,7 @@ void System::PlaceTerrain() {
 	DressingConfig laid = config.dressing;
 	if (laid.rates.empty()) laid.rates = Engine::GameRates(laid.rate_default);     // the config's rows, else the game's
 	PlaceDressing(dressing, laid, in, world, out);
+	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
 	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
 		biome.empty() ? BIOMES[0] : biome.c_str());
 }
@@ -199,6 +203,7 @@ void System::ReadOptions(float now) {
 	const bool on = Engine::DecalsOn();
 	if (on != decalsOn) {
 		decalsOn = on;
+		engine.Forget();     // the engine's handler starts its ids again: an old handle must not name a new decal
 		ForgetMarks(tracks);
 		fadeFar = -1.0f;
 	}
@@ -237,7 +242,11 @@ void System::Genesis(const DrawContext& ctx) {
 	}
 	const int32_t step = ctx.facts.Step();
 	if (step != lastStep) {
+		// every sim step since the last drawn frame, as the gadgets' GameFrame ran in each
+		const int32_t most = std::max(1, Core::Rate::Every(CATCH_UP_S));
+		const int32_t from = (lastStep < 0 || lastStep > step) ? step : std::max(lastStep + 1, step - most + 1);
 		lastStep = step;
+		scorch.span = step - from + 1;
 		const float now = Now(step);
 		ReadOptions(now);
 		const MarkWorld world = World();
@@ -246,10 +255,12 @@ void System::Genesis(const DrawContext& ctx) {
 		events.clear();
 		ExpireScorch(scorch, config.scorch, now, out);
 		FeedUnits(ctx);
-		if (Core::Rate::Every(config.tracks.state_every_s) > 0 && step % Core::Rate::Every(config.tracks.state_every_s) == 0)
-			SwitchEngineTracks(ctx);
+		const spring_time started = spring_gettime();
+		const int32_t every = Core::Rate::Every(config.tracks.state_every_s);
+		if (every > 0 && step / every != (from - 1) / every) SwitchEngineTracks(ctx);     // one of the steps was due
 		ExpireTracks(tracks, now, out);
-		if (tracks.scale > 0.0f && decalsOn) FeedTracks(ctx, step, now);
+		if (tracks.scale > 0.0f && decalsOn) FeedTracks(ctx, from, step);
+		tracks.stats.costMs += (spring_gettime() - started).toMilliSecsf();
 	}
 	engine.Run(out);
 }

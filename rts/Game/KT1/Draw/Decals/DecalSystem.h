@@ -87,6 +87,9 @@ public:
 	const DressingState& Dressing() const { return dressing; }
 	const std::string& Biome() const { return biome; }
 	int32_t Walkers(TrackKind kind) const;
+	int32_t Legs(int32_t defId) const {
+		return (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) ? unitDefs[defId].legs : 0;
+	}
 	float FadeFar() const { return fadeFar; }
 
 private:
@@ -104,7 +107,7 @@ private:
 
 	// DecalTracksFeed.cpp
 	void FeedUnits(const DrawContext& ctx);         // adds and removes the units the tracks follow
-	void FeedTracks(const DrawContext& ctx, int32_t step, float now);
+	void FeedTracks(const DrawContext& ctx, int32_t from, int32_t to);     // the sim steps this frame covers
 	void SwitchEngineTracks(const DrawContext& ctx);
 	void Tint(size_t from);                         // the biome's tint on the track marks from this request on
 	void DropUnits();

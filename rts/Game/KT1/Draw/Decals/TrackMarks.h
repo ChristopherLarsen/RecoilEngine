@@ -222,6 +222,10 @@ void RemoveUnit(TrackState& s, int32_t unit);
 // one step: walkers (their contacts are appended to `contacts`), hovers and rotors
 void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t step, float now,
 	std::vector<Contact>& contacts, DecalOutput& out);
+// the sim steps from..to of one drawn frame, each with its own share of new marks; the units are as they are now, so a
+// walker moves at its own step among them and contacts follow the distance walked
+void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t from, int32_t to,
+	std::vector<Contact>& contacts, DecalOutput& out);
 // treaders: which get the engine's tracks (not icons; below the all scale the nearest the view centre); `candidates`
 // are the units not drawn as icons with their squared distance to the centre
 struct TreadCandidate { int32_t unit = -1; float d2 = 0.0f; };

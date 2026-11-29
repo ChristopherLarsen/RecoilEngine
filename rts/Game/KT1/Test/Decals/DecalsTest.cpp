@@ -9,7 +9,10 @@
 #include "Game/KT1/Draw/Decals/Dressing.h"
 #include "Game/KT1/Draw/Decals/TrackMarks.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
 
 using namespace KT1::FxDecals;
@@ -116,8 +119,9 @@ KT1_CASE("DEC-EXPIRE", "marks fade over their last seconds, go at their life, an
 	ExpireScorch(rig.state, rig.config, 90.0f, rig.out);     // 10 of the 25 fade seconds left
 	KT1_CHECK(Count(rig.out, DecalOp::Alpha) >= 1);
 	KT1_CHECK(Near(rig.state.marks[0].alpha, 0.2f));
-	ExpireScorch(rig.state, rig.config, 90.5f, rig.out);     // not yet again
 	rig.out.requests.clear();
+	ExpireScorch(rig.state, rig.config, 90.5f, rig.out);     // not yet again
+	KT1_CHECK(rig.out.requests.empty());
 	ExpireScorch(rig.state, rig.config, 101.0f, rig.out);
 	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), 1);
 	rig.state.scale = 0.0f;
@@ -171,6 +175,17 @@ KT1_CASE("DEC-DRESS", "the same map lays the same decals, each where its kind's 
 		const DecalRequest& r = one.requests[i];
 		KT1_CHECK(r.x == two.requests[i].x && r.rotation == two.requests[i].rotation);
 		KT1_CHECK(Coast(nullptr, r.x, r.z) > 0.0f && r.halfX > 0.0f && r.cutoff >= 400.0f);
+		const int number = std::atoi(std::strchr(r.texture, '_') + 1);
+		const int kind = (number - c.first_texture - (in.biome - 1) * c.per_biome - 1) / 2;
+		KT1_CHECK(kind >= 0 && kind < static_cast<int>(DressingType::Count));
+		const DressingTypeRow& row = c.types[static_cast<size_t>(kind)];
+		float normal[3];
+		Up(nullptr, r.x, r.z, normal);
+		const float slope = 1.0f - normal[1];
+		if (static_cast<DressingType>(kind) != DressingType::Shore)     // a shore mark moves inland after its rule held
+			KT1_CHECK((row.slope_min <= 0.0f || slope > row.slope_min) && (row.slope_max >= 1.0f || slope < row.slope_max));
+		if (static_cast<DressingType>(kind) == DressingType::Erosion)     // down the slope of the ground's normal
+			KT1_CHECK(std::fabs(r.rotation - std::atan2(normal[0], normal[2])) <= c.erosion_turn + 0.001f);
 	}
 	for (int type = 0; type < static_cast<int>(DressingType::Count); ++type) KT1_CHECK(first.byType[type] > 0);
 	KT1_CHECK(one.requests[0].texture[0] == 'm');
@@ -326,4 +341,65 @@ KT1_CASE("DEC-RATES", "the game's drawing values give one rate row per size clas
 	KT1_CHECK_EQ(count(16384.0f), 419);       // 2048: a class without a rate takes the fallback, not a neighbour's
 	KT1_CHECK_EQ(count(8192.0f), 2304);       // 1024
 	KT1_CHECK(RateRows({}, {{1024, 1.0f}}, 100.0f).empty());
+}
+
+KT1_CASE("DEC-CAP-HOLES", "a mark that went early holds its place under the cap until the oldest passes it") {
+	ScorchRig rig;
+	rig.config.cap = 3;
+	for (int i = 0; i < 3; ++i) rig.Hit(2, 1000.0f + 100.0f * static_cast<float>(i), 1000.0f, i);
+	rig.state.marks[0].life = 1000.0f;
+	rig.state.marks[1].life = 10.0f;
+	rig.state.marks[2].life = 1000.0f;
+	rig.out.requests.clear();
+	ExpireScorch(rig.state, rig.config, 20.0f, rig.out);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), 1);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.marks.size()), 3);
+	rig.Hit(2, 1400.0f, 1000.0f, 30);     // over the cap: the oldest goes, though only two were alive
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.dropped), 1);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), 2);
+	rig.Hit(2, 1500.0f, 1000.0f, 31);     // the oldest place is the one gone early: passed, nothing dropped
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.dropped), 1);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.marks.size()), 3);
+	rig.out.requests.clear();
+	ClearScorch(rig.state, rig.out);
+	KT1_CHECK_EQ(Count(rig.out, DecalOp::Remove), 3);
+}
+
+KT1_RATE_CASE("DEC-CATCHUP", "a frame that covers several sim steps follows every walker and gives each step its share") {
+	TrackRig rig(testCase.StepsPerSecond(), Locomotion::Legs, 4);
+	rig.units[0].unit = 1;     // its step among the three is not the first
+	AddUnit(rig.state, rig.config, 1, 1, rig.def, 0.0f, 0.0f);
+	const int frames = 4 * testCase.StepsPerSecond() / 3;
+	for (int i = 0; i < frames; ++i) {
+		rig.units[0].z += 30.0f * 3.0f * Rate::StepSeconds();
+		StepTracksOver(rig.state, rig.config, rig.units, i * 3, i * 3 + 2, rig.contacts, rig.out);
+	}
+	KT1_CHECK_MSG(rig.contacts.size() >= 36 && rig.contacts.size() <= 41, "contacts " + std::to_string(rig.contacts.size()));
+	ScorchRig scorch;
+	scorch.state.span = 3;
+	for (int i = 0; i < 14; ++i) scorch.Hit(2, 600.0f + 100.0f * static_cast<float>(i), 2000.0f, 9);
+	KT1_CHECK_EQ(static_cast<int>(scorch.state.stats.created), 12);     // 4 a step, three steps
+}
+
+KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind with none turns the dressing off") {
+	DressingConfig c;
+	const DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};
+	DressingIn in;
+	in.biome = 1;
+	std::vector<std::string> known;
+	for (int kind = 0; kind < static_cast<int>(DressingType::Count); ++kind)
+		known.push_back("mainscar_" + std::to_string(c.first_texture + kind * 2 + 1));     // the first of each pair
+	in.known = &known;
+	DressingState one;
+	DecalOutput out;
+	PlaceDressing(one, c, in, world, out);
+	KT1_CHECK(one.created > 500 && !one.missing);
+	for (const DecalRequest& r : out.requests)
+		KT1_CHECK(std::find(known.begin(), known.end(), r.texture) != known.end());
+	known.pop_back();
+	DressingState none;
+	DecalOutput empty;
+	PlaceDressing(none, c, in, world, empty);
+	KT1_CHECK(none.missing && empty.requests.empty() && none.done);
 }

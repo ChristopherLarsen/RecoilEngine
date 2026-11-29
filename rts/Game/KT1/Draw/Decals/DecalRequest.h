@@ -127,6 +127,7 @@ struct ScorchMark {
 	uint32_t handle = 0;
 	float x = 0.0f, z = 0.0f, size = 0.0f, alpha = 0.0f, alpha0 = 0.0f, born = 0.0f, life = 0.0f;
 	int64_t cell = 0;
+	bool live = true;     // false: gone, but still holding its place under the cap until the oldest passes it
 };
 struct CellMark { int64_t cell = 0; uint32_t handle = 0; };
 
@@ -135,11 +136,12 @@ struct ScorchStats { uint32_t created = 0, merged = 0, dropped = 0, alive = 0; }
 struct ScorchState {
 	std::vector<ScorchTier> tiers;            // by weapon def id
 	std::vector<uint8_t> parityWeapon;        // by weapon def id: its mark comes as a Parity scorch
-	std::vector<ScorchMark> marks;            // in creation order
+	std::vector<ScorchMark> marks;            // in creation order, with the places of marks that went early
 	std::vector<CellMark> grid;               // sorted by cell
 	std::vector<std::string> textures;        // of the map's biome
 	KT1::FxDraw::Random random;
 	int32_t step = -1, made = 0;
+	int32_t span = 1;                         // sim steps this call covers: each has its own share of new marks
 	float scale = 1.0f, nextExpire = 0.0f;
 	ScorchStats stats;
 };
