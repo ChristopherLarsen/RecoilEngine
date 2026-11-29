@@ -5,8 +5,8 @@
 // Replaces:   LuaRules/Gadgets/cmb_hullturn.lua (it runs when this rule is off or in check mode)
 // Switch:     mod option kt1_hullturn = 0 (default) / 1 / check
 // Config:     gamedata/kt1/hullturn.lua (HullTurnConfig.h has the keys, defaults and labels)
-// Phases:     FrameStart  tracks finished and destroyed units; visits the due ones (turning, or (f + id) % check == 0)
-//             (the Lua's GameFrame at layer 10: no gadget before it writes headings, so FrameStart sees what it saw)
+// Phases:     FrameStart  tracks finished and destroyed units. The visit of the due ones (turning, or (f + id) % check == 0)
+//             runs from cmb_hullturn's GameFrame (layer 10: Spring.KT1.HullTurn.Step) once it calls CallsStep, else here
 // State:      per unit: turning, free (Core/HullTurn); in the sync checksum when on
 // Writes:     CSolidObject::ForcedSpin (as Spring.SetUnitDirection); CSupComGroundMoveType::SetHeadingFree (as
 //             Spring.MoveCtrl.SetGroundMoveTypeData "supcomHeadingFree"); both through c.Write, skipped in check
@@ -48,6 +48,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 namespace {
@@ -202,7 +203,7 @@ private:
 			Unit& r = units[id];
 			if (!HT::Due(r.s, c.frame, id, checkSteps)) continue;
 			CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr) continue;
+			if (u == nullptr || u->isDead) continue;   // Lua UnitDestroyed: Drop(u) at once (a lower layer may kill it this step)
 			const HT::DefSpec& s = specs[r.def];
 			HT::View v;
 			Read(u, s, v);
@@ -282,7 +283,7 @@ private:
 	// cmb_hullturn's Initialize: it calls Step from its GameFrame from now on
 	static int LCallsStep(lua_State* L) {
 		HullTurn* r = Self(L);
-		if (r != nullptr) r->luaSteps = true;
+		if (r != nullptr) r->luaSteps = luaL_optboolean(L, 1, true);   // false: the gadget's Shutdown
 		lua_pushboolean(L, r != nullptr);
 		return 1;
 	}
@@ -294,6 +295,7 @@ private:
 		const bool check = r->SwitchMode() == Mode::Check;
 		const SimContext c{gs->frameNum, Phase::FrameStart, Core::SimHost::IdRange::All(), none, check};
 		const Check::Running running(NAME, check);
+		const ScopedTimer timer(hashString(r->TimerName().c_str()));   // the visit's cost stays under KT1::HullTurn
 		r->Visit(c);
 		return 0;
 	}

@@ -19,7 +19,7 @@ namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
-	void SetLuaStepsGuns();
+	void SetLuaStepsGuns(bool on);
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";
 

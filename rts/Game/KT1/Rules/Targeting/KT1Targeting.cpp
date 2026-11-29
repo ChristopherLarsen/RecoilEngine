@@ -7,7 +7,8 @@
 // Replaces:   LuaRules/Gadgets/cmb_targeting.lua, LuaRules/Gadgets/unit_cmd_gun.lua (they run when off or in check)
 // Switch:     kt1_targeting = "" (the family decides) / 0 / 1 / check; family combat (kt1_fam_combat)
 // Config:     gamedata/kt1/targeting.lua (Core/Targeting/TargetingConfig.h)
-// Phases:     FrameStart  the command guns (unit_cmd_gun's GameFrame, layer 0)
+// Phases:     FrameStart  the command guns, until unit_cmd_gun calls CallsStepGuns; then from its GameFrame (layer 0,
+//                         after ord_orders: Spring.KT1.Targeting.StepGuns), where the Lua ran
 //             FrameEnd    unit and projectile events of the step. The engine step ran before this step's FrameStart, so
 //                         it sees them at its next run, as it saw the Lua's immediate calls.
 // Allow:      AllowCommand (CMB-018 R4 refusals; a fire-state order wakes the unit's guns), AllowWeaponTarget
@@ -49,6 +50,7 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/EventClient.h"
 #include "System/EventHandler.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::Targeting {
 
@@ -138,7 +140,7 @@ TargetingRule* Stepping(lua_State* L) {
 // unit_cmd_gun's Initialize: it calls StepGuns from its GameFrame from now on
 int LCallsStepGuns(lua_State* L) {
 	TargetingRule* r = Stepping(L);
-	if (r != nullptr) r->SetLuaStepsGuns();
+	if (r != nullptr) r->SetLuaStepsGuns(luaL_optboolean(L, 1, true));   // false: the gadget's Shutdown
 	lua_pushboolean(L, r != nullptr);
 	return 1;
 }
@@ -150,7 +152,7 @@ int LStepGuns(lua_State* L) {
 }
 } // namespace
 
-void TargetingRule::SetLuaStepsGuns() { luaStepsGuns = true; }
+void TargetingRule::SetLuaStepsGuns(bool on) { luaStepsGuns = on; }
 
 void TargetingRule::StepGuns() {
 	if (!luaStepsGuns) return;
@@ -158,6 +160,7 @@ void TargetingRule::StepGuns() {
 	const bool check = SwitchMode() == Mode::Check;
 	const SimContext c{gs->frameNum, Phase::FrameStart, Core::SimHost::IdRange::All(), none, check};
 	const Check::Running running(NAME, check);
+	const ScopedTimer timer(hashString(TimerName().c_str()));   // the guns' cost stays under KT1::Targeting
 	CommandGuns(c);
 }
 
