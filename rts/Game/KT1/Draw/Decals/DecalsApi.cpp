@@ -53,6 +53,7 @@ int LTrackStats(lua_State* L) {
 	lua_newtable(L);
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
 	LuaPushNamedBool(L, "fade", true);
+	LuaPushNamedBool(L, "allIcons", s->EveryUnitIsAnIcon());
 	return 1;
 }
 

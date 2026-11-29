@@ -96,7 +96,7 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 		w.frontZ = s->front.z;
 		w.groundY = ctx.view.GroundHeight(w.x, w.z);
 		// a unit carried in sight (on a transport's piece) is not hidden, but leaves nothing
-		w.showable = u.inLos && !u.icon && !u.hidden && (s->flags & Core::Fx::UnitFlag::Carried) == 0
+		w.showable = u.inLos && !icons.allIcons && !u.icon && !u.hidden && (s->flags & Core::Fx::UnitFlag::Carried) == 0
 			&& Engine::InView(w.x, w.y, w.z, config.tracks.view_margin);
 		w.takesTracks = Engine::TakesTracks(w.x, w.z);
 		w.def = &unitDefs[followed[id]];
@@ -132,7 +132,7 @@ void System::SwitchEngineTracks(const DrawContext& ctx) {
 	treaders.clear();
 	UnitView u;
 	for (const int32_t id : followedIds) {
-		if (KindOf(unitDefs[followed[id]]) != TrackKind::Treads || !ctx.view.Unit(id, u) || u.icon) continue;
+		if (icons.allIcons || KindOf(unitDefs[followed[id]]) != TrackKind::Treads || !ctx.view.Unit(id, u) || u.icon) continue;
 		const float dx = u.drawPos.x - cx, dz = u.drawPos.z - cz;
 		treaders.push_back({id, dx * dx + dz * dz});
 	}

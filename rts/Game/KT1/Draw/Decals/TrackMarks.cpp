@@ -338,6 +338,20 @@ void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerI
 	}
 }
 
+float MarkFadeFar(const TrackConfig& c, const IconView& view) {
+	return view.screenIcons ? view.fadeStart * c.icon_size_factor : view.iconDist * c.icon_dist_factor;
+}
+
+void MarkFadeRange(const TrackConfig& c, const IconView& view, float& nearDist, float& farDist) {
+	if (view.allIcons) {
+		nearDist = 0.0f;
+		farDist = 1.0f;     // DESIGN: every mark lies beyond one elmo from the camera
+		return;
+	}
+	farDist = MarkFadeFar(c, view);
+	nearDist = farDist * c.fade_from;
+}
+
 // engine tracks on only for the candidates, and below the all scale only for those nearest the view centre
 void SwitchTreads(TrackState& s, std::span<TreadCandidate> candidates, bool decalsOn) {
 	s.switchOn.clear();

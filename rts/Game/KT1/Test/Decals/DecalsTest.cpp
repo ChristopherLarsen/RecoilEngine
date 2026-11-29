@@ -423,6 +423,25 @@ KT1_RATE_CASE("DEC-JUMP", "a unit that jumped within one drawn frame leaves no m
 	KT1_CHECK_EQ(between, 0);
 }
 
+// GAME-DESIGN.md 2026-11-29 (owner, c76a351): a unit drawn as a strategic icon draws none of its ground marks
+KT1_CASE("DEC-ICON-VIEW", "with every unit an icon no mark shows; otherwise the marks fade out by where the icons take over") {
+	const TrackConfig config;
+	IconView view;
+	view.screenIcons = true;
+	view.fadeStart = 1040.0f;
+	float nearDist = -1.0f, farDist = -1.0f;
+	MarkFadeRange(config, view, nearDist, farDist);
+	KT1_CHECK_EQ(farDist, 1040.0f * config.icon_size_factor);
+	KT1_CHECK_EQ(nearDist, farDist * config.fade_from);
+	view.allIcons = true;
+	MarkFadeRange(config, view, nearDist, farDist);
+	KT1_CHECK_EQ(nearDist, 0.0f);
+	KT1_CHECK_EQ(farDist, 1.0f);                                           // every mark is beyond it
+	KT1_CHECK_EQ(MarkFadeFar(config, view), 1040.0f * config.icon_size_factor);   // the distance the stats report stays
+	view.screenIcons = false;
+	KT1_CHECK_EQ(MarkFadeFar(config, view), view.iconDist * config.icon_dist_factor);
+}
+
 KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind with none turns the dressing off") {
 	DressingConfig c;
 	const DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};

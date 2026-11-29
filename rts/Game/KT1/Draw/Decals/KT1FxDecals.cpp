@@ -90,6 +90,7 @@ void System::Kill() {
 	prepared = false;
 	lastStep = -1;
 	fadeFar = -1.0f;
+	sentFar = -1.0f;
 }
 
 System* System::Running() {
@@ -206,17 +207,28 @@ void System::ReadOptions(float now) {
 		decalsOn = on;
 		engine.Forget();     // the engine's handler starts its ids again: an old handle must not name a new decal
 		ForgetMarks(tracks);
-		fadeFar = -1.0f;
+		sentFar = -1.0f;
 	}
-	float asIcons = 0.0f, fade = 3000.0f, dist = 200.0f;   // KT1 lint: allow frame-literal PARITY: gfx_tracks.lua ApplyFade's defaults, elmos
+	icons = IconView{};
+	float asIcons = 0.0f;
 	Engine::ConfigNumber("UnitIconsAsUI", asIcons);
-	Engine::ConfigNumber("UnitIconFadeStart", fade);
-	Engine::ConfigNumber("UnitIconDist", dist);
-	const float farDist = asIcons != 0.0f ? fade * config.tracks.icon_size_factor : dist * config.tracks.icon_dist_factor;
-	if (farDist != fadeFar) {
-		fadeFar = farDist;
-		Engine::SetFade(farDist * config.tracks.fade_from, farDist);
-	}
+	Engine::ConfigNumber("UnitIconFadeStart", icons.fadeStart);
+	Engine::ConfigNumber("UnitIconDist", icons.iconDist);
+	icons.screenIcons = asIcons != 0.0f;
+	fadeFar = MarkFadeFar(config.tracks, icons);
+	ApplyFade();
+}
+
+// looked at every drawn frame, also while paused: the marks go in the frame the icons come
+void System::ApplyFade() {
+	if (fadeFar < 0.0f) return;     // the options have not been read yet
+	icons.allIcons = Engine::AllIconsTold();
+	float nearDist = 0.0f, farDist = 0.0f;
+	MarkFadeRange(config.tracks, icons, nearDist, farDist);
+	if (nearDist == sentNear && farDist == sentFar) return;
+	sentNear = nearDist;
+	sentFar = farDist;
+	Engine::SetFade(nearDist, farDist);
 }
 
 // as decal_cutoff.lua ZoomElmos: the camera's distance to the ground at the view's centre
@@ -234,6 +246,7 @@ void System::Genesis(const DrawContext& ctx) {
 		events.clear();
 		return;
 	}
+	ApplyFade();
 	// the zoom cut-offs follow the camera, also while the game is paused
 	const double ms = spring_gettime().toMilliSecsf();
 	float zoom = 0.0f;

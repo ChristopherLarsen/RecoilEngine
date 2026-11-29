@@ -232,6 +232,19 @@ void StepTracks(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> u
 // marks, as the gadget did in each GameFrame
 void StepTracksOver(TrackState& s, const TrackConfig& c, std::span<const WalkerIn> units, int32_t from, int32_t to,
 	std::vector<Contact>& contacts, DecalOutput& out);
+// Icons. The owner's decision (GAME-DESIGN.md 2026-11-29, c76a351): a unit drawn as a strategic icon draws none of its
+// ground marks. The game's own icons (their engine icon is empty, so a large unit never reads as an icon) are told by
+// their drawer: engine config KT1AllIcons (LuaUI/lib/icon_state.lua), 1 while every unit is drawn as an icon.
+struct IconView {
+	bool allIcons = false;                    // the icon drawer's answer
+	bool screenIcons = false;                 // engine config UnitIconsAsUI
+	float fadeStart = 3000.0f;                // PARITY: gfx_tracks.lua's default for engine config UnitIconFadeStart
+	float iconDist = 200.0f;                  // PARITY: and for UnitIconDist
+};
+float MarkFadeFar(const TrackConfig& c, const IconView& view);     // where the marks' fade ends, elmos
+// the marks' fade as Spring.SetGroundDecalDistanceFade takes it; with every unit an icon, no mark laid before shows either
+void MarkFadeRange(const TrackConfig& c, const IconView& view, float& nearDist, float& farDist);
+
 // treaders: which get the engine's tracks (not icons; below the all scale the nearest the view centre); `candidates`
 // are the units not drawn as icons with their squared distance to the centre
 struct TreadCandidate { int32_t unit = -1; float d2 = 0.0f; };
