@@ -82,10 +82,15 @@ const char* TimerName(const std::string& system) {
 	return s.timers.back().c_str();
 }
 
-void RefreshFacts() {
+// `visible`: walk the units in view too (a whole-army walk, so only for a reader)
+void RefreshFacts(bool visible) {
 	HostState& s = State();
 	s.view.BeginFrame(globalRendering->drawFrame);
-	s.facts.Refresh(globalRendering->drawFrame, s.view);
+	s.facts.Refresh(globalRendering->drawFrame, s.view, visible);
+}
+
+bool VisibleWanted() {
+	return State().systems.AnyEnabledWhere([](const PhaseList<DrawSystem>::Entry& e) { return e.system->ReadsVisibleUnits(); });
 }
 
 // the switches take effect between frames: a system is in a whole frame or not at all
@@ -137,7 +142,7 @@ void RunPhase(DrawPhase phase) {
 	if (phase == DrawPhase::Update) DrawFeed::Deliver();     // the same for the unit and feature events
 	if (phase == DrawPhase::PreDraw) SyncSwitches();
 	// Genesis is where the frame's camera and positions are settled: the facts are made there for every later phase
-	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) RefreshFacts();
+	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) RefreshFacts(VisibleWanted());
 	if (!s.systems.Wants(phase)) return;
 	DrawContext ctx{phase, s.view, s.facts};
 	if (phase == DrawPhase::MiniMap) {
@@ -193,7 +198,7 @@ void DrawPhases::Kill() {
 
 const FrameFacts& DrawPhases::Facts() {
 	// with an active system, DrawGenesis fills them (an earlier fill in the frame would hold the old camera)
-	if (State().client == nullptr || !State().systems.AnyEnabled()) RefreshFacts();
+	if (State().client == nullptr || !State().systems.AnyEnabled()) RefreshFacts(true);   // the caller may read all
 	return State().facts;
 }
 

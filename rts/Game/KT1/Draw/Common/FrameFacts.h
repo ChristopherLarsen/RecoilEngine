@@ -5,6 +5,9 @@
 //
 // The draw host fills it at DrawGenesis, after the camera and the drawn unit positions of the frame are set. Systems in
 // the Update phase therefore read the previous frame's facts.
+//
+// The units in view cost a walk over every unit, so the fill makes them only while an enabled system declares that it
+// reads them (DrawSystem::ReadsVisibleUnits). A read in a frame without them gets none, and the log says so once.
 
 #ifndef KT1_DRAW_FRAMEFACTS_H
 #define KT1_DRAW_FRAMEFACTS_H
@@ -45,13 +48,14 @@ public:
 	const std::vector<int>& Selected() const { return selection.Ids(); }        // ascending
 	bool IsSelected(int id) const { return selection.Contains(id); }
 	uint32_t SelectionChanges() const { return selection.Changes(); }
-	const std::vector<int>& VisibleUnits() const { return visible; }            // in the view and seen, ascending
-	bool IsVisible(int id) const { return visibleBits.Test(id); }
+	const std::vector<int>& VisibleUnits() const { NeedWalked(); return visible; }   // in the view and seen, ascending
+	bool IsVisible(int id) const { NeedWalked(); return visibleBits.Test(id); }
 	uint32_t Frame() const { return frame; }                 // the drawn frame these are of
 	bool Valid() const { return valid; }
 
-	// host: fills everything for drawn frame `drawFrame`; a second call for the same frame does nothing
-	void Refresh(uint32_t drawFrame, const DrawView& view);
+	// host: fills everything for drawn frame `drawFrame`; a second call for the same frame does nothing.
+	// walkVisible false: the units in view are left out (empty)
+	void Refresh(uint32_t drawFrame, const DrawView& view, bool walkVisible);
 	void Reset();
 	// tests: read the pointer at this view pixel instead of the mouse; ClearPointer returns to the mouse
 	void SetPointer(int x, int y) { forced = true; forcedX = x; forcedY = y; }
@@ -62,6 +66,7 @@ private:
 	void ReadZoom();
 	void ReadPointer(const DrawView& view);
 	void ReadVisible(const DrawView& view);
+	void NeedWalked() const;
 
 	CameraFacts camFacts;   // not "camera": Game/Camera.h defines camera as a macro
 	PointerFacts pointer;
@@ -74,6 +79,8 @@ private:
 	float stepFraction = 0.0f;
 	uint32_t frame = 0;
 	bool valid = false;
+	bool walked = false;           // this fill made the units in view
+	mutable bool told = false;     // the log has named a read without them
 	bool forced = false;
 	int forcedX = 0, forcedY = 0;
 };

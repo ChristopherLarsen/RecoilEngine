@@ -56,6 +56,7 @@ public:
 	unsigned Phases() const override;
 	int Order() const override;
 	bool Active() const override { return Enabled(); }
+	bool ReadsVisibleUnits() const override { return true; }
 	void Resumed() override;
 	void Draw(const DrawContext& ctx) override;
 	void Kill() override;

@@ -165,6 +165,7 @@ public:
 	// DrawSystem
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::Screen); }
+	bool ReadsVisibleUnits() const override { return true; }
 	int Order() const override { return 0; }
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { batch.Instances().MarkAll(); }
