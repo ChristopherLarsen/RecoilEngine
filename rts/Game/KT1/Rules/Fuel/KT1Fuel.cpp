@@ -15,7 +15,12 @@
 // Timer:      KT1::Fuel
 // Lua:        Spring.KT1.Fuel.Events() -> { kind, unitID, value, ... } since the last pull (synced only):
 //               1 empty (value 0), 2 fuel again after empty (value: fuel), 3 low (value: fuel; docked ones too),
-//               4 gauge (value: fuel; sent when it moved by gauge_step of the capacity, or crossed empty or full)
+//               4 gauge (value: fuel; sent when it moved by gauge_step of the capacity, or crossed empty or full),
+//               5 gone (value 0): the engine deleted the aircraft; the gadget drops what it keeps for it
+//             Spring.KT1.Fuel.Created(unitID)   synced, from UnitCreated: a fresh aircraft (full), also on a reused id
+//             Spring.KT1.Fuel.Destroyed(unitID) synced, from UnitDestroyed: its gauge, empty and dock state and its last
+//                                          step are dropped, the fuel stays: the dead aircraft is stepped (by low_every
+//                                          frames) while the engine keeps it, as the Lua did
 //             Spring.KT1.Fuel.Get(unitID) -> fuel (seconds) or nil
 //             Spring.KT1.Fuel.Set(unitID, fuel)          synced only: tests and the save check
 //             Spring.KT1.Fuel.Dock(unitID, mult or nil)  synced only: docked at a pad or stored in a carrier: refuels at
@@ -184,6 +189,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Set", LSet);
 		LuaPushRawNamedCFunc(L, "Dock", LDock);
 		LuaPushRawNamedCFunc(L, "SetLowDefault", LSetLowDefault);
+		LuaPushRawNamedCFunc(L, "Created", LCreated);
+		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
 		LuaPushRawNamedCFunc(L, "Drive", LDrive);
 		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
@@ -221,7 +228,7 @@ private:
 		ord.push_back(id);
 	}
 	// the aircraft of this state is gone: found at its first due step after the engine deleted it, as the Lua found it
-	void Forget(int id) { owner[id] = nullptr; tracked[id] = 0; at[id] = -1; }
+	void Forget(int id) { owner[id] = nullptr; tracked[id] = 0; at[id] = -1; Push(5, id, 0.0f); }   // DESIGN: event code of this rule's Lua pull protocol
 	// A unit that uses fuel is tracked from the first time anyone asks for it (a gadget may set the fuel of an aircraft in the frame
 	// it is created, before the rule's next frame sees it): starts full, as the gadget's UnitCreated did.
 	bool Tracked(int id) {
@@ -269,6 +276,26 @@ private:
 	static int LSetLowDefault(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		if (r != nullptr) r->lowDefault = luaL_checkfloat(L, 1);
+		return 0;
+	}
+	static int LCreated(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		const int id = luaL_checkint(L, 1);
+		const CUnit* u = (r != nullptr && id >= 0 && !r->cap.empty()) ? unitHandler.GetUnit(id) : nullptr;
+		if (u == nullptr) return 0;
+		const int d = u->unitDef->id;
+		if (d < 0 || d >= (int)r->cap.size() || !(r->cap[d] > 0.0f)) return 0;
+		r->Grow();
+		// not twice for a unit already begun this frame (a gadget below read its fuel first); an older state under this id and
+		// address belongs to a unit that is gone
+		if (!(r->owner[id] == u && r->at[id] == gs->frameNum)) r->Begin(id, u, r->cap[d]);
+		return 0;
+	}
+	static int LDestroyed(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		const int id = luaL_checkint(L, 1);
+		if (r == nullptr || id < 0 || id >= (int)r->tracked.size() || !r->tracked[id]) return 0;
+		r->at[id] = -1; r->sent[id] = -1.0f; r->mult[id] = -1.0f; r->empty[id] = 0;
 		return 0;
 	}
 	static int LDrive(lua_State* L) {

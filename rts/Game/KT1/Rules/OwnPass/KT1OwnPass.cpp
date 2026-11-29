@@ -15,6 +15,7 @@
 // Lua:        Spring.KT1.OwnPass.Events()      -> { light, heavy, ... }   pairs opened since the last pull, then cleared (synced only)
 //             Spring.KT1.OwnPass.Closed(light) the Lua released the light unit: the rule may open it again (synced only)
 //             Spring.KT1.OwnPass.Config()      -> { slice, ahead, search_margin, idle_speed }
+//             Spring.KT1.OwnPass.Destroyed(unitID) synced, from UnitDestroyed: the unit's state is dropped (a reused id starts fresh)
 //             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
 //                                          returns): it runs before every gadget, so it saw the Lua's state one step late
 //             Spring.KT1.OwnPass.Run()     synced: this step's pass, at the Lua original's place; once a step
@@ -125,7 +126,8 @@ public:
 		// pass 1: moving flags, heaviest mover per team, largest mover size
 		for (unsigned int id = 0; id < maxU; ++id) {
 			CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr) { owner[id] = nullptr; continue; }
+			// a dead unit the engine still keeps (its death script runs) is out of the pass, as the Lua dropped it at UnitDestroyed
+			if (u == nullptr || u->isDead) { owner[id] = nullptr; continue; }
 			if (owner[id] != u) { owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1; }
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
@@ -179,6 +181,7 @@ public:
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Events", LEvents);
 		LuaPushRawNamedCFunc(L, "Closed", LClosed);
+		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
 		LuaPushRawNamedCFunc(L, "Drive", LDrive);
 		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
@@ -202,6 +205,13 @@ private:
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
 		const int id = luaL_checkint(L, 1);
 		if (id >= 0 && id < (int)r->isOpen.size()) r->isOpen[id] = 0;
+		return 0;
+	}
+	static int LDestroyed(lua_State* L) {
+		OwnPass* r = Self();
+		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
+		const int id = luaL_checkint(L, 1);
+		if (id >= 0 && id < (int)r->owner.size()) { r->owner[id] = nullptr; r->isOpen[id] = 0; r->movingAt[id] = -1; r->moveRead[id] = 0; }
 		return 0;
 	}
 	static int LDrive(lua_State* L) {
