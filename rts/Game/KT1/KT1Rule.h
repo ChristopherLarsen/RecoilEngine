@@ -29,6 +29,7 @@
 #define KT1_RULE_H
 
 #include <string>
+#include <vector>
 #include <string_view>
 
 #include "Core/Registry/Persist.h"
@@ -86,6 +87,12 @@ namespace KT1 {
 		virtual void GameFrame(int frame) {}
 		virtual void DrawWorld() {}
 		virtual void PushLua(lua_State* L) {}
+		// LUA-FREE H07: the passes this rule runs at a Lua gadget layer (Core/Registry/LuaLayers.h), listed once the game is
+		// set up: a name that sorts it among that layer's gadgets and the layer. The game gives each a gadget of its own
+		// (code/LuaRules/kt1_passes.lua), which calls RunPass with the name every frame, in that gadget's place.
+		struct LuaPass { std::string name; float layer = 0; };
+		virtual void LuaPasses(std::vector<LuaPass>& out) const {}
+		virtual void RunPass(const std::string& name, int frame) {}
 
 	private:
 		friend class Registry;

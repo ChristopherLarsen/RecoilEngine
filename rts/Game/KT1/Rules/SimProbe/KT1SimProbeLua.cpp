@@ -95,6 +95,21 @@ int LCounts(lua_State* L) {
 	return 1;
 }
 
+// LUA-FREE H07: LayerSet(v) by the layer -5 gadget; LayerGet() -> out, frame of the pass's last run, by the layer 5 gadget
+int LLayerSet(lua_State* L) {
+	SimProbeRule* p = Self(L);
+	if (p == nullptr) return 0;
+	p->layerIn = luaL_checkint(L, 1);
+	return 0;
+}
+int LLayerGet(lua_State* L) {
+	const SimProbeRule* p = Self(L);
+	if (p == nullptr) return 0;
+	lua_pushnumber(L, p->layerOut);
+	lua_pushnumber(L, p->layerFrame);
+	return 2;
+}
+
 int LDenyCommand(lua_State* L) {
 	const SimProbeRule* p = Self(L);
 	if (p == nullptr) return 0;
@@ -110,6 +125,8 @@ void SimProbeRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "State", LState);
 	LuaPushRawNamedCFunc(L, "Counts", LCounts);
 	LuaPushRawNamedCFunc(L, "DenyCommand", LDenyCommand);
+	LuaPushRawNamedCFunc(L, "LayerSet", LLayerSet);
+	LuaPushRawNamedCFunc(L, "LayerGet", LLayerGet);
 }
 
 } // namespace SimProbe
