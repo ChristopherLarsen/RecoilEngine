@@ -5,6 +5,7 @@
 #include "Game/KT1/Audio/Cues/CueBridge.h"   // KT1 lint: allow sim-draw-include cue API
 
 #include <string_view>
+#include <vector>
 
 #include "CueSim.h"
 #include "Game/KT1/Host/Check.h"
@@ -46,10 +47,25 @@ int LAlert(lua_State* L) {
 	return 0;
 }
 
-// Moves() -> nothing, synced: the step's movement cues take their place under the limit now (CueSim::FlushMoves)
+// Moves([order]) -> nothing, synced: the step's movement cues take their place under the limit now (CueSim::FlushMoves).
+// order: the unit ids as the gadget walked them, given without the unit pass's move step
 int LMoves(lua_State* L) {
 	Cues::CueSim* sim = Cues::ActiveSim();
-	if (Synced(L) && sim != nullptr) sim->FlushMoves();
+	if (!Synced(L) || sim == nullptr) return 0;
+	if (!lua_istable(L, 1)) {
+		sim->FlushMoves();
+		return 0;
+	}
+	static std::vector<int> order;   // scratch, reused each step
+	order.clear();
+	for (int i = 1; ; ++i) {
+		lua_rawgeti(L, 1, i);
+		const bool end = !lua_isnumber(L, -1);
+		if (!end) order.push_back(lua_toint(L, -1));
+		lua_pop(L, 1);
+		if (end) break;
+	}
+	sim->FlushMoves(&order);
 	return 0;
 }
 

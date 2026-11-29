@@ -181,11 +181,16 @@ void CueSim::Forget(int unit) {
 	if (state.RemoveUnit(unit)) Loop(unit, false);
 }
 
-void CueSim::Moves(int step) {   // KT1 hot
-	const auto live = state.units.AscendingIds();
-	ids.assign(live.begin(), live.end());
+void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
+	if (order != nullptr) {
+		ids.assign(order->begin(), order->end());
+	} else {
+		const auto live = state.units.AscendingIds();
+		ids.assign(live.begin(), live.end());
+	}
 	for (const int id : ids) {
-		if (!Cue::MoveDue(params, id, step) || state.mobile[state.units.SlotOf(id)] == 0) continue;
+		const auto slot = state.units.SlotOf(id);
+		if (slot == Core::DenseIndex::NONE || !Cue::MoveDue(params, id, step) || state.mobile[slot] == 0) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr) continue;
 		// with the unit pass's move step, what it decided after the last move types (the events the gadget read); else the speed now
@@ -195,8 +200,8 @@ void CueSim::Moves(int step) {   // KT1 hot
 	}
 }
 
-void CueSim::FlushMoves() {   // KT1 hot
-	if (movesDue) Moves(state.step);   // read here, where the gadget read speed and place
+void CueSim::FlushMoves(const std::vector<int>* order) {   // KT1 hot
+	if (movesDue) Moves(state.step, order);   // read here, where the gadget read speed and place
 	movesDue = false;
 	for (const Move& m : moves) {
 		const CUnit* u = unitHandler.GetUnit(m.subject.unit);

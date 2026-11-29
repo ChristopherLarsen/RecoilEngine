@@ -40,8 +40,9 @@ public:
 	void Step(const SimContext& c);        // FrameStart: the step's number; movement and build loops are due
 	// raises the step's movement cues under the limit, then looks at the build loops when they are due. The gadget calls it
 	// (Spring.KT1.Cues.Moves), on and in check mode, where it did both itself: after its ability cues of the step and before
-	// the cues of unit scripts. AfterUnits calls it when nothing else did.
-	void FlushMoves();
+	// the cues of unit scripts. AfterUnits calls it when nothing else did. Without the unit pass's move step the gadget
+	// gives the order it walked its units in (`order`), so a step at the limit keeps the ones it kept; nullptr: by id
+	void FlushMoves(const std::vector<int>* order = nullptr);
 	// FrameEnd, after the gadgets' GameFramePost where snd_events reset its count: the next step's budget
 	void EndStep();
 	// shots, impacts and destroyed units, heard from the engine's call-ins directly after LuaRules, where the gadget
@@ -72,7 +73,7 @@ private:
 		bool moving = false;
 	};
 
-	void Moves(int step);
+	void Moves(int step, const std::vector<int>* order);
 	void Loops();
 
 	Core::Cues::CueConfig config;
