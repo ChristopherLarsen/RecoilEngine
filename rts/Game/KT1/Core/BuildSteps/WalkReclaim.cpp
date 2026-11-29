@@ -131,13 +131,14 @@ bool Walk::NextUnitReclaim(int32_t now, World& world, Pending& out) {
 	return false;
 }
 
-// PLACEHOLDER (ECON-questions Q1): only while the builder's current order is a reclaim; a one-target order of the player
-// may take a finished unit, an area reclaim only an unfinished one
+// Only while the builder's current order is a reclaim. PROVISIONAL (ECON-questions Q1: the process is open): the
+// player's one-target order takes its unit; another reclaim step, such as a guard's assist, an unfinished one.
+// REQ ECO-019 v2 R3: a step made for an area reclaim takes no unit
 bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world) {
 	const CommandFacts c = world.Order(builder);
 	if (!c.any || !c.reclaim) return false;
 	const bool direct = c.params == 1 && c.first == static_cast<float>(target) && !c.internal;
-	return direct || (facts.exists && !facts.dead && facts.beingBuilt);
+	return direct || (facts.exists && !facts.dead && facts.beingBuilt && !c.area);
 }
 
 bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& world, Pending& out) {
