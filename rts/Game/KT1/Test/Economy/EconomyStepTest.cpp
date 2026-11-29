@@ -1,0 +1,164 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy core cases (S17): a whole settle through the ledger: income, upkeep, grants, refunds, fields, a unit lost
+// during the settle. Rate cases run the same seconds at both sim rates.
+
+#include <cmath>
+#include <map>
+#include <set>
+
+#include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+
+using namespace KT1::Core::Economy;
+
+bool Near(float a, float b, float slack = 0.002f) { return std::fabs(a - b) <= slack; }
+
+struct Game: World {
+	std::map<UnitId, int> team;
+	std::set<UnitId> off;
+	Amounts stored[2] = {{100, 100}, {0, 0}};
+	Amounts storage[2] = {{1000, 1000}, {1000, 1000}};
+	bool Active(UnitId u) const override { return off.count(u) == 0; }
+	int32_t Team(UnitId u) const override {
+		const auto it = team.find(u);
+		return it == team.end() ? -1 : it->second;
+	}
+	bool Free(int32_t) const override { return false; }
+	Amounts Stored(int32_t t) const override { return stored[t]; }
+	Amounts Storage(int32_t t) const override { return storage[t]; }
+	bool Passes(int32_t) const override { return false; }
+	bool Takes(int32_t, int32_t) const override { return false; }
+};
+
+StepValues At(int stepsPerSecond) {
+	StepValues v;
+	v.stepsPerSecond = static_cast<float>(stepsPerSecond);
+	v.stepsPerSettle = stepsPerSecond / 10;
+	v.settlesPerSecond = v.stepsPerSecond / static_cast<float>(v.stepsPerSettle);
+	return v;
+}
+
+// one settle, every grant accepted; the store is carried into the game
+void Settle(EconomyStep& e, Game& game, Step now) {
+	e.Open(now, game);
+	Grant g;
+	while (e.Next(g)) e.Done(true);
+	e.Close(now, game);
+	for (int t = 0; t < e.Teams(); ++t)
+		if (e.ArmyOf(t).active) game.stored[t] = e.Store(t);
+}
+
+DefEconomy Generator() {
+	DefEconomy d;
+	d.production = {1, 20};
+	return d;
+}
+
+DefEconomy Radar() {
+	DefEconomy d;
+	d.upkeep = {0, 40};
+	d.radar = 1000;
+	return d;
+}
+
+} // namespace
+
+KT1_RATE_CASE("ECOS-STEP-INCOME", "a second of settles books a second of production at either sim rate") {
+	const int sps = testCase.StepsPerSecond();
+	EconomyStep e;
+	e.Init(100, 2, At(sps));
+	Game game;
+	game.team[7] = 0;
+	e.Units().Finished(7, Generator());
+	for (int step = 0; step < sps; step += sps / 10) Settle(e, game, step);
+	KT1_CHECK(Near(game.stored[0].m, 101));
+	KT1_CHECK(Near(game.stored[0].e, 120));
+	KT1_CHECK_EQ(e.Units().BookedSettles(7), 10);
+	KT1_CHECK_EQ(e.Income(0, ENERGY, game), 20.0f);
+}
+
+KT1_CASE("ECOS-STEP-GRANT", "grants come one at a time in the order asked; a failed one is not charged; later asks wait") {
+	EconomyStep e;
+	e.Init(100, 2, At(30));
+	Game game;
+	e.Request({0, {10, 0}, NO_UNIT, 1, 101});
+	e.Request({0, {5, 0}, NO_UNIT, 2, 102});
+	e.Gain(0, MASS, 3);
+	e.Open(0, game);
+	Grant g;
+	KT1_CHECK(e.Next(g));
+	KT1_CHECK(g.tag == 101 && g.share == 1);
+	KT1_CHECK(!e.Next(g));                       // not until the first is done
+	e.Request({0, {1, 0}, NO_UNIT, 3, 103});     // asked from inside a grant
+	e.Done(false);
+	KT1_CHECK(e.Next(g));
+	KT1_CHECK_EQ(g.tag, uint32_t(102));
+	e.Done(true);
+	KT1_CHECK(!e.Next(g));
+	e.Close(0, game);
+	KT1_CHECK_EQ(e.Store(0).m, 98.0f);           // 100 + 3 - 5
+	KT1_CHECK_EQ(e.RequestedDrawn(0).m, 15.0f);  // counted when granted, as mch_alliance counts
+	e.Open(3, game);
+	KT1_CHECK(e.Next(g));
+	KT1_CHECK_EQ(g.tag, uint32_t(103));
+}
+
+KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and a unit lost mid-settle is not charged") {
+	const int sps = testCase.StepsPerSecond();
+	EconomyStep e;
+	e.Init(100, 2, At(sps));
+	Game game;
+	game.team[3] = 0;
+	game.team[4] = 0;
+	game.stored[0] = {0, 4};
+	e.Units().Finished(3, Radar());
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(e.FieldWrites().size(), size_t(1));
+	KT1_CHECK_EQ(e.FieldWrites()[0].range, 1000.0f);
+	KT1_CHECK(Near(game.stored[0].e, 0));
+	Settle(e, game, sps / 10);                   // nothing left
+	KT1_CHECK(!e.Units().UpkeepOn(3));
+	KT1_CHECK(e.FieldWrites().size() == 1 && e.FieldWrites()[0].range < 1000);
+	KT1_CHECK(e.PowerFraction(0) < 1);
+	game.stored[0] = {0, 100};
+	e.Units().Finished(4, Radar());
+	e.Request({0, {0, 1}, NO_UNIT, 1, 1});
+	e.Open(2 * (sps / 10), game);
+	Grant g;
+	KT1_CHECK(e.Next(g));
+	e.Destroyed(4);                              // dies inside a grant
+	e.Done(true);
+	e.Close(2 * (sps / 10), game);
+	KT1_CHECK(Near(e.Store(0).e, 100 - 1 - 8));   // at full supply the army's standing sum is drawn whole, as the Lua
+}
+
+KT1_CASE("ECOS-STEP-SWITCH", "a unit switched off pays nothing and produces nothing") {
+	EconomyStep e;
+	e.Init(100, 2, At(30));
+	Game game;
+	game.team[5] = 0;
+	DefEconomy mex = Generator();
+	mex.upkeep = {0, 10};
+	e.Units().Finished(5, mex);
+	game.off.insert(5);
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(e.ArmyOf(0).active, false);
+	KT1_CHECK(!e.Units().UpkeepOn(5));
+	game.off.clear();
+	Settle(e, game, 3);
+	KT1_CHECK(e.Units().UpkeepOn(5));
+	KT1_CHECK(Near(game.stored[0].e, 100 - 1));   // income is booked on the switch of the settle before
+	Settle(e, game, 6);
+	KT1_CHECK(Near(game.stored[0].e, 100 - 1 + 2 - 1));
+}
+
+KT1_CASE("ECOS-HANDLE", "request handles count up from 1 and repeat before a float would lose one") {
+	KT1_CHECK_EQ(NextHandle(0), uint32_t(1));
+	KT1_CHECK_EQ(NextHandle(1), uint32_t(2));
+	KT1_CHECK_EQ(NextHandle(HANDLES - 1), HANDLES);
+	KT1_CHECK_EQ(NextHandle(HANDLES), uint32_t(1));
+	KT1_CHECK_EQ(static_cast<uint32_t>(static_cast<float>(HANDLES)), HANDLES);
+	KT1_CHECK_EQ(static_cast<uint32_t>(static_cast<float>(HANDLES - 1)), HANDLES - 1);
+}

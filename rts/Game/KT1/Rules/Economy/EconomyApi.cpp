@@ -1,0 +1,145 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Economy: EconomyApi.h.
+
+#include "EconomyApi.h"
+
+#include "EconomySystem.h"
+#include "Game/KT1/Host/Check.h"
+#include "Sim/Misc/TeamHandler.h"
+
+namespace KT1::Economy {
+
+namespace {
+
+namespace CE = Core::Economy;
+
+// a write of a caller that may write, on a live system
+System* Writer() {
+	System* system = Live();
+	return (system != nullptr && Check::MayWrite()) ? system : nullptr;
+}
+
+// a setter's change about `unit`, applied by a caller that may write
+template<class Fill> void Set(CE::Op op, int unit, Fill&& fill) {
+	if (System* system = Writer()) {
+		CE::Input in = System::Change(op, unit);
+		fill(in);
+		system->Do(in);
+	}
+}
+
+} // namespace
+
+bool Active() { return Live() != nullptr; }
+
+ConsumerId AddConsumer(const char*, void* self, GrantFn grant) {
+	System* system = Running();
+	return system != nullptr ? system->AddConsumer(self, grant) : LUA_CONSUMER;
+}
+
+void Request(const SimContext&, int team, CE::Amounts amount, ConsumerId consumer, int unit, uint32_t tag) {
+	System* system = Writer();
+	if (system != nullptr && consumer != LUA_CONSUMER) system->Request(team, amount, consumer, unit, tag);
+}
+
+void Gain(const SimContext&, int team, CE::Amounts amount) {
+	System* system = Writer();
+	if (system == nullptr) return;
+	system->Gain(team, CE::MASS, amount.m);
+	system->Gain(team, CE::ENERGY, amount.e);
+}
+
+CE::Amounts Stored(const SimContext&, int team) {
+	System* system = Live();
+	return (system != nullptr && teamHandler.IsValidTeam(team)) ? system->World().Stored(team) : CE::Amounts{};
+}
+
+float Income(const SimContext&, int team, CE::Resource resource) {
+	System* system = Live();
+	return system != nullptr ? system->Core().Income(team, resource, system->World()) : 0.0f;
+}
+
+CE::Amounts RequestedDrawn(const SimContext&, int team) {
+	System* system = Live();
+	return system != nullptr ? system->Core().RequestedDrawn(team) : CE::Amounts{};
+}
+
+CE::Amounts OverflowGiven(const SimContext&, int team) {
+	System* system = Live();
+	return system != nullptr ? system->Core().OverflowGiven(team) : CE::Amounts{};
+}
+
+float PowerFraction(const SimContext&, int team) {
+	System* system = Live();
+	return system != nullptr ? system->Core().PowerFraction(team) : 1.0f;
+}
+
+void SetBuildSpeed(const SimContext&, int unit, float speed) {
+	Set(CE::Op::Rate, unit, [&](CE::Input& in) { in.rate = speed; });
+}
+
+float Rate(const SimContext&, int unit) {
+	System* system = Live();
+	float rate = 0;
+	if (system != nullptr) system->Core().Units().Rate(unit, rate);
+	return rate;
+}
+
+void SetBase(const SimContext&, int team, CE::Amounts storage) {
+	if (System* system = Writer()) system->SetBase(team, storage);
+}
+
+void SetExtra(const SimContext&, int unit, CE::Amounts perSecond) {
+	Set(CE::Op::Extra, unit, [&](CE::Input& in) { in.amount = perSecond; });
+}
+
+void SetAdjacency(const SimContext&, int unit, float energy, float mass, float upkeep) {
+	Set(CE::Op::Adjacency, unit, [&](CE::Input& in) { in.factors = {energy, mass, upkeep}; });
+}
+
+void Adjacency(const SimContext&, int unit, float& energy, float& mass, float& upkeep) {
+	System* system = Live();
+	const CE::Factors f = system != nullptr ? system->Core().Units().Adjacency(unit) : CE::Factors{};
+	energy = f.energy;
+	mass = f.mass;
+	upkeep = f.upkeep;
+}
+
+void SetProductionOff(const SimContext&, int unit, bool off) {
+	Set(CE::Op::ProductionOff, unit, [&](CE::Input& in) { in.on = off; });
+}
+
+void SetWorkSuspended(const SimContext&, int unit, bool suspended) {
+	Set(CE::Op::WorkSuspended, unit, [&](CE::Input& in) { in.on = suspended; });
+}
+
+void AddUpkeep(const SimContext&, int unit, CE::Amounts perSecond) {
+	Set(CE::Op::Upkeep, unit, [&](CE::Input& in) { in.amount = perSecond; });
+}
+
+bool UpkeepOn(const SimContext&, int unit) {
+	System* system = Live();
+	return system != nullptr && system->Core().Units().UpkeepOn(unit);
+}
+
+bool UpkeepShare(const SimContext&, int unit, float& out) {
+	System* system = Live();
+	return system != nullptr && system->Core().Units().UpkeepShare(unit, out);
+}
+
+bool UpkeepEnergy(const SimContext&, int unit, float& out) {
+	System* system = Live();
+	return system != nullptr && system->Core().Units().UpkeepEnergy(unit, out);
+}
+
+float FieldScale(const SimContext&, int unit) {
+	System* system = Live();
+	return system != nullptr ? system->Core().FieldScale(unit) : 1.0f;
+}
+
+int BookedSettles(const SimContext&, int unit) {
+	System* system = Live();
+	return system != nullptr ? system->Core().Units().BookedSettles(unit) : 0;
+}
+
+} // namespace KT1::Economy
