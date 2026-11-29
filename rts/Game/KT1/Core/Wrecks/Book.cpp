@@ -1,0 +1,257 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Wrecks core: the death, the held wrecks and damage to a wreck (eco_wrecks.lua; the pass is BookStep.cpp).
+
+#include "Book.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Wrecks {
+
+namespace {
+
+constexpr float HALF = 0.5f;          // DESIGN: round half up, as the Lua's math.floor(x + 0.5)
+constexpr float GIANT_TIER = 4;       // REQ ECO-009 R1: the experimental tier
+constexpr int BUCKETS = 64;           // DESIGN: due wheel steps held in the ring
+constexpr int PER_BUCKET = 32;        // DESIGN: wrecks a step holds before an array grows
+constexpr int FAR_ENTRIES = 256;      // DESIGN: wrecks due beyond the ring before the heap grows
+
+template<class List> auto At(List& list, int id) {
+	return std::lower_bound(list.begin(), list.end(), id, [](const auto& entry, int key) { return entry.first < key; });
+}
+
+} // namespace
+
+const char* Reason(Outcome outcome) {
+	switch (outcome) {
+		case Outcome::NoFeature: return "no wreck feature";
+		case Outcome::Removed: return "removed (capture, upgrade or test)";
+		case Outcome::LeavesFalse: return "leaves_wreck false";
+		case Outcome::Overkill: return "overkill";
+		case Outcome::HalfBuilt: return "less than half built";
+		case Outcome::UnfinishedStructure: return "unfinished structure or in its factory";
+		case Outcome::UnfinishedGiant: return "unfinished giant unit";
+		default: return nullptr;
+	}
+}
+
+bool Book::Get(const std::vector<uint8_t>& flags, int id) {
+	return id >= 0 && static_cast<size_t>(id) < flags.size() && flags[id] != 0;
+}
+
+void Book::Set(std::vector<uint8_t>& flags, int id, bool value) {
+	if (id < 0) return;
+	if (static_cast<size_t>(id) >= flags.size()) {
+		if (!value) return;
+		flags.resize(static_cast<size_t>(id) + 1, 0);
+	}
+	flags[id] = value ? 1 : 0;
+}
+
+void Book::Reset(const Settings& s, std::vector<DefFacts> facts, bool wreckFeature, int frame) {
+	settings = s;
+	values = {};
+	defs = std::move(facts);
+	hasWreckFeature = wreckFeature;
+	hits.clear();
+	held.clear();
+	pending.clear();
+	serial = 0;
+	wheel.Init(BUCKETS, PER_BUCKET, FAR_ENTRIES, frame - 1);
+	ours.clear();
+	noWreck.clear();
+	noOverkill.clear();
+	made.clear();
+	posed.clear();
+	stage = Stage::Done;
+	passFrame = 0;
+	begun = false;
+	passAll = false;
+	asked.clear();
+	due.clear();
+	next = 0;
+	current = {};
+	creation = {};
+}
+
+int Book::Steps(float seconds) const {
+	const float steps = std::floor(seconds * static_cast<float>(settings.stepsPerSecond) + HALF);
+	return std::max(1, static_cast<int>(steps));
+}
+
+// REQ ECO-009 R6, CMB-008 R5: the unit's own delay, else the live combat values', else the economy's
+int Book::DeathSteps(const DefFacts& def) const {
+	return Steps(def.deathDelay.value_or(values.landDeathDelay.value_or(values.delay)));
+}
+
+// REQ ECO-009 R6: a ship's wreck at the sea floor; the unit's own delay is not read here (as the Lua)
+int Book::ShipSteps() const {
+	if (values.deathDelay || !values.shipDelay) return 0;
+	return Steps(*values.shipDelay);
+}
+
+// REQ ORD-014: the land death-to-wreck time
+int Book::CargoSteps() const {
+	float delay = values.delay;
+	if (values.deathDelay) delay = *values.deathDelay;
+	else if (values.deathTicks) delay = *values.deathTicks * TICK_SECONDS;
+	return Steps(delay);
+}
+
+// REQ ECO-009 R2, R3, R7: a wreck in water keeps less
+void Book::Place(Wreck& w, float x, float y, float z, World& world) const {
+	const bool inWater = world.Ground(x, z) < 0 || y < 0;
+	const float water = inWater ? values.waterFactor.value_or(1) : 1.0f;
+	w.x = x;
+	w.z = z;
+	w.water = inWater;
+	w.metal = w.dryMetal * water;
+	w.energy = w.dryEnergy * water;
+}
+
+Hit Book::Damaged(int unit, float damage, bool paralyzer, World& world) {
+	if (paralyzer || unit < 0) return {};
+	const UnitFacts u = world.Unit(unit);
+	if (!u.exists) return {};
+	if (static_cast<size_t>(unit) >= hits.size()) hits.resize(static_cast<size_t>(unit) + 1);
+	hits[unit] = {true, u.health + damage, damage};
+	return hits[unit];
+}
+
+Outcome Book::Decide(const Death& death, World& world, Result& result) {
+	if (!values.eco || !hasWreckFeature) return Outcome::NoFeature;
+	if (death.noWreck || Get(noWreck, death.unit)) return Outcome::Removed;
+	if (death.def < 0 || static_cast<size_t>(death.def) >= defs.size() || !defs[death.def].leaves) return Outcome::LeavesFalse;
+	const DefFacts def = defs[death.def];
+	const UnitFacts u = world.Unit(death.unit);
+	const Hit hit = (death.unit >= 0 && static_cast<size_t>(death.unit) < hits.size()) ? hits[death.unit] : Hit{};
+	float overkill = 0;
+	if (hit.set && u.exists && u.maxHealth > 0) {
+		const float over = hit.damage - hit.before;
+		overkill = (over > 0 ? over : 0.0f) / u.maxHealth;
+	}
+	if (death.noOverkill || Get(noOverkill, death.unit)) {   // PROVISIONAL: reclaimed, a death without overkill
+		overkill = 0;
+		result.usedNoOverkill = true;
+		Set(noOverkill, death.unit, false);
+	}
+	if (overkill > values.overkillLimit) return Outcome::Overkill;
+	const float build = u.progress;
+	if (build < values.minBuilt) return Outcome::HalfBuilt;
+	if (build < 1 && (def.structure || death.inFactory)) return Outcome::UnfinishedStructure;
+	if (build < 1 && def.tier >= GIANT_TIER) return Outcome::UnfinishedGiant;
+	// the factor of a whole tier the list holds, else 1
+	const float tier = GIANT_TIER < def.tier ? GIANT_TIER : def.tier;
+	float tierFactor = 1;
+	for (size_t i = 0; i < values.tierFactor.size(); ++i) {
+		if (tier == static_cast<float>(i + 1)) tierFactor = values.tierFactor[i];
+	}
+	const float keep = (1.0f - overkill) * build;
+	Wreck& w = result.wreck;
+	w.heading = u.heading;
+	w.dryMetal = def.metal * def.massFactor.value_or(values.massFactor) * tierFactor * keep;   // REQ ECO-009 R2
+	w.dryEnergy = def.energy * def.energyFactor.value_or(values.energyFactor) * keep;          // REQ ECO-009 R3
+	w.health = u.maxHealth * def.healthFactor.value_or(values.healthFactor);                   // REQ ECO-009 R4
+	w.overkill = overkill;
+	w.def = death.def;
+	Place(w, u.x, u.y, u.z, world);
+	return Outcome::Pending;
+}
+
+Result Book::Died(const Death& death, World& world) {
+	Result result;
+	const auto forget = [&]() {
+		if (death.unit >= 0 && static_cast<size_t>(death.unit) < hits.size()) hits[death.unit] = {};
+	};
+	if (death.cargo.kind == Cargo::Kind::None) {                    // REQ ORD-014 R3, R4
+		forget();
+		Record(death.unit, Made::None);
+		result.outcome = Outcome::Cargo;
+		return result;
+	}
+	result.outcome = Decide(death, world, result);
+	forget();
+	if (result.outcome != Outcome::Pending) {
+		Record(death.unit, Made::None);
+		return result;
+	}
+	Wreck& w = result.wreck;
+	w.unit = death.unit;
+	if (death.cargo.kind == Cargo::Kind::Hold) {                    // REQ ORD-014 R2: placed at the contact
+		const auto it = At(held, death.unit);
+		if (it != held.end() && it->first == death.unit) it->second = w;
+		else held.insert(it, {death.unit, w});
+		Record(death.unit, Made::Held);
+		result.outcome = Outcome::Held;
+		return result;
+	}
+	if (death.cargo.kind == Cargo::Kind::At) {                      // REQ ORD-014 R7
+		Place(w, death.cargo.x, world.Ground(death.cargo.x, death.cargo.z), death.cargo.z, world);
+	}
+	const DefFacts& def = defs[death.def];
+	int delay = 0;
+	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
+	else if (def.ship) delay = ShipSteps();
+	if (delay == 0) delay = DeathSteps(def);
+	w.at = death.frame + delay;
+	Add(w);                                                         // the record of an earlier unit of this id stays, as the Lua's
+	return result;
+}
+
+bool Book::Holds(int unit) const {
+	const auto it = At(held, unit);
+	return it != held.end() && it->first == unit;
+}
+
+bool Book::Release(int unit, float x, float y, float z, int contact, World& world, Wreck& out) {
+	const auto it = At(held, unit);
+	if (it == held.end() || it->first != unit) return false;
+	Wreck w = it->second;
+	held.erase(it);
+	Place(w, x, y, z, world);
+	w.at = contact + CargoSteps();
+	Add(w);
+	Record(unit, Made::Unknown);
+	out = w;
+	return true;
+}
+
+bool Book::Drop(int unit) {
+	const auto it = At(held, unit);
+	if (it == held.end() || it->first != unit) return false;
+	held.erase(it);
+	Record(unit, Made::None);
+	return true;
+}
+
+void Book::Record(int unit, Made kind, int feature) {
+	if (unit < 0) return;
+	if (static_cast<size_t>(unit) >= made.size()) made.resize(static_cast<size_t>(unit) + 1);
+	made[unit] = {kind, feature};
+}
+
+Made Book::MadeOf(int unit, int& feature) const {
+	if (unit < 0 || static_cast<size_t>(unit) >= made.size()) return Made::Unknown;
+	if (made[unit].kind == Made::Placed) feature = made[unit].feature;
+	return made[unit].kind;
+}
+
+float Book::FeatureDamaged(int feature, float damage, bool byWeapon, World& world) {
+	if (!Ours(feature)) return damage;
+	if (byWeapon) damage = damage * settings.damageScale;
+	const FeatureFacts f = world.Feature(feature);
+	if (!f.valid) return damage;
+	const float left = f.health - damage;
+	const float health = left > 0 ? left : 0.0f;
+	const float share = f.health > 0 ? health / f.health : 0.0f;    // REQ ECO-009 R5
+	world.Shrink(feature, f.metal * share, f.energy * share, f.maxMetal, f.maxEnergy);
+	return damage;
+}
+
+void Book::FeatureDestroyed(int feature) {
+	Set(ours, feature, false);
+	const auto it = std::lower_bound(posed.begin(), posed.end(), feature, [](const Lying& l, int id) { return l.feature < id; });
+	if (it != posed.end() && it->feature == feature) posed.erase(it);
+}
+
+} // namespace KT1::Core::Wrecks
