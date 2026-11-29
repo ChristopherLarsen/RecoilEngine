@@ -2,7 +2,7 @@
 // KT1 core: ViewSettings' config for the level-of-detail option, model and wreck removal, the shadow cut and the draw
 // passes (LUA-FREE H01, FRAME §4.2; part of data/kt1/viewsettings.json). No engine include.
 // Replaces the tunables of LuaUI/lib/{detail_option,model_cull,shadow_zoom,draw_zoom_gates}.lua, the widgets gfx_model_cull,
-// gfx_wreck_cull, gfx_shadow_zoom, gfx_draw_zoom_gates and their rows of gamedata/render_values.lua.
+// gfx_wreck_cull, gfx_shadow_zoom, gfx_draw_zoom_gates and the game tables they read.
 // "mu" is one map unit of the camera zoom (elmos_per_map_unit elmos). Mod options stay options: the adapter reads
 // cull_models, model_cull_early, wreck_cull, shadow_zoom_cap, draw_zoom_gates, dzg_shadow_max, dzg_refl, dzg_deferred.
 
@@ -31,18 +31,11 @@ struct DetailSweep {
 
 struct DetailConfig {
 	std::string setting = "GroundDetail";        // DESIGN: the engine config key of the level-of-detail option (RND-002 v3 R8)
-	int setting_default = 60;                    // PARITY:G0-DRAWZOOM the middle option value
-	int lowest_below = 31;                       // PARITY:G0-DRAWZOOM option values below this are lowest (the setting's step 30 and under)
-	int highest_from = 120;                      // PARITY:G0-DRAWZOOM option values from this are highest
-	std::string effects_kind = "models_small";   // DESIGN (RND-006 v4 R8): "effects" has no sweep, the smallest measured kind stands in
-	std::vector<DetailSweep> sweeps = {
-		{"models", {340.0f, 430.0f}, {430.0f, 540.0f}, {480.0f, 540.0f}},         // PARITY:G0-DRAWZOOM lod_option_sweep large_model_removal
-		{"models_small", {160.0f, 180.0f}, {200.0f, 215.0f}, {215.0f, 230.0f}},   // PARITY:G0-DRAWZOOM lod_option_sweep_2 removal_tier1_tank
-		{"models_lead", {200.0f, 215.0f}, {230.0f, 245.0f}, {260.0f, 280.0f}},    // PARITY:G0-DRAWZOOM lod_option_sweep_2 removal_commander
-		{"bars", {160.0f, 180.0f}, {200.0f, 215.0f}, {215.0f, 230.0f}},           // PARITY:G0-DRAWZOOM lod_option_sweep health_bar_cut
-		{"icons", {0.0f, 120.0f}, {120.0f, 140.0f}, {140.0f, 160.0f}},            // PARITY:G0-DRAWZOOM lod_option_sweep_2 icon_switch
-		{"plants", {540.0f, 600.0f}, {600.0f, -1.0f}, {600.0f, 800.0f}},          // PARITY:G0-DRAWZOOM lod_option_sweep plant_end
-	};
+	int setting_default = 60;                    // DESIGN: Recoil's own default of GroundDetail (SMFGroundDrawer.cpp)
+	int lowest_below = 40;                       // DESIGN: option values below this are lowest
+	int highest_from = 100;                      // DESIGN: option values from this are highest
+	std::string effects_kind = "models_small";   // DESIGN (RND-006 v4 R8): "effects" has no sweep, the smallest kind stands in
+	std::vector<DetailSweep> sweeps;             // DESIGN: none, every factor is 1; the game's data may give them
 	template<class S> void Describe(S& s) {
 		s.Field("setting", setting);
 		s.Field("setting_default", setting_default);
@@ -89,11 +82,11 @@ struct ModelCullConfig {
 // a draw mask change
 struct ShadowCutConfig {
 	std::string setting = "KardashevShadowDistance";  // DESIGN: the engine config key, mu of camera zoom
-	float elmos_per_map_unit = 8.0f;                  // PARITY:G0-RND units elmos_per_map_unit
-	int setting_min = 200;                            // PARITY:G0-RND shadow_distance_range
-	int setting_max = 440;                            // PARITY:G0-RND shadow_distance_range
-	int setting_step = 20;                            // PARITY:G0-RND shadow_distance_range
-	int setting_default = 260;                        // PARITY:G0-RND shadow_distance_range
+	float elmos_per_map_unit = 8.0f;                  // REQ CAM-001 v5 Units
+	int setting_min = 100;                            // DESIGN: the setting's range, step and default, mu of camera zoom
+	int setting_max = 600;                            // DESIGN
+	int setting_step = 10;                            // DESIGN
+	int setting_default = 300;                        // DESIGN
 	float hysteresis = 0.02f;                         // DESIGN: band around the cut so a resting zoom does not flip it
 	int batch = 2000;                                 // DESIGN (coordinator 2026-11-25): masks written per drawn frame after a crossing
 	int shadow_bits = 48;                             // DESIGN: engine draw flags SO_SHOPAQ_FLAG and SO_SHTRAN_FLAG (WorldObject.h)
