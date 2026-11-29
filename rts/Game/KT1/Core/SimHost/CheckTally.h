@@ -8,6 +8,9 @@
 //                                  the game so far: the last one is the result. unmatched: answers with nothing to compare
 //                                  with (CheckPairs.h); a system whose count is not 0 explains it. writes_skipped: writes
 //                                  its native code tried in check mode (WriteGate.h)
+//   [KT1CHECK] <System> excluded <name> n=<sum> cumulative
+//                                  after its total: answers left out of the comparison by name (their giver says why),
+//                                  in no other count
 //   [KT1CHECK] family=<family> f=<step> n=<sum> diffs=<sum>   and   family=<family> total ...: the same two lines summed
 //                                  over a family's systems (LUA-FREE H01)
 // Values are compared bit for bit as float, the engine's Lua number.
@@ -17,6 +20,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,6 +46,7 @@ public:
 
 	void Unmatched(const std::string& system, int64_t count) { Find(system).unmatched += count; }
 	void Skipped(const std::string& system, int64_t writes) { Find(system).skipped += writes; }
+	void Excluded(const std::string& system, const std::string& name) { ++Find(system).excluded[name]; }
 
 	// fn(line) for every system that differed this step, then for every family one of whose systems did, with the sums
 	// over the family's systems; then the step's counts start over. familyOf(system) -> its family, empty for none.
@@ -66,6 +71,8 @@ public:
 		for (const Row& r : rows) {
 			AddTo(families, familyOf(r.system), r);
 			fn(TotalLine(r.system, r));
+			for (const auto& [name, count] : r.excluded)
+				fn("[KT1CHECK] " + r.system + " excluded " + name + " n=" + std::to_string(count) + " cumulative");
 		}
 		for (const Row& f : families) fn(TotalLine("family=" + f.system, f));
 	}
@@ -79,6 +86,7 @@ private:
 		std::string system;
 		int64_t n = 0, diffs = 0, stepN = 0, stepDiffs = 0, unmatched = 0, skipped = 0;
 		int described = 0;
+		std::map<std::string, int64_t> excluded;
 	};
 
 	static std::string NoFamily(const std::string&) { return {}; }

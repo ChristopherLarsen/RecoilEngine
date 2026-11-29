@@ -6,7 +6,9 @@
 
 #include "Game/KT1/Draw/ShotFollower/ShotSystem.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::ShotFollower {
 namespace {
@@ -98,6 +100,23 @@ int LHeavyStats(lua_State* L) {
 	return 1;
 }
 
+// the gadget draws the world pass itself, by Draw in its DrawWorld; the world phase then draws nothing
+int LSetHosted(lua_State* L) {
+	if (System* s = System::Installed()) s->SetHosted(lua_toboolean(L, 1));
+	return 0;
+}
+
+int LDraw(lua_State* L) {
+	bool drawn = false;
+	System* s = System::Running();
+	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) {
+		SCOPED_TIMER("KT1::ShotFollower");
+		drawn = s->DrawHosted();
+	}
+	lua_pushboolean(L, drawn);
+	return 1;
+}
+
 } // namespace
 
 bool Active() { return System::Running() != nullptr; }
@@ -114,6 +133,8 @@ bool Reload(const char* why) {
 
 void PushShotFollowerBridge(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
+	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
+	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 	LuaPushRawNamedCFunc(L, "Glows", LGlows);
 	LuaPushRawNamedCFunc(L, "Reload", LReload);
 	LuaPushRawNamedCFunc(L, "Mode", LMode);

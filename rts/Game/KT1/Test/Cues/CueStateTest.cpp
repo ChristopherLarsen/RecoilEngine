@@ -35,19 +35,27 @@ FuelFacts Fuel(float fuel, bool pad = false, float health = 100.0f) { return {fu
 
 } // namespace
 
-KT1_CASE("SND-PARAMS", "seconds become steps and per-step shares of the rate") {
+KT1_CASE("SND-PARAMS", "seconds become steps of the rate; counts the gadget made in frames are a step's at any rate") {
 	const Fixture a(30);
 	KT1_CHECK_EQ(a.params.moveCheckSteps, 10);
 	KT1_CHECK_EQ(a.params.beamGapSteps, 6);
+	KT1_CHECK_EQ(a.params.movingSpeed, 0.3f);
 	KT1_CHECK_EQ(a.params.captureStallSteps, 30);
 	KT1_CHECK_EQ(a.params.shieldHitGapSteps, 8);
 	const Fixture b(10);
 	KT1_CHECK_EQ(b.params.moveCheckSteps, 3);
-	KT1_CHECK_EQ(b.params.beamGapSteps, 2);
-	KT1_CHECK_EQ(b.params.captureStallSteps, 10);
+	KT1_CHECK_EQ(b.params.beamGapSteps, 6);
+	KT1_CHECK_EQ(b.params.movingSpeed, 0.3f);
+	KT1_CHECK_EQ(b.params.captureStallSteps, 30);
+	KT1_CHECK_EQ(b.params.buildCheckSteps, 10);
+	CueConfig zero;
+	zero.build_check_steps = 0;
+	zero.capture_stall_steps = 0;
+	KT1_CHECK_EQ(MakeParams(zero).buildCheckSteps, 1);
+	KT1_CHECK_EQ(MakeParams(zero).captureStallSteps, 1);
 }
 
-KT1_CASE("SND-LIMIT-30", "480 a second is 16 a step at 30; the rest is counted as cut; unused ones are not saved") {
+KT1_CASE("SND-LIMIT-30", "16 a step; the rest is counted as cut; unused ones are not saved") {
 	Fixture f(30);
 	KT1_CHECK_EQ(f.Admitted(30, 20), 480);
 	KT1_CHECK_EQ(f.state.cut, 120u);
@@ -58,13 +66,13 @@ KT1_CASE("SND-LIMIT-30", "480 a second is 16 a step at 30; the rest is counted a
 	KT1_CHECK_EQ(n, 16);
 }
 
-KT1_CASE("SND-LIMIT-10", "the same 480 a second at 10 steps; a rate under one a step still passes") {
+KT1_CASE("SND-LIMIT-10", "16 a step at 10 steps too: the limit is a step's, whatever the rate") {
 	Fixture f(10);
-	KT1_CHECK_EQ(f.Admitted(10, 100), 480);
-	f.config.max_per_s = 5.0f;
+	KT1_CHECK_EQ(f.Admitted(10, 100), 160);
+	f.config.max_per_step = 2;
 	f.state.Init(64, 8, f.config);
 	f.params = MakeParams(f.config);
-	KT1_CHECK_EQ(f.Admitted(20, 3), 10);
+	KT1_CHECK_EQ(f.Admitted(20, 3), 40);
 }
 
 KT1_CASE("SND-ROWS", "a row matches its event and filters; gap and per-second limits") {
@@ -152,14 +160,14 @@ KT1_CASE("SND-FUEL", "low, empty, refuel and repair once per episode") {
 	KT1_CHECK_EQ(FuelStep(f.state, f.params, 5, Fuel(10)), FUEL_LOW);   // seen anew: low and not rising
 }
 
-KT1_CASE("SND-CAPTURE", "start at the first progress, one stall after a second without growth or when the work is lost") {
+KT1_CASE("SND-CAPTURE", "start at the first progress, one stall after 30 steps without growth or when the work is lost") {
 	Fixture f(10);
 	BeginStep(f.state, f.params, 1);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.0f) == CaptureCue::None);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.1f) == CaptureCue::Start);
-	BeginStep(f.state, f.params, 10);
+	BeginStep(f.state, f.params, 30);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.1f) == CaptureCue::None);
-	BeginStep(f.state, f.params, 11);
+	BeginStep(f.state, f.params, 31);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.1f) == CaptureCue::Stall);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.1f) == CaptureCue::None);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.2f) == CaptureCue::None);

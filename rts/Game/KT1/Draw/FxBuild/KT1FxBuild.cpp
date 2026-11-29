@@ -150,10 +150,14 @@ void System::Kill() {
 	clock = {};
 	hitCalls = ghostsDrawn = 0;
 	prepared = shaking = buildOn = false;
+	view = nullptr;
+	hosted = 0;
 }
 
+System* System::Installed() { return static_cast<System*>(Registry::Get().Find(NAME)); }
+
 System* System::Running() {
-	System* s = static_cast<System*>(Registry::Get().Find(NAME));
+	System* s = Installed();
 	return (s != nullptr && s->Enabled()) ? s : nullptr;
 }
 

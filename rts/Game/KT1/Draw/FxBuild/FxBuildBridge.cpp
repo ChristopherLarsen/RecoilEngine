@@ -3,18 +3,45 @@
 // forwarding halves of the gadgets need while their callers are still Lua:
 //   Hit(x, y, z, weaponDefID | nil)      a weapon hit's flash (fx_blasts.lua through GG.CriteriaFx.Hit)
 //   TakeMarks() -> { { x, z, size, life, alpha }, ... }    death marks while the engine's decal system is off
+//   SetHosted(part, on)                  "puff" | "criteria" | "beams" | "stream": the gadget draws that part itself,
+//   Draw(part) -> drawn                  by this call in its DrawWorld; the world phase then leaves the part out
 // Stats() also answers the old gadget's names (zaps, reclaim, frames, ghosts, wire) for the dev scenes that read them.
 
 #include "Game/KT1/Draw/FxBuild/FxBuildApi.h"
 
 #include "Game/KT1/Draw/FxBuild/FxBuildSystem.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::FxBuild {
 namespace {
 
 float Number(lua_State* L, int i) { return static_cast<float>(luaL_checknumber(L, i)); }
+
+Part PartOf(lua_State* L, int i) {
+	static const char* const NAMES[] = {"puff", "criteria", "beams", "stream", nullptr};   // as enum Part
+	return static_cast<Part>(luaL_checkoption(L, i, nullptr, NAMES));
+}
+
+int LSetHosted(lua_State* L) {
+	const Part part = PartOf(L, 1);
+	if (System* s = System::Installed()) s->SetHosted(part, lua_toboolean(L, 2));
+	return 0;
+}
+
+int LDraw(lua_State* L) {
+	const Part part = PartOf(L, 1);
+	bool drawn = false;
+	System* s = System::Running();
+	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) {
+		SCOPED_TIMER("KT1::FxBuild");
+		drawn = s->DrawHosted(part);
+	}
+	lua_pushboolean(L, drawn);
+	return 1;
+}
 
 struct Row { const char* name; float value; };
 
@@ -97,6 +124,8 @@ void PushFxBuildBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "ReclaimStats", LReclaimStats);
 	LuaPushRawNamedCFunc(L, "Hit", LHit);
 	LuaPushRawNamedCFunc(L, "TakeMarks", LTakeMarks);
+	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
+	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 }
 
 // Rule::PushLua of the system

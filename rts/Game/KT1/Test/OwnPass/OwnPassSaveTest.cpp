@@ -1,7 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 OwnPass core cases (LUA-FREE H06 part 2): the per-id flags of the units still held and the unpulled pairs, saved and
-// loaded into a fresh state, write the same bytes; an id no longer held comes back reset; another unit limit, bad ids and a
-// cut chunk are refused.
+// KT1 OwnPass core cases (LUA-FREE H06 part 2): every value the rule keeps between calls (per id moving and open flags, last
+// moving frame, listed place; the list in its order with walkAt rebuilt; the units listed so far; the unpulled pairs; Drive's
+// flag and the last frame stepped), saved and loaded into a fresh state, comes back and writes the same bytes; the held ids
+// come back as the ids to bind; another unit limit, bad ids, a list that disagrees with the places and a cut chunk are refused.
 
 #include <string>
 #include <vector>
@@ -17,14 +18,37 @@ using KT1::Core::Registry::Writer;
 
 constexpr size_t UNITS = 64;
 
-// three units seen, one of them since gone (id 9: not held), two pairs waiting for the gadget's pull
+// as the rule's List
+void List(State& s, int id) {
+	s.listed[id] = ++s.appeared;
+	s.walk.push_back(id);
+	s.walkAt[id] = static_cast<int32_t>(s.walk.size());
+}
+// as the rule's Unlist: the last one takes the place
+void Unlist(State& s, int id) {
+	s.listed[id] = 0;
+	const int at = s.walkAt[id];
+	if (at == 0) return;
+	const int last = s.walk.back();
+	s.walk[at - 1] = last;
+	s.walkAt[last] = at;
+	s.walk.pop_back();
+	s.walkAt[id] = 0;
+}
+
+// units listed out of id order, one unlisted since (the last took its place); one gone since the last step (id 9: not held,
+// its flags left); two pairs waiting for the gadget's pull
 State Busy(std::vector<char>& held) {
 	State s;
+	s.luaDriven = true;
+	s.stepped = 777;
 	s.Grow(UNITS);
 	held.assign(UNITS, 0);
-	s.moveRead[3] = 1; s.movingAt[3] = 120; held[3] = 1;          // a moving heavy
+	List(s, 40); List(s, 3); List(s, 11); List(s, 5); List(s, 9);
+	Unlist(s, 11);                                                // 9 takes 11's place
+	s.moveRead[3] = 1; s.movingAt[3] = 777; held[3] = 1;          // a moving heavy
 	s.isOpen[5] = 1; s.movingAt[5] = 90; held[5] = 1;             // a light held open
-	s.moveRead[9] = 1; s.isOpen[9] = 1; s.movingAt[9] = 100;      // gone since the last frame
+	s.moveRead[9] = 1; s.isOpen[9] = 1; s.movingAt[9] = 100;      // gone since the last step
 	held[40] = 1;                                                // standing, never moved
 	s.events = {5, 3, 40, 3};
 	return s;
@@ -36,9 +60,16 @@ std::string Saved(const State& s, const std::vector<char>& held) {
 	return w.Bytes();
 }
 
+bool Refused(const std::string& bytes, size_t units = UNITS) {
+	State b;
+	std::vector<int32_t> ids;
+	Reader r(bytes);
+	return !b.Load(r, units, ids) || !r.Ok();
+}
+
 } // namespace
 
-KT1_CASE("OWNP-SAVE-ROUNDTRIP", "a loaded OwnPass state writes the same bytes; held ids come back, others reset") {
+KT1_CASE("OWNP-SAVE-ROUNDTRIP", "a loaded OwnPass state writes the same bytes; every kept value comes back, walkAt rebuilt") {
 	std::vector<char> held;
 	const State a = Busy(held);
 	const std::string bytes = Saved(a, held);
@@ -50,8 +81,11 @@ KT1_CASE("OWNP-SAVE-ROUNDTRIP", "a loaded OwnPass state writes the same bytes; h
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(b.Size() == UNITS);
 	KT1_CHECK((ids == std::vector<int32_t>{3, 5, 40}));
-	KT1_CHECK(b.moveRead[3] == 1 && b.movingAt[3] == 120 && b.isOpen[5] == 1 && b.movingAt[5] == 90);
-	KT1_CHECK(b.moveRead[9] == 0 && b.isOpen[9] == 0 && b.movingAt[9] == -1);   // not held: as Reset would make it
+	KT1_CHECK(b.luaDriven && b.stepped == 777 && b.appeared == 5);
+	KT1_CHECK((b.walk == std::vector<int32_t>{40, 3, 9, 5}));
+	KT1_CHECK(b.moveRead == a.moveRead && b.isOpen == a.isOpen && b.movingAt == a.movingAt);
+	KT1_CHECK(b.listed == a.listed && b.walkAt == a.walkAt);
+	KT1_CHECK(b.listed[11] == 0 && b.walkAt[11] == 0 && b.listed[9] == 5 && b.walkAt[9] == 3);
 	KT1_CHECK((b.events == std::vector<int32_t>{5, 3, 40, 3}));
 
 	std::vector<char> heldB(UNITS, 0);
@@ -59,35 +93,47 @@ KT1_CASE("OWNP-SAVE-ROUNDTRIP", "a loaded OwnPass state writes the same bytes; h
 	KT1_CHECK(Saved(b, heldB) == bytes);
 }
 
-KT1_CASE("OWNP-SAVE-EMPTY", "a state saved before the rule's first frame loads back empty") {
-	const State a;
+KT1_CASE("OWNP-SAVE-EMPTY", "a state saved before the rule's first step loads back empty, with its flags") {
+	State a;
+	a.luaDriven = true;   // Drive called before the first step
 	const std::string bytes = Saved(a, {});
 	State b = [] { std::vector<char> h; return Busy(h); }();
+	b.luaDriven = false;
 	std::vector<int32_t> ids;
 	Reader r(bytes);
 	KT1_CHECK(b.Load(r, UNITS, ids));
-	KT1_CHECK(b.Size() == 0 && b.events.empty() && ids.empty());
+	KT1_CHECK(b.Size() == 0 && b.walk.empty() && b.appeared == 0 && b.events.empty() && ids.empty());
+	KT1_CHECK(b.luaDriven && b.stepped == -1);
 }
 
-KT1_CASE("OWNP-SAVE-REFUSE", "another unit limit, an event id past the limit and a cut chunk are refused") {
+KT1_CASE("OWNP-SAVE-REFUSE", "another unit limit, bad ids, a list that disagrees with the places and a cut chunk are refused") {
 	std::vector<char> held;
-	State a = Busy(held);
+	const State a = Busy(held);
 	const std::string bytes = Saved(a, held);
-	std::vector<int32_t> ids;
+	KT1_CHECK(!Refused(bytes));
+	KT1_CHECK(Refused(bytes, UNITS * 2));
 
-	State other;
-	Reader r1(bytes);
-	KT1_CHECK(!other.Load(r1, UNITS * 2, ids));
+	State event = a;
+	event.events.push_back(static_cast<int32_t>(UNITS));
+	event.events.push_back(3);
+	KT1_CHECK(Refused(Saved(event, held)));
 
-	a.events.push_back(static_cast<int32_t>(UNITS));
-	a.events.push_back(3);
-	const std::string badEvent = Saved(a, held);
-	State bad;
-	Reader r2(badEvent);
-	KT1_CHECK(!bad.Load(r2, UNITS, ids));
+	State twice = a;   // an id in the list twice
+	twice.walk.push_back(3);
+	KT1_CHECK(Refused(Saved(twice, held)));
 
-	const std::string half = bytes.substr(0, bytes.size() - 3);
-	State cut;
-	Reader r3(half);
-	KT1_CHECK(!cut.Load(r3, UNITS, ids) || !r3.Ok());
+	State unlisted = a;   // a listed place with no place in the list
+	unlisted.walk.pop_back();
+	KT1_CHECK(Refused(Saved(unlisted, held)));
+
+	State place = a;   // a place past the units listed so far
+	place.listed[40] = 6;
+	KT1_CHECK(Refused(Saved(place, held)));
+
+	State frame = a;
+	frame.movingAt[3] = -2;
+	KT1_CHECK(Refused(Saved(frame, held)));
+
+	KT1_CHECK(Refused(bytes.substr(0, bytes.size() - 3)));
+	KT1_CHECK(Refused(bytes.substr(0, bytes.size() / 2)));
 }

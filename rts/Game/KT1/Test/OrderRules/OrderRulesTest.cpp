@@ -5,6 +5,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/OrderRules/AreaSelect.h"
 #include "Game/KT1/Core/OrderRules/GuardLogic.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -186,6 +187,27 @@ KT1_CASE("ORDR-AREA", "area reclaim takes the nearest first, ties by feature id"
 	KT1_CHECK_EQ(f[0].feature, 5);
 	KT1_CHECK_EQ(f[1].feature, 3);
 	KT1_CHECK_EQ(f[2].feature, 9);
+}
+
+KT1_CASE("ORDR-AREA-SELECT", "an area reclaim gathers props with mass strictly above the minimum, and no tree (ECO-019-F)") {
+	constexpr float MIN = 5;   // synthetic, as fixture SF-ECO-19; a wreck is a prop like any other
+	KT1_CHECK(AreaGathers({true, false, 12}, MIN));
+	KT1_CHECK(AreaGathers({true, false, 5.001f}, MIN));
+	KT1_CHECK(!AreaGathers({true, false, 5}, MIN));     // equal
+	KT1_CHECK(!AreaGathers({true, false, 3}, MIN));     // below
+	KT1_CHECK(!AreaGathers({true, true, 12}, MIN));     // a tree
+	KT1_CHECK(!AreaGathers({false, false, 12}, MIN));   // not reclaimable
+}
+
+KT1_CASE("ORDR-AREA-NO-VALUE", "with no minimum handed over a prop with any mass is gathered, one without mass or a tree is not") {
+	KT1_CHECK(AreaGathers({true, false, 0.001f}, 0));
+	KT1_CHECK(!AreaGathers({true, false, 0}, 0));
+	KT1_CHECK(!AreaGathers({true, true, 12}, 0));
+}
+
+KT1_CASE("ORDR-AREA-NAMES", "the names the game uses for the tree mark and the minimum") {
+	KT1_CHECK(std::string(TREE_PARAM) == "is_tree" && TREE_MARK == "1");
+	KT1_CHECK(AREA_MIN_WORTH == "area_reclaim_prop_min_worth");
 }
 
 KT1_RATE_CASE("ORDR-STILL", "reclaim starts a latency after the builder stands still; moving or a gap restarts it") {

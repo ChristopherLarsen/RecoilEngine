@@ -2,3 +2,14 @@
 # >>> kt1_scaffold economyrules
 kt1_system(NAMES EconomyRules FAMILY econ SOURCES KT1EconomyRules.cpp EconomyRulesCheck.cpp)
 # <<< kt1_scaffold economyrules
+# the adapter and its Core (S20)
+list(APPEND KT1_SOURCES
+	"${CMAKE_CURRENT_LIST_DIR}/BridgeBuildings.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/EconomyRulesBridge.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/EconomyRulesDefs.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/EconomyRulesSystem.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/EconomyRulesWorld.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Adjacency.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Reasons.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/T36.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Tech.cpp")

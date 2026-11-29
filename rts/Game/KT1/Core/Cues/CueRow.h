@@ -53,19 +53,27 @@ struct CueZoomGate {
 	}
 };
 
+// The fields ending in _step or _steps are counted in sim steps because the Lua counted in frames: new native rules take
+// seconds through Rate, and these stay so only to be identical to the Lua whatever the step rate (plan owner
+// 2026-11-29). They are listed in docs/engine/LUA-FREE-PER-STEP.md, to be converted with the 10 Hz step.
 struct CueConfig {
-	float max_per_s = 480.0f;                 // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per second (16 a step at the reference rate); the rest is dropped
-	float move_check_s = 0.33333334f;         // DESIGN: seconds in which every mobile unit's movement is looked at once
-	float moving_speed = 9.0f;                // DESIGN: elmos per second above which a unit counts as moving
-	float beam_gap_s = 0.2f;                  // DESIGN: seconds between impact cues of one beam weapon
+	int32_t max_per_step = 16;                // PLACEHOLDER (DESIGN 2026-10-25): cues forwarded per sim step, whatever the step rate (snd_events MAX_PER_FRAME); the rest is dropped
+	float max_per_s = 480.0f;                 // DESIGN: not read (the limit is a step's); kept so data files that give it load
+	float move_check_s = 0.33333334f;         // DESIGN: seconds in which every mobile unit's movement is looked at once (where the gadget gives its walk order, its own share)
+	float moving_speed_per_step = 0.3f;       // DESIGN: elmos per sim step above which a unit counts as moving (snd_events MOVING_SPEED, elmos a frame)
+	float moving_speed = 9.0f;                // DESIGN: not read (the threshold is a step's); kept so data files that give it load
+	int32_t beam_gap_steps = 6;               // DESIGN: sim steps between impact cues of one beam weapon (snd_events BEAM_GAP, frames)
+	float beam_gap_s = 0.2f;                  // DESIGN: not read (the gap is counted in steps); kept so data files that give it load
 	std::string beam_weapon_type = "BeamLaser";   // DESIGN: the weapon type the beam gap applies to
 	float fuel_low_fraction = 0.19f;          // DESIGN (2026-11-10): where the unit sets none (spc_fuel_low_fraction)
 	float fuel_fall_epsilon = 0.000001f;      // DESIGN: fuel seconds below which a change counts as none (low, full)
 	float fuel_move_epsilon = 0.0001f;        // DESIGN: fuel seconds a rise or fall must exceed
 	float health_epsilon = 0.001f;            // DESIGN: health a repair must add
 	float capture_epsilon = 0.000001f;        // DESIGN: capture progress that counts as growth
-	float capture_stall_s = 1.0f;             // DESIGN: seconds without growth before capture_stall (ECO-010 v2 cues)
-	float build_check_s = 0.33333334f;        // DESIGN: seconds between the beam-on checks of the build loops
+	int32_t capture_stall_steps = 30;         // DESIGN: sim steps without growth before capture_stall (snd_events, ECO-010 v2 cues)   // KT1 lint: allow frame-literal the gadget counts frames (plan owner 2026-11-29)
+	float capture_stall_s = 1.0f;             // DESIGN: not read (counted in steps); kept so data files that give it load
+	int32_t build_check_steps = 10;           // DESIGN: sim steps between the beam-on checks of the build loops (fx_build_logic LOOP_CHECK, frames)
+	float build_check_s = 0.33333334f;        // DESIGN: not read (counted in steps); kept so data files that give it load
 	float build_distance_default = 128.0f;    // DESIGN: elmos, where a def gives none
 	float shield_hit_gap_s = 0.25f;           // DESIGN (2026-10-30, shields-review): seconds between hit sounds of one shield
 	std::string strategic_alert = "nuclear_launch";   // REQ UI-GAP-001 R7: the other sides are told, without a position
@@ -81,9 +89,12 @@ struct CueConfig {
 		PlainRow("move_stop", "move_stop"),       // DESIGN
 	};
 	template<class S> void Describe(S& s) {
+		s.Field("max_per_step", max_per_step);
 		s.Field("max_per_s", max_per_s);
 		s.Field("move_check_s", move_check_s);
+		s.Field("moving_speed_per_step", moving_speed_per_step);
 		s.Field("moving_speed", moving_speed);
+		s.Field("beam_gap_steps", beam_gap_steps);
 		s.Field("beam_gap_s", beam_gap_s);
 		s.Field("beam_weapon_type", beam_weapon_type);
 		s.Field("fuel_low_fraction", fuel_low_fraction);
@@ -91,7 +102,9 @@ struct CueConfig {
 		s.Field("fuel_move_epsilon", fuel_move_epsilon);
 		s.Field("health_epsilon", health_epsilon);
 		s.Field("capture_epsilon", capture_epsilon);
+		s.Field("capture_stall_steps", capture_stall_steps);
 		s.Field("capture_stall_s", capture_stall_s);
+		s.Field("build_check_steps", build_check_steps);
 		s.Field("build_check_s", build_check_s);
 		s.Field("build_distance_default", build_distance_default);
 		s.Field("shield_hit_gap_s", shield_hit_gap_s);

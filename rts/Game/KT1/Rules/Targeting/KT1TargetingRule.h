@@ -14,13 +14,31 @@
 #include "Game/KT1/KT1Rule.h"
 
 class CUnit;
+class CProjectile;
 struct Command;
+
+struct lua_State;
 
 namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
 	void SetLuaStepsGuns(bool on);
+	// the event client, at the call-in (as cmb_targeting's UnitCreated and UnitDestroyed): the engine step gets the calls in
+	// the engine's event order, interleaved with the fire-state orders as in Lua (its wake queue keeps call order)
+	void UnitCreatedNow(const CUnit* u);
+	void UnitDestroyedNow(const CUnit* u);
+	void ShotCreatedNow(const CProjectile* p);   // cmb_targeting's ProjectileCreated, at the call-in
+	void ShotGoneNow(const CProjectile* p);
+	// check mode, before the game: the call-ins in order, replayed at step 0's FrameStart, where the gadget's answers to
+	// them are compared (its pre-game answers fall in step 0). On mode takes them at once (the engine step's call order)
+	enum class PreCall { Created, Command, Destroyed };
+	struct PreGame { int32_t unit; int32_t command; PreCall call; };
+	std::vector<PreGame> preGame;
+	bool Deferred(const CUnit* u, int32_t command, PreCall call);
+	void ReplayPreGame();
+	void SetAtPlace(bool on);
+	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";
 
@@ -39,15 +57,8 @@ public:
 	Core::Targeting::TargetingParams params;
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
+	bool atPlace = false;   // cmb_targeting asks the order check from its AllowCommand (AtPlace): the chain answers yes
 	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
-	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
-	uint64_t startSeq = 0;
-	// by unit id: the step of a fire-state order given before Created reached this rule (else NO_ORDER). Not TG::NONE (-1):
-	// an order given before the game (step -1) is a real step
-	static constexpr int32_t NO_ORDER = INT32_MIN;
-	std::vector<int32_t> fireStateStep;
-	int32_t diagCreated = 0, diagSkipped = 0, diagNoSlot = 0, diagStored = 0;   // DIAG 3: per step, logged at FrameEnd
-	std::vector<int32_t> fireStateCmd;    // its command id
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 
@@ -56,7 +67,6 @@ private:
 	void RegisterAllow();
 	void RegisterSync();
 	void CommandGuns(const SimContext& c);
-	void Events(const SimContext& c, bool skipStart);
 	void Created(const SimContext& c, int32_t id, int32_t def);
 	void Destroyed(const SimContext& c, int32_t id);
 	void ShotCreated(const SimContext& c, int32_t projectile, int32_t weaponDef);

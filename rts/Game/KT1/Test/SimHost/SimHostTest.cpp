@@ -442,6 +442,20 @@ KT1_CASE("SIMHOST-DISPLAY-CAP", "with no replay the published events stay bounde
 	KT1_CHECK_EQ(first, 10);
 }
 
+KT1_CASE("SIMHOST-EXCLUDED", "answers left out by name have their own line after the system's total and count nowhere else") {
+	CheckTally tally;
+	tally.Add("S", 2, 0);
+	tally.Excluded("S", "AllowCommand");
+	tally.Excluded("S", "AllowCommand");
+	tally.Excluded("S", "AllowFeatureBuildStep");
+	tally.Excluded("T", "AllowCommand");
+	std::string out;
+	tally.Totals([&](const std::string& s) { out += s + ";"; });
+	KT1_CHECK_EQ(out, std::string("[KT1CHECK] S total n=2 diffs=0 unmatched=0 writes_skipped=0 cumulative;"
+		"[KT1CHECK] S excluded AllowCommand n=2 cumulative;[KT1CHECK] S excluded AllowFeatureBuildStep n=1 cumulative;"
+		"[KT1CHECK] T total n=0 diffs=0 unmatched=0 writes_skipped=0 cumulative;[KT1CHECK] T excluded AllowCommand n=1 cumulative;"));
+}
+
 KT1_CASE("SIMHOST-GATE", "check mode is compute-only: its writes are skipped and counted, a validator's too") {
 	CheckTally tally;
 	WriteGate gate;

@@ -29,6 +29,7 @@ bool InView(const CMatrix44f& viewProj, const Vec3& p) {
 } // namespace
 
 void System::Genesis(const DrawContext& ctx) {
+	view = &ctx.view;
 	gathered = false;
 	if (!Prepare(ctx.view)) {
 		asks.clear();

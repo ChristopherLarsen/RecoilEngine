@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: OrderRules (version 1). The order rules as rows of command, unit class, condition and action
-// (data/kt1/orderrules.json), asked before the Lua gadgets.
+// (data/kt1/orderrules.json), asked at the replaced gadgets' places (Place below).
 //
 // Replaces:   ord_orders.lua: AllowCommand, AllowUnitBuildStep, AllowUnitTransportLoad/Unload; ord_refuse.lua;
 //             ord_edge; ord_known_target; ord_reclaim_still; ord_transfer; mov_goal_cell; mov_shift_keep;
@@ -10,14 +10,20 @@
 // Allow:      AllowCommand, AllowUnitBuildStep, AllowFeatureBuildStep, AllowUnitTransportLoad, AllowUnitTransportUnload
 // Phases:     FrameStart 2000 idle aircraft over water, 2400 repeated trims of transferred factories; AfterUnits the
 //             events (UnitCreated, UnitDestroyed, UnitUnloaded, UnitGiven)
+// Place:      after AtPlace() the chain asks no row; each replaced gadget asks its own group from its own call-in
+//             (Ask), so the Lua gadgets that ran before it still do. Without it every row is asked ahead of Lua
 // State:      per unit (Core/OrderRules/GuardLogic.h), in the sync checksum when live
 // Live:       a group whose rows change Orders' state acts only while system Orders holds that state
 // Check:      each group's answer and each rewritten order (OrderRulesAdapter.h has the keys). Compute-only: every
 //             engine write asks Check::MayWrite or goes through SimContext
 // Lua (synced handles only):
 //   Spring.KT1.OrderRules.Handles(gadget)     -> the engine answers that gadget's order calls now (it returns true)
+//   Spring.KT1.OrderRules.AtPlace()           -> the rows are asked by Ask from here on, not by the Allow chain
+//   Spring.KT1.OrderRules.Ask(gadget, callin, ...) -> the answer of that gadget's rows to a call-in, given its
+//     arguments; in check mode the answer is reported for the comparison and decides nothing
 //   Spring.KT1.OrderRules.Passing(row, on)    the Lua gives the order row `row` would give: the row lets it through
-//   Spring.KT1.OrderRules.Value(name, number) -> a guard value of the running data set, over the file's
+//   Spring.KT1.OrderRules.Value(name, number) -> a guard value of the running data set, over the file's; also
+//     area_reclaim_prop_min_worth, the area reclaim's minimum mass, which the file does not hold (ECO-019 v2 R3)
 //   Spring.KT1.OrderRules.Accepts(unitDefID, words) -> a def's accepted-order words of the running data set
 //   Spring.KT1.OrderRules.PickupReach(unitDefID, elmos) -> a transport def's pickup reach
 //   Spring.KT1.OrderRules.WaypointAdvance(unitDefID, elmos) -> a def's waypoint advance radius (ord_orders.lua wpAdv),
@@ -36,18 +42,21 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/float3.h"
 #include "System/Log/ILog.h"
 
@@ -84,12 +93,12 @@ bool Natively(const Group& g, bool check) {
 	return check ? !g.answersFromState : !g.changesState;
 }
 
-// the groups of one call-in in order: ask(row) false refuses
+// the groups of one call-in in order (`only`: the one group of that gadget): ask(row) false refuses
 // KT1 hot
-template<class Ask> bool Run(Table& table, CallIn callIn, int unit, int other, Ask&& ask) {
+template<class Ask> bool Run(Table& table, CallIn callIn, std::string_view only, int unit, int other, Ask&& ask) {
 	const bool check = Check::InCheck(NAME);
 	for (const Group& g : table.groups[static_cast<size_t>(callIn)]) {
-		if (!Natively(g, check)) continue;
+		if ((!only.empty() && g.gadget != only) || !Natively(g, check)) continue;
 		bool allow = true;
 		for (const int32_t i : g.rows) {
 			const CompiledRow& row = table.compiled[i];
@@ -136,6 +145,8 @@ bool Table::Skipped(const CompiledRow& row, int unit) const {
 
 namespace {
 
+constexpr int CALL_ARGS = 3;   // DESIGN: the stack index of Ask's call-in arguments, after the gadget and the call-in
+
 class OrderRulesRule : public Rule {
 public:
 	// the last two: on by default (no), honours the check-mode contract (yes)
@@ -152,11 +163,14 @@ public:
 		RegisterFrameWork(table);
 		RegisterTransportOrders();
 		Orders::Internal::ForgetTransportTimes();   // a new game: the data set hands them again
+		table.areaMinWorth = 0.0f;                  // the same: ord_edge.lua hands it at load
 		LOG("[KT1] %s: %d rows", NAME, static_cast<int>(table.compiled.size()));
 	}
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Handles", LHandles);
+		LuaPushRawNamedCFunc(L, "AtPlace", LAtPlace);
+		LuaPushRawNamedCFunc(L, "Ask", LAsk);
 		LuaPushRawNamedCFunc(L, "Passing", LPassing);
 		LuaPushRawNamedCFunc(L, "Value", LValue);
 		LuaPushRawNamedCFunc(L, "Accepts", LAccepts);
@@ -168,43 +182,72 @@ public:
 
 private:
 	void RegisterValidators() {
+		AllowChain::ComparedByOwnKeys(NAME);   // Run() compares each row group; all five call-ins here are veto chains
+		// every validator answers yes once the rows are asked at their gadgets' places (Ask)
 		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const ::Command& c, int, bool, bool, Faked) {
-			return AskOrder(*u, c);
+			return atPlace || AskOrder(*u, c, {});
 		});
 		AllowChain::AddBuildStep(NAME, 0, [this](const CUnit* builder, const CUnit* u, float part, Faked) {
-			return Run(table, CallIn::BuildStep, builder->id, u->id, [&](const CompiledRow& row) {
-				return AskStepRow(table, row, *builder, u, part, gs->frameNum);
-			});
+			return atPlace || Step(CallIn::BuildStep, *builder, u, u->id, part, {});
 		});
 		AllowChain::AddFeatureBuildStep(NAME, 0, [this](const CUnit* builder, const CFeature* f, float part, Faked) {
-			return Run(table, CallIn::FeatureStep, builder->id, f->id, [&](const CompiledRow& row) {
-				return AskStepRow(table, row, *builder, nullptr, part, gs->frameNum);
-			});
+			return atPlace || Step(CallIn::FeatureStep, *builder, nullptr, f->id, part, {});
 		});
 		AllowChain::AddTransportLoad(NAME, 0, [this](const CUnit* t, const CUnit* cargo, const float3& pos, bool allowed, Faked) {
-			return Transport(CallIn::TransportLoad, *t, *cargo, pos, allowed);
+			return atPlace || Transport(CallIn::TransportLoad, *t, *cargo, pos, allowed, {});
 		});
 		AllowChain::AddTransportUnload(NAME, 0, [this](const CUnit* t, const CUnit* cargo, const float3& pos, bool allowed, Faked) {
-			return Transport(CallIn::TransportUnload, *t, *cargo, pos, allowed);
+			return atPlace || Transport(CallIn::TransportUnload, *t, *cargo, pos, allowed, {});
 		});
 	}
 
 	// KT1 hot
-	bool AskOrder(const CUnit& u, const ::Command& c) {
+	bool AskOrder(const CUnit& u, const ::Command& c, std::string_view only) {
 		const auto& defs = Orders::Internal::Defs();
 		const int def = u.unitDef->id;
 		if (def <= 0 || def >= static_cast<int>(defs.size())) return true;
 		const CommandAsk ask{u, c, Orders::Internal::KindOf(c.GetID()), defs[def], gs->frameNum};
-		return Run(table, CallIn::Command, u.id, c.GetID(), [&](const CompiledRow& row) {
+		return Run(table, CallIn::Command, only, u.id, c.GetID(), [&](const CompiledRow& row) {
 			if (!Rows::Matches(row, ask.kind, ask.def, c.IsInternalOrder())) return true;
 			return AskCommandRow(table, row, ask);
 		});
 	}
 
-	bool Transport(CallIn callIn, const CUnit& t, const CUnit& cargo, const float3& pos, bool allowed) {
-		return Run(table, callIn, t.id, cargo.id, [&](const CompiledRow& row) {
+	// a build step on `u`, or on a feature (u null); `other` is the unit's or the feature's id
+	// KT1 hot
+	bool Step(CallIn callIn, const CUnit& builder, const CUnit* u, int other, float part, std::string_view only) {
+		return Run(table, callIn, only, builder.id, other, [&](const CompiledRow& row) {
+			return AskStepRow(table, row, builder, u, part, gs->frameNum);
+		});
+	}
+
+	bool Transport(CallIn callIn, const CUnit& t, const CUnit& cargo, const float3& pos, bool allowed, std::string_view only) {
+		return Run(table, callIn, only, t.id, cargo.id, [&](const CompiledRow& row) {
 			return AskTransportRow(table, row, t, cargo, pos.x, pos.z, allowed, gs->frameNum);
 		});
+	}
+
+	// one gadget's rows, asked with the call-in's arguments from stack index `first`; a unit or feature that is gone: yes
+	// KT1 hot
+	bool AskFromLua(lua_State* L, std::string_view gadget, std::string_view callIn, int first) {
+		const CUnit* actor = unitHandler.GetUnit(luaL_checkint(L, first));
+		if (actor == nullptr) return true;
+		if (callIn == "AllowCommand") return AskOrder(*actor, PlacedAsk::ReadCommand(L, first), gadget);
+		if (callIn == "AllowUnitBuildStep") {
+			const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, first + 2));
+			return u == nullptr || Step(CallIn::BuildStep, *actor, u, u->id, luaL_checkfloat(L, first + 4), gadget);
+		}
+		if (callIn == "AllowFeatureBuildStep") {
+			const CFeature* f = featureHandler.GetFeature(luaL_checkint(L, first + 2));
+			return f == nullptr || Step(CallIn::FeatureStep, *actor, nullptr, f->id, luaL_checkfloat(L, first + 4), gadget);
+		}
+		const bool load = callIn == "AllowUnitTransportLoad";
+		if (!load && callIn != "AllowUnitTransportUnload") luaL_error(L, "OrderRules.Ask: no such call-in");
+		const CUnit* cargo = unitHandler.GetUnit(luaL_checkint(L, first + 3));
+		if (cargo == nullptr) return true;
+		const float3 pos(luaL_checkfloat(L, first + 6), luaL_checkfloat(L, first + 7), luaL_checkfloat(L, first + 8));
+		return Transport(load ? CallIn::TransportLoad : CallIn::TransportUnload, *actor, *cargo, pos,
+			lua_toboolean(L, first + 9) != 0, gadget);
 	}
 
 	// the running rule for a synced caller, else nullptr
@@ -225,6 +268,23 @@ private:
 			}
 		}
 		lua_pushboolean(L, handles);
+		return 1;
+	}
+
+	static int LAtPlace(lua_State* L) {
+		if (OrderRulesRule* r = Self(L); r != nullptr) r->atPlace = true;
+		return 0;
+	}
+
+	static int LAsk(lua_State* L) {
+		const std::string_view gadget = luaL_checkstring(L, 1);
+		const std::string_view callIn = luaL_checkstring(L, 2);
+		bool allow = true;
+		if (OrderRulesRule* r = Self(L); r != nullptr && r->atPlace && !gadget.empty()) {
+			const Check::Running running(NAME, Check::InCheck(NAME));   // as the chain runs a validator
+			allow = r->AskFromLua(L, gadget, callIn, CALL_ARGS);
+		}
+		lua_pushboolean(L, allow);
 		return 1;
 	}
 
@@ -252,6 +312,7 @@ private:
 			else if (name == "goal_cell_mu") v.goal_cell_mu = value;
 			else if (name == "rest_short_mu") v.rest_short_mu = value;
 			else if (name == "reclaim_latency_s") v.reclaim_latency_s = value;
+			else if (name == Rows::AREA_MIN_WORTH) r->table.areaMinWorth = value;
 			else taken = false;
 		}
 		lua_pushboolean(L, taken);
@@ -319,6 +380,7 @@ private:
 	}
 
 	Table table;
+	bool atPlace = false;   // the game asks each gadget's rows itself; a new game has a new rule
 };
 
 } // namespace

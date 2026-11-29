@@ -8,36 +8,52 @@
 // Config:     gamedata/kt1/fuel.lua or, with kt1_jsonconfig, data/kt1/fuel.json (FuelConfig.h)
 //               climb_above   elmos above the ground at which an aircraft counts as flying (burns fuel)                  (DESIGN 4)
 //               gauge_step    share of the capacity the gauge must move before it is sent again                         (DESIGN 0.005)
-//               low_every     frames between the low-fuel events of one aircraft (units spread by id)                   (DESIGN 5)
+//               low_every     frames between the fuel steps (and low looks) of one flying aircraft                       (DESIGN 5)
 //               low_fraction  low-fuel fraction where the unit gives none (the gadget pushes its own with SetLowDefault) (DESIGN 0.19)
 // Unit data:  the unit def's customParams spc_fuel_capacity (seconds; > 0: uses fuel), spc_fuel_recharge_rate,
 //             spc_fuel_ground_rate, spc_fuel_low_fraction: the same keys the gadget reads
 // Timer:      KT1::Fuel
 // Lua:        Spring.KT1.Fuel.Events() -> { kind, unitID, value, ... } since the last pull (synced only):
-//               1 empty (value 0), 2 fuel again after empty (value: fuel), 3 low and not docked (value: fuel),
-//               4 gauge (value: fuel; sent when it moved by gauge_step of the capacity, or crossed empty or full)
+//               1 empty (value 0), 2 fuel again after empty (value: fuel), 3 low (value: fuel; docked ones too),
+//               4 gauge (value: fuel; sent when it moved by gauge_step of the capacity, or crossed empty or full),
+//               5 gone (value 0): the engine deleted the aircraft; the gadget drops what it keeps for it
+//             Spring.KT1.Fuel.Created(unitID)   synced, from UnitCreated: a full aircraft, also on a reused id (empty and gauge state stay, as the Lua's)
+//             Spring.KT1.Fuel.Destroyed(unitID) synced, from UnitDestroyed: its gauge, empty and dock state and its last
+//                                          step are dropped, the fuel stays: the dead aircraft is stepped (by low_every
+//                                          frames) while the engine keeps it, as the Lua did
 //             Spring.KT1.Fuel.Get(unitID) -> fuel (seconds) or nil
 //             Spring.KT1.Fuel.Set(unitID, fuel)          synced only: tests and the save check
 //             Spring.KT1.Fuel.Dock(unitID, mult or nil)  synced only: docked at a pad or stored in a carrier: refuels at
 //                                                         recharge x mult per second; nil: not docked
 //             Spring.KT1.Fuel.SetLowDefault(fraction)    synced only
 //             Spring.KT1.Fuel.Config()
-// Rule, each frame, over the live fuel users in ascending unit id; an aircraft is seen first with a full tank (as the gadget's UnitCreated):
-//   docked (mult set): fuel = min(cap, fuel + recharge x mult / 30)
+//             Spring.KT1.Fuel.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
+//                                          returns): it runs before every gadget, so it saw the Lua's state one step late
+//             Spring.KT1.Fuel.Run()     synced: this step's pass, at the Lua original's place; once a step
+// Rule, each frame, over the fuel users in the walk order (the gadget's old fuelOrd: every fuel user in ascending unit id, renewed
+// every low_every frames; an aircraft seen since is appended). An aircraft is seen first with a full tank. The aircraft at place i
+// (from 1) is due when i % low_every == frame % low_every, and every frame when it is docked (mult set), empty, or has at most
+// low_every / 30 s of fuel. A due aircraft steps by dt = the frames since its last step (a new one has none in its first frame):
+//   docked: fuel = min(cap, fuel + recharge x mult x dt / 30)      (so the first docked step credits the flying frames since the
+//                                                                    last step at the pad rate, as the Lua did)
 //   carried by a transport: unchanged
-//   else above the ground by more than climb_above: fuel = max(0, fuel - 1 / 30); else fuel = min(cap, fuel + ground / 30)
-//   The gadget stepped each aircraft every 5 frames by the frames since its last step (every frame when docked or near empty):
-//   the rates are the same; the values differ in the last bits and the low-fuel look comes up to 4 frames sooner.
+//   else above the ground by more than climb_above: fuel = max(0, fuel - dt / 30); else fuel = min(cap, fuel + ground x dt / 30)
+//   then its events: gauge, empty / fuel again, and low (below the low fraction; the gadget skips the ones at a pad).
 // Determinism: ids ascending; float maths on synced state in one fixed order; no thread, clock or hash order.
 // Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Fuel/FuelState.h: per unit id the fuel, the gauge last sent, the dock
-//             multiplier and the empty flag of the unit tracked there, the unpulled events, and the low-fuel default the gadget
-//             pushed. Rebuilt, not saved: the config, the per-def tables (Start, from the unit defs), the scratch id list (each frame).
+//             multiplier, the empty flag, the last step and begin frames, whether it is tracked, and whether the pointer kept
+//             there was the unit holding the id (re-bound by id on load; nullptr elsewhere); the walk order as it stands; the
+//             unpulled events; the low-fuel default the gadget pushed; Drive's luaDriven (the gadget's saved Lua does not call
+//             Drive again) and the last frame stepped. Rebuilt, not saved: the config, the per-def tables (Start, from the unit
+//             defs), the scratch id list (cleared before each use).
 // Doc:        game-build docs/engine/rules/fuel.md
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/KT1Registry.h"
@@ -52,10 +68,12 @@
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 namespace {
@@ -75,24 +93,38 @@ public:
 
 	uint32_t SaveVersion() const override { return Core::Fuel::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override {
-		// an id whose unit is gone or replaced since it was tracked is begun again before it is read: not written
+		Core::Fuel::State s;
+		s.fuel = fuel; s.sent = sent; s.mult = mult; s.empty = empty;
+		s.at.assign(at.begin(), at.end()); s.begun.assign(begun.begin(), begun.end()); s.tracked = tracked;
+		s.ord.assign(ord.begin(), ord.end());
+		s.events = events;
+		s.lowDefault = lowDefault; s.luaDriven = luaDriven; s.stepped = stepped;
+		// held: the pointer kept at the id is the unit holding it now; every other pointer is stale or null and only ever
+		// compares unequal to a live unit, as nullptr does after the load
 		std::vector<char> held(owner.size(), 0);
 		for (size_t id = 0; id < owner.size(); ++id)
 			held[id] = (owner[id] != nullptr && owner[id] == unitHandler.GetUnit(id)) ? 1 : 0;
-		state.Save(out, held);
+		s.Save(out, held);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		std::vector<int32_t> ids;
-		if (version != Core::Fuel::SAVE_VERSION || !state.Load(in, unitHandler.MaxUnits(), ids)) return false;
-		owner.assign(state.Size(), nullptr);
-		for (const int32_t id : ids) {
+		Core::Fuel::State s;
+		std::vector<int32_t> heldIds;
+		if (version != Core::Fuel::SAVE_VERSION || !s.Load(in, unitHandler.MaxUnits(), heldIds)) return false;
+		std::vector<const CUnit*> bound(s.Size(), nullptr);
+		for (const int32_t id : heldIds) {
 			const CUnit* u = unitHandler.GetUnit(id);
 			// the save's units are loaded before this: a held id with no unit, or one that uses no fuel, is bad data
 			if (u == nullptr) return false;
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)cap.size() || !(cap[d] > 0.0f)) return false;
-			owner[id] = u;
+			bound[id] = u;
 		}
+		owner = std::move(bound);
+		fuel = std::move(s.fuel); sent = std::move(s.sent); mult = std::move(s.mult); empty = std::move(s.empty);
+		at.assign(s.at.begin(), s.at.end()); begun.assign(s.begun.begin(), s.begun.end()); tracked = std::move(s.tracked);
+		ord.assign(s.ord.begin(), s.ord.end());
+		events = std::move(s.events);
+		lowDefault = s.lowDefault; luaDriven = s.luaDriven; stepped = s.stepped;
 		return true;
 	}
 
@@ -100,14 +132,14 @@ public:
 		climbAbove = t.GetFloat("climb_above", 4.0f);
 		gaugeStep = t.GetFloat("gauge_step", 0.005f);
 		lowEvery = KT1::ConfigFrames(t, "low_every_s", "low_every", 5);   // DESIGN: the default of the old key, frames at 30 Hz, which KT1::ConfigFrames converts
-		state.lowDefault = t.GetFloat("low_fraction", 0.19f);
+		lowDefault = t.GetFloat("low_fraction", 0.19f);
 	}
 
 	void ConfigValues(Data::Values& v) const override {
 		v.Add("climb_above", climbAbove);
 		v.Add("gauge_step", gaugeStep);
 		v.Add("low_every", lowEvery);
-		v.Add("low_fraction", state.lowDefault);
+		v.Add("low_fraction", lowDefault);
 	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
@@ -115,11 +147,12 @@ public:
 		climbAbove = cfg.climbAbove;
 		gaugeStep = cfg.gaugeStep;
 		lowEvery = Core::Rate::Every(cfg.lowEveryS);
-		state.lowDefault = cfg.lowFraction;
+		lowDefault = cfg.lowFraction;
 		return report;
 	}
 
 	void Start() override {
+		stepped = -1;   // not luaDriven: the gadget may call Drive() before the rules start
 		const int n = unitDefHandler->NumUnitDefs();
 		cap.assign(n + 1, 0.0f);
 		recharge.assign(n + 1, 0.0f);
@@ -137,47 +170,63 @@ public:
 		}
 	}
 
-	void GameFrame(int frame) override {
+	void GameFrame(int frame) override { if (!luaDriven) Step(frame); }
+
+	void Step(int frame) {
+		if (frame == stepped) return;
+		stepped = frame;
 		Grow();
-		const float step = 1.0f / GAME_SPEED;
-		const int lowSlot = frame % lowEvery;
-		// the live units that use fuel, in ascending id (the active list is in synced order, not id order)
+		const int every = std::max(1, lowEvery);   // the Lua's FUEL_N
+		// a fuel user not seen yet (no gadget, or made before the rules started) is taken up here, in ascending id
 		ids.clear();
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			const int d = u->unitDef->id;
-			if (d >= 0 && d < (int)cap.size() && cap[d] > 0.0f) ids.push_back(u->id);
+			if (d >= 0 && d < (int)cap.size() && cap[d] > 0.0f && owner[u->id] != u) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());
-		std::vector<float>& fuel = state.fuel;
-		std::vector<float>& sent = state.sent;
-		std::vector<float>& mult = state.mult;
-		std::vector<char>& empty = state.empty;
 		for (const int id : ids) {
 			const CUnit* u = unitHandler.GetUnit(id);
+			Begin(id, u, cap[u->unitDef->id]);
+		}
+		const int slot = frame % every;
+		if (slot == 0) {   // the walk order, renewed: every aircraft with fuel state, ascending id
+			ord.erase(std::remove_if(ord.begin(), ord.end(), [this](int id) { return !tracked[id]; }), ord.end());
+			std::sort(ord.begin(), ord.end());
+			ord.erase(std::unique(ord.begin(), ord.end()), ord.end());
+		}
+		const float nearEmpty = (float)every / GAME_SPEED;
+		for (size_t i = 0, n = ord.size(); i < n; ++i) {
+			const int id = ord[i];
+			if (!tracked[id]) continue;
+			if (!((int)((i + 1) % (size_t)every) == slot || fuel[id] <= nearEmpty || mult[id] >= 0.0f || empty[id])) continue;
+			const int dt = frame - (at[id] != NONE ? at[id] : frame - every);
+			if (dt <= 0) continue;
+			const CUnit* u = unitHandler.GetUnit(id);
+			if (u == nullptr || u != owner[id] || !(cap[u->unitDef->id < (int)cap.size() ? u->unitDef->id : 0] > 0.0f)) { Forget(id); continue; }
+			at[id] = frame;
 			const int d = u->unitDef->id;
 			const float c = cap[d];
-			if (owner[id] != u) { Begin(id, u, c); continue; }
+			const float fdt = (float)dt;
 			float v = fuel[id];
+			// the operation order is the Lua's, so the floats are its floats
 			if (mult[id] >= 0.0f) {
-				v = std::min(c, v + recharge[d] * mult[id] * step);
+				v = std::min(c, v + recharge[d] * mult[id] * fdt / GAME_SPEED);
 			} else if (u->GetTransporter() == nullptr) {
 				if (u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z, true) > climbAbove)
-					v = std::max(0.0f, v - step);
+					v = std::max(0.0f, v - fdt / GAME_SPEED);
 				else
-					v = std::min(c, v + ground[d] * step);
+					v = std::min(c, v + ground[d] * fdt / GAME_SPEED);
 			}
 			fuel[id] = v;
 			const float s = sent[id];
-			if (std::fabs(v - s) >= gaugeStep * c || (v <= 0.0f) != (s <= 0.0f) || (v >= c) != (s >= c)) {
-				Push(4, (int)id, v);   // DESIGN: event code of this rule's Lua pull protocol
+			if (s < 0.0f || std::fabs(v - s) >= gaugeStep * c || (v <= 0.0f) != (s <= 0.0f) || (v >= c) != (s >= c)) {
+				Push(4, id, v);   // DESIGN: event code of this rule's Lua pull protocol
 				sent[id] = v;
 			}
-			if (v <= 0.0f && !empty[id]) { empty[id] = 1; Push(1, (int)id, 0.0f); }
-			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, (int)id, v); }   // DESIGN: event code of this rule's Lua pull protocol
-			if (mult[id] < 0.0f && (int)(id % (unsigned)lowEvery) == lowSlot) {
-				const float lf = low[d] >= 0.0f ? low[d] : state.lowDefault;
-				if (v < lf * c) Push(3, (int)id, v);   // DESIGN: event code of this rule's Lua pull protocol
-			}
+			if (v <= 0.0f && !empty[id]) { empty[id] = 1; Push(1, id, 0.0f); }
+			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, id, v); }   // DESIGN: event code of this rule's Lua pull protocol
+			const float lf = low[d] >= 0.0f ? low[d] : lowDefault;
+			if (v < lf * c) Push(3, id, v);   // DESIGN: event code of this rule's Lua pull protocol
 		}
 	}
 
@@ -187,11 +236,24 @@ public:
 		LuaPushRawNamedCFunc(L, "Set", LSet);
 		LuaPushRawNamedCFunc(L, "Dock", LDock);
 		LuaPushRawNamedCFunc(L, "SetLowDefault", LSetLowDefault);
+		LuaPushRawNamedCFunc(L, "Created", LCreated);
+		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
+		LuaPushRawNamedCFunc(L, "Drive", LDrive);
+		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 	}
 
 private:
-	void Push(int kind, int id, float v) { state.Push(kind, id, v); }
+	static constexpr size_t MAX_EVENTS = 3 * 131072;   // DESIGN: events held between pulls (the gadget pulls every frame): room for 3 an aircraft at the unit limit
+	static constexpr int NONE = std::numeric_limits<int>::min();   // no frame
+	static_assert(NONE == Core::Fuel::NO_FRAME && MAX_EVENTS == Core::Fuel::MAX_EVENTS, "the saved state's limits are the rule's");
+
+	void Push(int kind, int id, float v) {
+		if (events.size() + 3 > MAX_EVENTS) return;   // DESIGN: one event is 3 numbers
+		events.push_back((float)kind);
+		events.push_back((float)id);
+		events.push_back(v);
+	}
 
 	static Fuel* Self() { return static_cast<Fuel*>(Registry::Get().Find("Fuel")); }
 	static Fuel* SyncedSelf(lua_State* L) {
@@ -202,9 +264,21 @@ private:
 		const unsigned int maxU = unitHandler.MaxUnits();
 		if (owner.size() >= maxU) return;
 		owner.resize(maxU, nullptr);
-		state.Grow(maxU);
+		fuel.resize(maxU, 0.0f);
+		sent.resize(maxU, -1.0f);
+		mult.resize(maxU, -1.0f);
+		empty.resize(maxU, 0);
+		at.resize(maxU, NONE);
+		begun.resize(maxU, NONE);
+		tracked.resize(maxU, 0);
 	}
-	void Begin(int id, const CUnit* u, float c) { owner[id] = u; state.Begin(id, c); }
+	void Begin(int id, const CUnit* u, float c) {
+		owner[id] = u; fuel[id] = c; mult[id] = -1.0f;   // sent and empty stay, as the Lua's creation left fuelSent and emptied
+		at[id] = gs->frameNum; begun[id] = gs->frameNum; tracked[id] = 1;
+		ord.push_back(id);
+	}
+	// the aircraft of this state is gone: found at its first due step after the engine deleted it, as the Lua found it
+	void Forget(int id) { owner[id] = nullptr; tracked[id] = 0; at[id] = NONE; begun[id] = NONE; sent[id] = -1.0f; empty[id] = 0; Push(5, id, 0.0f); }   // DESIGN: event code of this rule's Lua pull protocol
 	// A unit that uses fuel is tracked from the first time anyone asks for it (a gadget may set the fuel of an aircraft in the frame
 	// it is created, before the rule's next frame sees it): starts full, as the gadget's UnitCreated did.
 	bool Tracked(int id) {
@@ -222,17 +296,22 @@ private:
 	static int LEvents(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
-		std::vector<float>& events = r->state.events;
-		lua_createtable(L, (int)events.size(), 0);
-		for (size_t i = 0; i < events.size(); ++i) { lua_pushnumber(L, events[i]); lua_rawseti(L, -2, (int)i + 1); }
-		events.clear();
+		lua_createtable(L, (int)r->events.size(), 0);
+		for (size_t i = 0; i < r->events.size(); ++i) { lua_pushnumber(L, r->events[i]); lua_rawseti(L, -2, (int)i + 1); }
+		r->events.clear();
 		return 1;
 	}
 	static int LGet(lua_State* L) {
 		Fuel* r = Self();
 		const int id = luaL_checkint(L, 1);
-		if (r == nullptr || !r->Enabled() || !r->Tracked(id)) return 0;
-		lua_pushnumber(L, r->state.fuel[id]);
+		if (r == nullptr || !r->Enabled()) return 0;
+		if (CLuaHandle::GetHandleSynced(L)) {
+			if (!r->Tracked(id)) return 0;
+		} else {   // unsynced: reads what the synced side holds, begins nothing
+			const CUnit* u = (id >= 0 && id < (int)r->owner.size()) ? unitHandler.GetUnit(id) : nullptr;
+			if (u == nullptr || r->owner[id] != u) return 0;
+		}
+		lua_pushnumber(L, r->fuel[id]);
 		return 1;
 	}
 	static int LSet(lua_State* L) {
@@ -240,19 +319,54 @@ private:
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Tracked(id) || lua_isnoneornil(L, 2)) return 0;
 		const float c = r->cap[r->owner[id]->unitDef->id];
-		r->state.fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
+		r->fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
 		return 0;
 	}
 	static int LDock(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Tracked(id)) return 0;
-		r->state.mult[id] = lua_isnoneornil(L, 2) ? -1.0f : std::max(0.0f, luaL_checkfloat(L, 2));
+		r->mult[id] = lua_isnoneornil(L, 2) ? -1.0f : std::max(0.0f, luaL_checkfloat(L, 2));
 		return 0;
 	}
 	static int LSetLowDefault(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
-		if (r != nullptr) r->state.lowDefault = luaL_checkfloat(L, 1);
+		if (r != nullptr) r->lowDefault = luaL_checkfloat(L, 1);
+		return 0;
+	}
+	static int LCreated(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		const int id = luaL_checkint(L, 1);
+		const CUnit* u = (r != nullptr && id >= 0 && !r->cap.empty()) ? unitHandler.GetUnit(id) : nullptr;
+		if (u == nullptr) return 0;
+		const int d = u->unitDef->id;
+		if (d < 0 || d >= (int)r->cap.size() || !(r->cap[d] > 0.0f)) return 0;
+		r->Grow();
+		// not twice for a unit already begun this frame (a gadget below read its fuel first); an older state under this id and
+		// address belongs to a unit that is gone
+		if (!(r->owner[id] == u && r->begun[id] == gs->frameNum)) r->Begin(id, u, r->cap[d]);
+		return 0;
+	}
+	static int LDestroyed(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		const int id = luaL_checkint(L, 1);
+		if (r == nullptr || id < 0 || id >= (int)r->tracked.size() || !r->tracked[id]) return 0;
+		r->at[id] = NONE; r->begun[id] = NONE; r->sent[id] = -1.0f; r->mult[id] = -1.0f; r->empty[id] = 0;
+		return 0;
+	}
+	static int LDrive(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		if (r != nullptr) r->luaDriven = true;
+		return 0;
+	}
+	static int LRun(lua_State* L) {
+		Fuel* r = SyncedSelf(L);
+		if (r == nullptr) return 0;
+		r->luaDriven = true;
+		{
+			ScopedTimer t(hashString("KT1::Fuel"));   // as the registry times GameFrame
+			r->Step(gs->frameNum);
+		}
 		return 0;
 	}
 	static int LConfig(lua_State* L) {
@@ -262,17 +376,25 @@ private:
 		LuaPushNamedNumber(L, "climb_above", r->climbAbove);
 		LuaPushNamedNumber(L, "gauge_step", r->gaugeStep);
 		LuaPushNamedNumber(L, "low_every", r->lowEvery);
-		LuaPushNamedNumber(L, "low_fraction", r->state.lowDefault);
+		LuaPushNamedNumber(L, "low_fraction", r->lowDefault);
 		return 1;
 	}
 
 	FuelConfig cfg;
-	float climbAbove = 4.0f, gaugeStep = 0.005f;   // DESIGN: fallbacks of gamedata/kt1/fuel.lua (low_fraction: state.lowDefault)
+	float climbAbove = 4.0f, gaugeStep = 0.005f, lowDefault = 0.19f;   // DESIGN: fallbacks of gamedata/kt1/fuel.lua
 	int lowEvery = 5;   // DESIGN: fallback of gamedata/kt1/fuel.lua low_every, a frame count (SIM-10HZ stage 0)
 	std::vector<float> cap, recharge, ground, low;   // per def id
-	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused); saved as the ids still held
-	Core::Fuel::State state;                         // per unit id fuel, gauge, dock, empty; the unpulled events; the low default (saved)
-	std::vector<int> ids;                            // scratch: this frame's fuel users (not state: cleared before each use)
+	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused)
+	std::vector<float> fuel, sent, mult;             // per unit id
+	std::vector<char> empty;                         // per unit id
+	std::vector<int> at;                             // per unit id: the frame of the last step, or NONE
+	std::vector<int> begun;                          // per unit id: the frame the state began, NONE after Destroyed
+	std::vector<char> tracked;                       // per unit id: has fuel state
+	std::vector<int> ord;                            // the walk order (ids; one id may stand twice until it is renewed)
+	std::vector<float> events;                       // (kind, unit, value) triples since the last pull
+	std::vector<int> ids;                            // scratch: fuel users to take up
+	bool luaDriven = false;                          // the gadget calls Run()
+	int stepped = -1;                                // the last step run
 };
 
 } // namespace

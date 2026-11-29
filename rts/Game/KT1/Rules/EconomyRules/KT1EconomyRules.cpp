@@ -1,37 +1,79 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: EconomyRules (version 1). Skeleton of the econ family (game-build tools/engine/kt1_scaffold.py):
-// no logic yet. This file is the port's from here: the generator never rewrites it.
+// KT1 rule: EconomyRules (version 1). The economy's small rules, ported as the Lua has them. In this version: tech
+// progression (REQ ECO-013), adjacency bonuses (REQ ECO-014), build item availability reasons, and the deferred unit
+// rules (scout deploy, air launch, dock float-out). Upgrade and cancel are still Lua.
 //
-// Replaces:   eco_upgrade; eco_cancel; eco_adjacency; eco_tech; bld_reasons; unit_t36_rules
-// Switch:     mod option kt1_economyrules = 0 / 1 / check; unset: the family's kt1_fam_econ
-// Config:     data/kt1/economyrules.json (Core/EconomyRules/EconomyRulesConfig.h has the keys, defaults and
-//             labels)
-// Phase:      events (spec)
-// Columns:    Core/EconomyRules/EconomyRulesColumns.h (check, trace, replay)
-// Check:      spec check_safe: no. RuleInfo.checkSafe stays false until the port computes the columns and reports
-//             them (ReportEconomyRulesColumns)
+// Replaces:   eco_tech; eco_adjacency; bld_reasons; unit_t36_rules (each gadget stays as the stub that forwards its
+//             call-ins and hands in what only Lua knows: the restrictions table, the unit cap, fixed-time armies, the
+//             values of its data files)
+// Switch:     mod option kt1_economyrules = 0 / 1 / check; unset: the family's kt1_fam_econ. On needs kt1_economy on
+//             (families/ECON.md section 3)
+// Config:     data/kt1/economyrules.json (Core/EconomyRules/EconomyRulesConfig.h has the keys, defaults and labels).
+//             Not read by this version: every value is the Lua's, handed in
+// Phase:      none of its own: Spring.KT1.EconomyRules.*, at each gadget's place in the gadget chain
+// State:      Core/EconomyRules/T36.h, Tech.h, Adjacency.h, Reasons.h
+// Columns:    Core/EconomyRules/EconomyRulesColumns.h and Core/EconomyRules/Report.h (check and trace)
+// Check:      the same calls beside the Lua; the shadow decides from the same inputs and reports what it would give the
+//             engine. It writes nothing
+// Lua:        Spring.KT1.EconomyRules (EconomyRulesBridge.h)
 // Doc:        game-build docs/engine/rules/economyrules.md
 
-#include "Game/KT1/KT1Register.h"
-#include "Game/KT1/Data/Config.h"
+#include <cstdlib>
+#include <memory>
+#include <string_view>
+
+#include "EconomyRulesBridge.h"
+#include "EconomyRulesSystem.h"
 #include "Game/KT1/Core/EconomyRules/EconomyRulesConfig.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "System/Log/ILog.h"
 
 namespace KT1 {
 namespace {
 
 class EconomyRulesRule : public Rule {
 public:
-	EconomyRulesRule() : Rule({"EconomyRules", 1, true, "eco_upgrade; eco_cancel; eco_adjacency; eco_tech; bld_reasons; unit_t36_rules", false}) {}
+	// synced; off by default; honours the check-mode contract
+	EconomyRulesRule() : Rule({EconomyRules::NAME, 1, true, "eco_tech; eco_adjacency; bld_reasons; unit_t36_rules", false,
+		true}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}
 
+	void Start() override {
+		if (SwitchMode() == Rule::Mode::On) {
+			const Rule* economy = Registry::Get().Find("Economy");
+			if (economy == nullptr || economy->SwitchMode() != Rule::Mode::On) {
+				LOG_L(L_FATAL, "[KT1] kt1_economyrules needs kt1_economy on (families/ECON.md section 3)");
+				std::abort();
+			}
+		}
+		system = std::make_unique<EconomyRules::System>();
+	}
+
+	void PushLua(lua_State* L) override { EconomyRules::PushEconomyRulesBridge(L); }
+
+	EconomyRules::System* State() { return system.get(); }
+
 private:
 	KT1::Core::EconomyRules::EconomyRulesConfig config;
+	std::unique_ptr<EconomyRules::System> system;
 };
 
 } // namespace
+
+namespace EconomyRules {
+
+System* Running() {
+	Rule* rule = Registry::Get().Find(NAME);
+	if (rule == nullptr || rule->SwitchMode() == Rule::Mode::Off) return nullptr;
+	return static_cast<EconomyRulesRule*>(rule)->State();
+}
+
+} // namespace EconomyRules
 
 KT1_REGISTER_SYSTEM(EconomyRules, 4640, EconomyRulesRule)
 

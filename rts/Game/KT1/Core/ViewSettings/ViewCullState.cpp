@@ -15,7 +15,7 @@ ModelClass ClassOf(const ModelCullConfig& config, const ModelDefFacts& def) {
 
 float CullZoom(const ViewSettingsConfig& config, ModelClass cls, int detail) {
 	const ModelCullConfig& m = config.model_cull;
-	// the pack gives a range for the small and the large class: the class takes the middle
+	// the config gives a range for the small and the large class: the class takes the middle
 	float zoom = (m.small_range[0] + m.small_range[1]) / 2;   // DESIGN: the middle of the range, rounding to the step
 	const char* sweep = "models_small";
 	if (cls == ModelClass::Lead) {

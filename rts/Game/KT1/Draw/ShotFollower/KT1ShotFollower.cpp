@@ -95,7 +95,12 @@ void System::Start() {
 	});
 }
 
-void System::ConfigReloaded() { Kill(); }     // the next Prepare makes the pools from the new rows
+// the next Prepare makes the pools from the new rows; who draws them is the gadgets' and stays
+void System::ConfigReloaded() {
+	const bool keep = hosted;
+	Kill();
+	hosted = keep;
+}
 
 const char* System::Name() const { return NAME; }
 unsigned System::Phases() const { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::World); }
@@ -112,7 +117,13 @@ void System::Resumed() {
 
 void System::Draw(const DrawContext& ctx) {
 	if (ctx.phase == DrawPhase::Genesis) Genesis(ctx);
-	else if (prepared) DrawAll(ctx);
+	else if (prepared && !hosted) DrawAll(ctx);
+}
+
+bool System::DrawHosted() {
+	if (!hosted || view == nullptr || !prepared) return false;
+	DrawAll(DrawContext{DrawPhase::World, *view, DrawPhases::Facts()});
+	return true;
 }
 
 void System::Kill() {
@@ -122,10 +133,14 @@ void System::Kill() {
 	clock = {};
 	lastStep = -1;
 	prepared = failed = false;
+	view = nullptr;
+	hosted = false;
 }
 
+System* System::Installed() { return static_cast<System*>(Registry::Get().Find(NAME)); }
+
 System* System::Running() {
-	System* s = static_cast<System*>(Registry::Get().Find(NAME));
+	System* s = Installed();
 	return (s != nullptr && s->Enabled()) ? s : nullptr;
 }
 
@@ -306,6 +321,7 @@ void System::DropStains() {
 
 // KT1 hot
 void System::Genesis(const DrawContext& ctx) {
+	view = &ctx.view;
 	if (!Prepare(ctx)) {
 		ends.clear();
 		return;

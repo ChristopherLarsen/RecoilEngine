@@ -30,6 +30,10 @@ using Ask = std::variant<Core::Fx::CritDeath, Core::Fx::FogDeath, HitAsk>;
 
 struct SiteDraw { int32_t defId = -1, team = 0, facing = 0; Core::Fx::Vec3 pos; float progress = 0.0f; };
 
+// The parts of the world pass, in the order the world phase draws them. A part the Lua gadget that drew it hosts
+// (Spring.KT1.FxBuild.SetHosted) is drawn by that gadget's Draw call, so it lies where the gadget's own drawing lay.
+enum class Part { Puff, Criteria, Beams, Stream, Count };
+
 class System final : public Rule, public DrawSystem {
 public:
 	System();
@@ -51,7 +55,10 @@ public:
 
 	// the API (FxBuildApi.h, FxBuildBridge.cpp)
 	static System* Running();                 // nullptr while the system is not on
+	static System* Installed();               // also while it is switched off: who draws is set at any time
 	void Push(const Ask& ask);
+	void SetHosted(Part part, bool on);
+	bool DrawHosted(Part part);               // false: not hosted, or no frame stepped yet
 	bool CriteriaEnabled() const { return criteriaOn; }
 	const BuildStats& Beams() const { return beams.stats; }
 	uint32_t Reclaimers() const { return beamsMemory.reclaim; }
@@ -81,6 +88,7 @@ private:
 
 	// FxBuildDraw.cpp
 	void DrawWorldPhase(const DrawContext& ctx);
+	void DrawPart(Part part, const DrawContext& ctx);
 	void DrawPuffs();
 	void DrawDying();
 	void DrawCriteriaPools(const DrawContext& ctx);
@@ -88,6 +96,8 @@ private:
 	void DrawStream();
 
 	FxBuildConfig config;
+	const DrawView* view = nullptr;           // the frame's, from Genesis: what a hosted draw is given
+	uint32_t hosted = 0;                      // one bit a Part
 	CriteriaState criteria;
 	CriteriaBook book;
 	BeamsState beams;
