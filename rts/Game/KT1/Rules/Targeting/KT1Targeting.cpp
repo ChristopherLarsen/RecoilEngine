@@ -33,7 +33,9 @@
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
 #include "TargetingBridge.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -128,7 +130,42 @@ void TargetingRule::Start() {
 	if (SwitchMode() == Mode::On) FeedEngineStep(defs, params, config);
 }
 
-void TargetingRule::PushLua(lua_State* L) { PushTargetingBridge(L); }
+namespace {
+TargetingRule* Stepping(lua_State* L) {
+	TargetingRule* r = TargetingRule::Live();
+	return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+}
+// unit_cmd_gun's Initialize: it calls StepGuns from its GameFrame from now on
+int LCallsStepGuns(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	if (r != nullptr) r->SetLuaStepsGuns();
+	lua_pushboolean(L, r != nullptr);
+	return 1;
+}
+// unit_cmd_gun's GameFrame: this step's command guns, at the Lua's layer
+int LStepGuns(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	if (r != nullptr) r->StepGuns();
+	return 0;
+}
+} // namespace
+
+void TargetingRule::SetLuaStepsGuns() { luaStepsGuns = true; }
+
+void TargetingRule::StepGuns() {
+	if (!luaStepsGuns) return;
+	const Core::SimHost::EventBatch none;
+	const bool check = SwitchMode() == Mode::Check;
+	const SimContext c{gs->frameNum, Phase::FrameStart, Core::SimHost::IdRange::All(), none, check};
+	const Check::Running running(NAME, check);
+	CommandGuns(c);
+}
+
+void TargetingRule::PushLua(lua_State* L) {
+	PushTargetingBridge(L);
+	LuaPushRawNamedCFunc(L, "CallsStepGuns", LCallsStepGuns);
+	LuaPushRawNamedCFunc(L, "StepGuns", LStepGuns);
+}
 
 void TargetingRule::RegisterPhases() {
 	// Unit and shot events at FrameEnd of the step that raised them, in raise order: c.frame is that step, and the engine's
@@ -137,7 +174,9 @@ void TargetingRule::RegisterPhases() {
 	// CommandGuns, as the gadgets know them at GameFrame(0); FrameEnd then skips the units it already has.
 	const auto units = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
 	Phases::Add(NAME, Phase::FrameStart, UNIT_EVENTS_ORDER, units, [this](const SimContext& c) { if (c.frame == 0) Events(c, false); });
-	Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { CommandGuns(c); });
+	// the command guns read cmd_arriving, the front order and the fire state that gadgets set in their GameFrame: they run
+	// from unit_cmd_gun's GameFrame (layer 0, after ord_orders: Spring.KT1.Targeting.StepGuns) once it says it calls it
+	Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) { if (!luaStepsGuns) CommandGuns(c); });
 	const auto all = units | MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::ProjectileDestroyed);
 	Phases::Add(NAME, Phase::FrameEnd, 0, all, [this](const SimContext& c) { Events(c, startRead); });
 }

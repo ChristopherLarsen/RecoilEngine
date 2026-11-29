@@ -35,6 +35,7 @@
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
@@ -109,9 +110,12 @@ public:
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Turning", LTurning);
 		LuaPushRawNamedCFunc(L, "Tracked", LTracked);
+		LuaPushRawNamedCFunc(L, "CallsStep", LCallsStep);
+		LuaPushRawNamedCFunc(L, "Step", LStep);
 	}
 
 private:
+	bool luaSteps = false;   // cmb_hullturn calls Step (CallsStep): Visit runs there, not at FrameStart
 	struct Unit {
 		bool tracked = false;
 		int32_t def = 0;
@@ -149,7 +153,10 @@ private:
 
 	void RegisterPhases() {
 		const auto mask = MaskOf(EventType::UnitFinished) | MaskOf(EventType::UnitDestroyed);
-		Phases::Add(NAME, Phase::FrameStart, PHASE_ORDER, mask, [this](const SimContext& c) { Track(c); Visit(c); });
+		// Track takes the unit events at FrameStart. Visit reads orders, fire states and weapon targets that Lua gadgets set
+		// in their GameFrame, so it runs from cmb_hullturn's GameFrame (layer 10, the Lua's place: Spring.KT1.HullTurn.Step)
+		// once the gadget says it calls Step; until then at FrameStart (docs/engine/LUA-FREE-RUN-ORDER.md)
+		Phases::Add(NAME, Phase::FrameStart, PHASE_ORDER, mask, [this](const SimContext& c) { Track(c); if (!luaSteps) Visit(c); });
 	}
 
 	void RegisterSync() {
@@ -271,6 +278,24 @@ private:
 	static int LTracked(lua_State* L) {
 		lua_pushboolean(L, Tracked(L) != nullptr);
 		return 1;
+	}
+	// cmb_hullturn's Initialize: it calls Step from its GameFrame from now on
+	static int LCallsStep(lua_State* L) {
+		HullTurn* r = Self(L);
+		if (r != nullptr) r->luaSteps = true;
+		lua_pushboolean(L, r != nullptr);
+		return 1;
+	}
+	// cmb_hullturn's GameFrame: this step's visit, at the Lua's layer
+	static int LStep(lua_State* L) {
+		HullTurn* r = Self(L);
+		if (r == nullptr || !r->luaSteps) return 0;
+		const Core::SimHost::EventBatch none;
+		const bool check = r->SwitchMode() == Mode::Check;
+		const SimContext c{gs->frameNum, Phase::FrameStart, Core::SimHost::IdRange::All(), none, check};
+		const Check::Running running(NAME, check);
+		r->Visit(c);
+		return 0;
 	}
 
 	HullTurnConfig config;

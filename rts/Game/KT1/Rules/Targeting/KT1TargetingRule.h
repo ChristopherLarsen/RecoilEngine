@@ -19,6 +19,8 @@ namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
+	void SetLuaStepsGuns();
+	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";
 
 	TargetingRule();
@@ -36,6 +38,7 @@ public:
 	Core::Targeting::TargetingParams params;
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
+	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
 	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
 	uint64_t startSeq = 0;
 	std::vector<int32_t> fireStateStep;   // by unit id: a fire-state order given in the unit's creation step (else NONE)
