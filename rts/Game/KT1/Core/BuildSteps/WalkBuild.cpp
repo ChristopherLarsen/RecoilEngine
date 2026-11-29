@@ -1,0 +1,322 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 BuildSteps core: factory holds and roll-off, set-up latency, build and repair (ECO-004 to ECO-007, ECO-012,
+// ORD-006 R2) and the grants of their requests, in game_eco.lua's order of tests and float operations.
+
+#include "Walk.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::BuildSteps {
+
+namespace {
+
+constexpr float STANDING = 0.01f;        // DESIGN: elmos a step; faster than this the set-up clock restarts
+constexpr float SQUARE = 8.0f;           // REQ OUT-0001: elmos of a footprint square and of a map unit
+constexpr float PERCENT = 100.0f;        // DESIGN: a share in whole per cent
+constexpr float HALF = 0.5f;             // DESIGN: round half up, as the Lua's floor(x + 0.5)
+constexpr int32_t SHOWN_MAX = 99;        // DESIGN: a job above this per cent shows as whole
+
+} // namespace
+
+void Walk::SetHold(UnitId unit, Hold hold) {
+	if (!Valid(unit)) return;
+	At(unit).holdNow = hold;
+	if (hold != FREE) holding.Insert(unit);
+	else holding.Erase(unit);
+}
+
+// whether the factory still holds after a finished unit: its timer, or (kinds with a gap) the unit not yet clear
+// KT1 hot
+bool Walk::Holding(UnitId factory, int32_t now, World& world) {
+	if (!Valid(factory)) return false;
+	const auto where = [&world](UnitId unit, float& x, float& z) {
+		const UnitFacts u = world.Unit(unit);
+		if (!u.exists || u.dead) return false;
+		const Place p = world.Where(unit);
+		x = p.x;
+		z = p.z;
+		return true;
+	};
+	Cleared cleared;
+	const bool holds = rolloff.Holding(factory, static_cast<float>(now), where, &cleared);
+	if (cleared.watch.unit < 0) return holds;
+	world.Note(Column::RolloffStep, factory, 0, rolloff.Until(factory));
+	const UnitFacts u = world.Unit(cleared.watch.unit);
+	if (!u.exists || !Def(u.def).hasClear) return holds;
+	// REQ ECO-012 R3: release to clear is the move-off delay, the travel and the check wait
+	const Place p = world.Where(cleared.watch.unit);
+	const RolloffTimes& t = rolloff.Times();
+	const float fps = t.stepsPerSecond;
+	const float dx = p.x - cleared.watch.x;
+	const float dz = p.z - cleared.watch.z;
+	world.Rolled({factory, cleared.watch.unit, (cleared.at - cleared.watch.released) / fps, cleared.watch.radius,
+		std::sqrt(dx * dx + dz * dz), std::max(1.0f, t.checkS * fps) / fps, cleared.watch.extraS, t.restartS * fps / fps});
+	return holds;
+}
+
+// why a factory is held this step (the tests of the build step's "blocked"), or free
+Hold Walk::HoldReason(UnitId factory, int32_t now, World& world) {
+	const bool fixed = TeamAt(world.Unit(factory).team).isFixed;
+	if (world.Paused(factory)) return PAUSED;
+	if (At(factory).frozen && !fixed) return TECH;
+	// the gap itself shows nothing; a factory with a queue and no unit under way once it is over waits on its exit
+	if (!world.Queued(factory) || world.Building(factory) != NONE || Holding(factory, now, world)) {
+		At(factory).exitSince = -1;
+		return FREE;
+	}
+	if (At(factory).exitSince < 0) At(factory).exitSince = now;
+	return (now - At(factory).exitSince >= values.exitWait) ? LEAVING : FREE;
+}
+
+// KT1 hot
+void Walk::HoldWalk(int32_t now, World& world) {
+	walk.assign(builders.begin(), builders.end());
+	for (const UnitId b : walk) {
+		if (builders.Contains(b) && Def(DefOfBuilder(b, world)).factory) SetHold(b, HoldReason(b, now, world));
+	}
+}
+
+// KT1 hot
+void Walk::BuildWalk(int32_t now, World& world) {
+	walk.assign(builders.begin(), builders.end());
+	for (const UnitId b : walk) {
+		if (builders.Contains(b)) BuildOne(b, now, world);
+	}
+}
+
+// ECO-006 R3: a builder guarding a factory in its reach is that factory's assistant at once
+UnitId Walk::GuardedFactory(UnitId builder, World& world) {
+	const Guards g = world.GuardsOf(builder);
+	for (int32_t i = 0; i < g.count; ++i) {
+		const UnitId factory = g.target[static_cast<size_t>(i)];
+		const UnitFacts f = world.Unit(factory);
+		if (!f.exists || !Def(f.def).factory) continue;
+		const Place b = world.Where(builder);
+		const Place at = world.Where(factory);
+		const float reach = Def(DefOfBuilder(builder, world)).buildDistance + at.radius;
+		const float dx = b.x - at.x;
+		const float dz = b.z - at.z;
+		return (dx * dx + dz * dz <= reach * reach) ? factory : NONE;
+	}
+	return NONE;
+}
+
+// one builder's current work: which target, whose set-up, and why it may be held (ECO-006 R1, R2; ECO-007 R4)
+void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
+	UnitId target = world.Building(builder);
+	const bool factory = Def(DefOfBuilder(builder, world)).factory;
+	// idle with nothing queued: nothing below applies
+	if (target == NONE && !factory && !world.HasOrders(builder)) return;
+	if (target != NONE && At(builder).refused) target = NONE;     // REQ ORD-004 R3: not the engine's patrol work
+	WorkKey key;
+	if (target != NONE) key = {WorkKind::Site, target};
+	bool viaFactory = false;
+	if (!factory) {
+		const UnitId guarded = GuardedFactory(builder, world);
+		if (guarded != NONE) target = guarded;
+		if (target != NONE) key = {WorkKind::Site, target};
+		else key = {};
+		const UnitId maker = target;
+		const UnitFacts m = (maker != NONE) ? world.Unit(maker) : UnitFacts{};
+		if (m.exists && Def(m.def).factory) {
+			key = {WorkKind::Factory, maker};              // one set-up per factory assisted
+			SetHold(builder, HoldOf(maker));               // the assistant says why too
+			// REQ ECO-012 R5: the assistant works on the unit the factory is building
+			const UnitId made = world.Building(maker);
+			if (made != NONE) {
+				const UnitFacts u = world.Unit(made);
+				if (u.exists && u.progress < 1) {
+					target = made;
+					viaFactory = true;
+				}
+			}
+		}
+		if (viaFactory && BuiltBy(target) == NONE && Valid(target)) At(target).builtBy = maker;
+		if (HoldOf(builder) == FREE && BuiltBy(target) != NONE) SetHold(builder, HoldOf(BuiltBy(target)));
+	}
+	if (target != NONE && At(builder).rate > 0) WorkOn(builder, target, key, viaFactory, now, world);
+}
+
+// REQ ORD-006 v3 R2: work starts a latency after the builder stands in reach of a new piece of work. The command unit
+// keeps its own start rule and factories their roll-off.
+bool Walk::SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world) {
+	const Place p = world.Where(builder);
+	const DefFacts& d = Def(DefOfBuilder(builder, world));
+	Latency::Call call;
+	call.key = key;
+	call.now = now;
+	call.settleSteps = values.settleSteps;
+	call.moving = p.speed > STANDING;
+	call.anySpeed = anySpeed;
+	// a carrier builds inside itself; a factory's assistant stands set up; a guard repairing its unit is already helping
+	call.immediate = d.command || d.factory || At(builder).carrier || key.kind == WorkKind::Factory
+		|| At(builder).guardRepair;
+	call.latencySteps = (key.kind == WorkKind::Feature || key.kind == WorkKind::Unit) ? values.reclaimLatency
+		: values.workLatency;
+	const bool done = latency.Done(builder, call);
+	world.Note(Column::WorkSince, builder, 0, static_cast<float>(latency.Since(builder)));
+	return done;
+}
+
+void Walk::MarkWorking(UnitId builder, int32_t now, int32_t target, bool feature, World& world) {
+	Unit& u = At(builder);
+	u.worked = true;
+	u.workedStep = now;
+	u.workedTarget = target;
+	u.workedFeature = feature;
+	world.Note(Column::WorkTarget, builder, feature ? 1 : 0, static_cast<float>(target));
+}
+
+void Walk::Ask(int32_t team, Amounts amount, UnitId unit, const Job& job, World& world) {
+	const uint32_t tag = static_cast<uint32_t>(jobs.size());
+	jobs.push_back(job);
+	world.Request(team, amount, unit, tag);
+}
+
+// a builder with a target and a rate: the build or repair step of this settle
+void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, int32_t now, World& world) {
+	if (!Valid(target)) return;
+	const UnitFacts u = world.Unit(target);
+	const int32_t team = world.Unit(builder).team;
+	const bool factory = Def(DefOfBuilder(builder, world)).factory;
+	if (factory && u.exists && u.progress < 1) At(target).builtBy = builder;     // UnitCreated names no builder
+	const UnitId maker = BuiltBy(target);
+	const bool fixed = TeamAt(team).isFixed;
+	// a fixed-time army has no roll-off gap, tech freeze or set-up time; a pause still holds (ECO-012 R3, R4; ORD-008)
+	const bool blocked = (maker != NONE && ((Holding(maker, now, world) && !fixed) || world.Paused(maker)
+		|| (Valid(maker) && At(maker).frozen && !fixed))) || world.Paused(builder);
+	if (!u.exists || blocked) return;
+	const bool setUp = SetupDone(builder, key, viaFactory || key.kind == WorkKind::Factory, now, world);
+	if (!setUp && !fixed) return;
+	const DefFacts& d = Def(u.def);
+	const float rate = At(builder).rate;
+	const float tps = values.settlesPerSecond;
+	if (u.progress < 1 && fixed) {
+		// every build takes the fixed time whatever the rates, free; one step per target per step
+		if (At(target).fixedStep != now) {
+			At(target).fixedStep = now;
+			Advance(target, 1.0f / (TeamAt(team).fixed * tps), now, world);
+		}
+	} else if (u.progress < 1) {
+		MarkWorking(builder, now, target, false, world);
+		const float part = BuildPart(rate, d.buildTime, tps);                   // REQ ECO-004 R1
+		const Amounts cost{d.metal, d.energy};
+		paid.Start(target, cost, u.progress);   // the progress already there counts as paid
+		world.Note(Column::WorkPart, builder, 0, part);
+		Ask(team, {cost.m * part, cost.e * part}, builder, {JobKind::Build, builder, target, part, 0, cost}, world);
+	} else if (u.health < u.maxHealth && fixed) {
+		world.SetHealth(target, u.maxHealth);   // a fixed-time army repairs at once, free
+	} else if (u.health < u.maxHealth) {
+		MarkWorking(builder, now, target, false, world);
+		const Repair r = RepairStep(rate, d.buildTime, u.maxHealth, values.repairFactor, tps);   // REQ ECO-007 R1, R2
+		Ask(team, {d.metal * r.costPart, d.energy * r.costPart}, builder,
+			{JobKind::Repair, builder, target, 0, r.health, {}}, world);
+	}
+}
+
+// REQ ECO-012 v11 R3f: the pair's own extra hold where given, else the factory's
+float Walk::ExtraFor(int32_t factoryDef, int32_t unitDef) const {
+	const auto pair = pairHold.find({factoryDef, unitDef});
+	if (pair != pairHold.end()) return pair->second;
+	const DefFacts& d = Def(factoryDef);
+	return d.extraHold;
+}
+
+// the factory's hold after the unit it built is complete
+void Walk::Release(UnitId factory, UnitId target, int32_t now, World& world) {
+	if (!Valid(factory)) return;
+	const UnitFacts f = world.Unit(factory);
+	const int32_t factoryDef = f.exists ? f.def : NONE;
+	if (Def(factoryDef).Gap()) {
+		// REQ ECO-012 v2 R3: hold until the unit is clear
+		const Place at = f.exists ? world.Where(factory) : Place{};
+		const UnitFacts u = world.Unit(target);
+		const int32_t unitDef = u.exists ? u.def : NONE;
+		const DefFacts& d = Def(unitDef);
+		const float released = static_cast<float>(now);
+		if (ValidDef(unitDef) && d.canFly) {        // R3 (c): an aircraft leaves by itself
+			rolloff.ReleasedAir(factory, released, ExtraFor(factoryDef, unitDef));
+		} else if (f.exists) {
+			const float side = static_cast<float>(std::max(d.xsize, d.zsize)) * SQUARE;
+			const float share = Def(factoryDef).hasPad ? Def(factoryDef).padFree : values.padFree;
+			Watch w;
+			w.unit = target;
+			w.x = at.x;
+			w.z = at.z;
+			w.radius = d.hasClear ? d.clearDistance * SQUARE : side * share;     // R3 (b)
+			w.extraS = ExtraFor(factoryDef, unitDef);
+			const auto ideal = idealClear.find(unitDef);
+			w.idealS = (ideal != idealClear.end()) ? ideal->second : -1.0f;      // KT1 lint: allow number-label below 0: measured
+			w.released = released;
+			rolloff.ReleasedOnGround(factory, w);     // checked at release, then every interval
+		}
+	} else {
+		const UnitFacts u = world.Unit(target);
+		rolloff.ReleasedFixed(factory, static_cast<float>(now), u.exists ? Def(u.def).rolloff : 0.0f);   // REQ ECO-012 v1 R3
+	}
+	world.Note(Column::RolloffStep, factory, 0, rolloff.Until(factory));
+}
+
+// REQ ECO-005 R2, R3: health grows by (max - start) times the share gained; damage is kept
+void Walk::Advance(UnitId target, float part, int32_t now, World& world) {
+	if (!Valid(target)) return;
+	const UnitFacts u = world.Unit(target);
+	if (!u.exists || u.dead || u.progress >= 1) return;
+	float health = u.health;
+	float progress = u.progress;
+	BuildSteps::Advance(part, values.startHealth, u.maxHealth, health, progress);
+	const UnitId maker = BuiltBy(target);          // finishing the unit forgets it
+	world.Note(Column::BuildProgress, target, 0, progress);
+	world.Note(Column::Health, target, 0, health);
+	world.SetBuild(target, health, progress);
+	if (progress < 1) return;
+	paid.Forget(target);                           // completed: a cancel has nothing to return
+	if (maker != NONE) Release(maker, target, now, world);
+	Push({EventKind::Built, target, maker, NONE, false, now});
+}
+
+// a build or repair job's share in a shortage, in whole per cent, while it is below 100
+void Walk::WorkShare(UnitId builder, float share, int32_t now, World& world) {
+	if (!Valid(builder)) return;
+	Unit& u = At(builder);
+	u.workSeen = now;
+	int32_t pct = static_cast<int32_t>(std::floor(PERCENT * share + HALF));
+	if (pct > SHOWN_MAX) pct = static_cast<int32_t>(PERCENT);
+	const int32_t whole = static_cast<int32_t>(PERCENT);
+	if (pct == ((u.workSent >= 0) ? u.workSent : whole)) return;
+	u.workSent = static_cast<int16_t>((pct != whole) ? pct : NONE);
+	if (u.workSent >= 0) shownWork.Insert(builder);
+	else shownWork.Erase(builder);
+	world.Note(Column::WorkPct, builder, 0, static_cast<float>(pct));
+	world.UnitValue(builder, Param::WorkPct, static_cast<float>(pct));
+}
+
+void Walk::Grant(uint32_t tag, float share, int32_t now, World& world) {
+	if (tag >= jobs.size()) return;
+	const Job job = jobs[tag];
+	if (job.kind == JobKind::Build) {
+		paid.Add(job.target, job.cost, job.part, share);
+		Amounts total;
+		if (paid.Of(job.target, total)) {
+			world.Note(Column::Paid, job.target, 0, total.m);
+			world.Note(Column::Paid, job.target, 1, total.e);
+		}
+		WorkShare(job.builder, share, now, world);
+		Advance(job.target, job.part * share, now, world);
+	} else if (job.kind == JobKind::Repair) {
+		WorkShare(job.builder, share, now, world);
+		const UnitFacts u = world.Unit(job.target);
+		if (!u.exists) return;
+		const float health = Repaired(u.health, u.maxHealth, job.gain * share);   // full exactly
+		world.Note(Column::Health, job.target, 0, health);
+		world.SetHealth(job.target, health);
+	} else {
+		if (!world.Unit(job.target).exists || capture.Of(job.builder) != job.target) return;
+		capture.Grant(job.builder, job.target, job.part, share);
+		float progress = 0;
+		if (capture.Progress(job.target, progress)) world.Note(Column::CaptureProgress, job.target, 0, progress);
+	}
+}
+
+} // namespace KT1::Core::BuildSteps

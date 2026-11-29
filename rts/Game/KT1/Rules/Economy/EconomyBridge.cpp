@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Economy: Spring.KT1.Economy (EconomyBridge.h). Every function does nothing while the system is off, and writes
-// nothing outside synced Lua.
+// KT1 Economy: Spring.KT1.Economy (EconomyBridge.h). Every function does nothing while the system is off. Only synced
+// Lua writes, and only synced Lua reads: the Lua's tables were its own, and they hold every army's economy.
 
 #include "EconomyBridge.h"
 
@@ -21,7 +21,7 @@ namespace CE = Core::Economy;
 
 constexpr int AFTER_TEAM = 2;   // DESIGN: the Lua argument after the team
 
-System* Reader() { return Running(); }
+System* Reader(lua_State* L) { return CLuaHandle::GetHandleSynced(L) ? Running() : nullptr; }
 System* Writer(lua_State* L) { return CLuaHandle::GetHandleSynced(L) ? Running() : nullptr; }
 
 int Unit(lua_State* L, int at) { return luaL_checkint(L, at); }
@@ -176,48 +176,48 @@ int AddUpkeep(lua_State* L) {
 }
 
 int Income(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	if (system == nullptr) return 0;
 	const char* resource = luaL_checkstring(L, 2);
 	return Push(L, system->Core().Income(luaL_checkint(L, 1), resource[0] == 'm' ? CE::MASS : CE::ENERGY, system->World()));
 }
 
 int Rate(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	float rate = 0;
 	if (system == nullptr || !system->Core().Units().Rate(Unit(L, 1), rate)) return 0;
 	return Push(L, rate);
 }
 
 int BookedSettles(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	return system != nullptr ? Push(L, static_cast<float>(system->Core().Units().BookedSettles(Unit(L, 1)))) : 0;
 }
 
 int RequestedDrawn(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	return system != nullptr ? Push(L, system->Core().RequestedDrawn(luaL_checkint(L, 1))) : 0;
 }
 
 int OverflowGiven(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	const int team = luaL_checkint(L, 1);
 	if (system == nullptr || !teamHandler.IsValidTeam(team) || !system->Core().ArmyOf(team).gave) return 0;
 	return Push(L, system->Core().OverflowGiven(team));
 }
 
 int TotalDrawn(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	return system != nullptr ? Push(L, system->Core().TotalDrawn(luaL_checkint(L, 1))) : 0;
 }
 
 int PowerFraction(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	return system != nullptr ? Push(L, system->Core().PowerFraction(luaL_checkint(L, 1))) : 0;
 }
 
 int FieldScale(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	return system != nullptr ? Push(L, system->Core().FieldScale(Unit(L, 1))) : 0;
 }
 
@@ -229,7 +229,7 @@ int Nil(lua_State* L) {
 
 // as GG.Eco.UpkeepOn: false while the unit's work is suspended, nil without upkeep
 int UpkeepOn(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	const int unit = Unit(L, 1);
 	if (system == nullptr || !system->Core().Units().Valid(unit)) return Nil(L);
 	const CE::UnitEconomy& u = system->Core().Units().At(unit);
@@ -239,13 +239,13 @@ int UpkeepOn(lua_State* L) {
 }
 
 int UpkeepShare(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	float share = 0;
 	return (system != nullptr && system->Core().Units().UpkeepShare(Unit(L, 1), share)) ? Push(L, share) : Nil(L);
 }
 
 int UpkeepEnergy(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	float energy = 0;
 	return (system != nullptr && system->Core().Units().UpkeepEnergy(Unit(L, 1), energy)) ? Push(L, energy) : Nil(L);
 }
@@ -256,7 +256,7 @@ int Reset(lua_State* L) {
 }
 
 int Adjacency(lua_State* L) {
-	System* system = Reader();
+	System* system = Reader(L);
 	if (system == nullptr) return 0;
 	const CE::Factors f = system->Core().Units().Adjacency(Unit(L, 1));
 	lua_pushnumber(L, f.energy);
