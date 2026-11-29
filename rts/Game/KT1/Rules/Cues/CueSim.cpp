@@ -12,8 +12,10 @@
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Host/SimEvents.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -24,6 +26,7 @@
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/Log/ILog.h"
 
 namespace KT1::Cues {
 namespace {
@@ -114,6 +117,7 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	config = cfg;
 	params = Cue::MakeParams(config);
 	if (MovesEveryStep()) params.moveCheckSteps = 1;
+	logSent = CGameSetup::GetModOptions().count("cue_log") != 0;   // DESIGN: set for a proof run only
 	state.Init(maxUnits, weaponDefs, config);
 	ids.reserve(maxUnits);
 	moves.clear();
@@ -163,6 +167,7 @@ void CueSim::Moves(int step) {   // KT1 hot
 }
 
 void CueSim::FlushMoves() {   // KT1 hot
+	Drain();   // blasts other gadgets set off in their GameFrame take their place first, as in the gadget
 	for (const Move& m : moves) {
 		const CUnit* u = unitHandler.GetUnit(m.subject.unit);
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: the gadget raised nothing
@@ -187,11 +192,23 @@ void CueSim::Loops() {   // KT1 hot
 
 void CueSim::Events(const SimContext& c) {
 	check = c.check;
-	c.events.ForEachRaised([this](const Event& e) {
+	Drain();
+}
+
+void CueSim::Drain() {   // KT1 hot
+	if (shots < 0) return;
+	SimEvents::Take(shots).ForEachRaised([this](const Event& e) {
 		if (e.type == EventType::UnitDestroyed) Forget(e.id);
 		else if (e.type == EventType::ProjectileCreated) Fired(e);
 		else if (e.type == EventType::Explosion) Hit(e);
 	});
+}
+
+void CueSim::Spend() {
+	if (!check) return;
+	Drain();
+	// the gadget answers 1 for every cue it sent: a 0 here is a step where the engine's limit was already full
+	Check::Native(NAME, "spend", 0, 0, 0, Cue::Admit(state) ? 1.0f : 0.0f);
 }
 
 void CueSim::Fired(const Event& e) {   // KT1 hot
@@ -232,6 +249,9 @@ void CueSim::Trigger(std::string_view on, const Subject& subject, std::string_vi
 
 bool CueSim::Send(std::string_view cue, const Subject& subject) {
 	if (!Cue::Admit(state)) return false;
+	if (logSent && !check)   // proof: the cues the limit let through, as snd_events logs them
+		LOG("[CUE] f=%d %.*s u=%d x=%.2f z=%.2f", gs->frameNum, static_cast<int>(cue.size()), cue.data(), subject.unit,
+		    subject.pos.x, subject.pos.z);
 	Emit(cue, subject);
 	return true;
 }

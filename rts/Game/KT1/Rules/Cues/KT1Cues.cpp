@@ -26,6 +26,7 @@
 #include "Game/KT1/Audio/Cues/CueBridge.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Host/SimEvents.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -55,7 +56,8 @@ public:
 		const auto ends = MaskOf(EventType::ProjectileCreated) | MaskOf(EventType::Explosion) | MaskOf(EventType::UnitDestroyed);
 		Phases::Add(NAME, Phase::FrameStart, 0, units, [this](const SimContext& c) { sim.Step(c); });
 		Phases::Add(NAME, Phase::AfterUnits, 0, 0, [this](const SimContext&) { sim.FlushMoves(); });
-		Phases::Add(NAME, Phase::FrameEnd, 0, ends, [this](const SimContext& c) { sim.Events(c); });
+		Phases::Add(NAME, Phase::FrameEnd, 0, 0, [this](const SimContext& c) { sim.Events(c); });
+		sim.SetShotReader(SimEvents::Subscribe(ends));   // read by Drain, also between the phases
 		SetActiveSim(&sim);
 		CueAudio::Install();
 	}
