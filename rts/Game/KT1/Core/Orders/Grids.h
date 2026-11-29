@@ -11,6 +11,11 @@
 
 #include "OrderTypes.h"
 
+namespace KT1::Core::Registry {
+class Reader;
+class Writer;
+}
+
 namespace KT1::Core::Orders {
 
 class ChangeGrid {
@@ -21,6 +26,9 @@ public:
 	void Mark(float x, float z, float radius, Step step);
 	// a cell within `reach` of (x, z) changed at `since` or later
 	bool Near(float x, float z, float reach, Step since) const;
+	// a saved game (OrdersSave.cpp): Load needs a grid made by Init with the same sizes, and refuses another
+	void Save(Registry::Writer& out) const;
+	bool Load(Registry::Reader& in);
 
 private:
 	std::vector<Step> cells;
@@ -40,6 +48,10 @@ public:
 	// appends the units of every cell the square of half side `reach` round (x, z) touches; the caller tests each one's
 	// current mid point
 	void Candidates(float x, float z, float reach, std::vector<UnitId>& out) const;
+	// a saved game (OrdersSave.cpp): every cell's units in their order; Load needs a grid made by Init with the same
+	// sizes and unit limit, and refuses another
+	void Save(Registry::Writer& out) const;
+	bool Load(Registry::Reader& in);
 
 private:
 	std::vector<std::vector<UnitId>> cells;

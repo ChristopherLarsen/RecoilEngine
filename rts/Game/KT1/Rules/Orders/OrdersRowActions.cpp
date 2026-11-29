@@ -14,6 +14,7 @@
 #include "OrdersInternal.h"
 #include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRules.h"
 #include "Game/KT1/Host/Check.h"
@@ -251,6 +252,17 @@ void HandTransportTimes(int unitDefId, const CO::TransportTimes& times) {
 }
 
 void ForgetTransportTimes() { Handed().clear(); }
+
+void SaveTransportTimes(CO::RuleSave& out) {
+	out.transport.clear();
+	for (const auto& [handed, times] : Handed()) out.transport.push_back({handed, times});
+}
+
+// LoadRule kept the list within the defs
+void LoadTransportTimes(const CO::RuleSave& in) {
+	Handed().clear();
+	for (const CO::TransportHand& t : in.transport) Handed().emplace_back(t.handed, t.times);
+}
 
 bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAllows, int frame) {
 	CO::State* state = nullptr;

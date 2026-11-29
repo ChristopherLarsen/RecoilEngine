@@ -29,6 +29,9 @@
 //   The gadget stepped each aircraft every 5 frames by the frames since its last step (every frame when docked or near empty):
 //   the rates are the same; the values differ in the last bits and the low-fuel look comes up to 4 frames sooner.
 // Determinism: ids ascending; float maths on synced state in one fixed order; no thread, clock or hash order.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Fuel/FuelState.h: per unit id the fuel, the gauge last sent, the dock
+//             multiplier and the empty flag of the unit tracked there, the unpulled events, and the low-fuel default the gadget
+//             pushed. Rebuilt, not saved: the config, the per-def tables (Start, from the unit defs), the scratch id list (each frame).
 // Doc:        game-build docs/engine/rules/fuel.md
 
 #include <algorithm>
@@ -40,6 +43,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Fuel/FuelState.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Fuel/FuelConfig.h"
 #include "Lua/LuaHandle.h"
@@ -66,20 +70,44 @@ float Param(const UnitDef* ud, const char* key, float def) {
 
 class Fuel : public Rule {
 public:
-	Fuel() : Rule({"Fuel", 1, true, "LuaRules/Gadgets/spc_staging.lua (fuel step)", false}) {}
+	// saves its state in a saved game (LUA-FREE H06)
+	Fuel() : Rule({"Fuel", 1, true, "LuaRules/Gadgets/spc_staging.lua (fuel step)", false, false, false, Core::Registry::Persist::Saved}) {}
+
+	uint32_t SaveVersion() const override { return Core::Fuel::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		// an id whose unit is gone or replaced since it was tracked is begun again before it is read: not written
+		std::vector<char> held(owner.size(), 0);
+		for (size_t id = 0; id < owner.size(); ++id)
+			held[id] = (owner[id] != nullptr && owner[id] == unitHandler.GetUnit(id)) ? 1 : 0;
+		state.Save(out, held);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		std::vector<int32_t> ids;
+		if (version != Core::Fuel::SAVE_VERSION || !state.Load(in, unitHandler.MaxUnits(), ids)) return false;
+		owner.assign(state.Size(), nullptr);
+		for (const int32_t id : ids) {
+			const CUnit* u = unitHandler.GetUnit(id);
+			// the save's units are loaded before this: a held id with no unit, or one that uses no fuel, is bad data
+			if (u == nullptr) return false;
+			const int d = u->unitDef->id;
+			if (d < 0 || d >= (int)cap.size() || !(cap[d] > 0.0f)) return false;
+			owner[id] = u;
+		}
+		return true;
+	}
 
 	void LoadConfig(const LuaTable& t) override {
 		climbAbove = t.GetFloat("climb_above", 4.0f);
 		gaugeStep = t.GetFloat("gauge_step", 0.005f);
 		lowEvery = KT1::ConfigFrames(t, "low_every_s", "low_every", 5);   // DESIGN: the default of the old key, frames at 30 Hz, which KT1::ConfigFrames converts
-		lowDefault = t.GetFloat("low_fraction", 0.19f);
+		state.lowDefault = t.GetFloat("low_fraction", 0.19f);
 	}
 
 	void ConfigValues(Data::Values& v) const override {
 		v.Add("climb_above", climbAbove);
 		v.Add("gauge_step", gaugeStep);
 		v.Add("low_every", lowEvery);
-		v.Add("low_fraction", lowDefault);
+		v.Add("low_fraction", state.lowDefault);
 	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
@@ -87,7 +115,7 @@ public:
 		climbAbove = cfg.climbAbove;
 		gaugeStep = cfg.gaugeStep;
 		lowEvery = Core::Rate::Every(cfg.lowEveryS);
-		lowDefault = cfg.lowFraction;
+		state.lowDefault = cfg.lowFraction;
 		return report;
 	}
 
@@ -120,6 +148,10 @@ public:
 			if (d >= 0 && d < (int)cap.size() && cap[d] > 0.0f) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());
+		std::vector<float>& fuel = state.fuel;
+		std::vector<float>& sent = state.sent;
+		std::vector<float>& mult = state.mult;
+		std::vector<char>& empty = state.empty;
 		for (const int id : ids) {
 			const CUnit* u = unitHandler.GetUnit(id);
 			const int d = u->unitDef->id;
@@ -143,7 +175,7 @@ public:
 			if (v <= 0.0f && !empty[id]) { empty[id] = 1; Push(1, (int)id, 0.0f); }
 			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, (int)id, v); }   // DESIGN: event code of this rule's Lua pull protocol
 			if (mult[id] < 0.0f && (int)(id % (unsigned)lowEvery) == lowSlot) {
-				const float lf = low[d] >= 0.0f ? low[d] : lowDefault;
+				const float lf = low[d] >= 0.0f ? low[d] : state.lowDefault;
 				if (v < lf * c) Push(3, (int)id, v);   // DESIGN: event code of this rule's Lua pull protocol
 			}
 		}
@@ -159,14 +191,7 @@ public:
 	}
 
 private:
-	static constexpr size_t MAX_EVENTS = 3 * 16384;   // DESIGN: events held between pulls (the gadget pulls every frame)
-
-	void Push(int kind, int id, float v) {
-		if (events.size() + 3 > MAX_EVENTS) return;   // DESIGN: one event is 3 numbers
-		events.push_back((float)kind);
-		events.push_back((float)id);
-		events.push_back(v);
-	}
+	void Push(int kind, int id, float v) { state.Push(kind, id, v); }
 
 	static Fuel* Self() { return static_cast<Fuel*>(Registry::Get().Find("Fuel")); }
 	static Fuel* SyncedSelf(lua_State* L) {
@@ -177,12 +202,9 @@ private:
 		const unsigned int maxU = unitHandler.MaxUnits();
 		if (owner.size() >= maxU) return;
 		owner.resize(maxU, nullptr);
-		fuel.resize(maxU, 0.0f);
-		sent.resize(maxU, -1.0f);
-		mult.resize(maxU, -1.0f);
-		empty.resize(maxU, 0);
+		state.Grow(maxU);
 	}
-	void Begin(int id, const CUnit* u, float c) { owner[id] = u; fuel[id] = c; sent[id] = -1.0f; mult[id] = -1.0f; empty[id] = 0; }
+	void Begin(int id, const CUnit* u, float c) { owner[id] = u; state.Begin(id, c); }
 	// A unit that uses fuel is tracked from the first time anyone asks for it (a gadget may set the fuel of an aircraft in the frame
 	// it is created, before the rule's next frame sees it): starts full, as the gadget's UnitCreated did.
 	bool Tracked(int id) {
@@ -200,16 +222,17 @@ private:
 	static int LEvents(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
-		lua_createtable(L, (int)r->events.size(), 0);
-		for (size_t i = 0; i < r->events.size(); ++i) { lua_pushnumber(L, r->events[i]); lua_rawseti(L, -2, (int)i + 1); }
-		r->events.clear();
+		std::vector<float>& events = r->state.events;
+		lua_createtable(L, (int)events.size(), 0);
+		for (size_t i = 0; i < events.size(); ++i) { lua_pushnumber(L, events[i]); lua_rawseti(L, -2, (int)i + 1); }
+		events.clear();
 		return 1;
 	}
 	static int LGet(lua_State* L) {
 		Fuel* r = Self();
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Enabled() || !r->Tracked(id)) return 0;
-		lua_pushnumber(L, r->fuel[id]);
+		lua_pushnumber(L, r->state.fuel[id]);
 		return 1;
 	}
 	static int LSet(lua_State* L) {
@@ -217,19 +240,19 @@ private:
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Tracked(id) || lua_isnoneornil(L, 2)) return 0;
 		const float c = r->cap[r->owner[id]->unitDef->id];
-		r->fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
+		r->state.fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
 		return 0;
 	}
 	static int LDock(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		const int id = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Tracked(id)) return 0;
-		r->mult[id] = lua_isnoneornil(L, 2) ? -1.0f : std::max(0.0f, luaL_checkfloat(L, 2));
+		r->state.mult[id] = lua_isnoneornil(L, 2) ? -1.0f : std::max(0.0f, luaL_checkfloat(L, 2));
 		return 0;
 	}
 	static int LSetLowDefault(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
-		if (r != nullptr) r->lowDefault = luaL_checkfloat(L, 1);
+		if (r != nullptr) r->state.lowDefault = luaL_checkfloat(L, 1);
 		return 0;
 	}
 	static int LConfig(lua_State* L) {
@@ -239,19 +262,17 @@ private:
 		LuaPushNamedNumber(L, "climb_above", r->climbAbove);
 		LuaPushNamedNumber(L, "gauge_step", r->gaugeStep);
 		LuaPushNamedNumber(L, "low_every", r->lowEvery);
-		LuaPushNamedNumber(L, "low_fraction", r->lowDefault);
+		LuaPushNamedNumber(L, "low_fraction", r->state.lowDefault);
 		return 1;
 	}
 
 	FuelConfig cfg;
-	float climbAbove = 4.0f, gaugeStep = 0.005f, lowDefault = 0.19f;   // DESIGN: fallbacks of gamedata/kt1/fuel.lua
+	float climbAbove = 4.0f, gaugeStep = 0.005f;   // DESIGN: fallbacks of gamedata/kt1/fuel.lua (low_fraction: state.lowDefault)
 	int lowEvery = 5;   // DESIGN: fallback of gamedata/kt1/fuel.lua low_every, a frame count (SIM-10HZ stage 0)
 	std::vector<float> cap, recharge, ground, low;   // per def id
-	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused)
-	std::vector<float> fuel, sent, mult;             // per unit id
-	std::vector<char> empty;                         // per unit id
-	std::vector<float> events;                       // (kind, unit, value) triples since the last pull
-	std::vector<int> ids;                            // scratch: this frame's fuel users
+	std::vector<const CUnit*> owner;                 // per unit id: who the state belongs to (an id is reused); saved as the ids still held
+	Core::Fuel::State state;                         // per unit id fuel, gauge, dock, empty; the unpulled events; the low default (saved)
+	std::vector<int> ids;                            // scratch: this frame's fuel users (not state: cleared before each use)
 };
 
 } // namespace

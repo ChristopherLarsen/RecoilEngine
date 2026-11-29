@@ -25,6 +25,11 @@
 
 struct lua_State;
 
+namespace KT1::Core::Registry {
+class Reader;
+class Writer;
+}
+
 namespace KT1::Orders::Turn {
 
 // game setup (Orders' config load): check: the switch reads check; record: kt1_trace names Orders; family:
@@ -32,6 +37,11 @@ namespace KT1::Orders::Turn {
 void Start(bool check, bool record, bool family);
 void Stop();                  // the rule's end: nothing more is collected and the state is freed
 void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.Orders)
+
+// a saved game (KT1OrdersSave.cpp, Core/Orders/OrdersSave.h): Orders' chunk. Load runs after the rule's config load and
+// Start, and refuses check mode (its comparison state is not saved) and a chunk this run cannot take.
+void Save(Core::Registry::Writer& out);
+bool Load(Core::Registry::Reader& in);
 
 } // namespace KT1::Orders::Turn
 

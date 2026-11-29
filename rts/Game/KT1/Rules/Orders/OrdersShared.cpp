@@ -4,6 +4,8 @@
 
 #include "OrdersInternal.h"
 
+#include "Game/KT1/Core/Orders/OrdersSave.h"
+
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -42,6 +44,8 @@ struct Shared {
 	std::vector<DefFacts> defs;                      // empty: to be built
 	std::vector<std::string> handedAccepts;          // by unit def id; empty: the game handed none
 	std::vector<float> handedAdvance;                // by unit def id, elmos; 0: the game handed none
+	bool hasHanded = false;                          // HandValues was called: `handed` is over orders.json
+	HandedValues handed{};
 };
 
 Shared& Data() {
@@ -184,6 +188,8 @@ const CCommandQueue& QueueOf(const CUnit& u) {
 const Core::Orders::OrdersConfig& Config() { return MutableConfig(); }
 
 void HandValues(const HandedValues& v) {
+	Data().hasHanded = true;
+	Data().handed = v;
 	OrdersConfig& config = MutableConfig();
 	config.guard.check_s = v.guardCheckS;
 	config.patrol.patrol_check_s = v.patrolCheckS;
@@ -219,6 +225,28 @@ void ResetShared() {
 	s.defs.clear();
 	s.handedAccepts.clear();
 	s.handedAdvance.clear();
+	s.hasHanded = false;
+	s.handed = HandedValues{};
+}
+
+void SaveShared(Core::Orders::RuleSave& out) {
+	const Shared& s = Data();
+	out.hasHanded = s.hasHanded;
+	const HandedValues& h = s.handed;
+	out.handed = {h.guardCheckS, h.patrolCheckS, h.fightCheckS, h.repairThreshold, h.arrivalMu, h.selfDestructS, h.stepAll};
+	out.accepts = s.handedAccepts;
+	out.advance = s.handedAdvance;
+}
+
+// LoadRule kept both lists within the defs. The config is orders.json's until HandValues: the caller copies it first.
+void LoadShared(const Core::Orders::RuleSave& in) {
+	Shared& s = Data();
+	s.handedAccepts = in.accepts;
+	s.handedAdvance = in.advance;
+	s.defs.clear();
+	if (!in.hasHanded) return;
+	const Core::Orders::HandedSave& h = in.handed;
+	HandValues({h.guardCheckS, h.patrolCheckS, h.fightCheckS, h.repairThreshold, h.arrivalMu, h.selfDestructS, h.stepAll});
 }
 
 bool HandWaypointAdvance(int unitDefId, float elmos) {

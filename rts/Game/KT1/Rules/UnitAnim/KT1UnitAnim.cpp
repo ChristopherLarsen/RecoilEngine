@@ -23,6 +23,7 @@
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
 // binding does; per-unit state reset when an id is reused; no clock, thread or hash order.
+// Save:       Persist::Saved: every registered unit's record and the rule-wide tick state (Core/UnitAnim/UnitAnimSave.h)
 // Doc:        game-build docs/engine/rules/unitanim.md
 
 #include <limits>
@@ -31,12 +32,15 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/KT1Config.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
+#include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/UnitAnim/UnitAnimConfig.h"
 #include "Lua/LuaHandle.h"
@@ -66,63 +70,29 @@ float LuaMod(float a, float b) { return a - math::floor(a / b) * b; }   // Lua's
 float Rad(float d) { return d * math::DEG_TO_RAD; }                         // math.rad
 float Deg(float r) { return r / math::DEG_TO_RAD; }                         // math.deg
 
-enum Loco { L_FIXED, L_TREADS, L_WHEELS, L_LEGS, L_ROTOR, L_JET, L_HOVER, L_WAKE };
-// trail kinds (pm/loco.lua Trails): a bit each, in the order the descriptor lists them is irrelevant (a set)
-enum Trail { T_DUST = 1, T_TREADS = 2, T_FEET = 4, T_CONTRAIL = 8, T_EXHAUST = 16, T_GLOW = 32, T_SPRAY = 64, T_SILT = 128, T_BUBBLES = 256 };   // DESIGN: trail kind bits
-constexpr int N_TRAIL = 9;   // DESIGN: number of trail kinds
-enum Body { B_STATIC, B_TERRAIN, B_BANK, B_ROCK };
-// anim.lua Sense: the layer the Lua names ("air", "land", "water surface", "under water", "sea floor")
-enum Layer { Y_AIR, Y_LAND, Y_SURFACE, Y_UNDER, Y_FLOOR };
+// the per-unit record and its kinds (Core/UnitAnim/UnitAnimState.h): the saved game keeps them (UnitAnimSave.h). Named one by
+// one, so that they sit in this namespace as they did before the move (a using-directive would put them at KT1 scope)
+using Core::UnitAnim::UnitState;
+using Core::UnitAnim::Weapon;
+using Core::UnitAnim::L_FIXED; using Core::UnitAnim::L_TREADS; using Core::UnitAnim::L_WHEELS; using Core::UnitAnim::L_LEGS;
+using Core::UnitAnim::L_ROTOR; using Core::UnitAnim::L_JET; using Core::UnitAnim::L_HOVER; using Core::UnitAnim::L_WAKE;
+using Core::UnitAnim::T_DUST; using Core::UnitAnim::T_TREADS; using Core::UnitAnim::T_FEET; using Core::UnitAnim::T_SPRAY;
+using Core::UnitAnim::T_SILT; using Core::UnitAnim::T_BUBBLES; using Core::UnitAnim::T_CONTRAIL; using Core::UnitAnim::N_TRAIL;
+using Core::UnitAnim::B_STATIC; using Core::UnitAnim::B_TERRAIN; using Core::UnitAnim::B_BANK; using Core::UnitAnim::B_ROCK;
+using Core::UnitAnim::Y_AIR; using Core::UnitAnim::Y_LAND; using Core::UnitAnim::Y_SURFACE; using Core::UnitAnim::Y_UNDER;
+using Core::UnitAnim::Y_FLOOR;
+using Core::UnitAnim::EVENT_SIZE; using Core::UnitAnim::MAX_EVENTS;
 // effect events (Events, events = 2): code, unitID, x, y, z; the codes follow loco.lua Trails' fxMove kinds and order
 enum Fx { FX_DUST = 1, FX_DOWNWASH = 2, FX_SPRAY = 3, FX_BUBBLES = 4, FX_SILT = 5 };   // DESIGN: event codes
 
-struct Weapon {
-	int yaw = -1, pit = -1;                    // aim pieces (script numbers, 0-based; -1 none)
-	int turret = -1, barrel = -1, barrelb = -1; // rest pieces
-	float rest = 0, yawRate = 0, pitchRate = 0, tol = 0;
-	int aimFrame = -9999;   // DESIGN: never-aimed sentinel
-	bool rested = false;
-	int glow = -1;             // charge glow piece (pm/aim.lua: shown while charging)
-	bool charging = false;     // pm/aim.lua w.cstart set (BlockShot) and not yet cleared (FireWeapon): Lua sends it with Charge
-};
-
-struct Unit {
-	CUnit* owner = nullptr;
-	int loco = L_FIXED, body = B_STATIC;
-	bool spin = false, dust = false, quiet = false, canIdle = true, slowIdle = false;
-	bool air = false, pfwd = false, wings = false;   // air: the unit can fly (pm/anim.lua landedOnly idle; layer "air" above 3 elmos)
-	int trails = 0, trailOn = 0;                     // kinds the descriptor lists; kinds active at the last tick (probe trail.active)
-	std::vector<int> rotors, jets;
-	bool gear = false, gearDown = false;   // pm/work.lua a_gear: the landing gear (S02)
-	std::vector<int> gears;                 // gear1, gear2 up to the first missing one (work.lua walks them with ipairs)
-	std::vector<float> rotSpun, jetSpun; std::vector<char> rotSet, jetSet;   // loco.lua SpinTo: the last target per piece
-	int wingL = -1, wingR = -1;
-	float vmax = 0, washAgl = 0;
-	std::vector<int> fans; std::vector<float> fanSpun; std::vector<char> fanSet;   // hover lift fans (loco.lua R5)
-	int prop = -1, wakeP = -1;                        // ship propeller and wake piece (loco.lua R7)
-	float propSpun = 0; char propSet = 0;
-	float rockAmp = 0, hoverH = 0.5f;                 // ROCK[band] degrees; hover_h (PLACEHOLDER: loco.lua default 0.5)
-	bool tilt = false; float tiltWant = 0, tiltDeg = 0; bool tiltDegSet = false, tiltStill = true;   // descriptor tilt=x:<deg>
-	int layer = Y_LAND, wakes = 0, bubbles = 0;      // probes trail.wakes, trail.bubbles
-	int base = -1;
-	std::vector<int> wheels, legs, feet;
-	std::vector<float> wside, wang, legOff, legAng;
-	float stride = 1, wr = 1, swing = 0, lift = 0, bob = 0, h = 4, bobMul = 1, cap = 0, bankRate = 1;   // PLACEHOLDER: value for a descriptor that gives none
-	std::vector<Weapon> W;                     // by weapon number (1-based in Lua; index n-1)
-	// state
-	int lastFrame = 0, wakeAt = 0, idleTicks = 0, wakeTick = 0;
-	bool first = true, sensed = false, sleeping = false, rollSentSet = false;
-	float px = 0, py = 0, pz = 0, hd = 0, vs = 0, speed = 0, turn = 0, gh = 0, dt = 0.1f, t = 0;   // PLACEHOLDER: state before the first tick (dt: one 100 ms tick)
-	bool ghSet = false, land = true, inAir = false;
-	float vsPrev = 0, acc = 0, agl = 0, liftSpin = 0;
-	float trailTk[N_TRAIL] = {-1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f, -1e9f};   // DESIGN: no trail yet
-	float phase = 0, cycle = 0, rate = 0, sl = 0, sr = 0, pitch = 0, roll = 0, rollSent = 0, pitchSent = 0;
-	bool tiltSet = false; float tiltX = 0, tiltZ = 0, tiltH = 0, tiltP = 0, tiltR = 0;
+struct Unit : UnitState {
+	CUnit* owner = nullptr;   // the unit this record belongs to (by id; a reused id gets a fresh record at Add)
 };
 
 class UnitAnim : public Rule {
 public:
-	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", false}) {}
+	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", false, false, false,
+	                       Core::Registry::Persist::Saved}) {}
 
 	// KT1 lint: allow-file file-size the .lua loader and its compare (LoadConfig, ConfigValues) go in the wave 4 data sweep
 	void LoadConfig(const LuaTable& t) override {
@@ -208,10 +178,52 @@ public:
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 	}
 
+	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
+	// call Add again, so every value kept between calls is saved: each registered unit's record (by ascending id), whether
+	// Run drives the ticks, Run's last tick length and unit count, the tick counter and the events not yet pulled. The config
+	// is not: it is read again from the game's files before Start.
+	uint32_t SaveVersion() const override { return Core::UnitAnim::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		Core::UnitAnim::Saved s;
+		s.luaDriven = luaDriven;
+		s.tickMs = tickMs;
+		s.unitCount = unitCount;
+		s.ticks = ticks;
+		s.events = events;
+		for (const int id : ids) {
+			const Unit& U = units[id];
+			// gone since the last tick (TickDue would drop it unticked; Get already refuses it): left out
+			if (U.owner == nullptr || unitHandler.GetUnit(id) != U.owner) continue;
+			s.ids.push_back(id);
+			s.units.push_back(U);   // the UnitState part; the owner is found again by id
+		}
+		Core::UnitAnim::Save(s, out);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
+		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
+		events.clear(); ids.clear(); units.clear();
+		if (version != Core::UnitAnim::SAVE_VERSION) return false;
+		Core::UnitAnim::Saved s;
+		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()))) return false;
+		std::vector<CUnit*> owners(s.ids.size(), nullptr);
+		for (size_t i = 0; i < s.ids.size(); ++i)
+			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
+		if (!s.ids.empty()) units.assign(unitHandler.MaxUnits(), Unit());   // as Add sizes it
+		for (size_t i = 0; i < s.ids.size(); ++i) {
+			Unit& U = units[s.ids[i]];
+			static_cast<UnitState&>(U) = std::move(s.units[i]);
+			U.owner = owners[i];
+		}
+		ids.assign(s.ids.begin(), s.ids.end());
+		luaDriven = s.luaDriven; tickMs = s.tickMs; unitCount = s.unitCount; ticks = s.ticks;
+		events = std::move(s.events);
+		return true;
+	}
+
 private:
-	static constexpr size_t MAX_EVENTS = 5 * 4096;   // DESIGN: effects beyond this between pulls are dropped (look only)
 	void Event(int code, int id, float x, float y, float z) {
-		if (events.size() + 5 > MAX_EVENTS) return;   // DESIGN: one event is 5 numbers
+		if (events.size() + EVENT_SIZE > MAX_EVENTS) return;   // beyond the cap effects are dropped (look only)
 		events.push_back((float)code); events.push_back((float)id); events.push_back(x); events.push_back(y); events.push_back(z);
 	}
 

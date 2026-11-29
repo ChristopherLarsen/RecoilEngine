@@ -26,6 +26,8 @@
 //   Units in ascending id (the Lua walked its own list, in swap-remove order): two units reaching one tree in the same check
 //   frame: the lower id knocks it over.
 // Determinism: ids ascending, features sorted by id, float maths on synced state in one fixed order; no thread, clock or hash order.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Plants/PlantsState.h: the two probes' unpulled contacts. Rebuilt, not
+//             saved: the config, the per-def tables (Start, from the feature and unit defs), the scratch lists (each frame).
 // Doc:        game-build docs/engine/rules/plants.md
 
 #include <algorithm>
@@ -35,6 +37,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Plants/PlantsState.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Plants/PlantsConfig.h"
 #include "Lua/LuaHandle.h"
@@ -45,6 +48,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -56,7 +60,15 @@ namespace {
 
 class Plants : public Rule {
 public:
-	Plants() : Rule({"Plants", 1, true, "LuaRules/Gadgets/mov_trees.lua, map_plants.lua (contact search)", false}) {}
+	// saves its state in a saved game (LUA-FREE H06)
+	Plants() : Rule({"Plants", 1, true, "LuaRules/Gadgets/mov_trees.lua, map_plants.lua (contact search)", false, false, false,
+		Core::Registry::Persist::Saved}) {}
+
+	uint32_t SaveVersion() const override { return Core::Plants::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == Core::Plants::SAVE_VERSION && state.Load(in, unitHandler.MaxUnits(), MAX_FEATURES);
+	}
 
 	void LoadConfig(const LuaTable& t) override {
 		treesEvery = KT1::ConfigFrames(t, "trees_every_s", "trees_every", 3);   // DESIGN: the default of the old key, frames at 30 Hz, which KT1::ConfigFrames converts
@@ -137,8 +149,6 @@ public:
 	}
 
 private:
-	static constexpr size_t MAX_EVENTS = 2 * 8192;   // DESIGN: contacts held between pulls; more wait for the unit's next check
-
 	void Probe(const CUnit* u, float r, int kind) {
 		QuadFieldQuery q;
 		q.threadOwner = 0;
@@ -149,12 +159,8 @@ private:
 			if (fd > 0 && fd < (int)knock.size() && knock[fd]) hits.push_back(f->id);
 		}
 		std::sort(hits.begin(), hits.end());
-		std::vector<int>& ev = events[kind - 1];
-		for (int fid : hits) {
-			if (ev.size() + 2 > MAX_EVENTS) return;   // DESIGN: one event is 2 numbers
-			ev.push_back(u->id);
-			ev.push_back(fid);
-		}
+		for (int fid : hits)
+			if (!state.Push(kind, u->id, fid)) return;   // the queue is full: the rest wait for the unit's next check
 	}
 
 	static Plants* Self() { return static_cast<Plants*>(Registry::Get().Find("Plants")); }
@@ -163,7 +169,7 @@ private:
 		Plants* r = Self();
 		const int kind = luaL_checkint(L, 1);
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L) || kind < 1 || kind > 2) return 0;   // DESIGN: event kind codes 1 tree, 2 plant
-		std::vector<int>& ev = r->events[kind - 1];
+		std::vector<int32_t>& ev = r->state.events[kind - 1];
 		lua_createtable(L, (int)ev.size(), 0);
 		for (size_t i = 0; i < ev.size(); ++i) { lua_pushnumber(L, ev[i]); lua_rawseti(L, -2, (int)i + 1); }
 		ev.clear();
@@ -187,8 +193,8 @@ private:
 	float treesReach = 0.6f, treesMin = 0.01f, plantsMargin = 4.0f, plantsMin = 0.05f;   // DESIGN: fallbacks of gamedata/kt1/plants.lua, except plantsMargin: PLACEHOLDER there (MAP-002 v5)
 	std::vector<char> knock;              // per feature def id
 	std::vector<float> treeR, plantR;     // per unit def id: probe radius, -1 = not probed
-	std::vector<int> hits, ids;           // scratch
-	std::vector<int> events[2];           // per probe: (unit, feature) pairs since the last pull
+	std::vector<int> hits, ids;           // scratch (not state: cleared before each use)
+	Core::Plants::State state;            // per probe: (unit, feature) pairs since the last pull (saved)
 };
 
 } // namespace

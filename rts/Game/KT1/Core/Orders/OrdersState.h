@@ -185,6 +185,9 @@ public:
 	bool Has(UnitId unit) const;
 	int32_t Size() const { return static_cast<int32_t>(list.size()); }
 	UnitId At(int32_t i) const { return list[i]; }
+	// a saved game (OrdersSave.cpp): the units in turn order; Load needs an empty list made by Init with the same limit
+	void Save(Registry::Writer& out) const;
+	bool Load(Registry::Reader& in);
 
 private:
 	std::vector<UnitId> list;

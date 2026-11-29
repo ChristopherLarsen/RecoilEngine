@@ -26,6 +26,10 @@
 // expression order; the search result is the lowest id, so the order the quad field returns units in never reaches a result;
 // no thread, clock or hash-ordered container is read; per-team maxima are order-free.
 // Events:     pairs, in light-id order; the gadget pulls them in its GameFrame (after this rule), as the Lua did in the same frame.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/OwnPass/OwnPassState.h: per unit id the moving flag, the open flag and the
+//             last moving frame of the unit the id belonged to at the last frame, and the unpulled pairs. Rebuilt, not saved: the
+//             config, the per-def tables (Start, from the unit defs), the per-team maxima (each frame). The gadget's open pairs are
+//             in its saved Lua, matched by the open flags.
 // Doc:        game-build docs/engine/rules/ownpass.md
 
 #include <algorithm>
@@ -36,6 +40,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/OwnPass/OwnPassState.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/OwnPass/OwnPassConfig.h"
 #include "Game/KT1/KT1UnitData.h"
@@ -57,7 +62,28 @@ namespace {
 
 class OwnPass : public Rule {
 public:
-	OwnPass() : Rule({"OwnPass", 1, true, "LuaRules/Gadgets/mov_own_pass.lua", false}) {}
+	// saves its state in a saved game (LUA-FREE H06)
+	OwnPass() : Rule({"OwnPass", 1, true, "LuaRules/Gadgets/mov_own_pass.lua", false, false, false, Core::Registry::Persist::Saved}) {}
+
+	uint32_t SaveVersion() const override { return Core::OwnPass::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		// an id whose unit is gone or replaced since the last frame is reset at the next frame: not written
+		std::vector<char> held(owner.size(), 0);
+		for (size_t id = 0; id < owner.size(); ++id)
+			held[id] = (owner[id] != nullptr && owner[id] == unitHandler.GetUnit(id)) ? 1 : 0;
+		state.Save(out, held);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		std::vector<int32_t> ids;
+		if (version != Core::OwnPass::SAVE_VERSION || !state.Load(in, unitHandler.MaxUnits(), ids)) return false;
+		owner.assign(state.Size(), nullptr);
+		for (const int32_t id : ids) {
+			CUnit* u = unitHandler.GetUnit(id);
+			if (u == nullptr) return false;   // the save's units are loaded before this: a held id with no unit is bad data
+			owner[id] = u;
+		}
+		return true;
+	}
 
 	void LoadConfig(const LuaTable& t) override {
 		slice = KT1::ConfigFrames(t, "slice_s", "slice", 3);   // DESIGN: the default of the old key, frames at 30 Hz, which KT1::ConfigFrames converts
@@ -103,10 +129,11 @@ public:
 		const unsigned int maxU = unitHandler.MaxUnits();
 		if (owner.size() < maxU) {
 			owner.resize(maxU, nullptr);
-			moveRead.resize(maxU, 0);
-			isOpen.resize(maxU, 0);
-			movingAt.resize(maxU, -1);
+			state.Grow(maxU);
 		}
+		std::vector<char>& moveRead = state.moveRead;
+		std::vector<char>& isOpen = state.isOpen;
+		std::vector<int32_t>& movingAt = state.movingAt;
 		const int nt = teamHandler.ActiveTeams();
 		heaviest.assign(nt, -1.0f);
 		float maxSize = 0.0f;
@@ -116,7 +143,7 @@ public:
 		for (unsigned int id = 0; id < maxU; ++id) {
 			CUnit* u = unitHandler.GetUnit(id);
 			if (u == nullptr) { owner[id] = nullptr; continue; }
-			if (owner[id] != u) { owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1; }
+			if (owner[id] != u) { owner[id] = u; state.Reset(id); }
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
 			if ((int)(id % (unsigned)slice) == slot)
@@ -158,10 +185,10 @@ public:
 				const float rh = r + ahead + margin;
 				if (dd <= rh * rh && dd <= rr * rr) first = (int)h->id;
 			}
-			if (first >= 0 && events.size() < MAX_EVENTS) {
+			if (first >= 0 && state.events.size() < Core::OwnPass::MAX_EVENTS) {
 				isOpen[id] = 1;
-				events.push_back((int)id);
-				events.push_back(first);
+				state.events.push_back((int)id);
+				state.events.push_back(first);
 			}
 		}
 	}
@@ -173,23 +200,22 @@ public:
 	}
 
 private:
-	static constexpr size_t MAX_EVENTS = 2 * 4096;   // DESIGN: pairs queued beyond this wait: the light stays unopened until a pull makes room
-
 	static OwnPass* Self() { return static_cast<OwnPass*>(Registry::Get().Find("OwnPass")); }
 
 	static int LEvents(lua_State* L) {
 		OwnPass* r = Self();
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
-		lua_createtable(L, (int)r->events.size(), 0);
-		for (size_t i = 0; i < r->events.size(); ++i) { lua_pushnumber(L, r->events[i]); lua_rawseti(L, -2, (int)i + 1); }
-		r->events.clear();
+		std::vector<int32_t>& events = r->state.events;
+		lua_createtable(L, (int)events.size(), 0);
+		for (size_t i = 0; i < events.size(); ++i) { lua_pushnumber(L, events[i]); lua_rawseti(L, -2, (int)i + 1); }
+		events.clear();
 		return 1;
 	}
 	static int LClosed(lua_State* L) {
 		OwnPass* r = Self();
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (id >= 0 && id < (int)r->isOpen.size()) r->isOpen[id] = 0;
+		if (id >= 0 && id < (int)r->state.isOpen.size()) r->state.isOpen[id] = 0;
 		return 0;
 	}
 	static int LConfig(lua_State* L) {
@@ -208,11 +234,9 @@ private:
 	float ahead = 24.0f, margin = 64.0f, idleSpeed = 0.05f;   // DESIGN: fallbacks of gamedata/kt1/ownpass.lua
 	std::vector<char> ground;             // per def id
 	std::vector<float> mass, size;        // per def id
-	std::vector<CUnit*> owner;            // per unit id: who the state below belongs to (an id is reused)
-	std::vector<char> moveRead, isOpen;   // per unit id
-	std::vector<int> movingAt;            // per unit id: the last frame the unit counted as moving
-	std::vector<float> heaviest;          // per team, this frame
-	std::vector<int> events;              // (light, heavy) pairs since the last pull
+	std::vector<CUnit*> owner;            // per unit id: who the state belongs to (an id is reused); saved as the ids still held
+	Core::OwnPass::State state;           // per unit id moving and open flags, last moving frame; the unpulled pairs (saved)
+	std::vector<float> heaviest;          // per team, this frame (not state: assigned each frame)
 };
 
 } // namespace
