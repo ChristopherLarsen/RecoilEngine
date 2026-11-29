@@ -7,6 +7,10 @@
 // it on would drive every attack-move twice. No check mode: the family's proof is the same seed with the family off and on.
 // The walk runs inside Spring.KT1.Orders.Step (ord_orders' GameFrame, numbered as that frame), between Orders' pre-turn
 // and its turn, only while this system is installed.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/AMove/AMoveSave.h: every task in slot order with all its columns
+//             and its route, the wheel's last step, the changed and stepping lists, the seen cache, the attackers, and
+//             this step's started and events. Rebuilt, not saved: the wheel's entries (from due and pickDue), the params
+//             (Ready, from the config and Orders' shared config, loaded before this rule), the scratch and the own-step list.
 
 #include <memory>
 #include <string>
@@ -15,6 +19,7 @@
 #include "AMoveBridge.h"
 #include "AMoveRuntime.h"
 #include "AMoveTraceFeed.h"
+#include "Game/KT1/Core/AMove/AMoveSave.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -113,7 +118,9 @@ void RegisterDeaths() {
 
 class AMoveRule : public Rule {
 public:
-	AMoveRule() : Rule({SYSTEM, 1, true, "LuaRules/Gadgets/ord_orders.lua (attack-move task)", false, false}) {}
+	AMoveRule()
+		: Rule({SYSTEM, 1, true, "LuaRules/Gadgets/ord_orders.lua (attack-move task)", false, false, false,
+		        Core::Registry::Persist::Saved}) {}
 	~AMoveRule() override {
 		AMove::ResetShadow();
 		AMove::Uninstall();
@@ -127,6 +134,23 @@ public:
 		AMove::Install(config);
 		RegisterDeaths();
 		LOG("[KT1] %s: native attack-move", SYSTEM);
+	}
+
+	// a leading flag: whether a running state follows (none while the system is not installed)
+	uint32_t SaveVersion() const override { return Core::AMove::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		const AMove::Runtime* r = AMove::Live();
+		out.Bool(r != nullptr);
+		if (r != nullptr) Core::AMove::SaveState(r->state, out);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != Core::AMove::SAVE_VERSION) return false;
+		const bool running = in.Bool();
+		// Live() runs Ready first (the rate is set at the registry's init): params from the config and Orders' shared
+		// config (Orders loads first, run order 200), and a fresh State whose unit limit LoadState compares
+		AMove::Runtime* r = AMove::Live();
+		if (!running) return in.Ok() && (r == nullptr || r->state.units.index.Size() == 0);
+		return r != nullptr && Core::AMove::LoadState(r->state, in);   // a save with tasks needs the system installed
 	}
 
 	void PushLua(lua_State* L) override { PushAMoveBridge(L); }
