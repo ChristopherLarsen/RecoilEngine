@@ -298,6 +298,8 @@ int LBegin(lua_State* L) {
 		track.arrivalMu = track.in.init.arrivalRadiusMu;
 		track.giveUpS = track.in.init.giveUpS;
 		SetUpState(track.in);
+		// the waypoint step checked beside the Lua arrives where the Lua does (on mode: the take-over hands every value)
+		if (track.check) Internal::HandArrivalRadius(track.arrivalMu);
 	} else {
 		WarnOnNewTimes(L);
 	}

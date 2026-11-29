@@ -194,6 +194,11 @@ void HandValues(const HandedValues& v) {
 	config.waypoint.step_all = v.stepAll;
 }
 
+void HandArrivalRadius(float mapUnits) {
+	MutableConfig().arrival_radius_mu = mapUnits;
+	QueueValuesChanged();
+}
+
 const std::vector<Core::Orders::DefFacts>& Defs() {
 	Shared& s = Data();
 	if (!s.defs.empty()) return s.defs;
