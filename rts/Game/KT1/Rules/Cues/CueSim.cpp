@@ -15,6 +15,7 @@
 #include "Game/KT1/Host/SimEvents.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -25,6 +26,7 @@
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/Log/ILog.h"
 
 namespace KT1::Cues {
 namespace {
@@ -115,6 +117,7 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	config = cfg;
 	params = Cue::MakeParams(config);
 	if (MovesEveryStep()) params.moveCheckSteps = 1;
+	logSent = CGameSetup::GetModOptions().count("cue_log") != 0;   // DESIGN: set for a proof run only
 	state.Init(maxUnits, weaponDefs, config);
 	ids.reserve(maxUnits);
 	moves.clear();
@@ -245,6 +248,9 @@ void CueSim::Trigger(std::string_view on, const Subject& subject, std::string_vi
 
 bool CueSim::Send(std::string_view cue, const Subject& subject) {
 	if (!Cue::Admit(state)) return false;
+	if (logSent && !check)   // proof: the cues the limit let through, as snd_events logs them
+		LOG("[CUE] f=%d %.*s u=%d x=%.2f z=%.2f", gs->frameNum, static_cast<int>(cue.size()), cue.data(), subject.unit,
+		    subject.pos.x, subject.pos.z);
 	Emit(cue, subject);
 	return true;
 }

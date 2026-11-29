@@ -80,6 +80,7 @@ private:
 	std::vector<Move> moves;          // this step's movement changes, not yet raised
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;
+	bool logSent = false;
 	int shots = -1;
 };
 
