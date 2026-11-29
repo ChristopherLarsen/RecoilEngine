@@ -23,7 +23,10 @@ namespace KT1::Targeting {
 class TargetingRule : public Rule {
 public:
 	void SetLuaStepsGuns(bool on);
-	void TakePendingOrders(int32_t id);
+	// the event client, at the call-in (as cmb_targeting's UnitCreated and UnitDestroyed): the engine step gets the calls in
+	// the engine's event order, interleaved with the fire-state orders as in Lua (its wake queue keeps call order)
+	void UnitCreatedNow(const CUnit* u);
+	void UnitDestroyedNow(const CUnit* u);
 	void SetAtPlace(bool on);
 	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
@@ -46,13 +49,6 @@ public:
 	EngineWorld world;
 	bool atPlace = false;   // cmb_targeting asks the order check from its AllowCommand (AtPlace): the chain answers yes
 	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
-	bool startRead = false;   // the step-0 FrameStart reader handled the events up to startSeq
-	uint64_t startSeq = 0;
-	// the fire-state orders given before Created reached this rule, in the order given: Lua calls SupComTgtFireState once
-	// per order, so each is applied (and compared) once. Step -1: an order given before the game
-	struct PendingOrder { int32_t unit, step, cmd; };
-	std::vector<PendingOrder> pendingOrders;
-	int32_t diagCreated = 0, diagSkipped = 0, diagNoSlot = 0, diagStored = 0;   // DIAG 3: per step, logged at FrameEnd
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 
@@ -61,7 +57,7 @@ private:
 	void RegisterAllow();
 	void RegisterSync();
 	void CommandGuns(const SimContext& c);
-	void Events(const SimContext& c, bool skipStart);
+	void Events(const SimContext& c);   // the shot events
 	void Created(const SimContext& c, int32_t id, int32_t def);
 	void Destroyed(const SimContext& c, int32_t id);
 	void ShotCreated(const SimContext& c, int32_t projectile, int32_t weaponDef);
