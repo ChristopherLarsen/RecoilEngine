@@ -21,7 +21,7 @@ constexpr int32_t CLASSES = 3;                 // small, medium, large
 constexpr int32_t NO_SIZE = -1;                // a unit with no carry_class
 using Room = std::array<float, CLASSES>;
 
-// spc_helpers.lua V.cargo (or the roster's G0-PFD [cargo]): by size class, the room needed and taken in each class
+// spc_helpers.lua V.cargo (or the data file's cargo table): by size class, the room needed and taken in each class
 struct RoomModel {
 	std::array<Room, CLASSES> need{};
 	std::array<Room, CLASSES> use{};

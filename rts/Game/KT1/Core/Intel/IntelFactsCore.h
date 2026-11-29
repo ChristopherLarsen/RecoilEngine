@@ -38,7 +38,7 @@ struct Seconds {
 	float moveLagEnter = 0.0f;       // DESIGN: the age of the place detection uses (move_lag_enter)
 	float moveLagLeave = 0.0f;       //   and of the leaving point (move_lag_leave)
 	float redrawPeriod = 0.6f;     // the shot grid when not staggered (redraw_period)
-	float refTick = 0.1f;          // one reference tick (G0-MOVE ref_tick)
+	float refTick = 0.1f;          // DESIGN: one reference tick (int_values.lua ref_tick; Init gives it)
 	float factsGridTicks = 4.0f;     // facts refreshed once in this many reference ticks (facts_grid_ticks or detect_grid_ticks)
 };
 
