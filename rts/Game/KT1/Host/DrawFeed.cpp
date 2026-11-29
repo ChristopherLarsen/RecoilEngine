@@ -83,7 +83,8 @@ public:
 
 	bool WantsEvent(const std::string& name) override {
 		for (int k = 0; k < static_cast<int>(Kind::Count); k++)
-			if (name == CALLINS[k]) return (State().wanted & Bit(static_cast<Kind>(k))) != 0;
+			if (name == CALLINS[k] && static_cast<Kind>(k) != Kind::UnitRemoved)   // RemovalClient's
+				return (State().wanted & Bit(static_cast<Kind>(k))) != 0;
 		return false;
 	}
 	// asked at every event, so a change of view takes effect at once
@@ -100,10 +101,6 @@ public:
 		e.other = SeenId(attacker);
 		e.weaponDefId = weaponDefID;
 		Push(e);
-	}
-	// every unit reaches this one: the viewer's sight is checked here
-	void RenderUnitDestroyed(const CUnit* u) override {
-		if (ViewerRules::Seen(*u)) Push(UnitEvent(Kind::UnitRemoved, *u));
 	}
 	void UnitEnteredLos(const CUnit* u, int at) override { Sight(Kind::UnitEnteredLos, *u, at); }
 	void UnitLeftLos(const CUnit* u, int at) override { Sight(Kind::UnitLeftLos, *u, at); }
@@ -145,8 +142,25 @@ private:
 	}
 };
 
-// Not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit.
+// The event handler gives RenderUnitDestroyed only to readers of the unit's own side, so a viewer would hear of no other
+// side's removal. This client takes that one event with a full read and checks the viewer's sight itself.
+class RemovalClient final : public CEventClient {
+public:
+	RemovalClient() : CEventClient("[KT1DrawFeedRemovals]", CLIENT_ORDER, false) {}
+
+	bool WantsEvent(const std::string& name) override {
+		return name == CALLINS[static_cast<int>(Kind::UnitRemoved)] && (State().wanted & Bit(Kind::UnitRemoved)) != 0;
+	}
+	int GetReadAllyTeam() const override { return AllAccessTeam; }
+
+	void RenderUnitDestroyed(const CUnit* u) override {
+		if (ViewerRules::Seen(*u)) Push(UnitEvent(Kind::UnitRemoved, *u));
+	}
+};
+
+// Not static objects: CEventClient's destructor calls the event handler, which may be gone by process exit.
 Client* client = nullptr;
+RemovalClient* removals = nullptr;
 
 } // namespace
 
@@ -158,6 +172,9 @@ void Listen(Mask kinds, Listener listener) {
 	if (client == nullptr) client = new Client();
 	else eventHandler.RemoveClient(client);   // re-link: the wanted events have changed
 	eventHandler.AddClient(client);
+	if (removals == nullptr) removals = new RemovalClient();
+	else eventHandler.RemoveClient(removals);
+	eventHandler.AddClient(removals);
 }
 
 void Deliver() {
@@ -175,6 +192,8 @@ void Deliver() {
 void Reset() {
 	delete client;   // ~CEventClient removes it from the event handler
 	client = nullptr;
+	delete removals;
+	removals = nullptr;
 	Feed& feed = State();
 	feed.readers.clear();
 	feed.queued.clear();
