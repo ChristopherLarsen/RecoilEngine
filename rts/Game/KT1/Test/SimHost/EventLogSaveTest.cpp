@@ -77,3 +77,19 @@ KT1_CASE("SIMEV-SAVE-READERS", "a load into another reader set is refused") {
 	Reader r2(w.Bytes());
 	KT1_CHECK(!other.Load(r2));
 }
+
+KT1_CASE("SIMEV-SAVE-MANY", "a log holding many events of the last type loads (the per-event size check matches what Save writes)") {
+	const EventType last = static_cast<EventType>(EVENT_TYPES - 1);
+	SplitEventLog a;
+	a.AddReader(MaskOf(last), false);
+	a.AddReader(MaskOf(last), true);
+	for (int i = 0; i < 40; ++i) { a.Push(Ev(last, i, float(i)), false); a.Push(Ev(last, 100 + i, float(i)), true); }
+	Writer w;
+	a.Save(w);
+	SplitEventLog b;
+	b.AddReader(MaskOf(last), false);
+	b.AddReader(MaskOf(last), true);
+	Reader r(w.Bytes());
+	KT1_CHECK(b.Load(r) && r.AtEnd());
+	KT1_CHECK_EQ(b.HeldAll(), a.HeldAll());
+}

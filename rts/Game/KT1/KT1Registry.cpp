@@ -187,6 +187,7 @@ void Registry::CheckLoad() {
 
 namespace {
 	constexpr int SIZE_BYTES = 4;   // DESIGN: the block's size, a little-endian uint32, written before it
+	constexpr uint32_t MAX_BLOCK_BYTES = 1u << 30;   // DESIGN: 1 GiB, far above any rule state (about 40 MB at 16,000 units), so a corrupt size is refused
 	constexpr char HOST_CHUNK[] = "@SimHost";   // DESIGN: no rule name starts with @
 	constexpr uint32_t HOST_VERSION = 1;        // DESIGN: bump when SimEventLog Save changes
 	constexpr int HEAD_BYTES = 8;   // DESIGN: the size and the block's magic, read to tell a KT1 block from AI data
@@ -208,6 +209,8 @@ void Registry::SaveState(std::ostream& out) {
 		chunks.push_back({r->Info().name, r->SaveVersion(), w.Bytes()});
 	}
 	const std::string block = Core::Registry::WriteBlock(chunks);
+	if (block.size() > MAX_BLOCK_BYTES)   // a save the load would refuse is not written
+		throw content_error("[KT1] save: the KT1 block is " + std::to_string(block.size()) + " bytes, over the load limit");
 	Core::Registry::Writer size;
 	size.U32(static_cast<uint32_t>(block.size()));
 	out.write(size.Bytes().data(), SIZE_BYTES);
@@ -229,8 +232,7 @@ void Registry::LoadState(std::istream& in) {
 		in.seekg(at);
 		LOG("[KT1] load: the save has no KT1 block (made by an engine without H06)");
 	} else {
-		// DESIGN: 64 MiB, far above any rule state, so a corrupt size is refused
-		if (n < SIZE_BYTES || n > (64u << 20)) throw content_error("[KT1] load: the KT1 block is cut short");
+		if (n < SIZE_BYTES || n > MAX_BLOCK_BYTES) throw content_error("[KT1] load: the KT1 block is cut short");
 		std::string block = head.substr(SIZE_BYTES);
 		block.resize(n, char(0));
 		in.read(block.data() + SIZE_BYTES, static_cast<std::streamsize>(n) - SIZE_BYTES);

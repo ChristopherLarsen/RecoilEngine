@@ -90,7 +90,7 @@ private:
 
 class EventLog {
 public:
-	static constexpr size_t EVENT_BYTES = 54;   // DESIGN: what Save writes per event (seq 8, six ids 24, value 4, pos 12, type and flags 2)
+	static constexpr size_t EVENT_BYTES = 50;   // DESIGN: what Save writes per event (seq 8, six ids 24, value 4, pos 12, type and flags 2)
 	// A new reader sees events raised from now on, of the types in its mask.
 	int AddReader(EventMask mask) {
 		Reader r;
