@@ -111,7 +111,7 @@ void System::WriteParams() {
 
 // REQ ECO-001 R2: the army's maximum is the base plus the storage of its finished units
 void System::SetBase(int team, CE::Amounts storage) {
-	if (!teamHandler.IsValidTeam(team) || !Check::MayWrite()) return;
+	if (!teamHandler.IsValidTeam(team) || Checking() || !Check::MayWrite()) return;
 	CE::Amounts sum;
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) {
 		if (u->buildProgress < 1) continue;

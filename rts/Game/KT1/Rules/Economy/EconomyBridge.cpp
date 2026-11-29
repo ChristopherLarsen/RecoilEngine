@@ -221,13 +221,19 @@ int FieldScale(lua_State* L) {
 	return system != nullptr ? Push(L, system->Core().FieldScale(Unit(L, 1))) : 0;
 }
 
-// as GG.Eco.UpkeepOn: false while the unit's work is suspended, nothing without upkeep
+// the Lua's readers answer one nil where there is nothing
+int Nil(lua_State* L) {
+	lua_pushnil(L);
+	return 1;
+}
+
+// as GG.Eco.UpkeepOn: false while the unit's work is suspended, nil without upkeep
 int UpkeepOn(lua_State* L) {
 	System* system = Reader();
 	const int unit = Unit(L, 1);
-	if (system == nullptr || !system->Core().Units().Valid(unit)) return 0;
+	if (system == nullptr || !system->Core().Units().Valid(unit)) return Nil(L);
 	const CE::UnitEconomy& u = system->Core().Units().At(unit);
-	if (!u.workSuspended && !u.hasUpkeep) return 0;
+	if (!u.workSuspended && !u.hasUpkeep) return Nil(L);
 	lua_pushboolean(L, system->Core().Units().UpkeepOn(unit));
 	return 1;
 }
@@ -235,13 +241,18 @@ int UpkeepOn(lua_State* L) {
 int UpkeepShare(lua_State* L) {
 	System* system = Reader();
 	float share = 0;
-	return (system != nullptr && system->Core().Units().UpkeepShare(Unit(L, 1), share)) ? Push(L, share) : 0;
+	return (system != nullptr && system->Core().Units().UpkeepShare(Unit(L, 1), share)) ? Push(L, share) : Nil(L);
 }
 
 int UpkeepEnergy(lua_State* L) {
 	System* system = Reader();
 	float energy = 0;
-	return (system != nullptr && system->Core().Units().UpkeepEnergy(Unit(L, 1), energy)) ? Push(L, energy) : 0;
+	return (system != nullptr && system->Core().Units().UpkeepEnergy(Unit(L, 1), energy)) ? Push(L, energy) : Nil(L);
+}
+
+int Reset(lua_State* L) {
+	if (System* system = Writer(L)) system->Reset();
+	return 0;
 }
 
 int Adjacency(lua_State* L) {
@@ -258,7 +269,7 @@ int Adjacency(lua_State* L) {
 
 void PushEconomyBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
-		{"Step", Step}, {"Request", Request}, {"Gain", Gain}, {"SetValues", SetValues}, {"Facts", Facts},
+		{"Reset", Reset}, {"Step", Step}, {"Request", Request}, {"Gain", Gain}, {"SetValues", SetValues}, {"Facts", Facts},
 		{"UnitCreated", UnitCreated}, {"UnitFinished", UnitFinished}, {"UnitDestroyed", UnitDestroyed},
 		{"SetBuildSpeed", SetBuildSpeed}, {"SetBase", SetBase}, {"SetExtra", SetExtra}, {"SetAdjacency", SetAdjacency},
 		{"SetProductionOff", SetProductionOff}, {"SetWorkSuspended", SetWorkSuspended}, {"AddUpkeep", AddUpkeep},

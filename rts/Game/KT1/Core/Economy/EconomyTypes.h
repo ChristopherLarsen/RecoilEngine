@@ -13,6 +13,10 @@ namespace KT1::Core::Economy {
 using UnitId = int32_t;
 constexpr UnitId NO_UNIT = -1;
 
+// request handles cross to Lua as its number, a float: they repeat before one would lose a digit
+constexpr uint32_t HANDLES = (1u << 24) - 1;   // DESIGN: every handle is exact in a float
+constexpr uint32_t NextHandle(uint32_t last) { return last % HANDLES + 1; }   // 1 to HANDLES, never 0
+
 enum Resource : int { MASS = 0, ENERGY = 1 };
 constexpr int RESOURCES = 2;
 

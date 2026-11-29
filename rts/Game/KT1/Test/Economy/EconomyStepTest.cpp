@@ -153,3 +153,12 @@ KT1_CASE("ECOS-STEP-SWITCH", "a unit switched off pays nothing and produces noth
 	Settle(e, game, 6);
 	KT1_CHECK(Near(game.stored[0].e, 100 - 1 + 2 - 1));
 }
+
+KT1_CASE("ECOS-HANDLE", "request handles count up from 1 and repeat before a float would lose one") {
+	KT1_CHECK_EQ(NextHandle(0), uint32_t(1));
+	KT1_CHECK_EQ(NextHandle(1), uint32_t(2));
+	KT1_CHECK_EQ(NextHandle(HANDLES - 1), HANDLES);
+	KT1_CHECK_EQ(NextHandle(HANDLES), uint32_t(1));
+	KT1_CHECK_EQ(static_cast<uint32_t>(static_cast<float>(HANDLES)), HANDLES);
+	KT1_CHECK_EQ(static_cast<uint32_t>(static_cast<float>(HANDLES - 1)), HANDLES - 1);
+}

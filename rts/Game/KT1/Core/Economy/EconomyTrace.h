@@ -4,7 +4,11 @@
 // the same bytes it hands over, so a replay feeds Core what the engine fed it. Input columns of system "Economy":
 //   init    once: the unit cap, the number of teams, the step values
 //   op      one change between settles (Input)
-//   settle  one settle: its step, whether the HUD figures are due, and what the world answers during it (Snapshot)
+//   settle  a settle opens: its step and what the world answers then (Snapshot)
+//   done    the next grant of the open settle is made, and whether it is charged; changes made by the grant's
+//           consumer come between these rows as `op`
+//   close   the settle closes: its step, whether the HUD figures are due, and the world then (Snapshot). The
+//           columns are computed here, before any later change
 // No engine include.
 
 #ifndef KT1_CORE_ECONOMY_TRACE_H
@@ -81,7 +85,7 @@ bool GetInit(Trace::ByteReader& bytes, int32_t& maxUnits, int32_t& teams, StepVa
 void Put(Trace::Bytes& bytes, const Input& in);
 bool Get(Trace::ByteReader& bytes, Input& in);
 
-// a whole settle with no consumer outside Core to wait for: what the check mode runs, and a replay
+// a whole settle whose grants change nothing (tests)
 void Settle(EconomyStep& step, Step now, const World& world);
 
 } // namespace KT1::Core::Economy

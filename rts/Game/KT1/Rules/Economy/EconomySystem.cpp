@@ -78,16 +78,29 @@ void System::Start() {
 	values.spendSeconds = config.spend_average_s;
 	values.fieldStep = config.field_step_elmo;
 	values.accountingUnit = config.accounting_unit;
-	step.Init(MAX_UNITS, teams, values);
-	if (Trace::On(NAME)) {
-		taken.Init(MAX_UNITS, teams);
-		CE::PutInit(bytes, MAX_UNITS, teams, values);
-		Record("init");
-	}
+	initial = values;
+	if (Trace::On(NAME)) taken.Init(MAX_UNITS, teams);
+	Reset();
 	consumers.assign(1, {});   // LUA_CONSUMER
 	handle = 0;
 	stepsPerHud = Core::Rate::Every(config.hud_period_s);
 	CTimeProfiler::RegisterTimer("KT1::Economy");
+}
+
+void System::Reset() {
+	const int teams = teamHandler.ActiveTeams();
+	step.Init(MAX_UNITS, teams, initial);
+	if (!Trace::On(NAME)) return;
+	CE::PutInit(bytes, MAX_UNITS, teams, initial);
+	Record("init");
+}
+
+void System::Done(bool ok) {
+	if (Trace::On(NAME)) {
+		bytes.Put(static_cast<uint8_t>(ok ? 1 : 0));
+		Record("done");
+	}
+	step.Done(ok);
 }
 
 void System::Created(const CUnit& unit) {
@@ -104,7 +117,7 @@ void System::Finished(const CUnit& unit) {
 	CE::Input in = Change(CE::Op::Finished, unit.id);
 	in.def = defs[def];
 	Do(in);
-	if (!step.Units().At(unit.id).producer || !Check::MayWrite()) return;
+	if (!step.Units().At(unit.id).producer || Checking() || !Check::MayWrite()) return;
 	// cancel the engine's own lump income for this unit: an unconditional make adds to the def's, in half-second parts
 	CUnit* u = const_cast<CUnit*>(&unit);
 	u->resourcesUncondMake.metal = -unit.unitDef->resourceMake.metal * HALF;   // KT1 lint: allow direct-write MayWrite is asked above
@@ -159,14 +172,21 @@ void System::Record(const char* column) {
 	bytes.Clear();
 }
 
-// check mode only: a replay grants every request, as the shadow settle does
-void System::RecordSettle() {
-	if (!Checking() || !Trace::On(NAME)) return;
+void System::RecordOpen() {
+	if (!Trace::On(NAME)) return;
+	taken.Take(step, world);
+	bytes.Put(static_cast<int32_t>(gs->frameNum));
+	taken.Put(bytes);
+	Record("settle");
+}
+
+void System::RecordClose() {
+	if (!Trace::On(NAME)) return;
 	taken.Take(step, world);
 	bytes.Put(static_cast<int32_t>(gs->frameNum));
 	bytes.Put(static_cast<uint8_t>(gs->frameNum % stepsPerHud == 0 ? 1 : 0));
 	taken.Put(bytes);
-	Record("settle");
+	Record("close");
 }
 
 ConsumerId System::AddConsumer(void* self, GrantFn grant) {
@@ -178,7 +198,7 @@ ConsumerId System::AddConsumer(void* self, GrantFn grant) {
 bool System::Step(CE::Grant& out) {
 	ScopedTimer timer(hashString("KT1::Economy"));
 	if (!step.Settling()) {
-		RecordSettle();
+		RecordOpen();
 		step.Open(gs->frameNum, world);
 	}
 	const bool check = Checking();
@@ -186,22 +206,24 @@ bool System::Step(CE::Grant& out) {
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, check};
 	CE::Grant grant;
 	while (step.Next(grant)) {
+		// check mode too: the shadow waits while the Lua runs its callback, so a unit it finishes or destroys reaches
+		// both settles at the same point
 		if (grant.consumer == LUA_CONSUMER) {
-			if (!check) {
-				out = grant;
-				return true;
-			}
-		} else if (grant.consumer < consumers.size()) {
+			out = grant;
+			return true;
+		}
+		if (grant.consumer < consumers.size()) {
 			const Consumer& c = consumers[grant.consumer];
 			c.grant(c.self, context, grant.unit, grant.tag, grant.share);
 		}
-		step.Done(true);
+		Done(true);
 	}
 	Close();
 	return false;
 }
 
 void System::Close() {
+	RecordClose();
 	step.Close(gs->frameNum, world);
 	if (Checking()) {
 		Report();

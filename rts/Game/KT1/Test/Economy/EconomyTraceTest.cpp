@@ -33,26 +33,33 @@ public:
 			if (Get(bytes, in)) Apply(step, in);
 		} else if (ready && column == "settle") {
 			const KT1::Core::Economy::Step now = bytes.Get<int32_t>();
-			hud = bytes.Get<uint8_t>() != 0;
-			if (!world.Get(bytes)) return;
-			Settle(step, now, world);
-			settled = true;
+			if (world.Get(bytes)) step.Open(now, world);
+		} else if (ready && column == "done") {
+			Grant grant;
+			const bool ok = bytes.Get<uint8_t>() != 0;
+			if (step.Next(grant)) step.Done(ok);
+		} else if (ready && column == "close") {
+			const KT1::Core::Economy::Step now = bytes.Get<int32_t>();
+			const bool hud = bytes.Get<uint8_t>() != 0;
+			if (!world.Get(bytes) || !step.Settling()) return;
+			step.Close(now, world);
+			// computed here: a change after the settle is no part of its columns
+			Report(step, world, hud, [&](int32_t id) { return Trace::ReplayColumns{closed, id}; },
+				[&](int32_t unit, int32_t sonar, float range) { closed.Give("field_range", {unit, sonar, 0}, {{range}}); });
 		}
 	}
 
 	void EndStep(int32_t, Trace::Outputs& out) override {
-		if (!settled) return;
-		settled = false;
-		Report(step, world, hud, [&](int32_t id) { return Trace::ReplayColumns{out, id}; },
-			[&](int32_t unit, int32_t sonar, float range) { out.Give("field_range", {unit, sonar, 0}, {{range}}); });
+		for (auto& [column, rows] : closed.Rows())
+			for (const Trace::Value& row : rows) out.Give(column, row.key, row.v);
+		closed.Clear();
 	}
 
 private:
 	EconomyStep step;
 	Snapshot world;
+	Trace::Outputs closed;
 	bool ready = false;
-	bool settled = false;
-	bool hud = false;
 };
 
 // a world of one army with a producer and an upkeep unit
@@ -118,13 +125,34 @@ std::vector<uint8_t> Recorded(float spoil) {
 		}
 		taken.Take(live, world);
 		b.Put(now);
-		b.Put(static_cast<uint8_t>(now == 6 ? 1 : 0));
 		taken.Put(b);
 		input("settle", now);
-		Settle(live, now, taken);
+		live.Open(now, taken);
+		Grant grant;
+		while (live.Next(grant)) {
+			// the grant's consumer finishes a unit: a change in the middle of the settle
+			KT1::Core::Economy::Input made = Changes()[1];
+			made.unit = 4 + now / 3;
+			Put(b, made);
+			input("op", now);
+			Apply(live, made);
+			b.Put(static_cast<uint8_t>(now == 9 ? 0 : 1));
+			input("done", now);
+			live.Done(now != 9);
+		}
+		taken.Take(live, world);
+		b.Put(now);
+		b.Put(static_cast<uint8_t>(now == 6 ? 1 : 0));
+		taken.Put(b);
+		input("close", now);
+		live.Close(now, taken);
 		Trace::Outputs answers;
 		Report(live, taken, now == 6, [&](int32_t id) { return Trace::ReplayColumns{answers, id}; },
 			[&](int32_t unit, int32_t sonar, float range) { answers.Give("field_range", {unit, sonar, 0}, {{range}}); });
+		// a change after the settle, in the same step: no part of its columns
+		Put(b, Changes()[1]);
+		input("op", now);
+		Apply(live, Changes()[1]);
 		for (auto& [column, rows] : answers.Rows()) {
 			for (Trace::Value& row : rows) {
 				if (column == "share_e" && now == 9) row.v[0] += spoil;

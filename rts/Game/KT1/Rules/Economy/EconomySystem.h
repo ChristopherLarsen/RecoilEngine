@@ -53,6 +53,7 @@ public:
 	explicit System(const Core::Economy::EconomyConfig& config): config(config), world(facts) {}
 
 	void Start();                                // unit defs and teams are known
+	void Reset();                                // the Lua side was loaded afresh: no unit, request or total is kept
 	bool Checking() const;
 
 	// the unit call-ins, forwarded by game_eco.lua's stub in its own order
@@ -62,11 +63,11 @@ public:
 
 	void SetValues(float windowSeconds, float fieldRestartSeconds, float stallRestartSeconds);
 	void Request(int team, Core::Economy::Amounts amount, ConsumerId consumer, int unit, uint32_t tag);
-	uint32_t NextHandle() { return ++handle; }
+	uint32_t NextHandle() { return handle = Core::Economy::NextHandle(handle); }
 
 	// runs the settle to the next grant owed to Lua. True: `out` is it. False: the settle is done and written.
 	bool Step(Core::Economy::Grant& out);
-	void Done(bool ok) { step.Done(ok); }
+	void Done(bool ok);
 
 	// the one way Core is changed between settles: applied, and recorded when the run is traced
 	void Do(const Core::Economy::Input& in);
@@ -84,7 +85,8 @@ public:
 
 private:
 	void Close();
-	void RecordSettle();
+	void RecordOpen();
+	void RecordClose();
 	void Record(const char* column);
 	void WriteStores();
 	void WriteFields();
@@ -101,6 +103,7 @@ private:
 	std::vector<float> buildSpeed;                // by unit def id; 0: not a builder
 	std::vector<Consumer> consumers;
 	uint32_t handle = 0;
+	Core::Economy::StepValues initial;            // the config's values
 	int stepsPerHud = 1;
 };
 
