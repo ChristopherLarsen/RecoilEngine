@@ -235,3 +235,19 @@ KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slo
 	KT1_CHECK(run.state.started.empty());
 	KT1_CHECK(GroupKey(1000, 0) != GroupKey(static_cast<float>(1000) + static_cast<float>(1) / 4, 0));
 }
+
+KT1_RATE_CASE("AM-CAP-REPLACE", "a task that replaces a capped one starts at the unit's own speed") {
+	Run run;
+	run.world.Add(1, 0, 0, Soldier(60));
+	run.world.Add(2, 20, 0, Soldier(30));
+	run.Start(1, 1000, 0);
+	run.Start(2, 1000, 0);
+	Walker w = run.W();
+	CapGroups(w);
+	KT1_CHECK_EQ(run.world.maxSpeed[1], static_cast<float>(30));
+	run.Start(1, 800, 0);                         // sent on alone
+	KT1_CHECK_EQ(run.world.maxSpeed[1], static_cast<float>(60));
+	CapGroups(w);
+	EndTask(w, 1);
+	KT1_CHECK_EQ(run.world.maxSpeed[1], static_cast<float>(60));
+}

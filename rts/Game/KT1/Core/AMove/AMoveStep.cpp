@@ -169,7 +169,9 @@ namespace {
 }
 
 void StartTask(Walker& w, UnitId unit, uint32_t tag, const Goal& goal) {
-	// an old task of the unit is replaced as the Lua replaces it: its speed cap is not taken off
+	// a task being replaced gives the unit its own speed back; the new task's cap is set after the step's starts
+	const Slot old = w.state.SlotOf(unit);
+	if (old != DenseIndex::NONE && w.state.uncappedSpeed[old] >= 0) w.port.SetMaxSpeed(unit, w.state.uncappedSpeed[old]);
 	if (w.state.Start(unit, tag, goal, w.now) == DenseIndex::NONE) return;
 	float x = 0, z = 0;
 	w.port.Position(unit, x, z);
