@@ -37,37 +37,49 @@ public:
 	void Grant(UnitId captor, UnitId target, float step, float share);
 	void EndOffers();                       // the room is per settle
 
-	// the settle, target by target in ascending id: `apply(result)` runs after a Done or Lost target left the ledger, and
-	// may destroy units (a destroyed target is skipped). `team(captor, out)`: false when the captor is gone.
-	template<class Team, class Apply> void Settle(int32_t now, Team&& team, Apply&& apply) {
-		keys.clear();
+	// the targets with progress, in ascending id: what a settle visits
+	void Targets(std::vector<UnitId>& out) const {
+		out.clear();
 		for (const auto& entry : targets) {
-			if (entry.second.hasProgress) keys.push_back(entry.first);
+			if (entry.second.hasProgress) out.push_back(entry.first);
 		}
+	}
+
+	// one target's settle: a Done or Lost one leaves the ledger. False: it has no progress any more.
+	// `team(captor, out)`: false when the captor is gone.
+	template<class Team> bool Resolve(UnitId id, int32_t now, Team&& team, CaptureResult& r) {
+		const auto it = targets.find(id);
+		if (it == targets.end() || !it->second.hasProgress) return false;
+		const Target& t = it->second;
+		r = {};
+		r.target = id;
+		if (t.progress >= Full()) {
+			std::map<int32_t, float> byTeam;
+			for (const auto& [captor, added] : t.by) {
+				int32_t army = -1;
+				if (team(captor, army)) byTeam[army] = byTeam[army] + added;
+			}
+			r.end = CaptureEnd::Done;
+			r.team = Best(byTeam, t.team);
+		} else if (now - (t.seen >= 0 ? t.seen : now) > grace) {
+			r.end = CaptureEnd::Lost;
+		} else {
+			r.progress = t.progress;
+		}
+		if (r.end != CaptureEnd::Running) {
+			Release(t);
+			targets.erase(it);
+		}
+		return true;
+	}
+
+	// the settle, target by target in ascending id: `apply(result)` runs after a Done or Lost target left the ledger, and
+	// may destroy units (a destroyed target is skipped)
+	template<class Team, class Apply> void Settle(int32_t now, Team&& team, Apply&& apply) {
+		Targets(keys);
 		for (const UnitId id : keys) {
-			const auto it = targets.find(id);
-			if (it == targets.end() || !it->second.hasProgress) continue;
-			const Target& t = it->second;
 			CaptureResult r;
-			r.target = id;
-			if (t.progress >= Full()) {
-				std::map<int32_t, float> byTeam;
-				for (const auto& [captor, added] : t.by) {
-					int32_t army = -1;
-					if (team(captor, army)) byTeam[army] = byTeam[army] + added;
-				}
-				r.end = CaptureEnd::Done;
-				r.team = Best(byTeam, t.team);
-			} else if (now - (t.seen >= 0 ? t.seen : now) > grace) {
-				r.end = CaptureEnd::Lost;
-			} else {
-				r.progress = t.progress;
-			}
-			if (r.end != CaptureEnd::Running) {
-				Release(t);
-				targets.erase(it);
-			}
-			apply(r);
+			if (Resolve(id, now, team, r)) apply(r);
 		}
 	}
 

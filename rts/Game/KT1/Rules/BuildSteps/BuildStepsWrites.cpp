@@ -1,0 +1,159 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 BuildSteps: what the walk writes to the engine, each as game_eco.lua's Spring call does it. Every write asks
+// MayWrite() first: in check mode nothing is written. The economy is spent only through EconomyApi.h.
+
+#include "BuildStepsSystem.h"
+
+#include <algorithm>
+#include <array>
+
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Host/KT1Trace.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Lua/LuaRulesParams.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Objects/SolidObject.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitLoader.h"
+#include "System/Log/ILog.h"
+
+namespace KT1::BuildSteps {
+
+const char* ParamName(CB::Param param);   // BuildStepsWorld.cpp
+
+namespace {
+
+constexpr float LEAST_MAX_HEALTH = 0.1f;    // DESIGN: Spring.SetUnitMaxHealth's floor
+constexpr float RECLAIM_TIME = 1.0f;        // DESIGN: the reclaim time game_eco.lua writes
+constexpr int ALLIED_PARAM = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+
+SimContext Context() {
+	static const Core::SimHost::EventBatch NONE;
+	return {gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, false};
+}
+
+CUnit* Writable(CB::UnitId unit) { return Check::MayWrite() ? unitHandler.GetUnit(unit) : nullptr; }
+
+} // namespace
+
+void EngineWorld::SetHealth(CB::UnitId unit, float health) {
+	if (CUnit* u = Writable(unit)) u->health = std::min(u->maxHealth, health);   // KT1 lint: allow direct-write Writable asks MayWrite
+}
+
+// health first, then the progress: finishing raises UnitFinished with the new health in place
+void EngineWorld::SetBuild(CB::UnitId unit, float health, float progress) {
+	CUnit* u = Writable(unit);
+	if (u == nullptr) return;
+	u->health = std::min(u->maxHealth, health);                       // KT1 lint: allow direct-write Writable asks MayWrite
+	if ((u->buildProgress = progress) >= 1.0f) u->FinishedBuilding(false);   // KT1 lint: allow direct-write Writable asks MayWrite
+	else u->TurnIntoNanoframe();
+}
+
+void EngineWorld::SetMaxHealth(CB::UnitId unit, float health) {
+	CUnit* u = Writable(unit);
+	if (u == nullptr) return;
+	u->maxHealth = std::max(LEAST_MAX_HEALTH, health);               // KT1 lint: allow direct-write Writable asks MayWrite
+	u->health = std::min(u->maxHealth, u->health);                   // KT1 lint: allow direct-write Writable asks MayWrite
+}
+
+void EngineWorld::SetCapture(CB::UnitId unit, float progress) {
+	if (CUnit* u = Writable(unit)) u->captureProgress = progress;    // KT1 lint: allow direct-write Writable asks MayWrite
+}
+
+void EngineWorld::Destroy(CB::UnitId unit) {
+	if (CUnit* u = Writable(unit))
+		u->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write Writable asks MayWrite
+}
+
+CB::UnitId EngineWorld::Create(int32_t defID, const CB::Place& place, int32_t facing, int32_t team) {
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(defID);
+	if (!Check::MayWrite() || def == nullptr || !teamHandler.IsValidTeam(team) || !unitHandler.CanBuildUnit(def, team))
+		return CB::NONE;
+	UnitLoadParams params;
+	params.unitDef = def;
+	params.builder = nullptr;
+	params.pos = float3(place.x, place.y, place.z);
+	params.speed = ZeroVector;
+	params.unitID = -1;                       // KT1 lint: allow number-label the engine picks the id
+	params.teamID = team;
+	params.facing = facing;
+	params.beingBuilt = false;
+	params.flattenGround = true;
+	CUnit* unit = unitLoader->LoadUnit(params);   // KT1 lint: allow direct-write MayWrite is asked above
+	if (unit == nullptr) return CB::NONE;
+	unit->SetSoloBuilder(nullptr, def);
+	return unit->id;
+}
+
+void EngineWorld::DestroyFeature(int32_t feature) {
+	CFeature* f = Check::MayWrite() ? featureHandler.GetFeature(feature) : nullptr;
+	if (f != nullptr) featureHandler.DeleteFeature(f);               // KT1 lint: allow direct-write MayWrite is asked above
+}
+
+// as Spring.SetFeatureResources(feature, m, e, 1, progress, maxima)
+void EngineWorld::SetFeature(int32_t feature, CB::Amounts left, float progress, CB::Amounts maxima) {
+	CFeature* f = Check::MayWrite() ? featureHandler.GetFeature(feature) : nullptr;
+	if (f == nullptr) return;
+	f->defResources.metal = std::max(0.0f, maxima.m);
+	f->defResources.energy = std::max(0.0f, maxima.e);
+	f->resources.metal = std::clamp(left.m, 0.0f, f->defResources.metal);
+	f->resources.energy = std::clamp(left.e, 0.0f, f->defResources.energy);
+	f->reclaimTime = RECLAIM_TIME;
+	f->reclaimLeft = std::clamp(progress, 0.0f, 1.0f);
+}
+
+void EngineWorld::Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uint32_t tag) {
+	Economy::Request(Context(), team, amount, consumer, unit, tag);
+}
+
+void EngineWorld::Gain(int32_t team, CB::Amounts amount) { Economy::Gain(Context(), team, amount); }
+
+// as Spring.GiveOrderToUnit(builder, CMD.INSERT, { 0, CMD.RECLAIM, 0, feature + Game.maxUnits }, CMD.OPT_ALT)
+void EngineWorld::ReclaimOrder(CB::UnitId builder, int32_t feature) {
+	CUnit* u = Writable(builder);
+	if (u == nullptr) return;
+	Command c(CMD_INSERT, ALT_KEY);
+	c.PushParam(0);
+	c.PushParam(CMD_RECLAIM);
+	c.PushParam(0);
+	c.PushParam(static_cast<float>(feature + static_cast<int>(unitHandler.MaxUnits())));
+	u->commandAI->GiveCommand(c, -1, true, true);   // KT1 lint: allow direct-write,number-label Writable asks MayWrite; no player
+}
+
+void EngineWorld::UnitValue(CB::UnitId unit, CB::Param param, float value) {
+	CUnit* u = Writable(unit);
+	if (u == nullptr) return;
+	LuaRulesParams::Param& p = u->modParams[ParamName(param)];       // KT1 lint: allow direct-write Writable asks MayWrite
+	p.los = ALLIED_PARAM;
+	p.value.emplace<float>(value);
+}
+
+void EngineWorld::SetTeamValue(int32_t team, CB::Param param, float value, bool allied) {
+	if (!Check::MayWrite() || !teamHandler.IsValidTeam(team)) return;
+	LuaRulesParams::Param& p = teamHandler.Team(team)->modParams[ParamName(param)];   // KT1 lint: allow direct-write MayWrite is asked above
+	if (allied) p.los = ALLIED_PARAM;
+	p.value.emplace<float>(value);
+}
+
+void EngineWorld::Rolled(const CB::RollLine& line) {
+	const CUnit* u = unitHandler.GetUnit(line.unit);
+	LOG("[ROLL] fac=%d unit=%s release_to_clear=%.2f clear_dist=%.1f travelled=%.1f checks_at=%.2f extra=%.2f restart=%.2f",
+		line.factory, u != nullptr ? u->unitDef->name.c_str() : "?", line.releaseToClear, line.clearDistance,
+		line.travelled, line.checkS, line.extraS, line.restartS);
+}
+
+void EngineWorld::Note(CB::Column column, int32_t id, int32_t index, float value) {
+	if (!Trace::On(NAME)) return;
+	const std::array<float, 1> values{value};
+	Trace::Output(NAME, CB::COLUMN_NAMES[static_cast<size_t>(column)], {id, index, 0}, values);
+}
+
+} // namespace KT1::BuildSteps

@@ -3,9 +3,8 @@
 // system is off every read answers its neutral value: ask Active() first. Writes made while the caller runs in check mode
 // are skipped.
 //
-// Spring.KT1.BuildSteps.Step([handle, ok]) is resumable like the economy's: it returns what the stub must do before the
-// walk goes on, "shields" (the shield top-up's requests, PROJ), "no_blast", unitID (mark it, then it is destroyed),
-// "captured", oldID, newID (veterancy's carry-over while veterancy is Lua), or nothing.
+// The walk runs when the Lua stub calls Spring.KT1.BuildSteps.Step (BuildStepsBridge.h): Step hands back what Lua
+// still does before it goes on, so no native caller drives it.
 #ifndef KT1_RULES_BUILD_STEPS_API_H
 #define KT1_RULES_BUILD_STEPS_API_H
 

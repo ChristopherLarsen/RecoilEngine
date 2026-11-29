@@ -40,6 +40,7 @@ public:
 		float latencySteps = 0;    // the kind's own latency
 	};
 	bool Done(UnitId builder, const Call& call);
+	int32_t Since(UnitId builder) const { return work[static_cast<size_t>(builder)].since; }
 
 private:
 	struct State {

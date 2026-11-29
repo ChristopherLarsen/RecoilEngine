@@ -46,6 +46,7 @@ public:
 	void SetTimes(const RolloffTimes& times) { this->times = times; }
 	const RolloffTimes& Times() const { return times; }
 	void Forget(UnitId factory) { factories[static_cast<size_t>(factory)] = {}; }
+	float Until(UnitId factory) const { return factories[static_cast<size_t>(factory)].until; }   // the hold's end
 
 	// a unit of a gap factory was started: an idle factory shows progress only after the restart
 	void Started(UnitId factory, float now);

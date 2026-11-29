@@ -1,0 +1,353 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 BuildSteps walk cases (S18), over a made-up world: the step's pauses and their order, build requests and grants,
+// holds, feature and unit reclaim, capture, the Allow call-ins, and a recorded run replayed (docs/engine/
+// LUA-FREE-REPLAY.md). With --traces each BuildSteps.kt1t runs as a case. Amounts are chosen to be exact in float.
+
+#include <cmath>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/BuildSteps/Replay.h"
+#include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Test/KT1TraceCase.h"
+
+namespace {
+
+using namespace KT1::Core::BuildSteps;
+namespace Trace = KT1::Core::Trace;
+
+constexpr int32_t BUILDER = 0;
+constexpr int32_t SITE = 1;
+constexpr int32_t VICTIM = 2;
+constexpr int32_t CAPTURE_COMMAND = 130;
+
+std::vector<DefFacts> Defs() {
+	std::vector<DefFacts> d(3);
+	d[BUILDER].builder = true;
+	d[BUILDER].buildSpeed = 10;
+	d[BUILDER].buildDistance = 100;
+	d[SITE].buildTime = 100;
+	d[SITE].metal = 200;
+	d[SITE].energy = 400;
+	d[SITE].capturable = true;
+	d[SITE].reclaimable = true;
+	d[VICTIM] = d[SITE];
+	d[VICTIM].needsPoint = true;
+	d[VICTIM].xsize = 2;
+	d[VICTIM].zsize = 2;
+	return d;
+}
+
+Values Active() {
+	Values v;
+	v.settleSteps = 3;
+	v.stepsPerSecond = 30;
+	v.settlesPerSecond = 10;
+	v.startHealth = 4;
+	v.reclaimFactor = 4;
+	v.captureFactor = 2;
+	v.repairFactor = 0.5f;
+	v.unitReclaimFactor = 10;
+	v.captureGrace = 90;
+	v.exitWait = 30;
+	v.padFree = 0.5f;
+	v.cell = 16;
+	return v;
+}
+
+// a world of a few units and features; `changed` hears the changes a write raises, as the Lua call-ins would
+struct Small: World {
+	std::map<int32_t, UnitFacts> units;
+	std::map<int32_t, FeatureFacts> features;
+	std::map<int32_t, int32_t> building;
+	std::map<int32_t, CommandFacts> orders;
+	std::vector<float> asked;                  // tag, metal, energy per request
+	std::vector<std::string> done;
+	Amounts gained;
+	std::function<void(const Input&)> changed;
+	std::vector<Noted> notes;
+
+	void Add(int32_t id, int32_t def, int32_t team, float progress, float health) {
+		units[id] = {true, false, progress < 1, def, team, 0, health, 100, progress};
+	}
+	UnitFacts Unit(UnitId id) override { return units.count(id) ? units[id] : UnitFacts{}; }
+	Place Where(UnitId) override { return {}; }
+	UnitId Building(UnitId id) override { return building.count(id) ? building[id] : NONE; }
+	bool Paused(UnitId) override { return false; }
+	bool Queued(UnitId) override { return false; }
+	bool HasOrders(UnitId) override { return true; }
+	Guards GuardsOf(UnitId) override { return {}; }
+	CommandFacts Order(UnitId id) override { return orders[id]; }
+	FeatureFacts Feature(int32_t id) override { return features.count(id) ? features[id] : FeatureFacts{}; }
+	Amounts Stored(int32_t) override { return {0, 0}; }
+	Amounts Storage(int32_t) override { return {1000, 1000}; }
+	float TeamValue(int32_t, Param) override { return 0; }
+	void Near(const KT1::Core::Placement::Rect&, std::vector<NearUnit>&) override {}
+	void SetHealth(UnitId id, float h) override { units[id].health = h; }
+	void SetBuild(UnitId id, float h, float p) override {
+		units[id].health = h;
+		units[id].progress = p;
+		units[id].beingBuilt = p < 1;
+		if (p >= 1) {
+			Input in;
+			in.op = Op::Finished;
+			in.unit = id;
+			changed(in);
+		}
+	}
+	void SetMaxHealth(UnitId id, float h) override { units[id].maxHealth = h; }
+	void SetCapture(UnitId, float) override {}
+	void Destroy(UnitId id) override {
+		done.push_back("destroy " + std::to_string(id));
+		units.erase(id);
+		Input in;
+		in.op = Op::Destroyed;
+		in.unit = id;
+		changed(in);
+	}
+	UnitId Create(int32_t def, const Place&, int32_t, int32_t team) override {
+		Add(7, def, team, 1, 100);
+		done.push_back("create 7");
+		return 7;
+	}
+	void DestroyFeature(int32_t id) override { features.erase(id); }
+	void SetFeature(int32_t id, Amounts left, float, Amounts) override { features[id].left = left; }
+	void Request(int32_t, Amounts a, UnitId, uint32_t tag) override {
+		asked.insert(asked.end(), {static_cast<float>(tag), a.m, a.e});
+	}
+	void Gain(int32_t, Amounts a) override { gained = {gained.m + a.m, gained.e + a.e}; }
+	void ReclaimOrder(UnitId b, int32_t f) override { done.push_back("order " + std::to_string(b) + " " + std::to_string(f)); }
+	void UnitValue(UnitId id, Param p, float v) override {
+		done.push_back("param " + std::to_string(id) + " " + std::to_string(static_cast<int>(p)) + " "
+			+ std::to_string(static_cast<int>(v)));
+	}
+	void SetTeamValue(int32_t, Param, float, bool) override {}
+	void Rolled(const RollLine&) override {}
+	void Note(Column c, int32_t id, int32_t index, float v) override { notes.push_back({c, id, index, v}); }
+	bool Did(const std::string& what) const {
+		for (const std::string& d : done)
+			if (d == what) return true;
+		return false;
+	}
+};
+
+Input Change(Op op, int32_t unit, int32_t other = NONE, int32_t def = NONE) {
+	Input in;
+	in.op = op;
+	in.unit = unit;
+	in.other = other;
+	in.def = def;
+	return in;
+}
+
+// a builder (unit 1) on a half-built site (unit 2); `to` is the World the walk is given
+struct Run {
+	Small world;
+	Walk walk;
+	World* to = &world;
+	std::vector<Await> pauses;
+
+	Run() {
+		walk.Init(16, 2, Active(), Defs(), {CAPTURE_COMMAND});
+		world.changed = [this](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		world.Add(2, SITE, 0, 0.5f, 50);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	}
+	void Step(int32_t now, const std::function<void(const Pending&)>& answer = {}) {
+		Pending p;
+		while (walk.Step(now, *to, p)) {
+			pauses.push_back(p.kind);
+			if (answer) answer(p);
+		}
+	}
+};
+
+} // namespace
+
+KT1_CASE("ECOB-WALK-BUILD", "a build asks its cost for the settle; the grant pays it, adds progress and health, and finishes") {
+	Run r;
+	r.world.building[1] = 2;
+	r.Step(0);
+	KT1_CHECK(r.pauses == std::vector<Await>{Await::Shields});
+	// rate 10 over build time 100 at 10 settles a second: a hundredth; cost 200 and 400
+	KT1_CHECK(r.world.asked.size() == 3 && std::fabs(r.world.asked[1] - 2) < 1e-5f && std::fabs(r.world.asked[2] - 4) < 1e-5f);
+	r.walk.Grant(0, 0.5f, 0, r.world);
+	KT1_CHECK(std::fabs(r.world.units[2].progress - 0.505f) < 1e-6f && r.world.units[2].health > 50);
+	Amounts paid;
+	KT1_CHECK(r.walk.PaidOf(2, paid) && std::fabs(paid.m - 101) < 1e-4f && std::fabs(paid.e - 202) < 1e-4f);
+	KT1_CHECK(r.world.Did("param 1 1 50"));      // work_pct
+	int32_t target = NONE;
+	bool feature = true;
+	KT1_CHECK(r.walk.Working(1, 3, target, feature) && target == 2 && !feature && !r.walk.Working(1, 4, target, feature));
+	r.world.units[2].progress = 0.999f;
+	r.world.asked.clear();
+	r.Step(3);
+	r.walk.Grant(0, 1, 3, r.world);
+	KT1_CHECK(r.world.units[2].progress == 1.0f && !r.walk.PaidOf(2, paid));
+	const auto events = r.walk.Drain();
+	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Built && events[0].unit == 2 && r.walk.Drain().empty());
+	r.Step(4);                      // no settle: nothing pauses
+	KT1_CHECK_EQ(r.pauses.size(), size_t(2));
+}
+
+KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a unit goes and leaves a wreck order") {
+	Run r;
+	r.world.features[5] = {true, false, {100, 0}, {100, 0}};
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(0);
+	// factor 4, rate 10, 10 settles a second, value 100: 4 per cent of the wreck
+	KT1_CHECK(std::fabs(r.world.gained.m - 4) < 1e-5f && std::fabs(r.world.features[5].left.m - 96) < 1e-5f);
+	r.world.Add(3, SITE, 1, 1, 0.5f);
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(3, [&](const Pending& p) {
+		if (p.kind == Await::Wrecks) {
+			std::vector<int32_t> pending;
+			r.walk.PendingWrecks(pending);
+			Input made = Change(Op::WreckMade, pending.at(0), 5);
+			made.on = true;
+			r.walk.Apply(made);
+		}
+	});
+	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Reclaimed, Await::Wrecks}));
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("order 1 5"));
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete capture pauses, replaces the unit and carries health") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	Values v = Active();
+	v.captureFactor = 1000;           // one step takes the whole unit
+	Input values = Change(Op::Values, NONE);
+	values.values = v;
+	r.walk.Apply(values);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	KT1_CHECK(r.world.asked.size() == 3 && r.world.asked[1] == 0.0f && std::fabs(r.world.asked[2] - 400) < 1e-3f);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.pauses.clear();
+	r.Step(3);
+	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Capture, Await::Captured}));
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7") && r.world.units[7].health == 60.0f);
+	const auto events = r.walk.Drain();
+	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Captured && events[0].other == 7 && events[0].team == 0);
+}
+
+KT1_CASE("ECOB-WALK-ALLOW", "another order drops a captor's work; a queued one keeps it; capture and deposit orders are judged") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	float progress = 0;
+	KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress > 0);
+	CommandAsk ask{1, 10, true, 0, {}};
+	KT1_CHECK(r.walk.AllowCommand(ask, r.world) && r.walk.CaptureProgress(3, progress));
+	ask.queued = false;
+	KT1_CHECK(r.walk.AllowCommand(ask, r.world) && !r.walk.CaptureProgress(3, progress));
+	r.world.Add(4, BUILDER, 1, 1, 60);         // not capturable
+	KT1_CHECK(!r.walk.AllowCommand({1, CAPTURE_COMMAND, false, 1, {4.0f, 0, 0, 0}}, r.world));
+	const CreationAsk site{VICTIM, true, 40, 40, 0};
+	KT1_CHECK(!r.walk.AllowCreation(site, r.world));      // no deposit there
+	Input points = Change(Op::Points, NONE);
+	points.points = {{40, 40, 0, 0}};
+	r.walk.Apply(points);
+	KT1_CHECK(r.walk.AllowCreation(site, r.world));
+}
+
+namespace {
+
+// a run as the adapter records one: every change, call and World answer
+std::vector<std::vector<uint8_t>> Recorded(std::vector<Noted>& notes) {
+	std::vector<std::vector<uint8_t>> rows;
+	Run r;
+	Trace::Bytes b;
+	const auto keep = [&](std::span<const uint8_t> row) { rows.emplace_back(row.begin(), row.end()); };
+	const auto send = [&] {
+		keep(b.View());
+		b.Clear();
+	};
+	Recorder recorder(r.world, keep);
+	const auto apply = [&](const Input& in) {
+		PutInput(b, in);
+		send();
+		r.walk.Apply(in);
+	};
+	const std::vector<DefFacts> defs = Defs();
+	PutInit(b, 16, 2, Active(), defs, {CAPTURE_COMMAND});
+	send();
+	r.world.changed = apply;                  // a change raised inside a write
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.building[1] = 2;
+	r.world.units[2].progress = 0.999f;
+	r.world.Add(3, SITE, 1, 1, 0.5f);
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	for (const int32_t now : {0, 3, 6}) {
+		apply(Change(Op::ReclaimStep, 1, 3));
+		Pending p;
+		PutStep(b, now);
+		send();
+		while (r.walk.Step(now, recorder, p)) {
+			PutStep(b, now);
+			send();
+		}
+		PutGrant(b, 0, 1, now);
+		send();
+		r.walk.Grant(0, 1, now, recorder);
+		PutCommand(b, {1, 10, false, 0, {}});
+		send();
+		r.walk.AllowCommand({1, 10, false, 0, {}}, recorder);
+	}
+	notes = r.world.notes;
+	return rows;
+}
+
+class BuildStepsReplay: public Trace::ReplaySystem {
+public:
+	void Input(std::string_view column, Trace::ByteReader& bytes, int32_t) override {
+		if (column == "log") replay.Add(bytes.Take(bytes.Left()));
+	}
+	void EndStep(int32_t, Trace::Outputs& out) override {
+		replay.Run();
+		for (const Noted& n : replay.Computed())
+			out.Give(COLUMN_NAMES[static_cast<size_t>(n.column)], {n.id, n.index, 0}, {{n.value}});
+		replay.Computed().clear();
+		if (replay.Failed() && !told) out.Give("replay_lost", {0, 0, 0}, {{1.0f}});     // a difference of its own
+		told = replay.Failed();
+	}
+
+private:
+	Replayer replay;
+	bool told = false;
+};
+
+} // namespace
+
+KT1_TRACE_CASE(BuildSteps, "BuildSteps.kt1t") { return std::make_unique<BuildStepsReplay>(); }
+
+KT1_CASE("ECOB-REPLAY", "a recorded run replays with every column the same, changes inside writes included") {
+	std::vector<Noted> notes;
+	const std::vector<std::vector<uint8_t>> rows = Recorded(notes);
+	Replayer replay;
+	for (const auto& row : rows) replay.Add(row);
+	replay.Run();
+	KT1_CHECK(!replay.Failed());
+	KT1_CHECK(notes.size() > 6 && replay.Computed().size() == notes.size());
+	bool same = replay.Computed().size() == notes.size();
+	for (size_t i = 0; same && i < notes.size(); ++i) {
+		const Noted& a = notes[i];
+		const Noted& b = replay.Computed()[i];
+		same = a.column == b.column && a.id == b.id && a.index == b.index && a.value == b.value;
+	}
+	KT1_CHECK(same);
+	Replayer cut;                              // a missing answer ends it
+	for (size_t i = 0; i < rows.size(); ++i)
+		if (i != rows.size() / 2) cut.Add(rows[i]);
+	cut.Run();
+	KT1_CHECK(cut.Failed() || cut.Computed().size() != notes.size());
+}

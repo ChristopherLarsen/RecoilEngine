@@ -1,36 +1,77 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: BuildSteps (version 1). Skeleton of the econ family (game-build tools/engine/kt1_scaffold.py):
-// no logic yet. This file is the port's from here: the generator never rewrites it.
+// KT1 rule: BuildSteps (version 1). The construction economy's walk: start health, factory holds and roll-off, set-up
+// latency, build and repair, feature and unit reclaim, capture, the Allow call-ins' judgement and what each unfinished
+// target has been paid (REQ ECO-004 to ECO-008, ECO-010, ECO-012, ORD-006 R2, BLD-001 R7).
 //
-// Replaces:   game_eco
-// Switch:     mod option kt1_buildsteps = 0 / 1 / check; unset: the family's kt1_fam_econ
-// Config:     data/kt1/buildsteps.json (Core/BuildSteps/BuildStepsConfig.h has the keys, defaults and labels)
-// Phase:      lua_step (spec)
-// Columns:    Core/BuildSteps/BuildStepsColumns.h (check, trace, replay)
-// Check:      spec check_safe: no. RuleInfo.checkSafe stays false until the port computes the columns and reports
-//             them (ReportBuildStepsColumns)
+// Replaces:   the walk of LuaRules/Gadgets/game_eco.lua; the gadget stays as the stub that forwards its call-ins, hands in
+//             what only Lua knows and drives Step (shield top-up, veterancy carry-over, wreck facts stay Lua)
+// Switch:     mod option kt1_buildsteps = 0 / 1; unset: the family's kt1_fam_econ. Needs kt1_economy on. No check mode
+// Config:     data/kt1/buildsteps.json (Core/BuildSteps/BuildStepsConfig.h has the keys, defaults and labels); the
+//             active values are the Lua's, handed in
+// Phase:      none of its own: Spring.KT1.BuildSteps.Step(), at game_eco's place in the frame (families/ECON.md section 3)
+// State:      per unit, army and feature (Core/BuildSteps/Walk.h)
+// Columns:    Core/BuildSteps/BuildStepsColumns.h; recorded for replay (Core/BuildSteps/Replay.h)
+// Lua:        Spring.KT1.BuildSteps (BuildStepsBridge.h). The engine never calls Lua: Step hands Lua's part back
 // Doc:        game-build docs/engine/rules/buildsteps.md
 
-#include "Game/KT1/KT1Register.h"
+#include <cstdlib>
+#include <memory>
+#include <string_view>
+
+#include "BuildStepsBridge.h"
+#include "BuildStepsSystem.h"
 #include "Game/KT1/Data/Config.h"
-#include "Game/KT1/Core/BuildSteps/BuildStepsConfig.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "System/Log/ILog.h"
 
 namespace KT1 {
 namespace {
 
 class BuildStepsRule : public Rule {
 public:
-	BuildStepsRule() : Rule({"BuildSteps", 1, true, "game_eco", false}) {}
+	// synced, off by default, honours no check mode (it feeds its own inputs: families/ECON.md)
+	BuildStepsRule() : Rule({BuildSteps::NAME, 1, true, "game_eco (build, repair, reclaim, capture)", false}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}
 
+	void Start() override {
+		const Rule* economy = Registry::Get().Find("Economy");
+		if (economy == nullptr || economy->SwitchMode() != Rule::Mode::On) {
+			LOG_L(L_FATAL, "[KT1] kt1_buildsteps needs kt1_economy on: BuildSteps spends through Economy");
+			std::abort();
+		}
+		system = std::make_unique<BuildSteps::System>(config);
+		system->Start();
+	}
+
+	void PushLua(lua_State* L) override { BuildSteps::PushBuildStepsBridge(L); }
+
+	BuildSteps::System* State() { return system.get(); }
+
 private:
 	KT1::Core::BuildSteps::BuildStepsConfig config;
+	std::unique_ptr<BuildSteps::System> system;
 };
 
 } // namespace
+
+namespace BuildSteps {
+
+System* Running() {
+	Rule* rule = Registry::Get().Find(NAME);
+	if (rule == nullptr || rule->SwitchMode() == Rule::Mode::Off) return nullptr;
+	return static_cast<BuildStepsRule*>(rule)->State();
+}
+
+System* Live() {
+	System* system = Running();
+	return (system != nullptr && !system->Checking()) ? system : nullptr;
+}
+
+} // namespace BuildSteps
 
 KT1_REGISTER_SYSTEM(BuildSteps, 4610, BuildStepsRule)
 
