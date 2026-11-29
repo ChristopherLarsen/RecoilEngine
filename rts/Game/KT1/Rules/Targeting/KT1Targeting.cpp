@@ -62,8 +62,6 @@ constexpr int PREGAME_ORDER = -1;   // DESIGN: the pre-game replay (check mode) 
 
 namespace TG = Core::Targeting;
 using Core::SimHost::Event;
-using Core::SimHost::EventType;
-using Core::SimHost::MaskOf;
 using Core::SimHost::Phase;
 
 namespace {
@@ -316,7 +314,7 @@ void TargetingRule::ReplayPreGame() {
 void TargetingRule::ShotCreatedNow(const CProjectile* p) {
 	if (!Enabled() || p == nullptr || !p->synced || !p->weapon) return;
 	const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
-	if (wd == nullptr) return;
+	if (wd == nullptr || wd->id < 0 || static_cast<size_t>(wd->id) >= defs.weapons.size() || !defs.weapons[wd->id].scanned) return;
 	const bool check = SwitchMode() == Mode::Check;
 	const Core::SimHost::EventBatch none;
 	const SimContext c{CurrentFrame(), Phase::FrameEnd, Core::SimHost::IdRange::All(), none, check};
