@@ -86,7 +86,7 @@ void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
 	d.Set(DefFlag::Factory, ud.IsFactoryUnit());
 	d.Set(DefFlag::FactoryOrPlant, ud.IsFactoryUnit() || Is(ud, "plant", "1"));
 	d.Set(DefFlag::CommandUnit, command);
-	d.Set(DefFlag::Reclaimable, !command && !Is(ud, "icon_cmd", "support") && !Is(ud, "eco_reclaimable", "0"));
+	d.Set(DefFlag::Reclaimable, !Is(ud, "eco_reclaimable", "0"));
 	d.Set(DefFlag::Submarine, Is(ud, "supcom_submarine", "1"));
 	d.Set(DefFlag::StartsSubmerged, Is(ud, "supcom_start_submerged", "1"));
 	d.Set(DefFlag::OwnMove, Is(ud, "supcom_move", "1"));

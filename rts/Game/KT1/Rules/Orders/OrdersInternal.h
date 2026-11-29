@@ -2,12 +2,12 @@
 // KT1 ORDERS: calls between the family's three systems (Orders here, AMove, OrderRules). Not for other families
 // (OrdersApi.h). System Orders owns the state and the config and implements everything here.
 //
-// Phase order (Phase::FrameStart; the Lua's order inside one step):
-//   2000  OrderRules   idle aircraft over water (mov_air_idle_water.lua, ahead of ord_orders.lua)
-//   2100  Orders       dropped reclaims, self-destructs, move tracking, ferries, waypoint steps
-//   2200  AMove        the attack-move tasks (the Lua runs them BEFORE the unit turn)
-//   2300  Orders       the busy-unit turn (it starts new attack-moves), then AMove's group speed caps
-//   2400  OrderRules   repeated queue trims of transferred factories
+// Order inside one step (the Lua's). Phase::FrameStart: 2000 OrderRules, idle aircraft over water
+// (mov_air_idle_water.lua, ahead of ord_orders.lua). On mode, then, from ord_orders' GameFrame through
+// Spring.KT1.Orders.Step: Orders (dropped reclaims, self-destructs, move tracking, ferries, waypoint steps), AMove (the
+// attack-move tasks, before the unit turn as the Lua), Orders (the busy-unit turn, which starts new attack-moves, then
+// AMove's group speed caps), OrderRules (repeated queue trims of transferred factories). Check mode: Orders' passes and
+// the waypoint steps in frame phases 2100 and 2110; without the hand-over OrderRules' trims in 2400.
 // Run order (KT1_REGISTER_SYSTEM): Orders keeps 200; AMove 2300 (2100 is HullTurn's); OrderRules 2200.
 
 #ifndef KT1_RULES_ORDERS_INTERNAL_H
@@ -30,17 +30,23 @@ namespace KT1 {
 
 struct SimContext;
 
+namespace OrderRules {
+// the repeated queue trims of transferred factories, for Spring.KT1.Orders.Step (nothing while the system is off)
+void RepeatTrimsStep(const SimContext& context);
+} // namespace OrderRules
+
 namespace Orders {
 
 constexpr int PHASE_IDLE_WATER = 2000;   // DESIGN: the orders above, in Phases::Add
 constexpr int PHASE_PRE_TURN = 2100;     // DESIGN
-constexpr int PHASE_AMOVE = 2200;        // DESIGN
-constexpr int PHASE_TURN = 2300;         // DESIGN
 constexpr int PHASE_TRANSFER = 2400;     // DESIGN
 constexpr int RUN_ORDER_AMOVE = 2300;    // DESIGN: KT1Register.h, synced "before move"
 constexpr int RUN_ORDER_RULES = 2200;    // DESIGN
 
 namespace Internal {
+
+// on mode: Spring.KT1.Orders.Step runs the step's passes (no frame phase does)
+bool StepTaken();
 
 // the family's config (data/kt1/orders.json), read on first use by whichever system asks first (OrdersShared.cpp)
 const Core::Orders::OrdersConfig& Config();
@@ -83,8 +89,10 @@ void InsertAhead(int unit, int commandID, std::span<const float> params, Core::O
 void SetMoveGoal(int unit, float x, float y, float z, float radius);
 // S12 (KT1OrdersFallback.cpp; approved by S05/S10 2026-11-28): the waypoint fallback, the cut point and the step
 // insertion. Orders LoadConfig calls it at game setup.
-void RegisterQueueHandling();
-// S12 (KT1OrdersFerry.cpp; approved by S05/S10 2026-11-28): Orders PHASE_PRE_TURN calls them in the Lua order: dropped
+void RegisterQueueHandling(bool ownPhase);   // ownPhase (check mode): the due waypoint steps in a frame phase
+// the due waypoint steps, inserted in front (on mode: from Spring.KT1.Orders.Step)
+void InsertDueSteps(const SimContext& context);
+// S12 (KT1OrdersFerry.cpp; approved by S05/S10 2026-11-28): Orders' pre-turn pass calls them in the Lua order: dropped
 // reclaims, RunSelfDestructs, move tracking, RunFerries
 void RunSelfDestructs(const SimContext& c);
 void RunFerries(const SimContext& c);

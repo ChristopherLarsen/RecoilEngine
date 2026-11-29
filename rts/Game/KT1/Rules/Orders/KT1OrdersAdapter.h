@@ -63,11 +63,11 @@ void ReadEngine(Core::Orders::TurnUnit& unit);
 
 // ---- KT1OrdersNative.cpp --------------------------------------------------------------------------------------------
 
-void AddNativePhases();
 // check: the dry run of the actions the unit's turn would take, before the Lua takes them
 void DryRun(const Core::Orders::TurnUnit& unit);
 void ReportActs();
 int LNative(lua_State* L);
+int LStep(lua_State* L);
 int LState(lua_State* L);
 // on mode: a unit made, ordered or gone
 void NativeJoin(int unit);

@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 ORDERS, step S12: the self-destruct countdown pass and the ferry pass of ord_orders.lua's GameFrame, as the Lua has
-// them (LUA-FREE S12; port, then correct). Orders' PHASE_PRE_TURN function calls them, in the Lua's order: dropped
-// reclaims, RunSelfDestructs, move tracking, RunFerries (then the waypoint insert at PHASE_PRE_TURN + 10).
+// them (LUA-FREE S12; port, then correct). Orders' pre-turn pass calls them, in the Lua's order: dropped
+// reclaims, RunSelfDestructs, move tracking, RunFerries (then the waypoint insert).
 // Core: Core/Orders/QueueHandling.cpp. The route set-up and EndFerry are ORDERS C's (OrdersRowActions.cpp).
 //
 // The load plan, the full test and the left-behind note are GLUE's room rules, pulled forward as native calls

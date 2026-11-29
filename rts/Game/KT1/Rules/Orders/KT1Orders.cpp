@@ -95,7 +95,7 @@ private:
 		const bool family = SwitchMode() == Mode::On && FamilyOn();
 		Orders::Turn::Start(check, !family && Trace::On("Orders"), family);
 		Orders::Track::Start(check, !family && Trace::On("Orders"), family);
-		if (check) Orders::Internal::RegisterQueueHandling();   // check-safe; "on" takes it over with the Lua's stand-down
+		if (check) Orders::Internal::RegisterQueueHandling(true);   // check-safe; "on" takes it over with the Lua's stand-down
 	}
 
 	static bool FamilyOn() {

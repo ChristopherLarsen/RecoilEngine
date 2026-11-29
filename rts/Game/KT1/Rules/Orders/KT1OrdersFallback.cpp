@@ -4,8 +4,8 @@
 //
 //   CommandFallback  the waypoint step (CMD 39401) and the attack-move order (39404: kept while its task runs)
 //   UnitCmdDone      a cut move gets a waypoint step (an event client of its own: the call-in needs the command)
-//   FrameStart       PHASE_PRE_TURN + 10: the due waypoint steps are inserted in front, ascending unit id, after the
-//                    tracking pass and the ferries (the Lua's GameFrame order)
+//   The step         the due waypoint steps are inserted in front, ascending unit id, after the tracking pass and the
+//                    ferries (the Lua's GameFrame order): on mode from Spring.KT1.Orders.Step, check mode in a frame phase
 //   Internal         Remove, InsertAhead, SetMoveGoal (OrdersInternal.h)
 // Orders' LoadConfig calls RegisterQueueHandling (agreed with S05/S10, 2026-11-28). Check mode: the CommandFallback
 // answer goes through CommandHooks; the cut point is reported as "waypoint_due" (unit, x, z); nothing is written.
@@ -195,11 +195,13 @@ void SetMoveGoal(int unit, float x, float y, float z, float radius) {
 void QueueValuesChanged() { waypoint = CO::MakeWaypointParams(Config()); }
 
 // called from Orders' LoadConfig (game setup)
-void RegisterQueueHandling() {
+void InsertDueSteps(const SimContext& c) { InsertDue(c); }
+
+void RegisterQueueHandling(bool ownPhase) {
 	waypoint = CO::MakeWaypointParams(Config());
 	Cargo::Init();
 	CommandHooks::AddFallback(SYSTEM, FALLBACK_ORDER, [](const CUnit* u, const Command& c, Faked) { return OnFallback(u, c); });
-	Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, WAYPOINT_PHASE, 0, [](const SimContext& c) { InsertDue(c); });
+	if (ownPhase) Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, WAYPOINT_PHASE, 0, InsertDueSteps);
 	if (client == nullptr) client = new CmdDoneClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);

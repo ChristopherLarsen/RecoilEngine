@@ -26,7 +26,7 @@ enum class DefFlag : uint32_t {
 	Reclaims,          // canReclaim is not false and build speed over 0
 	CanReclaim,        // canReclaim (ord_edge area reclaim)
 	CommandUnit,       // customParams command_unit "1"
-	Reclaimable,       // not a command or support unit and customParams eco_reclaimable is not "0" (ECO-019 R1)
+	Reclaimable,       // customParams eco_reclaimable is not "0" (ECO-019 v2 R1)
 	Submarine,         // customParams supcom_submarine "1"
 	StartsSubmerged,   // customParams supcom_start_submerged "1"
 	Transport,         // isTransport or transportCapacity over 0
