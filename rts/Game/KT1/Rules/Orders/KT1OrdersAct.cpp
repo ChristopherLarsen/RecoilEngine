@@ -1,0 +1,281 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 ORDERS: see KT1OrdersAct.h. Each question is the engine form of the call ord_orders.lua makes.
+
+#include "KT1OrdersAct.h"
+
+#include <algorithm>
+#include <string>
+#include <variant>
+
+#include "OrdersInternal.h"
+
+#include "Game/KT1/Rules/AMove/AMoveApi.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+#include "System/UnorderedMap.hpp"
+
+namespace KT1::Orders {
+
+namespace CO = Core::Orders;
+
+namespace {
+
+constexpr float TREE_FEATURE_RADIUS = 20.0f;   // DESIGN: LuaUtils::PushModelRadius's TREE_RADIUS (a Lua-side engine value)
+
+CUnit* U(CO::UnitId id) { return (id < 0) ? nullptr : unitHandler.GetUnit(id); }
+
+int CommandId(CO::CommandKind kind) {
+	switch (kind) {
+		case CO::CommandKind::Attack: return CMD_ATTACK;
+		case CO::CommandKind::Repair: return CMD_REPAIR;
+		case CO::CommandKind::Reclaim: return CMD_RECLAIM;
+		case CO::CommandKind::Guard: return CMD_GUARD;
+		default: return CMD_MOVE;
+	}
+}
+
+// a shield rules param as cmb_shields.lua publishes it; false: the unit has none
+bool NumberParam(const CUnit& u, const char* name, float& out) {
+	const auto it = u.modParams.find(name);
+	if (it == u.modParams.end()) return false;
+	const float* number = std::get_if<float>(&it->second.value);
+	if (number == nullptr) return false;
+	out = *number;
+	return true;
+}
+
+bool HoldsFire(const CUnit& u) {
+	const auto it = u.modParams.find("fire_state");
+	if (it == u.modParams.end()) return false;
+	const std::string* name = std::get_if<std::string>(&it->second.value);
+	return name != nullptr && *name == "hold";
+}
+
+spring::unordered_map<int, CO::RingView>& Rings() {
+	static spring::unordered_map<int, CO::RingView> rings;   // looked up only, never walked
+	return rings;
+}
+
+} // namespace
+
+void ForgetRings() { Rings().clear(); }
+
+int LRingPlace(lua_State* L) {
+	if (!CLuaHandle::GetHandleSynced(L)) return 0;
+	const int unit = luaL_checkint(L, 1);   // DESIGN: the arguments in the order of the header
+	if (lua_isnoneornil(L, 2)) {
+		Rings().erase(unit);
+		return 0;
+	}
+	CO::RingView ring;
+	ring.guarded = luaL_checkint(L, 2);
+	ring.dx = luaL_checkfloat(L, 3);        // DESIGN
+	ring.dz = luaL_checkfloat(L, 4);        // DESIGN
+	ring.settled = lua_toboolean(L, 5) != 0;   // DESIGN
+	Rings()[unit] = ring;
+	return 0;
+}
+
+bool RingSettled(CO::UnitId unit, bool& settled) {
+	const auto it = Rings().find(unit);
+	if (it == Rings().end()) return false;
+	settled = it->second.settled;
+	return true;
+}
+
+void EngineActPort::Begin(const SimContext* c, CO::UnitId unit) {
+	context = c;
+	current = unit;
+	orders.clear();
+	inserted.clear();
+	removed.clear();
+	amoveTag = -1;
+}
+
+bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
+	const CUnit* u = U(unit);
+	if (u == nullptr) return false;
+	out.defId = u->unitDef->id;
+	out.ally = u->allyteam;
+	out.x = u->pos.x;
+	out.y = u->pos.y;
+	out.z = u->pos.z;
+	out.vx = u->speed.x;
+	out.vz = u->speed.z;
+	out.radius = u->radius;
+	out.health = u->health;
+	out.maxHealth = u->maxHealth;
+	out.build = u->buildProgress;
+	out.beingBuilt = u->beingBuilt;
+	out.dead = u->isDead;
+	out.holdsFire = HoldsFire(*u);
+	return true;
+}
+
+// Spring.GetUnitsInCylinder: the quad field's order, then the mid position inside the circle
+void EngineActPort::InCylinder(float x, float z, float radius, std::vector<CO::UnitId>& out) {
+	out.clear();
+	QuadFieldQuery query;
+	quadField.GetUnitsExact(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* u : *query.units) {
+		if (u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius) out.push_back(u->id);
+	}
+}
+
+// the intel rules set the sight bit for "seen"; without them it is the engine's line of sight, the same bit
+bool EngineActPort::Seen(int32_t ally, CO::UnitId enemy) {
+	const CUnit* u = U(enemy);
+	return u != nullptr && ally >= 0 && (u->losStatus[ally] & LOS_INLOS) != 0;
+}
+
+CO::UnitId EngineActPort::Building(CO::UnitId builder) {
+	const CUnit* u = U(builder);
+	if (u == nullptr) return CO::NO_UNIT;
+	const CBuilder* b = dynamic_cast<const CBuilder*>(u);
+	if (b != nullptr && b->curBuild != nullptr) return b->curBuild->id;
+	const CFactory* f = dynamic_cast<const CFactory*>(u);
+	if (f != nullptr && f->curBuild != nullptr) return f->curBuild->id;
+	return CO::NO_UNIT;
+}
+
+void EngineActPort::Queue(CO::UnitId unit, int32_t max, std::vector<CO::OrderView>& out) {
+	if (write || unit != current || (inserted.empty() && removed.empty())) {
+		Internal::ReadQueue(unit, max, out);
+		return;
+	}
+	out = inserted;
+	Internal::ReadQueue(unit, -1, read);
+	for (const CO::OrderView& c : read) {
+		if (std::find(removed.begin(), removed.end(), c.tag) == removed.end()) out.push_back(c);
+	}
+	if (static_cast<int32_t>(out.size()) > max) out.resize(max);
+}
+
+bool EngineActPort::Feature(int32_t feature, float& x, float& z, float& radius) {
+	const CFeature* f = (feature < 0) ? nullptr : featureHandler.GetFeature(feature);
+	if (f == nullptr) return false;
+	x = f->pos.x;
+	z = f->pos.z;
+	// FeatureDefs[id].radius: the model's radius, 0 without a model, a fixed one for a tree
+	radius = 0.0f;
+	if (f->def->drawType == DRAWTYPE_MODEL) {
+		const S3DModel* model = f->def->LoadModel();
+		if (model != nullptr) radius = model->radius;
+	} else if (f->def->drawType != DRAWTYPE_NONE) {
+		radius = TREE_FEATURE_RADIUS;
+	}
+	return true;
+}
+
+float EngineActPort::GroundHeight(float x, float z) { return CGround::GetHeightReal(x, z, true); }
+
+// Spring.TestMoveOrder(def, x, y, z) as synced code calls it: terrain and objects
+bool EngineActPort::CanStand(int32_t defId, float x, float y, float z) {
+	const UnitDef* ud = unitDefHandler->GetUnitDefByID(defId);
+	if (ud == nullptr || ud->pathType == -1u) return false;
+	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud->pathType);
+	if (md == nullptr) return !ud->IsImmobileUnit();
+	const float3 pos(x, y, z);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
+}
+
+// GG.Shields.Room ~= nil: the shield is up and below its maximum, from the rules params cmb_shields.lua publishes
+bool EngineActPort::ShieldHasRoom(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	float up = 0, health = 0, most = 0;
+	if (u == nullptr || !NumberParam(*u, "shield_up", up) || !NumberParam(*u, "shield_health", health)) return false;
+	const auto it = u->unitDef->customParams.find("shd_max_health");
+	if (it != u->unitDef->customParams.end()) most = static_cast<float>(atof(it->second.c_str()));
+	return up != 0 && health < most;
+}
+
+bool EngineActPort::Ring(CO::UnitId unit, CO::RingView& out) {
+	const auto it = Rings().find(unit);
+	if (it == Rings().end()) return false;
+	out = it->second;
+	return true;
+}
+
+void EngineActPort::SetRingSettled(CO::UnitId unit, bool settled) {
+	const auto it = Rings().find(unit);
+	if (it != Rings().end()) it->second.settled = settled;
+}
+
+void EngineActPort::StartAMove(CO::UnitId unit, uint32_t tag, float x, float y, float z) {
+	amoveTag = static_cast<float>(tag);
+	if (write && context != nullptr) AMove::Start(*context, unit, tag, x, y, z);
+}
+
+void EngineActPort::Order(CO::UnitId unit, int commandID, std::span<const float> params, std::uint8_t options) {
+	if (write) {
+		Internal::Give(unit, commandID, params, options);
+		return;
+	}
+	CO::OrderIssue issue;
+	issue.unit = unit;
+	issue.id = commandID;
+	issue.options = options;
+	issue.numParams = static_cast<uint8_t>(std::min(params.size(), issue.params.size()));
+	std::copy_n(params.begin(), issue.numParams, issue.params.begin());
+	orders.push_back(issue);
+}
+
+void EngineActPort::Remove(CO::UnitId unit, std::span<const uint32_t> tags) {
+	std::array<float, CO::ISSUE_PARAMS> params{};
+	const size_t n = std::min(tags.size(), params.size());
+	for (size_t i = 0; i < n; ++i) params[i] = static_cast<float>(tags[i]);
+	Order(unit, CMD_REMOVE, std::span<const float>(params.data(), n), 0);
+	if (write || unit != current) return;
+	for (const uint32_t tag : tags) {
+		removed.push_back(tag);
+		std::erase_if(inserted, [tag](const CO::OrderView& c) { return tag != 0 && c.tag == tag; });
+	}
+}
+
+bool EngineActPort::Insert(CO::UnitId unit, const CO::StepOrderSpec& order, uint32_t& tag) {
+	const int id = CommandId(order.kind);
+	std::array<float, CO::ISSUE_PARAMS> params{};
+	params[0] = 0.0f;                                       // DESIGN: CMD.INSERT's position, id and options
+	params[1] = static_cast<float>(id);
+	params[2] = static_cast<float>(INTERNAL_ORDER);         // DESIGN
+	const size_t head = 3;                                  // DESIGN
+	for (size_t i = 0; i < order.numParams; ++i) params[head + i] = order.params[i];
+	Order(unit, CMD_INSERT, std::span<const float>(params.data(), head + order.numParams), ALT_KEY);
+	if (!write) {
+		// it is taken to be the front, with no tag of the engine's
+		CO::OrderView v;
+		v.id = id;
+		v.kind = order.kind;
+		v.options = INTERNAL_ORDER;
+		v.internal = true;
+		v.numParams = order.numParams;
+		std::copy_n(order.params, order.numParams, v.params.begin());
+		if (unit == current) inserted.insert(inserted.begin(), v);
+		tag = 0;
+		return true;
+	}
+	Internal::ReadQueue(unit, 1, read);
+	if (read.empty() || read.front().id != id) return false;
+	tag = read.front().tag;
+	return true;
+}
+
+} // namespace KT1::Orders

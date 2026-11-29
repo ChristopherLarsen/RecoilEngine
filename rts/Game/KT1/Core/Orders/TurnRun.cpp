@@ -15,6 +15,7 @@ namespace KT1::Core::Orders {
 namespace {
 
 constexpr int32_t FRONT = 1;         // DESIGN: entries read to see the front order
+constexpr uint8_t POINT = 3;         // DESIGN: a move's parameters, x y z
 
 DenseIndex::Slot SlotOf(const Actor& a, UnitId unit) { return a.state.SlotOf(unit); }
 
@@ -44,7 +45,7 @@ void RemoveOne(Actor& a, UnitId unit, uint32_t tag) {
 void InsertOwn(Actor& a, UnitId unit, CommandKind kind, std::span<const float> params, OwnKind own, int32_t target) {
 	StepOrderSpec spec;
 	spec.kind = kind;
-	spec.numParams = static_cast<uint8_t>(std::min<size_t>(params.size(), 3));
+	spec.numParams = static_cast<uint8_t>(std::min<size_t>(params.size(), POINT));
 	std::copy_n(params.begin(), spec.numParams, spec.params);
 	uint32_t tag = 0;
 	if (!a.port.Insert(unit, spec, tag))
@@ -70,7 +71,7 @@ void SetShield(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId guarded) {
 float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.x, a.z - b.z); }
 
 // the nearest enemy the unit's army sees within `reach`; ties: unit id
-UnitId NearestSeenEnemy(Actor& a, UnitId unit, const UnitView& me, float reach) {
+UnitId NearestSeenEnemy(Actor& a, const UnitView& me, float reach) {
 	Nearest best;
 	a.port.InCylinder(me.x, me.z, reach, a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
@@ -93,6 +94,48 @@ UnitId EnemyNearGuarded(Actor& a, const UnitView& me, const UnitView& guarded) {
 		best.OfferFirst(e, Gap(guarded, v));
 	}
 	return best.id;
+}
+
+// R5: follow the guarded unit, or keep to the group guard's ring place
+void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	OrderView front;
+	const bool hasFront = Front(a, unit, front);
+	UnitView g, me;
+	if (!a.port.Unit(guarded, g) || !a.port.Unit(unit, me))
+		return;
+	FollowFacts f;
+	f.gx = g.x;
+	f.gy = g.y;
+	f.gz = g.z;
+	f.vx = g.vx;
+	f.vz = g.vz;
+	f.ux = me.x;
+	f.uz = me.z;
+	f.repairs = def.Has(DefFlag::Repairs);
+	if (hasFront && front.kind == CommandKind::Move && front.numParams >= POINT) {
+		f.frontIsMove = true;
+		f.frontX = front.params[0];
+		f.frontZ = front.params[2];
+	}
+	RingView ring;
+	if (a.port.Ring(unit, ring) && ring.guarded == guarded) {
+		f.hasRing = true;
+		f.ringDx = ring.dx;
+		f.ringDz = ring.dz;
+		f.ringSettled = ring.settled;
+	}
+	const FollowPlan plan = PlanFollow(f, a.params.guard);
+	if (f.hasRing)
+		a.port.SetRingSettled(unit, plan.ringSettled);
+	if (!plan.move)
+		return;
+	if (plan.removeOwnFront && hasFront && IsOwnEntry(a.state.own[slot], front)) {
+		RemoveOne(a, unit, front.tag);
+		a.state.own[slot] = OwnStep{};
+	}
+	const float point[3] = {plan.x, plan.y, plan.z};
+	InsertOwn(a, unit, CommandKind::Move, point, OwnKind::Follow, guarded);
 }
 
 // ---- the guard's chain (GG.Ord.GuardTask) ---------------------------------------------------------------------------
@@ -146,7 +189,7 @@ bool WorkTarget(Actor& a, CommandKind kind, float param, Target& out) {
 	if (out.feature) {
 		if (!a.port.Feature(out.id, out.x, out.z, out.radius))
 			return false;
-		if (!(out.radius > 0))
+		if (out.radius < 0)
 			out.radius = a.params.reach.featureRadius;
 		return true;
 	}
@@ -155,7 +198,7 @@ bool WorkTarget(Actor& a, CommandKind kind, float param, Target& out) {
 		return false;
 	out.x = v.x;
 	out.z = v.z;
-	out.radius = v.radius > 0 ? v.radius : a.params.reach.unitRadius;
+	out.radius = v.radius >= 0 ? v.radius : a.params.reach.unitRadius;
 	return true;
 }
 
@@ -197,7 +240,7 @@ void StartWalk(Actor& a, UnitId unit, DenseIndex::Slot slot, const Walk& walk) {
 	for (int32_t i = walk.count - 1; i >= 0; --i) {
 		StepOrderSpec spec;
 		spec.kind = CommandKind::Move;
-		spec.numParams = 3;
+		spec.numParams = POINT;
 		spec.params[0] = walk.points[i][0];
 		spec.params[1] = a.port.GroundHeight(walk.points[i][0], walk.points[i][1]);
 		spec.params[2] = walk.points[i][1];
@@ -257,7 +300,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 	if (def == nullptr || !a.port.Unit(unit, me))
 		return;
 	if (def->Armed() && !me.holdsFire) {
-		const UnitId e = NearestSeenEnemy(a, unit, me, def->reach);
+		const UnitId e = NearestSeenEnemy(a, me, def->reach);
 		if (e != NO_UNIT) {
 			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
 			return;
@@ -401,44 +444,8 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
 		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);
 	}
-	if (CheckAssist(a, unit, guarded))
-		return;
-	// R5: follow, or keep to the group guard's ring place
-	hasFront = Front(a, unit, front);
-	if (!a.port.Unit(guarded, g) || !a.port.Unit(unit, me))
-		return;
-	FollowFacts f;
-	f.gx = g.x;
-	f.gy = g.y;
-	f.gz = g.z;
-	f.vx = g.vx;
-	f.vz = g.vz;
-	f.ux = me.x;
-	f.uz = me.z;
-	f.repairs = def->Has(DefFlag::Repairs);
-	if (hasFront && front.kind == CommandKind::Move && front.numParams >= 3) {
-		f.frontIsMove = true;
-		f.frontX = front.params[0];
-		f.frontZ = front.params[2];
-	}
-	RingView ring;
-	if (a.port.Ring(unit, ring) && ring.guarded == guarded) {
-		f.hasRing = true;
-		f.ringDx = ring.dx;
-		f.ringDz = ring.dz;
-		f.ringSettled = ring.settled;
-	}
-	const FollowPlan plan = PlanFollow(f, a.params.guard);
-	if (f.hasRing)
-		a.port.SetRingSettled(unit, plan.ringSettled);
-	if (!plan.move)
-		return;
-	if (plan.removeOwnFront && hasFront && IsOwnEntry(a.state.own[slot], front)) {
-		RemoveOne(a, unit, front.tag);
-		a.state.own[slot] = OwnStep{};
-	}
-	const float point[3] = {plan.x, plan.y, plan.z};
-	InsertOwn(a, unit, CommandKind::Move, point, OwnKind::Follow, guarded);
+	if (!CheckAssist(a, unit, guarded))
+		Follow(a, unit, guarded, *def);
 }
 
 void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {

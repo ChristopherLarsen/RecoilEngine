@@ -51,6 +51,8 @@ void ResetShared();
 // What the running data set holds and the JSON cannot, handed over by synced Lua at load (system OrderRules): a def's
 // accepted-order words (rebuilds Defs()). false: no such def.
 bool HandAccepts(int unitDefId, std::string_view words);
+// the running data set's self-destruct delay (a fixture changes it), seconds, over the config's
+void HandSelfDestructDelay(float seconds);
 // A def's waypoint advance radius (ord_orders.lua wpAdv, MOV-020), elmos, over the config's waypoint.units (rebuilds
 // Defs()). false: no such def.
 bool HandWaypointAdvance(int unitDefId, float elmos);

@@ -20,10 +20,31 @@
 
 struct lua_State;
 
+namespace KT1 {
+struct SimContext;
+}
+
+namespace KT1::Core::Orders {
+class State;
+}
+
 namespace KT1::Orders::Track {
 
-// game setup (Orders' config load): check: the switch reads check; record: kt1_trace names Orders
-void Start(bool check, bool record);
+// what ord_orders.lua holds that the pass runs on (TrackBegin's arguments, or Native's on mode)
+struct Values {
+	float arrivalMu = 0, giveUpS = 0;
+	bool schedule = true, skipFarOrderFill = true, skipFarRefill = true, fillBudget = true;
+	bool routeFollow = true, terrainDeforms = false;
+};
+Values ReadValues(lua_State* L, int first);   // from argument `first`, in the order above
+
+// game setup (Orders' config load): check: the switch reads check; record: kt1_trace names Orders; family:
+// kt1_fam_orders is on (call-ins reach the state from TakeOver on)
+void Start(bool check, bool record, bool family);
+// on mode: the values; the family's live state the pass then runs on, with the structures standing; one pass
+void SetValues(const Values& values);
+void TakeOver(Core::Orders::State& state);
+void Run(const SimContext& context);
 void Stop();                  // the rule's end: nothing more is collected and the state is freed
 void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.Orders)
 

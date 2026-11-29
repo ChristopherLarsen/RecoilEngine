@@ -58,7 +58,7 @@ public:
 	virtual UnitId Building(UnitId builder) = 0;           // GetUnitIsBuilding; NO_UNIT: nothing
 	// the unit's queue now, at most `max` entries; `out` is cleared
 	virtual void Queue(UnitId unit, int32_t max, std::vector<OrderView>& out) = 0;
-	virtual bool Feature(int32_t feature, float& x, float& z, float& radius) = 0;   // radius <= 0: its def gives none
+	virtual bool Feature(int32_t feature, float& x, float& z, float& radius) = 0;   // radius < 0: its def gives none
 	virtual float GroundHeight(float x, float z) = 0;
 	virtual bool CanStand(int32_t defId, float x, float y, float z) = 0;            // TestMoveOrder
 	virtual bool ShieldHasRoom(UnitId unit) = 0;

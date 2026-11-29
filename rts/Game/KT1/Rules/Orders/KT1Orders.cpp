@@ -29,6 +29,7 @@
 #include "KT1OrdersTurn.h"
 #include "OrdersInternal.h"
 
+#include "Game/GameSetup.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/KT1Trace.h"
@@ -88,9 +89,17 @@ private:
 		Orders::Internal::ResetShared();
 		if (!Enabled()) return;
 		const bool check = SwitchMode() == Mode::Check;
-		Orders::Turn::Start(check, Trace::On("Orders"));
-		Orders::Track::Start(check, Trace::On("Orders"));
+		// the native turn and tracking take the family switch itself: kt1_orders is on in every start script
+		const bool family = SwitchMode() == Mode::On && FamilyOn();
+		Orders::Turn::Start(check, !family && Trace::On("Orders"), family);
+		Orders::Track::Start(check, !family && Trace::On("Orders"), family);
 		if (check) Orders::Internal::RegisterQueueHandling();   // check-safe; "on" takes it over with the Lua's stand-down
+	}
+
+	static bool FamilyOn() {
+		const auto& options = CGameSetup::GetModOptions();
+		const auto it = options.find("kt1_fam_orders");
+		return it != options.end() && (it->second == "1" || it->second == "true");
 	}
 
 	static const CCommandQueue& Queue(const CUnit* u) {

@@ -183,6 +183,8 @@ const CCommandQueue& QueueOf(const CUnit& u) {
 
 const Core::Orders::OrdersConfig& Config() { return MutableConfig(); }
 
+void HandSelfDestructDelay(float seconds) { MutableConfig().selfdestruct_delay_s = seconds; }
+
 const std::vector<Core::Orders::DefFacts>& Defs() {
 	Shared& s = Data();
 	if (!s.defs.empty()) return s.defs;

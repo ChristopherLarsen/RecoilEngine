@@ -2,6 +2,7 @@
 // KT1 ORDERS, step S05: see KT1OrdersTurn.h.
 
 #include "KT1OrdersTurn.h"
+#include "KT1OrdersAdapter.h"
 
 #include <algorithm>
 #include <memory>
@@ -32,7 +33,61 @@ namespace KT1::Orders {
 
 namespace CO = Core::Orders;
 
+namespace Turn {
+
+Adapter turn;
+
+} // namespace Turn
+
 namespace {
+
+// the strip's question about each attack in the queue: one valid unit whose def has no weapon
+std::uint8_t UnarmedAttacks(const CO::TurnUnit& unit) {
+	const std::vector<CO::DefFacts>& defs = Internal::Defs();
+	unsigned bits = 0;
+	for (int i = 0; i < unit.numQueue; ++i) {
+		const CO::OrderView& entry = unit.queue[i];
+		if (entry.kind != CO::CommandKind::Attack || entry.numParams != 1) continue;
+		const CUnit* target = unitHandler.GetUnit(static_cast<int>(entry.params[0]));
+		if (target == nullptr) continue;
+		const size_t def = static_cast<size_t>(target->unitDef->id);
+		if (def < defs.size() && !defs[def].Armed()) bits |= 1u << i;
+	}
+	return static_cast<std::uint8_t>(bits);
+}
+
+} // namespace
+
+namespace Turn {
+
+// at the first use, never at Start: the Lua hands defs over while it loads (Internal::HandAccepts)
+void EnsureState() {
+	if (!(turn.check || turn.taken) || turn.state != nullptr) return;
+	const std::vector<CO::DefFacts>& defs = Internal::Defs();
+	turn.state = std::make_unique<CO::State>();
+	turn.state->Init(unitHandler.MaxUnits(), static_cast<int32_t>(defs.size()) - 1,
+	                 static_cast<float>(mapDims.mapx * SQUARE_SIZE), static_cast<float>(mapDims.mapy * SQUARE_SIZE),
+	                 Internal::Config());
+	turn.state->defs = defs;
+}
+
+void ReadEngine(CO::TurnUnit& unit) {
+	const CUnit* u = unitHandler.GetUnit(unit.unit);
+	if (u == nullptr) return;
+	unit.defId = u->unitDef->id;
+	Internal::ReadQueue(unit.unit, -1, turn.queue);
+	unit.queueLen = static_cast<int32_t>(turn.queue.size());
+	CO::SetTurnQueue(unit, turn.queue);
+	unit.unarmedAttacks = UnarmedAttacks(unit);
+}
+
+} // namespace Turn
+
+namespace {
+
+using Turn::turn;
+using Turn::ReadEngine;
+using Turn::EnsureState;
 
 constexpr const char* SYSTEM = "Orders";
 // DESIGN: directly after LuaRules, so a join or leave that an earlier gadget causes from inside its own handler of the
@@ -43,6 +98,8 @@ constexpr int ARG_NET = 2;           // DESIGN
 constexpr int ARG_GUARD_S = 3;       // DESIGN
 constexpr int ARG_PATROL_S = 4;      // DESIGN
 constexpr int ARG_FIGHT_S = 5;       // DESIGN
+constexpr int ARG_RADIUS = 6;        // DESIGN
+constexpr int ARG_THRESHOLD = 7;     // DESIGN
 constexpr int ARG_UNIT = 1;          // DESIGN: TurnRead's arguments
 constexpr int ARG_OWN_KIND = 2;      // DESIGN
 constexpr int ARG_OWN_TAG = 3;       // DESIGN
@@ -52,33 +109,8 @@ constexpr int ARG_WALK = 6;          // DESIGN
 constexpr int ARG_GIVEN = 7;         // DESIGN
 constexpr int GIVEN_FIELDS = 2;      // DESIGN: one given order is { cmdID, target }
 
-struct Adapter {
-	bool active = false;             // joins and leaves are collected and the Lua calls answer
-	bool check = false;
-	bool walking = false;            // between TurnBegin and TurnEnd
-	bool initSent = false;           // the first walk carried the init
-	std::unique_ptr<CO::State> state;    // check mode, from the first sim step
-	CO::OrdersConfig config;         // the family's config with the Lua's three intervals over it
-	CO::TurnParams params;
-	CO::TurnInput in;                // the walk being collected; units in visit order until TurnEnd
-	CO::TurnOutput out;
-	std::vector<CO::TurnEvent> events;   // since the last walk
-	std::vector<CO::OrderView> queue;    // reused
-};
-
-Adapter turn;
-
 float MapX() { return static_cast<float>(mapDims.mapx * SQUARE_SIZE); }
 float MapZ() { return static_cast<float>(mapDims.mapy * SQUARE_SIZE); }
-
-// at the first sim step, never at Start: the Lua hands defs over while it loads (Internal::HandAccepts)
-void EnsureState() {
-	if (!turn.check || turn.state != nullptr) return;
-	const std::vector<CO::DefFacts>& defs = Internal::Defs();
-	turn.state = std::make_unique<CO::State>();
-	turn.state->Init(unitHandler.MaxUnits(), static_cast<int32_t>(defs.size()) - 1, MapX(), MapZ(), Internal::Config());
-	turn.state->defs = defs;
-}
 
 // Check mode only: the two passes return at once under c.check
 void PreTurn(const SimContext& c) {
@@ -92,6 +124,11 @@ void PreTurn(const SimContext& c) {
 // a fake's call-ins never reach ord_orders.lua (gamedata/fake_units.lua)
 void Note(CO::TurnEventKind kind, const CUnit* u) {
 	if (!turn.active || Fakes::Is(u)) return;
+	if (turn.taken) {   // on mode: the state is the live one
+		if (kind == CO::TurnEventKind::Join) Turn::NativeJoin(u->id);
+		else Turn::NativeLeave(u->id);
+		return;
+	}
 	std::vector<CO::TurnEvent>* into = &turn.events;
 	if (turn.walking) into = turn.in.units.empty() ? &turn.in.events : &turn.in.units.back().during;
 	into->push_back({kind, u->id});
@@ -100,8 +137,13 @@ void Note(CO::TurnEventKind kind, const CUnit* u) {
 class TurnClient final : public CEventClient {
 public:
 	TurnClient() : CEventClient("[KT1OrdersTurn]", CLIENT_ORDER, true) {}
-	bool WantsEvent(const std::string& name) override { return name == "UnitCommand" || name == "UnitDestroyed"; }
+	bool WantsEvent(const std::string& name) override {
+		return name == "UnitCreated" || name == "UnitCommand" || name == "UnitDestroyed";
+	}
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
+	void UnitCreated(const CUnit* u, const CUnit*) override {
+		if (turn.taken && !Fakes::Is(u)) Turn::NativeCreated(u->id, u->unitDef->id);
+	}
 	void UnitCommand(const CUnit* u, const Command&, int, bool, bool) override { Note(CO::TurnEventKind::Join, u); }
 	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { Note(CO::TurnEventKind::Leave, u); }
 };
@@ -119,31 +161,6 @@ void CloseVisit() {
 	CO::TurnUnit& last = turn.in.units.back();
 	QueueOf(last.unit);
 	last.queueLenAfter = static_cast<int32_t>(turn.queue.size());
-}
-
-// the strip's question about each attack in the queue: one valid unit whose def has no weapon
-std::uint8_t UnarmedAttacks(const CO::TurnUnit& unit) {
-	const std::vector<CO::DefFacts>& defs = Internal::Defs();
-	unsigned bits = 0;
-	for (int i = 0; i < unit.numQueue; ++i) {
-		const CO::OrderView& entry = unit.queue[i];
-		if (entry.kind != CO::CommandKind::Attack || entry.numParams != 1) continue;
-		const CUnit* target = unitHandler.GetUnit(static_cast<int>(entry.params[0]));
-		if (target == nullptr) continue;
-		const size_t def = static_cast<size_t>(target->unitDef->id);
-		if (def < defs.size() && !defs[def].Armed()) bits |= 1u << i;
-	}
-	return static_cast<std::uint8_t>(bits);
-}
-
-void ReadEngine(CO::TurnUnit& unit) {
-	const CUnit* u = unitHandler.GetUnit(unit.unit);
-	if (u == nullptr) return;
-	unit.defId = u->unitDef->id;
-	QueueOf(unit.unit);
-	unit.queueLen = static_cast<int32_t>(turn.queue.size());
-	CO::SetTurnQueue(unit, turn.queue);
-	unit.unarmedAttacks = UnarmedAttacks(unit);
 }
 
 float NumberAt(lua_State* L, int table, int i) {
@@ -237,6 +254,7 @@ void FinishWalk() {
 	turn.in.hasInit = false;   // the state is set up already, with the whole config (EnsureState)
 	CO::RunTurnStep(*turn.state, turn.params, turn.in, turn.out);
 	Report(turn.out);
+	Turn::ReportActs();
 }
 
 // ---- Lua ------------------------------------------------------------------------------------------------------------
@@ -261,6 +279,13 @@ int LBegin(lua_State* L) {
 			turn.in.netUnits.push_back(static_cast<int32_t>(NumberAt(L, ARG_NET, i)));
 	}
 	TakeIntervals(luaL_checkfloat(L, ARG_GUARD_S), luaL_checkfloat(L, ARG_PATROL_S), luaL_checkfloat(L, ARG_FIGHT_S));
+	// a gadget that hands these over has its actions compared too
+	turn.acts.clear();
+	if (!lua_isnoneornil(L, ARG_THRESHOLD)) {
+		turn.guardRadius = luaL_checkfloat(L, ARG_RADIUS);
+		turn.repairThreshold = luaL_checkfloat(L, ARG_THRESHOLD);
+		turn.paramsStale = true;
+	}
 	turn.walking = true;
 	return 0;
 }
@@ -281,6 +306,7 @@ int LRead(lua_State* L) {
 	ReadOwn(L, unit);
 	ReadWalk(L, unit);
 	ReadGiven(L, unit);
+	if (turn.check && turn.repairThreshold > 0) Turn::DryRun(unit);
 	turn.in.units.push_back(std::move(unit));
 	return 0;
 }
@@ -294,9 +320,10 @@ int LEnd(lua_State* L) {
 
 namespace Internal {
 
-Core::Orders::State* State() { return turn.state.get(); }
+Core::Orders::State* State() { return Turn::turn.state.get(); }
 
 void ClearOwn(int unit, std::uint32_t tag) {
+	const auto& turn = Turn::turn;
 	if (turn.state == nullptr) return;
 	const Core::DenseIndex::Slot slot = turn.state->SlotOf(unit);
 	if (slot == Core::DenseIndex::NONE) return;
@@ -310,18 +337,24 @@ void ClearOwn(int unit, std::uint32_t tag) {
 
 namespace Turn {
 
-void Start(bool check, bool record) {
+void Start(bool check, bool record, bool family) {
 	turn = Adapter{};
-	if (!check && !record) return;
+	ForgetRings();
+	if (!check && !record && !family) return;
 	turn.active = true;
 	turn.check = check;
+	turn.family = family;
 	if (check) Phases::Add(SYSTEM, Core::SimHost::Phase::FrameStart, PHASE_PRE_TURN, 0, PreTurn);
+	if (family) AddNativePhases();
 	if (client == nullptr) client = new TurnClient();
 	else eventHandler.RemoveClient(client);
 	eventHandler.AddClient(client);
 }
 
-void Stop() { turn = Adapter{}; }
+void Stop() {
+	turn = Adapter{};
+	ForgetRings();
+}
 
 void PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TurnWatch", LWatch);
@@ -329,6 +362,9 @@ void PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TurnBegin", LBegin);
 	LuaPushRawNamedCFunc(L, "TurnRead", LRead);
 	LuaPushRawNamedCFunc(L, "TurnEnd", LEnd);
+	LuaPushRawNamedCFunc(L, "TurnState", LState);
+	LuaPushRawNamedCFunc(L, "Native", LNative);
+	LuaPushRawNamedCFunc(L, "RingPlace", LRingPlace);
 }
 
 } // namespace Turn
