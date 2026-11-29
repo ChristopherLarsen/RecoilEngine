@@ -95,6 +95,7 @@ public:
 	Spend SpendOf(int32_t team) const;
 
 private:
+	friend struct SaveAccess;                              // a saved game (EconomySave.h)
 	struct Team {
 		PowerWindow power;
 		Spend spend;
