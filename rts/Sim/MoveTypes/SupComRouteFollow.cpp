@@ -45,6 +45,7 @@
 #include "System/Threading/SpringThreading.h"
 
 #include <algorithm>
+#include <cassert>
 #include <limits>
 #include <cmath>
 #include <cstdlib>
@@ -482,9 +483,6 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 		return;
 	}
 
-	if (rfDeferred != 0)
-		return;
-
 	const int frame = gs->frameNum;
 	const float3 pos = owner->pos;
 
@@ -582,18 +580,31 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 	RouteDefer(1);
 }
 
-// pathing fix 4 crash (train 21, frame 331): RouteFollowUpdate runs in the move update, on the thread-pool workers, where a path
-// request (HAPFS RequestPath), a path delete or an order end (Fail, the command AI's next order) is not safe. It asks for them here;
-// FlushRouteOps makes them after the move loop, in ascending unit id, the same on every client and with any number of threads.
+// pathing fix 4 crash (train 21, frame 331): the follower ran in the move update, on the thread-pool workers, where a path request
+// (HAPFS RequestPath), a path delete or an order end (Fail, the command AI's next order) is not safe, and where its reads of other
+// units' cells and positions race the moves (a same-seed pair parted). The move update only asks (RouteFollowAsk); FlushRouteOps,
+// after the move loop, runs each asking unit's follower in ascending unit id, the same on every client and with any number of threads.
 std::vector<int> CSupComGroundMoveType::routeOps;
+bool CSupComGroundMoveType::routeFlushing = false;
 static spring::mutex routeOpsMutex;
+
+void CSupComGroundMoveType::RouteFollowAsk()
+{
+	if (!RouteFollowOn() || useRawMovement || owner->GetTransporter() != nullptr) {
+		rfActive = false;
+		return;
+	}
+	std::lock_guard<spring::mutex> lock(routeOpsMutex);
+	routeOps.push_back(owner->id);
+}
 
 void CSupComGroundMoveType::RouteDefer(int op, const char* why)
 {
-	rfDeferred = op;
-	rfDeferWhy = why;
-	std::lock_guard<spring::mutex> lock(routeOpsMutex);
-	routeOps.push_back(owner->id);
+	assert(routeFlushing);
+	if (op == 3)
+		RouteEnd(why);
+	else
+		RouteRequest(op == 2);
 }
 
 void CSupComGroundMoveType::FlushRouteOps()
@@ -603,23 +614,16 @@ void CSupComGroundMoveType::FlushRouteOps()
 	std::vector<int> ids;
 	ids.swap(routeOps);
 	std::sort(ids.begin(), ids.end());
+	ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
 
+	routeFlushing = true;
 	for (const int id: ids) {
 		CUnit* u = unitHandler.GetUnit(id);
-		if (u == nullptr)
+		if (u == nullptr || u->isDead)
 			continue;
 		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
-		if (mt == nullptr)
-			continue;
-		const int op = mt->rfDeferred;
-		const char* why = mt->rfDeferWhy;
-		mt->rfDeferred = 0;
-		mt->rfDeferWhy = nullptr;
-		if (op == 0 || mt->progressState != Active || !mt->rfActive)
-			continue;
-		if (op == 3)
-			mt->RouteEnd(why);
-		else
-			mt->RouteRequest(op == 2);
+		if (mt != nullptr)
+			mt->RouteFollowUpdate();
 	}
+	routeFlushing = false;
 }

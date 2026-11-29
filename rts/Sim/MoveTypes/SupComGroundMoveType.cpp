@@ -1252,8 +1252,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// before the engine acts on this frame's arrival flags (UpdatePreCollisions)
 	HoldEarlyArrival();
 	HeldLegProgress();
-	// SupComRouteFollow (PTH-007 v2, PTH-002 v7 R9-R13): the aim point, searches, waits and the end of a blocked order
-	RouteFollowUpdate();
+	// SupComRouteFollow (PTH-007 v2, PTH-002 v7 R9-R13): the aim point, searches, waits and the end of a blocked order, made
+	// serially after the move loop (FlushRouteOps): it reads other units' cells, which the move workers are changing
+	RouteFollowAsk();
 
 	if (owner->UnderFirstPersonControl()) {
 		CGroundMoveType::UpdateUnitPosition();
