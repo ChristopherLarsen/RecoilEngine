@@ -1,0 +1,151 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules core, cancel and decay (eco_cancel.lua, ported as it is; REQ ECO-016, BLD-REFUND). No engine include.
+//
+// Kept: the builders and the units under construction (from the unit events), what a factory's order cancelled, the
+// sites that are abandoned or cancelled by a player, and each army's total of refunds. game_eco.lua asks NoRefund and
+// Forget inside UnitDestroyed, also while Confirm or the Lua's own destroys are running, so no walk here holds an
+// iterator across a write that raises call-ins.
+
+#ifndef KT1_CORE_ECONOMY_RULES_CANCEL_H
+#define KT1_CORE_ECONOMY_RULES_CANCEL_H
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <span>
+#include <vector>
+
+#include "Types.h"
+
+namespace KT1::Core::EconomyRules::Cancel {
+
+// what a unit def says, as the gadget reads it at load
+struct DefInput {
+	bool builder = false;            // ud.isBuilder with a build speed
+	bool factory = false;            // ud.isFactory
+	bool canMove = false;
+	float metal = 0;
+	float energy = 0;
+};
+
+// handed in by the stub when the gadget loads
+struct Settings {
+	float decayPerSecond = 0;        // handed in: progress an abandoned site loses
+	float decaySteps = 0;            // handed in: the steps one pass's loss stands for (correction note C-ECO-R8)
+	float stepsPerSecond = 1;        // handed in: the sim rate
+	int confirmSteps = 0;            // handed in: the wait for the engine to drop a cancelled item
+	int takeShift = 1;               // handed in: entries a Shift order takes, a factor
+	int takeCtrl = 1;                // handed in: entries a Ctrl order takes, a factor
+};
+
+enum class Flag : uint8_t { Abandoned, Cancelled, FactoryCancel };
+constexpr int FLAGS = 3;             // DESIGN: the number of flags
+
+// what Confirm did with an entry; the numbers are the check's
+enum class Outcome : int8_t { NotDue = -1, Gone = 0, Destroyed = 1, Kept = 2 };
+
+struct Health {
+	float health = 0;
+	float maxHealth = 0;
+	float build = 0;
+};
+
+struct Refunded {
+	float m = 0;
+	float e = 0;
+};
+
+struct UnitRefund {
+	bool answer = false;             // RefundUnit's return
+	bool pays = false;               // this call returns resources (else the economy tracks them, or there are none)
+	int team = NONE;
+	float m = 0;
+	float e = 0;
+};
+
+class World {
+public:
+	virtual ~World() = default;
+	virtual bool Valid(UnitId unit) = 0;
+	virtual int Def(UnitId unit) = 0;                          // NONE: gone
+	virtual int Team(UnitId unit) = 0;                         // NONE: gone
+	virtual bool BeingBuilt(UnitId unit) = 0;
+	virtual bool Read(UnitId unit, Health& out) = 0;           // false: gone
+	virtual UnitId Building(UnitId builder) = 0;               // NONE: nothing
+	virtual int Queued(UnitId factory, int command) = 0;       // that command's entries in a factory's build queue
+	virtual int Frame() = 0;
+	virtual void AllUnits(std::vector<UnitId>& out) = 0;
+	// removed as a reclaim removes it; raises the unit's call-ins before it returns
+	virtual void Destroy(UnitId unit) = 0;
+	virtual void Decay(UnitId unit, float health, float build) = 0;
+	// resource: 0 mass, 1 energy; false: no such army
+	virtual bool Store(int team, int resource, float& stored, float& storage) = 0;
+	virtual void SetStore(int team, int resource, float value) = 0;
+	virtual void Total(int team, const Refunded& total) = 0;   // the army's refund totals, written
+};
+
+class Cancels {
+public:
+	// nothing is kept; the defs are by unit def id
+	void Reset(Settings settings, std::vector<DefInput> defs);
+
+	void Created(UnitId unit, int def, World& world);
+	void Finished(UnitId unit) { unfinished.erase(unit); }
+	void Destroyed(UnitId unit);
+
+	// a factory's right-clicked build order; the unit whose item it takes, else NONE
+	UnitId Command(UnitId factory, int def, int command, bool right, bool shift, bool ctrl, bool alt, World& world);
+	// one cancelled item, a moment later: the unit the engine kept is removed
+	Outcome Confirm(UnitId unit, int frame, World& world);
+
+	// the abandoned-site pass: `targets` are the units the economy and the upgrades work on
+	void Decay(std::span<const UnitId> targets, World& world);
+	// its two halves, for the check
+	void DecayBegin(std::span<const UnitId> targets, World& world);
+	bool DecayOne(UnitId unit, World& world);                  // true: it lost progress
+
+	bool NoRefund(UnitId unit) const;                          // REQ ECO-016 R3, R4
+	void Forget(UnitId unit);
+	bool Has(Flag flag, UnitId unit) const { return flags[Index(flag)].count(unit) != 0; }
+
+	void CreditStore(int team, int resource, float amount, World& world);
+	void Credit(int team, float m, float e, World& world);     // the stores, then Count
+	void Count(int team, float m, float e, World& world);
+	const Refunded* TotalOf(int team) const;
+
+	// tracked: the economy holds what this unit was paid and returns it itself; apply: pay it here
+	UnitRefund RefundUnit(UnitId unit, bool tracked, bool apply, World& world);
+	// a player's cancel of a site: true when the stub is to refund it and remove it (it is marked cancelled here).
+	// team: the player's, empty for none; built: a factory is building it
+	bool CancelSite(UnitId unit, std::optional<int> team, bool built, World& world);
+
+	size_t Pending() const { return cancelling.size(); }
+	size_t Unfinished() const { return unfinished.size(); }
+	size_t Abandoned() const { return flags[Index(Flag::Abandoned)].size(); }
+
+private:
+	struct Item {
+		UnitId factory = NONE;
+		int frame = 0;
+	};
+	static size_t Index(Flag flag) { return static_cast<size_t>(flag); }
+	const DefInput* Def(int def) const;
+
+	Settings settings;
+	std::vector<DefInput> defs;
+	std::set<UnitId> builders;
+	std::set<UnitId> unfinished;
+	std::map<UnitId, Item> cancelling;
+	std::array<std::set<UnitId>, FLAGS> flags;
+	std::map<int, Refunded> refunded;
+	std::set<UnitId> worked;                 // the pass under way
+	std::vector<UnitId> scratch;
+	bool seeded = false;
+};
+
+} // namespace KT1::Core::EconomyRules::Cancel
+
+#endif

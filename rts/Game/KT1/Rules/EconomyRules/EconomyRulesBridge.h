@@ -24,6 +24,32 @@
 //   ReasonsCreated(unit, unitDefID); ReasonsDestroyed(unit)
 //   ReasonsPass(frame, restrictions, identity [, { [team] = atCap }])    the caps on a period's first step
 //   ReasonsLuaRead(unit, option, tooltip)             check mode: a tooltip Lua read before it wrote
+// Upgrades (eco_upgrade.lua). A task is the engine's; the gadget keeps a copy under the same keys of its own table
+//   UpgradeReset({ upgrade, enhance, fps, assist_radius, assist_look, upgrade_name, upgrade_action, upgrade_tip,
+//     enhance_name, enhance_action, enhance_tip })
+//   UpgradeCreated(unit, unitDefID); UpgradeDestroyed(unit); UpgradeTaken(unit) -> true: its task went
+//   UpgradeCommand(unit, unitDefID, cmdID, right, internal, param1 | nil)
+//     -> allowed, reason | nil [, team, mass, energy]       the last three: a refund was paid
+//   UpgradeTask(unit) -> { serial, kind, progress, start, target, work, m, e, chainTo, share, assistFrames, guardFrames,
+//     maxAssistDist } | nil
+//   UpgradeVisit(unit) -> true: a task to work on
+//   UpgradeAssist(unit) -> { builders in reach } [, assistFrames, guardFrames, maxAssistDist]
+//   UpgradeCost(unit, rate, fixedSeconds | nil) -> serial, team, mass, energy, part
+//   UpgradeGrant(unit, serial, part, share) -> nothing: the task is gone; else progress [, kind, chainTo | nil]: done
+//   UpgradeAfter(unit, made | nil, kind, chainTo | nil)     after the Lua's replacement
+//   UpgradeStores(team); UpgradeCount()                      check mode: the stores before a refund; the tasks' number
+// Cancel and decay (eco_cancel.lua)
+//   CancelReset({ decay, decay_frames, fps, confirm_frames, shift, ctrl })
+//   CancelCreated(unit, unitDefID); CancelFinished(unit); CancelDestroyed(unit)
+//   CancelCommand(factory, unitDefID, cmdID, right, shift, ctrl, alt) -> the unit taken | nil
+//   CancelConfirm(unit, frame) -> true: it was due (the engine removed the unit if it kept it)
+//   CancelDecay({ units worked on })                        the pass (on)
+//   CancelNoRefund(unit) -> bool; CancelForget(unit)
+//   CancelCredit(team, m, e); CancelCount(team, m, e)
+//   CancelRefundUnit(unit, tracked) -> bool;  CancelSite(unit, team | nil, built) -> bool
+//   CancelFlag(name, unit) -> true | nil;  CancelRefunded(team) -> m, e | nothing
+//   check mode: CancelDecayBegin({ units worked on }); CancelDecayOne(unit); CancelDecayCounts(); CancelPending();
+//     CancelStore(team, resource, amount)
 //
 // While the system is off, and outside synced Lua, every function does nothing and returns nothing: the readers too (the
 // Lua's tables were synced and hold every army's state).
@@ -36,6 +62,8 @@ namespace KT1::EconomyRules {
 
 void PushEconomyRulesBridge(lua_State* L);   // fills Spring.KT1.EconomyRules (Rule::PushLua)
 void PushBuildingFunctions(lua_State* L);    // its adjacency and build reason functions
+void PushUpgradeFunctions(lua_State* L);     // its upgrade functions
+void PushCancelFunctions(lua_State* L);      // its cancel and decay functions
 
 } // namespace KT1::EconomyRules
 

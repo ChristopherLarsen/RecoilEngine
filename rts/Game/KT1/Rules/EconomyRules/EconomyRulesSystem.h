@@ -5,6 +5,7 @@
 #ifndef KT1_RULES_ECONOMY_RULES_SYSTEM_H
 #define KT1_RULES_ECONOMY_RULES_SYSTEM_H
 
+#include <array>
 #include <map>
 #include <span>
 #include <string>
@@ -12,9 +13,11 @@
 #include <vector>
 
 #include "Game/KT1/Core/EconomyRules/Adjacency.h"
+#include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Game/KT1/Core/EconomyRules/Reasons.h"
 #include "Game/KT1/Core/EconomyRules/T36.h"
 #include "Game/KT1/Core/EconomyRules/Tech.h"
+#include "Game/KT1/Core/EconomyRules/Upgrade.h"
 
 struct lua_State;
 
@@ -68,6 +71,59 @@ public:
 	int restrictedAt = 0;
 };
 
+// the upgrades' reads and writes, as the Spring calls eco_upgrade.lua makes do them; the economy's setters go through
+// EconomyApi.h
+class UpgradeWorld: public CR::Upgrade::World {
+public:
+	bool Alive(CR::UnitId unit) override;
+	int Def(CR::UnitId unit) override;
+	int Team(CR::UnitId unit) override;
+	bool Built(CR::UnitId unit, float& progress) override;
+	bool Position(CR::UnitId unit, CR::Point& out) override;
+	float Radius(CR::UnitId unit) override;
+	void Near(const CR::Point& at, float radius, std::vector<CR::UnitId>& out) override;
+	bool Allied(int team, int other) override;
+	bool Guards(CR::UnitId builder, CR::UnitId target, int look) override;
+	int Frame() override;
+	void State(CR::UnitId unit, CR::Upgrade::Param param, float value) override;
+	void Suspend(CR::UnitId unit, bool suspended) override;
+	void AddUpkeep(CR::UnitId unit, float energyPerSecond) override;
+	void Started(CR::UnitId unit, const CR::Upgrade::Task& task) override;
+	void Chained(CR::UnitId unit, float step) override;
+	bool Store(int team, int resource, float& stored, float& storage) override;
+	void SetStore(int team, int resource, float value) override;
+	void Button(CR::UnitId unit, int command, const std::string& name, const std::string& action,
+		const std::string& tooltip) override;
+
+	// check: an army's stores as they stand now, before the Lua writes them
+	void ReadStores(int team);
+
+	bool checking = false;
+	// check: by army (mass, its storage, energy, its storage), until the mirrored order is over
+	std::map<int, std::array<float, 4>> stores;   // DESIGN: the four numbers
+};
+
+// the cancel and decay passes' reads and writes, as eco_cancel.lua's Spring calls do them
+class CancelWorld: public CR::Cancel::World {
+public:
+	bool Valid(CR::UnitId unit) override;
+	int Def(CR::UnitId unit) override;
+	int Team(CR::UnitId unit) override;
+	bool BeingBuilt(CR::UnitId unit) override;
+	bool Read(CR::UnitId unit, CR::Cancel::Health& out) override;
+	CR::UnitId Building(CR::UnitId builder) override;
+	int Queued(CR::UnitId factory, int command) override;
+	int Frame() override;
+	void AllUnits(std::vector<CR::UnitId>& out) override;
+	void Destroy(CR::UnitId unit) override;
+	void Decay(CR::UnitId unit, float health, float build) override;
+	bool Store(int team, int resource, float& stored, float& storage) override;
+	void SetStore(int team, int resource, float value) override;
+	void Total(int team, const CR::Cancel::Refunded& total) override;
+
+	bool checking = false;
+};
+
 class System {
 public:
 	bool Checking() const;
@@ -76,6 +132,8 @@ public:
 	void ResetTech();
 	void ResetAdjacency();
 	void ResetReasons(CR::Reasons::Settings settings, bool debug);
+	void ResetUpgrades(CR::Upgrade::Settings settings);
+	void ResetCancels(const CR::Cancel::Settings& settings);
 
 	// a unit left a factory; luaMoves: check mode, the moves Lua read before it ordered
 	void FromFactory(int unit, int def, int factory, int factoryDef);
@@ -94,6 +152,10 @@ public:
 	CR::Adjacency::Adjacency adjacency;
 	CR::Reasons::Reasons reasons;
 	ButtonWorld buttons;
+	CR::Upgrade::Upgrades upgrades;
+	UpgradeWorld upgradeWorld;
+	CR::Cancel::Cancels cancels;
+	CancelWorld cancelWorld;
 
 private:
 	void Factors(int unit, const CR::Adjacency::Factors& f);
@@ -103,6 +165,8 @@ private:
 std::vector<CR::Tech::DefInput> ReadTechDefs();
 std::vector<CR::Adjacency::DefInput> ReadAdjacencyDefs();
 std::vector<std::vector<int>> ReadBuildOptions();
+std::vector<CR::Upgrade::DefInput> ReadUpgradeDefs();
+std::vector<CR::Cancel::DefInput> ReadCancelDefs();
 
 // the running system: nullptr when it is off
 System* Running();

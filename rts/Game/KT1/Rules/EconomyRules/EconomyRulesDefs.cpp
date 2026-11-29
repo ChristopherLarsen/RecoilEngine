@@ -1,8 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 EconomyRules: what each unit def says, read as eco_tech.lua, eco_adjacency.lua and bld_reasons.lua read it at
-// load. A number that is not one whole valid number stops the engine, on, with the def's and the key's name; in check
-// mode, which never stops a run, it is counted as a difference and read as the default (an empty value is an absent one;
-// the Lua took the default or raised).
+// KT1 EconomyRules: what each unit def says, read as eco_tech.lua, eco_adjacency.lua, bld_reasons.lua, eco_upgrade.lua
+// and eco_cancel.lua read it at load. A number that is not one whole valid number stops the engine, on, with the def's
+// and the key's name; in check mode, which never stops a run, it is counted as a difference and read as the default (an
+// empty value is an absent one; the Lua took the default, none, or raised).
 
 #include "EconomyRulesSystem.h"
 
@@ -29,10 +29,10 @@ std::optional<std::string> Word(const UnitDef& def, const char* key) {
 	return *text;
 }
 
-// the key's number, else the fallback
-float Number(const UnitDef& def, const char* key, float fallback) {
+// the key's number; nothing: absent
+std::optional<float> MaybeNumber(const UnitDef& def, const char* key) {
 	const std::string* text = Text(def, key);
-	if (text == nullptr || text->empty()) return fallback;
+	if (text == nullptr || text->empty()) return std::nullopt;
 	char* end = nullptr;
 	const float value = static_cast<float>(std::strtod(text->c_str(), &end));   // KT1 lint: allow double as the Lua's tonumber
 	const bool read = end != text->c_str();
@@ -41,12 +41,45 @@ float Number(const UnitDef& def, const char* key, float fallback) {
 		const std::string fault = "unit def " + def.name + ": customParams." + key + " is not a number: \"" + *text + "\"";
 		if (Check::InCheck(NAME)) {
 			Check::Add(NAME, 1, 1, fault.c_str());
-			return fallback;
+			return std::nullopt;
 		}
 		LOG_L(L_FATAL, "[KT1] EconomyRules: %s", fault.c_str());
 		std::abort();
 	}
 	return value;
+}
+
+// the key's number, else the fallback
+float Number(const UnitDef& def, const char* key, float fallback) { return MaybeNumber(def, key).value_or(fallback); }
+
+bool Is(const UnitDef& def, const char* key, const char* value) {
+	const std::string* text = Text(def, key);
+	return text != nullptr && *text == value;
+}
+
+CR::Upgrade::DefInput UpgradeOf(const UnitDef& def) {
+	CR::Upgrade::DefInput in;
+	in.name = def.name;
+	in.upgradeTo = Word(def, "eco_upgrade_to");
+	in.plant = Is(def, "plant", "1");
+	in.enhanceWork = MaybeNumber(def, "eco_enhance_work");
+	in.enhanceUpkeep = MaybeNumber(def, "eco_enhance_upkeep_energy");
+	in.extractor = Is(def, "eco_needs_point", "1");
+	in.buildDistance = def.buildDistance;
+	in.buildTime = def.buildTime;
+	in.metal = def.cost.metal;
+	in.energy = def.cost.energy;
+	return in;
+}
+
+CR::Cancel::DefInput CancelOf(const UnitDef& def) {
+	CR::Cancel::DefInput in;
+	in.builder = def.IsBuilderUnit() && def.buildSpeed > 0;
+	in.factory = def.IsFactoryUnit();
+	in.canMove = def.canmove;
+	in.metal = def.cost.metal;
+	in.energy = def.cost.energy;
+	return in;
 }
 
 std::string CodeOf(const UnitDef& def) {
@@ -110,5 +143,9 @@ std::vector<CR::Tech::DefInput> ReadTechDefs() { return ByDef<CR::Tech::DefInput
 std::vector<CR::Adjacency::DefInput> ReadAdjacencyDefs() { return ByDef<CR::Adjacency::DefInput>(AdjacencyOf); }
 
 std::vector<std::vector<int>> ReadBuildOptions() { return ByDef<std::vector<int>>(OptionsOf); }
+
+std::vector<CR::Upgrade::DefInput> ReadUpgradeDefs() { return ByDef<CR::Upgrade::DefInput>(UpgradeOf); }
+
+std::vector<CR::Cancel::DefInput> ReadCancelDefs() { return ByDef<CR::Cancel::DefInput>(CancelOf); }
 
 } // namespace KT1::EconomyRules

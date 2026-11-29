@@ -123,6 +123,19 @@ void System::ResetTech() { tech.Reset(ReadTechDefs()); }
 
 void System::ResetAdjacency() { adjacency.Reset(ReadAdjacencyDefs()); }
 
+void System::ResetUpgrades(CR::Upgrade::Settings settings) {
+	settings.waitCommand = CMD_WAIT;
+	settings.stopCommand = CMD_STOP;
+	upgradeWorld.checking = Checking();
+	upgradeWorld.stores.clear();
+	upgrades.Reset(std::move(settings), ReadUpgradeDefs());
+}
+
+void System::ResetCancels(const CR::Cancel::Settings& settings) {
+	cancelWorld.checking = Checking();
+	cancels.Reset(settings, ReadCancelDefs());
+}
+
 void System::ResetReasons(CR::Reasons::Settings settings, bool debug) {
 	reasons.Reset(std::move(settings));
 	buttons.checking = Checking();

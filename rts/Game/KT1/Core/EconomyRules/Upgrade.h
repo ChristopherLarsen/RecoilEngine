@@ -1,0 +1,187 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 EconomyRules core, structure upgrades and unit enhancements (eco_upgrade.lua, ported as it is; REQ ECO-011,
+// ECO-006 R3). No engine include.
+//
+// The Lua stub drives it at the gadget's own places: it asks which tasks to work on, holds the paused ones, sums the
+// assistants' build rates, makes the economy request and, at a completion, replaces the structure itself, then says
+// what was made (After). A task is told apart from a later one of the same unit by its serial.
+
+#ifndef KT1_CORE_ECONOMY_RULES_UPGRADE_H
+#define KT1_CORE_ECONOMY_RULES_UPGRADE_H
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Types.h"
+
+namespace KT1::Core::EconomyRules::Upgrade {
+
+enum class Kind : uint8_t { Upgrade, Enhance };
+enum class Param : uint8_t { State, Ahead, Progress };       // rules params eco_upgrade_state, _ahead, _progress
+enum class Refusal : uint8_t { None, Unfinished, PauseIdle };
+
+// the reason an order is refused with (gamedata/ord_refuse.lua); empty: not refused
+const char* Reason(Refusal r);
+// "upgrade" or "enhance", as the Lua's task.kind
+const char* KindName(Kind k);
+
+constexpr float STATE_NONE = 0;      // DESIGN (eco_upgrade.lua): eco_upgrade_state
+constexpr float STATE_RUNNING = 2;   // DESIGN (eco_upgrade.lua): eco_upgrade_state
+constexpr int RESOURCES = 2;         // mass, then energy
+
+// what a unit def says, as the gadget reads it at load
+struct DefInput {
+	std::string name;
+	std::optional<std::string> upgradeTo;     // customParams.eco_upgrade_to
+	bool plant = false;                       // customParams.plant == "1": never upgraded
+	std::optional<float> enhanceWork;         // customParams.eco_enhance_work
+	std::optional<float> enhanceUpkeep;       // customParams.eco_enhance_upkeep_energy, per second
+	bool extractor = false;                   // customParams.eco_needs_point == "1"
+	float buildDistance = 0;
+	float buildTime = 0;
+	float metal = 0;
+	float energy = 0;
+};
+
+struct DefUpgrade {
+	std::string name;
+	int to = NONE;                            // the def an upgrade makes
+	std::optional<float> enhanceWork;
+	std::optional<float> enhanceUpkeep;
+	bool extractor = false;
+	float buildDistance = 0;
+	float buildTime = 0;
+	float metal = 0;
+	float energy = 0;
+};
+
+// handed in by the stub when the gadget loads
+struct Settings {
+	int upgradeCommand = 0;
+	int enhanceCommand = 0;
+	int waitCommand = 0;                      // the engine's
+	int stopCommand = 0;                      // the engine's
+	float assistRadius = 0;                   // handed in: where an upgrade looks for its guards
+	int assistLook = 0;                       // handed in: the orders of a builder looked through for its guard
+	float stepsPerSecond = 1;                 // handed in: the sim rate
+	std::string upgradeName, upgradeAction, upgradeTip;   // the Upgrade button; the tip is followed by the target's name
+	std::string enhanceName, enhanceAction, enhanceTip;   // the Enhance button
+};
+
+struct Task {
+	uint32_t serial = 0;
+	Kind kind = Kind::Upgrade;
+	int target = NONE;                        // an enhancement has none
+	float work = 0;
+	float m = 0;
+	float e = 0;
+	float progress = 0;
+	int start = 0;
+	std::optional<float> chainTo;             // the later step of the chain the order named
+	std::optional<float> share;               // the last grant's
+	int assistSteps = 0;                      // the three readouts below stand only once a guard was seen
+	int guardSteps = 0;
+	float maxAssistDist = 0;                  // beyond reach
+};
+
+struct Refund {
+	UnitId unit = NONE;
+	int team = NONE;
+	float m = 0;
+	float e = 0;
+};
+
+// AllowCommand's answer and what it did
+struct Answer {
+	bool allowed = true;
+	Refusal refusal = Refusal::None;          // the stub leaves the reason on the unit
+	std::optional<Refund> refund;             // for the Lua's refund log
+};
+
+class World {
+public:
+	virtual ~World() = default;
+	virtual bool Alive(UnitId unit) = 0;                      // there and not dead
+	virtual int Def(UnitId unit) = 0;                         // NONE: gone
+	virtual int Team(UnitId unit) = 0;                        // NONE: gone
+	virtual bool Built(UnitId unit, float& progress) = 0;     // false: gone
+	virtual bool Position(UnitId unit, Point& out) = 0;
+	virtual float Radius(UnitId unit) = 0;
+	// as Spring.GetUnitsInCylinder, in its order
+	virtual void Near(const Point& at, float radius, std::vector<UnitId>& out) = 0;
+	virtual bool Allied(int team, int other) = 0;             // as Spring.AreTeamsAllied(other, team)
+	virtual bool Guards(UnitId builder, UnitId target, int look) = 0;
+	virtual int Frame() = 0;
+	virtual void State(UnitId unit, Param param, float value) = 0;
+	// the unit's production stays on; its own work is suspended or not (REQ BLD-003 R4)
+	virtual void Suspend(UnitId unit, bool suspended) = 0;
+	virtual void AddUpkeep(UnitId unit, float energyPerSecond) = 0;
+	virtual void Started(UnitId unit, const Task& task) = 0;  // a task was made
+	virtual void Chained(UnitId unit, float step) = 0;        // and given a later step of the chain to go on to
+	// resource: 0 mass, 1 energy; false: no such army
+	virtual bool Store(int team, int resource, float& stored, float& storage) = 0;
+	virtual void SetStore(int team, int resource, float value) = 0;
+	// a command button, put behind the last
+	virtual void Button(UnitId unit, int command, const std::string& name, const std::string& action,
+		const std::string& tooltip) = 0;
+};
+
+// the amounts of one step's request
+struct Cost {
+	uint32_t serial = 0;
+	int team = NONE;
+	float m = 0;
+	float e = 0;
+	float part = 0;                           // the progress the whole request would make
+};
+
+struct Granted {
+	bool live = false;                        // false: the task the grant was for is gone
+	bool done = false;
+	Task task;                                // as the grant left it
+};
+
+class Upgrades {
+public:
+	// nothing is kept; the defs are by unit def id
+	void Reset(Settings settings, const std::vector<DefInput>& inputs);
+	const Settings& Values() const { return settings; }
+
+	void Created(UnitId unit, int def, World& world);         // the buttons of its def
+	void Destroyed(UnitId unit) { tasks.erase(unit); }
+	bool Taken(UnitId unit, World& world);                    // an army change loses the task, unrefunded
+	Answer Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
+		World& world);
+
+	// a step's work on one unit, in the Lua's order: Visit; then, unless it is paused, Assist, Cost, the request
+	const Task* Visit(UnitId unit, World& world);             // nullptr: no task (dropped when the unit is gone)
+	void Assist(UnitId unit, World& world, std::vector<UnitId>& builders);   // the guards in reach, counted on the task
+	bool CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out) const;
+	Granted Grant(UnitId unit, uint32_t serial, float part, float share, World& world);
+	// after the Lua's part of a completion: the chain's next step on the unit made, an enhancement's upkeep
+	// returns the upkeep added, if one was
+	std::optional<float> After(UnitId old, UnitId made, Kind kind, std::optional<float> chainTo, World& world);
+
+	const Task* Find(UnitId unit) const;
+	size_t Count() const { return tasks.size(); }
+
+private:
+	const DefUpgrade* Def(int def) const;
+	void Start(UnitId unit, Kind kind, World& world);
+	void State(UnitId unit, float state, World& world);
+	std::optional<Refund> Return(UnitId unit, const Task& task, World& world);
+
+	Settings settings;
+	std::vector<DefUpgrade> defs;
+	std::map<UnitId, Task> tasks;
+	std::vector<UnitId> near;                 // Assist's scratch
+	uint32_t serial = 0;
+};
+
+} // namespace KT1::Core::EconomyRules::Upgrade
+
+#endif
