@@ -52,6 +52,10 @@
 
 namespace KT1 {
 namespace {
+	// KT1 lint: allow frame-literal speeds of scripts/pm/loco.lua, not frame counts
+	constexpr float PROP_MAX = 30;     // DESIGN: loco.lua prop spin cap, rad/s
+	// KT1 lint: allow frame-literal speeds of scripts/pm/loco.lua, not frame counts
+	constexpr float TILT_DEG_S = 30;   // DESIGN: loco.lua nacelle tilt speed, degrees per second
 
 constexpr float TAU = 2.0f * 3.14159265358979323846f;   // math.pi in Lua is the same float; DESIGN: math constant
 constexpr float PI = TAU / 2.0f;   // DESIGN: math constant
@@ -215,7 +219,7 @@ private:
 				ms = std::min(8000.0f, std::max(2000.0f, 2.0f * unitCount));   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 				U.sleeping = true;
 			}
-		} else if (U.slowIdle && ms > 100) {   // anim.lua slowIdle: a still rocking hull ticks at most once a second
+		} else if (U.slowIdle && ms > 100) {   // DESIGN: anim.lua slowIdle (100 ms): a still rocking hull ticks at most once a second
 			if (math::fabs(U.vs) <= 0.3f && math::fabs(U.turn) <= 0.05f && AimIdle(U) && !u->beingBuilt) ms = std::max(ms, 1000.0f);   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 		}
 		if (U.first) {
@@ -352,7 +356,7 @@ private:
 			if (U.base >= 0 && U.body != B_ROCK)
 				S->Turn(U.base, 2, 1.0f, (float)Rad(0.8f * math::sin(U.t * 1.3f)));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.prop >= 0)
-				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(30.0f, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
+				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, moving);
 		}
 		if (U.loco == L_ROTOR || U.loco == L_JET) {
@@ -364,13 +368,13 @@ private:
 				// landed, they swing <deg> about x at 30 deg/s (PLACEHOLDER: the owner's bug report, no requirement id)
 				const bool slow = (!up) || U.speed < 0.25f * std::max(U.vmax, 1.0f);   // PLACEHOLDER: as loco.lua
 				const float want = slow ? U.tiltWant : 0.0f;
-				const float step = 30 * dt;   // PLACEHOLDER: as loco.lua
+				const float step = TILT_DEG_S * dt;   // PLACEHOLDER: as loco.lua
 				if (!U.tiltDegSet) { U.tiltDeg = want; U.tiltDegSet = true; }
 				U.tiltDeg = U.tiltDeg + std::max(-step, std::min(step, want - U.tiltDeg));
 				U.tiltStill = (U.tiltDeg == want);
 				for (size_t i = 0; i < U.rotors.size(); ++i) {
 					SpinTo(S, U.rotors[i], 1, 0.0f, 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
-					S->Turn(U.rotors[i], 0, (float)Rad(30), (float)Rad(U.tiltDeg));   // DESIGN: animation tuning of scripts/pm/loco.lua
+					S->Turn(U.rotors[i], 0, (float)Rad(TILT_DEG_S), (float)Rad(U.tiltDeg));   // DESIGN: animation tuning of scripts/pm/loco.lua
 				}
 			} else for (size_t i = 0; i < U.rotors.size(); ++i)
 				SpinTo(S, U.rotors[i], 1, U.liftSpin > 0.02f ? 38 * U.liftSpin : 0.0f, U.liftSpin > 0.02f ? 8.0f : 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
@@ -686,7 +690,7 @@ private:
 		lua_pushnumber(L, r->maxMs);      lua_setfield(L, -2, "max_ms");
 		lua_pushboolean(L, 1);            lua_setfield(L, -2, "air");   // rotor and jet units (2026-11-27)
 		lua_pushboolean(L, 1);            lua_setfield(L, -2, "s02");   // hover, wake, rock, tilt, charge glow, water trails (S02)
-		lua_pushnumber(L, 2);             lua_setfield(L, -2, "events");   // Events gives code, id, x, y, z
+		lua_pushnumber(L, 2);             lua_setfield(L, -2, "events");   // DESIGN: event format 2; Events gives code, id, x, y, z
 		return 1;
 	}
 
