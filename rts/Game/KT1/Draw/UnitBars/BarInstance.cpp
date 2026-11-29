@@ -35,6 +35,8 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "System/Log/ILog.h"
+#include "System/StringHash.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::UnitBars {
 
@@ -50,6 +52,8 @@ constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hove
 // gl.Text(..., "co"). FONT_NORM: the engine's DrawScreen projection is 0..1, not the Lua's pixel matrices; x and y are
 // given as fractions of the view, the size in px (the font normalises it)
 constexpr int FONT_OPTIONS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE | FONT_NORM;
+// inside hud_bars' DrawScreen (Spring.KT1.UnitBars.Draw) the matrices are the Lua's, in pixels
+constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
 constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
@@ -112,6 +116,13 @@ int LDrawn(lua_State* L) {
 }
 
 bool live = false;   // the GL side is set up and drawing; while false hud_bars draws itself
+bool (*hostedDraw)() = nullptr;   // the system's draw from hud_bars' DrawScreen; set while the system exists
+// hud_bars' DrawScreen: the bars are drawn here, at the widget's layer (-46), not in the engine's Screen phase ahead of
+// every widget. true: drawn by the engine; false (rule off, no frame facts yet, GL failed): the widget draws itself
+int LDraw(lua_State* L) {
+	lua_pushboolean(L, hostedDraw != nullptr && hostedDraw());
+	return 1;
+}
 int LLive(lua_State* L) {
 	lua_pushboolean(L, live);
 	return 1;
@@ -165,10 +176,17 @@ public:
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}
-	void Start() override { DrawPhases::Add(this); }
+	void Start() override {
+		self = this;
+		hostedDraw = [] { return self != nullptr && self->DrawHosted(); };
+		DrawPhases::Add(this);
+	}
+	~UnitBarsDraw() override {
+		if (self == this) { self = nullptr; hostedDraw = nullptr; }
+	}
 	void PushLua(lua_State* L) override {
 		if (CLuaHandle::GetHandleSynced(L)) return;
-		const luaL_Reg calls[] = {{"SetOptions", LSetOptions}, {"Drawn", LDrawn}, {"Live", LLive}};
+		const luaL_Reg calls[] = {{"SetOptions", LSetOptions}, {"Drawn", LDrawn}, {"Live", LLive}, {"Draw", LDraw}};
 		for (const luaL_Reg& call: calls) {
 			lua_pushstring(L, call.name);
 			lua_pushcfunction(L, call.func);
@@ -183,7 +201,22 @@ public:
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { batch.Instances().MarkAll(); }
 
+	// the Screen phase (before every widget's DrawScreen): keeps this frame's view and facts for hud_bars' call
 	void Draw(const DrawContext& ctx) override {
+		frameView = &ctx.view;
+		frameFacts = &ctx.facts;
+	}
+
+	// from hud_bars' DrawScreen (LDraw); false: not drawn here, the widget draws
+	bool DrawHosted() {
+		if (!Enabled() || frameView == nullptr || frameFacts == nullptr) return false;
+		const DrawContext ctx{DrawPhase::Screen, *frameView, *frameFacts};
+		const ScopedTimer timer(hashString((std::string("KT1::") + NAME).c_str()));
+		DrawBars(ctx);
+		return live;
+	}
+
+	void DrawBars(const DrawContext& ctx) {
 		if (!InitGL(ctx.view)) return;
 		Collect(ctx);
 		Upload();
@@ -201,6 +234,8 @@ public:
 	}
 
 	void Kill() override {
+		frameView = nullptr;
+		frameFacts = nullptr;
 		batch.Kill();
 		if (shader != nullptr) shaderHandler->ReleaseProgramObject("[KT1]", NAME);
 		shader = nullptr;
@@ -361,11 +396,10 @@ private:
 
 	void DrawTexts(const CameraFacts& cam) const {
 		if (state.texts.empty() || font == nullptr || cam.viewW <= 0 || cam.viewH <= 0) return;
-		const float sx = 1.0f / static_cast<float>(cam.viewW), sy = 1.0f / static_cast<float>(cam.viewH);
 		font->SetOutlineColor(OUTLINE_GREY, OUTLINE_GREY, OUTLINE_GREY, OUTLINE_ALPHA);
 		for (const CB::BarText& t : state.texts) {
 			font->SetTextColor(t.colour[0], t.colour[1], t.colour[2], t.colour[3]);
-			font->glPrint(t.x * sx, t.y * sy, t.size, FONT_OPTIONS, "Self-destruct " + std::to_string(t.seconds));
+			font->glPrint(t.x, t.y, t.size, FONT_OPTIONS_PIXELS, "Self-destruct " + std::to_string(t.seconds));
 		}
 	}
 
@@ -376,6 +410,9 @@ private:
 	int capacity = 0;
 	int used = 0;
 	bool failed = false;
+	const DrawView* frameView = nullptr;     // this frame's, from the Screen phase
+	const FrameFacts* frameFacts = nullptr;
+	static inline UnitBarsDraw* self = nullptr;   // for hud_bars' Draw call
 };
 
 } // namespace
