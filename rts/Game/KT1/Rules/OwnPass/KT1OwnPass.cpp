@@ -17,7 +17,7 @@
 //             Spring.KT1.OwnPass.Config()      -> { slice, ahead, search_margin, idle_speed }
 //             Spring.KT1.OwnPass.Destroyed(unitID) synced, from UnitDestroyed: the unit's state is dropped (a reused id starts fresh)
 //             Spring.KT1.OwnPass.Created(unitID)   synced, from UnitCreated (and for older units, before the first Run, in
-//                                          GetAllUnits order): lists the unit, once. Of two heavy units in reach the pass
+//                                          GetAllUnits order): lists a ground mover, once. Of two heavy units in reach the pass
 //                                          records the one listed first, as the Lua walk did; a unit not reported is listed
 //                                          when the pass first sees it (ascending id)
 //             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
@@ -130,7 +130,7 @@ public:
 			if (owner[id] != u) {
 				owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1;
 			}
-			List(id);
+			List(id, u);
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
 			if ((int)(id % (unsigned)slice) == slot)
@@ -202,7 +202,12 @@ private:
 		movingAt.resize(maxU, -1);
 		listed.resize(maxU, 0);
 	}
-	void List(int id) { if (listed[id] == 0) listed[id] = ++appeared; }
+	// ground movers only, as the Lua listed: a place left behind on a dead structure or aircraft (listed after its death, inside
+	// a creation call-in) would give the next heavy unit under the id an earlier place. From the def, so Start() need not have run
+	void List(int id, const CUnit* u) {
+		const UnitDef* ud = u->unitDef;
+		if (listed[id] == 0 && ud->canmove && !ud->canfly) listed[id] = ++appeared;
+	}
 
 	static OwnPass* Self() { return static_cast<OwnPass*>(Registry::Get().Find("OwnPass")); }
 
@@ -233,8 +238,10 @@ private:
 		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
 		const int id = luaL_checkint(L, 1);
 		if (id < 0 || id >= (int)unitHandler.MaxUnits()) return 0;
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr) return 0;
 		r->Grow();
-		r->List(id);
+		r->List(id, u);
 		return 0;
 	}
 	static int LDrive(lua_State* L) {
