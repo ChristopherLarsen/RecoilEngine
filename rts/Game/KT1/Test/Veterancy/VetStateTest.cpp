@@ -1,0 +1,219 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Veterancy/VetState.h (step S26), engine-free: unit_veterancy.lua as the Lua has it. Fixture values are invented
+// (DESIGN), not the pack's.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Veterancy/VetState.h"
+
+#include <cmath>
+#include <map>
+#include <vector>
+
+using namespace KT1::Core::Veterancy;
+
+namespace {
+
+constexpr int32_t TANK = 0, BOAT = 1, CMD = 2, WALL = 3, HEAVY = 4;   // unit defs
+
+struct FakeUnit {
+	int32_t def = TANK, team = 0;
+	float hp = 100, maxHp = 100;
+	bool dead = false, building = false;
+	float progress = 1;
+	int32_t carrier = NONE;
+	std::vector<int32_t> cargo;
+};
+
+struct FakeWorld : VetWorld {
+	std::map<int32_t, FakeUnit> units;
+	std::map<int32_t, VetMark> params;
+	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
+	bool DeadUnit(int32_t u) override { return units.count(u) && units[u].dead; }
+	int32_t UnitDef(int32_t u) override { return units.count(u) ? units[u].def : NONE; }
+	int32_t UnitTeam(int32_t u) override { return units.count(u) ? units[u].team : NONE; }
+	bool Allied(int32_t a, int32_t b) override { return a == b || (a <= 1 && b <= 1); }   // teams 0 and 1 allied
+	bool Health(int32_t u, float& h, float& m) override { if (!units.count(u)) return false; h = units[u].hp; m = units[u].maxHp; return true; }
+	bool BeingBuilt(int32_t u, float& p) override { if (!units.count(u) || !units[u].building) return false; p = units[u].progress; return true; }
+	int32_t Carrier(int32_t u) override { return units.count(u) ? units[u].carrier : NONE; }
+	void Cargo(int32_t t, std::vector<int32_t>& out) override { if (units.count(t)) out = units[t].cargo; }
+	void SetMaxHealth(int32_t u, float m) override { units[u].maxHp = m; }
+	void SetHealth(int32_t u, float h) override { units[u].hp = h; }
+	void WriteParams(int32_t u, const VetMark& m) override { params[u] = m; }
+	void Show(const VetLevelUp&) override {}
+};
+
+VetDefs Defs() {
+	VetDefs d;
+	d.units.resize(5);
+	d.units[TANK] = {"T1-LAND-TANK-X", VetClass::T1, 1, -1, false, false, true, 100, 100};
+	d.units[BOAT] = {"T1-NAV-BOAT-X", VetClass::T1, 1, -1, false, true, true, 200, 300};
+	d.units[CMD] = {"HUM-CMD", VetClass::Command, 0, -1, true, false, true, 2000, 3000};
+	d.units[WALL] = {"T1-WALL-X", VetClass::T1, 1, -1, false, false, false, 50, 1000};    // unarmed: no experience
+	d.units[HEAVY] = {"T2-LAND-HEAVY-X", VetClass::T2, 2, 0.5f, false, false, true, 400, 800};   // its own factor
+	return d;
+}
+
+VetConfig Config() {
+	VetConfig c;
+	c.max_level = 3;
+	c.health_step = 0.1f;
+	c.heal_factor = 0.2f;
+	c.factor_tier = {2.0f, 3.0f, -1, -1};
+	c.factor_default = 1.5f;
+	c.regen_rows = {{"t1", {{1}, {2}, {3}}}, {"t2", {{10}, {20}}}, {"t3_and_command", {{5}}}};
+	c.command_vet_mass = {{"default", {{100}, {200}}}};
+	c.lost_share = "drop";
+	return c;
+}
+
+struct Fixture {
+	explicit Fixture(int sps = 30) : config(Config()), defs(Defs()), cx{config, nullptr, defs, sps} { state.Init(64); }
+	void Add(int32_t id, int32_t def, int32_t team) { FakeUnit u; u.def = def; u.team = team; u.hp = u.maxHp = defs.units[def].health; world.units[id] = u; }
+	VetConfig config;
+	VetDefs defs;
+	VetContext cx;
+	VetState state;
+	FakeWorld world;
+};
+
+int Level(const Fixture& f, int32_t u) { const auto s = f.state.units.index.SlotOf(u); return s < 0 ? 0 : f.state.level[s]; }
+float Xp(const Fixture& f, int32_t u) { const auto s = f.state.units.index.SlotOf(u); return s < 0 ? 0 : f.state.xp[s]; }
+
+} // namespace
+
+KT1_CASE("VET-001-R3", "thresholds are level x factor x own mass; the factor: own data, by code, by class, by tier, else the default") {
+	Fixture f;
+	float t = 0;
+	KT1_CHECK(Threshold(f.cx, TANK, 1, t)); KT1_CHECK_EQ(t, 200.0f);          // tier 1: 2.0 x 100
+	KT1_CHECK(Threshold(f.cx, HEAVY, 2, t)); KT1_CHECK_EQ(t, 400.0f);         // own factor 0.5 x 400 x 2
+	KT1_CHECK(!Threshold(f.cx, TANK, 4, t));                                    // above max_level
+	f.config.factor_of = {{"T1-LAND-TANK-X", 4.0f}};
+	KT1_CHECK_EQ(Factor(f.cx, TANK), 4.0f);
+	f.config.factor_of.clear();
+	f.config.factor_class = {{"t1", 6.0f}};
+	KT1_CHECK_EQ(Factor(f.cx, TANK), 6.0f);
+	KT1_CHECK_EQ(ClassFactor(f.cx, VetClass::T1), 6.0f);
+	KT1_CHECK_EQ(ClassFactor(f.cx, VetClass::T2), 0.0f);
+	f.config.factor_class.clear();
+	f.defs.units[TANK].tier = 3;                                                 // tier 3 unset: the default
+	KT1_CHECK_EQ(Factor(f.cx, TANK), 1.5f);
+}
+
+KT1_CASE("VET-003-R2", "a command unit's thresholds add up its list; past the list there is no level") {
+	Fixture f;
+	float t = 0;
+	KT1_CHECK(Threshold(f.cx, CMD, 1, t)); KT1_CHECK_EQ(t, 100.0f);
+	KT1_CHECK(Threshold(f.cx, CMD, 2, t)); KT1_CHECK_EQ(t, 300.0f);
+	KT1_CHECK(!Threshold(f.cx, CMD, 3, t));
+}
+
+KT1_CASE("VET-002-R1-R5", "a credit is capped at the band and gives one level at most; the level raises max health, heals a share and sets regeneration") {
+	Fixture f;
+	f.Add(1, TANK, 0);
+	f.world.units[1].hp = 50;
+	Credit(f.state, f.cx, 1, 1000, f.world);                                     // capped at 200: level 1 only
+	KT1_CHECK_EQ(Level(f, 1), 1);
+	KT1_CHECK_EQ(Xp(f, 1), 200.0f);
+	KT1_CHECK(std::fabs(f.world.units[1].maxHp - 110.0f) < 1e-4f);               // R3: base x (1 + 0.1)
+	KT1_CHECK(std::fabs(f.world.units[1].hp - 70.0f) < 1e-4f);                   // R4: + 0.2 x base
+	KT1_CHECK_EQ(f.world.params[1].level, 1);
+	KT1_CHECK_EQ(f.world.params[1].prev, 200.0f);
+	KT1_CHECK_EQ(f.world.params[1].next, 400.0f);
+	KT1_CHECK_EQ(f.world.params[1].regen, 1.0f);                                 // R5: t1 row
+	Credit(f.state, f.cx, 1, 150, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 1);
+	KT1_CHECK_EQ(Xp(f, 1), 350.0f);
+	f.Add(2, BOAT, 0);
+	Credit(f.state, f.cx, 2, 400, f.world);
+	KT1_CHECK_EQ(f.world.params[2].regen, 10.0f);                                // naval: one row up (t2)
+	f.Add(3, WALL, 0);
+	Credit(f.state, f.cx, 3, 1000, f.world);
+	KT1_CHECK_EQ(Xp(f, 3), 0.0f);                                                // VET-001 R5: cannot gain
+	for (int i = 0; i < 5; ++i) Credit(f.state, f.cx, 1, 1000, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 3);                                                // max_level
+	KT1_CHECK_EQ(f.world.params[1].next, 0.0f);
+}
+
+KT1_CASE("VET-003-R1", "a kill is shared by damage dealt; allies and self do not count; a dead attacker's share is dropped, or redistributed") {
+	Fixture f;
+	f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(3, TANK, 3);
+	f.Add(9, HEAVY, 0);                                                          // victim, mass 400
+	VetUnitDamaged(f.state, {9, 0, 1, 2, 30, false}, f.world);
+	VetUnitDamaged(f.state, {9, 0, 2, 2, 10, false}, f.world);
+	VetUnitDamaged(f.state, {9, 0, 3, 3, 1000, false}, f.world);                 // clamped to max health 800
+	VetUnitDamaged(f.state, {9, 0, 4, 1, 50, false}, f.world);                   // allied team: ignored
+	VetUnitDamaged(f.state, {9, 0, 1, 2, 5, true}, f.world);                     // paralyzer: ignored
+	const auto v = f.state.units.index.SlotOf(9);
+	KT1_CHECK_EQ(f.state.dealtSum[v], 840.0f);
+	KT1_CHECK_EQ(static_cast<int>(f.state.dealt[v].size()), 3);
+	f.world.units.erase(3);                                                      // gone: its share is lost (drop)
+	VetUnitDestroyed(f.state, f.cx, {9, HEAVY, 0, 1, 2}, 10, f.world);
+	KT1_CHECK(std::fabs(Xp(f, 1) - 400.0f * 30 / 840) < 1e-3f);
+	KT1_CHECK(std::fabs(Xp(f, 2) - 400.0f * 10 / 840) < 1e-3f);
+	KT1_CHECK(f.state.units.index.SlotOf(9) < 0);
+	Fixture g;
+	g.config.lost_share = "redistribute";
+	g.Add(1, TANK, 2); g.Add(2, TANK, 2); g.Add(9, HEAVY, 0);
+	VetUnitDamaged(g.state, {9, 0, 1, 2, 30, false}, g.world);
+	VetUnitDamaged(g.state, {9, 0, 2, 2, 10, false}, g.world);
+	VetUnitDestroyed(g.state, g.cx, {9, HEAVY, 0, 2, 2}, 10, g.world);
+	KT1_CHECK(std::fabs(Xp(g, 1) - 200.0f) < 1e-3f);                             // 400 x 30 / 40 = 300, capped at the band 200
+	KT1_CHECK_EQ(Level(g, 1), 1);
+	KT1_CHECK(std::fabs(Xp(g, 2) - 100.0f) < 1e-3f);
+	Fixture h;                                                                    // no damage on record: all to the killer
+	h.Add(1, TANK, 2); h.Add(9, TANK, 0);
+	h.world.units[9].building = true; h.world.units[9].progress = 0.25f;
+	VetUnitDestroyed(h.state, h.cx, {9, TANK, 0, 1, 2}, 10, h.world);
+	KT1_CHECK_EQ(Xp(h, 1), 25.0f);                                               // VET-001 R1: built share of the mass
+}
+
+KT1_CASE("ORD-014-R5", "a transport killed by an enemy pays its live cargo's shares; cargo killed with its transport pays through it once") {
+	Fixture f;
+	f.Add(1, HEAVY, 2);                                                          // killer, band 200 x ... large
+	f.defs.units[HEAVY].mass = 100000;
+	f.Add(5, TANK, 0); f.Add(6, TANK, 0); f.Add(7, TANK, 0);
+	f.world.units[5].cargo = {6, 7};
+	f.world.units[6].hp = 50;                                                    // half health: half its mass
+	f.world.units[7].carrier = 5;
+	f.world.units[7].hp = 100;
+	// 7 dies first, killed with its transport (no enemy attacker): its share waits on 5
+	VetUnitDestroyed(f.state, f.cx, {7, TANK, 0, NONE, NONE}, 20, f.world);
+	f.world.units.erase(7);
+	f.world.units[5].cargo = {6};
+	VetUnitDestroyed(f.state, f.cx, {5, TANK, 0, 1, 2}, 20, f.world);
+	KT1_CHECK(std::fabs(Xp(f, 1) - (100.0f + 100.0f + 50.0f)) < 1e-3f);          // the transport, 7's share, 6's half
+	VetUnitDestroyed(f.state, f.cx, {6, TANK, 0, NONE, NONE}, 20, f.world);      // 6 already paid this step
+	KT1_CHECK(std::fabs(Xp(f, 1) - 250.0f) < 1e-3f);
+}
+
+KT1_CASE("VET-003-R3", "a unit given to another team keeps its experience and its level is worked out again") {
+	Fixture f;
+	f.Add(1, TANK, 0);
+	Carry(f.state, 1, true, 450, 0);
+	VetAllowTransfer(f.state, 1, true);
+	KT1_CHECK_EQ(f.state.captureNow[f.state.units.index.SlotOf(1)], uint8_t{1});
+	VetUnitGiven(f.state, f.cx, 1, f.world);
+	KT1_CHECK_EQ(f.state.captureNow[f.state.units.index.SlotOf(1)], uint8_t{0});
+	KT1_CHECK_EQ(Level(f, 1), 2);                                                // 200 and 400 reached, 600 not
+	KT1_CHECK(std::fabs(f.world.units[1].maxHp - 120.0f) < 1e-4f);
+	KT1_CHECK_EQ(f.world.units[1].hp, 100.0f);                                   // no heal on a rebuild
+}
+
+KT1_RATE_CASE("VET-002-R5-REGEN", "a level's regeneration adds its health a second, per step, up to the maximum") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	f.Add(1, HEAVY, 0);                                                          // t2 row: 10 at level 1
+	Credit(f.state, f.cx, 1, 200, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 1);
+	f.world.units[1].hp = 100;
+	RunRegen(f.state, f.cx, f.world);
+	KT1_CHECK(std::fabs(f.world.units[1].hp - (100.0f + 10.0f / sps)) < 1e-4f);
+	f.world.units[1].hp = f.world.units[1].maxHp - 0.01f;
+	RunRegen(f.state, f.cx, f.world);
+	KT1_CHECK_EQ(f.world.units[1].hp, f.world.units[1].maxHp);
+	SetBase(f.state, f.cx, 1, 500, f.world);
+	KT1_CHECK_EQ(f.state.baseMax[f.state.units.index.SlotOf(1)], 500.0f);
+	VetUnitDestroyed(f.state, f.cx, {1, HEAVY, 0, NONE, NONE}, 1, f.world);
+	KT1_CHECK(f.state.regenerating.Empty());
+}
