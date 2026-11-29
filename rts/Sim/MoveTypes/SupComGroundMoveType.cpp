@@ -122,6 +122,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(rfAimDist),
 	CR_MEMBER(rfRecheckFrame),
 	CR_MEMBER(rfStillFrame),
+	CR_MEMBER(rfEngineWait),
 	CR_MEMBER(rfWaitUntil),
 	CR_MEMBER(rfWaits),
 	CR_MEMBER(rfRounds),

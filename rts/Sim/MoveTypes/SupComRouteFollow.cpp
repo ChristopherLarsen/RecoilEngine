@@ -86,6 +86,7 @@ namespace {
 
 	// a change of position smaller than this is no change (elmos; float noise and collision jitter; DESIGN)
 	constexpr float STILL_EPS = 0.1f;
+	constexpr int ENGINE_WAIT_FRAMES = 15;   // longest wait for the engine's queued first route (it answers in the next tick or so)
 }
 
 bool CSupComGroundMoveType::RouteFollowOn()
@@ -110,6 +111,7 @@ void CSupComGroundMoveType::RouteReset()
 	rfShortSeen = false;
 	rfLastWaited = false;
 	rfWaitShort = false;
+	rfEngineWait = -1;
 	// the test script is kept: a case sets it before giving the order
 }
 
@@ -508,6 +510,9 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 			if (pathID != 0)
 				RouteLoad(pathID);
 			rfRequests++;
+			// the engine answers its synced searches in a later tick (queued): its points are not in yet, so wait for them
+			// rather than search again (that would be a second search for one order: PTH-007-D)
+			rfEngineWait = (pathID != 0 && rfPts.empty())? frame + ENGINE_WAIT_FRAMES: -1;
 			if (RouteLog())
 				LOG("[SupComRoute] f=%d u=%d order start: engine path %u, %d points, searches %d", gs->frameNum, owner->id, pathID, int(rfPts.size()), rfRequests);
 		}
@@ -524,6 +529,15 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 	// the engine switched to another path of its own (it re-plans a route under a new id only on terrain changes)
 	if (pathID != 0 && pathID != rfPathID && rfScriptPos == 0)
 		RouteLoad(pathID);
+
+	// the order's first route still queued in the engine: its points are read as soon as they are in (RouteLoad again)
+	if (rfEngineWait >= 0) {
+		if (rfPts.empty() && pathID != 0 && pathID == rfPathID)
+			RouteLoad(pathID);
+		if (rfPts.empty() && pathID != 0 && frame <= rfEngineWait)
+			return;
+		rfEngineWait = -1;
+	}
 
 	if (pos.SqDistance2D(rfStillPos) > Square(STILL_EPS)) {
 		rfStillPos = pos;
@@ -633,7 +647,7 @@ void CSupComGroundMoveType::FlushRouteOps()
 		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
 		if (mt == nullptr)
 			continue;
-		const bool trace = RouteLog() && gs->frameNum <= 600;
+		const bool trace = RouteLog() && (gs->frameNum <= 600 || mt->rfScriptPos > 0);
 		if (trace)
 			LOG("[SupComRouteT] f=%d u=%d in p=%a,%a path %u next %d aim %d npts %d", gs->frameNum, id, u->pos.x, u->pos.z, mt->rfPathID, mt->rfNext, mt->rfAimIdx, int(mt->rfPts.size()));
 		mt->RouteFollowUpdate();

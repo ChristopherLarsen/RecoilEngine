@@ -314,6 +314,7 @@ private:
 	float rfAimDist = 0.0f;      ///< distance to the aim point when it was chosen
 	int rfRecheckFrame = 0;      ///< next periodic line test
 	int rfStillFrame = 0;        ///< frame of the last change of position
+	int rfEngineWait = -1;       ///< the order's first route is the engine's queued search: wait for its points until this frame (-1: none)
 	int rfWaitUntil = -1;        ///< R5/R9: a pending search after a wait (-1: none)
 	int rfWaits = 0;             ///< R5/R9: waits used in this round
 	int rfRounds = 0;            ///< R5/R9: rounds used in this order
