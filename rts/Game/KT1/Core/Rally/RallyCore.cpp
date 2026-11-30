@@ -1,0 +1,200 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Rally core: ord_rally.lua's decisions and exit geometry, fac_exit.lua's rules (RallyCore.h). Float, in the Lua's
+// order. Every `x ^ 2` of the Lua is pow(x, 2), exact in double, so it rounds to the float x * x. No engine include.
+
+#include "RallyCore.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Rally {
+
+namespace {
+
+constexpr int32_t MAX_ORDERS = 16;           // PLACEHOLDER (ord_rally.lua MAX_ORDERS; the HUD caps drawn orders too)
+constexpr Num SQUARE = 8;                    // PARITY:engine SQUARE_SIZE, elmos per map unit (ord_rally.lua `* 8`)
+constexpr Num HALF_SQUARE = 4;               // PARITY:engine SQUARE_SIZE / 2 (ord_rally.lua `* 4`: half a footprint)
+constexpr Num ENGINE_NEAR = 256;             // DESIGN (ord_rally.lua ENGINE_NEAR, pin 6db14bea13: free spots 140-180 out)
+constexpr Num LAUNCH_NEAR = 160;             // DESIGN (ord_rally.lua LAUNCH_NEAR, T36: 96 out)
+constexpr Num EXIT_CLEAR = 4;                // PLACEHOLDER (ord_rally.lua EXIT_CLEAR, elmos past the factory's front edge)
+constexpr int32_t WAYPOINT_CMD = 39401;      // DESIGN (the orders gadget's waypoint step, ord_rally.lua 39401)
+
+Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }
+Num Sq(Num v) { return v * v; }
+
+RallyOrder MoveTo(Num x, Num z) {
+	RallyOrder o;
+	o.kind = Kind::Move;
+	o.point = true;
+	o.x = x;
+	o.z = z;
+	return o;
+}
+
+} // namespace
+
+void RallyList::Set(const RallyOrder& order, bool add) {
+	if (!add) orders.clear();
+	if (static_cast<int32_t>(orders.size()) < MAX_ORDERS) orders.push_back(order);
+}
+
+int32_t RallyList::MaxOrders() { return MAX_ORDERS; }
+
+Allow AllowRally(const AllowFacts& f) {
+	if (!f.factory || f.kind == Kind::Other || f.numParams < 0) return Allow::Pass;
+	const bool point = f.numParams >= 3;   // DESIGN: a point order has x, y, z (the engine command layout)
+	if (point && f.hasPosition) {   // a point in the factory's own footprint is no rally (owner bug 2026-11-14, L4638)
+		const Num half = static_cast<Num>(std::max(f.xsize, f.zsize)) * HALF_SQUARE;
+		if (std::fabs(f.px - f.fx) <= half && std::fabs(f.pz - f.fz) <= half) return Allow::Pass;
+	}
+	const bool target = f.numParams == 1 && f.kind == Kind::Guard && f.targetValid;
+	if (target && !f.fromLua && f.targetFactory) return Allow::Pass;   // REQ FAC-002 v5 R10: the assist order (fac_guard)
+	if (!(point || target)) return Allow::Pass;
+	if (f.kind != Kind::Guard && !point) return Allow::Pass;
+	return Allow::Keep;
+}
+
+void Forward(int32_t facing, Num& fx, Num& fz) {
+	switch (facing) {   // PARITY:ord_rally.lua FWD (build facing south, east, north, west); others: south
+		case 1: fx = 1; fz = 0; return;
+		case 2: fx = 0; fz = -1; return;   // DESIGN: build facing 2 = north (engine facing codes)
+		case 3: fx = -1; fz = 0; return;   // DESIGN: build facing 3 = west (engine facing codes)
+		default: fx = 0; fz = 1; return;
+	}
+}
+
+void MirroredPoints(Num sideX, Num sideZ, std::vector<ExitPoint>& out) {
+	out.clear();
+	out.push_back({sideX, sideZ});
+	out.push_back({-sideX, sideZ});
+}
+
+int32_t MoveOffDelayFrames(Num delaySeconds, int32_t gameSpeed) {
+	return static_cast<int32_t>(DetMath::RoundHalfUp(delaySeconds * static_cast<Num>(gameSpeed)));
+}
+
+bool EngineStepsOnly(std::span<const QueuedView> queue, Num fx, Num fz) {
+	for (const QueuedView& c: queue) {
+		const bool near = c.point && Sq(c.x - fx) + Sq(c.z - fz) <= ENGINE_NEAR * ENGINE_NEAR;
+		if (!c.move || !near) return false;
+	}
+	return true;
+}
+
+void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
+	out.clear();
+	Num f1 = 0, f2 = 1;
+	Forward(f.facing, f1, f2);
+	const Num sx = f2, sz = -f1;   // sideways: east for a south-facing factory
+	const auto at = [&](Num side, Num fwd) { return MoveTo(f.fx + sx * side + f1 * fwd, f.fz + sz * side + f2 * fwd); };
+	const Num exitSide = f.exitSide * SQUARE;
+	const Num exitFwd = 0 * SQUARE + f.exitFwd * SQUARE;   // EXIT_FWD0 + EXIT_FWD * 8
+	const Num facDepth = static_cast<Num>((f.facing % 2 == 0) ? f.facZsize : f.facXsize) * HALF_SQUARE;   // DESIGN: even facing (south, north) uses the z size (engine facing codes)
+	const Num outLen = facDepth + static_cast<Num>(std::max(f.unitXsize, f.unitZsize)) * HALF_SQUARE + EXIT_CLEAR;
+	std::vector<RallyOrder> orders;
+	orders.push_back(at(0, outLen));   // the step out of the front
+	int32_t nExit = 1;
+	if (!f.rally.empty()) {
+		const RallyOrder& r1 = f.rally[0];
+		if (!f.points.empty() && r1.point) {   // ECO-012 v10 R3d: the exit point nearest the first rally point
+			bool has = false;
+			Num best = 0;
+			RallyOrder bp;
+			for (const ExitPoint& pt: f.points) {
+				const RallyOrder p = at(pt.side * SQUARE, pt.fwd * SQUARE);
+				const Num d = Sq(p.x - r1.x) + Sq(p.z - r1.z);
+				if (!has || d < best) {
+					has = true;
+					best = d;
+					bp = p;
+				}
+			}
+			if ((bp.x - f.fx) * f1 + (bp.z - f.fz) * f2 > outLen) {   // unless it lies within the front step
+				orders.push_back(bp);
+				nExit = 2;   // DESIGN: two exit points (ord_rally.lua GroundExit)
+			}
+		}
+		for (size_t i = 0; i < f.rally.size(); ++i) {   // ORD-010 R7: the rally orders in their order
+			const RallyOrder& o = f.rally[i];
+			const bool valid = i < f.guardValid.size() ? f.guardValid[i] : true;
+			if (o.kind != Kind::Guard || valid) orders.push_back(o);
+		}
+	} else {   // no rally: sideways then forwards (ECO-012 R3e), then R10's assisted factory's rest point
+		orders.push_back(at(exitSide, LuaMax(exitFwd, outLen)));
+		if (f.rest) {
+			Num b1 = 0, b2 = 1;
+			Forward(f.restFacing, b1, b2);
+			orders.push_back(MoveTo(f.restX + b2 * exitSide + b1 * exitFwd, f.restZ + (-b1) * exitSide + b2 * exitFwd));
+		}
+	}
+	for (size_t i = 0; i < orders.size(); ++i)
+		out.push_back({orders[i], i != 0, static_cast<int32_t>(i) < nExit});
+}
+
+bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first, Num& x, Num& z) {
+	if (points.empty() || !first.point) return false;
+	Num f1 = 0, f2 = 1;
+	Forward(facing, f1, f2);
+	const Num sx = f2, sz = -f1;
+	bool has = false;
+	Num best = 0;
+	for (const ExitPoint& pt: points) {
+		const Num wx = fx + (sx * pt.side + f1 * pt.fwd) * SQUARE;
+		const Num wz = fz + (sz * pt.side + f2 * pt.fwd) * SQUARE;
+		const Num d = Sq(wx - first.x) + Sq(wz - first.z);
+		if (!has || d < best) {
+			has = true;
+			best = d;
+			x = wx;
+			z = wz;
+		}
+	}
+	return true;
+}
+
+bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> rallyCmds, int32_t given, bool fly, bool side,
+                  bool hasSideTag, int32_t sideTag, Num fx, Num fz, std::vector<int32_t>& drop) {
+	drop.clear();
+	const int32_t q = static_cast<int32_t>(queue.size());
+	const int32_t n = given;
+	if (q < n) return false;
+	for (int32_t k = 0; k < n; ++k) {   // the tail must still be the rally orders
+		const QueueEntry& c = queue[static_cast<size_t>(q - n + k)];
+		if (k >= static_cast<int32_t>(rallyCmds.size())) return false;
+		if (!(c.cmd == rallyCmds[static_cast<size_t>(k)] || c.cmd == WAYPOINT_CMD)) return false;
+	}
+	for (int32_t i = 0; i < q - n; ++i) {
+		const QueueEntry& c = queue[static_cast<size_t>(i)];
+		bool keep = i == 0 && !fly && !side;
+		const Num d = c.point ? Sq(c.x - fx) + Sq(c.z - fz) : 0;
+		if (c.point && d > ENGINE_NEAR * ENGINE_NEAR && c.cmd != WAYPOINT_CMD) keep = true;   // someone's order far off
+		if (fly && c.move && c.point && d < LAUNCH_NEAR * LAUNCH_NEAR) keep = true;           // an aircraft's launch
+		if (hasSideTag && c.tag == sideTag) keep = true;                                        // R3d's side-point move
+		if (!keep) drop.push_back(c.tag);
+	}
+	return true;
+}
+
+bool PadFree(Num dist, Num sideA, Num sideB, Num fraction, bool destroyed) {
+	if (destroyed) return true;
+	return dist > fraction * LuaMax(sideA, sideB);
+}
+
+Num ShipExitOffset(Num base, Num step, Num length) { return base * (1 + step * length); }
+
+int32_t NearestExit(std::span<const WorldPoint> exits, Num rx, Num rz) {
+	int32_t best = -1;
+	Num bd = 0;
+	for (size_t i = 0; i < exits.size(); ++i) {
+		const Num d = Sq(exits[i].x - rx) + Sq(exits[i].z - rz);
+		if (best < 0 || d < bd) {
+			best = static_cast<int32_t>(i);
+			bd = d;
+		}
+	}
+	return best;
+}
+
+Num PassLimit(Num rolloff, Num margin) { return rolloff + margin; }
+
+} // namespace KT1::Core::Rally

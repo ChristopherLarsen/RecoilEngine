@@ -1,0 +1,164 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Formations core (LUA-FREE S15): the formation layout of gamedata/frm_layout.lua - which slots a formation move
+// has, which unit takes which slot and where each slot lies in the world. Pure functions; the future rule
+// (Rules/Formations) gathers the members and gives the orders. No engine include.
+//
+// Numbers are the Lua's: float (DetMath::LuaNumber, this engine's LUA_NUMBER) in the Lua's order of evaluation, so a
+// check mode compares bit for bit. Every sort is a total order that ends on the unit id (the Lua's comparators), so
+// std::sort gives the Lua's table.sort result whatever the input order. No trig here.
+//
+// Not here: L.Release (the HUD's right-drag, unsynced: step D20) and L.DefInfo (the rule reads the def facts once at
+// load). The values (frm_values.lua frm, a fixture overlay) come in as LayoutValues.
+
+#ifndef KT1_CORE_FORMATIONS_FORMATION_LAYOUT_H
+#define KT1_CORE_FORMATIONS_FORMATION_LAYOUT_H
+
+#include <cstdint>
+#include <functional>
+#include <span>
+#include <vector>
+
+#include "Game/KT1/Core/Common/DetMath.h"
+
+namespace KT1::Core::Formations {
+
+using Num = DetMath::LuaNumber;
+using UnitId = int32_t;
+
+// frm_layout.lua L.LINE, L.COMPACT
+enum class Kind : uint8_t { Line = 0, Compact = 1 };
+// frm_layout.lua Cat(m)
+enum class Category : uint8_t { Front, Artillery, Missile, Support };
+// REQ FRM-002 v2 roles (customParams frm_role); Other: a role string that is none of these (Cat: support)
+enum class Role : uint8_t { Front, Artillery, Support, Other };
+
+// one member (frm_layout.lua L.Plan members; L.DefInfo fields)
+struct Member {
+	UnitId id = -1;
+	int32_t def = -1;          // the unit def id (m.kind); -1: none (m.kind == nil)
+	Role role = Role::Support;
+	bool missile = false;
+	Num footprint = 2;         // map units
+	Num speed = 0;
+	bool fly = false;
+	bool water = false;
+	bool sub = false;
+	Num x = 0, z = 0;          // elmos
+	Category cat = Category::Support;   // set by MakePlan (Cat), or by the row layout
+};
+
+// one slot (L.Slots out[], then L.Plan's world position)
+struct Slot {
+	Category cat = Category::Front;
+	UnitId id = -1;
+	Num across = 0, behind = 0;   // map units
+	Num x = 0, z = 0;             // elmos (L.Plan)
+	bool front = false;
+	bool operator==(const Slot&) const = default;
+};
+
+// { F, step } of a row-step table (F.row.steps, F.blocks.land.steps)
+struct StepPoint {
+	Num footprint = 0, step = 0;
+};
+// F.blocks land A / B rows: { area_up_to (-1: any), width, rows }
+struct LandBlockRow {
+	Num areaUpTo = -1;
+	int32_t width = 0;
+};
+// F.blocks naval A / B rows: { sea_up_to, sub_up_to, ship_width, sub_width }
+struct NavalBlockRow {
+	Num seaUpTo = -1, subUpTo = -1;
+	int32_t shipWidth = 0, subWidth = 0;
+};
+// one { n, width } of the interpolated rank-width table (frm_values.lua V.rankWidth table form)
+struct RankPoint {
+	Num n = 0, width = 0;
+};
+
+// frm_values.lua frm (or a fixture overlay). Absent tables are false/nil in the Lua: has* false.
+struct LayoutValues {
+	Num spacingExtra = 0;
+	bool hasRankGap = false;
+	Num rankGap = 0;
+	int32_t blockWidth = 1;
+	int32_t singleKindRankMax = 0;
+	// F.row (PTH-006 v5)
+	bool hasRow = false;
+	int32_t rowCount = 4;
+	std::vector<Num> rowSlotX;              // slot_x, in steps
+	std::vector<StepPoint> rowSteps;
+	// F.blocks (PTH-006 v7 R6, R7)
+	bool hasBlocks = false;
+	Num separation = 0;                    // set by the reader: 2.25 when the table has none (frm_layout.lua `or 2.25`)
+	bool hasLand = false;
+	std::vector<StepPoint> landSteps;
+	std::vector<LandBlockRow> landA, landB;
+	bool hasNaval = false;
+	Num navalStepFraction = 0, navalStepAbsolute = 0, navalLineBreak = 0;
+	std::vector<NavalBlockRow> navalA, navalB;
+};
+
+// frm_values.lua V.rankWidth(t, n): the rank width for n units (a fixture's function form: the caller's own callable)
+using RankWidthFn = std::function<int32_t(int32_t n)>;
+int32_t RankWidthTable(std::span<const RankPoint> t, int32_t n);
+
+Kind KindOf(Num k);                                   // L.Kind
+bool Travel(bool present, Num v);                     // L.Travel
+void Facing(Num fx, Num fz, Num& outX, Num& outZ);    // L.Facing
+Category CategoryOf(const Member& m);                 // Cat
+Num RowFootprint(const Member& m);                    // L.RowFootprint
+Num RowStep(std::span<const StepPoint> steps, Num f); // L.RowStep
+Num Slowest(std::span<const Member> members);         // L.Slowest; 0: none (the Lua's nil; the gadget reads `or 0`)
+Kind Shape(std::span<const Member> members, int32_t pick);   // L.Shape; pick < 0: none
+
+// L.Block's result
+struct Block {
+	Num step = 0;
+	int32_t width = 0;     // 0: no row of the table matched (the Lua's nil width)
+	Num gap = 0;
+};
+bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, Block& out);   // false: the Lua's nil
+
+// L.Slots over members in id order with their cat set: fills `out`, returns the slot size. The row layout sets each
+// member's cat to front, as the Lua does.
+Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const RankWidthFn& rankWidth,
+          std::vector<Slot>& out);
+// L.Assign: within each category the units take its slots in (across, behind, id) order, units in (a, id) order
+void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz);
+
+// L.Plan's result
+struct Plan {
+	Kind kind = Kind::Line;
+	Num fx = 0, fz = 1, rx = 1, rz = 0;
+	Num slot = 0;
+	std::vector<Slot> slots;   // in unit id order
+};
+struct PlanOrder {
+	Num x = 0, z = 0;          // the destination, elmos
+	Num fx = 0, fz = 0;        // the facing as given
+	Num kind = 0;              // as given (L.Kind)
+	Num mu = 1;                // elmos per map unit
+};
+// L.Plan: a member listed twice counts once
+void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
+              Plan& out);
+
+// L.Key: the batch key of one formation order (team, shift, rounded destination and facing, kind, travel, order)
+struct BatchKey {
+	int32_t team = 0, shift = 0;
+	Num x = 0, z = 0, fx = 0, fz = 0;
+	int32_t kind = 0, travel = 0;
+	Num order = 0;
+	bool operator==(const BatchKey&) const = default;
+};
+struct FormationParams {   // the order's params L.P_* (present: the param is there)
+	Num x = 0, z = 0, fx = 0, fz = 0, kind = 0, order = 0;
+	bool hasTravel = false;
+	Num travel = 0;
+};
+BatchKey KeyOf(int32_t team, const FormationParams& p, bool shift);
+
+} // namespace KT1::Core::Formations
+
+#endif

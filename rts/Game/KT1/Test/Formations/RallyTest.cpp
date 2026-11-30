@@ -1,0 +1,247 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Rally core cases (LUA-FREE S15): factory rally and exit (ord_rally.lua, fac_exit.lua) and factory guard
+// (fac_guard.lua). Each expected value is worked by hand from the Lua named in the case text.
+
+#include <vector>
+
+#include "Game/KT1/Core/Rally/FactoryGuard.h"
+#include "Game/KT1/Core/Rally/RallyCore.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::Rally;
+
+namespace {
+
+RallyOrder Point(Kind k, Num x, Num z) {
+	RallyOrder o;
+	o.kind = k;
+	o.point = true;
+	o.x = x;
+	o.z = z;
+	return o;
+}
+
+AllowFacts FactoryAt(Kind k, int32_t params, Num px, Num pz) {
+	AllowFacts f;
+	f.factory = true;
+	f.kind = k;
+	f.numParams = params;
+	f.px = px;
+	f.pz = pz;
+	f.hasPosition = true;
+	f.fx = 100;
+	f.fz = 100;
+	f.xsize = 6;
+	f.zsize = 4;
+	return f;
+}
+
+} // namespace
+
+KT1_CASE("RALLY-CORE-LIST", "ord_rally.lua Set: without Shift replaces, with Shift adds, at most 16 kept; Clear empties") {
+	RallyList l;
+	for (int i = 0; i < 20; ++i) l.Set(Point(Kind::Move, static_cast<Num>(i), 0), true);
+	KT1_CHECK_EQ(l.Orders().size(), size_t(16));
+	KT1_CHECK(l.Orders()[15].x == 15);   // later ones dropped
+	l.Set(Point(Kind::Patrol, 7, 8), false);
+	KT1_CHECK(l.Orders().size() == 1 && l.Orders()[0].kind == Kind::Patrol);
+	l.Clear();
+	KT1_CHECK(l.Orders().empty());
+}
+
+KT1_CASE("RALLY-CORE-ALLOW", "ord_rally.lua AllowCommand: what a factory keeps as rally and what it passes on") {
+	// half footprint = max(6, 4) * 4 = 24 round (100, 100): (124, 100) is inside, (124.5, 100) outside
+	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 3, 500, 500)) == Allow::Keep);
+	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 3, 124, 100)) == Allow::Pass);
+	KT1_CHECK(AllowRally(FactoryAt(Kind::Fight, 3, static_cast<Num>(124.5), 100)) == Allow::Keep);
+	KT1_CHECK(AllowRally(FactoryAt(Kind::Other, 3, 500, 500)) == Allow::Pass);
+	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 1, 0, 0)) == Allow::Pass);         // a move without a point
+	AllowFacts g = FactoryAt(Kind::Guard, 1, 0, 0);
+	KT1_CHECK(AllowRally(g) == Allow::Pass);                                       // no valid target
+	g.targetValid = true;
+	KT1_CHECK(AllowRally(g) == Allow::Keep);                                       // a rally guard on a unit
+	g.targetFactory = true;
+	KT1_CHECK(AllowRally(g) == Allow::Pass);                                       // FAC-002 R10: a player's assist
+	g.fromLua = true;
+	KT1_CHECK(AllowRally(g) == Allow::Keep);                                       // a script's stays a rally order
+	AllowFacts n = FactoryAt(Kind::Move, 3, 500, 500);
+	n.factory = false;
+	KT1_CHECK(AllowRally(n) == Allow::Pass);
+}
+
+KT1_CASE("RALLY-CORE-EXIT", "ord_rally.lua GroundExit, no rally: the step out of the front, then sideways and forwards, then R10's rest point") {
+	// south-facing factory at (1000, 1000), 8 squares deep: facDepth 32; unit 2 x 3: 12; out = 32 + 12 + 4 = 48.
+	// 1: (1000, 1048), internal, not queued. 2: (1000 + 3.9 * 8, 1000 + max(32, 48)), queued, not internal.
+	// rest factory at (2000, 500) facing east (1, 0): (2000 + 0 * 31.2 + 1 * 32, 500 - 1 * 31.2 + 0 * 32) = (2032, 500 - 31.2)
+	GroundExitFacts f;
+	f.fx = 1000;
+	f.fz = 1000;
+	f.facing = 0;
+	f.facXsize = 8;
+	f.facZsize = 8;
+	f.unitXsize = 2;
+	f.unitZsize = 3;
+	f.exitSide = static_cast<Num>(3.9);
+	f.exitFwd = 4;
+	std::vector<ExitOrder> out;
+	GroundExit(f, out);
+	KT1_CHECK_EQ(out.size(), size_t(2));
+	KT1_CHECK(out[0].order.x == 1000 && out[0].order.z == 1048 && out[0].internal && !out[0].shift);
+	const Num side = static_cast<Num>(3.9) * 8;
+	KT1_CHECK(out[1].order.x == 1000 + side && out[1].order.z == 1048 && out[1].shift && !out[1].internal);
+	f.rest = true;
+	f.restX = 2000;
+	f.restZ = 500;
+	f.restFacing = 1;
+	GroundExit(f, out);
+	KT1_CHECK_EQ(out.size(), size_t(3));
+	KT1_CHECK(out[2].order.x == 2032 && out[2].order.z == 500 + (-1) * side && !out[2].internal);
+}
+
+KT1_CASE("RALLY-CORE-EXITRALLY", "ord_rally.lua GroundExit with a rally: R3d's exit point only past the front step; rally orders after") {
+	// land points (3, 0), (-3, 0): (1024, 1000) is nearest a rally at (1500, 1000) but lies 0 ahead (not > 48): left out
+	GroundExitFacts f;
+	f.fx = 1000;
+	f.fz = 1000;
+	f.facXsize = 8;
+	f.facZsize = 8;
+	f.unitXsize = 2;
+	f.unitZsize = 3;
+	f.exitSide = 4;
+	f.exitFwd = 4;
+	const std::vector<ExitPoint> land = {{3, 0}, {-3, 0}};
+	RallyOrder guard;
+	guard.kind = Kind::Guard;
+	guard.point = false;
+	guard.target = 77;
+	const std::vector<RallyOrder> rally = {Point(Kind::Move, 1500, 1000), guard, Point(Kind::Patrol, 1600, 1000)};
+	const bool valid[] = {true, false, true};
+	f.points = land;
+	f.rally = rally;
+	f.guardValid = valid;
+	std::vector<ExitOrder> out;
+	GroundExit(f, out);
+	KT1_CHECK_EQ(out.size(), size_t(3));   // step out, move, patrol (the guard's target is gone)
+	KT1_CHECK(out[0].internal && !out[1].internal && out[1].order.x == 1500 && out[2].order.kind == Kind::Patrol);
+	// naval points (-2.5, -8), (-2.5, 8): (980, 936) and (980, 1064); a rally at (1000, 3000) takes (980, 1064), 64 ahead > 48
+	const std::vector<ExitPoint> naval = {{static_cast<Num>(-2.5), -8}, {static_cast<Num>(-2.5), 8}};
+	const std::vector<RallyOrder> far = {Point(Kind::Move, 1000, 3000)};
+	f.points = naval;
+	f.rally = far;
+	f.guardValid = {};
+	GroundExit(f, out);
+	KT1_CHECK_EQ(out.size(), size_t(3));
+	KT1_CHECK(out[1].order.x == 980 && out[1].order.z == 1064 && out[1].internal && out[1].shift);
+	KT1_CHECK(!out[2].internal && out[2].order.z == 3000);
+}
+
+KT1_CASE("RALLY-CORE-STEPS", "ord_rally.lua: only the engine's moves within 256 elmos leave the exit to the rule; R3d side point of air") {
+	const std::vector<QueuedView> near = {{true, true, 1100, 1100}};
+	const std::vector<QueuedView> farq = {{true, true, 1300, 1000}};   // 300 > 256
+	const std::vector<QueuedView> other = {{false, true, 1000, 1000}};
+	KT1_CHECK(EngineStepsOnly(near, 1000, 1000) && !EngineStepsOnly(farq, 1000, 1000) && !EngineStepsOnly(other, 1000, 1000));
+	KT1_CHECK(EngineStepsOnly(std::vector<QueuedView>{}, 1000, 1000));
+	// AIR-A points (0, 3), (-3, 0), south facing at (1000, 1000): (1000, 1024) and (976, 1000); a rally at (1000, 2000) takes the first
+	const std::vector<ExitPoint> air = {{0, 3}, {-3, 0}};
+	Num x = 0, z = 0;
+	KT1_CHECK(SidePoint(1000, 1000, 0, air, Point(Kind::Move, 1000, 2000), x, z) && x == 1000 && z == 1024);
+	RallyOrder g;
+	g.kind = Kind::Guard;
+	g.point = false;
+	KT1_CHECK(!SidePoint(1000, 1000, 0, air, g, x, z));
+}
+
+KT1_CASE("RALLY-CORE-REBUILD", "ord_rally.lua Rebuild: drop the engine's steps between the first order and the rally tail") {
+	// queue: move (1010, 1050) tag 1 (first, kept), move (1100, 1000) tag 2 (engine step, dropped), rally move cmd 10 tag 3
+	const std::vector<QueueEntry> q = {{10, true, false, true, 1010, 1050, 1}, {10, true, false, true, 1100, 1000, 2}, {10, true, false, true, 3000, 3000, 3}};
+	const std::vector<int32_t> cmds = {10};
+	std::vector<int32_t> drop;
+	KT1_CHECK(RebuildDrops(q, cmds, 1, false, false, false, 0, 1000, 1000, drop) && drop == std::vector<int32_t>{2});
+	// an aircraft: no first order kept, its launch within 160 kept (tag 2 at 100 off), tag 1 at 50 off kept too
+	KT1_CHECK(RebuildDrops(q, cmds, 1, true, false, false, 0, 1000, 1000, drop) && drop.empty());
+	// R3d's side point is set: the first order goes unless it is the side move by tag
+	KT1_CHECK(RebuildDrops(q, cmds, 1, false, true, true, 2, 1000, 1000, drop) && drop == std::vector<int32_t>{1});
+	const std::vector<int32_t> fight = {16};
+	KT1_CHECK(!RebuildDrops(q, fight, 1, false, false, false, 0, 1000, 1000, drop));   // the tail is not the rally any more
+	KT1_CHECK(!RebuildDrops(q, cmds, 4, false, false, false, 0, 1000, 1000, drop));
+}
+
+KT1_CASE("RALLY-CORE-FACEXIT", "fac_exit.lua on the FAC-002 v5 fixture (cases A, C to F) and the move-off delay") {
+	KT1_CHECK_EQ(PassLimit(static_cast<Num>(2.5), 2), static_cast<Num>(4.5));
+	const std::vector<WorldPoint> slip = {{1000, 1200}, {1000, 800}};
+	KT1_CHECK(NearestExit(slip, 1000, 3000) == 0 && NearestExit(slip, 1000, -500) == 1);
+	KT1_CHECK(NearestExit(std::vector<WorldPoint>{}, 0, 0) == -1);
+	// 0.6 * max(2, 3) = 1.8: 1.7 not free, 1.9 free; destroyed: free
+	KT1_CHECK(!PadFree(static_cast<Num>(1.7), 2, 3, static_cast<Num>(0.6), false) && PadFree(static_cast<Num>(1.9), 2, 3, static_cast<Num>(0.6), false));
+	KT1_CHECK(PadFree(0, 2, 3, static_cast<Num>(0.6), true));
+	KT1_CHECK_EQ(ShipExitOffset(10, static_cast<Num>(0.2), 5), static_cast<Num>(20));   // 10 * (1 + 0.2 * 5)
+	KT1_CHECK(MoveOffDelayFrames(static_cast<Num>(0.2), 30) == 6 && MoveOffDelayFrames(static_cast<Num>(0.2), 10) == 2);
+	Num x = 0, z = 0;
+	Forward(1, x, z);
+	KT1_CHECK(x == 1 && z == 0);
+	Forward(9, x, z);
+	KT1_CHECK(x == 0 && z == 1);
+	std::vector<ExitPoint> m;
+	MirroredPoints(3, 1, m);
+	KT1_CHECK(m.size() == 2 && m[1].side == -3 && m[1].fwd == 1);
+}
+
+KT1_CASE("FACG-CORE-ALLOW", "fac_guard.lua AllowCommand: R9 a script's factory guard is refused; R10 a player's starts an assist") {
+	GuardFacts f;
+	f.guard = true;
+	f.orderedFactory = true;
+	f.hasTarget = true;
+	f.targetFactory = true;
+	KT1_CHECK(AllowGuard(f) == GuardAllow::Assist);
+	f.fromLua = true;
+	KT1_CHECK(AllowGuard(f) == GuardAllow::Refuse);
+	f.fromLua = false;
+	f.targetSelf = true;
+	KT1_CHECK(AllowGuard(f) == GuardAllow::Pass);
+	f.targetSelf = false;
+	f.orderedFactory = false;   // a builder may guard a factory
+	KT1_CHECK(AllowGuard(f) == GuardAllow::Pass);
+	f.orderedFactory = true;
+	f.targetFactory = false;
+	KT1_CHECK(AllowGuard(f) == GuardAllow::Pass);
+	f.targetFactory = true;
+	f.guard = false;
+	KT1_CHECK(AllowGuard(f) == GuardAllow::Pass);
+}
+
+KT1_CASE("FACG-CORE-WAITING", "fac_guard.lua Waiting and START_F: build entries without the one in progress; 0.5 s rounded") {
+	const std::vector<int32_t> q = {-5, -5, -6, 25};
+	std::vector<int32_t> w;
+	Waiting(q, true, w);
+	KT1_CHECK((w == std::vector<int32_t>{-5, -6}));
+	Waiting(q, false, w);
+	KT1_CHECK((w == std::vector<int32_t>{-5, -5, -6}));
+	KT1_CHECK(StartFrames(static_cast<Num>(0.5), 30) == 15 && StartFrames(static_cast<Num>(0.5), 10) == 5 && LookFrames() == 3);
+}
+
+KT1_CASE("FACG-CORE-STEP", "fac_guard.lua GameFrame: release, ask the removal, take the item once B lost one, give up after 90 frames") {
+	AssistRecord r;
+	r.of = 2;
+	r.at = 100;
+	AssistFacts f;
+	f.ownGuard = false;
+	KT1_CHECK(AssistStep(r, f, 101, 15) == AssistAct::None);      // f <= at + 2: the guard may not be in A's queue yet
+	KT1_CHECK(AssistStep(r, f, 103, 15) == AssistAct::Release);
+	f.ownGuard = true;
+	f.targetBuilding = true;
+	f.firstWaiting = -5;
+	f.targetQueue = 8;
+	KT1_CHECK(AssistStep(r, f, 112, 15) == AssistAct::None);      // before at + START_F
+	KT1_CHECK(AssistStep(r, f, 115, 15) == AssistAct::AskRemove && r.waiting && r.n0 == 8 && r.def == -5 && r.waitAt == 115);
+	KT1_CHECK(AssistStep(r, f, 118, 15) == AssistAct::None);
+	f.targetQueue = 7;
+	KT1_CHECK(AssistStep(r, f, 121, 15) == AssistAct::GiveAssistant && !r.waiting);
+	f.targetQueue = 8;
+	KT1_CHECK(AssistStep(r, f, 124, 15) == AssistAct::AskRemove);
+	KT1_CHECK(AssistStep(r, f, 213, 15) == AssistAct::None);      // 124 + 90 = 214
+	KT1_CHECK(AssistStep(r, f, 214, 15) == AssistAct::WaitExpired && !r.waiting);
+	f.assistantBuilding = true;
+	KT1_CHECK(AssistStep(r, f, 217, 15) == AssistAct::None);
+	f.alive = false;
+	KT1_CHECK(AssistStep(r, f, 220, 15) == AssistAct::Release);
+}
