@@ -6,8 +6,10 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
+#include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -429,4 +431,73 @@ KT1_RATE_CASE("SHOTT-STEADY", "steady steps allocate nothing") {
 	rig.Step(50);
 	rig.Step(50);
 	KT1_CHECK_EQ(AllocationCount(), before);
+}
+
+KT1_CASE("SHOTF-DRAW-OWNERSHIP", "readiness and successful world draws follow the current draw frame") {
+	DrawOwnership owner;
+	const uint32_t firstFrame = 11;
+	KT1_CHECK(!owner.Ready(firstFrame, true, true, true, 1));
+	owner.settledFrame = firstFrame;
+	KT1_CHECK(!owner.Ready(firstFrame, true, true, true, 0));
+	KT1_CHECK(!owner.Ready(firstFrame, true, true, false, 1));
+	KT1_CHECK(!owner.Ready(firstFrame, true, false, true, 1));
+	KT1_CHECK(owner.Ready(firstFrame, true, true, true, 1));
+	KT1_CHECK(!owner.InWorld(firstFrame));
+	KT1_CHECK(!owner.DidDraw(firstFrame) && owner.HasUndrawnPlan());
+
+	FollowerState fallback;
+	fallback.stains.push_back({{}, 4.0f, 1.0f, -1});
+	fallback.stains.push_back({{}, 4.0f, 1.0f, 7});
+	DiscardPendingStains(fallback);
+	KT1_CHECK(fallback.stains.size() == 1 && fallback.stains[0].decal == 7);
+
+	owner.worldFrame = firstFrame;
+	KT1_CHECK(owner.InWorld(firstFrame) && !owner.DidDraw(firstFrame));
+	owner.drawnFrame = firstFrame;
+	KT1_CHECK(owner.DidDraw(firstFrame) && !owner.HasUndrawnPlan());
+	KT1_CHECK_MSG(!owner.Ready(firstFrame, false, true, true, 1), "capture flips the rule off after Genesis");
+	KT1_CHECK_MSG(owner.Settled(firstFrame), "standalone defers until the final world draw decision");
+	KT1_CHECK_MSG(owner.DidDraw(firstFrame), "a later flip or reload does not transfer a submitted pass");
+	owner.settledFrame = 0;
+	KT1_CHECK_MSG(owner.DidDraw(firstFrame), "accepted reload invalidates readiness only");
+
+	const uint32_t nextFrame = firstFrame + 1;
+	KT1_CHECK_MSG(!owner.Ready(nextFrame, true, true, true, 1), "capture enables it before the host has settled");
+	KT1_CHECK(!owner.InWorld(nextFrame) && !owner.DidDraw(nextFrame));
+	owner.settledFrame = nextFrame;
+	KT1_CHECK(owner.Ready(nextFrame, true, true, true, 1));
+	KT1_CHECK(!owner.DidDraw(nextFrame) && owner.HasUndrawnPlan());
+}
+
+KT1_CASE("SHOTF-RECIPE-RELOAD", "missing and rejected reloads preserve recipes; an accepted empty replacement releases them") {
+	using KT1::Data::Strictness;
+	FollowerConfig config;
+	KT1_CHECK(config.recipes.empty());
+	KT1_CHECK(ReadFollowerConfig(R"({"recipes":[{"name":"missile.hum.s"}]})", Strictness::Dev, config).accepted);
+	KT1_CHECK(config.recipes.size() == 1 && config.recipes[0].name == "missile.hum.s");
+	KT1_CHECK(!ReadFollowerConfig(std::nullopt, Strictness::Dev, config).accepted);
+	KT1_CHECK(!ReadFollowerConfig("{", Strictness::Release, config).accepted);
+	KT1_CHECK(config.recipes.size() == 1 && config.recipes[0].name == "missile.hum.s");
+	KT1_CHECK(!ReadFollowerConfig(R"({"recipes":[{"name":"bolt.hum.s","typo":true}]})", Strictness::Dev, config).accepted);
+	KT1_CHECK(config.recipes.size() == 1 && config.recipes[0].name == "missile.hum.s");
+	KT1_CHECK(ReadFollowerConfig(R"({"recipes":[]})", Strictness::Dev, config).accepted);
+	KT1_CHECK(config.recipes.empty());
+}
+
+
+KT1_CASE("SHOTF-WEAPON-COVERAGE", "weapon mapping uses the exact variant, then base, and excludes missing weapons") {
+	KT1::FxDraw::KeyTable keys;
+	WeaponFx weapon;
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
+
+	std::copy_n("missile", sizeof("missile"), weapon.fxClass);
+	std::copy_n("orbital", sizeof("orbital"), weapon.fxVariant);
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
+	KT1::FxDraw::BuildKeys(keys, {"missile.hum.s"});
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == 0);
+	KT1::FxDraw::BuildKeys(keys, {"missile.hum.s", "missile.hum.s.orbital"});
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == 1);
+
+	std::copy_n("bolt", sizeof("bolt"), weapon.fxClass);
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
 }

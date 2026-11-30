@@ -34,6 +34,7 @@ class LuaOpenGL {
 		static bool PushEntries(lua_State* L);
 
 		static bool IsDrawingEnabled(lua_State* L) { return GetLuaContextData(L)->drawingEnabled; }
+		static bool IsWorldDrawingEnabled(lua_State* L) { return drawMode == DRAW_WORLD && IsDrawingEnabled(L); }
 		static void SetDrawingEnabled(lua_State* L, bool value) { GetLuaContextData(L)->drawingEnabled = value; }
 
 		static bool CanUseShaders() { return canUseShaders; }

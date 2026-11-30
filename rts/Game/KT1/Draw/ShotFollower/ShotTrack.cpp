@@ -8,10 +8,35 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Data/Config.h"
 
 namespace KT1::ShotFollower {
+
+Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Strictness strictness, FollowerConfig& target) {
+	if (text) return Data::ParseInto(*text, strictness, target);
+	Data::Report report;
+	report.strictness = strictness;
+	report.Error("", "file not found in the game archive");
+	return report;
+}
+
+Core::Fx::RosterKey WeaponRecipeKey(const FxDraw::KeyTable& keys, const Core::Fx::WeaponFx& weapon) {
+	if (weapon.fxClass[0] == 0) return Core::Fx::NO_KEY;
+	constexpr const char* FACTIONS[] = {"hum", "ara", "gry", "had"};  // DESIGN: in the order of Core::Fx::Faction
+	constexpr const char* TIERS[] = {"s", "m", "l", "xl"};            // DESIGN: in the order of Core::Fx::Tier
+	const size_t faction = std::min(static_cast<size_t>(weapon.faction), std::size(FACTIONS) - 1);
+	const size_t tier = std::min(static_cast<size_t>(weapon.tier), std::size(TIERS) - 1);
+	const std::string name = std::string(weapon.fxClass) + "." + FACTIONS[faction] + "." + TIERS[tier];
+	if (weapon.fxVariant[0] != 0) {
+		const Core::Fx::RosterKey variant = FxDraw::KeyOf(keys, name + "." + weapon.fxVariant);
+		if (variant != Core::Fx::NO_KEY) return variant;
+	}
+	return FxDraw::KeyOf(keys, name);
+}
+
 namespace Parts {
 namespace {
 constexpr float WAVER_SECOND_RATE = 2.3f;     // DESIGN (gfx_shots.lua Waver): the flicker's second, unrelated rate
@@ -512,6 +537,11 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 // removes what has run out; the system destroys those stains' ground decals before the call
 void ExpireStains(FollowerState& s, float now) {
 	std::erase_if(s.stains, [now](const Stain& stain) { return stain.until <= now; });
+}
+
+// A frame handed to the Lua follower must not replay its pending marks on a later native draw.
+void DiscardPendingStains(FollowerState& s) {
+	std::erase_if(s.stains, [](const Stain& stain) { return stain.decal == -1; });
 }
 
 } // namespace KT1::ShotFollower

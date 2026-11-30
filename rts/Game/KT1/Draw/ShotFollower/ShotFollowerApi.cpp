@@ -100,6 +100,30 @@ int LHeavyStats(lua_State* L) {
 	return 1;
 }
 
+int LReady(lua_State* L) {
+	const System* s = System::Running();
+	const bool ready = s != nullptr && s->Ready();
+	lua_pushboolean(L, ready);
+	if (!ready) return 1;
+	lua_pushnumber(L, s->MappingGeneration());
+	return 2;
+}
+
+int LDidDraw(lua_State* L) {
+	lua_pushboolean(L, DidDraw());
+	return 1;
+}
+
+int LCoversWeapon(lua_State* L) {
+	const int weaponDefId = luaL_checkint(L, 1);
+	const System* s = System::Running();
+	const ShotRecipe* recipe = s != nullptr ? s->RecipeForWeapon(weaponDefId) : nullptr;
+	lua_pushboolean(L, recipe != nullptr);
+	if (recipe == nullptr) return 1;
+	lua_pushlstring(L, recipe->name.data(), recipe->name.size());
+	return 2;
+}
+
 // the gadget draws the world pass itself, by Draw in its DrawWorld; the world phase then draws nothing
 int LSetHosted(lua_State* L) {
 	if (System* s = System::Installed()) s->SetHosted(lua_toboolean(L, 1));
@@ -108,8 +132,8 @@ int LSetHosted(lua_State* L) {
 
 int LDraw(lua_State* L) {
 	bool drawn = false;
-	System* s = System::Running();
-	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) {
+	System* s = System::Installed();
+	if (s != nullptr && LuaOpenGL::IsWorldDrawingEnabled(L)) {
 		SCOPED_TIMER("KT1::ShotFollower");
 		drawn = s->DrawHosted();
 	}
@@ -120,6 +144,17 @@ int LDraw(lua_State* L) {
 } // namespace
 
 bool Active() { return System::Running() != nullptr; }
+
+bool DeferStandaloneRibbons() {
+	const System* s = System::Installed();
+	// Genesis has run: wait for the actual draw, even if a switch now changes during this frame.
+	return s != nullptr && (s->Settled() || s->DidDraw());
+}
+
+bool DidDraw() {
+	const System* s = System::Installed();
+	return s != nullptr && s->DidDraw();
+}
 
 std::span<const Glow> Glows() {
 	const System* s = System::Running();
@@ -133,6 +168,9 @@ bool Reload(const char* why) {
 
 void PushShotFollowerBridge(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
+	LuaPushRawNamedCFunc(L, "Ready", LReady);
+	LuaPushRawNamedCFunc(L, "DidDraw", LDidDraw);
+	LuaPushRawNamedCFunc(L, "CoversWeapon", LCoversWeapon);
 	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
 	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 	LuaPushRawNamedCFunc(L, "Glows", LGlows);

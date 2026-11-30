@@ -10,8 +10,10 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Column.h"
@@ -19,6 +21,7 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
 #include "Game/KT1/Core/ShotFollower/ShotFollowerCore.h"
+#include "Game/KT1/Data/Report.h"
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
 #include "Game/KT1/Draw/ShotFollower/ShotRecipe.h"
@@ -138,6 +141,12 @@ struct FollowerConfig {               // game/data/kt1/shotfollower.json
 	}
 };
 
+// A missing or rejected file leaves the previously accepted values intact.
+Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Strictness strictness, FollowerConfig& target);
+
+// A missing variant uses the class row. An untagged or unmapped weapon returns NO_KEY.
+Core::Fx::RosterKey WeaponRecipeKey(const FxDraw::KeyTable& keys, const Core::Fx::WeaponFx& weapon);
+
 namespace TrackFlag {
 constexpr uint16_t Enemy = 1u << 0;
 constexpr uint16_t New = 1u << 1;
@@ -235,6 +244,7 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 // a shot is gone: the closing stretch to its end point and, for a pooled look, its impact
 void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world);
 void ExpireStains(FollowerState& s, float now);
+void DiscardPendingStains(FollowerState& s);
 
 } // namespace KT1::ShotFollower
 

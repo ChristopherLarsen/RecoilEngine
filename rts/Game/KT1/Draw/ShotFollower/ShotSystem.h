@@ -13,6 +13,7 @@
 
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
+#include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Rule.h"
@@ -46,7 +47,12 @@ public:
 	static System* Running();                 // nullptr while the system is not on
 	static System* Installed();               // also while it is switched off: who draws is set at any time
 	void SetHosted(bool on) { hosted = on; }  // the Lua gadget draws the world pass, by Spring.KT1.ShotFollower.Draw
-	bool DrawHosted();                        // false: not hosted, or no frame stepped yet
+	bool Ready() const;
+	bool Settled() const;
+	bool DidDraw() const;
+	const ShotRecipe* RecipeForWeapon(int weaponDefId) const;
+	uint32_t MappingGeneration() const { return mappingGeneration; }
+	bool DrawHosted();                        // true once this hosted world pass has drawn
 	bool Reload(const char* why);
 	const FollowerState& State() const { return state; }
 	const HeavyStats& Heavy() const { return heavy; }
@@ -60,6 +66,7 @@ public:
 private:
 	// KT1ShotFollower.cpp
 	void Genesis(const DrawContext& ctx);
+	bool DrawReady(const DrawContext& ctx);
 	bool Prepare(const DrawContext& ctx);     // false: not ready, or no GL
 	void ReadWeapons(const DrawContext& ctx);
 	FollowIn MakeIn(const DrawContext& ctx, int32_t step) const;
@@ -99,6 +106,10 @@ private:
 	int32_t excluded = -1;                    // the unit a unit-near question leaves out
 	float bodiesAt = 0.0f, glowPulse = 0.0f;
 	int32_t lastStep = -1;
+	int32_t lastStainStep = -1;
+	DrawOwnership ownership;
+	int followedWeapons = 0;
+	uint32_t mappingGeneration = 0;
 	bool prepared = false, failed = false, warned = false;
 };
 
