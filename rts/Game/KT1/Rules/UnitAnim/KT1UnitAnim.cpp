@@ -1527,12 +1527,14 @@ private:
 		if (M.piece >= 0) u->script->SetVisibility(M.piece, up);
 		if (lua_istable(L, 4)) {
 			const int n = (int)lua_objlen(L, 4);
-			for (int i = 1; i + 4 <= n; i += 5) {
-				float v[5];
-				for (int k = 0; k < 5; ++k) { lua_rawgeti(L, 4, i + k); v[k] = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0; lua_pop(L, 1); }
+			constexpr int EV = 5;                       // DESIGN: the script's event stride { kind, x, y, z, frame }
+			constexpr int EV_HIT = 1, EV_COLLAPSE = 3;  // DESIGN: event kinds (2: a down by switch-off or energy loss)
+			for (int i = 1; i + EV - 1 <= n; i += EV) {
+				float v[EV];
+				for (int k = 0; k < EV; ++k) { lua_rawgeti(L, 4, i + k); v[k] = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0; lua_pop(L, 1); }
 				const int kind = (int)v[0];
-				if (kind == 1) Core::UnitAnim::Shield::Hit(M.t, v[1], v[2], v[3], (int32_t)v[4]);
-				else Core::UnitAnim::Shield::Down(M.t, kind == 3, (int32_t)v[4]);
+				if (kind == EV_HIT) Core::UnitAnim::Shield::Hit(M.t, v[1], v[2], v[3], (int32_t)v[EV - 1]);
+				else Core::UnitAnim::Shield::Down(M.t, kind == EV_COLLAPSE, (int32_t)v[EV - 1]);
 			}
 		}
 		Core::UnitAnim::Shield::Step(M.t, up, frac, gs->frameNum, float(GAME_SPEED), M.look);
