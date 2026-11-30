@@ -50,7 +50,7 @@ std::vector<std::pair<std::string, float>> ParseAbsorb(const std::string& text) 
 		if (j < text.size() && text[j] == ':' && j + 1 < text.size() && digit(text[j + 1])) {
 			size_t k = j + 1;
 			while (k < text.size() && digit(text[k])) ++k;
-			out.emplace_back(text.substr(i, j - i), static_cast<float>(std::strtod(text.substr(j + 1, k - j - 1).c_str(), nullptr))   // KT1 lint: allow double Lua's tonumber);
+			out.emplace_back(text.substr(i, j - i), static_cast<float>(std::strtod(text.substr(j + 1, k - j - 1).c_str(), nullptr)));   // KT1 lint: allow double Lua's tonumber
 			i = k;
 		} else {
 			i = j;
