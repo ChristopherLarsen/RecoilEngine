@@ -26,6 +26,10 @@
 struct Command;
 class CUnit;
 
+namespace KT1::Core::Orders {
+struct RuleSave;
+}
+
 namespace KT1 {
 
 struct SimContext;
@@ -114,6 +118,14 @@ void NoteLivingReclaim(int builder, int target);       // a reclaim step on a un
 // the transport gates (the answer of AllowUnitTransportLoad and Unload)
 bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAllows, int frame);
 bool AskTransportUnload(const CUnit& transport, const CUnit& cargo, float x, float z, bool engineAllows, int frame);
+
+// a saved game (KT1OrdersSave.cpp): what the game handed over at its load, which a loaded game's Lua does not hand again.
+// Shared: the Native values over orders.json, the accepted-order words and the waypoint radii (OrdersShared.cpp);
+// transport times: OrdersRowActions.cpp. Load replaces what is held (the def facts are built again on first use).
+void SaveShared(Core::Orders::RuleSave& out);
+void LoadShared(const Core::Orders::RuleSave& in);
+void SaveTransportTimes(Core::Orders::RuleSave& out);
+void LoadTransportTimes(const Core::Orders::RuleSave& in);
 
 } // namespace Internal
 } // namespace Orders

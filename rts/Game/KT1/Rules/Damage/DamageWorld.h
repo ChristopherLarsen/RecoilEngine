@@ -122,6 +122,11 @@ struct LuaHooks {
 	}
 };
 
+// the hooks' refs in the order a saved game keeps them (Core/Damage/DamageSave.h AdapterSave::hooks)
+inline constexpr int LuaHooks::* HOOK_ORDER[] = {&LuaHooks::flightAim, &LuaHooks::flightWeave, &LuaHooks::hitEffect,
+	&LuaHooks::dotTick, &LuaHooks::noBlast, &LuaHooks::cargoNoBlast, &LuaHooks::cargoFall, &LuaHooks::shieldBlast,
+	&LuaHooks::shelter, &LuaHooks::credit, &LuaHooks::crashTrail, &LuaHooks::crashBurst, &LuaHooks::scorch, &LuaHooks::blastLog};
+
 
 inline void UnitsExact(const float3& mins, const float3& maxs, std::vector<CUnit*>& out) {
 	QuadFieldQuery q;

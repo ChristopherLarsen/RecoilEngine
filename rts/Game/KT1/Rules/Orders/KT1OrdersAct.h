@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/TurnRun.h"
 
 struct lua_State;
@@ -64,6 +65,9 @@ void ForgetRings();
 // Spring.KT1.Orders.RingPlace(unitID, guardedID|nil, dx, dz, settled)
 int LRingPlace(lua_State* L);
 bool RingSettled(Core::Orders::UnitId unit, bool& settled);   // false: no place
+// a saved game (KT1OrdersSave.cpp): the places by unit, ascending; Load replaces them all
+void SaveRings(std::vector<Core::Orders::RingEntry>& out);
+void LoadRings(const std::vector<Core::Orders::RingEntry>& in);
 
 } // namespace Orders
 } // namespace KT1

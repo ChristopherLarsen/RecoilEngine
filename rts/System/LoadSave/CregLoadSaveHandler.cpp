@@ -6,6 +6,7 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "ExternalAI/EngineOutHandler.h"
 #include "CregLoadSaveHandler.h"
+#include "Game/KT1/KT1Registry.h" // KT1 hook: save state
 #include "Map/MapDamage.h"
 #include "Map/ReadMap.h"
 #include "Game/Game.h"
@@ -327,6 +328,10 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 			PrintSize("Intel", ((int)oss.tellp()) - intelStart);
 			}
 
+			const int kt1Start = oss.tellp();
+			KT1::Registry::SaveState(oss); // KT1 hook: save state (LUA-FREE H06), before the AI data LoadAIData reads
+			PrintSize("KT1", ((int)oss.tellp()) - kt1Start);
+
 
 			// save AI state
 			const int aiStart = oss.tellp();
@@ -456,6 +461,8 @@ void CCregLoadSaveHandler::LoadGame()
 		// saving run's maps were at the end of the saved frame (the LOS update runs after all movement).
 		losHandler->Update();
 		}
+
+		KT1::Registry::LoadState(iss); // KT1 hook: load state (LUA-FREE H06), after every rule's Start (Game.cpp Setup)
 	}
 
 	LEAVE_SYNCED_CODE();

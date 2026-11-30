@@ -11,6 +11,8 @@
 
 #include "Game/KT1/Core/Economy/EconomyTypes.h"
 
+namespace KT1::Core::Registry { class Writer; class Reader; }   // Core/Registry/SaveChunks.h (LUA-FREE H06)
+
 namespace KT1::Core::Economy {
 
 using Step = int32_t;
@@ -44,6 +46,8 @@ public:
 	float Fraction() const { return fraction; }      // fields: with the restart wait
 	float RawFraction() const { return raw; }        // shields and abilities: without it
 	float Scale() const { return scale; }            // the field range factor, in whole per cents
+	void Save(Registry::Writer& out) const;          // a saved game (EconomySave.cpp)
+	bool Load(Registry::Reader& in);
 
 private:
 	std::vector<float> fed;

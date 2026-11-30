@@ -36,16 +36,24 @@
 // expression order; the search result is the earliest listed unit, so the order the quad field returns units in never reaches a result;
 // no thread, clock or hash-ordered container is read; per-team maxima are order-free.
 // Events:     pairs, in the list order of the light units; the gadget pulls them in its GameFrame (after this rule), as the Lua did in the same frame.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/OwnPass/OwnPassState.h: per unit id the moving flag, the open flag, the
+//             last moving frame, the listed place, and whether the pointer kept there was the unit holding the id (re-bound by
+//             id on load; nullptr elsewhere); the list in its order (walkAt rebuilt from it), the units listed so far, the
+//             unpulled pairs, Drive's luaDriven (the gadget's saved Lua does not call Drive again, so the list is not reset on
+//             load) and the last frame stepped. Rebuilt, not saved: the config, the per-def tables (Start, from the unit defs),
+//             the per-team maxima (each step). The gadget's open pairs are in its saved Lua, matched by the open flags.
 // Doc:        game-build docs/engine/rules/ownpass.md
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/OwnPass/OwnPassState.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/OwnPass/OwnPassConfig.h"
 #include "Game/KT1/KT1UnitData.h"
@@ -69,7 +77,48 @@ namespace {
 
 class OwnPass : public Rule {
 public:
-	OwnPass() : Rule({"OwnPass", 1, true, "LuaRules/Gadgets/mov_own_pass.lua", false}) {}
+	// saves its state in a saved game (LUA-FREE H06)
+	OwnPass() : Rule({"OwnPass", 1, true, "LuaRules/Gadgets/mov_own_pass.lua", false, false, false, Core::Registry::Persist::Saved}) {}
+
+	uint32_t SaveVersion() const override { return Core::OwnPass::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		Core::OwnPass::State s;
+		s.moveRead = moveRead; s.isOpen = isOpen;
+		s.movingAt.assign(movingAt.begin(), movingAt.end());
+		s.listed.assign(listed.begin(), listed.end());
+		s.walkAt.assign(walkAt.begin(), walkAt.end());
+		s.walk.assign(walk.begin(), walk.end());
+		s.appeared = appeared;
+		s.events.assign(events.begin(), events.end());
+		s.luaDriven = luaDriven; s.stepped = stepped;
+		// held: the pointer kept at the id is the unit holding it now; every other pointer is stale or null and only ever
+		// compares unequal to a live unit (pass 1 renews it before pass 2 reads it), as nullptr does after the load
+		std::vector<char> held(owner.size(), 0);
+		for (size_t id = 0; id < owner.size(); ++id)
+			held[id] = (owner[id] != nullptr && owner[id] == unitHandler.GetUnit(id)) ? 1 : 0;
+		s.Save(out, held);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		Core::OwnPass::State s;
+		std::vector<int32_t> heldIds;
+		if (version != Core::OwnPass::SAVE_VERSION || !s.Load(in, unitHandler.MaxUnits(), heldIds)) return false;
+		std::vector<CUnit*> bound(s.Size(), nullptr);
+		for (const int32_t id : heldIds) {
+			CUnit* u = unitHandler.GetUnit(id);
+			if (u == nullptr) return false;   // the save's units are loaded before this: a held id with no unit is bad data
+			bound[id] = u;
+		}
+		owner = std::move(bound);
+		moveRead = std::move(s.moveRead); isOpen = std::move(s.isOpen);
+		movingAt.assign(s.movingAt.begin(), s.movingAt.end());
+		listed.assign(s.listed.begin(), s.listed.end());
+		walkAt.assign(s.walkAt.begin(), s.walkAt.end());
+		walk.assign(s.walk.begin(), s.walk.end());
+		appeared = s.appeared;
+		events.assign(s.events.begin(), s.events.end());
+		luaDriven = s.luaDriven; stepped = s.stepped;
+		return true;
+	}
 
 	void LoadConfig(const LuaTable& t) override {
 		slice = KT1::ConfigFrames(t, "slice_s", "slice", 3);   // DESIGN: the default of the old key, frames at 30 Hz, which KT1::ConfigFrames converts
@@ -194,6 +243,7 @@ public:
 
 private:
 	static constexpr size_t MAX_EVENTS = 2 * 65536;   // DESIGN: room for a pair of every unit (the Lua had no limit); beyond it the light stays unopened
+	static_assert(MAX_EVENTS == Core::OwnPass::MAX_EVENTS, "the saved state's limit is the rule's");
 
 	void Grow() {
 		const unsigned int maxU = unitHandler.MaxUnits();

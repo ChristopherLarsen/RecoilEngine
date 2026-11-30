@@ -53,6 +53,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Intel/IntelDetectState.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
@@ -72,9 +73,11 @@
 namespace KT1 {
 namespace {
 
-class Intel : public Rule {
+// The state it keeps between frames is Core/Intel/IntelDetectState.h's (saved with the game, LUA-FREE H06 part 2).
+class Intel : public Rule, private Core::IntelDetect::State {
 public:
-	Intel() : Rule({"Intel", 3, true, "LuaRules/Gadgets/int_coverage.lua (detection loop)", false}) {}
+	Intel() : Rule({"Intel", 3, true, "LuaRules/Gadgets/int_coverage.lua (detection loop)", false, false, false,
+	                Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
 		const int n = int(unitHandler.MaxUnits());
@@ -83,6 +86,13 @@ public:
 		for (auto& p : armies) p.second.st.assign(n, St{});
 		const Rule* lr = Registry::Get().Find("IntelLos");
 		los = (lr == nullptr || !lr->Enabled()) ? Los::Off : (lr->SwitchMode() == Mode::Check ? Los::Check : Los::On);
+	}
+
+	// after Start on load: everything int_coverage handed it and every pair's state, as at the save
+	uint32_t SaveVersion() const override { return Core::IntelDetect::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { Core::IntelDetect::Save(*this, out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == Core::IntelDetect::SAVE_VERSION && Core::IntelDetect::Load(*this, in);
 	}
 
 	void PushLua(lua_State* L) override {
@@ -98,15 +108,16 @@ public:
 
 private:
 	// DESIGN: a pair's detection state and the event code Run() returns (rules/intel.md; int_coverage F.NOW): state + ALSO x also
-	static constexpr unsigned char ST_NONE = 0, ST_CONTACT = 1, ST_SEEN = 2;   // DESIGN
+	static constexpr unsigned char ST_NONE = Core::IntelDetect::ST_NONE, ST_CONTACT = Core::IntelDetect::ST_CONTACT,
+		ST_SEEN = Core::IntelDetect::ST_SEEN;
 	static constexpr int ALSO = 4;                                              // DESIGN
 	static constexpr int LOS_CODE_FIRST = 16;                                   // DESIGN: IntelLos check code, the first decision (mask set)
-	struct RulesT { bool exact = false, waterSeesSub = false, sonarShips = false, losVerify = false; float cell = 0.0f; int rate = 1; };
-	struct Def { bool floater = false, jam = false, canMove = false, hover = false, layered = false; };   // layered: the def table carried hover
+	using RulesT = Core::IntelDetect::RulesT;
+	using Def = Core::IntelDetect::Def;
+	using UnitRec = Core::IntelDetect::UnitRec;
+	using St = Core::IntelDetect::St;
+	using Army = Core::IntelDetect::Army;
 	enum class Los { Off, On, Check };   // rule IntelLos's switch, read at Start
-	struct UnitRec { bool seen = false; int ally = -1; bool cloak = false, fake = false; };   // seen: visited since it was made
-	struct St { unsigned char now = 0; bool also = false, set = false; int frame = -1; };
-	struct Army { std::vector<int> group; std::vector<St> st; };
 
 	static Intel* SyncedSelf(lua_State* L) {
 		Intel* r = static_cast<Intel*>(Registry::Get().Find("Intel"));
@@ -364,13 +375,8 @@ private:
 		return 3;
 	}
 
-	RulesT rules;
-	int gaia = -1;
-	bool turns = false;                 // army turns (Turn); turn: the ally team deciding this frame
-	int turn = -1;
-	std::vector<Def> defs;              // per def id
-	std::map<int, Army> armies;         // ascending a: the event order over armies
-	std::vector<UnitRec> recs;          // per unit id
+	// rules, turns, turn, defs, armies, recs: Core::IntelDetect::State (saved)
+	int gaia = -1;                      // read at each Run
 	std::vector<int> ids, ev;           // scratch; this frame's events
 	Los los = Los::Off;                 // IntelLos: apply the events' LOS state here (On) or report it (Check)
 	std::vector<int> lcode;             // check: per event the LOS code (LosApply), -1 when it sets nothing
@@ -383,6 +389,8 @@ public:
 	static RuleInfo Info() {
 		RuleInfo i{"IntelLos", 1, true, "LuaRules/Gadgets/int_coverage.lua (F.OnState's LOS calls for the kt1_intel events)", true};   // default on (proof complete 2026-11-28)
 		i.checkSafe = true;
+		// nothing to save: no member, no Lua call; what Intel writes with it on is the units' LOS state, which the engine saves
+		i.persist = Core::Registry::Persist::Stateless;
 		return i;
 	}
 };

@@ -23,6 +23,7 @@
 #include "KT1Register.h"
 #include "KT1Systems.h"
 #include "Host/HostReset.h"
+#include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
 #include "System/Exceptions.h"
 
@@ -30,6 +31,8 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <istream>
+#include <ostream>
 #include <string_view>
 
 #include "Core/Common/Rate.h"
@@ -182,6 +185,87 @@ void Registry::CheckLoad() {
 		rows.push_back({rule->Info().name, rule->Info().synced, rule->SwitchMode(), rule->Info().persist});
 	const std::string m = Core::Registry::LoadBlockMessage(Core::Registry::LoadBlockers(rows));
 	if (!m.empty()) throw content_error(m);   // CGame::Load logs it and shows it
+}
+
+namespace {
+	constexpr int SIZE_BYTES = 4;   // DESIGN: the block's size, a little-endian uint32, written before it
+	constexpr uint32_t MAX_BLOCK_BYTES = 1024u * 1024u * 1024u;   // DESIGN: 1 GiB, far above any rule state (about 40 MB at 16,000 units), so a corrupt size is refused
+	constexpr char HOST_CHUNK[] = "@SimHost";   // DESIGN: no rule name starts with @
+	constexpr uint32_t HOST_VERSION = 1;        // DESIGN: bump when SimEventLog Save changes
+	constexpr int HEAD_BYTES = 8;   // DESIGN: the size and the block's magic, read to tell a KT1 block from AI data
+	bool SavesState(const Rule& r) { return r.Enabled() && r.Info().synced && r.Info().persist == Core::Registry::Persist::Saved; }
+}
+
+void Registry::SaveState(std::ostream& out) {
+	std::vector<Core::Registry::Chunk> chunks;
+	{   // the sim host's own state: events raised since the last phase took them (LUA-FREE H06)
+		Core::Registry::Writer w;
+		SimEvents::Save(w);
+		chunks.push_back({HOST_CHUNK, HOST_VERSION, w.Bytes()});
+		LOG("[KT1] save: %u sim event(s) held", static_cast<unsigned>(SimEvents::Held()));
+	}
+	for (const auto& r : Get().rules) {
+		if (!SavesState(*r)) continue;
+		Core::Registry::Writer w;
+		r->Save(w);
+		chunks.push_back({r->Info().name, r->SaveVersion(), w.Bytes()});
+	}
+	const std::string block = Core::Registry::WriteBlock(chunks);
+	if (block.size() > MAX_BLOCK_BYTES)   // a save the load would refuse is not written
+		throw content_error("[KT1] save: the KT1 block is " + std::to_string(block.size()) + " bytes, over the load limit");
+	Core::Registry::Writer size;
+	size.U32(static_cast<uint32_t>(block.size()));
+	out.write(size.Bytes().data(), SIZE_BYTES);
+	out.write(block.data(), static_cast<std::streamsize>(block.size()));
+	LOG("[KT1] save: %u rule chunk(s), %u bytes", static_cast<unsigned>(chunks.size()), static_cast<unsigned>(block.size()));
+}
+
+void Registry::LoadState(std::istream& in) {
+	// a save from an engine without H06 has no block: rewind, so the AI data after it still reads, and every running
+	// Saved rule is then refused below as having no chunk
+	std::vector<Core::Registry::Chunk> chunks;
+	const std::streampos at = in.tellg();
+	std::string head(HEAD_BYTES, char(0));
+	in.read(head.data(), HEAD_BYTES);
+	Core::Registry::Reader headReader(head);
+	const uint32_t n = headReader.U32();
+	if (in.gcount() != HEAD_BYTES || headReader.U32() != Core::Registry::BLOCK_MAGIC) {
+		in.clear();
+		in.seekg(at);
+		LOG("[KT1] load: the save has no KT1 block (made by an engine without H06)");
+	} else {
+		if (n < SIZE_BYTES || n > MAX_BLOCK_BYTES) throw content_error("[KT1] load: the KT1 block is cut short");
+		std::string block = head.substr(SIZE_BYTES);
+		block.resize(n, char(0));
+		in.read(block.data() + SIZE_BYTES, static_cast<std::streamsize>(n) - SIZE_BYTES);
+		std::string why;
+		if (in.gcount() != static_cast<std::streamsize>(n) - SIZE_BYTES || !Core::Registry::ReadBlock(block, chunks, why))
+			throw content_error("[KT1] load: " + (why.empty() ? std::string("the KT1 block is cut short") : why));
+	}
+	if (!chunks.empty() || at != in.tellg()) {   // a block was read: it must hold the sim host's chunk
+		bool host = false;
+		for (const Core::Registry::Chunk& c : chunks) host = host || c.name == HOST_CHUNK;
+		if (!host) throw content_error("[KT1] load: the KT1 block has no sim host chunk");
+	}
+	for (const Core::Registry::Chunk& c : chunks) {
+		if (c.name != HOST_CHUNK) continue;
+		Core::Registry::Reader reader(c.bytes);
+		if (c.version != HOST_VERSION || !SimEvents::Load(reader) || !reader.AtEnd())
+			throw content_error("[KT1] load: the sim host's events did not read back (another set of event readers?)");
+		LOG("[KT1] load: %u sim event(s) held", static_cast<unsigned>(SimEvents::Held()));
+	}
+	for (const auto& r : Get().rules) {
+		if (!SavesState(*r)) continue;
+		const std::string problem = Core::Registry::ChunkProblem(chunks, r->Info().name, r->SaveVersion());
+		if (!problem.empty()) throw content_error("[KT1] load: " + problem);
+		for (const Core::Registry::Chunk& c : chunks) {
+			if (c.name != r->Info().name) continue;
+			Core::Registry::Reader reader(c.bytes);
+			if (!r->Load(reader, c.version) || !reader.Ok() || !reader.AtEnd())
+				throw content_error(std::string("[KT1] load: ") + r->Info().name + ": its chunk did not read back");
+		}
+	}
+	LOG("[KT1] load: %u rule chunk(s) read", static_cast<unsigned>(chunks.size()));
 }
 
 void Registry::Setup() {

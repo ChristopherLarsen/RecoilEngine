@@ -33,6 +33,7 @@
 #include <string_view>
 
 #include "Core/Registry/Persist.h"
+#include "Core/Registry/SaveChunks.h"
 #include "Core/Registry/Switch.h"
 #include "Data/Check.h"
 #include "Data/Report.h"
@@ -96,6 +97,11 @@ namespace KT1 {
 		// a listed call-in other than GameFrame: its arguments are on the stack from index first; returns how many results it
 		// pushed. None (0) is "no answer": the pass gadget then answers an Allow* call-in yes and returns nothing from others.
 		virtual int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) { return 0; }
+		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on
+		// load. Load gets the version the save wrote and returns false to refuse it; it must read every byte Save wrote.
+		virtual uint32_t SaveVersion() const { return 1; }
+		virtual void Save(Core::Registry::Writer& out) const {}
+		virtual bool Load(Core::Registry::Reader& in, uint32_t version) { return false; }
 
 	private:
 		friend class Registry;

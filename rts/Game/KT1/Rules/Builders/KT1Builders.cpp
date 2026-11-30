@@ -16,6 +16,8 @@
 // empty queue; Busy() is that test, made at the same moment (the gadget calls it where its loop starts), in the same order. A
 // builder that only becomes busy during the gadget's own loop (an order given by a callback inside it) is seen next frame.
 // Determinism: ids ascending; reads synced state only; no thread, clock or hash order.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Builders/BuildersState.h: the factory defs the gadget pushed once (its
+//             Initialize; its saved Lua does not push them again). Busy() reads everything else at the call; its id list is scratch.
 // Doc:        game-build docs/engine/rules/builders.md
 
 #include <algorithm>
@@ -24,6 +26,7 @@
 
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Core/Builders/BuildersState.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -41,9 +44,17 @@ namespace {
 
 class Builders : public Rule {
 public:
-	Builders() : Rule({"Builders", 1, true, "LuaRules/Gadgets/game_eco.lua (idle-builder test of the builder walk)", false}) {}
+	// saves its state in a saved game (LUA-FREE H06)
+	Builders() : Rule({"Builders", 1, true, "LuaRules/Gadgets/game_eco.lua (idle-builder test of the builder walk)", false, false, false,
+		Core::Registry::Persist::Saved}) {}
 
-	void Start() override { factoryDef.assign(unitDefHandler->NumUnitDefs() + 1, 0); }
+	void Start() override { state.Reset(unitDefHandler->NumUnitDefs()); }
+
+	uint32_t SaveVersion() const override { return Core::Builders::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == Core::Builders::SAVE_VERSION && state.Load(in);
+	}
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Busy", LBusy);
@@ -68,7 +79,7 @@ private:
 			if (b == nullptr && f == nullptr) continue;
 			const int d = u->unitDef->id;
 			bool busy = (b != nullptr && b->curBuild != nullptr) || (f != nullptr && f->curBuild != nullptr);
-			if (!busy && d >= 0 && d < (int)r->factoryDef.size() && r->factoryDef[d]) busy = true;
+			if (!busy && r->state.IsFactory(d)) busy = true;
 			if (!busy && u->commandAI != nullptr && !u->commandAI->commandQue.empty()) busy = true;
 			if (busy) ids.push_back(u->id);
 		}
@@ -82,19 +93,19 @@ private:
 		Builders* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
 		luaL_checktype(L, 1, LUA_TTABLE);
-		std::fill(r->factoryDef.begin(), r->factoryDef.end(), 0);
+		std::vector<int> defs;
 		for (int i = 1; ; ++i) {
 			lua_rawgeti(L, 1, i);
 			if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
-			const int d = lua_toint(L, -1);
+			defs.push_back(lua_toint(L, -1));
 			lua_pop(L, 1);
-			if (d >= 0 && d < (int)r->factoryDef.size()) r->factoryDef[d] = 1;
 		}
+		r->state.SetFactories(defs);
 		return 0;
 	}
 
-	std::vector<char> factoryDef;   // per def id: the gadget's isFactoryDef
-	std::vector<int> ids;           // scratch
+	Core::Builders::State state;    // per def id: the gadget's isFactoryDef (saved)
+	std::vector<int> ids;           // scratch (not state: cleared before each use)
 };
 
 } // namespace

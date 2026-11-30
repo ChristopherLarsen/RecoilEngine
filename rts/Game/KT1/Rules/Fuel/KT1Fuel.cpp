@@ -40,6 +40,12 @@
 //   else above the ground by more than climb_above: fuel = max(0, fuel - dt / 30); else fuel = min(cap, fuel + ground x dt / 30)
 //   then its events: gauge, empty / fuel again, and low (below the low fraction; the gadget skips the ones at a pad).
 // Determinism: ids ascending; float maths on synced state in one fixed order; no thread, clock or hash order.
+// Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Fuel/FuelState.h: per unit id the fuel, the gauge last sent, the dock
+//             multiplier, the empty flag, the last step and begin frames, whether it is tracked, and whether the pointer kept
+//             there was the unit holding the id (re-bound by id on load; nullptr elsewhere); the walk order as it stands; the
+//             unpulled events; the low-fuel default the gadget pushed; Drive's luaDriven (the gadget's saved Lua does not call
+//             Drive again) and the last frame stepped. Rebuilt, not saved: the config, the per-def tables (Start, from the unit
+//             defs), the scratch id list (cleared before each use).
 // Doc:        game-build docs/engine/rules/fuel.md
 
 #include <algorithm>
@@ -47,11 +53,13 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Fuel/FuelState.h"
 #include "Game/KT1/Core/Fuel/FuelOwners.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Fuel/FuelConfig.h"
@@ -85,7 +93,45 @@ void RegisterFuelDeaths();
 
 class Fuel : public Rule {
 public:
-	Fuel() : Rule({"Fuel", 1, true, "LuaRules/Gadgets/spc_staging.lua (fuel step)", false}) {}
+	// saves its state in a saved game (LUA-FREE H06)
+	Fuel() : Rule({"Fuel", 1, true, "LuaRules/Gadgets/spc_staging.lua (fuel step)", false, false, false, Core::Registry::Persist::Saved}) {}
+
+	uint32_t SaveVersion() const override { return Core::Fuel::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		Core::Fuel::State s;
+		s.fuel = fuel; s.sent = sent; s.mult = mult; s.empty = empty;
+		s.at.assign(at.begin(), at.end()); s.begun.assign(begun.begin(), begun.end()); s.tracked = tracked;
+		s.ord.assign(ord.begin(), ord.end());
+		s.events = events;
+		s.lowDefault = lowDefault; s.luaDriven = luaDriven; s.stepped = stepped;
+		// held: the pointer kept at the id is the unit holding it now; every other pointer is stale or null and only ever
+		// compares unequal to a live unit, as nullptr does after the load
+		std::vector<char> held(owner.size(), 0);
+		for (size_t id = 0; id < owner.size(); ++id)
+			held[id] = (owner[id] != nullptr && owner[id] == unitHandler.GetUnit(id)) ? 1 : 0;
+		s.Save(out, held);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		Core::Fuel::State s;
+		std::vector<int32_t> heldIds;
+		if (version != Core::Fuel::SAVE_VERSION || !s.Load(in, unitHandler.MaxUnits(), heldIds)) return false;
+		std::vector<const CUnit*> bound(s.Size(), nullptr);
+		for (const int32_t id : heldIds) {
+			const CUnit* u = unitHandler.GetUnit(id);
+			// the save's units are loaded before this: a held id with no unit, or one that uses no fuel, is bad data
+			if (u == nullptr) return false;
+			const int d = u->unitDef->id;
+			if (d < 0 || d >= (int)cap.size() || !(cap[d] > 0.0f)) return false;
+			bound[id] = u;
+		}
+		owner = std::move(bound);
+		fuel = std::move(s.fuel); sent = std::move(s.sent); mult = std::move(s.mult); empty = std::move(s.empty);
+		at.assign(s.at.begin(), s.at.end()); begun.assign(s.begun.begin(), s.begun.end()); tracked = std::move(s.tracked);
+		ord.assign(s.ord.begin(), s.ord.end());
+		events = std::move(s.events);
+		lowDefault = s.lowDefault; luaDriven = s.luaDriven; stepped = s.stepped;
+		return true;
+	}
 
 	void LoadConfig(const LuaTable& t) override {
 		climbAbove = t.GetFloat("climb_above", 4.0f);
@@ -215,6 +261,7 @@ public:
 private:
 	static constexpr size_t MAX_EVENTS = 3 * 131072;   // DESIGN: events held between pulls (the gadget pulls every frame): room for 3 an aircraft at the unit limit
 	static constexpr int NONE = std::numeric_limits<int>::min();   // no frame
+	static_assert(NONE == Core::Fuel::NO_FRAME && MAX_EVENTS == Core::Fuel::MAX_EVENTS, "the saved state's limits are the rule's");
 
 	void Push(int kind, int id, float v) {
 		if (events.size() + 3 > MAX_EVENTS) return;   // DESIGN: one event is 3 numbers
