@@ -14,15 +14,17 @@
 namespace KT1::Core::Veterancy {
 
 void (*g_vetDebugSink)(const char* line) = nullptr;   // DEBUG ONLY
+int32_t (*g_vetDebugFrame)() = nullptr;               // DEBUG ONLY (kt1-vet-debug2): the frame, for every line
 
 namespace {
 
 void Dbg(const char* fmt, ...) {   // DEBUG ONLY (kt1-vet-debug)
 	if (g_vetDebugSink == nullptr) return;
 	char buf[512];
+	const int n = std::snprintf(buf, sizeof(buf), "f=%d ", g_vetDebugFrame != nullptr ? static_cast<int>(g_vetDebugFrame()) : -1);
 	va_list ap;
 	va_start(ap, fmt);
-	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	std::vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
 	va_end(ap);
 	g_vetDebugSink(buf);
 }
@@ -100,7 +102,10 @@ bool ClassFactorOf(const VetContext& cx, VetClass cls, float& out) {
 DenseIndex::Slot Enter(VetState& s, int32_t unit) {
 	if (!s.units.index.InRange(unit)) return DenseIndex::NONE;
 	const DenseIndex::Slot slot = s.units.index.SlotOf(unit);
-	return slot != DenseIndex::NONE ? slot : s.units.AddUnit(unit);
+	if (slot != DenseIndex::NONE) return slot;
+	const DenseIndex::Slot added = s.units.AddUnit(unit);
+	Dbg("SLOT Enter unit=%d new slot=%d count=%d", unit, static_cast<int>(added), static_cast<int>(s.units.index.Size()));
+	return added;
 }
 DenseIndex::Slot SlotOf(const VetState& s, int32_t unit) { return s.units.index.SlotOf(unit); }
 
@@ -191,6 +196,7 @@ void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t att
 } // namespace
 
 void VetState::Init(int32_t maxUnits) {
+	Dbg("SLOT VetState::Init maxUnits=%d: every slot cleared", maxUnits);
 	units.Init(maxUnits);
 	units.Own(xp, 0.0f);
 	units.Own(hasXp, uint8_t{0});
@@ -313,11 +319,13 @@ void SetBase(VetState& s, const VetContext& cx, int32_t unit, float maxHealth, V
 
 void SetCost(VetState& s, int32_t unit, float mass) {
 	const DenseIndex::Slot slot = Enter(s, unit);
+	Dbg("SLOT SetCost unit=%d slot=%d mass=%g", unit, static_cast<int>(slot), mass);
 	if (slot != DenseIndex::NONE) s.cost[slot] = mass;
 }
 
 void Carry(VetState& s, int32_t unit, bool hasXp, float xp, int32_t level) {
 	const DenseIndex::Slot slot = Enter(s, unit);
+	Dbg("SLOT Carry (xp/level reset) unit=%d slot=%d hasXp=%d xp=%g level=%d", unit, static_cast<int>(slot), hasXp ? 1 : 0, xp, level);
 	if (slot == DenseIndex::NONE) return;
 	s.hasXp[slot] = hasXp ? 1 : 0;
 	s.xp[slot] = hasXp ? xp : 0.0f;
@@ -327,6 +335,8 @@ void Carry(VetState& s, int32_t unit, bool hasXp, float xp, int32_t level) {
 void Rebuild(VetState& s, const VetContext& cx, int32_t unit, VetWorld& world) {
 	const int32_t d = world.ValidUnit(unit) ? world.UnitDef(unit) : NONE;
 	const DenseIndex::Slot slot = SlotOf(s, unit);
+	Dbg("SLOT Rebuild unit=%d def=%d slot=%d hasXp=%d level=%d", unit, d, static_cast<int>(slot),
+		slot != DenseIndex::NONE ? static_cast<int>(s.hasXp[slot]) : -1, slot != DenseIndex::NONE ? static_cast<int>(s.level[slot]) : -1);
 	if (d == NONE || slot == DenseIndex::NONE || s.hasXp[slot] == 0) return;
 	int32_t n = 0;
 	float t = 0;
@@ -378,7 +388,6 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 	const bool enemyKill = e.attacker != NONE && e.attacker != u && e.attackerTeam != NONE && !world.Allied(e.team, e.attackerTeam);
 	int32_t t = world.Carrier(u);                                          // the engine clears the link first
 	const DenseIndex::Slot us = SlotOf(s, u);
-	if (t == NONE && us != DenseIndex::NONE && s.heldStep[us] == step) t = s.heldBy[us];       // FALLBACK: VetNoteLethal
 	const bool paidNow = us != DenseIndex::NONE && s.cargoPaid[us] == step;
 	Dbg("VetUnitDestroyed u=%d step=%d enemyKill=%d t=%d us=%d paidNow=%d heldBy=%d heldStep=%d", u, step, enemyKill ? 1 : 0, t,
 		static_cast<int>(us), paidNow ? 1 : 0, us != DenseIndex::NONE ? s.heldBy[us] : -999, us != DenseIndex::NONE ? s.heldStep[us] : -999);
@@ -428,12 +437,16 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 			std::vector<int32_t>& h = s.victims[as];
 			h.erase(std::remove(h.begin(), h.end(), u), h.end());
 		}
+		Dbg("SLOT RemoveUnit unit=%d slot=%d step=%d cost=%g count=%d", u, static_cast<int>(slot), step, s.cost[slot],
+			static_cast<int>(s.units.index.Size()));
 		s.units.RemoveUnit(u);
 	}
+	else Dbg("SLOT VetUnitDestroyed unit=%d step=%d: had no slot", u, step);
 	s.regenerating.Erase(u);
 }
 
 void VetAllowTransfer(VetState& s, int32_t unit, bool capture) {
+	Dbg("SLOT VetAllowTransfer unit=%d capture=%d slot=%d", unit, capture ? 1 : 0, static_cast<int>(SlotOf(s, unit)));
 	if (capture) {
 		const DenseIndex::Slot slot = Enter(s, unit);
 		if (slot != DenseIndex::NONE) s.captureNow[slot] = 1;
@@ -443,6 +456,7 @@ void VetAllowTransfer(VetState& s, int32_t unit, bool capture) {
 }
 
 void VetUnitGiven(VetState& s, const VetContext& cx, int32_t unit, VetWorld& world) {
+	Dbg("SLOT VetUnitGiven unit=%d slot=%d", unit, static_cast<int>(SlotOf(s, unit)));
 	if (const DenseIndex::Slot slot = SlotOf(s, unit); slot != DenseIndex::NONE) s.captureNow[slot] = 0;
 	Rebuild(s, cx, unit, world);
 }

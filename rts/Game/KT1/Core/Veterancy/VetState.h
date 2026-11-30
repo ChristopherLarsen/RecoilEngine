@@ -145,6 +145,7 @@ struct VetDeath {
 
 // DEBUG ONLY (kt1-vet-debug, not for a train): the adapter sets this to a LOG_L sink; nullptr: silent
 extern void (*g_vetDebugSink)(const char* line);
+extern int32_t (*g_vetDebugFrame)();   // DEBUG ONLY (kt1-vet-debug2)
 
 void VetUnitDamaged(VetState& state, const VetDamage& damage, VetWorld& world);
 // FALLBACK (TF-CARRIER-STORED-XP, S26): at a transport's lethal hit, its cargo as Cargo() lists it then. A cargo unit that

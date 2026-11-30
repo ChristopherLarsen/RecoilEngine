@@ -212,6 +212,7 @@ public:
 	}
 
 	void LoadConfig(const LuaTable& t) override {
+		LOG_L(L_INFO, "[KT1VETDBG] f=%d SLOT LoadConfig (config read; LuaRules reload if after frame 0) running=%d", gs->frameNum, running ? 1 : 0);
 		VetConfig& c = config;
 		c.max_level = t.GetInt("max_level", c.max_level);
 		c.health_step = t.GetFloat("health_step", c.health_step);
@@ -269,6 +270,8 @@ public:
 		world.check = check;
 		BuildDefs();
 		g_vetDebugSink = [](const char* line) { LOG_L(L_INFO, "[KT1VETDBG] %s", line); };   // DEBUG ONLY (kt1-vet-debug): on in this build
+		g_vetDebugFrame = []() -> int32_t { return gs->frameNum; };                         // DEBUG ONLY (kt1-vet-debug2)
+		LOG_L(L_INFO, "[KT1VETDBG] f=%d SLOT Start: state.Init (rule start or LuaRules reload)", gs->frameNum);
 		state.Init(MAX_UNITS);
 		Register();
 		running = true;
@@ -381,7 +384,6 @@ private:
 			e.attacker = a != nullptr ? a->id : NONE;
 			e.attackerTeam = a != nullptr ? a->team : NONE;
 			VetUnitDamaged(state, e, world);
-			if (!paralyzer && u->health <= 0) VetNoteLethal(state, u->id, gs->frameNum, world);   // FALLBACK (TF-CARRIER-STORED-XP)
 		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* a, int) {
 			VetDeath e;
@@ -391,7 +393,10 @@ private:
 			LOG_L(L_INFO, "[KT1VETDBG] UnitDestroyed unit=%d attacker=%d attackerTeam=%d step=%d", e.unit, e.attacker, e.attackerTeam, gs->frameNum);
 			VetUnitDestroyed(state, Cx(), e, gs->frameNum, world);
 		});
-		AddGiven<SimHooks>(0, [this](const CUnit* u, int, int) { VetUnitGiven(state, Cx(), u->id, world); });
+		AddGiven<SimHooks>(0, [this](const CUnit* u, int a, int b) {
+			LOG_L(L_INFO, "[KT1VETDBG] f=%d SLOT UnitGiven unit=%d team=%d args=%d,%d", gs->frameNum, u->id, u->team, a, b);
+			VetUnitGiven(state, Cx(), u->id, world);
+		});
 		AllowChain::AddUnitTransfer(NAME, 0, [this](const CUnit* u, int, bool capture, Faked) {
 			VetAllowTransfer(state, u->id, capture);
 			return true;
