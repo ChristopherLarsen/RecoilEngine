@@ -26,8 +26,9 @@
 //             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
 //             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
-//             Spring.KT1.UnitAnim.AddLink(unitID, pieces, cell) -> true | LinkTick(unitID, heading) | LinkState(unitID) -> probes: the
-//             neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h), ticked from the Lua Loop where Link.Tick ran
+//             Spring.KT1.UnitAnim.LinkBindingVersion() -> 1: AddLink(unitID) binds the model pieces and definition footprint.
+//             AddLink(unitID, pieces, cell) remains available. LinkTick(unitID, heading) and LinkState(unitID) are unchanged;
+//             the neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h) still ticks at the Lua Loop's Link.Tick.
 //             Spring.KT1.UnitAnim.AddStages(unitID, { piece, group, ... }) -> true | StageTick(unitID) | StageState(unitID) -> probes: the
 //             build stages of pm/work.lua StageUpdate (S36; Core/UnitAnim/Stage.h), ticked from the Lua Loop where Work.Tick ran
 //             Spring.KT1.UnitAnim.AddFunc(unitID, pieces, spec) -> true | FuncTick(unitID, dt, workActive, aimed, agl) | FuncState(unitID):
@@ -308,6 +309,7 @@ public:
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
+		LuaPushRawNamedCFunc(L, "LinkBindingVersion", LLinkBindingVersion);
 		LuaPushRawNamedCFunc(L, "AddLink", LAddLink);
 		LuaPushRawNamedCFunc(L, "LinkTick", LLinkTick);
 		LuaPushRawNamedCFunc(L, "LinkState", LLinkState);
@@ -1011,19 +1013,35 @@ private:
 		for (int i = 0; i < 8; ++i) { lua_pushnumber(L, t[i]); lua_setfield(L, -2, T[i]); }   // DESIGN: the eight step frames
 		return 1;
 	}
-	// pm/link.lua, from the first Link.Tick: { conn_n, conn_e, conn_s, conn_w, lamp_n, lamp_e, lamp_s, lamp_w } piece numbers (a missing
-	// one: nil) and the cell size; the pieces move at the first LinkTick, as the Lua's first Tick moves them
+	static int LLinkBindingVersion(lua_State* L) {
+		lua_pushinteger(L, 1);   // DESIGN: first version of the AddLink(unitID) overload
+		return 1;
+	}
+
+	// Registration still happens from the first Link.Tick. Only LinkTick issues the piece calls.
 	static int LAddLink(lua_State* L) {
 		UnitAnim* r = SyncedPresentation(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		luaL_checktype(L, 2, LUA_TTABLE);
+		const bool bindModel = lua_isnone(L, 2);
+		if (!bindModel) luaL_checktype(L, 2, LUA_TTABLE);
 		CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u->script == nullptr) return 0;
-		static const char* const NAMES[Core::UnitAnim::N_LINK_PIECE] = {"conn_n", "conn_e", "conn_s", "conn_w", "lamp_n", "lamp_e", "lamp_s", "lamp_w"};
+
 		LinkUnit M;
-		for (int i = 0; i < Core::UnitAnim::N_LINK_PIECE; ++i) M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
-		M.cell = luaL_checkfloat(L, 3);
+		namespace Link = Core::UnitAnim::Link;
+		if (bindModel) {
+			if (u->unitDef == nullptr) return 0;
+			const auto& pieces = u->localModel.pieces;
+			for (size_t i = 0; i < pieces.size(); ++i)
+				Link::BindPiece(M, pieces[i].original->name, static_cast<int32_t>(i));
+			M.cell = Link::Cell(u->unitDef->xsize);   // UnitDefs.xsize is always exported from the unrotated definition
+		} else {
+			// Lua GetUnitPieceMap numbers count from 1; a missing piece is nil and maps to -1.
+			for (int i = 0; i < Core::UnitAnim::N_LINK_PIECE; ++i)
+				M.pieces[i] = static_cast<int32_t>(Num(L, 2, Link::PIECE_NAMES[i], 0)) - 1;
+			M.cell = luaL_checkfloat(L, 3);
+		}
 		M.owner = u;
 		r->links[id] = M;
 		lua_pushboolean(L, 1);

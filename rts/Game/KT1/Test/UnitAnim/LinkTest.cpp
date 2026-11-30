@@ -98,3 +98,22 @@ KT1_CASE("ANM-LINK-04", "a link look in the saved part reads back the same; vers
 	Saved c2;
 	KT1_CHECK(Load(c2, r2, 100, 2) && r2.AtEnd() && c2.linkIds.empty());
 }
+
+KT1_CASE("ANM-LINK-BIND", "native binding uses exact model names, local indices and the unrotated UnitDef width") {
+	LinkSaved m;
+	Link::BindPiece(m, "base", 0);
+	Link::BindPiece(m, "spin1", 1);
+	for (const int32_t index : m.pieces) KT1_CHECK_EQ(index, -1);   // a model can omit every link piece
+	Link::BindPiece(m, "conn_n", 1);
+	Link::BindPiece(m, "lamp_e", 2);
+	Link::BindPiece(m, "conn_n", 3);  // later duplicates overwrite in GetUnitPieceMap
+	Link::BindPiece(m, "CONN_S", 4);  // keys in the Lua piece map are case-sensitive
+	Link::BindPiece(m, "lamp_w", 5);
+	KT1_CHECK(m.pieces[0] == 3 && m.pieces[1] == -1 && m.pieces[2] == -1 && m.pieces[3] == -1);
+	KT1_CHECK(m.pieces[4] == -1 && m.pieces[5] == 2 && m.pieces[6] == -1 && m.pieces[7] == 5);
+	KT1_CHECK(!m.s.started && Link::Mask(m.s).empty());
+	KT1_CHECK_EQ(Link::Cell(0), 0.0f);
+	KT1_CHECK_EQ(Link::Cell(1), 8.0f);
+	KT1_CHECK_EQ(Link::Cell(2), 16.0f);
+	KT1_CHECK_EQ(Link::Cell(6), 48.0f);
+}
