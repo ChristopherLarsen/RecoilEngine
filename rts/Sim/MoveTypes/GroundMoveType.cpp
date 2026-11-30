@@ -156,6 +156,9 @@ CR_REG_METADATA(CGroundMoveType, (
 	// supcom: a path manager that saves its state keeps these ids valid; PostLoad clears them
 	// for the others (Q69).
 	CR_MEMBER(nextPathId),
+	// supcom: the last collision pass's contacts, read by the next move (h06_targeting save/load split, train 27)
+	CR_MEMBER(supcomStandingContact),
+	CR_MEMBER(supcomPushFromMovers),
 	CR_MEMBER(deletePathId),
 
 	CR_MEMBER(numIdlingUpdates),
