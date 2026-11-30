@@ -15,6 +15,10 @@
 // Marks:      Spring.KT1.OrderLines.SetMarks draws the acknowledgement marks inside hud_orderlines DrawWorld, where the Lua
 //             drew them (after the lines, ribbons and site previews; flushed before each older DrawAck mark), so the
 //             order and GL state are the Lua's; Core/OrderGeom/AckMark.h. The widget keeps the marks' events and ages.
+// Queue:      hud_queuefeedback's ghosts and append rings (Core/OrderGeom/QueueFeedback.h): the selected units' routes are
+//             read natively each drawn frame (World phase, after the Lua Update the widget read them in); the widget hands
+//             each order event (QueueCommand) and draws through DrawQueueFeedback from its DrawWorld, so the layer is its
+//             own. Its "+n" labels stay Lua (text).
 // Differs:    (1) the Lua also restarts the rise when an order is given to the factory (its UnitCommand) without changing
 //             the rally; here the rise starts only when the drawn rally changes (no command events on the draw side yet).
 //             (2) a factory's remembered rally is forgotten on the first drawn frame it is no longer alive (the Lua: on
@@ -32,6 +36,9 @@
 
 #include "Game/KT1/Core/OrderGeom/AckMark.h"
 #include "Game/KT1/Core/OrderGeom/ClassicLines.h"
+#include "Game/KT1/Core/OrderGeom/QueueFeedback.h"
+#include "Game/KT1/Draw/OrderLines/OrderLinesGL.h"
+#include "Game/KT1/Draw/OrderLines/OrderLinesLua.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
 #include "Game/GameSetup.h"
 #include "Rendering/GL/glExtra.h"
@@ -54,6 +61,7 @@ constexpr float GAME_SPEED = 30.0f;   // GAME_SPEED, steps a second (the Lua's s
 
 namespace OG = Core::OrderGeom;
 using OG::LuaNumber;
+using OrderLinesLua::Mark;
 
 LuaNumber EngCos(LuaNumber a) { return math::cos(a); }   // the Lua's math.cos
 LuaNumber EngSin(LuaNumber a) { return math::sin(a); }
@@ -73,7 +81,7 @@ public:
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }   // check: the Lua draws alone (a draw system compares by capture)
 	// the rise bookkeeping is kept (an A/B capture turns the system off for one side of a held shot; clearing it would
 	// drop a rise the Lua side, which keeps counting while it stands down, still draws); the proof line prints again
-	void Resumed() override { loggedRallies = -1; loggedSegs = -1; loggedMarks = -1; }
+	void Resumed() override { loggedRallies = -1; loggedSegs = -1; loggedMarks = -1; loggedGhosts = -1; loggedAppends = -1; }
 
 	// Spring.KT1.OrderLines.SetView{ hidden, held, force, style, hues }: hud_orderlines' state each frame (its Update), so the
 	// engine draws exactly what the widget would: hidden (hud.hidden or its off switch), held (QueueKey), force (forceAll),
@@ -85,11 +93,14 @@ public:
 		LuaPushRawNamedCFunc(L, "SetView", LSetView);
 		LuaPushRawNamedCFunc(L, "SetMarkValues", LSetMarkValues);
 		LuaPushRawNamedCFunc(L, "SetMarks", LSetMarks);
+		LuaPushRawNamedCFunc(L, "SetQueueFeedback", LSetQueueFeedback);
+		LuaPushRawNamedCFunc(L, "QueueCommand", LQueueCommand);
+		LuaPushRawNamedCFunc(L, "DrawQueueFeedback", LDrawQueueFeedback);
 	}
 
 	void Draw(const DrawContext& ctx) override {
 		if (ctx.phase == DrawPhase::WorldPreUnit) DrawRallies(ctx);
-		else if (ctx.phase == DrawPhase::World) DrawClassic(ctx);
+		else if (ctx.phase == DrawPhase::World) { DrawClassic(ctx); if (queueOn) ReadRoutes(ctx); }
 	}
 
 private:
@@ -182,7 +193,7 @@ private:
 			Entries(dv, units, entries);
 			if (!entries.empty()) {
 				const std::vector<OG::Group> groups = OG::Groups(entries);
-				SaveState();
+				saved.Save();
 				glDisable(GL_DEPTH_TEST);
 				glDisable(GL_POLYGON_OFFSET_FILL);
 				glDisable(GL_POLYGON_OFFSET_LINE);
@@ -206,7 +217,7 @@ private:
 						px = l.x; py = l.y; pz = l.z;
 					}
 				}
-				EndState();
+				saved.Restore();
 			}
 		}
 		if (segs != loggedSegs) {   // proof subject (lf_proof draw): classic legs drawn, on change only
@@ -216,7 +227,6 @@ private:
 	}
 
 	// ---- acknowledgement marks (hud_orderlines DrawMark, UI-156 v2) ----
-	struct Mark { LuaNumber x = 0, y = 0, z = 0, alpha = 0, scale = 1, dx = 0, dz = 0; OG::AckKind kind = OG::AckKind::None; bool hasDir = false, inFog = false; };
 
 	// Spring.WorldToScreenCoords (CCamera::CalcViewPortCoordinates) with the frame's camera
 	static void ToScreen(const CameraFacts& c, LuaNumber x, LuaNumber y, LuaNumber z, LuaNumber out[2]) {
@@ -240,7 +250,7 @@ private:
 				OG::MarkSize sz;
 				if (!OG::SizeOf(m.kind, m.scale, s0, s1, s2, static_cast<LuaNumber>(cam.viewH), markValues, logFn, sz)) continue;
 				if (!stateSet) {
-					SaveState();
+					saved.Save();
 					glDisable(GL_DEPTH_TEST);
 					glDisable(GL_POLYGON_OFFSET_FILL);
 					glDisable(GL_POLYGON_OFFSET_LINE);
@@ -262,13 +272,96 @@ private:
 				}
 				drawn += 1;
 			}
-			if (stateSet) EndState();
+			if (stateSet) saved.Restore();
 		}
 		if (drawn != loggedMarks) {   // proof subject (lf_proof draw): marks drawn, on change only
 			loggedMarks = drawn;
 			LOG("[KT1ORD] marks %d", drawn);
 		}
 		return drawn;
+	}
+
+	// ---- queue feedback (hud_queuefeedback) ----
+	// hud_queuefeedback PointOf for a queued order: a place, a feature's or a unit's position
+	bool QueuePoint(const DrawView& view, const CommandView& c, OG::QPoint& p) const {
+		if (c.nParams >= 3) { p.x = c.params[0]; p.y = c.params[1]; p.z = c.params[2]; return true; }   // DESIGN: the Lua table layout (indices)
+		if (c.nParams != 1) return false;
+		const int id = static_cast<int>(c.params[0]);
+		if (id >= view.UnitCapacity()) {
+			FeatureView fv;
+			if (!view.Feature(id - view.UnitCapacity(), fv)) return false;
+			p.x = fv.pos.x; p.y = fv.pos.y; p.z = fv.pos.z;
+			return true;
+		}
+		UnitStatus us;
+		if (!view.Visible(id) || !view.Status(id, us)) return false;
+		p.x = us.pos.x; p.y = us.pos.y; p.z = us.pos.z;
+		return true;
+	}
+
+	// hud_queuefeedback Update: the routes of the first maxUnits selected units
+	void ReadRoutes(const DrawContext& ctx) {
+		const DrawView& view = ctx.view;
+		queue.last.clear();
+		int n = 0;
+		for (const int u : ctx.facts.Selected()) {
+			if (n >= queue.look.maxUnits) break;
+			n += 1;
+			UnitStatus us;
+			if (!view.Status(u, us)) continue;
+			OG::Route r;
+			r.push_back({us.pos.x, us.pos.y, us.pos.z});
+			view.UnitCommands(u, queue.look.maxPoints, cmds);
+			for (const CommandView& c : cmds) {
+				OG::QPoint p;
+				if (c.id >= 0 && QueuePoint(view, c, p)) r.push_back(p);
+			}
+			queue.last[u] = std::move(r);
+		}
+	}
+
+	// hud_queuefeedback DrawWorld: ghosts then appends, newest first; prunes either way
+	void DrawQueue(LuaNumber now) {
+		const bool draw = Active() && DrawPhases::Facts().Valid();
+		int ghosts = 0, appends = 0;
+		bool stateSet = false;
+		auto begin = [&]() {
+			if (stateSet) return;
+			saved.Save();
+			glDisable(GL_DEPTH_TEST);
+			glDisable(GL_POLYGON_OFFSET_FILL);
+			glDisable(GL_POLYGON_OFFSET_LINE);
+			glDisable(GL_POLYGON_OFFSET_POINT);
+			stateSet = true;
+		};
+		const auto& look = queue.look;
+		queue.Visit(now,
+			[&](const OG::Ghost& g, const OG::GhostFrame& f) {
+				if (!draw) return;
+				begin();
+				const float rgba[4] = {look.ghost[0], look.ghost[1], look.ghost[2], f.alpha};
+				glColor4fv(rgba);
+				glLineWidth(2.0f);   // DESIGN: the Lua's gl.LineWidth(2)
+				glBegin(GL_LINE_STRIP);
+				for (const OG::QPoint& p : g.pts) glVertex3f(p.x, p.y + f.sink, p.z);
+				glEnd();
+				for (size_t j = 1; j < g.pts.size(); ++j) glSurfaceCircleLua(float3(g.pts[j].x, g.pts[j].y, g.pts[j].z), f.ringR, SColor(rgba), 10);   // DESIGN: the Lua's ring segments
+				ghosts += 1;
+			},
+			[&](const OG::Append& a, const OG::AppendFrame& f) {
+				if (!draw) return;
+				begin();
+				const float rgba[4] = {look.append[0], look.append[1], look.append[2], f.alpha};
+				glColor4fv(rgba);
+				glLineWidth(2.0f);   // DESIGN: the Lua's gl.LineWidth(2)
+				glSurfaceCircleLua(float3(a.x, a.y, a.z), f.r, SColor(rgba), 20);   // DESIGN: the Lua's ring segments
+				appends += 1;
+			});
+		if (stateSet) saved.Restore();
+		if (ghosts != loggedGhosts || appends != loggedAppends) {   // proof subject (lf_proof draw): ghosts and append rings drawn, on change only
+			loggedGhosts = ghosts; loggedAppends = appends;
+			LOG("[KT1ORD] queue ghosts %d appends %d items %d", ghosts, appends, ghosts + appends);
+		}
 	}
 
 	// hud_rally Orders + PointOf: the factory's rally orders with their points, from the rally gadget's rules params
@@ -332,7 +425,7 @@ private:
 			DrawDecal(view, r.x, r.z, k);
 			drawn += 1;
 		}
-		if (stateSet) EndState();
+		if (stateSet) saved.Restore();
 		if (drawn != loggedRallies) {   // proof subject (lf_proof draw): rally decals drawn, on change only
 			loggedRallies = drawn;
 			LOG("[KT1ORD] rallies %d", drawn);
@@ -342,7 +435,7 @@ private:
 	// the Lua's state for the decals (LuaOpenGL::ResetGLState, then DepthTest(true), DepthMask(false), PolygonOffset(-2, -2),
 	// Culling(false)); restored after
 	void BeginState() {
-		SaveState();
+		saved.Save();
 		glEnable(GL_DEPTH_TEST);
 		glEnable(GL_POLYGON_OFFSET_FILL);
 		glEnable(GL_POLYGON_OFFSET_LINE);
@@ -351,75 +444,6 @@ private:
 		glColor4f(1.0f, 1.0f, 1.0f, look.alpha);
 	}
 
-	// saves what EndState puts back, then sets the Lua's world state (ResetGLState; no depth test, no depth write)
-	void SaveState() {
-		glGetFloatv(GL_LINE_WIDTH, &saved.lineWidth);
-		glGetBooleanv(GL_DEPTH_TEST, &saved.depthTest);
-		glGetBooleanv(GL_DEPTH_WRITEMASK, &saved.depthMask);
-		glGetBooleanv(GL_BLEND, &saved.blend);
-		glGetBooleanv(GL_CULL_FACE, &saved.cull);
-		glGetBooleanv(GL_TEXTURE_2D, &saved.tex);
-		glGetBooleanv(GL_ALPHA_TEST, &saved.alphaTest);
-		saved.offFill = glIsEnabled(GL_POLYGON_OFFSET_FILL);
-		saved.offLine = glIsEnabled(GL_POLYGON_OFFSET_LINE);
-		saved.offPoint = glIsEnabled(GL_POLYGON_OFFSET_POINT);
-		glGetIntegerv(GL_DEPTH_FUNC, &saved.depthFunc);
-		glGetIntegerv(GL_BLEND_SRC, &saved.blendSrc);
-		glGetIntegerv(GL_BLEND_DST, &saved.blendDst);
-		glGetFloatv(GL_POLYGON_OFFSET_FACTOR, &saved.offFactor);
-		glGetFloatv(GL_POLYGON_OFFSET_UNITS, &saved.offUnits);
-		glGetFloatv(GL_CURRENT_COLOR, saved.colour);
-		glGetIntegerv(GL_CURRENT_PROGRAM, &saved.program);
-		glGetBooleanv(GL_COLOR_WRITEMASK, saved.colourMask);
-		glGetIntegerv(GL_POLYGON_MODE, saved.polygonMode);
-		glGetBooleanv(GL_LIGHTING, &saved.lighting);
-		glGetIntegerv(GL_BLEND_EQUATION_RGB, &saved.blendEq);
-		glGetIntegerv(GL_BLEND_SRC_ALPHA, &saved.blendSrcA);
-		glGetIntegerv(GL_BLEND_DST_ALPHA, &saved.blendDstA);
-		glGetIntegerv(GL_SHADE_MODEL, &saved.shadeModel);
-		glUseProgram(0);
-		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-		glDisable(GL_LIGHTING);
-		glBlendEquation(GL_FUNC_ADD);
-		glShadeModel(GL_SMOOTH);
-
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-		glDisable(GL_ALPHA_TEST);
-		glDisable(GL_TEXTURE_2D);
-		glDisable(GL_DEPTH_TEST);
-		glDepthFunc(GL_LEQUAL);
-		glDepthMask(GL_FALSE);
-		glDisable(GL_CULL_FACE);
-	}
-
-	static void Set(GLenum cap, GLboolean on) { if (on) glEnable(cap); else glDisable(cap); }
-
-	void EndState() {
-		Set(GL_DEPTH_TEST, saved.depthTest);
-		glDepthMask(saved.depthMask);
-		Set(GL_BLEND, saved.blend);
-		Set(GL_CULL_FACE, saved.cull);
-		Set(GL_TEXTURE_2D, saved.tex);
-		Set(GL_ALPHA_TEST, saved.alphaTest);
-		Set(GL_POLYGON_OFFSET_FILL, saved.offFill);
-		Set(GL_POLYGON_OFFSET_LINE, saved.offLine);
-		Set(GL_POLYGON_OFFSET_POINT, saved.offPoint);
-		glDepthFunc(static_cast<GLenum>(saved.depthFunc));
-		glBlendFuncSeparate(static_cast<GLenum>(saved.blendSrc), static_cast<GLenum>(saved.blendDst), static_cast<GLenum>(saved.blendSrcA),
-		                    static_cast<GLenum>(saved.blendDstA));
-		glBlendEquation(static_cast<GLenum>(saved.blendEq));
-		glShadeModel(static_cast<GLenum>(saved.shadeModel));
-		Set(GL_LIGHTING, saved.lighting);
-		glPolygonMode(GL_FRONT, static_cast<GLenum>(saved.polygonMode[0]));
-		glPolygonMode(GL_BACK, static_cast<GLenum>(saved.polygonMode[1]));
-		glColorMask(saved.colourMask[0], saved.colourMask[1], saved.colourMask[2], saved.colourMask[3]);
-		glUseProgram(static_cast<GLuint>(saved.program));
-		glPolygonOffset(saved.offFactor, saved.offUnits);
-		glColor4fv(saved.colour);
-		glLineWidth(saved.lineWidth);
-	}
 
 	void DrawDecal(const DrawView& view, LuaNumber x, LuaNumber z, LuaNumber k) {
 		auto height = [&view, this](LuaNumber px, LuaNumber pz) {   // the Lua's H(x, z): math.max(ground, 0) + LIFT
@@ -434,17 +458,6 @@ private:
 		OG::EmitDecal(x, z, k, look, trig, height, begin, vertex, end);
 	}
 
-	struct Saved {
-		GLboolean depthTest = GL_FALSE, depthMask = GL_TRUE, blend = GL_FALSE, cull = GL_FALSE, tex = GL_FALSE, alphaTest = GL_FALSE;
-		GLboolean offFill = GL_FALSE, offLine = GL_FALSE, offPoint = GL_FALSE;
-		GLint depthFunc = GL_LEQUAL, blendSrc = GL_SRC_ALPHA, blendDst = GL_ONE_MINUS_SRC_ALPHA;
-		float offFactor = 0.0f, offUnits = 0.0f;
-		float colour[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-		float lineWidth = 1.0f;
-		GLint program = 0, polygonMode[2] = {GL_FILL, GL_FILL}, blendEq = GL_FUNC_ADD, blendSrcA = GL_ONE, blendDstA = GL_ZERO;
-		GLint shadeModel = GL_SMOOTH;
-		GLboolean colourMask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE}, lighting = GL_FALSE;
-	};
 
 	OG::RallyLook look;
 	const OG::Trig trig{EngCos, EngSin, math::PI};
@@ -465,64 +478,12 @@ private:
 		r->view = v;
 		return 0;
 	}
-	static LuaNumber Num(lua_State* L, int t, const char* k, LuaNumber d) {
-		lua_getfield(L, t, k);
-		const LuaNumber v = lua_isnumber(L, -1) ? static_cast<LuaNumber>(lua_tonumber(L, -1)) : d;
-		lua_pop(L, 1);
-		return v;
-	}
-	static LuaNumber At(lua_State* L, int t, int i, LuaNumber d) {
-		lua_rawgeti(L, t, i);
-		const LuaNumber v = lua_isnumber(L, -1) ? static_cast<LuaNumber>(lua_tonumber(L, -1)) : d;
-		lua_pop(L, 1);
-		return v;
-	}
-	// { r, g, b } at the top of the stack
-	static bool Rgb3(lua_State* L, std::array<float, 3>& out) {
-		if (!lua_istable(L, -1)) return false;
-		const int t = lua_gettop(L);
-		for (int i = 0; i < 3; ++i) out[i] = At(L, t, i + 1, 0.0f);   // DESIGN: the Lua table layout (indices)
-		return true;
-	}
 	// true when taken (the widget then leaves the marks to the engine while it is on)
 	static int LSetMarkValues(lua_State* L) {
 		OrderLines* r = Self();
 		if (r == nullptr || CLuaHandle::GetHandleSynced(L) || !lua_istable(L, 1)) { lua_pushboolean(L, false); return 1; }
 		OG::AckValues v;
-		lua_getfield(L, 1, "scale");
-		if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.scaleNear = Num(L, t, "near", v.scaleNear); v.scaleMid = Num(L, t, "mid", v.scaleMid); v.scaleFar = Num(L, t, "far", v.scaleFar); }
-		lua_pop(L, 1);
-		lua_getfield(L, 1, "move");
-		if (lua_istable(L, -1)) {
-			const int t = lua_gettop(L);
-			v.moveNear = Num(L, t, "near", v.moveNear); v.moveMid = Num(L, t, "mid", v.moveMid); v.moveFar = Num(L, t, "far", v.moveFar);
-			lua_getfield(L, t, "rgb");
-			if (!Rgb3(L, v.moveRgb)) v.moveRgb = {185, 170, 230};   // DESIGN: the Lua's lavender where the move mark has no colour
-			lua_pop(L, 1);
-		}
-		lua_pop(L, 1);
-		lua_getfield(L, 1, "kinds");
-		if (lua_istable(L, -1)) {
-			const int t = lua_gettop(L);
-			for (lua_pushnil(L); lua_next(L, t) != 0; lua_pop(L, 1)) {
-				if (lua_type(L, -2) != LUA_TSTRING || !lua_istable(L, -1)) continue;
-				const OG::AckKind k = OG::AckKindOf(lua_tostring(L, -2));
-				if (k == OG::AckKind::None || k == OG::AckKind::Move) continue;
-				auto& e = v.kinds[static_cast<size_t>(k)];
-				const int kt = lua_gettop(L);
-				e.set = true;
-				e.mid = Num(L, kt, "mid", 0.0f);
-				lua_getfield(L, kt, "rgb");
-				e.hasRgb = Rgb3(L, e.rgb);
-				lua_pop(L, 1);
-			}
-		}
-		lua_pop(L, 1);
-		lua_getfield(L, 1, "clamp_px");
-		if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.clampLo = At(L, t, 1, v.clampLo); v.clampHi = At(L, t, 2, v.clampHi); }   // DESIGN: the Lua table layout (indices)
-		lua_pop(L, 1);
-		v.chevronWidth = Num(L, 1, "chevron_width", v.chevronWidth);
-		v.fog = Num(L, 1, "fog", v.fog);
+		ReadAckValues(L, 1, v);
 		r->markValues = v;
 		r->marksSet = true;
 		lua_pushboolean(L, true);
@@ -533,27 +494,41 @@ private:
 		OrderLines* r = Self();
 		if (r == nullptr || CLuaHandle::GetHandleSynced(L) || !lua_istable(L, 1)) { lua_pushnumber(L, 0); return 1; }
 		std::vector<Mark>& list = r->marks;
-		list.clear();
-		const int n = static_cast<int>(lua_objlen(L, 1));
-		for (int i = 1; i <= n; ++i) {
-			lua_rawgeti(L, 1, i);
-			if (lua_istable(L, -1)) {
-				const int t = lua_gettop(L);
-				Mark m;
-				m.x = At(L, t, 1, 0.0f); m.y = At(L, t, 2, 0.0f); m.z = At(L, t, 3, 0.0f);   // DESIGN: the Lua table layout (indices)
-				lua_rawgeti(L, t, 4);
-				m.kind = lua_isstring(L, -1) ? OG::AckKindOf(lua_tostring(L, -1)) : OG::AckKind::None;
-				lua_pop(L, 1);
-				m.alpha = At(L, t, 5, 0.0f); m.scale = At(L, t, 6, 1.0f); m.dx = At(L, t, 7, 0.0f); m.dz = At(L, t, 8, 0.0f);   // DESIGN: the Lua table layout (indices)
-				lua_rawgeti(L, t, 9); m.hasDir = lua_toboolean(L, -1); lua_pop(L, 1);
-				lua_rawgeti(L, t, 10); m.inFog = lua_toboolean(L, -1); lua_pop(L, 1);
-				if (m.kind != OG::AckKind::None) list.push_back(m);
-			}
-			lua_pop(L, 1);
-		}
+		ReadMarks(L, 1, list);
 		lua_pushnumber(L, r->DrawMarks(list));
 		return 1;
 	}
+	// SetQueueFeedback(on): the widget's queue feedback is native while the system is on; true when taken
+	static int LSetQueueFeedback(lua_State* L) {
+		OrderLines* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L)) { lua_pushboolean(L, false); return 1; }
+		r->queueOn = lua_toboolean(L, 1);
+		lua_pushboolean(L, true);
+		return 1;
+	}
+	// QueueCommand(unitID, shift, buildOrder, x, y, z, queued, now): an order event (the widget's UnitCommand after its own
+	// team and state filter); x, y, z nil for no point. True when a ghost or an append ring was added.
+	static int LQueueCommand(lua_State* L) {
+		OrderLines* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L) || !r->queueOn) { lua_pushboolean(L, false); return 1; }
+		OG::QPoint p;
+		const bool hasPoint = lua_isnumber(L, 4) && lua_isnumber(L, 5) && lua_isnumber(L, 6);   // DESIGN: the call's argument positions
+		if (hasPoint) { p.x = lua_tonumber(L, 4); p.y = lua_tonumber(L, 5); p.z = lua_tonumber(L, 6); }   // DESIGN: the call's argument positions
+		const bool added = r->queue.Command(luaL_checkint(L, 1), lua_toboolean(L, 2), lua_toboolean(L, 3), hasPoint, p,
+		                                    luaL_optint(L, 7, 0), static_cast<LuaNumber>(luaL_checknumber(L, 8)));   // DESIGN: the call's argument positions
+		lua_pushboolean(L, added);
+		return 1;
+	}
+	// DrawQueueFeedback(now): from the widget's DrawWorld; draws while the system is on, prunes either way
+	static int LDrawQueueFeedback(lua_State* L) {
+		OrderLines* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L) || !r->queueOn) return 0;
+		r->DrawQueue(static_cast<LuaNumber>(luaL_checknumber(L, 1)));
+		return 0;
+	}
+	OG::QueueFeedback queue;
+	bool queueOn = false;
+	int loggedGhosts = -1, loggedAppends = -1;
 	OG::AckValues markValues;
 	bool marksSet = false;
 	std::vector<Mark> marks;
@@ -567,7 +542,7 @@ private:
 	std::unordered_map<int, std::string> lastKey;   // factory id -> its rally as last drawn (a change raises the flag)
 	std::unordered_map<int, LuaNumber> risen;          // factory id -> drawn sim time of the last rise
 	std::vector<OG::RallyOrder> orders;
-	Saved saved;
+	OrderLinesGL::State saved;
 	int loggedRallies = -1;
 };
 
