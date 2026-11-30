@@ -1,0 +1,323 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: MatchOptions (version 1). The match option set and the setup's game options (LUA-FREE S27 M1; game-build
+// docs/engine/families/MATCH.md section 11, docs/engine/rules/matchoptions.md).
+//
+// Replaces:   LuaRules/Gadgets/mch_options.lua (the option set), the synced half of game_options.lua (restrictions,
+//             upgrade targets, opening truce) and game_mapopts.lua (props density). Those gadgets keep their hooks at
+//             their layers (-50, -20, 0) and call this rule from them: no engine-owned hook (LUA-FREE-RUN-ORDER.md)
+// Switch:     kt1_matchoptions = "" (family kt1_fam_match) / 0 / 1 / check
+// Config:     data/kt1/matchoptions.json (baked from gamedata/kt1/matchoptions.lua: the registry, legacy keys, presets)
+// Setup:      Start: resolves the mod options once (Core::MatchOptions::Resolve) and the setup from the unit defs
+// Phases:     none. Events: none. Unit data: customParams tier, eco_tier, command_unit, eco_code, eco_mode,
+//             eco_upgrade_to (read in Start, as game_options and unit_categories read them)
+// State:      the resolved config (changed by Request) and the setup; made from mod options and defs, so not saved
+// Writes:     none to the engine: the gadgets publish the rules params, log, call GameOver and edit command lists
+// Allow:      answered through the gadgets' own call-ins (the bridge's Allow* functions), never AllowChain
+// Check:      the gadgets run their Lua and answer each value; the bridge's per-call functions give Check::Native for
+//             the same keys ("allow_create" def, "allow_command" def cmd, "truce" attacker team, "props" x z), and
+//             return the native value; the gadget keeps its own. The config is compared by mch_options (Check.Report)
+// Lua (synced handles only), Spring.KT1.MatchOptions:
+//   Valid()                 -> ok, option, reason, depends
+//   Get(id)                 -> the value, or nil       Submitted(id) -> the submitted value (as given, coerced not), or nil
+//   Rated()  DevRun()  Lenient()  SimText()
+//   Request(id, value)      -> true, or false and "unknown option" | "outside the domain" | "frozen"
+//   Started()               marks the configuration frozen (R5: from the first step)
+//   CheckClient(config)     -> true, or false and the first differing option id
+//   AllowUnitCreation(defID) -> bool      AllowCommand(defID, cmdID) -> bool      Truce(attackerTeam, team) -> bool
+//   Restrict()              -> RESTRICT is set (a preset, categories or names)
+//   Restricted()            -> { [defID] = true }        StartExtra() -> mass, energy (or nothing)    TruceUntil() -> frames
+//   PropsKeep(choice)       -> the fraction kept        PropRemoved(x, z, keep) -> bool
+// Determinism: sorted maps throughout; the props test in lua_Number (float) as the Lua.
+
+#include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsData.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/GameSetup.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+
+#include <string>
+#include <vector>
+
+namespace KT1 {
+namespace {
+
+namespace MO = Core::MatchOptions;
+using N = Core::DetMath::LuaNumber;
+
+constexpr const char* NAME = "MatchOptions";
+
+std::string CustomParam(const UnitDef& ud, const char* key) {
+	const auto it = ud.customParams.find(key);
+	return it == ud.customParams.end() ? std::string() : it->second;
+}
+
+class MatchOptions : public Rule {
+public:
+	// not on by default; honours the check-mode contract; stateless (rebuilt from mod options and defs)
+	MatchOptions() : Rule({NAME, 1, true, "LuaRules/Gadgets/mch_options.lua", false, true, false, Core::Registry::Persist::Stateless}) {}
+
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		Data::Report report;
+		report.strictness = strictness;
+		MO::DataReader reader;
+		MO::Registry r;
+		MO::SetupValues v;
+		if (!reader.Read(text, r, v)) {
+			report.Error("", reader.error);
+			return report;
+		}
+		registry = std::move(r);
+		values = std::move(v);
+		report.accepted = true;
+		return report;
+	}
+
+	void ConfigValues(Data::Values& v) const override {
+		v.Add("options", static_cast<float>(registry.options.size()));
+		v.Add("legacy", static_cast<float>(registry.legacy.size()));
+	}
+
+	void Start() override {
+		MO::ModOptions opts;
+		for (const auto& [k, val] : CGameSetup::GetModOptions()) opts[k] = val;
+		resolved = MO::Resolve(registry, opts);
+		std::vector<MO::DefFacts> defs;
+		for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+			if (ud.id <= 0) continue;   // slot 0 is no def
+			MO::DefFacts d;
+			d.id = ud.id;
+			d.name = ud.name;
+			d.tierText = CustomParam(ud, "tier");
+			if (d.tierText.empty()) d.tierText = CustomParam(ud, "eco_tier");
+			if (d.tierText.empty()) d.tierText = "1";
+			d.commandUnit = CustomParam(ud, "command_unit") == "1";
+			d.ecoCode = CustomParam(ud, "eco_code");
+			d.ecoMode = CustomParam(ud, "eco_mode");
+			d.canMove = ud.canmove;
+			d.canFly = ud.canfly;
+			d.isFactory = ud.IsFactoryUnit();
+			d.upgradeTo = CustomParam(ud, "eco_upgrade_to");
+			defs.push_back(std::move(d));
+		}
+		setup = MO::MakeSetup(values, opts, defs, GAME_SPEED);
+		started = false;
+	}
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "Valid", LValid);
+		LuaPushRawNamedCFunc(L, "Get", LGet);
+		LuaPushRawNamedCFunc(L, "Submitted", LSubmitted);
+		LuaPushRawNamedCFunc(L, "Rated", LRated);
+		LuaPushRawNamedCFunc(L, "DevRun", LDevRun);
+		LuaPushRawNamedCFunc(L, "Lenient", LLenient);
+		LuaPushRawNamedCFunc(L, "SimText", LSimText);
+		LuaPushRawNamedCFunc(L, "Request", LRequest);
+		LuaPushRawNamedCFunc(L, "Started", LStarted);
+		LuaPushRawNamedCFunc(L, "CheckClient", LCheckClient);
+		LuaPushRawNamedCFunc(L, "AllowUnitCreation", LAllowUnitCreation);
+		LuaPushRawNamedCFunc(L, "AllowCommand", LAllowCommand);
+		LuaPushRawNamedCFunc(L, "Truce", LTruce);
+		LuaPushRawNamedCFunc(L, "Restrict", LRestrict);
+		LuaPushRawNamedCFunc(L, "Restricted", LRestricted);
+		LuaPushRawNamedCFunc(L, "StartExtra", LStartExtra);
+		LuaPushRawNamedCFunc(L, "TruceUntil", LTruceUntil);
+		LuaPushRawNamedCFunc(L, "PropsKeep", LPropsKeep);
+		LuaPushRawNamedCFunc(L, "PropRemoved", LPropRemoved);
+	}
+
+private:
+	static MatchOptions* Self(lua_State* L) {
+		MatchOptions* r = static_cast<MatchOptions*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	bool InCheck() const { return SwitchMode() == Mode::Check; }
+
+	static void Push(lua_State* L, const MO::Value& v) {
+		switch (v.kind) {
+			case MO::Value::Kind::Nil: lua_pushnil(L); break;
+			case MO::Value::Kind::Bool: lua_pushboolean(L, v.b); break;
+			case MO::Value::Kind::Number: lua_pushnumber(L, v.n); break;
+			case MO::Value::Kind::String: lua_pushsstring(L, v.s); break;
+		}
+	}
+	static MO::Value Read(lua_State* L, int i) {
+		switch (lua_type(L, i)) {
+			case LUA_TBOOLEAN: return MO::Value::Bool(lua_toboolean(L, i) != 0);
+			case LUA_TNUMBER: return MO::Value::Number(lua_tonumber(L, i));
+			case LUA_TSTRING: return MO::Value::String(lua_tostring(L, i));
+			default: return MO::Value::Nil();
+		}
+	}
+	static void PushFound(lua_State* L, const std::map<std::string, MO::Value>& m, const std::string& id) {
+		const auto it = m.find(id);
+		if (it == m.end()) lua_pushnil(L); else Push(L, it->second);
+	}
+
+	static int LValid(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const MO::Error& e = r->resolved.result.err;
+		lua_pushboolean(L, r->resolved.result.ok);
+		lua_pushsstring(L, e.option);
+		lua_pushsstring(L, e.reason);
+		lua_pushsstring(L, e.depends);
+		return 4;
+	}
+	static int LGet(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		PushFound(L, r->resolved.result.config, luaL_checkstring(L, 1));
+		return 1;
+	}
+	static int LSubmitted(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		PushFound(L, r->resolved.submitted, luaL_checkstring(L, 1));
+		return 1;
+	}
+	static int LRated(lua_State* L) { MatchOptions* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, r->resolved.result.rated); return 1; }
+	static int LDevRun(lua_State* L) { MatchOptions* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, r->resolved.devRun); return 1; }
+	static int LLenient(lua_State* L) { MatchOptions* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, r->resolved.lenient); return 1; }
+	static int LSimText(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_pushsstring(L, MO::SimText(r->registry, r->resolved.result.config));
+		return 1;
+	}
+
+	// mch_options O.Request (R3, R5): the config is the rule's own; the gadget publishes and logs
+	static int LRequest(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const std::string id = luaL_checkstring(L, 1);
+		const MO::Option* opt = r->registry.Find(id);
+		const char* why = nullptr;
+		MO::Value v;
+		if (opt == nullptr) why = "unknown option";
+		else {
+			v = MO::Coerce(*opt, Read(L, 2));
+			if (v.IsNil() || !(MO::InDomain(*opt, v) || r->resolved.lenient)) why = "outside the domain";
+			else if (r->started && !opt->runtime) why = "frozen";
+		}
+		if (why != nullptr) {
+			lua_pushboolean(L, false);
+			lua_pushstring(L, why);
+			return 2;
+		}
+		r->resolved.result.config[id] = v;
+		lua_pushboolean(L, true);
+		return 1;
+	}
+	static int LStarted(lua_State* L) { MatchOptions* r = Self(L); if (r != nullptr) r->started = true; return 0; }
+
+	// mch_options O.CheckClient (R6): a table id -> value
+	static int LCheckClient(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		luaL_checktype(L, 1, LUA_TTABLE);
+		MO::Config client;
+		for (const MO::Option& o : r->registry.options) {
+			lua_getfield(L, 1, o.id.c_str());
+			client[o.id] = Read(L, -1);
+			lua_pop(L, 1);
+		}
+		const std::string id = MO::CompareClients(r->registry, r->resolved.result.config, client);
+		lua_pushboolean(L, id.empty());
+		if (id.empty()) return 1;
+		lua_pushsstring(L, id);
+		return 2;
+	}
+
+	static void Native(MatchOptions* r, const char* what, int a, int b, int c, bool v) {
+		if (r->InCheck()) Check::Native(NAME, what, a, b, c, v ? 1.0f : 0.0f);
+	}
+
+	static int LAllowUnitCreation(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const int def = luaL_checkint(L, 1);
+		const bool v = MO::AllowUnitCreation(r->setup, def);
+		Native(r, "allow_create", def, 0, 0, v);
+		lua_pushboolean(L, v);
+		return 1;
+	}
+	static int LAllowCommand(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const int def = luaL_checkint(L, 1);
+		const int cmd = luaL_checkint(L, 2);
+		const bool v = MO::AllowCommand(r->setup, def, cmd);
+		Native(r, "allow_command", def, cmd, 0, v);
+		lua_pushboolean(L, v);
+		return 1;
+	}
+	// GG.Options.Truce(attackerTeam, team): either may be nil
+	static int LTruce(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const bool both = lua_isnumber(L, 1) && lua_isnumber(L, 2);
+		const int a = both ? lua_toint(L, 1) : -1;
+		const int t = both ? lua_toint(L, 2) : -1;
+		const bool allied = both && teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(t) && teamHandler.AlliedTeams(a, t);
+		const bool v = MO::Truce(r->setup, both, allied, gs->frameNum);
+		Native(r, "truce", a, t, 0, v);
+		lua_pushboolean(L, v);
+		return 1;
+	}
+	static int LRestrict(lua_State* L) { MatchOptions* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, r->setup.restrict); return 1; }
+	static int LRestricted(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_createtable(L, 0, static_cast<int>(r->setup.restricted.size()));
+		for (const int32_t id : r->setup.restricted) {
+			lua_pushnumber(L, id);
+			lua_pushboolean(L, true);
+			lua_rawset(L, -3);
+		}
+		return 1;
+	}
+	static int LStartExtra(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr || !r->setup.hasStartExtra) return 0;
+		lua_pushnumber(L, r->setup.startExtra.first);
+		lua_pushnumber(L, r->setup.startExtra.second);
+		return 2;
+	}
+	static int LTruceUntil(lua_State* L) { MatchOptions* r = Self(L); if (r == nullptr) return 0; lua_pushnumber(L, r->setup.truceUntil); return 1; }
+	static int LPropsKeep(lua_State* L) {
+		if (Self(L) == nullptr) return 0;
+		lua_pushnumber(L, MO::PropsKeep(luaL_checkstring(L, 1)));
+		return 1;
+	}
+	static int LPropRemoved(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const N x = luaL_checknumber(L, 1);
+		const N z = luaL_checknumber(L, 2);
+		const bool v = MO::PropRemoved(x, z, luaL_checknumber(L, 3));
+		Native(r, "props", static_cast<int>(x), static_cast<int>(z), 0, v);
+		lua_pushboolean(L, v);
+		return 1;
+	}
+
+	MO::Registry registry;
+	MO::SetupValues values;
+	MO::Resolved resolved;
+	MO::Setup setup;
+	bool started = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(MatchOptions, 3100, MatchOptions)
+
+} // namespace KT1
