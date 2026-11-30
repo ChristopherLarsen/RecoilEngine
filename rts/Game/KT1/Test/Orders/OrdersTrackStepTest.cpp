@@ -309,6 +309,7 @@ KT1_RATE_CASE("ORD-TRK-STEP-UNREACH-END", "the engine ending a move short of an 
 
 KT1_RATE_CASE("ORD-TRK-STEP-FOLLOWER", "with the engine's route follower no move is ended for standing") {
 	Sim sim(testCase.StepsPerSecond());
+	sim.run.settings.routeFollow = true;   // the mod option supcomroutefollow "1" (off by default since a739c420b3)
 	sim.Mover(3, FOLLOWER).route.routeWaits = true;
 	sim.Mover(4);
 	const Step giveUp = static_cast<Step>(sim.run.params.giveUp);
