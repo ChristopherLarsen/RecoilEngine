@@ -1,0 +1,22 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 interface: Spring.KT1.HudHost for hud_core.lua while it runs (LUA-FREE U01). Unsynced; synced callers get nothing.
+//
+//   Apply(uiscale, displayScale, ecoDp, layoutC) -> dpRatio, effectiveScale
+//         uiscale: the profile's percent (nil or 0: none saved); displayScale: the windowed display's scale (nil: none);
+//         ecoDp: the economy panel's measured height in dp (nil: not yet); layoutC: bool (nil: true).
+//         On: sets the dp ratio of the RmlUi context "hud". Check: only works it out (the Lua sets its own).
+//   Report(dpRatio)  -> nothing: check mode, the dp ratio the Lua set (compared with the last Apply)
+//   ClampScale(pct)  -> the OPT-UISCALE range, 50 to 200
+
+#ifndef KT1_UI_HUD_HOST_BRIDGE_H
+#define KT1_UI_HUD_HOST_BRIDGE_H
+
+struct lua_State;
+
+namespace KT1 {
+
+void PushHudHostBridge(lua_State* L);   // fills the table on top of the stack
+
+} // namespace KT1
+
+#endif
