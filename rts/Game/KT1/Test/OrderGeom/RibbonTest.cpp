@@ -5,6 +5,7 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <vector>
@@ -42,6 +43,14 @@ public:
 	std::map<int, REntry> units;
 	std::map<int, bool> sel;
 	std::map<int, RFerryFacts> beacons;
+	std::map<int, RibbonPath> plans;
+	std::map<int, P3> stops;
+	bool blocked = false;
+	bool GoalBlocked(int, const P3&) const override { return blocked; }
+	void EstimatedPath(int unit, RibbonPath& path) const override {
+		const auto it = plans.find(unit);
+		if (it != plans.end()) path = it->second;
+	}
 	void FerryMarkers(std::vector<int>& out) const override { out.clear(); for (const auto& b : beacons) out.push_back(b.first); }
 	bool Ferry(int m, RFerryFacts& out) const override {
 		const auto it = beacons.find(m);
@@ -56,7 +65,12 @@ public:
 		x = it->second.x; z = it->second.z;
 		return true;
 	}
-	bool Stop(int, LuaNumber&, LuaNumber&) const override { return false; }
+	bool Stop(int u, LuaNumber& x, LuaNumber& z) const override {
+		const auto it = stops.find(u);
+		if (it == stops.end()) return false;
+		x = it->second.x; z = it->second.z;
+		return true;
+	}
 	bool Radius(int, LuaNumber& r) const override { r = 20; return true; }
 	void Footprint(int, LuaNumber& hx, LuaNumber& hz) const override { hx = 16; hz = 16; }
 	bool Selected(int u) const override { const auto it = sel.find(u); return it != sel.end() && it->second; }
@@ -267,4 +281,111 @@ KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; 
 	KT1_CHECK_EQ(b.reslots, 3);                                                  // a single unit's line is not on the beat
 	b.Frame({}, false, w);
 	KT1_CHECK(b.groups == 0 && b.slots.high == 0 && b.instances == 0);          // nothing shown: regrouped empty
+}
+
+KT1_CASE("RIBBON-QUEUED-POINTS", "PTH-003: drop a short path's appended unreachable goal and start from the node nearest the unit") {
+	const RibbonPath path{{{0, 0, 0}, {40, 0, 25}, {100, 0, 50}, {200, 0, 0}}, 4};
+	const P3 from{45, 0, 24}, goal{200, 0, 0};
+	KT1_CHECK_EQ(NearestPathNode(path, from.x, from.z, PW), size_t{2});
+	KT1_CHECK(ShortByGap(path, goal, PW));
+	const auto shortPoints = QueuedLegPoints(from, goal, &path, true, PreviewLook{}, PW);
+	KT1_CHECK_EQ(shortPoints.size(), size_t{2});
+	KT1_CHECK(shortPoints.back().x == 100 && shortPoints.back().z == 50);
+	const auto normal = QueuedLegPoints(from, goal, &path, false, PreviewLook{}, PW);
+	KT1_CHECK_EQ(normal.size(), size_t{3});
+	KT1_CHECK(normal.back().x == 200 && normal.back().z == 0);
+	const auto oldPath = QueuedLegPoints(from, {500, 0, 300}, &path, false, PreviewLook{}, PW);
+	KT1_CHECK_EQ(oldPath.size(), size_t{2});
+	RibbonPath coarse = path;
+	coarse.fineCount = 2;
+	KT1_CHECK(!ShortByGap(coarse, goal, PW));
+}
+
+KT1_CASE("RIBBON-QUEUED-JOINT", "round a mixed-order corner through its waypoint and leave an exact reversal finite") {
+	std::vector<P3> a{{0, 0, 0}, {100, 0, 0}}, b{{100, 0, 0}, {100, 0, 100}};
+	RoundQueuedJoint(a, b);
+	KT1_CHECK_EQ(a.size(), size_t{10});
+	KT1_CHECK_EQ(b.size(), size_t{10});
+	KT1_CHECK(Near(a[1].x, 55) && a.back().x == 100 && a.back().z == 0);
+	KT1_CHECK(b.front().x == 100 && b.front().z == 0 && Near(b[b.size() - 2].z, 45));
+	a = {{0, 0, 0}, {100, 0, 0}}; b = {{100, 0, 0}, {0, 0, 0}};
+	RoundQueuedJoint(a, b);
+	KT1_CHECK(a.size() == 2 && b.size() == 2 && a.back().x == b.front().x);
+}
+
+KT1_CASE("RIBBON-QUEUED-CACHE", "four planned path reads per draw, round robin, and rebuild only on a new route or two nodes passed") {
+	RibbonPathCache cache;
+	int reads = 0;
+	size_t near = 1;
+	std::vector<int> seen, dirty;
+	auto read = [&](int u, RibbonPath& path) {
+		++reads;
+		seen.push_back(u);
+		path.points = {{0, 0, 0}, {10, 0, 0}, {20, 0, 0}, {30, 0, 0}};
+		return near;
+	};
+	auto changed = [&](int u) { dirty.push_back(u); };
+	KT1_CHECK(cache.Get(1, read) != nullptr);
+	KT1_CHECK(cache.Get(1, read) != nullptr && reads == 1);
+	cache.Frame({1, 2, 3, 4, 5}, read, changed);
+	KT1_CHECK_EQ(reads, 4);
+	KT1_CHECK((seen == std::vector<int>{1, 1, 2, 3}));
+	KT1_CHECK((dirty == std::vector<int>{2, 3}));
+	dirty.clear();
+	near = 2;
+	cache.Frame({1, 2, 3, 4, 5}, read, changed);
+	KT1_CHECK_EQ(reads, 8);
+	KT1_CHECK((dirty == std::vector<int>{4, 5}));
+	dirty.clear();
+	near = 3;
+	cache.Frame({1, 2, 3, 4, 5}, read, changed);
+	KT1_CHECK((dirty == std::vector<int>{3, 1}));
+	cache.Forget(1);
+	KT1_CHECK(cache.Get(1, read) != nullptr && reads == 13);
+}
+
+KT1_CASE("RIBBON-QUEUED-BOOK", "the same queue draws a planned first leg in Path style and straight connectors in Ribbon style") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {80, 0, 80}, {200, 0, 0}}, 1};
+	RibbonBook b(PW);
+	KT1_CHECK(b.Frame({1}, false, w));
+	KT1_CHECK_EQ(b.pathLegs, 0);
+	const int direct = b.instances;
+	KT1_CHECK(b.Frame({1}, false, w, true));
+	KT1_CHECK(b.pathLegs == 1 && b.instances > direct);
+	KT1_CHECK(b.Frame({1}, false, w));
+	KT1_CHECK(b.pathLegs == 0 && b.instances == direct);
+}
+
+KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, refresh when the fine level changes, and prefer a published stop") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {50, 0, 40}, {100, 0, 50}, {200, 0, 0}}, 4};
+	RibbonBook b(PW);
+	auto firstMarkerAt = [&](LuaNumber x, LuaNumber z) {
+		const auto end = b.inst.begin() + b.slots.high;
+		const auto marker = std::find_if(b.inst.begin(), end, [](const Instance& instance) {
+			return instance[13] == 1 && instance[16] == 1;
+		});
+		return marker != end && Near((*marker)[0], x) && Near((*marker)[2], z);
+	};
+
+	KT1_CHECK(b.Frame({1}, false, w) && firstMarkerAt(100, 50));
+	KT1_CHECK_EQ(b.pathLegs, 0);
+	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(100, 50));
+	KT1_CHECK_EQ(b.pathLegs, 1);
+
+	w.plans[1].fineCount = 1;
+	b.Frame({1}, false, w, true);  // poll marks the group dirty
+	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(200, 0));
+
+	w.blocked = true;
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(100, 50));
+
+	w.stops[1] = {193, 0, 0};
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(193, 0));
+	KT1_CHECK(b.Frame({1}, false, w) && firstMarkerAt(193, 0));
 }

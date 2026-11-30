@@ -1,7 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 host: the order lines' reads DrawView.h has no call for (LUA-FREE D13 part 2, hud_orderribbons' ferry routes and move
-// preview): a team's units of one def in the team list's order (Spring.GetTeamUnitsByDefs) and a planned route asked from
-// unsynced code (Spring.RequestPath with GetPathWayPoints). Draw code; no Sim/ include in its callers.
+// KT1 host: reads for ferry beacons, placement previews and queued paths (LUA-FREE D13).
+// Draw code; no Sim/ include in its callers.
 
 #ifndef KT1_HOST_DRAWORDERREADS_H
 #define KT1_HOST_DRAWORDERREADS_H
@@ -18,6 +17,13 @@ void TeamUnitsOfDef(int team, int defId, std::vector<int>& out);
 
 // Spring.GetActiveCommand's id (0: none), for older placement widgets that omit their command.
 int ActiveCommandId();
+
+// The allied mover's current estimated path, except while it is steering directly at its goal. The viewer is checked
+// by the DrawView caller; fineCount mirrors the Lua's first path level.
+void EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount);
+
+// Spring.IsPosInLos and TestMoveOrder(terrain=true, objects=false, centerOnly=false). A hidden goal is never rejected.
+bool GoalBlocked(int defId, const float3& goal);
 
 // Spring.RequestPath(moveDef of defId, from, to, radius) from unsynced code (no path-manager state changes), then
 // GetPathWayPoints; the path is deleted at once (the Lua's is when its userdata is collected). false: the def has no move

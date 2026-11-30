@@ -3,12 +3,15 @@
 
 #include "DrawOrderReads.h"
 
+#include "DrawSight.h"
 #include "Game/UI/GuiHandler.h"
-#include "Sim/Units/CommandAI/CommandDescription.h"
-
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Path/IPathManager.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -28,6 +31,30 @@ int ActiveCommandId() {
 	const int in = guihandler->inCommand;
 	if (in < 0 || in >= static_cast<int>(guihandler->commands.size())) return 0;
 	return guihandler->commands[in].id;
+}
+
+void EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount) {
+	out.clear();
+	fineCount = 0;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr || pathManager == nullptr) return;
+	const auto* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
+	if (ground == nullptr || ground->GetPathID() == 0) return;
+	const auto* supcom = dynamic_cast<const CSupComGroundMoveType*>(ground);
+	if (supcom != nullptr && supcom->GetDirectSteer()) return;
+	std::vector<int> starts;
+	pathManager->GetPathWayPoints(ground->GetPathID(), out, starts);
+	fineCount = starts.size() > 1 ? static_cast<size_t>(starts[1]) : out.size();
+}
+
+bool GoalBlocked(int defId, const float3& goal) {
+	if (!DrawSight::PosSeen(goal.x, goal.y, goal.z)) return false;
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
+	if (def == nullptr || def->pathType == -1u) return true;
+	const MoveDef* moveDef = moveDefHandler.GetMoveDefByPathType(def->pathType);
+	if (moveDef == nullptr) return def->IsImmobileUnit();
+	MoveTypes::CheckCollisionQuery query(moveDef, goal);
+	return !moveDef->TestMoveSquare(query, goal, float3{}, true, false, false);
 }
 
 bool PlanRoute(int defId, const float3& from, const float3& to, float radius, std::vector<float3>& out) {

@@ -1,25 +1,24 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system OrderLines, D13: the order ribbons (game-build hud_orderribbons.lua, its ribbon look) drawn by the engine.
+// KT1 draw system OrderLines, D13: both looks from game-build hud_orderribbons.lua drawn by the engine.
 //
-// Replaces:   hud_orderribbons' Draw for the ribbon look: its queue reads, grouping, slots and GL4 draw. The widget stays loaded:
+// Replaces:   hud_orderribbons' Draw for both looks: its queue reads, grouping, slots and GL4 draw. The widget stays loaded:
 //             its Draw (called from hud_orderlines DrawWorld, the place the Lua drew) calls DrawRibbons while the system is on,
 //             and the engine draws the move preview after them (RibbonPreviewDraw.cpp; the formation preview too, from SetPreview
 //             and DrawPreview); its UnitCommand, UnitCmdDone, UnitIdle and UnitDestroyed hand the event over (RibbonEvent), and
 //             its UnitCreated of a ferry beacon (RibbonEvent with beacon true). Part 2: the ferry routes (ScanFerries, EmitFerry).
-//             The path look stays Lua.
+//             Part 3: the Path look follows the first estimated leg and rounds mixed-order joints.
 // Reads:      DrawView (TeamUnits, Status, UnitCommands, UnitDefInfo, UnitDefParam place_x/place_z, UnitDefModelRadius, the
 //             ord_stop_x/z and ferry_ex/ez/transport/end rules params, GroundHeight, Visible, Feature), FrameFacts (selection,
-//             step, pointer) and DrawOrderReads::TeamUnitsOfDef (the team's ferry beacons, GetTeamUnitsByDefs).
+//             step, pointer) and DrawOrderReads (the team's ferry beacons, estimated paths and the visible goal's terrain).
 // Draws:      the book's buffer (Core/OrderGeom/RibbonBook.h) with the widget's GLSL (RibbonShader.cpp), state and uniforms:
 //             depth test LEQUAL, no depth write, no culling, alpha blending, the shadow map on unit 4 when Shadows is on; one
 //             instanced triangle strip of 4 corners per instance over the slots, as the Lua's gl4_units layer draws.
 // Differs:    (1) no wall-clock credit (WORK_MS): up to 4 slots and 8 queue reads a frame, counted. (2) fan cells and their
 //             groups are visited in ascending order (the Lua: hash-table order), so the queue order of rebuilt neighbours may
-//             differ. (3) no planned paths: a first move leg to a goal the unit cannot reach ends at the goal
-//             unless ord_orders published its stop point (the Lua also tests the path's shape and the terrain). (4) the hover
+//             differ. (3) the path signature includes the fine-level length used to detect a short path. (4) the hover
 //             pick reads the frame's pointer ray (a unit under the pointer; else the ground under it). (5) the dev checks'
 //             forced hover (WG.hudOrderRibbons.hoverUnit, hoverWaypoint) is not honoured: run those with the switch off.
-//             (6) the HUD icon atlas is not bound: the ribbon look never samples it (its markers are decals and dots).
+//             (6) the HUD icon atlas is not bound: both looks use decals and dots.
 //             (7) on a switch from the engine to the Lua and back each side reads every queue again (both start from the same
 //             unit list, so their slots match).
 //             (8) a dead group's handle is reused by the next new group (the Lua makes a new table): the draw order is the
@@ -105,6 +104,18 @@ public:
 		out.hasPos = view.Status(m, s);
 		out.sx = s.pos.x; out.sz = s.pos.z;
 		return true;
+	}
+	void EstimatedPath(int unit, OG::RibbonPath& path) const override {
+		UnitStatus s;
+		if (!view.Status(unit, s) || !s.readAsAlly) return;
+		DrawOrderReads::EstimatedPath(unit, estimated, path.fineCount);
+		path.points.reserve(estimated.size());
+		for (const auto& p : estimated) path.points.push_back({p.x, p.y, p.z});
+	}
+	bool GoalBlocked(int unit, const OG::P3& goal) const override {
+		UnitStatus s;
+		if (!view.Status(unit, s) || !s.readAsAlly) return false;
+		return DrawOrderReads::GoalBlocked(s.defId, {goal.x, goal.y, goal.z});
 	}
 	LuaNumber Height(LuaNumber x, LuaNumber z) const override { return view.GroundHeight(x, z); }
 	bool UnitPos(int unit, LuaNumber& x, LuaNumber& z) const override {
@@ -207,6 +218,7 @@ private:
 	const int markerDef;   // ord_ferry_marker's def id, 0: none
 	const OG::RibbonLook look;
 	mutable std::vector<CommandView> cmds;
+	mutable std::vector<float3> estimated;
 };
 
 // the engine's per-unit uniform block as an array (LuaUI/Include/gl4_units.lua UnitDataGLSL); empty when not as expected
@@ -239,7 +251,7 @@ struct Ribbons::Impl {
 	int lastStep = -1;
 	uint32_t lastSel = 0;
 	bool selSeen = false;
-	std::array<int, 3> logged{-1, -1, -1};
+	std::array<int, 4> logged{-1, -1, -1, -1};
 	int markerDef = -1;    // ord_ferry_marker's def id (by name, as the widget finds it); -1 not looked up, 0 none
 	int epoch = 0;         // buffers made so far (the previews write their ranges again into a new one)
 	Previews previews;
@@ -346,7 +358,7 @@ Ribbons::~Ribbons() = default;
 void Ribbons::Event(int unit, bool gone) { impl->book.Event(unit, gone); }
 void Ribbons::BeaconCreated() { impl->book.BeaconCreated(); }
 int Ribbons::Ferries() const { return impl->book.ferryCount; }
-void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1}; }   // the proof line prints again after a switch
+void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1, -1}; }   // the proof line prints again after a switch
 void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; impl->previews.ClearFormation(); }
 Previews& Ribbons::Preview() { return impl->previews; }
 bool Ribbons::Ready(bool shadows) { return impl->InitGL(shadows); }
@@ -420,7 +432,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	}
 	book.rallyMarkers = in.rallyMarkers;
 	const ViewReader reader(view, facts, m.BeaconDef(view));
-	const bool any = book.Frame(m.units, in.oldHues, reader);
+	const bool any = book.Frame(m.units, in.oldHues, reader, in.pathLook);
 	m.Upload(view);
 	if (any) {
 		glEnable(GL_DEPTH_TEST);
@@ -439,7 +451,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.epp);
 		const OG::RibbonLook& look = book.look;
 		m.shader->Enable();
-		m.shader->SetUniform("params", in.time, 1.0f, 2.6f, static_cast<float>(book.HoverLeg()));   // ribbon look; GLOW_W (DESIGN)
+		m.shader->SetUniform("params", in.time, in.pathLook ? 0.0f : 1.0f, 2.6f, static_cast<float>(book.HoverLeg()));   // look and GLOW_W (DESIGN)
 		m.shader->SetUniform("zoom", 1.5f * in.epp, OG::ThinHalf(16, look), in.viewH / 1440.0f, 0.0f);   // DESIGN: the widget's numbers
 		m.shader->SetUniform("tune", in.width, in.opacity, in.anim, 0.0f);
 		m.shader->SetUniform("look", static_cast<float>(book.HoverKey()), in.lepp, book.markPxLo, book.markPxHi);
@@ -460,16 +472,16 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		glDisable(GL_DEPTH_TEST);
 	}
 	const int drawn = any ? book.instances : 0;
-	const std::array<int, 3> counts{drawn, book.lines, any ? book.ferryCount : 0};
-	if (counts != m.logged) {   // proof subjects: report each change in drawn instances, lines or ferry routes
+	const std::array<int, 4> counts{drawn, book.lines, any ? book.ferryCount : 0, any ? book.pathLegs : 0};
+	if (counts != m.logged) {   // proof subjects: report changes in drawn instances, lines, ferries or estimated legs
 		m.logged = counts;
-		LOG("[KT1ORD] ribbons %d lines %d ferries %d", counts[0], counts[1], counts[2]);
+		LOG("[KT1ORD] ribbons %d lines %d ferries %d path legs %d", counts[0], counts[1], counts[2], counts[3]);
 	}
 	return any ? 1 : 0;
 }
 
-// DrawRibbons{ hues, width, opacity, anim, time, epp, lepp, viewH, rally, shadows, shown, fresh } -> lines, rallies (nothing: the
-// engine cannot draw them, the widget draws)
+// DrawRibbons{ hues, width, opacity, anim, time, epp, lepp, viewH, rally, shadows, shown, fresh, pathLook } -> lines, rallies
+// (nothing: the engine cannot draw them, the widget draws). Absent pathLook keeps the Ribbon look for older callers.
 int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) {
 	if (CLuaHandle::GetHandleSynced(L) || view == nullptr || !active || !lua_istable(L, 1)) return 0;
 	Inputs in;
@@ -479,7 +491,7 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.width = num("width", 1.0f); in.opacity = num("opacity", 1.0f); in.anim = num("anim", 1.0f);
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
-	in.queue = flag("queue");
+	in.queue = flag("queue"); in.pathLook = flag("pathLook");
 	lua_getfield(L, 1, "previewInputVersion"); in.previewCommand.version = lua_toint(L, -1); lua_pop(L, 1);
 	lua_getfield(L, 1, "previewCommand");
 	in.previewCommand.handed = lua_toint(L, -1);

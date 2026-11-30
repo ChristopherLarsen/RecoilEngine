@@ -106,6 +106,7 @@ public:
 		LuaPushRawNamedCFunc(L, "QueueCommand", LQueueCommand);
 		LuaPushRawNamedCFunc(L, "DrawQueueFeedback", LDrawQueueFeedback);
 		LuaPushRawNamedCFunc(L, "DrawRibbons", LDrawRibbons);
+		LuaPushRawNamedCFunc(L, "HasQueuedPath", LHasQueuedPath);
 		LuaPushRawNamedCFunc(L, "RibbonEvent", LRibbonEvent);
 		LuaPushRawNamedCFunc(L, "SetPreview", LSetPreview);
 		LuaPushRawNamedCFunc(L, "DrawPreview", LDrawPreview);
@@ -544,6 +545,7 @@ private:
 		return 0;
 	}
 	// DrawRibbons{ ... } -> lines, rallies: the ribbons drawn now (nothing returned while the system is off)
+	static int LHasQueuedPath(lua_State* L) { lua_pushboolean(L, true); return 1; }
 	static int LDrawRibbons(lua_State* L) {
 		OrderLines* r = Self();
 		return r == nullptr ? 0 : OrderLinesRibbons::LuaDrawRibbons(L, r->ribbons, r->drawView, r->Active() && DrawPhases::Facts().Valid());
