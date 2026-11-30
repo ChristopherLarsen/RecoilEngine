@@ -60,7 +60,7 @@ void FamilyStep(Ctx& c, Slot slot, const ShotRecipe& r);
 // ShotTrack.cpp
 float Waver(const RibbonPart& r, float now);
 // the stretch from the shot's last ribbon point to `to`, the core and (when allowed) the dash and thread
-void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras, bool head);
+void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras);
 void RemoveTrack(FollowerState& s, int32_t projectile);
 
 } // namespace KT1::ShotFollower::Parts

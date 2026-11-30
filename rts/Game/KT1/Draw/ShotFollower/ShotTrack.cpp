@@ -169,7 +169,7 @@ void Ribbon(Ctx& c, Slot slot, const ShotRecipe& r, bool draw, const Plan::Heavy
 		const NamedRibbons* pool = RibbonsOf(c.s, r.ribbon.look);
 		const float length = Length(Sub(pos, t.prevPos[slot]));
 		if (pool != nullptr && length > c.in.config.plan.minSegmentElmos) {
-			LaySegments(c, slot, r, pos, life, !heavy.noExtras, false);
+			LaySegments(c, slot, r, pos, life, !heavy.noExtras);
 			++c.s.stats.segments;
 			Set(flags, TrackFlag::Started, true);
 		}
@@ -250,18 +250,15 @@ void GlowSource(Ctx& c, Slot slot, const ShotRecipe& r) {
 	c.s.glows.push_back({p.x, p.y, p.z, r.glow_radius, r.glow_amount, colour[0], colour[1], colour[2]});
 }
 
-// the ribbon's last stretch to the shot, its body and its glow
-void Present(Ctx& c, const Plan::Heavy& heavy, bool writeBodies) {
+// the bodies sampled this step and their post-pass glow sources
+void Present(Ctx& c, bool writeBodies) {
 	ShotTracks& t = c.s.tracks;
-	for (NamedRibbons& n : c.s.ribbons) KT1::FxDraw::ClearRibbons(n.head);
 	if (writeBodies)
 		for (auto& list : c.s.bodies) list.items.clear();
 	c.s.glows.clear();
 	for (const Plan::PlanShot& p : c.s.plan) {
 		const Slot slot = t.shots.SlotOf(p.id);
 		const ShotRecipe& r = c.in.config.recipes[t.recipe[slot]];
-		if (Has(t.flags[slot], TrackFlag::Ribbon) && !Has(t.flags[slot], TrackFlag::CoreOut))
-			LaySegments(c, slot, r, t.pos[slot], t.life[slot], !heavy.noExtras, true);
 		if (writeBodies) Body(c, slot, r);
 		GlowSource(c, slot, r);
 	}
@@ -314,17 +311,19 @@ float Waver(const RibbonPart& r, float now) {
 	return 1.0f + r.waver_amp * std::sin(now * r.waver_hz * TAU) * std::sin(now * r.waver_hz * WAVER_SECOND_RATE);
 }
 
-void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras, bool head) {
-	ShotTracks& t = c.s.tracks;
-	const KT1::FxDraw::RibbonPoint from{t.prevPos[slot], t.prevTime[slot]}, end{to, c.in.simNow};
+namespace {
+void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot slot, const ShotRecipe& r,
+	const KT1::FxDraw::RibbonPoint& end, float life, bool extras, bool head) {
+	const ShotTracks& t = s.tracks;
+	const KT1::FxDraw::RibbonPoint from{t.prevPos[slot], t.prevTime[slot]};
 	const auto lay = [&](const RibbonPart& part, float width0, float width1, float partLife) {
-		NamedRibbons* pool = RibbonsOf(c.s, part.look);
+		NamedRibbons* pool = RibbonsOf(s, part.look);
 		if (pool == nullptr) return;
 		KT1::FxDraw::AddSegment(head ? pool->head : pool->core, from, end, {width0, width1, partLife, ColourOf(part.rgba)},
 			t.u[slot]);
 	};
 	if (!Has(t.flags[slot], TrackFlag::CoreOut)) {
-		const float wave = Waver(r.ribbon, c.in.simNow);
+		const float wave = Waver(r.ribbon, end.time);
 		lay(r.ribbon, r.ribbon.w0 * wave, r.ribbon.w1 * wave, life);
 	}
 	if (!extras) return;
@@ -332,8 +331,13 @@ void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float l
 	const Plan::Band band = static_cast<Plan::Band>(t.band[slot]);
 	for (const RibbonPart* part : {&r.dash, &r.thread}) {
 		if (!part->on || !Plan::PartIn(part->cutoff, part->has_cutoff, t.depth[slot], band, r.tiers, r.layered)) continue;
-		lay(*part, part->w0, part->w1, Plan::ExtraLife(c.in.config.plan, part->life, part->flight, part->length, speed));
+		lay(*part, part->w0, part->w1, Plan::ExtraLife(plan, part->life, part->flight, part->length, speed));
 	}
+}
+} // namespace
+
+void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras) {
+	LayRibbonSpan(c.s, c.in.config.plan, slot, r, {to, c.in.simNow}, life, extras, false);
 }
 
 void RemoveTrack(FollowerState& s, int32_t projectile) {
@@ -447,7 +451,7 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 	if (c.caps == nullptr) {     // effects off: nothing new starts; bodies still draw
 		for (const Plan::PlanShot& p : s.plan)
 			Parts::Set(s.tracks.flags[s.tracks.shots.SlotOf(p.id)], TrackFlag::Ribbon, false);
-		Parts::Present(c, {}, writeBodies);
+		Parts::Present(c, writeBodies);
 		return;
 	}
 	const Plan::PlanResult plan = Plan::Plan(s.plan.data(), n, c.caps, s.order.data());
@@ -465,7 +469,22 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 			Parts::FamilyStep(c, slot, r);
 		Parts::PuffStreams(c, slot, r);
 	}
-	Parts::Present(c, heavy, writeBodies);
+	Parts::Present(c, writeBodies);
+}
+
+// Each draw starts the transient head pools again. The last laid point and all emission state stay at the sampled step.
+void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float stepFraction, float now) {
+	for (NamedRibbons& n : s.ribbons) KT1::FxDraw::ClearRibbons(n.head);
+	const ShotTracks& t = s.tracks;
+	const bool extras = !Plan::HeavyFor(config.plan, static_cast<int32_t>(s.plan.size())).noExtras;
+	for (const Plan::PlanShot& p : s.plan) {
+		const Parts::Slot slot = t.shots.SlotOf(p.id);
+		if (slot == Core::DenseIndex::NONE || !Parts::Has(t.flags[slot], TrackFlag::Ribbon)
+			|| Parts::Has(t.flags[slot], TrackFlag::CoreOut))
+			continue;
+		const Vec3 to = Parts::Add(t.pos[slot], Parts::Mul(t.vel[slot], stepFraction));
+		Parts::LayRibbonSpan(s, config.plan, slot, config.recipes[t.recipe[slot]], {to, now}, t.life[slot], extras, true);
+	}
 }
 
 // removes what has run out; the system destroys those stains' ground decals before the call

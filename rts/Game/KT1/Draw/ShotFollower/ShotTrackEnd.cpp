@@ -50,7 +50,7 @@ void Close(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 	const float min = c.in.config.plan.minEndElmos;
 	if (d.x * d.x + d.y * d.y + d.z * d.z < min * min) return;
 	const Plan::Heavy heavy = Plan::HeavyFor(c.in.config.plan, static_cast<int32_t>(c.s.plan.size()));
-	LaySegments(c, slot, r, to, t.life[slot], !heavy.noExtras, false);
+	LaySegments(c, slot, r, to, t.life[slot], !heavy.noExtras);
 }
 
 // at most stains_max stains live: the oldest is marked run out (the system destroys its decal, then ExpireStains)

@@ -75,6 +75,7 @@ void System::DrawRibbons(const DrawContext& ctx, bool smoke) {
 // alpha smoke first, bodies and bubbles, then everything additive
 void System::DrawAll(const DrawContext& ctx) {
 	const spring_time from = spring_gettime();
+	RebuildRibbonHeads(state, config, ctx.facts.StepFraction(), clock.now);
 	const float since = clock.now > bodiesAt ? clock.now - bodiesAt : 0.0f;
 	const auto bodies = [&](BodyLook look, float pulse) {
 		const size_t i = static_cast<size_t>(look);

@@ -220,6 +220,8 @@ void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjecti
 // every shot of this step: adopts the new ones, plans the cap, lays ribbons, puffs, wakes, arcs and bodies
 void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> shots, std::span<const Core::Fx::WeaponFx* const> weapons,
 	const FollowWorld& world);
+// Rebuild the transient core/dash/thread heads from the last step at this draw's offset. Does not emit trail segments or puffs.
+void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float stepFraction, float now);
 // a shot is gone: the closing stretch to its end point and, for a pooled look, its impact
 void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world);
 void ExpireStains(FollowerState& s, float now);
