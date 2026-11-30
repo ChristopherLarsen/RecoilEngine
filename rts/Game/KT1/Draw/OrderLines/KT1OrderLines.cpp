@@ -77,8 +77,8 @@ LuaNumber EngLog(LuaNumber a) { return math::log(a); }   // the Lua's math.log
 
 class OrderLines : public Rule, public DrawSystem {
 public:
-	// the last two: on by default (no), honours the check-mode contract (yes: it draws only)
-	OrderLines() : Rule({NAME, 1, false, "hud_rally", false, true}) {}
+	// On by default. Check mode leaves presentation to the Lua renderer.
+	OrderLines() : Rule({NAME, 1, false, "hud_rally", true, true}) {}
 
 	void Start() override { DrawPhases::Add(this); }
 
