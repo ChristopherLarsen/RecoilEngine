@@ -24,6 +24,21 @@
 //             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
 //             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
+//             Spring.KT1.UnitAnim.AddLink(unitID, pieces, cell) -> true | LinkTick(unitID, heading) | LinkState(unitID) -> probes: the
+//             neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h), ticked from the Lua Loop where Link.Tick ran
+//             Spring.KT1.UnitAnim.AddStages(unitID, { piece, group, ... }) -> true | StageTick(unitID) | StageState(unitID) -> probes: the
+//             build stages of pm/work.lua StageUpdate (S36; Core/UnitAnim/Stage.h), ticked from the Lua Loop where Work.Tick ran
+//             Spring.KT1.UnitAnim.AddFunc(unitID, pieces, spec) -> true | FuncTick(unitID, dt, workActive, aimed, agl) | FuncState(unitID):
+//             the door, activation, deploy, lights, cargo door, carried pose and gear of pm/work.lua (S36; Core/UnitAnim/Function.h);
+//             with system Economy on only when it has activation or lights (Operating reads the upkeep)
+//             Spring.KT1.UnitAnim.AddMisc(unitID, pieces, spec) -> true | MiscTick(unitID, workTarget, t, busy) | MiscState(unitID): the
+//             upgrade, sensor, spinners and dock cranes of pm/work.lua (S36; Core/UnitAnim/Misc.h); with Economy on when it has a sensor
+//             Spring.KT1.UnitAnim.AddWork(unitID, pieces, spec) -> true | WorkTick(unitID, dt, heading, t) -> state, target | WorkState(unitID):
+//             the work block of pm/work.lua (S36; Core/UnitAnim/Work.h): work state, arm, pad product and work cycle
+//             Spring.KT1.UnitAnim.AddShield(unitID, pieces, look) -> true | ShieldTick(unitID, up, frac, events) | ShieldState(unitID): the
+//             shield look of pm/work.lua ShieldTick (S36; Core/UnitAnim/Shield.h); the look rules come as data (shield_fx, cmb_values)
+//             Spring.KT1.UnitAnim.DeathPlay(unitID, pieces, thrown, spec): the animation part of pm/death.lua Killed (S36;
+//             Core/UnitAnim/Death.h), called from Killed where the Lua made the piece calls; no state
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
@@ -45,12 +60,19 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/UnitAnim/Function.h"
+#include "Game/KT1/Core/UnitAnim/Link.h"
+#include "Game/KT1/Core/UnitAnim/Misc.h"
+#include "Game/KT1/Core/UnitAnim/Shield.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
+#include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitAnim/Work.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/UnitAnim/UnitAnimConfig.h"
 #include "Lua/LuaHandle.h"
@@ -60,6 +82,14 @@
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -104,6 +134,43 @@ struct RadarUnit : RadarSaved {
 struct RamUnit : RamSaved {
 	CUnit* owner = nullptr;
 };
+using Core::UnitAnim::LinkCall; using Core::UnitAnim::LinkSaved; using Core::UnitAnim::LinkState;
+struct LinkUnit : LinkSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::StageCall; using Core::UnitAnim::StageSaved;
+struct StageUnit : StageSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::FuncCall; using Core::UnitAnim::FuncSaved;
+struct FuncUnit : FuncSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::WorkSaved;
+struct WorkUnit : WorkSaved {
+	CUnit* owner = nullptr;
+};
+// a unit's upgrade, sensor, spinners and cranes (Core/UnitAnim/Misc.h); the spec is re-sent by the Lua after a load (not saved)
+struct MiscUnit : Core::UnitAnim::MiscSaved {
+	CUnit* owner = nullptr;
+	int32_t upg = -1, sensor = -1;
+	bool hasUpg = false, sensorSpin = false, hasSensor = false, hasSpinners = false, dock = false;
+	float h = 0;
+	std::vector<int32_t> spinPieces, spinAxes;
+	std::vector<float> spinRads;
+	int32_t yaw[Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, arm[Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
+	// probes
+	float upgProgress = 0;
+	bool sensorOn = false;
+};
+
+// a unit's shield look (Core/UnitAnim/Shield.h); not saved, as MiscUnit: after a load the Lua adds the unit again with a fresh look
+struct ShieldUnit {
+	CUnit* owner = nullptr;
+	int32_t piece = -1;
+	Core::UnitAnim::ShieldLook look;
+	Core::UnitAnim::ShieldTrack t;
+};
 
 struct Unit : UnitState {
 	CUnit* owner = nullptr;   // the unit this record belongs to (by id; a reused id gets a fresh record at Add)
@@ -111,7 +178,7 @@ struct Unit : UnitState {
 
 class UnitAnim : public Rule {
 public:
-	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", false, false, false,
+	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", true, false, false,
 	                       Core::Registry::Persist::Saved}) {}
 
 	// KT1 lint: allow-file file-size the .lua loader and its compare (LoadConfig, ConfigValues) go in the wave 4 data sweep
@@ -206,6 +273,25 @@ public:
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
+		LuaPushRawNamedCFunc(L, "AddLink", LAddLink);
+		LuaPushRawNamedCFunc(L, "LinkTick", LLinkTick);
+		LuaPushRawNamedCFunc(L, "LinkState", LLinkState);
+		LuaPushRawNamedCFunc(L, "AddStages", LAddStages);
+		LuaPushRawNamedCFunc(L, "StageTick", LStageTick);
+		LuaPushRawNamedCFunc(L, "StageState", LStageState);
+		LuaPushRawNamedCFunc(L, "AddFunc", LAddFunc);
+		LuaPushRawNamedCFunc(L, "FuncTick", LFuncTick);
+		LuaPushRawNamedCFunc(L, "FuncState", LFuncState);
+		LuaPushRawNamedCFunc(L, "DeathPlay", LDeathPlay);
+		LuaPushRawNamedCFunc(L, "AddMisc", LAddMisc);
+		LuaPushRawNamedCFunc(L, "MiscTick", LMiscTick);
+		LuaPushRawNamedCFunc(L, "MiscState", LMiscState);
+		LuaPushRawNamedCFunc(L, "AddWork", LAddWork);
+		LuaPushRawNamedCFunc(L, "WorkTick", LWorkTick);
+		LuaPushRawNamedCFunc(L, "WorkState", LWorkState);
+		LuaPushRawNamedCFunc(L, "AddShield", LAddShield);
+		LuaPushRawNamedCFunc(L, "ShieldTick", LShieldTick);
+		LuaPushRawNamedCFunc(L, "ShieldState", LShieldState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -237,19 +323,47 @@ public:
 			s.radarIds.push_back(id);
 			s.radars.push_back(M);
 		}
+		for (const auto& [id, M] : links) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.linkIds.push_back(id);
+			s.links.push_back(M);
+		}
+		for (const auto& [id, M] : stages) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.stageIds.push_back(id);
+			s.stages.push_back(M);
+		}
+		for (const auto& [id, M] : works) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.workIds.push_back(id);
+			s.works.push_back(M);
+		}
+		for (const auto& [id, M] : funcs) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.funcIds.push_back(id);
+			s.funcs.push_back(M);
+		}
 		Core::UnitAnim::Save(s, out);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear();
-		if (version != Core::UnitAnim::SAVE_VERSION && version != 1) return false;   // DESIGN: 1, the version before the ram looks
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear(); works.clear(); shields.clear();
+		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts; 5, before the work block
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
 			if (unitHandler.GetUnit(s.ramIds[i]) == nullptr) return false;   // a saved unit the loaded game does not have
 		for (size_t i = 0; i < s.radarIds.size(); ++i)
 			if (unitHandler.GetUnit(s.radarIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.linkIds.size(); ++i)
+			if (unitHandler.GetUnit(s.linkIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.stageIds.size(); ++i)
+			if (unitHandler.GetUnit(s.stageIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.funcIds.size(); ++i)
+			if (unitHandler.GetUnit(s.funcIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.workIds.size(); ++i)
+			if (unitHandler.GetUnit(s.workIds[i]) == nullptr) return false;
 		std::vector<CUnit*> owners(s.ids.size(), nullptr);
 		for (size_t i = 0; i < s.ids.size(); ++i)
 			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
@@ -271,6 +385,26 @@ public:
 			RadarUnit& M = radars[s.radarIds[i]];
 			static_cast<RadarSaved&>(M) = s.radars[i];
 			M.owner = unitHandler.GetUnit(s.radarIds[i]);
+		}
+		for (size_t i = 0; i < s.linkIds.size(); ++i) {
+			LinkUnit& M = links[s.linkIds[i]];
+			static_cast<LinkSaved&>(M) = s.links[i];
+			M.owner = unitHandler.GetUnit(s.linkIds[i]);
+		}
+		for (size_t i = 0; i < s.stageIds.size(); ++i) {
+			StageUnit& M = stages[s.stageIds[i]];
+			static_cast<StageSaved&>(M) = s.stages[i];
+			M.owner = unitHandler.GetUnit(s.stageIds[i]);
+		}
+		for (size_t i = 0; i < s.funcIds.size(); ++i) {
+			FuncUnit& M = funcs[s.funcIds[i]];
+			static_cast<FuncSaved&>(M) = s.funcs[i];
+			M.owner = unitHandler.GetUnit(s.funcIds[i]);
+		}
+		for (size_t i = 0; i < s.workIds.size(); ++i) {
+			WorkUnit& M = works[s.workIds[i]];
+			static_cast<WorkSaved&>(M) = s.works[i];
+			M.owner = unitHandler.GetUnit(s.workIds[i]);
 		}
 		return true;
 	}
@@ -735,7 +869,12 @@ private:
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); return 0; }   // Remove(unitID, true): only its ram and radar looks (Killed)
+		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "work") (or "stages"): only its work.lua parts (work.lua's Killed, after it read the probes)
+			const char* k = lua_tostring(L, 2);
+			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); r->shields.erase(id); }
+			return 0;
+		}
+		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
 		auto it = std::lower_bound(r->ids.begin(), r->ids.end(), id);
 		if (it != r->ids.end() && *it == id) r->ids.erase(it);
 		if (id >= 0 && id < (int)r->units.size()) r->units[id].owner = nullptr;
@@ -822,6 +961,621 @@ private:
 		const int32_t t[] = {s.tDeploy, s.tMasts, s.tPetals, s.tSweep, s.tStow, s.tFwd, s.tClosed, s.tStowed};
 		static const char* const T[] = {"t_deploy", "t_masts", "t_petals", "t_sweep", "t_stow", "t_fwd", "t_closed", "t_stowed"};
 		for (int i = 0; i < 8; ++i) { lua_pushnumber(L, t[i]); lua_setfield(L, -2, T[i]); }   // DESIGN: the eight step frames
+		return 1;
+	}
+	// pm/link.lua, from the first Link.Tick: { conn_n, conn_e, conn_s, conn_w, lamp_n, lamp_e, lamp_s, lamp_w } piece numbers (a missing
+	// one: nil) and the cell size; the pieces move at the first LinkTick, as the Lua's first Tick moves them
+	static int LAddLink(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		static const char* const NAMES[Core::UnitAnim::N_LINK_PIECE] = {"conn_n", "conn_e", "conn_s", "conn_w", "lamp_n", "lamp_e", "lamp_s", "lamp_w"};
+		LinkUnit M;
+		for (int i = 0; i < Core::UnitAnim::N_LINK_PIECE; ++i) M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
+		M.cell = luaL_checkfloat(L, 3);
+		M.owner = u;
+		r->links[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// pm/link.lua NeighbourOn: a finished, living unit of the same kind (not this one) whose centre is within the radius of the cell
+	// beside the side (Spring.GetUnitsInCylinder in synced code: every unit, by midPos, 2D)
+	static bool LinkNeighbour(const CUnit* u, float cx, float cz, float radius) {
+		const float radSqr = radius * radius;
+		QuadFieldQuery qfQuery;
+		quadField.GetUnitsExact(qfQuery, float3(cx - radius, 0.0f, cz - radius), float3(cx + radius, 0.0f, cz + radius));
+		for (const CUnit* o : *qfQuery.units) {
+			if (o == u || o->unitDef != u->unitDef || o->isDead || o->beingBuilt) continue;
+			if (o->midPos.SqDistance2D(float3(cx, 0.0f, cz)) <= radSqr) return true;
+		}
+		return false;
+	}
+	// pm/link.lua Link.Tick, from the unit's Loop tick: heading is the Loop's X.hd (radians)
+	static int LLinkTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const float hd = luaL_optfloat(L, 2, 0.0f);
+		const auto it = r->links.find(id);
+		if (it == r->links.end()) return 0;
+		LinkUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->links.erase(it); return 0; }
+		const int c = (int)math::floor(math::cos(hd) + 0.5f), sn = (int)math::floor(math::sin(hd) + 0.5f);   // structures turn in quarter steps; DESIGN: + 0.5 rounds to the nearest, as the Lua
+		const float radius = Core::UnitAnim::Link::Radius(M.cell);
+		bool want[Core::UnitAnim::N_LINK_SIDE];
+		for (int k = 0; k < Core::UnitAnim::N_LINK_SIDE; ++k) {
+			float wx = 0, wz = 0;
+			Core::UnitAnim::Link::Offset(k, c, sn, M.cell, wx, wz);
+			want[k] = !u->beingBuilt && LinkNeighbour(u, u->pos.x + wx, u->pos.z + wz, radius);
+		}
+		r->linkCalls.clear();
+		Core::UnitAnim::Link::Tick(M.s, want, r->linkCalls);
+		CUnitScript* S = u->script;
+		for (const LinkCall& lc : r->linkCalls) {
+			const int p = M.pieces[lc.piece];
+			if (p < 0) continue;   // the Lua skips a piece the model does not have
+			switch (lc.op) {
+				case Core::UnitAnim::LK_MOVE_NOW: S->MoveNow(p, lc.axis, lc.dest); break;
+				case Core::UnitAnim::LK_MOVE: S->Move(p, lc.axis, lc.speed, lc.dest); break;
+				case Core::UnitAnim::LK_SHOW: S->SetVisibility(p, true); break;
+				case Core::UnitAnim::LK_HIDE: S->SetVisibility(p, false); break;
+			}
+		}
+		return 0;
+	}
+	// pm/work.lua, from the first Work.Tick: { piece, group, ... } (Lua piece numbers, group 1 or 2) of a structure's staged pieces
+	static int LAddStages(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		StageUnit M;
+		const int n = (int)lua_objlen(L, 2);
+		for (int i = 1; i + 1 <= n; i += 2) {   // DESIGN: piece, group pairs
+			lua_rawgeti(L, 2, i); const int p = (int)lua_tonumber(L, -1) - 1; lua_pop(L, 1);   // Lua piece numbers count from 1
+			lua_rawgeti(L, 2, i + 1); const int g = (int)lua_tonumber(L, -1); lua_pop(L, 1);
+			if (p < 0 || p >= (int)u->script->pieces.size() || g < 1 || g > Core::UnitAnim::Stage::LAST_GROUP) return 0;
+			M.pieces.push_back(p); M.groups.push_back(g);
+		}
+		M.owner = u;
+		r->stages[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// pm/work.lua StageUpdate, from the unit's Work.Tick
+	static int LStageTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->stages.find(id);
+		if (it == r->stages.end()) return 0;
+		StageUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->stages.erase(it); return 0; }
+		r->stageCalls.clear();
+		Core::UnitAnim::Stage::Update(M.s, Core::UnitAnim::Stage::Of(u->beingBuilt, u->buildProgress), M.pieces, M.groups, r->stageCalls);
+		for (const StageCall& c : r->stageCalls) u->script->SetVisibility(c.piece, c.show);
+		return 0;
+	}
+	// pm/work.lua's build probes: stage, hidden
+	static int LStageState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->stages.find(luaL_checkint(L, 1));
+		if (it == r->stages.end()) return 0;
+		lua_newtable(L);
+		lua_pushnumber(L, it->second.s.probeStage); lua_setfield(L, -2, "stage");
+		lua_pushnumber(L, it->second.s.hidden); lua_setfield(L, -2, "hidden");
+		return 1;
+	}
+	// Spring.GetUnitCurrentCommand(unitID): the first command, of a factory's queue for new units
+	static const Command* FirstCommand(const CUnit* u) {
+		const CCommandAI* cai = u->commandAI;
+		if (cai == nullptr) return nullptr;
+		const CFactoryCAI* fcai = dynamic_cast<const CFactoryCAI*>(cai);
+		const CCommandQueue& q = (fcai == nullptr) ? cai->commandQue : fcai->newUnitCommands;
+		return q.empty() ? nullptr : &q.front();
+	}
+	// work.lua Operating: built, switched on, and its upkeep not off (GG.Eco.UpkeepOn: nil without upkeep counts as on)
+	static bool Operating(const CUnit* u) { return RadarActive(u); }
+	static bool ParamIs1(const CUnit* u, const char* name) {   // (Spring.GetUnitRulesParam(unitID, name) or 0) == 1
+		const auto it = u->modParams.find(name);
+		if (it == u->modParams.end()) return false;
+		const float* f = std::get_if<float>(&it->second.value);
+		return f != nullptr && *f == 1.0f;
+	}
+	// pm/work.lua, from the first Work.Tick: { door1, act1, dep1, lamp1, cdoor, gear1, gear2 } piece numbers (a missing one: nil; the
+	// gears as work.lua's ipairs walks them) and { open = "none" | "opens_once" | other, actv, depl, lights, dock, wcyc, carrier, cpose,
+	// gear, h }. Refused with system Economy off when it has activation or lights
+	static int LAddFunc(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		static const char* const NAMES[Core::UnitAnim::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
+		FuncUnit M;
+		for (int i = 0; i < Core::UnitAnim::N_FUNC_PIECE; ++i) {
+			M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
+			if (M.pieces[i] >= (int)u->script->pieces.size()) return 0;
+		}
+		Core::UnitAnim::FuncSpec& d = M.d;
+		lua_getfield(L, 3, "open");
+		const char* open = lua_isstring(L, -1) ? lua_tostring(L, -1) : "none";
+		d.open = std::strcmp(open, "none") == 0 ? Core::UnitAnim::FN_OPEN_NONE : (std::strcmp(open, "opens_once") == 0 ? Core::UnitAnim::FN_OPEN_ONCE : Core::UnitAnim::FN_OPEN_FUNCTION);
+		lua_pop(L, 1);
+		d.actv = Flag(L, 3, "actv"); d.depl = Flag(L, 3, "depl"); d.lights = Flag(L, 3, "lights"); d.dock = Flag(L, 3, "dock");
+		d.wcyc = Flag(L, 3, "wcyc"); d.carrier = Flag(L, 3, "carrier"); d.cpose = Flag(L, 3, "cpose"); d.gear = Flag(L, 3, "gear");
+		d.h = Num(L, 3, "h", 0);
+		if ((d.actv || d.lights) && !Economy::Active()) return 0;
+		M.owner = u;
+		r->funcs[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua Tick's function parts, from the unit's Work.Tick: dt (X.dt), work active (X.workState == "active"), a weapon aimed in
+	// the last 45 frames (X.W aimFrame), agl (X.agl)
+	static int LFuncTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->funcs.find(id);
+		if (it == r->funcs.end()) return 0;
+		FuncUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->funcs.erase(it); return 0; }
+		Core::UnitAnim::FuncIn in;
+		in.dt = luaL_checkfloat(L, 2);
+		in.workActive = lua_toboolean(L, 3) != 0;
+		in.aimed = lua_toboolean(L, 4) != 0;
+		in.agl = luaL_optfloat(L, 5, 0.0f);
+		const Core::UnitAnim::FuncSpec& d = M.d;
+		in.built = !u->beingBuilt;
+		if (d.actv || d.lights) in.operating = Operating(u);
+		if (d.open == Core::UnitAnim::FN_OPEN_FUNCTION && !in.workActive) in.fnParam = ParamIs1(u, "anm_function");
+		if (d.depl) in.deployed = ParamIs1(u, "anm_deployed");
+		if (d.carrier) {
+			const Command* fc = FirstCommand(u);
+			const int cmd = fc != nullptr ? fc->GetID() : 0;
+			in.cargoOp = cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT || ParamIs1(u, "anm_cargo_op");
+		}
+		if (d.cpose) in.carried = u->GetTransporter() != nullptr;
+		r->funcCalls.clear();
+		Core::UnitAnim::Function::Tick(M.s, d, in, r->funcCalls);
+		CUnitScript* S = u->script;
+		for (const FuncCall& c : r->funcCalls) {
+			const int p = M.pieces[c.piece];
+			if (p < 0) continue;   // the Lua skips a piece the model does not have
+			switch (c.op) {
+				case Core::UnitAnim::FUNC_MOVE: S->Move(p, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::FUNC_TURN: S->Turn(p, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::FUNC_SHOW: S->SetVisibility(p, true); break;
+				case Core::UnitAnim::FUNC_HIDE: S->SetVisibility(p, false); break;
+			}
+		}
+		return 0;
+	}
+	// work.lua's function probes: door, activate, deploy, lights (a boolean, as the Lua's), cargo_door, carried_pose, gear_down
+	static int LFuncState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->funcs.find(luaL_checkint(L, 1));
+		if (it == r->funcs.end()) return 0;
+		const Core::UnitAnim::FuncState& s = it->second.s;
+		lua_newtable(L);
+		lua_pushnumber(L, s.doorOpen); lua_setfield(L, -2, "door");
+		lua_pushnumber(L, s.actv); lua_setfield(L, -2, "activate");
+		lua_pushnumber(L, s.depl); lua_setfield(L, -2, "deploy");
+		lua_pushboolean(L, s.lights); lua_setfield(L, -2, "lights");
+		lua_pushnumber(L, s.cargo); lua_setfield(L, -2, "cargo_door");
+		lua_pushnumber(L, s.carried); lua_setfield(L, -2, "carried_pose");
+		lua_pushnumber(L, s.gearDown); lua_setfield(L, -2, "gear_down");
+		return 1;
+	}
+	static bool PieceList(lua_State* L, int t, int nPieces, std::vector<int32_t>& out) {   // a Lua array of piece numbers (from 1)
+		out.clear();
+		const int n = (int)lua_objlen(L, t);
+		for (int i = 1; i <= n; ++i) {
+			lua_rawgeti(L, t, i);
+			const int p = (int)lua_tonumber(L, -1) - 1;
+			lua_pop(L, 1);
+			if (p < 0 || p >= nPieces) return false;
+			out.push_back(p);
+		}
+		return true;
+	}
+	// pm/death.lua Killed: { pieces in pairs(X.map) order }, { pieces M.Throw throws, in order }, { class = a_dclass, variant, delay,
+	// base, h, crit, shatter = SFX flags, throw = SFX flags }. Returns true when it made the calls (the Lua then makes none)
+	static int LDeathPlay(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		luaL_checktype(L, 4, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		const int nPieces = (int)u->script->pieces.size();
+		Core::UnitAnim::DeathIn in;
+		if (!PieceList(L, 2, nPieces, in.pieces) || !PieceList(L, 3, nPieces, in.thrown)) return 0;
+		lua_getfield(L, 4, "class");
+		const char* cls = lua_isstring(L, -1) ? lua_tostring(L, -1) : "burst";
+		in.cls = std::strcmp(cls, "burst") == 0 ? Core::UnitAnim::DC_BURST : std::strcmp(cls, "crash") == 0 ? Core::UnitAnim::DC_CRASH
+			: std::strcmp(cls, "topple") == 0 ? Core::UnitAnim::DC_TOPPLE : std::strcmp(cls, "collapse") == 0 ? Core::UnitAnim::DC_COLLAPSE : Core::UnitAnim::DC_SINK;
+		lua_pop(L, 1);
+		in.variant = (int)Num(L, 4, "variant", 0);
+		in.delay = Num(L, 4, "delay", 0);
+		in.base = (int)Num(L, 4, "base", 0) - 1;   // Lua piece numbers count from 1; nil: none
+		if (in.base >= nPieces) return 0;
+		in.h = Num(L, 4, "h", 0);
+		in.crit = Flag(L, 4, "crit");
+		in.shatterFlags = (int)Num(L, 4, "shatter", 0);
+		in.throwFlags = (int)Num(L, 4, "throw", 0);
+		std::vector<Core::UnitAnim::DeathCall> calls;
+		Core::UnitAnim::Death::Play(in, calls);
+		CUnitScript* S = u->script;
+		for (const Core::UnitAnim::DeathCall& c : calls) {
+			switch (c.op) {
+				case Core::UnitAnim::DTH_STOP_SPIN: S->StopSpin(c.piece, c.axis, c.speed); break;
+				case Core::UnitAnim::DTH_EXPLODE: S->Explode(c.piece, c.flags); break;
+				case Core::UnitAnim::DTH_HIDE: S->SetVisibility(c.piece, false); break;
+				case Core::UnitAnim::DTH_TURN: if (c.speed == 0.0f) S->TurnNow(c.piece, c.axis, c.dest); else S->Turn(c.piece, c.axis, c.speed, c.dest); break;   // Lua Turn: speed 0 is TurnNow
+				case Core::UnitAnim::DTH_MOVE: if (c.speed == 0.0f) S->MoveNow(c.piece, c.axis, c.dest); else S->Move(c.piece, c.axis, c.speed, c.dest); break;
+			}
+		}
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	static float ParamOr0(const CUnit* u, const char* name) {   // Spring.GetUnitRulesParam(unitID, name) or 0 (a number param)
+		const auto it = u->modParams.find(name);
+		if (it == u->modParams.end()) return 0;
+		const float* f = std::get_if<float>(&it->second.value);
+		return f != nullptr ? *f : 0;
+	}
+	// pm/work.lua, from the first Work.Tick: pieces { upg1, spin1, arm_yaw1..4, arm1..4, spinners = { piece, ... } } and spec { upg,
+	// sensor = "none" | "spin" | other (nil when the radar look owns spin1), spinners (the Lua's spinner test), axes = { "x"|"y"|"z" },
+	// dps = { ... }, dock, h }. The spinner state starts unset (the Lua's X.spinning nil)
+	static int LAddMisc(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		const int nPieces = (int)u->script->pieces.size();
+		MiscUnit M;
+		auto piece = [&](const char* k) { const int p = (int)Num(L, 2, k, 0) - 1; return p < nPieces ? p : -2; };   // DESIGN: argument 2 is the piece table; -2 marks a bad piece
+		M.upg = piece("upg1"); M.sensor = piece("spin1");
+		static const char* const YAW[Core::UnitAnim::Misc::N_CRANE] = {"arm_yaw1", "arm_yaw2", "arm_yaw3", "arm_yaw4"};
+		static const char* const ARM[Core::UnitAnim::Misc::N_CRANE] = {"arm1", "arm2", "arm3", "arm4"};
+		for (int k = 0; k < Core::UnitAnim::Misc::N_CRANE; ++k) { M.yaw[k] = piece(YAW[k]); M.arm[k] = piece(ARM[k]); }
+		if (M.upg < -1 || M.sensor < -1) return 0;
+		for (int k = 0; k < Core::UnitAnim::Misc::N_CRANE; ++k) if (M.yaw[k] < -1 || M.arm[k] < -1) return 0;
+		M.hasUpg = Flag(L, 3, "upg");
+		lua_getfield(L, 3, "sensor");
+		if (lua_isstring(L, -1)) { M.hasSensor = std::strcmp(lua_tostring(L, -1), "none") != 0; M.sensorSpin = std::strcmp(lua_tostring(L, -1), "spin") == 0; }
+		lua_pop(L, 1);
+		M.hasSpinners = Flag(L, 3, "spinners");
+		M.dock = Flag(L, 3, "dock");
+		M.h = Num(L, 3, "h", 0);
+		if (M.hasSpinners) {
+			lua_getfield(L, 2, "spinners"); lua_getfield(L, 3, "axes"); lua_getfield(L, 3, "dps");
+			const int n = (int)lua_objlen(L, -3);
+			for (int i = 1; i <= n; ++i) {
+				lua_rawgeti(L, -3, i); const int p = lua_isnumber(L, -1) ? (int)lua_tonumber(L, -1) - 1 : -1; lua_pop(L, 1);   // nil: the model lacks it
+				lua_rawgeti(L, -2, i); const char* ax = lua_isstring(L, -1) ? lua_tostring(L, -1) : "y"; const int axis = (ax[0] == 'x') ? 0 : (ax[0] == 'z' ? 2 : 1); lua_pop(L, 1);   // DESIGN: axis 0 x, 1 y, 2 z
+				lua_rawgeti(L, -1, i); const float dps = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0; lua_pop(L, 1);
+				if (p >= nPieces) { lua_pop(L, 3); return 0; }
+				M.spinPieces.push_back(p); M.spinAxes.push_back(axis); M.spinRads.push_back(Rad(dps));
+			}
+			lua_pop(L, 3);
+		}
+		if (M.hasSensor && !Economy::Active()) return 0;   // Operating reads the upkeep (GG.Eco)
+		M.owner = u;
+		r->miscs[id] = std::move(M);
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua Tick's upgrade, sensor and spinners, and the dock cranes: workTarget (X.workTarget or nil), t (X.t), busy (the dock's
+	// busy slots as bits: slot k is bit k - 1, from GG.SpcStaging)
+	static int LMiscTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->miscs.find(id);
+		if (it == r->miscs.end()) return 0;
+		MiscUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->miscs.erase(it); return 0; }
+		const int target = lua_isnumber(L, 2) ? lua_toint(L, 2) : -1;
+		const float t = luaL_optfloat(L, 3, 0.0f);
+		const uint32_t busy = (uint32_t)luaL_optint(L, 4, 0);
+		std::vector<Core::UnitAnim::MiscCall>& calls = r->miscCalls;
+		calls.clear();
+		if (M.dock) {   // inside the work block, before the upgrade (other pieces)
+			const Core::UnitAnim::Misc::CraneRad cr{Rad(Core::UnitAnim::Misc::CRANE_OUT_DEG), Rad(Core::UnitAnim::Misc::CRANE_WEAVE_DEG),
+				Rad(Core::UnitAnim::Misc::CRANE_DROOP_DEG), Rad(Core::UnitAnim::Misc::CRANE_YAW_SPEED_DEG), Rad(Core::UnitAnim::Misc::CRANE_ARM_SPEED_DEG)};
+			const float weaveSin = math::sin(float(gs->frameNum) * 2 * PI / (6 * GAME_SPEED));   // DESIGN: work.lua, a 6 s weave
+			Core::UnitAnim::Misc::Cranes(M.yaw, M.arm, busy, weaveSin, cr, calls);
+		}
+		if (M.hasUpg) {
+			float prog = ParamOr0(u, "eco_upgrade_progress");   // eco_upgrade.lua
+			if (u->beingBuilt) prog = u->buildProgress;
+			else if (const CUnit* tg = (target >= 0 ? unitHandler.GetUnit(target) : nullptr)) prog = tg->buildProgress;
+			M.upgProgress = prog;
+			Core::UnitAnim::Misc::Upgrade(M.upg, prog, M.h, calls);
+		}
+		if (M.hasSensor) {
+			M.sensorOn = Operating(u);
+			const float sweep = Rad(55) * math::sin(t * 1.5f);   // PARITY: work.lua rad(55) * sin(X.t * 1.5)
+			Core::UnitAnim::Misc::Sensor(M.sensor, M.sensorSpin, M.sensorOn, Rad(60), sweep, calls);   // PARITY: work.lua SPIN_DPS 60
+		}
+		if (M.hasSpinners) Core::UnitAnim::Misc::Spinners(M.spinState, !u->beingBuilt && u->activated, M.spinPieces, M.spinAxes, M.spinRads, calls);
+		CUnitScript* S = u->script;
+		for (const Core::UnitAnim::MiscCall& c : calls) {
+			switch (c.op) {
+				case Core::UnitAnim::MSC_MOVE: S->Move(c.piece, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::MSC_TURN: S->Turn(c.piece, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::MSC_SPIN: S->Spin(c.piece, c.axis, c.dest, c.speed); break;
+				case Core::UnitAnim::MSC_STOP_SPIN: S->StopSpin(c.piece, c.axis, c.speed); break;
+			}
+		}
+		lua_pushboolean(L, 1);   // ticked; nothing returned: no record (a loaded game: the Lua adds the unit again)
+		return 1;
+	}
+	// work.lua's probes: upgrade (upgrade.progress), sensor ("on" / "off", sensor.spin)
+	static int LMiscState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->miscs.find(luaL_checkint(L, 1));
+		if (it == r->miscs.end()) return 0;
+		lua_newtable(L);
+		lua_pushnumber(L, it->second.upgProgress); lua_setfield(L, -2, "upgrade");
+		lua_pushstring(L, it->second.sensorOn ? "on" : "off"); lua_setfield(L, -2, "sensor");
+		return 1;
+	}
+	// pm/work.lua, from the first Work.Tick: pieces { arm_yaw, arm, act1 } and spec { work = D.a_work, armfix, prel, pspin, wcyc, h }
+	static int LAddWork(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		const int nPieces = (int)u->script->pieces.size();
+		WorkUnit M;
+		M.armYaw = (int)Num(L, 2, "arm_yaw", 0) - 1; M.arm = (int)Num(L, 2, "arm", 0) - 1; M.act = (int)Num(L, 2, "act1", 0) - 1;   // from 1
+		if (M.armYaw >= nPieces || M.arm >= nPieces || M.act >= nPieces) return 0;
+		lua_getfield(L, 3, "work");
+		const char* k = lua_isstring(L, -1) ? lua_tostring(L, -1) : "none";
+		M.kind = std::strcmp(k, "none") == 0 ? Core::UnitAnim::WKD_NONE : std::strcmp(k, "dock_service") == 0 ? Core::UnitAnim::WKD_DOCK
+			: std::strcmp(k, "pad_build") == 0 ? Core::UnitAnim::WKD_PAD : Core::UnitAnim::WKD_OTHER;
+		lua_pop(L, 1);
+		M.armfix = Flag(L, 3, "armfix"); M.prel = Flag(L, 3, "prel"); M.pspin = Flag(L, 3, "pspin"); M.wcyc = Flag(L, 3, "wcyc");
+		M.h = Num(L, 3, "h", 0);
+		M.owner = u;
+		r->works[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua WorkState: the unit's build target (Spring.GetUnitIsBuilding), else its reclaim, capture or repair order
+	static void WorkHeld(const CUnit* u, const CUnit*& tgt, bool& holding, bool& keyNil, float& key, bool& hasVal, float& val) {
+		tgt = nullptr; holding = false; keyNil = false; key = 0; hasVal = false; val = 0;
+		if (const CBuilder* b = dynamic_cast<const CBuilder*>(u); b != nullptr && b->curBuild != nullptr) tgt = b->curBuild;
+		else if (const CFactory* f = dynamic_cast<const CFactory*>(u); f != nullptr && f->curBuild != nullptr) tgt = f->curBuild;
+		if (tgt != nullptr) {
+			holding = true; key = (float)tgt->id; hasVal = true;
+			val = tgt->buildProgress + tgt->health / std::max(tgt->maxHealth, 1.0f);
+			return;
+		}
+		const Command* c = FirstCommand(u);
+		if (c == nullptr) return;
+		const int cmd = c->GetID();
+		const bool hasP1 = c->GetNumParams() > 0;
+		const float p1 = hasP1 ? c->GetParam(0) : 0.0f;
+		if (cmd == CMD_RECLAIM && hasP1) {
+			holding = true; key = p1;
+			if (p1 >= unitHandler.MaxUnits()) {
+				const CFeature* fe = featureHandler.GetFeature((int)(p1 - unitHandler.MaxUnits()));
+				if (fe != nullptr) { hasVal = true; val = -fe->resources.metal; }
+			} else if (const CUnit* o = unitHandler.GetUnit((int)p1); o != nullptr) {
+				hasVal = true; val = -o->health;
+			}
+		} else if (cmd == CMD_CAPTURE || cmd == CMD_REPAIR) {
+			holding = true; keyNil = !hasP1; key = p1;
+		}
+	}
+	static float BuildPower(const CUnit* u) {   // (Spring.GetUnitCurrentBuildPower(unitID)) or 1
+		if (const CBuilder* b = dynamic_cast<const CBuilder*>(u)) return b->GetNanoPieceCache().GetBuildPower();
+		if (const CFactory* f = dynamic_cast<const CFactory*>(u)) return f->GetNanoPieceCache().GetBuildPower();
+		return 1;
+	}
+	// work.lua Tick's work block (ANM-003; the dock cranes are MiscTick's): dt (X.dt), heading (X.hd), t (X.t). Returns the work
+	// state ("idle", "active", "paused") and the target id (nil: none); nothing when the unit has no record (the Lua adds it again)
+	static int LWorkTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->works.find(id);
+		if (it == r->works.end()) return 0;
+		WorkUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->works.erase(it); return 0; }
+		const float dt = luaL_checkfloat(L, 2), hd = luaL_optfloat(L, 3, 0.0f), now = luaL_checkfloat(L, 4);
+		Core::UnitAnim::WorkTrack& w = M.w;
+		const CUnit* tgt; bool holding, keyNil, hasVal; float key, val;
+		WorkHeld(u, tgt, holding, keyNil, key, hasVal, val);
+		const float bp = (holding && !hasVal) ? BuildPower(u) : 1.0f;
+		int state = Core::UnitAnim::Work::Step(w, holding, keyNil, key, hasVal, val, bp, now);
+		if (M.kind == Core::UnitAnim::WKD_NONE) state = Core::UnitAnim::WK_IDLE;
+		w.state = state;
+		w.hasTarget = tgt != nullptr; w.target = tgt != nullptr ? tgt->id : 0;
+		CUnitScript* S = u->script;
+		const int f = gs->frameNum;
+		if (M.kind == Core::UnitAnim::WKD_DOCK) {
+			// the cranes: MiscTick
+		} else if (M.armfix) {
+			if (M.armYaw >= 0) {
+				const float weave = (state == Core::UnitAnim::WK_ACTIVE) ? Rad(Core::UnitAnim::Work::WEAVE_DEG) * math::sin(float(f) * Core::UnitAnim::Work::WEAVE_RATE) : 0.0f;
+				S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_FIX_SPEED, Rad(Core::UnitAnim::Work::FIX_NEUTRAL_DEG) + weave);
+			}
+		} else if (M.armYaw >= 0 && tgt != nullptr && state != Core::UnitAnim::WK_IDLE) {
+			const float ox = u->pos.x, oy = u->pos.y, oz = u->pos.z;
+			const float mx = tgt->midPos.x, my = tgt->midPos.y, mz = tgt->midPos.z;
+			const float rel = Wrap(math::atan2(mx - ox, mz - oz) - hd);
+			const float hor = math::sqrt(math::pow(mx - ox, 2.0f) + math::pow(mz - oz, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
+			const float top = oy + M.h * Core::UnitAnim::Work::ARM_TOP;
+			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_SPEED, rel);
+			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_SPEED, -math::atan((my - top) / std::max(hor, 1.0f)));
+		} else if (M.armYaw >= 0 && w.armWas && tgt == nullptr) {
+			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_REST_SPEED, 0);
+			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_REST_SPEED, 0);
+		}
+		w.armWas = tgt != nullptr;
+		if (M.kind == Core::UnitAnim::WKD_PAD) {
+			if (tgt != nullptr) {
+				w.visible = tgt->buildProgress;
+				w.hasProduct = true; w.product = tgt->id;
+				w.hasRel = false;
+				if (M.pspin) {
+					w.prodYaw = LuaMod(w.prodYaw + Rad(Core::UnitAnim::Work::PSPIN_DEG_S) * dt, TAU);
+					float3 angles;
+					angles[CMatrix44f::ANGLE_P] = 0; angles[CMatrix44f::ANGLE_Y] = -w.prodYaw; angles[CMatrix44f::ANGLE_R] = 0;
+					unitHandler.GetUnit(tgt->id)->SetDirVectorsEuler(angles);   // Spring.SetUnitRotation(tgt, 0, -yaw, 0)
+					w.yawDeg = Deg(w.prodYaw);
+				}
+			} else if (w.hasProduct) {
+				const CUnit* p = unitHandler.GetUnit(w.product);
+				if (p != nullptr && !p->beingBuilt && M.prel) { w.hasRel = true; w.relT0 = (float)f; w.visible = 1; }
+				w.hasProduct = false;
+			}
+			// the release starts at the frame the finished product is held on the pad (LuaRules/Gadgets/anm_hold.lua)
+			const auto rp = u->modParams.find("anm_release");
+			const float* rpv = (rp != u->modParams.end()) ? std::get_if<float>(&rp->second.value) : nullptr;
+			if (M.prel && rpv != nullptr && (!w.hasLastRel || *rpv != w.lastRel)) { w.hasLastRel = true; w.lastRel = *rpv; w.hasRel = true; w.relT0 = *rpv; }
+			if (M.arm >= 0 && M.prel && w.hasRel) S->Turn(M.arm, 0, Core::UnitAnim::Work::RELEASE_ARM_SPEED, Core::UnitAnim::Work::RELEASE_ARM);
+		}
+		if (M.wcyc && M.act >= 0) {
+			if (state == Core::UnitAnim::WK_ACTIVE) S->Spin(M.act, 1, Core::UnitAnim::Work::WCYC_SPEED, Core::UnitAnim::Work::WCYC_ACCEL);
+			else S->StopSpin(M.act, 1, Core::UnitAnim::Work::WCYC_STOP);
+		}
+		static const char* const STATES[Core::UnitAnim::N_WORK_STATE] = {"idle", "active", "paused"};
+		lua_pushstring(L, STATES[state]);
+		if (tgt != nullptr) lua_pushnumber(L, tgt->id); else lua_pushnil(L);
+		return 2;
+	}
+	// work.lua's work probes: visible (product.visible_fraction), yaw (product.yaw), rel_t0 (nil: none; work.release reads it)
+	static int LWorkState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->works.find(luaL_checkint(L, 1));
+		if (it == r->works.end()) return 0;
+		const Core::UnitAnim::WorkTrack& w = it->second.w;
+		lua_newtable(L);
+		lua_pushnumber(L, w.visible); lua_setfield(L, -2, "visible");
+		lua_pushnumber(L, w.yawDeg); lua_setfield(L, -2, "yaw");
+		if (w.hasRel) { lua_pushnumber(L, w.relT0); lua_setfield(L, -2, "rel_t0"); }
+		return 1;
+	}
+	// pm/work.lua, from the first Work.Tick of a unit with a shield: pieces { shield } (nil: the model lacks it) and the look as data
+	// { idle, life, down_life } (customParams anm_shield_idle_opacity / anm_shield_impact_life, cmb_values look.shield_impact_life,
+	// shield_fx.lua CFG idleOpacity / rippleLife / powerDownLife, resolved by the script as before)
+	static int LAddShield(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		ShieldUnit M;
+		M.piece = (int)Num(L, 2, "shield", 0) - 1;
+		if (M.piece >= (int)u->script->pieces.size()) return 0;
+		M.look.idle = Num(L, 3, "idle", 0);
+		M.look.life = Num(L, 3, "life", 0);
+		M.look.downLife = Num(L, 3, "down_life", 0);
+		if (!(M.look.downLife > 0)) return 0;   // a fade length the script must give
+		M.owner = u;
+		r->shields[id] = std::move(M);
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua ShieldTick: up (rules param shield_up == 1), frac (the shield's health share, 1 when unknown), events (nil when the
+	// gadget has no log; else this unit's new log events in log order, flat: { kind, x, y, z, frame, ... }, kind 1 hit, 2 down,
+	// 3 down by collapse)
+	static int LShieldTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->shields.find(id);
+		if (it == r->shields.end()) return 0;
+		ShieldUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->shields.erase(it); return 0; }
+		const bool up = lua_toboolean(L, 2);
+		const float frac = luaL_optfloat(L, 3, 1.0f);
+		if (M.piece >= 0) u->script->SetVisibility(M.piece, up);
+		if (lua_istable(L, 4)) {
+			const int n = (int)lua_objlen(L, 4);
+			constexpr int EV = 5;                       // DESIGN: the script's event stride { kind, x, y, z, frame }
+			constexpr int EV_HIT = 1, EV_COLLAPSE = 3;  // DESIGN: event kinds (2: a down by switch-off or energy loss)
+			for (int i = 1; i + EV - 1 <= n; i += EV) {
+				float v[EV];
+				for (int k = 0; k < EV; ++k) { lua_rawgeti(L, 4, i + k); v[k] = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0; lua_pop(L, 1); }
+				const int kind = (int)v[0];
+				if (kind == EV_HIT) Core::UnitAnim::Shield::Hit(M.t, v[1], v[2], v[3], (int32_t)v[EV - 1]);
+				else Core::UnitAnim::Shield::Down(M.t, kind == EV_COLLAPSE, (int32_t)v[EV - 1]);
+			}
+		}
+		Core::UnitAnim::Shield::Step(M.t, up, frac, gs->frameNum, float(GAME_SPEED), M.look);
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua's shield probes: visible, flash, opacity, impact = { n, live, age, x, y, z (x, y, z only after a hit) }
+	static int LShieldState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->shields.find(luaL_checkint(L, 1));
+		if (it == r->shields.end()) return 0;
+		const Core::UnitAnim::ShieldTrack& t = it->second.t;
+		lua_newtable(L);
+		lua_pushboolean(L, t.visible); lua_setfield(L, -2, "visible");
+		lua_pushnumber(L, t.flash); lua_setfield(L, -2, "flash");
+		lua_pushnumber(L, t.op); lua_setfield(L, -2, "opacity");
+		lua_newtable(L);
+		lua_pushnumber(L, t.impN); lua_setfield(L, -2, "n");
+		lua_pushnumber(L, t.live ? 1 : 0); lua_setfield(L, -2, "live");
+		lua_pushnumber(L, t.age); lua_setfield(L, -2, "age");
+		if (t.hasImp) {
+			lua_pushnumber(L, t.ix); lua_setfield(L, -2, "x");
+			lua_pushnumber(L, t.iy); lua_setfield(L, -2, "y");
+			lua_pushnumber(L, t.iz); lua_setfield(L, -2, "z");
+		}
+		lua_setfield(L, -2, "impact");
+		return 1;
+	}
+	// pm/link.lua's probes: mask, n, e, s, w
+	static int LLinkState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->links.find(luaL_checkint(L, 1));
+		if (it == r->links.end()) return 0;
+		const LinkState& s = it->second.s;
+		lua_newtable(L);
+		const std::string mask = Core::UnitAnim::Link::Mask(s);
+		lua_pushstring(L, mask.c_str()); lua_setfield(L, -2, "mask");
+		static const char* const KEYS[Core::UnitAnim::N_LINK_SIDE] = {"n", "e", "s", "w"};
+		for (int k = 0; k < Core::UnitAnim::N_LINK_SIDE; ++k) { lua_pushnumber(L, s.on[k] ? 1 : 0); lua_setfield(L, -2, KEYS[k]); }
 		return 1;
 	}
 	// pm/ram.lua's probes: h, phase, cycles, t_lift, t_impact, t_hot_on, t_hot_off, hot
@@ -965,6 +1719,16 @@ private:
 	std::vector<RamCall> ramCalls;   // one step's piece calls (reused)
 	std::map<int, RadarUnit> radars;   // the radar looks by unit id (ascending)
 	std::vector<RadarCall> radarCalls;   // one step's piece calls (reused)
+	std::map<int, LinkUnit> links;   // the link looks by unit id (ascending)
+	std::vector<LinkCall> linkCalls;   // one tick's piece calls (reused)
+	std::map<int, StageUnit> stages;   // the build stages by unit id (ascending)
+	std::vector<StageCall> stageCalls;   // one tick's piece calls (reused)
+	std::map<int, FuncUnit> funcs;   // the function parts by unit id (ascending)
+	std::vector<FuncCall> funcCalls;   // one tick's piece calls (reused)
+	std::map<int, MiscUnit> miscs;   // the upgrade, sensor, spinners and cranes by unit id (ascending; not saved: see MiscUnit)
+	std::vector<Core::UnitAnim::MiscCall> miscCalls;   // one tick's piece calls (reused)
+	std::map<int, WorkUnit> works;   // the work blocks by unit id (ascending)
+	std::map<int, ShieldUnit> shields;   // the shield looks by unit id (ascending; not saved: see ShieldUnit)
 };
 
 } // namespace

@@ -4,7 +4,7 @@
 // Replaces:   the drawing of gfx_jammer_ring.lua (the vision overlay itself and the minimap palette follow). Stand-down
 //             (game side): with the system on the widget returns early while Spring.KT1.Enabled("Vision") is true, so one
 //             capture run draws the same held frame off, then on (the 0 px proof).
-// Switch:     mod option kt1_vision = 0 (default) / 1 / check, or the family's kt1_fam_worlddraw. Unsynced: draw only.
+// Switch:     mod option kt1_vision = 0 / 1 (default) / check, or the family's kt1_fam_worlddraw. Unsynced: draw only.
 // Reads:      DrawView (Status, UnitDefInfo, UnitDefParam) and FrameFacts (selection, step and fraction). No Sim/ include.
 // Draws:      WorldPreUnit: per selected jammer a ground-draped line loop at its jamming radius, and while on a ripple
 //             running outward (Core/Vision/JammerRing.h), with the GL calls and state of the Lua's gl.DrawGroundCircle.
@@ -34,8 +34,8 @@ namespace JR = Core::Vision;
 
 class Vision : public Rule, public DrawSystem {
 public:
-	// the last two: on by default (no), honours the check-mode contract (yes: it draws only)
-	Vision() : Rule({NAME, 1, false, "gfx_jammer_ring", false, true}) {}
+	// the last two: on by default (yes: draw proof HOLDS 2026-11-30), honours the check-mode contract (yes: it draws only)
+	Vision() : Rule({NAME, 1, false, "gfx_jammer_ring", true, true}) {}
 
 	void Start() override { DrawPhases::Add(this); }
 

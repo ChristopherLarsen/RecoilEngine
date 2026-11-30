@@ -1,0 +1,108 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement core: the placement rules with no engine calls (game-build gamedata/place_rules.lua; REQ BLD-001 v12,
+// BLD-002 v2, BLD-004 v3, BLD-006 v3, BLD-009 v1, MAP-001 v4 R5; owner requests 2026-10-27 section P, DESIGN). The grid
+// and deposit half is DepositCells.h. Positions in elmos. Rectangles as the engine gives them (float); spot search
+// in double, as the Lua computes it. No engine include.
+#ifndef KT1_PLACEMENT_RULES_H
+#define KT1_PLACEMENT_RULES_H
+
+#include "DepositCells.h"
+
+#include <cstdint>
+#include <vector>
+
+namespace KT1::Core::Placement {
+
+// BLD-006 v2 R5: a kind's placement half sizes from place_x, place_z (elmos); hasPlace false: its footprint
+Half PlaceHalf(int xsize, int zsize, bool hasPlace, float placeX, float placeZ, int facing);
+
+// BLD-006 v3 R6: blocking in the other's placement, or placement over the other's blocking; skirts may overlap
+bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock, const Rect& oldPlace);
+
+// BLD-009 v1 R3, R4: the free width between two footprints along an axis (0 = x, 1 = z), and whether a path passes it
+float FreeWidth(const Rect& a, const Rect& b, int axis);
+bool Passes(float width, float pathWidth);
+
+// ---------------------------------------------------------------- terrain (BLD-002)
+struct Layers {
+	bool land = false, seaFloor = false, water = false, sub = false;   // water: "water" or "water surface"
+};
+
+enum class Terrain : uint8_t { OK, WRONG_TERRAIN, TOO_STEEP };
+
+// the sample points of a rectangle at `stride` elmos (place_rules Samples), x major
+struct Point {
+	float x = 0, z = 0;
+};
+void Samples(const Rect& rect, float stride, std::vector<Point>& out);
+
+// heightAt(x, z): the terrain height. hasSub false: the kind has no min_sub_depth (the Lua's nil)
+template<class HeightAt>
+Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect, float stride, float minSurfaceDepth,
+	float variation, bool hasSub, float minSubDepth);
+
+// ---------------------------------------------------------------- units on a site (BLD-001 v12 R5; P1, P3)
+struct SiteUnit {
+	int id = 0, team = 0;
+	float x = 0, z = 0;
+	Half half;
+	bool airborne = false, idle = false, moving = false, carried = false, building = false;
+};
+
+// indices into the units given, each list in id order
+struct Blockers {
+	std::vector<int> move, clearing, others, moving, busy;
+	int ground = 0;
+};
+void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units, Blockers& out);
+
+struct Planned {
+	int id = 0;
+	float x = 0, z = 0;
+};
+
+enum class Start : uint8_t { START, WAIT, ENGINE, PASS };
+Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::vector<Planned>& plan);
+
+struct Spot {
+	double x = 0, z = 0, dist = 0;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+	int ring = 0, order = 0;
+};
+void Spots(const Rect& site, const SiteUnit& u, float cell, int rings, float gap, std::vector<Spot>& out);
+
+struct PlanOptions {
+	float cell = 16;
+	int rings = 4;
+	float gap = 8;
+	int maxTests = 48;
+};
+// isFree(x, z, unit): the caller's test of the ground. move: indices into units, in order
+template<class IsFree>
+void Plan(const Rect& site, const std::vector<SiteUnit>& units, const std::vector<int>& move, const PlanOptions& o,
+	IsFree&& isFree, std::vector<Planned>& plan, std::vector<int>& none);
+
+// ---------------------------------------------------------------- props under a site (BLD-001 R3, R4; MAP-001 R5)
+struct Prop {
+	int id = 0;
+	float x = 0, z = 0, hx = 0, hz = 0;   // half sizes 0: a prop with no footprint counts by its position
+};
+bool Under(const Rect& site, const Prop& f);
+void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out);   // ids, ascending
+
+// P2: the front two orders of a builder's queue, as SiteClearing reads them (has*: the order exists)
+struct QueueHead {
+	bool hasFront = false, hasNext = false;
+	int frontId = 0, frontParams = 0;
+	float frontParam0 = 0;
+	int nextId = 0;
+};
+// Whether a reclaim of prop f is the clearing of the site of the build order behind it (place_rules SiteClearing): the front
+// order is a reclaim of f alone (its one parameter f.id + maxUnits), not one given by hand (ordered), and the next order is a
+// build order whose site (nextRect; null: not a structure's site) has f under it.
+bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered, int reclaimID, const Rect* nextRect);
+
+} // namespace KT1::Core::Placement
+
+#include "PlacementRules.inl"
+
+#endif
