@@ -22,6 +22,15 @@ namespace KT1::Core::Registry {
 
 enum class SwitchMode : uint8_t { Off, On, Check };
 
+inline constexpr bool Runs(SwitchMode mode, bool runWhenOff = false) {
+	return mode != SwitchMode::Off || runWhenOff;
+}
+
+// Check can evaluate a rule but must leave authoritative simulation state to the Lua path.
+inline constexpr bool WritesWorld(SwitchMode mode, bool runWhenOff = false) {
+	return mode != SwitchMode::Check && Runs(mode, runWhenOff);
+}
+
 inline const char* SwitchName(SwitchMode m) { return m == SwitchMode::On ? "on" : (m == SwitchMode::Check ? "check" : "off"); }
 
 // the family option's key, "kt1_fam_orders"

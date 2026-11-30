@@ -2,7 +2,7 @@
 // KT1 registry core: whether a saved game may be loaded with the systems the game switched on (LUA-FREE H06 part 1).
 // No engine include.
 //
-// A synced system that holds state and runs (on or check) but does not save it (H06 part 2: Rule::Save and Load) would
+// A synced system that holds state and runs but does not save it (H06 part 2: Rule::Save and Load) would
 // start a loaded game empty: the animation with no poses. So the load stops instead, naming every such system. A system
 // declares in RuleInfo.persist:
 //
@@ -30,13 +30,14 @@ struct PersistRow {
 	bool synced = false;
 	SwitchMode mode = SwitchMode::Off;
 	Persist persist = Persist::Unknown;
+	bool runWhenOff = false;
 };
 
 // the systems that stop a load, in the order given
 inline std::vector<std::string> LoadBlockers(const std::vector<PersistRow>& rows) {
 	std::vector<std::string> out;
 	for (const PersistRow& r : rows)
-		if (r.synced && r.mode != SwitchMode::Off && r.persist == Persist::Unknown) out.push_back(r.name);
+		if (r.synced && Runs(r.mode, r.runWhenOff) && r.persist == Persist::Unknown) out.push_back(r.name);
 	return out;
 }
 
