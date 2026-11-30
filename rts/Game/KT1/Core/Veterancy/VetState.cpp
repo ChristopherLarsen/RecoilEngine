@@ -352,7 +352,7 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 	const bool enemyKill = e.attacker != NONE && e.attacker != u && e.attackerTeam != NONE && !world.Allied(e.team, e.attackerTeam);
 	int32_t t = world.Carrier(u);                                          // the engine clears the link first
 	const DenseIndex::Slot us = SlotOf(s, u);
-	if (t == NONE && us != DenseIndex::NONE && s.heldStep[us] == step) t = s.heldBy[us];       // FALLBACK: VetNoteLethal
+	if (t == NONE && us != DenseIndex::NONE && s.heldStep[us] == step) t = s.heldBy[us];       // VetNoteLethal backstop (not seen to fire in S26)
 	const bool paidNow = us != DenseIndex::NONE && s.cargoPaid[us] == step;
 	if (!enemyKill && t != NONE && !paidNow) {                                                    // ORD-014 R1, R5
 		const float own = CargoShare(s, cx, u, e.unitDef, world);

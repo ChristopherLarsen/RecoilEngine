@@ -204,7 +204,7 @@ KT1_CASE("ORD-014-R5-STORED", "a carrier's stored aircraft, reclaimed inside its
 	KT1_CHECK(std::fabs(Xp(f, 1) - 200.0f) < 1e-3f);                             // 100 + 50 + 50
 }
 
-KT1_CASE("ORD-014-R5-STORED-NOTE", "fallback: a stored aircraft whose carrier is not answered at its death pays through the carrier's lethal-hit cargo note") {
+KT1_CASE("ORD-014-R5-STORED-NOTE", "backstop: a stored aircraft whose carrier is not answered at its death pays through the carrier's lethal-hit cargo note") {
 	Fixture f;
 	f.Add(1, HEAVY, 2);
 	f.defs.units[HEAVY].mass = 100000;
