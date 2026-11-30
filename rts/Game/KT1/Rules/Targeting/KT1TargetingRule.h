@@ -48,6 +48,7 @@ public:
 	bool On() const { return Enabled() && SwitchMode() == Mode::On; }
 
 	void LoadConfig(const LuaTable& cfg) override;
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override;   // data/kt1/targeting.json (TargetingConfig::Describe)
 	void ConfigValues(Data::Values& values) const override;
 	void Start() override;
 	void PushLua(lua_State* L) override;
@@ -66,6 +67,8 @@ public:
 	int32_t CurrentFrame() const;
 
 private:
+	void SetUp();   // after either config read: the params each time, the state and registrations once
+	bool setUp = false;
 	void RegisterPhases();
 	void RegisterAllow();
 	void RegisterSync();
