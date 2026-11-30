@@ -76,6 +76,8 @@ public:
 	int TeamCount() const;                                   // team ids are 0 .. count - 1
 	int TeamAllyTeam(int team) const;                        // -1: no such team
 	bool TeamColour(int team, float (&rgba)[4]) const;       // GetTeamColor; false: no such team
+	// GetTeamUnits of an allied team (or any, with a full view), in the engine's order (not sorted); false: not readable
+	bool TeamUnits(int team, std::vector<int>& out) const;
 	float GroundHeight(float x, float z) const;              // GetGroundHeight, the unsynced height
 
 	// units, as the viewer may read them (DrawViewUnits.cpp)
@@ -86,6 +88,9 @@ public:
 	// of the other kind. A boolean reads as 0 or 1.
 	bool UnitRulesParam(int id, const std::string& name, float& out) const;
 	bool UnitRulesParamText(int id, const std::string& name, std::string& out) const;
+	// GetUnitCommands(id, max): the first max queued orders (a factory: the orders for its new units; max < 0: all);
+	// false when the unit is not seen or not read as an ally (out left empty)
+	bool UnitCommands(int id, int max, std::vector<CommandView>& out) const;
 
 	// defs (DrawViewObjects.cpp). Ids are 1 .. count.
 	int UnitDefCount() const;

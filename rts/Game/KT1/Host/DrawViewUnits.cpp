@@ -154,6 +154,32 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	return true;
 }
 
+bool DrawView::TeamUnits(int team, std::vector<int>& out) const {
+	out.clear();
+	if (!teamHandler.IsValidTeam(team)) return false;
+	if (!gu->spectatingFullView && !teamHandler.AlliedTeams(team, gu->myTeam)) return false;
+	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) out.push_back(u->id);
+	return true;
+}
+
+bool DrawView::UnitCommands(int id, int max, std::vector<CommandView>& out) const {
+	out.clear();
+	const CUnit* u = SeenUnit(id);
+	if (u == nullptr || !ViewerRules::ReadsAsAlly(*u) || u->commandAI == nullptr) return false;
+	const CFactoryCAI* factoryAI = dynamic_cast<const CFactoryCAI*>(u->commandAI);
+	const auto& queue = (factoryAI == nullptr) ? u->commandAI->commandQue : factoryAI->newUnitCommands;
+	for (const Command& c : queue) {
+		if (max >= 0 && static_cast<int>(out.size()) >= max) break;
+		CommandView v;
+		v.id = c.GetID();
+		v.nParams = static_cast<int>(c.GetNumParams());
+		for (int i = 0; i < v.nParams && i < CommandView::PARAMS; ++i) v.params[i] = c.GetParam(i);
+		v.options = c.GetOpts();
+		out.push_back(v);
+	}
+	return true;
+}
+
 bool DrawView::UnitDrawState(int id, ObjectDrawState& out) const {
 	const CUnit* u = SeenUnit(id);
 	if (u == nullptr) return false;

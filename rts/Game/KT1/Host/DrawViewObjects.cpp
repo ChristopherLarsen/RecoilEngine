@@ -48,6 +48,9 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.zsize = def->zsize;
 	out.canMove = def->canmove;
 	out.jammerRadius = static_cast<float>(def->jammerRadius);
+	out.isFactory = def->IsFactoryUnit();
+	out.canFly = def->canfly;
+	out.speed = def->speed;
 	return true;
 }
 

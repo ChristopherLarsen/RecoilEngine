@@ -61,6 +61,15 @@ struct UnitStatus {
 	bool idle = false;         // finished, and the queue is empty (whether the type can move is the def's)
 };
 
+// one queued order as Spring.GetUnitCommands gives it: its id, its params (the first PARAMS of nParams) and options
+struct CommandView {
+	static constexpr int PARAMS = 8;
+	int id = 0;
+	int nParams = 0;           // the true count (#params), may exceed PARAMS
+	float params[PARAMS] = {};
+	uint8_t options = 0;       // the command's option bits (CMD.OPT_*)
+};
+
 // the local draw state of a unit or feature
 struct ObjectDrawState {
 	uint8_t drawMask = 0xff;   // DESIGN: the engine's default, every pass (GetUnitEngineDrawMask)
@@ -78,6 +87,9 @@ struct UnitDefView {
 	int xsize = 0, zsize = 0;    // footprint, map squares
 	bool canMove = false;
 	float jammerRadius = 0.0f;   // the engine's jamming radius, elmos (UnitDefs[].jammerRadius)
+	bool isFactory = false;      // UnitDefs[].isFactory
+	bool canFly = false;         // UnitDefs[].canFly
+	float speed = 0.0f;          // UnitDefs[].speed, elmos a second
 };
 
 struct FeatureDefView {
