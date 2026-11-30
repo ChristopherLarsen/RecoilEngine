@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Veterancy (version 1). Experience from kills, levels and shared kills (REQ VET-001 v3, VET-002 v3,
 // VET-003 v2, ORD-014 v3 R5), the rules of unit_veterancy.lua.
+// KT1 lint: allow-file file-size the carrier and stored hook glue moves out with the COMBAT delete (S26)
 //
 // Replaces:   unit_veterancy (it stands down when this is on: Spring.KT1.Mode("Veterancy") == "on")
 // Switch:     mod option kt1_veterancy = 0 / 1 / check; unset: the family's kt1_fam_combat. Mod option veterancy "0":
