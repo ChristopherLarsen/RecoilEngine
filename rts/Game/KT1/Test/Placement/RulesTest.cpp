@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Core/Placement/PlacementSite.h"
+#include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <string>
@@ -242,4 +243,33 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 	Kind mobile;
 	KT1_CHECK(CheckSite(mobile, -5, -5, 0, false, v, sea, taken, no, bx, bz) == Reason::NONE);    // not a structure: never refused
 	KT1_CHECK(std::string(ReasonText(Reason::OVERLAPS)) == "overlaps structure");
+}
+
+KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
+	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 4 (map units)
+	DefFacts d;
+	d.buildOn = "land,seabed";
+	Kind k = MakeKind(d, c);
+	KT1_CHECK(k.structure && k.layers.land && k.layers.seaFloor && !k.layers.water);
+	KT1_CHECK_EQ(k.variation, 32.0f);       // the default, 4 map units
+	KT1_CHECK_EQ(k.surfaceDepth, 16.0f);
+	d.buildOn.clear();
+	d.floatOnWater = true;
+	d.minWaterDepth = 33;                   // a naval factory, deeper than 2 map units
+	d.maxGroundVariation = "2.5";
+	k = MakeKind(d, c);
+	KT1_CHECK(!k.layers.land && k.layers.water && !k.layers.seaFloor);
+	KT1_CHECK_EQ(k.variation, 20.0f);
+	KT1_CHECK_EQ(k.surfaceDepth, 33.0f);
+	d.maxGroundVariation = "unlimited";
+	KT1_CHECK(MakeKind(d, c).variation > 1e30f);
+	d.maxGroundVariation = "";
+	d.needsPoint = true;                    // a deposit kind: no slope limit
+	KT1_CHECK(MakeKind(d, c).variation > 1e30f && MakeKind(d, c).depositOnly);
+	DefFacts mover;
+	mover.canMove = true;
+	KT1_CHECK(!MakeKind(mover, c).structure);
+	const SiteValues v = MakeSiteValues(c, 2048, 1024);
+	KT1_CHECK_EQ(v.minSubDepth, 48.0f);
+	KT1_CHECK(v.hasSub && v.mapX == 2048 && v.cell == 16);
 }
