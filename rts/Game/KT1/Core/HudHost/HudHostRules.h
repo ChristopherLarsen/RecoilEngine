@@ -52,6 +52,45 @@ inline float FitScale(const ScaleBudget& b, float want, float vsy, float ecoDp) 
 	return std::min(want, vsy / NeedHeight(b, ecoDp));
 }
 
+// hud_core.lua hud.Scale / hud.EffectiveScale / hud.ApplyScale: the UI scale the player chose (profile uiscale, percent;
+// none: 125 % below 900 px high, else 100 %), held so the panels fit
+struct ScaleInputs {
+	float vsx = 1920, vsy = 1080;   // view size, px
+	int uiscale = 0;                // profile percent, 0: none saved
+	float displayScale = 0;         // Windows scale of a windowed display (WG.display, Q10); 0: not reported
+	float ecoDp = -1;               // the economy panel's measured height, dp (< 0: not yet)
+	bool layoutC = true;
+};
+
+struct ScaleRules {
+	float minDpWidth = 1280;   // the panels need about this many dp across
+	float dpiFloor = 0.75f;    // Q82: in a window dp is at least this times the display scale
+	float cFloor = 0.75f;      // layout C: 12 px per 16 px at least (D-spec 0)
+	ScaleBudget budget;
+};
+
+// OPT-UISCALE range (UI-SPEC L7)
+inline int ClampUiScale(int pct) { return std::max(50, std::min(200, pct)); }
+
+inline float ChosenScale(const ScaleInputs& in) {
+	const int pct = in.uiscale > 0 ? in.uiscale : (in.vsy < 900 ? 125 : 100);
+	return pct / 100.0f;
+}
+
+// hud.EffectiveScale(): the scale used, relative to vsy / 1080
+inline float EffectiveScale(const ScaleRules& r, const ScaleInputs& in) {
+	float base = in.vsy / 1080.0f;
+	if (in.layoutC) base = std::max(base, r.cFloor);
+	float want = base * ChosenScale(in);
+	if (in.displayScale > 0) want = std::max(want, r.dpiFloor * in.displayScale);
+	float fit = in.vsx / r.minDpWidth;
+	if (in.layoutC) fit = std::min(fit, in.vsy / NeedHeight(r.budget, in.ecoDp));
+	return std::min(want, fit) / (in.vsy / 1080.0f);
+}
+
+// hud.ApplyScale(): the RmlUi context's dp_ratio
+inline float DpRatio(const ScaleRules& r, const ScaleInputs& in) { return (in.vsy / 1080.0f) * EffectiveScale(r, in); }
+
 } // namespace KT1::Core::HudHost
 
 #endif
