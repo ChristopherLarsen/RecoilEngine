@@ -2,6 +2,8 @@
 
 #include "../KT1Test.h"
 
+#include <limits>
+
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Core/Placement/PlacementSave.h"
 
@@ -15,6 +17,8 @@ constexpr int MAX_UNITS = 64;
 constexpr int RECLAIM = 90;
 constexpr int BUILDER = 3;
 constexpr int FEATURE = 9;
+
+bool IsStructure(int def) { return def == 7 || def == 8; }
 
 State Pending() {
 	State s;
@@ -55,7 +59,7 @@ KT1_CASE("PLACEMENT-SAVE-BUSY", "save keeps pending placement commands, original
 	const std::string bytes = Saved(before);
 	State after;
 	Reader reader(bytes);
-	const bool loaded = Load(after, reader);
+	const bool loaded = Load(after, reader, IsStructure);
 	KT1_CHECK(loaded && reader.Ok() && reader.AtEnd());
 	if (!loaded) return;
 	KT1_CHECK(Saved(after) == bytes);
@@ -102,7 +106,7 @@ KT1_CASE("PLACEMENT-SAVE-EMPTY", "an empty save replaces old state while keeping
 	State live = Pending();
 	const std::string empty = Saved(State{});
 	Reader reader(empty);
-	KT1_CHECK(Load(live, reader) && reader.AtEnd());
+	KT1_CHECK(Load(live, reader, IsStructure) && reader.AtEnd());
 	KT1_CHECK(Saved(live) == empty && !live.havePoints && !live.propsHanded && !live.passStart && live.watched.empty());
 
 	State handedEmpty;
@@ -110,7 +114,7 @@ KT1_CASE("PLACEMENT-SAVE-EMPTY", "an empty save replaces old state while keeping
 	handedEmpty.propsHanded = true;
 	const std::string handed = Saved(handedEmpty);
 	Reader emptyPoints(handed);
-	KT1_CHECK(Load(live, emptyPoints) && live.havePoints && live.points.empty() && live.propsHanded && !live.paysFeatureEnergy);
+	KT1_CHECK(Load(live, emptyPoints, IsStructure) && live.havePoints && live.points.empty() && live.propsHanded && !live.paysFeatureEnergy);
 }
 
 KT1_CASE("PLACEMENT-SAVE-REFUSE", "truncated, trailing and malformed placement bytes leave the active state alone") {
@@ -121,15 +125,82 @@ KT1_CASE("PLACEMENT-SAVE-REFUSE", "truncated, trailing and malformed placement b
 	for (const size_t cut : {size_t(0), bytes.size() / 2, bytes.size() - 1}) {
 		const std::string truncated = bytes.substr(0, cut);
 		Reader reader(truncated);
-		KT1_CHECK(!Load(live, reader) && Saved(live) == prior);
+		KT1_CHECK(!Load(live, reader, IsStructure) && Saved(live) == prior);
 	}
 	const std::string trailing = bytes + '!';
 	Reader extra(trailing);
-	KT1_CHECK(!Load(live, extra) && Saved(live) == prior);
+	KT1_CHECK(!Load(live, extra, IsStructure) && Saved(live) == prior);
 
 	State bad = Pending();
 	bad.records.front().kind = '?';
 	const std::string invalid = Saved(bad);
 	Reader reader(invalid);
-	KT1_CHECK(!Load(live, reader) && Saved(live) == prior);
+	KT1_CHECK(!Load(live, reader, IsStructure) && Saved(live) == prior);
+}
+
+KT1_CASE("PLACEMENT-SAVE-INVALID-STATE", "invalid definitions and geometry cannot replace the active Placement state") {
+	State live = Pending();
+	live.createdBy[42] = 61;
+	const std::string prior = Saved(live);
+
+	auto rejects = [&](const State& bad, const char* field) {
+		const std::string bytes = Saved(bad);
+		Reader reader(bytes);
+		KT1_CHECK_MSG(!Load(live, reader, IsStructure) && Saved(live) == prior, field);
+	};
+	State bad = Pending();
+	bad.watched.at(BUILDER)->def = 0;
+	rejects(bad, "watched site has no definition");
+	bad = Pending();
+	bad.clearNext.back().def = 99;
+	rejects(bad, "clear-next definition exceeds the rebuilt table");
+	bad = Pending();
+	bad.passStart->def = 6;
+	rejects(bad, "pass-start definition is not a structure");
+
+	const float inf = std::numeric_limits<float>::infinity();
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+	for (float cell : {0.0f, -8.0f, inf, nan}) {
+		bad = Pending();
+		bad.pointCell = cell;
+		rejects(bad, "deposit cell must be positive and finite");
+	}
+	bad = Pending();
+	bad.points.front().x = nan;
+	rejects(bad, "nonfinite deposit position");
+	bad = Pending();
+	bad.watched.at(BUILDER)->z = -inf;
+	rejects(bad, "nonfinite watched site");
+	bad = Pending();
+	bad.clearNext.back().x = inf;
+	rejects(bad, "nonfinite clear-next site");
+	bad = Pending();
+	bad.passStart->x = nan;
+	rejects(bad, "nonfinite pass-start position");
+	bad = Pending();
+	bad.passStart->site.x1 = -inf;
+	rejects(bad, "nonfinite pass-start rectangle");
+	bad = Pending();
+	bad.passStart->site.z1 = bad.passStart->site.z2;
+	rejects(bad, "empty pass-start rectangle");
+	bad = Pending();
+	bad.letThrough.at(21).site.x2 = bad.letThrough.at(21).site.x1 - 1;
+	rejects(bad, "inverted let-through rectangle");
+	bad = Pending();
+	bad.records.front().z = inf;
+	rejects(bad, "nonfinite diagnostic position");
+}
+
+KT1_CASE("PLACEMENT-SAVE-HISTORICAL-IDS", "held records keep references to units that may disappear before the next update") {
+	State saved = Pending();
+	saved.passing.push_back({61, {}});
+	saved.letThrough.at(21).units.push_back(61);
+	saved.watched.at(BUILDER)->building = 62;
+	saved.createdBy[62] = 63;
+	saved.lastOccupant = 62;
+	const std::string bytes = Saved(saved);
+
+	State loaded;
+	Reader reader(bytes);
+	KT1_CHECK(Load(loaded, reader, IsStructure) && Saved(loaded) == bytes);
 }

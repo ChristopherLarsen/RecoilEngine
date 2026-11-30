@@ -190,7 +190,7 @@ void PlacementRule::Save(Core::Registry::Writer& out) const {
 
 bool PlacementRule::Load(Core::Registry::Reader& in, uint32_t version) {
 	// CREg loads units, their command queues and the blocking map. Bring back Placement's bookkeeping only.
-	return version == P::SAVE_VERSION && P::Load(placementState, in);
+	return version == P::SAVE_VERSION && P::Load(placementState, in, [this](int def) { return IsStructure(def); });
 }
 
 void PlacementRule::LuaPasses(std::vector<LuaPass>& out) const {

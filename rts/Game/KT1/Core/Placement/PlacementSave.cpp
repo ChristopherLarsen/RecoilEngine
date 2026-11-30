@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/Placement/PlacementSave.h"
 
+#include <cmath>
+
 namespace KT1::Core::Placement {
 namespace {
 
@@ -19,12 +21,14 @@ bool GetBool(Reader& r, bool& value) {
 	return r.Ok() && byte <= 1;   // DESIGN: Writer::Bool writes exactly 0 or 1
 }
 
+bool FinitePoint(float x, float z) { return std::isfinite(x) && std::isfinite(z); }
+
 void Put(Writer& w, const Rect& a) {
 	w.F32(a.x1); w.F32(a.z1); w.F32(a.x2); w.F32(a.z2);
 }
 bool Get(Reader& r, Rect& a) {
 	a = {r.F32(), r.F32(), r.F32(), r.F32()};
-	return r.Ok();
+	return r.Ok() && FinitePoint(a.x1, a.z1) && FinitePoint(a.x2, a.z2) && a.x1 < a.x2 && a.z1 < a.z2;
 }
 
 void Put(Writer& w, const Deposit& d) {
@@ -32,7 +36,7 @@ void Put(Writer& w, const Deposit& d) {
 }
 bool Get(Reader& r, Deposit& d) {
 	d = {r.F32(), r.F32(), r.I32(), r.I32()};
-	return r.Ok();
+	return r.Ok() && FinitePoint(d.x, d.z);
 }
 
 void Put(Writer& w, const Site& s) {
@@ -40,7 +44,7 @@ void Put(Writer& w, const Site& s) {
 }
 bool Get(Reader& r, Site& s) {
 	s.def = r.I32(); s.x = r.F32(); s.z = r.F32(); s.facing = r.I32(); s.tag = r.U32();
-	return GetBool(r, s.refused) && Get(r, s.building);
+	return FinitePoint(s.x, s.z) && GetBool(r, s.refused) && Get(r, s.building);
 }
 
 void Put(Writer& w, const ClearSite& s) {
@@ -48,7 +52,7 @@ void Put(Writer& w, const ClearSite& s) {
 }
 bool Get(Reader& r, ClearSite& s) {
 	s = {r.I32(), r.I32(), r.I32(), r.F32(), r.F32(), r.I32()};
-	return r.Ok();
+	return r.Ok() && FinitePoint(s.x, s.z);
 }
 
 void Put(Writer& w, const Blocking& b) {
@@ -74,7 +78,7 @@ bool Get(Reader& r, ListRecord& a) {
 	a.kind = static_cast<char>(r.U8());
 	a.team = r.I32(); a.unit = r.I32(); a.def = r.I32(); a.builder = r.I32(); a.frame = r.I32();
 	a.x = r.F32(); a.z = r.F32(); a.text = r.Str();
-	return r.Ok() && (a.kind == 'r' || a.kind == 'm' || a.kind == 'c' || a.kind == 'p');
+	return r.Ok() && FinitePoint(a.x, a.z) && (a.kind == 'r' || a.kind == 'm' || a.kind == 'c' || a.kind == 'p');
 }
 
 template<typename Range>
@@ -112,7 +116,7 @@ void Put(Writer& w, const PassStart& p) {
 }
 bool Get(Reader& r, PassStart& p) {
 	p.def = r.I32(); p.x = r.F32(); p.z = r.F32();
-	return Get(r, p.site) && GetVector(r, p.units);
+	return FinitePoint(p.x, p.z) && Get(r, p.site) && GetVector(r, p.units);
 }
 
 void Put(Writer& w, const std::set<int>& ids) { PutRange(w, ids); }
@@ -157,6 +161,17 @@ bool GetMap(Reader& r, std::map<int, T>& values) {
 	return true;
 }
 
+bool ValidDefinitions(const State& s, const std::function<bool(int)>& isStructure) {
+	for (const auto& entry : s.watched) {
+		const auto& site = entry.second;
+		if (site && !isStructure(site->def)) return false;
+	}
+	for (const ClearSite& site : s.clearNext) {
+		if (!isStructure(site.def)) return false;
+	}
+	return !s.passStart || isStructure(s.passStart->def);
+}
+
 } // namespace
 
 void Save(const State& s, Writer& w) {
@@ -175,15 +190,16 @@ void Save(const State& s, Writer& w) {
 	w.I32(s.propFixed); w.I32(s.propEnergyOnly);
 }
 
-bool Load(State& state, Reader& r) {
+bool Load(State& state, Reader& r, const std::function<bool(int)>& isStructure) {
 	State s;
 	s.lastOccupant = r.I32();
 	s.pointCell = r.F32();
-	if (!GetBool(r, s.havePoints) || !GetVector(r, s.points) || !GetMap(r, s.ordered) ||
-		!GetMap(r, s.watched) || !GetVector(r, s.clearNext) || !GetVector(r, s.passing) ||
+	if (!std::isfinite(s.pointCell) || s.pointCell <= 0 || !GetBool(r, s.havePoints) ||
+		!GetVector(r, s.points) || !GetMap(r, s.ordered) || !GetMap(r, s.watched) || !GetVector(r, s.clearNext) || !GetVector(r, s.passing) ||
 		!GetMap(r, s.letThrough) || !Get(r, s.passStart) || !GetMap(r, s.createdBy) ||
 		!GetMap(r, s.waiting) || !GetVector(r, s.records) || !GetBool(r, s.paysFeatureEnergy) ||
-		!GetBool(r, s.propsHanded) || !Get(r, s.propFixed) || !Get(r, s.propEnergyOnly) || !r.AtEnd())
+		!GetBool(r, s.propsHanded) || !Get(r, s.propFixed) || !Get(r, s.propEnergyOnly) ||
+		!r.AtEnd() || !ValidDefinitions(s, isStructure))
 		return false;
 	state = std::move(s);
 	return true;
