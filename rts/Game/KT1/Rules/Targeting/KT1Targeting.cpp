@@ -14,6 +14,9 @@
 //                         order and sees them at its next run, ahead of the next FrameStart, as it saw the Lua's
 // Allow:      AllowCommand (CMB-018 R4 refusals; a fire-state order wakes the unit's guns), AllowWeaponTarget
 // State:      Core TargetState: command guns, focus, in-flight damage, answers; synced columns when on
+// Saved game: Persist::Saved (LUA-FREE H06), Core/Targeting/TargetSave.h: TargetState in slot order, the gunner list, the shots
+//             in flight, and AtPlace / CallsStepGuns as the gadgets set them. The engine step is saved by the engine
+//             (SupComTargeting::SaveState). Rebuilt, not saved: defs, ranks, params. A load in check mode is refused.
 // Writes:     the engine step (SupComTargeting::*), weapon targets, rules params cmb_refused and cmb_refused_frame; none
 //             in check
 // Check:      native "gun" (the command gun's target per unit per step), "inflight" (target, on each change), "scan_due"
@@ -29,6 +32,7 @@
 #include "KT1TargetingWorld.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Targeting/TargetSave.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -83,7 +87,31 @@ void ReadGunConfig(const LuaTable& t, TG::CommandGunConfig& g) {
 
 } // namespace
 
-TargetingRule::TargetingRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_targeting.lua", false, true}) {}
+// saves its state in a saved game (LUA-FREE H06; Core/Targeting/TargetSave.h)
+TargetingRule::TargetingRule()
+	: Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_targeting.lua", false, true, false, Core::Registry::Persist::Saved}) {}
+
+uint32_t TargetingRule::SaveVersion() const { return TG::SAVE_VERSION; }
+
+void TargetingRule::Save(Core::Registry::Writer& out) const {
+	TG::RuleSave rule;
+	rule.atPlace = atPlace;
+	rule.luaStepsGuns = luaStepsGuns;
+	rule.preGamePending = !preGame.empty();
+	TG::SaveTargeting(state, rule, out);
+}
+
+// after Start: the state is the fresh one LoadConfig made. Refused in check mode (the gadgets' compare state is not saved)
+bool TargetingRule::Load(Core::Registry::Reader& in, uint32_t version) {
+	if (version != TG::SAVE_VERSION || SwitchMode() == Mode::Check) return false;
+	TG::RuleSave rule;
+	if (!TG::LoadTargeting(state, rule, in)) return false;
+	for (const int32_t id : state.gunners.Ids())   // a command gunner the save names is a loaded unit
+		if (unitHandler.GetUnit(id) == nullptr) return false;
+	atPlace = rule.atPlace;
+	luaStepsGuns = rule.luaStepsGuns;
+	return true;
+}
 
 TargetingRule* TargetingRule::Live() { return live; }
 
