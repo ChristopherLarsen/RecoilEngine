@@ -7,8 +7,11 @@
 #ifndef KT1_DRAW_ORDERLINES_RIBBON_DRAW_H
 #define KT1_DRAW_ORDERLINES_RIBBON_DRAW_H
 
+#include <array>
 #include <memory>
 #include <vector>
+
+#include "Game/KT1/Core/OrderGeom/RibbonPreview.h"
 
 struct lua_State;
 
@@ -31,13 +34,25 @@ struct Inputs {
 	bool shadows = false;        // the widget's shadow-sampling shader is in use (Shadows on)
 	bool shown = false;          // GEOM.ShownUnits: the key held or the check's force
 	bool fresh = false;          // the widget (re)started or drew the path look since: start the book again, as the Lua does
+	bool queue = false;          // the queue key held (hud_orderlines QueueKey): the move preview starts at the leader's last order
+	Core::OrderGeom::PreviewCommandInput previewCommand;
+	std::vector<int> previewSelection;  // ordered selection handed over by hud_orderribbons
+	bool forced = false;         // the checks' forced placement (WG.hudOrderRibbons.previewAt): its command and point
+	float forcedX = 0, forcedZ = 0;
 };
+
+// a preview range's uniforms (the widget's U calls for it); a preview draws at the selected intensity
+struct RangeUniforms { std::array<float, 4> params{}, zoom{}, tune{}, look{}; };
+
+class Previews;   // RibbonPreviewDraw.h
 
 class Ribbons {
 public:
 	Ribbons();
 	~Ribbons();
 	void Event(int unit, bool gone);       // UnitCommand, UnitCmdDone, UnitIdle; UnitDestroyed (gone)
+	void BeaconCreated();                  // UnitCreated of a ferry beacon: the routes are read again
+	int Ferries() const;                   // ferry routes drawn
 	void Resume();                         // the system came back on: every queue read again
 	void Kill();                           // GL objects released (game end, reload)
 	// the frame's work and draw: 1 drawn, 0 nothing to draw, -1 the engine cannot draw them (no GL4 shader)
@@ -46,6 +61,13 @@ public:
 	int Rallies() const;
 	int Instances() const;
 	int GroupKeyOf(int unit) const;        // checks: (slot + 1), + selected, - normal; 0: none
+	// the previews (RibbonPreviewDraw.cpp) in this buffer: the shader and buffer made (false: cannot draw); Epoch changes when the
+	// buffer is made again (each range is written again); a range written (no unit data); a range drawn at the selected intensity
+	Previews& Preview();
+	bool Ready(bool shadows);
+	int Epoch() const;
+	void WriteRange(int first, const std::vector<Core::OrderGeom::Instance>& inst);
+	void DrawRange(int first, int count, const RangeUniforms& u, bool shadows);
 
 private:
 	struct Impl;
