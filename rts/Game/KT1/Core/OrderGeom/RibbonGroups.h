@@ -90,7 +90,7 @@ struct RGroup {
 	bool keySel = false;
 	bool hasBox = false;
 	std::array<LuaNumber, 4> box{};   // waypoints' x0, z0, x1, z1
-	int lines = 0, rallies = 0;
+	int lines = 0, rallies = 0, pathLegs = 0;
 	LuaNumber markW = 0;         // info.markW (the hover pick's radius)
 	bool emitted = false;        // g.info is set
 };

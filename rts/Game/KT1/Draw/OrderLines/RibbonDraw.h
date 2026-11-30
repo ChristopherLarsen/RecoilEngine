@@ -24,6 +24,7 @@ namespace OrderLinesRibbons {
 
 // what the widget hands each frame (until FRAME owns them): the profile's look and the view's scale
 struct Inputs {
+	bool pathLook = false;      // the queued Path style, after the game recognizes the native capability
 	bool oldHues = false;        // profile orderhues "old"
 	float width = 1, opacity = 1, anim = 1;   // profile orderwidth, orderopacity, orderanim (tune)
 	float time = 0;              // params.x (drawn sim time, 0 with reduce motion; the shader reads no time)

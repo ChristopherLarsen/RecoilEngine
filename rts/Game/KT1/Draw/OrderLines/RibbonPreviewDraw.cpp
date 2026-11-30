@@ -149,7 +149,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 	if (n == 0) return;
 	if (moveEpoch != r.Epoch()) { r.WriteRange(MOVE_FIRST, move); moveEpoch = r.Epoch(); }
 	RangeUniforms u;
-	u.params = {in.time, 1.0f, GLOW_W, 0.0f};                      // the ribbon look, no hovered leg
+	u.params = {in.time, in.pathLook ? 0.0f : 1.0f, GLOW_W, 0.0f};   // same look as the queue, no hovered leg
 	u.zoom = {1.5f * in.epp, OG::ThinHalf(16, look), in.viewH / ICON_LINES, 0.0f};   // DESIGN: the widget's numbers
 	u.tune = {in.width, in.opacity, in.anim, 0.0f};
 	u.look = {0.0f, in.lepp, MARK_LO, MARK_HI};
