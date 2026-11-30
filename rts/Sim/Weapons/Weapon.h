@@ -40,8 +40,9 @@ public:
 
 public:
 	bool Attack(const SWeaponTarget& newTarget);
-	void SetAttackTarget(const SWeaponTarget& newTarget); //< does no validity checks!
-	void DropCurrentTarget();
+	void SetAttackTarget(const SWeaponTarget& newTarget, const char* why = __builtin_FUNCTION(), int line = __builtin_LINE()); //< does no validity checks!
+	void DropCurrentTarget(const char* why = __builtin_FUNCTION(), int line = __builtin_LINE());
+	void ProbeTarget(const char* what, const char* why, int line, int newTarget) const;   // S19 probe (debug only)
 	void AimScriptFinished(bool retCode) { angleGood = retCode; }
 
 	bool HaveTarget() const { return (currentTarget.type != Target_None); }

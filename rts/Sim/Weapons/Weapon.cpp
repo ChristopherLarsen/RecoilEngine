@@ -30,6 +30,7 @@
 #include "System/SpringMath.h"
 #include "System/creg/DefTypes.h"
 #include "System/Sound/ISoundChannels.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "Lua/SupComTargeting.h"
 
@@ -319,6 +320,7 @@ float CWeapon::GetPredictedImpactTime(const float3& p) const
 void CWeapon::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	ProbeTarget("update", "Update", __LINE__, -1);
 
 	// nothing to aim at, fire or stockpile
 	if (!HaveTarget() && !owner->HaveTarget() && salvoLeft == 0 && !weaponDef->stockpile)
@@ -644,13 +646,25 @@ bool CWeapon::Attack(const SWeaponTarget& newTarget)
 }
 
 
-void CWeapon::SetAttackTarget(const SWeaponTarget& newTarget)
+// S19 probe (debug only, not for trains): who sets or drops one unit's weapon targets, frames 415-450
+void CWeapon::ProbeTarget(const char* what, const char* why, int line, int newTarget) const
+{
+	static const int probeUnit = configHandler->GetInt("SupComTgtProbeUnit");
+	if (owner == nullptr || owner->id != probeUnit || gs->frameNum < 415 || gs->frameNum > 450)
+		return;
+	const int cur = (currentTarget.type == Target_Unit && currentTarget.unit != nullptr) ? currentTarget.unit->id : -1;
+	LOG("[TGTWRITE] f=%d u=%d n=%d %s cur=%d new=%d type=%d by=%s:%d", gs->frameNum, owner->id, weaponNum + 1, what, cur, newTarget,
+	    (int)currentTarget.type, why, line);
+}
+
+void CWeapon::SetAttackTarget(const SWeaponTarget& newTarget, const char* why, int line)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (newTarget == currentTarget)
 		return;
 
-	DropCurrentTarget();
+	ProbeTarget("set", why, line, (newTarget.type == Target_Unit && newTarget.unit != nullptr) ? newTarget.unit->id : -1);
+	DropCurrentTarget("SetAttackTarget", __LINE__);
 	currentTarget = newTarget;
 
 	if (newTarget.type == Target_Unit)
@@ -661,9 +675,10 @@ void CWeapon::SetAttackTarget(const SWeaponTarget& newTarget)
 }
 
 
-void CWeapon::DropCurrentTarget()
+void CWeapon::DropCurrentTarget(const char* why, int line)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (currentTarget.type != Target_None) ProbeTarget("drop", why, line, -1);
 	if (HaveUnitTarget())
 		DeleteDeathDependence(currentTarget.unit, DEPENDENCE_TARGETUNIT);
 
