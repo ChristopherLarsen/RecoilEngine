@@ -222,8 +222,8 @@ private:
 	static void ToScreen(const CameraFacts& c, LuaNumber x, LuaNumber y, LuaNumber z, LuaNumber out[2]) {
 		const float4 p = c.viewProj * float4(x, y, z, 1.0f);
 		const float3 clip = float3(p) / p.w;
-		out[0] = c.viewW * (clip.x + 1.0f) * 0.5f;
-		out[1] = c.viewH * (clip.y + 1.0f) * 0.5f;
+		out[0] = c.viewW * (clip.x + 1.0f) * 0.5f;   // DESIGN: CCamera::CalcViewPortCoordinates
+		out[1] = c.viewH * (clip.y + 1.0f) * 0.5f;   // DESIGN: CCamera::CalcViewPortCoordinates
 	}
 
 	// the number of marks drawn (0 when the system is off: the widget draws them)
@@ -481,7 +481,7 @@ private:
 	static bool Rgb3(lua_State* L, std::array<float, 3>& out) {
 		if (!lua_istable(L, -1)) return false;
 		const int t = lua_gettop(L);
-		for (int i = 0; i < 3; ++i) out[i] = At(L, t, i + 1, 0.0f);
+		for (int i = 0; i < 3; ++i) out[i] = At(L, t, i + 1, 0.0f);   // DESIGN: the Lua table layout (indices)
 		return true;
 	}
 	// true when taken (the widget then leaves the marks to the engine while it is on)
@@ -519,7 +519,7 @@ private:
 		}
 		lua_pop(L, 1);
 		lua_getfield(L, 1, "clamp_px");
-		if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.clampLo = At(L, t, 1, v.clampLo); v.clampHi = At(L, t, 2, v.clampHi); }
+		if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.clampLo = At(L, t, 1, v.clampLo); v.clampHi = At(L, t, 2, v.clampHi); }   // DESIGN: the Lua table layout (indices)
 		lua_pop(L, 1);
 		v.chevronWidth = Num(L, 1, "chevron_width", v.chevronWidth);
 		v.fog = Num(L, 1, "fog", v.fog);
@@ -540,11 +540,11 @@ private:
 			if (lua_istable(L, -1)) {
 				const int t = lua_gettop(L);
 				Mark m;
-				m.x = At(L, t, 1, 0.0f); m.y = At(L, t, 2, 0.0f); m.z = At(L, t, 3, 0.0f);
+				m.x = At(L, t, 1, 0.0f); m.y = At(L, t, 2, 0.0f); m.z = At(L, t, 3, 0.0f);   // DESIGN: the Lua table layout (indices)
 				lua_rawgeti(L, t, 4);
 				m.kind = lua_isstring(L, -1) ? OG::AckKindOf(lua_tostring(L, -1)) : OG::AckKind::None;
 				lua_pop(L, 1);
-				m.alpha = At(L, t, 5, 0.0f); m.scale = At(L, t, 6, 1.0f); m.dx = At(L, t, 7, 0.0f); m.dz = At(L, t, 8, 0.0f);
+				m.alpha = At(L, t, 5, 0.0f); m.scale = At(L, t, 6, 1.0f); m.dx = At(L, t, 7, 0.0f); m.dz = At(L, t, 8, 0.0f);   // DESIGN: the Lua table layout (indices)
 				lua_rawgeti(L, t, 9); m.hasDir = lua_toboolean(L, -1); lua_pop(L, 1);
 				lua_rawgeti(L, t, 10); m.inFog = lua_toboolean(L, -1); lua_pop(L, 1);
 				if (m.kind != OG::AckKind::None) list.push_back(m);
