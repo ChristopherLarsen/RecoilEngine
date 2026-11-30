@@ -44,6 +44,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,7 @@ std::string CustomParam(const UnitDef& ud, const char* key) {
 	const auto it = ud.customParams.find(key);
 	return it == ud.customParams.end() ? std::string() : it->second;
 }
+bool HasParam(const UnitDef& ud, const char* key) { return ud.customParams.find(key) != ud.customParams.end(); }
 
 class MatchOptions : public Rule {
 public:
@@ -96,9 +98,8 @@ public:
 			MO::DefFacts d;
 			d.id = ud.id;
 			d.name = ud.name;
-			d.tierText = CustomParam(ud, "tier");
-			if (d.tierText.empty()) d.tierText = CustomParam(ud, "eco_tier");
-			if (d.tierText.empty()) d.tierText = "1";
+			// cp.tier or cp.eco_tier or "1": an empty string is a value in Lua
+			d.tierText = HasParam(ud, "tier") ? CustomParam(ud, "tier") : HasParam(ud, "eco_tier") ? CustomParam(ud, "eco_tier") : "1";
 			d.commandUnit = CustomParam(ud, "command_unit") == "1";
 			d.ecoCode = CustomParam(ud, "eco_code");
 			d.ecoMode = CustomParam(ud, "eco_mode");
@@ -208,6 +209,7 @@ private:
 			if (v.IsNil() || !(MO::InDomain(*opt, v) || r->resolved.lenient)) why = "outside the domain";
 			else if (r->started && !opt->runtime) why = "frozen";
 		}
+		if (why == nullptr && r->InCheck()) why = "check";   // check mode: the Lua's config decides, the rule's stays
 		if (why != nullptr) {
 			lua_pushboolean(L, false);
 			lua_pushstring(L, why);
@@ -217,7 +219,7 @@ private:
 		lua_pushboolean(L, true);
 		return 1;
 	}
-	static int LStarted(lua_State* L) { MatchOptions* r = Self(L); if (r != nullptr) r->started = true; return 0; }
+	static int LStarted(lua_State* L) { MatchOptions* r = Self(L); if (r != nullptr && !r->InCheck()) r->started = true; return 0; }
 
 	// mch_options O.CheckClient (R6): a table id -> value
 	static int LCheckClient(lua_State* L) {
@@ -265,8 +267,8 @@ private:
 		MatchOptions* r = Self(L);
 		if (r == nullptr) return 0;
 		const bool both = lua_isnumber(L, 1) && lua_isnumber(L, 2);
-		const int a = both ? lua_toint(L, 1) : -1;
-		const int t = both ? lua_toint(L, 2) : -1;
+		const int a = lua_isnumber(L, 1) ? lua_toint(L, 1) : -1;   // keyed per id as the Lua's answer (attacker or -1, team or -1)
+		const int t = lua_isnumber(L, 2) ? lua_toint(L, 2) : -1;
 		const bool allied = both && teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(t) && teamHandler.AlliedTeams(a, t);
 		const bool v = MO::Truce(r->setup, both, allied, gs->frameNum);
 		Native(r, "truce", a, t, 0, v);
@@ -277,6 +279,10 @@ private:
 	static int LRestricted(lua_State* L) {
 		MatchOptions* r = Self(L);
 		if (r == nullptr) return 0;
+		if (r->InCheck()) {
+			Check::Native(NAME, "restrict", 0, 0, 0, r->setup.restrict ? 1.0f : 0.0f);
+			for (const int32_t id : r->setup.restricted) Check::Native(NAME, "restricted", id, 0, 0, 1.0f);
+		}
 		lua_createtable(L, 0, static_cast<int>(r->setup.restricted.size()));
 		for (const int32_t id : r->setup.restricted) {
 			lua_pushnumber(L, id);
@@ -287,15 +293,29 @@ private:
 	}
 	static int LStartExtra(lua_State* L) {
 		MatchOptions* r = Self(L);
-		if (r == nullptr || !r->setup.hasStartExtra) return 0;
+		if (r == nullptr) return 0;
+		if (r->InCheck()) {
+			Check::Native(NAME, "start_mass", 0, 0, 0, r->setup.hasStartExtra ? r->setup.startExtra.first : -1.0f);
+			Check::Native(NAME, "start_energy", 0, 0, 0, r->setup.hasStartExtra ? r->setup.startExtra.second : -1.0f);
+		}
+		if (!r->setup.hasStartExtra) return 0;
 		lua_pushnumber(L, r->setup.startExtra.first);
 		lua_pushnumber(L, r->setup.startExtra.second);
 		return 2;
 	}
-	static int LTruceUntil(lua_State* L) { MatchOptions* r = Self(L); if (r == nullptr) return 0; lua_pushnumber(L, r->setup.truceUntil); return 1; }
+	static int LTruceUntil(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		if (r->InCheck()) Check::Native(NAME, "truce_until", 0, 0, 0, r->setup.truceUntil);
+		lua_pushnumber(L, r->setup.truceUntil);
+		return 1;
+	}
 	static int LPropsKeep(lua_State* L) {
-		if (Self(L) == nullptr) return 0;
-		lua_pushnumber(L, MO::PropsKeep(luaL_checkstring(L, 1)));
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const N keep = MO::PropsKeep(luaL_checkstring(L, 1));
+		if (r->InCheck()) Check::Native(NAME, "props_keep", 0, 0, 0, keep);
+		lua_pushnumber(L, keep);
 		return 1;
 	}
 	static int LPropRemoved(lua_State* L) {
@@ -304,7 +324,7 @@ private:
 		const N x = luaL_checknumber(L, 1);
 		const N z = luaL_checknumber(L, 2);
 		const bool v = MO::PropRemoved(x, z, luaL_checknumber(L, 3));
-		Native(r, "props", static_cast<int>(x), static_cast<int>(z), 0, v);
+		Native(r, "props", static_cast<int>(std::floor(x)), static_cast<int>(std::floor(z)), 0, v);
 		lua_pushboolean(L, v);
 		return 1;
 	}
