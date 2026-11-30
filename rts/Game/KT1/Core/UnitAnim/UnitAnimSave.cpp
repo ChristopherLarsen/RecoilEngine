@@ -143,6 +143,24 @@ bool Get(Reader& r, UnitState& u) {
 	return u.idleTicks >= 0 && u.wakeTick >= 0 && u.wakes >= 0 && u.bubbles >= 0;
 }
 
+constexpr size_t MIN_RAM_BYTES = 4 + 4 * N_RAM_PIECE + 4 * 11 + 1;   // DESIGN: an I32 id, the pieces, the thread's numbers and flag
+
+void Put(Writer& w, const RamSaved& m) {
+	for (const int32_t p : m.pieces) w.I32(p);
+	const RamState& s = m.s;
+	w.I32(s.at); w.I32(s.k); w.I32(s.wakeAt); w.F32(s.prev);
+	w.I32(s.phase); w.F32(s.h); w.I32(s.cycles);
+	w.I32(s.tLift); w.I32(s.tImpact); w.I32(s.tHotOn); w.I32(s.tHotOff); w.Bool(s.hot);
+}
+bool Get(Reader& r, RamSaved& m) {
+	for (int32_t& p : m.pieces) { p = r.I32(); if (p < -1) return false; }
+	RamState& s = m.s;
+	s.at = r.I32(); s.k = r.I32(); s.wakeAt = r.I32(); s.prev = r.F32();
+	s.phase = r.I32(); s.h = r.F32(); s.cycles = r.I32();
+	s.tLift = r.I32(); s.tImpact = r.I32(); s.tHotOn = r.I32(); s.tHotOff = r.I32(); s.hot = r.Bool();
+	return r.Ok() && s.at >= 0 && s.at < N_RAM_AT && s.phase >= 0 && s.phase < N_RAM_PHASE && s.k >= 1 && s.cycles >= 0;
+}
+
 } // namespace
 
 void Save(const Saved& s, Writer& w) {
@@ -157,9 +175,15 @@ void Save(const Saved& s, Writer& w) {
 		w.I32(s.ids[i]);
 		Put(w, s.units[i]);
 	}
+	assert(s.rams.size() == s.ramIds.size());
+	PutCount(w, s.ramIds.size());
+	for (size_t i = 0; i < s.ramIds.size(); ++i) {
+		w.I32(s.ramIds[i]);
+		Put(w, s.rams[i]);
+	}
 }
 
-bool Load(Saved& s, Reader& r, int32_t idLimit) {
+bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 	s = Saved();
 	Saved got;
 	got.luaDriven = r.Bool();
@@ -177,6 +201,17 @@ bool Load(Saved& s, Reader& r, int32_t idLimit) {
 		if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.ids[i - 1])) return false;   // ascending, each once
 		got.ids[i] = id;
 		if (!Get(r, got.units[i])) return false;
+	}
+	if (version >= 2) {   // DESIGN: the save version that added the ram looks
+		if (!GetCount(r, n, MOST, MIN_RAM_BYTES)) return false;
+		got.ramIds.assign(n, 0);
+		got.rams.assign(n, RamSaved());
+		for (size_t i = 0; i < n; ++i) {
+			const int32_t id = r.I32();
+			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.ramIds[i - 1])) return false;   // ascending, each once
+			got.ramIds[i] = id;
+			if (!Get(r, got.rams[i])) return false;
+		}
 	}
 	if (!r.Ok()) return false;
 	s = std::move(got);
