@@ -6,14 +6,17 @@
 // its bit pattern, so the same state gives the same bytes on every machine (byte-stable).
 //
 // A rule that declares Persist::Saved writes its chunk with a Writer and reads it back with a Reader. On load the host
-// refuses a running Saved rule whose chunk is missing or has another version, and a chunk that is cut short.
+// refuses a running Saved rule whose chunk is missing or has another version. The block reader also refuses duplicate
+// names and truncated chunks before any rule loads.
 
 #ifndef KT1_CORE_REGISTRY_SAVECHUNKS_H
 #define KT1_CORE_REGISTRY_SAVECHUNKS_H
 
 #include <cstdint>
 #include <cstring>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace KT1::Core::Registry {
@@ -92,15 +95,22 @@ inline bool ReadBlock(const std::string& block, std::vector<Chunk>& out, std::st
 	const uint32_t v = r.U32();
 	if (v != BLOCK_VERSION) { why = "KT1 block version " + std::to_string(v) + ", this engine reads " + std::to_string(BLOCK_VERSION); return false; }
 	const uint32_t n = r.U32();
-	out.clear();
+	std::vector<Chunk> chunks;
+	std::set<std::string> names;
 	for (uint32_t i = 0; i < n && r.Ok(); ++i) {
 		Chunk c;
 		c.name = r.Str();
 		c.version = r.U32();
 		c.bytes = r.Str();
-		out.push_back(std::move(c));
+		if (!r.Ok()) break;
+		if (!names.insert(c.name).second) {
+			why = "duplicate KT1 chunk " + c.name;
+			return false;
+		}
+		chunks.push_back(std::move(c));
 	}
 	if (!r.Ok() || !r.AtEnd()) { why = "the KT1 block is cut short or has bytes past its end"; return false; }
+	out = std::move(chunks);
 	return true;
 }
 

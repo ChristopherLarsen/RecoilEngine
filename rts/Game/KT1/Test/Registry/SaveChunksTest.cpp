@@ -70,3 +70,18 @@ KT1_CASE("REG-SAVE-REFUSE", "a wrong chunk version, a missing chunk, a cut block
 	r.U32();
 	KT1_CHECK(!r.Ok());
 }
+
+KT1_CASE("REG-SAVE-DUPLICATE", "duplicate rule and host chunk names are refused before replacing the parsed block") {
+	const std::vector<Chunk> initial = {{"Economy", 2, Sample()}};
+	std::vector<Chunk> out;
+	std::string why;
+	KT1_CHECK(ReadBlock(WriteBlock(initial), out, why));
+
+	for (const char* name : {"Placement", "@SimHost"}) {
+		const std::vector<Chunk> duplicates = {{name, 1, Sample()}, {"Orders", 1, {}}, {name, 2, {}}};
+		KT1_CHECK(!ReadBlock(WriteBlock(duplicates), out, why));
+		KT1_CHECK(why == std::string("duplicate KT1 chunk ") + name);
+		KT1_CHECK(out.size() == 1 && out.front().name == initial.front().name &&
+			out.front().version == initial.front().version && out.front().bytes == initial.front().bytes);
+	}
+}
