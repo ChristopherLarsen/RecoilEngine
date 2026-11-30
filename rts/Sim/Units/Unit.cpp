@@ -5,6 +5,7 @@
 #include "UnitDef.h"
 #include "Unit.h"
 #include "Game/SupComSelect.h" // supcom
+#include "Sim/Units/SupComUnitState.h" // supcom
 #include "UnitHandler.h"
 #include "UnitDefHandler.h"
 #include "UnitLoader.h"
@@ -85,7 +86,7 @@ GlobalUnitParams globalUnitParams;
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
-CUnit::CUnit(): CSolidObject()
+CUnit::CUnit(): CSolidObject(), supcomState(std::make_unique<SupComUnitState>())
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(unitMemPool.alloced(this));

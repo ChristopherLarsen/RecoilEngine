@@ -140,17 +140,14 @@ namespace ThreadPool {
 }
 
 
-#include "System/Threading/SupComThreading.h"
-
 struct MultithreadedSection {
 	MultithreadedSection(): wasInSection(ThreadPool::IsInMultiThreadedSection() != 0) {
 		ThreadPool::SetInMultiThreadedSection(true);
 	}
 
 	// supcom hook (SupComThreading.h, PathCacheMainThreadOnly): restore the previous state instead of clearing it
-	~MultithreadedSection() {
-		ThreadPool::SetInMultiThreadedSection(wasInSection && SupComThreading::PathCacheMainThreadOnlyCached());
-	}
+	// out of line in ThreadPool.cpp, so that SupComThreading.h stays out of this header (HEADER-FANOUT.md P3)
+	~MultithreadedSection();
 
 	const bool wasInSection;
 };

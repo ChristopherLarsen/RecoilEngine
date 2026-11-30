@@ -17,6 +17,7 @@
 #include "System/Platform/CpuTopology.h"
 #include "System/Platform/Threading.h"
 #include "System/Threading/SpringThreading.h"
+#include "System/Threading/SupComThreading.h"
 
 #ifdef   likely
 #undef   likely
@@ -735,6 +736,10 @@ void ClearExtJobs() {
 	GetExtFutures();
 }
 
+}
+
+MultithreadedSection::~MultithreadedSection() {
+	ThreadPool::SetInMultiThreadedSection(wasInSection && SupComThreading::PathCacheMainThreadOnlyCached());
 }
 
 #endif

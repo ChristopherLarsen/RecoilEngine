@@ -4,6 +4,7 @@
 // GetUnitVelocity's fourth value) crosses the threshold emits kind 1 (started) or kind 2 (stopped), a = its speed.
 // Mod option unitpass_move = "1". Threshold: Spring.SupComUnitPassSetMoveSpeed(elmosPerFrame), default 0.3 (sound tuning).
 
+#include "Sim/Units/SupComUnitState.h"
 #include "SupComUnitPass.h"
 
 #include "Lua/LuaHandle.h"
@@ -18,9 +19,9 @@ namespace {
 
 	void Step(CUnit* u, const SupComUnitPass::Facts&) {
 		const bool moving = u->speed.w > moveSpeed;
-		if (moving == u->supcomPassMoving)
+		if (moving == u->supcomState->supcomPassMoving)
 			return;
-		u->supcomPassMoving = moving;
+		u->supcomState->supcomPassMoving = moving;
 		SupComUnitPass::Emit(u->id, moving ? 1 : 2, u->speed.w, 0.0f);
 	}
 
