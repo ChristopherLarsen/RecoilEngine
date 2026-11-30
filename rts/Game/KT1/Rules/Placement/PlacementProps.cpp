@@ -12,6 +12,7 @@
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -60,9 +61,9 @@ bool PlacementRule::PropCommand(lua_State* L, int first) {
 		const bool clearing = b != nullptr && SiteClearing(*b, *f);
 		const P::PropOrder o = P::PropReclaim(fixed, fd.cost.metal, fd.cost.energy, clearing, paysFeatureEnergy);
 		allow = o == P::PropOrder::ALLOW;
-		if (Check::MayWrite()) {
+		if (!allow && Check::MayWrite()) {
 			if (o == P::PropOrder::FIXED) ++propFixed;
-			else if (o == P::PropOrder::ENERGY_ONLY) ++propEnergyOnly;
+			else ++propEnergyOnly;
 		}
 	}
 	if (Check::InCheck(NAME)) Check::Native(NAME, "PropCommand", unit, feature, 0, allow ? 1.0f : 0.0f);
@@ -99,13 +100,15 @@ int PlacementRule::LSnap(lua_State* L) {
 	return 2;   // KT1 lint: allow number-label x and z
 }
 
-// Check(team, unitDefID, x, y, z, facing, builderID, known) -> nil (allowed) or the reason text; y is not read (as the Lua)
+// Check(team, unitDefID, x, y, z, facing, builderID, known) -> nil (allowed) or the reason text; y is not read (as the Lua);
+// a def that is not a structure's, an unknown one included, is nil (the Lua's isStructure test)
 int PlacementRule::LCheck(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
 	const int def = luaL_checkint(L, LA_2);
-	if (r->Def(def) == nullptr) return luaL_error(L, "Spring.KT1.Placement.Check: unknown unit def %d", def);
+	if (!r->IsStructure(def)) return 0;
 	const int team = lua_isnumber(L, 1) ? lua_toint(L, 1) : -1;
+	if (team >= 0 && !teamHandler.IsValidTeam(team)) return luaL_error(L, "Spring.KT1.Placement.Check: unknown team %d", team);
 	const CUnit* builder = lua_isnumber(L, LA_7) ? unitHandler.GetUnit(lua_toint(L, LA_7)) : nullptr;
 	const P::Reason why = r->Check(team, def, luaL_checkfloat(L, LA_3), luaL_checkfloat(L, LA_5), luaL_optint(L, LA_6, 0), builder,
 		lua_toboolean(L, LA_8) != 0);

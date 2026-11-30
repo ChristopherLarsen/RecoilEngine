@@ -32,7 +32,7 @@ namespace P = Core::Placement;
 constexpr const char* NAME = "Placement";
 constexpr const char* PASS = "Structure place (KT1)";   // DESIGN: sorts with game_placement's "Structure placement" at its layer
 constexpr double LAYER = -15;                            // KT1 lint: allow double a Lua gadget layer is a Lua number (game_placement.lua's)
-constexpr const char* PROPS_PASS = "Map props (KT1)";    // DESIGN: sorts with map_props' "Map props" at its layer (S28 step 7)
+constexpr const char* PROPS_PASS = "Map prop (KT1)";     // DESIGN: sorts just before map_props' "Map props" at its layer (S28 step 7)
 constexpr double PROPS_LAYER = 5;                        // KT1 lint: allow double a Lua gadget layer is a Lua number (map_props.lua's)
 constexpr float MARGIN = 64;                             // DESIGN: game_placement's search margin around a rectangle (elmos)
 constexpr float SAME = 1;                                // DESIGN: elmos within which a frame is "at the site" (the Lua's 1)
@@ -203,6 +203,7 @@ private:
 	std::map<int, std::string> waiting;                 // builder -> site key, to log a wait once
 	std::vector<ListRecord> records;                        // not yet drained into GG.Placement
 	bool paysFeatureEnergy = false;                     // GG.Eco.paysFeatureEnergy, handed by game_placement (map_props R2)
+	bool propsHanded = false;                           // a game with step 7 handed it: the props pass answers (else map_props does)
 	int propFixed = 0, propEnergyOnly = 0;              // GG.MapProps.refusals: fixed, energy_only
 };
 

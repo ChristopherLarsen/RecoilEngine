@@ -11,7 +11,8 @@
 // Switch:     mod option kt1_placement = 0 / 1 / check; unset: the family's kt1_fam_econ; neither: on (default since 2026-11-30)
 // Config:     data/kt1/placement.json (Core/Placement/PlacementConfig.h has the keys, defaults and labels)
 // Place:      one H07 pass at the gadget's own layer (-15) with the gadget's call-ins (LuaPasses), and one at map_props'
-//             layer (5) with its two (step 7): the native rule answers
+//             layer (5) with its two (step 7; it answers only once game_placement has handed PaysFeatureEnergy, so a game
+//             whose map_props still answers is left alone): the native rule answers
 //             where the Lua answered, between the same gadgets (lua-port port.md step 1). On: the pass answers and the
 //             gadget's handlers return at once; check: the pass computes and reports, answers nothing, the gadget decides
 // Defs:       per UnitDef at Start: Core::Placement::MakeKind from DefFacts, the placement half (place_x, place_z), the
@@ -177,7 +178,7 @@ void PlacementRule::Start() {
 	watchEvery = std::max(1, static_cast<int>(std::floor(config.watch_s * GAME_SPEED + ROUND)));
 	ordered.clear(); watched.clear(); clearNext.clear(); passing.clear(); letThrough.clear(); createdBy.clear(); records.clear();
 	waiting.clear(); passStart.reset(); points.clear(); havePoints = false; lastOccupant = -1;
-	paysFeatureEnergy = false; propFixed = 0; propEnergyOnly = 0;
+	paysFeatureEnergy = false; propsHanded = false; propFixed = 0; propEnergyOnly = 0;
 	LOG("[KT1] %s: %d structure kind(s), watch every %d step(s)", NAME, structures, watchEvery);
 }
 
@@ -195,7 +196,8 @@ void PlacementRule::RunPass(const std::string&, int frame) {
 int PlacementRule::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const bool check = Check::InCheck(NAME);
 	const Check::Running running(NAME, check);
-	if (name == PROPS_PASS) {   // map_props' place (step 7)
+	if (name == PROPS_PASS) {   // map_props' place (step 7); a game older than step 7 hands nothing: its map_props decides
+		if (!propsHanded) return 0;
 		if (callin == "AllowCommand") return Answer(L, check, PropCommand(L, first));
 		if (callin == "AllowFeatureBuildStep") return Answer(L, check, PropStep(L, first));
 		return 0;
