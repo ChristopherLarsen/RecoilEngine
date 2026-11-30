@@ -27,7 +27,7 @@ namespace KT1 {
 namespace {
 
 constexpr const char* NAME = "Vision";
-constexpr float GAME_SPEED = 30.0f;   // GAME_SPEED, steps a second (the Lua's Game.gameSpeed)
+constexpr float GAME_SPEED = 30.0f;   // GAME_SPEED, steps a second (the Lua's Game.gameSpeed)   // KT1 lint: allow frame-literal draw side, the Lua's Game.gameSpeed
 
 namespace JR = Core::Vision;
 

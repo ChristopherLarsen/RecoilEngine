@@ -30,7 +30,7 @@
 // Determinism: sorted maps throughout; the props test in lua_Number (float) as the Lua.
 
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
-#include "Game/KT1/Core/MatchOptions/MatchOptionsData.h"
+#include "Game/KT1/Data/MatchOptionsData.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"

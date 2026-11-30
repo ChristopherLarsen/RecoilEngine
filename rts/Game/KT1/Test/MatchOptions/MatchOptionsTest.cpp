@@ -7,7 +7,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
-#include "Game/KT1/Core/MatchOptions/MatchOptionsData.h"
+#include "Game/KT1/Data/MatchOptionsData.h"
 
 #include <string>
 

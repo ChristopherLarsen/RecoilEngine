@@ -73,7 +73,7 @@ namespace Radar {
 	constexpr float SWEEP_DPS = 60;             // PARITY: pm/radar.lua SWEEP_DPS, 6 s a turn
 	constexpr float FWD_DPS = 90;               // PARITY: pm/radar.lua FWD_DPS
 	constexpr float PETAL_S = 0.7f;             // PARITY: pm/radar.lua PETAL_S, seconds a petal
-	constexpr int PETAL_FR = 30;                // PARITY: pm/radar.lua PETAL_FR, steps a second
+	constexpr int PETAL_FR = 30;                // PARITY: pm/radar.lua PETAL_FR, steps a second   // KT1 lint: allow frame-literal the Lua's own petal steps a second, PARITY
 	constexpr int MS_PER_S = 1000;              // DESIGN: milliseconds per second
 	constexpr int LOOK_MS = 100;                // PARITY: pm/radar.lua, the loop's Sleep
 	constexpr float PI = 3.14159265358979323846f;   // DESIGN: math constant (Lua math.pi, as a float)
@@ -122,6 +122,7 @@ namespace Radar {
 	}
 
 	// the thread from where it waits to its next wait, at frame f; active: pm/radar.lua Active() now
+	// KT1 lint: allow function-size one switch over the Lua's resume cases, kept in its order
 	inline void Resume(RadarState& s, int f, bool active, int frameMs, std::vector<RadarCall>& out) {
 		const int n = PetalSteps();
 		for (;;) {

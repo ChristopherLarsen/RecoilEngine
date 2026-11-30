@@ -63,7 +63,7 @@ inline std::string Text(const Value& v) {
 			char buf[64];
 			const int x = static_cast<int>(v.n);
 			if (static_cast<DetMath::LuaNumber>(x) == v.n) std::snprintf(buf, sizeof(buf), "%i", x);
-			else std::snprintf(buf, sizeof(buf), "%.7g", static_cast<double>(v.n));
+			else std::snprintf(buf, sizeof(buf), "%.7g", static_cast<double>(v.n));   // KT1 lint: allow double (printf of an option value)
 			return buf;
 		}
 		case Value::Kind::String: return v.s;
@@ -78,10 +78,10 @@ inline bool IsLuaSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c 
 inline bool LuaToNumber(const std::string& s, DetMath::LuaNumber& out) {
 	const char* b = s.c_str();
 	char* end = nullptr;
-	double v = std::strtod(b, &end);
+	double v = std::strtod(b, &end);   // KT1 lint: allow double (strtod text parse of a mod option, unsynced input)
 	if (end == b) return false;
 	if (*end == 'x' || *end == 'X') {   // "0x10": Lua reads it as hexadecimal
-		v = static_cast<double>(std::strtoul(b, &end, 16));
+		v = static_cast<double>(std::strtoul(b, &end, 16));   // KT1 lint: allow double (strtoul text parse of a mod option, unsynced input)
 	}
 	while (*end != '\0' && IsLuaSpace(*end)) ++end;
 	if (*end != '\0') return false;

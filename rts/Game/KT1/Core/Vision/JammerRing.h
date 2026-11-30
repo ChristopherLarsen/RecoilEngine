@@ -41,8 +41,8 @@ inline float RingAlpha(bool on, const JammerRingLook& look) { return on ? look.o
 // steps a second. The Lua's ((frame + offset) / gameSpeed / period) % 1.
 inline float RipplePhase(int step, float stepFraction, float gameSpeed, const JammerRingLook& look) {
 	if (gameSpeed <= 0.0f || look.ripplePeriod <= 0.0f) return 0.0f;
-	const double t = (static_cast<double>(step) + stepFraction) / gameSpeed / look.ripplePeriod;
-	const double p = t - std::floor(t);
+	const double t = (static_cast<double>(step) + stepFraction) / gameSpeed / look.ripplePeriod;   // KT1 lint: allow double (draw-only ripple phase)
+	const double p = t - std::floor(t);   // KT1 lint: allow double (draw-only ripple phase)
 	return static_cast<float>(p);
 }
 
