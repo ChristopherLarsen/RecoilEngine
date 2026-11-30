@@ -190,6 +190,7 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 		CoreFx::ShotSample s;
 		s.pos = ToVec(p->pos);
 		s.vel = ToVec(p->speed);
+		s.preFramePos = ToVec(p->preFrameTra.t);
 		if (p->weapon) {
 			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 			s.weaponDef = (wd != nullptr) ? wd->id : -1;

@@ -23,7 +23,7 @@
 namespace KT1::FxDraw {
 namespace {
 
-constexpr int VEC4_BYTES = 4 * sizeof(float);   // DESIGN: an instance is a row of four-float vectors
+constexpr int VEC4_BYTES = 4 * sizeof(float);   // DESIGN: instance attributes use up to four floats
 
 // a ribbon look's own strip and its repeat, for a config that gives none (R.Ribbons of the Lua)
 constexpr const char* RIBBON_TEXTURE[] = {"bitmaps/sp_fx/sp_ribbon_hot.tga", "bitmaps/sp_fx/sp_ribbon_smoke.tga"};
@@ -50,6 +50,14 @@ void SetupVertexArray(FxGl& gl, const float (&corners)[FX_QUAD_VERTICES * 2]) {
 		glVertexAttribDivisor(1 + i, 1);
 		glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(gl.stride),   // DESIGN: four floats a vector
 			reinterpret_cast<const void*>(static_cast<size_t>(i) * VEC4_BYTES));
+	}
+	const int trailing = static_cast<int>(gl.stride % VEC4_BYTES / sizeof(float));
+	if (trailing != 0) {
+		const GLuint location = 1 + vectors;
+		glEnableVertexAttribArray(location);
+		glVertexAttribDivisor(location, 1);
+		glVertexAttribPointer(location, trailing, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(gl.stride),
+			reinterpret_cast<const void*>(static_cast<size_t>(vectors) * VEC4_BYTES));
 	}
 	gl.vao.Unbind();
 	gl.instances.Unbind();

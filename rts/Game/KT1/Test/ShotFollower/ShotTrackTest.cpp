@@ -129,10 +129,15 @@ struct Rig {
 		return samples.back();
 	}
 	// one step with the first `n` samples (ids 1..n), which then move on
-	void Step(int n = -1) {
+	void Step(int n = -1, bool keepPreFramePos = false) {
 		if (n < 0) n = static_cast<int>(samples.size());
 		shots.clear();
-		for (int i = 0; i < n; ++i) shots.push_back({i + 1, &samples[i]});
+		for (int i = 0; i < n; ++i) {
+			ShotSample& shot = samples[i];
+			if (!keepPreFramePos)
+				shot.preFramePos = {shot.pos.x - shot.vel.x, shot.pos.y - shot.vel.y, shot.pos.z - shot.vel.z};
+			shots.push_back({i + 1, &shot});
+		}
 		FollowStep(state, In(), shots, weaponPointers, world);
 		for (int i = 0; i < n; ++i) samples[i].pos.x += samples[i].vel.x;
 		++step;
@@ -175,8 +180,17 @@ KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past the
 	KT1_CHECK_EQ(pool.next, 2);
 	KT1_CHECK(pool.slots[0].p0t[0] == 3.0f && pool.slots[1].p0t[0] == 4.0f && pool.slots[2].p0t[0] == 2.0f);
 	KT1_CHECK(Near(pool.lastEnd, 2.5f) && pool.dirtyLo == 0 && pool.dirtyHi == 3);
+	SetRibbonContinued(pool, 1, true);    // this write was overwritten, its successor retains its cap
+	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
+	SetRibbonContinued(pool, 4, true);
+	KT1_CHECK_EQ(pool.slots[0].continued, 1.0f);
 	ClearRibbons(pool);
 	KT1_CHECK(pool.used == 0 && pool.next == 0 && pool.lastEnd == 0.0f);
+	const RibbonWrite afterClear = AddSegment(pool, {{0, 0, 0}, 2.0f}, {{1, 0, 0}, 3.0f}, {}, 0.0f);
+	SetRibbonContinued(pool, 4, true);
+	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
+	SetRibbonContinued(pool, afterClear, true);
+	KT1_CHECK_EQ(pool.slots[0].continued, 1.0f);
 	InstanceList<BodyInstance> bodies;
 	InitBodies(bodies, 1);
 	KT1_CHECK(AddBody(bodies, {}));
@@ -240,16 +254,23 @@ KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, p
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 }
 
-KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "repeated draws replace all head strips at the interpolated endpoint without emitting history") {
+KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history, transfers the taper, and leaves step emission alone") {
 	Rig rig(testCase.StepsPerSecond());
 	for (RibbonPart* part : {&rig.config.recipes[0].dash, &rig.config.recipes[0].thread}) {
 		part->on = true;
 		part->look = "hot";
 		part->life = 0.2f;
 	}
+	rig.config.recipes[0].ribbon.waver_amp = 0.2f;
+	rig.config.recipes[0].ribbon.waver_hz = 1.0f;
 	const Vec3 velocity{8.0f, 2.0f, -4.0f};
-	rig.Shot(0).vel = velocity;
-	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	const Vec3 displacement{4.0f, -1.0f, 2.0f};    // a bounce: end velocity is not motion over the sampled interval
+	ShotSample& shot = rig.Shot(0);
+	shot.vel = velocity;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) {
+		shot.preFramePos = {shot.pos.x - displacement.x, shot.pos.y - displacement.y, shot.pos.z - displacement.z};
+		rig.Step(1, true);
+	}
 	const NamedRibbons* smoke = rig.Ribbons("smoke");
 	const NamedRibbons* hot = rig.Ribbons("hot");
 	KT1_CHECK(smoke->head.used == 0 && hot->head.used == 0);
@@ -260,21 +281,29 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "repeated draws replace all head strips at th
 	const ShotTracks& tracks = rig.state.tracks;
 	const auto slot = tracks.shots.SlotOf(1);
 	const Vec3 start = tracks.prevPos[slot], sampled = tracks.pos[slot];
+	KT1_CHECK(start.x == shot.preFramePos.x && start.y == shot.preFramePos.y && start.z == shot.preFramePos.z);
+	KT1_CHECK(sampled.x == start.x + displacement.x - velocity.x);  // keep the existing step input to effects
 	const float laidAt = tracks.prevTime[slot], laidLength = tracks.u[slot];
 	const float firstCoreEnd = smoke->core.slots[0].p1t[0];
 	const long long allocations = AllocationCount();
-	for (const float offset : {0.0f, 0.25f, 0.75f, 0.25f, 1.0f}) {
+	for (const float offset : {0.0f, 0.25f, 0.75f, 0.25f, 1.0f, 0.0f}) {
 		rig.Heads(offset);
 		KT1_CHECK(smoke->head.used == 1 && smoke->head.next == 1);
 		KT1_CHECK(hot->head.used == 2 && hot->head.next == 2);
-		for (const auto* pool : {&smoke->head, &hot->head}) {
-			for (int i = 0; i < pool->used; ++i) {
-				const auto& head = pool->slots[i];
-				KT1_CHECK(head.p0t[0] == start.x && head.p0t[1] == start.y && head.p0t[2] == start.z && head.p0t[3] == laidAt);
-				KT1_CHECK(head.p1t[0] == sampled.x + velocity.x * offset
-					&& head.p1t[1] == sampled.y + velocity.y * offset && head.p1t[2] == sampled.z + velocity.z * offset);
+		for (const NamedRibbons* pool : {smoke, hot}) {
+			const int first = pool->core.used - pool->head.used;
+			for (int i = 0; i < pool->head.used; ++i) {
+				const auto& head = pool->head.slots[i];
+				const auto& history = pool->core.slots[first + i];
+				KT1_CHECK(head.p0t[0] == history.p1t[0] && head.p0t[1] == history.p1t[1] && head.p0t[2] == history.p1t[2]
+					&& head.p0t[3] == history.p1t[3] && head.p0t[3] == laidAt);
+				KT1_CHECK(head.p1t[0] == start.x + displacement.x * offset
+					&& head.p1t[1] == start.y + displacement.y * offset && head.p1t[2] == start.z + displacement.z * offset);
 				KT1_CHECK(head.p1t[3] == rig.HeadTime(offset) && head.shape[3] == laidLength);
+				KT1_CHECK_EQ(history.continued, offset > 0.0f ? 1.0f : 0.0f);
+				KT1_CHECK_EQ(head.shape[0], history.shape[0]);  // changing waver cannot produce a width step at the join
 			}
+			KT1_CHECK_EQ(pool->core.slots[first - 1].continued, 0.0f);
 		}
 		KT1_CHECK(smoke->core.used == smokeSegments && hot->core.used == hotSegments);
 		KT1_CHECK(rig.state.stats.segments == segments && rig.state.puffs[0].added == puffs);
@@ -288,6 +317,22 @@ KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "repeated draws replace all head strips at th
 	rig.Heads(0.5f);   // an end can remove the track before the cached plan is rebuilt
 	KT1_CHECK(smoke->head.used == 0 && hot->head.used == 0);
 	KT1_CHECK_EQ(smoke->core.used, withClosingSegment);
+}
+
+KT1_RATE_CASE("SHOTT-HEAD-RING", "only the head that survives ring wrap takes over its own history cap") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.config.track.bodies_max = 1;   // one head per look
+	InitFollower(rig.state, rig.config, 1024);
+	rig.Shot(0);
+	rig.Shot(0).pos.z = 20.0f;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	const NamedRibbons* smoke = rig.Ribbons("smoke");
+	const int newest = smoke->core.used - 1;
+	rig.Heads(0.5f);
+	KT1_CHECK(smoke->head.used == 1 && smoke->head.slots[0].p0t[2] == 20.0f);
+	KT1_CHECK(smoke->core.slots[newest].continued == 1.0f && smoke->core.slots[newest - 1].continued == 0.0f);
+	rig.Heads();
+	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 0.0f);
 }
 
 KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts anew when it returns") {

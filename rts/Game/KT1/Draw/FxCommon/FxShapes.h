@@ -16,13 +16,14 @@ namespace KT1::FxDraw {
 
 // ---------------------------------------------------------------- GPU instances (16 floats unless said)
 
-struct RibbonSegment {          // shader locations 1 .. 4
+struct RibbonSegment {          // shader locations 1 .. 5
 	float p0t[4];               // first point, its time (s)
 	float p1t[4];               // second point, its time
 	float shape[4];             // width at birth, width at the end of life (elmos), life (s), u at p0 (elmos)
 	float color[4];
+	float continued = 0.0f;     // 1: a nonempty drawn head continues this segment and owns its front taper
 };
-static_assert(sizeof(RibbonSegment) == 64);
+static_assert(sizeof(RibbonSegment) == 68);
 
 struct BodyInstance {
 	float posLen[4];            // position, length (elmos)
@@ -72,11 +73,14 @@ struct RibbonPoolConfig {
 	}
 };
 
+using RibbonWrite = uint64_t;
+
 // a ring of segments that live in the shader from their two times
 struct RibbonPool {
 	RibbonPoolConfig config;
 	std::vector<RibbonSegment> slots;
 	int32_t next = 0, used = 0;
+	RibbonWrite writes = 0;                 // sequence of slot writes since init
 	int32_t dirtyLo = 0, dirtyHi = 0;       // [lo, hi) since the last upload
 	float lastEnd = 0.0f;
 };
@@ -91,7 +95,9 @@ struct RibbonPoint { Vec3 pos; float time = 0.0f; };
 struct RibbonStyle { float width0 = 0.0f, width1 = 0.0f, life = 0.0f; Rgba color; };
 
 void InitRibbons(RibbonPool& pool, const RibbonPoolConfig& config);
-void AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPoint& to, const RibbonStyle& style, float u0);
+// Returns a write id (0 if the pool is disabled). A write id stops addressing a segment once its ring slot is reused.
+RibbonWrite AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPoint& to, const RibbonStyle& style, float u0);
+void SetRibbonContinued(RibbonPool& pool, RibbonWrite write, bool continued);
 void ClearRibbons(RibbonPool& pool);
 void InitBodies(InstanceList<BodyInstance>& list, int32_t max);
 bool AddBody(InstanceList<BodyInstance>& list, const BodyInstance& body);                 // false: full

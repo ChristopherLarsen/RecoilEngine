@@ -8,6 +8,7 @@
 #ifndef KT1_SHOT_TRACK_H
 #define KT1_SHOT_TRACK_H
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -149,12 +150,17 @@ constexpr uint16_t CoreOut = 1u << 7;
 constexpr uint16_t Entered = 1u << 8;     // it has entered water
 }
 
+// Main, dash and thread write ids for history segments laid this step.
+using HistoryWrites = std::array<KT1::FxDraw::RibbonWrite, 3>;
+
 struct ShotTracks {                   // by projectile id
 	Core::DenseIndex shots;
 	Core::Column<int32_t> weaponDef, owner;
 	Core::Column<Core::Fx::RosterKey> recipe;
 	Core::Column<uint16_t> flags;
-	Core::Column<Vec3> pos, vel;            // this step
+	Core::Column<Vec3> pos, vel;            // step inputs to effects and selection
+	Core::Column<Vec3> drawFrom, drawTo;    // projectile endpoints from the last visible snapshot
+	Core::Column<HistoryWrites> history;
 	Core::Column<Vec3> prevPos;             // where the last ribbon point was laid
 	Core::Column<float> prevTime;
 	Core::Column<float> u;                  // ribbon length laid, elmos
@@ -169,7 +175,11 @@ struct ShotTracks {                   // by projectile id
 	Core::Column<float> wakeTime, wakeU;
 };
 
-struct NamedRibbons { std::string look; KT1::FxDraw::RibbonPool core, head; };
+struct NamedRibbons {
+	std::string look;
+	KT1::FxDraw::RibbonPool core, head;
+	std::vector<KT1::FxDraw::RibbonWrite> continuations;  // core write ids indexed by the current head ring slots
+};
 struct LayerPool { std::string code; KT1::FxDraw::ParticlePool pool; };
 struct Stain { Vec3 pos; float size = 0.0f, until = 0.0f; int32_t decal = -1; };
 struct Glow { float x = 0.0f, y = 0.0f, z = 0.0f, radius = 0.0f, amount = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f; };
