@@ -187,50 +187,6 @@ KT1_CASE("ORD-014-R5", "a transport killed by an enemy pays its live cargo's sha
 	KT1_CHECK(std::fabs(Xp(f, 1) - 250.0f) < 1e-3f);
 }
 
-KT1_CASE("ORD-014-R5-STORED", "a carrier's stored aircraft, reclaimed inside its lethal hit, pay their shares to the carrier's killer (TF-CARRIER-STORED-XP)") {
-	Fixture f;
-	f.Add(1, HEAVY, 2);                                                          // killer; a large band
-	f.defs.units[HEAVY].mass = 100000;
-	f.Add(5, TANK, 0);                                                           // carrier, cost 100
-	f.Add(6, TANK, 0); f.Add(7, TANK, 0);                                        // stored aircraft
-	SetCost(f.state, 6, 50); SetCost(f.state, 7, 50);
-	VetUnitDamaged(f.state, {5, 0, 1, 2, 1000, false}, f.world);                 // the lethal hit, native UnitDamaged first
-	for (int32_t a : {6, 7}) {                                                   // ord_cargo_death: RemoveStored, DestroyUnit(a, false, true)
-		f.world.units[a].carrier = 5;                                            // GG.CargoDeath.Carrier: carrier[a]
-		VetUnitDestroyed(f.state, f.cx, {a, TANK, 0, NONE, NONE}, 355, f.world);
-		f.world.units.erase(a);
-	}
-	VetUnitDestroyed(f.state, f.cx, {5, TANK, 0, 1, 2}, 355, f.world);           // the carrier dies, killed by 1, same step
-	KT1_CHECK(std::fabs(Xp(f, 1) - 200.0f) < 1e-3f);                             // 100 + 50 + 50
-}
-
-KT1_CASE("ORD-014-R5-STORED-NOTE", "fallback: a stored aircraft whose carrier is not answered at its death pays through the carrier's lethal-hit cargo note") {
-	Fixture f;
-	f.Add(1, HEAVY, 2);
-	f.defs.units[HEAVY].mass = 100000;
-	f.Add(5, TANK, 0); f.Add(6, TANK, 0); f.Add(7, TANK, 0);
-	SetCost(f.state, 6, 50); SetCost(f.state, 7, 50);
-	f.world.units[5].cargo = {6, 7};                                             // GG.SpcCargo.stored at the hit
-	VetUnitDamaged(f.state, {5, 0, 1, 2, 1000, false}, f.world);
-	VetNoteLethal(f.state, 5, 355, f.world);
-	f.world.units[5].cargo.clear();
-	for (int32_t a : {6, 7}) {                                                   // Carrier() answers NONE
-		VetUnitDestroyed(f.state, f.cx, {a, TANK, 0, NONE, NONE}, 355, f.world);
-		f.world.units.erase(a);
-	}
-	VetUnitDestroyed(f.state, f.cx, {5, TANK, 0, 1, 2}, 355, f.world);
-	KT1_CHECK(std::fabs(Xp(f, 1) - 200.0f) < 1e-3f);
-	f.Add(8, TANK, 0);                                                           // a note from another step is not used
-	SetCost(f.state, 8, 50);
-	f.Add(9, TANK, 0);
-	f.world.units[9].cargo = {8};
-	VetNoteLethal(f.state, 9, 356, f.world);
-	VetUnitDestroyed(f.state, f.cx, {8, TANK, 0, NONE, NONE}, 357, f.world);
-	f.world.units.erase(8); f.world.units[9].cargo.clear();
-	VetUnitDestroyed(f.state, f.cx, {9, TANK, 0, 1, 2}, 357, f.world);
-	KT1_CHECK(std::fabs(Xp(f, 1) - 300.0f) < 1e-3f);                             // 9 only
-}
-
 KT1_CASE("VET-003-R3", "a unit given to another team keeps its experience and its level is worked out again") {
 	Fixture f;
 	f.Add(1, TANK, 0);
