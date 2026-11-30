@@ -35,6 +35,8 @@
 //             upgrade, sensor, spinners and dock cranes of pm/work.lua (S36; Core/UnitAnim/Misc.h); with Economy on when it has a sensor
 //             Spring.KT1.UnitAnim.AddWork(unitID, pieces, spec) -> true | WorkTick(unitID, dt, heading, t) -> state, target | WorkState(unitID):
 //             the work block of pm/work.lua (S36; Core/UnitAnim/Work.h): work state, arm, pad product and work cycle
+//             Spring.KT1.UnitAnim.AddShield(unitID, pieces, look) -> true | ShieldTick(unitID, up, frac, events) | ShieldState(unitID): the
+//             shield look of pm/work.lua ShieldTick (S36; Core/UnitAnim/Shield.h); the look rules come as data (shield_fx, cmb_values)
 //             Spring.KT1.UnitAnim.DeathPlay(unitID, pieces, thrown, spec): the animation part of pm/death.lua Killed (S36;
 //             Core/UnitAnim/Death.h), called from Killed where the Lua made the piece calls; no state
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
@@ -62,6 +64,7 @@
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Misc.h"
+#include "Game/KT1/Core/UnitAnim/Shield.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/Stage.h"
@@ -159,6 +162,14 @@ struct MiscUnit : Core::UnitAnim::MiscSaved {
 	// probes
 	float upgProgress = 0;
 	bool sensorOn = false;
+};
+
+// a unit's shield look (Core/UnitAnim/Shield.h); not saved, as MiscUnit: after a load the Lua adds the unit again with a fresh look
+struct ShieldUnit {
+	CUnit* owner = nullptr;
+	int32_t piece = -1;
+	Core::UnitAnim::ShieldLook look;
+	Core::UnitAnim::ShieldTrack t;
 };
 
 struct Unit : UnitState {
@@ -278,6 +289,9 @@ public:
 		LuaPushRawNamedCFunc(L, "AddWork", LAddWork);
 		LuaPushRawNamedCFunc(L, "WorkTick", LWorkTick);
 		LuaPushRawNamedCFunc(L, "WorkState", LWorkState);
+		LuaPushRawNamedCFunc(L, "AddShield", LAddShield);
+		LuaPushRawNamedCFunc(L, "ShieldTick", LShieldTick);
+		LuaPushRawNamedCFunc(L, "ShieldState", LShieldState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -334,7 +348,7 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear(); works.clear();
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear(); works.clear(); shields.clear();
 		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts; 5, before the work block
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
@@ -857,7 +871,7 @@ private:
 		const int id = luaL_checkint(L, 1);
 		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "work") (or "stages"): only its work.lua parts (work.lua's Killed, after it read the probes)
 			const char* k = lua_tostring(L, 2);
-			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); }
+			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); r->shields.erase(id); }
 			return 0;
 		}
 		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
@@ -1473,6 +1487,81 @@ private:
 		if (w.hasRel) { lua_pushnumber(L, w.relT0); lua_setfield(L, -2, "rel_t0"); }
 		return 1;
 	}
+	// pm/work.lua, from the first Work.Tick of a unit with a shield: pieces { shield } (nil: the model lacks it) and the look as data
+	// { idle, life, down_life } (customParams anm_shield_idle_opacity / anm_shield_impact_life, cmb_values look.shield_impact_life,
+	// shield_fx.lua CFG idleOpacity / rippleLife / powerDownLife, resolved by the script as before)
+	static int LAddShield(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		ShieldUnit M;
+		M.piece = (int)Num(L, 2, "shield", 0) - 1;
+		if (M.piece >= (int)u->script->pieces.size()) return 0;
+		M.look.idle = Num(L, 3, "idle", 0);
+		M.look.life = Num(L, 3, "life", 0);
+		M.look.downLife = Num(L, 3, "down_life", 0);
+		if (!(M.look.downLife > 0)) return 0;   // a fade length the script must give
+		M.owner = u;
+		r->shields[id] = std::move(M);
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua ShieldTick: up (rules param shield_up == 1), frac (the shield's health share, 1 when unknown), events (nil when the
+	// gadget has no log; else this unit's new log events in log order, flat: { kind, x, y, z, frame, ... }, kind 1 hit, 2 down,
+	// 3 down by collapse)
+	static int LShieldTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->shields.find(id);
+		if (it == r->shields.end()) return 0;
+		ShieldUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->shields.erase(it); return 0; }
+		const bool up = lua_toboolean(L, 2);
+		const float frac = luaL_optfloat(L, 3, 1.0f);
+		if (M.piece >= 0) u->script->SetVisibility(M.piece, up);
+		if (lua_istable(L, 4)) {
+			const int n = (int)lua_objlen(L, 4);
+			for (int i = 1; i + 4 <= n; i += 5) {
+				float v[5];
+				for (int k = 0; k < 5; ++k) { lua_rawgeti(L, 4, i + k); v[k] = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0; lua_pop(L, 1); }
+				const int kind = (int)v[0];
+				if (kind == 1) Core::UnitAnim::Shield::Hit(M.t, v[1], v[2], v[3], (int32_t)v[4]);
+				else Core::UnitAnim::Shield::Down(M.t, kind == 3, (int32_t)v[4]);
+			}
+		}
+		Core::UnitAnim::Shield::Step(M.t, up, frac, gs->frameNum, float(GAME_SPEED), M.look);
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua's shield probes: visible, flash, opacity, impact = { n, live, age, x, y, z (x, y, z only after a hit) }
+	static int LShieldState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->shields.find(luaL_checkint(L, 1));
+		if (it == r->shields.end()) return 0;
+		const Core::UnitAnim::ShieldTrack& t = it->second.t;
+		lua_newtable(L);
+		lua_pushboolean(L, t.visible); lua_setfield(L, -2, "visible");
+		lua_pushnumber(L, t.flash); lua_setfield(L, -2, "flash");
+		lua_pushnumber(L, t.op); lua_setfield(L, -2, "opacity");
+		lua_newtable(L);
+		lua_pushnumber(L, t.impN); lua_setfield(L, -2, "n");
+		lua_pushnumber(L, t.live ? 1 : 0); lua_setfield(L, -2, "live");
+		lua_pushnumber(L, t.age); lua_setfield(L, -2, "age");
+		if (t.hasImp) {
+			lua_pushnumber(L, t.ix); lua_setfield(L, -2, "x");
+			lua_pushnumber(L, t.iy); lua_setfield(L, -2, "y");
+			lua_pushnumber(L, t.iz); lua_setfield(L, -2, "z");
+		}
+		lua_setfield(L, -2, "impact");
+		return 1;
+	}
 	// pm/link.lua's probes: mask, n, e, s, w
 	static int LLinkState(lua_State* L) {
 		const UnitAnim* r = Self();
@@ -1637,6 +1726,7 @@ private:
 	std::map<int, MiscUnit> miscs;   // the upgrade, sensor, spinners and cranes by unit id (ascending; not saved: see MiscUnit)
 	std::vector<Core::UnitAnim::MiscCall> miscCalls;   // one tick's piece calls (reused)
 	std::map<int, WorkUnit> works;   // the work blocks by unit id (ascending)
+	std::map<int, ShieldUnit> shields;   // the shield looks by unit id (ascending; not saved: see ShieldUnit)
 };
 
 } // namespace
