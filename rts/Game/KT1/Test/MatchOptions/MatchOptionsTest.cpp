@@ -1,0 +1,177 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/MatchOptions, engine-free (LUA-FREE S27 M1). MCH-CORE-OPTIONS runs the Core on the input sets that game-build's
+// tools/test/cases/mch_core_cases.lua recorded from the real mch_options.lua, against that record
+// (tools/test/core_cases/matchoptions/options.json); the record is checked against the Lua on every Lua test run.
+
+#include "../KT1CaseLoader.h"
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsData.h"
+
+#include <string>
+
+using namespace KT1::Core::MatchOptions;
+
+namespace {
+	std::string Str(simdjson::dom::element e) { return std::string(std::string_view(e)); }
+
+	Value Typed(simdjson::dom::element v) {
+		simdjson::dom::object o = v;
+		for (auto field : o) {
+			const std::string_view k = field.key;
+			if (k == "b") return Value::Bool(bool(field.value));
+			if (k == "n") return Value::Number(static_cast<KT1::Core::DetMath::LuaNumber>(double(field.value)));
+			if (k == "s") return Value::String(std::string(std::string_view(field.value)));
+		}
+		return Value::Nil();
+	}
+
+	bool ReadConfig(simdjson::dom::element config, Registry& r, SetupValues& mv, std::string& error) {
+		DataReader reader;
+		const std::string text = simdjson::minify(config);
+		const bool ok = reader.Read(text, r, mv);
+		error = reader.error;
+		return ok;
+	}
+
+	Registry TestRegistry() {
+		Registry r;
+		Option mode;
+		mode.id = "mode"; mode.kind = OptionKind::Enum; mode.domain = {Value::String("a"), Value::String("b")};
+		mode.def = Value::String("a"); mode.sim = true;
+		Option cap;
+		cap.id = "cap"; cap.kind = OptionKind::IntList; cap.domain = {Value::Number(10), Value::Number(20)};
+		cap.def = Value::Number(10); cap.sim = true; cap.unrated = true;
+		Option flag;
+		flag.id = "flag"; flag.kind = OptionKind::Bool; flag.def = Value::Bool(false);
+		flag.hasRequires = true; flag.req.id = "mode"; flag.req.in = {Value::String("b")};
+		r.options = {mode, cap, flag};
+		return r;
+	}
+
+	DefFacts Def(int32_t id, const char* name, const char* tier, bool canMove = true) {
+		DefFacts d;
+		d.id = id; d.name = name; d.tierText = tier; d.canMove = canMove;
+		return d;
+	}
+}
+
+KT1_JSON_CASES("matchoptions") {
+	Registry reg;
+	SetupValues mv;
+	std::string error;
+	KT1_CHECK_MSG(ReadConfig(data["config"], reg, mv, error), error);
+	KT1_CHECK_EQ(reg.options.size(), size_t(35));
+	for (simdjson::dom::element run : simdjson::dom::array(data["runs"])) {
+		const std::string name = Str(run["name"]);
+		ModOptions opts;
+		for (simdjson::dom::element kv : simdjson::dom::array(run["opts"])) opts[Str(kv["key"])] = Str(kv["value"]);
+		const Resolved got = Resolve(reg, opts);
+		const simdjson::dom::element want = run["expected"];
+		KT1_CHECK_MSG(got.result.ok == bool(want["ok"]), name + ": ok");
+		KT1_CHECK_MSG(got.result.rated == bool(want["rated"]), name + ": rated");
+		KT1_CHECK_MSG(got.devRun == bool(want["dev_run"]), name + ": development run");
+		KT1_CHECK_MSG(got.lenient == bool(want["lenient"]), name + ": lenient");
+		KT1_CHECK_MSG(got.result.err.option == Str(want["option"]), name + ": failing option " + got.result.err.option);
+		KT1_CHECK_MSG(got.result.err.reason == Str(want["reason"]), name + ": reason " + got.result.err.reason);
+		KT1_CHECK_MSG(got.result.err.depends == Str(want["depends"]), name + ": depends");
+		KT1_CHECK_MSG(SimText(reg, got.result.config) == Str(want["sim_text"]), name + ": sim text " + SimText(reg, got.result.config));
+		size_t n = 0;
+		for (simdjson::dom::element c : simdjson::dom::array(want["config"])) {
+			const std::string id = Str(c["id"]);
+			const auto it = got.result.config.find(id);
+			KT1_CHECK_MSG(it != got.result.config.end() && it->second == Typed(c["value"]), name + ": config " + id + " = " +
+				(it == got.result.config.end() ? std::string("missing") : Text(it->second)));
+			++n;
+		}
+		KT1_CHECK_MSG(n == got.result.config.size(), name + ": config size");
+		size_t s = 0;
+		for (simdjson::dom::element c : simdjson::dom::array(want["submitted"])) {
+			const std::string id = Str(c["id"]);
+			const auto it = got.submitted.find(id);
+			KT1_CHECK_MSG(it != got.submitted.end() && it->second == Typed(c["value"]), name + ": submitted " + id);
+			++s;
+		}
+		KT1_CHECK_MSG(s == got.submitted.size(), name + ": submitted size");
+	}
+}
+
+KT1_CASE("MCH-CORE-REQUIRES", "an option needing another fails with the Lua's reason, and a whole config is defaults then") {
+	const Registry r = TestRegistry();
+	const Resolved bad = Resolve(r, {{"flag", "1"}});
+	KT1_CHECK(!bad.result.ok);
+	KT1_CHECK_EQ(bad.result.err.reason, std::string("flag = true is valid only with mode in {b}"));
+	KT1_CHECK(bad.result.config.at("flag") == Value::Bool(false));
+	KT1_CHECK(Resolve(r, {{"flag", "1"}, {"mode", "b"}}).result.ok);
+}
+
+KT1_CASE("MCH-CORE-TEXT", "numbers read and print as the engine's Lua: whole numbers as %i, tonumber with spaces and hex") {
+	KT1_CHECK_EQ(Text(Value::Number(2000)), std::string("2000"));
+	KT1_CHECK_EQ(Text(Value::Number(-3)), std::string("-3"));
+	KT1::Core::DetMath::LuaNumber n = 0;
+	KT1_CHECK(LuaToNumber(" 20 ", n) && n == 20);
+	KT1_CHECK(LuaToNumber("0x14", n) && n == 20);
+	KT1_CHECK(!LuaToNumber("20x", n));
+	KT1_CHECK(!LuaToNumber("", n));
+	const Registry r = TestRegistry();
+	KT1_CHECK_EQ(SimText(r, Resolve(r, {{"cap", "20"}}).result.config), std::string("cap=20;mode=a"));
+	KT1_CHECK(!Resolve(r, {{"cap", "20"}}).result.rated);   // cap is unrated away from its default
+}
+
+KT1_CASE("MCH-CORE-RESTRICT", "a preset restricts above its tier but never a command unit; categories and names add") {
+	SetupValues mv;
+	mv.restrictionMaxTier["tiers 1-2"] = 2;
+	std::vector<DefFacts> defs = {Def(1, "tank", "1"), Def(2, "big", "3"), Def(3, "boss", "4"), Def(4, "mex", "1", false), Def(5, "plane", "2")};
+	defs[2].commandUnit = true;
+	defs[3].ecoCode = "T1-MEX-A";
+	defs[4].canFly = true;
+	defs[0].upgradeTo = "big";
+	const Setup s = MakeSetup(mv, {{"restrictions", "tiers 1-2"}}, defs, 30);
+	KT1_CHECK(s.restrict);
+	KT1_CHECK(!Restricted(s, 1) && Restricted(s, 2) && !Restricted(s, 3));
+	KT1_CHECK(!AllowCommand(s, 9, -2) && AllowCommand(s, 9, -1));
+	KT1_CHECK(!AllowCommand(s, 1, CMD_UPGRADE));   // tank upgrades to big, which is restricted
+	KT1_CHECK(!AllowUnitCreation(s, 2) && AllowUnitCreation(s, 1));
+	const Setup c = MakeSetup(mv, {{"restrict_categories", "economy, air"}, {"restrict_units", "TANK"}}, defs, 30);
+	KT1_CHECK(c.restrict && Restricted(c, 4) && Restricted(c, 5) && Restricted(c, 1) && !Restricted(c, 2));
+	const Setup none = MakeSetup(mv, {}, defs, 30);
+	KT1_CHECK(!none.restrict && none.restricted.empty());
+}
+
+KT1_CASE("MCH-CORE-CATEGORIES", "unit_categories.Of: tier, structure kinds, movers, engineers") {
+	DefFacts d = Def(1, "x", "2", false);
+	d.ecoCode = "T2-PD-LASER-A";
+	auto s = Categories(d);
+	KT1_CHECK(s.count("tier2") && s.count("structure") && s.count("defence"));
+	d.ecoCode = "T2PDX";
+	KT1_CHECK(!Categories(d).count("defence"));   // "-PD-" needs both dashes
+	DefFacts e = Def(2, "e", "1");
+	e.ecoCode = "T1-ENG-A";
+	e.ecoMode = "hover";
+	s = Categories(e);
+	KT1_CHECK(s.count("hover") && s.count("engineer") && s.count("tier1"));
+	DefFacts big = Def(3, "b", "5");
+	KT1_CHECK(Categories(big).count("experimental"));
+	DefFacts odd = Def(4, "o", "1.5");
+	KT1_CHECK(Categories(odd).count("tier1.5") == 1);   // as the Lua: s["tier" .. 1.5], a key no category list has
+}
+
+KT1_CASE("MCH-CORE-TRUCE", "enemies before the truce's end; allies, missing teams and later frames are not") {
+	SetupValues mv;
+	const Setup s = MakeSetup(mv, {{"truce", "10"}}, {}, 30);
+	KT1_CHECK_EQ(s.truceUntil, 300.0f);
+	KT1_CHECK(Truce(s, true, false, 299));
+	KT1_CHECK(!Truce(s, true, false, 300));
+	KT1_CHECK(!Truce(s, true, true, 10));
+	KT1_CHECK(!Truce(s, false, false, 10));
+	KT1_CHECK_EQ(MakeSetup(mv, {{"truce", "abc"}}, {}, 30).truceUntil, 0.0f);
+}
+
+KT1_CASE("MCH-CORE-PROPS", "the props keep test is a fixed function of position; dense keeps every feature") {
+	KT1_CHECK(!PropRemoved(100, 200, PropsKeep("dense")));
+	KT1_CHECK(PropRemoved(100, 200, PropsKeep("none")));
+	KT1_CHECK_EQ(PropsKeep("bogus"), 1.0f);
+	KT1_CHECK(PropRemoved(1234.5f, 777.25f, 0.3f) == PropRemoved(1234.9f, 777.75f, 0.3f));   // floor of the position
+	KT1_CHECK(IsScenery("ta_rock1") && IsScenery("bf_tree") && !IsScenery("wreck_ta"));
+}
