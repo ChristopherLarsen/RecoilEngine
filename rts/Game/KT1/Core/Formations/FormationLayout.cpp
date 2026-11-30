@@ -12,7 +12,7 @@ namespace KT1::Core::Formations {
 
 namespace {
 
-constexpr Num TWO = 2;
+constexpr Num TWO = 2;   // DESIGN: halving (a midpoint), as frm_layout.lua
 constexpr Num FACING_MIN = static_cast<Num>(1e-6);        // PARITY:frm_layout.lua L.Facing `l > 1e-6`
 constexpr Num CEIL_EPS = static_cast<Num>(1e-9);          // PARITY:frm_layout.lua L.Block `- 1e-9`
 constexpr Num KEY_FACING = 1000;                          // PARITY:frm_layout.lua L.Key facing to a thousandth
@@ -71,7 +71,7 @@ int32_t RankWidthTable(std::span<const RankPoint> t, int32_t n) {
 		if (nn <= b.n)
 			return static_cast<int32_t>(LuaMin(nn, DetMath::RoundHalfUp(a.width + (b.width - a.width) * (nn - a.n) / (b.n - a.n))));
 	}
-	if (t.size() < 2) return static_cast<int32_t>(LuaMin(nn, t[0].width));
+	if (t.size() < 2) return static_cast<int32_t>(LuaMin(nn, t[0].width));   // DESIGN: one row of the rank-width table means its width for every size (frm_layout.lua)
 	const RankPoint& a = t[t.size() - 2];
 	const RankPoint& b = t[t.size() - 1];
 	return static_cast<int32_t>(LuaMin(nn, DetMath::RoundHalfUp(b.width + (b.width - a.width) * (nn - b.n) / (b.n - a.n))));
@@ -176,6 +176,30 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 	return true;
 }
 
+// the ranks behind the front, W wide, each filled from its centre outwards (frm_layout.lua Slots, the rank loop)
+void RanksBehind(const std::vector<const Member*>& behind, int32_t W, Num gap, Num slot, std::vector<Slot>& out) {
+	size_t next = 0;
+	int32_t r = 1;
+	std::vector<int32_t> idx;
+	std::vector<const Member*> row;
+	while (next < behind.size()) {
+		const int32_t k = std::min(W, static_cast<int32_t>(behind.size() - next));
+		const Num centre = static_cast<Num>(k + 1) / TWO;
+		idx.clear();
+		for (int32_t i = 1; i <= k; ++i) idx.push_back(i);
+		std::sort(idx.begin(), idx.end(), [centre](int32_t a, int32_t b) {
+			const Num da = std::fabs(static_cast<Num>(a) - centre);
+			const Num db = std::fabs(static_cast<Num>(b) - centre);
+			if (da != db) return da < db;
+			return a < b;
+		});
+		row.assign(static_cast<size_t>(k), nullptr);
+		for (int32_t j = 0; j < k; ++j) row[idx[j] - 1] = behind[next++];
+		Row(row, static_cast<Num>(r) * gap, slot, out);
+		++r;
+	}
+}
+
 Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const RankWidthFn& rankWidth,
           std::vector<Slot>& out) {
 	out.clear();
@@ -225,8 +249,8 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	for (int32_t i = W; i < static_cast<int32_t>(fronts.size()); ++i) spare.push_back(fronts[i]);
 	const Member* artLeft = arts.size() > 0 ? arts[0] : nullptr;
 	const Member* artCentre = arts.size() > 1 ? arts[1] : nullptr;
-	const Member* artRight = arts.size() > 2 ? arts[2] : nullptr;
-	for (size_t i = 3; i < arts.size(); ++i) rest.push_back(arts[i]);
+	const Member* artRight = arts.size() > 2 ? arts[2] : nullptr;   // DESIGN: the third artillery member goes right of the centre (frm_layout.lua slot order)
+	for (size_t i = 3; i < arts.size(); ++i) rest.push_back(arts[i]);   // DESIGN: members after the first three artillery go to the back (frm_layout.lua)
 	if (artLeft != nullptr) {
 		if (static_cast<int32_t>(front.size()) < W) front.insert(front.begin(), artLeft);
 		else rest.insert(rest.begin(), artLeft);
@@ -253,25 +277,7 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	behind.insert(behind.end(), spare.begin(), spare.end());
 	behind.insert(behind.end(), rest.begin(), rest.end());
 	behind.insert(behind.end(), supports.begin(), supports.end());
-	size_t next = 0;
-	int32_t r = 1;
-	std::vector<int32_t> idx;
-	while (next < behind.size()) {
-		const int32_t k = std::min(W, static_cast<int32_t>(behind.size() - next));
-		const Num centre = static_cast<Num>(k + 1) / TWO;
-		idx.clear();
-		for (int32_t i = 1; i <= k; ++i) idx.push_back(i);
-		std::sort(idx.begin(), idx.end(), [centre](int32_t a, int32_t b) {
-			const Num da = std::fabs(static_cast<Num>(a) - centre);
-			const Num db = std::fabs(static_cast<Num>(b) - centre);
-			if (da != db) return da < db;
-			return a < b;
-		});
-		row.assign(static_cast<size_t>(k), nullptr);
-		for (int32_t j = 0; j < k; ++j) row[idx[j] - 1] = behind[next++];
-		Row(row, static_cast<Num>(r) * gap, slot, out);
-		++r;
-	}
+	RanksBehind(behind, W, gap, slot, out);
 	return slot;
 }
 

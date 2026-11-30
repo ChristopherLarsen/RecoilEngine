@@ -21,7 +21,7 @@ constexpr Num BACK_MU = 3;                               // DESIGN (frm_formatio
 constexpr int32_t SETTLE_S = 10;                         // DESIGN (frm_formations.lua `10 * FPS`)
 constexpr Num COB_FULL_TURN = 65536;                     // PARITY:engine COB angle units per turn (frm_formations.lua)
 constexpr Num PI = static_cast<Num>(3.14159265358979323846);   // PARITY:Lua math.pi as the float LUA_NUMBER
-constexpr Num TWO = 2;
+constexpr Num TWO = 2;   // DESIGN: halving (a midpoint), as frm_formations.lua
 
 Num LuaMin(Num a, Num b) { return (b < a) ? b : a; }
 Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }

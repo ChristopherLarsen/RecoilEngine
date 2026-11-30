@@ -42,7 +42,7 @@ int32_t RallyList::MaxOrders() { return MAX_ORDERS; }
 
 Allow AllowRally(const AllowFacts& f) {
 	if (!f.factory || f.kind == Kind::Other || f.numParams < 0) return Allow::Pass;
-	const bool point = f.numParams >= 3;
+	const bool point = f.numParams >= 3;   // DESIGN: a point order has x, y, z (the engine command layout)
 	if (point && f.hasPosition) {   // a point in the factory's own footprint is no rally (owner bug 2026-11-14, L4638)
 		const Num half = static_cast<Num>(std::max(f.xsize, f.zsize)) * HALF_SQUARE;
 		if (std::fabs(f.px - f.fx) <= half && std::fabs(f.pz - f.fz) <= half) return Allow::Pass;
@@ -57,8 +57,8 @@ Allow AllowRally(const AllowFacts& f) {
 void Forward(int32_t facing, Num& fx, Num& fz) {
 	switch (facing) {   // PARITY:ord_rally.lua FWD (build facing south, east, north, west); others: south
 		case 1: fx = 1; fz = 0; return;
-		case 2: fx = 0; fz = -1; return;
-		case 3: fx = -1; fz = 0; return;
+		case 2: fx = 0; fz = -1; return;   // DESIGN: build facing 2 = north (engine facing codes)
+		case 3: fx = -1; fz = 0; return;   // DESIGN: build facing 3 = west (engine facing codes)
 		default: fx = 0; fz = 1; return;
 	}
 }
@@ -89,7 +89,7 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 	const auto at = [&](Num side, Num fwd) { return MoveTo(f.fx + sx * side + f1 * fwd, f.fz + sz * side + f2 * fwd); };
 	const Num exitSide = f.exitSide * SQUARE;
 	const Num exitFwd = 0 * SQUARE + f.exitFwd * SQUARE;   // EXIT_FWD0 + EXIT_FWD * 8
-	const Num facDepth = static_cast<Num>((f.facing % 2 == 0) ? f.facZsize : f.facXsize) * HALF_SQUARE;
+	const Num facDepth = static_cast<Num>((f.facing % 2 == 0) ? f.facZsize : f.facXsize) * HALF_SQUARE;   // DESIGN: even facing (south, north) uses the z size (engine facing codes)
 	const Num outLen = facDepth + static_cast<Num>(std::max(f.unitXsize, f.unitZsize)) * HALF_SQUARE + EXIT_CLEAR;
 	std::vector<RallyOrder> orders;
 	orders.push_back(at(0, outLen));   // the step out of the front
@@ -111,7 +111,7 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 			}
 			if ((bp.x - f.fx) * f1 + (bp.z - f.fz) * f2 > outLen) {   // unless it lies within the front step
 				orders.push_back(bp);
-				nExit = 2;
+				nExit = 2;   // DESIGN: two exit points (ord_rally.lua GroundExit)
 			}
 		}
 		for (size_t i = 0; i < f.rally.size(); ++i) {   // ORD-010 R7: the rally orders in their order
