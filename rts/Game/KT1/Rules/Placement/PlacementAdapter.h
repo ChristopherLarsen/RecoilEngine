@@ -6,9 +6,7 @@
 #define KT1_RULES_PLACEMENT_ADAPTER_H
 
 #include <cstdint>
-#include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +14,7 @@
 #include "Game/KT1/Core/Placement/PlacementConfig.h"
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Core/Placement/PlacementSite.h"
+#include "Game/KT1/Core/Placement/PlacementState.h"
 #include "Game/KT1/KT1Rule.h"
 
 class CUnit;
@@ -64,54 +63,19 @@ struct DefRow {
 	float buildDistance = 0;
 };
 
-// a build order's site: a builder's front order (Front) or a watched one
-struct Site {
-	int def = 0;
-	float x = 0, z = 0;
-	int facing = 0;
-	unsigned tag = 0;
-	bool refused = false;
-	int building = -1;
-};
+using P::Blocking;
+using P::ClearSite;
+using P::ListRecord;
+using P::PassStart;
+using P::Site;
 
-struct ClearSite {
-	int builder = 0, team = 0, def = 0;
-	float x = 0, z = 0;
-	int facing = 0;
-};
-
-// Spring.GetUnitBlocking's values, to put back
-struct Blocking {
-	bool blocking = true, solid = true, projectiles = true, rays = true, crushable = false, enemyPush = false, heights = false;
-};
 Blocking ReadBlocking(const CSolidObject& o);
 void WriteBlocking(CSolidObject& o, const Blocking& b);   // as Spring.SetUnitBlocking(u, unpack(state))
-
-struct LetThrough {
-	P::Rect site;
-	std::vector<int> units;
-	Blocking state;
-};
-
-struct PassStart {
-	int def = 0;
-	float x = 0, z = 0;
-	P::Rect site;
-	std::vector<int> units;
-};
 
 struct Cleared {
 	std::vector<P::SiteUnit> units;
 	P::Blockers b;
 	std::vector<P::Planned> plan;
-};
-
-// one GG.Placement list record (refusals, moved, cleared, passed), handed to the gadget by Drain (S28 step 6)
-struct ListRecord {
-	char kind = 'r';                                    // r refusals, m moved, c cleared, p passed
-	int team = -1, unit = -1, def = -1, builder = -1, frame = 0;
-	float x = 0, z = 0;
-	std::string text;                                   // the refusal reason, or the cleared feature's def name
 };
 
 class PlacementRule : public Rule {
@@ -121,6 +85,9 @@ public:
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override;
 	void ConfigValues(Data::Values& v) const override;
 	void Start() override;
+	uint32_t SaveVersion() const override;
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
@@ -188,23 +155,7 @@ private:
 	std::vector<DefRow> defs;
 	int structures = 0;
 	int watchEvery = 1;
-	int lastOccupant = -1;                              // GG.Placement.lastOccupant: the structure in the way, for the log
-	std::vector<P::Deposit> points;
-	float pointCell = 16;                               // PLACEHOLDER: game_eco's cell replaces it when Points is called
-	bool havePoints = false;
-
-	std::map<int, std::set<int>> ordered;               // builder -> features it was ordered by hand to reclaim
-	std::map<int, std::optional<Site>> watched;         // GG.Placement.watched (false: nullopt)
-	std::vector<ClearSite> clearNext;                   // sites placed this frame: their units move next frame
-	std::vector<std::pair<int, Blocking>> passing;      // own units let through for one frame
-	std::map<int, LetThrough> letThrough;               // structure -> the units it lets through
-	std::optional<PassStart> passStart;                 // the start being allowed
-	std::map<int, int> createdBy;                       // structure -> the builder that started it
-	std::map<int, std::string> waiting;                 // builder -> site key, to log a wait once
-	std::vector<ListRecord> records;                        // not yet drained into GG.Placement
-	bool paysFeatureEnergy = false;                     // GG.Eco.paysFeatureEnergy, handed by game_placement (map_props R2)
-	bool propsHanded = false;                           // a game with step 7 handed it: the props pass answers (else map_props does)
-	int propFixed = 0, propEnergyOnly = 0;              // GG.MapProps.refusals: fixed, energy_only
+	P::State placementState;
 };
 
 // Spring.GiveOrderToUnit from synced Lua; nothing in check mode

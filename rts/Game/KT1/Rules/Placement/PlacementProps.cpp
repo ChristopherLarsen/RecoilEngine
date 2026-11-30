@@ -59,11 +59,11 @@ bool PlacementRule::PropCommand(lua_State* L, int first) {
 		const bool fixed = Fixed(fd);
 		const CUnit* b = fixed ? unitHandler.GetUnit(unit) : nullptr;
 		const bool clearing = b != nullptr && SiteClearing(*b, *f);
-		const P::PropOrder o = P::PropReclaim(fixed, fd.cost.metal, fd.cost.energy, clearing, paysFeatureEnergy);
+		const P::PropOrder o = P::PropReclaim(fixed, fd.cost.metal, fd.cost.energy, clearing, placementState.paysFeatureEnergy);
 		allow = o == P::PropOrder::ALLOW;
 		if (!allow && Check::MayWrite()) {
-			if (o == P::PropOrder::FIXED) ++propFixed;
-			else ++propEnergyOnly;
+			if (o == P::PropOrder::FIXED) ++placementState.propFixed;
+			else ++placementState.propEnergyOnly;
 		}
 	}
 	if (Check::InCheck(NAME)) Check::Native(NAME, "PropCommand", unit, feature, 0, allow ? 1.0f : 0.0f);
@@ -131,8 +131,8 @@ int PlacementRule::LSiteClearing(lua_State* L) {
 int PlacementRule::LWatched(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
-	lua_createtable(L, 0, static_cast<int>(r->watched.size()));
-	for (const auto& [id, s] : r->watched) {
+	lua_createtable(L, 0, static_cast<int>(r->placementState.watched.size()));
+	for (const auto& [id, s] : r->placementState.watched) {
 		if (!s) {
 			lua_pushboolean(L, false);
 		} else {
@@ -153,8 +153,8 @@ int PlacementRule::LWatched(lua_State* L) {
 // LastOccupant() -> unitID or nil: the last structure found in the way of a site
 int PlacementRule::LLastOccupant(lua_State* L) {
 	PlacementRule* r = Self(L);
-	if (r == nullptr || r->lastOccupant < 0) return 0;
-	lua_pushnumber(L, r->lastOccupant);
+	if (r == nullptr || r->placementState.lastOccupant < 0) return 0;
+	lua_pushnumber(L, r->placementState.lastOccupant);
 	return 1;
 }
 
@@ -162,8 +162,8 @@ int PlacementRule::LLastOccupant(lua_State* L) {
 int PlacementRule::LPaysFeatureEnergy(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
-	r->paysFeatureEnergy = lua_toboolean(L, 1) != 0;
-	r->propsHanded = true;
+	r->placementState.paysFeatureEnergy = lua_toboolean(L, 1) != 0;
+	r->placementState.propsHanded = true;
 	return 0;
 }
 
@@ -171,8 +171,8 @@ int PlacementRule::LPaysFeatureEnergy(lua_State* L) {
 int PlacementRule::LPropRefusals(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
-	lua_pushnumber(L, r->propFixed);
-	lua_pushnumber(L, r->propEnergyOnly);
+	lua_pushnumber(L, r->placementState.propFixed);
+	lua_pushnumber(L, r->placementState.propEnergyOnly);
 	return 2;   // KT1 lint: allow number-label fixed and energy_only
 }
 

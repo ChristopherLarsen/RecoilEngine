@@ -267,8 +267,8 @@ bool PlacementRule::SiteClearing(const CUnit& builder, const CFeature& f) const 
 			next = &r;
 		}
 	}
-	const auto o = ordered.find(builder.id);
-	const bool byHand = o != ordered.end() && o->second.count(f.id) > 0;
+	const auto o = placementState.ordered.find(builder.id);
+	const bool byHand = o != placementState.ordered.end() && o->second.count(f.id) > 0;
 	return P::SiteClearing(h, PropOf(f), static_cast<int>(unitHandler.MaxUnits()), byHand, CMD_RECLAIM, next);
 }
 
@@ -313,10 +313,10 @@ bool PlacementRule::AllowCommand(lua_State* L, int first) {
 }
 
 bool PlacementRule::Command(int unit, int team, int cmd, const std::vector<float>& params, bool shift, uint8_t coded) {
-	if ((cmd < 0 || IsQueuedCmd(cmd)) && !shift) ordered.erase(unit);   // a new queue
+	if ((cmd < 0 || IsQueuedCmd(cmd)) && !shift) placementState.ordered.erase(unit);   // a new queue
 	const float maxUnits = static_cast<float>(unitHandler.MaxUnits());
 	if (cmd == CMD_RECLAIM && params.size() == 1 && params[0] >= maxUnits) {
-		ordered[unit].insert(static_cast<int>(params[0] - maxUnits));
+		placementState.ordered[unit].insert(static_cast<int>(params[0] - maxUnits));
 		return true;
 	}
 	const int def = -cmd;
@@ -345,8 +345,8 @@ bool PlacementRule::Command(int unit, int team, int cmd, const std::vector<float
 		Give(u, cmd, {bx, CGround::GetHeightReal(bx, bz), bz, static_cast<float>(facing)}, coded);
 		return false;
 	}
-	clearNext.push_back({unit, team, def, bx, bz, facing});   // P1
-	watched.emplace(unit, std::nullopt);                      // start-time watch (BLD-004 R3, R5); kept when present
+	placementState.clearNext.push_back({unit, team, def, bx, bz, facing});   // P1
+	placementState.watched.emplace(unit, std::nullopt);  // start-time watch (BLD-004 R3, R5); kept when present
 	return true;
 }
 
@@ -369,7 +369,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 	float bx = 0, bz = 0;
 	Snap(def, x, z, facing, bx, bz);
 	if (const CUnit* occ = Occupant(def, bx, bz, facing, -1); occ != nullptr) {   // BLD-004 R3, R4, R5
-		lastOccupant = occ->id;
+		placementState.lastOccupant = occ->id;
 		Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
 		drop = true;
 		return false;
@@ -380,24 +380,24 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 	const P::Start what = P::Decide(c.units, c.b, c.plan);
 	if (what == P::Start::WAIT) {
 		const std::string key = std::to_string(def) + ":" + std::to_string(static_cast<int>(bx)) + ":" + std::to_string(static_cast<int>(bz));
-		const auto it = waiting.find(builder);
-		if (it == waiting.end() || it->second != key) {
-			waiting[builder] = key;
+		const auto it = placementState.waiting.find(builder);
+		if (it == placementState.waiting.end() || it->second != key) {
+			placementState.waiting[builder] = key;
 			if (Check::MayWrite())
 				LOG("[PLACE] %s site waits for %d unit(s) of other armies, %d own being moved out", DefName(def),
 					static_cast<int>(c.b.others.size()), static_cast<int>(c.b.clearing.size() + c.plan.size()));
 		}
 		return false;
 	}
-	waiting.erase(builder);
+	placementState.waiting.erase(builder);
 	if (what == P::Start::PASS) {   // BLD-001 v12 R5: they keep their orders
 		PassStart p{def, bx, bz, site, {}};
 		for (const int i : c.b.moving) p.units.push_back(c.units[i].id);
-		passStart = p;
+		placementState.passStart = p;
 		for (const int i : c.b.moving) {
 			CUnit* u = unitHandler.GetUnit(c.units[i].id);
 			if (u == nullptr) continue;
-			passing.emplace_back(u->id, ReadBlocking(*u));
+			placementState.passing.emplace_back(u->id, ReadBlocking(*u));
 			ListRecord rec;
 			rec.kind = 'p'; rec.unit = u->id; rec.def = def; rec.builder = builder;
 			Note(std::move(rec));
@@ -410,28 +410,28 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 
 // ---------------------------------------------------------------------- events
 void PlacementRule::UnitCreated(int unit, int def, int builder) {
-	if (builder >= 0) createdBy[unit] = builder;
-	if (!passStart || passStart->def != def) return;
+	if (builder >= 0) placementState.createdBy[unit] = builder;
+	if (!placementState.passStart || placementState.passStart->def != def) return;
 	CUnit* u = unitHandler.GetUnit(unit);
 	const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
 	if (u == nullptr || ud == nullptr) return;
 	const float tx = static_cast<float>(std::min(LET_HALF_CAP, ud->xsize * HALF_PER_SQUARE));   // a one-square kind (a wall): 4
 	const float tz = static_cast<float>(std::min(LET_HALF_CAP, ud->zsize * HALF_PER_SQUARE));
-	if (std::fabs(u->pos.x - passStart->x) < tx && std::fabs(u->pos.z - passStart->z) < tz) {
-		letThrough[unit] = {passStart->site, passStart->units, ReadBlocking(*u)};
-		passStart.reset();
+	if (std::fabs(u->pos.x - placementState.passStart->x) < tx && std::fabs(u->pos.z - placementState.passStart->z) < tz) {
+		placementState.letThrough[unit] = {placementState.passStart->site, placementState.passStart->units, ReadBlocking(*u)};
+		placementState.passStart.reset();
 		if (Check::MayWrite()) u->UnBlock();
 	}
 }
 
 void PlacementRule::UnitDestroyed(int unit) {
-	ordered.erase(unit);
-	waiting.erase(unit);
-	letThrough.erase(unit);
+	placementState.ordered.erase(unit);
+	placementState.waiting.erase(unit);
+	placementState.letThrough.erase(unit);
 }
 
 void PlacementRule::FeatureDestroyed(int feature) {
-	for (auto& [b, l] : ordered) l.erase(feature);
+	for (auto& [b, l] : placementState.ordered) l.erase(feature);
 }
 
 // ---------------------------------------------------------------------- step 4: per frame
@@ -456,8 +456,8 @@ bool PlacementRule::StillOrdered(const ClearSite& s) const {
 const CUnit* PlacementRule::Blocker(int builder, const Site& s) const {
 	const CUnit* occ = Occupant(s.def, s.x, s.z, s.facing, -1);
 	if (occ != nullptr) {
-		const auto it = createdBy.find(occ->id);
-		if (it != createdBy.end() && it->second == builder) return nullptr;   // its own finished work
+		const auto it = placementState.createdBy.find(occ->id);
+		if (it != placementState.createdBy.end() && it->second == builder) return nullptr;   // its own finished work
 	}
 	return occ;
 }
@@ -472,21 +472,21 @@ bool PlacementRule::AssistFrame(CUnit& u, int def, const CUnit* occ) {
 // start-time check of sites a structure took after the order (BLD-004 R3, R5)
 void PlacementRule::WatchFrame() {
 	std::vector<int> keys;
-	for (const auto& [id, s] : watched) keys.push_back(id);   // in id order
+	for (const auto& [id, s] : placementState.watched) keys.push_back(id);   // in id order
 	for (const int id : keys) {
-		const auto at = watched.find(id);
-		if (at == watched.end()) continue;
+		const auto at = placementState.watched.find(id);
+		if (at == placementState.watched.end()) continue;
 		const std::optional<Site> prev = at->second;
 		CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u->isDead) {
-			watched.erase(at);
+			placementState.watched.erase(at);
 			continue;
 		}
 		std::optional<Site> s = Front(*u);
 		if (prev && (!s || s->tag != prev->tag)) {   // the order left the queue
 			const CUnit* occ = !prev->refused ? Blocker(id, *prev) : nullptr;
 			if (occ != nullptr && occ->id != prev->building && !AssistFrame(*u, prev->def, occ)) {   // BLD-005 R2
-				lastOccupant = occ->id;
+				placementState.lastOccupant = occ->id;
 				Refuse(u->team, id, prev->def, P::Reason::OVERLAPS, prev->x, prev->z);
 			}
 		}
@@ -500,7 +500,7 @@ void PlacementRule::WatchFrame() {
 			if (occ != nullptr && (occ->id == building || (sameOrder && occ->id == prev->building))) occ = nullptr;   // BLD-004-F2
 			if (occ != nullptr) {
 				if (!AssistFrame(*u, s->def, occ)) {
-					lastOccupant = occ->id;
+					placementState.lastOccupant = occ->id;
 					Refuse(u->team, id, s->def, P::Reason::OVERLAPS, s->x, s->z);
 				}
 				s->refused = true;
@@ -509,7 +509,7 @@ void PlacementRule::WatchFrame() {
 			s->building = building >= 0 ? building : (sameOrder ? prev->building : -1);
 			at->second = s;
 		} else if (u->commandAI->commandQue.empty()) {
-			watched.erase(at);
+			placementState.watched.erase(at);
 		} else {
 			at->second = std::nullopt;
 		}
@@ -518,7 +518,7 @@ void PlacementRule::WatchFrame() {
 
 // a structure started while own units pass blocks once the last of them has left its site
 void PlacementRule::LetThroughFrame() {
-	for (auto it = letThrough.begin(); it != letThrough.end();) {   // in id order
+	for (auto it = placementState.letThrough.begin(); it != placementState.letThrough.end();) {   // in id order
 		bool inside = false;
 		for (const int m : it->second.units) {
 			const CUnit* u = unitHandler.GetUnit(m);
@@ -532,21 +532,21 @@ void PlacementRule::LetThroughFrame() {
 			continue;
 		}
 		if (CUnit* s = unitHandler.GetUnit(it->first); s != nullptr) WriteBlocking(*s, it->second.state);
-		it = letThrough.erase(it);
+		it = placementState.letThrough.erase(it);
 	}
 }
 
 void PlacementRule::Frame(int frame) {
-	passStart.reset();
-	if (frame % watchEvery == 0 && !watched.empty()) WatchFrame();
-	if (!letThrough.empty()) LetThroughFrame();
-	for (const auto& [id, state] : passing) {
+	placementState.passStart.reset();
+	if (frame % watchEvery == 0 && !placementState.watched.empty()) WatchFrame();
+	if (!placementState.letThrough.empty()) LetThroughFrame();
+	for (const auto& [id, state] : placementState.passing) {
 		if (CUnit* u = unitHandler.GetUnit(id); u != nullptr) WriteBlocking(*u, state);
 	}
-	passing.clear();
-	if (clearNext.empty()) return;
-	const std::vector<ClearSite> list = std::move(clearNext);
-	clearNext.clear();
+	placementState.passing.clear();
+	if (placementState.clearNext.empty()) return;
+	const std::vector<ClearSite> list = std::move(placementState.clearNext);
+	placementState.clearNext.clear();
 	for (const ClearSite& s : list) {
 		if (StillOrdered(s)) ClearUnits(s.team, s.def, s.x, s.z, s.facing, unitHandler.GetUnit(s.builder));
 	}

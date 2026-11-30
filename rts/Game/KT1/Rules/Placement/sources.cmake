@@ -7,5 +7,6 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/DepositCells.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/PlacementRules.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/PlacementKinds.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/PlacementSave.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/PlacementSteps.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/PlacementProps.cpp")

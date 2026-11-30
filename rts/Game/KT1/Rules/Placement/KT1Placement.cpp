@@ -36,8 +36,7 @@
 //             first: a structure remembered and not in sight is a known difference until then
 // Upgrade:    GG.EcoUpgrade.tasks[occ] is read as "an upgrade order in the structure's queue" until the eco upgrade is
 //             readable natively
-// State:      ordered reclaims, watched builders, the clear-next list, let-through and passing units, createdBy, waiting:
-//             none is saved (H06); a loaded game starts them empty
+// State:      PlacementSave keeps in-flight orders, temporary blocking overrides and the game's handoffs (H06).
 // Per step:   watch_s (0.2 s = 6 steps at 30 Hz), moving_speed (0.05 elmos per step)
 // Determinism: units and features in the quad field's order (as Spring.GetUnitsInRectangle gives them, then the core's
 //             id sort); std::map walks in key order
@@ -50,6 +49,7 @@
 #include "PlacementAdapter.h"
 #include "PlacementCheck.h"
 
+#include "Game/KT1/Core/Placement/PlacementSave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
@@ -151,7 +151,9 @@ constexpr int ARG_CELL = 2;   // DESIGN: Points' second argument
 
 } // namespace
 
-PlacementRule::PlacementRule() : Rule({NAME, 1, true, "game_placement; map_props", true, true}) {}   // on by default (step 6 proof, trains 50/51, 2026-11-30); check-safe
+PlacementRule::PlacementRule()
+	: Rule({NAME, 1, true, "game_placement; map_props", true, true, false, Core::Registry::Persist::Saved})
+{}
 
 Data::Report PlacementRule::ReadConfig(std::string_view text, Data::Strictness strictness) {
 	return Data::ParseInto(text, strictness, config);
@@ -176,10 +178,19 @@ void PlacementRule::Start() {
 	ReadDefs();
 	siteValues = P::MakeSiteValues(config, static_cast<float>(mapDims.mapx * SQUARE_SIZE), static_cast<float>(mapDims.mapy * SQUARE_SIZE));
 	watchEvery = std::max(1, static_cast<int>(std::floor(config.watch_s * GAME_SPEED + ROUND)));
-	ordered.clear(); watched.clear(); clearNext.clear(); passing.clear(); letThrough.clear(); createdBy.clear(); records.clear();
-	waiting.clear(); passStart.reset(); points.clear(); havePoints = false; lastOccupant = -1;
-	paysFeatureEnergy = false; propsHanded = false; propFixed = 0; propEnergyOnly = 0;
+	placementState = {};
 	LOG("[KT1] %s: %d structure kind(s), watch every %d step(s)", NAME, structures, watchEvery);
+}
+
+uint32_t PlacementRule::SaveVersion() const { return P::SAVE_VERSION; }
+
+void PlacementRule::Save(Core::Registry::Writer& out) const {
+	P::Save(placementState, out);
+}
+
+bool PlacementRule::Load(Core::Registry::Reader& in, uint32_t version) {
+	// CREg loads units, their command queues and the blocking map. Bring back Placement's bookkeeping only.
+	return version == P::SAVE_VERSION && P::Load(placementState, in);
 }
 
 void PlacementRule::LuaPasses(std::vector<LuaPass>& out) const {
@@ -197,7 +208,7 @@ int PlacementRule::PassCallIn(const std::string& name, const std::string& callin
 	const bool check = Check::InCheck(NAME);
 	const Check::Running running(NAME, check);
 	if (name == PROPS_PASS) {   // map_props' place (step 7); a game older than step 7 hands nothing: its map_props decides
-		if (!propsHanded) return 0;
+		if (!placementState.propsHanded) return 0;
 		if (callin == "AllowCommand") return Answer(L, check, PropCommand(L, first));
 		if (callin == "AllowFeatureBuildStep") return Answer(L, check, PropStep(L, first));
 		return 0;
@@ -329,10 +340,10 @@ const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int 
 
 // GG.Eco.OnPoint(x, z, hx, hz, fine): the deposit nested with the footprint placed by the R10 snap
 bool PlacementRule::OnPoint(float x, float z, float hx, float hz, bool fine) const {
-	if (!havePoints) return true;   // no game_eco: the Lua skips the test too
+	if (!placementState.havePoints) return true;   // no game_eco: the Lua skips the test too
 	float sx = 0, sz = 0;
-	P::Snap(x, z, P::Half{hx, hz}, pointCell, fine, sx, sz);
-	return P::Find(points, P::Around(sx, sz, P::Half{hx, hz}), pointCell) >= 0;
+	P::Snap(x, z, P::Half{hx, hz}, placementState.pointCell, fine, sx, sz);
+	return P::Find(placementState.points, P::Around(sx, sz, P::Half{hx, hz}), placementState.pointCell) >= 0;
 }
 
 // ---------------------------------------------------------------------- the check (GG.Placement.Check)
@@ -343,7 +354,7 @@ P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, 
 		[](float hx, float hz) { return CGround::GetHeightReal(hx, hz); },
 		[&](float sx, float sz) {
 			const CUnit* o = Occupant(def, sx, sz, facing, known ? team : -1);
-			if (o != nullptr) lastOccupant = o->id;
+			if (o != nullptr) placementState.lastOccupant = o->id;
 			return o != nullptr;
 		},
 		[&](float ox, float oz, float hx, float hz, bool fine) { return OnPoint(ox, oz, hx, hz, fine); }, bx, bz);
@@ -363,7 +374,7 @@ void PlacementRule::Refuse(int team, int builder, int def, P::Reason reason, flo
 		Note(std::move(rec));
 	}
 	LOG("[PLACE] refused %s for team %d: %s at %.0f, %.0f", unitDefHandler->GetUnitDefByID(def)->name.c_str(), team, text, x, z);
-	const CUnit* o = reason == P::Reason::OVERLAPS ? unitHandler.GetUnit(lastOccupant) : nullptr;
+	const CUnit* o = reason == P::Reason::OVERLAPS ? unitHandler.GetUnit(placementState.lastOccupant) : nullptr;
 	if (o != nullptr) {
 		LOG("[PLACE]   the structure in the way: %s (unit %d, team %d) at %.0f, %.0f, built %.2f", o->unitDef->name.c_str(),
 			o->id, o->team, o->pos.x, o->pos.z, o->buildProgress);
@@ -380,7 +391,7 @@ PlacementRule* PlacementRule::Self(lua_State* L) {
 void PlacementRule::Note(ListRecord r) {
 	if (!Check::MayWrite()) return;
 	r.frame = gs->frameNum;
-	records.push_back(std::move(r));
+	placementState.records.push_back(std::move(r));
 }
 
 // Drain(): the records since the last call, { {kind = "refusals"|"moved"|"cleared"|"passed", ...}, ... }, fields as
@@ -388,9 +399,9 @@ void PlacementRule::Note(ListRecord r) {
 int PlacementRule::LDrain(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
-	lua_createtable(L, static_cast<int>(r->records.size()), 0);
+	lua_createtable(L, static_cast<int>(r->placementState.records.size()), 0);
 	int i = 0;
-	for (const ListRecord& rec : r->records) {
+	for (const ListRecord& rec : r->placementState.records) {
 		lua_createtable(L, 0, 8);
 		const char* kind = rec.kind == 'r' ? "refusals" : rec.kind == 'm' ? "moved" : rec.kind == 'c' ? "cleared" : "passed";
 		LuaPushNamedString(L, "kind", std::string(kind));
@@ -414,7 +425,7 @@ int PlacementRule::LDrain(lua_State* L) {
 		}
 		lua_rawseti(L, -2, ++i);
 	}
-	r->records.clear();
+	r->placementState.records.clear();
 	return 1;
 }
 
@@ -422,8 +433,8 @@ int PlacementRule::LPoints(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
 	luaL_checktype(L, 1, LUA_TTABLE);
-	r->pointCell = luaL_checkfloat(L, ARG_CELL);
-	r->points.clear();
+	r->placementState.pointCell = luaL_checkfloat(L, ARG_CELL);
+	r->placementState.points.clear();
 	for (int i = 1;; ++i) {
 		lua_rawgeti(L, 1, i);
 		if (!lua_istable(L, -1)) {
@@ -435,10 +446,10 @@ int PlacementRule::LPoints(lua_State* L) {
 		d.z = Entry(L, ENTRY_Z);
 		d.nx = static_cast<int>(Entry(L, ENTRY_NX));
 		d.nz = static_cast<int>(Entry(L, ENTRY_NZ));
-		r->points.push_back(d);
+		r->placementState.points.push_back(d);
 		lua_pop(L, 1);
 	}
-	r->havePoints = true;
+	r->placementState.havePoints = true;
 	return 0;
 }
 
