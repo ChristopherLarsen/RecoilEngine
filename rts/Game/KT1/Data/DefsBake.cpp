@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Data, T07: baked def files (see DefsBake.h for the form).
+// KT1 lint: allow-file number-label format limits of the bake form (float-exact key range, JSON control range, nesting cap, strtol base), not game values
 
 #include "DefsBake.h"
 #include "Json.h"
