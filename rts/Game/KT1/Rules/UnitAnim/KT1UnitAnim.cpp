@@ -31,6 +31,8 @@
 //             Spring.KT1.UnitAnim.AddFunc(unitID, pieces, spec) -> true | FuncTick(unitID, dt, workActive, aimed, agl) | FuncState(unitID):
 //             the door, activation, deploy, lights, cargo door, carried pose and gear of pm/work.lua (S36; Core/UnitAnim/Function.h);
 //             with system Economy on only when it has activation or lights (Operating reads the upkeep)
+//             Spring.KT1.UnitAnim.DeathPlay(unitID, pieces, thrown, spec): the animation part of pm/death.lua Killed (S36;
+//             Core/UnitAnim/Death.h), called from Killed where the Lua made the piece calls; no state
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
@@ -52,6 +54,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
@@ -240,6 +243,7 @@ public:
 		LuaPushRawNamedCFunc(L, "AddFunc", LAddFunc);
 		LuaPushRawNamedCFunc(L, "FuncTick", LFuncTick);
 		LuaPushRawNamedCFunc(L, "FuncState", LFuncState);
+		LuaPushRawNamedCFunc(L, "DeathPlay", LDeathPlay);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -1106,6 +1110,60 @@ private:
 		lua_pushnumber(L, s.cargo); lua_setfield(L, -2, "cargo_door");
 		lua_pushnumber(L, s.carried); lua_setfield(L, -2, "carried_pose");
 		lua_pushnumber(L, s.gearDown); lua_setfield(L, -2, "gear_down");
+		return 1;
+	}
+	static bool PieceList(lua_State* L, int t, int nPieces, std::vector<int32_t>& out) {   // a Lua array of piece numbers (from 1)
+		out.clear();
+		const int n = (int)lua_objlen(L, t);
+		for (int i = 1; i <= n; ++i) {
+			lua_rawgeti(L, t, i);
+			const int p = (int)lua_tonumber(L, -1) - 1;
+			lua_pop(L, 1);
+			if (p < 0 || p >= nPieces) return false;
+			out.push_back(p);
+		}
+		return true;
+	}
+	// pm/death.lua Killed: { pieces in pairs(X.map) order }, { pieces M.Throw throws, in order }, { class = a_dclass, variant, delay,
+	// base, h, crit, shatter = SFX flags, throw = SFX flags }. Returns true when it made the calls (the Lua then makes none)
+	static int LDeathPlay(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		luaL_checktype(L, 4, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		const int nPieces = (int)u->script->pieces.size();
+		Core::UnitAnim::DeathIn in;
+		if (!PieceList(L, 2, nPieces, in.pieces) || !PieceList(L, 3, nPieces, in.thrown)) return 0;
+		lua_getfield(L, 4, "class");
+		const char* cls = lua_isstring(L, -1) ? lua_tostring(L, -1) : "burst";
+		in.cls = std::strcmp(cls, "burst") == 0 ? Core::UnitAnim::DC_BURST : std::strcmp(cls, "crash") == 0 ? Core::UnitAnim::DC_CRASH
+			: std::strcmp(cls, "topple") == 0 ? Core::UnitAnim::DC_TOPPLE : std::strcmp(cls, "collapse") == 0 ? Core::UnitAnim::DC_COLLAPSE : Core::UnitAnim::DC_SINK;
+		lua_pop(L, 1);
+		in.variant = (int)Num(L, 4, "variant", 0);
+		in.delay = Num(L, 4, "delay", 0);
+		in.base = (int)Num(L, 4, "base", 0) - 1;   // Lua piece numbers count from 1; nil: none
+		if (in.base >= nPieces) return 0;
+		in.h = Num(L, 4, "h", 0);
+		in.crit = Flag(L, 4, "crit");
+		in.shatterFlags = (int)Num(L, 4, "shatter", 0);
+		in.throwFlags = (int)Num(L, 4, "throw", 0);
+		std::vector<Core::UnitAnim::DeathCall> calls;
+		Core::UnitAnim::Death::Play(in, calls);
+		CUnitScript* S = u->script;
+		for (const Core::UnitAnim::DeathCall& c : calls) {
+			switch (c.op) {
+				case Core::UnitAnim::DO_STOP_SPIN: S->StopSpin(c.piece, c.axis, c.speed); break;
+				case Core::UnitAnim::DO_EXPLODE: S->Explode(c.piece, c.flags); break;
+				case Core::UnitAnim::DO_HIDE: S->SetVisibility(c.piece, false); break;
+				case Core::UnitAnim::DO_TURN: if (c.speed == 0.0f) S->TurnNow(c.piece, c.axis, c.dest); else S->Turn(c.piece, c.axis, c.speed, c.dest); break;   // Lua Turn: speed 0 is TurnNow
+				case Core::UnitAnim::DO_MOVE: if (c.speed == 0.0f) S->MoveNow(c.piece, c.axis, c.dest); else S->Move(c.piece, c.axis, c.speed, c.dest); break;
+			}
+		}
+		lua_pushboolean(L, 1);
 		return 1;
 	}
 	// pm/link.lua's probes: mask, n, e, s, w
