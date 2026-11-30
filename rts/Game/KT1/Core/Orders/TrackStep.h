@@ -113,7 +113,7 @@ public:
 struct TrackSettings {
 	float mapX = 0, mapZ = 0;        // Game.mapSizeX, Game.mapSizeZ
 	bool terrainDeforms = false;     // Game.mapDamage (ord_reach_sched "0" is TrackParams::schedule false)
-	bool routeFollow = true;         // false: mod option supcomroutefollow "0" or "false"
+	bool routeFollow = false;        // true: mod option supcomroutefollow "1" (off by default, owner 2026-11-30)
 };
 
 struct TrackStop {
