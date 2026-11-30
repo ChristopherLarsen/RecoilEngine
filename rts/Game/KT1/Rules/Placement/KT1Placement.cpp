@@ -6,7 +6,7 @@
 //
 // Replaces:   game_placement (AllowCommand, AllowUnitCreation, AllowFeatureBuildStep, GameFrame, UnitCreated,
 //             UnitDestroyed, FeatureDestroyed). Not yet: the GG.Placement readers and map_props (LUA-FREE S28 step 6)
-// Switch:     mod option kt1_placement = 0 / 1 / check; unset: the family's kt1_fam_econ; neither: off
+// Switch:     mod option kt1_placement = 0 / 1 / check; unset: the family's kt1_fam_econ; neither: on (default since 2026-11-30)
 // Config:     data/kt1/placement.json (Core/Placement/PlacementConfig.h has the keys, defaults and labels)
 // Place:      one H07 pass at the gadget's own layer (-15) with the gadget's call-ins (LuaPasses): the native rule answers
 //             where the Lua answered, between the same gadgets (lua-port port.md step 1). On: the pass answers and the
@@ -139,7 +139,7 @@ constexpr int ARG_CELL = 2;   // DESIGN: Points' second argument
 
 } // namespace
 
-PlacementRule::PlacementRule() : Rule({NAME, 1, true, "game_placement; map_props", false, true}) {}   // off by default; check-safe
+PlacementRule::PlacementRule() : Rule({NAME, 1, true, "game_placement; map_props", true, true}) {}   // on by default (step 6 proof, trains 50/51, 2026-11-30); check-safe
 
 Data::Report PlacementRule::ReadConfig(std::string_view text, Data::Strictness strictness) {
 	return Data::ParseInto(text, strictness, config);
