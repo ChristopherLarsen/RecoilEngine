@@ -401,8 +401,12 @@ private:
 			lines += g.lines; rallies += g.rallies; instances += g.nInst;
 		}
 		groups = static_cast<int>(grouper.list.size());
-		ferryCount = static_cast<int>(ferries.size());
-		for (const auto& f : ferries) instances += f.second.nInst;
+		ferryCount = 0;
+		for (const auto& f : ferries) {
+			if (f.second.first < 0 || f.second.nInst == 0) continue;
+			++ferryCount;
+			instances += f.second.nInst;
+		}
 	}
 
 	// Emit, the ribbon look: connectors from the queue head (the unit, or the group's middle) to each waypoint in turn, laid on

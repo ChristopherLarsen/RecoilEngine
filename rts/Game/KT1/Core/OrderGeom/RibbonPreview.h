@@ -154,7 +154,7 @@ std::vector<Instance> FormationPreview(const std::vector<std::array<LuaNumber, 3
 template <typename H>
 std::vector<Instance> MovePreview(LuaNumber fx, LuaNumber fz, LuaNumber tx, LuaNumber tz, bool straight, const std::vector<P3>* route,
                                   const std::array<float, 4>& col, bool animated, LuaNumber pw0, H height, const RibbonLook& look,
-                                  const PreviewLook& pl, const Pow& pw) {
+                                  const PreviewLook& pl, const Pow& pw, bool* routed = nullptr) {
 	const std::vector<P3> pts = straight ? std::vector<P3>{P3{fx, 0, fz}, P3{tx, 0, tz}} : PreviewPoints(fx, fz, tx, tz, route, pl, pw);
 	LuaNumber u = 0;
 	const std::vector<FPt> f = Follow(pts, height, u, look.lift, look, pw);
@@ -163,6 +163,7 @@ std::vector<Instance> MovePreview(LuaNumber fx, LuaNumber fz, LuaNumber tx, LuaN
 	EmitRibbon(buf, look, f, col, 0, pw0, animated, pl.arrowLen, false, 0);
 	EmitArrow(buf, look, f, col, 0, pw0 * headW, pl.arrowLen, 0);
 	if (static_cast<int>(buf.size()) > pl.moveMax) buf.resize(static_cast<size_t>(pl.moveMax));
+	if (routed != nullptr) *routed = pts.size() > 2 && !buf.empty();
 	return buf;
 }
 

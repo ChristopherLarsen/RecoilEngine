@@ -27,10 +27,12 @@ struct Inputs;
 
 class Previews {
 public:
+	static constexpr int MeanMax = 64;   // DESIGN: first 64 selected units read for the preview's start
 	// MovePreview and its draw, after the ribbons (DrawRibbons): the active command (or the check's forced one), the pointer,
 	// the selection and the queue key decide it; the instances are rebuilt only when its key changes
 	void MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in);
 	// SetPreview: the formation preview's layout (rebuilt only when key changes); DrawPreview's draw; ClearPreview
+	bool FormationMatches(const char* key) const { return hasFormation && formationKey == key; }
 	void SetFormation(const std::string& key, const std::vector<std::array<Core::OrderGeom::LuaNumber, 3>>& rings, float ax, float az,
 	                  float bx, float bz, float w, const DrawView& view);
 	struct FormationLook { bool ribbonStyle = true, shadows = false; float half = 0, width = 1, opacity = 1, anim = 1, epp = 0; };
@@ -40,7 +42,7 @@ public:
 	int FormationCount() const { return static_cast<int>(formation.size()); }
 
 private:
-	void MoveNone() { move.clear(); hasKey = false; }
+	void MoveNone() { move.clear(); hasKey = false; drewRoute = false; }
 	const Core::OrderGeom::RibbonLook look{};
 	const Core::OrderGeom::PreviewLook pl{};
 	// the move preview (movePv, pvRoute, pvRouteKey, pvAt)
@@ -49,11 +51,13 @@ private:
 	bool hasKey = false;
 	std::vector<Core::OrderGeom::P3> route;
 	bool hasRoute = false;
+	bool drewRoute = false;
 	std::array<int, 4> routeKey{};
 	bool hasRouteKey = false;
 	int pvAt = 0;
 	int moveEpoch = -1;
 	int loggedMove = -1;
+	bool loggedRoute = false;
 	// the formation preview
 	std::vector<Core::OrderGeom::Instance> formation;
 	std::string formationKey;

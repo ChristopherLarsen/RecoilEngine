@@ -239,7 +239,7 @@ struct Ribbons::Impl {
 	int lastStep = -1;
 	uint32_t lastSel = 0;
 	bool selSeen = false;
-	int logged = -1;
+	std::array<int, 3> logged{-1, -1, -1};
 	int markerDef = -1;    // ord_ferry_marker's def id (by name, as the widget finds it); -1 not looked up, 0 none
 	int epoch = 0;         // buffers made so far (the previews write their ranges again into a new one)
 	Previews previews;
@@ -346,7 +346,7 @@ Ribbons::~Ribbons() = default;
 void Ribbons::Event(int unit, bool gone) { impl->book.Event(unit, gone); }
 void Ribbons::BeaconCreated() { impl->book.BeaconCreated(); }
 int Ribbons::Ferries() const { return impl->book.ferryCount; }
-void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = -1; }   // the proof line prints again after a switch
+void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1}; }   // the proof line prints again after a switch
 void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; impl->previews.ClearFormation(); }
 Previews& Ribbons::Preview() { return impl->previews; }
 bool Ribbons::Ready(bool shadows) { return impl->InitGL(shadows); }
@@ -460,9 +460,10 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		glDisable(GL_DEPTH_TEST);
 	}
 	const int drawn = any ? book.instances : 0;
-	if (drawn != m.logged) {   // proof subject (lf_proof draw): ribbon instances drawn, on change only
-		m.logged = drawn;
-		LOG("[KT1ORD] ribbons %d lines %d ferries %d", drawn, book.lines, book.ferryCount);
+	const std::array<int, 3> counts{drawn, book.lines, any ? book.ferryCount : 0};
+	if (counts != m.logged) {   // proof subjects: report each change in drawn instances, lines or ferry routes
+		m.logged = counts;
+		LOG("[KT1ORD] ribbons %d lines %d ferries %d", counts[0], counts[1], counts[2]);
 	}
 	return any ? 1 : 0;
 }
@@ -479,13 +480,27 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
 	in.queue = flag("queue");
+	lua_getfield(L, 1, "previewCommand");
+	in.previewCommand = lua_toint(L, -1);
+	lua_pop(L, 1);
+	lua_getfield(L, 1, "previewSelected");
+	if (lua_istable(L, -1)) {
+		const int limit = static_cast<int>(std::min<size_t>(lua_objlen(L, -1), Previews::MeanMax));
+		in.previewSelection.reserve(limit);
+		for (int i = 1; i <= limit; ++i) {
+			lua_rawgeti(L, -1, i);
+			in.previewSelection.push_back(lua_isnumber(L, -1) ? lua_toint(L, -1) : -1);
+			lua_pop(L, 1);
+		}
+	}
+	lua_pop(L, 1);
 	lua_getfield(L, 1, "previewAt");                               // checks: { cmdID, x, z } instead of the pointer
 	if (lua_istable(L, -1)) {
-		lua_rawgeti(L, -1, 1); lua_rawgeti(L, -2, 2); lua_rawgeti(L, -3, 3);
-		if (lua_isnumber(L, -3) && lua_isnumber(L, -2) && lua_isnumber(L, -1)) {
-			in.forced = true; in.forcedCmd = lua_toint(L, -3); in.forcedX = static_cast<float>(lua_tonumber(L, -2)); in.forcedZ = static_cast<float>(lua_tonumber(L, -1));
+		lua_rawgeti(L, -1, 2); lua_rawgeti(L, -2, 3);
+		if (lua_isnumber(L, -2) && lua_isnumber(L, -1)) {
+			in.forced = true; in.forcedX = static_cast<float>(lua_tonumber(L, -2)); in.forcedZ = static_cast<float>(lua_tonumber(L, -1));
 		}
-		lua_pop(L, 3);
+		lua_pop(L, 2);
 	}
 	lua_pop(L, 1);
 	if (r.Draw(*view, DrawPhases::Facts(), in) < 0) return 0;

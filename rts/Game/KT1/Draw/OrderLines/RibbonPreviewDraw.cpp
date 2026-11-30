@@ -6,14 +6,14 @@
 //             FRAME owns them: the queue key (QueueKey), the checks' forced placement (previewAt), the far-view fade's half width,
 //             width and opacity (farview_fade), the elmos per pixel, the look's width, opacity and animation.
 // Reads:      DrawView (Status, UnitCommands, UnitDefInfo, UnitDefModelRadius, GroundHeight, Visible, Feature), FrameFacts
-//             (selection, pointer), the GUI's active command (Spring.GetActiveCommand) and DrawOrderReads::PlanRoute
+//             (pointer), the widget's active command and selection, and DrawOrderReads::PlanRoute
 //             (Spring.RequestPath from unsynced code).
 // Draws:      the instances in the ribbons' buffer ranges the widget used (move preview at MAX_INST - PREVIEW_MAX - MOVE_PV_MAX,
 //             formation at MAX_INST - PREVIEW_MAX) with the ribbons' shader at the selected intensities.
-// Differs:    (1) the selection is read in ascending ids (the Lua: GetSelectedUnits' order): the leader (its queue with Shift, its
-//             move def for the route, its radius for the width) is the lowest id, and past 64 selected units the mean takes the
-//             lowest 64. (2) the route's path is deleted at once (the Lua's when its userdata is collected). (3) the formation
-//             layout is built when it is drawn (the Lua: when hud_formation hands it), from the last layout handed over.
+// Selection:  hud_orderribbons supplies the first selected ids in Spring.GetSelectedUnits() order when placing a preview.
+//             That order chooses the Shift leader and the first 64 positions in the mean. Older widgets draw their own preview.
+// Differs:    the route's path is deleted at once (the Lua's when its userdata is collected). The formation layout is built
+//             when it is drawn (the Lua: when hud_formation hands it), from the last layout handed over.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
@@ -25,9 +25,7 @@
 #include "Game/KT1/Host/DrawOrderReads.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawView.h"
-#include "Game/UI/GuiHandler.h"
 #include "Lua/LuaHandle.h"
-#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "System/Log/ILog.h"
 
@@ -47,7 +45,6 @@ constexpr int PREVIEW_MAX = 1024;     // PLACEHOLDER (PREVIEW_MAX): the formatio
 constexpr int MOVE_PV_MAX = 256;      // DESIGN (MOVE_PV_MAX): the move preview's range, under the formation's
 constexpr int MOVE_FIRST = MAX_INST - PREVIEW_MAX - MOVE_PV_MAX;
 constexpr int FORMATION_FIRST = MAX_INST - PREVIEW_MAX;
-constexpr int MEAN_MAX = 64;          // DESIGN: selected units read for the preview's start
 constexpr int MAX_CMDS = 24;          // PLACEHOLDER (MAX_CMDS): the leader's queue read with Shift
 constexpr int ROUTE_EVERY = 6;        // DESIGN (MOVE_PV_EVERY): frames between route requests
 constexpr float ROUTE_STEP = 32.0f;   // DESIGN (MOVE_PV_STEP): elmos the ends move before the route is asked again
@@ -74,20 +71,13 @@ bool Target(const DrawView& view, const CommandView& c, LuaNumber& x, LuaNumber&
 	return true;
 }
 
-int ActiveCommand() {   // Spring.GetActiveCommand's id; 0: none
-	if (guihandler == nullptr) return 0;
-	const int in = guihandler->inCommand;
-	if (in < 0 || in >= static_cast<int>(guihandler->commands.size())) return 0;
-	return guihandler->commands[in].id;
-}
-
 int Floor(LuaNumber v) { return static_cast<int>(std::floor(v)); }
 
 } // namespace
 
 void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in) {
-	const int cmd = in.forced ? in.forcedCmd : ActiveCommand();
-	const std::vector<int>& sel = facts.Selected();
+	const int cmd = in.previewCommand;
+	const auto& sel = in.previewSelection;
 	if (!OG::PreviewKind(cmd) || sel.empty()) { MoveNone(); hasRoute = false; hasRouteKey = false; }
 	else {
 		const bool straight = OG::PreviewStraight(cmd);
@@ -104,7 +94,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 		else {
 			LuaNumber fx = 0, fz = 0;
 			int k = 0;
-			for (size_t i = 0; i < sel.size() && i < static_cast<size_t>(MEAN_MAX); ++i) {
+			for (size_t i = 0; i < sel.size() && i < static_cast<size_t>(MeanMax); ++i) {
 				UnitStatus s;
 				if (view.Status(sel[i], s)) { fx = fx + s.pos.x; fz = fz + s.pos.z; k += 1; }
 			}
@@ -144,16 +134,17 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 					if (hasLead && ls.defId > 0) radius = view.UnitDefModelRadius(ls.defId);
 					auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
 					move = OG::MovePreview(fx, fz, tx, tz, straight, hasRoute ? &route : nullptr, OG::RibbonColour(OG::FamilyOf(cmd), in.oldHues),
-					                       OG::Animated(cmd), OG::ThinHalf(radius, look), H, look, pl, PW);
+					                       OG::Animated(cmd), OG::ThinHalf(radius, look), H, look, pl, PW, &drewRoute);
 					moveEpoch = -1;
 				}
 			}
 		}
 	}
-	const int n = static_cast<int>(move.size());
-	if (n != loggedMove) {   // proof subject: the move preview's instances, on change only
+	const int n = static_cast<int>(move.size()); const bool routed = n > 0 && drewRoute;
+	if (n != loggedMove || routed != loggedRoute) {   // proof subjects: actually drawn instances and routing
 		loggedMove = n;
-		LOG("[KT1ORD] preview move %d routed %d", n, hasRoute ? 1 : 0);
+		loggedRoute = routed;
+		LOG("[KT1ORD] preview move %d routed %d", n, routed ? 1 : 0);
 	}
 	if (n == 0) return;
 	if (moveEpoch != r.Epoch()) { r.WriteRange(MOVE_FIRST, move); moveEpoch = r.Epoch(); }
@@ -167,7 +158,6 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 
 void Previews::SetFormation(const std::string& k, const std::vector<std::array<LuaNumber, 3>>& rings, float ax, float az, float bx, float bz,
                             float w, const DrawView& view) {
-	if (hasFormation && k == formationKey) return;
 	formationKey = k; hasFormation = true; formationW = w;
 	auto H = [&view](LuaNumber x, LuaNumber z) { return view.GroundHeight(x, z); };
 	formation = OG::FormationPreview(rings, ax, az, bx, bz, w, H, look, pl, PW);
@@ -193,7 +183,11 @@ void Previews::DrawFormation(Ribbons& r, const FormationLook& f) {
 // SetPreview(key, rings, ax, az, bx, bz, w) -> true (nothing: the system is off, the widget keeps its own)
 int LuaSetPreview(lua_State* L, Ribbons& r, const DrawView* view, bool active) {
 	if (CLuaHandle::GetHandleSynced(L) || view == nullptr || !active) return 0;
-	const std::string k = luaL_checkstring(L, 1);
+	const char* k = luaL_checkstring(L, 1);
+	if (r.Preview().FormationMatches(k)) {
+		lua_pushboolean(L, true);
+		return 1;
+	}
 	luaL_checktype(L, 2, LUA_TTABLE);
 	std::vector<std::array<LuaNumber, 3>> rings;
 	for (int i = 1;; ++i) {

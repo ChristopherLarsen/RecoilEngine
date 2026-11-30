@@ -179,6 +179,13 @@ KT1_CASE("RIBBON-PREVIEW", "Smooth: a corner kept, two Chaikin rounds with the e
 	KT1_CHECK_EQ(mv.size(), static_cast<size_t>(2));
 	KT1_CHECK(mv[0][13] == 0 && Near(mv[0][4], 74) && mv[0][12] == 4);                         // the strip stops ARROW_LEN short
 	KT1_CHECK(mv[1][13] == 2 && Near(mv[1][0], 74) && mv[1][4] == 100 && mv[1][7] == 26 && mv[1][12] == 12);   // the head: base, tip, three times as wide
+	const std::vector<P3> nearRoute{{0, 0, 0}, {50, 0, 40}, {100, 0, 0}};
+	const std::vector<P3> shortRoute{{0, 0, 0}, {50, 0, 40}, {100, 0, 300}};
+	bool drewRoute = false;
+	MovePreview(0, 0, 100, 0, false, &nearRoute, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW, &drewRoute);
+	KT1_CHECK(drewRoute);
+	MovePreview(0, 0, 100, 0, false, &shortRoute, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW, &drewRoute);
+	KT1_CHECK(!drewRoute);    // an available path can still be rejected by PreviewPoints and draw straight
 	const std::vector<Instance> fm = FormationPreview({{0, 0, 10}}, 0, 0, 0, 100, 3, flat, look, pl, PW);
 	KT1_CHECK_EQ(fm.size(), static_cast<size_t>(4));                                           // two chevron arms, the facing line and its head
 	KT1_CHECK(Near(fm[0][0], -6) && Near(fm[0][2], -4.2f) && Near(fm[0][6], 6) && fm[0][4] == 0); // back-left arm to the tip, pointing +z
