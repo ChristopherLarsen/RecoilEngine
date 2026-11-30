@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <variant>
 
 #include "PlacementAdapter.h"
 
@@ -81,7 +82,9 @@ uint8_t OptCoded(lua_State* L, int index) {
 // unit (the queue does not: the upgrade order leaves it when the task starts)
 bool Upgrading(const CUnit& u) {
 	const auto it = u.modParams.find("eco_upgrade_state");
-	return it != u.modParams.end() && it->second.value == 2.0f;   // DESIGN (eco_upgrade.lua): STATE_RUNNING
+	if (it == u.modParams.end()) return false;
+	const float* v = std::get_if<float>(&it->second.value);
+	return v != nullptr && *v == 2.0f;   // DESIGN (eco_upgrade.lua): STATE_RUNNING
 }
 
 int Building(const CUnit& u) {
