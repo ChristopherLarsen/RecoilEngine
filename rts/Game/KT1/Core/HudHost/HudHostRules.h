@@ -56,7 +56,7 @@ inline float FitScale(const ScaleBudget& b, float want, float vsy, float ecoDp) 
 // none: 125 % below 900 px high, else 100 %), held so the panels fit
 struct ScaleInputs {
 	float vsx = 1920, vsy = 1080;   // view size, px
-	int uiscale = 0;                // profile percent, 0: none saved
+	float uiscale = 0;                // profile percent, 0: none saved
 	float displayScale = 0;         // Windows scale of a windowed display (WG.display, Q10); 0: not reported
 	float ecoDp = -1;               // the economy panel's measured height, dp (< 0: not yet)
 	bool layoutC = true;
@@ -70,10 +70,10 @@ struct ScaleRules {
 };
 
 // OPT-UISCALE range (UI-SPEC L7)
-inline int ClampUiScale(int pct) { return std::max(50, std::min(200, pct)); }
+inline float ClampUiScale(float pct) { return std::clamp(pct, 50.0f, 200.0f); }
 
 inline float ChosenScale(const ScaleInputs& in) {
-	const int pct = in.uiscale > 0 ? in.uiscale : (in.vsy < 900 ? 125 : 100);
+	const float pct = in.uiscale > 0 ? in.uiscale : (in.vsy < 900 ? 125 : 100);
 	return pct / 100.0f;
 }
 

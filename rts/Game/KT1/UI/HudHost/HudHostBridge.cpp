@@ -32,7 +32,7 @@ int LApply(lua_State* L) {
 	in.vsx = static_cast<float>(globalRendering->viewSizeX);
 	in.vsy = static_cast<float>(globalRendering->viewSizeY);
 	if (in.vsy <= 0) return 0;
-	in.uiscale = static_cast<int>(luaL_optnumber(L, 1, 0));
+	in.uiscale = static_cast<float>(luaL_optnumber(L, 1, 0));
 	in.displayScale = static_cast<float>(luaL_optnumber(L, 2, 0));
 	in.ecoDp = lua_isnumber(L, 3) ? static_cast<float>(lua_tonumber(L, 3)) : -1.0f;
 	in.layoutC = lua_isnoneornil(L, 4) ? true : lua_toboolean(L, 4) != 0;
@@ -63,7 +63,7 @@ int LReport(lua_State* L) {
 
 int LClampScale(lua_State* L) {
 	if (Synced(L)) return 0;
-	lua_pushinteger(L, H::ClampUiScale(static_cast<int>(luaL_checknumber(L, 1))));
+	lua_pushnumber(L, H::ClampUiScale(static_cast<float>(luaL_checknumber(L, 1))));
 	return 1;
 }
 

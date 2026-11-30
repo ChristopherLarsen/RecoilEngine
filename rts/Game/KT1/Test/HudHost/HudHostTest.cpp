@@ -56,6 +56,15 @@ KT1_CASE("HUDHOST-DP-RATIO", "dp ratio at 1080p 100 %, 150 % held by the height 
 	KT1_CHECK_EQ(DpRatio(r, w), 1.125f);                         // 0.75 x 1.5 > 1.0
 }
 
+KT1_CASE("HUDHOST-FRACTIONAL-SCALE", "a saved fractional scale is preserved through the context dp ratio") {
+	constexpr float pct = 112.75f;
+	ScaleInputs in;
+	in.uiscale = ClampUiScale(pct);
+	KT1_CHECK_EQ(in.uiscale, pct);
+	KT1_CHECK_EQ(ChosenScale(in), pct / 100.0f);
+	KT1_CHECK_EQ(DpRatio(ScaleRules{}, in), pct / 100.0f);
+}
+
 KT1_CASE("HUDHOST-STATUS", "status reports the engine's modes in HUD order") {
 	using KT1::Core::HudHost::Status;
 	const auto parts = Status(false, 17, "move & patrol", "free", true);
