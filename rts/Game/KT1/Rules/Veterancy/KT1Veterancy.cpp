@@ -141,8 +141,12 @@ public:
 		lua_rawgeti(L, LUA_REGISTRYINDEX, carrier);
 		lua_pushnumber(L, u);
 		int32_t t = NONE;
-		if (lua_pcall(L, 1, 1, 0) != 0) LOG_L(L_ERROR, "[KT1] Veterancy: carrier hook failed: %s", lua_tostring(L, -1));
-		else if (lua_isnumber(L, -1)) t = lua_toint(L, -1);
+		// braces needed: LOG_L expands to a bare if, so an else after it binds to the macro's if, not this one (S26)
+		if (lua_pcall(L, 1, 1, 0) != 0) {
+			LOG_L(L_ERROR, "[KT1] Veterancy: carrier hook failed: %s", lua_tostring(L, -1));
+		} else if (lua_isnumber(L, -1)) {
+			t = lua_toint(L, -1);
+		}
 		lua_pop(L, 1);
 		return t;
 	}
