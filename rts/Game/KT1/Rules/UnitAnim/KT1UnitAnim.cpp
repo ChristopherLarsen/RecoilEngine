@@ -888,7 +888,7 @@ private:
 		LinkUnit& M = it->second;
 		CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u != M.owner || u->script == nullptr) { r->links.erase(it); return 0; }
-		const int c = (int)math::floor(math::cos(hd) + 0.5f), sn = (int)math::floor(math::sin(hd) + 0.5f);   // structures turn in quarter steps
+		const int c = (int)math::floor(math::cos(hd) + 0.5f), sn = (int)math::floor(math::sin(hd) + 0.5f);   // structures turn in quarter steps; DESIGN: + 0.5 rounds to the nearest, as the Lua
 		const float radius = Core::UnitAnim::Link::Radius(M.cell);
 		bool want[Core::UnitAnim::N_LINK_SIDE];
 		for (int k = 0; k < Core::UnitAnim::N_LINK_SIDE; ++k) {
