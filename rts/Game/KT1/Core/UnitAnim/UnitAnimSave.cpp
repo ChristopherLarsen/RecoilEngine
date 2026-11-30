@@ -185,6 +185,36 @@ bool Get(Reader& r, RadarSaved& m) {
 		&& s.masts >= 0 && s.masts <= N_RADAR_MAST && s.petals >= 0 && s.petals <= N_RADAR_PETAL && s.k >= 1;
 }
 
+constexpr size_t MIN_LINK_BYTES = 4 + 4 * N_LINK_PIECE + 4 + 1 + N_LINK_SIDE;   // DESIGN: an I32 id, the pieces, the cell, the flags
+
+void Put(Writer& w, const LinkSaved& m) {
+	for (const int32_t p : m.pieces) w.I32(p);
+	w.F32(m.cell);
+	w.Bool(m.s.started);
+	for (const bool o : m.s.on) w.Bool(o);
+}
+bool Get(Reader& r, LinkSaved& m) {
+	for (int32_t& p : m.pieces) { p = r.I32(); if (p < -1) return false; }
+	m.cell = r.F32();
+	m.s.started = r.Bool();
+	for (bool& o : m.s.on) o = r.Bool();
+	return r.Ok() && m.cell >= 0;
+}
+
+constexpr size_t MIN_STAGE_BYTES = 4 + 4 + 4 + 4 * 3;   // DESIGN: an I32 id, two empty lists, the state
+
+void Put(Writer& w, const StageSaved& m) {
+	Put(w, m.pieces); Put(w, m.groups);
+	w.I32(m.s.stage); w.I32(m.s.probeStage); w.I32(m.s.hidden);
+}
+bool Get(Reader& r, StageSaved& m) {
+	if (!Get(r, m.pieces) || !Get(r, m.groups)) return false;
+	m.s.stage = r.I32(); m.s.probeStage = r.I32(); m.s.hidden = r.I32();
+	if (!r.Ok() || m.pieces.size() != m.groups.size() || m.s.stage < -1 || m.s.stage > Stage::FINISHED || m.s.probeStage < 0 || m.s.probeStage > Stage::FINISHED) return false;
+	for (size_t i = 0; i < m.pieces.size(); ++i) if (m.pieces[i] < 0 || m.groups[i] < 1 || m.groups[i] > Stage::LAST_GROUP) return false;
+	return m.s.hidden >= 0 && m.s.hidden <= (int32_t)m.pieces.size();
+}
+
 } // namespace
 
 void Save(const Saved& s, Writer& w) {
@@ -210,6 +240,18 @@ void Save(const Saved& s, Writer& w) {
 	for (size_t i = 0; i < s.radarIds.size(); ++i) {
 		w.I32(s.radarIds[i]);
 		Put(w, s.radars[i]);
+	}
+	assert(s.links.size() == s.linkIds.size());
+	PutCount(w, s.linkIds.size());
+	for (size_t i = 0; i < s.linkIds.size(); ++i) {
+		w.I32(s.linkIds[i]);
+		Put(w, s.links[i]);
+	}
+	assert(s.stages.size() == s.stageIds.size());
+	PutCount(w, s.stageIds.size());
+	for (size_t i = 0; i < s.stageIds.size(); ++i) {
+		w.I32(s.stageIds[i]);
+		Put(w, s.stages[i]);
 	}
 }
 
@@ -250,6 +292,28 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.radarIds[i - 1])) return false;   // ascending, each once
 			got.radarIds[i] = id;
 			if (!Get(r, got.radars[i])) return false;
+		}
+	}
+	if (version >= 3) {   // DESIGN: the save version that added the link looks
+		if (!GetCount(r, n, MOST, MIN_LINK_BYTES)) return false;
+		got.linkIds.assign(n, 0);
+		got.links.assign(n, LinkSaved());
+		for (size_t i = 0; i < n; ++i) {
+			const int32_t id = r.I32();
+			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.linkIds[i - 1])) return false;   // ascending, each once
+			got.linkIds[i] = id;
+			if (!Get(r, got.links[i])) return false;
+		}
+	}
+	if (version >= 4) {   // DESIGN: the save version that added the build stages
+		if (!GetCount(r, n, MOST, MIN_STAGE_BYTES)) return false;
+		got.stageIds.assign(n, 0);
+		got.stages.assign(n, StageSaved());
+		for (size_t i = 0; i < n; ++i) {
+			const int32_t id = r.I32();
+			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.stageIds[i - 1])) return false;   // ascending, each once
+			got.stageIds[i] = id;
+			if (!Get(r, got.stages[i])) return false;
 		}
 	}
 	if (!r.Ok()) return false;

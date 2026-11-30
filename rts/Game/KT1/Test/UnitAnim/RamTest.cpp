@@ -101,7 +101,7 @@ KT1_CASE("ANM-RAM-04", "a ram look mid-cycle in the saved part reads back the sa
 	none.ramIds.clear();
 	KT1::Core::Registry::Writer w1;
 	Save(none, w1);
-	const std::string v1 = w1.Bytes().substr(0, w1.Bytes().size() - 8);   // without the ram and radar counts
+	const std::string v1 = w1.Bytes().substr(0, w1.Bytes().size() - 16);   // without the ram, radar, link and stage counts
 	KT1::Core::Registry::Reader r1(v1);
 	Saved c1;
 	KT1_CHECK(Load(c1, r1, 100, 1) && r1.AtEnd() && c1.ramIds.empty());
