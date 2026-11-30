@@ -90,6 +90,7 @@ struct UnitDefView {
 	bool isFactory = false;      // UnitDefs[].isFactory
 	bool canFly = false;         // UnitDefs[].canFly
 	float speed = 0.0f;          // UnitDefs[].speed, elmos a second
+	float wantedHeight = 0.0f;   // UnitDefs[].wantedHeight (= cruiseAltitude), elmos
 };
 
 struct FeatureDefView {

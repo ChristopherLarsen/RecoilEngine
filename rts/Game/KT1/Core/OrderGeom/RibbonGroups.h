@@ -1,0 +1,276 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 core: the order ribbons' entries, incremental grouper and slots (D13, the port of game-build LuaUI/hud/orderline_geom.lua
+// NewGrouper (Add, Remove, Fit), NewSlots, PatrolClosing, ExcludedTarget and hud_orderribbons' Entry legs). Engine-free.
+// A group keeps its identity (a handle into the pool) while members come and go, as the Lua's group table does: its slot, its
+// fan id and its place in the list (the draw order) stay with it.
+
+#ifndef KT1_CORE_ORDERGEOM_RIBBON_GROUPS_H
+#define KT1_CORE_ORDERGEOM_RIBBON_GROUPS_H
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <map>
+#include <set>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+#include "Game/KT1/Core/OrderGeom/RibbonGeom.h"
+
+namespace KT1 {
+namespace Core {
+namespace OrderGeom {
+
+// one drawn leg of a unit's queue (hud_orderribbons Entry)
+struct RLeg {
+	int id = 0;
+	Fam fam = Fam::Default;
+	LuaNumber x = 0, y = 0, z = 0;
+	bool hasTarget = false;      // a one-param order: its unit or feature id
+	LuaNumber target = 0;
+	int shape = SHAPE_DOT;
+	bool build = false;
+	bool closing = false;        // PatrolClosing's leg: no marker of its own
+};
+
+struct REntry {
+	int unit = -1;
+	LuaNumber x = 0, z = 0;
+	std::vector<RLeg> legs;
+	bool factory = false;
+	bool hasAir = false;         // an aircraft: its flight height (capped) in air
+	LuaNumber air = 0;
+	int defId = 0;
+	bool sel = false;            // selected when read (re-keyed on a selection change)
+	int group = -1;              // its group's handle
+};
+
+// GEOM.PatrolClosing (UI-153 v6 R12): a queue ending in two or more patrol points also closes back to the first of them
+inline bool PatrolClosing(const std::vector<RLeg>& legs, RLeg& out) {
+	constexpr int PATROL = 15;   // CMD.PATROL
+	const RLeg* first = nullptr;
+	int run = 0;
+	for (int i = static_cast<int>(legs.size()) - 1; i >= 0; --i) {
+		if (legs[i].id != PATROL || legs[i].closing) break;
+		first = &legs[i];
+		run += 1;
+	}
+	if (run < 2) return false;
+	const RLeg& last = legs.back();
+	out = RLeg{};
+	out.id = last.id; out.fam = last.fam; out.x = first->x; out.y = first->y; out.z = first->z; out.shape = first->shape; out.closing = true;
+	return true;
+}
+
+// GEOM.ExcludedTarget (path-decals item 8): a build of a factory or a stockpiling def, a guard on a commander ("_cmd_" in its
+// name, DESIGN) draw nothing
+inline bool ExcludedTarget(int id, bool hasDef, bool defFactory, bool defStockpile, bool defCommander) {
+	constexpr int GUARD = 25;    // CMD.GUARD
+	if (!hasDef) return false;
+	if (id < 0) return defFactory || defStockpile;
+	if (id == GUARD) return defCommander;
+	return false;
+}
+
+struct RGroup {
+	std::vector<int> members;    // units, in join order
+	int n = 0;
+	LuaNumber x = 0, z = 0;
+	std::vector<RLeg> legs;      // members[0]'s legs at the mean points
+	int leader = -1;             // the member nearest the centre (unit)
+	bool live = true;
+	bool keyed = false;          // in the cell lookup
+	bool released = false;       // dead and on the spare list
+	std::tuple<bool, std::vector<int>, LuaNumber, LuaNumber> cell;
+	// the draw side's book (hud_orderribbons Slot)
+	int first = -1, cap = 0, nInst = 0;
+	int gid = 0;                 // fan id, 0: none yet
+	std::set<FanCell> fanCells;
+	bool keySel = false;
+	bool hasBox = false;
+	std::array<LuaNumber, 4> box{};   // waypoints' x0, z0, x1, z1
+	int lines = 0, rallies = 0;
+	LuaNumber markW = 0;         // info.markW (the hover pick's radius)
+	bool emitted = false;        // g.info is set
+};
+
+struct RibbonGroupLook {
+	LuaNumber groupR = 64;          // DESIGN (GROUP_R)
+	LuaNumber shareR = 8;           // DESIGN (SHARE_R)
+	LuaNumber groupSpread = 800;    // DESIGN (GROUP_SPREAD)
+};
+
+// GEOM.NewGrouper over entries kept by unit
+class RibbonGrouper {
+public:
+	RibbonGroupLook look;
+	std::vector<RGroup> pool;                       // handles
+	std::vector<int> list;                          // live groups in the Lua list's order
+	std::unordered_map<int, REntry> entries;        // unit -> its entry
+
+	void Clear() { pool.clear(); list.clear(); entries.clear(); cells.clear(); spare.clear(); }
+	// a dead group's handle, once nothing refers to it (its queued rebuild ran): Add takes it again
+	void Release(int h) { if (h >= 0 && !pool[h].live && pool[h].n == 0 && !pool[h].released) { pool[h].released = true; spare.push_back(h); } }
+
+	// Fit: sums, the mean legs from the first member's, the leader
+	void Fit(RGroup& g, const Pow& pw) const {
+		const int n = static_cast<int>(g.members.size());
+		g.n = n;
+		if (n == 0) return;
+		LuaNumber sx = 0, sz = 0;
+		std::vector<std::array<LuaNumber, 3>> sum;
+		for (const int u : g.members) {
+			const REntry& m = entries.at(u);
+			sx = sx + m.x; sz = sz + m.z;
+			for (size_t i = 0; i < m.legs.size(); ++i) {
+				if (i >= sum.size()) sum.push_back({0, 0, 0});
+				sum[i][0] = sum[i][0] + m.legs[i].x; sum[i][1] = sum[i][1] + m.legs[i].y; sum[i][2] = sum[i][2] + m.legs[i].z;
+			}
+		}
+		const LuaNumber fn = static_cast<LuaNumber>(n);
+		g.x = sx / fn; g.z = sz / fn;
+		const REntry& lead = entries.at(g.members[0]);
+		g.legs.clear();
+		for (size_t i = 0; i < sum.size() && i < lead.legs.size(); ++i) {
+			RLeg l = lead.legs[i];
+			l.x = sum[i][0] / fn; l.y = sum[i][1] / fn; l.z = sum[i][2] / fn;
+			g.legs.push_back(l);
+		}
+		LuaNumber best = HUGE_VALF;
+		for (const int u : g.members) {
+			const REntry& m = entries.at(u);
+			const LuaNumber d = pw.Sq(m.x - g.x) + pw.Sq(m.z - g.z);
+			if (d < best) { best = d; g.leader = u; }
+		}
+	}
+
+	// R:Add: the entry (moved in) joins a near group of its signature or starts one; returns the group's handle
+	int Add(REntry e, const Pow& pw) {
+		const int unit = e.unit;
+		entries[unit] = std::move(e);
+		REntry& en = entries[unit];
+		int found = -1;
+		const bool keyed = !en.legs.empty() && !en.factory;
+		Key key;
+		if (keyed) {
+			key = KeyOf(en, en.legs[0].x, en.legs[0].z);
+			for (int dx = -1; dx <= 1 && found < 0; ++dx) {
+				for (int dz = -1; dz <= 1 && found < 0; ++dz) {
+					Key k = key;
+					std::get<2>(k) = std::get<2>(key) + static_cast<LuaNumber>(dx);
+					std::get<3>(k) = std::get<3>(key) + static_cast<LuaNumber>(dz);
+					const auto it = cells.find(k);
+					if (it == cells.end()) continue;
+					for (const int h : it->second) if (pool[h].n > 0 && Near(pool[h], en, pw)) { found = h; break; }
+				}
+			}
+		}
+		if (found >= 0) {
+			pool[found].members.push_back(unit);
+		} else {
+			if (!spare.empty()) { found = spare.back(); spare.pop_back(); pool[found] = RGroup{}; }
+			else { found = static_cast<int>(pool.size()); pool.push_back(RGroup{}); }
+			pool[found].members.push_back(unit);
+			list.push_back(found);
+			if (keyed) {
+				pool[found].keyed = true;
+				pool[found].cell = key;
+				cells[key].push_back(found);
+			}
+		}
+		en.group = found;
+		Fit(pool[found], pw);
+		return found;
+	}
+
+	// R:Remove: the unit's entry leaves its group (refitted; gone from the list and the cells when empty); returns the group's
+	// handle (-1: it had none). The entry itself is dropped.
+	int Remove(int unit, const Pow& pw) {
+		const auto it = entries.find(unit);
+		if (it == entries.end()) return -1;
+		const int h = it->second.group;
+		if (h < 0) { entries.erase(it); return -1; }
+		RGroup& g = pool[h];
+		const auto m = std::find(g.members.begin(), g.members.end(), unit);
+		if (m != g.members.end()) g.members.erase(m);
+		it->second.group = -1;
+		Fit(g, pw);                      // with the entry still readable: Fit reads only the members
+		entries.erase(it);
+		if (g.n == 0) {
+			g.live = false;
+			list.erase(std::find(list.begin(), list.end(), h));
+			if (g.keyed) {
+				auto& c = cells[g.cell];
+				const auto ci = std::find(c.begin(), c.end(), h);
+				if (ci != c.end()) c.erase(ci);
+			}
+		}
+		return h;
+	}
+
+private:
+	using Key = std::tuple<bool, std::vector<int>, LuaNumber, LuaNumber>;   // (air, the order ids), floor(x / R), floor(z / R)
+	std::map<Key, std::vector<int>> cells;
+	std::vector<int> spare;                         // released handles
+
+	Key KeyOf(const REntry& e, LuaNumber x, LuaNumber z) const {
+		std::vector<int> sig;
+		for (const RLeg& l : e.legs) sig.push_back(l.id);
+		return Key{e.hasAir, std::move(sig), std::floor(x / look.groupR), std::floor(z / look.groupR)};
+	}
+
+	bool Near(const RGroup& g, const REntry& e, const Pow& pw) const {
+		if (pw.Sq(e.x - g.x) + pw.Sq(e.z - g.z) > pw.Sq(look.groupSpread)) return false;
+		for (size_t i = 0; i < e.legs.size(); ++i) {
+			if (i >= g.legs.size()) return false;
+			const RLeg& l = g.legs[i];
+			if (pw.Sq(e.legs[i].x - l.x) + pw.Sq(e.legs[i].z - l.z) > pw.Sq(look.shareR)) return false;
+			if (e.legs[i].hasTarget != l.hasTarget || (l.hasTarget && e.legs[i].target != l.target)) return false;
+		}
+		return true;
+	}
+};
+
+// GEOM.NewSlots: power-of-two slots over [0, max); a freed slot goes on its size's free list (taken last in, first out)
+class RibbonSlots {
+public:
+	explicit RibbonSlots(int max = 16384) : max(max) {}
+	int high = 0;
+	// first instance and the capacity; false when full
+	bool Alloc(int n, int& first, int& cap) {
+		cap = 8;
+		while (cap < n) cap *= 2;
+		auto& list = free[cap];
+		if (!list.empty()) {
+			first = list.back();
+			list.pop_back();
+		} else if (high + cap <= max) {
+			first = high;
+			high += cap;
+		} else {
+			return false;
+		}
+		size[first] = cap;
+		return true;
+	}
+	void Free(int first) {
+		const auto it = size.find(first);
+		if (it == size.end()) return;
+		free[it->second].push_back(first);
+		size.erase(it);
+	}
+	void Reset() { free.clear(); size.clear(); high = 0; }
+	void SetMax(int m) { max = m; }
+
+private:
+	int max;
+	std::map<int, std::vector<int>> free;
+	std::map<int, int> size;
+};
+
+} // namespace OrderGeom
+} // namespace Core
+} // namespace KT1
+
+#endif

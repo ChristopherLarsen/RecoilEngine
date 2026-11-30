@@ -1,0 +1,401 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system OrderLines, D13: the order ribbons (game-build hud_orderribbons.lua, its ribbon look) drawn by the engine.
+//
+// Replaces:   hud_orderribbons' Draw for the ribbon look: its queue reads, grouping, slots and GL4 draw. The widget stays loaded:
+//             its Draw (called from hud_orderlines DrawWorld, the place the Lua drew) calls DrawRibbons while the system is on,
+//             then draws its own formation and move previews (they stay Lua in this step); its UnitCommand, UnitCmdDone,
+//             UnitIdle and UnitDestroyed hand the event over (RibbonEvent). The path look stays Lua.
+// Reads:      DrawView (TeamUnits, Status, UnitCommands, UnitDefInfo, UnitDefParam place_x/place_z, UnitDefModelRadius, the
+//             ord_stop_x/z rules params, GroundHeight, Visible, Feature) and FrameFacts (selection, step, pointer).
+// Draws:      the book's buffer (Core/OrderGeom/RibbonBook.h) with the widget's GLSL (RibbonShader.cpp), state and uniforms:
+//             depth test LEQUAL, no depth write, no culling, alpha blending, the shadow map on unit 4 when Shadows is on; one
+//             instanced triangle strip of 4 corners per instance over the slots, as the Lua's gl4_units layer draws.
+// Differs:    (1) no wall-clock credit (WORK_MS): up to 4 slots and 8 queue reads a frame, counted. (2) fan cells and their
+//             groups are visited in ascending order (the Lua: hash-table order), so the queue order of rebuilt neighbours may
+//             differ. (3) no ferry routes, no planned paths: a first move leg to a goal the unit cannot reach ends at the goal
+//             unless ord_orders published its stop point (the Lua also tests the path's shape and the terrain). (4) the hover
+//             pick reads the frame's pointer ray (a unit under the pointer; else the ground under it). (5) the dev checks'
+//             forced hover (WG.hudOrderRibbons.hoverUnit, hoverWaypoint) is not honoured: run those with the switch off.
+//             (6) the HUD icon atlas is not bound: the ribbon look never samples it (its markers are decals and dots).
+//             (7) on a switch from the engine to the Lua and back each side reads every queue again (both start from the same
+//             unit list, so their slots match).
+//             (8) a dead group's handle is reused by the next new group (the Lua makes a new table): the draw order is the
+//             slots' and is unchanged. (9) the minimap's pointer is not read for the hover (the Lua's IsAbove does).
+//             (10) the dev checks read the Lua's book, which stands still while the engine draws.
+// Falls back: no GL4 shader (compile or link failure): DrawRibbons returns nothing and the widget draws them.
+// Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
+
+#include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
+
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+#include "Game/KT1/Core/OrderGeom/RibbonBook.h"
+#include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Draw/OrderLines/RibbonShader.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/DrawView.h"
+#include "Lua/LuaHandle.h"
+#include "lib/lua/include/LuaInclude.h"
+#include "Rendering/GL/myGL.h"
+#include "Rendering/ShadowHandler.h"
+#include "Rendering/Shaders/Shader.h"
+#include "Rendering/Shaders/ShaderHandler.h"
+#include "Rendering/UniformConstants.h"
+#include "System/creg/creg_cond.h"
+#include "Rendering/Models/ModelsMemStorageDefs.h"   // after creg_cond: it declares a creg struct
+#include "System/Log/ILog.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+namespace OrderLinesRibbons {
+
+namespace {
+
+namespace OG = Core::OrderGeom;
+using OG::LuaNumber;
+
+LuaNumber EngPow(LuaNumber a, LuaNumber b) { return math::pow(a, b); }   // the Lua's `^` (luai_numpow)
+
+constexpr int MAX_UNITS = 1000;       // PLACEHOLDER (hud_orderlines MAX_UNITS_GL4): units the ribbon look draws
+constexpr int GUARD = 25;             // DESIGN: the engine's CMD.GUARD
+constexpr size_t STRIDE = 24 * 4;     // DESIGN: 20 floats and the 4 unsigned ints of the unit's instance data, as the Lua layer's
+constexpr const char* PROGRAM = "KT1 OrderRibbons";
+
+// Lua tonumber of a def's custom parameter: a whole number in the string (spaces around allowed), else none
+bool ParseLuaNumber(std::string_view s, float& out) {
+	const std::string text(s);
+	char* end = nullptr;
+	const float v = std::strtof(text.c_str(), &end);
+	if (end == text.c_str()) return false;
+	while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') ++end;
+	if (*end != '\0') return false;
+	out = v;
+	return true;
+}
+
+// hud_orderribbons' reads through the draw door
+class ViewReader final : public OG::RibbonReader {
+public:
+	ViewReader(const DrawView& v, const FrameFacts& f) : view(v), facts(f) {}
+	LuaNumber Height(LuaNumber x, LuaNumber z) const override { return view.GroundHeight(x, z); }
+	bool UnitPos(int unit, LuaNumber& x, LuaNumber& z) const override {
+		UnitStatus s;
+		if (!view.Status(unit, s)) return false;
+		x = s.pos.x; z = s.pos.z;
+		return true;
+	}
+	bool Stop(int unit, LuaNumber& x, LuaNumber& z) const override {
+		float a = 0.0f, b = 0.0f;
+		if (!view.UnitRulesParam(unit, "ord_stop_x", a) || !view.UnitRulesParam(unit, "ord_stop_z", b)) return false;
+		x = a; z = b;
+		return true;
+	}
+	bool Radius(int unit, LuaNumber& r) const override {   // UnitDefs[GetUnitDefID(u)].radius: the model's
+		UnitStatus s;
+		if (!view.Status(unit, s) || s.defId <= 0) return false;
+		r = view.UnitDefModelRadius(s.defId);
+		return true;
+	}
+	void Footprint(int defId, LuaNumber& hx, LuaNumber& hz) const override {
+		UnitDefView d;
+		const bool has = view.UnitDefInfo(defId, d);
+		std::string_view s;
+		float px = 0.0f, pz = 0.0f;
+		const bool ox = view.UnitDefParam(defId, "place_x", s) && ParseLuaNumber(s, px);
+		const bool oz = view.UnitDefParam(defId, "place_z", s) && ParseLuaNumber(s, pz);
+		hx = (ox ? px : static_cast<LuaNumber>(has ? d.xsize : 2) * 8) / 2;   // DESIGN: the Lua's (place_x or xsize * 8) / 2, 2 without a def
+		hz = (oz ? pz : static_cast<LuaNumber>(has ? d.zsize : 2) * 8) / 2;   // DESIGN: the same in z
+	}
+	bool Selected(int unit) const override { return facts.IsSelected(unit); }
+
+	// hud_orderribbons Target: a queued order's place
+	bool Target(const CommandView& c, LuaNumber& x, LuaNumber& y, LuaNumber& z) const {
+		if (c.nParams >= 3) { x = c.params[0]; y = c.params[1]; z = c.params[2]; return true; }   // DESIGN: the Lua's #p >= 3
+		if (c.nParams != 1) return false;
+		const int id = static_cast<int>(c.params[0]);
+		if (view.Visible(id)) {
+			UnitStatus s;
+			if (!view.Status(id, s)) return false;
+			x = s.pos.x; y = s.pos.y; z = s.pos.z;
+			return true;
+		}
+		FeatureView fv;
+		if (!view.Feature(id - view.UnitCapacity(), fv)) return false;
+		x = fv.pos.x; y = fv.pos.y; z = fv.pos.z;
+		return true;
+	}
+
+	bool Entry(int unit, int maxCmds, OG::REntry& out) const override {
+		UnitStatus s;
+		if (!view.Status(unit, s)) return false;
+		view.UnitCommands(unit, maxCmds, cmds);
+		if (cmds.empty()) return false;
+		out = OG::REntry{};
+		for (const CommandView& c : cmds) {
+			OG::Fam fam = (c.options & 8) != 0 ? OG::Fam::None : OG::FamilyOf(c.id);   // DESIGN: CMD.OPT_INTERNAL (8), the queue's own steps
+			LuaNumber x = 0, y = 0, z = 0;
+			const bool at = Target(c, x, y, z);
+			if (fam != OG::Fam::None && at) {                   // path-decals item 8: no line to a factory or silo site, a commander
+				UnitDefView d;
+				bool has = false;
+				if (c.id < 0) has = view.UnitDefInfo(-c.id, d);
+				else if (c.id == GUARD && c.nParams >= 1) {
+					UnitStatus t;
+					has = view.Status(static_cast<int>(c.params[0]), t) && view.UnitDefInfo(t.defId, d);
+				}
+				const bool cmdr = has && d.name.find("_cmd_") != std::string_view::npos;
+				// UnitDefs[].canStockpile is nil in this engine (LuaUnitDefs.cpp lists it inside a comment): the Lua excludes factories only
+				if (OG::ExcludedTarget(c.id, has, has && d.isFactory, false, cmdr)) fam = OG::Fam::None;
+			}
+			if (fam == OG::Fam::None || !at) continue;
+			OG::RLeg l;
+			l.id = c.id; l.fam = fam; l.x = x; l.y = y; l.z = z;
+			l.hasTarget = c.nParams == 1;
+			l.target = c.params[0];
+			l.shape = OG::ShapeOf(c.id);
+			l.build = c.id < 0;
+			out.legs.push_back(l);
+		}
+		if (out.legs.empty()) return false;
+		OG::RLeg closing;
+		if (OG::PatrolClosing(out.legs, closing)) out.legs.push_back(closing);
+		UnitDefView d;
+		if (view.UnitDefInfo(s.defId, d)) {
+			out.factory = d.isFactory;
+			if (d.canFly) {                                     // aircraft: their flight height, at most AIR_MAX
+				out.hasAir = true;
+				out.air = (look.airMax < d.wantedHeight) ? look.airMax : d.wantedHeight;
+			}
+		}
+		out.unit = unit; out.x = s.pos.x; out.z = s.pos.z; out.defId = s.defId;
+		out.sel = facts.IsSelected(unit);
+		return true;
+	}
+
+private:
+	const DrawView& view;
+	const FrameFacts& facts;
+	const OG::RibbonLook look;
+	mutable std::vector<CommandView> cmds;
+};
+
+// the engine's per-unit uniform block as an array (LuaUI/Include/gl4_units.lua UnitDataGLSL); empty when not as expected
+std::string UnitBlock() {
+	const std::string& def = ModelUniformData::GetGLSLDefinition();
+	const size_t buffer = def.find("buffer");
+	const size_t open = buffer == std::string::npos ? buffer : def.find('{', buffer);
+	const size_t close = def.rfind('}');
+	if (open == std::string::npos || close == std::string::npos || close < open) return {};
+	const std::string members = def.substr(open, close - open + 1);
+	if (members.find("drawPos") == std::string::npos) return {};
+	return "struct UnitUniforms " + members + ";\nlayout (std140, binding = 1) readonly buffer UnitUniformsBuffer { UnitUniforms uni[]; };\n";
+}
+
+void ReplaceFirst(std::string& s, const std::string& mark, const std::string& with) {
+	const size_t at = s.find(mark);
+	if (at != std::string::npos) s.replace(at, mark.size(), with);
+}
+
+} // namespace
+
+struct Ribbons::Impl {
+	const OG::Pow pw{EngPow};
+	OG::RibbonBook book{pw};
+	std::vector<int> units;
+	std::vector<uint8_t> bytes;
+	Shader::IProgramObject* shader = nullptr;
+	bool shaderShadow = false, failed = false;
+	GLuint vao = 0, quad = 0, inst = 0;
+	int lastStep = -1;
+	uint32_t lastSel = 0;
+	bool selSeen = false;
+	int logged = -1;
+
+	bool InitGL(bool shadows) {
+		if (shader != nullptr && shaderShadow == shadows) return true;
+		if (failed) return false;
+		KillGL();
+		failed = true;
+		const std::string block = UnitBlock();
+		if (block.empty()) { LOG_L(L_WARNING, "[KT1] OrderLines ribbons: no engine unit uniform block with drawPos"); return false; }
+		std::string vs = RibbonVS(shadows), fs = RibbonFS(shadows);
+		ReplaceFirst(vs, "%UBO%", UniformConstants::GetInstance().GetGLSLDefinition(0));
+		ReplaceFirst(vs, "//UNIT_DATA", block);
+		shader = shaderHandler->CreateProgramObject("[KT1]", PROGRAM);
+		shader->AttachShaderObject(shaderHandler->CreateShaderObject(vs, "", GL_VERTEX_SHADER));
+		shader->AttachShaderObject(shaderHandler->CreateShaderObject(fs, "", GL_FRAGMENT_SHADER));
+		shader->Link();
+		if (!shader->IsValid()) {
+			LOG_L(L_WARNING, "[KT1] OrderLines ribbons shader: %s", shader->GetLog().c_str());
+			shaderHandler->ReleaseProgramObject("[KT1]", PROGRAM);
+			shader = nullptr;
+			return false;
+		}
+		shaderShadow = shadows;
+		shader->Enable();
+		shader->SetUniform("icons", 0);
+		if (shadows) shader->SetUniform("shadowTex", 4);   // DESIGN: the widget's uniformInt (texture unit 4)
+		shader->Disable();
+		// the Lua layer: a 4-corner quad (0,0) (1,0) (0,1) (1,1) drawn as a strip, and the instance buffer (p0, p1, col, par, ext,
+		// then instData as unsigned ints), zeroed
+		static const float CORNERS[8] = {0, 0, 1, 0, 0, 1, 1, 1};
+		glGenVertexArrays(1, &vao);
+		glGenBuffers(1, &quad);
+		glGenBuffers(1, &inst);
+		glBindVertexArray(vao);
+		glBindBuffer(GL_ARRAY_BUFFER, quad);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(CORNERS), CORNERS, GL_STATIC_DRAW);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+		glBindBuffer(GL_ARRAY_BUFFER, inst);
+		const std::vector<uint8_t> zero(STRIDE * static_cast<size_t>(book.look.maxInst), 0);
+		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(zero.size()), zero.data(), GL_DYNAMIC_DRAW);
+		for (int a = 0; a < 5; ++a) {   // DESIGN: the layer's five vec4 attributes (p0, p1, col, par, ext) at locations 1-5
+			glEnableVertexAttribArray(1 + a);
+			glVertexAttribPointer(1 + a, 4, GL_FLOAT, GL_FALSE, STRIDE, reinterpret_cast<const void*>(static_cast<uintptr_t>(16 * a)));
+			glVertexAttribDivisor(1 + a, 1);
+		}
+		glEnableVertexAttribArray(6);   // DESIGN: instData, location 6, after the 80 bytes of floats
+		glVertexAttribIPointer(6, 4, GL_UNSIGNED_INT, STRIDE, reinterpret_cast<const void*>(static_cast<uintptr_t>(80)));
+		glVertexAttribDivisor(6, 1);
+		glBindVertexArray(0);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		book.uploads.clear();
+		book.ForceRegroup();                                   // a new buffer holds nothing: every slot written again
+		failed = false;
+		return true;
+	}
+
+	void KillGL() {
+		if (shader != nullptr) shaderHandler->ReleaseProgramObject("[KT1]", PROGRAM);
+		shader = nullptr;
+		if (vao != 0) glDeleteVertexArrays(1, &vao);
+		if (quad != 0) glDeleteBuffers(1, &quad);
+		if (inst != 0) glDeleteBuffers(1, &inst);
+		vao = quad = inst = 0;
+	}
+
+	// the written ranges into the buffer; instance data of each instance's unit (its uniform slot: InstanceDataFromUnitIDs)
+	void Upload(const DrawView& view) {
+		if (book.uploads.empty()) return;
+		glBindBuffer(GL_ARRAY_BUFFER, inst);
+		for (const OG::UploadRange& r : book.uploads) {
+			bytes.assign(STRIDE * static_cast<size_t>(r.count), 0);
+			for (int i = 0; i < r.count; ++i) {
+				uint8_t* o = bytes.data() + STRIDE * static_cast<size_t>(i);
+				std::memcpy(o, book.inst[r.first + i].data(), 20 * 4);   // DESIGN: the 20 floats
+				if (!r.units) continue;
+				UnitStatus s;
+				const uint32_t data[4] = {0, view.Status(book.unitOf[r.first + i], s) ? static_cast<uint32_t>(s.uniformSlot) : 0u, 0, 0};
+				std::memcpy(o + 80, data, sizeof(data));   // DESIGN: instData after the floats
+			}
+			glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(STRIDE * static_cast<size_t>(r.first)), static_cast<GLsizeiptr>(bytes.size()),
+			                bytes.data());
+		}
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		book.uploads.clear();
+	}
+};
+
+Ribbons::Ribbons() : impl(std::make_unique<Impl>()) {}
+Ribbons::~Ribbons() = default;
+void Ribbons::Event(int unit, bool gone) { impl->book.Event(unit, gone); }
+void Ribbons::Resume() { impl->book.ForceRegroup(); }
+void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); }
+int Ribbons::Lines() const { return impl->book.lines; }
+int Ribbons::Rallies() const { return impl->book.rallies; }
+int Ribbons::Instances() const { return impl->book.instances; }
+int Ribbons::GroupKeyOf(int unit) const { return impl->book.GroupKeyOf(unit); }
+
+int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& in) {
+	Impl& m = *impl;
+	if (!m.InitGL(in.shadows)) return -1;
+	OG::RibbonBook& book = m.book;
+	if (in.fresh) book.Reset();
+	for (int s = m.lastStep < 0 ? facts.Step() : m.lastStep + 1; s <= facts.Step(); ++s) book.Step(s);   // GameFrame's sync beat
+	m.lastStep = facts.Step();
+	if (m.selSeen && facts.SelectionChanges() != m.lastSel) book.SelectionChanged();
+	m.lastSel = facts.SelectionChanges(); m.selSeen = true;
+	m.units.clear();
+	if (in.shown) {                                            // GEOM.ShownUnits: the army's units, at most MAX_UNITS
+		view.TeamUnits(view.Viewer().team, m.units);
+		if (static_cast<int>(m.units.size()) > MAX_UNITS) m.units.resize(MAX_UNITS);
+	}
+	book.rallyMarkers = in.rallyMarkers;
+	const ViewReader reader(view, facts);
+	const bool any = book.Frame(m.units, in.oldHues, reader);
+	m.Upload(view);
+	if (any) {
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glDepthMask(GL_FALSE);
+		glDisable(GL_CULL_FACE);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		if (in.shadows) {
+			glActiveTexture(GL_TEXTURE4);
+			glBindTexture(GL_TEXTURE_2D, shadowHandler.GetShadowTextureID());
+			shadowHandler.SetupShadowTexSamplerRaw();
+			glActiveTexture(GL_TEXTURE0);
+		}
+		const PointerFacts& p = facts.Pointer();
+		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.epp);
+		const OG::RibbonLook& look = book.look;
+		m.shader->Enable();
+		m.shader->SetUniform("params", in.time, 1.0f, 2.6f, static_cast<float>(book.HoverLeg()));   // ribbon look; GLOW_W (DESIGN)
+		m.shader->SetUniform("zoom", 1.5f * in.epp, OG::ThinHalf(16, look), in.viewH / 1440.0f, 0.0f);   // DESIGN: the widget's numbers
+		m.shader->SetUniform("tune", in.width, in.opacity, in.anim, 0.0f);
+		m.shader->SetUniform("look", static_cast<float>(book.HoverKey()), in.lepp, book.markPxLo, book.markPxHi);
+		m.shader->SetUniform("lineI", 0.20f, 0.6f, 1.0f, 0.0f);   // DESIGN: GEOM.INTENSITY line (normal, selected, hovered)
+		m.shader->SetUniform("glowI", 0.0f, 0.06f, 0.12f, 0.0f);   // DESIGN: GEOM.INTENSITY glow
+		m.shader->SetUniform("markI", 0.267f, 0.533f, 1.0f, 0.0f);   // DESIGN: GEOM.INTENSITY marker
+		m.shader->SetUniform("atlas", 402.0f, 452.0f, 48.0f, 0.0f);   // DESIGN: GEOM.ICON_ATLAS w, h, cell
+		glBindVertexArray(m.vao);
+		glDrawArraysInstancedBaseInstance(GL_TRIANGLE_STRIP, 0, 4, book.slots.high, 0);
+		glBindVertexArray(0);
+		m.shader->Disable();
+		if (in.shadows) {
+			glActiveTexture(GL_TEXTURE4);
+			shadowHandler.ResetShadowTexSamplerRaw();
+			glBindTexture(GL_TEXTURE_2D, 0);
+			glActiveTexture(GL_TEXTURE0);
+		}
+		glDisable(GL_DEPTH_TEST);
+	}
+	const int drawn = any ? book.instances : 0;
+	if (drawn != m.logged) {   // proof subject (lf_proof draw): ribbon instances drawn, on change only
+		m.logged = drawn;
+		LOG("[KT1ORD] ribbons %d lines %d", drawn, book.lines);
+	}
+	return any ? 1 : 0;
+}
+
+// DrawRibbons{ hues, width, opacity, anim, time, epp, lepp, viewH, rally, shadows, shown, fresh } -> lines, rallies (nothing: the
+// engine cannot draw them, the widget draws)
+int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) {
+	if (CLuaHandle::GetHandleSynced(L) || view == nullptr || !active || !lua_istable(L, 1)) return 0;
+	Inputs in;
+	auto num = [L](const char* k, float def) { lua_getfield(L, 1, k); const float v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : def; lua_pop(L, 1); return v; };
+	auto flag = [L](const char* k) { lua_getfield(L, 1, k); const bool v = lua_toboolean(L, -1); lua_pop(L, 1); return v; };
+	lua_getfield(L, 1, "hues"); in.oldHues = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "old"; lua_pop(L, 1);
+	in.width = num("width", 1.0f); in.opacity = num("opacity", 1.0f); in.anim = num("anim", 1.0f);
+	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
+	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
+	if (r.Draw(*view, DrawPhases::Facts(), in) < 0) return 0;
+	lua_pushnumber(L, r.Lines());
+	lua_pushnumber(L, r.Rallies());
+	return 2;
+}
+
+// RibbonEvent(unit, gone): the widget's UnitCommand, UnitCmdDone, UnitIdle (gone false) and UnitDestroyed (gone true)
+int LuaRibbonEvent(lua_State* L, Ribbons& r) {
+	if (CLuaHandle::GetHandleSynced(L)) return 0;
+	r.Event(luaL_checkint(L, 1), lua_toboolean(L, 2));
+	return 0;
+}
+
+} // namespace OrderLinesRibbons
+} // namespace KT1

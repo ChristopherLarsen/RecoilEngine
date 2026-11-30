@@ -28,7 +28,9 @@
 //             order), so past 64 selected factories the drawn subset may differ. (4) the decal draws before every Lua DrawWorldPreUnit (gfx_vision at layer -60 drew under
 //             it): the same place once D09's vision overlay is native (order 7300 < 7310).
 // Not:        isFactory is not tested: only factories carry rally_n (ord_rally.lua publishes for factory defs only).
-// Doc:        game-build docs/engine/families/WORLDDRAW.md (D12)
+// Ribbons:    D13, hud_orderribbons' ribbon look (RibbonDraw.cpp, Core/OrderGeom/RibbonBook.h): Spring.KT1.OrderLines.DrawRibbons
+//             from the widget's Draw, RibbonEvent from its unit call-ins.
+// Doc:        game-build docs/engine/families/WORLDDRAW.md (D12, D13)
 
 #include <algorithm>
 #include <cstdio>
@@ -41,6 +43,7 @@
 #include "Game/KT1/Core/OrderGeom/QueueFeedback.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesGL.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesLua.h"
+#include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
 #include "Game/GameSetup.h"
 #include "Rendering/GL/glExtra.h"
@@ -85,7 +88,8 @@ public:
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }   // check: the Lua draws alone (a draw system compares by capture)
 	// the rise bookkeeping is kept (an A/B capture turns the system off for one side of a held shot; clearing it would
 	// drop a rise the Lua side, which keeps counting while it stands down, still draws); the proof line prints again
-	void Resumed() override { loggedRallies = -1; loggedSegs = -1; loggedMarks = -1; loggedGhosts = -1; loggedAppends = -1; }
+	void Resumed() override { loggedRallies = -1; loggedSegs = -1; loggedMarks = -1; loggedGhosts = -1; loggedAppends = -1; ribbons.Resume(); }
+	void Kill() override { ribbons.Kill(); drawView = nullptr; }
 
 	// Spring.KT1.OrderLines.SetView{ hidden, held, force, style, hues }: hud_orderlines' state each frame (its Update), so the
 	// engine draws exactly what the widget would: hidden (hud.hidden or its off switch), held (QueueKey), force (forceAll),
@@ -100,9 +104,12 @@ public:
 		LuaPushRawNamedCFunc(L, "SetQueueFeedback", LSetQueueFeedback);
 		LuaPushRawNamedCFunc(L, "QueueCommand", LQueueCommand);
 		LuaPushRawNamedCFunc(L, "DrawQueueFeedback", LDrawQueueFeedback);
+		LuaPushRawNamedCFunc(L, "DrawRibbons", LDrawRibbons);
+		LuaPushRawNamedCFunc(L, "RibbonEvent", LRibbonEvent);
 	}
 
 	void Draw(const DrawContext& ctx) override {
+		drawView = &ctx.view;   // the ribbons' reads, for DrawRibbons (called from the widget's DrawWorld)
 		if (ctx.phase == DrawPhase::WorldPreUnit) DrawRallies(ctx);
 		else if (ctx.phase == DrawPhase::World) DrawClassic(ctx);
 		else if (ctx.phase == DrawPhase::Genesis && queueOn) ReadRoutes(ctx);   // after every Lua Update, as the widget read them; also when the frame draws no world
@@ -532,6 +539,14 @@ private:
 		r->DrawQueue(static_cast<LuaNumber>(luaL_checknumber(L, 1)));
 		return 0;
 	}
+	// DrawRibbons{ ... } -> lines, rallies: the ribbons drawn now (nothing returned while the system is off)
+	static int LDrawRibbons(lua_State* L) {
+		OrderLines* r = Self();
+		return r == nullptr ? 0 : OrderLinesRibbons::LuaDrawRibbons(L, r->ribbons, r->drawView, r->Active() && DrawPhases::Facts().Valid());
+	}
+	static int LRibbonEvent(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaRibbonEvent(L, r->ribbons); }
+	OrderLinesRibbons::Ribbons ribbons;
+	const DrawView* drawView = nullptr;
 	OG::QueueFeedback queue;
 	bool queueOn = false;
 	int loggedGhosts = -1, loggedAppends = -1;
