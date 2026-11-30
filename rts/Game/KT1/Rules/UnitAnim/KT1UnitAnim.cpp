@@ -24,6 +24,8 @@
 //             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
 //             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
+//             Spring.KT1.UnitAnim.AddLink(unitID, pieces, cell) -> true | LinkTick(unitID, heading) | LinkState(unitID) -> probes: the
+//             neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h), ticked from the Lua Loop where Link.Tick ran
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
@@ -45,6 +47,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Host/Phases.h"
@@ -60,6 +63,7 @@
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -102,6 +106,10 @@ struct RadarUnit : RadarSaved {
 	CUnit* owner = nullptr;
 };
 struct RamUnit : RamSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::LinkCall; using Core::UnitAnim::LinkSaved; using Core::UnitAnim::LinkState;
+struct LinkUnit : LinkSaved {
 	CUnit* owner = nullptr;
 };
 
@@ -206,6 +214,9 @@ public:
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
+		LuaPushRawNamedCFunc(L, "AddLink", LAddLink);
+		LuaPushRawNamedCFunc(L, "LinkTick", LLinkTick);
+		LuaPushRawNamedCFunc(L, "LinkState", LLinkState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -237,19 +248,26 @@ public:
 			s.radarIds.push_back(id);
 			s.radars.push_back(M);
 		}
+		for (const auto& [id, M] : links) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.linkIds.push_back(id);
+			s.links.push_back(M);
+		}
 		Core::UnitAnim::Save(s, out);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear();
-		if (version != Core::UnitAnim::SAVE_VERSION && version != 1) return false;   // DESIGN: 1, the version before the ram looks
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear();
+		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
 			if (unitHandler.GetUnit(s.ramIds[i]) == nullptr) return false;   // a saved unit the loaded game does not have
 		for (size_t i = 0; i < s.radarIds.size(); ++i)
 			if (unitHandler.GetUnit(s.radarIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.linkIds.size(); ++i)
+			if (unitHandler.GetUnit(s.linkIds[i]) == nullptr) return false;
 		std::vector<CUnit*> owners(s.ids.size(), nullptr);
 		for (size_t i = 0; i < s.ids.size(); ++i)
 			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
@@ -271,6 +289,11 @@ public:
 			RadarUnit& M = radars[s.radarIds[i]];
 			static_cast<RadarSaved&>(M) = s.radars[i];
 			M.owner = unitHandler.GetUnit(s.radarIds[i]);
+		}
+		for (size_t i = 0; i < s.linkIds.size(); ++i) {
+			LinkUnit& M = links[s.linkIds[i]];
+			static_cast<LinkSaved&>(M) = s.links[i];
+			M.owner = unitHandler.GetUnit(s.linkIds[i]);
 		}
 		return true;
 	}
@@ -735,7 +758,7 @@ private:
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); return 0; }   // Remove(unitID, true): only its ram and radar looks (Killed)
+		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
 		auto it = std::lower_bound(r->ids.begin(), r->ids.end(), id);
 		if (it != r->ids.end() && *it == id) r->ids.erase(it);
 		if (id >= 0 && id < (int)r->units.size()) r->units[id].owner = nullptr;
@@ -822,6 +845,84 @@ private:
 		const int32_t t[] = {s.tDeploy, s.tMasts, s.tPetals, s.tSweep, s.tStow, s.tFwd, s.tClosed, s.tStowed};
 		static const char* const T[] = {"t_deploy", "t_masts", "t_petals", "t_sweep", "t_stow", "t_fwd", "t_closed", "t_stowed"};
 		for (int i = 0; i < 8; ++i) { lua_pushnumber(L, t[i]); lua_setfield(L, -2, T[i]); }   // DESIGN: the eight step frames
+		return 1;
+	}
+	// pm/link.lua, from the first Link.Tick: { conn_n, conn_e, conn_s, conn_w, lamp_n, lamp_e, lamp_s, lamp_w } piece numbers (a missing
+	// one: nil) and the cell size; the pieces move at the first LinkTick, as the Lua's first Tick moves them
+	static int LAddLink(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		static const char* const NAMES[Core::UnitAnim::N_LINK_PIECE] = {"conn_n", "conn_e", "conn_s", "conn_w", "lamp_n", "lamp_e", "lamp_s", "lamp_w"};
+		LinkUnit M;
+		for (int i = 0; i < Core::UnitAnim::N_LINK_PIECE; ++i) M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
+		M.cell = luaL_checkfloat(L, 3);
+		M.owner = u;
+		r->links[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// pm/link.lua NeighbourOn: a finished, living unit of the same kind (not this one) whose centre is within the radius of the cell
+	// beside the side (Spring.GetUnitsInCylinder in synced code: every unit, by midPos, 2D)
+	static bool LinkNeighbour(const CUnit* u, float cx, float cz, float radius) {
+		const float radSqr = radius * radius;
+		QuadFieldQuery qfQuery;
+		quadField.GetUnitsExact(qfQuery, float3(cx - radius, 0.0f, cz - radius), float3(cx + radius, 0.0f, cz + radius));
+		for (const CUnit* o : *qfQuery.units) {
+			if (o == u || o->unitDef != u->unitDef || o->isDead || o->beingBuilt) continue;
+			if (o->midPos.SqDistance2D(float3(cx, 0.0f, cz)) <= radSqr) return true;
+		}
+		return false;
+	}
+	// pm/link.lua Link.Tick, from the unit's Loop tick: heading is the Loop's X.hd (radians)
+	static int LLinkTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const float hd = luaL_optfloat(L, 2, 0.0f);
+		const auto it = r->links.find(id);
+		if (it == r->links.end()) return 0;
+		LinkUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->links.erase(it); return 0; }
+		const int c = (int)math::floor(math::cos(hd) + 0.5f), sn = (int)math::floor(math::sin(hd) + 0.5f);   // structures turn in quarter steps
+		const float radius = Core::UnitAnim::Link::Radius(M.cell);
+		bool want[Core::UnitAnim::N_LINK_SIDE];
+		for (int k = 0; k < Core::UnitAnim::N_LINK_SIDE; ++k) {
+			float wx = 0, wz = 0;
+			Core::UnitAnim::Link::Offset(k, c, sn, M.cell, wx, wz);
+			want[k] = !u->beingBuilt && LinkNeighbour(u, u->pos.x + wx, u->pos.z + wz, radius);
+		}
+		r->linkCalls.clear();
+		Core::UnitAnim::Link::Tick(M.s, want, r->linkCalls);
+		CUnitScript* S = u->script;
+		for (const LinkCall& lc : r->linkCalls) {
+			const int p = M.pieces[lc.piece];
+			if (p < 0) continue;   // the Lua skips a piece the model does not have
+			switch (lc.op) {
+				case Core::UnitAnim::LK_MOVE_NOW: S->MoveNow(p, lc.axis, lc.dest); break;
+				case Core::UnitAnim::LK_MOVE: S->Move(p, lc.axis, lc.speed, lc.dest); break;
+				case Core::UnitAnim::LK_SHOW: S->SetVisibility(p, true); break;
+				case Core::UnitAnim::LK_HIDE: S->SetVisibility(p, false); break;
+			}
+		}
+		return 0;
+	}
+	// pm/link.lua's probes: mask, n, e, s, w
+	static int LLinkState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->links.find(luaL_checkint(L, 1));
+		if (it == r->links.end()) return 0;
+		const LinkState& s = it->second.s;
+		lua_newtable(L);
+		const std::string mask = Core::UnitAnim::Link::Mask(s);
+		lua_pushstring(L, mask.c_str()); lua_setfield(L, -2, "mask");
+		static const char* const KEYS[Core::UnitAnim::N_LINK_SIDE] = {"n", "e", "s", "w"};
+		for (int k = 0; k < Core::UnitAnim::N_LINK_SIDE; ++k) { lua_pushnumber(L, s.on[k] ? 1 : 0); lua_setfield(L, -2, KEYS[k]); }
 		return 1;
 	}
 	// pm/ram.lua's probes: h, phase, cycles, t_lift, t_impact, t_hot_on, t_hot_off, hot
@@ -965,6 +1066,8 @@ private:
 	std::vector<RamCall> ramCalls;   // one step's piece calls (reused)
 	std::map<int, RadarUnit> radars;   // the radar looks by unit id (ascending)
 	std::vector<RadarCall> radarCalls;   // one step's piece calls (reused)
+	std::map<int, LinkUnit> links;   // the link looks by unit id (ascending)
+	std::vector<LinkCall> linkCalls;   // one tick's piece calls (reused)
 };
 
 } // namespace

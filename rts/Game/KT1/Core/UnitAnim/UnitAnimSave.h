@@ -21,12 +21,13 @@
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
+#include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 
 namespace KT1::Core::UnitAnim {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, LUA-FREE S36)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, LUA-FREE S36)
 // the fewest bytes one saved unit takes (its id and a record with every list empty is far more): a bound for Reader::Fits
 constexpr size_t MIN_UNIT_BYTES = 4 + 100;   // DESIGN: an I32 id and a lower bound of the record
 
@@ -42,6 +43,8 @@ struct Saved {
 	std::vector<RamSaved> rams;     // by position in ramIds
 	std::vector<int32_t> radarIds;  // units with a native radar look (pm/radar.lua, S36), ascending
 	std::vector<RadarSaved> radars;   // by position in radarIds
+	std::vector<int32_t> linkIds;   // units with a native link look (pm/link.lua, S36), ascending
+	std::vector<LinkSaved> links;   // by position in linkIds
 };
 
 void Save(const Saved& s, Registry::Writer& out);

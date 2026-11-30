@@ -185,6 +185,22 @@ bool Get(Reader& r, RadarSaved& m) {
 		&& s.masts >= 0 && s.masts <= N_RADAR_MAST && s.petals >= 0 && s.petals <= N_RADAR_PETAL && s.k >= 1;
 }
 
+constexpr size_t MIN_LINK_BYTES = 4 + 4 * N_LINK_PIECE + 4 + 1 + N_LINK_SIDE;   // DESIGN: an I32 id, the pieces, the cell, the flags
+
+void Put(Writer& w, const LinkSaved& m) {
+	for (const int32_t p : m.pieces) w.I32(p);
+	w.F32(m.cell);
+	w.Bool(m.s.started);
+	for (const bool o : m.s.on) w.Bool(o);
+}
+bool Get(Reader& r, LinkSaved& m) {
+	for (int32_t& p : m.pieces) { p = r.I32(); if (p < -1) return false; }
+	m.cell = r.F32();
+	m.s.started = r.Bool();
+	for (bool& o : m.s.on) o = r.Bool();
+	return r.Ok() && m.cell >= 0;
+}
+
 } // namespace
 
 void Save(const Saved& s, Writer& w) {
@@ -210,6 +226,12 @@ void Save(const Saved& s, Writer& w) {
 	for (size_t i = 0; i < s.radarIds.size(); ++i) {
 		w.I32(s.radarIds[i]);
 		Put(w, s.radars[i]);
+	}
+	assert(s.links.size() == s.linkIds.size());
+	PutCount(w, s.linkIds.size());
+	for (size_t i = 0; i < s.linkIds.size(); ++i) {
+		w.I32(s.linkIds[i]);
+		Put(w, s.links[i]);
 	}
 }
 
@@ -250,6 +272,17 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.radarIds[i - 1])) return false;   // ascending, each once
 			got.radarIds[i] = id;
 			if (!Get(r, got.radars[i])) return false;
+		}
+	}
+	if (version >= 3) {   // DESIGN: the save version that added the link looks
+		if (!GetCount(r, n, MOST, MIN_LINK_BYTES)) return false;
+		got.linkIds.assign(n, 0);
+		got.links.assign(n, LinkSaved());
+		for (size_t i = 0; i < n; ++i) {
+			const int32_t id = r.I32();
+			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.linkIds[i - 1])) return false;   // ascending, each once
+			got.linkIds[i] = id;
+			if (!Get(r, got.links[i])) return false;
 		}
 	}
 	if (!r.Ok()) return false;
