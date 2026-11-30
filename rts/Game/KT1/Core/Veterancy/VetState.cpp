@@ -184,6 +184,8 @@ void VetState::Init(int32_t maxUnits) {
 	units.Own(cargoDue);
 	units.Own(cargoStep, NONE);
 	units.Own(cargoPaid, NONE);
+	units.Own(heldBy, NONE);
+	units.Own(heldStep, NONE);
 	regenerating.Init(maxUnits);
 }
 
@@ -326,6 +328,17 @@ void VetUnitDamaged(VetState& s, const VetDamage& e, VetWorld& world) {
 	if (hv == h.end() || *hv != e.unit) h.insert(hv, e.unit);
 }
 
+void VetNoteLethal(VetState& s, int32_t t, int32_t step, VetWorld& world) {
+	std::vector<int32_t> list;
+	world.Cargo(t, list);
+	for (int32_t c : list) {
+		const DenseIndex::Slot slot = Enter(s, c);
+		if (slot == DenseIndex::NONE) continue;
+		s.heldBy[slot] = t;
+		s.heldStep[slot] = step;
+	}
+}
+
 void CreditCargo(VetState& s, const VetContext& cx, int32_t t, int32_t team, int32_t attacker, int32_t attackerTeam, int32_t step,
 	VetWorld& world) {
 	if (!(attacker != NONE && attacker != t && attackerTeam != NONE) || world.Allied(team, attackerTeam)) return;
@@ -337,8 +350,9 @@ void CreditCargo(VetState& s, const VetContext& cx, int32_t t, int32_t team, int
 void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int32_t step, VetWorld& world) {
 	const int32_t u = e.unit;
 	const bool enemyKill = e.attacker != NONE && e.attacker != u && e.attackerTeam != NONE && !world.Allied(e.team, e.attackerTeam);
-	const int32_t t = world.Carrier(u);                                    // the engine clears the link first
+	int32_t t = world.Carrier(u);                                          // the engine clears the link first
 	const DenseIndex::Slot us = SlotOf(s, u);
+	if (t == NONE && us != DenseIndex::NONE && s.heldStep[us] == step) t = s.heldBy[us];       // VetNoteLethal backstop (not seen to fire in S26)
 	const bool paidNow = us != DenseIndex::NONE && s.cargoPaid[us] == step;
 	if (!enemyKill && t != NONE && !paidNow) {                                                    // ORD-014 R1, R5
 		const float own = CargoShare(s, cx, u, e.unitDef, world);
