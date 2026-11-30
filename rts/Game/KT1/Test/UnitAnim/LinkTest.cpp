@@ -99,18 +99,23 @@ KT1_CASE("ANM-LINK-04", "a link look in the saved part reads back the same; vers
 	KT1_CHECK(Load(c2, r2, 100, 2) && r2.AtEnd() && c2.linkIds.empty());
 }
 
-KT1_CASE("ANM-LINK-BIND", "native binding uses exact model names, local indices and the unrotated UnitDef width") {
+KT1_CASE("ANM-LINK-BIND", "native binding translates model indices to script slots and skips unmapped pieces") {
 	LinkSaved m;
-	Link::BindPiece(m, "base", 0);
-	Link::BindPiece(m, "spin1", 1);
+	const int32_t scriptSlots[] = {4, 7, 1, 6, 5, 2, -1, -1};
+	const auto scriptSlot = [&scriptSlots](int32_t index) { return scriptSlots[index]; };
+	Link::BindPiece(m, "base", 0, scriptSlot);
+	Link::BindPiece(m, "spin1", 1, scriptSlot);
 	for (const int32_t index : m.pieces) KT1_CHECK_EQ(index, -1);   // a model can omit every link piece
-	Link::BindPiece(m, "conn_n", 1);
-	Link::BindPiece(m, "lamp_e", 2);
-	Link::BindPiece(m, "conn_n", 3);  // later duplicates overwrite in GetUnitPieceMap
-	Link::BindPiece(m, "CONN_S", 4);  // keys in the Lua piece map are case-sensitive
-	Link::BindPiece(m, "lamp_w", 5);
-	KT1_CHECK(m.pieces[0] == 3 && m.pieces[1] == -1 && m.pieces[2] == -1 && m.pieces[3] == -1);
-	KT1_CHECK(m.pieces[4] == -1 && m.pieces[5] == 2 && m.pieces[6] == -1 && m.pieces[7] == 5);
+	Link::BindPiece(m, "conn_n", 1, scriptSlot);
+	Link::BindPiece(m, "lamp_e", 2, scriptSlot);
+	Link::BindPiece(m, "conn_n", 3, scriptSlot);  // later duplicates overwrite in GetUnitPieceMap
+	Link::BindPiece(m, "CONN_S", 4, scriptSlot);  // keys in the Lua piece map are case-sensitive
+	Link::BindPiece(m, "lamp_w", 5, scriptSlot);
+	Link::BindPiece(m, "conn_e", 6, scriptSlot);  // piece exists in the model but has no script slot
+	KT1_CHECK(m.pieces[0] == 6 && m.pieces[1] == -1 && m.pieces[2] == -1 && m.pieces[3] == -1);
+	KT1_CHECK(m.pieces[4] == -1 && m.pieces[5] == 1 && m.pieces[6] == -1 && m.pieces[7] == 2);
+	Link::BindPiece(m, "lamp_w", 7, scriptSlot);  // the winning model piece is unmapped
+	KT1_CHECK_EQ(m.pieces[7], -1);
 	KT1_CHECK(!m.s.started && Link::Mask(m.s).empty());
 	KT1_CHECK_EQ(Link::Cell(0), 0.0f);
 	KT1_CHECK_EQ(Link::Cell(1), 8.0f);

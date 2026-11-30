@@ -48,10 +48,12 @@ namespace Link {
 	};
 
 	// The model is visited in piece index order, as in GetUnitPieceMap. A later piece of the same name wins.
-	inline void BindPiece(LinkSaved& link, std::string_view name, int32_t index) {
+	// The lookup supplies the script slot, or -1 if the script does not map that model piece.
+	template<typename Lookup>
+	inline void BindPiece(LinkSaved& link, std::string_view name, int32_t index, const Lookup& scriptSlot) {
 		for (int slot = 0; slot < N_LINK_PIECE; ++slot) {
 			if (name == PIECE_NAMES[slot]) {
-				link.pieces[slot] = index;
+				link.pieces[slot] = scriptSlot(index);
 				return;
 			}
 		}

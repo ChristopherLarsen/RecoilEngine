@@ -1033,8 +1033,15 @@ private:
 		if (bindModel) {
 			if (u->unitDef == nullptr) return 0;
 			const auto& pieces = u->localModel.pieces;
+			const auto scriptSlot = [&pieces, script = u->script](int32_t index) {
+				const auto* piece = &pieces[index];
+				const int mapped = script->ModelToScript(index);
+				if (mapped >= 0 && script->SafeGetPiece(mapped) == piece) return mapped;
+				// A Lua script's flat slots match the model even if an earlier COB script supplied the reverse map.
+				return script->SafeGetPiece(index) == piece ? index : -1;
+			};
 			for (size_t i = 0; i < pieces.size(); ++i)
-				Link::BindPiece(M, pieces[i].original->name, static_cast<int32_t>(i));
+				Link::BindPiece(M, pieces[i].original->name, static_cast<int32_t>(i), scriptSlot);
 			M.cell = Link::Cell(u->unitDef->xsize);   // UnitDefs.xsize is always exported from the unrotated definition
 		} else {
 			// Lua GetUnitPieceMap numbers count from 1; a missing piece is nil and maps to -1.
