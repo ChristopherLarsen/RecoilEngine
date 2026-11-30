@@ -47,7 +47,7 @@ public:
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit); }
 	int Order() const override { return 7300; }   // DESIGN: WORLDDRAW, after UNITDRAW's 7200
-	bool Active() const override { return Enabled(); }
+	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
 	void Resumed() override { radiusOf.clear(); }
 
 	void Draw(const DrawContext& ctx) override {
@@ -72,7 +72,8 @@ private:
 		auto* r = Self();
 		if (!r || !r->widgetDraw || !r->Active() || !r->drawView || CLuaHandle::GetHandleSynced(L) || !LuaOpenGL::IsDrawingEnabled(L)) return 0;
 		r->DrawJammerRings({DrawPhase::WorldPreUnit, *r->drawView, DrawPhases::Facts()}, lua_toboolean(L, 1));
-		return 0;
+		lua_pushinteger(L, r->loggedRings);
+		return 1;
 	}
 
 	struct Ring { float3 pos; float radius; bool on; };
@@ -107,6 +108,16 @@ private:
 			loggedRings = static_cast<int>(rings.size());
 			LOG("[KT1VIS] rings %d", loggedRings);
 		}
+		int ripples = 0;
+		if (!reduceMotion) {
+			for (const Ring& ring : rings) if (ring.on) ++ripples;
+		}
+		if (loggedRipples != ripples || loggedHosted != widgetDraw || loggedSubjectRings != loggedRings) {
+			loggedRipples = ripples;
+			loggedHosted = widgetDraw;
+			loggedSubjectRings = loggedRings;
+			LOG("[KT1VIS] native %s rings %d ripples %d", widgetDraw ? "widget" : "phase", loggedRings, ripples);
+		}
 		if (rings.empty()) return;
 
 		const float phase = JR::RipplePhase(ctx.facts.Step(), ctx.facts.StepFraction(), GAME_SPEED, look);
@@ -135,6 +146,9 @@ private:
 	std::vector<float> radiusOf;   // [defId] elmos; -1 not yet looked up
 	std::vector<Ring> rings;
 	int loggedRings = -1;
+	int loggedSubjectRings = -1;
+	int loggedRipples = -1;
+	bool loggedHosted = false;
 	const DrawView* drawView = nullptr;
 	bool widgetDraw = false;
 };
