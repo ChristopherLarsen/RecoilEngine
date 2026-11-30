@@ -8,7 +8,7 @@
 // Reads:      DrawView (Status, UnitDefInfo, UnitDefParam) and FrameFacts (selection, step and fraction). No Sim/ include.
 // Draws:      WorldPreUnit: per selected jammer a ground-draped line loop at its jamming radius, and while on a ripple
 //             running outward (Core/Vision/JammerRing.h), with the GL calls and state of the Lua's gl.DrawGroundCircle.
-// Open:       Reduce motion is a Lua HUD profile setting with no native source yet: the ripple is drawn as with it off.
+// Hook:       the layer-121 widget calls DrawJammerRings with its current Reduce motion setting. Older widgets use the phase fallback.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D09)
 
 #include <string>
@@ -18,6 +18,10 @@
 #include "Game/KT1/Core/Vision/JammerRing.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaOpenGL.h"
+#include "Lua/LuaUtils.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "System/Log/ILog.h"
@@ -46,9 +50,31 @@ public:
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { radiusOf.clear(); }
 
-	void Draw(const DrawContext& ctx) override { DrawJammerRings(ctx); }
+	void Draw(const DrawContext& ctx) override {
+		drawView = &ctx.view;
+		if (!widgetDraw) DrawJammerRings(ctx, false);
+	}
+	void Kill() override { drawView = nullptr; widgetDraw = false; }
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "UseWidgetDraw", LUseWidgetDraw);
+		LuaPushRawNamedCFunc(L, "DrawJammerRings", LDrawJammerRings);
+	}
 
 private:
+	static Vision* Self() { return static_cast<Vision*>(Registry::Get().Find(NAME)); }
+	static int LUseWidgetDraw(lua_State* L) {
+		auto* r = Self();
+		if (r && !CLuaHandle::GetHandleSynced(L)) r->widgetDraw = lua_toboolean(L, 1);
+		return 0;
+	}
+	static int LDrawJammerRings(lua_State* L) {
+		auto* r = Self();
+		if (!r || !r->widgetDraw || !r->Active() || !r->drawView || CLuaHandle::GetHandleSynced(L) || !LuaOpenGL::IsDrawingEnabled(L)) return 0;
+		r->DrawJammerRings({DrawPhase::WorldPreUnit, *r->drawView, DrawPhases::Facts()}, lua_toboolean(L, 1));
+		return 0;
+	}
+
 	struct Ring { float3 pos; float radius; bool on; };
 
 	// the def's ring radius, looked up once per def (U.JamRadius); 0: none
@@ -69,7 +95,7 @@ private:
 	}
 
 	// KT1 hot
-	void DrawJammerRings(const DrawContext& ctx) {
+	void DrawJammerRings(const DrawContext& ctx, bool reduceMotion) {
 		rings.clear();
 		for (const int id : ctx.facts.Selected()) {
 			UnitStatus s;
@@ -109,7 +135,8 @@ private:
 	std::vector<float> radiusOf;   // [defId] elmos; -1 not yet looked up
 	std::vector<Ring> rings;
 	int loggedRings = -1;
-	bool reduceMotion = false;     // Open: no native source yet
+	const DrawView* drawView = nullptr;
+	bool widgetDraw = false;
 };
 
 } // namespace
