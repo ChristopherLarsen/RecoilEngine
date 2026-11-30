@@ -107,6 +107,8 @@ struct VetState {
 	Column<std::vector<float>> cargoDue;         // by transport: shares of cargo that died before it, this step
 	Column<int32_t> cargoStep;                   // the step of cargoDue
 	Column<int32_t> cargoPaid;                   // the step a cargo unit's share was taken
+	Column<int32_t> heldBy;                      // by cargo unit: its transport at the transport's lethal hit (VetNoteLethal)
+	Column<int32_t> heldStep;                    // the step of heldBy
 	SortedIdList regenerating;
 };
 
@@ -142,6 +144,10 @@ struct VetDeath {
 };
 
 void VetUnitDamaged(VetState& state, const VetDamage& damage, VetWorld& world);
+// FALLBACK (TF-CARRIER-STORED-XP, S26): at a transport's lethal hit, its cargo as Cargo() lists it then. A cargo unit that
+// dies later in that step while Carrier() answers NONE is taken as carried by it (the stored aircraft that
+// ord_cargo_death removes inside the hit; the Lua's GG.CargoDeath.Carrier answers the carrier there).
+void VetNoteLethal(VetState& state, int32_t transport, int32_t step, VetWorld& world);
 void VetUnitDestroyed(VetState& state, const VetContext& context, const VetDeath& death, int32_t step, VetWorld& world);
 // REQ ORD-014 R5: a transport killed in flight pays its cargo's shares at the killing hit (GG.Vet.CreditCargo)
 void CreditCargo(VetState& state, const VetContext& context, int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam,
