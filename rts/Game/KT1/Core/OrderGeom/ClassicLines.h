@@ -33,6 +33,14 @@ inline const std::array<float, 3>& PaletteNew(Fam f) {
 	return COL[static_cast<int>(f) < 0 ? static_cast<int>(Fam::Default) : static_cast<int>(f)];
 }
 
+// orderline_geom PALETTE.old, DESIGN (Options: orderhues "old")
+inline const std::array<float, 3>& PaletteOld(Fam f) {
+	static const std::array<float, 3> COL[] = {
+		{0.45f, 0.9f, 0.4f}, {1.0f, 0.35f, 0.25f}, {0.92f, 0.86f, 0.7f}, {0.95f, 0.85f, 0.3f}, {0.95f, 0.42f, 0.85f}, {0.82f, 0.84f, 0.88f},
+	};
+	return COL[static_cast<int>(f) < 0 ? static_cast<int>(Fam::Default) : static_cast<int>(f)];
+}
+
 // GEOM.Kind(id, FAMILY, NODRAW) with hud_orderlines' FAMILY and GEOM.NoDraw: a build order (id < 0) is construction;
 // stop, self-destruct, the waits and stockpile draw nothing; the listed kinds have their family; other ids under
 // SCRIPTED_MIN (10000) draw the default style, scripted ones nothing.

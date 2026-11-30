@@ -157,7 +157,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 bool DrawView::TeamUnits(int team, std::vector<int>& out) const {
 	out.clear();
 	if (!teamHandler.IsValidTeam(team)) return false;
-	if (!gu->spectatingFullView && !teamHandler.AlliedTeams(team, gu->myTeam)) return false;
+	if (!gu->spectatingFullView && teamHandler.AllyTeam(team) != gu->myAllyTeam) return false;   // GetTeamUnits: the read ally team
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) out.push_back(u->id);
 	return true;
 }

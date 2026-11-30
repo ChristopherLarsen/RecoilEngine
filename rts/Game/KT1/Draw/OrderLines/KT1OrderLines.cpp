@@ -34,7 +34,9 @@
 #include "System/Color.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
 #include "Rendering/GL/myGL.h"
+#include "Lua/LuaUtils.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -65,6 +67,11 @@ public:
 	// the rise bookkeeping is kept (an A/B capture turns the system off for one side of a held shot; clearing it would
 	// drop a rise the Lua side, which keeps counting while it stands down, still draws); the proof line prints again
 	void Resumed() override { loggedRallies = -1; loggedSegs = -1; }
+
+	// Spring.KT1.OrderLines.SetView{ hidden, held, force, style, hues }: hud_orderlines' state each frame (its Update), so the
+	// engine draws exactly what the widget would: hidden (hud.hidden or its off switch), held (QueueKey), force (forceAll),
+	// style (Style()), hues (the profile's orderhues). Before the first call: the mod options and the Shift key.
+	void PushLua(lua_State* L) override { LuaPushRawNamedCFunc(L, "SetView", LSetView); }
 
 	void Draw(const DrawContext& ctx) override {
 		if (ctx.phase == DrawPhase::WorldPreUnit) DrawRallies(ctx);
@@ -152,11 +159,13 @@ private:
 	void DrawClassic(const DrawContext& ctx) {
 		ReadOptions();
 		int segs = 0;
-		if (!hideAll && classicOption && (ctx.facts.Pointer().shift || forceAll)) {   // GEOM.ShownUnits (UI-150 v2 R1, R2)
-			const DrawView& view = ctx.view;
-			view.TeamUnits(view.Viewer().team, units);
+		const bool shown = view.set ? (!view.hidden && view.classic && (view.held || view.force))
+		                            : (!hideAll && classicOption && (ctx.facts.Pointer().shift || forceAll));   // GEOM.ShownUnits (UI-150 v2 R1, R2)
+		if (shown) {
+			const DrawView& dv = ctx.view;
+			dv.TeamUnits(dv.Viewer().team, units);
 			if (static_cast<int>(units.size()) > MAX_UNITS) units.resize(MAX_UNITS);
-			Entries(view, units, entries);
+			Entries(dv, units, entries);
 			if (!entries.empty()) {
 				const std::vector<OG::Group> groups = OG::Groups(entries);
 				SaveState();
@@ -167,10 +176,10 @@ private:
 				glLineWidth(2.0f);   // DESIGN: the Lua's gl.LineWidth(2)
 				for (const OG::Group& g : groups) {
 					LuaNumber px = 0.0f, py = 0.0f, pz = 0.0f;
-					if (g.n > 1) { px = g.x; pz = g.z; py = view.GroundHeight(px, pz); }
+					if (g.n > 1) { px = g.x; pz = g.z; py = dv.GroundHeight(px, pz); }
 					else { const OG::Entry& m = entries[g.members[0]]; px = m.x; py = m.y; pz = m.z; }
 					for (const OG::Leg& l : g.legs) {
-						const auto& c = OG::PaletteNew(l.fam);
+						const auto& c = view.oldHues ? OG::PaletteOld(l.fam) : OG::PaletteNew(l.fam);
 						glColor4f(c[0], c[1], c[2], 0.75f);   // DESIGN: the Lua's line alpha
 						glBegin(GL_LINES);
 						glVertex3f(px, py + 4, pz);   // DESIGN: the Lua's numbers (params, segments, offsets)
@@ -370,6 +379,22 @@ private:
 	OG::RallyLook look;
 	const OG::Trig trig{EngCos, EngSin, math::PI};
 	const OG::SegTrig segTrig{EngCos, EngSin, math::PI};
+	struct WidgetView { bool set = false, hidden = false, held = false, force = false, classic = false, oldHues = false; };
+	WidgetView view;
+	static OrderLines* Self() { return static_cast<OrderLines*>(Registry::Get().Find(NAME)); }
+	static int LSetView(lua_State* L) {
+		OrderLines* r = Self();
+		if (r == nullptr || !lua_istable(L, 1)) return 0;
+		WidgetView v;
+		v.set = true;
+		lua_getfield(L, 1, "hidden"); v.hidden = lua_toboolean(L, -1); lua_pop(L, 1);
+		lua_getfield(L, 1, "held"); v.held = lua_toboolean(L, -1); lua_pop(L, 1);
+		lua_getfield(L, 1, "force"); v.force = lua_toboolean(L, -1); lua_pop(L, 1);
+		lua_getfield(L, 1, "style"); v.classic = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "classic"; lua_pop(L, 1);
+		lua_getfield(L, 1, "hues"); v.oldHues = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "old"; lua_pop(L, 1);
+		r->view = v;
+		return 0;
+	}
 	bool optionsRead = false, classicOption = false, hideAll = false, forceAll = false;
 	std::vector<int> units;
 	std::vector<CommandView> cmds;
