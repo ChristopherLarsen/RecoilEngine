@@ -21,6 +21,9 @@
 //             Spring.KT1.UnitAnim.State(unitID) -> probes | Events() -> { unitID, x, y, z, ... } dust (a negated unitID: rotor downwash) | Config()
 //             Spring.KT1.UnitAnim.AddRam(unitID, pieces) -> true | RamState(unitID) -> probes: the extractor ram look of pm/ram.lua (S36),
 //             for any unit (its own list, ticked every frame; Core/UnitAnim/Ram.h)
+//             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
+//             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
+//             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
@@ -42,7 +45,10 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
+#include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Data/Config.h"
@@ -91,6 +97,10 @@ using Core::UnitAnim::EVENT_SIZE; using Core::UnitAnim::MAX_EVENTS;
 enum Fx { FX_DUST = 1, FX_DOWNWASH = 2, FX_SPRAY = 3, FX_BUBBLES = 4, FX_SILT = 5 };   // DESIGN: event codes
 
 using Core::UnitAnim::RamCall; using Core::UnitAnim::RamSaved; using Core::UnitAnim::RamState;
+using Core::UnitAnim::RadarCall; using Core::UnitAnim::RadarSaved; using Core::UnitAnim::RadarState;
+struct RadarUnit : RadarSaved {
+	CUnit* owner = nullptr;
+};
 struct RamUnit : RamSaved {
 	CUnit* owner = nullptr;
 };
@@ -144,7 +154,7 @@ public:
 	// where the Lua Loop threads would wake (the unit script framework's GameFrame) with the Lua's own tick length and unit count.
 	void GameFrame(int frame) override {
 		if (frame > 0 && frame % (GAME_SPEED * 10) == 0) Report(frame);   // DESIGN: one count line every 10 s of game time (proof subject)
-		if (!luaDriven) RamDue(frame);
+		if (!luaDriven) { RamDue(frame); RadarDue(frame); }
 		if (luaDriven || ids.empty()) return;
 		const int n = (int)unitHandler.GetActiveUnits().size();
 		tickMs = (n <= fullUnits) ? 100 : std::min(maxMs, (int)math::floor(100.0f * n / fullUnits));   // DESIGN: the 100 ms tick (gamedata/kt1/unitanim.lua full_units, pm_tick.lua)
@@ -175,6 +185,11 @@ public:
 		}
 	}
 
+	// the radar looks' WaitForMove/WaitForTurn wake after the frame's piece animation (the unit script tick), as the Lua's do
+	void Start() override {
+		Phases::Add("UnitAnim", Core::SimHost::Phase::FrameEnd, 0, 0, [this](const SimContext& c) { if (!c.check) RadarDue(c.frame, true); });
+	}
+
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Add", LAdd);
 		LuaPushRawNamedCFunc(L, "Remove", LRemove);
@@ -189,6 +204,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 		LuaPushRawNamedCFunc(L, "AddRam", LAddRam);
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
+		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
+		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -215,17 +232,24 @@ public:
 			s.ramIds.push_back(id);
 			s.rams.push_back(M);
 		}
+		for (const auto& [id, M] : radars) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.radarIds.push_back(id);
+			s.radars.push_back(M);
+		}
 		Core::UnitAnim::Save(s, out);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear();
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear();
 		if (version != Core::UnitAnim::SAVE_VERSION && version != 1) return false;   // DESIGN: 1, the version before the ram looks
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
 			if (unitHandler.GetUnit(s.ramIds[i]) == nullptr) return false;   // a saved unit the loaded game does not have
+		for (size_t i = 0; i < s.radarIds.size(); ++i)
+			if (unitHandler.GetUnit(s.radarIds[i]) == nullptr) return false;
 		std::vector<CUnit*> owners(s.ids.size(), nullptr);
 		for (size_t i = 0; i < s.ids.size(); ++i)
 			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
@@ -242,6 +266,11 @@ public:
 			RamUnit& M = rams[s.ramIds[i]];
 			static_cast<RamSaved&>(M) = s.rams[i];
 			M.owner = unitHandler.GetUnit(s.ramIds[i]);
+		}
+		for (size_t i = 0; i < s.radarIds.size(); ++i) {
+			RadarUnit& M = radars[s.radarIds[i]];
+			static_cast<RadarSaved&>(M) = s.radars[i];
+			M.owner = unitHandler.GetUnit(s.radarIds[i]);
 		}
 		return true;
 	}
@@ -279,6 +308,49 @@ private:
 				Core::UnitAnim::Ram::Step(M.s, f, u->beingBuilt, FRAME_MS, ramCalls);
 				RamIssue(M, u, ramCalls, f);
 			}
+			++it;
+		}
+	}
+
+	// ---- the radar look (pm/radar.lua; Core/UnitAnim/Radar.h) --------------------------------------------------------------
+	// pm/radar.lua Active(): built, switched on, and its upkeep not off (GG.Eco.UpkeepOn: nil without upkeep counts as on)
+	static bool RadarActive(const CUnit* u) {
+		if (u->beingBuilt || !u->activated) return false;
+		static const Core::SimHost::EventBatch NONE;
+		const SimContext c{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, false};
+		float energy = 0;
+		if (!Economy::UpkeepEnergy(c, u->id, energy)) return true;   // no upkeep
+		return Economy::UpkeepOn(c, u->id);
+	}
+	void RadarIssue(RadarUnit& M, CUnit* u, const std::vector<RadarCall>& calls) {
+		CUnitScript* S = u->script;
+		for (const RadarCall& c : calls) {
+			const int p = M.pieces[c.slot];
+			if (p < 0) continue;
+			switch (c.op) {
+				case Core::UnitAnim::DO_MOVE: S->Move(p, c.axis, c.speed, c.a); break;
+				case Core::UnitAnim::DO_TURN_NOW: S->TurnNow(p, c.axis, c.a); break;
+				case Core::UnitAnim::DO_TURN: S->Turn(p, c.axis, c.speed, c.a); break;
+				case Core::UnitAnim::DO_SPIN: S->Spin(p, c.axis, c.a, 0); break;
+				case Core::UnitAnim::DO_STOP_SPIN: S->StopSpin(p, c.axis, 0); break;
+			}
+		}
+	}
+	// sleeps: where the Lua sleepers wake (anim = false); waits on a piece: at FrameEnd, after the frame's animation (anim = true)
+	void RadarDue(int f, bool anim = false) {
+		for (auto it = radars.begin(); it != radars.end(); ) {
+			RadarUnit& M = it->second;
+			CUnit* u = unitHandler.GetUnit(it->first);
+			if (u == nullptr || u != M.owner || u->script == nullptr) { it = radars.erase(it); continue; }
+			radarCalls.clear();
+			if (!anim) {
+				if (M.s.wait == Core::UnitAnim::DW_SLEEP && f >= M.s.wakeAt) Core::UnitAnim::Radar::StepSleep(M.s, f, RadarActive(u), FRAME_MS, radarCalls);
+			} else if (M.s.wait != Core::UnitAnim::DW_SLEEP) {
+				const int p = M.pieces[M.s.waitSlot];
+				const bool done = p < 0 || !u->script->IsInAnimation(M.s.wait == Core::UnitAnim::DW_MOVE ? CUnitScript::AMove : CUnitScript::ATurn, p, 1);
+				Core::UnitAnim::Radar::StepAnim(M.s, f, RadarActive(u), done, FRAME_MS, radarCalls);
+			}
+			RadarIssue(M, u, radarCalls);
 			++it;
 		}
 	}
@@ -663,10 +735,10 @@ private:
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
+		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); return 0; }   // Remove(unitID, true): only its ram and radar looks (Killed)
 		auto it = std::lower_bound(r->ids.begin(), r->ids.end(), id);
 		if (it != r->ids.end() && *it == id) r->ids.erase(it);
 		if (id >= 0 && id < (int)r->units.size()) r->units[id].owner = nullptr;
-		if (lua_toboolean(L, 2)) r->rams.erase(id);   // Remove(unitID, true): the ram look too (Killed)
 		return 0;
 	}
 	// script.Create: the first tick now (the Lua Loop thread started in Create runs its first tick before Create returns)
@@ -686,6 +758,7 @@ private:
 		r->tickMs = (int)luaL_checknumber(L, 1);
 		r->unitCount = (int)luaL_checknumber(L, 2);
 		r->RamDue(gs->frameNum);
+		r->RadarDue(gs->frameNum);
 		if (!r->ids.empty()) r->TickDue(gs->frameNum);
 		return 0;
 	}
@@ -708,6 +781,47 @@ private:
 		r->RamIssue(M, u, r->ramCalls, gs->frameNum);
 		r->rams[id] = M;
 		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// pm/radar.lua Start, from script.Create: { mast1, mast2, mast3, spin1, petal1 .. petal6 } piece numbers; refused (nil) without
+	// every one of them (the Lua thread returns then) or with system Economy off (Active() reads GG.Eco's upkeep)
+	static int LAddRadar(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr || !Economy::Active()) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		static const char* const NAMES[Core::UnitAnim::N_RADAR_PIECE] = {"mast1", "mast2", "mast3", "spin1", "petal1", "petal2", "petal3", "petal4", "petal5", "petal6"};
+		RadarUnit M;
+		for (int i = 0; i < Core::UnitAnim::N_RADAR_PIECE; ++i) {
+			M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
+			if (M.pieces[i] < 0) return 0;
+		}
+		M.owner = u;
+		r->radarCalls.clear();
+		Core::UnitAnim::Radar::Start(M.s, gs->frameNum, RadarActive(u), FRAME_MS, r->radarCalls);
+		r->RadarIssue(M, u, r->radarCalls);
+		r->radars[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// pm/radar.lua's probes: phase, masts, petals, sweep and the frame of each step
+	static int LRadarState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->radars.find(luaL_checkint(L, 1));
+		if (it == r->radars.end()) return 0;
+		const RadarState& s = it->second.s;
+		static const char* const PHASES[Core::UnitAnim::N_RADAR_PHASE] = {"stowed", "deploying", "deployed", "stowing"};
+		lua_newtable(L);
+		lua_pushstring(L, PHASES[s.phase]); lua_setfield(L, -2, "phase");
+		lua_pushnumber(L, s.masts); lua_setfield(L, -2, "masts");
+		lua_pushnumber(L, s.petals); lua_setfield(L, -2, "petals");
+		lua_pushnumber(L, s.sweeping ? 1 : 0); lua_setfield(L, -2, "sweep");
+		const int32_t t[] = {s.tDeploy, s.tMasts, s.tPetals, s.tSweep, s.tStow, s.tFwd, s.tClosed, s.tStowed};
+		static const char* const T[] = {"t_deploy", "t_masts", "t_petals", "t_sweep", "t_stow", "t_fwd", "t_closed", "t_stowed"};
+		for (int i = 0; i < 8; ++i) { lua_pushnumber(L, t[i]); lua_setfield(L, -2, T[i]); }   // DESIGN: the eight step frames
 		return 1;
 	}
 	// pm/ram.lua's probes: h, phase, cycles, t_lift, t_impact, t_hot_on, t_hot_off, hot
@@ -849,6 +963,8 @@ private:
 	std::vector<float> events;   // unitID (negated: rotor downwash, else dust), x, ground height, z
 	std::map<int, RamUnit> rams;   // the ram looks by unit id (ascending)
 	std::vector<RamCall> ramCalls;   // one step's piece calls (reused)
+	std::map<int, RadarUnit> radars;   // the radar looks by unit id (ascending)
+	std::vector<RadarCall> radarCalls;   // one step's piece calls (reused)
 };
 
 } // namespace
