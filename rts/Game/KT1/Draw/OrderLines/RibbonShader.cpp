@@ -3,7 +3,7 @@
 // LINE_CAP_PX = 4.000; with Shadows on, its shadow-sampling variant). %UBO% and //UNIT_DATA are filled in at link time.
 // Generated from game-build code/LuaUI/Widgets/hud_orderribbons.lua: change the widget's shader, then this text.
 
-#include "RibbonShader.h"
+#include "Game/KT1/Draw/OrderLines/RibbonShader.h"
 
 namespace KT1 {
 namespace OrderLinesRibbons {
