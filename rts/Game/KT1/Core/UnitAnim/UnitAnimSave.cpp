@@ -215,6 +215,28 @@ bool Get(Reader& r, StageSaved& m) {
 	return m.s.hidden >= 0 && m.s.hidden <= (int32_t)m.pieces.size();
 }
 
+constexpr size_t MIN_FUNC_BYTES = 4 + 4 * N_FUNC_PIECE + 4 + 8 + 4 + 4 * 3 + 1 + 4 * 3;   // DESIGN: an I32 id, the pieces, the spec, the state
+
+void Put(Writer& w, const FuncSaved& m) {
+	for (const int32_t p : m.pieces) w.I32(p);
+	const FuncSpec& d = m.d;
+	w.I32(d.open);
+	w.Bool(d.actv); w.Bool(d.depl); w.Bool(d.lights); w.Bool(d.dock); w.Bool(d.wcyc); w.Bool(d.carrier); w.Bool(d.cpose); w.Bool(d.gear);
+	w.F32(d.h);
+	const FuncState& s = m.s;
+	w.F32(s.doorOpen); w.F32(s.actv); w.F32(s.depl); w.Bool(s.lights); w.I32(s.cargo); w.I32(s.carried); w.I32(s.gearDown);
+}
+bool Get(Reader& r, FuncSaved& m) {
+	for (int32_t& p : m.pieces) { p = r.I32(); if (p < -1) return false; }
+	FuncSpec& d = m.d;
+	d.open = r.I32();
+	d.actv = r.Bool(); d.depl = r.Bool(); d.lights = r.Bool(); d.dock = r.Bool(); d.wcyc = r.Bool(); d.carrier = r.Bool(); d.cpose = r.Bool(); d.gear = r.Bool();
+	d.h = r.F32();
+	FuncState& s = m.s;
+	s.doorOpen = r.F32(); s.actv = r.F32(); s.depl = r.F32(); s.lights = r.Bool(); s.cargo = r.I32(); s.carried = r.I32(); s.gearDown = r.I32();
+	return r.Ok() && d.open >= FN_OPEN_NONE && d.open <= FN_OPEN_FUNCTION;
+}
+
 } // namespace
 
 void Save(const Saved& s, Writer& w) {
@@ -252,6 +274,12 @@ void Save(const Saved& s, Writer& w) {
 	for (size_t i = 0; i < s.stageIds.size(); ++i) {
 		w.I32(s.stageIds[i]);
 		Put(w, s.stages[i]);
+	}
+	assert(s.funcs.size() == s.funcIds.size());
+	PutCount(w, s.funcIds.size());
+	for (size_t i = 0; i < s.funcIds.size(); ++i) {
+		w.I32(s.funcIds[i]);
+		Put(w, s.funcs[i]);
 	}
 }
 
@@ -314,6 +342,17 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.stageIds[i - 1])) return false;   // ascending, each once
 			got.stageIds[i] = id;
 			if (!Get(r, got.stages[i])) return false;
+		}
+	}
+	if (version >= 5) {   // DESIGN: the save version that added the function parts
+		if (!GetCount(r, n, MOST, MIN_FUNC_BYTES)) return false;
+		got.funcIds.assign(n, 0);
+		got.funcs.assign(n, FuncSaved());
+		for (size_t i = 0; i < n; ++i) {
+			const int32_t id = r.I32();
+			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.funcIds[i - 1])) return false;   // ascending, each once
+			got.funcIds[i] = id;
+			if (!Get(r, got.funcs[i])) return false;
 		}
 	}
 	if (!r.Ok()) return false;

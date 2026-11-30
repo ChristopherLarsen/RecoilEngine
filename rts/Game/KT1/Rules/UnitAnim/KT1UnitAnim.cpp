@@ -28,6 +28,9 @@
 //             neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h), ticked from the Lua Loop where Link.Tick ran
 //             Spring.KT1.UnitAnim.AddStages(unitID, { piece, group, ... }) -> true | StageTick(unitID) | StageState(unitID) -> probes: the
 //             build stages of pm/work.lua StageUpdate (S36; Core/UnitAnim/Stage.h), ticked from the Lua Loop where Work.Tick ran
+//             Spring.KT1.UnitAnim.AddFunc(unitID, pieces, spec) -> true | FuncTick(unitID, dt, workActive, aimed, agl) | FuncState(unitID):
+//             the door, activation, deploy, lights, cargo door, carried pose and gear of pm/work.lua (S36; Core/UnitAnim/Function.h);
+//             with system Economy on only when it has activation or lights (Operating reads the upkeep)
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
@@ -49,6 +52,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
@@ -67,6 +71,8 @@
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -117,6 +123,10 @@ struct LinkUnit : LinkSaved {
 };
 using Core::UnitAnim::StageCall; using Core::UnitAnim::StageSaved;
 struct StageUnit : StageSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::FuncCall; using Core::UnitAnim::FuncSaved;
+struct FuncUnit : FuncSaved {
 	CUnit* owner = nullptr;
 };
 
@@ -227,6 +237,9 @@ public:
 		LuaPushRawNamedCFunc(L, "AddStages", LAddStages);
 		LuaPushRawNamedCFunc(L, "StageTick", LStageTick);
 		LuaPushRawNamedCFunc(L, "StageState", LStageState);
+		LuaPushRawNamedCFunc(L, "AddFunc", LAddFunc);
+		LuaPushRawNamedCFunc(L, "FuncTick", LFuncTick);
+		LuaPushRawNamedCFunc(L, "FuncState", LFuncState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -268,13 +281,18 @@ public:
 			s.stageIds.push_back(id);
 			s.stages.push_back(M);
 		}
+		for (const auto& [id, M] : funcs) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.funcIds.push_back(id);
+			s.funcs.push_back(M);
+		}
 		Core::UnitAnim::Save(s, out);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear();
-		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear();
+		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
@@ -285,6 +303,8 @@ public:
 			if (unitHandler.GetUnit(s.linkIds[i]) == nullptr) return false;
 		for (size_t i = 0; i < s.stageIds.size(); ++i)
 			if (unitHandler.GetUnit(s.stageIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.funcIds.size(); ++i)
+			if (unitHandler.GetUnit(s.funcIds[i]) == nullptr) return false;
 		std::vector<CUnit*> owners(s.ids.size(), nullptr);
 		for (size_t i = 0; i < s.ids.size(); ++i)
 			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
@@ -316,6 +336,11 @@ public:
 			StageUnit& M = stages[s.stageIds[i]];
 			static_cast<StageSaved&>(M) = s.stages[i];
 			M.owner = unitHandler.GetUnit(s.stageIds[i]);
+		}
+		for (size_t i = 0; i < s.funcIds.size(); ++i) {
+			FuncUnit& M = funcs[s.funcIds[i]];
+			static_cast<FuncSaved&>(M) = s.funcs[i];
+			M.owner = unitHandler.GetUnit(s.funcIds[i]);
 		}
 		return true;
 	}
@@ -780,8 +805,9 @@ private:
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "stages"): only its build stages (work.lua's Killed, after it read the probes)
-			if (std::strcmp(lua_tostring(L, 2), "stages") == 0) r->stages.erase(id);
+		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "work") (or "stages"): only its work.lua parts (work.lua's Killed, after it read the probes)
+			const char* k = lua_tostring(L, 2);
+			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); }
 			return 0;
 		}
 		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
@@ -984,6 +1010,104 @@ private:
 		lua_pushnumber(L, it->second.s.hidden); lua_setfield(L, -2, "hidden");
 		return 1;
 	}
+	// work.lua Operating: built, switched on, and its upkeep not off (GG.Eco.UpkeepOn: nil without upkeep counts as on)
+	static bool Operating(const CUnit* u) { return RadarActive(u); }
+	static bool ParamIs1(const CUnit* u, const char* name) {   // (Spring.GetUnitRulesParam(unitID, name) or 0) == 1
+		const auto it = u->modParams.find(name);
+		if (it == u->modParams.end()) return false;
+		const float* f = std::get_if<float>(&it->second.value);
+		return f != nullptr && *f == 1.0f;
+	}
+	// pm/work.lua, from the first Work.Tick: { door1, act1, dep1, lamp1, cdoor, gear1, gear2 } piece numbers (a missing one: nil; the
+	// gears as work.lua's ipairs walks them) and { open = "none" | "opens_once" | other, actv, depl, lights, dock, wcyc, carrier, cpose,
+	// gear, h }. Refused with system Economy off when it has activation or lights
+	static int LAddFunc(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		static const char* const NAMES[Core::UnitAnim::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
+		FuncUnit M;
+		for (int i = 0; i < Core::UnitAnim::N_FUNC_PIECE; ++i) {
+			M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
+			if (M.pieces[i] >= (int)u->script->pieces.size()) return 0;
+		}
+		Core::UnitAnim::FuncSpec& d = M.d;
+		lua_getfield(L, 3, "open");
+		const char* open = lua_isstring(L, -1) ? lua_tostring(L, -1) : "none";
+		d.open = std::strcmp(open, "none") == 0 ? Core::UnitAnim::FN_OPEN_NONE : (std::strcmp(open, "opens_once") == 0 ? Core::UnitAnim::FN_OPEN_ONCE : Core::UnitAnim::FN_OPEN_FUNCTION);
+		lua_pop(L, 1);
+		d.actv = Flag(L, 3, "actv"); d.depl = Flag(L, 3, "depl"); d.lights = Flag(L, 3, "lights"); d.dock = Flag(L, 3, "dock");
+		d.wcyc = Flag(L, 3, "wcyc"); d.carrier = Flag(L, 3, "carrier"); d.cpose = Flag(L, 3, "cpose"); d.gear = Flag(L, 3, "gear");
+		d.h = Num(L, 3, "h", 0);
+		if ((d.actv || d.lights) && !Economy::Active()) return 0;
+		M.owner = u;
+		r->funcs[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua Tick's function parts, from the unit's Work.Tick: dt (X.dt), work active (X.workState == "active"), a weapon aimed in
+	// the last 45 frames (X.W aimFrame), agl (X.agl)
+	static int LFuncTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->funcs.find(id);
+		if (it == r->funcs.end()) return 0;
+		FuncUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->funcs.erase(it); return 0; }
+		Core::UnitAnim::FuncIn in;
+		in.dt = luaL_checkfloat(L, 2);
+		in.workActive = lua_toboolean(L, 3) != 0;
+		in.aimed = lua_toboolean(L, 4) != 0;
+		in.agl = luaL_optfloat(L, 5, 0.0f);
+		const Core::UnitAnim::FuncSpec& d = M.d;
+		in.built = !u->beingBuilt;
+		if (d.actv || d.lights) in.operating = Operating(u);
+		if (d.open == Core::UnitAnim::FN_OPEN_FUNCTION && !in.workActive) in.fnParam = ParamIs1(u, "anm_function");
+		if (d.depl) in.deployed = ParamIs1(u, "anm_deployed");
+		if (d.carrier) {
+			const CCommandAI* cai = u->commandAI;
+			const int cmd = (cai != nullptr && !cai->commandQue.empty()) ? cai->commandQue.front().GetID() : 0;
+			in.cargoOp = cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT || ParamIs1(u, "anm_cargo_op");
+		}
+		if (d.cpose) in.carried = u->GetTransporter() != nullptr;
+		r->funcCalls.clear();
+		Core::UnitAnim::Function::Tick(M.s, d, in, r->funcCalls);
+		CUnitScript* S = u->script;
+		for (const FuncCall& c : r->funcCalls) {
+			const int p = M.pieces[c.piece];
+			if (p < 0) continue;   // the Lua skips a piece the model does not have
+			switch (c.op) {
+				case Core::UnitAnim::FUNC_MOVE: S->Move(p, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::FUNC_TURN: S->Turn(p, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::FUNC_SHOW: S->SetVisibility(p, true); break;
+				case Core::UnitAnim::FUNC_HIDE: S->SetVisibility(p, false); break;
+			}
+		}
+		return 0;
+	}
+	// work.lua's function probes: door, activate, deploy, lights (a boolean, as the Lua's), cargo_door, carried_pose, gear_down
+	static int LFuncState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->funcs.find(luaL_checkint(L, 1));
+		if (it == r->funcs.end()) return 0;
+		const Core::UnitAnim::FuncState& s = it->second.s;
+		lua_newtable(L);
+		lua_pushnumber(L, s.doorOpen); lua_setfield(L, -2, "door");
+		lua_pushnumber(L, s.actv); lua_setfield(L, -2, "activate");
+		lua_pushnumber(L, s.depl); lua_setfield(L, -2, "deploy");
+		lua_pushboolean(L, s.lights); lua_setfield(L, -2, "lights");
+		lua_pushnumber(L, s.cargo); lua_setfield(L, -2, "cargo_door");
+		lua_pushnumber(L, s.carried); lua_setfield(L, -2, "carried_pose");
+		lua_pushnumber(L, s.gearDown); lua_setfield(L, -2, "gear_down");
+		return 1;
+	}
 	// pm/link.lua's probes: mask, n, e, s, w
 	static int LLinkState(lua_State* L) {
 		const UnitAnim* r = Self();
@@ -1143,6 +1267,8 @@ private:
 	std::vector<LinkCall> linkCalls;   // one tick's piece calls (reused)
 	std::map<int, StageUnit> stages;   // the build stages by unit id (ascending)
 	std::vector<StageCall> stageCalls;   // one tick's piece calls (reused)
+	std::map<int, FuncUnit> funcs;   // the function parts by unit id (ascending)
+	std::vector<FuncCall> funcCalls;   // one tick's piece calls (reused)
 };
 
 } // namespace
