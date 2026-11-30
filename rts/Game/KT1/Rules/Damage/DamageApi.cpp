@@ -1,11 +1,17 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Damage: DamageApi.h before step S21 (LUA-FREE H01): the system is not live, every answer is neutral.
+// KT1 Damage: DamageApi.h. Active() and ArmourMult() are the rule's (S22-pre); the rest answer neutral until their step.
 
 #include "DamageApi.h"
 
 namespace KT1::Damage {
 
-bool Active() { return false; }
+namespace {
+const Detail::Answers* answers = nullptr;
+}
+
+void Detail::Provide(const Answers* a) { answers = a; }
+
+bool Active() { return answers != nullptr && answers->Live(); }
 
 bool LastKill(int32_t, Core::Damage::KillRecord&) { return false; }
 
@@ -20,7 +26,7 @@ const Core::Damage::BlastDef* EffectOf(int32_t) { return nullptr; }
 bool Impact(int32_t, const float (&)[3], int32_t) { return false; }
 int32_t Splits() { return 0; }
 
-float ArmourMult(int32_t, const char*) { return 1; }
+float ArmourMult(int32_t unitDef, const char* damageType) { return Active() ? answers->ArmourMultOf(unitDef, damageType) : 1; }
 
 float DeathThreshold() { return 0; }
 float DeathDelaySeconds() { return -1; }

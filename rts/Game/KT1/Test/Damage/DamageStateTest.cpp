@@ -295,6 +295,27 @@ KT1_CASE("DMG-CMB-007-R2", "armour: a listed class and type multiply; an unliste
 	KT1_CHECK_EQ(t.TypeIndex("plasma"), NONE);
 }
 
+KT1_CASE("DMG-ARMOUR-API", "DamageApi ArmourMult: each def's class against each type is the table's own lookup") {
+	DamageConfig c;
+	c.default_armour_class = "light";
+	c.default_damage_type = "kinetic";
+	c.armour = {{"light", {{"kinetic", 1.5f}, {"fire", 0.5f}}}, {"heavy", {{"kinetic", 0.25f}, {"blast", 2.0f}}},
+	            {"shell", {}}};
+	ArmourTable t; t.Build(c);
+	DamageDefs d;
+	const char* classes[] = {"light", "heavy", "shell", "nobody"};
+	for (const char* cls : classes) { UnitRules u; u.armourClass = t.ClassIndex(cls); d.units.push_back(u); }
+	const char* types[] = {"kinetic", "fire", "blast", "plasma", ""};
+	for (size_t def = 0; def < d.units.size(); ++def)
+		for (const char* ty : types)
+			KT1_CHECK_EQ(UnitDefArmourMult(t, d, static_cast<int32_t>(def), ty), t.Mult(t.ClassIndex(classes[def]), t.TypeIndex(ty)));
+	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 1, nullptr), 0.25f);        // heavy against the default type (kinetic)
+	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 3, "fire"), 0.5f);          // an unlisted class: the default class
+	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 1, "plasma"), 1.0f);        // a type no class lists
+	KT1_CHECK_EQ(UnitDefArmourMult(t, d, 9, "kinetic"), 1.0f);       // an unknown def
+	KT1_CHECK_EQ(UnitDefArmourMult(t, d, -1, "kinetic"), 1.0f);
+}
+
 namespace {
 // a death in a stage pulse fires a weapon with an impact pattern (the Explosion hook runs inside AddDamage)
 struct ChainWorld : FakeWorld {

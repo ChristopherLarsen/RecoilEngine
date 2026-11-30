@@ -100,6 +100,10 @@ private:
 	int32_t fallbackClass = NONE, fallbackType = NONE;
 };
 
+// REQ CMB-007: DamageApi.h ArmourMult, a unit def's armour class against a damage type (nullptr or "": the default
+// type). An unknown def counts 1.
+float UnitDefArmourMult(const ArmourTable& table, const DamageDefs& defs, int32_t unitDef, const char* damageType);
+
 // what a projectile is aimed at, as the engine reports it
 struct ProjectileAim {
 	bool present = false;
