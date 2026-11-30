@@ -45,6 +45,16 @@ int LoadBakedRoot(lua_State* L, const std::string& indexFile, const std::string&
 	const int pick = PickBaked(entries, [&](const std::string& key) -> std::string {
 		const auto it = modOptions.find(key);
 		return (it == modOptions.end()) ? std::string() : it->second;
+	}, [&](const std::string& key) -> bool {
+		if (!key.empty() && key.back() == '*') {
+			const std::string prefix = key.substr(0, key.size() - 1);
+			for (const auto& kv: modOptions) {
+				if (kv.first.compare(0, prefix.size(), prefix) == 0)
+					return true;
+			}
+			return false;
+		}
+		return modOptions.find(key) != modOptions.end();
 	});
 	if (pick < 0) {
 		if (!entries.empty())

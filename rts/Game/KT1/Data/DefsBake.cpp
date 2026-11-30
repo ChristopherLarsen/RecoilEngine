@@ -239,6 +239,11 @@ bool ReadBakedIndex(const std::string& text, const std::string& parserFile, std:
 	for (const Node& e: list->items) {
 		const Node* file = (e.kind == Node::Kind::Object) ? e.Find("file") : nullptr;
 		const Node* opts = (e.kind == Node::Kind::Object) ? e.Find("options") : nullptr;
+		const Node* luaIf = (e.kind == Node::Kind::Object) ? e.Find("lua_if_set") : nullptr;
+		if (luaIf != nullptr && luaIf->kind != Node::Kind::List) {
+			error = "index entry for " + parserFile + ": \"lua_if_set\" is not a list";
+			return false;
+		}
 		if (file == nullptr || file->kind != Node::Kind::String || (opts != nullptr && opts->kind != Node::Kind::Object)) {
 			error = "index entry for " + parserFile + " needs a string \"file\" and an object \"options\"";
 			return false;
@@ -252,6 +257,15 @@ bool ReadBakedIndex(const std::string& text, const std::string& parserFile, std:
 					return false;
 				}
 				be.options.emplace_back(opts->keys[i], opts->items[i].text);
+			}
+		}
+		if (luaIf != nullptr) {
+			for (const Node& k: luaIf->items) {
+				if (k.kind != Node::Kind::String) {
+					error = "lua_if_set for " + be.file + " holds a non-string";
+					return false;
+				}
+				be.luaIfSet.push_back(k.text);
 			}
 		}
 		entries.push_back(std::move(be));

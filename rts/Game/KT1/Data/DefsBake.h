@@ -30,15 +30,25 @@ struct Node;
 struct BakedEntry {
 	std::string file;
 	std::vector<std::pair<std::string, std::string>> options;
+	// "lua_if_set": mod options whose presence (any value, "" included) rules this entry out, so the Lua runs; a key
+	// ending in * is a prefix (T07 docs/engine/rules/t07-defs-options.md: the dev and fixture options)
+	std::vector<std::string> luaIfSet;
 };
 
 // Reads the index text; false with `error` on bad JSON or a bad shape. `entries` gets the list for `parserFile`.
 bool ReadBakedIndex(const std::string& text, const std::string& parserFile, std::vector<BakedEntry>& entries, std::string& error);
 
 // The first entry whose options all match; `option(key)` answers the game's value ("" when absent). -1 when none.
-template<typename F> int PickBaked(const std::vector<BakedEntry>& entries, F option) {
+// With `present(key)`: also false for an entry when the game sets any of its lua_if_set keys (a key ending in * is a
+// prefix: present("perf_*") answers whether any option starts with "perf_").
+template<typename F, typename P> int PickBaked(const std::vector<BakedEntry>& entries, F option, P present) {
 	for (size_t i = 0; i < entries.size(); ++i) {
 		bool all = true;
+		for (const std::string& k: entries[i].luaIfSet) {
+			if (present(k)) { all = false; break; }
+		}
+		if (!all)
+			continue;
 		for (const auto& kv: entries[i].options) {
 			if (option(kv.first) != kv.second) { all = false; break; }
 		}
@@ -46,6 +56,9 @@ template<typename F> int PickBaked(const std::vector<BakedEntry>& entries, F opt
 			return static_cast<int>(i);
 	}
 	return -1;
+}
+template<typename F> int PickBaked(const std::vector<BakedEntry>& entries, F option) {
+	return PickBaked(entries, option, [](const std::string&) { return false; });
 }
 
 // Pushes the table that `root` (an object or list) describes. False with `error` (and nothing pushed) on a bad value.
