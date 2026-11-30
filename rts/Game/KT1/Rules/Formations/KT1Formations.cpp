@@ -25,6 +25,9 @@
 //       targetFactory, fromLua, luaKeep)          ord_rally AllowCommand (point 1)
 //   Spring.KT1.Formations.GroundExit(unit, facts, rally, luaOrders)   ord_rally GroundExit's order list (point 3)
 //   Spring.KT1.Formations.SidePoint(unit, fx, fz, facing, points, r1x, r1z, luaX, luaZ)   ord_rally R3d (point 3)
+//   Spring.KT1.Formations.EngineSteps(unit, queue, fx, fz, luaOnly)   ord_rally GroundExit's engine-steps-only return (point 3)
+//   Spring.KT1.Formations.RebuildDrops(unit, queue, rallyCmds, given, fly, side, sideTag, fx, fz, luaOk, luaDrops)
+//       ord_rally Rebuild, the pending exit's drop list (point 3)
 //   Spring.KT1.Formations.HoldEnds(unit, cmdID, ends, positional, px, pz, mx, mz, mu, player, luaEnds)
 //       frm_formations AllowCommand on a held member (point 1)
 //   Spring.KT1.Formations.LagWant(unit, mx, mz, ux, uz, dx, dz, mu, sum, n, slowest, ownSpeed, luaLag, luaWant)
@@ -71,9 +74,10 @@ using Num = F::Num;
 constexpr const char* NAME = "Formations";
 constexpr int32_t DIFF_LINES = 20;   // DESIGN: differences logged with their values; the rest only counted
 
-enum Point : int32_t { GuardAllowPt, AssistPt, RallyAllowPt, GroundExitPt, SidePointPt, HoldEndsPt, LagWantPt, TurnStepPt, GuardPlacesPt, POINTS };
+enum Point : int32_t { GuardAllowPt, AssistPt, RallyAllowPt, GroundExitPt, SidePointPt, HoldEndsPt, LagWantPt, TurnStepPt, GuardPlacesPt, EngineStepsPt, RebuildDropsPt, POINTS };
 constexpr std::array<const char*, POINTS> POINT_NAMES = {
-	"guard_allow", "assist", "rally_allow", "ground_exit", "side_point", "hold_ends", "lag_want", "turn_step", "guard_places"};
+	"guard_allow", "assist", "rally_allow", "ground_exit", "side_point", "hold_ends", "lag_want", "turn_step", "guard_places",
+	"engine_steps", "rebuild_drops"};
 
 bool Same(Num a, Num b) { return std::memcmp(&a, &b, sizeof(Num)) == 0; }   // bit for bit (GLUE.md section 5)
 
@@ -133,6 +137,27 @@ void ReadPoints(lua_State* L, int t, std::vector<R::ExitPoint>& out) {
 	}
 }
 
+// a unit's queue { {cmd, point, x, z, tag}, ... } at index t (Spring.GetUnitCommands, as ord_rally reads it)
+void ReadQueue(lua_State* L, int t, std::vector<R::QueueEntry>& out) {
+	out.clear();
+	for (int32_t i = 1; i <= Len(L, t); ++i) {
+		lua_rawgeti(L, t, i);
+		const int o = lua_gettop(L);
+		if (lua_istable(L, o)) {
+			R::QueueEntry e;
+			e.cmd = static_cast<int32_t>(Named(L, o, "cmd"));
+			e.move = e.cmd == CMD_MOVE;
+			e.waypoint = e.cmd == 39401;   // PARITY: ord_rally.lua 39401, the orders gadget's waypoint step
+			e.point = NamedBool(L, o, "point");
+			e.x = Named(L, o, "x");
+			e.z = Named(L, o, "z");
+			e.tag = static_cast<int32_t>(Named(L, o, "tag"));
+			out.push_back(e);
+		}
+		lua_pop(L, 1);
+	}
+}
+
 class Formations : public Rule {
 public:
 	Formations() : Rule(Info()) {}
@@ -153,6 +178,8 @@ public:
 		LuaPushRawNamedCFunc(L, "RallyAllow", LRallyAllow);
 		LuaPushRawNamedCFunc(L, "GroundExit", LGroundExit);
 		LuaPushRawNamedCFunc(L, "SidePoint", LSidePoint);
+		LuaPushRawNamedCFunc(L, "EngineSteps", LEngineSteps);
+		LuaPushRawNamedCFunc(L, "RebuildDrops", LRebuildDrops);
 		LuaPushRawNamedCFunc(L, "HoldEnds", LHoldEnds);
 		LuaPushRawNamedCFunc(L, "LagWant", LLagWant);
 		LuaPushRawNamedCFunc(L, "TurnStep", LTurnStep);
@@ -335,6 +362,48 @@ private:
 			lua_pop(L, 1);
 		}
 		return Push(L, r->Count(GroundExitPt, unit, same, detail));
+	}
+
+	// ord_rally GroundExit's early return: queue { {cmd, point, x, z, tag}, ... }, fx, fz, luaOnly (true: the engine's steps only)
+	static int LEngineSteps(lua_State* L) {
+		Formations* r = Self(L);
+		if (r == nullptr) return 0;
+		std::vector<R::QueueEntry> q;
+		ReadQueue(L, Abs(L, 2), q);
+		std::vector<R::QueuedView> v;
+		for (const R::QueueEntry& c: q) v.push_back({c.move, c.point, c.x, c.z});
+		const bool native = R::EngineStepsOnly(v, Arg(L, 3), Arg(L, 4));
+		const bool lua = BoolArg(L, 5);
+		return Push(L, r->Count(EngineStepsPt, IntArg(L, 1), native == lua,
+			Fmt("queue %.0f only native %.0f lua %.0f", static_cast<double>(q.size()), native, lua)));   // KT1 lint: allow double (printf)
+	}
+
+	// ord_rally Rebuild (the pending exit's drops): queue as EngineSteps, rallyCmds { cmd, ... }, given, fly, side,
+	// sideTag (nil: none), fx, fz, luaOk, luaDrops { tag, ... }
+	static int LRebuildDrops(lua_State* L) {
+		Formations* r = Self(L);
+		if (r == nullptr) return 0;
+		std::vector<R::QueueEntry> q;
+		ReadQueue(L, Abs(L, 2), q);
+		std::vector<int32_t> cmds;
+		const int ct = Abs(L, 3);
+		for (int32_t i = 1; i <= Len(L, ct); ++i) cmds.push_back(static_cast<int32_t>(Field(L, ct, i)));
+		std::vector<int32_t> drop;
+		const bool ok = R::RebuildDrops(q, cmds, IntArg(L, 4), BoolArg(L, 5), BoolArg(L, 6), lua_isnumber(L, 7) != 0, IntArg(L, 7),
+			Arg(L, 8), Arg(L, 9), drop);
+		const bool luaOk = BoolArg(L, 10);
+		const int dt = Abs(L, 11);
+		const int32_t n = Len(L, dt);
+		bool same = ok == luaOk && n == static_cast<int32_t>(drop.size());
+		std::string detail = Fmt("ok native %.0f lua %.0f drops native %.0f lua %.0f", ok, luaOk, static_cast<double>(drop.size()), n);   // KT1 lint: allow double (printf)
+		for (int32_t i = 1; same && i <= n; ++i) {
+			const int32_t lt = static_cast<int32_t>(Field(L, dt, i));
+			if (lt != drop[static_cast<size_t>(i - 1)]) {
+				same = false;
+				detail = Fmt("drop %.0f: native tag %.0f lua tag %.0f", i, drop[static_cast<size_t>(i - 1)], lt);
+			}
+		}
+		return Push(L, r->Count(RebuildDropsPt, IntArg(L, 1), same, detail));
 	}
 
 	// ord_rally UnitFromFactory (air and naval): R3d's side point
