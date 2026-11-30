@@ -273,3 +273,16 @@ KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floo
 	KT1_CHECK_EQ(v.minSubDepth, 48.0f);
 	KT1_CHECK(v.hasSub && v.mapX == 2048 && v.cell == 16);
 }
+
+KT1_CASE("MAP-001-H-PROPS", "map_props: a fixed prop only as a site's clearing; energy-only only once energy is paid; an empty fixed prop's step") {
+	KT1_CHECK(PropReclaim(true, 0, 0, false, true) == PropOrder::FIXED);           // H1: a player's reclaim of a fixed prop
+	KT1_CHECK(PropReclaim(true, 0, 0, true, false) == PropOrder::ALLOW);           // H4: the site's clearing
+	KT1_CHECK(PropReclaim(false, 5, 0, false, false) == PropOrder::ALLOW);         // H2: an ordinary prop
+	KT1_CHECK(PropReclaim(false, 0, 5, false, false) == PropOrder::ENERGY_ONLY);   // E1: energy only, mass paid only
+	KT1_CHECK(PropReclaim(false, 0, 5, false, true) == PropOrder::ALLOW);          // E2: once feature energy is paid
+	KT1_CHECK(PropReclaim(true, 0, 5, false, true) == PropOrder::FIXED);           // fixed before energy-only
+	KT1_CHECK(PropStepDestroys(true, 0, 0, -1));                                   // H6: a clearing step on an empty fixed prop
+	KT1_CHECK(!PropStepDestroys(false, 5, 0, -1));                                 // H7: an ordinary prop is left to the economy
+	KT1_CHECK(!PropStepDestroys(true, 0, 0, 0.5f));                                // a build step (part >= 0)
+	KT1_CHECK(!PropStepDestroys(true, 0, 1, -1));                                  // a fixed prop with energy in it
+}
