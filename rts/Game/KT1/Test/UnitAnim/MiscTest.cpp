@@ -1,0 +1,51 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitAnim core cases (LUA-FREE S36): upgrade, sensor, spinners and dock cranes of scripts/pm/work.lua.
+
+#include <vector>
+
+#include "Game/KT1/Core/UnitAnim/Misc.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::UnitAnim;
+}
+
+KT1_CASE("ANM-MISC-01", "upgrade piece rises progress * h * 0.5 at 8; sensor spins, stops, or sweeps only while on") {
+	std::vector<MiscCall> c;
+	Misc::Upgrade(5, 0.5f, 10, c);
+	KT1_CHECK(c.size() == 1 && c[0].op == MSC_MOVE && c[0].axis == 1 && c[0].dest == 0.5f * 10 * 0.5f && c[0].speed == 8);
+	c.clear(); Misc::Upgrade(-1, 0.5f, 10, c); KT1_CHECK(c.empty());
+	Misc::Sensor(3, true, true, 1.0f, 0, c);
+	KT1_CHECK(c.size() == 1 && c[0].op == MSC_SPIN && c[0].dest == 1.0f && c[0].speed == 2);
+	c.clear(); Misc::Sensor(3, true, false, 1.0f, 0, c);
+	KT1_CHECK(c.size() == 1 && c[0].op == MSC_STOP_SPIN && c[0].speed == 2);
+	c.clear(); Misc::Sensor(3, false, false, 1.0f, 0.4f, c); KT1_CHECK(c.empty());
+	Misc::Sensor(3, false, true, 1.0f, 0.4f, c);
+	KT1_CHECK(c.size() == 1 && c[0].op == MSC_TURN && c[0].dest == 0.4f && c[0].speed == 3);
+}
+
+KT1_CASE("ANM-MISC-02", "spinners issue on a change only, the first tick always; a missing piece is skipped") {
+	int32_t st = -1;
+	const std::vector<int32_t> p = {2, -1, 4}, ax = {1, 0, 2};
+	const std::vector<float> r = {1.5f, 2, 3};
+	std::vector<MiscCall> c;
+	Misc::Spinners(st, false, p, ax, r, c);
+	KT1_CHECK(c.size() == 2 && c[0].op == MSC_STOP_SPIN && c[1].piece == 4 && c[1].axis == 2 && st == 0);
+	c.clear(); Misc::Spinners(st, false, p, ax, r, c); KT1_CHECK(c.empty());
+	Misc::Spinners(st, true, p, ax, r, c);
+	KT1_CHECK(c.size() == 2 && c[0].op == MSC_SPIN && c[0].dest == 1.5f && c[1].dest == 3 && st == 1);
+}
+
+KT1_CASE("ANM-MISC-03", "cranes: a busy slot turns out with the weave and droops by its side's axis and sign; idle ones rest") {
+	const int32_t yaw[4] = {10, 11, -1, 13}, arm[4] = {20, 21, 22, 23};
+	const Misc::CraneRad r{-0.8f, 0.1f, 0.2f, 0.4f, 0.5f};
+	std::vector<MiscCall> c;
+	Misc::Cranes(yaw, arm, 0b1011u, 0.5f, r, c);
+	KT1_CHECK_EQ(c.size(), size_t(6));
+	KT1_CHECK(c[0].piece == 10 && c[0].dest == -0.8f + 0.1f * 0.5f && c[0].speed == 0.4f);
+	KT1_CHECK(c[1].piece == 20 && c[1].axis == 0 && c[1].dest == 0.2f && c[1].speed == 0.5f);
+	KT1_CHECK(c[3].piece == 21 && c[3].axis == 2 && c[3].dest == -0.2f);
+	KT1_CHECK(c[5].piece == 23 && c[5].axis == 2 && c[5].dest == 0.2f);
+	c.clear(); Misc::Cranes(yaw, arm, 0u, 0.5f, r, c);
+	KT1_CHECK(c[0].dest == 0 && c[1].dest == 0);
+}
