@@ -21,7 +21,8 @@
 //             unit list, so their slots match).
 //             (8) a dead group's handle is reused by the next new group (the Lua makes a new table): the draw order is the
 //             slots' and is unchanged. (9) the minimap's pointer is not read for the hover (the Lua's IsAbove does).
-//             (10) the dev checks read the Lua's book, which stands still while the engine draws.
+//             (10) the dev checks read the Lua's book, which stands still while the engine draws. (11) the lines and rallies
+//             counts handed back (hud_orderlines' Drawn) are counted every draw (the Lua: every 15 draws).
 // Falls back: no GL4 shader (compile or link failure): DrawRibbons returns nothing and the widget draws them.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
@@ -303,7 +304,7 @@ struct Ribbons::Impl {
 Ribbons::Ribbons() : impl(std::make_unique<Impl>()) {}
 Ribbons::~Ribbons() = default;
 void Ribbons::Event(int unit, bool gone) { impl->book.Event(unit, gone); }
-void Ribbons::Resume() { impl->book.ForceRegroup(); }
+void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = -1; }   // the proof line prints again after a switch
 void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); }
 int Ribbons::Lines() const { return impl->book.lines; }
 int Ribbons::Rallies() const { return impl->book.rallies; }
