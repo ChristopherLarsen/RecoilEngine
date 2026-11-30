@@ -33,6 +33,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Targeting/TargetSave.h"
+#include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -134,13 +135,25 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	c.fire_state_cmd = t.GetInt("fire_state_cmd", c.fire_state_cmd);
 	c.barrier_code_part = t.GetString("barrier_code_part", c.barrier_code_part);
 	ReadGunConfig(t.SubTable("command_gun"), c.command_gun);
+	SetUp();
+}
 
+Data::Report TargetingRule::ReadConfig(std::string_view text, Data::Strictness strictness) {
+	const Data::Report report = Data::ParseInto(text, strictness, config);
+	SetUp();
+	return report;
+}
+
+void TargetingRule::SetUp() {
+	const TG::TargetingConfig& c = config;
 	TG::CommandIds ids;
 	ids.attack = CMD_ATTACK;
 	ids.manualFire = CMD_MANUALFIRE;
 	ids.insert = CMD_INSERT;
 	ids.internalOption = INTERNAL_ORDER;
 	params = TG::MakeTargetingParams(c, ids, Core::Rate::StepsPerSecond());
+	if (setUp) return;   // check mode reads both files: one state, one set of registrations
+	setUp = true;
 	state.Init(MAX_UNITS);
 	RegisterPhases();
 	RegisterAllow();
