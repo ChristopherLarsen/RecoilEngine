@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
+#include "Game/KT1/Core/HudHost/Status.h"
 
 using namespace KT1::Core::HudHost;
 
@@ -53,4 +54,16 @@ KT1_CASE("HUDHOST-DP-RATIO", "dp ratio at 1080p 100 %, 150 % held by the height 
 	KT1_CHECK_EQ(DpRatio(r, s), 0.75f * 1.25f > 1.0f ? 1.0f : 0.9375f);   // 720p: floor 0.75 x 125 %, fit 1280/1280 = 1
 	ScaleInputs w; w.vsx = 1920; w.vsy = 1080; w.displayScale = 1.5f; w.ecoDp = 100;
 	KT1_CHECK_EQ(DpRatio(r, w), 1.125f);                         // 0.75 x 1.5 > 1.0
+}
+
+KT1_CASE("HUDHOST-STATUS", "status reports the engine's modes in HUD order") {
+	using KT1::Core::HudHost::Status;
+	const auto parts = Status(false, 17, "move & patrol", "free", true);
+	KT1_CHECK_EQ(parts.order, std::string("Order: Move & patrol · right click cancels"));
+	KT1_CHECK_EQ(parts.Line(), std::string("Order: Move & patrol · right click cancels   Free camera   Build keys: press again for the next item"));
+	KT1_CHECK_EQ(Status(false, -4, "", "ov", false).order, std::string("Order: -4 · right click cancels"));
+	KT1_CHECK_EQ(Status(false, 0, "", "rot", false).Line(), std::string("Free camera"));
+	KT1_CHECK_EQ(Status(false, 0, "", "fps", false).Line(), std::string("Free camera"));
+	KT1_CHECK(Status(false, 0, "ignored", "kardashev", false).Line().empty());
+	KT1_CHECK(Status(true, 17, "move", "free", true).Line().empty());
 }

@@ -3,6 +3,9 @@
 
 #include "HudHostBridge.h"
 #include "HudHostShared.h"
+#include "HudStatusPanel.h"
+
+#include "Game/KT1/KT1Registry.h"
 
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -34,13 +37,19 @@ int LApply(lua_State* L) {
 	in.ecoDp = lua_isnumber(L, 3) ? static_cast<float>(lua_tonumber(L, 3)) : -1.0f;
 	in.layoutC = lua_isnoneornil(L, 4) ? true : lua_toboolean(L, 4) != 0;
 	const float eff = H::EffectiveScale(s.rules, in);
-	s.lastDpRatio = (in.vsy / 1080.0f) * eff;
-	if (s.mode == Mode::On) {
-		if (Rml::Context* c = RmlGui::GetContext("hud")) c->SetDensityIndependentPixelRatio(s.lastDpRatio);
+	s.lastDpRatio = (in.vsy / 1080.0f) * eff;   // DESIGN: HUD UI scale baseline, hud_core.lua
+	bool applied = false;
+	const Rule* rule = Registry::Get().Find("HudHost");
+	if (rule != nullptr && rule->Enabled() && rule->SwitchMode() == Rule::Mode::On) {
+		if (Rml::Context* context = RmlGui::GetContext("hud")) {
+			context->SetDensityIndependentPixelRatio(s.lastDpRatio);
+			applied = true;
+		}
 	}
 	lua_pushnumber(L, s.lastDpRatio);
 	lua_pushnumber(L, eff);
-	return 2;
+	lua_pushboolean(L, applied);
+	return 3;
 }
 
 int LReport(lua_State* L) {
@@ -58,12 +67,27 @@ int LClampScale(lua_State* L) {
 	return 1;
 }
 
+int LUpdateStatus(lua_State* L) {
+	if (Synced(L)) return 0;
+	const auto text = UpdateHudStatus(lua_toboolean(L, 1), lua_toboolean(L, 2));
+	if (!text) return 0;
+	lua_pushlstring(L, text->data(), text->size());
+	return 1;
+}
+
+int LClearStatus(lua_State* L) {
+	if (!Synced(L)) ClearHudStatus();
+	return 0;
+}
+
 } // namespace
 
 void PushHudHostBridge(lua_State* L) {
 	LuaPushNamedCFunc(L, "Apply", LApply);
 	LuaPushNamedCFunc(L, "Report", LReport);
 	LuaPushNamedCFunc(L, "ClampScale", LClampScale);
+	LuaPushNamedCFunc(L, "UpdateStatus", LUpdateStatus);
+	LuaPushNamedCFunc(L, "ClearStatus", LClearStatus);
 }
 
 } // namespace KT1

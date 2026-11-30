@@ -1,10 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: HudHost (version 1, LUA-FREE U01). The native HUD host. Piece 1: the HUD's UI scale. The dp ratio
-// of the RmlUi context "hud" is worked out and set here (Core/HudHost/HudHostRules.h) in place of hud_core.lua's
-// hud.Scale / EffectiveScale / ApplyScale; the document, the store and the panels stay Lua until their pieces come.
+// KT1 interface system: HudHost (version 2, LUA-FREE U01). Sets the HUD context's dp ratio and binds a native status model
+// to the shared HUD document. The Lua widgets keep the rest of the panels, hide state and keyboard-build preview.
 //
 // Replaces:   the scale part of code/LuaUI/Widgets/hud_core.lua (and code/LuaUI/hud/scale_fit.lua), which call
-//             Spring.KT1.HudHost.Apply when this is on
+//             Spring.KT1.HudHost.Apply when this is on. hud_status.lua forwards hide and build-preview flags.
 // Switch:     mod option kt1_hudhost = 0 (default) / 1 / check; family hud (kt1_fam_hud). Unsynced.
 //             check: Apply only works the value out, the Lua sets its own and reports it (Report); Kill logs the count
 // Reads:      the view size and the context "hud"; no Sim/ include
@@ -13,6 +12,7 @@
 
 #include "HudHostBridge.h"
 #include "HudHostShared.h"
+#include "HudStatusPanel.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
@@ -27,7 +27,7 @@ public:
 	// unsynced, off by default, check-safe (it writes nothing the game reads), nothing to save (the profile is the Lua's file)
 	HudHost() : Rule(Info()) {}
 	static RuleInfo Info() {
-		RuleInfo i{NAME, 1, false, "LuaUI/Widgets/hud_core.lua (the UI scale)", false};
+		RuleInfo i{NAME, 2, false, "LuaUI/Widgets/hud_core.lua (scale) and hud_status.lua (status model)", false};  // DESIGN: API version 2 adds status
 		i.checkSafe = true;
 		i.persist = Core::Registry::Persist::Stateless;
 		return i;
@@ -39,6 +39,7 @@ public:
 	}
 	void PushLua(lua_State* L) override { PushHudHostBridge(L); }
 	void Kill() override {
+		ClearHudStatus();
 		const HudHostShared& s = HudShared();
 		if (s.mode == Mode::Check) LOG("[KT1] %s: %i scale reports compared, %i differ", NAME, s.compared, s.differed);
 		HudShared() = HudHostShared{};
