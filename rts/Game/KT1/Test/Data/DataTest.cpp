@@ -392,3 +392,16 @@ KT1_CASE("DATA-COMPARE", "the compare counts every key and names each that diffe
 	KT1_CHECK(c.diffs[2].key == "only_lua" && c.diffs[2].json == "absent");
 	KT1_CHECK(c.diffs[3].key == "only_json" && c.diffs[3].lua == "absent");
 }
+
+KT1_CASE("DATA-STRING-LIST", "a list of strings is read whole, replaces the default, and a non-string item is refused") {
+	struct Names {
+		std::vector<std::string> names = {"a", "b"};
+		void Describe(Schema& s) { s.Field("names", names); }
+	};
+	Names n;
+	Report r = ParseInto(R"({"names": ["mobile", "command", "any"]})", Strictness::Dev, n);
+	KT1_CHECK(r.accepted && r.issues.empty() && n.names.size() == 3 && n.names[0] == "mobile" && n.names[2] == "any");
+	Names bad;
+	r = ParseInto(R"({"names": ["x", {"name": "y"}]})", Strictness::Dev, bad);
+	KT1_CHECK(r.HasErrors() && bad.names.size() == 2 && bad.names[0] == "a");   // all or nothing: the default stays
+}

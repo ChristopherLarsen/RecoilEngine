@@ -36,7 +36,12 @@ struct CommandGunConfig {
 		s.Field("tracking_factor", tracking_factor);
 		s.Field("range_min_mu", range_min_mu);
 		s.Field("range_max_mu", range_max_mu);
-		s.List("priorities", priorities, [](auto& o, ClassName& item) { item.Describe(o); });
+		// a list of class names, as the .lua has it (["mobile", "command", ...])
+		std::vector<std::string> names;
+		for (const ClassName& p : priorities) names.push_back(p.name);
+		s.Field("priorities", names);
+		priorities.clear();
+		for (const std::string& n : names) priorities.push_back({n});
 	}
 };
 

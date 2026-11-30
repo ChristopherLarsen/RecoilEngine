@@ -49,6 +49,8 @@ public:
 	void Field(const char* key, int& value, Range range = {});
 	void Field(const char* key, float& value, Range range = {});
 	void Field(const char* key, std::string& value);
+	// A list of strings; all or nothing, and a list in the file replaces the default list.
+	void Field(const char* key, std::vector<std::string>& values);
 	// A list of exactly N numbers (a colour, a ramp end).
 	template <std::size_t N> void Field(const char* key, float (&values)[N], Range range = {}) { Floats(key, values, N, range); }
 	template <std::size_t N> void Field(const char* key, std::array<float, N>& values, Range range = {}) { Floats(key, values.data(), N, range); }

@@ -116,6 +116,16 @@ void Schema::Field(const char* key, std::string& value) {
 	value = n->text;
 }
 
+void Schema::Field(const char* key, std::vector<std::string>& values) {
+	const Node* n = Find(key);
+	if (!n) return;
+	if (!IsStringList(*n)) return WrongType(Where(key), "a list of strings", *n);
+	std::vector<std::string> read;
+	read.reserve(n->items.size());
+	for (const Node& item : n->items) read.push_back(item.text);
+	values.swap(read);
+}
+
 // All or nothing: a bad entry leaves the whole list at its default, never half a colour.
 void Schema::Floats(const char* key, float* values, std::size_t count, Range range) {
 	const Node* n = Find(key);
