@@ -630,6 +630,17 @@ void CSupComGroundMoveType::RouteDefer(int op, const char* why)
 		RouteRequest(op == 2);
 }
 
+// a load without the path manager's state (SaveGameFullState off) re-requests the unit's path under a new id (CGroundMoveType::PostLoad);
+// the follower's saved route and place stay: it follows the new id, as it would have the old one, rather than load an empty route
+// and search again (a search the uninterrupted game never made: Lua7's h06_targeting save/load proof, train 27)
+void CSupComGroundMoveType::PostLoad()
+{
+	const unsigned int oldPath = pathID;
+	CGroundMoveType::PostLoad();
+	if (rfPathID != 0 && rfPathID == oldPath && pathID != oldPath)
+		rfPathID = pathID;
+}
+
 void CSupComGroundMoveType::FlushRouteOps()
 {
 	if (routeOps.empty())

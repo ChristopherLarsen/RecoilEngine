@@ -147,6 +147,7 @@ public:
 	static void FlushCoastPolls();
 	/// SupComRouteFollow: the route searches and order ends asked for in the move update, made serially (FlushCoastPolls)
 	static void FlushRouteOps();
+	void PostLoad();
 private:
 	void RouteDefer(int op, const char* why = nullptr);
 	void RouteFollowAsk();
