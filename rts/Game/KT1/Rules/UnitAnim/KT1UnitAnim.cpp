@@ -1355,12 +1355,12 @@ private:
 		return 1;
 	}
 	// work.lua WorkState: the unit's build target (Spring.GetUnitIsBuilding), else its reclaim, capture or repair order
-	static void WorkHeld(const CUnit* u, const CUnit*& tgt, bool& holding, bool& keyNil, int32_t& key, bool& hasVal, float& val) {
+	static void WorkHeld(const CUnit* u, const CUnit*& tgt, bool& holding, bool& keyNil, float& key, bool& hasVal, float& val) {
 		tgt = nullptr; holding = false; keyNil = false; key = 0; hasVal = false; val = 0;
 		if (const CBuilder* b = dynamic_cast<const CBuilder*>(u); b != nullptr && b->curBuild != nullptr) tgt = b->curBuild;
 		else if (const CFactory* f = dynamic_cast<const CFactory*>(u); f != nullptr && f->curBuild != nullptr) tgt = f->curBuild;
 		if (tgt != nullptr) {
-			holding = true; key = tgt->id; hasVal = true;
+			holding = true; key = (float)tgt->id; hasVal = true;
 			val = tgt->buildProgress + tgt->health / std::max(tgt->maxHealth, 1.0f);
 			return;
 		}
@@ -1370,7 +1370,7 @@ private:
 		const bool hasP1 = c->GetNumParams() > 0;
 		const float p1 = hasP1 ? c->GetParam(0) : 0.0f;
 		if (cmd == CMD_RECLAIM && hasP1) {
-			holding = true; key = (int32_t)p1;
+			holding = true; key = p1;
 			if (p1 >= unitHandler.MaxUnits()) {
 				const CFeature* fe = featureHandler.GetFeature((int)(p1 - unitHandler.MaxUnits()));
 				if (fe != nullptr) { hasVal = true; val = -fe->resources.metal; }
@@ -1378,7 +1378,7 @@ private:
 				hasVal = true; val = -o->health;
 			}
 		} else if (cmd == CMD_CAPTURE || cmd == CMD_REPAIR) {
-			holding = true; keyNil = !hasP1; key = (int32_t)p1;
+			holding = true; keyNil = !hasP1; key = p1;
 		}
 	}
 	static float BuildPower(const CUnit* u) {   // (Spring.GetUnitCurrentBuildPower(unitID)) or 1
@@ -1399,7 +1399,7 @@ private:
 		if (u == nullptr || u != M.owner || u->script == nullptr) { r->works.erase(it); return 0; }
 		const float dt = luaL_checkfloat(L, 2), hd = luaL_optfloat(L, 3, 0.0f), now = luaL_checkfloat(L, 4);
 		Core::UnitAnim::WorkTrack& w = M.w;
-		const CUnit* tgt; bool holding, keyNil, hasVal; int32_t key; float val;
+		const CUnit* tgt; bool holding, keyNil, hasVal; float key, val;
 		WorkHeld(u, tgt, holding, keyNil, key, hasVal, val);
 		const float bp = (holding && !hasVal) ? BuildPower(u) : 1.0f;
 		int state = Core::UnitAnim::Work::Step(w, holding, keyNil, key, hasVal, val, bp, now);

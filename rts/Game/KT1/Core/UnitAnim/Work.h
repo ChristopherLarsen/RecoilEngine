@@ -17,7 +17,7 @@ constexpr int N_WORK_STATE = 3;   // DESIGN: idle, active, paused
 // what the Lua kept on X between ticks for the work block
 struct WorkTrack {
 	bool hasKey = false;      // X.lastKey ~= nil
-	int32_t key = 0;
+	float key = 0;            // a unit or feature id, or an area order's x (a float, as the Lua keeps it)
 	bool hasVal = false;      // X.lastVal ~= nil
 	float val = 0;
 	bool hasChange = false;   // X.lastChange ~= nil
@@ -46,7 +46,7 @@ namespace Work {
 	// work.lua WorkState after the holding test: holding (a target held), key (its id), hasVal/val (its progress value), bp (the build
 	// power, read when the value is unknown), now (X.t)
 	// keyNil: the held key is nil (a capture or repair order without a target), equal to a nil last key as in the Lua
-	inline int Step(WorkTrack& w, bool holding, bool keyNil, int32_t key, bool hasVal, float val, float bp, float now) {
+	inline int Step(WorkTrack& w, bool holding, bool keyNil, float key, bool hasVal, float val, float bp, float now) {
 		if (!holding) { w.hasKey = false; w.hasVal = false; return WK_IDLE; }
 		const bool same = keyNil ? !w.hasKey : (w.hasKey && w.key == key);
 		if (!same) {

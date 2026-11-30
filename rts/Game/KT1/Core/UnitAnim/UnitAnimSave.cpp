@@ -243,7 +243,7 @@ void Put(Writer& w, const WorkSaved& m) {
 	w.I32(m.armYaw); w.I32(m.arm); w.I32(m.act); w.I32(m.kind);
 	w.Bool(m.armfix); w.Bool(m.prel); w.Bool(m.pspin); w.Bool(m.wcyc); w.F32(m.h);
 	const WorkTrack& t = m.w;
-	w.Bool(t.hasKey); w.I32(t.key); w.Bool(t.hasVal); w.F32(t.val); w.Bool(t.hasChange); w.F32(t.lastChange); w.Bool(t.armWas);
+	w.Bool(t.hasKey); w.F32(t.key); w.Bool(t.hasVal); w.F32(t.val); w.Bool(t.hasChange); w.F32(t.lastChange); w.Bool(t.armWas);
 	w.Bool(t.hasProduct); w.I32(t.product); w.Bool(t.hasRel); w.F32(t.relT0); w.Bool(t.hasLastRel); w.F32(t.lastRel); w.F32(t.prodYaw);
 	w.I32(t.state); w.Bool(t.hasTarget); w.I32(t.target); w.F32(t.visible); w.F32(t.yawDeg);
 }
@@ -251,7 +251,7 @@ bool Get(Reader& r, WorkSaved& m) {
 	m.armYaw = r.I32(); m.arm = r.I32(); m.act = r.I32(); m.kind = r.I32();
 	m.armfix = r.Bool(); m.prel = r.Bool(); m.pspin = r.Bool(); m.wcyc = r.Bool(); m.h = r.F32();
 	WorkTrack& t = m.w;
-	t.hasKey = r.Bool(); t.key = r.I32(); t.hasVal = r.Bool(); t.val = r.F32(); t.hasChange = r.Bool(); t.lastChange = r.F32(); t.armWas = r.Bool();
+	t.hasKey = r.Bool(); t.key = r.F32(); t.hasVal = r.Bool(); t.val = r.F32(); t.hasChange = r.Bool(); t.lastChange = r.F32(); t.armWas = r.Bool();
 	t.hasProduct = r.Bool(); t.product = r.I32(); t.hasRel = r.Bool(); t.relT0 = r.F32(); t.hasLastRel = r.Bool(); t.lastRel = r.F32(); t.prodYaw = r.F32();
 	t.state = r.I32(); t.hasTarget = r.Bool(); t.target = r.I32(); t.visible = r.F32(); t.yawDeg = r.F32();
 	return r.Ok() && m.armYaw >= -1 && m.arm >= -1 && m.act >= -1 && m.kind >= WKD_NONE && m.kind <= WKD_OTHER
