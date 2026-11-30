@@ -51,6 +51,7 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.isFactory = def->IsFactoryUnit();
 	out.canFly = def->canfly;
 	out.speed = def->speed;
+	out.wantedHeight = def->wantedHeight;
 	return true;
 }
 
@@ -64,6 +65,13 @@ float DrawView::UnitDefModelHeight(int defId) const {
 	if (def == nullptr) return 0.0f;
 	const S3DModel* model = def->LoadModel();
 	return (model != nullptr) ? model->height : 0.0f;
+}
+
+float DrawView::UnitDefModelRadius(int defId) const {
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
+	if (def == nullptr) return 0.0f;
+	const S3DModel* model = def->LoadModel();
+	return (model != nullptr) ? model->radius : 0.0f;
 }
 
 int DrawView::FeatureDefCount() const { return static_cast<int>(featureDefHandler->NumFeatureDefs()); }

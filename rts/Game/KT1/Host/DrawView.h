@@ -97,6 +97,7 @@ public:
 	bool UnitDefInfo(int defId, UnitDefView& out) const;
 	bool UnitDefParam(int defId, const std::string& key, std::string_view& out) const;   // false: no such def or key
 	float UnitDefModelHeight(int defId) const;               // loads the model the first time; 0: none
+	float UnitDefModelRadius(int defId) const;               // UnitDefs[].radius: loads the model the first time; 0: none
 	int FeatureDefCount() const;
 	bool FeatureDefInfo(int defId, FeatureDefView& out) const;
 	bool FeatureDefParam(int defId, const std::string& key, std::string_view& out) const;
