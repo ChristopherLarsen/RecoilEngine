@@ -27,6 +27,7 @@
 #include "Game/KT1/Host/DrawView.h"
 #include "Game/UI/GuiHandler.h"
 #include "Lua/LuaHandle.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "System/Log/ILog.h"
 
