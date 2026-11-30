@@ -64,6 +64,8 @@ constexpr float GAME_SPEED = 30.0f;   // GAME_SPEED, steps a second (the Lua's s
 namespace OG = Core::OrderGeom;
 using OG::LuaNumber;
 using OrderLinesLua::Mark;
+using OrderLinesLua::ReadAckValues;
+using OrderLinesLua::ReadMarks;
 
 LuaNumber EngCos(LuaNumber a) { return math::cos(a); }   // the Lua's math.cos
 LuaNumber EngSin(LuaNumber a) { return math::sin(a); }
