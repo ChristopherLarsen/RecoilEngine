@@ -155,7 +155,7 @@ class Paths {
 public:
 	using QueryFn = std::function<std::shared_ptr<Poly>(int)>;
 	using PosFn = std::function<bool(int, double&, double&)>;
-	Paths(QueryFn q, PosFn p) : query(std::move(q)), pos(std::move(p)), budget(C().PATH_PER_FRAME) {}
+	Paths(QueryFn q, PosFn p) : budget(C().PATH_PER_FRAME), query(std::move(q)), pos(std::move(p)) {}
 	const Poly* Get(int unit);                        // nullptr: not read (budget spent) or no path
 	std::vector<int> Frame(const std::vector<int>& units);
 	void Forget(int unit) { cache.erase(unit); }
