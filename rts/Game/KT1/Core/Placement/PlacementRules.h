@@ -101,6 +101,15 @@ struct QueueHead {
 // build order whose site (nextRect; null: not a structure's site) has f under it.
 bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered, int reclaimID, const Rect* nextRect);
 
+// ---------------------------------------------------------------- map_props.lua (MAP-001 v4 R1, R1b, R2; S28 step 7)
+enum class PropOrder : uint8_t { ALLOW, FIXED, ENERGY_ONLY };
+// a reclaim order on a prop: a fixed prop (customParams.fixed_prop "1") only as a site's clearing (R1); a prop with energy
+// and no mass only once the economy pays feature energy (R2, PLACEHOLDER: lifts itself once paid). siteClearing is read
+// only for a fixed prop
+PropOrder PropReclaim(bool fixed, float metal, float energy, bool siteClearing, bool paysEnergy);
+// a reclaim step (part < 0) on a fixed prop with nothing in it: the prop goes at once and the step is refused (R1b)
+bool PropStepDestroys(bool fixed, float metal, float energy, float part);
+
 } // namespace KT1::Core::Placement
 
 #include "PlacementRules.inl"
