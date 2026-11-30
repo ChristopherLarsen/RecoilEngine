@@ -65,7 +65,7 @@ enum class Start : uint8_t { START, WAIT, ENGINE, PASS };
 Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::vector<Planned>& plan);
 
 struct Spot {
-	double x = 0, z = 0, dist = 0;
+	double x = 0, z = 0, dist = 0;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 	int ring = 0, order = 0;
 };
 void Spots(const Rect& site, const SiteUnit& u, float cell, int rings, float gap, std::vector<Spot>& out);

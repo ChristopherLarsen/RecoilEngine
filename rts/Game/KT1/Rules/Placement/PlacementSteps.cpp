@@ -1,0 +1,542 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement: the Allow call-ins (step 3), units and props on a site (P1 to P3) and the per-frame watch (step 4),
+// game_placement.lua's call-ins in its order. Every engine write asks Check::MayWrite (none in check mode).
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+#include "PlacementAdapter.h"
+
+#include "Game/GameHelper.h"
+#include "Game/KT1/Host/Check.h"
+#include "Lua/LuaUtils.h"
+#include "Map/Ground.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/MoveType.h"
+#include "Sim/Units/BuildInfo.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "System/Log/ILog.h"
+
+namespace KT1::PlacementImpl {
+namespace {
+
+bool IsMovingCmd(int id) { return id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_MOVE_ALT; }
+
+// game_placement QUEUED: an order that starts a new queue unless shift is held
+bool IsQueuedCmd(int id) {
+	switch (id) {
+		case CMD_STOP: case CMD_MOVE: case CMD_PATROL: case CMD_FIGHT: case CMD_MOVE_ALT: case CMD_ATTACK: case CMD_AREA_ATTACK:
+		case CMD_GUARD: case CMD_REPAIR: case CMD_RECLAIM: case CMD_RESTORE: case CMD_RESURRECT: case CMD_CAPTURE:
+		case CMD_LOAD_UNITS: case CMD_LOAD_ONTO: case CMD_UNLOAD_UNITS: case CMD_UNLOAD_UNIT: case CMD_WAIT: return true;
+		default: return false;
+	}
+}
+
+// Spring.TestMoveOrder(def, x, y, z, 0, 0, 0, true, true, false) from synced Lua (full read)
+bool TestMoveOrder(const UnitDef* ud, float x, float y, float z) {
+	if (ud == nullptr || ud->pathType == -1u) return false;
+	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud->pathType);
+	if (md == nullptr) return !ud->IsImmobileUnit();
+	const float3 pos(x, y, z);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
+}
+
+// game_placement Prop: position and the half sizes of a blocking prop's footprint, else none
+P::Prop PropOf(const CFeature& f) {
+	const bool blocking = f.def != nullptr && f.def->collidable;
+	return {f.id, f.pos.x, f.pos.z, blocking ? static_cast<float>(f.def->xsize * HALF_PER_SQUARE) : 0.0f,
+		blocking ? static_cast<float>(f.def->zsize * HALF_PER_SQUARE) : 0.0f};
+}
+
+bool OptField(lua_State* L, int index, const char* key) {
+	if (!lua_istable(L, index)) return false;
+	lua_getfield(L, index, key);
+	const bool v = lua_toboolean(L, -1) != 0;
+	lua_pop(L, 1);
+	return v;
+}
+
+uint8_t OptCoded(lua_State* L, int index) {
+	if (!lua_istable(L, index)) return 0;
+	lua_getfield(L, index, "coded");
+	const uint8_t v = lua_isnumber(L, -1) ? static_cast<uint8_t>(lua_tointeger(L, -1)) : 0;
+	lua_pop(L, 1);
+	return v;
+}
+
+// GG.EcoUpgrade.tasks[occ]: until the eco upgrade is readable natively, an upgrade order in the structure's queue
+bool Upgrading(const CUnit& u) {
+	for (const ::Command& c : u.commandAI->commandQue) {
+		if (c.GetID() == CMD_UPGRADE) return true;
+	}
+	return false;
+}
+
+int Building(const CUnit& u) {
+	const CBuilder* b = dynamic_cast<const CBuilder*>(&u);
+	return (b != nullptr && b->curBuild != nullptr) ? b->curBuild->id : -1;
+}
+
+bool InRect(const CUnit& u, const P::Rect& r) { return u.pos.x > r.x1 && u.pos.x < r.x2 && u.pos.z > r.z1 && u.pos.z < r.z2; }
+
+const char* DefName(int def) { return unitDefHandler->GetUnitDefByID(def)->name.c_str(); }
+
+} // namespace
+
+Blocking ReadBlocking(const CSolidObject& o) {
+	Blocking b;
+	b.blocking = o.IsBlocking();
+	b.solid = o.HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	b.projectiles = o.HasCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES);
+	b.rays = o.HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS);
+	b.crushable = o.crushable;
+	b.enemyPush = o.blockEnemyPushing;
+	b.heights = o.blockHeightChanges;
+	return b;
+}
+
+void WriteBlocking(CSolidObject& o, const Blocking& b) {
+	if (!Check::MayWrite()) return;
+	if (b.solid) o.SetCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	else o.ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	if (b.blocking) o.Block();   // after the SO bit, so it is reversible (as LuaSyncedCtrl)
+	else o.UnBlock();
+	o.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, b.projectiles);
+	o.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, b.rays);
+	o.crushable = b.crushable;
+	o.blockEnemyPushing = b.enemyPush;
+	o.blockHeightChanges = b.heights;
+}
+
+bool Give(CUnit* u, int id, const std::vector<float>& params, uint8_t options) {
+	if (u == nullptr || !Check::MayWrite()) return false;
+	::Command c(id, options);
+	for (const float p : params) c.PushParam(p);
+	// as Spring.GiveOrderToUnit gives it, so the Allow chains see the same call
+	u->commandAI->GiveCommand(c, -1, true, true);   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
+	return true;
+}
+
+// ---------------------------------------------------------------------- units on a site (P1, P3)
+P::SiteUnit PlacementRule::Record(const CUnit& u) const {
+	const DefRow* d = Def(u.unitDef->id);
+	P::SiteUnit r;
+	r.id = u.id;
+	r.team = u.team;
+	r.x = u.pos.x;
+	r.z = u.pos.z;
+	r.half = P::FootprintHalf(u.unitDef->xsize, u.unitDef->zsize, 0);
+	const auto& q = u.commandAI->commandQue;
+	const bool canFly = d != nullptr && d->canFly;
+	r.airborne = canFly && u.pos.y - std::max(CGround::GetHeightReal(u.pos.x, u.pos.z), 0.0f) > config.airborne_height_elmos;
+	r.idle = q.empty();
+	r.moving = u.speed.w > config.moving_speed || (!q.empty() && IsMovingCmd(q.front().GetID()));
+	r.carried = u.transporter != nullptr;
+	r.building = u.buildProgress < 1;
+	return r;
+}
+
+// the placement rectangles of the build orders in a builder's queue (spots to keep clear)
+std::vector<P::Rect> PlacementRule::QueuedSites(const CUnit* builder) const {
+	std::vector<P::Rect> l;
+	if (builder == nullptr) return l;
+	Site s;
+	for (const ::Command& c : builder->commandAI->commandQue) {
+		if (BuildOrder(c, s)) l.push_back(PlaceRect(s.def, s.x, s.z, s.facing));
+	}
+	return l;
+}
+
+bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vector<P::Rect>& avoid) const {
+	const P::Rect r = P::Around(x, z, su.half);
+	if (Outside(r)) return false;
+	for (const P::Rect& q : avoid) {
+		if (P::Overlap(r, q)) return false;
+	}
+	if (StructureIn(r, -1, -1, 0, 0, 0) != nullptr) return false;
+	const CUnit* u = unitHandler.GetUnit(su.id);
+	if (u == nullptr) return false;
+	const DefRow* d = Def(u->unitDef->id);
+	if (su.airborne || (d != nullptr && d->canFly)) return true;
+	return TestMoveOrder(u->unitDef, x, CGround::GetHeightReal(x, z), z);
+}
+
+// the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1); the builder is busy
+Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder) {
+	Cleared out;
+	const P::Rect site = PlaceRect(def, bx, bz, facing);
+	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
+	QuadFieldQuery query;
+	quadField.GetUnitsExact(query, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
+	for (const CUnit* u : *query.units) {
+		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2) continue;   // Spring.GetUnitsInRectangle
+		if (IsStructure(u->unitDef->id) || u->isDead) continue;
+		P::SiteUnit r = Record(*u);
+		if (u == builder) r.idle = r.moving = false;
+		out.units.push_back(r);
+	}
+	P::SortBlockers(site, team, out.units, out.b);
+	if (out.b.move.empty()) return out;
+	const std::vector<P::Rect> avoid = QueuedSites(builder);
+	const P::PlanOptions o{config.cell_elmos, config.clear_rings, config.clear_gap_elmos, config.clear_max_tests};
+	std::vector<int> none;
+	P::Plan(site, out.units, out.b.move, o, [&](float x, float z, const P::SiteUnit& su) { return Free(x, z, su, avoid); }, out.plan, none);
+	const bool check = Check::InCheck(NAME);
+	for (const P::Planned& p : out.plan) {
+		if (check) {
+			Check::Native(NAME, "move_goal", p.id, 0, 0, p.x);
+			Check::Native(NAME, "move_goal", p.id, 1, 0, p.z);
+		}
+		CUnit* u = unitHandler.GetUnit(p.id);
+		if (u == nullptr || !Check::MayWrite()) continue;
+		// as Spring.SetUnitMoveGoal(u, x, y, z, radius)
+		u->moveType->StartMoving(float3(p.x, CGround::GetHeightReal(p.x, p.z), p.z), config.clear_goal_radius_elmos, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
+		LOG("[PLACE] moved unit %d (%s) off the %s site to %.0f, %.0f", p.id, u->unitDef->name.c_str(), DefName(def), p.x, p.z);
+	}
+	if (Check::MayWrite()) {
+		for (const int id : none) LOG("[PLACE] no free spot for unit %d within %d rings of the %s site", id, config.clear_rings, DefName(def));
+	}
+	return out;
+}
+
+// ---------------------------------------------------------------------- props (BLD-001 R3, R4; MAP-001 R5; P2)
+int PlacementRule::ClearProps(int def, const P::Rect& site, int builder) {
+	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
+	QuadFieldQuery q;
+	quadField.GetFeaturesExact(q, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
+	std::vector<P::Prop> fs;
+	for (const CFeature* f : *q.features) {
+		if (f->pos.x < x1 || f->pos.x > x2 || f->pos.z < z1 || f->pos.z > z2) continue;   // Spring.GetFeaturesInRectangle
+		fs.push_back(PropOf(*f));
+	}
+	std::vector<int> ids;
+	P::PropsToClear(site, fs, ids);
+	const bool check = Check::InCheck(NAME);
+	for (const int id : ids) {
+		if (check) Check::Native(NAME, "cleared_props", id, 0, 0, 1.0f);
+		CFeature* f = featureHandler.GetFeature(id);
+		if (f != nullptr && Check::MayWrite()) featureHandler.DeleteFeature(f);   // KT1 lint: allow direct-write MayWrite is asked
+	}
+	if (!ids.empty() && Check::MayWrite())
+		LOG("[PLACE] cleared %d prop(s) under the %s site (no yield), builder %d", static_cast<int>(ids.size()), DefName(def), builder);
+	return static_cast<int>(ids.size());
+}
+
+bool PlacementRule::SiteClearing(const CUnit& builder, const CFeature& f) const {
+	const auto& q = builder.commandAI->commandQue;
+	P::QueueHead h;
+	auto it = q.begin();
+	h.hasFront = it != q.end();
+	if (h.hasFront) {
+		h.frontId = it->GetID();
+		h.frontParams = static_cast<int>(it->GetNumParams());
+		h.frontParam0 = h.frontParams > 0 ? it->GetParam(0) : 0.0f;
+		++it;
+	}
+	h.hasNext = h.hasFront && it != q.end();
+	P::Rect r;
+	const P::Rect* next = nullptr;
+	if (h.hasNext) {
+		h.nextId = it->GetID();
+		Site s;
+		if (BuildOrder(*it, s)) {
+			r = PlaceRect(s.def, s.x, s.z, s.facing);
+			next = &r;
+		}
+	}
+	const auto o = ordered.find(builder.id);
+	const bool byHand = o != ordered.end() && o->second.count(f.id) > 0;
+	return P::SiteClearing(h, PropOf(f), static_cast<int>(unitHandler.MaxUnits()), byHand, CMD_RECLAIM, next);
+}
+
+// ---------------------------------------------------------------------- step 3: the Allow call-ins
+// AllowFeatureBuildStep(builderID, builderTeam, featureID, featureDefID, part): the builder AI's reclaim of a prop in front
+// of a build order becomes the site's clearing, with no yield
+bool PlacementRule::AllowFeatureBuildStep(lua_State* L, int first) {
+	const int builder = luaL_checkint(L, first);
+	const int feature = luaL_checkint(L, first + ARG_TEAM);
+	const CUnit* b = unitHandler.GetUnit(builder);
+	const CFeature* f = featureHandler.GetFeature(feature);
+	bool allow = true;
+	if (luaL_checkfloat(L, first + ARG_PARAMS) < 0 && b != nullptr && f != nullptr && SiteClearing(*b, *f)) {
+		Site s;
+		if (BuildOrder(*std::next(b->commandAI->commandQue.begin()), s)) ClearProps(s.def, PlaceRect(s.def, s.x, s.z, s.facing), builder);
+		allow = false;   // no reclaim step: nothing is paid
+	}
+	if (Check::InCheck(NAME)) Check::Native(NAME, "AllowFeatureBuildStep", builder, feature, 0, allow ? 1.0f : 0.0f);
+	return allow;
+}
+
+// AllowCommand(unitID, unitDefID, teamID, cmdID, cmdParams, cmdOptions, ...)
+bool PlacementRule::AllowCommand(lua_State* L, int first) {
+	const int unit = luaL_checkint(L, first);
+	const int cmd = luaL_checkint(L, first + ARG_CMD);
+	std::vector<float> params;
+	if (lua_istable(L, first + ARG_PARAMS)) {
+		for (int i = 1;; ++i) {
+			lua_rawgeti(L, first + ARG_PARAMS, i);
+			if (!lua_isnumber(L, -1)) {
+				lua_pop(L, 1);
+				break;
+			}
+			params.push_back(lua_tofloat(L, -1));
+			lua_pop(L, 1);
+		}
+	}
+	const bool allow = Command(unit, luaL_checkint(L, first + ARG_TEAM), cmd, params, OptField(L, first + ARG_OPTS, "shift"),
+		OptCoded(L, first + ARG_OPTS));
+	if (Check::InCheck(NAME)) Check::Native(NAME, "AllowCommand", unit, cmd, 0, allow ? 1.0f : 0.0f);
+	return allow;
+}
+
+bool PlacementRule::Command(int unit, int team, int cmd, const std::vector<float>& params, bool shift, uint8_t coded) {
+	if ((cmd < 0 || IsQueuedCmd(cmd)) && !shift) ordered.erase(unit);   // a new queue
+	const float maxUnits = static_cast<float>(unitHandler.MaxUnits());
+	if (cmd == CMD_RECLAIM && params.size() == 1 && params[0] >= maxUnits) {
+		ordered[unit].insert(static_cast<int>(params[0] - maxUnits));
+		return true;
+	}
+	const int def = -cmd;
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (cmd >= 0 || !IsStructure(def) || params.size() < BUILD_PARAMS || u == nullptr) return true;
+	const int facing = params.size() > PARAM_FACING ? static_cast<int>(params[PARAM_FACING]) : 0;
+	float bx = 0, bz = 0;
+	Snap(def, params[PARAM_X], params[PARAM_Z], facing, bx, bz);
+	// BLD-003, ECO-011 R1, R3: the same line's upgrade over its own finished structure upgrades it in place, one at a time
+	const CUnit* occ = StructureIn(Rect(def, bx, bz, facing), -1, team, def, bx, bz);   // on its own block
+	if (occ != nullptr && occ->team == team && defs[occ->unitDef->id].upgradeTo == def && occ->buildProgress >= 1 && !Upgrading(*occ)) {
+		Give(unitHandler.GetUnit(occ->id), CMD_UPGRADE, {}, 0);
+		Give(u, CMD_GUARD, {static_cast<float>(occ->id)}, shift ? SHIFT_KEY : 0);
+		if (Check::MayWrite()) LOG("[PLACE] %s over %s: upgraded in place", DefName(def), occ->unitDef->name.c_str());
+		return false;
+	}
+	const P::Reason why = Check(team, def, params[PARAM_X], params[PARAM_Z], facing, u, true);
+	if (why != P::Reason::NONE) {
+		Refuse(team, unit, def, why, params[PARAM_X], params[PARAM_Z]);
+		return false;
+	}
+	// BLD-001 v12 R10: where the engine would build elsewhere, the order is given again at the site's own centre
+	const BuildInfo info(unitDefHandler->GetUnitDefByID(def), float3(params[PARAM_X], params[PARAM_Y], params[PARAM_Z]), facing);
+	const float3 e = CGameHelper::Pos2BuildPos(info, true);
+	if (std::fabs(e.x - bx) > SNAP_EPS || std::fabs(e.z - bz) > SNAP_EPS) {
+		Give(u, cmd, {bx, CGround::GetHeightReal(bx, bz), bz, static_cast<float>(facing)}, coded);
+		return false;
+	}
+	clearNext.push_back({unit, team, def, bx, bz, facing});   // P1
+	watched.emplace(unit, std::nullopt);                      // start-time watch (BLD-004 R3, R5); kept when present
+	return true;
+}
+
+// AllowUnitCreation(unitDefID, builderID, builderTeam, x, y, z, facing)
+bool PlacementRule::AllowUnitCreation(lua_State* L, int first, bool& drop) {
+	const int def = luaL_checkint(L, first);
+	const int builder = luaL_optint(L, first + 1, -1);
+	drop = false;
+	bool allow = true;
+	if (builder >= 0 && IsStructure(def) && lua_isnumber(L, first + ARG_CMD)) {
+		allow = Creation(def, builder, luaL_checkint(L, first + ARG_TEAM), lua_tofloat(L, first + ARG_CMD), luaL_checkfloat(L, first + ARG_OPTS),
+			luaL_optint(L, first + ARG_FACING, 0), drop);
+	}
+	if (Check::InCheck(NAME)) Check::Native(NAME, "AllowUnitCreation", def, std::max(builder, 0), 0, allow ? 1.0f : 0.0f);
+	return allow;
+}
+
+// construction start (BLD-004 R3): a site blocked by a structure is dropped; props go; units wait or move (P1, P3)
+bool PlacementRule::Creation(int def, int builder, int team, float x, float z, int facing, bool& drop) {
+	float bx = 0, bz = 0;
+	Snap(def, x, z, facing, bx, bz);
+	if (const CUnit* occ = Occupant(def, bx, bz, facing, -1); occ != nullptr) {   // BLD-004 R3, R4, R5
+		lastOccupant = occ->id;
+		Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
+		drop = true;
+		return false;
+	}
+	const P::Rect site = PlaceRect(def, bx, bz, facing);
+	if (ClearProps(def, site, builder) > 0) return false;   // BLD-001 R3, R4
+	const Cleared c = ClearUnits(team, def, bx, bz, facing, unitHandler.GetUnit(builder));
+	const P::Start what = P::Decide(c.units, c.b, c.plan);
+	if (what == P::Start::WAIT) {
+		const std::string key = std::to_string(def) + ":" + std::to_string(static_cast<int>(bx)) + ":" + std::to_string(static_cast<int>(bz));
+		const auto it = waiting.find(builder);
+		if (it == waiting.end() || it->second != key) {
+			waiting[builder] = key;
+			if (Check::MayWrite())
+				LOG("[PLACE] %s site waits for %d unit(s) of other armies, %d own being moved out", DefName(def),
+					static_cast<int>(c.b.others.size()), static_cast<int>(c.b.clearing.size() + c.plan.size()));
+		}
+		return false;
+	}
+	waiting.erase(builder);
+	if (what == P::Start::PASS) {   // BLD-001 v12 R5: they keep their orders
+		PassStart p{def, bx, bz, site, {}};
+		for (const int i : c.b.moving) p.units.push_back(c.units[i].id);
+		passStart = p;
+		for (const int i : c.b.moving) {
+			CUnit* u = unitHandler.GetUnit(c.units[i].id);
+			if (u == nullptr) continue;
+			passing.emplace_back(u->id, ReadBlocking(*u));
+			if (Check::MayWrite()) u->UnBlock();   // as Spring.SetUnitBlocking(u, false)
+		}
+		if (Check::MayWrite()) LOG("[PLACE] %s site starts while %d own unit(s) pass", DefName(def), static_cast<int>(c.b.moving.size()));
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------- events
+void PlacementRule::UnitCreated(int unit, int def, int builder) {
+	if (builder >= 0) createdBy[unit] = builder;
+	if (!passStart || passStart->def != def) return;
+	CUnit* u = unitHandler.GetUnit(unit);
+	const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
+	if (u == nullptr || ud == nullptr) return;
+	const float tx = static_cast<float>(std::min(LET_HALF_CAP, ud->xsize * HALF_PER_SQUARE));   // a one-square kind (a wall): 4
+	const float tz = static_cast<float>(std::min(LET_HALF_CAP, ud->zsize * HALF_PER_SQUARE));
+	if (std::fabs(u->pos.x - passStart->x) < tx && std::fabs(u->pos.z - passStart->z) < tz) {
+		letThrough[unit] = {passStart->site, passStart->units, ReadBlocking(*u)};
+		passStart.reset();
+		if (Check::MayWrite()) u->UnBlock();
+	}
+}
+
+void PlacementRule::UnitDestroyed(int unit) {
+	ordered.erase(unit);
+	waiting.erase(unit);
+	letThrough.erase(unit);
+}
+
+void PlacementRule::FeatureDestroyed(int feature) {
+	for (auto& [b, l] : ordered) l.erase(feature);
+}
+
+// ---------------------------------------------------------------------- step 4: per frame
+std::optional<Site> PlacementRule::Front(const CUnit& u) const {
+	const auto& q = u.commandAI->commandQue;
+	Site s;
+	if (q.empty() || !BuildOrder(q.front(), s)) return std::nullopt;
+	return s;
+}
+
+// whether the builder still has the order (another gadget or the engine may have turned it down after this one)
+bool PlacementRule::StillOrdered(const ClearSite& s) const {
+	const CUnit* u = unitHandler.GetUnit(s.builder);
+	if (u == nullptr) return false;
+	Site o;
+	for (const ::Command& c : u->commandAI->commandQue) {
+		if (c.GetID() == -s.def && BuildOrder(c, o) && std::fabs(o.x - s.x) < SAME && std::fabs(o.z - s.z) < SAME) return true;
+	}
+	return false;
+}
+
+const CUnit* PlacementRule::Blocker(int builder, const Site& s) const {
+	const CUnit* occ = Occupant(s.def, s.x, s.z, s.facing, -1);
+	if (occ != nullptr) {
+		const auto it = createdBy.find(occ->id);
+		if (it != createdBy.end() && it->second == builder) return nullptr;   // its own finished work
+	}
+	return occ;
+}
+
+// BLD-004-F: a frame of the same kind another builder of the same army started over the site is assisted, not a drop
+bool PlacementRule::AssistFrame(CUnit& u, int def, const CUnit* occ) {
+	if (occ == nullptr || occ->buildProgress >= 1 || occ->unitDef->id != def || occ->team != u.team) return false;
+	Give(&u, CMD_INSERT, {0.0f, static_cast<float>(CMD_REPAIR), 0.0f, static_cast<float>(occ->id)}, ALT_KEY);   // at the front
+	return true;
+}
+
+// start-time check of sites a structure took after the order (BLD-004 R3, R5)
+void PlacementRule::WatchFrame() {
+	std::vector<int> keys;
+	for (const auto& [id, s] : watched) keys.push_back(id);   // in id order
+	for (const int id : keys) {
+		const auto at = watched.find(id);
+		if (at == watched.end()) continue;
+		const std::optional<Site> prev = at->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->isDead) {
+			watched.erase(at);
+			continue;
+		}
+		std::optional<Site> s = Front(*u);
+		if (prev && (!s || s->tag != prev->tag)) {   // the order left the queue
+			const CUnit* occ = !prev->refused ? Blocker(id, *prev) : nullptr;
+			if (occ != nullptr && occ->id != prev->building && !AssistFrame(*u, prev->def, occ)) {   // BLD-005 R2
+				lastOccupant = occ->id;
+				Refuse(u->team, id, prev->def, P::Reason::OVERLAPS, prev->x, prev->z);
+			}
+		}
+		if (s) {
+			const P::Rect r = PlaceRect(s->def, s->x, s->z, s->facing);
+			const float reach = defs[u->unitDef->id].buildDistance + std::max(r.x2 - r.x1, r.z2 - r.z1) * ROUND;   // half the longer side
+			const float dx = u->pos.x - s->x, dz = u->pos.z - s->z;
+			const CUnit* occ = (dx * dx + dz * dz <= reach * reach) ? Blocker(id, *s) : nullptr;
+			const int building = Building(*u);
+			const bool sameOrder = prev && prev->tag == s->tag;
+			if (occ != nullptr && (occ->id == building || (sameOrder && occ->id == prev->building))) occ = nullptr;   // BLD-004-F2
+			if (occ != nullptr) {
+				if (!AssistFrame(*u, s->def, occ)) {
+					lastOccupant = occ->id;
+					Refuse(u->team, id, s->def, P::Reason::OVERLAPS, s->x, s->z);
+				}
+				s->refused = true;
+				Give(u, CMD_REMOVE, {static_cast<float>(s->tag)}, 0);
+			}
+			s->building = building >= 0 ? building : (sameOrder ? prev->building : -1);
+			at->second = s;
+		} else if (u->commandAI->commandQue.empty()) {
+			watched.erase(at);
+		} else {
+			at->second = std::nullopt;
+		}
+	}
+}
+
+// a structure started while own units pass blocks once the last of them has left its site
+void PlacementRule::LetThroughFrame() {
+	for (auto it = letThrough.begin(); it != letThrough.end();) {   // in id order
+		bool inside = false;
+		for (const int m : it->second.units) {
+			const CUnit* u = unitHandler.GetUnit(m);
+			if (u != nullptr && InRect(*u, it->second.site)) {
+				inside = true;
+				break;
+			}
+		}
+		if (inside) {
+			++it;
+			continue;
+		}
+		if (CUnit* s = unitHandler.GetUnit(it->first); s != nullptr) WriteBlocking(*s, it->second.state);
+		it = letThrough.erase(it);
+	}
+}
+
+void PlacementRule::Frame(int frame) {
+	passStart.reset();
+	if (frame % watchEvery == 0 && !watched.empty()) WatchFrame();
+	if (!letThrough.empty()) LetThroughFrame();
+	for (const auto& [id, state] : passing) {
+		if (CUnit* u = unitHandler.GetUnit(id); u != nullptr) WriteBlocking(*u, state);
+	}
+	passing.clear();
+	if (clearNext.empty()) return;
+	const std::vector<ClearSite> list = std::move(clearNext);
+	clearNext.clear();
+	for (const ClearSite& s : list) {
+		if (StillOrdered(s)) ClearUnits(s.team, s.def, s.x, s.z, s.facing, unitHandler.GetUnit(s.builder));
+	}
+}
+
+} // namespace KT1::PlacementImpl

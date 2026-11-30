@@ -6,4 +6,5 @@ kt1_system(NAMES Placement FAMILY econ SOURCES KT1Placement.cpp PlacementCheck.c
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/DepositCells.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/PlacementRules.cpp"
-	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/PlacementKinds.cpp")
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Placement/PlacementKinds.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/PlacementSteps.cpp")

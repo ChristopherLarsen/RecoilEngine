@@ -14,7 +14,7 @@ namespace {
 bool ToNumber(const std::string& text, float& out) {
 	if (text.empty()) return false;
 	char* end = nullptr;
-	const double v = std::strtod(text.c_str(), &end);
+	const double v = std::strtod(text.c_str(), &end);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 	if (end == text.c_str()) return false;
 	while (*end == ' ' || (*end >= '\t' && *end <= '\r')) ++end;
 	if (*end != '\0') return false;

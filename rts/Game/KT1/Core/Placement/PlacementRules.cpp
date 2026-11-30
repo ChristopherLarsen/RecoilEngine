@@ -11,25 +11,25 @@ namespace KT1::Core::Placement {
 
 namespace {
 
-constexpr double EPS = 1e-3;             // DESIGN: place_rules EPS, touching edges and "inside"
+constexpr double EPS = 1e-3;             // DESIGN: place_rules EPS, touching edges and "inside"; KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 constexpr float HALF = 0.5f;             // DESIGN: halves
 
 } // namespace
 
 namespace Detail {
 
-void Axis(double a, double b, double stride, std::vector<double>& out) {
+void Axis(double a, double b, double stride, std::vector<double>& out) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 	out.clear();
 	if (b - a <= stride + EPS) {
-		out.push_back((a + b) / 2);
+		out.push_back((a + b) / 2);   // KT1 lint: allow number-label halving, as the Lua
 		return;
 	}
-	double p = a + stride / 2;
-	while (p < b - stride / 2 - EPS) {
+	double p = a + stride / 2;   // KT1 lint: allow double,number-label the Lua computes this in double, halving as place_rules.lua
+	while (p < b - stride / 2 - EPS) {   // KT1 lint: allow number-label halving, as the Lua
 		out.push_back(p);
 		p = p + stride;
 	}
-	out.push_back(b - stride / 2);   // the last square ends at the far edge
+	out.push_back(b - stride / 2);   // the last square ends at the far edge; KT1 lint: allow number-label halving, as the Lua
 }
 
 bool LayerOk(const Layers& layers, float h, float minSurfaceDepth, bool hasSub, float minSubDepth) {
@@ -37,7 +37,7 @@ bool LayerOk(const Layers& layers, float h, float minSurfaceDepth, bool hasSub, 
 		|| (layers.sub && hasSub && -h >= minSubDepth);
 }
 
-Rect Around(double x, double z, Half half) {
+Rect Around(double x, double z, Half half) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 	return {static_cast<float>(x - half.x), static_cast<float>(z - half.z), static_cast<float>(x + half.x), static_cast<float>(z + half.z)};
 }
 
@@ -63,11 +63,11 @@ bool Passes(float width, float pathWidth) { return width > EPS && width >= pathW
 
 void Samples(const Rect& rect, float stride, std::vector<Point>& out) {
 	out.clear();
-	std::vector<double> xs, zs;
+	std::vector<double> xs, zs;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 	Detail::Axis(rect.x1, rect.x2, stride, xs);
 	Detail::Axis(rect.z1, rect.z2, stride, zs);
-	for (const double x: xs)
-		for (const double z: zs) out.push_back({static_cast<float>(x), static_cast<float>(z)});
+	for (const double x: xs)   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+		for (const double z: zs) out.push_back({static_cast<float>(x), static_cast<float>(z)});   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 }
 
 void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units, Blockers& b) {
@@ -105,19 +105,19 @@ Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::v
 void Spots(const Rect& site, const SiteUnit& u, float cell, int rings, float gap, std::vector<Spot>& l) {
 	l.clear();
 	for (int k = 1; k <= rings; ++k) {
-		const double ex = static_cast<double>(u.half.x) + gap + (k - 1) * static_cast<double>(cell);
-		const double ez = static_cast<double>(u.half.z) + gap + (k - 1) * static_cast<double>(cell);
-		const double x1 = site.x1 - ex, z1 = site.z1 - ez, x2 = site.x2 + ex, z2 = site.z2 + ez;
+		const double ex = static_cast<double>(u.half.x) + gap + (k - 1) * static_cast<double>(cell);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+		const double ez = static_cast<double>(u.half.z) + gap + (k - 1) * static_cast<double>(cell);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+		const double x1 = site.x1 - ex, z1 = site.z1 - ez, x2 = site.x2 + ex, z2 = site.z2 + ez;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 		const int nx = std::max(1, static_cast<int>(std::ceil((x2 - x1) / cell)));
 		const int nz = std::max(1, static_cast<int>(std::ceil((z2 - z1) / cell)));
-		const double sx = (x2 - x1) / nx, sz = (z2 - z1) / nz;
+		const double sx = (x2 - x1) / nx, sz = (z2 - z1) / nz;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 		for (int i = 0; i < nx; ++i) l.push_back({x1 + i * sx, z1, 0, k, 0});   // north edge, west to east
 		for (int i = 0; i < nz; ++i) l.push_back({x2, z1 + i * sz, 0, k, 0});   // east edge, north to south
 		for (int i = 0; i < nx; ++i) l.push_back({x2 - i * sx, z2, 0, k, 0});   // south edge, east to west
 		for (int i = 0; i < nz; ++i) l.push_back({x1, z2 - i * sz, 0, k, 0});   // west edge, south to north
 	}
 	for (size_t i = 0; i < l.size(); ++i) {
-		const double dx = l[i].x - u.x, dz = l[i].z - u.z;
+		const double dx = l[i].x - u.x, dz = l[i].z - u.z;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 		l[i].dist = dx * dx + dz * dz;
 		l[i].order = static_cast<int>(i) + 1;
 	}

@@ -10,9 +10,9 @@ namespace KT1::Core::Placement {
 
 namespace Detail {
 // place_rules Axis: the stride squares' centres, and the far edge when the size is not whole strides
-void Axis(double a, double b, double stride, std::vector<double>& out);
+void Axis(double a, double b, double stride, std::vector<double>& out);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 bool LayerOk(const Layers& layers, float h, float minSurfaceDepth, bool hasSub, float minSubDepth);
-Rect Around(double x, double z, Half half);
+Rect Around(double x, double z, Half half);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 } // namespace Detail
 
 template<class HeightAt>
@@ -20,23 +20,23 @@ Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect,
 	float variation, bool hasSub, float minSubDepth) {
 	float lo = std::numeric_limits<float>::infinity();
 	float hi = -std::numeric_limits<float>::infinity();
-	std::vector<double> xs, zs;
+	std::vector<double> xs, zs;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 	Detail::Axis(rect.x1, rect.x2, stride, xs);
 	Detail::Axis(rect.z1, rect.z2, stride, zs);
 	// R3 over a footprint no wider than one stride: its edges count for the slope; the layer test stays on the samples
 	if (xs.size() == 1 || zs.size() == 1) {
-		const std::vector<double> ex = xs.size() == 1 ? std::vector<double>{rect.x1, rect.x2} : xs;
-		const std::vector<double> ez = zs.size() == 1 ? std::vector<double>{rect.z1, rect.z2} : zs;
-		for (const double x: ex) {
-			for (const double z: ez) {
+		const std::vector<double> ex = xs.size() == 1 ? std::vector<double>{rect.x1, rect.x2} : xs;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+		const std::vector<double> ez = zs.size() == 1 ? std::vector<double>{rect.z1, rect.z2} : zs;   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+		for (const double x: ex) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+			for (const double z: ez) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 				const float h = heightAt(static_cast<float>(x), static_cast<float>(z));
 				lo = std::min(lo, h);
 				hi = std::max(hi, h);
 			}
 		}
 	}
-	for (const double x: xs) {
-		for (const double z: zs) {
+	for (const double x: xs) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
+		for (const double z: zs) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 			const float h = heightAt(static_cast<float>(x), static_cast<float>(z));
 			lo = std::min(lo, h);
 			hi = std::max(hi, h);
