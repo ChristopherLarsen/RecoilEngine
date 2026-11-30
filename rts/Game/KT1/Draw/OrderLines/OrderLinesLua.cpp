@@ -5,7 +5,7 @@
 
 #include <array>
 
-#include "Lua/LuaInclude.h"
+#include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
 namespace OrderLinesLua {

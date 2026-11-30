@@ -16,9 +16,11 @@
 //             drew them (after the lines, ribbons and site previews; flushed before each older DrawAck mark), so the
 //             order and GL state are the Lua's; Core/OrderGeom/AckMark.h. The widget keeps the marks' events and ages.
 // Queue:      hud_queuefeedback's ghosts and append rings (Core/OrderGeom/QueueFeedback.h): the selected units' routes are
-//             read natively each drawn frame (World phase, after the Lua Update the widget read them in); the widget hands
+//             read natively each frame (Genesis phase, after the Lua Update the widget read them in); the widget hands
 //             each order event (QueueCommand) and draws through DrawQueueFeedback from its DrawWorld, so the layer is its
 //             own. Its "+n" labels stay Lua (text).
+//             Differs: past 48 selected units the watched ones are the lowest ids (the Lua: GetSelectedUnits order); while
+//             the system is off its routes are not read (a capture turns it off only at a held frame).
 // Differs:    (1) the Lua also restarts the rise when an order is given to the factory (its UnitCommand) without changing
 //             the rally; here the rise starts only when the drawn rally changes (no command events on the draw side yet).
 //             (2) a factory's remembered rally is forgotten on the first drawn frame it is no longer alive (the Lua: on
@@ -76,7 +78,7 @@ public:
 
 	// DrawSystem
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World); }
 	int Order() const override { return 7310; }   // DESIGN: WORLDDRAW, after the vision overlay's 7300
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }   // check: the Lua draws alone (a draw system compares by capture)
 	// the rise bookkeeping is kept (an A/B capture turns the system off for one side of a held shot; clearing it would
@@ -100,7 +102,8 @@ public:
 
 	void Draw(const DrawContext& ctx) override {
 		if (ctx.phase == DrawPhase::WorldPreUnit) DrawRallies(ctx);
-		else if (ctx.phase == DrawPhase::World) { DrawClassic(ctx); if (queueOn) ReadRoutes(ctx); }
+		else if (ctx.phase == DrawPhase::World) DrawClassic(ctx);
+		else if (ctx.phase == DrawPhase::Genesis && queueOn) ReadRoutes(ctx);   // after every Lua Update, as the widget read them; also when the frame draws no world
 	}
 
 private:
@@ -503,6 +506,7 @@ private:
 		OrderLines* r = Self();
 		if (r == nullptr || CLuaHandle::GetHandleSynced(L)) { lua_pushboolean(L, false); return 1; }
 		r->queueOn = lua_toboolean(L, 1);
+		r->queue.last.clear(); r->queue.ghosts.clear(); r->queue.appends.clear();   // a reloaded widget starts with empty lists
 		lua_pushboolean(L, true);
 		return 1;
 	}
