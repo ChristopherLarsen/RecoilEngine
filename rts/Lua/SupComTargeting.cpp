@@ -31,6 +31,11 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/TimeProfiler.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/Log/ILog.h"
+
+// S19 probe (debug only, not for trains): the hold check of one unit, logged as [TGTPROBE]
+CONFIG(int, SupComTgtProbeUnit).defaultValue(-1).description("supcom debug: log the targeting hold checks of this unit id (-1: none)");
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
@@ -313,6 +318,7 @@ void Visit(int uid, int f) {
 		return;
 	bool haveOver = false, over = false, attack = false, hold = false;
 	int fo = focus[uid];
+	if (uid == configHandler->GetInt("SupComTgtProbeUnit")) LOG("[TGTPROBE] f=%d u=%d visit guns=%d", f, uid, (int)list.size());
 	const CUnit* fu = U(fo);
 	if (fu == nullptr)
 		fo = -1;
@@ -341,6 +347,16 @@ void Visit(int uid, int f) {
 		const double range = wp->range;
 		if (g.target >= 0) {
 			const bool ok = Acceptable(u, w, g.target, (f + uid) % 15 != 0, failed);
+			static const int probeUnit = configHandler->GetInt("SupComTgtProbeUnit");
+			if (uid == probeUnit) {
+				const CUnit* pt = U(g.target);
+				const double hd = pt != nullptr ? HDist(u, pt) : -1.0;
+				const float hdf = static_cast<float>(hd);
+				const float rtf = static_cast<float>(range) * static_cast<float>(w.track);
+				LOG("[TGTPROBE] f=%d u=%d t=%d ok=%d failed=%d los=%d layer=%d over=%d hd=%.9g lim=%.9g hdf=%.9g limf=%.9g range=%.9g track=%.9g",
+					f, uid, g.target, ok ? 1 : 0, failed ? 1 : 0, pt != nullptr ? (int)(pt->losStatus[u->allyteam] & 0xFF) : -1,
+					pt != nullptr ? (LayerOK(w, pt) ? 1 : 0) : -1, over ? 1 : 0, hd, range * w.track, (double)hdf, (double)rtf, range, (double)w.track);
+			}
 			if (!ok || HDist(u, U(g.target)) > range * w.track) {   // R3, R5
 				if (failed) {   // skip memory
 					const int untilF = f + skipFrames;
