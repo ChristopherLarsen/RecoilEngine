@@ -20,6 +20,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
+#include "System/Log/ILog.h"
 #include "Rendering/GL/SubState.h"
 #include "System/Color.h"
 
@@ -76,6 +77,10 @@ private:
 			const float r = Radius(ctx.view, s.defId);
 			if (r > 0.0f) rings.push_back({s.pos, r, s.active});
 		}
+		if (static_cast<int>(rings.size()) != loggedRings) {   // proof subject (lf_proof draw): rings drawn, on change only
+			loggedRings = static_cast<int>(rings.size());
+			LOG("[KT1VIS] rings %d", loggedRings);
+		}
 		if (rings.empty()) return;
 
 		const float phase = JR::RipplePhase(ctx.facts.Step(), ctx.facts.StepFraction(), GAME_SPEED, look);
@@ -103,6 +108,7 @@ private:
 	JR::JammerRingLook look;
 	std::vector<float> radiusOf;   // [defId] elmos; -1 not yet looked up
 	std::vector<Ring> rings;
+	int loggedRings = -1;
 	bool reduceMotion = false;     // Open: no native source yet
 };
 
