@@ -224,6 +224,7 @@ bool LuaParser::Execute()
 			if (lowerKeys)
 				LuaUtils::LowerKeys(L, 1);
 			LuaUtils::CheckTableForNaNs(L, 1, fileName);
+			KT1::Data::DumpIfAsked(L, 1, fileName); // the proof compares this with the Lua path's dump
 			rootRef = luaL_ref(L, LUA_REGISTRYINDEX);
 			lua_settop(L, 0);
 			return (valid = true);
