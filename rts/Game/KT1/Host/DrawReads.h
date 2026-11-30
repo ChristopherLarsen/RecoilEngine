@@ -54,6 +54,7 @@ struct UnitStatus {
 	// read as an ally (GetUnitIsCloaked, GetUnitIsBuilding, GetUnitCommands)
 	bool hasOrders = false;
 	bool cloaked = false;
+	bool active = false;       // GetUnitIsActive: switched on
 	bool building = false;     // a builder or factory with something under construction
 	int buildTarget = -1;      // that unit
 	int commandCount = 0;      // the queue's size (a factory: the orders for its new units)
@@ -76,6 +77,7 @@ struct UnitDefView {
 	std::string_view iconType;   // the engine icon type now (DrawWrite::SetUnitDefIcon changes it)
 	int xsize = 0, zsize = 0;    // footprint, map squares
 	bool canMove = false;
+	float jammerRadius = 0.0f;   // the engine's jamming radius, elmos (UnitDefs[].jammerRadius)
 };
 
 struct FeatureDefView {
