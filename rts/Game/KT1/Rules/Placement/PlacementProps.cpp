@@ -163,6 +163,7 @@ int PlacementRule::LPaysFeatureEnergy(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
 	r->paysFeatureEnergy = lua_toboolean(L, 1) != 0;
+	r->propsHanded = true;
 	return 0;
 }
 
