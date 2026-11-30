@@ -436,7 +436,7 @@ private:
 			const bool has = g.place >= 0;
 			const bool same = has == luaHas && (!has || (Same(g.dx, ldx) && Same(g.dz, ldz)));
 			all = r->Count(GuardPlacesPt, g.unit, same,
-				Fmt("target %.0f place native %.9g,%.9g lua %.9g,%.9g", target, g.dx, g.dz, ldx, ldz) + (has == luaHas ? "" : " (one side has none)")) && all;
+				Fmt("target %.0f place native %.9g,%.9g", target, g.dx, g.dz) + Fmt(" lua %.9g,%.9g", ldx, ldz) + (has == luaHas ? "" : " (one side has none)")) && all;
 		}
 		return Push(L, all);
 	}
