@@ -68,6 +68,7 @@ void ReadInSight(const CUnit& u, UnitStatus& out) {
 void ReadOrders(const CUnit& u, UnitStatus& out) {
 	out.hasOrders = true;
 	out.cloaked = u.isCloaked;
+	out.active = u.activated;
 
 	const CUnit* made = nullptr;
 	if (const CBuilder* builder = dynamic_cast<const CBuilder*>(&u); builder != nullptr) made = builder->curBuild;
