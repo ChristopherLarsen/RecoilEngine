@@ -106,9 +106,11 @@ public:
 		s.lowDefault = lowDefault; s.luaDriven = luaDriven; s.stepped = stepped;
 		// held: the pointer kept at the id is the unit holding it now; every other pointer is stale or null and only ever
 		// compares unequal to a live unit, as nullptr does after the load
-		std::vector<char> held(owner.size(), 0);
-		for (size_t id = 0; id < owner.size(); ++id)
-			held[id] = (owner[id] != nullptr && owner[id] == unitHandler.GetUnit(id)) ? 1 : 0;
+		std::vector<char> held(owners.Size(), 0);
+		for (size_t id = 0; id < owners.Size(); ++id) {
+			const CUnit* o = owners.Of((int)id);
+			held[id] = (o != nullptr && o == unitHandler.GetUnit(id)) ? 1 : 0;
+		}
 		s.Save(out, held);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
@@ -124,7 +126,9 @@ public:
 			if (d < 0 || d >= (int)cap.size() || !(cap[d] > 0.0f)) return false;
 			bound[id] = u;
 		}
-		owner = std::move(bound);
+		owners = Core::Fuel::Owners<CUnit>();
+		owners.Grow(bound.size());
+		for (size_t id = 0; id < bound.size(); ++id) if (bound[id] != nullptr) owners.Bind((int)id, bound[id]);
 		fuel = std::move(s.fuel); sent = std::move(s.sent); mult = std::move(s.mult); empty = std::move(s.empty);
 		at.assign(s.at.begin(), s.at.end()); begun.assign(s.begun.begin(), s.begun.end()); tracked = std::move(s.tracked);
 		ord.assign(s.ord.begin(), s.ord.end());
