@@ -34,6 +34,7 @@ public:
 	// weaponDef is null for debris (weaponDefID under 0). True: the explosion's effects are claimed (no engine graphics).
 	using ExplosionFn = std::function<bool(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params)>;
 	using ProjectileFn = std::function<void(const CProjectile* projectile)>;   // synced projectiles only
+	using UnitDeletedFn = std::function<void(int unitID)>;   // final removal, before ID reuse
 	using UnitDestroyedFn = std::function<void(const CUnit* unit, const CUnit* attacker, int weaponDefID)>;
 	// after the damage is applied; paralyzer: a stun weapon's hit
 	using UnitDamagedFn = std::function<void(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer)>;
@@ -42,6 +43,7 @@ public:
 	static void AddExplosion(const char* system, int order, ExplosionFn fn);
 	static void AddProjectileCreated(const char* system, int order, ProjectileFn fn);
 	static void AddProjectileDestroyed(const char* system, int order, ProjectileFn fn);
+	static void AddUnitDeleted(const char* system, int order, UnitDeletedFn fn);
 	static void AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn);
 	static void AddUnitDamaged(const char* system, int order, UnitDamagedFn fn);
 	static void AddUnitGiven(const char* system, int order, UnitGivenFn fn);

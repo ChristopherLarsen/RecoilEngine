@@ -9,6 +9,7 @@
 #include "Check.h"
 #include "Fakes.h"
 #include "Game/KT1/Core/SimHost/Listeners.h"
+#include "Sim/Units/Unit.h"
 #include "System/EventHandler.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
@@ -23,6 +24,7 @@ struct Chains {
 	ListenerChain<SimHooks::ExplosionFn> explosion;
 	ListenerChain<SimHooks::ProjectileFn> created;
 	ListenerChain<SimHooks::ProjectileFn> destroyed;
+	ListenerChain<SimHooks::UnitDeletedFn> unitDeleted;
 	ListenerChain<SimHooks::UnitDestroyedFn> unitDestroyed;
 	ListenerChain<SimHooks::UnitDamagedFn> unitDamaged;
 	ListenerChain<SimHooks::UnitGivenFn> unitGiven;
@@ -41,6 +43,7 @@ template<class Fn> void Add(ListenerChain<Fn>& chain, const char* system, int or
 void SimHooks::AddExplosion(const char* system, int order, ExplosionFn fn) { Add(chains.explosion, system, order, std::move(fn)); }
 void SimHooks::AddProjectileCreated(const char* system, int order, ProjectileFn fn) { Add(chains.created, system, order, std::move(fn)); }
 void SimHooks::AddProjectileDestroyed(const char* system, int order, ProjectileFn fn) { Add(chains.destroyed, system, order, std::move(fn)); }
+void SimHooks::AddUnitDeleted(const char* system, int order, UnitDeletedFn fn) { Add(chains.unitDeleted, system, order, std::move(fn)); }
 void SimHooks::AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn) { Add(chains.unitDestroyed, system, order, std::move(fn)); }
 void SimHooks::AddUnitDamaged(const char* system, int order, UnitDamagedFn fn) { Add(chains.unitDamaged, system, order, std::move(fn)); }
 void SimHooks::AddUnitGiven(const char* system, int order, UnitGivenFn fn) { Add(chains.unitGiven, system, order, std::move(fn)); }
@@ -73,6 +76,16 @@ void ProjectileDestroyed(const CProjectile* projectile) {
 	Hear(chains.destroyed, Check::Gate(), false, [&](const auto& l) {
 		ScopedTimer t(l.timer);
 		l.fn(projectile);
+		return false;
+	});
+}
+
+// KT1 hot
+void UnitDeleted(const CUnit* unit) {
+	if (chains.unitDeleted.Empty()) return;
+	Hear(chains.unitDeleted, Check::Gate(), Fakes::Is(unit), [&](const auto& l) {
+		ScopedTimer t(l.timer);
+		l.fn(unit->id);
 		return false;
 	});
 }

@@ -68,6 +68,7 @@
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/Stage.h"
+#include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
@@ -254,6 +255,21 @@ public:
 
 	// the radar looks' WaitForMove/WaitForTurn wake after the frame's piece animation (the unit script tick), as the Lua's do
 	void Start() override {
+		SimHooks::AddUnitDeleted("UnitAnim", 0, [this](int id) {
+			if (id >= 0 && id < static_cast<int>(units.size()) && units[id].owner != nullptr) {
+				auto it = std::lower_bound(ids.begin(), ids.end(), id);
+				if (it != ids.end() && *it == id) ids.erase(it);
+				units[id].owner = nullptr;
+			}
+			rams.erase(id);
+			radars.erase(id);
+			links.erase(id);
+			stages.erase(id);
+			funcs.erase(id);
+			miscs.erase(id);
+			works.erase(id);
+			shields.erase(id);
+		});
 		Phases::Add("UnitAnim", Core::SimHost::Phase::FrameEnd, 0, 0, [this](const SimContext& c) { if (!c.check) RadarDue(c.frame, true); });
 	}
 

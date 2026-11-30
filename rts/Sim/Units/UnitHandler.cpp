@@ -315,6 +315,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam,           0), delUnit);
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam, delUnitType), delUnit);
 
+	KT1::SimHookCalls::UnitDeleted(delUnit); // KT1 hook: final cleanup after the death script, including reclaim
 	idPool.FreeID(delUnit->id, true);
 
 	units[delUnit->id] = nullptr;
