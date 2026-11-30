@@ -85,6 +85,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/Command.h"
