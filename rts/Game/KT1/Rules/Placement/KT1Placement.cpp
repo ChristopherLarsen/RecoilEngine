@@ -161,7 +161,7 @@ void PlacementRule::Start() {
 	ReadDefs();
 	siteValues = P::MakeSiteValues(config, static_cast<float>(mapDims.mapx * SQUARE_SIZE), static_cast<float>(mapDims.mapy * SQUARE_SIZE));
 	watchEvery = std::max(1, static_cast<int>(std::floor(config.watch_s * GAME_SPEED + ROUND)));
-	ordered.clear(); watched.clear(); clearNext.clear(); passing.clear(); letThrough.clear(); createdBy.clear();
+	ordered.clear(); watched.clear(); clearNext.clear(); passing.clear(); letThrough.clear(); createdBy.clear(); records.clear();
 	waiting.clear(); passStart.reset(); points.clear(); havePoints = false; lastOccupant = -1;
 	LOG("[KT1] %s: %d structure kind(s), watch every %d step(s)", NAME, structures, watchEvery);
 }
