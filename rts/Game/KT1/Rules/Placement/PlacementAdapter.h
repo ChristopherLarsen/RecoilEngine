@@ -32,6 +32,8 @@ namespace P = Core::Placement;
 constexpr const char* NAME = "Placement";
 constexpr const char* PASS = "Structure place (KT1)";   // DESIGN: sorts with game_placement's "Structure placement" at its layer
 constexpr double LAYER = -15;                            // KT1 lint: allow double a Lua gadget layer is a Lua number (game_placement.lua's)
+constexpr const char* PROPS_PASS = "Map prop (KT1)";     // DESIGN: sorts just before map_props' "Map props" at its layer (S28 step 7)
+constexpr double PROPS_LAYER = 5;                        // KT1 lint: allow double a Lua gadget layer is a Lua number (map_props.lua's)
 constexpr float MARGIN = 64;                             // DESIGN: game_placement's search margin around a rectangle (elmos)
 constexpr float SAME = 1;                                // DESIGN: elmos within which a frame is "at the site" (the Lua's 1)
 constexpr float SNAP_EPS = 0.01f;                        // DESIGN: the Lua's tolerance between our snap and the engine's
@@ -147,6 +149,17 @@ private:
 	static int LDrain(lua_State* L);
 	void Note(ListRecord r);
 
+	// PlacementProps.cpp (S28 step 7): map_props' call-ins and GG.Placement's functions and fields
+	bool PropCommand(lua_State* L, int first);
+	bool PropStep(lua_State* L, int first);
+	static int LSnap(lua_State* L);
+	static int LCheck(lua_State* L);
+	static int LSiteClearing(lua_State* L);
+	static int LWatched(lua_State* L);
+	static int LLastOccupant(lua_State* L);
+	static int LPaysFeatureEnergy(lua_State* L);
+	static int LPropRefusals(lua_State* L);
+
 	// PlacementSteps.cpp
 	P::SiteUnit Record(const CUnit& u) const;
 	std::vector<P::Rect> QueuedSites(const CUnit* builder) const;
@@ -189,6 +202,9 @@ private:
 	std::map<int, int> createdBy;                       // structure -> the builder that started it
 	std::map<int, std::string> waiting;                 // builder -> site key, to log a wait once
 	std::vector<ListRecord> records;                        // not yet drained into GG.Placement
+	bool paysFeatureEnergy = false;                     // GG.Eco.paysFeatureEnergy, handed by game_placement (map_props R2)
+	bool propsHanded = false;                           // a game with step 7 handed it: the props pass answers (else map_props does)
+	int propFixed = 0, propEnergyOnly = 0;              // GG.MapProps.refusals: fixed, energy_only
 };
 
 // Spring.GiveOrderToUnit from synced Lua; nothing in check mode

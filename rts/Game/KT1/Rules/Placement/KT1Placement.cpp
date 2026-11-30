@@ -5,10 +5,14 @@
 // REQ BLD-001 v12, BLD-002 v2, BLD-003 v1, BLD-004 v3, BLD-005 v2, MAP-001 v4 R5; owner requests 2026-10-27 section P).
 //
 // Replaces:   game_placement (AllowCommand, AllowUnitCreation, AllowFeatureBuildStep, GameFrame, UnitCreated,
-//             UnitDestroyed, FeatureDestroyed). Not yet: the GG.Placement readers and map_props (LUA-FREE S28 step 6)
+//             UnitDestroyed, FeatureDestroyed; step 6: GG.Placement's lists; step 7: GG.Placement.Snap, Check, SiteClearing,
+//             watched, lastOccupant) and map_props (AllowCommand, AllowFeatureBuildStep, GG.MapProps.refusals; step 7,
+//             PlacementProps.cpp)
 // Switch:     mod option kt1_placement = 0 / 1 / check; unset: the family's kt1_fam_econ; neither: on (default since 2026-11-30)
 // Config:     data/kt1/placement.json (Core/Placement/PlacementConfig.h has the keys, defaults and labels)
-// Place:      one H07 pass at the gadget's own layer (-15) with the gadget's call-ins (LuaPasses): the native rule answers
+// Place:      one H07 pass at the gadget's own layer (-15) with the gadget's call-ins (LuaPasses), and one at map_props'
+//             layer (5) with its two (step 7; it answers only once game_placement has handed PaysFeatureEnergy, so a game
+//             whose map_props still answers is left alone): the native rule answers
 //             where the Lua answered, between the same gadgets (lua-port port.md step 1). On: the pass answers and the
 //             gadget's handlers return at once; check: the pass computes and reports, answers nothing, the gadget decides
 // Defs:       per UnitDef at Start: Core::Placement::MakeKind from DefFacts, the placement half (place_x, place_z), the
@@ -16,9 +20,17 @@
 // Lua (synced handles only):
 //   Spring.KT1.Placement.Points(list, cell)   the resource points { {x, z, nx, nz}, ... } and the deposit cell (elmos), as
 //                                             game_eco.lua holds them (GG.Eco.points, GG.Eco.cell): the deposit test (R7)
+//   Spring.KT1.Placement.Drain()              the GG.Placement list records since the last call (step 6)
+//   Spring.KT1.Placement.Snap(def, x, z, facing) -> x, z            GG.Placement.Snap (step 7)
+//   Spring.KT1.Placement.Check(team, def, x, y, z, facing, builder, known) -> nil | reason   GG.Placement.Check
+//   Spring.KT1.Placement.SiteClearing(builder, feature) -> bool     GG.Placement.SiteClearing
+//   Spring.KT1.Placement.Watched() -> { [builder] = false | site }  GG.Placement.watched, a copy
+//   Spring.KT1.Placement.LastOccupant() -> unit | nil               GG.Placement.lastOccupant
+//   Spring.KT1.Placement.PaysFeatureEnergy(bool)                    GG.Eco.paysFeatureEnergy (an input, check mode too)
+//   Spring.KT1.Placement.PropRefusals() -> fixed, energy_only       GG.MapProps.refusals
 // Check:      the Allow answers under the AllowChain.h keys (system Placement), and the columns refusal (builder id: the
-//             Reason number), move_goal (unit id: x at index 0, z at 1) and cleared_props (feature id: 1). The gadget
-//             answers the same keys
+//             Reason number), move_goal (unit id: x at index 0, z at 1) and cleared_props (feature id: 1); map_props' answers
+//             under PropCommand (unit, feature) and PropStep (builder, feature). The gadgets answer the same keys
 // Known:      an order counts only the structures the ordering army knows (BLD-004 R2). Until step 5 (Intel's seen and
 //             remembered state) the native rule counts allied ones and those in the army's sight now; the Lua asks GG.Int
 //             first: a structure remembered and not in sight is a known difference until then
@@ -166,12 +178,14 @@ void PlacementRule::Start() {
 	watchEvery = std::max(1, static_cast<int>(std::floor(config.watch_s * GAME_SPEED + ROUND)));
 	ordered.clear(); watched.clear(); clearNext.clear(); passing.clear(); letThrough.clear(); createdBy.clear(); records.clear();
 	waiting.clear(); passStart.reset(); points.clear(); havePoints = false; lastOccupant = -1;
+	paysFeatureEnergy = false; propsHanded = false; propFixed = 0; propEnergyOnly = 0;
 	LOG("[KT1] %s: %d structure kind(s), watch every %d step(s)", NAME, structures, watchEvery);
 }
 
 void PlacementRule::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({PASS, LAYER, {"GameFrame", "AllowCommand", "AllowUnitCreation", "AllowFeatureBuildStep", "UnitCreated",
 		"UnitDestroyed", "FeatureDestroyed"}});
+	out.push_back({PROPS_PASS, PROPS_LAYER, {"AllowCommand", "AllowFeatureBuildStep"}});
 }
 
 void PlacementRule::RunPass(const std::string&, int frame) {
@@ -179,9 +193,15 @@ void PlacementRule::RunPass(const std::string&, int frame) {
 	Frame(frame);
 }
 
-int PlacementRule::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
+int PlacementRule::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const bool check = Check::InCheck(NAME);
 	const Check::Running running(NAME, check);
+	if (name == PROPS_PASS) {   // map_props' place (step 7); a game older than step 7 hands nothing: its map_props decides
+		if (!propsHanded) return 0;
+		if (callin == "AllowCommand") return Answer(L, check, PropCommand(L, first));
+		if (callin == "AllowFeatureBuildStep") return Answer(L, check, PropStep(L, first));
+		return 0;
+	}
 	if (callin == "AllowCommand") return Answer(L, check, AllowCommand(L, first));
 	if (callin == "AllowUnitCreation") {
 		bool drop = false;
@@ -201,6 +221,13 @@ int PlacementRule::PassCallIn(const std::string&, const std::string& callin, lua
 void PlacementRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Points", LPoints);
 	LuaPushRawNamedCFunc(L, "Drain", LDrain);
+	LuaPushRawNamedCFunc(L, "Snap", LSnap);
+	LuaPushRawNamedCFunc(L, "Check", LCheck);
+	LuaPushRawNamedCFunc(L, "SiteClearing", LSiteClearing);
+	LuaPushRawNamedCFunc(L, "Watched", LWatched);
+	LuaPushRawNamedCFunc(L, "LastOccupant", LLastOccupant);
+	LuaPushRawNamedCFunc(L, "PaysFeatureEnergy", LPaysFeatureEnergy);
+	LuaPushRawNamedCFunc(L, "PropRefusals", LPropRefusals);
 }
 
 // ---------------------------------------------------------------------- step 1: the defs
@@ -312,7 +339,6 @@ bool PlacementRule::OnPoint(float x, float z, float hx, float hz, bool fine) con
 P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known) {
 	const bool listed = builder == nullptr || Listed(*builder, def);
 	float bx = 0, bz = 0;
-	lastOccupant = -1;
 	return P::CheckSite(defs[def].kind, x, z, facing, listed, siteValues,
 		[](float hx, float hz) { return CGround::GetHeightReal(hx, hz); },
 		[&](float sx, float sz) {

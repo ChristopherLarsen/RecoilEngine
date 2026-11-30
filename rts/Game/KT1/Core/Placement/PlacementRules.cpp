@@ -161,4 +161,14 @@ bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered,
 	return nextRect != nullptr && Under(*nextRect, f);
 }
 
+PropOrder PropReclaim(bool fixed, float metal, float energy, bool siteClearing, bool paysEnergy) {
+	if (fixed) return siteClearing ? PropOrder::ALLOW : PropOrder::FIXED;
+	if (metal <= 0 && energy > 0 && !paysEnergy) return PropOrder::ENERGY_ONLY;
+	return PropOrder::ALLOW;
+}
+
+bool PropStepDestroys(bool fixed, float metal, float energy, float part) {
+	return part < 0 && fixed && metal <= 0 && energy <= 0;
+}
+
 } // namespace KT1::Core::Placement
