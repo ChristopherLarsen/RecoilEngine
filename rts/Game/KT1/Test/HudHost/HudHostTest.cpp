@@ -32,3 +32,25 @@ KT1_CASE("HUDHOST-FIT-SCALE", "the wanted scale held to what the window height a
 	KT1_CHECK_EQ(FitScale(b, 1.5f, 1080, 327), 1080.0f / 803.0f);   // 150 % at 1920 x 1080 (L11004, L11059)
 	KT1_CHECK_EQ(FitScale(b, 2.0f, 1440, -1), 2.0f);
 }
+
+KT1_CASE("HUDHOST-CHOSEN-SCALE", "no saved scale: 125 % below 900 px high, else 100 %; the option range 50 to 200") {
+	ScaleInputs in; in.vsy = 1080;
+	KT1_CHECK_EQ(ChosenScale(in), 1.0f);
+	in.vsy = 768;
+	KT1_CHECK_EQ(ChosenScale(in), 1.25f);
+	in.uiscale = 150;
+	KT1_CHECK_EQ(ChosenScale(in), 1.5f);
+	KT1_CHECK(ClampUiScale(20) == 50 && ClampUiScale(300) == 200 && ClampUiScale(110) == 110);
+}
+
+KT1_CASE("HUDHOST-DP-RATIO", "dp ratio at 1080p 100 %, 150 % held by the height budget, the 720p floor and the DPI floor") {
+	const ScaleRules r;
+	ScaleInputs in; in.ecoDp = 327;
+	KT1_CHECK_EQ(DpRatio(r, in), 1.0f);
+	in.uiscale = 150;
+	KT1_CHECK_EQ(DpRatio(r, in), 1080.0f / 803.0f);              // held: 1.345 not 1.5
+	ScaleInputs s; s.vsx = 1280; s.vsy = 720; s.ecoDp = -1;
+	KT1_CHECK_EQ(DpRatio(r, s), 0.75f * 1.25f > 1.0f ? 1.0f : 0.9375f);   // 720p: floor 0.75 x 125 %, fit 1280/1280 = 1
+	ScaleInputs w; w.vsx = 1920; w.vsy = 1080; w.displayScale = 1.5f; w.ecoDp = 100;
+	KT1_CHECK_EQ(DpRatio(r, w), 1.125f);                         // 0.75 x 1.5 > 1.0
+}
