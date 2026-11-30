@@ -137,13 +137,25 @@ public:
 	int32_t Carrier(int32_t u) override {
 		const CUnit* x = U(u);
 		if (x != nullptr && x->GetTransporter() != nullptr) return x->GetTransporter()->id;
-		if (L == nullptr || carrier == LUA_NOREF) return NONE;
+		if (L == nullptr || carrier == LUA_NOREF) {
+			LOG_L(L_INFO, "[KT1VETDBG] f=%d Carrier u=%d early NONE: L=%p carrier=%d unitExists=%d", gs->frameNum, u, static_cast<void*>(L), carrier, x != nullptr ? 1 : 0);
+			return NONE;
+		}
+		const int top0 = lua_gettop(L);
 		lua_rawgeti(L, LUA_REGISTRYINDEX, carrier);
+		const int fnType = lua_type(L, -1);
 		lua_pushnumber(L, u);
 		int32_t t = NONE;
-		if (lua_pcall(L, 1, 1, 0) != 0) LOG_L(L_ERROR, "[KT1] Veterancy: carrier hook failed: %s", lua_tostring(L, -1));
+		const int rc = lua_pcall(L, 1, 1, 0);
+		const int top1 = lua_gettop(L);
+		const int ty = lua_type(L, -1);
+		const int isn = lua_isnumber(L, -1);
+		const double num = static_cast<double>(lua_tonumber(L, -1));
+		if (rc != 0) LOG_L(L_ERROR, "[KT1] Veterancy: carrier hook failed: %s", lua_tostring(L, -1));
 		else if (lua_isnumber(L, -1)) t = lua_toint(L, -1);
 		lua_pop(L, 1);
+		LOG_L(L_INFO, "[KT1VETDBG] f=%d Carrier u=%d L=%p ref=%d fnType=%d top0=%d rc=%d top1=%d type(-1)=%d isnumber=%d num=%.3f t=%d topEnd=%d",
+			gs->frameNum, u, static_cast<void*>(L), carrier, fnType, top0, rc, top1, ty, isn, num, t, lua_gettop(L));
 		return t;
 	}
 	// Spring.GetUnitIsTransporting, then GG.SpcCargo.stored[t] (hook)
@@ -151,10 +163,17 @@ public:
 		const CUnit* x = U(t);
 		if (x != nullptr && x->unitDef != nullptr && x->unitDef->IsTransportUnit())
 			for (const CUnit::TransportedUnit& tu : x->transportedUnits) if (tu.unit != nullptr) out.push_back(tu.unit->id);
-		if (L == nullptr || stored == LUA_NOREF) return;
+		if (L == nullptr || stored == LUA_NOREF) {
+			LOG_L(L_INFO, "[KT1VETDBG] f=%d Cargo t=%d early: L=%p stored=%d native=%d", gs->frameNum, t, static_cast<void*>(L), stored, static_cast<int>(out.size()));
+			return;
+		}
+		const int top0 = lua_gettop(L);
 		lua_rawgeti(L, LUA_REGISTRYINDEX, stored);
 		lua_pushnumber(L, t);
-		if (lua_pcall(L, 1, 1, 0) != 0) {
+		const int rc = lua_pcall(L, 1, 1, 0);
+		LOG_L(L_INFO, "[KT1VETDBG] f=%d Cargo t=%d L=%p ref=%d top0=%d rc=%d top1=%d type(-1)=%d native=%d",
+			gs->frameNum, t, static_cast<void*>(L), stored, top0, rc, lua_gettop(L), lua_type(L, -1), static_cast<int>(out.size()));
+		if (rc != 0) {
 			LOG_L(L_ERROR, "[KT1] Veterancy: stored hook failed: %s", lua_tostring(L, -1));
 		} else if (lua_istable(L, -1)) {
 			for (int i = 1;; ++i) {
@@ -166,6 +185,7 @@ public:
 			}
 		}
 		lua_pop(L, 1);
+		LOG_L(L_INFO, "[KT1VETDBG] f=%d Cargo t=%d out=%d topEnd=%d", gs->frameNum, t, static_cast<int>(out.size()), lua_gettop(L));
 	}
 	void SetMaxHealth(int32_t u, float m) override {
 		if (check) Check::Native(NAME, "maxhp", u, Seq(0, u), gs->frameNum, m);
