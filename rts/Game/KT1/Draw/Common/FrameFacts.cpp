@@ -13,6 +13,8 @@
 #include "Rendering/SupComZoomLevel.h"
 #include "System/Log/ILog.h"
 
+#include <SDL_keycode.h>
+
 namespace KT1 {
 
 void FrameFacts::Reset() {
