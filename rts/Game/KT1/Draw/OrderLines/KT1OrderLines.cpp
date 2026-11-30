@@ -27,7 +27,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Game/KT1/Core/OrderGeom/ClassicLines.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
+#include "Game/GameSetup.h"
+#include "Rendering/GL/glExtra.h"
+#include "System/Color.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GL/myGL.h"
@@ -55,16 +59,139 @@ public:
 
 	// DrawSystem
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World); }
 	int Order() const override { return 7310; }   // DESIGN: WORLDDRAW, after the vision overlay's 7300
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }   // check: the Lua draws alone (a draw system compares by capture)
 	// the rise bookkeeping is kept (an A/B capture turns the system off for one side of a held shot; clearing it would
 	// drop a rise the Lua side, which keeps counting while it stands down, still draws); the proof line prints again
-	void Resumed() override { loggedRallies = -1; }
+	void Resumed() override { loggedRallies = -1; loggedSegs = -1; }
 
-	void Draw(const DrawContext& ctx) override { DrawRallies(ctx); }
+	void Draw(const DrawContext& ctx) override {
+		if (ctx.phase == DrawPhase::WorldPreUnit) DrawRallies(ctx);
+		else if (ctx.phase == DrawPhase::World) DrawClassic(ctx);
+	}
 
 private:
+	// ---- classic order lines and waypoint decals (hud_orderlines DrawWorld, its classic part) ----
+	static constexpr int MAX_UNITS = 300;   // PLACEHOLDER (hud_orderlines MAX_UNITS): units drawn while Shift shows everything
+	static constexpr int MAX_CMDS = 24;     // PLACEHOLDER (MAX_CMDS): queued orders drawn per unit
+	static constexpr LuaNumber WAYPOINT_R = 7.0f;   // DESIGN (WAYPOINT_R), elmos
+
+	// mod options read once: ui_orderlines (the look) and ui_orderlines_hash (the shown/hidden check)
+	void ReadOptions() {
+		if (optionsRead) return;
+		optionsRead = true;
+		const auto& o = CGameSetup::GetModOptions();
+		const auto s = o.find("ui_orderlines");
+		classicOption = s != o.end() && s->second == "classic";
+		const auto h = o.find("ui_orderlines_hash");
+		hideAll = h != o.end() && h->second == "hide";
+		forceAll = h != o.end() && h->second == "show";
+	}
+
+	// hud_orderlines Target: the place of a queued order, false for none
+	bool Target(const DrawView& view, const CommandView& c, LuaNumber& x, LuaNumber& y, LuaNumber& z) const {
+		if (c.nParams >= 3) { x = c.params[0]; y = c.params[1]; z = c.params[2]; return true; }   // DESIGN: the Lua's numbers (params, segments, offsets)
+		if (c.nParams != 1) return false;
+		const int id = static_cast<int>(c.params[0]);
+		if (view.Visible(id)) {
+			UnitStatus us;
+			if (!view.Status(id, us)) return false;
+			x = us.pos.x; y = us.pos.y; z = us.pos.z;
+			return true;
+		}
+		FeatureView fv;
+		if (!view.Feature(id - view.UnitCapacity(), fv)) return false;
+		x = fv.pos.x; y = fv.pos.y; z = fv.pos.z;
+		return true;
+	}
+
+	// hud_orderlines Entries
+	void Entries(const DrawView& view, const std::vector<int>& list, std::vector<OG::Entry>& out) {
+		out.clear();
+		for (const int u : list) {
+			UnitStatus us;
+			if (!view.Status(u, us)) continue;
+			UnitDefView def;
+			const bool hasDef = view.UnitDefInfo(us.defId, def);
+			view.UnitCommands(u, MAX_CMDS, cmds);
+			OG::Entry e;
+			for (const CommandView& c : cmds) {
+				const OG::Fam fam = OG::FamilyOf(c.id);
+				LuaNumber x = 0.0f, y = 0.0f, z = 0.0f;
+				if (fam == OG::Fam::None || !Target(view, c, x, y, z)) continue;
+				OG::Leg l;
+				l.id = c.id; l.fam = fam; l.x = x; l.y = y; l.z = z;
+				l.hasTarget = c.nParams == 1;
+				l.target = c.params[0];
+				e.legs.push_back(l);
+			}
+			if (e.legs.empty()) continue;
+			e.unit = u; e.x = us.pos.x; e.y = us.pos.y; e.z = us.pos.z;
+			e.factory = hasDef && def.isFactory;
+			e.air = hasDef && def.canFly;
+			out.push_back(std::move(e));
+		}
+	}
+
+	// hud_orderlines DestinationDecal, in the colour already set (col, 0.9)
+	void DestinationDecal(const OG::Leg& l, const SColor& col) const {
+		const OG::MarkKind kind = OG::MarkKindOf(l.id);
+		const std::vector<OG::Seg> segs = kind == OG::MarkKind::None ? std::vector<OG::Seg>{} : OG::Segs(kind, WAYPOINT_R, segTrig);
+		const float3 p(l.x, l.y, l.z);
+		if (kind == OG::MarkKind::None || (segs.empty() && !OG::Ringed(kind))) { glSurfaceCircleLua(p, WAYPOINT_R, col, 10); return; }   // DESIGN: the Lua's numbers (params, segments, offsets)
+		if (OG::Ringed(kind) || kind == OG::MarkKind::Move || kind == OG::MarkKind::AMove) glSurfaceCircleLua(p, WAYPOINT_R, col, 16);   // DESIGN: the Lua's numbers (params, segments, offsets)
+		if (kind == OG::MarkKind::Patrol) glSurfaceCircleLua(p, WAYPOINT_R * 0.55f, col, 12);   // DESIGN: the Lua's numbers (params, segments, offsets)
+		if (!segs.empty()) {
+			glBegin(GL_LINES);
+			for (const OG::Seg& q : segs) { glVertex3f(l.x + q.x1, l.y + 2, l.z + q.z1); glVertex3f(l.x + q.x2, l.y + 2, l.z + q.z2); }   // DESIGN: the Lua's numbers (params, segments, offsets)
+			glEnd();
+		}
+	}
+
+	void DrawClassic(const DrawContext& ctx) {
+		ReadOptions();
+		int segs = 0;
+		if (!hideAll && classicOption && (ctx.facts.Pointer().shift || forceAll)) {   // GEOM.ShownUnits (UI-150 v2 R1, R2)
+			const DrawView& view = ctx.view;
+			view.TeamUnits(view.Viewer().team, units);
+			if (static_cast<int>(units.size()) > MAX_UNITS) units.resize(MAX_UNITS);
+			Entries(view, units, entries);
+			if (!entries.empty()) {
+				const std::vector<OG::Group> groups = OG::Groups(entries);
+				SaveState();
+				glDisable(GL_DEPTH_TEST);
+				glDisable(GL_POLYGON_OFFSET_FILL);
+				glDisable(GL_POLYGON_OFFSET_LINE);
+				glDisable(GL_POLYGON_OFFSET_POINT);
+				glLineWidth(2.0f);   // DESIGN: the Lua's gl.LineWidth(2)
+				for (const OG::Group& g : groups) {
+					LuaNumber px = 0.0f, py = 0.0f, pz = 0.0f;
+					if (g.n > 1) { px = g.x; pz = g.z; py = view.GroundHeight(px, pz); }
+					else { const OG::Entry& m = entries[g.members[0]]; px = m.x; py = m.y; pz = m.z; }
+					for (const OG::Leg& l : g.legs) {
+						const auto& c = OG::PaletteNew(l.fam);
+						glColor4f(c[0], c[1], c[2], 0.75f);   // DESIGN: the Lua's line alpha
+						glBegin(GL_LINES);
+						glVertex3f(px, py + 4, pz);   // DESIGN: the Lua's numbers (params, segments, offsets)
+						glVertex3f(l.x, l.y + 4, l.z);   // DESIGN: the Lua's numbers (params, segments, offsets)
+						glEnd();
+						const float rgba[4] = {c[0], c[1], c[2], 0.9f};   // DESIGN: the Lua's waypoint alpha
+						glColor4fv(rgba);
+						DestinationDecal(l, SColor(rgba));
+						segs += 1;
+						px = l.x; py = l.y; pz = l.z;
+					}
+				}
+				EndState();
+			}
+		}
+		if (segs != loggedSegs) {   // proof subject (lf_proof draw): classic legs drawn, on change only
+			loggedSegs = segs;
+			LOG("[KT1ORD] lines %d", segs);
+		}
+	}
+
 	// hud_rally Orders + PointOf: the factory's rally orders with their points, from the rally gadget's rules params
 	void Orders(const DrawView& view, int fac, std::vector<OG::RallyOrder>& out) {
 		out.clear();
@@ -136,6 +263,18 @@ private:
 	// the Lua's state for the decals (LuaOpenGL::ResetGLState, then DepthTest(true), DepthMask(false), PolygonOffset(-2, -2),
 	// Culling(false)); restored after
 	void BeginState() {
+		SaveState();
+		glEnable(GL_DEPTH_TEST);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glEnable(GL_POLYGON_OFFSET_LINE);
+		glEnable(GL_POLYGON_OFFSET_POINT);
+		glPolygonOffset(-2.0f, -2.0f);   // DESIGN: the Lua's gl.PolygonOffset(-2, -2)
+		glColor4f(1.0f, 1.0f, 1.0f, look.alpha);
+	}
+
+	// saves what EndState puts back, then sets the Lua's world state (ResetGLState; no depth test, no depth write)
+	void SaveState() {
+		glGetFloatv(GL_LINE_WIDTH, &saved.lineWidth);
 		glGetBooleanv(GL_DEPTH_TEST, &saved.depthTest);
 		glGetBooleanv(GL_DEPTH_WRITEMASK, &saved.depthMask);
 		glGetBooleanv(GL_BLEND, &saved.blend);
@@ -170,15 +309,10 @@ private:
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		glDisable(GL_ALPHA_TEST);
 		glDisable(GL_TEXTURE_2D);
-		glEnable(GL_DEPTH_TEST);
+		glDisable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);
 		glDepthMask(GL_FALSE);
-		glEnable(GL_POLYGON_OFFSET_FILL);
-		glEnable(GL_POLYGON_OFFSET_LINE);
-		glEnable(GL_POLYGON_OFFSET_POINT);
-		glPolygonOffset(-2.0f, -2.0f);   // DESIGN: the Lua's gl.PolygonOffset(-2, -2)
 		glDisable(GL_CULL_FACE);
-		glColor4f(1.0f, 1.0f, 1.0f, look.alpha);
 	}
 
 	static void Set(GLenum cap, GLboolean on) { if (on) glEnable(cap); else glDisable(cap); }
@@ -205,6 +339,7 @@ private:
 		glUseProgram(static_cast<GLuint>(saved.program));
 		glPolygonOffset(saved.offFactor, saved.offUnits);
 		glColor4fv(saved.colour);
+		glLineWidth(saved.lineWidth);
 	}
 
 	void DrawDecal(const DrawView& view, LuaNumber x, LuaNumber z, LuaNumber k) {
@@ -226,6 +361,7 @@ private:
 		GLint depthFunc = GL_LEQUAL, blendSrc = GL_SRC_ALPHA, blendDst = GL_ONE_MINUS_SRC_ALPHA;
 		float offFactor = 0.0f, offUnits = 0.0f;
 		float colour[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+		float lineWidth = 1.0f;
 		GLint program = 0, polygonMode[2] = {GL_FILL, GL_FILL}, blendEq = GL_FUNC_ADD, blendSrcA = GL_ONE, blendDstA = GL_ZERO;
 		GLint shadeModel = GL_SMOOTH;
 		GLboolean colourMask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE}, lighting = GL_FALSE;
@@ -233,6 +369,12 @@ private:
 
 	OG::RallyLook look;
 	const OG::Trig trig{EngCos, EngSin, math::PI};
+	const OG::SegTrig segTrig{EngCos, EngSin, math::PI};
+	bool optionsRead = false, classicOption = false, hideAll = false, forceAll = false;
+	std::vector<int> units;
+	std::vector<CommandView> cmds;
+	std::vector<OG::Entry> entries;
+	int loggedSegs = -1;
 	std::unordered_map<int, std::string> lastKey;   // factory id -> its rally as last drawn (a change raises the flag)
 	std::unordered_map<int, LuaNumber> risen;          // factory id -> drawn sim time of the last rise
 	std::vector<OG::RallyOrder> orders;
