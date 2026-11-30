@@ -207,6 +207,9 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		// as Spring.SetUnitMoveGoal(u, x, y, z, radius)
 		u->moveType->StartMoving(float3(p.x, CGround::GetHeightReal(p.x, p.z), p.z), config.clear_goal_radius_elmos, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
 		LOG("[PLACE] moved unit %d (%s) off the %s site to %.0f, %.0f", p.id, u->unitDef->name.c_str(), DefName(def), p.x, p.z);
+		ListRecord rec;
+		rec.kind = 'm'; rec.unit = p.id; rec.def = def; rec.x = p.x; rec.z = p.z;
+		Note(std::move(rec));
 	}
 	if (Check::MayWrite()) {
 		for (const int id : none) LOG("[PLACE] no free spot for unit %d within %d rings of the %s site", id, config.clear_rings, DefName(def));
@@ -230,6 +233,11 @@ int PlacementRule::ClearProps(int def, const P::Rect& site, int builder) {
 	for (const int id : ids) {
 		if (check) Check::Native(NAME, "cleared_props", id, 0, 0, 1.0f);
 		CFeature* f = featureHandler.GetFeature(id);
+		if (f != nullptr && Check::MayWrite()) {
+			ListRecord rec;
+			rec.kind = 'c'; rec.unit = id; rec.def = def; rec.builder = builder; rec.text = f->def->name;
+			Note(std::move(rec));
+		}
 		if (f != nullptr && Check::MayWrite()) featureHandler.DeleteFeature(f);   // KT1 lint: allow direct-write MayWrite is asked
 	}
 	if (!ids.empty() && Check::MayWrite())
@@ -390,6 +398,9 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 			CUnit* u = unitHandler.GetUnit(c.units[i].id);
 			if (u == nullptr) continue;
 			passing.emplace_back(u->id, ReadBlocking(*u));
+			ListRecord rec;
+			rec.kind = 'p'; rec.unit = u->id; rec.def = def; rec.builder = builder;
+			Note(std::move(rec));
 			if (Check::MayWrite()) u->UnBlock();   // as Spring.SetUnitBlocking(u, false)
 		}
 		if (Check::MayWrite()) LOG("[PLACE] %s site starts while %d own unit(s) pass", DefName(def), static_cast<int>(c.b.moving.size()));

@@ -104,6 +104,14 @@ struct Cleared {
 	std::vector<P::Planned> plan;
 };
 
+// one GG.Placement list record (refusals, moved, cleared, passed), handed to the gadget by Drain (S28 step 6)
+struct ListRecord {
+	char kind = 'r';                                    // r refusals, m moved, c cleared, p passed
+	int team = -1, unit = -1, def = -1, builder = -1, frame = 0;
+	float x = 0, z = 0;
+	std::string text;                                   // the refusal reason, or the cleared feature's def name
+};
+
 class PlacementRule : public Rule {
 public:
 	PlacementRule();
@@ -136,6 +144,8 @@ private:
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);
 	static PlacementRule* Self(lua_State* L);
 	static int LPoints(lua_State* L);
+	static int LDrain(lua_State* L);
+	void Note(ListRecord r);
 
 	// PlacementSteps.cpp
 	P::SiteUnit Record(const CUnit& u) const;
@@ -178,6 +188,7 @@ private:
 	std::optional<PassStart> passStart;                 // the start being allowed
 	std::map<int, int> createdBy;                       // structure -> the builder that started it
 	std::map<int, std::string> waiting;                 // builder -> site key, to log a wait once
+	std::vector<ListRecord> records;                        // not yet drained into GG.Placement
 };
 
 // Spring.GiveOrderToUnit from synced Lua; nothing in check mode

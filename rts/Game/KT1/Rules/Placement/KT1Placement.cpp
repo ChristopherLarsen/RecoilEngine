@@ -195,7 +195,10 @@ int PlacementRule::PassCallIn(const std::string&, const std::string& callin, lua
 	return 0;
 }
 
-void PlacementRule::PushLua(lua_State* L) { LuaPushRawNamedCFunc(L, "Points", LPoints); }
+void PlacementRule::PushLua(lua_State* L) {
+	LuaPushRawNamedCFunc(L, "Points", LPoints);
+	LuaPushRawNamedCFunc(L, "Drain", LDrain);
+}
 
 // ---------------------------------------------------------------------- step 1: the defs
 void PlacementRule::ReadDefs() {
@@ -325,6 +328,11 @@ void PlacementRule::Refuse(int team, int builder, int def, P::Reason reason, flo
 	LuaRulesParams::Params& params = teamHandler.Team(team)->modParams;
 	params["build_refused"].value.emplace<std::string>(text);   // as Spring.SetTeamRulesParam writes them
 	params["build_refused_frame"].value.emplace<float>(static_cast<float>(gs->frameNum));
+	{
+		ListRecord rec;
+		rec.kind = 'r'; rec.team = team; rec.unit = builder; rec.def = def; rec.text = text;
+		Note(std::move(rec));
+	}
 	LOG("[PLACE] refused %s for team %d: %s at %.0f, %.0f", unitDefHandler->GetUnitDefByID(def)->name.c_str(), team, text, x, z);
 	const CUnit* o = reason == P::Reason::OVERLAPS ? unitHandler.GetUnit(lastOccupant) : nullptr;
 	if (o != nullptr) {
@@ -340,6 +348,47 @@ PlacementRule* PlacementRule::Self(lua_State* L) {
 }
 
 // Points({ {x, z, nx, nz}, ... }, cell): what the deposit test reads; taken in check mode too (an input, not a write)
+void PlacementRule::Note(ListRecord r) {
+	if (!Check::MayWrite()) return;
+	r.frame = gs->frameNum;
+	records.push_back(std::move(r));
+}
+
+// Drain(): the records since the last call, { {kind = "refusals"|"moved"|"cleared"|"passed", ...}, ... }, fields as
+// game_placement.lua writes them into GG.Placement's lists
+int PlacementRule::LDrain(lua_State* L) {
+	PlacementRule* r = Self(L);
+	if (r == nullptr) return 0;
+	lua_createtable(L, static_cast<int>(r->records.size()), 0);
+	int i = 0;
+	for (const ListRecord& rec : r->records) {
+		lua_createtable(L, 0, 8);
+		const char* kind = rec.kind == 'r' ? "refusals" : rec.kind == 'm' ? "moved" : rec.kind == 'c' ? "cleared" : "passed";
+		LuaPushNamedString(L, "kind", std::string(kind));
+		LuaPushNamedNumber(L, "frame", rec.frame);
+		LuaPushNamedNumber(L, "def", rec.def);
+		if (rec.kind == 'r') {
+			LuaPushNamedNumber(L, "team", rec.team);
+			LuaPushNamedNumber(L, "unit", rec.unit);
+			LuaPushNamedString(L, "reason", rec.text);
+		} else if (rec.kind == 'm') {
+			LuaPushNamedNumber(L, "unit", rec.unit);
+			LuaPushNamedNumber(L, "x", rec.x);
+			LuaPushNamedNumber(L, "z", rec.z);
+		} else if (rec.kind == 'c') {
+			LuaPushNamedNumber(L, "feature", rec.unit);
+			if (!rec.text.empty()) LuaPushNamedString(L, "name", rec.text);
+			if (rec.builder >= 0) LuaPushNamedNumber(L, "builder", rec.builder);
+		} else {
+			LuaPushNamedNumber(L, "unit", rec.unit);
+			if (rec.builder >= 0) LuaPushNamedNumber(L, "builder", rec.builder);
+		}
+		lua_rawseti(L, -2, ++i);
+	}
+	r->records.clear();
+	return 1;
+}
+
 int PlacementRule::LPoints(lua_State* L) {
 	PlacementRule* r = Self(L);
 	if (r == nullptr) return 0;
