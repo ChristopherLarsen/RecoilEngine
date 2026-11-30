@@ -1,0 +1,212 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitCap Core (LUA-FREE S27 M3; game-build docs/engine/families/MATCH.md): the unit cap of mch_cap.lua (MCH-003 v3
+// as the Lua cites it), the cap share of mch_logic.lua L.CapShare and the score totals of mch_score.lua (SCO-001 v1).
+// Engine-free: the rule hands in what the engine knows through World. Numbers as the Lua's: lua_Number is float, a cap
+// of math.huge is +inf, counts are whole numbers far below float's exact range.
+
+#ifndef KT1_UNIT_CAP_CORE_H
+#define KT1_UNIT_CAP_CORE_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Common/DetMath.h"
+
+namespace KT1::Core::UnitCap {
+
+using N = DetMath::LuaNumber;
+inline N Huge() { return std::numeric_limits<N>::infinity(); }
+
+// What only the engine knows, asked when the Lua asks it.
+struct World {
+	std::function<std::vector<int32_t>(int32_t team)> allyTeams;   // Spring.GetTeamList(allyTeam of team), in its order
+	std::function<int32_t(int32_t team)> recount;                  // the team's counted, living units (R1, exact)
+};
+
+// A producer refused at the cap (R3): the order it was asked to start, put back when the count falls.
+struct Wait {
+	int32_t def = 0;
+	bool hasPos = false;
+	N x = 0, y = 0, z = 0;
+	int32_t facing = 0;
+	int32_t n = 0;
+	bool restored = false;
+	int32_t since = -1;
+	int32_t restoredAt = -1;
+};
+
+class Cap {
+public:
+	int32_t gaia = -1;
+	bool enforced = false;
+	bool strict = true;          // script spawns refused over the cap (mch_spawn_free=1 clears it)
+	bool commonMode = false;     // army_control = common: one cap for the allyteam, kept at its first team
+	bool bypass = false;         // the game's own handovers
+	std::set<int32_t> exempt;    // defIDs with customParams.cap_exempt = "1"
+	std::map<int32_t, N> cap;    // [team] (the leader's in common mode)
+	std::map<int32_t, int32_t> counted;   // [unitID] = team counted for
+	std::map<int32_t, int32_t> count;     // [team]
+	std::map<int32_t, Wait> waiting;      // [producer unitID]
+
+	bool IsCounted(int32_t def) const { return exempt.count(def) == 0; }
+
+	std::vector<int32_t> Group(const World& w, int32_t team) const {
+		if (!commonMode) return {team};
+		return w.allyTeams(team);
+	}
+	int32_t Leader(const World& w, int32_t team) const {
+		const std::vector<int32_t> g = Group(w, team);
+		return g.empty() ? -1 : g[0];   // the Lua: nil, then cap[nil] is nil -> huge
+	}
+	int32_t Count(const World& w, int32_t team) const {
+		int32_t n = 0;
+		for (const int32_t t : Group(w, team)) {
+			const auto it = count.find(t);
+			if (it != count.end()) n += it->second;
+		}
+		return n;
+	}
+	N CapOf(const World& w, int32_t team) const {
+		const auto it = cap.find(Leader(w, team));
+		return it == cap.end() ? Huge() : it->second;
+	}
+	bool AtCap(const World& w, int32_t team, int32_t extra = 0) {
+		if (!enforced || team == gaia) return false;
+		const N c = CapOf(w, team);
+		if (std::isinf(c) && c > 0) return false;
+		if (N(Count(w, team) + extra) < c) return false;
+		for (const int32_t t : Group(w, team)) count[t] = w.recount(t);   // near the cap: count exactly
+		return N(Count(w, team) + extra) >= c;
+	}
+	void SetCap(const World& w, int32_t team, N n) { cap[Leader(w, team)] = n; }
+
+	// Initialize: caps of every non-gaia team, and the units already in the world.
+	void Start(const std::vector<int32_t>& teams, bool hasCap, N c) {
+		enforced = hasCap;
+		for (const int32_t t : teams) if (t != gaia) cap[t] = hasCap ? c : Huge();
+	}
+	void Created(int32_t u, int32_t def, int32_t team) {
+		if (IsCounted(def) && team != gaia) { counted[u] = team; ++count[team]; }
+	}
+	void Destroyed(int32_t u) {
+		Uncount(u);
+		waiting.erase(u);
+	}
+	void Given(int32_t u, int32_t def, int32_t newTeam) {
+		Uncount(u);
+		if (IsCounted(def) && newTeam != gaia) { counted[u] = newTeam; ++count[newTeam]; }
+	}
+
+	// AllowUnitCreation. flagged: the producer's mch_cap_wait param goes to 1 (true) or back to 0 (cleared).
+	struct CreateAnswer { bool allow = true; bool flagWait = false; bool clearWait = false; };
+	CreateAnswer AllowCreation(const World& w, int32_t def, int32_t builder, int32_t team, bool hasPos, N x, N y, N z,
+		int32_t facing, int32_t frame) {
+		CreateAnswer a;
+		if (!enforced || !IsCounted(def) || team == gaia) return a;
+		if (AtCap(w, team)) {
+			if (builder >= 0) {
+				auto it = waiting.find(builder);
+				if (it == waiting.end()) { a.flagWait = true; it = waiting.emplace(builder, Wait{}).first; }
+				Wait& wt = it->second;
+				wt.def = def; wt.hasPos = hasPos; wt.x = x; wt.y = y; wt.z = z; wt.facing = facing;
+				++wt.n; wt.restored = false;
+				if (wt.since < 0) wt.since = frame;
+			}
+			a.allow = false;
+			return a;
+		}
+		if (builder >= 0) {
+			const auto it = waiting.find(builder);
+			if (it != waiting.end() && it->second.restored) { waiting.erase(it); a.clearWait = true; }
+		}
+		return a;
+	}
+	bool AllowTransfer(const World& w, int32_t def, int32_t newTeam) {
+		if (bypass || !enforced || !IsCounted(def) || newTeam == gaia) return true;
+		return !AtCap(w, newTeam);
+	}
+	// AllowCommand CMD.CAPTURE of one unit: targetDef < 0 when the target is not valid.
+	bool AllowCapture(const World& w, int32_t team, int32_t targetDef) {
+		if (!enforced || targetDef < 0) return true;
+		return !(IsCounted(targetDef) && AtCap(w, team));
+	}
+	// Spring.CreateUnit wrapper: refused (false) over the cap.
+	bool AllowSpawn(const World& w, int32_t def, int32_t team) {
+		if (!(enforced && strict && !bypass && team != gaia)) return true;
+		return !(def >= 0 && IsCounted(def) && AtCap(w, team));
+	}
+
+	// GameFrame: producers, in unit id order (SortedPairs), whose team is below the cap again. valid(p) is
+	// Spring.ValidUnitID, teamOf(p) its team; restore(p, wait) gives the orders, before the producer is marked restored
+	// (as the Lua: an AllowUnitCreation during those orders still sees it waiting). Returns the producers restored.
+	std::vector<int32_t> Restores(const World& w, int32_t frame, const std::function<bool(int32_t)>& valid,
+		const std::function<int32_t(int32_t)>& teamOf, const std::function<void(int32_t, const Wait&)>& restore) {
+		std::vector<int32_t> out;
+		std::vector<int32_t> keys;
+		for (const auto& kv : waiting) keys.push_back(kv.first);
+		for (const int32_t p : keys) {
+			const auto it = waiting.find(p);
+			if (it == waiting.end()) continue;
+			if (!valid(p)) { waiting.erase(it); continue; }
+			if (!it->second.restored && !AtCap(w, teamOf(p))) {
+				const Wait copy = it->second;
+				restore(p, copy);
+				Wait& wt = waiting[p];   // the Lua's w: the same table, written after the orders
+				wt.restored = true;
+				wt.restoredAt = frame;
+				out.push_back(p);
+			}
+		}
+		return out;
+	}
+
+private:
+	void Uncount(int32_t u) {
+		const auto it = counted.find(u);
+		if (it == counted.end()) return;
+		int32_t& c = count[it->second];
+		c = std::max(0, c - 1);
+		counted.erase(it);
+	}
+};
+
+// mch_logic L.CapShare (MCH-003 R6): remaining = { id, allied } in the Lua's order.
+struct Remaining { int32_t id; bool allied; };
+inline std::map<int32_t, N> CapShare(const std::string& mode, N defeatedCap, const std::vector<Remaining>& remaining) {
+	std::map<int32_t, N> out;
+	if (mode == "none") return out;
+	std::vector<int32_t> gets;
+	for (const Remaining& r : remaining) if (mode == "all" || r.allied) gets.push_back(r.id);
+	if (gets.empty()) return out;
+	const N each = std::floor(defeatedCap / N(gets.size()));
+	for (const int32_t id : gets) out[id] = each;
+	return out;
+}
+
+// mch_score Tally (SCO-001): the additions to the team rules params, in the Lua's order. A zero is not written.
+struct ScoreAdd { int32_t team; const char* key; N value; };
+inline std::vector<ScoreAdd> Tally(N metalCost, N energyCost, bool commandUnit, int32_t team, bool hasAttacker,
+	int32_t attackerTeam, bool enemy, N progress) {
+	std::vector<ScoreAdd> out;
+	const N m = metalCost * progress, e = energyCost * progress;
+	auto Add = [&](int32_t t, const char* k, N v) { if (v != 0) out.push_back({t, k, v}); };
+	Add(team, "mch_score_ml", m);
+	Add(team, "mch_score_el", e);
+	if (hasAttacker && attackerTeam != team && enemy) {
+		Add(attackerTeam, "mch_score_md", m);
+		Add(attackerTeam, "mch_score_ed", e);
+		if (commandUnit) Add(attackerTeam, "mch_score_kills", 1);
+	}
+	return out;
+}
+
+} // namespace KT1::Core::UnitCap
+
+#endif
