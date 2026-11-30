@@ -82,7 +82,7 @@ KT1_CASE("ANM-FUNC-04", "function parts in the saved part read back the same; ve
 	Saved none;
 	KT1::Core::Registry::Writer w1;
 	Save(none, w1);
-	const std::string v4 = w1.Bytes().substr(0, w1.Bytes().size() - 4);   // without the function count
+	const std::string v4 = w1.Bytes().substr(0, w1.Bytes().size() - 8);   // without the function and work counts
 	KT1::Core::Registry::Reader r4(v4);
 	Saved c4;
 	KT1_CHECK(Load(c4, r4, 100, 4) && r4.AtEnd() && c4.funcIds.empty());

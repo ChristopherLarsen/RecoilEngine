@@ -33,6 +33,8 @@
 //             with system Economy on only when it has activation or lights (Operating reads the upkeep)
 //             Spring.KT1.UnitAnim.AddMisc(unitID, pieces, spec) -> true | MiscTick(unitID, workTarget, t, busy) | MiscState(unitID): the
 //             upgrade, sensor, spinners and dock cranes of pm/work.lua (S36; Core/UnitAnim/Misc.h); with Economy on when it has a sensor
+//             Spring.KT1.UnitAnim.AddWork(unitID, pieces, spec) -> true | WorkTick(unitID, dt, heading, t) -> state, target | WorkState(unitID):
+//             the work block of pm/work.lua (S36; Core/UnitAnim/Work.h): work state, arm, pad product and work cycle
 //             Spring.KT1.UnitAnim.DeathPlay(unitID, pieces, thrown, spec): the animation part of pm/death.lua Killed (S36;
 //             Core/UnitAnim/Death.h), called from Killed where the Lua made the piece calls; no state
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
@@ -67,6 +69,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitAnim/Work.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/UnitAnim/UnitAnimConfig.h"
 #include "Lua/LuaHandle.h"
@@ -79,6 +82,11 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -133,6 +141,10 @@ struct StageUnit : StageSaved {
 };
 using Core::UnitAnim::FuncCall; using Core::UnitAnim::FuncSaved;
 struct FuncUnit : FuncSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::WorkSaved;
+struct WorkUnit : WorkSaved {
 	CUnit* owner = nullptr;
 };
 // a unit's upgrade, sensor, spinners and cranes (Core/UnitAnim/Misc.h); the spec is re-sent by the Lua after a load (not saved)
@@ -263,6 +275,9 @@ public:
 		LuaPushRawNamedCFunc(L, "AddMisc", LAddMisc);
 		LuaPushRawNamedCFunc(L, "MiscTick", LMiscTick);
 		LuaPushRawNamedCFunc(L, "MiscState", LMiscState);
+		LuaPushRawNamedCFunc(L, "AddWork", LAddWork);
+		LuaPushRawNamedCFunc(L, "WorkTick", LWorkTick);
+		LuaPushRawNamedCFunc(L, "WorkState", LWorkState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -304,6 +319,11 @@ public:
 			s.stageIds.push_back(id);
 			s.stages.push_back(M);
 		}
+		for (const auto& [id, M] : works) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.workIds.push_back(id);
+			s.works.push_back(M);
+		}
 		for (const auto& [id, M] : funcs) {
 			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
 			s.funcIds.push_back(id);
@@ -314,8 +334,8 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear();
-		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear(); works.clear();
+		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts; 5, before the work block
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
@@ -328,6 +348,8 @@ public:
 			if (unitHandler.GetUnit(s.stageIds[i]) == nullptr) return false;
 		for (size_t i = 0; i < s.funcIds.size(); ++i)
 			if (unitHandler.GetUnit(s.funcIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.workIds.size(); ++i)
+			if (unitHandler.GetUnit(s.workIds[i]) == nullptr) return false;
 		std::vector<CUnit*> owners(s.ids.size(), nullptr);
 		for (size_t i = 0; i < s.ids.size(); ++i)
 			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
@@ -364,6 +386,11 @@ public:
 			FuncUnit& M = funcs[s.funcIds[i]];
 			static_cast<FuncSaved&>(M) = s.funcs[i];
 			M.owner = unitHandler.GetUnit(s.funcIds[i]);
+		}
+		for (size_t i = 0; i < s.workIds.size(); ++i) {
+			WorkUnit& M = works[s.workIds[i]];
+			static_cast<WorkSaved&>(M) = s.works[i];
+			M.owner = unitHandler.GetUnit(s.workIds[i]);
 		}
 		return true;
 	}
@@ -830,7 +857,7 @@ private:
 		const int id = luaL_checkint(L, 1);
 		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "work") (or "stages"): only its work.lua parts (work.lua's Killed, after it read the probes)
 			const char* k = lua_tostring(L, 2);
-			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); }
+			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); }
 			return 0;
 		}
 		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
@@ -1033,6 +1060,14 @@ private:
 		lua_pushnumber(L, it->second.s.hidden); lua_setfield(L, -2, "hidden");
 		return 1;
 	}
+	// Spring.GetUnitCurrentCommand(unitID): the first command, of a factory's queue for new units
+	static const Command* FirstCommand(const CUnit* u) {
+		const CCommandAI* cai = u->commandAI;
+		if (cai == nullptr) return nullptr;
+		const CFactoryCAI* fcai = dynamic_cast<const CFactoryCAI*>(cai);
+		const CCommandQueue& q = (fcai == nullptr) ? cai->commandQue : fcai->newUnitCommands;
+		return q.empty() ? nullptr : &q.front();
+	}
 	// work.lua Operating: built, switched on, and its upkeep not off (GG.Eco.UpkeepOn: nil without upkeep counts as on)
 	static bool Operating(const CUnit* u) { return RadarActive(u); }
 	static bool ParamIs1(const CUnit* u, const char* name) {   // (Spring.GetUnitRulesParam(unitID, name) or 0) == 1
@@ -1094,8 +1129,8 @@ private:
 		if (d.open == Core::UnitAnim::FN_OPEN_FUNCTION && !in.workActive) in.fnParam = ParamIs1(u, "anm_function");
 		if (d.depl) in.deployed = ParamIs1(u, "anm_deployed");
 		if (d.carrier) {
-			const CCommandAI* cai = u->commandAI;
-			const int cmd = (cai != nullptr && !cai->commandQue.empty()) ? cai->commandQue.front().GetID() : 0;
+			const Command* fc = FirstCommand(u);
+			const int cmd = fc != nullptr ? fc->GetID() : 0;
 			in.cargoOp = cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT || ParamIs1(u, "anm_cargo_op");
 		}
 		if (d.cpose) in.carried = u->GetTransporter() != nullptr;
@@ -1294,6 +1329,150 @@ private:
 		lua_pushstring(L, it->second.sensorOn ? "on" : "off"); lua_setfield(L, -2, "sensor");
 		return 1;
 	}
+	// pm/work.lua, from the first Work.Tick: pieces { arm_yaw, arm, act1 } and spec { work = D.a_work, armfix, prel, pspin, wcyc, h }
+	static int LAddWork(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		luaL_checktype(L, 3, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		const int nPieces = (int)u->script->pieces.size();
+		WorkUnit M;
+		M.armYaw = (int)Num(L, 2, "arm_yaw", 0) - 1; M.arm = (int)Num(L, 2, "arm", 0) - 1; M.act = (int)Num(L, 2, "act1", 0) - 1;   // from 1
+		if (M.armYaw >= nPieces || M.arm >= nPieces || M.act >= nPieces) return 0;
+		lua_getfield(L, 3, "work");
+		const char* k = lua_isstring(L, -1) ? lua_tostring(L, -1) : "none";
+		M.kind = std::strcmp(k, "none") == 0 ? Core::UnitAnim::WKD_NONE : std::strcmp(k, "dock_service") == 0 ? Core::UnitAnim::WKD_DOCK
+			: std::strcmp(k, "pad_build") == 0 ? Core::UnitAnim::WKD_PAD : Core::UnitAnim::WKD_OTHER;
+		lua_pop(L, 1);
+		M.armfix = Flag(L, 3, "armfix"); M.prel = Flag(L, 3, "prel"); M.pspin = Flag(L, 3, "pspin"); M.wcyc = Flag(L, 3, "wcyc");
+		M.h = Num(L, 3, "h", 0);
+		M.owner = u;
+		r->works[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// work.lua WorkState: the unit's build target (Spring.GetUnitIsBuilding), else its reclaim, capture or repair order
+	static void WorkHeld(const CUnit* u, const CUnit*& tgt, bool& holding, bool& keyNil, int32_t& key, bool& hasVal, float& val) {
+		tgt = nullptr; holding = false; keyNil = false; key = 0; hasVal = false; val = 0;
+		if (const CBuilder* b = dynamic_cast<const CBuilder*>(u); b != nullptr && b->curBuild != nullptr) tgt = b->curBuild;
+		else if (const CFactory* f = dynamic_cast<const CFactory*>(u); f != nullptr && f->curBuild != nullptr) tgt = f->curBuild;
+		if (tgt != nullptr) {
+			holding = true; key = tgt->id; hasVal = true;
+			val = tgt->buildProgress + tgt->health / std::max(tgt->maxHealth, 1.0f);
+			return;
+		}
+		const Command* c = FirstCommand(u);
+		if (c == nullptr) return;
+		const int cmd = c->GetID();
+		const bool hasP1 = c->GetNumParams() > 0;
+		const float p1 = hasP1 ? c->GetParam(0) : 0.0f;
+		if (cmd == CMD_RECLAIM && hasP1) {
+			holding = true; key = (int32_t)p1;
+			if (p1 >= unitHandler.MaxUnits()) {
+				const CFeature* fe = featureHandler.GetFeature((int)(p1 - unitHandler.MaxUnits()));
+				if (fe != nullptr) { hasVal = true; val = -fe->resources.metal; }
+			} else if (const CUnit* o = unitHandler.GetUnit((int)p1); o != nullptr) {
+				hasVal = true; val = -o->health;
+			}
+		} else if (cmd == CMD_CAPTURE || cmd == CMD_REPAIR) {
+			holding = true; keyNil = !hasP1; key = (int32_t)p1;
+		}
+	}
+	static float BuildPower(const CUnit* u) {   // (Spring.GetUnitCurrentBuildPower(unitID)) or 1
+		if (const CBuilder* b = dynamic_cast<const CBuilder*>(u)) return b->GetNanoPieceCache().GetBuildPower();
+		if (const CFactory* f = dynamic_cast<const CFactory*>(u)) return f->GetNanoPieceCache().GetBuildPower();
+		return 1;
+	}
+	// work.lua Tick's work block (ANM-003; the dock cranes are MiscTick's): dt (X.dt), heading (X.hd), t (X.t). Returns the work
+	// state ("idle", "active", "paused") and the target id (nil: none); nothing when the unit has no record (the Lua adds it again)
+	static int LWorkTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->works.find(id);
+		if (it == r->works.end()) return 0;
+		WorkUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->works.erase(it); return 0; }
+		const float dt = luaL_checkfloat(L, 2), hd = luaL_optfloat(L, 3, 0.0f), now = luaL_checkfloat(L, 4);
+		Core::UnitAnim::WorkTrack& w = M.w;
+		const CUnit* tgt; bool holding, keyNil, hasVal; int32_t key; float val;
+		WorkHeld(u, tgt, holding, keyNil, key, hasVal, val);
+		const float bp = (holding && !hasVal) ? BuildPower(u) : 1.0f;
+		int state = Core::UnitAnim::Work::Step(w, holding, keyNil, key, hasVal, val, bp, now);
+		if (M.kind == Core::UnitAnim::WKD_NONE) state = Core::UnitAnim::WK_IDLE;
+		w.state = state;
+		w.hasTarget = tgt != nullptr; w.target = tgt != nullptr ? tgt->id : 0;
+		CUnitScript* S = u->script;
+		const int f = gs->frameNum;
+		if (M.kind == Core::UnitAnim::WKD_DOCK) {
+			// the cranes: MiscTick
+		} else if (M.armfix) {
+			if (M.armYaw >= 0) {
+				const float weave = (state == Core::UnitAnim::WK_ACTIVE) ? Rad(Core::UnitAnim::Work::WEAVE_DEG) * math::sin(float(f) * Core::UnitAnim::Work::WEAVE_RATE) : 0.0f;
+				S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_FIX_SPEED, Rad(Core::UnitAnim::Work::FIX_NEUTRAL_DEG) + weave);
+			}
+		} else if (M.armYaw >= 0 && tgt != nullptr && state != Core::UnitAnim::WK_IDLE) {
+			const float ox = u->pos.x, oy = u->pos.y, oz = u->pos.z;
+			const float mx = tgt->midPos.x, my = tgt->midPos.y, mz = tgt->midPos.z;
+			const float rel = Wrap(math::atan2(mx - ox, mz - oz) - hd);
+			const float hor = math::sqrt(math::pow(mx - ox, 2.0f) + math::pow(mz - oz, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
+			const float top = oy + M.h * Core::UnitAnim::Work::ARM_TOP;
+			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_SPEED, rel);
+			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_SPEED, -math::atan((my - top) / std::max(hor, 1.0f)));
+		} else if (M.armYaw >= 0 && w.armWas && tgt == nullptr) {
+			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_REST_SPEED, 0);
+			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_REST_SPEED, 0);
+		}
+		w.armWas = tgt != nullptr;
+		if (M.kind == Core::UnitAnim::WKD_PAD) {
+			if (tgt != nullptr) {
+				w.visible = tgt->buildProgress;
+				w.hasProduct = true; w.product = tgt->id;
+				w.hasRel = false;
+				if (M.pspin) {
+					w.prodYaw = LuaMod(w.prodYaw + Rad(Core::UnitAnim::Work::PSPIN_DEG_S) * dt, TAU);
+					float3 angles;
+					angles[CMatrix44f::ANGLE_P] = 0; angles[CMatrix44f::ANGLE_Y] = -w.prodYaw; angles[CMatrix44f::ANGLE_R] = 0;
+					unitHandler.GetUnit(tgt->id)->SetDirVectorsEuler(angles);   // Spring.SetUnitRotation(tgt, 0, -yaw, 0)
+					w.yawDeg = Deg(w.prodYaw);
+				}
+			} else if (w.hasProduct) {
+				const CUnit* p = unitHandler.GetUnit(w.product);
+				if (p != nullptr && !p->beingBuilt && M.prel) { w.hasRel = true; w.relT0 = (float)f; w.visible = 1; }
+				w.hasProduct = false;
+			}
+			// the release starts at the frame the finished product is held on the pad (LuaRules/Gadgets/anm_hold.lua)
+			const auto rp = u->modParams.find("anm_release");
+			const float* rpv = (rp != u->modParams.end()) ? std::get_if<float>(&rp->second.value) : nullptr;
+			if (M.prel && rpv != nullptr && (!w.hasLastRel || *rpv != w.lastRel)) { w.hasLastRel = true; w.lastRel = *rpv; w.hasRel = true; w.relT0 = *rpv; }
+			if (M.arm >= 0 && M.prel && w.hasRel) S->Turn(M.arm, 0, Core::UnitAnim::Work::RELEASE_ARM_SPEED, Core::UnitAnim::Work::RELEASE_ARM);
+		}
+		if (M.wcyc && M.act >= 0) {
+			if (state == Core::UnitAnim::WK_ACTIVE) S->Spin(M.act, 1, Core::UnitAnim::Work::WCYC_SPEED, Core::UnitAnim::Work::WCYC_ACCEL);
+			else S->StopSpin(M.act, 1, Core::UnitAnim::Work::WCYC_STOP);
+		}
+		static const char* const STATES[Core::UnitAnim::N_WORK_STATE] = {"idle", "active", "paused"};
+		lua_pushstring(L, STATES[state]);
+		if (tgt != nullptr) lua_pushnumber(L, tgt->id); else lua_pushnil(L);
+		return 2;
+	}
+	// work.lua's work probes: visible (product.visible_fraction), yaw (product.yaw), rel_t0 (nil: none; work.release reads it)
+	static int LWorkState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->works.find(luaL_checkint(L, 1));
+		if (it == r->works.end()) return 0;
+		const Core::UnitAnim::WorkTrack& w = it->second.w;
+		lua_newtable(L);
+		lua_pushnumber(L, w.visible); lua_setfield(L, -2, "visible");
+		lua_pushnumber(L, w.yawDeg); lua_setfield(L, -2, "yaw");
+		if (w.hasRel) { lua_pushnumber(L, w.relT0); lua_setfield(L, -2, "rel_t0"); }
+		return 1;
+	}
 	// pm/link.lua's probes: mask, n, e, s, w
 	static int LLinkState(lua_State* L) {
 		const UnitAnim* r = Self();
@@ -1457,6 +1636,7 @@ private:
 	std::vector<FuncCall> funcCalls;   // one tick's piece calls (reused)
 	std::map<int, MiscUnit> miscs;   // the upgrade, sensor, spinners and cranes by unit id (ascending; not saved: see MiscUnit)
 	std::vector<Core::UnitAnim::MiscCall> miscCalls;   // one tick's piece calls (reused)
+	std::map<int, WorkUnit> works;   // the work blocks by unit id (ascending)
 };
 
 } // namespace

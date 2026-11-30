@@ -237,6 +237,43 @@ bool Get(Reader& r, FuncSaved& m) {
 	return r.Ok() && d.open >= FN_OPEN_NONE && d.open <= FN_OPEN_FUNCTION;
 }
 
+constexpr size_t MIN_WORK_BYTES = 4 + 4 * 4 + 4 + 4 + 8 + 4 * 4 + 4 * 7;   // DESIGN: an I32 id, pieces and kind, flags and h, the track
+
+void Put(Writer& w, const WorkSaved& m) {
+	w.I32(m.armYaw); w.I32(m.arm); w.I32(m.act); w.I32(m.kind);
+	w.Bool(m.armfix); w.Bool(m.prel); w.Bool(m.pspin); w.Bool(m.wcyc); w.F32(m.h);
+	const WorkTrack& t = m.w;
+	w.Bool(t.hasKey); w.I32(t.key); w.Bool(t.hasVal); w.F32(t.val); w.Bool(t.hasChange); w.F32(t.lastChange); w.Bool(t.armWas);
+	w.Bool(t.hasProduct); w.I32(t.product); w.Bool(t.hasRel); w.F32(t.relT0); w.Bool(t.hasLastRel); w.F32(t.lastRel); w.F32(t.prodYaw);
+	w.I32(t.state); w.Bool(t.hasTarget); w.I32(t.target); w.F32(t.visible); w.F32(t.yawDeg);
+}
+bool Get(Reader& r, WorkSaved& m) {
+	m.armYaw = r.I32(); m.arm = r.I32(); m.act = r.I32(); m.kind = r.I32();
+	m.armfix = r.Bool(); m.prel = r.Bool(); m.pspin = r.Bool(); m.wcyc = r.Bool(); m.h = r.F32();
+	WorkTrack& t = m.w;
+	t.hasKey = r.Bool(); t.key = r.I32(); t.hasVal = r.Bool(); t.val = r.F32(); t.hasChange = r.Bool(); t.lastChange = r.F32(); t.armWas = r.Bool();
+	t.hasProduct = r.Bool(); t.product = r.I32(); t.hasRel = r.Bool(); t.relT0 = r.F32(); t.hasLastRel = r.Bool(); t.lastRel = r.F32(); t.prodYaw = r.F32();
+	t.state = r.I32(); t.hasTarget = r.Bool(); t.target = r.I32(); t.visible = r.F32(); t.yawDeg = r.F32();
+	return r.Ok() && m.armYaw >= -1 && m.arm >= -1 && m.act >= -1 && m.kind >= WKD_NONE && m.kind <= WKD_OTHER
+		&& t.state >= 0 && t.state < N_WORK_STATE;
+}
+
+// a saved list of looks: the count, then each id (ascending, each once, below idLimit) and its record
+template <typename T>
+bool GetLooks(Reader& r, size_t minBytes, int32_t idLimit, std::vector<int32_t>& ids, std::vector<T>& items) {
+	size_t n = 0;
+	if (!GetCount(r, n, MOST, minBytes)) return false;
+	ids.assign(n, 0);
+	items.assign(n, T());
+	for (size_t i = 0; i < n; ++i) {
+		const int32_t id = r.I32();
+		if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= ids[i - 1])) return false;   // ascending, each once
+		ids[i] = id;
+		if (!Get(r, items[i])) return false;
+	}
+	return true;
+}
+
 } // namespace
 
 void Save(const Saved& s, Writer& w) {
@@ -281,6 +318,12 @@ void Save(const Saved& s, Writer& w) {
 		w.I32(s.funcIds[i]);
 		Put(w, s.funcs[i]);
 	}
+	assert(s.works.size() == s.workIds.size());
+	PutCount(w, s.workIds.size());
+	for (size_t i = 0; i < s.workIds.size(); ++i) {
+		w.I32(s.workIds[i]);
+		Put(w, s.works[i]);
+	}
 }
 
 bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
@@ -303,57 +346,20 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 		if (!Get(r, got.units[i])) return false;
 	}
 	if (version >= 2) {   // DESIGN: the save version that added the ram looks
-		if (!GetCount(r, n, MOST, MIN_RAM_BYTES)) return false;
-		got.ramIds.assign(n, 0);
-		got.rams.assign(n, RamSaved());
-		for (size_t i = 0; i < n; ++i) {
-			const int32_t id = r.I32();
-			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.ramIds[i - 1])) return false;   // ascending, each once
-			got.ramIds[i] = id;
-			if (!Get(r, got.rams[i])) return false;
-		}
-		if (!GetCount(r, n, MOST, MIN_RADAR_BYTES)) return false;
-		got.radarIds.assign(n, 0);
-		got.radars.assign(n, RadarSaved());
-		for (size_t i = 0; i < n; ++i) {
-			const int32_t id = r.I32();
-			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.radarIds[i - 1])) return false;   // ascending, each once
-			got.radarIds[i] = id;
-			if (!Get(r, got.radars[i])) return false;
-		}
+		if (!GetLooks(r, MIN_RAM_BYTES, idLimit, got.ramIds, got.rams)) return false;
+		if (!GetLooks(r, MIN_RADAR_BYTES, idLimit, got.radarIds, got.radars)) return false;
 	}
 	if (version >= 3) {   // DESIGN: the save version that added the link looks
-		if (!GetCount(r, n, MOST, MIN_LINK_BYTES)) return false;
-		got.linkIds.assign(n, 0);
-		got.links.assign(n, LinkSaved());
-		for (size_t i = 0; i < n; ++i) {
-			const int32_t id = r.I32();
-			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.linkIds[i - 1])) return false;   // ascending, each once
-			got.linkIds[i] = id;
-			if (!Get(r, got.links[i])) return false;
-		}
+		if (!GetLooks(r, MIN_LINK_BYTES, idLimit, got.linkIds, got.links)) return false;
 	}
 	if (version >= 4) {   // DESIGN: the save version that added the build stages
-		if (!GetCount(r, n, MOST, MIN_STAGE_BYTES)) return false;
-		got.stageIds.assign(n, 0);
-		got.stages.assign(n, StageSaved());
-		for (size_t i = 0; i < n; ++i) {
-			const int32_t id = r.I32();
-			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.stageIds[i - 1])) return false;   // ascending, each once
-			got.stageIds[i] = id;
-			if (!Get(r, got.stages[i])) return false;
-		}
+		if (!GetLooks(r, MIN_STAGE_BYTES, idLimit, got.stageIds, got.stages)) return false;
 	}
 	if (version >= 5) {   // DESIGN: the save version that added the function parts
-		if (!GetCount(r, n, MOST, MIN_FUNC_BYTES)) return false;
-		got.funcIds.assign(n, 0);
-		got.funcs.assign(n, FuncSaved());
-		for (size_t i = 0; i < n; ++i) {
-			const int32_t id = r.I32();
-			if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.funcIds[i - 1])) return false;   // ascending, each once
-			got.funcIds[i] = id;
-			if (!Get(r, got.funcs[i])) return false;
-		}
+		if (!GetLooks(r, MIN_FUNC_BYTES, idLimit, got.funcIds, got.funcs)) return false;
+	}
+	if (version >= 6) {   // DESIGN: the save version that added the work block
+		if (!GetLooks(r, MIN_WORK_BYTES, idLimit, got.workIds, got.works)) return false;
 	}
 	if (!r.Ok()) return false;
 	s = std::move(got);

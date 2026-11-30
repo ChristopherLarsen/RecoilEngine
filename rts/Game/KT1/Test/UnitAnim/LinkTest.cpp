@@ -93,7 +93,7 @@ KT1_CASE("ANM-LINK-04", "a link look in the saved part reads back the same; vers
 	Saved none;   // version 2: the bytes end after the radar looks
 	KT1::Core::Registry::Writer w1;
 	Save(none, w1);
-	const std::string v2 = w1.Bytes().substr(0, w1.Bytes().size() - 12);   // without the link, stage and function counts
+	const std::string v2 = w1.Bytes().substr(0, w1.Bytes().size() - 16);   // without the link, stage, function and work counts
 	KT1::Core::Registry::Reader r2(v2);
 	Saved c2;
 	KT1_CHECK(Load(c2, r2, 100, 2) && r2.AtEnd() && c2.linkIds.empty());
