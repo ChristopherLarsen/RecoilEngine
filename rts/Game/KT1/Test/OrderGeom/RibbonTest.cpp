@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
+#include "Game/KT1/Core/OrderGeom/RibbonPreview.h"
 
 using namespace KT1::Core::OrderGeom;
 
@@ -40,6 +41,14 @@ class Fake final : public RibbonReader {
 public:
 	std::map<int, REntry> units;
 	std::map<int, bool> sel;
+	std::map<int, RFerryFacts> beacons;
+	void FerryMarkers(std::vector<int>& out) const override { out.clear(); for (const auto& b : beacons) out.push_back(b.first); }
+	bool Ferry(int m, RFerryFacts& out) const override {
+		const auto it = beacons.find(m);
+		if (it == beacons.end()) return false;
+		out = it->second;
+		return true;
+	}
 	LuaNumber Height(LuaNumber, LuaNumber) const override { return 0; }
 	bool UnitPos(int u, LuaNumber& x, LuaNumber& z) const override {
 		const auto it = units.find(u);
@@ -152,6 +161,61 @@ KT1_CASE("RIBBON-EMIT", "one tank, move then fight, flat ground: node, a piece p
 	KT1_CHECK(b.inst[0][19] == -1.0f);                                          // key: slot 0 + 1, not selected
 	KT1_CHECK(b.unitOf[3] == 1 && b.slots.high == 8);
 	KT1_CHECK_EQ(b.uploads.size(), static_cast<size_t>(1));                     // the slot (nothing to clear yet)
+}
+
+KT1_CASE("RIBBON-PREVIEW", "Smooth: a corner kept, two Chaikin rounds with the ends held; PreviewPoints straight when the route ends far; arrowhead and chevrons") {
+	const PreviewLook pl;
+	const RibbonLook look;
+	const std::vector<P3> s = Smooth({P3{0, 0, 0}, P3{100, 0, 0}, P3{100, 0, 100}}, pl);
+	KT1_CHECK_EQ(s.size(), static_cast<size_t>(6));
+	KT1_CHECK(s[0].x == 0 && s[1].x == 56.25f && s[1].z == 0 && s[2].x == 81.25f && s[2].z == 6.25f && s[4].x == 100 && s[4].z == 43.75f && s[5].z == 100);
+	const std::vector<P3> far{P3{0, 0, 0}, P3{50, 0, 0}, P3{900, 0, 0}};
+	KT1_CHECK_EQ(PreviewPoints(0, 0, 100, 0, &far, pl, PW).size(), static_cast<size_t>(2));    // the route ends 800 elmos off
+	const std::vector<P3> near{P3{0, 0, 0}, P3{50, 0, 40}, P3{100, 0, 0}};
+	const std::vector<P3> routed = PreviewPoints(0, 0, 100, 0, &near, pl, PW);
+	KT1_CHECK(routed.size() == 6 && routed[2].x == 43.75f && routed[2].z == 30);              // the node kept (40 > SMOOTH_TOL), then two rounds of cuts
+	auto flat = [](LuaNumber, LuaNumber) { return LuaNumber(0); };
+	const std::vector<Instance> mv = MovePreview(0, 0, 100, 0, true, nullptr, RibbonColour(Fam::Hostile, false), false, 4, flat, look, pl, PW);
+	KT1_CHECK_EQ(mv.size(), static_cast<size_t>(2));
+	KT1_CHECK(mv[0][13] == 0 && Near(mv[0][4], 74) && mv[0][12] == 4);                         // the strip stops ARROW_LEN short
+	KT1_CHECK(mv[1][13] == 2 && Near(mv[1][0], 74) && mv[1][4] == 100 && mv[1][7] == 26 && mv[1][12] == 12);   // the head: base, tip, three times as wide
+	const std::vector<Instance> fm = FormationPreview({{0, 0, 10}}, 0, 0, 0, 100, 3, flat, look, pl, PW);
+	KT1_CHECK_EQ(fm.size(), static_cast<size_t>(4));                                           // two chevron arms, the facing line and its head
+	KT1_CHECK(Near(fm[0][0], -6) && Near(fm[0][2], -4.2f) && Near(fm[0][6], 6) && fm[0][4] == 0); // back-left arm to the tip, pointing +z
+	KT1_CHECK(fm[3][13] == 2 && Near(fm[3][12], 6.6f) && fm[3][8] == 0.95f);
+}
+
+KT1_CASE("RIBBON-FERRY", "ORD-007 R5: a shown transport's route from its beacon, ferry style with a ring at each end; re-keyed on selection; moved on a scan; dropped with its beacon") {
+	Fake w;
+	RFerryFacts f;
+	f.hasEnds = true; f.ex = 500; f.ez = 0; f.hasT = true; f.t = 5; f.hasPos = true; f.sx = 100; f.sz = 0;
+	w.beacons[9] = f;
+	REntry carrier = E(5, 0, 0, 0, 0);
+	w.units[5] = carrier;                                                        // a shown transport with a queue
+	RibbonBook b(PW);
+	b.Frame({5}, false, w);
+	KT1_CHECK_EQ(b.ferryCount, 1);
+	const int at = b.ferries[9].first;
+	KT1_CHECK(at >= 0 && b.ferries[9].nInst == 3);                               // one piece on flat ground, two rings
+	const Instance& piece = b.inst[at];
+	KT1_CHECK(piece[0] == 100 && piece[4] == 500 && piece[13] == 0 && piece[18] == 1 && Near(piece[12], 4) && Near(piece[11], 0.67f));
+	KT1_CHECK(Near(piece[8], 0.6f) && Near(piece[9], 0.1f) && piece[15] == 0);  // the new hues' ferry colour, not following a unit
+	const Instance& ring = b.inst[at + 2];
+	KT1_CHECK(ring[0] == 500 && ring[13] == 1 && ring[17] == 123 && ring[12] == 16 && ring[11] == 1);
+	KT1_CHECK(piece[19] == -static_cast<float>(at + 1) && b.unitOf[at] == -1);  // normal key, no unit data
+	w.sel[5] = true;
+	b.SelectionChanged();
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.inst[at][19] == static_cast<float>(at + 1));                     // the transport selected: the route keyed selected
+	w.beacons[9].ex = 600;
+	b.Event(5, false);                                                           // the transport's queue changed: read again, then a scan
+	b.Frame({5}, false, w);
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.inst[b.ferries[9].first][4] == 600);
+	w.beacons.erase(9);
+	b.Event(9, true);
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.ferryCount == 0 && b.ferries.empty());
 }
 
 KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; a destroyed member re-reads; the sync beat rebuilds shared lines") {

@@ -121,6 +121,11 @@ inline std::array<float, 4> RibbonColour(Fam f, bool oldHues) {
 	return {c[0], c[1], c[2], a};
 }
 
+// orderline_geom PALETTE ferry (DESIGN): new the logistics colour, old its own; 0.67 at normal (audit gap D)
+inline std::array<float, 4> FerryColour(bool oldHues) {
+	return oldHues ? std::array<float, 4>{1.0f, 0.95f, 0.62f, 0.67f} : std::array<float, 4>{0.6f, 0.1f, 1.0f, 0.67f};
+}
+
 // one instance
 using Instance = std::array<float, NF>;
 

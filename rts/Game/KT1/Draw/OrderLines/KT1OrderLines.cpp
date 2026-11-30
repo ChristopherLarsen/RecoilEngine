@@ -44,6 +44,7 @@
 #include "Game/KT1/Draw/OrderLines/OrderLinesGL.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesLua.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
+#include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
 #include "Game/GameSetup.h"
 #include "Rendering/GL/glExtra.h"
@@ -106,6 +107,9 @@ public:
 		LuaPushRawNamedCFunc(L, "DrawQueueFeedback", LDrawQueueFeedback);
 		LuaPushRawNamedCFunc(L, "DrawRibbons", LDrawRibbons);
 		LuaPushRawNamedCFunc(L, "RibbonEvent", LRibbonEvent);
+		LuaPushRawNamedCFunc(L, "SetPreview", LSetPreview);
+		LuaPushRawNamedCFunc(L, "DrawPreview", LDrawPreview);
+		LuaPushRawNamedCFunc(L, "ClearPreview", LClearPreview);
 	}
 
 	void Draw(const DrawContext& ctx) override {
@@ -545,6 +549,13 @@ private:
 		return r == nullptr ? 0 : OrderLinesRibbons::LuaDrawRibbons(L, r->ribbons, r->drawView, r->Active() && DrawPhases::Facts().Valid());
 	}
 	static int LRibbonEvent(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaRibbonEvent(L, r->ribbons); }
+	// the formation preview (hud_formation through hud_orderribbons' SetPreview, DrawPreview, ClearPreview): RibbonPreviewDraw.cpp
+	static int LSetPreview(lua_State* L) {
+		OrderLines* r = Self();
+		return r == nullptr ? 0 : OrderLinesRibbons::LuaSetPreview(L, r->ribbons, r->drawView, r->Active() && DrawPhases::Facts().Valid());
+	}
+	static int LDrawPreview(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaDrawPreview(L, r->ribbons, r->Active()); }
+	static int LClearPreview(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaClearPreview(L, r->ribbons); }
 	OrderLinesRibbons::Ribbons ribbons;
 	const DrawView* drawView = nullptr;
 	OG::QueueFeedback queue;
