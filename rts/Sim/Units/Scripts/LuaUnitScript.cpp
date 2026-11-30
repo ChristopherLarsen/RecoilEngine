@@ -34,7 +34,7 @@ CR_REG_METADATA(CLuaUnitScript, (
 	CR_IGNORED(L),
 	CR_MEMBER(scriptIndex),
 	CR_MEMBER(scriptNames),
-	CR_IGNORED(inKilled),
+	CR_MEMBER(inKilled),   // a death thread running at the save calls SetDeathScriptFinished after the load
 	CR_SERIALIZER(Serialize),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetUnit)
