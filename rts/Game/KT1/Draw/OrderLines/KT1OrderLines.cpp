@@ -12,6 +12,9 @@
 // Draws:      WorldPreUnit: per selected factory with a rally (the rally gadget's rules params rally_n, rally_<i>_cmd, _t,
 //             _x, _y, _z) a ground-draped white ring and flag at its last rally order (Core/OrderGeom/RallyDecal.h), with
 //             the Lua's GL calls and state (depth test, no depth write, polygon offset -2 -2, no culling).
+// Marks:      Spring.KT1.OrderLines.SetMarks draws the acknowledgement marks inside hud_orderlines DrawWorld, where the Lua
+//             drew them (after the lines, ribbons and site previews; flushed before each older DrawAck mark), so the
+//             order and GL state are the Lua's; Core/OrderGeom/AckMark.h. The widget keeps the marks' events and ages.
 // Differs:    (1) the Lua also restarts the rise when an order is given to the factory (its UnitCommand) without changing
 //             the rally; here the rise starts only when the drawn rally changes (no command events on the draw side yet).
 //             (2) a factory's remembered rally is forgotten on the first drawn frame it is no longer alive (the Lua: on
@@ -27,6 +30,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Game/KT1/Core/OrderGeom/AckMark.h"
 #include "Game/KT1/Core/OrderGeom/ClassicLines.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
 #include "Game/GameSetup.h"
@@ -36,9 +40,11 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Rendering/GL/myGL.h"
+#include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
+#include "System/float4.h"
 
 namespace KT1 {
 namespace {
@@ -51,6 +57,7 @@ using OG::LuaNumber;
 
 LuaNumber EngCos(LuaNumber a) { return math::cos(a); }   // the Lua's math.cos
 LuaNumber EngSin(LuaNumber a) { return math::sin(a); }
+LuaNumber EngLog(LuaNumber a) { return math::log(a); }   // the Lua's math.log
 
 class OrderLines : public Rule, public DrawSystem {
 public:
@@ -66,12 +73,19 @@ public:
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }   // check: the Lua draws alone (a draw system compares by capture)
 	// the rise bookkeeping is kept (an A/B capture turns the system off for one side of a held shot; clearing it would
 	// drop a rise the Lua side, which keeps counting while it stands down, still draws); the proof line prints again
-	void Resumed() override { loggedRallies = -1; loggedSegs = -1; }
+	void Resumed() override { loggedRallies = -1; loggedSegs = -1; loggedMarks = -1; }
 
 	// Spring.KT1.OrderLines.SetView{ hidden, held, force, style, hues }: hud_orderlines' state each frame (its Update), so the
 	// engine draws exactly what the widget would: hidden (hud.hidden or its off switch), held (QueueKey), force (forceAll),
 	// style (Style()), hues (the profile's orderhues). Before the first call: the mod options and the Shift key.
-	void PushLua(lua_State* L) override { LuaPushRawNamedCFunc(L, "SetView", LSetView); }
+	// Spring.KT1.OrderLines.SetMarkValues(V): ack_mark.lua's V, once (Initialize). Spring.KT1.OrderLines.SetMarks(list): the
+	// acknowledgement marks of this frame, each { x, y, z, kind, alpha, scale, dx, dz, hasDir, inFog }, from hud_orderlines'
+	// DrawWorld; drawn there and then, so they keep the Lua's place (after the lines, ribbons and site previews).
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "SetView", LSetView);
+		LuaPushRawNamedCFunc(L, "SetMarkValues", LSetMarkValues);
+		LuaPushRawNamedCFunc(L, "SetMarks", LSetMarks);
+	}
 
 	void Draw(const DrawContext& ctx) override {
 		if (ctx.phase == DrawPhase::WorldPreUnit) DrawRallies(ctx);
@@ -199,6 +213,62 @@ private:
 			loggedSegs = segs;
 			LOG("[KT1ORD] lines %d", segs);
 		}
+	}
+
+	// ---- acknowledgement marks (hud_orderlines DrawMark, UI-156 v2) ----
+	struct Mark { LuaNumber x = 0, y = 0, z = 0, alpha = 0, scale = 1, dx = 0, dz = 0; OG::AckKind kind = OG::AckKind::None; bool hasDir = false, inFog = false; };
+
+	// Spring.WorldToScreenCoords (CCamera::CalcViewPortCoordinates) with the frame's camera
+	static void ToScreen(const CameraFacts& c, LuaNumber x, LuaNumber y, LuaNumber z, LuaNumber out[2]) {
+		const float4 p = c.viewProj * float4(x, y, z, 1.0f);
+		const float3 clip = float3(p) / p.w;
+		out[0] = c.viewW * (clip.x + 1.0f) * 0.5f;
+		out[1] = c.viewH * (clip.y + 1.0f) * 0.5f;
+	}
+
+	// the number of marks drawn (0 when the system is off: the widget draws them)
+	int DrawMarks(const std::vector<Mark>& list) {
+		int drawn = 0;
+		if (Active() && marksSet && DrawPhases::Facts().Valid()) {
+			const CameraFacts& cam = DrawPhases::Facts().Camera();
+			bool stateSet = false;
+			for (const Mark& m : list) {
+				LuaNumber s0[2], s1[2], s2[2];
+				ToScreen(cam, m.x, m.y, m.z, s0);
+				ToScreen(cam, m.x + 8, m.y, m.z, s1);   // DESIGN: the Lua's 8-elmo probe
+				ToScreen(cam, m.x, m.y, m.z + 8, s2);   // DESIGN: the Lua's 8-elmo probe
+				OG::MarkSize sz;
+				if (!OG::SizeOf(m.kind, m.scale, s0, s1, s2, static_cast<LuaNumber>(cam.viewH), markValues, logFn, sz)) continue;
+				if (!stateSet) {
+					SaveState();
+					glDisable(GL_DEPTH_TEST);
+					glDisable(GL_POLYGON_OFFSET_FILL);
+					glDisable(GL_POLYGON_OFFSET_LINE);
+					glDisable(GL_POLYGON_OFFSET_POINT);
+					glLineWidth(2.5f);   // DESIGN: the Lua's gl.LineWidth(2.5)
+					stateSet = true;
+				}
+				const std::array<float, 3> c = OG::Rgb(m.kind, markValues);
+				const float rgba[4] = {c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, m.alpha * OG::Fog(m.inFog, markValues)};   // DESIGN: 8-bit colour channels
+				glColor4fv(rgba);
+				const float3 p(m.x, m.y + 2, m.z);   // DESIGN: the Lua's lift
+				if (OG::AckRinged(m.kind)) glSurfaceCircleLua(p, sz.r, SColor(rgba), 28);   // DESIGN: the Lua's numbers (segments)
+				if (m.kind == OG::AckKind::Patrol) glSurfaceCircleLua(p, sz.r * 0.55f, SColor(rgba), 20);   // DESIGN: the Lua's numbers (inner ring)
+				const std::vector<OG::Seg> segs = OG::AckSegs(m.kind, sz.r, m.hasDir, m.dx, m.dz, markValues, segTrig);
+				if (!segs.empty()) {
+					glBegin(GL_LINES);
+					for (const OG::Seg& q : segs) { glVertex3f(m.x + q.x1, m.y + 2, m.z + q.z1); glVertex3f(m.x + q.x2, m.y + 2, m.z + q.z2); }   // DESIGN: the Lua's lift
+					glEnd();
+				}
+				drawn += 1;
+			}
+			if (stateSet) EndState();
+		}
+		if (drawn != loggedMarks) {   // proof subject (lf_proof draw): marks drawn, on change only
+			loggedMarks = drawn;
+			LOG("[KT1ORD] marks %d", drawn);
+		}
+		return drawn;
 	}
 
 	// hud_rally Orders + PointOf: the factory's rally orders with their points, from the rally gadget's rules params
@@ -395,6 +465,100 @@ private:
 		r->view = v;
 		return 0;
 	}
+	static LuaNumber Num(lua_State* L, int t, const char* k, LuaNumber d) {
+		lua_getfield(L, t, k);
+		const LuaNumber v = lua_isnumber(L, -1) ? static_cast<LuaNumber>(lua_tonumber(L, -1)) : d;
+		lua_pop(L, 1);
+		return v;
+	}
+	static LuaNumber At(lua_State* L, int t, int i, LuaNumber d) {
+		lua_rawgeti(L, t, i);
+		const LuaNumber v = lua_isnumber(L, -1) ? static_cast<LuaNumber>(lua_tonumber(L, -1)) : d;
+		lua_pop(L, 1);
+		return v;
+	}
+	// { r, g, b } at the top of the stack
+	static bool Rgb3(lua_State* L, std::array<float, 3>& out) {
+		if (!lua_istable(L, -1)) return false;
+		const int t = lua_gettop(L);
+		for (int i = 0; i < 3; ++i) out[i] = At(L, t, i + 1, 0.0f);
+		return true;
+	}
+	// true when taken (the widget then leaves the marks to the engine while it is on)
+	static int LSetMarkValues(lua_State* L) {
+		OrderLines* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L) || !lua_istable(L, 1)) { lua_pushboolean(L, false); return 1; }
+		OG::AckValues v;
+		lua_getfield(L, 1, "scale");
+		if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.scaleNear = Num(L, t, "near", v.scaleNear); v.scaleMid = Num(L, t, "mid", v.scaleMid); v.scaleFar = Num(L, t, "far", v.scaleFar); }
+		lua_pop(L, 1);
+		lua_getfield(L, 1, "move");
+		if (lua_istable(L, -1)) {
+			const int t = lua_gettop(L);
+			v.moveNear = Num(L, t, "near", v.moveNear); v.moveMid = Num(L, t, "mid", v.moveMid); v.moveFar = Num(L, t, "far", v.moveFar);
+			lua_getfield(L, t, "rgb");
+			if (!Rgb3(L, v.moveRgb)) v.moveRgb = {185, 170, 230};   // DESIGN: the Lua's lavender where the move mark has no colour
+			lua_pop(L, 1);
+		}
+		lua_pop(L, 1);
+		lua_getfield(L, 1, "kinds");
+		if (lua_istable(L, -1)) {
+			const int t = lua_gettop(L);
+			for (lua_pushnil(L); lua_next(L, t) != 0; lua_pop(L, 1)) {
+				if (lua_type(L, -2) != LUA_TSTRING || !lua_istable(L, -1)) continue;
+				const OG::AckKind k = OG::AckKindOf(lua_tostring(L, -2));
+				if (k == OG::AckKind::None || k == OG::AckKind::Move) continue;
+				auto& e = v.kinds[static_cast<size_t>(k)];
+				const int kt = lua_gettop(L);
+				e.set = true;
+				e.mid = Num(L, kt, "mid", 0.0f);
+				lua_getfield(L, kt, "rgb");
+				e.hasRgb = Rgb3(L, e.rgb);
+				lua_pop(L, 1);
+			}
+		}
+		lua_pop(L, 1);
+		lua_getfield(L, 1, "clamp_px");
+		if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.clampLo = At(L, t, 1, v.clampLo); v.clampHi = At(L, t, 2, v.clampHi); }
+		lua_pop(L, 1);
+		v.chevronWidth = Num(L, 1, "chevron_width", v.chevronWidth);
+		v.fog = Num(L, 1, "fog", v.fog);
+		r->markValues = v;
+		r->marksSet = true;
+		lua_pushboolean(L, true);
+		return 1;
+	}
+	// the number of marks drawn; call it only from a world draw call-in (hud_orderlines DrawWorld)
+	static int LSetMarks(lua_State* L) {
+		OrderLines* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L) || !lua_istable(L, 1)) { lua_pushnumber(L, 0); return 1; }
+		std::vector<Mark>& list = r->marks;
+		list.clear();
+		const int n = static_cast<int>(lua_objlen(L, 1));
+		for (int i = 1; i <= n; ++i) {
+			lua_rawgeti(L, 1, i);
+			if (lua_istable(L, -1)) {
+				const int t = lua_gettop(L);
+				Mark m;
+				m.x = At(L, t, 1, 0.0f); m.y = At(L, t, 2, 0.0f); m.z = At(L, t, 3, 0.0f);
+				lua_rawgeti(L, t, 4);
+				m.kind = lua_isstring(L, -1) ? OG::AckKindOf(lua_tostring(L, -1)) : OG::AckKind::None;
+				lua_pop(L, 1);
+				m.alpha = At(L, t, 5, 0.0f); m.scale = At(L, t, 6, 1.0f); m.dx = At(L, t, 7, 0.0f); m.dz = At(L, t, 8, 0.0f);
+				lua_rawgeti(L, t, 9); m.hasDir = lua_toboolean(L, -1); lua_pop(L, 1);
+				lua_rawgeti(L, t, 10); m.inFog = lua_toboolean(L, -1); lua_pop(L, 1);
+				if (m.kind != OG::AckKind::None) list.push_back(m);
+			}
+			lua_pop(L, 1);
+		}
+		lua_pushnumber(L, r->DrawMarks(list));
+		return 1;
+	}
+	OG::AckValues markValues;
+	bool marksSet = false;
+	std::vector<Mark> marks;
+	int loggedMarks = -1;
+	const OG::LogFn logFn{EngLog};
 	bool optionsRead = false, classicOption = false, hideAll = false, forceAll = false;
 	std::vector<int> units;
 	std::vector<CommandView> cmds;
