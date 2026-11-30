@@ -18,16 +18,16 @@ namespace Core {
 namespace OrderGeom {
 
 // a Lua number literal as a double: the engine compiles with -fsingle-precision-constant, so 0.45 alone is a float
-inline double Num(long long num, long long den) { return static_cast<double>(num) / static_cast<double>(den); }   // KT1 lint: allow double (Lua numbers)
+inline double Num(long long num, long long den) { return static_cast<double>(num) / static_cast<double>(den); }   // KT1 lint: allow double Lua number arithmetic, draw only
 
 struct RallyLook {
-	double riseS = Num(45, 100);         // DESIGN: a newly set flag rises over this many seconds
+	double riseS = Num(45, 100);   // KT1 lint: allow double Lua number arithmetic, draw only; DESIGN: a newly set flag rises over this many seconds
 	int maxFactories = 64;       // PLACEHOLDER: selected factories drawn
-	double decalD = Num(25, 10) * 8;     // PLACEHOLDER: about 2.5 map units across (1 map unit = 8 elmos, OUT-0001)
+	double decalD = Num(25, 10) * 8;   // KT1 lint: allow double Lua number arithmetic, draw only; PLACEHOLDER: about 2.5 map units across (1 map unit = 8 elmos, OUT-0001)
 	float alpha = 0.8f;          // PLACEHOLDER
-	double ringW = Num(16, 10);          // DESIGN: ring width in elmos ("thin")
+	double ringW = Num(16, 10);   // KT1 lint: allow double Lua number arithmetic, draw only; DESIGN: ring width in elmos ("thin")
 	int ringSeg = 40;            // DESIGN
-	double lift = Num(6, 10);           // DESIGN: elmos above the ground against z-fighting
+	double lift = Num(6, 10);   // KT1 lint: allow double Lua number arithmetic, draw only; DESIGN: elmos above the ground against z-fighting
 };
 
 // hud_rally.lua FAMILY: the rally order kinds a decal shows (engine CMD ids; 39404 the game's attack-move)
@@ -43,12 +43,12 @@ inline bool RallyKind(int cmd) {
 struct RallyOrder {
 	int cmd = 0;
 	bool hasPoint = false;
-	double x = 0.0, y = 0.0, z = 0.0;
+	double x = 0.0, y = 0.0, z = 0.0;   // KT1 lint: allow double Lua number arithmetic, draw only
 };
 
 struct Rally {
 	bool set = false;
-	double x = 0.0, y = 0.0, z = 0.0;
+	double x = 0.0, y = 0.0, z = 0.0;   // KT1 lint: allow double Lua number arithmetic, draw only
 	int cmd = 0;
 	int n = 0;                   // rally orders of a shown kind with a point
 };
@@ -76,10 +76,10 @@ inline std::string RallyKey(const Rally& r) {
 
 // the decal's size factor at an age (seconds since its rise): 0.2 -> 1 over riseS, then 1 (done: the rise is over)
 struct Rise {
-	double k = 1.0;
+	double k = 1.0;   // KT1 lint: allow double Lua number arithmetic, draw only
 	bool done = true;
 };
-inline Rise RiseAt(double age, const RallyLook& look) {
+inline Rise RiseAt(double age, const RallyLook& look) {   // KT1 lint: allow double Lua number arithmetic, draw only
 	if (age < look.riseS) return {Num(2, 10) + Num(8, 10) * age / look.riseS, false};
 	return {};
 }
@@ -89,32 +89,32 @@ inline Rise RiseAt(double age, const RallyLook& look) {
 enum class DecalPrim { Strip = 0, Quads = 1, Triangles = 2 };
 
 template<typename Height, typename Begin, typename Vertex, typename End>
-void EmitDecal(double x, double z, double k, const RallyLook& look, Height&& height, Begin&& begin, Vertex&& vertex, End&& end) {
-	const double R = look.decalD / 2 * k;
-	const double ri = R - look.ringW;
+void EmitDecal(double x, double z, double k, const RallyLook& look, Height&& height, Begin&& begin, Vertex&& vertex, End&& end) {   // KT1 lint: allow double Lua number arithmetic, draw only
+	const double R = look.decalD / 2 * k;   // KT1 lint: allow double Lua number arithmetic, draw only
+	const double ri = R - look.ringW;   // KT1 lint: allow double Lua number arithmetic, draw only
 	begin(DecalPrim::Strip);
 	for (int i = 0; i <= look.ringSeg; ++i) {
-		const double t = static_cast<double>(i) / look.ringSeg * 2 * std::numbers::pi;   // KT1 lint: allow double (Lua number arithmetic, draw only)
-		const double c = std::cos(t), s = std::sin(t);                     // KT1 lint: allow double (Lua number arithmetic, draw only)
-		const double ox = x + c * R, oz = z + s * R;                         // KT1 lint: allow double (Lua number arithmetic, draw only)
-		const double ix = x + c * ri, iz = z + s * ri;                       // KT1 lint: allow double (Lua number arithmetic, draw only)
+		const double t = static_cast<double>(i) / look.ringSeg * 2 * std::numbers::pi;   // KT1 lint: allow double Lua number arithmetic, draw only
+		const double c = std::cos(t), s = std::sin(t);   // KT1 lint: allow double Lua number arithmetic, draw only
+		const double ox = x + c * R, oz = z + s * R;   // KT1 lint: allow double Lua number arithmetic, draw only
+		const double ix = x + c * ri, iz = z + s * ri;   // KT1 lint: allow double Lua number arithmetic, draw only
 		vertex(ox, height(ox, oz), oz);
 		vertex(ix, height(ix, iz), iz);
 	}
 	end();
 	// flag icon in decal space (units of the ring radius; +v is map north): pole and pennant, PLACEHOLDER shape
-	const double POLE[4][2] = {{-Num(30, 100), -Num(50, 100)}, {-Num(20, 100), -Num(50, 100)}, {-Num(20, 100), Num(50, 100)}, {-Num(30, 100), Num(50, 100)}};
-	const double PENNANT[3][2] = {{-Num(20, 100), Num(50, 100)}, {Num(40, 100), Num(28, 100)}, {-Num(20, 100), Num(6, 100)}};
-	const double f = ri * Num(9, 10);   // KT1 lint: allow double (Lua number arithmetic, draw only)
+	const double POLE[4][2] = {{-Num(30, 100), -Num(50, 100)}, {-Num(20, 100), -Num(50, 100)}, {-Num(20, 100), Num(50, 100)}, {-Num(30, 100), Num(50, 100)}};   // KT1 lint: allow double,frame-literal Lua number arithmetic, draw only
+	const double PENNANT[3][2] = {{-Num(20, 100), Num(50, 100)}, {Num(40, 100), Num(28, 100)}, {-Num(20, 100), Num(6, 100)}};   // KT1 lint: allow double Lua number arithmetic, draw only
+	const double f = ri * Num(9, 10);   // KT1 lint: allow double Lua number arithmetic, draw only
 	begin(DecalPrim::Quads);
 	for (const auto& q : POLE) {
-		const double px = x + q[0] * f, pz = z - q[1] * f;   // KT1 lint: allow double (Lua number arithmetic, draw only)
+		const double px = x + q[0] * f, pz = z - q[1] * f;   // KT1 lint: allow double Lua number arithmetic, draw only
 		vertex(px, height(px, pz), pz);
 	}
 	end();
 	begin(DecalPrim::Triangles);
 	for (const auto& q : PENNANT) {
-		const double px = x + q[0] * f, pz = z - q[1] * f;   // KT1 lint: allow double (Lua number arithmetic, draw only)
+		const double px = x + q[0] * f, pz = z - q[1] * f;   // KT1 lint: allow double Lua number arithmetic, draw only
 		vertex(px, height(px, pz), pz);
 	}
 	end();

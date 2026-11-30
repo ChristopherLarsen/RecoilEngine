@@ -88,7 +88,7 @@ private:
 		}
 	}
 
-	// KT1 hot
+	// not hot: at most 64 selected factories a frame (the Lua's cap)
 	void DrawRallies(const DrawContext& ctx) {
 		const DrawView& view = ctx.view;
 		for (auto it = lastKey.begin(); it != lastKey.end(); ) { if (view.Alive(it->first)) ++it; else it = lastKey.erase(it); }
@@ -152,7 +152,7 @@ private:
 		glEnable(GL_POLYGON_OFFSET_FILL);
 		glEnable(GL_POLYGON_OFFSET_LINE);
 		glEnable(GL_POLYGON_OFFSET_POINT);
-		glPolygonOffset(-2.0f, -2.0f);
+		glPolygonOffset(-2.0f, -2.0f);   // DESIGN: the Lua's gl.PolygonOffset(-2, -2)
 		glDisable(GL_CULL_FACE);
 		glColor4f(1.0f, 1.0f, 1.0f, look.alpha);
 	}
