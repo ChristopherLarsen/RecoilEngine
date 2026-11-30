@@ -150,6 +150,29 @@ KT1_CASE("BLD-001-D", "props under the site go in id order: one with no footprin
 	KT1_CHECK_EQ(ids[2], 13);
 }
 
+KT1_CASE("BLD-P2-CLEAR", "a reclaim in front of a build order over its prop is the site's clearing; by hand, of another prop or alone it is not") {
+	const Rect site = Site(200, 200);
+	const Prop f{7, 205, 200};
+	constexpr int MAX_UNITS = 32000, RECLAIM = 90;
+	QueueHead q;
+	q.hasFront = q.hasNext = true;
+	q.frontId = RECLAIM; q.frontParams = 1; q.frontParam0 = float(7 + MAX_UNITS); q.nextId = -42;
+	KT1_CHECK(SiteClearing(q, f, MAX_UNITS, false, RECLAIM, &site));
+	KT1_CHECK(!SiteClearing(q, f, MAX_UNITS, true, RECLAIM, &site));        // given by hand
+	KT1_CHECK(!SiteClearing(q, f, MAX_UNITS, false, RECLAIM, nullptr));     // the next order has no site
+	const Rect far = Site(400, 400);
+	KT1_CHECK(!SiteClearing(q, f, MAX_UNITS, false, RECLAIM, &far));        // the prop is not under it
+	QueueHead other = q;
+	other.frontParam0 = float(8 + MAX_UNITS);
+	KT1_CHECK(!SiteClearing(other, f, MAX_UNITS, false, RECLAIM, &site));   // a reclaim of another prop
+	QueueHead alone = q;
+	alone.hasNext = false;
+	KT1_CHECK(!SiteClearing(alone, f, MAX_UNITS, false, RECLAIM, &site));
+	QueueHead move = q;
+	move.nextId = 10;
+	KT1_CHECK(!SiteClearing(move, f, MAX_UNITS, false, RECLAIM, &site));    // not a build order behind it
+}
+
 KT1_CASE("BLD-006-CLASH", "a site clashes by blocking over the other's skirt or skirt over its blocking; skirts may overlap") {
 	const Rect block = Site(100, 100, 16), skirt = Site(100, 100, 24);
 	KT1_CHECK(!SiteClash(Site(140, 100, 16), Site(140, 100, 24), block, skirt));      // edges touch both ways

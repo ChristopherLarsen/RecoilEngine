@@ -89,6 +89,18 @@ struct Prop {
 bool Under(const Rect& site, const Prop& f);
 void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out);   // ids, ascending
 
+// P2: the front two orders of a builder's queue, as SiteClearing reads them (has*: the order exists)
+struct QueueHead {
+	bool hasFront = false, hasNext = false;
+	int frontId = 0, frontParams = 0;
+	float frontParam0 = 0;
+	int nextId = 0;
+};
+// Whether a reclaim of prop f is the clearing of the site of the build order behind it (place_rules SiteClearing): the front
+// order is a reclaim of f alone (its one parameter f.id + maxUnits), not one given by hand (ordered), and the next order is a
+// build order whose site (nextRect; null: not a structure's site) has f under it.
+bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered, int reclaimID, const Rect* nextRect);
+
 } // namespace KT1::Core::Placement
 
 #include "PlacementRules.inl"

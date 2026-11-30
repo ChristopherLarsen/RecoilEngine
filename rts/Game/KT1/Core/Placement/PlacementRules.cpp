@@ -139,4 +139,12 @@ void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<
 	std::sort(out.begin(), out.end());
 }
 
+bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered, int reclaimID, const Rect* nextRect) {
+	if (!(q.hasFront && q.hasNext && q.frontId == reclaimID && q.frontParams == 1 && q.frontParam0 == float(f.id + maxUnits)))
+		return false;
+	if (ordered) return false;
+	if (!(q.nextId < 0)) return false;
+	return nextRect != nullptr && Under(*nextRect, f);
+}
+
 } // namespace KT1::Core::Placement
