@@ -1,0 +1,116 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitAnim core: the function-state parts of scripts/pm/work.lua Tick (ANM-004): door, activation, deploy, lights, cargo door,
+// carried pose and landing gear, stepped where the Lua's Work.Tick ran: inside the unit's anim Loop tick (LUA-FREE S36). No engine
+// include. The adapter reads the sim (built, operating, rules params, command, transporter) and the Lua passes what only it holds
+// (the tick length, work active, a weapon aimed in the last 45 frames, the height above ground).
+// Probes: door[1].open, activate.state, deploy.state, lights.on, cargo_door.open, unit.carried_pose, gear.down.
+
+#ifndef KT1_CORE_UNITANIM_FUNCTION_H
+#define KT1_CORE_UNITANIM_FUNCTION_H
+
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+namespace KT1::Core::UnitAnim {
+
+enum FuncPiece { FP_DOOR, FP_ACT, FP_DEP, FP_LAMP, FP_CDOOR, FP_GEAR1, FP_GEAR2 };
+constexpr int N_FUNC_PIECE = 7;   // DESIGN: door1, act1, dep1, lamp1, cdoor, gear1, gear2
+constexpr int N_FUNC_GEAR = 2;    // DESIGN: work.lua gear1, gear2
+enum FuncOp { FUNC_MOVE, FUNC_TURN, FUNC_SHOW, FUNC_HIDE };
+enum FuncOpen { FN_OPEN_NONE, FN_OPEN_ONCE, FN_OPEN_FUNCTION };   // work.lua a_open: none, opens_once, anything else
+
+struct FuncCall {
+	FuncOp op;
+	int piece;        // FuncPiece
+	int axis = 0;     // 0 x, 1 y, 2 z
+	float dest = 0;
+	float speed = 0;
+};
+
+// the descriptor's parts this unit has (work.lua D.a_*), fixed at Add
+struct FuncSpec {
+	int32_t open = FN_OPEN_NONE;
+	bool actv = false, depl = false, lights = false, dock = false, wcyc = false, carrier = false, cpose = false, gear = false;
+	float h = 0;   // the unit's height (X.h)
+};
+
+// one tick's inputs
+struct FuncIn {
+	float dt = 0;
+	bool built = false, operating = false;
+	bool workActive = false, fnParam = false, aimed = false;   // the door's function test
+	bool deployed = false, cargoOp = false, carried = false;
+	float agl = 0;
+};
+
+struct FuncState {
+	float doorOpen = 0, actv = 0, depl = 0;
+	bool lights = false;
+	int32_t cargo = 0, carried = 0, gearDown = 0;
+};
+
+namespace Function {
+	constexpr float DOOR_S = 0.5f;      // PARITY: work.lua, seconds to open the door
+	constexpr float ACTV_S = 0.6f;      // PARITY: work.lua, seconds to activate
+	constexpr float DEPL_S = 0.8f;      // PARITY: work.lua, seconds to deploy
+	constexpr float DOOR_LIFT = 0.3f;   // PARITY: work.lua, the door's travel as a share of the height (at least 1)
+	constexpr float DOOR_SPEED = 8;     // PARITY: work.lua Move speed
+	constexpr float ACT_TRAVEL = 1.2f;  // PARITY: work.lua act1 travel
+	constexpr float ACT_SPEED = 4;      // PARITY: work.lua Move speed
+	constexpr float DEP_ANGLE = 1.2f;   // PARITY: work.lua dep1 angle, radians
+	constexpr float TURN_SPEED = 3;     // PARITY: work.lua dep1, cdoor and gear Turn speed
+	constexpr float CDOOR_ANGLE = -1.3f;   // PARITY: work.lua cdoor angle, radians
+	constexpr float GEAR_UP = -1.5f;    // PARITY: work.lua gear angle when up, radians
+	constexpr float GEAR_LOW = 14;      // DESIGN: work.lua GEAR_LOW, the height below which the gear is down (elmos)
+
+	inline float Approach(float v, float target, float dt, float secs) {
+		const float step = dt / secs;
+		if (v < target) return std::min(target, v + step);
+		return std::max(target, v - step);
+	}
+
+	// work.lua Tick, from "if D.a_open" to the gear, in its order
+	inline void Tick(FuncState& s, const FuncSpec& d, const FuncIn& in, std::vector<FuncCall>& out) {
+		if (d.open != FN_OPEN_NONE) {
+			float want = 0;
+			if (d.open == FN_OPEN_ONCE) want = in.built ? 1 : 0;
+			else want = (in.workActive || in.fnParam || in.aimed) ? 1 : 0;
+			s.doorOpen = Approach(s.doorOpen, want, in.dt, DOOR_S);
+			out.push_back({FUNC_MOVE, FP_DOOR, 1, s.doorOpen * std::max(1.0f, d.h * DOOR_LIFT), DOOR_SPEED});
+		}
+		if (d.actv) {
+			s.actv = Approach(s.actv, in.operating ? 1 : 0, in.dt, ACTV_S);
+			if (!d.wcyc) out.push_back({FUNC_MOVE, FP_ACT, 1, s.actv * ACT_TRAVEL, ACT_SPEED});
+		}
+		if (d.depl) {
+			s.depl = Approach(s.depl, in.deployed ? 1 : 0, in.dt, DEPL_S);
+			out.push_back({FUNC_TURN, FP_DEP, 0, -s.depl * DEP_ANGLE, TURN_SPEED});
+		}
+		if (d.lights) {
+			s.lights = in.built && (in.operating || d.dock);
+			out.push_back({s.lights ? FUNC_SHOW : FUNC_HIDE, FP_LAMP});
+		}
+		if (d.carrier) {
+			s.cargo = in.cargoOp ? 1 : 0;
+			out.push_back({FUNC_TURN, FP_CDOOR, 0, in.cargoOp ? CDOOR_ANGLE : 0.0f, TURN_SPEED});
+		}
+		if (d.cpose) s.carried = in.carried ? 1 : 0;
+		if (d.gear) {
+			const bool down = in.agl < GEAR_LOW;
+			s.gearDown = down ? 1 : 0;
+			for (int k = 0; k < N_FUNC_GEAR; ++k) out.push_back({FUNC_TURN, FP_GEAR1 + k, 0, down ? 0.0f : GEAR_UP, TURN_SPEED});
+		}
+	}
+} // namespace Function
+
+// what the saved game keeps of one unit's function parts
+struct FuncSaved {
+	int32_t pieces[N_FUNC_PIECE] = {-1, -1, -1, -1, -1, -1, -1};
+	FuncSpec d;
+	FuncState s;
+};
+
+} // namespace KT1::Core::UnitAnim
+
+#endif

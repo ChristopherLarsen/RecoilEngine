@@ -1,0 +1,89 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitAnim core cases (LUA-FREE S36): the function parts of scripts/pm/work.lua (ANM-004): door, activation, deploy, lights,
+// cargo door, carried pose and gear approach and move as the Lua's, in its order, and the saved part reads back the same.
+
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/UnitAnim/Function.h"
+#include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::UnitAnim;
+}
+
+KT1_CASE("ANM-FUNC-01", "a door that opens once opens over 0.5 s after completion; its travel is the height share, at least 1") {
+	FuncSpec d; d.open = FN_OPEN_ONCE; d.h = 10;
+	FuncState s;
+	FuncIn in; in.dt = 0.1f;
+	std::vector<FuncCall> c;
+	Function::Tick(s, d, in, c);
+	KT1_CHECK(c.size() == 1 && c[0].op == FUNC_MOVE && c[0].piece == FP_DOOR && c[0].axis == 1 && c[0].dest == 0 && c[0].speed == 8);
+	in.built = true;
+	for (int k = 0; k < 3; ++k) { c.clear(); Function::Tick(s, d, in, c); }
+	KT1_CHECK(s.doorOpen > 0.59f && s.doorOpen < 0.61f);
+	KT1_CHECK_EQ(c[0].dest, s.doorOpen * 3.0f);
+	for (int k = 0; k < 5; ++k) { c.clear(); Function::Tick(s, d, in, c); }
+	KT1_CHECK_EQ(s.doorOpen, 1.0f);
+	d.h = 1;
+	c.clear(); Function::Tick(s, d, in, c);
+	KT1_CHECK_EQ(c[0].dest, 1.0f);   // max(1, h * 0.3)
+}
+
+KT1_CASE("ANM-FUNC-02", "a function door opens while working, a param or a recent aim; it closes after") {
+	FuncSpec d; d.open = FN_OPEN_FUNCTION;
+	FuncState s;
+	FuncIn in; in.dt = 0.5f;
+	std::vector<FuncCall> c;
+	in.aimed = true; Function::Tick(s, d, in, c); KT1_CHECK_EQ(s.doorOpen, 1.0f);
+	in.aimed = false; Function::Tick(s, d, in, c); KT1_CHECK_EQ(s.doorOpen, 0.0f);
+	in.fnParam = true; Function::Tick(s, d, in, c); KT1_CHECK_EQ(s.doorOpen, 1.0f);
+	in.fnParam = false; in.workActive = true; Function::Tick(s, d, in, c); KT1_CHECK_EQ(s.doorOpen, 1.0f);
+}
+
+KT1_CASE("ANM-FUNC-03", "activation, deploy, lights, cargo door, carried pose and gear in the Lua's order and values") {
+	FuncSpec d; d.actv = true; d.depl = true; d.lights = true; d.carrier = true; d.cpose = true; d.gear = true;
+	FuncState s;
+	FuncIn in; in.dt = 0.3f; in.built = true; in.operating = true; in.deployed = true; in.cargoOp = true; in.carried = true; in.agl = 20;
+	std::vector<FuncCall> c;
+	Function::Tick(s, d, in, c);
+	KT1_CHECK_EQ(c.size(), size_t(6));
+	KT1_CHECK(c[0].piece == FP_ACT && c[0].op == FUNC_MOVE && c[0].dest == s.actv * 1.2f && c[0].speed == 4);
+	KT1_CHECK(c[1].piece == FP_DEP && c[1].op == FUNC_TURN && c[1].axis == 0 && c[1].dest == -s.depl * 1.2f && c[1].speed == 3);
+	KT1_CHECK(c[2].piece == FP_LAMP && c[2].op == FUNC_SHOW && s.lights);
+	KT1_CHECK(c[3].piece == FP_CDOOR && c[3].dest == -1.3f && s.cargo == 1 && s.carried == 1);
+	KT1_CHECK(c[4].piece == FP_GEAR1 && c[4].dest == -1.5f && c[5].piece == FP_GEAR2 && s.gearDown == 0);
+	KT1_CHECK_EQ(s.actv, 0.3f / 0.6f);
+	in.agl = 13; in.operating = false; d.dock = true;
+	c.clear(); Function::Tick(s, d, in, c);
+	KT1_CHECK(s.gearDown == 1 && c[4].dest == 0 && s.lights);   // the dock's lamp stays lit
+	d.wcyc = true;
+	c.clear(); Function::Tick(s, d, in, c);
+	KT1_CHECK(c[0].piece == FP_DEP);   // a work-cycle act piece is not moved
+}
+
+KT1_CASE("ANM-FUNC-04", "function parts in the saved part read back the same; version 4 has none") {
+	Saved a;
+	FuncSaved m;
+	m.pieces[FP_DOOR] = 3; m.d.open = FN_OPEN_ONCE; m.d.lights = true; m.d.h = 7.5f; m.s.doorOpen = 0.25f; m.s.lights = true; m.s.gearDown = 1;
+	a.funcIds = {12};
+	a.funcs = {m};
+	KT1::Core::Registry::Writer w;
+	Save(a, w);
+	KT1::Core::Registry::Reader rd(w.Bytes());
+	Saved b;
+	KT1_CHECK(Load(b, rd, 100, SAVE_VERSION) && rd.AtEnd());
+	KT1_CHECK(b.funcIds == a.funcIds && b.funcs[0].pieces[FP_DOOR] == 3 && b.funcs[0].d.open == FN_OPEN_ONCE && b.funcs[0].d.lights);
+	KT1_CHECK(b.funcs[0].d.h == 7.5f && b.funcs[0].s.doorOpen == 0.25f && b.funcs[0].s.lights && b.funcs[0].s.gearDown == 1);
+	KT1::Core::Registry::Writer w2;
+	Save(b, w2);
+	KT1_CHECK(w2.Bytes() == w.Bytes());
+	Saved none;
+	KT1::Core::Registry::Writer w1;
+	Save(none, w1);
+	const std::string v4 = w1.Bytes().substr(0, w1.Bytes().size() - 8);   // without the function and work counts
+	KT1::Core::Registry::Reader r4(v4);
+	Saved c4;
+	KT1_CHECK(Load(c4, r4, 100, 4) && r4.AtEnd() && c4.funcIds.empty());
+}

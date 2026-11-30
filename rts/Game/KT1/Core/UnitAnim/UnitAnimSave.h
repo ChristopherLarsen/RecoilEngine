@@ -21,14 +21,16 @@
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
+#include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitAnim/Work.h"
 
 namespace KT1::Core::UnitAnim {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, 4: the build stages, LUA-FREE S36)
+constexpr uint32_t SAVE_VERSION = 6;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, 4: the build stages, 5: the function parts, 6: the work block, LUA-FREE S36)
 // the fewest bytes one saved unit takes (its id and a record with every list empty is far more): a bound for Reader::Fits
 constexpr size_t MIN_UNIT_BYTES = 4 + 100;   // DESIGN: an I32 id and a lower bound of the record
 
@@ -48,6 +50,10 @@ struct Saved {
 	std::vector<LinkSaved> links;   // by position in linkIds
 	std::vector<int32_t> stageIds;   // units with native build stages (pm/work.lua StageUpdate, S36), ascending
 	std::vector<StageSaved> stages;   // by position in stageIds
+	std::vector<int32_t> funcIds;   // units with native function parts (pm/work.lua ANM-004, S36), ascending
+	std::vector<FuncSaved> funcs;   // by position in funcIds
+	std::vector<int32_t> workIds;   // units with a native work block (pm/work.lua ANM-003, S36), ascending
+	std::vector<WorkSaved> works;   // by position in workIds
 };
 
 void Save(const Saved& s, Registry::Writer& out);
