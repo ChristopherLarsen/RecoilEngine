@@ -96,7 +96,10 @@ std::vector<CUnit*> UnitsNear(const P::Rect& r) {
 bool Known(int team, const CUnit& u) {
 	if (team < 0) return true;
 	if (teamHandler.AlliedTeams(u.team, team)) return true;
-	return u.IsInLosForAllyTeam(teamHandler.AllyTeam(team));
+	// game_placement Known: intel's seen, or a remembered structure (int_coverage keeps a record once seen); the unit's los
+	// bits are what intel writes: in los now, or in los before (kept for structures)
+	const uint8_t los = u.losStatus[teamHandler.AllyTeam(team)];
+	return (los & (LOS_INLOS | LOS_PREVLOS)) != 0;
 }
 
 bool AssistAt(const CUnit& u, int assistDef, float ax, float az) {
