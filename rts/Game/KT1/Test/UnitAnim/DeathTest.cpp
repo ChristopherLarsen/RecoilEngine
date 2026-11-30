@@ -17,11 +17,11 @@ KT1_CASE("ANM-DEATH-01", "burst: every spin stops, then each piece shatters (cri
 	std::vector<DeathCall> c;
 	Death::Play(in, c);
 	KT1_CHECK_EQ(c.size(), size_t(9));
-	KT1_CHECK(c[0].op == DO_STOP_SPIN && c[0].piece == 4 && c[0].axis == 1 && c[0].speed == 5 && c[2].piece == 7);
-	KT1_CHECK(c[3].op == DO_EXPLODE && c[3].piece == 4 && c[3].flags == 9 && c[4].op == DO_HIDE && c[4].piece == 4);
+	KT1_CHECK(c[0].op == DTH_STOP_SPIN && c[0].piece == 4 && c[0].axis == 1 && c[0].speed == 5 && c[2].piece == 7);
+	KT1_CHECK(c[3].op == DTH_EXPLODE && c[3].piece == 4 && c[3].flags == 9 && c[4].op == DTH_HIDE && c[4].piece == 4);
 	in.crit = true;
 	c.clear(); Death::Play(in, c);
-	KT1_CHECK(c.size() == 6 && c[3].op == DO_HIDE && c[5].op == DO_HIDE);
+	KT1_CHECK(c.size() == 6 && c[3].op == DTH_HIDE && c[5].op == DTH_HIDE);
 }
 
 KT1_CASE("ANM-DEATH-02", "topple, collapse and sink move the base by the variant over the delay; no base, no pose") {
@@ -29,18 +29,18 @@ KT1_CASE("ANM-DEATH-02", "topple, collapse and sink move the base by the variant
 	in.base = 0; in.h = 10; in.delay = 0.5f; in.cls = DC_TOPPLE; in.variant = 3;
 	std::vector<DeathCall> c;
 	Death::Play(in, c);
-	KT1_CHECK(c.size() == 2 && c[0].op == DO_TURN && c[0].axis == 2 && c[0].dest == -1.4f && c[0].speed == 1.4f / 0.5f);
-	KT1_CHECK(c[1].op == DO_MOVE && c[1].axis == 1 && c[1].dest == -10 * 0.2f && c[1].speed == 10 * 0.2f / 0.5f);
+	KT1_CHECK(c.size() == 2 && c[0].op == DTH_TURN && c[0].axis == 2 && c[0].dest == -1.4f && c[0].speed == 1.4f / 0.5f);
+	KT1_CHECK(c[1].op == DTH_MOVE && c[1].axis == 1 && c[1].dest == -10 * 0.2f && c[1].speed == 10 * 0.2f / 0.5f);
 	in.cls = DC_COLLAPSE; in.variant = 0;
 	c.clear(); Death::Play(in, c);
-	KT1_CHECK(c[0].op == DO_MOVE && c[0].dest == -10 * 0.7f && c[1].op == DO_TURN && c[1].axis == 2 && c[1].dest == 0.08f && c[1].speed == 0.1f);
+	KT1_CHECK(c[0].op == DTH_MOVE && c[0].dest == -10 * 0.7f && c[1].op == DTH_TURN && c[1].axis == 2 && c[1].dest == 0.08f && c[1].speed == 0.1f);
 	in.cls = DC_SINK; in.variant = 1;
 	c.clear(); Death::Play(in, c);
-	KT1_CHECK(c[0].op == DO_TURN && c[0].dest == -0.5f && c[0].speed == 0.5f / 0.5f && c[1].dest == -10 * 1.2f);
+	KT1_CHECK(c[0].op == DTH_TURN && c[0].dest == -0.5f && c[0].speed == 0.5f / 0.5f && c[1].dest == -10 * 1.2f);
 	in.base = -1;
 	c.clear(); Death::Play(in, c);
 	KT1_CHECK(c.empty());
 	in.thrown = {6}; in.throwFlags = 3;
 	c.clear(); Death::Play(in, c);
-	KT1_CHECK(c.size() == 2 && c[0].op == DO_EXPLODE && c[0].flags == 3 && c[1].op == DO_HIDE && c[1].piece == 6);
+	KT1_CHECK(c.size() == 2 && c[0].op == DTH_EXPLODE && c[0].flags == 3 && c[1].op == DTH_HIDE && c[1].piece == 6);
 }

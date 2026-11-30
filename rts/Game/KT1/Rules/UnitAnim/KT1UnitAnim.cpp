@@ -1156,11 +1156,11 @@ private:
 		CUnitScript* S = u->script;
 		for (const Core::UnitAnim::DeathCall& c : calls) {
 			switch (c.op) {
-				case Core::UnitAnim::DO_STOP_SPIN: S->StopSpin(c.piece, c.axis, c.speed); break;
-				case Core::UnitAnim::DO_EXPLODE: S->Explode(c.piece, c.flags); break;
-				case Core::UnitAnim::DO_HIDE: S->SetVisibility(c.piece, false); break;
-				case Core::UnitAnim::DO_TURN: if (c.speed == 0.0f) S->TurnNow(c.piece, c.axis, c.dest); else S->Turn(c.piece, c.axis, c.speed, c.dest); break;   // Lua Turn: speed 0 is TurnNow
-				case Core::UnitAnim::DO_MOVE: if (c.speed == 0.0f) S->MoveNow(c.piece, c.axis, c.dest); else S->Move(c.piece, c.axis, c.speed, c.dest); break;
+				case Core::UnitAnim::DTH_STOP_SPIN: S->StopSpin(c.piece, c.axis, c.speed); break;
+				case Core::UnitAnim::DTH_EXPLODE: S->Explode(c.piece, c.flags); break;
+				case Core::UnitAnim::DTH_HIDE: S->SetVisibility(c.piece, false); break;
+				case Core::UnitAnim::DTH_TURN: if (c.speed == 0.0f) S->TurnNow(c.piece, c.axis, c.dest); else S->Turn(c.piece, c.axis, c.speed, c.dest); break;   // Lua Turn: speed 0 is TurnNow
+				case Core::UnitAnim::DTH_MOVE: if (c.speed == 0.0f) S->MoveNow(c.piece, c.axis, c.dest); else S->Move(c.piece, c.axis, c.speed, c.dest); break;
 			}
 		}
 		lua_pushboolean(L, 1);

@@ -13,15 +13,15 @@
 namespace KT1::Core::UnitAnim {
 
 enum DeathClass { DC_BURST, DC_CRASH, DC_TOPPLE, DC_COLLAPSE, DC_SINK };   // death.lua a_dclass (anything else plays as sink)
-enum DeathOp { DO_STOP_SPIN, DO_EXPLODE, DO_HIDE, DO_TURN, DO_MOVE };
+enum DeathOp { DTH_STOP_SPIN, DTH_EXPLODE, DTH_HIDE, DTH_TURN, DTH_MOVE };
 
 struct DeathCall {
 	DeathOp op;
 	int32_t piece;     // engine piece number
 	int axis = 0;      // 0 x, 1 y, 2 z
 	float dest = 0;
-	float speed = 0;   // DO_STOP_SPIN: the deceleration
-	int32_t flags = 0;   // DO_EXPLODE
+	float speed = 0;   // DTH_STOP_SPIN: the deceleration
+	int32_t flags = 0;   // DTH_EXPLODE
 };
 
 struct DeathIn {
@@ -49,7 +49,7 @@ namespace Death {
 	constexpr int Z_VARIANT = 2;         // DESIGN: death.lua, variants from 2 turn about z
 
 	inline void Play(const DeathIn& in, std::vector<DeathCall>& out) {
-		for (const int32_t p : in.pieces) out.push_back({DO_STOP_SPIN, p, 1, 0, STOP_DECEL});
+		for (const int32_t p : in.pieces) out.push_back({DTH_STOP_SPIN, p, 1, 0, STOP_DECEL});
 		const float sign = (in.variant % ODD_VARIANT == 0) ? 1.0f : -1.0f;
 		const int axis = (in.variant >= Z_VARIANT) ? 2 : 0;
 		const int32_t b = in.base;
@@ -57,21 +57,21 @@ namespace Death {
 		switch (in.cls) {
 			case DC_BURST: case DC_CRASH:
 				for (const int32_t p : in.pieces) {
-					if (!in.crit) out.push_back({DO_EXPLODE, p, 0, 0, 0, in.shatterFlags});
-					out.push_back({DO_HIDE, p});
+					if (!in.crit) out.push_back({DTH_EXPLODE, p, 0, 0, 0, in.shatterFlags});
+					out.push_back({DTH_HIDE, p});
 				}
 				break;
 			case DC_TOPPLE:
-				if (b >= 0) { out.push_back({DO_TURN, b, axis, sign * TOPPLE, TOPPLE / delay}); out.push_back({DO_MOVE, b, 1, -h * TOPPLE_DROP, h * TOPPLE_DROP / delay}); }
+				if (b >= 0) { out.push_back({DTH_TURN, b, axis, sign * TOPPLE, TOPPLE / delay}); out.push_back({DTH_MOVE, b, 1, -h * TOPPLE_DROP, h * TOPPLE_DROP / delay}); }
 				break;
 			case DC_COLLAPSE:
-				if (b >= 0) { out.push_back({DO_MOVE, b, 1, -h * COLLAPSE_DROP, h * COLLAPSE_DROP / delay}); out.push_back({DO_TURN, b, 2, sign * COLLAPSE_TILT, COLLAPSE_TILT_SPEED}); }
+				if (b >= 0) { out.push_back({DTH_MOVE, b, 1, -h * COLLAPSE_DROP, h * COLLAPSE_DROP / delay}); out.push_back({DTH_TURN, b, 2, sign * COLLAPSE_TILT, COLLAPSE_TILT_SPEED}); }
 				break;
 			default:   // sink
-				if (b >= 0) { out.push_back({DO_TURN, b, 2, sign * SINK_TILT, SINK_TILT / delay}); out.push_back({DO_MOVE, b, 1, -h * SINK_DROP, h * SINK_DROP / delay}); }
+				if (b >= 0) { out.push_back({DTH_TURN, b, 2, sign * SINK_TILT, SINK_TILT / delay}); out.push_back({DTH_MOVE, b, 1, -h * SINK_DROP, h * SINK_DROP / delay}); }
 				break;
 		}
-		for (const int32_t p : in.thrown) { out.push_back({DO_EXPLODE, p, 0, 0, 0, in.throwFlags}); out.push_back({DO_HIDE, p}); }
+		for (const int32_t p : in.thrown) { out.push_back({DTH_EXPLODE, p, 0, 0, 0, in.throwFlags}); out.push_back({DTH_HIDE, p}); }
 	}
 } // namespace Death
 
