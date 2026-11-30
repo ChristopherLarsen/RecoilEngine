@@ -159,6 +159,9 @@ public:
 	void PushFunc(bool (*func)(lua_State*));
 
 	void SetLowerKeys(bool state) { lowerKeys = state; }
+	// KT1 hook (T07): a def parser takes its root from a baked file that this index names, when one matches
+	void SetBakedIndex(const std::string& indexFile) { bakedIndex = indexFile; }
+	const std::string& BakedFrom() const { return bakedFrom; }
 	void SetLowerCppKeys(bool state) { lowerCppKeys = state; }
 
 public:
@@ -184,6 +187,8 @@ private:
 	std::vector<std::string> accessedFiles;
 
 	std::string errorLog;
+	std::string bakedIndex; // KT1 hook (T07)
+	std::string bakedFrom;  // KT1 hook (T07)
 
 	int initDepth = -1;
 	int rootRef = -1;

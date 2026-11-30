@@ -389,6 +389,7 @@ void CGame::Load(const std::string& mapFileName)
 	bool  forcedQuit = false;
 
 	LuaParser baseDefsParser("gamedata/defs.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {false});
+	baseDefsParser.SetBakedIndex("gamedata/baked/index.json"); // KT1 hook (T07)
 	LuaParser nullDefsParser("return {UnitDefs = {}, FeatureDefs = {}, WeaponDefs = {}, ArmorDefs = {}, MoveDefs = {}}", SPRING_VFS_ZIP, 0, {true}, {true});
 
 	LuaParser* defsParser = &baseDefsParser;
@@ -656,6 +657,7 @@ void CGame::LoadDefs(LuaParser* defsParser)
 		loadscreen->SetLoadMessage("Loading Sound Definitions");
 
 		LuaParser soundDefsParser("gamedata/sounds.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_MOD_BASE);
+		soundDefsParser.SetBakedIndex("gamedata/baked/index.json"); // KT1 hook (T07)
 		soundDefsParser.GetTable("Spring");
 		soundDefsParser.AddFunc("GetModOptions", LuaSyncedRead::GetModOptions);
 		soundDefsParser.AddFunc("GetMapOptions", LuaSyncedRead::GetMapOptions);

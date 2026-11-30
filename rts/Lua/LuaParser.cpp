@@ -2,6 +2,7 @@
 
 
 #include "LuaParser.h"
+#include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 
 #include <algorithm>
 #include <climits>
@@ -210,6 +211,25 @@ bool LuaParser::Execute()
 	assert(initDepth == 0);
 	initDepth = -1;
 
+	// KT1 hook (T07): a baked root table replaces running the file
+	if (!bakedIndex.empty() && textChunk.empty()) {
+		std::string bakeError;
+		const int baked = KT1::Data::LoadBakedRoot(L, bakedIndex, fileName, fileModes, bakedFrom, bakeError);
+		if (baked < 0) {
+			errorLog = bakeError;
+			LUA_CLOSE(&L);
+			return false;
+		}
+		if (baked > 0) {
+			if (lowerKeys)
+				LuaUtils::LowerKeys(L, 1);
+			LuaUtils::CheckTableForNaNs(L, 1, fileName);
+			rootRef = luaL_ref(L, LUA_REGISTRYINDEX);
+			lua_settop(L, 0);
+			return (valid = true);
+		}
+	}
+
 	std::string code;
 	std::string codeLabel;
 
@@ -284,6 +304,10 @@ bool LuaParser::Execute()
 			LuaUtils::LowerKeys(L, 1);
 
 		LuaUtils::CheckTableForNaNs(L, 1, fileName);
+
+		// KT1 hook (T07): dev-only dump of a def parser's root in the bake form
+		if (!bakedIndex.empty())
+			KT1::Data::DumpIfAsked(L, 1, fileName);
 	}
 
 	rootRef = luaL_ref(L, LUA_REGISTRYINDEX);
