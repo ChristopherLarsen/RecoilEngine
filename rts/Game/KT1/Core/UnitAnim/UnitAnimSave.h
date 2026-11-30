@@ -20,11 +20,13 @@
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/UnitAnim/Radar.h"
+#include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 
 namespace KT1::Core::UnitAnim {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what UnitAnimSave writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, LUA-FREE S36)
 // the fewest bytes one saved unit takes (its id and a record with every list empty is far more): a bound for Reader::Fits
 constexpr size_t MIN_UNIT_BYTES = 4 + 100;   // DESIGN: an I32 id and a lower bound of the record
 
@@ -36,11 +38,16 @@ struct Saved {
 	std::vector<float> events;  // effect events not yet pulled (EVENT_SIZE numbers each)
 	std::vector<int32_t> ids;   // registered unit ids, ascending
 	std::vector<UnitState> units;   // by position in ids
+	std::vector<int32_t> ramIds;    // units with a native ram look (pm/ram.lua, S36), ascending
+	std::vector<RamSaved> rams;     // by position in ramIds
+	std::vector<int32_t> radarIds;  // units with a native radar look (pm/radar.lua, S36), ascending
+	std::vector<RadarSaved> radars;   // by position in radarIds
 };
 
 void Save(const Saved& s, Registry::Writer& out);
 // idLimit: the unit id limit of this game (ids are below it); s is left empty when false
-bool Load(Saved& s, Registry::Reader& in, int32_t idLimit);
+// version 1 (before S36) has no ram or radar looks
+bool Load(Saved& s, Registry::Reader& in, int32_t idLimit, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::UnitAnim
 
