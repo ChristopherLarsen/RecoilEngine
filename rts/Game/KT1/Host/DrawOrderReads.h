@@ -16,6 +16,9 @@ namespace KT1::DrawOrderReads {
 // engine keeps the team's units. Empty for an unknown team.
 void TeamUnitsOfDef(int team, int defId, std::vector<int>& out);
 
+// Spring.GetActiveCommand's id (0: none), for older placement widgets that omit their command.
+int ActiveCommandId();
+
 // Spring.RequestPath(moveDef of defId, from, to, radius) from unsynced code (no path-manager state changes), then
 // GetPathWayPoints; the path is deleted at once (the Lua's is when its userdata is collected). false: the def has no move
 // def (an aircraft or a building) or no path was found; out is empty then.

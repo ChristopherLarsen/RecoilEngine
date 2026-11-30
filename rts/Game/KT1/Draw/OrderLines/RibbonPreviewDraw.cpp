@@ -11,7 +11,7 @@
 // Draws:      the instances in the ribbons' buffer ranges the widget used (move preview at MAX_INST - PREVIEW_MAX - MOVE_PV_MAX,
 //             formation at MAX_INST - PREVIEW_MAX) with the ribbons' shader at the selected intensities.
 // Selection:  hud_orderribbons supplies the first selected ids in Spring.GetSelectedUnits() order when placing a preview.
-//             That order chooses the Shift leader and the first 64 positions in the mean. Older widgets draw their own preview.
+//             That order chooses the Shift leader and the first 64 positions in the mean. Older widgets use FrameFacts.
 // Differs:    the route's path is deleted at once (the Lua's when its userdata is collected). The formation layout is built
 //             when it is drawn (the Lua: when hud_formation hands it), from the last layout handed over.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
@@ -76,8 +76,8 @@ int Floor(LuaNumber v) { return static_cast<int>(std::floor(v)); }
 } // namespace
 
 void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& facts, const Inputs& in) {
-	const int cmd = in.previewCommand;
-	const auto& sel = in.previewSelection;
+	const int cmd = in.previewCommand.Command(in.forced, DrawOrderReads::ActiveCommandId);
+	const auto& sel = in.previewCommand.FromWidget() ? in.previewSelection : facts.Selected();
 	if (!OG::PreviewKind(cmd) || sel.empty()) { MoveNone(); hasRoute = false; hasRouteKey = false; }
 	else {
 		const bool straight = OG::PreviewStraight(cmd);
@@ -164,9 +164,18 @@ void Previews::SetFormation(const std::string& k, const std::vector<std::array<L
 	formationEpoch = -1;
 }
 
+void Previews::ClearFormation() {
+	formation.clear();
+	formationKey.clear();
+	hasFormation = false;
+	formationEpoch = -1;
+	if (loggedFormation > 0) LOG("[KT1ORD] preview formation 0");
+	loggedFormation = 0;
+}
+
 void Previews::DrawFormation(Ribbons& r, const FormationLook& f) {
 	const int n = static_cast<int>(formation.size());
-	if (n != loggedFormation) {
+	if (n != loggedFormation || (n > 0 && formationEpoch != r.Epoch())) {
 		loggedFormation = n;
 		LOG("[KT1ORD] preview formation %d", n);
 	}

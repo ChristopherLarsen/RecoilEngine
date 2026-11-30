@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-#include "Game/KT1/Core/OrderGeom/RibbonGeom.h"
+#include "Game/KT1/Core/OrderGeom/RibbonPreview.h"
 
 struct lua_State;
 
@@ -35,7 +35,7 @@ struct Inputs {
 	bool shown = false;          // GEOM.ShownUnits: the key held or the check's force
 	bool fresh = false;          // the widget (re)started or drew the path look since: start the book again, as the Lua does
 	bool queue = false;          // the queue key held (hud_orderlines QueueKey): the move preview starts at the leader's last order
-	int previewCommand = 0;     // the active preview command, 0 when none or when using an older widget
+	Core::OrderGeom::PreviewCommandInput previewCommand;
 	std::vector<int> previewSelection;  // ordered selection handed over by hud_orderribbons
 	bool forced = false;         // the checks' forced placement (WG.hudOrderRibbons.previewAt): its command and point
 	float forcedX = 0, forcedZ = 0;

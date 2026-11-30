@@ -480,8 +480,9 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
 	in.queue = flag("queue");
+	lua_getfield(L, 1, "previewInputVersion"); in.previewCommand.version = lua_toint(L, -1); lua_pop(L, 1);
 	lua_getfield(L, 1, "previewCommand");
-	in.previewCommand = lua_toint(L, -1);
+	in.previewCommand.handed = lua_toint(L, -1);
 	lua_pop(L, 1);
 	lua_getfield(L, 1, "previewSelected");
 	if (lua_istable(L, -1)) {
@@ -496,11 +497,12 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	lua_pop(L, 1);
 	lua_getfield(L, 1, "previewAt");                               // checks: { cmdID, x, z } instead of the pointer
 	if (lua_istable(L, -1)) {
-		lua_rawgeti(L, -1, 2); lua_rawgeti(L, -2, 3);
-		if (lua_isnumber(L, -2) && lua_isnumber(L, -1)) {
-			in.forced = true; in.forcedX = static_cast<float>(lua_tonumber(L, -2)); in.forcedZ = static_cast<float>(lua_tonumber(L, -1));
+		lua_rawgeti(L, -1, 1); lua_rawgeti(L, -2, 2); lua_rawgeti(L, -3, 3);
+		if (lua_isnumber(L, -3) && lua_isnumber(L, -2) && lua_isnumber(L, -1)) {
+			in.forced = true; in.previewCommand.forced = lua_toint(L, -3);
+			in.forcedX = static_cast<float>(lua_tonumber(L, -2)); in.forcedZ = static_cast<float>(lua_tonumber(L, -1));
 		}
-		lua_pop(L, 2);
+		lua_pop(L, 3);
 	}
 	lua_pop(L, 1);
 	if (r.Draw(*view, DrawPhases::Facts(), in) < 0) return 0;

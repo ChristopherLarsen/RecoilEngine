@@ -167,6 +167,19 @@ std::vector<Instance> MovePreview(LuaNumber fx, LuaNumber fz, LuaNumber tx, LuaN
 	return buf;
 }
 
+// Version 2 makes even an empty HUD selection and no placement command authoritative. Older game widgets
+// sent only previewAt, so their native draw must still read the engine command and selection.
+struct PreviewCommandInput {
+	int version = 0, handed = 0, forced = 0;
+	bool FromWidget() const { return version == 2; }
+
+	template <typename ReadActive>
+	int Command(bool useForced, ReadActive readActive) const {
+		if (FromWidget()) return handed;
+		return useForced ? forced : readActive();
+	}
+};
+
 // GEOM.PreviewKinds with the straight ones: fight, patrol, attack, manual fire (UI-150 v3 R4: move draws none)
 inline bool PreviewKind(int id) { return id == 16 || id == 15 || id == 20 || id == 105; }
 inline bool PreviewStraight(int id) { return id == 20 || id == 105; }   // ATTACK, MANUALFIRE: never routed

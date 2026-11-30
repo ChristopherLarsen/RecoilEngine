@@ -192,6 +192,23 @@ KT1_CASE("RIBBON-PREVIEW", "Smooth: a corner kept, two Chaikin rounds with the e
 	KT1_CHECK(fm[3][13] == 2 && Near(fm[3][12], 6.6f) && fm[3][8] == 0.95f);
 }
 
+KT1_CASE("RIBBON-PREVIEW-INPUT", "the versioned HUD input preserves no-command while older widgets read the native command") {
+	PreviewCommandInput input;
+	int reads = 0;
+	auto active = [&reads]() { ++reads; return 15; };   // CMD.PATROL
+	input.forced = 20;                                 // CMD.ATTACK
+	KT1_CHECK(!input.FromWidget());
+	KT1_CHECK_EQ(input.Command(false, active), 15);
+	KT1_CHECK_EQ(input.Command(true, active), 20);
+	KT1_CHECK_EQ(reads, 1);
+	input.version = 2;
+	KT1_CHECK(input.FromWidget());
+	KT1_CHECK_EQ(input.Command(false, active), 0);      // no placement is a valid bridge value
+	input.handed = 16;                                // CMD.FIGHT
+	KT1_CHECK_EQ(input.Command(true, active), 16);
+	KT1_CHECK_EQ(reads, 1);
+}
+
 KT1_CASE("RIBBON-FERRY", "ORD-007 R5: a shown transport's route from its beacon, ferry style with a ring at each end; re-keyed on selection; moved on a scan; dropped with its beacon") {
 	Fake w;
 	RFerryFacts f;

@@ -37,7 +37,7 @@ public:
 	                  float bx, float bz, float w, const DrawView& view);
 	struct FormationLook { bool ribbonStyle = true, shadows = false; float half = 0, width = 1, opacity = 1, anim = 1, epp = 0; };
 	void DrawFormation(Ribbons& r, const FormationLook& look);
-	void ClearFormation() { formation.clear(); formationKey.clear(); hasFormation = false; formationEpoch = -1; }
+	void ClearFormation();
 	int MoveCount() const { return static_cast<int>(move.size()); }
 	int FormationCount() const { return static_cast<int>(formation.size()); }
 

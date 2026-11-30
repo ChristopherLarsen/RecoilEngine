@@ -3,6 +3,9 @@
 
 #include "DrawOrderReads.h"
 
+#include "Game/UI/GuiHandler.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
+
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Path/IPathManager.h"
@@ -18,6 +21,13 @@ void TeamUnitsOfDef(int team, int defId, std::vector<int>& out) {
 	if (!teamHandler.IsValidTeam(team)) return;
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team))
 		if (u->unitDef != nullptr && u->unitDef->id == defId) out.push_back(u->id);
+}
+
+int ActiveCommandId() {
+	if (guihandler == nullptr) return 0;
+	const int in = guihandler->inCommand;
+	if (in < 0 || in >= static_cast<int>(guihandler->commands.size())) return 0;
+	return guihandler->commands[in].id;
 }
 
 bool PlanRoute(int defId, const float3& from, const float3& to, float radius, std::vector<float3>& out) {
