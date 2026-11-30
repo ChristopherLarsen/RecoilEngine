@@ -26,6 +26,8 @@
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
 //             Spring.KT1.UnitAnim.AddLink(unitID, pieces, cell) -> true | LinkTick(unitID, heading) | LinkState(unitID) -> probes: the
 //             neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h), ticked from the Lua Loop where Link.Tick ran
+//             Spring.KT1.UnitAnim.AddStages(unitID, { piece, group, ... }) -> true | StageTick(unitID) | StageState(unitID) -> probes: the
+//             build stages of pm/work.lua StageUpdate (S36; Core/UnitAnim/Stage.h), ticked from the Lua Loop where Work.Tick ran
 // Rule, each frame, over registered unit ids in ascending order: a unit whose wake frame is due ticks as the Lua Loop did (Sense, cycle,
 // body, aim rest, dust), then sleeps as the Lua did (the pm tick length, the idle back-off, the first tick staggered by id).
 // Determinism: ascending ids over a sorted list; float maths (the engine Lua number is float) in the Lua's expression order, cast to float at Turn/Move as the Lua
@@ -50,6 +52,7 @@
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
+#include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
@@ -110,6 +113,10 @@ struct RamUnit : RamSaved {
 };
 using Core::UnitAnim::LinkCall; using Core::UnitAnim::LinkSaved; using Core::UnitAnim::LinkState;
 struct LinkUnit : LinkSaved {
+	CUnit* owner = nullptr;
+};
+using Core::UnitAnim::StageCall; using Core::UnitAnim::StageSaved;
+struct StageUnit : StageSaved {
 	CUnit* owner = nullptr;
 };
 
@@ -217,6 +224,9 @@ public:
 		LuaPushRawNamedCFunc(L, "AddLink", LAddLink);
 		LuaPushRawNamedCFunc(L, "LinkTick", LLinkTick);
 		LuaPushRawNamedCFunc(L, "LinkState", LLinkState);
+		LuaPushRawNamedCFunc(L, "AddStages", LAddStages);
+		LuaPushRawNamedCFunc(L, "StageTick", LStageTick);
+		LuaPushRawNamedCFunc(L, "StageState", LStageState);
 	}
 
 	// LUA-FREE H06 part 2 (Core/UnitAnim/UnitAnimSave.h): the saved Lua unit scripts keep X.engine for their units and never
@@ -253,13 +263,18 @@ public:
 			s.linkIds.push_back(id);
 			s.links.push_back(M);
 		}
+		for (const auto& [id, M] : stages) {
+			if (M.owner == nullptr || unitHandler.GetUnit(id) != M.owner) continue;
+			s.stageIds.push_back(id);
+			s.stages.push_back(M);
+		}
 		Core::UnitAnim::Save(s, out);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
-		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear();
-		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks
+		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear();
+		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
@@ -268,6 +283,8 @@ public:
 			if (unitHandler.GetUnit(s.radarIds[i]) == nullptr) return false;
 		for (size_t i = 0; i < s.linkIds.size(); ++i)
 			if (unitHandler.GetUnit(s.linkIds[i]) == nullptr) return false;
+		for (size_t i = 0; i < s.stageIds.size(); ++i)
+			if (unitHandler.GetUnit(s.stageIds[i]) == nullptr) return false;
 		std::vector<CUnit*> owners(s.ids.size(), nullptr);
 		for (size_t i = 0; i < s.ids.size(); ++i)
 			if ((owners[i] = unitHandler.GetUnit(s.ids[i])) == nullptr) return false;   // a saved unit the loaded game does not have
@@ -294,6 +311,11 @@ public:
 			LinkUnit& M = links[s.linkIds[i]];
 			static_cast<LinkSaved&>(M) = s.links[i];
 			M.owner = unitHandler.GetUnit(s.linkIds[i]);
+		}
+		for (size_t i = 0; i < s.stageIds.size(); ++i) {
+			StageUnit& M = stages[s.stageIds[i]];
+			static_cast<StageSaved&>(M) = s.stages[i];
+			M.owner = unitHandler.GetUnit(s.stageIds[i]);
 		}
 		return true;
 	}
@@ -758,6 +780,10 @@ private:
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
+		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "stages"): only its build stages (work.lua's Killed, after it read the probes)
+			if (std::strcmp(lua_tostring(L, 2), "stages") == 0) r->stages.erase(id);
+			return 0;
+		}
 		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
 		auto it = std::lower_bound(r->ids.begin(), r->ids.end(), id);
 		if (it != r->ids.end() && *it == id) r->ids.erase(it);
@@ -910,6 +936,53 @@ private:
 			}
 		}
 		return 0;
+	}
+	// pm/work.lua, from the first Work.Tick: { piece, group, ... } (Lua piece numbers, group 1 or 2) of a structure's staged pieces
+	static int LAddStages(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->script == nullptr) return 0;
+		StageUnit M;
+		const int n = (int)lua_objlen(L, 2);
+		for (int i = 1; i + 1 <= n; i += 2) {   // DESIGN: piece, group pairs
+			lua_rawgeti(L, 2, i); const int p = (int)lua_tonumber(L, -1) - 1; lua_pop(L, 1);   // Lua piece numbers count from 1
+			lua_rawgeti(L, 2, i + 1); const int g = (int)lua_tonumber(L, -1); lua_pop(L, 1);
+			if (p < 0 || p >= (int)u->script->pieces.size() || g < 1 || g > Core::UnitAnim::Stage::LAST_GROUP) return 0;
+			M.pieces.push_back(p); M.groups.push_back(g);
+		}
+		M.owner = u;
+		r->stages[id] = M;
+		lua_pushboolean(L, 1);
+		return 1;
+	}
+	// pm/work.lua StageUpdate, from the unit's Work.Tick
+	static int LStageTick(lua_State* L) {
+		UnitAnim* r = Synced(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->stages.find(id);
+		if (it == r->stages.end()) return 0;
+		StageUnit& M = it->second;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != M.owner || u->script == nullptr) { r->stages.erase(it); return 0; }
+		r->stageCalls.clear();
+		Core::UnitAnim::Stage::Update(M.s, Core::UnitAnim::Stage::Of(u->beingBuilt, u->buildProgress), M.pieces, M.groups, r->stageCalls);
+		for (const StageCall& c : r->stageCalls) u->script->SetVisibility(c.piece, c.show);
+		return 0;
+	}
+	// pm/work.lua's build probes: stage, hidden
+	static int LStageState(lua_State* L) {
+		const UnitAnim* r = Self();
+		if (r == nullptr || !r->Enabled()) return 0;
+		const auto it = r->stages.find(luaL_checkint(L, 1));
+		if (it == r->stages.end()) return 0;
+		lua_newtable(L);
+		lua_pushnumber(L, it->second.s.probeStage); lua_setfield(L, -2, "stage");
+		lua_pushnumber(L, it->second.s.hidden); lua_setfield(L, -2, "hidden");
+		return 1;
 	}
 	// pm/link.lua's probes: mask, n, e, s, w
 	static int LLinkState(lua_State* L) {
@@ -1068,6 +1141,8 @@ private:
 	std::vector<RadarCall> radarCalls;   // one step's piece calls (reused)
 	std::map<int, LinkUnit> links;   // the link looks by unit id (ascending)
 	std::vector<LinkCall> linkCalls;   // one tick's piece calls (reused)
+	std::map<int, StageUnit> stages;   // the build stages by unit id (ascending)
+	std::vector<StageCall> stageCalls;   // one tick's piece calls (reused)
 };
 
 } // namespace
