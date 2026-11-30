@@ -31,6 +31,7 @@ struct CameraFacts {
 
 struct PointerFacts {
 	int x = 0, y = 0;           // view pixels, y from the bottom (as Spring.GetMouseState)
+	bool alt = false, ctrl = false, meta = false, shift = false;   // Spring.GetModKeyState
 	bool overMiniMap = false;   // the hit below is still the world ray's
 	RayHit hit;                 // the hovered unit, feature or ground
 };

@@ -7,10 +7,13 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/MiniMap.h"
+#include "System/Input/KeyInput.h"
 #include "Game/UI/MouseHandler.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "System/Log/ILog.h"
+
+#include <SDL_keycode.h>
 
 namespace KT1 {
 
@@ -47,6 +50,10 @@ void FrameFacts::Refresh(uint32_t drawFrame, const DrawView& view, bool walkVisi
 	step = view.Step();
 	stepFraction = globalRendering->timeOffset;
 	ReadPointer(view);
+	pointer.alt = KeyInput::GetKeyModState(KMOD_ALT);
+	pointer.ctrl = KeyInput::GetKeyModState(KMOD_CTRL);
+	pointer.meta = KeyInput::GetKeyModState(KMOD_GUI);
+	pointer.shift = KeyInput::GetKeyModState(KMOD_SHIFT);
 	selection.Update(selectedUnitsHandler.selectedUnits);
 	walked = walkVisible;
 	if (walked) {
