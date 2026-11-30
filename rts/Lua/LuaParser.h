@@ -162,6 +162,12 @@ public:
 	// KT1 hook (T07): a def parser takes its root from a baked file that this index names, when one matches
 	void SetBakedIndex(const std::string& indexFile) { bakedIndex = indexFile; }
 	const std::string& BakedFrom() const { return bakedFrom; }
+	// set by the game (rts/Game/Game.cpp); unset in unitsync, where no parser bakes
+	struct BakedHooks {
+		int (*load)(lua_State* L, const std::string& indexFile, const std::string& parserFile, const std::string& modes, std::string& usedFile, std::string& error) = nullptr;
+		void (*dump)(lua_State* L, int index, const std::string& parserFile) = nullptr;
+	};
+	static BakedHooks bakedHooks;
 	void SetLowerCppKeys(bool state) { lowerCppKeys = state; }
 
 public:

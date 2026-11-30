@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
@@ -390,6 +391,7 @@ void CGame::Load(const std::string& mapFileName)
 
 	LuaParser baseDefsParser("gamedata/defs.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {false});
 	baseDefsParser.SetBakedIndex("gamedata/baked/index.json"); // KT1 hook (T07)
+	LuaParser::bakedHooks = {&KT1::Data::LoadBakedRoot, &KT1::Data::DumpIfAsked}; // KT1 hook (T07)
 	LuaParser nullDefsParser("return {UnitDefs = {}, FeatureDefs = {}, WeaponDefs = {}, ArmorDefs = {}, MoveDefs = {}}", SPRING_VFS_ZIP, 0, {true}, {true});
 
 	LuaParser* defsParser = &baseDefsParser;

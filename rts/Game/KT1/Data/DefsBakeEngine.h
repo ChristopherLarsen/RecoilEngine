@@ -15,8 +15,8 @@ namespace KT1::Data {
 int LoadBakedRoot(lua_State* L, const std::string& indexFile, const std::string& parserFile, const std::string& modes,
                   std::string& usedFile, std::string& error);
 
-// Dev only: with env KT1_DEFS_DUMP=<dir>, writes the table at `index` in the bake form to <dir>/<parserFile>.json
-// ('/' becomes '_'). Logs and returns on any failure; never changes the table.
+// Dev only: with mod option kt1_defs_dump=1 (into <write dir>/kt1-defs-dump/) or env KT1_DEFS_DUMP=<dir>, writes the
+// table at `index` in the bake form to <parserFile>.json ('/' becomes '_'). Logs and returns on any failure.
 void DumpIfAsked(lua_State* L, int index, const std::string& parserFile);
 
 } // namespace KT1::Data

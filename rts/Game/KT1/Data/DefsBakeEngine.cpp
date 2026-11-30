@@ -1,13 +1,15 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Data, T07: the engine side of baked def files: the index and the baked file from the VFS, the mod options from the
-// game setup, and the dev-only dump (env KT1_DEFS_DUMP=<dir>).
+// game setup, and the dev-only dump (mod option kt1_defs_dump=1, or env KT1_DEFS_DUMP=<dir>).
 
 #include "DefsBakeEngine.h"
 #include "DefsBake.h"
 #include "Json.h"
 
 #include "Game/GameSetup.h"
+#include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/FileQueryFlags.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -77,8 +79,14 @@ int LoadBakedRoot(lua_State* L, const std::string& indexFile, const std::string&
 
 void DumpIfAsked(lua_State* L, int index, const std::string& parserFile)
 {
+	// mod option kt1_defs_dump=1 (broker runs: options), or env KT1_DEFS_DUMP=<dir> (by hand). The option writes only
+	// under the engine's write dir, kt1-defs-dump/, so a game setup cannot name a path.
+	const auto& modOptions = CGameSetup::GetModOptions();
+	const auto opt = modOptions.find("kt1_defs_dump");
+	const bool byOption = (opt != modOptions.end() && opt->second == "1");
 	const char* dir = std::getenv("KT1_DEFS_DUMP");
-	if (dir == nullptr || dir[0] == '\0')
+	const bool byEnv = (dir != nullptr && dir[0] != '\0');
+	if (!byOption && !byEnv)
 		return;
 
 	std::string name = parserFile;
@@ -86,7 +94,9 @@ void DumpIfAsked(lua_State* L, int index, const std::string& parserFile)
 		if (c == '/' || c == '\\')
 			c = '_';
 	}
-	const std::string path = std::string(dir) + "/" + name + ".json";
+	const std::string path = byEnv
+		? std::string(dir) + "/" + name + ".json"
+		: dataDirsAccess.LocateFile("kt1-defs-dump/" + name + ".json", FileQueryFlags::WRITE | FileQueryFlags::CREATE_DIRS);
 
 	std::string out;
 	std::string error;
