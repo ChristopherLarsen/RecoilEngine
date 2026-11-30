@@ -2,6 +2,7 @@
 // KT1 Placement core: see PlacementRules.h. Ported exactly from gamedata/place_rules.lua (S28), operations in its order.
 
 #include "PlacementRules.h"
+#include "PlacementSite.h"
 
 #include <algorithm>
 #include <cmath>
@@ -137,6 +138,19 @@ void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<
 	for (const Prop& f: props)
 		if (Under(site, f)) out.push_back(f.id);
 	std::sort(out.begin(), out.end());
+}
+
+const char* ReasonText(Reason r) {
+	switch (r) {
+		case Reason::NOT_LISTED: return "not in the builder's build list";
+		case Reason::OUTSIDE_MAP: return "outside map";
+		case Reason::WRONG_TERRAIN: return "wrong terrain";
+		case Reason::TOO_STEEP: return "too steep";
+		case Reason::OVERLAPS: return "overlaps structure";
+		case Reason::NO_DEPOSIT: return "no deposit";
+		case Reason::NONE: break;
+	}
+	return "";
 }
 
 bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered, int reclaimID, const Rect* nextRect) {

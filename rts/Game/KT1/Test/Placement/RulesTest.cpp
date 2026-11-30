@@ -3,6 +3,7 @@
 // tools/test/cases/bld_placement.lua (same ids where the case is the same). Units, sites and ids are the tests' own.
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
+#include "Game/KT1/Core/Placement/PlacementSite.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <string>
@@ -210,4 +211,35 @@ KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprin
 	Samples(Around(100, 100, Half{12, 4}), 8, s);
 	KT1_CHECK_EQ(s.size(), size_t(3));                 // x: 92, 100, 108 (the far edge); z: 100
 	KT1_CHECK_EQ(s[2].x, 108.0f);
+}
+
+KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
+	Kind k;
+	k.structure = true;
+	k.layers.land = true;
+	k.variation = 16;
+	k.surfaceDepth = 8;
+	SiteValues v;
+	v.mapX = v.mapZ = 1024;
+	auto flat = [](float, float) { return 10.0f; };
+	auto none = [](float, float) { return false; };
+	auto yes = [](float, float, float, float, bool) { return true; };
+	auto no = [](float, float, float, float, bool) { return false; };
+	float bx = 0, bz = 0;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::NONE);
+	KT1_CHECK_EQ(bx, 200.0f);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, false, v, flat, none, yes, bx, bz) == Reason::NOT_LISTED);
+	KT1_CHECK(CheckSite(k, 4, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::OUTSIDE_MAP);   // as ordered: x1 < 0
+	auto sea = [](float, float) { return -50.0f; };
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, sea, none, yes, bx, bz) == Reason::WRONG_TERRAIN);
+	auto ramp = [](float x, float) { return 4 * x; };   // samples at 196 and 204: 32 elmos apart, over the 16 allowed
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, ramp, none, yes, bx, bz) == Reason::TOO_STEEP);
+	auto taken = [](float, float) { return true; };
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, taken, no, bx, bz) == Reason::OVERLAPS);   // before the deposit
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);        // not a deposit kind
+	k.depositOnly = true;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NO_DEPOSIT);
+	Kind mobile;
+	KT1_CHECK(CheckSite(mobile, -5, -5, 0, false, v, sea, taken, no, bx, bz) == Reason::NONE);    // not a structure: never refused
+	KT1_CHECK(std::string(ReasonText(Reason::OVERLAPS)) == "overlaps structure");
 }
