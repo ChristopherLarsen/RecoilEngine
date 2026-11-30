@@ -91,7 +91,7 @@ namespace {
 
 bool CSupComGroundMoveType::RouteFollowOn()
 {
-	static const bool on = SupComSimSwitch::Get("SupComRouteFollow", false)   // off by default (owner 2026-11-30): on with mod option supcomroutefollow=1;
+	static const bool on = SupComSimSwitch::Get("SupComRouteFollow", false);   // off by default (owner 2026-11-30): on with mod option supcomroutefollow=1
 	return on;
 }
 
