@@ -178,7 +178,7 @@ struct Unit : UnitState {
 
 class UnitAnim : public Rule {
 public:
-	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", false, false, false,
+	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", true, false, false,
 	                       Core::Registry::Persist::Saved}) {}
 
 	// KT1 lint: allow-file file-size the .lua loader and its compare (LoadConfig, ConfigValues) go in the wave 4 data sweep
