@@ -77,12 +77,11 @@ uint8_t OptCoded(lua_State* L, int index) {
 	return v;
 }
 
-// GG.EcoUpgrade.tasks[occ]: until the eco upgrade is readable natively, an upgrade order in the structure's queue
+// GG.EcoUpgrade.tasks[occ]: eco_upgrade (Lua or native) keeps eco_upgrade_state 2 exactly while a task runs on a live
+// unit (the queue does not: the upgrade order leaves it when the task starts)
 bool Upgrading(const CUnit& u) {
-	for (const ::Command& c : u.commandAI->commandQue) {
-		if (c.GetID() == CMD_UPGRADE) return true;
-	}
-	return false;
+	const auto it = u.modParams.find("eco_upgrade_state");
+	return it != u.modParams.end() && it->second.value == 2.0f;   // DESIGN (eco_upgrade.lua): STATE_RUNNING
 }
 
 int Building(const CUnit& u) {
