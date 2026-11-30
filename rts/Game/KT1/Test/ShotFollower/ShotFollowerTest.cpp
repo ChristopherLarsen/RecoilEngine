@@ -154,7 +154,7 @@ KT1_CASE("SHOTF-CUTOFF", "view depth with the detail factor; part, core and stre
 		"no cut-off: tiers keep the core only at far");
 	CHECK(CoreOut(1280, true, 1281) && !CoreOut(1280, true, 1280) && !CoreOut(-1, true, 1e6f) && !CoreOut(10, false, 1e6f), "core out");
 	CHECK(StreamIn(true, 1200, 1200, BAND_BEYOND, false, false) && !StreamIn(true, 1200, 1201, BAND_BEYOND, false, false), "layer cut-off");
-	CHECK(StreamIn(true, 1200, 1201, BAND_MID, false, false), "past its cut-off, near and mid still draw (as the Lua)");
+	CHECK(!StreamIn(true, 1200, 1201, BAND_MID, false, false) && !StreamIn(true, 1200, 1201, BAND_NEAR, false, false), "past its cut-off: not drawn in any band (look note 1)");
 	CHECK(StreamIn(true, -1, 1e6f, BAND_BEYOND, false, false), "layer cut-off -1: never cut");
 	CHECK(StreamIn(false, 0, 0, BAND_MID, false, false) && !StreamIn(false, 0, 0, BAND_FAR, false, false), "band rule: near and mid");
 	CHECK(StreamIn(false, 0, 0, BAND_FAR, true, true) && !StreamIn(false, 0, 0, BAND_FAR, true, false), "a tiered body stream to far");

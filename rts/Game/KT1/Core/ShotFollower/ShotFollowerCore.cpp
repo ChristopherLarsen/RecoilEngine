@@ -217,9 +217,10 @@ bool CoreOut(float cutoffElmos, bool hasCutoff, float depth) { return hasCutoff 
 
 bool StreamIn(bool layerCutoff, float cutoffElmos, float depth, Band band, bool bodyStream, bool tiers)
 {
-	// as the Lua's `a and b or c`: a layered stream past its cut-off still takes the band rule (EFFECTS correction note)
-	if (layerCutoff && (cutoffElmos < 0 || depth <= cutoffElmos))
-		return true;
+	// a layered stream answers only to its own cut-off (WVFX-CMD-001 v8 R8; EFFECTS look note 1: the Lua's `a and b or c` drew it
+	// past the cut-off in the near and mid bands)
+	if (layerCutoff)
+		return cutoffElmos < 0 || depth <= cutoffElmos;
 	return band <= BAND_MID || (bodyStream && tiers && band == BAND_FAR);
 }
 

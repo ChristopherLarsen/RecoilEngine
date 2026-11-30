@@ -163,8 +163,12 @@ void Log(const std::string& system, const Report& report) {
 	if (report.issues.empty()) return;
 	const std::string path = PathOf(system);
 	for (const Issue& issue : report.issues) {
-		if (issue.error) LOG_L(L_ERROR, "[KT1] %s", Line(path, issue).c_str());
-		else LOG_L(L_WARNING, "[KT1] %s", Line(path, issue).c_str());
+		// braces: LOG_L is a bare `if`, so an unbraced else binds to it and warnings were never logged
+		if (issue.error) {
+			LOG_L(L_ERROR, "[KT1] %s", Line(path, issue).c_str());
+		} else {
+			LOG_L(L_WARNING, "[KT1] %s", Line(path, issue).c_str());
+		}
 	}
 }
 
