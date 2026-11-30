@@ -12,7 +12,13 @@ struct DrawOwnership {
 	uint32_t settledFrame = 0;
 	uint32_t worldFrame = 0;
 	uint32_t drawnFrame = 0;
+	int32_t plannedStep = -1;
 
+	bool BeginPlan(int32_t step) {
+		if (plannedStep == step) return false;
+		plannedStep = step;
+		return true;
+	}
 	bool Settled(uint32_t frame) const { return frame != 0 && settledFrame == frame; }
 	bool Ready(uint32_t frame, bool live, bool fxEvents, bool prepared, int mappedWeapons) const {
 		return Settled(frame) && live && fxEvents && prepared && mappedWeapons > 0;

@@ -501,3 +501,103 @@ KT1_CASE("SHOTF-WEAPON-COVERAGE", "weapon mapping uses the exact variant, then b
 	std::copy_n("bolt", sizeof("bolt"), weapon.fxClass);
 	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
 }
+
+
+KT1_RATE_CASE("SHOTT-PART-COVERAGE", "recipe names, unsupported parts and missing pools cannot stand in for drawable parts") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe incomplete;
+	incomplete.name = "missile.hum.s";
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, incomplete, false).Any());
+	incomplete.prim.on = true;
+	incomplete.prim.length = 8.0f;
+	incomplete.prim.radius = 1.0f;
+	incomplete.muzzle = {Layer("unsupported", 2)};
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, incomplete, false).Any());
+
+	ShotRecipe r = rig.config.recipes[0];
+	r.dash = r.ribbon;
+	r.thread = r.ribbon;
+	r.thread.look = "missing";
+	r.extra_puffs = {r.puffs, r.puffs};
+	r.extra_puffs[1].pool = "missing";
+	r.enter_water = {Burst{}, Burst{}};
+	r.enter_water[0].pool = "bubble";
+	r.enter_water[0].count = 2;
+	r.enter_water[0].life = 1.0f;
+	r.enter_water[0].s0 = 1.0f;
+	r.impact.on = true;
+	r.impact.stain_size = 2.0f;
+	r.impact.stain_life = 1.0f;
+	r.impact.waves.count = 1;
+	r.impact.waves.life = 1.0f;
+	r.impact.waves.s1 = 2.0f;
+	RecipeCoverage parts = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(parts.ribbon && parts.dash && !parts.thread && parts.body && parts.puffs);
+	KT1_CHECK(parts.extraPuffs == 1 && parts.enterWater == 1);
+	KT1_CHECK(parts.impact.waves && !parts.impact.stain && !parts.impact.release);
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, r, true).impact.stain);
+
+	r.ribbon.w0 = r.ribbon.w1 = 0.0f;
+	r.body.width = 0.0f;
+	r.puffs.life = 0.0f;
+	rig.state.puffs[2].slots.clear();
+	parts = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(!parts.ribbon && !parts.dash && !parts.body && !parts.puffs);
+	KT1_CHECK(parts.enterWater == 0 && !parts.impact.Any());
+}
+
+KT1_RATE_CASE("SHOTT-CAPTURE-TRAIL-HISTORY", "capture-off steps retain visible strip, wake and arc geometry for the held on frame") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.scale = 2.0f;
+	ShotRecipe& recipe = rig.config.recipes[0];
+	recipe.dash = recipe.thread = recipe.ribbon;
+	recipe.dash.look = "dash";
+	recipe.thread.look = "thread";
+	recipe.wake.on = true;
+	recipe.wake.look = "wake";
+	recipe.wake.life = 2.0f;
+	recipe.wake.max_depth = 20.0f;
+	recipe.wake.w0 = recipe.wake.w1 = 1.0f;
+	recipe.family = true;
+	recipe.arc.on = true;
+	recipe.arc.every_s = Rate::StepSeconds();
+	recipe.arc.life = 2.0f;
+	recipe.arc.length = 12.0f;
+	recipe.arc.pieces = 2;
+	recipe.arc.w0 = recipe.arc.w1 = 1.0f;
+	for (const char* name : {"dash", "thread", "wake"}) rig.config.ribbon_looks.push_back({name, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	ShotSample& shot = rig.Shot(0);
+	shot.pos.y = -5.0f;
+
+	DrawOwnership owner;
+	uint32_t frame = 1;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i, ++frame) {
+		KT1_CHECK(owner.BeginPlan(rig.step));
+		rig.Step();
+		KT1_CHECK(!owner.Ready(frame, false, true, true, 1) && !owner.DidDraw(frame));
+	}
+	for (const char* name : {"smoke", "dash", "thread", "wake", "hot"}) {
+		const auto* pool = rig.Ribbons(name);
+		KT1_CHECK(pool != nullptr && pool->core.used > 0 && pool->head.used == 0);
+		const auto& written = pool->core.slots[0];
+		KT1_CHECK(written.p0t[0] != written.p1t[0]);
+	}
+	KT1_CHECK(rig.state.stats.wake > 0 && rig.state.stats.arcs > 0);
+
+	// Capture flips without another sim step. Only the head should change with draw offset.
+	owner.settledFrame = frame;
+	KT1_CHECK(owner.Ready(frame, true, true, true, 1) && !owner.BeginPlan(rig.step - 1));
+	const uint32_t segments = rig.state.stats.segments;
+	rig.Heads(0.25f);
+	const float quarter = rig.Ribbons("smoke")->head.slots[0].p1t[0];
+	rig.Heads(0.75f);
+	const float threeQuarters = rig.Ribbons("smoke")->head.slots[0].p1t[0];
+	KT1_CHECK(Near(threeQuarters - quarter, shot.vel.x / 2.0f));
+	for (const char* name : {"smoke", "dash", "thread"}) {
+		const auto* pool = rig.Ribbons(name);
+		KT1_CHECK(pool->head.used == 1 && pool->core.used > 0);
+		KT1_CHECK(Near(pool->head.slots[0].p1t[0], threeQuarters));
+	}
+	KT1_CHECK(rig.state.stats.segments == segments);
+}

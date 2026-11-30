@@ -45,6 +45,8 @@ constexpr float FX_STRIP[FX_QUAD_VERTICES * 2] = {0, -1, 1, -1, 1, 1, 0, -1, 1, 
 std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char* fragment, int32_t capacity, size_t stride,
 	const float (&corners)[FX_QUAD_VERTICES * 2]);
 void KillFxGl(std::unique_ptr<FxGl>& gl);
+// An empty name requests an analytic shader. A named asset needs a loaded 2D texture.
+bool FxTextureReady(const char* pool, const std::string& texture);
 // instances [lo, hi) of `data` into the buffer
 void UploadFx(FxGl& gl, const void* data, int32_t lo, int32_t hi);
 // `count` quads with the bound state and the enabled program, with gl.texture on unit 0 when it has one

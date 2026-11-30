@@ -114,6 +114,32 @@ int LDidDraw(lua_State* L) {
 	return 1;
 }
 
+void PushCoverage(lua_State* L, const RecipeCoverage& parts) {
+	lua_newtable(L);
+	Flag(L, "ribbon", parts.ribbon);
+	Flag(L, "dash", parts.dash);
+	Flag(L, "thread", parts.thread);
+	Flag(L, "puffs", parts.puffs);
+	if (parts.extraPuffs != 0) LuaPushNamedNumber(L, "extraPuffs", parts.extraPuffs);
+	if (parts.enterWater != 0) LuaPushNamedNumber(L, "enterWater", parts.enterWater);
+	Flag(L, "body", parts.body);
+	Flag(L, "wake", parts.wake);
+	Flag(L, "arc", parts.arc);
+	Flag(L, "waves", parts.waves);
+	Flag(L, "implode", parts.implode);
+	Flag(L, "core", parts.core);
+	Flag(L, "glow", parts.glow);
+	if (!parts.impact.Any()) return;
+	lua_pushliteral(L, "impact");
+	lua_newtable(L);
+	Flag(L, "implode", parts.impact.implode);
+	Flag(L, "shrink", parts.impact.shrink);
+	Flag(L, "release", parts.impact.release);
+	Flag(L, "waves", parts.impact.waves);
+	Flag(L, "stain", parts.impact.stain);
+	lua_rawset(L, -3);
+}
+
 int LCoversWeapon(lua_State* L) {
 	const int weaponDefId = luaL_checkint(L, 1);
 	const System* s = System::Running();
@@ -121,7 +147,8 @@ int LCoversWeapon(lua_State* L) {
 	lua_pushboolean(L, recipe != nullptr);
 	if (recipe == nullptr) return 1;
 	lua_pushlstring(L, recipe->name.data(), recipe->name.size());
-	return 2;
+	PushCoverage(L, s->Coverage(*recipe));
+	return 3;
 }
 
 // the gadget draws the world pass itself, by Draw in its DrawWorld; the world phase then draws nothing

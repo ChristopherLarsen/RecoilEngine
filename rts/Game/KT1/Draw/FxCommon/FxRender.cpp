@@ -98,6 +98,18 @@ void KillFxGl(std::unique_ptr<FxGl>& gl) {
 	gl.reset();
 }
 
+bool FxTextureReady(const char* pool, const std::string& texture) {
+	if (texture.empty()) return true;
+	// An explicit config rebind can retry an asset that the named texture cache saw missing.
+	if (const auto* cached = CNamedTextures::GetInfo(texture); cached != nullptr && cached->id == 0)
+		CNamedTextures::Free(texture);
+	const CNamedTextures::TexInfo* info = CNamedTextures::GetInfo(texture, true);
+	if (info != nullptr && info->id != 0 && info->texType == GL_TEXTURE_2D && info->xsize > 0 && info->ysize > 0)
+		return true;
+	LOG_L(L_WARNING, "[KT1] effect pool %s: cannot load 2D texture %s", pool, texture.c_str());
+	return false;
+}
+
 void UploadFx(FxGl& gl, const void* data, int32_t lo, int32_t hi) {
 	hi = std::min(hi, gl.capacity);
 	if (hi <= lo || lo < 0) return;
@@ -122,13 +134,15 @@ void DrawFx(FxGl& gl, int32_t count) {
 RibbonRenderer::RibbonRenderer() = default;
 RibbonRenderer::~RibbonRenderer() = default;
 
-bool RibbonRenderer::Init(const char* name, const RibbonPoolConfig& config) {
+bool RibbonRenderer::Init(const char* name, const RibbonPoolConfig& config, bool requireTexture) {
 	Kill();
 	const int look = config.look == "smoke" ? static_cast<int>(RibbonLook::Smoke) : static_cast<int>(RibbonLook::Hot);
 	const bool smoke = look == static_cast<int>(RibbonLook::Smoke);
+	const std::string& texture = config.texture.empty() ? RIBBON_TEXTURE[look] : config.texture;
+	if (requireTexture && !FxTextureReady(name, texture)) return false;
 	gl = MakeFxGl(name, RIBBON_VS, smoke ? RIBBON_SMOKE_FS : RIBBON_HOT_FS, config.max, sizeof(RibbonSegment), FX_STRIP);
 	if (gl == nullptr) return false;
-	gl->texture = config.texture.empty() ? RIBBON_TEXTURE[look] : config.texture;
+	gl->texture = texture;
 	gl->additive = !smoke;
 	return true;
 }
@@ -170,12 +184,14 @@ void RibbonRenderer::Kill() { KillFxGl(gl); }
 BodyRenderer::BodyRenderer() = default;
 BodyRenderer::~BodyRenderer() = default;
 
-bool BodyRenderer::Init(const char* name, BodyLook look, const std::string& texture, int32_t max) {
+bool BodyRenderer::Init(const char* name, BodyLook look, const std::string& texture, int32_t max, bool requireTexture) {
 	Kill();
 	const bool glow = look == BodyLook::Glow;
+	const std::string& asset = texture.empty() ? BODY_TEXTURE[static_cast<int>(look)] : texture;
+	if (requireTexture && !FxTextureReady(name, asset)) return false;
 	gl = MakeFxGl(name, BODY_VS, glow ? BODY_GLOW_FS : BODY_CAPSULE_FS, max, sizeof(BodyInstance), FX_QUAD);
 	if (gl == nullptr) return false;
-	gl->texture = texture.empty() ? BODY_TEXTURE[static_cast<int>(look)] : texture;
+	gl->texture = asset;
 	gl->additive = glow;
 	gl->facing = glow;
 	return true;

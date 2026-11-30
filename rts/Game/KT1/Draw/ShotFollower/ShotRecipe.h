@@ -7,6 +7,7 @@
 #ifndef KT1_SHOT_RECIPE_H
 #define KT1_SHOT_RECIPE_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -231,6 +232,7 @@ struct BodyPart : RecipeColour {
 	}
 };
 
+constexpr int32_t MAX_ARC_PIECES = 32;   // DESIGN: points of one arc at most
 struct ArcPart : RecipeColour {
 	bool on = false;                  // DATA
 	float w0 = 0.0f;                  // DATA

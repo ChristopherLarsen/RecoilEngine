@@ -7,9 +7,10 @@
 //                            (gfx_fx_post, while it is Lua: it reads them in place of the FxGlow calls)
 //   Ready()               -> bool [, mappingGeneration]
 //                            Live rule, live FxEvents, a prepared mapping and current-frame Genesis. The generation
-//                            changes after each bind so a caller can cache its weapon coverage until the next bind.
-//   CoversWeapon(id)      -> bool [, recipeName]
-//                            The current ready mapping's exact row for this weapon def, if present.
+//                            changes when the mapping or resource coverage does; cache checks against it.
+//   CoversWeapon(id)      -> bool [, recipeName, parts]
+//                            The current ready mapping's exact row and supported parts. extraPuffs and enterWater
+//                            give supported counts. impact lists individual subparts. prim and pfx are unsupported.
 //   DidDraw()             -> bool           the full world pass already drew this draw frame, hosted or automatic
 //   SetHosted(on)                           ask the gadget to call Draw instead of the automatic world pass
 //   Draw()                -> bool           the native pass has acquired this DrawWorld frame

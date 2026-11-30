@@ -470,6 +470,62 @@ void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjecti
 	s.stats = {};
 }
 
+RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotRecipe& r, bool stainsReady) {
+	const auto ribbonPool = [&](std::string_view name, bool withHead) {
+		return std::any_of(state.ribbons.begin(), state.ribbons.end(), [&](const NamedRibbons& n) {
+			return n.look == name && !n.core.slots.empty() && (!withHead || !n.head.slots.empty())
+				&& (n.core.config.look == "hot" || n.core.config.look == "smoke");
+		});
+	};
+	const auto puffPool = [&](std::string_view name) {
+		const int index = Parts::PuffIndex(name);
+		return index != Parts::NO_PUFF && !state.puffs[index].slots.empty();
+	};
+	const auto sized = [](const auto& p, float start, float end) {
+		return p.life > 0.0f && start >= 0.0f && end >= 0.0f && (start > 0.0f || end > 0.0f) && p.rgba[3] > 0.0f;
+	};
+	const auto strip = [&](const RibbonPart& p) {
+		return p.on && sized(p, p.w0, p.w1) && ribbonPool(p.look, true);
+	};
+	const auto stream = [&](const PuffStream& p) {
+		return p.pfx.empty() && (p.every_s > 0.0f || p.rate > 0.0f) && sized(p, p.s0, p.s1) && puffPool(p.pool);
+	};
+	const auto burst = [&](const Burst& p) { return sized(p, p.s0, p.s1); };
+
+	RecipeCoverage out;
+	out.ribbon = strip(r.ribbon);
+	out.dash = out.ribbon && strip(r.dash);
+	out.thread = out.ribbon && strip(r.thread);
+	out.wake = r.wake.on && r.wake.max_depth > 0.0f && sized(r.wake, r.wake.w0, r.wake.w1)
+		&& ribbonPool(r.wake.look, false);
+	out.puffs = stream(r.puffs);
+	out.extraPuffs = std::count_if(r.extra_puffs.begin(), r.extra_puffs.end(), stream);
+	out.enterWater = std::count_if(r.enter_water.begin(), r.enter_water.end(), [&](const Burst& p) {
+		return p.count > 0 && burst(p) && puffPool(p.pool);
+	});
+
+	const BodyPart& body = r.body;
+	const bool bodyLook = body.look == "capsule" || body.look == "glow" || body.look == "bomb";
+	out.body = body.on && bodyLook && body.length > 0.0f && body.width > 0.0f && body.rgba[3] > 0.0f;
+	out.glow = r.glow_radius > 0.0f && r.glow_amount > 0.0f && (out.body || out.ribbon);
+
+	const bool bubble = puffPool("bubble"), glow = puffPool("glow"), smoke = puffPool("smoke");
+	out.arc = r.family && r.arc.on && sized(r.arc, r.arc.w0, r.arc.w1) && r.arc.length > 0.0f
+		&& r.arc.every_s > 0.0f && r.arc.pieces > 0 && r.arc.pieces <= MAX_ARC_PIECES && ribbonPool("hot", false);
+	out.waves = r.family && r.waves.every_s > 0.0f && burst(r.waves) && bubble;
+	out.implode = r.family && r.implode.every_s > 0.0f && r.implode.count > 0 && burst(r.implode) && glow;
+	out.core = r.family && r.core_size > 0.0f && r.core_colour[3] > 0.0f && smoke;
+
+	if (const ImpactPart& hit = r.impact; hit.on) {
+		out.impact.implode = hit.implode && hit.implosion.count > 0 && burst(hit.implosion) && glow;
+		out.impact.shrink = burst(hit.shrink) && bubble;
+		out.impact.release = hit.release.count > 0 && burst(hit.release) && glow && bubble;
+		out.impact.waves = hit.waves.count > 0 && burst(hit.waves) && bubble;
+		out.impact.stain = hit.stain_size > 0.0f && hit.stain_life > 0.0f && stainsReady;
+	}
+	return out;
+}
+
 // KT1 hot
 void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> shots,
 	std::span<const Core::Fx::WeaponFx* const> weapons, const FollowWorld& world) {

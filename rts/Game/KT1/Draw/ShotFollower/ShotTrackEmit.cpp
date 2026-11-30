@@ -25,7 +25,6 @@ constexpr float ENTER_RISE = 0.8f;            // DESIGN: share of the burst's sp
 constexpr float LIFE_LOW = 0.85f;             // DESIGN: a puff lives 0.85 to 1.15 of its life unless its recipe says
 constexpr float LIFE_SPAN = 0.3f;             // DESIGN
 constexpr float CORE_LIFE_S = 0.0666667f;     // DESIGN (gfx_shots.lua FamilyFrame): the dark core's two frames
-constexpr int32_t MAX_ARC_PIECES = 32;        // DESIGN: points of one arc at most
 
 float Jittered(float life, Random& random) { return life * (LIFE_LOW + LIFE_SPAN * random.Unit()); }
 

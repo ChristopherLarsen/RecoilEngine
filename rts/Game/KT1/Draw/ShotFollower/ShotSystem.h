@@ -37,9 +37,9 @@ public:
 	const char* Name() const override;
 	unsigned Phases() const override;
 	int Order() const override;
-	bool Active() const override { return Enabled(); }
+	// Capture switches only world ownership. Keep consuming steps and shot ends while its off arm is displayed.
+	bool Active() const override { return SwitchMode() == Mode::On; }
 	bool ReadsVisibleUnits() const override { return true; }
-	void Resumed() override;
 	void Draw(const DrawContext& ctx) override;
 	void Kill() override;
 
@@ -51,6 +51,7 @@ public:
 	bool Settled() const;
 	bool DidDraw() const;
 	const ShotRecipe* RecipeForWeapon(int weaponDefId) const;
+	RecipeCoverage Coverage(const ShotRecipe& recipe) const;
 	uint32_t MappingGeneration() const { return mappingGeneration; }
 	bool DrawHosted();                        // true once this hosted world pass has drawn
 	bool Reload(const char* why);
@@ -67,7 +68,8 @@ private:
 	// KT1ShotFollower.cpp
 	void Genesis(const DrawContext& ctx);
 	bool DrawReady(const DrawContext& ctx);
-	bool Prepare(const DrawContext& ctx);     // false: not ready, or no GL
+	bool PreparePlan(const DrawContext& ctx);
+	bool PrepareDraw();
 	void ReadWeapons(const DrawContext& ctx);
 	FollowIn MakeIn(const DrawContext& ctx, int32_t step) const;
 	FollowWorld MakeWorld();
@@ -105,12 +107,13 @@ private:
 	const DrawContext* drawing = nullptr;     // while the follower runs: what its questions are answered from
 	int32_t excluded = -1;                    // the unit a unit-near question leaves out
 	float bodiesAt = 0.0f, glowPulse = 0.0f;
-	int32_t lastStep = -1;
 	int32_t lastStainStep = -1;
 	DrawOwnership ownership;
 	int followedWeapons = 0;
 	uint32_t mappingGeneration = 0;
-	bool prepared = false, failed = false, warned = false;
+	bool planReady = false, planFailed = false;
+	bool hasStainRecipes = false, stainsReady = false;
+	bool prepared = false, drawFailed = false, warned = false;
 };
 
 } // namespace KT1::ShotFollower

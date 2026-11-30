@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 
 #include "Game/CameraHandler.h"
@@ -52,7 +53,8 @@ constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no shot samples this long i
 constexpr float STAIN_TURN_X = 0.37f;     // DESIGN (gfx_shots.lua Stain): a stain's rotation by its place
 constexpr float STAIN_TURN_Z = 0.11f;     // DESIGN (gfx_shots.lua Stain)
 constexpr float FULL_TURN = 6.283f;       // DESIGN (gfx_shots.lua Stain)
-constexpr int STAIN_TEXTURES = 4;         // DESIGN: mainscar_1 .. 4 (gfx_shots.lua Stain)
+// DESIGN (gfx_shots.lua Stain): the selected craters.
+constexpr std::string_view STAIN_TEXTURES[] = {"mainscar_1", "mainscar_2", "mainscar_3", "mainscar_4"};
 
 bool InView(const CMatrix44f& viewProj, const Vec3& p) {
 	const float4 c = viewProj * float4(p.x, p.y, p.z, 1.0f);
@@ -83,32 +85,28 @@ void System::Start() {
 	ends.reserve(ENDS_MAX);
 	DrawPhases::Add(this);
 	DisplaySink::Listen<Core::Fx::ShotEnd>([this](const Core::Fx::ShotEnd& m) {
-		if (Enabled() && ends.size() < ENDS_MAX) ends.push_back(m);
+		if (ends.size() < ENDS_MAX) ends.push_back(m);
 	});
 }
 
 // The next Genesis binds the new rows. Keep the hosted route and any world pass already drawn this frame.
 void System::ConfigReloaded() {
-	Resumed();
+	if (planReady) DropStains();
+	KillRenderers();
+	planReady = planFailed = prepared = drawFailed = false;
+	hasStainRecipes = stainsReady = false;
+	lastStainStep = -1;
+	ownership.plannedStep = -1;
+	ownership.settledFrame = 0;
+	followedWeapons = 0;
+	ends.clear();
 	clock = {};
-	failed = false;
 	view = nullptr;
 }
 
 const char* System::Name() const { return NAME; }
 unsigned System::Phases() const { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::World); }
 int System::Order() const { return DRAW_ORDER; }
-
-void System::Resumed() {
-	lastStep = lastStainStep = -1;
-	ownership.settledFrame = 0;
-	followedWeapons = 0;
-	ends.clear();
-	if (!prepared) return;
-	DropStains();     // what was followed before the pause is old
-	KillRenderers();
-	prepared = false;
-}
 
 bool System::Ready() const {
 	return ownership.Ready(globalRendering->drawFrame, Enabled() && SwitchMode() == Mode::On,
@@ -123,6 +121,10 @@ const ShotRecipe* System::RecipeForWeapon(int weaponDefId) const {
 	if (!Ready() || weaponDefId < 0 || static_cast<size_t>(weaponDefId) >= weaponPointers.size()) return nullptr;
 	const Core::Fx::WeaponFx* def = weaponPointers[weaponDefId];
 	return def != nullptr ? &config.recipes[def->look] : nullptr;
+}
+
+RecipeCoverage System::Coverage(const ShotRecipe& recipe) const {
+	return DescribeRecipeCoverage(state, recipe, stainsReady);
 }
 
 void System::Draw(const DrawContext& ctx) {
@@ -141,6 +143,7 @@ bool System::DrawReady(const DrawContext& ctx) {
 	ownership.drawnFrame = ctx.facts.Frame();
 	if (lastStainStep != ctx.facts.Step()) {
 		lastStainStep = ctx.facts.Step();
+		if (!stainsReady) DiscardPendingStains(state);
 		Stains(clock.simNow);
 	}
 	return true;
@@ -222,9 +225,9 @@ void System::ReadWeapons(const DrawContext& ctx) {
 	LOG("[KT1] ShotFollower: %d weapons followed, %d recipes", followedWeapons, static_cast<int>(config.recipes.size()));
 }
 
-bool System::Prepare(const DrawContext& ctx) {
-	if (prepared) return true;
-	if (failed || config.recipes.empty() || !Core::Rate::IsSet()) return false;
+bool System::PreparePlan(const DrawContext& ctx) {
+	if (planReady) return true;
+	if (planFailed || config.recipes.empty() || !Core::Rate::IsSet()) return false;
 	const auto* defs = ctx.view.Snapshots<Core::Fx::WeaponFx>();
 	const auto* samples = ctx.view.Snapshots<Core::Fx::ShotSample>();
 	if (!Fx::Active() || defs == nullptr || samples == nullptr || !defs->Ready() || !samples->Ready()) {
@@ -236,14 +239,33 @@ bool System::Prepare(const DrawContext& ctx) {
 	}
 	ReadWeapons(ctx);
 	if (followedWeapons == 0) {
-		failed = true;    // weapon defs are fixed; a later config reload can bind a different set
+		planFailed = true;    // weapon defs are fixed; a later config reload can bind a different set
 		return false;
 	}
 	InitFollower(state, config, samples->Capacity());
+	bool renderable = false;
+	for (const Core::Fx::WeaponFx* def : weaponPointers) {
+		if (def == nullptr) continue;
+		const RecipeCoverage parts = DescribeRecipeCoverage(state, config.recipes[def->look], config.track.stains_max > 0);
+		renderable |= parts.Any();
+		hasStainRecipes |= parts.impact.stain;
+	}
+	if (!renderable) {
+		planFailed = true;
+		LOG_L(L_WARNING, "[KT1] ShotFollower: none of the mapped recipes has supported parts");
+		return false;
+	}
 	shots.clear();
 	shots.reserve(static_cast<size_t>(std::max(config.track.scan_max, 0)));
+	planReady = true;
+	return true;
+}
+
+bool System::PrepareDraw() {
+	if (prepared) return true;
+	if (drawFailed) return false;
 	if (!MakeRenderers()) {
-		failed = true;
+		drawFailed = true;
 		KillRenderers();
 		LOG_L(L_WARNING, "[KT1] ShotFollower: shot effects off (a pool cannot be drawn)");
 		return false;
@@ -333,7 +355,8 @@ void System::Stains(float now) {
 		KT1::FxDecals::DecalRequest r;
 		r.kind = KT1::FxDecals::MarkKind::Crater;
 		const int cell = static_cast<int>(std::floor(stain.pos.x + stain.pos.z));
-		std::snprintf(r.texture, sizeof(r.texture), "mainscar_%d", 1 + std::abs(cell) % STAIN_TEXTURES);
+		const std::string_view texture = STAIN_TEXTURES[std::abs(cell) % std::size(STAIN_TEXTURES)];
+		std::snprintf(r.texture, sizeof(r.texture), "%s", texture.data());
 		r.x = stain.pos.x;
 		r.z = stain.pos.z;
 		r.halfX = r.halfZ = stain.size;
@@ -354,17 +377,25 @@ void System::DropStains() {
 void System::Genesis(const DrawContext& ctx) {
 	if (ownership.HasUndrawnPlan()) DiscardPendingStains(state);
 	ownership.settledFrame = 0;
-	if (!Enabled() || SwitchMode() != Mode::On || !Prepare(ctx)) {
+	if (!PreparePlan(ctx)) {
 		ends.clear();
 		return;
 	}
+	const bool on = Enabled();
+	if (!on) DropStains();
+	if (on && PrepareDraw()) {
+		const bool canPlaceStains = hasStainRecipes && FxDecals::CanSubmitTextures(STAIN_TEXTURES);
+		if (stainsReady != canPlaceStains) {
+			stainsReady = canPlaceStains;
+			++mappingGeneration;
+		}
+		ownership.settledFrame = ctx.facts.Frame();
+	}
 	view = &ctx.view;
-	ownership.settledFrame = ctx.facts.Frame();
 	KT1::FxDraw::View().Frame(ctx.facts);
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 	const int32_t step = ctx.facts.Step();
-	if (step == lastStep) return;
-	lastStep = step;
+	if (!ownership.BeginPlan(step)) return;
 	const spring_time from = spring_gettime();
 	const FollowIn in = MakeIn(ctx, step);
 	const FollowWorld world = MakeWorld();
@@ -377,6 +408,7 @@ void System::Genesis(const DrawContext& ctx) {
 	excluded = -1;
 	Gather(ctx);
 	FollowStep(state, in, shots, weaponPointers, world);
+	if (!ownership.Settled(ctx.facts.Frame())) DiscardPendingStains(state);
 	drawing = nullptr;
 	if (Plan::DueAt(step, 0, Core::Rate::Every(config.track.body_write_s))) bodiesAt = in.simNow;
 	const uint32_t seen = static_cast<uint32_t>(state.plan.size());

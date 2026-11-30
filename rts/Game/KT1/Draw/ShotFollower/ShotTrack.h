@@ -9,6 +9,7 @@
 #define KT1_SHOT_TRACK_H
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -128,6 +129,22 @@ struct RibbonLookRow {                // a ribbon pool a recipe's parts name
 	}
 };
 
+struct ImpactCoverage {
+	bool implode = false, shrink = false, release = false, waves = false, stain = false;
+	bool Any() const { return implode || shrink || release || waves || stain; }
+};
+
+struct RecipeCoverage {
+	bool ribbon = false, dash = false, thread = false, wake = false;
+	bool puffs = false, body = false, arc = false, waves = false, implode = false, core = false, glow = false;
+	size_t extraPuffs = 0, enterWater = 0;
+	ImpactCoverage impact;
+	bool Any() const {
+		return ribbon || dash || thread || wake || puffs || body || arc || waves || implode || core || glow
+			|| extraPuffs != 0 || enterWater != 0 || impact.Any();
+	}
+};
+
 struct FollowerConfig {               // game/data/kt1/shotfollower.json
 	Plan::ShotFollowerConfig plan;
 	TrackConfig track;
@@ -236,6 +253,8 @@ struct FollowWorld {                  // asked of the caller
 struct ShotIn { int32_t projectile = -1; const Core::Fx::ShotSample* sample = nullptr; };
 
 void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjectiles);
+// Report parts backed by valid data and usable pools. Use only after the renderer has been prepared to claim a draw.
+RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotRecipe& recipe, bool stainsReady);
 // every shot of this step: adopts the new ones, plans the cap, lays ribbons, puffs, wakes, arcs and bodies
 void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> shots, std::span<const Core::Fx::WeaponFx* const> weapons,
 	const FollowWorld& world);

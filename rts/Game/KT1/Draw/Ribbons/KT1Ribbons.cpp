@@ -20,6 +20,7 @@
 //                                                  planMs, drawMs, frames, drawFrames, heavy }
 //                                                  (counts of the last frame; ms and frames add up since the start)
 //             Spring.KT1.Ribbons.SetLimits(t)   t = { limiting, extrasMax, lifeMax, lifeK, cap, setting, scale }: any subset
+//             Spring.KT1.Ribbons.SetLuaFallback(on) -> suspend standalone strips while Lua is the fallback owner
 //             Spring.KT1.Ribbons.Config()       -> the plan numbers in use
 // Rule:       the follower's, step for step (gfx_shots.lua GameFrame and Bodies; LuaUI/fx/shots.lua S.*): each game frame, the shots in
 //             the camera view with a ribbon recipe that the viewer may see get a band by camera distance, are eligible by the setting,
@@ -48,6 +49,7 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Ribbons/RibbonsConfig.h"
 #include "Game/KT1/Draw/ShotFollower/ShotFollowerApi.h"
+#include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
@@ -323,7 +325,7 @@ public:
 	}
 
 	void DrawWorld() override {
-		if (globalRendering->drawFrame == lastDrawFrame) return;
+		if (luaFallback || globalRendering->drawFrame == lastDrawFrame) return;
 		lastDrawFrame = globalRendering->drawFrame;
 		if (ShotFollower::DeferStandaloneRibbons()) {
 			deferredFrame = lastDrawFrame;
@@ -335,6 +337,7 @@ public:
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Stats", LStats);
 		LuaPushRawNamedCFunc(L, "SetLimits", LSetLimits);
+		if (!CLuaHandle::GetHandleSynced(L)) LuaPushRawNamedCFunc(L, "SetLuaFallback", LSetLuaFallback);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
 		LuaPushRawNamedCFunc(L, "Debug", LDebug);
 	}
@@ -343,12 +346,13 @@ private:
 	void FinishWorldDraw() {
 		if (deferredFrame == 0 || deferredFrame != globalRendering->drawFrame) return;
 		deferredFrame = 0;
-		if (!ShotFollower::DidDraw()) {
-			if (Enabled()) DrawFallback();
-			return;
-		}
+		if (ShotFollower::DidDraw()) ClearTrails();
+		else if (Enabled() && !luaFallback) DrawFallback();
+	}
+
+	void ClearTrails() {
 		if (lastFrame < 0) return;
-		// Resume from current projectile points after the full follower releases ownership.
+		// A new owner starts from current projectile points.
 		shots.clear();
 		live.clear();
 		for (auto& pool : pools) pool->Clear();
@@ -735,6 +739,17 @@ private:
 		LuaPushNamedBool(L, "heavy", r->heavyNow);
 		return 1;
 	}
+	static int LSetLuaFallback(lua_State* L) {
+		Ribbons* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L)) return 0;
+		const bool on = lua_toboolean(L, 1);
+		if (r->luaFallback != on) {
+			r->luaFallback = on;
+			r->deferredFrame = 0;
+			r->ClearTrails();
+		}
+		return 0;
+	}
 	static int LSetLimits(lua_State* L) {
 		Ribbons* r = Self();
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
@@ -807,6 +822,7 @@ private:
 	std::vector<Shot> shots;
 	int lastFrame = -1; unsigned int lastDrawFrame = ~0u;
 	uint32_t deferredFrame = 0;
+	bool luaFallback = false;
 	bool heavyNow = false;
 	// GL
 	bool glTried = false;

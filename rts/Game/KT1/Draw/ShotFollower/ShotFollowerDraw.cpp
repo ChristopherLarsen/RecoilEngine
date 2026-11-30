@@ -20,22 +20,21 @@ std::string PoolName(const std::string& part) { return "ShotFollower." + part; }
 
 bool System::MakeRenderers() {
 	for (const NamedRibbons& n : state.ribbons) {
-		RibbonPair pair{std::make_unique<KT1::FxDraw::RibbonRenderer>(), std::make_unique<KT1::FxDraw::RibbonRenderer>()};
-		if (!pair.core->Init(PoolName(n.look).c_str(), n.core.config)
-			|| !pair.head->Init(PoolName(n.look + ".head").c_str(), n.head.config))
+		const RibbonPair& pair = ribbonRenderers.emplace_back(RibbonPair{
+			std::make_unique<KT1::FxDraw::RibbonRenderer>(), std::make_unique<KT1::FxDraw::RibbonRenderer>()});
+		if (!pair.core->Init(PoolName(n.look).c_str(), n.core.config, true)
+			|| !pair.head->Init(PoolName(n.look + ".head").c_str(), n.head.config, true))
 			return false;
-		ribbonRenderers.push_back(std::move(pair));
 	}
 	for (size_t i = 0; i < bodyRenderers.size(); ++i)
-		if (!bodyRenderers[i].Init(PoolName(BODY_NAMES[i]).c_str(), static_cast<BodyLook>(i), "", config.track.bodies_max))
+		if (!bodyRenderers[i].Init(PoolName(BODY_NAMES[i]).c_str(), static_cast<BodyLook>(i), "", config.track.bodies_max, true))
 			return false;
 	for (size_t i = 0; i < puffRenderers.size(); ++i)
-		if (!puffRenderers[i].Init(PoolName("puffs." + std::to_string(i)).c_str(), state.puffs[i].config)) return false;
-	// a textured layer pool that cannot be made is left out (as the gadget does); its layers show nothing
+		if (!puffRenderers[i].Init(PoolName("puffs." + std::to_string(i)).c_str(), state.puffs[i].config, true)) return false;
 	for (const LayerPool& p : state.layers) {
-		auto renderer = std::make_unique<KT1::FxDraw::ParticleRenderer>();
-		if (!renderer->Init(PoolName("layer." + p.code).c_str(), p.pool.config)) renderer.reset();
-		layerRenderers.push_back(std::move(renderer));
+		if (p.pool.config.texture.empty()) return false;
+		auto& renderer = layerRenderers.emplace_back(std::make_unique<KT1::FxDraw::ParticleRenderer>());
+		if (!renderer->Init(PoolName("layer." + p.code).c_str(), p.pool.config, true)) return false;
 	}
 	glowPulse = 0.0f;
 	for (const ShotRecipe& r : config.recipes)
@@ -54,8 +53,7 @@ void System::KillRenderers() {
 	ribbonRenderers.clear();
 	for (auto& r : bodyRenderers) r.Kill();
 	for (auto& r : puffRenderers) r.Kill();
-	for (auto& r : layerRenderers)
-		if (r != nullptr) r->Kill();
+	for (auto& r : layerRenderers) r->Kill();
 	layerRenderers.clear();
 }
 
@@ -89,7 +87,7 @@ void System::DrawAll(const DrawContext& ctx) {
 	DrawRibbons(ctx, false);
 	puffRenderers[1].Draw(state.puffs[1], ctx.facts, clock.now);     // DESIGN: glow
 	for (size_t i = 0; i < layerRenderers.size(); ++i)               // darkening pools come first in the list
-		if (layerRenderers[i] != nullptr) layerRenderers[i]->Draw(state.layers[i].pool, ctx.facts, clock.now);
+		layerRenderers[i]->Draw(state.layers[i].pool, ctx.facts, clock.now);
 	bodies(BodyLook::Glow, glowPulse);
 	costs.drawMs += (spring_gettime() - from).toMilliSecsf();
 	++costs.draws;
