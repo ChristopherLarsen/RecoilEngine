@@ -52,7 +52,7 @@
 #include <string>
 #include <vector>
 
-CONFIG(bool, SupComRouteLog).defaultValue(false).description("supcom: log the route follower's searches, waits and endings (diagnosis; no effect on the game).");
+CONFIG(bool, SupComRouteLog).defaultValue(true).description("supcom: log the route follower's searches, waits and endings (diagnosis; no effect on the game).");
 
 namespace {
 	float Opt(const char* name, float def)
@@ -658,9 +658,9 @@ void CSupComGroundMoveType::FlushRouteOps()
 		CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType);
 		if (mt == nullptr)
 			continue;
-		const bool trace = RouteLog() && (gs->frameNum <= 600 || mt->rfScriptPos > 0);
+		const bool trace = RouteLog() && gs->frameNum >= 1195 && gs->frameNum <= 1245;
 		if (trace)
-			LOG("[SupComRouteT] f=%d u=%d in p=%a,%a path %u next %d aim %d npts %d", gs->frameNum, id, u->pos.x, u->pos.z, mt->rfPathID, mt->rfNext, mt->rfAimIdx, int(mt->rfPts.size()));
+			LOG("[SupComRouteT] f=%d u=%d in p=%a,%a path %u/%u next %d aim %d npts %d act %d still %d,%a,%a rc %d wu %d ew %d ad %a w%d r%d q%d fr%d ss%d lw%d ws%d ps %d", gs->frameNum, id, u->pos.x, u->pos.z, mt->rfPathID, mt->pathID, mt->rfNext, mt->rfAimIdx, int(mt->rfPts.size()), int(mt->rfActive), mt->rfStillFrame, mt->rfStillPos.x, mt->rfStillPos.z, mt->rfRecheckFrame, mt->rfWaitUntil, mt->rfEngineWait, mt->rfAimDist, mt->rfWaits, mt->rfRounds, mt->rfRequests, int(mt->rfFresh), int(mt->rfShortSeen), int(mt->rfLastWaited), int(mt->rfWaitShort), int(mt->progressState));
 		mt->RouteFollowUpdate();
 		if (trace)
 			LOG("[SupComRouteT] f=%d u=%d out path %u next %d aim %d npts %d a=%a,%a", gs->frameNum, id, mt->rfPathID, mt->rfNext, mt->rfAimIdx, int(mt->rfPts.size()), mt->rfAim.x, mt->rfAim.z);
