@@ -28,6 +28,7 @@ AMoveType* MoveTypeFactory::GetMoveType(CUnit* unit, const UnitDef* ud) {
 	static_assert(sizeof(CSupComGroundMoveType) <= sizeof(unit->amtMemBuffer), "");
 	static_assert(sizeof(CSupComAirMoveType) <= sizeof(unit->amtMemBuffer), "");
 	static_assert(sizeof(CScriptMoveType) <= sizeof(unit->smtMemBuffer), "");
+	static_assert(alignof(CGroundMoveType) <= MOVETYPE_BUFFER_ALIGN && alignof(CSupComGroundMoveType) <= MOVETYPE_BUFFER_ALIGN && alignof(CSupComAirMoveType) <= MOVETYPE_BUFFER_ALIGN, "");
 
 	if (ud->IsGroundUnit()) {
 		// mobile ground-unit

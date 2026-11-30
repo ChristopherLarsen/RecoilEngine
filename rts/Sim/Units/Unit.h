@@ -3,6 +3,7 @@
 #ifndef UNIT_H
 #define UNIT_H
 
+#include <memory>
 #include <vector>
 
 #include "Sim/Objects/SolidObject.h"
@@ -14,10 +15,8 @@
 // Added only to calculate the size of unit memory buffers.
 // change as appropriate if the largest type changes.
 
-// for amtMemBuffer
-#include "Sim/MoveTypes/GroundMoveType.h"
-#include "Sim/MoveTypes/SupComAirMoveType.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+// for amtMemBuffer: a fixed size, so that the move type headers stay out of Unit.h (MoveTypeStorage.h)
+#include "Sim/MoveTypes/MoveTypeStorage.h"
 
 // for smtMemBuffer
 #include "Sim/MoveTypes/ScriptMoveType.h"
@@ -30,6 +29,7 @@
 
 
 class CPlayer;
+struct SupComUnitState;
 class CCommandAI;
 class CGroup;
 class CMissileProjectile;
@@ -252,15 +252,9 @@ protected:
 	float GetFlankingDamageBonus(const float3& attackDir);
 
 public: // unsynced methods
-	int supcomIdleRun = 0; // SupComHalfRate.h: frames idle in a row (not saved state)
-	bool supcomSleep = false; // SupComHalfRate::PlanOffTick: asleep this frame, every movement pass skipped (SupComMoveSleep; not saved state)
-	int supcomSleepRun = 0; // SupComHalfRate.h: frames idle and unmoved in a row (not saved state)
-	float3 supcomSleepPos; // SupComHalfRate.h: position at the last plan pass (a push wakes the unit; not saved state)
-	bool supcomPlanSkip = false; // SupComHalfRate::PlanOffTick: this frame's plan and serial update are skipped (set each frame, not saved state)
-	bool supcomPassMoving = false; // SupComUnitPass move step: moving at its last step
-	int supcomMoveFrame = -1; // SupComHalfRate.h: the last frame its movement update ran (cases read it)
-	float supcomLastHealth = -1.0f; // SupComHalfRate.h: health at the last check (a change wakes it, PRF-002 v1 R2)
-	float supcomSavedMat[16] = {}; // SupComUnitStatic.h: synced matrix at the last prev-frame save (not saved state)
+	// supcom per-unit state (SupComUnitState.h): out of line, so that adding a field does not recompile every includer
+	// of Unit.h (HEADER-FANOUT.md P2). Made with the unit, never null; not saved state.
+	std::unique_ptr<SupComUnitState> supcomState;
 	bool SetGroup(CGroup* newGroup, bool autoSelect = true);
 
 	const CGroup* GetGroup() const;
@@ -313,7 +307,7 @@ public:
 	uint8_t usMemBuffer[sizeof(CLuaUnitScript)];
 	// sufficient for the largest AMoveType (CGroundMoveType)
 	// need two buffers since ScriptMoveType might be enabled
-	uint8_t amtMemBuffer[std::max({sizeof(CGroundMoveType), sizeof(CSupComGroundMoveType), sizeof(CSupComAirMoveType)})];
+	alignas(MOVETYPE_BUFFER_ALIGN) uint8_t amtMemBuffer[MOVETYPE_BUFFER_BYTES];
 	uint8_t smtMemBuffer[sizeof(CScriptMoveType)];
 	// sufficient for the largest CommandAI type (CBuilderCAI)
 	// knowing the exact CAI object size here is not required;

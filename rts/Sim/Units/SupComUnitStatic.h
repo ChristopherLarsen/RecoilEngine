@@ -5,15 +5,16 @@
 #ifndef SUPCOM_UNIT_STATIC_H
 #define SUPCOM_UNIT_STATIC_H
 
+#include "Sim/Units/SupComUnitState.h"
 #include <cstring>
 #include "Unit.h"
 
 inline bool SupComUnitUnchanged(CUnit* u)
 {
 	const CMatrix44f m = u->GetTransformMatrix(true);   // what UpdatePrevFrameTransform reads
-	static_assert(sizeof(m) == sizeof(u->supcomSavedMat), "CMatrix44f is 16 floats");
-	if (std::memcmp(&m, u->supcomSavedMat, sizeof(m)) != 0) {
-		std::memcpy(u->supcomSavedMat, &m, sizeof(m));
+	static_assert(sizeof(m) == sizeof(u->supcomState->supcomSavedMat), "CMatrix44f is 16 floats");
+	if (std::memcmp(&m, u->supcomState->supcomSavedMat, sizeof(m)) != 0) {
+		std::memcpy(u->supcomState->supcomSavedMat, &m, sizeof(m));
 		return false;
 	}
 	if (std::memcmp(&u->pos, &u->preFrameTra.t, sizeof(float3)) != 0)

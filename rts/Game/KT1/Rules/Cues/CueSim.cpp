@@ -3,6 +3,7 @@
 // step; build loops once per check period; shots and impacts come from the engine's call-ins.
 // The build-beam rule is gamedata/fx_build_logic.lua BeamOn.
 
+#include "Sim/Units/SupComUnitState.h"
 #include "CueSim.h"
 
 #include <cmath>
@@ -252,7 +253,7 @@ void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr) continue;
 		// with the unit pass's move step, what it decided after the last move types (the events the gadget read); else the speed now
-		const bool moving = movesFromPass ? u->supcomPassMoving : u->speed.w > params.movingSpeed;
+		const bool moving = movesFromPass ? u->supcomState->supcomPassMoving : u->speed.w > params.movingSpeed;
 		if (!Cue::MoveChanged(state, id, moving)) continue;
 		moves.push_back({Of(u), moving});
 	}

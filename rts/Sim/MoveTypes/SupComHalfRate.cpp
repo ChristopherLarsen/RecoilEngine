@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // supcom: see SupComHalfRate.h.
 
+#include "Sim/Units/SupComUnitState.h"
 #include "SupComHalfRate.h"
 
 #include <algorithm>
@@ -48,8 +49,8 @@ namespace {
 
 	bool UnitIdle(CUnit* u) {
 		// PRF-002 v1 R2: a change of health (damage or regeneration) is a change: awake on the next tick
-		const bool sameHealth = (u->health == u->supcomLastHealth);
-		u->supcomLastHealth = u->health;
+		const bool sameHealth = (u->health == u->supcomState->supcomLastHealth);
+		u->supcomState->supcomLastHealth = u->health;
 		return sameHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding() && u->GetTransporter() == nullptr
 			&& u->commandAI != nullptr && u->commandAI->commandQue.empty()
 			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES;
@@ -57,8 +58,8 @@ namespace {
 
 	// the run of idle frames, kept in the unit; true when the unit is on half rate this frame
 	bool Half(CUnit* u, bool idle) {
-		if (!idle) { u->supcomIdleRun = 0; return false; }
-		if (u->supcomIdleRun < IDLE_FRAMES) { ++u->supcomIdleRun; return false; }
+		if (!idle) { u->supcomState->supcomIdleRun = 0; return false; }
+		if (u->supcomState->supcomIdleRun < IDLE_FRAMES) { ++u->supcomState->supcomIdleRun; return false; }
 		return true;
 	}
 }
@@ -67,13 +68,13 @@ bool SupComHalfRate::SkipGround(CUnit* u)
 {
 	if (!Enabled())
 		return false;
-	if (u->supcomSleep) { Tally(true, true); return true; }
+	if (u->supcomState->supcomSleep) { Tally(true, true); return true; }
 	const CGroundMoveType* mt = static_cast<const CGroundMoveType*>(u->moveType);
 	const bool idle = UnitIdle(u) && u->speed.w == 0.0f && mt->SupComQuiet();
 	const bool half = Half(u, idle);
 	Tally(true, half);
 	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0;
-	if (!skip) u->supcomMoveFrame = gs->frameNum;
+	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
 
@@ -89,7 +90,7 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 	const bool half = Half(u, rest);
 	Tally(false, half);
 	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0;   // PRF-002 v1 R1: updated when tick + id is even
-	if (!skip) u->supcomMoveFrame = gs->frameNum;
+	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
 
@@ -102,27 +103,27 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 	if (on && Enabled() && (odd || sleepOn)) {
 		// the idle test of SkipGround, read only (the health it compares with is the last pre-collision step's)
 		const CGroundMoveType* mt = static_cast<const CGroundMoveType*>(u->moveType);
-		skip = u->health == u->supcomLastHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding() && !u->IsFalling()
+		skip = u->health == u->supcomState->supcomLastHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding() && !u->IsFalling()
 			&& u->GetTransporter() == nullptr && !u->requestRemoveUnloadTransportId && u->commandAI != nullptr && u->commandAI->commandQue.empty()
 			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES && u->speed.w == 0.0f && mt->SupComPlanQuiet();
 	}
 	bool sleep = false;
 	if (sleepOn) {
 		// SupComMoveSleep (DESIGN): idle and not moved since the last plan pass, SLEEP_FRAMES frames in a row
-		const bool still = skip && u->pos == u->supcomSleepPos;
-		u->supcomSleepRun = still ? std::min(u->supcomSleepRun + 1, SLEEP_FRAMES) : 0;
-		u->supcomSleepPos = u->pos;
-		sleep = (u->supcomSleepRun >= SLEEP_FRAMES);
+		const bool still = skip && u->pos == u->supcomState->supcomSleepPos;
+		u->supcomState->supcomSleepRun = still ? std::min(u->supcomState->supcomSleepRun + 1, SLEEP_FRAMES) : 0;
+		u->supcomState->supcomSleepPos = u->pos;
+		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES);
 		skip = skip && (odd || sleep);
 	}
-	u->supcomSleep = sleep;
-	u->supcomPlanSkip = skip;
+	u->supcomState->supcomSleep = sleep;
+	u->supcomState->supcomPlanSkip = skip;
 	return skip;
 }
 
-bool SupComHalfRate::Asleep(const CUnit* u) { return u->supcomSleep; }
+bool SupComHalfRate::Asleep(const CUnit* u) { return u->supcomState->supcomSleep; }
 
-void SupComHalfRate::Moved(CUnit* u) { u->supcomMoveFrame = gs->frameNum; }
+void SupComHalfRate::Moved(CUnit* u) { u->supcomState->supcomMoveFrame = gs->frameNum; }
 
 // Spring.SupComHalfRateInfo(unitID) -> lastMoveFrame, idleRun   (synced read; nil for an invalid unit; PRF-002 cases)
 static int HalfRateInfo(lua_State* L)
@@ -130,8 +131,8 @@ static int HalfRateInfo(lua_State* L)
 	const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
 	if (u == nullptr)
 		return 0;
-	lua_pushnumber(L, u->supcomMoveFrame);
-	lua_pushnumber(L, u->supcomIdleRun);
+	lua_pushnumber(L, u->supcomState->supcomMoveFrame);
+	lua_pushnumber(L, u->supcomState->supcomIdleRun);
 	return 2;
 }
 
