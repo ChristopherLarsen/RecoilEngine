@@ -1,0 +1,275 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement core, engine-free: the rules of place_rules.lua, with the expected values of game-build
+// tools/test/cases/bld_placement.lua (same ids where the case is the same). Units, sites and ids are the tests' own.
+
+#include "Game/KT1/Core/Placement/PlacementRules.h"
+#include "Game/KT1/Core/Placement/PlacementSite.h"
+#include "Game/KT1/Core/Placement/PlacementKinds.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+#include <string>
+
+namespace {
+
+using namespace KT1::Core::Placement;
+
+constexpr float SITE_HALF = 16;          // a k22 site: 2 by 2 cells of 16 elmos
+
+Rect Site(float x, float z, float half = SITE_HALF) { return Around(x, z, Half{half, half}); }
+
+struct UOpt {
+	bool idle = true, moving = false, airborne = false, carried = false, building = false;
+};
+SiteUnit U(int id, int team, float x, float z, UOpt o = {}) {
+	SiteUnit u;
+	u.id = id;
+	u.team = team;
+	u.x = x;
+	u.z = z;
+	u.half = Half{8, 8};
+	u.idle = o.idle;
+	u.moving = o.moving;
+	u.airborne = o.airborne;
+	u.carried = o.carried;
+	u.building = o.building;
+	return u;
+}
+
+const PlanOptions OPTS{16, 4, 8, 48};    // place_values: cell, rings, gap, max tests
+
+struct Result {
+	Blockers b;
+	std::vector<Planned> plan;
+	std::vector<int> none;
+	Start start = Start::START;
+};
+
+template<class F> Result Run(const Rect& site, const std::vector<SiteUnit>& units, F&& isFree) {
+	Result r;
+	SortBlockers(site, 0, units, r.b);
+	Plan(site, units, r.b.move, OPTS, isFree, r.plan, r.none);
+	r.start = Decide(units, r.b, r.plan);
+	return r;
+}
+Result Run(const Rect& site, const std::vector<SiteUnit>& units) {
+	return Run(site, units, [](float, float, const SiteUnit&) { return true; });
+}
+
+std::string Fmt(const std::vector<Planned>& plan) {
+	std::string s;
+	for (const Planned& p: plan) s += std::to_string(p.id) + "->(" + std::to_string(static_cast<int>(p.x)) + "," + std::to_string(static_cast<int>(p.z)) + ") ";
+	return s;
+}
+
+} // namespace
+
+KT1_CASE("BLD-P1-A", "the idle own unit goes to the nearest free spot, (1032, 1000), outside the site") {
+	const Rect site = Site(1000, 1000);
+	const Result r = Run(site, {U(1, 0, 1010, 1000)});
+	KT1_CHECK_EQ(r.plan.size(), size_t(1));
+	KT1_CHECK_EQ(r.plan[0].x, 1032.0f);
+	KT1_CHECK_EQ(r.plan[0].z, 1000.0f);
+	KT1_CHECK(!Overlap(site, Around(r.plan[0].x, r.plan[0].z, Half{8, 8})));
+	KT1_CHECK(r.start == Start::WAIT);
+}
+
+KT1_CASE("BLD-P1-B", "two idle own units on one spot get two different spots, clear of the site and of each other") {
+	const Rect site = Site(1000, 1000);
+	const Result r = Run(site, {U(1, 0, 1010, 1000), U(2, 0, 1010, 1000)});
+	KT1_CHECK_EQ(r.plan.size(), size_t(2));
+	KT1_CHECK(!Overlap(Around(r.plan[0].x, r.plan[0].z, Half{8, 8}), Around(r.plan[1].x, r.plan[1].z, Half{8, 8})));
+}
+
+KT1_CASE("BLD-001-M", "an enemy unit idle in the footprint: not moved; the start waits") {
+	const Result r = Run(Site(1000, 1000), {U(1, 1, 1000, 1000)});
+	KT1_CHECK(r.b.move.empty());
+	KT1_CHECK_EQ(r.b.others.size(), size_t(1));
+	KT1_CHECK(r.plan.empty());
+	KT1_CHECK(r.start == Start::WAIT);
+}
+
+KT1_CASE("BLD-001-N", "an own unit moving through with orders: not moved; construction starts while it passes") {
+	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false, true})});
+	KT1_CHECK(r.plan.empty());
+	KT1_CHECK_EQ(r.b.moving.size(), size_t(1));
+	KT1_CHECK(r.start == Start::PASS);
+}
+
+KT1_CASE("BLD-P1-J", "an own idle unit already being moved out: not moved again; the start waits") {
+	const Result r = Run(Site(1000, 1000), {U(1, 0, 1010, 1000, {true, true})});
+	KT1_CHECK(r.plan.empty());
+	KT1_CHECK_EQ(r.b.clearing.size(), size_t(1));
+	KT1_CHECK(r.start == Start::WAIT);
+}
+
+KT1_CASE("BLD-P1-K", "own units under way and a busy own unit standing: the engine asks the standing one out") {
+	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, {false, true}), U(2, 0, 990, 1000, {false, false})});
+	KT1_CHECK(r.start == Start::ENGINE);
+}
+
+KT1_CASE("BLD-P1-E", "bounded: with no free ground, no spot and at most clear_max_tests tests") {
+	int tests = 0;
+	const Result r = Run(Site(1000, 1000, 48), {U(1, 0, 1000, 1000)}, [&](float, float, const SiteUnit&) { ++tests; return false; });
+	KT1_CHECK(r.plan.empty());
+	KT1_CHECK_EQ(r.none.size(), size_t(1));
+	KT1_CHECK(tests > 0 && tests <= OPTS.maxTests);
+	KT1_CHECK(r.start == Start::ENGINE);
+}
+
+KT1_CASE("BLD-P1-F", "the nearest spot is taken (east): the next nearest, (1016, 968), north before the equal south one") {
+	const Result r = Run(Site(1000, 1000), {U(1, 0, 1010, 1000)}, [](float x, float, const SiteUnit&) { return x <= 1020; });
+	KT1_CHECK_EQ(r.plan.size(), size_t(1));
+	KT1_CHECK_EQ(r.plan[0].x, 1016.0f);
+	KT1_CHECK_EQ(r.plan[0].z, 968.0f);
+}
+
+KT1_CASE("BLD-P1-G", "deterministic: the same plan whatever order the units come in") {
+	const Rect site = Site(1000, 1000, 32);
+	const SiteUnit a = U(3, 0, 990, 1010), b = U(1, 0, 1000, 1000), c = U(2, 0, 1020, 985);
+	const std::string p1 = Fmt(Run(site, {a, b, c}).plan), p2 = Fmt(Run(site, {b, c, a}).plan);
+	KT1_CHECK_EQ(p1, p2);
+	KT1_CHECK(!p1.empty());
+}
+
+KT1_CASE("BLD-P3-A", "a carried unit, a unit being built and an aircraft over the site never block the start") {
+	UOpt carried, built, air;
+	carried.carried = true;
+	built.building = true;
+	air.idle = false;
+	air.airborne = true;
+	const Result r = Run(Site(1000, 1000), {U(1, 0, 1000, 1000, carried), U(2, 1, 1000, 1000, built), U(3, 1, 1000, 1000, air)});
+	KT1_CHECK_EQ(r.b.ground, 0);
+	KT1_CHECK(r.start == Start::START);
+}
+
+KT1_CASE("BLD-001-D", "props under the site go in id order: one with no footprint by its position, a blocking one by overlap") {
+	const Rect site = Site(200, 200);
+	std::vector<int> ids;
+	PropsToClear(site, {Prop{13, 216, 216}, Prop{12, 200, 200}, Prop{14, 300, 300}, Prop{11, 223, 200, 8, 8}, Prop{15, 224.5f, 200, 8, 8}}, ids);
+	KT1_CHECK_EQ(ids.size(), size_t(3));
+	KT1_CHECK_EQ(ids[0], 11);
+	KT1_CHECK_EQ(ids[1], 12);
+	KT1_CHECK_EQ(ids[2], 13);
+}
+
+KT1_CASE("BLD-P2-CLEAR", "a reclaim in front of a build order over its prop is the site's clearing; by hand, of another prop or alone it is not") {
+	const Rect site = Site(200, 200);
+	const Prop f{7, 205, 200};
+	constexpr int MAX_UNITS = 32000, RECLAIM = 90;
+	QueueHead q;
+	q.hasFront = q.hasNext = true;
+	q.frontId = RECLAIM; q.frontParams = 1; q.frontParam0 = float(7 + MAX_UNITS); q.nextId = -42;
+	KT1_CHECK(SiteClearing(q, f, MAX_UNITS, false, RECLAIM, &site));
+	KT1_CHECK(!SiteClearing(q, f, MAX_UNITS, true, RECLAIM, &site));        // given by hand
+	KT1_CHECK(!SiteClearing(q, f, MAX_UNITS, false, RECLAIM, nullptr));     // the next order has no site
+	const Rect far = Site(400, 400);
+	KT1_CHECK(!SiteClearing(q, f, MAX_UNITS, false, RECLAIM, &far));        // the prop is not under it
+	QueueHead other = q;
+	other.frontParam0 = float(8 + MAX_UNITS);
+	KT1_CHECK(!SiteClearing(other, f, MAX_UNITS, false, RECLAIM, &site));   // a reclaim of another prop
+	QueueHead alone = q;
+	alone.hasNext = false;
+	KT1_CHECK(!SiteClearing(alone, f, MAX_UNITS, false, RECLAIM, &site));
+	QueueHead move = q;
+	move.nextId = 10;
+	KT1_CHECK(!SiteClearing(move, f, MAX_UNITS, false, RECLAIM, &site));    // not a build order behind it
+}
+
+KT1_CASE("BLD-006-CLASH", "a site clashes by blocking over the other's skirt or skirt over its blocking; skirts may overlap") {
+	const Rect block = Site(100, 100, 16), skirt = Site(100, 100, 24);
+	KT1_CHECK(!SiteClash(Site(140, 100, 16), Site(140, 100, 24), block, skirt));      // edges touch both ways
+	KT1_CHECK(!SiteClash(Site(145, 100, 16), Site(145, 100, 24), block, skirt));      // skirts overlap only
+	KT1_CHECK(SiteClash(Site(130, 100, 16), Site(130, 100, 24), block, skirt));
+	KT1_CHECK_EQ(FreeWidth(block, Site(148, 100, 16), 0), 16.0f);
+	KT1_CHECK(Passes(16, 16) && !Passes(0, 0) && !Passes(15, 16));
+}
+
+KT1_CASE("BLD-006-PLACEHALF", "the placement half sizes come from place_x, place_z, turned with the facing; none: the footprint") {
+	const Half f = PlaceHalf(4, 2, false, 0, 0, 1);
+	KT1_CHECK_EQ(f.x, 8.0f);
+	KT1_CHECK_EQ(f.z, 16.0f);
+	const Half p = PlaceHalf(4, 2, true, 48, 32, 3);
+	KT1_CHECK_EQ(p.x, 16.0f);
+	KT1_CHECK_EQ(p.z, 24.0f);
+}
+
+KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprints count their edges for the slope") {
+	Layers land;
+	land.land = true;
+	Layers sea;
+	sea.water = true;
+	const auto flat = [](float, float) { return 10.0f; };
+	const auto ramp = [](float x, float) { return x / 4; };
+	const auto wet = [](float x, float) { return x < 108 ? -10.0f : 50.0f; };
+	KT1_CHECK(TestTerrain(land, flat, Site(100, 100), 8, 2, 32, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(land, ramp, Site(100, 100), 8, 2, 4, false, 0) == Terrain::TOO_STEEP);
+	KT1_CHECK(TestTerrain(land, wet, Site(100, 100), 8, 2, 1000, false, 0) == Terrain::WRONG_TERRAIN);
+	KT1_CHECK(TestTerrain(sea, [](float, float) { return -1.0f; }, Site(100, 100), 8, 2, 32, false, 0) == Terrain::WRONG_TERRAIN);
+	KT1_CHECK(TestTerrain(sea, [](float, float) { return -3.0f; }, Site(100, 100), 8, 2, 32, false, 0) == Terrain::OK);
+	// one square (8 elmos, one stride): the centre alone would be flat; the corners give 2 of slope
+	KT1_CHECK(TestTerrain(land, ramp, Site(100, 100, 4), 8, 2, 1.5f, false, 0) == Terrain::TOO_STEEP);
+	std::vector<Point> s;
+	Samples(Around(100, 100, Half{12, 4}), 8, s);
+	KT1_CHECK_EQ(s.size(), size_t(3));                 // x: 92, 100, 108 (the far edge); z: 100
+	KT1_CHECK_EQ(s[2].x, 108.0f);
+}
+
+KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
+	Kind k;
+	k.structure = true;
+	k.layers.land = true;
+	k.variation = 16;
+	k.surfaceDepth = 8;
+	SiteValues v;
+	v.mapX = v.mapZ = 1024;
+	auto flat = [](float, float) { return 10.0f; };
+	auto none = [](float, float) { return false; };
+	auto yes = [](float, float, float, float, bool) { return true; };
+	auto no = [](float, float, float, float, bool) { return false; };
+	float bx = 0, bz = 0;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::NONE);
+	KT1_CHECK_EQ(bx, 200.0f);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, false, v, flat, none, yes, bx, bz) == Reason::NOT_LISTED);
+	KT1_CHECK(CheckSite(k, 4, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::OUTSIDE_MAP);   // as ordered: x1 < 0
+	auto sea = [](float, float) { return -50.0f; };
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, sea, none, yes, bx, bz) == Reason::WRONG_TERRAIN);
+	auto ramp = [](float x, float) { return 4 * x; };   // samples at 196 and 204: 32 elmos apart, over the 16 allowed
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, ramp, none, yes, bx, bz) == Reason::TOO_STEEP);
+	auto taken = [](float, float) { return true; };
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, taken, no, bx, bz) == Reason::OVERLAPS);   // before the deposit
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);        // not a deposit kind
+	k.depositOnly = true;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NO_DEPOSIT);
+	Kind mobile;
+	KT1_CHECK(CheckSite(mobile, -5, -5, 0, false, v, sea, taken, no, bx, bz) == Reason::NONE);    // not a structure: never refused
+	KT1_CHECK(std::string(ReasonText(Reason::OVERLAPS)) == "overlaps structure");
+}
+
+KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
+	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 4 (map units)
+	DefFacts d;
+	d.buildOn = "land,seabed";
+	Kind k = MakeKind(d, c);
+	KT1_CHECK(k.structure && k.layers.land && k.layers.seaFloor && !k.layers.water);
+	KT1_CHECK_EQ(k.variation, 32.0f);       // the default, 4 map units
+	KT1_CHECK_EQ(k.surfaceDepth, 16.0f);
+	d.buildOn.clear();
+	d.floatOnWater = true;
+	d.minWaterDepth = 33;                   // a naval factory, deeper than 2 map units
+	d.maxGroundVariation = "2.5";
+	k = MakeKind(d, c);
+	KT1_CHECK(!k.layers.land && k.layers.water && !k.layers.seaFloor);
+	KT1_CHECK_EQ(k.variation, 20.0f);
+	KT1_CHECK_EQ(k.surfaceDepth, 33.0f);
+	d.maxGroundVariation = "unlimited";
+	KT1_CHECK(MakeKind(d, c).variation > 1e30f);
+	d.maxGroundVariation = "";
+	d.needsPoint = true;                    // a deposit kind: no slope limit
+	KT1_CHECK(MakeKind(d, c).variation > 1e30f && MakeKind(d, c).depositOnly);
+	DefFacts mover;
+	mover.canMove = true;
+	KT1_CHECK(!MakeKind(mover, c).structure);
+	const SiteValues v = MakeSiteValues(c, 2048, 1024);
+	KT1_CHECK_EQ(v.minSubDepth, 48.0f);
+	KT1_CHECK(v.hasSub && v.mapX == 2048 && v.cell == 16);
+}

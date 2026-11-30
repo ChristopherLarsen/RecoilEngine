@@ -1,0 +1,63 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement core: the check of a structure at a site, game_placement.lua's GG.Placement.Check without the engine calls
+// (REQ BLD-001 v12 R2, R6, R7, R10; BLD-002 v2; BLD-004 v3 R2, R6: one reason, in this order). The caller gives what the
+// engine knows: the kind's facts, the map size, the terrain height, the structure in the way, the deposit test.
+#ifndef KT1_PLACEMENT_SITE_H
+#define KT1_PLACEMENT_SITE_H
+
+#include "PlacementRules.h"
+
+#include <cstdint>
+
+namespace KT1::Core::Placement {
+
+// BLD-004 R6, in order. NONE: allowed
+enum class Reason : uint8_t { NONE, NOT_LISTED, OUTSIDE_MAP, WRONG_TERRAIN, TOO_STEEP, OVERLAPS, NO_DEPOSIT };
+const char* ReasonText(Reason r);   // the Lua's text: "not in the builder's build list", ... ("" for NONE)
+
+// what Check needs of a kind (game_placement's per-kind tables)
+struct Kind {
+	bool structure = false;
+	int xsize = 2, zsize = 2;          // engine squares
+	bool fine = false;                 // customParams.supcom_footprint_squares
+	bool depositOnly = false;          // customParams.eco_needs_point
+	Layers layers;
+	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
+	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth, else min_surface_depth
+};
+
+struct SiteValues {
+	float cell = 16, stride = 8, minSubDepth = 0;
+	bool hasSub = false;
+	float mapX = 0, mapZ = 0;
+};
+
+// heightAt(x, z) -> float; occupied(bx, bz) -> bool (a structure clashes with the snapped site, place_rules SiteClash);
+// onPoint(x, z, hx, hz, fine) -> bool (deposit test at the ORDERED position, as the Lua). listed: the builder may build it
+// (true when there is no builder). Returns the reason; bx, bz: the snapped build position (set once the order is inside).
+template<class HeightAt, class Occupied, class OnPoint>
+Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const SiteValues& v, HeightAt&& heightAt,
+	Occupied&& occupied, OnPoint&& onPoint, float& bx, float& bz) {
+	bx = x;
+	bz = z;
+	if (!k.structure) return Reason::NONE;
+	if (!listed) return Reason::NOT_LISTED;
+	const Half h = FootprintHalf(k.xsize, k.zsize, facing);
+	auto outside = [&v](const Rect& r) { return r.x1 < 0 || r.z1 < 0 || r.x2 > v.mapX || r.z2 > v.mapZ; };
+	if (outside(Around(x, z, h))) return Reason::OUTSIDE_MAP;                  // BLD-001 R6, as ordered
+	Snap(x, z, h, v.cell, k.fine, bx, bz);
+	const Rect r = Around(bx, bz, h);
+	if (outside(r)) return Reason::OUTSIDE_MAP;
+	switch (TestTerrain(k.layers, heightAt, r, v.stride, k.surfaceDepth, k.variation, v.hasSub, v.minSubDepth)) {   // BLD-002
+		case Terrain::WRONG_TERRAIN: return Reason::WRONG_TERRAIN;
+		case Terrain::TOO_STEEP: return Reason::TOO_STEEP;
+		case Terrain::OK: break;
+	}
+	if (occupied(bx, bz)) return Reason::OVERLAPS;                             // BLD-001 R2
+	if (k.depositOnly && !onPoint(x, z, (r.x2 - r.x1) / 2, (r.z2 - r.z1) / 2, k.fine)) return Reason::NO_DEPOSIT;   // R7
+	return Reason::NONE;
+}
+
+} // namespace KT1::Core::Placement
+
+#endif

@@ -1,0 +1,164 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement core: see PlacementRules.h. Ported exactly from gamedata/place_rules.lua (S28), operations in its order.
+
+#include "PlacementRules.h"
+#include "PlacementSite.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Placement {
+
+namespace {
+
+constexpr double EPS = 1e-3;             // DESIGN: place_rules EPS, touching edges and "inside"
+constexpr float HALF = 0.5f;             // DESIGN: halves
+
+} // namespace
+
+namespace Detail {
+
+void Axis(double a, double b, double stride, std::vector<double>& out) {
+	out.clear();
+	if (b - a <= stride + EPS) {
+		out.push_back((a + b) / 2);
+		return;
+	}
+	double p = a + stride / 2;
+	while (p < b - stride / 2 - EPS) {
+		out.push_back(p);
+		p = p + stride;
+	}
+	out.push_back(b - stride / 2);   // the last square ends at the far edge
+}
+
+bool LayerOk(const Layers& layers, float h, float minSurfaceDepth, bool hasSub, float minSubDepth) {
+	return (layers.land && h >= 0) || (layers.seaFloor && h < 0) || (layers.water && -h >= minSurfaceDepth)
+		|| (layers.sub && hasSub && -h >= minSubDepth);
+}
+
+Rect Around(double x, double z, Half half) {
+	return {static_cast<float>(x - half.x), static_cast<float>(z - half.z), static_cast<float>(x + half.x), static_cast<float>(z + half.z)};
+}
+
+} // namespace Detail
+
+Half PlaceHalf(int xsize, int zsize, bool hasPlace, float placeX, float placeZ, int facing) {
+	if (!hasPlace) return FootprintHalf(xsize, zsize, facing);
+	const Half h{placeX * HALF, placeZ * HALF};
+	return (facing == 1 || facing == 3) ? Half{h.z, h.x} : h;   // KT1 lint: allow number-label the east and west facings
+}
+
+bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock, const Rect& oldPlace) {
+	return Overlap(newBlock, oldPlace) || Overlap(newPlace, oldBlock);
+}
+
+float FreeWidth(const Rect& a, const Rect& b, int axis) {
+	const float alo = axis == 0 ? a.x1 : a.z1, ahi = axis == 0 ? a.x2 : a.z2;
+	const float blo = axis == 0 ? b.x1 : b.z1, bhi = axis == 0 ? b.x2 : b.z2;
+	return std::max({0.0f, blo - ahi, alo - bhi});
+}
+
+bool Passes(float width, float pathWidth) { return width > EPS && width >= pathWidth - EPS; }
+
+void Samples(const Rect& rect, float stride, std::vector<Point>& out) {
+	out.clear();
+	std::vector<double> xs, zs;
+	Detail::Axis(rect.x1, rect.x2, stride, xs);
+	Detail::Axis(rect.z1, rect.z2, stride, zs);
+	for (const double x: xs)
+		for (const double z: zs) out.push_back({static_cast<float>(x), static_cast<float>(z)});
+}
+
+void SortBlockers(const Rect& site, int team, const std::vector<SiteUnit>& units, Blockers& b) {
+	b = Blockers{};
+	std::vector<int> sorted(units.size());
+	for (size_t i = 0; i < units.size(); ++i) sorted[i] = static_cast<int>(i);
+	std::stable_sort(sorted.begin(), sorted.end(), [&](int x, int y) { return units[x].id < units[y].id; });
+	for (const int i: sorted) {
+		const SiteUnit& u = units[i];
+		if (u.carried || u.building || !Overlap(site, Around(u.x, u.z, u.half))) continue;
+		if (!u.airborne) ++b.ground;
+		std::vector<int>* l = nullptr;
+		if (u.team != team) l = u.airborne ? nullptr : &b.others;
+		else if (u.idle) l = (u.moving && !u.airborne) ? &b.clearing : (!u.moving ? &b.move : nullptr);
+		else if (!u.airborne) l = u.moving ? &b.moving : &b.busy;
+		if (l != nullptr) l->push_back(i);
+	}
+}
+
+Start Decide(const std::vector<SiteUnit>& units, const Blockers& b, const std::vector<Planned>& plan) {
+	if (b.ground == 0) return Start::START;
+	if (!b.others.empty() || !b.clearing.empty()) return Start::WAIT;
+	int unplanned = 0;
+	for (const int i: b.move) {
+		const SiteUnit& u = units[i];
+		if (u.airborne) continue;
+		const bool planned = std::any_of(plan.begin(), plan.end(), [&](const Planned& p) { return p.id == u.id; });
+		if (planned) return Start::WAIT;
+		++unplanned;
+	}
+	if (!b.busy.empty() || unplanned > 0) return Start::ENGINE;
+	return Start::PASS;
+}
+
+void Spots(const Rect& site, const SiteUnit& u, float cell, int rings, float gap, std::vector<Spot>& l) {
+	l.clear();
+	for (int k = 1; k <= rings; ++k) {
+		const double ex = static_cast<double>(u.half.x) + gap + (k - 1) * static_cast<double>(cell);
+		const double ez = static_cast<double>(u.half.z) + gap + (k - 1) * static_cast<double>(cell);
+		const double x1 = site.x1 - ex, z1 = site.z1 - ez, x2 = site.x2 + ex, z2 = site.z2 + ez;
+		const int nx = std::max(1, static_cast<int>(std::ceil((x2 - x1) / cell)));
+		const int nz = std::max(1, static_cast<int>(std::ceil((z2 - z1) / cell)));
+		const double sx = (x2 - x1) / nx, sz = (z2 - z1) / nz;
+		for (int i = 0; i < nx; ++i) l.push_back({x1 + i * sx, z1, 0, k, 0});   // north edge, west to east
+		for (int i = 0; i < nz; ++i) l.push_back({x2, z1 + i * sz, 0, k, 0});   // east edge, north to south
+		for (int i = 0; i < nx; ++i) l.push_back({x2 - i * sx, z2, 0, k, 0});   // south edge, east to west
+		for (int i = 0; i < nz; ++i) l.push_back({x1, z2 - i * sz, 0, k, 0});   // west edge, south to north
+	}
+	for (size_t i = 0; i < l.size(); ++i) {
+		const double dx = l[i].x - u.x, dz = l[i].z - u.z;
+		l[i].dist = dx * dx + dz * dz;
+		l[i].order = static_cast<int>(i) + 1;
+	}
+	std::sort(l.begin(), l.end(), [](const Spot& a, const Spot& b) {
+		if (a.dist != b.dist) return a.dist < b.dist;
+		if (a.ring != b.ring) return a.ring < b.ring;
+		return a.order < b.order;
+	});
+}
+
+bool Under(const Rect& site, const Prop& f) {
+	if (f.hx > 0 || f.hz > 0) return Overlap(site, Around(f.x, f.z, Half{f.hx, f.hz}));
+	return f.x >= site.x1 - EPS && f.x <= site.x2 + EPS && f.z >= site.z1 - EPS && f.z <= site.z2 + EPS;
+}
+
+void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out) {
+	out.clear();
+	for (const Prop& f: props)
+		if (Under(site, f)) out.push_back(f.id);
+	std::sort(out.begin(), out.end());
+}
+
+const char* ReasonText(Reason r) {
+	switch (r) {
+		case Reason::NOT_LISTED: return "not in the builder's build list";
+		case Reason::OUTSIDE_MAP: return "outside map";
+		case Reason::WRONG_TERRAIN: return "wrong terrain";
+		case Reason::TOO_STEEP: return "too steep";
+		case Reason::OVERLAPS: return "overlaps structure";
+		case Reason::NO_DEPOSIT: return "no deposit";
+		case Reason::NONE: break;
+	}
+	return "";
+}
+
+bool SiteClearing(const QueueHead& q, const Prop& f, int maxUnits, bool ordered, int reclaimID, const Rect* nextRect) {
+	if (!(q.hasFront && q.hasNext && q.frontId == reclaimID && q.frontParams == 1 && q.frontParam0 == float(f.id + maxUnits)))
+		return false;
+	if (ordered) return false;
+	if (!(q.nextId < 0)) return false;
+	return nextRect != nullptr && Under(*nextRect, f);
+}
+
+} // namespace KT1::Core::Placement
