@@ -163,3 +163,27 @@ KT1_CASE("UNITANIM-SAVE-REFUSE", "an id out of range or order, a kind out of ran
 	Reader r(longer);
 	KT1_CHECK(Load(s, r, ID_LIMIT) && !r.AtEnd());
 }
+
+KT1_CASE("UNITANIM-SAVE-PRESENTATION", "ram and link keep their state with no optional animation records") {
+	Saved live;
+	live.luaDriven = true;
+	live.ramIds = {3};
+	live.rams.resize(1);
+	live.rams[0].pieces[RP_RAM] = 5;
+	live.rams[0].s.wakeAt = 200;
+	live.rams[0].s.cycles = 2;
+	live.linkIds = {7};
+	live.links.resize(1);
+	live.links[0].pieces[0] = 1;
+	live.links[0].cell = 32.0f;
+	live.links[0].s.started = true;
+	live.links[0].s.on[0] = true;
+
+	const std::string bytes = Bytes(live);
+	Saved restored;
+	KT1_CHECK(Reads(bytes, restored) && Bytes(restored) == bytes);
+	KT1_CHECK(restored.ids.empty() && restored.units.empty() && restored.radars.empty() && restored.works.empty());
+	KT1_CHECK(restored.luaDriven && restored.ramIds == live.ramIds && restored.linkIds == live.linkIds);
+	KT1_CHECK(restored.rams.size() == 1 && restored.rams[0].s.wakeAt == 200 && restored.rams[0].s.cycles == 2);
+	KT1_CHECK(restored.links.size() == 1 && restored.links[0].cell == 32.0f && restored.links[0].s.on[0]);
+}

@@ -1,11 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: UnitAnim (version 1). The per-unit tick of the Lua unit script framework (scripts/pm/anim.lua Loop: Sense,
+// KT1 rule: UnitAnim (version 2). The per-unit tick of the Lua unit script framework (scripts/pm/anim.lua Loop: Sense,
 // pm/loco.lua Tick, pm/aim.lua Tick) for the units it can take, and the piece polls of pm/aim.lua AimWeapon (ANM-001, ANM-002,
-// CMB-002). The scripts stay: they register the unit, keep every call-in, and run the whole Lua path when the rule is off.
+// CMB-002). The scripts register the units and keep their call-ins. The optional tick has a Lua fallback.
 //
 // Replaces:   the Loop thread of scripts/pm/anim.lua for "engine units" (ground treads, wheels, legs or fixed, and rotor or jet aircraft;
 //             body static, level, follow_terrain or bank; no work, link, unpack, charge or tilt); the poll of pm/aim.lua AimWeapon for those units
-// Switch:     mod option kt1_unitanim (default off)
+// Switch:     kt1_unitanim (default on) controls the optional locomotion, aim, radar and work. Ram, link and death keep their
+//             native piece calls in both game modes.
 // Config:     gamedata/kt1/unitanim.lua or, with kt1_jsonconfig, data/kt1/unitanim.json (UnitAnimConfig.h)
 //               idle_ticks   still ticks before an idle unit backs off (DESIGN 2)
 //               rest_delay_s seconds with no aim before a mount turns to rest (or rest_delay, frames at 30 Hz; DESIGN 90)
@@ -19,13 +20,15 @@
 // Lua:        Spring.KT1.UnitAnim.Add(unitID, spec) -> true | Remove(unitID) | Wake(unitID) | Aimed(unitID, w)
 //             Spring.KT1.UnitAnim.AimWait(unitID, w, heading, pitch) -> frames to sleep, 0 = ready
 //             Spring.KT1.UnitAnim.State(unitID) -> probes | Events() -> { unitID, x, y, z, ... } dust (a negated unitID: rotor downwash) | Config()
+//             Spring.KT1.UnitAnim.HasRequiredPresentation() -> true when ram, link and death run independently of the switch.
 //             Spring.KT1.UnitAnim.AddRam(unitID, pieces) -> true | RamState(unitID) -> probes: the extractor ram look of pm/ram.lua (S36),
 //             for any unit (its own list, ticked every frame; Core/UnitAnim/Ram.h)
 //             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
 //             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
-//             Spring.KT1.UnitAnim.AddLink(unitID, pieces, cell) -> true | LinkTick(unitID, heading) | LinkState(unitID) -> probes: the
-//             neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h), ticked from the Lua Loop where Link.Tick ran
+//             Spring.KT1.UnitAnim.LinkBindingVersion() -> 1: AddLink(unitID) binds the model pieces and definition footprint.
+//             AddLink(unitID, pieces, cell) remains available. LinkTick(unitID, heading) and LinkState(unitID) are unchanged;
+//             the neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h) still ticks at the Lua Loop's Link.Tick.
 //             Spring.KT1.UnitAnim.AddStages(unitID, { piece, group, ... }) -> true | StageTick(unitID) | StageState(unitID) -> probes: the
 //             build stages of pm/work.lua StageUpdate (S36; Core/UnitAnim/Stage.h), ticked from the Lua Loop where Work.Tick ran
 //             Spring.KT1.UnitAnim.AddFunc(unitID, pieces, spec) -> true | FuncTick(unitID, dt, workActive, aimed, agl) | FuncState(unitID):
@@ -68,6 +71,7 @@
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/Stage.h"
+#include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
@@ -81,6 +85,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -178,8 +183,16 @@ struct Unit : UnitState {
 
 class UnitAnim : public Rule {
 public:
-	UnitAnim() : Rule({"UnitAnim", 1, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", true, false, false,
-	                       Core::Registry::Persist::Saved}) {}
+	UnitAnim() : Rule({"UnitAnim", 2, true, "scripts/pm/anim.lua (Loop), pm/loco.lua, pm/aim.lua (Tick, poll)", true, false, false,
+	                       Core::Registry::Persist::Saved, true}) {}
+
+	bool PresentationActive() const {
+		return Enabled() && Core::Registry::WritesWorld(SwitchMode(), Info().runWhenOff);
+	}
+
+	bool OptionalActive() const {
+		return Enabled() && Core::Registry::WritesWorld(SwitchMode());
+	}
 
 	// KT1 lint: allow-file file-size the .lua loader and its compare (LoadConfig, ConfigValues) go in the wave 4 data sweep
 	void LoadConfig(const LuaTable& t) override {
@@ -220,9 +233,14 @@ public:
 	// Without Lua driving (an older game), the rule ticks here with its own count. With Run (pm framework 2026-11-27), the ticks run
 	// where the Lua Loop threads would wake (the unit script framework's GameFrame) with the Lua's own tick length and unit count.
 	void GameFrame(int frame) override {
-		if (frame > 0 && frame % (GAME_SPEED * 10) == 0) Report(frame);   // DESIGN: one count line every 10 s of game time (proof subject)
-		if (!luaDriven) { RamDue(frame); RadarDue(frame); }
-		if (luaDriven || ids.empty()) return;
+		if (!PresentationActive()) return;
+		const bool optional = OptionalActive();
+		if (optional && frame > 0 && frame % (GAME_SPEED * 10) == 0) Report(frame);   // DESIGN: one count line every 10 s (proof subject)
+		if (!luaDriven) {
+			RamDue(frame);
+			if (optional) RadarDue(frame);
+		}
+		if (!optional || luaDriven || ids.empty()) return;
 		const int n = (int)unitHandler.GetActiveUnits().size();
 		tickMs = (n <= fullUnits) ? 100 : std::min(maxMs, (int)math::floor(100.0f * n / fullUnits));   // DESIGN: the 100 ms tick (gamedata/kt1/unitanim.lua full_units, pm_tick.lua)
 		unitCount = n;
@@ -252,9 +270,27 @@ public:
 		}
 	}
 
-	// the radar looks' WaitForMove/WaitForTurn wake after the frame's piece animation (the unit script tick), as the Lua's do
 	void Start() override {
-		Phases::Add("UnitAnim", Core::SimHost::Phase::FrameEnd, 0, 0, [this](const SimContext& c) { if (!c.check) RadarDue(c.frame, true); });
+		if (!PresentationActive()) return;
+		SimHooks::AddUnitDeleted("UnitAnim", 0, [this](int id) {
+			if (id >= 0 && id < static_cast<int>(units.size()) && units[id].owner != nullptr) {
+				auto it = std::lower_bound(ids.begin(), ids.end(), id);
+				if (it != ids.end() && *it == id) ids.erase(it);
+				units[id].owner = nullptr;
+			}
+			rams.erase(id);
+			radars.erase(id);
+			links.erase(id);
+			stages.erase(id);
+			funcs.erase(id);
+			miscs.erase(id);
+			works.erase(id);
+			shields.erase(id);
+		});
+		// Radar's WaitForMove/WaitForTurn wake after the frame's piece animation, as in Lua.
+		if (OptionalActive()) {
+			Phases::Add("UnitAnim", Core::SimHost::Phase::FrameEnd, 0, 0, [this](const SimContext& c) { if (!c.check) RadarDue(c.frame, true); });
+		}
 	}
 
 	void PushLua(lua_State* L) override {
@@ -269,10 +305,12 @@ public:
 		LuaPushRawNamedCFunc(L, "State", LState);
 		LuaPushRawNamedCFunc(L, "Events", LEvents);
 		LuaPushRawNamedCFunc(L, "Config", LConfig);
+		LuaPushRawNamedCFunc(L, "HasRequiredPresentation", LHasRequiredPresentation);
 		LuaPushRawNamedCFunc(L, "AddRam", LAddRam);
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
+		LuaPushRawNamedCFunc(L, "LinkBindingVersion", LLinkBindingVersion);
 		LuaPushRawNamedCFunc(L, "AddLink", LAddLink);
 		LuaPushRawNamedCFunc(L, "LinkTick", LLinkTick);
 		LuaPushRawNamedCFunc(L, "LinkState", LLinkState);
@@ -752,7 +790,16 @@ private:
 	static UnitAnim* Self() { return static_cast<UnitAnim*>(Registry::Get().Find("UnitAnim")); }
 	static UnitAnim* Synced(lua_State* L) {
 		UnitAnim* r = Self();
-		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+		return (r != nullptr && r->OptionalActive() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	static UnitAnim* SyncedPresentation(lua_State* L) {
+		UnitAnim* r = Self();
+		return (r != nullptr && r->PresentationActive() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	static int LHasRequiredPresentation(lua_State* L) {
+		const UnitAnim* r = Self();
+		lua_pushboolean(L, r != nullptr && r->PresentationActive());
+		return 1;
 	}
 	Unit* Get(int id) {
 		if (id < 0 || id >= (int)units.size()) return nullptr;
@@ -866,7 +913,8 @@ private:
 		return 1;
 	}
 	static int LRemove(lua_State* L) {
-		UnitAnim* r = Synced(L);
+		const bool removePresentation = lua_type(L, 2) != LUA_TSTRING && lua_toboolean(L, 2);
+		UnitAnim* r = removePresentation ? SyncedPresentation(L) : Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
 		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "work") (or "stages"): only its work.lua parts (work.lua's Killed, after it read the probes)
@@ -874,7 +922,7 @@ private:
 			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); r->shields.erase(id); }
 			return 0;
 		}
-		if (lua_toboolean(L, 2)) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
+		if (removePresentation) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
 		auto it = std::lower_bound(r->ids.begin(), r->ids.end(), id);
 		if (it != r->ids.end() && *it == id) r->ids.erase(it);
 		if (id >= 0 && id < (int)r->units.size()) r->units[id].owner = nullptr;
@@ -891,12 +939,15 @@ private:
 	}
 	// GG.pmTick's ms and n, from the unit script framework's GameFrame: the due ticks now
 	static int LRun(lua_State* L) {
-		UnitAnim* r = Synced(L);
+		UnitAnim* r = SyncedPresentation(L);
 		if (r == nullptr) return 0;
+		const int tickMs = (int)luaL_checknumber(L, 1);
+		const int unitCount = (int)luaL_checknumber(L, 2);
 		r->luaDriven = true;
-		r->tickMs = (int)luaL_checknumber(L, 1);
-		r->unitCount = (int)luaL_checknumber(L, 2);
+		r->tickMs = tickMs;
+		r->unitCount = unitCount;
 		r->RamDue(gs->frameNum);
+		if (!r->OptionalActive()) return 0;
 		r->RadarDue(gs->frameNum);
 		if (!r->ids.empty()) r->TickDue(gs->frameNum);
 		return 0;
@@ -904,7 +955,7 @@ private:
 	// pm/ram.lua Start, from script.Create: { ram, ring_hot, band_hot, ring_glow, band_glow } piece numbers (a missing one: nil);
 	// the thread's first run now, as StartThread runs it before Create returns. Its unit dies with it (Killed: RemoveRam)
 	static int LAddRam(lua_State* L) {
-		UnitAnim* r = Synced(L);
+		UnitAnim* r = SyncedPresentation(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
 		luaL_checktype(L, 2, LUA_TTABLE);
@@ -948,7 +999,7 @@ private:
 	// pm/radar.lua's probes: phase, masts, petals, sweep and the frame of each step
 	static int LRadarState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const auto it = r->radars.find(luaL_checkint(L, 1));
 		if (it == r->radars.end()) return 0;
 		const RadarState& s = it->second.s;
@@ -963,19 +1014,42 @@ private:
 		for (int i = 0; i < 8; ++i) { lua_pushnumber(L, t[i]); lua_setfield(L, -2, T[i]); }   // DESIGN: the eight step frames
 		return 1;
 	}
-	// pm/link.lua, from the first Link.Tick: { conn_n, conn_e, conn_s, conn_w, lamp_n, lamp_e, lamp_s, lamp_w } piece numbers (a missing
-	// one: nil) and the cell size; the pieces move at the first LinkTick, as the Lua's first Tick moves them
+	static int LLinkBindingVersion(lua_State* L) {
+		lua_pushinteger(L, 1);   // DESIGN: first version of the AddLink(unitID) overload
+		return 1;
+	}
+
+	// Registration still happens from the first Link.Tick. Only LinkTick issues the piece calls.
 	static int LAddLink(lua_State* L) {
-		UnitAnim* r = Synced(L);
+		UnitAnim* r = SyncedPresentation(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		luaL_checktype(L, 2, LUA_TTABLE);
+		const bool bindModel = lua_isnone(L, 2);
+		if (!bindModel) luaL_checktype(L, 2, LUA_TTABLE);
 		CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u->script == nullptr) return 0;
-		static const char* const NAMES[Core::UnitAnim::N_LINK_PIECE] = {"conn_n", "conn_e", "conn_s", "conn_w", "lamp_n", "lamp_e", "lamp_s", "lamp_w"};
+
 		LinkUnit M;
-		for (int i = 0; i < Core::UnitAnim::N_LINK_PIECE; ++i) M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
-		M.cell = luaL_checkfloat(L, 3);
+		namespace Link = Core::UnitAnim::Link;
+		if (bindModel) {
+			if (u->unitDef == nullptr) return 0;
+			const auto& pieces = u->localModel.pieces;
+			const auto scriptSlot = [&pieces, script = u->script](int32_t index) {
+				const auto* piece = &pieces[index];
+				const int mapped = script->ModelToScript(index);
+				if (mapped >= 0 && script->SafeGetPiece(mapped) == piece) return mapped;
+				// A Lua script's flat slots match the model even if an earlier COB script supplied the reverse map.
+				return script->SafeGetPiece(index) == piece ? index : -1;
+			};
+			for (size_t i = 0; i < pieces.size(); ++i)
+				Link::BindPiece(M, pieces[i].original->name, static_cast<int32_t>(i), scriptSlot);
+			M.cell = Link::Cell(u->unitDef->xsize);   // UnitDefs.xsize is always exported from the unrotated definition
+		} else {
+			// Lua GetUnitPieceMap numbers count from 1; a missing piece is nil and maps to -1.
+			for (int i = 0; i < Core::UnitAnim::N_LINK_PIECE; ++i)
+				M.pieces[i] = static_cast<int32_t>(Num(L, 2, Link::PIECE_NAMES[i], 0)) - 1;
+			M.cell = luaL_checkfloat(L, 3);
+		}
 		M.owner = u;
 		r->links[id] = M;
 		lua_pushboolean(L, 1);
@@ -995,7 +1069,7 @@ private:
 	}
 	// pm/link.lua Link.Tick, from the unit's Loop tick: heading is the Loop's X.hd (radians)
 	static int LLinkTick(lua_State* L) {
-		UnitAnim* r = Synced(L);
+		UnitAnim* r = SyncedPresentation(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
 		const float hd = luaL_optfloat(L, 2, 0.0f);
@@ -1066,7 +1140,7 @@ private:
 	// pm/work.lua's build probes: stage, hidden
 	static int LStageState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const auto it = r->stages.find(luaL_checkint(L, 1));
 		if (it == r->stages.end()) return 0;
 		lua_newtable(L);
@@ -1166,7 +1240,7 @@ private:
 	// work.lua's function probes: door, activate, deploy, lights (a boolean, as the Lua's), cargo_door, carried_pose, gear_down
 	static int LFuncState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const auto it = r->funcs.find(luaL_checkint(L, 1));
 		if (it == r->funcs.end()) return 0;
 		const Core::UnitAnim::FuncState& s = it->second.s;
@@ -1195,7 +1269,7 @@ private:
 	// pm/death.lua Killed: { pieces in pairs(X.map) order }, { pieces M.Throw throws, in order }, { class = a_dclass, variant, delay,
 	// base, h, crit, shatter = SFX flags, throw = SFX flags }. Returns true when it made the calls (the Lua then makes none)
 	static int LDeathPlay(lua_State* L) {
-		UnitAnim* r = Synced(L);
+		UnitAnim* r = SyncedPresentation(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
 		luaL_checktype(L, 2, LUA_TTABLE);
@@ -1335,7 +1409,7 @@ private:
 	// work.lua's probes: upgrade (upgrade.progress), sensor ("on" / "off", sensor.spin)
 	static int LMiscState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const auto it = r->miscs.find(luaL_checkint(L, 1));
 		if (it == r->miscs.end()) return 0;
 		lua_newtable(L);
@@ -1477,7 +1551,7 @@ private:
 	// work.lua's work probes: visible (product.visible_fraction), yaw (product.yaw), rel_t0 (nil: none; work.release reads it)
 	static int LWorkState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const auto it = r->works.find(luaL_checkint(L, 1));
 		if (it == r->works.end()) return 0;
 		const Core::UnitAnim::WorkTrack& w = it->second.w;
@@ -1544,7 +1618,7 @@ private:
 	// work.lua's shield probes: visible, flash, opacity, impact = { n, live, age, x, y, z (x, y, z only after a hit) }
 	static int LShieldState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const auto it = r->shields.find(luaL_checkint(L, 1));
 		if (it == r->shields.end()) return 0;
 		const Core::UnitAnim::ShieldTrack& t = it->second.t;
@@ -1567,7 +1641,7 @@ private:
 	// pm/link.lua's probes: mask, n, e, s, w
 	static int LLinkState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->PresentationActive()) return 0;
 		const auto it = r->links.find(luaL_checkint(L, 1));
 		if (it == r->links.end()) return 0;
 		const LinkState& s = it->second.s;
@@ -1581,7 +1655,7 @@ private:
 	// pm/ram.lua's probes: h, phase, cycles, t_lift, t_impact, t_hot_on, t_hot_off, hot
 	static int LRamState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->PresentationActive()) return 0;
 		const auto it = r->rams.find(luaL_checkint(L, 1));
 		if (it == r->rams.end()) return 0;
 		const RamState& s = it->second.s;
@@ -1653,7 +1727,7 @@ private:
 	}
 	static int LState(lua_State* L) {
 		UnitAnim* r = Self();
-		if (r == nullptr || !r->Enabled()) return 0;
+		if (r == nullptr || !r->OptionalActive()) return 0;
 		const Unit* U = r->Get(luaL_checkint(L, 1));
 		if (U == nullptr) return 0;
 		lua_newtable(L);

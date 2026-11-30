@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::UnitAnim {
@@ -34,7 +35,30 @@ struct LinkState {
 	bool on[N_LINK_SIDE] = {false, false, false, false};
 };
 
+// what the saved game keeps of one unit's link look: its piece numbers (-1: the model has none), its cell and the state
+struct LinkSaved {
+	int32_t pieces[N_LINK_PIECE] = {-1, -1, -1, -1, -1, -1, -1, -1};
+	float cell = 0;
+	LinkState s;
+};
+
 namespace Link {
+	constexpr const char* PIECE_NAMES[N_LINK_PIECE] = {
+		"conn_n", "conn_e", "conn_s", "conn_w", "lamp_n", "lamp_e", "lamp_s", "lamp_w",
+	};
+
+	// The model is visited in piece index order, as in GetUnitPieceMap. A later piece of the same name wins.
+	// The lookup supplies the script slot, or -1 if the script does not map that model piece.
+	template<typename Lookup>
+	inline void BindPiece(LinkSaved& link, std::string_view name, int32_t index, const Lookup& scriptSlot) {
+		for (int slot = 0; slot < N_LINK_PIECE; ++slot) {
+			if (name == PIECE_NAMES[slot]) {
+				link.pieces[slot] = scriptSlot(index);
+				return;
+			}
+		}
+	}
+
 	constexpr float TRAVEL = 1.28f;    // PARITY: pm/link.lua LINK_TRAVEL, elmos (owner request 2026-11-06)
 	constexpr float TIME = 0.5f;       // PARITY: pm/link.lua LINK_TIME, seconds (owner request)
 	constexpr float CELL_PER_XSIZE = 8;     // DESIGN: pm/link.lua cell = xsize * 8 (elmos per footprint square)
@@ -86,13 +110,6 @@ namespace Link {
 		return m;
 	}
 } // namespace Link
-
-// what the saved game keeps of one unit's link look: its piece numbers (-1: the model has none), its cell and the state
-struct LinkSaved {
-	int32_t pieces[N_LINK_PIECE] = {-1, -1, -1, -1, -1, -1, -1, -1};
-	float cell = 0;
-	LinkState s;
-};
 
 } // namespace KT1::Core::UnitAnim
 

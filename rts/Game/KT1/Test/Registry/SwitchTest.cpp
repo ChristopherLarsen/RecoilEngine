@@ -63,3 +63,13 @@ KT1_CASE("REG-FAM-BLOCK", "family check is refused while a synced system of the 
 	KT1_CHECK(FamilyCheckBlocker(systems, "other", "check") == nullptr);
 	KT1_CHECK_EQ(FamilyOption("famprobe"), std::string("kt1_fam_famprobe"));
 }
+
+KT1_CASE("REG-REQUIRED-WHEN-OFF", "required work runs with the optional switch off and writes only outside check") {
+	const auto off = Resolve(SYNCED, "0", "").mode;
+	KT1_CHECK(off == SwitchMode::Off);
+	KT1_CHECK(!Runs(off) && !WritesWorld(off));
+	KT1_CHECK(Runs(off, true) && WritesWorld(off, true));
+	KT1_CHECK(Runs(SwitchMode::On) && WritesWorld(SwitchMode::On));
+	KT1_CHECK(Runs(SwitchMode::Check) && !WritesWorld(SwitchMode::Check));
+	KT1_CHECK(Runs(SwitchMode::Check, true) && !WritesWorld(SwitchMode::Check, true));
+}

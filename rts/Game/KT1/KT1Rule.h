@@ -54,6 +54,8 @@ namespace KT1 {
 		bool seesFakes = false;
 		// what a saved game needs from it (Core/Registry/Persist.h): Unknown blocks a load while the rule runs (LUA-FREE H06)
 		Core::Registry::Persist persist = Core::Registry::Persist::Unknown;
+		// Required native work remains scheduled and participates in saves when the optional work is off.
+		bool runWhenOff = false;
 	};
 
 	class Rule {
@@ -67,8 +69,8 @@ namespace KT1 {
 		const std::string& TimerName() const { return timer; }     // "KT1::Census"
 		bool Enabled() const { return enabled; }
 		// the switch as the game set it: off, on, or check (LUA-FREE §3.2: the rule runs and its Lua is not stood down,
-		// so both paths run and the proof compares them). Fixed for the run; Enabled() is what runs now. Set by the rule's
-		// own option, else its family's (Core/Registry/Switch.h).
+		// so both paths run and the proof compares them). Mode is fixed for the run from the rule or family option.
+		// Enabled() also includes required work scheduled independently of the optional switch.
 		using Mode = Core::Registry::SwitchMode;
 		Mode SwitchMode() const { return mode; }
 		static const char* ModeName(Mode m) { return Core::Registry::SwitchName(m); }

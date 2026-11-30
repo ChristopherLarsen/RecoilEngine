@@ -161,14 +161,14 @@ void Registry::EnsureInit() {
 		}
 		r->mode = mode;
 		const bool on = (mode != Rule::Mode::Off);
-		r->enabled = on;
+		r->enabled = Core::Registry::Runs(mode, r->info.runWhenOff);
 
 		if (configSource == Data::Source::Check) Data::CheckRule(*r, check);
 		if (on) {
 			Data::LoadRule(*r, configSource, Rule::ModeName(mode));
 		} else {
-			LOG("[KT1] %s v%d off (Lua: %s)%s%s mode=off", r->info.name, r->info.version, r->info.replaces,
-			    r->family.empty() ? "" : " family=", r->family.c_str());
+			LOG("[KT1] %s v%d off (Lua: %s)%s%s%s mode=off", r->info.name, r->info.version, r->info.replaces,
+			    r->family.empty() ? "" : " family=", r->family.c_str(), r->enabled ? "; required work active" : "");
 		}
 		CTimeProfiler::RegisterTimer(r->timer.c_str());   // the rule outlives the profiler's use of the name
 	}
@@ -182,7 +182,8 @@ void Registry::CheckLoad() {
 	r.EnsureInit();
 	std::vector<Core::Registry::PersistRow> rows;
 	for (const auto& rule : r.rules)
-		rows.push_back({rule->Info().name, rule->Info().synced, rule->SwitchMode(), rule->Info().persist});
+		rows.push_back({rule->Info().name, rule->Info().synced, rule->SwitchMode(), rule->Info().persist,
+			rule->Info().runWhenOff});
 	const std::string m = Core::Registry::LoadBlockMessage(Core::Registry::LoadBlockers(rows));
 	if (!m.empty()) throw content_error(m);   // CGame::Load logs it and shows it
 }

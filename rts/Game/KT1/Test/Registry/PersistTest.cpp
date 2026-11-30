@@ -39,3 +39,11 @@ KT1_CASE("REG-LOAD-ONE", "one blocker among saved and stateless systems is named
 KT1_CASE("REG-LOAD-UNSYNCED", "an unsynced system never stops a load") {
 	KT1_CHECK(LoadBlockers({Row("UnitDraw", false, SwitchMode::On, Persist::Unknown)}).empty());
 }
+
+KT1_CASE("REG-LOAD-REQUIRED-WHEN-OFF", "required synced work holds saved state even with the optional switch off") {
+	PersistRow row{"UnitAnim", true, SwitchMode::Off, Persist::Unknown, true};
+	const auto b = LoadBlockers({row});
+	KT1_CHECK(b.size() == 1 && b[0] == "UnitAnim");
+	row.persist = Persist::Saved;
+	KT1_CHECK(LoadBlockers({row}).empty());
+}

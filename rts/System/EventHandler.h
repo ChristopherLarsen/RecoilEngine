@@ -19,6 +19,7 @@ struct BuildInfo;
 class LuaMaterial;
 struct WeaponDef;
 namespace KT1::SimHookCalls { // KT1 hook: SimHooks (defined in Game/KT1/Host/SimHooks.cpp)
+	void UnitDeleted(const CUnit* unit);
 	bool Explosion(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params);
 	void ProjectileCreated(const CProjectile* projectile);
 	void ProjectileDestroyed(const CProjectile* projectile);
