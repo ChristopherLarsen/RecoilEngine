@@ -100,6 +100,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Damage/DamageWorld.h"
 #include "Game/KT1/Rules/Damage/DamageBlastDefs.h"
 #include "Game/KT1/Rules/Damage/DamageSaveAdapter.h"
@@ -113,10 +114,12 @@ using Core::SimHost::Phase;
 
 using namespace DamageWorldImpl;
 
-class DamageRule : public Rule {
+class DamageRule : public Rule, public Damage::Detail::Answers {
 public:
 	// the last four: on by default (yes, the flip: proven 2026-11-28), check-mode contract (yes), intel's fakes (no), saved (H06)
 	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, true, false, Core::Registry::Persist::Saved}) {}
+	bool Live() const override { return Enabled() && !check; }   // DamageApi.h (S22-pre), given in Start
+	float ArmourMultOf(int32_t def, const char* type) const override { return UnitDefArmourMult(armour, defs, def, type); }
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -164,6 +167,7 @@ public:
 		world.falling = &blast.falling;
 		blast.keepLog = check;                                                         // check: each blast is compared
 		Register();
+		Damage::Detail::Provide(this);
 		LOG("[KT1] %s: %d weapon defs with rules, %d split, %d splash, %d unit defs with a death blast; mode=%s", NAME, ruled,
 		    splitDefs, splashDefs, blastDefsCount, ModeName(SwitchMode()));
 	}
@@ -562,10 +566,7 @@ private:
 	}
 
 	static int LBlastWork(lua_State* L) {
-		DamageRule* r = Self(L);
-		if (r == nullptr) return 0;
-		lua_pushnumber(L, r->blast.work);
-		return 1;
+		if (DamageRule* r = Self(L)) { lua_pushnumber(L, r->blast.work); return 1; } return 0;
 	}
 
 	static int LBlastLog(lua_State* L) {

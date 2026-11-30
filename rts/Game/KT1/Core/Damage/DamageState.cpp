@@ -114,6 +114,11 @@ float ArmourTable::Mult(int32_t classIndex, int32_t typeIndex) const {
 	return mults[static_cast<size_t>(classIndex) * types.size() + static_cast<size_t>(typeIndex)];
 }
 
+float UnitDefArmourMult(const ArmourTable& table, const DamageDefs& defs, int32_t unitDef, const char* damageType) {
+	if (unitDef < 0 || static_cast<size_t>(unitDef) >= defs.units.size()) return 1.0f;
+	return table.Mult(defs.units[static_cast<size_t>(unitDef)].armourClass, table.TypeIndex(damageType != nullptr ? damageType : ""));
+}
+
 // ---- state ----
 
 void DamageState::Init(int32_t maxUnits) {
