@@ -101,6 +101,14 @@ std::vector<int> FixtureUnits(Fake& w, int count) {
 	}
 	return units;
 }
+
+bool FirstMarkerAt(const RibbonBook& b, LuaNumber x, LuaNumber z) {
+	const auto end = b.inst.begin() + b.slots.high;
+	const auto marker = std::find_if(b.inst.begin(), end, [](const Instance& instance) {
+		return instance[13] == 1 && instance[16] == 1;
+	});
+	return marker != end && Near((*marker)[0], x) && Near((*marker)[2], z);
+}
 }
 
 KT1_CASE("RIBBON-FOLLOW", "GEO-03: a 1,000-elmo line over the hill and the lake: 7 points, LIFT over flat ground and water, the hilltop, u = length") {
@@ -456,34 +464,50 @@ KT1_CASE("RIBBON-QUEUED-BOOK", "the same queue draws a planned first leg in Path
 	KT1_CHECK(b.pathLegs == 0 && b.instances == direct);
 }
 
-KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, refresh when the fine level changes, and prefer a published stop") {
+KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, follow the Lua path signature, and prefer a published stop") {
 	Fake w;
 	w.units[1] = E(1, 0, 0, 200, 0);
 	w.plans[1] = RibbonPath{{{0, 0, 0}, {50, 0, 40}, {100, 0, 50}, {200, 0, 0}}, 4};
 	RibbonBook b(PW);
-	auto firstMarkerAt = [&](LuaNumber x, LuaNumber z) {
-		const auto end = b.inst.begin() + b.slots.high;
-		const auto marker = std::find_if(b.inst.begin(), end, [](const Instance& instance) {
-			return instance[13] == 1 && instance[16] == 1;
-		});
-		return marker != end && Near((*marker)[0], x) && Near((*marker)[2], z);
-	};
-
-	KT1_CHECK(b.Frame({1}, false, w) && firstMarkerAt(100, 50));
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
 	KT1_CHECK_EQ(b.pathLegs, 0);
-	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(100, 50));
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
 	KT1_CHECK_EQ(b.pathLegs, 1);
 
 	w.plans[1].fineCount = 1;
-	b.Frame({1}, false, w, true);  // poll marks the group dirty
-	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(200, 0));
+	b.Frame({1}, false, w, true);  // the poll updates cached facts, but the Lua signature is unchanged
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 200, 0));
 
 	w.blocked = true;
 	b.ForceRegroup();
-	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(100, 50));
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
 
 	w.stops[1] = {193, 0, 0};
 	b.ForceRegroup();
-	KT1_CHECK(b.Frame({1}, false, w, true) && firstMarkerAt(193, 0));
-	KT1_CHECK(b.Frame({1}, false, w) && firstMarkerAt(193, 0));
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 193, 0));
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 193, 0));
+}
+
+KT1_CASE("RIBBON-QUEUED-RESUME", "returning to the same widget keeps its path cache; a widget restart rereads it") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {100, 0, 50}, {200, 0, 0}}, 3};
+	RibbonBook b(PW);
+	b.WatchFirstLeg(1, 10, 40);  // fixture sim step and draw ID
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 40 && b.FirstLegTrace()->path.sampleDraw == 40);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {100, 0, 80}, {160, 0, 60}, {200, 0, 0}}, 4};
+	b.ForceRegroup();  // that draw emits the previous cached path; the subsequent poll sees the changed point count
+	b.WatchFirstLeg(1, 11, 41);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 41 && b.FirstLegTrace()->path.sampleDraw == 40);
+	b.WatchFirstLeg(1, 11, 42);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 160, 60));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 42 && b.FirstLegTrace()->path.sampleDraw == 41);
+
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {65, 0, 75}, {200, 0, 0}}, 3};
+	b.Reset();         // the first draw of a new widget reads current path facts before emitting
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 65, 75));
 }

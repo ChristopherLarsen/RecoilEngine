@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <deque>
+#include <optional>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -97,6 +98,7 @@ public:
 	void Reset() {
 		regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; ferryScan = true;
 		paths.Clear();
+		legTrace.reset();
 		credit = WorkClock::duration::zero();
 	}
 	size_t PendingSlots() const { return pending.size(); }
@@ -109,7 +111,7 @@ public:
 	void Event(int unit, bool gone) {
 		if (gone && ferries.count(unit) != 0) ferryScan = true;   // UnitDestroyed of a drawn route's beacon
 		if (inSet.count(unit) != 0 && dirty.insert(unit).second) dirtyList.push_back(unit);
-		if (gone) { inSet.erase(unit); paths.Forget(unit); }
+		if (gone) { inSet.erase(unit); paths.Forget(unit); if (unit == watchedUnit) legTrace.reset(); }
 	}
 	// GameFrame: every SYNC_BEAT steps the shared lines are rebuilt (their start moves with their group)
 	void Step(int step) {
@@ -205,6 +207,13 @@ public:
 	}
 	int HoverKey() const { return hoverKey; }
 	int HoverLeg() const { return hoverLeg; }
+	void WatchFirstLeg(int unit, int step, uint32_t draw) {
+		if (unit != watchedUnit) legTrace.reset();
+		watchedUnit = unit;
+		watchStep = step;
+		watchDraw = draw;
+	}
+	const std::optional<RibbonLegTrace>& FirstLegTrace() const { return legTrace; }
 	int GroupKeyOf(int unit) const {   // checks: the unit's group's slot key (+ selected, - normal), 0: none
 		const auto e = grouper.entries.find(unit);
 		if (e == grouper.entries.end() || e->second.group < 0) return 0;
@@ -223,6 +232,9 @@ private:
 	Key lastKey{-1, -1, -1};
 	bool regroup = true, selDirty = false, ferryScan = true, pathLook = false, leadersStale = true;
 	RibbonPathCache paths;
+	int watchedUnit = -1, watchStep = -1;
+	uint32_t watchDraw = 0;
+	std::optional<RibbonLegTrace> legTrace;
 	std::vector<int> leaders;
 	std::unordered_set<int> inSet, dirty, pendingSet;
 	std::deque<int> dirtyList, pending;
@@ -432,6 +444,7 @@ private:
 			inst[g.first + i] = tmp[i];
 			unitOf[g.first + i] = ids[i];
 		}
+		if (g.leader == watchedUnit && legTrace) legTrace->slot = g.first;
 		uploads.push_back({g.first, n, true});
 		reslots += 1;
 	}
@@ -454,6 +467,10 @@ private:
 
 	size_t ReadPath(int unit, RibbonPath& path, const RibbonReader& rd) const {
 		rd.EstimatedPath(unit, path);
+		if (unit == watchedUnit) {
+			path.sampleDraw = watchDraw;
+			path.sampleStep = watchStep;
+		}
 		LuaNumber x = 0, z = 0;
 		return rd.UnitPos(unit, x, z) ? NearestPathNode(path, x, z, pw) : 0;
 	}
@@ -480,46 +497,7 @@ private:
 			});
 	}
 
-	std::vector<std::vector<P3>> MakeLegs(RGroup& g, const REntry& lead, P3 start, const RibbonReader& rd) {
-		P3 stop{};
-		const bool pathed = HasEstimatedLeg(g, lead);
-		const bool hasStop = !g.legs.empty() && (pathLook || pathed) && rd.Stop(lead.unit, stop.x, stop.z)
-			&& OrdStop(g.legs.front().x, g.legs.front().z, stop.x, stop.z, look, pw);
-		const RibbonPath* path = nullptr;
-		if (pathed && (pathLook || !hasStop)) {
-			path = paths.Get(lead.unit, [&](int unit, RibbonPath& data) { return ReadPath(unit, data, rd); });
-			if (path != nullptr && path->points.empty()) path = nullptr;
-		}
-		const PreviewLook pathLookValues{};
-		std::vector<std::vector<P3>> out;
-		out.reserve(g.legs.size());
-		g.pathLegs = 0;
-		for (size_t i = 0; i < g.legs.size(); ++i) {
-			const RLeg& l = g.legs[i];
-			const P3 goal{i == 0 && hasStop ? stop.x : l.x, l.y, i == 0 && hasStop ? stop.z : l.z};
-			const RibbonPath* planned = i == 0 ? path : nullptr;
-			const bool unreachable = planned != nullptr && !hasStop && (ShortByGap(*planned, goal, pw) || rd.GoalBlocked(lead.unit, goal));
-			std::vector<P3> points = QueuedLegPoints(start, goal, pathLook || unreachable ? planned : nullptr,
-				unreachable, pathLookValues, pw);
-			if (!pathLook && unreachable) {
-				const P3 end = points.back();
-				points = {start, {end.x, goal.y, end.z}};
-			} else if (points.size() > 2) {
-				points = Smooth(points, pathLookValues);
-				if (points.size() > 2) ++g.pathLegs;
-			}
-			start = points.back();
-			out.push_back(std::move(points));
-		}
-		if (pathLook) {
-			for (size_t i = 1; i < g.legs.size(); ++i) {
-				const RLeg& a = g.legs[i - 1];
-				const RLeg& b = g.legs[i];
-				if (a.id != b.id && !a.build && !b.build) RoundQueuedJoint(out[i - 1], out[i]);
-			}
-		}
-		return out;
-	}
+	std::vector<std::vector<P3>> MakeLegs(RGroup& g, const REntry& lead, P3 start, const RibbonReader& rd);
 
 	// Emit both looks at their original call site. Path follows the first estimated route; ribbon connects its waypoints.
 	void Emit(RGroup& g, const RibbonReader& rd) {
@@ -562,6 +540,7 @@ private:
 			std::array<float, 4> lcol = col;
 			if (leg.build) lcol[3] = 0.5f;                            // UI-153 v7 R16: the translucent build leg (the shader reads 0.5)
 			const FPt e = f.back();
+			if (i == 0 && lead.unit == watchedUnit && legTrace) legTrace->drawnEnd = {e.x, e.y, e.z};
 			if (i == 0) {                                             // item 4: the chain's start node in the first order's colour
 				const LuaNumber hy = lead.hasAir ? f.front().y : ground(headX, headZ);
 				EmitNode(tmp, look, headX, hy, headZ, col, markW, g.n == 1);

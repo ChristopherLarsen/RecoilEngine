@@ -425,7 +425,11 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	Impl& m = *impl;
 	if (!m.InitGL(in.shadows)) return -1;
 	OG::RibbonBook& book = m.book;
-	if (in.fresh) book.Reset();
+	if (in.fresh) {
+		if (in.sameWidget) book.ForceRegroup();  // Lua Regroup keeps NewPaths, hover and work credit.
+		else book.Reset();                      // a new Lua widget also starts a new path cache
+	}
+	if (in.probePathUnit >= 0) book.WatchFirstLeg(in.probePathUnit, facts.Step(), facts.Frame());
 	for (int s = m.lastStep < 0 ? facts.Step() : m.lastStep + 1; s <= facts.Step(); ++s) book.Step(s);   // GameFrame's sync beat
 	m.lastStep = facts.Step();
 	if (m.selSeen && facts.SelectionChanges() != m.lastSel) book.SelectionChanged();
@@ -501,9 +505,11 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.width = num("width", 1.0f); in.opacity = num("opacity", 1.0f); in.anim = num("anim", 1.0f);
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
+	in.sameWidget = flag("sameWidget");
 	in.queue = flag("queue"); in.pathLook = flag("pathLook");
 	in.probeCaptureQueues = flag("probeCaptureQueues");
 	in.probeMidInstances = flag("probeMidInstances");
+	if (in.probeCaptureQueues) in.probePathUnit = static_cast<int>(num("probePathUnit", -1.0f));
 	lua_getfield(L, 1, "previewInputVersion"); in.previewCommand.version = lua_toint(L, -1); lua_pop(L, 1);
 	lua_getfield(L, 1, "previewCommand");
 	in.previewCommand.handed = lua_toint(L, -1);

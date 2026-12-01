@@ -34,10 +34,12 @@ struct Inputs {
 	bool rallyMarkers = false;   // no hud_rally: a factory's line ends in a rally marker
 	bool shadows = false;        // the widget's shadow-sampling shader is in use (Shadows on)
 	bool shown = false;          // GEOM.ShownUnits: the key held or the check's force
-	bool fresh = false;          // the widget (re)started or drew the path look since: start the book again, as the Lua does
+	bool fresh = false;          // the widget restarted or Lua rendered since the engine last drew
+	bool sameWidget = false;     // on fallback return, regroup while keeping the path cache; old callers retain the full reset
 	bool queue = false;          // the queue key held (hud_orderlines QueueKey): the move preview starts at the leader's last order
 	bool probeCaptureQueues = false; // opt-in: queue and hover witness on each capture draw
 	bool probeMidInstances = false;  // opt-in: read the ribbon VBO on the designated capture draw
+	int probePathUnit = -1;      // opt-in: first-leg inputs, reported at the captured submission
 	Core::OrderGeom::PreviewCommandInput previewCommand;
 	std::vector<int> previewSelection;  // ordered selection handed over by hud_orderribbons
 	bool forced = false;         // the checks' forced placement (WG.hudOrderRibbons.previewAt): its command and point

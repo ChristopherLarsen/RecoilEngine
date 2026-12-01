@@ -14,6 +14,31 @@
 namespace KT1::OrderLinesRibbons {
 namespace OG = Core::OrderGeom;
 
+#ifndef HEADLESS
+namespace {
+std::string FormatPoint(const OG::P3& p) {
+	char text[100];
+	std::snprintf(text, sizeof(text), "%.9g,%.9g,%.9g", static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.z));
+	return text;
+}
+
+void LogFirstLeg(uint32_t captureDraw, const OG::RibbonLegTrace& t) {
+	std::string nodes;
+	for (const OG::P3& p : t.path.points) {
+		if (!nodes.empty()) nodes += '|';
+		nodes += FormatPoint(p);
+	}
+	LOG("[D13LEG] arm=native capture=%u unit=%d slot=%d emit=%u step=%d sample=%u sampleStep=%d cmd=%d "
+		"start=%s goal=%s stop=%s sawStop=%d usedStop=%d fine=%u near=%u gap=%d terrain=%d blocked=%d "
+		"routeEnd=%s drawnEnd=%s path=%s",
+		captureDraw, t.unit, t.slot, t.draw, t.step, t.path.sampleDraw, t.path.sampleStep, t.command,
+		FormatPoint(t.start).c_str(), FormatPoint(t.goal).c_str(), FormatPoint(t.stop).c_str(), t.hasStop, t.usedStop,
+		static_cast<unsigned>(t.path.fineCount), static_cast<unsigned>(t.nearest), t.gap, t.triedTerrain, t.blocked,
+		FormatPoint(t.routeEnd).c_str(), FormatPoint(t.drawnEnd).c_str(), nodes.empty() ? "-" : nodes.c_str());
+}
+}
+#endif
+
 void LogRibbonSubmission(uint32_t draw, unsigned int buffer, const OG::RibbonBook& book, bool instances) {
 #ifndef HEADLESS
 	struct GpuInstance {
@@ -64,6 +89,9 @@ void LogRibbonSubmission(uint32_t draw, unsigned int buffer, const OG::RibbonBoo
 		const SlotIdentity& row = slots[at];
 		LOG("[D13INST] arm=native draw=%u slot=%u kind=%s unit=%d i=%d data=%s",
 			draw, at, row.kind, row.unit, row.index, data.c_str());
+	}
+	if (const auto& leg = book.FirstLegTrace(); leg && leg->slot >= 0 && leg->slot < book.slots.high) {
+		if (slots[leg->slot].unit == leg->unit) LogFirstLeg(draw, *leg);
 	}
 #else
 	(void)draw; (void)buffer; (void)book; (void)instances;

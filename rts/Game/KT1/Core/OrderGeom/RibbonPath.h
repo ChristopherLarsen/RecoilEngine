@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <unordered_map>
 #include <utility>
@@ -19,6 +20,18 @@ namespace KT1::Core::OrderGeom {
 struct RibbonPath {
 	std::vector<P3> points;
 	size_t fineCount = 0;  // low-level nodes before the first coarse level
+	uint32_t sampleDraw = 0;  // only populated for the one watched proof unit
+	int sampleStep = -1;
+};
+
+struct RibbonLegTrace {
+	int unit = -1, command = 0, step = -1;
+	uint32_t draw = 0;
+	P3 start{}, goal{}, stop{}, routeEnd{}, drawnEnd{};
+	bool hasStop = false, usedStop = false, gap = false, triedTerrain = false, blocked = false;
+	RibbonPath path;
+	size_t nearest = 0;
+	int slot = -1;
 };
 
 inline size_t NearestPathNode(const RibbonPath& path, LuaNumber x, LuaNumber z, const Pow& pw) {
@@ -147,7 +160,7 @@ private:
 	static constexpr size_t BUDGET = 4;          // PLACEHOLDER: PATH_PER_FRAME, total planned-path queries per draw
 	static constexpr size_t AHEAD_STEP = 2;      // DESIGN: rebuilt after passing two path nodes
 	struct Signature {
-		size_t count = 0, fineCount = 0;
+		size_t count = 0;  // GEOM.PathSig: node count and rounded end, independent of the fine-level boundary
 		LuaNumber x = 0, z = 0;
 		bool operator==(const Signature&) const = default;
 	};
@@ -162,11 +175,13 @@ private:
 		++used;
 		entry.path.points.clear();
 		entry.path.fineCount = 0;
+		entry.path.sampleDraw = 0;
+		entry.path.sampleStep = -1;
 		entry.near = read(unit, entry.path);
 		entry.signature = {};
 		if (!entry.path.points.empty()) {
 			const P3& p = entry.path.points.back();
-			entry.signature = {entry.path.points.size(), entry.path.fineCount,
+			entry.signature = {entry.path.points.size(),
 				std::floor(p.x + DetMath::HALF), std::floor(p.z + DetMath::HALF)};
 		}
 	}
