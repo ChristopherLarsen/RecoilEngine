@@ -4,6 +4,11 @@
 //   PanelRect(id) -> handled[, x, y, width, height]: actual visible GL bounds, or handled with no bounds.
 //   PanelClearance() -> ordered camera bounds and signature. Both panel calls read the current HUD only
 //        from LuaUI with active native mode, and return nothing when the caller must use Lua.
+//   TakeVisibility(wants, hidden) -> true when the active LuaUI owner takes the initial string wishes.
+//   ReleaseVisibility() -> current wishes, even after the switch was disabled.
+//   ShowPanel(id, on) -> handled; updates one wish and writes its class if the element exists.
+//   PanelWanted(id) -> logical visibility (false is a handled answer).
+//   SetVisibility(hidden[, hideAll]) -> handled; changes the overall hide and optionally the root hide-all class.
 //   StartLayout(profile) -> layout, migrated: apply the saved layout migration to this UI profile.
 //   Apply(uiscale, displayScale, ecoDp, layoutC) -> dpRatio, effectiveScale, applied
 //         uiscale: the profile's percent (nil or 0: none saved); displayScale: the windowed display's scale (nil: none);
@@ -24,6 +29,7 @@ struct lua_State;
 namespace KT1 {
 
 void PushHudHostBridge(lua_State* L);   // fills the table on top of the stack
+void ResetHudPanelVisibility();
 
 } // namespace KT1
 

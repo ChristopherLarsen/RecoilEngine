@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: HudHost (version 3, LUA-FREE U01). Opens the shared HUD document, sets its context scale and binds
-// the native status model. Lua widgets keep the other panels, hide state and keyboard-build preview.
+// KT1 interface system: HudHost (version 3, LUA-FREE U01). Owns the shared HUD document and visibility, sets its context
+// scale and binds the native status model. Lua widgets still supply panel intent and keyboard-build preview.
 //
 // Replaces:   the scale part of code/LuaUI/Widgets/hud_core.lua (and code/LuaUI/hud/scale_fit.lua), which call
 //             Spring.KT1.HudHost.Apply when this is on. hud_status.lua forwards hide and build-preview flags.
@@ -36,6 +36,7 @@ public:
 	}
 
 	void Start() override {
+		ResetHudPanelVisibility();
 		HudShared() = HudHostShared{};
 		HudShared().mode = SwitchMode();
 		DrawPhases::Add(this);

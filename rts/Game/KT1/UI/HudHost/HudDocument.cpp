@@ -2,6 +2,7 @@
 // U01: own the shared HUD document through the RmlUi loader and the draw host shutdown hook.
 
 #include "HudDocument.h"
+#include "HudHostBridge.h"
 #include "HudStatusPanel.h"
 
 #include "Game/KT1/KT1Registry.h"
@@ -45,6 +46,7 @@ Rml::ElementDocument* OwnedHudDocument() {
 }
 
 bool CloseHudDocument() {
+	ResetHudPanelVisibility();
 	auto* opened = OwnedHudDocument();
 	document.reset();
 	if (opened == nullptr) return false;
