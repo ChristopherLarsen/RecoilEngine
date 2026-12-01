@@ -184,11 +184,11 @@ void Schema::CheckNote(const std::string& key, const Node& value) {
 		if (value.kind != Node::Kind::String) WrongType(where, "a string", value);
 		return;
 	}
-	if (key == "_sources" && impl->path.empty()) {
+	if ((key == "_sources" || key == "_parity") && impl->path.empty()) {
 		if (!IsStringList(value)) impl->report.Error(where, "expected a list of strings");
 		return;
 	}
-	if (key != "_label") return impl->report.Unknown(where, "unknown note (notes are _label, _doc and, at the top, _sources)");
+	if (key != "_label") return impl->report.Unknown(where, "unknown note (notes are _label, _doc and, at the top, _sources and _parity)");
 	if (value.kind != Node::Kind::Object) return WrongType(where, "an object of key: label", value);
 	for (std::size_t i = 0; i < value.keys.size(); ++i) {
 		const std::string at = where + "." + value.keys[i];
