@@ -32,6 +32,7 @@
 #include "SolLuaPlugin.h"
 
 #include "RmlUi/Core/Context.h"
+#include "SolLuaDocument.h"
 #include "SolLuaInstancer.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include <RmlUi/Core.h>
@@ -68,13 +69,31 @@ namespace Rml::SolLua
 		luaDocuments.emplace_back(document);
 	}
 
+	ElementDocument* SolLuaPlugin::LoadDocument(Context& context, const String& path, const sol::object& widget)
+	{
+		auto* document = context.LoadDocument(path);
+		if (document == nullptr)
+			return nullptr;
+		auto* luaDocument = dynamic_cast<SolLuaDocument*>(document);
+		if (luaDocument == nullptr) {
+			document->Close();
+			return nullptr;
+		}
+		AddDocumentTracking(document);
+		luaDocument->GetLuaEnvironment()["widget"] = widget;
+		return document;
+	}
+
 	void SolLuaPlugin::OnDocumentUnload(ElementDocument* document) {
 		luaDocuments.erase(std::remove(luaDocuments.begin(), luaDocuments.end(), document), luaDocuments.end());
 	}
 
 	void SolLuaPlugin::RemoveLuaItems(){
-		for(auto d: luaDocuments) {
-			d->Close();
+		while (!luaDocuments.empty()) {
+			// Closing dispatches OnDocumentUnload immediately, which can erase tracking entries.
+			auto* document = luaDocuments.front();
+			luaDocuments.erase(luaDocuments.begin());
+			document->Close();
 		}
 		for(auto c: luaContexts) {
 			RmlGui::MarkContextForRemoval(c);
