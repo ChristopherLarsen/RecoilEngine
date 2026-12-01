@@ -381,13 +381,18 @@ void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Ve
 		if (w.show > env.step) {
 			env.out.hideFeatures.push_back(feature);
 			std::erase_if(env.state.hidden, [&](const HiddenFeature& h) { return h.feature == feature; });
-			env.state.hidden.push_back({feature, w.show});
+			env.state.hidden.push_back({feature, w.show, 1, 1});
 		}
 		return;
 	}
 }
 
-void OnFeatureDestroyed(const FxEnv& env, int32_t feature) { ForgetWreck(env.state.wrecks, feature, env.out); }
+void OnFeatureDestroyed(const FxEnv& env, int32_t feature) {
+	ForgetWreck(env.state.wrecks, feature, env.out);
+	// Keep the original timed show queue. The flag only prevents a save from hiding a recycled id on load.
+	for (HiddenFeature& h : env.state.hidden)
+		if (h.feature == feature) h.live = h.noDraw = 0;
+}
 
 void StepPart(const FxEnv& env, FxPart part) {
 	switch (part) {
