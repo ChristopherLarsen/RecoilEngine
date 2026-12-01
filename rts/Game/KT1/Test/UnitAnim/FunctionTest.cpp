@@ -87,3 +87,34 @@ KT1_CASE("ANM-FUNC-04", "function parts in the saved part read back the same; ve
 	Saved c4;
 	KT1_CHECK(Load(c4, r4, 100, 4) && r4.AtEnd() && c4.funcIds.empty());
 }
+
+KT1_CASE("ANM-FUNC-05", "required function parts keep the two sides of the Lua shield-order boundary") {
+	FuncSpec d;
+	d.open = FN_OPEN_FUNCTION; d.actv = true; d.depl = true; d.lights = true;
+	d.carrier = true; d.cpose = true; d.gear = true;
+	FuncState s;
+	FuncIn in;
+	in.dt = 0.1f; in.workActive = true; in.built = true; in.operating = true;
+	in.deployed = true; in.cargoOp = true; in.carried = true; in.agl = Function::GEAR_LOW;
+	std::vector<FuncCall> before, after;
+	Function::BeforeShield(s, d, in, before);
+	KT1_CHECK(before.size() == 3 && before[0].piece == FP_DOOR && before[1].piece == FP_ACT && before[2].piece == FP_DEP);
+	KT1_CHECK(s.doorOpen > 0 && s.actv > 0 && s.depl > 0 && !s.lights && s.cargo == 0 && s.carried == 0);
+	Function::AfterShield(s, d, in, after);
+	KT1_CHECK(s.lights && s.cargo == 1 && s.carried == 1 && s.gearDown == 0);
+	KT1_CHECK(after.size() == 4 && after[0].piece == FP_LAMP && after[1].piece == FP_CDOOR);
+	KT1_CHECK(after[2].piece == FP_GEAR1 && after[3].piece == FP_GEAR2 && after[2].dest == Function::GEAR_UP);
+
+	const float door = s.doorOpen, act = s.actv, deploy = s.depl;
+	in.operating = false; in.cargoOp = false; in.carried = false;
+	in.agl = Function::GEAR_LOW - 0.01f; d.dock = true;
+	after.clear();
+	Function::AfterShield(s, d, in, after);
+	KT1_CHECK(s.lights && s.cargo == 0 && s.carried == 0 && s.gearDown == 1);
+	KT1_CHECK(s.doorOpen == door && s.actv == act && s.depl == deploy);
+	KT1_CHECK(after.size() == 4 && after[1].dest == 0 && after[2].dest == 0);
+	in.built = false;
+	after.clear();
+	Function::AfterShield(s, d, in, after);
+	KT1_CHECK(!s.lights && !after.empty() && after[0].op == FUNC_HIDE);
+}

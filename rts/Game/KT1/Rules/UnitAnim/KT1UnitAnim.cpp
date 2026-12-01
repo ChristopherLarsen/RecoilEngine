@@ -326,6 +326,9 @@ public:
 		LuaPushRawNamedCFunc(L, "StageTick", LStageTick);
 		LuaPushRawNamedCFunc(L, "StageState", LStageState);
 		LuaPushRawNamedCFunc(L, "AddFunc", LAddFunc);
+		LuaPushRawNamedCFunc(L, "AddRequiredFunc", LAddRequiredFunc);
+		LuaPushRawNamedCFunc(L, "FuncBeforeShield", LFuncBeforeShield);
+		LuaPushRawNamedCFunc(L, "FuncAfterShield", LFuncAfterShield);
 		LuaPushRawNamedCFunc(L, "FuncTick", LFuncTick);
 		LuaPushRawNamedCFunc(L, "FuncState", LFuncState);
 		LuaPushRawNamedCFunc(L, "DeathPlay", LDeathPlay);
@@ -960,13 +963,14 @@ private:
 		return 1;
 	}
 	static int LRemove(lua_State* L) {
-		const bool removePresentation = lua_type(L, 2) != LUA_TSTRING && lua_toboolean(L, 2);
-		UnitAnim* r = removePresentation ? SyncedPresentation(L) : Synced(L);
+		const char* scope = lua_type(L, 2) == LUA_TSTRING ? lua_tostring(L, 2) : nullptr;
+		const bool removePresentation = scope == nullptr && lua_toboolean(L, 2);
+		const bool removeWork = scope != nullptr && (std::strcmp(scope, "stages") == 0 || std::strcmp(scope, "work") == 0);
+		UnitAnim* r = (removePresentation || removeWork) ? SyncedPresentation(L) : Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		if (lua_type(L, 2) == LUA_TSTRING) {   // Remove(unitID, "work") (or "stages"): only its work.lua parts (work.lua's Killed, after it read the probes)
-			const char* k = lua_tostring(L, 2);
-			if (std::strcmp(k, "stages") == 0 || std::strcmp(k, "work") == 0) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); r->shields.erase(id); }
+		if (scope != nullptr) {   // Remove(unitID, "work") (or "stages"): after work.lua's Killed has snapshotted probes
+			if (removeWork) { r->stages.erase(id); r->funcs.erase(id); r->miscs.erase(id); r->works.erase(id); r->shields.erase(id); }
 			return 0;
 		}
 		if (removePresentation) { r->rams.erase(id); r->radars.erase(id); r->links.erase(id); return 0; }   // Remove(unitID, true): only its ram, radar and link looks (Killed)
@@ -1275,8 +1279,9 @@ private:
 	// pm/work.lua, from the first Work.Tick: { door1, act1, dep1, lamp1, cdoor, gear1, gear2 } piece numbers (a missing one: nil; the
 	// gears as work.lua's ipairs walks them) and { open = "none" | "opens_once" | other, actv, depl, lights, dock, wcyc, carrier, cpose,
 	// gear, h }. Refused with system Economy off when it has activation or lights
-	static int LAddFunc(lua_State* L) {
-		UnitAnim* r = Synced(L);
+	static int LAddFunc(lua_State* L) { return AddFunc(L, Synced(L), false); }
+	static int LAddRequiredFunc(lua_State* L) { return AddFunc(L, SyncedPresentation(L), true); }
+	static int AddFunc(lua_State* L, UnitAnim* r, bool readLuaOperating) {
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
 		luaL_checktype(L, 2, LUA_TTABLE);
@@ -1297,7 +1302,7 @@ private:
 		d.actv = Flag(L, 3, "actv"); d.depl = Flag(L, 3, "depl"); d.lights = Flag(L, 3, "lights"); d.dock = Flag(L, 3, "dock");
 		d.wcyc = Flag(L, 3, "wcyc"); d.carrier = Flag(L, 3, "carrier"); d.cpose = Flag(L, 3, "cpose"); d.gear = Flag(L, 3, "gear");
 		d.h = Num(L, 3, "h", 0);
-		if ((d.actv || d.lights) && !Economy::Active()) return 0;
+		if (!readLuaOperating && (d.actv || d.lights) && !Economy::Active()) return 0;
 		M.owner = u;
 		r->funcs[id] = M;
 		lua_pushboolean(L, 1);
@@ -1309,11 +1314,10 @@ private:
 		UnitAnim* r = Synced(L);
 		if (r == nullptr) return 0;
 		const int id = luaL_checkint(L, 1);
-		const auto it = r->funcs.find(id);
-		if (it == r->funcs.end()) return 0;
-		FuncUnit& M = it->second;
-		CUnit* u = unitHandler.GetUnit(id);
-		if (u == nullptr || u != M.owner || u->script == nullptr) { r->funcs.erase(it); return 0; }
+		FuncUnit* func = r->FindFunc(id);
+		if (func == nullptr) return 0;
+		FuncUnit& M = *func;
+		const CUnit* u = M.owner;
 		Core::UnitAnim::FuncIn in;
 		in.dt = luaL_checkfloat(L, 2);
 		in.workActive = lua_toboolean(L, 3) != 0;
@@ -1332,8 +1336,19 @@ private:
 		if (d.cpose) in.carried = u->GetTransporter() != nullptr;
 		r->funcCalls.clear();
 		Core::UnitAnim::Function::Tick(M.s, d, in, r->funcCalls);
-		CUnitScript* S = u->script;
-		for (const FuncCall& c : r->funcCalls) {
+		r->ApplyFuncCalls(M);
+		return 0;
+	}
+	FuncUnit* FindFunc(int id) {
+		const auto it = funcs.find(id);
+		if (it == funcs.end()) return nullptr;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u != it->second.owner || u->script == nullptr) { funcs.erase(it); return nullptr; }
+		return &it->second;
+	}
+	void ApplyFuncCalls(const FuncUnit& M) {
+		CUnitScript* S = M.owner->script;
+		for (const FuncCall& c : funcCalls) {
 			const int p = M.pieces[c.piece];
 			if (p < 0) continue;   // the Lua skips a piece the model does not have
 			switch (c.op) {
@@ -1343,14 +1358,48 @@ private:
 				case Core::UnitAnim::FUNC_HIDE: S->SetVisibility(p, false); break;
 			}
 		}
+	}
+	// Required work uses the original Lua samples. Call the two parts around ShieldTick in Work.Tick.
+	static int LFuncBeforeShield(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr) return 0;
+		FuncUnit* M = r->FindFunc(luaL_checkint(L, 1));
+		if (M == nullptr) return 0;
+		Core::UnitAnim::FuncIn in;
+		in.dt = luaL_checkfloat(L, 2);
+		in.built = lua_toboolean(L, 3);
+		in.operating = lua_toboolean(L, 4);
+		in.workActive = lua_toboolean(L, 5);  // resolved active work, function param, or unexpired aim
+		in.deployed = lua_toboolean(L, 6);
+		r->funcCalls.clear();
+		Core::UnitAnim::Function::BeforeShield(M->s, M->d, in, r->funcCalls);
+		r->ApplyFuncCalls(*M);
+		lua_pushboolean(L, true);
+		return 1;
+	}
+	static int LFuncAfterShield(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr) return 0;
+		FuncUnit* M = r->FindFunc(luaL_checkint(L, 1));
+		if (M == nullptr) return 0;
+		Core::UnitAnim::FuncIn in;
+		in.built = lua_toboolean(L, 2);
+		in.operating = lua_toboolean(L, 3);
+		in.cargoOp = lua_toboolean(L, 4);
+		in.carried = lua_toboolean(L, 5);
+		in.agl = luaL_checkfloat(L, 6);
+		r->funcCalls.clear();
+		Core::UnitAnim::Function::AfterShield(M->s, M->d, in, r->funcCalls);
+		r->ApplyFuncCalls(*M);
 		return 0;
 	}
 	// work.lua's function probes: door, activate, deploy, lights (a boolean, as the Lua's), cargo_door, carried_pose, gear_down
 	static int LFuncState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->OptionalActive()) return 0;
-		const auto it = r->funcs.find(luaL_checkint(L, 1));
-		if (it == r->funcs.end()) return 0;
+		if (r == nullptr || !r->PresentationActive()) return 0;
+		const int id = luaL_checkint(L, 1);
+		const auto it = r->funcs.find(id);
+		if (it == r->funcs.end() || it->second.owner == nullptr || unitHandler.GetUnit(id) != it->second.owner) return 0;
 		const Core::UnitAnim::FuncState& s = it->second.s;
 		lua_newtable(L);
 		lua_pushnumber(L, s.doorOpen); lua_setfield(L, -2, "door");

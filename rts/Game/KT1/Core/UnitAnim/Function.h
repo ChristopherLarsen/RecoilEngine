@@ -70,8 +70,8 @@ namespace Function {
 		return std::max(target, v - step);
 	}
 
-	// work.lua Tick, from "if D.a_open" to the gear, in its order
-	inline void Tick(FuncState& s, const FuncSpec& d, const FuncIn& in, std::vector<FuncCall>& out) {
+	// Required presentation preserves the shield call between these two parts of the Lua tick.
+	inline void BeforeShield(FuncState& s, const FuncSpec& d, const FuncIn& in, std::vector<FuncCall>& out) {
 		if (d.open != FN_OPEN_NONE) {
 			float want = 0;
 			if (d.open == FN_OPEN_ONCE) want = in.built ? 1 : 0;
@@ -87,6 +87,9 @@ namespace Function {
 			s.depl = Approach(s.depl, in.deployed ? 1 : 0, in.dt, DEPL_S);
 			out.push_back({FUNC_TURN, FP_DEP, 0, -s.depl * DEP_ANGLE, TURN_SPEED});
 		}
+	}
+
+	inline void AfterShield(FuncState& s, const FuncSpec& d, const FuncIn& in, std::vector<FuncCall>& out) {
 		if (d.lights) {
 			s.lights = in.built && (in.operating || d.dock);
 			out.push_back({s.lights ? FUNC_SHOW : FUNC_HIDE, FP_LAMP});
@@ -101,6 +104,12 @@ namespace Function {
 			s.gearDown = down ? 1 : 0;
 			for (int k = 0; k < N_FUNC_GEAR; ++k) out.push_back({FUNC_TURN, FP_GEAR1 + k, 0, down ? 0.0f : GEAR_UP, TURN_SPEED});
 		}
+	}
+
+	// The earlier optional Lua adapter invokes both parts together after its shield call.
+	inline void Tick(FuncState& s, const FuncSpec& d, const FuncIn& in, std::vector<FuncCall>& out) {
+		BeforeShield(s, d, in, out);
+		AfterShield(s, d, in, out);
 	}
 } // namespace Function
 
