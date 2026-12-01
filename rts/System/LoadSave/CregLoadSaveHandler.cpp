@@ -435,7 +435,8 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path)
 	ReadString(iss, modName);
 	ReadString(iss, mapName);
 	TdfParser script(scriptText.c_str(), scriptText.size());
-	const std::string savedGame = script.SGetValueDef("", "GAME\\GameType");
+	// Use the same archive aliases as a normal game start.
+	const std::string savedGame = CGameSetup::ResolveModName(script.SGetValueDef("", "GAME\\GameType"));
 	const bool requiredMatchOptions = savedGame == KT1::Core::Registry::MATCH_OPTIONS_RETIRED_GAME;
 	const bool hasSeal = saveVersion.find(KT1::Core::Registry::MATCH_OPTIONS_SAVE_SEAL) != std::string::npos;
 	if (requiredMatchOptions || hasSeal) {
