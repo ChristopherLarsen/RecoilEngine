@@ -476,7 +476,7 @@ bool CVFSHandler::FileExistsInArchiveOf(const std::string& filePath, const std::
 	return owner.ar != nullptr && owner.ar->FileExists(GetNormalizedPath(filePath));
 }
 
-bool CVFSHandler::FileExistsInArchive(const std::string& filePath, const std::string& archiveName, Section section) const
+bool CVFSHandler::FileExistsInArchive(const std::string& filePath, const std::string& archiveName, Section section)
 {
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 
