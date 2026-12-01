@@ -39,7 +39,6 @@ public:
 	int Order() const override;
 	// Capture switches only world ownership. Keep consuming steps and shot ends while its off arm is displayed.
 	bool Active() const override { return SwitchMode() == Mode::On; }
-	bool ReadsVisibleUnits() const override { return true; }
 	void Draw(const DrawContext& ctx) override;
 	void Kill() override;
 

@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/DrawHost/UnitSphere.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 #include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
@@ -97,6 +98,7 @@ struct Rig {
 	int step = 0;
 	Plan::Setting setting = Plan::Setting::Full;
 	float scale = 1.0f;
+	Vec3 camera{0.0f, 500.0f, 0.0f};
 
 	explicit Rig(int sps) {
 		Rate::SetStepsPerSecond(sps);
@@ -115,7 +117,7 @@ struct Rig {
 		in.simNow = static_cast<float>(step) * Rate::StepSeconds();
 		in.scale = scale;
 		in.setting = setting;
-		in.camera = {0.0f, 500.0f, 0.0f};
+		in.camera = camera;
 		in.forward = {0.0f, -1.0f, 0.0f};
 		return in;
 	}
@@ -400,6 +402,29 @@ KT1_RATE_CASE("SHOTT-LAYERS", "a pooled look makes its muzzle once and its impac
 	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 4);
 }
 
+KT1_RATE_CASE("SHOTT-POOLED-HIT-SPHERE", "pooled impact selects by unit midpoint including an off-camera contact on the boundary") {
+	Rig rig(testCase.StepsPerSecond());
+	const float radius = rig.config.track.unit_hit_radius;
+	struct HitUnit { Vec3 offset; float bodyRadius; bool inCamera; };
+	HitUnit large{{25.0f, 0.0f, 0.0f}, 12.0f, true}, offCamera{{0.0f, 0.0f, radius}, 1.0f, false};
+	rig.world.unitNear = [](void* ctx, const Vec3& centre, float radius) {
+		const auto& unit = *static_cast<const HitUnit*>(ctx);
+		const Vec3 mid{centre.x + unit.offset.x, centre.y + unit.offset.y, centre.z + unit.offset.z};
+		return KT1::WithinUnitSphere(centre, mid, radius * radius);
+	};
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+
+	rig.world.ctx = &large;
+	rig.End(1);
+	KT1_CHECK(large.bodyRadius > large.offset.x - radius);
+	KT1_CHECK(rig.state.stats.pfxLand == 5 && rig.state.stats.pfxUnit == 0);
+	rig.world.ctx = &offCamera;
+	rig.End(2);
+	KT1_CHECK(!offCamera.inCamera && rig.state.stats.pfxUnit == 2 && rig.state.stats.pfxFrag == 4);
+}
+
 KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, unit hit and fragments use their own drawable pools") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotRecipe& r = rig.config.recipes[1];
@@ -409,6 +434,7 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	land.straight = true;
 	land.ramp.resize(KT1::FxDraw::RAMP_KEYS);
 	land.flat = true;
+	land.cutoff = 1200.0f;   // PARITY:G0-WVFXCMD layer extent (synthetic boundary control)
 	land.births.push_back({2.0f * Rate::StepSeconds(), 1});
 	PoolLayer unit = land;
 	unit.code = "unit.HIT-2";
@@ -423,6 +449,7 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	frag.stretch = true;
 	frag.grid_rows = 4;
 	frag.straight = false;
+	frag.cutoff = 240.0f;   // PARITY:G0-WVFXCMD fragment extent (synthetic boundary control)
 	PoolLayer trail = unit;
 	trail.code = "TRL-1";
 	trail.elong = 3.0f;
@@ -432,6 +459,10 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	r.fragments = {frag};
 	r.puffs.pfx = {trail};
 	r.puffs.every_s = Rate::StepSeconds();
+	r.puffs.rate = 100.0f;          // PARITY:G0-WVFXCMD flight trail
+	r.puffs.pack_speed = 136.0f;    // PARITY:G0-WVFXCMD pack speed, 17 map units per second
+	r.puffs.cutoff = land.cutoff;
+	r.puffs.layer_cutoff = true;
 	r.puffs.life = 0.5f;
 	r.puffs.s0 = 1.0f;
 	r.puffs.s1 = 2.0f;
@@ -445,11 +476,20 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	KT1_CHECK(!rig.Layers("MUZ-1")->config.premul && rig.Layers("MUZ-1")->config.look == "smoke");
 	KT1_CHECK(rig.Layers("FRAG")->config.premul && rig.Layers("FRAG")->config.look == "spark" && rig.Layers("FRAG")->config.grid_rows == 4);
 
+	// TEST-ONLY: the rig's shot is faster than the authored pack. Puffs must scale count and shorten life.
+	rig.camera.y = 100.0f + 239.0f;
 	rig.Shot(1);
 	rig.Shot(1);
 	rig.Step();
+	const float lifeFactor = r.puffs.pack_speed / 300.0f;
+	const int oneStep = static_cast<int>(r.puffs.rate * Rate::StepSeconds() / lifeFactor);
+	const auto* stream = rig.Layers("TRL-1");
+	KT1_CHECK(rig.state.stats.pfxTrail == 2u * oneStep);
+	KT1_CHECK(stream->slots[0].velLife[3] < r.puffs.life && stream->slots[0].velLife[3] > 0.0f);
+	KT1_CHECK(Near(stream->slots[0].posBirth[0] - stream->slots[1].posBirth[0], rig.samples[0].vel.x / oneStep));
 	rig.Step();
-	KT1_CHECK(rig.state.stats.pfxMuzzle == 2 && rig.state.stats.pfxTrail == 4);
+	const int twoSteps = static_cast<int>(2.0f * r.puffs.rate * Rate::StepSeconds() / lifeFactor);
+	KT1_CHECK(rig.state.stats.pfxMuzzle == 2 && rig.state.stats.pfxTrail == 2u * twoSteps);
 	rig.End(1);
 	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 0 && rig.state.stats.pfxFrag == 0);
 	KT1_CHECK(Near(rig.Layers("land.HIT-2")->slots[2].posBirth[3] - rig.Layers("land.HIT-2")->slots[0].posBirth[3],
@@ -457,6 +497,26 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	rig.unit = true;
 	rig.End(2);
 	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 1 && rig.state.stats.pfxFrag == 1);
+
+	// Refresh the tracks and move the camera, once just outside each independent cutoff.
+	InitFollower(rig.state, rig.config, 1024);
+	rig.camera.y = 100.0f + 241.0f;
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxUnit == 1 && rig.state.stats.pfxFrag == 0);
+	KT1_CHECK(rig.state.stats.pfxMuzzle > 0 && rig.state.stats.pfxTrail > 0);
+
+	InitFollower(rig.state, rig.config, 1024);
+	rig.camera.y = 100.0f + 1199.0f;
+	rig.unit = false;
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxMuzzle > 0 && rig.state.stats.pfxTrail > 0 && rig.state.stats.pfxLand == 3);
+	InitFollower(rig.state, rig.config, 1024);
+	rig.camera.y = 100.0f + 1201.0f;
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxMuzzle == 0 && rig.state.stats.pfxTrail == 0 && rig.state.stats.pfxLand == 0);
 
 	// A matching menu recipe and an available image cannot cover the wrong pool transform.
 	ShotRecipe wrong = r;
