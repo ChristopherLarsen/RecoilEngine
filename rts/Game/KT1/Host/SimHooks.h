@@ -29,6 +29,13 @@ struct WeaponDef;
 
 namespace KT1 {
 
+// Snapshot at impact; a listener may change or remove the unit before later listeners run.
+struct RamImpactEvent {
+	int unitID;
+	int frame;
+	float x, y, z;
+};
+
 class SimHooks {
 public:
 	// weaponDef is null for debris (weaponDefID under 0). True: the explosion's effects are claimed (no engine graphics).
@@ -40,6 +47,8 @@ public:
 	using UnitDamagedFn = std::function<void(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer)>;
 	using UnitGivenFn = std::function<void(const CUnit* unit, int oldTeam, int newTeam)>;   // the unit is the new army's
 
+	using RamImpactFn = std::function<void(const RamImpactEvent&)>;
+
 	static void AddExplosion(const char* system, int order, ExplosionFn fn);
 	static void AddProjectileCreated(const char* system, int order, ProjectileFn fn);
 	static void AddProjectileDestroyed(const char* system, int order, ProjectileFn fn);
@@ -47,8 +56,13 @@ public:
 	static void AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn);
 	static void AddUnitDamaged(const char* system, int order, UnitDamagedFn fn);
 	static void AddUnitGiven(const char* system, int order, UnitGivenFn fn);
+	static void AddRamImpact(const char* system, int order, RamImpactFn fn);
 	static void Reset();   // game shutdown
 };
+
+namespace SimHookCalls {
+void RamImpact(const RamImpactEvent& impact, bool fake);
+}
 
 } // namespace KT1
 
