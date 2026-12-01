@@ -78,7 +78,7 @@ namespace RmlGui
 	Rml::Context* GetContext(const std::string& name);
 	void MarkContextForRemoval(Rml::Context* context);
 	// Native documents used by LuaUI must close before its RmlUi Lua bindings are removed.
-	Rml::ElementDocument* LoadLuaTrackedDocument(Rml::Context& context, const std::string& path);
+	Rml::ElementDocument* LoadLuaTrackedDocument(Rml::Context& context, const std::string& path, lua_State* L, int widgetIndex);
 
 	void BeginFrame();
 	void PresentFrame();

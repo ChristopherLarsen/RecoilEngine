@@ -32,6 +32,7 @@
 #include "SolLuaPlugin.h"
 
 #include "RmlUi/Core/Context.h"
+#include "SolLuaDocument.h"
 #include "SolLuaInstancer.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include <RmlUi/Core.h>
@@ -66,6 +67,21 @@ namespace Rml::SolLua
 
 	void SolLuaPlugin::AddDocumentTracking(ElementDocument* document) {
 		luaDocuments.emplace_back(document);
+	}
+
+	ElementDocument* SolLuaPlugin::LoadDocument(Context& context, const String& path, const sol::object& widget)
+	{
+		auto* document = context.LoadDocument(path);
+		if (document == nullptr)
+			return nullptr;
+		auto* luaDocument = dynamic_cast<SolLuaDocument*>(document);
+		if (luaDocument == nullptr) {
+			document->Close();
+			return nullptr;
+		}
+		AddDocumentTracking(document);
+		luaDocument->GetLuaEnvironment()["widget"] = widget;
+		return document;
 	}
 
 	void SolLuaPlugin::OnDocumentUnload(ElementDocument* document) {

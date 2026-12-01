@@ -58,6 +58,7 @@ namespace Rml::SolLua
 		void RemoveLuaItems();
 		void AddContextTracking(Context* context);
 		void AddDocumentTracking(ElementDocument* document);
+		ElementDocument* LoadDocument(Context& context, const String& path, const sol::object& widget);
 
 		TranslationTable translationTable;
 		RmlSystemInterface* systemInterface;

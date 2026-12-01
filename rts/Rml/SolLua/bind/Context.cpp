@@ -409,14 +409,7 @@ void bind_context(sol::table& namespace_table, SolLuaPlugin* slp)
 		 * @return RmlUi.Document
 		 */
 		"LoadDocument", [slp](Rml::Context& self, const Rml::String& document, const sol::object& widget) {
-			auto doc = self.LoadDocument(document);
-			if (doc == nullptr) {
-				return (SolLuaDocument*)nullptr;
-			}
-			slp->AddDocumentTracking(doc);
-			auto env = dynamic_cast<SolLuaDocument*>(doc)->GetLuaEnvironment();
-			env["widget"] = widget;
-			return dynamic_cast<SolLuaDocument*>(doc);
+			return static_cast<SolLuaDocument*>(slp->LoadDocument(self, document, widget));
 		},
 		/***
 		 * @function RmlUi.Context:GetDocument

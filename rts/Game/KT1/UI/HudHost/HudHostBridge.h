@@ -9,7 +9,7 @@
 //   ClampScale(pct)  -> the OPT-UISCALE range, 50 to 200
 //   UpdateStatus(hidden, buildPreview) -> text (possibly empty) once the native RmlUi model owns #status, nil otherwise.
 //   ClearStatus()    -> removes the native model and its bindings from the shared HUD document.
-//   OpenDocument()   -> true when the active host owns the document in the LuaUI HUD context.
+//   OpenDocument(widget) -> true when the active host owns the document in the LuaUI HUD context.
 //   CloseDocument()  -> closes that document, even if the runtime host switch is now off. LuaUI only.
 
 #ifndef KT1_UI_HUD_HOST_BRIDGE_H

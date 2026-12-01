@@ -87,7 +87,7 @@ bool HudUiCaller(lua_State* L) {
 }
 
 int LOpenDocument(lua_State* L) {
-	lua_pushboolean(L, HudUiCaller(L) && OpenHudDocument());
+	lua_pushboolean(L, HudUiCaller(L) && lua_istable(L, 1) && OpenHudDocument(L, 1));
 	return 1;
 }
 

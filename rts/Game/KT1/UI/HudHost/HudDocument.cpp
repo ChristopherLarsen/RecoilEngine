@@ -18,7 +18,7 @@ Rml::ObserverPtr<Rml::Element> document;
 
 } // namespace
 
-bool OpenHudDocument() {
+bool OpenHudDocument(lua_State* L, int widgetIndex) {
 	const Rule* rule = Registry::Get().Find("HudHost");
 	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return false;
 	auto* context = RmlGui::GetContext(HUD);
@@ -26,7 +26,7 @@ bool OpenHudDocument() {
 	if (auto* existing = context->GetDocument(HUD)) return existing == document.get();
 
 	// Register with the Lua binding lifecycle as the Lua panels attach listeners to this document.
-	auto* opened = RmlGui::LoadLuaTrackedDocument(*context, PATH);
+	auto* opened = RmlGui::LoadLuaTrackedDocument(*context, PATH, L, widgetIndex);
 	if (opened == nullptr) return false;
 	if (opened->GetId() != HUD || opened->GetElementById("status") == nullptr) {
 		opened->Close();
