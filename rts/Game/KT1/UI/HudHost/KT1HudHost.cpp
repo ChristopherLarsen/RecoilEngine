@@ -15,6 +15,7 @@
 #include "HudStatusPanel.h"
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Host/DrawPhases.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -22,7 +23,7 @@ namespace {
 
 constexpr const char* NAME = "HudHost";
 
-class HudHost : public Rule {
+class HudHost : public Rule, public DrawSystem {
 public:
 	// unsynced, off by default, check-safe (it writes nothing the game reads), nothing to save (the profile is the Lua's file)
 	HudHost() : Rule(Info()) {}
@@ -36,8 +37,14 @@ public:
 	void Start() override {
 		HudShared() = HudHostShared{};
 		HudShared().mode = SwitchMode();
+		DrawPhases::Add(this);
 	}
 	void PushLua(lua_State* L) override { PushHudHostBridge(L); }
+	// RmlUi draws the document. Register only for end-of-game resource cleanup.
+	const char* Name() const override { return NAME; }
+	unsigned Phases() const override { return 0; }
+	bool Active() const override { return false; }
+	void Draw(const DrawContext&) override {}
 	void Kill() override {
 		ClearHudStatus();
 		const HudHostShared& s = HudShared();
