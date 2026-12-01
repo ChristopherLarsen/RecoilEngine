@@ -95,3 +95,21 @@ KT1_CASE("ANM-ARA-04", "recoil and the flash and death sleeps retain Lua's sim-r
 	KT1_CHECK_EQ(Ara::SleepFrames(Ara::DeathMillis(0.5f, 0.2f, 0.75f), 30), 19);
 	KT1_CHECK_EQ(Ara::SleepFrames(Ara::DeathMillis(0.5f, 0.2f, 0.75f), 10), 6);
 }
+
+KT1_CASE("ANM-ARA-05", "retired marked packages require native ownership and legacy packages honor overrides") {
+	const std::optional<std::string_view> omitted, off{"0"}, on{"1"}, empty{""};
+	KT1_CHECK(!Ara::SelectNative(omitted, false, true));
+	KT1_CHECK(!Ara::SelectNative(off, false, true));
+	KT1_CHECK(Ara::SelectNative(on, false, true));
+	KT1_CHECK(Ara::SelectNative(omitted, true, true));
+	KT1_CHECK(!Ara::SelectNative(off, true, true));
+	KT1_CHECK(Ara::SelectNative(on, true, true));
+	KT1_CHECK(!Ara::SelectNative(empty, true, true));
+	KT1_CHECK(Ara::SelectNative(omitted, true, false));
+	KT1_CHECK(Ara::SelectNative(off, true, false));
+	KT1_CHECK(Ara::SelectNative(on, true, false));
+	KT1_CHECK(Ara::SelectNative(empty, true, false));
+	KT1_CHECK(!Ara::SelectNative(omitted, false, false));
+	KT1_CHECK(!Ara::SelectNative(off, false, false));
+	KT1_CHECK(Ara::SelectNative(on, false, false));
+}

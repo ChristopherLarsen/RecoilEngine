@@ -7,6 +7,7 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRules.h"
 #include "Map/Ground.h"
@@ -81,8 +82,12 @@ bool CKT1AraCommanderScript::Selected(const UnitDef& def)
 	if (def.scriptName != SCRIPT) return false;
 	const auto& opts = CGameSetup::GetModOptions();
 	const auto it = opts.find("kt1_ara_commander");
-	if (it != opts.end()) return it->second == "1";
-	return CFileHandler::FileExists(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+	const auto option = (it == opts.end()) ? std::nullopt : std::optional<std::string_view>{it->second};
+	const bool marked = CFileHandler::FileExists(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+	// Use the same raw/archived content mode as the Lua unit-script framework.
+	const char* scriptMode = CLuaHandle::GetDevMode() ? SPRING_VFS_RAW : SPRING_VFS_ZIP;
+	const bool legacyBody = CFileHandler::FileExists(def.scriptName, scriptMode);
+	return Ara::SelectNative(option, marked, legacyBody);
 }
 
 void CKT1AraCommanderScript::Serialize(creg::ISerializer* s)

@@ -7,7 +7,9 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <span>
+#include <string_view>
 
 namespace KT1::Core::UnitAnim::AraCommander {
 
@@ -17,6 +19,13 @@ constexpr float PITCH_MAX = 20.0f * RADIANS;
 constexpr float RECOIL_TIME = 0.35f;
 constexpr int FLASH_MS = 80;
 constexpr int REARM_GAP = 30;
+
+constexpr bool SelectNative(std::optional<std::string_view> option, bool marked, bool legacyBody)
+{
+	if (!option) return marked;
+	// A marked package with no Lua body requires the native script.
+	return *option == "1" || (marked && !legacyBody);
+}
 
 struct Key {
 	float time;
