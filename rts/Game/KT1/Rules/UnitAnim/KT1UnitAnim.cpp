@@ -35,7 +35,9 @@
 //             build stages of pm/work.lua StageUpdate (S36; Core/UnitAnim/Stage.h), ticked from the Lua Loop where Work.Tick ran
 //             Spring.KT1.UnitAnim.AddFunc(unitID, pieces, spec) -> true | FuncTick(unitID, dt, workActive, aimed, agl) | FuncState(unitID):
 //             the door, activation, deploy, lights, cargo door, carried pose and gear of pm/work.lua (S36; Core/UnitAnim/Function.h);
-//             with system Economy on only when it has activation or lights (Operating reads the upkeep)
+//             with system Economy on only when it has activation or lights (Operating reads the upkeep).
+//             AddRequiredFunc, FuncBeforeShield and FuncAfterShield use the original Lua build and operating samples.
+//             FuncPieceVisible(unitID, modelPiece) reads the actual script visibility flag from the given 1-based model piece.
 //             Spring.KT1.UnitAnim.AddMisc(unitID, pieces, spec) -> true | MiscTick(unitID, workTarget, t, busy) | MiscState(unitID): the
 //             upgrade, sensor, spinners and dock cranes of pm/work.lua (S36; Core/UnitAnim/Misc.h); with Economy on when it has a sensor
 //             Spring.KT1.UnitAnim.AddWork(unitID, pieces, spec) -> true | WorkTick(unitID, dt, heading, t) -> state, target | WorkState(unitID):
@@ -331,6 +333,7 @@ public:
 		LuaPushRawNamedCFunc(L, "FuncAfterShield", LFuncAfterShield);
 		LuaPushRawNamedCFunc(L, "FuncTick", LFuncTick);
 		LuaPushRawNamedCFunc(L, "FuncState", LFuncState);
+		LuaPushRawNamedCFunc(L, "FuncPieceVisible", LFuncPieceVisible);
 		LuaPushRawNamedCFunc(L, "DeathPlay", LDeathPlay);
 		LuaPushRawNamedCFunc(L, "AddMisc", LAddMisc);
 		LuaPushRawNamedCFunc(L, "MiscTick", LMiscTick);
@@ -1392,6 +1395,15 @@ private:
 		Core::UnitAnim::Function::AfterShield(M->s, M->d, in, r->funcCalls);
 		r->ApplyFuncCalls(*M);
 		return 0;
+	}
+	// Read the physical piece independently of the registered function slots.
+	static int LFuncPieceVisible(lua_State* L) {
+		if (SyncedPresentation(L) == nullptr) return 0;
+		const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+		const int modelIndex = luaL_checkint(L, 2);
+		if (u == nullptr || modelIndex <= 0 || !u->localModel.HasPiece(modelIndex - 1)) return 0;
+		lua_pushboolean(L, u->localModel.GetPiece(modelIndex - 1)->GetScriptVisible());
+		return 1;
 	}
 	// work.lua's function probes: door, activate, deploy, lights (a boolean, as the Lua's), cargo_door, carried_pose, gear_down
 	static int LFuncState(lua_State* L) {
