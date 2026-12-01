@@ -50,7 +50,7 @@ inline bool Load(Cap& dest, bool& initialized, Registry::Reader& in, int32_t tea
 	const auto teamOk = [teams](int32_t id) { return id >= 0 && id < teams; };
 	const auto unitOk = [units](int32_t id) { return id >= 0 && id < units; };
 	const auto defOk = [defs](int32_t id) { return id > 0 && id <= defs; };
-	if ((ready && !teamOk(cap.gaia)) || (cap.lastRestoreUnit != -1 && !unitOk(cap.lastRestoreUnit))) return false;
+	if ((cap.gaia != NO_GAIA && !teamOk(cap.gaia)) || (cap.lastRestoreUnit != -1 && !unitOk(cap.lastRestoreUnit))) return false;
 
 	uint32_t n = in.U32();
 	if (!in.Fits(n, sizeof(int32_t))) return false;

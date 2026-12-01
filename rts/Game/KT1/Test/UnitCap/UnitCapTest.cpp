@@ -168,3 +168,44 @@ KT1_CASE("UCAP-CORE-RESTORE-DESTROYED", "a producer destroyed by the restore ord
 		[&](int32_t p, const Wait&) { cap.Destroyed(p); });
 	KT1_CHECK(restored.size() == 1 && cap.waiting.empty());
 }
+
+KT1_CASE("UCAP-CORE-SAVE-NO-GAIA", "a match without Gaia saves the sentinel and still counts team zero after load") {
+	namespace R = KT1::Core::Registry;
+	Fake f;
+	f.live[0] = 1;
+	Cap cap;
+	cap.Start({0, 1}, true, 1);
+	cap.Created(11, 5, 0);
+	R::Writer out;
+	Save(cap, true, out);
+	Cap restored;
+	bool ready = false;
+	R::Reader in(out.Bytes());
+	KT1_CHECK(Load(restored, ready, in, 2, 256, 10));
+	KT1_CHECK(ready && restored.gaia == NO_GAIA && restored.Count(f.w, 0) == 1);
+	KT1_CHECK(restored.AtCap(f.w, 0) && !restored.AllowSpawn(f.w, 5, 0));
+	KT1_CHECK(restored.AllowSpawn(f.w, 5, 1));
+
+	cap.gaia = 2;
+	R::Writer invalid;
+	Save(cap, true, invalid);
+	R::Reader invalidGaia(invalid.Bytes());
+	KT1_CHECK(!Load(restored, ready, invalidGaia, 2, 256, 10));
+	KT1_CHECK(restored.gaia == NO_GAIA);
+}
+
+KT1_CASE("UCAP-CORE-PARITY-LAST-ORDER", "inherited MCH-003 R3 discrepancy: the later distinct refusal replaces the prior wait") {
+	Fake f;
+	f.live[0] = 1;
+	Cap cap;
+	cap.Start({0}, true, 1);
+	cap.Created(11, 5, 0);
+	const auto first = cap.AllowCreation(f.w, 5, 11, 0, true, 128, 0, 128, 0, 1);
+	const auto second = cap.AllowCreation(f.w, 6, 11, 0, true, 256, 0, 256, 1, 2);
+	KT1_CHECK(!first.allow && !second.allow && first.flagWait && !second.flagWait);
+	cap.SetCap(f.w, 0, 2);
+	int row = 0;
+	const auto restored = cap.Restores(f.w, 3, [](int32_t) { return true; }, [](int32_t) { return 0; },
+		[&](int32_t, const Wait& wait) { if (wait.def == 6 && wait.x == 256 && wait.facing == 1) ++row; });
+	KT1_CHECK(restored.size() == 1 && row == 1);
+}

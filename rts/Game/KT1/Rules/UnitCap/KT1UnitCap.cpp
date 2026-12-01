@@ -133,7 +133,7 @@ private:
 		const bool hasCap = lua_isnumber(L, 1);
 		r->cap.commonMode = lua_toboolean(L, 2) != 0;
 		r->cap.strict = lua_toboolean(L, 3) != 0;
-		r->cap.gaia = luaL_checkint(L, 4);
+		r->cap.gaia = luaL_optint(L, 4, UC::NO_GAIA);
 		std::vector<int32_t> teams;
 		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) teams.push_back(t);
 		r->cap.Start(teams, hasCap, hasCap ? N(lua_tonumber(L, 1)) : N(0));

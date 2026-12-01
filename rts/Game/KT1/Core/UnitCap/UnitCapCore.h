@@ -22,6 +22,7 @@
 namespace KT1::Core::UnitCap {
 
 using N = DetMath::LuaNumber;
+constexpr int32_t NO_GAIA = -1;   // DESIGN: Lua returns nil when Gaia is disabled
 inline N Huge() { return std::numeric_limits<N>::infinity(); }
 
 // What only the engine knows, asked when the Lua asks it.
@@ -44,7 +45,7 @@ struct Wait {
 
 class Cap {
 public:
-	int32_t gaia = -1;
+	int32_t gaia = NO_GAIA;
 	int32_t lastRestoreUnit = -1, lastRestoreFrame = -1;
 	bool enforced = false;
 	bool strict = true;          // script spawns refused over the cap (mch_spawn_free=1 clears it)
