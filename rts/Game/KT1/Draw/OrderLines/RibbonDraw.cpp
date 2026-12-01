@@ -111,7 +111,7 @@ public:
 	void EstimatedPath(int unit, OG::RibbonPath& path) const override {
 		UnitStatus s;
 		if (!view.Status(unit, s) || !s.readAsAlly) return;
-		DrawOrderReads::EstimatedPath(unit, estimated, path.fineCount);
+		path.present = DrawOrderReads::EstimatedPath(unit, estimated, path.fineCount);
 		path.points.reserve(estimated.size());
 		for (const auto& p : estimated) path.points.push_back({p.x, p.y, p.z});
 	}

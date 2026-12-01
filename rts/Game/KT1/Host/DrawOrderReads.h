@@ -19,8 +19,8 @@ void TeamUnitsOfDef(int team, int defId, std::vector<int>& out);
 int ActiveCommandId();
 
 // The allied mover's current estimated path, except while it is steering directly at its goal. The viewer is checked
-// by the DrawView caller; fineCount mirrors the Lua's first path level.
-void EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount);
+// by the DrawView caller; fineCount mirrors the Lua's first path level. True means Lua returns a table, even when empty.
+bool EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount);
 
 // Spring.IsPosInLos and TestMoveOrder(terrain=true, objects=false, centerOnly=false). A hidden goal is never rejected.
 bool GoalBlocked(int defId, const float3& goal);

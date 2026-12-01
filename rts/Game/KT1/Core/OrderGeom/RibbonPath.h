@@ -22,6 +22,8 @@ struct RibbonPath {
 	size_t fineCount = 0;  // low-level nodes before the first coarse level
 	uint32_t sampleDraw = 0;  // only populated for the one watched proof unit
 	int sampleStep = -1;
+	bool present = false;     // an empty estimate is still a Lua table
+	bool HasEstimate() const { return present || !points.empty(); }   // existing readers may only fill points
 };
 
 struct RibbonLegTrace {
@@ -181,6 +183,7 @@ private:
 		++used;
 		entry.path.points.clear();
 		entry.path.fineCount = 0;
+		entry.path.present = false;
 		entry.path.sampleDraw = 0;
 		entry.path.sampleStep = -1;
 		entry.near = read(unit, entry.path);

@@ -48,12 +48,13 @@ public:
 	std::map<int, P3> stops;
 	mutable RibbonBook::WorkClock::time_point workNow{};
 	std::chrono::microseconds entryCost{}, pathCost{};
-	mutable int entryReads = 0, pathReads = 0;
-	bool blocked = false;
-	bool GoalBlocked(int, const P3&) const override { return blocked; }
+	mutable int entryReads = 0, pathReads = 0, terrainReads = 0;
+	bool blocked = false, steersDirectly = false;
+	bool GoalBlocked(int, const P3&) const override { ++terrainReads; return blocked; }
 	void EstimatedPath(int unit, RibbonPath& path) const override {
 		++pathReads;
 		workNow += pathCost;
+		if (steersDirectly) return;  // the host omits the estimate while steering directly
 		const auto it = plans.find(unit);
 		if (it != plans.end()) path = it->second;
 	}
@@ -516,4 +517,70 @@ KT1_CASE("RIBBON-QUEUED-RESUME", "returning to the same widget keeps its path ca
 	b.ForceRegroup();
 	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 65, 75));
 	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 44 && b.FirstLegTrace()->path.sampleDraw == 0);
+}
+
+KT1_CASE("RIBBON-QUEUED-EMPTY-ESTIMATE", "a present empty estimate still tests terrain in both renderer looks") {
+	for (const bool pathLook : {false, true}) {
+		Fake w;
+		w.units[1] = E(1, 0, 0, 200, 0);
+		w.plans[1].present = true;
+		w.blocked = true;
+		RibbonBook b(PW);
+		KT1_CHECK(b.Frame({1}, false, w, pathLook) && FirstMarkerAt(b, 0, 0));
+		KT1_CHECK_EQ(w.terrainReads, 1);
+		KT1_CHECK_EQ(b.pathLegs, 0);
+
+		w.blocked = false;
+		b.ForceRegroup();
+		KT1_CHECK(b.Frame({1}, false, w, pathLook) && FirstMarkerAt(b, 200, 0));
+		KT1_CHECK_EQ(w.terrainReads, 2);
+	}
+}
+
+KT1_CASE("RIBBON-QUEUED-ABSENT-ESTIMATE", "nil and direct-steer paths skip terrain; nil and empty keep the Lua signature") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.blocked = true;
+	RibbonBook b(PW);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 200, 0));
+	KT1_CHECK_EQ(w.terrainReads, 0);
+
+	w.plans[1].present = true;
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 200, 0));
+	KT1_CHECK_EQ(b.PendingSlots(), size_t{0});  // nil and empty both have Lua's empty signature
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 0, 0));
+	KT1_CHECK_EQ(w.terrainReads, 1);
+
+	// A nonzero estimate may exist underneath direct steering, but it is not a route to use.
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {100, 0, 50}, {200, 0, 0}}, 3};
+	w.steersDirectly = true;
+	b.Frame({1}, false, w);  // the poll replaces the cached present-empty result with no estimate
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 200, 0));
+	KT1_CHECK_EQ(w.terrainReads, 1);
+}
+
+KT1_CASE("RIBBON-QUEUED-EMPTY-BUDGET", "an unbudgeted path is absent until a real empty estimate may be read") {
+	Fake w;
+	const auto units = FixtureUnits(w, 5);  // one more group than the four-read draw budget
+	w.blocked = true;
+	for (const int unit : units) w.plans[unit].present = true;
+	const int last = units.back();
+	RibbonBook b(PW);
+	b.emitPerFrame = static_cast<int>(units.size());  // let the last slot emit before its estimate can be queried
+	b.WatchFirstLeg(last, 10, 40);
+	KT1_CHECK(b.Frame(units, false, w));
+	KT1_CHECK_EQ(w.pathReads, 4);
+	KT1_CHECK_EQ(w.terrainReads, 4);
+	KT1_CHECK(b.FirstLegTrace() && !b.FirstLegTrace()->path.HasEstimate()
+		&& b.FirstLegTrace()->routeEnd.x == w.units[last].legs.front().x);
+
+	b.Frame(units, false, w);  // poll the first four cached units
+	b.Frame(units, false, w);  // the round robin reaches the last unit and queues its slot
+	KT1_CHECK_EQ(b.PendingSlots(), size_t{1});
+	b.Frame(units, false, w);
+	KT1_CHECK_EQ(w.terrainReads, 5);
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->path.HasEstimate() && b.FirstLegTrace()->path.points.empty()
+		&& b.FirstLegTrace()->routeEnd.x == w.units[last].x);
 }

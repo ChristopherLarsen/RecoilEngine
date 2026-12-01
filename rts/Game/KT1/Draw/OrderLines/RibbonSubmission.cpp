@@ -34,7 +34,7 @@ void LogFirstLeg(uint32_t captureDraw, const OG::RibbonLegTrace& t) {
 		captureDraw, t.unit, t.slot, t.draw, t.step, t.path.sampleDraw, t.path.sampleStep, t.command,
 		FormatPoint(t.start).c_str(), FormatPoint(t.goal).c_str(), FormatPoint(t.stop).c_str(), t.hasStop, t.usedStop,
 		// Native drops a direct-steer estimate before reading its nodes. A missing raw count is unknown.
-		t.path.points.empty() ? -1 : static_cast<int>(t.path.fineCount),
+		t.path.HasEstimate() ? static_cast<int>(t.path.fineCount) : -1,
 		static_cast<unsigned>(t.path.fineCount), static_cast<unsigned>(t.nearest), t.gap, t.triedTerrain, t.blocked,
 		FormatPoint(t.routeEnd).c_str(), FormatPoint(t.drawnEnd).c_str(), nodes.empty() ? "-" : nodes.c_str());
 }

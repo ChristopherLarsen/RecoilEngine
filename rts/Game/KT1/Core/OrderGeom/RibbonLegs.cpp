@@ -12,7 +12,6 @@ std::vector<std::vector<P3>> RibbonBook::MakeLegs(RGroup& g, const REntry& lead,
 	const RibbonPath* path = nullptr;
 	if (pathed && (pathLook || !hasStop)) {
 		path = paths.Get(lead.unit, [&](int unit, RibbonPath& data) { return ReadPath(unit, data, rd); });
-
 	}
 	const PreviewLook pathLookValues{};
 	constexpr size_t DIRECT_POINTS = 2;  // DESIGN: a straight leg has only its start and end
@@ -22,7 +21,7 @@ std::vector<std::vector<P3>> RibbonBook::MakeLegs(RGroup& g, const REntry& lead,
 	for (size_t i = 0; i < g.legs.size(); ++i) {
 		const RLeg& l = g.legs[i];
 		const P3 goal{i == 0 && hasStop ? stop.x : l.x, l.y, i == 0 && hasStop ? stop.z : l.z};
-		const RibbonPath* planned = i == 0 && path != nullptr && !path->points.empty() ? path : nullptr;
+		const RibbonPath* planned = i == 0 && path != nullptr && path->HasEstimate() ? path : nullptr;
 		const bool gap = planned != nullptr && !hasStop && ShortByGap(*planned, goal, pw);
 		const bool triedTerrain = planned != nullptr && !hasStop && !gap;
 		const bool blocked = triedTerrain && rd.GoalBlocked(lead.unit, goal);

@@ -33,18 +33,19 @@ int ActiveCommandId() {
 	return guihandler->commands[in].id;
 }
 
-void EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount) {
+bool EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount) {
 	out.clear();
 	fineCount = 0;
 	const CUnit* u = unitHandler.GetUnit(unit);
-	if (u == nullptr || pathManager == nullptr) return;
+	if (u == nullptr || pathManager == nullptr) return false;
 	const auto* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
-	if (ground == nullptr || ground->GetPathID() == 0) return;
+	if (ground == nullptr || ground->GetPathID() == 0) return false;
 	const auto* supcom = dynamic_cast<const CSupComGroundMoveType*>(ground);
-	if (supcom != nullptr && supcom->GetDirectSteer()) return;
+	if (supcom != nullptr && supcom->GetDirectSteer()) return false;
 	std::vector<int> starts;
 	pathManager->GetPathWayPoints(ground->GetPathID(), out, starts);
 	fineCount = starts.size() > 1 ? static_cast<size_t>(starts[1]) : out.size();
+	return true;
 }
 
 bool GoalBlocked(int defId, const float3& goal) {
