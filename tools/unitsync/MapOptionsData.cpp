@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <json/json.h>
 
 #include "Lua/LuaParser.h"
@@ -93,6 +94,10 @@ bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& option
 	// Install typed values, then use the same table reader as the legacy Lua path.
 	LuaParser parser(std::string("return ") + OPTIONS, SPRING_VFS_NONE);
 	PushValue(parser, std::string(OPTIONS), root);
-	option_parseOptionsFromParser(options, parser, source, &keys);
+	std::vector<Option> parsed;
+	auto parsedKeys = keys;
+	option_parseOptionsFromParser(parsed, parser, source, &parsedKeys, true);
+	options = std::move(parsed);
+	keys = std::move(parsedKeys);
 	return true;
 }

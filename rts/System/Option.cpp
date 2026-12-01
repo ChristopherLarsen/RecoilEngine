@@ -161,7 +161,8 @@ void option_parseOptionsFromParser(
 		std::vector<Option>& options,
 		LuaParser& luaParser,
 		const std::string& luaSourceDesc,
-		std::set<std::string>* optionsSet)
+		std::set<std::string>* optionsSet,
+		bool rejectInvalidRows)
 {
 	if (!luaParser.Execute()) {
 		throw content_error("luaParser.Execute() failed: "
@@ -173,25 +174,21 @@ void option_parseOptionsFromParser(
 		throw content_error("root table invalid");
 	}
 
-	std::set<std::string>* myOptionsSet = nullptr;
-	if (optionsSet == nullptr) {
-		myOptionsSet = new std::set<std::string>();
-	} else {
-		myOptionsSet = optionsSet;
-	}
+	std::set<std::string> localKeys;
+	auto& keys = (optionsSet != nullptr) ? *optionsSet : localKeys;
 	for (int index = 1; root.KeyExists(index); index++) {
 		Option opt;
 		try {
-			option_parseOption(root, index, opt, *myOptionsSet);
+			option_parseOption(root, index, opt, keys);
 			options.push_back(opt);
 		} catch (const content_error& err) {
+			if (rejectInvalidRows) {
+				throw content_error("Failed parsing option " + IntToString(index) + " from "
+						+ luaSourceDesc + ": " + err.what());
+			}
 			LOG_L(L_WARNING, "Failed parsing option %d from %s: %s",
 					index, luaSourceDesc.c_str(), err.what());
 		}
-	}
-	if (optionsSet == nullptr) {
-		delete myOptionsSet;
-		myOptionsSet = nullptr;
 	}
 }
 
