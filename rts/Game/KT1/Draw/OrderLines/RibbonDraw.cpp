@@ -13,7 +13,8 @@
 // Draws:      the book's buffer (Core/OrderGeom/RibbonBook.h) with the widget's GLSL (RibbonShader.cpp), state and uniforms:
 //             depth test LEQUAL, no depth write, no culling, alpha blending, the shadow map on unit 4 when Shadows is on; one
 //             instanced triangle strip of 4 corners per instance over the slots, as the Lua's gl4_units layer draws.
-// Differs:    (1) no wall-clock credit (WORK_MS): up to 4 slots and 8 queue reads a frame, counted. (2) fan cells and their
+// Work:       the Lua widget's WORK_MS credit limits measured slot rebuilds (including GL upload), queue reads and path polling.
+// Differs:    (1) the credit measures native work; Lua reads and submission have different costs. (2) fan cells and their
 //             groups are visited in ascending order (the Lua: hash-table order), so the queue order of rebuilt neighbours may
 //             differ. (3) the path signature includes the fine-level length used to detect a short path. (4) the hover
 //             pick reads the frame's pointer ray (a unit under the pointer; else the ground under it). (5) the dev checks'
@@ -32,6 +33,7 @@
 
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -249,6 +251,7 @@ struct Ribbons::Impl {
 	bool shaderShadow = false, failed = false;
 	GLuint vao = 0, quad = 0, inst = 0;
 	int lastStep = -1;
+	int probeStep = -1;
 	uint32_t lastSel = 0;
 	bool selSeen = false;
 	std::array<int, 4> logged{-1, -1, -1, -1};
@@ -351,6 +354,25 @@ struct Ribbons::Impl {
 		glBindBuffer(GL_ARRAY_BUFFER, 0);
 		book.uploads.clear();
 	}
+
+	void LogGroupInstances() const {
+		for (const int h : book.grouper.list) {
+			const OG::RGroup& group = book.grouper.pool[h];
+			if (group.first < 0) continue;
+			for (int i = 0; i < group.nInst; ++i) {
+				const int at = group.first + i;
+				std::string data;
+				for (const float field : book.inst[at]) {
+					char value[32];
+					std::snprintf(value, sizeof(value), "%.9g", static_cast<double>(field));
+					if (!data.empty()) data += ',';
+					data += value;
+				}
+				LOG("[D13INST] arm=native unit=%d i=%d owner=%d data=%s",
+					group.leader, i + 1, book.unitOf[at], data.c_str());
+			}
+		}
+	}
 };
 
 Ribbons::Ribbons() : impl(std::make_unique<Impl>()) {}
@@ -432,8 +454,8 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	}
 	book.rallyMarkers = in.rallyMarkers;
 	const ViewReader reader(view, facts, m.BeaconDef(view));
-	const bool any = book.Frame(m.units, in.oldHues, reader, in.pathLook);
-	m.Upload(view);
+	const bool any = book.Frame(m.units, in.oldHues, reader, in.pathLook,
+		OG::RibbonBook::WorkClock::now, [&] { m.Upload(view); });
 	if (any) {
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);
@@ -470,6 +492,10 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 			glActiveTexture(GL_TEXTURE0);
 		}
 		glDisable(GL_DEPTH_TEST);
+		if (in.probeMidInstances && m.probeStep != facts.Step() && !book.HasPendingWork()) {
+			m.probeStep = facts.Step();
+			m.LogGroupInstances();
+		}
 	}
 	const int drawn = any ? book.instances : 0;
 	const std::array<int, 4> counts{drawn, book.lines, any ? book.ferryCount : 0, any ? book.pathLegs : 0};
@@ -492,6 +518,7 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
 	in.queue = flag("queue"); in.pathLook = flag("pathLook");
+	in.probeMidInstances = flag("probeMidInstances");
 	lua_getfield(L, 1, "previewInputVersion"); in.previewCommand.version = lua_toint(L, -1); lua_pop(L, 1);
 	lua_getfield(L, 1, "previewCommand");
 	in.previewCommand.handed = lua_toint(L, -1);

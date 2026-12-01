@@ -4,14 +4,15 @@
 // Engine-free: the engine reads come through RibbonReader; the instances go into a CPU copy of the GPU buffer (inst, with
 // each instance's unit in unitOf) and the ranges written are listed in uploads for the draw side to copy.
 // Ferry routes (ORD-007 R5, part 2): ScanFerries, DropFerry, EmitFerry and their slots, keyed by the start beacon.
-// Differs from the Lua (named in Draw/OrderLines/RibbonDraw.cpp's header): no wall-clock credit (the per-frame counts bound the
-// work), groups, fan cells and ferries are visited in ascending order where the Lua walks a hash table. Queued Path geometry
+// Draw work spends the Lua widget's measured wall-clock credit (see Frame). Groups, fan cells and ferries are visited in
+// ascending order where the Lua walks a hash table. Queued Path geometry
 // and its bounded estimated-path cache are in RibbonPath.h; placement previews are in RibbonPreview.h.
 
 #ifndef KT1_CORE_ORDERGEOM_RIBBON_BOOK_H
 #define KT1_CORE_ORDERGEOM_RIBBON_BOOK_H
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <deque>
 #include <set>
@@ -66,6 +67,8 @@ struct RFerry {
 
 class RibbonBook {
 public:
+	using WorkClock = std::chrono::steady_clock;
+
 	RibbonLook look;
 	RibbonGrouper grouper;
 	RibbonSlots slots;
@@ -91,7 +94,12 @@ public:
 
 	void ForceRegroup() { regroup = true; }
 	// the widget started again (a reload): its book is new, so is this one
-	void Reset() { regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; ferryScan = true; paths.Clear(); }
+	void Reset() {
+		regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; ferryScan = true;
+		paths.Clear();
+		credit = WorkClock::duration::zero();
+	}
+	bool HasPendingWork() const { return !pending.empty() || !dirtyList.empty(); }
 	// UnitCreated of a ferry beacon: the routes are read again
 	void BeaconCreated() { ferryScan = true; }
 	void SelectionChanged() { selDirty = true; }
@@ -107,9 +115,16 @@ public:
 		for (const int h : grouper.list) if (grouper.pool[h].n > 1) Queue(h);
 	}
 
-	// hud_orderribbons Draw without its GL: units (the shown ones, in the engine's order), hues; true when there is anything
-	// to draw (slots.high > 0)
+	// Engine-free geometry cases retain the upload ranges and use a clock with no elapsed time.
 	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle = false) {
+		return Frame(units, hues, rd, pathStyle, [] { return WorkClock::time_point{}; }, [] {});
+	}
+
+	// The shown units are in engine order. Flush sends any ranges written by the current work item before timing ends.
+	// Both callbacks are injected so the scheduling policy can be exercised without a wall clock or GL.
+	template <typename Now, typename Flush>
+	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle,
+			const Now& now, const Flush& flush) {
 		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
 		const Key key{static_cast<int>(units.size()), units.empty() ? -1 : units.front(), units.empty() ? -1 : units.back()};
@@ -124,19 +139,32 @@ public:
 			for (const auto& f : ferries) if (FerrySelected(f.first, rd) != f.second.keySel) QueueFerry(f.first);
 		}
 		if (ferryScan) ScanFerries(rd);
-		for (int m = 0; m < emitPerFrame && !pending.empty(); ++m) {
+		flush();  // Regroup and ferry scan sit outside the work budget in hud_orderribbons.lua.
+
+		const auto limit = workPerFrame * 2;  // PLACEHOLDER (WORK_MS): carry at most two draws of credit or debt
+		credit = std::min(credit + workPerFrame, limit);
+		for (int m = 0; m < emitPerFrame && credit > WorkClock::duration::zero() && !pending.empty(); ++m) {
+			const auto started = now();
 			const int h = pending.front();
 			pending.pop_front();
 			pendingSet.erase(h);
 			if (h >= 0) Slot(h, rd); else SlotFerry(-2 - h, rd);
+			flush();
+			credit -= now() - started;
 		}
-		for (int k = 0; k < dirtyPerFrame && !dirtyList.empty(); ++k) {
+		for (int k = 0; k < dirtyPerFrame && credit > WorkClock::duration::zero() && !dirtyList.empty(); ++k) {
+			const auto started = now();
 			const int u = dirtyList.front();
 			dirtyList.pop_front();
 			dirty.erase(u);
 			Reread(u, rd);
+			flush();
+			credit -= now() - started;
 		}
-		PollPaths(rd);
+		RefreshPathLeaders();
+		const auto pathStarted = now();
+		if (credit > WorkClock::duration::zero()) PollPaths(rd);
+		credit = std::max(credit - (now() - pathStarted), -limit);
 		Totals();
 		high = std::max(high, slots.high);
 		return slots.high > 0;
@@ -186,6 +214,9 @@ public:
 
 private:
 	using Key = std::tuple<int, int, int>;   // hud_orderribbons Key: count, first, last
+	// PLACEHOLDER (hud_orderribbons WORK_MS): 0.16 ms of measured draw work per frame.
+	static constexpr auto workPerFrame = std::chrono::duration_cast<WorkClock::duration>(std::chrono::microseconds{160});
+	WorkClock::duration credit{};
 	const Pow pw;
 	Key lastKey{-1, -1, -1};
 	bool regroup = true, selDirty = false, ferryScan = true, pathLook = false, leadersStale = true;
@@ -429,15 +460,17 @@ private:
 		return !g.legs.empty() && Pathed(g.legs.front().id) && !lead.hasAir && !g.legs.front().build;
 	}
 
-	void PollPaths(const RibbonReader& rd) {
-		if (leadersStale) {
-			leaders.clear();
-			for (const int h : grouper.list) {
-				const RGroup& g = grouper.pool[h];
-				if (g.n > 0 && HasEstimatedLeg(g, grouper.entries.at(g.leader))) leaders.push_back(g.leader);
-			}
-			leadersStale = false;
+	void RefreshPathLeaders() {
+		if (!leadersStale) return;
+		leaders.clear();
+		for (const int h : grouper.list) {
+			const RGroup& g = grouper.pool[h];
+			if (g.n > 0 && HasEstimatedLeg(g, grouper.entries.at(g.leader))) leaders.push_back(g.leader);
 		}
+		leadersStale = false;
+	}
+
+	void PollPaths(const RibbonReader& rd) {
 		paths.Frame(leaders, [&](int unit, RibbonPath& path) { return ReadPath(unit, path, rd); },
 			[&](int unit) {
 				const auto entry = grouper.entries.find(unit);

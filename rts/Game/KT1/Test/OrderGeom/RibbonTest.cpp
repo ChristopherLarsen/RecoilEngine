@@ -6,6 +6,7 @@
 #include "../KT1Test.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <vector>
@@ -45,9 +46,14 @@ public:
 	std::map<int, RFerryFacts> beacons;
 	std::map<int, RibbonPath> plans;
 	std::map<int, P3> stops;
+	mutable RibbonBook::WorkClock::time_point workNow{};
+	std::chrono::microseconds entryCost{}, pathCost{};
+	mutable int entryReads = 0, pathReads = 0;
 	bool blocked = false;
 	bool GoalBlocked(int, const P3&) const override { return blocked; }
 	void EstimatedPath(int unit, RibbonPath& path) const override {
+		++pathReads;
+		workNow += pathCost;
 		const auto it = plans.find(unit);
 		if (it != plans.end()) path = it->second;
 	}
@@ -75,6 +81,8 @@ public:
 	void Footprint(int, LuaNumber& hx, LuaNumber& hz) const override { hx = 16; hz = 16; }
 	bool Selected(int u) const override { const auto it = sel.find(u); return it != sel.end() && it->second; }
 	bool Entry(int u, int, REntry& out) const override {
+		++entryReads;
+		workNow += entryCost;
 		const auto it = units.find(u);
 		if (it == units.end()) return false;
 		out = it->second;
@@ -82,6 +90,17 @@ public:
 		return true;
 	}
 };
+
+// Distinct queues and leaders keep each fake unit in its own slot (fixture design).
+std::vector<int> FixtureUnits(Fake& w, int count) {
+	std::vector<int> units;
+	for (int u = 1; u <= count; ++u) {
+		const LuaNumber x = u * 256;
+		w.units[u] = E(u, x, 0, x + 100, 0);
+		units.push_back(u);
+	}
+	return units;
+}
 }
 
 KT1_CASE("RIBBON-FOLLOW", "GEO-03: a 1,000-elmo line over the hill and the lake: 7 points, LIFT over flat ground and water, the hilltop, u = length") {
@@ -281,6 +300,85 @@ KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; 
 	KT1_CHECK_EQ(b.reslots, 3);                                                  // a single unit's line is not on the beat
 	b.Frame({}, false, w);
 	KT1_CHECK(b.groups == 0 && b.slots.high == 0 && b.instances == 0);          // nothing shown: regrouped empty
+}
+
+KT1_CASE("RIBBON-WORK-UPLOAD", "real slot upload time spends the frame's credit; a long idle carries only two frames of credit") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 12);
+	int uploads = 0;
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] {
+		if (b.uploads.empty()) return;
+		++uploads;
+		w.workNow += std::chrono::microseconds{110};   // mock upload cost
+		b.uploads.clear();
+	};
+	for (int i = 0; i < 5; ++i) b.Frame({}, false, w, false, now, flush);
+	b.Frame(units, false, w, false, now, flush);
+	// 320 us of credit buys the first three 110 us uploads, then stops. The path-caching reads inside those slots
+	// run, but the round-robin poll cannot start without credit.
+	KT1_CHECK_EQ(uploads, 3);
+	KT1_CHECK_EQ(b.reslots, 3);
+	KT1_CHECK_EQ(w.pathReads, 3);
+	KT1_CHECK(b.HasPendingWork());
+}
+
+KT1_CASE("RIBBON-WORK-CAPS", "available credit preserves the four-slot and eight-reread caps with slots first") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 12);
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] { b.uploads.clear(); };
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(b.reslots, 4);
+	KT1_CHECK_EQ(w.pathReads, 4);
+	for (const int u : units) b.Event(u, false);
+	const int before = w.entryReads;
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(b.reslots, 8);
+	KT1_CHECK_EQ(w.entryReads - before, 8);
+	KT1_CHECK(b.HasPendingWork());
+}
+
+KT1_CASE("RIBBON-WORK-REREAD", "an expensive reread spends shared credit before later reads and the path poll") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 12);
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] { b.uploads.clear(); };
+	for (int i = 0; i < 12; ++i) b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK(!b.HasPendingWork());
+	b.Event(1, false);
+	b.Event(2, false);
+	const int paths = w.pathReads;
+	const int before = w.entryReads;
+	w.entryCost = std::chrono::microseconds{400};   // mock reread cost
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.entryReads - before, 1);
+	KT1_CHECK_EQ(w.pathReads, paths);
+	KT1_CHECK(b.HasPendingWork());
+}
+
+KT1_CASE("RIBBON-WORK-DEBT", "path polling needs positive credit and repays at most two frames of debt") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 1);
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] { b.uploads.clear(); };
+	b.Frame(units, false, w, false, now, flush);
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK(!b.HasPendingWork());
+	w.pathCost = std::chrono::microseconds{1000};   // mock path walk cost
+	const int preDebt = w.pathReads;
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.pathReads - preDebt, 1);
+	w.pathCost = std::chrono::microseconds{};
+	b.Frame(units, false, w, false, now, flush);
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.pathReads - preDebt, 1);
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.pathReads - preDebt, 2);
 }
 
 KT1_CASE("RIBBON-QUEUED-POINTS", "PTH-003: drop a short path's appended unreachable goal and start from the node nearest the unit") {
