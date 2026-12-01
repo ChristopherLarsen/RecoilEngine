@@ -7,6 +7,7 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRules.h"
 #include "Map/Ground.h"
@@ -24,6 +25,8 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/FileSystem.h"
+#include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
@@ -37,6 +40,21 @@ namespace {
 constexpr std::string_view SCRIPT = "scripts/ara_cmd_x.lua";
 constexpr char PACKAGE_DEFAULT[] = "gamedata/kt1/ara_commander_default.txt";
 constexpr int X = 0, Y = 1, Z = 2;
+
+bool HasCanonicalLegacyBody(const std::string& scriptName)
+{
+	if (CLuaHandle::GetDevMode()) {
+		// The Lua framework is RAW-only in developer mode. Its relative lookup
+		// must resolve to the live script alongside the owning folder's marker.
+		const auto markerPath = CFileHandler::GetFileAbsolutePath(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+		constexpr auto memberLength = std::string_view(PACKAGE_DEFAULT).size();
+		if (markerPath.size() < memberLength) return false;
+		const auto rootPath = markerPath.substr(0, markerPath.size() - memberLength);
+		const auto rawScriptPath = CFileHandler::GetFileAbsolutePath(scriptName, SPRING_VFS_RAW);
+		return !rawScriptPath.empty() && FileSystem::ComparePaths(rawScriptPath, rootPath + scriptName);
+	}
+	return vfsHandler->FileExistsInArchiveOf(scriptName, PACKAGE_DEFAULT, CVFSHandler::Mod);
+}
 
 float FiniteField(const LuaTable& table, const char* key)
 {
@@ -81,8 +99,10 @@ bool CKT1AraCommanderScript::Selected(const UnitDef& def)
 	if (def.scriptName != SCRIPT) return false;
 	const auto& opts = CGameSetup::GetModOptions();
 	const auto it = opts.find("kt1_ara_commander");
-	if (it != opts.end()) return it->second == "1";
-	return CFileHandler::FileExists(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+	const auto option = (it == opts.end()) ? std::nullopt : std::optional<std::string_view>{it->second};
+	const bool marked = CFileHandler::FileExists(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+	const bool legacyBody = marked && HasCanonicalLegacyBody(def.scriptName);
+	return Ara::SelectNative(option, marked, legacyBody);
 }
 
 void CKT1AraCommanderScript::Serialize(creg::ISerializer* s)
