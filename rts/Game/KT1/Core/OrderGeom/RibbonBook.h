@@ -208,10 +208,13 @@ public:
 	int HoverKey() const { return hoverKey; }
 	int HoverLeg() const { return hoverLeg; }
 	void WatchFirstLeg(int unit, int step, uint32_t draw) {
-		if (unit != watchedUnit) legTrace.reset();
-		watchedUnit = unit;
-		watchStep = step;
-		watchDraw = draw;
+		if (unit != watchedUnit) {
+			paths.ClearSampleStamp(watchedUnit);
+			legTrace.reset();
+			watchedUnit = unit;
+		}
+		watchStep = unit >= 0 ? step : -1;
+		watchDraw = unit >= 0 ? draw : 0;
 	}
 	const std::optional<RibbonLegTrace>& FirstLegTrace() const { return legTrace; }
 	int GroupKeyOf(int unit) const {   // checks: the unit's group's slot key (+ selected, - normal), 0: none

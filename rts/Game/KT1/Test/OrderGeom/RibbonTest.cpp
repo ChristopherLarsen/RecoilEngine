@@ -510,4 +510,10 @@ KT1_CASE("RIBBON-QUEUED-RESUME", "returning to the same widget keeps its path ca
 	w.plans[1] = RibbonPath{{{0, 0, 0}, {65, 0, 75}, {200, 0, 0}}, 3};
 	b.Reset();         // the first draw of a new widget reads current path facts before emitting
 	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 65, 75));
+	b.WatchFirstLeg(-1, 11, 43);
+	KT1_CHECK(!b.FirstLegTrace());
+	b.WatchFirstLeg(1, 11, 44);
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 65, 75));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 44 && b.FirstLegTrace()->path.sampleDraw == 0);
 }

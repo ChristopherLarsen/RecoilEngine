@@ -29,10 +29,12 @@ void LogFirstLeg(uint32_t captureDraw, const OG::RibbonLegTrace& t) {
 		nodes += FormatPoint(p);
 	}
 	LOG("[D13LEG] arm=native capture=%u unit=%d slot=%d emit=%u step=%d sample=%u sampleStep=%d cmd=%d "
-		"start=%s goal=%s stop=%s sawStop=%d usedStop=%d fine=%u near=%u gap=%d terrain=%d blocked=%d "
+		"start=%s goal=%s stop=%s sawStop=%d usedStop=%d rawFine=%d fine=%u near=%u gap=%d terrain=%d blocked=%d "
 		"routeEnd=%s drawnEnd=%s path=%s",
 		captureDraw, t.unit, t.slot, t.draw, t.step, t.path.sampleDraw, t.path.sampleStep, t.command,
 		FormatPoint(t.start).c_str(), FormatPoint(t.goal).c_str(), FormatPoint(t.stop).c_str(), t.hasStop, t.usedStop,
+		// Native drops a direct-steer estimate before reading its nodes. A missing raw count is unknown.
+		t.path.points.empty() ? -1 : static_cast<int>(t.path.fineCount),
 		static_cast<unsigned>(t.path.fineCount), static_cast<unsigned>(t.nearest), t.gap, t.triedTerrain, t.blocked,
 		FormatPoint(t.routeEnd).c_str(), FormatPoint(t.drawnEnd).c_str(), nodes.empty() ? "-" : nodes.c_str());
 }

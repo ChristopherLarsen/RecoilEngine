@@ -429,7 +429,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		if (in.sameWidget) book.ForceRegroup();  // Lua Regroup keeps NewPaths, hover and work credit.
 		else book.Reset();                      // a new Lua widget also starts a new path cache
 	}
-	if (in.probePathUnit >= 0) book.WatchFirstLeg(in.probePathUnit, facts.Step(), facts.Frame());
+	book.WatchFirstLeg(in.probePathUnit, facts.Step(), facts.Frame());
 	for (int s = m.lastStep < 0 ? facts.Step() : m.lastStep + 1; s <= facts.Step(); ++s) book.Step(s);   // GameFrame's sync beat
 	m.lastStep = facts.Step();
 	if (m.selSeen && facts.SelectionChanges() != m.lastSel) book.SelectionChanged();

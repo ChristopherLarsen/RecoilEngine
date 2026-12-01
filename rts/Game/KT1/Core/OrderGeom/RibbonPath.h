@@ -127,6 +127,12 @@ class RibbonPathCache {
 public:
 	void Clear() { cache.clear(); cursor = 0; used = 0; }
 	void Forget(int unit) { cache.erase(unit); }
+	void ClearSampleStamp(int unit) {
+		const auto entry = cache.find(unit);
+		if (entry == cache.end()) return;
+		entry->second.path.sampleDraw = 0;
+		entry->second.path.sampleStep = -1;
+	}
 
 	template <typename Read>
 	const RibbonPath* Get(int unit, Read read) {
