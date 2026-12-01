@@ -10,7 +10,7 @@
 // Setup:      Start: resolves the mod options once (Core::MatchOptions::Resolve) and the setup from the unit defs
 // Phases:     none. Events: none. Unit data: customParams tier, eco_tier, command_unit, eco_code, eco_mode,
 //             eco_upgrade_to (read in Start, as game_options and unit_categories read them)
-// State:      the resolved config (changed by Request) and the setup; made from mod options and defs, so not saved
+// State:      the H06 chunk keeps changes to the resolved config and the first-frame freeze. Setup is rebuilt.
 // Writes:     none to the engine: the gadgets publish the rules params, log, call GameOver and edit command lists
 // Allow:      answered through the gadgets' own call-ins (the bridge's Allow* functions), never AllowChain
 // Check:      the gadgets run their Lua and answer each value; the bridge's per-call functions give Check::Native for
@@ -30,6 +30,8 @@
 // Determinism: sorted maps throughout; the props test in lua_Number (float) as the Lua.
 
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsSave.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/KT1/Data/MatchOptionsData.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
@@ -37,6 +39,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaUtils.h"
 #include "lib/lua/include/LuaUser.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -46,6 +49,8 @@
 #include "Sim/Units/UnitDefHandler.h"
 
 #include "System/Exceptions.h"
+#include "System/FileSystem/VFSHandler.h"
+#include "System/Log/ILog.h"
 
 #include <cmath>
 #include <string>
@@ -67,8 +72,8 @@ bool HasParam(const UnitDef& ud, const char* key) { return ud.customParams.find(
 
 class MatchOptions : public Rule {
 public:
-	// not on by default; honours the check-mode contract; stateless (rebuilt from mod options and defs)
-	MatchOptions() : Rule({NAME, 1, true, "LuaRules/Gadgets/mch_options.lua", false, true, false, Core::Registry::Persist::Stateless}) {}
+	// The selected primary may opt in. H06 saves mutable config and the freeze after Start rebuilds the setup.
+	MatchOptions() : Rule({NAME, 1, true, "LuaRules/Gadgets/mch_options.lua", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		Data::Report report;
@@ -139,6 +144,58 @@ public:
 		LuaPushRawNamedCFunc(L, "TruceUntil", LTruceUntil);
 		LuaPushRawNamedCFunc(L, "PropsKeep", LPropsKeep);
 		LuaPushRawNamedCFunc(L, "PropRemoved", LPropRemoved);
+	}
+
+	uint32_t SaveVersion() const override { return MO::SAVE_VERSION; }
+
+	void Save(Core::Registry::Writer& out) const override {
+		MO::Save(out, resolved.result.config, started);
+	}
+
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != MO::SAVE_VERSION || !MO::Load(in, resolved.result.config, started)) return false;
+		LOG("[KT1] MatchOptions restored state source=chunk started=%d", int(started));
+		return true;
+	}
+
+	bool LoadWithoutChunk() override {
+		const auto* setup = gameSetup;
+		auto* vfs = CVFSHandler::GetGlobalInstance();
+		if (setup != nullptr && vfs != nullptr &&
+			vfs->FileExistsInArchive(Core::Registry::MATCH_OPTIONS_H06_ARCHIVE, setup->modName, CVFSHandler::Section::Mod))
+			return false; // New archives require the actual saved chunk.
+		// CREG restores the published game params and sim frame before the KT1 block.
+		// The old check owner never used the native config for gameplay.
+		if (InCheck()) return true;
+		const auto& params = CSplitLuaHandle::GetGameParams();
+		MO::Config saved;
+		for (const auto& [id, baseline] : resolved.result.config) {
+			const auto it = params.find("mch_" + id);
+			if (it == params.end()) return false;
+			const auto& param = it->second.value;
+			const float* number = std::get_if<float>(&param);
+			switch (baseline.kind) {
+				case MO::Value::Kind::Bool:
+					if (number == nullptr || (*number != 0.0f && *number != 1.0f)) return false;
+					saved.emplace(id, MO::Value::Bool(*number != 0.0f));
+					break;
+				case MO::Value::Kind::Number:
+					if (number == nullptr) return false;
+					saved.emplace(id, MO::Value::Number(*number));
+					break;
+				case MO::Value::Kind::String: {
+					const std::string* value = std::get_if<std::string>(&param);
+					if (value == nullptr) return false;
+					saved.emplace(id, MO::Value::String(*value));
+					break;
+				}
+				case MO::Value::Kind::Nil: return false;
+			}
+		}
+		resolved.result.config = std::move(saved);
+		started = gs->frameNum >= 1; // MCH-001 R5: match options freeze on its first sim frame.
+		LOG("[KT1] MatchOptions restored state source=legacy-params started=%d", int(started));
+		return true;
 	}
 
 private:
@@ -279,6 +336,7 @@ private:
 			MO::TruceAllied(a, t, [](int from, int to) { return teamHandler.AlliedTeams(from, to); });
 		const bool v = MO::Truce(r->setup, both, allied, gs->frameNum);
 		Native(r, "truce", a, t, 0, v);
+		if (!both) return 0; // GG.Options.Truce could return nil when either team was absent.
 		lua_pushboolean(L, v);
 		return 1;
 	}

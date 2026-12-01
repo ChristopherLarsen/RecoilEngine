@@ -7,6 +7,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsSave.h"
 #include "Game/KT1/Data/MatchOptionsData.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/KT1/Core/Registry/Switch.h"
@@ -207,4 +208,22 @@ KT1_CASE("MCH-MODE-ARCHIVE-DEFAULT", "the marked game selects MatchOptions unles
 		KT1_CHECK(Resolve(rule, "0", "1").mode == SwitchMode::Off);
 		KT1_CHECK(Resolve(rule, "check", "1").mode == SwitchMode::Check);
 	}
+}
+
+KT1_CASE("MCH-SAVE-TYPED-CONFIG", "H06 restores mutated options and the freeze, and rejects incomplete config without mutation") {
+	using KT1::Core::Registry::Reader;
+	using KT1::Core::Registry::Writer;
+	const Config defaults = {{"mode", Value::String("a")}, {"cap", Value::Number(10)}, {"flag", Value::Bool(true)}};
+	const Config saved = {{"mode", Value::String("b")}, {"cap", Value::Number(10)}, {"flag", Value::Bool(false)}};
+	Writer writer;
+	Save(writer, saved, true);
+	Config restored = defaults;
+	bool started = false;
+	const std::string truncated = writer.Bytes().substr(0, writer.Bytes().size() - 1);
+	Reader broken(truncated);
+	KT1_CHECK(!Load(broken, restored, started));
+	KT1_CHECK(restored == defaults && !started);
+	Reader valid(writer.Bytes());
+	KT1_CHECK(Load(valid, restored, started));
+	KT1_CHECK(restored == saved && started);
 }

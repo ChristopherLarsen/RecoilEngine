@@ -266,6 +266,9 @@ void Registry::LoadState(std::istream& in) {
 	}
 	for (const auto& r : Get().rules) {
 		if (!SavesState(*r)) continue;
+		const bool hasChunk = std::any_of(chunks.begin(), chunks.end(),
+			[&r](const Core::Registry::Chunk& chunk) { return chunk.name == r->Info().name; });
+		if (!hasChunk && r->LoadWithoutChunk()) continue;
 		const std::string problem = Core::Registry::RestoreChunk(chunks, r->Info().name, r->MinLoadVersion(), r->SaveVersion(),
 			[&r](Core::Registry::Reader& reader, uint32_t version) { return r->Load(reader, version); });
 		if (!problem.empty()) throw content_error("[KT1] load: " + problem);
