@@ -311,7 +311,7 @@ private:
 	std::string TraceGroup(int h) const {
 		if (h < 0) return "f" + std::to_string(-2 - h);
 		const RGroup& g = grouper.pool[h];
-		return "g" + std::to_string(g.n > 0 ? g.leader : -1) + ":" + RibbonReplayTrace::IDs(g.members);
+		return "g" + std::to_stringg.leader + ":" + RibbonReplayTrace::IDs(g.members);
 	}
 
 	void TraceQueues(RibbonReplayTrace& trace, const char* phase) const {
