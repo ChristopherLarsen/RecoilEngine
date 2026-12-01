@@ -4,6 +4,7 @@
 
 #include "UnitCapWorld.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
@@ -60,6 +61,7 @@ public:
 	}
 
 	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "RequiredArchiveVersion", LRequiredArchiveVersion);
 		LuaPushRawNamedCFunc(L, "Start", LStart);
 		LuaPushRawNamedCFunc(L, "Publish", LPublish);
 		LuaPushRawNamedCFunc(L, "Frame", LFrame);
@@ -130,6 +132,11 @@ private:
 	}
 	static int OptInt(lua_State* L, int i, int none) { return lua_isnumber(L, i) ? lua_toint(L, i) : none; }
 	static void PushN(lua_State* L, N v) { lua_pushnumber(L, v); }   // +inf is math.huge
+
+	static int LRequiredArchiveVersion(lua_State* L) {
+		lua_pushnumber(L, Core::Registry::UNIT_CAP_REQUIRED_ARCHIVE_VERSION);
+		return 1;
+	}
 
 	static int LStart(lua_State* L) {
 		UnitCap* r = Self(L);

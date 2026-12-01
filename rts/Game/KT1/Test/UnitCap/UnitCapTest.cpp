@@ -228,3 +228,19 @@ KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with 
 		KT1_CHECK(Resolve(unitCap, "1", "0").mode == SwitchMode::On);
 	}
 }
+
+KT1_CASE("UCAP-REQUIRED-ARCHIVES", "UnitCap retirement has its own package identity and save seal; previous packages retain their semantics") {
+	namespace Registry = KT1::Core::Registry;
+	constexpr std::string_view stable = "Kardashev Type One 0.2.0";
+	constexpr std::string_view m1 = Registry::MATCH_OPTIONS_RETIRED_GAME;
+	constexpr std::string_view m3 = Registry::UNIT_CAP_RETIRED_GAME;
+	KT1_CHECK(!Registry::RequiresMatchOptions(stable) && !Registry::RequiresUnitCap(stable));
+	KT1_CHECK(Registry::RequiresMatchOptions(m1) && !Registry::RequiresUnitCap(m1));
+	KT1_CHECK(Registry::RequiresMatchOptions(m3) && Registry::RequiresUnitCap(m3));
+	KT1_CHECK(Registry::RequiredPackageSaveSeal(stable) == nullptr);
+	KT1_CHECK(std::string_view(Registry::RequiredPackageSaveSeal(m1)) == Registry::MATCH_OPTIONS_SAVE_SEAL);
+	KT1_CHECK(std::string_view(Registry::RequiredPackageSaveSeal(m3)) == Registry::UNIT_CAP_SAVE_SEAL);
+	KT1_CHECK(!Registry::HasRequiredPackageSaveSeal("engine HEAD"));
+	KT1_CHECK(Registry::HasRequiredPackageSaveSeal("engine HEAD kt1-m1-v1:checksum"));
+	KT1_CHECK(Registry::HasRequiredPackageSaveSeal("engine HEAD kt1-m1-m3-v1:checksum"));
+}
