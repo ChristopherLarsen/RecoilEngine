@@ -77,7 +77,7 @@ std::string option_getDefString(const Option& option);
 class LuaParser;
 void option_parseOptionsFromParser(
 		std::vector<Option>& options, LuaParser& parser, const std::string& source,
-		std::set<std::string>* optionsSet);
+		std::set<std::string>* optionsSet, bool rejectInvalidRows = false);
 
 void option_parseOptions(
 		std::vector<Option>& options,
