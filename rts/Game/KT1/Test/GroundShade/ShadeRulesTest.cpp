@@ -78,6 +78,9 @@ KT1_CASE("GSHADE-MAP-CATALOG-INVALID", "bad input and a missing catalogue produc
 	KT1_CHECK(ParseMapCatalog(R"([{"title":"Whiteout Tundra","biome":"tundra","metadata":[1e999]}])").empty());
 	const auto rows = ParseMapCatalog(R"([null,{"title":"Whiteout Tundra","biome":"tundra"}])");
 	KT1_CHECK(BiomeOfMap(rows, "Whiteout Tundra") == "default");
+	const auto falseAlias = ParseMapCatalog(R"([{"name":false,"title":false,"biome":"lunar"},{"title":"Whiteout","biome":"tundra"}])");
+	KT1_CHECK(BiomeOfMap(falseAlias, "Whiteout Tundra") == "tundra");
+	KT1_CHECK(BiomeOfMap(falseAlias, "Any map") == "default");
 	const auto emptyAlias = ParseMapCatalog(R"([{"title":"","biome":"tundra"}])");
 	KT1_CHECK(BiomeOfMap(emptyAlias, "Any map") == "tundra");
 }
@@ -108,6 +111,8 @@ KT1_CASE("GSHADE-PREVIEW-SAVE-SEAL", "bind the preview save to its own engine an
 	namespace Archive = KT1::Core::Registry;
 	const char* seal = Archive::GroundShadePreviewSaveSeal(Archive::GROUND_SHADE_DEFAULT_GAME);
 	KT1_CHECK(seal != nullptr && std::string_view(seal) == Archive::GROUND_SHADE_DEFAULT_SAVE_SEAL);
-	KT1_CHECK(Archive::HasGroundShadePreviewSaveSeal("engine kt1-d08-defaults-v1:game:map"));
+	KT1_CHECK(Archive::HasGroundShadePreviewSaveSeal("engine kt1-d08-defaults-v1:game:map")); // distinguish old preview seals from legacy saves
+	const std::string version = std::string("engine") + seal + Archive::GROUND_SHADE_FULL_STATE_LAYOUT + "game:map";
+	KT1_CHECK(version == "engine kt1-d08-defaults-v1:full:game:map");
 	KT1_CHECK(Archive::GroundShadePreviewSaveSeal("Kardashev Type One 0.2.0") == nullptr);
 }

@@ -12,6 +12,7 @@ inline constexpr char GROUND_SHADE_DEFAULT_GAME[] = "Kardashev Type One 0.2.1-d0
 inline constexpr char GROUND_SHADE_DEFAULT_ARCHIVE[] = "gamedata/kt1/defaults/groundshade-v1.txt";
 inline constexpr char FX_EVENTS_DEFAULT_ARCHIVE[] = "gamedata/kt1/defaults/fxevents-v1.txt";
 inline constexpr char GROUND_SHADE_DEFAULT_SAVE_SEAL[] = " kt1-d08-defaults-v1:";
+inline constexpr char GROUND_SHADE_FULL_STATE_LAYOUT[] = "full:";
 
 inline constexpr bool GroundShadeDefaultPreview(std::string_view game) {
 	return game == GROUND_SHADE_DEFAULT_GAME;

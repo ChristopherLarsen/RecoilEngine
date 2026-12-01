@@ -80,7 +80,8 @@ std::string GroundShadeArchiveDigest(const std::string& name) {
 }
 
 std::string GroundShadeSaveVersion(const std::string& sync, const std::string& game, const std::string& map) {
-	return sync + KT1::Core::Registry::GROUND_SHADE_DEFAULT_SAVE_SEAL + GroundShadeArchiveDigest(game) + ":" + GroundShadeArchiveDigest(map);
+	return sync + KT1::Core::Registry::GROUND_SHADE_DEFAULT_SAVE_SEAL + KT1::Core::Registry::GROUND_SHADE_FULL_STATE_LAYOUT
+		+ GroundShadeArchiveDigest(game) + ":" + GroundShadeArchiveDigest(map);
 }
 
 } // namespace
@@ -297,6 +298,12 @@ static void LoadLuaState(CSplitLuaHandle* handle, creg::CInputStreamSerializer& 
 void CCregLoadSaveHandler::SaveGame(const std::string& path)
 {
 #ifdef USING_CREG
+	const std::string& gameArchive = gameSetup->modName;
+	const char* previewSeal = KT1::Core::Registry::GroundShadePreviewSaveSeal(gameArchive);
+	if (previewSeal != nullptr && !SupComSaveState::FullState()) {
+		LOG_L(L_ERROR, "[LSH] GroundShade preview saves require SaveGameFullState=1.");
+		return;
+	}
 	LOG("[LSH::%s] saving game to \"%s\"", __func__, path.c_str());
 
 	// NB: Selection leaves CObject reference as Unit's listener,
@@ -308,9 +315,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 
 		// write our own header. SavePackage() will add its own
 		const std::string& sync = SpringVersion::GetSync();
-		const std::string& gameArchive = gameSetup->modName;
-		const char* seal = KT1::Core::Registry::GroundShadePreviewSaveSeal(gameArchive);
-		WriteString(oss, seal != nullptr ? GroundShadeSaveVersion(sync, gameArchive, gameSetup->mapName) : sync);
+		WriteString(oss, previewSeal != nullptr ? GroundShadeSaveVersion(sync, gameArchive, gameSetup->mapName) : sync);
 		WriteString(oss, gameSetup->setupText);
 		WriteString(oss, modName);
 		WriteString(oss, mapName);
@@ -441,6 +446,8 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 	const bool hasSeal = KT1::Core::Registry::HasGroundShadePreviewSaveSeal(saveVersion);
 	const bool previewDemo = demoSetup != nullptr && KT1::Core::Registry::GroundShadeDefaultPreview(demoSetup->modName);
 	if (seal != nullptr || hasSeal || previewDemo) {
+		if (!SupComSaveState::FullState())
+			throw content_error("[LSH] GroundShade preview resumes require SaveGameFullState=1.");
 		if (demoSetup != nullptr && (savedGame.empty() || savedMap.empty() || savedGame != demoSetup->modName
 				|| archiveScanner->MapHumanNameFromArchive(savedMap) != archiveScanner->MapHumanNameFromArchive(demoSetup->mapName))) {
 			throw content_error("[LSH] Resumed demo game or map does not match its GroundShade preview save.");

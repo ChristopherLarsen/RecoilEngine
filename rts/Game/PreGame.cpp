@@ -18,6 +18,7 @@
 #include "GameVersion.h"
 #include "GlobalUnsynced.h"
 #include "LoadScreen.h"
+#include "Game/KT1/Core/Registry/GroundShadeDefaults.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "UI/InfoConsole.h"
@@ -608,11 +609,15 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 
 	// supcom: the demo of a game that started from a save names that save (LoadSaveFile); playback
 	// loads it before the recorded frames run, as the recorded game did (Q69)
-	if (saveFileHandler == nullptr && !gameSetup->demoName.empty() && SupComSaveState::FullState()) {
+	const bool fullState = SupComSaveState::FullState();
+	const bool shadePreview = KT1::Core::Registry::GroundShadeDefaultPreview(gameSetup->modName);
+	if (saveFileHandler == nullptr && !gameSetup->demoName.empty() && (fullState || shadePreview)) {
 		TdfParser script(gameData->GetSetupText().c_str(), gameData->GetSetupText().size());
 		const std::string save = script.SGetValueDef("", "GAME\\SaveFile");
 
 		if (!save.empty()) {
+			if (!fullState)
+				throw content_error("[PreGame] GroundShade preview resumed demos require SaveGameFullState=1.");
 			saveFileHandler = ILoadSaveHandler::CreateHandler(save);
 
 			if (!saveFileHandler->LoadGameStartInfo(save, gameSetup))
