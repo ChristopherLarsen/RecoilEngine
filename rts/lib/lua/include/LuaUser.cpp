@@ -490,6 +490,23 @@ static inline bool HandleRounding(float* fractF, int log10, int charsInStdNotati
 }
 
 
+// Canonical Lua tostring(number), including the VM's synced nonfinite spellings.
+void spring_lua_number_text(float value, char* buffer)
+{
+	if (math::isfinite(value)) {
+		spring_lua_ftoa(value, buffer);
+		return;
+	}
+	if (math::isnan(value)) {
+		strcpy(buffer, "nan");
+		return;
+	}
+	const int infinity = math::isinf(value);
+	if (infinity == 1) strcpy(buffer, "+inf");
+	else if (infinity == -1) strcpy(buffer, "-inf");
+	else strcpy(buffer, "weird_number");
+}
+
 void spring_lua_ftoa(float f, char* buf, int precision)
 {
 	static constexpr int MAX_DIGITS = 10;

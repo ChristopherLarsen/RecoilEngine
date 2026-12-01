@@ -54,26 +54,7 @@ int luaV_tostring (lua_State *L, StkId obj) {
   else {
     char s[LUAI_MAXNUMBER2STR];
     lua_Number n = nvalue(obj);
-    // SPRING -- synced safety change
-    //        -- need a custom number formatter?
-    if (math::isfinite(n)) {
-      lua_number2str(s, n);
-    }
-    else {
-      if (math::isnan(n)) {
-        strcpy(s, "nan");
-      }
-      else {
-        const int inf_type = math::isinf(n);
-        if (inf_type == 1) {
-          strcpy(s, "+inf");
-        } else if (inf_type == -1) {
-          strcpy(s, "-inf");
-        } else {
-          strcpy(s, "weird_number");
-        }
-      }
-    } 
+    spring_lua_number_text(n, s);
     setsvalue2s(L, obj, luaS_new(L, s));
     return 1;
   }
