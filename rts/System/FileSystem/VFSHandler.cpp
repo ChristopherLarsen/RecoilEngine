@@ -470,6 +470,12 @@ int CVFSHandler::FileExists(const std::string& filePath, Section section)
 	return (fileData.ar->FileExists(normalizedPath));
 }
 
+bool CVFSHandler::FileExistsInArchiveOf(const std::string& filePath, const std::string& archiveMember, Section section)
+{
+	const auto owner = GetFileData(GetNormalizedPath(archiveMember), section);
+	return owner.ar != nullptr && owner.ar->FileExists(GetNormalizedPath(filePath));
+}
+
 std::string CVFSHandler::GetFileAbsolutePath(const std::string& filePath, Section section)
 {
 	LOG_L(L_DEBUG, "[%s::%s<this=%p>(filePath=\"%s\", section=%d)]", vfsName, __func__, this, filePath.c_str(), section);

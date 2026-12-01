@@ -25,6 +25,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
@@ -38,6 +39,22 @@ namespace {
 constexpr std::string_view SCRIPT = "scripts/ara_cmd_x.lua";
 constexpr char PACKAGE_DEFAULT[] = "gamedata/kt1/ara_commander_default.txt";
 constexpr int X = 0, Y = 1, Z = 2;
+
+bool HasCanonicalLegacyBody(const std::string& scriptName)
+{
+	if (vfsHandler->FileExistsInArchiveOf(scriptName, PACKAGE_DEFAULT, CVFSHandler::Mod))
+		return true;
+	if (!CLuaHandle::GetDevMode())
+		return false;
+
+	// A mounted folder archive can be edited live. Probe only the source
+	// directory owning its marker, even if another raw directory has a homonym.
+	const auto markerPath = CFileHandler::GetFileAbsolutePath(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+	if (markerPath.empty())
+		return false; // compressed archive
+	const auto rootPath = markerPath.substr(0, markerPath.size() - std::string_view(PACKAGE_DEFAULT).size());
+	return CFileHandler::FileExists(rootPath + scriptName, SPRING_VFS_RAW);
+}
 
 float FiniteField(const LuaTable& table, const char* key)
 {
@@ -84,9 +101,7 @@ bool CKT1AraCommanderScript::Selected(const UnitDef& def)
 	const auto it = opts.find("kt1_ara_commander");
 	const auto option = (it == opts.end()) ? std::nullopt : std::optional<std::string_view>{it->second};
 	const bool marked = CFileHandler::FileExists(PACKAGE_DEFAULT, SPRING_VFS_MOD);
-	// Use the same raw/archived content mode as the Lua unit-script framework.
-	const char* scriptMode = CLuaHandle::GetDevMode() ? SPRING_VFS_RAW : SPRING_VFS_ZIP;
-	const bool legacyBody = CFileHandler::FileExists(def.scriptName, scriptMode);
+	const bool legacyBody = marked && HasCanonicalLegacyBody(def.scriptName);
 	return Ara::SelectNative(option, marked, legacyBody);
 }
 

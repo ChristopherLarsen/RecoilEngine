@@ -75,6 +75,9 @@ public:
 	 */
 	int FileExists(const std::string& filePath, Section section);
 
+	// Inspect the archive that supplies archiveMember, without searching overlays for filePath.
+	bool FileExistsInArchiveOf(const std::string& filePath, const std::string& archiveMember, Section section);
+
 	/**
 	 * Returns the absolute path of a VFS file (does not work for dirs).
 	 * @param filePath VFS relative file path, for example "maps/myMap.smf",
