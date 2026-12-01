@@ -175,3 +175,16 @@ KT1_CASE("MCH-CORE-PROPS", "the props keep test is a fixed function of position;
 	KT1_CHECK(PropRemoved(1234.5f, 777.25f, 0.3f) == PropRemoved(1234.9f, 777.75f, 0.3f));   // floor of the position
 	KT1_CHECK(IsScenery("ta_rock1") && IsScenery("bf_tree") && !IsScenery("wreck_ta"));
 }
+
+KT1_CASE("MCH-CORE-LENIENT-NUMBER-TEXT", "canonical match text uses the VM formatter for lenient numeric submissions") {
+	Registry r = TestRegistry();
+	r.formatNumber = [](float value, char* buffer) {
+		std::snprintf(buffer, 64, "%s", value == 1.25f ? "fraction-oracle" : "other-number");
+	};
+	const Resolved match = Resolve(r, {{"m0_autotest", "1"}, {"mch_lenient", "1"}, {"cap", "1.25"}});
+	KT1_CHECK(match.result.ok);
+	KT1_CHECK(match.result.config.at("cap") == Value::Number(1.25f));
+	KT1_CHECK_EQ(SimText(r, match.result.config), std::string("cap=fraction-oracle;mode=a"));
+	KT1_CHECK_EQ(Concat({Value::Number(1.25f), Value::Bool(false)}, ", ", r.formatNumber),
+		std::string("fraction-oracle, false"));
+}

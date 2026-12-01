@@ -28,6 +28,7 @@ extern bool spring_lua_alloc_skip_gc(float gcLoadMult);
 extern void spring_lua_alloc_update_stats(int clearStatsFrame);
 
 
+extern void spring_lua_number_text(float value, char* buffer);
 extern void spring_lua_ftoa(float f, char *buf, int precision = -1);
 extern void spring_lua_format(float f, const char* fmt, char *buf);
 
