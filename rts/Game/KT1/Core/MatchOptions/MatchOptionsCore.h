@@ -181,7 +181,7 @@ struct Result {
 	bool rated = false;
 };
 
-// table.concat of values (lua_concat: numbers as %.14g)
+// table.concat of values using the VM's numeric spelling.
 inline std::string Concat(const std::vector<Value>& list, const char* sep, FormatNumber format) {
 	std::string out;
 	for (std::size_t i = 0; i < list.size(); ++i) {

@@ -78,7 +78,7 @@ public:
 			report.Error("", reader.error);
 			return report;
 		}
-		r.formatNumber = [](float value, char* buffer) { spring_lua_ftoa(value, buffer); };
+		r.formatNumber = spring_lua_number_text;
 		registry = std::move(r);
 		values = std::move(v);
 		report.accepted = true;
