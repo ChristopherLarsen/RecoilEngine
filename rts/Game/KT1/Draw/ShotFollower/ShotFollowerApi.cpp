@@ -63,7 +63,7 @@ int LStats(lua_State* L) {
 	const FollowerStats& c = s->State().stats;
 	const struct { const char* name; uint32_t value; } rows[] = {
 		{"shots", c.shots}, {"ribbons", c.ribbons}, {"capped", c.capped}, {"segments", c.segments}, {"puffs", c.puffs},
-		{"bodies", c.bodies}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
+		{"bodies", c.bodies}, {"prims", c.prims}, {"primsDrawn", c.primsDrawn}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
 		{"collapsed", c.collapsed}, {"enemySeen", c.enemySeen}, {"wake", c.wake}, {"arcs", c.arcs}, {"waves", c.waves},
 		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())},
 		{"pfx", c.pfxMuzzle + c.pfxLand + c.pfxUnit + c.pfxFrag}, {"pfxMuzzle", c.pfxMuzzle}, {"pfxLand", c.pfxLand},
@@ -125,6 +125,7 @@ void PushCoverage(lua_State* L, const RecipeCoverage& parts) {
 	if (parts.extraPuffs != 0) LuaPushNamedNumber(L, "extraPuffs", parts.extraPuffs);
 	if (parts.enterWater != 0) LuaPushNamedNumber(L, "enterWater", parts.enterWater);
 	Flag(L, "body", parts.body);
+	Flag(L, "prim", parts.prim);
 	Flag(L, "wake", parts.wake);
 	Flag(L, "arc", parts.arc);
 	Flag(L, "waves", parts.waves);

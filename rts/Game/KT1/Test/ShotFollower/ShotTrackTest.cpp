@@ -618,6 +618,85 @@ KT1_RATE_CASE("SHOTT-PART-COVERAGE", "recipe names, unsupported parts and missin
 	KT1_CHECK(parts.enterWater == 0 && !parts.impact.Any());
 }
 
+KT1_CASE("SHOTT-PRIM-MESH", "the shared slug is an eight-sided hull, pointed nose and shaded flat tail") {
+	const PrimMesh mesh = MakePrimMesh();
+	KT1_CHECK_EQ(static_cast<int>(mesh.size() / PRIM_VERTEX_FLOATS), 96);
+	for (int side = 0; side < PRIM_SIDES; ++side) {
+		const float* v = mesh.data() + side * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS;
+		KT1_CHECK(Near(v[2], -0.5f) && Near(v[10], 0.2f));     // tail and shoulder of the first triangle
+		KT1_CHECK(Near(v[34], 0.5f) && v[32] == 0.0f && v[33] == 0.0f);    // nose point
+		KT1_CHECK(Near(v[38], -0.5f) && Near(v[39], 0.6f));    // flat tail and its shade
+	}
+	KT1_CHECK(mesh[3] > mesh[4 * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS + 3]);
+}
+
+KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive centre follows the sampled draw segment and excludes stationary, collapsed and distant shots") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& recipe = rig.config.recipes[1];
+	recipe.prim.on = true;
+	recipe.prim.length = 3.5f;   // TEST-ONLY: the renderer consumes authored dimensions and faction colour
+	recipe.prim.radius = 0.625f;
+	recipe.prim.rgba[0] = 0.25f;
+	recipe.prim.rgba[1] = 0.5f;
+	recipe.prim.rgba[2] = 0.75f;
+	rig.scale = 0.0f;          // turning off ribbon and puff production must leave the geometry available
+	rig.world.ownerIcon = [](void*, int32_t owner) { return owner == 8; };
+	InitFollower(rig.state, rig.config, 1024);
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, recipe, false).prim);
+
+	ShotSample& moving = rig.Shot(1);
+	moving.preFramePos = {2.0f, 100.0f, 4.0f};
+	moving.pos = {10.0f, 100.0f, 8.0f};
+	moving.vel = {-300.0f * Rate::StepSeconds(), 0.0f, 0.0f};   // bounce: simulation velocity differs from displacement
+	ShotSample& still = rig.Shot(1);
+	still.vel = {};
+	ShotSample& far = rig.Shot(1);
+	far.preFramePos = {4500.0f, 100.0f, 0.0f};
+	far.pos = far.preFramePos;
+	ShotSample& tooFar = rig.Shot(1);
+	tooFar.preFramePos = {7000.0f, 100.0f, 0.0f};
+	tooFar.pos = tooFar.preFramePos;
+	rig.Shot(1).owner = 8;
+	rig.Step(-1, true);
+	RebuildPrims(rig.state, rig.config, 0.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
+	const PrimInstance first = rig.state.prims.items.front();
+	KT1_CHECK(Near(first.centreLength[0], 2.0f) && Near(first.centreLength[2], 4.0f)
+		&& Near(first.centreLength[3], recipe.prim.length));
+	KT1_CHECK(Near(first.directionRadius[0], -1.0f) && Near(first.directionRadius[3], recipe.prim.radius));
+	KT1_CHECK(Near(first.colour[0], 0.25f) && Near(first.colour[1], 0.5f) && Near(first.colour[2], 0.75f));
+
+	RebuildPrims(rig.state, rig.config, 0.75f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
+	KT1_CHECK(Near(rig.state.prims.items.front().centreLength[0], 8.0f)
+		&& Near(rig.state.prims.items.front().centreLength[2], 7.0f));
+	KT1_CHECK(rig.state.stats.puffs == 0 && rig.state.stats.segments == 0 && rig.state.stats.prims == 0);
+	rig.End(1);
+	RebuildPrims(rig.state, rig.config, 1.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 1);
+
+	recipe.prim.radius = 0.0f;
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, recipe, false).prim);
+	recipe.prim.radius = 1.0f;
+	rig.state.prims.max = 0;
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, recipe, false).prim);
+	RebuildPrims(rig.state, rig.config, 1.0f);
+	KT1_CHECK(rig.state.prims.items.empty());
+}
+
+KT1_RATE_CASE("SHOTT-TRANSPARENT-PARTS", "authored transparent strips and analytic streams keep their coverage with real pools") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe recipe = rig.config.recipes[0];
+	recipe.ribbon.rgba[3] = recipe.puffs.rgba[3] = 0.0f;
+	recipe.puffs.s0 = 1.0f;
+	RecipeCoverage coverage = DescribeRecipeCoverage(rig.state, recipe, false);
+	KT1_CHECK(coverage.ribbon && coverage.puffs);
+	recipe.ribbon.look = "absent";
+	recipe.puffs.pool.clear();
+	coverage = DescribeRecipeCoverage(rig.state, recipe, false);
+	KT1_CHECK(!coverage.ribbon && !coverage.puffs);
+}
+
 KT1_RATE_CASE("SHOTT-CAPTURE-TRAIL-HISTORY", "capture-off steps retain visible strip, wake and arc geometry for the held on frame") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.scale = 2.0f;

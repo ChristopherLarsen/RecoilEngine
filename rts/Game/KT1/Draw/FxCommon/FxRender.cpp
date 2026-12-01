@@ -31,9 +31,9 @@ constexpr float RIBBON_TILE[] = {64.0f, 48.0f};   // DESIGN: elmos of ribbon per
 constexpr const char* BODY_TEXTURE[] = {"bitmaps/sp_fx/sp_capsule.tga", "bitmaps/sp_fx/sp_plasma.tga",
 	"bitmaps/sp_fx/sp_bomb.tga"};                  // by BodyLook
 
-void SetupVertexArray(FxGl& gl, const float (&corners)[FX_QUAD_VERTICES * 2]) {
+void SetupVertexArray(FxGl& gl, std::span<const float> vertices, int components) {
 	gl.corners.Bind(GL_ARRAY_BUFFER);
-	gl.corners.New(sizeof(corners), GL_STATIC_DRAW, corners);
+	gl.corners.New(vertices.size_bytes(), GL_STATIC_DRAW, vertices.data());
 	gl.corners.Unbind();
 	gl.instances.Bind(GL_ARRAY_BUFFER);
 	gl.instances.New(gl.stride * gl.capacity, GL_DYNAMIC_DRAW, nullptr);
@@ -42,7 +42,7 @@ void SetupVertexArray(FxGl& gl, const float (&corners)[FX_QUAD_VERTICES * 2]) {
 	gl.corners.Bind(GL_ARRAY_BUFFER);
 	glEnableVertexAttribArray(0);
 	glVertexAttribDivisor(0, 0);
-	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);   // DESIGN: a corner is two floats
+	glVertexAttribPointer(0, components, GL_FLOAT, GL_FALSE, components * sizeof(float), nullptr);
 	gl.instances.Bind(GL_ARRAY_BUFFER);
 	const int vectors = static_cast<int>(gl.stride) / VEC4_BYTES;
 	for (int i = 0; i < vectors; i++) {
@@ -73,10 +73,13 @@ float PixelWorld(const CameraFacts& cam) {
 } // namespace
 
 std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char* fragment, int32_t capacity, size_t stride,
-	const float (&corners)[FX_QUAD_VERTICES * 2]) {
-	if (capacity <= 0 || shaderHandler == nullptr) return nullptr;
+	std::span<const float> vertices, int components) {
+	if (capacity <= 0 || shaderHandler == nullptr || components < 2 || components > 4
+		|| vertices.empty() || vertices.size() % components != 0)
+		return nullptr;
 	auto gl = std::make_unique<FxGl>();
 	gl->name = name;
+	gl->vertices = static_cast<int32_t>(vertices.size() / components);
 	gl->capacity = capacity;
 	gl->stride = stride;
 	gl->shader = shaderHandler->CreateProgramObject("[KT1]", gl->name);
@@ -88,7 +91,7 @@ std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char*
 		KillFxGl(gl);
 		return nullptr;
 	}
-	SetupVertexArray(*gl, corners);
+	SetupVertexArray(*gl, vertices, components);
 	return gl;
 }
 
@@ -124,7 +127,7 @@ void DrawFx(FxGl& gl, int32_t count) {
 		CNamedTextures::Bind(gl.texture);
 	}
 	gl.vao.Bind();
-	glDrawArraysInstanced(GL_TRIANGLES, 0, FX_QUAD_VERTICES, std::min(count, gl.capacity));
+	glDrawArraysInstanced(GL_TRIANGLES, 0, gl.vertices, std::min(count, gl.capacity));
 	gl.vao.Unbind();
 	if (!gl.texture.empty()) glBindTexture(GL_TEXTURE_2D, 0);
 }

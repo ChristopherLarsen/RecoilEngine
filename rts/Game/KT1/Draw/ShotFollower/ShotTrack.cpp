@@ -460,6 +460,11 @@ void InitLayerPools(FollowerState& s, const FollowerConfig& c) {
 	}
 }
 
+bool CanDrawPrim(const PrimPart& prim) {
+	return prim.on && prim.length > 0.0f && prim.radius > 0.0f
+		&& std::isfinite(prim.length) && std::isfinite(prim.radius);
+}
+
 void AddRibbons(FollowerState& s, const FollowerConfig& c, const std::string& name, KT1::FxDraw::RibbonPoolConfig config) {
 	s.ribbons.push_back({name, {}, {}, {}});
 	NamedRibbons& n = s.ribbons.back();
@@ -485,6 +490,10 @@ void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjecti
 		AddRibbons(s, c, name, config);
 	}
 	for (auto& list : s.bodies) KT1::FxDraw::InitBodies(list, c.track.bodies_max);
+	const bool hasPrims = std::any_of(c.recipes.begin(), c.recipes.end(), [](const ShotRecipe& recipe) { return CanDrawPrim(recipe.prim); });
+	s.prims.max = hasPrims ? std::max(0, std::min(c.track.scan_max, maxProjectiles)) : 0;
+	s.prims.items.clear();
+	s.prims.items.reserve(static_cast<size_t>(s.prims.max));
 	const struct { const char* look; int32_t max; } puffs[3] = {{"smoke", c.track.smoke_puffs_max},
 		{"glow", c.track.glow_puffs_max}, {"bubble", c.track.bubble_puffs_max}};
 	for (int i = 0; i < 3; ++i) {     // DESIGN: the three puff pools
@@ -516,16 +525,20 @@ RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotReci
 		const int index = Parts::PuffIndex(name);
 		return index != Parts::NO_PUFF && !state.puffs[index].slots.empty();
 	};
-	const auto sized = [](const auto& p, float start, float end) {
-		return p.life > 0.0f && start >= 0.0f && end >= 0.0f && (start > 0.0f || end > 0.0f) && p.rgba[3] > 0.0f;
+	const auto dimensions = [](const auto& p, float start, float end) {
+		return p.life > 0.0f && start >= 0.0f && end >= 0.0f && (start > 0.0f || end > 0.0f);
+	};
+	const auto sized = [&](const auto& p, float start, float end) {
+		return dimensions(p, start, end) && p.rgba[3] > 0.0f;
 	};
 	const auto strip = [&](const RibbonPart& p) {
-		return p.on && sized(p, p.w0, p.w1) && ribbonPool(p.look, true);
+		// Transparent source strips still take their slot in the plan and must retain their configured pool.
+		return p.on && dimensions(p, p.w0, p.w1) && p.rgba[3] >= 0.0f && ribbonPool(p.look, true);
 	};
 	const auto stream = [&](const PuffStream& p, bool extra) {
 		const bool hasCadence = p.every_s > 0.0f || (!extra && p.rate > 0.0f);
-		if (!hasCadence || p.life <= 0.0f || p.s0 < 0.0f || p.s1 < 0.0f || (p.s0 == 0.0f && p.s1 == 0.0f)) return false;
-		if (p.pfx.empty()) return p.rgba[3] > 0.0f && puffPool(p.pool);
+		if (!hasCadence || !dimensions(p, p.s0, p.s1)) return false;
+		if (p.pfx.empty()) return p.rgba[3] >= 0.0f && puffPool(p.pool);
 		// Each stream submits to one textured pool, and no colour comes from the analytic puff.
 		return p.pfx.size() == 1 && LayerPoolMatches(state, p.pfx.front());
 	};
@@ -560,6 +573,7 @@ RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotReci
 	const BodyPart& body = r.body;
 	const bool bodyLook = body.look == "capsule" || body.look == "glow" || body.look == "bomb";
 	out.body = body.on && bodyLook && body.length > 0.0f && body.width > 0.0f && body.rgba[3] > 0.0f;
+	out.prim = state.prims.max > 0 && CanDrawPrim(r.prim);
 	out.glow = r.glow_radius > 0.0f && r.glow_amount > 0.0f && (out.body || out.ribbon);
 
 	const bool bubble = puffPool("bubble"), glow = puffPool("glow"), smoke = puffPool("smoke");
@@ -641,6 +655,28 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 	// If the head ring wrapped, only the still-drawn heads can take ownership of a history cap.
 	for (NamedRibbons& n : s.ribbons)
 		for (int i = 0; i < n.head.used; ++i) KT1::FxDraw::SetRibbonContinued(n.core, n.continuations[i], true);
+}
+
+void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFraction) {
+	s.prims.items.clear();
+	if (s.prims.max <= 0) return;
+	const ShotTracks& t = s.tracks;
+	constexpr float MOVING = 1e-3f;   // DESIGN (gfx_shots.lua Prims): a still projectile has no direction to draw
+	for (const Plan::PlanShot& shot : s.plan) {
+		const Parts::Slot slot = t.shots.SlotOf(shot.id);
+		if (slot == Core::DenseIndex::NONE || t.band[slot] > Plan::BAND_FAR
+			|| Parts::Has(t.flags[slot], TrackFlag::Collapsed)) continue;
+		const PrimPart& prim = config.recipes[t.recipe[slot]].prim;
+		if (!CanDrawPrim(prim)) continue;
+		const float speed = Parts::Length(t.vel[slot]);
+		if (speed <= MOVING) continue;
+		const Vec3 dir = Parts::Mul(t.vel[slot], 1.0f / speed);
+		const Vec3 from = t.drawFrom[slot];
+		const Vec3 centre = Parts::Add(from, Parts::Mul(Parts::Sub(t.drawTo[slot], from), stepFraction));
+		if (static_cast<int32_t>(s.prims.items.size()) >= s.prims.max) break;
+		s.prims.items.push_back({{centre.x, centre.y, centre.z, prim.length}, {dir.x, dir.y, dir.z, prim.radius},
+			{prim.rgba[0], prim.rgba[1], prim.rgba[2], 1.0f}});
+	}
 }
 
 // removes what has run out; the system destroys those stains' ground decals before the call

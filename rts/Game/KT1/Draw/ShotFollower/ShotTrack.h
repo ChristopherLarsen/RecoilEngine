@@ -25,6 +25,7 @@
 #include "Game/KT1/Data/Report.h"
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
+#include "Game/KT1/Draw/ShotFollower/ShotPrim.h"
 #include "Game/KT1/Draw/ShotFollower/ShotRecipe.h"
 
 namespace KT1::ShotFollower {
@@ -142,12 +143,12 @@ struct PooledCoverage {
 
 struct RecipeCoverage {
 	bool ribbon = false, dash = false, thread = false, wake = false;
-	bool puffs = false, body = false, arc = false, waves = false, implode = false, core = false, glow = false;
+	bool puffs = false, body = false, prim = false, arc = false, waves = false, implode = false, core = false, glow = false;
 	size_t extraPuffs = 0, enterWater = 0;
 	ImpactCoverage impact;
 	PooledCoverage pfx;
 	bool Any() const {
-		return ribbon || dash || thread || wake || puffs || body || arc || waves || implode || core || glow
+		return ribbon || dash || thread || wake || puffs || body || prim || arc || waves || implode || core || glow
 			|| extraPuffs != 0 || enterWater != 0 || impact.Any() || pfx.Any();
 	}
 };
@@ -220,6 +221,7 @@ struct Glow { float x = 0.0f, y = 0.0f, z = 0.0f, radius = 0.0f, amount = 0.0f, 
 struct FollowerStats {
 	uint32_t shots = 0, ribbons = 0, capped = 0, segments = 0, puffs = 0, bodies = 0, puffsCapped = 0, enemy = 0, fogged = 0,
 		collapsed = 0, enemySeen = 0, wake = 0, arcs = 0, waves = 0, implode = 0, impacts = 0, stains = 0;
+	uint32_t prims = 0, primsDrawn = 0;   // cumulative instances and current submitted world draw
 	uint32_t pfxMuzzle = 0, pfxLand = 0, pfxUnit = 0, pfxFrag = 0, pfxTrail = 0;
 };
 
@@ -227,6 +229,7 @@ struct FollowerState {
 	ShotTracks tracks;
 	std::vector<NamedRibbons> ribbons;            // one per look
 	KT1::FxDraw::InstanceList<KT1::FxDraw::BodyInstance> bodies[3];   // by BodyLook
+	KT1::FxDraw::InstanceList<PrimInstance> prims;
 	KT1::FxDraw::ParticlePool puffs[3];           // smoke, glow, bubble
 	std::vector<LayerPool> layers;
 	std::vector<Stain> stains;
@@ -268,6 +271,8 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 	const FollowWorld& world);
 // Rebuild the transient core/dash/thread heads from the last step at this draw's offset. Does not emit trail segments or puffs.
 void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float stepFraction, float now);
+// Rebuild current primitive bodies from tracked visible shots. They have no persistent trail state.
+void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFraction);
 // a shot is gone: the closing stretch to its end point and, for a pooled look, its impact
 void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world);
 void ExpireStains(FollowerState& s, float now);

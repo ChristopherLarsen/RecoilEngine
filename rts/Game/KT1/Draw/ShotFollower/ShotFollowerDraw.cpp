@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 ShotFollower: its renderers and the order the pools are drawn in (LUA-FREE D05; Initialize and DrawWorld of
-// LuaRules/Gadgets/gfx_shots.lua). The prim slug of a recipe (LuaRules/fx_prim.lua) is not drawn yet.
+// LuaRules/Gadgets/gfx_shots.lua).
 
 #include "Game/KT1/Draw/ShotFollower/ShotSystem.h"
 
@@ -29,6 +29,7 @@ bool System::MakeRenderers() {
 	for (size_t i = 0; i < bodyRenderers.size(); ++i)
 		if (!bodyRenderers[i].Init(PoolName(BODY_NAMES[i]).c_str(), static_cast<BodyLook>(i), "", config.track.bodies_max, true))
 			return false;
+	if (state.prims.max > 0 && !primRenderer.Init(state.prims.max)) return false;
 	for (size_t i = 0; i < puffRenderers.size(); ++i)
 		if (!puffRenderers[i].Init(PoolName("puffs." + std::to_string(i)).c_str(), state.puffs[i].config, true)) return false;
 	for (const LayerPool& p : state.layers) {
@@ -52,6 +53,7 @@ void System::KillRenderers() {
 	}
 	ribbonRenderers.clear();
 	for (auto& r : bodyRenderers) r.Kill();
+	primRenderer.Kill();
 	for (auto& r : puffRenderers) r.Kill();
 	for (auto& r : layerRenderers) r->Kill();
 	layerRenderers.clear();
@@ -85,6 +87,9 @@ void System::DrawAll(const DrawContext& ctx) {
 	bodies(BodyLook::Bomb, 0.0f);
 	puffRenderers[2].Draw(state.puffs[2], ctx.facts, clock.now);     // DESIGN: bubble
 	DrawRibbons(ctx, false);
+	RebuildPrims(state, config, ctx.facts.StepFraction());
+	state.stats.primsDrawn = static_cast<uint32_t>(primRenderer.Draw(state.prims.items, ctx.facts));
+	state.stats.prims += state.stats.primsDrawn;
 	puffRenderers[1].Draw(state.puffs[1], ctx.facts, clock.now);     // DESIGN: glow
 	for (size_t i = 0; i < layerRenderers.size(); ++i)               // darkening pools come first in the list
 		layerRenderers[i]->Draw(state.layers[i].pool, ctx.facts, clock.now);

@@ -95,6 +95,7 @@ private:
 	struct RibbonPair { std::unique_ptr<KT1::FxDraw::RibbonRenderer> core, head; };
 	std::vector<RibbonPair> ribbonRenderers;                          // as state.ribbons
 	std::array<KT1::FxDraw::BodyRenderer, 3> bodyRenderers;           // by BodyLook
+	PrimRenderer primRenderer;
 	std::array<KT1::FxDraw::ParticleRenderer, 3> puffRenderers;       // smoke, glow, bubble
 	std::vector<std::unique_ptr<KT1::FxDraw::ParticleRenderer>> layerRenderers;   // as state.layers
 	std::vector<Core::Fx::WeaponFx> weapons;  // by weapon def id, `look` set to the recipe's key
