@@ -8,6 +8,8 @@
 
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Data/MatchOptionsData.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
+#include "Game/KT1/Core/Registry/Switch.h"
 
 #include <string>
 
@@ -187,4 +189,19 @@ KT1_CASE("MCH-CORE-LENIENT-NUMBER-TEXT", "canonical match text uses the VM forma
 	KT1_CHECK_EQ(SimText(r, match.result.config), std::string("cap=fraction-oracle;mode=a"));
 	KT1_CHECK_EQ(Concat({Value::Number(1.25f), Value::Bool(false)}, ", ", r.formatNumber),
 		std::string("fraction-oracle, false"));
+}
+
+KT1_CASE("MCH-MODE-ARCHIVE-DEFAULT", "the marked game selects MatchOptions unless a system or family override is present") {
+	using namespace KT1::Core::Registry;
+	const char* marker = DefaultOnArchiveMarker("matchoptions");
+	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/matchoptions-v1.txt");
+	for (bool marked : {false, true}) {
+		const SystemSwitch rule{"MatchOptions", "match", true, true, marked};
+		KT1_CHECK(Resolve(rule, "", "").mode == (marked ? SwitchMode::On : SwitchMode::Off));
+		KT1_CHECK(Resolve(rule, "", "0").mode == SwitchMode::Off);
+		KT1_CHECK(Resolve(rule, "", "check").mode == SwitchMode::Check);
+		KT1_CHECK(Resolve(rule, "1", "0").mode == SwitchMode::On);
+		KT1_CHECK(Resolve(rule, "0", "1").mode == SwitchMode::Off);
+		KT1_CHECK(Resolve(rule, "check", "1").mode == SwitchMode::Check);
+	}
 }

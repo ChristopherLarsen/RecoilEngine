@@ -25,7 +25,7 @@
 #include "Host/HostReset.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
-#include "Core/UnitCap/UnitCapSwitch.h"
+#include "Core/Registry/ArchiveDefaults.h"
 #include "System/Exceptions.h"
 
 #include <algorithm>
@@ -139,9 +139,9 @@ void Registry::EnsureInit() {
 	};
 	std::vector<Core::Registry::SystemSwitch> switches;
 	for (const auto& r : rules) {
-		// Older games lack the UnitCap hook package. Resolve the archive default before the usual
+		// Older games may lack the hooks for a packaged native owner. Resolve the archive default before the usual
 		// option precedence, including before H06 validates which native chunks the match requires.
-		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
+		const char* marker = Core::Registry::DefaultOnArchiveMarker(r->Key());
 		auto* vfs = CVFSHandler::GetGlobalInstance();
 		const bool defaultOn = r->info.defaultOn || (marker != nullptr && vfs != nullptr &&
 			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod));

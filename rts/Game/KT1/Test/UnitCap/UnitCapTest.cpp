@@ -5,7 +5,7 @@
 
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
-#include "Game/KT1/Core/UnitCap/UnitCapSwitch.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 
 using namespace KT1::Core::UnitCap;
 
@@ -216,7 +216,7 @@ KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with 
 	using namespace KT1::Core::Registry;
 	const char* marker = DefaultOnArchiveMarker("unitcap");
 	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/unitcap-v1.txt");
-	KT1_CHECK(DefaultOnArchiveMarker("matchoptions") == nullptr);
+	KT1_CHECK(DefaultOnArchiveMarker("match") == nullptr);
 	for (const bool archiveHasMarker : {false, true}) {
 		const SystemSwitch unitCap{"UnitCap", "match", true, true, marker != nullptr && archiveHasMarker};
 		KT1_CHECK(Resolve(unitCap, "", "").mode == (archiveHasMarker ? SwitchMode::On : SwitchMode::Off));
