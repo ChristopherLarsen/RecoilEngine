@@ -23,6 +23,7 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
@@ -34,6 +35,7 @@ namespace Ara = KT1::Core::UnitAnim::AraCommander;
 
 namespace {
 constexpr std::string_view SCRIPT = "scripts/ara_cmd_x.lua";
+constexpr char PACKAGE_DEFAULT[] = "gamedata/kt1/ara_commander_default.txt";
 constexpr int X = 0, Y = 1, Z = 2;
 
 float FiniteField(const LuaTable& table, const char* key)
@@ -79,7 +81,8 @@ bool CKT1AraCommanderScript::Selected(const UnitDef& def)
 	if (def.scriptName != SCRIPT) return false;
 	const auto& opts = CGameSetup::GetModOptions();
 	const auto it = opts.find("kt1_ara_commander");
-	return it != opts.end() && it->second == "1";
+	if (it != opts.end()) return it->second == "1";
+	return CFileHandler::FileExists(PACKAGE_DEFAULT, SPRING_VFS_MOD);
 }
 
 void CKT1AraCommanderScript::Serialize(creg::ISerializer* s)
