@@ -141,6 +141,9 @@ public:
 
 private:
 	static int CreateScript(lua_State* L);
+	static int HasNativeScript(lua_State* L);
+	static int GetNativeAraCommanderState(lua_State* L);
+	static int WakeNativeScripts(lua_State* L);
 	static int UpdateCallIn(lua_State* L);
 
 	// other call-outs are stateful

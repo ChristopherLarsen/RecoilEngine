@@ -690,6 +690,7 @@ end
 --------------------------------------------------------------------------------
 
 function gadget:UnitCreated(unitID, unitDefID)
+	if Spring.UnitScript.HasNativeScript and Spring.UnitScript.HasNativeScript(unitID) then return end
 	local ud = UnitDefs[unitDefID]
 	local chunk = scripts[ud.scriptName]
 	if (not chunk) then return end
@@ -839,6 +840,11 @@ function gadget:GameFrame()
 			PopActiveUnitID()
 		end
 	end
+
+	-- Native sleeps run at this same layer, after the Lua sleepers. Arachnid
+	-- sleeps touch only their own pieces or mark their own death complete. The
+	-- aim signals cancel waits for that same unit and run with piece animation.
+	if Spring.UnitScript.WakeNativeScripts then Spring.UnitScript.WakeNativeScripts() end
 end
 
 --------------------------------------------------------------------------------

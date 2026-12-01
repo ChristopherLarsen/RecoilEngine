@@ -168,6 +168,7 @@ public:
 	virtual bool HasTargetWeight(int weaponNum) const { return false; }
 
 	// callins, called throughout sim
+	virtual void NativeFrame(int frame) {}
 	virtual void RawCall(int functionId) = 0;
 	virtual void Create() = 0;
 	// Killed must cause unit->deathScriptFinished and unit->delayedWreckLevel to be set!

@@ -4,6 +4,7 @@
 
 #include "CobFileHandler.h"
 #include "CobInstance.h"
+#include "KT1AraCommanderScript.h"
 #include "LuaUnitScript.h"
 #include "NullUnitScript.h"
 
@@ -20,6 +21,7 @@ void CUnitScriptFactory::InitStatic()
 	static_assert(sizeof(CLuaUnitScript) >= sizeof(CCobInstance   ), "");
 	static_assert(sizeof(CLuaUnitScript) >= sizeof(CNullUnitScript), "");
 
+	CKT1AraCommanderScript::ResetDefinitions();
 	CCobUnitScriptNames::InitScriptNames();
 	CLuaUnitScriptNames::InitScriptNames();
 }
@@ -28,6 +30,11 @@ void CUnitScriptFactory::InitStatic()
 CUnitScript* CUnitScriptFactory::CreateScript(CUnit* unit, const UnitDef* udef)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CKT1AraCommanderScript::Selected(*udef)) {
+		static_assert(sizeof(CKT1AraCommanderScript) <= sizeof(unit->usMemBuffer));
+		return new (unit->usMemBuffer) CKT1AraCommanderScript(unit);
+	}
+
 	CUnitScript* script = &CNullUnitScript::value;
 
 	// NOTE:

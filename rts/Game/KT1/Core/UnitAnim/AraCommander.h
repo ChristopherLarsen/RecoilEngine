@@ -1,0 +1,163 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// S37 parity with scripts/ara_cmd_x.lua: gait, weapon gates and frame deadlines.
+#ifndef KT1_CORE_UNIT_ANIM_ARA_COMMANDER_H
+#define KT1_CORE_UNIT_ANIM_ARA_COMMANDER_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <span>
+
+namespace KT1::Core::UnitAnim::AraCommander {
+
+constexpr float RADIANS = std::numbers::pi_v<float> / 180.0f;
+constexpr float PITCH_MIN = -5.0f * RADIANS;
+constexpr float PITCH_MAX = 20.0f * RADIANS;
+constexpr float RECOIL_TIME = 0.35f;
+constexpr int FLASH_MS = 80;
+constexpr int REARM_GAP = 30;
+
+struct Key {
+	float time;
+	float value;
+};
+
+inline float Sample(std::span<const Key> keys, float time)
+{
+	if (time <= keys.front().time) return keys.front().value;
+	const auto next = std::lower_bound(keys.begin() + 1, keys.end(), time,
+		[](Key key, float t) { return key.time < t; });
+	if (next == keys.end()) return keys.back().value;
+	const Key a = *(next - 1), b = *next;
+	const float f = (b.time > a.time) ? (time - a.time) / (b.time - a.time) : 0.0f;
+	return a.value + (b.value - a.value) * f;
+}
+
+struct Gait {
+	float walkPhase = 0.0f;
+	float turnPhase = 0.0f;
+	float walkWeight = 0.0f;
+	float turnWeight = 0.0f;
+	int lastHeading = 0;
+	bool haveHeading = false;
+};
+
+struct Pose {
+	float phase;
+	float weight;
+	bool turn;
+};
+
+inline Pose StepGait(Gait& s, bool moving, float speed, int heading, int fps, float walkSeconds, float turnSeconds)
+{
+	// Legacy clip basis from the released Arachnid model (elmos/s, radians/s, sim frames).
+	constexpr float CLIP_SPEED = 3.0f;
+	constexpr float CLIP_TURN = 26.7f * RADIANS;
+	constexpr float RAMP = 1.0f / 8.0f;
+	const int delta = ((heading - s.lastHeading + 32768) & 65535) - 32768;
+	const float dh = s.haveHeading ? std::abs(delta) * (2.0f * std::numbers::pi_v<float> / 65536.0f) * fps : 0.0f;
+	s.lastHeading = heading;
+	s.haveHeading = true;
+
+	const float speedPerSecond = speed * fps;
+	const bool walking = moving && speedPerSecond > 0.05f;
+	const bool turning = !walking && dh > 0.01f;
+	const float walk = s.walkPhase + speedPerSecond / CLIP_SPEED / fps;
+	const float turn = s.turnPhase + dh / CLIP_TURN / fps;
+	// Lua's % uses floor division, which also agrees at exact cycle boundaries.
+	s.walkPhase = walk - std::floor(walk / walkSeconds) * walkSeconds;
+	s.turnPhase = turn - std::floor(turn / turnSeconds) * turnSeconds;
+	s.walkWeight = std::clamp(s.walkWeight + (walking ? RAMP : -RAMP), 0.0f, 1.0f);
+	s.turnWeight = std::clamp(s.turnWeight + (turning ? RAMP : -RAMP), 0.0f, 1.0f);
+	if (s.turnWeight > s.walkWeight) return {s.turnPhase, s.turnWeight, true};
+	return {s.walkPhase, s.walkWeight, false};
+}
+
+struct GunInput {
+	bool working = false;
+	bool submerged = false;
+	bool manualFire = false;
+	bool arriving = false;
+	bool holdFire = false;
+};
+
+enum class GunAim { Aim, TrackWork, Reject };
+
+inline bool Working(bool building, bool moving, bool workCommand)
+{
+	return building || (!moving && workCommand);
+}
+
+inline GunAim AimGun(GunInput in)
+{
+	if (in.working) return GunAim::TrackWork;
+	if (in.submerged || in.manualFire || in.arriving) return GunAim::Reject;
+	return GunAim::Aim;
+}
+
+inline bool BlockGun(GunInput in, bool hasTarget, float dx, float dz, float minRange, float maxRange)
+{
+	if (in.holdFire || AimGun(in) != GunAim::Aim) return true;
+	if (!hasTarget) return false;
+	const float distance = std::sqrt(dx * dx + dz * dz);
+	return !(distance >= minRange && distance <= maxRange);
+}
+
+inline float BarrelPitch(float pitch) { return -std::clamp(pitch, PITCH_MIN, PITCH_MAX); }
+inline bool GunPitchReady(float pitch)
+{
+	// Legacy model-limit tolerance for the regular gun only.
+	return pitch >= PITCH_MIN - 1e-3f && pitch <= PITCH_MAX + 1e-3f;
+}
+
+struct ShotInput {
+	float energy = 0.0f;
+	bool building = false;
+	bool upgrading = false;
+	bool submerged = false;
+	bool arriving = false;
+};
+
+struct Charge {
+	int armedAt = -1;
+	int lastAim = -1;
+};
+
+inline bool ShotAllowed(ShotInput in, float minEnergy)
+{
+	return !(in.energy < minEnergy || in.building || in.upgrading || in.submerged || in.arriving);
+}
+
+inline bool AimShot(Charge& s, ShotInput in, float minEnergy, int frame)
+{
+	if (!ShotAllowed(in, minEnergy)) return false;
+	if (s.armedAt < 0 || frame - s.lastAim > REARM_GAP) s.armedAt = frame;
+	s.lastAim = frame;
+	return true;
+}
+
+inline bool BlockShot(Charge s, ShotInput in, float minEnergy, int frame, int delay)
+{
+	return (s.armedAt >= 0 && frame - s.armedAt < delay) || !ShotAllowed(in, minEnergy);
+}
+
+// Matches the base Lua unit-script Sleep conversion, using the integer sim-frame milliseconds.
+inline int SleepFrames(int ms, int fps)
+{
+	return std::max(1, ms / (1000 / fps));
+}
+
+inline int DeathMillis(float wait, float variation, float roll)
+{
+	return static_cast<int>(std::floor((wait + roll * variation) * 1000.0f));
+}
+
+inline float RecoilDistance(int weapon)
+{
+	return (weapon == 1) ? 1.08f : 0.54f;
+}
+
+} // namespace KT1::Core::UnitAnim::AraCommander
+
+#endif
