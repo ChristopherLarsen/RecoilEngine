@@ -25,6 +25,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/FileSystem.h"
 #include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
@@ -43,14 +44,14 @@ constexpr int X = 0, Y = 1, Z = 2;
 bool HasCanonicalLegacyBody(const std::string& scriptName)
 {
 	if (CLuaHandle::GetDevMode()) {
-		// A folder archive can be edited live. Follow its marker to the source
-		// directory, without accepting homonyms in other raw data directories.
+		// The Lua framework is RAW-only in developer mode. Its relative lookup
+		// must resolve to the live script alongside the owning folder's marker.
 		const auto markerPath = CFileHandler::GetFileAbsolutePath(PACKAGE_DEFAULT, SPRING_VFS_MOD);
 		constexpr auto memberLength = std::string_view(PACKAGE_DEFAULT).size();
-		if (markerPath.size() >= memberLength) {
-			const auto rootPath = markerPath.substr(0, markerPath.size() - memberLength);
-			return CFileHandler::FileExists(rootPath + scriptName, SPRING_VFS_RAW);
-		}
+		if (markerPath.size() < memberLength) return false;
+		const auto rootPath = markerPath.substr(0, markerPath.size() - memberLength);
+		const auto rawScriptPath = CFileHandler::GetFileAbsolutePath(scriptName, SPRING_VFS_RAW);
+		return !rawScriptPath.empty() && FileSystem::ComparePaths(rawScriptPath, rootPath + scriptName);
 	}
 	return vfsHandler->FileExistsInArchiveOf(scriptName, PACKAGE_DEFAULT, CVFSHandler::Mod);
 }
