@@ -14,6 +14,9 @@ class LuaSyncedRead {
 
 		static void AllowGameChanges(bool value);
 
+		// The same typed, visible definition as Spring.GetUnitDefID; -1 when unreadable.
+		static int ReadUnitDefID(lua_State* L, int index);
+
 	public: // also used with LuaParser clients
 		static int GetMapOption(lua_State* L);
 		static int GetMapOptions(lua_State* L);

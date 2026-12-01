@@ -4056,6 +4056,21 @@ int LuaSyncedRead::GetUnitTooltip(lua_State* L)
 }
 
 
+int LuaSyncedRead::ReadUnitDefID(lua_State* L, int index)
+{
+	const CUnit* unit = ParseUnit(L, "GetUnitDefID", index);
+	if (unit == nullptr)
+		return -1;
+
+	if (LuaUtils::IsAllyUnit(L, unit))
+		return unit->unitDef->id;
+
+	if (!LuaUtils::IsUnitTyped(L, unit))
+		return -1;
+
+	return LuaUtils::EffectiveUnitDef(L, unit)->id;
+}
+
 /***
  *
  * @function Spring.GetUnitDefID
@@ -4064,19 +4079,11 @@ int LuaSyncedRead::GetUnitTooltip(lua_State* L)
  */
 int LuaSyncedRead::GetUnitDefID(lua_State* L)
 {
-	const CUnit* unit = ParseUnit(L, __func__, 1);
-	if (unit == nullptr)
+	const int def = ReadUnitDefID(L, 1);
+	if (def < 0)
 		return 0;
 
-	if (LuaUtils::IsAllyUnit(L, unit)) {
-		lua_pushnumber(L, unit->unitDef->id);
-		return 1;
-	}
-
-	if (!LuaUtils::IsUnitTyped(L, unit))
-		return 0;
-
-	lua_pushnumber(L, LuaUtils::EffectiveUnitDef(L, unit)->id);
+	lua_pushnumber(L, def);
 	return 1;
 }
 
