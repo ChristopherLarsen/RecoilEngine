@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Core/IconLexicon/BarState.h"
 
 using namespace KT1::Core::UnitBars;
@@ -188,4 +189,88 @@ KT1_CASE("BARS-PALETTE", "a chosen colour-vision palette replaces the health col
 	o.healthy[0] = 0.1f; o.healthy[1] = 0.2f; o.healthy[2] = 0.3f;
 	const auto r = Draw(Own(), o);
 	KT1_CHECK(r[1].colour[0] == 0.1f && r[1].colour[1] == 0.2f && r[1].colour[2] == 0.3f);
+}
+
+
+KT1_CASE("BARS-VISIBLE-ORDER", "the first eligible quad encounters retain their order without testing any id twice") {
+	KT1::VisibleUnitOrder order;
+	order.Begin(100);
+	int tested = 0;
+	auto add = [&](int id, bool noDraw, bool inLos, bool inFrustum) {
+		order.Visit(id, [&] {
+			++tested;
+			return !noDraw && inLos && inFrustum;
+		});
+	};
+	add(88, false, true, true);
+	add(15, true, true, true);
+	add(5, false, false, true);
+	add(76, false, true, false);
+	add(3, false, true, true);
+	// A large unit (and any rejected unit) may occur in more than one quad.
+	add(88, false, true, true);
+	add(15, false, true, true);
+	add(5, false, true, true);
+	add(76, false, true, true);
+	add(55, false, true, true);
+
+	const std::vector<int> expected{88, 3, 55};
+	KT1_CHECK(order.Ids() == expected);
+	KT1_CHECK_EQ(tested, 6);
+	order.Begin(100);
+	add(88, false, true, true);
+	KT1_CHECK(order.Ids() == std::vector<int>{88});
+}
+
+KT1_CASE("BARS-CAP-ORDER", "the cap breaks before the first ordinary entry's status and never seeks later selections") {
+	BarState state;
+	BarConfig config;
+	config.max_bars = 1;
+	const std::vector<int> visible{44, 80, 76, 3, 55, 2};
+	std::vector<int> read;
+	VisitUntilCap(state, config, visible, 3, [](int id) { return id == 76 || id == 2; }, [&](BarUnitFacts& unit) {
+		read.push_back(unit.id);
+		if (unit.id == 44 || unit.id == 55) return;   // Missing status. At the frontier, 55 must still stop the pass.
+		BarUnitFacts full = Own();
+		full.id = unit.id;
+		full.selected = unit.selected;
+		full.hovered = unit.hovered;
+		AddUnitBars(state, config, HudOptions{}, full);
+	});
+	const std::vector<int> expectedRead{44, 80, 76, 3};
+	KT1_CHECK(read == expectedRead);
+	KT1_CHECK_EQ(state.drawn, 3);
+	KT1_CHECK_EQ(state.instances.size(), size_t(6));
+}
+
+KT1_CASE("BARS-COUNTDOWN-OVERLAP", "the later overlapping rectangle is submitted after both preceding countdowns") {
+	BarState state;
+	BarUnitFacts first = Own();
+	first.id = 41;
+	first.selfDestructSeconds = 3.0f;
+	AddUnitBars(state, BarConfig{}, HudOptions{}, first);
+	BarUnitFacts glyphOnly = first;
+	glyphOnly.id = 2;
+	glyphOnly.mine = false; // An allied unit with no health stack can still have a countdown.
+	AddUnitBars(state, BarConfig{}, HudOptions{}, glyphOnly);
+	BarUnitFacts later = Own();
+	later.id = 99;
+	later.screen[1] = 309; // Its background crosses the first countdown's anchor.
+	AddUnitBars(state, BarConfig{}, HudOptions{}, later);
+
+	std::vector<int> sequence;
+	DrawInOrder(state, [&](int firstSlot, int count) {
+		KT1_CHECK_EQ(count, 2);
+		sequence.push_back(firstSlot);
+	}, [&](const BarText& text) {
+		sequence.push_back(-text.unit); // Glyphs are negative, range starts nonnegative.
+	});
+	const std::vector<int> expected{0, -41, -2, 2};
+	KT1_CHECK(sequence == expected);
+	KT1_CHECK_EQ(state.texts.size(), size_t(2));
+	KT1_CHECK_EQ(state.texts[0].rectangleEnd, 2);
+	KT1_CHECK_EQ(state.texts[1].rectangleEnd, 2);
+	const auto& overlap = state.instances[2].rect;
+	const BarText& text = state.texts[0];
+	KT1_CHECK(overlap[0] < text.x && overlap[2] > text.x && overlap[1] < text.y && overlap[3] > text.y);
 }

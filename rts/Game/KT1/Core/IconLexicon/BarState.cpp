@@ -135,6 +135,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	if (countdown) {                   // whole seconds rounded up, above the bar
 		BarText t;
 		t.unit = u.id;
+		t.rectangleEnd = static_cast<int32_t>(s.instances.size());
 		t.seconds = static_cast<int32_t>(std::ceil(u.selfDestructSeconds - TEXT_EPS));
 		t.x = u.screen[0];
 		t.y = y + H + c.text_offset * ks;

@@ -54,6 +54,8 @@ struct RayHit {
 	float3 ground;           // where the ray meets the ground or water (also under a unit or feature)
 };
 
+class VisibleUnitOrder;
+
 class DrawView {
 public:
 	// host: once per drawn frame, and at game end
@@ -81,6 +83,8 @@ public:
 	float GroundHeight(float x, float z) const;              // GetGroundHeight, the unsynced height
 
 	// units, as the viewer may read them (DrawViewUnits.cpp)
+	// GetVisibleUnits(-1, nil, true) for the hosted bars. Preserve quad order and the caller's read permissions.
+	void ReadVisibleUnitsInQuadOrder(int readAllyTeam, bool fullRead, VisibleUnitOrder& out) const;
 	bool Visible(int id) const;                              // ValidUnitID: lives and the viewer sees it
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
 	bool UnitDrawState(int id, ObjectDrawState& out) const;  // false: dead or not seen

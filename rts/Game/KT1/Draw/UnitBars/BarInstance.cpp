@@ -10,8 +10,8 @@
 // Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
 //             (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
 //             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
-// Draws:      from hud_bars' DrawScreen (the Screen phase only keeps the frame's view and facts): the rectangles as one instanced draw in the widget's order, then
-//             the self-destruct countdowns with the engine font.
+// Draws:      from hud_bars' DrawScreen (the Screen phase only keeps the frame's view and facts), in the Lua visible quad
+//             order. Rectangle ranges and the engine font's countdowns are submitted at their positions in the widget's sequence.
 // Timer:      KT1::UnitBars
 // Doc:        game-build docs/engine/rules/unitbars.md
 
@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/InstanceBatch.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
@@ -115,11 +116,11 @@ int LDrawn(lua_State* L) {
 }
 
 bool live = false;   // the GL side is set up and drawing; while false hud_bars draws itself
-bool (*hostedDraw)() = nullptr;   // the system's draw from hud_bars' DrawScreen; set while the system exists
+bool (*hostedDraw)(int, bool) = nullptr;   // the system's draw from hud_bars' DrawScreen; set while the system exists
 // hud_bars' DrawScreen: the bars are drawn here, at the widget's layer (-46), not in the engine's Screen phase ahead of
 // every widget. true: drawn by the engine; false (rule off, no frame facts yet, GL failed): the widget draws itself
 int LDraw(lua_State* L) {
-	lua_pushboolean(L, hostedDraw != nullptr && hostedDraw());
+	lua_pushboolean(L, hostedDraw != nullptr && hostedDraw(CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L)));
 	return 1;
 }
 int LLive(lua_State* L) {
@@ -178,7 +179,9 @@ public:
 	}
 	void Start() override {
 		self = this;
-		hostedDraw = [] { return self != nullptr && self->DrawHosted(); };
+		hostedDraw = [](int readAllyTeam, bool fullRead) {
+			return self != nullptr && self->DrawHosted(readAllyTeam, fullRead);
+		};
 		DrawPhases::Add(this);
 	}
 	~UnitBarsDraw() override {
@@ -197,7 +200,6 @@ public:
 	// DrawSystem
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::Screen); }
-	bool ReadsVisibleUnits() const override { return true; }
 	int Order() const override { return 0; }
 	bool Active() const override { return Enabled(); }
 	void Resumed() override { batch.Instances().MarkAll(); }
@@ -210,7 +212,7 @@ public:
 	}
 
 	// from hud_bars' DrawScreen (LDraw); false: not drawn here, the widget draws
-	bool DrawHosted() {
+	bool DrawHosted(int readAllyTeam, bool fullRead) {
 		// only this frame's facts (the Screen phase ran this frame), and once a frame: a second call is the widget's to draw
 		if (!Enabled() || frameView == nullptr || frameFacts == nullptr || frameStamp != globalRendering->drawFrame) return false;
 		if (drewStamp == frameStamp) return false;
@@ -218,25 +220,31 @@ public:
 		const DrawContext ctx{DrawPhase::Screen, *frameView, *frameFacts};
 		static const unsigned TIMER = hashString((std::string("KT1::") + NAME).c_str());
 		const ScopedTimer timer(TIMER);
-		DrawBars(ctx);
-		return live;
+		return DrawBars(ctx, readAllyTeam, fullRead);
 	}
 
-	void DrawBars(const DrawContext& ctx) {
-		if (!InitGL(ctx.view)) return;
-		Collect(ctx);
+	bool DrawBars(const DrawContext& ctx, int readAllyTeam, bool fullRead) {
+		if (!InitGL(ctx.view)) return false;
+		Collect(ctx, readAllyTeam, fullRead);
 		Upload();
+		if (!batch.Valid()) return false;
 		const CameraFacts& cam = ctx.facts.Camera();
-		using namespace GL::State;
-		{
-			auto gl = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_FALSE),
-			                       DepthMask(GL_FALSE), Culling(GL_FALSE));
-			shader->Enable();
-			shader->SetUniform("viewSize", static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
-			batch.Draw();
-			shader->Disable();
-		}
-		DrawTexts(cam);
+		const bool drawText = !state.texts.empty() && font != nullptr && cam.viewW > 0 && cam.viewH > 0;
+		if (drawText) font->SetOutlineColor(OUTLINE_GREY, OUTLINE_GREY, OUTLINE_GREY, OUTLINE_ALPHA);
+		batch.DrawInterleaved([&](auto drawRange) {
+			CB::DrawInOrder(state, [&](int first, int count) {
+				using namespace GL::State;
+				auto gl = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_FALSE),
+				                       DepthMask(GL_FALSE), Culling(GL_FALSE));
+				shader->Enable();
+				shader->SetUniform("viewSize", static_cast<float>(cam.viewW), static_cast<float>(cam.viewH));
+				drawRange(first, count);
+				shader->Disable();
+			}, [&](const CB::BarText& t) {
+				if (drawText) DrawText(t);
+			});
+		});
+		return true;
 	}
 
 	void Kill() override {
@@ -310,7 +318,7 @@ private:
 	}
 
 	// KT1 hot
-	void Collect(const DrawContext& ctx) {
+	void Collect(const DrawContext& ctx, int readAllyTeam, bool fullRead) {
 		state.Begin();
 		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
 		const DrawView& view = ctx.view;
@@ -320,18 +328,16 @@ private:
 		const int hovered = (pointer.hit.kind == RayHit::Unit) ? pointer.hit.unitId : -1;
 		const CameraFacts& cam = facts.Camera();
 		const float step = static_cast<float>(facts.Step());
-		for (const int id : facts.VisibleUnits()) {
-			CB::BarUnitFacts u;
-			u.id = id;
-			u.selected = facts.IsSelected(id);
-			u.hovered = id == hovered;
-			if (!CB::UnderCap(state, config, u)) break;
+		view.ReadVisibleUnitsInQuadOrder(readAllyTeam, fullRead, visibleUnits);
+		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return facts.IsSelected(id); },
+		                  [&](CB::BarUnitFacts& u) {
+			const int id = u.id;
 			UnitStatus st;
-			if (!view.Status(id, st)) continue;
+			if (!view.Status(id, st)) return;
 			u.allied = st.allyTeam == viewer.allyTeam;
 			u.mine = st.team == viewer.team;
 			u.seen = u.allied || viewer.fullView || st.inLos;   // R4: in sight now, never radar or fog
-			if (!st.hasHealth || !(st.maxHealth > 0.0f)) continue;
+			if (!st.hasHealth || !(st.maxHealth > 0.0f)) return;
 			u.health = st.health;
 			u.maxHealth = st.maxHealth;
 			u.buildProgress = st.hasBuild ? st.buildProgress : 1.0f;
@@ -360,7 +366,7 @@ private:
 			const float3 rel = st.pos - cam.pos;
 			u.cameraDistance = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
 			CB::AddUnitBars(state, config, options, u);
-		}
+		});
 	}
 
 	// Spring.WorldToScreenCoords (CCamera::CalcViewPortCoordinates)
@@ -398,19 +404,20 @@ private:
 		c.name = "KT1UnitBars";
 		c.idCapacity = room;
 		capacity = InitBatch(c) ? room : 0;
+		if (capacity == 0) {
+			failed = true;
+			live = false;
+		}
 	}
 
-	void DrawTexts(const CameraFacts& cam) const {
-		if (state.texts.empty() || font == nullptr || cam.viewW <= 0 || cam.viewH <= 0) return;
-		font->SetOutlineColor(OUTLINE_GREY, OUTLINE_GREY, OUTLINE_GREY, OUTLINE_ALPHA);
-		for (const CB::BarText& t : state.texts) {
-			font->SetTextColor(t.colour[0], t.colour[1], t.colour[2], t.colour[3]);
-			font->glPrint(t.x, t.y, t.size, FONT_OPTIONS_PIXELS, "Self-destruct " + std::to_string(t.seconds));
-		}
+	static void DrawText(const CB::BarText& t) {
+		font->SetTextColor(t.colour[0], t.colour[1], t.colour[2], t.colour[3]);
+		font->glPrint(t.x, t.y, t.size, FONT_OPTIONS_PIXELS, "Self-destruct " + std::to_string(t.seconds));
 	}
 
 	CB::BarConfig config;
 	std::vector<DefFacts> defs;
+	VisibleUnitOrder visibleUnits;
 	InstanceBatch<BarInstance> batch;
 	Shader::IProgramObject* shader = nullptr;
 	int capacity = 0;

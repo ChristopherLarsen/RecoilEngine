@@ -50,14 +50,16 @@ public:
 	void Upload(const void* data, const std::vector<SlotRange>& ranges);
 	// instances of the first `count` slots of the current region that differ from `data` (a GPU read-back: check mode only)
 	int Differences(const void* data, int count);
-	// one instanced draw from the current region, then on to the next
-	void Draw(int count);
+	// Draw a range in the current region, then Finish once after its last range.
+	void DrawRange(int first, int count);
+	void Finish();
 
 private:
 	std::unique_ptr<IStreamBuffer<uint8_t>> stream;
 	std::unique_ptr<VBO> corners;
 	std::vector<std::unique_ptr<VAO>> vaos;    // one per region: the attribute offsets are set once
 	std::vector<uint8_t> readBack;
+	std::vector<InstanceAttrib> instanceAttribs;
 	size_t stride = 0;
 	int capacity = 0;
 	int regions = 1;
@@ -96,17 +98,29 @@ public:
 
 	// the caller has bound its shader and set the GL state; `check`: also read the region back and count differences
 	void Draw(bool check = false) {
+		DrawInterleaved([this](auto drawRange) { drawRange(0, store.Size()); }, check);
+	}
+
+	// Keep one upload and fence for the ranges, allowing the caller to draw other primitives between them.
+	template<typename DrawPlan>
+	void DrawInterleaved(DrawPlan plan, bool check = false) {
 		stats.instances = store.Size();
 		stats.uploaded = 0;
 		stats.ranges = 0;
-		if (!buffer.Valid() || store.Size() == 0) return;
-		store.TakeStale(buffer.Region(), config.mergeGap, ranges);
-		for (const SlotRange& r : ranges) stats.uploaded += r.count;
-		stats.ranges = static_cast<int>(ranges.size());
-		buffer.Upload(store.Data(), ranges);
-		if (check) stats.differences += buffer.Differences(store.Data(), store.Size());
-		buffer.Draw(store.Size());
-		stats.draws++;
+		const bool ready = buffer.Valid() && store.Size() != 0;
+		if (ready) {
+			store.TakeStale(buffer.Region(), config.mergeGap, ranges);
+			for (const SlotRange& r : ranges) stats.uploaded += r.count;
+			stats.ranges = static_cast<int>(ranges.size());
+			buffer.Upload(store.Data(), ranges);
+			if (check) stats.differences += buffer.Differences(store.Data(), store.Size());
+		}
+		plan([this, ready](int first, int count) {
+			if (!ready || count == 0) return;
+			buffer.DrawRange(first, count);
+			stats.draws++;
+		});
+		if (ready) buffer.Finish();
 	}
 
 private:
