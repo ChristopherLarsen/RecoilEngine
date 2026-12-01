@@ -11,6 +11,9 @@
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -81,6 +84,15 @@ const std::vector<int>& DrawView::UnitIds() const {
 }
 
 int DrawView::Step() const { return gs->frameNum; }
+
+// Keep the list gate independent of who fired the shot. Spring.GetVisibleProjectiles uses the
+// object's LOS rule (including air LOS and alwaysVisible), followed by its draw-radius frustum.
+bool DrawView::VisibleWeaponProjectile(int id) const {
+	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(id);
+	return p != nullptr && p->weapon && !p->piece
+		&& (gu->spectatingFullView || losHandler->InLos(p, gu->myAllyTeam))
+		&& camera->InView(p->pos, p->GetDrawRadius());
+}
 
 RayHit DrawView::Trace(int x, int y) const {
 	RayHit hit;

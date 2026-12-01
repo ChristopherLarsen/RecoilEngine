@@ -56,11 +56,6 @@ constexpr float FULL_TURN = 6.283f;       // DESIGN (gfx_shots.lua Stain)
 // DESIGN (gfx_shots.lua Stain): the selected craters.
 constexpr std::string_view STAIN_TEXTURES[] = {"mainscar_1", "mainscar_2", "mainscar_3", "mainscar_4"};
 
-bool InView(const CMatrix44f& viewProj, const Vec3& p) {
-	const float4 c = viewProj * float4(p.x, p.y, p.z, 1.0f);
-	return c.w > 0.0f && std::fabs(c.x) <= c.w && std::fabs(c.y) <= c.w;
-}
-
 // a mod option's number; false: unset or not a number
 bool ModNumber(const char* key, float& value) {
 	const auto& options = CGameSetup::GetModOptions();
@@ -328,11 +323,10 @@ void System::Gather(const DrawContext& ctx) {
 	shots.clear();
 	const auto* samples = ctx.view.Snapshots<Core::Fx::ShotSample>();
 	if (samples == nullptr) return;
-	const CMatrix44f& viewProj = ctx.facts.Camera().viewProj;
 	for (const int id : samples->Ids()) {
 		if (shots.size() >= static_cast<size_t>(std::max(config.track.scan_max, 0))) break;
 		const Core::Fx::ShotSample* s = samples->Current(id);
-		if (s != nullptr && s->piece == 0 && InView(viewProj, s->pos)) shots.push_back({id, s});
+		if (s != nullptr && s->piece == 0 && ctx.view.VisibleWeaponProjectile(id)) shots.push_back({id, s});
 	}
 }
 
