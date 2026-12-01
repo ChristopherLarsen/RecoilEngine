@@ -13,7 +13,7 @@ public:
 	CCregLoadSaveHandler();
 	~CCregLoadSaveHandler();
 
-	bool LoadGameStartInfo(const std::string& path) override;
+	bool LoadGameStartInfo(const std::string& path, const CGameSetup* demoSetup) override;
 	void LoadGame() override;
 	void LoadAIData() override;
 	void SaveGame(const std::string& path) override;

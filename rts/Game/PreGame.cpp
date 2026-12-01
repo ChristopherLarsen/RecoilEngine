@@ -615,7 +615,7 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 		if (!save.empty()) {
 			saveFileHandler = ILoadSaveHandler::CreateHandler(save);
 
-			if (!saveFileHandler->LoadGameStartInfo(save))
+			if (!saveFileHandler->LoadGameStartInfo(save, gameSetup))
 				throw content_error("[PreGame] demo of a saved game: save \"" + save + "\" is missing or from another engine version");
 
 			LOG("[PreGame::%s] the demo starts from save \"%s\"", __func__, save.c_str());

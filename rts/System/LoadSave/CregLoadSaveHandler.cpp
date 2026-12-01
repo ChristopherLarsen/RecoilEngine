@@ -413,7 +413,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 }
 
 /// loads the data (map&mod-name,setup-script) needed by PreGame
-bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path)
+bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGameSetup* demoSetup)
 {
 	CGZFileHandler saveFile(dataDirsAccess.LocateFile(FindSaveFile(path)), SPRING_VFS_RAW_FIRST);
 
@@ -436,12 +436,17 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path)
 	TdfParser script(scriptText.c_str(), scriptText.size());
 	// Use the same archive aliases as a normal game start.
 	const std::string savedGame = CGameSetup::ResolveModName(script.SGetValueDef("", "GAME\\GameType"));
+	const std::string savedMap = script.SGetValueDef("", "GAME\\MapName");
+	if (demoSetup != nullptr && (savedGame.empty() || savedMap.empty() || savedGame != demoSetup->modName
+			|| archiveScanner->MapHumanNameFromArchive(savedMap) != archiveScanner->MapHumanNameFromArchive(demoSetup->mapName))) {
+		throw content_error("[LSH] Resumed demo game or map does not match its save.");
+	}
 	const char* seal = KT1::Core::Registry::RequiredPackageSaveSeal(savedGame);
 	const bool hasSeal = KT1::Core::Registry::HasRequiredPackageSaveSeal(saveVersion);
 	if (seal != nullptr || hasSeal) {
 		// A bad identity must never reach CREG, even if LoadBadSaves is enabled.
 		if (seal == nullptr || !hasSeal || saveVersion != RequiredPackageSaveVersion(
-				syncVersion, seal, savedGame, script.SGetValueDef("", "GAME\\MapName"))) {
+				syncVersion, seal, savedGame, savedMap)) {
 			if (KT1::Core::Registry::RequiresUnitCap(savedGame))
 				throw content_error("[LSH] Required-UnitCap save engine, game or map identity does not match.");
 			throw content_error("[LSH] Required-MatchOptions save engine, game or map identity does not match.");
