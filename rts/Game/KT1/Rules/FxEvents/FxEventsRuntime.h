@@ -50,6 +50,8 @@ public:
 	void Start();                                          // game setup: defs, state, names, the event client
 	Core::Fx::FxEnv Env();                                 // at the current step
 	void Deliver(const SimContext& c);                     // carries `out` out and clears it
+	static bool FeatureHiddenAtSave(int32_t feature);
+	void RestoreHiddenFeatures();                         // H06: CREG restores motion, but not the draw flag
 	void Flush();                                          // Deliver, for a call outside a phase
 
 	// a call into the Core from outside a phase (an event, the API, the bridge)

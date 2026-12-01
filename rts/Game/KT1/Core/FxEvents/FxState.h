@@ -102,7 +102,11 @@ struct FxDefs {
 
 struct PendingSet { int32_t at = 0; int32_t set = -1; int32_t unit = -1, defId = -1; Vec3 pos; };
 struct HideWait { float x = 0.0f, z = 0.0f, reach = 0.0f; int32_t show = 0, ends = 0; };
-struct HiddenFeature { int32_t feature = -1, show = 0; };
+struct HiddenFeature {
+	int32_t feature = -1, show = 0;
+	uint8_t live = 0;     // the hidden feature still occupies this id
+	uint8_t noDraw = 0;   // its actual visual flag at the save boundary (CREG omits this field)
+};
 struct KeyStep { int64_t key = 0; int32_t step = 0; };     // a rate limit's last step, sorted by key
 
 struct FxState {

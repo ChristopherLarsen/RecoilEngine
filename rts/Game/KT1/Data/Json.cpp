@@ -3,6 +3,8 @@
 // KT1 Data: walking a file with simdjson's on-demand reader (Json.h). It checks only what is asked of it, so every value
 // is asked for. Numbers are taken as raw text; simdjson never converts one.
 
+#include <algorithm>
+
 #include "Json.h"
 
 #include "Number.h"
@@ -26,23 +28,36 @@ static bool Fail(std::string& error, const char* what) {
 }
 static bool Fail(std::string& error, simdjson::error_code code) { return Fail(error, simdjson::error_message(code)); }
 
-static bool ReadValue(od::value value, Node& out, int depth, std::string& error);
+static bool ReadValue(od::value value, Node& out, int depth, std::string& error, bool luaCatalog);
 
-static bool ReadMembers(od::object object, Node& out, int depth, std::string& error) {
+static bool ReadMembers(od::object object, Node& out, int depth, std::string& error, bool luaCatalog) {
 	out.kind = Node::Kind::Object;
 	for (auto entry : object) {
 		od::field field;
 		if (const auto err = std::move(entry).get(field)) return Fail(error, err);
 		std::string_view key;
 		if (const auto err = field.unescaped_key().get(key)) return Fail(error, err);
+		if (luaCatalog && std::find(out.keys.begin(), out.keys.end(), key) != out.keys.end())
+			return Fail(error, "key given twice");
 		out.keys.emplace_back(key);
 		out.items.emplace_back();
-		if (!ReadValue(field.value(), out.items.back(), depth + 1, error)) return false;
+		if (!ReadValue(field.value(), out.items.back(), depth + 1, error, luaCatalog)) return false;
 	}
 	return true;
 }
 
-static bool ReadValue(od::value value, Node& out, int depth, std::string& error) {
+static bool ReadElements(od::array array, Node& out, int depth, std::string& error, bool luaCatalog) {
+	out.kind = Node::Kind::List;
+	for (auto entry : array) {
+		od::value item;
+		if (const auto err = std::move(entry).get(item)) return Fail(error, err);
+		out.items.emplace_back();
+		if (!ReadValue(item, out.items.back(), depth + 1, error, luaCatalog)) return false;
+	}
+	return true;
+}
+
+static bool ReadValue(od::value value, Node& out, int depth, std::string& error, bool luaCatalog) {
 	if (depth > MAX_DEPTH) return Fail(error, "nested too deeply");
 	od::json_type type;
 	if (const auto err = value.type().get(type)) return Fail(error, err);
@@ -50,19 +65,12 @@ static bool ReadValue(od::value value, Node& out, int depth, std::string& error)
 		case od::json_type::object: {
 			od::object object;
 			if (const auto err = value.get_object().get(object)) return Fail(error, err);
-			return ReadMembers(object, out, depth, error);
+			return ReadMembers(object, out, depth, error, luaCatalog);
 		}
 		case od::json_type::array: {
-			out.kind = Node::Kind::List;
 			od::array array;
 			if (const auto err = value.get_array().get(array)) return Fail(error, err);
-			for (auto entry : array) {
-				od::value item;
-				if (const auto err = std::move(entry).get(item)) return Fail(error, err);
-				out.items.emplace_back();
-				if (!ReadValue(item, out.items.back(), depth + 1, error)) return false;
-			}
-			return true;
+			return ReadElements(array, out, depth, error, luaCatalog);
 		}
 		case od::json_type::string: {
 			out.kind = Node::Kind::String;
@@ -86,7 +94,12 @@ static bool ReadValue(od::value value, Node& out, int depth, std::string& error)
 			std::string_view token = value.raw_json_token();   // runs up to the next mark, spaces included
 			token = token.substr(0, token.find_last_not_of(" \t\r\n") + 1);
 			double checked{};
-			if (ReadNumber(token, checked) == NumberError::Syntax) return Fail(error, "a badly written number");
+			const NumberError parsed = ReadNumber(token, checked);
+			if (parsed == NumberError::Syntax) return Fail(error, "a badly written number");
+			if (luaCatalog) {
+				float luaNumber{};
+				if (ReadNumber(token, luaNumber) == NumberError::TooLarge) return Fail(error, "a number too large for Lua");
+			}
 			out.text.assign(token);
 			return true;
 		}
@@ -109,8 +122,20 @@ bool ReadObject(std::string_view text, Node& root, std::string& error) {
 	od::object object;
 	if (const auto err = doc.get_object().get(object)) return Fail(error, err);
 	root = Node{};
-	if (!ReadMembers(object, root, 0, error)) return false;
+	if (!ReadMembers(object, root, 0, error, false)) return false;
 	return doc.at_end() || Fail(error, "text after the object");
+}
+
+bool ReadList(std::string_view text, Node& root, std::string& error) {
+	od::parser parser;
+	const simdjson::padded_string padded(text.data(), text.size());
+	od::document doc;
+	if (const auto err = parser.iterate(padded).get(doc)) return Fail(error, err);
+	od::array array;
+	if (const auto err = doc.get_array().get(array)) return Fail(error, err);
+	root = Node{};
+	if (!ReadElements(array, root, 0, error, true)) return false;
+	return doc.at_end() || Fail(error, "text after the array");
 }
 
 } // namespace KT1::Data

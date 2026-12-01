@@ -25,6 +25,8 @@ struct Node {
 // Reads `text`, which must be exactly one object. The whole text is checked: false, with `error` set, on anything that
 // is not valid JSON.
 bool ReadObject(std::string_view text, Node& root, std::string& error);
+// Reads one top-level array using the map catalogue's Lua duplicate-key and numeric checks.
+bool ReadList(std::string_view text, Node& root, std::string& error);
 
 } // namespace KT1::Data
 

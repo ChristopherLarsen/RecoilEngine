@@ -25,6 +25,7 @@
 #include "Host/HostReset.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
+#include "Core/Registry/GroundShadeDefaults.h"
 #include "Core/UnitCap/UnitCapSwitch.h"
 #include "System/Exceptions.h"
 
@@ -137,14 +138,23 @@ void Registry::EnsureInit() {
 		const auto it = opts.find(option);
 		return it == opts.end() ? std::string() : std::string(it->second.c_str());
 	};
+	namespace Archive = Core::Registry;
 	std::vector<Core::Registry::SystemSwitch> switches;
+	auto* vfs = CVFSHandler::GetGlobalInstance();
+	const auto inPrimary = [vfs](const char* marker) {
+		return marker != nullptr && vfs != nullptr &&
+			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod);
+	};
+	const bool shadePreview = Archive::GroundShadeDefaultPreview(gameSetup->modName);
+	if (shadePreview && (!inPrimary(Archive::GROUND_SHADE_DEFAULT_ARCHIVE) || !inPrimary(Archive::FX_EVENTS_DEFAULT_ARCHIVE)
+			|| Find("GroundShade") == nullptr || Find("FxEvents") == nullptr)) {
+		throw content_error("[KT1] The GroundShade default preview needs both owner markers in its own primary archive and both native rules.");
+	}
 	for (const auto& r : rules) {
-		// Older games lack the UnitCap hook package. Resolve the archive default before the usual
-		// option precedence, including before H06 validates which native chunks the match requires.
+		// Archive defaults precede the explicit mode switches and H06's native owner validation.
 		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
-		auto* vfs = CVFSHandler::GetGlobalInstance();
-		const bool defaultOn = r->info.defaultOn || (marker != nullptr && vfs != nullptr &&
-			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod));
+		const bool defaultOn = r->info.defaultOn || inPrimary(marker) ||
+			(shadePreview && Archive::PreviewEffectsDefault(r->Key()));
 		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
 	}
 	for (const auto& s : switches) {
@@ -155,12 +165,30 @@ void Registry::EnsureInit() {
 			std::abort();
 		}
 	}
+	const auto resolve = [&switches, &value](size_t i, const Rule& r) {
+		const std::string familyValue = r.family.empty() ? std::string() : value(Core::Registry::FamilyOption(r.family));
+		return Core::Registry::Resolve(switches[i], value(r.option), familyValue);
+	};
+	Rule::Mode previewEvents = Rule::Mode::Off;
+	if (shadePreview) {
+		for (size_t i = 0; i < rules.size(); ++i) {
+			if (rules[i]->Key() == "fxevents") {
+				previewEvents = resolve(i, *rules[i]).mode;
+				break;
+			}
+		}
+	}
 	Data::ConfigCheck check;
 	for (size_t i = 0; i < rules.size(); ++i) {
 		auto& r = rules[i];
 		const std::string familyValue = r->family.empty() ? std::string() : value(Core::Registry::FamilyOption(r->family));
-		const Core::Registry::Resolved resolved = Core::Registry::Resolve(switches[i], value(r->option), familyValue);
-		const Rule::Mode mode = resolved.mode;
+		const Core::Registry::Resolved resolved = resolve(i, *r);
+		Rule::Mode mode = resolved.mode;
+		if (shadePreview && r->Key() == "groundshade") {
+			mode = Archive::GroundShadePreviewMode(mode, previewEvents);
+			if (mode != resolved.mode)
+				LOG("[KT1] GroundShade preview uses the Lua owner because FxEvents is %s", Rule::ModeName(previewEvents));
+		}
 		if (resolved.fromFamily && !r->info.synced && Core::Registry::ParseSwitch(familyValue) == Rule::Mode::Check)
 			LOG("[KT1] %s: %s=check runs this unsynced rule off (no check: the draw proof is the capture A/B)", r->info.name, Core::Registry::FamilyOption(r->family).c_str());
 		if (mode == Rule::Mode::Check && !r->info.checkSafe) {

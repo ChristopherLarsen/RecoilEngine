@@ -178,7 +178,7 @@ void CLuaLoadSaveHandler::SaveEntireFile(const char* file, const char* what, con
 }
 
 
-bool CLuaLoadSaveHandler::LoadGameStartInfo(const std::string& file)
+bool CLuaLoadSaveHandler::LoadGameStartInfo(const std::string& file, const CGameSetup*)
 {
 	const std::string saveFileName = FindSaveFile(filename = file);
 	const std::string realFileName = dataDirsAccess.LocateFile(saveFileName);

@@ -670,13 +670,17 @@ bool CGameSetup::Init(const std::string& buf)
 	LoadUnitRestrictions(file);
 
 	// Postprocessing
-	modName = GetRapidPackageFromTag(modName);
-	modName = archiveScanner->GameHumanNameFromArchive(modName);
+	modName = ResolveModName(modName);
 
 	file.GetDef(onlyLocal, (archiveScanner->GetArchiveData(modName).GetOnlyLocal() ? "1" : "0"), "GAME\\OnlyLocal");
 	onlyLocal |= forceOnlyLocal;
 
 	return true;
+}
+
+std::string CGameSetup::ResolveModName(const std::string& name)
+{
+	return archiveScanner->GameHumanNameFromArchive(GetRapidPackageFromTag(name));
 }
 
 std::string CGameSetup::MapFileName() const

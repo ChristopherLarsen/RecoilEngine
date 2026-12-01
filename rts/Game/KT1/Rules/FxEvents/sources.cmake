@@ -25,5 +25,6 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/FxEventsSilo.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/FxEventsWorld.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxRuleAdapter.cpp"
-	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxRuleCheck.cpp")
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxRuleCheck.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/FxEvents/FxSave.cpp")
 kt1_system(NAMES FxEvents FAMILY effects SOURCES FxEventsRule.cpp)

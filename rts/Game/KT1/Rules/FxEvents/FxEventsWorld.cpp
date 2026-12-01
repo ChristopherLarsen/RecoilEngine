@@ -293,6 +293,18 @@ void System::Deliver(const SimContext& c) {
 	Core::Fx::DeliverFx(out, Sink{c});
 }
 
+bool System::FeatureHiddenAtSave(int32_t feature) {
+	const CFeature* wreck = featureHandler.GetFeature(feature);
+	return wreck != nullptr && wreck->noDraw;
+}
+
+void System::RestoreHiddenFeatures() {
+	if (checking) return;
+	for (const Core::Fx::HiddenFeature& h : state.hidden)
+		if (h.noDraw) out.hideFeatures.push_back(h.feature);
+	Flush();
+}
+
 void System::Flush() {
 	static const Core::SimHost::EventBatch noEvents;
 	const SimContext c = {gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), noEvents, checking};

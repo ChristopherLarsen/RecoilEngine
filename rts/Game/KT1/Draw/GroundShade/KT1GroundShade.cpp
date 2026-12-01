@@ -32,6 +32,7 @@
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
@@ -52,16 +53,26 @@ std::string ModOption(const std::string& key) {
 	return (it != options.end()) ? it->second : std::string();
 }
 
-// gamedata/map_list.lua's rows, as far as the biome needs them
 std::vector<MapRow> ReadMapRows() {
+	CFileHandler catalog("data/map_list.json", SPRING_VFS_ZIP);
+	std::string text;
+	if (catalog.FileExists()) {
+		return catalog.LoadStringData(text) ? ParseMapCatalog(text) : std::vector<MapRow>{};
+	}
+
+	// Earlier game archives publish the same rows as Lua. Prefer JSON whenever it exists.
 	std::vector<MapRow> rows;
 	LuaParser parser("gamedata/map_list.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
 	if (!parser.Execute()) return rows;
 	const LuaTable root = parser.GetRoot();
-	const int count = root.GetLength();
-	for (int i = 1; i <= count; ++i) {
+	// The historical Lua widget used ipairs and stopped at the first hole.
+	for (int i = 1; root.KeyExists(i); ++i) {
 		const LuaTable m = root.SubTable(i);
-		rows.push_back({m.GetString("name", ""), m.GetString("title", ""), m.GetString("biome", "")});
+		const auto field = [&m](const char* key) -> std::optional<std::string> {
+			if (!m.KeyExists(key)) return std::nullopt;
+			return m.GetString(key, "");
+		};
+		rows.push_back({field("name"), field("title"), m.GetString("biome", "")});
 	}
 	return rows;
 }

@@ -7,8 +7,12 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "Game/KT1/Data/Json.h"
 
 namespace KT1::GroundShade {
 
@@ -50,11 +54,34 @@ inline DebugMode DebugOf(const std::string& modOption) {
 	return {value > 0.0f, value == 1.0f};
 }
 
-struct MapRow { std::string name, title, biome; };   // gamedata/map_list.lua
+struct MapRow {
+	std::optional<std::string> name, title;
+	std::string biome;
+};
 
-// the first row whose name is the map's, or whose name or title is part of it; "default" without one or without a biome
+// The authored catalogue is ordered. A null entry ends the original Lua ipairs walk.
+inline std::vector<MapRow> ParseMapCatalog(std::string_view text) {
+	Data::Node catalog;
+	std::string error;
+	if (!Data::ReadList(text, catalog, error)) return {};
+	std::vector<MapRow> rows;
+	for (const Data::Node& row : catalog.items) {
+		if (row.kind == Data::Node::Kind::Null) break;
+		if (row.kind != Data::Node::Kind::Object) return {};
+		const auto field = [&row](const char* key) -> std::optional<std::string> {
+			const Data::Node* value = row.Find(key);
+			return value != nullptr && value->kind == Data::Node::Kind::String ? std::make_optional(value->text) : std::nullopt;
+		};
+		rows.push_back({field("name"), field("title"), field("biome").value_or("")});
+	}
+	return rows;
+}
+
+// The first literal, case-sensitive name or title match wins, even when its biome is absent.
 inline std::string BiomeOfMap(const std::vector<MapRow>& rows, const std::string& mapName) {
-	const auto part = [&mapName](const std::string& text) { return !text.empty() && mapName.find(text) != std::string::npos; };
+	const auto part = [&mapName](const std::optional<std::string>& text) {
+		return text && mapName.find(*text) != std::string::npos;
+	};
 	for (const MapRow& row : rows) {
 		if (part(row.name) || part(row.title)) return row.biome.empty() ? std::string("default") : row.biome;
 	}
