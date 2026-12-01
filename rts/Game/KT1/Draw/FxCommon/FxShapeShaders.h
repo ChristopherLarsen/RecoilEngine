@@ -13,6 +13,7 @@ layout (location = 1) in vec4 p0t;         // p0, its time (s)
 layout (location = 2) in vec4 p1t;         // p1, its time
 layout (location = 3) in vec4 shape;       // width at birth, width at the end of life, life (s), u at p0 (elmos)
 layout (location = 4) in vec4 color;
+layout (location = 5) in float continued;  // a separate head owns the front taper of this history strip
 uniform float simFps;
 uniform mat4 viewProj;
 uniform vec3 camPos;
@@ -56,12 +57,13 @@ void main() {
 	// 0.04 elmo) as a solid line at the middle band (P2 sheet); at the old full share they were 2 % bright, i.e. gone
 	vColor = vec4(color.rgb, color.a * max(0.6, w / max(wDraw, 1e-4)));
 	w = max(wDraw, wOne * minPx);              // a look's minimum on-screen size (VFX pilot 2026-11-25): wider, not fainter
-	// the front stretch: narrow and faint at the shot, full cap x w back. It is the head (last laid point to the shot) or, in the sim frame
-	// a point was laid (the head then has no length), the newest laid segment; never an older one: tapering the segment behind the head
-	// too left a square step where the two met (L11542), tapering the head alone left the newest segment's square front (L11555). The
-	// newest is told by the sim frame, not by now - p1t.w < one sim frame, which right after a sim frame also took the one before (a gap, L11612)
-	if (cap > 0.0 && (head > 0.5 || p1t.w > simT - 0.5 / simFps)) {
-		float k = smoothstep(0.0, cap * w, (1.0 - corner.x) * len);   // (owner 2026-11-26: "the texture appears to be chopped in half")
+	// A nonempty head owns the cap. At zero span the last segment laid this step still tapers at the shot.
+	// Fit a short head's cap within its own length so it joins the history at full width and opacity.
+	bool headCap = head > 0.5 && len0 > 0.001;
+	bool historyCap = head < 0.5 && continued < 0.5 && p1t.w > simT - 0.5 / simFps;
+	if (cap > 0.0 && (headCap || historyCap)) {
+		float extent = headCap ? min(cap * w, len) : cap * w;
+		float k = smoothstep(0.0, extent, (1.0 - corner.x) * len);   // (owner 2026-11-26: "the texture appears to be chopped in half")
 		w *= mix(0.3, 1.0, k);
 		vColor.a *= mix(0.15, 1.0, k);
 	}

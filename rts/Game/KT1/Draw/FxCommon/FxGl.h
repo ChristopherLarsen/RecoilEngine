@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
@@ -28,6 +29,7 @@ struct FxGl {
 	VAO vao;
 	VBO corners{GL_ARRAY_BUFFER, false};
 	VBO instances{GL_ARRAY_BUFFER, false};
+	int32_t vertices = 0;                    // vertices in the shared mesh
 	int32_t capacity = 0;                     // instances the buffer holds
 	size_t stride = 0;                        // bytes of one instance
 	bool additive = false;                    // blend ONE, ONE
@@ -43,11 +45,13 @@ constexpr float FX_STRIP[FX_QUAD_VERTICES * 2] = {0, -1, 1, -1, 1, 1, 0, -1, 1, 
 
 // a renderer's GL objects, made whole or not at all (null: no GL, or the shader failed, which is logged)
 std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char* fragment, int32_t capacity, size_t stride,
-	const float (&corners)[FX_QUAD_VERTICES * 2]);
+	std::span<const float> vertices, int components = 2);
 void KillFxGl(std::unique_ptr<FxGl>& gl);
+// An empty name requests an analytic shader. A named asset needs a loaded 2D texture.
+bool FxTextureReady(const char* pool, const std::string& texture);
 // instances [lo, hi) of `data` into the buffer
 void UploadFx(FxGl& gl, const void* data, int32_t lo, int32_t hi);
-// `count` quads with the bound state and the enabled program, with gl.texture on unit 0 when it has one
+// `count` instances of the bound mesh with the bound state and the enabled program, with gl.texture on unit 0 when it has one
 void DrawFx(FxGl& gl, int32_t count);
 
 } // namespace KT1::FxDraw

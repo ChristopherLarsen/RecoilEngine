@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
 #include "Lua/SupComUnitQuery.h"
 #include "Camera.h"
 #include "CameraHandler.h"
@@ -1831,6 +1832,7 @@ void CGame::SimFrame() {
 			KT1::Registry::GameFrame(gs->frameNum); // KT1 hook: registry (engine rules, before the Lua GameFrame)
 			KT1::Phases::Run(KT1::Core::SimHost::Phase::FrameStart, gs->frameNum); // KT1 hook: SimHost
 			eventHandler.GameFrame(gs->frameNum);
+			KT1::Fx::CaptureShotVelocities(gs->frameNum); // KT1 hook: presentation samples before projectile movement
 		}
 
 		helper->Update();

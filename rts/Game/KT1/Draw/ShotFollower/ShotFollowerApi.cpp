@@ -63,9 +63,11 @@ int LStats(lua_State* L) {
 	const FollowerStats& c = s->State().stats;
 	const struct { const char* name; uint32_t value; } rows[] = {
 		{"shots", c.shots}, {"ribbons", c.ribbons}, {"capped", c.capped}, {"segments", c.segments}, {"puffs", c.puffs},
-		{"bodies", c.bodies}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
+		{"bodies", c.bodies}, {"prims", c.prims}, {"primsDrawn", c.primsDrawn}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
 		{"collapsed", c.collapsed}, {"enemySeen", c.enemySeen}, {"wake", c.wake}, {"arcs", c.arcs}, {"waves", c.waves},
-		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())}};
+		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())},
+		{"pfx", c.pfxMuzzle + c.pfxLand + c.pfxUnit + c.pfxFrag}, {"pfxMuzzle", c.pfxMuzzle}, {"pfxLand", c.pfxLand},
+		{"pfxUnit", c.pfxUnit}, {"pfxFrag", c.pfxFrag}, {"pfxTrail", c.pfxTrail}};
 	lua_newtable(L);
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
 	return 1;
@@ -100,6 +102,69 @@ int LHeavyStats(lua_State* L) {
 	return 1;
 }
 
+int LReady(lua_State* L) {
+	const System* s = System::Running();
+	const bool ready = s != nullptr && s->Ready();
+	lua_pushboolean(L, ready);
+	if (!ready) return 1;
+	lua_pushnumber(L, s->MappingGeneration());
+	return 2;
+}
+
+int LDidDraw(lua_State* L) {
+	lua_pushboolean(L, DidDraw());
+	return 1;
+}
+
+void PushCoverage(lua_State* L, const RecipeCoverage& parts) {
+	lua_newtable(L);
+	Flag(L, "ribbon", parts.ribbon);
+	Flag(L, "dash", parts.dash);
+	Flag(L, "thread", parts.thread);
+	Flag(L, "puffs", parts.puffs);
+	if (parts.extraPuffs != 0) LuaPushNamedNumber(L, "extraPuffs", parts.extraPuffs);
+	if (parts.enterWater != 0) LuaPushNamedNumber(L, "enterWater", parts.enterWater);
+	Flag(L, "body", parts.body);
+	Flag(L, "prim", parts.prim);
+	Flag(L, "wake", parts.wake);
+	Flag(L, "arc", parts.arc);
+	Flag(L, "waves", parts.waves);
+	Flag(L, "implode", parts.implode);
+	Flag(L, "core", parts.core);
+	Flag(L, "glow", parts.glow);
+	if (parts.pfx.Any()) {
+		lua_pushliteral(L, "pfx");
+		lua_newtable(L);
+		if (parts.pfx.muzzle != 0) LuaPushNamedNumber(L, "muzzle", parts.pfx.muzzle);
+		if (parts.pfx.land != 0) LuaPushNamedNumber(L, "land", parts.pfx.land);
+		if (parts.pfx.unit != 0) LuaPushNamedNumber(L, "unit", parts.pfx.unit);
+		if (parts.pfx.frag != 0) LuaPushNamedNumber(L, "frag", parts.pfx.frag);
+		if (parts.pfx.extraPuffs != 0) LuaPushNamedNumber(L, "extraPuffs", parts.pfx.extraPuffs);
+		Flag(L, "trail", parts.pfx.trail);
+		lua_rawset(L, -3);
+	}
+	if (!parts.impact.Any()) return;
+	lua_pushliteral(L, "impact");
+	lua_newtable(L);
+	Flag(L, "implode", parts.impact.implode);
+	Flag(L, "shrink", parts.impact.shrink);
+	Flag(L, "release", parts.impact.release);
+	Flag(L, "waves", parts.impact.waves);
+	Flag(L, "stain", parts.impact.stain);
+	lua_rawset(L, -3);
+}
+
+int LCoversWeapon(lua_State* L) {
+	const int weaponDefId = luaL_checkint(L, 1);
+	const System* s = System::Running();
+	const ShotRecipe* recipe = s != nullptr ? s->RecipeForWeapon(weaponDefId) : nullptr;
+	lua_pushboolean(L, recipe != nullptr);
+	if (recipe == nullptr) return 1;
+	lua_pushlstring(L, recipe->name.data(), recipe->name.size());
+	PushCoverage(L, s->Coverage(*recipe));
+	return 3;
+}
+
 // the gadget draws the world pass itself, by Draw in its DrawWorld; the world phase then draws nothing
 int LSetHosted(lua_State* L) {
 	if (System* s = System::Installed()) s->SetHosted(lua_toboolean(L, 1));
@@ -108,8 +173,8 @@ int LSetHosted(lua_State* L) {
 
 int LDraw(lua_State* L) {
 	bool drawn = false;
-	System* s = System::Running();
-	if (s != nullptr && LuaOpenGL::IsDrawingEnabled(L)) {
+	System* s = System::Installed();
+	if (s != nullptr && LuaOpenGL::IsWorldDrawingEnabled(L)) {
 		SCOPED_TIMER("KT1::ShotFollower");
 		drawn = s->DrawHosted();
 	}
@@ -120,6 +185,17 @@ int LDraw(lua_State* L) {
 } // namespace
 
 bool Active() { return System::Running() != nullptr; }
+
+bool DeferStandaloneRibbons() {
+	const System* s = System::Installed();
+	// Genesis has run: wait for the actual draw, even if a switch now changes during this frame.
+	return s != nullptr && (s->Settled() || s->DidDraw());
+}
+
+bool DidDraw() {
+	const System* s = System::Installed();
+	return s != nullptr && s->DidDraw();
+}
 
 std::span<const Glow> Glows() {
 	const System* s = System::Running();
@@ -133,6 +209,9 @@ bool Reload(const char* why) {
 
 void PushShotFollowerBridge(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;     // draw state: nothing for synced code
+	LuaPushRawNamedCFunc(L, "Ready", LReady);
+	LuaPushRawNamedCFunc(L, "DidDraw", LDidDraw);
+	LuaPushRawNamedCFunc(L, "CoversWeapon", LCoversWeapon);
 	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
 	LuaPushRawNamedCFunc(L, "Draw", LDraw);
 	LuaPushRawNamedCFunc(L, "Glows", LGlows);

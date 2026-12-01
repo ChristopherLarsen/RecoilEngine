@@ -122,6 +122,11 @@ int LTerrainStats(lua_State* L) {
 
 bool Active() { return System::Running() != nullptr; }
 
+bool CanSubmitTextures(std::span<const std::string_view> textures) {
+	const System* s = System::Running();
+	return s != nullptr && s->CanSubmitTextures(textures);
+}
+
 uint32_t Submit(const DecalRequest& request) {
 	System* s = System::Running();
 	return s != nullptr ? s->Submit(request) : 0;

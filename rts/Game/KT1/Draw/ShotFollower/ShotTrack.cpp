@@ -8,17 +8,44 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Data/Config.h"
 
 namespace KT1::ShotFollower {
+
+Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Strictness strictness, FollowerConfig& target) {
+	if (text) return Data::ParseInto(*text, strictness, target);
+	Data::Report report;
+	report.strictness = strictness;
+	report.Error("", "file not found in the game archive");
+	return report;
+}
+
+Core::Fx::RosterKey WeaponRecipeKey(const FxDraw::KeyTable& keys, const Core::Fx::WeaponFx& weapon) {
+	if (weapon.fxClass[0] == 0) return Core::Fx::NO_KEY;
+	constexpr const char* FACTIONS[] = {"hum", "ara", "gry", "had"};  // DESIGN: in the order of Core::Fx::Faction
+	constexpr const char* TIERS[] = {"s", "m", "l", "xl"};            // DESIGN: in the order of Core::Fx::Tier
+	const size_t faction = std::min(static_cast<size_t>(weapon.faction), std::size(FACTIONS) - 1);
+	const size_t tier = std::min(static_cast<size_t>(weapon.tier), std::size(TIERS) - 1);
+	const std::string name = std::string(weapon.fxClass) + "." + FACTIONS[faction] + "." + TIERS[tier];
+	if (weapon.fxVariant[0] != 0) {
+		const Core::Fx::RosterKey variant = FxDraw::KeyOf(keys, name + "." + weapon.fxVariant);
+		if (variant != Core::Fx::NO_KEY) return variant;
+	}
+	return FxDraw::KeyOf(keys, name);
+}
+
 namespace Parts {
 namespace {
 constexpr float WAVER_SECOND_RATE = 2.3f;     // DESIGN (gfx_shots.lua Waver): the flicker's second, unrelated rate
 constexpr float GOLDEN = 0.6180339f;          // DESIGN: spreads the pulse phases of consecutive ids
+constexpr float HEAD_MIN_LENGTH = 0.001f;    // DESIGN: the ribbon shader's minimum span for a front taper
 
 template<class F> void ForEachColumn(ShotTracks& t, F f) {
-	f(t.weaponDef); f(t.owner); f(t.recipe); f(t.flags); f(t.pos); f(t.vel); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
+	f(t.weaponDef); f(t.owner); f(t.recipe); f(t.flags); f(t.pos); f(t.vel);
+	f(t.drawFrom); f(t.drawTo); f(t.prim); f(t.history); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
 	f(t.checkAt); f(t.depth); f(t.d2); f(t.band); f(t.life); f(t.ribbonStep); f(t.path); f(t.wake); f(t.wakeTime); f(t.wakeU);
 }
 
@@ -36,9 +63,7 @@ Core::Fx::RosterKey RecipeKey(const FollowerConfig& config, std::span<const Core
 	return key < config.recipes.size() ? key : Core::Fx::NO_KEY;
 }
 
-// A shot's point at a step: where the engine draws it as the step begins (it draws between the previous place and the
-// sample's, WorldObject::GetDrawPos), which is also what gfx_shots.lua read in GameFrame. Bodies and ribbon heads carry on
-// from it along the velocity.
+// Existing step sample for bodies, puffs, bands and impact extrapolation. Ribbon points use the actual render endpoints.
 Vec3 PointOf(const Core::Fx::ShotSample& m) { return Sub(m.pos, m.vel); }
 
 Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
@@ -54,7 +79,8 @@ Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
 	Set(flags, TrackFlag::Enemy, m.ownerAllyTeam >= 0 && m.ownerAllyTeam != c.in.allyTeam);
 	Set(flags, TrackFlag::New, HasLayers(r));
 	t.flags[slot] = flags;
-	t.pos[slot] = t.prevPos[slot] = PointOf(m);
+	t.pos[slot] = PointOf(m);
+	t.prevPos[slot] = m.preFramePos;
 	t.prevTime[slot] = c.in.simNow;
 	t.ribbonStep[slot] = t.checkAt[slot] = c.in.step;
 	t.phase[slot] = shot.projectile;
@@ -106,6 +132,10 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	Set(flags, CROSSED, t.pos[slot].y > 0.0f && at.y <= 0.0f);
 	t.pos[slot] = at;
 	t.vel[slot] = m.vel;
+	t.drawFrom[slot] = m.preFramePos;
+	t.drawTo[slot] = m.pos;
+	// Lua plans before projectile movement. The display snapshot is published after it.
+	if (r.prim.on) SamplePrim(t.prim[slot], c.in.step, shot.projectile, m.preFramePos, m.preFrameVelocity);
 	const bool collapsed = Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon) && !r.layered);
 	Set(flags, TrackFlag::Collapsed, collapsed);
 	if (collapsed) ++stats.collapsed;
@@ -114,7 +144,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 		Set(flags, TrackFlag::New, false);
 		if (t.owner[slot] >= 0 && world.ownerNear != nullptr
 			&& world.ownerNear(world.ctx, t.owner[slot], at, c.in.config.plan.muzzleNearOwnerElmos))
-			EmitLayers(c, r.muzzle, Sub(at, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE));
+			stats.pfxMuzzle += EmitLayers(c, r.muzzle, Sub(at, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE));
 	}
 	return true;
 }
@@ -131,6 +161,12 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 	const Plan::Band band = Has(t.flags[slot], TrackFlag::Collapsed) ? Plan::BAND_BEYOND
 		: Plan::BandOf(c.in.config.plan, t.d2[slot]);
 	t.band[slot] = static_cast<uint8_t>(band);
+	if (r.prim.on) {
+		PrimSample& sample = t.prim[slot];
+		const Vec3 toCamera = Sub(sample.position, c.in.camera);
+		const float distance = toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z;
+		sample.band = static_cast<uint8_t>(Plan::BandOf(c.in.config.plan, distance));
+	}
 	Plan::PlanShot out;
 	out.id = projectile;
 	out.priority = r.priority;
@@ -156,7 +192,8 @@ float MainLife(Ctx& c, Slot slot, const ShotRecipe& r, float heavyK) {
 void Ribbon(Ctx& c, Slot slot, const ShotRecipe& r, bool draw, const Plan::Heavy& heavy) {
 	ShotTracks& t = c.s.tracks;
 	uint16_t& flags = t.flags[slot];
-	const Vec3 pos = t.pos[slot];
+	t.history[slot] = {};
+	const Vec3& pos = t.drawFrom[slot];
 	const bool coreOut = draw && Plan::CoreOut(r.ribbon.cutoff, r.ribbon.has_cutoff, t.depth[slot]);
 	if (coreOut && !r.layered) draw = false;
 	Set(flags, TrackFlag::Ribbon, draw);
@@ -169,7 +206,7 @@ void Ribbon(Ctx& c, Slot slot, const ShotRecipe& r, bool draw, const Plan::Heavy
 		const NamedRibbons* pool = RibbonsOf(c.s, r.ribbon.look);
 		const float length = Length(Sub(pos, t.prevPos[slot]));
 		if (pool != nullptr && length > c.in.config.plan.minSegmentElmos) {
-			LaySegments(c, slot, r, pos, life, !heavy.noExtras, false);
+			LaySegments(c, slot, r, pos, life, !heavy.noExtras);
 			++c.s.stats.segments;
 			Set(flags, TrackFlag::Started, true);
 		}
@@ -250,18 +287,15 @@ void GlowSource(Ctx& c, Slot slot, const ShotRecipe& r) {
 	c.s.glows.push_back({p.x, p.y, p.z, r.glow_radius, r.glow_amount, colour[0], colour[1], colour[2]});
 }
 
-// the ribbon's last stretch to the shot, its body and its glow
-void Present(Ctx& c, const Plan::Heavy& heavy, bool writeBodies) {
+// the bodies sampled this step and their post-pass glow sources
+void Present(Ctx& c, bool writeBodies) {
 	ShotTracks& t = c.s.tracks;
-	for (NamedRibbons& n : c.s.ribbons) KT1::FxDraw::ClearRibbons(n.head);
 	if (writeBodies)
 		for (auto& list : c.s.bodies) list.items.clear();
 	c.s.glows.clear();
 	for (const Plan::PlanShot& p : c.s.plan) {
 		const Slot slot = t.shots.SlotOf(p.id);
 		const ShotRecipe& r = c.in.config.recipes[t.recipe[slot]];
-		if (Has(t.flags[slot], TrackFlag::Ribbon) && !Has(t.flags[slot], TrackFlag::CoreOut))
-			LaySegments(c, slot, r, t.pos[slot], t.life[slot], !heavy.noExtras, true);
 		if (writeBodies) Body(c, slot, r);
 		GlowSource(c, slot, r);
 	}
@@ -314,26 +348,43 @@ float Waver(const RibbonPart& r, float now) {
 	return 1.0f + r.waver_amp * std::sin(now * r.waver_hz * TAU) * std::sin(now * r.waver_hz * WAVER_SECOND_RATE);
 }
 
-void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras, bool head) {
-	ShotTracks& t = c.s.tracks;
-	const KT1::FxDraw::RibbonPoint from{t.prevPos[slot], t.prevTime[slot]}, end{to, c.in.simNow};
-	const auto lay = [&](const RibbonPart& part, float width0, float width1, float partLife) {
-		NamedRibbons* pool = RibbonsOf(c.s, part.look);
+namespace {
+void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot slot, const ShotRecipe& r,
+	const KT1::FxDraw::RibbonPoint& end, float life, bool extras, bool head) {
+	ShotTracks& t = s.tracks;
+	const KT1::FxDraw::RibbonPoint from{t.prevPos[slot], t.prevTime[slot]};
+	HistoryWrites& history = t.history[slot];
+	const bool continues = head && Length(Sub(end.pos, from.pos)) > HEAD_MIN_LENGTH;
+	const auto lay = [&](size_t layer, const RibbonPart& part, float width0, float width1, float partLife) {
+		NamedRibbons* pool = RibbonsOf(s, part.look);
 		if (pool == nullptr) return;
-		KT1::FxDraw::AddSegment(head ? pool->head : pool->core, from, end, {width0, width1, partLife, ColourOf(part.rgba)},
-			t.u[slot]);
+		const KT1::FxDraw::RibbonStyle style{width0, width1, partLife, ColourOf(part.rgba)};
+		if (head) {
+			const int index = pool->head.next;
+			if (KT1::FxDraw::AddSegment(pool->head, from, end, style, t.u[slot]) != 0)
+				pool->continuations[index] = continues ? history[layer] : 0;
+		} else {
+			history[layer] = KT1::FxDraw::AddSegment(pool->core, from, end, style, t.u[slot]);
+		}
 	};
 	if (!Has(t.flags[slot], TrackFlag::CoreOut)) {
-		const float wave = Waver(r.ribbon, c.in.simNow);
-		lay(r.ribbon, r.ribbon.w0 * wave, r.ribbon.w1 * wave, life);
+		const float wave = Waver(r.ribbon, head && history[0] != 0 ? from.time : end.time);
+		lay(0, r.ribbon, r.ribbon.w0 * wave, r.ribbon.w1 * wave, life);
 	}
 	if (!extras) return;
 	const float speed = Length(t.vel[slot]) * Core::Rate::StepsPerSecond();
 	const Plan::Band band = static_cast<Plan::Band>(t.band[slot]);
-	for (const RibbonPart* part : {&r.dash, &r.thread}) {
-		if (!part->on || !Plan::PartIn(part->cutoff, part->has_cutoff, t.depth[slot], band, r.tiers, r.layered)) continue;
-		lay(*part, part->w0, part->w1, Plan::ExtraLife(c.in.config.plan, part->life, part->flight, part->length, speed));
+	const auto parts = std::array{&r.dash, &r.thread};
+	for (size_t i = 0; i < parts.size(); ++i) {
+		const RibbonPart& part = *parts[i];
+		if (!part.on || !Plan::PartIn(part.cutoff, part.has_cutoff, t.depth[slot], band, r.tiers, r.layered)) continue;
+		lay(i + 1, part, part.w0, part.w1, Plan::ExtraLife(plan, part.life, part.flight, part.length, speed));
 	}
+}
+} // namespace
+
+void LaySegments(Ctx& c, Slot slot, const ShotRecipe& r, const Vec3& to, float life, bool extras) {
+	LayRibbonSpan(c.s, c.in.config.plan, slot, r, {to, c.in.simNow}, life, extras, false);
 }
 
 void RemoveTrack(FollowerState& s, int32_t projectile) {
@@ -346,15 +397,50 @@ void RemoveTrack(FollowerState& s, int32_t projectile) {
 namespace {
 using KT1::FxDraw::ParticlePoolConfig;
 
+const char* LayerLook(const PoolLayer& spec) {
+	return spec.dark != 0.0f ? "smoke" : (spec.stretch ? "spark" : "glow");
+}
+
+bool LayerPremultiplied(const PoolLayer& spec) { return spec.dark == 0.0f && !spec.straight; }
+
+// This checks the configured pool. System::PrepareDraw also requires its texture and shader before Ready.
+bool LayerPoolMatches(const FollowerState& s, const PoolLayer& spec) {
+	if (spec.code.empty() || spec.file.empty() || spec.grid_cols <= 0 || spec.grid_rows <= 0
+		|| spec.ramp.size() != KT1::FxDraw::RAMP_KEYS
+		|| !std::any_of(spec.ramp.begin(), spec.ramp.end(), [](const RampColour& key) { return key.rgba[3] > 0.0f; })
+		|| (spec.dark == 0.0f && spec.gain <= 0.0f))
+		return false;
+	for (const LayerPool& layer : s.layers) {
+		if (layer.code != spec.code) continue;
+		const ParticlePoolConfig& c = layer.pool.config;
+		return !layer.pool.slots.empty() && c.texture == spec.file && c.look == LayerLook(spec)
+			&& c.grid_cols == spec.grid_cols && c.grid_rows == spec.grid_rows
+			&& c.premul == LayerPremultiplied(spec) && c.flat == spec.flat && c.spin == spec.spin && c.elong == spec.elong
+			&& std::equal(spec.ramp.begin(), spec.ramp.end(), c.ramp.begin(), c.ramp.end(),
+				[](const RampColour& key, const KT1::FxDraw::RampKey& bound) {
+					return std::equal(std::begin(key.rgba), std::end(key.rgba), std::begin(bound.rgba));
+				});
+	}
+	return false;
+}
+
+bool LayerBirths(const PoolLayer& spec) {
+	return spec.life[0] > 0.0f && spec.life[1] >= spec.life[0]
+		&& spec.size0[0] >= 0.0f && spec.size0[1] >= spec.size0[0]
+		&& spec.size1[0] >= 0.0f && spec.size1[1] >= spec.size1[0] && (spec.size0[1] > 0.0f || spec.size1[1] > 0.0f)
+		&& !spec.births.empty() && std::all_of(spec.births.begin(), spec.births.end(),
+			[](const Birth& birth) { return birth.at_s >= 0.0f && birth.count > 0; });
+}
+
 void AddLayerPool(FollowerState& s, const FollowerConfig& c, const PoolLayer& spec) {
 	if (Parts::LayerPoolOf(s, spec.code) != nullptr) return;     // layers of one code share a pool
 	ParticlePoolConfig config;
 	config.max = c.track.layer_pool_max;
-	config.look = spec.dark != 0.0f ? "smoke" : (spec.stretch ? "spark" : "glow");
+	config.look = LayerLook(spec);
 	config.texture = spec.file;
 	config.grid_cols = spec.grid_cols;
 	config.grid_rows = spec.grid_rows;
-	config.premul = spec.dark == 0.0f && !spec.straight;
+	config.premul = LayerPremultiplied(spec);
 	for (const RampColour& key : spec.ramp)
 		config.ramp.push_back({{key.rgba[0], key.rgba[1], key.rgba[2], key.rgba[3]}});
 	config.ramp_only = true;
@@ -382,13 +468,19 @@ void InitLayerPools(FollowerState& s, const FollowerConfig& c) {
 	}
 }
 
+bool CanDrawPrim(const PrimPart& prim) {
+	return prim.on && prim.length > 0.0f && prim.radius > 0.0f
+		&& std::isfinite(prim.length) && std::isfinite(prim.radius);
+}
+
 void AddRibbons(FollowerState& s, const FollowerConfig& c, const std::string& name, KT1::FxDraw::RibbonPoolConfig config) {
-	s.ribbons.push_back({name, {}, {}});
+	s.ribbons.push_back({name, {}, {}, {}});
 	NamedRibbons& n = s.ribbons.back();
 	KT1::FxDraw::InitRibbons(n.core, config);
 	config.head = true;
 	config.max = c.track.bodies_max;
 	KT1::FxDraw::InitRibbons(n.head, config);
+	n.continuations.assign(n.head.slots.size(), 0);
 }
 } // namespace
 
@@ -406,6 +498,10 @@ void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjecti
 		AddRibbons(s, c, name, config);
 	}
 	for (auto& list : s.bodies) KT1::FxDraw::InitBodies(list, c.track.bodies_max);
+	const bool hasPrims = std::any_of(c.recipes.begin(), c.recipes.end(), [](const ShotRecipe& recipe) { return CanDrawPrim(recipe.prim); });
+	s.prims.max = hasPrims ? std::max(0, std::min(c.track.scan_max, maxProjectiles)) : 0;
+	s.prims.items.clear();
+	s.prims.items.reserve(static_cast<size_t>(s.prims.max));
 	const struct { const char* look; int32_t max; } puffs[3] = {{"smoke", c.track.smoke_puffs_max},
 		{"glow", c.track.glow_puffs_max}, {"bubble", c.track.bubble_puffs_max}};
 	for (int i = 0; i < 3; ++i) {     // DESIGN: the three puff pools
@@ -424,6 +520,85 @@ void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjecti
 	s.order.assign(static_cast<size_t>(std::max(c.track.scan_max, 0)), 0);
 	s.puffBudget.Init(c.plan, 0);
 	s.stats = {};
+}
+
+RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotRecipe& r, bool stainsReady) {
+	const auto ribbonPool = [&](std::string_view name, bool withHead) {
+		return std::any_of(state.ribbons.begin(), state.ribbons.end(), [&](const NamedRibbons& n) {
+			return n.look == name && !n.core.slots.empty() && (!withHead || !n.head.slots.empty())
+				&& (n.core.config.look == "hot" || n.core.config.look == "smoke");
+		});
+	};
+	const auto puffPool = [&](std::string_view name) {
+		const int index = Parts::PuffIndex(name);
+		return index != Parts::NO_PUFF && !state.puffs[index].slots.empty();
+	};
+	const auto dimensions = [](const auto& p, float start, float end) {
+		return p.life > 0.0f && start >= 0.0f && end >= 0.0f && (start > 0.0f || end > 0.0f);
+	};
+	const auto sized = [&](const auto& p, float start, float end) {
+		return dimensions(p, start, end) && p.rgba[3] > 0.0f;
+	};
+	const auto strip = [&](const RibbonPart& p) {
+		// Transparent source strips still take their slot in the plan and must retain their configured pool.
+		return p.on && dimensions(p, p.w0, p.w1) && p.rgba[3] >= 0.0f && ribbonPool(p.look, true);
+	};
+	const auto stream = [&](const PuffStream& p, bool extra) {
+		const bool hasCadence = p.every_s > 0.0f || (!extra && p.rate > 0.0f);
+		if (!hasCadence || !dimensions(p, p.s0, p.s1)) return false;
+		if (p.pfx.empty()) return p.rgba[3] >= 0.0f && puffPool(p.pool);
+		// Each stream submits to one textured pool, and no colour comes from the analytic puff.
+		return p.pfx.size() == 1 && LayerPoolMatches(state, p.pfx.front());
+	};
+	const auto layers = [&](const std::vector<PoolLayer>& list) {
+		return std::count_if(list.begin(), list.end(), [&](const PoolLayer& spec) {
+			return LayerBirths(spec) && LayerPoolMatches(state, spec);
+		});
+	};
+	const auto burst = [&](const Burst& p) { return sized(p, p.s0, p.s1); };
+
+	RecipeCoverage out;
+	out.ribbon = strip(r.ribbon);
+	out.dash = out.ribbon && strip(r.dash);
+	out.thread = out.ribbon && strip(r.thread);
+	out.wake = r.wake.on && r.wake.max_depth > 0.0f && sized(r.wake, r.wake.w0, r.wake.w1)
+		&& ribbonPool(r.wake.look, false);
+	out.puffs = stream(r.puffs, false);
+	out.pfx.trail = out.puffs && !r.puffs.pfx.empty();
+	for (const PuffStream& p : r.extra_puffs) {
+		if (!stream(p, true)) continue;
+		++out.extraPuffs;
+		if (!p.pfx.empty()) ++out.pfx.extraPuffs;
+	}
+	out.pfx.muzzle = layers(r.muzzle);
+	out.pfx.land = layers(r.land);
+	out.pfx.unit = layers(r.unit_hit);
+	out.pfx.frag = layers(r.fragments);
+	out.enterWater = std::count_if(r.enter_water.begin(), r.enter_water.end(), [&](const Burst& p) {
+		return p.count > 0 && burst(p) && puffPool(p.pool);
+	});
+
+	const BodyPart& body = r.body;
+	const bool bodyLook = body.look == "capsule" || body.look == "glow" || body.look == "bomb";
+	out.body = body.on && bodyLook && body.length > 0.0f && body.width > 0.0f && body.rgba[3] > 0.0f;
+	out.prim = state.prims.max > 0 && CanDrawPrim(r.prim);
+	out.glow = r.glow_radius > 0.0f && r.glow_amount > 0.0f && (out.body || out.ribbon);
+
+	const bool bubble = puffPool("bubble"), glow = puffPool("glow"), smoke = puffPool("smoke");
+	out.arc = r.family && r.arc.on && sized(r.arc, r.arc.w0, r.arc.w1) && r.arc.length > 0.0f
+		&& r.arc.every_s > 0.0f && r.arc.pieces > 0 && r.arc.pieces <= MAX_ARC_PIECES && ribbonPool("hot", false);
+	out.waves = r.family && r.waves.every_s > 0.0f && burst(r.waves) && bubble;
+	out.implode = r.family && r.implode.every_s > 0.0f && r.implode.count > 0 && burst(r.implode) && glow;
+	out.core = r.family && r.core_size > 0.0f && r.core_colour[3] > 0.0f && smoke;
+
+	if (const ImpactPart& hit = r.impact; hit.on) {
+		out.impact.implode = hit.implode && hit.implosion.count > 0 && burst(hit.implosion) && glow;
+		out.impact.shrink = burst(hit.shrink) && bubble;
+		out.impact.release = hit.release.count > 0 && burst(hit.release) && glow && bubble;
+		out.impact.waves = hit.waves.count > 0 && burst(hit.waves) && bubble;
+		out.impact.stain = hit.stain_size > 0.0f && hit.stain_life > 0.0f && stainsReady;
+	}
+	return out;
 }
 
 // KT1 hot
@@ -447,7 +622,7 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 	if (c.caps == nullptr) {     // effects off: nothing new starts; bodies still draw
 		for (const Plan::PlanShot& p : s.plan)
 			Parts::Set(s.tracks.flags[s.tracks.shots.SlotOf(p.id)], TrackFlag::Ribbon, false);
-		Parts::Present(c, {}, writeBodies);
+		Parts::Present(c, writeBodies);
 		return;
 	}
 	const Plan::PlanResult plan = Plan::Plan(s.plan.data(), n, c.caps, s.order.data());
@@ -465,12 +640,61 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 			Parts::FamilyStep(c, slot, r);
 		Parts::PuffStreams(c, slot, r);
 	}
-	Parts::Present(c, heavy, writeBodies);
+	Parts::Present(c, writeBodies);
+}
+
+// Each draw starts the transient head pools again. The last laid point and all emission state stay at the sampled step.
+void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float stepFraction, float now) {
+	for (NamedRibbons& n : s.ribbons) {
+		for (int i = 0; i < n.head.used; ++i) KT1::FxDraw::SetRibbonContinued(n.core, n.continuations[i], false);
+		KT1::FxDraw::ClearRibbons(n.head);
+	}
+	const ShotTracks& t = s.tracks;
+	const bool extras = !Plan::HeavyFor(config.plan, static_cast<int32_t>(s.plan.size())).noExtras;
+	for (const Plan::PlanShot& p : s.plan) {
+		const Parts::Slot slot = t.shots.SlotOf(p.id);
+		if (slot == Core::DenseIndex::NONE || !Parts::Has(t.flags[slot], TrackFlag::Ribbon)
+			|| Parts::Has(t.flags[slot], TrackFlag::CoreOut))
+			continue;
+		const Vec3 from = t.drawFrom[slot];
+		const Vec3 to = Parts::Add(from, Parts::Mul(Parts::Sub(t.drawTo[slot], from), stepFraction));
+		Parts::LayRibbonSpan(s, config.plan, slot, config.recipes[t.recipe[slot]], {to, now}, t.life[slot], extras, true);
+	}
+	// If the head ring wrapped, only the still-drawn heads can take ownership of a history cap.
+	for (NamedRibbons& n : s.ribbons)
+		for (int i = 0; i < n.head.used; ++i) KT1::FxDraw::SetRibbonContinued(n.core, n.continuations[i], true);
+}
+
+void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFraction) {
+	s.prims.items.clear();
+	if (s.prims.max <= 0) return;
+	const ShotTracks& t = s.tracks;
+	constexpr float MOVING = 1e-3f;   // DESIGN (gfx_shots.lua Prims): a still projectile has no direction to draw
+	for (const Plan::PlanShot& shot : s.plan) {
+		const Parts::Slot slot = t.shots.SlotOf(shot.id);
+		if (slot == Core::DenseIndex::NONE || Parts::Has(t.flags[slot], TrackFlag::Collapsed)) continue;
+		const PrimPart& prim = config.recipes[t.recipe[slot]].prim;
+		if (!CanDrawPrim(prim)) continue;
+		const PrimSample& sample = t.prim[slot];
+		if (sample.step < 0 || sample.band > Plan::BAND_FAR) continue;
+		const float speed = Parts::Length(sample.displacement);
+		if (speed <= MOVING) continue;
+		const Vec3 dir = Parts::Mul(sample.displacement, 1.0f / speed);
+		const Vec3 centre = Parts::Add(sample.position, Parts::Mul(sample.displacement, stepFraction));
+		if (static_cast<int32_t>(s.prims.items.size()) >= s.prims.max) break;
+		s.prims.items.push_back({{centre.x, centre.y, centre.z, prim.length}, {dir.x, dir.y, dir.z, prim.radius},
+			{prim.rgba[0], prim.rgba[1], prim.rgba[2], 1.0f}});
+	}
 }
 
 // removes what has run out; the system destroys those stains' ground decals before the call
 void ExpireStains(FollowerState& s, float now) {
 	std::erase_if(s.stains, [now](const Stain& stain) { return stain.until <= now; });
+}
+
+// A frame handed to the Lua follower must not replay its pending marks on a later native draw.
+void DiscardPendingStains(FollowerState& s) {
+	std::erase_if(s.stains, [](const Stain& stain) { return stain.decal == -1; });
 }
 
 } // namespace KT1::ShotFollower
