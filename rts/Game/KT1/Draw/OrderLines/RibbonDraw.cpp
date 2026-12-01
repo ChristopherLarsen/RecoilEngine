@@ -90,7 +90,8 @@ bool ParseLuaNumber(std::string_view s, float& out) {
 // hud_orderribbons' reads through the draw door
 class ViewReader final : public OG::RibbonReader {
 public:
-	ViewReader(const DrawView& v, const FrameFacts& f, int beaconDef) : view(v), facts(f), markerDef(beaconDef) {}
+	ViewReader(const DrawView& v, const FrameFacts& f, int beaconDef, OG::RibbonReplayTrace* trace = nullptr)
+		: view(v), facts(f), markerDef(beaconDef), trace(trace) {}
 	// GetTeamUnitsByDefs(GetMyTeamID(), ord_ferry_marker): the team's beacons in the engine's team list order
 	void FerryMarkers(std::vector<int>& out) const override {
 		out.clear();
@@ -171,9 +172,18 @@ public:
 
 	bool Entry(int unit, int maxCmds, OG::REntry& out) const override {
 		UnitStatus s;
-		if (!view.Status(unit, s)) return false;
-		view.UnitCommands(unit, maxCmds, cmds);
-		if (cmds.empty()) return false;
+		const bool visible = view.Status(unit, s);
+		if (visible) view.UnitCommands(unit, maxCmds, cmds);
+		if (trace != nullptr) {
+			trace->Add("read=" + std::to_string(unit) + "," + std::to_string(maxCmds) + "," + std::to_string(visible));
+			if (visible) for (const CommandView& c : cmds) {
+				std::string command = "cmd=" + std::to_string(c.id) + "," + std::to_string(c.options) + "," + std::to_string(c.nParams);
+				for (int i = 0; i < std::min(c.nParams, CommandView::PARAMS); ++i)
+					command += "," + OG::RibbonReplayTrace::Number(c.params[i]);
+				trace->Add(command);
+			}
+		}
+		if (!visible || cmds.empty()) return false;
 		out = OG::REntry{};
 		for (const CommandView& c : cmds) {
 			OG::Fam fam = (c.options & 8) != 0 ? OG::Fam::None : OG::FamilyOf(c.id);   // DESIGN: CMD.OPT_INTERNAL (8), the queue's own steps
@@ -220,6 +230,7 @@ private:
 	const DrawView& view;
 	const FrameFacts& facts;
 	const int markerDef;   // ord_ferry_marker's def id, 0: none
+	OG::RibbonReplayTrace* const trace;
 	const OG::RibbonLook look;
 	mutable std::vector<CommandView> cmds;
 	mutable std::vector<float3> estimated;
@@ -235,6 +246,14 @@ std::string UnitBlock() {
 	const std::string members = def.substr(open, close - open + 1);
 	if (members.find("drawPos") == std::string::npos) return {};
 	return "struct UnitUniforms " + members + ";\nlayout (std140, binding = 1) readonly buffer UnitUniformsBuffer { UnitUniforms uni[]; };\n";
+}
+
+void LogReplayTrace(const FrameFacts& facts, const OG::RibbonReplayTrace& trace) {
+	constexpr size_t CHUNK = 768; // keep each trace record within the logger's line buffer
+	for (size_t i = 0; i < trace.text.size(); i += CHUNK) {
+		LOG("[D13TRACE] arm=native frame=%d draw=%u part=%zu/%zu data=%s", facts.Step(), facts.Frame(),
+			i / CHUNK + 1, (trace.text.size() + CHUNK - 1) / CHUNK, trace.text.substr(i, CHUNK).c_str());
+	}
 }
 
 void ReplaceFirst(std::string& s, const std::string& mark, const std::string& with) {
@@ -445,7 +464,8 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		if (static_cast<int>(m.units.size()) > MAX_UNITS) m.units.resize(MAX_UNITS);
 	}
 	book.rallyMarkers = in.rallyMarkers;
-	const ViewReader reader(view, facts, m.BeaconDef(view));
+	OG::RibbonReplayTrace trace;
+	const ViewReader reader(view, facts, m.BeaconDef(view), in.replay.active && !in.replay.frozen ? &trace : nullptr);
 	const auto upload = [&] { m.Upload(view); };
 	bool any = book.slots.high > 0;
 	if (!in.replay.active) {
@@ -470,7 +490,8 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 					matched = false;
 				}
 				return std::chrono::round<Clock::duration>(std::chrono::duration<double, std::milli>(item.milliseconds));
-			}, upload);
+			}, upload, &trace);
+		LogReplayTrace(facts, trace);
 		LOG("[D13WORK] arm=native frame=%d draw=%u units=%zu consumed=%zu provided=%zu match=%d pending=%zu dirty=%zu",
 			facts.Step(), facts.Frame(), m.units.size(), cursor, in.replay.debits.size(),
 			matched && cursor == in.replay.debits.size(), book.PendingSlots(), book.DirtyReads());
@@ -480,6 +501,9 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.epp);
 	};
 	if (any && in.replay.active && !in.replay.submit && !in.replay.frozen) hover();
+	if (in.replay.active && !in.replay.submit && Capture::DueDraw() == facts.Frame()) {
+		LOG("[D13SUPPRESS] arm=native frame=%d draw=%u slots=%d", facts.Step(), facts.Frame(), book.slots.high);
+	}
 	if (any && (!in.replay.active || in.replay.submit)) {
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);

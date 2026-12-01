@@ -14,9 +14,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <optional>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -64,6 +66,25 @@ struct RFerry {
 	LuaNumber sx = 0, sz = 0, ex = 0, ez = 0;
 	int first = -1, cap = 0, nInst = 0;
 	bool keySel = false;
+};
+
+// A capture-only transcript of the actual work. Token boundaries are stable across the Lua and native books.
+struct RibbonReplayTrace {
+	std::string text;
+	bool polling = false;
+
+	void Add(const std::string& item) { text += item + "|"; }
+	static std::string Number(double value) {
+		char word[40];
+		std::snprintf(word, sizeof(word), "%.9g", value == 0 ? 0.0 : value); // round-trip precision of the engine's floats
+		return word;
+	}
+	template <typename U>
+	static std::string IDs(const U& units) {
+		std::string text;
+		for (const int unit : units) text += std::to_string(unit) + ",";
+		return text;
+	}
 };
 
 class RibbonBook {
@@ -140,7 +161,9 @@ public:
 	// Capture diagnostics feed the same per-operation costs to both original work loops.
 	template <typename Measure, typename Flush>
 	bool FrameMeasured(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle,
-			const Measure& measure, const Flush& flush) {
+			const Measure& measure, const Flush& flush, RibbonReplayTrace* trace = nullptr) {
+		replayTrace = trace;
+		if (trace != nullptr) trace->Add("units=" + RibbonReplayTrace::IDs(units));
 		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
 		const Key key{static_cast<int>(units.size()), units.empty() ? -1 : units.front(), units.empty() ? -1 : units.back()};
@@ -157,9 +180,11 @@ public:
 		if (ferryScan) ScanFerries(rd);
 		flush();  // Regroup and ferry scan sit outside the work budget in hud_orderribbons.lua.
 
+		if (trace != nullptr) TraceQueues(*trace, "before");
 		const auto limit = workPerFrame * 2;  // PLACEHOLDER (WORK_MS): carry at most two draws of credit or debt
 		credit = std::min(credit + workPerFrame, limit);
 		for (int m = 0; m < emitPerFrame && credit > WorkClock::duration::zero() && !pending.empty(); ++m) {
+			if (trace != nullptr) TraceSlot(*trace, pending.front());
 			credit -= measure(Work::Slot, [&] {
 				const int h = pending.front();
 				// A ferry has a negative work identity. A normal slot uses the live group leader.
@@ -184,9 +209,13 @@ public:
 		RefreshPathLeaders();
 		credit = std::max(credit - measure(Work::Paths, [&] {
 			const bool poll = credit > WorkClock::duration::zero();
+			if (trace != nullptr) trace->polling = true;
 			if (poll) PollPaths(rd);
+			if (trace != nullptr) trace->polling = false;
 			return static_cast<int>(poll);
 		}), -limit);
+		if (trace != nullptr) TraceQueues(*trace, "after");
+		replayTrace = nullptr;
 		Totals();
 		high = std::max(high, slots.high);
 		return slots.high > 0;
@@ -277,9 +306,43 @@ private:
 		for (const int u : grouper.pool[h].members) if (grouper.entries.at(u).sel) return true;
 		return false;
 	}
-	void Queue(int h) {
-		if (h < 0 || !pendingSet.insert(h).second) return;
+	RibbonReplayTrace* replayTrace = nullptr; // only set during a measured capture draw
+
+	std::string TraceGroup(int h) const {
+		if (h < 0) return "f" + std::to_string(-2 - h);
+		const RGroup& g = grouper.pool[h];
+		return "g" + std::to_string(g.n > 0 ? g.leader : -1) + ":" + RibbonReplayTrace::IDs(g.members);
+	}
+
+	void TraceQueues(RibbonReplayTrace& trace, const char* phase) const {
+		trace.Add(phase);
+		for (const int group : pending) trace.Add("q=" + TraceGroup(group));
+		trace.Add("dirty=" + RibbonReplayTrace::IDs(dirtyList));
+	}
+
+	void TraceSlot(RibbonReplayTrace& trace, int handle) const {
+		trace.Add("slot=" + TraceGroup(handle));
+		if (handle < 0) {
+			const auto found = ferries.find(-2 - handle);
+			if (found == ferries.end()) return;
+			const RFerry& f = found->second;
+			trace.Add("route=" + RibbonReplayTrace::Number(f.sx) + "," + RibbonReplayTrace::Number(f.sz)
+				+ "," + RibbonReplayTrace::Number(f.ex) + "," + RibbonReplayTrace::Number(f.ez));
+			return;
+		}
+		const RGroup& g = grouper.pool[handle];
+		if (g.n == 0) return;
+		for (const RLeg& leg : g.legs) {
+			trace.Add("leg=" + std::to_string(leg.id) + "," + RibbonReplayTrace::Number(leg.x)
+				+ "," + RibbonReplayTrace::Number(leg.y) + "," + RibbonReplayTrace::Number(leg.z)
+				+ "," + (leg.hasTarget ? RibbonReplayTrace::Number(leg.target) : "-") + "," + std::to_string(leg.closing));
+		}
+	}
+
+	bool Queue(int h) {
+		if (h < 0 || !pendingSet.insert(h).second) return false;
 		pending.push_back(h);
+		return true;
 	}
 	// a ferry route in the same queue as the groups (as the Lua's Queue(fr)): beacon m as -2 - m
 	void QueueFerry(int m) {
@@ -487,6 +550,7 @@ private:
 	}
 
 	size_t ReadPath(int unit, RibbonPath& path, const RibbonReader& rd) const {
+		if (replayTrace != nullptr) replayTrace->Add(std::string(replayTrace->polling ? "poll=" : "lazy=") + std::to_string(unit));
 		rd.EstimatedPath(unit, path);
 		if (unit == watchedUnit) {
 			path.sampleDraw = watchDraw;
@@ -514,7 +578,8 @@ private:
 		paths.Frame(leaders, [&](int unit, RibbonPath& path) { return ReadPath(unit, path, rd); },
 			[&](int unit) {
 				const auto entry = grouper.entries.find(unit);
-				if (entry != grouper.entries.end()) Queue(entry->second.group);
+				if (entry != grouper.entries.end() && Queue(entry->second.group) && replayTrace != nullptr)
+					replayTrace->Add("requeue=" + std::to_string(unit) + ":" + TraceGroup(entry->second.group));
 			});
 	}
 
