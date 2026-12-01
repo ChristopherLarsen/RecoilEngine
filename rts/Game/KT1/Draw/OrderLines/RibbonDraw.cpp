@@ -33,6 +33,7 @@
 
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -430,20 +431,56 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		else book.Reset();                      // a new Lua widget also starts a new path cache
 	}
 	book.WatchFirstLeg(in.probePathUnit, facts.Step(), facts.Frame());
-	for (int s = m.lastStep < 0 ? facts.Step() : m.lastStep + 1; s <= facts.Step(); ++s) book.Step(s);   // GameFrame's sync beat
-	m.lastStep = facts.Step();
-	if (m.selSeen && facts.SelectionChanges() != m.lastSel) book.SelectionChanged();
-	m.lastSel = facts.SelectionChanges(); m.selSeen = true;
+	if (!in.replay.frozen) {
+		for (int s = m.lastStep < 0 ? facts.Step() : m.lastStep + 1; s <= facts.Step(); ++s) book.Step(s);   // GameFrame's sync beat
+		m.lastStep = facts.Step();
+		if (m.selSeen && facts.SelectionChanges() != m.lastSel) book.SelectionChanged();
+		m.lastSel = facts.SelectionChanges(); m.selSeen = true;
+	}
 	m.units.clear();
-	if (in.shown) {                                            // GEOM.ShownUnits: the army's units, at most MAX_UNITS
+	if (in.replay.active) {
+		m.units = in.replay.units;
+	} else if (in.shown) {                                    // GEOM.ShownUnits: the army's units, at most MAX_UNITS
 		view.TeamUnits(view.Viewer().team, m.units);
 		if (static_cast<int>(m.units.size()) > MAX_UNITS) m.units.resize(MAX_UNITS);
 	}
 	book.rallyMarkers = in.rallyMarkers;
 	const ViewReader reader(view, facts, m.BeaconDef(view));
-	const bool any = book.Frame(m.units, in.oldHues, reader, in.pathLook,
-		OG::RibbonBook::WorkClock::now, [&] { m.Upload(view); });
-	if (any) {
+	const auto upload = [&] { m.Upload(view); };
+	bool any = book.slots.high > 0;
+	if (!in.replay.active) {
+		any = book.Frame(m.units, in.oldHues, reader, in.pathLook, OG::RibbonBook::WorkClock::now, upload);
+	} else if (!in.replay.frozen) {
+		size_t cursor = 0;
+		bool matched = true;
+		any = book.FrameMeasured(m.units, in.oldHues, reader, in.pathLook,
+			[&](OG::RibbonBook::Work kind, const auto& perform) {
+				using Clock = OG::RibbonBook::WorkClock;
+				const int key = perform();
+				if (cursor >= in.replay.debits.size()) {
+					matched = false;
+					return Clock::duration::zero();
+				}
+				const ReplayDebit& item = in.replay.debits[cursor++];
+				if (item.kind != static_cast<int>(kind) || item.key != key) {
+					if (matched) {
+						LOG("[D13WORK-DIFF] draw=%u item=%zu lua=%d:%d native=%d:%d", facts.Frame(), cursor,
+							item.kind, item.key, static_cast<int>(kind), key);
+					}
+					matched = false;
+				}
+				return std::chrono::round<Clock::duration>(std::chrono::duration<double, std::milli>(item.milliseconds));
+			}, upload);
+		LOG("[D13WORK] arm=native frame=%d draw=%u units=%zu consumed=%zu provided=%zu match=%d pending=%zu dirty=%zu",
+			facts.Step(), facts.Frame(), m.units.size(), cursor, in.replay.debits.size(),
+			matched && cursor == in.replay.debits.size(), book.PendingSlots(), book.DirtyReads());
+	}
+	const auto hover = [&] {
+		const PointerFacts& p = facts.Pointer();
+		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.epp);
+	};
+	if (any && in.replay.active && !in.replay.submit && !in.replay.frozen) hover();
+	if (any && (!in.replay.active || in.replay.submit)) {
 		glEnable(GL_DEPTH_TEST);
 		glDepthFunc(GL_LEQUAL);
 		glDepthMask(GL_FALSE);
@@ -456,8 +493,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 			shadowHandler.SetupShadowTexSamplerRaw();
 			glActiveTexture(GL_TEXTURE0);
 		}
-		const PointerFacts& p = facts.Pointer();
-		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.epp);
+		if (!in.replay.frozen) hover();
 		const OG::RibbonLook& look = book.look;
 		m.shader->Enable();
 		m.shader->SetUniform("params", in.time, in.pathLook ? 0.0f : 1.0f, 2.6f, static_cast<float>(book.HoverLeg()));   // look and GLOW_W (DESIGN)
@@ -499,6 +535,38 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) {
 	if (CLuaHandle::GetHandleSynced(L) || view == nullptr || !active || !lua_istable(L, 1)) return 0;
 	Inputs in;
+	if (Capture::RibbonScheduleReplay()) {
+		lua_getfield(L, 1, "scheduleReplay");
+		if (!lua_istable(L, -1)) { lua_pop(L, 1); return 0; }
+		const int config = lua_gettop(L);
+		in.replay.active = true;
+		lua_getfield(L, config, "frozen"); in.replay.frozen = lua_toboolean(L, -1); lua_pop(L, 1);
+		lua_getfield(L, config, "submit"); in.replay.submit = lua_toboolean(L, -1); lua_pop(L, 1);
+		lua_getfield(L, config, "units");
+		if (!lua_istable(L, -1) || lua_objlen(L, -1) > MAX_UNITS) { lua_pop(L, 2); return 0; }
+		for (int i = 1, n = static_cast<int>(lua_objlen(L, -1)); i <= n; ++i) {
+			lua_rawgeti(L, -1, i);
+			in.replay.units.push_back(lua_toint(L, -1));
+			lua_pop(L, 1);
+		}
+		lua_pop(L, 1);
+		lua_getfield(L, config, "debits");
+		// DESIGN: four slot rebuilds, eight queue rereads and one path charge per draw.
+		constexpr int MAX_DEBITS = 13;
+		if (!lua_istable(L, -1) || lua_objlen(L, -1) > MAX_DEBITS) { lua_pop(L, 2); return 0; }
+		for (int i = 1, n = static_cast<int>(lua_objlen(L, -1)); i <= n; ++i) {
+			lua_rawgeti(L, -1, i);
+			if (!lua_istable(L, -1)) { lua_pop(L, 3); return 0; }
+			lua_rawgeti(L, -1, 1); lua_rawgeti(L, -2, 2); lua_rawgeti(L, -3, 3);
+			const double cost = lua_tonumber(L, -1);
+			if (!lua_isnumber(L, -1) || !std::isfinite(cost) || cost < 0.0f || cost > 60000.0f) {
+				lua_pop(L, 6); return 0;  // DESIGN: an invalid or hung measurement cannot be replayed.
+			}
+			in.replay.debits.push_back({static_cast<int>(lua_tointeger(L, -3)), static_cast<int>(lua_tointeger(L, -2)), cost});
+			lua_pop(L, 4);
+		}
+		lua_pop(L, 2);
+	}
 	auto num = [L](const char* k, float def) { lua_getfield(L, 1, k); const float v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : def; lua_pop(L, 1); return v; };
 	auto flag = [L](const char* k) { lua_getfield(L, 1, k); const bool v = lua_toboolean(L, -1); lua_pop(L, 1); return v; };
 	lua_getfield(L, 1, "hues"); in.oldHues = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "old"; lua_pop(L, 1);
@@ -536,7 +604,7 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	}
 	lua_pop(L, 1);
 	if (r.Draw(*view, DrawPhases::Facts(), in) < 0) return 0;
-	r.Preview().MoveFrame(r, *view, DrawPhases::Facts(), in);     // the widget's MovePreview, drawn after the ribbons
+	if (!in.replay.active) r.Preview().MoveFrame(r, *view, DrawPhases::Facts(), in);   // the widget's MovePreview, drawn after the ribbons
 	lua_pushnumber(L, r.Lines());
 	lua_pushnumber(L, r.Rallies());
 	return 2;

@@ -125,6 +125,7 @@ namespace Capture {
 			running = false;
 			holdStep = INT_MAX;
 			pointerHidden = false;
+			ribbonScheduleReplay = false;
 			dueDraw = 0;
 		}
 
@@ -158,6 +159,9 @@ namespace Capture {
 				return;
 			}
 			abSystem = ModOption("kt1_capture_ab");
+			const auto replay = ModOption("kt1_d13_schedule_replay");
+			ribbonScheduleReplay = name == "orderlines_d13_burst250" && abSystem == "orderlines"
+				&& (replay == "pair" || replay == "blank");
 			sequence = CaptureCore::Sequence(std::move(script), !abSystem.empty());
 			holdStep = sequence.HoldFrame();
 			pointerHidden = true;
@@ -169,7 +173,7 @@ namespace Capture {
 		// switched only when the side changes (each switch is logged by the registry)
 		bool CaptureRule::SetSide(Side side) {
 			const int on = (side == Side::On) ? 1 : 0;
-			if (!sequence.AB() || abOn == on) return true;
+			if (!sequence.AB() || abOn == on || RibbonScheduleReplay()) return true;
 			if (!Registry::Get().SetEnabled(abSystem.c_str(), on != 0)) {
 				LOG_L(L_ERROR, "[KT1CAPTURE] refused: kt1_capture_ab=%s is not an unsynced KT1 system switched on or check", abSystem.c_str());
 				Stop();
@@ -316,9 +320,15 @@ namespace Capture {
 			return 1;
 		}
 
+		int LuaRibbonScheduleReplay(lua_State* L) {
+			lua_pushboolean(L, RibbonScheduleReplay());
+			return 1;
+		}
+
 		void CaptureRule::PushLua(lua_State* L) {
 			LuaPushRawNamedCFunc(L, "Side", LuaSide);
 			LuaPushRawNamedCFunc(L, "DueDraw", LuaDueDraw);
+			LuaPushRawNamedCFunc(L, "RibbonScheduleReplay", LuaRibbonScheduleReplay);
 		}
 	}
 }

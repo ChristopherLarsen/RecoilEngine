@@ -584,3 +584,50 @@ KT1_CASE("RIBBON-QUEUED-EMPTY-BUDGET", "an unbudgeted path is absent until a rea
 	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->path.HasEstimate() && b.FirstLegTrace()->path.points.empty()
 		&& b.FirstLegTrace()->routeEnd.x == w.units[last].x);
 }
+
+KT1_CASE("RIBBON-REPLAY-WORK", "recorded debits reproduce transient scheduler debt, FIFO identities and a queued command change") {
+	using Work = RibbonBook::Work;
+	using Clock = RibbonBook::WorkClock;
+	using namespace std::chrono_literals;
+	Fake timedReader;
+	const auto units = FixtureUnits(timedReader, 5);
+	Fake replayReader = timedReader;
+	RibbonBook timed(PW), replay(PW);
+	struct Expected { Work kind; int key; Clock::duration cost; };
+
+	timed.Frame(units, false, timedReader, false, [&] { return timedReader.workNow; },
+		[&] { timedReader.workNow += 200us; });
+	replay.FrameMeasured(units, false, replayReader, false, [&](Work kind, const auto& perform) {
+		const int key = perform();
+		if (kind == Work::Slot) {
+			KT1_CHECK_EQ(key, 1);
+			return Clock::duration(200us);
+		}
+		KT1_CHECK(kind == Work::Paths && key == 0);
+		return Clock::duration::zero();
+	}, [] {});
+	KT1_CHECK_EQ(replay.PendingSlots(), size_t{4});
+	KT1_CHECK_EQ(timed.PendingSlots(), replay.PendingSlots());
+	KT1_CHECK_EQ(timed.slots.high, replay.slots.high);
+
+	timed.Event(1, false);
+	replay.Event(1, false);
+	// The previous draw left 40us debt. One 150us rebuild spends the next draw's 120us.
+	const std::vector<Expected> tape{{Work::Slot, 2, 150us}, {Work::Paths, 0, 0us}};
+	size_t cursor = 0;
+	timed.Frame(units, false, timedReader, false, [&] { return timedReader.workNow; },
+		[&] { timedReader.workNow += 150us; });
+	replay.FrameMeasured(units, false, replayReader, false, [&](Work kind, const auto& perform) {
+		const int key = perform();
+		KT1_CHECK(cursor < tape.size());
+		if (cursor >= tape.size()) return Clock::duration::zero();
+		const auto& item = tape[cursor++];
+		KT1_CHECK(item.kind == kind && item.key == key);
+		return item.cost;
+	}, [] {});
+	KT1_CHECK_EQ(cursor, tape.size());
+	KT1_CHECK_EQ(replay.DirtyReads(), size_t{1});
+	KT1_CHECK_EQ(timed.DirtyReads(), replay.DirtyReads());
+	KT1_CHECK_EQ(timed.PendingSlots(), replay.PendingSlots());
+	KT1_CHECK_EQ(timed.slots.high, replay.slots.high);
+}

@@ -69,6 +69,7 @@ struct RFerry {
 class RibbonBook {
 public:
 	using WorkClock = std::chrono::steady_clock;
+	enum class Work { Slot, Reread, Paths };
 
 	RibbonLook look;
 	RibbonGrouper grouper;
@@ -129,6 +130,17 @@ public:
 	template <typename Now, typename Flush>
 	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle,
 			const Now& now, const Flush& flush) {
+		return FrameMeasured(units, hues, rd, pathStyle, [&](Work, const auto& perform) {
+			const auto start = now();
+			perform();
+			return now() - start;
+		}, flush);
+	}
+
+	// Capture diagnostics feed the same per-operation costs to both original work loops.
+	template <typename Measure, typename Flush>
+	bool FrameMeasured(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle,
+			const Measure& measure, const Flush& flush) {
 		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
 		const Key key{static_cast<int>(units.size()), units.empty() ? -1 : units.front(), units.empty() ? -1 : units.back()};
@@ -148,27 +160,33 @@ public:
 		const auto limit = workPerFrame * 2;  // PLACEHOLDER (WORK_MS): carry at most two draws of credit or debt
 		credit = std::min(credit + workPerFrame, limit);
 		for (int m = 0; m < emitPerFrame && credit > WorkClock::duration::zero() && !pending.empty(); ++m) {
-			const auto started = now();
-			const int h = pending.front();
-			pending.pop_front();
-			pendingSet.erase(h);
-			if (h >= 0) Slot(h, rd); else SlotFerry(-2 - h, rd);
-			flush();
-			credit -= now() - started;
+			credit -= measure(Work::Slot, [&] {
+				const int h = pending.front();
+				// A ferry has a negative work identity. A normal slot uses the live group leader.
+				const int key = h < 0 ? h : grouper.pool[h].leader;
+				pending.pop_front();
+				pendingSet.erase(h);
+				if (h >= 0) Slot(h, rd); else SlotFerry(-2 - h, rd);
+				flush();
+				return key;
+			});
 		}
 		for (int k = 0; k < dirtyPerFrame && credit > WorkClock::duration::zero() && !dirtyList.empty(); ++k) {
-			const auto started = now();
-			const int u = dirtyList.front();
-			dirtyList.pop_front();
-			dirty.erase(u);
-			Reread(u, rd);
-			flush();
-			credit -= now() - started;
+			credit -= measure(Work::Reread, [&] {
+				const int u = dirtyList.front();
+				dirtyList.pop_front();
+				dirty.erase(u);
+				Reread(u, rd);
+				flush();
+				return u;
+			});
 		}
 		RefreshPathLeaders();
-		const auto pathStarted = now();
-		if (credit > WorkClock::duration::zero()) PollPaths(rd);
-		credit = std::max(credit - (now() - pathStarted), -limit);
+		credit = std::max(credit - measure(Work::Paths, [&] {
+			const bool poll = credit > WorkClock::duration::zero();
+			if (poll) PollPaths(rd);
+			return static_cast<int>(poll);
+		}), -limit);
 		Totals();
 		high = std::max(high, slots.high);
 		return slots.high > 0;

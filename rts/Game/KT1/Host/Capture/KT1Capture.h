@@ -23,6 +23,10 @@ namespace KT1::Capture {
 	inline bool pointerHidden = false;
 	inline bool PointerHidden() { return pointerHidden; }
 
+	// D13 diagnostic only: the script picks the visible renderer while OrderLines remains active.
+	inline bool ribbonScheduleReplay = false;
+	inline bool RibbonScheduleReplay() { return ribbonScheduleReplay; }
+
 	// The PreDraw phase arms exactly the draw that FrameEnd will read back. Zero means no capture is due.
 	inline uint32_t dueDraw = 0;
 	inline uint32_t DueDraw() { return dueDraw; }

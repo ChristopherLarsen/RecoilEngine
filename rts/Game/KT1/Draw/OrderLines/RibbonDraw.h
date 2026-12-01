@@ -22,6 +22,14 @@ class FrameFacts;
 
 namespace OrderLinesRibbons {
 
+// The bounded Lua work tape used only by a solo D13 capture.
+struct ReplayDebit { int kind, key; double milliseconds; };
+struct ScheduleReplay {
+	bool active = false, frozen = false, submit = false;
+	std::vector<int> units;
+	std::vector<ReplayDebit> debits;
+};
+
 // what the widget hands each frame (until FRAME owns them): the profile's look and the view's scale
 struct Inputs {
 	bool pathLook = false;      // the queued Path style, after the game recognizes the native capability
@@ -40,6 +48,7 @@ struct Inputs {
 	bool probeCaptureQueues = false; // opt-in: queue and hover witness on each capture draw
 	bool probeMidInstances = false;  // opt-in: read the ribbon VBO on the designated capture draw
 	int probePathUnit = -1;      // opt-in: first-leg inputs, reported at the captured submission
+	ScheduleReplay replay;
 	Core::OrderGeom::PreviewCommandInput previewCommand;
 	std::vector<int> previewSelection;  // ordered selection handed over by hud_orderribbons
 	bool forced = false;         // the checks' forced placement (WG.hudOrderRibbons.previewAt): its command and point
