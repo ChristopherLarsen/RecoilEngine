@@ -22,7 +22,10 @@
 //             Spring.KT1.UnitAnim.State(unitID) -> probes | Events() -> { unitID, x, y, z, ... } dust (a negated unitID: rotor downwash) | Config()
 //             Spring.KT1.UnitAnim.HasRequiredPresentation() -> true when ram, link and death run independently of the switch.
 //             Spring.KT1.UnitAnim.AddRam(unitID, pieces) -> true | RamState(unitID) -> probes: the extractor ram look of pm/ram.lua (S36),
-//             for any unit (its own list, ticked every frame; Core/UnitAnim/Ram.h)
+//             for any unit (its own list, ticked every frame; Core/UnitAnim/Ram.h).
+//             HasRamImpactEvents() -> true | Run(ms, count[, impact]): synced impact(id, frame, x, y, z) callback.
+//             AddRam(unitID, pieces) also returns a wake frame. UseRamWake(id) commits the ticket driver; RamWake(id[, impact]) advances it.
+//             The engine accepts old registrations which it still advances through Run or its frame fallback.
 //             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
 //             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
@@ -71,6 +74,7 @@
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
 #include "Game/KT1/Core/UnitAnim/Stage.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -272,6 +276,7 @@ public:
 
 	void Start() override {
 		if (!PresentationActive()) return;
+		SimHooks::AddRamImpact("UnitAnim", 0, [this](const RamImpactEvent& event) { ForwardRamImpact(event); });
 		SimHooks::AddUnitDeleted("UnitAnim", 0, [this](int id) {
 			if (id >= 0 && id < static_cast<int>(units.size()) && units[id].owner != nullptr) {
 				auto it = std::lower_bound(ids.begin(), ids.end(), id);
@@ -308,6 +313,9 @@ public:
 		LuaPushRawNamedCFunc(L, "HasRequiredPresentation", LHasRequiredPresentation);
 		LuaPushRawNamedCFunc(L, "AddRam", LAddRam);
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
+		LuaPushRawNamedCFunc(L, "RamWake", LRamWake);
+		LuaPushRawNamedCFunc(L, "UseRamWake", LUseRamWake);
+		LuaPushRawNamedCFunc(L, "HasRamImpactEvents", LHasRequiredPresentation);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
 		LuaPushRawNamedCFunc(L, "LinkBindingVersion", LLinkBindingVersion);
@@ -449,16 +457,18 @@ public:
 
 private:
 	// ---- the ram look (pm/ram.lua; Core/UnitAnim/Ram.h) ------------------------------------------------------------------
-	void RamIssue(RamUnit& M, CUnit* u, const std::vector<RamCall>& calls, int f) {
+	bool RamIssue(RamUnit& M, CUnit* u, const std::vector<RamCall>& calls, int f) {
 		CUnitScript* S = u->script;
+		bool impact = false;
 		for (const RamCall& c : calls) {
-			const int p = M.pieces[c.piece];
 			if (c.op == Core::UnitAnim::RO_IMPACT) {   // Spring.SetUnitRulesParam(unitID, "ram_impact_frame", f), private
 				LuaRulesParams::Param& rp = u->modParams["ram_impact_frame"];
 				rp.los = LuaRulesParams::RULESPARAMLOS_PRIVATE;
 				rp.value.emplace<float>((float)f);
+				impact = true;
 				continue;
 			}
+			const int p = M.pieces[c.piece];
 			if (p < 0) continue;   // the Lua skips a piece the model does not have
 			switch (c.op) {
 				case Core::UnitAnim::RO_SHOW: S->SetVisibility(p, true); break;
@@ -468,19 +478,47 @@ private:
 				default: break;
 			}
 		}
+		return impact;
 	}
-	// every frame, where the Lua thread's Sleep would wake (the unit script framework's GameFrame, or the rule's own)
-	void RamDue(int f) {
+	// The Lua bridge is a real native listener. The active sink belongs to this synchronous call only.
+	void ForwardRamImpact(const RamImpactEvent& impact) {
+		lua_State* L = ramImpactLua;
+		if (L == nullptr) return;
+		lua_pushvalue(L, ramImpactCallback);
+		lua_pushnumber(L, impact.unitID);
+		lua_pushnumber(L, impact.frame);
+		lua_pushnumber(L, impact.x);
+		lua_pushnumber(L, impact.y);
+		lua_pushnumber(L, impact.z);
+		if (lua_pcall(L, 5, 0, 0) != 0) lua_pop(L, 1);   // as the Lua's protected subscribers
+	}
+
+	bool AdvanceRam(int id, RamUnit& ram, CUnit* unit, int f, lua_State* L, int callback) {
+		ramCalls.clear();
+		Core::UnitAnim::Ram::Step(ram.s, f, unit->beingBuilt, FRAME_MS, ramCalls);
+		if (!RamIssue(ram, unit, ramCalls, f)) return false;
+
+		const RamImpactEvent impact{id, f, unit->pos.x, unit->pos.y, unit->pos.z};
+		const bool fake = Fakes::Is(unit);
+		dispatchingRamImpact = true;
+		ramImpactLua = L;
+		ramImpactCallback = callback;
+		SimHookCalls::RamImpact(impact, fake);
+		ramImpactLua = nullptr;
+		dispatchingRamImpact = false;
+		return true;
+	}
+
+	// Compatibility path for pre-ticket registrations, including old Lua saves.
+	void RamDue(int f, lua_State* L = nullptr, int callback = 0) {
 		for (auto it = rams.begin(); it != rams.end(); ) {
-			RamUnit& M = it->second;
-			CUnit* u = unitHandler.GetUnit(it->first);
-			if (u == nullptr || u != M.owner || u->script == nullptr) { it = rams.erase(it); continue; }   // the Lua thread ends with its unit
-			if (f >= M.s.wakeAt) {
-				ramCalls.clear();
-				Core::UnitAnim::Ram::Step(M.s, f, u->beingBuilt, FRAME_MS, ramCalls);
-				RamIssue(M, u, ramCalls, f);
-			}
-			++it;
+			const int id = it->first;
+			RamUnit& ram = it->second;
+			CUnit* unit = unitHandler.GetUnit(id);
+			if (unit == nullptr || unit != ram.owner || unit->script == nullptr) { it = rams.erase(it); continue; }
+			if (ram.orderedWake || unit->isDead || f < ram.s.wakeAt) { ++it; continue; }
+			if (AdvanceRam(id, ram, unit, f, L, callback)) it = rams.upper_bound(id);
+			else ++it;
 		}
 	}
 
@@ -940,13 +978,15 @@ private:
 	// GG.pmTick's ms and n, from the unit script framework's GameFrame: the due ticks now
 	static int LRun(lua_State* L) {
 		UnitAnim* r = SyncedPresentation(L);
-		if (r == nullptr) return 0;
+		if (r == nullptr || r->dispatchingRamImpact) return 0;
 		const int tickMs = (int)luaL_checknumber(L, 1);
 		const int unitCount = (int)luaL_checknumber(L, 2);
+		const bool callback = lua_isfunction(L, 3);
+		if (callback) luaL_checkstack(L, 6, __func__);
 		r->luaDriven = true;
 		r->tickMs = tickMs;
 		r->unitCount = unitCount;
-		r->RamDue(gs->frameNum);
+		r->RamDue(gs->frameNum, callback ? L : nullptr, 3);
 		if (!r->OptionalActive()) return 0;
 		r->RadarDue(gs->frameNum);
 		if (!r->ids.empty()) r->TickDue(gs->frameNum);
@@ -971,6 +1011,34 @@ private:
 		r->RamIssue(M, u, r->ramCalls, gs->frameNum);
 		r->rams[id] = M;
 		lua_pushboolean(L, 1);
+		lua_pushnumber(L, M.s.wakeAt);
+		return 2;
+	}
+	// The game commits queue ownership only after the base framework accepted the first ticket.
+	static int LUseRamWake(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr) return 0;
+		const auto it = r->rams.find(luaL_checkint(L, 1));
+		if (it != r->rams.end()) it->second.orderedWake = true;
+		return 0;
+	}
+
+	static int LRamWake(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr || r->dispatchingRamImpact) return 0;
+		const int id = luaL_checkint(L, 1);
+		auto it = r->rams.find(id);
+		CUnit* unit = unitHandler.GetUnit(id);
+		if (it == r->rams.end() || !it->second.orderedWake || unit == nullptr
+				|| unit != it->second.owner || unit->isDead || unit->script == nullptr) return 0;
+		const bool callback = lua_isfunction(L, 2);
+		if (callback) luaL_checkstack(L, 6, __func__);
+		if (gs->frameNum >= it->second.s.wakeAt) {
+			r->AdvanceRam(id, it->second, unit, gs->frameNum, callback ? L : nullptr, 2);
+			it = r->rams.find(id);
+			if (it == r->rams.end() || it->second.owner != unit) return 0;
+		}
+		lua_pushnumber(L, it->second.s.wakeAt);
 		return 1;
 	}
 	// pm/radar.lua Start, from script.Create: { mast1, mast2, mast3, spin1, petal1 .. petal6 } piece numbers; refused (nil) without
@@ -1780,6 +1848,9 @@ private:
 	}
 
 	bool luaDriven = false;
+	bool dispatchingRamImpact = false;   // only while a synchronous callback is on the stack
+	lua_State* ramImpactLua = nullptr;
+	int ramImpactCallback = 0;
 	UnitAnimConfig cfg;
 	int idleTicksN = 2, restDelay = 90, wakeEvery = 3, fullUnits = 250, maxMs = 500;   // DESIGN: fallbacks of gamedata/kt1/unitanim.lua, except wakeEvery: PLACEHOLDER there
 	float restRate = 1.5f;   // DESIGN: fallback of gamedata/kt1/unitanim.lua

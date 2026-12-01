@@ -136,6 +136,7 @@ namespace Ram {
 struct RamSaved {
 	int32_t pieces[N_RAM_PIECE] = {-1, -1, -1, -1, -1};
 	RamState s;
+	bool orderedWake = false;   // a saved Lua unit-script wake ticket drives this record
 };
 
 } // namespace KT1::Core::UnitAnim

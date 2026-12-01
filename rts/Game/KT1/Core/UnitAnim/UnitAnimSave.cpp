@@ -324,6 +324,7 @@ void Save(const Saved& s, Writer& w) {
 		w.I32(s.workIds[i]);
 		Put(w, s.works[i]);
 	}
+	for (const RamSaved& ram : s.rams) w.Bool(ram.orderedWake);
 }
 
 bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
@@ -360,6 +361,9 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 	}
 	if (version >= 6) {   // DESIGN: the save version that added the work block
 		if (!GetLooks(r, MIN_WORK_BYTES, idLimit, got.workIds, got.works)) return false;
+	}
+	if (version >= 7) {   // DESIGN: earlier native rams have no Lua wake ticket
+		for (RamSaved& ram : got.rams) ram.orderedWake = r.Bool();
 	}
 	if (!r.Ok()) return false;
 	s = std::move(got);

@@ -28,6 +28,7 @@ struct Chains {
 	ListenerChain<SimHooks::UnitDestroyedFn> unitDestroyed;
 	ListenerChain<SimHooks::UnitDamagedFn> unitDamaged;
 	ListenerChain<SimHooks::UnitGivenFn> unitGiven;
+	ListenerChain<SimHooks::RamImpactFn> ramImpact;
 };
 
 Chains chains;
@@ -47,6 +48,7 @@ void SimHooks::AddUnitDeleted(const char* system, int order, UnitDeletedFn fn) {
 void SimHooks::AddUnitDestroyed(const char* system, int order, UnitDestroyedFn fn) { Add(chains.unitDestroyed, system, order, std::move(fn)); }
 void SimHooks::AddUnitDamaged(const char* system, int order, UnitDamagedFn fn) { Add(chains.unitDamaged, system, order, std::move(fn)); }
 void SimHooks::AddUnitGiven(const char* system, int order, UnitGivenFn fn) { Add(chains.unitGiven, system, order, std::move(fn)); }
+void SimHooks::AddRamImpact(const char* system, int order, RamImpactFn fn) { Add(chains.ramImpact, system, order, std::move(fn)); }
 void SimHooks::Reset() { chains = Chains(); }
 
 namespace SimHookCalls {
@@ -117,6 +119,15 @@ void UnitGiven(const CUnit* unit, int oldTeam, int newTeam) {
 	Hear(chains.unitGiven, Check::Gate(), Fakes::Is(unit), [&](const auto& l) {
 		ScopedTimer t(l.timer);
 		l.fn(unit, oldTeam, newTeam);
+		return false;
+	});
+}
+
+void RamImpact(const RamImpactEvent& impact, bool fake) {
+	if (chains.ramImpact.Empty()) return;
+	Hear(chains.ramImpact, Check::Gate(), fake, [&](const auto& l) {
+		ScopedTimer t(l.timer);
+		l.fn(impact);
 		return false;
 	});
 }

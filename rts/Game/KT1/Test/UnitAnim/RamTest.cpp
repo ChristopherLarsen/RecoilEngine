@@ -106,3 +106,36 @@ KT1_CASE("ANM-RAM-04", "a ram look mid-cycle in the saved part reads back the sa
 	Saved c1;
 	KT1_CHECK(Load(c1, r1, 100, 1) && r1.AtEnd() && c1.ramIds.empty());
 }
+
+KT1_CASE("ANM-RAM-IMPACT-RESUME", "a ram saved on its impact frame does not raise it twice and emits the next impact once") {
+	Run run;
+	for (int f = 0; f <= 132; ++f) run.Frame(f);
+	KT1_CHECK(run.impacts == std::vector<int>{132});
+	Saved saved;
+	saved.ramIds = {7};
+	RamSaved ram;
+	ram.s = run.s;
+	ram.orderedWake = true;
+	saved.rams.push_back(ram);
+	KT1::Core::Registry::Writer w;
+	Save(saved, w);
+	const std::string bytes = w.Bytes();
+	KT1::Core::Registry::Reader r(bytes);
+	Saved restored;
+	const bool loaded = Load(restored, r, 100, SAVE_VERSION) && r.AtEnd() && restored.rams.size() == 1;
+	KT1_CHECK(loaded);
+	if (!loaded) return;
+	KT1_CHECK(restored.rams[0].orderedWake);
+	const std::string oldBytes = bytes.substr(0, bytes.size() - 1);   // v6 terminated before the ownership trailer
+	KT1::Core::Registry::Reader old(oldBytes);
+	Saved swept;
+	const bool readOld = Load(swept, old, 100, 6) && old.AtEnd() && swept.rams.size() == 1;
+	KT1_CHECK(readOld);
+	if (readOld) KT1_CHECK(!swept.rams[0].orderedWake && swept.rams[0].s.wakeAt == restored.rams[0].s.wakeAt);
+	run.s = restored.rams[0].s;
+	run.impacts.clear();
+	for (int f = 132; f <= 269; ++f) run.Frame(f);
+	run.Frame(269);
+	KT1_CHECK(run.impacts == std::vector<int>{269});
+	KT1_CHECK_EQ(run.s.cycles, 2);
+}
