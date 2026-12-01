@@ -4,7 +4,7 @@
 
 #include "CobFileHandler.h"
 #include "CobInstance.h"
-#include "KT1AraCommanderScript.h"
+#include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
 #include "LuaUnitScript.h"
 #include "NullUnitScript.h"
 

@@ -34,6 +34,7 @@
 // KT1 lint: allow-file file-size owner vfx-pilot, no work package card names a split yet
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -218,7 +219,7 @@ class Ribbons : public Rule {
 		void DrawWorld() override { ribbons.FinishWorldDraw(); }
 
 	private:
-		static constexpr int ORDER = 1 << 30;   // DESIGN: draw after the Lua DrawWorld handles
+		static constexpr int ORDER = std::numeric_limits<int>::max() / 2 + 1;   // DESIGN: draw after the Lua DrawWorld handles
 		Ribbons& ribbons;
 	};
 

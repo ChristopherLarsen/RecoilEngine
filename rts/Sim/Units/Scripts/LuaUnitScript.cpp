@@ -7,7 +7,7 @@
 #include "CobDefines.h"
 #include "CobInstance.h"
 #include "LuaInclude.h"
-#include "KT1AraCommanderScript.h"
+#include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
 #include "NullUnitScript.h"
 #include "UnitScriptEngine.h"
 #include "UnitScriptFactory.h"

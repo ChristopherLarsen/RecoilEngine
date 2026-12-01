@@ -6,7 +6,7 @@
 #include <map>
 
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
-#include "NullUnitScript.h"
+#include "Sim/Units/Scripts/NullUnitScript.h"
 
 struct UnitDef;
 

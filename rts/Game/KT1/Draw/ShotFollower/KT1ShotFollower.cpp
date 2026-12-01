@@ -47,6 +47,7 @@ namespace ShotFollower {
 namespace {
 
 constexpr const char* NAME = "ShotFollower";
+constexpr int VERSION = 2;               // DESIGN: ShotFollower registry version
 constexpr int DRAW_ORDER = 6700;          // DESIGN: the system's run order is also its place among the draw systems
 constexpr size_t ENDS_MAX = 8192;         // DESIGN: shot ends kept while no frame is drawn; later ones are dropped
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no shot samples this long into a game is reported once
@@ -68,7 +69,7 @@ bool ModNumber(const char* key, float& value) {
 
 } // namespace
 
-System::System() : Rule({NAME, 2, false, "LuaRules/Gadgets/gfx_shots.lua", false, false}) {}
+System::System() : Rule({NAME, VERSION, false, "LuaRules/Gadgets/gfx_shots.lua", false, false}) {}
 
 Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictness) {
 	return ReadFollowerConfig(text, strictness, config);

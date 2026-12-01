@@ -5,6 +5,7 @@
 #ifndef KT1_SHOT_TRACK_PARTS_H
 #define KT1_SHOT_TRACK_PARTS_H
 
+#include <cmath>
 #include <string_view>
 
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
@@ -56,6 +57,18 @@ void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r);
 // a pooled look's muzzle or impact layers, along `dir`
 uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed);
 void FamilyStep(Ctx& c, Slot slot, const ShotRecipe& r);
+
+inline bool CanDrawPrim(const PrimPart& prim) {
+	return prim.on && prim.length > 0.0f && prim.radius > 0.0f
+		&& std::isfinite(prim.length) && std::isfinite(prim.radius);
+}
+
+// Initialization, adoption and removal must update the same columns.
+template<class F> void ForEachColumn(ShotTracks& t, F f) {
+	f(t.weaponDef); f(t.owner); f(t.recipe); f(t.flags); f(t.pos); f(t.vel);
+	f(t.drawFrom); f(t.drawTo); f(t.prim); f(t.history); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
+	f(t.checkAt); f(t.depth); f(t.d2); f(t.band); f(t.life); f(t.ribbonStep); f(t.path); f(t.wake); f(t.wakeTime); f(t.wakeU);
+}
 
 // ShotTrack.cpp
 float Waver(const RibbonPart& r, float now);
