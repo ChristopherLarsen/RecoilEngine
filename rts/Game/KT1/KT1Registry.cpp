@@ -257,14 +257,9 @@ void Registry::LoadState(std::istream& in) {
 	}
 	for (const auto& r : Get().rules) {
 		if (!SavesState(*r)) continue;
-		const std::string problem = Core::Registry::ChunkProblem(chunks, r->Info().name, r->SaveVersion());
+		const std::string problem = Core::Registry::RestoreChunk(chunks, r->Info().name, r->MinLoadVersion(), r->SaveVersion(),
+			[&r](Core::Registry::Reader& reader, uint32_t version) { return r->Load(reader, version); });
 		if (!problem.empty()) throw content_error("[KT1] load: " + problem);
-		for (const Core::Registry::Chunk& c : chunks) {
-			if (c.name != r->Info().name) continue;
-			Core::Registry::Reader reader(c.bytes);
-			if (!r->Load(reader, c.version) || !reader.Ok() || !reader.AtEnd())
-				throw content_error(std::string("[KT1] load: ") + r->Info().name + ": its chunk did not read back");
-		}
 	}
 	LOG("[KT1] load: %u rule chunk(s) read", static_cast<unsigned>(chunks.size()));
 }

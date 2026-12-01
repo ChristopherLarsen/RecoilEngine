@@ -228,6 +228,7 @@ namespace Radar {
 struct RadarSaved {
 	int32_t pieces[N_RADAR_PIECE] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 	RadarState s;
+	bool scriptWake = false;
 };
 
 } // namespace KT1::Core::UnitAnim

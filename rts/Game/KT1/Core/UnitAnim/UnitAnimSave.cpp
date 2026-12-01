@@ -161,7 +161,7 @@ bool Get(Reader& r, RamSaved& m) {
 	return r.Ok() && s.at >= 0 && s.at < N_RAM_AT && s.phase >= 0 && s.phase < N_RAM_PHASE && s.k >= 1 && s.cycles >= 0;
 }
 
-constexpr size_t MIN_RADAR_BYTES = 4 + 4 * N_RADAR_PIECE + 4 * 18 + 1 + N_RADAR_PETAL;   // DESIGN: an I32 id, the pieces, the thread's numbers, flags
+constexpr size_t MIN_RADAR_BYTES = 4 + 4 * N_RADAR_PIECE + 4 * 17 + 1 + N_RADAR_PETAL;   // DESIGN: an I32 id, the pieces, the thread's numbers, flags
 
 void Put(Writer& w, const RadarSaved& m) {
 	for (const int32_t p : m.pieces) w.I32(p);
@@ -325,6 +325,7 @@ void Save(const Saved& s, Writer& w) {
 		Put(w, s.works[i]);
 	}
 	for (const RamSaved& ram : s.rams) w.Bool(ram.orderedWake);
+	for (const RadarSaved& radar : s.radars) w.Bool(radar.scriptWake);
 }
 
 bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
@@ -364,6 +365,9 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 	}
 	if (version >= 7) {   // DESIGN: earlier native rams have no Lua wake ticket
 		for (RamSaved& ram : got.rams) ram.orderedWake = r.Bool();
+	}
+	if (version >= 8) {   // DESIGN: earlier native radars have no Lua wake driver
+		for (RadarSaved& radar : got.radars) radar.scriptWake = r.Bool();
 	}
 	if (!r.Ok()) return false;
 	s = std::move(got);

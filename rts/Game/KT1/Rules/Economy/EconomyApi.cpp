@@ -117,6 +117,13 @@ void AddUpkeep(const SimContext&, int unit, CE::Amounts perSecond) {
 	Set(CE::Op::Upkeep, unit, [&](CE::Input& in) { in.amount = perSecond; });
 }
 
+bool UpkeepBlocksWork(const SimContext&, int unit) {
+	System* system = Live();
+	if (system == nullptr || !system->Core().Units().Valid(unit)) return false;
+	const auto& u = system->Core().Units().At(unit);
+	return u.workSuspended || (u.hasUpkeep && !u.upkeep.on);
+}
+
 bool UpkeepOn(const SimContext&, int unit) {
 	System* system = Live();
 	return system != nullptr && system->Core().Units().UpkeepOn(unit);

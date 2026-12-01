@@ -5,7 +5,7 @@
 //
 // Replaces:   the Loop thread of scripts/pm/anim.lua for "engine units" (ground treads, wheels, legs or fixed, and rotor or jet aircraft;
 //             body static, level, follow_terrain or bank; no work, link, unpack, charge or tilt); the poll of pm/aim.lua AimWeapon for those units
-// Switch:     kt1_unitanim (default on) controls the optional locomotion, aim, radar and work. Ram, link and death keep their
+// Switch:     kt1_unitanim (default on) controls the optional locomotion, aim and work. Ram, radar, link and death keep their
 //             native piece calls in both game modes.
 // Config:     gamedata/kt1/unitanim.lua or, with kt1_jsonconfig, data/kt1/unitanim.json (UnitAnimConfig.h)
 //               idle_ticks   still ticks before an idle unit backs off (DESIGN 2)
@@ -26,9 +26,8 @@
 //             HasRamImpactEvents() -> true | Run(ms, count[, impact]): synced impact(id, frame, x, y, z) callback.
 //             AddRam(unitID, pieces) also returns a wake frame. UseRamWake(id) commits the ticket driver; RamWake(id[, impact]) advances it.
 //             The engine accepts old registrations which it still advances through Run or its frame fallback.
-//             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
-//             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
-//             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
+//             AddRadar(unitID, pieces, active) -> true, wait, value | RadarWake(unitID, active) -> wait, value | RadarState(id):
+//             the S36 radar. Its original Lua script waits and supplies canonical upkeep. Two-argument AddRadar keeps the older sweep.
 //             Spring.KT1.UnitAnim.LinkBindingVersion() -> 1: AddLink(unitID) binds the model pieces and definition footprint.
 //             AddLink(unitID, pieces, cell) remains available. LinkTick(unitID, heading) and LinkState(unitID) are unchanged;
 //             the neighbour-link look of pm/link.lua (S36; Core/UnitAnim/Link.h) still ticks at the Lua Loop's Link.Tick.
@@ -317,6 +316,7 @@ public:
 		LuaPushRawNamedCFunc(L, "UseRamWake", LUseRamWake);
 		LuaPushRawNamedCFunc(L, "HasRamImpactEvents", LHasRequiredPresentation);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
+		LuaPushRawNamedCFunc(L, "RadarWake", LRadarWake);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
 		LuaPushRawNamedCFunc(L, "LinkBindingVersion", LLinkBindingVersion);
 		LuaPushRawNamedCFunc(L, "AddLink", LAddLink);
@@ -345,6 +345,7 @@ public:
 	// Run drives the ticks, Run's last tick length and unit count, the tick counter and the events not yet pulled. The config
 	// is not: it is read again from the game's files before Start.
 	uint32_t SaveVersion() const override { return Core::UnitAnim::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::UnitAnim::MIN_REGISTRY_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override {
 		Core::UnitAnim::Saved s;
 		s.luaDriven = luaDriven;
@@ -395,7 +396,7 @@ public:
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
 		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear(); works.clear(); shields.clear();
-		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts; 5, before the work block
+		if (version < MinLoadVersion() || version > SaveVersion()) return false;
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)
@@ -523,14 +524,21 @@ private:
 	}
 
 	// ---- the radar look (pm/radar.lua; Core/UnitAnim/Radar.h) --------------------------------------------------------------
-	// pm/radar.lua Active(): built, switched on, and its upkeep not off (GG.Eco.UpkeepOn: nil without upkeep counts as on)
-	static bool RadarActive(const CUnit* u) {
+	// Work-part activation retains its existing input until its own fallback is qualified.
+	static bool Operating(const CUnit* u) {
 		if (u->beingBuilt || !u->activated) return false;
 		static const Core::SimHost::EventBatch NONE;
 		const SimContext c{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, false};
 		float energy = 0;
 		if (!Economy::UpkeepEnergy(c, u->id, energy)) return true;   // no upkeep
 		return Economy::UpkeepOn(c, u->id);
+	}
+	// Only the pre-script-wake radar registrations read the live native Economy directly.
+	static bool RadarActive(const CUnit* u) {
+		if (u->beingBuilt || !u->activated) return false;
+		static const Core::SimHost::EventBatch NONE;
+		const SimContext c{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NONE, false};
+		return !Economy::UpkeepBlocksWork(c, u->id);
 	}
 	void RadarIssue(RadarUnit& M, CUnit* u, const std::vector<RadarCall>& calls) {
 		CUnitScript* S = u->script;
@@ -552,6 +560,7 @@ private:
 			RadarUnit& M = it->second;
 			CUnit* u = unitHandler.GetUnit(it->first);
 			if (u == nullptr || u != M.owner || u->script == nullptr) { it = radars.erase(it); continue; }
+			if (M.scriptWake || u->isDead) { ++it; continue; }
 			radarCalls.clear();
 			if (!anim) {
 				if (M.s.wait == Core::UnitAnim::DW_SLEEP && f >= M.s.wakeAt) Core::UnitAnim::Radar::StepSleep(M.s, f, RadarActive(u), FRAME_MS, radarCalls);
@@ -1041,11 +1050,21 @@ private:
 		lua_pushnumber(L, it->second.s.wakeAt);
 		return 1;
 	}
-	// pm/radar.lua Start, from script.Create: { mast1, mast2, mast3, spin1, petal1 .. petal6 } piece numbers; refused (nil) without
-	// every one of them (the Lua thread returns then) or with system Economy off (Active() reads GG.Eco's upkeep)
+	// The script uses its real Sleep / WaitForMove / WaitForTurn call sites for the next native step.
+	static int PushRadarWait(lua_State* L, const RadarUnit& M) {
+		if (M.s.wait == Core::UnitAnim::DW_SLEEP) {
+			lua_pushliteral(L, "sleep");
+			lua_pushnumber(L, (M.s.wakeAt - gs->frameNum) * FRAME_MS);
+		} else {
+			lua_pushstring(L, M.s.wait == Core::UnitAnim::DW_MOVE ? "move" : "turn");
+			lua_pushnumber(L, M.pieces[M.s.waitSlot] + 1);
+		}
+		return 2;
+	}
 	static int LAddRadar(lua_State* L) {
-		UnitAnim* r = Synced(L);
-		if (r == nullptr || !Economy::Active()) return 0;
+		const bool scriptWake = lua_isboolean(L, 3);
+		UnitAnim* r = scriptWake ? SyncedPresentation(L) : Synced(L);
+		if (r == nullptr || (!scriptWake && !Economy::Active())) return 0;
 		const int id = luaL_checkint(L, 1);
 		luaL_checktype(L, 2, LUA_TTABLE);
 		CUnit* u = unitHandler.GetUnit(id);
@@ -1054,20 +1073,43 @@ private:
 		RadarUnit M;
 		for (int i = 0; i < Core::UnitAnim::N_RADAR_PIECE; ++i) {
 			M.pieces[i] = (int)Num(L, 2, NAMES[i], 0) - 1;   // Lua piece numbers count from 1
-			if (M.pieces[i] < 0) return 0;
+			if (M.pieces[i] < 0 || M.pieces[i] >= static_cast<int>(u->script->pieces.size())) return 0;
 		}
 		M.owner = u;
+		M.scriptWake = scriptWake;
 		r->radarCalls.clear();
-		Core::UnitAnim::Radar::Start(M.s, gs->frameNum, RadarActive(u), FRAME_MS, r->radarCalls);
+		const bool active = scriptWake ? lua_toboolean(L, 3) : RadarActive(u);
+		Core::UnitAnim::Radar::Start(M.s, gs->frameNum, active, FRAME_MS, r->radarCalls);
 		r->RadarIssue(M, u, r->radarCalls);
 		r->radars[id] = M;
 		lua_pushboolean(L, 1);
-		return 1;
+		return scriptWake ? 1 + PushRadarWait(L, M) : 1;
+	}
+	static int LRadarWake(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr) return 0;
+		const int id = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TBOOLEAN);
+		const auto it = r->radars.find(id);
+		CUnit* u = unitHandler.GetUnit(id);
+		if (it == r->radars.end() || !it->second.scriptWake || u == nullptr
+				|| u != it->second.owner || u->isDead || u->script == nullptr) return 0;
+		RadarUnit& M = it->second;
+		const bool active = lua_toboolean(L, 2);
+		r->radarCalls.clear();
+		if (M.s.wait == Core::UnitAnim::DW_SLEEP) {
+			Core::UnitAnim::Radar::StepSleep(M.s, gs->frameNum, active, FRAME_MS, r->radarCalls);
+		} else {
+			// The script's WaitFor returned. Cancellation also wakes the original Lua at this point.
+			Core::UnitAnim::Radar::StepAnim(M.s, gs->frameNum, active, true, FRAME_MS, r->radarCalls);
+		}
+		r->RadarIssue(M, u, r->radarCalls);
+		return PushRadarWait(L, M);
 	}
 	// pm/radar.lua's probes: phase, masts, petals, sweep and the frame of each step
 	static int LRadarState(lua_State* L) {
 		const UnitAnim* r = Self();
-		if (r == nullptr || !r->OptionalActive()) return 0;
+		if (r == nullptr || !r->PresentationActive()) return 0;
 		const auto it = r->radars.find(luaL_checkint(L, 1));
 		if (it == r->radars.end()) return 0;
 		const RadarState& s = it->second.s;
@@ -1224,8 +1266,6 @@ private:
 		const CCommandQueue& q = (fcai == nullptr) ? cai->commandQue : fcai->newUnitCommands;
 		return q.empty() ? nullptr : &q.front();
 	}
-	// work.lua Operating: built, switched on, and its upkeep not off (GG.Eco.UpkeepOn: nil without upkeep counts as on)
-	static bool Operating(const CUnit* u) { return RadarActive(u); }
 	static bool ParamIs1(const CUnit* u, const char* name) {   // (Spring.GetUnitRulesParam(unitID, name) or 0) == 1
 		const auto it = u->modParams.find(name);
 		if (it == u->modParams.end()) return false;
