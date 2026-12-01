@@ -1830,6 +1830,7 @@ void CGame::SimFrame() {
 			SupComTargeting::Update(gs->frameNum); // supcom: CMB-004 target choice (unitpass_target), before the Lua GameFrame
 			KT1::Registry::GameFrame(gs->frameNum); // KT1 hook: registry (engine rules, before the Lua GameFrame)
 			KT1::Phases::Run(KT1::Core::SimHost::Phase::FrameStart, gs->frameNum); // KT1 hook: SimHost
+			unitScriptEngine->NativeFrame(gs->frameNum);
 			eventHandler.GameFrame(gs->frameNum);
 		}
 

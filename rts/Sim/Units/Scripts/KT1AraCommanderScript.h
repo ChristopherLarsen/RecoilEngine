@@ -1,0 +1,86 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#ifndef KT1_ARA_COMMANDER_SCRIPT_H
+#define KT1_ARA_COMMANDER_SCRIPT_H
+
+#include <array>
+
+#include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "NullUnitScript.h"
+
+struct UnitDef;
+
+class CKT1AraCommanderScript final : public CNullUnitScript {
+	CR_DECLARE_DERIVED(CKT1AraCommanderScript)
+
+	using Key = KT1::Core::UnitAnim::AraCommander::Key;
+	using Gait = KT1::Core::UnitAnim::AraCommander::Gait;
+	using Charge = KT1::Core::UnitAnim::AraCommander::Charge;
+	using GunInput = KT1::Core::UnitAnim::AraCommander::GunInput;
+	using ShotInput = KT1::Core::UnitAnim::AraCommander::ShotInput;
+
+public:
+	explicit CKT1AraCommanderScript(CUnit* unit);
+	~CKT1AraCommanderScript() override;
+
+	static bool Selected(const UnitDef& def);
+	void Create() override;
+	void NativeFrame(int frame) override;
+	void StartMoving(bool) override { moving = true; }
+	void StopMoving() override { moving = false; }
+	void StartBuilding(float heading, float) override;
+	void StopBuilding() override;
+	int QueryNanoPiece() override;
+	int QueryWeapon(int weapon) override { return HasBlockShot(weapon) ? muzzle : -1; }
+	int AimFromWeapon(int weapon) override { return HasBlockShot(weapon) ? turret : -1; }
+	bool HasBlockShot(int weapon) const override { return weapon == 0 || weapon == 1; }
+	void AimWeapon(int weapon, float heading, float pitch) override;
+	bool BlockShot(int weapon, const CUnit* target, bool) override;
+	void AnimFinished(AnimType type, int piece, int axis) override;
+	void FireWeapon(int weapon) override;
+	void Killed() override;
+
+private:
+	struct Track {
+		int piece;
+		int axis;
+		bool rotation;
+		std::vector<Key> keys;
+	};
+	struct Clip {
+		float seconds = 0.0f;
+		std::vector<Track> tracks;
+	};
+	struct Config {
+		float yaw = 0, gunPitch = 0, shotPitch = 0, rangeMin = 0;
+		float minEnergy = 0, deathWait = 0, deathVariation = 0;
+		int launchDelay = 0;
+	};
+	enum AimWait : uint8_t { Idle, Turret, Barrel };
+
+	void Bind();
+	void RestoreModel();
+	void Serialize(creg::ISerializer* s);
+	void StepPose();
+	void ApplyAim(int weapon, float heading, float pitch);
+	void ContinueAim(int weapon, AimWait waitFor);
+	bool Param(const char* name) const;
+	bool Submerged() const;
+	GunInput ReadGun() const;
+	ShotInput ReadShot() const;
+	int Piece(const std::string& name) const;
+
+	Config cfg;
+	Clip walk, turn;
+	int turret = -1, barrel = -1, muzzle = -1, flash = -1, nano = -1, nano2 = -1;
+	Gait gait;
+	Charge charge;
+	std::array<uint8_t, 2> aimWait = {Idle, Idle};
+	bool gunPitchReady = false;
+	bool moving = false;
+	bool secondNano = false;
+	int poseFrame = -1;
+	int deathFrame = -1;
+	std::vector<int> flashFrames;
+};
+
+#endif

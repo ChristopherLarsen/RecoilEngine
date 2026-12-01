@@ -23,10 +23,13 @@ public:
 	void RemoveInstance(CUnitScript* instance);
 	void ReloadScripts(const UnitDef* udef);
 
+	void AddNativeInstance(CUnitScript* instance);
+	void RemoveNativeInstance(CUnitScript* instance);
+	void NativeFrame(int frame);
 	void Tick(int deltaTime);
 
 	void Init() { animating.reserve(256); }
-	void Kill() { animating.clear(); }
+	void Kill() { animating.clear(); nativeScripts.clear(); }
 
 	const auto& GetAnimating() const { return animating; }
 
@@ -36,6 +39,7 @@ private:
 	CUnitScript* currentScript = nullptr;
 
 	std::vector<CUnitScript*> animating;
+	std::vector<CUnitScript*> nativeScripts;
 };
 
 extern CUnitScriptEngine* unitScriptEngine;

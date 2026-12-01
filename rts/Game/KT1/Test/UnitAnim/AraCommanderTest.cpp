@@ -1,0 +1,97 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// S37 Arachnid commander parity and rejection cases from scripts/ara_cmd_x.lua.
+#include "Game/KT1/Core/UnitAnim/AraCommander.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace Ara = KT1::Core::UnitAnim::AraCommander;
+
+KT1_CASE("ANM-ARA-01", "gait retains velocity phase and wraps heading at the signed seam") {
+	Ara::Gait s;
+	auto pose = Ara::StepGait(s, false, 0, 32767, 30, 1, 1);
+	KT1_CHECK(!pose.turn && pose.weight == 0);
+	pose = Ara::StepGait(s, false, 0, -32768, 30, 1, 1);
+	KT1_CHECK(!pose.turn && pose.weight == 0); // one wrapped heading unit is below turn threshold at 30 Hz
+	pose = Ara::StepGait(s, false, 0, -32600, 30, 1, 1);
+	KT1_CHECK(pose.turn && pose.weight == 0.125f);
+	const float heldTurn = s.turnPhase;
+	pose = Ara::StepGait(s, true, 0.1f, -32600, 30, 1, 1);
+	KT1_CHECK(!pose.turn && pose.weight == 0.125f && s.turnPhase == heldTurn);
+	KT1_CHECK(std::abs(pose.phase - 1.0f / 30.0f) < 1e-6f);
+	for (int i = 0; i < 7; ++i)
+		pose = Ara::StepGait(s, true, 0.1f, -32600, 30, 1, 1);
+	KT1_CHECK(!pose.turn && pose.weight == 1.0f);
+	for (int i = 0; i < 8; ++i)
+		pose = Ara::StepGait(s, true, 0.0f, -32600, 30, 1, 1);
+	KT1_CHECK(!pose.turn && pose.weight == 0);
+	const Ara::Key keys[] = {{0, -6}, {0.2f, 6}, {1, -6}};
+	KT1_CHECK_EQ(Ara::Sample(keys, 0), -6.0f);
+	KT1_CHECK_EQ(Ara::Sample(keys, 0.1f), 0.0f);
+	KT1_CHECK_EQ(Ara::Sample(keys, 1.1f), -6.0f);
+}
+
+KT1_CASE("ANM-ARA-02", "gun tracks work but blocks shots, verifies horizontal range and mechanical elevation") {
+	Ara::GunInput in;
+	KT1_CHECK(!Ara::Working(false, true, true));
+	KT1_CHECK(Ara::Working(false, false, true) && Ara::Working(true, true, false));
+	KT1_CHECK(Ara::AimGun(in) == Ara::GunAim::Aim);
+	KT1_CHECK(!Ara::BlockGun(in, false, 0, 0, 8, 40));
+	KT1_CHECK(Ara::BlockGun(in, true, 0, 0, 8, 40));
+	KT1_CHECK(!Ara::BlockGun(in, true, 0, 8, 8, 40));
+	KT1_CHECK(!Ara::BlockGun(in, true, 24, 32, 8, 40));
+	KT1_CHECK(Ara::BlockGun(in, true, 24, 33, 8, 40));
+	in.holdFire = true;
+	KT1_CHECK(Ara::AimGun(in) == Ara::GunAim::Aim);
+	KT1_CHECK(Ara::BlockGun(in, false, 0, 0, 8, 40));
+	for (bool Ara::GunInput::* gate : {&Ara::GunInput::submerged, &Ara::GunInput::manualFire, &Ara::GunInput::arriving}) {
+		in = {};
+		in.*gate = true;
+		KT1_CHECK(Ara::AimGun(in) == Ara::GunAim::Reject);
+		KT1_CHECK(Ara::BlockGun(in, false, 0, 0, 8, 40));
+	}
+	in.working = true;
+	KT1_CHECK(Ara::AimGun(in) == Ara::GunAim::TrackWork);
+	KT1_CHECK(Ara::BlockGun(in, false, 0, 0, 8, 40));
+	KT1_CHECK_EQ(Ara::BarrelPitch(Ara::PITCH_MAX + 1), -Ara::PITCH_MAX);
+	KT1_CHECK_EQ(Ara::BarrelPitch(Ara::PITCH_MIN - 1), -Ara::PITCH_MIN);
+	KT1_CHECK(Ara::GunPitchReady(Ara::PITCH_MAX + 0.0009f));
+	KT1_CHECK(!Ara::GunPitchReady(Ara::PITCH_MIN - 0.0011f));
+}
+
+KT1_CASE("ANM-ARA-03", "special aim arms at the energy threshold and a 31-frame gap starts a fresh charge") {
+	Ara::Charge charge;
+	Ara::ShotInput in{.energy = 100};
+	for (bool Ara::ShotInput::* gate : {&Ara::ShotInput::building, &Ara::ShotInput::upgrading,
+		&Ara::ShotInput::submerged, &Ara::ShotInput::arriving}) {
+		in.*gate = true;
+		KT1_CHECK(!Ara::AimShot(charge, in, 100, 10));
+		KT1_CHECK(Ara::BlockShot(charge, in, 100, 10, 6));
+		in.*gate = false;
+	}
+	in.energy = 99;
+	KT1_CHECK(!Ara::AimShot(charge, in, 100, 11));
+	KT1_CHECK_EQ(charge.armedAt, -1);
+	KT1_CHECK_EQ(charge.lastAim, -1);
+	in.energy = 100;
+	KT1_CHECK(!Ara::BlockShot(charge, in, 100, 12, 6)); // BlockShot does not create an arm
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 12));
+	KT1_CHECK(Ara::BlockShot(charge, in, 100, 17, 6));
+	KT1_CHECK(!Ara::BlockShot(charge, in, 100, 18, 6));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 42));
+	KT1_CHECK_EQ(charge.armedAt, 12);
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 73));
+	KT1_CHECK_EQ(charge.armedAt, 73);
+	KT1_CHECK(Ara::BlockShot(charge, in, 100, 73, 6));
+	charge.armedAt = -1; // FireWeapon2 consumes the charge
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 74));
+	KT1_CHECK_EQ(charge.armedAt, 74);
+}
+
+KT1_CASE("ANM-ARA-04", "recoil and the flash and death sleeps retain Lua's sim-rate rounding") {
+	KT1_CHECK_EQ(Ara::RecoilDistance(1), 2 * Ara::RecoilDistance(0));
+	KT1_CHECK_EQ(Ara::SleepFrames(Ara::FLASH_MS, 30), 2);
+	KT1_CHECK_EQ(Ara::SleepFrames(Ara::FLASH_MS, 10), 1);
+	KT1_CHECK_EQ(Ara::SleepFrames(0, 30), 1);
+	KT1_CHECK_EQ(Ara::DeathMillis(0.5f, 0.2f, 0.75f), 650);
+	KT1_CHECK_EQ(Ara::SleepFrames(Ara::DeathMillis(0.5f, 0.2f, 0.75f), 30), 19);
+	KT1_CHECK_EQ(Ara::SleepFrames(Ara::DeathMillis(0.5f, 0.2f, 0.75f), 10), 6);
+}

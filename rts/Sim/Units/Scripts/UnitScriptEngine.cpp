@@ -33,6 +33,7 @@ CR_BIND(CUnitScriptEngine, )
 
 CR_REG_METADATA(CUnitScriptEngine, (
 	CR_MEMBER(animating),
+	CR_MEMBER(nativeScripts),
 
 	// always null when saving
 	CR_IGNORED(currentScript)
@@ -125,6 +126,23 @@ void CUnitScriptEngine::RemoveInstance(CUnitScript* instance)
 		return;
 
 	spring::VectorErase(animating, instance);
+}
+
+void CUnitScriptEngine::AddNativeInstance(CUnitScript* instance)
+{
+	spring::VectorInsertUnique(nativeScripts, instance);
+}
+
+void CUnitScriptEngine::RemoveNativeInstance(CUnitScript* instance)
+{
+	// Keep creation order stable for simultaneous native script wake-ups.
+	std::erase(nativeScripts, instance);
+}
+
+void CUnitScriptEngine::NativeFrame(int frame)
+{
+	for (CUnitScript* script : nativeScripts)
+		script->NativeFrame(frame);
 }
 
 void CUnitScriptEngine::Tick(int deltaTime)

@@ -690,6 +690,7 @@ end
 --------------------------------------------------------------------------------
 
 function gadget:UnitCreated(unitID, unitDefID)
+	if Spring.UnitScript.HasNativeScript and Spring.UnitScript.HasNativeScript(unitID) then return end
 	local ud = UnitDefs[unitDefID]
 	local chunk = scripts[ud.scriptName]
 	if (not chunk) then return end

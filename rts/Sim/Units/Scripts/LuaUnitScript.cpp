@@ -7,6 +7,7 @@
 #include "CobDefines.h"
 #include "CobInstance.h"
 #include "LuaInclude.h"
+#include "KT1AraCommanderScript.h"
 #include "NullUnitScript.h"
 #include "UnitScriptFactory.h"
 #include "LuaScriptNames.h"
@@ -1043,6 +1044,7 @@ bool CLuaUnitScript::PushEntries(lua_State* L)
 	lua_createtable(L, 0, 25);
 
 	REGISTER_LUA_CFUNC(CreateScript);
+	REGISTER_LUA_CFUNC(HasNativeScript);
 	REGISTER_LUA_CFUNC(UpdateCallIn);
 	REGISTER_LUA_CFUNC(CallAsUnit);
 
@@ -1151,7 +1153,21 @@ static inline int ParseAxis(lua_State* L, const char* caller, int index)
 /******************************************************************************/
 
 
-/*** Create a Lua unit script for the given unit, replacing any existing script.
+/*** Report whether the native script factory owns this unit.
+ *
+ * @function UnitScriptTable.HasNativeScript
+ * @param unitID UnitID
+ * @return boolean
+ */
+int CLuaUnitScript::HasNativeScript(lua_State* L)
+{
+	const CUnit* unit = ParseUnit(L, __func__, 1);
+	lua_pushboolean(L, unit != nullptr && dynamic_cast<CKT1AraCommanderScript*>(unit->script) != nullptr);
+	return 1;
+}
+
+
+/*** Create a Lua unit script for the given unit, replacing any existing Lua or COB script.
  *
  * @function UnitScriptTable.CreateScript
  * @param unitID UnitID
@@ -1165,6 +1181,9 @@ int CLuaUnitScript::CreateScript(lua_State* L)
 
 	if (unit == nullptr)
 		return 0;
+
+	if (dynamic_cast<CKT1AraCommanderScript*>(unit->script) != nullptr)
+		return luaL_error(L, "%s(): native unit script is already installed", __func__);
 
 	// check table of callIns
 	// (we might not get a chance to clean up later on, if something is wrong)
