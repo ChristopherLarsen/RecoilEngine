@@ -33,7 +33,6 @@
 
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 
-#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -43,6 +42,7 @@
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Draw/OrderLines/RibbonShader.h"
+#include "Game/KT1/Draw/OrderLines/RibbonSubmission.h"
 #include "Game/KT1/Host/Capture/KT1Capture.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawOrderReads.h"
@@ -71,7 +71,7 @@ LuaNumber EngPow(LuaNumber a, LuaNumber b) { return math::pow(a, b); }   // the 
 
 constexpr int MAX_UNITS = 1000;       // PLACEHOLDER (hud_orderlines MAX_UNITS_GL4): units the ribbon look draws
 constexpr int GUARD = 25;             // DESIGN: the engine's CMD.GUARD
-constexpr size_t STRIDE = 24 * 4;     // DESIGN: 20 floats and the 4 unsigned ints of the unit's instance data, as the Lua layer's
+constexpr size_t STRIDE = RIBBON_INSTANCE_STRIDE;
 constexpr const char* PROGRAM = "KT1 OrderRibbons";
 
 // Lua tonumber of a def's custom parameter: a whole number in the string (spaces around allowed), else none
@@ -356,60 +356,6 @@ struct Ribbons::Impl {
 		book.uploads.clear();
 	}
 
-	void LogSubmission(uint32_t draw, bool instances) const {
-#ifndef HEADLESS
-		struct GpuInstance {
-			OG::Instance geometry;
-			std::array<uint32_t, 4> unitData;
-		};
-		static_assert(sizeof(GpuInstance) == STRIDE);
-		struct SlotIdentity {
-			const char* kind = "empty";
-			int unit = -1, index = 0;
-		};
-		std::vector<SlotIdentity> slots(book.slots.high);
-		// A removed group retains its last submission until its queued slot is cleared.
-		for (const OG::RGroup& group : book.grouper.pool) {
-			if (group.first < 0) continue;
-			for (int i = 0; i < group.nInst; ++i) {
-				const int at = group.first + i;
-				slots[at] = {"unit", book.unitOf[at], i + 1};
-			}
-		}
-		for (const auto& [beacon, ferry] : book.ferries) {
-			if (ferry.first < 0) continue;
-			for (int i = 0; i < ferry.nInst; ++i) slots[ferry.first + i] = {"ferry", beacon, i + 1};
-		}
-		const int hover = book.HoverKey();
-		const SlotIdentity hoverSlot = hover > 0 && hover <= book.slots.high ? slots[hover - 1] : SlotIdentity{};
-		LOG("[D13SUBMIT] arm=native draw=%u high=%d pending=%zu dirty=%zu hoverSlot=%d hoverKind=%s hoverUnit=%d hoverLeg=%d",
-			draw, book.slots.high, book.PendingSlots(), book.DirtyReads(), hover, hoverSlot.kind, hoverSlot.unit, book.HoverLeg());
-
-		if (!instances) return;
-		// Read the exact instance stream just submitted, including holes and the four unsigned instData words.
-		std::vector<GpuInstance> gpu(slots.size());
-		GLint previous = 0;
-		glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previous);
-		glBindBuffer(GL_ARRAY_BUFFER, inst);
-		glGetBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(gpu.size() * STRIDE), gpu.data());
-		glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previous));
-		for (size_t at = 0; at < gpu.size(); ++at) {
-			std::string data;
-			for (const float field : gpu[at].geometry) {
-				char value[32];
-				std::snprintf(value, sizeof(value), "%.9g", static_cast<double>(field));
-				if (!data.empty()) data += ',';
-				data += value;
-			}
-			for (const uint32_t field : gpu[at].unitData) data += "," + std::to_string(field);
-			const SlotIdentity& row = slots[at];
-			LOG("[D13INST] arm=native draw=%u slot=%zu kind=%s unit=%d i=%d data=%s",
-				draw, at, row.kind, row.unit, row.index, data.c_str());
-		}
-#else
-		(void)draw; (void)instances;
-#endif
-	}
 };
 
 Ribbons::Ribbons() : impl(std::make_unique<Impl>()) {}
@@ -532,7 +478,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		const uint32_t captureDraw = (in.probeCaptureQueues || in.probeMidInstances) ? Capture::DueDraw() : 0;
 		if (captureDraw != 0 && captureDraw == facts.Frame() && captureDraw != m.lastProbeDraw) {
 			m.lastProbeDraw = captureDraw;
-			m.LogSubmission(captureDraw, in.probeMidInstances);
+			LogRibbonSubmission(captureDraw, m.inst, book, in.probeMidInstances);
 		}
 	}
 	const int drawn = any ? book.instances : 0;
