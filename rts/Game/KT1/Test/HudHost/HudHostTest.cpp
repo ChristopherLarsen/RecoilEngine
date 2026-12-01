@@ -1,0 +1,78 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/HudHost/HudHostRules.h, engine-free. Cases as tools/test/cases/ui_scale_fit.lua and
+// tools/ui/hudstyle/test_layout_default.py give them for the Lua.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
+#include "Game/KT1/Core/HudHost/Status.h"
+
+using namespace KT1::Core::HudHost;
+
+KT1_CASE("HUDHOST-LAYOUT-START", "a match always starts in C; a saved A or B is migrated, none or C is not") {
+	std::string layout; int stamp = 0;
+	LayoutStart s = StartLayout("", layout, stamp);
+	KT1_CHECK(s.layout == "c" && !s.migrated && layout == "c" && stamp == 2);
+	s = StartLayout("c", layout, stamp);
+	KT1_CHECK(!s.migrated);
+	s = StartLayout("a", layout, stamp);
+	KT1_CHECK(s.migrated && layout == "c");
+	KT1_CHECK(KnownLayout("c") && !KnownLayout("b"));
+}
+
+KT1_CASE("HUDHOST-NEED-HEIGHT", "the floor until the economy panel is measured, then the stack") {
+	const ScaleBudget b;
+	KT1_CHECK_EQ(NeedHeight(b, -1), 720.0f);
+	KT1_CHECK_EQ(NeedHeight(b, 100), 720.0f);         // 16 + 100 + 8 + 396 + 56 = 576 < 720
+	KT1_CHECK_EQ(NeedHeight(b, 327), 803.0f);         // the status-card economy panel (2026-11-13)
+}
+
+KT1_CASE("HUDHOST-FIT-SCALE", "the wanted scale held to what the window height allows") {
+	const ScaleBudget b;
+	KT1_CHECK_EQ(FitScale(b, 1.0f, 1080, 327), 1.0f);
+	KT1_CHECK_EQ(FitScale(b, 1.5f, 1080, 327), 1080.0f / 803.0f);   // 150 % at 1920 x 1080 (L11004, L11059)
+	KT1_CHECK_EQ(FitScale(b, 2.0f, 1440, -1), 2.0f);
+}
+
+KT1_CASE("HUDHOST-CHOSEN-SCALE", "no saved scale: 125 % below 900 px high, else 100 %; the option range 50 to 200") {
+	ScaleInputs in; in.vsy = 1080;
+	KT1_CHECK_EQ(ChosenScale(in), 1.0f);
+	in.vsy = 768;
+	KT1_CHECK_EQ(ChosenScale(in), 1.25f);
+	in.uiscale = 150;
+	KT1_CHECK_EQ(ChosenScale(in), 1.5f);
+	KT1_CHECK(ClampUiScale(20) == 50 && ClampUiScale(300) == 200 && ClampUiScale(110) == 110);
+}
+
+KT1_CASE("HUDHOST-DP-RATIO", "dp ratio at 1080p 100 %, 150 % held by the height budget, the 720p floor and the DPI floor") {
+	const ScaleRules r;
+	ScaleInputs in; in.ecoDp = 327;
+	KT1_CHECK_EQ(DpRatio(r, in), 1.0f);
+	in.uiscale = 150;
+	KT1_CHECK_EQ(DpRatio(r, in), 1080.0f / 803.0f);              // held: 1.345 not 1.5
+	ScaleInputs s; s.vsx = 1280; s.vsy = 720; s.ecoDp = -1;
+	KT1_CHECK_EQ(DpRatio(r, s), 0.75f * 1.25f > 1.0f ? 1.0f : 0.9375f);   // 720p: floor 0.75 x 125 %, fit 1280/1280 = 1
+	ScaleInputs w; w.vsx = 1920; w.vsy = 1080; w.displayScale = 1.5f; w.ecoDp = 100;
+	KT1_CHECK_EQ(DpRatio(r, w), 1.125f);                         // 0.75 x 1.5 > 1.0
+}
+
+KT1_CASE("HUDHOST-FRACTIONAL-SCALE", "a saved fractional scale is preserved through the context dp ratio") {
+	constexpr float pct = 112.75f;
+	ScaleInputs in;
+	in.uiscale = ClampUiScale(pct);
+	KT1_CHECK_EQ(in.uiscale, pct);
+	KT1_CHECK_EQ(ChosenScale(in), pct / 100.0f);
+	KT1_CHECK_EQ(DpRatio(ScaleRules{}, in), pct / 100.0f);
+}
+
+KT1_CASE("HUDHOST-STATUS", "status reports the engine's modes in HUD order") {
+	using KT1::Core::HudHost::Status;
+	const auto parts = Status(false, 17, "move & patrol", "free", true);
+	KT1_CHECK_EQ(parts.order, std::string("Order: Move & patrol · right click cancels"));
+	KT1_CHECK_EQ(parts.Line(), std::string("Order: Move & patrol · right click cancels   Free camera   Build keys: press again for the next item"));
+	KT1_CHECK_EQ(Status(false, -4, "", "ov", false).order, std::string("Order: -4 · right click cancels"));
+	KT1_CHECK_EQ(Status(false, 0, "", "rot", false).Line(), std::string("Free camera"));
+	KT1_CHECK_EQ(Status(false, 0, "", "fps", false).Line(), std::string("Free camera"));
+	KT1_CHECK(Status(false, 0, "ignored", "kardashev", false).Line().empty());
+	KT1_CHECK(Status(true, 17, "move", "free", true).Line().empty());
+}
