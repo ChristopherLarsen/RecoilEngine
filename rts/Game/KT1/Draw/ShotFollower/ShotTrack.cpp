@@ -45,7 +45,7 @@ constexpr float HEAD_MIN_LENGTH = 0.001f;    // DESIGN: the ribbon shader's mini
 
 template<class F> void ForEachColumn(ShotTracks& t, F f) {
 	f(t.weaponDef); f(t.owner); f(t.recipe); f(t.flags); f(t.pos); f(t.vel);
-	f(t.drawFrom); f(t.drawTo); f(t.history); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
+	f(t.drawFrom); f(t.drawTo); f(t.prim); f(t.history); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
 	f(t.checkAt); f(t.depth); f(t.d2); f(t.band); f(t.life); f(t.ribbonStep); f(t.path); f(t.wake); f(t.wakeTime); f(t.wakeU);
 }
 
@@ -134,6 +134,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	t.vel[slot] = m.vel;
 	t.drawFrom[slot] = m.preFramePos;
 	t.drawTo[slot] = m.pos;
+	if (r.prim.on) SamplePrim(t.prim[slot], c.in.step, shot.projectile, m.pos, m.vel);
 	const bool collapsed = Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon) && !r.layered);
 	Set(flags, TrackFlag::Collapsed, collapsed);
 	if (collapsed) ++stats.collapsed;
@@ -159,6 +160,12 @@ Plan::PlanShot Banded(Ctx& c, Slot slot, int32_t projectile) {
 	const Plan::Band band = Has(t.flags[slot], TrackFlag::Collapsed) ? Plan::BAND_BEYOND
 		: Plan::BandOf(c.in.config.plan, t.d2[slot]);
 	t.band[slot] = static_cast<uint8_t>(band);
+	if (r.prim.on) {
+		PrimSample& sample = t.prim[slot];
+		const Vec3 toCamera = Sub(sample.position, c.in.camera);
+		const float distance = toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z;
+		sample.band = static_cast<uint8_t>(Plan::BandOf(c.in.config.plan, distance));
+	}
 	Plan::PlanShot out;
 	out.id = projectile;
 	out.priority = r.priority;
@@ -664,15 +671,15 @@ void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFrac
 	constexpr float MOVING = 1e-3f;   // DESIGN (gfx_shots.lua Prims): a still projectile has no direction to draw
 	for (const Plan::PlanShot& shot : s.plan) {
 		const Parts::Slot slot = t.shots.SlotOf(shot.id);
-		if (slot == Core::DenseIndex::NONE || t.band[slot] > Plan::BAND_FAR
-			|| Parts::Has(t.flags[slot], TrackFlag::Collapsed)) continue;
+		if (slot == Core::DenseIndex::NONE || Parts::Has(t.flags[slot], TrackFlag::Collapsed)) continue;
 		const PrimPart& prim = config.recipes[t.recipe[slot]].prim;
 		if (!CanDrawPrim(prim)) continue;
-		const float speed = Parts::Length(t.vel[slot]);
+		const PrimSample& sample = t.prim[slot];
+		if (sample.step < 0 || sample.band > Plan::BAND_FAR) continue;
+		const float speed = Parts::Length(sample.displacement);
 		if (speed <= MOVING) continue;
-		const Vec3 dir = Parts::Mul(t.vel[slot], 1.0f / speed);
-		const Vec3 from = t.drawFrom[slot];
-		const Vec3 centre = Parts::Add(from, Parts::Mul(Parts::Sub(t.drawTo[slot], from), stepFraction));
+		const Vec3 dir = Parts::Mul(sample.displacement, 1.0f / speed);
+		const Vec3 centre = Parts::Add(sample.position, Parts::Mul(sample.displacement, stepFraction));
 		if (static_cast<int32_t>(s.prims.items.size()) >= s.prims.max) break;
 		s.prims.items.push_back({{centre.x, centre.y, centre.z, prim.length}, {dir.x, dir.y, dir.z, prim.radius},
 			{prim.rgba[0], prim.rgba[1], prim.rgba[2], 1.0f}});

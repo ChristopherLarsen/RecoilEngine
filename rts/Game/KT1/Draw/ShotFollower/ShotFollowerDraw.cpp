@@ -72,9 +72,21 @@ void System::DrawRibbons(const DrawContext& ctx, bool smoke) {
 	}
 }
 
+void System::DrawPrims(const DrawContext& ctx) {
+	RebuildPrims(state, config, ctx.facts.StepFraction());
+	state.stats.primsDrawn = static_cast<uint32_t>(primRenderer.Draw(state.prims.items, ctx.facts));
+	state.stats.prims += state.stats.primsDrawn;
+}
+
 // alpha smoke first, bodies and bubbles, then everything additive
 void System::DrawAll(const DrawContext& ctx) {
 	const spring_time from = spring_gettime();
+	if (primProofOnly) {
+		DrawPrims(ctx);
+		costs.drawMs += (spring_gettime() - from).toMilliSecsf();
+		++costs.draws;
+		return;
+	}
 	RebuildRibbonHeads(state, config, ctx.facts.StepFraction(), clock.now);
 	const float since = clock.now > bodiesAt ? clock.now - bodiesAt : 0.0f;
 	const auto bodies = [&](BodyLook look, float pulse) {
@@ -87,9 +99,7 @@ void System::DrawAll(const DrawContext& ctx) {
 	bodies(BodyLook::Bomb, 0.0f);
 	puffRenderers[2].Draw(state.puffs[2], ctx.facts, clock.now);     // DESIGN: bubble
 	DrawRibbons(ctx, false);
-	RebuildPrims(state, config, ctx.facts.StepFraction());
-	state.stats.primsDrawn = static_cast<uint32_t>(primRenderer.Draw(state.prims.items, ctx.facts));
-	state.stats.prims += state.stats.primsDrawn;
+	DrawPrims(ctx);
 	puffRenderers[1].Draw(state.puffs[1], ctx.facts, clock.now);     // DESIGN: glow
 	for (size_t i = 0; i < layerRenderers.size(); ++i)               // darkening pools come first in the list
 		layerRenderers[i]->Draw(state.layers[i].pool, ctx.facts, clock.now);

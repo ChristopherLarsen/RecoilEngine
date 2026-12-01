@@ -11,6 +11,8 @@
 #include <memory>
 #include <span>
 
+#include "Game/KT1/Core/FxEvents/FxTypes.h"
+
 namespace KT1 {
 
 class FrameFacts;
@@ -21,6 +23,28 @@ namespace ShotFollower {
 constexpr int PRIM_SIDES = 8;              // DESIGN (fx_prim.lua): sides of the hull
 constexpr int PRIM_VERTEX_FLOATS = 4;      // lateral coordinates, axial coordinate, and face shade
 constexpr int PRIM_VERTICES_PER_SIDE = 12;  // two hull triangles, one nose triangle and one tail triangle
+
+struct PrimSample {
+	Core::Fx::Vec3 position;
+	Core::Fx::Vec3 displacement;
+	int32_t step = -1;
+	uint8_t band = 0;
+};
+
+// gfx_shots.lua reads a continued shot on alternating steps, otherwise carrying its last displacement.
+inline void SamplePrim(PrimSample& p, int32_t step, int32_t id, const Core::Fx::Vec3& actual,
+	const Core::Fx::Vec3& velocity) {
+	if (p.step < 0 || p.step != step - 1) {
+		p.position = actual;
+		p.displacement = velocity;
+	} else if ((static_cast<uint32_t>(step) ^ static_cast<uint32_t>(id)) & 1u) {
+		p.position = {p.position.x + p.displacement.x, p.position.y + p.displacement.y, p.position.z + p.displacement.z};
+	} else {
+		p.displacement = {actual.x - p.position.x, actual.y - p.position.y, actual.z - p.position.z};
+		p.position = actual;
+	}
+	p.step = step;
+}
 
 struct PrimInstance {
 	float centreLength[4];                 // world-space centre, total length

@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/DrawHost/UnitSphere.h"
+#include "Game/KT1/Draw/ShotFollower/ShotPrimState.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 #include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
@@ -695,7 +696,7 @@ KT1_CASE("SHOTT-PRIM-MESH", "the shared slug is an eight-sided hull, pointed nos
 	KT1_CHECK(mesh[3] > mesh[4 * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS + 3]);
 }
 
-KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive centre follows the sampled draw segment and excludes stationary, collapsed and distant shots") {
+KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample and excludes stationary, collapsed and distant shots") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotRecipe& recipe = rig.config.recipes[1];
 	recipe.prim.on = true;
@@ -727,15 +728,15 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive centre follows the sampled draw seg
 	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
 	if (rig.state.prims.items.empty()) return;
 	const PrimInstance first = rig.state.prims.items.front();
-	KT1_CHECK(Near(first.centreLength[0], 2.0f) && Near(first.centreLength[2], 4.0f)
+	KT1_CHECK(Near(first.centreLength[0], 10.0f) && Near(first.centreLength[2], 8.0f)
 		&& Near(first.centreLength[3], recipe.prim.length));
 	KT1_CHECK(Near(first.directionRadius[0], -1.0f) && Near(first.directionRadius[3], recipe.prim.radius));
 	KT1_CHECK(Near(first.colour[0], 0.25f) && Near(first.colour[1], 0.5f) && Near(first.colour[2], 0.75f));
 
 	RebuildPrims(rig.state, rig.config, 0.75f);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
-	KT1_CHECK(!rig.state.prims.items.empty() && Near(rig.state.prims.items.front().centreLength[0], 8.0f)
-		&& Near(rig.state.prims.items.front().centreLength[2], 7.0f));
+	KT1_CHECK(!rig.state.prims.items.empty() && Near(rig.state.prims.items.front().centreLength[0],
+		10.0f - 0.75f * 300.0f * Rate::StepSeconds()) && Near(rig.state.prims.items.front().centreLength[2], 8.0f));
 	KT1_CHECK(rig.state.stats.puffs == 0 && rig.state.stats.segments == 0 && rig.state.stats.prims == 0);
 	rig.End(1);
 	RebuildPrims(rig.state, rig.config, 1.0f);
@@ -748,6 +749,81 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive centre follows the sampled draw seg
 	KT1_CHECK(!DescribeRecipeCoverage(rig.state, recipe, false).prim);
 	RebuildPrims(rig.state, rig.config, 1.0f);
 	KT1_CHECK(rig.state.prims.items.empty());
+}
+
+KT1_RATE_CASE("SHOTT-PRIM-STEER", "real reads derive displacement from the carried pose and offsets extrapolate it") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& recipe = rig.config.recipes[1];
+	recipe.prim.on = true;
+	recipe.prim.length = 4.0f;    // TEST-ONLY: visibly distinct position, forward offset and nose
+	recipe.prim.radius = 1.0f;
+	InitFollower(rig.state, rig.config, 1024);
+	ShotSample& shot = rig.Shot(1);     // id 1: even steps after adoption carry, odd steps read
+	shot.preFramePos = {2.0f, 100.0f, 1.0f};
+	shot.pos = {10.0f, 100.0f, 4.0f};
+	shot.vel = {4.0f, 0.0f, 0.0f};
+	rig.Step(-1, true);
+
+	const auto expect = [&](float offset, float x, float z, float dirX, float dirZ) {
+		RebuildPrims(rig.state, rig.config, offset);
+		KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 1);
+		if (rig.state.prims.items.empty()) return;
+		const PrimInstance& p = rig.state.prims.items[0];
+		KT1_CHECK(Near(p.centreLength[0], x) && Near(p.centreLength[2], z));
+		KT1_CHECK(Near(p.directionRadius[0], dirX) && Near(p.directionRadius[2], dirZ));
+	};
+	expect(0.0f, 10.0f, 4.0f, 1.0f, 0.0f);
+	expect(0.75f, 13.0f, 4.0f, 1.0f, 0.0f);
+
+	shot.preFramePos = {9.0f, 100.0f, -2.0f};
+	shot.pos = {16.0f, 100.0f, 12.0f};
+	shot.vel = {-9.0f, 0.0f, 0.0f};
+	rig.Step(-1, true);
+	expect(0.0f, 16.0f, 12.0f, 0.6f, 0.8f);
+	expect(0.5f, 19.0f, 16.0f, 0.6f, 0.8f);
+
+	shot.pos = {7.0f, 100.0f, 14.0f};
+	shot.vel = {5.0f, 0.0f, 5.0f};
+	rig.Step(-1, true);
+	expect(0.5f, 25.0f, 24.0f, 0.6f, 0.8f);     // carried step: ignores the changed real position and velocity
+
+	shot.pos = {22.0f, 100.0f, 17.0f};
+	shot.vel = {8.0f, 0.0f, -1.0f};
+	rig.Step(-1, true);
+	expect(0.5f, 22.0f, 15.5f, 0.0f, -1.0f);    // displacement is actual minus carried, not minus the raw previous sample
+
+	++rig.step;      // a gap drops interpolation history, as the Lua plan does
+	shot.pos = {30.0f, 100.0f, 40.0f};
+	shot.vel = {0.0f, 0.0f, 8.0f};
+	rig.Step(-1, true);
+	expect(0.75f, 30.0f, 46.0f, 0.0f, 1.0f);
+}
+
+KT1_CASE("SHOTT-PRIM-GL-STATE", "scoped prim state restores pre-bound objects and separate blend factors on draw and failed setup") {
+	struct Device {
+		PrimBindings objects{17, 23, 41};
+		PrimRaster raster{false, false, true, true, 3, 5, 7, 11, 13};
+		int rasterWrites = 0;
+		PrimBindings ReadBindings() const { return objects; }
+		PrimRaster ReadRaster() const { return raster; }
+		void WriteBindings(const PrimBindings& value) { objects = value; }
+		void WriteRaster(const PrimRaster& value) { raster = value; ++rasterWrites; }
+	} device;
+	const auto before = device.objects;
+	const auto raster = device.raster;
+	const auto failSetup = [&]() {
+		const PreservePrimState caller(device, false);
+		device.objects = {29, 0, 0};   // shader/VAO upload failed after changing foreign bindings
+		return false;
+	};
+	KT1_CHECK(!failSetup());
+	KT1_CHECK(device.objects == before && device.raster == raster && device.rasterWrites == 0);
+	{
+		const PreservePrimState caller(device, true);
+		device.objects = {};
+		device.raster = {true, true, true, false, 31, 37, 43, 37, 43};
+	}
+	KT1_CHECK(device.objects == before && device.raster == raster && device.rasterWrites == 1);
 }
 
 KT1_RATE_CASE("SHOTT-TRANSPARENT-PARTS", "authored transparent strips and analytic streams keep their coverage with real pools") {

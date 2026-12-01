@@ -84,11 +84,13 @@ private:
 	bool MakeRenderers();
 	void KillRenderers();
 	void DrawAll(const DrawContext& ctx);
+	void DrawPrims(const DrawContext& ctx);
 	void DrawRibbons(const DrawContext& ctx, bool smoke);
 
 	FollowerConfig config;
 	const DrawView* view = nullptr;           // the frame's, from Genesis: what a hosted draw is given
 	bool hosted = false;
+	bool primProofOnly = false;           // the held prim fixture isolates primitive pixels
 	KT1::FxDraw::RosterConfig roster;
 	FollowerState state;
 	struct RibbonPair { std::unique_ptr<KT1::FxDraw::RibbonRenderer> core, head; };

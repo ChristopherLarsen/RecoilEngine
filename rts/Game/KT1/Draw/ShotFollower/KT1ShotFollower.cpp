@@ -80,6 +80,11 @@ Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictne
 }
 
 void System::Start() {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto scene = options.find("shots_case");
+	const auto capture = options.find("kt1_capture");
+	primProofOnly = scene != options.end() && scene->second == "prim_hold"
+		&& capture != options.end() && capture->second == "1";
 	roster = Data::Load<KT1::FxDraw::RosterConfig>("fxroster");
 	KT1::FxDraw::View().Init({});
 	ends.reserve(ENDS_MAX);
@@ -143,7 +148,7 @@ bool System::DrawReady(const DrawContext& ctx) {
 	ownership.drawnFrame = ctx.facts.Frame();
 	if (lastStainStep != ctx.facts.Step()) {
 		lastStainStep = ctx.facts.Step();
-		if (!stainsReady) DiscardPendingStains(state);
+		if (primProofOnly || !stainsReady) DiscardPendingStains(state);
 		Stains(clock.simNow);
 	}
 	return true;

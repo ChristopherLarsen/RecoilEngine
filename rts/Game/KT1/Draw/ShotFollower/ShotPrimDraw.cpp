@@ -5,12 +5,52 @@
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
-#include "Rendering/GL/SubState.h"
+#include "Game/KT1/Draw/ShotFollower/ShotPrimState.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Shaders/Shader.h"
 
 namespace KT1::ShotFollower {
 namespace {
+
+int ReadInteger(GLenum name) {
+	GLint value = 0;
+	glGetIntegerv(name, &value);
+	return value;
+}
+
+void SetEnabled(GLenum cap, bool enabled) {
+	if (enabled) glEnable(cap); else glDisable(cap);
+}
+
+struct PrimGlDevice {
+	PrimBindings ReadBindings() const {
+		return {ReadInteger(GL_CURRENT_PROGRAM), ReadInteger(GL_VERTEX_ARRAY_BINDING), ReadInteger(GL_ARRAY_BUFFER_BINDING)};
+	}
+
+	PrimRaster ReadRaster() const {
+		GLboolean depthWrite = GL_FALSE;
+		glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWrite);
+		return {glIsEnabled(GL_DEPTH_TEST) != GL_FALSE, depthWrite != GL_FALSE, glIsEnabled(GL_BLEND) != GL_FALSE,
+			glIsEnabled(GL_CULL_FACE) != GL_FALSE, ReadInteger(GL_DEPTH_FUNC), ReadInteger(GL_BLEND_SRC_RGB),
+			ReadInteger(GL_BLEND_DST_RGB), ReadInteger(GL_BLEND_SRC_ALPHA), ReadInteger(GL_BLEND_DST_ALPHA)};
+	}
+
+	void WriteBindings(const PrimBindings& state) const {
+		glUseProgram(static_cast<GLuint>(state.program));
+		glBindVertexArray(static_cast<GLuint>(state.vao));
+		glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(state.buffer));
+	}
+
+	void WriteRaster(const PrimRaster& state) const {
+		SetEnabled(GL_DEPTH_TEST, state.depth);
+		glDepthFunc(static_cast<GLenum>(state.depthFunc));
+		glDepthMask(state.depthWrite ? GL_TRUE : GL_FALSE);
+		SetEnabled(GL_BLEND, state.blend);
+		glBlendFuncSeparate(static_cast<GLenum>(state.srcRgb), static_cast<GLenum>(state.dstRgb),
+			static_cast<GLenum>(state.srcAlpha), static_cast<GLenum>(state.dstAlpha));
+		SetEnabled(GL_CULL_FACE, state.cull);
+	}
+};
 
 constexpr const char* NAME = "ShotFollower.prim";
 
@@ -49,8 +89,13 @@ PrimRenderer::PrimRenderer() = default;
 PrimRenderer::~PrimRenderer() = default;
 
 bool PrimRenderer::Init(int32_t capacity) {
+	if (capacity <= 0 || !VAO::IsSupported() || !VBO::IsSupported(GL_ARRAY_BUFFER)) {
+		Kill();
+		return false;
+	}
+	PrimGlDevice device;
+	const PreservePrimState caller(device, false);
 	Kill();
-	if (capacity <= 0 || !VAO::IsSupported() || !VBO::IsSupported(GL_ARRAY_BUFFER)) return false;
 	const PrimMesh mesh = MakePrimMesh();
 	gl = FxDraw::MakeFxGl(NAME, VERTEX, FRAGMENT, capacity, sizeof(PrimInstance), mesh, PRIM_VERTEX_FLOATS);
 	if (gl == nullptr) return false;
@@ -67,10 +112,11 @@ void PrimRenderer::Kill() { FxDraw::KillFxGl(gl); }
 int32_t PrimRenderer::Draw(std::span<const PrimInstance> instances, const FrameFacts& facts) {
 	if (gl == nullptr || instances.empty()) return 0;
 	const int32_t count = std::min(static_cast<int32_t>(instances.size()), gl->capacity);
+	PrimGlDevice device;
+	const PreservePrimState caller(device, true);
 	FxDraw::UploadFx(*gl, instances.data(), 0, count);
-	using namespace GL::State;
-	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA),
-		DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL), DepthMask(GL_TRUE), Culling(GL_FALSE));
+	device.WriteRaster({true, true, true, false, GL_LEQUAL, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+		GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA});
 	gl->shader->Enable();
 	gl->shader->SetUniformMatrix4x4("viewProj", false, &facts.Camera().viewProj.m[0]);
 	FxDraw::DrawFx(*gl, count);
