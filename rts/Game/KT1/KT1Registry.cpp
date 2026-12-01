@@ -25,6 +25,7 @@
 #include "Host/HostReset.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
+#include "Core/UnitCap/UnitCapSwitch.h"
 #include "System/Exceptions.h"
 
 #include <algorithm>
@@ -42,6 +43,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/Log/ILog.h"
 #include "System/StringHash.h"
 #include "System/Sync/SyncedPrimitiveBase.h"
@@ -136,8 +138,13 @@ void Registry::EnsureInit() {
 		return it == opts.end() ? std::string() : std::string(it->second.c_str());
 	};
 	std::vector<Core::Registry::SystemSwitch> switches;
-	for (const auto& r : rules)
-		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, r->info.defaultOn});
+	for (const auto& r : rules) {
+		// Older games lack the UnitCap hook package. Resolve the archive default before the usual
+		// option precedence, including before H06 validates which native chunks the match requires.
+		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
+		const bool defaultOn = r->info.defaultOn || (marker != nullptr && CFileHandler::FileExists(marker, SPRING_VFS_MOD));
+		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
+	}
 	for (const auto& s : switches) {
 		if (s.family.empty()) continue;
 		const std::string familyOption = Core::Registry::FamilyOption(s.family);
