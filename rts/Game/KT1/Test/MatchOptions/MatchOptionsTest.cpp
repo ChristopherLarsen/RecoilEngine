@@ -163,6 +163,9 @@ KT1_CASE("MCH-CORE-TRUCE", "enemies before the truce's end; allies, missing team
 	SetupValues mv;
 	const Setup s = MakeSetup(mv, {{"truce", "10"}}, {}, 30);
 	KT1_CHECK_EQ(s.truceUntil, 300.0f);
+	const auto oneWay = [](int from, int to) { return from == 1 && to == 2; };
+	KT1_CHECK(Truce(s, true, TruceAllied(1, 2, oneWay), 299));
+	KT1_CHECK(!Truce(s, true, TruceAllied(2, 1, oneWay), 299));
 	KT1_CHECK(Truce(s, true, false, 299));
 	KT1_CHECK(!Truce(s, true, false, 300));
 	KT1_CHECK(!Truce(s, true, true, 10));

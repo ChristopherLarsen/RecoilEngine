@@ -484,6 +484,13 @@ inline bool AllowCommand(const Setup& s, int32_t defID, int32_t cmdID) {
 }
 
 // GG.Options.Truce: both teams given, before the truce's end, not allied (frame compared as the Lua: a number)
+// Spring.AreTeamsAllied(attacker, target) reads the Lua stack from the top.
+// The alliance matrix is directional, so reproduce that lookup order.
+template<typename AlliedTeams>
+inline bool TruceAllied(int attacker, int target, AlliedTeams alliedTeams) {
+	return alliedTeams(target, attacker);
+}
+
 inline bool Truce(const Setup& s, bool bothTeams, bool allied, int32_t frame) {
 	return bothTeams && static_cast<DetMath::LuaNumber>(frame) < s.truceUntil && !allied;
 }

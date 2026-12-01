@@ -45,6 +45,8 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 
+#include "System/Exceptions.h"
+
 #include <cmath>
 #include <string>
 #include <vector>
@@ -91,6 +93,8 @@ public:
 	}
 
 	void Start() override {
+		if (registry.options.empty())
+			throw content_error("MatchOptions has no usable option registry in data/kt1/matchoptions.json");
 		MO::ModOptions opts;
 		for (const auto& [k, val] : CGameSetup::GetModOptions()) opts[k] = val;
 		resolved = MO::Resolve(registry, opts);
@@ -271,7 +275,8 @@ private:
 		const bool both = lua_isnumber(L, 1) && lua_isnumber(L, 2);
 		const int a = lua_isnumber(L, 1) ? lua_toint(L, 1) : -1;   // keyed per id as the Lua's answer (attacker or -1, team or -1)
 		const int t = lua_isnumber(L, 2) ? lua_toint(L, 2) : -1;
-		const bool allied = both && teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(t) && teamHandler.AlliedTeams(a, t);
+		const bool allied = both && teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(t) &&
+			MO::TruceAllied(a, t, [](int from, int to) { return teamHandler.AlliedTeams(from, to); });
 		const bool v = MO::Truce(r->setup, both, allied, gs->frameNum);
 		Native(r, "truce", a, t, 0, v);
 		lua_pushboolean(L, v);
