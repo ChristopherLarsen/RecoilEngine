@@ -2,6 +2,7 @@
 
 #include "unitsync.h"
 #include "unitsync_api.h"
+#include "MapOptionsData.h"
 
 #include <algorithm>
 #include <cstring>
@@ -1278,12 +1279,13 @@ EXPORT(int) GetMapOptionCount(const char* name)
 		CheckNullOrEmpty(name);
 
 		const std::string mapFile = GetMapFile(name);
-		ScopedMapLoader mapLoader(name, mapFile);
-
 		options.clear();
 		optionsSet.clear();
 
-		ParseMapOptions(name);
+		if (!ParseMapOptionsData(name, options, optionsSet)) {
+			ScopedMapLoader mapLoader(name, mapFile);
+			ParseMapOptions(name);
+		}
 
 		optionsSet.clear();
 
