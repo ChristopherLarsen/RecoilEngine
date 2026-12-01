@@ -3,7 +3,9 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
+#include "Game/KT1/Core/UnitCap/UnitCapSwitch.h"
 
 using namespace KT1::Core::UnitCap;
 
@@ -208,4 +210,21 @@ KT1_CASE("UCAP-CORE-PARITY-LAST-ORDER", "inherited MCH-003 R3 discrepancy: the l
 	const auto restored = cap.Restores(f.w, 3, [](int32_t) { return true; }, [](int32_t) { return 0; },
 		[&](int32_t, const Wait& wait) { if (wait.def == 6 && wait.x == 256 && wait.facing == 1) ++row; });
 	KT1_CHECK(restored.size() == 1 && row == 1);
+}
+
+KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with system then MATCH family precedence") {
+	using namespace KT1::Core::Registry;
+	const char* marker = DefaultOnArchiveMarker("unitcap");
+	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/unitcap-v1.txt");
+	KT1_CHECK(DefaultOnArchiveMarker("matchoptions") == nullptr);
+	for (const bool archiveHasMarker : {false, true}) {
+		const SystemSwitch unitCap{"UnitCap", "match", true, true, marker != nullptr && archiveHasMarker};
+		KT1_CHECK(Resolve(unitCap, "", "").mode == (archiveHasMarker ? SwitchMode::On : SwitchMode::Off));
+		KT1_CHECK(Resolve(unitCap, "", "0").mode == SwitchMode::Off);
+		KT1_CHECK(Resolve(unitCap, "", "check").mode == SwitchMode::Check);
+		KT1_CHECK(Resolve(unitCap, "", "1").mode == SwitchMode::On);
+		KT1_CHECK(Resolve(unitCap, "0", "1").mode == SwitchMode::Off);
+		KT1_CHECK(Resolve(unitCap, "check", "0").mode == SwitchMode::Check);
+		KT1_CHECK(Resolve(unitCap, "1", "0").mode == SwitchMode::On);
+	}
 }
