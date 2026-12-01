@@ -58,10 +58,33 @@
 #include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/ArchiveScanner.h"
+#include "System/TdfParser.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "System/Log/ILog.h"
 
 #define MAX_STRING_SIZE (1 << 19) // 512kB excluding null-term
 
+
+namespace {
+
+std::string RequiredMatchOptionsArchiveDigest(const std::string& name) {
+	if (name.empty())
+		throw content_error("[LSH] Required-MatchOptions save has an empty archive name.");
+	const auto checksum = archiveScanner->GetArchiveCompleteChecksumBytes(archiveScanner->ArchiveFromName(name));
+	if (checksum == sha512::raw_digest{})
+		throw content_error("[LSH] Required-MatchOptions save archive is missing: " + name);
+	sha512::hex_digest hex;
+	sha512::dump_digest(checksum, hex);
+	return hex.data();
+}
+
+std::string RequiredMatchOptionsSaveVersion(const std::string& sync, const std::string& game, const std::string& map) {
+	return sync + KT1::Core::Registry::MATCH_OPTIONS_SAVE_SEAL + RequiredMatchOptionsArchiveDigest(game)
+		+ ":" + RequiredMatchOptionsArchiveDigest(map);
+}
+
+} // namespace
 
 CCregLoadSaveHandler::CCregLoadSaveHandler()
 {}
@@ -285,7 +308,10 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 		std::stringstream oss;
 
 		// write our own header. SavePackage() will add its own
-		WriteString(oss, SpringVersion::GetSync());
+		const std::string& sync = SpringVersion::GetSync();
+		const std::string& gameArchive = gameSetup->modName;
+		const bool requiredMatchOptions = gameArchive == KT1::Core::Registry::MATCH_OPTIONS_RETIRED_GAME;
+		WriteString(oss, requiredMatchOptions ? RequiredMatchOptionsSaveVersion(sync, gameArchive, gameSetup->mapName) : sync);
 		WriteString(oss, gameSetup->setupText);
 		WriteString(oss, modName);
 		WriteString(oss, mapName);
@@ -403,19 +429,26 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path)
 
 	ReadString(iss, saveVersion);
 
-	// check saved engine version against current build
-	// in general these will *not* be binary-compatible
-	// (so prefer to terminate loading from PreGame)
-	if (saveVersion != syncVersion)
-		LOG_L(L_WARNING, "[LSH::%s][release=%d] file \"%s\" saved by engine version \"%s\" incompatible with \"%s\"", __func__, SpringVersion::IsRelease(), path.c_str(), saveVersion.c_str(), syncVersion.c_str());
-
-	// read our own header
+	// Read the exact archive names PreGame will use, from the saved script.
+	// The old auxiliary modName field is historically another copy of mapName.
 	ReadString(iss, scriptText);
 	ReadString(iss, modName);
 	ReadString(iss, mapName);
+	TdfParser script(scriptText.c_str(), scriptText.size());
+	const std::string savedGame = script.SGetValueDef("", "GAME\\GameType");
+	const bool requiredMatchOptions = savedGame == KT1::Core::Registry::MATCH_OPTIONS_RETIRED_GAME;
+	const bool hasSeal = saveVersion.find(KT1::Core::Registry::MATCH_OPTIONS_SAVE_SEAL) != std::string::npos;
+	if (requiredMatchOptions || hasSeal) {
+		// A bad identity must never reach CREG, even if LoadBadSaves is enabled.
+		if (!requiredMatchOptions || !hasSeal || saveVersion != RequiredMatchOptionsSaveVersion(
+				syncVersion, savedGame, script.SGetValueDef("", "GAME\\MapName")))
+			throw content_error("[LSH] Required-MatchOptions save engine, game or map identity does not match.");
+	} else if (saveVersion != syncVersion) {
+		LOG_L(L_WARNING, "[LSH::%s][release=%d] file \"%s\" saved by engine version \"%s\" incompatible with \"%s\"", __func__, SpringVersion::IsRelease(), path.c_str(), saveVersion.c_str(), syncVersion.c_str());
+	}
 
 	CGameSetup::LoadSavedScript(path, scriptText);
-	return (saveVersion == syncVersion);
+	return requiredMatchOptions || saveVersion == syncVersion;
 }
 
 /// this should be called on frame 0 when the game has started

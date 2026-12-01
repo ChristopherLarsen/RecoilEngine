@@ -17,6 +17,8 @@
 //             the same keys ("allow_create" def, "allow_command" def cmd, "truce" attacker team, "props" x z), and
 //             return the native value; the gadget keeps its own. The config is compared by mch_options (Check.Report)
 // Lua (synced handles only), Spring.KT1.MatchOptions:
+//   RequiredArchiveVersion() -> supported required-archive version
+//   Dropped()               -> invalid development submissions, formatted as id=value
 //   Valid()                 -> ok, option, reason, depends
 //   Get(id)                 -> the value, or nil       Submitted(id) -> the submitted value (as given, coerced not), or nil
 //   Rated()  DevRun()  Lenient()  SimText()
@@ -125,6 +127,8 @@ public:
 	}
 
 	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "RequiredArchiveVersion", LRequiredArchiveVersion);
+		LuaPushRawNamedCFunc(L, "Dropped", LDropped);
 		LuaPushRawNamedCFunc(L, "Valid", LValid);
 		LuaPushRawNamedCFunc(L, "Get", LGet);
 		LuaPushRawNamedCFunc(L, "Submitted", LSubmitted);
@@ -248,6 +252,24 @@ private:
 	static void PushFound(lua_State* L, const std::map<std::string, MO::Value>& m, const std::string& id) {
 		const auto it = m.find(id);
 		if (it == m.end()) lua_pushnil(L); else Push(L, it->second);
+	}
+
+	static int LRequiredArchiveVersion(lua_State* L) {
+		lua_pushnumber(L, Core::Registry::MATCH_OPTIONS_REQUIRED_ARCHIVE_VERSION);
+		return 1;
+	}
+
+	static int LDropped(lua_State* L) {
+		MatchOptions* r = Self(L);
+		if (r == nullptr) return 0;
+		const auto& dropped = r->resolved.dropped;
+		lua_createtable(L, static_cast<int>(dropped.size()), 0);
+		int index = 1;
+		for (const std::string& option : dropped) {
+			lua_pushsstring(L, option);
+			lua_rawseti(L, -2, index++);
+		}
+		return 1;
 	}
 
 	static int LValid(lua_State* L) {
