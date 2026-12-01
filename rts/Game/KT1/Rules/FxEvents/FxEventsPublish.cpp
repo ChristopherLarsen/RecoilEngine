@@ -192,6 +192,7 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 		s.vel = ToVec(p->speed);
 		s.preFramePos = ToVec(p->preFrameTra.t);
 		if (p->weapon) {
+			s.preFrameVelocity = ToVec(p->preFrameVelocity);
 			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 			s.weaponDef = (wd != nullptr) ? wd->id : -1;
 		}

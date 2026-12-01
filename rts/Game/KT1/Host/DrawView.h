@@ -113,7 +113,7 @@ public:
 	// any live feature, seen or not (GetFeatureEngineDrawMask): the draw state is this client's own
 	bool FeatureDrawState(int id, ObjectDrawState& out) const;
 
-	// GetVisibleProjectiles for the local viewer: synced weapon projectiles in sight and in the camera frustum.
+	// Per-object GetVisibleProjectiles tests for a synced weapon; the caller supplies the candidate IDs.
 	bool VisibleWeaponProjectile(int id) const;
 
 private:

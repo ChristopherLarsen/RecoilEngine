@@ -129,7 +129,7 @@ struct Rig {
 		m.owner = 7;
 		m.ownerAllyTeam = 0;
 		m.pos = {0.0f, 100.0f, 0.0f};
-		m.vel = {300.0f * Rate::StepSeconds(), 0.0f, 0.0f};
+		m.vel = m.preFrameVelocity = {300.0f * Rate::StepSeconds(), 0.0f, 0.0f};
 		samples.push_back(m);
 		return samples.back();
 	}
@@ -139,8 +139,10 @@ struct Rig {
 		shots.clear();
 		for (int i = 0; i < n; ++i) {
 			ShotSample& shot = samples[i];
-			if (!keepPreFramePos)
+			if (!keepPreFramePos) {
 				shot.preFramePos = {shot.pos.x - shot.vel.x, shot.pos.y - shot.vel.y, shot.pos.z - shot.vel.z};
+				shot.preFrameVelocity = shot.vel;
+			}
 			shots.push_back({i + 1, &shot});
 		}
 		FollowStep(state, In(), shots, weaponPointers, world);
@@ -713,9 +715,10 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample an
 	ShotSample& moving = rig.Shot(1);
 	moving.preFramePos = {2.0f, 100.0f, 4.0f};
 	moving.pos = {10.0f, 100.0f, 8.0f};
-	moving.vel = {-300.0f * Rate::StepSeconds(), 0.0f, 0.0f};   // bounce: simulation velocity differs from displacement
+	moving.preFrameVelocity = {-300.0f * Rate::StepSeconds(), 0.0f, 0.0f};
+	moving.vel = {0.0f, 0.0f, 2.0f};    // a bounce changes velocity during the update
 	ShotSample& still = rig.Shot(1);
-	still.vel = {};
+	still.vel = still.preFrameVelocity = {};
 	ShotSample& far = rig.Shot(1);
 	far.preFramePos = {4500.0f, 100.0f, 0.0f};
 	far.pos = far.preFramePos;
@@ -728,7 +731,7 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample an
 	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
 	if (rig.state.prims.items.empty()) return;
 	const PrimInstance first = rig.state.prims.items.front();
-	KT1_CHECK(Near(first.centreLength[0], 10.0f) && Near(first.centreLength[2], 8.0f)
+	KT1_CHECK(Near(first.centreLength[0], 2.0f) && Near(first.centreLength[2], 4.0f)
 		&& Near(first.centreLength[3], recipe.prim.length));
 	KT1_CHECK(Near(first.directionRadius[0], -1.0f) && Near(first.directionRadius[3], recipe.prim.radius));
 	KT1_CHECK(Near(first.colour[0], 0.25f) && Near(first.colour[1], 0.5f) && Near(first.colour[2], 0.75f));
@@ -736,7 +739,7 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample an
 	RebuildPrims(rig.state, rig.config, 0.75f);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
 	KT1_CHECK(!rig.state.prims.items.empty() && Near(rig.state.prims.items.front().centreLength[0],
-		10.0f - 0.75f * 300.0f * Rate::StepSeconds()) && Near(rig.state.prims.items.front().centreLength[2], 8.0f));
+		2.0f - 0.75f * 300.0f * Rate::StepSeconds()) && Near(rig.state.prims.items.front().centreLength[2], 4.0f));
 	KT1_CHECK(rig.state.stats.puffs == 0 && rig.state.stats.segments == 0 && rig.state.stats.prims == 0);
 	rig.End(1);
 	RebuildPrims(rig.state, rig.config, 1.0f);
@@ -761,7 +764,8 @@ KT1_RATE_CASE("SHOTT-PRIM-STEER", "real reads derive displacement from the carri
 	ShotSample& shot = rig.Shot(1);     // id 1: even steps after adoption carry, odd steps read
 	shot.preFramePos = {2.0f, 100.0f, 1.0f};
 	shot.pos = {10.0f, 100.0f, 4.0f};
-	shot.vel = {4.0f, 0.0f, 0.0f};
+	shot.preFrameVelocity = {4.0f, 0.0f, 0.0f};
+	shot.vel = {-9.0f, 0.0f, 0.0f};
 	rig.Step(-1, true);
 
 	const auto expect = [&](float offset, float x, float z, float dirX, float dirZ) {
@@ -772,29 +776,36 @@ KT1_RATE_CASE("SHOTT-PRIM-STEER", "real reads derive displacement from the carri
 		KT1_CHECK(Near(p.centreLength[0], x) && Near(p.centreLength[2], z));
 		KT1_CHECK(Near(p.directionRadius[0], dirX) && Near(p.directionRadius[2], dirZ));
 	};
-	expect(0.0f, 10.0f, 4.0f, 1.0f, 0.0f);
-	expect(0.75f, 13.0f, 4.0f, 1.0f, 0.0f);
+	expect(0.0f, 2.0f, 1.0f, 1.0f, 0.0f);
+	expect(0.75f, 5.0f, 1.0f, 1.0f, 0.0f);
 
 	shot.preFramePos = {9.0f, 100.0f, -2.0f};
 	shot.pos = {16.0f, 100.0f, 12.0f};
 	shot.vel = {-9.0f, 0.0f, 0.0f};
 	rig.Step(-1, true);
-	expect(0.0f, 16.0f, 12.0f, 0.6f, 0.8f);
-	expect(0.5f, 19.0f, 16.0f, 0.6f, 0.8f);
+	const float directionLength = std::sqrt(58.0f);
+	expect(0.0f, 9.0f, -2.0f, 7.0f / directionLength, -3.0f / directionLength);
+	expect(0.5f, 12.5f, -3.5f, 7.0f / directionLength, -3.0f / directionLength);
 
+	shot.preFramePos = {16.0f, 100.0f, 12.0f};
 	shot.pos = {7.0f, 100.0f, 14.0f};
 	shot.vel = {5.0f, 0.0f, 5.0f};
 	rig.Step(-1, true);
-	expect(0.5f, 25.0f, 24.0f, 0.6f, 0.8f);     // carried step: ignores the changed real position and velocity
+	// The carried step ignores actual new values and advances by the previous displacement.
+	expect(0.5f, 19.5f, -6.5f, 7.0f / directionLength, -3.0f / directionLength);
 
+	shot.preFramePos = {16.0f, 100.0f, -8.0f};
 	shot.pos = {22.0f, 100.0f, 17.0f};
 	shot.vel = {8.0f, 0.0f, -1.0f};
 	rig.Step(-1, true);
-	expect(0.5f, 22.0f, 15.5f, 0.0f, -1.0f);    // displacement is actual minus carried, not minus the raw previous sample
+	// Displacement is the current pre-step position minus the carried position.
+	expect(0.5f, 16.0f, -9.5f, 0.0f, -1.0f);
 
 	++rig.step;      // a gap drops interpolation history, as the Lua plan does
-	shot.pos = {30.0f, 100.0f, 40.0f};
-	shot.vel = {0.0f, 0.0f, 8.0f};
+	shot.preFramePos = {30.0f, 100.0f, 40.0f};
+	shot.preFrameVelocity = {0.0f, 0.0f, 8.0f};
+	shot.pos = {34.0f, 100.0f, 43.0f};
+	shot.vel = {8.0f, 0.0f, 0.0f};
 	rig.Step(-1, true);
 	expect(0.75f, 30.0f, 46.0f, 0.0f, 1.0f);
 }

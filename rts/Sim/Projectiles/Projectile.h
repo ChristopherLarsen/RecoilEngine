@@ -125,6 +125,7 @@ public:
 
 	float3 dir = FwdVector;        // set via Init()
 	float3 drawPos;
+	float3 preFrameVelocity;      // used with preFrameTra by the draw-side shot follower
 
 	float myrange = 0.0f;          // used by WeaponProjectile::TraveledRange
 	float mygravity = 0.0f;

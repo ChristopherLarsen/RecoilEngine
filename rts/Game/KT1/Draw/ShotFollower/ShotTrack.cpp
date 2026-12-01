@@ -134,7 +134,8 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	t.vel[slot] = m.vel;
 	t.drawFrom[slot] = m.preFramePos;
 	t.drawTo[slot] = m.pos;
-	if (r.prim.on) SamplePrim(t.prim[slot], c.in.step, shot.projectile, m.pos, m.vel);
+	// Lua plans before projectile movement. The display snapshot is published after it.
+	if (r.prim.on) SamplePrim(t.prim[slot], c.in.step, shot.projectile, m.preFramePos, m.preFrameVelocity);
 	const bool collapsed = Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon) && !r.layered);
 	Set(flags, TrackFlag::Collapsed, collapsed);
 	if (collapsed) ++stats.collapsed;

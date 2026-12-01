@@ -276,16 +276,16 @@ bool System::PrepareDraw() {
 }
 
 FollowIn System::MakeIn(const DrawContext& ctx, int32_t step) const {
-	const KT1::FxDraw::FxView& view = KT1::FxDraw::View();
 	FollowIn in{config, roster};
 	in.step = step;
 	in.simNow = static_cast<float>(step) * Core::Rate::StepSeconds();
 	in.scale = Scale();
 	in.setting = Setting();
 	in.limiting = Limiting();
-	in.fullView = view.FullView();
+	const ViewerView viewer = ctx.view.Viewer();
+	in.fullView = viewer.spectating && viewer.fullView;
 	in.overview = camHandler != nullptr && camHandler->GetCurrentController().GetName() == "ov";
-	in.allyTeam = view.LocalAllyTeam();
+	in.allyTeam = viewer.allyTeam;
 	in.detailScale = ZoomGates::DetailFactor("effects");
 	const CameraFacts& camera = ctx.facts.Camera();
 	in.camera = {camera.pos.x, camera.pos.y, camera.pos.z};

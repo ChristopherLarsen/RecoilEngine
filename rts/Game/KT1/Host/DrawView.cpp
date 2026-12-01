@@ -90,8 +90,8 @@ int DrawView::Step() const { return gs->frameNum; }
 bool DrawView::VisibleWeaponProjectile(int id) const {
 	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(id);
 	return p != nullptr && p->weapon && !p->piece
-		&& (gu->spectatingFullView || losHandler->InLos(p, gu->myAllyTeam))
-		&& camera->InView(p->pos, p->GetDrawRadius());
+		&& camera->InView(p->pos, p->GetDrawRadius())
+		&& ((gu->spectating && gu->spectatingFullView) || losHandler->InLos(p, gu->myAllyTeam));
 }
 
 RayHit DrawView::Trace(int x, int y) const {
