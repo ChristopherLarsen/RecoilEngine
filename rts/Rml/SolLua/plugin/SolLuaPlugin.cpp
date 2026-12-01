@@ -73,8 +73,11 @@ namespace Rml::SolLua
 	}
 
 	void SolLuaPlugin::RemoveLuaItems(){
-		for(auto d: luaDocuments) {
-			d->Close();
+		while (!luaDocuments.empty()) {
+			// Closing dispatches OnDocumentUnload immediately, which can erase tracking entries.
+			auto* document = luaDocuments.front();
+			luaDocuments.erase(luaDocuments.begin());
+			document->Close();
 		}
 		for(auto c: luaContexts) {
 			RmlGui::MarkContextForRemoval(c);

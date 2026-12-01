@@ -2,6 +2,7 @@
 // Spring.KT1.HudHost (HudHostBridge.h).
 
 #include "HudHostBridge.h"
+#include "HudDocument.h"
 #include "HudHostShared.h"
 #include "HudStatusPanel.h"
 
@@ -80,6 +81,21 @@ int LClearStatus(lua_State* L) {
 	return 0;
 }
 
+bool HudUiCaller(lua_State* L) {
+	auto* ui = RmlGui::GetLuaState();
+	return ui != nullptr && CLuaHandle::GetHandle(L) == CLuaHandle::GetHandle(ui);
+}
+
+int LOpenDocument(lua_State* L) {
+	lua_pushboolean(L, HudUiCaller(L) && OpenHudDocument());
+	return 1;
+}
+
+int LCloseDocument(lua_State* L) {
+	if (HudUiCaller(L)) CloseHudDocument();
+	return 0;
+}
+
 } // namespace
 
 void PushHudHostBridge(lua_State* L) {
@@ -88,6 +104,8 @@ void PushHudHostBridge(lua_State* L) {
 	LuaPushNamedCFunc(L, "ClampScale", LClampScale);
 	LuaPushNamedCFunc(L, "UpdateStatus", LUpdateStatus);
 	LuaPushNamedCFunc(L, "ClearStatus", LClearStatus);
+	LuaPushNamedCFunc(L, "OpenDocument", LOpenDocument);
+	LuaPushNamedCFunc(L, "CloseDocument", LCloseDocument);
 }
 
 } // namespace KT1

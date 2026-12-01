@@ -598,6 +598,17 @@ bool RmlGui::ProcessEvent(const SDL_Event& event)
 	return result;
 }
 
+Rml::ElementDocument* RmlGui::LoadLuaTrackedDocument(Rml::Context& context, const std::string& path)
+{
+	if (!RmlInitialized() || state->luaPlugin == nullptr)
+		return nullptr;
+
+	auto* document = context.LoadDocument(path);
+	if (document != nullptr)
+		state->luaPlugin->AddDocumentTracking(document);
+	return document;
+}
+
 lua_State* RmlGui::GetLuaState()
 {
     if (!RmlInitialized())

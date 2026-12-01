@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: HudHost (version 2, LUA-FREE U01). Sets the HUD context's dp ratio and binds a native status model
-// to the shared HUD document. The Lua widgets keep the rest of the panels, hide state and keyboard-build preview.
+// KT1 interface system: HudHost (version 3, LUA-FREE U01). Opens the shared HUD document, sets its context scale and binds
+// the native status model. Lua widgets keep the other panels, hide state and keyboard-build preview.
 //
 // Replaces:   the scale part of code/LuaUI/Widgets/hud_core.lua (and code/LuaUI/hud/scale_fit.lua), which call
 //             Spring.KT1.HudHost.Apply when this is on. hud_status.lua forwards hide and build-preview flags.
@@ -10,6 +10,7 @@
 // Lua:        Spring.KT1.HudHost (HudHostBridge.h)
 // Doc:        game-build docs/engine/rules/hudhost.md
 
+#include "HudDocument.h"
 #include "HudHostBridge.h"
 #include "HudHostShared.h"
 #include "HudStatusPanel.h"
@@ -28,7 +29,7 @@ public:
 	// unsynced, off by default, check-safe (it writes nothing the game reads), nothing to save (the profile is the Lua's file)
 	HudHost() : Rule(Info()) {}
 	static RuleInfo Info() {
-		RuleInfo i{NAME, 2, false, "LuaUI/Widgets/hud_core.lua (scale) and hud_status.lua (status model)", false};  // DESIGN: API version 2 adds status
+		RuleInfo i{NAME, 3, false, "LuaUI/Widgets/hud_core.lua (document, scale) and hud_status.lua (status model)", false};  // DESIGN: API version 3 adds document ownership
 		i.checkSafe = true;
 		i.persist = Core::Registry::Persist::Stateless;
 		return i;
@@ -46,7 +47,7 @@ public:
 	bool Active() const override { return false; }
 	void Draw(const DrawContext&) override {}
 	void Kill() override {
-		ClearHudStatus();
+		if (!CloseHudDocument()) ClearHudStatus();
 		const HudHostShared& s = HudShared();
 		if (s.mode == Mode::Check) LOG("[KT1] %s: %i scale reports compared, %i differ", NAME, s.compared, s.differed);
 		HudShared() = HudHostShared{};
