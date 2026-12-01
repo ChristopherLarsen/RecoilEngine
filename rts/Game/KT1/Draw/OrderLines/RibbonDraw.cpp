@@ -43,6 +43,7 @@
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Draw/OrderLines/RibbonShader.h"
+#include "Game/KT1/Host/Capture/KT1Capture.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawOrderReads.h"
 #include "Game/KT1/Host/DrawView.h"
@@ -251,7 +252,7 @@ struct Ribbons::Impl {
 	bool shaderShadow = false, failed = false;
 	GLuint vao = 0, quad = 0, inst = 0;
 	int lastStep = -1;
-	int probeStep = -1;
+	uint32_t lastProbeDraw = 0;
 	uint32_t lastSel = 0;
 	bool selSeen = false;
 	std::array<int, 4> logged{-1, -1, -1, -1};
@@ -355,23 +356,59 @@ struct Ribbons::Impl {
 		book.uploads.clear();
 	}
 
-	void LogGroupInstances() const {
-		for (const int h : book.grouper.list) {
-			const OG::RGroup& group = book.grouper.pool[h];
+	void LogSubmission(uint32_t draw, bool instances) const {
+#ifndef HEADLESS
+		struct GpuInstance {
+			OG::Instance geometry;
+			std::array<uint32_t, 4> unitData;
+		};
+		static_assert(sizeof(GpuInstance) == STRIDE);
+		struct SlotIdentity {
+			const char* kind = "empty";
+			int unit = -1, index = 0;
+		};
+		std::vector<SlotIdentity> slots(book.slots.high);
+		// A removed group retains its last submission until its queued slot is cleared.
+		for (const OG::RGroup& group : book.grouper.pool) {
 			if (group.first < 0) continue;
 			for (int i = 0; i < group.nInst; ++i) {
 				const int at = group.first + i;
-				std::string data;
-				for (const float field : book.inst[at]) {
-					char value[32];
-					std::snprintf(value, sizeof(value), "%.9g", static_cast<double>(field));
-					if (!data.empty()) data += ',';
-					data += value;
-				}
-				LOG("[D13INST] arm=native unit=%d i=%d owner=%d data=%s",
-					group.leader, i + 1, book.unitOf[at], data.c_str());
+				slots[at] = {"unit", book.unitOf[at], i + 1};
 			}
 		}
+		for (const auto& [beacon, ferry] : book.ferries) {
+			if (ferry.first < 0) continue;
+			for (int i = 0; i < ferry.nInst; ++i) slots[ferry.first + i] = {"ferry", beacon, i + 1};
+		}
+		const int hover = book.HoverKey();
+		const SlotIdentity hoverSlot = hover > 0 && hover <= book.slots.high ? slots[hover - 1] : SlotIdentity{};
+		LOG("[D13SUBMIT] arm=native draw=%u high=%d pending=%zu dirty=%zu hoverSlot=%d hoverKind=%s hoverUnit=%d hoverLeg=%d",
+			draw, book.slots.high, book.PendingSlots(), book.DirtyReads(), hover, hoverSlot.kind, hoverSlot.unit, book.HoverLeg());
+
+		if (!instances) return;
+		// Read the exact instance stream just submitted, including holes and the four unsigned instData words.
+		std::vector<GpuInstance> gpu(slots.size());
+		GLint previous = 0;
+		glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previous);
+		glBindBuffer(GL_ARRAY_BUFFER, inst);
+		glGetBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(gpu.size() * STRIDE), gpu.data());
+		glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previous));
+		for (size_t at = 0; at < gpu.size(); ++at) {
+			std::string data;
+			for (const float field : gpu[at].geometry) {
+				char value[32];
+				std::snprintf(value, sizeof(value), "%.9g", static_cast<double>(field));
+				if (!data.empty()) data += ',';
+				data += value;
+			}
+			for (const uint32_t field : gpu[at].unitData) data += "," + std::to_string(field);
+			const SlotIdentity& row = slots[at];
+			LOG("[D13INST] arm=native draw=%u slot=%zu kind=%s unit=%d i=%d data=%s",
+				draw, at, row.kind, row.unit, row.index, data.c_str());
+		}
+#else
+		(void)draw; (void)instances;
+#endif
 	}
 };
 
@@ -492,9 +529,10 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 			glActiveTexture(GL_TEXTURE0);
 		}
 		glDisable(GL_DEPTH_TEST);
-		if (in.probeMidInstances && m.probeStep != facts.Step() && !book.HasPendingWork()) {
-			m.probeStep = facts.Step();
-			m.LogGroupInstances();
+		const uint32_t captureDraw = (in.probeCaptureQueues || in.probeMidInstances) ? Capture::DueDraw() : 0;
+		if (captureDraw != 0 && captureDraw == facts.Frame() && captureDraw != m.lastProbeDraw) {
+			m.lastProbeDraw = captureDraw;
+			m.LogSubmission(captureDraw, in.probeMidInstances);
 		}
 	}
 	const int drawn = any ? book.instances : 0;
@@ -518,6 +556,7 @@ int LuaDrawRibbons(lua_State* L, Ribbons& r, const DrawView* view, bool active) 
 	in.time = num("time", 0.0f); in.epp = num("epp", 0.0f); in.lepp = num("lepp", 0.0f); in.viewH = num("viewH", 0.0f);
 	in.rallyMarkers = flag("rally"); in.shadows = flag("shadows"); in.shown = flag("shown"); in.fresh = flag("fresh");
 	in.queue = flag("queue"); in.pathLook = flag("pathLook");
+	in.probeCaptureQueues = flag("probeCaptureQueues");
 	in.probeMidInstances = flag("probeMidInstances");
 	lua_getfield(L, 1, "previewInputVersion"); in.previewCommand.version = lua_toint(L, -1); lua_pop(L, 1);
 	lua_getfield(L, 1, "previewCommand");

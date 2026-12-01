@@ -99,7 +99,9 @@ public:
 		paths.Clear();
 		credit = WorkClock::duration::zero();
 	}
-	bool HasPendingWork() const { return !pending.empty() || !dirtyList.empty(); }
+	size_t PendingSlots() const { return pending.size(); }
+	size_t DirtyReads() const { return dirtyList.size(); }
+	bool HasPendingWork() const { return PendingSlots() != 0 || DirtyReads() != 0; }
 	// UnitCreated of a ferry beacon: the routes are read again
 	void BeaconCreated() { ferryScan = true; }
 	void SelectionChanged() { selDirty = true; }

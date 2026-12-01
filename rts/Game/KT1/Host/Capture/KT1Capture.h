@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <climits>
+#include <cstdint>
 
 namespace KT1::Capture {
 	// The last sim step the server may issue (INT_MAX: no limit; only a capture run, kt1_capture=1 on a solo host, sets
@@ -21,6 +22,10 @@ namespace KT1::Capture {
 	// would stand wherever the machine's mouse is and differ between two pictures of the same frame.
 	inline bool pointerHidden = false;
 	inline bool PointerHidden() { return pointerHidden; }
+
+	// The PreDraw phase arms exactly the draw that FrameEnd will read back. Zero means no capture is due.
+	inline uint32_t dueDraw = 0;
+	inline uint32_t DueDraw() { return dueDraw; }
 }
 
 #endif
