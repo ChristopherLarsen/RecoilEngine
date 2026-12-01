@@ -17,8 +17,8 @@ namespace OG = Core::OrderGeom;
 void LogRibbonSubmission(uint32_t draw, unsigned int buffer, const OG::RibbonBook& book, bool instances) {
 #ifndef HEADLESS
 	struct GpuInstance {
-		OG::Instance geometry;
-		std::array<uint32_t, 4> unitData;
+		std::array<float, RIBBON_GEOMETRY_WORDS> geometry;
+		std::array<uint32_t, RIBBON_UNIT_DATA_WORDS> unitData;
 	};
 	static_assert(sizeof(GpuInstance) == RIBBON_INSTANCE_STRIDE);
 	struct SlotIdentity {
@@ -40,8 +40,9 @@ void LogRibbonSubmission(uint32_t draw, unsigned int buffer, const OG::RibbonBoo
 	}
 	const int hover = book.HoverKey();
 	const SlotIdentity hoverSlot = hover > 0 && hover <= book.slots.high ? slots[hover - 1] : SlotIdentity{};
-	LOG("[D13SUBMIT] arm=native draw=%u high=%d pending=%zu dirty=%zu hoverSlot=%d hoverKind=%s hoverUnit=%d hoverLeg=%d",
-		draw, book.slots.high, book.PendingSlots(), book.DirtyReads(), hover, hoverSlot.kind, hoverSlot.unit, book.HoverLeg());
+	LOG("[D13SUBMIT] arm=native draw=%u high=%d pending=%u dirty=%u hoverSlot=%d hoverKind=%s hoverUnit=%d hoverLeg=%d",
+		draw, book.slots.high, static_cast<unsigned>(book.PendingSlots()), static_cast<unsigned>(book.DirtyReads()),
+		hover, hoverSlot.kind, hoverSlot.unit, book.HoverLeg());
 
 	if (!instances) return;
 	// Read the exact instance stream just submitted, including holes and the four unsigned instData words.
@@ -51,7 +52,7 @@ void LogRibbonSubmission(uint32_t draw, unsigned int buffer, const OG::RibbonBoo
 	glBindBuffer(GL_ARRAY_BUFFER, buffer);
 	glGetBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(gpu.size() * RIBBON_INSTANCE_STRIDE), gpu.data());
 	glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(previous));
-	for (size_t at = 0; at < gpu.size(); ++at) {
+	for (unsigned at = 0; at < gpu.size(); ++at) {
 		std::string data;
 		for (const float field : gpu[at].geometry) {
 			char value[32];
@@ -61,7 +62,7 @@ void LogRibbonSubmission(uint32_t draw, unsigned int buffer, const OG::RibbonBoo
 		}
 		for (const uint32_t field : gpu[at].unitData) data += "," + std::to_string(field);
 		const SlotIdentity& row = slots[at];
-		LOG("[D13INST] arm=native draw=%u slot=%zu kind=%s unit=%d i=%d data=%s",
+		LOG("[D13INST] arm=native draw=%u slot=%u kind=%s unit=%d i=%d data=%s",
 			draw, at, row.kind, row.unit, row.index, data.c_str());
 	}
 #else
