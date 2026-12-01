@@ -39,6 +39,12 @@ public:
 	void FireWeapon(int weapon) override;
 	void Killed() override;
 
+	int NextGaitFrame() const { return poseFrame; }
+	bool AimWaiting(int weapon) const { return aimWait[weapon] != Idle; }
+	int DeathFrame() const { return deathFrame; }
+	float GunYawRate() const { return cfg.yaw; }
+	float ShotMinEnergy() const { return cfg.minEnergy; }
+
 private:
 	struct Track {
 		int piece;

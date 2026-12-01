@@ -183,7 +183,7 @@ void CKT1AraCommanderScript::Create()
 		cache.StopPolling();
 	}
 	StepPose(); // Lua's StartThread runs to its first Sleep during Create.
-	poseFrame = gs->frameNum + 1;
+	poseFrame = gs->GetLuaSimFrame() + 1;
 	unitScriptEngine->AddNativeInstance(this);
 }
 
@@ -251,7 +251,7 @@ void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 			return;
 		}
 		gunPitchReady = Ara::GunPitchReady(pitch);
-	} else if (!Ara::AimShot(charge, ReadShot(), cfg.minEnergy, gs->frameNum)) {
+	} else if (!Ara::AimShot(charge, ReadShot(), cfg.minEnergy, gs->GetLuaSimFrame())) {
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
@@ -293,7 +293,7 @@ void CKT1AraCommanderScript::AnimFinished(AnimType type, int piece, int axis)
 bool CKT1AraCommanderScript::BlockShot(int weapon, const CUnit* target, bool)
 {
 	if (weapon == 1)
-		return Ara::BlockShot(charge, ReadShot(), cfg.minEnergy, gs->frameNum, cfg.launchDelay);
+		return Ara::BlockShot(charge, ReadShot(), cfg.minEnergy, gs->GetLuaSimFrame(), cfg.launchDelay);
 	if (weapon != 0) return false;
 	return Ara::BlockGun(ReadGun(), target != nullptr, target ? target->pos.x - unit->pos.x : 0.0f,
 		target ? target->pos.z - unit->pos.z : 0.0f, cfg.rangeMin, unit->weapons[0]->range);
@@ -326,7 +326,7 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 	}
 
 	SetVisibility(flash, true);
-	const int due = gs->frameNum + Ara::SleepFrames(Ara::FLASH_MS, GAME_SPEED);
+	const int due = gs->GetLuaSimFrame() + Ara::SleepFrames(Ara::FLASH_MS, GAME_SPEED);
 	if (flashFrames.empty() || flashFrames.back() != due) flashFrames.push_back(due);
 	const float distance = Ara::RecoilDistance(weapon);
 	MoveNow(barrel, Z, -distance);
@@ -362,5 +362,5 @@ void CKT1AraCommanderScript::Killed()
 	losHandler->KT1MarkSensors(unit);
 	// cmb_shields.lua removes the record in UnitDestroyed, dispatched before Killed.
 	const int ms = Ara::DeathMillis(cfg.deathWait, cfg.deathVariation, gsRNG.NextFloat());
-	deathFrame = gs->frameNum + Ara::SleepFrames(ms, GAME_SPEED);
+	deathFrame = gs->GetLuaSimFrame() + Ara::SleepFrames(ms, GAME_SPEED);
 }

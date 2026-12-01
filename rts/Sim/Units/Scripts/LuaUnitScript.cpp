@@ -9,6 +9,7 @@
 #include "LuaInclude.h"
 #include "KT1AraCommanderScript.h"
 #include "NullUnitScript.h"
+#include "UnitScriptEngine.h"
 #include "UnitScriptFactory.h"
 #include "LuaScriptNames.h"
 #include "Lua/LuaConfig.h"
@@ -17,6 +18,7 @@
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRules.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/Unit.h"
@@ -1045,6 +1047,8 @@ bool CLuaUnitScript::PushEntries(lua_State* L)
 
 	REGISTER_LUA_CFUNC(CreateScript);
 	REGISTER_LUA_CFUNC(HasNativeScript);
+	REGISTER_LUA_CFUNC(GetNativeAraCommanderState);
+	REGISTER_LUA_CFUNC(WakeNativeScripts);
 	REGISTER_LUA_CFUNC(UpdateCallIn);
 	REGISTER_LUA_CFUNC(CallAsUnit);
 
@@ -1164,6 +1168,32 @@ int CLuaUnitScript::HasNativeScript(lua_State* L)
 	const CUnit* unit = ParseUnit(L, __func__, 1);
 	lua_pushboolean(L, unit != nullptr && dynamic_cast<CKT1AraCommanderScript*>(unit->script) != nullptr);
 	return 1;
+}
+
+
+// Read-only synced proof state. The world tests also track shots and death removal.
+int CLuaUnitScript::GetNativeAraCommanderState(lua_State* L)
+{
+	const CUnit* unit = ParseUnit(L, __func__, 1);
+	const auto* script = unit == nullptr ? nullptr : dynamic_cast<const CKT1AraCommanderScript*>(unit->script);
+	if (script == nullptr) return 0;
+	lua_createtable(L, 0, 6);
+	lua_pushnumber(L, script->NextGaitFrame()); lua_setfield(L, -2, "nextGaitFrame");
+	lua_pushboolean(L, script->AimWaiting(0)); lua_setfield(L, -2, "gunWaiting");
+	lua_pushboolean(L, script->AimWaiting(1)); lua_setfield(L, -2, "shotWaiting");
+	lua_pushnumber(L, script->DeathFrame()); lua_setfield(L, -2, "deathFrame");
+	lua_pushnumber(L, script->GunYawRate()); lua_setfield(L, -2, "gunYawRate");
+	lua_pushnumber(L, script->ShotMinEnergy()); lua_setfield(L, -2, "shotMinEnergy");
+	return 1;
+}
+
+
+// Called by the base unit-script gadget at the legacy sleepers' layer.
+int CLuaUnitScript::WakeNativeScripts(lua_State* L)
+{
+	if (luaRules != nullptr && CLuaHandle::GetHandle(L) == &luaRules->syncedLuaHandle)
+		unitScriptEngine->NativeFrame(gs->GetLuaSimFrame());
+	return 0;
 }
 
 
