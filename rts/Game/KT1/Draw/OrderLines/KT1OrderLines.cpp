@@ -6,7 +6,7 @@
 //             the system on ("on" mode), hud_rally's DrawWorldPreUnit skips its decals while Spring.KT1.Enabled("OrderLines") is
 //             true (its rise bookkeeping goes on, as here);
 //             the widget stays loaded for WG.hudRally (Get, Orders, Clear, the rally_clear action), which HUD widgets read.
-// Switch:     mod option kt1_orderlines = 0 (default) / 1 / check, or the family's kt1_fam_worlddraw. Unsynced: draw only.
+// Switch:     kt1_orderlines = 0 / 1 / check (Lua draws in check), then kt1_fam_worlddraw, then default on. Unsynced.
 // Reads:      DrawView (UnitCapacity, Alive, Status, Feature, UnitRulesParam, GroundHeight) and FrameFacts (selection,
 //             step and fraction). No Sim/ include. Numbers: the Lua's float (DetMath::LuaNumber), trig math::cos/sin.
 // Draws:      WorldPreUnit: per selected factory with a rally (the rally gadget's rules params rally_n, rally_<i>_cmd, _t,
@@ -44,6 +44,7 @@
 #include "Game/KT1/Draw/OrderLines/OrderLinesGL.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesLua.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
+#include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
 #include "Game/GameSetup.h"
 #include "Rendering/GL/glExtra.h"
@@ -76,8 +77,8 @@ LuaNumber EngLog(LuaNumber a) { return math::log(a); }   // the Lua's math.log
 
 class OrderLines : public Rule, public DrawSystem {
 public:
-	// the last two: on by default (no), honours the check-mode contract (yes: it draws only)
-	OrderLines() : Rule({NAME, 1, false, "hud_rally", false, true}) {}
+	// On by default. Check mode leaves presentation to the Lua renderer.
+	OrderLines() : Rule({NAME, 1, false, "hud_rally", true, true}) {}
 
 	void Start() override { DrawPhases::Add(this); }
 
@@ -105,7 +106,11 @@ public:
 		LuaPushRawNamedCFunc(L, "QueueCommand", LQueueCommand);
 		LuaPushRawNamedCFunc(L, "DrawQueueFeedback", LDrawQueueFeedback);
 		LuaPushRawNamedCFunc(L, "DrawRibbons", LDrawRibbons);
+		LuaPushRawNamedCFunc(L, "HasQueuedPath", LHasQueuedPath);
 		LuaPushRawNamedCFunc(L, "RibbonEvent", LRibbonEvent);
+		LuaPushRawNamedCFunc(L, "SetPreview", LSetPreview);
+		LuaPushRawNamedCFunc(L, "DrawPreview", LDrawPreview);
+		LuaPushRawNamedCFunc(L, "ClearPreview", LClearPreview);
 	}
 
 	void Draw(const DrawContext& ctx) override {
@@ -540,11 +545,19 @@ private:
 		return 0;
 	}
 	// DrawRibbons{ ... } -> lines, rallies: the ribbons drawn now (nothing returned while the system is off)
+	static int LHasQueuedPath(lua_State* L) { lua_pushboolean(L, true); return 1; }
 	static int LDrawRibbons(lua_State* L) {
 		OrderLines* r = Self();
 		return r == nullptr ? 0 : OrderLinesRibbons::LuaDrawRibbons(L, r->ribbons, r->drawView, r->Active() && DrawPhases::Facts().Valid());
 	}
 	static int LRibbonEvent(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaRibbonEvent(L, r->ribbons); }
+	// the formation preview (hud_formation through hud_orderribbons' SetPreview, DrawPreview, ClearPreview): RibbonPreviewDraw.cpp
+	static int LSetPreview(lua_State* L) {
+		OrderLines* r = Self();
+		return r == nullptr ? 0 : OrderLinesRibbons::LuaSetPreview(L, r->ribbons, r->drawView, r->Active() && DrawPhases::Facts().Valid());
+	}
+	static int LDrawPreview(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaDrawPreview(L, r->ribbons, r->Active()); }
+	static int LClearPreview(lua_State* L) { OrderLines* r = Self(); return r == nullptr ? 0 : OrderLinesRibbons::LuaClearPreview(L, r->ribbons); }
 	OrderLinesRibbons::Ribbons ribbons;
 	const DrawView* drawView = nullptr;
 	OG::QueueFeedback queue;

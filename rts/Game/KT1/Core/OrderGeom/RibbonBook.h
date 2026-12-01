@@ -3,9 +3,10 @@
 // Reread, Slot, FanRegister, Emit for the ribbon look, the selection re-key, the sync beat, the totals and the hover pick).
 // Engine-free: the engine reads come through RibbonReader; the instances go into a CPU copy of the GPU buffer (inst, with
 // each instance's unit in unitOf) and the ranges written are listed in uploads for the draw side to copy.
+// Ferry routes (ORD-007 R5, part 2): ScanFerries, DropFerry, EmitFerry and their slots, keyed by the start beacon.
 // Differs from the Lua (named in Draw/OrderLines/RibbonDraw.cpp's header): no wall-clock credit (the per-frame counts bound the
-// work), groups and fan cells are visited in ascending order where the Lua walks a hash table, no ferries, no planned paths
-// (the path look and the unreachable-goal end), no formation or move preview (they stay Lua).
+// work), groups, fan cells and ferries are visited in ascending order where the Lua walks a hash table. Queued Path geometry
+// and its bounded estimated-path cache are in RibbonPath.h; placement previews are in RibbonPreview.h.
 
 #ifndef KT1_CORE_ORDERGEOM_RIBBON_BOOK_H
 #define KT1_CORE_ORDERGEOM_RIBBON_BOOK_H
@@ -19,10 +20,21 @@
 #include <vector>
 
 #include "Game/KT1/Core/OrderGeom/RibbonGroups.h"
+#include "Game/KT1/Core/OrderGeom/RibbonPath.h"
 
 namespace KT1 {
 namespace Core {
 namespace OrderGeom {
+
+// a ferry beacon's rules params (ord_orders: ferry_ex, ferry_ez, ferry_transport, ferry_end) and its place
+struct RFerryFacts {
+	bool hasEnds = false;          // ferry_ex and ferry_ez both set
+	LuaNumber ex = 0, ez = 0;
+	bool hasT = false, hasEm = false;
+	int t = -1, em = -1;           // the transport, the end beacon
+	bool hasPos = false;           // Spring.GetUnitPosition answered
+	LuaNumber sx = 0, sz = 0;
+};
 
 // what the book reads from the engine (the draw side's DrawView, or a test's fake)
 class RibbonReader {
@@ -35,9 +47,22 @@ public:
 	virtual void Footprint(int buildDefId, LuaNumber& hx, LuaNumber& hz) const = 0; // the site's half sizes (Emit)
 	virtual bool Selected(int unit) const = 0;                                      // Spring.IsUnitSelected
 	virtual bool Entry(int unit, int maxCmds, REntry& out) const = 0;               // hud_orderribbons Entry; false: nil
+	// ferry routes: the viewer's team's start beacons (GetTeamUnitsByDefs(my team, ord_ferry_marker), in its order) and one
+	// beacon's facts; a reader without beacons lists none
+	virtual void FerryMarkers(std::vector<int>& out) const { out.clear(); }
+	virtual bool Ferry(int, RFerryFacts&) const { return false; }
+	virtual void EstimatedPath(int, RibbonPath&) const {}                         // GetUnitEstimatedPath unless the unit steers directly
+	virtual bool GoalBlocked(int, const P3&) const { return false; }              // TestMoveOrder's terrain test, only in sight
 };
 
 struct UploadRange { int first = 0, count = 0; bool units = false; };
+
+// one drawn ferry route (hud_orderribbons ferries[m])
+struct RFerry {
+	LuaNumber sx = 0, sz = 0, ex = 0, ez = 0;
+	int first = -1, cap = 0, nInst = 0;
+	bool keySel = false;
+};
 
 class RibbonBook {
 public:
@@ -51,7 +76,10 @@ public:
 	std::vector<int> unitOf;       // each instance's unit (its drawPos eats the line)
 	std::vector<UploadRange> uploads;
 	int high = 0;                  // stats.high: the most instances ever drawn since the last regroup
-	int lines = 0, rallies = 0, instances = 0, groups = 0, regroups = 0, reslots = 0;
+	int lines = 0, rallies = 0, instances = 0, groups = 0, regroups = 0, reslots = 0, ferryCount = 0, pathLegs = 0;
+	std::map<int, RFerry> ferries; // start beacon -> its drawn route
+	LuaNumber ferryHalf = 4;       // DESIGN (FERRY_W): ferry route half width, elmos
+	LuaNumber beaconR = 16;        // DESIGN (BEACON_R): the ring at each ferry beacon, elmos
 	bool oldHues = false;
 	bool rallyMarkers = false;     // the factory rally marker (only without hud_rally)
 
@@ -63,12 +91,15 @@ public:
 
 	void ForceRegroup() { regroup = true; }
 	// the widget started again (a reload): its book is new, so is this one
-	void Reset() { regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; }
+	void Reset() { regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; ferryScan = true; paths.Clear(); }
+	// UnitCreated of a ferry beacon: the routes are read again
+	void BeaconCreated() { ferryScan = true; }
 	void SelectionChanged() { selDirty = true; }
 	// hud_orderribbons UnitCommand, UnitCmdDone, UnitIdle (gone = false) and UnitDestroyed (gone = true)
 	void Event(int unit, bool gone) {
+		if (gone && ferries.count(unit) != 0) ferryScan = true;   // UnitDestroyed of a drawn route's beacon
 		if (inSet.count(unit) != 0 && dirty.insert(unit).second) dirtyList.push_back(unit);
-		if (gone) inSet.erase(unit);
+		if (gone) { inSet.erase(unit); paths.Forget(unit); }
 	}
 	// GameFrame: every SYNC_BEAT steps the shared lines are rebuilt (their start moves with their group)
 	void Step(int step) {
@@ -78,7 +109,8 @@ public:
 
 	// hud_orderribbons Draw without its GL: units (the shown ones, in the engine's order), hues; true when there is anything
 	// to draw (slots.high > 0)
-	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd) {
+	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle = false) {
+		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
 		const Key key{static_cast<int>(units.size()), units.empty() ? -1 : units.front(), units.empty() ? -1 : units.back()};
 		if (regroup || key != lastKey) { regroup = false; lastKey = key; Regroup(units, rd); }
@@ -89,12 +121,14 @@ public:
 				for (const int u : grouper.pool[h].members) grouper.entries[u].sel = rd.Selected(u);
 				if (GroupSelected(h) != was) Queue(h);
 			}
+			for (const auto& f : ferries) if (FerrySelected(f.first, rd) != f.second.keySel) QueueFerry(f.first);
 		}
+		if (ferryScan) ScanFerries(rd);
 		for (int m = 0; m < emitPerFrame && !pending.empty(); ++m) {
 			const int h = pending.front();
 			pending.pop_front();
 			pendingSet.erase(h);
-			Slot(h, rd);
+			if (h >= 0) Slot(h, rd); else SlotFerry(-2 - h, rd);
 		}
 		for (int k = 0; k < dirtyPerFrame && !dirtyList.empty(); ++k) {
 			const int u = dirtyList.front();
@@ -102,6 +136,7 @@ public:
 			dirty.erase(u);
 			Reread(u, rd);
 		}
+		PollPaths(rd);
 		Totals();
 		high = std::max(high, slots.high);
 		return slots.high > 0;
@@ -153,7 +188,9 @@ private:
 	using Key = std::tuple<int, int, int>;   // hud_orderribbons Key: count, first, last
 	const Pow pw;
 	Key lastKey{-1, -1, -1};
-	bool regroup = true, selDirty = false;
+	bool regroup = true, selDirty = false, ferryScan = true, pathLook = false, leadersStale = true;
+	RibbonPathCache paths;
+	std::vector<int> leaders;
 	std::unordered_set<int> inSet, dirty, pendingSet;
 	std::deque<int> dirtyList, pending;
 	FanUsers fanUsers;
@@ -163,6 +200,7 @@ private:
 	int hoverAt = 0, hoverKey = 0, hoverLeg = 0;
 	std::vector<Instance> tmp;
 	std::vector<int> ids;
+	std::vector<int> markers;
 
 	LuaNumber PickR(LuaNumber markW, LuaNumber epp) const {   // GEOM.MarkerPickR
 		LuaNumber w = markW;
@@ -176,6 +214,11 @@ private:
 	void Queue(int h) {
 		if (h < 0 || !pendingSet.insert(h).second) return;
 		pending.push_back(h);
+	}
+	// a ferry route in the same queue as the groups (as the Lua's Queue(fr)): beacon m as -2 - m
+	void QueueFerry(int m) {
+		if (!pendingSet.insert(-2 - m).second) return;
+		pending.push_back(-2 - m);
 	}
 	void Clear(int first, int count) {   // zero-width instances: nothing drawn
 		if (count <= 0) return;
@@ -192,6 +235,9 @@ private:
 
 	void Regroup(const std::vector<int>& units, const RibbonReader& rd) {
 		for (const int h : grouper.list) FreeSlot(grouper.pool[h]);
+		for (auto& f : ferries) FreeFerry(f.second);   // DropFerry of each
+		ferries.clear();
+		ferryScan = true;
 		grouper.Clear();
 		inSet.clear(); dirty.clear(); dirtyList.clear(); pending.clear(); pendingSet.clear();
 		fanUsers.clear(); byGid.clear();
@@ -204,6 +250,7 @@ private:
 			REntry e;
 			if (rd.Entry(u, curMaxCmds, e)) Queue(grouper.Add(std::move(e), pw));
 		}
+		leadersStale = true;
 		regroups += 1;
 	}
 
@@ -211,6 +258,86 @@ private:
 		if (grouper.entries.count(u) != 0) Queue(grouper.Remove(u, pw));
 		REntry e;
 		if (inSet.count(u) != 0 && rd.Entry(u, curMaxCmds, e)) Queue(grouper.Add(std::move(e), pw));
+		ferryScan = true;                 // a guard order on a beacon shows its route
+		leadersStale = true;
+	}
+
+	void FreeFerry(RFerry& fr) {
+		if (fr.first < 0) return;
+		Clear(fr.first, fr.nInst);
+		slots.Free(fr.first);
+		fr.first = -1; fr.nInst = 0;
+	}
+	// FerrySelected: the beacon, its transport or its end beacon selected (the params read now, as the Lua does)
+	bool FerrySelected(int m, const RibbonReader& rd) const {
+		RFerryFacts f;
+		const bool has = rd.Ferry(m, f);
+		return rd.Selected(m) || (has && f.hasT && rd.Selected(f.t)) || (has && f.hasEm && rd.Selected(f.em));
+	}
+	// ScanFerries (ORD-007 R5): a beacon's route is drawn while the beacon, its transport or its end beacon is shown, or a shown
+	// unit's leg targets the beacon; a route is rebuilt only when it appears or its ends move
+	void ScanFerries(const RibbonReader& rd) {
+		ferryScan = false;
+		rd.FerryMarkers(markers);
+		if (markers.empty() && ferries.empty()) return;
+		std::unordered_set<int> guarded;
+		for (const auto& e : grouper.entries)
+			for (const RLeg& l : e.second.legs) if (l.hasTarget) guarded.insert(static_cast<int>(l.target));
+		std::unordered_set<int> live;
+		for (const int m : markers) {
+			RFerryFacts f;
+			if (!rd.Ferry(m, f) || !f.hasEnds) continue;
+			if (!(inSet.count(m) != 0 || (f.hasT && inSet.count(f.t) != 0) || (f.hasEm && inSet.count(f.em) != 0) || guarded.count(m) != 0)) continue;
+			live.insert(m);
+			const auto it = ferries.find(m);
+			if (f.hasPos && !(it != ferries.end() && it->second.sx == f.sx && it->second.sz == f.sz && it->second.ex == f.ex && it->second.ez == f.ez)) {
+				RFerry& fr = ferries[m];
+				fr.sx = f.sx; fr.sz = f.sz; fr.ex = f.ex; fr.ez = f.ez;
+				QueueFerry(m);
+			}
+		}
+		for (auto it = ferries.begin(); it != ferries.end();) {
+			if (live.count(it->first) != 0) { ++it; continue; }
+			FreeFerry(it->second);                                  // DropFerry: a queued rebuild then finds nothing
+			it = ferries.erase(it);
+		}
+	}
+	// EmitFerry: start beacon to end, straight on the ground (the transport flies it), in the ferry style; a ring at each end
+	void EmitFerry(const RFerry& fr, const RibbonReader& rd) {
+		tmp.clear();
+		auto H = [&rd](LuaNumber x, LuaNumber z) { return rd.Height(x, z); };
+		const std::array<float, 4> col = FerryColour(oldHues);
+		LuaNumber u = 0;
+		const std::vector<FPt> f = Follow({P3{fr.sx, 0, fr.sz}, P3{fr.ex, 0, fr.ez}}, H, u, look.lift, look, pw);
+		const LuaNumber fw = LineHalf(ferryHalf, 1, look);       // fr.units is never set: one unit
+		EmitRibbon(tmp, look, f, col, 0, fw, false, 0, false, 1);
+		const FPt ends[2] = {f.front(), f.back()};
+		for (const FPt& p : ends)
+			Put(tmp, look, p.x, p.y, p.z, 0, p.x, p.y, p.z, 0, col[0], col[1], col[2], 1, beaconR, 1, false, false, 0, MarkerShape(112), 0);
+	}
+	void SlotFerry(int m, const RibbonReader& rd) {
+		const auto it = ferries.find(m);
+		if (it == ferries.end()) return;                          // dropped since it was queued (the Lua: n = 0, nothing to free)
+		RFerry& fr = it->second;
+		EmitFerry(fr, rd);
+		const int n = static_cast<int>(tmp.size());
+		if (fr.first >= 0 && n > fr.cap) FreeFerry(fr);
+		if (fr.first < 0) {
+			if (!slots.Alloc(std::max(n, 1), fr.first, fr.cap)) { fr.first = -1; return; }
+			fr.nInst = 0;
+		}
+		if (n < fr.nInst) Clear(fr.first + n, fr.nInst - n);
+		fr.nInst = n;
+		if (n == 0) return;
+		fr.keySel = FerrySelected(m, rd);
+		const float key = static_cast<float>((fr.first + 1) * (fr.keySel ? 1 : -1));
+		for (int i = 0; i < n; ++i) {
+			tmp[i][19] = key;
+			inst[fr.first + i] = tmp[i];
+			unitOf[fr.first + i] = -1;                               // nothing follows a unit: no unit data
+		}
+		uploads.push_back({fr.first, n, false});
+		reslots += 1;
 	}
 
 	void FanRegister(int h) {
@@ -277,16 +404,89 @@ private:
 	}
 
 	void Totals() {
-		lines = 0; rallies = 0; instances = 0;
+		lines = 0; rallies = 0; instances = 0; pathLegs = 0;
 		for (const int h : grouper.list) {
 			const RGroup& g = grouper.pool[h];
 			lines += g.lines; rallies += g.rallies; instances += g.nInst;
+			if (g.first >= 0 && g.nInst > 0) pathLegs += g.pathLegs;
 		}
 		groups = static_cast<int>(grouper.list.size());
+		ferryCount = 0;
+		for (const auto& f : ferries) {
+			if (f.second.first < 0 || f.second.nInst == 0) continue;
+			++ferryCount;
+			instances += f.second.nInst;
+		}
 	}
 
-	// Emit, the ribbon look: connectors from the queue head (the unit, or the group's middle) to each waypoint in turn, laid on
-	// the ground; the queue-head node, the legs, a build site's footprint, each waypoint's marker; all the leader's
+	size_t ReadPath(int unit, RibbonPath& path, const RibbonReader& rd) const {
+		rd.EstimatedPath(unit, path);
+		LuaNumber x = 0, z = 0;
+		return rd.UnitPos(unit, x, z) ? NearestPathNode(path, x, z, pw) : 0;
+	}
+
+	static bool HasEstimatedLeg(const RGroup& g, const REntry& lead) {
+		return !g.legs.empty() && Pathed(g.legs.front().id) && !lead.hasAir && !g.legs.front().build;
+	}
+
+	void PollPaths(const RibbonReader& rd) {
+		if (leadersStale) {
+			leaders.clear();
+			for (const int h : grouper.list) {
+				const RGroup& g = grouper.pool[h];
+				if (g.n > 0 && HasEstimatedLeg(g, grouper.entries.at(g.leader))) leaders.push_back(g.leader);
+			}
+			leadersStale = false;
+		}
+		paths.Frame(leaders, [&](int unit, RibbonPath& path) { return ReadPath(unit, path, rd); },
+			[&](int unit) {
+				const auto entry = grouper.entries.find(unit);
+				if (entry != grouper.entries.end()) Queue(entry->second.group);
+			});
+	}
+
+	std::vector<std::vector<P3>> MakeLegs(RGroup& g, const REntry& lead, P3 start, const RibbonReader& rd) {
+		P3 stop{};
+		const bool pathed = HasEstimatedLeg(g, lead);
+		const bool hasStop = !g.legs.empty() && (pathLook || pathed) && rd.Stop(lead.unit, stop.x, stop.z)
+			&& OrdStop(g.legs.front().x, g.legs.front().z, stop.x, stop.z, look, pw);
+		const RibbonPath* path = nullptr;
+		if (pathed && (pathLook || !hasStop)) {
+			path = paths.Get(lead.unit, [&](int unit, RibbonPath& data) { return ReadPath(unit, data, rd); });
+			if (path != nullptr && path->points.empty()) path = nullptr;
+		}
+		const PreviewLook pathLookValues{};
+		std::vector<std::vector<P3>> out;
+		out.reserve(g.legs.size());
+		g.pathLegs = 0;
+		for (size_t i = 0; i < g.legs.size(); ++i) {
+			const RLeg& l = g.legs[i];
+			const P3 goal{i == 0 && hasStop ? stop.x : l.x, l.y, i == 0 && hasStop ? stop.z : l.z};
+			const RibbonPath* planned = i == 0 ? path : nullptr;
+			const bool unreachable = planned != nullptr && !hasStop && (ShortByGap(*planned, goal, pw) || rd.GoalBlocked(lead.unit, goal));
+			std::vector<P3> points = QueuedLegPoints(start, goal, pathLook || unreachable ? planned : nullptr,
+				unreachable, pathLookValues, pw);
+			if (!pathLook && unreachable) {
+				const P3 end = points.back();
+				points = {start, {end.x, goal.y, end.z}};
+			} else if (points.size() > 2) {
+				points = Smooth(points, pathLookValues);
+				if (points.size() > 2) ++g.pathLegs;
+			}
+			start = points.back();
+			out.push_back(std::move(points));
+		}
+		if (pathLook) {
+			for (size_t i = 1; i < g.legs.size(); ++i) {
+				const RLeg& a = g.legs[i - 1];
+				const RLeg& b = g.legs[i];
+				if (a.id != b.id && !a.build && !b.build) RoundQueuedJoint(out[i - 1], out[i]);
+			}
+		}
+		return out;
+	}
+
+	// Emit both looks at their original call site. Path follows the first estimated route; ribbon connects its waypoints.
 	void Emit(RGroup& g, const RibbonReader& rd) {
 		tmp.clear();
 		const REntry& lead = grouper.entries.at(g.leader);
@@ -307,19 +507,7 @@ private:
 		if (g.n > 1) { sx = g.x; sz = g.z; }                         // GEOM.SharedLine: the group's centre
 		else { LuaNumber x = 0, z = 0; if (rd.UnitPos(lead.unit, x, z)) { sx = x; sz = z; } }
 		const LuaNumber headX = sx, headZ = sz;
-		// connectors: only the first leg's end may move (PTH-003 R1: the published stop point)
-		std::vector<P3> cp{P3{sx, 0, sz}};
-		for (size_t i = 0; i < g.legs.size(); ++i) {
-			const RLeg& l = g.legs[i];
-			LuaNumber ex = l.x, ez = l.z;
-			if (i == 0 && Pathed(l.id) && !lead.hasAir && !l.build) {
-				LuaNumber x = 0, z = 0;
-				if (rd.Stop(lead.unit, x, z) && OrdStop(l.x, l.z, x, z, look, pw)) { ex = x; ez = z; }
-			}
-			cp.push_back(P3{ex, l.y, ez});
-		}
-		std::vector<std::vector<P3>> legPts;
-		for (size_t i = 0; i + 1 < cp.size(); ++i) legPts.push_back({cp[i], cp[i + 1]});
+		std::vector<std::vector<P3>> legPts = MakeLegs(g, lead, P3{sx, 0, sz}, rd);
 		// item 6: lanes where other groups' lines meet this one at a waypoint
 		LuaNumber prevOff = 0;
 		for (size_t i = 0; i < g.legs.size(); ++i) {
