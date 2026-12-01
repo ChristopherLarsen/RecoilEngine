@@ -6,11 +6,13 @@
 #include "HudHostShared.h"
 #include "HudStatusPanel.h"
 
+#include "Game/KT1/Core/HudHost/PanelGeometry.h"
 #include "Game/KT1/KT1Registry.h"
 
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "lib/lua/include/LuaInclude.h"
+#include "lib/lua/include/LuaUser.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 
@@ -86,6 +88,65 @@ bool HudUiCaller(lua_State* L) {
 	return ui != nullptr && CLuaHandle::GetHandle(L) == CLuaHandle::GetHandle(ui);
 }
 
+Rml::ElementDocument* PanelDocument(lua_State* L) {
+	if (!HudUiCaller(L)) return nullptr;
+	const Rule* rule = Registry::Get().Find("HudHost");
+	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return nullptr;
+	return OwnedHudDocument();
+}
+
+std::optional<H::PanelRect> ReadPanelRect(Rml::ElementDocument& document, const Rml::String& id, float viewHeight) {
+	Rml::Element* element = document.GetElementById(id);
+	if (element == nullptr) return std::nullopt;
+	for (const Rml::Element* parent = element; parent != nullptr; parent = parent->GetParentNode()) {
+		if (parent->IsClassSet("hidden") || parent->IsClassSet("collapsed")) return std::nullopt;
+	}
+	const float width = element->GetOffsetWidth();
+	const float height = element->GetOffsetHeight();
+	if (width <= 0.0f || height <= 0.0f) return std::nullopt;
+	const float left = element->GetAbsoluteLeft();
+	const float top = element->GetAbsoluteTop();
+	return H::VisiblePanelRect(left, top, width, height, viewHeight);
+}
+
+int LPanelRect(lua_State* L) {
+	auto* document = PanelDocument(L);
+	if (document == nullptr || lua_type(L, 1) != LUA_TSTRING) return 0;
+	size_t length = 0;
+	const char* id = lua_tolstring(L, 1, &length);
+	const auto rect = ReadPanelRect(*document, Rml::String(id, length), globalRendering->viewSizeY);
+	lua_pushboolean(L, true);
+	if (!rect) return 1;
+	lua_pushnumber(L, rect->x);
+	lua_pushnumber(L, rect->y);
+	lua_pushnumber(L, rect->width);
+	lua_pushnumber(L, rect->height);
+	return 5;
+}
+
+int LPanelClearance(lua_State* L) {
+	auto* document = PanelDocument(L);
+	if (document == nullptr) return 0;
+	const float width = globalRendering->viewSizeX;
+	const float height = globalRendering->viewSizeY;
+	const auto clear = H::CollectPanelClearance(
+		[&](const char* id) { return ReadPanelRect(*document, id, height); },
+		[](float value, char* buffer) { spring_lua_format(value, "%.0f", buffer); },
+		width, height);
+	lua_createtable(L, static_cast<int>(clear.count), 0);
+	for (size_t i = 0; i < clear.count; ++i) {
+		const auto& bounds = clear.bounds[i];
+		lua_createtable(L, static_cast<int>(bounds.size()), 0);
+		for (size_t axis = 0; axis < bounds.size(); ++axis) {
+			lua_pushnumber(L, bounds[axis]);
+			lua_rawseti(L, -2, static_cast<int>(axis + 1));
+		}
+		lua_rawseti(L, -2, static_cast<int>(i + 1));
+	}
+	lua_pushlstring(L, clear.signature.data(), clear.signature.size());
+	return 2;
+}
+
 int LStartLayout(lua_State* L) {
 	if (!HudUiCaller(L) || !lua_istable(L, 1)) return 0;
 
@@ -130,6 +191,8 @@ void PushHudHostBridge(lua_State* L) {
 	LuaPushNamedCFunc(L, "ClampScale", LClampScale);
 	LuaPushNamedCFunc(L, "UpdateStatus", LUpdateStatus);
 	LuaPushNamedCFunc(L, "ClearStatus", LClearStatus);
+	LuaPushNamedCFunc(L, "PanelRect", LPanelRect);
+	LuaPushNamedCFunc(L, "PanelClearance", LPanelClearance);
 	LuaPushNamedCFunc(L, "StartLayout", LStartLayout);
 	LuaPushNamedCFunc(L, "OpenDocument", LOpenDocument);
 	LuaPushNamedCFunc(L, "CloseDocument", LCloseDocument);
