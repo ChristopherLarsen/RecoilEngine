@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <cstdio>
 #include <limits>
 #include <string_view>
 
@@ -23,6 +24,7 @@ KT1_CASE("HUDHOST-PANEL-RECT", "visible HUD boxes preserve fractions and use the
 
 KT1_CASE("HUDHOST-PANEL-CLEAR", "the camera retains panel order, excludes missing or folded boxes and rounds only the signature") {
 	std::string observed;
+	const auto marker = [](float value, char* buffer) { std::snprintf(buffer, 128, "[%g]", value); };
 	const PanelClearance out = CollectPanelClearance([&](std::string_view id) -> std::optional<PanelRect> {
 		if (!observed.empty()) observed += ' ';
 		observed += id;
@@ -30,14 +32,14 @@ KT1_CASE("HUDHOST-PANEL-CLEAR", "the camera retains panel order, excludes missin
 		if (id == "minimap") return PanelRect{0.0f, 0.0f, std::numeric_limits<float>::quiet_NaN(), 10.0f};
 		if (id == "orders") return PanelRect{320.0f, 180.0f, 320.0f, 180.0f};
 		return std::nullopt;
-	}, 1280.0f, 720.0f);
+	}, marker, 1280.0f, 720.0f);
 	KT1_CHECK_EQ(observed, std::string("eco minimap rcol clockbar orders"));
 	const PanelClearance empty = CollectPanelClearance([](const char*) -> std::optional<PanelRect> {
 		return std::nullopt;
-	}, 1280.0f, 720.0f);
+	}, marker, 1280.0f, 720.0f);
 	KT1_CHECK(empty.count == 0 && empty.signature.empty());
 	KT1_CHECK_EQ(out.count, std::size_t(2));
-	KT1_CHECK_EQ(out.signature, std::string("eco:-0,658,128,29 orders:320,180,320,180"));
+	KT1_CHECK_EQ(out.signature, std::string("eco:[-0.25],[658.25],[128.5],[29.25] orders:[320],[180],[320],[180]"));
 	KT1_CHECK_EQ(out.bounds[0][0], -0.25f / 1280.0f * 2.0f - 1.0f);
 	KT1_CHECK_EQ(out.bounds[0][2], 128.25f / 1280.0f * 2.0f - 1.0f);
 	KT1_CHECK_EQ(out.bounds[1][0], -0.5f);

@@ -12,6 +12,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "lib/lua/include/LuaInclude.h"
+#include "lib/lua/include/LuaUser.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 
@@ -91,8 +92,7 @@ Rml::ElementDocument* PanelDocument(lua_State* L) {
 	if (!HudUiCaller(L)) return nullptr;
 	const Rule* rule = Registry::Get().Find("HudHost");
 	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return nullptr;
-	auto* context = RmlGui::GetContext("hud");
-	return context == nullptr ? nullptr : context->GetDocument("hud");
+	return OwnedHudDocument();
 }
 
 std::optional<H::PanelRect> ReadPanelRect(Rml::ElementDocument& document, const Rml::String& id, float viewHeight) {
@@ -130,7 +130,9 @@ int LPanelClearance(lua_State* L) {
 	const float width = globalRendering->viewSizeX;
 	const float height = globalRendering->viewSizeY;
 	const auto clear = H::CollectPanelClearance(
-		[&](const char* id) { return ReadPanelRect(*document, id, height); }, width, height);
+		[&](const char* id) { return ReadPanelRect(*document, id, height); },
+		[](float value, char* buffer) { spring_lua_format(value, "%.0f", buffer); },
+		width, height);
 	lua_createtable(L, static_cast<int>(clear.count), 0);
 	for (size_t i = 0; i < clear.count; ++i) {
 		const auto& bounds = clear.bounds[i];

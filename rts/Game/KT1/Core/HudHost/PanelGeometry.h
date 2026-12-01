@@ -5,7 +5,6 @@
 #define KT1_CORE_HUDHOST_PANEL_GEOMETRY_H
 
 #include <array>
-#include <cstdio>
 #include <optional>
 #include <string>
 
@@ -30,8 +29,8 @@ struct PanelClearance {
 	std::string signature;
 };
 
-template<class Read>
-PanelClearance CollectPanelClearance(Read read, float viewWidth, float viewHeight) {
+template<class Read, class Format>
+PanelClearance CollectPanelClearance(Read read, Format format, float viewWidth, float viewHeight) {
 	PanelClearance out;
 	for (const char* id : CLEAR_PANEL_IDS) {
 		const auto rect = read(id);
@@ -43,12 +42,15 @@ PanelClearance CollectPanelClearance(Read read, float viewWidth, float viewHeigh
 			(rect->y + rect->height) / viewHeight * 2.0f - 1.0f,
 		};
 		if (!out.signature.empty()) out.signature += ' ';
-		// Four float components, including sign and separators, fit in this buffer.
-		char pixels[256];
-		std::snprintf(pixels, sizeof(pixels), "%.0f,%.0f,%.0f,%.0f", rect->x, rect->y, rect->width, rect->height);
 		out.signature += id;
-		out.signature += ':';
-		out.signature += pixels;
+		char pixels[128];  // DESIGN: Lua formatter's buffer, sufficient for the fixed precision.
+		char separator = ':';
+		for (const float value : {rect->x, rect->y, rect->width, rect->height}) {
+			format(value, pixels);
+			out.signature += separator;
+			out.signature += pixels;
+			separator = ',';
+		}
 	}
 	return out;
 }

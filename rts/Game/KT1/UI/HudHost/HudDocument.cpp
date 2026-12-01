@@ -38,12 +38,16 @@ bool OpenHudDocument(lua_State* L, int widgetIndex) {
 	return true;
 }
 
-bool CloseHudDocument() {
+Rml::ElementDocument* OwnedHudDocument() {
 	auto* context = RmlGui::GetContext(HUD);
 	auto* opened = context == nullptr ? nullptr : context->GetDocument(HUD);
-	const bool owns = opened != nullptr && opened == document.get();
+	return opened == document.get() ? opened : nullptr;
+}
+
+bool CloseHudDocument() {
+	auto* opened = OwnedHudDocument();
 	document.reset();
-	if (!owns) return false;
+	if (opened == nullptr) return false;
 
 	ClearHudStatus();
 	opened->Close();
