@@ -142,7 +142,7 @@ bool DrawView::HasLuaRulesUnitInSphere(const float3& centre, float radius, int e
 	quadField.GetUnitsExact(query, mins, maxs);
 	const float radiusSquared = radius * radius;
 	return std::any_of(query.units->begin(), query.units->end(), [&](const CUnit* unit) {
-		return unit->id != excluded && WithinUnitSphere(centre, unit->midPos, radiusSquared) && !Fakes::Is(unit);
+		return unit->id != excluded && WithinUnitSphere(centre, static_cast<float3>(unit->midPos), radiusSquared) && !Fakes::Is(unit);
 	});
 }
 
