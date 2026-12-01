@@ -157,7 +157,7 @@ static void option_parseOption(const LuaTable& root, int index, Option& opt,
 }
 
 
-static void option_parseOptionsInternal(
+void option_parseOptionsFromParser(
 		std::vector<Option>& options,
 		LuaParser& luaParser,
 		const std::string& luaSourceDesc,
@@ -203,7 +203,7 @@ void option_parseOptions(
 		std::set<std::string>* optionsSet)
 {
 	LuaParser luaParser(fileName, fileModes, accessModes);
-	option_parseOptionsInternal(options, luaParser, fileName, optionsSet);
+	option_parseOptionsFromParser(options, luaParser, fileName, optionsSet);
 }
 
 void option_parseOptionsLuaString(
@@ -213,7 +213,7 @@ void option_parseOptionsLuaString(
 		std::set<std::string>* optionsSet)
 {
 	LuaParser luaParser(optionsLuaString, accessModes);
-	option_parseOptionsInternal(options, luaParser, "<Lua-Text-Chunk>", optionsSet);
+	option_parseOptionsFromParser(options, luaParser, "<Lua-Text-Chunk>", optionsSet);
 }
 
 

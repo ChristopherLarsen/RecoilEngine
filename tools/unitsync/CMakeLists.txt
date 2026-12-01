@@ -127,6 +127,7 @@ set(unitsync_files
 	${main_files}
 	${CMAKE_CURRENT_SOURCE_DIR}/unitsync.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/LuaParserAPI.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/MapOptionsData.cpp
 	)
 
 # Add list of all exported functions to .def file to prevent decoration
