@@ -38,6 +38,7 @@
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "lib/lua/include/LuaUser.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -77,6 +78,7 @@ public:
 			report.Error("", reader.error);
 			return report;
 		}
+		r.formatNumber = [](float value, char* buffer) { spring_lua_ftoa(value, buffer); };
 		registry = std::move(r);
 		values = std::move(v);
 		report.accepted = true;
@@ -109,7 +111,7 @@ public:
 			d.upgradeTo = CustomParam(ud, "eco_upgrade_to");
 			defs.push_back(std::move(d));
 		}
-		setup = MO::MakeSetup(values, opts, defs, GAME_SPEED);
+		setup = MO::MakeSetup(values, opts, defs, GAME_SPEED, registry.formatNumber);
 		started = false;
 	}
 

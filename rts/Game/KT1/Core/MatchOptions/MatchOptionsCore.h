@@ -52,15 +52,20 @@ struct Value {
 	bool operator!=(const Value& o) const { return !(*this == o); }
 };
 
-// tostring as the engine's Lua has it (spring_lua_ftoa): a whole number as "%i". Any other number: "%.7g", which is
-// not the engine's text; only a development run's lenient value (mch_lenient=1) can be one, in a log line or SimText
-// (intended difference, docs/engine/rules/matchoptions.md)
-inline std::string Text(const Value& v) {
+// The engine adapter supplies the same number formatter that the Lua VM uses.
+using FormatNumber = void (*)(DetMath::LuaNumber, char*);
+
+inline std::string Text(const Value& v, FormatNumber format = nullptr) {
 	switch (v.kind) {
 		case Value::Kind::Nil: return "nil";
 		case Value::Kind::Bool: return v.b ? "true" : "false";
 		case Value::Kind::Number: {
 			char buf[64];
+			if (format != nullptr) {
+				format(v.n, buf);
+				return buf;
+			}
+			// Standalone Core callers have no linked Lua VM.
 			const int x = static_cast<int>(v.n);
 			if (static_cast<DetMath::LuaNumber>(x) == v.n) std::snprintf(buf, sizeof(buf), "%i", x);
 			else std::snprintf(buf, sizeof(buf), "%.7g", static_cast<double>(v.n));   // KT1 lint: allow double (printf of an option value)
@@ -123,6 +128,7 @@ struct Legacy {
 struct Registry {
 	std::vector<Option> options;   // registry order
 	std::vector<Legacy> legacy;
+	FormatNumber formatNumber = nullptr;
 
 	const Option* Find(const std::string& id) const {
 		for (const Option& o : options) if (o.id == id) return &o;
@@ -176,11 +182,11 @@ struct Result {
 };
 
 // table.concat of values (lua_concat: numbers as %.14g)
-inline std::string Concat(const std::vector<Value>& list, const char* sep) {
+inline std::string Concat(const std::vector<Value>& list, const char* sep, FormatNumber format) {
 	std::string out;
 	for (std::size_t i = 0; i < list.size(); ++i) {
 		if (i > 0) out += sep;
-		out += Text(list[i]);
+		out += Text(list[i], format);
 	}
 	return out;
 }
@@ -205,7 +211,7 @@ inline Result ValidateConfig(const Registry& r, const Submitted& submitted, bool
 		if (opt == nullptr) { res.err = {id, "", "unknown option"}; return res; }
 		const Value v = Coerce(*opt, raw);
 		if (!InDomain(*opt, v) && !(lenient && !v.IsNil())) {
-			res.err = {id, "", "value " + Text(raw) + " is outside the domain"};
+			res.err = {id, "", "value " + Text(raw, r.formatNumber) + " is outside the domain"};
 			return res;
 		}
 		staged[id] = v;   // a nil coerce under lenient never gets here
@@ -224,7 +230,7 @@ inline Result ValidateConfig(const Registry& r, const Submitted& submitted, bool
 		const auto have = config.find(rq.id);
 		const Value h = have == config.end() ? Value::Nil() : have->second;
 		if (!Contains(rq.in, h)) {
-			res.err = {o.id, rq.id, o.id + " = " + Text(v) + " is valid only with " + rq.id + " in {" + Concat(rq.in, ", ") + "}"};
+			res.err = {o.id, rq.id, o.id + " = " + Text(v, r.formatNumber) + " is valid only with " + rq.id + " in {" + Concat(rq.in, ", ", r.formatNumber) + "}"};
 			return res;
 		}
 	}
@@ -240,7 +246,7 @@ inline std::string SimText(const Registry& r, const Config& config) {
 	for (const Option& o : r.options) {
 		if (!o.sim) continue;
 		const auto it = config.find(o.id);
-		t.push_back(o.id + "=" + Text(it == config.end() ? Value::Nil() : it->second));
+		t.push_back(o.id + "=" + Text(it == config.end() ? Value::Nil() : it->second, r.formatNumber));
 	}
 	std::sort(t.begin(), t.end());
 	std::string out;
@@ -322,7 +328,7 @@ inline Resolved Resolve(const Registry& r, const ModOptions& opts) {
 			const Option* opt = r.Find(it->first);
 			const Value c = opt != nullptr ? Coerce(*opt, it->second) : Value::Nil();
 			if (opt == nullptr || c.IsNil() || !InDomain(*opt, c)) {
-				out.dropped.push_back(it->first + "=" + Text(it->second));
+				out.dropped.push_back(it->first + "=" + Text(it->second, r.formatNumber));
 				it = out.submitted.erase(it);
 			} else ++it;
 		}
@@ -361,10 +367,10 @@ inline DetMath::LuaNumber Tier(const DefFacts& d) {
 inline bool Has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
 
 // unit_categories.lua C.Of(ud)
-inline std::set<std::string> Categories(const DefFacts& d) {
+inline std::set<std::string> Categories(const DefFacts& d, FormatNumber format = nullptr) {
 	std::set<std::string> s;
 	const DetMath::LuaNumber tier = Tier(d);
-	if (tier >= 4) s.insert("experimental"); else s.insert("tier" + Text(Value::Number(tier)));
+	if (tier >= 4) s.insert("experimental"); else s.insert("tier" + Text(Value::Number(tier), format));
 	const bool mobile = d.canMove || d.canFly;
 	const std::string& code = d.ecoCode;
 	const std::string& mode = d.ecoMode;
@@ -424,7 +430,7 @@ struct Setup {
 };
 
 // game_options' load: defs in UnitDefs order (the set is the same in any order)
-inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std::vector<DefFacts>& defs, int32_t gameSpeed) {
+inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std::vector<DefFacts>& defs, int32_t gameSpeed, FormatNumber format = nullptr) {
 	Setup s;
 	std::string raw;
 	const std::string startKey = Raw(opts, "start_resources", raw) ? raw : "";
@@ -445,7 +451,7 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 		for (const DefFacts& d : defs) {
 			if (d.commandUnit) continue;
 			if (names.count(d.name) != 0) s.restricted.insert(d.id);
-			for (const std::string& c : Categories(d)) if (cats.count(c) != 0) s.restricted.insert(d.id);
+			for (const std::string& c : Categories(d, format)) if (cats.count(c) != 0) s.restricted.insert(d.id);
 		}
 		s.restrict = true;   // RESTRICT or { max_tier = math.huge }
 	}
