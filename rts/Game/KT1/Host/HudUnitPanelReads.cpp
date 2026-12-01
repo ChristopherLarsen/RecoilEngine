@@ -1,0 +1,119 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "HudUnitPanelReads.h"
+
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <set>
+#include <vector>
+
+#include "DrawView.h"
+#include "Game/Game.h"
+#include "Game/GlobalUnsynced.h"
+#include "Game/SelectedUnitsHandler.h"
+#include "Lua/LuaHandle.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+
+namespace KT1 {
+namespace {
+
+std::optional<float> Number(const DrawView& view, int id, const char* name) {
+	float value = 0;
+	if (view.UnitRulesParam(id, name, value) && std::isfinite(value)) return value;
+	return std::nullopt;
+}
+
+float ShieldCapacity(const DrawView& view, int defId) {
+	std::string_view param;
+	if (!view.UnitDefParam(defId, "shd_max_health", param)) return 0.0f;
+	const std::string text(param);
+	char* end = nullptr;
+	const float value = static_cast<float>(std::strtod(text.c_str(), &end));
+	if (end == text.c_str() || !std::isfinite(value) || value <= 0.0f) return 0.0f;
+	while (std::isspace(static_cast<unsigned char>(*end))) ++end;
+	return *end == '\0' ? value : 0.0f;
+}
+
+} // namespace
+
+std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead) {
+	if (game == nullptr || gu == nullptr || unitDefHandler == nullptr) return std::nullopt;
+	const DrawView view;
+	const auto viewer = view.Viewer();
+	if (CLuaHandle::GetHandleFullRead(ui) != viewer.fullView) return std::nullopt;
+	if (!viewer.fullView && (CLuaHandle::GetHandleReadTeam(ui) != viewer.team
+			|| CLuaHandle::GetHandleReadAllyTeam(ui) != viewer.allyTeam)) return std::nullopt;
+
+	const auto& selected = selectedUnitsHandler.selectedUnits;
+	if (selected.empty() || *selected.begin() != expectedLead) return std::nullopt;
+
+	HudUnitPanelFacts facts;
+	facts.selection.count = static_cast<int>(selected.size());
+	std::set<int> types;
+	UnitStatus lead;
+	for (const int id: selected) {
+		UnitStatus unit;
+		if (!view.Status(id, unit) || unit.defId <= 0) return std::nullopt;
+		if (id == expectedLead) lead = unit;
+		types.insert(unit.defId);
+		if (unit.hasHealth) {
+			facts.selection.hp += unit.health;
+			facts.selection.maxHp += unit.maxHealth;
+		}
+		const float capacity = ShieldCapacity(view, unit.defId);
+		if (capacity > 0.0f) {
+			if (const auto shield = Number(view, id, "shield_health"))
+				facts.selection.AddShield(*shield, capacity, Number(view, id, "shield_up") == 1.0f);
+		}
+	}
+	facts.selection.types = static_cast<int>(types.size());
+	if (facts.selection.count > 1) return facts;
+
+	// LuaUnitDefs publishes these unchanged; the Lua UI's shared text formatter consumes them.
+	if (const auto* def = unitDefHandler->GetUnitDefByID(lead.defId)) {
+		facts.buildSpeed = def->buildSpeed;
+		facts.reclaimSpeed = def->reclaimSpeed;
+	}
+	if (lead.hasOrders) {
+		std::vector<CommandView> queue;
+		if (view.UnitCommands(expectedLead, 1, queue) && !queue.empty()) {
+			const auto& command = queue.front();
+			if (command.options & INTERNAL_ORDER) {
+				// LuaUI's hidden_steps.lua owns visibility for an internal queue prefix.
+				facts.orderUsesLua = true;
+			} else {
+				bool assist = false;
+				const float targetId = command.params[0];
+				if (command.id == CMD_GUARD && command.nParams > 0 && targetId >= 0 && targetId < view.UnitCapacity()) {
+					UnitStatus target;
+					if (view.Status(static_cast<int>(targetId), target)) {
+						if (const auto* def = unitDefHandler->GetUnitDefByID(target.defId))
+							assist = def->buildSpeed > 0.0f;
+					}
+				}
+				facts.order = HudUnitPanelOrder{command.id, assist};
+			}
+		}
+	}
+
+	auto& activity = facts.activity;
+	activity.active = lead.building || lead.commandCount > 0;
+	if (lead.buildTarget >= 0) {
+		UnitStatus target;
+		if (view.Status(lead.buildTarget, target)) {
+			if (target.hasBuild) activity.job = target.buildProgress;
+			if (const auto* def = unitDefHandler->GetUnitDefByID(target.defId)) activity.building = def->humanName;
+		}
+	}
+	if (!activity.job && lead.hasBuild && lead.buildProgress < 1.0f)
+		activity.job = lead.buildProgress;
+	activity.hold = Number(view, expectedLead, "hold_reason");
+	activity.reclaimFull = Number(view, expectedLead, "reclaim_full");
+	activity.work = Number(view, expectedLead, "work_pct");
+	return facts;
+}
+
+} // namespace KT1
