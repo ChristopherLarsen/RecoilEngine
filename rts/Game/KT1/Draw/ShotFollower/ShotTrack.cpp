@@ -142,7 +142,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 		Set(flags, TrackFlag::New, false);
 		if (t.owner[slot] >= 0 && world.ownerNear != nullptr
 			&& world.ownerNear(world.ctx, t.owner[slot], at, c.in.config.plan.muzzleNearOwnerElmos))
-			EmitLayers(c, r.muzzle, Sub(at, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE));
+			stats.pfxMuzzle += EmitLayers(c, r.muzzle, Sub(at, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE));
 	}
 	return true;
 }
@@ -389,15 +389,50 @@ void RemoveTrack(FollowerState& s, int32_t projectile) {
 namespace {
 using KT1::FxDraw::ParticlePoolConfig;
 
+const char* LayerLook(const PoolLayer& spec) {
+	return spec.dark != 0.0f ? "smoke" : (spec.stretch ? "spark" : "glow");
+}
+
+bool LayerPremultiplied(const PoolLayer& spec) { return spec.dark == 0.0f && !spec.straight; }
+
+// This checks the configured pool. System::PrepareDraw also requires its texture and shader before Ready.
+bool LayerPoolMatches(const FollowerState& s, const PoolLayer& spec) {
+	if (spec.code.empty() || spec.file.empty() || spec.grid_cols <= 0 || spec.grid_rows <= 0
+		|| spec.ramp.size() != KT1::FxDraw::RAMP_KEYS
+		|| !std::any_of(spec.ramp.begin(), spec.ramp.end(), [](const RampColour& key) { return key.rgba[3] > 0.0f; })
+		|| (spec.dark == 0.0f && spec.gain <= 0.0f))
+		return false;
+	for (const LayerPool& layer : s.layers) {
+		if (layer.code != spec.code) continue;
+		const ParticlePoolConfig& c = layer.pool.config;
+		return !layer.pool.slots.empty() && c.texture == spec.file && c.look == LayerLook(spec)
+			&& c.grid_cols == spec.grid_cols && c.grid_rows == spec.grid_rows
+			&& c.premul == LayerPremultiplied(spec) && c.flat == spec.flat && c.spin == spec.spin && c.elong == spec.elong
+			&& std::equal(spec.ramp.begin(), spec.ramp.end(), c.ramp.begin(), c.ramp.end(),
+				[](const RampColour& key, const KT1::FxDraw::RampKey& bound) {
+					return std::equal(std::begin(key.rgba), std::end(key.rgba), std::begin(bound.rgba));
+				});
+	}
+	return false;
+}
+
+bool LayerBirths(const PoolLayer& spec) {
+	return spec.life[0] > 0.0f && spec.life[1] >= spec.life[0]
+		&& spec.size0[0] >= 0.0f && spec.size0[1] >= spec.size0[0]
+		&& spec.size1[0] >= 0.0f && spec.size1[1] >= spec.size1[0] && (spec.size0[1] > 0.0f || spec.size1[1] > 0.0f)
+		&& !spec.births.empty() && std::all_of(spec.births.begin(), spec.births.end(),
+			[](const Birth& birth) { return birth.at_s >= 0.0f && birth.count > 0; });
+}
+
 void AddLayerPool(FollowerState& s, const FollowerConfig& c, const PoolLayer& spec) {
 	if (Parts::LayerPoolOf(s, spec.code) != nullptr) return;     // layers of one code share a pool
 	ParticlePoolConfig config;
 	config.max = c.track.layer_pool_max;
-	config.look = spec.dark != 0.0f ? "smoke" : (spec.stretch ? "spark" : "glow");
+	config.look = LayerLook(spec);
 	config.texture = spec.file;
 	config.grid_cols = spec.grid_cols;
 	config.grid_rows = spec.grid_rows;
-	config.premul = spec.dark == 0.0f && !spec.straight;
+	config.premul = LayerPremultiplied(spec);
 	for (const RampColour& key : spec.ramp)
 		config.ramp.push_back({{key.rgba[0], key.rgba[1], key.rgba[2], key.rgba[3]}});
 	config.ramp_only = true;
@@ -487,8 +522,17 @@ RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotReci
 	const auto strip = [&](const RibbonPart& p) {
 		return p.on && sized(p, p.w0, p.w1) && ribbonPool(p.look, true);
 	};
-	const auto stream = [&](const PuffStream& p) {
-		return p.pfx.empty() && (p.every_s > 0.0f || p.rate > 0.0f) && sized(p, p.s0, p.s1) && puffPool(p.pool);
+	const auto stream = [&](const PuffStream& p, bool extra) {
+		const bool hasCadence = p.every_s > 0.0f || (!extra && p.rate > 0.0f);
+		if (!hasCadence || p.life <= 0.0f || p.s0 < 0.0f || p.s1 < 0.0f || (p.s0 == 0.0f && p.s1 == 0.0f)) return false;
+		if (p.pfx.empty()) return p.rgba[3] > 0.0f && puffPool(p.pool);
+		// Each stream submits to one textured pool, and no colour comes from the analytic puff.
+		return p.pfx.size() == 1 && LayerPoolMatches(state, p.pfx.front());
+	};
+	const auto layers = [&](const std::vector<PoolLayer>& list) {
+		return std::count_if(list.begin(), list.end(), [&](const PoolLayer& spec) {
+			return LayerBirths(spec) && LayerPoolMatches(state, spec);
+		});
 	};
 	const auto burst = [&](const Burst& p) { return sized(p, p.s0, p.s1); };
 
@@ -498,8 +542,17 @@ RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotReci
 	out.thread = out.ribbon && strip(r.thread);
 	out.wake = r.wake.on && r.wake.max_depth > 0.0f && sized(r.wake, r.wake.w0, r.wake.w1)
 		&& ribbonPool(r.wake.look, false);
-	out.puffs = stream(r.puffs);
-	out.extraPuffs = std::count_if(r.extra_puffs.begin(), r.extra_puffs.end(), stream);
+	out.puffs = stream(r.puffs, false);
+	out.pfx.trail = out.puffs && !r.puffs.pfx.empty();
+	for (const PuffStream& p : r.extra_puffs) {
+		if (!stream(p, true)) continue;
+		++out.extraPuffs;
+		if (!p.pfx.empty()) ++out.pfx.extraPuffs;
+	}
+	out.pfx.muzzle = layers(r.muzzle);
+	out.pfx.land = layers(r.land);
+	out.pfx.unit = layers(r.unit_hit);
+	out.pfx.frag = layers(r.fragments);
 	out.enterWater = std::count_if(r.enter_water.begin(), r.enter_water.end(), [&](const Burst& p) {
 		return p.count > 0 && burst(p) && puffPool(p.pool);
 	});

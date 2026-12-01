@@ -66,9 +66,9 @@ struct Birth {
 	}
 };
 
-// one layer of a pooled impact, muzzle or trail: particles of the pool `code`
+// One layer of a pooled impact, muzzle or trail. The bake keys distinct specs separately, even if source codes match.
 struct PoolLayer {
-	std::string code;                 // DATA: the pool (layers of one code share it)
+	std::string code;                 // DATA: pool identity shared by aliases of this spec
 	std::string role;                 // DATA: palette role of the colour
 	std::string file;                 // DATA: the texture
 	float dark = 0.0f;                // DATA

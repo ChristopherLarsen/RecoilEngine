@@ -54,7 +54,7 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r);
 void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r);
 // a pooled look's muzzle or impact layers, along `dir`
-void EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed);
+uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed);
 void FamilyStep(Ctx& c, Slot slot, const ShotRecipe& r);
 
 // ShotTrack.cpp

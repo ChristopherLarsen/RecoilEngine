@@ -65,7 +65,9 @@ int LStats(lua_State* L) {
 		{"shots", c.shots}, {"ribbons", c.ribbons}, {"capped", c.capped}, {"segments", c.segments}, {"puffs", c.puffs},
 		{"bodies", c.bodies}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
 		{"collapsed", c.collapsed}, {"enemySeen", c.enemySeen}, {"wake", c.wake}, {"arcs", c.arcs}, {"waves", c.waves},
-		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())}};
+		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())},
+		{"pfx", c.pfxMuzzle + c.pfxLand + c.pfxUnit + c.pfxFrag}, {"pfxMuzzle", c.pfxMuzzle}, {"pfxLand", c.pfxLand},
+		{"pfxUnit", c.pfxUnit}, {"pfxFrag", c.pfxFrag}, {"pfxTrail", c.pfxTrail}};
 	lua_newtable(L);
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
 	return 1;
@@ -129,6 +131,17 @@ void PushCoverage(lua_State* L, const RecipeCoverage& parts) {
 	Flag(L, "implode", parts.implode);
 	Flag(L, "core", parts.core);
 	Flag(L, "glow", parts.glow);
+	if (parts.pfx.Any()) {
+		lua_pushliteral(L, "pfx");
+		lua_newtable(L);
+		if (parts.pfx.muzzle != 0) LuaPushNamedNumber(L, "muzzle", parts.pfx.muzzle);
+		if (parts.pfx.land != 0) LuaPushNamedNumber(L, "land", parts.pfx.land);
+		if (parts.pfx.unit != 0) LuaPushNamedNumber(L, "unit", parts.pfx.unit);
+		if (parts.pfx.frag != 0) LuaPushNamedNumber(L, "frag", parts.pfx.frag);
+		if (parts.pfx.extraPuffs != 0) LuaPushNamedNumber(L, "extraPuffs", parts.pfx.extraPuffs);
+		Flag(L, "trail", parts.pfx.trail);
+		lua_rawset(L, -3);
+	}
 	if (!parts.impact.Any()) return;
 	lua_pushliteral(L, "impact");
 	lua_newtable(L);

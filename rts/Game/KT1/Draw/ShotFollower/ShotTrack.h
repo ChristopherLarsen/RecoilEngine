@@ -134,14 +134,21 @@ struct ImpactCoverage {
 	bool Any() const { return implode || shrink || release || waves || stain; }
 };
 
+struct PooledCoverage {
+	size_t muzzle = 0, land = 0, unit = 0, frag = 0, extraPuffs = 0;
+	bool trail = false;
+	bool Any() const { return muzzle != 0 || land != 0 || unit != 0 || frag != 0 || extraPuffs != 0 || trail; }
+};
+
 struct RecipeCoverage {
 	bool ribbon = false, dash = false, thread = false, wake = false;
 	bool puffs = false, body = false, arc = false, waves = false, implode = false, core = false, glow = false;
 	size_t extraPuffs = 0, enterWater = 0;
 	ImpactCoverage impact;
+	PooledCoverage pfx;
 	bool Any() const {
 		return ribbon || dash || thread || wake || puffs || body || arc || waves || implode || core || glow
-			|| extraPuffs != 0 || enterWater != 0 || impact.Any();
+			|| extraPuffs != 0 || enterWater != 0 || impact.Any() || pfx.Any();
 	}
 };
 
@@ -213,6 +220,7 @@ struct Glow { float x = 0.0f, y = 0.0f, z = 0.0f, radius = 0.0f, amount = 0.0f, 
 struct FollowerStats {
 	uint32_t shots = 0, ribbons = 0, capped = 0, segments = 0, puffs = 0, bodies = 0, puffsCapped = 0, enemy = 0, fogged = 0,
 		collapsed = 0, enemySeen = 0, wake = 0, arcs = 0, waves = 0, implode = 0, impacts = 0, stains = 0;
+	uint32_t pfxMuzzle = 0, pfxLand = 0, pfxUnit = 0, pfxFrag = 0, pfxTrail = 0;
 };
 
 struct FollowerState {

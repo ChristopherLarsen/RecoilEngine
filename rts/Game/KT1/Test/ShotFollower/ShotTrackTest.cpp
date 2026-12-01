@@ -400,6 +400,76 @@ KT1_RATE_CASE("SHOTT-LAYERS", "a pooled look makes its muzzle once and its impac
 	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 4);
 }
 
+KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, unit hit and fragments use their own drawable pools") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = rig.config.recipes[1];
+	// TEST-ONLY: same picture, different draw orientation and timed bursts.
+	PoolLayer land = Layer("land.HIT-2", 2);
+	land.file = "bitmaps/fx_lib/glow_soft.png";
+	land.straight = true;
+	land.ramp.resize(KT1::FxDraw::RAMP_KEYS);
+	land.flat = true;
+	land.births.push_back({2.0f * Rate::StepSeconds(), 1});
+	PoolLayer unit = land;
+	unit.code = "unit.HIT-2";
+	unit.flat = false;
+	unit.births = {{0.0f, 1}};
+	PoolLayer muzzle = unit;
+	muzzle.code = "MUZ-1";
+	muzzle.dark = 1.0f;
+	muzzle.straight = false;
+	PoolLayer frag = unit;
+	frag.code = "FRAG";
+	frag.stretch = true;
+	frag.grid_rows = 4;
+	frag.straight = false;
+	PoolLayer trail = unit;
+	trail.code = "TRL-1";
+	trail.elong = 3.0f;
+	r.land = {land};
+	r.unit_hit = {unit};
+	r.muzzle = {muzzle};
+	r.fragments = {frag};
+	r.puffs.pfx = {trail};
+	r.puffs.every_s = Rate::StepSeconds();
+	r.puffs.life = 0.5f;
+	r.puffs.s0 = 1.0f;
+	r.puffs.s1 = 2.0f;
+	r.puffs.rgba[3] = 0.0f;   // the texture ramp supplies the particle's coverage
+	InitFollower(rig.state, rig.config, 1024);
+	const RecipeCoverage coverage = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(coverage.puffs && coverage.pfx.trail && coverage.pfx.muzzle == 1 && coverage.pfx.land == 1
+		&& coverage.pfx.unit == 1 && coverage.pfx.frag == 1);
+	KT1_CHECK(rig.Layers("land.HIT-2")->config.flat && !rig.Layers("unit.HIT-2")->config.flat);
+	KT1_CHECK(Near(rig.Layers("TRL-1")->config.elong, 3.0f));
+	KT1_CHECK(!rig.Layers("MUZ-1")->config.premul && rig.Layers("MUZ-1")->config.look == "smoke");
+	KT1_CHECK(rig.Layers("FRAG")->config.premul && rig.Layers("FRAG")->config.look == "spark" && rig.Layers("FRAG")->config.grid_rows == 4);
+
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+	rig.Step();
+	KT1_CHECK(rig.state.stats.pfxMuzzle == 2 && rig.state.stats.pfxTrail == 4);
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 0 && rig.state.stats.pfxFrag == 0);
+	KT1_CHECK(Near(rig.Layers("land.HIT-2")->slots[2].posBirth[3] - rig.Layers("land.HIT-2")->slots[0].posBirth[3],
+		2.0f * Rate::StepSeconds()));
+	rig.unit = true;
+	rig.End(2);
+	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 1 && rig.state.stats.pfxFrag == 1);
+
+	// A matching menu recipe and an available image cannot cover the wrong pool transform.
+	ShotRecipe wrong = r;
+	wrong.land[0].code = unit.code;
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, wrong, false).pfx.land == 0);
+	wrong = r;
+	wrong.muzzle[0].births.clear();
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, wrong, false).pfx.muzzle == 0);
+	rig.Layers("TRL-1")->slots.clear();
+	const RecipeCoverage missing = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(!missing.pfx.trail && !missing.puffs && missing.pfx.land == 1);
+}
+
 KT1_RATE_CASE("SHOTT-IMPACT", "an energy hit implodes, releases and stains; at most stains_max stains live") {
 	Rig rig(testCase.StepsPerSecond());
 	for (int i = 0; i < 3; ++i) rig.Shot(2).pos.y = 5.0f;
@@ -515,6 +585,8 @@ KT1_RATE_CASE("SHOTT-PART-COVERAGE", "recipe names, unsupported parts and missin
 	KT1_CHECK(!DescribeRecipeCoverage(rig.state, incomplete, false).Any());
 
 	ShotRecipe r = rig.config.recipes[0];
+	r.body.width = 2.0f;
+	r.puffs.s0 = 1.0f;
 	r.dash = r.ribbon;
 	r.thread = r.ribbon;
 	r.thread.look = "missing";

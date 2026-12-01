@@ -9,6 +9,7 @@
 //                            Live rule, live FxEvents, a prepared mapping and current-frame Genesis. The generation
 //                            changes when the mapping or resource coverage does; cache checks against it.
 //   CoversWeapon(id)      -> bool [, recipeName, parts]
+//                            parts.pfx reports available muzzle/land/unit/frag layer counts and textured trail/extraPuffs.
 //                            The current ready mapping's exact row and supported parts. extraPuffs and enterWater
 //                            give supported counts. impact lists individual subparts. prim and pfx are unsupported.
 //   DidDraw()             -> bool           the full world pass already drew this draw frame, hosted or automatic
