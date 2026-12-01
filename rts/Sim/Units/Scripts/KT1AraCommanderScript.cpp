@@ -42,18 +42,17 @@ constexpr int X = 0, Y = 1, Z = 2;
 
 bool HasCanonicalLegacyBody(const std::string& scriptName)
 {
-	if (vfsHandler->FileExistsInArchiveOf(scriptName, PACKAGE_DEFAULT, CVFSHandler::Mod))
-		return true;
-	if (!CLuaHandle::GetDevMode())
-		return false;
-
-	// A mounted folder archive can be edited live. Probe only the source
-	// directory owning its marker, even if another raw directory has a homonym.
-	const auto markerPath = CFileHandler::GetFileAbsolutePath(PACKAGE_DEFAULT, SPRING_VFS_MOD);
-	if (markerPath.empty())
-		return false; // compressed archive
-	const auto rootPath = markerPath.substr(0, markerPath.size() - std::string_view(PACKAGE_DEFAULT).size());
-	return CFileHandler::FileExists(rootPath + scriptName, SPRING_VFS_RAW);
+	if (CLuaHandle::GetDevMode()) {
+		// A folder archive can be edited live. Follow its marker to the source
+		// directory, without accepting homonyms in other raw data directories.
+		const auto markerPath = CFileHandler::GetFileAbsolutePath(PACKAGE_DEFAULT, SPRING_VFS_MOD);
+		constexpr auto memberLength = std::string_view(PACKAGE_DEFAULT).size();
+		if (markerPath.size() >= memberLength) {
+			const auto rootPath = markerPath.substr(0, markerPath.size() - memberLength);
+			return CFileHandler::FileExists(rootPath + scriptName, SPRING_VFS_RAW);
+		}
+	}
+	return vfsHandler->FileExistsInArchiveOf(scriptName, PACKAGE_DEFAULT, CVFSHandler::Mod);
 }
 
 float FiniteField(const LuaTable& table, const char* key)
