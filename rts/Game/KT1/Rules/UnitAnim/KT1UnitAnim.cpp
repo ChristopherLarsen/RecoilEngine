@@ -24,6 +24,8 @@
 //             Spring.KT1.UnitAnim.AddRam(unitID, pieces) -> true | RamState(unitID) -> probes: the extractor ram look of pm/ram.lua (S36),
 //             for any unit (its own list, ticked every frame; Core/UnitAnim/Ram.h).
 //             HasRamImpactEvents() -> true | Run(ms, count[, impact]): synced impact(id, frame, x, y, z) callback.
+//             AddRam(unitID, pieces) also returns a wake frame. UseRamWake(id) commits the ticket driver; RamWake(id[, impact]) advances it.
+//             The engine accepts old registrations which it still advances through Run or its frame fallback.
 //             Spring.KT1.UnitAnim.AddRadar(unitID, pieces) -> true | RadarState(unitID) -> probes: the radar tower look of pm/radar.lua
 //             (S36; Core/UnitAnim/Radar.h): its Sleeps wake with the rams, its WaitForMove/WaitForTurn at FrameEnd, after the
 //             frame's piece animation, as the Lua thread wakes in the unit script tick; with system Economy on only (upkeep)
@@ -274,6 +276,7 @@ public:
 
 	void Start() override {
 		if (!PresentationActive()) return;
+		SimHooks::AddRamImpact("UnitAnim", 0, [this](const RamImpactEvent& event) { ForwardRamImpact(event); });
 		SimHooks::AddUnitDeleted("UnitAnim", 0, [this](int id) {
 			if (id >= 0 && id < static_cast<int>(units.size()) && units[id].owner != nullptr) {
 				auto it = std::lower_bound(ids.begin(), ids.end(), id);
@@ -310,6 +313,8 @@ public:
 		LuaPushRawNamedCFunc(L, "HasRequiredPresentation", LHasRequiredPresentation);
 		LuaPushRawNamedCFunc(L, "AddRam", LAddRam);
 		LuaPushRawNamedCFunc(L, "RamState", LRamState);
+		LuaPushRawNamedCFunc(L, "RamWake", LRamWake);
+		LuaPushRawNamedCFunc(L, "UseRamWake", LUseRamWake);
 		LuaPushRawNamedCFunc(L, "HasRamImpactEvents", LHasRequiredPresentation);
 		LuaPushRawNamedCFunc(L, "AddRadar", LAddRadar);
 		LuaPushRawNamedCFunc(L, "RadarState", LRadarState);
@@ -475,35 +480,45 @@ private:
 		}
 		return impact;
 	}
-	// Every frame where a ram's Lua Sleep would wake. Deliver before advancing the next ram.
+	// The Lua bridge is a real native listener. The active sink belongs to this synchronous call only.
+	void ForwardRamImpact(const RamImpactEvent& impact) {
+		lua_State* L = ramImpactLua;
+		if (L == nullptr) return;
+		lua_pushvalue(L, ramImpactCallback);
+		lua_pushnumber(L, impact.unitID);
+		lua_pushnumber(L, impact.frame);
+		lua_pushnumber(L, impact.x);
+		lua_pushnumber(L, impact.y);
+		lua_pushnumber(L, impact.z);
+		if (lua_pcall(L, 5, 0, 0) != 0) lua_pop(L, 1);   // as the Lua's protected subscribers
+	}
+
+	bool AdvanceRam(int id, RamUnit& ram, CUnit* unit, int f, lua_State* L, int callback) {
+		ramCalls.clear();
+		Core::UnitAnim::Ram::Step(ram.s, f, unit->beingBuilt, FRAME_MS, ramCalls);
+		if (!RamIssue(ram, unit, ramCalls, f)) return false;
+
+		const RamImpactEvent impact{id, f, unit->pos.x, unit->pos.y, unit->pos.z};
+		const bool fake = Fakes::Is(unit);
+		dispatchingRamImpact = true;
+		ramImpactLua = L;
+		ramImpactCallback = callback;
+		SimHookCalls::RamImpact(impact, fake);
+		ramImpactLua = nullptr;
+		dispatchingRamImpact = false;
+		return true;
+	}
+
+	// Compatibility path for pre-ticket registrations, including old Lua saves.
 	void RamDue(int f, lua_State* L = nullptr, int callback = 0) {
 		for (auto it = rams.begin(); it != rams.end(); ) {
 			const int id = it->first;
-			RamUnit& M = it->second;
-			CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr || u != M.owner || u->script == nullptr) { it = rams.erase(it); continue; }
-			if (u->isDead || f < M.s.wakeAt) { ++it; continue; }   // Killed still owns the death snapshot and retirement
-
-			ramCalls.clear();
-			Core::UnitAnim::Ram::Step(M.s, f, u->beingBuilt, FRAME_MS, ramCalls);
-			if (!RamIssue(M, u, ramCalls, f)) { ++it; continue; }
-
-			const RamImpactEvent impact{id, f, u->pos.x, u->pos.y, u->pos.z};
-			const bool fake = Fakes::Is(u);
-			dispatchingRamImpact = true;
-			SimHookCalls::RamImpact(impact, fake);
-			if (L != nullptr && !fake) {
-				lua_pushvalue(L, callback);
-				lua_pushnumber(L, impact.unitID);
-				lua_pushnumber(L, impact.frame);
-				lua_pushnumber(L, impact.x);
-				lua_pushnumber(L, impact.y);
-				lua_pushnumber(L, impact.z);
-				if (lua_pcall(L, 5, 0, 0) != 0) lua_pop(L, 1);   // as the Lua's protected subscribers
-			}
-			dispatchingRamImpact = false;
-			// A subscriber can synchronously remove this or another unit. Reacquire the next record.
-			it = rams.upper_bound(id);
+			RamUnit& ram = it->second;
+			CUnit* unit = unitHandler.GetUnit(id);
+			if (unit == nullptr || unit != ram.owner || unit->script == nullptr) { it = rams.erase(it); continue; }
+			if (ram.orderedWake || unit->isDead || f < ram.s.wakeAt) { ++it; continue; }
+			if (AdvanceRam(id, ram, unit, f, L, callback)) it = rams.upper_bound(id);
+			else ++it;
 		}
 	}
 
@@ -996,6 +1011,34 @@ private:
 		r->RamIssue(M, u, r->ramCalls, gs->frameNum);
 		r->rams[id] = M;
 		lua_pushboolean(L, 1);
+		lua_pushnumber(L, M.s.wakeAt);
+		return 2;
+	}
+	// The game commits queue ownership only after the base framework accepted the first ticket.
+	static int LUseRamWake(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr) return 0;
+		const auto it = r->rams.find(luaL_checkint(L, 1));
+		if (it != r->rams.end()) it->second.orderedWake = true;
+		return 0;
+	}
+
+	static int LRamWake(lua_State* L) {
+		UnitAnim* r = SyncedPresentation(L);
+		if (r == nullptr || r->dispatchingRamImpact) return 0;
+		const int id = luaL_checkint(L, 1);
+		auto it = r->rams.find(id);
+		CUnit* unit = unitHandler.GetUnit(id);
+		if (it == r->rams.end() || !it->second.orderedWake || unit == nullptr
+				|| unit != it->second.owner || unit->isDead || unit->script == nullptr) return 0;
+		const bool callback = lua_isfunction(L, 2);
+		if (callback) luaL_checkstack(L, 6, __func__);
+		if (gs->frameNum >= it->second.s.wakeAt) {
+			r->AdvanceRam(id, it->second, unit, gs->frameNum, callback ? L : nullptr, 2);
+			it = r->rams.find(id);
+			if (it == r->rams.end() || it->second.owner != unit) return 0;
+		}
+		lua_pushnumber(L, it->second.s.wakeAt);
 		return 1;
 	}
 	// pm/radar.lua Start, from script.Create: { mast1, mast2, mast3, spin1, petal1 .. petal6 } piece numbers; refused (nil) without
@@ -1806,6 +1849,8 @@ private:
 
 	bool luaDriven = false;
 	bool dispatchingRamImpact = false;   // only while a synchronous callback is on the stack
+	lua_State* ramImpactLua = nullptr;
+	int ramImpactCallback = 0;
 	UnitAnimConfig cfg;
 	int idleTicksN = 2, restDelay = 90, wakeEvery = 3, fullUnits = 250, maxMs = 500;   // DESIGN: fallbacks of gamedata/kt1/unitanim.lua, except wakeEvery: PLACEHOLDER there
 	float restRate = 1.5f;   // DESIGN: fallback of gamedata/kt1/unitanim.lua

@@ -233,6 +233,11 @@ local function Destroy()
 				RemoveTableElement(thread.container, thread)
 			end
 		end
+		if activeUnit.scheduledWakes then
+			for ticket in pairs(activeUnit.scheduledWakes) do
+				RemoveTableElement(ticket.container, ticket) -- independent removals preserve the order of surviving sleepers
+			end
+		end
 		units[activeUnit.unitID] = nil
 	end
 end
@@ -361,6 +366,38 @@ end
 
 -- KT1 SIM-10HZ-PLAN stage 0: one frame in whole ms at the sim rate (33 at 30 Hz as before, 100 at 10 Hz)
 local FRAME_MS = floor(1000 / Game.gameSpeed)
+
+-- A one-shot native step can use the same wake order and active-unit context as Sleep
+-- without suspending a Lua coroutine. Return a later absolute frame to schedule it again.
+local function ScheduleWake(unit, frame, ticket)
+	if type(frame) ~= "number" or frame <= sp_GetGameFrame() or frame ~= floor(frame) then return false end
+	local zzz = sleepers[frame]
+	if not zzz then
+		zzz = {}
+		sleepers[frame] = zzz
+	end
+	unit.scheduledWakes = unit.scheduledWakes or {}
+	unit.scheduledWakes[ticket] = true
+	ticket.container = zzz
+	zzz[#zzz + 1] = ticket
+	return true
+end
+
+function Spring.UnitScript.ScheduleWake(frame, wake)
+	local unit = GetActiveUnit()
+	if not unit or type(wake) ~= "function" then return false end
+	return ScheduleWake(unit, frame, { unitID = unit.unitID, wake = wake })
+end
+
+local function RunScheduledWake(ticket)
+	local unit = GetActiveUnit()
+	if not unit or not unit.scheduledWakes or not unit.scheduledWakes[ticket] then return end
+	unit.scheduledWakes[ticket] = nil
+	ticket.container = nil
+	local frame = ticket.wake()
+	-- The callback may have destroyed the unit and a new script may already own its ID.
+	if units[ticket.unitID] == unit then ScheduleWake(unit, frame, ticket) end
+end
 
 function Spring.UnitScript.Sleep(milliseconds)
 	local n = floor(milliseconds / FRAME_MS)
@@ -835,7 +872,7 @@ function gadget:GameFrame()
 			zzz[#zzz] = nil
 
 			PushActiveUnitID(unitID)
-			sp_CallAsUnit(unitID, WakeUp, sleeper)
+			sp_CallAsUnit(unitID, sleeper.wake and RunScheduledWake or WakeUp, sleeper)
 			PopActiveUnitID()
 		end
 	end

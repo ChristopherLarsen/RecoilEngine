@@ -115,6 +115,7 @@ KT1_CASE("ANM-RAM-IMPACT-RESUME", "a ram saved on its impact frame does not rais
 	saved.ramIds = {7};
 	RamSaved ram;
 	ram.s = run.s;
+	ram.orderedWake = true;
 	saved.rams.push_back(ram);
 	KT1::Core::Registry::Writer w;
 	Save(saved, w);
@@ -124,6 +125,13 @@ KT1_CASE("ANM-RAM-IMPACT-RESUME", "a ram saved on its impact frame does not rais
 	const bool loaded = Load(restored, r, 100, SAVE_VERSION) && r.AtEnd() && restored.rams.size() == 1;
 	KT1_CHECK(loaded);
 	if (!loaded) return;
+	KT1_CHECK(restored.rams[0].orderedWake);
+	const std::string oldBytes = bytes.substr(0, bytes.size() - 1);   // v6 terminated before the ownership trailer
+	KT1::Core::Registry::Reader old(oldBytes);
+	Saved swept;
+	const bool readOld = Load(swept, old, 100, 6) && old.AtEnd() && swept.rams.size() == 1;
+	KT1_CHECK(readOld);
+	if (readOld) KT1_CHECK(!swept.rams[0].orderedWake && swept.rams[0].s.wakeAt == restored.rams[0].s.wakeAt);
 	run.s = restored.rams[0].s;
 	run.impacts.clear();
 	for (int f = 132; f <= 269; ++f) run.Frame(f);
