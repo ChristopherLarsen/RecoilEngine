@@ -107,3 +107,40 @@ KT1_CASE("ANM-RADAR-04", "the hinge rotation at 0 is no turn and at pi/4 matches
 	Radar::Set(1, Radar::PI / 4, c);   // an eighth of a turn about -x: only the x angle
 	KT1_CHECK(std::fabs(c[0].a - Radar::PI / 4) < 1e-4f && c[0].axis == 0 && std::fabs(c[2].a) < 1e-4f);
 }
+
+KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current mast before stowing a suspended radar") {
+	Sim prior;
+	for (int f = 0; f < 10; ++f) prior.Frame(f, true);
+	KT1_CHECK(prior.s.at == DA_MAST_UP && prior.s.wait == DW_MOVE && prior.s.masts == 0);
+
+	Saved saved;
+	saved.radarIds = {7};
+	RadarSaved radar;
+	radar.s = prior.s;
+	radar.scriptWake = true;
+	saved.radars.push_back(radar);
+	KT1::Core::Registry::Writer writer;
+	Save(saved, writer);
+	const std::string bytes = writer.Bytes();
+
+	Saved result;
+	KT1::Core::Registry::Reader reader(bytes);
+	const bool restored = Load(result, reader, 100, SAVE_VERSION) && reader.AtEnd() && result.radars.size() == 1;
+	KT1_CHECK(restored);
+	if (!restored) return;
+	KT1_CHECK(result.radars[0].scriptWake && result.radars[0].s.wait == DW_MOVE);
+
+	const std::string oldBytes = bytes.substr(0, bytes.size() - 1);   // v7 ended before the radar ownership trailer
+	KT1::Core::Registry::Reader old(oldBytes);
+	Saved legacy;
+	const bool older = Load(legacy, old, 100, 7) && old.AtEnd() && legacy.radars.size() == 1;
+	KT1_CHECK(older);
+	if (older) KT1_CHECK(!legacy.radars[0].scriptWake && legacy.radars[0].s.at == DA_MAST_UP);
+
+	Sim resumed;
+	resumed.s = result.radars[0].s;
+	resumed.moveDoneAt = prior.moveDoneAt;
+	for (int f = 10; f <= 2 * MOVE_FRAMES + 3; ++f) resumed.Frame(f, false);
+	KT1_CHECK(resumed.s.phase == DP_STOWED && resumed.s.masts == 0 && resumed.s.tStow == MOVE_FRAMES + 3);
+	KT1_CHECK(resumed.all.size() == 1 && resumed.all[0].op == DO_MOVE && resumed.all[0].slot == 0 && resumed.all[0].a == 0);
+}
