@@ -8,7 +8,9 @@
 #define KT1_HUD_HOST_RULES_H
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <string_view>
 
 namespace KT1::Core::HudHost {
 
@@ -24,11 +26,11 @@ struct LayoutStart {
 };
 
 // L.Start(profile): the profile is set to C with the migration stamp; migrated when a different saved layout was there
-// (savedLayout empty: the profile had none)
-inline LayoutStart StartLayout(const std::string& savedLayout, std::string& profileLayout, int& profileLayoutC) {
+// An absent field and a present empty string have different migration behavior.
+inline LayoutStart StartLayout(std::optional<std::string_view> savedLayout, std::string& profileLayout, int& profileLayoutC) {
 	profileLayoutC = LAYOUT_MIGRATION;
 	profileLayout = DEFAULT_LAYOUT;
-	return {DEFAULT_LAYOUT, !savedLayout.empty() && savedLayout != DEFAULT_LAYOUT};
+	return {DEFAULT_LAYOUT, savedLayout.has_value() && *savedLayout != DEFAULT_LAYOUT};
 }
 
 // scale_fit.lua: the left side stacks the economy panel (from the left column's 16 dp) and the build menu (56 dp up, at most

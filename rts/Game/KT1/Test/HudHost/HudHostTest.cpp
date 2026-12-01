@@ -11,8 +11,12 @@ using namespace KT1::Core::HudHost;
 
 KT1_CASE("HUDHOST-LAYOUT-START", "a match always starts in C; a saved A or B is migrated, none or C is not") {
 	std::string layout; int stamp = 0;
-	LayoutStart s = StartLayout("", layout, stamp);
+	LayoutStart s = StartLayout(std::nullopt, layout, stamp);
 	KT1_CHECK(s.layout == "c" && !s.migrated && layout == "c" && stamp == 2);
+	s = StartLayout("", layout, stamp);
+	KT1_CHECK(s.migrated);
+	s = StartLayout(std::string_view("c\0old", 5), layout, stamp);
+	KT1_CHECK(s.migrated);
 	s = StartLayout("c", layout, stamp);
 	KT1_CHECK(!s.migrated);
 	s = StartLayout("a", layout, stamp);

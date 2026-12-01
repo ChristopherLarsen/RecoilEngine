@@ -86,6 +86,32 @@ bool HudUiCaller(lua_State* L) {
 	return ui != nullptr && CLuaHandle::GetHandle(L) == CLuaHandle::GetHandle(ui);
 }
 
+int LStartLayout(lua_State* L) {
+	if (!HudUiCaller(L) || !lua_istable(L, 1)) return 0;
+
+	lua_getfield(L, 1, "layout");
+	std::optional<std::string_view> saved;
+	if (lua_type(L, -1) == LUA_TSTRING) {
+		size_t length = 0;
+		const char* value = lua_tolstring(L, -1, &length);
+		saved = std::string_view(value, length);
+	} else if (!lua_isnil(L, -1)) {
+		// Lua compares every non-string value unequal to the layout name.
+		saved = std::string_view{};
+	}
+	std::string layout;
+	int stamp = 0;
+	const auto start = H::StartLayout(saved, layout, stamp);
+	lua_pop(L, 1);
+	lua_pushinteger(L, stamp);
+	lua_setfield(L, 1, "layoutC");
+	lua_pushlstring(L, layout.data(), layout.size());
+	lua_setfield(L, 1, "layout");
+	lua_pushlstring(L, start.layout.data(), start.layout.size());
+	lua_pushboolean(L, start.migrated);
+	return 2;
+}
+
 int LOpenDocument(lua_State* L) {
 	lua_pushboolean(L, HudUiCaller(L) && lua_istable(L, 1) && OpenHudDocument(L, 1));
 	return 1;
@@ -104,6 +130,7 @@ void PushHudHostBridge(lua_State* L) {
 	LuaPushNamedCFunc(L, "ClampScale", LClampScale);
 	LuaPushNamedCFunc(L, "UpdateStatus", LUpdateStatus);
 	LuaPushNamedCFunc(L, "ClearStatus", LClearStatus);
+	LuaPushNamedCFunc(L, "StartLayout", LStartLayout);
 	LuaPushNamedCFunc(L, "OpenDocument", LOpenDocument);
 	LuaPushNamedCFunc(L, "CloseDocument", LCloseDocument);
 }
