@@ -8,9 +8,13 @@
 #ifndef KT1_SHOT_TRACK_H
 #define KT1_SHOT_TRACK_H
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Column.h"
@@ -18,8 +22,10 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
 #include "Game/KT1/Core/ShotFollower/ShotFollowerCore.h"
+#include "Game/KT1/Data/Report.h"
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
 #include "Game/KT1/Draw/FxCommon/FxShapes.h"
+#include "Game/KT1/Draw/ShotFollower/ShotPrim.h"
 #include "Game/KT1/Draw/ShotFollower/ShotRecipe.h"
 
 namespace KT1::ShotFollower {
@@ -124,6 +130,29 @@ struct RibbonLookRow {                // a ribbon pool a recipe's parts name
 	}
 };
 
+struct ImpactCoverage {
+	bool implode = false, shrink = false, release = false, waves = false, stain = false;
+	bool Any() const { return implode || shrink || release || waves || stain; }
+};
+
+struct PooledCoverage {
+	size_t muzzle = 0, land = 0, unit = 0, frag = 0, extraPuffs = 0;
+	bool trail = false;
+	bool Any() const { return muzzle != 0 || land != 0 || unit != 0 || frag != 0 || extraPuffs != 0 || trail; }
+};
+
+struct RecipeCoverage {
+	bool ribbon = false, dash = false, thread = false, wake = false;
+	bool puffs = false, body = false, prim = false, arc = false, waves = false, implode = false, core = false, glow = false;
+	size_t extraPuffs = 0, enterWater = 0;
+	ImpactCoverage impact;
+	PooledCoverage pfx;
+	bool Any() const {
+		return ribbon || dash || thread || wake || puffs || body || prim || arc || waves || implode || core || glow
+			|| extraPuffs != 0 || enterWater != 0 || impact.Any() || pfx.Any();
+	}
+};
+
 struct FollowerConfig {               // game/data/kt1/shotfollower.json
 	Plan::ShotFollowerConfig plan;
 	TrackConfig track;
@@ -137,6 +166,12 @@ struct FollowerConfig {               // game/data/kt1/shotfollower.json
 	}
 };
 
+// A missing or rejected file leaves the previously accepted values intact.
+Data::Report ReadFollowerConfig(std::optional<std::string_view> text, Data::Strictness strictness, FollowerConfig& target);
+
+// A missing variant uses the class row. An untagged or unmapped weapon returns NO_KEY.
+Core::Fx::RosterKey WeaponRecipeKey(const FxDraw::KeyTable& keys, const Core::Fx::WeaponFx& weapon);
+
 namespace TrackFlag {
 constexpr uint16_t Enemy = 1u << 0;
 constexpr uint16_t New = 1u << 1;
@@ -149,12 +184,17 @@ constexpr uint16_t CoreOut = 1u << 7;
 constexpr uint16_t Entered = 1u << 8;     // it has entered water
 }
 
+// Main, dash and thread write ids for history segments laid this step.
+using HistoryWrites = std::array<KT1::FxDraw::RibbonWrite, 3>;
+
 struct ShotTracks {                   // by projectile id
 	Core::DenseIndex shots;
 	Core::Column<int32_t> weaponDef, owner;
 	Core::Column<Core::Fx::RosterKey> recipe;
 	Core::Column<uint16_t> flags;
-	Core::Column<Vec3> pos, vel;            // this step
+	Core::Column<Vec3> pos, vel;            // step inputs to effects and selection
+	Core::Column<Vec3> drawFrom, drawTo;    // projectile endpoints from the last visible snapshot
+	Core::Column<HistoryWrites> history;
 	Core::Column<Vec3> prevPos;             // where the last ribbon point was laid
 	Core::Column<float> prevTime;
 	Core::Column<float> u;                  // ribbon length laid, elmos
@@ -165,11 +205,16 @@ struct ShotTracks {                   // by projectile id
 	Core::Column<float> life;               // its ribbon's
 	Core::Column<int32_t> ribbonStep;       // step of the last point
 	Core::Column<Plan::PathState> path;
+	Core::Column<PrimSample> prim;
 	Core::Column<Vec3> wake;                // the wake's last point
 	Core::Column<float> wakeTime, wakeU;
 };
 
-struct NamedRibbons { std::string look; KT1::FxDraw::RibbonPool core, head; };
+struct NamedRibbons {
+	std::string look;
+	KT1::FxDraw::RibbonPool core, head;
+	std::vector<KT1::FxDraw::RibbonWrite> continuations;  // core write ids indexed by the current head ring slots
+};
 struct LayerPool { std::string code; KT1::FxDraw::ParticlePool pool; };
 struct Stain { Vec3 pos; float size = 0.0f, until = 0.0f; int32_t decal = -1; };
 struct Glow { float x = 0.0f, y = 0.0f, z = 0.0f, radius = 0.0f, amount = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f; };
@@ -177,12 +222,15 @@ struct Glow { float x = 0.0f, y = 0.0f, z = 0.0f, radius = 0.0f, amount = 0.0f, 
 struct FollowerStats {
 	uint32_t shots = 0, ribbons = 0, capped = 0, segments = 0, puffs = 0, bodies = 0, puffsCapped = 0, enemy = 0, fogged = 0,
 		collapsed = 0, enemySeen = 0, wake = 0, arcs = 0, waves = 0, implode = 0, impacts = 0, stains = 0;
+	uint32_t prims = 0, primsDrawn = 0;   // cumulative instances and current submitted world draw
+	uint32_t pfxMuzzle = 0, pfxLand = 0, pfxUnit = 0, pfxFrag = 0, pfxTrail = 0;
 };
 
 struct FollowerState {
 	ShotTracks tracks;
 	std::vector<NamedRibbons> ribbons;            // one per look
 	KT1::FxDraw::InstanceList<KT1::FxDraw::BodyInstance> bodies[3];   // by BodyLook
+	KT1::FxDraw::InstanceList<PrimInstance> prims;
 	KT1::FxDraw::ParticlePool puffs[3];           // smoke, glow, bubble
 	std::vector<LayerPool> layers;
 	std::vector<Stain> stains;
@@ -217,12 +265,19 @@ struct FollowWorld {                  // asked of the caller
 struct ShotIn { int32_t projectile = -1; const Core::Fx::ShotSample* sample = nullptr; };
 
 void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjectiles);
+// Report parts backed by valid data and usable pools. Use only after the renderer has been prepared to claim a draw.
+RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotRecipe& recipe, bool stainsReady);
 // every shot of this step: adopts the new ones, plans the cap, lays ribbons, puffs, wakes, arcs and bodies
 void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> shots, std::span<const Core::Fx::WeaponFx* const> weapons,
 	const FollowWorld& world);
+// Rebuild the transient core/dash/thread heads from the last step at this draw's offset. Does not emit trail segments or puffs.
+void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float stepFraction, float now);
+// Rebuild current primitive bodies from tracked visible shots. They have no persistent trail state.
+void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFraction);
 // a shot is gone: the closing stretch to its end point and, for a pooled look, its impact
 void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world);
 void ExpireStains(FollowerState& s, float now);
+void DiscardPendingStains(FollowerState& s);
 
 } // namespace KT1::ShotFollower
 

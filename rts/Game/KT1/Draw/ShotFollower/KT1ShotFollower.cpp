@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system: ShotFollower (version 1). Shots in flight: ribbons, puffs along the path, bodies, energy families,
+// KT1 draw system: ShotFollower (version 2). Shots in flight: ribbons, puffs along the path, bodies, energy families,
 // pooled muzzle and impact layers, and the stains a hit leaves (LUA-FREE D05).
 //
 // Replaces:   LuaRules/Gadgets/gfx_shots.lua with LuaRules/cfx_ribbons_gl4.lua, fx_prim.lua, fx_projsnap.lua and
@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 
 #include "Game/CameraHandler.h"
@@ -35,6 +36,8 @@
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Rendering/GlobalRendering.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
@@ -50,9 +53,8 @@ constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no shot samples this long i
 constexpr float STAIN_TURN_X = 0.37f;     // DESIGN (gfx_shots.lua Stain): a stain's rotation by its place
 constexpr float STAIN_TURN_Z = 0.11f;     // DESIGN (gfx_shots.lua Stain)
 constexpr float FULL_TURN = 6.283f;       // DESIGN (gfx_shots.lua Stain)
-constexpr int STAIN_TEXTURES = 4;         // DESIGN: mainscar_1 .. 4 (gfx_shots.lua Stain)
-constexpr const char* FACTIONS[] = {"hum", "ara", "gry", "had"};   // DESIGN: in the order of Core::Fx::Faction
-constexpr const char* TIERS[] = {"s", "m", "l", "xl"};             // DESIGN: in the order of Core::Fx::Tier
+// DESIGN (gfx_shots.lua Stain): the selected craters.
+constexpr std::string_view STAIN_TEXTURES[] = {"mainscar_1", "mainscar_2", "mainscar_3", "mainscar_4"};
 
 bool InView(const CMatrix44f& viewProj, const Vec3& p) {
 	const float4 c = viewProj * float4(p.x, p.y, p.z, 1.0f);
@@ -69,71 +71,99 @@ bool ModNumber(const char* key, float& value) {
 	return end != at->second.c_str();
 }
 
-std::string RecipeName(const Core::Fx::WeaponFx& w, bool variant) {
-	const size_t faction = std::min(static_cast<size_t>(w.faction), std::size(FACTIONS) - 1);
-	const size_t tier = std::min(static_cast<size_t>(w.tier), std::size(TIERS) - 1);
-	std::string name = std::string(w.fxClass) + "." + FACTIONS[faction] + "." + TIERS[tier];
-	if (variant && w.fxVariant[0] != 0) name += std::string(".") + w.fxVariant;
-	return name;
-}
-
 } // namespace
 
-System::System() : Rule({NAME, 1, false, "LuaRules/Gadgets/gfx_shots.lua", false, false}) {}
+System::System() : Rule({NAME, 2, false, "LuaRules/Gadgets/gfx_shots.lua", false, false}) {}
 
 Data::Report System::ReadConfig(std::string_view text, Data::Strictness strictness) {
-	return Data::ParseInto(text, strictness, config);
+	return ReadFollowerConfig(text, strictness, config);
 }
 
 void System::Start() {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto scene = options.find("shots_case");
+	const auto capture = options.find("kt1_capture");
+	primProofOnly = scene != options.end() && scene->second == "prim_hold"
+		&& capture != options.end() && capture->second == "1";
 	roster = Data::Load<KT1::FxDraw::RosterConfig>("fxroster");
 	KT1::FxDraw::View().Init({});
 	ends.reserve(ENDS_MAX);
 	DrawPhases::Add(this);
 	DisplaySink::Listen<Core::Fx::ShotEnd>([this](const Core::Fx::ShotEnd& m) {
-		if (Enabled() && ends.size() < ENDS_MAX) ends.push_back(m);
+		if (ends.size() < ENDS_MAX) ends.push_back(m);
 	});
 }
 
-// the next Prepare makes the pools from the new rows; who draws them is the gadgets' and stays
+// The next Genesis binds the new rows. Keep the hosted route and any world pass already drawn this frame.
 void System::ConfigReloaded() {
-	const bool keep = hosted;
-	Kill();
-	hosted = keep;
+	if (planReady) DropStains();
+	KillRenderers();
+	planReady = planFailed = prepared = drawFailed = false;
+	hasStainRecipes = stainsReady = false;
+	lastStainStep = -1;
+	ownership.plannedStep = -1;
+	ownership.settledFrame = 0;
+	followedWeapons = 0;
+	ends.clear();
+	clock = {};
+	view = nullptr;
 }
 
 const char* System::Name() const { return NAME; }
 unsigned System::Phases() const { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::World); }
 int System::Order() const { return DRAW_ORDER; }
 
-void System::Resumed() {
-	lastStep = -1;
-	ends.clear();
-	if (!prepared) return;
-	DropStains();     // what was followed before the pause is old
-	KillRenderers();
-	prepared = false;
+bool System::Ready() const {
+	return ownership.Ready(globalRendering->drawFrame, Enabled() && SwitchMode() == Mode::On,
+		Fx::Active(), prepared, followedWeapons);
+}
+
+bool System::Settled() const { return ownership.Settled(globalRendering->drawFrame); }
+
+bool System::DidDraw() const { return ownership.DidDraw(globalRendering->drawFrame); }
+
+const ShotRecipe* System::RecipeForWeapon(int weaponDefId) const {
+	if (!Ready() || weaponDefId < 0 || static_cast<size_t>(weaponDefId) >= weaponPointers.size()) return nullptr;
+	const Core::Fx::WeaponFx* def = weaponPointers[weaponDefId];
+	return def != nullptr ? &config.recipes[def->look] : nullptr;
+}
+
+RecipeCoverage System::Coverage(const ShotRecipe& recipe) const {
+	return DescribeRecipeCoverage(state, recipe, stainsReady);
 }
 
 void System::Draw(const DrawContext& ctx) {
-	if (ctx.phase == DrawPhase::Genesis) Genesis(ctx);
-	else if (prepared && !hosted) DrawAll(ctx);
+	if (ctx.phase == DrawPhase::Genesis) {
+		Genesis(ctx);
+		return;
+	}
+	ownership.worldFrame = ctx.facts.Frame();
+	if (!hosted) DrawReady(ctx);
 }
 
-bool System::DrawHosted() {
-	if (!hosted || view == nullptr || !prepared) return false;
-	DrawAll(DrawContext{DrawPhase::World, *view, DrawPhases::Facts()});
+bool System::DrawReady(const DrawContext& ctx) {
+	if (!Ready()) return false;
+	if (DidDraw()) return true;
+	DrawAll(ctx);
+	ownership.drawnFrame = ctx.facts.Frame();
+	if (lastStainStep != ctx.facts.Step()) {
+		lastStainStep = ctx.facts.Step();
+		if (primProofOnly || !stainsReady) DiscardPendingStains(state);
+		Stains(clock.simNow);
+	}
 	return true;
 }
 
+bool System::DrawHosted() {
+	if (!ownership.InWorld(globalRendering->drawFrame)) return false;
+	if (DidDraw()) return true;
+	if (!hosted || view == nullptr) return false;
+	return DrawReady(DrawContext{DrawPhase::World, *view, DrawPhases::Facts()});
+}
+
 void System::Kill() {
-	DropStains();
-	KillRenderers();
-	ends.clear();
-	clock = {};
-	lastStep = -1;
-	prepared = failed = false;
-	view = nullptr;
+	ConfigReloaded();
+	ownership = {};
 	hosted = false;
 }
 
@@ -145,7 +175,12 @@ System* System::Running() {
 }
 
 bool System::Reload(const char* why) {
-	config = Data::Load<FollowerConfig>("shotfollower");
+	std::string text;
+	const bool found = Data::ReadText(Key(), text);
+	const Data::Report report = ReadFollowerConfig(found ? std::optional<std::string_view>(text) : std::nullopt,
+		Data::GameStrictness(), config);
+	Data::Log(Key(), report);
+	if (!report.accepted) return false;
 	ConfigReloaded();
 	LOG("[KT1] ShotFollower: recipes read again (%s)", why != nullptr ? why : "");
 	return true;
@@ -182,43 +217,66 @@ void System::ReadWeapons(const DrawContext& ctx) {
 	KT1::FxDraw::BuildKeys(keys, names);
 	weapons.assign(static_cast<size_t>(defs->Capacity()), {});
 	weaponPointers.assign(weapons.size(), nullptr);
-	int followed = 0;
+	followedWeapons = 0;
 	for (const int id : defs->Ids()) {
 		const Core::Fx::WeaponFx* def = defs->Current(id);
 		if (def == nullptr || def->fxClass[0] == 0) continue;
 		weapons[id] = *def;
-		weapons[id].look = KT1::FxDraw::KeyOf(keys, RecipeName(*def, true));
-		if (weapons[id].look == Core::Fx::NO_KEY)     // a variant without a row of its own looks as its class, as in the Lua
-			weapons[id].look = KT1::FxDraw::KeyOf(keys, RecipeName(*def, false));
+		weapons[id].look = WeaponRecipeKey(keys, *def);
+		if (weapons[id].look == Core::Fx::NO_KEY) continue;
 		weaponPointers[id] = &weapons[id];
-		if (weapons[id].look != Core::Fx::NO_KEY) ++followed;
+		++followedWeapons;
 	}
-	LOG("[KT1] ShotFollower: %d weapons followed, %d recipes", followed, static_cast<int>(config.recipes.size()));
+	LOG("[KT1] ShotFollower: %d weapons followed, %d recipes", followedWeapons, static_cast<int>(config.recipes.size()));
 }
 
-bool System::Prepare(const DrawContext& ctx) {
-	if (prepared) return true;
-	if (failed || !Core::Rate::IsSet()) return false;
+bool System::PreparePlan(const DrawContext& ctx) {
+	if (planReady) return true;
+	if (planFailed || config.recipes.empty() || !Core::Rate::IsSet()) return false;
 	const auto* defs = ctx.view.Snapshots<Core::Fx::WeaponFx>();
 	const auto* samples = ctx.view.Snapshots<Core::Fx::ShotSample>();
-	if (defs == nullptr || samples == nullptr || !defs->Ready() || !samples->Ready()) {
+	if (!Fx::Active() || defs == nullptr || samples == nullptr || !defs->Ready() || !samples->Ready()) {
 		if (!warned && ctx.facts.Step() > Core::Rate::Every(SAMPLES_DUE_S)) {
 			warned = true;
 			LOG_L(L_WARNING, "[KT1] ShotFollower: no shot samples are published (the fxevents system): no shot is followed");
 		}
 		return false;
 	}
+	ReadWeapons(ctx);
+	if (followedWeapons == 0) {
+		planFailed = true;    // weapon defs are fixed; a later config reload can bind a different set
+		return false;
+	}
 	InitFollower(state, config, samples->Capacity());
+	bool renderable = false;
+	for (const Core::Fx::WeaponFx* def : weaponPointers) {
+		if (def == nullptr) continue;
+		const RecipeCoverage parts = DescribeRecipeCoverage(state, config.recipes[def->look], config.track.stains_max > 0);
+		renderable |= parts.Any();
+		hasStainRecipes |= parts.impact.stain;
+	}
+	if (!renderable) {
+		planFailed = true;
+		LOG_L(L_WARNING, "[KT1] ShotFollower: none of the mapped recipes has supported parts");
+		return false;
+	}
 	shots.clear();
 	shots.reserve(static_cast<size_t>(std::max(config.track.scan_max, 0)));
-	ReadWeapons(ctx);
+	planReady = true;
+	return true;
+}
+
+bool System::PrepareDraw() {
+	if (prepared) return true;
+	if (drawFailed) return false;
 	if (!MakeRenderers()) {
-		failed = true;
+		drawFailed = true;
 		KillRenderers();
 		LOG_L(L_WARNING, "[KT1] ShotFollower: shot effects off (a pool cannot be drawn)");
 		return false;
 	}
 	prepared = true;
+	++mappingGeneration;
 	return true;
 }
 
@@ -260,17 +318,9 @@ bool System::OwnerNear(void* ctx, int32_t unit, const Vec3& pos, float radius) {
 	return dx * dx + dz * dz < radius * radius;
 }
 
-// whether a unit in view, other than the shot's own, reaches within `radius` of the point
 bool System::UnitNear(void* ctx, const Vec3& pos, float radius) {
 	const System& s = *static_cast<System*>(ctx);
-	const float3 at(pos.x, pos.y, pos.z);
-	UnitView u;
-	for (const int id : s.drawing->facts.VisibleUnits()) {
-		if (id == s.excluded || !s.drawing->view.Unit(id, u) || u.hidden) continue;
-		const float reach = radius + u.radius;
-		if (u.drawMidPos.SqDistance(at) < reach * reach) return true;
-	}
-	return false;
+	return s.drawing->view.HasLuaRulesUnitInSphere({pos.x, pos.y, pos.z}, radius, s.excluded);
 }
 
 // the weapon shots in view (pieces are the unit effects'), in the snapshot's order
@@ -302,7 +352,8 @@ void System::Stains(float now) {
 		KT1::FxDecals::DecalRequest r;
 		r.kind = KT1::FxDecals::MarkKind::Crater;
 		const int cell = static_cast<int>(std::floor(stain.pos.x + stain.pos.z));
-		std::snprintf(r.texture, sizeof(r.texture), "mainscar_%d", 1 + std::abs(cell) % STAIN_TEXTURES);
+		const std::string_view texture = STAIN_TEXTURES[std::abs(cell) % std::size(STAIN_TEXTURES)];
+		std::snprintf(r.texture, sizeof(r.texture), "%s", texture.data());
 		r.x = stain.pos.x;
 		r.z = stain.pos.z;
 		r.halfX = r.halfZ = stain.size;
@@ -321,16 +372,27 @@ void System::DropStains() {
 
 // KT1 hot
 void System::Genesis(const DrawContext& ctx) {
-	view = &ctx.view;
-	if (!Prepare(ctx)) {
+	if (ownership.HasUndrawnPlan()) DiscardPendingStains(state);
+	ownership.settledFrame = 0;
+	if (!PreparePlan(ctx)) {
 		ends.clear();
 		return;
 	}
+	const bool on = Enabled();
+	if (!on) DropStains();
+	if (on && PrepareDraw()) {
+		const bool canPlaceStains = hasStainRecipes && FxDecals::CanSubmitTextures(STAIN_TEXTURES);
+		if (stainsReady != canPlaceStains) {
+			stainsReady = canPlaceStains;
+			++mappingGeneration;
+		}
+		ownership.settledFrame = ctx.facts.Frame();
+	}
+	view = &ctx.view;
 	KT1::FxDraw::View().Frame(ctx.facts);
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 	const int32_t step = ctx.facts.Step();
-	if (step == lastStep) return;
-	lastStep = step;
+	if (!ownership.BeginPlan(step)) return;
 	const spring_time from = spring_gettime();
 	const FollowIn in = MakeIn(ctx, step);
 	const FollowWorld world = MakeWorld();
@@ -343,9 +405,9 @@ void System::Genesis(const DrawContext& ctx) {
 	excluded = -1;
 	Gather(ctx);
 	FollowStep(state, in, shots, weaponPointers, world);
+	if (!ownership.Settled(ctx.facts.Frame())) DiscardPendingStains(state);
 	drawing = nullptr;
 	if (Plan::DueAt(step, 0, Core::Rate::Every(config.track.body_write_s))) bodiesAt = in.simNow;
-	Stains(in.simNow);
 	const uint32_t seen = static_cast<uint32_t>(state.plan.size());
 	++heavy.frames;
 	heavy.maxShots = std::max(heavy.maxShots, seen);

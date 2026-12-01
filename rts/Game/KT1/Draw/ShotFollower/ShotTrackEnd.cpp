@@ -50,7 +50,7 @@ void Close(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 	const float min = c.in.config.plan.minEndElmos;
 	if (d.x * d.x + d.y * d.y + d.z * d.z < min * min) return;
 	const Plan::Heavy heavy = Plan::HeavyFor(c.in.config.plan, static_cast<int32_t>(c.s.plan.size()));
-	LaySegments(c, slot, r, to, t.life[slot], !heavy.noExtras, false);
+	LaySegments(c, slot, r, to, t.life[slot], !heavy.noExtras);
 }
 
 // at most stains_max stains live: the oldest is marked run out (the system destroys its decal, then ExpireStains)
@@ -110,8 +110,9 @@ void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 		[&world](float x, float z) { return Ground(world, x, z); });
 	const Vec3 at{end.x, end.y, end.z};
 	const bool onUnit = world.unitNear != nullptr && world.unitNear(world.ctx, at, c.in.config.track.unit_hit_radius);
-	EmitLayers(c, onUnit ? r.unit_hit : r.land, at, {0.0f, 1.0f, 0.0f}, SeedOf(id, SALT_HIT));
-	if (onUnit) EmitLayers(c, r.fragments, at, Mul(v, -1.0f), SeedOf(id, SALT_FRAGMENT));
+	uint32_t& hits = onUnit ? c.s.stats.pfxUnit : c.s.stats.pfxLand;
+	hits += EmitLayers(c, onUnit ? r.unit_hit : r.land, at, {0.0f, 1.0f, 0.0f}, SeedOf(id, SALT_HIT));
+	if (onUnit) c.s.stats.pfxFrag += EmitLayers(c, r.fragments, at, Mul(v, -1.0f), SeedOf(id, SALT_FRAGMENT));
 }
 } // namespace
 } // namespace Parts

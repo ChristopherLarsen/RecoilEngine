@@ -23,7 +23,7 @@ class ParticleRenderer {
 public:
 	ParticleRenderer();
 	~ParticleRenderer();
-	bool Init(const char* name, const ParticlePoolConfig& config);   // false: no GL, or the shader failed
+	bool Init(const char* name, const ParticlePoolConfig& config, bool requireTexture = false);
 	void Draw(ParticlePool& pool, const FrameFacts& facts, float now);
 	void Kill();
 private:
@@ -34,7 +34,7 @@ class RibbonRenderer {
 public:
 	RibbonRenderer();
 	~RibbonRenderer();
-	bool Init(const char* name, const RibbonPoolConfig& config);
+	bool Init(const char* name, const RibbonPoolConfig& config, bool requireTexture = false);
 	// simNow: the current step's time; a segment laid in it is the newest
 	void Draw(RibbonPool& pool, const FrameFacts& facts, float now, float simNow);
 	void Kill();
@@ -46,7 +46,7 @@ class BodyRenderer {
 public:
 	BodyRenderer();
 	~BodyRenderer();
-	bool Init(const char* name, BodyLook look, const std::string& texture, int32_t max);
+	bool Init(const char* name, BodyLook look, const std::string& texture, int32_t max, bool requireTexture = false);
 	// since: seconds since the bodies were written; each is carried along its velocity by it
 	void Draw(const InstanceList<BodyInstance>& list, const FrameFacts& facts, float now, float pulseHz, float since);
 	void Kill();

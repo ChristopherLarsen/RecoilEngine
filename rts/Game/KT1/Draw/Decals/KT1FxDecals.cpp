@@ -176,12 +176,13 @@ bool System::Prepare(const DrawContext& ctx) {
 	}
 	ReadDefs(ctx);
 	biome = Engine::MapBiome();
-	const std::vector<std::string> known = Engine::KnownTextures();
+	availableTextures = Engine::KnownTextures();
 	const int number = BiomeNumber(biome);
 	const int first = (number >= 1 && number <= SCORCH_BIOMES) ? number - 1 : 0;
 	for (int k = 1; k <= SCARS_PER_BIOME; ++k) {
 		const std::string name = "mainscar_" + std::to_string(first * SCARS_PER_BIOME + k);
-		if (std::find(known.begin(), known.end(), name) != known.end()) scorch.textures.push_back(name);
+		if (std::find(availableTextures.begin(), availableTextures.end(), name) != availableTextures.end())
+			scorch.textures.push_back(name);
 	}
 	InitTracks(tracks, config.tracks, units->Capacity());
 	followed.assign(static_cast<size_t>(units->Capacity()), -1);
@@ -281,6 +282,14 @@ void System::Genesis(const DrawContext& ctx) {
 		tracks.stats.costMs += (spring_gettime() - started).toMilliSecsf();
 	}
 	engine.Run(out);
+}
+
+bool System::CanSubmitTextures(std::span<const std::string_view> textures) const {
+	if (!prepared || !Engine::DecalsOn()) return false;
+	return std::all_of(textures.begin(), textures.end(), [this](std::string_view texture) {
+		return std::any_of(availableTextures.begin(), availableTextures.end(),
+			[texture](const std::string& name) { return std::string_view(name) == texture; });
+	});
 }
 
 uint32_t System::Submit(const DecalRequest& request) {
