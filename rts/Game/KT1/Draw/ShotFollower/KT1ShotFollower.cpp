@@ -313,17 +313,9 @@ bool System::OwnerNear(void* ctx, int32_t unit, const Vec3& pos, float radius) {
 	return dx * dx + dz * dz < radius * radius;
 }
 
-// whether a unit in view, other than the shot's own, reaches within `radius` of the point
 bool System::UnitNear(void* ctx, const Vec3& pos, float radius) {
 	const System& s = *static_cast<System*>(ctx);
-	const float3 at(pos.x, pos.y, pos.z);
-	UnitView u;
-	for (const int id : s.drawing->facts.VisibleUnits()) {
-		if (id == s.excluded || !s.drawing->view.Unit(id, u) || u.hidden) continue;
-		const float reach = radius + u.radius;
-		if (u.drawMidPos.SqDistance(at) < reach * reach) return true;
-	}
-	return false;
+	return s.drawing->view.HasLuaRulesUnitInSphere({pos.x, pos.y, pos.z}, radius, s.excluded);
 }
 
 // the weapon shots in view (pieces are the unit effects'), in the snapshot's order

@@ -4,6 +4,7 @@
 
 #include "DrawView.h"
 
+#include <algorithm>
 #include <iterator>
 #include <utility>
 #include <variant>
@@ -11,9 +12,12 @@
 #include "ViewerRules.h"
 
 #include "Game/Game.h"
+#include "Game/KT1/Core/DrawHost/UnitSphere.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/ModelsMemStorage.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -128,6 +132,19 @@ bool DrawView::TeamColour(int team, float (&rgba)[4]) const {
 }
 
 float DrawView::GroundHeight(float x, float z) const { return CGround::GetHeightReal(x, z, false); }
+
+bool DrawView::HasLuaRulesUnitInSphere(const float3& centre, float radius, int excluded) const {
+	// LuaRules has full read access. The original query uses a planar rectangle at each unit's base
+	// position, then checks its true midpoint. The game's Spring wrapper discards fake contacts.
+	const float3 mins(centre.x - radius, 0.0f, centre.z - radius);
+	const float3 maxs(centre.x + radius, 0.0f, centre.z + radius);
+	QuadFieldQuery query;
+	quadField.GetUnitsExact(query, mins, maxs);
+	const float radiusSquared = radius * radius;
+	return std::any_of(query.units->begin(), query.units->end(), [&](const CUnit* unit) {
+		return unit->id != excluded && WithinUnitSphere(centre, unit->midPos, radiusSquared) && !Fakes::Is(unit);
+	});
+}
 
 bool DrawView::Visible(int id) const { return SeenUnit(id) != nullptr; }
 
