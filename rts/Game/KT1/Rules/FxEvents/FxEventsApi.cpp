@@ -38,6 +38,11 @@ template<class F> bool Relay(F&& fn) {
 
 bool Active() { return Live() != nullptr; }
 
+void CaptureShotVelocities(int step) {
+	System* s = Live();
+	if (s != nullptr && s->publisher != nullptr) s->publisher->CaptureShotVelocities(step);
+}
+
 int32_t EffectId(std::string_view name) {
 	System* s = Live();
 	return (s != nullptr) ? s->Ref(name).effect : Core::Fx::NO_EFFECT;

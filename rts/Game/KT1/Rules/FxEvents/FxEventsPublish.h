@@ -27,7 +27,8 @@ namespace KT1::Fx {
 class Publisher {
 public:
 	// game setup: sizes every buffer, commits the def tables and puts every snapshot on the board
-	void Start(const Core::Fx::FxDrawDefs& defs, const Core::Fx::BuildWorkConfig& work, int step);
+	void Start(const Core::Fx::FxDrawDefs& defs, const Core::Fx::BuildWorkConfig& work, int step, bool sampleShotVelocities);
+	void CaptureShotVelocities(int step);                                    // after Lua GameFrame
 	void Step(int step, const Core::Fx::WorldQuery& world);     // a step's end: every sample
 
 	// a new object has its id: Snapshot::Previous must not blend it with the one that had the id before
@@ -44,6 +45,7 @@ private:
 		uint8_t feet = 0;
 		bool nanoKnown = false, feetKnown = false;
 	};
+	struct ShotVelocity { Core::Fx::Vec3 velocity; int step = -1; };
 	struct FeatureRot { std::array<float, 9> basis{}; float x = 0.0f, z = 0.0f; };   // DESIGN: a 3 x 3 rotation
 
 	void Defs(const Core::Fx::FxDrawDefs& defs, int step);
@@ -75,6 +77,7 @@ private:
 	std::vector<uint8_t> chargedWeapon;             // by weapon def id
 	std::vector<uint8_t> featureKind;               // by feature def id: 0 not sampled
 	std::vector<uint32_t> unitSerial, shotSerial, featureSerial;
+	std::vector<ShotVelocity> shotVelocities;                    // per-ID, transient presentation data
 	std::vector<FeatureRot> rotations;              // by feature id: recomputed only when the feature turned
 	Core::DenseIndex sampled;                       // the features that get a sample
 	std::vector<std::string_view> pieceNames;       // scratch: a model's piece names

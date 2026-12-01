@@ -23,6 +23,9 @@ namespace KT1::Fx {
 
 bool Active();
 
+// Copy weapon projectile velocities after Lua GameFrame for the next draw sample.
+void CaptureShotVelocities(int step);
+
 // ---------------------------------------------------------------- effects (GG.Fx)
 
 // an effect's id by name, for Spawn; look up once. Core::Fx::NO_EFFECT: unknown

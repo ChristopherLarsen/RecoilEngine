@@ -43,7 +43,6 @@ CR_REG_METADATA(CProjectile,
 	CR_MEMBER_ENDFLAG(CM_Config),
 
 	CR_MEMBER(drawPos),
-	CR_IGNORED(preFrameVelocity),
 
 	CR_MEMBER(myrange),
 	CR_MEMBER(mygravity),
@@ -144,7 +143,6 @@ void CProjectile::Init(const CUnit* owner, const float3& offset)
 
 
 	preFrameTra = Transform{ CQuaternion::MakeFrom(Impl::GetNormalizedOrDefaultDir(dir)), pos };
-	preFrameVelocity = speed;
 }
 
 
@@ -169,7 +167,6 @@ void CProjectile::Delete()
 void CProjectile::PreUpdate()
 {
 	preFrameTra = Transform{ CQuaternion::MakeFrom(Impl::GetNormalizedOrDefaultDir(dir)), pos };
-	if (weapon) preFrameVelocity = speed;
 }
 
 
