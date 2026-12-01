@@ -26,6 +26,7 @@
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
 #include "Core/Registry/GroundShadeDefaults.h"
+#include "Core/HudEconomy/Archive.h"
 #include "Core/UnitCap/UnitCapSwitch.h"
 #include "System/Exceptions.h"
 
@@ -113,6 +114,7 @@ void Registry::Reset() {
 	ResetSimHost();   // first: its phase functions, validators and sync columns point into the rules
 	reg.rules.clear();
 	reg.built = reg.inited = false;
+	reg.requiresHudEconomy = false;
 	reg.layerPasses.Clear();
 	reg.starts.Reset();
 }
@@ -145,6 +147,10 @@ void Registry::EnsureInit() {
 		return marker != nullptr && vfs != nullptr &&
 			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod);
 	};
+	requiresHudEconomy = Core::HudEconomy::PreviewArchive(gameSetup->modName);
+	if (requiresHudEconomy && (Find("HudEconomy") == nullptr || !inPrimary(Core::HudEconomy::ARCHIVE_MARKER))) {
+		throw content_error("[KT1] The U02 economy preview needs its HudEconomy marker in the selected primary archive and the native rule.");
+	}
 	const bool shadePreview = Archive::GroundShadeDefaultPreview(gameSetup->modName);
 	if (shadePreview && (!inPrimary(Archive::GROUND_SHADE_DEFAULT_ARCHIVE) || !inPrimary(Archive::FX_EVENTS_DEFAULT_ARCHIVE)
 			|| Find("GroundShade") == nullptr || Find("FxEvents") == nullptr)) {
@@ -153,7 +159,8 @@ void Registry::EnsureInit() {
 	for (const auto& r : rules) {
 		// Archive defaults precede the explicit mode switches and H06's native owner validation.
 		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
-		const bool defaultOn = r->info.defaultOn || inPrimary(marker) ||
+		const bool requiredEconomy = requiresHudEconomy && r->Key() == Core::HudEconomy::RULE_KEY;
+		const bool defaultOn = r->info.defaultOn || inPrimary(marker) || requiredEconomy ||
 			(shadePreview && Archive::PreviewEffectsDefault(r->Key()));
 		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
 	}
@@ -184,6 +191,9 @@ void Registry::EnsureInit() {
 		const std::string familyValue = r->family.empty() ? std::string() : value(Core::Registry::FamilyOption(r->family));
 		const Core::Registry::Resolved resolved = resolve(i, *r);
 		Rule::Mode mode = resolved.mode;
+		const bool requiredEconomy = requiresHudEconomy && r->Key() == Core::HudEconomy::RULE_KEY;
+		if (!Core::HudEconomy::AllowedArchiveMode(requiredEconomy, mode))
+			throw content_error("[KT1] HudEconomy: the U02 economy preview requires mode on.");
 		if (shadePreview && r->Key() == "groundshade") {
 			mode = Archive::GroundShadePreviewMode(mode, previewEvents);
 			if (mode != resolved.mode)
@@ -364,6 +374,7 @@ bool Registry::SetEnabled(const char* name, bool on) {
 	Rule* r = Find(name);
 	if (r == nullptr || r->info.synced || r->mode == Rule::Mode::Off)
 		return false;   // a synced switch never changes in a run; an off rule never loaded its config or started
+	if (!on && requiresHudEconomy && r->Key() == Core::HudEconomy::RULE_KEY) return false;
 	r->enabled = on;
 	LOG("[KT1] %s %s at run time (capture)", r->info.name, on ? "enabled" : "disabled");
 	return true;

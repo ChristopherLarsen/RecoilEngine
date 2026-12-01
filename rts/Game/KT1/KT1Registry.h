@@ -46,6 +46,7 @@ namespace KT1 {
 		// Run-time switch for an unsynced (draw-side) rule only, for the in-run draw A/B (F07 capture): a rule the game
 		// switched on or to check may be turned off and on again; a synced rule, or one the game switched off, is refused.
 		bool SetEnabled(const char* name, bool on);
+		bool RequiresHudEconomy() const { return requiresHudEconomy; }
 		const std::vector<std::unique_ptr<Rule>>& All() const { return rules; }
 		// LUA-FREE H07: every enabled synced rule's Lua-layer passes, in the gadget handler's order (id: the rule's index)
 		const Core::Registry::LayerPasses& Passes() const { return layerPasses; }
@@ -58,6 +59,7 @@ namespace KT1 {
 
 		std::vector<std::unique_ptr<Rule>> rules;
 		bool built = false, inited = false;
+		bool requiresHudEconomy = false;
 		Core::SimHost::StartGate starts;
 		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
 		Core::Registry::LayerPasses layerPasses;

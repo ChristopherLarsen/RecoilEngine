@@ -17,7 +17,7 @@ struct ViewedHudEconomy {
 };
 
 // Like LuaUI's GetMyTeamID, GetTeamResources, GetTeamRulesParam and GetSpectatingState.
-std::optional<ViewedHudEconomy> ReadViewedHudEconomy(lua_State* ui);
+ViewedHudEconomy ReadViewedHudEconomy(lua_State* ui);
 
 } // namespace KT1
 

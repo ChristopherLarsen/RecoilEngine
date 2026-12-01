@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U02: viewed-army economy presentation. The Lua panel still supplies profile choices and its refresh cadence.
 
+#include "Game/KT1/Core/HudEconomy/Archive.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Host/HudEconomyReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -9,6 +10,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Rml/Backends/RmlUi_Backend.h"
+#include "Rml/SolLua/plugin/SolLuaDocument.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
@@ -24,21 +26,32 @@ namespace {
 namespace E = Core::HudEconomy;
 constexpr char NAME[] = "HudEconomy";
 constexpr char OWNER[] = "data-kt1-hud-economy";
+constexpr char OWNED_TIP[] = "data-kt1-hud-economy-tip";
 constexpr char DOT[] = " \xC2\xB7 ";
 
 constexpr const char* WARNING_NAMES[] = {"clear", "caution", "alert", "full"};
 constexpr const char* STATUS_NAMES[] = {"ok", "caution", "alert", "full"};
 constexpr const char* RATE_NAMES[] = {"healthy", "caution", "alert"};
 
-Rml::Element* GetPanel(lua_State* L) {
+Rml::Element* GetPanel(lua_State* L, int documentArg) {
 	if (CLuaHandle::GetHandleSynced(L)) return nullptr;
 	auto* ui = RmlGui::GetLuaState();
 	if (ui == nullptr || CLuaHandle::GetHandle(L) != CLuaHandle::GetHandle(ui)) return nullptr;
 	const auto* rule = Registry::Get().Find(NAME);
 	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return nullptr;
-	// U01 identifies the document by its tracked owner, including across HUD reloads.
-	auto* document = OwnedHudDocument();
-	return document == nullptr ? nullptr : document->GetElementById("eco");
+	if (lua_isnoneornil(L, documentArg)) {
+		// The earlier optional widget only called the tracked native document route.
+		auto* document = !Registry::Get().RequiresHudEconomy() ? OwnedHudDocument() : nullptr;
+		return document == nullptr ? nullptr : document->GetElementById("eco");
+	}
+	auto* context = RmlGui::GetContext("hud");
+	auto* document = context == nullptr ? nullptr : context->GetDocument("hud");
+	if (document == nullptr) return nullptr;
+	const sol::object supplied(L, documentArg);
+	using LuaDocument = Rml::SolLua::SolLuaDocument;
+	// Compare to the live context object before ever dereferencing the Lua handle.
+	if (!supplied.is<LuaDocument*>() || supplied.as<LuaDocument*>() != document) return nullptr;
+	return document->GetElementById("eco");
 }
 
 struct CardElements {
@@ -142,7 +155,8 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	if (row.limiting) {
 		const std::string work = "work at " + std::to_string(E::WorkPercent(*row.limiting)) + " %";
 		Text(el.word, row.word + DOT + work);
-		Attribute(el.card, "tip", name + " is limiting: " + work);
+		const std::string title = name + " is limiting: " + work;
+		Attribute(el.card, "tip", title);
 		const std::string description = bothLimiting
 			? name + " and " + other + " stores are both empty. Only work that uses a short resource slows down; "
 			  "work that uses both runs at the smaller of the two shares."
@@ -150,10 +164,20 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 			  + name + " slow down; work that uses only " + other + " keeps full speed (a shield on Power keeps working "
 			  "through a Material shortage).";
 		Attribute(el.card, "tipdesc", description);
+		Attribute(el.card, OWNED_TIP, title + "\n" + description);
 	} else {
 		Text(el.word, row.word);
-		el.card->RemoveAttribute("tip");
-		el.card->RemoveAttribute("tipdesc");
+		if (el.card->HasAttribute(OWNED_TIP)) {
+			const auto ownTip = el.card->GetAttribute<Rml::String>(OWNED_TIP, {});
+			const auto title = el.card->GetAttribute<Rml::String>("tip", {});
+			const auto description = el.card->GetAttribute<Rml::String>("tipdesc", {});
+			const auto separator = ownTip.find('\n');
+			if (separator != Rml::String::npos) {
+				if (title == ownTip.substr(0, separator)) el.card->RemoveAttribute("tip");
+				if (description == ownTip.substr(separator + 1)) el.card->RemoveAttribute("tipdesc");
+			}
+			el.card->RemoveAttribute(OWNED_TIP);
+		}
 	}
 	return reclaim;
 }
@@ -180,35 +204,46 @@ void PushReadout(lua_State* L, const E::Readout& row, const std::string& reclaim
 	str("reclText", reclaim.c_str());
 }
 
+int LDocumentReady(lua_State* L) {
+	auto* panel = GetPanel(L, 1);
+	lua_pushboolean(L, panel != nullptr && FindCard(*panel, "eco-r1") && FindCard(*panel, "eco-r2"));
+	return 1;
+}
+
 int LRefresh(lua_State* L) {
-	auto* panel = GetPanel(L);
+	auto* panel = GetPanel(L, 9);
 	if (panel == nullptr) return 0;
 	const auto material = FindCard(*panel, "eco-r1");
 	const auto power = FindCard(*panel, "eco-r2");
 	if (!material || !power) return 0;
 	const CardElements* cards[] = {&*material, &*power};
 	const auto viewed = ReadViewedHudEconomy(L);
-	if (!viewed) return 0;
 
 	const bool warningsOff = lua_toboolean(L, 1);
 	const char* maxText = lua_isnoneornil(L, 2) ? nullptr : lua_tostring(L, 2);
 	const float maxValue = lua_tonumber(L, 2);
 	const bool efficiency[] = {lua_toboolean(L, 3) != 0, lua_toboolean(L, 4) != 0};
 	const E::Readout rows[] = {
-		E::Read(viewed->resources[0], true, PreviousWarning(L, 5)),
-		E::Read(viewed->resources[1], false, PreviousWarning(L, 6)),
+		E::Read(viewed.resources[0], true, PreviousWarning(L, 5)),
+		E::Read(viewed.resources[1], false, PreviousWarning(L, 6)),
 	};
 	const bool both = rows[0].limiting.has_value() && rows[1].limiting.has_value();
-	panel->SetClass("viewhidden", viewed->hidden);
+	panel->SetClass("viewhidden", viewed.hidden);
 	for (size_t i = 0; i < std::size(rows); ++i) {
 		const int etaArg = 7 + int(i);
 		const char* forcedEta = lua_type(L, etaArg) == LUA_TSTRING ? lua_tostring(L, etaArg) : nullptr;
-		const auto reclaim = ApplyRow(*cards[i], viewed->resources[i], rows[i],
+		const auto reclaim = ApplyRow(*cards[i], viewed.resources[i], rows[i],
 			i == 0, efficiency[i], warningsOff, forcedEta, maxText, maxValue, both);
 		PushReadout(L, rows[i], reclaim);
 	}
 	if (!panel->HasAttribute(OWNER)) panel->SetAttribute(OWNER, true);
 	return 2;
+}
+
+int LRequiredArchiveVersion(lua_State* L) {
+	if (!Registry::Get().RequiresHudEconomy()) return 0;
+	lua_pushinteger(L, E::ARCHIVE_VERSION);
+	return 1;
 }
 
 class HudEconomy : public Rule {
@@ -219,7 +254,11 @@ public:
 		info.persist = Core::Registry::Persist::Stateless;
 		return info;
 	}
-	void PushLua(lua_State* L) override { LuaPushNamedCFunc(L, "Refresh", LRefresh); }
+	void PushLua(lua_State* L) override {
+		LuaPushNamedCFunc(L, "Refresh", LRefresh);
+		LuaPushNamedCFunc(L, "DocumentReady", LDocumentReady);
+		LuaPushNamedCFunc(L, "RequiredArchiveVersion", LRequiredArchiveVersion);
+	}
 };
 
 } // namespace

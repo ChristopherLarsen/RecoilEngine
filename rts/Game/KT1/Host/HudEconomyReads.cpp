@@ -24,11 +24,12 @@ std::optional<float> ReadParam(const CTeam& team, int mask, const char* key) {
 
 } // namespace
 
-std::optional<ViewedHudEconomy> ReadViewedHudEconomy(lua_State* ui) {
-	if (gu == nullptr || !teamHandler.IsValidTeam(gu->myTeam)) return std::nullopt;
-	const CTeam& team = *teamHandler.Team(gu->myTeam);
-	ViewedHudEconomy view;
+ViewedHudEconomy ReadViewedHudEconomy(lua_State* ui) {
+	ViewedHudEconomy view{};
+	if (gu == nullptr) return view;
 	view.hidden = (gu->spectating || (gameSetup != nullptr && gameSetup->hostDemo)) && gu->spectatingFullView;
+	if (!teamHandler.IsValidTeam(gu->myTeam)) return view;
+	const CTeam& team = *teamHandler.Team(gu->myTeam);
 	const bool readsStore = LuaUtils::IsAlliedTeam(ui, team.teamNum);
 	int mask = 0;
 	if (game != nullptr) {

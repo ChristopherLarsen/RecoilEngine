@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 namespace KT1::Core::HudEconomy {
@@ -61,7 +62,19 @@ std::string PlainInt(float value) {
 	// Lua rounds pos/neg by adding half a unit, except when the float already contains whole numbers.
 	constexpr float WHOLE_FLOAT = 8388608.0f;   // 2^23, the engine Lua number's mantissa precision
 	const float rounded = std::abs(value) >= WHOLE_FLOAT ? value : std::floor(value + 0.5f);
-	return std::to_string(static_cast<long long>(rounded));
+	// Stock Lua's %d uses a signed long in the released configuration. The
+	// Windows conversion produces the minimum value for out-of-range inputs.
+#ifdef _WIN32
+	constexpr double LIMIT = 2147483648.0; // signed 32-bit long, one past its maximum
+	const double wide = rounded;
+	if (!(wide >= -LIMIT && wide < LIMIT)) return "-2147483648";
+	return std::to_string(static_cast<int32_t>(rounded));
+#else
+	constexpr double LIMIT = 9223372036854775808.0; // signed 64-bit long, one past its maximum
+	const double wide = rounded;
+	if (!(wide >= -LIMIT && wide < LIMIT)) return "-9223372036854775808";
+	return std::to_string(static_cast<int64_t>(rounded));
+#endif
 }
 
 std::string SignedNet(float net) {
