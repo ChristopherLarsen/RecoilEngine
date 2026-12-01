@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface: Spring.KT1.HudHost for hud_core.lua while it runs (LUA-FREE U01). Unsynced; synced callers get nothing.
 //
+//   StartLayout(profile) -> layout, migrated: apply the saved layout migration to this UI profile.
 //   Apply(uiscale, displayScale, ecoDp, layoutC) -> dpRatio, effectiveScale, applied
 //         uiscale: the profile's percent (nil or 0: none saved); displayScale: the windowed display's scale (nil: none);
 //         ecoDp: the economy panel's measured height in dp (nil: not yet); layoutC: bool (nil: true).
