@@ -1,0 +1,83 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#ifndef KT1_CORE_HUD_QUICK_ACTIONS_H
+#define KT1_CORE_HUD_QUICK_ACTIONS_H
+
+#include "Game/KT1/Core/Common/DetMath.h"
+
+#include <algorithm>
+#include <optional>
+#include <string_view>
+
+namespace KT1::Core::HudQuick {
+
+class Cursor {
+public:
+	void Consider(int value, int rank, int after) {
+		if (!first) first = value;
+		if (!next && rank > after) next = value;
+	}
+	const std::optional<int>& First() const { return first; }
+	int Next() const { return next ? *next : *first; }
+private:
+	std::optional<int> first;
+	std::optional<int> next;
+};
+
+struct ClickPlan {
+	int focus;
+	bool advance;
+	bool all;
+	bool zoom;
+	bool screen;
+};
+
+enum class Button { Left, Right, Middle };
+
+inline std::optional<ClickPlan> Click(Cursor cursor, Button button, bool original, bool twice, bool shift, bool middle) {
+	if (original) {
+		if (button == Button::Middle && !middle) return std::nullopt;
+		const bool screen = button == Button::Middle;
+		return ClickPlan{cursor.Next(), true, screen || twice, button == Button::Right, screen};
+	}
+	const bool all = shift || twice;
+	return ClickPlan{all ? *cursor.First() : cursor.Next(), !all, all, true, false};
+}
+
+inline float FacePriority(float tier, std::string_view domain, bool experimental, bool factory) {
+	if (!factory) return tier;
+	// REQ: BATCH4 follow-up #14. At equal tech land beats air, which beats naval.
+	const int domainRank = domain == "land" ? 3 : domain == "air" ? 2 : domain == "naval" ? 1 : 0;
+	return (experimental ? 0.0f : 100.0f * tier) + domainRank;
+}
+
+class RankedChoice {
+public:
+	void Consider(int unit, float rank) {
+		if (!best || rank > priority) {
+			best = unit;
+			priority = rank;
+		}
+	}
+	std::optional<int> best;
+private:
+	float priority = 0.0f;
+};
+
+struct Placement {
+	float top;
+	float fit;
+};
+
+inline Placement Place(float height, float scale, float lo, float hi, int kinds) {
+	// DESIGN: LuaUI/Widgets/hud_quick.lua; the role of each size matches the released RCSS.
+	constexpr float gap = 8.0f, pad = 4.0f, button = 44.0f, space = 4.0f;
+	const float visualPad = pad * scale;
+	const float full = 2.0f * visualPad + kinds * (button * scale) + ((kinds - 1) * space) * scale;
+	const float top = DetMath::RoundHalfUp(std::max(lo + gap * scale, (height - full) / 2.0f));
+	const float fit = std::max(1.0f, DetMath::Floor(((hi - gap * scale) - top - 2.0f * visualPad + space * scale)
+		/ ((button + space) * scale) + 0.001f));
+	return {top, fit};
+}
+
+} // namespace KT1::Core::HudQuick
+#endif

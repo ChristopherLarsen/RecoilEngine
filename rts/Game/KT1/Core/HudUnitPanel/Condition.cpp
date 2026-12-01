@@ -49,13 +49,16 @@ void Selection::AddShield(float current, float capacity, bool up) {
 Condition Read(const Selection& selection, const Activity& activity, int segments) {
 	const auto hp = Fraction(selection.hp, selection.maxHp);
 	const bool hasShield = selection.maxShield > 0.0f;
-	const auto job = selection.count == 1 ? activity.job : std::nullopt;
 	Condition result{
 		{Segments(hp, segments), hasShield ? Segments(Fraction(selection.shield, selection.maxShield), segments) : -1,
-			job ? Segments(*job, segments) : -1},
+			-1},
 		hp < CRITICAL, hasShield && !selection.anyShieldUp, std::nullopt, State(selection, activity),
 	};
-	if (job) result.jobPercent = static_cast<int>(std::floor(*job * 100.0f)); // DESIGN: whole percentage from hud_unitpanel.lua
+	if (selection.count == 1 && activity.job.has_value()) {
+		const float job = activity.job.value();
+		result.lit[2] = Segments(job, segments);
+		result.jobPercent = static_cast<int>(std::floor(job * 100.0f)); // DESIGN: whole percentage from hud_unitpanel.lua
+	}
 	return result;
 }
 

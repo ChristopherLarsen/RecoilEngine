@@ -21,7 +21,8 @@ KT1_CASE("HUD-UNIT-BANDS", "a selected builder shows critical health, a dimmed s
 	condition = Read(single, {}, 18);
 	KT1_CHECK(condition.lit[0] == 0 && condition.lit[2] == -1);
 	single.hp = 0.31f;
-	KT1_CHECK_EQ(Read(single, {}, 18).lit[0], 1);
+	condition = Read(single, {}, 18);
+	KT1_CHECK_EQ(condition.lit[0], 1);
 }
 
 KT1_CASE("HUD-UNIT-GROUP", "the group combines shield capacity and suppresses single-unit work") {
