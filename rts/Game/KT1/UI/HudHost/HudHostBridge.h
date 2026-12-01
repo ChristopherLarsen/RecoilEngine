@@ -1,6 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface: Spring.KT1.HudHost for hud_core.lua while it runs (LUA-FREE U01). Unsynced; synced callers get nothing.
 //
+//   PanelRect(id) -> handled[, x, y, width, height]: actual visible GL bounds, or handled with no bounds.
+//   PanelClearance() -> ordered camera bounds and signature. Both panel calls read the current HUD only
+//        from LuaUI with active native mode, and return nothing when the caller must use Lua.
 //   StartLayout(profile) -> layout, migrated: apply the saved layout migration to this UI profile.
 //   Apply(uiscale, displayScale, ecoDp, layoutC) -> dpRatio, effectiveScale, applied
 //         uiscale: the profile's percent (nil or 0: none saved); displayScale: the windowed display's scale (nil: none);
