@@ -8,7 +8,7 @@
 // Switch:     mod option kt1_unitbars = 0 / 1 (default). Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
 // Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
-//             (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
+//             and its effective selection through Draw (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
 //             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
 // Draws:      from hud_bars' DrawScreen (the Screen phase only keeps the frame's view and facts), in the Lua visible quad
 //             order. Rectangle ranges and the engine font's countdowns are submitted at their positions in the widget's sequence.
@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/InstanceBatch.h"
@@ -116,11 +117,10 @@ int LDrawn(lua_State* L) {
 }
 
 bool live = false;   // the GL side is set up and drawing; while false hud_bars draws itself
-bool (*hostedDraw)(int, bool) = nullptr;   // the system's draw from hud_bars' DrawScreen; set while the system exists
-// hud_bars' DrawScreen: the bars are drawn here, at the widget's layer (-46), not in the engine's Screen phase ahead of
-// every widget. true: drawn by the engine; false (rule off, no frame facts yet, GL failed): the widget draws itself
+bool (*hostedDraw)(lua_State*) = nullptr;   // set while the system exists
+// The widget calls Draw(hud.Selection()) at its layer (-46). An older caller without that selection draws in Lua.
 int LDraw(lua_State* L) {
-	lua_pushboolean(L, hostedDraw != nullptr && hostedDraw(CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L)));
+	lua_pushboolean(L, hostedDraw != nullptr && lua_istable(L, 1) && hostedDraw(L));
 	return 1;
 }
 int LLive(lua_State* L) {
@@ -179,8 +179,8 @@ public:
 	}
 	void Start() override {
 		self = this;
-		hostedDraw = [](int readAllyTeam, bool fullRead) {
-			return self != nullptr && self->DrawHosted(readAllyTeam, fullRead);
+		hostedDraw = [](lua_State* L) {
+			return self != nullptr && self->DrawHosted(L);
 		};
 		DrawPhases::Add(this);
 	}
@@ -212,7 +212,7 @@ public:
 	}
 
 	// from hud_bars' DrawScreen (LDraw); false: not drawn here, the widget draws
-	bool DrawHosted(int readAllyTeam, bool fullRead) {
+	bool DrawHosted(lua_State* L) {
 		// only this frame's facts (the Screen phase ran this frame), and once a frame: a second call is the widget's to draw
 		if (!Enabled() || frameView == nullptr || frameFacts == nullptr || frameStamp != globalRendering->drawFrame) return false;
 		if (drewStamp == frameStamp) return false;
@@ -220,12 +220,12 @@ public:
 		const DrawContext ctx{DrawPhase::Screen, *frameView, *frameFacts};
 		static const unsigned TIMER = hashString((std::string("KT1::") + NAME).c_str());
 		const ScopedTimer timer(TIMER);
-		return DrawBars(ctx, readAllyTeam, fullRead);
+		return DrawBars(ctx, L);
 	}
 
-	bool DrawBars(const DrawContext& ctx, int readAllyTeam, bool fullRead) {
+	bool DrawBars(const DrawContext& ctx, lua_State* L) {
 		if (!InitGL(ctx.view)) return false;
-		Collect(ctx, readAllyTeam, fullRead);
+		Collect(ctx, L);
 		Upload();
 		if (!batch.Valid()) return false;
 		const CameraFacts& cam = ctx.facts.Camera();
@@ -317,8 +317,25 @@ private:
 		return p.y - std::max(ctx.view.GroundHeight(p.x, p.z), 0.0f);
 	}
 
+	// hud_select appends inspected allies and enemies to the HUD selection. Both visibility and cap
+	// decisions use this snapshot, even after the pointer has moved away from the inspected unit.
+	void ReadSelection(lua_State* L, int unitCapacity) {
+		if (selected.Capacity() != unitCapacity) selected.Init(unitCapacity);
+		else selected.Clear();
+		const size_t count = lua_objlen(L, 1);
+		for (size_t i = 0; i < count; ++i) {
+			lua_rawgeti(L, 1, static_cast<int>(i + 1));
+			if (lua_israwnumber(L, -1)) {
+				const double value = lua_tonumber(L, -1);
+				if (value >= 0 && value < unitCapacity && std::floor(value) == value)
+					selected.Set(static_cast<int>(value));
+			}
+			lua_pop(L, 1);
+		}
+	}
+
 	// KT1 hot
-	void Collect(const DrawContext& ctx, int readAllyTeam, bool fullRead) {
+	void Collect(const DrawContext& ctx, lua_State* L) {
 		state.Begin();
 		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
 		const DrawView& view = ctx.view;
@@ -328,8 +345,9 @@ private:
 		const int hovered = (pointer.hit.kind == RayHit::Unit) ? pointer.hit.unitId : -1;
 		const CameraFacts& cam = facts.Camera();
 		const float step = static_cast<float>(facts.Step());
-		view.ReadVisibleUnitsInQuadOrder(readAllyTeam, fullRead, visibleUnits);
-		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return facts.IsSelected(id); },
+		ReadSelection(L, view.UnitCapacity());
+		view.ReadVisibleUnitsInQuadOrder(CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L), visibleUnits);
+		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return selected.Test(id); },
 		                  [&](CB::BarUnitFacts& u) {
 			const int id = u.id;
 			UnitStatus st;
@@ -418,6 +436,7 @@ private:
 	CB::BarConfig config;
 	std::vector<DefFacts> defs;
 	VisibleUnitOrder visibleUnits;
+	IdBits selected;
 	InstanceBatch<BarInstance> batch;
 	Shader::IProgramObject* shader = nullptr;
 	int capacity = 0;

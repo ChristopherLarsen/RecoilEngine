@@ -243,6 +243,35 @@ KT1_CASE("BARS-CAP-ORDER", "the cap breaks before the first ordinary entry's sta
 	KT1_CHECK_EQ(state.instances.size(), size_t(6));
 }
 
+KT1_CASE("BARS-INSPECTED-ALLY", "a healthy ally stays selected after the pointer leaves and can draw past the cap") {
+	BarConfig config;
+	config.max_bars = 1;
+	constexpr int inspectedAlly = 15;
+	constexpr int laterSelected = 2;
+	const std::vector<int> visible{81, inspectedAlly, 55, laterSelected};
+	constexpr int pointerOnGround = -1;
+
+	for (bool inspecting : {false, true}) {
+		BarState state;
+		std::vector<int> read;
+		VisitUntilCap(state, config, visible, pointerOnGround, [&](int id) {
+			return id == laterSelected || (inspecting && id == inspectedAlly);
+		}, [&](BarUnitFacts& unit) {
+			read.push_back(unit.id);
+			BarUnitFacts full = Own();
+			full.id = unit.id;
+			full.mine = unit.id != inspectedAlly;
+			full.selected = unit.selected;
+			full.hovered = unit.hovered;
+			AddUnitBars(state, config, HudOptions{}, full);
+		});
+		const std::vector<int> expected = inspecting ? std::vector<int>{81, inspectedAlly} : std::vector<int>{81};
+		KT1_CHECK(read == expected);
+		KT1_CHECK_EQ(state.drawn, static_cast<int>(expected.size()));
+		KT1_CHECK_EQ(state.instances.size(), expected.size() * 2);
+	}
+}
+
 KT1_CASE("BARS-COUNTDOWN-OVERLAP", "the later overlapping rectangle is submitted after both preceding countdowns") {
 	BarState state;
 	BarUnitFacts first = Own();
