@@ -59,6 +59,15 @@ struct MapRow {
 	std::string biome;
 };
 
+// Lua's truth test skips false and nil. string.find converts numeric needles;
+// an actual empty string still matches.
+template<typename LuaRow>
+std::optional<std::string> ReadLegacyAlias(const LuaRow& row, const char* key) {
+	const auto type = row.GetType(key);
+	if (type != LuaRow::STRING && type != LuaRow::NUMBER) return std::nullopt;
+	return row.GetString(key, "");
+}
+
 // The authored catalogue is ordered. A null entry ends the original Lua ipairs walk.
 inline std::vector<MapRow> ParseMapCatalog(std::string_view text) {
 	Data::Node catalog;

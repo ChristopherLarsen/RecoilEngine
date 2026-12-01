@@ -85,6 +85,25 @@ KT1_CASE("GSHADE-MAP-CATALOG-INVALID", "bad input and a missing catalogue produc
 	KT1_CHECK(BiomeOfMap(emptyAlias, "Any map") == "tundra");
 }
 
+KT1_CASE("GSHADE-LEGACY-ALIAS", "legacy Lua false does not shadow a later map row, and a true empty string still matches") {
+	struct Row {
+		enum Type { NIL, BOOLEAN, STRING, NUMBER };
+		Type type;
+		std::string text;
+		Type GetType(const char*) const { return type; }
+		std::string GetString(const char*, const char*) const { return text; }
+	};
+	const std::vector<MapRow> rows{
+		{ReadLegacyAlias(Row{Row::BOOLEAN, ""}, "name"), ReadLegacyAlias(Row{Row::NIL, ""}, "title"), "lunar"},
+		{ReadLegacyAlias(Row{Row::STRING, "Whiteout"}, "name"), std::nullopt, "tundra"},
+	};
+	KT1_CHECK(BiomeOfMap(rows, "Whiteout Tundra") == "tundra");
+	KT1_CHECK(BiomeOfMap(rows, "Any other map") == "default");
+	auto empty = ReadLegacyAlias(Row{Row::STRING, ""}, "title");
+	KT1_CHECK(empty.has_value() && empty->empty());
+	KT1_CHECK(ReadLegacyAlias(Row{Row::NUMBER, "42"}, "title") == "42");
+}
+
 KT1_CASE("GSHADE-SIGHT", "a death marks for its own side when the point is in sight, and for a full view always") {
 	KT1_CHECK(ViewerMarks(1, true, 1, false));
 	KT1_CHECK(!ViewerMarks(1, false, 1, false));

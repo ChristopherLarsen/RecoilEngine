@@ -68,14 +68,7 @@ std::vector<MapRow> ReadMapRows() {
 	// The historical Lua widget used ipairs and stopped at the first hole.
 	for (int i = 1; root.KeyExists(i); ++i) {
 		const LuaTable m = root.SubTable(i);
-		const auto field = [&m](const char* key) -> std::optional<std::string> {
-			// Lua's truth test skips false and nil. string.find accepts a numeric
-			// needle by converting it; an actual empty string still matches.
-			const auto type = m.GetType(key);
-			if (type != LuaTable::STRING && type != LuaTable::NUMBER) return std::nullopt;
-			return m.GetString(key, "");
-		};
-		rows.push_back({field("name"), field("title"), m.GetString("biome", "")});
+		rows.push_back({ReadLegacyAlias(m, "name"), ReadLegacyAlias(m, "title"), m.GetString("biome", "")});
 	}
 	return rows;
 }
