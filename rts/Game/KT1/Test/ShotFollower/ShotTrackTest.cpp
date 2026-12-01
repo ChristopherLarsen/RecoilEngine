@@ -425,8 +425,7 @@ KT1_RATE_CASE("SHOTT-POOLED-HIT-SPHERE", "pooled impact selects by unit midpoint
 	KT1_CHECK(!offCamera.inCamera && rig.state.stats.pfxUnit == 2 && rig.state.stats.pfxFrag == 4);
 }
 
-KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, unit hit and fragments use their own drawable pools") {
-	Rig rig(testCase.StepsPerSecond());
+static ShotRecipe& ConfigurePooledBolt(Rig& rig) {
 	ShotRecipe& r = rig.config.recipes[1];
 	// TEST-ONLY: same picture, different draw orientation and timed bursts.
 	PoolLayer land = Layer("land.HIT-2", 2);
@@ -468,6 +467,12 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 	r.puffs.s1 = 2.0f;
 	r.puffs.rgba[3] = 0.0f;   // the texture ramp supplies the particle's coverage
 	InitFollower(rig.state, rig.config, 1024);
+	return r;
+}
+
+KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, unit hit and fragments use their own drawable pools") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = ConfigurePooledBolt(rig);
 	const RecipeCoverage coverage = DescribeRecipeCoverage(rig.state, r, false);
 	KT1_CHECK(coverage.puffs && coverage.pfx.trail && coverage.pfx.muzzle == 1 && coverage.pfx.land == 1
 		&& coverage.pfx.unit == 1 && coverage.pfx.frag == 1);
@@ -520,7 +525,7 @@ KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, un
 
 	// A matching menu recipe and an available image cannot cover the wrong pool transform.
 	ShotRecipe wrong = r;
-	wrong.land[0].code = unit.code;
+	wrong.land[0].code = r.unit_hit[0].code;
 	KT1_CHECK(DescribeRecipeCoverage(rig.state, wrong, false).pfx.land == 0);
 	wrong = r;
 	wrong.muzzle[0].births.clear();
@@ -720,6 +725,7 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive centre follows the sampled draw seg
 	rig.Step(-1, true);
 	RebuildPrims(rig.state, rig.config, 0.0f);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
+	if (rig.state.prims.items.empty()) return;
 	const PrimInstance first = rig.state.prims.items.front();
 	KT1_CHECK(Near(first.centreLength[0], 2.0f) && Near(first.centreLength[2], 4.0f)
 		&& Near(first.centreLength[3], recipe.prim.length));
@@ -728,7 +734,7 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive centre follows the sampled draw seg
 
 	RebuildPrims(rig.state, rig.config, 0.75f);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
-	KT1_CHECK(Near(rig.state.prims.items.front().centreLength[0], 8.0f)
+	KT1_CHECK(!rig.state.prims.items.empty() && Near(rig.state.prims.items.front().centreLength[0], 8.0f)
 		&& Near(rig.state.prims.items.front().centreLength[2], 7.0f));
 	KT1_CHECK(rig.state.stats.puffs == 0 && rig.state.stats.segments == 0 && rig.state.stats.prims == 0);
 	rig.End(1);

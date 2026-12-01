@@ -23,6 +23,7 @@
 namespace KT1::FxDraw {
 namespace {
 
+constexpr int MIN_MESH_COMPONENTS = 2, MAX_MESH_COMPONENTS = 4;   // DESIGN: quad/strip coordinates and prim shape data
 constexpr int VEC4_BYTES = 4 * sizeof(float);   // DESIGN: instance attributes use up to four floats
 
 // a ribbon look's own strip and its repeat, for a config that gives none (R.Ribbons of the Lua)
@@ -74,7 +75,7 @@ float PixelWorld(const CameraFacts& cam) {
 
 std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char* fragment, int32_t capacity, size_t stride,
 	std::span<const float> vertices, int components) {
-	if (capacity <= 0 || shaderHandler == nullptr || components < 2 || components > 4
+	if (capacity <= 0 || shaderHandler == nullptr || components < MIN_MESH_COMPONENTS || components > MAX_MESH_COMPONENTS
 		|| vertices.empty() || vertices.size() % components != 0)
 		return nullptr;
 	auto gl = std::make_unique<FxGl>();
