@@ -52,13 +52,22 @@ KT1_CASE("REG-SAVE-ROUNDTRIP", "a block of several chunks reads back to the same
 	KT1_CHECK(out.size() == 2);
 	KT1_CHECK(out.size() == 2 && out[0].name == "Economy" && out[0].version == 2 && out[0].bytes == in[0].bytes);
 	KT1_CHECK(out.size() == 2 && out[1].name == "UnitAnim" && out[1].bytes.empty());
-	KT1_CHECK(ChunkProblem(out, "Economy", 2).empty());
+	const auto read = [](Reader& r, uint32_t version) {
+		return version == 2 && r.U32() == 7 && r.I32() == -3 && r.F32() == 0.1f
+			&& std::signbit(r.F32()) && r.Bool() && r.Str() == "stores";
+	};
+	KT1_CHECK(RestoreChunk(out, "Economy", 2, 2, read).empty());
+	KT1_CHECK(RestoreChunk(out, "Economy", 2, 2, [](Reader&, uint32_t) { return true; })
+		== "Economy: its chunk did not read back");
 }
 
 KT1_CASE("REG-SAVE-REFUSE", "a wrong chunk version, a missing chunk, a cut block and a foreign block are refused") {
 	const std::vector<Chunk> in = {{"Economy", 2, Sample()}};
-	KT1_CHECK(ChunkProblem(in, "Economy", 3) == "Economy: save version 2, this engine reads 3");
-	KT1_CHECK(ChunkProblem(in, "UnitAnim", 1) == "UnitAnim: no chunk in the save");
+	bool called = false;
+	const auto read = [&called](Reader&, uint32_t) { called = true; return true; };
+	KT1_CHECK(RestoreChunk(in, "Economy", 3, 3, read) == "Economy: save version 2, this engine reads 3");
+	KT1_CHECK(RestoreChunk(in, "UnitAnim", 1, 1, read) == "UnitAnim: no chunk in the save");
+	KT1_CHECK(!called);
 	std::vector<Chunk> out;
 	std::string why;
 	const std::string block = WriteBlock(in);

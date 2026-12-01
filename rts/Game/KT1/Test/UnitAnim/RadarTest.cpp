@@ -113,29 +113,50 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 	for (int f = 0; f < 10; ++f) prior.Frame(f, true);
 	KT1_CHECK(prior.s.at == DA_MAST_UP && prior.s.wait == DW_MOVE && prior.s.masts == 0);
 
+	constexpr int RADARS = 6;   // DESIGN: enough records for a too-large per-record minimum to reject an intact v6 chunk
 	Saved saved;
-	saved.radarIds = {7};
+	saved.ramIds = {4};
+	saved.rams.resize(1);
+	saved.rams.front().orderedWake = true;
 	RadarSaved radar;
 	radar.s = prior.s;
 	radar.scriptWake = true;
-	saved.radars.push_back(radar);
-	KT1::Core::Registry::Writer writer;
+	for (int i = 0; i < RADARS; ++i) {
+		saved.radarIds.push_back(7 + i);
+		saved.radars.push_back(radar);
+	}
+	using namespace KT1::Core::Registry;
+	Writer writer;
 	Save(saved, writer);
-	const std::string bytes = writer.Bytes();
+	const std::string v8 = writer.Bytes();
+	const std::string v7 = v8.substr(0, v8.size() - RADARS);   // v7 ended before the radar ownership trailer
+	const std::string v6 = v7.substr(0, v7.size() - saved.rams.size());   // v6 ended before the ram ownership trailer
 
+	const auto restore = [](uint32_t version, const std::string& bytes, Saved& result) {
+		std::vector<Chunk> chunks;
+		std::string why;
+		if (!ReadBlock(WriteBlock({{"UnitAnim", version, bytes}}), chunks, why)) return why;
+		return RestoreChunk(chunks, "UnitAnim", MIN_REGISTRY_SAVE_VERSION, SAVE_VERSION,
+			[&result](Reader& in, uint32_t v) { return Load(result, in, 100, v); });
+	};
 	Saved result;
-	KT1::Core::Registry::Reader reader(bytes);
-	const bool restored = Load(result, reader, 100, SAVE_VERSION) && reader.AtEnd() && result.radars.size() == 1;
+	const bool restored = restore(8, v8, result).empty() && result.radarIds == saved.radarIds;
 	KT1_CHECK(restored);
 	if (!restored) return;
-	KT1_CHECK(result.radars[0].scriptWake && result.radars[0].s.wait == DW_MOVE);
-
-	const std::string oldBytes = bytes.substr(0, bytes.size() - 1);   // v7 ended before the radar ownership trailer
-	KT1::Core::Registry::Reader old(oldBytes);
-	Saved legacy;
-	const bool older = Load(legacy, old, 100, 7) && old.AtEnd() && legacy.radars.size() == 1;
-	KT1_CHECK(older);
-	if (older) KT1_CHECK(!legacy.radars[0].scriptWake && legacy.radars[0].s.at == DA_MAST_UP);
+	KT1_CHECK(result.radars.back().scriptWake && result.radars.back().s.wait == DW_MOVE);
+	KT1_CHECK(result.rams.front().orderedWake);
+	Saved old7, old6, refused;
+	const bool read7 = restore(7, v7, old7).empty() && old7.radarIds == saved.radarIds;
+	const bool read6 = restore(6, v6, old6).empty() && old6.radarIds == saved.radarIds;
+	KT1_CHECK(read7 && read6);
+	if (read7 && read6) {
+		KT1_CHECK(!old7.radars.back().scriptWake && old7.rams.front().orderedWake);
+		KT1_CHECK(!old6.radars.back().scriptWake && !old6.rams.front().orderedWake);
+		KT1_CHECK(old6.radars.back().s.at == DA_MAST_UP && old6.radars.back().s.wait == DW_MOVE);
+	}
+	KT1_CHECK(restore(5, v6, refused) == "UnitAnim: save version 5, this engine reads 6 through 8");
+	KT1_CHECK(restore(9, v8, refused) == "UnitAnim: save version 9, this engine reads 6 through 8");
+	KT1_CHECK(restore(6, v6 + "x", refused) == "UnitAnim: its chunk did not read back");
 
 	Sim resumed;
 	resumed.s = result.radars[0].s;

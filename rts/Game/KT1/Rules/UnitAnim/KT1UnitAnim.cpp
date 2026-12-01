@@ -345,6 +345,7 @@ public:
 	// Run drives the ticks, Run's last tick length and unit count, the tick counter and the events not yet pulled. The config
 	// is not: it is read again from the game's files before Start.
 	uint32_t SaveVersion() const override { return Core::UnitAnim::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::UnitAnim::MIN_REGISTRY_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override {
 		Core::UnitAnim::Saved s;
 		s.luaDriven = luaDriven;
@@ -395,7 +396,7 @@ public:
 		const Core::UnitAnim::Saved none;   // nothing from before the load stays, whatever the outcome
 		luaDriven = none.luaDriven; tickMs = none.tickMs; unitCount = none.unitCount; ticks = none.ticks;
 		events.clear(); ids.clear(); units.clear(); rams.clear(); radars.clear(); links.clear(); stages.clear(); funcs.clear(); miscs.clear(); works.clear(); shields.clear();
-		if (version < 1 || version > Core::UnitAnim::SAVE_VERSION) return false;   // DESIGN: 1, before the ram looks; 2, before the link looks; 3, before the build stages; 4, before the function parts; 5, before the work block
+		if (version < MinLoadVersion() || version > SaveVersion()) return false;
 		Core::UnitAnim::Saved s;
 		if (!Core::UnitAnim::Load(s, in, static_cast<int32_t>(unitHandler.MaxUnits()), version)) return false;
 		for (size_t i = 0; i < s.ramIds.size(); ++i)

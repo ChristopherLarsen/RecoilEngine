@@ -114,12 +114,22 @@ inline bool ReadBlock(const std::string& block, std::vector<Chunk>& out, std::st
 	return true;
 }
 
-// what a running Saved rule's load needs from the block: empty when its chunk is there with its version
-inline std::string ChunkProblem(const std::vector<Chunk>& chunks, const std::string& name, uint32_t version) {
-	for (const Chunk& c : chunks)
-		if (c.name == name)
-			return c.version == version ? std::string() : name + ": save version " + std::to_string(c.version) +
-				", this engine reads " + std::to_string(version);
+// A running Saved rule must have a supported chunk and consume it in full.
+template<typename Load>
+std::string RestoreChunk(const std::vector<Chunk>& chunks, const std::string& name,
+		uint32_t minVersion, uint32_t maxVersion, Load load) {
+	for (const Chunk& c : chunks) {
+		if (c.name != name) continue;
+		if (c.version < minVersion || c.version > maxVersion) {
+			const std::string versions = minVersion == maxVersion ? std::to_string(maxVersion)
+				: std::to_string(minVersion) + " through " + std::to_string(maxVersion);
+			return name + ": save version " + std::to_string(c.version) + ", this engine reads " + versions;
+		}
+		Reader reader(c.bytes);
+		if (!load(reader, c.version) || !reader.Ok() || !reader.AtEnd())
+			return name + ": its chunk did not read back";
+		return {};
+	}
 	return name + ": no chunk in the save";
 }
 

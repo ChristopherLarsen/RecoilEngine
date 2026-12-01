@@ -102,6 +102,7 @@ namespace KT1 {
 		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on
 		// load. Load gets the version the save wrote and returns false to refuse it; it must read every byte Save wrote.
 		virtual uint32_t SaveVersion() const { return 1; }
+		virtual uint32_t MinLoadVersion() const { return SaveVersion(); }
 		virtual void Save(Core::Registry::Writer& out) const {}
 		virtual bool Load(Core::Registry::Reader& in, uint32_t version) { return false; }
 

@@ -161,7 +161,7 @@ bool Get(Reader& r, RamSaved& m) {
 	return r.Ok() && s.at >= 0 && s.at < N_RAM_AT && s.phase >= 0 && s.phase < N_RAM_PHASE && s.k >= 1 && s.cycles >= 0;
 }
 
-constexpr size_t MIN_RADAR_BYTES = 4 + 4 * N_RADAR_PIECE + 4 * 18 + 1 + N_RADAR_PETAL;   // DESIGN: an I32 id, the pieces, the thread's numbers, flags
+constexpr size_t MIN_RADAR_BYTES = 4 + 4 * N_RADAR_PIECE + 4 * 17 + 1 + N_RADAR_PETAL;   // DESIGN: an I32 id, the pieces, the thread's numbers, flags
 
 void Put(Writer& w, const RadarSaved& m) {
 	for (const int32_t p : m.pieces) w.I32(p);
