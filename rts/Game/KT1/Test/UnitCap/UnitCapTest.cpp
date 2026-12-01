@@ -3,7 +3,7 @@
 
 #include "../KT1Test.h"
 
-#include "Game/KT1/Core/UnitCap/UnitCapCore.h"
+#include "Game/KT1/Core/UnitCap/UnitCapSave.h"
 
 using namespace KT1::Core::UnitCap;
 
@@ -96,4 +96,75 @@ KT1_CASE("UCAP-CORE-SCORE", "mch_score Tally: losses always, destroyed only by a
 	KT1_CHECK(t.size() == 5 && t[0].value == 50.0f && t[2].team == 1 && t[4].value == 1.0f);
 	KT1_CHECK(Tally(100, 0, false, 0, true, 1, false, 1).size() == 1);   // an ally: losses only; zero energy not written
 	KT1_CHECK(Tally(100, 50, false, 0, true, 0, true, 1).size() == 2);   // own team
+}
+
+
+KT1_CASE("UCAP-CORE-SAVE-WAIT", "H06 preserves changed caps and a blocked positioned order, which restores once after load") {
+	namespace R = KT1::Core::Registry;
+	Fake f;
+	Cap before;
+	before.gaia = 2;
+	before.Start({0, 1, 2}, true, 7);
+	before.SetCap(f.w, 0, 2);
+	before.strict = false;
+	before.bypass = true;
+	before.exempt.insert(8);
+	before.Created(10, 5, 0);
+	before.Created(11, 6, 0);
+	f.live[0] = 2;
+	const auto denied = before.AllowCreation(f.w, 7, 10, 0, true, 640, 29, 512, 3, 95);
+	KT1_CHECK(!denied.allow && denied.flagWait);
+	R::Writer out;
+	Save(before, true, out);
+
+	bool ready = false;
+	Cap after;
+	R::Reader in(out.Bytes());
+	KT1_CHECK(Load(after, ready, in, 3, 256, 10));
+	KT1_CHECK(ready && after.bypass && !after.strict && after.exempt.count(8) == 1);
+	KT1_CHECK(after.Count(f.w, 0) == 2 && after.CapOf(f.w, 0) == 2 && after.AtCap(f.w, 0));
+	R::Writer repeat;
+	Save(after, ready, repeat);
+	KT1_CHECK(out.Bytes() == repeat.Bytes());
+	after.Destroyed(11);
+	f.live[0] = 1;
+	Wait resumed;
+	const auto restored = after.Restores(f.w, 100, [](int32_t) { return true; }, [](int32_t) { return 0; },
+		[&](int32_t id, const Wait& w) { if (id == 10) resumed = w; });
+	KT1_CHECK(restored.size() == 1 && resumed.def == 7 && resumed.hasPos && resumed.x == 640 && resumed.y == 29 &&
+		resumed.z == 512 && resumed.facing == 3 && resumed.n == 1 && resumed.since == 95);
+	KT1_CHECK(after.lastRestoreUnit == 10 && after.lastRestoreFrame == 100 && after.waiting.at(10).restored);
+	const auto second = after.Restores(f.w, 101, [](int32_t) { return true; }, [](int32_t) { return 0; },
+		[](int32_t, const Wait&) {});
+	KT1_CHECK(second.empty());
+}
+
+KT1_CASE("UCAP-CORE-SAVE-BAD", "UnitCap rejects truncated or trailing save bytes without applying partial state") {
+	namespace R = KT1::Core::Registry;
+	Cap before;
+	before.gaia = 1;
+	before.Start({0, 1}, true, 12);
+	R::Writer out;
+	Save(before, true, out);
+
+	Cap dest;
+	dest.cap.emplace(0, 24);
+	bool ready = false;
+	const std::string cut = out.Bytes().substr(0, out.Bytes().size() - 1);
+	R::Reader shortChunk(cut);
+	KT1_CHECK(!Load(dest, ready, shortChunk, 2, 256, 10));
+	KT1_CHECK(!ready && dest.cap.at(0) == 24);
+	const std::string extended = out.Bytes() + 'x';
+	R::Reader trailing(extended);
+	KT1_CHECK(!Load(dest, ready, trailing, 2, 256, 10));
+	KT1_CHECK(!ready && dest.cap.at(0) == 24);
+}
+
+KT1_CASE("UCAP-CORE-RESTORE-DESTROYED", "a producer destroyed by the restore order is not inserted back into waiting") {
+	Fake f;
+	Cap cap;
+	cap.waiting.emplace(10, Wait{});
+	const auto restored = cap.Restores(f.w, 100, [](int32_t) { return true; }, [](int32_t) { return 0; },
+		[&](int32_t p, const Wait&) { cap.Destroyed(p); });
+	KT1_CHECK(restored.size() == 1 && cap.waiting.empty());
 }

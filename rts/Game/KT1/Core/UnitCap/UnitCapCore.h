@@ -45,6 +45,7 @@ struct Wait {
 class Cap {
 public:
 	int32_t gaia = -1;
+	int32_t lastRestoreUnit = -1, lastRestoreFrame = -1;
 	bool enforced = false;
 	bool strict = true;          // script spawns refused over the cap (mch_spawn_free=1 clears it)
 	bool commonMode = false;     // army_control = common: one cap for the allyteam, kept at its first team
@@ -158,13 +159,22 @@ public:
 			if (!it->second.restored && !AtCap(w, teamOf(p))) {
 				const Wait copy = it->second;
 				restore(p, copy);
-				Wait& wt = waiting[p];   // the Lua's w: the same table, written after the orders
-				wt.restored = true;
-				wt.restoredAt = frame;
+				MarkRestored(p, frame);
 				out.push_back(p);
 			}
 		}
 		return out;
+	}
+
+	void MarkRestored(int32_t producer, int32_t frame) {
+		const auto it = waiting.find(producer);
+		if (it != waiting.end()) {
+			it->second.restored = true;
+			it->second.restoredAt = frame;
+		}
+		// An order can re-enter a gadget and destroy the producer. Do not recreate its waiting row.
+		lastRestoreUnit = producer;
+		lastRestoreFrame = frame;
 	}
 
 private:

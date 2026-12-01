@@ -1,26 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: UnitCap (version 1). The unit cap and the army score totals (LUA-FREE S27 M3; game-build
-// docs/engine/families/MATCH.md, docs/engine/rules/unitcap.md).
-//
-// Replaces:   LuaRules/Gadgets/mch_cap.lua (MCH-003 v3 as cited) and mch_score.lua (SCO-001 v1). Both keep their hooks
-//             at their layers (-30, 0) and call this rule from them: no engine-owned hook
-// Switch:     kt1_unitcap = "" (family kt1_fam_match) / 0 / 1 / check
-// Config:     none. Setup: Start(cap or nil, commonMode, strict) from mch_cap's Initialize (it reads the options)
-// State:      counted units, counts, caps, waiting producers: fed by the gadget's unit call-ins; not saved (Unknown)
-// Writes:     none to the engine: the gadget publishes the params, gives the restore orders and writes the score params
-// Check:      the gadget's Lua decides; each answer is given to Check::Native by the bridge under the same keys the Lua
-//             answers ("create" def builder, "transfer" def team, "capture" team def, "spawn" def team, "restore" p,
-//             "count" team, "cap" team)
-// Lua (synced handles only), Spring.KT1.UnitCap:
-//   Start(cap|nil, common, strict, gaia)      Exempt(defID)          Created(u, def, team)  Destroyed(u)  Given(u, def, team)
-//   Count(team) CapOf(team) AtCap(team[, extra]) SetCap(team, n) Bypass(bool) Enforced()
-//   AllowCreation(def, builder|nil, team, x|nil, y, z, facing, frame) -> allow, flag (1 set, 0 cleared, nil none)
-//   AllowTransfer(def, team) AllowCapture(team, targetDef|nil) AllowSpawn(def|nil, team)
-//   NextRestore(after) -> p, def, x|nil, y, z, facing, or nothing (in unit id order; drops invalid producers)
-//   Restored(p, frame)   CapShare(mode, defeatedCap, {{id, allied}, ...}) -> { [id] = n }
-//   Tally(defID, team, attackerTeam|nil, progress) -> { {team, key, value}, ... }
+// KT1 UnitCap (MATCH M3). The hooks stay at the mch_cap and mch_score gadget layers.
+// Check computes the shadow cap and score answers before the Lua hooks drive the world.
 
-#include "Game/KT1/Core/UnitCap/UnitCapCore.h"
+#include "UnitCapWorld.h"
+#include "Game/KT1/Core/UnitCap/UnitCapSave.h"
+#include "Game/GameSetup.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -45,7 +29,7 @@ constexpr const char* NAME = "UnitCap";
 
 class UnitCap : public Rule {
 public:
-	UnitCap() : Rule({NAME, 1, true, "LuaRules/Gadgets/mch_cap.lua; mch_score.lua", false, true, false, Core::Registry::Persist::Unknown}) {
+	UnitCap() : Rule({NAME, 2, true, "LuaRules/Gadgets/mch_cap.lua; mch_score.lua", false, true, false, Core::Registry::Persist::Saved}) {   // DESIGN: v2 drives the Lua hooks and saves state
 		world.allyTeams = [](int32_t team) {
 			std::vector<int32_t> g;
 			if (!teamHandler.IsValidTeam(team)) return g;
@@ -64,6 +48,7 @@ public:
 
 	void Start() override {
 		cap = UC::Cap();
+		initialized = false;
 		for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 			if (ud.id <= 0) continue;
 			const auto it = ud.customParams.find("cap_exempt");
@@ -73,6 +58,12 @@ public:
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Start", LStart);
+		LuaPushRawNamedCFunc(L, "Publish", LPublish);
+		LuaPushRawNamedCFunc(L, "Frame", LFrame);
+		LuaPushRawNamedCFunc(L, "ScoredDeath", LScoredDeath);
+		LuaPushRawNamedCFunc(L, "SetStrictFixture", LSetStrictFixture);
+		LuaPushRawNamedCFunc(L, "SetExemptFixture", LSetExemptFixture);
+		LuaPushRawNamedCFunc(L, "LastRestore", LLastRestore);
 		LuaPushRawNamedCFunc(L, "Exempt", LExempt);
 		LuaPushRawNamedCFunc(L, "Created", LCreated);
 		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
@@ -89,8 +80,15 @@ public:
 		LuaPushRawNamedCFunc(L, "AllowSpawn", LAllowSpawn);
 		LuaPushRawNamedCFunc(L, "NextRestore", LNextRestore);
 		LuaPushRawNamedCFunc(L, "Restored", LRestored);
-		LuaPushRawNamedCFunc(L, "CapShare", LCapShare);
+		LuaPushRawNamedCFunc(L, "OnDefeat", LOnDefeat);
 		LuaPushRawNamedCFunc(L, "Tally", LTally);
+	}
+
+	uint32_t SaveVersion() const override { return UC::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { UC::Save(cap, initialized, out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == UC::SAVE_VERSION &&
+			UC::Load(cap, initialized, in, teamHandler.ActiveTeams(), unitHandler.MaxUnits(), unitDefHandler->NumUnitDefs());
 	}
 
 private:
@@ -98,15 +96,40 @@ private:
 		UnitCap* r = static_cast<UnitCap*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
 	}
-	void Native(const char* what, int a, int b, float v) const {
-		if (SwitchMode() == Mode::Check) Check::Native(NAME, what, a, b, 0, v);
+	void Native(const char* what, int a, int b, float v, int third = 0) const {
+		if (SwitchMode() == Mode::Check) Check::Native(NAME, what, a, b, third, v);
+	}
+	bool On() const { return SwitchMode() == Mode::On; }
+	static bool Fixture() {
+		const auto& opts = CGameSetup::GetModOptions();
+		const auto it = opts.find("mch_test");
+		const auto proof = opts.find("kt1_unitcap_test");
+		return (it != opts.end() && it->second == "cap") || (proof != opts.end() && proof->second == "1");
+	}
+	void SetCap(int team, N value) {
+		cap.SetCap(world, team, value);
+		if (On()) UnitCapWorld::PublishTeam(team, "mch_cap", value);
+	}
+	void Publish() {
+		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) {
+			if (t == cap.gaia) continue;
+			const N count = N(cap.Count(world, t));
+			const N limit = cap.enforced ? cap.CapOf(world, t) : -1;
+			if (On()) {
+				UnitCapWorld::PublishTeam(t, "mch_count", count);
+				UnitCapWorld::PublishTeam(t, "mch_cap", limit);
+			} else {
+				Native("count", t, 0, count);
+				Native("cap", t, 0, limit);
+			}
+		}
 	}
 	static int OptInt(lua_State* L, int i, int none) { return lua_isnumber(L, i) ? lua_toint(L, i) : none; }
 	static void PushN(lua_State* L, N v) { lua_pushnumber(L, v); }   // +inf is math.huge
 
 	static int LStart(lua_State* L) {
 		UnitCap* r = Self(L);
-		if (r == nullptr) return 0;
+		if (r == nullptr || r->initialized) return 0;
 		const bool hasCap = lua_isnumber(L, 1);
 		r->cap.commonMode = lua_toboolean(L, 2) != 0;
 		r->cap.strict = lua_toboolean(L, 3) != 0;
@@ -114,7 +137,47 @@ private:
 		std::vector<int32_t> teams;
 		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) teams.push_back(t);
 		r->cap.Start(teams, hasCap, hasCap ? N(lua_tonumber(L, 1)) : N(0));
+		for (const CUnit* u : unitHandler.GetActiveUnits()) r->cap.Created(u->id, u->unitDef->id, u->team);
+		r->initialized = true;
 		return 0;
+	}
+	static int LPublish(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r != nullptr) r->Publish();
+		return 0;
+	}
+	static int LFrame(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r == nullptr || !r->On()) return 0;
+		const int frame = luaL_checkint(L, 1);
+		r->cap.Restores(r->world, frame,
+			[](int p) { return unitHandler.GetUnit(p) != nullptr; },
+			[](int p) { return unitHandler.GetUnit(p)->team; },
+			[](int p, const UC::Wait& w) { UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, 0); });
+		// The Lua cadence is Every(1/6), with the game speed chosen for this run.
+		if (lua_toboolean(L, 2) != 0) r->Publish();
+		return 0;
+	}
+	static int LSetStrictFixture(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r != nullptr && Fixture()) r->cap.strict = lua_toboolean(L, 1) != 0;
+		return 0;
+	}
+	static int LSetExemptFixture(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r != nullptr && Fixture()) {
+			const int def = luaL_checkint(L, 1);
+			if (lua_toboolean(L, 2) != 0) r->cap.exempt.insert(def);
+			else r->cap.exempt.erase(def);
+		}
+		return 0;
+	}
+	static int LLastRestore(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r == nullptr || r->cap.lastRestoreUnit < 0) return 0;
+		lua_pushnumber(L, r->cap.lastRestoreUnit);
+		lua_pushnumber(L, r->cap.lastRestoreFrame);
+		return 2;   // two results: producer and frame
 	}
 	static int LExempt(lua_State* L) { UnitCap* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, !r->cap.IsCounted(luaL_checkint(L, 1))); return 1; }
 	static int LCreated(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.Created(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkint(L, 3)); return 0; }
@@ -125,7 +188,6 @@ private:
 		if (r == nullptr) return 0;
 		const int t = luaL_checkint(L, 1);
 		const int32_t n = r->cap.Count(r->world, t);
-		r->Native("count", t, 0, float(n));
 		lua_pushnumber(L, n);
 		return 1;
 	}
@@ -134,17 +196,19 @@ private:
 		if (r == nullptr) return 0;
 		const int t = luaL_checkint(L, 1);
 		const N c = r->cap.CapOf(r->world, t);
-		r->Native("cap", t, 0, c);
 		PushN(L, c);
 		return 1;
 	}
 	static int LAtCap(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
-		lua_pushboolean(L, r->cap.AtCap(r->world, luaL_checkint(L, 1), OptInt(L, 2, 0)));
+		const int team = luaL_checkint(L, 1), extra = OptInt(L, 2, 0);
+		const bool atCap = r->cap.AtCap(r->world, team, extra);
+		r->Native("atcap", team, extra, atCap);
+		lua_pushboolean(L, atCap);
 		return 1;
 	}
-	static int LSetCap(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.SetCap(r->world, luaL_checkint(L, 1), N(luaL_checknumber(L, 2))); return 0; }
+	static int LSetCap(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->SetCap(luaL_checkint(L, 1), N(luaL_checknumber(L, 2))); return 0; }
 	static int LBypass(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.bypass = lua_toboolean(L, 1) != 0; return 0; }
 	static int LEnforced(lua_State* L) { UnitCap* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, r->cap.enforced); return 1; }
 
@@ -157,7 +221,10 @@ private:
 		const bool hasPos = lua_isnumber(L, 4);
 		const N x = hasPos ? N(lua_tonumber(L, 4)) : N(0), y = N(luaL_optnumber(L, 5, 0)), z = N(luaL_optnumber(L, 6, 0));
 		const auto a = r->cap.AllowCreation(r->world, def, builder, team, hasPos, x, y, z, OptInt(L, 7, 0), luaL_checkint(L, 8));
-		r->Native("create", def, builder, a.allow ? 1.0f : 0.0f);
+		r->Native("create", def, builder, a.allow, team);
+		const int flag = a.flagWait ? 1 : (a.clearWait ? 0 : -1);
+		r->Native("wait_flag", def, builder, N(flag), team);
+		if (r->On() && flag >= 0) UnitCapWorld::WaitFlag(builder, flag);
 		lua_pushboolean(L, a.allow);
 		if (a.flagWait) lua_pushnumber(L, 1);
 		else if (a.clearWait) lua_pushnumber(L, 0);
@@ -195,16 +262,29 @@ private:
 	// One producer at a time, so the gadget gives the orders before the producer is marked (as the Lua's loop).
 	static int LNextRestore(lua_State* L) {
 		UnitCap* r = Self(L);
-		if (r == nullptr) return 0;
+		if (r == nullptr || r->SwitchMode() != Mode::Check) return 0;
 		const int after = OptInt(L, 1, -1);
-		auto it = r->cap.waiting.upper_bound(after);
-		while (it != r->cap.waiting.end()) {
-			const int32_t p = it->first;
+		if (after < 0) {
+			r->restoreKeys.clear();
+			for (const auto& [p, _] : r->cap.waiting) r->restoreKeys.push_back(p);
+		}
+		const auto first = std::upper_bound(r->restoreKeys.begin(), r->restoreKeys.end(), after);
+		for (auto key = first; key != r->restoreKeys.end(); ++key) {
+			const int32_t p = *key;
+			const auto it = r->cap.waiting.find(p);
+			if (it == r->cap.waiting.end()) continue;
 			const CUnit* u = unitHandler.GetUnit(p);
-			if (u == nullptr) { it = r->cap.waiting.erase(it); continue; }
+			if (u == nullptr) { r->cap.waiting.erase(it); continue; }
 			if (!it->second.restored && !r->cap.AtCap(r->world, u->team)) {
 				const UC::Wait& w = it->second;
-				r->Native("restore", p, 0, 1.0f);
+				r->Native("restore", p, 0, N(w.def));
+				r->Native("restore_pos", p, 0, w.hasPos);
+				if (w.hasPos) {
+					r->Native("restore_x", p, 0, w.x);
+					r->Native("restore_y", p, 0, w.y);
+					r->Native("restore_z", p, 0, w.z);
+					r->Native("restore_facing", p, 0, N(w.facing));
+				}
 				lua_pushnumber(L, p);
 				lua_pushnumber(L, w.def);
 				if (!w.hasPos) return 2;
@@ -214,63 +294,75 @@ private:
 				lua_pushnumber(L, w.facing);
 				return 6;
 			}
-			++it;
 		}
 		return 0;
 	}
 	static int LRestored(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
-		auto it = r->cap.waiting.find(luaL_checkint(L, 1));
-		if (it != r->cap.waiting.end()) { it->second.restored = true; it->second.restoredAt = luaL_checkint(L, 2); }
+		r->cap.MarkRestored(luaL_checkint(L, 1), luaL_checkint(L, 2));
 		return 0;
 	}
 
-	static int LCapShare(lua_State* L) {
-		if (Self(L) == nullptr) return 0;
-		const std::string mode = luaL_checkstring(L, 1);
-		const N defeated = N(luaL_checknumber(L, 2));
-		luaL_checktype(L, 3, LUA_TTABLE);
-		std::vector<UC::Remaining> rem;
+	static int LOnDefeat(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r == nullptr) return 0;
+		const int defeated = luaL_checkint(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		const std::string mode = luaL_checkstring(L, 3);
+		std::vector<UC::Remaining> remaining;
 		for (int i = 1;; ++i) {
-			lua_rawgeti(L, 3, i);
-			if (!lua_istable(L, -1)) { lua_pop(L, 1); break; }
-			lua_getfield(L, -1, "id");
-			lua_getfield(L, -2, "allied");
-			rem.push_back({lua_toint(L, -2), lua_toboolean(L, -1) != 0});
-			lua_pop(L, 3);
+			lua_rawgeti(L, 2, i);
+			if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
+			const int team = luaL_checkint(L, -1);
+			lua_pop(L, 1);
+			remaining.push_back({team, UnitCapWorld::LuaAllied(defeated, team) && UnitCapWorld::LuaAllied(team, defeated)});
 		}
-		const auto out = UC::CapShare(mode, defeated, rem);
-		lua_createtable(L, 0, static_cast<int>(out.size()));
-		for (const auto& [id, n] : out) { lua_pushnumber(L, id); lua_pushnumber(L, n); lua_rawset(L, -3); }
+		const auto grants = r->cap.enforced && !r->cap.commonMode
+			? UC::CapShare(mode, r->cap.CapOf(r->world, defeated), remaining) : std::map<int32_t, N>();
+		lua_createtable(L, 0, static_cast<int>(grants.size()));
+		for (const auto& [id, n] : grants) {
+			r->Native("cap_share", defeated, id, n);
+			r->SetCap(id, r->cap.CapOf(r->world, id) + n);
+			lua_pushnumber(L, id);
+			lua_pushnumber(L, n);
+			lua_rawset(L, -3);
+		}
 		return 1;
 	}
-
-	static int LTally(lua_State* L) {
-		if (Self(L) == nullptr) return 0;
-		const UnitDef* ud = unitDefHandler->GetUnitDefByID(luaL_checkint(L, 1));
-		if (ud == nullptr) return 0;
-		const int team = luaL_checkint(L, 2);
-		const bool hasAttacker = lua_isnumber(L, 3);
-		const int at = hasAttacker ? lua_toint(L, 3) : -1;
-		const N progress = lua_isnumber(L, 4) ? N(lua_tonumber(L, 4)) : N(1);
-		const bool enemy = hasAttacker && teamHandler.IsValidTeam(at) && teamHandler.IsValidTeam(team) && !teamHandler.AlliedTeams(at, team);
+	void Score(int def, int team, int attacker, N progress) const {
+		const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
+		if (ud == nullptr) return;
+		const bool hasAttacker = teamHandler.IsValidTeam(attacker);
 		const auto cp = ud->customParams.find("command_unit");
-		const bool cmd = cp != ud->customParams.end() && cp->second == "1";
-		const auto adds = UC::Tally(N(ud->cost.metal), N(ud->cost.energy), cmd, team, hasAttacker, at, enemy, progress);
-		lua_createtable(L, static_cast<int>(adds.size()), 0);
-		for (size_t i = 0; i < adds.size(); ++i) {
-			lua_createtable(L, 3, 0);
-			lua_pushnumber(L, adds[i].team); lua_rawseti(L, -2, 1);
-			lua_pushstring(L, adds[i].key); lua_rawseti(L, -2, 2);
-			lua_pushnumber(L, adds[i].value); lua_rawseti(L, -2, 3);
-			lua_rawseti(L, -2, static_cast<int>(i + 1));
+		const bool command = cp != ud->customParams.end() && cp->second == "1";
+		const auto adds = UC::Tally(N(ud->cost.metal), N(ud->cost.energy), command, team, hasAttacker,
+			attacker, !UnitCapWorld::LuaAllied(attacker, team), progress);
+		for (const auto& add : adds) {
+			if (!teamHandler.IsValidTeam(add.team)) continue;
+			const N total = UnitCapWorld::ScoreValue(add.team, add.key) + add.value;
+			if (On()) UnitCapWorld::PublishTeam(add.team, add.key, total);
+			else Native(add.key, add.team, def, total);
 		}
-		return 1;
+	}
+	static int LScoredDeath(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r != nullptr) {
+			const CUnit* unit = unitHandler.GetUnit(luaL_checkint(L, 1));
+			r->Score(luaL_checkint(L, 2), luaL_checkint(L, 3), OptInt(L, 4, -1), unit == nullptr ? N(1) : unit->buildProgress);
+		}
+		return 0;
+	}
+	static int LTally(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r != nullptr) r->Score(luaL_checkint(L, 1), luaL_checkint(L, 2), OptInt(L, 3, -1), N(luaL_optnumber(L, 4, 1)));
+		return 0;
 	}
 
 	UC::Cap cap;
 	UC::World world;
+	std::vector<int32_t> restoreKeys;   // check-only snapshot, rebuilt for every GameFrame
+	bool initialized = false;
 };
 
 } // namespace
