@@ -43,7 +43,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
-#include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/VFSHandler.h"
 #include "System/Log/ILog.h"
 #include "System/StringHash.h"
 #include "System/Sync/SyncedPrimitiveBase.h"
@@ -142,7 +142,9 @@ void Registry::EnsureInit() {
 		// Older games lack the UnitCap hook package. Resolve the archive default before the usual
 		// option precedence, including before H06 validates which native chunks the match requires.
 		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
-		const bool defaultOn = r->info.defaultOn || (marker != nullptr && CFileHandler::FileExists(marker, SPRING_VFS_MOD));
+		auto* vfs = CVFSHandler::GetGlobalInstance();
+		const bool defaultOn = r->info.defaultOn || (marker != nullptr && vfs != nullptr &&
+			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod));
 		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
 	}
 	for (const auto& s : switches) {
