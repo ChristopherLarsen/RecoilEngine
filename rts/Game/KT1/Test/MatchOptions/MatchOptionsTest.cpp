@@ -227,3 +227,32 @@ KT1_CASE("MCH-SAVE-TYPED-CONFIG", "H06 restores mutated options and the freeze, 
 	KT1_CHECK(Load(valid, restored, started));
 	KT1_CHECK(restored == saved && started);
 }
+
+KT1_CASE("MCH-SAVE-CHK-WITNESS", "well-formed but inconsistent option and freeze chunks do not modify native state") {
+	using KT1::Core::Registry::Reader;
+	using KT1::Core::Registry::Writer;
+	const Config defaults = {{"fraction", Value::Number(1)}, {"flag", Value::Bool(true)}};
+	const Config published = {{"fraction", Value::Number(1.23456789f)}, {"flag", Value::Bool(false)}};
+	Config restored = defaults;
+	bool started = false;
+	Writer wrongFreeze;
+	Save(wrongFreeze, published, false);
+	Reader flag(wrongFreeze.Bytes());
+	KT1_CHECK(!LoadChecked(flag, restored, started, published, true));
+	KT1_CHECK(restored == defaults && !started);
+	Writer wrongConfig;
+	Save(wrongConfig, defaults, true);
+	Reader values(wrongConfig.Bytes());
+	KT1_CHECK(!LoadChecked(values, restored, started, published, true));
+	KT1_CHECK(restored == defaults && !started);
+	Writer correct;
+	Save(correct, published, true);
+	Reader valid(correct.Bytes());
+	KT1_CHECK(LoadChecked(valid, restored, started, published, true));
+	KT1_CHECK(restored == published && started);
+	Writer shadow;
+	Save(shadow, defaults, false);
+	Reader check(shadow.Bytes());
+	KT1_CHECK(LoadChecked(check, restored, started, defaults, false));
+	KT1_CHECK(restored == defaults && !started);
+}

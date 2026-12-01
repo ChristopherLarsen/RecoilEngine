@@ -153,7 +153,17 @@ public:
 	}
 
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != MO::SAVE_VERSION || !MO::Load(in, resolved.result.config, started)) return false;
+		if (version != MO::SAVE_VERSION) return false;
+		// Shadow owns neither the Lua config nor freeze. Menu and sandbox have no match-options facade.
+		MO::Config expected;
+		const bool liveFacade = !InCheck() && HasMatchOptionsFacade();
+		if (liveFacade) {
+			if (!ReadPublishedConfig(expected)) return false;
+		} else {
+			expected = resolved.result.config;
+		}
+		const bool expectedStarted = liveFacade && gs->frameNum >= 1; // MCH-001 R5
+		if (!MO::LoadChecked(in, resolved.result.config, started, expected, expectedStarted)) return false;
 		LOG("[KT1] MatchOptions restored state source=chunk started=%d", int(started));
 		return true;
 	}
@@ -166,9 +176,27 @@ public:
 			return false; // New archives require the actual saved chunk.
 		// CREG restores the published game params and sim frame before the KT1 block.
 		// The old check owner never used the native config for gameplay.
-		if (InCheck()) return true;
-		const auto& params = CSplitLuaHandle::GetGameParams();
+		if (InCheck() || !HasMatchOptionsFacade()) return true;
 		MO::Config saved;
+		if (!ReadPublishedConfig(saved)) return false;
+		resolved.result.config = std::move(saved);
+		started = gs->frameNum >= 1; // MCH-001 R5: match options freeze on its first sim frame.
+		LOG("[KT1] MatchOptions restored state source=legacy-params started=%d", int(started));
+		return true;
+	}
+
+private:
+	static bool HasMatchOptionsFacade() {
+		const auto& opts = CGameSetup::GetModOptions();
+		const auto enabled = [&opts](const char* name) {
+			const auto it = opts.find(name);
+			return it != opts.end() && it->second == "1";
+		};
+		return !enabled("setup_menu") && !enabled("fx_sandbox");
+	}
+
+	bool ReadPublishedConfig(MO::Config& saved) const {
+		const auto& params = CSplitLuaHandle::GetGameParams();
 		for (const auto& [id, baseline] : resolved.result.config) {
 			const auto it = params.find("mch_" + id);
 			if (it == params.end()) return false;
@@ -192,13 +220,9 @@ public:
 				case MO::Value::Kind::Nil: return false;
 			}
 		}
-		resolved.result.config = std::move(saved);
-		started = gs->frameNum >= 1; // MCH-001 R5: match options freeze on its first sim frame.
-		LOG("[KT1] MatchOptions restored state source=legacy-params started=%d", int(started));
 		return true;
 	}
 
-private:
 	static MatchOptions* Self(lua_State* L) {
 		MatchOptions* r = static_cast<MatchOptions*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;

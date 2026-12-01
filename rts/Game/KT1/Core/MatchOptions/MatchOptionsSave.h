@@ -48,6 +48,27 @@ inline bool Load(KT1::Core::Registry::Reader& in, Config& config, bool& started)
 	return true;
 }
 
+inline bool LoadChecked(KT1::Core::Registry::Reader& in, Config& config, bool& started,
+		const Config& published, bool expectedStarted) {
+	Config candidate = config;
+	bool candidateStarted = false;
+	if (!Load(in, candidate, candidateStarted) || candidateStarted != expectedStarted || candidate.size() != published.size())
+		return false;
+	for (const auto& [id, value] : candidate) {
+		const auto expected = published.find(id);
+		if (expected == published.end() || value.kind != expected->second.kind) return false;
+		if (value.kind == Value::Kind::Number) {
+			// Use the exact saved float bits, including a legal lenient value's representation.
+			if (std::memcmp(&value.n, &expected->second.n, sizeof(value.n)) != 0) return false;
+		} else if (value != expected->second) {
+			return false;
+		}
+	}
+	config = std::move(candidate);
+	started = candidateStarted;
+	return true;
+}
+
 } // namespace KT1::Core::MatchOptions
 
 #endif
