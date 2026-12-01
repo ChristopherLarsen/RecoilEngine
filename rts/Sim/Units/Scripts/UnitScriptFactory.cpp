@@ -21,6 +21,7 @@ void CUnitScriptFactory::InitStatic()
 	static_assert(sizeof(CLuaUnitScript) >= sizeof(CCobInstance   ), "");
 	static_assert(sizeof(CLuaUnitScript) >= sizeof(CNullUnitScript), "");
 
+	CKT1AraCommanderScript::ResetDefinitions();
 	CCobUnitScriptNames::InitScriptNames();
 	CLuaUnitScriptNames::InitScriptNames();
 }

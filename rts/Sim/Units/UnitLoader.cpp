@@ -13,6 +13,7 @@
 #include "CommandAI/CommandAI.h"
 #include "CommandAI/FactoryCAI.h"
 #include "CommandAI/MobileCAI.h"
+#include "Scripts/KT1AraCommanderScript.h"
 
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
@@ -104,6 +105,10 @@ CUnit* CUnitLoader::LoadUnit(const UnitLoadParams& params)
 
 			const_cast<UnitLoadParams&>(params).teamID = teamHandler.GaiaTeamID();
 		}
+
+		// A malformed native script must leave no half-initialized unit for a frame callback to see.
+		if (!CKT1AraCommanderScript::Prepare(*ud))
+			return nullptr;
 
 		unit = CUnitHandler::NewUnit(ud);
 		unit->entityReference = Sim::registry.create();

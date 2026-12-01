@@ -3,6 +3,7 @@
 #define KT1_ARA_COMMANDER_SCRIPT_H
 
 #include <array>
+#include <map>
 
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "NullUnitScript.h"
@@ -23,6 +24,8 @@ public:
 	~CKT1AraCommanderScript() override;
 
 	static bool Selected(const UnitDef& def);
+	static bool Prepare(const UnitDef& def);
+	static void ResetDefinitions();
 	void Create() override;
 	void NativeFrame(int frame) override;
 	void StartMoving(bool) override { moving = true; }
@@ -30,8 +33,8 @@ public:
 	void StartBuilding(float heading, float) override;
 	void StopBuilding() override;
 	int QueryNanoPiece() override;
-	int QueryWeapon(int weapon) override { return HasBlockShot(weapon) ? muzzle : -1; }
-	int AimFromWeapon(int weapon) override { return HasBlockShot(weapon) ? turret : -1; }
+	int QueryWeapon(int weapon) override { return HasBlockShot(weapon) ? definition->muzzle : -1; }
+	int AimFromWeapon(int weapon) override { return HasBlockShot(weapon) ? definition->turret : -1; }
 	bool HasBlockShot(int weapon) const override { return weapon == 0 || weapon == 1; }
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
@@ -42,8 +45,8 @@ public:
 	int NextGaitFrame() const { return poseFrame; }
 	bool AimWaiting(int weapon) const { return aimWait[weapon] != Idle; }
 	int DeathFrame() const { return deathFrame; }
-	float GunYawRate() const { return cfg.yaw; }
-	float ShotMinEnergy() const { return cfg.minEnergy; }
+	float GunYawRate() const { return definition->cfg.yaw; }
+	float ShotMinEnergy() const { return definition->cfg.minEnergy; }
 
 private:
 	struct Track {
@@ -61,7 +64,16 @@ private:
 		float minEnergy = 0, deathWait = 0, deathVariation = 0;
 		int launchDelay = 0;
 	};
+	struct Definition {
+		Config cfg;
+		Clip walk, turn;
+		int turret = -1, barrel = -1, muzzle = -1, flash = -1, nano = -1, nano2 = -1;
+	};
 	enum AimWait : uint8_t { Idle, Turret, Barrel };
+
+	static std::map<int, Definition> definitions;
+	static const Definition& DefinitionFor(const UnitDef& def);
+	static Definition ReadDefinition(const UnitDef& def);
 
 	void Bind();
 	void RestoreModel();
@@ -73,11 +85,8 @@ private:
 	bool Submerged() const;
 	GunInput ReadGun() const;
 	ShotInput ReadShot() const;
-	int Piece(const std::string& name) const;
 
-	Config cfg;
-	Clip walk, turn;
-	int turret = -1, barrel = -1, muzzle = -1, flash = -1, nano = -1, nano2 = -1;
+	const Definition* definition = nullptr;
 	Gait gait;
 	Charge charge;
 	std::array<uint8_t, 2> aimWait = {Idle, Idle};

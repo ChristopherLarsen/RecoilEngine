@@ -10,7 +10,7 @@
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRules.h"
 #include "Map/Ground.h"
-#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
@@ -24,6 +24,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/VFSModes.h"
+#include "System/Log/ILog.h"
 #include "System/creg/ISerializer.h"
 
 #include "CobDefines.h"
@@ -46,9 +47,7 @@ float FiniteField(const LuaTable& table, const char* key)
 
 CR_BIND_DERIVED(CKT1AraCommanderScript, CNullUnitScript, (nullptr))
 CR_REG_METADATA(CKT1AraCommanderScript, (
-	CR_IGNORED(cfg), CR_IGNORED(walk), CR_IGNORED(turn),
-	CR_IGNORED(turret), CR_IGNORED(barrel), CR_IGNORED(muzzle),
-	CR_IGNORED(flash), CR_IGNORED(nano), CR_IGNORED(nano2),
+	CR_IGNORED(definition),
 	CR_IGNORED(gait), CR_IGNORED(charge),
 	CR_MEMBER(aimWait), CR_MEMBER(gunPitchReady), CR_MEMBER(moving), CR_MEMBER(secondNano),
 	CR_MEMBER(poseFrame), CR_MEMBER(deathFrame), CR_MEMBER(flashFrames),
@@ -57,10 +56,16 @@ CR_REG_METADATA(CKT1AraCommanderScript, (
 	CR_PREALLOC(GetUnit)
 ))
 
+std::map<int, CKT1AraCommanderScript::Definition> CKT1AraCommanderScript::definitions;
+
 CKT1AraCommanderScript::CKT1AraCommanderScript(CUnit* unit)
 	: CNullUnitScript(unit)
 {
-	if (unit != nullptr) Bind(); // the weapon loader calls AimFromWeapon before Create
+	if (unit != nullptr) {
+		// LoadUnit prepares the definition before allocating or publishing this unit.
+		definition = &definitions.at(unit->unitDef->id);
+		Bind(); // the weapon loader calls AimFromWeapon before Create
+	}
 }
 
 CKT1AraCommanderScript::~CKT1AraCommanderScript()
@@ -90,36 +95,69 @@ void CKT1AraCommanderScript::Serialize(creg::ISerializer* s)
 	s->SerializeInt(&charge.lastAim, sizeof(charge.lastAim));
 }
 
-void CKT1AraCommanderScript::RestoreModel()
+void CKT1AraCommanderScript::ResetDefinitions()
 {
-	if (unit != nullptr) Bind();
+	definitions.clear();
 }
 
-int CKT1AraCommanderScript::Piece(const std::string& name) const
+bool CKT1AraCommanderScript::Prepare(const UnitDef& def)
 {
-	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) {
-		if (pieces[p]->original->name == name) return p;
+	if (!Selected(def)) return true;
+
+	try {
+		DefinitionFor(def);
+		return true;
+	} catch (const content_error& e) {
+		LOG_L(L_ERROR, "[S37 Arachnid] cannot load %s: %s", def.name.c_str(), e.what());
+		return false;
 	}
-	throw content_error("Arachnid commander model: missing piece " + name);
+}
+
+const CKT1AraCommanderScript::Definition& CKT1AraCommanderScript::DefinitionFor(const UnitDef& def)
+{
+	const auto it = definitions.find(def.id);
+	if (it != definitions.end()) return it->second;
+	return definitions.emplace(def.id, ReadDefinition(def)).first->second;
+}
+
+void CKT1AraCommanderScript::RestoreModel()
+{
+	if (unit == nullptr) return;
+	definition = &DefinitionFor(*unit->unitDef);
+	Bind();
 }
 
 void CKT1AraCommanderScript::Bind()
 {
-	// CNullUnitScript's creg post-load also rebuilds its vanilla piece map. Populate
-	// the same map here and rebuild rootPiece even when loading a freshly made script.
+	// A saved script rebuilds its references from its restored model.
 	pieces.clear();
+	pieces.reserve(unit->localModel.pieces.size());
 	rootPiece = nullptr;
 	for (auto& p : unit->localModel.pieces) {
 		pieces.push_back(&p);
 		if (!p.parent) rootPiece = &p;
 	}
-	turret = Piece("turret1");
-	barrel = Piece("barrel1");
-	muzzle = Piece("muzzle1");
-	flash = Piece("flash1");
-	nano = Piece("nano");
-	nano2 = Piece("nano2");
 	hasStartBuilding = true;
+}
+
+CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const UnitDef& def)
+{
+	Definition plan;
+	const S3DModel* model = def.LoadModel();
+	if (model == nullptr) throw content_error("Arachnid commander model could not load");
+	const auto pieceIndex = [&](const std::string& name) {
+		const size_t index = model->FindPieceOffset(name);
+		if (index == size_t(-1)) throw content_error("Arachnid commander model: missing piece " + name);
+		return static_cast<int>(index);
+	};
+
+	plan.turret = pieceIndex("turret1");
+	plan.barrel = pieceIndex("barrel1");
+	plan.muzzle = pieceIndex("muzzle1");
+	plan.flash = pieceIndex("flash1");
+	plan.nano = pieceIndex("nano");
+	plan.nano2 = pieceIndex("nano2");
+	Config& cfg = plan.cfg;
 
 	LuaParser values("gamedata/kt1/ara_commander.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
 	KT1::Data::AddModOptions(values);
@@ -139,6 +177,7 @@ void CKT1AraCommanderScript::Bind()
 
 	LuaParser clips("scripts/clips/t0_land_cmd_x_clips.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
 	clips.SetLowerKeys(false);
+	clips.SetLowerCppKeys(false);
 	if (!clips.Execute()) throw content_error(clips.GetErrorLog());
 	auto loadClip = [&](const char* name, Clip& out) {
 		const LuaTable clip = clips.GetRoot().SubTable(name);
@@ -157,7 +196,7 @@ void CKT1AraCommanderScript::Bind()
 			const LuaTable keys = track.SubTable("keys");
 			if ((kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || keys.GetLength() < 1)
 				throw content_error("Arachnid commander: invalid clip track " + piece);
-			Track t{Piece(piece), axis[0] - 'x', kind == "turn", {}};
+			Track t{pieceIndex(piece), axis[0] - 'x', kind == "turn", {}};
 			for (int i = 1; i <= keys.GetLength(); ++i) {
 				const LuaTable key = keys.SubTable(i);
 				const float miss = std::numeric_limits<float>::quiet_NaN();
@@ -170,16 +209,17 @@ void CKT1AraCommanderScript::Bind()
 			out.tracks.push_back(std::move(t));
 		}
 	};
-	loadClip("Walk", walk);
-	loadClip("Turn", turn);
+	loadClip("Walk", plan.walk);
+	loadClip("Turn", plan.turn);
+	return plan;
 }
 
 void CKT1AraCommanderScript::Create()
 {
-	SetVisibility(flash, false);
+	SetVisibility(definition->flash, false);
 	if (auto* builder = dynamic_cast<CBuilder*>(unit)) {
 		auto& cache = builder->GetNanoPieceCache();
-		cache.GetNanoPieces() = {nano, nano2};
+		cache.GetNanoPieces() = {definition->nano, definition->nano2};
 		cache.StopPolling();
 	}
 	StepPose(); // Lua's StartThread runs to its first Sleep during Create.
@@ -189,8 +229,8 @@ void CKT1AraCommanderScript::Create()
 
 void CKT1AraCommanderScript::StepPose()
 {
-	const auto pose = Ara::StepGait(gait, moving, unit->speed.w, unit->heading, GAME_SPEED, walk.seconds, turn.seconds);
-	for (const Track& tr : (pose.turn ? turn : walk).tracks) {
+	const auto pose = Ara::StepGait(gait, moving, unit->speed.w, unit->heading, GAME_SPEED, definition->walk.seconds, definition->turn.seconds);
+	for (const Track& tr : (pose.turn ? definition->turn : definition->walk).tracks) {
 		const float offset = Ara::Sample(tr.keys, pose.phase) * pose.weight;
 		if (tr.rotation) TurnNow(tr.piece, tr.axis, offset * Ara::RADIANS);
 		else MoveNow(tr.piece, tr.axis, offset);
@@ -204,7 +244,7 @@ void CKT1AraCommanderScript::NativeFrame(int frame)
 		poseFrame = frame + 1;
 	}
 	if (std::erase_if(flashFrames, [frame](int due) { return due <= frame; }) > 0)
-		SetVisibility(flash, false);
+		SetVisibility(definition->flash, false);
 	if (deathFrame >= 0 && frame >= deathFrame) {
 		deathFrame = -1;
 		unit->KilledScriptFinished(0);
@@ -246,12 +286,12 @@ void CKT1AraCommanderScript::AimWeapon(int weapon, float heading, float pitch)
 	if (weapon == 0) {
 		const auto aim = Ara::AimGun(ReadGun());
 		if (aim != Ara::GunAim::Aim) {
-			if (aim == Ara::GunAim::TrackWork) Turn(turret, Y, cfg.yaw, heading);
+			if (aim == Ara::GunAim::TrackWork) Turn(definition->turret, Y, definition->cfg.yaw, heading);
 			unit->weapons[weapon]->AimScriptFinished(false);
 			return;
 		}
 		gunPitchReady = Ara::GunPitchReady(pitch);
-	} else if (!Ara::AimShot(charge, ReadShot(), cfg.minEnergy, gs->GetLuaSimFrame())) {
+	} else if (!Ara::AimShot(charge, ReadShot(), definition->cfg.minEnergy, gs->GetLuaSimFrame())) {
 		unit->weapons[weapon]->AimScriptFinished(false);
 		return;
 	}
@@ -262,18 +302,18 @@ void CKT1AraCommanderScript::ApplyAim(int weapon, float heading, float pitch)
 {
 	// Each successful call replaces only the previous wait for the same weapon,
 	// as Signal(SIG_AIM1/2) did. The physical axes are still shared.
-	Turn(turret, Y, cfg.yaw, heading);
-	Turn(barrel, X, weapon == 0 ? cfg.gunPitch : cfg.shotPitch, Ara::BarrelPitch(pitch));
+	Turn(definition->turret, Y, definition->cfg.yaw, heading);
+	Turn(definition->barrel, X, weapon == 0 ? definition->cfg.gunPitch : definition->cfg.shotPitch, Ara::BarrelPitch(pitch));
 	ContinueAim(weapon, Turret);
 }
 
 void CKT1AraCommanderScript::ContinueAim(int weapon, AimWait waitFor)
 {
-	if (waitFor == Turret && NeedsWait(ATurn, turret, Y)) {
+	if (waitFor == Turret && NeedsWait(ATurn, definition->turret, Y)) {
 		aimWait[weapon] = Turret;
 		return;
 	}
-	if (waitFor != Idle && NeedsWait(ATurn, barrel, X)) {
+	if (waitFor != Idle && NeedsWait(ATurn, definition->barrel, X)) {
 		aimWait[weapon] = Barrel;
 		return;
 	}
@@ -285,18 +325,18 @@ void CKT1AraCommanderScript::AnimFinished(AnimType type, int piece, int axis)
 {
 	if (type != ATurn) return;
 	for (int weapon = 0; weapon < static_cast<int>(aimWait.size()); ++weapon) {
-		if (aimWait[weapon] == Turret && piece == turret && axis == Y) ContinueAim(weapon, Barrel);
-		else if (aimWait[weapon] == Barrel && piece == barrel && axis == X) ContinueAim(weapon, Idle);
+		if (aimWait[weapon] == Turret && piece == definition->turret && axis == Y) ContinueAim(weapon, Barrel);
+		else if (aimWait[weapon] == Barrel && piece == definition->barrel && axis == X) ContinueAim(weapon, Idle);
 	}
 }
 
 bool CKT1AraCommanderScript::BlockShot(int weapon, const CUnit* target, bool)
 {
 	if (weapon == 1)
-		return Ara::BlockShot(charge, ReadShot(), cfg.minEnergy, gs->GetLuaSimFrame(), cfg.launchDelay);
+		return Ara::BlockShot(charge, ReadShot(), definition->cfg.minEnergy, gs->GetLuaSimFrame(), definition->cfg.launchDelay);
 	if (weapon != 0) return false;
 	return Ara::BlockGun(ReadGun(), target != nullptr, target ? target->pos.x - unit->pos.x : 0.0f,
-		target ? target->pos.z - unit->pos.z : 0.0f, cfg.rangeMin, unit->weapons[0]->range);
+		target ? target->pos.z - unit->pos.z : 0.0f, definition->cfg.rangeMin, unit->weapons[0]->range);
 }
 
 void CKT1AraCommanderScript::FireWeapon(int weapon)
@@ -305,7 +345,7 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 	if (weapon == 1) charge.armedAt = -1;
 
 	float3 pos, dir;
-	if (GetEmitDirPos(muzzle, pos, dir)) {
+	if (GetEmitDirPos(definition->muzzle, pos, dir)) {
 		pos = unit->GetObjectSpacePos(pos);
 		dir = unit->GetObjectSpaceVec(dir);
 		if (KT1::Fx::Active()) {
@@ -315,7 +355,7 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 			// the source unit and muzzle piece, without quantising the world pose.
 			static const LuaHashString call("KT1AraCommanderMuzzle");
 			int count = 1;
-			int args[MAX_LUA_COB_ARGS] = {muzzle + 1};
+			int args[MAX_LUA_COB_ARGS] = {definition->muzzle + 1};
 			if (luaRules != nullptr) luaRules->syncedLuaHandle.Cob2Lua(call, unit, count, args);
 			else args[0] = 0;
 			if (args[0] == 0) {
@@ -325,18 +365,18 @@ void CKT1AraCommanderScript::FireWeapon(int weapon)
 		}
 	}
 
-	SetVisibility(flash, true);
+	SetVisibility(definition->flash, true);
 	const int due = gs->GetLuaSimFrame() + Ara::SleepFrames(Ara::FLASH_MS, GAME_SPEED);
 	if (flashFrames.empty() || flashFrames.back() != due) flashFrames.push_back(due);
 	const float distance = Ara::RecoilDistance(weapon);
-	MoveNow(barrel, Z, -distance);
-	Move(barrel, Z, distance / Ara::RECOIL_TIME, 0);
+	MoveNow(definition->barrel, Z, -distance);
+	Move(definition->barrel, Z, distance / Ara::RECOIL_TIME, 0);
 }
 
 void CKT1AraCommanderScript::StartBuilding(float heading, float)
 {
 	aimWait[0] = Idle;
-	Turn(turret, Y, cfg.yaw, heading);
+	Turn(definition->turret, Y, definition->cfg.yaw, heading);
 	SetUnitVal(INBUILDSTANCE, 1);
 }
 
@@ -348,7 +388,7 @@ void CKT1AraCommanderScript::StopBuilding()
 int CKT1AraCommanderScript::QueryNanoPiece()
 {
 	secondNano = !secondNano;
-	return secondNano ? nano2 : nano;
+	return secondNano ? definition->nano2 : definition->nano;
 }
 
 void CKT1AraCommanderScript::Killed()
@@ -361,6 +401,6 @@ void CKT1AraCommanderScript::Killed()
 	unit->radarRadius = unit->sonarRadius = 0;
 	losHandler->KT1MarkSensors(unit);
 	// cmb_shields.lua removes the record in UnitDestroyed, dispatched before Killed.
-	const int ms = Ara::DeathMillis(cfg.deathWait, cfg.deathVariation, gsRNG.NextFloat());
+	const int ms = Ara::DeathMillis(definition->cfg.deathWait, definition->cfg.deathVariation, gsRNG.NextFloat());
 	deathFrame = gs->GetLuaSimFrame() + Ara::SleepFrames(ms, GAME_SPEED);
 }
