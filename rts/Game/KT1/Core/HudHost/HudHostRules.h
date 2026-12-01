@@ -28,9 +28,10 @@ struct LayoutStart {
 // L.Start(profile): the profile is set to C with the migration stamp; migrated when a different saved layout was there
 // An absent field and a present empty string have different migration behavior.
 inline LayoutStart StartLayout(std::optional<std::string_view> savedLayout, std::string& profileLayout, int& profileLayoutC) {
+	const bool migrated = savedLayout.has_value() && *savedLayout != DEFAULT_LAYOUT;
 	profileLayoutC = LAYOUT_MIGRATION;
 	profileLayout = DEFAULT_LAYOUT;
-	return {DEFAULT_LAYOUT, savedLayout.has_value() && *savedLayout != DEFAULT_LAYOUT};
+	return {DEFAULT_LAYOUT, migrated};
 }
 
 // scale_fit.lua: the left side stacks the economy panel (from the left column's 16 dp) and the build menu (56 dp up, at most
