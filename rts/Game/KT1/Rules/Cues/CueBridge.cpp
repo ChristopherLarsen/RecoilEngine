@@ -17,6 +17,7 @@
 #include "Game/KT1/Audio/Manager/AlertQueueLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/BuildLoopLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/PlaybackRatesLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundClassificationLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/SoundDeviceLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/SoundMixLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
@@ -128,6 +129,14 @@ int LNewAlertQueue(lua_State* L) {
 	return Synced(L) ? 0 : Audio::NewAlertQueue(L);
 }
 
+int LClassifySoundUnit(lua_State* L) {
+	return Synced(L) ? 0 : Audio::ClassifySoundUnit(L);
+}
+
+int LClassifySoundWeapon(lua_State* L) {
+	return Synced(L) ? 0 : Audio::ClassifySoundWeapon(L);
+}
+
 int LSoundDeviceBlocked(lua_State* L) {
 	return Synced(L) ? 0 : Audio::SoundDeviceBlocked(L);
 }
@@ -233,7 +242,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"DuckMultiplier", LDuckMultiplier}, {"SoundDeviceBlocked", LSoundDeviceBlocked}, {"PlaySoundDevice", LPlaySoundDevice}, {"StepSoundDuck", LStepSoundDuck}, {"HoldSoundDuck", LHoldSoundDuck}, {"StepSoundAmbience", LStepSoundAmbience}, {"AmbienceBiome", LAmbienceBiome}, {"AmbienceWaterNear", LAmbienceWaterNear}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"DuckMultiplier", LDuckMultiplier}, {"ClassifySoundUnit", LClassifySoundUnit}, {"ClassifySoundWeapon", LClassifySoundWeapon}, {"SoundDeviceBlocked", LSoundDeviceBlocked}, {"PlaySoundDevice", LPlaySoundDevice}, {"StepSoundDuck", LStepSoundDuck}, {"HoldSoundDuck", LHoldSoundDuck}, {"StepSoundAmbience", LStepSoundAmbience}, {"AmbienceBiome", LAmbienceBiome}, {"AmbienceWaterNear", LAmbienceWaterNear}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
