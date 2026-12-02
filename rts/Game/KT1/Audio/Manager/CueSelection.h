@@ -14,8 +14,8 @@ namespace KT1::Audio {
 
 using CueMap = std::map<std::string, std::vector<std::string>, std::less<>>;
 using CueOverrides = std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>>;
-// Given the number of available items, return an index in [0, count).
-using RandomIndex = std::function<std::size_t(std::size_t)>;
+// An absent index gives the same result as an unpopulated Lua list slot.
+using RandomIndex = std::function<std::optional<std::size_t>(std::size_t)>;
 
 struct CueClass {
 	std::optional<std::string_view> family;
@@ -24,7 +24,7 @@ struct CueClass {
 };
 
 struct CueSelection {
-	std::string item;
+	std::optional<std::string> item;
 	std::string key;
 };
 

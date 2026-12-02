@@ -108,8 +108,9 @@ std::optional<CueSelection> PickKey(const CueMap& cues, std::string_view key, co
 	if (found == cues.end() || found->second.empty())
 		return std::nullopt;
 	const auto& list = found->second;
-	const auto index = list.size() == 1 ? 0 : chooseIndex(list.size());
-	return CueSelection{list.at(index), found->first};
+	const auto index = list.size() == 1 ? std::optional<std::size_t>(0) : chooseIndex(list.size());
+	const auto item = index && *index < list.size() ? std::optional<std::string>(list[*index]) : std::nullopt;
+	return CueSelection{item, found->first};
 }
 
 std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
@@ -198,7 +199,7 @@ std::optional<CueSelection> SelectMappedCue(const CueMap& cues, const CueOverrid
 	const CueQuery& query, const RandomIndex& chooseIndex)
 {
 	auto selected = query.directKey ? PickKey(cues, *query.directKey, chooseIndex) : std::nullopt;
-	if (!selected)
+	if (!selected || !selected->item)
 		selected = Lookup(cues, query.event, query.classification, query.faction, query.variant, chooseIndex);
 	if (!selected || !query.unitName)
 		return selected;
