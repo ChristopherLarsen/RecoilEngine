@@ -26,6 +26,7 @@
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
 #include "Core/Registry/GroundShadeDefaults.h"
+#include "Core/Registry/HudControlsDefaults.h"
 #include "Core/HudEconomy/Archive.h"
 #include "Core/UnitCap/UnitCapSwitch.h"
 #include "System/Exceptions.h"
@@ -115,6 +116,7 @@ void Registry::Reset() {
 	reg.rules.clear();
 	reg.built = reg.inited = false;
 	reg.requiresHudEconomy = false;
+	reg.hudControlsPreview = false;
 	reg.layerPasses.Clear();
 	reg.starts.Reset();
 }
@@ -147,6 +149,12 @@ void Registry::EnsureInit() {
 		return marker != nullptr && vfs != nullptr &&
 			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod);
 	};
+	const bool controlsPreview = Archive::HudControlsPreview(gameSetup->modName);
+	if (controlsPreview && (!inPrimary(Archive::HUD_CONTROLS_PREVIEW_MARKER)
+			|| Find("HudQuick") == nullptr || Find("HudRangeFilters") == nullptr)) {
+		throw content_error("[KT1] The U04 HUD controls preview needs its marker in the selected primary archive and both native rules.");
+	}
+	hudControlsPreview = controlsPreview;
 	requiresHudEconomy = Core::HudEconomy::PreviewArchive(gameSetup->modName);
 	if (requiresHudEconomy && (Find("HudEconomy") == nullptr || !inPrimary(Core::HudEconomy::ARCHIVE_MARKER))) {
 		throw content_error("[KT1] The U02 economy preview needs its HudEconomy marker in the selected primary archive and the native rule.");
@@ -161,7 +169,8 @@ void Registry::EnsureInit() {
 		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
 		const bool requiredEconomy = requiresHudEconomy && r->Key() == Core::HudEconomy::RULE_KEY;
 		const bool defaultOn = r->info.defaultOn || inPrimary(marker) || requiredEconomy ||
-			(shadePreview && Archive::PreviewEffectsDefault(r->Key()));
+			(shadePreview && Archive::PreviewEffectsDefault(r->Key())) ||
+			(hudControlsPreview && Archive::HudControlsPreviewDefault(r->Key()));
 		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
 	}
 	for (const auto& s : switches) {
@@ -460,6 +469,11 @@ static int LuaMode(lua_State* L) {
 	return 1;
 }
 
+static int LuaHudControlsArchiveVersion(lua_State* L) {
+	lua_pushinteger(L, Core::Registry::HUD_CONTROLS_PREVIEW_VERSION);
+	return 1;
+}
+
 // Spring.KT1.ReadNumber(text): the number the data loader gives a float field for this text; nothing when it refuses it
 static int LuaReadNumber(lua_State* L) {
 	std::size_t length = 0;
@@ -493,6 +507,8 @@ void Registry::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "PassCall", LuaPassCall);
 	LuaPushRawNamedCFunc(L, "Enabled", LuaEnabled);
 	LuaPushRawNamedCFunc(L, "Mode", LuaMode);
+	if (reg.hudControlsPreview)
+		LuaPushRawNamedCFunc(L, "HudControlsArchiveVersion", LuaHudControlsArchiveVersion);
 	LuaPushRawNamedCFunc(L, "SetEnabled", LuaSetEnabled);
 	LuaPushRawNamedCFunc(L, "ReadNumber", LuaReadNumber);
 	for (auto& r : reg.rules) {

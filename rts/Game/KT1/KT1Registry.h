@@ -60,6 +60,7 @@ namespace KT1 {
 		std::vector<std::unique_ptr<Rule>> rules;
 		bool built = false, inited = false;
 		bool requiresHudEconomy = false;
+		bool hudControlsPreview = false;
 		Core::SimHost::StartGate starts;
 		Data::Source configSource = Data::Source::Default;   // mod option kt1_jsonconfig
 		Core::Registry::LayerPasses layerPasses;

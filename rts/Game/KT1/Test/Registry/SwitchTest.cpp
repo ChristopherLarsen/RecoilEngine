@@ -2,6 +2,7 @@
 // KT1 registry core tests (LUA-FREE H01): a switch from the family option, the system option, both or neither, over a
 // dummy family of two systems, and when a family check is refused.
 
+#include "Game/KT1/Core/Registry/HudControlsDefaults.h"
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -72,4 +73,26 @@ KT1_CASE("REG-REQUIRED-WHEN-OFF", "required work runs with the optional switch o
 	KT1_CHECK(Runs(SwitchMode::On) && WritesWorld(SwitchMode::On));
 	KT1_CHECK(Runs(SwitchMode::Check) && !WritesWorld(SwitchMode::Check));
 	KT1_CHECK(Runs(SwitchMode::Check, true) && !WritesWorld(SwitchMode::Check, true));
+}
+
+KT1_CASE("REG-U04-HUD-CONTROLS-PREVIEW", "only the named archive gives the two HUD controls archive defaults") {
+	KT1_CHECK(HudControlsPreview(HUD_CONTROLS_PREVIEW_GAME));
+	KT1_CHECK(!HudControlsPreview("Kardashev Type One 0.2.0"));
+	KT1_CHECK(!HudControlsPreview("Kardashev Type One 0.2.1-u04-hud-other"));
+	KT1_CHECK(!HudControlsPreviewDefault("hudhost"));
+	KT1_CHECK(!HudControlsPreviewDefault("hudeconomy"));
+	KT1_CHECK(!HudControlsPreviewDefault("hudconverter"));
+	for (const auto* key : {"hudquick", "hudrangefilters"}) {
+		KT1_CHECK(HudControlsPreviewDefault(key));
+		const SystemSwitch stock{key, "hud", false, false, false};
+		SystemSwitch preview = stock;
+		preview.defaultOn = HudControlsPreviewDefault(key);
+		KT1_CHECK(Is(Resolve(stock, "", ""), SwitchMode::Off, false));
+		KT1_CHECK(Is(Resolve(stock, "1", "0"), SwitchMode::On, false));
+		KT1_CHECK(Is(Resolve(preview, "", ""), SwitchMode::On, false));
+		KT1_CHECK(Is(Resolve(preview, "0", "1"), SwitchMode::Off, false));
+		KT1_CHECK(Is(Resolve(preview, "", "0"), SwitchMode::Off, true));
+		KT1_CHECK(Is(Resolve(preview, "", "check"), SwitchMode::Off, true));
+		KT1_CHECK(Is(Resolve(preview, "1", "check"), SwitchMode::On, false));
+	}
 }
