@@ -60,6 +60,8 @@ include_directories(${ENGINE_SRC_ROOT}/lib/tracy/public)
 set(main_files
 	"${ENGINE_SRC_ROOT}/ExternalAI/LuaAIImplHandler.cpp"
 	"${ENGINE_SRC_ROOT}/Game/GameVersion.cpp"
+	"${ENGINE_SRC_ROOT}/Game/KT1/Data/Json.cpp"
+	"${ENGINE_SRC_ROOT}/Game/KT1/Data/Number.cpp"
 	"${ENGINE_SRC_ROOT}/Lua/LuaConstEngine.cpp"
 	"${ENGINE_SRC_ROOT}/Lua/LuaEncoding.cpp"
 	"${ENGINE_SRC_ROOT}/Lua/LuaMathExtra.cpp"
