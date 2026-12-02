@@ -512,6 +512,19 @@ int CVFSHandler::FileExists(const std::string& filePath, Section section)
 	return (fileData.ar->FileExists(normalizedPath));
 }
 
+int CVFSHandler::LoadFileInArchiveOf(const std::string& filePath, const std::string& archiveMember,
+                                   std::vector<std::uint8_t>& buffer, Section section)
+{
+	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
+	const FileData& owner = GetFileData(GetNormalizedPath(archiveMember), section);
+	const std::string name = GetNormalizedPath(filePath);
+
+	if (owner.ar == nullptr || !owner.ar->FileExists(name))
+		return -1;
+
+	return owner.ar->GetFile(name, buffer);
+}
+
 bool CVFSHandler::FileExistsInArchiveOf(const std::string& filePath, const std::string& archiveMember, Section section)
 {
 	const auto owner = GetFileData(GetNormalizedPath(archiveMember), section);

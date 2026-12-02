@@ -75,6 +75,10 @@ public:
 	 */
 	int FileExists(const std::string& filePath, Section section);
 
+	// Read from the indexed owner of archiveMember. -1: absent, 0: unreadable, 1: read.
+	int LoadFileInArchiveOf(const std::string& filePath, const std::string& archiveMember,
+	                        std::vector<std::uint8_t>& buffer, Section section);
+
 	// Inspect the archive that supplies archiveMember, without searching overlays for filePath.
 	bool FileExistsInArchiveOf(const std::string& filePath, const std::string& archiveMember, Section section);
 

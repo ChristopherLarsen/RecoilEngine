@@ -19,7 +19,7 @@
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "System/Config/ConfigHandler.h"
-#include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/VFSHandler.h"
 
 namespace KT1::FxDecals {
 namespace {
@@ -94,11 +94,16 @@ std::vector<std::string> KnownTextures() {
 }
 
 std::string MapBiome(const std::string& fallback) {
-	CFileHandler file("mapconfig/map_meta.json", SPRING_VFS_ZIP);
-	if (file.FileExists()) {
-		std::string text, error;
+	std::vector<std::uint8_t> bytes;
+	const int loaded = vfsHandler != nullptr && gameSetup != nullptr
+		? vfsHandler->LoadFileInArchiveOf("mapconfig/map_meta.json", gameSetup->MapFileName(), bytes, CVFSHandler::Section::Map)
+		: -1;
+	if (loaded >= 0) {
+		if (loaded == 0 || bytes.empty()) return fallback;
+		const auto text = std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		std::string error;
 		Data::Node root;
-		if (!file.LoadStringData(text) || !Data::ReadObject(text, root, error)
+		if (!Data::ReadObject(text, root, error)
 				|| std::count(root.keys.begin(), root.keys.end(), "biome") != 1) return fallback;
 		const Data::Node* biome = root.Find("biome");
 		return biome != nullptr && biome->kind == Data::Node::Kind::String ? biome->text : fallback;

@@ -30,7 +30,6 @@
 #include "Game/KT1/Host/DrawWrites.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
-#include "Lua/LuaParser.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
