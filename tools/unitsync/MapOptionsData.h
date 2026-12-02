@@ -10,4 +10,7 @@ bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& option
 // True when one selected primary game supplies static options without any winning Lua option extensions.
 bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& keys);
 
+// True for the old root filename when the selected game provides canonical option data.
+bool ParseCustomModOptionsData(const std::string& fileName, std::vector<Option>& options);
+
 #endif

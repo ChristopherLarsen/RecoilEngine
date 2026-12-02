@@ -16,11 +16,13 @@
 #include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/Archives/IArchive.h"
 #include "System/Log/ILog.h"
+#include "System/StringUtil.h"
 
 namespace {
 
 constexpr const char* MAP_PATH = "mapconfig/map_options.json";
 constexpr const char* MOD_PATH = "kt1_mod_options.json";
+constexpr const char* MOD_DATA_BASE = "kt1_mod_options.base.json";
 constexpr const char* MOD_FRAGMENTS = "gamedata/kt1/options/";
 constexpr int MAX_BYTES = 1024 * 1024; // DESIGN: limit for an archive's static option document
 constexpr const char* OPTIONS = "PackagedOptionsData";
@@ -64,7 +66,7 @@ void PushValue(LuaParser& parser, const Key& key, const Json::Value& value, int 
 }
 
 bool ReadArchiveOptions(const std::string& archiveName, const char* path, const char* label,
-		Json::Value& root, std::string& source) {
+		Json::Value& root, std::string& source, const char* requiredMember = nullptr) {
 	const std::string archivePath = archiveScanner->GetArchivePath(archiveName);
 	if (archivePath.empty())
 		return false;
@@ -73,6 +75,8 @@ bool ReadArchiveOptions(const std::string& archiveName, const char* path, const 
 	const std::unique_ptr<IArchive> archive(archiveLoader.OpenArchive(archivePath + archiveName));
 	if (!archive)
 		throw content_error(std::string("Could not open the selected ") + label + " archive: " + archiveName);
+	if (requiredMember != nullptr && archive->FindFile(requiredMember) == archive->NumFiles())
+		return false;
 	const unsigned file = archive->FindFile(path);
 	if (file == archive->NumFiles())
 		return false;
@@ -108,13 +112,13 @@ std::string MountedPrimaryGame() {
 	return primary;
 }
 
-bool HasLegacyOverride(const std::string& primary) {
-	const auto legacyOwner = CFileHandler::GetArchiveContainingFile("ModOptions.lua", SPRING_VFS_MOD);
+bool HasLegacyOverride(const std::string& primary, const char* modes) {
+	const auto legacyOwner = CFileHandler::GetArchiveContainingFile("ModOptions.lua", modes);
 	if (!legacyOwner.empty() && legacyOwner != primary)
 		return true;
 
-	for (const auto& path : CFileHandler::DirList(MOD_FRAGMENTS, "*.lua", SPRING_VFS_MOD, false)) {
-		if (CFileHandler::GetArchiveContainingFile(path, SPRING_VFS_MOD) != primary)
+	for (const auto& path : CFileHandler::DirList(MOD_FRAGMENTS, "*.lua", modes, false)) {
+		if (CFileHandler::GetArchiveContainingFile(path, modes) != primary)
 			return true;
 	}
 	return false;
@@ -141,7 +145,7 @@ bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& option
 
 bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& keys) {
 	const auto primary = MountedPrimaryGame();
-	if (primary.empty() || HasLegacyOverride(primary))
+	if (primary.empty() || HasLegacyOverride(primary, SPRING_VFS_MOD))
 		return false;
 
 	// Validate all game rows together, then retain the ordinary EngineOptions priority.
@@ -168,5 +172,29 @@ bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& ke
 			static_cast<unsigned>(result.size() - options.size()));
 	options = std::move(result);
 	keys = std::move(resultKeys);
+	return true;
+}
+
+bool ParseCustomModOptionsData(const std::string& fileName, std::vector<Option>& options) {
+	if (StringToLower(fileName) != "modoptions.lua")
+		return false;
+
+	// This query historically gives Lua access to all mounted ZIP sections.
+	const auto primary = MountedPrimaryGame();
+	if (primary.empty() || HasLegacyOverride(primary, SPRING_VFS_ZIP))
+		return false;
+
+	Json::Value root;
+	std::string source;
+	const auto archiveName = archiveScanner->ArchiveFromName(primary);
+	// The selected archive must opt in through its own per-system data layout.
+	if (!ReadArchiveOptions(archiveName, MOD_PATH, "game", root, source, MOD_DATA_BASE))
+		return false;
+
+	std::vector<Option> parsed;
+	option_parseOptionsFromJson(parsed, root, source);
+	LOG("[KT1 options] native custom mod options from %s (%u options)", primary.c_str(),
+			static_cast<unsigned>(parsed.size()));
+	options = std::move(parsed);
 	return true;
 }

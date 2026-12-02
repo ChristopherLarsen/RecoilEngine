@@ -1343,7 +1343,8 @@ EXPORT(int) GetCustomOptionCount(const char* fileName)
 		optionsSet.clear();
 
 		try {
-			ParseOptions(fileName, SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+			if (fileName == nullptr || !ParseCustomModOptionsData(fileName, options))
+				ParseOptions(fileName, SPRING_VFS_ZIP, SPRING_VFS_ZIP);
 		}
 		UNITSYNC_CATCH_BLOCKS;
 
