@@ -139,6 +139,14 @@ int LHoldSoundDuck(lua_State* L) {
 	return Synced(L) ? 0 : Audio::HoldDuck(L);
 }
 
+int LAmbienceBiome(lua_State* L) {
+	return Synced(L) ? 0 : Audio::AmbienceBiome(L);
+}
+
+int LAmbienceWaterNear(lua_State* L) {
+	return Synced(L) ? 0 : Audio::AmbienceWaterNear(L);
+}
+
 int LStepSoundAmbience(lua_State* L) {
 	return Synced(L) ? 0 : Audio::StepAmbience(L);
 }
@@ -216,7 +224,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"DuckMultiplier", LDuckMultiplier}, {"StepSoundDuck", LStepSoundDuck}, {"HoldSoundDuck", LHoldSoundDuck}, {"StepSoundAmbience", LStepSoundAmbience}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"DuckMultiplier", LDuckMultiplier}, {"StepSoundDuck", LStepSoundDuck}, {"HoldSoundDuck", LHoldSoundDuck}, {"StepSoundAmbience", LStepSoundAmbience}, {"AmbienceBiome", LAmbienceBiome}, {"AmbienceWaterNear", LAmbienceWaterNear}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);

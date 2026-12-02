@@ -295,4 +295,87 @@ int StepAmbience(lua_State* L)
 	return 0;
 }
 
+int AmbienceBiome(lua_State* L)
+{
+	lua_settop(L, 2);
+	luaL_checktype(L, 1, LUA_TTABLE);
+	std::size_t size;
+	const char* mapName = luaL_checklstring(L, 2, &size);
+	const std::string_view name(mapName, size);
+	lua_pushnil(L);
+	while (lua_next(L, 1)) {
+		lua_pushvalue(L, -2);
+		std::size_t length;
+		const char* text = luaL_checklstring(L, -1, &length);
+		const std::string_view full(text, length);
+		const bool matches = full.substr(0, name.size()) == name || name.substr(0, full.size()) == full;
+		lua_pop(L, 1);
+		if (matches)
+			return 1;
+		lua_pop(L, 1);
+	}
+	lua_pushliteral(L, "neutral");
+	return 1;
+}
+
+static void PushSpringMethod(lua_State* L, const char* name)
+{
+	lua_pushvalue(L, 2);
+	lua_call(L, 0, 1);
+	lua_getfield(L, -1, name);
+	lua_remove(L, -2);
+}
+
+int AmbienceWaterNear(lua_State* L)
+{
+	lua_settop(L, 2);
+	lua_getfield(L, 1, "GetCameraState");
+	lua_call(L, 0, 1);
+	const int camera = lua_gettop(L);
+	int x = 0;
+	int z = 0;
+	if (lua_toboolean(L, camera)) {
+		x = Field(L, camera, "px");
+		if (lua_toboolean(L, x))
+			z = Field(L, camera, "pz");
+	}
+	if (z != 0 && lua_toboolean(L, z)) {
+		x = Field(L, camera, "px");
+		z = Field(L, camera, "pz");
+	} else {
+		PushSpringMethod(L, "GetCameraPosition");
+		lua_call(L, 0, 3);
+		x = lua_gettop(L) - 2;
+		z = lua_gettop(L);
+	}
+	if (lua_toboolean(L, x) && lua_toboolean(L, z)) {
+		const auto px = Number(L, x);
+		const auto pz = Number(L, z);
+		struct Point { float x; float z; };
+		constexpr float ProbeDistance = 500.0f; // DESIGN: original ambience shore sampling distance.
+		constexpr Point offsets[] = {
+			{0, 0}, {ProbeDistance, 0}, {-ProbeDistance, 0}, {0, ProbeDistance}, {0, -ProbeDistance},
+		};
+		for (const auto& offset : offsets) {
+			PushSpringMethod(L, "GetGroundHeight");
+			lua_pushnumber(L, px + offset.x);
+			lua_pushnumber(L, pz + offset.z);
+			lua_call(L, 2, 1);
+			bool submerged = false;
+			if (lua_toboolean(L, -1)) {
+				lua_pushnumber(L, 0);
+				submerged = lua_lessthan(L, -2, -1);
+				lua_pop(L, 1);
+			}
+			lua_pop(L, 1);
+			if (submerged) {
+				lua_pushboolean(L, true);
+				return 1;
+			}
+		}
+	}
+	lua_pushboolean(L, false);
+	return 1;
+}
+
 } // namespace KT1::Audio

@@ -10,5 +10,7 @@ int DuckMultiplier(lua_State* L);
 int StepDuck(lua_State* L);
 int HoldDuck(lua_State* L);
 int StepAmbience(lua_State* L);
+int AmbienceBiome(lua_State* L);
+int AmbienceWaterNear(lua_State* L);
 
 } // namespace KT1::Audio

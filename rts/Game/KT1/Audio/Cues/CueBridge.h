@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   AmbienceBiome(mapBiomes, name), AmbienceWaterNear(frameFacts, readSpring) -> original ambience environment rules
 //   DuckMultiplier, StepSoundDuck, HoldSoundDuck         -> volume and voice-triggered duck envelope
 //   StepSoundAmbience(state, config, now, water, cues, camera, draw, playPass) -> updates and plays due ambience
 //   StepMoveLoops(state, now, valid, playPass)              -> plays due passes and updates the live state
