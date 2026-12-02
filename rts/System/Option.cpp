@@ -223,27 +223,43 @@ public:
 	JsonOptionRows SubTable(const char* key) const { return JsonOptionRows(Find(key)); }
 
 	std::string GetString(int index, const std::string& fallback) const {
-		return String(At(index), fallback);
+		const auto* value = At(index);
+		return value != nullptr && value->isString() ? value->asString() : fallback;
 	}
 
 	std::string GetString(const char* key, const std::string& fallback) const {
-		return String(Find(key), fallback);
+		const auto* value = Find(key);
+		if (value == nullptr)
+			return fallback;
+		if (!value->isString())
+			WrongType(key, "a string");
+		return value->asString();
 	}
 
 	bool GetBool(const char* key, bool fallback) const {
 		const auto* value = Find(key);
-		return value != nullptr && value->isBool() ? value->asBool() : fallback;
+		if (value == nullptr)
+			return fallback;
+		if (!value->isBool())
+			WrongType(key, "a boolean");
+		return value->asBool();
 	}
 
 	int GetInt(const char* key, int fallback) const {
 		const auto* value = Find(key);
-		return value != nullptr && value->isInt() ? value->asInt() : fallback;
+		if (value == nullptr)
+			return fallback;
+		if (!value->isInt())
+			WrongType(key, "a signed integer");
+		return value->asInt();
 	}
 
 	float GetFloat(const char* key, float fallback) const {
 		const auto* value = Find(key);
-		if (value == nullptr || !value->isNumeric())
+		if (value == nullptr)
 			return fallback;
+		if (!value->isNumeric())
+			WrongType(key, "a number");
 		const float number = value->asFloat();
 		if (!std::isfinite(number))
 			throw content_error(std::string("parseOption: non-finite number for ") + key);
@@ -261,8 +277,8 @@ private:
 		return &(*node)[Json::ArrayIndex(index - 1)];
 	}
 
-	static std::string String(const Json::Value* value, const std::string& fallback) {
-		return value != nullptr && value->isString() ? value->asString() : fallback;
+	[[noreturn]] static void WrongType(const char* key, const char* expected) {
+		throw content_error(std::string("parseOption: ") + key + " must be " + expected);
 	}
 
 	const Json::Value* node;
