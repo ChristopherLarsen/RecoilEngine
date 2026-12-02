@@ -51,6 +51,17 @@ std::optional<ResolvedSoundItem> SelectDefaultSound(const EventSoundChoices& eve
 	return selected;
 }
 
+std::optional<int> SoundPitchBucketIndex(float pitch, float step)
+{
+	// Recoil's released Lua uses single-precision numbers. Keep both rounding stages from PitchBucket.
+	const float nearest = std::floor(pitch / step + 0.5f);
+	const float number = std::floor(nearest * step * 100.0f + 0.5f);
+	if (!std::isfinite(number) || static_cast<double>(number) < std::numeric_limits<int>::min()
+			|| static_cast<double>(number) > std::numeric_limits<int>::max())
+		return std::nullopt;
+	return static_cast<int>(number);
+}
+
 ResolvedSoundItem ApplySoundPitch(ResolvedSoundItem item, const SoundItems& items,
 	const SoundPitchConfig& config, std::string_view faction, std::optional<std::string_view> unit)
 {
@@ -60,18 +71,15 @@ ResolvedSoundItem ApplySoundPitch(ResolvedSoundItem item, const SoundItems& item
 	if (meta == items.end() || !meta->second.buckets)
 		return item;
 
-	// Recoil's released Lua uses single-precision numbers. Keep both rounding stages from PitchBucket.
 	float pitch = Pitch(config.faction, faction, 1.0f);
 	if (unit)
 		pitch += Pitch(config.unit, *unit, 0.0f);
-	const float nearest = std::floor(pitch / config.step + 0.5f);
-	const float number = std::floor(nearest * config.step * 100.0f + 0.5f);
-	if (!std::isfinite(number) || static_cast<double>(number) < std::numeric_limits<int>::min()
-			|| static_cast<double>(number) > std::numeric_limits<int>::max())
+	const auto number = SoundPitchBucketIndex(pitch, config.step);
+	if (!number)
 		return item;
 
 	char suffix[32];
-	std::snprintf(suffix, sizeof(suffix), "@p%03d", static_cast<int>(number));
+	std::snprintf(suffix, sizeof(suffix), "@p%03d", *number);
 	const auto pitched = items.find(item.name + suffix);
 	if (pitched != items.end())
 		return {pitched->first, pitched->first};

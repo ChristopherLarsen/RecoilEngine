@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   NewCompleteCuePicker(design)                           -> closure resolving mapped/default items and pitch, or nil
 //   NewMappedCuePicker(design)                              -> closure using the sound archive, or nil
 //   ZoomCuts(design)                                        -> { fire = height?, impact = height? } from the archived sound data
 //   SetZoomCut(cue, height | nil)                       -> nothing: the camera height above ground from which the manager

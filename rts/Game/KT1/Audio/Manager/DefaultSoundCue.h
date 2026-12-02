@@ -37,6 +37,8 @@ std::optional<ResolvedSoundItem> SelectDefaultSound(const EventSoundChoices& eve
 	std::optional<std::string_view> family, std::optional<std::string_view> variant,
 	std::string_view faction, const RandomIndex& chooseIndex);
 
+std::optional<int> SoundPitchBucketIndex(float pitch, float step);
+
 ResolvedSoundItem ApplySoundPitch(ResolvedSoundItem item, const SoundItems& items,
 	const SoundPitchConfig& config, std::string_view faction, std::optional<std::string_view> unit);
 

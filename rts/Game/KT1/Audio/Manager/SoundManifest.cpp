@@ -16,8 +16,7 @@ std::optional<ArchivedSoundManifest> ReadArchivedSoundManifest(bool design)
 		? selected : "data/tables/gamedata/sound_events.json";
 	CFileHandler file(manifest.path, SPRING_VFS_ZIP);
 	std::string text;
-	std::string error;
-	if (!file.LoadStringData(text) || !Data::ReadObject(text, manifest.root, error))
+	if (!file.LoadStringData(text) || !ParseSoundManifest(text, manifest.root))
 		return std::nullopt;
 	return manifest;
 }

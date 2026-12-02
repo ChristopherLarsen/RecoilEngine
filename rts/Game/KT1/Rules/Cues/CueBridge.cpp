@@ -118,6 +118,10 @@ int LCounts(lua_State* L) {
 	return 2;
 }
 
+int LNewCompleteCuePicker(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewCompleteCuePicker(L, lua_toboolean(L, 1));
+}
+
 int LNewMappedCuePicker(lua_State* L) {
 	return Synced(L) ? 0 : Audio::NewMappedCuePicker(L, lua_toboolean(L, 1));
 }
@@ -159,7 +163,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);

@@ -17,8 +17,13 @@ namespace {
 
 constexpr char CatalogType[] = "KT1.MappedCueCatalog";
 
+struct CueCatalog {
+	MappedCueCatalog mapped;
+	std::optional<DefaultCueCatalog> defaults;
+};
+
 struct CatalogHandle {
-	MappedCueCatalog* catalog;
+	CueCatalog* catalog;
 };
 
 int DeleteCatalog(lua_State* L)
@@ -34,6 +39,26 @@ int Unsupported(lua_State* L)
 	return 1;
 }
 
+bool ReadText(lua_State* L, int arg, std::optional<std::string_view>& text)
+{
+	const int type = lua_type(L, arg);
+	if (type == LUA_TSTRING) {
+		std::size_t size;
+		const char* value = lua_tolstring(L, arg, &size);
+		text = std::string_view(value, size);
+		return true;
+	}
+	return lua_isnoneornil(L, arg) || (type == LUA_TBOOLEAN && !lua_toboolean(L, arg));
+}
+
+void PushText(lua_State* L, std::optional<std::string_view> text)
+{
+	if (text)
+		lua_pushlstring(L, text->data(), text->size());
+	else
+		lua_pushnil(L);
+}
+
 int PickMappedCue(lua_State* L)
 {
 	auto* handle = static_cast<CatalogHandle*>(lua_touserdata(L, lua_upvalueindex(1)));
@@ -43,15 +68,19 @@ int PickMappedCue(lua_State* L)
 	// Query args are strings or absent. Fall back before drawing if a legacy caller supplies another type.
 	std::array<std::optional<std::string_view>, 8> text;
 	for (std::size_t i = 0; i < text.size(); ++i) {
-		const int arg = static_cast<int>(i + 1);
-		const int type = lua_type(L, arg);
-		if (type == LUA_TSTRING) {
-			std::size_t size;
-			const char* value = lua_tolstring(L, arg, &size);
-			text[i] = std::string_view(value, size);
-		} else if (!lua_isnoneornil(L, arg) && !(type == LUA_TBOOLEAN && !lua_toboolean(L, arg))) {
+		if (!ReadText(L, static_cast<int>(i + 1), text[i]))
 			return Unsupported(L);
-		}
+	}
+	const auto& defaults = handle->catalog->defaults;
+	const EventSoundChoices* eventChoices = nullptr;
+	std::optional<std::string_view> plainFamily;
+	if (defaults) {
+		if (!text[4] || !ReadText(L, 10, plainFamily))
+			return Unsupported(L);
+		const auto event = defaults->events.find(*text[0]);
+		if (event == defaults->events.end())
+			return Unsupported(L);
+		eventChoices = &event->second;
 	}
 
 	bool callFailed = false;
@@ -74,16 +103,34 @@ int PickMappedCue(lua_State* L)
 				return std::nullopt;
 			return static_cast<std::size_t>(draw) - 1;
 		};
-		const auto selected = SelectMappedCue(handle->catalog->cues, handle->catalog->overrides, query, choose);
+		const auto& mapped = handle->catalog->mapped;
+		const auto selected = SelectMappedCue(mapped.cues, mapped.overrides, query, choose);
+		if (!callFailed && defaults) {
+			const bool fromCue = selected && selected->item;
+			std::optional<ResolvedSoundItem> item;
+			if (fromCue) {
+				const auto& name = *selected->item;
+				item = ResolvedSoundItem{name, defaults->items.count(name) ? selected->item : std::nullopt};
+			} else {
+				item = SelectDefaultSound(*eventChoices, defaults->items, plainFamily, query.variant, *query.faction, choose);
+			}
+			if (!callFailed) {
+				if (item)
+					item = ApplySoundPitch(std::move(*item), defaults->items, defaults->pitch, *query.faction, query.unitName);
+				lua_pushboolean(L, true);
+				PushText(L, item ? std::optional<std::string_view>(item->name) : std::nullopt);
+				PushText(L, selected ? std::optional<std::string_view>(selected->key) : std::nullopt);
+				lua_pushstring(L, fromCue ? "cue" : "event");
+				PushText(L, item && item->metadata ? std::optional<std::string_view>(*item->metadata) : std::nullopt);
+				return 5;
+			}
+		}
 		if (!callFailed) {
 			lua_pushboolean(L, true);
 			if (!selected)
 				return 1;
-			if (selected->item)
-				lua_pushlstring(L, selected->item->data(), selected->item->size());
-			else
-				lua_pushnil(L);
-			lua_pushlstring(L, selected->key.data(), selected->key.size());
+			PushText(L, selected->item);
+			PushText(L, selected->key);
 			return 3;
 		}
 	}
@@ -91,9 +138,7 @@ int PickMappedCue(lua_State* L)
 	return lua_error(L);
 }
 
-} // namespace
-
-int NewMappedCuePicker(lua_State* L, bool design)
+int NewCuePicker(lua_State* L, bool design, bool complete)
 {
 	auto manifest = ReadArchivedSoundManifest(design);
 	if (!manifest)
@@ -101,6 +146,12 @@ int NewMappedCuePicker(lua_State* L, bool design)
 	auto parsed = ReadMappedCueCatalog(manifest->root);
 	if (!parsed)
 		return 0;
+	std::optional<DefaultCueCatalog> defaults;
+	if (complete) {
+		defaults = ReadDefaultCueCatalog(manifest->root);
+		if (!defaults)
+			return 0;
+	}
 
 	if (luaL_newmetatable(L, CatalogType)) {
 		lua_pushcfunction(L, DeleteCatalog);
@@ -113,10 +164,18 @@ int NewMappedCuePicker(lua_State* L, bool design)
 	auto* handle = new (memory) CatalogHandle{nullptr};
 	luaL_getmetatable(L, CatalogType);
 	lua_setmetatable(L, -2);
-	handle->catalog = new MappedCueCatalog(std::move(*parsed));
+	handle->catalog = new CueCatalog{std::move(*parsed), std::move(defaults)};
+	if (complete) {
+		LOG("[KT1] complete sound catalog: %s", manifest->path.c_str());
+	}
 	LOG("[KT1] mapped sound catalog: %s", manifest->path.c_str());
 	lua_pushcclosure(L, PickMappedCue, 1);
 	return 1;
 }
+
+} // namespace
+
+int NewMappedCuePicker(lua_State* L, bool design) { return NewCuePicker(L, design, false); }
+int NewCompleteCuePicker(lua_State* L, bool design) { return NewCuePicker(L, design, true); }
 
 } // namespace KT1::Audio
