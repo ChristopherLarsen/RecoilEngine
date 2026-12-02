@@ -7,6 +7,7 @@
 #include <locale>
 #include <cctype>
 #include <cmath>
+#include <unordered_set>
 
 #include <fmt/format.h>
 
@@ -19,9 +20,11 @@
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
 #include "Lua/LuaParser.h"
+#include "Sim/Misc/ModInfo.h"
 #include "Textures/Bitmap.h"
 #include "Textures/TextureRenderAtlas.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/FileHandler.h"
 
 namespace icon {
@@ -185,7 +188,7 @@ constexpr char ICON_CATALOG[] = "gamedata/kt1_icon_types.json";
 void CheckCatalogKeys(const Node& node)
 {
 	if (node.kind == Node::Kind::Object) {
-		spring::unordered_set<std::string_view> fields;
+		std::unordered_set<std::string_view> fields;
 		for (const auto& key : node.keys) {
 			if (!fields.emplace(key).second)
 				IconCatalogError(fmt::format("duplicate key {}", key));
@@ -207,16 +210,17 @@ float IconNumber(const Node& record, std::string_view key, float fallback)
 	return result;
 }
 
-std::vector<IconData> ReadIconCatalog(const std::string& luaFilename)
+bool IsIconCatalogName(std::string_view name)
 {
-	const auto owner = CFileHandler::GetArchiveContainingFile(ICON_CATALOG, SPRING_VFS_MOD);
-	if (owner.empty() || owner != CFileHandler::GetArchiveContainingFile("modinfo.lua", SPRING_VFS_MOD))
-		return {};
+	const auto letterOrDigit = [](char c) {
+		return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+	};
+	return !name.empty() && letterOrDigit(name.front()) &&
+		std::all_of(name.begin() + 1, name.end(), [&](char c) { return c == '_' || letterOrDigit(c); });
+}
 
-	const auto legacyOwner = CFileHandler::GetArchiveContainingFile(luaFilename, SPRING_VFS_MOD);
-	if (!legacyOwner.empty() && legacyOwner != owner)
-		return {};
-
+std::vector<IconData> ReadIconCatalog()
+{
 	CFileHandler file(ICON_CATALOG, SPRING_VFS_MOD);
 	std::string bytes, error;
 	Node root;
@@ -237,8 +241,18 @@ std::vector<IconData> ReadIconCatalog(const std::string& luaFilename)
 	for (std::size_t i = 0; i < icons->items.size(); ++i) {
 		const auto& name = icons->keys[i];
 		const auto& icon = icons->items[i];
-		if (name.empty() || name != StringToLower(name) || icon.kind != Node::Kind::Object)
+		if (!IsIconCatalogName(name) || icon.kind != Node::Kind::Object)
 			IconCatalogError(fmt::format("invalid icon {}", name));
+
+		// The generated catalog uses the canonical keys understood by both readers.
+		constexpr std::array<std::string_view, 9> fields = {
+			"bitmap", "size", "distance", "radiusadjust", "u0", "v0", "u1", "v1", "draworder",
+		};
+		for (const auto& key : icon.keys) {
+			if (std::find(fields.begin(), fields.end(), key) == fields.end())
+				IconCatalogError(fmt::format("unknown field {} on {}", key, name));
+		}
+
 		const auto* bitmap = icon.Find("bitmap");
 		const auto* radius = icon.Find("radiusadjust");
 		if ((bitmap != nullptr && bitmap->kind != Node::Kind::String) ||
@@ -259,10 +273,16 @@ std::vector<IconData> ReadIconCatalog(const std::string& luaFilename)
 
 void CIconHandler::LoadIcons(const std::string& filename)
 {
-	auto records = ReadIconCatalog(filename);
-	const bool native = !records.empty();
+	const auto primaryOwner = archiveScanner->NameFromArchive(modInfo.filename);
+	const auto catalogOwner = CFileHandler::GetArchiveContainingFile(ICON_CATALOG, SPRING_VFS_MOD);
+	const auto legacyOwner = CFileHandler::GetArchiveContainingFile(filename, SPRING_VFS_MOD);
+	const bool native = !primaryOwner.empty() && catalogOwner == primaryOwner &&
+		(legacyOwner.empty() || legacyOwner == primaryOwner);
 
-	if (!native) {
+	std::vector<IconData> records;
+	if (native) {
+		records = ReadIconCatalog();
+	} else {
 		LuaParser luaParser(filename, SPRING_VFS_MOD_BASE, SPRING_VFS_MOD_BASE);
 
 		if (!luaParser.Execute())
@@ -289,7 +309,11 @@ void CIconHandler::LoadIcons(const std::string& filename)
 			icon.GetRadiusAdjust(), texCoords.x, texCoords.y, texCoords.z, texCoords.w, icon.GetDrawOrder());
 	}
 	if (native) {
-		LOG("[KT1 icons] native atlas catalog %s (%zu definitions)", ICON_CATALOG, records.size());
+		LOG("[KT1 icons] native atlas catalog %s (%zu definitions), archive=%s",
+			ICON_CATALOG, records.size(), primaryOwner.c_str());
+	} else if (!catalogOwner.empty()) {
+		LOG("[KT1 icons] Lua atlas fallback, primary=%s, catalog=%s, legacy=%s",
+			primaryOwner.c_str(), catalogOwner.c_str(), legacyOwner.c_str());
 	}
 
 	atlasNeedsUpdate.set(0);
