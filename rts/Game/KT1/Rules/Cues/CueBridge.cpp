@@ -17,6 +17,7 @@
 #include "Game/KT1/Audio/Manager/AlertQueueLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/BuildLoopLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/PlaybackRatesLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundMixLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -126,6 +127,22 @@ int LNewAlertQueue(lua_State* L) {
 	return Synced(L) ? 0 : Audio::NewAlertQueue(L);
 }
 
+int LDuckMultiplier(lua_State* L) {
+	return Synced(L) ? 0 : Audio::DuckMultiplier(L);
+}
+
+int LStepSoundDuck(lua_State* L) {
+	return Synced(L) ? 0 : Audio::StepDuck(L);
+}
+
+int LHoldSoundDuck(lua_State* L) {
+	return Synced(L) ? 0 : Audio::HoldDuck(L);
+}
+
+int LStepSoundAmbience(lua_State* L) {
+	return Synced(L) ? 0 : Audio::StepAmbience(L);
+}
+
 int LStepMoveLoops(lua_State* L) {
 	return Synced(L) ? 0 : Audio::StepMoveLoops(L);
 }
@@ -199,7 +216,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"DuckMultiplier", LDuckMultiplier}, {"StepSoundDuck", LStepSoundDuck}, {"HoldSoundDuck", LHoldSoundDuck}, {"StepSoundAmbience", LStepSoundAmbience}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
