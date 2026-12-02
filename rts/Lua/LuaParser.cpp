@@ -330,6 +330,27 @@ LuaTable LuaParser::GetRoot()
 }
 
 
+bool LuaParser::VisitExecutedRoot(const std::function<void(lua_State*, int)>& visitor) const
+{
+	if (!valid || !IsValid() || rootRef == LUA_NOREF || rootRef == LUA_REFNIL || !lua_checkstack(L, 1))
+		return false;
+
+	struct StackRestore {
+		lua_State* state;
+		int top;
+		~StackRestore() { lua_settop(state, top); }
+	} restore{L, lua_gettop(L)};
+
+	lua_rawgeti(L, LUA_REGISTRYINDEX, rootRef);
+	const int root = restore.top + 1;
+	if (!lua_istable(L, root))
+		return false;
+
+	visitor(L, root);
+	return true;
+}
+
+
 /******************************************************************************/
 
 void LuaParser::PushParam()

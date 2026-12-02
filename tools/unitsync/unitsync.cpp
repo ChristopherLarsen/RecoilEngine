@@ -5,14 +5,27 @@
 #include "MapOptionsData.h"
 
 #include <algorithm>
+#include <array>
+#include <clocale>
+#include <cstdio>
 #include <cstring>
-#include <string>
-#include <vector>
+#include <filesystem>
+#include <fstream>
 #include <set>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+
+#include <nowide/cstdlib.hpp>
 
 // shared with spring:
 #include "lib/lua/include/LuaInclude.h"
 #include "Game/GameVersion.h"
+#include "Game/KT1/Data/DefsBake.h"
 #include "Lua/LuaMemPool.h"
 #include "Lua/LuaParser.h"
 #include "Map/MapParser.h"
@@ -47,7 +60,10 @@
 #include "System/ExportDefines.h"
 
 #ifdef _WIN32
+#include <io.h>
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 //////////////////////////
@@ -180,6 +196,152 @@ static bool autoUnLoadmap = true;
 
 
 
+constexpr std::size_t DEFS_PROOF_TOKEN_LENGTH = 32; // 128-bit token chosen by the isolated probe.
+constexpr int DEFS_PROOF_MAX_DEPTH = 64; // The exact BD5 serializer's table nesting limit.
+
+static std::string DefsProofEnv(const char* name)
+{
+	const char* value = nowide::getenv(name);
+	return value != nullptr ? value : "";
+}
+
+static std::filesystem::path CanonicalDefsProofDirectory(std::filesystem::path directory)
+{
+	namespace fs = std::filesystem;
+
+	// DataDir appends a separator. Do not normalize dot components or resolve an alias silently.
+	if (directory.has_relative_path() && !directory.has_filename())
+		directory = directory.parent_path();
+
+	std::error_code error;
+	const fs::path canonical = fs::canonical(directory, error);
+	if (error || !directory.is_absolute() || directory != canonical || !fs::is_directory(canonical, error) || error)
+		throw content_error("Unitsync proof requires an existing canonical data directory without aliases");
+	return canonical;
+}
+
+static std::filesystem::path PrivateDefsProofDirectory()
+{
+	namespace fs = std::filesystem;
+
+	const std::string token = DefsProofEnv("KT1_UNITSYNC_DEFS_TOKEN");
+	const bool tokenValid = token.size() == DEFS_PROOF_TOKEN_LENGTH &&
+		std::all_of(token.begin(), token.end(), [](char c) {
+			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+		});
+	if (!tokenValid)
+		throw content_error("Unitsync proof requires the isolated probe's capture token");
+
+	const auto writeDir = dataDirLocater.GetWriteDir();
+	if (!dataDirLocater.IsIsolationMode() || writeDir == nullptr)
+		throw content_error("Unitsync proof requires an isolated writable data directory");
+	const auto& dirs = dataDirLocater.GetDataDirs();
+	if (dirs.size() != 1 || &dirs.front() != writeDir || !writeDir->writable)
+		throw content_error("Unitsync proof requires exactly one isolated writable data directory");
+
+	const auto expected = CanonicalDefsProofDirectory(fs::u8path(DefsProofEnv("KT1_UNITSYNC_DEFS_ROOT")));
+	if (expected.filename() != fs::path("kt1-unitsync-" + token) ||
+		expected != CanonicalDefsProofDirectory(fs::u8path(writeDir->path)) ||
+		expected != CanonicalDefsProofDirectory(fs::u8path(dataDirLocater.GetIsolationModeDir())))
+		throw content_error("Unitsync data directory does not match the isolated probe's private root");
+
+	const auto marker = expected / ".kt1-unitsync-defs-proof";
+	std::error_code error;
+	if (!fs::is_regular_file(fs::symlink_status(marker, error)) || error)
+		throw content_error("Unitsync proof requires a regular private-root marker");
+
+	std::array<char, DEFS_PROOF_TOKEN_LENGTH + 2> found{};
+	std::ifstream input(marker, std::ios::binary);
+	input.read(found.data(), found.size());
+	const std::string wanted = token + '\n';
+	if (input.bad() || input.gcount() != static_cast<std::streamsize>(wanted.size()) ||
+		std::string_view(found.data(), wanted.size()) != wanted)
+		throw content_error("Unitsync proof marker does not match the isolated probe's capture token");
+
+	return expected;
+}
+
+static void ValidateDefsProofKeys(lua_State* L, int table, int depth)
+{
+	if (depth > DEFS_PROOF_MAX_DEPTH)
+		throw content_error("Unitsync definition root exceeds the proof table depth limit");
+
+	lua_pushnil(L);
+	while (lua_next(L, table) != 0) {
+		const int keyType = lua_type(L, -2);
+		// The shared BD5 serializer diagnoses these types after it has already popped its key.
+		if (keyType != LUA_TSTRING && keyType != LUA_TNUMBER)
+			throw content_error(std::string("unsupported Unitsync proof table key type: ") + lua_typename(L, keyType));
+
+		if (lua_istable(L, -1))
+			ValidateDefsProofKeys(L, lua_gettop(L), depth + 1);
+		lua_pop(L, 1);
+	}
+}
+
+
+static void WriteNewDefsProof(const std::filesystem::path& path, const std::string& bytes)
+{
+#ifdef _WIN32
+	const int fd = _wopen(path.c_str(), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+	const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+#endif
+	if (fd < 0)
+		throw content_error("could not exclusively create kt1-unitsync-defs.json in the writable data directory");
+
+#ifdef _WIN32
+	std::FILE* file = _fdopen(fd, "wb");
+	if (file == nullptr)
+		_close(fd);
+#else
+	std::FILE* file = fdopen(fd, "wb");
+	if (file == nullptr)
+		close(fd);
+#endif
+	const bool complete = file != nullptr && std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+	const bool closed = file != nullptr && std::fclose(file) == 0;
+	std::error_code error;
+	if (!complete || !closed || std::filesystem::file_size(path, error) != bytes.size() || error) {
+		std::filesystem::remove(path, error);
+		throw content_error("could not finish writing kt1-unitsync-defs.json in the writable data directory");
+	}
+}
+
+static void CaptureUnitsyncDefs(const LuaParser& parser)
+{
+	const char* enabled = nowide::getenv("KT1_UNITSYNC_DEFS_DUMP");
+	if (enabled == nullptr || std::strcmp(enabled, "1") != 0)
+		return;
+
+	if (parser.NoTable() || !parser.BakedFrom().empty())
+		throw content_error("Unitsync proof requires the original Lua definition root");
+
+	// DefsBake's nine significant digits preserve every finite value of the engine's Lua float.
+	static_assert(std::is_same_v<lua_Number, float>, "Unitsync proof requires the engine's Lua float");
+	if (std::strcmp(std::localeconv()->decimal_point, ".") != 0)
+		throw content_error("Unitsync proof requires a dot numeric locale");
+
+	std::string bytes;
+	const bool visited = parser.VisitExecutedRoot([&](lua_State* L, int root) {
+		// Each recursive scan level holds one key and one value, including the deepest table.
+		if (!lua_checkstack(L, 2 * (DEFS_PROOF_MAX_DEPTH + 1)))
+			throw content_error("could not reserve the Lua stack for the Unitsync proof");
+		ValidateDefsProofKeys(L, root, 0);
+		std::string error;
+		if (!KT1::Data::DumpBakedTable(L, root, bytes, error))
+			throw content_error("could not serialize the Unitsync definition root: " + error);
+	});
+	if (!visited)
+		throw content_error("could not inspect the Unitsync definition root");
+
+	bytes += '\n';
+	const auto directory = PrivateDefsProofDirectory();
+	WriteNewDefsProof(directory / "kt1-unitsync-defs.json", bytes);
+	LOG("[KT1-UNITSYNC-DEFS] source=%s bytes=%zu", parser.fileName.c_str(), bytes.size());
+}
+
+
 void LoadGameDataUnitDefs() {
 	unitDefs.clear();
 
@@ -188,6 +350,8 @@ void LoadGameDataUnitDefs() {
 	if (!luaParser.Execute()) {
 		throw content_error("luaParser.Execute() failed: " + luaParser.GetErrorLog());
 	}
+
+	CaptureUnitsyncDefs(luaParser);
 
 	LuaTable rootTable = luaParser.GetRoot().SubTable("UnitDefs");
 

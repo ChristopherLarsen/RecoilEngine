@@ -3,6 +3,7 @@
 #ifndef LUA_PARSER_H
 #define LUA_PARSER_H
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -136,6 +137,8 @@ public:
 	bool NoTable() const { return (errorLog.find("no return table") == 0); } // parser is still valid if true
 
 	LuaTable GetRoot();
+	// Internal proof seam. The visitor may read the table during the call; the state, index and root are borrowed.
+	bool VisitExecutedRoot(const std::function<void(lua_State*, int)>& visitor) const;
 	LuaTable SubTableExpr(const std::string& expr) {
 		return GetRoot().SubTableExpr(expr);
 	}
