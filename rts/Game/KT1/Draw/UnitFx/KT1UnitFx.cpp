@@ -23,6 +23,7 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
+#include "Game/KT1/Draw/Decals/DecalSystem.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
@@ -89,8 +90,7 @@ void System::Resumed() {
 }
 
 void System::ReadMap() {
-	LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	biome = parser.Execute() ? parser.GetRoot().GetString("biome", BIOMES[0]) : std::string(BIOMES[0]);
+	biome = KT1::FxDecals::Engine::MapBiome(BIOMES[0]);
 	int index = 0;     // a biome without scars of its own takes the first's
 	for (int i = 0; i < static_cast<int>(std::size(BIOMES)); i++)
 		if (biome == BIOMES[i]) index = i;
