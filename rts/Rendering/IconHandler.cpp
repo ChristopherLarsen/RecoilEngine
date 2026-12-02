@@ -16,10 +16,13 @@
 #include "System/UnorderedSet.hpp"
 #include "System/UnorderedMap.hpp"
 #include "System/StringUtil.h"
+#include "Game/KT1/Data/Json.h"
+#include "Game/KT1/Data/Number.h"
 #include "Lua/LuaParser.h"
 #include "Textures/Bitmap.h"
 #include "Textures/TextureRenderAtlas.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/FileHandler.h"
 
 namespace icon {
 
@@ -169,32 +172,124 @@ bool CIconHandler::CreateAtlasTexture(size_t atlasIdx)
 	return true;
 }
 
+namespace {
+
+using KT1::Data::Node;
+constexpr char ICON_CATALOG[] = "gamedata/kt1_icon_types.json";
+
+[[noreturn]] void IconCatalogError(std::string_view reason)
+{
+	throw content_error(fmt::format("{}: {}", ICON_CATALOG, reason));
+}
+
+void CheckCatalogKeys(const Node& node)
+{
+	if (node.kind == Node::Kind::Object) {
+		spring::unordered_set<std::string_view> fields;
+		for (const auto& key : node.keys) {
+			if (!fields.emplace(key).second)
+				IconCatalogError(fmt::format("duplicate key {}", key));
+		}
+	}
+	for (const auto& item : node.items)
+		CheckCatalogKeys(item);
+}
+
+float IconNumber(const Node& record, std::string_view key, float fallback)
+{
+	const auto* value = record.Find(key);
+	if (value == nullptr)
+		return fallback;
+
+	float result;
+	if (value->kind != Node::Kind::Number || KT1::Data::ReadNumber(value->text, result) != KT1::Data::NumberError::Ok)
+		IconCatalogError(fmt::format("{} must be a finite number", key));
+	return result;
+}
+
+std::vector<IconData> ReadIconCatalog(const std::string& luaFilename)
+{
+	const auto owner = CFileHandler::GetArchiveContainingFile(ICON_CATALOG, SPRING_VFS_MOD);
+	if (owner.empty() || owner != CFileHandler::GetArchiveContainingFile("modinfo.lua", SPRING_VFS_MOD))
+		return {};
+
+	const auto legacyOwner = CFileHandler::GetArchiveContainingFile(luaFilename, SPRING_VFS_MOD);
+	if (!legacyOwner.empty() && legacyOwner != owner)
+		return {};
+
+	CFileHandler file(ICON_CATALOG, SPRING_VFS_MOD);
+	std::string bytes, error;
+	Node root;
+	if (!file.LoadStringData(bytes))
+		IconCatalogError("could not read the primary archive catalog");
+	if (!KT1::Data::ReadObject(bytes, root, error))
+		IconCatalogError(error);
+	CheckCatalogKeys(root);
+
+	const auto* format = root.Find("format");
+	const auto* icons = root.Find("icons");
+	if (format == nullptr || format->kind != Node::Kind::String || format->text != "kt1-icon-types-v1" ||
+	    icons == nullptr || icons->kind != Node::Kind::Object || icons->items.empty())
+		IconCatalogError("expected a nonempty kt1-icon-types-v1 catalog");
+
+	std::vector<IconData> records;
+	records.reserve(icons->items.size());
+	for (std::size_t i = 0; i < icons->items.size(); ++i) {
+		const auto& name = icons->keys[i];
+		const auto& icon = icons->items[i];
+		if (name.empty() || name != StringToLower(name) || icon.kind != Node::Kind::Object)
+			IconCatalogError(fmt::format("invalid icon {}", name));
+		const auto* bitmap = icon.Find("bitmap");
+		const auto* radius = icon.Find("radiusadjust");
+		if ((bitmap != nullptr && bitmap->kind != Node::Kind::String) ||
+		    (radius != nullptr && radius->kind != Node::Kind::Bool))
+			IconCatalogError(fmt::format("invalid bitmap or radiusadjust on {}", name));
+		const float4 texCoords{IconNumber(icon, "u0", 0.0f), IconNumber(icon, "v0", 0.0f),
+		                       IconNumber(icon, "u1", 1.0f), IconNumber(icon, "v1", 1.0f)};
+		records.emplace_back(name, bitmap == nullptr ? "" : bitmap->text,
+			IconNumber(icon, "size", 1.0f), IconNumber(icon, "distance", 1.0f), 0,
+			radius != nullptr && radius->boolean, texCoords, IconNumber(icon, "draworder", 0.0f));
+	}
+	std::sort(records.begin(), records.end(), [](const auto& a, const auto& b) { return a.GetName() < b.GetName(); });
+
+	return records;
+}
+
+} // namespace
+
 void CIconHandler::LoadIcons(const std::string& filename)
 {
-	LuaParser luaParser(filename, SPRING_VFS_MOD_BASE, SPRING_VFS_MOD_BASE);
+	auto records = ReadIconCatalog(filename);
+	const bool native = !records.empty();
 
-	if (!luaParser.Execute())
-		throw content_error(fmt::format("{}: {}", filename, luaParser.GetErrorLog()));
+	if (!native) {
+		LuaParser luaParser(filename, SPRING_VFS_MOD_BASE, SPRING_VFS_MOD_BASE);
 
-	const LuaTable iconTypes = luaParser.GetRoot();
+		if (!luaParser.Execute())
+			throw content_error(fmt::format("{}: {}", filename, luaParser.GetErrorLog()));
 
-	std::vector<std::string> iconNames;
-	iconTypes.GetKeys(iconNames);
+		const LuaTable iconTypes = luaParser.GetRoot();
+		std::vector<std::string> iconNames;
+		iconTypes.GetKeys(iconNames);
+		records.reserve(iconNames.size());
 
-	for (const auto& iconName : iconNames) {
-		const auto iconTable = iconTypes.SubTable(iconName);
-		AddIcon(0,
-			iconName,
-			iconTable.GetString("bitmap", ""),
-			iconTable.GetFloat("size", 1.0f),
-			iconTable.GetFloat("distance", 1.0f),
-			iconTable.GetBool("radiusAdjust", false),
-			iconTable.GetFloat("u0", 0.0f),
-			iconTable.GetFloat("v0", 0.0f),
-			iconTable.GetFloat("u1", 1.0f),
-			iconTable.GetFloat("v1", 1.0f),
-			iconTable.GetFloat("drawOrder", 0.0f)
-		);
+		for (const auto& iconName : iconNames) {
+			const auto definition = iconTypes.SubTable(iconName);
+			const float4 texCoords{definition.GetFloat("u0", 0.0f), definition.GetFloat("v0", 0.0f),
+			                       definition.GetFloat("u1", 1.0f), definition.GetFloat("v1", 1.0f)};
+			records.emplace_back(iconName, definition.GetString("bitmap", ""),
+				definition.GetFloat("size", 1.0f), definition.GetFloat("distance", 1.0f), 0,
+				definition.GetBool("radiusAdjust", false), texCoords, definition.GetFloat("drawOrder", 0.0f));
+		}
+	}
+
+	for (const auto& icon : records) {
+		const auto& texCoords = icon.GetSrcTexCoords();
+		AddIcon(0, icon.GetName(), icon.GetFileName(), icon.GetSize(), icon.GetDistance(),
+			icon.GetRadiusAdjust(), texCoords.x, texCoords.y, texCoords.z, texCoords.w, icon.GetDrawOrder());
+	}
+	if (native) {
+		LOG("[KT1 icons] native atlas catalog %s (%zu definitions)", ICON_CATALOG, records.size());
 	}
 
 	atlasNeedsUpdate.set(0);
