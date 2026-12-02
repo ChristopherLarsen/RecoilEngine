@@ -1,5 +1,6 @@
 # KT1 U10 sound manager policies.
 list(APPEND KT1_SOURCES
+	"${CMAKE_CURRENT_LIST_DIR}/BuildLoopLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/PlaybackAdmission.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/PlaybackRatesLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/VoicePolicy.cpp"

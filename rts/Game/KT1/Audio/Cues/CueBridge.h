@@ -16,6 +16,8 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   BuildLoopsDue(state, working, now, max)                 -> due unit IDs; updates the live state
+//   BuildLoopNext(state, unit, now, length)                  -> accepted; updates that unit's next time
 //   NewVoiceLedger(activeRows)                             -> admit, track, prune and count callbacks
 //   NewPlaybackRates()                                     -> stateful check, tier spend and rate record callbacks
 //   NewVoiceThrottle(design)                              -> two stateful callbacks: Shot(team,ready,now), Cap(team,count,cap,now)

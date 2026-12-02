@@ -1,9 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 EFFECTS core: the build work rules (gamedata/fx_build_logic.lua L.Task, L.InReach, L.NanoPiece), which the synced
 // side needs to publish BuildSample. No engine include.
-//
-// LoopsDue and LoopNext (the construction sound loops, L.LoopDue and L.LoopNext) stay stubs: they are the sound side's
-// and are written with the step that moves the construction loops.
+// Construction sound scheduling follows the same builder selection in the audio manager.
 
 #include "Game/KT1/Core/FxEvents/FxBuildWork.h"
 
@@ -75,7 +73,36 @@ int32_t NanoPiece(const BuildWorkConfig& c, std::span<const std::string_view> pi
 	return best;
 }
 
-void LoopsDue(const BuildWorkConfig&, std::vector<LoopState>&, std::span<const WorkingBuilder>, float, std::vector<int32_t>&) {}
-void LoopNext(const BuildWorkConfig&, std::vector<LoopState>&, int32_t, float, float) {}
+void LoopsDue(const BuildWorkConfig& config, std::vector<LoopState>& state,
+	std::span<const WorkingBuilder> working, float now, std::vector<int32_t>& due) {
+	std::vector<WorkingBuilder> heard(working.begin(), working.end());
+	std::stable_sort(heard.begin(), heard.end(), [](const auto& a, const auto& b) {
+		return a.distance < b.distance;
+	});
+	heard.resize(std::min(heard.size(), static_cast<std::size_t>(std::max(config.hear_max, 0))));
+	state.erase(std::remove_if(state.begin(), state.end(), [&](const auto& loop) {
+		return std::none_of(heard.begin(), heard.end(), [&](const auto& builder) { return builder.unit == loop.unit; });
+	}), state.end());
+
+	due.clear();
+	for (const auto& builder : heard) {
+		auto loop = std::find_if(state.begin(), state.end(),
+			[&](const auto& item) { return item.unit == builder.unit; });
+		if (loop == state.end()) {
+			loop = state.insert(state.end(), {builder.unit, now});
+		}
+		if (now >= loop->due)
+			due.push_back(builder.unit);
+	}
+}
+
+void LoopNext(const BuildWorkConfig& config, std::vector<LoopState>& state, int32_t unit, float now, float lengthS) {
+	const auto next = now + std::max(config.loop_min_s, lengthS * config.loop_overlap);
+	const auto incumbent = std::find_if(state.begin(), state.end(), [unit](const auto& item) { return item.unit == unit; });
+	if (incumbent == state.end())
+		state.push_back({unit, next});
+	else
+		incumbent->due = next;
+}
 
 } // namespace KT1::Core::Fx
