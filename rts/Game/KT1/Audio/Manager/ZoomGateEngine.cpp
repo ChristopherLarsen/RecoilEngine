@@ -5,6 +5,7 @@
 #include "Game/KT1/Data/Json.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
+#include "System/Log/ILog.h"
 
 namespace KT1::Audio {
 
@@ -21,6 +22,7 @@ std::optional<ZoomCuts> LoadSoundZoomCuts(bool design)
 	std::string error;
 	if (!file.LoadStringData(text) || !Data::ReadObject(text, manifest, error))
 		return std::nullopt;
+	LOG("[KT1] sound zoom native: %s", path.c_str());
 	return SoundZoomCuts(manifest);
 }
 
