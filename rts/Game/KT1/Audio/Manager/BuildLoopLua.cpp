@@ -117,4 +117,44 @@ int BuildLoopNext(lua_State* L)
 	return 1;
 }
 
+int StepMoveLoops(lua_State* L)
+{
+	lua_settop(L, 4);
+	luaL_checktype(L, 1, LUA_TTABLE);
+	luaL_checktype(L, 2, LUA_TNUMBER);
+	luaL_checktype(L, 3, LUA_TFUNCTION);
+	luaL_checktype(L, 4, LUA_TFUNCTION);
+	const auto now = lua_tonumber(L, 2);
+	constexpr float Minimum = 0.5f; // DESIGN: shortest move sound pass in the Lua manager.
+	constexpr float Overlap = 0.95f; // DESIGN: start before the prior pass ends, as in the Lua manager.
+	lua_pushnil(L);
+	while (lua_next(L, 1)) {
+		luaL_checktype(L, -1, LUA_TNUMBER);
+		const auto deadline = lua_tonumber(L, -1);
+		lua_pop(L, 1);
+		if (!(now >= deadline))
+			continue;
+
+		const int unit = lua_gettop(L);
+		lua_pushvalue(L, 3);
+		lua_pushvalue(L, unit);
+		lua_call(L, 1, 1);
+		const bool valid = lua_toboolean(L, -1);
+		lua_pop(L, 1);
+		lua_pushvalue(L, unit);
+		if (valid) {
+			lua_pushvalue(L, 4);
+			lua_pushvalue(L, unit);
+			lua_call(L, 1, 1);
+			const auto length = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : luaL_checknumber(L, -1);
+			lua_pop(L, 1);
+			lua_pushnumber(L, Fx::NextLoopDeadline(now, length, Minimum, Overlap));
+		} else {
+			lua_pushnil(L);
+		}
+		lua_settable(L, 1);
+	}
+	return 0;
+}
+
 } // namespace KT1::Audio

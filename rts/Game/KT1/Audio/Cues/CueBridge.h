@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   StepMoveLoops(state, now, valid, playPass)              -> plays due passes and updates the live state
 //   NewAlertQueue(config, hooks)                            -> queue with live entry and log tables
 //   BuildLoopsDue(state, working, now, max)                 -> due unit IDs; updates the live state
 //   BuildLoopNext(state, unit, now, length)                  -> accepted; updates that unit's next time

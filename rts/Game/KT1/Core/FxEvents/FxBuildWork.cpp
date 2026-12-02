@@ -96,8 +96,12 @@ void LoopsDue(const BuildWorkConfig& config, std::vector<LoopState>& state,
 	}
 }
 
+float NextLoopDeadline(float now, float lengthS, float minimum, float overlap) {
+	return now + std::max(minimum, lengthS * overlap);
+}
+
 void LoopNext(const BuildWorkConfig& config, std::vector<LoopState>& state, int32_t unit, float now, float lengthS) {
-	const auto next = now + std::max(config.loop_min_s, lengthS * config.loop_overlap);
+	const auto next = NextLoopDeadline(now, lengthS, config.loop_min_s, config.loop_overlap);
 	const auto incumbent = std::find_if(state.begin(), state.end(), [unit](const auto& item) { return item.unit == unit; });
 	if (incumbent == state.end())
 		state.push_back({unit, next});
