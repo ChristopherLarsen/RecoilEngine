@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   BuildSoundSubtitle(strings, fallbacks, cue, selectedText, event, channel, length) -> caption
 //   SoundVisible(readViewer, readSpring, x, y, z, team), SoundCameraHeight(override, readSpring), SoundTeamFaction(factions, readSpring, team)
 //   ClassifySoundUnit(catalog, definition, prefixes, coarseFamilies), ClassifySoundWeapon(definition)
 //   SoundDeviceBlocked(state, now), PlaySoundDevice(state, now, readSpring, name, ...) -> audio device policy

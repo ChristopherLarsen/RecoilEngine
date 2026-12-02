@@ -1,5 +1,6 @@
 # KT1 U10 sound manager policies.
 list(APPEND KT1_SOURCES
+	"${CMAKE_CURRENT_LIST_DIR}/SoundSubtitleLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SoundViewLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SoundClassificationLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SoundDeviceLua.cpp"
