@@ -359,11 +359,12 @@ static void CaptureUnitsyncDefs(const LuaParser& parser, const KT1::UnitsyncDefs
 	const auto directory = PrivateDefsProofDirectory();
 	WriteNewDefsProof(directory / "kt1-unitsync-defs.json", bytes);
 	LOG("[KT1-UNITSYNC-DEFS] source=%s bytes=%zu", parser.fileName.c_str(), bytes.size());
-	if (native)
+	if (native) {
 		LOG("[KT1-UNITSYNC-DEFS-ROUTE] route=native profile=%s member=%s",
 			KT1::UnitsyncDefs::SelectedProfile(profile), parser.BakedFrom().c_str());
-	else
+	} else {
 		LOG("[KT1-UNITSYNC-DEFS-ROUTE] route=lua");
+	}
 }
 
 
@@ -737,6 +738,17 @@ EXPORT(void) AddAllArchives(const char* rootArchiveName)
 		auto proofRoot = KT1::UnitsyncDefs::CanSelectPrimary(rootArchiveName)
 			? NativeDefsProofDirectory()
 			: std::filesystem::path{};
+		// Unitsync does not enable named VFS logs via the game's log-section setup.
+		// Capture the real dependency traversal only for an authenticated private probe.
+		struct RestoreVfsTrace {
+			int level;
+			~RestoreVfsTrace() {
+				if (level > LOG_LEVEL_INFO)
+					log_filter_section_setMinLevel(level, "VFS");
+			}
+		} trace{proofRoot.empty() ? LOG_LEVEL_INFO : log_filter_section_getMinLevel("VFS")};
+		if (trace.level > LOG_LEVEL_INFO)
+			log_filter_section_setMinLevel(LOG_LEVEL_INFO, "VFS");
 		if (vfsHandler->AddArchiveWithDeps(rootArchiveName, false) && !proofRoot.empty())
 			KT1::UnitsyncDefs::RememberMount(std::move(proofRoot));
 	}

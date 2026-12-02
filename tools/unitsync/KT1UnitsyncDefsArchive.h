@@ -79,8 +79,10 @@ static bool CanSelectPrimary(std::string_view requested)
 		return false;
 
 	try {
-		// A clean AddAllArchives supplies the real dependency order without prior overlays.
-		return vfsHandler->GetAllArchiveNames().empty();
+		// ReserveArchives mounts the universal base before the caller can select a game.
+		// Admission still checks the exact physical archives after AddArchiveWithDeps.
+		const auto mounted = vfsHandler->GetAllArchiveNames();
+		return mounted.empty() || (mounted.size() == 1 && mounted.front() == CArchiveScanner::GetSpringBaseContentName());
 	} catch (const std::exception&) {
 		return false;
 	}
