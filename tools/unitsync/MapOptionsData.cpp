@@ -64,7 +64,7 @@ void PushValue(LuaParser& parser, const Key& key, const Json::Value& value, int 
 }
 
 bool ReadArchiveOptions(const std::string& archiveName, const char* path, const char* label,
-		std::vector<Option>& options, std::set<std::string>& keys) {
+		Json::Value& root, std::string& source) {
 	const std::string archivePath = archiveScanner->GetArchivePath(archiveName);
 	if (archivePath.empty())
 		return false;
@@ -77,7 +77,7 @@ bool ReadArchiveOptions(const std::string& archiveName, const char* path, const 
 	if (file == archive->NumFiles())
 		return false;
 
-	const std::string source = archiveName + ":" + path;
+	source = archiveName + ":" + path;
 	const int size = archive->FileSize(file);
 	std::vector<std::uint8_t> bytes;
 	if (size <= 0 || size > MAX_BYTES || !archive->GetFile(file, bytes) || bytes.size() != static_cast<size_t>(size))
@@ -88,20 +88,11 @@ bool ReadArchiveOptions(const std::string& archiveName, const char* path, const 
 	builder["allowTrailingCommas"] = false;
 	builder["stackLimit"] = MAX_DEPTH + 2; // DESIGN: includes the reader frame for a scalar
 	const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
-	Json::Value root;
 	std::string errors;
 	const char* data = reinterpret_cast<const char*>(bytes.data());
 	if (!reader->parse(data, data + bytes.size(), &root, &errors) || !root.isArray())
 		throw content_error(std::string("Expected a JSON array of ") + label + " options in " + source + ": " + errors);
 
-	// Install typed values, then use the same table reader as the legacy Lua path.
-	LuaParser parser(std::string("return ") + OPTIONS, SPRING_VFS_NONE);
-	PushValue(parser, std::string(OPTIONS), root);
-	std::vector<Option> parsed;
-	auto parsedKeys = keys;
-	option_parseOptionsFromParser(parsed, parser, source, &parsedKeys, true);
-	options = std::move(parsed);
-	keys = std::move(parsedKeys);
 	return true;
 }
 
@@ -132,7 +123,20 @@ bool HasLegacyOverride(const std::string& primary) {
 } // namespace
 
 bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& options, std::set<std::string>& keys) {
-	return ReadArchiveOptions(archiveScanner->ArchiveFromName(mapName), MAP_PATH, "map", options, keys);
+	Json::Value root;
+	std::string source;
+	if (!ReadArchiveOptions(archiveScanner->ArchiveFromName(mapName), MAP_PATH, "map", root, source))
+		return false;
+
+	// Preserve the established map table reader and its conversion rules.
+	LuaParser parser(std::string("return ") + OPTIONS, SPRING_VFS_NONE);
+	PushValue(parser, std::string(OPTIONS), root);
+	std::vector<Option> parsed;
+	auto parsedKeys = keys;
+	option_parseOptionsFromParser(parsed, parser, source, &parsedKeys, true);
+	options = std::move(parsed);
+	keys = std::move(parsedKeys);
+	return true;
 }
 
 bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& keys) {
@@ -142,10 +146,13 @@ bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& ke
 
 	// Validate all game rows together, then retain the ordinary EngineOptions priority.
 	const auto archiveName = archiveScanner->ArchiveFromName(primary);
-	std::vector<Option> gameOptions;
-	std::set<std::string> gameKeys;
-	if (!ReadArchiveOptions(archiveName, MOD_PATH, "game", gameOptions, gameKeys))
+	Json::Value root;
+	std::string source;
+	if (!ReadArchiveOptions(archiveName, MOD_PATH, "game", root, source))
 		return false;
+
+	std::vector<Option> gameOptions;
+	option_parseOptionsFromJson(gameOptions, root, source);
 
 	auto result = options;
 	auto resultKeys = keys;

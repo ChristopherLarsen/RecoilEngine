@@ -15,6 +15,11 @@
 
 #include <cassert>
 
+#ifdef UNITSYNC
+#include <cmath>
+#include <json/json.h>
+#endif
+
 static const char* Option_badKeyChars = " =;\r\n\t";
 
 std::string option_getDefString(const Option& option) {
@@ -47,10 +52,11 @@ std::string option_getDefString(const Option& option) {
 	return def;
 }
 
-static void option_parseOption(const LuaTable& root, int index, Option& opt,
+template<typename Table>
+static void option_parseOption(const Table& root, int index, Option& opt,
 		std::set<string>& optionsSet) {
 
-	const LuaTable& optTbl = root.SubTable(index);
+	const auto optTbl = root.SubTable(index);
 	if (!optTbl.IsValid()) {
 		throw content_error("parseOption: subtable " + IntToString(index) + " is invalid");
 	}
@@ -104,7 +110,7 @@ static void option_parseOption(const LuaTable& root, int index, Option& opt,
 	else if (opt.type == "list") {
 		opt.typeCode = opt_list;
 
-		const LuaTable& listTbl = optTbl.SubTable("items");
+		const auto listTbl = optTbl.SubTable("items");
 		if (!listTbl.IsValid()) {
 			throw content_error("parseOption: (key=" + opt.key + ") subtables: items invalid");
 		}
@@ -123,7 +129,7 @@ static void option_parseOption(const LuaTable& root, int index, Option& opt,
 			}
 
 			// table format  (name & desc)
-			const LuaTable& itemTbl = listTbl.SubTable(i);
+			const auto itemTbl = listTbl.SubTable(i);
 			if (!itemTbl.IsValid()) {
 				throw content_error("parseOption: (key=" + opt.key + ") subtables: subtable " + IntToString(i) + " contains invalid items");
 			}
@@ -157,19 +163,14 @@ static void option_parseOption(const LuaTable& root, int index, Option& opt,
 }
 
 
-void option_parseOptionsFromParser(
+template<typename Table>
+static void CollectOptionRows(
+		const Table& root,
 		std::vector<Option>& options,
-		LuaParser& luaParser,
-		const std::string& luaSourceDesc,
+		const std::string& source,
 		std::set<std::string>* optionsSet,
 		bool rejectInvalidRows)
 {
-	if (!luaParser.Execute()) {
-		throw content_error("luaParser.Execute() failed: "
-				+ luaParser.GetErrorLog());
-	}
-
-	const LuaTable root = luaParser.GetRoot();
 	if (!root.IsValid()) {
 		throw content_error("root table invalid");
 	}
@@ -184,13 +185,95 @@ void option_parseOptionsFromParser(
 		} catch (const content_error& err) {
 			if (rejectInvalidRows) {
 				throw content_error("Failed parsing option " + IntToString(index) + " from "
-						+ luaSourceDesc + ": " + err.what());
+						+ source + ": " + err.what());
 			}
 			LOG_L(L_WARNING, "Failed parsing option %d from %s: %s",
-					index, luaSourceDesc.c_str(), err.what());
+					index, source.c_str(), err.what());
 		}
 	}
 }
+
+
+void option_parseOptionsFromParser(
+		std::vector<Option>& options,
+		LuaParser& luaParser,
+		const std::string& source,
+		std::set<std::string>* optionsSet,
+		bool rejectInvalidRows)
+{
+	if (!luaParser.Execute()) {
+		throw content_error("luaParser.Execute() failed: "
+				+ luaParser.GetErrorLog());
+	}
+	CollectOptionRows(luaParser.GetRoot(), options, source, optionsSet, rejectInvalidRows);
+}
+
+#ifdef UNITSYNC
+namespace {
+
+// Generated mod options use typed JSON. Reuse the same defaults and field validation as Lua.
+class JsonOptionRows {
+public:
+	explicit JsonOptionRows(const Json::Value* value): node(value) {}
+
+	bool IsValid() const { return node != nullptr && (node->isArray() || node->isObject()); }
+	bool KeyExists(int index) const { return At(index) != nullptr; }
+
+	JsonOptionRows SubTable(int index) const { return JsonOptionRows(At(index)); }
+	JsonOptionRows SubTable(const char* key) const { return JsonOptionRows(Find(key)); }
+
+	std::string GetString(int index, const std::string& fallback) const {
+		return String(At(index), fallback);
+	}
+
+	std::string GetString(const char* key, const std::string& fallback) const {
+		return String(Find(key), fallback);
+	}
+
+	bool GetBool(const char* key, bool fallback) const {
+		const auto* value = Find(key);
+		return value != nullptr && value->isBool() ? value->asBool() : fallback;
+	}
+
+	int GetInt(const char* key, int fallback) const {
+		const auto* value = Find(key);
+		return value != nullptr && value->isInt() ? value->asInt() : fallback;
+	}
+
+	float GetFloat(const char* key, float fallback) const {
+		const auto* value = Find(key);
+		if (value == nullptr || !value->isNumeric())
+			return fallback;
+		const float number = value->asFloat();
+		if (!std::isfinite(number))
+			throw content_error(std::string("parseOption: non-finite number for ") + key);
+		return number;
+	}
+
+private:
+	const Json::Value* Find(const char* key) const {
+		return node != nullptr && node->isObject() && node->isMember(key) ? &(*node)[key] : nullptr;
+	}
+
+	const Json::Value* At(int index) const {
+		if (node == nullptr || !node->isArray() || index <= 0 || Json::ArrayIndex(index) > node->size())
+			return nullptr;
+		return &(*node)[Json::ArrayIndex(index - 1)];
+	}
+
+	static std::string String(const Json::Value* value, const std::string& fallback) {
+		return value != nullptr && value->isString() ? value->asString() : fallback;
+	}
+
+	const Json::Value* node;
+};
+
+} // namespace
+
+void option_parseOptionsFromJson(std::vector<Option>& options, const Json::Value& root, const std::string& source) {
+	CollectOptionRows(JsonOptionRows(&root), options, source, nullptr, true);
+}
+#endif
 
 void option_parseOptions(
 		std::vector<Option>& options,
