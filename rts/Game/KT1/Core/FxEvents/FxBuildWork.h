@@ -55,6 +55,7 @@ struct LoopState { int32_t unit = -1; float due = 0.0f; };
 // the nearest hear_max working builders whose loop is due now; builders no longer heard are forgotten
 void LoopsDue(const BuildWorkConfig& c, std::vector<LoopState>& state, std::span<const WorkingBuilder> working, float now,
 	std::vector<int32_t>& due);
+float NextLoopDeadline(float now, float lengthS, float minimum, float overlap);
 void LoopNext(const BuildWorkConfig& c, std::vector<LoopState>& state, int32_t unit, float now, float lengthS);
 
 } // namespace KT1::Core::Fx

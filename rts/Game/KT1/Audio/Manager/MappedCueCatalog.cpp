@@ -15,14 +15,18 @@ namespace {
 
 using Data::Node;
 
-bool UniqueKeys(const Node& node)
+bool LuaCatalogValues(const Node& node)
 {
+	if (node.kind == Node::Kind::Number) {
+		float value;
+		return Data::ReadNumber(node.text, value) == Data::NumberError::Ok;
+	}
 	std::unordered_set<std::string_view> keys;
 	for (const auto& key : node.keys) {
 		if (!keys.insert(key).second)
 			return false;
 	}
-	return std::all_of(node.items.begin(), node.items.end(), UniqueKeys);
+	return std::all_of(node.items.begin(), node.items.end(), LuaCatalogValues);
 }
 
 bool Note(std::string_view key)
@@ -195,8 +199,16 @@ bool PitchBucketsFit(const DefaultCueCatalog& catalog)
 
 bool ParseSoundManifest(std::string_view text, Data::Node& root)
 {
+	// The released game JSON reader decodes the ordinary escapes and rejects Unicode escape syntax.
+	for (std::size_t i = 0; i + 1 < text.size(); ++i) {
+		if (text[i] != '\\')
+			continue;
+		if (text[i + 1] == 'u')
+			return false;
+		++i;
+	}
 	std::string error;
-	return Data::ReadObject(text, root, error) && UniqueKeys(root);
+	return Data::ReadObject(text, root, error) && LuaCatalogValues(root);
 }
 
 std::optional<MappedCueCatalog> ReadMappedCueCatalog(const Data::Node& manifest)

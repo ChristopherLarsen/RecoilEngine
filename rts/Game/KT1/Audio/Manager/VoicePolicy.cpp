@@ -4,7 +4,7 @@
 
 namespace KT1::Audio {
 
-bool VoiceThrottle::Shot(int army, bool ready, double now)
+bool VoiceThrottle::Shot(int army, bool ready, float now)
 {
 	auto& state = shots[army];
 	const bool fire = ready && !state.wasReady && now - state.last > shotGapSeconds;
@@ -15,7 +15,7 @@ bool VoiceThrottle::Shot(int army, bool ready, double now)
 	return fire;
 }
 
-bool VoiceThrottle::Cap(int army, double count, std::optional<double> cap, double now)
+bool VoiceThrottle::Cap(int army, float count, std::optional<float> cap, float now)
 {
 	if (!cap || *cap < 0)
 		return false;
@@ -34,13 +34,17 @@ bool VoiceThrottle::Cap(int army, double count, std::optional<double> cap, doubl
 	return false;
 }
 
-int EffectiveVolume(std::string_view configName, int sliderValue, bool paused)
+bool MutedWhenPaused(std::string_view configName)
 {
-	const bool worldMusicOrVoice = configName == "snd_volbattle"
+	return configName == "snd_volbattle"
 		|| configName == "snd_volgeneral"
 		|| configName == "snd_volmusic"
 		|| configName == "snd_volunitreply";
-	return paused && worldMusicOrVoice ? 0 : sliderValue;
+}
+
+float EffectiveVolume(std::string_view configName, float sliderValue, bool paused)
+{
+	return paused && MutedWhenPaused(configName) ? 0 : sliderValue;
 }
 
 } // namespace KT1::Audio

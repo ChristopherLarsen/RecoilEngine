@@ -7,18 +7,25 @@
 
 namespace KT1::Audio {
 
-std::optional<ArchivedSoundManifest> ReadArchivedSoundManifest(bool design)
+std::optional<ArchivedSoundManifest> ReadArchivedSoundTable(bool design, std::string_view table, bool* present)
 {
-	const std::string selected = design ? "data/tables/sets/design/gamedata/sound_events.json"
-	                                    : "data/tables/sets/parity/gamedata/sound_events.json";
+	const std::string member = "gamedata/" + std::string(table) + ".json";
+	const std::string selected = std::string(design ? "data/tables/sets/design/" : "data/tables/sets/parity/") + member;
 	ArchivedSoundManifest manifest;
 	manifest.path = CFileHandler::FileExists(selected, SPRING_VFS_ZIP)
-		? selected : "data/tables/gamedata/sound_events.json";
+		? selected : "data/tables/" + member;
 	CFileHandler file(manifest.path, SPRING_VFS_ZIP);
+	if (present != nullptr)
+		*present = file.FileExists();
 	std::string text;
 	if (!file.LoadStringData(text) || !ParseSoundManifest(text, manifest.root))
 		return std::nullopt;
 	return manifest;
+}
+
+std::optional<ArchivedSoundManifest> ReadArchivedSoundManifest(bool design)
+{
+	return ReadArchivedSoundTable(design, "sound_events");
 }
 
 } // namespace KT1::Audio

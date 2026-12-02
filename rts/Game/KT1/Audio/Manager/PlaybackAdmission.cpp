@@ -8,31 +8,26 @@
 namespace KT1::Audio {
 namespace {
 
-constexpr double TierWindowSeconds = 1.0; // DESIGN: one-second sound tier window in snd_manager.lua.
-
-std::string UnitEvent(std::string_view event, int unit)
-{
-	return std::string(event) + std::to_string(unit);
-}
+constexpr float TierWindowSeconds = 1.0f; // DESIGN: one-second sound tier window in snd_manager.lua.
 
 } // namespace
 
-RateCheck PlaybackAdmission::CheckRate(std::string_view event, std::optional<int> unit, PlaybackRate rate, double now) const
+RateCheck PlaybackAdmission::CheckRate(std::string_view event, std::optional<std::string_view> unitEvent, PlaybackRate rate, float now) const
 {
 	if (rate.eventSeconds) {
 		const auto previous = lastEvent.find(event);
 		if (previous != lastEvent.end() && now - previous->second < *rate.eventSeconds)
 			return RateCheck::Event;
 	}
-	if (unit && rate.unitSeconds) {
-		const auto previous = lastUnitEvent.find(UnitEvent(event, *unit));
+	if (unitEvent && rate.unitSeconds) {
+		const auto previous = lastUnitEvent.find(*unitEvent);
 		if (previous != lastUnitEvent.end() && now - previous->second < *rate.unitSeconds)
 			return RateCheck::Unit;
 	}
 	return RateCheck::Allowed;
 }
 
-bool PlaybackAdmission::SpendTier(std::string_view tier, double budgetPerSecond, double density, double now)
+bool PlaybackAdmission::SpendTier(std::string_view tier, float budgetPerSecond, float density, float now)
 {
 	if (!(budgetPerSecond > 0))
 		return true;
@@ -45,14 +40,14 @@ bool PlaybackAdmission::SpendTier(std::string_view tier, double budgetPerSecond,
 	return true;
 }
 
-void PlaybackAdmission::Prune(double now)
+void PlaybackAdmission::Prune(float now)
 {
 	active.erase(std::remove_if(active.begin(), active.end(), [now](const auto& voice) {
 		return !(voice.expires > now);
 	}), active.end());
 }
 
-bool PlaybackAdmission::AdmitVoice(std::string_view channel, double maxVoices, double priority, double now)
+bool PlaybackAdmission::AdmitVoice(std::string_view channel, float maxVoices, float priority, float now)
 {
 	Prune(now);
 	std::size_t count = 0;
@@ -77,12 +72,17 @@ void PlaybackAdmission::TrackVoice(ActiveVoice voice)
 	active.push_back(std::move(voice));
 }
 
-void PlaybackAdmission::RecordPlayed(std::string_view event, std::optional<int> unit, ActiveVoice voice, double now)
+void PlaybackAdmission::RecordPlayed(std::string_view event, std::optional<std::string_view> unitEvent, ActiveVoice voice, float now)
 {
 	TrackVoice(std::move(voice));
+	RecordRates(event, unitEvent, now);
+}
+
+void PlaybackAdmission::RecordRates(std::string_view event, std::optional<std::string_view> unitEvent, float now)
+{
 	lastEvent.insert_or_assign(std::string(event), now);
-	if (unit)
-		lastUnitEvent.insert_or_assign(UnitEvent(event, *unit), now);
+	if (unitEvent)
+		lastUnitEvent.insert_or_assign(std::string(*unitEvent), now);
 }
 
 } // namespace KT1::Audio

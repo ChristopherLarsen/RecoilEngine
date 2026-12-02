@@ -16,6 +16,20 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   SoundVisible(readViewer, readSpring, x, y, z, team), SoundCameraHeight(override, readSpring), SoundTeamFaction(factions, readSpring, team)
+//   ClassifySoundUnit(catalog, definition, prefixes, coarseFamilies), ClassifySoundWeapon(definition)
+//   SoundDeviceBlocked(state, now), PlaySoundDevice(state, now, readSpring, name, ...) -> audio device policy
+//   AmbienceBiome(mapBiomes, name), AmbienceWaterNear(frameFacts, readSpring) -> original ambience environment rules
+//   DuckMultiplier, StepSoundDuck, HoldSoundDuck         -> volume and voice-triggered duck envelope
+//   StepSoundAmbience(state, config, now, water, cues, camera, draw, playPass) -> updates and plays due ambience
+//   StepMoveLoops(state, now, valid, playPass)              -> plays due passes and updates the live state
+//   NewAlertQueue(config, hooks)                            -> queue with live entry and log tables
+//   BuildLoopsDue(state, working, now, max)                 -> due unit IDs; updates the live state
+//   BuildLoopNext(state, unit, now, length)                  -> accepted; updates that unit's next time
+//   NewVoiceLedger(activeRows)                             -> admit, track, prune and count callbacks
+//   NewPlaybackRates()                                     -> stateful check, tier spend and rate record callbacks
+//   NewVoiceThrottle(design)                              -> two stateful callbacks: Shot(team,ready,now), Cap(team,count,cap,now)
+//   EffectiveSoundVolume(cvar, value, paused)             -> paused-world or original slider value
 //   NewCompleteCuePicker(design)                           -> closure resolving mapped/default items and pitch, or nil
 //   NewMappedCuePicker(design)                              -> closure using the sound archive, or nil
 //   ZoomCuts(design)                                        -> { fire = height?, impact = height? } from the archived sound data
