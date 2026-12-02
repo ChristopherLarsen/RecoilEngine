@@ -60,6 +60,8 @@ include_directories(${ENGINE_SRC_ROOT}/lib/tracy/public)
 set(main_files
 	"${ENGINE_SRC_ROOT}/ExternalAI/LuaAIImplHandler.cpp"
 	"${ENGINE_SRC_ROOT}/Game/GameVersion.cpp"
+	"${ENGINE_SRC_ROOT}/Game/KT1/Data/Json.cpp"
+	"${ENGINE_SRC_ROOT}/Game/KT1/Data/Number.cpp"
 	"${ENGINE_SRC_ROOT}/Lua/LuaConstEngine.cpp"
 	"${ENGINE_SRC_ROOT}/Lua/LuaEncoding.cpp"
 	"${ENGINE_SRC_ROOT}/Lua/LuaMathExtra.cpp"
@@ -139,7 +141,7 @@ endif ()
 #   to be able to link to it
 add_library(unitsync SHARED ${unitsync_files})
 add_dependencies(unitsync generateVersionFiles)
-target_link_libraries(unitsync ${unitsync_libs} ${unitsync_lib_flags})
+target_link_libraries(unitsync ${unitsync_libs} ${unitsync_lib_flags} simdjson::simdjson)
 if (MINGW)
 	set_target_properties(unitsync PROPERTIES LINK_FLAGS -Wl,--add-stdcall-alias)
 endif (MINGW)

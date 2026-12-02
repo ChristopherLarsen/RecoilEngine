@@ -132,6 +132,9 @@ public:
 	void SetupLua(bool isSyncedCtxt, bool isDefsParser);
 
 	bool Execute();
+	// Accept one typed root pushed by a native reader without executing a Lua chunk.
+	bool LoadTable(const std::string& label, const void* input,
+	               bool (*push)(lua_State*, const void*, std::string&));
 	bool IsValid() const { return (L != nullptr); } // true if nothing failed during Execute
 	bool NoTable() const { return (errorLog.find("no return table") == 0); } // parser is still valid if true
 

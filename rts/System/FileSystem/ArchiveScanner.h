@@ -206,7 +206,7 @@ private:
 	void ScanDir(const std::string& curPath, std::deque<std::string>& foundArchives);
 
 	/// scan mapinfo / modinfo lua files
-	bool ScanArchiveLua(IArchive* ar, const std::string& fileName, ArchiveInfo& ai, std::string& err);
+	bool ScanArchiveData(IArchive* ar, const std::string& fileName, ArchiveInfo& ai, std::string& err);
 
 	/**
 	 * scan archive for map file

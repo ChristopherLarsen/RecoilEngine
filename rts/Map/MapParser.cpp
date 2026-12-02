@@ -5,11 +5,15 @@
 #include "Lua/LuaParser.h"
 #if !defined UNITSYNC && !defined DEDICATED && !defined BUILDING_AI
 #include "Lua/LuaSyncedRead.h"
+#include "Game/GameSetup.h"
 #endif
 #include "System/float3.h"
 #include "System/StringUtil.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileSystem.h"
+#include "System/FileSystem/MapInfoData.h"
+#include "System/FileSystem/VFSHandler.h"
+#include "System/Log/ILog.h"
 
 #include <cassert>
 #include <cctype>
@@ -37,6 +41,26 @@ std::string MapParser::GetMapConfigName(const std::string& mapFileName)
 MapParser::MapParser(const std::string& mapFileName): parser(mapInfos[CFileHandler::FileExists(mapInfos[1], vfsModes)], vfsModes, vfsModes)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	std::vector<std::uint8_t> data;
+	const int native = vfsHandler == nullptr ? -1 : vfsHandler->LoadFileInArchiveOf(
+		KT1::MapInfoData::ArchiveMember, mapFileName, data, CVFSHandler::Section::Map);
+	if (native >= 0) {
+		bool terrainFixture = false;
+#if !defined UNITSYNC && !defined DEDICATED && !defined BUILDING_AI
+		const auto& options = CGameSetup::GetMapOptions();
+		const auto terrain = options.find("fixture_terrain");
+		terrainFixture = terrain != options.end() && terrain->second == "1";
+#endif
+		const auto text = native == 0 || data.empty() ? std::string_view{} :
+			std::string_view(reinterpret_cast<const char*>(data.data()), data.size());
+		if (KT1::MapInfoData::Load(parser, text, terrainFixture)) {
+			LOG("[KT1 mapinfo] native play %s (terrain fixture=%d)", mapFileName.c_str(), terrainFixture);
+			return;
+		}
+		errorLog = parser.GetErrorLog();
+		return;
+	}
+
 	parser.GetTable("Map");
 	parser.AddString("fileName", FileSystem::GetFilename(mapFileName));
 	parser.AddString("fullName", mapFileName);
@@ -83,4 +107,3 @@ bool MapParser::GetStartPos(int team, float3& pos)
 	pos.z = posTable.GetFloat("z", pos.z);
 	return true;
 }
-
