@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   NewAlertQueue(config, hooks)                            -> queue with live entry and log tables
 //   BuildLoopsDue(state, working, now, max)                 -> due unit IDs; updates the live state
 //   BuildLoopNext(state, unit, now, length)                  -> accepted; updates that unit's next time
 //   NewVoiceLedger(activeRows)                             -> admit, track, prune and count callbacks
