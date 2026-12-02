@@ -7,4 +7,7 @@
 // True when the requested map archive supplies static options. Invalid present data is an error.
 bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& options, std::set<std::string>& keys);
 
+// True when one selected primary game supplies static options without any winning Lua option extensions.
+bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& keys);
+
 #endif

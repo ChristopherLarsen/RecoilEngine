@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// Static map option definitions (T08). Use the ordinary Option parser for all common and typed fields.
+// Static lobby options (T08). Use the ordinary Option parser for all common and typed fields.
 
 #include "MapOptionsData.h"
 
@@ -12,13 +12,18 @@
 #include "System/Exceptions.h"
 #include "System/FileSystem/ArchiveLoader.h"
 #include "System/FileSystem/ArchiveScanner.h"
+#include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/Archives/IArchive.h"
+#include "System/Log/ILog.h"
 
 namespace {
 
-constexpr const char* PATH = "mapconfig/map_options.json";
+constexpr const char* MAP_PATH = "mapconfig/map_options.json";
+constexpr const char* MOD_PATH = "kt1_mod_options.json";
+constexpr const char* MOD_FRAGMENTS = "gamedata/kt1/options/";
 constexpr int MAX_BYTES = 1024 * 1024; // DESIGN: limit for an archive's static option document
-constexpr const char* OPTIONS = "MapOptionsData";
+constexpr const char* OPTIONS = "PackagedOptionsData";
 constexpr int MAX_DEPTH = 4; // DESIGN: document, option row, items, item row, scalar
 
 template<class Key>
@@ -58,27 +63,25 @@ void PushValue(LuaParser& parser, const Key& key, const Json::Value& value, int 
 	}
 }
 
-} // namespace
-
-bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& options, std::set<std::string>& keys) {
-	const std::string archiveName = archiveScanner->ArchiveFromName(mapName);
+bool ReadArchiveOptions(const std::string& archiveName, const char* path, const char* label,
+		std::vector<Option>& options, std::set<std::string>& keys) {
 	const std::string archivePath = archiveScanner->GetArchivePath(archiveName);
 	if (archivePath.empty())
 		return false;
 
-	// Open the chosen archive directly. Another map, a raw file or a game dependency cannot supply its options.
+	// Read the chosen physical archive directly, outside VFS and dependency lookup.
 	const std::unique_ptr<IArchive> archive(archiveLoader.OpenArchive(archivePath + archiveName));
 	if (!archive)
-		throw content_error("Could not open the selected map archive: " + archiveName);
-	const unsigned file = archive->FindFile(PATH);
+		throw content_error(std::string("Could not open the selected ") + label + " archive: " + archiveName);
+	const unsigned file = archive->FindFile(path);
 	if (file == archive->NumFiles())
 		return false;
 
-	const std::string source = archiveName + ":" + PATH;
+	const std::string source = archiveName + ":" + path;
 	const int size = archive->FileSize(file);
 	std::vector<std::uint8_t> bytes;
 	if (size <= 0 || size > MAX_BYTES || !archive->GetFile(file, bytes) || bytes.size() != static_cast<size_t>(size))
-		throw content_error("Could not read map options data: " + source);
+		throw content_error(std::string("Could not read ") + label + " options data: " + source);
 
 	Json::CharReaderBuilder builder;
 	Json::CharReaderBuilder::strictMode(&builder.settings_);
@@ -89,7 +92,7 @@ bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& option
 	std::string errors;
 	const char* data = reinterpret_cast<const char*>(bytes.data());
 	if (!reader->parse(data, data + bytes.size(), &root, &errors) || !root.isArray())
-		throw content_error("Expected a JSON array of map options in " + source + ": " + errors);
+		throw content_error(std::string("Expected a JSON array of ") + label + " options in " + source + ": " + errors);
 
 	// Install typed values, then use the same table reader as the legacy Lua path.
 	LuaParser parser(std::string("return ") + OPTIONS, SPRING_VFS_NONE);
@@ -99,5 +102,63 @@ bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& option
 	option_parseOptionsFromParser(parsed, parser, source, &parsedKeys, true);
 	options = std::move(parsed);
 	keys = std::move(parsedKeys);
+	return true;
+}
+
+std::string MountedPrimaryGame() {
+	std::string primary;
+	for (const auto& name : vfsHandler->GetAllArchiveNames()) {
+		if (archiveScanner->GetArchiveData(name).GetModType() != modtype::primary)
+			continue;
+		if (!primary.empty() && primary != name)
+			return {};
+		primary = name;
+	}
+	return primary;
+}
+
+bool HasLegacyOverride(const std::string& primary) {
+	const auto legacyOwner = CFileHandler::GetArchiveContainingFile("ModOptions.lua", SPRING_VFS_MOD);
+	if (!legacyOwner.empty() && legacyOwner != primary)
+		return true;
+
+	for (const auto& path : CFileHandler::DirList(MOD_FRAGMENTS, "*.lua", SPRING_VFS_MOD)) {
+		if (CFileHandler::GetArchiveContainingFile(path, SPRING_VFS_MOD) != primary)
+			return true;
+	}
+	return false;
+}
+
+} // namespace
+
+bool ParseMapOptionsData(const std::string& mapName, std::vector<Option>& options, std::set<std::string>& keys) {
+	return ReadArchiveOptions(archiveScanner->ArchiveFromName(mapName), MAP_PATH, "map", options, keys);
+}
+
+bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& keys) {
+	const auto primary = MountedPrimaryGame();
+	if (primary.empty() || HasLegacyOverride(primary))
+		return false;
+
+	// Validate all game rows together, then retain the ordinary EngineOptions priority.
+	const auto archiveName = archiveScanner->ArchiveFromName(primary);
+	std::vector<Option> gameOptions;
+	std::set<std::string> gameKeys;
+	if (!ReadArchiveOptions(archiveName, MOD_PATH, "game", gameOptions, gameKeys))
+		return false;
+
+	auto result = options;
+	auto resultKeys = keys;
+	for (auto& option : gameOptions) {
+		if (resultKeys.insert(option.key).second) {
+			result.push_back(std::move(option));
+		} else {
+			LOG_L(L_WARNING, "Game option %s from %s is already declared by EngineOptions",
+					option.key.c_str(), archiveName.c_str());
+		}
+	}
+	LOG("[KT1 options] native mod options from %s (%zu options)", primary.c_str(), result.size() - options.size());
+	options = std::move(result);
+	keys = std::move(resultKeys);
 	return true;
 }

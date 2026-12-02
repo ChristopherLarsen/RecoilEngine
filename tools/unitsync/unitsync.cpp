@@ -1316,7 +1316,8 @@ EXPORT(int) GetModOptionCount()
 		}
 		UNITSYNC_CATCH_BLOCKS;
 		try {
-			ParseOptions("ModOptions.lua", SPRING_VFS_MOD, SPRING_VFS_MOD);
+			if (!ParseModOptionsData(options, optionsSet))
+				ParseOptions("ModOptions.lua", SPRING_VFS_MOD, SPRING_VFS_MOD);
 		}
 		UNITSYNC_CATCH_BLOCKS;
 
