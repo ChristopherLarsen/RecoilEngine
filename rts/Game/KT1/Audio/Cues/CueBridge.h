@@ -16,6 +16,8 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   NewVoiceThrottle(design)                              -> two stateful callbacks: Shot(team,ready,now), Cap(team,count,cap,now)
+//   EffectiveSoundVolume(cvar, value, paused)             -> paused-world or original slider value
 //   NewCompleteCuePicker(design)                           -> closure resolving mapped/default items and pitch, or nil
 //   NewMappedCuePicker(design)                              -> closure using the sound archive, or nil
 //   ZoomCuts(design)                                        -> { fire = height?, impact = height? } from the archived sound data

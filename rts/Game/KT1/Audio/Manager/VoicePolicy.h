@@ -11,31 +11,32 @@ namespace KT1::Audio {
 
 class VoiceThrottle {
 public:
-	VoiceThrottle(double shotGapSeconds, double capGapSeconds)
+	VoiceThrottle(float shotGapSeconds, float capGapSeconds)
 		: shotGapSeconds(shotGapSeconds)
 		, capGapSeconds(capGapSeconds)
 	{}
 
-	bool Shot(int army, bool ready, double now);
-	bool Cap(int army, double count, std::optional<double> cap, double now);
+	bool Shot(int army, bool ready, float now);
+	bool Cap(int army, float count, std::optional<float> cap, float now);
 
 private:
 	struct ShotState {
 		bool wasReady = false;
-		double last = -std::numeric_limits<double>::infinity();
+		float last = -std::numeric_limits<float>::infinity();
 	};
 
 	struct CapState {
 		bool armed = true;
-		double last = -std::numeric_limits<double>::infinity();
+		float last = -std::numeric_limits<float>::infinity();
 	};
 
-	double shotGapSeconds;
-	double capGapSeconds;
+	float shotGapSeconds;
+	float capGapSeconds;
 	std::unordered_map<int, ShotState> shots;
 	std::unordered_map<int, CapState> caps;
 };
 
-int EffectiveVolume(std::string_view configName, int sliderValue, bool paused);
+bool MutedWhenPaused(std::string_view configName);
+float EffectiveVolume(std::string_view configName, float sliderValue, bool paused);
 
 } // namespace KT1::Audio

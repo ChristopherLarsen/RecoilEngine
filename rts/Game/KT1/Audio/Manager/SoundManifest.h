@@ -16,6 +16,7 @@ struct ArchivedSoundManifest {
 bool ParseSoundManifest(std::string_view text, Data::Node& root);
 
 // The caller supplies the same design/parity choice used by gamedata/gen_data.lua.
+std::optional<ArchivedSoundManifest> ReadArchivedSoundTable(bool design, std::string_view table, bool* present = nullptr);
 std::optional<ArchivedSoundManifest> ReadArchivedSoundManifest(bool design);
 
 } // namespace KT1::Audio

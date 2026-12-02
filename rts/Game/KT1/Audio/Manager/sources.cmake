@@ -1,5 +1,7 @@
 # KT1 U10 sound manager policies.
 list(APPEND KT1_SOURCES
+	"${CMAKE_CURRENT_LIST_DIR}/VoicePolicy.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/VoicePolicyLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/DefaultSoundCue.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/CueSelection.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/MappedCueCatalog.cpp"
