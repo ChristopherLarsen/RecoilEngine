@@ -11,6 +11,8 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"      // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Cues/CueAudio.h"    // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/ZoomGate.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/MappedCueLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -116,6 +118,30 @@ int LCounts(lua_State* L) {
 	return 2;
 }
 
+int LNewCompleteCuePicker(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewCompleteCuePicker(L, lua_toboolean(L, 1));
+}
+
+int LNewMappedCuePicker(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewMappedCuePicker(L, lua_toboolean(L, 1));
+}
+
+int LZoomCuts(lua_State* L) {
+	if (Synced(L)) return 0;
+	const auto cuts = Audio::LoadSoundZoomCuts(lua_toboolean(L, 1));
+	if (!cuts) return 0;
+	lua_newtable(L);
+	if (cuts->fire) {
+		lua_pushnumber(L, *cuts->fire);
+		lua_setfield(L, -2, "fire");
+	}
+	if (cuts->impact) {
+		lua_pushnumber(L, *cuts->impact);
+		lua_setfield(L, -2, "impact");
+	}
+	return 1;
+}
+
 int LSetZoomCut(lua_State* L) {
 	if (!Synced(L)) CueAudio::SetZoomCut(Text(L, 1), luaL_optfloat(L, 2, 0.0f));
 	return 0;
@@ -137,7 +163,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
