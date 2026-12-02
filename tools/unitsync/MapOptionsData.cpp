@@ -113,7 +113,7 @@ bool HasLegacyOverride(const std::string& primary) {
 	if (!legacyOwner.empty() && legacyOwner != primary)
 		return true;
 
-	for (const auto& path : CFileHandler::DirList(MOD_FRAGMENTS, "*.lua", SPRING_VFS_MOD)) {
+	for (const auto& path : CFileHandler::DirList(MOD_FRAGMENTS, "*.lua", SPRING_VFS_MOD, false)) {
 		if (CFileHandler::GetArchiveContainingFile(path, SPRING_VFS_MOD) != primary)
 			return true;
 	}
@@ -164,7 +164,8 @@ bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& ke
 					option.key.c_str(), archiveName.c_str());
 		}
 	}
-	LOG("[KT1 options] native mod options from %s (%zu options)", primary.c_str(), result.size() - options.size());
+	LOG("[KT1 options] native mod options from %s (%u options)", primary.c_str(),
+			static_cast<unsigned>(result.size() - options.size()));
 	options = std::move(result);
 	keys = std::move(resultKeys);
 	return true;
