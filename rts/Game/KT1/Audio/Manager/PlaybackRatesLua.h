@@ -7,5 +7,6 @@ struct lua_State;
 namespace KT1::Audio {
 
 int NewPlaybackRates(lua_State* L);
+int NewVoiceLedger(lua_State* L);
 
 } // namespace KT1::Audio

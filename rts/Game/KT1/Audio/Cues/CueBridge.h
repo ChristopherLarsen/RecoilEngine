@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   NewVoiceLedger(activeRows)                             -> admit, track, prune and count callbacks
 //   NewPlaybackRates()                                     -> stateful check, tier spend and rate record callbacks
 //   NewVoiceThrottle(design)                              -> two stateful callbacks: Shot(team,ready,now), Cap(team,count,cap,now)
 //   EffectiveSoundVolume(cvar, value, paused)             -> paused-world or original slider value

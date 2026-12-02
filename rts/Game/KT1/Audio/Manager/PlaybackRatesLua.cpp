@@ -95,6 +95,114 @@ int RecordRates(lua_State* L)
 	return 0;
 }
 
+constexpr int ActiveRows = lua_upvalueindex(1);
+
+void PruneRows(lua_State* L, int now)
+{
+	const auto size = static_cast<int>(lua_objlen(L, ActiveRows));
+	int next = 1;
+	for (int index = 1; index <= size; ++index) {
+		lua_rawgeti(L, ActiveRows, index);
+		lua_getfield(L, -1, "expire");
+		const bool alive = lua_lessthan(L, now, -1);
+		lua_pop(L, 1);
+		if (alive)
+			lua_rawseti(L, ActiveRows, next++);
+		else
+			lua_pop(L, 1);
+	}
+	for (int index = size; index >= next; --index) {
+		lua_pushnil(L);
+		lua_rawseti(L, ActiveRows, index);
+	}
+}
+
+struct VoiceMatch {
+	int count = 0;
+	int lowestIndex = 0;
+};
+
+// Leaves the priority on the stack. The strict comparison keeps the first equal-priority voice.
+VoiceMatch MatchVoices(lua_State* L, int channel)
+{
+	VoiceMatch result;
+	lua_pushnil(L);
+	const int priorityIndex = lua_gettop(L);
+	for (int index = 1; ; ++index) {
+		lua_rawgeti(L, ActiveRows, index);
+		if (lua_isnil(L, -1)) {
+			lua_pop(L, 1);
+			break;
+		}
+		lua_getfield(L, -1, "ch");
+		const bool matches = lua_equal(L, -1, channel);
+		lua_pop(L, 1);
+		if (matches) {
+			++result.count;
+			lua_getfield(L, -1, "prio");
+			if (!lua_toboolean(L, priorityIndex) || lua_lessthan(L, -1, priorityIndex)) {
+				lua_replace(L, priorityIndex);
+				result.lowestIndex = index;
+			} else {
+				lua_pop(L, 1);
+			}
+		}
+		lua_pop(L, 1);
+	}
+	return result;
+}
+
+int AdmitVoice(lua_State* L)
+{
+	const auto limit = luaL_checknumber(L, 2);
+	luaL_checkany(L, 3);
+	luaL_checkany(L, 4);
+	PruneRows(L, 4);
+	const auto match = MatchVoices(L, 1);
+	if (static_cast<lua_Number>(match.count) >= limit) {
+		if (!lua_toboolean(L, -1) || !lua_lessthan(L, -1, 3)) {
+			lua_pushboolean(L, false);
+			return 1;
+		}
+		const auto size = static_cast<int>(lua_objlen(L, ActiveRows));
+		for (int index = match.lowestIndex; index < size; ++index) {
+			lua_rawgeti(L, ActiveRows, index + 1);
+			lua_rawseti(L, ActiveRows, index);
+		}
+		lua_pushnil(L);
+		lua_rawseti(L, ActiveRows, size);
+	}
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+int TrackVoice(lua_State* L)
+{
+	lua_settop(L, 4);
+	lua_createtable(L, 0, 4);
+	const char* fields[] = {"ch", "prio", "expire", "name"};
+	for (int index = 0; index < 4; ++index) {
+		lua_pushvalue(L, index + 1);
+		lua_setfield(L, -2, fields[index]);
+	}
+	lua_rawseti(L, ActiveRows, static_cast<int>(lua_objlen(L, ActiveRows)) + 1);
+	return 0;
+}
+
+int PruneVoices(lua_State* L)
+{
+	luaL_checkany(L, 1);
+	PruneRows(L, 1);
+	return 0;
+}
+
+int CountVoices(lua_State* L)
+{
+	const auto match = MatchVoices(L, 1);
+	lua_pushnumber(L, static_cast<lua_Number>(match.count));
+	return 1;
+}
+
 } // namespace
 
 int NewPlaybackRates(lua_State* L)
@@ -117,6 +225,18 @@ int NewPlaybackRates(lua_State* L)
 	}
 	LOG("[KT1] playback rates native");
 	return 3;
+}
+
+int NewVoiceLedger(lua_State* L)
+{
+	// Keep the original live list and row objects observable through WG.sound.Active().
+	luaL_checktype(L, 1, LUA_TTABLE);
+	for (const auto callback : {AdmitVoice, TrackVoice, PruneVoices, CountVoices}) {
+		lua_pushvalue(L, 1);
+		lua_pushcclosure(L, callback, 1);
+	}
+	LOG("[KT1] voice ledger native");
+	return 4;
 }
 
 } // namespace KT1::Audio
