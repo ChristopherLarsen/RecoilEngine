@@ -215,7 +215,7 @@ private:
 	std::string SearchMapFile(const IArchive* ar, std::string& error);
 
 
-	bool ReadCacheData(const std::string& filename, bool loadOldVersion = false);
+	bool ReadCacheData(const std::string& filename);
 	void WriteCacheData(const std::string& filename);
 
 	IFileFilter* CreateIgnoreFilter(IArchive* ar);

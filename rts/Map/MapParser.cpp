@@ -53,8 +53,8 @@ MapParser::MapParser(const std::string& mapFileName): parser(mapInfos[CFileHandl
 #endif
 		const auto text = native == 0 || data.empty() ? std::string_view{} :
 			std::string_view(reinterpret_cast<const char*>(data.data()), data.size());
-		if (KT1::MapInfoData::Load(parser, text, terrainFixture)) {
-			LOG("[KT1 mapinfo] native play %s (terrain fixture=%d)", mapFileName.c_str(), terrainFixture);
+		if (KT1::MapInfoData::Load(parser, text, terrainFixture, mapFileName)) {
+			LOG("[KT1 mapinfo] native load %s (terrain option=%d)", mapFileName.c_str(), terrainFixture);
 			return;
 		}
 		errorLog = parser.GetErrorLog();

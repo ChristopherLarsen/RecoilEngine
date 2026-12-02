@@ -60,7 +60,7 @@ LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_ARCHIVESCANNER)
  * but mapping them all, every time to make the list is)
  */
 
-constexpr static int INTERNAL_VER = 22;
+constexpr static int INTERNAL_VER = 23;
 
 
 /*
@@ -623,38 +623,7 @@ void CArchiveScanner::ReadCache()
 
     cacheFile = FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER, "ArchiveCache%i.lua");
 
-	if (!FileSystem::FileExists(cacheFile)) {
-		// Try to save initial scanning of assets, but will have to redo hashing
-		// as the previous version had bugs in that area
-		// probe two previous versions
-		std::array prevCacheFiles {
-			FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER - 1, "ArchiveCache%i.lua"),
-			FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER - 2, "ArchiveCache%i.lua"),
-			FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER - 3, "ArchiveCache%i.lua")
-		};
-
-		for (const auto& prevCacheFile : prevCacheFiles) {
-			if (!ReadCacheData(prevCacheFile, true))
-				continue;
-
-			brokenArchives.clear();
-			brokenArchivesIndex.clear();
-
-			// nullify hashes, filesInfo
-			for (auto& ai : archiveInfos) {
-				ai.checksum = sha512::NULL_RAW_DIGEST;
-				ai.hashed = false;
-				ai.filesInfo.clear();
-			}
-
-			// Also nullify pool info
-			poolFilesInfo.clear();
-			isDirty = true;
-
-			break; // on first success
-		}
-	}
-
+	// Older caches can carry Lua-derived metadata for an archive that now uses typed data.
 	ReadCacheData(GetFilepath());
 	ScanAllDirs();
 }
@@ -759,11 +728,12 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 		validNativeMapInfo = ScanArchiveData(ar.get(), infoFile, ai, error);
 		if (validNativeMapInfo) {
 			miMapFile = ad.GetMapFile();
-			validNativeMapInfo = !miMapFile.empty() && ar->FileExists(miMapFile);
+			const std::string member = FileSystem::GetNormalizedPath(StringToLower(miMapFile));
+			validNativeMapInfo = FileSystem::GetExtensionLowerCase(member) == "smf" && ar->FileExists(member);
 			if (validNativeMapInfo)
 				LOG("[KT1 mapinfo] native scan %s", fullName.c_str());
 			else
-				error = "map info does not name a file in its archive";
+				error = "map info does not name an SMF map in its archive";
 		}
 	} else if (hasMapInfo) {
 		ScanArchiveData(ar.get(), infoFile = "mapinfo.lua", ai, error);
@@ -783,13 +753,15 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 	if (!validNativeMapInfo || !CheckCompression(ar.get(), fullName, error)) {
 		LOG_L(L_WARNING, "[AS::%s] failed to scan \"%s\" (%s)", __func__, fullName.c_str(), error.c_str());
 
-		// mark archive as broken, so we don't need to look inside everytime
-		BrokenArchive& ba = GetAddBrokenArchive(lcfn);
-		ba.name = lcfn;
-		ba.path = fpath;
-		ba.modified = modifiedTime;
-		ba.updated = true;
-		ba.problem = error;
+		// An in-place repair can leave the directory's timestamp unchanged.
+		if (validNativeMapInfo || ar->GetType() != ARCHIVE_TYPE_SDD) {
+			BrokenArchive& ba = GetAddBrokenArchive(lcfn);
+			ba.name = lcfn;
+			ba.path = fpath;
+			ba.modified = modifiedTime;
+			ba.updated = true;
+			ba.problem = error;
+		}
 
 		// does count as a scan
 		numScannedArchives += 1;
@@ -1145,7 +1117,7 @@ bool CArchiveScanner::GetArchiveChecksum(const std::string& archiveName, Archive
 }
 
 
-bool CArchiveScanner::ReadCacheData(const std::string& filename, bool loadOldVersion)
+bool CArchiveScanner::ReadCacheData(const std::string& filename)
 {
 	std::lock_guard<decltype(scannerMutex)> lck(scannerMutex);
 	if (!FileSystem::FileExists(filename)) {
@@ -1163,7 +1135,7 @@ bool CArchiveScanner::ReadCacheData(const std::string& filename, bool loadOldVer
 
 	// Do not load old version caches
 	const int ver = archiveCacheTbl.GetInt("internalver", (INTERNAL_VER + 1));
-	if (ver != INTERNAL_VER && !loadOldVersion)
+	if (ver != INTERNAL_VER)
 		return false;
 
 	static const auto ReadFileInfoMap = [](const LuaTable& filesInfoTbl, spring::unordered_map<std::string, FileInfo>& filesInfoMap) {

@@ -9,6 +9,8 @@
 #include "Game/KT1/Data/Number.h"
 #include "Lua/LuaInclude.h"
 #include "Lua/LuaParser.h"
+#include "System/FileSystem/FileSystem.h"
+#include "System/StringUtil.h"
 
 namespace KT1::MapInfoData {
 namespace {
@@ -120,6 +122,7 @@ bool PushValue(lua_State* L, const Node& node, int depth, std::string& error)
 struct Input {
 	std::string_view data;
 	bool terrainFixture;
+	const std::string& expectedMapFile;
 };
 
 bool PushMapInfo(lua_State* L, const void* payload, std::string& error)
@@ -148,6 +151,12 @@ bool PushMapInfo(lua_State* L, const void* payload, std::string& error)
 		if (field == nullptr || field->kind != Kind::String || field->text.empty())
 			return Fail(error, "map info requires a name, version and mapfile");
 	}
+	if (!input.expectedMapFile.empty()) {
+		const std::string& declared = map->Find("mapfile")->text;
+		if (FileSystem::GetNormalizedPath(StringToLower(declared))
+				!= FileSystem::GetNormalizedPath(StringToLower(input.expectedMapFile)))
+			return Fail(error, "map info does not describe the loaded map file");
+	}
 	if (fixture != nullptr) {
 		const Node* deformable = map->Find("notDeformable");
 		if (fixture->kind != Kind::Bool || !fixture->boolean
@@ -166,9 +175,9 @@ bool PushMapInfo(lua_State* L, const void* payload, std::string& error)
 
 }
 
-bool Load(LuaParser& parser, std::string_view data, bool terrainFixture)
+bool Load(LuaParser& parser, std::string_view data, bool terrainFixture, const std::string& expectedMapFile)
 {
-	const Input input{data, terrainFixture};
+	const Input input{data, terrainFixture, expectedMapFile};
 	return parser.LoadTable(ArchiveMember, &input, PushMapInfo);
 }
 
