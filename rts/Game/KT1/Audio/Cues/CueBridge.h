@@ -16,6 +16,7 @@
 //   CaptureDone(oldUnitID, newUnitID)                   -> nothing              (GG.Eco.events "captured")
 //   Counts()                                            -> sent, cut
 // Unsynced:
+//   SoundVisible(readViewer, readSpring, x, y, z, team), SoundCameraHeight(override, readSpring), SoundTeamFaction(factions, readSpring, team)
 //   ClassifySoundUnit(catalog, definition, prefixes, coarseFamilies), ClassifySoundWeapon(definition)
 //   SoundDeviceBlocked(state, now), PlaySoundDevice(state, now, readSpring, name, ...) -> audio device policy
 //   AmbienceBiome(mapBiomes, name), AmbienceWaterNear(frameFacts, readSpring) -> original ambience environment rules
