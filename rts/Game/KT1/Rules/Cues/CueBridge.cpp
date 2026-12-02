@@ -14,6 +14,7 @@
 #include "Game/KT1/Audio/Manager/ZoomGate.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/MappedCueLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Manager/VoicePolicyLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/PlaybackRatesLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -119,6 +120,10 @@ int LCounts(lua_State* L) {
 	return 2;
 }
 
+int LNewPlaybackRates(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewPlaybackRates(L);
+}
+
 int LNewVoiceThrottle(lua_State* L) {
 	return Synced(L) ? 0 : Audio::NewVoiceThrottle(L, lua_toboolean(L, 1));
 }
@@ -172,7 +177,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
