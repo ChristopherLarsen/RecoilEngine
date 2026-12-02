@@ -156,6 +156,8 @@ set(engineDedicatedSources
 	${ENGINE_SRC_ROOT_DIR}/Game/Players/PlayerBase.cpp
 	${ENGINE_SRC_ROOT_DIR}/Game/Players/PlayerStatistics.cpp
 	${ENGINE_SRC_ROOT_DIR}/Game/GameVersion.cpp
+	${ENGINE_SRC_ROOT_DIR}/Game/KT1/Data/Json.cpp
+	${ENGINE_SRC_ROOT_DIR}/Game/KT1/Data/Number.cpp
 	${ENGINE_SRC_ROOT_DIR}/Game/IVideoCapturing.cpp
 	${ENGINE_SRC_ROOT_DIR}/Game/DummyVideoCapturing.cpp
 	${ENGINE_SRC_ROOT_DIR}/Game/CommandMessage.cpp
@@ -187,7 +189,7 @@ add_executable(engine-dedicated
 		${ENGINE_ICON}
 		main.cpp
 	)
-target_link_libraries(engine-dedicated ${engineDedicatedLibraries})
+target_link_libraries(engine-dedicated ${engineDedicatedLibraries} simdjson::simdjson)
 
 # Export symbols for plugin access (replaces CMP0065 OLD behavior)
 set_target_properties(engine-dedicated PROPERTIES ENABLE_EXPORTS TRUE)

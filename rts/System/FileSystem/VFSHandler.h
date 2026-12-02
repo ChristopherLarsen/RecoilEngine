@@ -109,6 +109,10 @@ public:
 	 * @return 1 if the file exists in the VFS and was successfully read
 	 */
 	int LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section);
+	// Read only from the archive supplying archiveMember in this section.
+	// -1: absent, 0: read failed, 1: read successfully.
+	int LoadFileInArchiveOf(const std::string& filePath, const std::string& archiveMember,
+	                        std::vector<std::uint8_t>& buffer, Section section);
 
 
 	/**

@@ -206,7 +206,7 @@ private:
 	void ScanDir(const std::string& curPath, std::deque<std::string>& foundArchives);
 
 	/// scan mapinfo / modinfo lua files
-	bool ScanArchiveLua(IArchive* ar, const std::string& fileName, ArchiveInfo& ai, std::string& err);
+	bool ScanArchiveData(IArchive* ar, const std::string& fileName, ArchiveInfo& ai, std::string& err);
 
 	/**
 	 * scan archive for map file
@@ -215,7 +215,7 @@ private:
 	std::string SearchMapFile(const IArchive* ar, std::string& error);
 
 
-	bool ReadCacheData(const std::string& filename, bool loadOldVersion = false);
+	bool ReadCacheData(const std::string& filename);
 	void WriteCacheData(const std::string& filename);
 
 	IFileFilter* CreateIgnoreFilter(IArchive* ar);

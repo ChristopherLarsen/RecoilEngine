@@ -199,6 +199,33 @@ void LuaParser::SetupEnv(bool isSyncedCtxt, bool isDefsParser)
 
 /******************************************************************************/
 
+bool LuaParser::LoadTable(const std::string& label, const void* input,
+                          bool (*push)(lua_State*, const void*, std::string&))
+{
+	if (!IsValid()) {
+		errorLog = "could not initialize Lua library";
+		return false;
+	}
+
+	assert(rootRef == LUA_NOREF);
+	assert(initDepth == 0);
+	initDepth = -1;
+	lua_settop(L, 0);
+	if (!push(L, input, errorLog) || lua_gettop(L) != 1 || !lua_istable(L, 1)) {
+		if (errorLog.empty())
+			errorLog = "native reader did not produce a table";
+		LUA_CLOSE(&L);
+		return false;
+	}
+
+	if (lowerKeys)
+		LuaUtils::LowerKeys(L, 1);
+	LuaUtils::CheckTableForNaNs(L, 1, label);
+	rootRef = luaL_ref(L, LUA_REGISTRYINDEX);
+	lua_settop(L, 0);
+	return (valid = true);
+}
+
 bool LuaParser::Execute()
 {
 	if (!IsValid()) {
