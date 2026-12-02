@@ -7,7 +7,7 @@
 
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
-#include "Lua/LuaInclude.h"
+#include "lib/lua/include/LuaInclude.h"
 #include "Lua/LuaParser.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/StringUtil.h"
