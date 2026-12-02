@@ -109,10 +109,9 @@ public:
 	 * @return 1 if the file exists in the VFS and was successfully read
 	 */
 	int LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section);
-	// Read only from the archive supplying archiveMember in this section.
-	// -1: absent, 0: read failed, 1: read successfully.
-	int LoadFileInArchiveOf(const std::string& filePath, const std::string& archiveMember,
-	                        std::vector<std::uint8_t>& buffer, Section section);
+	// Follow the legacy MAP/BASE root MapInfo selection for either storage format.
+	// -1: use the legacy path, 0: native read failed, 1: native read succeeded.
+	int LoadNativeMapInfo(const std::string& mapFile, std::vector<std::uint8_t>& buffer, bool& ownsMap);
 
 
 	/**
@@ -179,6 +178,12 @@ private:
 	FileData GetFileData(const std::string& normalizedFilePath, Section section) const;
 
 private:
+	struct MapInfoSource {
+		IArchive* archive;
+		bool native;
+	};
+
+	std::array<std::vector<MapInfoSource>, Section::Count> mapInfoSources;
 	std::array<std::vector<FileEntry>, Section::Count> files;
 	std::array<spring::unordered_map<std::string, IArchive*>, Section::Count> archives;
 

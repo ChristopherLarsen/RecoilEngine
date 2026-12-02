@@ -42,8 +42,8 @@ MapParser::MapParser(const std::string& mapFileName): parser(mapInfos[CFileHandl
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	std::vector<std::uint8_t> data;
-	const int native = vfsHandler == nullptr ? -1 : vfsHandler->LoadFileInArchiveOf(
-		KT1::MapInfoData::ArchiveMember, mapFileName, data, CVFSHandler::Section::Map);
+	bool ownsMap = false;
+	const int native = vfsHandler == nullptr ? -1 : vfsHandler->LoadNativeMapInfo(mapFileName, data, ownsMap);
 	if (native >= 0) {
 		bool terrainFixture = false;
 #if !defined UNITSYNC && !defined DEDICATED && !defined BUILDING_AI
@@ -53,7 +53,8 @@ MapParser::MapParser(const std::string& mapFileName): parser(mapInfos[CFileHandl
 #endif
 		const auto text = native == 0 || data.empty() ? std::string_view{} :
 			std::string_view(reinterpret_cast<const char*>(data.data()), data.size());
-		if (KT1::MapInfoData::Load(parser, text, terrainFixture, mapFileName)) {
+		// Multiple mounted maps can select a different root metadata provider in the legacy VFS.
+		if (KT1::MapInfoData::Load(parser, text, terrainFixture, ownsMap ? mapFileName : std::string{})) {
 			LOG("[KT1 mapinfo] native load %s (terrain option=%d)", mapFileName.c_str(), terrainFixture);
 			return;
 		}
