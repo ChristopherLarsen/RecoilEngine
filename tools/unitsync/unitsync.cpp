@@ -3,6 +3,7 @@
 #include "unitsync.h"
 #include "unitsync_api.h"
 #include "MapOptionsData.h"
+#include "KT1UnitsyncDefsArchive.h"
 
 #include <algorithm>
 #include <array>
@@ -15,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <fcntl.h>
@@ -308,14 +310,32 @@ static void WriteNewDefsProof(const std::filesystem::path& path, const std::stri
 	}
 }
 
-static void CaptureUnitsyncDefs(const LuaParser& parser)
+static bool DefsProofCaptureRequested()
 {
 	const char* enabled = nowide::getenv("KT1_UNITSYNC_DEFS_DUMP");
-	if (enabled == nullptr || std::strcmp(enabled, "1") != 0)
+	return enabled != nullptr && std::strcmp(enabled, "1") == 0;
+}
+
+static std::filesystem::path NativeDefsProofDirectory()
+{
+	if (!DefsProofCaptureRequested())
+		return {};
+
+	try {
+		return PrivateDefsProofDirectory();
+	} catch (const std::exception&) {
+		return {};
+	}
+}
+
+static void CaptureUnitsyncDefs(const LuaParser& parser, const KT1::UnitsyncDefs::ProfilePin* profile)
+{
+	if (!DefsProofCaptureRequested())
 		return;
 
-	if (parser.NoTable() || !parser.BakedFrom().empty())
-		throw content_error("Unitsync proof requires the original Lua definition root");
+	const bool native = !parser.BakedFrom().empty();
+	if (parser.NoTable() || (native && profile == nullptr))
+		throw content_error("Unitsync proof requires a definition root from the selected route");
 
 	// DefsBake's nine significant digits preserve every finite value of the engine's Lua float.
 	static_assert(std::is_same_v<lua_Number, float>, "Unitsync proof requires the engine's Lua float");
@@ -339,6 +359,11 @@ static void CaptureUnitsyncDefs(const LuaParser& parser)
 	const auto directory = PrivateDefsProofDirectory();
 	WriteNewDefsProof(directory / "kt1-unitsync-defs.json", bytes);
 	LOG("[KT1-UNITSYNC-DEFS] source=%s bytes=%zu", parser.fileName.c_str(), bytes.size());
+	if (native)
+		LOG("[KT1-UNITSYNC-DEFS-ROUTE] route=native profile=%s member=%s",
+			KT1::UnitsyncDefs::SelectedProfile(profile), parser.BakedFrom().c_str());
+	else
+		LOG("[KT1-UNITSYNC-DEFS-ROUTE] route=lua");
 }
 
 
@@ -346,12 +371,15 @@ void LoadGameDataUnitDefs() {
 	unitDefs.clear();
 
 	LuaParser luaParser("gamedata/defs.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP);
+	const auto* profile = KT1::UnitsyncDefs::HasNominatedMount()
+		? KT1::UnitsyncDefs::PrepareParser(luaParser, NativeDefsProofDirectory())
+		: nullptr;
 
 	if (!luaParser.Execute()) {
 		throw content_error("luaParser.Execute() failed: " + luaParser.GetErrorLog());
 	}
 
-	CaptureUnitsyncDefs(luaParser);
+	CaptureUnitsyncDefs(luaParser, profile);
 
 	LuaTable rootTable = luaParser.GetRoot().SubTable("UnitDefs");
 
@@ -510,6 +538,7 @@ static UnitsyncConfigObserver* unitsyncConfigObserver = nullptr;
 
 static void _Cleanup()
 {
+	KT1::UnitsyncDefs::ForgetMount();
 	spring::SafeDelete(unitsyncConfigObserver);
 	internal_deleteMapInfos();
 
@@ -691,6 +720,7 @@ EXPORT(void) AddArchive(const char* archiveName)
 		CheckInit();
 		CheckNullOrEmpty(archiveName);
 
+		KT1::UnitsyncDefs::ForgetMount();
 		LOG_L(L_DEBUG, "adding archive: %s", archiveName);
 		vfsHandler->AddArchive(archiveScanner->NameFromArchive(archiveName), false);
 	}
@@ -703,7 +733,12 @@ EXPORT(void) AddAllArchives(const char* rootArchiveName)
 	try {
 		CheckInit();
 		CheckNullOrEmpty(rootArchiveName);
-		vfsHandler->AddArchiveWithDeps(rootArchiveName, false);
+		KT1::UnitsyncDefs::ForgetMount();
+		auto proofRoot = KT1::UnitsyncDefs::CanSelectPrimary(rootArchiveName)
+			? NativeDefsProofDirectory()
+			: std::filesystem::path{};
+		if (vfsHandler->AddArchiveWithDeps(rootArchiveName, false) && !proofRoot.empty())
+			KT1::UnitsyncDefs::RememberMount(std::move(proofRoot));
 	}
 	UNITSYNC_CATCH_BLOCKS;
 }
@@ -713,6 +748,7 @@ EXPORT(void) RemoveAllArchives()
 	try {
 		CheckInit();
 
+		KT1::UnitsyncDefs::ForgetMount();
 		LOG_L(L_DEBUG, "removing all archives");
 
 		CVFSHandler::FreeGlobalInstance();
