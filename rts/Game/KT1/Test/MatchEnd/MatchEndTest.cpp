@@ -1,0 +1,123 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 MatchEnd core cases (LUA-FREE S27): game_end.lua's rules, by hand from the Lua.
+
+#include <string>
+
+#include "Game/KT1/Core/MatchEnd/MatchEnd.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::MatchEnd;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::WalkIn;
+using KT1::Core::Registry::WalkOut;
+using KT1::Core::Registry::Writer;
+
+struct Fake final : World {
+	std::vector<int32_t> teams{0, 1, 2};
+	std::set<int32_t> alive{0, 1, 2}, ai;
+	std::set<std::pair<int32_t, int32_t>> friends;
+	std::string told;
+	std::vector<int32_t> Teams() const override { return teams; }
+	bool HasAI(int32_t t) const override { return ai.count(t) > 0; }
+	int32_t AllyTeam(int32_t t) const override { return t; }
+	bool Allied(int32_t a, int32_t b) const override { return a == b || friends.count({a, b}) > 0 || friends.count({b, a}) > 0; }
+	bool Civilian(int32_t) const override { return false; }
+	bool AnyBuilt(int32_t t, int32_t, int32_t) const override { return alive.count(t) > 0; }
+	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
+	void Depart(int32_t t) override { alive.erase(t); }
+	void KillTeam(int32_t) override {}
+	void Param(int32_t, const char*, const std::string&) override {}
+	void Param(int32_t, const char*, float, bool) override {}
+	void Log(const std::string&) override {}
+	void Say(const std::string&) override {}
+	void Event(const char* kind, int32_t f, int32_t) override { told += std::string(" ") + kind + std::to_string(f); }
+	void EventSet(const char* kind, int32_t f, const std::string& set) override { told += std::string(" ") + kind + set + "@" + std::to_string(f); }
+	void Defeated(int32_t, int32_t) override {}
+	void Over(const std::vector<int32_t>& won, const std::string& how) override { told += " over" + std::to_string(won.size()) + how; }
+};
+Values Set() {
+	Values v;
+	v.check = 1; v.confirm = 2; v.endDelay = 3; v.grace = 100;
+	v.voteWindow = 50; v.unanimousMax = 2; v.largeNo = 1;
+	return v;
+}
+}
+
+KT1_CASE("MATCHEND-VICTORY", "the last army is proposed, confirmed and wins after the delays (CMD-013 R3)") {
+	State s;
+	s.values = Set();
+	Fake w;
+	Book b(s, w);
+	b.Begin("command");
+	w.alive = {1};
+	for (int32_t f = 1; f <= 8; ++f) b.Frame(f, false, true);
+	KT1_CHECK(w.told == " defeat1 defeat1 proposed1@1 victory1@3 end6 over1mode");
+}
+
+KT1_CASE("MATCHEND-ALLIED", "allies win together only with allied victory on") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	w.alive = {0, 1};
+	b.Frame(1, false, false);
+	KT1_CHECK(!s.proposal);
+	b.Frame(2, false, true);
+	KT1_CHECK(s.proposal && s.proposal->set == std::vector<int32_t>({0, 1}));
+}
+
+KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out at the next check (MCH-020)") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.RequestRecall(2, 1) != nullptr);
+	KT1_CHECK(b.RequestRecall(0, 1) == nullptr && s.votes.size() == 1);
+	KT1_CHECK(b.Cast(1, true, 2) == nullptr && s.votes.empty());
+	b.Frame(3, false, true);
+	KT1_CHECK(s.inPlay == std::set<int32_t>({2}) && s.defeatHow[0] == "recalled");
+	KT1_CHECK(b.EndHow({2}) == "recall");
+}
+
+KT1_CASE("MATCHEND-DRAW", "every human army offered: a draw after the delay; an AI army in play refuses") {
+	State s;
+	s.values = Set();
+	Fake w;
+	Book b(s, w);
+	b.Begin("command");
+	for (const int32_t t : {0, 1, 2}) KT1_CHECK(b.Draw(t, true, 5) == nullptr);
+	b.Frame(7, false, true);
+	b.Frame(8, false, true);
+	KT1_CHECK(w.told == " draw5 end8 over0draw");
+	State s2;
+	w.ai = {2};
+	Book c(s2, w);
+	c.Begin("command");
+	KT1_CHECK(c.Draw(0, true, 5) != nullptr);
+}
+
+KT1_CASE("MATCHEND-SAVE", "a save that reads back to the same bytes") {
+	State s;
+	s.proposal = Proposal{{1}, {1}, 4};
+	s.votes.push_back({});
+	s.human[2] = true;
+	s.defeatHow[1] = "mode";
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	Writer again;
+	WalkOut b(again);
+	b(t);
+	KT1_CHECK(again.Bytes() == w.Bytes());
+}
