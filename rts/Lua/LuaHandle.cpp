@@ -3,6 +3,7 @@
 #include "LuaHandle.h"
 #include "SupComCallinBatch.h" // supcom: fight call-in batching
 #include "Game/KT1/Host/LuaLeft/KT1LuaLeft.h" // KT1 hook: LuaLeft
+#include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: player message
 #include "Game/SupComLocalView.h"
 #include "lua_privileges.h"
@@ -2500,6 +2501,7 @@ void CLuaHandle::HandleLuaMsg(int playerID, int script, int mode, const std::vec
 
 		case LUA_HANDLE_ORDER_RULES: {
 			if (KT1::Registry::PlayerMessage(msg, playerID)) return; // KT1 hook: player message
+			if (KT1::PassHost::Message(msg, playerID)) return; // KT1 hook: the passes' RecvLuaMsg, in their order
 			if (luaRules != nullptr)
 				luaRules->RecvLuaMsg(msg, playerID);
 		} break;

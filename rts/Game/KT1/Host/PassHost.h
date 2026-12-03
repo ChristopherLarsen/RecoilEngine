@@ -9,9 +9,13 @@
 #ifndef KT1_HOST_PASS_HOST_H
 #define KT1_HOST_PASS_HOST_H
 
+#include <string>
+
 namespace KT1::PassHost {
 
 void Start();      // at game setup, before any Lua loads
+void Begin();      // where LuaRules loads (on a load of a saved game too): the passes' Initialize
+bool Message(const std::string& msg, int player);   // a player's message to LuaRules; true: a pass took it
 void Reset();      // game shutdown
 
 // LuaRules' files: main.lua and draw.lua, or with none in the package a development build's dev_main.lua and dev_draw.lua; with
