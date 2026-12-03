@@ -6,6 +6,7 @@
 #define KT1_HOST_HUD_SITES_H
 
 #include "Game/KT1/Core/HudPlacement/Place.h"
+#include "Game/KT1/Core/Placement/DepositCells.h"
 #include "HudUnitReads.h"
 
 namespace KT1::HudSites {
@@ -22,6 +23,7 @@ P::Size Footprint(int def, int facing);
 P::Size PlaceSize(int def, int facing);
 P::Size SkirtSize(int def, int facing);
 P::Size Pitch(int def, int facing, float gap);
+const std::vector<Core::Placement::Deposit>& Points();          // the map's deposits
 float Cell();                                                   // the build grid (gamedata/place_values), 16 without
 Site Snap(int def, float x, float z, int facing);               // BLD-001 v12 R10
 P::Verdict Check(lua_State* L, const Site& site);               // BLD-004 v3 R6

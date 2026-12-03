@@ -1,0 +1,436 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Marks around units and on the ground, drawn in the widgets' own call-ins: adjacency links (gfx_adjacency_links.lua, REQ ECO-014),
+// hover and selection corner brackets (gfx_hover_brackets.lua, REQ UI-GAP-028 v2), the assist target (gfx_assist_target.lua,
+// REQ UI-153 v9 R17) and the combat cells (gfx_combat_markers.lua, owner decision D-Z3).
+
+#include "Game/KT1/Core/HudMarks/Marks.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudMarks.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudSites.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/myGL.h"
+#include "System/SpringMath.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <array>
+
+#include <cstdlib>
+#include <map>
+#include <set>
+
+namespace KT1 {
+namespace {
+
+namespace C = Core::HudMarks;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using Rgb = std::array<float, 3>;
+using Relation = HudMarks::Relation;
+
+constexpr float MU = 8.0f;                         // REQ OUT-0001: elmos a map unit
+constexpr float GAP = 1.0f;                        // PLACEHOLDER: cells between neighbours (OUT-TBD-ADJ)
+constexpr float REFRESH = 0.5f;                    // DESIGN: seconds between structure scans while shown
+constexpr float LINK_LIFT = 6.0f, ASSIST_LIFT = 4.0f;   // DESIGN: elmos above the ground
+constexpr size_t LINK_MAX = 400;                   // DESIGN
+constexpr float ARM = 0.3f;                        // DESIGN: a corner's arm as a share of the side
+constexpr int GHOST = -1;                          // DESIGN: the placed structure's id
+constexpr float VIEW_RADIUS = 64.0f;               // DESIGN: elmos, a selected unit's on-screen test
+constexpr float CELL = 512.0f, LIFE = 4.0f, HIT_CAP = 12.0f, RING_PX = 18.0f;   // DESIGN: elmos, seconds, hits, pixels
+constexpr int MARKER_FROM = 4;                     // DESIGN (owner D-Z3): the zoom level combat cells show from
+constexpr float CORNERS[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};   // DESIGN
+
+// the brackets' values: gamedata/uihover_roster, else DESIGN numbers
+struct Look {
+	Rgb hover{120, 150, 190}, selected{40, 220, 230}, enemy{255, 120, 110}, neutral{240, 220, 40};   // DESIGN
+	float scale = 0.8f, fallback = 2.0f, lift = 1.0f, thickness = 0.2f, least = 2.0f;                // DESIGN
+};
+Look ReadLook() {
+	Look out;
+	const auto* t = HudData::Table("gamedata/uihover_roster");
+	const auto number = [&](const char* key, float& v) {
+		if (const auto* n = t == nullptr ? nullptr : t->Find(key)) v = std::strtof(n->text.c_str(), nullptr);
+	};
+	const auto colour = [&](const char* key, Rgb& v) {
+		constexpr float FULL = 255.0f;             // DESIGN: 8-bit colour
+		const auto* n = t == nullptr ? nullptr : t->Find(key);
+		for (size_t i = 0; i < v.size(); ++i) {
+			if (n != nullptr && i < n->items.size()) v[i] = std::strtof(n->items[i].text.c_str(), nullptr);
+			v[i] /= FULL;
+		}
+	};
+	colour("hover_rgb", out.hover);
+	colour("selected_rgb", out.selected);
+	colour("enemy_rgb", out.enemy);
+	colour("neutral_rgb", out.neutral);
+	number("selection_scale", out.scale);
+	number("fallback_extent_scale", out.fallback);
+	number("lift", out.lift);
+	number("thickness_fraction", out.thickness);
+	number("thickness_min_px", out.least);
+	return out;
+}
+
+C::Adjacent ReadAdjacent(int def) {
+	C::Adjacent out;
+	const auto* d = U::Find(def);
+	if (d == nullptr) return out;
+	const auto n = [&](const char* key, float other) { return d->Number(key).value_or(other); };
+	out.energy = n("adj_energy_production", 0.0f);
+	out.mass = n("adj_mass_production", 0.0f);
+	out.upkeep = n("adj_upkeep_energy", 0.0f);
+	out.makesEnergy = n("eco_production_energy", 0.0f) > 0.0f;
+	out.makesMass = n("eco_production_mass", 0.0f) > 0.0f;
+	out.upkeepUsed = n("eco_upkeep_energy", 0.0f);
+	out.hx = n("adj_w", 1.0f) * C::HALF;
+	out.hz = n("adj_d", 1.0f) * C::HALF;
+	out.any = out.Gives() || out.makesEnergy || out.makesMass || out.upkeepUsed > 0.0f;
+	return out;
+}
+std::map<int, C::Adjacent>& Known() {               // by definition, kept for the match
+	static auto& known = *new std::map<int, C::Adjacent>;   // never freed: no destructor at exit
+	return known;
+}
+const C::Adjacent& AdjacentOf(int def) {
+	auto& known = Known();
+	const auto it = known.find(def);
+	return it != known.end() ? it->second : known.emplace(def, ReadAdjacent(def)).first->second;
+}
+bool Joins(int def) { return AdjacentOf(def).any; }
+Rgb LinkColour(C::LinkKind kind) {
+	switch (kind) {
+		case C::LinkKind::Energy: return {1.00f, 0.86f, 0.30f};   // DESIGN
+		case C::LinkKind::Mass: return {0.55f, 0.85f, 1.00f};     // DESIGN
+		default: return {0.70f, 1.00f, 0.55f};                    // DESIGN
+	}
+}
+const char* LinkText(C::LinkKind kind) { return kind == C::LinkKind::Energy ? "energy" : kind == C::LinkKind::Mass ? "mass" : "upkeep"; }
+
+struct Bracket { float x0 = 0, y0 = 0, x1 = 0, y1 = 0, thick = 0; };
+struct Last { int unit = 0, sets = 0; const char* mode = nullptr; std::optional<Bracket> rect; Relation relation = Relation::None; };
+
+class UnitMarks final: public HudKit::Panel {
+public:
+	UnitMarks(): Panel(PanelInfo("UnitMarks", "LuaUI/Widgets/gfx_adjacency_links.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		return {121, {   // DESIGN: between the widgets' layers
+			{"step", "", ""},
+			{"action", "adjacency", "held"},
+			{"callin", "DrawWorld", "world"},
+			{"callin", "DrawScreen", "screen"},
+			{"callin", "UnitDamaged", "damaged"},
+			{"api", "adjacencyLinks.Preview", "preview"},
+			{"api", "adjacencyLinks.Show", "show"},
+			{"api", "adjacencyLinks.Stats", "stats"},
+			{"api", "assistTarget.Target", "target"},
+			{"api", "hoverBrackets.State", "state"},
+			{"api", "hoverBrackets.Sets", "sets"},
+		}};
+	}
+	void Attach() override {
+		look = ReadLook();
+		Known().clear();
+		cells.Clear();
+		held = false;
+	}
+	void Update(float dt) override {
+		clock += dt;
+		if (held && key != 0 && !HudMarks::KeyDown(key)) held = false;
+		UpdateLinks();
+		UpdateAssist();
+	}
+	int Event(const std::string& name) override {
+		if (name == "world") {
+			Links();
+			Assist();
+			Brackets();
+		} else if (name == "screen") Combat();
+		else if (name == "damaged") Damaged();
+		else if (name == "held") {
+			held = true;
+			nextScan = 0.0f;
+			key = 0;
+			Call("WG.hudNative.Ask", {std::string("UnitMarks"), std::string("adjacency"), std::string("key"), std::string("adjacency")});
+		} else if (name == "answer") {             // "Ctrl+j": the key itself
+			const auto spec = ArgString(1);
+			const auto plus = spec.rfind('+');
+			const auto text = plus == std::string::npos ? spec : spec.substr(plus + 1);
+			key = text.empty() ? 0 : HudMarks::KeyCode(text);
+		} else return Query(name);
+		return 0;
+	}
+
+private:
+	int Query(const std::string& name) {
+		if (name == "show") {                      // checks: no key to hold
+			held = ArgBool(0);
+			key = 0;
+			nextScan = 0.0f;
+			if (!held) {
+				shown = false;
+				links.clear();
+			}
+			return 0;
+		}
+		if (name == "preview") {                   // the links the structure being placed would make
+			lua_newtable(L);
+			int i = 0;
+			for (const auto& l: ghostLinks) {
+				const bool gives = l.from == GHOST;
+				auto t = std::make_shared<HudKit::Table>();
+				t->fields = {{"other", static_cast<float>(gives ? l.to : l.from)}, {"kind", std::string(LinkText(l.kind))}, {"gives", gives}};
+				HudKit::PushValue(L, t);
+				lua_rawseti(L, -2, ++i);           // DESIGN: the table under the row
+			}
+		} else if (name == "stats") {
+			auto t = std::make_shared<HudKit::Table>();
+			t->fields = {{"links", static_cast<float>(links.size())}, {"ghost", static_cast<float>(ghostLinks.size())}, {"shown", shown}, {"structs", static_cast<float>(structs.size())}};
+			HudKit::PushValue(L, t);
+		} else if (name == "target") {
+			if (target == 0) return 0;
+			lua_pushinteger(L, target);
+		} else if (name == "sets") lua_pushinteger(L, last.sets);
+		else if (name == "state") return State();
+		else return 0;
+		return 1;
+	}
+	int State() {                                  // unit, mode, rectangle, relation, thickness
+		if (last.unit == 0) return 0;
+		lua_pushinteger(L, last.unit);
+		lua_pushstring(L, last.mode);
+		if (!last.rect) return 2;                  // DESIGN: results
+		lua_newtable(L);
+		int i = 0;
+		for (const float v: {last.rect->x0, last.rect->y0, last.rect->x1, last.rect->y1}) {
+			lua_pushnumber(L, v);
+			lua_rawseti(L, -2, ++i);               // DESIGN: the table under the number
+		}
+		const auto r = last.relation;
+		lua_pushstring(L, r == Relation::Own ? "own" : r == Relation::Allied ? "allied" : r == Relation::Enemy ? "enemy" : "neutral");
+		lua_pushnumber(L, last.rect->thick);
+		return 5;                                  // DESIGN: results
+	}
+
+	// ---- adjacency links
+	std::optional<C::Structure> Ghost() {
+		const auto id = U::ActiveId();
+		if (!id || *id >= 0 || !Joins(-*id)) return std::nullopt;
+		const auto mouse = U::Mouse();
+		const auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		if (!at) return std::nullopt;
+		const int facing = HudSites::Facing();
+		const auto site = HudMarks::BuildPos(-*id, at->x, at->y, at->z, facing);
+		C::Structure out{GHOST, M::MyTeam(), site.x / MU, site.z / MU, AdjacentOf(-*id)};
+		if (facing % 2 == 1) std::swap(out.info.hx, out.info.hz);   // DESIGN: turned a quarter
+		return out;
+	}
+	void UpdateLinks() {
+		const auto ghost = Ghost();
+		shown = held || ghost;
+		links.clear();
+		ghostLinks.clear();
+		if (!shown) return;
+		if (clock >= nextScan) {
+			structs.clear();
+			for (const auto& u: HudMarks::Units(L, Joins))
+				if (u.allied && u.built) structs.push_back({u.unit, u.team, u.x / MU, u.z / MU, AdjacentOf(u.def)});
+			nextScan = clock + REFRESH;
+		}
+		auto all = structs;
+		if (ghost) all.push_back(*ghost);
+		places.clear();
+		for (const auto& s: all) places[s.id] = {s.x * MU, s.z * MU};
+		for (const auto& l: C::Links(all, GAP)) {
+			if (l.from == GHOST || l.to == GHOST) ghostLinks.push_back(l);
+			else if (held && links.size() < LINK_MAX) links.push_back(l);
+		}
+	}
+	void LinkSet(const std::vector<C::Link>& set, float alpha, float width) const {
+		constexpr float POINT = 3.0f, SPEED = 0.7f, STAGGER = 0.13f;   // DESIGN: the pulses
+		if (set.empty()) return;
+		const auto vertex = [](float x, float z, float lift) { glVertex3f(x, U::Height(x, z) + lift, z); };
+		glLineWidth(width);
+		glBegin(GL_LINES);
+		for (const auto& l: set) {
+			const auto& a = places.at(l.from);
+			const auto& b = places.at(l.to);
+			const auto c = LinkColour(l.kind);
+			glColor4f(c[0], c[1], c[2], alpha * C::HALF);
+			vertex(a[0], a[1], LINK_LIFT);
+			glColor4f(c[0], c[1], c[2], alpha);
+			vertex(b[0], b[1], LINK_LIFT);
+		}
+		glEnd();
+		const float flow = ProfileIs("reducemotion", true) ? 0.0f : clock * SPEED;
+		glPointSize(width * POINT);
+		glBegin(GL_POINTS);                        // pulses flowing toward the structure that benefits
+		for (size_t i = 0; i < set.size(); ++i) {
+			const auto& a = places.at(set[i].from);
+			const auto& b = places.at(set[i].to);
+			const auto c = LinkColour(set[i].kind);
+			for (const float k: {0.0f, C::HALF}) {
+				const float t = math::fmod(flow + k + static_cast<float>(i + 1) * STAGGER, 1.0f);
+				glColor4f(c[0], c[1], c[2], alpha * math::sin(t * math::PI));
+				vertex(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, LINK_LIFT + 1.0f);
+			}
+		}
+		glEnd();
+	}
+	void Links() const {
+		if (!shown) return;
+		constexpr float ALPHA = 0.7f, WIDTH = 2.0f, GHOST_WIDTH = 3.0f;   // DESIGN
+		glDisable(GL_DEPTH_TEST);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		LinkSet(links, ALPHA, WIDTH);
+		LinkSet(ghostLinks, 1.0f, GHOST_WIDTH);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		Leave();
+	}
+	static void Leave() {
+		glLineWidth(1.0f);
+		glPointSize(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+
+	// ---- the factory a lone selected factory assists
+	void UpdateAssist() {
+		target = 0;
+		constexpr int MOST = 8;                    // DESIGN: orders read
+		const auto selection = M::Selection();
+		if (selection.size() != 1) return;
+		const auto* own = U::Of(L, selection[0]);
+		if (own == nullptr || !own->factory) return;
+		for (const auto& o: U::Orders(L, selection[0], MOST)) {
+			if (o.id != U::CMD_GUARD_ID || o.params.empty()) continue;
+			const int other = static_cast<int>(o.params[0]);
+			const auto seen = U::Seen(other);
+			const auto* def = seen.valid ? U::Find(seen.def) : nullptr;
+			if (def == nullptr || !def->factory) continue;
+			target = other;
+			return;
+		}
+	}
+	void Assist() const {
+		if (target == 0) return;
+		const auto at = HudSites::Place(L, target);
+		if (!at) return;
+		const auto h = HudMarks::Half(U::Seen(target).def);
+		const float y = at->y + ASSIST_LIFT;
+		glColor4f(0.35f, 1.0f, 0.35f, 1.0f);       // DESIGN: the engine's selection green
+		glLineWidth(2.0f);                         // DESIGN
+		for (const auto& c: CORNERS) {
+			const float x = at->x + c[0] * h.x, z = at->z + c[1] * h.z;
+			glBegin(GL_LINE_STRIP);
+			glVertex3f(x - c[0] * h.x * 2.0f * ARM, y, z);   // DESIGN
+			glVertex3f(x, y, z);
+			glVertex3f(x, y, z - c[1] * h.z * 2.0f * ARM);   // DESIGN
+			glEnd();
+		}
+		Leave();
+	}
+
+	// ---- corner brackets
+	float Ground(float x, float z) const { return U::Height(x, z) + look.lift; }
+	std::optional<Bracket> Set(int unit, const Rgb& colour) const {
+		constexpr float TALL = 1080.0f, SHARE = 0.25f, WIDEST = 12.0f;   // DESIGN: pixels, the arm's thickness
+		const auto at = HudSites::Place(L, unit);
+		if (!at) return std::nullopt;
+		const float size = HudMarks::SelectionSize(unit);
+		const float h = (size > 0.0f ? look.scale * size : look.fallback * HudMarks::Radius(unit)) * C::HALF;   // R4
+		const float arm = 2.0f * h * ARM;   // DESIGN
+		const auto left = HudSites::OnScreen(at->x - h, Ground(at->x - h, at->z), at->z);
+		const auto right = HudSites::OnScreen(at->x + h, Ground(at->x + h, at->z), at->z);
+		Bracket out;
+		out.thick = std::max(look.least * HudKit::ViewSize().height / TALL, look.thickness * std::fabs(right.x - left.x) * ARM * SHARE);
+		glColor4f(colour[0], colour[1], colour[2], 1.0f);
+		glLineWidth(std::min(out.thick, WIDEST));
+		glDisable(GL_DEPTH_TEST);
+		bool first = true;
+		for (const auto& c: CORNERS) {
+			const float x = at->x + c[0] * h, z = at->z + c[1] * h;
+			glBegin(GL_LINE_STRIP);
+			glVertex3f(x - c[0] * arm, Ground(x - c[0] * arm, z), z);
+			glVertex3f(x, Ground(x, z), z);
+			glVertex3f(x, Ground(x, z - c[1] * arm), z - c[1] * arm);
+			glEnd();
+			const auto s = HudSites::OnScreen(x, Ground(x, z), z);
+			out.x0 = first ? s.x : std::min(out.x0, s.x);
+			out.x1 = first ? s.x : std::max(out.x1, s.x);
+			out.y0 = first ? s.y : std::min(out.y0, s.y);
+			out.y1 = first ? s.y : std::max(out.y1, s.y);
+			first = false;
+		}
+		return out;
+	}
+	const Rgb& Colour(Relation r) const { return r == Relation::Enemy ? look.enemy : r == Relation::Neutral ? look.neutral : look.hover; }
+	void Brackets() {
+		last = {};
+		std::set<int> done;
+		for (const int u: M::Selection()) {        // R5: the selected own units' brighter set
+			if (HudMarks::RelationOf(L, u) != Relation::Own || HudMarks::Iconic(u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
+			done.insert(u);
+			const auto r = Set(u, look.selected);
+			++last.sets;
+			if (last.unit == 0) last = {u, last.sets, "selected", r, Relation::Own};
+		}
+		const auto mouse = U::Mouse();
+		const auto over = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		if (over && done.contains(*over)) {
+			last.unit = *over;
+			last.mode = "selected";
+		} else if (over && !HudMarks::Iconic(*over)) {
+			const auto r = HudMarks::RelationOf(L, *over);
+			const bool foreign = r == Relation::Enemy || r == Relation::Neutral;   // R3, R12: only while it is in sight
+			if (r != Relation::None && U::Valid(*over) && (!foreign || HudMarks::InSight(L, *over))) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};
+		}
+		Leave();
+		glEnable(GL_DEPTH_TEST);
+	}
+
+	// ---- combat cells
+	void Damaged() {
+		constexpr int DAMAGE = 3;                  // DESIGN: argument places (unit, def, team, damage, paralyzer)
+		if (ArgNumber(DAMAGE) <= 0.0f || ArgBool(DAMAGE + 1)) return;
+		if (const auto at = HudSites::Place(L, static_cast<int>(ArgNumber(0)))) cells.Hit(at->x, at->z, static_cast<float>(M::Frame()), HIT_CAP);
+	}
+	void Combat() {
+		if (cells.Empty() || DrawPhases::Facts().ZoomLevel() < MARKER_FROM) return;
+		constexpr float LEAST = 0.75f, SWING = 0.25f, RATE = 6.0f;   // DESIGN: the pulse
+		constexpr int SIDES = 16;                  // DESIGN
+		const float pulse = ProfileIs("reducemotion", true) ? 1.0f : LEAST + SWING * math::sin(HudKit::Now() * RATE);
+		glLineWidth(2.0f);                         // DESIGN
+		for (const auto& c: cells.Active(static_cast<float>(M::Frame()))) {
+			const float y = U::Height(c.x, c.z);
+			if (!HudMarks::InView(c.x, y, c.z, CELL)) continue;
+			const auto s = HudSites::OnScreen(c.x, y, c.z);
+			const float r = RING_PX * (C::HALF + C::HALF * c.heat) * pulse;
+			glColor4f(1.0f, 0.35f, 0.1f, 0.35f + 0.55f * c.heat);   // DESIGN
+			glBegin(GL_LINE_LOOP);
+			for (int a = 0; a < SIDES; ++a) {
+				const float t = static_cast<float>(a) / SIDES * 2.0f * math::PI;   // DESIGN
+				glVertex3f(s.x + r * math::cos(t), s.y + r * math::sin(t), 0.0f);
+			}
+			glEnd();
+		}
+		Leave();
+	}
+
+	Look look;
+	C::CombatCells cells{CELL, LIFE * M::FramesPerSecond()};
+	std::vector<C::Structure> structs;
+	std::vector<C::Link> links, ghostLinks;
+	std::map<int, std::array<float, 2>> places;    // elmos
+	bool held = false, shown = false;
+	int key = 0, target = 0;
+	float clock = 0.0f, nextScan = 0.0f;
+	Last last;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(UnitMarks, 8093, UnitMarks)
+
+} // namespace KT1
