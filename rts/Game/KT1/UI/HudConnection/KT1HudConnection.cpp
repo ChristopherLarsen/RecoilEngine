@@ -25,6 +25,7 @@ protected:
 		return {-36, {   // DESIGN: the widget's layer
 			{"api", "hudConnection.Refresh", "refresh"},
 			{"api", "hudConnection.Shown", "shown"},
+			{"api", "hudConnection.Feed", "feed"},
 		}};
 	}
 	void Taken() override {

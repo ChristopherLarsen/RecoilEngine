@@ -44,7 +44,7 @@ Screen OnScreen(float x, float y, float z);                     // Spring.WorldT
 void DrawModel(const Site& site, const P::Colour& colour, float scale = 1.0f);
 void DrawOutline(float x, float z, P::Size size, P::Look look);
 void DrawLine(const P::Colour& colour, float width, const HudUnits::Spot& a, const HudUnits::Spot& b);
-void DrawLabel(const std::string& text, float x, float y, float size, const P::Colour& colour);   // gl.Text(..., "co")
+void DrawText(const std::string& text, float x, float y, float size, const P::Colour& colour);   // gl.Text(..., "co")
 void DrawEnd();                                                 // the state the widgets leave
 
 } // namespace KT1::HudSites
