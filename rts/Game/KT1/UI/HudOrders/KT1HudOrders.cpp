@@ -27,6 +27,25 @@ public:
 	HudOrders(): Panel(PanelInfo("HudOrders", "LuaUI/Widgets/hud_orders.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-80, {   // DESIGN: the widget's layer
+			{"lua", "orders", ""},
+			{"step", "", "", {"#hud.Selection"}},
+			{"on", "selection", "dirty"},
+			{"on", "hidden", "dirty"},
+			{"on", "keys", "redraw"},
+			{"on", "options", "redraw"},
+			{"on", "layout", "redraw"},
+			{"callin", "CommandNotify", "notified"},
+			{"callin", "CommandsChanged", "dirty"},
+			{"api", "hudOrders.Buttons", "buttons"},
+			{"api", "hudOrders.Click", "click"},
+			{"api", "hudOrders.FirePopupOpen", "firepopup"},
+			{"api", "hudOrders.PickFire", "pickfire"},
+			{"api", "hudOrders.ModeState", "mode"},
+			{"api", "hudOrders.WatchAttack", "watched"},
+		}};
+	}
 	void Taken() override {
 		dirty = true;
 		markup.reset();
@@ -55,7 +74,14 @@ protected:
 		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1);
 		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
 		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
-		else if (name == "watch") {
+		else if (name == "notified") {        // the call-in: the order, its parameters, its options
+			int params = 0;
+			while (!ArgNil(1 + params)) ++params;
+			Commanded(static_cast<int>(ArgNumber(0)), params);
+		} else if (name == "watched") {           // units, the order or none: the units come first
+			watch = Watched{{}, M::Frame(), O::ATTACK};
+			for (int i = 0; !ArgNil(i); ++i) watch->units.push_back(static_cast<int>(ArgNumber(i)));
+		} else if (name == "watch") {
 			watch = Watched{{}, M::Frame(), static_cast<int>(ArgNumber(0, O::ATTACK))};
 			for (int i = 1; !ArgNil(i); ++i) watch->units.push_back(static_cast<int>(ArgNumber(i)));
 		} else if (name == "buttons") return PushButtons();

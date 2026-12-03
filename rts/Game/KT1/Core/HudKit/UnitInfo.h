@@ -11,7 +11,7 @@ namespace KT1::Core::HudKit {
 
 inline std::string InfoNumber(float v) {
 	const float whole = std::floor(v + 0.5f);   // DESIGN: to the nearest
-	return std::abs(v - whole) < 1e-6f ? Fmt("%.0f", whole) : Fmt("%.3g", v);   // DESIGN: unit_info.lua's tolerance
+	return std::abs(v - whole) < 1e-6f ? Fmt("%.0f", whole) : Fmt("%.3f", v);   // DESIGN: unit_info.lua's tolerance; the engine's Lua prints its "%.3g" with three decimals
 }
 inline std::string CardFigure(float v) {  // the hover card's: whole, one or two decimals by size
 	const float a = std::abs(v);

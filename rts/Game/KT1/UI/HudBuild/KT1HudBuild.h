@@ -17,6 +17,7 @@ public:
 	HudBuild();
 
 protected:
+	HudKit::Entry Doors() const override;
 	void Attach() override;
 	void Taken() override;
 	void Update(float dt) override;

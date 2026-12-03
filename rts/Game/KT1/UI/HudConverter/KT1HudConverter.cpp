@@ -37,18 +37,28 @@ public:
 	HudConverter(): HudKit::Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_converter.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-39, {   // DESIGN: the widget's layer
+			{"api", "hudConverter.Refresh", "refresh"},
+			{"action", "convpanel", "collapse"},
+		}};
+	}
 	void Taken() override {
 		lastMarkup.clear();
 		since = REFRESH;
 	}
 	void Update(float dt) override {
-		const bool now = ArgBool(0);
+		const bool now = ArgNil(0) ? collapsed : ArgBool(0);
 		since = now == collapsed ? since + dt : REFRESH;
 		collapsed = now;
 		if (since >= REFRESH) Refresh();
 	}
 	int Event(const std::string& name) override {
 		if (name == "refresh") Refresh();
+		if (name == "collapse") {
+			collapsed = !collapsed;
+			since = REFRESH;
+		}
 		if (name != "counts") return 0;
 		lua_pushnumber(L, counts.active);
 		lua_pushnumber(L, counts.inactive);

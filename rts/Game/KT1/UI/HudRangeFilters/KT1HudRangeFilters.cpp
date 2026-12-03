@@ -23,6 +23,16 @@ public:
 	}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-35, {   // DESIGN: the widget's layer
+			{"lua", "rangefilters", ""},
+			{"take", "rangelooks", ""},
+			{"step", "", "", {"hudTools.Open"}},
+			{"action", "rangesmil", "toggle", {"=rfs-mil"}},
+			{"action", "rangesintel", "toggle", {"=rfs-intel"}},
+			{"api", "hudRangeFilters.Render", "paint"},
+		}};
+	}
 	void Taken() override {
 		state = P::Defaults();
 		lua_getfield(L, 1, "profile");

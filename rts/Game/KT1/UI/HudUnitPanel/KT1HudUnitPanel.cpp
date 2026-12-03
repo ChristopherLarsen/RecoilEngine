@@ -43,6 +43,20 @@ public:
 	HudUnitPanel(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_unitpanel.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-40, {   // DESIGN: the widget's layer
+			{"lua", "unitpanel", ""},
+			{"take", "unitpanelbands", ""},
+			{"on", "selection", "selection"},
+			{"on", "layout", "layout"},
+			{"on", "hidden", "hidden"},
+			{"on", "ring2", "ring2"},
+			{"api", "hudUnitPanel.Hint", "hint"},
+			{"api", "hudUnitPanel.Lead", "lead"},
+			{"api", "hudUnitPanel.RefreshEpoch", "epoch"},
+			{"api", "hudUnitPanel.Band", "band"},
+		}};
+	}
 	void Attach() override {
 		// events bubble from the tile's icon to the grid; RmlUi fires mouseout before the next mouseover
 		On("orders-grid", "mouseover", [this](const Rml::Dictionary&) { Hint(); });
@@ -64,7 +78,7 @@ protected:
 	}
 
 	void Update(float dt) override {
-		const int now = static_cast<int>(ArgNumber(0));
+		const int now = ArgNil(0) ? wanted : static_cast<int>(ArgNumber(0));
 		if (now != segments) {
 			segments = now;
 			BuildBands();
@@ -97,6 +111,7 @@ protected:
 			SetHint(std::nullopt);
 		} else if (name == "hidden") SetHint(std::nullopt);
 		else if (name == "ring2") PlaceTiles(true);
+		else if (name == "segments") wanted = static_cast<int>(ArgNumber(0));
 		else if (name == "answer") Answer();
 		else if (name == "lead") {
 			if (lead) lua_pushnumber(L, *lead); else lua_pushnil(L);
@@ -302,7 +317,7 @@ private:
 	std::string hintName, hintAction;
 	std::optional<int> lead;
 	std::optional<bool> alt;
-	int segments = 0, epoch = 0;
+	int segments = 0, wanted = 0, epoch = 0;
 	float since = REFRESH;
 };
 

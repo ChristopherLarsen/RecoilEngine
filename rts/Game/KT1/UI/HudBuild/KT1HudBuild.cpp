@@ -565,7 +565,7 @@ void HudBuild::SelectionChanged() {
 // arguments: a placement drag is held; a text field or a dialog has the keys
 void HudBuild::Update(float dt) {
 	DragWatch();
-	textOrModal = ArgBool(1);
+	textOrModal = ArgBool(1) || ArgBool(2);       // DESIGN: argument places
 	MarkKeys();
 	if (ArgBool(0) != dragging) {                 // the bar takes no pointer while a line build is dragged across it
 		dragging = ArgBool(0);

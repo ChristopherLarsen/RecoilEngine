@@ -14,9 +14,10 @@
 //   api        WG.<name>(...) is the event, its results returned      action   the action <name> raises the event
 //   callin     the widget call-in <name>, the first result returned   on       the HUD's own event <name> (WG.hud.on)
 //   intercept  the input layer asks the event first                   start    once, when the widgets start
+//   step       pass is the Step's arguments                    lua      a function of LuaUI/lib/hud_native_data.lua, at the start
 //   take       the still-Lua data of LuaUI/lib/hud_native_data.lua, when the panel takes over
 //   shutdown   <name> is a command sent when LuaUI ends
-// pass: WG paths read for the event's first arguments (a function is called, a table is true); list tables among the caller's
+// pass: WG paths read for the event's first arguments (a function is called, a table is true; "#path" counts a list, "=text" is the text itself); list tables among the caller's
 // arguments are spread.
 // Clicks and other document events are queued and handled at the start of the next Step (the same frame: input comes
 // before the widgets' Update); they are dropped while the panel is off.

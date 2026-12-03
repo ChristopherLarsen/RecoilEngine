@@ -254,6 +254,43 @@ int HudBuild::Query(const std::string& name) {    // what still-Lua parts and th
 	return 1;
 }
 
+HudKit::Entry HudBuild::Doors() const {
+	return {-70, {   // DESIGN: the widget's layer
+		{"lua", "build", ""},
+		{"take", "buildtables", ""},
+		{"step", "", "", {"hudPlacement.Dragging", "textFocus", "hudModal.Top"}},
+		{"on", "selection", "selection"},
+		{"on", "hidden", "dirty"},
+		{"on", "layout", "layout"},
+		{"intercept", "buildgrid", "gridkey", {"textFocus", "hudModal.Top"}},
+		{"action", "buildkeys", "buildkeys"},
+		{"action", "repeat", "repeat"},
+		{"action", "pauseunit", "pause"},
+		{"action", "viewcycle", "viewcycle"},
+		{"callin", "CommandsChanged", "dirty"},
+		{"callin", "UnitCommand", "unit"},
+		{"callin", "UnitFinished", "unit"},
+		{"callin", "ViewResize", "dirty"},
+		{"api", "hudBuild.Tier", "tier"},
+		{"api", "hudBuild.SetTier", "settier"},
+		{"api", "hudBuild.Type", "type"},
+		{"api", "hudBuild.Category", "type"},
+		{"api", "hudBuild.Dirty", "dirty"},
+		{"api", "hudBuild.ClickCell", "click"},
+		{"api", "hudBuild.SetCategory", "settype"},
+		{"api", "hudBuild.BuildKeys", "buildkeys"},
+		{"api", "hudBuild.KeyMode", "keymode"},
+		{"api", "hudBuild.ToggleRepeat", "repeat"},
+		{"api", "hudBuild.TogglePause", "pause"},
+		{"api", "hudBuild.HoverCell", "hover"},
+		{"api", "hudBuild.HideDetail", "hide"},
+		{"api", "hudBuild.Refresh", "refresh"},
+		{"api", "hudBuild.OrderUpgrade", "upgrade"},
+		{"api", "hudBuild.Page", "page"},
+		{"api", "hudBuild.SetPage", "setpage"},
+	}};
+}
+
 int HudBuild::Event(const std::string& name) {
 	if (name == "dirty") dirty = true;
 	else if (name == "selection") SelectionChanged();
@@ -269,7 +306,11 @@ int HudBuild::Event(const std::string& name) {
 	else if (name == "replace") Replace(ArgString(0));
 	else if (name == "load") Load(ArgString(0));
 	else if (name == "refresh") Rebuild();
-	else if (name == "hover") HoverCell(static_cast<int>(ArgNumber(0)));
+	else if (name == "gridkey") {                 // a text field or a dialog has the keys; the key
+		const auto mods = U::Keys();
+		lua_pushboolean(L, Key(static_cast<int>(ArgNumber(2)), mods.ctrl, mods.alt, mods.shift, ArgBool(0) || ArgBool(1)));   // DESIGN: argument place
+		return 1;
+	} else if (name == "hover") HoverCell(static_cast<int>(ArgNumber(0)));
 	else if (name == "hide") HideDetail();
 	else if (name == "upgrade") Upgrade(ArgString(0));
 	else if (name == "upgrades") {                // name, slot, requires each, sorted by name
