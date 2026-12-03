@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U05: the hover card (code/LuaUI/Widgets/hud_infocard.lua). Step arguments: what it describes (id or nil), its kind ("unit",
 // "contact", "feature"), the build detail card shows, not the test hook. Event "left", unit, unit def: a unit left my sight. The widget answers
-// "lex" (a unit kind's icon markup) and "cmd" (an order id's name). The plates drawn with GL stay the widget's.
+// "lex" (a unit kind's icon markup). The plates drawn with GL stay the widget's.
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -228,7 +228,7 @@ private:
 					text = named->label;
 					icon = K::OrderIcon(*named, " id=\"ic-ord\"");
 				} else {
-					text = Ask("cmd", o.id);
+					text = U::CommandName(o.id);
 					if (text.empty() && o.id < 0) if (const auto* built = U::Find(-o.id)) text = "Build " + built->title;
 					if (text.empty()) text = "order " + std::to_string(o.id);
 					text = text.substr(0, 1) + K::Lower(text.substr(1));

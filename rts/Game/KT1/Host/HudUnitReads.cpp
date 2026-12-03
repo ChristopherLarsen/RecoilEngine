@@ -3,6 +3,7 @@
 #include "HudUnitReads.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 
 #include "DrawView.h"
 #include "Game/Camera.h"
@@ -53,6 +54,13 @@ static_assert(CMD_STOP_ID == CMD_STOP && CMD_WAIT_ID == CMD_WAIT && CMD_REPEAT_I
 constexpr const auto& NAMES = Core::HudKit::ORDER_NAMES;
 static_assert(NAMES[0].id == CMD_MOVE && NAMES[1].id == CMD_FIGHT && NAMES[2].id == CMD_ATTACK && NAMES[3].id == CMD_PATROL   // DESIGN: the table's places
 	&& NAMES[6].id == CMD_RECLAIM && NAMES[7].id == CMD_CAPTURE && NAMES[8].id == CMD_LOAD_UNITS && NAMES[9].id == CMD_UNLOAD_UNITS);   // DESIGN: the table's places
+
+namespace OrdersCore = Core::HudOrders;
+static_assert(OrdersCore::STOP == CMD_STOP && OrdersCore::MOVE == CMD_MOVE && OrdersCore::PATROL == CMD_PATROL && OrdersCore::FIGHT == CMD_FIGHT
+	&& OrdersCore::ATTACK == CMD_ATTACK && OrdersCore::GUARD == CMD_GUARD && OrdersCore::REPAIR == CMD_REPAIR && OrdersCore::MOVE_STATE == CMD_MOVE_STATE
+	&& OrdersCore::RECLAIM == CMD_RECLAIM && OrdersCore::MANUAL_FIRE == CMD_MANUALFIRE && OrdersCore::CAPTURE == CMD_CAPTURE);
+static_assert(OrdersCore::SKIPPED == std::array<int, 9>{CMD_FIRE_STATE, CMD_REPEAT, CMD_WAIT, CMD_SELFD, CMD_LOAD_ONTO, CMD_TIMEWAIT, CMD_DEATHWAIT, CMD_SQUADWAIT, CMD_GATHERWAIT});   // DESIGN: the list's length
+static_assert(OrdersCore::TYPE_ICON == CMDTYPE_ICON && OrdersCore::TYPE_MODE == CMDTYPE_ICON_MODE && OrdersCore::TYPE_NEXT == CMDTYPE_NEXT && OrdersCore::TYPE_PREV == CMDTYPE_PREV);
 
 Def Make(const UnitDef& d) {
 	Def out;
@@ -110,6 +118,7 @@ Def Make(const UnitDef& d) {
 		row.range = w.def->range;
 		row.salvo = w.def->salvosize;
 		row.projectiles = w.def->projectilespershot;
+		if (const auto type = w.def->customParams.find("damage_type"); type != w.def->customParams.end()) row.damageType = type->second;
 		out.weapons.push_back(std::move(row));
 	}
 	for (const auto& [key, value]: d.customParams) out.params[key] = value;
@@ -276,7 +285,7 @@ std::vector<Button> ActiveButtons() {
 	std::vector<Button> out;
 	if (guihandler == nullptr) return out;
 	int index = 0;
-	for (const auto& d: guihandler->commands) out.push_back({++index, d.id, d.disabled, d.name, d.tooltip});
+	for (const auto& d: guihandler->commands) out.push_back({++index, d.id, d.disabled, d.name, d.tooltip, d.type, d.action, d.params});
 	return out;
 }
 std::vector<Button> Buttons(int id) {
@@ -284,8 +293,74 @@ std::vector<Button> Buttons(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	if (unit == nullptr || unit->team != gu->myTeam) return out;
 	int index = 0;
-	for (const auto* d: unit->commandAI->GetPossibleCommands()) out.push_back({++index, d->id, d->disabled, d->name, d->tooltip});
+	for (const auto* d: unit->commandAI->GetPossibleCommands()) out.push_back({++index, d->id, d->disabled, d->name, d->tooltip, d->type, d->action, d->params});
 	return out;
+}
+std::optional<int> ActiveId() {
+	if (guihandler == nullptr || guihandler->inCommand < 0 || guihandler->inCommand >= static_cast<int>(guihandler->commands.size())) return std::nullopt;
+	return guihandler->commands[guihandler->inCommand].id;
+}
+std::optional<float> MoveState(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	return unit == nullptr ? std::nullopt : std::optional<float>(unit->moveState);
+}
+static const SCommandDescription* Own(lua_State* L, int id, int command) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return nullptr;
+	for (const auto* d: unit->commandAI->GetPossibleCommands()) if (d->id == command) return d;
+	return nullptr;
+}
+std::optional<float> ButtonState(lua_State* L, int id, int command) {
+	const auto* d = Own(L, id, command);
+	if (d == nullptr || d->params.empty()) return std::nullopt;
+	char* end = nullptr;
+	const float v = std::strtof(d->params[0].c_str(), &end);
+	return end == d->params[0].c_str() ? std::nullopt : std::optional<float>(v);
+}
+bool HasButton(lua_State* L, int id, int command) { return Own(L, id, command) != nullptr; }
+std::string CommandName(int id) {
+	switch (id) {
+		case CMD_STOP: return "STOP";
+		case CMD_INSERT: return "INSERT";
+		case CMD_REMOVE: return "REMOVE";
+		case CMD_WAIT: return "WAIT";
+		case CMD_TIMEWAIT: return "TIMEWAIT";
+		case CMD_DEATHWAIT: return "DEATHWAIT";
+		case CMD_SQUADWAIT: return "SQUADWAIT";
+		case CMD_GATHERWAIT: return "GATHERWAIT";
+		case CMD_MOVE: return "MOVE";
+		case CMD_PATROL: return "PATROL";
+		case CMD_FIGHT: return "FIGHT";
+		case CMD_ATTACK: return "ATTACK";
+		case CMD_AREA_ATTACK: return "AREA_ATTACK";
+		case CMD_GUARD: return "GUARD";
+		case CMD_GROUPSELECT: return "GROUPSELECT";
+		case CMD_GROUPADD: return "GROUPADD";
+		case CMD_GROUPCLEAR: return "GROUPCLEAR";
+		case CMD_REPAIR: return "REPAIR";
+		case CMD_FIRE_STATE: return "FIRE_STATE";
+		case CMD_MOVE_STATE: return "MOVE_STATE";
+		case CMD_SETBASE: return "SETBASE";
+		case CMD_INTERNAL: return "INTERNAL";
+		case CMD_SELFD: return "SELFD";
+		case CMD_LOAD_UNITS: return "LOAD_UNITS";
+		case CMD_LOAD_ONTO: return "LOAD_ONTO";
+		case CMD_UNLOAD_UNITS: return "UNLOAD_UNITS";
+		case CMD_UNLOAD_UNIT: return "UNLOAD_UNIT";
+		case CMD_ONOFF: return "ONOFF";
+		case CMD_RECLAIM: return "RECLAIM";
+		case CMD_CLOAK: return "CLOAK";
+		case CMD_STOCKPILE: return "STOCKPILE";
+		case CMD_MANUALFIRE: return "MANUALFIRE";
+		case CMD_RESTORE: return "RESTORE";
+		case CMD_REPEAT: return "REPEAT";
+		case CMD_TRAJECTORY: return "TRAJECTORY";
+		case CMD_RESURRECT: return "RESURRECT";
+		case CMD_CAPTURE: return "CAPTURE";
+		case CMD_AUTOREPAIRLEVEL: return "AUTOREPAIRLEVEL";
+		case CMD_IDLEMODE: return "IDLEMODE";
+		default: return {};
+	}
 }
 bool ActiveCommand() { return guihandler != nullptr && guihandler->inCommand >= 0; }
 void Arm(int index) {

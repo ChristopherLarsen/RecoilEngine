@@ -1,0 +1,269 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// PNL-OP: the orders panel (code/LuaUI/Widgets/hud_orders.lua). Step argument: how many units the player sees as selected
+// (an inspected enemy counts). Events: "dirty", "redraw", "click" position, "pickfire" index, "commanded" id and parameter
+// count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
+
+#include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+namespace O = Core::HudOrders;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using HudKit::Class;
+
+constexpr float REFRESH = 0.5f;           // DESIGN: seconds; states changed by other means
+constexpr int DELAY = 3;                  // DESIGN: frames an order may need to reach its unit
+constexpr std::array<const char*, 3> FIRE{"hold", "free", "ground"};   // ORD-010 v5 R1: the order's state indices
+
+class HudOrders final: public HudKit::Panel {
+public:
+	HudOrders(): Panel(PanelInfo("HudOrders", "LuaUI/Widgets/hud_orders.lua")) {}
+
+protected:
+	void Taken() override {
+		dirty = true;
+		markup.reset();
+		popup = false;
+	}
+	void Update(float dt) override {
+		since += dt;
+		shownSelected = static_cast<int>(ArgNumber(0));
+		const auto active = U::ActiveId();
+		if (active != lastActive) {
+			lastActive = active;
+			dirty = true;
+		}
+		if (since > REFRESH) {
+			since = 0.0f;
+			dirty = true;
+		}
+		if (dirty) Rebuild();
+		Watch();
+	}
+	int Event(const std::string& name) override {
+		if (name == "dirty") dirty = true;
+		else if (name == "redraw") {
+			markup.reset();
+			dirty = true;
+		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1);
+		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
+		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
+		else if (name == "watch") {
+			watch = Watched{{}, M::Frame(), static_cast<int>(ArgNumber(0, O::ATTACK))};
+			for (int i = 1; !ArgNil(i); ++i) watch->units.push_back(static_cast<int>(ArgNumber(i)));
+		} else if (name == "buttons") return PushButtons();
+		else if (name == "mode") {
+			const auto m = ModeOf(static_cast<int>(ArgNumber(0)));
+			if (m.value) lua_pushnumber(L, *m.value); else lua_pushnil(L);
+			lua_pushboolean(L, m.mixed);
+			return 2;                     // DESIGN: results
+		} else if (name == "firepopup") {
+			lua_pushboolean(L, popup);
+			return 1;
+		} else if (name == "lastrefusal" && refusal) {
+			lua_pushlstring(L, refusal->reason.data(), refusal->reason.size());
+			lua_pushlstring(L, refusal->text.data(), refusal->text.size());
+			lua_pushnumber(L, refusal->frame);
+			return 3;                     // DESIGN: results
+		} else if (name == "silotile" && launch) {
+			lua_pushnumber(L, launch->count);
+			return 1;
+		}
+		return 0;
+	}
+
+private:
+	O::Mode ModeOf(int id) const {
+		O::Mode out;
+		for (const int u: M::Selection()) {
+			std::optional<float> v;
+			if (id == O::FIRE_STATE) {
+				const auto name = M::String(U::Param(L, u, "fire_state"));
+				for (size_t i = 0; i < FIRE.size(); ++i) if (name == FIRE[i]) v = static_cast<float>(i);
+			} else v = id == O::MOVE_STATE ? U::MoveState(L, u) : U::ButtonState(L, u, id);
+			if (!v) continue;
+			if (!out.value) out.value = v;
+			else if (out.value != v) out.mixed = true;
+		}
+		return out;
+	}
+	static std::vector<O::Spec> Customs() {
+		std::vector<std::string> names;
+		if (const auto* values = HudData::Table("gamedata/cmd_values"))
+			if (const auto* upgrades = values->Find("upgrades")) names = upgrades->keys;
+		std::sort(names.begin(), names.end());
+		return O::Customs(names);
+	}
+	static std::string FireLabel(size_t i) { return HudData::T(std::string("hud.fire.") + FIRE[i]); }
+
+	void Rebuild() {
+		dirty = false;
+		const bool spectating = M::Spectating();
+		const bool any = shownSelected > 0 && !spectating;
+		Show("orders", !spectating);          // INT-09, L2; with nothing selected ring 1 shows as a ghost (owner Q9)
+		Class("orders", "ghost", !any);
+		if (!any) ClosePopup();
+		O::Input in;
+		in.customs = Customs();
+		std::vector<O::Silo> silos;
+		bool on = false, off = false;
+		if (any) {
+			for (const auto& b: U::ActiveButtons()) in.cmds.push_back({b.id, b.type, b.disabled, b.name, b.action, b.params});
+			for (const int u: M::Selection()) {
+				const auto* d = U::Of(L, u);
+				if (d == nullptr) continue;
+				if (!d->factory && d->speed > 0.0f) in.mobile = true;
+				if (d->params.contains("spc_silo_kind"))
+					silos.push_back({d->Param("spc_silo_manual") == "true", d->Param("spc_silo_kind") == "missile interceptor",
+						U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f))});
+				const auto drones = U::Rule(u, "spc_drone_assist");
+				on |= drones == 1.0f;
+				off |= drones == 0.0f;
+			}
+		}
+		in.droneMixed = on && off;
+		launch = in.launch = O::LaunchOf(silos);
+		in.mode = [this](int id) { return ModeOf(id); };
+		for (size_t i = 0; i < FIRE.size(); ++i) in.fire[i] = FireLabel(i);
+		in.active = U::ActiveId();
+		const auto scheme = M::Config("HudActionScheme");
+		in.accents = scheme.empty() || scheme == "1";
+		grid = O::Build(in);
+		if (grid.rml == markup) return;       // unchanged: keep the elements (hover state, no flicker)
+		markup = grid.rml;
+		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
+		for (int i = 0; i < O::POSITIONS; ++i)
+			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { Click(i); });
+		Call("WG.hud.emit", {std::string("ring2")});   // hud_unitpanel places the ring 2 tiles
+	}
+
+	void Click(int position) {
+		if (position < 0 || position >= O::POSITIONS || !grid.slots[position] || !grid.slots[position]->cmd) return;
+		const auto c = *grid.slots[position]->cmd;
+		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled()))) return;   // no missile ready
+		if (c.id == O::FIRE_STATE) {
+			if (popup) ClosePopup(); else OpenPopup();
+			return;
+		}
+		ClosePopup();
+		if (c.id == O::STOP) Call("WG.hudOrders.Stop");   // one Stop rule for every unit (hud_queueedit.lua)
+		else if (c.type == O::TYPE_ICON) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
+		else if (c.type == O::TYPE_MODE) U::Give(L, M::Selection(), c.id, {O::NextState(c, ModeOf(c.id))});
+		else if (U::ActiveId() == c.id) U::Arm(-1);       // the armed button again cancels (RE UI-130)
+		else for (const auto& b: U::ActiveButtons()) {
+			if (b.id != c.id) continue;
+			U::Arm(b.index);
+			break;
+		}
+		dirty = true;
+	}
+
+	void ClosePopup() {
+		popup = false;
+		Class("firepop", "hidden", true);
+	}
+	void OpenPopup() {
+		auto* e = HudKit::El("firepop");
+		if (e == nullptr) return;
+		const auto now = ModeOf(O::FIRE_STATE);
+		std::string rml;
+		for (size_t i = 0; i < FIRE.size(); ++i)
+			rml += std::string("<div class=\"fpitem") + (!now.mixed && now.value == static_cast<float>(i) ? " current" : "") + "\" id=\"fp-" + std::to_string(i + 1)
+				+ "\">" + Core::HudKit::Esc(FireLabel(i)) + "</div>";
+		e->SetInnerRML(rml);
+		for (int i = 0; i < static_cast<int>(FIRE.size()); ++i) OnClick("fp-" + std::to_string(i + 1), [this, i] { PickFire(i); });
+		popup = true;
+		e->SetClass("hidden", false);
+	}
+	void PickFire(int i) {
+		U::Give(L, M::Selection(), O::FIRE_STATE, {static_cast<float>(i)});
+		ClosePopup();
+		dirty = true;
+	}
+
+	// Q99, CMB-018 R4 / CMB-019 R3: when every ordered unit refused, its reason shows once
+	void Commanded(int id, int params) {
+		constexpr int PLACE = 3;              // DESIGN: a place's parameters
+		const bool target = (id == O::ATTACK || id == O::MANUAL_FIRE || id == O::RECLAIM || id == O::CAPTURE) && params == 1;
+		const auto customs = Customs();
+		const bool special = std::any_of(customs.begin(), customs.end(), [&](const O::Spec& s) { return s.id == id; });
+		if (target || (id == O::FIGHT && params >= PLACE) || special) watch = Watched{M::Selection(), M::Frame(), id};
+	}
+	void Watch() {
+		const int frame = M::Frame();
+		if (!watch || frame == watchedAt) return;
+		watchedAt = frame;
+		std::string why;
+		for (const int u: watch->units) {
+			const auto reason = M::String(U::Param(L, u, "cmb_refused"));
+			const auto at = U::Rule(u, "cmb_refused_frame");
+			bool refused = false;
+			if (at) refused = *at >= static_cast<float>(watch->frame);
+			else {                            // frame not readable: the reason, and the watched order not at the front
+				const auto orders = U::ShownOrders(L, u, 1);
+				const int front = orders.empty() ? -1 : orders.front().id;
+				refused = !reason.empty() && frame - watch->frame >= DELAY && front != watch->order && !(watch->order == O::FIGHT && front == U::CMD_AMOVE_ID);
+			}
+			if (!refused) {
+				why.clear();
+				break;
+			}
+			if (why.empty()) why = reason;
+		}
+		if (!why.empty()) {
+			const auto text = HudData::T("hud.refused", {{"reason", HudData::T("hud.refused." + why)}});
+			Call("WG.hudAlerts.Raise", {std::string("refused"), std::string("attack"), text, std::string("caution")});
+			Call("WG.sound.Play", {std::string("ack_cant"), static_cast<float>(watch->units.front())});
+			refusal = Refusal{why, text, frame};
+			watch.reset();
+		} else if (static_cast<float>(frame - watch->frame) > std::max(1.0f, std::floor(M::FramesPerSecond() + 0.5f))) watch.reset();   // DESIGN: a second
+	}
+
+	int PushButtons() const {                 // { position = { desc = { id, disabled, name, type }, spec = { label, action } } }, for the checks
+		lua_newtable(L);
+		for (int i = 0; i < O::POSITIONS; ++i) {
+			if (!grid.slots[i]) continue;
+			const auto& s = *grid.slots[i];
+			auto row = std::make_shared<HudKit::Table>();
+			if (s.cmd) {
+				auto desc = std::make_shared<HudKit::Table>();
+				desc->fields = {{"id", static_cast<float>(s.cmd->id)}, {"disabled", s.cmd->disabled}, {"name", s.cmd->name}, {"type", static_cast<float>(s.cmd->type)}};
+				row->fields["desc"] = desc;
+			}
+			if (s.spec) {
+				auto spec = std::make_shared<HudKit::Table>();
+				spec->fields = {{"label", s.spec->label}, {"action", s.spec->action}};
+				row->fields["spec"] = spec;
+			}
+			if (!s.sector.empty()) row->fields["sector"] = s.sector;
+			HudKit::PushValue(L, row);
+			lua_rawseti(L, -2, i + 1);        // DESIGN: the table under the row
+		}
+		return 1;
+	}
+
+	struct Watched { std::vector<int> units; int frame = 0, order = 0; };
+	struct Refusal { std::string reason, text; int frame = 0; };
+	O::Grid grid;
+	std::optional<O::Launch> launch;
+	std::optional<std::string> markup;
+	std::optional<int> lastActive;
+	std::optional<Watched> watch;
+	std::optional<Refusal> refusal;
+	int shownSelected = 0, watchedAt = -1;
+	float since = 0.0f;
+	bool dirty = true, popup = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudOrders, 8013, HudOrders)
+
+} // namespace KT1

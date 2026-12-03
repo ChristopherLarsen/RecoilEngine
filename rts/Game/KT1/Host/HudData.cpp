@@ -1,0 +1,90 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "HudData.h"
+#include "HudMatchReads.h"
+
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/FileSystem/FileHandler.h"
+#include "System/Log/ILog.h"
+
+#include <memory>
+
+namespace KT1::HudData {
+namespace {
+
+using Core::HudKit::Strings;
+using Core::HudKit::TextTable;
+
+// a match's tables; the definitions' place tells another match, the config another language
+struct Store {
+	const void* match = nullptr;
+	std::string lang;
+	std::map<std::string, std::unique_ptr<Data::Node>> tables;   // null: the build has none
+	Strings texts, units;
+};
+
+bool Exists(const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_ZIP); }
+bool Design() {
+	const auto set = HudMatch::ModOption("data");
+	if (set == "design") return true;
+	return set.empty() && !Exists("data/tables/gamedata/eco_roster.json");
+}
+
+std::unique_ptr<Data::Node> Read(const std::string& name) {
+	std::string path = std::string("data/tables/sets/") + (Design() ? "design" : "parity") + "/" + name + ".json";
+	if (!Exists(path)) path = "data/tables/" + name + ".json";
+	if (!Exists(path)) return nullptr;
+	CFileHandler file(path, SPRING_VFS_ZIP);
+	std::string text, error;
+	auto root = std::make_unique<Data::Node>();
+	if (!file.LoadStringData(text) || !Data::ReadObject(text, *root, error)) {
+		LOG_L(L_WARNING, "[KT1 HUD] %s: %s", path.c_str(), error.c_str());
+		return nullptr;
+	}
+	return root;
+}
+
+TextTable Texts(const std::string& name) {
+	TextTable out;
+	const auto root = Read(name);
+	if (root == nullptr) return out;
+	for (size_t i = 0; i < root->keys.size(); ++i) {
+		const auto& item = root->items[i];
+		auto& entry = out[root->keys[i]];
+		if (item.kind == Data::Node::Kind::String) entry.text = item.text;
+		for (size_t k = 0; k < item.keys.size(); ++k) (item.keys[k] == "by" ? entry.by : entry.forms[item.keys[k]]) = item.items[k].text;
+	}
+	return out;
+}
+
+Store& Now() {
+	static Store store;
+	auto lang = HudMatch::Config("i18n_lang");
+	if (lang.empty()) lang = "en";
+	const void* match = unitDefHandler->GetUnitDefsVec().data();
+	if (store.match == match && store.lang == lang) return store;
+	store = {};
+	store.match = match;
+	store.lang = lang;
+	store.texts = Strings(lang, Texts("strings/" + lang), Texts("strings/en"), HudMatch::ModOption("i18n_dev") == "1");
+	store.units = Strings(lang, Texts("strings/units_" + lang), Texts("strings/units_en"), false);
+	return store;
+}
+
+} // namespace
+
+const Data::Node* Table(const std::string& name) {
+	auto& tables = Now().tables;
+	const auto found = tables.find(name);
+	if (found != tables.end()) return found->second.get();
+	return tables.emplace(name, Read(name)).first->second.get();
+}
+const Data::Node& Combat() {
+	static const Data::Node none;
+	const auto* table = Table(Design() ? "design/rules" : "gamedata/cmb_roster");
+	return table == nullptr ? none : *table;
+}
+std::string T(const std::string& key, const Core::HudKit::TextArgs& args) { return Now().texts.T(key, args); }
+std::string UnitText(const std::string& def, const char* field) { return Now().units.Plain("unit." + def + "." + field); }
+
+} // namespace KT1::HudData

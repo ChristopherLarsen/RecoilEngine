@@ -1,10 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U05: the unit card, its bands, the order bar's placing and the hover label (code/LuaUI/Widgets/hud_unitpanel.lua). Step
-// argument: the bands' segments. The widget answers "card" (unit -> name, class and face markup of its kind), "key" (an action's
-// first key) and "cmd" (an order id's name).
+// argument: the bands' segments. The widget answers "face" (a unit's icon markup, for a kind without a picture) and "key" (an
+// action's first key).
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitPanelReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -30,7 +31,7 @@ constexpr char DOT[] = " \xC2\xB7 ";
 constexpr std::array<const char*, 3> BAND_NAMES{"hp", "sh", "job"};
 constexpr std::array<const char*, 2> SECTORS{"sec-unit", "sec-state"};
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds, as the Lua
-constexpr size_t PREFIX = 4;              // DESIGN: the length of "key:" and "cmd:"
+constexpr size_t PREFIX = 4;              // DESIGN: the length of "key:"
 
 std::string Short(float value) {
 	if (value >= 10000.0f) return HudKit::Number(value / 1000.0f, "%.1f") + "K";   // DESIGN: five digits shorten
@@ -137,7 +138,9 @@ private:
 			return;
 		}
 		lead = selection.front();
-		Call("WG.hudNative.Ask", {std::string(NAME), "card:" + *shownSig, std::string("card"), static_cast<float>(*lead)});
+		const auto picture = "unitpics/" + def->name + ".png";
+		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>");
+		else Call("WG.hudNative.Ask", {std::string(NAME), "card:" + *shownSig, std::string("face"), static_cast<float>(*lead)});
 	}
 	void Answer() {
 		const auto key = ArgString(0);
@@ -146,15 +149,16 @@ private:
 			const auto bound = ArgString(1);
 			keys[what] = bound;
 			if (hintAction == what) SetHint(bound.empty() ? hintName : hintName + "  " + bound);
-		} else if (kind == "cmd:") {
-			commands[what] = ArgString(1);
-			OrderLine(what);
-		} else if (shownSig && key == "card:" + *shownSig) Draw(ArgString(1), ArgString(2), ArgString(3));   // DESIGN: the answer's parts
+		} else if (shownSig && key == "card:" + *shownSig) Draw(ArgString(1));
 	}
-	void Draw(std::string name, std::string kind, const std::string& face) {
+	void Draw(const std::string& face) {
 		auto* card = HudKit::El("ucard");
 		const auto selection = M::Selection();
-		if (card == nullptr || !lead) return;
+		const auto* def = lead ? U::Of(L, *lead) : nullptr;
+		if (card == nullptr || def == nullptr) return;
+		auto name = HudData::UnitText(def->name, "name");
+		if (name.empty()) name = def->title;
+		auto kind = HudData::UnitText(def->name, "class");
 		std::vector<const U::Def*> kinds;
 		for (const int u: selection) if (const auto* d = U::Of(L, u); d != nullptr && std::find(kinds.begin(), kinds.end(), d) == kinds.end()) kinds.push_back(d);
 		if (kinds.size() > 1) kind = "Lead: " + std::exchange(name, "Mixed selection");
@@ -209,7 +213,7 @@ private:
 			return;
 		}
 		Text("uc-rate", K::RateLine(*def));
-		OrderLine(std::nullopt);
+		OrderLine();
 		auto section = K::VeteranSection({U::Rule(*lead, "vet_level").value_or(0.0f), U::Rule(*lead, "vet_xp").value_or(0.0f),
 			U::Rule(*lead, "vet_prev").value_or(0.0f), U::Rule(*lead, "vet_next")});
 		auto* e = HudKit::El("uc-vet");
@@ -217,17 +221,13 @@ private:
 		e->SetInnerRML(section);
 		lastVeteran = std::move(section);
 	}
-	// the current order with its icon; only: just when its name is this id's (the answer came)
-	void OrderLine(const std::optional<std::string>& only) {
-		if (!lead || M::Selection().size() != 1) return;
+	void OrderLine() const {                  // the current order with its icon
 		const auto orders = U::ShownOrders(L, *lead, 1);
 		if (orders.empty()) {
-			if (!only) Text("uc-ord", "Idle");
+			Text("uc-ord", "Idle");
 			return;
 		}
 		const auto& o = orders.front();
-		const auto id = std::to_string(o.id);
-		if (only && *only != id) return;
 		bool assist = false;
 		if (o.id == U::CMD_GUARD_ID && !o.params.empty()) {
 			const auto* target = U::Of(L, static_cast<int>(o.params.front()));
@@ -237,9 +237,10 @@ private:
 		else if (o.id < 0) {
 			const auto* built = U::Find(-o.id);
 			Text("uc-ord", "Build " + Esc(built == nullptr ? "#" + std::to_string(-o.id) : built->title));
-		} else if (const auto known = commands.find(id); known != commands.end())
-			Text("uc-ord", Esc(known->second.empty() ? "Order " + id : known->second));
-		else Call("WG.hudNative.Ask", {std::string(NAME), "cmd:" + id, std::string("cmd"), static_cast<float>(o.id)});
+		} else {
+			const auto name = U::CommandName(o.id);
+			Text("uc-ord", Esc(name.empty() ? "Order " + std::to_string(o.id) : name));
+		}
 	}
 
 	// the tiles the selection adds, after the basic set (Unit, then State); force: the controllers rewrote their tiles
@@ -296,7 +297,7 @@ private:
 	}
 
 	std::array<int, 3> lit{-1, -1, -1};   // lit segments a band; -1: hidden
-	std::map<std::string, std::string> keys, commands;
+	std::map<std::string, std::string> keys;
 	std::optional<std::string> shownSig, lastVeteran, lastTiles, hint;
 	std::string hintName, hintAction;
 	std::optional<int> lead;

@@ -1,0 +1,184 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// PNL-OP: the orders panel's tiles (code/LuaUI/Widgets/hud_orders.lua, LuaUI/config/custom_orders.lua, action_colours.lua,
+// silo_state.lua's launch tile). No engine include.
+
+#ifndef KT1_CORE_HUD_ORDERS_GRID_H
+#define KT1_CORE_HUD_ORDERS_GRID_H
+
+#include "../HudKit/Format.h"
+
+#include <algorithm>
+#include <array>
+#include <functional>
+#include <optional>
+
+namespace KT1::Core::HudOrders {
+
+constexpr int POSITIONS = 16, RING1 = 7, PIP_CAP = 5;   // DESIGN: the bar's tiles, its basic set; PLACEHOLDER: pips
+// DESIGN: order ids, the engine's (static_assert in Host/HudUnitReads.cpp) and the game's own
+constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, MOVE_STATE = 50, RECLAIM = 90;   // DESIGN: ids
+constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: ids
+constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
+// shown elsewhere or not player orders: fire state, repeat, waits, self-destruct, load onto
+inline constexpr std::array<int, 9> SKIPPED{45, 115, 5, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
+
+struct Spec {
+	int id = 0;
+	std::string label, action, icon = {};
+	int pos = 0;                          // 0: after the known ones, in order
+	bool state = false, custom = false;
+};
+inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
+	static const std::array<Spec, RING1> list{{{FIGHT, "Attack-move", "fight", "fight"}, {MOVE, "Move", "move", "move"}, {ATTACK, "Attack", "attack", "attack"},
+		{PATROL, "Patrol", "patrol", "patrol"}, {STOP, "Stop", "stop", "stop"}, {GUARD, "Assist", "guard", "guard"}, {RECLAIM, "Reclaim", "reclaim", "reclaim"}}};
+	return list;
+}
+inline const std::array<Spec, 7>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
+	static const std::array<Spec, 7> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
+		{MANUAL_FIRE, "Special", "manualfire", "manualfire", 4}, {FIRE_STATE, "Fire", "firestate", "firestate", 1, true},             // DESIGN: places
+		{MOVE_STATE, "Move state", "", "movestate", 2, true}, {TACTICAL, "Launch", "missilelaunch", "manualfire", 5},                 // DESIGN: places
+		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}}};                                                                 // DESIGN: places
+	return list;
+}
+// every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
+inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
+	std::vector<Spec> out{{39100, "Auto special shot", "cmd_shot_auto"}, {39260, "Teleport", "cmd_teleport"}, {39300, "Upgrade", "eco_upgrade"},   // DESIGN: ids
+		{39301, "Enhance", "eco_enhance"}, {39403, "Dive", "dive"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
+		{39500, "Dock", "dock"}, {39501, "Call transport", "callcarrier"}, {39510, "Launch", "missilelaunch"}, {39511, "Launch", "strategiclaunch"},   // DESIGN: ids
+		{39512, "Build missiles", "silobuild"}, {39520, "Sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild"},                         // DESIGN: ids
+		{39531, "Drone auto-assist", "drone_assist"}};                                                                                               // DESIGN: ids
+	int id = 39200;                       // DESIGN: the install orders' base
+	for (const auto& name: upgrades) out.push_back({++id, "Install " + name, "cmd_upgrade_" + HudKit::Lower(name)});
+	id = 39250;                           // DESIGN: the remove orders' base
+	for (const char* slot: {"left", "right", "back"}) out.push_back({++id, std::string("Remove ") + slot, std::string("cmd_upgrade_remove_") + slot});
+	for (auto& s: out) s.custom = true;
+	return out;
+}
+
+struct Cmd { int id = 0, type = 0; bool disabled = false; std::string name, action; std::vector<std::string> params; };
+struct Mode { std::optional<float> value; bool mixed = false; };
+struct Launch { int count = 0; bool Enabled() const { return count > 0; } };
+struct Silo { bool manual = false, interceptor = false; float store = 0.0f; };
+inline std::optional<Launch> LaunchOf(const std::vector<Silo>& silos) {   // nothing: no launch silo selected
+	std::optional<Launch> out;
+	for (const auto& s: silos) {
+		if (!s.manual || s.interceptor) continue;
+		if (!out) out = Launch{};
+		out->count += std::max(0, static_cast<int>(std::floor(s.store + 1e-6f)));   // DESIGN: silo_state.lua's tolerance
+	}
+	return out;
+}
+inline bool IsLaunch(int id) { return id == TACTICAL || id == STRATEGIC; }
+
+inline std::string Accent(const std::string& action, bool disabled) {   // DESIGN (owner 2026-11-10): action_colours.lua
+	const char* colour = nullptr;
+	for (const char* a: {"attack", "fight", "manualfire", "missilelaunch", "strategiclaunch"}) if (action == a) colour = "#FF5A4D";   // DESIGN: offence
+	if (action == "stop") colour = "#F5B83D";                                                                                      // DESIGN: caution
+	for (const char* a: {"guard", "repair", "reclaim"}) if (action == a) colour = "#EBDCB2";                                       // DESIGN: support
+	return colour == nullptr ? std::string() : std::string(" style=\"image-color: ") + colour + (disabled ? "66" : "") + ";\"";
+}
+
+struct Input {
+	std::vector<Cmd> cmds;                // empty without a selection
+	std::vector<Spec> customs;
+	std::function<Mode(int)> mode;        // of the selection
+	std::array<std::string, 3> fire;      // the fire states' names
+	std::optional<Launch> launch;
+	std::optional<int> active;            // the armed order
+	bool mobile = false;                  // something selected moves and is no factory (UI-124)
+	bool droneMixed = false, accents = true;
+};
+struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
+struct Grid { std::array<std::optional<Slot>, POSITIONS> slots; std::string rml; };
+
+inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool droneMixed) {
+	if (spec && !spec->label.empty()) return spec->label;
+	if (c.id == DRONE_ASSIST && droneMixed) return "Auto-assist mixed";
+	if (c.type == TYPE_MODE && !c.params.empty()) {
+		const int at = std::atoi(c.params[0].c_str()) + 1;
+		if (at >= 0 && at < static_cast<int>(c.params.size())) return c.params[at];
+	}
+	return c.name;
+}
+
+inline Grid Build(const Input& in) {
+	Grid out;
+	const auto with = [&](int id) -> std::optional<Cmd> {
+		if (id == FIGHT && !in.mobile) return std::nullopt;
+		std::optional<Cmd> found;
+		for (const auto& c: in.cmds) if (c.id == id) found = c;
+		return found;
+	};
+	for (int i = 0; i < RING1; ++i) out.slots[i] = Slot{with(Basic()[i].id), Basic()[i], ""};
+	// ring 2: what the selection adds, in two sectors, known orders first in their own order
+	struct Ranked { Slot slot; int rank; };
+	std::vector<Ranked> unit, state;
+	for (const auto& c: in.cmds) {
+		const bool fixed = std::any_of(Basic().begin(), Basic().end(), [&](const Spec& s) { return s.id == c.id; });
+		const bool skipped = std::find(SKIPPED.begin(), SKIPPED.end(), c.id) != SKIPPED.end();
+		if (c.id < 0 || fixed || skipped || c.type == TYPE_NEXT || c.type == TYPE_PREV || (IsLaunch(c.id) && !in.launch)) continue;
+		std::optional<Spec> spec;
+		for (const auto& s: in.customs) if (s.id == c.id) spec = s;
+		for (const auto& s: Extra()) if (s.id == c.id) spec = s;
+		const bool isState = (spec && spec->state) || ((!spec || spec->custom) && c.type == TYPE_MODE);
+		auto& list = isState ? state : unit;
+		const int rank = spec && spec->pos > 0 ? spec->pos : 100 + static_cast<int>(list.size());   // DESIGN: after the known ones
+		list.push_back({{c, spec, isState ? "state" : "unit"}, rank});
+	}
+	int at = RING1;
+	for (auto* list: {&unit, &state}) {
+		std::stable_sort(list->begin(), list->end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
+		for (auto& r: *list) if (at < POSITIONS) out.slots[at++] = std::move(r.slot);   // overflow is dropped without error
+	}
+	for (int i = 0; i < POSITIONS; ++i) {
+		if (!out.slots[i]) continue;
+		const auto& [c, spec, sector] = *out.slots[i];
+		std::string cls = i < RING1 ? "obtn" : "obtn r2t sec-" + sector;
+		std::string label = spec && !spec->label.empty() ? spec->label : c ? Label(*c, spec, in.droneMixed) : "";
+		std::string icon = spec ? spec->icon : "";
+		std::string extra;
+		bool disabled = !c || c->disabled;
+		if (disabled) cls += " disabled";
+		if (c && in.active == c->id) cls += " armed";
+		if (c && c->type == TYPE_MODE) {
+			const auto m = in.mode(c->id);
+			if (m.mixed) cls += " mixed";
+			else if (c->id == FIRE_STATE) {
+				const int v = m.value ? static_cast<int>(*m.value) : 1;
+				label = in.fire[v >= 0 && v < static_cast<int>(in.fire.size()) ? v : 1];
+				if (m.value == 0.0f) icon = "holdfire";   // the state shows by icon
+			} else if (c->id != MOVE_STATE) {
+				if (m.value.value_or(0.0f) > 0.0f) cls += " on";
+				label = Label(*c, std::nullopt, in.droneMixed);
+			}
+		}
+		if (c && IsLaunch(c->id) && in.launch) {          // the count as pips and a label state; disabled when empty
+			label = "Launch \xC2\xB7 " + std::to_string(in.launch->count);
+			if (!in.launch->Enabled() && !disabled) {
+				cls += " disabled";
+				disabled = true;
+			}
+			const int pips = std::min(in.launch->count, PIP_CAP);
+			if (pips > 0) {
+				extra = "<div style=\"display: block; height: 5dp; margin-top: 2dp; text-align: center;\">";
+				for (int k = 0; k < pips; ++k)
+					extra += "<span style=\"display: inline-block; width: 4dp; height: 4dp; margin: 0dp 1dp; background-color: #e6a03c;\"></span>";   // PLACEHOLDER look
+				extra += "</div>";
+			}
+		}
+		const std::string action = spec ? spec->action : "";
+		out.rml += "<div class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + action
+			+ "\"><div class=\"tc\"><div class=\"ti ic-" + (icon.empty() ? "other" : icon) + "\"" + (in.accents ? Accent(action, disabled) : "") + "></div>" + extra + "</div></div>";
+	}
+	return out;
+}
+
+// the state a click on a mode order gives: mixed goes on (RE UI-128)
+inline float NextState(const Cmd& c, const Mode& m) {
+	const int n = std::max(1, static_cast<int>(c.params.size()) - 1);
+	return m.mixed ? 1.0f : static_cast<float>((static_cast<int>(m.value.value_or(0.0f)) + 1) % n);
+}
+
+} // namespace KT1::Core::HudOrders
+
+#endif

@@ -39,9 +39,14 @@ std::vector<Order> ShownOrders(lua_State* L, int unit, int most = -1);     // wi
 std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands
 std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding
 bool Repeating(lua_State* L, int unit);
-struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; };   // index from 1
+struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; int type = 0; std::string action; std::vector<std::string> params; };   // index from 1
 std::vector<Button> ActiveButtons();                    // Spring.GetActiveCmdDescs
 std::vector<Button> Buttons(int unit);                  // Spring.GetUnitCmdDescs of a unit of mine
+std::optional<int> ActiveId();                          // the armed order's id
+std::optional<float> MoveState(lua_State* L, int unit);
+std::optional<float> ButtonState(lua_State* L, int unit, int id);   // the first parameter of an allied unit's own button
+bool HasButton(lua_State* L, int unit, int id);
+std::string CommandName(int id);                        // Lua's CMD[id]; empty: none
 bool ActiveCommand();                                   // an order is armed
 void Arm(int index);                                    // Spring.SetActiveCommand(index)
 

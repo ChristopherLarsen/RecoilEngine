@@ -1,0 +1,19 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: the game's data tables and texts for the native HUD panels (gamedata/gen_data.lua, LuaUI/lib/i18n.lua).
+
+#ifndef KT1_HOST_HUD_DATA_H
+#define KT1_HOST_HUD_DATA_H
+
+#include "Game/KT1/Core/HudKit/Strings.h"
+#include "Game/KT1/Data/Json.h"
+
+namespace KT1::HudData {
+
+const Data::Node* Table(const std::string& name);   // "gamedata/cmd_values"; null: the build has no such table
+const Data::Node& Combat();                         // gamedata/cmb_values.lua's table of the match's data set
+std::string T(const std::string& key, const Core::HudKit::TextArgs& args = {});
+std::string UnitText(const std::string& def, const char* field);   // strings/units_<lang>: "name", "class", "role"; empty: none
+
+} // namespace KT1::HudData
+
+#endif
