@@ -3,13 +3,15 @@
 
 #include <string>
 
-#include "Game/KT1/Core/Registry/Required.h"
+#include "Game/KT1/Data/Required.h"
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
 
-using namespace KT1::Core::Registry;
+using KT1::Core::Registry::SwitchMode;
+using KT1::Data::MissingSystems;
+using KT1::Data::REQUIRED;
 
 constexpr const char* FILE_TEXT = R"({"_doc": "x", "systems": ["Orders", "UnitCap", "Fuel"]})";
 

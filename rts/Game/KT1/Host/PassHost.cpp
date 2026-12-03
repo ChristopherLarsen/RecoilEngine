@@ -12,7 +12,7 @@
 #include "Fakes.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
-#include "Game/KT1/Core/Registry/Required.h"
+#include "Game/KT1/Data/Required.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Lua/LuaContextData.h"
@@ -404,10 +404,10 @@ private:
 	}
 
 	void Check() {
-		CFileHandler file(Core::Registry::REQUIRED, SPRING_VFS_ZIP);
+		CFileHandler file(Data::REQUIRED, SPRING_VFS_ZIP);
 		std::string text;
 		if (!file.LoadStringData(text)) return;
-		missing = Core::Registry::MissingSystems(text, [](const std::string& name) {
+		missing = Data::MissingSystems(text, [](const std::string& name) {
 			const Rule* r = Registry::Get().Find(name.c_str());
 			return r != nullptr && r->Enabled() && r->SwitchMode() == Rule::Mode::On;
 		});
