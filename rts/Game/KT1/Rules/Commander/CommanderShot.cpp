@@ -1,0 +1,166 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Commander: the special shot (unit_cmd_shot.lua, REQ CMD-005). KT1 lint: allow direct-write the gadgets' writes; the rule has no check mode
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+#include "Game/GameHelper.h"
+#include "Game/KT1/Rules/Commander/CommanderRule.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Targeting/TargetingApi.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+
+namespace CO = Core::Commander;
+
+namespace {
+float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
+float Energy(int32_t team) { return teamHandler.IsValidTeam(team) ? teamHandler.Team(team)->res.energy : 0.0f; }
+bool Refused(int32_t unit, int32_t target) { return Targeting::ManualFireRefusal(unit, target) != Core::Targeting::Refusal::None; }
+bool AtWork(const CUnit& u, const CCommandQueue& q) {   // R2: no shot while building, repairing, reclaiming or upgrading
+	if (Doors::Building(u) != Doors::NO_UNIT || Doors::ParamOf(u, "cmd_upgrading", 0.0f) == 1.0f) return true;
+	if (q.empty()) return false;
+	const int32_t c = q.front().GetID();
+	return c < 0 || c == CMD_REPAIR || c == CMD_RECLAIM || c == CMD_RESURRECT || c == CMD_CAPTURE;
+}
+} // namespace
+
+bool Commander::ShotAllow(int32_t id, int32_t team) {   // R2: refused below the stored energy
+	if (Energy(team) >= state.values.shot.minStored) return true;
+	Log("[M1] special shot refused for unit %d: stored energy below the threshold", id);
+	if (CUnit* u = Doors::Unit(id)) {
+		Doors::Param(*u, "cmb_refused", std::string("cmd_shot"));
+		Doors::Param(*u, "cmb_refused_frame", static_cast<float>(gs->frameNum));
+	}
+	return false;
+}
+
+void Commander::ShotCreated(int32_t projectile, int32_t owner) {
+	const CUnit* u = Doors::Unit(owner);
+	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (u == nullptr) return;
+	const auto* target = p != nullptr && p->weapon ? dynamic_cast<const CUnit*>(static_cast<const CWeaponProjectile*>(p)->GetTargetObject()) : nullptr;
+	CO::Shell& s = state.shells[projectile];
+	s = {};
+	s.team = u->team;
+	s.ground = target == nullptr;
+	s.target = target != nullptr ? target->id : CO::NONE;
+	state.inFlight[u->team] = state.inFlight[u->team] + 1;
+	state.lastShot[owner] = gs->frameNum;
+	Log("[M1J] {\"tag\":\"shot_launch\",\"frame\":%d,\"unit\":%d,\"ground\":%s}", gs->frameNum, owner, s.ground ? "true" : "false");
+}
+
+void Commander::ShotGone(int32_t projectile) {
+	state.Release(projectile);
+	state.shells.erase(projectile);
+}
+
+void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker) {
+	const auto it = state.shells.find(projectile);
+	if (it == state.shells.end()) return;
+	const CO::Shot& v = state.values.shot;
+	CO::Shell& s = it->second;
+	const int32_t team = s.team;
+	if (s.target != CO::NONE && Doors::Living(s.target) == nullptr) s.ground = true;   // case I: it lands on the ground
+	const bool ground = s.ground, shields = ShieldsApi::Active();
+	const float energy = Energy(team);
+	const auto n = state.inFlight.find(team);
+	const int32_t split = std::max(1, n != state.inFlight.end() ? n->second : 1);
+	float wanted = v.dmgMin;
+	if (!ground) {
+		std::vector<CO::Wanted> list;
+		for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.detect)) {
+			const CUnit* u = Doors::Unit(id);
+			const CO::Def* d = state.DefOf(u->unitDef->id);
+			if (d == nullptr || teamHandler.AlliedTeams(u->team, team) || !d->mobile || d->command) continue;
+			const float at[3] = {u->pos.x, u->pos.y, u->pos.z};
+			list.push_back({u->health, shields ? ShieldsApi::PersonalHealth(id) : 0.0f, shields && ShieldsApi::Sheltered(id, at)});
+		}
+		float best = 0;
+		if (CO::LargestWanted(list, best)) wanted = best;
+	}
+	const CO::Hit hit = CO::HitOf(v, energy, static_cast<float>(split), wanted);
+	if (teamHandler.IsValidTeam(team)) {
+		CTeam* t = teamHandler.Team(team);
+		t->res.energy = std::min(t->resStorage.energy, std::max(0.0f, energy - hit.cost));
+	}
+	state.Release(projectile);
+	const int32_t f = gs->frameNum;
+	// R7: every enemy the blast sphere reaches, its radius counted; no friendly damage
+	for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.radius + v.slack)) {
+		CUnit* u = Doors::Unit(id);
+		if (u == nullptr) continue;
+		const float reach = math::sqrt(Sq(u->midPos.x - p[0]) + Sq(u->midPos.y - p[1]) + Sq(u->midPos.z - p[2])) - u->radius;
+		if (reach > v.radius || teamHandler.AlliedTeams(u->team, team)) continue;
+		const CO::Def* d = state.DefOf(u->unitDef->id);
+		float amount = hit.damage;     // R8: fixed amounts
+		if (d != nullptr && d->structure) amount = v.vsStructure;
+		else if (d != nullptr && d->command) amount = v.vsCommand;
+		Doors::Damage(*u, amount, Doors::Unit(attacker), static_cast<int32_t>(v.weapon));
+		Log("[M1J] {\"tag\":\"shot_hit\",\"frame\":%d,\"victim\":%d,\"amount\":%.3f}", f, id, amount);
+	}
+	notes.push_back({"impact", {static_cast<float>(f), energy, static_cast<float>(split), hit.wanted, hit.damage, hit.cost, ground ? 1.0f : 0.0f}, ""});
+	Log("[M1J] {\"tag\":\"shot_impact\",\"frame\":%d,\"E\":%.3f,\"split\":%d,\"wanted\":%.3f,\"damage\":%.3f,\"cost\":%.3f,\"ground\":%s}",
+		f, energy, split, hit.wanted, hit.damage, hit.cost, ground ? "true" : "false");
+}
+
+// the nearest enemy in sight within the shot's range that a manual-fire order may take (ties: the lower id)
+int32_t Commander::NearestInReach(const CUnit& u, int32_t team) const {
+	int32_t best = Doors::NO_UNIT;
+	float bestD = 0;
+	for (const int32_t id : Doors::InCylinder(u.pos.x, u.pos.z, state.values.shot.range)) {
+		const CUnit* t = Doors::Unit(id);
+		if (teamHandler.AlliedTeams(t->team, team) || !losHandler->InLos(t, u.allyteam) || Refused(u.id, id)) continue;
+		const float d = u.midPos.distance(t->midPos);
+		if (best != Doors::NO_UNIT && (d > bestD || (d == bestD && id > best))) continue;
+		best = id;
+		bestD = d;
+	}
+	return best;
+}
+
+void Commander::ShotFrame(int32_t f) {
+	const CO::Shot& v = state.values.shot;
+	if (f % static_cast<int32_t>(state.values.arrival.tick) != 0) return;
+	std::vector<int32_t> keys;
+	for (const auto& [id, c] : state.units) keys.push_back(id);
+	for (const int32_t id : keys) {
+		const auto c = state.units.find(id);
+		CUnit* u = Doors::Unit(id);
+		if (c == state.units.end() || c->second.dead || c->second.arriving || u == nullptr) continue;
+		const int32_t team = c->second.team;
+		const CCommandQueue& q = Doors::Queue(*u);
+		const bool armed = !q.empty() && q.front().GetID() == CMD_MANUALFIRE;
+		if (armed && Energy(team) < v.minStored) {   // R2: became impossible
+			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(CMD_MANUALFIRE)}, ALT_KEY);
+			continue;
+		}
+		if (armed || state.automatic.count(id) == 0) continue;
+		const auto last = state.lastShot.find(id);
+		if (last != state.lastShot.end() && static_cast<float>(f - last->second) < v.period) continue;
+		if (Energy(team) < v.minStored || AtWork(*u, q)) continue;
+		const CUnit* near = CGameHelper::GetClosestEnemyUnit(u, u->pos, v.range, u->allyteam);
+		int32_t target = near != nullptr ? near->id : Doors::NO_UNIT;
+		if (near != nullptr && Refused(id, target)) target = NearestInReach(*u, team);
+		if (target != Doors::NO_UNIT) Doors::Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MANUALFIRE), 0.0f, static_cast<float>(target)}, ALT_KEY);
+	}
+}
+
+void Commander::ShotForget(int32_t id) {
+	state.automatic.erase(id);
+	state.lastShot.erase(id);
+}
+
+} // namespace KT1

@@ -1,0 +1,178 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system: FxWorld (version 1), WORLDDRAW family: the map's atmosphere, the water switch and the build footprints.
+//
+// Replaces:   gfx_fx_world.lua, LuaUI/fx/atmosphere.lua, LuaUI/fx/gl4_ground.lua (its frame look). The widget stands down.
+// Switch:     mod option kt1_fxworld, family kt1_fam_worlddraw. Unsynced, look only.
+// Data:       gamedata/fx_world (a data set without it keeps every map's own atmosphere)
+// Player:     KardashevFxAtmosphere, KardashevFxWater (off: the basic water), KardashevFxDecals; the guard skips new footprints.
+// Draws:      WorldPreUnit: an outline in the owner's colour under each structure being built
+// Doc:        game-build docs/engine/rules/worldlooks.md
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "LookConfig.h"
+
+#include "Game/KT1/Draw/FxCommon/FxRender.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/Env/ISky.h"
+#include "System/Misc/SpringTime.h"
+
+namespace KT1 {
+namespace {
+
+constexpr const char* NAME = "FxWorld";
+constexpr float POLL_S = 0.5f;            // DESIGN: seconds between two reads of the settings
+constexpr int WATER_DEFAULT = 4;          // DESIGN: bump-mapped water when the player had no other renderer remembered
+constexpr int FOOT_MAX = 512;             // DESIGN: footprints alive at once
+constexpr float FOOT_ALPHA = 0.8f;        // DESIGN
+constexpr float FOOT_LIFT = 2.0f;         // DESIGN: elmos
+constexpr int SCAN_EVERY = 4;             // DESIGN: drawn frames between two looks for new footprints
+constexpr float HALF_SQUARE = 4.0f;       // REQ OUT-0001: elmos of half a footprint square
+
+struct Sky { float3 fog, sky; float fogStart = 0.0f, fogEnd = 0.0f; };
+
+class FxWorldRule: public Rule, public DrawSystem {
+public:
+	FxWorldRule(): Rule({NAME, 1, false, "gfx_fx_world", false, true}) {}
+
+	void Start() override { if (!Looks::FrontEnd()) DrawPhases::Add(this); }
+	const char* Name() const override { return NAME; }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit); }
+	int Order() const override { return 7440; }   // DESIGN: WORLDDRAW
+	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
+	bool ReadsVisibleUnits() const override { return true; }
+	void Resumed() override { scanIn = 0; }
+
+	void Draw(const DrawContext& ctx) override {
+		const auto now = spring_gettime();
+		if (!started || (now - polled).toSecsf() >= POLL_S) {
+			if (!started) Begin();
+			polled = now;
+			Poll();
+		}
+		if (!decals || !drawable) return;
+		const float seconds = HudMatch::Seconds();
+		Drop(ctx.view);
+		if (--scanIn <= 0) {
+			scanIn = SCAN_EVERY;
+			for (const int id: ctx.facts.VisibleUnits()) Add(ctx.view, id, seconds);
+		}
+		if (feet.empty()) return;
+		quads.items.clear();
+		for (const auto& [id, quad]: feet) FxDraw::AddQuad(quads, quad);
+		renderer.Draw(quads, ctx.facts, seconds);
+	}
+	void Kill() override {
+		renderer.Kill();
+		feet.clear();
+		started = drawable = false;
+	}
+
+private:
+	void Begin() {
+		started = true;
+		atmosphere = water = -1;
+		FxDraw::InitQuads(quads, FOOT_MAX);
+		drawable = renderer.Init("FxWorld", FxDraw::GroundLook::Frame, FOOT_MAX, FOOT_LIFT);
+		if (const auto& sky = ISky::GetSky()) own = {float3(sky->fogColor), float3(sky->skyColor), sky->fogStart, sky->fogEnd};
+		table = HudData::Table("gamedata/fx_world");
+	}
+	void Poll() {
+		const int a = Looks::SettingOn("KardashevFxAtmosphere", true), w = Looks::SettingOn("KardashevFxWater", true);
+		if (a != atmosphere) {
+			atmosphere = a;
+			SetAtmosphere(a == 1);
+		}
+		if (w != water) {
+			const bool first = water < 0;
+			water = w;
+			if (!first || w == 0) SetWater(w == 1);   // at start an "on" switch keeps the player's renderer as it is
+		}
+		decals = Looks::SettingOn("KardashevFxDecals", true);
+		if (!decals) feet.clear();
+	}
+	static std::vector<float> Numbers(const Data::Node& node, const char* key) {
+		std::vector<float> out;
+		if (const auto* list = node.Find(key)) for (const auto& v: list->items) out.push_back(std::strtof(v.text.c_str(), nullptr));
+		return out;
+	}
+	void SetAtmosphere(bool on) const {
+		const auto& sky = ISky::GetSky();
+		if (sky == nullptr) return;
+		Sky want = own;
+		if (table != nullptr) {
+			if (const auto shares = Numbers(*table, "shares"); shares.size() == 2) {   // DESIGN: start, end: no distance fog either way (TER-008 v5 R8)
+				want.fogStart = shares[0];
+				want.fogEnd = shares[1];
+			}
+			const auto biome = Looks::ReadMapLook().ownBiome;
+			const auto* biomes = table->Find("biomes");
+			const auto* b = on && biomes != nullptr && !biome.empty() ? biomes->Find(biome.c_str()) : nullptr;
+			if (b != nullptr) {
+				const auto fog = Numbers(*b, "fog"), tint = Numbers(*b, "tint");
+				if (fog.size() == 3) want.fog = {fog[0], fog[1], fog[2]};                // DESIGN: r, g, b
+				if (tint.size() == 3) want.sky = {own.sky.x * tint[0], own.sky.y * tint[1], own.sky.z * tint[2]};   // DESIGN: r, g, b
+			}
+		}
+		sky->fogColor = want.fog;
+		sky->skyColor = want.sky;
+		sky->fogStart = want.fogStart;
+		sky->fogEnd = want.fogEnd;
+		sky->SetUpdated();
+	}
+	static int Level(const char* key) {
+		const auto text = HudMatch::Config(key);
+		return text.empty() ? WATER_DEFAULT : std::atoi(text.c_str());
+	}
+	static void SetWater(bool on) {
+		const int now = Level("Water");
+		if (on) {
+			if (now != 0) return;
+			const int kept = Level("KardashevFxWaterLevel");
+			Looks::Command("water " + std::to_string(kept == 0 ? WATER_DEFAULT : kept));
+		} else if (now != 0) {
+			HudMatch::SetConfig("KardashevFxWaterLevel", std::to_string(now));
+			Looks::Command("water 0");
+		}
+	}
+	void Add(const DrawView& view, int id, float seconds) {
+		if (feet.contains(id) || feet.size() >= FOOT_MAX || Looks::GuardLimits()) return;
+		UnitStatus s;
+		UnitDefView def;
+		if (!view.Status(id, s) || !s.hasBuild || !s.beingBuilt || s.defId == 0 || !view.UnitDefInfo(s.defId, def)) return;
+		if (!def.immobile && def.speed > 0.0f) return;
+		float hx = def.xsize * HALF_SQUARE, hz = def.zsize * HALF_SQUARE;
+		if (s.hasFront && std::fabs(s.front.x) > std::fabs(s.front.z)) std::swap(hx, hz);   // turned a quarter
+		float c[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+		view.TeamColour(s.team, c);
+		feet[id] = {{s.pos.x, s.pos.z, hx, hz}, {c[0], c[1], c[2], FOOT_ALPHA}, {seconds, 0.0f, 1.0f, 0.0f}};   // DESIGN: r, g, b
+	}
+	// finished, destroyed or out of sight
+	void Drop(const DrawView& view) {
+		UnitStatus s;
+		std::erase_if(feet, [&](const auto& f) { return !view.Status(f.first, s) || !s.hasBuild || !s.beingBuilt; });
+	}
+
+	FxDraw::GroundQuadRenderer renderer;
+	FxDraw::InstanceList<FxDraw::GroundQuad> quads;
+	std::map<int, FxDraw::GroundQuad> feet;
+	const Data::Node* table = nullptr;
+	Sky own;
+	spring_time polled;
+	int atmosphere = -1, water = -1, scanIn = 0;
+	bool started = false, drawable = false, decals = true;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(FxWorld, 7440, FxWorldRule)
+
+} // namespace KT1

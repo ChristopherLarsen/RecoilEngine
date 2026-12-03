@@ -31,6 +31,7 @@ CUnit* Unit(int32_t id);                                                  // Val
 CUnit* Living(int32_t id);                                                // valid and not GetUnitIsDead
 std::vector<int32_t> AllUnits();                                          // GetAllUnits
 std::vector<int32_t> TeamUnits(int32_t team);                             // GetTeamUnits
+std::vector<int32_t> InSphere(float x, float y, float z, float radius);   // GetUnitsInSphere: by mid point
 std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team = NO_UNIT);   // GetUnitsInCylinder(x, z, radius[, team])
 const CCommandQueue& Queue(const CUnit& u);                               // GetUnitCommands' queue
 bool Paused(const CUnit& u);                                              // GG.Eco.Paused: a wait in front of any builder's queue
@@ -45,7 +46,7 @@ void Health(CUnit& u, float value);                                       // Set
 void HealthAndBuild(CUnit& u, float health, float build);                 // SetUnitHealth(u, { health, build })
 CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int32_t team);   // CreateUnit; nullptr: the unit limit
 void Kill(CUnit& u, bool selfDestruct, bool reclaimed, CUnit* attacker = nullptr);            // DestroyUnit
-void Damage(CUnit& u, float damage, CUnit* attacker);                     // AddUnitDamage(u, damage, 0, attacker)
+void Damage(CUnit& u, float damage, CUnit* attacker, int32_t weapon = NO_UNIT);   // AddUnitDamage(u, damage, 0, attacker, weapon)
 void Goal(CUnit& u, float x, float y, float z, float radius);             // SetUnitMoveGoal
 void Place(CUnit& u, float x, float z);                                   // SetUnitPosition(u, x, z)
 void PlaceAt(CUnit& u, float x, float y, float z);                        // SetUnitPosition(u, x, y, z)

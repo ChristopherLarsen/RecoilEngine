@@ -1,0 +1,169 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: StartLayout.h, as mch_logic.lua has it: in float, in its order.
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Core/MatchStart/StartLayout.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
+
+namespace KT1::Core::MatchStart {
+
+namespace {
+constexpr float MODULUS = 2147483647.0f;   // DESIGN (mch_logic.lua): Park-Miller's, in float
+constexpr float TIE = 1e-9f;               // DESIGN (mch_logic.lua): a tie of two sums
+constexpr int WARM = 12;                   // DESIGN (mch_logic.lua): steps before the first draw
+
+float Mod(float a, float b) { return a - std::floor(a / b) * b; }   // DESIGN: Lua's %
+std::vector<int32_t> Shuffle(std::vector<int32_t> t, Rng& rng) {
+	for (int32_t i = static_cast<int32_t>(t.size()); i >= 2; --i) std::swap(t[i - 1], t[rng.Next(i) - 1]);   // DESIGN: down to the second
+	return t;
+}
+std::vector<int32_t> Rest(const std::vector<int32_t>& in, int32_t n) {
+	std::vector<int32_t> out;
+	for (int32_t i = 1; i <= n; ++i) if (std::find(in.begin(), in.end(), i) == in.end()) out.push_back(i);
+	return out;
+}
+// the splits whose sums differ least: the seed picks one. flex: any within the tolerance, when there is one
+std::vector<int32_t> Split(const std::vector<float>& value, int32_t k, float flex, Rng& rng) {
+	float total = 0, best = std::numeric_limits<float>::infinity();
+	for (const float v : value) total = total + v;
+	std::vector<std::vector<int32_t>> least, within;
+	for (const std::vector<int32_t>& s : Subsets(static_cast<int32_t>(value.size()), k)) {
+		float sum = 0;
+		for (const int32_t i : s) sum = sum + value[i - 1];
+		const float d = std::fabs(total - sum - sum);
+		if (flex >= 0 && d <= flex * total + TIE) within.push_back(s);
+		if (d < best - TIE) {
+			best = d;
+			least = {s};
+		} else if (std::fabs(d - best) <= TIE) {
+			least.push_back(s);
+		}
+	}
+	const std::vector<std::vector<int32_t>>& list = within.empty() ? least : within;
+	return list[rng.Next(static_cast<int32_t>(list.size())) - 1];
+}
+std::vector<float> Ratings(const std::vector<Army>& armies) {   // an army without one: the median
+	std::vector<float> known, out;
+	for (const Army& a : armies) if (a.rated) known.push_back(a.rating);
+	std::sort(known.begin(), known.end());
+	const float median = known.empty() ? 0.0f : known[(known.size() + 1) / 2 - 1];   // DESIGN: the lower middle
+	for (const Army& a : armies) out.push_back(a.rated ? a.rating : median);
+	return out;
+}
+void Seat(Layout& out, const std::vector<int32_t>& slots, const std::vector<int32_t>& points, int32_t team) {
+	for (size_t i = 0; i < slots.size() && i < points.size(); ++i) {
+		out.pointOf[slots[i] - 1] = points[i];
+		out.team[slots[i] - 1] = team;
+	}
+}
+} // namespace
+
+Rng::Rng(float seed) {
+	s = Mod(std::floor(seed) * 2654435761.0f + 12345.0f, MODULUS);   // DESIGN (mch_logic.lua): the scramble
+	if (s <= 0) s = 1;
+	for (int i = 0; i < WARM; ++i) Step();
+}
+float Rng::Step() { return s = Mod(s * 16807.0f, MODULUS); }         // DESIGN: Park-Miller's multiplier
+int32_t Rng::Next(int32_t n) {
+	const float r = Step() / MODULUS;
+	return std::clamp(static_cast<int32_t>(std::floor(r * static_cast<float>(n))) + 1, 1, std::max(1, n));
+}
+
+std::vector<std::vector<int32_t>> Subsets(int32_t n, int32_t k) {
+	std::vector<std::vector<int32_t>> out;
+	std::vector<int32_t> cur;
+	const auto Rec = [&](const auto& self, int32_t start, int32_t left) -> void {
+		if (left == 0) {
+			out.push_back(cur);
+			return;
+		}
+		for (int32_t i = start; i <= n - left + 1; ++i) {
+			cur.push_back(i);
+			self(self, i + 1, left - 1);
+			cur.pop_back();
+		}
+	};
+	Rec(Rec, 1, k);
+	return out;
+}
+
+std::vector<int32_t> AutoTeams(const std::string& pattern, const std::vector<Point>& at, float cx, float cz) {
+	std::vector<int32_t> team(at.size(), 0);
+	if (pattern == "odd_even") {
+		for (size_t i = 0; i < at.size(); ++i) team[i] = i % 2 == 0 ? 1 : 2;   // DESIGN: the two teams
+		return team;
+	}
+	if (pattern != "top_bottom" && pattern != "left_right") return {};
+	int32_t size[2] = {0, 0};
+	std::vector<size_t> onLine;
+	for (size_t i = 0; i < at.size(); ++i) {
+		const float d = pattern == "top_bottom" ? at[i].z - cz : at[i].x - cx;
+		if (d == 0) {
+			onLine.push_back(i);
+			continue;
+		}
+		team[i] = d < 0 ? 1 : 2;       // DESIGN: the two teams
+		++size[team[i] - 1];
+	}
+	for (const size_t i : onLine) {    // R6: the fewer members, then the lower slot's team
+		int32_t t = 1;
+		if (size[0] != size[1]) t = size[0] < size[1] ? 1 : 2;   // DESIGN: the two teams
+		else if (i != 0 && team[0] != 0) t = team[0];
+		team[i] = t;
+		++size[t - 1];
+	}
+	return team;
+}
+
+Layout Assign(const Spec& spec) {
+	const int32_t n = static_cast<int32_t>(spec.armies.size());
+	Rng rng(spec.seed);
+	Layout out;
+	out.pointOf.assign(n, 0);
+	out.team.assign(n, 0);
+	std::vector<int32_t> slots;
+	for (int32_t i = 1; i <= n; ++i) slots.push_back(i);
+	const bool fixed = spec.mode == "fixed";
+	if (fixed || spec.mode == "random") {            // R1, R2
+		out.pointOf = fixed ? slots : Shuffle(slots, rng);
+		std::vector<Point> at;
+		for (const int32_t p : out.pointOf) at.push_back(spec.points[p - 1]);
+		const std::vector<int32_t> team = AutoTeams(spec.autoTeam, at, spec.centreX, spec.centreZ);
+		if (!team.empty()) out.team = team;
+		return out;
+	}
+	if (spec.autoTeam == "top_bottom" || spec.autoTeam == "left_right") {   // the points' two groups are fixed; the armies are split between them
+		const std::vector<Point> first(spec.points.begin(), spec.points.begin() + n);
+		const std::vector<int32_t> g = AutoTeams(spec.autoTeam, first, spec.centreX, spec.centreZ);
+		std::vector<int32_t> points[2];
+		for (int32_t i = 1; i <= n; ++i) points[g[i - 1] - 1].push_back(i);
+		const std::vector<int32_t> one = Split(Ratings(spec.armies), static_cast<int32_t>(points[0].size()), -1, rng);
+		const std::vector<int32_t> a = Shuffle(points[0], rng), b = Shuffle(points[1], rng);
+		Seat(out, one, a, 1);
+		Seat(out, Rest(one, n), b, 2);               // DESIGN: the two teams
+		return out;
+	}
+	// R3: teams by the pattern, or two whose ratings differ least; then two groups of points whose quality differs least
+	std::vector<int32_t> one;
+	if (spec.autoTeam == "odd_even") {
+		for (const int32_t i : slots) if (i % 2 == 1) one.push_back(i);   // DESIGN: the odd slots
+	} else {
+		one = Split(Ratings(spec.armies), (n + 1) / 2, -1, rng);          // DESIGN: the larger half
+	}
+	std::vector<float> quality;
+	for (int32_t i = 0; i < n; ++i) {
+		const float dx = spec.points[i].x - spec.centreX, dz = spec.points[i].z - spec.centreZ;
+		quality.push_back(std::sqrt(dx * dx + dz * dz));
+	}
+	const std::vector<int32_t> s = Split(quality, static_cast<int32_t>(one.size()), spec.mode == "balanced_flex" ? spec.flexTolerance : -1.0f, rng);
+	const std::vector<int32_t> a = Shuffle(s, rng), b = Shuffle(Rest(s, n), rng);
+	Seat(out, one, a, 1);
+	Seat(out, Rest(one, n), b, 2);                   // DESIGN: the two teams
+	return out;
+}
+
+} // namespace KT1::Core::MatchStart

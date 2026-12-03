@@ -216,6 +216,8 @@ std::vector<int> Builders(lua_State* L) {
 	return out;
 }
 
+const std::vector<C::Deposit>& Points() { return Deposits(); }
+
 int Facing() { return guihandler == nullptr ? 0 : guihandler->buildFacing; }
 void SetFacing(int facing) { if (guihandler != nullptr) guihandler->SetBuildFacing(facing); }
 int Spacing() { return guihandler == nullptr ? 0 : guihandler->buildSpacing; }

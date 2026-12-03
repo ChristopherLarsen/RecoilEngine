@@ -1,0 +1,20 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: AirAttackState.h, as the gadgets have it.
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Core/AirAttack/AirAttackState.h"
+
+#include <algorithm>
+
+namespace KT1::Core::AirAttack {
+
+float Side(float tx, float tz, float ux, float uz, float vx, float vz) {
+	const float cross = (uz - tz) * vx - (ux - tx) * vz;
+	return cross < 0 ? -1.0f : 1.0f;
+}
+float GoalRadius(float r, float rho, float near) { return std::max(near * r, 2 * r - rho); }   // DESIGN: half as far out as it lags
+bool Passed(float minD, float d, float trigger) { return minD <= trigger && d > minD; }
+float Draw(float random, float mult) { return 1 + (mult - 1) * random; }
+bool GivesBack(const Pass& p, int32_t f, int32_t window) { return p.attacked && f - p.lastAt <= window * 2; }   // DESIGN: two windows
+
+} // namespace KT1::Core::AirAttack

@@ -1,0 +1,56 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core tests: command units, as the unit_cmd gadgets have it.
+#include "Game/KT1/Core/Commander/CommanderState.h"
+
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace CO = KT1::Core::Commander;
+namespace Registry = KT1::Core::Registry;
+
+KT1_CASE("COMMANDER-OUT", "the wanted damage leaves sheltered units out") {
+	float best = 0;
+	KT1_CHECK(!CO::LargestWanted({}, best));
+	KT1_CHECK(!CO::LargestWanted({{900, 0, true}}, best));
+	KT1_CHECK(CO::LargestWanted({{900, 0, true}, {100, 50, false}, {120, 0, false}}, best));
+	KT1_CHECK(best == 150);
+}
+KT1_CASE("COMMANDER-CLAMPS", "a hit splits the energy and clamps") {
+	CO::Shot v;
+	v.dmgMin = 10; v.dmgMax = 100; v.fraction = 0.5f; v.perDamage = 2; v.minStored = 50;
+	KT1_CHECK(CO::HitOf(v, 400, 1, 1000).damage == 100);
+	KT1_CHECK(CO::HitOf(v, 400, 2, 1000).damage == 50);
+	KT1_CHECK(CO::HitOf(v, 400, 1, 1).damage == 10);
+	KT1_CHECK(CO::HitOf(v, 40, 1, 1000).damage == 10);     // below the threshold: what it can pay
+	KT1_CHECK(CO::HitOf(v, 20, 1, 1000).cost == 10);
+}
+KT1_CASE("COMMANDER-ONCE", "a shell is released once") {
+	CO::State s;
+	s.shells[7] = {1, CO::NONE, true, false};
+	s.inFlight[1] = 2;
+	s.Release(7);
+	s.Release(7);
+	s.Release(8);
+	KT1_CHECK(s.inFlight[1] == 1);
+}
+KT1_CASE("COMMANDER-WRAP", "heading differences wrap") {
+	KT1_CHECK(CO::Wrap(40000) == 40000.0f - 65536.0f);
+	KT1_CHECK(CO::Wrap(-40000) == 65536.0f - 40000.0f);
+	KT1_CHECK(CO::Wrap(5) == 5);
+}
+KT1_CASE("COMMANDER-BACK", "saved state comes back") {
+	CO::State s, t;
+	s.values.shot.radius = 12;
+	s.defs[3].command = true;
+	s.units[9].regen = 4;
+	s.direct[9] = {1, 2, 3, 40};
+	s.automatic[9] = 1;
+	Registry::Writer w;
+	Registry::WalkOut a(w);
+	a(s);
+	Registry::Reader r(w.Bytes());
+	Registry::WalkIn b(r);
+	b(t);
+	KT1_CHECK((b.Ok() && t.values.shot.radius == 12 && t.IsCommand(3) && t.units[9].regen == 4 && t.direct[9].since == 40));
+	KT1_CHECK(t.automatic.count(9) == 1);
+}

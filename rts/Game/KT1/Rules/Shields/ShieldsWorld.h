@@ -17,6 +17,9 @@ namespace KT1::ShieldsSide {
 
 std::vector<std::pair<std::string, float>> ParseAbsorb(const std::string& text);   // shd_absorb, in the string's order
 
+// a look-only note (MsgHit, MsgState, MsgGone) as a display event: FxFields draws the shields
+void Show(const Core::Shields::Note& note, const Core::Shields::ShieldDef& def);
+
 class EngineWorld : public Core::Shields::ShieldWorld, public Core::Shields::ShotWorld {
 public:
 	bool Position(int32_t unit, float (&pos)[3]) override;
