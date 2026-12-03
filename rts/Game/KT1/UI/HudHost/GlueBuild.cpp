@@ -253,8 +253,6 @@ void Build(lua_State* L) {
 
 void Placement(lua_State* L) {
 	NewTable(L, {{"ArmStamp", LArmStamp}, {"Shown", LShown}, {"Hover", LHover}, {"OverMap", LOverMap}});
-	lua_pushvalue(L, BRIDGE);                      // gfx_build_grid.lua hands over the adjacency partners
-	lua_setfield(L, -2, "native");
 	SetWg(L, "hudPlacement");
 }
 

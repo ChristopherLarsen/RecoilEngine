@@ -76,10 +76,18 @@ std::string Player::TeamFaction(int team) const {
 }
 
 const C::UnitSounds& Player::Sounds(int def) {
+	static const C::UnitSounds NONE{};
+	if (!data) return NONE;
 	const auto found = classes.find(def);
 	if (found != classes.end()) return found->second;
 	const auto facts = SoundReads::Facts(def);
 	return classes.emplace(def, C::Classify(*data, facts ? &*facts : nullptr)).first->second;
+}
+
+const C::Channel* Player::ChannelOf(const std::string& name) const {
+	if (!data) return nullptr;
+	const auto found = data->channels.find(name);
+	return found == data->channels.end() ? nullptr : &found->second;
 }
 
 std::optional<float> Player::Drop(const std::string& event, const char* reason, const std::string& channel) {
@@ -94,6 +102,7 @@ std::optional<float> Player::Drop(const std::string& event, const char* reason, 
 
 void Player::Held(const std::string& event, unsigned n) {
 	cues += n;
+	if (!data) return;
 	const auto ev = data->events.find(event);
 	total.dropped += static_cast<int>(n);
 	reasons["zoom"] += static_cast<int>(n);
@@ -121,6 +130,7 @@ bool Player::Engine(const std::string& item, float volume, const std::optional<A
 }
 
 std::optional<float> Player::Play(const std::string& event, const Subject& subject, const Options& o) {
+	if (!data) return Drop(event, "no_data");
 	const auto found = data->events.find(event);
 	if (found == data->events.end()) return Drop(event, "unknown_event");
 	const auto& ev = found->second;
@@ -184,12 +194,12 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (meta != nullptr) if (const auto t = data->tiers.find(meta->tier); t != data->tiers.end()) tier = &t->second;
 	if (tier != nullptr && at && tier->zoomCut && !o.seen && CameraHeight() > *tier->zoomCut) return Drop(event, "zoom", ch);
 	if (tier != nullptr && tier->budget > 0.0f && !admission.SpendTier(meta->tier, tier->budget, density, now)) return Drop(event, "budget", ch);
-	const float priority = tier != nullptr ? tier->priority : 0.0f;
-	const auto& channel = data->channels.at(ch);
-	if (!admission.AdmitVoice(ch, channel.maxVoices, priority, now)) return Drop(event, "voices", ch);
+	const float priority = tier != nullptr ? tier->priority : 0.0f, length = meta != nullptr ? meta->length : 1.0f;   // DESIGN: see Audio::Rules::Item
+	const auto* channel = ChannelOf(ch);
+	if (channel == nullptr) return Drop(event, "no_channel", ch);
+	if (!admission.AdmitVoice(ch, channel->maxVoices, priority, now)) return Drop(event, "voices", ch);
 
-	const float length = meta != nullptr ? meta->length : 1.0f;   // DESIGN: see Audio::Rules::Item
-	if (!Engine(pitched.name, o.volume, o.flat ? std::nullopt : at, channel.engine)) return Drop(event, "device", ch);
+	if (!Engine(pitched.name, o.volume, o.flat ? std::nullopt : at, channel->engine)) return Drop(event, "device", ch);
 	admission.RecordPlayed(event, View(unitKey), {ch, pitched.name, priority, now + length}, now);
 	++total.played;
 	++perChannel[ch].played;
@@ -222,7 +232,9 @@ void Player::StartAmbience() {
 }
 
 void Player::Ambience(float now) {
-	if (!ambience.started) return;
+	if (!ambience.started || !data) return;
+	const auto* bed = ChannelOf("ambience");
+	if (bed == nullptr) return;
 	const auto& a = data->ambience;
 	if (now >= ambience.eval) {
 		ambience.eval = now + EVALUATE;
@@ -259,7 +271,7 @@ void Player::Ambience(float now) {
 			const auto item = PickItem("shared." + family + "." + id, layer->second.item);
 			const auto meta = data->items.find(item);
 			const float length = meta == data->items.end() ? a.length : meta->second.length;
-			if (!device.Blocked(now)) Engine(item, std::min(1.0f, gain), std::nullopt, data->channels.at("ambience").engine);
+			if (!device.Blocked(now)) Engine(item, std::min(1.0f, gain), std::nullopt, bed->engine);
 			admission.TrackVoice({"ambience", item, BED_PRIORITY, now + length});
 			++perChannel["ambience"].played;
 			ambience.next[id] = now + length - a.fade;
@@ -283,7 +295,8 @@ std::vector<std::string> Player::Overlay(float now) {
 		int n = 0;
 		for (const auto& voice: admission.Active()) n += voice.channel == ch ? 1 : 0;
 		const auto& c = perChannel[ch];
-		out.push_back(Fmt("  %-8s %2d/%-2d active   played %-5d dropped %d", ch, n, static_cast<int>(data->channels.at(ch).maxVoices), c.played, c.dropped));
+		const auto* channel = ChannelOf(ch);
+		out.push_back(Fmt("  %-8s %2d/%-2d active   played %-5d dropped %d", ch, n, channel == nullptr ? 0 : static_cast<int>(channel->maxVoices), c.played, c.dropped));
 	}
 	std::string drops = "  drops:";
 	for (const auto& [r, n]: reasons) drops += " " + r + "=" + std::to_string(n);
