@@ -5,7 +5,7 @@
 // Replaces:   LuaRules/Gadgets/gfx_shots.lua with LuaRules/cfx_ribbons_gl4.lua, fx_prim.lua, fx_projsnap.lua and
 //             LuaUI/fx/shots.lua
 // Switch:     mod option kt1_shotfollower (empty: the family's, kt1_fam_effects), default off. Unsynced: draw only.
-// Config:     data/kt1/shotfollower.json (ShotTrack.h FollowerConfig) and data/kt1/fxroster.json. A weapon's recipe is
+// Config:     the baked table gamedata/fx_shotfollower of the match's set, else data/kt1/shotfollower.json (ShotTrack.h FollowerConfig) and data/kt1/fxroster.json. A weapon's recipe is
 //             the row named <fx_class>.<faction>.<tier>[.<variant>]; a weapon without such a row is not followed.
 // Reads:      DrawView, FrameFacts, the EFFECTS family's snapshots (Core/FxEvents/FxSamples.h: the fxevents system must
 //             be on) and its ShotEnd events. No Sim/ include.
@@ -34,6 +34,7 @@
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -56,6 +57,8 @@ constexpr float STAIN_TURN_Z = 0.11f;     // DESIGN (gfx_shots.lua Stain)
 constexpr float FULL_TURN = 6.283f;       // DESIGN (gfx_shots.lua Stain)
 // DESIGN (gfx_shots.lua Stain): the selected craters.
 constexpr std::string_view STAIN_TEXTURES[] = {"mainscar_1", "mainscar_2", "mainscar_3", "mainscar_4"};
+
+constexpr const char* TABLE = "gamedata/fx_shotfollower";   // the match's set (recipes); else the config file
 
 // a mod option's number; false: unset or not a number
 bool ModNumber(const char* key, float& value) {
@@ -82,6 +85,8 @@ void System::Start() {
 	primProofOnly = scene != options.end() && scene->second == "prim_hold"
 		&& capture != options.end() && capture->second == "1";
 	roster = Data::Load<KT1::FxDraw::RosterConfig>("fxroster");
+	std::string table;
+	if (HudData::TableText(TABLE, table)) Data::Log(Key(), ReadFollowerConfig(table, Data::GameStrictness(), config));
 	KT1::FxDraw::View().Init({});
 	ends.reserve(ENDS_MAX);
 	DrawPhases::Add(this);
@@ -172,7 +177,7 @@ System* System::Running() {
 
 bool System::Reload(const char* why) {
 	std::string text;
-	const bool found = Data::ReadText(Key(), text);
+	const bool found = HudData::TableText(TABLE, text) || Data::ReadText(Key(), text);
 	const Data::Report report = ReadFollowerConfig(found ? std::optional<std::string_view>(text) : std::nullopt,
 		Data::GameStrictness(), config);
 	Data::Log(Key(), report);

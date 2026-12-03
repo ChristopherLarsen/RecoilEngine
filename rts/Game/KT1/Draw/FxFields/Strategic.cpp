@@ -1,30 +1,219 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 engine-free
-// KT1 FxFields: the strategic missile look rules. Stub (LUA-FREE H01): step D14 writes the bodies.
+// KT1 FxFields: the look rules of strategic missiles, interceptors and long-range shells (LUA-FREE D17; LuaUI/fx/strategic.lua).
 
 #include "Game/KT1/Draw/FxFields/Strategic.h"
 
-namespace KT1::FxFields {
+#include <algorithm>
+#include <cmath>
 
-bool Allowed(StrategicEffect, const EffectSwitches&) { return false; }
-Viewer ViewerOf(int32_t, int32_t, bool) { return Viewer::Enemy; }
-Warning LaunchWarning(const StrategicLookConfig&, const Core::Fx::StrategicLaunch&, Viewer, const char*, float) { return {}; }
-Warning InterceptWarning(const StrategicLookConfig&, const Core::Fx::StrategicLaunch&, Viewer, bool, bool, float, float,
-	float) { return {}; }
-bool MergePing(const StrategicLookConfig&, std::vector<RecentPing>&, float, float, int32_t, float) { return false; }
-FlightPlan PlanFlight(const StrategicLookConfig&, const Core::Fx::StrategicLaunch&, float) { return {}; }
-FlightPoint MissileAt(const StrategicLookConfig&, const Core::Fx::StrategicLaunch&, const FlightPlan&, float,
-	const GroundAt&) { return {}; }
-int32_t TrailStage(const StrategicLookConfig&, const FlightPlan&, float) { return 0; }
-void SimMissileAt(const Core::Fx::StrategicLaunch&, float, float, float& x, float& z) { x = 0.0f; z = 0.0f; }
-Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig&, const Core::Fx::StrategicLaunch&, const FlightPlan&, float,
-	float, float, float, float, float, const GroundAt&) { return {}; }
-FlightPoint InterceptorAt(const FlightPlan&, const Core::Fx::Vec3&, const Core::Fx::Vec3&, float) { return {}; }
-ImpactLook ImpactAt(const StrategicLookConfig&, float, float) { return {}; }
-ImpactLook ShellImpactAt(const StrategicLookConfig&, float) { return {}; }
-float ShakeAt(float, float, float, float, float) { return 0.0f; }
-bool IsStrategicShell(const StrategicLookConfig&, const ShellInfo&) { return false; }
-bool Landing(const StrategicLookConfig&, const Core::Fx::Vec3&, const Core::Fx::Vec3&, float, float, const GroundAt&,
-	Core::Fx::Vec3&, int32_t&) { return false; }
+namespace KT1::FxFields {
+namespace {
+
+using Core::Fx::Vec3;
+constexpr float QUARTER = 1.57079632679489661923f;   // DESIGN: a quarter turn
+
+float Clamp01(float v) { return std::max(0.0f, std::min(1.0f, v)); }
+float At(const GroundAt& g, float x, float z) { return g.height != nullptr ? g.height(g.ctx, x, z) : 0.0f; }
+float Distance(float ax, float az, float bx, float bz) { return std::hypot(ax - bx, az - bz); }
+
+void Ping(Warning& w, float x, float z, const char* label) { w.pings[w.pingCount++] = {x, z, label}; }
+
+} // namespace
+
+bool Allowed(StrategicEffect e, const EffectSwitches& s) {
+	switch (e) {
+		case StrategicEffect::Warning:
+		case StrategicEffect::Marker:
+		case StrategicEffect::Missile: return true;
+		case StrategicEffect::Flash: return !s.reduceMotion && s.lights;
+		case StrategicEffect::Crater: return s.decals;
+		case StrategicEffect::Shake: return !s.reduceMotion && s.shake;
+		default: return s.particles;
+	}
+}
+
+Viewer ViewerOf(int32_t allyTeam, int32_t viewerAllyTeam, bool full) {
+	if (full) return Viewer::Spectator;
+	return allyTeam == viewerAllyTeam ? Viewer::Own : Viewer::Enemy;
+}
+
+Warning LaunchWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer, const char* teamName,
+	float stepSeconds) {
+	Warning w;
+	w.on = true;
+	w.relation = viewer;
+	w.sound = c.alert_kind;
+	w.at = static_cast<float>(e.orderStep) * stepSeconds;
+	if (viewer == Viewer::Own) {
+		w.text = c.warn_own;
+		w.sound = c.alert_kind_own;
+		Ping(w, e.x, e.z, "target");
+	} else if (viewer == Viewer::Spectator) {
+		w.text = c.warn_spectator;
+		if (const size_t at = w.text.find("%s"); at != std::string::npos) w.text.replace(at, 2, teamName);   // DESIGN: "%s" is two characters
+		Ping(w, e.sx, e.sz, "launch");
+		Ping(w, e.x, e.z, "target");
+	} else {
+		w.text = c.warn_enemy;
+	}
+	w.edge = w.pingCount == 0;
+	return w;
+}
+
+Warning InterceptWarning(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, Viewer viewer, bool involvedAlly,
+	bool seesIntercept, float x, float z, float stepSeconds) {
+	Warning w;
+	w.on = true;
+	w.relation = viewer;
+	w.text = c.warn_intercepted;
+	w.sound = c.alert_kind_intercept;
+	w.at = static_cast<float>(e.interceptStep) * stepSeconds;
+	if (viewer != Viewer::Enemy || involvedAlly || seesIntercept) Ping(w, x, z, "intercept");
+	return w;
+}
+
+bool MergePing(const StrategicLookConfig& c, std::vector<RecentPing>& recent, float x, float z, int32_t team, float now) {
+	std::erase_if(recent, [&](const RecentPing& r) { return now - r.time > c.ping_merge_s; });
+	for (RecentPing& r: recent) {
+		if (r.team == team && Distance(r.x, r.z, x, z) <= c.ping_merge_dist) {
+			r.time = now;
+			return true;
+		}
+	}
+	recent.push_back({x, z, now, team});
+	return false;
+}
+
+FlightPlan PlanFlight(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, float stepSeconds) {
+	FlightPlan p;
+	p.order = static_cast<float>(e.orderStep) * stepSeconds;
+	p.liftoff = static_cast<float>(e.launchStep) * stepSeconds;
+	p.hit = static_cast<float>(e.hitStep) * stepSeconds;
+	p.ends = p.hit;
+	if (e.interceptStep > 0) {
+		p.intercepted = true;
+		p.intercept = static_cast<float>(e.interceptStep) * stepSeconds;
+		const float need = p.intercept - c.intercept_lead_s;
+		if (need < p.liftoff) p.liftoff = std::max(p.order + c.min_liftoff_s, need);
+		p.liftoff = std::min(p.liftoff, p.intercept - stepSeconds);
+		p.interceptorStart = std::max(p.order, need);
+		p.ends = p.intercept;
+	}
+	p.liftoff = std::max(p.order, p.liftoff);
+	return p;
+}
+
+FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float now,
+	const GroundAt& ground) {
+	constexpr float EPS = 1e-4f;     // DESIGN: the step's own time counts as reached
+	FlightPoint out;
+	if (now < plan.liftoff - EPS || now > plan.ends + EPS) return out;
+	const float g0 = At(ground, e.sx, e.sz), g1 = At(ground, e.x, e.z);
+	const float u = Clamp01((now - plan.liftoff) / std::max(EPS, plan.hit - plan.liftoff));
+	const float dist = Distance(e.x, e.z, e.sx, e.sz);
+	const float top = std::max(c.cruise_min, std::min(c.cruise_max, dist * c.cruise_factor)) + std::max(g0, g1);
+	const float riseTop = g0 + (top - g0) * c.rise_top;
+	if (u <= c.rise_end) {
+		const float t = u / c.rise_end;
+		return {FlightPhase::Climb, {e.sx, g0 + (riseTop - g0) * t * t, e.sz}, t};
+	}
+	float h = 0.0f, y = top;
+	if (u <= c.turn_end) {
+		const float t = (u - c.rise_end) / (c.turn_end - c.rise_end);
+		h = c.turn_share * (1.0f - std::cos(t * QUARTER));
+		y = riseTop + (top - riseTop) * std::sin(t * QUARTER);
+	} else if (u <= c.cruise_end) {
+		const float t = (u - c.turn_end) / (c.cruise_end - c.turn_end);
+		h = c.turn_share + (1.0f - c.turn_share - c.dive_share) * t;
+	} else {
+		const float t = (u - c.cruise_end) / (1.0f - c.cruise_end);
+		h = 1.0f - c.dive_share + c.dive_share * std::sin(t * QUARTER);
+		y = top + (g1 - top) * (1.0f - std::cos(t * QUARTER));
+	}
+	out.phase = FlightPhase::Arc;
+	out.pos = {e.sx + (e.x - e.sx) * h, y, e.sz + (e.z - e.sz) * h};
+	out.share = (u - c.rise_end) / (1.0f - c.rise_end);
+	return out;
+}
+
+int32_t TrailStage(const StrategicLookConfig& c, const FlightPlan& plan, float now) {
+	int32_t n = 0, i = 0;
+	for (const float s: c.trail_stages) {
+		++i;
+		if (now - plan.liftoff >= s) n = i;
+	}
+	return n;
+}
+
+void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSeconds, float& x, float& z) {
+	const float launch = static_cast<float>(e.launchStep) * stepSeconds;
+	const float t = Clamp01((now - launch) / std::max(stepSeconds, static_cast<float>(e.hitStep - e.launchStep) * stepSeconds));
+	x = e.sx + (e.x - e.sx) * t;
+	z = e.sz + (e.z - e.sz) * t;
+}
+
+Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan, float ix,
+	float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground) {
+	float sx = 0.0f, sz = 0.0f;
+	SimMissileAt(e, now, stepSeconds, sx, sz);
+	const FlightPoint m = MissileAt(c, e, plan, std::min(now, plan.ends), ground);
+	const Vec3 to = m.phase != FlightPhase::None ? m.pos : Vec3{sx, At(ground, sx, sz) + c.climb_height, sz};
+	float k = Clamp01(1.0f - Distance(ix, iz, sx, sz) / std::max(startDistance, 1.0f));
+	k = k * k * (3.0f - 2.0f * k);     // DESIGN: smooth step
+	const float rise = At(ground, ix, iz) + c.interceptor_climb * std::min(1.0f, age / c.interceptor_climb_s);
+	return {ix + (to.x - ix) * k, rise + (to.y - rise) * k, iz + (to.z - iz) * k};
+}
+
+FlightPoint InterceptorAt(const FlightPlan& plan, const Vec3& from, const Vec3& meet, float now) {
+	FlightPoint out;
+	if (!plan.intercepted || now < plan.interceptorStart || now > plan.intercept) return out;
+	float t = (now - plan.interceptorStart) / std::max(1e-3f, plan.intercept - plan.interceptorStart);   // DESIGN: no division by 0
+	t = 1.0f - (1.0f - t) * (1.0f - t);
+	out.phase = FlightPhase::Arc;
+	out.pos = {from.x + (meet.x - from.x) * t, from.y + (meet.y - from.y) * t, from.z + (meet.z - from.z) * t};
+	out.share = t;
+	return out;
+}
+
+ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age) {
+	ImpactLook s;
+	const float t = age / c.shell_impact_time;
+	s.flash = t < 0.5f ? 1.0f - t / 0.5f : 0.0f;             // DESIGN
+	s.ring = t < 1.0f ? 1.0f - t : 0.0f;
+	s.ringRadius = c.shell_ring_radius * std::pow(Clamp01(t), 0.6f);   // DESIGN
+	s.crater = age < c.shell_crater_life ? std::min(1.0f, (c.shell_crater_life - age) / c.shell_crater_fade) : 0.0f;
+	s.craterRadius = c.shell_ring_radius * 0.4f;             // DESIGN
+	s.done = age >= c.shell_crater_life;
+	return s;
+}
+
+float ShakeAt(float distance, float age, float amplitude, float reach, float time) {
+	if (age < 0.0f || age >= time || distance >= reach) return 0.0f;
+	const float near = 1.0f - distance / reach;
+	return amplitude * near * near * (1.0f - age / time);
+}
+
+bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info) {
+	if (info.override_ >= 0) return info.override_ == 1;
+	return info.cannon && info.range >= c.shell_min_range && info.tier >= c.shell_min_tier;
+}
+
+bool Landing(const StrategicLookConfig& c, const Vec3& pos, const Vec3& vel, float gravity, float stepSeconds,
+	const GroundAt& ground, Vec3& at, int32_t& steps) {
+	Vec3 p = pos, v = vel;
+	const int32_t most = static_cast<int32_t>(c.landing_max_s / stepSeconds);
+	for (int32_t n = 1; n <= most; ++n) {
+		p = {p.x + v.x, p.y + v.y, p.z + v.z};
+		v.y += gravity;
+		const float h = At(ground, p.x, p.z);
+		if (p.y <= h) {
+			at = {p.x, h, p.z};
+			steps = n;
+			return true;
+		}
+	}
+	return false;
+}
 
 } // namespace KT1::FxFields

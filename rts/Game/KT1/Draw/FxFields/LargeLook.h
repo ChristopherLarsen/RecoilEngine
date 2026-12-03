@@ -1,0 +1,63 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 StrategicFx: the looks as data (the baked table gamedata/fx_largelook of the match's set).
+
+#ifndef KT1_LARGE_LOOK_H
+#define KT1_LARGE_LOOK_H
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Draw/FxFields/NukeBlast.h"
+
+namespace KT1::FxFields {
+
+struct NamedPool { std::string name; KT1::FxDraw::ParticlePoolConfig config; };
+
+struct PuffPart { float count = 0.0f, dur = 0.0f, drag = 0.0f; Range up, out, size0, size1, life; float color[4] = {1, 1, 1, 1}; };
+struct PuffLook { PuffPart column, skirt; };
+
+struct FlightPhaseSet { float tick = 0.0f; std::vector<NukeLayer> layers; };
+struct FlightClass {                  // a strategic warhead class
+	std::vector<NukeLayer> launch, exitWater, under;
+	std::vector<FlightPhaseSet> phases;
+	bool beam = false;
+	float beamLength = 0.0f, beamWidth = 0.0f, a0 = 1.0f, a1 = 0.0f;
+	float rgb0[3] = {1, 1, 1}, rgb1[3] = {1, 1, 1}, rgb[3] = {1, 1, 1};
+	float width = 0.0f;
+};
+
+struct TacticalLook {
+	bool on = false;
+	float every = 1.0f, offset = 0.0f;
+	Range life, size0, size1, speed;
+	float color[4] = {1, 1, 1, 1};
+	KT1::FxDraw::ParticlePoolConfig pool;
+	std::vector<NukeLayer> launch;
+	float exhaust = 0.0f, length = 0.0f, width = 0.0f;
+	float minHeight = 0.0f, heightFactor = 1.0f, maxSpeed = 1.0f, launchTicks = 0.0f, terminalFactor = 0.0f;
+	float Height(float p, float length, float launchHeight) const;   // elmos over the ground at progress p
+};
+
+struct LargeLook {
+	NukeConfig nuke;
+	std::vector<NamedPool> pools;                    // sorted by name
+	std::string puffTexture;
+	int puffFrames = 1;
+	float puffReduced = 1.0f;
+	PuffLook strategicPuff, tacticalPuff;
+	TacticalLook tactical;
+	std::map<std::string, FlightClass> classes;
+	std::map<std::string, std::string> trees;        // faction slot: the detonation variant
+
+	bool Read();                                     // false: no table
+	const FlightClass* ClassOf(const std::string& launcher) const;   // by the launcher's unit name
+	std::string TreeOf(const std::string& launcher) const;           // "": none
+};
+
+// the puffs of one launch from `t0` (fx_warheads.lua Puffs)
+std::vector<KT1::FxDraw::ParticleAdd> Puffs(const PuffLook& look, const Core::Fx::Vec3& at, float t0, float seed, float count);
+
+} // namespace KT1::FxFields
+
+#endif

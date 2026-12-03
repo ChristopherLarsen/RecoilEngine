@@ -50,7 +50,7 @@ namespace KT1 {
 namespace {
 
 constexpr const char* NAME = "VisionFog";
-constexpr float FOG = 0.675f;              // PARITY R1 C16, C18: explored and not visible, a plain multiply
+using VisionFog::FOG;
 constexpr float RADII_S = 1.0f / 6.0f;     // DESIGN: seconds between two reads of the units' radii
 constexpr float MINIMAP_S = 0.1f;          // DESIGN: seconds between two reads of the minimap's circles
 constexpr int MASK_EVERY = 2;              // DESIGN: the mask is redrawn every 2nd drawn frame (presentation only)
@@ -166,7 +166,7 @@ public:
 	float Level(float x, float z) {
 		if (full || view == nullptr) return 1.0f;
 		ReadCircles();
-		return sources.Inside(x, z) ? 1.0f : FOG;
+		return VisionFog::GroundLevel(sources.Inside(x, z));
 	}
 	bool EngineFog() const { return gl.Ready(); }
 
@@ -256,16 +256,16 @@ private:
 			++it;
 		}
 		if (draw.empty()) return;
-		inside.clear();
-		for (const VisionFog::Ghost* g: draw) inside.push_back(!enabled || sources.Inside(g->pos.x, g->pos.z));
-		gl.DrawGhosts(ctx.view, draw, inside, FOG);
+		dims.clear();
+		for (const VisionFog::Ghost* g: draw) dims.push_back(VisionFog::GhostDim(sources.Inside(g->pos.x, g->pos.z), enabled));
+		gl.DrawGhosts(ctx.view, draw, dims);
 	}
 
 	VisionFog::Renderer gl;
 	const DrawView* view = nullptr;
 	std::vector<VisionFog::Lit> lit;
 	std::vector<const VisionFog::Ghost*> draw;
-	std::vector<bool> inside;
+	std::vector<float> dims;
 	int builtStep = NEVER, circleStep = NEVER, losStep = NEVER;
 	unsigned every = MASK_EVERY, miniFrame = 0;
 	bool painted = false, rescan = true, full = false, failed = false, miniBuilt = false;

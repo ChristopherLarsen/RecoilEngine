@@ -9,6 +9,8 @@
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 
@@ -29,6 +31,32 @@ void Visible(int allyTeam, std::vector<Shot>& out) {
 		}
 		out.push_back(shot);
 	}
+}
+
+void Readable(int allyTeam, std::vector<Flying>& out) {
+	out.clear();
+	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
+		if (p == nullptr || p->piece || !p->weapon) continue;
+		if (allyTeam >= 0 && p->GetAllyteamID() != allyTeam && !losHandler->InLos(p->pos, allyTeam)) continue;
+		const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+		if (def != nullptr) out.push_back({p->id, def->id, p->pos, p->speed, p->mygravity});
+	}
+}
+
+std::vector<int> UnitWeapons(int id) {
+	std::vector<int> out;
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(id);
+	if (def == nullptr) return out;
+	for (const UnitDefWeapon& w: def->weapons) {
+		if (w.def != nullptr) out.push_back(w.def->id);
+	}
+	return out;
+}
+
+WeaponFacts Facts(int id) {
+	const WeaponDef* def = weaponDefHandler->GetWeaponDefByID(id);
+	if (def == nullptr) return {};
+	return {def->type == "Cannon", def->range};
 }
 
 std::string WeaponName(int id) {

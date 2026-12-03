@@ -18,6 +18,21 @@ struct Shot {
 	int team = -1;
 };
 
+struct Flying {
+	int id = -1, weaponDefId = -1;
+	float3 pos, vel;        // elmos, elmos a step
+	float gravity = 0.0f;   // elmos a step squared, downward below 0
+};
+struct WeaponFacts {
+	bool cannon = false;
+	float range = 0.0f;
+};
+
+// synced weapon projectiles anywhere on the map that a widget of the ally team may read: its own or in its sight; < 0: all
+void Readable(int allyTeam, std::vector<Flying>& out);
+std::vector<int> UnitWeapons(int unitDefId);                    // the weapon def ids of the unit's mounts
+WeaponFacts Facts(int weaponDefId);
+
 // synced weapon projectiles (no pieces) in the view; allyTeam >= 0: only those it sees
 void Visible(int allyTeam, std::vector<Shot>& out);
 std::string WeaponName(int weaponDefId);                        // "": none

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Game/KT1/Draw/Common/DrawFeed.h"
+#include "Game/KT1/Draw/VisionOverlay/FogRules.h"
 #include "Game/KT1/Host/DrawView.h"
 #include "System/float3.h"
 
@@ -60,13 +61,13 @@ class Ghosts {
 public:
 	void Apply(const DrawView& view, const DrawFeed::Event& event);
 	void Scan(const DrawView& view);                 // from what is seen now
-	void Drop(int unit) { ghosts.erase(unit); }
-	void Clear() { ghosts.clear(); }
-	std::map<int, Ghost>& All() { return ghosts; }
+	void Drop(int unit) { book.Drop(unit); }
+	void Clear() { book.Clear(); }
+	std::map<int, Ghost>& All() { return book.All(); }
 
 private:
 	void Note(const DrawView& view, int unit, bool live);
-	std::map<int, Ghost> ghosts;                     // by unit id
+	GhostBook<Ghost> book;
 };
 
 } // namespace KT1::VisionFog

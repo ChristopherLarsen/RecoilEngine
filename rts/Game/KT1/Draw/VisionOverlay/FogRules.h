@@ -1,0 +1,43 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 VisionFog: the rules of the fog picture: the ground's level, a ghost's dimming, the circle of a unit, which structures
+// are remembered. FogSources.cpp feeds them.
+
+#ifndef KT1_FOG_RULES_H
+#define KT1_FOG_RULES_H
+
+#include <map>
+
+namespace KT1::VisionFog {
+
+constexpr float FOG = 0.675f;              // PARITY R1 C16, C18: explored and not visible, a plain multiply
+
+// the ground's level: outside every circle one level, seen before or never
+float GroundLevel(bool insideCircle);
+// a ghost is darkened as the ground around it, and opaque
+float GhostDim(bool insideCircle, bool fogOn);
+// a def's circle in elmos: the vision parameter when there is one (map units), else the engine's sight (elmos); a fake: 0
+float VisionElmos(bool hasParam, float paramUnits, float sightElmos, bool fake);
+// the circle drawn: a landed aircraft's share, as in detection
+float CircleElmos(float visionElmos, bool flies, bool landed, float landedShare);
+
+struct GhostFacts {           // of the unit a ghost would be of
+	bool immobile = false, canMove = false, fake = false, friendly = false;
+};
+bool LeavesGhost(const GhostFacts& f);
+
+// the remembered structures, by unit id
+template<class Record> class GhostBook {
+public:
+	void Note(int unit, const GhostFacts& f, const Record& r) { if (LeavesGhost(f)) all[unit] = r; }
+	void Left(int unit) { if (const auto it = all.find(unit); it != all.end()) it->second.live = false; }   // kept, where it was seen
+	void Drop(int unit) { all.erase(unit); }
+	void Clear() { all.clear(); }
+	std::map<int, Record>& All() { return all; }
+
+private:
+	std::map<int, Record> all;
+};
+
+} // namespace KT1::VisionFog
+
+#endif

@@ -323,7 +323,7 @@ const std::string& Renderer::NormalMap(const DrawView& view, int defId) {
 	return normals.emplace(defId, path).first->second;
 }
 
-void Renderer::DrawGhosts(const DrawView& view, const std::vector<const Ghost*>& list, const std::vector<bool>& lit, float fog) {
+void Renderer::DrawGhosts(const DrawView& view, const std::vector<const Ghost*>& list, const std::vector<float>& dims) {
 	if (list.empty() || !GhostProgram()) return;
 	constexpr int NORMAL_UNIT = 2, SHADOW_UNIT = 3, REFLECT_UNIT = 4;   // DESIGN: the sampler order of GhostProgram
 	using namespace GL::State;
@@ -348,7 +348,7 @@ void Renderer::DrawGhosts(const DrawView& view, const std::vector<const Ghost*>&
 		float rgba[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN: four channels
 		view.TeamColour(g.team, rgba);
 		ghost->SetUniform("teamColor", rgba[0], rgba[1], rgba[2], rgba[3]);   // DESIGN: the channels
-		ghost->SetUniform("ghostDim", lit[i] ? 1.0f : fog);
+		ghost->SetUniform("ghostDim", dims[i]);
 		const std::string name = "%" + std::to_string(g.defId);
 		Bind(0, name + ":0");
 		Bind(1, name + ":1");

@@ -181,7 +181,6 @@ void SimMissileAt(const Core::Fx::StrategicLaunch& e, float now, float stepSecon
 Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::StrategicLaunch& e, const FlightPlan& plan,
 	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground);
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
-ImpactLook ImpactAt(const StrategicLookConfig& c, float age, float ringRadius);       // ringRadius 0: the default
 ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age);
 float ShakeAt(float distance, float age, float amplitude, float reach, float time);
 bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info);
