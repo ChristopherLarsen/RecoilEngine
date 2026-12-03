@@ -2,9 +2,10 @@
 // KT1 Defence core cases (LUA-FREE S22): cmb_defence.lua's rules.
 
 #include <map>
+#include <string>
 #include <vector>
 
-#include "Game/KT1/Core/Defence/DefenceState.h"
+#include "Game/KT1/Core/Defence/DefenceSave.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -13,8 +14,7 @@ using namespace KT1::Core::Defence;
 class World final : public DefenceWorld {
 public:
 	std::map<int32_t, std::vector<float>> units, missiles;
-	std::map<int32_t, int32_t> ally, shared;
-	bool hasShared = false;
+	std::map<int32_t, int32_t> ally;
 	std::vector<int32_t> shots, kills;
 	bool UnitPosition(int32_t u, float (&p)[3]) override { auto& v = units[u]; p[0] = v[0]; p[1] = v[1]; p[2] = v[2]; return true; }
 	int32_t AllyTeam(int32_t u) override { return ally[u]; }
@@ -26,8 +26,6 @@ public:
 		return true;
 	}
 	int32_t PeriodOverride(int32_t) override { return NONE; }
-	int32_t SharedReady(int32_t u) override { return hasShared ? shared[u] : NONE; }
-	void SetSharedReady(int32_t u, int32_t s) override { shared[u] = s; }
 	void Shot(int32_t, int32_t, int32_t m) override { shots.push_back(m); }
 	void Kill(int32_t, int32_t, int32_t m) override { kills.push_back(m); }
 };
@@ -72,18 +70,50 @@ KT1_CASE("DEF-HEALTH-SHARED", "CMB-015 R4: a hit kills below the threshold; a ro
 	World w;
 	w.units[5] = {0, 0, 0};
 	w.ally[5] = 0;
-	w.hasShared = true;
 	s.DefenderCreated(5, {{1, 1}});
 	s.MissileCreated(40, 1, 3, MissileKind::Rocket);
 	w.missiles[40] = {100, 0, 0};
 	Step(s, 10, StepValues{0.5f, 0}, w);
 	KT1_CHECK(w.kills.empty() && s.missiles[0].health == 2);
 	DefenceState r = Make();
+	r.shares = true;
 	r.DefenderCreated(6, {{1, 2}});
 	w.units[6] = {0, 0, 0};
 	w.ally[6] = 0;
 	r.MissileCreated(40, 1, 3, MissileKind::Rocket);
 	Step(r, 10, StepValues{0.5f, 0}, w);
 	KT1_CHECK(w.kills.size() == 1 && r.missiles.empty());
-	KT1_CHECK_EQ(w.shared[6], 70);
+	KT1_CHECK_EQ(r.SharedReady(6), 70);
+}
+
+KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of another def and a cut chunk are refused") {
+	DefenceState s = Make();
+	s.DefenderCreated(5, {{1, 1}, {3, 2}});
+	s.DefenderCreated(9, {{1, 2}});
+	s.defenders[0].guns[1].ready = 77;
+	s.MissileCreated(40, 1, 3, MissileKind::Torpedo);
+	s.MissileCreated(12, NONE, 1, MissileKind::Rocket);
+	s.shares = true;
+	s.sharedReady = {{5, 90}};
+	KT1::Core::Registry::Writer w;
+	SaveDefence(s, w);
+	const std::string bytes = w.Bytes();
+	DefenceState o = Make();
+	KT1::Core::Registry::Reader r(bytes);
+	KT1_CHECK(LoadDefence(o, r) && r.Ok() && r.AtEnd());
+	KT1::Core::Registry::Writer again;
+	SaveDefence(o, again);
+	KT1_CHECK(again.Bytes() == bytes && o.shares && o.SharedReady(5) == 90 && o.missiles[0].projectile == 12);
+	KT1_CHECK_EQ(o.defenders[0].guns[1].ready, 77);
+	DefenceState other;
+	other.weapons.resize(2);
+	other.defends = {false, true};
+	KT1::Core::Registry::Reader r2(bytes);
+	KT1_CHECK(!LoadDefence(other, r2));
+	for (size_t cut = 0; cut < bytes.size(); ++cut) {
+		const std::string part = bytes.substr(0, cut);
+		KT1::Core::Registry::Reader rc(part);
+		DefenceState x = Make();
+		KT1_CHECK(!(LoadDefence(x, rc) && rc.Ok() && rc.AtEnd()));
+	}
 }

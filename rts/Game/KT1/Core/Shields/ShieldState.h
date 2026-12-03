@@ -107,6 +107,23 @@ struct Blast {
 	void SetGot(int32_t unit, float value);
 };
 
+// what the gadget appended to GG.Shields.log or sent to the unsynced side (look only), in call order; the adapter hands them on
+enum class NoteKind : uint8_t { Down, Hit, Spill, Full, TopUpFull, Decay, DecayEnd, Up, MsgHit, MsgState, MsgGone };
+struct Note {
+	NoteKind kind = NoteKind::Down;
+	int32_t unit = NONE;
+	int32_t step = 0;
+	float health = 0;
+	float amount = 0;              // Hit, Spill, MsgHit; MsgState: the health step / 20
+	bool direct = false;           // Hit; MsgState: up
+	bool hasDirect = false;        // the gadget's entry has the field (a bubble's hit)
+	bool hasPoint = false;
+	float p[3] = {0, 0, 0};
+	Reason reason = Reason::None;
+	int32_t weapon = NONE;         // MsgHit
+	int32_t def = NONE;            // MsgState, MsgGone: the unit def
+};
+
 struct ShieldState {
 	std::vector<ShieldDef> defs;       // by unit def id; kind Other and max 0 when the def has no shield
 	std::vector<bool> hasDef;          // by unit def id
@@ -114,10 +131,15 @@ struct ShieldState {
 	ShieldValues values;
 	int32_t stepsPerSecond = 1;   // set from Core::Rate by the adapter (tests set their own)
 
+	std::vector<Note> notes;      // not match state: drained by the adapter after each call
+	int32_t msgStep = -1, msgCount = 0;   // the gadget's MSG_CAP per step
+	void Log(NoteKind kind, const Shield& s, int32_t step);
+	bool MaySend(int32_t step);
+
 	Shield* Find(int32_t unit);
 	const Shield* Find(int32_t unit) const;
 	void UnitCreated(int32_t unit, int32_t unitDef);   // a shield at full health, up
-	void UnitDestroyed(int32_t unit);
+	void UnitDestroyed(int32_t unit, int32_t step);
 	int32_t Steps(float seconds) const;                // floor(seconds x rate + 0.5), as the Lua
 	float DecayTime(const ShieldDef& d) const;
 };
@@ -130,7 +152,7 @@ bool Overlap(const ShieldState& state, int32_t a, int32_t b, ShieldWorld& world)
 float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world);
 
 void Collapse(ShieldState& state, Shield& s, int32_t step);
-void Down(Shield& s, Reason reason);
+void Down(ShieldState& state, Shield& s, int32_t step, Reason reason);
 
 struct AbsorbResult {
 	float passed = 0;              // what reaches beneath (a direct hit: 0)
@@ -140,13 +162,13 @@ struct AbsorbResult {
 };
 // one hit of amount (before multipliers) on shield s (CMB-010 R2, R3, R5, R6)
 AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
-	int32_t attacker, ShieldWorld& world);
+	int32_t attacker, ShieldWorld& world, const float* point = nullptr, int32_t weapon = NONE);   // point, weapon: look only
 // CMB-010 R5, R6: a direct hit's spill to allied up bubbles overlapping b, ascending unit
 void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype, int32_t step, int32_t attacker,
 	ShieldWorld& world);
 // GG.Shields.Hit: Absorb, then a bubble's spill when direct; returns what passed
 float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dtype, bool direct, int32_t attacker,
-	int32_t step, ShieldWorld& world);
+	int32_t step, ShieldWorld& world, const float* point = nullptr, int32_t weapon = NONE);
 
 // a blast bursts: every up enemy bubble it reaches absorbs once (R4, R8; the overlap pair rule)
 void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world);
@@ -155,10 +177,10 @@ float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float dama
 
 // the room left in an up shield below full; false otherwise
 bool Room(const ShieldState& state, int32_t unit, float& room, float& max);
-float TopUp(ShieldState& state, int32_t unit, float amount);   // what it added
+float TopUp(ShieldState& state, int32_t unit, float amount, int32_t step);   // what it added
 
 // a personal shield's hit at UnitPreDamaged (CMB-011 R1, R2): returns the excess that reaches the owner
-float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step);
+float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step, const float* mid = nullptr);
 
 // one step of a shield's state (CMB-009 R2, R4, R6, R7, R8, R10), from GameFrame's walk
 struct StepInputs {
@@ -168,7 +190,9 @@ struct StepInputs {
 	float powerFraction = 1;       // GG.Eco.PowerFraction (1 when the economy gives none)
 	bool returnLevel = true;       // ReturnLevel(team), read only when the Lua reads it
 };
-// events for the log (look only)
+// the look-only state message (shield_state), after StepShield: when up or the 5 % health step changed, at most every 5 steps
+void SendState(ShieldState& state, Shield& s, int32_t step);
+// what StepShield did
 enum class StepEvent : uint8_t { None = 0, Down = 1, DecayStart = 2, DecayEnd = 4, Up = 8, Full = 16 };
 uint8_t StepShield(ShieldState& state, Shield& s, int32_t step, const StepInputs& in);
 // whether StepShield will read ReturnLevel this step (the adapter reads the team's store only then)

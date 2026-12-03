@@ -1,0 +1,116 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles: see ProjectilesWorld.h. Each function reads what the Lua function it stands for reads.
+
+#include "ProjectilesWorld.h"
+
+#include <algorithm>
+
+#include "Game/KT1/Host/Fakes.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1::ProjectilesSide {
+
+using Core::Projectiles::NONE;
+using Core::Projectiles::ShotTarget;
+
+namespace {
+
+CProjectile* Shot(int32_t pro) { return projectileHandler.GetProjectileBySyncedID(pro); }
+CUnit* UnitOf(int32_t unit) { return unit >= 0 ? unitHandler.GetUnit(unit) : nullptr; }
+void Put(EngineWorld::V3& out, const float3& v) { out = {v.x, v.y, v.z}; }
+float Clamped(float v) { return std::clamp(v, -MAX_UNIT_SPEED, MAX_UNIT_SPEED); }
+
+} // namespace
+
+bool EngineWorld::ShotPosition(int32_t pro, V3& p) {
+	const CProjectile* s = Shot(pro);
+	if (s != nullptr) Put(p, s->pos);
+	return s != nullptr;
+}
+bool EngineWorld::ShotVelocity(int32_t pro, V3& v) {
+	const CProjectile* s = Shot(pro);
+	if (s != nullptr) Put(v, s->speed);
+	return s != nullptr;
+}
+void EngineWorld::SetShotVelocity(int32_t pro, const V3& v) {   // Spring.SetProjectileVelocity
+	CProjectile* s = Shot(pro);
+	if (s != nullptr) s->SetVelocityAndSpeed(float3(Clamped(v.x), Clamped(v.y), Clamped(v.z)));
+}
+void EngineWorld::SetShotGravity(int32_t pro, float g) {
+	CProjectile* s = Shot(pro);
+	if (s != nullptr) s->mygravity = g;
+}
+ShotTarget EngineWorld::TargetOf(int32_t pro) {   // Spring.GetProjectileTarget
+	ShotTarget t;
+	const CProjectile* s = Shot(pro);
+	if (s == nullptr || !s->weapon) return t;
+	const CWeaponProjectile* w = static_cast<const CWeaponProjectile*>(s);
+	const CWorldObject* object = w->GetTargetObject();
+	if (object == nullptr) {
+		const float3& g = w->GetTargetPos();
+		t.ground = V3{g.x, g.y, g.z};
+	} else if (dynamic_cast<const CUnit*>(object) != nullptr) {
+		t.unit = object->id;
+	}
+	return t;
+}
+bool EngineWorld::UnitValid(int32_t unit) { return UnitOf(unit) != nullptr; }
+bool EngineWorld::UnitDead(int32_t unit) {
+	const CUnit* u = UnitOf(unit);
+	return u == nullptr || u->isDead;
+}
+bool EngineWorld::UnitPosition(int32_t unit, V3& p) {
+	const CUnit* u = UnitOf(unit);
+	if (u != nullptr) Put(p, u->pos);
+	return u != nullptr;
+}
+bool EngineWorld::UnitMid(int32_t unit, V3& p) {
+	const CUnit* u = UnitOf(unit);
+	if (u != nullptr) Put(p, u->midPos);
+	return u != nullptr;
+}
+bool EngineWorld::UnitVelocity(int32_t unit, V3& v) {
+	const CUnit* u = UnitOf(unit);
+	if (u != nullptr) Put(v, u->speed);
+	return u != nullptr;
+}
+int32_t EngineWorld::AllyTeam(int32_t unit) {
+	const CUnit* u = UnitOf(unit);
+	return u != nullptr ? u->allyteam : NONE;
+}
+float EngineWorld::Radius(int32_t unit) { return UnitOf(unit)->radius; }
+float EngineWorld::Heading(int32_t unit) { return static_cast<float>(UnitOf(unit)->heading); }
+void EngineWorld::SizeBox(int32_t unit, float& x, float& z) {
+	const float3& s = UnitOf(unit)->collisionVolume.GetScales();
+	x = s.x;
+	z = s.z;
+}
+bool EngineWorld::Passable(int32_t unit) {
+	const CUnit* u = UnitOf(unit);
+	return u != nullptr && passable[u->unitDef->id];
+}
+void EngineWorld::UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) {
+	out.clear();
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
+	const float3 c(x, 0.0f, z);
+	for (const CUnit* u : *q.units)
+		if (!Fakes::Is(u) && u->midPos.SqDistance2D(c) <= r * r) out.push_back(u->id);
+}
+bool EngineWorld::Collides(int32_t unit) { return UnitOf(unit)->HasCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES); }
+void EngineWorld::SetCollides(int32_t unit, bool on) {
+	UnitOf(unit)->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, on);
+}
+float EngineWorld::Ground(float x, float z) { return CGround::GetHeightReal(x, z, true); }
+float EngineWorld::Random() { return gsRNG.NextFloat(); }
+
+} // namespace KT1::ProjectilesSide

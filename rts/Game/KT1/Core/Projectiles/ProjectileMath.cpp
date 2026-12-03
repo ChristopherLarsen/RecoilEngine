@@ -5,15 +5,14 @@
 
 namespace KT1::Core::Projectiles {
 
-Arc LowArc(float v, float g, const V3& p, const V3& a) {
+Arc LowArc(const Trig& trig, float v, float g, const V3& p, const V3& a) {
 	Arc r;
 	const float dx = a.x - p.x, dz = a.z - p.z;
 	const float R = std::sqrt(dx * dx + dz * dz);
-	const float v2 = v * v;
-	const float disc = v2 * v2 - g * (g * R * R + 2 * (a.y - p.y) * v2);   // DESIGN: the Lua formula's constant
+	const float disc = trig.pow(v, 4) - g * (g * R * R + 2 * (a.y - p.y) * v * v);   // DESIGN: the Lua formula's constants (v ^ 4)
 	if (R < 1 || disc < 0) return r;
 	r.ok = true;
-	r.theta = std::atan((v2 - std::sqrt(disc)) / (g * R));
+	r.theta = trig.atan((v * v - std::sqrt(disc)) / (g * R));
 	r.R = R;
 	r.hx = dx / R;
 	r.hz = dz / R;
@@ -32,19 +31,19 @@ SpreadResult Spread(float px, float pz, float ax, float az, float spread, float 
 	return s;
 }
 
-Launch HighArc(float px, float pz, float ax, float az, float g, float theta) {
+Launch HighArc(const Trig& trig, float px, float pz, float ax, float az, float g, float theta) {
 	Launch l;
 	const float dx = ax - px, dz = az - pz;
 	l.R = std::sqrt(dx * dx + dz * dz);
-	l.v = std::sqrt(l.R * g / std::sin(2 * theta));   // DESIGN: the Lua formula's constant
+	l.v = std::sqrt(l.R * g / trig.sin(2 * theta));   // DESIGN: the Lua formula's constant
 	const float hx = dx / std::max(l.R, 1e-6f), hz = dz / std::max(l.R, 1e-6f);   // DESIGN: the Lua formula's constant
-	l.vel = V3{hx * l.v * std::cos(theta), l.v * std::sin(theta), hz * l.v * std::cos(theta)};
+	l.vel = V3{hx * l.v * trig.cos(theta), l.v * trig.sin(theta), hz * l.v * trig.cos(theta)};
 	return l;
 }
 
-V3 Rotate(const V3& v, const V3& t, float maxA) {
+V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA) {
 	const float dot = std::max(-1.0f, std::min(1.0f, v.x * t.x + v.y * t.y + v.z * t.z));
-	const float a = std::acos(dot);
+	const float a = trig.acos(dot);
 	if (a <= maxA || a < 1e-6f) return t;   // DESIGN: the Lua formula's constant
 	const float k = maxA / a;
 	const V3 r{v.x + (t.x - v.x) * k, v.y + (t.y - v.y) * k, v.z + (t.z - v.z) * k};

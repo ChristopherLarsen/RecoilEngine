@@ -1,0 +1,85 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields core (LUA-FREE S22): the shots in flight and the blasts cmb_shields.lua keeps (its flying, blasts and byShooter
+// tables) and the walks over them. No engine include.
+
+#ifndef KT1_CORE_SHIELDS_SHIELDBOOK_H
+#define KT1_CORE_SHIELDS_SHIELDBOOK_H
+
+#include <cstdint>
+#include <map>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Shields/ShieldState.h"
+
+namespace KT1::Core::Shields {
+
+constexpr int32_t BLAST_KEEP = 30;   // KT1 lint: allow frame-literal the Lua counts frames. DESIGN (2026-10-30): steps a blast is kept for the units its damage reaches later (the Lua's frames)
+
+// per weapon def
+struct ShotDef {
+	bool known = false;
+	float damage = 0;
+	std::string dtype = "kinetic";
+	bool area = false;
+	float radius = 0;              // elmos
+	bool artillery = false;
+	bool beam = false;
+};
+
+struct Flight {
+	int32_t weapon = NONE, ally = NONE, attacker = NONE;
+	std::map<int32_t, bool> inside;   // by shield unit
+	float p[3] = {0, 0, 0};           // where it was last seen
+	bool stopped = false;
+	bool Inside(int32_t u) const { const auto it = inside.find(u); return it != inside.end() && it->second; }
+};
+
+// a projectile id, "x<n>" for GG.Shields.Blast, or "e<weapon>:<owner>:<frame>"
+struct BlastKey {
+	enum Kind : uint8_t { Projectile, Called, Exploded } kind = Projectile;
+	int32_t a = 0, b = 0, c = 0;
+	bool operator<(const BlastKey& o) const { return std::tie(kind, a, b, c) < std::tie(o.kind, o.a, o.b, o.c); }
+};
+
+// projectiles, as the walks ask
+class ShotWorld {
+public:
+	virtual ~ShotWorld() = default;
+	virtual bool ShotPosition(int32_t projectile, float (&p)[3]) = 0;
+	virtual void DeleteShot(int32_t projectile) = 0;
+};
+
+struct ShieldBook {
+	std::vector<ShotDef> shots;       // by weapon def id
+	std::map<int32_t, Flight> flying;
+	std::map<BlastKey, Blast> blasts;
+	std::map<std::pair<int32_t, int32_t>, Blast> byShooter;   // (weapon def, attacker or NONE)
+	int32_t blastSeq = 0;
+
+	const ShotDef* Shot(int32_t weapon) const {
+		return (weapon >= 0 && static_cast<size_t>(weapon) < shots.size() && shots[weapon].known) ? &shots[weapon] : nullptr;
+	}
+	// gadget:ProjectileCreated; ally: the owner's, NONE without a valid owner
+	void Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world, ShotWorld& shotWorld);
+	Blast& NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
+		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world);
+	Blast* ProjectileBlast(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
+	void Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
+	// gadget:Explosion; ownerAlly: the owner's ally team, NONE without a valid owner
+	void Exploded(ShieldState& state, int32_t weapon, const float (&p)[3], int32_t owner, int32_t ownerAlly, int32_t pro, int32_t step,
+		ShieldWorld& world);
+	void Expire(int32_t step);
+	void Crossing(ShieldState& state, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
+
+	struct Hit { int32_t unit, carrier, weapon, projectile, attacker; };   // NONE where there is none
+	// gadget:UnitPreDamaged: the damage; stopped: the impulse is 0 too
+	float PreDamaged(ShieldState& state, const Hit& h, float damage, int32_t step, bool& stopped, ShieldWorld& world, ShotWorld& shotWorld);
+	float ShelterCalled(const ShieldState& state, int32_t handle, int32_t unit, float damage, ShieldWorld& world) const;
+};
+
+} // namespace KT1::Core::Shields
+
+#endif

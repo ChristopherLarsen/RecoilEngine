@@ -1,0 +1,294 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Projectiles (version 1). Guided flight, high-arc shells, lead and the direct-fire pass corridor (REQ CMB-005 v3,
+// CMB-014 v2, CMB-016 v2 R1, CMB-021 v1, CMB-022 v2 R8, R9). Ported from cmb_projectiles.lua as the Lua has it (LUA-FREE S22).
+//
+// Replaces:   the rules of LuaRules/Gadgets/cmb_projectiles.lua, which hands its call-ins over while this rule is on (same
+//             call-in, same layer 0) and keeps GG.CmbProjectiles as a bridge
+// Switch:     mod option kt1_projectiles = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Config:     gamedata/kt1/projectiles.lua
+// Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
+//             zigzag, zigzag_interval, turn_rate, spread, speed, steer_from, aims_at, ground_point_spread, ground_point_margin
+// Phases:     none: the gadget's call-ins drive it
+// State:      Core/Projectiles/ProjectileState.h
+// Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
+// Writes:     projectile velocity and gravity (as Spring.SetProjectileVelocity, SetProjectileGravity); a passed unit's
+//             projectile collision bit (as Spring.SetUnitBlocking)
+// Lua (synced handles only), called by cmb_projectiles.lua and cmb_impact_patterns.lua:
+//   ProjectileCreated(pro, owner, wd) -> v, R, x0, y0, z0, aimX, aimZ, along, across of a high-arc shell (nothing otherwise)
+//   ProjectileDestroyed(pro) -> peak, backFrame, bx, bz of a high-arc shell; GameFrame(f); Watched() -> the weapon defs
+//   SetAim(pro, unit | nil, x, y, z), SetWeave(pro, zig, every) -> whether it has a flight (a split torpedo's own)
+//   Flight(pro) -> what the tests read of it, as a table
+// Determinism: flights ascending projectile id; the synced random draws in the Lua's order; the engine's own trig.
+// Doc:        game-build docs/engine/rules/projectiles.md
+
+#include "ProjectilesWorld.h"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Projectiles/ProjectileSave.h"
+#include "Game/KT1/Data/LuaParams.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+namespace {
+
+namespace PR = Core::Projectiles;
+using Data::Param;
+using Data::ParamIs;
+using Data::ParamNumber;
+
+constexpr const char* NAME = "Projectiles";
+constexpr int32_t NONE = PR::NONE;
+constexpr float DEFAULT_SPEED = 20;   // DESIGN: the gadget's speed (map units a second) of a weapon that gives none
+constexpr float ROUND = 0.5f;         // DESIGN: the Lua's floor(x + 0.5)
+
+float EngSin(float a) { return math::sin(a); }
+float EngCos(float a) { return math::cos(a); }
+float EngAcos(float a) { return math::acos(a); }
+float EngAtan(float a) { return math::atan(a); }
+float EngPow(float a, float b) { return math::pow(a, b); }
+float Rad(float degrees) { return degrees * math::DEG_TO_RAD; }   // Lua: math.rad
+
+class ProjectilesRule : public Rule {
+public:
+	ProjectilesRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_projectiles.lua", false, false, false, Core::Registry::Persist::Saved}) {}
+
+	void LoadConfig(const LuaTable& cfg) override {
+		PR::Values& v = state.values;
+		const float rate = static_cast<float>(Core::Rate::StepsPerSecond());
+		v.elmosPerMu = cfg.GetFloat("elmos_per_mu", 0);
+		v.stepsPerSecond = Core::Rate::StepsPerSecond();
+		v.stepsPerTick = cfg.GetInt("steps_per_tick", 1);
+		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
+		v.waterLevel = -cfg.GetFloat("water_clearance_mu", 0) * v.elmosPerMu;
+		v.groundClearance = cfg.GetFloat("ground_clearance_mu", 0) * v.elmosPerMu;
+		v.groundPointMargin = cfg.GetFloat("ground_point_margin_mu", 0);
+		v.groundPointSpreadUnit = cfg.GetFloat("ground_point_spread_unit", 0);
+		v.groundPointSpreadGround = cfg.GetFloat("ground_point_spread_ground", 0);
+		v.zeroTurn = Rad(cfg.GetFloat("zero_turn_rate_steer_tick", 0)) / static_cast<float>(v.stepsPerTick);
+		v.shellGravity = cfg.GetFloat("shell_gravity", 0) * v.elmosPerMu / (rate * rate);
+		v.highArc = Rad(cfg.GetFloat("high_arc_elevation", 0));
+		v.hasTorpDrop = cfg.KeyExists("entry_stop_ticks");
+		v.entryStopTicks = cfg.GetFloat("entry_stop_ticks", 0);
+		v.sinkDepth = cfg.GetFloat("sink_depth_mu", 0);
+		v.runDepth = cfg.GetFloat("run_depth_mu", 0);
+		const LuaTable ramp = cfg.SubTable("ramp");
+		for (int i = 1; i <= ramp.GetLength(); ++i) {
+			const LuaTable p = ramp.SubTable(i);
+			v.ramp.emplace_back(p.GetFloat("ticks", 0), p.GetFloat("speed", 0));
+		}
+		state.trig = {EngSin, EngCos, EngAcos, EngAtan, EngPow, math::PI};
+	}
+
+	void ConfigValues(Data::Values& v) const override {
+		v.Add("water_level", state.values.waterLevel);
+		v.Add("ground_clearance", state.values.groundClearance);
+		v.Add("shell_gravity", state.values.shellGravity);
+		v.Add("high_arc", state.values.highArc);
+		v.Add("zero_turn", state.values.zeroTurn);
+	}
+
+	void Start() override { ReadDefs(); }
+
+	uint32_t SaveVersion() const override { return PR::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { PR::SaveProjectiles(state, out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == PR::SAVE_VERSION && SwitchMode() == Mode::On && PR::LoadProjectiles(state, in);
+	}
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "ProjectileCreated", LProjectileCreated);
+		LuaPushRawNamedCFunc(L, "ProjectileDestroyed", LProjectileDestroyed);
+		LuaPushRawNamedCFunc(L, "GameFrame", LGameFrame);
+		LuaPushRawNamedCFunc(L, "Watched", LWatched);
+		LuaPushRawNamedCFunc(L, "SetAim", LSetAim);
+		LuaPushRawNamedCFunc(L, "SetWeave", LSetWeave);
+		LuaPushRawNamedCFunc(L, "Flight", LFlight);
+	}
+
+private:
+	// the gadget's WD, LOW, STRAIGHT and DIRECT
+	void ReadDefs() {
+		const float mu = state.values.elmosPerMu, rate = static_cast<float>(state.values.stepsPerSecond);
+		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
+		state.specs.assign(nw + 1, PR::Spec{});
+		for (int id = 0; id < nw; ++id) {
+			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
+			if (wd == nullptr) continue;
+			const auto& cp = wd->customParams;
+			if (Param(cp, "scan_interval") == nullptr) continue;
+			PR::Spec& s = state.specs[id];
+			const std::string* arc = Param(cp, "arc");
+			const bool beam = Param(cp, "beam_interval") != nullptr;
+			s.steer = ParamIs(cp, "steer", "1");
+			s.high = arc != nullptr && *arc == "high";
+			s.flight = s.steer || s.high;
+			s.under = ParamIs(cp, "underwater", "1");
+			s.lead = !ParamIs(cp, "lead_target", "0");
+			s.water = ParamIs(cp, "steer_from", "water_entry");
+			s.ground = ParamIs(cp, "aims_at", "ground_point");
+			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
+			s.zigEvery = std::max(1, static_cast<int32_t>(std::floor(ParamNumber(cp, "zigzag_interval", 1) * rate + ROUND)));
+			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
+			s.spread = ParamNumber(cp, "spread", 0) * mu;
+			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
+			s.groundSpread = ParamNumber(cp, "ground_point_spread", NONE);
+			s.groundMargin = ParamNumber(cp, "ground_point_margin", NONE);
+			s.gravity = wd->myGravity;
+			s.low = s.lead && arc != nullptr && *arc == "low";
+			s.straight = s.lead && !s.low && (arc == nullptr || *arc == "none") && !s.steer && !s.under && !beam && wd->type == "Cannon";
+			s.direct = !s.steer && !s.high && !s.under && !beam;
+		}
+		const int nu = unitDefHandler->NumUnitDefs();
+		world.passable.assign(nu + 1, false);
+		for (int id = 1; id <= nu; ++id) {
+			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+			if (ud == nullptr) continue;
+			const std::string* code = Param(ud->customParams, "eco_code");
+			const bool wall = code != nullptr && code->find("WALL") != std::string::npos;
+			world.passable[id] = ud->canmove && ud->speed > 0 && !wall;
+		}
+	}
+
+	static ProjectilesRule* Self(lua_State* L) {
+		ProjectilesRule* r = static_cast<ProjectilesRule*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	static PR::Flight* FlightOf(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		if (r == nullptr || !lua_isnumber(L, 1)) return nullptr;
+		const auto it = r->state.flights.find(lua_toint(L, 1));
+		return it == r->state.flights.end() ? nullptr : &it->second;
+	}
+
+	static int LProjectileCreated(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const int32_t owner = lua_isnumber(L, 2) ? lua_toint(L, 2) : NONE;
+		const PR::ShellLog l = r->state.Created(luaL_checkint(L, 1), owner, luaL_checkint(L, 3), gs->frameNum, r->world);
+		if (!l.made) return 0;
+		int n = 0;
+		for (const float v : {l.v, l.R, l.from.x, l.from.y, l.from.z, l.aimX, l.aimZ}) { lua_pushnumber(L, v); ++n; }
+		if (!l.spread) return n;
+		for (const float v : {l.along, l.across}) { lua_pushnumber(L, v); ++n; }
+		return n;
+	}
+
+	static int LProjectileDestroyed(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const PR::Flight* f = FlightOf(L);
+		int n = 0;
+		if (f != nullptr && r->state.specs[f->def].high) {
+			if (f->peak) lua_pushnumber(L, *f->peak); else lua_pushnil(L);
+			++n;
+			if (f->backFrame)
+				for (const float v : {static_cast<float>(*f->backFrame), f->bx, f->bz}) { lua_pushnumber(L, v); ++n; }
+		}
+		r->state.Destroyed(luaL_checkint(L, 1), r->world);
+		return n;
+	}
+
+	static int LGameFrame(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const ScopedTimer timer(hashString(r->TimerName().c_str()));
+		r->state.GameFrame(luaL_checkint(L, 1), r->world);
+		return 0;
+	}
+
+	static int LWatched(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_newtable(L);
+		int at = 0;
+		for (size_t id = 0; id < r->state.specs.size(); ++id) {
+			const PR::Spec& s = r->state.specs[id];
+			if (!s.flight && !s.low && !s.straight && !s.direct) continue;
+			lua_pushnumber(L, static_cast<float>(id));
+			lua_rawseti(L, -2, ++at);
+		}
+		return 1;
+	}
+
+	static int LSetAim(lua_State* L) {
+		PR::Flight* f = FlightOf(L);
+		if (f != nullptr && lua_isnumber(L, 2)) {
+			f->unit = lua_toint(L, 2);
+		} else if (f != nullptr) {
+			f->unit = NONE;
+			f->aim = PR::V3{luaL_checkfloat(L, 3), luaL_checkfloat(L, 4), luaL_checkfloat(L, 5)};
+		}
+		lua_pushboolean(L, f != nullptr);
+		return 1;
+	}
+
+	static int LSetWeave(lua_State* L) {
+		PR::Flight* f = FlightOf(L);
+		if (f != nullptr) {
+			f->zig = luaL_checkfloat(L, 2);
+			f->zigEvery = static_cast<int32_t>(std::ceil(luaL_checkfloat(L, 3)));   // steps are whole: the first step at or after
+		}
+		lua_pushboolean(L, f != nullptr);
+		return 1;
+	}
+
+	static void Field(lua_State* L, const char* key, float v) {
+		lua_pushnumber(L, v);
+		lua_setfield(L, -2, key);
+	}
+	static void FieldV(lua_State* L, const char* key, const PR::V3& v, float scale) {
+		lua_newtable(L);
+		int at = 0;
+		for (const float c : {v.x, v.y, v.z}) {
+			lua_pushnumber(L, c / scale);
+			lua_rawseti(L, -2, ++at);
+		}
+		lua_setfield(L, -2, key);
+	}
+
+	static int LFlight(lua_State* L) {
+		const PR::Flight* f = FlightOf(L);
+		if (f == nullptr) return 0;
+		lua_newtable(L);
+		Field(L, "created", static_cast<float>(f->created));
+		Field(L, "offsets", static_cast<float>(f->offsets));
+		if (f->unit != NONE) Field(L, "unit", static_cast<float>(f->unit));
+		if (f->aim) { Field(L, "gx", f->aim->x); Field(L, "gy", f->aim->y); Field(L, "gz", f->aim->z); }
+		if (f->point) FieldV(L, "point", *f->point, Self(L)->state.values.elmosPerMu);
+		if (f->lastAim) { FieldV(L, "aim", *f->lastAim, 1); FieldV(L, "aimOffset", f->lastOff, 1); }
+		if (f->minClear) Field(L, "minClear", *f->minClear);
+		if (f->maxDepth) Field(L, "maxDepth", *f->maxDepth);
+		if (f->peak) Field(L, "peak", *f->peak);
+		if (f->backFrame) Field(L, "backFrame", static_cast<float>(*f->backFrame));
+		lua_pushboolean(L, f->lost);
+		lua_setfield(L, -2, "lost");
+		return 1;
+	}
+
+	PR::ProjectileState state;
+	ProjectilesSide::EngineWorld world;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(Projectiles, 4720, ProjectilesRule)
+
+} // namespace KT1

@@ -9,11 +9,13 @@
 namespace {
 using namespace KT1::Core::Projectiles;
 bool Near(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
+const Trig T{[](float a) { return std::sin(a); }, [](float a) { return std::cos(a); }, [](float a) { return std::acos(a); },
+	[](float a) { return std::atan(a); }, [](float a, float b) { return std::pow(a, b); }, 3.14159265f};
 } // namespace
 
 KT1_CASE("PRJ-HIGHARC", "CMB-014 v2 R2: v = sqrt(R g / sin 2 theta); at 45 degrees the shell lands R away") {
 	const float g = 0.1f, th = 3.14159265f / 4;
-	const Launch l = HighArc(0, 0, 300, 400, g, th);
+	const Launch l = HighArc(T, 0, 0, 300, 400, g, th);
 	KT1_CHECK(Near(l.R, 500, 1e-3f) && Near(l.v, std::sqrt(500 * g), 1e-4f));
 	const float steps = 2 * l.vel.y / g;   // time of flight
 	KT1_CHECK(Near(std::sqrt(l.vel.x * l.vel.x + l.vel.z * l.vel.z) * steps, 500, 0.05f));
@@ -33,15 +35,15 @@ KT1_CASE("PRJ-LEAD-ARC", "CMB-021 v1: one step of lead by the flight time; a sti
 	KT1_CHECK(still.x == 100);
 	const V3 led = ShellLead(V3{0, 0, 2}, 0, 0, V3{100, 0, 0}, [](float R, float& t) { t = R / 5; return true; });
 	KT1_CHECK(Near(led.x, 100, 1e-4f) && Near(led.z, 40, 1e-4f));
-	const Arc a = LowArc(10, 0.1f, V3{0, 0, 0}, V3{500, 0, 0});
+	const Arc a = LowArc(T, 10, 0.1f, V3{0, 0, 0}, V3{500, 0, 0});
 	KT1_CHECK(a.ok && a.theta > 0 && a.theta < 0.4f && Near(a.hx, 1, 1e-6f));
-	KT1_CHECK(!LowArc(1, 0.1f, V3{0, 0, 0}, V3{5000, 0, 0}).ok);
+	KT1_CHECK(!LowArc(T, 1, 0.1f, V3{0, 0, 0}, V3{5000, 0, 0}).ok);
 }
 
 KT1_CASE("PRJ-STEER", "CMB-005 R2, R4, R3-ahead: turn rate cap, zigzag scale, terrain raised ahead") {
-	const V3 r = Rotate(V3{1, 0, 0}, V3{0, 0, 1}, 0.1f);
+	const V3 r = Rotate(T, V3{1, 0, 0}, V3{0, 0, 1}, 0.1f);
 	KT1_CHECK(std::acos(r.x) <= 0.1f && std::acos(r.x) > 0.05f && r.z > 0);   // the Lua interpolates, then normalises: under the cap
-	const V3 same = Rotate(V3{1, 0, 0}, V3{0.99f, 0, 0.141f}, 0.5f);
+	const V3 same = Rotate(T, V3{1, 0, 0}, V3{0.99f, 0, 0.141f}, 0.5f);
 	KT1_CHECK(same.x == 0.99f);
 	KT1_CHECK_EQ(ZigScale(20, 5), 0.25f);
 	KT1_CHECK_EQ(ZigScale(20, 50), 1.0f);

@@ -6,6 +6,7 @@
 #define KT1_CORE_DEFENCE_DEFENCESTATE_H
 
 #include <cstdint>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,12 @@ struct DefenceState {
 	std::vector<bool> defends;            // by weapon def id
 	std::vector<Missile> missiles;        // ascending projectile id
 	std::vector<Defender> defenders;      // ascending unit id
+	bool shares = false;                  // spc_silo.lua shares its missile defence's table (GG.SpcSilo.abmReady)
+	std::map<int32_t, int32_t> sharedReady;   // unit -> the step of its next shot; absent: 0
+	int32_t SharedReady(int32_t unit) const {
+		const auto it = sharedReady.find(unit);
+		return it == sharedReady.end() ? 0 : it->second;
+	}
 	void MissileCreated(int32_t projectile, int32_t ally, float health, MissileKind kind);
 	void MissileGone(int32_t projectile);
 	void DefenderCreated(int32_t unit, const std::vector<std::pair<int32_t, int32_t>>& weapons);   // (number, def)
@@ -46,8 +53,6 @@ public:
 	virtual bool BeingBuilt(int32_t unit) = 0;
 	virtual bool MissilePosition(int32_t projectile, float (&p)[3]) = 0;
 	virtual int32_t PeriodOverride(int32_t unit) = 0;            // design/rules.lua fire_period by unit def, steps; NONE
-	virtual int32_t SharedReady(int32_t unit) = 0;               // GG.SpcSilo.abmReady[u]; NONE: no table; 0 when unset
-	virtual void SetSharedReady(int32_t unit, int32_t step) = 0;
 	virtual void Shot(int32_t unit, int32_t step, int32_t missile) = 0;         // GG.CmbDefence.shots
 	virtual void Kill(int32_t unit, int32_t step, int32_t missile) = 0;         // log, then DeleteProjectile
 };

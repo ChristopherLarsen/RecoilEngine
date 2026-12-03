@@ -1,0 +1,179 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields core (LUA-FREE S22): see ShieldBook.h. Each function names the cmb_shields.lua part it ports.
+
+#include "Game/KT1/Core/Shields/ShieldBook.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Shields {
+
+namespace {
+
+float Dist3(const float (&a)[3], const float (&c)[3]) {
+	const float dx = a[0] - c[0], dy = a[1] - c[1], dz = a[2] - c[2];
+	return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+bool Stopper(const ShieldDef& d) { return d.radius > 0 && (d.kind == Kind::Bubble || d.kind == Kind::AntiArtillery); }
+bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE && ally != world.AllyTeam(unit); }
+
+} // namespace
+
+void ShieldBook::Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world,
+		ShotWorld& shotWorld) {
+	if (state.shields.empty()) return;
+	Flight f;
+	if (!shotWorld.ShotPosition(pro, f.p)) return;
+	f.weapon = weapon;
+	f.ally = ally;
+	f.attacker = owner;
+	for (const Shield& s : state.shields) {
+		const ShieldDef& d = state.defs[s.def];
+		if (!(d.radius > 0)) continue;
+		float c[3];
+		f.inside[s.unit] = Centre(state, s, world, c) && Dist3(f.p, c) < d.radius;   // fired from inside: never crosses in
+	}
+	flying[pro] = std::move(f);
+}
+
+// NewBlast, then BlastAbsorb, as each of its callers
+Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
+		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world) {
+	Blast& b = blasts[key];
+	b = Blast{};
+	b.x = p[0]; b.y = p[1]; b.z = p[2];
+	b.r = r;
+	b.amount = amount;
+	b.dtype = dtype;
+	b.ally = ally;
+	b.attacker = attacker;
+	b.step = step;
+	BlastAbsorb(state, b, step, world);
+	return b;
+}
+
+Blast* ShieldBook::ProjectileBlast(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
+	const BlastKey key{BlastKey::Projectile, pro, 0, 0};
+	const auto found = blasts.find(key);
+	if (found != blasts.end()) return &found->second;
+	const auto fl = flying.find(pro);
+	if (fl == flying.end()) return nullptr;
+	const ShotDef* w = Shot(fl->second.weapon);
+	if (w == nullptr || !w->area) return nullptr;
+	float p[3];
+	if (!shotWorld.ShotPosition(pro, p)) std::copy(fl->second.p, fl->second.p + 3, p);   // DESIGN: x, y, z
+	return &NewBlast(state, key, p, w->radius, w->damage, w->dtype, fl->second.ally, fl->second.attacker, step, world);
+}
+
+void ShieldBook::Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
+	const auto it = flying.find(pro);
+	if (it == flying.end()) return;
+	if (!it->second.stopped) ProjectileBlast(state, pro, step, world, shotWorld);   // a burst that hit no unit
+	flying.erase(pro);
+}
+
+void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3], int32_t owner, int32_t ownerAlly, int32_t pro,
+		int32_t step, ShieldWorld& world) {
+	const ShotDef* w = Shot(weapon);
+	if (w == nullptr || !w->area || state.shields.empty()) return;
+	const auto fl = flying.find(pro);
+	const BlastKey shotKey{BlastKey::Projectile, pro, 0, 0};
+	const auto known = blasts.find(shotKey);
+	const Blast* b = known != blasts.end() ? &known->second : nullptr;
+	if (b == nullptr || b->step != step) {   // (a projectile id used again)
+		const bool has = fl != flying.end();
+		const int32_t ally = (has && fl->second.ally != NONE) ? fl->second.ally : ownerAlly;   // Lua: p and p.ally or the owner's
+		const BlastKey key = pro >= 0 ? shotKey : BlastKey{BlastKey::Exploded, weapon, owner, step};
+		b = &NewBlast(state, key, p, w->radius, w->damage, w->dtype, ally, has ? fl->second.attacker : owner, step, world);
+	}
+	byShooter[{weapon, owner}] = *b;
+}
+
+void ShieldBook::Expire(int32_t step) {
+	std::erase_if(blasts, [step](const auto& kv) { return kv.second.step < step - BLAST_KEEP; });
+	std::erase_if(byShooter, [step](const auto& kv) { return kv.second.step < step - BLAST_KEEP; });
+}
+
+// projectiles crossing into bubbles (one sphere each, 3D): ascending projectile, then ascending unit
+void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
+	std::vector<size_t> stoppers;
+	for (size_t k = 0; k < state.shields.size(); ++k)
+		if (Stopper(state.defs[state.shields[k].def])) stoppers.push_back(k);
+	for (auto it = flying.begin(); it != flying.end();) {
+		const int32_t pro = it->first;
+		Flight& p = it->second;
+		++it;
+		float at[3];
+		if (!shotWorld.ShotPosition(pro, at)) continue;
+		std::copy(at, at + 3, p.p);   // DESIGN: x, y, z
+		const ShotDef* w = Shot(p.weapon);
+		if (w == nullptr) continue;
+		for (const size_t k : stoppers) {
+			Shield& s = state.shields[k];
+			const ShieldDef& d = state.defs[s.def];
+			float c[3];
+			const bool inNow = Centre(state, s, world, c) && Dist3(at, c) < d.radius;
+			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || (d.kind == Kind::Bubble && !w->area);
+			if (inNow && !p.Inside(s.unit) && s.up && Enemy(p.ally, s.unit, world) && stops) {
+				Absorb(state, s, w->damage, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2)
+				if (d.kind == Kind::Bubble) Spill(state, s, w->damage, w->dtype, step, p.attacker, world);   // R5
+				shotWorld.DeleteShot(pro);
+				flying.erase(pro);
+				break;
+			}
+			if (inNow) p.inside[s.unit] = true;
+		}
+	}
+}
+
+float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int32_t step, bool& stopped, ShieldWorld& world,
+		ShotWorld& shotWorld) {
+	stopped = false;
+	if (damage <= 0) return damage;
+	const ShotDef* w = Shot(h.weapon);
+	if (w != nullptr && w->area && !state.shields.empty()) {   // CMB-010 v6 R8
+		const Blast* b = nullptr;
+		const auto own = blasts.find(BlastKey{BlastKey::Projectile, h.projectile, 0, 0});
+		if (own != blasts.end()) {
+			b = &own->second;
+		} else {
+			const auto by = byShooter.find({h.weapon, h.attacker});
+			if (by != byShooter.end()) b = &by->second;
+		}
+		if (b != nullptr && b->step < step - BLAST_KEEP) b = nullptr;
+		if (b == nullptr && h.projectile >= 0 && flying.count(h.projectile) != 0) b = ProjectileBlast(state, h.projectile, step, world, shotWorld);
+		if (b != nullptr) damage = Shelter(state, *b, h.unit, damage, world);
+		if (damage <= 0) { stopped = true; return 0; }
+	}
+	// CMB-009 v3 R9: a beam that meets an up enemy bubble stops at its surface, unless the shooter stands inside it
+	float a[3], t[3];
+	if (w != nullptr && w->beam && h.attacker != NONE && world.Position(h.attacker, a) && world.MidPosition(h.unit, t)) {
+		const int32_t aAlly = world.AllyTeam(h.attacker);
+		for (const Shield& s : state.shields) {
+			if (!s.up || state.defs[s.def].kind != Kind::Bubble || world.AllyTeam(s.unit) == aAlly) continue;
+			if (!Inside(state, s.unit, t[0], t[1], t[2], world) || Inside(state, s.unit, a[0], a[1], a[2], world)) continue;
+			Shields::Hit(state, s.unit, w->damage, w->dtype, true, h.attacker, step, world, t, h.weapon);
+			stopped = true;
+			return 0;
+		}
+	}
+	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
+		const Shield* s = v != NONE ? state.Find(v) : nullptr;
+		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) { stopped = true; return 0; }
+	}
+	Shield* s = state.Find(h.unit);
+	if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Personal) {
+		float mid[3];
+		const bool has = world.MidPosition(h.unit, mid);
+		stopped = true;
+		return PersonalHit(state, *s, damage, step, has ? mid : nullptr);
+	}
+	return damage;
+}
+
+float ShieldBook::ShelterCalled(const ShieldState& state, int32_t handle, int32_t unit, float damage, ShieldWorld& world) const {
+	const auto it = blasts.find(BlastKey{BlastKey::Called, handle, 0, 0});
+	return it == blasts.end() ? damage : Shelter(state, it->second, unit, damage, world);
+}
+
+} // namespace KT1::Core::Shields

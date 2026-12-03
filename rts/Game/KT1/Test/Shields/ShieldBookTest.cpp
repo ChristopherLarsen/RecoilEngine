@@ -1,0 +1,166 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields core cases (LUA-FREE S22): the flights and blasts of cmb_shields.lua, its UnitPreDamaged and the saved state.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Shields/ShieldSave.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Shields;
+
+struct P { float x, y, z; int32_t ally; };
+
+class Field final : public ShieldWorld, public ShotWorld {
+public:
+	std::map<int32_t, P> units, shots;
+	std::vector<int32_t> deleted;
+	static bool Get(const std::map<int32_t, P>& m, int32_t id, float (&p)[3]) {
+		const auto it = m.find(id);
+		if (it == m.end()) return false;
+		p[0] = it->second.x; p[1] = it->second.y; p[2] = it->second.z;
+		return true;
+	}
+	bool Position(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
+	bool MidPosition(int32_t u, float (&p)[3]) override { return Get(units, u, p); }
+	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
+	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
+	void UnitsInSphere(float, float, float, float, std::vector<int32_t>& out) override { out.clear(); }
+	float ArmourMult(const std::string&, const std::string&) override { return 1; }
+	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
+	void DeleteShot(int32_t p) override { deleted.push_back(p); }
+};
+
+constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3;
+constexpr int32_t SHOT = 1, SHELL = 2, BEAM = 3;
+
+ShieldState Make() {
+	ShieldState s;
+	s.stepsPerSecond = 30;
+	s.defs.resize(4);
+	s.hasDef.assign(4, true);
+	s.defs[BUBBLE].kind = Kind::Bubble;
+	s.defs[BUBBLE].max = 1000;
+	s.defs[BUBBLE].radius = 100;
+	s.defs[PERSONAL].kind = Kind::Personal;
+	s.defs[PERSONAL].max = 50;
+	s.defs[TRANSPORT].kind = Kind::Transport;
+	s.defs[TRANSPORT].max = 50;
+	return s;
+}
+ShieldBook Book() {
+	ShieldBook b;
+	b.shots.resize(4);
+	b.shots[SHOT] = {true, 40, "kinetic", false, 0, false, false};
+	b.shots[SHELL] = {true, 100, "kinetic", true, 30, true, false};
+	b.shots[BEAM] = {true, 10, "kinetic", false, 0, false, true};
+	return b;
+}
+std::string Bytes(const ShieldState& s, const ShieldBook& b) {
+	KT1::Core::Registry::Writer w;
+	SaveShields(s, b, w);
+	return w.Bytes();
+}
+bool Loads(const std::string& bytes, ShieldState& s, ShieldBook& b) {
+	KT1::Core::Registry::Reader r(bytes);
+	return LoadShields(s, b, 100, r) && r.Ok() && r.AtEnd();
+}
+} // namespace
+
+KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one fired from inside and an own one pass") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {150, 0, 0, 0};
+	w.shots[11] = {50, 0, 0, 0};
+	w.shots[12] = {150, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHOT, w, w);
+	b.Created(s, 11, 7, 1, SHOT, w, w);
+	b.Created(s, 12, 8, 0, SHOT, w, w);
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.deleted.empty());
+	w.shots[10].x = 90;
+	w.shots[12].x = 90;
+	b.Crossing(s, 2, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && b.flying.size() == 2 && s.Find(5)->health == 960);
+	KT1_CHECK(s.notes.size() == 2 && s.notes[0].kind == NoteKind::Hit && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].weapon == SHOT);
+}
+
+KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	const float p[3] = {110, 0, 0};
+	b.Exploded(s, SHELL, p, 7, 1, NONE, 10, w);
+	KT1_CHECK(s.Find(5)->health == 900 && b.blasts.size() == 1);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 80, 12, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 80, 41, stopped, w, w), 80.0f);
+	b.Expire(40);
+	KT1_CHECK(b.blasts.size() == 1);
+	b.Expire(41);
+	KT1_CHECK(b.blasts.empty() && b.byShooter.empty());
+}
+
+KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier and cargo; CMB-011 the excess") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {20, 0, 0, 0};
+	w.units[7] = {300, 0, 0, 1};
+	w.units[8] = {500, 0, 0, 0};
+	w.units[9] = {600, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(8, TRANSPORT);
+	s.UnitCreated(9, PERSONAL);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, BEAM, NONE, 7}, 25, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped && s.Find(5)->health == 990);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 25, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 1, stopped, w, w), 10.0f);
+	KT1_CHECK(stopped && !s.Find(9)->up && s.Find(9)->collapsed);
+	KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 2, stopped, w, w), 60.0f);
+	KT1_CHECK(!stopped);
+}
+
+KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(9, PERSONAL);
+	s.values.decayOverride = 6;
+	w.shots[10] = {150, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	const float p[3] = {110, 0, 0};
+	b.Exploded(s, SHELL, p, 7, 1, NONE, 10, w);
+	b.NewBlast(s, {BlastKey::Called, ++b.blastSeq, 0, 0}, p, 30, 10, "ordinary", 1, NONE, 10, w);
+	const std::string bytes = Bytes(s, b);
+	ShieldState s2 = Make();
+	ShieldBook b2 = Book();
+	KT1_CHECK(Loads(bytes, s2, b2) && Bytes(s2, b2) == bytes);
+	KT1_CHECK(s2.shields.size() == 2 && b2.flying.size() == 1 && b2.blasts.size() == 2 && b2.byShooter.size() == 1 && b2.blastSeq == 1);
+	ShieldState other = Make();
+	other.hasDef[PERSONAL] = false;
+	KT1_CHECK(!Loads(bytes, other, b2));
+	KT1::Core::Registry::Reader few(bytes);
+	ShieldState s3 = Make();
+	KT1_CHECK(!LoadShields(s3, b2, 9, few));
+	for (size_t cut = 0; cut < bytes.size(); ++cut) {
+		ShieldState x = Make();
+		ShieldBook bx = Book();
+		KT1_CHECK(!Loads(bytes.substr(0, cut), x, bx));
+	}
+}

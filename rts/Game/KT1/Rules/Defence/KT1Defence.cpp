@@ -1,0 +1,328 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Defence (version 1). Missile and torpedo defence (REQ CMB-015 v1, CMB-025 v1): a defence weapon shoots the nearest
+// enemy missile of its kind in range, one per fire period. Ported from cmb_defence.lua as the Lua has it (LUA-FREE S22).
+//
+// Replaces:   the rules of LuaRules/Gadgets/cmb_defence.lua, which hands its call-ins over while this rule is on (same
+//             call-in, same layer 0) and keeps GG.CmbDefence as a bridge
+// Switch:     mod option kt1_defence = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Config:     gamedata/kt1/defence.lua
+// Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_plain_class / fx_class,
+//             below_water_only, prj_health, targets, interceptor, fire_period
+// Phases:     none: the gadget's call-ins drive it
+// State:      Core/Defence/DefenceState.h: missiles, defenders, the periods shared with the silo missile defence
+// Saved game: Persist::Saved, Core/Defence/DefenceSave.h
+// Writes:     the deletion of a missile that is shot down
+// Lua (synced handles only), called by cmb_defence.lua and spc_silo.lua:
+//   ProjectileCreated(pro, owner, wd), ProjectileDestroyed(pro), UnitCreated(u, def), UnitDestroyed(u)
+//   Adopt(u, def): a unit made before the gadget (one it has is left alone)
+//   GameFrame(f) -> whether it shot; Take() -> the shots and kills since, as GG.CmbDefence's entries ({ kill = true, ... })
+//   Watched() -> the missile weapon defs; ShareOn(), AbmReady(u) -> step | nothing, SetAbmReady(u, step | nil): spc_silo's table
+// Determinism: defenders ascending unit id, guns ascending weapon number, missiles ascending projectile id (a tie in distance
+//             takes the lowest id, the Lua's rule too since S22).
+// Doc:        game-build docs/engine/rules/defence.md
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Defence/DefenceSave.h"
+#include "Game/KT1/Data/LuaParams.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+namespace {
+
+namespace DF = Core::Defence;
+using Data::Param;
+using Data::ParamIs;
+using Data::ParamNumber;
+
+constexpr const char* NAME = "Defence";
+constexpr int32_t NONE = DF::NONE;
+constexpr float ROUND = 0.5f;   // DESIGN: the Lua's floor(x + 0.5)
+
+struct MissileDef { bool known = false; float health = 1; DF::MissileKind kind = DF::MissileKind::Rocket; };
+struct Entry { bool kill = false; int32_t unit = NONE, step = 0, target = NONE; bool at = false; float x = 0, z = 0; };
+
+int32_t Period(float seconds) {   // Lua: math.max(1, math.floor(seconds * FPS + 0.5))
+	return std::max(1, static_cast<int32_t>(std::floor(seconds * static_cast<float>(Core::Rate::StepsPerSecond()) + ROUND)));
+}
+
+class EngineWorld final : public DF::DefenceWorld {
+public:
+	std::vector<int32_t> periods;   // by unit def id, steps
+	std::vector<Entry> entries;     // not match state: taken after each step
+
+	bool UnitPosition(int32_t unit, float (&p)[3]) override {
+		const CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr) return false;
+		p[0] = u->pos.x; p[1] = u->pos.y; p[2] = u->pos.z;
+		return true;
+	}
+	int32_t AllyTeam(int32_t unit) override {
+		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
+		return u != nullptr ? u->allyteam : NONE;
+	}
+	bool BeingBuilt(int32_t unit) override {
+		const CUnit* u = unitHandler.GetUnit(unit);
+		return u != nullptr && u->beingBuilt;
+	}
+	bool MissilePosition(int32_t projectile, float (&p)[3]) override {
+		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(projectile);
+		if (m == nullptr) return false;
+		p[0] = m->pos.x; p[1] = m->pos.y; p[2] = m->pos.z;
+		return true;
+	}
+	int32_t PeriodOverride(int32_t unit) override {
+		const CUnit* u = unitHandler.GetUnit(unit);
+		return u != nullptr ? periods[u->unitDef->id] : NONE;
+	}
+	void Shot(int32_t unit, int32_t step, int32_t missile) override { entries.push_back({false, unit, step, missile, false, 0, 0}); }
+	void Kill(int32_t unit, int32_t step, int32_t missile) override {
+		Entry e{true, unit, step, missile, false, 0, 0};
+		CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
+		if (m != nullptr) {
+			e.at = true;
+			e.x = m->pos.x;
+			e.z = m->pos.z;
+			m->Delete();
+		}
+		entries.push_back(e);
+	}
+};
+
+class DefenceRule : public Rule {
+public:
+	DefenceRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_defence.lua", false, false, false, Core::Registry::Persist::Saved}) {}
+
+	void LoadConfig(const LuaTable& cfg) override {
+		values.threshold = cfg.GetFloat("death_threshold", 0);
+		// the gadget compares whole steps with it: the first whole step at or after
+		values.extraSteps = static_cast<int32_t>(std::ceil(cfg.GetFloat("scan_extra_steps", 0)));
+		const LuaTable list = cfg.SubTable("fire_period");
+		for (int i = 1; i <= list.GetLength(); ++i) {
+			const LuaTable p = list.SubTable(i);
+			firePeriod[p.GetString("code", "")] = p.GetFloat("seconds", 0);
+		}
+	}
+
+	void ConfigValues(Data::Values& v) const override {
+		v.Add("death_threshold", values.threshold);
+		v.Add("scan_extra_steps", static_cast<float>(values.extraSteps));
+	}
+
+	void Start() override { ReadDefs(); }
+
+	uint32_t SaveVersion() const override { return DF::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { DF::SaveDefence(state, out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return version == DF::SAVE_VERSION && SwitchMode() == Mode::On && DF::LoadDefence(state, in);
+	}
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "ProjectileCreated", LProjectileCreated);
+		LuaPushRawNamedCFunc(L, "ProjectileDestroyed", LProjectileDestroyed);
+		LuaPushRawNamedCFunc(L, "UnitCreated", LUnitCreated);
+		LuaPushRawNamedCFunc(L, "Adopt", LAdopt);
+		LuaPushRawNamedCFunc(L, "UnitDestroyed", LUnitDestroyed);
+		LuaPushRawNamedCFunc(L, "GameFrame", LGameFrame);
+		LuaPushRawNamedCFunc(L, "Take", LTake);
+		LuaPushRawNamedCFunc(L, "Watched", LWatched);
+		LuaPushRawNamedCFunc(L, "ShareOn", LShareOn);
+		LuaPushRawNamedCFunc(L, "AbmReady", LAbmReady);
+		LuaPushRawNamedCFunc(L, "SetAbmReady", LSetAbmReady);
+	}
+
+private:
+	void ReadDefs() {
+		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
+		missiles.assign(nw + 1, MissileDef{});
+		state.weapons.assign(nw + 1, DF::DefenceWeapon{});
+		state.defends.assign(nw + 1, false);
+		for (int id = 0; id < nw; ++id) {
+			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
+			if (wd != nullptr) ReadWeapon(id, *wd);
+		}
+		const int nu = unitDefHandler->NumUnitDefs();
+		world.periods.assign(nu + 1, NONE);
+		for (int id = 1; id <= nu; ++id) {
+			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+			if (ud == nullptr) continue;
+			const std::string* code = Param(ud->customParams, "eco_code");
+			const auto it = firePeriod.find(code != nullptr ? *code : std::string());
+			if (it != firePeriod.end()) world.periods[id] = Period(it->second);
+		}
+	}
+
+	void ReadWeapon(int id, const WeaponDef& wd) {
+		const auto& cp = wd.customParams;
+		const std::string* look = Param(cp, "fx_plain_class");
+		if (look == nullptr) look = Param(cp, "fx_class");
+		const bool rocket = ParamIs(cp, "targetable", "1")
+			|| (look != nullptr && *look == "missile" && !ParamIs(cp, "below_water_only", "1"));
+		const bool torpedo = !rocket && look != nullptr && *look == "torpedo";   // REQ CMB-025 v1 R1
+		if (rocket || torpedo)
+			missiles[id] = {true, ParamNumber(cp, "prj_health", 1), torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};
+		const std::string* targets = Param(cp, "targets");
+		const bool roster = targets != nullptr && targets->find("incoming rocket") != std::string::npos;
+		const bool torp = targets != nullptr && targets->find("incoming torpedo") != std::string::npos;
+		const bool interceptor = ParamIs(cp, "interceptor", "1");
+		if (!interceptor && !roster && !torp) return;
+		DF::DefenceWeapon& w = state.weapons[id];
+		state.defends[id] = true;
+		w.range = wd.range;
+		w.period = Period(ParamNumber(cp, "fire_period", wd.reload));
+		w.damage = wd.damages.Get(0);
+		w.roster = roster;
+		w.sure = roster || torp;
+		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
+	}
+
+	static DefenceRule* Self(lua_State* L) {
+		DefenceRule* r = static_cast<DefenceRule*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+
+	static int LProjectileCreated(lua_State* L) {
+		DefenceRule* r = Self(L);
+		const int wd = luaL_checkint(L, 3);
+		if (r == nullptr || wd < 0 || static_cast<size_t>(wd) >= r->missiles.size() || !r->missiles[wd].known) return 0;
+		const MissileDef& m = r->missiles[wd];
+		const int32_t ally = lua_isnumber(L, 2) ? r->world.AllyTeam(lua_toint(L, 2)) : NONE;
+		r->state.MissileCreated(luaL_checkint(L, 1), ally, m.health, m.kind);
+		return 0;
+	}
+
+	static int LProjectileDestroyed(lua_State* L) {
+		if (DefenceRule* r = Self(L)) r->state.MissileGone(luaL_checkint(L, 1));
+		return 0;
+	}
+
+	static int LUnitCreated(lua_State* L) {
+		DefenceRule* r = Self(L);
+		const UnitDef* ud = r != nullptr ? unitDefHandler->GetUnitDefByID(luaL_checkint(L, 2)) : nullptr;
+		if (ud == nullptr) return 0;
+		std::vector<std::pair<int32_t, int32_t>> list;
+		for (const UnitDefWeapon& w : ud->weapons) {
+			if (w.def == nullptr) break;   // the Lua's UnitDefs list ends there
+			list.emplace_back(static_cast<int32_t>(list.size()) + 1, w.def->id);
+		}
+		r->state.DefenderCreated(luaL_checkint(L, 1), list);
+		return 0;
+	}
+
+	static int LAdopt(lua_State* L) {
+		DefenceRule* r = Self(L);
+		const int unit = luaL_checkint(L, 1);
+		if (r == nullptr) return 0;
+		for (const DF::Defender& d : r->state.defenders) if (d.unit == unit) return 0;
+		return LUnitCreated(L);
+	}
+
+	static int LUnitDestroyed(lua_State* L) {
+		if (DefenceRule* r = Self(L)) r->state.DefenderGone(luaL_checkint(L, 1));
+		return 0;
+	}
+
+	static int LGameFrame(lua_State* L) {
+		DefenceRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const ScopedTimer timer(hashString(r->TimerName().c_str()));
+		DF::Step(r->state, luaL_checkint(L, 1), r->values, r->world);
+		lua_pushboolean(L, !r->world.entries.empty());
+		return 1;
+	}
+
+	static void Field(lua_State* L, const char* key, float v) {
+		lua_pushnumber(L, v);
+		lua_setfield(L, -2, key);
+	}
+
+	static int LTake(lua_State* L) {
+		DefenceRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_newtable(L);
+		int at = 0;
+		for (const Entry& e : r->world.entries) {
+			lua_newtable(L);
+			Field(L, "unit", static_cast<float>(e.unit));
+			Field(L, "frame", static_cast<float>(e.step));
+			if (e.kill) {
+				lua_pushboolean(L, true);
+				lua_setfield(L, -2, "kill");
+			} else {
+				Field(L, "target", static_cast<float>(e.target));
+			}
+			if (e.at) { Field(L, "x", e.x); Field(L, "z", e.z); }
+			lua_rawseti(L, -2, ++at);
+		}
+		r->world.entries.clear();
+		return 1;
+	}
+
+	static int LWatched(lua_State* L) {
+		DefenceRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_newtable(L);
+		int at = 0;
+		for (size_t id = 0; id < r->missiles.size(); ++id) {
+			if (!r->missiles[id].known) continue;
+			lua_pushnumber(L, static_cast<float>(id));
+			lua_rawseti(L, -2, ++at);
+		}
+		return 1;
+	}
+
+	static int LShareOn(lua_State* L) {
+		if (DefenceRule* r = Self(L)) r->state.shares = true;
+		return 0;
+	}
+
+	static int LAbmReady(lua_State* L) {
+		DefenceRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const auto it = r->state.sharedReady.find(luaL_checkint(L, 1));
+		if (it == r->state.sharedReady.end()) return 0;
+		lua_pushnumber(L, it->second);
+		return 1;
+	}
+
+	static int LSetAbmReady(lua_State* L) {
+		DefenceRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const int unit = luaL_checkint(L, 1);
+		if (lua_isnumber(L, 2)) r->state.sharedReady[unit] = lua_toint(L, 2);
+		else r->state.sharedReady.erase(unit);
+		return 0;
+	}
+
+	DF::StepValues values;
+	std::map<std::string, float> firePeriod;   // unit code -> seconds
+	std::vector<MissileDef> missiles;          // by weapon def id
+	DF::DefenceState state;
+	EngineWorld world;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(Defence, 4730, DefenceRule)
+
+} // namespace KT1

@@ -1,0 +1,78 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core: see ProjectileSave.h.
+
+#include "Game/KT1/Core/Projectiles/ProjectileSave.h"
+
+namespace KT1::Core::Projectiles {
+
+namespace {
+
+using Registry::Reader;
+using Registry::Writer;
+
+void PutV(Writer& w, const V3& v) { w.F32(v.x); w.F32(v.y); w.F32(v.z); }
+V3 GetV(Reader& r) {
+	V3 v;
+	for (float* c : {&v.x, &v.y, &v.z}) *c = r.F32();
+	return v;
+}
+void PutOptV(Writer& w, const std::optional<V3>& v) { w.Bool(v.has_value()); if (v) PutV(w, *v); }
+std::optional<V3> GetOptV(Reader& r) { return r.Bool() ? std::optional<V3>(GetV(r)) : std::nullopt; }
+void PutOptI(Writer& w, const std::optional<int32_t>& v) { w.Bool(v.has_value()); if (v) w.I32(*v); }
+std::optional<int32_t> GetOptI(Reader& r) { return r.Bool() ? std::optional<int32_t>(r.I32()) : std::nullopt; }
+
+void PutFlight(Writer& w, const Flight& f) {
+	for (const int32_t v : {f.def, f.created, f.unit, f.wetFrame, f.offsets}) w.I32(v);
+	for (const bool v : {f.wet, f.lost, f.dirOwn}) w.Bool(v);
+	for (const float v : {f.y0, f.extraG, f.airSpeed, f.bx, f.bz}) w.F32(v);
+	for (const auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim}) PutOptV(w, *v);
+	PutV(w, f.off);
+	PutV(w, f.lastOff);
+	for (const auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) PutOptI(w, *v);
+	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth}) Registry::PutOptional(w, *v);
+}
+
+bool GetFlight(Reader& r, Flight& f) {
+	for (int32_t* v : {&f.def, &f.created, &f.unit, &f.wetFrame, &f.offsets}) *v = r.I32();
+	for (bool* v : {&f.wet, &f.lost, &f.dirOwn}) *v = r.Bool();
+	for (float* v : {&f.y0, &f.extraG, &f.airSpeed, &f.bx, &f.bz}) *v = r.F32();
+	for (auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim}) *v = GetOptV(r);
+	f.off = GetV(r);
+	f.lastOff = GetV(r);
+	for (auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) *v = GetOptI(r);
+	for (auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth}) *v = Registry::GetOptional(r);
+	return r.Ok();
+}
+
+} // namespace
+
+void SaveProjectiles(const ProjectileState& state, Writer& w) {
+	Registry::PutMap(w, state.flights, [&w](const Flight& f) { PutFlight(w, f); });
+	Registry::PutMap(w, state.passList, [&w](const Pass& p) {
+		w.I32(p.target);
+		Registry::PutCount(w, p.list.size());
+		for (const int32_t u : p.list) w.I32(u);
+	});
+	for (const auto* counts : {&state.passes, &state.pins}) Registry::PutMap(w, *counts, [&w](int32_t n) { w.I32(n); });
+	Registry::PutMap(w, state.origCollide, [&w](bool on) { w.Bool(on); });
+}
+
+bool LoadProjectiles(ProjectileState& state, Reader& r) {
+	const bool flights = Registry::GetMap(r, state.flights, [&](int32_t id, Flight& f) {
+		return id >= 0 && GetFlight(r, f) && Registry::InRange(f.def, state.specs.size()) && state.specs[f.def].flight;
+	});
+	if (!flights) return false;
+	const bool lists = Registry::GetMap(r, state.passList, [&](int32_t id, Pass& p) {
+		p.target = r.I32();
+		size_t n = 0;
+		if (id < 0 || !Registry::GetCount(r, n)) return false;
+		for (size_t i = 0; i < n; ++i) p.list.push_back(r.I32());
+		return r.Ok();
+	});
+	if (!lists) return false;
+	for (auto* counts : {&state.passes, &state.pins})
+		if (!Registry::GetMap(r, *counts, [&](int32_t id, int32_t& n) { n = r.I32(); return id >= 0 && n >= 1; })) return false;
+	return Registry::GetMap(r, state.origCollide, [&](int32_t id, bool& on) { on = r.Bool(); return id >= 0; }) && r.Ok();
+}
+
+} // namespace KT1::Core::Projectiles

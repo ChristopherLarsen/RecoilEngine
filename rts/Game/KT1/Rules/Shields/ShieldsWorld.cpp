@@ -6,36 +6,17 @@
 #include <cctype>
 #include <cstdlib>
 
-#include "Game/KT1/Rules/Damage/DamageApi.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 
 namespace KT1::ShieldsSide {
 
 constexpr int32_t NONE = Core::Shields::NONE;
-
-const std::string* Param(const Params& cp, const char* key) {
-	const auto it = cp.find(key);
-	return it == cp.end() ? nullptr : &it->second;
-}
-
-// Lua's tonumber(cp[key] or <absent>): false when absent or not a number
-bool Number(const Params& cp, const char* key, float& out) {
-	const std::string* s = Param(cp, key);
-	if (s == nullptr || s->empty()) return false;
-	char* end = nullptr;
-	const double v = std::strtod(s->c_str(), &end);   // KT1 lint: allow double Lua's tonumber, then the float it stores
-	if (end == s->c_str()) return false;
-	out = static_cast<float>(v);
-	return true;
-}
-
-float NumberOr(const Params& cp, const char* key, float fallback) {
-	float v = fallback;
-	return Number(cp, key, v) ? v : fallback;
-}
 
 // shd_absorb: the pairs "([%w_]+):([%d%.]+)" in the string's order
 std::vector<std::pair<std::string, float>> ParseAbsorb(const std::string& text) {
@@ -78,7 +59,7 @@ int32_t EngineWorld::AllyTeam(int32_t unit) {
 bool EngineWorld::TeamsAllied(int32_t a, int32_t b) {
 	const CUnit* ua = unitHandler.GetUnit(a);
 	const CUnit* ub = unitHandler.GetUnit(b);
-	return ua != nullptr && ub != nullptr && teamHandler.AlliedTeams(ua->team, ub->team);
+	return ua != nullptr && ub != nullptr && teamHandler.AlliedTeams(ub->team, ua->team);   // Spring.AreTeamsAllied(a, b) asks it of (b, a)
 }
 void EngineWorld::UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) {
 	out.clear();
@@ -86,13 +67,24 @@ void EngineWorld::UnitsInSphere(float x, float y, float z, float r, std::vector<
 	quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
 	const float3 c(x, y, z);
 	for (const CUnit* u : *q.units)
-		if (u->midPos.SqDistance(c) <= r * r) out.push_back(u->id);
+		if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r * r) out.push_back(u->id);
 }
-float EngineWorld::ArmourMult(const std::string& armour, const std::string& dtype) {
-	const auto it = armourDef.find(armour);
-	const int32_t def = it == armourDef.end() ? NONE : it->second;
-	return def == NONE ? 1.0f : Damage::ArmourMult(def, dtype.c_str());
+float EngineWorld::ArmourMult(const std::string& name, const std::string& dtype) {
+	auto c = armour.find(name);
+	if (c == armour.end()) c = armour.find("unassigned");
+	if (c == armour.end()) return 1.0f;
+	const auto m = c->second.find(dtype);
+	return m == c->second.end() ? 1.0f : m->second;   // CMB-007 R3
 }
-
+bool EngineWorld::ShotPosition(int32_t projectile, float (&p)[3]) {
+	const CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (pro == nullptr) return false;
+	p[0] = pro->pos.x; p[1] = pro->pos.y; p[2] = pro->pos.z;
+	return true;
+}
+void EngineWorld::DeleteShot(int32_t projectile) {
+	CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (pro != nullptr) pro->Delete();
+}
 
 } // namespace KT1::ShieldsSide

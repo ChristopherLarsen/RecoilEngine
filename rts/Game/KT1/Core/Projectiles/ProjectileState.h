@@ -1,0 +1,154 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core (LUA-FREE S22): the flights, the pass corridors and the per-step guidance of cmb_projectiles.lua, in
+// its order (positions, random draws and writes included). No engine include: the adapter implements World.
+
+#ifndef KT1_CORE_PROJECTILES_PROJECTILESTATE_H
+#define KT1_CORE_PROJECTILES_PROJECTILESTATE_H
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Projectiles/ProjectileMath.h"
+
+namespace KT1::Core::Projectiles {
+
+constexpr int32_t NONE = -1;
+
+// per weapon def (the Lua's WD, LOW, STRAIGHT and DIRECT)
+struct Spec {
+	bool flight = false;           // WD: steered or high arc
+	bool steer = false, high = false, under = false, lead = false;
+	bool water = false;            // steers from its water entry
+	bool ground = false;           // aims at one ground point
+	bool low = false, straight = false, direct = false;
+	float zig = 0;                 // elmos
+	int32_t zigEvery = 1;          // steps
+	float turn = 0;                // radians a step
+	float spread = 0;              // elmos
+	float speed = 0;               // elmos a step
+	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
+	float gravity = 0;             // the weapon def's own (elmos a step squared)
+};
+
+struct Values {
+	float elmosPerMu = 1;
+	int32_t stepsPerSecond = 1;
+	int32_t stepsPerTick = 1;      // the Lua's 3 frames in a reference tick
+	int32_t sweepSteps = 1;        // H.Every(1)
+	float waterLevel = 0;          // elmos: minus the water clearance
+	float groundClearance = 0;     // elmos
+	float groundPointMargin = 0, groundPointSpreadUnit = 0, groundPointSpreadGround = 0;
+	float zeroTurn = 0;            // radians a step
+	float shellGravity = 0;        // elmos a step squared
+	float highArc = 0;             // radians
+	bool hasTorpDrop = false;
+	float entryStopTicks = 0, sinkDepth = 0, runDepth = 0;   // ticks; map units
+	std::vector<std::pair<float, float>> ramp;       // ticks, map units a second
+};
+
+struct Flight {
+	int32_t def = NONE;
+	int32_t created = 0;
+	int32_t unit = NONE;
+	std::optional<V3> aim;         // gx, gy, gz (elmos)
+	std::optional<V3> point;       // the ground point (elmos; the tests read it)
+	float y0 = 0;
+	float extraG = 0;
+	bool wet = false;
+	int32_t wetFrame = 0;
+	float airSpeed = 0;
+	bool lost = false;
+	std::optional<V3> dir;
+	bool dirOwn = false;
+	V3 off;                        // ox, oy, oz
+	std::optional<int32_t> nextZig;
+	std::optional<float> zig;      // a split torpedo's own weave
+	std::optional<int32_t> zigEvery;
+	// the tests read these
+	std::optional<float> peak, minClear, maxDepth;
+	std::optional<int32_t> backFrame;
+	float bx = 0, bz = 0;
+	std::optional<V3> lastAim;     // map units
+	V3 lastOff;
+	int32_t offsets = 0;
+};
+
+struct Pass {
+	std::vector<int32_t> list;     // the passed units, in the cylinder query's order
+	int32_t target = NONE;
+};
+
+struct ShotTarget {
+	int32_t unit = NONE;
+	std::optional<V3> ground;
+};
+
+class World {
+public:
+	virtual ~World() = default;
+	virtual bool ShotPosition(int32_t pro, V3& p) = 0;        // false: gone
+	virtual bool ShotVelocity(int32_t pro, V3& v) = 0;
+	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;
+	virtual void SetShotGravity(int32_t pro, float g) = 0;
+	virtual ShotTarget TargetOf(int32_t pro) = 0;
+	virtual bool UnitValid(int32_t unit) = 0;
+	virtual bool UnitDead(int32_t unit) = 0;
+	virtual bool UnitPosition(int32_t unit, V3& p) = 0;
+	virtual bool UnitMid(int32_t unit, V3& p) = 0;
+	virtual bool UnitVelocity(int32_t unit, V3& v) = 0;
+	virtual int32_t AllyTeam(int32_t unit) = 0;
+	virtual float Radius(int32_t unit) = 0;
+	virtual float Heading(int32_t unit) = 0;
+	virtual void SizeBox(int32_t unit, float& x, float& z) = 0;   // the collision volume's full widths
+	virtual bool Passable(int32_t unit) = 0;                  // mobile and not a wall
+	virtual void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) = 0;
+	virtual bool Collides(int32_t unit) = 0;                  // the projectile bit of its collidable state
+	virtual void SetCollides(int32_t unit, bool on) = 0;
+	virtual float Ground(float x, float z) = 0;
+	virtual float Random() = 0;                               // the synced math.random()
+};
+
+// a high-arc shell's record (GG.CmbProjectiles.log); elmos and steps
+struct ShellLog {
+	bool made = false;
+	float v = 0, R = 0;
+	V3 from;
+	float aimX = 0, aimZ = 0;
+	bool spread = false;
+	float along = 0, across = 0;
+};
+
+class ProjectileState {
+public:
+	std::vector<Spec> specs;       // by weapon def id
+	Values values;
+	Trig trig;
+	std::map<int32_t, Flight> flights;       // by projectile id
+	std::map<int32_t, Pass> passList;        // by projectile id
+	std::map<int32_t, int32_t> passes, pins; // by unit: shots passing it, shots aimed at it (absent: none)
+	std::map<int32_t, bool> origCollide;     // by unit: its own flag while shots pass it
+
+	ShellLog Created(int32_t pro, int32_t owner, int32_t weapon, int32_t step, World& world);
+	void Destroyed(int32_t pro, World& world);
+	void GameFrame(int32_t step, World& world);
+
+private:
+	void Refresh(int32_t unit, World& world);
+	void EndPass(int32_t pro, World& world);
+	std::vector<int32_t> Corridor(int32_t pro, int32_t owner, int32_t target, World& world);
+	std::optional<V3> GroundPoint(const Spec& w, const Flight& f, World& world);
+	std::optional<V3> TargetPos(const Flight& f, const V3* from, World& world);
+	void LeadLow(int32_t pro, const Spec& w, World& world);
+	void LeadStraight(int32_t pro, World& world);
+	ShellLog HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world);
+	void HighStep(int32_t pro, Flight& f, int32_t step, World& world);
+	void Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
+	V3 AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir, V3 aim, float speed, bool torp, int32_t step, World& world);
+};
+
+} // namespace KT1::Core::Projectiles
+
+#endif

@@ -2,67 +2,51 @@
 // KT1 rule: Shields (version 1). Bubble, personal, transport and anti-artillery shields: absorbing, spill, collapse,
 // recharge, regeneration, upkeep and decay, area hits under bubbles (LUA-FREE S22, COMBAT §10).
 //
-// Replaces:   LuaRules/Gadgets/cmb_shields.lua (it runs when this rule is off or in check mode; it calls KT1.StandDown)
-// Switch:     mod option kt1_shields = 0 (default) / 1 / check; family combat
-// Config:     data/kt1/shields.json (ShieldsConfig.h: the shd section of cmb_values.lua and the gadget's constants)
-// Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6) and Damage on (the armour multiplier, CMB-007), when on
+// Replaces:   the rules of LuaRules/Gadgets/cmb_shields.lua, which hands its call-ins over while this rule is on (same
+//             call-in, same layer -5) and keeps GG.Shields as a bridge
+// Switch:     mod option kt1_shields = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Config:     gamedata/kt1/shields.lua
+// Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6)
 // Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_decay_time,
 //             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb
 //             ("type:mult,..."), shd_spill, cmb_armour_class / armour_profile; per weapon damages[0], damage_type, the area
 //             of effect, customParams artillery, BeamLaser
-// Phases:     FrameStart (the Lua's GameFrame at layer -5): blast expiry, the new units, projectiles crossing into
-//             bubbles (ascending projectile id, shields ascending unit id), then each shield's state step
-// Hooks:      SimHooks ProjectileCreated, ProjectileDestroyed, Explosion and UnitDestroyed (inside the call, order 5,
-//             after Damage's 0: the Lua layer -5 after -10 and -9); AllowChain PreDamage order 5
-// State:      Core/Shields/ShieldState.h per shield; flights, blasts and the blasts by shooter here
-// Writes:     DeleteProjectile (a stopped shot), unit rules params shield_health, shield_up, shield_flicker (in LOS),
-//             the upkeep request. Check mode writes none of them.
-// Check:      the Lua decides. Per step and shield: Check::Native "health" and "up" (unit id); the PreDamage chain compares
-//             cmb_shields' UnitPreDamaged answer (AllowChain.h)
-// Lua (synced handles only), the bridge GG.Shields of kt1_combat_bridge.lua reads them while the rule is on:
-//   Spring.KT1.Shields.Hit(u, amount, dtype, direct, attacker)   -> passed
-//   Spring.KT1.Shields.Blast(x, y, z, r, amount, dtype, ally, attacker) -> handle;  .Shelter(handle, u, damage) -> damage
-//   .Room(u) -> room, max | nothing; .TopUp(u, amount) -> added; .Inside(u, x, y, z), .Overlap(a, b) -> bool;
-//   .Centre(u) -> x, y, z; .Get(u) -> health, up, max; .SetDecayTime(t) (tests; nil clears)
-// Not here yet: fx_shields.lua's look-only messages, the test log GG.Shields.log, the saved state (Persist Unknown).
-// Determinism: flights ascending projectile id; shields ascending unit id (C-PRJ-6: inside filled in that order); blast
-//             keys of three kinds kept apart (C-PRJ-3); units in a sphere in the engine's quad order, as the Lua's.
+// Phases:     none: the gadget's call-ins drive it
+// State:      Core/Shields: each shield; flights, blasts and the blasts by shooter (ShieldBook)
+// Saved game: Persist::Saved, Core/Shields/ShieldSave.h
+// Writes:     the deletion of a stopped shot, unit rules params shield_health, shield_up, shield_flicker (in LOS), the
+//             upkeep request
+// Lua (synced handles only), called by cmb_shields.lua:
+//   UnitCreated(u, def), Adopt(u, def) (a unit made before the gadget; one it has is left alone), ProjectileCreated(pro, owner, wd);
+//   UnitDestroyed(u), ProjectileDestroyed(pro), Explosion(wd, x, y, z, owner, pro), GameFrame(f) -> whether notes wait
+//   PreDamaged(u, damage, wd, pro, attacker) -> damage, whether the shot is stopped (impulse 0), whether notes wait
+//   Take() -> the notes since: look-only messages ({ msg = true, name, ... }) and GG.Shields.log entries
+//   Hit, Blast (-> a handle), Shelter, Room, TopUp, Inside, Overlap, Centre, SetDecayTime: as GG.Shields'
+//   All() -> the shield units, ascending; Get(u) -> health, up, regenAt, reason; Def(unitDef) -> kind, max, radius, height;
+//   Set(u, "health" | "up" | "regenAt", value)
+// Determinism: flights ascending projectile id; shields ascending unit id; units in a sphere in the engine's quad order.
 // Doc:        game-build docs/engine/rules/shields.md
 
-#include "ShieldsConfig.h"
 #include "ShieldsWorld.h"
 
-#include <algorithm>
-#include <cmath>
 #include <cstdlib>
-#include <map>
 #include <string>
-#include <tuple>
-#include <utility>
 #include <vector>
 
-#include "Game/GameHelper.h"
 #include "Game/KT1/Core/Common/Rate.h"
-#include "Game/KT1/Core/Shields/ShieldState.h"
-#include "Game/KT1/Data/Config.h"
-#include "Game/KT1/Host/AllowChain.h"
-#include "Game/KT1/Host/Check.h"
-#include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Core/Shields/ShieldSave.h"
+#include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/SimContext.h"
-#include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
-#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
-#include "Sim/Projectiles/Projectile.h"
-#include "Sim/Projectiles/ProjectileHandler.h"
-#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -70,111 +54,99 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 namespace {
 
 namespace SH = Core::Shields;
-using ShieldsSide::EngineWorld;
-using ShieldsSide::NumberOr;
-using ShieldsSide::Param;
-using ShieldsSide::ParseAbsorb;
-using Params = ShieldsSide::Params;
-using Core::SimHost::Event;
-using Core::SimHost::EventType;
-using Core::SimHost::MaskOf;
 using Core::SimHost::Phase;
+using Data::Param;
+using Data::ParamNumber;
 
 constexpr const char* NAME = "Shields";
 constexpr int32_t NONE = SH::NONE;
-constexpr int HOOK_ORDER = 5;   // DESIGN: after Damage's 0 (the Lua layers -10, -9), as cmb_shields' layer -5
+constexpr int32_t GONE_SENT = -1;   // DESIGN: the gadget's shield_state value for a unit that is gone
 
-struct WeaponInfo {
-	bool known = false;
-	float damage = 0;
-	std::string dtype = "kinetic";
-	bool area = false;
-	float radius = 0;
-	bool artillery = false;
-	bool beam = false;
-};
-
-struct Flight {
-	int32_t weapon = NONE;
-	int32_t ally = NONE;
-	int32_t attacker = NONE;
-	std::vector<std::pair<int32_t, bool>> inside;   // ascending shield unit
-	float lx = 0, ly = 0, lz = 0;
-	bool stopped = false;
-	bool Inside(int32_t u) const {
-		const auto it = std::lower_bound(inside.begin(), inside.end(), std::make_pair(u, false),
-			[](const auto& a, const auto& b) { return a.first < b.first; });
-		return it != inside.end() && it->first == u && it->second;
+const char* KindName(SH::Kind k) {
+	switch (k) {
+		case SH::Kind::Bubble: return "bubble";
+		case SH::Kind::Personal: return "personal";
+		case SH::Kind::Transport: return "transport";
+		case SH::Kind::AntiArtillery: return "anti_artillery";
+		case SH::Kind::Other: break;
 	}
-	void SetInside(int32_t u, bool v) {
-		auto it = std::lower_bound(inside.begin(), inside.end(), std::make_pair(u, false),
-			[](const auto& a, const auto& b) { return a.first < b.first; });
-		if (it != inside.end() && it->first == u) it->second = v;
-		else inside.insert(it, {u, v});
+	return "other";
+}
+const char* ReasonName(SH::Reason r) {
+	switch (r) {
+		case SH::Reason::Collapsed: return "collapsed";
+		case SH::Reason::Carried: return "carried";
+		case SH::Reason::Drained: return "drained";
+		case SH::Reason::None: case SH::Reason::Off: break;
 	}
-};
-
-// C-PRJ-3: a projectile id, "x<n>" for Blast, or "e<wd>:<owner>:<frame>"
-struct BlastKey {
-	enum Kind : uint8_t { Projectile, Called, Exploded } kind = Projectile;
-	int32_t a = 0, b = 0, c = 0;
-	bool operator<(const BlastKey& o) const { return std::tie(kind, a, b, c) < std::tie(o.kind, o.a, o.b, o.c); }
-};
-
-struct StoredBlast {
-	SH::Blast blast;
-	int32_t frame = 0;
-};
+	return "off";
+}
 
 class ShieldsRule : public Rule {
 public:
-	ShieldsRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_shields.lua", false, true}) {}
+	ShieldsRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_shields.lua", false, false, false, Core::Registry::Persist::Saved}) {}
 
-	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
-		return Data::ParseInto(text, strictness, config);
+	void LoadConfig(const LuaTable& cfg) override {
+		elmosPerMu = cfg.GetFloat("elmos_per_mu", 0);
+		state.values.spillDefault = cfg.GetFloat("spill_fraction_default", 0);
+		state.values.rechargeDefault = cfg.GetFloat("recharge_time_default", 0);
+		state.values.decayDefault = cfg.GetFloat("decay_time", 0);
+		returnRatio = cfg.GetFloat("energy_return_ratio", 0);
+		returnLargeStore = cfg.GetFloat("energy_return_large_store", NONE);
+		returnAmount = cfg.GetFloat("energy_return_amount", NONE);
+		const LuaTable classes = cfg.SubTable("armour");
+		for (int i = 1; i <= classes.GetLength(); ++i) {
+			const LuaTable c = classes.SubTable(i);
+			auto& mults = world.armour[c.GetString("name", "")];
+			const LuaTable list = c.SubTable("mults");
+			for (int k = 1; k <= list.GetLength(); ++k) {
+				const LuaTable m = list.SubTable(k);
+				mults[m.GetString("type", "")] = m.GetFloat("mult", 1);
+			}
+		}
 	}
 
 	void ConfigValues(Data::Values& v) const override {
-		v.Add("spill_fraction_default", config.spillFractionDefault);
-		v.Add("recharge_time_default", config.rechargeTimeDefault);
-		v.Add("decay_time", config.decayTime);
-		v.Add("energy_return_ratio", config.energyReturnRatio);
-		v.Add("energy_return_large_store", config.energyReturnLargeStore);
-		v.Add("energy_return_amount", config.energyReturnAmount);
+		v.Add("spill_fraction_default", state.values.spillDefault);
+		v.Add("recharge_time_default", state.values.rechargeDefault);
+		v.Add("decay_time", state.values.decayDefault);
+		v.Add("energy_return_ratio", returnRatio);
 	}
 
 	void Start() override {
-		if (SwitchMode() == Mode::On) {
-			for (const char* need : {"Economy", "Damage"}) {
-				const Rule* r = Registry::Get().Find(need);
-				if (r == nullptr || r->SwitchMode() != Mode::On) {
-					LOG_L(L_FATAL, "[KT1] kt1_shields needs kt1_%s on (COMBAT §10)", need[0] == 'E' ? "economy" : "damage");
-					std::abort();
-				}
-			}
+		const Rule* eco = Registry::Get().Find("Economy");
+		if (eco == nullptr || eco->SwitchMode() != Mode::On) {
+			LOG_L(L_FATAL, "[KT1] kt1_shields needs kt1_economy on (the upkeep is one of its requests)");
+			std::abort();
 		}
 		state.stepsPerSecond = Core::Rate::StepsPerSecond();
-		state.values.rechargeDefault = config.rechargeTimeDefault;
-		state.values.spillDefault = config.spillFractionDefault;
-		state.values.decayDefault = config.decayTime;
-		keepSteps = state.Steps(config.blastKeepS);
 		ReadDefs();
 		consumer = Economy::AddConsumer(NAME, this, [](void*, const SimContext&, int, uint32_t, float) {});
-		for (int id = 0; id < static_cast<int>(unitHandler.MaxUnits()); ++id) {   // units made before the rule (start units)
-			const CUnit* u = unitHandler.GetUnit(id);
-			if (u != nullptr && !u->isDead) state.UnitCreated(id, u->unitDef->id);
-		}
-		RegisterPhases();
-		RegisterHooks();
-		live = this;
+	}
+
+	uint32_t SaveVersion() const override { return SH::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { SH::SaveShields(state, book, out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
+		return SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in);
 	}
 
 	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "UnitCreated", LUnitCreated);
+		LuaPushRawNamedCFunc(L, "Adopt", LAdopt);
+		LuaPushRawNamedCFunc(L, "UnitDestroyed", LUnitDestroyed);
+		LuaPushRawNamedCFunc(L, "ProjectileCreated", LProjectileCreated);
+		LuaPushRawNamedCFunc(L, "ProjectileDestroyed", LProjectileDestroyed);
+		LuaPushRawNamedCFunc(L, "Explosion", LExplosion);
+		LuaPushRawNamedCFunc(L, "GameFrame", LGameFrame);
+		LuaPushRawNamedCFunc(L, "PreDamaged", LPreDamaged);
+		LuaPushRawNamedCFunc(L, "Take", LTake);
 		LuaPushRawNamedCFunc(L, "Hit", LHit);
 		LuaPushRawNamedCFunc(L, "Blast", LBlast);
 		LuaPushRawNamedCFunc(L, "Shelter", LShelter);
@@ -183,7 +155,10 @@ public:
 		LuaPushRawNamedCFunc(L, "Inside", LInside);
 		LuaPushRawNamedCFunc(L, "Overlap", LOverlap);
 		LuaPushRawNamedCFunc(L, "Centre", LCentre);
+		LuaPushRawNamedCFunc(L, "All", LAll);
 		LuaPushRawNamedCFunc(L, "Get", LGet);
+		LuaPushRawNamedCFunc(L, "Def", LDef);
+		LuaPushRawNamedCFunc(L, "Set", LSet);
 		LuaPushRawNamedCFunc(L, "SetDecayTime", LSetDecayTime);
 	}
 
@@ -195,261 +170,70 @@ private:
 		for (int id = 1; id <= nu; ++id) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 			if (ud == nullptr) continue;
-			const Params& cp = ud->customParams;
-			const std::string* armour = Param(cp, "cmb_armour_class");
-			if (armour == nullptr) armour = Param(cp, "armour_profile");
-			const std::string arm = armour != nullptr ? *armour : std::string("unassigned");
-			world.armourDef.emplace(arm, id);
+			const auto& cp = ud->customParams;
 			const std::string* kind = Param(cp, "shd_kind");
 			if (kind == nullptr) continue;
 			SH::ShieldDef& d = state.defs[id];
 			d.kind = SH::KindOf(*kind);
-			d.max = NumberOr(cp, "shd_max_health", 0);
-			d.radius = NumberOr(cp, "shd_radius", 0) * config.elmosPerMu;
-			d.height = NumberOr(cp, "shd_center_height", 0) * config.elmosPerMu;
-			d.decay = NumberOr(cp, "shd_decay_time", -1);
-			d.regen = NumberOr(cp, "shd_regen_rate", 0);
-			d.regenDelay = NumberOr(cp, "shd_regen_delay", 0);
-			d.recharge = NumberOr(cp, "shd_recharge_time", -1);
-			d.drainRecharge = NumberOr(cp, "shd_drain_recharge_time", 0);
-			d.upkeep = NumberOr(cp, "shd_upkeep_energy", 0);
-			d.spill = NumberOr(cp, "shd_spill", -1);
-			const std::string* absorb = Param(cp, "shd_absorb");
-			if (absorb != nullptr) d.absorb = ParseAbsorb(*absorb);
-			d.armour = arm;
+			d.max = ParamNumber(cp, "shd_max_health", 0);
+			d.radius = ParamNumber(cp, "shd_radius", 0) * elmosPerMu;
+			d.height = ParamNumber(cp, "shd_center_height", 0) * elmosPerMu;
+			d.decay = ParamNumber(cp, "shd_decay_time", NONE);
+			d.regen = ParamNumber(cp, "shd_regen_rate", 0);
+			d.regenDelay = ParamNumber(cp, "shd_regen_delay", 0);
+			d.recharge = ParamNumber(cp, "shd_recharge_time", NONE);
+			d.drainRecharge = ParamNumber(cp, "shd_drain_recharge_time", 0);
+			d.upkeep = ParamNumber(cp, "shd_upkeep_energy", 0);
+			d.spill = ParamNumber(cp, "shd_spill", NONE);
+			if (const std::string* absorb = Param(cp, "shd_absorb")) d.absorb = ShieldsSide::ParseAbsorb(*absorb);
+			const std::string* armour = Param(cp, "cmb_armour_class");
+			if (armour == nullptr) armour = Param(cp, "armour_profile");
+			d.armour = armour != nullptr ? *armour : std::string("unassigned");
 			state.hasDef[id] = true;
 		}
 		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
-		weapons.assign(nw + 1, WeaponInfo{});
-		for (int id = 0; id <= nw; ++id) {
+		book.shots.assign(nw + 1, SH::ShotDef{});
+		for (int id = 0; id < nw; ++id) {
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd == nullptr) continue;
-			WeaponInfo& w = weapons[id];
+			SH::ShotDef& w = book.shots[id];
 			w.known = true;
 			w.damage = wd->damages.Get(0);
-			const std::string* dt = Param(wd->customParams, "damage_type");
-			if (dt != nullptr) w.dtype = *dt;
+			if (const std::string* dt = Param(wd->customParams, "damage_type")) w.dtype = *dt;
 			const float aoe = wd->damages.damageAreaOfEffect;
 			w.area = aoe > 1;
 			w.radius = aoe / 2;   // KT1 lint: allow number-label the Lua's aoe / 2: the radius is half the area of effect
-			const std::string* art = Param(wd->customParams, "artillery");
-			w.artillery = art != nullptr && *art == "1";
+			w.artillery = Data::ParamIs(wd->customParams, "artillery", "1");
 			w.beam = wd->type == "BeamLaser";
 		}
 	}
 
-	const WeaponInfo* Weapon(int32_t id) const {
-		return (id >= 0 && static_cast<size_t>(id) < weapons.size() && weapons[id].known) ? &weapons[id] : nullptr;
-	}
-
-	static bool Stopper(const SH::ShieldDef& d) { return d.radius > 0 && (d.kind == SH::Kind::Bubble || d.kind == SH::Kind::AntiArtillery); }
-	bool Enemy(int32_t ally, int32_t unit) { return ally != NONE && ally != world.AllyTeam(unit); }
-	static float Dist3(float ax, float ay, float az, const float (&c)[3]) {
-		return std::sqrt((ax - c[0]) * (ax - c[0]) + (ay - c[1]) * (ay - c[1]) + (az - c[2]) * (az - c[2]));
-	}
-
-	void RegisterPhases() {
-		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated), [this](const SimContext& c) { Step(c); });
-	}
-
-	void RegisterHooks() {
-		SimHooks::AddProjectileCreated(NAME, HOOK_ORDER, [this](const CProjectile* p) { Created(p); });
-		SimHooks::AddProjectileDestroyed(NAME, HOOK_ORDER, [this](const CProjectile* p) { Destroyed(p); });
-		SimHooks::AddExplosion(NAME, HOOK_ORDER, [this](int wdID, const WeaponDef*, const CExplosionParams& p) { return Exploded(wdID, p); });
-		SimHooks::AddUnitDestroyed(NAME, HOOK_ORDER, [this](const CUnit* u, const CUnit*, int) { state.UnitDestroyed(u->id); });
-		AllowChain::AddPreDamage(NAME, HOOK_ORDER, [this](const PreDamage& d, float& damage, float& impulseMult, Faked) {
-			PreDamaged(d, damage, impulseMult);
-		});
-	}
-
-	// gadget:ProjectileCreated
-	void Created(const CProjectile* pro) {
-		if (state.shields.empty() || !pro->weapon) return;
-		const CWeaponProjectile* wp = static_cast<const CWeaponProjectile*>(pro);
-		if (wp->GetWeaponDef() == nullptr) return;
-		Flight f;
-		f.weapon = wp->GetWeaponDef()->id;
-		f.attacker = static_cast<int32_t>(pro->GetOwnerID());   // as given (-1: none); the ally only of a valid unit
-		const CUnit* owner = f.attacker >= 0 ? unitHandler.GetUnit(f.attacker) : nullptr;
-		f.ally = owner != nullptr ? owner->allyteam : NONE;
-		f.lx = pro->pos.x; f.ly = pro->pos.y; f.lz = pro->pos.z;
-		for (const SH::Shield& s : state.shields) {   // C-PRJ-6: ascending unit id
-			const SH::ShieldDef& d = state.defs[s.def];
-			if (d.radius <= 0) continue;
-			float c[3];
-			const bool in = SH::Centre(state, s, world, c) && Dist3(f.lx, f.ly, f.lz, c) < d.radius;
-			f.inside.emplace_back(s.unit, in);
-		}
-		flying[pro->id] = std::move(f);
-	}
-
-	// the blast of area projectile pro (made on the first unit it hits, or where it ended)
-	StoredBlast* ProjectileBlast(int32_t pro, const CProjectile* p, int32_t frame) {
-		const BlastKey key{BlastKey::Projectile, pro, 0, 0};
-		const auto found = blasts.find(key);
-		if (found != blasts.end()) return &found->second;
-		const auto fl = flying.find(pro);
-		if (fl == flying.end()) return nullptr;
-		const WeaponInfo* w = Weapon(fl->second.weapon);
-		if (w == nullptr || !w->area) return nullptr;
-		if (p == nullptr) p = projectileHandler.GetProjectileBySyncedID(pro);
-		const float x = p != nullptr ? p->pos.x : fl->second.lx;
-		const float y = p != nullptr ? p->pos.y : fl->second.ly;
-		const float z = p != nullptr ? p->pos.z : fl->second.lz;
-		return NewBlast(key, x, y, z, w->radius, w->damage, w->dtype, fl->second.ally, fl->second.attacker, frame);
-	}
-
-	StoredBlast* NewBlast(const BlastKey& key, float x, float y, float z, float r, float amount, const std::string& dtype,
-		int32_t ally, int32_t attacker, int32_t frame) {
-		StoredBlast& sb = blasts[key];
-		sb = StoredBlast{};
-		sb.frame = frame;
-		SH::Blast& b = sb.blast;
-		b.x = x; b.y = y; b.z = z; b.r = r; b.amount = amount; b.dtype = dtype; b.ally = ally; b.attacker = attacker; b.step = frame;
-		SH::BlastAbsorb(state, b, frame, world);
-		return &sb;
-	}
-
-	// gadget:ProjectileDestroyed
-	void Destroyed(const CProjectile* pro) {
-		const auto it = flying.find(pro->id);
-		if (it == flying.end()) return;
-		if (!it->second.stopped) ProjectileBlast(pro->id, pro, gs->frameNum);   // a burst that hit no unit
-		flying.erase(pro->id);
-	}
-
-	// gadget:Explosion: the blast at the explosion's own centre, found again by projectile or by weapon and attacker
-	bool Exploded(int wdID, const CExplosionParams& p) {
-		const WeaponInfo* w = Weapon(wdID);
-		if (w == nullptr || !w->area || state.shields.empty()) return false;
-		const int32_t f = gs->frameNum;
-		const int32_t pro = (p.projectileID == static_cast<uint32_t>(-1)) ? NONE : static_cast<int32_t>(p.projectileID);
-		const int32_t owner = p.owner != nullptr ? p.owner->id : NONE;
-		const auto fl = pro != NONE ? flying.find(pro) : flying.end();
-		StoredBlast* b = nullptr;
-		if (pro != NONE) {
-			const auto it = blasts.find(BlastKey{BlastKey::Projectile, pro, 0, 0});
-			if (it != blasts.end()) b = &it->second;
-		}
-		if (b == nullptr || b->frame != f) {   // (a projectile id used again)
-			const int32_t ally = fl != flying.end() ? fl->second.ally : (p.owner != nullptr ? p.owner->allyteam : NONE);
-			const int32_t attacker = fl != flying.end() ? fl->second.attacker : owner;
-			const BlastKey key = pro >= 0 ? BlastKey{BlastKey::Projectile, pro, 0, 0} : BlastKey{BlastKey::Exploded, wdID, owner, f};
-			b = NewBlast(key, p.pos.x, p.pos.y, p.pos.z, w->radius, w->damage, w->dtype, ally, attacker, f);
-		}
-		byShooter[{wdID, owner}] = *b;
-		return false;
-	}
-
-	// gadget:UnitPreDamaged (CMB-010 v6 R8, CMB-009 v3 R9, CMB-012 R1, CMB-011)
-	void PreDamaged(const PreDamage& d, float& damage, float& impulseMult) {
-		if (damage <= 0) return;
-		const int32_t f = gs->frameNum;
-		const int32_t u = d.unit->id;
-		const WeaponInfo* w = Weapon(d.weaponDefID);
-		if (w != nullptr && w->area && !state.shields.empty()) {
-			const SH::Blast* b = nullptr;
-			if (d.projectileID >= 0) {
-				const auto it = blasts.find(BlastKey{BlastKey::Projectile, d.projectileID, 0, 0});
-				if (it != blasts.end() && it->second.frame >= f - keepSteps) b = &it->second.blast;
-			}
-			if (b == nullptr) {
-				const auto it = byShooter.find({d.weaponDefID, d.attacker != nullptr ? d.attacker->id : NONE});
-				if (it != byShooter.end() && it->second.frame >= f - keepSteps) b = &it->second.blast;
-			}
-			if (b == nullptr && d.projectileID >= 0 && flying.count(d.projectileID) != 0) {
-				const StoredBlast* sb = ProjectileBlast(d.projectileID, nullptr, f);
-				if (sb != nullptr) b = &sb->blast;
-			}
-			if (b != nullptr) damage = (b->amount <= 0) ? damage : SH::Shelter(state, *b, u, damage, world);
-			if (damage <= 0) { damage = 0; impulseMult = 0; return; }
-		}
-		// R9: a beam that meets an up enemy bubble stops at its surface, unless the shooter stands inside it
-		if (w != nullptr && w->beam && d.attacker != nullptr) {
-			const float3& a = d.attacker->pos;
-			const float3& t = d.unit->midPos;
-			const int32_t aAlly = d.attacker->allyteam;
-			for (const SH::Shield& s : state.shields) {
-				if (!s.up || state.defs[s.def].kind != SH::Kind::Bubble || world.AllyTeam(s.unit) == aAlly) continue;
-				if (SH::Inside(state, s.unit, t.x, t.y, t.z, world) && !SH::Inside(state, s.unit, a.x, a.y, a.z, world)) {
-					SH::Hit(state, s.unit, w->damage, w->dtype, true, d.attacker->id, f, world);
-					damage = 0; impulseMult = 0;
-					return;
-				}
-			}
-		}
-		// CMB-012 R1: an up transport shield on the unit or its carrier
-		const CUnit* carrier = d.unit->GetTransporter();
-		for (const CUnit* v : {d.unit, carrier}) {
-			const SH::Shield* s = v != nullptr ? state.Find(v->id) : nullptr;
-			if (s != nullptr && s->up && state.defs[s->def].kind == SH::Kind::Transport) { damage = 0; impulseMult = 0; return; }
-		}
-		SH::Shield* s = state.Find(u);
-		if (s != nullptr && s->up && state.defs[s->def].kind == SH::Kind::Personal) {
-			damage = SH::PersonalHit(state, *s, damage, f);
-			impulseMult = 0;
-		}
-	}
-
-	void Step(const SimContext& c) {
-		const int32_t f = c.frame;
-		for (auto it = blasts.begin(); it != blasts.end();) it = (it->second.frame < f - keepSteps) ? blasts.erase(it) : std::next(it);
-		for (auto it = byShooter.begin(); it != byShooter.end();) it = (it->second.frame < f - keepSteps) ? byShooter.erase(it) : std::next(it);
-		c.events.ForEachRaised([this](const Event& e) {
-			const CUnit* u = unitHandler.GetUnit(e.id);
-			if (u != nullptr && !u->isDead && state.Find(e.id) == nullptr) state.UnitCreated(e.id, e.def);
-		});
-		Crossing(c);
-		for (SH::Shield& s : state.shields) StepOne(c, s);
-	}
-
-	// projectiles crossing into bubbles (one sphere each, 3D), ascending projectile id
-	void Crossing(const SimContext& c) {
-		const int32_t f = c.frame;
-		std::vector<int32_t> ids;
-		ids.reserve(flying.size());
-		for (const auto& kv : flying) ids.push_back(kv.first);
-		for (const int32_t pro : ids) {
-			const auto fl = flying.find(pro);
-			if (fl == flying.end()) continue;
-			CProjectile* p = projectileHandler.GetProjectileBySyncedID(pro);
-			if (p == nullptr) continue;
-			Flight& fp = fl->second;
-			fp.lx = p->pos.x; fp.ly = p->pos.y; fp.lz = p->pos.z;
-			const WeaponInfo* w = Weapon(fp.weapon);
-			if (w == nullptr) continue;
-			for (size_t k = 0; k < state.shields.size(); ++k) {
-				SH::Shield& s = state.shields[k];
-				const SH::ShieldDef& d = state.defs[s.def];
-				if (!Stopper(d)) continue;
-				float ctr[3];
-				const bool inNow = SH::Centre(state, s, world, ctr) && Dist3(fp.lx, fp.ly, fp.lz, ctr) < d.radius;
-				const bool stops = (d.kind == SH::Kind::AntiArtillery && w->artillery) || (d.kind == SH::Kind::Bubble && !w->area);
-				if (inNow && !fp.Inside(s.unit) && s.up && Enemy(fp.ally, s.unit) && stops) {
-					SH::Absorb(state, s, w->damage, w->dtype, f, true, fp.attacker, world);    // R2, R3 (CMB-012 R2)
-					if (d.kind == SH::Kind::Bubble) SH::Spill(state, s, w->damage, w->dtype, f, fp.attacker, world);   // R5
-					fp.stopped = true;
-					c.Write([p] { p->Delete(); });
-					flying.erase(pro);
-					break;
-				}
-				fp.SetInside(s.unit, inNow || fp.Inside(s.unit));
-			}
-		}
+	// Spring.ValidUnitID(id) and Spring.GetUnitAllyTeam(id) or nil
+	static int32_t AllyOf(int32_t unit) {
+		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
+		return u != nullptr ? u->allyteam : NONE;
 	}
 
 	bool ReturnLevel(int team) const {
 		const CTeam* t = teamHandler.Team(team);
 		if (t == nullptr) return true;
 		const float cur = t->res.energy, cap = t->resStorage.energy;
-		if (cap >= config.energyReturnLargeStore) return cur >= config.energyReturnAmount;
-		return cur >= config.energyReturnRatio * cap;
+		if (returnLargeStore >= 0 && returnAmount >= 0 && cap >= returnLargeStore) return cur >= returnAmount;
+		return cur >= returnRatio * cap;
+	}
+
+	void GameFrame(int32_t f) {
+		const Core::SimHost::EventBatch none;
+		const SimContext c{f, Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
+		book.Expire(f);
+		book.Crossing(state, f, world, world);
+		for (SH::Shield& s : state.shields) StepOne(c, s);
 	}
 
 	// state, upkeep, regeneration (CMB-009), then the rules params the HUD reads
 	void StepOne(const SimContext& c, SH::Shield& s) {
 		CUnit* u = unitHandler.GetUnit(s.unit);
-		if (u == nullptr) return;
+		if (u == nullptr) return;   // (its UnitDestroyed takes the shield first)
 		const SH::ShieldDef& d = state.defs[s.def];
 		SH::StepInputs in;
 		in.active = u->activated;
@@ -461,53 +245,191 @@ private:
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
 		SH::StepShield(state, s, c.frame, in);
-		if (c.check) {
-			Check::Native(NAME, "health", s.unit, 0, 0, s.health);
-			Check::Native(NAME, "up", s.unit, 0, 0, s.up ? 1.0f : 0.0f);
-			return;
-		}
 		const int flick = s.decaying != NONE ? 1 : 0;
-		c.Write([&] {
-			SetParam(*u, "shield_health", s.health);   // hud_bars, hud_strip, hud_unitpanel
-			SetParam(*u, "shield_up", s.up ? 1.0f : 0.0f);
-			if (s.sentFlick != flick) { s.sentFlick = flick; SetParam(*u, "shield_flicker", static_cast<float>(flick)); }
-		});
+		SetParam(*u, "shield_health", s.health);   // hud_bars, hud_strip, hud_unitpanel
+		SetParam(*u, "shield_up", s.up ? 1.0f : 0.0f);
+		if (s.sentFlick != flick) { s.sentFlick = flick; SetParam(*u, "shield_flicker", static_cast<float>(flick)); }
+		SH::SendState(state, s, c.frame);
 	}
 
 	static void SetParam(CSolidObject& object, const char* name, float value) {
 		LuaRulesParams::Param& p = object.modParams[name];   // as Spring.SetUnitRulesParam writes them, { inlos = true }
-		p.los = LuaRulesParams::RULESPARAMLOS_INLOS;
+		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;
 		p.value.emplace<float>(value);
 	}
 
 	// the running rule for a synced caller, else nullptr
 	static ShieldsRule* Self(lua_State* L) {
-		ShieldsRule* r = live;
+		ShieldsRule* r = static_cast<ShieldsRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
+	}
+	static int32_t IdOr(lua_State* L, int i) { return lua_isnumber(L, i) ? lua_toint(L, i) : NONE; }
+
+	static int LUnitCreated(lua_State* L) {
+		if (ShieldsRule* r = Self(L)) r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+		return 0;
+	}
+
+	static int LAdopt(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		const int unit = luaL_checkint(L, 1);
+		if (r != nullptr && r->state.Find(unit) == nullptr) r->state.UnitCreated(unit, luaL_checkint(L, 2));
+		return 0;
+	}
+
+	// whether notes wait for Take
+	static int Pending(lua_State* L, const ShieldsRule* r) {
+		lua_pushboolean(L, r != nullptr && !r->state.notes.empty());
+		return 1;
+	}
+
+	static int LUnitDestroyed(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r != nullptr) r->state.UnitDestroyed(luaL_checkint(L, 1), gs->frameNum);
+		return Pending(L, r);
+	}
+
+	static int LProjectileCreated(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r == nullptr || r->state.shields.empty()) return 0;
+		const int32_t owner = IdOr(L, 2);
+		r->book.Created(r->state, luaL_checkint(L, 1), owner, AllyOf(owner), luaL_checkint(L, 3), r->world, r->world);
+		return 0;
+	}
+
+	static int LProjectileDestroyed(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r != nullptr) r->book.Destroyed(r->state, luaL_checkint(L, 1), gs->frameNum, r->world, r->world);
+		return Pending(L, r);
+	}
+
+	static int LExplosion(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const float p[3] = {luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)};
+		const int32_t owner = IdOr(L, 5);
+		r->book.Exploded(r->state, luaL_checkint(L, 1), p, owner, AllyOf(owner), IdOr(L, 6), gs->frameNum, r->world);
+		return Pending(L, r);
+	}
+
+	static int LGameFrame(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const ScopedTimer timer(hashString(r->TimerName().c_str()));
+		r->GameFrame(luaL_checkint(L, 1));
+		return Pending(L, r);
+	}
+
+	static int LPreDamaged(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		float damage = luaL_checkfloat(L, 2);
+		bool stopped = false;
+		if (r != nullptr) {
+			SH::ShieldBook::Hit h;
+			h.unit = luaL_checkint(L, 1);
+			h.weapon = IdOr(L, 3);
+			h.projectile = IdOr(L, 4);
+			h.attacker = IdOr(L, 5);
+			const CUnit* u = unitHandler.GetUnit(h.unit);
+			h.carrier = (u != nullptr && u->transporter != nullptr) ? u->transporter->id : NONE;
+			damage = r->book.PreDamaged(r->state, h, damage, gs->frameNum, stopped, r->world, r->world);
+		}
+		lua_pushnumber(L, damage);
+		lua_pushboolean(L, stopped);
+		lua_pushboolean(L, r != nullptr && !r->state.notes.empty());
+		return 3;
+	}
+
+	static void Field(lua_State* L, const char* key, float v) {
+		lua_pushnumber(L, v);
+		lua_setfield(L, -2, key);
+	}
+	static void Field(lua_State* L, const char* key, const char* v) {
+		lua_pushstring(L, v);
+		lua_setfield(L, -2, key);
+	}
+
+	void PushNote(lua_State* L, const SH::Note& n) const {
+		using K = SH::NoteKind;
+		int at = 0;
+		const auto num = [L, &at](float v) { lua_pushnumber(L, v); lua_rawseti(L, -2, ++at); };
+		const auto str = [L, &at](const char* v) { lua_pushstring(L, v); lua_rawseti(L, -2, ++at); };
+		lua_newtable(L);
+		if (n.kind == K::MsgHit) {
+			str("shield_hit");
+			num(static_cast<float>(n.unit));
+			for (const float v : n.p) num(v);
+			num(n.amount);
+			if (state.Find(n.unit) == nullptr || state.defs[n.def].kind != SH::Kind::Personal || n.weapon != NONE) num(static_cast<float>(n.weapon));
+		} else if (n.kind == K::MsgState || n.kind == K::MsgGone) {
+			const bool gone = n.kind == K::MsgGone;
+			const SH::ShieldDef& d = state.defs[n.def];
+			str("shield_state");
+			num(static_cast<float>(n.unit));
+			num(gone ? static_cast<float>(GONE_SENT) : (n.direct ? 1.0f : 0.0f));
+			num(gone ? 0.0f : n.amount);
+			str(KindName(d.kind));
+			num(gone ? 0.0f : d.radius);
+			num(gone ? 0.0f : d.height);
+			str(gone ? "gone" : (n.direct ? "up" : ReasonName(n.reason)));
+		}
+		if (at > 0) {
+			lua_pushboolean(L, true);
+			lua_setfield(L, -2, "msg");
+			return;
+		}
+		const char* event = "down";
+		switch (n.kind) {
+			case K::Hit: event = "hit"; break;
+			case K::Spill: event = "spill"; break;
+			case K::Full: case K::TopUpFull: event = "full"; break;
+			case K::Decay: event = "decay"; break;
+			case K::DecayEnd: event = "decay_end"; break;
+			case K::Up: event = "up"; break;
+			default: break;
+		}
+		Field(L, "unit", static_cast<float>(n.unit));
+		Field(L, "frame", static_cast<float>(n.step));
+		Field(L, "event", event);
+		if (n.kind == K::Down) Field(L, "reason", ReasonName(n.reason));
+		if (n.kind == K::TopUpFull) Field(L, "by", "topup");
+		if (n.kind == K::Hit || n.kind == K::Spill) Field(L, "amount", n.amount);
+		if (n.kind != K::Full && n.kind != K::TopUpFull) Field(L, "health", n.health);
+		if (n.hasDirect) { lua_pushboolean(L, n.direct); lua_setfield(L, -2, "direct"); }
+		if (n.hasPoint) { Field(L, "x", n.p[0]); Field(L, "y", n.p[1]); Field(L, "z", n.p[2]); }
+	}
+
+	static int LTake(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_newtable(L);
+		int at = 0;
+		for (const SH::Note& n : r->state.notes) {
+			r->PushNote(L, n);
+			lua_rawseti(L, -2, ++at);
+		}
+		r->state.notes.clear();
+		return 1;
 	}
 
 	static int LHit(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		const float amount = luaL_checkfloat(L, 2);
 		if (r == nullptr) { lua_pushnumber(L, amount); return 1; }
-		const Check::Running run(NAME, r->SwitchMode() == Mode::Check);
-		const std::string dtype = luaL_optstring(L, 3, "ordinary");
-		const bool direct = lua_toboolean(L, 4) != 0;
-		const int32_t attacker = lua_isnumber(L, 5) ? lua_toint(L, 5) : NONE;
-		lua_pushnumber(L, SH::Hit(r->state, luaL_checkint(L, 1), amount, dtype, direct, attacker, gs->frameNum, r->world));
+		const bool at = lua_isnumber(L, 6) && lua_isnumber(L, 7) && lua_isnumber(L, 8);   // DESIGN: the gadget's arguments
+		const float p[3] = {lua_tofloat(L, 6), lua_tofloat(L, 7), lua_tofloat(L, 8)};
+		lua_pushnumber(L, SH::Hit(r->state, luaL_checkint(L, 1), amount, luaL_optstring(L, 3, "ordinary"), lua_toboolean(L, 4),
+			IdOr(L, 5), gs->frameNum, r->world, at ? p : nullptr, IdOr(L, 9)));
 		return 1;
 	}
 
 	static int LBlast(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->SwitchMode() == Mode::Check);
-		const int32_t f = gs->frameNum;
-		const int32_t seq = ++r->blastSeq;
-		const int32_t ally = lua_isnumber(L, 7) ? lua_toint(L, 7) : NONE;
-		const int32_t attacker = lua_isnumber(L, 8) ? lua_toint(L, 8) : NONE;
-		r->NewBlast(BlastKey{BlastKey::Called, seq, 0, 0}, luaL_checkfloat(L, 1), luaL_checkfloat(L, 2), luaL_checkfloat(L, 3),
-			luaL_checkfloat(L, 4), luaL_checkfloat(L, 5), luaL_optstring(L, 6, "ordinary"), ally, attacker, f);
+		const int32_t seq = ++r->book.blastSeq;
+		const float p[3] = {luaL_checkfloat(L, 1), luaL_checkfloat(L, 2), luaL_checkfloat(L, 3)};
+		r->book.NewBlast(r->state, {SH::BlastKey::Called, seq, 0, 0}, p, luaL_checkfloat(L, 4), luaL_checkfloat(L, 5),
+			luaL_optstring(L, 6, "ordinary"), IdOr(L, 7), IdOr(L, 8), gs->frameNum, r->world);
 		lua_pushnumber(L, seq);
 		return 1;
 	}
@@ -515,10 +437,8 @@ private:
 	static int LShelter(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		const float damage = luaL_checkfloat(L, 3);
-		if (r == nullptr || !lua_isnumber(L, 1)) { lua_pushnumber(L, damage); return 1; }
-		const auto it = r->blasts.find(BlastKey{BlastKey::Called, lua_toint(L, 1), 0, 0});
-		if (it == r->blasts.end() || it->second.blast.amount <= 0) { lua_pushnumber(L, damage); return 1; }
-		lua_pushnumber(L, SH::Shelter(r->state, it->second.blast, luaL_checkint(L, 2), damage, r->world));
+		const bool known = r != nullptr && lua_isnumber(L, 1);
+		lua_pushnumber(L, known ? r->book.ShelterCalled(r->state, lua_toint(L, 1), luaL_checkint(L, 2), damage, r->world) : damage);
 		return 1;
 	}
 
@@ -533,9 +453,8 @@ private:
 
 	static int LTopUp(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		if (r == nullptr || !lua_isnumber(L, 2)) { lua_pushnumber(L, 0); return 1; }
-		const Check::Running run(NAME, r->SwitchMode() == Mode::Check);
-		lua_pushnumber(L, SH::TopUp(r->state, luaL_checkint(L, 1), lua_tofloat(L, 2)));
+		const bool asked = r != nullptr && lua_isnumber(L, 2);
+		lua_pushnumber(L, asked ? SH::TopUp(r->state, luaL_checkint(L, 1), lua_tofloat(L, 2), gs->frameNum) : 0.0f);
 		return 1;
 	}
 
@@ -563,38 +482,70 @@ private:
 		return 3;
 	}
 
+	static int LAll(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_newtable(L);
+		int at = 0;
+		for (const SH::Shield& s : r->state.shields) {
+			lua_pushnumber(L, s.unit);
+			lua_rawseti(L, -2, ++at);
+		}
+		return 1;
+	}
+
 	static int LGet(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		const SH::Shield* s = r != nullptr ? r->state.Find(luaL_checkint(L, 1)) : nullptr;
+		const SH::Shield* s = (r != nullptr && lua_isnumber(L, 1)) ? r->state.Find(lua_toint(L, 1)) : nullptr;
 		if (s == nullptr) return 0;
 		lua_pushnumber(L, s->health);
 		lua_pushboolean(L, s->up);
-		lua_pushnumber(L, r->state.defs[s->def].max);
-		return 3;
+		lua_pushnumber(L, s->regenAt);
+		lua_pushstring(L, ReasonName(s->reason));
+		return 4;
+	}
+
+	static int LDef(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		const int id = luaL_checkint(L, 1);
+		if (r == nullptr || id < 0 || static_cast<size_t>(id) >= r->state.hasDef.size() || !r->state.hasDef[id]) return 0;
+		const SH::ShieldDef& d = r->state.defs[id];
+		lua_pushstring(L, KindName(d.kind));
+		lua_pushnumber(L, d.max);
+		lua_pushnumber(L, d.radius);
+		lua_pushnumber(L, d.height);
+		return 4;
+	}
+
+	// a unit script or a test that writes a shield's state (GG.Shields.shields[u].up = false)
+	static int LSet(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		SH::Shield* s = r != nullptr ? r->state.Find(luaL_checkint(L, 1)) : nullptr;
+		if (s == nullptr) return 0;
+		const std::string key = luaL_checkstring(L, 2);
+		if (key == "health") s->health = luaL_checkfloat(L, 3);
+		else if (key == "regenAt") s->regenAt = luaL_checkint(L, 3);
+		else if (key == "up") s->up = lua_toboolean(L, 3);
+		else luaL_error(L, "KT1.Shields.Set: no field %s", key.c_str());
+		return 0;
 	}
 
 	static int LSetDecayTime(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		if (r != nullptr) r->state.values.decayOverride = lua_isnumber(L, 1) ? lua_tofloat(L, 1) : -1.0f;
+		if (r != nullptr) r->state.values.decayOverride = lua_isnumber(L, 1) ? lua_tofloat(L, 1) : static_cast<float>(NONE);
 		return 0;
 	}
 
-	static inline ShieldsRule* live = nullptr;
-
-	ShieldsConfig config;
+	float elmosPerMu = 0, returnRatio = 0, returnLargeStore = NONE, returnAmount = NONE;
 	SH::ShieldState state;
-	EngineWorld world;
-	std::vector<WeaponInfo> weapons;
-	std::map<int32_t, Flight> flying;                        // ascending projectile id
-	std::map<BlastKey, StoredBlast> blasts;
-	std::map<std::pair<int32_t, int32_t>, StoredBlast> byShooter;   // (weapon def, attacker or -1): this frame's blast
-	int32_t blastSeq = 0;
-	int32_t keepSteps = 0;
+	SH::ShieldBook book;
+	ShieldsSide::EngineWorld world;
 	Economy::ConsumerId consumer = 0;
 };
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(Shields, 4700, ShieldsRule)
+// ORDER: 4710, after Economy (4620), whose consumer it is
+KT1_REGISTER_SYSTEM(Shields, 4710, ShieldsRule)
 
 } // namespace KT1

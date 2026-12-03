@@ -54,8 +54,8 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 		const int32_t ally = world.AllyTeam(u);
 		for (Gun& g : d.guns) {
 			const DefenceWeapon& w = state.weapons[g.weaponDef];
-			const int32_t shared = w.roster ? world.SharedReady(u) : NONE;
-			if (f < g.ready || (w.roster && shared != NONE && f < shared) || world.BeingBuilt(u)) continue;
+			const bool shared = w.roster && state.shares;
+			if (f < g.ready || (shared && f < state.SharedReady(u)) || world.BeingBuilt(u)) continue;
 			// R1: the enemy missile nearest the defence, inside its range (ascending id: C-PRJ-1)
 			int32_t best = NONE;
 			float bestD = 0;
@@ -79,7 +79,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			const int32_t over = world.PeriodOverride(u);
 			const int32_t period = over != NONE ? over : w.period;
 			g.ready = f + period + values.extraSteps;
-			if (w.roster && shared != NONE) world.SetSharedReady(u, std::max(shared, f + period));
+			if (shared) state.sharedReady[u] = std::max(state.SharedReady(u), f + period);
 			if (state.missiles.empty()) return;
 		}
 	}

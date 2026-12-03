@@ -19,7 +19,9 @@ ByAttacker* FindBy(std::vector<ByAttacker>& list, int32_t attacker) {
 	for (ByAttacker& b : list) if (b.attacker == attacker) return &b;
 	return nullptr;
 }
-ByAttacker& SetBy(std::vector<ByAttacker>& list, int32_t attacker) {
+// only this step's entries are ever read: older ones are dropped here
+ByAttacker& SetBy(std::vector<ByAttacker>& list, int32_t attacker, int32_t step) {
+	std::erase_if(list, [step](const ByAttacker& b) { return b.step != step; });
 	auto at = std::lower_bound(list.begin(), list.end(), attacker,
 		[](const ByAttacker& b, int32_t a) { return b.attacker < a; });
 	if (at != list.end() && at->attacker == attacker) return *at;
@@ -90,7 +92,28 @@ void ShieldState::UnitCreated(int32_t unit, int32_t unitDef) {
 	else shields.insert(at, s);
 }
 
-void ShieldState::UnitDestroyed(int32_t unit) {
+void ShieldState::Log(NoteKind kind, const Shield& s, int32_t step) {
+	Note n;
+	n.kind = kind;
+	n.unit = s.unit;
+	n.step = step;
+	n.health = s.health;
+	n.reason = s.reason;
+	n.def = s.def;
+	notes.push_back(n);
+}
+
+// Notify's cap (MSG_CAP messages a step)
+bool ShieldState::MaySend(int32_t step) {
+	if (step != msgStep) { msgStep = step; msgCount = 0; }
+	if (msgCount >= 60) return false;   // DESIGN: the Lua's MSG_CAP
+	++msgCount;
+	return true;
+}
+
+void ShieldState::UnitDestroyed(int32_t unit, int32_t step) {
+	const Shield* s = Find(unit);
+	if (s != nullptr && MaySend(step)) Log(NoteKind::MsgGone, *s, step);
 	shields.erase(std::remove_if(shields.begin(), shields.end(), [unit](const Shield& s) { return s.unit == unit; }),
 		shields.end());
 }
@@ -138,15 +161,32 @@ float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world) {
 	return world.ArmourMult(def.armour, dtype);
 }
 
-void Down(Shield& s, Reason reason) {
+void Down(ShieldState& state, Shield& s, int32_t step, Reason reason) {
 	s.up = false;
 	s.reason = reason;
 	s.upAt = NONE;
+	state.Log(NoteKind::Down, s, step);
 }
+
+namespace {
+void LogHit(ShieldState& state, const Shield& s, int32_t step, float amount, const float* p) {
+	state.Log(NoteKind::Hit, s, step);
+	Note& n = state.notes.back();
+	n.amount = amount;
+	n.health = std::max(0.0f, s.health);
+	if (p != nullptr) { n.hasPoint = true; std::copy(p, p + 3, n.p); }   // DESIGN: x, y, z
+}
+void SendHit(ShieldState& state, const Shield& s, int32_t step, float amount, const float* p, int32_t weapon) {
+	if (p == nullptr || !state.MaySend(step)) return;
+	LogHit(state, s, step, amount, p);
+	state.notes.back().kind = NoteKind::MsgHit;
+	state.notes.back().weapon = weapon;
+}
+} // namespace
 
 void Collapse(ShieldState& state, Shield& s, int32_t step) {   // CMB-009 R3, R4
 	s.health = 0;
-	Down(s, Reason::Collapsed);
+	Down(state, s, step, Reason::Collapsed);
 	const ShieldDef& d = state.defs[s.def];
 	const float rech = d.recharge >= 0 ? d.recharge : state.values.rechargeDefault;
 	s.upAt = step + state.Steps(std::max(rech, d.drainRecharge));
@@ -154,7 +194,7 @@ void Collapse(ShieldState& state, Shield& s, int32_t step) {   // CMB-009 R3, R4
 }
 
 AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
-		int32_t attacker, ShieldWorld& world) {
+		int32_t attacker, ShieldWorld& world, const float* point, int32_t weapon) {
 	AbsorbResult r;
 	if (!s.up) { r.passed = amount; return r; }
 	const ShieldDef& d = state.defs[s.def];
@@ -172,7 +212,13 @@ AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::stri
 	s.health = s.health - r.take;
 	if (s.health <= 0) Collapse(state, s, step);
 	else s.regenAt = step + state.Steps(d.regenDelay);   // R3, R5
-	if (direct) SetBy(s.directBy, attacker).step = step;
+	float at[3];
+	if (point == nullptr && world.Position(s.unit, at)) point = at;
+	LogHit(state, s, step, r.take, point);
+	state.notes.back().hasDirect = true;
+	state.notes.back().direct = direct;
+	SendHit(state, s, step, r.take, point, weapon);
+	if (direct) SetBy(s.directBy, attacker, step).step = step;
 	r.passed = direct ? 0 : amount;
 	r.absorbed = true;
 	return r;
@@ -194,19 +240,22 @@ void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype
 		const ShieldDef& od = state.defs[o.def];
 		const float take = frac * amount * Mult(od, dtype, world);
 		o.health = o.health - take;
-		ByAttacker& sp = SetBy(o.spillBy, attacker);
+		ByAttacker& sp = SetBy(o.spillBy, attacker, step);
 		sp.take = take + (sp.step == step ? sp.take : 0);
 		sp.step = step;
+		state.Log(NoteKind::Spill, o, step);
+		state.notes.back().amount = take;
+		state.notes.back().health = std::max(0.0f, o.health);
 		if (o.health <= 0) Collapse(state, o, step);
 		else o.regenAt = step + state.Steps(od.regenDelay);
 	}
 }
 
 float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dtype, bool direct, int32_t attacker,
-		int32_t step, ShieldWorld& world) {
+		int32_t step, ShieldWorld& world, const float* point, int32_t weapon) {
 	Shield* s = state.Find(unit);
 	if (s == nullptr) return amount;
-	const AbsorbResult r = Absorb(state, *s, amount, dtype, step, direct, attacker, world);
+	const AbsorbResult r = Absorb(state, *s, amount, dtype, step, direct, attacker, world, point, weapon);
 	s = state.Find(unit);
 	if (direct && state.defs[s->def].kind == Kind::Bubble) Spill(state, *s, amount, dtype, step, attacker, world);
 	return r.passed;
@@ -268,7 +317,8 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 		if (!Centre(state, s, world, c)) continue;
 		const float dist = Dist3(c, b.x, b.y, b.z);
 		if (!(dist < d.radius + b.r)) continue;
-		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world);
+		const float burst[3] = {b.x, b.y, b.z};
+		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world, burst);
 		b.SetGot(s.unit, r.lost);
 		b.hasOutside = true;
 		auto at = std::lower_bound(b.outside.begin(), b.outside.end(), s.unit,
@@ -311,21 +361,25 @@ bool Room(const ShieldState& state, int32_t unit, float& room, float& max) {
 	return true;
 }
 
-float TopUp(ShieldState& state, int32_t unit, float amount) {
+float TopUp(ShieldState& state, int32_t unit, float amount, int32_t step) {
 	Shield* s = state.Find(unit);
 	if (s == nullptr || !s->up || !(amount > 0)) return 0;
 	const float add = std::min(amount, state.defs[s->def].max - s->health);
 	if (add <= 0) return 0;
 	s->health = s->health + add;
+	if (s->health >= state.defs[s->def].max) state.Log(NoteKind::TopUpFull, *s, step);
 	return add;
 }
 
-float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step) {
+float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step, const float* mid) {
 	const float before = s.health;
 	s.health = s.health - damage;
 	const float excess = std::max(0.0f, damage - before);
 	if (s.health <= 0) Collapse(state, s, step);
 	else s.regenAt = step + state.Steps(state.defs[s.def].regenDelay);
+	const float took = std::min(before, damage);
+	LogHit(state, s, step, took, mid);
+	SendHit(state, s, step, took, mid, NONE);
 	return excess;
 }
 
@@ -338,7 +392,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 	uint8_t ev = 0;
 	const ShieldDef& d = state.defs[s.def];
 	if ((!in.active || in.carried) && (s.up || s.upAt != NONE)) {
-		if (s.up) { Down(s, in.carried ? Reason::Carried : Reason::Off); ev |= static_cast<uint8_t>(StepEvent::Down); }   // R7, R8
+		if (s.up) { Down(state, s, f, in.carried ? Reason::Carried : Reason::Off); ev |= static_cast<uint8_t>(StepEvent::Down); }   // R7, R8
 		s.upAt = NONE;
 		s.wantOn = true;
 	}
@@ -348,7 +402,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		s.frac = frac;
 		s.hasFrac = true;
 		if (frac > 0) {
-			if (s.decaying != NONE) { s.decaying = NONE; ev |= static_cast<uint8_t>(StepEvent::DecayEnd); }   // R10
+			if (s.decaying != NONE) { s.decaying = NONE; state.Log(NoteKind::DecayEnd, s, f); ev |= static_cast<uint8_t>(StepEvent::DecayEnd); }   // R10
 			if (s.shortage && in.returnLevel) {
 				s.shortage = false;
 				if (s.upAt == NONE) s.upAt = f + state.Steps(d.drainRecharge);
@@ -356,13 +410,14 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		} else if (s.up) {   // R10: zero power, decay
 			if (s.decaying == NONE) {
 				s.decaying = f + state.Steps(state.DecayTime(d));
+				state.Log(NoteKind::Decay, s, f);
 				ev |= static_cast<uint8_t>(StepEvent::DecayStart);
 			}
 			const int32_t left = s.decaying - f;
 			s.health = left > 0 ? std::max(0.0f, s.health - s.health / static_cast<float>(left)) : 0;
 			if (s.health <= 0) {
 				s.decaying = NONE;
-				Down(s, Reason::Drained);
+				Down(state, s, f, Reason::Drained);
 				ev |= static_cast<uint8_t>(StepEvent::Down);
 				s.upAt = NONE;
 				s.shortage = true;
@@ -379,13 +434,28 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		s.up = true;
 		if (s.collapsed) { s.health = d.max; s.collapsed = false; }   // R4
 		s.upAt = NONE;
+		state.Log(NoteKind::Up, s, f);
 		ev |= static_cast<uint8_t>(StepEvent::Up);
 	}
 	if (s.up && s.decaying == NONE && s.health < d.max && f >= s.regenAt && d.regen > 0) {   // R6, scaled by the power fraction
 		s.health = std::min(d.max, s.health + d.regen * (s.hasFrac ? s.frac : 1.0f) / static_cast<float>(state.stepsPerSecond));
-		if (s.health >= d.max) ev |= static_cast<uint8_t>(StepEvent::Full);
+		if (s.health >= d.max) { state.Log(NoteKind::Full, s, f); ev |= static_cast<uint8_t>(StepEvent::Full); }
 	}
 	return ev;
+}
+
+void SendState(ShieldState& state, Shield& s, int32_t f) {
+	const float max = state.defs[s.def].max;
+	const int32_t step = max > 0 ? static_cast<int32_t>(std::floor(s.health / max * 20 + 0.5f)) : 0;   // DESIGN: the Lua's 5 % steps
+	const int32_t up = s.up ? 1 : 0;
+	if ((s.sentUp == up && s.sentStep == step) || f < s.sentAt + 5) return;   // DESIGN: the Lua's 5 steps
+	s.sentUp = up;
+	s.sentStep = step;
+	s.sentAt = f;
+	if (!state.MaySend(f)) return;
+	state.Log(NoteKind::MsgState, s, f);
+	state.notes.back().amount = static_cast<float>(step) / 20;   // DESIGN: the Lua's 5 % steps
+	state.notes.back().direct = s.up;
 }
 
 } // namespace KT1::Core::Shields

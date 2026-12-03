@@ -207,10 +207,10 @@ KT1_CASE("SHD-PERSONAL-TOPUP", "CMB-011: a personal shield passes the excess; To
 	KT1_CHECK_EQ(s.Find(9)->health, 50.0f);
 	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 80, 6), 30.0f);
 	KT1_CHECK(!s.Find(9)->up);
-	KT1_CHECK_EQ(TopUp(s, 9, 50), 0.0f);
+	KT1_CHECK_EQ(TopUp(s, 9, 50, 5), 0.0f);
 	s.UnitCreated(10, PERSONAL);
 	PersonalHit(s, *s.Find(10), 100, 5);
-	KT1_CHECK_EQ(TopUp(s, 10, 500), 100.0f);
+	KT1_CHECK_EQ(TopUp(s, 10, 500, 5), 100.0f);
 	float room = 0, max = 0;
 	KT1_CHECK(!Room(s, 10, room, max));
 }
