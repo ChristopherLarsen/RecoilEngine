@@ -209,6 +209,23 @@ void Registry::EnsureInit() {
 	ListPasses();   // LUA-FREE H07: the switches are known; LuaRules reads the list when it loads
 }
 
+bool Registry::Runs(const char* name) {
+	Registry& reg = Get();
+	const Rule* r = reg.Find(name);
+	if (r == nullptr || reg.inited || gameSetup == nullptr) return r != nullptr && reg.inited && r->mode == Rule::Mode::On;
+	const auto& opts = CGameSetup::GetModOptions();
+	const auto value = [&opts](const std::string& option) {
+		const auto it = opts.find(option);
+		return it == opts.end() ? std::string() : std::string(it->second.c_str());
+	};
+	auto* vfs = CVFSHandler::GetGlobalInstance();
+	const bool defaultOn = r->info.defaultOn || (vfs != nullptr &&
+		vfs->FileExistsInArchive(Core::Registry::DefaultOnArchiveMarker(r->Key()), gameSetup->modName, CVFSHandler::Section::Mod));
+	const Core::Registry::SystemSwitch s{r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn};
+	const std::string familyValue = r->family.empty() ? std::string() : value(Core::Registry::FamilyOption(r->family));
+	return Core::Registry::Resolve(s, value(r->option), familyValue).mode == Rule::Mode::On;
+}
+
 void Registry::CheckLoad() {
 	Registry& r = Get();
 	r.EnsureInit();

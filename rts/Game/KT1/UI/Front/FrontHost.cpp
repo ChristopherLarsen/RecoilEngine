@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "FrontHost.h"
+#include "FrontLaunch.h"
 
 #include "Game/KT1/Core/Front/Script.h"
 #include "Game/KT1/Core/HudKit/Format.h"
@@ -205,6 +206,7 @@ void Host::RememberFolders() {
 	Remember("config", Value(Folder("setup_config", "config")));
 }
 void Host::Restart(const std::string& kind, const std::string& textKey, const std::string& script) {
+	if (Launch::Restart(kind, T(textKey), script)) return;
 	std::string args = "--isolation";
 	auto folder = Folder("setup_writedir", "writedir"), config = Folder("setup_config", "config");
 	if (kind == "replay" && folder.empty()) {      // started outside the front end: the folders the replay named
@@ -215,6 +217,7 @@ void Host::Restart(const std::string& kind, const std::string& textKey, const st
 	if (!config.empty()) args += " --config \"" + config + "\"";
 	Ask("restart", {Value(kind), Value(T(textKey)), Value(args), Value(script)});
 }
+void Host::Quit() { if (!Launch::Quit()) Ask("quit"); }
 void Host::Join(const Value& join) {
 	RememberFolders();
 	Value entry = join;

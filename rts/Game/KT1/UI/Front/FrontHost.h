@@ -132,6 +132,7 @@ public:
 	void Back() { Ask("back"); }
 	void Echo(const std::string& line) { Ask("echo", {Value(line)}); }
 	void Restart(const std::string& kind, const std::string& textKey, const std::string& script);
+	void Quit();
 	void Join(const Value& join);
 
 	Value profile = Value::Table();     // the front end's part of the HUD profile

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Front/Boxes.h"
 #include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/Displays.h"
 #include "Game/KT1/Core/Front/Presets.h"
@@ -127,4 +128,24 @@ KT1_CASE("FRONT-SCORE", "the score screen: pages, rows, lines and charts") {
 	KT1_CHECK(Score::Marks({a, b}, deaths, a) == 1 && Score::Marks({a, b}, deaths, b) == 0 && Score::Line(a, "commanders_killed", deaths, &v)[1].second == 1.0f);
 	KT1_CHECK(Score::Detail(a, "kills")[4].second == 1.0f && Score::Overview(a, "kills")[4].second == 3.0f && Score::Total(Score::Overview(a, "kills")) == 5.0f);
 	KT1_CHECK(Score::WastedRate(5.0f, 2.0f, 10.0f, 20.0f) == 0.0f && Score::Stats().size() == 30);
+}
+
+KT1_CASE("FRONT-BOXES", "the launch screen: stages, progress, cards") {
+	namespace B = Boxes;
+	B::Progress p;
+	p.Message("Loading LuaRules");
+	KT1_CHECK(p.step == 7 && !p.Finished() && p.Percent() == 64);
+	p.Message("other");
+	KT1_CHECK(p.Percent() == 66 && B::States(B::MATCH, p.Step(), false, false)[1].state == B::State::Active);
+	p.Message("Waiting for players");
+	KT1_CHECK(p.Finished() && p.Step() == 10 && p.Percent() == 100);
+	const auto row = B::States(B::MATCH, 10, true, false);
+	KT1_CHECK(row[2].state == B::State::Done && row[3].state == B::State::Active && row[4].state == B::State::Waiting);
+	KT1_CHECK(B::States(B::MATCH, 10, true, true)[4].state == B::State::Active && B::States(B::BOOT, 0, false, false)[0].state == B::State::Done);
+	B::Row cover;
+	KT1_CHECK(B::ForKind("menu", cover) && cover[0].state == B::State::Done && !B::ForKind("quit", cover) && B::Fixed(B::MATCH, 4)[4].state == B::State::Active);
+	const B::Cards few(2, 1.0f), many(16, 2.0f);
+	KT1_CHECK(few.w == 420.0f && few.h == 32.0f && few.more == 0 && few.Y(1) == 798.0f && many.h >= B::Cards::H_MIN && many.shown + many.more == 16);
+	KT1_CHECK(B::UiScale("[\"uiscale\"] = 125,") == 1.25f && B::UiScale("uiscale=300") == 2.0f && B::UiScale("") == 1.0f && B::Chars("a\xc3\xa9").size() == 2);
+	KT1_CHECK(B::Hex("#ff000080", {}).r == 1.0f && B::Hex("#ff0000", {}).a == 1.0f && B::Hex("x", {0.5f}).r == 0.5f);
 }

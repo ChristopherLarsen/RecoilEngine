@@ -76,6 +76,7 @@ std::vector<std::array<float, 2>> Spots(const Node& n, const char* key) {
 F::Map ReadMap(const Node& n) {
 	F::Map m;
 	m.name = Text(n, "name");
+	m.title = Text(n, "title");
 	m.label = Text(n, "label");
 	m.description = Text(n, "description");
 	m.version = Text(n, "version");
@@ -210,6 +211,12 @@ std::optional<std::string> Facts::Read(const std::string& file, const char* mode
 	return text;
 }
 
+std::vector<F::Map> Facts::Packaged() {
+	std::vector<F::Map> out;
+	if (const auto list = ReadList("data/map_list.json", SPRING_VFS_RAW_FIRST)) for (const auto& m: list->items) out.push_back(ReadMap(m));
+	return out;
+}
+
 void Facts::Load() {
 	catalog = {};
 	LoadRaces(catalog);
@@ -228,7 +235,7 @@ void Facts::Load() {
 	shores.label = "M3 Twin Shores (larger, a sea with a ford)";
 	shores.maxOpponents = 3;                          // DESIGN: skirmish_setup.lua
 	catalog.maps = {flat, shores};
-	if (const auto list = ReadList("data/map_list.json", SPRING_VFS_RAW_FIRST)) for (const auto& m: list->items) catalog.maps.push_back(ReadMap(m));
+	for (auto& m: Packaged()) catalog.maps.push_back(std::move(m));
 	auto known = catalog.owned;
 	for (const auto& m: catalog.maps) known.insert(m.name);
 	for (const auto& name: archiveScanner->GetMaps()) {

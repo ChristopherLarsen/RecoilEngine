@@ -20,7 +20,7 @@ struct MapOption {
 	std::vector<std::pair<std::string, std::string>> values;   // key, label
 };
 struct Map {
-	std::string name, label, description, version, biome, preview, sizeLabel, aiNotes;
+	std::string name, title, label, description, version, biome, preview, sizeLabel, aiNotes;
 	bool aiReady = true;
 	int maxOpponents = 1, size = 0, sizeKm = 0;                // 0: not given
 	std::vector<std::array<float, 2>> starts, resources;

@@ -6,6 +6,7 @@
 
 #include "Rendering/GL/myGL.h"
 #include "LoadScreen.h"
+#include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "Game.h"
 #include "GlobalUnsynced.h"
 #include "Game/Players/Player.h"
@@ -144,7 +145,7 @@ bool CLoadScreen::Init()
 	// the global font), the latter will cause problems in GL4
 	{
 		auto lock = CLoadLock::GetUniqueLock();
-		CLuaIntro::LoadFreeHandler();
+		if (!KT1::FrontLoading::Start()) CLuaIntro::LoadFreeHandler(); // KT1 hook: FrontLaunch (the native loading screen)
 	}
 
 	if (mtLoading)
@@ -165,6 +166,7 @@ void CLoadScreen::Kill()
 		luaIntro->Shutdown();
 
 	CLuaIntro::FreeHandler();
+	KT1::FrontLoading::Stop(); // KT1 hook: FrontLaunch
 
 	// at this point, gameLoadThread running CGame::Load
 	// has finished and deregistered itself from WatchDog
@@ -268,13 +270,14 @@ bool CLoadScreen::Update()
 {
 	ZoneScoped;
 
-	if (luaIntro != nullptr) {
+	if (luaIntro != nullptr || KT1::FrontLoading::On()) { // KT1 hook: FrontLaunch
 		// keep checking this while we are the active controller
 		std::lock_guard<spring::recursive_mutex> lck(mutex);
 
 		for (const auto& pair: loadMessages) {
 			good_fpu_control_registers(pair.first.c_str());
-			luaIntro->LoadProgress(pair.first, pair.second);
+			if (luaIntro != nullptr) luaIntro->LoadProgress(pair.first, pair.second);
+			else KT1::FrontLoading::Message(pair.first); // KT1 hook: FrontLaunch
 		}
 
 		loadMessages.clear();
@@ -317,6 +320,7 @@ bool CLoadScreen::Draw()
 		luaMenu->Update();
 
 	if (luaIntro == nullptr) SupComSplash::ClearBeforeIntro(); // supcom: LoadScreenClearColor until LuaIntro draws
+	KT1::FrontLoading::Draw(); // KT1 hook: FrontLaunch
 	if (luaIntro != nullptr) {
 		luaIntro->Update();
 		luaIntro->DrawGenesis();
