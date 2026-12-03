@@ -194,12 +194,11 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (meta != nullptr) if (const auto t = data->tiers.find(meta->tier); t != data->tiers.end()) tier = &t->second;
 	if (tier != nullptr && at && tier->zoomCut && !o.seen && CameraHeight() > *tier->zoomCut) return Drop(event, "zoom", ch);
 	if (tier != nullptr && tier->budget > 0.0f && !admission.SpendTier(meta->tier, tier->budget, density, now)) return Drop(event, "budget", ch);
-	const float priority = tier != nullptr ? tier->priority : 0.0f;
+	const float priority = tier != nullptr ? tier->priority : 0.0f, length = meta != nullptr ? meta->length : 1.0f;   // DESIGN: see Audio::Rules::Item
 	const auto* channel = ChannelOf(ch);
 	if (channel == nullptr) return Drop(event, "no_channel", ch);
 	if (!admission.AdmitVoice(ch, channel->maxVoices, priority, now)) return Drop(event, "voices", ch);
 
-	const float length = meta != nullptr ? meta->length : 1.0f;   // DESIGN: see Audio::Rules::Item
 	if (!Engine(pitched.name, o.volume, o.flat ? std::nullopt : at, channel->engine)) return Drop(event, "device", ch);
 	admission.RecordPlayed(event, View(unitKey), {ch, pitched.name, priority, now + length}, now);
 	++total.played;
