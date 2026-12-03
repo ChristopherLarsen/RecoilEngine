@@ -104,7 +104,7 @@ void Carry::Publish(const CUnit& t) {
 void Carry::NoteRefused(int32_t t, int32_t n, bool add) {
 	CUnit* u = Unit(t);
 	if (n <= 0 || u == nullptr) return;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	const auto prev = state.notes.find(t);
 	if (add && prev != state.notes.end() && static_cast<float>(f - prev->second.frame) <= NOTE_JOIN_S * static_cast<float>(FPS)) n += prev->second.n;
 	state.notes[t] = {n, f};
@@ -127,7 +127,7 @@ void Carry::Unloaded(int32_t c, int32_t t) {
 		const auto at = std::find(it->second.begin(), it->second.end(), c);
 		if (at != it->second.end()) it->second.erase(at);
 	}
-	state.lastRelease[t] = gs->frameNum;
+	state.lastRelease[t] = gs->GetLuaSimFrame();
 	if (const CUnit* u = Unit(t)) Publish(*u);
 }
 
@@ -176,7 +176,7 @@ void Carry::Pend(int32_t c, int32_t a) {
 	const CUnit* carrier = Unit(c);
 	const Def& d = state.Of(carrier != nullptr ? carrier->unitDef->id : -1);   // DESIGN: -1 no def
 	const bool fresh = list.empty() && state.StoredCount(c) == 0;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	if (fresh) {                                                             // a new load
 		state.runStart.erase(c);
 		state.runCount[c] = 0;
@@ -202,7 +202,7 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 	if (o.id != CMD_UNLOAD_UNITS && o.id != CMD_UNLOAD_UNIT) return true;
 	if (state.launching.count(o.unit) == 0 && state.StoredCount(o.unit) > 0) {   // R6; SPC-015 v5 R2
 		CY::Launching l;
-		l.next = gs->frameNum;
+		l.next = gs->GetLuaSimFrame();
 		l.hasZ = o.params.size() > 2;   // DESIGN: x, y, z
 		if (l.hasZ) { l.x = o.params[0]; l.y = o.params[1]; l.z = o.params[2]; }
 		state.launching[o.unit] = l;

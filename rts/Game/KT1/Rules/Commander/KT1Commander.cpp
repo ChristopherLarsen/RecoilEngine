@@ -113,7 +113,7 @@ void Commander::Log(const char* format, ...) {
 void Commander::Created(int32_t id) {
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || !state.IsCommand(u->unitDef->id)) return;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	CO::Unit& c = state.units[id];
 	c = {};
 	c.born = f;
@@ -140,8 +140,8 @@ void Commander::Destroyed(int32_t id) {
 bool Commander::Allow(int32_t id, int32_t cmd, bool player) {
 	const auto it = state.units.find(id);
 	if (it == state.units.end() || !it->second.arriving || !player) return true;
-	if (static_cast<float>(gs->frameNum - it->second.born) >= state.values.arrival.hidden) return true;
-	Log("[M1] player order %d refused for unit %d while hidden, frame %d", cmd, id, gs->frameNum);
+	if (static_cast<float>(gs->GetLuaSimFrame() - it->second.born) >= state.values.arrival.hidden) return true;
+	Log("[M1] player order %d refused for unit %d while hidden, frame %d", cmd, id, gs->GetLuaSimFrame());
 	return false;
 }
 
@@ -260,7 +260,7 @@ bool Commander::MoveAllow(int32_t id, int32_t cmd, const std::vector<float>& par
 	const float y = CGround::GetHeightReal(x, z);
 	constexpr float HALF_TURN = 32768.0f;   // DESIGN: the engine's heading units
 	const float want = std::floor(math::atan2(x - u->pos.x, z - u->pos.z) * HALF_TURN / math::PI + 0.5f);   // DESIGN: rounded
-	state.direct[id] = {x, y, z, gs->frameNum};
+	state.direct[id] = {x, y, z, gs->GetLuaSimFrame()};
 	const bool behind = std::fabs(CO::Wrap(want - static_cast<float>(u->heading))) > v.behind;
 	Doors::Goal(*u, x, y, z, behind ? v.arrival : v.radius);
 	return false;
@@ -283,7 +283,7 @@ void Commander::Died(int32_t id) {
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
 	const CO::Death& v = state.values.death;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	const float3 at = u->midPos;
 	const float p[3] = {at.x, at.y, at.z};
 	const std::vector<float> who = {static_cast<float>(id), static_cast<float>(u->unitDef->id), static_cast<float>(u->team), static_cast<float>(u->allyteam), at.x, at.y, at.z};

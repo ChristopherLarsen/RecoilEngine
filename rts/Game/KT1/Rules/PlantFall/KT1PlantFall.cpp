@@ -97,7 +97,7 @@ bool PlantFall::Hit(int32_t id, int32_t def) {
 bool PlantFall::CanIgnite(int32_t id) const {
 	if (At(id) == nullptr) return false;
 	const auto it = state.fallen.find(id);
-	return it == state.fallen.end() || gs->frameNum < it->second.noFireAt;
+	return it == state.fallen.end() || gs->GetLuaSimFrame() < it->second.noFireAt;
 }
 
 void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f) {

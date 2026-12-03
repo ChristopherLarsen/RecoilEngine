@@ -131,7 +131,7 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	const SI::Values& E = state.values;
 	const float d = SI::Dist(u->pos.x, u->pos.z, x, z) / MU;
 	if (s.store < 1 || d < d0.rmin - SI::EPS || d > d0.rmax + SI::EPS) return false;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	const bool strategic = d0.kind == static_cast<int32_t>(SI::Kind::Strategic);
 	const float delay = d0.charge.value_or(strategic ? E.strategicDelay : E.tacticalDelay);   // SPC-015 v8 R4
 	const float speed = strategic ? E.strategicSpeed : E.tacticalSpeed;
@@ -214,7 +214,7 @@ void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_
 	refuse = 0;
 	const auto it = state.silos.find(id);
 	if (it == state.silos.end()) return;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	auto q = state.queuedAt.find(id);
 	if (q == state.queuedAt.end() || q->second.tag != tag) q = state.queuedAt.insert_or_assign(id, SI::Queued{tag, f}).first;
 	if (f - q->second.frame < SI::Frames(state.values.queuedDelay, FPS)) { remove = false; return; }

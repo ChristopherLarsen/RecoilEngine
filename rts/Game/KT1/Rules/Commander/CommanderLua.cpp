@@ -105,7 +105,7 @@ int LMoveForget(lua_State* L) { Self(L)->state.direct.erase(Int(L, A1)); return 
 int LGone(lua_State* L) {
 	Core::Fx::CommanderBlast m;
 	m.unit = Int(L, A1);
-	m.killStep = gs->frameNum;
+	m.killStep = gs->GetLuaSimFrame();
 	m.noBlast = 1;
 	DisplayEvents::Send(m);
 	return 0;

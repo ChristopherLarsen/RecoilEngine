@@ -112,7 +112,7 @@ int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs) {
 }
 
 bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const {
-	if (state.protectSteps <= 0 || static_cast<float>(gs->frameNum) >= state.protectSteps) return true;
+	if (state.protectSteps <= 0 || static_cast<float>(gs->GetLuaSimFrame()) >= state.protectSteps) return true;
 	if (cmd != CMD_MOVE || params.size() < POINT) return true;
 	const auto it = state.positions.find(team);
 	if (it == state.positions.end()) return true;

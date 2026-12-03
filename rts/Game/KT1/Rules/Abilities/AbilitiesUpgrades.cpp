@@ -76,7 +76,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	if (s.other) {   // another unit's upgrades: drones only (SPC-016 R1, R5)
 		const int32_t want = state.DroneUpgrades(s);
 		if (s.carrier) SetUpgrades(id, want);
-		LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"drones\":%d}", id, gs->frameNum, want);
+		LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"drones\":%d}", id, gs->GetLuaSimFrame(), want);
 		return;
 	}
 	const AB::Effects e = AB::EffectsOf(state, s);
@@ -101,7 +101,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	std::string list;
 	for (const std::string& n : on) list += (list.empty() ? "" : "+") + n;
 	LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"installed\":\"%s\",\"hp\":%.3f,\"max_hp\":%.3f,\"regen\":%.3f,\"rate\":%g,\"gun_damage\":%g,\"gun_range_mu\":%g,\"shot_range_mu\":%g}",
-		id, gs->frameNum, list.c_str(), u->health, u->maxHealth, e.regen, e.rate, e.gunDamage, e.gunRange / MU, e.shotRange / MU);
+		id, gs->GetLuaSimFrame(), list.c_str(), u->health, u->maxHealth, e.regen, e.rate, e.gunDamage, e.gunRange / MU, e.shotRange / MU);
 }
 
 int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
@@ -120,7 +120,7 @@ int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
 		for (const Command& c : Doors::Queue(*u)) if (c.GetID() == INSTALL + up->requires_) return 0;
 	LOG("[M1] upgrade %s refused for unit %d (slot %s holds %s)", Text(state, which), id, up != nullptr ? SLOT_NAMES[up->slot] : "none",
 		up != nullptr && s.slots[static_cast<size_t>(up->slot)] != 0 ? Text(state, s.slots[static_cast<size_t>(up->slot)]) : "nil");
-	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->frameNum, Text(state, which));
+	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, which));
 	return REFUSE;
 }
 
@@ -197,18 +197,18 @@ void Abilities::Teleport(int32_t id, const TaskNow& t) {
 	const float me = static_cast<float>(id);
 	Note("teleport_jump", {me, u->pos.x, u->pos.z, t.x, t.z, v.arrivalRadius});
 	Doors::Place(*u, t.x, t.z);
-	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, t.x, t.z, gs->frameNum);
+	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, t.x, t.z, gs->GetLuaSimFrame());
 	for (const int32_t x : Doors::InCylinder(t.x, t.z, v.arrivalRadius)) {   // CMD-008 v5 R5: own units included
 		CUnit* hit = Doors::Unit(x);
 		if (x == id || hit == nullptr) continue;
 		Doors::Damage(*hit, v.arrivalDamage, u);
-		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", id, x, gs->frameNum, v.arrivalDamage);
+		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", id, x, gs->GetLuaSimFrame(), v.arrivalDamage);
 	}
 }
 
 void Abilities::Complete(int32_t id, Upgraded& s) {
 	const TaskNow t = *s.task;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) {
 		state.Install(s, *state.Find(s, t.name));
 		PublishSlots(id, s);

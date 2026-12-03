@@ -85,8 +85,8 @@ void AirAttack::CircleDestroyed(int32_t id) {
 	if (state.circles.empty()) return;
 	for (auto& [g, s] : state.circles) {
 		if (s.target != id) continue;
-		s.nextAfter = gs->frameNum + 1;   // the dead target's order leaves the queue first
-		s.diedAt = gs->frameNum;
+		s.nextAfter = gs->GetLuaSimFrame() + 1;   // the dead target's order leaves the queue first
+		s.diedAt = gs->GetLuaSimFrame();
 	}
 	state.circles.erase(id);
 }

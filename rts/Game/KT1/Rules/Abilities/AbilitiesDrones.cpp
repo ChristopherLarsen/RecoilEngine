@@ -178,7 +178,7 @@ void Abilities::SpawnCmdDrone(int32_t id) {
 	const CUnit* d = Doors::Create(def, u->pos.x + OUT_X, u->pos.y + OUT_Y, u->pos.z, 0, u->team);
 	if (d == nullptr) return;
 	state.carriers[id].drones.push_back(d->id);
-	state.carriers[id].spawned = gs->frameNum;
+	state.carriers[id].spawned = gs->GetLuaSimFrame();
 	state.cmdDroneOwner[d->id] = id;
 	Note("no_wreck", {static_cast<float>(d->id)});   // R9
 	Doors::Param(*u, "spc_drones_alive", Count(state.carriers[id].drones.size()));
