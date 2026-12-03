@@ -38,6 +38,12 @@ protected:
 			{"api", "hudFps.Refresh", "refresh"},
 			{"api", "hudFps.Bars", "bars"},
 			{"on", "hidden", "hide"},
+			{"api", "fpsCounter.Enabled", "enabled"},   // the checks' (was LuaUI/Widgets/ui_fps.lua, whose text this button replaced)
+			{"api", "fpsCounter.Fps", "rate"},
+			{"api", "fpsCounter.Text", "text"},
+			{"api", "fpsCounter.Drawn", "steps"},
+			{"api", "fpsCounter.TextDrawn", "texts"},
+			{"api", "fpsCounter.Set", "set"},
 		}};
 	}
 	void Attach() override {
@@ -56,6 +62,7 @@ protected:
 	}
 	void Update(float dt) override {
 		++frames;
+		if (On() && !hidden) ++steps;
 		since += dt;
 		if (since < 1.0f) return;
 		samples.push_back(static_cast<float>(frames) / since);
@@ -78,7 +85,11 @@ protected:
 			}
 			return 1;
 		}
-		if (name == "open") SetOpen(ArgBool(0));
+		if (name == "enabled" || name == "rate" || name == "steps" || name == "texts" || name == "text") return Check(name);
+		if (name == "set") {
+			SetProfile("showfps", ArgBool(0));
+			Call("WG.hud.SaveProfile");
+		} else if (name == "open") SetOpen(ArgBool(0));
 		else if (name == "hide") {
 			Show();
 			SetOpen(open);
@@ -90,6 +101,18 @@ protected:
 	}
 
 private:
+	int Check(const std::string& name) {
+		const float rate = samples.empty() ? 0.0f : samples.back();
+		if (name == "enabled") lua_pushboolean(L, On());
+		else if (name == "rate") lua_pushnumber(L, rate);
+		else if (name == "text") {
+			const auto main = Fmt("%d FPS", Whole(rate)), small = M::Paused() ? std::string("paused") : Fmt("%.1fx", M::ActualSpeed());
+			lua_pushlstring(L, main.data(), main.size());
+			lua_pushlstring(L, small.data(), small.size());
+			return 2;                              // DESIGN: results
+		} else lua_pushinteger(L, name == "steps" ? steps : 0);
+		return 1;
+	}
 	bool On() const { return !ProfileIs("showfps", false); }
 	void Cue(const char* name) { Call("WG.sound.UI", {std::string(name)}); }   // docs/audio/MANIFEST.md
 	void Show() {
@@ -129,7 +152,7 @@ private:
 
 	std::vector<float> samples;           // the newest BARS seconds, oldest first
 	std::vector<int> shown = std::vector<int>(BARS, -1);   // the bars' heights as written
-	int frames = 0;
+	int frames = 0, steps = 0;            // steps: with the button shown
 	float since = 0.0f;
 	bool open = false;
 };

@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/HudMarks/Contours.h"
 #include "Game/KT1/Core/HudMarks/Marks.h"
 
 using namespace KT1::Core::HudMarks;
@@ -59,4 +60,13 @@ KT1_CASE("MARKS-COMBAT", "a cell's heat rises to 1 and fades to nothing over its
 	for (int i = 0; i < 20; ++i) cells.Hit(100.0f, 100.0f, 0.0f, 10.0f);
 	KT1_CHECK(Near(cells.Active(0.0f)[0].heat, 1.0f));
 	KT1_CHECK(cells.Active(100.0f).empty() && cells.Empty());
+}
+
+KT1_CASE("MARKS-CONTOURS", "a line at the water and six above it; a level crosses a slope once a cell") {
+	const auto levels = LevelsOf(-10.0f, 70.0f);
+	KT1_CHECK(levels.size() == 7 && levels[0].shore && Near(levels[1].height, 10.0f) && Near(levels[6].height, 60.0f));
+	KT1_CHECK(LevelsOf(5.0f, 20.0f).empty());
+	const Grid slope{2, 1, 64.0f, {0.0f, 10.0f, 20.0f, 0.0f, 10.0f, 20.0f}};
+	const auto lines = Trace(slope, 5.0f);
+	KT1_CHECK(lines.size() == 1 && Near(lines[0].x1, 32.0f) && Near(lines[0].x2, 32.0f));
 }

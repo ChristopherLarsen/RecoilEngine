@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/HudOrders/Grid.h"
 
 #include "DrawView.h"
+#include "Fakes.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
@@ -184,6 +185,10 @@ const Def* Named(const std::string& name) {
 }
 int Count() { return static_cast<int>(unitDefHandler->NumUnitDefs()); }
 
+bool KnownFake(int unit) {
+	const auto* u = unitHandler.GetUnit(unit);
+	return Fakes::Is(u) && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam);
+}
 bool Valid(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && !unit->isDead;
