@@ -5,7 +5,7 @@
 
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
-#include "Game/KT1/Core/UnitCap/UnitCapSwitch.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 
 using namespace KT1::Core::UnitCap;
 
@@ -216,7 +216,7 @@ KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with 
 	using namespace KT1::Core::Registry;
 	const char* marker = DefaultOnArchiveMarker("unitcap");
 	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/unitcap-v1.txt");
-	KT1_CHECK(DefaultOnArchiveMarker("matchoptions") == nullptr);
+	KT1_CHECK(DefaultOnArchiveMarker("match") == nullptr);
 	for (const bool archiveHasMarker : {false, true}) {
 		const SystemSwitch unitCap{"UnitCap", "match", true, true, marker != nullptr && archiveHasMarker};
 		KT1_CHECK(Resolve(unitCap, "", "").mode == (archiveHasMarker ? SwitchMode::On : SwitchMode::Off));
@@ -227,4 +227,20 @@ KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with 
 		KT1_CHECK(Resolve(unitCap, "check", "0").mode == SwitchMode::Check);
 		KT1_CHECK(Resolve(unitCap, "1", "0").mode == SwitchMode::On);
 	}
+}
+
+KT1_CASE("UCAP-REQUIRED-ARCHIVES", "UnitCap retirement has its own package identity and save seal; previous packages retain their semantics") {
+	namespace Registry = KT1::Core::Registry;
+	constexpr std::string_view stable = "Kardashev Type One 0.2.0";
+	constexpr std::string_view m1 = Registry::MATCH_OPTIONS_RETIRED_GAME;
+	constexpr std::string_view m3 = Registry::UNIT_CAP_RETIRED_GAME;
+	KT1_CHECK(!Registry::RequiresMatchOptions(stable) && !Registry::RequiresUnitCap(stable));
+	KT1_CHECK(Registry::RequiresMatchOptions(m1) && !Registry::RequiresUnitCap(m1));
+	KT1_CHECK(Registry::RequiresMatchOptions(m3) && Registry::RequiresUnitCap(m3));
+	KT1_CHECK(Registry::RequiredPackageSaveSeal(stable) == nullptr);
+	KT1_CHECK(std::string_view(Registry::RequiredPackageSaveSeal(m1)) == Registry::MATCH_OPTIONS_SAVE_SEAL);
+	KT1_CHECK(std::string_view(Registry::RequiredPackageSaveSeal(m3)) == Registry::UNIT_CAP_SAVE_SEAL);
+	KT1_CHECK(!Registry::HasRequiredPackageSaveSeal("engine HEAD"));
+	KT1_CHECK(Registry::HasRequiredPackageSaveSeal("engine HEAD kt1-m1-v1:checksum"));
+	KT1_CHECK(Registry::HasRequiredPackageSaveSeal("engine HEAD kt1-m1-m3-v1:checksum"));
 }

@@ -105,6 +105,7 @@ static_assert(sizeof(BarInstance) == 32, "the bar shader reads two vec4");
 struct BarText {
 	int32_t unit = -1;
 	int32_t seconds = 0;
+	int32_t rectangleEnd = 0;  // exclusive end of the rectangles preceding this glyph draw
 	float x = 0.0f, y = 0.0f, size = 0.0f;
 	float colour[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -154,8 +155,35 @@ HealthBand BandOf(const BarConfig& config, float fraction);
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit);
 // false: the cap is reached and the unit is neither selected nor hovered
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit);
+// The cap applies to the first ordinary entry in this order, before reading its status.
+template<typename Selected, typename Read>
+void VisitUntilCap(const BarState& state, const BarConfig& config, const std::vector<int>& visible,
+                   int hovered, Selected selected, Read read) {
+	for (const int id : visible) {
+		BarUnitFacts unit;
+		unit.id = id;
+		unit.selected = selected(id);
+		unit.hovered = id == hovered;
+		if (!UnderCap(state, config, unit)) break;
+		read(unit);
+	}
+}
+
 // appends the unit's rectangles and countdown in the widget's order
 void AddUnitBars(BarState& state, const BarConfig& config, const IconLexicon::HudOptions& options, const BarUnitFacts& unit);
+
+// Submit one rectangle range per gap between countdowns, with a final range for following units.
+template<typename Rectangles, typename Text>
+void DrawInOrder(const BarState& state, Rectangles rectangles, Text text) {
+	int first = 0;
+	for (const BarText& t : state.texts) {
+		if (t.rectangleEnd > first) rectangles(first, t.rectangleEnd - first);
+		text(t);
+		first = t.rectangleEnd;
+	}
+	const int count = static_cast<int>(state.instances.size()) - first;
+	if (count > 0) rectangles(first, count);
+}
 
 } // namespace KT1::Core::UnitBars
 

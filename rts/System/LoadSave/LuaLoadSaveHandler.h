@@ -20,7 +20,7 @@ public:
 	~CLuaLoadSaveHandler();
 
 	void SaveGame(const std::string& file) override;
-	bool LoadGameStartInfo(const std::string& file) override;
+	bool LoadGameStartInfo(const std::string& file, const CGameSetup* demoSetup) override;
 	void LoadGame() override;
 	void LoadAIData() override;
 

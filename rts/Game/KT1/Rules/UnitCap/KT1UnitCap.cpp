@@ -4,17 +4,21 @@
 
 #include "UnitCapWorld.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaSyncedRead.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 
 #include <string>
 #include <vector>
@@ -57,6 +61,7 @@ public:
 	}
 
 	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "RequiredArchiveVersion", LRequiredArchiveVersion);
 		LuaPushRawNamedCFunc(L, "Start", LStart);
 		LuaPushRawNamedCFunc(L, "Publish", LPublish);
 		LuaPushRawNamedCFunc(L, "Frame", LFrame);
@@ -77,6 +82,7 @@ public:
 		LuaPushRawNamedCFunc(L, "AllowCreation", LAllowCreation);
 		LuaPushRawNamedCFunc(L, "AllowTransfer", LAllowTransfer);
 		LuaPushRawNamedCFunc(L, "AllowCapture", LAllowCapture);
+		LuaPushRawNamedCFunc(L, "AllowCaptureOrder", LAllowCaptureOrder);
 		LuaPushRawNamedCFunc(L, "AllowSpawn", LAllowSpawn);
 		LuaPushRawNamedCFunc(L, "NextRestore", LNextRestore);
 		LuaPushRawNamedCFunc(L, "Restored", LRestored);
@@ -126,6 +132,11 @@ private:
 	}
 	static int OptInt(lua_State* L, int i, int none) { return lua_isnumber(L, i) ? lua_toint(L, i) : none; }
 	static void PushN(lua_State* L, N v) { lua_pushnumber(L, v); }   // +inf is math.huge
+
+	static int LRequiredArchiveVersion(lua_State* L) {
+		lua_pushnumber(L, Core::Registry::UNIT_CAP_REQUIRED_ARCHIVE_VERSION);
+		return 1;
+	}
 
 	static int LStart(lua_State* L) {
 		UnitCap* r = Self(L);
@@ -247,6 +258,28 @@ private:
 		const bool v = r->cap.AllowCapture(r->world, team, def);
 		r->Native("capture", team, def, v ? 1.0f : 0.0f);
 		lua_pushboolean(L, v);
+		return 1;
+	}
+	// The host still calls this from mch_cap's layer -30 AllowCommand. Resolve only single-unit captures.
+	static int LAllowCaptureOrder(lua_State* L) {
+		UnitCap* r = Self(L);
+		if (r == nullptr || !r->On()) return 0;
+		const int team = luaL_checkint(L, 1);
+		const int command = luaL_checkint(L, 2);
+		if (command != CMD_CAPTURE || !lua_istable(L, 3) || lua_objlen(L, 3) != 1) {
+			lua_pushboolean(L, true);
+			return 1;
+		}
+
+		const bool probe = lua_toboolean(L, 4) != 0;
+		lua_rawgeti(L, 3, 1);
+		const int def = lua_isnumber(L, -1) ? LuaSyncedRead::ReadUnitDefID(L, -1) : -1;
+		const bool allowed = r->cap.AllowCapture(r->world, team, def);
+		if (def >= 0 && probe) {
+			LOG("[UCAP-CAPTURE-HOOK] team=%d target=%d def=%d allow=%d", team, lua_toint(L, -1), def, int(allowed));
+		}
+		lua_pop(L, 1);
+		lua_pushboolean(L, allowed);
 		return 1;
 	}
 	static int LAllowSpawn(lua_State* L) {

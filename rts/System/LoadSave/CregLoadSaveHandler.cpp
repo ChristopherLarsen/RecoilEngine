@@ -58,10 +58,32 @@
 #include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/ArchiveScanner.h"
+#include "System/TdfParser.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "System/Log/ILog.h"
 
 #define MAX_STRING_SIZE (1 << 19) // 512kB excluding null-term
 
+
+namespace {
+
+std::string RequiredArchiveDigest(const std::string& name) {
+	if (name.empty())
+		throw content_error("[LSH] Required-package save has an empty archive name.");
+	const auto checksum = archiveScanner->GetArchiveCompleteChecksumBytes(archiveScanner->ArchiveFromName(name));
+	if (checksum == sha512::raw_digest{})
+		throw content_error("[LSH] Required-package save archive is missing: " + name);
+	sha512::hex_digest hex;
+	sha512::dump_digest(checksum, hex);
+	return hex.data();
+}
+
+std::string RequiredPackageSaveVersion(const std::string& sync, const char* seal, const std::string& game, const std::string& map) {
+	return sync + seal + RequiredArchiveDigest(game) + ":" + RequiredArchiveDigest(map);
+}
+
+} // namespace
 
 CCregLoadSaveHandler::CCregLoadSaveHandler()
 {}
@@ -285,7 +307,10 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 		std::stringstream oss;
 
 		// write our own header. SavePackage() will add its own
-		WriteString(oss, SpringVersion::GetSync());
+		const std::string& sync = SpringVersion::GetSync();
+		const std::string& gameArchive = gameSetup->modName;
+		const char* seal = KT1::Core::Registry::RequiredPackageSaveSeal(gameArchive);
+		WriteString(oss, seal != nullptr ? RequiredPackageSaveVersion(sync, seal, gameArchive, gameSetup->mapName) : sync);
 		WriteString(oss, gameSetup->setupText);
 		WriteString(oss, modName);
 		WriteString(oss, mapName);
@@ -388,7 +413,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 }
 
 /// loads the data (map&mod-name,setup-script) needed by PreGame
-bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path)
+bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGameSetup* demoSetup)
 {
 	CGZFileHandler saveFile(dataDirsAccess.LocateFile(FindSaveFile(path)), SPRING_VFS_RAW_FIRST);
 
@@ -403,19 +428,35 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path)
 
 	ReadString(iss, saveVersion);
 
-	// check saved engine version against current build
-	// in general these will *not* be binary-compatible
-	// (so prefer to terminate loading from PreGame)
-	if (saveVersion != syncVersion)
-		LOG_L(L_WARNING, "[LSH::%s][release=%d] file \"%s\" saved by engine version \"%s\" incompatible with \"%s\"", __func__, SpringVersion::IsRelease(), path.c_str(), saveVersion.c_str(), syncVersion.c_str());
-
-	// read our own header
+	// Read the exact archive names PreGame will use, from the saved script.
+	// The old auxiliary modName field is historically another copy of mapName.
 	ReadString(iss, scriptText);
 	ReadString(iss, modName);
 	ReadString(iss, mapName);
+	TdfParser script(scriptText.c_str(), scriptText.size());
+	// Use the same archive aliases as a normal game start.
+	const std::string savedGame = CGameSetup::ResolveModName(script.SGetValueDef("", "GAME\\GameType"));
+	const std::string savedMap = script.SGetValueDef("", "GAME\\MapName");
+	if (demoSetup != nullptr && (savedGame.empty() || savedMap.empty() || savedGame != demoSetup->modName
+			|| archiveScanner->MapHumanNameFromArchive(savedMap) != archiveScanner->MapHumanNameFromArchive(demoSetup->mapName))) {
+		throw content_error("[LSH] Resumed demo game or map does not match its save.");
+	}
+	const char* seal = KT1::Core::Registry::RequiredPackageSaveSeal(savedGame);
+	const bool hasSeal = KT1::Core::Registry::HasRequiredPackageSaveSeal(saveVersion);
+	if (seal != nullptr || hasSeal) {
+		// A bad identity must never reach CREG, even if LoadBadSaves is enabled.
+		if (seal == nullptr || !hasSeal || saveVersion != RequiredPackageSaveVersion(
+				syncVersion, seal, savedGame, savedMap)) {
+			if (KT1::Core::Registry::RequiresUnitCap(savedGame))
+				throw content_error("[LSH] Required-UnitCap save engine, game or map identity does not match.");
+			throw content_error("[LSH] Required-MatchOptions save engine, game or map identity does not match.");
+		}
+	} else if (saveVersion != syncVersion) {
+		LOG_L(L_WARNING, "[LSH::%s][release=%d] file \"%s\" saved by engine version \"%s\" incompatible with \"%s\"", __func__, SpringVersion::IsRelease(), path.c_str(), saveVersion.c_str(), syncVersion.c_str());
+	}
 
 	CGameSetup::LoadSavedScript(path, scriptText);
-	return (saveVersion == syncVersion);
+	return seal != nullptr || saveVersion == syncVersion;
 }
 
 /// this should be called on frame 0 when the game has started

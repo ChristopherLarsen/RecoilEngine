@@ -26,7 +26,7 @@
 #include "Host/LobbySwitches.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
-#include "Core/UnitCap/UnitCapSwitch.h"
+#include "Core/Registry/ArchiveDefaults.h"
 #include "System/Exceptions.h"
 
 #include <algorithm>
@@ -139,11 +139,21 @@ void Registry::EnsureInit() {
 		return it == opts.end() ? std::string() : std::string(it->second.c_str());
 	};
 	std::vector<Core::Registry::SystemSwitch> switches;
+	auto* vfs = CVFSHandler::GetGlobalInstance();
+	const bool requiresMatchOptions = vfs != nullptr && vfs->FileExistsInArchive(
+		Core::Registry::MATCH_OPTIONS_REQUIRED_ARCHIVE, gameSetup->modName, CVFSHandler::Section::Mod);
+	if (requiresMatchOptions != Core::Registry::RequiresMatchOptions(gameSetup->modName))
+		throw content_error("[KT1] The required-MatchOptions package must have its own versioned game identity.");
+	const bool requiresUnitCap = vfs != nullptr && vfs->FileExistsInArchive(
+		Core::Registry::UNIT_CAP_REQUIRED_ARCHIVE, gameSetup->modName, CVFSHandler::Section::Mod);
+	if (requiresUnitCap != Core::Registry::RequiresUnitCap(gameSetup->modName))
+		throw content_error("[KT1] The required-UnitCap package must have its own versioned game identity.");
+	if (requiresUnitCap && Find("UnitCap") == nullptr)
+		throw content_error("[KT1] This game archive requires the native UnitCap rule.");
 	for (const auto& r : rules) {
-		// Older games lack the UnitCap hook package. Resolve the archive default before the usual
+		// Older games may lack the hooks for a packaged native owner. Resolve the archive default before the usual
 		// option precedence, including before H06 validates which native chunks the match requires.
-		const char* marker = Core::UnitCap::DefaultOnArchiveMarker(r->Key());
-		auto* vfs = CVFSHandler::GetGlobalInstance();
+		const char* marker = Core::Registry::DefaultOnArchiveMarker(r->Key());
 		const bool defaultOn = r->info.defaultOn || (marker != nullptr && vfs != nullptr &&
 			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod));
 		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
@@ -162,6 +172,14 @@ void Registry::EnsureInit() {
 		const std::string familyValue = r->family.empty() ? std::string() : value(Core::Registry::FamilyOption(r->family));
 		const Core::Registry::Resolved resolved = Core::Registry::Resolve(switches[i], value(r->option), familyValue);
 		const Rule::Mode mode = resolved.mode;
+		if (requiresMatchOptions && r->Key() == "matchoptions" && mode != Rule::Mode::On) {
+			throw content_error(std::string("[KT1] This game archive requires native MatchOptions archive v1 in mode on; resolved ")
+				+ Rule::ModeName(mode) + ". Use the pre-retirement game to start with MatchOptions off or check.");
+		}
+		if (requiresUnitCap && r->Key() == "unitcap" && mode != Rule::Mode::On) {
+			throw content_error(std::string("[KT1] This game archive requires native UnitCap archive v1 in mode on; resolved ")
+				+ Rule::ModeName(mode) + ". Use the pre-retirement game to start with UnitCap off or check.");
+		}
 		if (resolved.fromFamily && !r->info.synced && Core::Registry::ParseSwitch(familyValue) == Rule::Mode::Check)
 			LOG("[KT1] %s: %s=check runs this unsynced rule off (no check: the draw proof is the capture A/B)", r->info.name, Core::Registry::FamilyOption(r->family).c_str());
 		if (mode == Rule::Mode::Check && !r->info.checkSafe) {
@@ -267,6 +285,9 @@ void Registry::LoadState(std::istream& in) {
 	}
 	for (const auto& r : Get().rules) {
 		if (!SavesState(*r)) continue;
+		const bool hasChunk = std::any_of(chunks.begin(), chunks.end(),
+			[&r](const Core::Registry::Chunk& chunk) { return chunk.name == r->Info().name; });
+		if (!hasChunk && r->LoadWithoutChunk()) continue;
 		const std::string problem = Core::Registry::RestoreChunk(chunks, r->Info().name, r->MinLoadVersion(), r->SaveVersion(),
 			[&r](Core::Registry::Reader& reader, uint32_t version) { return r->Load(reader, version); });
 		if (!problem.empty()) throw content_error("[KT1] load: " + problem);

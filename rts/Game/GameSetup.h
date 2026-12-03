@@ -96,6 +96,7 @@ public:
 	void ResetState();
 
 	bool Init(const std::string& script);
+	static std::string ResolveModName(const std::string& name);
 
 	/**
 	 * @brief Load startpositions from map/script

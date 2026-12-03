@@ -49,6 +49,7 @@ bool InstanceBuffer::Init(const char* name, size_t instanceStride, int instanceC
 		return false;
 	}
 	regions = persistent ? static_cast<int>(IStreamBufferConcept::DEFAULT_NUM_BUFFERS) : 1;
+	instanceAttribs = attribs;
 
 	corners = std::make_unique<VBO>(GL_ARRAY_BUFFER, false);
 	corners->Bind();
@@ -74,6 +75,7 @@ bool InstanceBuffer::Init(const char* name, size_t instanceStride, int instanceC
 
 void InstanceBuffer::Kill() {
 	vaos.clear();
+	instanceAttribs.clear();
 	corners.reset();
 	stream.reset();
 	regions = 1;
@@ -111,12 +113,25 @@ int InstanceBuffer::Differences(const void* data, int count) {
 #endif
 }
 
-void InstanceBuffer::Draw(int count) {
-	VAO& vao = *vaos[Region()];
+void InstanceBuffer::DrawRange(int first, int count) {
+	const int region = Region();
+	VAO& vao = *vaos[region];
 	vao.Bind();
+	const size_t regionBase = static_cast<size_t>(region) * stream->GetByteSize();
+	if (first != 0) {   // GL 3.3 path: offset the instance attributes for this range and restore them afterward
+		stream->Bind();
+		SetInstanceAttribs(instanceAttribs, stride, regionBase + static_cast<size_t>(first) * stride);
+	}
 	glDrawArraysInstanced(GL_TRIANGLES, 0, QUAD_VERTICES, count);
+	if (first != 0) {
+		SetInstanceAttribs(instanceAttribs, stride, regionBase);
+		stream->Unbind();
+	}
 	vao.Unbind();
-	stream->SwapBuffer();   // fences this region; nothing to do for the single region of the fallback
+}
+
+void InstanceBuffer::Finish() {
+	stream->SwapBuffer();   // fences the region once, after all its draws
 }
 
 } // namespace KT1

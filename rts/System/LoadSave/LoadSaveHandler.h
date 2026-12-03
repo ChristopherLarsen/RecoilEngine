@@ -5,6 +5,8 @@
 
 #include <string>
 
+class CGameSetup;
+
 
 struct SaveFileData {
 	std::string name; // "saves/quicksave.ssf"
@@ -32,7 +34,8 @@ public:
 
 	virtual void SaveGame(const std::string& file) = 0;
 	/// load scriptText and (for creg saves) {map,mod}Name needed to fire up the engine
-	virtual bool LoadGameStartInfo(const std::string& file) = 0;
+	// A resumed demo already selected its archives; a CREG save must agree with that setup.
+	virtual bool LoadGameStartInfo(const std::string& file, const CGameSetup* demoSetup = nullptr) = 0;
 	virtual void LoadGame() = 0;
 	virtual void LoadAIData() = 0;
 
@@ -53,7 +56,7 @@ protected:
 class DummyLoadSaveHandler: public ILoadSaveHandler {
 public:
 	void SaveGame(const std::string& file) override {}
-	bool LoadGameStartInfo(const std::string& file) override { return false; }
+	bool LoadGameStartInfo(const std::string& file, const CGameSetup* demoSetup) override { return false; }
 	void LoadGame() override {}
 	void LoadAIData() override {}
 };

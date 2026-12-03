@@ -7,6 +7,7 @@
 #include "HudStatusPanel.h"
 
 #include "Game/KT1/Core/HudHost/PanelGeometry.h"
+#include "Game/KT1/Core/HudHost/PanelVisibility.h"
 #include "Game/KT1/KT1Registry.h"
 
 #include "Lua/LuaHandle.h"
@@ -93,6 +94,73 @@ Rml::ElementDocument* PanelDocument(lua_State* L) {
 	const Rule* rule = Registry::Get().Find("HudHost");
 	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return nullptr;
 	return OwnedHudDocument();
+}
+
+constexpr const char* VISIBILITY_OWNER = "data-kt1-hud-visibility";
+std::optional<H::PanelVisibility> visibility;
+
+Rml::String ReadString(lua_State* L, int index) {
+	size_t length = 0;
+	const char* data = lua_tolstring(L, index, &length);
+	return Rml::String(data, length);
+}
+
+void SetPanelClass(Rml::ElementDocument& document, const Rml::String& id, const char* name, bool on) {
+	if (auto* element = document.GetElementById(id)) element->SetClass(name, on);
+}
+
+int LTakeVisibility(lua_State* L) {
+	auto* document = PanelDocument(L);
+	if (document == nullptr || !lua_istable(L, 1) || visibility) return 0;
+	auto& state = visibility.emplace(lua_toboolean(L, 2));
+	lua_pushnil(L);
+	while (lua_next(L, 1) != 0) {
+		if (lua_type(L, -2) == LUA_TSTRING) state.SetWanted(ReadString(L, -2), lua_toboolean(L, -1));
+		lua_pop(L, 1);
+	}
+	document->SetAttribute(VISIBILITY_OWNER, true);
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+int LReleaseVisibility(lua_State* L) {
+	// Lua must be able to take back the wishes after the switch was disabled.
+	if (!HudUiCaller(L) || !visibility) return 0;
+	lua_createtable(L, 0, static_cast<int>(visibility->Wants().size()));
+	for (const auto& [id, on] : visibility->Wants()) {
+		lua_pushlstring(L, id.data(), id.size());
+		lua_pushboolean(L, on);
+		lua_rawset(L, -3);
+	}
+	ResetHudPanelVisibility();
+	return 1;
+}
+
+int LShowPanel(lua_State* L) {
+	auto* document = PanelDocument(L);
+	if (document == nullptr || !visibility || lua_type(L, 1) != LUA_TSTRING) return 0;
+	const auto id = ReadString(L, 1);
+	SetPanelClass(*document, id, "hidden", visibility->SetWanted(id, lua_toboolean(L, 2)));
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+int LPanelWanted(lua_State* L) {
+	if (PanelDocument(L) == nullptr || !visibility || lua_type(L, 1) != LUA_TSTRING) return 0;
+	lua_pushboolean(L, visibility->Visible(ReadString(L, 1)));
+	return 1;
+}
+
+int LSetVisibility(lua_State* L) {
+	auto* document = PanelDocument(L);
+	if (document == nullptr || !visibility) return 0;
+	std::optional<bool> hideAll;
+	if (!lua_isnoneornil(L, 2)) hideAll = lua_toboolean(L, 2) != 0;
+	visibility->SetHidden(lua_toboolean(L, 1), hideAll, [&](const Rml::String& id, const char* name, bool on) {
+		SetPanelClass(*document, id, name, on);
+	});
+	lua_pushboolean(L, true);
+	return 1;
 }
 
 std::optional<H::PanelRect> ReadPanelRect(Rml::ElementDocument& document, const Rml::String& id, float viewHeight) {
@@ -185,12 +253,24 @@ int LCloseDocument(lua_State* L) {
 
 } // namespace
 
+void ResetHudPanelVisibility() {
+	if (visibility) {
+		if (auto* document = OwnedHudDocument()) document->RemoveAttribute(VISIBILITY_OWNER);
+		visibility.reset();
+	}
+}
+
 void PushHudHostBridge(lua_State* L) {
 	LuaPushNamedCFunc(L, "Apply", LApply);
 	LuaPushNamedCFunc(L, "Report", LReport);
 	LuaPushNamedCFunc(L, "ClampScale", LClampScale);
 	LuaPushNamedCFunc(L, "UpdateStatus", LUpdateStatus);
 	LuaPushNamedCFunc(L, "ClearStatus", LClearStatus);
+	LuaPushNamedCFunc(L, "TakeVisibility", LTakeVisibility);
+	LuaPushNamedCFunc(L, "ReleaseVisibility", LReleaseVisibility);
+	LuaPushNamedCFunc(L, "ShowPanel", LShowPanel);
+	LuaPushNamedCFunc(L, "PanelWanted", LPanelWanted);
+	LuaPushNamedCFunc(L, "SetVisibility", LSetVisibility);
 	LuaPushNamedCFunc(L, "PanelRect", LPanelRect);
 	LuaPushNamedCFunc(L, "PanelClearance", LPanelClearance);
 	LuaPushNamedCFunc(L, "StartLayout", LStartLayout);

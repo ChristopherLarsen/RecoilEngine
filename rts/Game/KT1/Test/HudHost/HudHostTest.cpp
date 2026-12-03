@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
+#include "Game/KT1/Core/HudHost/PanelVisibility.h"
 #include "Game/KT1/Core/HudHost/Status.h"
 
 using namespace KT1::Core::HudHost;
@@ -79,4 +80,36 @@ KT1_CASE("HUDHOST-STATUS", "status reports the engine's modes in HUD order") {
 	KT1_CHECK_EQ(Status(false, 0, "", "fps", false).Line(), std::string("Free camera"));
 	KT1_CHECK(Status(false, 0, "ignored", "kardashev", false).Line().empty());
 	KT1_CHECK(Status(true, 17, "move", "free", true).Line().empty());
+}
+
+KT1_CASE("HUDHOST-VISIBILITY-WISHES", "hidden updates retain panel wishes, including those with no current element") {
+	PanelVisibility state;
+	KT1_CHECK(!state.Visible("absent"));
+	KT1_CHECK(!state.SetWanted("absent", true));
+	std::map<std::string, bool> classes;
+	auto setClass = [&](const std::string& id, const char*, bool value) { classes[id] = value; };
+
+	state.SetHidden(true, std::nullopt, setClass);
+	KT1_CHECK(classes.at("absent") && !state.Visible("absent"));
+	KT1_CHECK(state.SetWanted("tracking", true) && !state.Visible("tracking"));
+	KT1_CHECK(state.SetWanted("absent", false));
+	KT1_CHECK_EQ(state.Wants().size(), size_t(2));
+	state.SetHidden(false, std::nullopt, setClass);
+	KT1_CHECK(classes.at("absent") && !classes.at("tracking") && state.Visible("tracking"));
+}
+
+KT1_CASE("HUDHOST-VISIBILITY-HIDE-ALL", "the root class is distinct and frame panels override wishes last") {
+	PanelVisibility state;
+	state.SetWanted("minimap", false);
+	state.SetWanted("eco", false);
+	std::map<std::string, bool> classes;
+	auto setClass = [&](const std::string& id, const char* name, bool value) { classes[id + "/" + name] = value; };
+
+	state.SetHidden(true, true, setClass);
+	KT1_CHECK(classes.at("hud/hide-all") && classes.at("eco/hidden") && classes.at("minimap/hidden"));
+	state.SetHidden(false, std::nullopt, setClass);
+	KT1_CHECK(classes.at("hud/hide-all") && !classes.at("eco/hidden") && !classes.at("minimap/hidden"));
+	KT1_CHECK(!state.Visible("eco") && !state.Visible("minimap"));
+	state.SetHidden(false, false, setClass);
+	KT1_CHECK(!classes.at("hud/hide-all"));
 }

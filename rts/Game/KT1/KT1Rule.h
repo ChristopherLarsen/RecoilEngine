@@ -105,6 +105,8 @@ namespace KT1 {
 		virtual uint32_t MinLoadVersion() const { return SaveVersion(); }
 		virtual void Save(Core::Registry::Writer& out) const {}
 		virtual bool Load(Core::Registry::Reader& in, uint32_t version) { return false; }
+		// A previously stateless rule may recover a missing chunk from the already-restored world.
+		virtual bool LoadWithoutChunk() { return false; }
 
 	private:
 		friend class Registry;

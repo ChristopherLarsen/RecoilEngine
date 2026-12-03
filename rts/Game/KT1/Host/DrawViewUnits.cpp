@@ -11,11 +11,14 @@
 
 #include "ViewerRules.h"
 
+#include "Game/Camera.h"
 #include "Game/Game.h"
 #include "Game/KT1/Core/DrawHost/UnitSphere.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -28,6 +31,29 @@
 namespace KT1 {
 
 namespace {
+
+// The stock LuaUnsyncedRead query walks these same visible quads and tests these same drawn bounds.
+class VisibleUnitQuads : public CReadMap::IQuadDrawer {
+public:
+	VisibleUnitQuads(int capacity, int readAllyTeam, VisibleUnitOrder& out)
+		: unitCapacity(capacity), allyTeam(readAllyTeam), order(out) {}
+
+	void ResetState() override { order.Begin(unitCapacity); }
+
+	void DrawQuad(int x, int y) override {
+		for (const CUnit* u : quadField.GetQuadAt(x, y).units) {
+			order.Visit(u->id, [&] {
+				return !u->noDraw && (allyTeam < 0 || (u->losStatus[allyTeam] & LOS_INLOS))
+					&& CCamera::GetActive()->InView(u->drawMidPos, u->GetDrawRadius());
+			});
+		}
+	}
+
+private:
+	int unitCapacity;
+	int allyTeam;
+	VisibleUnitOrder& order;
+};
 
 constexpr float COLOUR_BYTE_MAX = 255.0f;   // DESIGN: a team colour channel is a byte (the stock GetTeamColor)
 
@@ -144,6 +170,14 @@ bool DrawView::HasLuaRulesUnitInSphere(const float3& centre, float radius, int e
 	return std::any_of(query.units->begin(), query.units->end(), [&](const CUnit* unit) {
 		return unit->id != excluded && WithinUnitSphere(centre, static_cast<float3>(unit->midPos), radiusSquared) && !Fakes::Is(unit);
 	});
+}
+
+void DrawView::ReadVisibleUnitsInQuadOrder(int readAllyTeam, bool fullRead, VisibleUnitOrder& out) const {
+	VisibleUnitQuads quads(UnitCapacity(), readAllyTeam, out);
+	quads.ResetState();
+	if (readMap == nullptr || (readAllyTeam < 0 && !fullRead)) return;
+	constexpr float mapDistance = 1e9f;   // DESIGN (stock GetVisibleUnits): visit all visible quads in the map
+	readMap->GridVisibility(nullptr, &quads, mapDistance, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
 }
 
 bool DrawView::Visible(int id) const { return SeenUnit(id) != nullptr; }

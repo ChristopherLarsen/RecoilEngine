@@ -7,7 +7,10 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsSave.h"
 #include "Game/KT1/Data/MatchOptionsData.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
+#include "Game/KT1/Core/Registry/Switch.h"
 
 #include <string>
 
@@ -161,6 +164,9 @@ KT1_CASE("MCH-CORE-TRUCE", "enemies before the truce's end; allies, missing team
 	SetupValues mv;
 	const Setup s = MakeSetup(mv, {{"truce", "10"}}, {}, 30);
 	KT1_CHECK_EQ(s.truceUntil, 300.0f);
+	const auto oneWay = [](int from, int to) { return from == 1 && to == 2; };
+	KT1_CHECK(Truce(s, true, TruceAllied(1, 2, oneWay), 299));
+	KT1_CHECK(!Truce(s, true, TruceAllied(2, 1, oneWay), 299));
 	KT1_CHECK(Truce(s, true, false, 299));
 	KT1_CHECK(!Truce(s, true, false, 300));
 	KT1_CHECK(!Truce(s, true, true, 10));
@@ -174,4 +180,79 @@ KT1_CASE("MCH-CORE-PROPS", "the props keep test is a fixed function of position;
 	KT1_CHECK_EQ(PropsKeep("bogus"), 1.0f);
 	KT1_CHECK(PropRemoved(1234.5f, 777.25f, 0.3f) == PropRemoved(1234.9f, 777.75f, 0.3f));   // floor of the position
 	KT1_CHECK(IsScenery("ta_rock1") && IsScenery("bf_tree") && !IsScenery("wreck_ta"));
+}
+
+KT1_CASE("MCH-CORE-LENIENT-NUMBER-TEXT", "canonical match text uses the VM formatter for lenient numeric submissions") {
+	Registry r = TestRegistry();
+	r.formatNumber = [](float value, char* buffer) {
+		std::snprintf(buffer, 64, "%s", value == 1.25f ? "fraction-oracle" : "other-number");
+	};
+	const Resolved match = Resolve(r, {{"m0_autotest", "1"}, {"mch_lenient", "1"}, {"cap", "1.25"}});
+	KT1_CHECK(match.result.ok);
+	KT1_CHECK(match.result.config.at("cap") == Value::Number(1.25f));
+	KT1_CHECK_EQ(SimText(r, match.result.config), std::string("cap=fraction-oracle;mode=a"));
+	KT1_CHECK_EQ(Concat({Value::Number(1.25f), Value::Bool(false)}, ", ", r.formatNumber),
+		std::string("fraction-oracle, false"));
+}
+
+KT1_CASE("MCH-MODE-ARCHIVE-DEFAULT", "the marked game selects MatchOptions unless a system or family override is present") {
+	using namespace KT1::Core::Registry;
+	const char* marker = DefaultOnArchiveMarker("matchoptions");
+	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/matchoptions-v1.txt");
+	for (bool marked : {false, true}) {
+		const SystemSwitch rule{"MatchOptions", "match", true, true, marked};
+		KT1_CHECK(Resolve(rule, "", "").mode == (marked ? SwitchMode::On : SwitchMode::Off));
+		KT1_CHECK(Resolve(rule, "", "0").mode == SwitchMode::Off);
+		KT1_CHECK(Resolve(rule, "", "check").mode == SwitchMode::Check);
+		KT1_CHECK(Resolve(rule, "1", "0").mode == SwitchMode::On);
+		KT1_CHECK(Resolve(rule, "0", "1").mode == SwitchMode::Off);
+		KT1_CHECK(Resolve(rule, "check", "1").mode == SwitchMode::Check);
+	}
+}
+
+KT1_CASE("MCH-SAVE-TYPED-CONFIG", "H06 restores mutated options and the freeze, and rejects incomplete config without mutation") {
+	using KT1::Core::Registry::Reader;
+	using KT1::Core::Registry::Writer;
+	const Config defaults = {{"mode", Value::String("a")}, {"cap", Value::Number(10)}, {"flag", Value::Bool(true)}};
+	const Config saved = {{"mode", Value::String("b")}, {"cap", Value::Number(10)}, {"flag", Value::Bool(false)}};
+	Writer writer;
+	Save(writer, saved, true);
+	Config restored = defaults;
+	bool started = false;
+	const std::string truncated = writer.Bytes().substr(0, writer.Bytes().size() - 1);
+	Reader broken(truncated);
+	KT1_CHECK(!Load(broken, restored, started));
+	KT1_CHECK(restored == defaults && !started);
+	Reader valid(writer.Bytes());
+	KT1_CHECK(Load(valid, restored, started));
+	KT1_CHECK(restored == saved && started);
+}
+
+KT1_CASE("MCH-SAVE-CHK-WITNESS", "well-formed but inconsistent option and freeze chunks do not modify native state") {
+	using KT1::Core::Registry::Reader;
+	using KT1::Core::Registry::Writer;
+	const Config defaults = {{"fraction", Value::Number(1)}, {"flag", Value::Bool(true)}};
+	const Config published = {{"fraction", Value::Number(1.23456789f)}, {"flag", Value::Bool(false)}};
+	Config restored = defaults;
+	bool started = false;
+	Writer wrongFreeze;
+	Save(wrongFreeze, published, false);
+	Reader flag(wrongFreeze.Bytes());
+	KT1_CHECK(!LoadChecked(flag, restored, started, published, true));
+	KT1_CHECK(restored == defaults && !started);
+	Writer wrongConfig;
+	Save(wrongConfig, defaults, true);
+	Reader values(wrongConfig.Bytes());
+	KT1_CHECK(!LoadChecked(values, restored, started, published, true));
+	KT1_CHECK(restored == defaults && !started);
+	Writer correct;
+	Save(correct, published, true);
+	Reader valid(correct.Bytes());
+	KT1_CHECK(LoadChecked(valid, restored, started, published, true));
+	KT1_CHECK(restored == published && started);
+	Writer shadow;
+	Save(shadow, defaults, false);
+	Reader check(shadow.Bytes());
+	KT1_CHECK(LoadChecked(check, restored, started, defaults, false));
+	KT1_CHECK(restored == defaults && !started);
 }
