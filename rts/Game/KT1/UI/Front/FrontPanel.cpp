@@ -26,6 +26,7 @@ bool FrontPanel::Open(const char* file, const HostIds& ids) {
 	if (opened == nullptr) return false;
 	document = opened->GetObserverPtr();
 	opened->Show();
+	opened->PushToBack();            // the HUD opened its document first; its own dialogs stay above, as they were
 	host = std::make_unique<Host>(ids);
 	return host->Attach();
 }
