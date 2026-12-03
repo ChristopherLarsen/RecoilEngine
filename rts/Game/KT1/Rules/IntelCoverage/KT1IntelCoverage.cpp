@@ -32,7 +32,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Lua/LuaParser.h"
 #include "Lua/SupComIntIndex.h"
-#include "Rendering/Units/SupComGhosts.h"
+#include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"

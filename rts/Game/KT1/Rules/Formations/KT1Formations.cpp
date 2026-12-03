@@ -187,7 +187,7 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 
 } // namespace
 
-Formations::Formations() : Rule({NAME, 2, true, "LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua", true, false, false, Core::Registry::Persist::Saved}) {}
+Formations::Formations() : Rule({NAME, 2, true, "LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua", true, false, false, Core::Registry::Persist::Saved}) {}   // DESIGN: version 2
 
 Formations* Formations::Find() {
 	Rule* r = Registry::Get().Find(NAME);

@@ -108,6 +108,8 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	s.sources[3].has[CLOAK_FIELD] = true;
 	s.sources[3].field[CLOAK_FIELD - FIELD0].has = true;
 	s.spoof[3] = {1, 2};
+	s.blips[5] = {20, 21};
+	s.fakeOf[20] = s.fakeOf[21] = 5;
 	s.defs.resize(4);
 	Writer w;
 	Save(s, w);
@@ -118,6 +120,7 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	Writer again;
 	Save(t, again);
 	KT1_CHECK(again.Bytes() == w.Bytes());
+	KT1_CHECK(t.blips == s.blips);
 	t.UnitGone(3);
 	KT1_CHECK(t.ArmyOf(0).Of(3) == Seen::Nothing);
 }

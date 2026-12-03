@@ -180,12 +180,13 @@ void CKT1UnitScript::Tick(int f) {
 
 // pm/loco.lua AdvanceCrawlers; the way gone is the cycle times the stride, so a save needs nothing more
 void CKT1UnitScript::Crawlers() {
+	constexpr int Z = 2;   // DESIGN: the axis index
 	const UA::UnitState& U = state->unit;
 	if (definition->crawlers.empty() || U.rate == 0 || (U.loco != UA::L_TREADS && U.loco != UA::L_WHEELS)) return;
 	const float phase = US::CrawlerPhase(U.cycle * U.stride);
 	for (const US::CrawlerRun& run : definition->crawlers) {
-		MoveNow(run.lower, 2, -phase);
-		MoveNow(run.upper, 2, phase);
+		MoveNow(run.lower, Z, -phase);
+		MoveNow(run.upper, Z, phase);
 		TurnNow(run.front, 0, phase / US::CRAWLER_RADIUS);
 		TurnNow(run.back, 0, phase / US::CRAWLER_RADIUS);
 	}

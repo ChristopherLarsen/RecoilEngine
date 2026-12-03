@@ -7,7 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"
+#include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -15,7 +15,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
-#include "Rendering/Units/SupComGhosts.h"
+#include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
@@ -172,7 +172,7 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 	const int32_t team = j->team;
 	state.blips[jammer].clear();
 	for (int32_t i = 0; i < d.fakes; ++i) {
-		const float ang = gsRNG.NextFloat() * 2 * math::PI;   // the Lua's order of evaluation
+		const float ang = gsRNG.NextFloat() * 2 * math::PI;   // DESIGN: a full turn; the Lua's order of evaluation
 		const float r = d.jamRadius * elmosPerMu * math::sqrt(gsRNG.NextFloat());
 		const float ox = r * math::cos(ang), oz = r * math::sin(ang);
 		CUnit* b = Doors::Create(&blip, x, 0, z, 0, team);
@@ -181,15 +181,15 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 		Hide(b->id);
 		b->SetNeutral(true);                                  // KT1 lint: allow direct-write a fake is picked as a real contact is
 		b->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);   // KT1 lint: allow direct-write SetUnitBlocking(b, false, false, false, true)
-		b->UnBlock();                                         // KT1 lint: allow direct-write
-		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // KT1 lint: allow direct-write
-		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, true);    // KT1 lint: allow direct-write
+		b->UnBlock();                                         // KT1 lint: allow direct-write a fake blocks nothing
+		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // KT1 lint: allow direct-write a fake stops no shot
+		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, true);    // KT1 lint: allow direct-write a fake is picked as a real contact
 		const CUnit* from = unitHandler.GetUnit(jammer);
 		if (from != nullptr) {                                // the jammer's size (SetUnitRadiusAndHeight)
 			const float radius = std::max(1.0f, from->radius), height = std::max(1.0f, from->height);
 			const bool moved = radius != b->radius;
 			if (moved) quadField.RemoveUnit(b);
-			b->SetRadiusAndHeight(radius, height);            // KT1 lint: allow direct-write
+			b->SetRadiusAndHeight(radius, height);            // KT1 lint: allow direct-write the jammer's size
 			if (moved) quadField.MovedUnit(b);
 		}
 		Doors::Place(*b, x + ox, z + oz);

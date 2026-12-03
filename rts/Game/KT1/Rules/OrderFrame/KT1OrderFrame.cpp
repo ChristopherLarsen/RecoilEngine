@@ -35,6 +35,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
+#include "System/SupComSimSwitch.h"
 
 namespace KT1 {
 
@@ -74,12 +75,8 @@ public:
 		turn.arrivalMu = o.GetFloat("arrival_radius", 0);
 		turn.giveUpS = o.GetFloat("give_up_time", 0);
 		turn.selfDestructS = o.GetFloat("selfdestruct_delay", 0);
-		turn.schedule = o.GetInt("reach_sched", 1) != 0;
-		turn.skipFarOrderFill = o.GetInt("skip_far_fill", 1) != 0;
-		turn.skipFarRefill = o.GetInt("skip_far_refill", 1) != 0;
-		turn.fillBudget = o.GetInt("fill_budget", 1) != 0;
-		turn.routeFollow = o.GetInt("route_follow", 0) != 0;
-		turn.stepAll = o.GetInt("step_all", 0) != 0;
+		turn.schedule = turn.skipFarOrderFill = turn.skipFarRefill = turn.fillBudget = true;
+		turn.stepAll = false;
 		const LuaTable f = t.SubTable("fire");
 		structure = FireNamed(f.GetString("structure", "ground"));
 		experimental = FireNamed(f.GetString("experimental", "ground"));
@@ -103,6 +100,7 @@ public:
 	}
 
 	void Start() override {
+		turn.routeFollow = SupComSimSwitch::Get("SupComRouteFollow", false);   // the mod option supcomroutefollow
 		turn.terrainDeforms = !mapDamage->Disabled();
 		rows.reclaimLatencyS = RECLAIM_LATENCY / static_cast<float>(GAME_SPEED);
 		OrderRules::HandValues(rows);
