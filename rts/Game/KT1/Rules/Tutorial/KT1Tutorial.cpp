@@ -208,7 +208,7 @@ int Tutorial::PassCallIn(const std::string&, const std::string& callin, lua_Stat
 		const std::string msg = luaL_checkstring(L, first);
 		if (msg.compare(0, HEAD, "tut:") != 0) return 0;
 		const MatchFacts::Sender from = MatchFacts::Player(luaL_checkint(L, first + A1));
-		if (from.known && from.team == state.team) director.Message(msg.substr(HEAD));
+		if (from.known && !from.spectator && from.team == state.team) director.Message(msg.substr(HEAD));
 	}
 	return 0;
 }

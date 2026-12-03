@@ -82,7 +82,7 @@ std::vector<int32_t> Chosen(const std::string& text) {
 std::vector<MS::Place> ListedSpots(size_t armies) {
 	std::vector<MS::Place> out;
 	std::string text, error;
-	CFileHandler file("data/map_list.json", SPRING_VFS_RAW_FIRST);
+	CFileHandler file("data/map_list.json", SPRING_VFS_ZIP);   // the archives alone, a game folder included: every client reads the same
 	Data::Node root;
 	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject("{\"list\":" + text + "}", root, error)) return out;
 	const Data::Node* list = root.Find("list");

@@ -380,6 +380,7 @@ private:
 	}
 	// every pass with the call-in in order; answer(state, the first answer's place), where there is one, ends it with true
 	template<class Args, class Answer> void Each(const char* callin, Args args, Answer answer) {
+		if (!missing.empty()) return;                // a refused match runs no pass
 		lua_State* L = stack.L;
 		const int top = lua_gettop(L);
 		const bool fakesOnly = std::exchange(fake, false);   // the calls a pass causes are about other units
@@ -404,25 +405,31 @@ private:
 	}
 
 	void Check() {
-		CFileHandler file(Data::REQUIRED, SPRING_VFS_ZIP);
+		if (Registry::Get().Passes().All().empty()) return;   // another game: nothing here to play without
+		CFileHandler file(Data::REQUIRED, SPRING_VFS_MOD);     // the game's own, packed or a folder
 		std::string text;
-		if (!file.LoadStringData(text)) return;
+		if (!file.FileExists() || !file.LoadStringData(text)) {
+			missing = Data::REQUIRED;
+			return;
+		}
 		missing = Data::MissingSystems(text, [](const std::string& name) {
 			const Rule* r = Registry::Get().Find(name.c_str());
 			return r != nullptr && r->Enabled() && r->SwitchMode() == Rule::Mode::On;
 		});
 	}
 	void Refuse() {
-		if (told) return;
+		if (!told) LOG_L(L_ERROR, "[KT1] this game requires %s%s", missing == Data::REQUIRED ? Data::REQUIRED : "native ",
+			missing == Data::REQUIRED ? ", which its package lacks" : (missing + " in mode on: use the team engine, or an older game build").c_str());
 		told = true;
-		LOG_L(L_ERROR, "[KT1] this game requires native %s in mode on: use the team engine, or an older game build", missing.c_str());
-		if (game != nullptr) game->GameEnd({});
+		if (ended || game == nullptr) return;
+		ended = true;
+		game->GameEnd({});
 	}
 
 	Stack stack;
 	std::vector<char> shots, blasts;                 // by weapon def: some pass watches it
 	std::string missing;
-	bool told = false;
+	bool told = false, ended = false;
 	const bool sandbox;
 	bool fake = false;                               // the call-in is about a fake
 };

@@ -3256,7 +3256,7 @@ int LuaSyncedCtrl::SetUnitBuildSpeed(lua_State* L)
 		return 0;
 
 	const float buildSpeed = INV_GAME_SPEED * max(0.0f, luaL_checkfloat(L, 2));
-	KT1::EcoFrameApi::BuildSpeed(unit->id, lua_tofloat(L, 2)); // KT1 hook: EcoFrame
+	KT1::EcoFrameApi::BuildSpeed(unit->id, max(0.0f, luaL_checkfloat(L, 2))); // KT1 hook: EcoFrame
 
 	CFactory* factory = dynamic_cast<CFactory*>(unit);
 

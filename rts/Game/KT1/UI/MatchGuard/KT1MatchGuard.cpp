@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "System/EventClient.h"
 #include "System/EventHandler.h"
@@ -30,14 +31,18 @@ constexpr int ORDER = 0;
 class MatchGuard final: public Rule {
 	class Client final: public CEventClient {
 	public:
-		explicit Client(MatchGuard& r): CEventClient("[KT1MatchGuard]", ORDER, false), rule(r) {}
+		Client(): CEventClient("[KT1MatchGuard]", ORDER, false) {}
 		bool WantsEvent(const std::string& n) override { return n == "GameFrame" || n == "GamePaused"; }
-		void GameFrame(int f) override { rule.Frame(f); }
-		void GamePaused(int player, bool paused) override { if (paused) rule.Paused(player); }
-
-	private:
-		MatchGuard& rule;
+		void GameFrame(int f) override { if (MatchGuard* r = Live()) r->Frame(f); }
+		void GamePaused(int player, bool paused) override {
+			MatchGuard* r = paused ? Live() : nullptr;
+			if (r != nullptr) r->Paused(player);
+		}
 	};
+	static MatchGuard* Live() {   // the client outlives the rule: Registry::Reset makes a new one
+		Rule* r = Registry::Get().Find("MatchGuard");
+		return r != nullptr && r->Enabled() ? static_cast<MatchGuard*>(r) : nullptr;
+	}
 
 public:
 	MatchGuard(): Rule({"MatchGuard", 1, false, "LuaRules/Gadgets/game_options.lua (unsynced)", false}) {}
@@ -52,8 +57,8 @@ public:
 		fastest = MatchFacts::Text(setup, "speed_max");
 		every = MatchFacts::Every(CHEAT_CHECK);
 		static Client* client = nullptr;       // leaked: the event handler outlives statics
-		if (client != nullptr) return;
-		client = new Client(*this);
+		if (client == nullptr) client = new Client();
+		else eventHandler.RemoveClient(client);   // the event handler may have been emptied since
 		eventHandler.AddClient(client);
 	}
 
