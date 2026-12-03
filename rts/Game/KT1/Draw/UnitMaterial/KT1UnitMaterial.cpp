@@ -29,6 +29,7 @@
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
@@ -37,6 +38,9 @@
 #include "Rendering/LuaObjectDrawer.h"
 #include "Rendering/Units/KT1PlainShadow.h"
 #include "Rendering/Units/UnitDrawer.h"
+#include "Sim/Units/UnitDef.h"   // KT1 lint: allow draw-sim-include the models to preload are the definitions'
+#include "Sim/Units/UnitDefHandler.h"   // KT1 lint: allow draw-sim-include as above
+#include "System/FileSystem/FileHandler.h"
 #include "Sim/Units/Unit.h"   // KT1 lint: allow draw-sim-include the stock unit draw takes the live unit; D06b moves the redraw into the model pass
 #include "Sim/Units/UnitHandler.h"   // KT1 lint: allow draw-sim-include the stock unit draw takes the live unit; D06b moves the redraw into the model pass
 #include "System/Log/ILog.h"
@@ -107,6 +111,12 @@ public:
 		UnitArtShade::Reset();
 		shadingWanted = !ModOptionIs("kt1_unitmaterial_shading", "0") && !ModOptionIs("art_shader", "0");
 		current = this;
+		ownRedraw = !CFileHandler::FileExists("LuaUI/Widgets/gfx_select_bright.lua", SPRING_VFS_ZIP);
+		// match-start stutter (owner 2026-11-13): every unit type's model is loaded before the first frame
+		if (!CFileHandler::FileExists("LuaRules/Gadgets/gfx_unit_shader.lua", SPRING_VFS_ZIP)) {
+			for (const UnitDef& ud: unitDefHandler->GetUnitDefsVec())
+				if (ud.id > 0) ud.PreloadModel();
+		}
 		logged = false;
 	}
 	void PushLua(lua_State* L) override {
@@ -126,11 +136,15 @@ public:
 
 	// DrawSystem
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::Genesis); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::World); }
 	int Order() const override { return 0; }
 	// still active for one frame after a switch-off, to give the stock order back
 	bool Active() const override { return Enabled() || KT1PlainShadow::hiddenFirst; }   // shading ends with hiddenFirst
-	void Draw(const DrawContext&) override {
+	void Draw(const DrawContext& ctx) override {
+		if (ctx.phase == DrawPhase::World) {
+			if (ownRedraw && Enabled()) Brighten(ctx);
+			return;
+		}
 		KT1PlainShadow::hiddenFirst = Enabled();
 		UnitArtShade::SetOn(Shades());
 		if (!Enabled())
@@ -143,6 +157,29 @@ public:
 	}
 
 private:
+	// the selected models again at the widget's blend state (owner 2026-11-14: 5% brighter, no colour shift)
+	void Brighten(const DrawContext& ctx) {
+		if (selectedUnitsHandler.selectedUnits.empty() || ctx.facts.ZoomLevel() > REDRAW_ZOOM)
+			return;
+		SCOPED_TIMER("KT1::UnitMaterial");
+		glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT);
+		glEnable(GL_DEPTH_TEST);
+		glDepthFunc(GL_LEQUAL);
+		glDepthMask(GL_FALSE);
+		glEnable(GL_CULL_FACE);
+		glCullFace(GL_BACK);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(-1.0f, -1.0f);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_DST_COLOR, GL_ONE);
+		glColor4f(GAIN - 1.0f, GAIN - 1.0f, GAIN - 1.0f, 1.0f);
+		Drew(RedrawSelected({gu->myAllyTeam, gu->spectatingFullView}));
+		glPopAttrib();
+	}
+
+	static constexpr float GAIN = 1.05f;      // DESIGN (owner 2026-11-14)
+	static constexpr int REDRAW_ZOOM = 3;     // DESIGN: the widget's maxZoomLevel
+	bool ownRedraw = false;                   // no widget file: the redraw is this system's
 	bool logged = false;
 	bool shadingWanted = false;
 };

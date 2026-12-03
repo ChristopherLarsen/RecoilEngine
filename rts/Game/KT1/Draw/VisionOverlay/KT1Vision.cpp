@@ -15,6 +15,8 @@
 #include <string_view>
 #include <vector>
 
+#include "VisionMotion.h"
+
 #include "Game/KT1/Core/Vision/JammerRing.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
@@ -52,7 +54,7 @@ public:
 
 	void Draw(const DrawContext& ctx) override {
 		drawView = &ctx.view;
-		if (!widgetDraw) DrawJammerRings(ctx, false);
+		if (!widgetDraw) DrawJammerRings(ctx, VisionOverlay::ReducedMotion());
 	}
 	void Kill() override { drawView = nullptr; widgetDraw = false; }
 
