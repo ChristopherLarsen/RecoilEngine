@@ -10,6 +10,7 @@
 
 #include "Game/Camera.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Data/Json.h"
 #include "Lua/LuaParser.h"
 #include "Map/MapParser.h"
 #include "Map/MapInfo.h"
@@ -18,6 +19,7 @@
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "System/Config/ConfigHandler.h"
+#include "System/FileSystem/VFSHandler.h"
 
 namespace KT1::FxDecals {
 namespace {
@@ -91,9 +93,23 @@ std::vector<std::string> KnownTextures() {
 	return groundDecals != nullptr ? groundDecals->GetDecalTextures(true) : std::vector<std::string>();
 }
 
-std::string MapBiome() {
+std::string MapBiome(const std::string& fallback) {
+	std::vector<std::uint8_t> bytes;
+	const int loaded = vfsHandler != nullptr && gameSetup != nullptr
+		? vfsHandler->LoadFileInArchiveOf("mapconfig/map_meta.json", gameSetup->MapFileName(), bytes, CVFSHandler::Section::Map)
+		: -1;
+	if (loaded >= 0) {
+		if (loaded == 0 || bytes.empty()) return fallback;
+		const auto text = std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		std::string error;
+		Data::Node root;
+		if (!Data::ReadObject(text, root, error)
+				|| std::count(root.keys.begin(), root.keys.end(), "biome") != 1) return fallback;
+		const Data::Node* biome = root.Find("biome");
+		return biome != nullptr && biome->kind == Data::Node::Kind::String ? biome->text : fallback;
+	}
 	LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	return parser.Execute() ? parser.GetRoot().GetString("biome", "") : std::string();
+	return parser.Execute() ? parser.GetRoot().GetString("biome", fallback) : fallback;
 }
 
 std::vector<RateRow> GameRates(float fallback) {

@@ -11,6 +11,7 @@
 #include "ArchiveLoader.h"
 #include "ArchiveScanner.h"
 #include "FileSystem.h"
+#include "MapInfoData.h"
 #include "System/FileSystem/Archives/IArchive.h"
 #include "System/FileSystem/Archives/DirArchive.h"
 #include "System/Threading/SpringThreading.h"
@@ -168,6 +169,7 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 	if (dynamic_cast<CDirArchive*>(ar) != nullptr) {
 		ForgetOptionFragments(ar);
+		std::erase_if(mapInfoSources[tmpSection], [ar](const MapInfoSource& entry) { return entry.archive == ar; });
 		spring::SafeDelete(ar);
 	}
 
@@ -187,6 +189,14 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 		}
 	}
 
+
+	// Track one virtual metadata slot with the same insertion and duplicate rules as mapinfo.lua.
+	auto& mapInfo = mapInfoSources[rawSection];
+	if (overwrite || mapInfo.empty()) {
+		const bool native = ar->FileExists(KT1::MapInfoData::ArchiveMember);
+		if (native || ar->FileExists("mapinfo.lua"))
+			mapInfo.push_back({ar, native});
+	}
 
 	files[Section::Temp].clear();
 	files[Section::Temp].members.reserve(ar->NumFiles());
@@ -310,6 +320,7 @@ bool CVFSHandler::RemoveArchive(const std::string& archiveName)
 
 
 	ForgetOptionFragments(ar);
+	std::erase_if(mapInfoSources[section], [ar](const MapInfoSource& entry) { return entry.archive == ar; });
 	delete ar;
 	archives[section].erase(archivePath);
 	return true;
@@ -346,6 +357,7 @@ void CVFSHandler::DeleteArchives(Section section)
 
 	archives[section].clear();
 	files[section].clear();
+	mapInfoSources[section].clear();
 }
 
 void CVFSHandler::ReserveArchives()
@@ -360,6 +372,7 @@ void CVFSHandler::ReserveArchives()
 		archives[section].clear();
 		archives[section].reserve(64);
 
+		mapInfoSources[section].clear();
 		files[section].clear();
 		files[section].members.reserve(2048);
 	}
@@ -401,11 +414,18 @@ void CVFSHandler::UnMapArchives(bool reload)
 		std::swap(files[Section::Mod ], files[Section::TempMod ]);
 		std::swap(files[Section::Map ], files[Section::TempMap ]);
 		std::swap(files[Section::Menu], files[Section::TempMenu]);
+		std::swap(mapInfoSources[Section::Mod ], mapInfoSources[Section::TempMod ]);
+		std::swap(mapInfoSources[Section::Map ], mapInfoSources[Section::TempMap ]);
+		std::swap(mapInfoSources[Section::Menu], mapInfoSources[Section::TempMenu]);
 
 		files[Section::Mod ].clear();
 		files[Section::Map ].clear();
 		files[Section::Menu].clear();
 	}
+
+	mapInfoSources[Section::Mod ].clear();
+	mapInfoSources[Section::Map ].clear();
+	mapInfoSources[Section::Menu].clear();
 }
 
 void CVFSHandler::ReMapArchives(bool reload)
@@ -424,6 +444,13 @@ void CVFSHandler::ReMapArchives(bool reload)
 		files[Section::TempMod ].clear();
 		files[Section::TempMap ].clear();
 		files[Section::TempMenu].clear();
+
+		std::swap(mapInfoSources[Section::Mod ], mapInfoSources[Section::TempMod ]);
+		std::swap(mapInfoSources[Section::Map ], mapInfoSources[Section::TempMap ]);
+		std::swap(mapInfoSources[Section::Menu], mapInfoSources[Section::TempMenu]);
+		mapInfoSources[Section::TempMod ].clear();
+		mapInfoSources[Section::TempMap ].clear();
+		mapInfoSources[Section::TempMenu].clear();
 	}
 }
 
@@ -436,6 +463,7 @@ void CVFSHandler::SwapArchiveSections(Section src, Section dst)
 
 	std::swap(   files[src],    files[dst]);
 	std::swap(archives[src], archives[dst]);
+	std::swap(mapInfoSources[src], mapInfoSources[dst]);
 }
 
 
@@ -589,6 +617,19 @@ int CVFSHandler::LoadFile(const std::string& filePath, std::vector<std::uint8_t>
 	return (fileData.ar->GetFile(normalizedPath, buffer));
 }
 
+int CVFSHandler::LoadNativeMapInfo(const std::string& mapFile, std::vector<std::uint8_t>& buffer, bool& ownsMap)
+{
+	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
+	const auto& maps = mapInfoSources[Section::Map];
+	const auto& entries = maps.empty() ? mapInfoSources[Section::Base] : maps;
+	if (entries.empty() || !entries.front().native)
+		return -1;
+
+	IArchive* archive = entries.front().archive;
+	ownsMap = GetFileData(GetNormalizedPath(mapFile), Section::Map).ar == archive;
+	return archive->GetFile(KT1::MapInfoData::ArchiveMember, buffer);
+}
+
 int CVFSHandler::FileExists(const std::string& filePath, Section section)
 {
 	LOG_L(L_DEBUG, "[%s::%s<this=%p>(filePath=\"%s\", section=%d)]", vfsName, __func__, this, filePath.c_str(), section);
@@ -601,6 +642,19 @@ int CVFSHandler::FileExists(const std::string& filePath, Section section)
 
 	// 0 or 1
 	return (fileData.ar->FileExists(normalizedPath));
+}
+
+int CVFSHandler::LoadFileInArchiveOf(const std::string& filePath, const std::string& archiveMember,
+                                   std::vector<std::uint8_t>& buffer, Section section)
+{
+	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
+	const FileData& owner = GetFileData(GetNormalizedPath(archiveMember), section);
+	const std::string name = GetNormalizedPath(filePath);
+
+	if (owner.ar == nullptr || !owner.ar->FileExists(name))
+		return -1;
+
+	return owner.ar->GetFile(name, buffer);
 }
 
 bool CVFSHandler::FileExistsInArchiveOf(const std::string& filePath, const std::string& archiveMember, Section section)
@@ -781,4 +835,3 @@ std::vector<std::string> CVFSHandler::GetDirsInDir(const std::string& rawDir, bo
 
 	return dirs;
 }
-

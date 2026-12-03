@@ -77,6 +77,10 @@ public:
 	 */
 	int FileExists(const std::string& filePath, Section section);
 
+	// Read from the indexed owner of archiveMember. -1: absent, 0: unreadable, 1: read.
+	int LoadFileInArchiveOf(const std::string& filePath, const std::string& archiveMember,
+	                        std::vector<std::uint8_t>& buffer, Section section);
+
 	// Inspect the archive that supplies archiveMember, without searching overlays for filePath.
 	bool FileExistsInArchiveOf(const std::string& filePath, const std::string& archiveMember, Section section);
 
@@ -111,6 +115,9 @@ public:
 	 * @return 1 if the file exists in the VFS and was successfully read
 	 */
 	int LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section);
+	// Follow the legacy MAP/BASE root MapInfo selection for either storage format.
+	// -1: use the legacy path, 0: native read failed, 1: native read succeeded.
+	int LoadNativeMapInfo(const std::string& mapFile, std::vector<std::uint8_t>& buffer, bool& ownsMap);
 
 	// Resolve an option query in the supplied archive order. These names are private
 	// to this query and are never published by the ordinary file or directory API.
@@ -197,6 +204,12 @@ private:
 	void ForgetOptionFragments(const IArchive* archive);
 
 private:
+	struct MapInfoSource {
+		IArchive* archive;
+		bool native;
+	};
+
+	std::array<std::vector<MapInfoSource>, Section::Count> mapInfoSources;
 	std::array<SectionFiles, Section::Count> files;
 	std::array<spring::unordered_map<std::string, IArchive*>, Section::Count> archives;
 

@@ -15,6 +15,7 @@
 
 #include "ArchiveNameResolver.h"
 #include "ArchiveScanner.h"
+#include "MapInfoData.h"
 #include "ArchiveLoader.h"
 #include "DataDirLocater.h"
 #include "Archives/IArchive.h"
@@ -59,7 +60,7 @@ LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_ARCHIVESCANNER)
  * but mapping them all, every time to make the list is)
  */
 
-constexpr static int INTERNAL_VER = 22;
+constexpr static int INTERNAL_VER = 23;
 
 
 /*
@@ -102,6 +103,7 @@ const spring::unordered_map<std::string, bool> baseContentArchives = {
 // armors (that is why armor.txt is in the list).
 const spring::unordered_map<std::string, int> metaFileClasses = {
 	{      "mapinfo.lua", 1},   // basic archive info
+	{KT1::MapInfoData::ArchiveMember, 1},
 	{      "modinfo.lua", 1},   // basic archive info
 	{   "modoptions.lua", 2},   // used by lobbies
 	{"engineoptions.lua", 2},   // used by lobbies
@@ -621,38 +623,7 @@ void CArchiveScanner::ReadCache()
 
     cacheFile = FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER, "ArchiveCache%i.lua");
 
-	if (!FileSystem::FileExists(cacheFile)) {
-		// Try to save initial scanning of assets, but will have to redo hashing
-		// as the previous version had bugs in that area
-		// probe two previous versions
-		std::array prevCacheFiles {
-			FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER - 1, "ArchiveCache%i.lua"),
-			FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER - 2, "ArchiveCache%i.lua"),
-			FileSystem::EnsurePathSepAtEnd(FileSystem::GetCacheDir()) + IntToString(INTERNAL_VER - 3, "ArchiveCache%i.lua")
-		};
-
-		for (const auto& prevCacheFile : prevCacheFiles) {
-			if (!ReadCacheData(prevCacheFile, true))
-				continue;
-
-			brokenArchives.clear();
-			brokenArchivesIndex.clear();
-
-			// nullify hashes, filesInfo
-			for (auto& ai : archiveInfos) {
-				ai.checksum = sha512::NULL_RAW_DIGEST;
-				ai.hashed = false;
-				ai.filesInfo.clear();
-			}
-
-			// Also nullify pool info
-			poolFilesInfo.clear();
-			isDirty = true;
-
-			break; // on first success
-		}
-	}
-
+	// Older caches can carry Lua-derived metadata for an archive that now uses typed data.
 	ReadCacheData(GetFilepath());
 	ScanAllDirs();
 }
@@ -740,18 +711,32 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 	std::string error;
 	std::string arMapFile; // file in archive with "smf" extension
 	std::string miMapFile; // value for the 'mapfile' key parsed from mapinfo
-	std::string luaInfoFile;
+	std::string infoFile;
 
 	const bool hasModInfo = ar->FileExists("modinfo.lua");
-	const bool hasMapInfo = ar->FileExists("mapinfo.lua");
+	const bool hasNativeMapInfo = ar->FileExists(KT1::MapInfoData::ArchiveMember);
+	const bool hasMapInfo = hasNativeMapInfo || ar->FileExists("mapinfo.lua");
+	bool validNativeMapInfo = true;
 
 
 	ArchiveInfo ai;
 	ArchiveData& ad = ai.archiveData;
 
-	// execute the respective .lua, otherwise assume this archive is a map
-	if (hasMapInfo) {
-		ScanArchiveLua(ar.get(), luaInfoFile = "mapinfo.lua", ai, error);
+	// A marked map supplies typed data in its own archive. Unmarked maps keep the Lua path.
+	if (hasNativeMapInfo) {
+		infoFile = KT1::MapInfoData::ArchiveMember;
+		validNativeMapInfo = ScanArchiveData(ar.get(), infoFile, ai, error);
+		if (validNativeMapInfo) {
+			miMapFile = ad.GetMapFile();
+			const std::string member = FileSystem::GetNormalizedPath(StringToLower(miMapFile));
+			validNativeMapInfo = FileSystem::GetExtensionLowerCase(member) == "smf" && ar->FileExists(member);
+			if (validNativeMapInfo)
+				LOG("[KT1 mapinfo] native scan %s", fullName.c_str());
+			else
+				error = "map info does not name an SMF map in its archive";
+		}
+	} else if (hasMapInfo) {
+		ScanArchiveData(ar.get(), infoFile = "mapinfo.lua", ai, error);
 
 		if ((miMapFile = ad.GetMapFile()).empty()) {
 			if (ar->GetType() != ARCHIVE_TYPE_SDV)
@@ -760,21 +745,23 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 			arMapFile = SearchMapFile(ar.get(), error);
 		}
 	} else if (hasModInfo) {
-		ScanArchiveLua(ar.get(), luaInfoFile = "modinfo.lua", ai, error);
+		ScanArchiveData(ar.get(), infoFile = "modinfo.lua", ai, error);
 	} else {
 		arMapFile = SearchMapFile(ar.get(), error);
 	}
 
-	if (!CheckCompression(ar.get(), fullName, error)) {
+	if (!validNativeMapInfo || !CheckCompression(ar.get(), fullName, error)) {
 		LOG_L(L_WARNING, "[AS::%s] failed to scan \"%s\" (%s)", __func__, fullName.c_str(), error.c_str());
 
-		// mark archive as broken, so we don't need to look inside everytime
-		BrokenArchive& ba = GetAddBrokenArchive(lcfn);
-		ba.name = lcfn;
-		ba.path = fpath;
-		ba.modified = modifiedTime;
-		ba.updated = true;
-		ba.problem = error;
+		// An in-place repair can leave the directory's timestamp unchanged.
+		if (validNativeMapInfo || ar->GetType() != ARCHIVE_TYPE_SDD) {
+			BrokenArchive& ba = GetAddBrokenArchive(lcfn);
+			ba.name = lcfn;
+			ba.path = fpath;
+			ba.modified = modifiedTime;
+			ba.updated = true;
+			ba.problem = error;
+		}
 
 		// does count as a scan
 		numScannedArchives += 1;
@@ -811,9 +798,9 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 	ai.path = fpath;
 	ai.modified = modifiedTime;
 
-	// Store modinfo.lua/mapinfo.lua modified timestamp for directory archives, as only they can change.
-	if (ar->GetType() == ARCHIVE_TYPE_SDD && !luaInfoFile.empty()) {
-		ai.archiveDataPath = ar->GetArchiveFile() + "/" + static_cast<const CDirArchive*>(ar.get())->FileName(ar->FindFile(luaInfoFile));
+	// Directory archives track the chosen metadata member's modification time.
+	if (ar->GetType() == ARCHIVE_TYPE_SDD && !infoFile.empty()) {
+		ai.archiveDataPath = ar->GetArchiveFile() + "/" + static_cast<const CDirArchive*>(ar.get())->FileName(ar->FindFile(infoFile));
 		ai.modifiedArchiveData = FileSystem::GetFileModificationTime(ai.archiveDataPath);
 	}
 
@@ -920,7 +907,7 @@ bool CArchiveScanner::CheckCachedData(const std::string& fullName, uint32_t& mod
 }
 
 
-bool CArchiveScanner::ScanArchiveLua(IArchive* ar, const std::string& fileName, ArchiveInfo& ai, std::string& err)
+bool CArchiveScanner::ScanArchiveData(IArchive* ar, const std::string& fileName, ArchiveInfo& ai, std::string& err)
 {
 	std::vector<std::uint8_t> buf;
 
@@ -934,9 +921,11 @@ bool CArchiveScanner::ScanArchiveLua(IArchive* ar, const std::string& fileName, 
 	}
 
 	// NB: skips LuaConstGame::PushEntries(L) since that would invoke ScanArchive again
-	LuaParser p(std::string((char*)(buf.data()), buf.size()), SPRING_VFS_ZIP);
+	const std::string_view text(reinterpret_cast<const char*>(buf.data()), buf.size());
+	const bool native = fileName == KT1::MapInfoData::ArchiveMember;
+	LuaParser p(native ? std::string{} : std::string(text), SPRING_VFS_ZIP);
 
-	if (!p.Execute()) {
+	if (!(native ? KT1::MapInfoData::Load(p, text, false) : p.Execute())) {
 		err = "Error in " + fileName + ": " + p.GetErrorLog();
 		return false;
 	}
@@ -1128,7 +1117,7 @@ bool CArchiveScanner::GetArchiveChecksum(const std::string& archiveName, Archive
 }
 
 
-bool CArchiveScanner::ReadCacheData(const std::string& filename, bool loadOldVersion)
+bool CArchiveScanner::ReadCacheData(const std::string& filename)
 {
 	std::lock_guard<decltype(scannerMutex)> lck(scannerMutex);
 	if (!FileSystem::FileExists(filename)) {
@@ -1146,7 +1135,7 @@ bool CArchiveScanner::ReadCacheData(const std::string& filename, bool loadOldVer
 
 	// Do not load old version caches
 	const int ver = archiveCacheTbl.GetInt("internalver", (INTERNAL_VER + 1));
-	if (ver != INTERNAL_VER && !loadOldVersion)
+	if (ver != INTERNAL_VER)
 		return false;
 
 	static const auto ReadFileInfoMap = [](const LuaTable& filesInfoTbl, spring::unordered_map<std::string, FileInfo>& filesInfoMap) {
@@ -1842,4 +1831,3 @@ int CArchiveScanner::GetMetaFileClass(const std::string& filePath)
 
 	return 0;
 }
-

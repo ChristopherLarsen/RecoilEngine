@@ -146,6 +146,9 @@ public:
 		void (*list)(const std::string&, const std::string&, const std::string&, bool, std::vector<std::string>&);
 	};
 	void SetFileView(const FileView& view) { fileView = &view; }
+	// Accept one typed root pushed by a native reader without executing a Lua chunk.
+	bool LoadTable(const std::string& label, const void* input,
+	               bool (*push)(lua_State*, const void*, std::string&));
 	bool IsValid() const { return (L != nullptr); } // true if nothing failed during Execute
 	bool NoTable() const { return (errorLog.find("no return table") == 0); } // parser is still valid if true
 
