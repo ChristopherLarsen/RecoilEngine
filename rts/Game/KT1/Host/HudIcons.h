@@ -1,0 +1,17 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: a unit kind's or a unit's picture in the native HUD panels: the icon lexicon's markup, else the engine's icon image.
+
+#ifndef KT1_HOST_HUD_ICONS_H
+#define KT1_HOST_HUD_ICONS_H
+
+#include <string>
+
+namespace KT1::HudIcons {
+
+std::string Lexicon(int def, int px);             // the lexicon's markup, empty: none
+std::string OfUnit(int unit, int px);             // with the unit's live badges
+std::string Image(int def, const std::string& attributes);   // the engine's icon file as an img, empty: no file
+
+} // namespace KT1::HudIcons
+
+#endif
