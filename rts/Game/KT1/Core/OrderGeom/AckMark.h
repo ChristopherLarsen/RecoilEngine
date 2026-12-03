@@ -39,11 +39,12 @@ struct AckValues {
 	LuaNumber scaleNear = 62, scaleMid = 26, scaleFar = 16;   // DESIGN: pixels per map unit at the three zooms
 	LuaNumber moveNear = 76, moveMid = 56, moveFar = 46;      // DESIGN: the move mark's size there, px at 1440 lines
 	std::array<float, 3> moveRgb = {255, 255, 255};           // DESIGN (owner): white
-	struct KindValue { bool set = false; bool hasRgb = false; std::array<float, 3> rgb = {0, 0, 0}; LuaNumber mid = 0; };
+	struct KindValue { bool set = false; bool hasRgb = false; std::array<float, 3> rgb = {0, 0, 0}; LuaNumber mid = 0; LuaNumber gone = -1; };   // gone: seconds, below 0 none
 	std::array<KindValue, static_cast<size_t>(AckKind::COUNT)> kinds{};   // V.kinds[name]; Move unused
 	LuaNumber clampLo = 7, clampHi = 160;                     // DESIGN: V.clamp_px
 	LuaNumber chevronWidth = 0.5f;                            // DESIGN
 	LuaNumber fog = 0.7f;                                     // DESIGN
+	LuaNumber moveGone = 1.0f, defaultLife = 0.7f, endScale = 0.8f;   // DESIGN: seconds; V.timeline
 };
 
 // the engine's log, as the Lua's math.log
@@ -73,6 +74,40 @@ inline LuaNumber SizePx(AckKind kind, LuaNumber s, const AckValues& v, const Log
 }
 
 inline LuaNumber ClampPx(LuaNumber px, const AckValues& v) { return std::min(v.clampHi, std::max(v.clampLo, px)); }
+
+// ack_mark Kind: an order's mark; ground: an attack order on a map position
+inline AckKind AckKindOf(int id, bool ground, const AckValues& v) {
+	switch (MarkKindOf(id)) {
+		case MarkKind::Move: return AckKind::Move;
+		case MarkKind::Attack: return ground && v.kinds[static_cast<size_t>(AckKind::AttackGround)].set ? AckKind::AttackGround : AckKind::Attack;
+		case MarkKind::AMove: return AckKind::AMove;
+		case MarkKind::Patrol: return AckKind::Patrol;
+		case MarkKind::Guard: return AckKind::Guard;
+		case MarkKind::Repair: return AckKind::Repair;
+		case MarkKind::Capture: return AckKind::Capture;
+		case MarkKind::Load: return AckKind::Load;
+		case MarkKind::Unload: return AckKind::Unload;
+		case MarkKind::Ferry: return AckKind::Ferry;
+		default: return AckKind::None;
+	}
+}
+// ack_mark Life, Frame: R4: full strength at 0, gone at the life; move and attack-move fade without shrinking (owner 2026-11-14)
+inline LuaNumber AckLife(AckKind kind, const AckValues& v) {
+	if (kind == AckKind::Move) return v.moveGone;
+	if (kind == AckKind::None) return v.defaultLife;
+	const auto& k = v.kinds[static_cast<size_t>(kind)];
+	return k.set && k.gone >= 0 ? k.gone : v.defaultLife;
+}
+struct AckFrame { LuaNumber alpha = 1, scale = 1; };
+inline bool FrameAt(AckKind kind, LuaNumber age, const AckValues& v, AckFrame& out) {
+	const LuaNumber life = AckLife(kind, v);
+	age = std::max<LuaNumber>(age, 0);
+	if (age >= life) return false;
+	const LuaNumber k = age / life;
+	out.alpha = 1 - k;
+	out.scale = kind == AckKind::Move || kind == AckKind::AMove ? 1 : 1 - (1 - v.endScale) * k;
+	return true;
+}
 
 // ack_mark Fog: the mark's strength factor in fog (R10)
 inline LuaNumber Fog(bool inFog, const AckValues& v) { return inFog ? v.fog : 1.0f; }

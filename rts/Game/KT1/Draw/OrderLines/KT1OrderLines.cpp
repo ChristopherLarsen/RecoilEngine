@@ -5,16 +5,13 @@
 //             feedback and ribbons follow (hud_orderlines, hud_queuefeedback, hud_orderribbons). Stand-down (game side): with
 //             the system on ("on" mode), hud_rally's DrawWorldPreUnit skips its decals while Spring.KT1.Enabled("OrderLines") is
 //             true (its rise bookkeeping goes on, as here);
-//             the widget stays loaded for WG.hudRally (Get, Orders, Clear, the rally_clear action), which HUD widgets read.
 // Switch:     kt1_orderlines = 0 / 1 / check (Lua draws in check), then kt1_fam_worlddraw, then default on. Unsynced.
 // Reads:      DrawView (UnitCapacity, Alive, Status, Feature, UnitRulesParam, GroundHeight) and FrameFacts (selection,
 //             step and fraction). No Sim/ include. Numbers: the Lua's float (DetMath::LuaNumber), trig math::cos/sin.
 // Draws:      WorldPreUnit: per selected factory with a rally (the rally gadget's rules params rally_n, rally_<i>_cmd, _t,
 //             _x, _y, _z) a ground-draped white ring and flag at its last rally order (Core/OrderGeom/RallyDecal.h), with
 //             the Lua's GL calls and state (depth test, no depth write, polygon offset -2 -2, no culling).
-// Marks:      Spring.KT1.OrderLines.SetMarks draws the acknowledgement marks inside hud_orderlines DrawWorld, where the Lua
-//             drew them (after the lines, ribbons and site previews; flushed before each older DrawAck mark), so the
-//             order and GL state are the Lua's; Core/OrderGeom/AckMark.h. The widget keeps the marks' events and ages.
+// Marks:      drawn inside UI/HudOrderLines' world call-in, after the lines, ribbons and site previews; Core/OrderGeom/AckMark.h.
 // Queue:      hud_queuefeedback's ghosts and append rings (Core/OrderGeom/QueueFeedback.h): the selected units' routes are
 //             read natively each frame (Genesis phase, after the Lua Update the widget read them in); the widget hands
 //             each order event (QueueCommand) and draws through DrawQueueFeedback from its DrawWorld, so the layer is its
@@ -27,7 +24,6 @@
 //             UnitDestroyed). (3) the 64-factory cap takes the selection in ascending id order (the Lua: GetSelectedUnits
 //             order), so past 64 selected factories the drawn subset may differ. (4) the decal draws before every Lua DrawWorldPreUnit (gfx_vision at layer -60 drew under
 //             it): the same place once D09's vision overlay is native (order 7300 < 7310).
-// Not:        isFactory is not tested: only factories carry rally_n (ord_rally.lua publishes for factory defs only).
 // Ribbons:    D13, hud_orderribbons' ribbon look (RibbonDraw.cpp, Core/OrderGeom/RibbonBook.h): Spring.KT1.OrderLines.DrawRibbons
 //             from the widget's Draw, RibbonEvent from its unit call-ins.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D12, D13)
@@ -43,6 +39,7 @@
 #include "Game/KT1/Core/OrderGeom/QueueFeedback.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesGL.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesLua.h"
+#include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Core/OrderGeom/RallyDecal.h"
@@ -75,7 +72,7 @@ LuaNumber EngCos(LuaNumber a) { return math::cos(a); }   // the Lua's math.cos
 LuaNumber EngSin(LuaNumber a) { return math::sin(a); }
 LuaNumber EngLog(LuaNumber a) { return math::log(a); }   // the Lua's math.log
 
-class OrderLines : public Rule, public DrawSystem {
+class OrderLines : public Rule, public DrawSystem, public OrderLinesPort {
 public:
 	// On by default. Check mode leaves presentation to the Lua renderer.
 	OrderLines() : Rule({NAME, 1, false, "hud_rally", true, true}) {}
@@ -112,6 +109,16 @@ public:
 		LuaPushRawNamedCFunc(L, "DrawPreview", LDrawPreview);
 		LuaPushRawNamedCFunc(L, "ClearPreview", LClearPreview);
 	}
+
+	// OrderLinesPort
+	bool On() const override { return Active() && drawView != nullptr && DrawPhases::Facts().Valid(); }
+	const DrawView* View() const override { return drawView; }
+	void SetView(const WidgetView& v) override { view = v; }
+	const OG::AckValues& MarkValues() const override { return markValues; }
+	OrderLinesRibbons::Ribbons& Ribbon() override { return ribbons; }
+	bool Place(const CommandView& c, float3& p) const override { return drawView != nullptr && Target(*drawView, c, p.x, p.y, p.z); }
+	OG::QueueFeedback& Queue() override { return queue; }
+	void QueueOn(bool on) override { queueOn = on; queue.last.clear(); queue.ghosts.clear(); queue.appends.clear(); }
 
 	void Draw(const DrawContext& ctx) override {
 		drawView = &ctx.view;   // the ribbons' reads, for DrawRibbons (called from the widget's DrawWorld)
@@ -156,7 +163,7 @@ private:
 	}
 
 	// hud_orderlines Entries
-	void Entries(const DrawView& view, const std::vector<int>& list, std::vector<OG::Entry>& out) {
+	void Entries(const DrawView& view, const std::vector<int>& list, std::vector<OG::Entry>& out) override {
 		out.clear();
 		for (const int u : list) {
 			UnitStatus us;
@@ -254,7 +261,7 @@ private:
 	}
 
 	// the number of marks drawn (0 when the system is off: the widget draws them)
-	int DrawMarks(const std::vector<Mark>& list) {
+	int DrawMarks(const std::vector<Mark>& list) override {
 		int drawn = 0;
 		if (Active() && marksSet && DrawPhases::Facts().Valid()) {
 			const CameraFacts& cam = DrawPhases::Facts().Camera();
@@ -338,7 +345,7 @@ private:
 	}
 
 	// hud_queuefeedback DrawWorld: ghosts then appends, newest first; prunes either way
-	void DrawQueue(LuaNumber now) {
+	void DrawQueue(LuaNumber now) override {
 		const bool draw = Active() && DrawPhases::Facts().Valid();
 		int ghosts = 0, appends = 0;
 		bool stateSet = false;
@@ -479,9 +486,11 @@ private:
 	OG::RallyLook look;
 	const OG::Trig trig{EngCos, EngSin, math::PI};
 	const OG::SegTrig segTrig{EngCos, EngSin, math::PI};
-	struct WidgetView { bool set = false, hidden = false, held = false, force = false, classic = false, oldHues = false; };
 	WidgetView view;
+public:
 	static OrderLines* Self() { return static_cast<OrderLines*>(Registry::Get().Find(NAME)); }
+
+private:
 	static int LSetView(lua_State* L) {
 		OrderLines* r = Self();
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
@@ -519,8 +528,7 @@ private:
 	static int LSetQueueFeedback(lua_State* L) {
 		OrderLines* r = Self();
 		if (r == nullptr || CLuaHandle::GetHandleSynced(L)) { lua_pushboolean(L, false); return 1; }
-		r->queueOn = lua_toboolean(L, 1);
-		r->queue.last.clear(); r->queue.ghosts.clear(); r->queue.appends.clear();   // a reloaded widget starts with empty lists
+		r->QueueOn(lua_toboolean(L, 1));   // a reloaded widget starts with empty lists
 		lua_pushboolean(L, true);
 		return 1;
 	}
@@ -581,6 +589,8 @@ private:
 };
 
 } // namespace
+
+OrderLinesPort* OrderLinesPort::Get() { return OrderLines::Self(); }
 
 // ORDER: the draw range (KT1Register.h), WORLDDRAW
 KT1_REGISTER_SYSTEM(OrderLines, 7310, OrderLines)
