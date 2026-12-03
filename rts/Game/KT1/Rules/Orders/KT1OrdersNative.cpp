@@ -274,10 +274,10 @@ void Step() {
 	const ScopedTimer timer(hashString(TIMER));
 	const Core::SimHost::EventBatch none;
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
-	RunPass(SYSTEM, PreTurn, context);
+	{ SCOPED_TIMER("KT1::Orders::PreTurn"); RunPass(SYSTEM, PreTurn, context); }
 	RunPass(SYSTEM, Internal::InsertDueSteps, context);
 	RunPass(AMOVE, TimedAMove, context);
-	RunPass(SYSTEM, Walk, context);
+	{ SCOPED_TIMER("KT1::Orders::Walk"); RunPass(SYSTEM, Walk, context); }
 	RunPass(ORDER_RULES, OrderRules::RepeatTrimsStep, context);
 }
 

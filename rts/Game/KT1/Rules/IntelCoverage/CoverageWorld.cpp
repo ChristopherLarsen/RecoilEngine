@@ -26,6 +26,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
 
@@ -178,19 +179,20 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	if (made) { IntelFactsApi::Reset(); FreeAllFields(NONE); }
 	++state.stamp;
 	state.book.SetPhases(plan.SG);
-	Facts(f, all0);
+	{ SCOPED_TIMER("KT1::IntelCoverage::Facts"); Facts(f, all0); }
 	if (all0) FreeAllFields(state.stamp);   // circles not written this pass
 	const int32_t turn = plan.RT > 0 ? TurnArmy(f) : NONE;
-	Lists(f, turn);
-	Groups();
-	Detect(f, turn);
+	{ SCOPED_TIMER("KT1::IntelCoverage::Lists"); Lists(f, turn); Groups(); }
+	{ SCOPED_TIMER("KT1::IntelCoverage::Detect"); Detect(f, turn); }
 	for (int a = 0; a < armyCount; ++a) {
 		if (a == gaia) continue;
 		state.ArmyOf(a);
 		if (plan.RT > 0) FakeContacts(f, a, a == turn ? turnList : freshList);
 		else FakeContacts(f, a, slice);
+		SCOPED_TIMER("KT1::IntelCoverage::Memory");
 		Memory(f, a);
 	}
+	SCOPED_TIMER("KT1::IntelCoverage::Snap");
 	for (const int32_t slot : slice) SpoofAndSnap(slot);
 	state.fresh.clear();
 	return notes;

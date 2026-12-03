@@ -58,7 +58,6 @@
 #include "Game/KT1/Rules/OwnPass/OwnPassApi.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/Models/3DModel.hpp"
-#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -161,35 +160,42 @@ public:
 	void Step(int frame) {
 		if (frame == stepped) return;
 		stepped = frame;
-		const unsigned int maxU = unitHandler.MaxUnits();
 		Grow();
 		const int nt = teamHandler.ActiveTeams();
 		heaviest.assign(nt, -1.0f);
-		float maxSize = 0.0f;
 		const int slot = frame % slice;
 
-		// pass 1: moving flags, heaviest mover per team, largest mover size
-		for (unsigned int id = 0; id < maxU; ++id) {
+		// pass 1: moving flags, heaviest mover per team, the movers. The listed units (ground movers) and any not listed yet, those
+		// ascending; nothing here depends on the order of the others
+		movers.clear();
+		late.clear();
+		for (const CUnit* u : unitHandler.GetActiveUnits()) {
+			const int d = u->unitDef->id;
+			if (listed[u->id] == 0 && !u->isDead && d >= 0 && d < (int)ground.size() && ground[d]) late.push_back(u->id);
+		}
+		std::sort(late.begin(), late.end());
+		for (const int id : late) List(id, unitHandler.GetUnit(id));
+		for (const int id : walk) {
 			CUnit* u = unitHandler.GetUnit(id);
 			// a dead unit the engine still keeps (its death script runs) is out of the pass, as the Lua dropped it at UnitDestroyed
 			if (u == nullptr || u->isDead) { owner[id] = nullptr; continue; }
 			if (owner[id] != u) {
 				owner[id] = u; moveRead[id] = 0; isOpen[id] = 0; movingAt[id] = -1;
 			}
-			List(id, u);
 			const int d = u->unitDef->id;
 			if (d < 0 || d >= (int)ground.size() || !ground[d]) continue;
-			if ((int)(id % (unsigned)slice) == slot)
+			if (id % slice == slot)
 				moveRead[id] = (u->speed.w > idleSpeed) ? 1 : 0;
 			if (!moveRead[id]) continue;
 			movingAt[id] = frame;
 			const int t = u->team;
-			if (t >= 0 && t < nt && mass[d] > heaviest[t]) heaviest[t] = mass[d];
-			maxSize = std::max(maxSize, size[d]);
+			if (t < 0 || t >= nt) continue;
+			heaviest[t] = std::max(heaviest[t], mass[d]);
+			movers.push_back({id, t, mass[d], size[d], u->pos.x, u->pos.z});
 		}
 
-		// pass 2: standing light units on their slice frame look for a heavier moving unit of their team
-		const float radius = maxSize + ahead + margin;
+		// pass 2: standing light units on their slice frame look for a heavier moving unit of their team. A walk over the movers
+		// (few), not a quad field query a light unit: the pair tests below decide alone
 		for (const int id : walk) {
 			CUnit* light = owner[id];
 			if (light == nullptr || id % slice != slot) continue;
@@ -201,22 +207,16 @@ public:
 			if (!(light->speed.w < idleSpeed)) continue;
 			if (light->commandAI != nullptr && !light->commandAI->commandQue.empty()) continue;
 
-			QuadFieldQuery q;
-			q.threadOwner = 0;
-			quadField.GetUnitsExact(q, light->pos, radius, false);
 			const float ls = size[d];
 			int first = -1;
-			for (CUnit* h : *q.units) {
-				if (h->team != t || h->id == light->id || movingAt[h->id] != frame) continue;
-				if (first >= 0 && listed[h->id] > listed[first]) continue;
-				const int hd = h->unitDef->id;
-				if (hd < 0 || hd >= (int)ground.size() || !ground[hd] || !(mass[hd] > mass[d])) continue;
-				const float r = size[hd];
-				const float dx = light->pos.x - h->pos.x, dz = light->pos.z - h->pos.z;
+			for (const Mover& h : movers) {
+				if (h.team != t || !(h.mass > mass[d])) continue;
+				if (first >= 0 && listed[h.id] > listed[first]) continue;
+				const float dx = light->pos.x - h.x, dz = light->pos.z - h.z;
 				const float dd = dx * dx + dz * dz;
-				const float rr = r + ls + ahead;
-				const float rh = r + ahead + margin;
-				if (dd <= rh * rh && dd <= rr * rr) first = (int)h->id;
+				const float rr = h.size + ls + ahead;
+				const float rh = h.size + ahead + margin;
+				if (dd <= rh * rh && dd <= rr * rr) first = h.id;
 			}
 			if (first >= 0 && events.size() < MAX_EVENTS) {
 				isOpen[id] = 1;
@@ -314,6 +314,9 @@ private:
 	int appeared = 0;                     // units listed so far
 	std::vector<int> walk;                // the listed unit ids, in the Lua list's order
 	std::vector<int> walkAt;              // per unit id: its index in walk + 1, 0: not in it
+	struct Mover { int id, team; float mass, size, x, z; };
+	std::vector<Mover> movers;            // this frame
+	std::vector<int> late;                // scratch: ground movers not listed yet
 	std::vector<float> heaviest;          // per team, this frame
 	std::vector<int> events;              // (light, heavy) pairs since the last pull
 	bool luaDriven = true;                // PassHold calls Run()

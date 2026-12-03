@@ -139,9 +139,9 @@ void Publisher::Step(int step, const CoreFx::WorldQuery& world) {
 		for (const int id : featureHandler.GetActiveFeatureIDs())
 			if (const CFeature* f = featureHandler.GetFeature(id)) AddFeature(*f);
 	}
-	Units(step);
-	Shots(step, world);
-	Features(step);
+	{ SCOPED_TIMER("KT1::FxEvents::Units"); Units(step); }
+	{ SCOPED_TIMER("KT1::FxEvents::Shots"); Shots(step, world); }
+	{ SCOPED_TIMER("KT1::FxEvents::Features"); Features(step); }
 }
 
 CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed& need) const {

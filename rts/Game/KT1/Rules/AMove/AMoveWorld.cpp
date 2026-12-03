@@ -23,6 +23,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/SpringHash.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1::AMove {
 
@@ -123,6 +124,7 @@ bool EnginePort::BestKey(UnitId unit, UnitId target, int32_t& group, int32_t& ra
 }
 
 void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
+	SCOPED_TIMER("KT1::AMove::Seen");
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (u->allyteam == ally || u->isDead || Fakes::Is(u) || !Sees(*u, ally)) continue;
 		out.push_back({u->id, u->pos.x, u->pos.z});
