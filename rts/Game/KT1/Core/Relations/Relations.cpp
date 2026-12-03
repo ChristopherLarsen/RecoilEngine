@@ -1,0 +1,86 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: Relations.h, as mch_alliance.lua, mch_pings.lua and mch_defeat.lua have it.
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Core/Relations/Relations.h"
+
+#include <algorithm>
+
+namespace KT1::Core::Relations {
+
+namespace {
+constexpr float FULL = 1e-3f, LEAST = 1e-6f;   // DESIGN (mch_alliance.lua): a full store's slack, the least surplus booked
+bool Has(const std::map<int32_t, std::set<int32_t>>& m, int32_t a, int32_t b) {
+	const auto it = m.find(a);
+	return it != m.end() && it->second.count(b) > 0;
+}
+bool Control(char c) { return static_cast<unsigned char>(c) < ' ' || c == '\x7f'; }
+}
+
+bool State::Offered(int32_t a, int32_t b) const { return Has(offers, a, b); }
+bool State::Refuses(int32_t a, int32_t b) const { return Has(never, a, b); }
+
+const char* State::MayOrder(int32_t issuer, int32_t owner) const {
+	if (control == "common") return nullptr;
+	if (control == "focus") {
+		const auto it = focus.find(issuer);
+		return it != focus.end() && it->second == owner ? nullptr : "not focusing that army";
+	}
+	if (control == "union_on_disconnect") return disconnected.count(owner) > 0 ? nullptr : "the army is connected";
+	return "army control is separate";
+}
+
+bool State::Ping(int32_t team, int32_t frame) {
+	const auto it = lastPing.find(team);
+	if (it != lastPing.end() && frame - it->second < values.pingRate) return false;
+	lastPing[team] = frame;
+	return true;
+}
+
+bool State::LaunchPing(int32_t team, float x, float z, int32_t frame) {
+	for (const Launch& l : launches) {
+		const float dx = l.x - x, dz = l.z - z;
+		if (l.team == team && frame - l.frame < values.launchMerge && dx * dx + dz * dz <= values.mergeElmos * values.mergeElmos) return false;
+	}
+	std::erase_if(launches, [&](const Launch& l) { return frame - l.frame >= values.launchMerge; });
+	launches.push_back({team, frame, x, z});
+	return true;
+}
+
+int32_t State::AddMarker(int32_t team, float x, float z, const std::string& name) {
+	if (static_cast<int32_t>(markers[team].size()) >= values.markerCap) return 0;
+	const int32_t id = ++nextMark[team];
+	markers[team][id] = {x, z, Clean(name)};
+	return id;
+}
+
+Marker* State::Mark(int32_t team, int32_t id) {
+	const auto t = markers.find(team);
+	if (t == markers.end()) return nullptr;
+	const auto m = t->second.find(id);
+	return m != t->second.end() ? &m->second : nullptr;
+}
+
+std::string State::Clean(const std::string& name) const {
+	std::string out = name;
+	for (char& c : out) if (Control(c) || c == ':') c = ' ';
+	return out.substr(0, static_cast<size_t>(std::max(0, values.nameMax)));
+}
+
+float Gift(float giverStored, float share, float allyStored, float allyMax) {
+	if (giverStored <= 0) return 0;
+	const float want = giverStored * share;
+	return std::min(want, std::max(0.0f, allyMax - allyStored));
+}
+
+void Book(Books& b, size_t r, float stored, float maxStored, float income, float drawn, float given) {
+	if (!b.stored[r]) return;
+	const float avail = *b.stored[r] + income - drawn;
+	const float waste = stored >= maxStored - FULL ? avail - maxStored : 0.0f;
+	if (!(waste > LEAST)) return;
+	const float got = std::min(waste, given);
+	b.wasted[r] = b.wasted[r] + (waste - got);
+	b.delivered[r] = b.delivered[r] + got;
+}
+
+} // namespace KT1::Core::Relations

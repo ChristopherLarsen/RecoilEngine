@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "FrontHost.h"
+#include "FrontLaunch.h"
 
 #include "Game/KT1/Core/Front/Script.h"
 #include "Game/KT1/Core/HudKit/Format.h"
@@ -39,6 +40,10 @@ std::string Button(const std::string& id, const std::string& text, const std::st
 std::string MenuButton(const std::string& id, const std::string& text, const std::string& cls) { return Div("fe-mbtn", cls, id, text); }
 std::string TabButton(const std::string& id, const std::string& text, bool current) { return Div("tab", current ? "current" : "", id, text); }
 std::string Head(const std::string& text) { return "<div class=\"fe-head\">" + Esc(text) + "</div>"; }
+std::string Stepper(const std::string& id, const std::string& label, const std::string& value) {
+	return "<div class=\"fe-row narrow\"><div class=\"fe-label\">" + Esc(label) + "</div><div class=\"obtn-s\" id=\"" + id + "-dn\">&lt;</div><div class=\"fe-value\">"
+		+ Esc(value) + "</div><div class=\"obtn-s\" id=\"" + id + "-up\">&gt;</div></div>";
+}
 
 void Listen(Rml::Element* element, const char* event, std::function<void(Rml::Event&)> fn) {
 	if (element != nullptr) element->AddEventListener(event, new Listener(std::move(fn)), false);
@@ -47,6 +52,10 @@ void OnClick(Rml::Element* element, Fn fn) {
 	Listen(element, "click", [run = std::move(fn)](Rml::Event&) { run(); });
 }
 
+void Pane::Step(const std::string& element, const std::function<void(int)>& fn) {
+	On(element + "-dn", [fn] { fn(-1); });
+	On(element + "-up", [fn] { fn(1); });
+}
 void Pane::Html(const std::string& markup) {
 	auto handlers = std::exchange(pending, {});
 	auto* element = host.El(id);
@@ -205,6 +214,7 @@ void Host::RememberFolders() {
 	Remember("config", Value(Folder("setup_config", "config")));
 }
 void Host::Restart(const std::string& kind, const std::string& textKey, const std::string& script) {
+	if (Launch::Restart(kind, T(textKey), script)) return;
 	std::string args = "--isolation";
 	auto folder = Folder("setup_writedir", "writedir"), config = Folder("setup_config", "config");
 	if (kind == "replay" && folder.empty()) {      // started outside the front end: the folders the replay named
@@ -215,6 +225,7 @@ void Host::Restart(const std::string& kind, const std::string& textKey, const st
 	if (!config.empty()) args += " --config \"" + config + "\"";
 	Ask("restart", {Value(kind), Value(T(textKey)), Value(args), Value(script)});
 }
+void Host::Quit() { if (!Launch::Quit()) Ask("quit"); }
 void Host::Join(const Value& join) {
 	RememberFolders();
 	Value entry = join;

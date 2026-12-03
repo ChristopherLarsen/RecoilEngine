@@ -1,0 +1,88 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: alliances, army control, the overflow books, gifts, pings and markers, a defeated army's handover (mch_alliance.lua,
+// mch_pings.lua, mch_defeat.lua): what the rule keeps and the pure decisions on it. No engine include.
+
+#ifndef KT1_CORE_RELATIONS_H
+#define KT1_CORE_RELATIONS_H
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace KT1::Core::Relations {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+
+struct Values {
+	float giftShare = 0, shareDelay = 0, mergeElmos = 0;   // shareDelay: steps
+	int32_t pingRate = 1, launchMerge = 1, markerCap = 0, nameMax = 0;   // steps, steps, markers, characters
+	template<class A> void Walk(A& a) { a(giftShare, shareDelay, mergeElmos, pingRate, launchMerge, markerCap, nameMax); }
+};
+struct Start {   // two armies' relation at the start
+	int32_t a = 0, b = 0;
+	bool allied = false;
+	template<class A> void Walk(A& w) { w(a, b, allied); }
+};
+struct Books {   // by resource: metal, energy
+	std::array<float, 2> wasted{}, delivered{};
+	std::array<std::optional<float>, 2> stored{};
+	template<class A> void Walk(A& a) { a(wasted, delivered, stored); }
+};
+struct Marker {
+	float x = 0, z = 0;
+	std::string name;
+	template<class A> void Walk(A& a) { a(x, z, name); }
+};
+struct Launch {
+	int32_t team = 0, frame = 0;
+	float x = 0, z = 0;
+	template<class A> void Walk(A& a) { a(team, frame, x, z); }
+};
+struct Pending {   // a defeated army's units waiting out the delay
+	float at = 0;
+	int32_t team = 0;
+	bool share = false;   // else to the neutral army
+	template<class A> void Walk(A& a) { a(at, team, share); }
+};
+
+struct State {
+	Values values;
+	bool locked = true, enforce = false;
+	std::string control = "separate";
+	std::map<int32_t, std::set<int32_t>> offers, never;   // by the army that offers / refuses
+	std::map<int32_t, int32_t> focus;
+	std::set<int32_t> disconnected;
+	std::map<int32_t, bool> overflow;
+	std::map<int32_t, Books> books;
+	std::vector<Start> start;
+	std::map<int32_t, int32_t> lastPing, nextMark;
+	std::map<int32_t, std::map<int32_t, Marker>> markers;
+	std::vector<Launch> launches;
+	std::string signature;
+	std::vector<Pending> pending;
+	std::set<int32_t> queued;
+	template<class A> void Walk(A& a) {
+		a(values, locked, enforce, control, offers, never, focus, disconnected, overflow, books, start, lastPing, nextMark, markers, launches, signature,
+			pending, queued);
+	}
+	bool Offered(int32_t a, int32_t b) const;
+	bool Refuses(int32_t a, int32_t b) const;                     // a takes no offer from b
+	const char* MayOrder(int32_t issuer, int32_t owner) const;    // of an ally: nullptr: yes, else why not
+	bool Ping(int32_t team, int32_t frame);                       // false: too soon
+	bool LaunchPing(int32_t team, float x, float z, int32_t frame);   // false: merged
+	int32_t AddMarker(int32_t team, float x, float z, const std::string& name);   // 0: at the cap
+	Marker* Mark(int32_t team, int32_t id);
+	std::string Clean(const std::string& name) const;
+};
+
+float Gift(float giverStored, float share, float allyStored, float allyMax);   // MCH-004 R5
+// the surplus of one settle (R4), from the stores before and after: what was given and what was lost
+void Book(Books& b, size_t resource, float stored, float maxStored, float income, float drawn, float given);
+
+} // namespace KT1::Core::Relations
+
+#endif

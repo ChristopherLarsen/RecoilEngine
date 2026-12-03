@@ -1,0 +1,201 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: a lobby room and its rules (code/LuaUI/frontend/lobby/room_rules.lua): players, observers, votes, frozen
+// options, the start slots; and how it goes over the wire. No engine include.
+
+#ifndef KT1_CORE_FRONT_ROOM_H
+#define KT1_CORE_FRONT_ROOM_H
+
+#include "Launch.h"
+
+namespace KT1::Core::Front {
+
+struct RoomPlayer {
+	std::string name, faction;
+	int team = 1, colour = 1, ping = 0;
+	bool ready = false;
+};
+struct RoomVote {
+	int id = 0;
+	std::string kind, key, by, mine;             // mine: my own answer (yes, no), empty: none yet
+	Value value;
+	std::map<std::string, std::string> answered;
+	int yes = 0, no = 0, needed = 0, left = 0;
+	float expires = 0.0f;                        // the host's clock
+	void Answer(const std::string& who, bool agree) {
+		if (answered.emplace(who, agree ? "yes" : "no").second) ++(agree ? yes : no);
+	}
+};
+
+struct Room {
+	static constexpr int MAX_OBSERVERS = 8;      // PLACEHOLDER (observer slots per room)
+	std::string name, host, map, status = "waiting";   // waiting, countdown, started
+	int max = 0, countdown = 0, gen = 0;         // gen: which countdown
+	std::map<std::string, Value> options;
+	std::vector<RoomPlayer> players;
+	std::vector<std::string> observers;
+	std::vector<RoomVote> votes;
+	std::optional<bool> rated;
+
+	bool Frozen() const { return status != "waiting"; }
+	RoomPlayer* Find(const std::string& who) {
+		for (auto& p: players) if (p.name == who) return &p;
+		return nullptr;
+	}
+	bool Observes(const std::string& who) const { return std::find(observers.begin(), observers.end(), who) != observers.end(); }
+	bool AllReady() const { return players.size() >= 2 && std::all_of(players.begin(), players.end(), [](const RoomPlayer& p) { return p.ready; }); }
+	bool ColourUsed(int c) const { return std::any_of(players.begin(), players.end(), [c](const RoomPlayer& p) { return p.colour == c; }); }
+	int FreeColour() const {
+		for (int c = 1; c <= MOST_ARMIES; ++c) if (!ColourUsed(c)) return c;
+		return 1;
+	}
+	// why `who` may not do `cmd`: a string key; empty: allowed
+	const char* Refusal(const std::string& who, const std::string& cmd) const {
+		static const std::set<std::string> changes = {"propose", "vote", "faction", "team", "colour", "ready"};
+		if (!changes.contains(cmd)) return "";
+		if (Observes(who)) return "lobby.observer_only";
+		return Frozen() && cmd != "ready" ? "lobby.options_frozen" : "";
+	}
+	const char* AddObserver(const std::string& who) {
+		if (Observes(who)) return "lobby.refuse_name";
+		if (observers.size() >= MAX_OBSERVERS) return "lobby.refuse_full";
+		if (Frozen()) return "lobby.refuse_started";
+		observers.push_back(who);
+		return "";
+	}
+	// the start: players, then observers; each remote one with a password
+	std::vector<Slot> Slots(const std::string& me, const std::function<std::string(const std::string&)>& password) const {
+		std::vector<Slot> out;
+		for (const auto& p: players) {
+			Slot s;
+			s.kind = p.name == me ? "me" : "human";
+			s.name = p.name;
+			s.faction = p.faction;
+			s.team = p.team;
+			s.colour = p.colour;
+			if (s.kind == "human") s.password = password(p.name);
+			out.push_back(std::move(s));
+		}
+		for (const auto& o: observers) {
+			Slot s;
+			s.kind = "observer";
+			s.name = o;
+			if (o != me) s.password = password(o);
+			out.push_back(std::move(s));
+		}
+		return out;
+	}
+
+	Value ToValue() const {
+		Value out = Value::Table(), list = Value::Table();
+		out.Set("id", 1);
+		out.Set("name", name);
+		out.Set("host", host);
+		out.Set("map", map);
+		out.Set("max", max);
+		out.Set("status", status);
+		if (status == "countdown") out.Set("countdown", countdown);
+		for (const auto& [key, value]: options) list.Set(key, value);
+		out.Set("options", std::exchange(list, Value::Table()));
+		for (const auto& p: players) list.Set(list.Length() + 1, PlayerValue(p));
+		out.Set("players", std::exchange(list, Value::Table()));
+		for (const auto& o: observers) list.Set(list.Length() + 1, o);
+		out.Set("observers", std::exchange(list, Value::Table()));
+		for (const auto& v: votes) list.Set(list.Length() + 1, VoteValue(v));
+		out.Set("votes", std::move(list));
+		if (rated) out.Set("rated", *rated);
+		return out;
+	}
+	static Room FromValue(const Value& v) {
+		Room out;
+		out.name = v.At("name").Str();
+		out.host = v.At("host").Str();
+		out.map = v.At("map").Str();
+		out.max = v.At("max").Int(0);
+		out.status = v.At("status").Str("waiting");
+		out.countdown = v.At("countdown").Int(0);
+		for (const auto& [key, value]: v.At("options").entries) if (key.kind == Value::Kind::String) out.options[key.s] = value;
+		for (int i = 1; i <= v.At("players").Length(); ++i) {
+			const auto& p = v.At("players").At(i);
+			out.players.push_back({p.At("name").Str(), p.At("faction").Str(), p.At("team").Int(1), p.At("colour").Int(1), p.At("ping").Int(0), p.At("ready").Truthy()});
+		}
+		for (int i = 1; i <= v.At("observers").Length(); ++i) out.observers.push_back(v.At("observers").At(i).Str());
+		for (int i = 1; i <= v.At("votes").Length(); ++i) out.votes.push_back(ReadVote(v.At("votes").At(i)));
+		if (v.At("rated").kind == Value::Kind::Bool) out.rated = v.At("rated").b;
+		return out;
+	}
+
+private:
+	static Value PlayerValue(const RoomPlayer& p) {
+		Value out = Value::Table();
+		out.Set("name", p.name);
+		out.Set("faction", p.faction);
+		out.Set("team", p.team);
+		out.Set("colour", p.colour);
+		out.Set("ready", p.ready);
+		out.Set("ping", p.ping);
+		return out;
+	}
+	static Value VoteValue(const RoomVote& v) {
+		Value out = Value::Table(), answered = Value::Table();
+		for (const auto& [who, answer]: v.answered) answered.Set(who, answer);
+		out.Set("id", v.id);
+		out.Set("kind", v.kind);
+		if (!v.key.empty()) out.Set("key", v.key);
+		out.Set("value", v.value);
+		out.Set("by", v.by);
+		out.Set("yes", v.yes);
+		out.Set("no", v.no);
+		out.Set("needed", v.needed);
+		out.Set("left", v.left);
+		out.Set("answered", std::move(answered));
+		if (!v.mine.empty()) out.Set("mine", v.mine);
+		return out;
+	}
+	static RoomVote ReadVote(const Value& v) {
+		RoomVote out;
+		out.id = v.At("id").Int(0);
+		out.kind = v.At("kind").Str();
+		out.key = v.At("key").Str();
+		out.value = v.At("value");
+		out.by = v.At("by").Str();
+		out.yes = v.At("yes").Int(0);
+		out.no = v.At("no").Int(0);
+		out.needed = v.At("needed").Int(0);
+		out.left = v.At("left").Int(0);
+		for (const auto& [who, answer]: v.At("answered").entries) out.answered[who.Text()] = answer.Str();
+		return out;
+	}
+};
+
+// the first option two canonical option texts (mch_logic.lua SimText) differ in; none: the same
+struct OptionDifference { std::string id, host, player; };
+inline std::optional<OptionDifference> CompareOptionTexts(const std::optional<std::string>& host, const std::optional<std::string>& player) {
+	if (host == player) return std::nullopt;
+	const auto parse = [](const std::optional<std::string>& text) {
+		std::map<std::string, std::string> out;
+		for (const auto& part: Split(text.value_or("nil"), ';')) {
+			const size_t eq = part.find('=');
+			if (eq != std::string::npos && eq > 0) out[part.substr(0, eq)] = part.substr(eq + 1);
+		}
+		return out;
+	};
+	const auto a = parse(host), b = parse(player);
+	std::set<std::string> ids;
+	for (const auto& [id, value]: a) ids.insert(id);
+	for (const auto& [id, value]: b) ids.insert(id);
+	const auto get = [](const auto& m, const std::string& id) { return m.contains(id) ? m.at(id) : std::string("nil"); };
+	for (const auto& id: ids) if (get(a, id) != get(b, id)) return OptionDifference{id, get(a, id), get(b, id)};
+	return OptionDifference{"?", "nil", "nil"};
+}
+
+// a player's name as the lobby takes it
+inline std::string LobbyName(const std::string& given) {
+	constexpr size_t LONGEST = 24;               // DESIGN: the name field's length
+	std::string out;
+	for (const char c: given) if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-') out += c;
+	return out.substr(0, LONGEST);
+}
+
+} // namespace KT1::Core::Front
+
+#endif

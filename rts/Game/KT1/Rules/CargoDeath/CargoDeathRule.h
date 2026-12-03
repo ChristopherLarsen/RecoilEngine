@@ -1,0 +1,55 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule CargoDeath: the rule class, shared by its files (KT1CargoDeath.cpp says what it does).
+
+#ifndef KT1_RULES_CARGODEATH_RULE_H
+#define KT1_RULES_CARGODEATH_RULE_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/CargoDeath/CargoDeathState.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+
+namespace KT1 {
+
+class CargoDeath : public Rule {
+public:
+	using Fate = Core::CargoDeath::Fate;
+	CargoDeath();
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::CargoDeath::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static CargoDeath* Find();   // the running rule, else nullptr
+
+	int32_t Transporter(int32_t unit) const;                     // NO_UNIT: none
+	const Fate* FateOf(int32_t unit, int32_t weaponDef);         // nullptr: not this requirement's
+	bool FallBegins(int32_t transport);                          // its first call, with anything aboard
+	void Fall(int32_t transport);
+	bool Lethal(int32_t unit) const;                             // at 0 health with cargo, not handled
+	void GroundKill(int32_t transport);
+	int32_t RemoveStored(int32_t carrier);
+	void Contact(int32_t transport, int32_t f, float x, float y, float z, bool recorded);
+	void Destroyed(int32_t unit);
+	void Created(int32_t unit);
+	void Frame(int32_t f);
+
+	Core::CargoDeath::State state;
+	std::vector<Doors::Note> notes;                              // "log" and "release"
+
+private:
+	bool Inside(int32_t transport) const;
+	std::vector<int32_t> Aboard(int32_t transport) const;
+	std::vector<int32_t> Stored(int32_t carrier) const;
+	std::vector<Core::CargoDeath::Place> Offsets(int32_t transport, const std::vector<int32_t>& list) const;
+	Fate Decide(int32_t cargo, int32_t transport);
+	void RemoveTree(int32_t unit, int32_t transport);
+	void Note(int32_t cargo, int32_t transport, const char* kind, float x = 0, float z = 0);
+	static const char* Name(int32_t kind);
+};
+
+} // namespace KT1
+
+#endif

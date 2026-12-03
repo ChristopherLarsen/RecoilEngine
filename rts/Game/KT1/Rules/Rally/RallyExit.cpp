@@ -1,0 +1,199 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Rally: a unit leaving its factory (ord_rally.lua UnitFromFactory, GroundExit, Rebuild, GameFrame).
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <memory>
+
+#include "Game/KT1/Rules/Rally/RallyRule.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/GroundMoveType.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/StringHash.h"
+
+namespace KT1 {
+
+namespace RA = Core::Rally;
+
+namespace {
+constexpr int32_t WATCH_F = 60;     // DESIGN (ord_rally.lua): frames after the unit leaves in which the engine's step is taken out
+constexpr int32_t RECHECK_F = 5;    // DESIGN (ord_rally.lua): frames between looks
+constexpr int32_t REBUILD_F = 2;    // DESIGN (ord_rally.lua): frames after the unit leaves
+constexpr size_t EXIT_LOOK = 8;     // DESIGN (ord_rally.lua GroundExit): orders looked at
+constexpr size_t QUEUE_LOOK = 32;   // DESIGN (ord_rally.lua Rebuild): orders looked at
+constexpr int32_t WAYPOINT = 39401; // DESIGN: the orders rule's waypoint step
+constexpr size_t POINT = 3;         // DESIGN: a point order's parameters
+
+bool IsPoint(const Command& c) { return c.GetNumParams() >= POINT; }
+
+bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeData(u, "maxSpeed", value)
+	static constexpr char KEY[] = "maxSpeed";
+	return dynamic_cast<CGroundMoveType*>(u.moveType) != nullptr && u.moveType->SetMemberValue(spring::LiteHash(KEY, sizeof(KEY) - 1, 0), &value);
+}
+} // namespace
+
+void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
+	if (k.point) Doors::Order(u, k.cmd, {k.x, k.y, k.z}, options);
+	else Doors::Order(u, k.cmd, {static_cast<float>(k.target)}, options);
+}
+
+// ECO-012 v4 R3 (b): a released land unit stays at rest before it first moves
+void Rally::Hold(CUnit& u) {
+	const int32_t delay = RA::MoveOffDelayFrames(state.values.moveOffDelay, GAME_SPEED);
+	if (delay <= 0) return;
+	const float speed = u.moveType->GetMaxSpeed() * GAME_SPEED;
+	if (speed > 0 && SetSpeed(u, 0)) state.held[u.id] = {gs->frameNum + delay, speed};
+}
+
+static bool GuardGone(const RA::KeptOrder& o) {
+	return o.cmd == CMD_GUARD && Doors::Unit(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
+}
+
+// the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)
+void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list) {
+	std::vector<RA::QueuedView> view;
+	const CCommandQueue& q = Doors::Queue(u);
+	for (size_t i = 0; i < std::min(q.size(), EXIT_LOOK); ++i) {
+		const Command& c = q.at(i);
+		const bool point = IsPoint(c);
+		view.push_back({c.GetID() == CMD_MOVE, point, point ? c.GetParam(0) : 0.0f, point ? c.GetParam(2) : 0.0f});   // DESIGN: x, z
+	}
+	if (!RA::EngineStepsOnly(view, fac.pos.x, fac.pos.z)) return;   // an AI's or another gadget's order is left as it is
+	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
+	std::vector<RA::RallyOrder> orders;
+	const size_t n = list != nullptr ? list->size() : 0;
+	const std::unique_ptr<bool[]> valid(new bool[n + 1]);
+	for (size_t i = 0; i < n; ++i) {
+		orders.push_back(CoreOf((*list)[i]));
+		valid[i] = !GuardGone((*list)[i]);
+	}
+	RA::GroundExitFacts f;
+	f.fx = fac.pos.x; f.fz = fac.pos.z;
+	f.facing = fac.buildFacing;
+	f.facXsize = fac.unitDef->xsize; f.facZsize = fac.unitDef->zsize;
+	f.unitXsize = u.unitDef->xsize; f.unitZsize = u.unitDef->zsize;
+	f.points = points;
+	f.rally = orders;
+	f.guardValid = {valid.get(), n};
+	f.exitSide = state.values.exitSide; f.exitFwd = state.values.exitFwd;
+	const CUnit* r = Doors::Unit(rest);
+	f.rest = r != nullptr;
+	if (r != nullptr) { f.restX = r->pos.x; f.restZ = r->pos.z; f.restFacing = r->buildFacing; }
+	std::vector<RA::ExitOrder> out;
+	RA::GroundExit(f, out);
+	std::vector<std::pair<Kept, int32_t>> give;
+	size_t kept = 0;
+	for (const RA::ExitOrder& e : out) {
+		Kept k;
+		k.cmd = CMD_MOVE;
+		k.x = e.order.x; k.z = e.order.z;
+		if (n > 0 && !e.internal) {                                 // the rally's own orders, in their order
+			while (!valid[kept]) ++kept;
+			k = (*list)[kept++];
+		} else {
+			k.y = CGround::GetHeightReal(k.x, k.z);
+		}
+		give.emplace_back(k, (e.shift ? SHIFT_KEY : 0) | (e.internal ? INTERNAL_ORDER : 0));
+	}
+	for (const auto& [k, options] : give) Order(u, k, options);
+}
+
+void Rally::FromFactory(int32_t id, int32_t facId) {
+	CUnit* u = Doors::Unit(id);
+	const CUnit* fac = Doors::Unit(facId);
+	if (u == nullptr || fac == nullptr) return;
+	const bool land = !u->unitDef->canfly && u->unitDef->minWaterDepth <= 0;
+	if (land) Hold(*u);
+	const int32_t assisted = Of(facId);                             // FAC-002 v5 R10: its units rest in the assisted factory's area
+	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
+	const auto it = state.rally.find(home);
+	const std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
+	if (land) {
+		GroundExit(*u, *fac, assisted, &list);
+		return;
+	}
+	if (list.empty()) return;                                       // aircraft keep their launch, ships their dock exit (T36)
+	RA::Leaving p;
+	for (const Kept& o : list) {                                    // R7: the rally orders, queued behind the engine's steps
+		if (GuardGone(o)) continue;
+		Order(*u, o, SHIFT_KEY);
+		p.given++;
+	}
+	p.fac = home;
+	p.at = gs->frameNum + REBUILD_F;
+	p.till = gs->frameNum + WATCH_F;
+	p.fx = fac->pos.x; p.fz = fac->pos.z;
+	// ECO-012 v10 R3d: first to the exit point nearest the rally
+	const std::vector<RA::ExitPoint> points = ExitPoints(*fac);
+	p.hasSide = RA::SidePoint(p.fx, p.fz, fac->buildFacing, points, CoreOf(list[0]), p.x, p.z);
+	if (p.hasSide) p.y = CGround::GetHeightReal(p.x, p.z);
+	state.leaving[id] = p;
+}
+
+// the engine's free-spot step (and the waypoint made of it) is taken out; false: the queue's tail is not the rally any more
+bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
+	const auto it = state.rally.find(p.fac);
+	if (it == state.rally.end() || it->second.empty()) return false;
+	std::vector<RA::QueueEntry> view;
+	const CCommandQueue& q = Doors::Queue(u);
+	for (size_t i = 0; i < std::min(q.size(), QUEUE_LOOK); ++i) {
+		const Command& c = q.at(i);
+		RA::QueueEntry e;
+		e.cmd = c.GetID();
+		e.move = e.cmd == CMD_MOVE;
+		e.waypoint = e.cmd == WAYPOINT;
+		e.point = IsPoint(c);
+		if (e.point) { e.x = c.GetParam(0); e.z = c.GetParam(2); }   // DESIGN: x, z
+		e.tag = static_cast<int32_t>(c.GetTag());
+		view.push_back(e);
+	}
+	std::vector<int32_t> cmds, drop;
+	for (const Kept& o : it->second) cmds.push_back(o.cmd);
+	if (!RA::RebuildDrops(view, cmds, p.given, u.unitDef->canfly, p.hasSide, p.sideTag.has_value(), p.sideTag.value_or(0), p.fx, p.fz, drop)) return false;
+	if (!drop.empty()) Doors::Order(u, CMD_REMOVE, std::vector<float>(drop.begin(), drop.end()));
+	return true;
+}
+
+void Rally::Look(int32_t id, int32_t f) {
+	CUnit* u = Doors::Living(id);
+	RA::Leaving p = state.leaving[id];
+	if (u == nullptr || f >= p.till) {
+		state.leaving.erase(id);
+		return;
+	}
+	const bool ok = Rebuild(*u, p);
+	u = Doors::Unit(id);
+	if (p.hasSide && !p.sideGiven && u != nullptr) {                // R3d: the exit point, in front of the rally orders
+		p.sideGiven = true;
+		Doors::Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MOVE), 0.0f, p.x, p.y, p.z}, ALT_KEY);
+		const CCommandQueue& q = Doors::Queue(*u);
+		p.sideTag.reset();
+		if (!q.empty()) p.sideTag = static_cast<int32_t>(q.front().GetTag());
+	}
+	p.at = f + RECHECK_F;                                           // the engine's step may come later (aircraft)
+	if (!ok || state.leaving.count(id) == 0) state.leaving.erase(id);
+	else state.leaving[id] = p;
+}
+
+void Rally::Frame(int32_t f) {
+	for (auto it = state.held.begin(); it != state.held.end();) {
+		CUnit* u = Doors::Unit(it->first);
+		if (u != nullptr && f < it->second.at) {
+			++it;
+			continue;
+		}
+		if (u != nullptr) SetSpeed(*u, it->second.speed);
+		it = state.held.erase(it);
+	}
+	std::vector<int32_t> due;
+	for (const auto& [u, p] : state.leaving) if (f >= p.at) due.push_back(u);
+	for (const int32_t u : due) if (state.leaving.count(u) > 0) Look(u, f);
+}
+
+} // namespace KT1

@@ -1,0 +1,228 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Rally (version 1; LUA-FREE S15). Factory rally orders, the factory exit, and a factory's guard on a factory.
+//
+// Replaces:   LuaRules/Gadgets/ord_rally.lua (REQ ORD-010 R7, ECO-012), fac_guard.lua (REQ FAC-002 R9, R10). While it is on those gadgets
+//             hand their call-ins over at their own places and keep the order buttons and the HUD's messages.
+// Switch:     mod option kt1_rally (default off)
+// Config:     none: values and exit points come from the gadgets, and are saved
+// Timer:      KT1::Rally
+// Lua:        Spring.KT1.Rally (RallyLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: none intended. The exit paths EXIT_ONE_OWNER turned off (Exit, the side step) and the log lines are left out.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <string>
+
+#include "Game/KT1/Core/Rally/FactoryGuard.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Rally/RallyRule.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace RA = Core::Rally;
+
+namespace {
+constexpr const char* NAME = "Rally";
+constexpr size_t GUARD_LOOK = 8;   // DESIGN (fac_guard.lua): orders looked at for the guard
+constexpr size_t POINT = 3;        // DESIGN: a point order's parameters
+}
+
+Rally::Rally() : Rule({NAME, 1, true, "LuaRules/Gadgets/ord_rally.lua, fac_guard.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+Rally* Rally::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Rally*>(r) : nullptr;
+}
+
+void Rally::Start() { CTimeProfiler::RegisterTimer("KT1::Rally"); }
+
+void Rally::Save(Core::Registry::Writer& w) const {
+	RA::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Rally::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != RA::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+bool Rally::Factory(const CUnit& u) { return u.unitDef->IsFactoryUnit(); }
+
+RA::Kind Rally::KindOf(int32_t cmd) {
+	switch (cmd) {
+		case CMD_MOVE: return RA::Kind::Move;
+		case CMD_FIGHT: return RA::Kind::Fight;
+		case CMD_PATROL: return RA::Kind::Patrol;
+		case CMD_GUARD: return RA::Kind::Guard;
+		default: return RA::Kind::Other;
+	}
+}
+
+RA::RallyOrder Rally::CoreOf(const Kept& k) {
+	RA::RallyOrder o;
+	o.kind = KindOf(k.cmd);
+	o.point = k.point;
+	o.x = k.x; o.y = k.y; o.z = k.z;
+	o.target = k.target;
+	return o;
+}
+
+std::vector<RA::ExitPoint> Rally::ExitPoints(const CUnit& fac) const {
+	std::vector<RA::ExitPoint> out;
+	const std::vector<RA::Point>* p = state.PointsOf(fac.unitDef->id);
+	if (p != nullptr) for (const RA::Point& x : *p) out.push_back({x.side, x.fwd});
+	return out;
+}
+
+// ------------------------------------------------------------------ the rally list
+void Rally::Publish(int32_t id) {
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	const auto it = state.rally.find(id);
+	const size_t n = it != state.rally.end() ? it->second.size() : 0;
+	Doors::Param(*u, "rally_n", static_cast<float>(n), Doors::ALLIED);
+	for (size_t i = 0; i < n; ++i) {
+		const Kept& o = it->second[i];
+		const std::string at = "rally_" + std::to_string(i + 1);
+		Doors::Param(*u, (at + "_cmd").c_str(), static_cast<float>(o.cmd), Doors::ALLIED);
+		if (o.point) {
+			Doors::Param(*u, (at + "_x").c_str(), o.x, Doors::ALLIED);
+			Doors::Param(*u, (at + "_y").c_str(), o.y, Doors::ALLIED);
+			Doors::Param(*u, (at + "_z").c_str(), o.z, Doors::ALLIED);
+		}
+		Doors::Param(*u, (at + "_t").c_str(), o.point ? 0.0f : static_cast<float>(o.target), Doors::ALLIED);
+	}
+}
+
+void Rally::Set(int32_t fac, int32_t cmd, const std::vector<float>& p, bool add) {
+	if (p.empty()) return;
+	std::vector<Kept>& list = state.rally[fac];
+	if (!add) list.clear();
+	if (static_cast<int32_t>(list.size()) < RA::RallyList::MaxOrders()) {
+		Kept k;
+		k.cmd = cmd;
+		k.point = p.size() >= POINT;
+		if (k.point) { k.x = p[0]; k.y = p[1]; k.z = p[2]; }   // DESIGN: the parameters' places
+		else k.target = static_cast<int32_t>(p[0]);
+		list.push_back(k);
+	}
+	Publish(fac);
+}
+
+void Rally::Clear(int32_t fac) {
+	state.rally.erase(fac);
+	Publish(fac);
+}
+
+bool Rally::Allow(int32_t id, int32_t cmd, const std::vector<float>& p, bool shift, bool fromLua) {
+	const CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return true;
+	RA::AllowFacts f;
+	f.factory = Factory(*u);
+	f.kind = KindOf(cmd);
+	f.numParams = static_cast<int32_t>(p.size());
+	if (p.size() >= POINT) { f.px = p[0]; f.pz = p[2]; }   // DESIGN: x, z
+	f.hasPosition = true;
+	f.fx = u->pos.x; f.fz = u->pos.z;
+	f.xsize = u->unitDef->xsize; f.zsize = u->unitDef->zsize;
+	const CUnit* target = p.size() == 1 ? Doors::Unit(static_cast<int32_t>(p[0])) : nullptr;
+	f.targetValid = target != nullptr;
+	f.targetFactory = target != nullptr && Factory(*target);
+	f.fromLua = fromLua;
+	if (RA::AllowRally(f) == RA::Allow::Pass) return true;
+	Set(id, cmd, p, shift);
+	return false;                                           // kept here; the engine would refuse it (a factory cannot move)
+}
+
+void Rally::Destroyed(int32_t u) {
+	state.rally.erase(u);
+	state.leaving.erase(u);
+	state.held.erase(u);
+	state.assist.erase(u);
+}
+void Rally::Given(int32_t u) {
+	if (state.rally.count(u) > 0) Clear(u);                 // a given factory starts without the old owner's rally
+}
+
+// ------------------------------------------------------------------ a factory's guard on a factory (FAC-002 v5)
+int32_t Rally::Of(int32_t fac) const {
+	const auto it = state.assist.find(fac);
+	return it != state.assist.end() ? it->second.of : Doors::NO_UNIT;
+}
+
+bool Rally::GuardAllow(int32_t id, int32_t cmd, const std::vector<float>& p, bool fromLua) {
+	const CUnit* u = Doors::Unit(id);
+	const CUnit* target = p.empty() ? nullptr : Doors::Unit(static_cast<int32_t>(p[0]));
+	RA::GuardFacts f;
+	f.guard = cmd == CMD_GUARD;
+	f.orderedFactory = u != nullptr && Factory(*u);
+	f.hasTarget = target != nullptr;
+	f.targetFactory = target != nullptr && Factory(*target);
+	f.targetSelf = target != nullptr && target->id == id;
+	f.fromLua = fromLua;
+	const RA::GuardAllow a = RA::AllowGuard(f);
+	if (a == RA::GuardAllow::Assist) {
+		RA::Assist s;
+		s.of = target->id;
+		s.at = gs->frameNum;
+		state.assist[id] = s;
+	}
+	return a != RA::GuardAllow::Refuse;
+}
+
+void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
+	RA::Assist& s = state.assist.find(id)->second;
+	CUnit* a = Doors::Living(id);
+	CUnit* b = Doors::Living(s.of);
+	RA::AssistFacts t;
+	t.alive = a != nullptr && b != nullptr;
+	if (t.alive) {
+		const CCommandQueue& own = Doors::Queue(*a);
+		for (size_t i = 0; i < std::min(own.size(), GUARD_LOOK); ++i) {
+			const Command& c = own.at(i);
+			t.ownGuard = t.ownGuard || (c.GetID() == CMD_GUARD && c.GetNumParams() > 0 && static_cast<int32_t>(c.GetParam(0)) == s.of);
+		}
+		t.targetQueue = static_cast<int32_t>(b->commandAI->commandQue.size());
+		t.assistantBuilding = Doors::Building(*a) != Doors::NO_UNIT;
+		for (const Command& c : a->commandAI->commandQue) t.assistantHasBuild = t.assistantHasBuild || c.GetID() < 0;
+		t.targetBuilding = Doors::Building(*b) != Doors::NO_UNIT;
+		std::vector<int32_t> cmds, waiting;
+		for (const Command& c : b->commandAI->commandQue) cmds.push_back(c.GetID());
+		RA::Waiting(cmds, t.targetBuilding, waiting);
+		t.firstWaiting = waiting.empty() ? 0 : waiting[0];
+	}
+	RA::AssistRecord r;
+	r.of = s.of; r.at = s.at; r.waiting = s.waiting; r.n0 = s.n0; r.def = s.def; r.waitAt = s.waitAt;
+	const RA::AssistAct act = RA::AssistStep(r, t, f, RA::StartFrames(state.values.assistStart, GAME_SPEED));
+	s.waiting = r.waiting; s.n0 = r.n0; s.def = r.def; s.waitAt = r.waitAt;
+	if (act == RA::AssistAct::Release) gone.push_back(id);
+	else if (act == RA::AssistAct::AskRemove) Doors::Order(*b, r.def, {}, RIGHT_MOUSE_KEY);   // the player's own removal
+	else if (act == RA::AssistAct::GiveAssistant) Doors::Order(*a, r.def, {});
+}
+
+void Rally::AssistFrame(int32_t f) {
+	if (f % RA::LookFrames() != 0 || state.assist.empty()) return;
+	std::vector<int32_t> keys, gone;
+	for (const auto& [a, s] : state.assist) keys.push_back(a);
+	for (const int32_t a : keys) if (state.assist.count(a) > 0) AssistLook(a, f, gone);
+	for (const int32_t a : gone) state.assist.erase(a);
+}
+
+// ORDER: 4790, no phase (its gadgets call it)
+KT1_REGISTER_SYSTEM(Rally, 4790, Rally)
+
+} // namespace KT1

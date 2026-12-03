@@ -291,6 +291,12 @@ public:
 		LOG("[MCH] script spawn of %s refused: army %d is at its unit cap", ud != nullptr ? ud->name.c_str() : "?", team);
 		return false;
 	}
+	static UnitCap* Live() {
+		UnitCap* r = static_cast<UnitCap*>(Registry::Get().Find("UnitCap"));
+		return r != nullptr && r->SwitchMode() == Mode::On && r->initialized ? r : nullptr;
+	}
+	bool AtCapNow(int team, int extra) { return cap.AtCap(world, team, extra); }
+	void SetBypass(bool on) { cap.bypass = on; }
 
 private:
 	static int LAllowSpawn(lua_State* L) {
@@ -413,6 +419,13 @@ private:
 
 namespace UnitCapApi {
 bool AllowSpawn(int def, int team) { return UnitCap::NativeSpawn(def, team); }
+bool AtCap(int team, int extra) {
+	UnitCap* r = UnitCap::Live();
+	return r != nullptr && r->AtCapNow(team, extra);
+}
+void Bypass(bool on) {
+	if (UnitCap* r = UnitCap::Live()) r->SetBypass(on);
+}
 } // namespace UnitCapApi
 
 KT1_REGISTER_SYSTEM(UnitCap, 3300, UnitCap)

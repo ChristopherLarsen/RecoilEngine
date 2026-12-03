@@ -37,6 +37,7 @@
 #include <ranges>
 #include <tracy/Tracy.hpp>
 
+#include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "System/Log/ILog.h"
 #include "Lua/LuaUI.h"
 #include "Rendering/GlobalRendering.h"
@@ -161,6 +162,7 @@ bool RmlGui::Initialize()
 	Rml::Initialise();
 
 	Rml::LoadFontFace("fonts/FreeSansBold.otf", true);
+	KT1::FrontLoading::Faces(); // KT1 hook: FrontLaunch (the theme's faces)
 	state->inputCon = input.AddHandler(&RmlGui::ProcessEvent);
 	state->initialized = true;
 
