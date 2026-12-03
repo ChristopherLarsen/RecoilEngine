@@ -61,7 +61,7 @@ float* Values::Find(const std::string& name) {
 }
 
 const std::vector<const char*>& ValueNames() {
-	static const std::vector<const char*> names = {
+	static const auto& names = *new std::vector<const char*>{   // leaked: mimalloc is gone at exit
 #define KT1_AI_FIELD(field) #field,
 		KT1_AI_VALUES(KT1_AI_FIELD)
 #undef KT1_AI_FIELD
@@ -76,7 +76,7 @@ const std::set<std::string>& JobValues::Groups(const std::string& setting) const
 }
 
 const Def& Config::DefAt(int id) const {
-	static const Def none;
+	static const Def& none = *new Def;   // leaked: mimalloc is gone at exit
 	return (id >= 0 && static_cast<size_t>(id) < defs.size()) ? defs[static_cast<size_t>(id)] : none;
 }
 

@@ -56,7 +56,7 @@ std::vector<int> Ids(const std::vector<CUnit*>& units) {
 	return out;
 }
 
-const Core::SimHost::EventBatch NO_EVENTS;
+const Core::SimHost::EventBatch& NO_EVENTS = *new Core::SimHost::EventBatch;   // leaked: mimalloc is gone at exit
 SimContext Context() { return {gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NO_EVENTS, false}; }
 } // namespace
 

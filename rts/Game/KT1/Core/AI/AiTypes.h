@@ -3,7 +3,7 @@
 //
 // Every number is float, as the Lua's (DetMath.h), and every expression is in the Lua's order of evaluation. The numbers
 // in the code are the Lua's own (its DESIGN constants, named there); every tuning value comes from the game's tables
-// through Config (gamedata/ai_values, ai_jobs, ai_roles, ai_classes, the design templates).
+// through Config (data/kt1/ai.json; gamedata/ai_values, ai_jobs, ai_classes, the design templates).
 
 #ifndef KT1_CORE_AI_TYPES_H
 #define KT1_CORE_AI_TYPES_H

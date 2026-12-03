@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "Game/KT1/Core/AI/AiBrain.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/AI/AiConfigData.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -312,4 +314,115 @@ KT1_CASE("AI-TRACE", "one line of a decision: sorted parts, nine digits") {
 	Event e{"wave", 2, 60, {}};
 	e.N("size", 3).B("naval", true).S("move", "tank");
 	KT1_CHECK(TraceText(e) == "[AITRACE] f=60 e=wave t=2 move=tank naval=true size=3");
+}
+
+KT1_CASE("AI-JOB-GROUPS", "AI-015 R8, R11, R12: responses, the economy gate and the groups of a setting (invented numbers)") {
+	JobValues v;
+	v.land1 = {40, 40, 40, 40, 0.25f, 20, 1, 1000};   // assault, with t2, with t3, artillery, its ratio, anti-air, its ratio, cap
+	v.response.antiAir = 45;
+	v.economy["land_t1"] = {0.5f, 0.9f};
+	v.low = {"land base"};
+	v.standard = {"land base", "land reaction"};
+	v.styles = {"land base", "land anti-air", "anti-air response"};
+	const std::vector<Offer> units = {{1, "assault", 1, "land", ""}, {2, "artillery", 1, "land", ""}, {3, "anti_air", 1, "land", ""}};
+	const auto first = [](int) { return 1; };
+	JobContext c;
+	c.groups = &v.Groups("style_mixed");
+	c.have["assault"] = 8;
+	c.haveTier[{"artillery", 1}] = 1;
+	KT1_CHECK(PickJob(v, units, c, first).tied == 2);   // assault and artillery, equal
+	c.haveTier[{"artillery", 1}] = 2;                   // at its share: no artillery
+	KT1_CHECK(PickJob(v, units, c, first).tied == 1 && PickJob(v, units, c, first).name == "land assault 1");
+	c.airThreat = 30;
+	c.ownAaThreat = 10;
+	KT1_CHECK(PickJob(v, units, c, first).name == "anti-air response");
+	c.ownAaThreat = 31;
+	KT1_CHECK(PickJob(v, units, c, first).name == "land assault 1");
+	c.ownAaThreat = 0;
+	for (const char* setting : {"level_low", "level_standard", "level_hard"}) {
+		c.groups = &v.Groups(setting);
+		KT1_CHECK(PickJob(v, units, c, first).name == "land assault 1");
+	}
+	c.airThreat = 0;
+	c.effMass = 0;
+	KT1_CHECK(PickJob(v, units, c, first).id == NONE);
+}
+
+KT1_CASE("AI-JOB-NAVAL", "AI-015 R9, R10: the first ships, the escort chain, no first-tier bombers but torpedo bombers on a naval threat") {
+	JobValues v;
+	v.naval.first = 90;
+	v.naval.firstSubs = 1;
+	v.naval.sub = 50;
+	v.naval.subRatio = 0.5f;
+	v.naval.t2 = 60;
+	v.naval.escortCruisersOver = 1;
+	v.air.t1 = 30;
+	v.t1FightersOnly = true;
+	for (const char* key : {"naval_first", "naval_t1", "naval_t2_t3", "air"}) v.economy[key] = {0, 0};
+	JobContext c;
+	KT1_CHECK(JobsFor(v, {1, "submarine", 1, "naval", ""}, c).size() == 2);
+	c.have["submarine"] = 1;
+	KT1_CHECK(JobsFor(v, {1, "submarine", 1, "naval", ""}, c).empty());   // the share is full and the first one is there
+	c.have["cruiser"] = 1;
+	KT1_CHECK(JobsFor(v, {1, "escort_ship", 2, "naval", ""}, c).empty());
+	c.have["cruiser"] = 2;
+	KT1_CHECK(JobsFor(v, {1, "escort_ship", 2, "naval", ""}, c).size() == 1);
+	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", "T1-AIR-BOMB-A"}, c).empty());
+	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", "T1-AIR-TORP-A"}, c).empty());
+	c.navalThreat = 1;
+	KT1_CHECK(JobsFor(v, {1, "bomber", 1, "air", "T1-AIR-TORP-A"}, c).size() == 1);
+}
+
+KT1_CASE("AI-THREAT", "tier3-ai 2: the threat kind of a class") {
+	const auto T = [](const char* cls, const char* domain) {
+		Def d;
+		d.classed = true;
+		d.cls = cls;
+		d.domain = domain;
+		const char* kind = ThreatKind(d);
+		return std::string(kind != nullptr ? kind : "");
+	};
+	KT1_CHECK(T("fighter", "air") == "air" && T("scout", "air").empty());
+	KT1_CHECK(T("submarine", "naval") == "submarine" && T("cruiser", "naval") == "naval" && T("factory", "naval").empty());
+	KT1_CHECK(T("defence", "structure") == "defence" && T("energy", "structure").empty());
+	KT1_CHECK(T("missile", "land") == "artillery" && T("giant", "land") == "armour" && T("engineer", "land").empty());
+	KT1_CHECK(T("strategic_submarine", "naval") == "strategic");
+	KT1_CHECK(ThreatKind(Def{}) == nullptr);
+}
+
+KT1_CASE("AI-DATA", "data/kt1/ai.json: the role tables; an unknown key is refused") {
+	using KT1::Data::Strictness;
+	KT1::AIRules::ConfigData data;
+	KT1_CHECK(KT1::Data::ParseInto(R"({"roles":[{"class":"tank","role":"assault"}],"army":["assault"],
+		"base":[{"role":"assault","share":0.4}],"counter":[{"threat":"air","weights":[{"role":"assault","share":0.1}]}]})",
+		Strictness::Dev, data).accepted);
+	Config c;
+	c.roles["old"] = "x";
+	data.Apply(c);
+	KT1_CHECK(c.roles.size() == 1 && c.roles["tank"] == "assault" && c.ArmyRole("assault"));
+	KT1_CHECK(c.base["assault"] == 0.4f && c.counter["air"]["assault"] == 0.1f);
+	KT1::AIRules::ConfigData bad;
+	KT1_CHECK(!KT1::Data::ParseInto(R"({"rolls":[]})", Strictness::Dev, bad).accepted);
+}
+
+KT1_CASE("AI-LOADED", "a loaded game: the config handed in again keeps the state; the army's level is used again") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.waiting = {0};
+	w.units[5] = {2, 0, {1000, 0, 1000}, true, 0};
+	b.GameFrame(0);
+	KT1::Core::Registry::Writer out;
+	SaveState(b.state, out);
+	Fake w2;
+	Brain b2(w2);
+	KT1::Core::Registry::Reader in(out.Bytes());
+	KT1_CHECK(LoadState(b2.state, in));
+	b2.config = MakeConfig();
+	b2.AfterLoad();
+	KT1_CHECK(b2.state.teams.size() == b.state.teams.size() && b2.state.teams.count(0) != 0);
+	KT1::Core::Registry::Writer again;
+	SaveState(b2.state, again);
+	KT1_CHECK(again.Bytes() == out.Bytes());
 }
