@@ -6,6 +6,7 @@
 #ifndef KT1_UI_HUD_GLUE_H
 #define KT1_UI_HUD_GLUE_H
 
+#include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Host/HudDriver.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Lua/LuaUtils.h"
@@ -33,11 +34,12 @@ std::vector<int> Ids(lua_State* L, int table);
 void PushIds(lua_State* L, const std::vector<int>& ids);
 std::vector<int> Selection(lua_State* L);                      // WG.hud.Selection()
 void Push(lua_State* L, const std::string& text);
+void Push(lua_State* L, const Data::Node& node);               // as gamedata/gen_data.lua gives it
 std::string Text(lua_State* L, int table, const char* field);  // empty: none
 void SetText(lua_State* L, const char* field, const std::string& text);   // of the table on the top; empty: nil
 void SaveState(lua_State* L, const char* name, lua_CFunction save, lua_CFunction load);   // ui_save_state.lua
 
-// the door functions (GlueSelect.cpp, GlueBuild.cpp, GlueChat.cpp)
+// the door functions (GlueSelect.cpp, GlueBuild.cpp, GlueChat.cpp; GlueData.cpp, GlueOptions.cpp)
 void Select(lua_State* L);
 void Build(lua_State* L);
 void Chat(lua_State* L);
@@ -45,6 +47,22 @@ void InfoCard(lua_State* L);
 void Templates(lua_State* L);
 void TemplateLists(lua_State* L);
 void Placement(lua_State* L);
+// GlueData.cpp, GlueOptions.cpp
+void Economy(lua_State* L);
+void Session(lua_State* L);
+void Score(lua_State* L);
+void Specbar(lua_State* L);
+void UnitValues(lua_State* L);
+void BuildTables(lua_State* L);
+void RangeFilters(lua_State* L);
+void RangeLooks(lua_State* L);
+void BuildKeys(lua_State* L);
+void BuildKeyTables(lua_State* L);
+void Sound(lua_State* L);
+void Strategic(lua_State* L);
+void Options(lua_State* L);
+void OptionRows(lua_State* L);
+void OrderLines(lua_State* L);
 
 } // namespace KT1::HudGlue
 

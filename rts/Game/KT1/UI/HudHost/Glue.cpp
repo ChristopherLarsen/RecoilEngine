@@ -3,6 +3,7 @@
 #include "Glue.h"
 
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudKit.h"
 
 #include <algorithm>
@@ -196,6 +197,30 @@ std::vector<int> Selection(lua_State* L) {
 	return out;
 }
 void Push(lua_State* L, const std::string& text) { lua_pushlstring(L, text.data(), text.size()); }
+void Push(lua_State* L, const Data::Node& n) {
+	using Kind = Data::Node::Kind;
+	lua_checkstack(L, LUA_MINSTACK);
+	switch (n.kind) {
+		case Kind::Null: lua_pushnil(L); break;
+		case Kind::Bool: lua_pushboolean(L, n.boolean); break;
+		case Kind::Number: {
+			float v = 0.0f;
+			Data::ReadNumber(n.text, v);
+			lua_pushnumber(L, v);
+			break;
+		}
+		case Kind::String: Push(L, n.text); break;
+		case Kind::List:
+		case Kind::Object:
+			lua_newtable(L);
+			for (size_t i = 0; i < n.items.size(); ++i) {
+				Push(L, n.items[i]);
+				if (n.kind == Kind::List) lua_rawseti(L, -2, static_cast<int>(i) + 1);
+				else lua_setfield(L, -2, n.keys[i].c_str());
+			}
+			break;
+	}
+}
 std::string Text(lua_State* L, int table, const char* field) {
 	lua_getfield(L, table, field);
 	const std::string out = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
@@ -254,7 +279,10 @@ bool Run(lua_State* L, const std::string& door) {
 	static constexpr std::pair<const char*, Fn> ALL[] = {
 		{"orders", Orders}, {"unitpanel", UnitPanel}, {"unitpanelbands", UnitPanelBands}, {"unitdetail", UnitDetail}, {"access", Access},
 		{"select", Select}, {"build", Build}, {"chat", Chat}, {"infocard", InfoCard}, {"templates", Templates}, {"templatelists", TemplateLists},
-		{"placement", Placement}, {"tutorial", Tutorial}, {"capturequit", Capture}};
+		{"placement", Placement}, {"tutorial", Tutorial}, {"capturequit", Capture},
+		{"economy", Economy}, {"session", Session}, {"score", Score}, {"specbar", Specbar}, {"help", UnitValues}, {"buildtables", BuildTables},
+		{"rangefilters", RangeFilters}, {"rangelooks", RangeLooks}, {"buildkeys", BuildKeys}, {"buildkeytables", BuildKeyTables},
+		{"sound", Sound}, {"strategic", Strategic}, {"options", Options}, {"optionrows", OptionRows}, {"orderlines", OrderLines}};
 	const auto found = std::find_if(std::begin(ALL), std::end(ALL), [&](const auto& f) { return door == f.first; });
 	if (found == std::end(ALL)) return false;
 	const int top = lua_gettop(L);                 // the bridge, WG and Spring are on the top: a door function's 1, 2 and 3
