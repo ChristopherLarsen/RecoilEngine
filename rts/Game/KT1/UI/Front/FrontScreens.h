@@ -11,6 +11,10 @@ namespace KT1::Front {
 std::unique_ptr<Screen> MakeMain(Host& host);
 std::unique_ptr<Screen> MakeCredits(Host& host);
 std::unique_ptr<Screen> MakeSkirmish(Host& host);
+std::unique_ptr<Screen> MakeOptions(Host& host);
+std::unique_ptr<Screen> MakeReplays(Host& host);
+std::unique_ptr<Screen> MakeFirstRun(Host& host);
+bool FirstRunDone(const Host& host);
 
 void StartTutorial(Host& host);         // the guided game (screens/tutorial.lua)
 void StartShowcase(Host& host);         // every unit on one map (screens/showcase.lua)

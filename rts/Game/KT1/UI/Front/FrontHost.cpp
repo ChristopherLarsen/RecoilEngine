@@ -178,6 +178,10 @@ void Host::TextField(const std::string& id, std::function<void(const std::string
 	});
 	Listen(input, "change", [run = std::move(change)](Rml::Event& e) { run(e.GetCurrentElement()->GetAttribute<Rml::String>("value", "")); });
 }
+void Host::TextInput(const std::string& id, const std::string& value, std::function<void(const std::string&)> change) {
+	if (auto* input = El(id)) input->SetAttribute("value", value);
+	TextField(id, std::move(change));
+}
 void Host::BlurText() {
 	if (auto* e = focused.empty() ? nullptr : El(focused)) e->Blur();
 }
@@ -198,8 +202,13 @@ void Host::RememberFolders() {
 }
 void Host::Restart(const std::string& kind, const std::string& textKey, const std::string& script) {
 	std::string args = "--isolation";
-	if (const auto f = Folder("setup_writedir", "writedir"); !f.empty()) args += " --write-dir \"" + f + "\"";
-	if (const auto f = Folder("setup_config", "config"); !f.empty()) args += " --config \"" + f + "\"";
+	auto folder = Folder("setup_writedir", "writedir"), config = Folder("setup_config", "config");
+	if (kind == "replay" && folder.empty()) {      // started outside the front end: the folders the replay named
+		folder = HudMatch::Config("KardashevReplayWriteDir");
+		if (const auto f = HudMatch::Config("KardashevReplayConfig"); !f.empty()) config = f;
+	}
+	if (!folder.empty()) args += " --write-dir \"" + folder + "\"";
+	if (!config.empty()) args += " --config \"" + config + "\"";
 	Ask("restart", {Value(kind), Value(T(textKey)), Value(args), Value(script)});
 }
 void Host::Join(const Value& join) {

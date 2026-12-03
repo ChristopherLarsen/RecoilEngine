@@ -1,8 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: Front (version 1, LUA-FREE FRONT). The menu screens outside a match, drawn natively into the front
-// end's document. Set 1: the main menu with its offers, the skirmish setup, the credits.
+// end's document. The main menu with its offers, the skirmish setup, the credits,
+// Options, the replay browser, the first run.
 //
-// Replaces:   code/LuaUI/frontend/screens/{main,skirmish,credits,tutorial,showcase}.lua. The router (widgets/fe_core.lua) and
+// Replaces:   code/LuaUI/frontend/screens/{main,skirmish,credits,tutorial,showcase,options,replays,firstrun}.lua. The router (widgets/fe_core.lua) and
 //             the screens still in Lua stay: the router has each native screen as one entry (screens/native.lua).
 // Switch:     mod option kt1_front = 0 (default) / 1; family front (kt1_fam_front). Unsynced.
 // Lua:        Spring.KT1.Front
@@ -13,6 +14,8 @@
 //               Leave()  Update(dt)       Key(key, shift) -> bool
 //               Call(name, access, ...)   named access to a screen (the lobby, the test drivers)
 //               Lobby(class, badge, text) the lobby's state, for the menu's card
+//               Outside(table)            what Lua still owns: the HUD's and the sound's option rows, the HUD's scale
+//               Profile(table)            the HUD's profile was read after the first screen
 //               Blur()                    the focused text field lets go
 //               Take() -> {{what, ...}}   what the screens asked since: go, back, restart, quit, remember, echo, focus
 // Doc:        game-build docs/engine/rules/front.md
@@ -58,6 +61,9 @@ public:
 		screens["main"] = Front::MakeMain(*host);
 		screens["skirmish"] = Front::MakeSkirmish(*host);
 		screens["credits"] = Front::MakeCredits(*host);
+		screens["options"] = Front::MakeOptions(*host);
+		screens["replays"] = Front::MakeReplays(*host);
+		screens["firstrun"] = Front::MakeFirstRun(*host);
 		return true;
 	}
 	void Detach() {
@@ -205,6 +211,16 @@ int LLobby(lua_State* L) {
 	s->host->lobbyText = Text(L, 3);    // DESIGN: (class, badge, text)
 	return 0;
 }
+int LOutside(lua_State* L) {
+	auto* s = Attached(L);
+	if (s != nullptr && lua_istable(L, 1)) s->host->outside = Read(L, 1);
+	return 0;
+}
+int LProfile(lua_State* L) {
+	auto* s = Attached(L);
+	if (s != nullptr && lua_istable(L, 1)) s->host->profile = Read(L, 1);
+	return 0;
+}
 int LBlur(lua_State* L) {
 	if (auto* s = Attached(L)) s->host->BlurText();
 	return 0;
@@ -237,6 +253,8 @@ void FrontSystem::PushLua(lua_State* L) {
 	LuaPushNamedCFunc(L, "Key", LKey);
 	LuaPushNamedCFunc(L, "Call", LCall);
 	LuaPushNamedCFunc(L, "Lobby", LLobby);
+	LuaPushNamedCFunc(L, "Outside", LOutside);
+	LuaPushNamedCFunc(L, "Profile", LProfile);
 	LuaPushNamedCFunc(L, "Blur", LBlur);
 	LuaPushNamedCFunc(L, "Take", LTake);
 }

@@ -42,7 +42,13 @@ public:
 		Render();
 		OfferTutorial();
 	}
-	void Update(float) override { th.Update(); }
+	// the first run opens once the HUD's profile is there, which is after the first render
+	void Update(float) override {
+		th.Update();
+		if (!armed || host.DialogOpen()) return;
+		armed = false;
+		if (!FirstRunDone(host)) host.Go("firstrun");
+	}
 	// Up and Down move through the menu; Enter opens the focused entry, or Skirmish
 	bool Key(int key, bool shift) override {
 		if (Key::Up(key) || Key::Down(key)) {
@@ -133,7 +139,7 @@ private:
 
 	Host& host;
 	Theme th;
-	bool offered = false;
+	bool offered = false, armed = true;
 };
 
 class Credits final: public Screen {
