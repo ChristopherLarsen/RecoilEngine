@@ -1,198 +1,119 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U04: the actual widget drives the native panel at its original LuaUI layer.
+// U04: the range filters panel (code/LuaUI/Widgets/hud_range_filters.lua). Step argument: the tools panel is open. Event
+// "looks", (role, width, dash, period, red, green, blue)...: the ring styles of config/ring_palette.lua (period 0: solid), once.
+// Every change goes back as WG.hudRangeFilters.Set("on.<filter>" | "combine.<section>" | "cond.<condition>", value): the
+// table the ring drawing reads stays the widget's.
 
 #include "Game/KT1/Core/HudRangeFilters/Panel.h"
+#include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/KT1Registry.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
-#include "Rml/Backends/RmlUi_Backend.h"
 #include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
 namespace {
 
-namespace Panel = Core::HudRangeFilters;
+namespace P = Core::HudRangeFilters;
 constexpr char NAME[] = "HudRangeFilters";
-const auto CONTROLS = Panel::Controls();
+const auto CONTROLS = P::Controls();
 
-bool Active(lua_State* L) {
-	if (CLuaHandle::GetHandleSynced(L)) return false;
-	auto* ui = RmlGui::GetLuaState();
-	if (ui == nullptr || CLuaHandle::GetHandle(L) != CLuaHandle::GetHandle(ui)) return false;
-	const auto* rule = Registry::Get().Find(NAME);
-	return rule != nullptr && rule->Enabled() && rule->SwitchMode() == Rule::Mode::On;
-}
+class HudRangeFilters final: public HudKit::Panel {
+public:
+	HudRangeFilters(): HudKit::Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_range_filters.lua")) {
+		for (auto& look: palette) look.solid = true;
+	}
 
-int LReady(lua_State* L) {
-	lua_pushboolean(L, Active(L));
-	return 1;
-}
-
-template<class Rows, class Values, class Key>
-void ReadFields(lua_State* L, const char* part, const Rows& rows, Values& values, Key key, bool saved) {
-	lua_getfield(L, 1, part);
-	if (!saved || lua_toboolean(L, -1)) {
-		for (std::size_t i = 0; i < values.size(); ++i) {
-			lua_getfield(L, -1, key(rows[i]));
-			if (!saved) values[i] = lua_toboolean(L, -1);
-			else if (!lua_isnil(L, -1)) values[i] = lua_isboolean(L, -1) && lua_toboolean(L, -1);
+protected:
+	void Taken() override {
+		state = P::Defaults();
+		lua_getfield(L, 1, "profile");
+		if (lua_istable(L, -1)) {
+			lua_getfield(L, -1, "rangefilters");
+			if (lua_istable(L, -1)) {
+				Read("on", P::FILTERS, state.on, [](const P::Row& r) { return r.key; });
+				Read("combine", P::SECTIONS, state.combine, [](const P::Section& s) { return s.row.key; });
+				Read("cond", P::CONDITIONS, state.cond, [](const P::Row& r) { return r.key; });
+			}
 			lua_pop(L, 1);
 		}
+		lua_pop(L, 1);
+		if (looks) Paint();
 	}
-	lua_pop(L, 1);
-}
-
-constexpr auto RowKey = [](const Panel::Row& row) { return row.key; };
-constexpr auto SectionKey = [](const Panel::Section& section) { return section.row.key; };
-
-Panel::State Read(lua_State* L, bool saved) {
-	auto state = Panel::Defaults();
-	if (saved && !lua_istable(L, 1)) return state;
-	ReadFields(L, "on", Panel::FILTERS, state.on, RowKey, saved);
-	ReadFields(L, "combine", Panel::SECTIONS, state.combine, SectionKey, saved);
-	ReadFields(L, "cond", Panel::CONDITIONS, state.cond, RowKey, saved);
-	return state;
-}
-
-template<class Rows, class Values, class Key>
-void PushFields(lua_State* L, const char* part, const Rows& rows, const Values& values, Key key) {
-	lua_createtable(L, 0, values.size());
-	for (std::size_t i = 0; i < values.size(); ++i) {
-		lua_pushboolean(L, values[i]);
-		lua_setfield(L, -2, key(rows[i]));
+	void Update(float dt) override {
+		const auto [elapsed, due] = P::Tick(since, dt);
+		since = elapsed;
+		if (due) HudKit::Class("rfpanel", "hidden", !ArgBool(0));
 	}
-	lua_setfield(L, -2, part);
-}
+	int Event(const std::string& name) override {
+		if (name == "toggle") Toggle(ArgString(0));
+		else if (name == "paint") Paint();
+		else if (name == "looks") Looks();
+		return 0;
+	}
 
-int LRestore(lua_State* L) {
-	if (!Active(L)) return 0;
-	const auto state = Read(L, true);
-	lua_createtable(L, 0, 3);
-	PushFields(L, "on", Panel::FILTERS, state.on, RowKey);
-	PushFields(L, "combine", Panel::SECTIONS, state.combine, SectionKey);
-	PushFields(L, "cond", Panel::CONDITIONS, state.cond, RowKey);
-	return 1;
-}
-
-void Set(lua_State* L, const char* part, const char* key, bool value) {
-	lua_getfield(L, 1, part);
-	lua_pushboolean(L, value);
-	lua_setfield(L, -2, key);
-	lua_pop(L, 1);
-}
-
-int LToggle(lua_State* L) {
-	if (!Active(L)) return 0;
-	std::size_t length;
-	const char* name = luaL_checklstring(L, 2, &length);
-	const std::string_view id(name, length);
-	const auto control = std::find_if(CONTROLS.begin(), CONTROLS.end(), [&](const auto& input) { return input.id == id; });
-	if (control == CONTROLS.end()) return 0;
-	const auto state = Read(L, false);
-	Panel::Toggle(state, *control, [&](Panel::Part part, std::size_t i, bool value) {
-		switch (part) {
-			case Panel::Part::On: Set(L, "on", Panel::FILTERS[i].key, value); break;
-			case Panel::Part::Combine: Set(L, "combine", Panel::SECTIONS[i].row.key, value); break;
-			case Panel::Part::Condition: Set(L, "cond", Panel::CONDITIONS[i].key, value); break;
-			case Panel::Part::Section: break; // The Core emits changes for the section's filters.
+private:
+	// a saved value of another kind than a boolean counts as off (range_filters.lua Restore)
+	template<class Rows, class Values, class Key>
+	void Read(const char* part, const Rows& rows, Values& values, Key key) {
+		lua_getfield(L, -1, part);
+		if (lua_istable(L, -1)) {
+			for (size_t i = 0; i < values.size(); ++i) {
+				lua_getfield(L, -1, key(rows[i]));
+				if (!lua_isnil(L, -1)) values[i] = lua_isboolean(L, -1) && lua_toboolean(L, -1);
+				lua_pop(L, 1);
+			}
 		}
-	});
-	return 0;
-}
-
-Panel::Look ReadLook(lua_State* L, const char* role) {
-	// ring_palette.lua StyleOf reads STYLE[role] or STYLE.direct on every call.
-	lua_getfield(L, 2, "STYLE");
-	luaL_checktype(L, -1, LUA_TTABLE);
-	lua_getfield(L, -1, role);
-	if (!lua_toboolean(L, -1)) {
-		lua_pop(L, 1);
-		lua_getfield(L, -1, "direct");
-	}
-	luaL_checktype(L, -1, LUA_TTABLE);
-	Panel::Look look{};
-	lua_rawgeti(L, -1, 1);
-	look.width = luaL_checknumber(L, -1);
-	lua_pop(L, 1);
-	lua_rawgeti(L, -1, 2);
-	look.solid = lua_isstring(L, -1) && luaL_checkstring(L, -1) == std::string_view("solid");
-	if (!look.solid) {
-		luaL_checktype(L, -1, LUA_TTABLE);
-		lua_rawgeti(L, -1, 1);
-		look.on = luaL_checkinteger(L, -1);
-		lua_pop(L, 1);
-		lua_rawgeti(L, -1, 2);
-		look.period = luaL_checkinteger(L, -1);
-		lua_pop(L, 1);
-		if (look.on <= 0 || look.period <= 0 || look.on > look.period || look.period > 36) // DESIGN: the shipped sample length in dp.
-			luaL_error(L, "invalid HUD range-filter palette dash");
-	}
-	lua_pop(L, 3);
-
-	lua_getfield(L, 2, "ROLE");
-	luaL_checktype(L, -1, LUA_TTABLE);
-	lua_getfield(L, -1, role);
-	luaL_checktype(L, -1, LUA_TTABLE);
-	lua_rawgeti(L, -1, 1);
-	luaL_checktype(L, -1, LUA_TTABLE);
-	for (int i = 0; i < 3; ++i) { // DESIGN: the sample stores RGB without alpha.
-		lua_rawgeti(L, -1, 1 + i);
-		const float channel = luaL_checknumber(L, -1);
-		if (!(channel >= 0.0f && channel <= 1.0f)) luaL_error(L, "invalid HUD range-filter palette colour");
-		look.colour[i] = channel;
 		lua_pop(L, 1);
 	}
-	lua_pop(L, 3);
-	if (!(look.width >= 0.0f && look.width <= 36.0f)) // DESIGN: sample-size bound for the released line factors.
-		luaL_error(L, "invalid HUD range-filter palette width");
-	return look;
-}
 
-int LPaint(lua_State* L) {
-	if (!Active(L)) return 0;
-	const auto state = Read(L, false);
-	Panel::Palette palette{};
-	for (std::size_t i = 0; i < std::size(Panel::SECTIONS); ++i) {
-		if (state.combine[i]) continue;
-		const auto& section = Panel::SECTIONS[i];
-		for (std::size_t f = section.first; f < section.last; ++f) {
-			if (state.on[f]) palette[f] = ReadLook(L, Panel::Role(f));
+	void Looks() {
+		looks = true;
+		constexpr int FIELDS = 7;         // DESIGN: the values of one role
+		for (int at = 0; !ArgNil(at); at += FIELDS) {
+			const auto role = ArgString(at);
+			for (size_t f = 0; f < std::size(P::FILTERS); ++f) {
+				if (role != P::Role(f)) continue;
+				auto& look = palette[f];
+				look.width = std::clamp(ArgNumber(at + 1), 0.0f, 36.0f);   // DESIGN: the sample's length
+				look.on = static_cast<int>(ArgNumber(at + 2));             // DESIGN: argument place
+				look.period = static_cast<int>(ArgNumber(at + 3));         // DESIGN: argument place
+				look.solid = look.on <= 0 || look.period < look.on;
+				for (int c = 0; c < 3; ++c) look.colour[c] = std::clamp(ArgNumber(at + 4 + c), 0.0f, 1.0f);   // DESIGN: argument place
+			}
 		}
-	}
-	lua_pushsstring(L, Panel::Paint(state, palette));
-	lua_createtable(L, CONTROLS.size(), 0);
-	for (std::size_t i = 0; i < CONTROLS.size(); ++i) {
-		lua_pushsstring(L, CONTROLS[i].id);
-		lua_rawseti(L, -2, i + 1);
-	}
-	return 2;
-}
-
-int LTick(lua_State* L) {
-	if (!Active(L)) return 0;
-	const auto [elapsed, due] = Panel::Tick(luaL_checknumber(L, 1), luaL_checknumber(L, 2));
-	lua_pushnumber(L, elapsed);
-	lua_pushboolean(L, due);
-	return 2;
-}
-
-class HudRangeFilters final : public Rule {
-public:
-	HudRangeFilters() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo info{NAME, 1, false, "LuaUI/Widgets/hud_range_filters.lua", false};
-		info.persist = Core::Registry::Persist::Stateless;
-		return info;
+		Paint();
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushNamedCFunc(L, "Ready", LReady);
-		LuaPushNamedCFunc(L, "Restore", LRestore);
-		LuaPushNamedCFunc(L, "Paint", LPaint);
-		LuaPushNamedCFunc(L, "Toggle", LToggle);
-		LuaPushNamedCFunc(L, "Tick", LTick);
+	void Toggle(const std::string& id) {
+		const auto control = std::find_if(CONTROLS.begin(), CONTROLS.end(), [&](const auto& c) { return c.id == id; });
+		if (control == CONTROLS.end()) return;
+		const auto set = [this](const std::string& path, bool& field, bool value) {
+			field = value;
+			Call("WG.hudRangeFilters.Set", {path, value});
+		};
+		P::Toggle(P::State(state), *control, [&](P::Part part, size_t i, bool value) {
+			switch (part) {
+				case P::Part::On: set(std::string("on.") + P::FILTERS[i].key, state.on[i], value); break;
+				case P::Part::Combine: set(std::string("combine.") + P::SECTIONS[i].row.key, state.combine[i], value); break;
+				case P::Part::Condition: set(std::string("cond.") + P::CONDITIONS[i].key, state.cond[i], value); break;
+				case P::Part::Section: break;   // the Core names the section's filters
+			}
+		});
+		Call("WG.hud.SaveProfile");
+		Paint();
 	}
+
+	void Paint() {
+		auto* panel = HudKit::El("rfpanel");
+		if (panel == nullptr) return;
+		panel->SetInnerRML(P::Paint(state, palette));
+		panel->SetAttribute("data-kt1-hud-range-owner", "native");
+		for (const auto& c: CONTROLS) OnClick(c.id, [this, id = c.id] { Toggle(id); });
+	}
+
+	P::State state = P::Defaults();
+	P::Palette palette{};
+	bool looks = false;                   // the widget's ring styles are in
+	float since = 0.0f;
 };
 
 } // namespace

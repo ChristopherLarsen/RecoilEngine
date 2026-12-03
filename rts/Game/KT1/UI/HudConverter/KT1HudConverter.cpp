@@ -1,17 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U04: native converter readout at the original widget's Update and unit call-ins.
+// U04: the converter readout (code/LuaUI/Widgets/hud_converter.lua). Step argument: collapsed.
 
 #include "Game/KT1/Host/HudConverterReads.h"
+#include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/KT1Registry.h"
-#include "Game/KT1/UI/HudHost/HudDocument.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
-#include "Rml/Backends/RmlUi_Backend.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
-#include <RmlUi/Core.h>
 #include <cmath>
 #include <string>
 
@@ -20,29 +15,7 @@ namespace {
 
 namespace Panel = Core::HudConverter;
 constexpr char NAME[] = "HudConverter";
-constexpr char OWNER[] = "data-kt1-hud-converter";
-
-Panel::Tracker tracker;
-Rml::ObserverPtr<Rml::Element> ownedPanel;
-std::string lastMarkup;
-
-bool InHud(lua_State* L) {
-	if (CLuaHandle::GetHandleSynced(L)) return false;
-	auto* ui = RmlGui::GetLuaState();
-	return ui != nullptr && CLuaHandle::GetHandle(L) == CLuaHandle::GetHandle(ui);
-}
-
-void Reset() {
-	if (auto* panel = ownedPanel.get()) panel->RemoveAttribute(OWNER);
-	ownedPanel.reset();
-	lastMarkup.clear();
-	tracker = {};
-}
-
-int LReset(lua_State* L) {
-	if (InHud(L)) Reset();
-	return 0;
-}
+constexpr float REFRESH = 0.5f;           // DESIGN: seconds, as the Lua
 
 std::string Format(float value) {
 	// DESIGN: hud_converter.lua uses whole numbers from 100 and one decimal below it.
@@ -59,72 +32,50 @@ std::string Markup(const Panel::Readout& out) {
 		+ "/s</div><div class=\"cv-row ic-r1\">Material made " + Format(out.made) + "/s</div>";
 }
 
-int LTrack(lua_State* L) {
-	if (!InHud(L)) return 0;
-	TrackHudConverter(tracker, luaL_checkinteger(L, 1), luaL_checkinteger(L, 2), luaL_checkinteger(L, 3));
-	return 0;
-}
-
-int LTaken(lua_State* L) {
-	if (InHud(L)) tracker.Taken(luaL_checkinteger(L, 1), luaL_checkinteger(L, 2));
-	return 0;
-}
-
-int LForget(lua_State* L) {
-	if (InHud(L)) tracker.Forget(luaL_checkinteger(L, 1));
-	return 0;
-}
-
-int LRefresh(lua_State* L) {
-	if (!InHud(L)) return 0;
-	const auto* rule = Registry::Get().Find(NAME);
-	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return 0;
-	auto* document = OwnedHudDocument();
-	auto* panel = document == nullptr ? nullptr : document->GetElementById("converter");
-	if (panel == nullptr) return 0;
-	if (panel != ownedPanel.get()) {
-		Reset();
-		ownedPanel = panel->GetObserverPtr();
-	}
-
-	const auto view = ReadHudConverters(L, tracker);
-	if (!view) return 0;
-	const auto& out = view->counts;
-	if (out.Any()) {
-		const auto markup = Markup(out);
-		if (markup != lastMarkup) {
-			panel->SetInnerRML(markup);
-			lastMarkup = markup;
-		}
-	}
-	if (!panel->HasAttribute(OWNER)) panel->SetAttribute(OWNER, true);
-
-	lua_createtable(L, 0, 5);
-	LuaPushNamedNumber(L, "active", out.active);
-	LuaPushNamedNumber(L, "inactive", out.inactive);
-	LuaPushNamedNumber(L, "need", out.need);
-	LuaPushNamedNumber(L, "used", out.used);
-	LuaPushNamedNumber(L, "made", out.made);
-	lua_pushboolean(L, out.Visible(lua_toboolean(L, 1), view->spectating));
-	return 2;
-}
-
-class HudConverter : public Rule {
+class HudConverter final: public HudKit::Panel {
 public:
-	HudConverter() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo info{NAME, 1, false, "LuaUI/Widgets/hud_converter.lua (converter readout)", false};
-		info.persist = Core::Registry::Persist::Stateless; // UI-only cache, rebuilt from loaded units.
-		return info;
+	HudConverter(): HudKit::Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_converter.lua")) {}
+
+protected:
+	void Taken() override {
+		lastMarkup.clear();
+		since = REFRESH;
+	}
+	void Update(float dt) override {
+		const bool now = ArgBool(0);
+		since = now == collapsed ? since + dt : REFRESH;
+		collapsed = now;
+		if (since >= REFRESH) Refresh();
+	}
+	int Event(const std::string& name) override {
+		if (name == "refresh") Refresh();
+		if (name != "counts") return 0;
+		lua_pushnumber(L, counts.active);
+		lua_pushnumber(L, counts.inactive);
+		lua_pushnumber(L, counts.need);
+		lua_pushnumber(L, counts.used);
+		lua_pushnumber(L, counts.made);
+		return 5;                         // DESIGN: the five counts
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushNamedCFunc(L, "Reset", LReset);
-		LuaPushNamedCFunc(L, "Track", LTrack);
-		LuaPushNamedCFunc(L, "Taken", LTaken);
-		LuaPushNamedCFunc(L, "Forget", LForget);
-		LuaPushNamedCFunc(L, "Refresh", LRefresh);
+private:
+	void Refresh() {
+		since = 0.0f;
+		const auto view = ReadHudConverters(L);
+		if (!view) return;
+		counts = view->counts;
+		Show("converter", counts.Visible(collapsed, view->spectating));
+		if (!counts.Any()) return;
+		auto markup = Markup(counts);
+		if (markup == lastMarkup) return;
+		if (auto* e = HudKit::El("converter")) e->SetInnerRML(markup);
+		lastMarkup = std::move(markup);
 	}
+
+	Core::HudConverter::Readout counts;
+	std::string lastMarkup;
+	bool collapsed = false;
+	float since = REFRESH;
 };
 
 } // namespace

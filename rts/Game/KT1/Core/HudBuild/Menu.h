@@ -1,0 +1,315 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U07 build menu: the menu's rules (hud/menu_logic.lua), the quantities and queue edits (lib/build_qty.lua), the card's
+// rules (hud/card_rules.lua), the unit groups and the markup of hud_build.lua. No engine include.
+
+#ifndef KT1_CORE_HUD_BUILD_MENU_H
+#define KT1_CORE_HUD_BUILD_MENU_H
+
+#include "../HudKit/UnitText.h"
+
+#include <set>
+
+namespace KT1::Core::HudBuild {
+
+using HudKit::Def;
+
+constexpr int COLS = 3, MIN_ROWS = 3, MAX_ROWS = 5;      // REQ (brief A): 3 wide, 3 rows at minimum, up to 5
+constexpr int QUEUE_MAX = 3;                             // REQ (brief B): queue items shown before "(...) + N"
+constexpr int TYPES = 3, TIERS = 3;                      // REQ (brief E, A): keys 1, 2, 3
+enum Type { BUILDINGS, UNITS, OTHER };
+inline constexpr std::array TYPE_ID{"buildings", "units", "other"};
+inline constexpr std::array TYPE_LABEL{"Buildings", "Units", "Other"};   // placeholder wording (brief A)
+constexpr int SMALL = 5, BIG = 10;                       // UI-SPEC 11.2 starting value; BLD-QTY: Shift and Ctrl together
+inline constexpr std::string_view KEYS = "qwertyuiop";   // the letters after B, by place (owner 2026-10-30)
+inline constexpr std::string_view ORIG_LETTERS = "acdefghijklmnopqrstuvwxyz";   // REQ BATCH4 #12
+inline constexpr const char* LOCKED_TIP = "Unit's tech level is insufficient. Unable to access this technology.";   // REQ BATCH4 #11
+
+using Usable = std::array<std::array<int, TIERS>, TYPES>;   // item counts
+inline bool TypeUsable(const Usable& u, int type) {
+	return std::any_of(u[type].begin(), u[type].end(), [](int n) { return n > 0; });
+}
+inline int Largest(const Usable& u) {
+	int out = 0;
+	for (const auto& row: u) for (const int n: row) out = std::max(out, n);
+	return out;
+}
+struct Choice { std::optional<int> type, tier; };
+inline Choice Pick(const Usable& u, std::optional<int> type, std::optional<int> tier) {
+	if (!type || !TypeUsable(u, *type)) {
+		type.reset();
+		for (int t = 0; t < TYPES && !type; ++t) if (TypeUsable(u, t)) type = t;
+	}
+	if (!type) return {};
+	if (tier && u[*type][*tier] > 0) return {type, tier};
+	for (int t = TIERS - 1; t >= 0; --t) if (u[*type][t] > 0) return {type, t};
+	return {};
+}
+// owner 2026-11-14: a commander opens on its remembered tier, else its lowest; others on the highest (nothing here)
+inline std::optional<int> StartTier(const Usable& u, std::optional<int> type, bool commander, std::optional<int> remembered) {
+	if (!commander || !type) return std::nullopt;
+	if (remembered && u[*type][*remembered] > 0) return remembered;
+	for (int t = 0; t < TIERS; ++t) if (u[*type][t] > 0) return t;
+	return std::nullopt;
+}
+inline int TierCount(const Usable& u, int type) {
+	return static_cast<int>(std::count_if(u[type].begin(), u[type].end(), [](int n) { return n > 0; }));
+}
+inline int Rows(int largest) { return std::max(MIN_ROWS, std::min(MAX_ROWS, (largest + COLS - 1) / COLS)); }
+inline int PageSize(int rows) { return COLS * rows; }
+struct PageOf { int page = 1, pages = 1, first = 1, last = 0; };   // from 1
+inline PageOf Page(int total, int n, int page) {
+	PageOf out;
+	out.pages = std::max(1, (total + n - 1) / n);
+	out.page = std::max(1, std::min(page, out.pages));
+	out.first = (out.page - 1) * n + 1;
+	out.last = std::min(total, out.page * n);
+	return out;
+}
+// the original's keys: B, then 1-5 for the tier, A-Z for the item (from 1)
+struct OrigKey { bool off = false; int tier = 0, item = 0; };
+inline std::optional<OrigKey> Original(char ch) {
+	if (ch >= '1' && ch <= '5') return OrigKey{false, ch - '0', 0};
+	if (ch == 'b') return OrigKey{true, 0, 0};
+	const auto at = ORIG_LETTERS.find(ch);
+	if (at == std::string_view::npos) return std::nullopt;
+	return OrigKey{false, 0, static_cast<int>(at) + 1};
+}
+
+// BLD-QTY and BLD-QUEUE
+inline int Decrease(bool ctrl, bool shift) { return ctrl && shift ? BIG : ctrl || shift ? SMALL : 1; }
+struct Run { int def = 0, n = 0; };
+struct Plan { std::map<int, int> drop; std::vector<int> requeue; };
+// run `from` (from 1) dragged to the place of run `to`; the job in progress stays first
+inline std::optional<Plan> Reorder(const std::vector<Run>& runs, int from, int to) {
+	const int size = static_cast<int>(runs.size());
+	if (from < 1 || to < 1 || from > size || to > size || from == to) return std::nullopt;
+	auto list = runs;
+	list.front().n -= 1;
+	const auto flat = [](const std::vector<Run>& rs) {
+		std::vector<int> out;
+		for (const auto& r: rs) out.insert(out.end(), std::max(0, r.n), r.def);
+		return out;
+	};
+	const auto old = flat(list);
+	const Run moved = list[from - 1];
+	list.erase(list.begin() + from - 1);
+	list.insert(list.begin() + to - 1, moved);
+	const auto now = flat(list);
+	size_t first = 0;
+	while (first < old.size() && old[first] == now[first]) ++first;
+	Plan plan;
+	for (size_t k = first; k < old.size(); ++k) {
+		++plan.drop[old[k]];
+		plan.requeue.push_back(now[k]);
+	}
+	return plan;
+}
+inline Plan Add(const std::vector<Run>& runs, int index, int n) {
+	Plan plan;
+	plan.requeue.assign(n, runs[index - 1].def);
+	for (size_t i = index; i < runs.size(); ++i) {
+		plan.drop[runs[i].def] += runs[i].n;
+		plan.requeue.insert(plan.requeue.end(), runs[i].n, runs[i].def);
+	}
+	return plan;
+}
+inline std::vector<int> DragOrder(int n, int from, int over) {   // from 1
+	std::vector<int> out;
+	for (int i = 1; i <= n; ++i) out.push_back(i);
+	if (from >= 1 && from <= n && over >= 1 && over <= n) {
+		out.erase(out.begin() + from - 1);
+		out.insert(out.begin() + over - 1, from);
+	}
+	return out;
+}
+
+// groups and tiers
+inline int MenuTier(const Def& def) {            // 0..2; the super-unit tier shows on the third
+	auto t = def.Number("tier");
+	if (!def.params.contains("tier")) t = def.Number("eco_tier");
+	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
+	if (t && *t == 4.0f) return TIERS - 1;       // REQ RE UI-209: tier 4 is the super-unit tier
+	if (t && *t >= 1.0f && *t <= 3.0f) return static_cast<int>(*t) - 1;   // REQ RE UI-209: tech tiers 1-3
+	return 0;
+}
+inline std::string TierLabel(const Def& def) {
+	auto t = def.Number("tier");
+	if (!def.params.contains("tier")) t = def.Number("eco_tier");
+	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
+	if (t && *t == 4.0f) return "S";             // REQ RE UI-209
+	return std::to_string(MenuTier(def) + 1);
+}
+inline bool Naval(const Def& def) { return def.minWaterDepth > 0.0f; }
+// a mobile unit's rank in a factory's list: builders, combat, support, air, naval
+inline int GroupRank(const Def& def, bool split) {
+	enum { STRUCTURE, BUILDER, COMBAT, SUPPORT, AIR, NAVAL };
+	if (def.Structure()) return STRUCTURE;
+	if (split && def.canFly) return AIR;
+	if (split && Naval(def)) return NAVAL;
+	const auto role = def.Param("ui_role");
+	if (role == "builder") return BUILDER;
+	if (role == "combat") return COMBAT;
+	if (role == "support") return SUPPORT;
+	if (def.builder && def.options > 0) return BUILDER;
+	return def.weapons.empty() ? SUPPORT : COMBAT;
+}
+inline bool SplitDomains(const std::vector<const Def*>& defs) {
+	bool fly = false, sea = false, land = false;
+	for (const auto* d: defs) (d->canFly ? fly : Naval(*d) ? sea : land) = true;
+	return fly + sea + land > 1;
+}
+inline bool Before(const Def& a, const Def& b, bool split) {
+	const int ga = GroupRank(a, split), gb = GroupRank(b, split);
+	if (ga != gb) return ga < gb;
+	const float sa = a.Number("sort_priority").value_or(0.0f), sb = b.Number("sort_priority").value_or(0.0f);
+	if (sa != sb) return sa > sb;
+	return a.id < b.id;
+}
+
+// the commander's upgrades (config/upgrades_view.lua)
+struct Upgrade { std::string name, slot, requires_; };
+class Upgrades {
+public:
+	std::vector<Upgrade> all;                    // sorted by name
+	const Upgrade* Find(const std::string& name) const {
+		for (const auto& u: all) if (u.name == name) return &u;
+		return nullptr;
+	}
+	std::vector<std::string> Chain(const std::string& name) const {   // base first
+		std::vector<std::string> out;
+		for (std::string n = name; !n.empty() && out.size() <= all.size();) {
+			out.insert(out.begin(), n);
+			const auto* u = Find(n);
+			n = u == nullptr ? std::string() : u->requires_;
+		}
+		return out;
+	}
+	bool PrerequisiteOf(const std::string& a, const std::string& name) const {
+		if (a == name) return false;
+		const auto chain = Chain(name);
+		return std::find(chain.begin(), chain.end(), a) != chain.end();
+	}
+	bool NeedsConfirm(const std::string& installed, const std::string& name) const {
+		return !installed.empty() && installed != name && !PrerequisiteOf(installed, name);
+	}
+	std::vector<std::string> Steps(const std::string& name, const std::string& installed, const std::set<std::string>& queued) const {
+		std::vector<std::string> out;
+		for (const auto& step: Chain(name)) {
+			if (installed == step || queued.contains(step) || (!installed.empty() && PrerequisiteOf(step, installed))) continue;
+			out.push_back(step);
+		}
+		return out;
+	}
+	std::vector<std::string> Listed(const std::string& slot) const {   // each chain of a slot, base first
+		std::vector<std::string> out;
+		for (const auto& base: all) {
+			if (base.slot != slot || !base.requires_.empty()) continue;
+			for (std::string n = base.name; !n.empty();) {
+				out.push_back(n);
+				std::string next;
+				for (const auto& other: all) if (other.requires_ == n) next = other.name;
+				n = out.size() > all.size() ? std::string() : next;
+			}
+		}
+		return out;
+	}
+};
+
+// markup
+inline std::string Tab(const std::string& id, bool current, bool usable, const std::string& text, const char* tip) {
+	return std::string("<div class=\"tab") + (current ? " current" : "") + (usable ? "" : " disabled") + "\" id=\"" + id + "\""
+		+ (tip == nullptr ? std::string() : " tip=\"" + HudKit::Esc(tip) + "\"") + ">" + HudKit::Esc(text) + "</div>";
+}
+struct Cell {
+	bool empty = true, grouped = false, off = false, some = false, option = false;
+	int count = 0;
+	std::string label, image, edge;              // image: markup; edge: a decor's colour
+};
+inline std::string CellRml(const Cell& c, int index, int place) {
+	if (c.empty) return HudKit::Fmt("<div class=\"bcell empty\" id=\"bc-e%d\"></div>", place);
+	std::string image = c.image;
+	if (image.empty()) image = "<div class=\"blabel\">" + HudKit::Esc(c.label) + "</div>";
+	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
+	constexpr int LAST_KEY = 9;                  // REQ (brief A): tiles past 9 have no number
+	return std::string("<div class=\"bcell") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
+		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">"
+		+ (index <= LAST_KEY ? HudKit::Fmt("<span class=\"gkey\">%d</span>", index) : std::string())
+		+ (c.count > 1 ? HudKit::Fmt("<span class=\"count\">%d</span>", c.count) : std::string())
+		+ (c.some ? "<span class=\"some\"></span>" : "") + image + "</div>";
+}
+
+struct CardContext {
+	bool builder = false;                        // the hovering builder's cost and time
+	float buildSpeed = 0;
+	std::string key, decorTag, decorCost, why, mode = "full";
+	int some = 0, of = 0;                        // builder kinds that can build it, of how many; 0: not counted
+	HudKit::UnitValues values;
+};
+inline std::string MinutesSeconds(float t) {
+	const int s = std::max(0, static_cast<int>(std::floor(t + 0.5f)));   // DESIGN: to the nearest second
+	return HudKit::Fmt("%d:%02d", s / 60, s % 60);
+}
+// the build card; empty: the option turns it off
+inline std::string Card(const Def& def, const CardContext& c) {
+	using HudKit::CardNumber;
+	using HudKit::Esc;
+	if (c.mode == "off") return {};
+	const bool full = c.mode != "limited";
+	std::string rml = "<div class=\"dc-name\">" + Esc(def.title) + "  (T" + TierLabel(def) + ")";
+	const std::string dot = "  \xC2\xB7 ";
+	if (c.builder) {
+		if (!c.decorTag.empty()) rml += dot + Esc(c.decorTag);
+		std::string upper = c.key;
+		for (auto& ch: upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		if (!upper.empty()) rml += "  [" + Esc(upper) + "]";
+	}
+	rml += "</div>";
+	const auto div = [&](const char* cls, const std::string& text) {
+		rml += (*cls == '\0' ? std::string("<div>") : std::string("<div class=\"") + cls + "\">") + text + "</div>";
+	};
+	if (c.builder) {
+		if (!c.decorCost.empty()) {
+			div("dc-cost", Esc(c.decorCost));
+		} else {
+			const float t = c.buildSpeed > 0.0f ? def.buildTime / c.buildSpeed : 0.0f;
+			const auto drain = [&](float cost) { return CardNumber(t > 0.0f ? cost / t : 0.0f); };
+			div("dc-cost", "Material " + CardNumber(def.metalCost) + " (" + drain(def.metalCost) + "/s) \xC2\xB7 Power "
+				+ CardNumber(def.energyCost) + " (" + drain(def.energyCost) + "/s)");
+			div("", "Build time " + MinutesSeconds(std::max(0.1f, t)));   // DESIGN: the Lua's floor
+		}
+		if (c.some > 0 && c.some < c.of) div("dc-desc", HudKit::Fmt("%d of %d builder kinds can build this", c.some, c.of));
+	}
+	if (!c.why.empty()) div("dc-why", Esc(c.why));
+	if (const auto line = HudKit::ClassLine(def); !line.empty()) div("dc-desc", Esc(line));
+	if (!def.tooltip.empty()) div("dc-desc", Esc(def.tooltip));
+	div("", "Health " + CardNumber(def.health));
+	float shield = 0.0f;
+	for (const auto& w: def.weapons) shield += std::max(0.0f, w.shield);
+	if (shield > 0.0f) div("", "Shield " + CardNumber(shield));
+	const auto flow = [&](const char* label, float v) {
+		if (v != 0.0f) div(v > 0.0f ? "dc-yield" : "dc-cost", std::string(label) + " " + (v > 0.0f ? "+" : "") + CardNumber(v) + "/s");
+	};
+	flow("Power", def.energyMake - def.energyUpkeep);
+	flow("Material", def.metalMake - def.metalUpkeep);
+	if (def.metalStorage > 0.0f) div("", "Stores Material " + CardNumber(def.metalStorage));
+	if (def.energyStorage > 0.0f) div("", "Stores Power " + CardNumber(def.energyStorage));
+	if (!full) return rml;
+	for (const auto& w: def.weapons) {
+		if (w.shield > 0.0f) continue;
+		const int shots = w.salvo * w.projectiles;
+		const float reload = std::max(w.reload, 0.01f);   // DESIGN: the Lua's floor
+		div("dc-weapon", Esc(w.description.empty() ? w.name : w.description) + ": " + CardNumber(w.damage) + " dmg x" + std::to_string(shots)
+			+ ", every " + CardNumber(reload) + "s, range " + CardNumber(HudKit::MapUnits(w.range)) + ", " + CardNumber(w.damage * shots / reload) + "/s");
+	}
+	std::string move;
+	if (def.speed > 0.0f) move = "speed " + CardNumber(HudKit::MapUnits(def.speed));
+	if (def.buildSpeed > 0.0f) move += (move.empty() ? "" : ", ") + ("build rate " + CardNumber(def.buildSpeed));
+	if (!move.empty()) div("dc-desc", move);
+	if (const auto intel = HudKit::IntelLine(def, c.values); !intel.empty()) div("dc-desc dc-intel", Esc(intel));
+	for (const auto& line: HudKit::MetaLines(def, c.values)) div("dc-desc dc-meta", Esc(line));
+	return rml;
+}
+
+} // namespace KT1::Core::HudBuild
+
+#endif

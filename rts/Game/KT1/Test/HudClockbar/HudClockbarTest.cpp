@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudClockbar/Clock.h"
+#include "Game/KT1/Core/HudClockbar/Speed.h"
 
 using namespace KT1::Core::HudClockbar;
 
@@ -27,4 +28,23 @@ KT1_CASE("HUD-CLOCKBAR-SPEED", "lag is strict below threshold and pause shows re
 	KT1_CHECK(paused.paused && paused.fixed && !paused.lag && paused.speed == 2);
 	const auto resumed = Project({0.0f, {}, 2, 2.0f, false, true});
 	KT1_CHECK(!resumed.paused && !resumed.fixed && !resumed.lag && resumed.speed == 2);
+}
+
+KT1_CASE("HUD-CLOCKBAR-STEPS", "who may change the speed, the steps, the commands and the retry") {
+	KT1_CHECK(MayChange({1, false, false, true, false}) && !MayChange({2, false, false, false, false}) && MayChange({2, true, false, false, false}));
+	KT1_CHECK(MayChange({2, false, true, false, false}) && !MayChange({2, false, true, true, false}) && MayChange({2, false, true, true, true}));
+	KT1_CHECK(NextStep(1.0f, 1) == 1.5f && NextStep(1.0f, -1) == 0.5f && !NextStep(8.0f, 1) && !NextStep(0.25f, -1));
+	KT1_CHECK(Commands("2", true).size() == 3 && Commands("2", false).back() == "setmaxspeed 20");
+	Pending p;
+	KT1_CHECK(p.Tick(1.0f, 1.0f) == Pending::Act::None);
+	p.Start(1, 1.0f);
+	KT1_CHECK(p.Tick(0.4f, 1.0f) == Pending::Act::None && p.Tick(0.2f, 1.0f) == Pending::Act::Retry && p.Tick(0.2f, 1.0f) == Pending::Act::None);
+	KT1_CHECK(p.Tick(0.3f, 1.0f) == Pending::Act::GiveUp && p.Tick(1.0f, 1.0f) == Pending::Act::None);
+}
+
+KT1_CASE("HUD-CLOCKBAR-CENTRE", "the shift to the bar's middle settles and ignores an unsettled layout") {
+	KT1_CHECK(Shift(std::nullopt, 20.0f, 17.3f) == 2.5f);
+	KT1_CHECK(!Shift(2.5f, 20.0f, 20.1f));
+	KT1_CHECK(!Shift(std::nullopt, 20.0f, 4000.0f) && !Shift(std::nullopt, 20.0f, 1.0f / 0.0f));
+	KT1_CHECK(FontPixels("18dp", 1.5f) == 27.0f && FontPixels(" 18px", 1.5f) == 18.0f && !FontPixels("auto", 1.0f));
 }

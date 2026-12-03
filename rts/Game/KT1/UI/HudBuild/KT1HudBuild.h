@@ -1,0 +1,159 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U07: the build panel (code/LuaUI/Widgets/hud_build.lua). What stays in Lua parts comes by event: the templates, the
+// upgrade table, a cell's icon markup, Dev Mode's filter and decoration.
+
+#ifndef KT1_UI_HUD_BUILD_H
+#define KT1_UI_HUD_BUILD_H
+
+#include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+
+namespace KT1 {
+
+class HudBuild final: public HudKit::Panel {
+public:
+	HudBuild();
+
+protected:
+	void Attach() override;
+	void Taken() override;
+	void Update(float dt) override;
+	int Event(const std::string& name) override;
+
+private:
+	using Def = HudUnits::Def;
+	enum class Keys { Off, Types, Tiers, Items };
+	struct Item {
+		enum class Kind { Option, Template, TierUp, Arrow, Step, Upgrade } kind = Kind::Option;
+		const Def* def = nullptr;
+		bool builder = false;          // the card shows this builder's cost and time
+		std::string label, why, name;  // name: an upgrade's
+		int count = 0, button = 0, index = 0;   // button: the order's place; index: a template's place
+	};
+	struct QueueCell { int unit = 0, run = 0, def = 0, tag = -1; };
+	struct Run { int def = 0; std::vector<float> tags; };
+	struct Template { std::string label; int count = 0, icon = 0; };
+
+	// selection and menu
+	std::vector<int> Producers() const;
+	std::vector<Run> Runs(int factory) const;
+	static std::vector<Core::HudBuild::Run> Counts(const std::vector<Run>& runs);
+	bool CommanderSelection(const std::vector<int>& sel) const;
+	bool CanUpgrade(const std::vector<int>& sel) const;
+	std::string Installed(int unit, const std::string& slot) const;
+	std::set<std::string> Queued(int unit) const;
+	using Model = std::array<std::array<std::vector<Item>, Core::HudBuild::TIERS>, Core::HudBuild::TYPES>;
+	Model MenuModel(const std::vector<int>& sel);
+	void AddOptions(Model& model);
+	void AddChain(Model& model, const std::vector<int>& sel);
+	void AddUpgrades(Model& model, const std::vector<int>& sel);
+	void CountKinds(const std::vector<int>& sel);
+	void Rebuild();
+	void ChooseTier(const std::vector<int>& sel);
+	void PlaceBar(bool shown, bool queue);
+	void Tabs();
+	void Grid(std::vector<Item> items);
+	void Pager();
+	std::string Image(const Def* def, int px, bool option);
+	const std::vector<std::string>* Ask(const char* kind, int def, int arg = 0);
+
+	// card
+	void ShowDetail(const Def& def, bool builder, const std::string& why);
+	void HideDetail();
+	void HoverCell(int i);
+	void PlaceCard();
+
+	// actions
+	void ClickItem(const Item& item, int button, int forced);
+	void ClickOption(const Item& item, int button, int forced);
+	void Upgrade(const std::string& name);
+	void Install(int unit, const std::string& name, bool shift);
+	void Replace(const std::string& packed);
+	void ToggleRepeat();
+	void TogglePause();
+	bool Paused(int unit) const;
+	bool All(const std::vector<int>& units, bool (HudBuild::*test)(int) const) const;
+	bool RepeatOn(int unit) const { return HudUnits::Repeating(L, unit); }
+	void SelectionChanged();
+
+	// queue (KT1HudBuildQueue.cpp)
+	void Queue();
+	std::string FactoryQueue(int factory, size_t producers);
+	std::string CommandQueue();
+	std::optional<int> CommandQueueUnit() const;
+	std::string UpgradeCell(int factory, int state) const;
+	void QueueListeners();
+	int Assisting(int factory) const;
+	std::vector<std::string> Stalled(int factory);
+	void Controls();
+	void ClickQueue(int unit, int run, int button);
+	void Reorder(int unit, int from, int to);
+	void Apply(int unit, const Core::HudBuild::Plan& plan);
+	void DragPress(int i);
+	void DragPaint(int over);
+	void DragOver(int i);
+	void DragEnd();
+	void DragRelease();
+	void DragWatch();
+
+	// keys
+	bool Live(bool blocked) const;
+	void MarkKeys();
+	bool Key(int key, bool ctrl, bool alt, bool shift, bool blocked);
+	bool OriginalKey(int key, bool shift);
+	void Number(int digit, bool shift);
+	bool PickItem(int n, bool shift);
+	bool OpenType(int type);
+	bool OpenTier(int tier);
+	void TurnPage(int d);
+	void Denied() { Call("WG.sound.UI", {std::string("denied")}); }
+	bool BuildKeys();
+	void NextType();
+
+	std::string Save() const;
+	void Load(const std::string& packed);
+	void Layout();
+	void SetFilter();
+	void SetTemplates();
+	void Answer();
+	void Answered();
+	int Query(const std::string& name);
+
+	std::optional<int> type, tier;
+	int menuRows = Core::HudBuild::MIN_ROWS, barSize = Core::HudBuild::PageSize(Core::HudBuild::MIN_ROWS);
+	Core::HudBuild::Usable usable{};
+	std::optional<int> lastRows;
+	int page = 1, pages = 1, lastTierCount = 0;
+	Keys keys = Keys::Off;
+	bool dirty = true, textOrModal = false, shown = false, dragging = false, altReplace = false, liveShown = false, keysShown = false;
+	bool detail = false, decorated = false, answered = false;
+	const Def* cardDef = nullptr;
+	bool cardBuilder = false;
+	std::string cardWhy;
+	std::vector<int> lastSelection;
+	bool selectionKnown = false;
+	std::map<int, std::map<int, int>> commanderTier;   // unit -> type -> tier
+	std::map<int, int> kindCount;
+	int kinds = 0;
+	float progress = 0;
+	std::vector<Item> cells;
+	std::vector<QueueCell> queue;                      // index from 1 less one
+	std::optional<std::string> lastTabs, lastTiers, lastGrid, lastPager, lastQueue, lastControls;
+	std::vector<Template> templates;
+	bool canSaveQueue = false;
+	Core::HudBuild::Upgrades upgrades;
+	Core::HudKit::UnitValues values;
+	std::optional<std::set<int>> filter;
+	std::map<std::string, std::vector<std::string>> answers;
+	std::set<std::string> asked;
+	std::set<int> repeatSeen;
+	std::map<int, float> stallSince;                   // 0 Material, 1 Power
+	struct Drag { int from = 0, over = 0; std::vector<std::string> rml; std::vector<int> current; };
+	std::optional<Drag> drag;
+};
+
+} // namespace KT1
+
+#endif

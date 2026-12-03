@@ -14,8 +14,7 @@ struct ViewedHudConverters {
 	bool spectating;
 };
 
-void TrackHudConverter(Core::HudConverter::Tracker& tracker, int id, int defID, int team);
-std::optional<ViewedHudConverters> ReadHudConverters(lua_State* L, Core::HudConverter::Tracker& tracker);
+std::optional<ViewedHudConverters> ReadHudConverters(lua_State* L);
 
 } // namespace KT1
 

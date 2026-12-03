@@ -100,9 +100,12 @@ Rml::Element* El(const std::string& id) {
 	return document == nullptr ? nullptr : document->GetElementById(id);
 }
 
+void Text(Rml::Element& element, const std::string& rml) {
+	if (element.GetInnerRML() != rml) element.SetInnerRML(rml);
+}
+
 void Text(const std::string& id, const std::string& rml) {
-	auto* e = El(id);
-	if (e != nullptr && e->GetInnerRML() != rml) e->SetInnerRML(rml);
+	if (auto* e = El(id)) Text(*e, rml);
 }
 
 void Class(const std::string& id, const char* name, bool on) {
@@ -119,6 +122,13 @@ std::optional<Rect> PanelRect(const std::string& id) {
 	const float h = e->GetOffsetHeight();
 	if (w <= 0.0f || h <= 0.0f) return std::nullopt;
 	return Rect{e->GetAbsoluteLeft(), globalRendering->viewSizeY - e->GetAbsoluteTop() - h, w, h};
+}
+
+Size ViewSize() { return {static_cast<float>(globalRendering->viewSizeX), static_cast<float>(globalRendering->viewSizeY)}; }
+
+Rml::Element* Hover() {
+	auto* context = RmlGui::GetContext(HUD);
+	return context == nullptr ? nullptr : context->GetHoverElement();
 }
 
 float DpRatio() {
@@ -239,6 +249,7 @@ int Panel::DoEvent(lua_State* state) {
 }
 
 void Panel::DoRelease() {
+	if (owned) Released();
 	owned = false;
 	bus->live = false;
 	bus->queue.clear();

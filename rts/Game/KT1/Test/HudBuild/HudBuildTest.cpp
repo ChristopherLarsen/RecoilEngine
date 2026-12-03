@@ -1,0 +1,67 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "../KT1Test.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
+
+using namespace KT1::Core::HudBuild;
+namespace HK = KT1::Core::HudKit;
+
+KT1_CASE("HUD-BUILD-PICK", "the first usable type and its highest tier, kept choices, the commander's start tier and the pages") {
+	Usable u{};
+	KT1_CHECK(!Pick(u, {}, {}).type);
+	u[UNITS][0] = 4;
+	u[UNITS][1] = 16;
+	u[OTHER][0] = 1;
+	auto c = Pick(u, {}, {});
+	KT1_CHECK(c.type == UNITS && c.tier == 1);
+	c = Pick(u, OTHER, 2);
+	KT1_CHECK(c.type == OTHER && c.tier == 0);
+	KT1_CHECK(!StartTier(u, UNITS, false, 0) && StartTier(u, UNITS, true, 1) == 1 && StartTier(u, UNITS, true, 2) == 0);
+	KT1_CHECK(Largest(u) == 16 && Rows(16) == 5 && Rows(10) == 4 && Rows(1) == 3 && TierCount(u, UNITS) == 2);
+	const auto p = Page(31, 15, 9);
+	KT1_CHECK(p.page == 3 && p.pages == 3 && p.first == 31 && p.last == 31);
+	KT1_CHECK(Original('3')->tier == 3 && Original('b')->off && Original('a')->item == 1 && Original('c')->item == 2 && !Original('7'));
+}
+KT1_CASE("HUD-BUILD-QUEUE", "adding behind a run, moving a run and the drag's order") {
+	const std::vector<Run> runs{{1, 3}, {2, 2}, {3, 1}};
+	const auto add = Add(runs, 1, 5);
+	KT1_CHECK(add.drop.at(2) == 2 && add.drop.at(3) == 1 && add.requeue == std::vector<int>({1, 1, 1, 1, 1, 2, 2, 3}));
+	const auto move = Reorder(runs, 3, 2);
+	KT1_CHECK(move && !move->drop.contains(1) && move->requeue == std::vector<int>({3, 2, 2}));
+	KT1_CHECK(!Reorder(runs, 2, 2) && !Reorder(runs, 4, 1));
+	KT1_CHECK(DragOrder(3, 1, 3) == std::vector<int>({2, 3, 1}));
+	KT1_CHECK(Decrease(false, false) == 1 && Decrease(true, false) == 5 && Decrease(true, true) == 10);
+}
+KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the skipped steps") {
+	Upgrades u;
+	u.all = {{"Arm", "left", ""}, {"Big arm", "left", "Arm"}, {"Gun", "left", ""}};
+	KT1_CHECK(u.Chain("Big arm") == std::vector<std::string>({"Arm", "Big arm"}));
+	KT1_CHECK(u.NeedsConfirm("Gun", "Arm") && !u.NeedsConfirm("Arm", "Big arm") && !u.NeedsConfirm("", "Arm"));
+	KT1_CHECK(u.Steps("Big arm", "Arm", {}) == std::vector<std::string>({"Big arm"}));
+	KT1_CHECK(u.Listed("left") == std::vector<std::string>({"Arm", "Big arm", "Gun"}));
+}
+KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
+	HK::Def d;
+	d.title = "Tank <x>";
+	d.params = {{"eco_code", "T2-LAND-ARTY-X"}, {"tier", "2"}, {"int_omni", "30"}};
+	d.metalCost = 250;
+	d.energyCost = 1000;
+	d.buildTime = 100;
+	d.health = 99.5f;
+	d.sight = 160;
+	d.speed = 16;
+	KT1_CHECK(HK::ClassLine(d) == "T2 \xC2\xB7 Land \xC2\xB7 Artillery \xC2\xB7 Arachnid" && MenuTier(d) == 1);
+	CardContext c;
+	c.builder = true;
+	c.buildSpeed = 10;
+	c.key = "q";
+	const auto rml = Card(d, c);
+	KT1_CHECK(rml.find("Tank &lt;x&gt;  (T2)  [Q]") != std::string::npos);
+	KT1_CHECK(rml.find("Material 250 (25.0/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 0:10") != std::string::npos);
+	KT1_CHECK(rml.find("Health 99.5") != std::string::npos && rml.find("speed 2.0") != std::string::npos);
+	KT1_CHECK(rml.find("Omni: 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
+	c.mode = "limited";
+	KT1_CHECK(Card(d, c).find("Vision") == std::string::npos);
+	c.mode = "off";
+	KT1_CHECK(Card(d, c).empty());
+}

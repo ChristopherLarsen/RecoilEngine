@@ -1,19 +1,16 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U02: viewed-army economy presentation. The Lua panel still supplies profile choices and its refresh cadence.
+// U02: the economy bar (code/LuaUI/Widgets/hud_economy.lua).
 
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Host/HudEconomyReads.h"
+#include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/KT1Registry.h"
-#include "Game/KT1/UI/HudHost/HudDocument.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
-#include "Rml/Backends/RmlUi_Backend.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
 #include <RmlUi/Core.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <string_view>
@@ -23,23 +20,13 @@ namespace {
 
 namespace E = Core::HudEconomy;
 constexpr char NAME[] = "HudEconomy";
+constexpr float REFRESH = 1.0f / 10.0f;   // DESIGN: seconds, UI-SPEC 5.2 E6
 constexpr char OWNER[] = "data-kt1-hud-economy";
 constexpr char DOT[] = " \xC2\xB7 ";
 
 constexpr const char* WARNING_NAMES[] = {"clear", "caution", "alert", "full"};
 constexpr const char* STATUS_NAMES[] = {"ok", "caution", "alert", "full"};
 constexpr const char* RATE_NAMES[] = {"healthy", "caution", "alert"};
-
-Rml::Element* GetPanel(lua_State* L) {
-	if (CLuaHandle::GetHandleSynced(L)) return nullptr;
-	auto* ui = RmlGui::GetLuaState();
-	if (ui == nullptr || CLuaHandle::GetHandle(L) != CLuaHandle::GetHandle(ui)) return nullptr;
-	const auto* rule = Registry::Get().Find(NAME);
-	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return nullptr;
-	// U01 identifies the document by its tracked owner, including across HUD reloads.
-	auto* document = OwnedHudDocument();
-	return document == nullptr ? nullptr : document->GetElementById("eco");
-}
 
 struct CardElements {
 	Rml::Element* card;
@@ -67,15 +54,6 @@ std::optional<CardElements> FindCard(Rml::Element& panel, const Rml::String& id)
 		|| !row.balanceIn || !row.balanceOut || !row.status || !row.eta || !row.word)
 		return std::nullopt;
 	return row;
-}
-
-E::Level PreviousWarning(lua_State* L, int index) {
-	const char* value = lua_tostring(L, index);
-	if (value == nullptr) return E::Level::Clear;
-	const std::string_view text(value);
-	if (text == "caution") return E::Level::Caution;
-	if (text == "alert") return E::Level::Alert;
-	return E::Level::Clear;
 }
 
 std::string Decimal(float value) {
@@ -120,7 +98,7 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	Text(el.store, E::PlainInt(row.store));
 	Text(el.capacity, E::PlainInt(row.capacity));
 	Width(el.fill, row.fill);
-	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : E::SignedNet(row.net));
+	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : E::SignedNet(row.net));   // DESIGN: percent
 	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(row.rateRole));
 
 	const auto spend = Flow(row.spend, maxText, maxValue);
@@ -180,46 +158,87 @@ void PushReadout(lua_State* L, const E::Readout& row, const std::string& reclaim
 	str("reclText", reclaim.c_str());
 }
 
-int LRefresh(lua_State* L) {
-	auto* panel = GetPanel(L);
-	if (panel == nullptr) return 0;
-	const auto material = FindCard(*panel, "eco-r1");
-	const auto power = FindCard(*panel, "eco-r2");
-	if (!material || !power) return 0;
-	const CardElements* cards[] = {&*material, &*power};
-	const auto viewed = ReadViewedHudEconomy(L);
-	if (!viewed) return 0;
+struct Tip { const char* part; const char* title; const char* before; const char* after; };   // the resource's name between
+constexpr Tip TIPS[] = {
+	{"store", "Storage", "", " in store and the most the store holds."},
+	{"rate", "Rate", "Income plus reclaim minus spending, per second. Click to show efficiency (income and reclaim as a share of spending) instead.", nullptr},
+	{"inc", "Income", "", " produced per second, reclaim not counted."},
+	{"bal", "Income against spending", "Green: ", " coming in, left of the mark. Red: going out, right of it. The longer side wins."},
+	{"status", "Status", "OK, or the warning that matters: STALL (running out, with the time left), STALLING (the store is empty and work slows), WASTING (the store is full and income is lost), FULL.", nullptr},
+	{"exp", "Spending", "", " spent per second on building, repair, upkeep and the like. Red while the store is empty: what the work asks for."},
+	{"recl", "Reclaim", "", " gained per second by reclaiming, and the total so far."},
+};
+constexpr std::array<const char*, 2> KEYS{"r1", "r2"};
 
-	const bool warningsOff = lua_toboolean(L, 1);
-	const char* maxText = lua_isnoneornil(L, 2) ? nullptr : lua_tostring(L, 2);
-	const float maxValue = lua_tonumber(L, 2);
-	const bool efficiency[] = {lua_toboolean(L, 3) != 0, lua_toboolean(L, 4) != 0};
-	const E::Readout rows[] = {
-		E::Read(viewed->resources[0], true, PreviousWarning(L, 5)),
-		E::Read(viewed->resources[1], false, PreviousWarning(L, 6)),
-	};
-	const bool both = rows[0].limiting.has_value() && rows[1].limiting.has_value();
-	panel->SetClass("viewhidden", viewed->hidden);
-	for (size_t i = 0; i < std::size(rows); ++i) {
-		const int etaArg = 7 + int(i);
-		const char* forcedEta = lua_type(L, etaArg) == LUA_TSTRING ? lua_tostring(L, etaArg) : nullptr;
-		const auto reclaim = ApplyRow(*cards[i], viewed->resources[i], rows[i],
-			i == 0, efficiency[i], warningsOff, forcedEta, maxText, maxValue, both);
-		PushReadout(L, rows[i], reclaim);
-	}
-	if (!panel->HasAttribute(OWNER)) panel->SetAttribute(OWNER, true);
-	return 2;
-}
-
-class HudEconomy : public Rule {
+class HudEconomy final: public HudKit::Panel {
 public:
-	HudEconomy() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo info{NAME, 1, false, "LuaUI/Widgets/hud_economy.lua (viewed-army resource presentation)", false};
-		info.persist = Core::Registry::Persist::Stateless;
-		return info;
+	HudEconomy(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_economy.lua")) {}
+
+protected:
+	void Attach() override {
+		for (size_t i = 0; i < KEYS.size(); ++i) {
+			const std::string id = std::string("eco-") + KEYS[i], name = i == 0 ? "Material" : "Power";
+			HudKit::Text(id + "-name", name);
+			OnClick(id + "-rate", [this, key = std::string(KEYS[i])] { Call("WG.hudEconomy.ToggleRateMode", {key}); });
+			for (const auto& t: TIPS) {
+				auto* e = HudKit::El(id + "-" + t.part);
+				if (e == nullptr) continue;
+				e->SetAttribute("tip", std::string(t.title));
+				e->SetAttribute("tipdesc", t.after == nullptr ? std::string(t.before) : t.before + name + t.after);
+			}
+		}
 	}
-	void PushLua(lua_State* L) override { LuaPushNamedCFunc(L, "Refresh", LRefresh); }
+	void Taken() override {
+		since = REFRESH;
+		for (auto& row: rows) row.warning = E::Level::Clear;
+		if (auto* panel = HudKit::El("eco")) panel->SetAttribute(OWNER, true);
+	}
+	void Released() override {
+		if (auto* panel = HudKit::El("eco")) panel->RemoveAttribute(OWNER);
+	}
+	// arguments: r1 and r2 show efficiency; the forced ETA texts or nil; the display limit's text or nil
+	void Update(float dt) override {
+		for (size_t i = 0; i < KEYS.size(); ++i) {
+			const bool eff = ArgBool(static_cast<int>(i));
+			if (eff != efficiency[i]) since = REFRESH;
+			efficiency[i] = eff;
+			forced[i].reset();
+			if (!ArgNil(2 + static_cast<int>(i))) forced[i] = ArgString(2 + static_cast<int>(i));   // DESIGN: argument places
+		}
+		since += dt;
+		if (since >= REFRESH) Refresh();
+	}
+	int Event(const std::string& name) override {   // "state", key -> the row's figures
+		if (name != "state") return 0;
+		const size_t i = ArgString(0) == KEYS[1] ? 1 : 0;
+		PushReadout(L, rows[i], reclaim[i]);
+		return 1;
+	}
+
+private:
+	void Refresh() {
+		since = 0.0f;
+		auto* panel = HudKit::El("eco");
+		const auto viewed = ReadViewedHudEconomy(L);
+		if (panel == nullptr || !viewed) return;
+		for (size_t i = 0; i < KEYS.size(); ++i) rows[i] = E::Read(viewed->resources[i], i == 0, rows[i].warning);
+		const bool both = rows[0].limiting.has_value() && rows[1].limiting.has_value();
+		panel->SetClass("viewhidden", viewed->hidden);
+		const bool limited = !ArgNil(4);  // DESIGN: argument place
+		const auto limit = ArgString(4);  // DESIGN: argument place
+		for (size_t i = 0; i < KEYS.size(); ++i) {
+			const auto card = FindCard(*panel, std::string("eco-") + KEYS[i]);
+			if (!card) continue;
+			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], i == 0, efficiency[i], ProfileIs("ecowarn", false),
+				forced[i] ? forced[i]->c_str() : nullptr, limited ? limit.c_str() : nullptr, ArgNumber(4), both);   // DESIGN: argument place
+		}
+	}
+
+	std::array<E::Readout, 2> rows{};
+	std::array<std::string, 2> reclaim;
+	std::array<std::optional<std::string>, 2> forced;   // DESIGN: argument places
+	std::array<bool, 2> efficiency{};
+	float since = REFRESH;
 };
 
 } // namespace

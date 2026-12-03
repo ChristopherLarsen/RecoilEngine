@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/HudScore/Rows.h"
 
 using namespace KT1::Core::HudScore;
@@ -45,4 +46,14 @@ KT1_CASE("HUD-SCORE-MATCH-LINE", "existing share labels, map dimensions, ranked 
 	KT1_CHECK(MatchLine("no_builders", "Map B", 10240, 10240, true) == "share: no builders  20x20  Map B  ranked");
 	KT1_CHECK(MatchLine("all", "Map B", 10240, 5120, false) == "share: all units  20x10  Map B  unranked");
 	KT1_CHECK(MatchLine("other", "", 0, 0, false) == "share: other  0x0    unranked");
+}
+
+KT1_CASE("HUD-SCORE-QUICK", "Shift gives, Ctrl asks, and only to an ally of a player") {
+	KT1_CHECK(Quick(Cell::Power, false, true, false, false, true) == Act::Give);
+	KT1_CHECK(Quick(Cell::Material, true, true, false, false, true) == Act::AskResource);
+	KT1_CHECK(Quick(Cell::Units, false, true, false, false, true) == Act::GiveUnits);
+	KT1_CHECK(Quick(Cell::Units, true, false, false, false, true) == Act::AskEngineer);
+	KT1_CHECK(Quick(Cell::Power, false, true, true, false, true) == Act::None);
+	KT1_CHECK(Quick(Cell::Power, false, true, false, true, true) == Act::None);
+	KT1_CHECK(Quick(Cell::Power, false, false, false, false, true) == Act::None);
 }

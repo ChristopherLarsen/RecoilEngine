@@ -1,150 +1,401 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U04: the quick strip, its clicks and the idle keys (code/LuaUI/Widgets/hud_quick.lua). The widget answers one question, the
+// face of a unit kind (Ask kind "face": the icon lexicon's markup).
 
 #include "Game/KT1/Core/HudQuick/Actions.h"
+#include "Game/KT1/Core/HudQuick/Strip.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/KT1Registry.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
-#include "Rml/Backends/RmlUi_Backend.h"
+#include "System/Log/ILog.h"
+
 #include "lib/lua/include/LuaInclude.h"
+
+#include <set>
 
 namespace KT1 {
 namespace {
 
-namespace Quick = Core::HudQuick;
+namespace Q = Core::HudQuick;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
 constexpr char NAME[] = "HudQuick";
+constexpr float REFRESH = 0.25f, GLIDE = 0.3f;   // DESIGN: seconds, as the Lua
+constexpr float DOUBLE = 0.35f;           // REQ UI-SPEC 11.2: the double click window, seconds
+constexpr float BLINK = 1.5f;             // PLACEHOLDER (UI-SPEC 5.5 "briefly"): the idle badge's blink, seconds
+constexpr float BLINK_RATE = 4.0f;        // DESIGN: half-cycles a second
+constexpr int ICON = 32;                  // DESIGN: dp inside the 44 dp button
+constexpr int REASK = 8;                  // DESIGN: refreshes between two questions for an icon (2 s)
+constexpr int LEFT = 0, RIGHT = 1, MIDDLE = 2;   // DESIGN: RmlUi's buttons
 
-bool Active(lua_State* L) {
-	if (CLuaHandle::GetHandleSynced(L)) return false;
-	auto* ui = RmlGui::GetLuaState();
-	if (ui == nullptr || CLuaHandle::GetHandle(L) != CLuaHandle::GetHandle(ui)) return false;
-	const auto* rule = Registry::Get().Find(NAME);
-	return rule != nullptr && rule->Enabled() && rule->SwitchMode() == Rule::Mode::On;
-}
+struct Press { int button = LEFT; bool known = false, shift = false, ctrl = false; };
 
-int LReady(lua_State* L) {
-	lua_pushboolean(L, Active(L));
-	return 1;
-}
-
-// Widget arrays are dense and ordered. Holes stop the same walk as ipairs.
-template<class Visit>
-void VisitArray(lua_State* L, int table, Visit visit) {
-	for (int i = 1;; ++i) {
-		lua_rawgeti(L, table, i);
-		if (lua_isnil(L, -1)) {
-			lua_pop(L, 1);
-			return;
-		}
-		visit(i);
-		lua_pop(L, 1);
-	}
-}
-
-int LClick(lua_State* L) {
-	if (!Active(L)) return 0;
-	luaL_checktype(L, 1, LUA_TTABLE);
-	const int after = luaL_checkinteger(L, 2);
-	const auto button = lua_toboolean(L, 3) ? Quick::Button::Left
-		: lua_toboolean(L, 4) ? Quick::Button::Right : Quick::Button::Middle;
-	Quick::Cursor cursor;
-	VisitArray(L, 1, [&](int) {
-		const int unit = luaL_checkinteger(L, -1);
-		cursor.Consider(unit, unit, after);
-	});
-	if (!cursor.First()) return 0;
-	const auto plan = Quick::Click(cursor, button, lua_toboolean(L, 5), lua_toboolean(L, 6),
-		lua_toboolean(L, 7), lua_toboolean(L, 8));
-	if (!plan) return 0;
-	lua_pushinteger(L, plan->focus);
-	lua_pushboolean(L, plan->advance);
-	lua_pushboolean(L, plan->all);
-	lua_pushboolean(L, plan->zoom);
-	lua_pushboolean(L, plan->screen);
-	return 5;
-}
-
-int LCreation(lua_State* L) {
-	if (!Active(L)) return 0;
-	luaL_checktype(L, 1, LUA_TTABLE);
-	const int after = luaL_checkinteger(L, 2);
-	Quick::Cursor cursor;
-	VisitArray(L, 1, [&](int i) { cursor.Consider(i, luaL_checkinteger(L, -1), after); });
-	if (!cursor.First()) return 0;
-	const int index = cursor.Next();
-	lua_rawgeti(L, 1, index);
-	const int selected = luaL_checkinteger(L, -1);
-	lua_pop(L, 1);
-	int left = 0;
-	VisitArray(L, 1, [&](int) { if (luaL_checkinteger(L, -1) > selected) ++left; });
-	lua_pushinteger(L, index);
-	lua_pushinteger(L, selected);
-	lua_pushinteger(L, left);
-	return 3;
-}
-
-int LNearest(lua_State* L) {
-	if (!Active(L)) return 0;
-	luaL_checktype(L, 1, LUA_TTABLE);
-	Quick::RankedChoice best;
-	VisitArray(L, 1, [&](int i) { best.Consider(i, -luaL_checknumber(L, -1)); });
-	if (!best.best) return 0;
-	lua_pushinteger(L, *best.best);
-	return 1;
-}
-
-int LFace(lua_State* L) {
-	if (!Active(L)) return 0;
-	luaL_checktype(L, 1, LUA_TTABLE);
-	const bool factory = lua_toboolean(L, 2);
-	if (factory) {
-		luaL_checktype(L, 3, LUA_TTABLE);
-		luaL_checktype(L, 4, LUA_TTABLE);
-	}
-	Quick::RankedChoice best;
-	VisitArray(L, 1, [&](int i) {
-		const float tier = luaL_checknumber(L, -1);
-		float priority = tier;
-		if (factory) {
-			lua_rawgeti(L, 3, i);
-			const auto domain = luaL_checkstring(L, -1);
-			lua_rawgeti(L, 4, i);
-			priority = Quick::FacePriority(tier, domain, lua_toboolean(L, -1), true);
-			lua_pop(L, 2);
-		}
-		best.Consider(i, priority);
-	});
-	if (!best.best) return 0;
-	lua_pushinteger(L, *best.best);
-	return 1;
-}
-
-int LPlace(lua_State* L) {
-	if (!Active(L)) return 0;
-	const auto result = Quick::Place(luaL_checknumber(L, 1), luaL_checknumber(L, 2),
-		luaL_checknumber(L, 3), luaL_checknumber(L, 4), luaL_checkinteger(L, 5));
-	lua_pushnumber(L, result.top);
-	lua_pushnumber(L, result.fit);
-	return 2;
-}
-
-class HudQuick final : public Rule {
+class HudQuick final: public HudKit::Panel {
 public:
-	HudQuick() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo info{NAME, 1, false, "LuaUI/Widgets/hud_quick.lua (actions and placement)", false};
-		info.persist = Core::Registry::Persist::Stateless;
-		return info;
+	HudQuick(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_quick.lua")) {}
+
+protected:
+	void Taken() override {
+		lastMarkup.reset();
+		lastTop.reset();
+		limit.reset();
+		faces.clear();
+		asked.clear();
+		since = REFRESH;
+		Ranks();
+		if (auto* strip = HudKit::El("quick")) strip->SetAttribute("data-kt1-hud-quick-owner", "native");
+	}
+	void Update(float dt) override {
+		Ranks();
+		since += dt;
+		if (since < REFRESH) return;
+		since = 0.0f;
+		if (++ticks % REASK == 0) asked.clear();   // the icon markup may have changed; the old one stays until the answer
+		Scan();
+		const auto& cmd = lists["cmd"];
+		if (cmd.empty() || !Idle(cmd.front())) idleSince.reset();
+		else if (!idleSince) idleSince = HudKit::Now();
+		Render();
+	}
+	int Event(const std::string& name) override {
+		if (name == "resize") lastTop.reset();
+		else if (name == "render") Render();
+		else if (name == "answer") {
+			auto& face = faces[ArgString(0)];
+			answered = answered || face != ArgString(1);
+			face = ArgString(1);
+		} else if (name == "answered") {
+			if (std::exchange(answered, false)) Render();
+		} else if (name == "icons") {
+			faces.clear();
+			asked.clear();
+			Render();
+		} else if (name == "click") {
+			Press p{static_cast<int>(ArgNumber(1)), !ArgNil(2), ArgBool(2), ArgBool(3)};   // DESIGN: argument place
+			Click(ArgString(0), p);
+		} else if (name == "flyout") {
+			flyout = ArgString(0);
+			lastMarkup.reset();
+			Render();
+		} else if (name == "flyclick") FlyClick(ArgString(0), static_cast<int>(ArgNumber(1)));
+		else if (name == "band") {
+			band.reset();
+			if (!ArgNil(0)) band = ArgNumber(0);
+			Place();
+		} else if (name == "pin") {
+			if (lastTop) lua_pushnumber(L, *lastTop); else lua_pushnil(L);
+			if (limit) lua_pushnumber(L, *limit); else lua_pushnil(L);
+			return 2;                     // DESIGN: top and fit
+		} else if (name == "key") return Push(KeyCycle(ArgString(0), ArgBool(1)));
+		else if (name == "domain") return Push(DomainCycle(ArgString(0)));
+		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
+		else if (name == "tier1") {
+			Scan();
+			std::vector<int> out;
+			for (const int u: lists["builders"]) if (const auto* d = U::Of(L, u); d != nullptr && Q::Tier(*d) == 1.0f) out.push_back(u);
+			U::Select(L, out);
+		}
+		return 0;
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushNamedCFunc(L, "Ready", LReady);
-		LuaPushNamedCFunc(L, "Click", LClick);
-		LuaPushNamedCFunc(L, "Creation", LCreation);
-		LuaPushNamedCFunc(L, "Nearest", LNearest);
-		LuaPushNamedCFunc(L, "Face", LFace);
-		LuaPushNamedCFunc(L, "Place", LPlace);
+private:
+	int Push(std::optional<int> unit) {
+		if (unit) lua_pushnumber(L, *unit); else lua_pushnil(L);
+		return 1;
 	}
+
+	// creation order: the team's units as they appear (those present at the start as listed)
+	void Ranks() {
+		for (const int u: U::OfTeam(M::MyTeam())) if (ranks.emplace(u, next + 1).second) ++next;
+	}
+	int Rank(int unit) {
+		const auto [at, fresh] = ranks.emplace(unit, next + 1);
+		if (fresh) ++next;
+		return at->second;
+	}
+	std::vector<int> ByCreation(std::vector<int> list) {
+		std::sort(list.begin(), list.end(), [this](int a, int b) { return Rank(a) < Rank(b); });
+		return list;
+	}
+
+	bool Idle(int unit) const {
+		const auto* d = U::Of(L, unit);
+		return d != nullptr && (d->factory ? U::FactoryOrders(L, unit, 1) : U::Orders(L, unit, 1)).empty();
+	}
+	std::string_view Domain(const Q::Def& d) const { return Q::Domain(d, d.firstOption == 0 ? nullptr : U::Find(d.firstOption)); }
+
+	void Scan() {
+		for (auto& [id, list]: lists) list.clear();
+		auto units = U::OfTeam(M::MyTeam());
+		std::sort(units.begin(), units.end());
+		for (const int u: units) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || !Q::Relevant(*d) || M::Unit(L, u).build < 1.0f) continue;
+			if (d->CommandUnit()) lists["cmd"].push_back(u);
+			else if (d->factory) {
+				if (!Idle(u) || Q::Excluded(*d)) continue;
+				lists["factories"].push_back(u);
+				lists["fac_" + std::string(Domain(*d))].push_back(u);
+			} else if (Q::Builder(*d) && Idle(u)) lists["builders"].push_back(u);
+		}
+	}
+	std::vector<Q::Kind> Kinds() const {
+		if (ProfileIs("idlefacsplit", true)) return {Q::KINDS_SPLIT.begin(), Q::KINDS_SPLIT.end()};
+		return {Q::KINDS_ONE.begin(), Q::KINDS_ONE.end()};
+	}
+	bool Ours() const { return ProfileString("idleclicks") == "ours"; }
+
+	void Jump(int unit) {
+		const auto at = M::Unit(L, unit);
+		if (at.valid) Call("Spring.SetCameraTarget", {at.x, at.y, at.z, Reduced() ? 0.0f : GLIDE});
+	}
+	bool Reduced() const {
+		const auto v = Profile("reducemotion");
+		const auto* b = std::get_if<bool>(&v);
+		return b == nullptr ? !std::holds_alternative<std::monostate>(v) : *b;
+	}
+
+	void Click(const std::string& kind, const Press& press) {
+		const auto list = lists[kind];
+		if (list.empty()) return;
+		const auto keys = U::Keys();
+		const bool shift = press.known ? press.shift : keys.shift, ctrl = press.known ? press.ctrl : keys.ctrl;
+		const float now = HudKit::Now();
+		auto& last = clicks[kind];
+		const bool twice = last.on && last.button == press.button && now - last.t < DOUBLE;
+		last = {true, press.button, now};
+		const bool original = !Ours() && kind != "cmd";
+		Q::Cursor cursor;
+		for (const int u: list) cursor.Consider(u, u, cursors[kind]);
+		const auto button = press.button == LEFT ? Q::Button::Left : press.button == RIGHT ? Q::Button::Right : Q::Button::Middle;
+		const auto plan = Q::Click(cursor, button, original, twice, shift, ProfileIs("midclickidle", true));
+		if (!plan) return;
+		if (plan->advance) cursors[kind] = plan->focus;
+		auto pick = plan->all ? list : std::vector<int>{plan->focus};
+		if (plan->screen) std::erase_if(pick, [this](int u) { return !U::OnScreen(L, u); });
+		U::Select(L, pick, original ? shift : ctrl);
+		if (plan->zoom) Jump(plan->focus);
+	}
+
+	std::optional<int> Next(const std::vector<int>& list, const std::string& key) {
+		Q::Cursor cursor;
+		for (const int u: list) cursor.Consider(u, Rank(u), keyed[key]);
+		if (!cursor.First()) return std::nullopt;
+		keyed[key] = Rank(cursor.Next());
+		return cursor.Next();
+	}
+	std::optional<int> KeyCycle(const std::string& kind, bool camera) {
+		Scan();
+		const auto list = ByCreation(lists[kind]);
+		const auto unit = Next(list, kind);
+		if (!unit) {
+			LOG("%s", kind == "builders" ? "[HUD] no idle builder" : "[HUD] no idle factory");
+			return std::nullopt;
+		}
+		int left = 0;
+		for (const int u: list) left += Rank(u) > keyed[kind];
+		U::Select(L, {*unit});
+		if (camera) Jump(*unit);
+		LOG("[HUD] idle %s: %d more after this one", kind.c_str(), left);
+		return unit;
+	}
+	std::optional<int> DomainCycle(const std::string& domain) {   // R6: every own factory of it, idle or not
+		std::vector<int> list;
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			const auto* d = U::Of(L, u);
+			if (d != nullptr && d->factory && Domain(*d) == domain) list.push_back(u);
+		}
+		const auto unit = Next(ByCreation(list), "fac_" + domain);
+		if (unit) U::Select(L, {*unit});
+		return unit;
+	}
+	// R7, R8: the nearest idle builder to the cursor's ground point, else to the view centre's
+	std::optional<int> Nearest(bool add) {
+		Scan();
+		const auto mouse = U::Mouse();
+		auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		if (!at) {
+			const auto view = HudKit::ViewSize();
+			at = U::Ground(static_cast<int>(view.width / 2.0f), static_cast<int>(view.height) - 1 - static_cast<int>(view.height / 2.0f));   // DESIGN: the middle
+		}
+		if (!at) return std::nullopt;
+		const auto selection = M::Selection();
+		const std::set<int> selected(selection.begin(), selection.end());
+		Q::RankedChoice best;
+		const auto& builders = lists["builders"];
+		for (const int u: builders) {
+			if (add && selected.contains(u)) continue;
+			const auto p = M::Unit(L, u);
+			if (p.valid) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
+		}
+		if (!best.best) return std::nullopt;
+		// restart with just this builder when the selection holds anything that is not an idle builder
+		const bool pure = std::all_of(selection.begin(), selection.end(), [&](int u) { return std::binary_search(builders.begin(), builders.end(), u); });
+		U::Select(L, {*best.best}, add && pure && !selection.empty());
+		return best.best;
+	}
+
+	std::vector<Q::Entry> Entries(const std::string& kind) {
+		auto out = Q::FlyEntries(kind);
+		for (const int u: lists[kind]) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr) continue;
+			const auto key = (kind == "builders" ? std::string("t") : std::string(Domain(*d))) + Q::TierText(Q::Tier(*d));
+			for (auto& e: out) if (e.key == key) e.units.push_back(u);
+		}
+		return out;
+	}
+	void FlyClick(const std::string& key, int button) {
+		for (const auto& e: Entries(flyout)) {
+			if (e.key != key) continue;
+			if (button != MIDDLE) {
+				U::Select(L, e.units, U::Keys().shift);
+				return;
+			}
+			std::vector<int> keep;        // middle: keep that tier of the on-screen selection
+			for (const int u: M::Selection()) {
+				const auto* d = U::Of(L, u);
+				if (d == nullptr || !U::OnScreen(L, u)) continue;
+				const auto tier = Q::TierText(Q::Tier(*d));
+				if ("t" + tier == key || (tier.size() == 1 && key.back() == tier.front())) keep.push_back(u);
+			}
+			U::Select(L, keep);
+		}
+	}
+
+	std::string Face(int unit) {
+		const auto* d = U::Of(L, unit);
+		if (d == nullptr) return {};
+		const auto key = std::to_string(d->id);
+		if (asked.insert(key).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string("face"), static_cast<float>(d->id)});
+		const auto found = faces.find(key);
+		return found == faces.end() ? std::string() : found->second;
+	}
+	int Shown(const std::string& kind) {  // the unit whose icon the button shows
+		const auto& list = lists[kind];
+		if (kind == "cmd") return list.front();
+		Q::RankedChoice best;
+		for (const int u: list) {
+			const auto* d = U::Of(L, u);
+			const bool factories = kind == "factories";
+			if (d == nullptr && factories) continue;
+			const float tier = d == nullptr ? 0.0f : Q::Tier(*d);
+			const bool big = factories && (tier >= 4.0f || d->Param("tier") == "S");   // DESIGN: the experimental tiers
+			best.Consider(u, Q::FacePriority(tier, factories ? Domain(*d) : std::string_view(), big, factories));
+		}
+		return best.best.value_or(list.front());
+	}
+
+	std::string Markup(std::vector<std::string>& shown) {
+		std::string out;
+		for (const auto& kind: Kinds()) {
+			const std::string id = kind.id;
+			const auto& list = lists[id];
+			const bool cmd = id == "cmd";
+			if (list.empty() || (!cmd && limit && static_cast<float>(shown.size()) >= *limit)) continue;
+			shown.push_back(id);
+			auto tip = Q::KindTip(kind, list.size(), Ours());
+			std::string inner;
+			bool idle = false;
+			if (cmd) {
+				const auto at = M::Unit(L, list.front());
+				idle = Idle(list.front());
+				const float age = idleSince ? HudKit::Now() - *idleSince : 0.0f;
+				const bool lit = idle && idleSince && (Reduced() || age > BLINK || static_cast<int>(std::floor(age * BLINK_RATE)) % 2 == 0);   // DESIGN: the half-cycles
+				inner = Q::HealthBar(at.maxHealth > 0.0f ? std::max(0.0f, at.health / at.maxHealth) : 0.0f, lit);
+				if (!idle) tip.title += " (busy)";
+			} else {
+				inner = "<div class=\"qcount\">" + Q::Count(list.size()) + "</div>";
+				if (flyout == id) inner += Q::Flyout(Entries(id));
+			}
+			out += Q::Button(kind, tip, cmd && !idle, Face(Shown(id)), inner);
+		}
+		return out;
+	}
+
+	void Wire(const std::string& kind) {
+		On("qb-" + kind, "mousedown", [this, kind](const Rml::Dictionary& ev) {
+			if (std::exchange(inFlyout, false)) return;   // a press in the flyout is the flyout's
+			Press p{Rml::Get(ev, "button", 0), ev.find("shift_key") != ev.end() || ev.find("ctrl_key") != ev.end(), Rml::Get(ev, "shift_key", 0) != 0, Rml::Get(ev, "ctrl_key", 0) != 0};
+			if (p.button == RIGHT && kind != "cmd" && Ours()) {
+				flyout = flyout == kind ? std::string() : kind;
+				lastMarkup.reset();
+				Render();
+				return;
+			}
+			if (p.button == RIGHT && Ours()) p.button = LEFT;   // the original's right is its own gesture
+			Click(kind, p);
+		});
+		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) { cursors[kind] = 0; });   // the cycle resets on leaving
+	}
+
+	void Render() {
+		if (!flyout.empty() && lists[flyout].empty()) flyout.clear();
+		std::vector<std::string> shown;
+		auto text = Markup(shown);
+		Show("quick", !text.empty() && !M::Spectating());
+		auto* strip = HudKit::El("quick");
+		if (strip == nullptr) return;
+		if (lastMarkup != text) {
+			strip->SetInnerRML(text);
+			lastMarkup = std::move(text);
+			for (const auto& kind: shown) Wire(kind);
+			if (!flyout.empty()) {
+				On("qfly", "mousedown", [this](const Rml::Dictionary&) { inFlyout = true; });
+				int i = 0;
+				for (const auto& e: Entries(flyout)) {
+					++i;
+					if (!e.units.empty()) On("qf-" + std::to_string(i), "mousedown", [this, key = e.key](const Rml::Dictionary& ev) { FlyClick(key, Rml::Get(ev, "button", 0)); });
+				}
+			}
+		}
+		Place();
+	}
+
+	// the free band between what stands above the strip (minimap, the right column's panels) and below it (chat)
+	std::pair<float, float> Band(Rml::Element& strip) const {
+		const float x0 = strip.GetAbsoluteLeft(), x1 = x0 + strip.GetOffsetWidth();
+		const auto over = [&](Rml::Element* e) {
+			return e != nullptr && e->GetOffsetWidth() > 0.0f && e->GetOffsetHeight() > 0.0f && !e->IsClassSet("hidden")
+				&& e->GetAbsoluteLeft() < x1 && e->GetAbsoluteLeft() + e->GetOffsetWidth() > x0;
+		};
+		float top = 0.0f, bottom = HudKit::ViewSize().height;
+		const auto above = [&](Rml::Element* e) { if (over(e)) top = std::max(top, e->GetAbsoluteTop() + e->GetOffsetHeight()); };
+		above(HudKit::El("minimap"));
+		if (auto* column = HudKit::El("rcol")) for (int i = 0; i < column->GetNumChildren(); ++i) above(column->GetChild(i));
+		for (const char* id: {"chatfeed", "chatline"}) if (auto* e = HudKit::El(id); over(e)) bottom = std::min(bottom, e->GetAbsoluteTop());
+		return {top, bottom};
+	}
+	// the pin (owner 2026-10-30): the strip's top stays put while kinds come and go
+	void Place() {
+		auto* strip = HudKit::El("quick");
+		if (strip == nullptr || strip->IsClassSet("hidden") || strip->GetOffsetWidth() <= 0.0f) return;
+		const auto [lo, hi] = Band(*strip);
+		const auto at = Q::Place(HudKit::ViewSize().height, HudKit::DpRatio(), lo, band.value_or(hi), static_cast<int>(Kinds().size()));
+		if (at.top != lastTop) {
+			lastTop = at.top;
+			strip->SetProperty("top", std::to_string(static_cast<int>(at.top)) + "px");
+		}
+		if (at.fit == limit) return;
+		limit = at.fit;
+		lastMarkup.reset();
+		Render();
+	}
+
+	struct Clicked { bool on = false; int button = LEFT; float t = 0.0f; };
+	std::map<std::string, std::vector<int>> lists;
+	std::map<std::string, int> cursors, keyed;
+	std::map<std::string, Clicked> clicks;
+	std::map<int, int> ranks;             // unit -> creation order
+	int next = 0, ticks = 0;
+	std::map<std::string, std::string> faces;
+	std::set<std::string> asked;
+	std::optional<std::string> lastMarkup;
+	std::optional<float> lastTop, limit, band, idleSince;
+	std::string flyout;
+	bool inFlyout = false, answered = false;
+	float since = REFRESH;
 };
 
 } // namespace
