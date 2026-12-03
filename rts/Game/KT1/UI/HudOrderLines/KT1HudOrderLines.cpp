@@ -130,6 +130,7 @@ protected:
 			"stratZoom.ElmosPerPixel", "hudRally"};
 		return {-48, {   // DESIGN: the widget's layer
 			{"lua", "orderlines", ""},
+			{"lua", "orderribbons", ""},                 // until the formation preview is the engine's alone
 			{"start", "", "queueon"},
 			{"step", "", "", view},
 			{"callin", "DrawGenesis", "genesis", view},

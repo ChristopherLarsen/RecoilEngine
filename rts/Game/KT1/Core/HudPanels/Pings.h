@@ -1,0 +1,53 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 HUD panels: pings at places, the arrow at the view's edge that points at one, and the reclaim label's size. No engine include.
+
+#ifndef KT1_CORE_HUD_PANELS_PINGS_H
+#define KT1_CORE_HUD_PANELS_PINGS_H
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace KT1::Core::HudPanels {
+
+// hud.TextPx: UI scale sizes everything, the text size only the fonts; never below the smallest font
+inline float TextPx(float base, float scale, std::string_view textSize) {
+	constexpr float LEAST = 12.0f, LARGE = 1.15f, LARGER = 1.3f;   // DESIGN (2026-10-28, G-22)
+	const float size = textSize == "large" ? LARGE : textSize == "larger" ? LARGER : 1.0f;
+	return std::max(LEAST, std::floor(base * scale * size + 0.5f));   // DESIGN: rounding
+}
+inline float ReclaimSize(float metal) {                // grows with the value
+	constexpr float BASE = 11.0f, STEP = 1.5f, MOST = 22.0f;   // PLACEHOLDER
+	return std::min(MOST, BASE + std::log(metal + 1.0f) * STEP);
+}
+
+// live pings: one near another refreshes it (one arrow a place), the oldest goes past the cap
+struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; };
+inline void AddEdgePing(std::vector<EdgePing>& list, EdgePing ping) {
+	constexpr float MERGE = 600.0f;                    // PLACEHOLDER: elmos
+	constexpr size_t CAP = 24;                         // PLACEHOLDER
+	for (auto& p: list) {
+		const float dx = p.x - ping.x, dz = p.z - ping.z;
+		if (dx * dx + dz * dz >= MERGE * MERGE) continue;
+		p = std::move(ping);
+		return;
+	}
+	if (list.size() >= CAP) list.erase(list.begin());
+	list.push_back(std::move(ping));
+}
+
+struct EdgeArrow { float x = 0, y = 0, angle = 0; };   // radians
+// where the line from the view's centre to a point off the view (behind: the point is behind the camera) meets the margin
+inline EdgeArrow AtEdge(float sx, float sy, bool behind, float width, float height, float margin) {
+	constexpr float HALF = 0.5f, LEAST = 1e-3f;        // DESIGN: the centre; no division by nothing
+	const float cx = width * HALF, cy = height * HALF;
+	const float turn = behind ? -1.0f : 1.0f, dx = (sx - cx) * turn, dy = (sy - cy) * turn;
+	const float k = std::min((cx - margin) / std::max(std::fabs(dx), LEAST), (cy - margin) / std::max(std::fabs(dy), LEAST));
+	return {cx + dx * k, cy + dy * k, std::atan2(dy, dx)};
+}
+
+} // namespace KT1::Core::HudPanels
+
+#endif

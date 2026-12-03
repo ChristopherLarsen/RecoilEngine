@@ -137,7 +137,7 @@ ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners) {
 	return out;
 }
 
-std::string Badge(const F::Catalog& catalog, const std::string& side) {
+std::string Badge(const F::Catalog& catalog, const std::string& side, const std::string& style) {
 	// PLACEHOLDER (no faction icon art): the race's tag on its colour
 	struct Look { const char* race; const char* tag; const char* colour; };
 	static constexpr Look LOOKS[] = {{"human", "HU", "#3f6f9e"}, {"arachnid", "AR", "#6f8f3a"}, {"grey", "GR", "#7a7f86"}, {"hadean", "HA", "#a4482c"}};   // DESIGN: placeholder colours
@@ -149,7 +149,7 @@ std::string Badge(const F::Catalog& catalog, const std::string& side) {
 		break;
 	}
 	return "<div class=\"faction-badge\" title=\"" + Esc(side) + "\" style=\"display: inline-block; width: 18dp; height: 13dp; margin: 1dp 6dp 0dp 0dp; font-size: 10dp; "
-		"text-align: center; color: #ffffff; background-color: " + look.colour + "; \">" + look.tag + "</div>";
+		"text-align: center; color: #ffffff; background-color: " + look.colour + "; " + style + "\">" + look.tag + "</div>";
 }
 
 } // namespace KT1::Front

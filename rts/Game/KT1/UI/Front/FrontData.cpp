@@ -270,6 +270,17 @@ bool Facts::Rated(const F::Config& cfg) {
 	const auto got = Validate(cfg.options);
 	return got && got->second.ok && got->second.rated;
 }
+bool Facts::RatedMatch() {
+	std::map<std::string, F::Value> options;
+	for (const auto& [key, value]: HudMatch::ModOptions()) options[key] = F::Value(value);
+	const auto got = Validate(options);
+	return got && got->second.ok && got->second.rated;
+}
+F::Catalog Facts::Races() {
+	F::Catalog out;
+	LoadRaces(out);
+	return out;
+}
 std::optional<std::string> Facts::OptionsText(const std::map<std::string, F::Value>& options) {
 	const auto got = Validate(options);
 	if (!got || !got->second.ok) return std::nullopt;
