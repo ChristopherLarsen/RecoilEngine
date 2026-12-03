@@ -98,6 +98,8 @@ public:
 	}
 
 	const std::map<int, Mem::Record>* Records(int a) const { return memory.Records(a); }   // IntelMemoryApi.h
+	Mem::Memory& NativeMemory() { return memory; }
+	const Mem::Units& NativeUnits() const { return units; }
 
 private:
 	static IntelMemory* Self(lua_State* L) {
@@ -324,6 +326,16 @@ private:
 const std::map<int, Core::IntelMemory::Record>* IntelMemoryApi::Records(int allyTeam) {
 	const Rule* r = Registry::Get().Find("IntelMemory");
 	return r != nullptr && r->Enabled() ? static_cast<const IntelMemory*>(r)->Records(allyTeam) : nullptr;
+}
+
+Core::IntelMemory::Memory* IntelMemoryApi::Get() {
+	Rule* r = Registry::Get().Find("IntelMemory");
+	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? &static_cast<IntelMemory*>(r)->NativeMemory() : nullptr;
+}
+
+const Core::IntelMemory::Units* IntelMemoryApi::UnitReads() {
+	const Rule* r = Registry::Get().Find("IntelMemory");
+	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? &static_cast<const IntelMemory*>(r)->NativeUnits() : nullptr;
 }
 
 KT1_REGISTER_SYSTEM(IntelMemory, 4010, IntelMemory)   // the after-move range (KT1Register.h); no GameFrame

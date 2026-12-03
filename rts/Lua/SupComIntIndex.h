@@ -16,6 +16,9 @@ namespace SupComIntIndex {
 	/// C++ forms of SupComIntPut / SupComIntFree (SupComIntFacts.cpp)
 	void PutC(const char* kind, int a, int id, double x, double z, double r2, int stamp, double ce);
 	void FreeC(const char* kind, int a, int id);
+	/// C++ forms of SupComIntInit and SupComIntClear(kind)
+	void InitC(const char* kind, double S, double cell);
+	void ClearC(const char* kind);
 	bool SeesAny(const char* kind, const int* allyTeams, int n, double x, double z);
 	/// save games (SaveGameFullState, CregLoadSaveHandler): every kind's bucket size, cell and circles. The saved Lua remembers
 	/// which kinds it initialised (int_coverage I.kd), so a load must restore them; buckets are rebuilt from the circles (any-hit

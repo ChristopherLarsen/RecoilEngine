@@ -1,0 +1,257 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: IntelCoverage (version 1). Which unit each army sees: the sources and their counter fields, the fakes of jammers,
+// alliance groups, each army's state of each unit, and the calls of the native passes that decide it (LUA-FREE S07).
+//
+// Replaces:   the rest of LuaRules/Gadgets/int_coverage.lua (its GameFrame and unit call-ins; the passes were native already)
+// Switch:     mod option kt1_intelcoverage = 0 / 1. No check mode: it feeds back into what it reads
+// Config:     gamedata/kt1/intelcoverage.lua (elmos_per_mu); the rule's values and per-def data come from the gadget (Values, Defs)
+// Needs:      Intel, IntelLos, IntelFacts, IntelMemory and Economy on
+// Phases:     none: int_coverage's call-ins drive it, at its layer
+// State:      Core/IntelCoverage/CoverageState.h
+// Saved game: Persist::Saved
+// Writes:     the circle index (SupComIntIndex), LOS states of fakes and of records an ally hands over, the radar error vector,
+//             the sight radius of a source that goes under water, rules param int_landed
+// Lua (synced handles only): CoverageLua.cpp
+// Determinism: slots ascending or in the phase lists' order, armies ascending, sets by id; synced random numbers only for a spoof
+//             that starts, in slice order, as the Lua.
+// Doc:        game-build docs/engine/rules/intel-coverage.md
+
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <utility>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Intel/IntelDetectApi.h"
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Lua/LuaParser.h"
+#include "Lua/SupComIntIndex.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
+
+namespace KT1 {
+
+namespace IC = Core::IntelCoverage;
+using IC::NONE;
+using IC::V;
+
+namespace {
+
+constexpr const char* NAME = "IntelCoverage";
+constexpr float INDEX_OFF = -1.0f;      // DESIGN: State::indexCell, the index is not made
+constexpr float MARKERS_EVERY = 0.5f;   // DESIGN: seconds between two looks at the last-known markers
+
+int32_t Every(float seconds, int32_t sps) { return std::max(1, IC::Steps(seconds, sps)); }
+
+} // namespace
+
+IntelCoverage::IntelCoverage() : Rule({NAME, 1, true, "LuaRules/Gadgets/int_coverage.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+IntelCoverage* IntelCoverage::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<IntelCoverage*>(r) : nullptr;
+}
+
+void IntelCoverage::LoadConfig(const LuaTable& cfg) { elmosPerMu = cfg.GetFloat("elmos_per_mu", 0); }
+void IntelCoverage::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", elmosPerMu); }
+
+void IntelCoverage::Start() {
+	const Rule* eco = Registry::Get().Find("Economy");
+	if (!IntelDetectApi::Active() || !IntelFactsApi::Active() || IntelMemoryApi::Get() == nullptr || eco == nullptr || eco->SwitchMode() != Mode::On) {
+		LOG_L(L_FATAL, "[KT1] kt1_intelcoverage needs kt1_intel, kt1_intellos, kt1_intelfacts, kt1_intelmemory and kt1_economy on");
+		std::abort();
+	}
+	stepsPerSecond = Core::Rate::StepsPerSecond();
+	state.book.Reset(unitHandler.MaxUnits());
+	state.indexCell.fill(INDEX_OFF);
+	state.fieldCell = INDEX_OFF;
+}
+
+void IntelCoverage::Save(Core::Registry::Writer& w) const { IC::Save(state, w); }
+bool IntelCoverage::Load(Core::Registry::Reader& r, uint32_t version) {
+	needInit = true;
+	return version == IC::SAVE_VERSION && IC::Load(state, unitHandler.MaxUnits(), r);
+}
+
+void IntelCoverage::All(std::vector<int32_t>& ids) {
+	for (const CUnit* u : unitHandler.GetActiveUnits()) ids.push_back(u->id);   // Spring.GetAllUnits' order
+}
+bool IntelCoverage::Exists(int32_t unit) { return unitHandler.GetUnit(unit) != nullptr; }
+void IntelCoverage::SlotIs(int32_t slot, int32_t unit) {
+	if (state.cloaked.size() <= static_cast<size_t>(slot)) state.cloaked.resize(slot + 1, 0);
+	state.cloaked[slot] = 0;
+	IntelFactsApi::Slot(slot, unit);
+}
+
+void IntelCoverage::SetValues(const IC::Values& v) {
+	state.values = v;
+	needInit = true;
+}
+
+void IntelCoverage::SetDefs(std::vector<IC::Def> defs) {
+	state.defs = std::move(defs);
+	needInit = true;
+	std::vector<Core::IntelDetect::Def> d;
+	for (const IC::Def& x : state.defs) d.push_back({x.floater, x.fakes > 0, x.canMove, x.hover, true});
+	IntelDetectApi::Defs(d);
+}
+
+void IntelCoverage::UnitCreated(int32_t unit, int32_t def) {
+	state.book.Created();
+	state.fresh.insert(unit);
+	IntelFactsApi::Fresh(unit, true);
+	IntelFactsApi::Unsettle(unit);
+	const IC::Def& d = state.DefOf(def);
+	const bool jammer = d.fakes > 0;
+	if (jammer) state.jammers.insert(unit);
+	const bool radii = std::any_of(d.r.begin(), d.r.end(), [](float r) { return r > 0; });
+	if (!radii && !jammer) return;
+	IC::Source s;
+	const auto set = [&s](size_t k, float r) {
+		s.has[k] = true;
+		s.r[k] = r;
+		if (k >= IC::FIELD0) { s.field[k - IC::FIELD0].has = true; s.field[k - IC::FIELD0].r = r; }
+	};
+	for (size_t k = 0; k < IC::KINDS; ++k)
+		if (d.r[k] > 0) set(k, d.r[k]);
+	if (jammer && state.values.On(V::JamHides)) set(IC::JAM_FIELD, d.jamRadius);
+	if (s.has[IC::WATER_VISION] && !s.has[IC::VISION]) set(IC::VISION, 0);   // under water only
+	state.sources[unit] = std::move(s);
+	Push(unit);
+}
+
+// F.SrcPush: the facts pass is told a unit's source
+void IntelCoverage::Push(int32_t unit) {
+	const auto it = state.sources.find(unit);
+	if (it == state.sources.end()) { IntelFactsApi::Source(unit, nullptr, nullptr, false, nullptr); return; }
+	const IC::Source& s = it->second;
+	static constexpr IC::Kind SENSORS[IntelFactsCore::NSENS] = {IC::RADAR, IC::SONAR, IC::OMNI, IC::WATER_VISION};   // the facts pass's order
+	float radii[IntelFactsCore::NSENS];
+	bool any = false;
+	for (int k = 0; k < IntelFactsCore::NSENS; ++k) {
+		radii[k] = s.has[SENSORS[k]] ? s.r[SENSORS[k]] : -1.0f;
+		any = any || s.has[SENSORS[k]];
+	}
+	IntelFactsApi::Source(unit, s.has[IC::VISION] ? &s.r[IC::VISION] : nullptr, s.has[IC::WATER_VISION] ? &s.r[IC::WATER_VISION] : nullptr,
+		s.NeedsFinish(), any ? &radii : nullptr);
+}
+
+void IntelCoverage::FreeFields(IC::Source& s, int32_t unit) {
+	for (size_t k = 0; k < IC::FIELDS; ++k) {
+		auto& pc = s.field[k].pc;
+		if (pc.placed) SupComIntIndex::FreeC(IC::KIND_NAME[k + IC::FIELD0], pc.a, unit);
+		pc = {};
+	}
+}
+
+void IntelCoverage::UnitDestroyed(int32_t unit) {
+	state.book.Destroyed(unit);
+	state.built.erase(unit);
+	state.fresh.erase(unit);
+	IntelFactsApi::Fresh(unit, false);
+	IntelFactsApi::Unsettle(unit);
+	if (const auto it = state.sources.find(unit); it != state.sources.end()) {
+		FreeFields(it->second, unit);
+		state.sources.erase(it);
+	}
+	state.jammers.erase(unit);
+	Push(unit);
+	auto* memory = IntelMemoryApi::Get();
+	for (const auto& [a, army] : state.armies) memory->Died(a, unit, army.Of(unit) == IC::Seen::Sight);
+	state.UnitGone(unit);
+	IntelDetectApi::Forget(unit);
+}
+
+void IntelCoverage::UnitGiven(int32_t unit) {
+	IntelFactsApi::Fresh(unit, true);
+	IntelFactsApi::Unsettle(unit);
+	state.UnitGiven(unit);
+	IntelMemoryApi::Get()->Unwatch(unit);
+	IntelDetectApi::Forget(unit);
+}
+
+void IntelCoverage::Unsettle(int32_t unit) { IntelFactsApi::Unsettle(unit); }
+void IntelCoverage::FakePlaced(int32_t fake, int32_t jammer) { state.fakeOf[fake] = jammer; }
+void IntelCoverage::FakesGone(int32_t jammer) {
+	state.jamming.erase(jammer);
+	std::erase_if(state.fakeOf, [jammer](const auto& f) { return f.second == jammer; });
+}
+
+// GG.Int.SetRadius (engine cases)
+void IntelCoverage::SetRadius(int32_t unit, IC::Kind kind, float r) {
+	IC::Source& s = state.sources[unit];
+	const bool on = r > 0;
+	s.has[kind] = on;
+	s.r[kind] = on ? r : 0;
+	if (kind >= IC::FIELD0) {
+		IC::Field& f = s.field[kind - IC::FIELD0];
+		const auto placed = f.pc;
+		f = IC::Field{};
+		f.has = on;
+		f.r = s.r[kind];
+		f.pc = placed;
+	}
+	IntelFactsApi::Unsettle(unit);
+	Push(unit);
+	if (kind == IC::VISION && !on) FreeFields(s, unit);   // its circles go now
+}
+
+// the jammers (REQ SPC-006, INT-008 v2 R2): which place their fakes and which lose them this step; the gadget makes the units
+const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
+	actions.clear();
+	if (f % Every(MARKERS_EVERY, stepsPerSecond) == 0) {
+		std::vector<Core::IntelMemory::Expired> expired;
+		IntelMemoryApi::Get()->Expire(f, state.values[V::LastKnownFade] * static_cast<float>(stepsPerSecond), expired);
+	}
+	state.book.List(f, Every(1.0f, stepsPerSecond), *this);
+	const Core::SimHost::EventBatch none;
+	const SimContext c{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
+	for (const int32_t j : state.jammers) {
+		if (state.ResetStep(j, f, stepsPerSecond)) {
+			actions.push_back({j, false});
+			state.jamming.erase(j);
+		}
+		const auto gap = state.jamGap.find(j);
+		if (gap != state.jamGap.end() && f >= gap->second && state.jamming.count(j) == 0) state.jamGap.erase(gap);
+		const CUnit* u = unitHandler.GetUnit(j);
+		if (u == nullptr) continue;
+		const bool on = u->activated && !u->beingBuilt && u->GetTransporter() == nullptr && !Economy::UpkeepBlocksWork(c, j) && state.jamGap.count(j) == 0;
+		const bool placed = state.jamming.count(j) != 0;
+		if (on == placed) continue;
+		actions.push_back({j, on});
+		if (on) state.jamming.insert(j);
+		else state.jamming.erase(j);
+	}
+	return actions;
+}
+
+const char* IntelCoverageApi::StateName(int allyTeam, int unit) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	if (r == nullptr) return nullptr;
+	const auto it = r->state.armies.find(allyTeam);
+	if (it == r->state.armies.end()) return nullptr;
+	switch (it->second.Of(unit)) {
+		case IC::Seen::Sight: return "seen";
+		case IC::Seen::Contact: return "contact";
+		case IC::Seen::None: return "none";
+		case IC::Seen::Nothing: break;
+	}
+	return nullptr;
+}
+bool IntelCoverageApi::Active() { return IntelCoverage::Find() != nullptr; }
+bool IntelCoverageApi::HasArmy(int allyTeam) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr && r->state.armies.count(allyTeam) != 0;
+}
+
+// ORDER: 4005, after IntelFacts (4000) and IntelLos (4001)
+KT1_REGISTER_SYSTEM(IntelCoverage, 4005, IntelCoverage)
+
+} // namespace KT1

@@ -257,6 +257,16 @@ bool SupComIntIndex::SeesAny(const char* kind, const int* allyTeams, int n, doub
 	return !ts.empty() && SeesOne(ki->second, ts, x, z);
 }
 
+void SupComIntIndex::InitC(const char* kind, double S, double cell)
+{
+	Kind& k = kinds[kind];
+	if (S != k.S) for (auto& p : k.teams) { p.second.circles.clear(); p.second.buckets.clear(); }   // boxes depend on S
+	k.S = S;
+	k.cell = cell;
+}
+
+void SupComIntIndex::ClearC(const char* kind) { kinds.erase(kind); }
+
 void SupComIntIndex::PutC(const char* kind, int a, int id, double x, double z, double r2, int stamp, double ce)
 {
 	PutK(&kinds[kind], a, id, x, z, r2, stamp, ce);   // a kind not yet initialised takes the defaults, as SupComIntPut

@@ -1,4 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 lint: allow-file file-size the native doors of IntelCoverage stand beside the Lua ones until S07 deletes the Lua doors
 // KT1 rule: IntelFacts (version 1; LUA-FREE S06). int_coverage's facts pass with the facts held here, read on demand.
 //
 // Replaces:   the bulk copy of rts/Lua/SupComIntFacts.cpp (Spring.SupComIntFactsRun writes 27 columns into int_coverage's F
@@ -27,6 +28,7 @@
 #include <utility>
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
 #include "Game/KT1/Core/Intel/IntelFactsState.h"
+#include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -124,6 +126,89 @@ private:
 	bool ValidId(int u) const { return u >= 0 && u < (int)units.size(); }
 	static bool Flag(const std::vector<uint8_t>& v, int d) { return d >= 0 && (size_t)d < v.size() && v[d] != 0; }
 
+	void SetSource(int u, const float* vision, const float* water, bool nv, const float (*sensors)[NSENS]) {   // a sensor radius below 0: none
+		Src& s = srcs[u];
+		if (vision == nullptr && water == nullptr && !nv && sensors == nullptr) {
+			if (s.present) FreeAll(s, u);
+			s = Src{};
+			units[u].built = false;
+			return;
+		}
+		s.present = true;
+		s.hasV = vision != nullptr; s.vr = s.hasV ? *vision : 0.0f;
+		s.hasW = water != nullptr; s.wr = s.hasW ? *water : 0.0f;
+		s.nv = nv;
+		s.anySens = false;
+		for (int k = 0; k < NSENS; ++k) {
+			const bool has = sensors != nullptr && (*sensors)[k] >= 0.0f;
+			Sens& c = s.sens[k];
+			if (!has && c.has) FreeSens(c, k, u);
+			c.has = has; c.r = has ? (*sensors)[k] : 0.0f;
+			s.anySens = s.anySens || has;
+		}
+	}
+	void SetSlot(int j, int u) {
+		if (j < 1) return;
+		if (j >= (int)slots.size()) slots.resize(j + 1);
+		SlotRec& sr = slots[j];
+		if (sr.u >= 0 && ValidId(sr.u) && units[sr.u].slot == j) units[sr.u].slot = -1;
+		sr.u = u;
+		if (sr.u < 0) { sr.readU = -1; sr.hasRow = false; }                // F.Drop: F.ids[j] = nil
+		if (ValidId(sr.u)) units[sr.u].slot = j;
+	}
+	void SetFresh(int u, bool on) {
+		if (!ValidId(u)) return;
+		units[u].fresh = on;
+		if (on) freshIds.push_back(u);
+	}
+	void EndRun(bool all0, int stamp) {
+		if (all0) Sweep(stamp);                                            // in shadow too: it frees no index circle there (lastShadow)
+		for (const int u : freshIds) if (ValidId(u)) units[u].fresh = false;   // int_coverage clears F.fresh after the pass
+		freshIds.clear();
+	}
+
+public:
+	// ---- the native caller's doors (IntelFactsApi.h) ----
+	bool NativeInit(const Cfg& c) {
+		cfg = c;
+		const C::Geometry& g = cfg.rules.geo;
+		cfg.ok = g.fe > 0.0f && g.ce > 0.0f && cfg.rules.cell > 0.0f;
+		for (int k = 0; k < NSENS; ++k) if (!(cfg.sensCell[k] > 0.0f)) cfg.ok = false;
+		return cfg.ok;
+	}
+	bool NativeRun(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, IntelFactsApi::Out& to) {
+		if (!cfg.ok) return false;
+		ScopedTimer t(hashString("KT1::IntelFacts"));
+		to.fin.clear(); to.drop.clear(); to.events.clear();
+		out = &to;
+		lean = true;
+		lastShadow = false;
+		const float FG = (float)cfg.rules.steps.FG, f = (float)frame, ff = C::Mod(f, FG);
+		Counts counts;
+		for (int ci = 0; ci < n; ++ci) {
+			const int i = part ? cand[ci] : ci + 1;
+			if (i >= 1 && i < (int)slots.size()) Candidate(i, f, FG, ff, stamp, all0, false, nullptr, counts);
+		}
+		EndRun(all0, stamp);
+		out = nullptr;
+		return true;
+	}
+	void NativeSource(int u, const float* vision, const float* water, bool nv, const float (*sensors)[NSENS]) {
+		if (ValidId(u)) SetSource(u, vision, water, nv, sensors);
+	}
+	void NativeAnswers(int u, bool upkeepOff, float scale) {
+		if (!ValidId(u) || !srcs[u].present) return;
+		srcs[u].upOff = upkeepOff;
+		srcs[u].scale = scale;
+	}
+	void NativeReset() { for (size_t u = 0; u < srcs.size(); ++u) if (srcs[u].present) FreeAll(srcs[u], (int)u); }
+	void NativeSlot(int j, int u) { SetSlot(j, u); }
+	void NativeFresh(int u, bool on) { SetFresh(u, on); }
+	void NativeUnsettle(int u) { if (ValidId(u)) srcs[u].calm = false; }
+	const C::Row* NativeRow(int j) const { return (j < 1 || j >= (int)slots.size()) ? nullptr : &slots[j].row; }
+	const Cfg& NativeCfg() const { return cfg; }
+
+private:
 	// ---- circles (the index writes; never in shadow) ----
 	void FreeSens(Sens& c, int k, int u) {
 		if (c.pc.a == NONE) return;
@@ -193,7 +278,7 @@ private:
 		if (air) {
 			if (landed) r = r * R.landedVision;
 			const int lv = landed ? 1 : 0;
-			if (s.landed != lv) { s.landed = lv; PushEv(L, EV, nEv, u, EV_LANDED, lv); }
+			if (s.landed != lv) { s.landed = lv; OutEv(L, EV, nEv, u, EV_LANDED, lv); }
 		}
 		if (sub) r = s.hasW ? s.wr : r;
 		s.hasDr = liveV && r > 0.0f; s.dr = s.hasDr ? r : 0.0f;
@@ -227,6 +312,18 @@ private:
 		return true;
 	}
 
+	// what Run answers: into Lua's tables, or into a native caller's lists (out)
+	void OutEv(lua_State* L, int EV, int& n, int u, float code, int v) {
+		if (out == nullptr) { PushEv(L, EV, n, u, code, v); return; }
+		n += 1;
+		out->events.push_back({u, code == EV_LANDED, v == 1});
+	}
+	void OutPair(lua_State* L, int t, std::vector<IntelFactsApi::Pair>* to, int& n, int a, int b) {
+		if (to == nullptr) { Push2(L, t, n, (float)a, (float)b); return; }
+		n += 1;
+		to->push_back({a, b});
+	}
+
 	struct Counts { int rd = 0, st = 0, sh = 0, fin = 0, drop = 0, ev = 0; };
 
 	// the row back into F (not in shadow): the wide five always, the rest when whole
@@ -256,7 +353,7 @@ private:
 		n.rd += 1;
 		const CUnit* unit = unitHandler.GetUnit(u);
 		if (unit == nullptr) {                                             // gone without a destroy event: F.Drop after the call
-			Push2(L, DROP, n.drop, (float)i, (float)u);
+			OutPair(L, DROP, out != nullptr ? &out->drop : nullptr, n.drop, i, u);
 			n.st += 1;
 			return;
 		}
@@ -278,8 +375,8 @@ private:
 		const bool luaDef = Flag(cfg.lua, row.def);
 		const bool sensOn = cfg.sensors == SENS_ON;
 		const bool luaFin = luaDef || (s.present && (s.nv || (!s.hasV && !(sensOn && s.anySens))));
-		if (!shadow) WriteRow(L, i, row, luaDef, !lean || luaFin || Flag(cfg.full, row.def));
-		if (luaFin) Push2(L, FIN, n.fin, (float)i, (float)fl);
+		if (!shadow && out == nullptr) WriteRow(L, i, row, luaDef, !lean || luaFin || Flag(cfg.full, row.def));
+		if (luaFin) OutPair(L, FIN, out != nullptr ? &out->fin : nullptr, n.fin, i, fl);
 		if (!s.present || (!s.hasV && !(cfg.sensors != SENS_LUA && s.anySens))) return;
 		SourceOf(s, u, row, fl, air, f, stamp, all0, shadow, L, EV, n);
 	}
@@ -298,7 +395,7 @@ private:
 		const bool liveV = !carried && (un.built || cfg.unfinished);
 		if (Vision(s, u, row.own, row.px, row.pz, liveV, row.landed, air, row.sub, all0, f, stamp, shadow, L, EV, n.ev)) n.sh += 1;
 		const int uv = row.sub ? 1 : 0;                                    // the engine's sight radius follows the water radius
-		if (s.hasW && liveV && s.under != uv) { s.under = uv; PushEv(L, EV, n.ev, u, EV_UNDER, uv); }
+		if (s.hasW && liveV && s.under != uv) { s.under = uv; OutEv(L, EV, n.ev, u, EV_UNDER, uv); }
 		const bool other = s.nv || s.anySens;
 		un.nv = other;
 		s.calm = !other && un.built && !carried && !Flag(cfg.cloak, row.def) && s.hasDr && s.st.fresh != 0;
@@ -328,6 +425,7 @@ private:
 	static int LSensorCircle(lua_State* L);
 
 	// cfg, units, freshIds, srcs, slots, lastShadow: C::State (saved)
+	IntelFactsApi::Out* out = nullptr;    // a native Run in progress: where its answers go
 	bool lean = false;                    // this Run's lean flag
 	int col[C_N] = {};                    // this Run's stack index of each F column
 };
@@ -368,33 +466,17 @@ int IntelFacts::LSource(lua_State* L) {
 	if (r == nullptr) return 0;
 	const int u = luaL_checkint(L, 1);
 	if (!r->ValidId(u)) return 0;
-	Src& s = r->srcs[u];
-	const bool any = !lua_isnoneornil(L, 2) || !lua_isnoneornil(L, 3) || lua_toboolean(L, 4) || lua_istable(L, 5);
-	if (!any) {
-		if (s.present) r->FreeAll(s, u);
-		s = Src{};
-		r->units[u].built = false;
-		return 0;
-	}
-	s.present = true;
-	s.hasV = lua_isnumber(L, 2); s.vr = s.hasV ? (float)lua_tonumber(L, 2) : 0.0f;
-	s.hasW = lua_isnumber(L, 3); s.wr = s.hasW ? (float)lua_tonumber(L, 3) : 0.0f;
-	s.nv = lua_toboolean(L, 4);
-	s.anySens = false;
+	const bool hasV = lua_isnumber(L, 2), hasW = lua_isnumber(L, 3), sens = lua_istable(L, 5), nv = lua_toboolean(L, 4);
+	const float v = hasV ? lua_tofloat(L, 2) : 0.0f, w = hasW ? lua_tofloat(L, 3) : 0.0f;
+	float radii[NSENS];
 	for (int k = 0; k < NSENS; ++k) {
-		float rr = 0.0f;
-		bool has = false;
-		if (lua_istable(L, 5)) {
-			lua_getfield(L, 5, SENS_NAME[k]);
-			has = lua_isnumber(L, -1);
-			if (has) rr = (float)lua_tonumber(L, -1);
-			lua_pop(L, 1);
-		}
-		Sens& c = s.sens[k];
-		if (!has && c.has) r->FreeSens(c, k, u);
-		c.has = has; c.r = rr;
-		s.anySens = s.anySens || has;
+		radii[k] = -1.0f;
+		if (!sens) continue;
+		lua_getfield(L, 5, SENS_NAME[k]);
+		if (lua_isnumber(L, -1)) radii[k] = lua_tofloat(L, -1);
+		lua_pop(L, 1);
 	}
+	r->SetSource(u, hasV ? &v : nullptr, hasW ? &w : nullptr, nv, sens ? &radii : nullptr);
 	return 0;
 }
 
@@ -419,13 +501,7 @@ int IntelFacts::LSlot(lua_State* L) {
 	IntelFacts* r = Self(L);
 	if (r == nullptr) return 0;
 	const int j = luaL_checkint(L, 1);
-	if (j < 1) return 0;
-	if (j >= (int)r->slots.size()) r->slots.resize(j + 1);
-	SlotRec& sr = r->slots[j];
-	if (sr.u >= 0 && r->ValidId(sr.u) && r->units[sr.u].slot == j) r->units[sr.u].slot = -1;
-	sr.u = lua_isnumber(L, 2) ? lua_toint(L, 2) : -1;
-	if (sr.u < 0) { sr.readU = -1; sr.hasRow = false; }                // F.Drop: F.ids[j] = nil
-	if (r->ValidId(sr.u)) r->units[sr.u].slot = j;
+	r->SetSlot(j, lua_isnumber(L, 2) ? lua_toint(L, 2) : -1);
 	return 0;
 }
 
@@ -433,9 +509,7 @@ int IntelFacts::LFresh(lua_State* L) {
 	IntelFacts* r = Self(L);
 	if (r == nullptr) return 0;
 	const int u = luaL_checkint(L, 1);
-	if (!r->ValidId(u)) return 0;
-	r->units[u].fresh = lua_toboolean(L, 2);
-	if (r->units[u].fresh) r->freshIds.push_back(u);
+	r->SetFresh(u, lua_toboolean(L, 2));
 	return 0;
 }
 
@@ -478,9 +552,7 @@ int IntelFacts::LRun(lua_State* L) {
 		if (part) { lua_rawgeti(L, 1, ci); i = lua_toint(L, -1); lua_pop(L, 1); }
 		if (i >= 1 && i < (int)r->slots.size()) r->Candidate(i, f, FG, ff, stamp, all0, shadow, L, n);
 	}
-	if (all0) r->Sweep(stamp);                                         // in shadow too: it frees no index circle there (lastShadow)
-	for (const int u : r->freshIds) if (r->ValidId(u)) r->units[u].fresh = false;   // int_coverage clears F.fresh after the pass
-	r->freshIds.clear();
+	r->EndRun(all0, stamp);
 	lua_pushnumber(L, n.rd); lua_pushnumber(L, n.st); lua_pushnumber(L, n.sh);
 	lua_pushnumber(L, n.fin); lua_pushnumber(L, n.drop); lua_pushnumber(L, n.ev);
 	return 6;
@@ -563,7 +635,31 @@ int IntelFacts::LSensorCircle(lua_State* L) {
 	return 0;
 }
 
+IntelFacts* Native() {
+	Rule* r = Registry::Get().Find("IntelFacts");
+	return r != nullptr && r->SwitchMode() == Rule::Mode::On ? static_cast<IntelFacts*>(r) : nullptr;
+}
+
 } // namespace
+
+namespace IntelFactsApi {
+bool Active() { return Native() != nullptr; }
+bool Init(const C::Cfg& cfg) { IntelFacts* r = Native(); return r != nullptr && r->NativeInit(cfg); }
+void Source(int u, const float* vision, const float* water, bool nv, const float (*sensors)[NSENS]) {
+	if (IntelFacts* r = Native()) r->NativeSource(u, vision, water, nv, sensors);
+}
+void Answers(int u, bool upkeepOff, float scale) { if (IntelFacts* r = Native()) r->NativeAnswers(u, upkeepOff, scale); }
+void Reset() { if (IntelFacts* r = Native()) r->NativeReset(); }
+void Slot(int j, int u) { if (IntelFacts* r = Native()) r->NativeSlot(j, u); }
+void Fresh(int u, bool on) { if (IntelFacts* r = Native()) r->NativeFresh(u, on); }
+void Unsettle(int u) { if (IntelFacts* r = Native()) r->NativeUnsettle(u); }
+bool Run(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, Out& out) {
+	IntelFacts* r = Native();
+	return r != nullptr && r->NativeRun(cand, part, n, frame, stamp, all0, out);
+}
+const C::Row* RowOf(int slot) { const IntelFacts* r = Native(); return r != nullptr ? r->NativeRow(slot) : nullptr; }
+const C::Cfg* Config() { const IntelFacts* r = Native(); return r != nullptr ? &r->NativeCfg() : nullptr; }
+} // namespace IntelFactsApi
 
 KT1_REGISTER_SYSTEM(IntelFacts, 4000, IntelFacts)
 
