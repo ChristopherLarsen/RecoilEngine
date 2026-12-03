@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "PassHost.h"
+#include "PassWatch.h"
 
 #include <algorithm>
 #include <iterator>
@@ -120,6 +121,11 @@ public:
 			if (rule == nullptr) continue;
 			ScopedTimer t(hashString(rule->TimerName().c_str()));
 			rule->RunPass(p.name, frame);
+			if (PassWatch::Watched(p.name, "GameFrame")) {
+				lua_pushnumber(stack.L, frame);
+				Watcher(false, p, "GameFrame", lua_gettop(stack.L), 0);
+				lua_pop(stack.L, 1);
+			}
 		}
 	}
 	// the handler's gadgets get Initialize as they load, in their order
@@ -390,6 +396,12 @@ private:
 			ScopedTimer t(hashString(rule->TimerName().c_str()));
 			Asked q{rule, &p, callin, 0};
 			lua_checkstack(L, STACK);
+			const bool watched = PassWatch::Watched(p.name, callin);
+			if (watched) {
+				args(L);
+				Watcher(true, p, callin, top + 1, 0);
+				lua_settop(L, top);
+			}
 			lua_pushcfunction(L, Run);
 			lua_pushlightuserdata(L, &q);
 			args(L);
@@ -398,10 +410,21 @@ private:
 				lua_settop(L, top);
 				continue;
 			}
+			if (watched) {
+				const int answers = lua_gettop(L);
+				args(L);
+				Watcher(false, p, callin, answers + 1, answers - top);
+				lua_settop(L, answers);
+			}
 			const bool end = lua_gettop(L) > top && answer(L, top + 1);
 			lua_settop(L, top);
 			if (end) return;
 		}
+	}
+
+	// development: a watcher is told; the arguments are the stack's from `first` up, the answers the `answers` values below them
+	void Watcher(bool before, const Core::Registry::LayerPass& p, const char* callin, int first, int answers) {
+		PassWatch::Tell(before, p.name, callin, stack.L, first, lua_gettop(stack.L), first - answers, first - 1);
 	}
 
 	void Check() {

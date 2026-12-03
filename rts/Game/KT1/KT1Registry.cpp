@@ -25,6 +25,7 @@
 #include "Host/HostReset.h"
 #include "Host/LobbySwitches.h"
 #include "Host/PassHost.h"
+#include "Host/PassWatch.h"
 #include "Host/RunPlan.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
@@ -517,6 +518,7 @@ void Registry::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Passes", LuaPasses);
 	LuaPushRawNamedCFunc(L, "RunPass", LuaRunPass);
 	LuaPushRawNamedCFunc(L, "PassCall", LuaPassCall);
+	PassWatch::PushLua(L);
 	LuaPushRawNamedCFunc(L, "Enabled", LuaEnabled);
 	LuaPushRawNamedCFunc(L, "Mode", LuaMode);
 	LuaPushRawNamedCFunc(L, "SetEnabled", LuaSetEnabled);
