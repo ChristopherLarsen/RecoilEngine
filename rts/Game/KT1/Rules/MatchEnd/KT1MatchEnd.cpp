@@ -287,19 +287,26 @@ MatchEnd* Self(lua_State* L) {
 }
 int Int(lua_State* L, int i) { return luaL_checkint(L, i); }
 
-float Num(lua_State* L, const char* key) {
-	lua_getfield(L, A1, key);
-	const float v = lua_tofloat(L, -1);
-	lua_pop(L, 1);
-	return v;
-}
-int LValues(lua_State* L) {   // { check, confirm, end_delay, grace, keep, vote_window, ... } in steps
+int LValues(lua_State* L) {   // { check, confirm, end_delay, grace, keep, vote_window, ... } in steps: those given
 	MatchEnd* r = Self(L);
 	luaL_checktype(L, A1, LUA_TTABLE);
 	ME::Values& v = r->state.values;
-	const auto I = [L](const char* key) { return static_cast<int32_t>(Num(L, key)); };
-	v = {I("check"), I("confirm"), I("end_delay"), I("grace"), I("keep"), Num(L, "vote_window"), Num(L, "first_request_after"),
-		Num(L, "requester_wait"), Num(L, "team_wait"), I("unanimous_team_max"), I("large_team_no_allowed"), Num(L, "recall_forbidden") != 0};
+	const auto Give = [L](const char* key, auto& to) {
+		lua_getfield(L, A1, key);
+		if (lua_isnumber(L, -1)) to = static_cast<std::remove_reference_t<decltype(to)>>(lua_tofloat(L, -1));
+		lua_pop(L, 1);
+	};
+	Give("check", v.check);
+	Give("confirm", v.confirm);
+	Give("end_delay", v.endDelay);
+	Give("grace", v.grace);
+	Give("keep", v.keep);
+	Give("vote_window", v.voteWindow);
+	Give("first_request_after", v.firstRequest);
+	Give("requester_wait", v.requesterWait);
+	Give("team_wait", v.teamWait);
+	Give("unanimous_team_max", v.unanimousMax);
+	Give("large_team_no_allowed", v.largeNo);
 	return 0;
 }
 int LKinds(lua_State* L) {   // t[defID] = UnitKind bits
@@ -314,9 +321,9 @@ int LKinds(lua_State* L) {   // t[defID] = UnitKind bits
 	}
 	return 0;
 }
-int LOwn(lua_State* L) {   // the game's own values and kinds again, after a fixture
-	Self(L)->UseValues(MatchFacts::Option("m1_fixture"), !MatchFacts::Design());
-	Self(L)->UseKinds();
+int LOwn(lua_State* L) {   // the game's own values ("values") or kinds ("kinds") again, after a fixture
+	if (std::string(luaL_checkstring(L, A1)) == "kinds") Self(L)->UseKinds();
+	else Self(L)->UseValues(MatchFacts::Option("m1_fixture"), !MatchFacts::Design());
 	return 0;
 }
 int LReset(lua_State* L) { Asked(*Self(L)).book.Reset(); return 0; }

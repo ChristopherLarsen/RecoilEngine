@@ -159,7 +159,7 @@ void MatchObserversApi::Defeated(int32_t team, int32_t f) {
 	if (MatchObservers* r = MatchObservers::Find()) r->Defeated(team, f);
 }
 
-// ORDER: 4845, after MatchEnd (4770), which tells it of defeats
-KT1_REGISTER_SYSTEM(MatchObservers, 4845, MatchObservers)
+// ORDER: 4846, after MatchEnd (4770), which tells it of defeats
+KT1_REGISTER_SYSTEM(MatchObservers, 4846, MatchObservers)
 
 } // namespace KT1

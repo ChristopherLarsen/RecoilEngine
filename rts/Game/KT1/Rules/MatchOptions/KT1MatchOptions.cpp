@@ -24,6 +24,7 @@
 //   Rated()  DevRun()  Lenient()  SimText()
 //   Request(id, value)      -> true, or false and "unknown option" | "outside the domain" | "frozen"
 //   CheckClient(config)     -> true, or false and the first differing option id
+//   Test(id, value)         a test's value, past the freeze
 //   AllowUnitCreation(defID) -> bool      AllowCommand(defID, cmdID) -> bool      Truce(attackerTeam, team) -> bool
 //   Restrict()              -> RESTRICT is set (a preset, categories or names)
 //   Restricted()            -> { [defID] = true }        StartExtra() -> mass, energy (or nothing)    TruceUntil() -> frames
@@ -177,6 +178,7 @@ public:
 		LuaPushRawNamedCFunc(L, "SimText", LSimText);
 		LuaPushRawNamedCFunc(L, "Request", LRequest);
 		LuaPushRawNamedCFunc(L, "CheckClient", LCheckClient);
+		LuaPushRawNamedCFunc(L, "Test", LTest);
 		LuaPushRawNamedCFunc(L, "AllowUnitCreation", LAllowUnitCreation);
 		LuaPushRawNamedCFunc(L, "AllowCommand", LAllowCommand);
 		LuaPushRawNamedCFunc(L, "Truce", LTruce);
@@ -360,6 +362,11 @@ private:
 		lua_pushboolean(L, why == nullptr);
 		if (why != nullptr) lua_pushstring(L, why);
 		return why == nullptr ? 1 : 2;                  // DESIGN: the values pushed
+	}
+	static int LTest(lua_State* L) {   // a test's value, past the freeze; not published
+		MatchOptions* r = Self(L);
+		if (r != nullptr) r->resolved.result.config[luaL_checkstring(L, 1)] = Read(L, 2);   // DESIGN: the value's place
+		return 0;
 	}
 	// mch_options O.CheckClient (R6): a table id -> value
 	static int LCheckClient(lua_State* L) {
