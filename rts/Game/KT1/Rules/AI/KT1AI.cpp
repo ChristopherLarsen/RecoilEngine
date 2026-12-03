@@ -1,17 +1,18 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: AI (version 1). The computer opponent (REQ AI-001 to AI-019): ai_kardashev.lua's rules as the Lua has them
+// KT1 rule: AI (version 1). The computer opponent (REQ AI-001 to AI-019): ai_kardashev.lua's rules as the Lua had them
 // (LUA-FREE family AI).
 //
-// Replaces:   the rules of LuaRules/Gadgets/ai_kardashev.lua, gamedata/ai_jobs.lua and gamedata/ai_roles.lua: the gadget hands
-//             its call-ins over while this rule is on (same call-in, same layer 10) and keeps GG.AI as a bridge
-// Switch:     mod option kt1_ai = 0 (default) / 1. No check mode: it feeds back into what it reads. It needs Economy,
-//             IntelMemory and Placement on (the gadget stays in charge without them)
-// Config:     handed over by the gadget at Initialize (the game's AI tables; docs/engine/rules/ai.md)
+// Replaces:   the rules of LuaRules/Gadgets/ai_kardashev.lua, gamedata/ai_jobs.lua and gamedata/ai_roles.lua (the Lua is
+//             deleted): the gadget hands its call-ins over (same call-in, same layer 10) and keeps GG.AI as a bridge
+// Switch:     mod option kt1_ai = 0 / 1; on where the archive has gamedata/kt1/defaults/ai-v1.txt. No check mode: it feeds
+//             back into what it reads. It needs Economy, IntelMemory and Placement on (the gadget plays nothing without)
+// Config:     data/kt1/ai.json (roles, base mix, counters: AiConfigData.h) and the game's AI tables that differ by data set
+//             or option, handed over by the gadget at Initialize (docs/engine/rules/ai.md)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/AI/AiState.h
 // Saved game: Persist::Saved, Core/AI/AiSave.cpp
 // Writes:     orders (as Spring.GiveOrderToUnit), the economy's extra production (Economy API), log lines
-// Trace:      mod option kt1_ai_trace = 1: every order, event and random draw, "[AITRACE] ...", the same lines as the gadget's
+// Trace:      mod option kt1_ai_trace = 1: every order, event and random draw, "[AITRACE] ..."
 // Lua (synced handles only), called by ai_kardashev.lua; a call-in answers whether events wait for Take():
 //   Init(config)  Match(match)  GameFrame(f)  UnitFromFactory(factory, team)  UnitIdle(u, def, team)
 //   UnitFinished(u, def, team)  UnitDamaged(u, def, team, attacker, attackerDef, attackerTeam)  UnitDestroyed(u, team)
@@ -28,6 +29,7 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/AI/AiBrain.h"
+#include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
@@ -57,6 +59,11 @@ public:
 		const auto it = options.find(TRACE);
 		world.trace = it != options.end() && it->second == "1";
 		Cargo::Init();
+	}
+
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		data = {};
+		return Data::ParseInto(text, strictness, data);
 	}
 
 	uint32_t SaveVersion() const override { return CA::SAVE_VERSION; }
@@ -109,10 +116,11 @@ private:
 		AIRule* r = Self(L);
 		if (r == nullptr) return 0;
 		luaL_checktype(L, 1, LUA_TTABLE);
-		AIRules::ReadConfig(L, r->brain.config);
+		AIRules::ReadConfig(L, r->data, r->brain.config);
 		r->world.ForgetTables();
+		const bool running = r->ready || r->loaded;   // a loaded game, or the gadget loaded again: the state stays
 		r->ready = true;
-		if (r->loaded) {   // a loaded game: the state was read back before the gadget
+		if (running) {
 			r->brain.AfterLoad();
 			r->loaded = false;
 			return 0;
@@ -304,6 +312,7 @@ private:
 
 	AIRules::EngineWorld world;
 	CA::Brain brain{world};
+	AIRules::ConfigData data;   // data/kt1/ai.json
 	bool loaded = false;   // Load ran and Init did not yet
 	bool ready = false;    // Init ran
 };

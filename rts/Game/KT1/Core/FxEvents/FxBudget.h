@@ -14,6 +14,8 @@
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 
+namespace KT1::Core::Registry { class Reader; class Writer; }
+
 namespace KT1::Core::Fx {
 
 struct BudgetPoint {
@@ -59,6 +61,8 @@ public:
 	float ScaleValue() const { return scale; }
 	float PerSecond() const { return perSecond; }
 	const BudgetStats& Stats() const { return stats; }
+	void Save(Registry::Writer& out) const;
+	bool Load(Registry::Reader& in);
 
 private:
 	BudgetConfig config;

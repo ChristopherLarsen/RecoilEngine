@@ -30,6 +30,7 @@
 #include <utility>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/FxEvents/FxSave.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/KT1Register.h"
@@ -43,6 +44,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/EventClient.h"
+#include "System/FileSystem/ArchiveScanner.h"
 #include "System/Log/ILog.h"
 
 namespace KT1::Fx {
@@ -58,6 +60,13 @@ constexpr uint32_t BUDGET_BIT = Core::Fx::PartBit(Core::Fx::FxPart::Wrecks) << 1
 constexpr std::pair<std::string_view, uint32_t> PARTS[] = {{"budget", BUDGET_BIT},
 	{"build", Core::Fx::PartBit(Core::Fx::FxPart::Build)}, {"deaths", Core::Fx::PartBit(Core::Fx::FxPart::Deaths)},
 	{"wrecks", Core::Fx::PartBit(Core::Fx::FxPart::Wrecks)}};
+
+constexpr uint32_t DRIVEN_MASK = (BUDGET_BIT << 1) - 1u;
+
+std::array<sha512::raw_digest, 2> ArchiveIdentity() {
+	return {archiveScanner->GetArchiveCompleteChecksumBytes(gameSetup->modName),
+		archiveScanner->GetArchiveCompleteChecksumBytes(gameSetup->mapName)};
+}
 
 uint32_t BitOf(std::string_view part) {
 	for (const auto& [name, bit]: PARTS)
@@ -186,11 +195,15 @@ void System::FrameEnd(const SimContext& c) {
 
 class FxEventsRule : public Rule {
 public:
-	// off by default (the draw side of the family is still Lua); honours the check-mode contract
-	FxEventsRule() : Rule({"FxEvents", 1, true,
-		"LuaRules/Gadgets/fx_core, fx_build_sets, fx_death_sets, fx_script_relay, fx_events, fx_wreck_physics (synced halves)",
-		false, true}) {
-		SetSystem(&system);
+	// Off by default (the draw side of the family is still Lua); honours the check-mode contract.
+	FxEventsRule() : Rule(Info()) { SetSystem(&system); }
+
+	static RuleInfo Info() {
+		RuleInfo info{"FxEvents", 1, true,
+			"LuaRules/Gadgets/fx_core, fx_build_sets, fx_death_sets, fx_script_relay, fx_events, fx_wreck_physics (synced halves)",
+			false, true};
+		info.persist = Core::Registry::Persist::Saved;
+		return info;
 	}
 
 	// gamedata/kt1/fxfacts.lua holds the game's look facts (LoadFxDefs reads it), not tunables: when the registry hands
@@ -211,6 +224,46 @@ public:
 	void Start() override {
 		system.checking = (SwitchMode() == Mode::Check);
 		system.Start();
+	}
+
+	uint32_t SaveVersion() const override { return Core::Fx::SAVE_VERSION; }
+
+	void Save(Core::Registry::Writer& out) const override {
+		// Wreck geometry and pending effect indices require the same map, game and dependencies.
+		for (const auto& digest : ArchiveIdentity())
+			for (const uint8_t byte : digest) out.U8(byte);
+		out.U32(system.driven);
+		out.U32(system.forwarded);
+		out.U32(system.capped);
+		Core::Fx::SaveFxState(system.state, out, System::FeatureHiddenAtSave);
+	}
+
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != SaveVersion() || !system.started) return false;
+		for (const auto& digest : ArchiveIdentity()) {
+			for (const uint8_t byte : digest) {
+				if (!in.Ok() || in.U8() != byte) {
+					LOG_L(L_ERROR, "[KT1] FxEvents: saved game or map archive checksum differs");
+					return false;
+				}
+			}
+		}
+		const uint32_t driven = in.U32();
+		const uint32_t forwarded = in.U32();
+		const uint32_t capped = in.U32();
+		if (!in.Ok() || (driven & ~DRIVEN_MASK) != 0 || !Core::Fx::LoadFxState(system.state, in, system.config, system.defs))
+			return false;
+		system.driven = driven;
+		system.forwarded = forwarded;
+		system.capped = capped;
+		// Start registered the engine listeners and initialized empty draw snapshots. Only the synced
+		// continuation and this rule's omitted draw flags need to be restored into the loaded world.
+		system.out.Clear();
+		system.check.Clear();
+		system.shadowRandom = gsRNG;
+		system.RestoreHiddenFeatures();
+		LOG("[KT1] FxEvents: restored save v%u; moving wrecks=%d", version, system.state.wrecks.moving.Size());
+		return true;
 	}
 
 	void PushLua(lua_State* L) override {
