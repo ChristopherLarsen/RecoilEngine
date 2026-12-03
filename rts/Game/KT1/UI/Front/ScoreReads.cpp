@@ -4,9 +4,9 @@
 
 #include "Game/Game.h"
 #include "Game/KT1/Core/Front/Launch.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudMatchReads.h"
-#include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 // KT1 lint: allow draw-sim-include the recorded statistics
@@ -24,21 +24,12 @@ namespace F = Core::Front;
 namespace M = HudMatch;
 
 std::optional<Core::HudScore::ScoreValues> Values() {
-	const auto set = M::ModOption("data");
-	if (set == "design" || (set.empty() && !Facts::Read("data/tables/gamedata/eco_roster.json", SPRING_VFS_ZIP))) {
-		LuaParser parser("gamedata/mch_values.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-		if (!parser.Execute()) return std::nullopt;
-		const LuaTable v = parser.GetRoot().SubTable("score");
-		return Core::HudScore::ScoreValues{v.GetFloat("part_weight", 0.0f), v.GetFloat("energy_coefficient", 1.0f), v.GetFloat("kill_mass_offset", 0.0f),
-			v.GetFloat("kill_energy_offset", 0.0f), v.GetFloat("kill_bonus", 0.0f)};
-	}
-	const auto text = Facts::Read("data/tables/gamedata/score_roster.json", SPRING_VFS_ZIP);
-	KT1::Data::Node root;
-	std::string error;
-	if (!text || !KT1::Data::ReadObject(*text, root, error)) return std::nullopt;
-	const auto number = [&root](const char* key) {
+	const auto* values = HudData::Table("gamedata/hud_values");
+	const auto* root = values == nullptr ? nullptr : values->Find("score");
+	if (root == nullptr) return std::nullopt;
+	const auto number = [root](const char* key) {
 		float out = 0.0f;
-		const auto* n = root.Find(key);
+		const auto* n = root->Find(key);
 		return n != nullptr && KT1::Data::ReadNumber(n->text, out) == KT1::Data::NumberError::Ok ? out : 0.0f;
 	};
 	return Core::HudScore::ScoreValues{number("part_weight"), number("energy_coefficient"), number("kill_mass_offset"), number("kill_energy_offset"), number("kill_bonus")};

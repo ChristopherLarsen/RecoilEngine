@@ -26,6 +26,8 @@ namespace KT1 {
 		static void GameFrame(int frame);
 		// KT1 hook: registry (WorldDrawer, after the alpha particles above water): every enabled unsynced rule's draw, timed.
 		static void DrawWorld(bool drawAboveWater);
+		// KT1 hook: player message (CLuaHandle::HandleLuaMsg): the synced rules in their order until one has handled it
+		static bool PlayerMessage(const std::string& msg, int player);
 		// KT1 hook: registry (LuaSyncedRead::PushEntries): Spring.KT1 = { Rules, IsActive, <Name> = {...} }.
 		static void PushLua(lua_State* L);
 

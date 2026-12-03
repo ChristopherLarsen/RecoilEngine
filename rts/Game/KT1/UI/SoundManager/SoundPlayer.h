@@ -60,6 +60,7 @@ public:
 
 private:
 	std::optional<float> Drop(const std::string& event, const char* reason, const std::string& channel = {});
+	const C::Channel* ChannelOf(const std::string& name) const;   // null: the data name no such channel
 	const C::UnitSounds& Sounds(int def);
 	void Fallback(const std::string& why, int def, const std::string& event);
 	bool Engine(const std::string& item, float volume, const std::optional<At>& at, const std::string& channel);

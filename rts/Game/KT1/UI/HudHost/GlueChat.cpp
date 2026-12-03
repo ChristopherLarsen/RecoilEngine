@@ -10,7 +10,7 @@ namespace {
 
 // ---- the chat: the text focus, the camera, the name dialog's answer; Message with a link as the checks give it ----
 
-int answer = LUA_NOREF;                            // the name dialog's function
+constexpr const char* ANSWER = "kt1_hudchat_answer";   // the name dialog's function: in the registry of the running LuaUI, so it ends with it
 
 int LCancel(lua_State* L) {
 	Send(L, "HudChat", "cancel", 0);
@@ -24,20 +24,21 @@ int LFocus(lua_State* L) {
 }
 int LAnswer(lua_State* L) {
 	lua_settop(L, 1);
-	if (answer == LUA_NOREF) return 0;
-	lua_rawgeti(L, LUA_REGISTRYINDEX, answer);
-	luaL_unref(L, LUA_REGISTRYINDEX, answer);
-	answer = LUA_NOREF;
+	lua_getfield(L, LUA_REGISTRYINDEX, ANSWER);
+	if (!lua_isfunction(L, -1)) return 0;
+	lua_pushnil(L);
+	lua_setfield(L, LUA_REGISTRYINDEX, ANSWER);
 	lua_insert(L, 1);
 	lua_call(L, 1, 0);
 	return 0;
 }
 int LPrompt(lua_State* L) {                        // label, function
 	lua_settop(L, 2);                              // DESIGN: the arguments
-	luaL_unref(L, LUA_REGISTRYINDEX, answer);
-	answer = LUA_NOREF;
-	if (lua_isfunction(L, 2)) answer = luaL_ref(L, LUA_REGISTRYINDEX);   // DESIGN: the function
-	lua_settop(L, 1);
+	if (!lua_isfunction(L, -1)) {
+		lua_pop(L, 1);
+		lua_pushnil(L);
+	}
+	lua_setfield(L, LUA_REGISTRYINDEX, ANSWER);
 	Send(L, "HudChat", "prompt", 1);
 	return 0;
 }
@@ -271,7 +272,8 @@ std::string Parts(lua_State* L, int entries, bool prod) {
 } // namespace
 
 void Chat(lua_State* L) {
-	answer = LUA_NOREF;
+	lua_pushnil(L);                                // a dialog still open has no one to tell
+	lua_setfield(L, LUA_REGISTRYINDEX, ANSWER);
 	HudKit::Panel::RunCommand("console 0");        // the HUD feed replaces the engine's console lines
 	constexpr int STATE = 1, PLACE = 3;            // DESIGN: the camera state, or a place's x, y, z
 	NewTable(L, {{"Focus", LFocus}, {"Answer", LAnswer}, {"SetCamera", LCamera<STATE>}, {"SetTarget", LCamera<PLACE>}});

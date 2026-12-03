@@ -20,6 +20,8 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+
 namespace KT1::EconomyRules {
 
 namespace {
@@ -89,7 +91,7 @@ std::optional<float> ButtonWorld::Needed(CR::UnitId unit) {
 
 // as restrictions[def] in the table the pass was handed
 bool ButtonWorld::Restricted(int def) {
-	if (lua == nullptr) return false;
+	if (lua == nullptr) return MatchOptionsApi::Restricted(def);
 	lua_rawgeti(lua, restrictedAt, def);
 	const bool restricted = lua_toboolean(lua, -1) != 0;
 	lua_pop(lua, 1);

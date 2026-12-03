@@ -4,11 +4,11 @@
 
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Data/MatchOptionsData.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/LobbySwitches.h"
 #include "Game/GameVersion.h"
-#include "Lua/LuaParser.h"
 // KT1 lint: allow draw-sim-include the game's name and its sides, fixed before the match
 #include "Sim/Misc/ModInfo.h"
 // KT1 lint: allow draw-sim-include the side names, fixed before the match
@@ -109,43 +109,20 @@ std::optional<std::string> ReadFrom(IArchive& archive, const char* file) {
 	return std::string(bytes.begin(), bytes.end());
 }
 
-// a map pack's data (docs/maps/MAP-PACK.md): its JSON, or the Lua an older pack has, as the same tree
+// a map pack's data (docs/maps/MAP-PACK.md)
 std::optional<Node> ReadMeta(IArchive& archive) {
 	Node root;
 	std::string error;
-	if (const auto json = ReadFrom(archive, "mapconfig/map_meta.json")) {
-		if (!KT1::Data::ReadObject(*json, root, error)) return std::nullopt;
-		return root;
-	}
-	const auto lua = ReadFrom(archive, "mapconfig/map_meta.lua");
-	if (!lua) return std::nullopt;
-	LuaParser parser(*lua, SPRING_VFS_ZIP);
-	if (!parser.Execute()) return std::nullopt;
-	const LuaTable t = parser.GetRoot();
-	const auto add = [&root](const char* key, Kind kind, std::string text) {
-		Node n;
-		n.kind = kind;
-		n.boolean = text == "true";
-		n.text = std::move(text);
-		root.keys.emplace_back(key);
-		root.items.push_back(std::move(n));
-	};
-	root.kind = Kind::Object;
-	for (const char* key: {"name", "title", "layout", "description", "biome"}) if (t.KeyExists(key)) add(key, Kind::String, t.GetString(key, ""));
-	for (const char* key: {"pack_format", "players", "size_elmos"}) if (t.KeyExists(key)) add(key, Kind::Number, std::to_string(t.GetInt(key, 0)));
-	if (t.KeyExists("listed")) add("listed", Kind::Bool, t.GetBool("listed", true) ? "true" : "false");
-	if (t.KeyExists("starts")) {
-		add("starts", Kind::List, "");
-		root.items.back().items.resize(t.SubTable("starts").GetLength());
-	}
+	const auto json = ReadFrom(archive, "mapconfig/map_meta.json");
+	if (!json || !KT1::Data::ReadObject(*json, root, error)) return std::nullopt;
 	return root;
 }
 
 bool Checked(IArchive& archive) {
-	const auto stamp = ReadFrom(archive, "mapconfig/pack_check.lua");
-	if (!stamp) return false;
-	LuaParser parser(*stamp, SPRING_VFS_ZIP);
-	return parser.Execute() && parser.GetRoot().GetBool("pass", false);
+	const auto stamp = ReadFrom(archive, "mapconfig/pack_check.json");
+	Node root;
+	std::string error;
+	return stamp && KT1::Data::ReadObject(*stamp, root, error) && Flag(root, "pass", false);
 }
 
 // a community pack as a map of the list; nothing: it is not a complete pack
@@ -182,14 +159,11 @@ bool Fixture(const std::string& name) {
 
 void LoadRaces(F::Catalog& catalog) {
 	for (unsigned i = 0; i < sideParser.GetCount(); ++i) catalog.sides.push_back(sideParser.GetCaseName(i));
-	LuaParser parser("design/factions.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	if (!parser.Execute()) return;
-	const LuaTable list = parser.GetRoot();
-	for (int i = 1; i <= list.GetLength(); ++i) {
-		const LuaTable r = list.SubTable(i);
-		F::Race race{r.GetString("race_key", ""), r.GetString("display_name", ""), r.GetString("side", ""), {}};
-		const LuaTable aliases = r.SubTable("aliases");
-		for (int a = 1; a <= aliases.GetLength(); ++a) race.aliases.push_back(aliases.GetString(a, ""));
+	const auto* values = HudData::Table("gamedata/hud_values");
+	if (values == nullptr) return;
+	for (const auto& r: Items(*values, "factions")) {
+		F::Race race{Text(r, "race_key"), Text(r, "display_name"), Text(r, "side"), {}};
+		for (const auto& alias: Items(r, "aliases")) race.aliases.push_back(alias.text);
 		catalog.races.push_back(std::move(race));
 	}
 }

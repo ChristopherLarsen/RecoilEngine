@@ -11,6 +11,9 @@ void Detail::Provide(Answers* a) { answers = a; }
 bool Active() { return answers != nullptr && answers->Live(); }
 int32_t Level(int32_t unit) { return Active() ? answers->LevelOf(unit) : 0; }
 void Credit(int32_t unit, float mass) { if (Active()) answers->CreditUnit(unit, mass); }
+bool Xp(int32_t unit, float& xp) { return Active() && answers->XpOf(unit, xp); }
+void Carry(int32_t unit, bool hasXp, float xp, int32_t level) { if (Active()) answers->CarryUnit(unit, hasXp, xp, level); }
+void SetBase(int32_t unit, float health) { if (Active()) answers->SetBaseOf(unit, health); }
 void CreditCargo(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) {
 	if (Active()) answers->CreditCargoOf(transport, team, attacker, attackerTeam);
 }

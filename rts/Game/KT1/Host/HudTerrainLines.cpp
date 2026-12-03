@@ -7,7 +7,6 @@
 #include "Game/KT1/Core/HudMarks/Contours.h"
 #include "Game/KT1/Data/Json.h"
 #include "HudScene.h"
-#include "Lua/LuaParser.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
@@ -56,13 +55,6 @@ std::vector<C::Level> PackLevels() {              // mapconfig/map_meta: the ter
 			out.push_back({h == nullptr ? 0.0f : std::strtof(h->text.c_str(), nullptr), shore != nullptr && shore->boolean});
 		}
 		return out;
-	}
-	LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	if (!parser.Execute()) return out;
-	const LuaTable levels = parser.GetRoot().SubTable("levels");
-	for (int i = 1; levels.KeyExists(i); ++i) {
-		const LuaTable l = levels.SubTable(i);
-		out.push_back({l.GetFloat("h", 0.0f), l.GetBool("shore", false)});
 	}
 	return out;
 }

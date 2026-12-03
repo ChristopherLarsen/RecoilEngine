@@ -21,6 +21,7 @@ std::string Text(const std::string& id, const char* none);
 bool Request(const std::string& id, const Core::MatchOptions::Value& v);   // Options.Request: published
 bool Truce(int32_t attackerTeam, int32_t team);                 // -1: none
 const std::set<int32_t>& Restricted();                          // unit defs no army may build
+bool Restricted(int32_t def);
 std::pair<float, float> StartExtra();                           // Material, Power on top of the start's; 0, 0: none
 
 } // namespace KT1::MatchOptionsApi

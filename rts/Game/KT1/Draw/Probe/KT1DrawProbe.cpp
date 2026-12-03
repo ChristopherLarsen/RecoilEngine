@@ -8,7 +8,7 @@
 //             Unsynced: draw only.
 // Reads:      DrawView and FrameFacts only.
 // Timer:      KT1::DrawProbe
-// Config:     gamedata/kt1/drawprobe.lua: half_size; hovered, selected and teams[1..4] as {r, g, b, a}, 0..255
+// Config:     no file, the defaults: half_size; hovered, selected and teams[1..4] as {r, g, b, a}, 0..255
 // Lua (unsynced handles only):
 //   Spring.KT1.DrawProbe.Facts()            -> the frame facts: { frame, step, stepFraction, zoomLevel, zoomDist,
 //                                              pointer = { x, y, kind, unit, feature, ground = {x,y,z}, overMiniMap },

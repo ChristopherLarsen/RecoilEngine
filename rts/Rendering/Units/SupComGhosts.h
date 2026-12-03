@@ -10,11 +10,15 @@ struct lua_State;
 // spot (CUnitDrawerData::UpdateGhostedBuildings); the game removes it with Spring.RemoveDeadGhost(allyTeam, unitID)
 // in the same frame its own memory drops the record, and can give an allyTeam the ghost another one has
 // (Spring.ShareDeadGhost). Spring.GetDeadGhosts(allyTeam) lists the dead units with a ghost. Ghosts are drawn state
-// only: the simulation does not read them. The opt-in is not saved: the game calls it again after a load (gadget
-// Initialize). Without a unit drawer (headless) there are no dead ghosts and the calls do nothing.
+// only: the simulation does not read them. The opt-in is not saved: the KT1 rule IntelCoverage makes it at its Start, in a
+// new game and after a load. Without a unit drawer (headless) there are no dead ghosts and the calls do nothing.
 namespace SupComGhosts {
 	/// the game owns the dead ghosts (and the setting is on)
 	bool LuaOwned();
+	/// the opt-in, and the two changes, for native callers (as the Lua calls)
+	void SetOwned(bool owned);
+	bool Remove(int allyTeam, int unitID);
+	bool Share(int fromAllyTeam, int toAllyTeam, int unitID);
 
 	/// LuaSyncedCtrl: SetDeadGhostsByLua, RemoveDeadGhost, ShareDeadGhost
 	void PushSyncedCtrl(lua_State* L);

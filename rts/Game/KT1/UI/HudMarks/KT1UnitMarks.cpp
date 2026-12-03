@@ -16,6 +16,8 @@
 
 #include <array>
 
+#include "System/StringUtil.h"
+
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -158,7 +160,7 @@ protected:
 			const auto spec = ArgString(1);
 			const auto plus = spec.rfind('+');
 			const auto text = plus == std::string::npos ? spec : spec.substr(plus + 1);
-			key = text.empty() ? 0 : HudMarks::KeyCode(text);
+			key = text.empty() ? 0 : HudMarks::KeyCode(StringToLower(text));
 		} else return Query(name);
 		return 0;
 	}

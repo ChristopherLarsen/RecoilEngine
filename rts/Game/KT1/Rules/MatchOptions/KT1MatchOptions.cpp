@@ -510,6 +510,7 @@ bool Truce(int32_t attackerTeam, int32_t team) {
 	const MatchOptions* r = MatchOptions::Live();
 	return r != nullptr && OptionsPasses::Truce(r->SetupOf(), attackerTeam, team);
 }
+bool Restricted(int32_t def) { return Restricted().count(def) != 0; }
 const std::set<int32_t>& Restricted() {
 	static const std::set<int32_t> none;
 	const MatchOptions* r = MatchOptions::Live();

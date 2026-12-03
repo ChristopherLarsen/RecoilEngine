@@ -14,6 +14,9 @@ namespace KT1::Veterancy {
 bool Active();   // the rule runs (the mod option veterancy "0" keeps it off)
 int32_t Level(int32_t unit);
 void Credit(int32_t unit, float mass);              // REQ VET-001 R1, VET-002 R1
+bool Xp(int32_t unit, float& xp);                   // false: none set
+void Carry(int32_t unit, bool hasXp, float xp, int32_t level);   // a captured unit's go on to the new one
+void SetBase(int32_t unit, float health);           // the health at level 0
 // REQ ORD-014 R5: before a falling transport's cargo goes
 void CreditCargo(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam);
 
@@ -24,6 +27,9 @@ struct Answers {
 	virtual int32_t LevelOf(int32_t unit) const = 0;
 	virtual void CreditUnit(int32_t unit, float mass) = 0;
 	virtual void CreditCargoOf(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) = 0;
+	virtual bool XpOf(int32_t unit, float& xp) const = 0;
+	virtual void CarryUnit(int32_t unit, bool hasXp, float xp, int32_t level) = 0;
+	virtual void SetBaseOf(int32_t unit, float health) = 0;
 protected:
 	~Answers() = default;
 };

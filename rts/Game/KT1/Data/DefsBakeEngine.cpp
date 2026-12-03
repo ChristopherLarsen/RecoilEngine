@@ -10,6 +10,7 @@
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileQueryFlags.h"
+#include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -57,6 +58,13 @@ int LoadBakedRoot(lua_State* L, const std::string& indexFile, const std::string&
 		return modOptions.find(key) != modOptions.end();
 	});
 	if (pick < 0) {
+		// The game archive has the definitions' authoring Lua only for a run whose options need it. Without it the base
+		// content's empty post files would run and the game would start with no definitions.
+		if (!entries.empty() && parserFile == "gamedata/defs.lua" && !CFileHandler("gamedata/unitdefs_post.lua", SPRING_VFS_MOD).FileExists()) {
+			error = indexFile + ": no baked file matches the mod options and the game archive has no definitions' Lua "
+				"(tools/launch/warm_cache.py --options adds it)";
+			return -1;
+		}
 		if (!entries.empty())
 			LOG_L(L_WARNING, "[KT1 defs] no baked file in %s matches the mod options for %s; running the Lua", indexFile.c_str(), parserFile.c_str());
 		return 0;

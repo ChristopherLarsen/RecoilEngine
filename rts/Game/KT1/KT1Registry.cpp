@@ -375,6 +375,13 @@ static int LuaRules(lua_State* L) {
 	return 1;
 }
 
+bool Registry::PlayerMessage(const std::string& msg, int player) {
+	Registry& reg = Get();
+	for (const auto& r : reg.rules)
+		if (r->Enabled() && r->info.synced && r->PlayerMessage(msg, player)) return true;
+	return false;
+}
+
 bool Registry::SetEnabled(const char* name, bool on) {
 	Rule* r = Find(name);
 	if (r == nullptr || r->info.synced || r->mode == Rule::Mode::Off)

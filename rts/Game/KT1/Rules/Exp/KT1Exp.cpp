@@ -3,7 +3,7 @@
 //
 // Replaces:   LuaRules/Gadgets/spc_exp.lua. While it is on that gadget hands its call-ins over at its own place and does what the notes say.
 // Switch:     mod option kt1_exp (default off); needs kt1_carry on
-// Config:     gamedata/kt1/exp.lua: elmos_per_mu (8, the gadget's). Per-def data comes from the gadget (Defs), and is saved.
+// Config:     elmos_per_mu (default 8, no file). Per-def data comes from the gadget (Defs), and is saved.
 // Timer:      KT1::Exp
 // Lua:        Spring.KT1.Exp (ExpLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -59,7 +59,7 @@ bool IsCarrier(int32_t u) { const Carry* c = Carry::Find(); return c != nullptr 
 Exp::Exp() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_exp.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
 void Exp::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 1 map square = 8 elmos
 	FPS = Core::Rate::StepsPerSecond();
 }
 void Exp::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }

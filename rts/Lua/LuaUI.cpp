@@ -95,7 +95,7 @@ CLuaUI::CLuaUI()
 
 	// KT1: a game whose HUD is the engine's has no LuaUI/main.lua (Game/KT1/UI/HudHost/Handler.h)
 	if (code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP))
-		code = "local k = Spring.KT1 and Spring.KT1.HudHost if k and k.Main then k.Main() end";
+		code = "local k = Spring.KT1 and Spring.KT1.HudHost if k and k.Main then k.Main() else Spring.Log('LuaUI', LOG.ERROR, '[HUD] Spring.KT1.HudHost.Main is missing: no HUD') end";
 
 	LOG("LuaUI Entry Point: \"%s\"", file.c_str());
 	LOG("LuaSocket Support: %s", (luaSocketEnabled? "enabled": "disabled"));
