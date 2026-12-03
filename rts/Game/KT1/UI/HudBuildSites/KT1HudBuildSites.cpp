@@ -192,7 +192,7 @@ private:
 		for (const auto& [key, q]: sites) {
 			if (q.cancelled || !q.start) continue;
 			const auto at = H::OnScreen(q.site.x, q.site.y + LABEL_LIFT, q.site.z);
-			H::DrawText(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * HudKit::DpRatio(), c);
+			H::DrawLabel(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * HudKit::DpRatio(), c);
 		}
 		H::DrawEnd();
 	}

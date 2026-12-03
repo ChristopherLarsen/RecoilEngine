@@ -301,7 +301,7 @@ void DrawLine(const P::Colour& c, float width, const HudUnits::Spot& a, const Hu
 	glVertex3f(b.x, b.y, b.z);
 	glEnd();
 }
-void DrawText(const std::string& text, float x, float y, float size, const P::Colour& c) {
+void DrawLabel(const std::string& text, float x, float y, float size, const P::Colour& c) {
 	font->SetOutlineColor(0.15f, 0.15f, 0.15f, 0.8f);   // DESIGN: gl.Text's dark outline
 	font->SetTextColor(c.r, c.g, c.b, c.a);
 	font->glPrint(x, y, size, FONT_NEAREST | FONT_CENTER | FONT_OUTLINE, text);
