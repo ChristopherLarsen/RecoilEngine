@@ -30,6 +30,24 @@ public:
 	HudPlacement(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_placement.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-48, {   // DESIGN: the widget's layer
+			{"lua", "placement", ""},
+			{"step", "", "", {"hudOrderLines.off"}},
+			{"action", "rotate_right", "rotate", {"=inc"}},
+			{"action", "rotate_left", "rotate", {"=dec"}},
+			{"action", "build_spacing_inc", "spacing", {"=1"}},
+			{"action", "build_spacing_dec", "spacing", {"=-1"}},
+			{"callin", "MousePress", "down", {"hudPlacement.OverMap"}},
+			{"callin", "MouseMove", "move"},
+			{"callin", "MouseRelease", "release"},
+			{"callin", "KeyPress", "key"},
+			{"callin", "DrawWorld", "world"},
+			{"shutdown", "", "shutdown", {"hudOrderLines.off"}},
+			{"api", "hudPlacement.Dragging", "dragging"},
+			{"api", "hudPlacement.Stamp", "stamping"},
+		}};
+	}
 	void Taken() override {
 		drag.reset();
 		stamp.reset();
@@ -50,15 +68,19 @@ protected:
 		Refused();
 	}
 	int Event(const std::string& name) override {
-		if (name == "press") return Answer(Press(static_cast<int>(ArgNumber(2)), ArgBool(3), ArgBool(4)));   // DESIGN: argument place
+		if (name == "press") return Answer(Press(Ground(), static_cast<int>(ArgNumber(2)), ArgBool(3), ArgBool(4)));   // DESIGN: argument place
+		if (name == "down") {                      // the call-in: over the overview map, x, y, the button
+			enum Place { MAP, X, Y, BUTTON };      // DESIGN: argument places
+			return Answer(Press(Ground(X), static_cast<int>(ArgNumber(BUTTON)), HudKit::OverHud(), ArgBool(MAP)));
+		}
 		if (name == "move") {
 			if (drag) MoveTo(Ground(), U::Keys().alt);
 		} else if (name == "release") {
-			if (!drag || static_cast<int>(ArgNumber(2)) != LEFT) return Answer(false);                          // DESIGN: argument place
+			if (!drag || static_cast<int>(ArgNumber(2)) != LEFT) return 0;                                      // DESIGN: argument place
 			Finish(Ground());
 			return Answer(true);
 		} else if (name == "key") {
-			if (static_cast<int>(ArgNumber(0)) != ESCAPE || (!stamp && !drag)) return Answer(false);
+			if (static_cast<int>(ArgNumber(0)) != ESCAPE || (!stamp && !drag)) return 0;
 			if (stamp) stamp.reset();
 			else Cancel();
 			return Answer(true);
@@ -71,7 +93,11 @@ protected:
 			for (const float v: {hover->x, hover->y, hover->z}) lua_pushnumber(L, v);
 			return 3;                                                                  // DESIGN: results
 		} else if (name == "spacing") Call("Spring.SetBuildSpacing", {std::max(0.0f, static_cast<float>(H::Spacing()) + ArgNumber(0))});
-		else if (name == "grid") Grid();
+		else if (name == "rotate") Command("buildfacing " + ArgString(0));
+		else if (name == "shutdown") {             // LuaUI ends: the engine's own preview and range again
+			EngineRange(false);
+			EnginePreview(false);
+		} else if (name == "grid") Grid();
 		else if (name == "world") World();
 		else if (name == "outlines") {
 			for (const auto& o: gridShown ? existing : std::vector<Outline>()) H::DrawOutline(o.x, o.z, o.size, o.look);
@@ -103,7 +129,7 @@ private:
 		const auto m = U::Mouse();
 		return At(m.x, m.y);
 	}
-	std::optional<P::Point> Ground() const { return At(ArgNumber(0), HudKit::ViewSize().height - 1.0f - ArgNumber(1)); }
+	std::optional<P::Point> Ground(int first = 0) const { return At(ArgNumber(first), HudKit::ViewSize().height - 1.0f - ArgNumber(first + 1)); }
 
 	float Gap() const {
 		return (ProfileIs("buildskirt", true) ? H::Cell() : 0.0f) + static_cast<float>(H::Spacing()) * P::SPACING_STEP;
@@ -155,8 +181,7 @@ private:
 	}
 	void Disarm() { Call("Spring.SetActiveCommand", {-1.0f}); }
 
-	bool Press(int button, bool overHud, bool overMap) {
-		const auto p = Ground();
+	bool Press(const std::optional<P::Point>& p, int button, bool overHud, bool overMap) {
 		if (stamp && !overHud) {
 			if (button != LEFT) stamp.reset();
 			else if (p && Issue(StampSites(*p)) && !U::Keys().shift) stamp.reset();   // UI-GAP-006: a refused one stays

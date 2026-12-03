@@ -30,6 +30,15 @@ public:
 	HudBuildSites(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_buildsites.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-47, {   // DESIGN: the widget's layer
+			{"step", "", "", {"hudBuildSites.forceAll", "hudPlacement.Shown"}},
+			{"action", "cancelsite", "cancel"},
+			{"callin", "DrawWorld", "world"},
+			{"callin", "DrawScreen", "screen"},
+			{"api", "hudBuildSites.Count", "count"},
+		}};
+	}
 	void Taken() override {
 		sites.clear();
 		hovered.reset();
@@ -192,7 +201,7 @@ private:
 		for (const auto& [key, q]: sites) {
 			if (q.cancelled || !q.start) continue;
 			const auto at = H::OnScreen(q.site.x, q.site.y + LABEL_LIFT, q.site.z);
-			H::DrawLabel(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * HudKit::DpRatio(), c);
+			H::DrawLabel(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * Scale(), c);
 		}
 		H::DrawEnd();
 	}

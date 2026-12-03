@@ -1,7 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U05: the hover card (code/LuaUI/Widgets/hud_infocard.lua). Step arguments: what it describes (id or nil), its kind ("unit",
-// "contact", "feature"), the build detail card shows, not the test hook. Event "left", unit, unit def: a unit left my sight. The widget answers
-// "lex" (a unit kind's icon markup). The plates drawn with GL stay the widget's.
+// "contact", "feature"), the build detail card shows, not the test hook, the hovered unit, the one selected unit. Event "left", unit, unit def: a unit left my sight. The widget answers
+// "lex" (a unit kind's icon markup) and forwards DrawScreen (the plates).
+
+#include "KT1HudPlates.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -38,16 +40,33 @@ public:
 	HudInfoCard(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_infocard.lua (hover card)")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-60, {   // DESIGN: the widget's layer
+			{"lua", "infocard", ""},
+			{"step", "", "", {"hudInfoData.Id", "hudInfoData.Kind", "hudInfoData.Detail", "hudInfoData.Hovering", "hudInfoData.Over", "hudInfoData.Single"}},
+			{"callin", "UnitLeftLos", "leftlos"},
+			{"callin", "UnitDestroyed", "died"},
+			{"callin", "DrawScreen", "screen"},
+			{"api", "hudInfo.Shown", "shown"},
+		}};
+	}
 	void Taken() override {
 		lastMarkup.reset();
 		shownOn.reset();
 	}
-	void Update(float) override {
+	void Update(float dt) override {
 		id.reset();
 		if (!ArgNil(0)) id = static_cast<int>(ArgNumber(0));
 		kind = ArgString(1);
 		detail = ArgBool(2);              // DESIGN: argument place
 		hover = ArgBool(3);               // DESIGN: argument place
+		single.reset();
+		if (!ArgNil(5)) single = static_cast<int>(ArgNumber(5));           // DESIGN: argument place
+		std::optional<int> over;
+		if (!ArgNil(4) && !hidden) over = static_cast<int>(ArgNumber(4));   // DESIGN: argument place
+		auto mode = ProfileString("hoverqueue");
+		queue.Update(L, dt, over, mode.empty() ? "always" : mode, single);
+		notes.Update(L, dt);
 		if (++frames % REASK == 0) asked.clear();   // the icons may have changed; the old one stays until the answer
 		Render();
 	}
@@ -58,6 +77,10 @@ protected:
 			part = ArgString(1);
 		} else if (name == "answered") {
 			if (std::exchange(answered, false)) Render();
+		} else if (name == "screen") Screen();
+		else if (name == "leftlos") {              // the call-in: the unit, its team, the ally team that lost it, the kind it saw
+			enum Place { UNIT, TEAM, ALLY, KIND }; // DESIGN: argument places
+			if (static_cast<int>(ArgNumber(ALLY)) == M::MyAllyTeam()) seen[static_cast<int>(ArgNumber(UNIT))] = {M::Frame(), static_cast<int>(ArgNumber(KIND))};
 		} else if (name == "left") seen[static_cast<int>(ArgNumber(0))] = {M::Frame(), static_cast<int>(ArgNumber(1))};
 		else if (name == "died") seen.erase(static_cast<int>(ArgNumber(0)));
 		else if (name == "shown") {
@@ -77,6 +100,17 @@ private:
 		return found == answers.end() ? std::string() : found->second;
 	}
 
+	void Screen() {                       // the plates
+		const float s = Scale();
+		if (!hidden) {
+			const auto* def = single && HudPlates::Ours(*single) ? U::Of(L, *single) : nullptr;
+			if (def != nullptr && HudPlates::Slots(*def)) HudPlates::Cargo(L, *single, *def, !shown.empty(), s);
+			if (def != nullptr && def->params.contains("spc_silo_kind")) HudPlates::Silo(L, *single, *def, !shown.empty(), s);
+			notes.Draw(L, s);
+		}
+		queue.Draw(s);
+		HudDraw::End();
+	}
 	void Render() {
 		std::string rml;
 		shown.clear();
@@ -247,7 +281,9 @@ private:
 	std::set<std::string> asked;
 	std::optional<std::string> lastMarkup;
 	std::optional<bool> shownOn;
-	std::optional<int> id;
+	std::optional<int> id, single;        // single: the one selected unit
+	HudPlates::Notes notes;
+	HudPlates::Queue queue;
 	std::string kind, shown;              // shown: "unit", "contact", "unknown", "feature:<id>", empty
 	bool detail = false, hover = false, answered = false;
 	int frames = 0;

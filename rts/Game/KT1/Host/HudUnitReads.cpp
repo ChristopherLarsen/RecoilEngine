@@ -404,6 +404,13 @@ std::optional<int> Transporter(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit == nullptr || unit->transporter == nullptr ? std::nullopt : std::optional<int>(unit->transporter->id);
 }
+std::vector<int> Carried(lua_State* L, int id) {
+	std::vector<int> out;
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr || !unit->unitDef->IsTransportUnit()) return out;
+	for (const auto& t: unit->transportedUnits) out.push_back(t.unit->unitDef->id);
+	return out;
+}
 bool Drawn(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && !unit->noDraw && camera->InView(unit->drawMidPos, unit->GetDrawRadius());

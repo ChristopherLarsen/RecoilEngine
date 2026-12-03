@@ -24,6 +24,16 @@ public:
 	HudKeys(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_options.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-20, {   // DESIGN: the widget's layer
+			{"action", "keyeditor", "toggle", {"hudModal.Top"}},
+			{"api", "hudOptions.OpenKeys", "open"},
+			{"api", "hudOptions.CloseKeys", "close"},
+			{"api", "hudOptions.Search", "search"},
+			{"api", "hudOptions.ConflictsOnly", "conflicts"},
+			{"api", "hudOptions.PromptText", "prompt"},
+		}};
+	}
 	bool Ready() const override { return HudActions::Live(); }
 	void Attach() override {
 		OnClick("ke-close", [this] { Close(); });

@@ -20,6 +20,16 @@ public:
 	HudOptions(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_options.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-20, {   // DESIGN: the widget's layer
+			{"lua", "options", ""},
+			{"take", "optionrows", ""},
+			{"action", "options", "toggle", {"hudModal.Top"}},
+			{"api", "hudOptions.Open", "open"},
+			{"api", "hudOptions.Close", "close"},
+			{"api", "hudOptions.Apply", "apply"},
+		}};
+	}
 	void Attach() override {
 		OnClick("opt-confirm", [this] {
 			Apply();
