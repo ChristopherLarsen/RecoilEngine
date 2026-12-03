@@ -22,6 +22,8 @@ protected:
 	void CloseDocument();                                 // the screens are gone with their panes first: see ClearPanes
 	void ClearPanes();                                    // the document's listeners point into the screens
 	Value ReadProfile() const;                            // only inside Update and Event
+	void AskOutside() const;                              // front_glue.lua looks at it each step
+	bool GivenOutside();                                  // reads the rows it left in the HUD's table; false: none yet
 	int Access(Screen* screen);                           // (screen, access, arguments): pushes its results
 	void Drain();                                         // runs what the screens asked
 	virtual bool Own(const Front::Ask& ask) = 0;          // false: for Lua

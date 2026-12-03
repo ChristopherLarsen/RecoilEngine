@@ -45,7 +45,7 @@ protected:
 		if (SwitchMode() != Mode::On || M::ModOption("frontend") != "1") return {};
 		return {-1900, {   // DESIGN: the widget's layer
 			{"step", "", "", {}},
-			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus"}},
+			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus", "keyMods.shift"}},
 			{"api", "fe.Go", "go"},
 			{"api", "fe.Back", "back"},
 			{"api", "fe.Recall", "recall"},
@@ -90,9 +90,11 @@ protected:
 			else screen->Background(dt);     // a lobby room keeps running
 		}
 		Drain();
+		if (asking && GivenOutside()) OutsideRead("the table");
 	}
 	int Event(const std::string& name) override {
 		if (!host) return 0;
+		Drain();                           // a click this frame comes before what is asked now
 		const int results = Handle(name);
 		Drain();
 		return results;
@@ -131,14 +133,15 @@ private:
 		else if (name == "blur") host->BlurText();
 		else if (name == "outside" && lua_istable(L, FIRST)) {
 			host->outside = Front::ReadLua(L, FIRST);
-			if (!waiting.empty()) Enter(std::exchange(waiting, {}));
+			OutsideRead("the event");
 		}
 		return 0;
 	}
-	// arguments: a HUD dialog on top, a text field, the key, a repeat
+	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
+	// arguments: a HUD dialog on top, a text field, Shift, the key, a repeat
 	bool Key() {
 		if (!ArgNil(0)) return false;
-		const int key = static_cast<int>(ArgNumber(2));   // DESIGN: the arguments' places
+		const int key = static_cast<int>(ArgNumber(3));   // DESIGN: the arguments' places
 		if (!ArgNil(1)) {                    // Esc leaves the text field and closes the dialog it is on; other keys go to the field
 			if (key != Front::Key::ESC) return false;
 			host->BlurText();
@@ -146,9 +149,9 @@ private:
 			host->DialogKey(key);
 			return true;
 		}
-		if (ArgBool(3) || host->DialogKey(key)) return true;   // DESIGN: the arguments' places
+		if (ArgBool(4) || host->DialogKey(key)) return true;   // DESIGN: the arguments' places
 		auto* screen = Find(current);
-		if (screen != nullptr && screen->Key(key, KeyInput::GetKeyModState(KMOD_SHIFT))) return true;
+		if (screen != nullptr && screen->Key(key, Shift())) return true;
 		if (key == Front::Key::ESC) Back();
 		return true;
 	}
@@ -196,18 +199,20 @@ private:
 		if (keep && !current.empty()) stack.push_back(current);
 		current = name;
 		host->screen.Clear();
-		// the HUD's and the sound's option rows come from Lua first
-		if (name == "options" || name == "firstrun") {
-			waiting = name;
-			host->Ask("outside");
-		} else Enter(name);
-	}
-	void Enter(const std::string& name) {
-		waiting.clear();
-		if (name != current) return;
+		asking = name == "options" || name == "firstrun";
+		openPage = host->firstRunPage;
 		host->profile = ReadProfile();
 		Find(name)->Enter();
 		LOG("[FE] screen %s", name.c_str());
+		if (!asking) return;
+		AskOutside();                      // the HUD's and the sound's option rows come from Lua, in the same frame
+		host->Ask("outside");
+	}
+	void OutsideRead(const char* from) {
+		if (!std::exchange(asking, false)) return;
+		LOG("[FE] option rows from %s", from);
+		host->firstRunPage = openPage;
+		if (auto* s = Find(current)) s->Enter();
 	}
 	void Back() {
 		if (stack.empty()) return;
@@ -237,13 +242,15 @@ private:
 		screens.clear();
 		stack.clear();
 		current.clear();
-		waiting.clear();
+		asking = false;
 		CloseDocument();
 	}
 
 	std::map<std::string, std::unique_ptr<Front::Screen>> screens;
 	std::vector<std::string> stack, hiddenParts;
-	std::string current, waiting;        // waiting: the screen that opens once Lua handed its rows over
+	std::string current;
+	int openPage = 0;                    // the first run's page at its opening
+	bool asking = false;                 // the open screen waits for the rows Lua owns
 	bool worldOff = false;
 };
 
