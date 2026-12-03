@@ -3,6 +3,7 @@
 #include "PassHost.h"
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -11,7 +12,7 @@
 #include "Fakes.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
-#include "Game/KT1/Data/Json.h"
+#include "Game/KT1/Core/Registry/Required.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Lua/LuaContextData.h"
@@ -37,7 +38,15 @@
 namespace KT1::PassHost {
 namespace {
 
-constexpr const char* REQUIRED = "data/kt1/required.json";
+constexpr const char* SEES_FAKES = "Intel coverage";   // the pass that makes the fakes: it alone hears of them
+constexpr const char* DENIED[] = {"AllowCommand", "AllowUnitCreation", "AllowUnitTransfer", "AllowUnitBuildStep"};   // in a match that is refused
+constexpr const char* SANDBOX[] = {"M0 spawn", "Game options"};   // the passes the effects sandbox keeps (development)
+// what a pass may list: the call-ins this host hands on
+constexpr const char* HANDED[] = {"Initialize", "GameStart", "GameFrame", "RecvLuaMsg", "PlayerAdded", "PlayerRemoved", "TeamDied",
+	"UnitCreated", "UnitFinished", "UnitFromFactory", "UnitDestroyed", "UnitTaken", "UnitGiven", "UnitIdle", "UnitDamaged", "UnitPreDamaged",
+	"UnitCommand", "UnitLoaded", "UnitUnloaded", "FeatureCreated", "FeatureDestroyed", "FeaturePreDamaged", "ProjectileCreated",
+	"ProjectileDestroyed", "Explosion", "CommandFallback", "AllowCommand", "AllowUnitCreation", "AllowUnitTransfer", "AllowUnitTransport",
+	"AllowUnitTransportLoad", "AllowUnitTransportUnload", "AllowUnitBuildStep", "AllowUnitCaptureStep", "AllowFeatureBuildStep"};
 constexpr int STACK = 24;                        // DESIGN: room for a call-in's arguments and answers
 
 bool Exists(const char* file) { return CFileHandler::FileExists(file, SPRING_VFS_MOD); }
@@ -75,7 +84,13 @@ int Run(lua_State* L) {                          // the question, then the argum
 
 class Host final : public CEventClient {
 public:
-	Host() : CEventClient("[KT1Passes]", LUA_HANDLE_ORDER_RULES, true) { Check(); }
+	Host() : CEventClient("[KT1Passes]", LUA_HANDLE_ORDER_RULES, true), sandbox(Option("fx_sandbox")) {
+		Check();
+		for (const auto& p : Registry::Get().Passes().All())
+			for (const std::string& c : p.callins)
+				if (std::none_of(std::begin(HANDED), std::end(HANDED), [&](const char* h) { return c == h; }))
+					LOG_L(L_ERROR, "[KT1] pass %s: the engine does not hand on %s", p.name.c_str(), c.c_str());
+	}
 	// the weapons any pass watches; asked at the first event, when the passes are known
 	bool Watched(const std::vector<int32_t> Core::Registry::LayerPass::* list, std::vector<char>& seen, int def) {
 		if (seen.empty()) {
@@ -92,6 +107,7 @@ public:
 
 	bool WantsEvent(const std::string& name) override {
 		if (name == "GameFrame") return true;
+		if (!missing.empty() && (name == "GameStart" || std::any_of(std::begin(DENIED), std::end(DENIED), [&](const char* d) { return name == d; }))) return true;
 		const auto& all = Registry::Get().Passes().All();
 		return std::any_of(all.begin(), all.end(), [&](const auto& p) { return Has(p, name); });
 	}
@@ -105,6 +121,38 @@ public:
 			ScopedTimer t(hashString(rule->TimerName().c_str()));
 			rule->RunPass(p.name, frame);
 		}
+	}
+	// the handler's gadgets get Initialize as they load, in their order
+	void Begin() {
+		if (missing.empty()) Ask("Initialize", [](lua_State*) {}, false);
+	}
+	bool Message(const std::string& msg, int player) {   // the first pass that takes it ends it
+		bool taken = false;
+		if (!missing.empty()) return false;
+		Each("RecvLuaMsg", [&](lua_State* L) {
+			lua_pushlstring(L, msg.data(), msg.size());
+			lua_pushnumber(L, player);
+		}, [&](lua_State* L, int first) { return taken = lua_toboolean(L, first) != 0; });
+		return taken;
+	}
+	void GameStart() override {
+		if (!missing.empty()) return Refuse();
+		Ask("GameStart", [](lua_State*) {}, false);
+	}
+	void PlayerAdded(int player) override {
+		Ask("PlayerAdded", [&](lua_State* L) { lua_pushnumber(L, player); }, false);
+	}
+	void PlayerRemoved(int player, int reason) override {
+		Ask("PlayerRemoved", [&](lua_State* L) {
+			lua_pushnumber(L, player);
+			lua_pushnumber(L, reason);
+		}, false);
+	}
+	void TeamDied(int team) override {
+		Ask("TeamDied", [&](lua_State* L) { lua_pushnumber(L, team); }, false);
+	}
+	void UnitIdle(const CUnit* u) override {
+		Tell("UnitIdle", u, [&](lua_State* L) { Unit(L, *u); });
 	}
 	void UnitCreated(const CUnit* u, const CUnit* builder) override {
 		Tell("UnitCreated", u, [&](lua_State* L) {
@@ -136,7 +184,7 @@ public:
 		Tell("UnitDamaged", u, [&](lua_State* L) { Damage(L, *u, attacker, damage, weapon, projectile, paralyzer); });
 	}
 	bool UnitPreDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer, float* newDamage, float* impulse) override {
-		if (Fakes::Is(u)) return false;
+		const Only only(*this, Fakes::Is(u));
 		return Change("UnitPreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) { Damage(L, *u, attacker, d, weapon, projectile, paralyzer); });
 	}
 	bool FeaturePreDamaged(const CFeature* f, const CUnit* attacker, float damage, int weapon, int projectile, float* newDamage, float* impulse) override {
@@ -185,6 +233,19 @@ public:
 		});
 		return remove;
 	}
+	bool AllowUnitTransport(const CUnit* t, const CUnit* u) override {
+		return Ask("AllowUnitTransport", [&](lua_State* L) {
+			Unit(L, *t);
+			Unit(L, *u);
+		}).first;
+	}
+	bool AllowUnitTransfer(const CUnit* u, int team, bool capture) override {
+		return Ask("AllowUnitTransfer", [&](lua_State* L) {
+			Unit(L, *u);
+			lua_pushnumber(L, team);
+			lua_pushboolean(L, capture);
+		}).first;
+	}
 	bool AllowUnitTransportLoad(const CUnit* t, const CUnit* u, const float3& pos, bool allowed) override { return Transport("AllowUnitTransportLoad", *t, *u, pos, allowed); }
 	bool AllowUnitTransportUnload(const CUnit* t, const CUnit* u, const float3& pos, bool allowed) override { return Transport("AllowUnitTransportUnload", *t, *u, pos, allowed); }
 	void FeatureCreated(const CFeature* f) override { Feature("FeatureCreated", *f); }
@@ -213,10 +274,17 @@ public:
 	bool AllowFeatureBuildStep(const CUnit* b, const CFeature* f, float part) override { return Step("AllowFeatureBuildStep", *b, f->id, f->def->id, part); }
 
 private:
+	struct Only {                                    // while it lives a call-in reaches the one pass that sees fakes
+		Only(Host& h, bool is) : host(h), was(h.fake) { h.fake = is; }
+		~Only() { host.fake = was; }
+		Host& host;
+		bool was;
+	};
 	static bool Has(const Core::Registry::LayerPass& p, std::string_view callin) {
 		return std::find(p.callins.begin(), p.callins.end(), callin) != p.callins.end();
 	}
-	static Rule* Of(const Core::Registry::LayerPass& p) {
+	Rule* Of(const Core::Registry::LayerPass& p) const {
+		if (sandbox && std::none_of(std::begin(SANDBOX), std::end(SANDBOX), [&](const char* s) { return p.name == s; })) return nullptr;
 		const auto& rules = Registry::Get().All();
 		if (p.id < 0 || static_cast<size_t>(p.id) >= rules.size()) return nullptr;
 		Rule* r = rules[static_cast<size_t>(p.id)].get();
@@ -294,13 +362,15 @@ private:
 		*impulse = push;
 		return now == 0.0f && push == 0.0f;
 	}
-	// a unit call-in about a fake reaches no pass (gamedata/fake_units.lua)
+	// a unit call-in about a fake reaches the pass that makes the fakes alone
 	template<class Args> void Tell(const char* callin, const CUnit* u, Args args) {
-		if (!Fakes::Is(u)) Ask(callin, args, false);
+		const Only only(*this, Fakes::Is(u));
+		Ask(callin, args, false);
 	}
 	// a question to the passes; allow: the first no ends it. No answer is a yes. -> allow, drop
 	template<class Args> std::pair<bool, bool> Ask(const char* callin, Args args, bool allow = true) {
 		std::pair<bool, bool> out{true, true};
+		if (!missing.empty()) return {!allow, true};    // a refused match: no orders, no building
 		Each(callin, args, [&](lua_State* L, int first) {
 			if (!allow || lua_isnil(L, first) || lua_toboolean(L, first) != 0) return false;
 			out = {false, lua_gettop(L) <= first || lua_toboolean(L, first + 1) != 0};   // the second answer; none is yes
@@ -312,8 +382,9 @@ private:
 	template<class Args, class Answer> void Each(const char* callin, Args args, Answer answer) {
 		lua_State* L = stack.L;
 		const int top = lua_gettop(L);
+		const bool fakesOnly = std::exchange(fake, false);   // the calls a pass causes are about other units
 		for (const auto& p : Registry::Get().Passes().All()) {
-			Rule* rule = Has(p, callin) ? Of(p) : nullptr;
+			Rule* rule = Has(p, callin) && (!fakesOnly || p.name == SEES_FAKES) ? Of(p) : nullptr;
 			if (rule == nullptr) continue;
 			ScopedTimer t(hashString(rule->TimerName().c_str()));
 			Asked q{rule, &p, callin, 0};
@@ -333,19 +404,13 @@ private:
 	}
 
 	void Check() {
-		CFileHandler file(REQUIRED, SPRING_VFS_ZIP);
-		std::string text, error;
+		CFileHandler file(Core::Registry::REQUIRED, SPRING_VFS_ZIP);
+		std::string text;
 		if (!file.LoadStringData(text)) return;
-		Data::Node root;
-		const Data::Node* list = Data::ReadObject(text, root, error) ? root.Find("systems") : nullptr;
-		if (list == nullptr) {
-			missing = REQUIRED;
-			return;
-		}
-		for (const auto& name : list->items) {
-			const Rule* r = Registry::Get().Find(name.text.c_str());
-			if (r == nullptr || !r->Enabled() || r->SwitchMode() != Rule::Mode::On) missing += (missing.empty() ? "" : ", ") + name.text;
-		}
+		missing = Core::Registry::MissingSystems(text, [](const std::string& name) {
+			const Rule* r = Registry::Get().Find(name.c_str());
+			return r != nullptr && r->Enabled() && r->SwitchMode() == Rule::Mode::On;
+		});
 	}
 	void Refuse() {
 		if (told) return;
@@ -358,6 +423,8 @@ private:
 	std::vector<char> shots, blasts;                 // by weapon def: some pass watches it
 	std::string missing;
 	bool told = false;
+	const bool sandbox;
+	bool fake = false;                               // the call-in is about a fake
 };
 
 // not a static object: CEventClient's destructor calls the event handler, which may be gone by process exit
@@ -367,9 +434,9 @@ std::unique_ptr<Host> host;
 
 void Start() {
 	Reset();
-	// the menu shell has no match; the effects sandbox runs without the rules' passes (development)
+	// the menu shell has no match
 	if (Option("frontend") && Option("setup_menu")) return;
-	if (Option("fx_sandbox") || Exists("LuaRules/kt1_passes.lua")) return;
+	if (Exists("LuaRules/kt1_passes.lua")) return;
 	host = std::make_unique<Host>();
 	eventHandler.AddClient(host.get());
 	LOG("[KT1] passes: %d, run by the engine", static_cast<int>(Registry::Get().Passes().All().size()));
@@ -379,6 +446,10 @@ void Reset() {
 	eventHandler.RemoveClient(host.get());
 	host.reset();
 }
+void Begin() {
+	if (host != nullptr) host->Begin();
+}
+bool Message(const std::string& msg, int player) { return host != nullptr && host->Message(msg, player); }
 
 const char* SyncedFile() { return !Exists("LuaRules/main.lua") && Exists("LuaRules/dev_main.lua") ? "LuaRules/dev_main.lua" : "LuaRules/main.lua"; }
 const char* UnsyncedFile() { return !Exists("LuaRules/draw.lua") && Exists("LuaRules/dev_draw.lua") ? "LuaRules/dev_draw.lua" : "LuaRules/draw.lua"; }
