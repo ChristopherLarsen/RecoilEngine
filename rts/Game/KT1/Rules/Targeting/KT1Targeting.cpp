@@ -501,8 +501,9 @@ void TargetingRule::UnitCommand(const CUnit* u, const Command& cmd) {
 	const int id = cmd.GetID();
 	if (id != CMD_FIRE_STATE && id != config.fire_state_cmd) return;
 	if (Deferred(u, id, PreCall::Command)) return;
-	// an order given inside another gadget's UnitCreated (ord_orders' starting fire state) comes before cmb_targeting has the
-	// unit's guns: the gadget drops it, and the first scan keeps its spread (L13870: the scans ran early when it was applied)
+	// an order given inside a later gadget's UnitCreated (ord_orders' fire state) reaches this client before its own
+	// UnitCreated (it runs after LuaRules); cmb_targeting, earlier in that dispatch, already had the guns: take the unit now
+	if (state.units.index.SlotOf(u->id) == Core::DenseIndex::NONE) UnitCreatedNow(u);
 	const auto slot = state.units.index.SlotOf(u->id);   // Lua: local list = guns[u]; if not list then return end
 	if (slot == Core::DenseIndex::NONE) return;   // the gadget: guns[u] nil (no guns, or not a unit it saw)
 	bool guns = false;
