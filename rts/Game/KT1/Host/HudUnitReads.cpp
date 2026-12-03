@@ -2,12 +2,16 @@
 
 #include "HudUnitReads.h"
 
+#include "Game/Camera.h"
+#include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/GuiHandler.h"
 #include "Game/UI/KeyCodes.h"
 #include "Game/UI/MouseHandler.h"
+#include "Game/TraceRay.h"
+#include "Rendering/GlobalRendering.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
@@ -52,7 +56,11 @@ Def Make(const UnitDef& d) {
 	out.building = d.IsBuildingUnit();
 	out.canFly = d.canfly;
 	out.canMove = d.canmove;
+	out.floats = d.floatOnWater;
 	out.options = static_cast<int>(d.buildOptions.size());
+	if (const auto first = d.buildOptions.find(1); first != d.buildOptions.end()) {
+		if (const auto* option = unitDefHandler->GetUnitDefByName(first->second)) out.firstOption = option->id;
+	}
 	out.speed = d.speed;
 	out.health = d.health;
 	out.buildSpeed = d.buildSpeed;
@@ -227,8 +235,8 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 	for (const float p: params) c.PushParam(p);
 	selectedUnitsHandler.SendCommandsToUnits(units, {c});
 }
-void Select(lua_State* L, const std::vector<int>& units) {
-	selectedUnitsHandler.ClearSelected();
+void Select(lua_State* L, const std::vector<int>& units, bool add) {
+	if (!add) selectedUnitsHandler.ClearSelected();
 	const int team = CLuaHandle::GetHandleSelectTeam(L);
 	for (const int id: units) {
 		auto* unit = unitHandler.GetUnit(id);
@@ -238,6 +246,25 @@ void Select(lua_State* L, const std::vector<int>& units) {
 	}
 }
 bool Selected(int id) { return selectedUnitsHandler.IsUnitSelected(id); }
+bool OnScreen(lua_State* L, int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr) return false;
+	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
+	if (ally < 0 ? !CLuaHandle::GetHandleFullRead(L) : (unit->losStatus[ally] & LOS_INLOS) == 0) return false;
+	return camera->InView(unit->midPos, unit->radius);
+}
+std::optional<Spot> Ground(int x, int y) {
+	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;
+	const float range = camera->GetFarPlaneDist() * 1.4f;   // DESIGN: as Spring.TraceScreenRay
+	const float3 from = camera->GetPos();
+	const float3 dir = camera->CalcPixelDir(x, y);
+	const CUnit* unit = nullptr;
+	const CFeature* feature = nullptr;
+	const float dist = TraceRay::GuiTraceRay(from, dir, range, nullptr, unit, feature, true, true, false);
+	if (dist < 0.0f || dist > range - 300.0f) return std::nullopt;   // DESIGN: as Spring.TraceScreenRay
+	const float3 at = from + dir * dist;
+	return Spot{at.x, at.y, at.z};
+}
 
 Pressed Keys() {
 	return {KeyInput::GetKeyModState(KMOD_ALT) != 0, KeyInput::GetKeyModState(KMOD_CTRL) != 0, KeyInput::GetKeyModState(KMOD_SHIFT) != 0};

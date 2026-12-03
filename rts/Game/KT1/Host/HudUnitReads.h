@@ -33,8 +33,11 @@ void Arm(int index);                                    // Spring.SetActiveComma
 
 enum OrderKey: unsigned char { NONE = 0, RIGHT = 1, SHIFT = 2 };   // DESIGN: the option names the panels use
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params = {}, unsigned char options = NONE);
-void Select(lua_State* L, const std::vector<int>& units);   // Spring.SelectUnitArray
+void Select(lua_State* L, const std::vector<int>& units, bool add = false);   // Spring.SelectUnitArray
 bool Selected(int unit);
+bool OnScreen(lua_State* L, int unit);                      // Spring.IsUnitVisible(unit)
+struct Spot { float x = 0, y = 0, z = 0; };
+std::optional<Spot> Ground(int x, int y);                   // Spring.TraceScreenRay(x, y, true) of a window point from the top left
 
 struct Pressed { bool alt = false, ctrl = false, shift = false; };
 Pressed Keys();                                         // Spring.GetModKeyState

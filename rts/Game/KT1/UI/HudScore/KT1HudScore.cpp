@@ -1,59 +1,31 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U02: live scoreboard rows and heading at the Lua score widget's original refresh.
+// U02: the score board (code/LuaUI/Widgets/hud_score.lua). Step arguments: the mode ("income", "net", "stored"), the cheats
+// were on at the start. Event "setup": score shown, its five values, the sharing rule, the map's name and size, ranked, the
+// observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
 
+#include "Game/KT1/Core/HudScore/Quick.h"
+#include "Game/KT1/Host/HudClockbarReads.h"
+#include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScoreReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/KT1Registry.h"
-#include "Game/KT1/UI/HudHost/HudDocument.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
-#include "Rml/Backends/RmlUi_Backend.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
-#include <RmlUi/Core.h>
 #include <cstdio>
+#include <set>
 #include <string>
 
 namespace KT1 {
 namespace {
 
 namespace Score = Core::HudScore;
+namespace M = HudMatch;
+using Core::HudKit::Esc;
+using HudKit::Class;
 constexpr char NAME[] = "HudScore";
 constexpr char OWNER[] = "data-kt1-hud-score";
-
-Rml::ObserverPtr<Rml::Element> ownedRows;
-std::string lastMarkup;
-
-bool InHud(lua_State* L) {
-	if (CLuaHandle::GetHandleSynced(L)) return false;
-	auto* ui = RmlGui::GetLuaState();
-	return ui != nullptr && CLuaHandle::GetHandle(L) == CLuaHandle::GetHandle(ui);
-}
-
-void Release() {
-	if (auto* rows = ownedRows.get()) rows->RemoveAttribute(OWNER);
-	ownedRows.reset();
-	lastMarkup.clear();
-}
-
-int LRelease(lua_State* L) {
-	if (InHud(L)) Release();
-	return 0;
-}
-
-std::string Escape(std::string_view text) {
-	std::string out;
-	for (const char c : text) {
-		switch (c) {
-			case '&': out += "&amp;"; break;
-			case '<': out += "&lt;"; break;
-			case '>': out += "&gt;"; break;
-			default: out += c; break;
-		}
-	}
-	return out;
-}
+constexpr float REFRESH = 0.5f;           // DESIGN: seconds, as the Lua
 
 std::string Decimal(float value) {
 	char buffer[64];
@@ -75,143 +47,214 @@ std::string Format(std::optional<float> value) {
 	return Decimal(*value);
 }
 
-void Text(Rml::Element& element, const std::string& content) {
-	if (element.GetInnerRML() != content) element.SetInnerRML(content);
-}
-
 std::string Cell(std::string_view id, const std::string& team, const std::string& value) {
 	return "<div class=\"" + std::string(id) + "\" id=\"" + std::string(id) + "-" + team + "\">" + value + "</div>";
 }
 
-std::string LuaString(lua_State* L, int index) {
-	size_t size = 0;
-	const char* value = lua_tolstring(L, index, &size);
-	return value == nullptr ? std::string{} : std::string(value, size);
-}
-
-std::optional<std::string> Badge(lua_State* L, const std::string& side) {
-	lua_getfield(L, 12, side.c_str());
-	const auto badge = lua_isstring(L, -1) ? std::optional<std::string>(LuaString(L, -1)) : std::nullopt;
-	lua_pop(L, 1);
-	return badge;
-}
-
-bool Winning(lua_State* L, int team) {
-	lua_rawgeti(L, 11, team);
-	const bool won = lua_toboolean(L, -1);
-	lua_pop(L, 1);
-	return won;
-}
-
-std::string Row(lua_State* L, const HudScoreRow& row, int player, const Score::ScoreValues& values, Score::Mode mode,
-	bool showScore, bool observer, const std::string& badge) {
+struct Look { int player = 0; Score::ScoreValues values{}; Score::Mode mode = Score::Mode::Income; bool score = false, observer = false; std::optional<std::set<int>> winners; };
+std::string Row(const HudScoreRow& row, const Look& look, const std::string& badge) {
 	const auto team = std::to_string(row.team);
-	const char* relation = row.team == player ? " me" : (row.ally ? " ally" : "");
+	const char* relation = row.team == look.player ? " me" : (row.ally ? " ally" : "");
 	char color[8]; // '#rrggbb' and terminator
 	std::snprintf(color, sizeof(color), "#%02x%02x%02x", row.color[0], row.color[1], row.color[2]);
 	std::string html = std::string("<div class=\"sb-row") + relation + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
 		+ "\"><div class=\"sb-swatch\" style=\"background-color: " + color + ";\"></div>" + badge;
-	html += Cell("sb-name", team, Escape(row.name) + (row.dead ? " (defeated)" : ""));
-	if (showScore) html += Cell("sb-score", team, Format(Score::Score(row.stats, row.totals, values)));
-	html += Cell("sb-r1", team, Format(Score::Figure(row.resources[0], mode, true)));
-	html += Cell("sb-r2", team, Format(Score::Figure(row.resources[1], mode, false)));
+	html += Cell("sb-name", team, Esc(row.name) + (row.dead ? " (defeated)" : ""));
+	if (look.score) html += Cell("sb-score", team, Format(Score::Score(row.stats, row.totals, look.values)));
+	html += Cell("sb-r1", team, Format(Score::Figure(row.resources[0], look.mode, true)));
+	html += Cell("sb-r2", team, Format(Score::Figure(row.resources[1], look.mode, false)));
 	// DESIGN: Lua tostring uses its general single-precision formatter on the published count.
 	char number[64] = {};
 	if (row.count) lua_number2str(number, *row.count);
 	html += Cell("sb-u", team, number);
-	if (observer) {
+	if (look.observer) {
 		html += Cell("sb-k", team, std::to_string(row.stats ? row.stats->unitsKilled : 0));
 		html += Cell("sb-l", team, std::to_string(row.stats ? row.stats->unitsDied : 0));
-		const char* result = lua_istable(L, 11) ? (Winning(L, row.team) ? "Won" : "Lost") : (row.dead ? "Defeated" : "Playing");
+		const char* result = look.winners ? (look.winners->contains(row.team) ? "Won" : "Lost") : (row.dead ? "Defeated" : "Playing");
 		html += Cell("sb-res", team, result);
 	}
 	return html + "</div>";
 }
 
-int LRefresh(lua_State* L) {
-	if (!InHud(L)) return 0;
-	const auto* rule = Registry::Get().Find(NAME);
-	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return 0;
-	auto* document = OwnedHudDocument();
-	auto* panel = document == nullptr ? nullptr : document->GetElementById("score");
-	if (panel == nullptr) return 0;
-	auto* rows = panel->GetElementById("sb-rows");
-	auto* clock = panel->GetElementById("sb-clock");
-	auto* speed = panel->GetElementById("sb-speed");
-	auto* units = panel->GetElementById("sb-units");
-	auto* match = panel->GetElementById("sb-match");
-	if (!rows || !clock || !speed || !units || !match || !lua_istable(L, 12)) return 0;
+std::string Dp(float v) { return std::to_string(static_cast<int>(v)) + "dp"; }
 
-	const bool showScore = lua_toboolean(L, 2);
-	const bool observer = lua_toboolean(L, 3);
-	const auto modeText = LuaString(L, 1);
-	const auto mode = modeText == "stored" ? Score::Mode::Stored : (modeText == "net" ? Score::Mode::Net : Score::Mode::Income);
-	Score::ScoreValues values{};
-	if (showScore) {
-		if (!lua_istable(L, 4)) return 0;
-		const auto number = [L](const char* key) {
-			lua_getfield(L, 4, key);
-			const auto value = lua_tonumber(L, -1);
-			lua_pop(L, 1);
-			return value;
-		};
-		values = {number("part_weight"), number("energy_coefficient"), number("kill_mass_offset"),
-			number("kill_energy_offset"), number("kill_bonus")};
-		if (!std::isfinite(values.energyCoefficient) || values.energyCoefficient == 0) return 0;
-	}
-	const auto view = ReadHudScore(L, mode, showScore, observer);
-	if (!view) return 0;
-	std::string markup;
-	for (const auto& row : view->rows) {
-		const auto badge = Badge(L, row.side);
-		if (!badge) return 0;
-		markup += Row(L, row, view->playerTeam, values, mode, showScore, observer, *badge);
-	}
-
-	// DESIGN: identical stamp to the Lua scoreboard clock, including the 60-second boundary.
-	const int elapsed = luaL_checkinteger(L, 10);
-	char time[64];
-	std::snprintf(time, sizeof(time), "%02d:%02d", elapsed / 60, elapsed % 60); // DESIGN: minutes and seconds
-	Text(*clock, time);
-	Text(*speed, "speed " + Decimal(lua_tonumber(L, 13)) + " / " + Decimal(lua_tonumber(L, 14)));
-	Text(*units, "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
-	Text(*match, Score::MatchLine(LuaString(L, 5), LuaString(L, 6), lua_tonumber(L, 7), lua_tonumber(L, 8), lua_toboolean(L, 9)));
-
-	if (ownedRows.get() != rows) {
-		Release();
-		ownedRows = rows->GetObserverPtr();
-	}
-	if (!rows->HasAttribute(OWNER)) rows->SetAttribute(OWNER, true);
-	lua_pushboolean(L, true);
-	if (lastMarkup == markup) return 1;
-
-	rows->SetInnerRML(markup);
-	lastMarkup = std::move(markup);
-	// The widget binds the original click/listener policy to any newly created rows.
-	lua_createtable(L, view->rows.size(), 0);
-	int i = 1;
-	for (const auto& row : view->rows) {
-		lua_createtable(L, 0, 2);
-		LuaPushNamedNumber(L, "team", row.team);
-		LuaPushNamedBool(L, "ally", row.ally);
-		lua_rawseti(L, -2, i++);
-	}
-	return 2;
-}
-
-class HudScore : public Rule {
+class HudScore final: public HudKit::Panel {
 public:
-	HudScore() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo info{NAME, 1, false, "LuaUI/Widgets/hud_score.lua (live scoreboard rows and heading)", false};
-		info.persist = Core::Registry::Persist::Stateless;
-		return info;
+	HudScore(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_score.lua (score board)")) {}
+
+protected:
+	void Attach() override {
+		OnClick("sb-spec", [this] {
+			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
+			since = REFRESH;
+		});
+		OnClick("sb-mode", [this] { Call("WG.hudScore.CycleMode"); });
+		OnClick("sb-obs-head", [this] {
+			if (!M::Spectating()) return;
+			Command("specfullview 1");
+			M::ClearSelection();
+			since = REFRESH;
+		});
+		OnClick("sc-score", [this] { Toggle(); });
+	}
+	void Taken() override {
+		lastMarkup.reset();
+		since = REFRESH;
+		if (auto* rows = HudKit::El("sb-rows")) rows->SetAttribute(OWNER, true);
+	}
+	void Released() override {
+		if (auto* rows = HudKit::El("sb-rows")) rows->RemoveAttribute(OWNER);
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushNamedCFunc(L, "Refresh", LRefresh);
-		LuaPushNamedCFunc(L, "Release", LRelease);
+	void Update(float dt) override {
+		const auto text = ArgString(0);
+		const auto now = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
+		since = now == look.mode ? since + dt : REFRESH;
+		look.mode = now;
+		modeText = text;
+		if (since >= REFRESH && Visible()) Refresh();
 	}
+
+	int Event(const std::string& name) override {
+		if (name == "setup") Setup();
+		else if (name == "badges") {
+			for (int at = 0; !ArgNil(at); at += 2) badges[ArgString(at)] = ArgString(at + 1);   // DESIGN: pairs
+		} else if (name == "winners") Winners(ArgString(0));
+		else if (name == "toggle") Toggle();
+		else if (name == "refresh") {
+			const auto text = ArgString(0);
+			look.mode = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
+			modeText = text;
+			Refresh();
+		}
+		return 0;
+	}
+
+private:
+	bool Visible() const {
+		const auto* e = HudKit::El("score");
+		return !hidden && e != nullptr && !e->IsClassSet("hidden");
+	}
+	void Toggle() {
+		if (hidden) return;
+		const bool on = !Visible();
+		SetProfile("scoreopen", on);
+		Call("WG.hud.SaveProfile");
+		Show("score", on);
+	}
+
+	void Setup() {
+		look.score = ArgBool(0);
+		look.values = {ArgNumber(1), ArgNumber(2), ArgNumber(3), ArgNumber(4), ArgNumber(5)};   // DESIGN: argument places
+		gift = ArgString(6);              // DESIGN: argument place
+		map = ArgString(7);               // DESIGN: argument place
+		sizeX = ArgNumber(8);             // DESIGN: argument place
+		sizeZ = ArgNumber(9);             // DESIGN: argument place
+		ranked = ArgBool(10);             // DESIGN: argument place
+		rowLive = ArgNumber(11);          // DESIGN: argument place
+		rowReplay = ArgNumber(12);        // DESIGN: argument place
+		inset = ArgNumber(13);            // DESIGN: argument place
+		obsSeen = obsSeen || ArgBool(14); // DESIGN: argument place
+		lastMarkup.reset();
+		since = REFRESH;
+	}
+	void Winners(const std::string& teams) {
+		look.winners.emplace();
+		for (size_t at = 0; at < teams.size();) {
+			const auto end = std::min(teams.find(',', at), teams.size());
+			look.winners->insert(std::atoi(teams.substr(at, end - at).c_str()));
+			at = end + 1;
+		}
+	}
+
+	void Refresh() {
+		since = 0.0f;
+		const auto clock = ReadHudClockbar(L, false);
+		look.observer = M::Spectating() || M::Replay();
+		const auto view = ReadHudScore(L, look.mode, look.score, look.observer);
+		if (!view || !clock) return;
+		look.player = view->playerTeam;
+		const int elapsed = static_cast<int>(std::floor(clock->frozenSeconds.value_or(clock->seconds)));
+		HudKit::Text("sb-clock", Core::HudKit::Clock(elapsed));
+		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
+		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
+		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked));
+		ObserverRow();
+		std::string markup;
+		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);
+		if (lastMarkup != markup) {
+			if (auto* rows = HudKit::El("sb-rows")) rows->SetInnerRML(markup);
+			lastMarkup = std::move(markup);
+			for (const auto& row: view->rows) Wire(row);
+		}
+		Class("sb-spec", "hidden", !M::Spectating());
+		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
+		HudKit::Text("sb-mode", "Material / Power: " + modeText);
+	}
+
+	void ObserverRow() {
+		const bool observer = look.observer, replay = M::Replay();
+		Class("score", "observer", observer);
+		Class("rcol", "observer", observer);   // the column holds the board: it widens with it, from the right
+		obsSeen = obsSeen || observer;
+		Class("sb-obs", "hidden", !obsSeen);
+		if (auto* e = HudKit::El("sb-obs")) e->SetProperty("height", Dp(replay ? rowReplay : rowLive));
+		if (auto* e = HudKit::El("sv-sl")) e->SetProperty("right", Dp(inset));
+		if (auto* e = HudKit::El("sv-sl-read")) e->SetProperty("width", Dp(inset));
+		Class("sv-sl", "hidden", !replay);
+		Class("sv-sl-read", "hidden", !replay);
+		Class("sb-obs", "me", observer && M::FullView());
+	}
+
+	void Wire(const HudScoreRow& row) {
+		const auto team = std::to_string(row.team);
+		OnClick("sb-t" + team, [this, id = row.team] { View(id); });
+		if (!row.ally || row.team == look.player || look.observer) return;
+		for (const auto& [cell, prefix]: {std::pair{Score::Cell::Material, "sb-r1-"}, {Score::Cell::Power, "sb-r2-"}, {Score::Cell::Units, "sb-u-"}})
+			OnClick(prefix + team, [this, id = row.team, cell] {
+				figureClick = true;       // a figure's click is not the row's
+				Quick(id, cell);
+			});
+	}
+	// observers: a click on a row views that army; a live player only with cheats (UI-371)
+	void View(int team) {
+		const auto keys = HudUnits::Keys();
+		if (std::exchange(figureClick, false) || keys.ctrl || keys.shift) return;
+		const bool spectating = M::Spectating();
+		if (!spectating && !M::Cheating()) return;
+		if (spectating) {
+			Command("specfullview 0");
+			Command("specteam " + std::to_string(team));
+		} else Command("team " + std::to_string(team));
+		M::ClearSelection();
+		since = REFRESH;
+	}
+	void Quick(int team, Score::Cell cell) {
+		const int me = M::MyTeam();
+		const auto keys = HudUnits::Keys();
+		const bool observer = M::Spectating() || M::Replay();
+		const auto mine = M::Army(me);
+		const std::string who = mine ? mine->name : std::string();
+		const std::string res = cell == Score::Cell::Material ? "Material" : "Power";
+		switch (Score::Quick(cell, keys.ctrl, keys.shift, observer, team == me, M::Allied(me, team) && M::Allied(team, me))) {
+			case Score::Act::None: break;
+			case Score::Act::Give:
+				Call("WG.hudRelations.Give", {static_cast<float>(team), std::string(cell == Score::Cell::Material ? "metal" : "energy")});
+				since = REFRESH;
+				break;
+			case Score::Act::AskResource: Call("Spring.SendMessageToAllies", {"Please send " + res + " to " + who}); break;
+			case Score::Act::GiveUnits: Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(team)}); break;
+			case Score::Act::AskEngineer: Call("Spring.SendMessageToAllies", {"Please send an engineer to " + who}); break;
+		}
+	}
+
+	Look look;
+	std::string modeText = "income", gift = "all", map;
+	float sizeX = 0.0f, sizeZ = 0.0f, rowLive = 0.0f, rowReplay = 0.0f, inset = 0.0f;
+	bool ranked = false, obsSeen = false, figureClick = false;
+	std::map<std::string, std::string> badges;
+	std::optional<std::string> lastMarkup;
+	float since = REFRESH;
 };
 
 } // namespace

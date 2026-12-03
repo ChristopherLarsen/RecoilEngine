@@ -48,6 +48,7 @@ struct Bus {
 Rml::ElementDocument* Document();
 Rml::Element* El(const std::string& id);
 void Text(const std::string& id, const std::string& rml);              // hud.text: set when it differs
+void Text(Rml::Element& element, const std::string& rml);
 void Class(const std::string& id, const char* name, bool on);          // hud.class: a missing element is skipped
 std::optional<Rect> PanelRect(const std::string& id);                  // hud.Rect without the hidden test
 struct Size { float width, height; };
@@ -74,6 +75,7 @@ public:
 protected:
 	virtual void Attach() {}                // a new document: add the fixed listeners, set what Initialize set
 	virtual void Taken() {}                 // the panel came back on: draw everything again
+	virtual void Released() {}              // the Lua has the panel back
 	virtual void Update(float dt) = 0;      // arguments: Arg*
 	virtual int Event(const std::string& name) { return 0; }   // arguments: Arg*; returns how many results it pushed
 

@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudQuick/Actions.h"
+#include "Game/KT1/Core/HudQuick/Strip.h"
 #include <array>
 
 using namespace KT1::Core::HudQuick;
@@ -42,4 +43,28 @@ KT1_CASE("HUD-QUICK-PLACEMENT", "an occupied band cannot move the fixed pin up a
 	const auto occupied = Place(720.0f, 1.0f, 320.0f, 470.0f, 5);
 	KT1_CHECK(open.top == 238.0f && open.fit == 9.0f);
 	KT1_CHECK(occupied.top == 328.0f && occupied.fit == 2.0f);
+}
+
+KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and the badge") {
+	Def nav;
+	nav.factory = true;
+	nav.params["eco_code"] = "T2-FAC-NAV-A";
+	KT1_CHECK(Domain(nav, nullptr) == "naval" && Tier(nav) == 2.0f);
+	Def land, ship;
+	ship.params["eco_mode"] = "submarine";
+	KT1_CHECK(Domain(land, nullptr) == "land" && Domain(land, &ship) == "naval");
+	ship.canFly = true;
+	KT1_CHECK(Domain(land, &ship) == "air");
+	land.params["tier"] = "S";
+	land.params["eco_code"] = "T3-X";
+	KT1_CHECK(Tier(land) == 3.0f);            // a tier that is no number falls to the code
+	Def gate;
+	gate.name = "T3Gateway";
+	KT1_CHECK(Excluded(gate) && !Excluded(land));
+	KT1_CHECK(FlyEntries("builders").size() == 3 && FlyEntries("factories").size() == 9);
+	const auto air = FlyEntries("fac_air");
+	KT1_CHECK(air.size() == 3 && air[1].key == "air2" && air[1].label == "Air 2");
+	KT1_CHECK(Count(99) == "99" && Count(100) == "99+");
+	KT1_CHECK(KindTip(KINDS_ONE[1], 4, false).title == "Idle engineers: 4");
+	KT1_CHECK(HealthBar(0.299f, false).find("critical") != std::string::npos);
 }

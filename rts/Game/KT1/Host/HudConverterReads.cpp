@@ -61,16 +61,12 @@ std::optional<Panel::Sample> ReadUnit(lua_State* L, int id) {
 
 } // namespace
 
-void TrackHudConverter(Panel::Tracker& tracker, int id, int defID, int team) {
-	if (!tracker.TracksTeam(team)) return;
-	tracker.Add(id, team, IsConverter(unitDefHandler->GetUnitDefByID(defID)));
-}
-
-std::optional<ViewedHudConverters> ReadHudConverters(lua_State* L, Panel::Tracker& tracker) {
+std::optional<ViewedHudConverters> ReadHudConverters(lua_State* L) {
 	if (gu == nullptr) return std::nullopt;
 	const int team = gu->myTeam;
-	if (tracker.BeginTeam(team) && teamHandler.IsValidTeam(team)
-		&& CLuaHandle::GetHandleReadAllyTeam(L) != CEventClient::NoAccessTeam) {
+	Panel::Tracker tracker;
+	tracker.BeginTeam(team);
+	if (teamHandler.IsValidTeam(team) && CLuaHandle::GetHandleReadAllyTeam(L) != CEventClient::NoAccessTeam) {
 		for (const auto* unit: unitHandler.GetUnitsByTeam(team))
 			tracker.Add(unit->id, team, IsConverter(ReadDef(L, unit)));
 	}

@@ -1,102 +1,174 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U02: top clock and speed presentation at the existing hud_score Lua call-in.
+// U02: the top bar's time group: clock, speed and its control, pause (code/LuaUI/Widgets/hud_score.lua). Step argument: nil, or
+// true / false to stand in for the pointer over the bar.
 
+#include "Game/KT1/Core/HudClockbar/Speed.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/KT1Registry.h"
-#include "Game/KT1/UI/HudHost/HudDocument.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
-#include "Rml/Backends/RmlUi_Backend.h"
-#include "lib/lua/include/LuaInclude.h"
-#include "lib/lua/include/LuaUser.h"
+#include "System/Log/ILog.h"
 
-#include <RmlUi/Core.h>
-#include <cstdio>
-#include <string>
+#include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
 namespace {
 
+namespace C = Core::HudClockbar;
+namespace M = HudMatch;
+using HudKit::Class;
+
 constexpr char NAME[] = "HudClockbar";
 constexpr char OWNER[] = "data-kt1-hud-clockbar";
+constexpr float REFRESH = 1.0f, CENTRE = 0.25f;   // DESIGN: seconds, as the Lua
+constexpr float OVER_PAD = 12.0f;         // DESIGN: pixels of margin around the bar and up to the screen top
+constexpr float DIGIT_MID = 0.35f;        // DESIGN: the digits' middle over the baseline, in em
+constexpr int HOVER_DEPTH = 8;            // DESIGN: levels of the hovered element's parents
+constexpr std::array BOXES{"sc-menu", "cb-pause", "cb-slower", "cb-faster"};
+constexpr std::array TEXTS{"cb-clock", "cb-speed"};
 
-Rml::ObserverPtr<Rml::Element> ownedBar;
-
-bool InHud(lua_State* L) {
-	if (CLuaHandle::GetHandleSynced(L)) return false;
-	auto* ui = RmlGui::GetLuaState();
-	return ui != nullptr && CLuaHandle::GetHandle(L) == CLuaHandle::GetHandle(ui);
-}
-
-void Release() {
-	if (auto* bar = ownedBar.get()) bar->RemoveAttribute(OWNER);
-	ownedBar.reset();
-}
-
-int LRelease(lua_State* L) {
-	if (InHud(L)) Release();
-	return 0;
-}
-
-void Text(Rml::Element& element, const char* text) {
-	if (element.GetInnerRML() != text) element.SetInnerRML(text);
-}
-
-int LRefresh(lua_State* L) {
-	if (!InHud(L)) return 0;
-	const auto* rule = Registry::Get().Find(NAME);
-	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return 0;
-
-	auto* document = OwnedHudDocument();
-	auto* bar = document == nullptr ? nullptr : document->GetElementById("clockbar");
-	if (bar == nullptr) return 0;
-	auto* clock = bar->GetElementById("cb-clock");
-	auto* speed = bar->GetElementById("cb-speed");
-	auto* pause = bar->GetElementById("cb-pause");
-	auto* slower = bar->GetElementById("cb-slower");
-	auto* faster = bar->GetElementById("cb-faster");
-	if (!clock || !speed || !pause || !slower || !faster) return 0;
-	const auto input = ReadHudClockbar(L, lua_toboolean(L, 1));
-	if (!input) return 0;
-	const auto out = Core::HudClockbar::Project(*input);
-
-	char time[32];
-	char rate[64];
-	std::snprintf(time, sizeof(time), "%02d:%02d", out.minutes, out.seconds);
-	spring_lua_format(out.speed, "%.1f", rate);
-	const std::string speedText = std::string(rate) + "x";
-	Text(*clock, time);
-	Text(*speed, speedText.c_str());
-	speed->SetClass("lag", out.lag);
-	bar->SetClass("fixed", out.fixed);
-	slower->SetClass("off", out.fixed);
-	faster->SetClass("off", out.fixed);
-	bar->SetClass("paused", out.paused);
-	pause->SetClass("on", out.paused);
-	if (auto* body = document->GetElementById("hud")) body->SetClass("is-paused", out.paused);
-	if (ownedBar.get() != bar) {
-		Release();
-		ownedBar = bar->GetObserverPtr();
-	}
-	if (!bar->HasAttribute(OWNER)) bar->SetAttribute(OWNER, true);
-	lua_pushboolean(L, true);
-	return 1;
-}
-
-class HudClockbar : public Rule {
+class HudClockbar final: public HudKit::Panel {
 public:
-	HudClockbar() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo info{NAME, 1, false, "LuaUI/Widgets/hud_score.lua (top clockbar readout)", false};
-		info.persist = Core::Registry::Persist::Stateless;
-		return info;
+	HudClockbar(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_score.lua (top clockbar)")) {}
+
+protected:
+	void Attach() override {
+		OnClick("cb-slower", [this] { StepSpeed(-1); Draw(); });
+		OnClick("cb-faster", [this] { StepSpeed(1); Draw(); });
+		OnClick("cb-pause", [this] { Call("WG.actions.Run", {std::string("pausegame")}); });
+	}
+	void Taken() override {
+		shift.clear();
+		const auto take = [this](const char* id) {   // the shift the Lua gave the part
+			auto* e = HudKit::El(id);
+			const auto* top = e == nullptr ? nullptr : e->GetLocalProperty("top");
+			if (top == nullptr) return;
+			if (const auto v = C::FontPixels(top->ToString(), 1.0f)) shift[id] = *v;
+		};
+		for (const char* id: BOXES) take(id);
+		for (const char* id: TEXTS) take(id);
+		over.reset();
+		Draw();
+		if (auto* bar = HudKit::El("clockbar")) bar->SetAttribute(OWNER, true);
+	}
+	void Released() override {
+		if (auto* bar = HudKit::El("clockbar")) bar->RemoveAttribute(OWNER);
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushNamedCFunc(L, "Refresh", LRefresh);
-		LuaPushNamedCFunc(L, "Release", LRelease);
+	void Update(float dt) override {
+		since += dt;
+		Retry(dt);
+		const bool now = ArgNil(0) ? Over() : ArgBool(0);
+		if (now != over) {
+			over = now;
+			Class("clockbar", "idle", !now);
+		}
+		const float speed = M::WantedSpeed();
+		if (since >= REFRESH || speed != shown) Draw();
+		centred += dt;
+		if (centred < CENTRE) return;
+		centred = 0.0f;
+		Centre();
 	}
+
+	int Event(const std::string& name) override {
+		if (name == "draw") Draw();
+		else if (name == "step") StepSpeed(static_cast<int>(ArgNumber(0)));
+		else if (name == "over") {
+			lua_pushboolean(L, Over());
+			return 1;
+		}
+		return 0;
+	}
+
+private:
+	static bool HostOnly() { return M::IsOne(M::GameParam("mch_speed_host_only")); }
+	static bool MayChange() {
+		C::Match m;
+		for (const auto& p: M::Players()) m.humans += p.active && !p.spectator;
+		m.cheats = M::Cheating();
+		m.adjustable = M::String(M::GameParam("mch_game_speed")) == "adjustable";
+		m.hostOnly = HostOnly();
+		const auto me = M::Player(M::MyPlayer());
+		m.isHost = me && me->name == M::ModOption("host_name");
+		return C::MayChange(m);
+	}
+
+	void StepSpeed(int dir) {
+		if (!MayChange()) {
+			LOG("[HUD] game speed change refused: not allowed in this match");
+			return;
+		}
+		const float now = M::WantedSpeed();
+		const auto target = C::NextStep(now, dir);
+		if (!target) return;
+		for (const auto& command: C::Commands(HudKit::Number(*target, "%.14g"), HostOnly())) Command(command);
+		pending.Start(dir, now);
+	}
+	void Retry(float dt) {
+		const float now = M::WantedSpeed();
+		const auto act = pending.Tick(dt, now);
+		if (act == C::Pending::Act::Retry) Command(pending.dir > 0 ? "speedup" : "slowdown");
+		else if (act == C::Pending::Act::GiveUp) LOG("[HUD] game speed did not change after a click (asked %.2f)", now);
+	}
+
+	bool Over() const {
+		auto* bar = HudKit::El("clockbar");
+		if (bar == nullptr || hidden) return false;
+		auto* e = HudKit::Hover();
+		for (int i = 0; i < HOVER_DEPTH && e != nullptr; ++i, e = e->GetParentNode()) if (e->GetId() == "clockbar") return true;
+		const auto at = HudUnits::Mouse();
+		const float l = bar->GetAbsoluteLeft(), t = bar->GetAbsoluteTop(), w = bar->GetOffsetWidth(), h = bar->GetOffsetHeight();
+		return w > 0.0f && at.x >= l - OVER_PAD && at.x < l + w + OVER_PAD && at.y >= 0.0f && at.y < t + h + OVER_PAD;
+	}
+
+	void Draw() {
+		since = 0.0f;
+		shown = M::WantedSpeed();
+		const auto input = ReadHudClockbar(L, MayChange());
+		if (!input) return;
+		const auto out = C::Project(*input);
+		HudKit::Text("cb-clock", Core::HudKit::Fmt("%02d:%02d", out.minutes, out.seconds));
+		HudKit::Text("cb-speed", HudKit::Number(out.speed, "%.1f") + "x");
+		Class("cb-speed", "lag", out.lag);
+		Class("clockbar", "fixed", out.fixed);
+		Class("cb-slower", "off", out.fixed);
+		Class("cb-faster", "off", out.fixed);
+		Class("clockbar", "paused", out.paused);
+		Class("cb-pause", "on", out.paused);
+		Class("hud", "is-paused", out.paused);
+	}
+
+	// each part's visible middle on the bar's middle, measured from the laid-out boxes (owner 2026-11-04)
+	void Centre() {
+		auto* bar = HudKit::El("clockbar");
+		if (bar == nullptr || bar->GetOffsetHeight() <= 0.0f) return;
+		const float middle = bar->GetAbsoluteTop() + bar->GetOffsetHeight() / 2.0f;   // DESIGN: the middle
+		const auto place = [&](const char* id, bool text) {
+			auto* e = HudKit::El(id);
+			if (e == nullptr || e->GetOffsetHeight() <= 0.0f) return;
+			float seen = e->GetAbsoluteTop() + e->GetOffsetHeight() / 2.0f;   // DESIGN: the middle
+			if (text) {
+				auto* node = e->GetFirstChild();
+				const auto* font = e->GetProperty("font-size");
+				const auto size = font == nullptr ? std::nullopt : C::FontPixels(font->ToString(), HudKit::DpRatio());
+				if (node != nullptr && size && *size > 0.0f) seen = node->GetAbsoluteTop() - DIGIT_MID * *size;
+			}
+			const auto found = shift.find(id);
+			const auto next = C::Shift(found == shift.end() ? std::nullopt : std::optional<float>(found->second), middle, seen);
+			if (!next) return;
+			shift[id] = *next;
+			e->SetProperty("position", "relative");
+			e->SetProperty("top", HudKit::Number(*next, "%.1f") + "px");
+		};
+		for (const char* id: BOXES) place(id, false);
+		for (const char* id: TEXTS) place(id, true);
+	}
+
+	C::Pending pending;
+	std::map<std::string, float> shift;   // pixels
+	std::optional<bool> over;
+	float shown = -1.0f, since = REFRESH, centred = CENTRE;
 };
 
 } // namespace

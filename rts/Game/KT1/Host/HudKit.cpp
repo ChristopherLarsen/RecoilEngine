@@ -100,9 +100,12 @@ Rml::Element* El(const std::string& id) {
 	return document == nullptr ? nullptr : document->GetElementById(id);
 }
 
+void Text(Rml::Element& element, const std::string& rml) {
+	if (element.GetInnerRML() != rml) element.SetInnerRML(rml);
+}
+
 void Text(const std::string& id, const std::string& rml) {
-	auto* e = El(id);
-	if (e != nullptr && e->GetInnerRML() != rml) e->SetInnerRML(rml);
+	if (auto* e = El(id)) Text(*e, rml);
 }
 
 void Class(const std::string& id, const char* name, bool on) {
@@ -246,6 +249,7 @@ int Panel::DoEvent(lua_State* state) {
 }
 
 void Panel::DoRelease() {
+	if (owned) Released();
 	owned = false;
 	bus->live = false;
 	bus->queue.clear();
