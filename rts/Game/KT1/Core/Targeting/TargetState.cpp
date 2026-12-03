@@ -42,7 +42,9 @@ bool HDistUnits(TargetingWorld& world, int32_t a, int32_t b, float& d) {
 // Lua LineClear (REQ CMB-016 v2 R2): the straight path from gun to target, sampled every line_sample_step elmos
 bool LineClear(const TargetingParams& p, TargetingWorld& world, int32_t u, int32_t t) {
 	float a[3], b[3];
-	if (!world.MidPosition(u, a) || !world.MidPosition(t, b)) return true;
+	// the base positions: the first three values of Spring.GetUnitPosition(u, true), as the Lua reads them (the engine step reads
+	// the middle; L13873: an attack-moving unit stopped instead of driving on)
+	if (!world.Position(u, a) || !world.Position(t, b)) return true;
 	const float dx = b[0] - a[0], dz = b[2] - a[2];
 	const int32_t n = static_cast<int32_t>(std::floor(std::sqrt(dx * dx + dz * dz) / p.lineSampleStep));
 	for (int32_t i = 1; i <= n - 1; ++i) {
