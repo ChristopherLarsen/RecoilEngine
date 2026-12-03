@@ -8,6 +8,7 @@
 #include <monocypher-ed25519.h>
 
 #include "LuaVFS.h"
+#include "Game/KT1/Host/LobbySwitches.h"
 #include "LuaInclude.h"
 #include "LuaHandle.h"
 #include "LuaHashString.h"
@@ -330,7 +331,15 @@ int LuaVFS::Include(lua_State* L, bool synced)
 	int luaError = 0;
 
 	const auto mode = GetModes(L, 3, synced);
-	if ((loadCode = LoadFileWithModes(fileName, fileData, mode)) != 1) {
+	using Result = KT1::LobbySwitches::IncludeResult;
+	const auto option = KT1::LobbySwitches::InOptionRead(L)
+		? KT1::LobbySwitches::PrepareInclude(L, fileName, mode, fileData)
+		: Result::Ordinary;
+	if (option == Result::Error)
+		return lua_error(L);
+	loadCode = (option == Result::Ordinary) ? LoadFileWithModes(fileName, fileData, mode)
+	         : (option == Result::Missing) ? -1 : 1;
+	if (loadCode != 1) {
 		std::string_view hint {""};
 		if (loadCode == -1) // magic value from VFSHandler
 			hint = "File not seen by VFS (missing or in different VFS mode)";
@@ -340,11 +349,13 @@ int LuaVFS::Include(lua_State* L, bool synced)
  		lua_error(L);
 	}
 
-	LuaUtils::TracyRemoveAlsoExtras(fileData.data());
-	if ((luaError = luaL_loadbuffer(L, fileData.c_str(), fileData.size(), fileName.c_str())) != 0) {
-		const auto buf = fmt::format("[LuaVFS::{}(synced={})][loadbuf] file={} error={} ({}) cenv={} vfsmode={}", __func__, synced, fileName, luaError, lua_tostring(L, -1), hasCustomEnv, mode);
-		lua_pushlstring(L, buf.c_str(), buf.size());
-		lua_error(L);
+	if (option != Result::Function) {
+		LuaUtils::TracyRemoveAlsoExtras(fileData.data());
+		if ((luaError = luaL_loadbuffer(L, fileData.c_str(), fileData.size(), fileName.c_str())) != 0) {
+			const auto buf = fmt::format("[LuaVFS::{}(synced={})][loadbuf] file={} error={} ({}) cenv={} vfsmode={}", __func__, synced, fileName, luaError, lua_tostring(L, -1), hasCustomEnv, mode);
+			lua_pushlstring(L, buf.c_str(), buf.size());
+			lua_error(L);
+		}
 	}
 
 
@@ -461,7 +472,9 @@ int LuaVFS::FileExists(lua_State* L, bool synced)
 	// the path may point to a file or dir outside of any data-dir
 	// if (!LuaIO::IsSimplePath(filename)) return 0;
 
-	lua_pushboolean(L, CFileHandler::FileExists(filename, vfsModes));
+	lua_pushboolean(L, KT1::LobbySwitches::InOptionRead(L)
+		? KT1::LobbySwitches::FileExists(filename, vfsModes)
+		: CFileHandler::FileExists(filename, vfsModes));
 	return 1;
 }
 
@@ -505,7 +518,10 @@ int LuaVFS::DirList(lua_State* L, bool synced)
 	const std::string& modes = GetModes(L, 3, synced);
 	const bool recursive = luaL_optboolean(L, 4, false);
 
-	LuaUtils::PushStringVector(L, CFileHandler::DirList(dir, pattern, modes, recursive));
+	auto files = CFileHandler::DirList(dir, pattern, modes, recursive);
+	if (KT1::LobbySwitches::InOptionRead(L))
+		KT1::LobbySwitches::CompleteDirList(dir, pattern, modes, recursive, files);
+	LuaUtils::PushStringVector(L, files);
 	return 1;
 }
 

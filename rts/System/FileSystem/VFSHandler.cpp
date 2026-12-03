@@ -5,10 +5,8 @@
 
 #include <algorithm>
 #include <cstring>
-#ifdef UNITSYNC
 #include <string_view>
 #include <nowide/fstream.hpp>
-#endif
 
 #include "ArchiveLoader.h"
 #include "ArchiveScanner.h"
@@ -131,7 +129,6 @@ bool CVFSHandler::HasArchive(const std::string& archiveName, Section archiveSect
 	return (!archiveName.empty() && archives[archiveSection].find(GetArchivePath(archiveName)) != archives[archiveSection].end());
 }
 
-#ifdef UNITSYNC
 namespace {
 constexpr std::string_view optionDir = "gamedata/kt1/options/";
 constexpr const char* optionRoot = "modoptions.lua";
@@ -144,7 +141,6 @@ bool IsOptionMember(std::string_view name, std::string_view suffix)
 		&& name.find_first_of("/\\", optionDir.size()) == std::string_view::npos;
 }
 }
-#endif
 
 
 bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
@@ -171,9 +167,7 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 	LOG_L(L_INFO, "[%s::%s<this=%p>(arName=\"%s\", overwrite=%s)] section=%d cached=%d", vfsName, __func__, this, archiveName.c_str(), overwrite ? "true" : "false", rawSection, ar != nullptr);
 
 	if (dynamic_cast<CDirArchive*>(ar) != nullptr) {
-#ifdef UNITSYNC
 		ForgetOptionFragments(ar);
-#endif
 		spring::SafeDelete(ar);
 	}
 
@@ -197,17 +191,14 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 	files[Section::Temp].clear();
 	files[Section::Temp].members.reserve(ar->NumFiles());
 
-#ifdef UNITSYNC
 	const bool typedOptions = archiveData.GetModType() == modtype::primary
 		&& ar->FileExists(optionBase) && ar->FileExists("kt1_mod_options.json");
-#endif
 
 	for (unsigned fid = 0; fid != ar->NumFiles(); ++fid) {
 		std::string name = StringToLower(ar->FileName(fid));
 		const auto size = ar->FileSize(fid);
 
-#ifdef UNITSYNC
-		// Direct custom queries have their own view of this one directory. Mirror the
+		// Option readers have a private view of the canonical root and its fragments. Mirror the
 		// stable placement of a real Lua member, including overwrite=false collisions,
 		// independently of whether another archive happened to mount the JSON filename.
 		const bool lua = name == optionRoot || IsOptionMember(name, ".lua");
@@ -222,7 +213,6 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 					mounts.push_back({ar, !lua});
 			}
 		}
-#endif
 
 		if (!overwrite) {
 			const auto pred = [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); };
@@ -319,9 +309,7 @@ bool CVFSHandler::RemoveArchive(const std::string& archiveName)
 	}
 
 
-#ifdef UNITSYNC
 	ForgetOptionFragments(ar);
-#endif
 	delete ar;
 	archives[section].erase(archivePath);
 	return true;
@@ -352,9 +340,7 @@ void CVFSHandler::DeleteArchives(Section section)
 
 	for (const auto& p: archives[section]) {
 		LOG_L(L_INFO, "\tarchive=%s (%p)", (p.first).c_str(), p.second);
-#ifdef UNITSYNC
 		ForgetOptionFragments(p.second);
-#endif
 		delete p.second;
 	}
 
@@ -491,7 +477,6 @@ CVFSHandler::FileData CVFSHandler::GetFileData(const std::string& normalizedFile
 	return {nullptr, 0};
 }
 
-#ifdef UNITSYNC
 void CVFSHandler::ForgetOptionFragments(const IArchive* archive)
 {
 	// An archive can own placements in both the active and the stashed view.
@@ -510,7 +495,7 @@ void CVFSHandler::ForgetOptionFragments(const IArchive* archive)
 	}
 }
 
-std::vector<std::string> CVFSHandler::GetOptionFragmentNames(const std::string& modes) const
+std::vector<std::string> CVFSHandler::GetOptionFragmentNames(const std::string& modes, bool includeRoot) const
 {
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 	std::vector<std::string> names;
@@ -519,7 +504,7 @@ std::vector<std::string> CVFSHandler::GetOptionFragmentNames(const std::string& 
 		if (section == Section::Error || !files[section].fragments)
 			continue;
 		for (const auto& member: *files[section].fragments) {
-			if (member.first != optionRoot)
+			if (includeRoot || member.first != optionRoot)
 				names.push_back(member.first);
 		}
 	}
@@ -588,7 +573,6 @@ CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& f
 
 	return OptionFragment::Missing;
 }
-#endif
 
 
 int CVFSHandler::LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section)

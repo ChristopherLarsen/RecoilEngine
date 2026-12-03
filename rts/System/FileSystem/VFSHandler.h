@@ -112,10 +112,10 @@ public:
 	 */
 	int LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section);
 
-	// Resolve a direct Unitsync option query in ZIP order. These names are private
+	// Resolve an option query in the supplied archive order. These names are private
 	// to this query and are never published by the ordinary file or directory API.
 	enum class OptionFragment { OtherPath, Missing, Lua, Json };
-	std::vector<std::string> GetOptionFragmentNames(const std::string& modes) const;
+	std::vector<std::string> GetOptionFragmentNames(const std::string& modes, bool includeRoot = false) const;
 	OptionFragment LoadOptionFragment(const std::string& filePath, const std::string& modes, int maxJsonSize,
 		std::vector<std::uint8_t>& bytes, std::string& source);
 
@@ -186,7 +186,7 @@ private:
 	};
 	struct SectionFiles {
 		std::vector<FileEntry> members;
-		// Keep the same layout in every target. Only Unitsync creates an index.
+		// Allocated only in sections with legacy or converted option members.
 		using FragmentIndex = std::map<std::string, std::vector<FragmentMount>>;
 		std::unique_ptr<FragmentIndex> fragments;
 		void clear() { members.clear(); fragments.reset(); }
