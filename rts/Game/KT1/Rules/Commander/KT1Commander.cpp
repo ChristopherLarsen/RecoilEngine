@@ -1,0 +1,313 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Commander (version 1; LUA-FREE S14). Command units: arrival, stores, box, regeneration, vision, short moves, special shot, death blast.
+//
+// Replaces:   LuaRules/Gadgets/unit_cmd_core.lua, unit_cmd_move.lua, unit_cmd_shot.lua, unit_cmd_death.lua (REQ CMD-001, CMD-003, CMD-005, CMD-009
+//             to CMD-012, MOV-019). While it is on those gadgets hand their call-ins over at their own places.
+// Switch:     mod option kt1_commander (default off)
+// Config:     none: values come from the gadgets, and are saved
+// Timer:      KT1::Commander
+// Lua:        Spring.KT1.Commander (CommanderLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: none intended. The latency and goal cell paths the design rule mov.click_orders turned off are left out.
+// KT1 lint: allow direct-write the gadgets' writes; the rule has no check mode
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Commander/CommanderRule.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace CO = Core::Commander;
+
+namespace {
+constexpr const char* NAME = "Commander";
+constexpr size_t POINT = 3;            // DESIGN: a point order's parameters
+constexpr float RADIUS_SHARE = 0.75f;  // DESIGN (unit_cmd_core.lua): the radius's share of the box's side
+
+float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
+CScriptMoveType* ScriptMove(CUnit& u) { return u.UsingScriptMoveType() ? static_cast<CScriptMoveType*>(u.moveType) : nullptr; }
+void SetVelocity(CUnit& u, float y) {
+	if (CScriptMoveType* m = ScriptMove(u)) m->SetVelocity(float3(0.0f, y, 0.0f));
+}
+void Hide(CUnit& u, bool on) {         // SetUnitNoDraw, SetUnitNoSelect (a unit just created is not selected), SetUnitNoMinimap
+	u.noDraw = on;
+	u.noSelect = on;
+	u.noMinimap = on;
+}
+void Store(float& level, float& storage, float value) { level = std::min(level, storage = std::max(0.0f, value)); }   // SetTeamResource "ms", "es"
+void Fill(float& level, float storage, float value) { level = std::min(storage, std::max(0.0f, value)); }             // "m", "e"
+void Box(CUnit& u, const CO::Arrival& v) {   // CMD-003 R1: an axis-aligned box resting on the ground
+	const float3 mid(0.0f, v.boxY / 2.0f, 0.0f);   // DESIGN: half the box's height
+	const bool moved = mid != u.midPos;
+	if (moved) quadField.RemoveUnit(&u);
+	u.SetMidAndAimPos(mid, mid, true);
+	if (moved) quadField.MovedUnit(&u);
+	u.collisionVolume.InitShape(float3(v.boxX, v.boxY, v.boxZ), ZeroVector, CollisionVolume::COLVOL_TYPE_BOX, CollisionVolume::COLVOL_HITTEST_CONT, 0);
+	const float radius = std::max(1.0f, std::max(v.boxX, v.boxZ) * RADIUS_SHARE);
+	const bool resized = radius != u.radius;
+	if (resized) quadField.RemoveUnit(&u);
+	u.SetRadiusAndHeight(radius, std::max(1.0f, v.boxY));
+	if (resized) quadField.MovedUnit(&u);
+}
+} // namespace
+
+Commander::Commander() : Rule({NAME, 1, true, "LuaRules/Gadgets/unit_cmd_core.lua, unit_cmd_move.lua, unit_cmd_shot.lua, unit_cmd_death.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+Commander* Commander::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Commander*>(r) : nullptr;
+}
+
+void Commander::Start() { CTimeProfiler::RegisterTimer("KT1::Commander"); }
+
+void Commander::Save(Core::Registry::Writer& w) const {
+	CO::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != CO::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+void Commander::Log(const char* format, ...) {
+	char text[512];                    // DESIGN: longer than any line of the rule
+	va_list args;
+	va_start(args, format);
+	std::vsnprintf(text, sizeof(text), format, args);
+	va_end(args);
+	notes.push_back({"log", {}, text});
+}
+
+// ------------------------------------------------------------------ the core
+void Commander::Created(int32_t id) {
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr || !state.IsCommand(u->unitDef->id)) return;
+	const int32_t f = gs->frameNum;
+	CO::Unit& c = state.units[id];
+	c = {};
+	c.born = f;
+	c.team = u->team;
+	c.arriving = c.atStart = f == 0;   // CMD-001 scope: match start
+	c.regen = state.DefOf(u->unitDef->id)->regen;
+	Box(*u, state.values.arrival);
+	if (c.atStart) {                   // CMD-001 R3, R4: hidden, not clickable, frozen until R5
+		Hide(*u, true);
+		u->EnableScriptMoveType();
+	}
+	Doors::Param(*u, "cmd_arriving", c.atStart ? 1.0f : 0.0f);
+	Doors::Param(*u, "cmd_regen", c.regen);
+	Log("[M1] command unit %d created frame %d team %d", id, f, u->team);
+}
+
+void Commander::Destroyed(int32_t id) {
+	const auto it = state.units.find(id);
+	if (it == state.units.end()) return;
+	if (CUnit* pod = Doors::Unit(it->second.pod)) Doors::Kill(*pod, false, true);
+	it->second.dead = true;            // listed until removed from the world (CMD-012 R6)
+}
+
+bool Commander::Allow(int32_t id, int32_t cmd, bool player) {
+	const auto it = state.units.find(id);
+	if (it == state.units.end() || !it->second.arriving || !player) return true;
+	if (static_cast<float>(gs->frameNum - it->second.born) >= state.values.arrival.hidden) return true;
+	Log("[M1] player order %d refused for unit %d while hidden, frame %d", cmd, id, gs->frameNum);
+	return false;
+}
+
+void Commander::BaseStores(int32_t team) {   // CMD-009 R2
+	if (!teamHandler.IsValidTeam(team)) return;
+	CTeam* t = teamHandler.Team(team);
+	if (t == nullptr) return;
+	Store(t->res.energy, t->resStorage.energy, state.values.arrival.baseEnergy);
+	Store(t->res.metal, t->resStorage.metal, state.values.arrival.baseMass);
+	Fill(t->res.energy, t->resStorage.energy, 0);
+	Fill(t->res.metal, t->resStorage.metal, 0);
+}
+
+void Commander::StartPod(int32_t id, CO::Unit& c) {
+	const CO::Arrival& v = state.values.arrival;
+	const UnitDef* def = v.podDef >= 0 ? unitDefHandler->GetUnitDefByID(static_cast<int>(v.podDef)) : nullptr;
+	const CUnit* u = Doors::Unit(id);
+	if (def == nullptr || u == nullptr) return;
+	const float3 at = u->pos;
+	CUnit* pod = Doors::Create(def, at.x, at.y, at.z, 0, c.team);
+	if (pod == nullptr) return;
+	pod->SetNeutral(true);
+	pod->noSelect = true;
+	pod->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	pod->UnBlock();
+	pod->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
+	pod->EnableScriptMoveType();
+	if (CScriptMoveType* m = ScriptMove(*pod)) m->SetPosition(float3(at.x, at.y + v.podDrop, at.z));
+	SetVelocity(*pod, -v.podDrop / v.arrival);
+	c.pod = pod->id;
+	c.podGround = at.y;
+}
+
+void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
+	c.arriving = false;
+	if (CUnit* pod = Doors::Unit(c.pod)) Doors::Kill(*pod, false, true);
+	c.pod = CO::NONE;
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	Hide(*u, false);
+	Doors::Param(*u, "cmd_arriving", 0.0f);
+	const CCommandQueue& q = Doors::Queue(*u);   // R5: given again, so that they start with the standard latency
+	const std::vector<Command> queue(q.begin(), q.end());
+	u->DisableScriptMoveType();
+	Log("[M1] command unit %d arrival ends frame %d (%.2f s after creation); %d queued orders", id, f,
+		static_cast<float>(f - c.born) / static_cast<float>(GAME_SPEED), static_cast<int>(queue.size()));
+	if (queue.empty()) return;
+	Doors::Order(*u, CMD_STOP, {});
+	for (size_t i = 0; i < queue.size(); ++i) {
+		const Command& o = queue[i];
+		std::vector<float> params;
+		for (unsigned k = 0; k < o.GetNumParams(); ++k) params.push_back(o.GetParam(k));
+		Doors::Order(*u, o.GetID(), params, o.GetOpts() | (i > 0 ? SHIFT_KEY : 0));
+	}
+}
+
+void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy) {
+	const CO::Arrival& v = state.values.arrival;
+	const float age = static_cast<float>(f - c.born);
+	if (c.atStart && age == v.storesDelay && teamHandler.IsValidTeam(c.team)) {   // CMD-009 R3
+		const float income = Economy::Active() ? incomeTick * static_cast<float>(Economy::BookedSettles(Doors::Now(), id)) : 0.0f;
+		CTeam* t = teamHandler.Team(c.team);
+		if (extraMass > 0 || extraEnergy > 0) {
+			const float ms = t->resStorage.metal, es = t->resStorage.energy;
+			Store(t->res.metal, t->resStorage.metal, ms + extraMass);
+			Store(t->res.energy, t->resStorage.energy, es + extraEnergy);
+		}
+		Fill(t->res.metal, t->resStorage.metal, v.massStore + extraMass);
+		Fill(t->res.energy, t->resStorage.energy, v.energyStore + income + extraEnergy);
+	}
+	if (c.arriving) {
+		if (age == v.hidden) {
+			StartPod(id, c);
+			Log("[M1] command unit %d arrival starts frame %d", id, f);
+		} else if (age >= v.hidden + v.arrival) {
+			EndArrival(id, c, f);
+		}
+		CUnit* pod = Doors::Unit(c.pod);
+		if (pod != nullptr && pod->pos.y <= c.podGround) SetVelocity(*pod, 0);
+	}
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr || f % static_cast<int32_t>(v.tick) != 0) return;
+	if (u->health < u->maxHealth) {    // CMD-011 R2: no pause after damage
+		const float regen = Doors::ParamOf(*u, "cmd_regen", c.regen);
+		Doors::Health(*u, std::min(u->maxHealth, u->health + regen * v.refTick));
+	}
+	const int32_t under = u->pos.y < 0 ? 1 : 0;   // CMD-010 R2
+	if (under == c.under) return;
+	c.under = under;
+	u->ChangeLos(u->realLosRadius = std::clamp(static_cast<int>(under != 0 ? v.waterVision : v.vision), 0, MAX_UNIT_SENSOR_RADIUS), u->realAirLosRadius);
+}
+
+void Commander::Frame(int32_t f, float incomeTick, float extraMass, float extraEnergy) {
+	std::vector<int32_t> keys;
+	for (const auto& [id, c] : state.units) keys.push_back(id);
+	for (const int32_t id : keys) {
+		CO::Unit& c = state.units[id];
+		if (!c.dead) Step(id, c, f, incomeTick, extraMass, extraEnergy);
+		else if (Doors::Unit(id) == nullptr) state.units.erase(id);
+	}
+}
+
+// ------------------------------------------------------------------ short moves (T51, MOV-019)
+bool Commander::MoveAllow(int32_t id, int32_t cmd, const std::vector<float>& params, bool shift) {
+	if (passing) return true;
+	state.direct.erase(id);            // any new order ends a short move
+	CUnit* u = Doors::Unit(id);
+	if (cmd != CMD_MOVE || shift || params.size() < POINT || u == nullptr || !state.IsCommand(u->unitDef->id)) return true;
+	if (Doors::ParamOf(*u, "cmd_arriving", 0.0f) == 1.0f) return true;
+	const CO::Move& v = state.values.move;
+	const float x = params[0], z = params[2];   // DESIGN: x, y, z
+	if (Sq(u->pos.x - x) + Sq(u->pos.z - z) > v.direct * v.direct) return true;
+	passing = true;                    // the engine counts a goal inside its arrival radius as reached: driven by its goal
+	Doors::Order(*u, CMD_STOP, {});
+	passing = false;
+	const float y = CGround::GetHeightReal(x, z);
+	constexpr float HALF_TURN = 32768.0f;   // DESIGN: the engine's heading units
+	const float want = std::floor(math::atan2(x - u->pos.x, z - u->pos.z) * HALF_TURN / math::PI + 0.5f);   // DESIGN: rounded
+	state.direct[id] = {x, y, z, gs->frameNum};
+	const bool behind = std::fabs(CO::Wrap(want - static_cast<float>(u->heading))) > v.behind;
+	Doors::Goal(*u, x, y, z, behind ? v.arrival : v.radius);
+	return false;
+}
+
+void Commander::MoveFrame(int32_t f) {
+	if (state.direct.empty()) return;
+	const CO::Move& v = state.values.move;
+	const std::map<int32_t, CO::Direct> list = state.direct;
+	for (const auto& [id, g] : list) {
+		CUnit* u = Doors::Unit(id);
+		if (u != nullptr && Sq(u->pos.x - g.x) + Sq(u->pos.z - g.z) > v.radius * v.radius && static_cast<float>(f - g.since) <= v.giveUp) continue;
+		state.direct.erase(id);
+		if (u != nullptr) Doors::Goal(*u, u->pos.x, g.y, u->pos.z, v.radius);
+	}
+}
+
+// ------------------------------------------------------------------ the death blast (CMD-012)
+void Commander::Died(int32_t id) {
+	const CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	const CO::Death& v = state.values.death;
+	const int32_t f = gs->frameNum;
+	const float3 at = u->midPos;
+	const float p[3] = {at.x, at.y, at.z};
+	const std::vector<float> who = {static_cast<float>(id), static_cast<float>(u->unitDef->id), static_cast<float>(u->team), static_cast<float>(u->allyteam), at.x, at.y, at.z};
+	notes.push_back({"blast", who, ""});         // the look goes first, as the gadget sent it
+	const bool shields = ShieldsApi::Active();   // ally -1: every army's bubbles absorb
+	const int32_t out = shields ? ShieldsApi::Blast(p, v.rOut, v.dOut, Doors::NO_UNIT, id, "death_blast") : 0;
+	const int32_t in = shields ? ShieldsApi::Blast(p, v.rIn, v.dIn, Doors::NO_UNIT, id, "death_blast") : 0;
+	int32_t hits = 0;
+	for (const int32_t victim : Doors::InSphere(at.x, at.y, at.z, v.rOut)) {
+		CUnit* t = victim != id ? Doors::Living(victim) : nullptr;
+		if (t == nullptr) continue;
+		const float d = math::sqrt(Sq(t->midPos.x - at.x) + Sq(t->midPos.y - at.y) + Sq(t->midPos.z - at.z));
+		if (d > v.rOut) continue;
+		const bool inner = d <= v.rIn;
+		const CO::Def* def = state.DefOf(t->unitDef->id);
+		const float m = def != nullptr ? def->deathScale : 1.0f;
+		float damage = (v.dOut + (inner ? v.dIn : 0.0f)) * m;
+		if (shields) damage = ShieldsApi::Shelter(out, victim, v.dOut * m) + (inner ? ShieldsApi::Shelter(in, victim, v.dIn * m) : 0.0f);
+		Doors::Damage(*t, damage, nullptr, static_cast<int32_t>(v.weapon));
+		hits = hits + 1;
+		Log("[M1J] {\"tag\":\"blast\",\"frame\":%d,\"source\":%d,\"victim\":%d,\"dist_mu\":%.3f,\"damage\":%.3f}", f, id, victim, d / v.elmosPerMu, damage);
+	}
+	notes.push_back({"death", {static_cast<float>(id), static_cast<float>(hits), at.x, at.y, at.z}, ""});
+	Log("[M1] command unit %d death blast frame %d: %d victims", id, f, hits);
+}
+
+// ORDER: 4805, after Shields' and Economy's, which it calls
+KT1_REGISTER_SYSTEM(Commander, 4805, Commander)
+
+} // namespace KT1

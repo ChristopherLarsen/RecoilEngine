@@ -48,6 +48,14 @@ std::vector<int32_t> TeamUnits(int32_t team) {
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) if (!Fakes::Is(u)) out.push_back(u->id);
 	return out;
 }
+std::vector<int32_t> InSphere(float x, float y, float z, float radius) {
+	std::vector<int32_t> out;
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* u : *q.units)
+		if (u->midPos.SqDistance(float3(x, y, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
+	return out;
+}
 std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team) {
 	std::vector<int32_t> out;
 	QuadFieldQuery q;
@@ -124,10 +132,10 @@ CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int
 void Kill(CUnit& u, bool selfDestruct, bool reclaimed, CUnit* attacker) {
 	u.ForcedKillUnit(attacker, selfDestruct, reclaimed, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the users have no check mode
 }
-void Damage(CUnit& u, float damage, CUnit* attacker) {
+void Damage(CUnit& u, float damage, CUnit* attacker, int32_t weapon) {
 	DamageArray d;
 	d.Set(u.armorType, damage);
-	u.DoDamage(d, ZeroVector, attacker, NO_UNIT, NO_UNIT);   // KT1 lint: allow direct-write the users have no check mode
+	u.DoDamage(d, ZeroVector, attacker, weapon, NO_UNIT);   // KT1 lint: allow direct-write the users have no check mode
 }
 void Goal(CUnit& u, float x, float y, float z, float radius) {
 	u.moveType->StartMoving(float3(x, y, z), radius, u.moveType->GetMaxSpeed());   // KT1 lint: allow direct-write the users have no check mode
