@@ -537,7 +537,7 @@ private:
 	BlastState blast;
 	EngineWorld world;
 	bool driven = false;                       // the gadgets call Run at their places (Drive)
-	int ruled = 0, splitDefs = 0, splashDefs = 0;
+	int ruled = 0, splitDefs = 0, splashDefs = 0, blastDefsCount = 0;
 };
 
 } // namespace
