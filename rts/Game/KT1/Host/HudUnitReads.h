@@ -56,6 +56,12 @@ void Select(lua_State* L, const std::vector<int>& units, bool add = false);   //
 bool Selected(int unit);
 bool OnScreen(lua_State* L, int unit);                      // Spring.IsUnitVisible(unit)
 struct Spot { float x = 0, y = 0, z = 0; };
+float Height(float x, float z);                             // Spring.GetGroundHeight
+int TeamOf(int unit);                                       // -1: none
+std::optional<int> Transporter(int unit);                   // of a unit of mine
+bool Drawn(int unit);                                       // a unit of mine Spring.GetVisibleUnits lists
+std::optional<int> UnitAt(int x, int y);                    // Spring.TraceScreenRay's unit at a window point from the top left
+std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2);   // my units, Spring.GetUnitsInScreenRectangle
 std::optional<Spot> Ground(int x, int y);                   // Spring.TraceScreenRay(x, y, true) of a window point from the top left
 
 struct Pressed { bool alt = false, ctrl = false, shift = false; };

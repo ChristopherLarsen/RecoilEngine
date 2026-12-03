@@ -19,21 +19,21 @@ using TextTable = std::map<std::string, TextEntry>;
 using TextArgs = std::map<std::string, std::string>;   // named or "1", "2", ...
 
 // CLDR plural category of a number that is not negative
-inline std::string PluralCategory(const std::string& lang, double n) {
+inline std::string PluralCategory(const std::string& lang, float n) {
 	const auto l = lang.substr(0, lang.find_first_not_of("abcdefghijklmnopqrstuvwxyz"));
 	const bool whole = n == std::floor(n);
-	const int m10 = static_cast<int>(std::fmod(n, 10.0)), m100 = static_cast<int>(std::fmod(n, 100.0));   // DESIGN: plural digits
+	const int m10 = static_cast<int>(std::fmod(n, 10.0f)), m100 = static_cast<int>(std::fmod(n, 100.0f));   // DESIGN: plural digits
 	if (l == "ja" || l == "zh" || l == "ko") return "other";
-	if (l == "pt") return n == 0.0 || n == 1.0 ? "one" : "other";
-	if (l == "fr") return n >= 0.0 && n < 2.0 ? "one" : "other";   // DESIGN: CLDR
+	if (l == "pt") return n == 0.0f || n == 1.0f ? "one" : "other";
+	if (l == "fr") return n >= 0.0f && n < 2.0f ? "one" : "other";   // DESIGN: CLDR
 	if (l == "ru" || l == "pl") {
 		const bool few = m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14);   // DESIGN: CLDR
-		if (l == "pl" && n == 1.0) return "one";
+		if (l == "pl" && n == 1.0f) return "one";
 		if (!whole) return "other";
 		if (l == "ru" && m10 == 1 && m100 != 11) return "one";   // DESIGN: CLDR
 		return few ? "few" : "many";
 	}
-	return n == 1.0 ? "one" : "other";
+	return n == 1.0f ? "one" : "other";
 }
 
 class Strings {
@@ -65,7 +65,7 @@ private:
 		if (entry.forms.empty()) return entry.text;
 		auto count = args.find(entry.by.empty() ? "n" : entry.by);
 		if (count == args.end()) count = args.find("count");
-		const auto category = PluralCategory(used, count == args.end() ? 0.0 : std::strtod(count->second.c_str(), nullptr));
+		const auto category = PluralCategory(used, count == args.end() ? 0.0f : std::strtof(count->second.c_str(), nullptr));
 		for (const auto& name: {category, std::string("other"), std::string("one"), std::string("many"), std::string("few")})
 			if (const auto form = entry.forms.find(name); form != entry.forms.end()) return form->second;
 		return {};

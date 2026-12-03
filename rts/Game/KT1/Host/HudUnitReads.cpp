@@ -16,6 +16,7 @@
 #include "Game/UI/MouseHandler.h"
 #include "Game/TraceRay.h"
 #include "Rendering/GlobalRendering.h"
+#include "Map/Ground.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
@@ -393,6 +394,39 @@ bool OnScreen(lua_State* L, int id) {
 	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
 	if (ally < 0 ? !CLuaHandle::GetHandleFullRead(L) : (unit->losStatus[ally] & LOS_INLOS) == 0) return false;
 	return camera->InView(unit->midPos, unit->radius);
+}
+float Height(float x, float z) { return CGround::GetHeightReal(x, z, false); }
+int TeamOf(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit == nullptr ? -1 : unit->team;
+}
+std::optional<int> Transporter(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit == nullptr || unit->transporter == nullptr ? std::nullopt : std::optional<int>(unit->transporter->id);
+}
+bool Drawn(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && !unit->noDraw && camera->InView(unit->drawMidPos, unit->GetDrawRadius());
+}
+std::optional<int> UnitAt(int x, int y) {
+	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;
+	const CUnit* unit = nullptr;
+	const CFeature* feature = nullptr;
+	TraceRay::GuiTraceRay(camera->GetPos(), camera->CalcPixelDir(x, y), camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, true, false, false);   // DESIGN: as Spring.TraceScreenRay
+	return unit == nullptr ? std::nullopt : std::optional<int>(unit->id);
+}
+std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2) {
+	const auto gl = [](float y) { return static_cast<float>(globalRendering->viewSizeY) - y - 1.0f; };
+	const float left = std::min(x1, x2) - static_cast<float>(globalRendering->viewPosX), right = std::max(x1, x2) - static_cast<float>(globalRendering->viewPosX);
+	const float low = std::min(gl(y1), gl(y2)), high = std::max(gl(y1), gl(y2));
+	std::vector<int> out;
+	for (const auto* unit: unitHandler.GetUnitsByTeam(gu->myTeam)) {
+		if (!LuaUtils::IsUnitVisible(L, unit)) continue;
+		const float3 at = camera->CalcViewPortCoordinates(unit->drawPos);
+		if (at.x < left || at.x > right || at.y < low || at.y > high || at.z < 0.0f || at.z > 1.0f) continue;
+		out.push_back(unit->id);
+	}
+	return out;
 }
 std::optional<Spot> Ground(int x, int y) {
 	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;

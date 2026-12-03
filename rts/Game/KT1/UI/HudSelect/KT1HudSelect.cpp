@@ -1,0 +1,414 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Selection, control groups, the group bar and the start selection (code/LuaUI/Widgets/hud_select.lua). Step argument: a press
+// now is no selection (over a panel, an order or a structure armed). The widget answers "face" (a unit kind's tile), mirrors the
+// inspected units for the Lua that reads the selection, and refuses orders to them.
+
+#include "Game/KT1/Core/HudSelect/Select.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+namespace S = Core::HudSelect;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using S::Units;
+
+constexpr char NAME[] = "HudSelect";
+constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1
+constexpr float DOUBLE_TAP = 0.35f;       // DESIGN: UI-SPEC 11.2
+constexpr float DOUBLE_CLICK = 0.35f;     // PLACEHOLDER (SEL-004 R5)
+constexpr float LOOK = 0.4f;              // REQ UI-GAP-016 v1: T
+constexpr float BAR_REFRESH = 0.5f;       // PLACEHOLDER (RE UI-113)
+constexpr float SETTLE = 0.5f;            // DESIGN: seconds a box or a Shift click explains a selection change
+constexpr float GLIDE = 0.3f;             // DESIGN: seconds
+constexpr float FIT = 2.2f;               // PLACEHOLDER: camera distance an elmo of group radius
+constexpr float CLOSEST = 600.0f;         // PLACEHOLDER
+constexpr float GIVE_UP = 60.0f;          // PLACEHOLDER: seconds (UI-SPEC 3.3)
+constexpr int LOST_TICKS = 120;           // PLACEHOLDER: ticks a destroyed unit's groups wait for its replacement
+constexpr int GROUPS = 10;                // DESIGN
+
+class HudSelect final: public HudKit::Panel {
+public:
+	HudSelect(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_select.lua")) {}
+
+protected:
+	void Taken() override {
+		markup.reset();
+		asked.clear();
+		barSince = BAR_REFRESH;
+		press.reset();
+		down = false;
+	}
+	void Update(float dt) override {
+		Pointer(ArgBool(0));
+		AutoSelect();
+		Tick();
+		barSince += dt;
+		if (barSince > BAR_REFRESH) {
+			barSince = 0.0f;
+			RefreshBar();
+		}
+	}
+	int Event(const std::string& name) override {
+		const int a = static_cast<int>(ArgNumber(0, -1));
+		if (name == "selection") SelectionChanged();
+		else if (name == "recall") {
+			const auto mode = ArgString(1);
+			Recall(a, mode);
+			if (mode == "recall" && !ArgBool(2) && !Members(a).empty()) Cue("group_recall");   // DESIGN: argument place
+			RefreshBar();
+		} else if (name == "set") {
+			const bool silent = ArgBool(1);
+			const auto units = silent ? Listed(2) : Seen();   // DESIGN: argument place
+			groups.Assign(a, units, Steal());
+			if (!silent && !units.empty()) Cue("group_assign");
+			RefreshBar();
+		} else if (name == "add") groups.Add(a, Listed(1), Steal());
+		else if (name == "bar") {
+			Bar(a, static_cast<int>(ArgNumber(1)));
+			RefreshBar();
+		} else if (name == "refresh") RefreshBar();
+		else if (name == "sameall") SameAll();
+		else if (name == "previous") {
+			if (previous) U::Select(L, *previous);
+		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument place
+		else if (name == "destroyed") {
+			if (const auto was = groups.Forget(a); !was.empty()) lost[a] = {was, 0};
+		} else if (name == "created") fresh.push_back(a);
+		else if (name == "fromfactory") {
+			if (ProfileIs("facgroup", true) && (ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam())))
+				groups.Join(a, groups.Of(static_cast<int>(ArgNumber(2))));                      // DESIGN: argument place
+		} else if (name == "tick") Tick();
+		else if (name == "box") box = Boxed{HudKit::Now(), ArgBool(0)};
+		else if (name == "inspect") inspected = Listed(0);
+		else if (name == "jump") JumpTo(Listed(0));
+		else if (name == "members") return Push(Members(a));
+		else if (name == "groupsof") return Push(groups.Of(a));
+		else if (name == "entries") {
+			RefreshBar();
+			std::vector<int> flat;
+			for (const auto& e: entries) {
+				flat.push_back(e.group);
+				flat.push_back(e.def);
+			}
+			return Push(flat);
+		} else if (name == "answer") {
+			faces[ArgString(0)] = ArgString(1);
+			markup.reset();
+		} else if (name == "answered") RefreshBar();
+		else if (name == "dump") {
+			lua_pushboolean(L, autoDone);
+			lua_newtable(L);
+			for (const auto& [n, set]: groups.All()) {
+				Push(Units(set.begin(), set.end()));
+				lua_rawseti(L, -2, n);    // DESIGN: the table under the list
+			}
+			return 2;                     // DESIGN: results
+		} else if (name == "load") {
+			autoDone = ArgBool(0);
+			groups.Clear();
+			barSince = BAR_REFRESH + 1.0f;
+		} else if (name == "loadgroup") groups.Add(a, Listed(1), false);
+		return 0;
+	}
+
+private:
+	struct Boxed { float at = 0.0f; bool shift = false; };
+	struct Press { float x = 0, y = 0; bool shift = false, ctrl = false; Units before; };
+	struct Lost { Units groups; int age = 0; };
+	struct Entry { int group = 0, def = 0; };
+
+	Units Listed(int from) const {
+		Units out;
+		for (int i = from; !ArgNil(i); ++i) out.push_back(static_cast<int>(ArgNumber(i)));
+		return out;
+	}
+	int Push(const Units& list) const {
+		lua_createtable(L, static_cast<int>(list.size()), 0);
+		int i = 0;
+		for (const int u: list) {
+			lua_pushnumber(L, u);
+			lua_rawseti(L, -2, ++i);      // DESIGN: the table under the value
+		}
+		return 1;
+	}
+	void Cue(const char* name) { Call("WG.sound.UI", {std::string(name)}); }
+	float Glide(float t) const {
+		const auto v = Profile("reducemotion");
+		const auto* b = std::get_if<bool>(&v);
+		return (b != nullptr ? *b : !std::holds_alternative<std::monostate>(v)) ? 0.0f : t;
+	}
+	bool Steal() const { return ProfileIs("groupsteal", true); }
+	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u); }); }
+
+	// what the player sees as selected: my units, then the inspected ones
+	Units Seen() {
+		auto out = M::Selection();
+		std::erase_if(inspected, [](int u) { return !U::Valid(u); });
+		out.insert(out.end(), inspected.begin(), inspected.end());
+		return out;
+	}
+	void Inspect(Units list) {
+		if (list == inspected) return;
+		inspected = std::move(list);
+		std::vector<HudKit::Value> args;
+		for (const int u: inspected) args.emplace_back(static_cast<float>(u));
+		Call("WG.hudSelect.Mirror", args);
+	}
+	Units Mine(const Units& list) const {
+		Units out;
+		for (const int u: list) if (U::TeamOf(u) == M::MyTeam() && U::Of(L, u) != nullptr) out.push_back(u);
+		return out;
+	}
+	Units OfKind(const U::Def* def, bool inView) const {
+		Units out;
+		for (const int u: U::OfTeam(M::MyTeam())) if (U::Of(L, u) == def && (!inView || (U::Drawn(u) && !U::Transporter(u)))) out.push_back(u);
+		return out;
+	}
+
+	void SelectionChanged() {
+		const bool boxed = box && HudKit::Now() - box->at < SETTLE && !box->shift;
+		box.reset();
+		if (std::exchange(bandApplied, false)) return;
+		const auto seen = Seen();
+		if (boxed) {                      // a box the engine applied: SEL-001
+			const auto out = Mine(seen);
+			if (out.size() != seen.size()) U::Select(L, out);
+			return;
+		}
+		if (!M::Selection().empty() && !inspected.empty() && !(shiftInspect && HudKit::Now() - *shiftInspect < SETTLE)) Inspect({});
+	}
+
+	void Pointer(bool noBand) {
+		const auto m = U::Mouse();
+		if (m.left && !down) {
+			down = true;
+			if (noBand) return;
+			const auto keys = U::Keys();
+			press = Press{m.x, m.y, keys.shift, keys.ctrl, M::Selection()};
+			bandApplied = false;
+			return;
+		}
+		if (m.left || !down) return;
+		down = false;
+		const auto p = std::exchange(press, std::nullopt);
+		if (!p) return;
+		const bool armed = U::ActiveId().value_or(0) != 0;
+		const float scale = ProfileNumber("uiscale", HudKit::ViewSize().height < 900.0f ? 125.0f : 100.0f) / 100.0f;   // DESIGN: hud.Scale
+		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > DRAG * scale) {
+			box = Boxed{HudKit::Now(), p->shift};
+			const auto band = Mine(U::InRectangle(L, p->x, p->y, m.x, m.y));
+			bandApplied = true;
+			U::Select(L, S::Band(band, p->before, p->shift));
+			return;
+		}
+		const auto u = U::UnitAt(static_cast<int>(p->x), static_cast<int>(p->y));
+		if (u && !armed && U::TeamOf(*u) != M::MyTeam()) {
+			lastClick.reset();
+			Seen();
+			Inspect(p->shift ? S::Toggled(inspected, *u) : Units{*u});
+			if (p->shift) shiftInspect = HudKit::Now();
+			else U::Select(L, {});        // the enemy is the selection now
+		} else if (u && !armed) {
+			if (!p->shift) Inspect({});
+			const float now = HudKit::Now();
+			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= DOUBLE_CLICK;
+			if (twice) lastClick.reset();
+			else lastClick = {*u, now};
+			const auto* def = U::Of(L, *u);
+			U::Select(L, S::Click(p->before, *u, {p->shift, p->ctrl}, twice, [this](int v) { return U::Of(L, v); }, OfKind(def, false), OfKind(def, true)));
+		}
+		if (!u && !p->shift && !armed) Inspect({});
+	}
+
+	void SameAll() {
+		std::set<const U::Def*> kinds;
+		for (const int u: Seen()) kinds.insert(U::Of(L, u));
+		Units out;
+		for (const int u: U::OfTeam(M::MyTeam())) if (kinds.contains(U::Of(L, u))) out.push_back(u);
+		U::Select(L, out);
+	}
+
+	static bool StaticFactory(const U::Def* d) { return d != nullptr && d->factory && (d->immobile || d->speed == 0.0f); }
+	void Recall(int g, const std::string& mode) {
+		const auto units = Members(g);
+		if (units.empty()) {
+			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
+			return;
+		}
+		Units mobile, factories;
+		for (const int u: units) (StaticFactory(U::Of(L, u)) ? factories : mobile).push_back(u);
+		if (mode == "factories") {
+			U::Select(L, factories);
+			return;
+		}
+		const auto& pick = mobile.empty() ? factories : mobile;
+		if (mode == "add") {
+			U::Select(L, pick, true);
+			return;
+		}
+		const float now = HudKit::Now();
+		if (lastRecall && lastRecall->first == g && now - lastRecall->second <= DOUBLE_TAP) {
+			JumpTo(pick);                 // INT-13: a double tap moves the camera to the group
+			lastRecall.reset();
+		} else lastRecall = {g, now};
+		previous = Seen();
+		U::Select(L, pick);
+	}
+	void JumpTo(const Units& units) {     // OPT-GROUPTAP (owner design 2026-10-26)
+		auto mode = ProfileString("grouptap");
+		if (mode.empty()) mode = "movezoom";
+		if (mode == "none") return;
+		std::vector<M::UnitFacts> at;
+		for (const int u: units) if (const auto f = M::Unit(L, u); f.valid) at.push_back(f);
+		if (at.empty()) return;
+		float x = 0.0f, z = 0.0f;
+		for (const auto& f: at) {
+			x += f.x;
+			z += f.z;
+		}
+		x /= static_cast<float>(at.size());
+		z /= static_cast<float>(at.size());
+		const auto radius = [&](float cx, float cz) {
+			float r = 0.0f;
+			for (const auto& f: at) r = std::max(r, std::hypot(f.x - cx, f.z - cz));
+			return r;
+		};
+		const auto camera = M::CameraState();
+		const auto field = [&](const char* key) {
+			const auto found = camera.state.find(key);
+			return found == camera.state.end() ? std::optional<float>() : std::optional<float>(found->second);
+		};
+		auto dist = field("dist") ? field("dist") : field("height");
+		if (mode == "movezoom") dist = std::max(CLOSEST, radius(x, z) * FIT);
+		else if (mode == "zoomout") {
+			x = field("px").value_or(x);
+			z = field("pz").value_or(z);
+			dist = std::max(dist.value_or(0.0f), radius(x, z) * FIT);
+		}
+		auto state = std::make_shared<HudKit::Table>();
+		state->fields = {{"px", x}, {"py", U::Height(x, z)}, {"pz", z}, {"ry", 0.0f}};   // UI-112: north up
+		if (dist && field("dist")) state->fields["dist"] = *dist;
+		if (dist && field("height")) state->fields["height"] = *dist;
+		Call("Spring.SetCameraState", {state, Glide(GLIDE)});
+		auto jump = std::make_shared<HudKit::Table>();
+		jump->fields = {{"x", x}, {"z", z}, {"mode", mode}};
+		if (dist) jump->fields["dist"] = *dist;
+		Call("WG.hudSelect.NoteJump", {jump});
+	}
+
+	// UI-GAP-016 v1; a carried commander stands in as its transport (R5)
+	void Commander(const std::string& id, bool append, bool look) {
+		Units list;
+		for (const int u: U::OfTeam(M::MyTeam())) if (const auto* d = U::Of(L, u); d != nullptr && d->CommandUnit()) list.push_back(U::Transporter(u).value_or(u));
+		std::sort(list.begin(), list.end());
+		if (list.empty()) {
+			Call("Spring.Echo", {std::string("[HUD] no commander alive")});   // R7
+			return;
+		}
+		const float now = HudKit::Now();
+		const auto last = lastPress.find(id);
+		const bool again = last != lastPress.end() && now - last->second <= LOOK;
+		lastPress[id] = now;
+		U::Select(L, list, append);
+		if (look || again) if (const auto f = M::Unit(L, list.front()); f.valid) Call("Spring.SetCameraTarget", {f.x, f.y, f.z, Glide(GLIDE)});
+	}
+
+	void Bar(int g, int button) {
+		const auto keys = U::Keys();
+		if (button == 1) groups.Add(g, Seen(), Steal());   // right: the selection joins that group
+		else Recall(g, keys.ctrl && keys.shift ? "factories" : keys.shift ? "add" : "recall");
+	}
+	void RefreshBar() {
+		entries.clear();
+		for (int n = 1; n <= GROUPS; ++n) {
+			const int g = n % GROUPS;
+			const U::Def* best = nullptr;
+			float score = 0.0f;
+			for (const int u: Members(g)) {
+				const auto* d = U::Of(L, u);
+				if (d == nullptr || (best != nullptr && S::FaceScore(*d) <= score)) continue;
+				best = d;
+				score = S::FaceScore(*d);
+			}
+			if (best != nullptr) entries.push_back({g, best->id});
+		}
+		Show("groups", !entries.empty());
+		std::string rml;
+		for (size_t i = 0; i < entries.size(); ++i) {
+			const auto key = std::to_string(entries[i].def);
+			if (asked.insert(entries[i].def).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string("face"), static_cast<float>(entries[i].def)});
+			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
+				+ std::to_string(entries[i].group) + "</span>" + faces[key] + "</div>";
+		}
+		if (rml == markup) return;
+		markup = rml;
+		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
+		for (size_t i = 0; i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& d) {
+			const auto found = d.find("button");
+			if (i < entries.size()) Bar(entries[i].group, found == d.end() ? 0 : found->second.Get<int>());
+			RefreshBar();
+		});
+	}
+
+	// UI-111: an upgraded structure's replacement takes over its groups
+	void Tick() {
+		for (const int u: fresh) {
+			const auto from = U::Rule(u, "upgraded_from");
+			const auto found = from ? lost.find(static_cast<int>(*from)) : lost.end();
+			if (found == lost.end()) continue;
+			groups.Join(u, found->second.groups);
+			lost.erase(found);
+		}
+		fresh.clear();
+		std::erase_if(lost, [](auto& item) { return ++item.second.age > LOST_TICKS; });
+	}
+
+	void AutoSelect() {                   // UI-SPEC 3.3, UIA-007: after the command unit's arrival
+		const int frame = M::Frame();
+		if (autoDone || frame < 1) return;
+		if (static_cast<float>(frame) > GIVE_UP * M::FramesPerSecond()) {
+			autoDone = true;
+			return;
+		}
+		if (hidden || M::Spectating()) return;
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || !d->CommandUnit()) continue;
+			const auto f = M::Unit(L, u);
+			if (U::Rule(u, "cmd_arriving").value_or(0.0f) != 0.0f || frame <= 1 || !f.valid) return;
+			Call("Spring.SetCameraTarget", {f.x, f.y, f.z, 1.0f});
+			U::Select(L, {u});
+			if (M::Selection().empty()) return;
+			autoDone = true;
+			Call("WG.hudSelect.NoteAuto", {static_cast<float>(u), static_cast<float>(frame)});
+			return;
+		}
+	}
+
+	S::Groups groups;
+	Units inspected, fresh;               // inspected: clicked units that are not mine, in click order
+	std::optional<Units> previous;
+	std::map<int, Lost> lost;
+	std::vector<Entry> entries;
+	std::map<std::string, std::string> faces;
+	std::map<std::string, float> lastPress;
+	std::set<int> asked;
+	std::optional<std::string> markup;
+	std::optional<Press> press;
+	std::optional<Boxed> box;
+	std::optional<std::pair<int, float>> lastClick, lastRecall;
+	std::optional<float> shiftInspect;
+	float barSince = 0.0f;
+	bool down = false, bandApplied = false, autoDone = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudSelect, 8005, HudSelect)
+
+} // namespace KT1
