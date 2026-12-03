@@ -409,7 +409,7 @@ private:
 		HudDraw::End();
 	}
 	void Row(const Data::Node& st, const C::Area& a, float k, float pad, float small) {
-		constexpr float HEIGHT = 30.0f, CONTINUE = 120.0f, SKIP = 110.0f, ALL = 130.0f, GAP = 10.0f, UP = 1.2f;   // DESIGN
+		constexpr float HEIGHT = 2.0f * 15.0f, CONTINUE = 120.0f, SKIP = 110.0f, ALL = 130.0f, GAP = 10.0f, UP = 1.2f;   // DESIGN
 		const float y = a.y + pad + small * UP;
 		float x = a.x + pad;
 		if (FieldOf(st, "kind") == "ack") {

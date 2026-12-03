@@ -134,7 +134,7 @@ private:
 		if (!relation) return;
 		constexpr float FULL = 255.0f;        // DESIGN: bytes, half a step up so they come back whole
 		for (const auto& army: M::Armies()) {
-			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };
+			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };   // DESIGN: half a step
 			saved.try_emplace(army.team, Rgb{part(0), part(1), part(2)});   // DESIGN: red, green, blue
 			const auto& c = roles[army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy"];
 			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue

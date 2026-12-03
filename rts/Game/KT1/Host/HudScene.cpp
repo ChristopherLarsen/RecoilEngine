@@ -58,7 +58,7 @@ void Triangle(const Rgba& c, float x, float y, float degrees, const Spot (&corne
 	glPopMatrix();
 }
 void MapRing(const Rgba& c, float x, float z, float radius, int parts) {
-	constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
+	constexpr float TURN = 2.0f * std::numbers::pi_v<float>;   // DESIGN: a full turn
 	glPushMatrix();
 	glLoadIdentity();
 	glTranslatef(0.0f, 1.0f, 0.0f);
