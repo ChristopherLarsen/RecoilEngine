@@ -1,0 +1,448 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 AI core: builders (the command unit and the engineers): the economy state and the next task.
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/AI/AiBrain.h"
+
+namespace KT1::Core::AI {
+
+namespace {
+constexpr float EXPAND = 50 * MU;   // DESIGN (AI-004: points beyond this from the start are expansions)
+
+int PhaseRank(const std::string& phase) {
+	return phase == "opening" ? 1 : phase == "expansion" ? 2 : phase == "tech" ? 3 : 4;   // DESIGN: the Lua's
+}
+} // namespace
+
+// ---------------------------------------------------------------------------- points
+
+bool Brain::DryWay(float x, float z, float px, float pz) {
+	const DryKey key{static_cast<int>(std::floor(x / 256)), static_cast<int>(std::floor(z / 256)), px, pz};   // DESIGN: the Lua's cells
+	const auto held = state.dry.find(key);
+	if (held != state.dry.end()) return held->second;
+	state.dry[key] = false;
+	const float dx = px - x, dz = pz - z;
+	const float d = std::sqrt(dx * dx + dz * dz);
+	const int last = static_cast<int>(std::floor(d / 32));   // DESIGN: the Lua's
+	for (int k = 0; k <= last; ++k) {
+		const float t = static_cast<float>(k) * 32 / std::max(d, 1.0f);   // DESIGN: the Lua's
+		if (world.Height(x + (px - x) * t, z + (pz - z) * t) < 0) return false;
+	}
+	state.dry[key] = true;
+	return true;
+}
+
+int Brain::PickPoint(Team& t, int unit, bool outward) {
+	const Vec p = world.Position(unit);
+	int best = NONE;
+	float bd = 0;
+	const float f = Frame();
+	const bool isCu = KindOf(unit) == Kind::Cu;
+	const std::string move = DefOf(unit).move;
+	const auto seen = state.seen.find(world.AllyOf(t.team));
+	const bool contestOk = static_cast<float>(t.pool.size()) >= t.waveSize;
+	struct Cand { int i; float bias, d; };
+	for (int pass = outward ? 1 : 2; pass <= 2; ++pass) {   // DESIGN: the Lua's
+		std::vector<Cand> cands;
+		for (int i = 0; i < PointCount(); ++i) {
+			const float px = config.points[static_cast<size_t>(i)].x, pz = config.points[static_cast<size_t>(i)].z;
+			const auto c = state.points.find(i);
+			const bool far = (px - t.sx) * (px - t.sx) + (pz - t.sz) * (pz - t.sz) > EXPAND * EXPAND;
+			if (!(pass == 2 || far) || (far && f < F(A.expand_after))) continue;   // DESIGN: the Lua's
+			if (c != state.points.end() && !(c->second.until < f || !Valid(c->second.unit) || c->second.unit == unit)) continue;
+			if (!FreePoint(px, pz)) continue;
+			const float mx = px - config.mapX / 2, mz = pz - config.mapZ / 2;   // DESIGN: the Lua's
+			float bias = 0.15f * std::sqrt(mx * mx + mz * mz);   // DESIGN: the Lua's
+			if (far && contestOk && seen != state.seen.end()) {
+				const float reach = A.contest_reach * MU;
+				for (const auto& [id, e] : seen->second.units) {
+					if ((e.x - px) * (e.x - px) + (e.z - pz) * (e.z - pz) < reach * reach) {
+						bias = bias - A.contest_bonus * MU;
+						break;
+					}
+				}
+			}
+			cands.push_back({i, bias, std::sqrt((px - p.x) * (px - p.x) + (pz - p.z) * (pz - p.z)) + bias});
+		}
+		std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.d != b.d ? a.d < b.d : a.i < b.i; });
+		float asked = 0;
+		for (const Cand& c : cands) {
+			if (best != NONE && c.d >= bd) break;   // the straight line is a lower bound of the way
+			const float px = config.points[static_cast<size_t>(c.i)].x, pz = config.points[static_cast<size_t>(c.i)].z;
+			float d = 0;
+			bool has = false;
+			Way r;
+			if (asked < A.path_candidates) r = FindRoute(move, p.x, p.z, px, pz);
+			if (r) {
+				asked = asked + 1;
+				if (r.r->ok) {
+					d = r.r->len + c.bias;
+					has = true;
+				}
+			} else if (isCu || DryWay(p.x, p.z, px, pz)) {
+				d = c.d;
+				has = true;
+			}
+			if (has && (best == NONE || d < bd)) {
+				best = c.i;
+				bd = d;
+			}
+		}
+		if (best != NONE) return best;
+	}
+	return best;
+}
+
+// ---------------------------------------------------------------------------- jobs
+
+void Brain::SetJob(Team& t, int unit, const std::string& what, int target) {
+	t.jobs[unit] = {Frame(), what, target};
+}
+
+void Brain::Build(Team& t, int unit, int def, const Vec& p, const std::string& why) {
+	Give(t, unit, -def, {p.x, p.y, p.z, 0}, why.c_str());
+	SetJob(t, unit, why, NONE);
+	Emit(Make("job_start", t.team).N("unit", unit).S("what", why).N("x", p.x).N("z", p.z));
+}
+
+bool Brain::Assist(Team& t, int unit) {
+	const Vec p = world.Position(unit);
+	int best = NONE;
+	float bd = 0;
+	for (const int f : world.TeamUnits(t.team)) {
+		if (!IsFactory(KindOf(f)) || world.BeingBuilt(f)) continue;
+		const Vec fp = world.Position(f);
+		const float d = (fp.x - p.x) * (fp.x - p.x) + (fp.z - p.z) * (fp.z - p.z);
+		if (best == NONE || d < bd) {
+			best = f;
+			bd = d;
+		}
+	}
+	if (best == NONE) return false;
+	Give(t, unit, CMD_GUARD, {static_cast<float>(best)}, "assist");
+	SetJob(t, unit, "assist", NONE);
+	Emit(Make("job_start", t.team).N("unit", unit).S("what", "assist"));
+	return true;
+}
+
+// ---------------------------------------------------------------------------- the economy
+
+float Brain::ExpandersWanted(const Team& t) {
+	if (t.threatUntil > Frame() || Frame() < F(A.expand_more_at)) return 1;
+	const float income = world.Income(t.team, true);
+	return std::min(A.expanders_max, 1 + std::floor(income / A.expand_income));
+}
+
+Brain::Eco Brain::Economy(Team& t) {
+	const Store m = world.Mass(t.team), e = world.Energy(t.team);
+	const float now = Frame();
+	const bool early = now < F(A.stall_after);
+	const bool low[2] = {!early && m.size > 0 && m.now < A.stall_share * m.size, !early && e.size > 0 && e.now < A.stall_share * e.size};
+	bool stalled[2] = {false, false};
+	for (size_t r = 0; r < 2; ++r) {   // DESIGN: the Lua's
+		if (!low[r]) t.lowSince[r] = NEVER;
+		else if (t.lowSince[r] == NEVER) t.lowSince[r] = now;
+		stalled[r] = t.lowSince[r] != NEVER && now - t.lowSince[r] >= F(A.stall_hold);
+	}
+	Eco st;
+	st.mass = stalled[0];
+	st.energy = stalled[1];
+	const int cap = world.UnitLimit(t.team);
+	st.capped = static_cast<float>(world.TeamUnits(t.team).size()) >= static_cast<float>(cap) - A.cap_margin;
+	const std::string key = std::string(st.mass ? "m" : "") + (st.energy ? "e" : "") + (st.capped ? "c" : "");
+	if (t.hasEcoKey && key == t.ecoKey) return st;
+	if ((st.mass || st.energy) && t.ecoKey.find_first_of("me") == std::string::npos) {
+		for (const int b : world.TeamUnits(t.team)) {   // a new stall: builders on other jobs are re-tasked
+			const auto j = t.jobs.find(b);
+			if (j == t.jobs.end() || j->second.what == "gen" || j->second.what == "mex") continue;
+			const Kind k = KindOf(b);
+			if (k != Kind::Engineer && k != Kind::Cu) continue;
+			world.Give(b, CMD_STOP, {}, 0);
+			t.jobs.erase(b);
+			t.retask[b] = Frame() + 1;
+		}
+	}
+	t.hasEcoKey = true;
+	t.ecoKey = key;
+	Emit(Make("economy", t.team).B("stalled_mass", st.mass).B("stalled_energy", st.energy).B("capped", st.capped));
+	return st;
+}
+
+// opening, expansion, tech, late; the plan only moves forward
+void Brain::SetPhase(Team& t, const Counts& c, float time) {
+	std::string ph = "opening";
+	if (static_cast<float>(c.fac) >= A.store_after_fac && (c[Kind::Mstor] >= 1 || !t.storeOffered) && (c[Kind::Estor] >= 1 || !t.storeOffered))
+		ph = "expansion";
+	if (t.upgrades >= 1) ph = "tech";
+	if (time >= A.strike_at) ph = "late";
+	if (!t.phase.empty() && PhaseRank(ph) < PhaseRank(t.phase)) ph = t.phase;
+	if (ph == t.phase) return;
+	t.phase = ph;
+	Emit(Make("phase", t.team).S("phase", ph).N("t", std::floor(time)));
+}
+
+bool Brain::UpgradeDue(const Team& t, bool naval, float time, int mex, int ships) const {
+	const float m = static_cast<float>(mex);
+	if (naval) return !t.navUpgraded && time >= A.naval_upgrade_at && m >= A.naval_upgrade_mex && ships >= 1 && t.upgrades >= 1;
+	if (time < A.upgrade_at + t.upgrades * A.upgrade_every) return false;
+	return m >= A.upgrade_mex || (time >= A.upgrade_late && m >= A.upgrade_mex_late);
+}
+
+Brain::Tiers Brain::FacTiers(int team) {
+	Tiers top;
+	for (const int u : world.TeamUnits(team)) {
+		const Def& d = DefOf(u);
+		if (IsFactory(d.kind) && d.tier > top.Of(d.kind)) top.Of(d.kind) = d.tier;
+	}
+	return top;
+}
+
+int Brain::Helpers(const Team& t, int structure) const {
+	int n = 0;
+	for (const auto& [u, j] : t.jobs) n += j.target == structure ? 1 : 0;
+	return n;
+}
+
+// ---------------------------------------------------------------------------- the next task
+
+bool Brain::GenNear(Team& t, int unit, const Options& o, float reach) {
+	Vec b;
+	if (!Spot(o.First(Kind::Gen), t.gx, t.gz, reach, b)) return false;
+	Build(t, unit, o.First(Kind::Gen), b, "gen");
+	return true;
+}
+
+bool Brain::MexFor(Team& t, int unit, const Options& o) {
+	const float f = Frame();
+	const int i = PickPoint(t, unit, t.expanders.count(unit) != 0);
+	if (i == NONE) return false;
+	const float px = config.points[static_cast<size_t>(i)].x, pz = config.points[static_cast<size_t>(i)].z;
+	const Vec b = world.BuildPos(o.First(Kind::Mex), {px, world.Height(px, pz), pz});
+	state.points[i] = {unit, f + F(90)};   // DESIGN: the Lua's 90 s
+	Build(t, unit, o.First(Kind::Mex), b, "mex");
+	return true;
+}
+
+// 1c: one mass and one energy store near the generators, before the factories that follow
+bool Brain::TaskStore(Team& t, int unit, const Options& o, const Counts& c) {
+	const float f = Frame();
+	for (size_t i = 0; i < 2; ++i) {   // DESIGN: the Lua's
+		const Kind k = i == 0 ? Kind::Mstor : Kind::Estor;
+		if (!o.Any(k) || c[k] >= 1 || (t.storePending[i] != NEVER && t.storePending[i] > f)) continue;
+		Vec b;
+		if (Spot(o.First(k), t.gx, t.gz, 700, b)) {   // DESIGN: the Lua's reach
+			t.storePending[i] = f + F(20);   // DESIGN: the Lua's
+			Build(t, unit, o.First(k), b, KindName(k));
+			return true;
+		}
+		if (t.noStoreSpotLog < f) {
+			t.noStoreSpotLog = f + F(30);   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
+			Emit(Make("store_no_spot", t.team).S("store", KindName(k)));
+		}
+	}
+	return false;
+}
+
+// 1d: the next tier of the land, then the air factory, then the shipyard
+bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
+	const float f = Frame();
+	const Store m = world.Mass(t.team);
+	for (const Kind kk : {Kind::FacLand, Kind::FacAir, Kind::FacNav}) {
+		const bool nav = kk == Kind::FacNav;
+		const int def = tops.Of(kk) >= 1 ? o.FacAt(kk, tops.Of(kk) + 1) : NONE;
+		if (def == NONE || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) continue;
+		if (m.size > 0 && m.now < 0.3f * m.size && time < A.upgrade_force) continue;   // DESIGN: not while short of mass
+		Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: the Lua's
+		if (nav && t.hasWater) a = t.water;
+		Vec b;
+		const bool site = Spot(def, a.x, a.z, nav ? 30 * MU : 900, b);   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
+		if (!site) {
+			if (t.noTechSpotLog < f) {
+				t.noTechSpotLog = f + F(30);   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
+				Emit(Make("tech_no_spot", t.team).S("to", config.DefAt(def).name).N("mex", c[Kind::Mex]));
+			}
+			continue;
+		}
+		t.facPending = f + F(10);   // DESIGN: the Lua's
+		if (nav) t.navUpgraded = true;
+		else t.upgrades = t.upgrades + 1;
+		const Def& d = config.DefAt(def);
+		Event e = Make("upgrade", t.team);
+		e.N("unit", unit).S("to", d.name).S("how", "build").N("aix_tier", d.tier);
+		if (d.classed) e.S("aix_class", d.cls);
+		Emit(e);
+		Build(t, unit, def, b, std::string(KindName(kk)) + "_t" + std::to_string(static_cast<int>(d.tier)));
+		return true;
+	}
+	return false;
+}
+
+// 2: factories one at a time, land first, the third an air factory; paced by the extractors
+bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
+	const float f = Frame();
+	const bool cheat = config.cheats.count(t.team) != 0;
+	const float k = cheat ? A.cheat_income : 1.0f;
+	const float extra = cheat ? 1.0f : 0.0f;
+	const float byTime = time < A.first_factory_at ? 0.0f : 1 + extra + std::floor((time - A.first_factory_at) * k / A.factory_every);
+	const float byMex = 1 + extra + std::floor(static_cast<float>(c[Kind::Mex]) * k / 2);   // DESIGN: the Lua's
+	const float want = std::min(std::min(A.max_factories, byTime), byMex);
+	const float cf = static_cast<float>(c.fac) - t.upgrades - (t.navUpgraded ? 1.0f : 0.0f);
+	if (!(o.Any(Kind::FacLand) || o.Any(Kind::FacAir)) || c.buildingFac || !(t.facPending < f) || !(cf < want)) return false;
+	const bool air = cf + 1 == A.air_factory_as
+		|| (cf + 1 > A.air_factory_as && static_cast<float>(c[Kind::FacAir]) < static_cast<float>(c[Kind::FacLand]) / 2);   // DESIGN: the Lua's
+	const auto At1 = [&](Kind kind) { return o.FacAt(kind, std::max(1.0f, tops.Of(kind))); };
+	Kind kk = Kind::FacAir;
+	if (!(air && At1(Kind::FacAir) != NONE) && At1(Kind::FacLand) != NONE) kk = Kind::FacLand;
+	const int def = At1(kk);
+	const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: the Lua's
+	Vec b;
+	if (def == NONE || !Spot(def, a.x, a.z, 900, b)) return false;   // DESIGN: the Lua's
+	t.facPending = f + F(10);   // DESIGN: the Lua's
+	Build(t, unit, def, b, KindName(kk));
+	return true;
+}
+
+// 2a: late in a match a strategic launcher and the matching missile defence
+bool Brain::TaskStrike(Team& t, int unit, const Options& o, const Counts& c, float time) {
+	if (!(time >= A.strike_at) || !(world.Income(t.team, true) >= A.strike_income)) return false;
+	const std::map<std::string, int> seen = Seen(t);
+	const auto strategic = seen.find("strategic");
+	Vec b;
+	if (o.Any(Kind::Abm) && c[Kind::Abm] < 1 && (c[Kind::Strike] >= 1 || (strategic != seen.end() && strategic->second > 0))
+			&& Spot(o.First(Kind::Abm), t.sx, t.sz, 700, b)) {   // DESIGN: the Lua's
+		Build(t, unit, o.First(Kind::Abm), b, "abm");
+		return true;
+	}
+	if (o.Any(Kind::Strike) && static_cast<float>(c[Kind::Strike]) < A.strike_max && Spot(o.First(Kind::Strike), t.gx, t.gz, 900, b)) {   // DESIGN: the Lua's
+		Build(t, unit, o.First(Kind::Strike), b, "strike");
+		return true;
+	}
+	return false;
+}
+
+void Brain::Help(Team& t, int unit, int target, const char* what) {
+	Give(t, unit, CMD_REPAIR, {static_cast<float>(target)}, what);
+	SetJob(t, unit, what, NONE);
+	Emit(Make("job_start", t.team).N("unit", unit).S("what", what));
+	t.jobs[unit].target = target;
+}
+
+// 0. expanders
+bool Brain::TaskExpand(Team& t, int unit, const Options& o, const Counts& c) {
+	int n = 0;
+	const std::set<int> held = t.expanders;
+	for (const int e : held) {
+		if (Alive(e)) ++n;
+		else t.expanders.erase(e);
+	}
+	const bool ahead = c[Kind::Gen] > c[Kind::Mex];
+	if (t.expanders.count(unit) == 0 && (n == 0 || ahead) && static_cast<float>(n) < ExpandersWanted(t)) {
+		t.expanders.insert(unit);
+		Emit(Make("expander", t.team).N("unit", unit).N("n", n + 1));
+	}
+	return t.expanders.count(unit) != 0 && ahead && MexFor(t, unit, o);
+}
+
+bool Brain::TaskFrames(Team& t, int unit, const Options& o, const Counts& c) {
+	const Vec p = world.Position(unit);
+	const bool isCu = KindOf(unit) == Kind::Cu;
+	// 3. a factory frame with few helpers; 5. unfinished frames nearby
+	int facFrame = NONE, nearFrame = NONE;
+	float nd = 0;
+	for (const int s : world.TeamUnits(t.team)) {
+		const Def& d = DefOf(s);
+		if (d.kind == Kind::None || d.canMove || !world.BeingBuilt(s)) continue;
+		if (IsFactory(d.kind) || d.kind == Kind::Strike) {
+			if (static_cast<float>(Helpers(t, s)) < (d.kind == Kind::Strike ? A.strike_helpers : 2.0f)) facFrame = s;   // DESIGN: the Lua's
+			continue;
+		}
+		const Vec sp = world.Position(s);
+		const float dist = (sp.x - p.x) * (sp.x - p.x) + (sp.z - p.z) * (sp.z - p.z);
+		if (dist < (60 * MU) * (60 * MU) && Helpers(t, s) == 0 && (nearFrame == NONE || dist < nd)) {   // DESIGN: the Lua's reach
+			nearFrame = s;
+			nd = dist;
+		}
+	}
+	if (facFrame != NONE) {
+		Help(t, unit, facFrame, "help_factory");
+		return true;
+	}
+	// 3b. a factory upgrading, at most two helpers
+	if (!isCu) {
+		for (const int s : world.UpgradeTasks()) {
+			if (!Valid(s) || world.TeamOf(s) != t.team || !IsFactory(KindOf(s)) || Helpers(t, s) >= 2) continue;   // DESIGN: the Lua's
+			Give(t, unit, CMD_GUARD, {static_cast<float>(s)}, "help_upgrade");
+			SetJob(t, unit, "help_upgrade", s);
+			Emit(Make("job_start", t.team).N("unit", unit).S("what", "help_upgrade"));
+			return true;
+		}
+	}
+	if (o.Any(Kind::Mex) && c[Kind::Gen] > c[Kind::Mex] && MexFor(t, unit, o)) return true;
+	if (nearFrame != NONE) {
+		Help(t, unit, nearFrame, "finish");
+		return true;
+	}
+	return false;
+}
+
+void Brain::Task(Team& t, int unit) {
+	const Options o = OptionsOf(unit);
+	if (o.Any(Kind::Mstor) || o.Any(Kind::Estor)) t.storeOffered = true;
+	const Counts c = Count(t.team);
+	const float f = Frame();
+	const float time = f / static_cast<float>(config.fps);
+	if (time < A.open_delay) {
+		t.retask[unit] = f + static_cast<float>(config.fps);
+		return;
+	}
+	const bool isCu = KindOf(unit) == Kind::Cu;
+	const bool gen = o.Any(Kind::Gen), mex = o.Any(Kind::Mex);
+	const int gens = c[Kind::Gen], mexes = c[Kind::Mex];
+	SetPhase(t, c, time);
+	const Eco eco = Economy(t);
+	// 0a. a stalled economy is rebuilt first
+	if (eco.energy && gen && GenNear(t, unit, o, 700)) return;   // DESIGN: the Lua's
+	if (eco.mass && mex && gens > mexes + 1 && MexFor(t, unit, o)) return;
+	if (eco.mass && gen && gens <= mexes + 1 && GenNear(t, unit, o, 700)) return;   // DESIGN: the Lua's
+	if (!isCu && mex && TaskExpand(t, unit, o, c)) return;   // 0
+	// 1. energy first, and whenever its store runs low
+	const Store e = world.Energy(t.team);
+	if (gen && (gens < 1 || (e.size > 0 && e.now < 0.4f * e.size)) && GenNear(t, unit, o, 700)) return;   // DESIGN: the Lua's share
+	// 1b. a naval factory on a map with water near the start
+	Tiers tops = FacTiers(t.team);
+	const int navDef = o.FacAt(Kind::FacNav, 1);
+	if (navDef != NONE && t.hasWater && c[Kind::FacNav] < 1 && !c.buildingFac && t.facPending < f && static_cast<float>(c.fac) >= A.naval_after) {
+		Vec b;
+		if (Spot(navDef, t.water.x, t.water.z, 30 * MU, b)) {   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
+			t.facPending = f + F(10);   // DESIGN: the Lua's
+			Build(t, unit, navDef, b, "fac_nav");
+			return;
+		}
+	}
+	if (static_cast<float>(c.fac) >= A.store_after_fac && (!c.buildingFac || static_cast<float>(c.fac) > A.store_after_fac)
+			&& TaskStore(t, unit, o, c)) return;
+	if (!c.buildingFac && t.facPending < f && TaskTech(t, unit, o, c, tops, time)) return;
+	if (TaskFactory(t, unit, o, c, tops, time)) return;
+	if (TaskStrike(t, unit, o, c, time)) return;
+	// 2b. more generators than extractors
+	if (gen && gens <= mexes + 1 && GenNear(t, unit, o, 700)) return;   // DESIGN: the Lua's
+	// 2c. second-tier economy structures
+	if (o.Any(Kind::Mfab) && static_cast<float>(c[Kind::Mfab]) < A.mfab_max && e.size > 0 && e.now > 0.5f * e.size) {   // DESIGN: the Lua's share
+		Vec b;
+		if (Spot(o.First(Kind::Mfab), t.gx, t.gz, 700, b)) {   // DESIGN: the Lua's
+			Build(t, unit, o.First(Kind::Mfab), b, "mfab");
+			return;
+		}
+	}
+	if (TaskFrames(t, unit, o, c)) return;
+	// 6. more generators while the energy store is not full
+	const bool energyFull = e.size > 0 && e.now >= (1 - A.stall_share) * e.size;
+	if (gen && !energyFull && GenNear(t, unit, o, 900)) return;   // DESIGN: the Lua's
+	if (Assist(t, unit)) return;
+	Emit(Make("no_job", t.team).N("unit", unit));
+	t.retask[unit] = f + Retask(A.engineer_retask);
+}
+
+} // namespace KT1::Core::AI

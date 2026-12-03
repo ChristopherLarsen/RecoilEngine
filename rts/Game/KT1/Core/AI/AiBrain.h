@@ -1,0 +1,172 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 AI core: the computer opponent's rules (ai_kardashev.lua, AI-001 to AI-019). No engine include.
+//
+// The gadget's call-ins are the public functions. An order can call back into one of them (an order that ends at once makes
+// its unit idle), so nothing here holds a reference to an entry of a team's tables across World::Give.
+// Order of everything: the Lua's; its pairs loops over id tables are ascending ids.
+
+#ifndef KT1_CORE_AI_BRAIN_H
+#define KT1_CORE_AI_BRAIN_H
+
+#include "Game/KT1/Core/AI/AiPicks.h"
+#include "Game/KT1/Core/AI/AiState.h"
+
+namespace KT1::Core::AI {
+
+struct Counts {
+	std::array<int, KINDS> n{};
+	int fac = 0, eng2 = 0, land2 = 0;
+	bool buildingFac = false, upgrading = false;
+	int operator[](Kind k) const { return n[At(k)]; }
+};
+
+struct Options {
+	std::array<std::vector<int>, KINDS> of;                     // the highest tier's, by kind
+	std::vector<int> fighter;
+	std::map<Kind, std::map<int, int>> facBy;                   // factories by kind and tier
+	bool Any(Kind k) const { return !of[At(k)].empty(); }
+	int First(Kind k) const { return of[At(k)][0]; }
+	const std::vector<int>& operator[](Kind k) const { return of[At(k)]; }
+	int FacAt(Kind k, float tier) const;                        // NONE: not offered
+};
+
+class Brain {
+public:
+	Brain(World& w) : world(w) {}
+
+	Config config;
+	State state;
+
+	void UseConfig();                                           // after config was filled: the values start from its own
+	void AfterLoad();                                           // after state was read back: the values in use again
+
+	// the gadget's call-ins
+	void GameFrame(int f);
+	void UnitFromFactory(int factory, int team);
+	void UnitIdle(int unit, int def, int team);
+	void UnitFinished(int unit, int def, int team);
+	void UnitDamaged(int unit, int def, int team, int attacker, int attackerDef, int attackerTeam);   // NONE: none
+	void UnitDestroyed(int unit, int team);
+
+	Counts Count(int team);
+	const Values& Now() const { return A; }
+
+private:
+	// AiBase.cpp: shared pieces
+	float F(float seconds) const { return seconds * static_cast<float>(config.fps); }
+	float Frame() { return static_cast<float>(world.Frame()); }
+	float Retask(float seconds) const;                          // math.floor(seconds * FPS + 0.5)
+	float Seconds() { return Frame() / static_cast<float>(config.fps); }
+	bool Valid(int unit) { return world.DefOf(unit) != NONE; }
+	bool Alive(int unit) { return Valid(unit) && !world.Dead(unit); }
+	const Def& DefOf(int unit) { return config.DefAt(world.DefOf(unit)); }
+	Kind KindOf(int unit) { return DefOf(unit).kind; }
+	const std::string& NameOf(int unit) { return DefOf(unit).name; }
+	Team* Find(int team);
+	void Use(const Team& t);
+	const Template* Tpl(const Team& t) const;
+	Event Make(const char* kind, int team);
+	void Emit(const Event& e) { world.Emit(e); }
+	Options OptionsOf(int unit);
+	bool FreePoint(float x, float z);
+	bool Spot(int def, float ax, float az, float maxR, Vec& out);
+	static Point2 Toward(float ax, float az, float bx, float bz, float d);
+	struct Way { std::shared_ptr<const Route> r; bool pending = false; bool noApi = false; explicit operator bool() const { return r != nullptr; } };
+	Way FindRoute(const std::string& move, float x0, float z0, float x1, float z1);
+	static Point2 AlongRoute(const Route& r, float share);
+	void Give(Team& t, int unit, int cmd, const std::vector<float>& params, const char* why);   // the Lua's Order
+	void Fight(int unit, float x, float y, float z) { world.Give(unit, CMD_FIGHT, {x, y, z}, 0); }
+	int PointCount() const { return static_cast<int>(config.points.size()); }
+
+	// AiBuild.cpp: builders
+	bool DryWay(float x, float z, float px, float pz);
+	int PickPoint(Team& t, int unit, bool outward);
+	void Build(Team& t, int unit, int def, const Vec& p, const std::string& why);
+	void SetJob(Team& t, int unit, const std::string& what, int target);
+	bool Assist(Team& t, int unit);
+	float ExpandersWanted(const Team& t);
+	struct Eco { bool mass = false, energy = false, capped = false; };
+	Eco Economy(Team& t);
+	void SetPhase(Team& t, const Counts& c, float time);
+	bool UpgradeDue(const Team& t, bool naval, float time, int mex, int ships) const;
+	struct Tiers { float land = 0, air = 0, naval = 0; float& Of(Kind k) { return k == Kind::FacLand ? land : k == Kind::FacAir ? air : naval; } };
+	Tiers FacTiers(int team);
+	int Helpers(const Team& t, int structure) const;
+	void Task(Team& t, int unit);
+	void Help(Team& t, int unit, int target, const char* what);
+	bool TaskExpand(Team& t, int unit, const Options& o, const Counts& c);
+	bool TaskFrames(Team& t, int unit, const Options& o, const Counts& c);
+	bool GenNear(Team& t, int unit, const Options& o, float reach);
+	bool MexFor(Team& t, int unit, const Options& o);
+	bool TaskStore(Team& t, int unit, const Options& o, const Counts& c);
+	bool TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
+	bool TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
+	bool TaskStrike(Team& t, int unit, const Options& o, const Counts& c, float time);
+
+	// AiProduce.cpp: factories
+	bool Upgrade(Team& t, int factory, const Counts& c);
+	bool SeeAir(Team& t);
+	bool AirThreat(const Team& t);
+	int PickAir(const std::vector<int>& list, float seq, const std::vector<int>* offered);
+	int TplPick(const Template& tpl, int factory, float n);
+	int Quickest(const Options& o);
+	bool Visible(int unit, int ally);
+	AllySeen& Scan(Team& t, float f);
+	std::map<std::string, int> Seen(const Team& t);
+	std::map<std::string, int> OwnRoles(int team);
+	const Mix& BaseMix(Team& t);
+	int PickByRole(Team& t, int factory);
+	struct Threat { float land = 0, air = 0, naval = 0, surface = 0; int airCount = 0; };
+	Threat ThreatNear(const Team& t);
+	void Efficiency(Team& t);
+	int PickByJob(Team& t, int factory, bool& known);
+	int EngQueued(const Team& t, int self);
+	void Produce(Team& t, int factory);
+	int ProduceLand(Team& t, int factory, const Options& o, const Counts& c);
+	int ProduceAir(Team& t, int factory, const Options& o, const Counts& c);
+	int ProduceNaval(Team& t, int factory, const Options& o);
+
+	// AiArmy.cpp: waves, carrying, defence
+	enum class Reach : uint8_t { Unknown, Yes, No };
+	struct Target { float x = 0, z = 0; bool known = false; Reach reach = Reach::Unknown; bool pending = false; };
+	Target EnemyTarget(const Team& t, const std::string& move);
+	Point2 LandingPoint(const std::vector<int>& loads, float lx, float lz);
+	void Carry(Team& t, const std::vector<int>& ground, float tx, float tz);
+	void CarryOne(Team& t, int transport, const std::vector<int>& loads, float lx0, float lz0, float tx, float tz);
+	void Landed(Team& t);
+	void LandedOne(Team& t, int unit);
+	struct WavePlan { std::vector<int> units; Target goal; std::string lead, classes; };
+	std::vector<int> WavePool(Team& t);
+	bool WaveGoal(Team& t, WavePlan& plan);
+	void LaunchWave(Team& t, const WavePlan& plan);
+	void SendWave(Team& t);
+	void JoinFleet(Team& t);
+	Wave* Reinforce(Team& t, int unit, const Def& d);
+	bool Claimed(const Team& t, const std::string& key);
+	void TakeClaim(const Team& t, const std::string& key);
+	void Waves(Team& t);
+	void WaveWalk(Team& t, Wave& w, int near);
+	void WaveFinal(Team& t, size_t index);
+	bool HalfIdle(const std::vector<int>& units);
+	Target StrikeTarget(const Team& t, int& structure);
+	void Strikes(Team& t);
+	void NavalGroup(Team& t, const Def& d);
+	void ScoutOut(Team& t, int unit);
+	void ReactivePd(Team& t, int structure, float x, float z, int attacker);
+
+	// AiMain.cpp
+	void Setup(int team);
+	bool NearWater(float cx, float cz, Point2& out);
+	void LogFrame(Team& t, int f);
+	void Census(Team& t, int f);
+	std::vector<int> Keys(const std::map<int, float>& m) const;
+
+	World& world;
+	Values A;                                                   // the values in use (the Lua's A)
+};
+
+std::string Format(const char* format, ...);
+
+} // namespace KT1::Core::AI
+
+#endif

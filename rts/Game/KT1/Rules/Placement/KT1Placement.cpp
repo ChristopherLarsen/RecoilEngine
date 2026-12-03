@@ -47,6 +47,7 @@
 #include <cstdlib>
 
 #include "PlacementAdapter.h"
+#include "PlacementApi.h"
 #include "PlacementCheck.h"
 
 #include "Game/KT1/Core/Placement/PlacementSave.h"
@@ -453,8 +454,17 @@ int PlacementRule::LPoints(lua_State* L) {
 	return 0;
 }
 
+// PlacementApi.h
+bool SiteRefused(int def, float x, float z, int facing) {
+	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() && r->IsStructure(def) && r->Check(-1, def, x, z, facing, nullptr, false) != P::Reason::NONE;
+}
+
 } // namespace KT1::PlacementImpl
 
 namespace KT1 {
+bool Placement::SiteRefused(int def, float x, float z, int facing) { return PlacementImpl::SiteRefused(def, x, z, facing); }
+
+
 KT1_REGISTER_SYSTEM(Placement, 2400, PlacementImpl::PlacementRule)
 } // namespace KT1
