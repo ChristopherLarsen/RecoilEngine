@@ -64,7 +64,7 @@ const Core::SimHost::EventBatch& NO_EVENTS = *new Core::SimHost::EventBatch;   /
 SimContext Context() { return {gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NO_EVENTS, false}; }
 } // namespace
 
-int EngineWorld::Frame() { return gs->frameNum; }
+int EngineWorld::Frame() { return gs->GetLuaSimFrame(); }
 float EngineWorld::Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
 
 int EngineWorld::DefOf(int unit) {
@@ -264,7 +264,7 @@ bool EngineWorld::GivenStart(int team, float& x, float& z) {
 
 int EngineWorld::Random(int n) {
 	const int r = 1 + static_cast<int>(gsRNG.NextInt(n));
-	if (trace) LOG("[AITRACE] f=%d rnd n=%d r=%d", gs->frameNum, n, r);
+	if (trace) LOG("[AITRACE] f=%d rnd n=%d r=%d", gs->GetLuaSimFrame(), n, r);
 	return r;
 }
 
@@ -282,7 +282,7 @@ bool EngineWorld::Give(int unit, int cmd, const std::vector<float>& params, int 
 			std::snprintf(b, sizeof b, "%s%.9g", list.empty() ? "" : ",", static_cast<double>(p));   // KT1 lint: allow double printf's argument
 			list += b;
 		}
-		LOG("[AITRACE] f=%d o u=%d c=%d p=%s opt=%d", gs->frameNum, unit, cmd, list.c_str(), opts);
+		LOG("[AITRACE] f=%d o u=%d c=%d p=%s opt=%d", gs->GetLuaSimFrame(), unit, cmd, list.c_str(), opts);
 	}
 	::Command c(cmd, static_cast<unsigned char>(opts));
 	for (const float p : params) c.PushParam(p);

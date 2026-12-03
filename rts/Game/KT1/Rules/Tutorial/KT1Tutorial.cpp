@@ -59,7 +59,7 @@ bool IsCommand(const UnitDef& ud) { return Data::ParamIs(ud.customParams, "comma
 
 class EngineWorld final : public CT::World {
 public:
-	int32_t Frame() const override { return gs->frameNum; }
+	int32_t Frame() const override { return gs->GetLuaSimFrame(); }
 	float Height(float x, float z) const override { return CGround::GetHeightReal(x, z); }
 	void Turn(float angle, float& cosine, float& sine) const override {
 		cosine = math::cos(angle);
