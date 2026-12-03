@@ -8,6 +8,7 @@
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #include "Game/KT1/Host/PassHost.h"
+#include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
@@ -318,6 +319,8 @@ CGame::~CGame()
 	RmlGui::Shutdown();
 	helper->Kill();
 	KillLua(true);
+	KT1::PassHost::Reset(); // KT1 hook: an event client may not outlive the event handler
+	KT1::RunPlan::Reset();
 	KillMisc();
 	KillRendering();
 	KillInterface();
@@ -907,6 +910,10 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 			loaders[i](dryRun);
 		}
 	}
+
+	// KT1 hook: a saved game of a package without these files. The dry run's handle is emptied by InitUnsynced; it must not stay.
+	if (onlyUnsynced && luaRules != nullptr && !luaRules->IsValid()) CLuaRules::FreeHandler();
+	if (onlyUnsynced && luaGaia != nullptr && !luaGaia->IsValid()) CLuaGaia::FreeHandler();
 
 	LEAVE_SYNCED_CODE();
 
