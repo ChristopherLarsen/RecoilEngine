@@ -202,6 +202,7 @@ private:
 	std::string GetNormalizedPath(const std::string& rawPath);
 	FileData GetFileData(const std::string& normalizedFilePath, Section section) const;
 	void ForgetOptionFragments(const IArchive* archive);
+	void ForgetMapInfo(const IArchive* archive);
 
 private:
 	struct MapInfoSource {

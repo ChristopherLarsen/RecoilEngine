@@ -169,7 +169,7 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 	if (dynamic_cast<CDirArchive*>(ar) != nullptr) {
 		ForgetOptionFragments(ar);
-		std::erase_if(mapInfoSources[tmpSection], [ar](const MapInfoSource& entry) { return entry.archive == ar; });
+		ForgetMapInfo(ar);
 		spring::SafeDelete(ar);
 	}
 
@@ -320,7 +320,7 @@ bool CVFSHandler::RemoveArchive(const std::string& archiveName)
 
 
 	ForgetOptionFragments(ar);
-	std::erase_if(mapInfoSources[section], [ar](const MapInfoSource& entry) { return entry.archive == ar; });
+	ForgetMapInfo(ar);
 	delete ar;
 	archives[section].erase(archivePath);
 	return true;
@@ -352,6 +352,7 @@ void CVFSHandler::DeleteArchives(Section section)
 	for (const auto& p: archives[section]) {
 		LOG_L(L_INFO, "\tarchive=%s (%p)", (p.first).c_str(), p.second);
 		ForgetOptionFragments(p.second);
+		ForgetMapInfo(p.second);
 		delete p.second;
 	}
 
@@ -503,6 +504,13 @@ CVFSHandler::FileData CVFSHandler::GetFileData(const std::string& normalizedFile
 
 	// file does not exist in the VFS
 	return {nullptr, 0};
+}
+
+void CVFSHandler::ForgetMapInfo(const IArchive* archive)
+{
+	// An archive can be listed in both the active and the stashed view.
+	for (auto& sources: mapInfoSources)
+		std::erase_if(sources, [archive](const MapInfoSource& entry) { return entry.archive == archive; });
 }
 
 void CVFSHandler::ForgetOptionFragments(const IArchive* archive)
