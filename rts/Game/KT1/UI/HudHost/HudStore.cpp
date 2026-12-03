@@ -188,14 +188,23 @@ int LLayout(lua_State* L) {
 	return 1;
 }
 // attended panels (tutorial): they stay at full opacity while a lesson points at them; none: they are let go
-int LAttend(lua_State* L) {
-	lua_settop(L, 1);
+int LAttend(lua_State* L) {              // a list, or the ids themselves
+	const int ids = lua_gettop(L);
+	if (ids == 0) lua_pushnil(L);
+	lua_checkstack(L, LUA_MINSTACK);
 	Ref(L, state->hud);
 	if (lua_istable(L, 1) && lua_objlen(L, 1) > 0) {
 		lua_newtable(L);
 		const int count = static_cast<int>(lua_objlen(L, 1));
 		for (int i = 1; i <= count; ++i) {
 			lua_rawgeti(L, 1, i);
+			lua_pushboolean(L, true);
+			lua_settable(L, -3);         // DESIGN: the set under the id and true
+		}
+	} else if (lua_isstring(L, 1)) {
+		lua_newtable(L);
+		for (int i = 1; i <= ids; ++i) {
+			lua_pushvalue(L, i);
 			lua_pushboolean(L, true);
 			lua_settable(L, -3);         // DESIGN: the set under the id and true
 		}

@@ -1,0 +1,210 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 interface system: HudOverlays, information overlays.
+//   Reclaim labels (UI-SPEC 6.9.3, REQ UI-150 v3 R3): while the key is on or Shift is held, each wreck and prop shows its Material.
+//   Relation colours (UI-SPEC 6.9.4): armies in the colours of their role; again restores their own. Not in replays.
+//   Off-screen indicators (UI-SPEC 6.9.5): a ping or map mark outside the view has an arrow at its edge; a click looks at it.
+//
+// Replaces:   code/LuaUI/Widgets/hud_overlays.lua
+// Switch:     mod option kt1_hudoverlays. Unsynced
+// Reads:      features in view, team colours, the map marks' call-in
+// Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
+
+#include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <array>
+#include <cmath>
+#include <numbers>
+
+namespace KT1 {
+namespace {
+
+namespace C = Core::HudPanels;
+namespace M = HudMatch;
+namespace S = HudScene;
+
+constexpr char NAME[] = "HudOverlays";
+constexpr size_t LABELS = 60;             // PLACEHOLDER: most drawn
+constexpr float PING_LIFE = 6.0f;         // UI-SPEC 11.2 starting value, PLACEHOLDER
+constexpr float GLIDE = 0.3f;             // DESIGN: seconds
+using Rgb = std::array<float, 3>;
+
+class HudOverlays final: public HudKit::Panel {
+public:
+	HudOverlays(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_overlays.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		return {-43, {   // DESIGN: the widget's layer
+			{"action", "reclaimlabels", "toggle"},
+			{"action", "relcolours", "relate"},
+			{"api", "hudOverlays.SetReclaim", "setreclaim"}, {"api", "hudOverlays.Reclaim", "reclaim"}, {"api", "hudOverlays.Labels", "labels"},
+			{"api", "hudOverlays.ReclaimShown", "shown", {"hudOverlays.queueKey"}},   // the key stands in, for checks (UI-150-D)
+			{"api", "hudOverlays.SetRelation", "setrelation"}, {"api", "hudOverlays.Relation", "relation"},
+			{"api", "hudOverlays.AddPing", "add"}, {"api", "hudOverlays.Arrows", "arrows"}, {"api", "hudOverlays.Pings", "pings"},
+			{"callin", "MapDrawCmd", "mark"},
+			{"callin", "DrawScreen", "screen", {"hudOverlays.queueKey"}},
+			{"callin", "MousePress", "press"},
+			{"shutdown", "", "shutdown"},
+		}};
+	}
+	void Update(float) override {}
+	int Event(const std::string& name) override {
+		if (name == "screen") Screen();
+		else if (name == "toggle") reclaim = !reclaim;
+		else if (name == "setreclaim") reclaim = ArgBool(0);
+		else if (name == "relate") Relate(!relation);
+		else if (name == "setrelation") Relate(ArgBool(0));
+		else if (name == "answer") Answer();
+		else if (name == "answered") Paint();
+		else if (name == "shutdown") {
+			if (relation) Relate(false);
+		} else if (name == "add" || name == "mark") Add(name == "mark");
+		else return Reply(name);
+		return 0;
+	}
+
+private:
+	struct Arrow { float x = 0, y = 0; C::EdgePing ping; };
+
+	int Reply(const std::string& name) {
+		if (name == "labels") lua_pushnumber(L, static_cast<float>(drawn));
+		else if (name == "reclaim") lua_pushboolean(L, reclaim);
+		else if (name == "shown") lua_pushboolean(L, Shown());
+		else if (name == "relation") lua_pushboolean(L, relation);
+		else if (name == "press") lua_pushboolean(L, Press());
+		else if (name == "arrows" || name == "pings") {
+			lua_newtable(L);
+			int row = 0;
+			const auto field = [&](const char* key, float v) {
+				lua_pushnumber(L, v);
+				lua_setfield(L, -2, key);
+			};
+			const auto add = [&](float x, float y, const float* z) {
+				lua_newtable(L);
+				field("x", x);
+				field("y", y);
+				if (z != nullptr) field("z", *z);
+				lua_rawseti(L, -2, ++row);
+			};
+			if (name == "pings") for (const auto& p: pings) add(p.x, p.y, &p.z);
+			else for (const auto& a: arrows) add(a.x, a.y, nullptr);
+		} else return 0;
+		return 1;
+	}
+	void Add(bool mapMark) {              // every attack alert pings (hud_alerts R5), so a fight sends hundreds a second
+		enum { X = 2, Y, Z, TEXT };       // DESIGN: a map mark's places, after the player and the kind
+		if (mapMark && ArgString(1) != "point") return;
+		const int skip = mapMark ? 0 : X;
+		const auto label = Arg(TEXT - skip);
+		const auto* text = std::get_if<std::string>(&label);
+		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text});
+	}
+	bool Shown() const {
+		return reclaim || (ArgNil(0) ? HudUnits::Keys().shift : ArgBool(0));
+	}
+
+	// ---- relation colours ----
+	void Relate(bool on) {
+		if (M::Replay()) return;
+		relation = on;
+		if (!on) {
+			for (const auto& [team, c]: saved) Call("Spring.SetTeamColor", {static_cast<float>(team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
+			saved.clear();
+			return;
+		}
+		roles = {{"self", {0.25f, 0.85f, 0.3f}}, {"ally", {0.95f, 0.85f, 0.25f}}, {"enemy", {0.9f, 0.25f, 0.2f}}};   // PLACEHOLDER
+		for (const auto& [role, c]: roles)    // the chosen palette (Q23)
+			Call("WG.hudNative.Ask", {std::string(NAME), role, std::string("panel"), std::string("HudAccess"), std::string("relation"), role});
+	}
+	void Answer() {                           // the role, its colour
+		const auto role = roles.find(ArgString(0));
+		const int at = FIRST + 1;
+		if (role == roles.end() || !lua_istable(L, at)) return;
+		for (size_t i = 0; i < role->second.size(); ++i) {
+			lua_rawgeti(L, at, static_cast<int>(i) + 1);
+			role->second[i] = static_cast<float>(lua_tonumber(L, -1));
+			lua_pop(L, 1);
+		}
+	}
+	void Paint() {
+		if (!relation) return;
+		constexpr float FULL = 255.0f;        // DESIGN: bytes, half a step up so they come back whole
+		for (const auto& army: M::Armies()) {
+			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };
+			saved.try_emplace(army.team, Rgb{part(0), part(1), part(2)});   // DESIGN: red, green, blue
+			const auto& c = roles[army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy"];
+			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
+		}
+	}
+
+	// ---- drawing ----
+	void Screen() {
+		if (hidden) return;
+		Labels();
+		Arrows();
+	}
+	void Labels() {
+		drawn = 0;
+		if (!Shown()) return;
+		auto list = S::WrecksInView();
+		std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.metal > b.metal; });   // largest win under the cap
+		list.resize(std::min(list.size(), LABELS));
+		const auto size = ProfileString("textsize");
+		for (auto w = list.rbegin(); w != list.rend(); ++w) {                                             // larger drawn last, on top
+			constexpr float LIFT = 10.0f, SMALL = 10.0f, FAINT = 0.6f;   // PLACEHOLDER
+			const auto at = S::OnScreen({w->at.x, w->at.y + LIFT, w->at.z});
+			if (at.z >= 1.0f) continue;
+			HudDraw::Text(std::to_string(static_cast<int>(std::floor(w->metal + 0.5f))), at.x, at.y, C::TextPx(C::ReclaimSize(w->metal), Scale(), size),   // DESIGN: rounding
+				{0.85f, 0.95f, 0.75f, w->metal < SMALL ? FAINT : 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
+			++drawn;
+		}
+		HudDraw::End();
+	}
+	void Arrows() {
+		arrows.clear();
+		if (pings.empty()) return;
+		constexpr float MARGIN = 28.0f, TIP = 16.0f, BACK = -0.7f, SIDE = 0.6f, DEGREES = 180.0f / std::numbers::pi_v<float>;   // PLACEHOLDER
+		constexpr float LOW = 0.6f, SWING = 0.4f, RATE = 4.0f;   // PLACEHOLDER: the pulse
+		const auto view = HudKit::ViewSize();
+		const float now = HudKit::Now();
+		std::erase_if(pings, [&](const auto& p) { return now - p.at > PING_LIFE; });
+		for (auto p = pings.rbegin(); p != pings.rend(); ++p) {
+			const auto at = S::OnScreen({p->x, p->y, p->z});
+			if (at.z <= 1.0f && at.x >= 0.0f && at.y >= 0.0f && at.x <= view.width && at.y <= view.height) continue;
+			const auto edge = C::AtEdge(at.x, at.y, at.z > 1.0f, view.width, view.height, MARGIN * Scale());
+			const float pulse = ProfileIs("reducemotion", true) ? 1.0f : LOW + SWING * std::fabs(std::sin((now - p->at) * RATE));
+			const float s = TIP * Scale();
+			S::Triangle({0.98f, 0.8f, 0.25f, pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: attention colour
+			arrows.push_back({edge.x, edge.y, *p});
+		}
+		HudDraw::End();
+	}
+	bool Press() {                        // an indicator: the view moves to its ping, keeping zoom and heading
+		enum { X, Y, BUTTON };            // DESIGN: argument places
+		constexpr float NEAR = 20.0f;     // PLACEHOLDER: pixels
+		if (ArgNumber(BUTTON) != 1.0f) return false;
+		for (const auto& a: arrows) {
+			if (std::fabs(a.x - ArgNumber(X)) >= NEAR || std::fabs(a.y - ArgNumber(Y)) >= NEAR) continue;
+			Call("Spring.SetCameraTarget", {a.ping.x, a.ping.y, a.ping.z, ProfileIs("reducemotion", true) ? 0.0f : GLIDE});
+			return true;
+		}
+		return false;
+	}
+
+	bool reclaim = false, relation = false;
+	size_t drawn = 0;
+	std::map<int, Rgb> saved;             // team -> its own colour, while relation colours are on
+	std::map<std::string, Rgb> roles;
+	std::vector<C::EdgePing> pings;
+	std::vector<Arrow> arrows;            // drawn this frame
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudOverlays, 8093, HudOverlays)
+
+} // namespace KT1

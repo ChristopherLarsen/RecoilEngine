@@ -25,7 +25,7 @@ namespace M = HudMatch;
 
 constexpr const char* FILE_PATH = "LuaUI/Config/replay_marks.txt";
 constexpr size_t KEEP = 300;              // DESIGN: lines kept (oldest dropped)
-constexpr float EVERY = 30.0f;            // DESIGN: game seconds
+constexpr float EVERY = 0.5f * 60.0f;            // DESIGN: game seconds
 
 class ReplayMark final: public HudKit::Panel {
 public:

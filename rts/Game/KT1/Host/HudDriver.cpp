@@ -269,6 +269,10 @@ void SetApi(lua_State* L, const Link& l, const Door& d) {   // WG.<owner>.<field
 	lua_setfield(L, -2, field.c_str());
 	lua_pop(L, 2);   // DESIGN: the owner and WG
 }
+void SetGlobal(lua_State* L, const Link& l, const Door& d) {   // a global of LuaUI, which the rules' Lua calls (Script.LuaUI)
+	PushDoor(L, l, d, LDoor<1>);
+	lua_setglobal(L, d.name);
+}
 void CallWith(lua_State* L, const Link& l, const char* path, const Door& d, lua_CFunction fn) {   // path(name, the door)
 	PushPath(L, l, path);
 	lua_pushstring(L, d.name);
@@ -306,6 +310,7 @@ int LInitialize(lua_State* L) {
 		const std::string_view kind(d.kind);
 		lua_settop(L, 1);
 		if (kind == "api") SetApi(L, *l, d);
+		else if (kind == "global") SetGlobal(L, *l, d);
 		else if (kind == "action" || kind == "intercept") l->late.push_back(&d);
 		else if (kind == "on") CallWith(L, *l, "WG.hud.on", d, LNothing);
 		else if (kind == "start") Event(L, *l, d.event, Arguments(L, *l, d, 1, 0));
@@ -421,6 +426,10 @@ void PushWidget(lua_State* L, const Link& l) {
 	SetNamed(L, l, "Update", LUpdate);
 	for (const auto& d: l.entry.doors) {
 		const std::string_view kind(d.kind);
+		if (kind == "flag") {
+			lua_pushboolean(L, true);
+			lua_setfield(L, -2, d.name);
+		}
 		if (kind != "callin" && kind != "shutdown") continue;
 		PushDoor(L, l, d, kind == "callin" ? static_cast<lua_CFunction>(LDoor<2>) : LShutdown);   // DESIGN: a callin takes its arguments from 2, after the widget
 		lua_setfield(L, -2, kind == "callin" ? d.name : "Shutdown");

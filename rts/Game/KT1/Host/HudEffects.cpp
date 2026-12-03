@@ -4,6 +4,8 @@
 #include "HudData.h"
 #include "HudDriverLink.h"
 
+#include <algorithm>
+
 namespace KT1::HudDriver {
 namespace {
 
@@ -56,9 +58,11 @@ void Ask(lua_State* L, const std::vector<Value>& args) {   // the panel, the ans
 		for (size_t i = FIRST; i < args.size(); ++i) HudKit::PushValue(L, args[i]);
 		lua_call(L, static_cast<int>(args.size()) - FIRST, LUA_MULTRET);
 	} else if (kind == "key") lua_pushstring(L, HudActions::KeyName(Text(args, FIRST)).c_str());
-	else if (kind == "panel") {                            // another panel's event: the panel, the event
+	else if (kind == "panel") {                            // another panel's event: the panel, the event, its arguments
 		if (auto* to = Find(Text(args, FIRST))) {
-			const int results = Event(L, *to, Text(args, FIRST + 1).c_str(), 0);
+			constexpr size_t HEAD = FIRST + 2;             // DESIGN: after the panel and the event
+			for (size_t i = HEAD; i < args.size(); ++i) HudKit::PushValue(L, args[i]);
+			const int results = Event(L, *to, Text(args, FIRST + 1).c_str(), static_cast<int>(std::max(args.size(), HEAD) - HEAD));
 			lua_remove(L, -results);                       // the handled flag
 		}
 	} else if (kind == "text") lua_pushstring(L, HudData::T(Text(args, FIRST)).c_str());
@@ -90,12 +94,15 @@ bool Shared(lua_State* L, const Link& l, const std::string& path, const std::vec
 		}
 		lua_setfield(L, -2, "textFocus");
 	} else {
-		const bool confirm = what == "Confirm", modal = what == "OpenModal", keys = what == "SetKeys";
-		PushPath(L, l, confirm ? "WG.hudConfirm.Ask" : modal ? "WG.hudModal.Open" : keys ? "WG.actions.SetKeys" : "WG.actions.Capture");
+		const bool confirm = what == "Confirm", prompt = what == "Prompt", modal = what == "OpenModal", keys = what == "SetKeys";
+		PushPath(L, l, confirm ? "WG.hudConfirm.Ask" : prompt ? "WG.hudChat.Prompt" : modal ? "WG.hudModal.Open" : keys ? "WG.actions.SetKeys" : "WG.actions.Capture");
 		if (lua_isfunction(L, -1)) {
 			int count = 2;                       // DESIGN: an argument and the answer
 			const auto place = [&](size_t i) { return Text(args, i); };
-			if (confirm) {                       // text, panel, event, argument
+			if (prompt) {                        // label, panel, event (the text is its argument)
+				lua_pushstring(L, place(0).c_str());
+				PushSend(L, place(1), place(2)); // DESIGN: argument places
+			} else if (confirm) {                // text, panel, event, argument
 				lua_pushstring(L, place(0).c_str());
 				PushSend(L, place(1), place(2), args.size() > 3 ? args[3] : Value{});   // DESIGN: argument places
 			} else if (modal) {                  // panel, document id, event

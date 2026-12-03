@@ -23,7 +23,7 @@ using HudKit::Class;
 
 constexpr int BARS = 60;                  // DESIGN: seconds
 constexpr int HEIGHT = 60;                // DESIGN: dp, the graph's
-constexpr float LOW = 30.0f;              // PLACEHOLDER (playtest): below this the number turns amber
+constexpr float LOW = 0.5f * 60.0f;              // PLACEHOLDER (playtest): below this the number turns amber
 int Whole(float v) { return static_cast<int>(std::floor(v + 0.5f)); }   // DESIGN: rounding
 
 class HudFps final: public HudKit::Panel {

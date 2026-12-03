@@ -16,6 +16,7 @@
 //   intercept  the input layer asks the event first                   start    once, when the widgets start
 //   step       pass is the Step's arguments                    lua      a function of LuaUI/lib/hud_native_data.lua, at the start
 //   take       the still-Lua data of LuaUI/lib/hud_native_data.lua, when the panel takes over
+//   global     LuaUI's global <name>(...) is the event            flag       the widget's field <name> is true
 //   shutdown   <name> is a command sent when LuaUI ends; without a name the event is raised then
 // pass: WG paths read for the event's first arguments (a function is called, a table is true; "#path" counts a list, "=text" is the text itself); list tables among the caller's
 // arguments are spread.

@@ -14,7 +14,7 @@ namespace KT1::Core::HudPanels {
 
 // the graph's top: the larger of 60 and the highest sample rounded up to 30, so a steady 60 sits at the top line
 inline float FpsTop(const std::vector<float>& samples) {
-	constexpr float LEAST = 60.0f, STEP = 30.0f;   // DESIGN: frames a second
+	constexpr float LEAST = 60.0f, STEP = 0.5f * LEAST;   // DESIGN: frames a second
 	float hi = LEAST;
 	for (const float v: samples) hi = std::max(hi, v);
 	return std::ceil(hi / STEP) * STEP;

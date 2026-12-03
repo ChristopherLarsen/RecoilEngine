@@ -3,6 +3,8 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudPanels/Fps.h"
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
+#include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/HudPanels/Tutorial.h"
 
 using namespace KT1::Core::HudPanels;
 
@@ -30,4 +32,21 @@ KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while
 	KT1_CHECK(w.place->x == 0);
 	w.Reset();
 	KT1_CHECK(!w.place && !w.pinned && !w.closed);
+}
+KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
+	std::vector<EdgePing> list;
+	for (int i = 0; i < 100; ++i) AddEdgePing(list, {500, 0, 500, i * 0.05f, {}});
+	KT1_CHECK(list.size() == 1 && list[0].at > 4.9f);
+	for (int i = 1; i <= 200; ++i) AddEdgePing(list, {i * 1000.0f, 0, 0, 6.0f, {}});
+	KT1_CHECK(list.size() == 24 && list.front().x == 177000.0f && list.back().x == 200000.0f);
+	const auto right = AtEdge(2000, 300, false, 800, 600, 28), behind = AtEdge(2000, 300, true, 800, 600, 28);
+	KT1_CHECK(right.x == 772.0f && right.y == 300.0f && right.angle == 0.0f && behind.x == 28.0f);
+	KT1_CHECK(TextPx(11, 1, "normal") == 12.0f && TextPx(20, 1, "large") == 23.0f && TextPx(20, 2, "larger") == 52.0f && ReclaimSize(1e9f) == 22.0f);
+}
+KT1_CASE("HUD-PANELS-TUTORIAL", "keys in the words, lines of a width, overlapping places") {
+	KT1_CHECK(KeyWords("shift+f1") == "Shift+F1");
+	KT1_CHECK(FillKeys("Press {key:fight} now {key:", [](const std::string& id) { return "<" + id + ">"; }) == "Press <fight> now {key:");
+	const auto lines = WrapWords("one two  three", 7, [](const std::string& s) { return static_cast<float>(s.size()); });
+	KT1_CHECK(lines == std::vector<std::string>({"one two", "three"}));
+	KT1_CHECK(Overlap({0, 0, 10, 10}, {9, 9, 5, 5}) && !Overlap({0, 0, 10, 10}, {10, 0, 5, 5}));
 }
