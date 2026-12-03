@@ -42,6 +42,24 @@ private:
 	std::shared_ptr<std::function<void(const Rml::Dictionary&)>> fn;
 };
 
+class ClassListener final: public Rml::EventListener {
+public:
+	ClassListener(std::shared_ptr<Bus> b, std::function<void(const std::vector<std::string>&)> f): bus(std::move(b)),
+		fn(std::make_shared<std::function<void(const std::vector<std::string>&)>>(std::move(f))) {}
+	void ProcessEvent(Rml::Event& event) override {
+		if (!bus->live) return;
+		std::vector<std::string> classes;
+		for (const auto* e = event.GetTargetElement(); e != nullptr && classes.size() < DEPTH; e = e->GetParentNode()) classes.push_back(e->GetClassNames());
+		bus->queue.emplace_back([run = fn, classes = std::move(classes)] { (*run)(classes); });
+	}
+	void OnDetach(Rml::Element*) override { delete this; }
+
+private:
+	static constexpr size_t DEPTH = 3;   // DESIGN: the target and two around it
+	std::shared_ptr<Bus> bus;
+	std::shared_ptr<std::function<void(const std::vector<std::string>&)>> fn;
+};
+
 Panel* ThisPanel(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return nullptr;
 	auto* ui = RmlGui::GetLuaState();
@@ -399,6 +417,10 @@ void Panel::On(const std::string& id, const char* event, std::function<void(cons
 
 void Panel::OnClick(const std::string& id, std::function<void()> fn) {
 	On(id, "click", [run = std::move(fn)](const Rml::Dictionary&) { run(); });
+}
+
+void Panel::OnDocument(const char* event, std::function<void(const std::vector<std::string>&)> fn) {
+	if (auto* now = Document()) now->AddEventListener(event, new ClassListener(bus, std::move(fn)), false);
 }
 
 void Panel::Command(const std::string& command) {

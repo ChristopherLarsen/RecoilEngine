@@ -14,6 +14,16 @@
 
 namespace KT1::CueAudio {
 
+// the native sound manager: takes the cues instead of the LuaUI globals
+struct Manager {
+	virtual ~Manager() = default;
+	virtual void Cue(const Core::Cues::CueEvent& e) = 0;
+	virtual void Loop(const Core::Cues::CueLoopEvent& e) = 0;
+	virtual void Alert(const Core::Cues::CueAlertEvent& e) = 0;
+};
+void SetManager(Manager* manager);
+void ClearManager(const Manager* manager);               // if it is the one set
+
 void Install();                                          // game setup: forgets the gate
 void Deliver(const Core::Cues::CueEvent& e);             // one cue, loop change or alert, to LuaUI at once
 void Deliver(const Core::Cues::CueLoopEvent& e);

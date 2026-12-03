@@ -24,6 +24,7 @@ struct Gate {
 };
 
 std::map<std::string, Gate, std::less<>> gates;
+Manager* native = nullptr;
 
 float CameraHeight() {
 	const float3 pos = CCamera::GetActive()->GetPos();
@@ -40,7 +41,8 @@ bool Held(std::string_view cue) {
 } // namespace
 
 void Deliver(const Cue::CueEvent& e) {
-	if (luaUI == nullptr || Held(e.cue)) return;
+	if ((native == nullptr && luaUI == nullptr) || Held(e.cue)) return;
+	if (native != nullptr) return native->Cue(e);
 	luaUI->KT1CallGlobal("SoundCue", [&e](lua_State* L) {
 		lua_pushstring(L, e.cue);
 		lua_pushinteger(L, e.unit);
@@ -54,6 +56,7 @@ void Deliver(const Cue::CueEvent& e) {
 }
 
 void Deliver(const Cue::CueLoopEvent& e) {
+	if (native != nullptr) return native->Loop(e);
 	if (luaUI == nullptr) return;
 	luaUI->KT1CallGlobal("SoundBuildLoop", [&e](lua_State* L) {
 		lua_pushinteger(L, e.unit);
@@ -63,6 +66,7 @@ void Deliver(const Cue::CueLoopEvent& e) {
 }
 
 void Deliver(const Cue::CueAlertEvent& e) {
+	if (native != nullptr) return native->Alert(e);
 	if (luaUI == nullptr) return;
 	luaUI->KT1CallGlobal("SoundAlert", [&e](lua_State* L) {
 		lua_pushstring(L, e.kind);
@@ -73,6 +77,9 @@ void Deliver(const Cue::CueAlertEvent& e) {
 		return 5;   // DESIGN: SoundAlert's arguments
 	});
 }
+
+void SetManager(Manager* manager) { native = manager; }
+void ClearManager(const Manager* manager) { if (native == manager) native = nullptr; }
 
 void Install() { gates.clear(); }
 

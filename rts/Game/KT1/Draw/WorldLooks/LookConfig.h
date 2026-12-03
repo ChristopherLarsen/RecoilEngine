@@ -12,8 +12,10 @@ bool FrontEnd();                                           // mod option fronten
 bool SettingOn(const std::string& key, bool fallback);     // "1"/"true", "0"/"false"; else the fallback (fx_settings.lua)
 float SettingNumber(const std::string& key, float fallback);
 bool GuardLimits();                                        // the frame rate guard skips optional effects now
+void Command(const std::string& command);                  // Spring.SendCommands
 struct MapLook {
 	std::string biome = "meadow";
+	std::string ownBiome;                                  // what the map names; "": none
 	std::string weather;                                   // the map's own choice of weather; "": by biome
 };
 MapLook ReadMapLook();                                     // mapconfig/map_meta

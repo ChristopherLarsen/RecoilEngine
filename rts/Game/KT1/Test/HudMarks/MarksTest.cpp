@@ -1,0 +1,62 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 HudMarks rules, engine-free: deposit stages, adjacency links, combat cells. Run:
+// python -I tools/engine/core_tests.py --tree rc-<yours> --only MARKS-
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/HudMarks/Marks.h"
+
+using namespace KT1::Core::HudMarks;
+
+namespace {
+
+bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+Structure At(int id, float x, const Adjacent& info, int team = 0) { return {id, team, x, 0.0f, info}; }
+
+} // namespace
+
+KT1_CASE("MARKS-STAGES", "the badge fades first, the prop and the far icon cross-fade") {
+	KT1_CHECK(Near(StageAt(500.0f).badge, 1.0f) && Near(StageAt(500.0f).prop, 1.0f) && Near(StageAt(500.0f).icon, 0.0f));
+	KT1_CHECK(Near(StageAt(1500.0f).badge, 0.0f) && Near(StageAt(1500.0f).prop, 1.0f));
+	for (const float d: {1700.0f, 1900.0f, 2000.0f, 2300.0f}) KT1_CHECK(Near(StageAt(d).prop + StageAt(d).icon, 1.0f));
+	KT1_CHECK(Near(StageAt(2000.0f).icon, 0.5f));
+}
+
+KT1_CASE("MARKS-HEADING", "a site's heading is fixed by its cell, 0 to 359 whole degrees") {
+	KT1_CHECK(Near(Heading(5944.0f, 1320.0f, 16.0f), Heading(5950.0f, 1325.0f, 16.0f)));
+	KT1_CHECK(Near(Heading(16.0f, 32.0f, 16.0f), std::fmod(7919.0f + 2.0f * 104729.0f + 62.0f, 360.0f)));
+	for (int k = 0; k < 500; ++k) {
+		const float h = Heading(static_cast<float>(k) * 16.0f, static_cast<float>(499 - k) * 16.0f, 16.0f);
+		KT1_CHECK(h >= 0.0f && h < 360.0f && Near(h, std::floor(h)));
+	}
+}
+
+KT1_CASE("MARKS-MINIMAP", "the minimap mark is the cell, at least one pixel") {
+	KT1_CHECK(Near(MinimapHalf(16.0f, 8192.0f, 256.0f), 0.5f));
+	KT1_CHECK(Near(MinimapHalf(16.0f, 8192.0f, 2048.0f), 2.0f));
+}
+
+KT1_CASE("MARKS-LINKS", "a giver links to what takes its bonus, touching and of its army") {
+	Adjacent power{true, true, false, 0.0f, 0.0f, 0.2f, 0.0f, 1.0f, 1.0f};
+	Adjacent user{true, false, false, 0.0f, 0.0f, 0.0f, 5.0f, 1.0f, 1.0f};
+	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 2.0f, user)}, 1.0f).size(), 1u);
+	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.0f, user)}, 1.0f).size(), 1u);
+	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.5f, user)}, 1.0f).size(), 0u);
+	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 2.0f, user, 1)}, 1.0f).size(), 0u);
+	auto corner = At(2, 2.0f, user);
+	corner.z = 2.0f;
+	KT1_CHECK_EQ(Links({At(1, 0.0f, power), corner}, 1.0f).size(), 0u);
+	const auto both = Links({At(10, 0.0f, power), At(2, 2.0f, user), At(-1, -2.0f, power), At(9, -4.0f, user)}, 1.0f);
+	KT1_CHECK_EQ(both.size(), 2u);
+	KT1_CHECK(both[0].from == 10 && both[1].from == -1);
+}
+
+KT1_CASE("MARKS-COMBAT", "a cell's heat rises to 1 and fades to nothing over its life") {
+	CombatCells cells(512.0f, 100.0f);
+	cells.Hit(100.0f, 100.0f, 0.0f, 10.0f);
+	KT1_CHECK(Near(cells.Active(0.0f)[0].heat, 0.1f) && Near(cells.Active(50.0f)[0].heat, 0.05f));
+	KT1_CHECK(Near(cells.Active(0.0f)[0].x, 256.0f));
+	for (int i = 0; i < 20; ++i) cells.Hit(100.0f, 100.0f, 0.0f, 10.0f);
+	KT1_CHECK(Near(cells.Active(0.0f)[0].heat, 1.0f));
+	KT1_CHECK(cells.Active(100.0f).empty() && cells.Empty());
+}
