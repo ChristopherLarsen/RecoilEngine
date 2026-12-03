@@ -11,8 +11,10 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Data/Json.h"
+#include "Game/UI/GuiHandler.h"
 #include "Lua/LuaParser.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/GlobalConfig.h"
 #include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/VFSModes.h"
 
@@ -53,6 +55,13 @@ float SettingNumber(const std::string& key, float fallback) {
 
 bool GuardLimits() { return Text("KardashevFxGuardLimiting") == "1" && SettingOn("KardashevFxGuard", true); }
 
+void Command(const std::string& command) {
+	if (guihandler == nullptr) return;
+	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
+	guihandler->RunCustomCommands({"@@" + command}, false);
+	configHandler->EnableWriting(true);
+}
+
 MapLook ReadMapLook() {
 	MapLook look;
 	std::vector<std::uint8_t> bytes;
@@ -72,6 +81,7 @@ MapLook ReadMapLook() {
 		biome = parser.GetRoot().GetString("biome", "");
 		look.weather = parser.GetRoot().GetString("weather", "");
 	}
+	look.ownBiome = biome;
 	if (!biome.empty()) look.biome = biome;
 	return look;
 }
