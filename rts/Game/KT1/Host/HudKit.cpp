@@ -179,7 +179,7 @@ void Panel::PushLua(lua_State* state) {
 
 // false: the panel is off or there is no document, the Lua draws
 bool Panel::Enter(lua_State* state) {
-	if (!Enabled() || SwitchMode() != Mode::On || !lua_istable(state, 1)) return false;
+	if (!Enabled() || SwitchMode() != Mode::On || !lua_istable(state, 1) || !Ready()) return false;
 	auto* now = Document();
 	if (now == nullptr) return false;
 	L = state;
@@ -265,6 +265,7 @@ std::string Panel::ArgString(int i) const {
 	const char* text = lua_isstring(L, FIRST + i) ? lua_tolstring(L, FIRST + i, &size) : nullptr;
 	return text == nullptr ? std::string() : std::string(text, size);
 }
+Value Panel::Arg(int i) const { return ToValue(L, FIRST + i); }
 bool Panel::ArgNil(int i) const { return lua_isnoneornil(L, FIRST + i); }
 
 Value Panel::Profile(const char* key) const {

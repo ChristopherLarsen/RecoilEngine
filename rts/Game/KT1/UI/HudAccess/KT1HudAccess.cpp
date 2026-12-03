@@ -1,0 +1,126 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Accessibility settings: the team palette, text size, key labels and voice captions (code/LuaUI/Widgets/hud_access.lua). The
+// widget hands over the match's own team colours, the voice lines and the options' changes.
+
+#include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <array>
+#include <cstdlib>
+
+namespace KT1 {
+namespace {
+
+constexpr char NAME[] = "HudAccess";
+constexpr float CAPTION_S = 3.0f;         // PLACEHOLDER: seconds
+constexpr float SHORTEST = 0.5f;          // DESIGN: seconds
+constexpr float REFRESH = 0.1f;           // DESIGN: seconds
+constexpr float BYTE = 255.0f;            // DESIGN: a colour channel
+using Rgb = std::array<float, 3>;         // DESIGN: red, green, blue
+
+class HudAccess final: public HudKit::Panel {
+public:
+	HudAccess(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_access.lua")) {}
+
+protected:
+	void Taken() override {
+		ends.reset();
+		since = 0.0f;
+	}
+	void Update(float dt) override {
+		since += dt;
+		if (since < REFRESH) return;
+		since = 0.0f;
+		if (!ends || HudKit::Now() <= *ends) return;
+		ends.reset();
+		HudKit::Class("caption", "hidden", true);
+	}
+	int Event(const std::string& name) override {
+		if (name == "original") original[static_cast<int>(ArgNumber(0))] = {ArgNumber(1), ArgNumber(2), ArgNumber(3)};   // DESIGN: argument places
+		else if (name == "apply") Apply();
+		else if (name == "voice") Voice(ArgString(0), ArgString(1), ArgNumber(2, CAPTION_S));                            // DESIGN: argument place
+		else if (name == "show") {
+			Caption(ArgString(0), CAPTION_S);
+			HudKit::Class("caption", "hidden", false);
+		} else if (name == "caption") {
+			if (!ends) return 0;
+			lua_pushstring(L, text.c_str());
+			return 1;
+		} else if (name == "relation" || name == "status") {
+			const auto* list = Palette();
+			list = list == nullptr ? nullptr : list->Find(name);
+			list = list == nullptr ? nullptr : list->Find(ArgString(0));
+			return list == nullptr ? 0 : Push(Colour(*list));
+		}
+		return 0;
+	}
+
+private:
+	static Rgb Colour(const Data::Node& n) {
+		Rgb out{};
+		for (size_t i = 0; i < out.size() && i < n.items.size(); ++i) out[i] = std::strtof(n.items[i].text.c_str(), nullptr);
+		return out;
+	}
+	int Push(const Rgb& c) const {
+		lua_createtable(L, static_cast<int>(c.size()), 0);
+		for (size_t i = 0; i < c.size(); ++i) {
+			lua_pushnumber(L, c[i]);
+			lua_rawseti(L, -2, static_cast<int>(i) + 1);                                // DESIGN: the table under the value
+		}
+		return 1;
+	}
+	// the chosen palette; the colour-vision sets after the two plain ones
+	const Data::Node* Palette() const {
+		auto name = ProfileString("palette");
+		if (name.empty()) name = "match";
+		const auto* plain = HudData::Table("gamedata/palettes");
+		const auto* sets = HudData::Table("gamedata/palettes_cvd");
+		if (const auto* found = plain == nullptr ? nullptr : plain->Find(name)) return found;
+		const auto* order = sets == nullptr ? nullptr : sets->Find("order");
+		if (order != nullptr) for (const auto& k: order->items) if (k.text == name) return sets->Find(name);
+		return plain == nullptr ? nullptr : plain->Find("match");
+	}
+	void Apply() {
+		const auto* palette = Palette();
+		const auto* teams = palette == nullptr ? nullptr : palette->Find("teams");
+		size_t i = 0;
+		for (const auto& army: HudMatch::Armies()) {
+			if (army.gaia) continue;
+			const Rgb now{static_cast<float>(army.rgb[0]) / BYTE, static_cast<float>(army.rgb[1]) / BYTE, static_cast<float>(army.rgb[2]) / BYTE};   // DESIGN: red, green, blue
+			const auto& own = original.try_emplace(army.team, now).first->second;
+			const auto c = teams == nullptr || teams->items.empty() ? own : Colour(teams->items[i % teams->items.size()]);
+			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
+			++i;
+		}
+		const auto size = ProfileString("textsize");
+		HudKit::Class("hud", "keylabels", !ProfileIs("keylabels", false));
+		HudKit::Class("hud", "nokeylabels", ProfileIs("keylabels", false));
+		HudKit::Class("hud", "text-large", size == "large");
+		HudKit::Class("hud", "text-larger", size == "larger");
+		HudKit::Class("caption", "hidden", true);
+	}
+	void Caption(const std::string& line, float seconds) {
+		text = line;
+		ends = HudKit::Now() + seconds;
+		HudKit::Text("caption", Core::HudKit::Esc(line));
+	}
+	void Voice(const std::string& speaker, const std::string& line, float seconds) {
+		if (!ProfileIs("captions", true) || line.empty()) return;
+		Caption(speaker.empty() ? line : speaker + ": " + line, std::max(SHORTEST, seconds));
+		HudKit::Class("caption", "hidden", hidden);
+	}
+
+	std::map<int, Rgb> original;           // the match's colours, before a palette replaced them
+	std::string text;
+	std::optional<float> ends;
+	float since = 0.0f;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudAccess, 8081, HudAccess)
+
+} // namespace KT1
