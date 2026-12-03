@@ -2,6 +2,7 @@
 #ifndef KT1_CORE_REGISTRY_ARCHIVE_DEFAULTS_H
 #define KT1_CORE_REGISTRY_ARCHIVE_DEFAULTS_H
 
+#include <string>
 #include <string_view>
 
 namespace KT1::Core::Registry {
@@ -36,11 +37,9 @@ inline constexpr bool HasRequiredPackageSaveSeal(std::string_view version) {
 		|| version.find(UNIT_CAP_SAVE_SEAL) != std::string_view::npos;
 }
 
-// Only the selected primary game archive may opt into an owner by default.
-inline constexpr const char* DefaultOnArchiveMarker(std::string_view ruleKey) {
-	if (ruleKey == "unitcap") return "gamedata/kt1/defaults/unitcap-v1.txt";
-	if (ruleKey == "matchoptions") return "gamedata/kt1/defaults/matchoptions-v1.txt";
-	return nullptr;
+// Only the selected primary game archive may opt into an owner by default: one marker file per rule.
+inline std::string DefaultOnArchiveMarker(std::string_view ruleKey) {
+	return "gamedata/kt1/defaults/" + std::string(ruleKey) + "-v1.txt";
 }
 
 } // namespace KT1::Core::Registry

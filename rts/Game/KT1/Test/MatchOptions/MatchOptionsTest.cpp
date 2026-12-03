@@ -197,8 +197,8 @@ KT1_CASE("MCH-CORE-LENIENT-NUMBER-TEXT", "canonical match text uses the VM forma
 
 KT1_CASE("MCH-MODE-ARCHIVE-DEFAULT", "the marked game selects MatchOptions unless a system or family override is present") {
 	using namespace KT1::Core::Registry;
-	const char* marker = DefaultOnArchiveMarker("matchoptions");
-	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/matchoptions-v1.txt");
+	const std::string marker = DefaultOnArchiveMarker("matchoptions");
+	KT1_CHECK(marker == "gamedata/kt1/defaults/matchoptions-v1.txt");
 	for (bool marked : {false, true}) {
 		const SystemSwitch rule{"MatchOptions", "match", true, true, marked};
 		KT1_CHECK(Resolve(rule, "", "").mode == (marked ? SwitchMode::On : SwitchMode::Off));

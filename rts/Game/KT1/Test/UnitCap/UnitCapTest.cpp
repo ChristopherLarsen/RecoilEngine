@@ -214,9 +214,9 @@ KT1_CASE("UCAP-CORE-PARITY-LAST-ORDER", "inherited MCH-003 R3 discrepancy: the l
 
 KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with system then MATCH family precedence") {
 	using namespace KT1::Core::Registry;
-	const char* marker = DefaultOnArchiveMarker("unitcap");
-	KT1_CHECK(marker != nullptr && std::string_view(marker) == "gamedata/kt1/defaults/unitcap-v1.txt");
-	KT1_CHECK(DefaultOnArchiveMarker("match") == nullptr);
+	const std::string marker = DefaultOnArchiveMarker("unitcap");
+	KT1_CHECK(marker == "gamedata/kt1/defaults/unitcap-v1.txt");
+	KT1_CHECK(DefaultOnArchiveMarker("match") == "gamedata/kt1/defaults/match-v1.txt");
 	for (const bool archiveHasMarker : {false, true}) {
 		const SystemSwitch unitCap{"UnitCap", "match", true, true, marker != nullptr && archiveHasMarker};
 		KT1_CHECK(Resolve(unitCap, "", "").mode == (archiveHasMarker ? SwitchMode::On : SwitchMode::Off));

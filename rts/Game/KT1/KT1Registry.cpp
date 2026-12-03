@@ -153,8 +153,8 @@ void Registry::EnsureInit() {
 	for (const auto& r : rules) {
 		// Older games may lack the hooks for a packaged native owner. Resolve the archive default before the usual
 		// option precedence, including before H06 validates which native chunks the match requires.
-		const char* marker = Core::Registry::DefaultOnArchiveMarker(r->Key());
-		const bool defaultOn = r->info.defaultOn || (marker != nullptr && vfs != nullptr &&
+		const std::string marker = Core::Registry::DefaultOnArchiveMarker(r->Key());
+		const bool defaultOn = r->info.defaultOn || (vfs != nullptr &&
 			vfs->FileExistsInArchive(marker, gameSetup->modName, CVFSHandler::Section::Mod));
 		switches.push_back({r->info.name, r->family, r->info.synced, r->info.checkSafe, defaultOn});
 	}
