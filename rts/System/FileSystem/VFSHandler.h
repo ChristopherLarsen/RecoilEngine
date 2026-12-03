@@ -4,6 +4,7 @@
 #define _VFS_HANDLER_H
 
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 #include <cinttypes>
@@ -110,6 +111,12 @@ public:
 	 */
 	int LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section);
 
+	// Resolve a direct Unitsync option query in ZIP order. These names are private
+	// to this query and are never published by the ordinary file or directory API.
+	enum class OptionFragment { OtherPath, Missing, Lua, Json };
+	OptionFragment LoadOptionFragment(const std::string& filePath, int maxJsonSize,
+		std::vector<std::uint8_t>& bytes, std::string& source);
+
 
 	/**
 	 * Returns all the files in the given (virtual) directory without the
@@ -171,11 +178,22 @@ private:
 	};
 	typedef std::pair<std::string, FileData> FileEntry;
 
+	struct FragmentMount {
+		IArchive* archive;
+		bool json;
+	};
+	struct SectionFiles {
+		std::vector<FileEntry> members;
+		std::map<std::string, std::vector<FragmentMount>> fragments;
+		void clear() { members.clear(); fragments.clear(); }
+	};
+
 	std::string GetNormalizedPath(const std::string& rawPath);
 	FileData GetFileData(const std::string& normalizedFilePath, Section section) const;
+	void ForgetOptionFragments(const IArchive* archive);
 
 private:
-	std::array<std::vector<FileEntry>, Section::Count> files;
+	std::array<SectionFiles, Section::Count> files;
 	std::array<spring::unordered_map<std::string, IArchive*>, Section::Count> archives;
 
 	const char* vfsName = "";

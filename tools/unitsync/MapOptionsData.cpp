@@ -65,6 +65,25 @@ void PushValue(LuaParser& parser, const Key& key, const Json::Value& value, int 
 	}
 }
 
+void ParseOptionDocument(const std::vector<std::uint8_t>& bytes, const std::string& source,
+		const char* label, Json::Value& root, bool fragment = false) {
+	Json::CharReaderBuilder builder;
+	Json::CharReaderBuilder::strictMode(&builder.settings_);
+	builder["allowTrailingCommas"] = false;
+	// One additional object encloses the ordered options array in a fragment.
+	builder["stackLimit"] = MAX_DEPTH + 2 + int(fragment);
+	const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+	std::string errors;
+	const char* data = reinterpret_cast<const char*>(bytes.data());
+	const bool valid = reader->parse(data, data + bytes.size(), &root, &errors);
+	if (fragment) {
+		if (!valid || !root.isObject() || !root["options"].isArray())
+			throw content_error("Expected a JSON object with an options array in " + source + ": " + errors);
+	} else if (!valid || !root.isArray()) {
+		throw content_error(std::string("Expected a JSON array of ") + label + " options in " + source + ": " + errors);
+	}
+}
+
 bool ReadArchiveOptions(const std::string& archiveName, const char* path, const char* label,
 		Json::Value& root, std::string& source, const char* requiredMember = nullptr) {
 	const std::string archivePath = archiveScanner->GetArchivePath(archiveName);
@@ -87,16 +106,7 @@ bool ReadArchiveOptions(const std::string& archiveName, const char* path, const 
 	if (size <= 0 || size > MAX_BYTES || !archive->GetFile(file, bytes) || bytes.size() != static_cast<size_t>(size))
 		throw content_error(std::string("Could not read ") + label + " options data: " + source);
 
-	Json::CharReaderBuilder builder;
-	Json::CharReaderBuilder::strictMode(&builder.settings_);
-	builder["allowTrailingCommas"] = false;
-	builder["stackLimit"] = MAX_DEPTH + 2; // DESIGN: includes the reader frame for a scalar
-	const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
-	std::string errors;
-	const char* data = reinterpret_cast<const char*>(bytes.data());
-	if (!reader->parse(data, data + bytes.size(), &root, &errors) || !root.isArray())
-		throw content_error(std::string("Expected a JSON array of ") + label + " options in " + source + ": " + errors);
-
+	ParseOptionDocument(bytes, source, label, root);
 	return true;
 }
 
@@ -176,8 +186,33 @@ bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& ke
 }
 
 bool ParseCustomModOptionsData(const std::string& fileName, std::vector<Option>& options) {
-	if (StringToLower(fileName) != "modoptions.lua")
+	if (StringToLower(fileName) != "modoptions.lua") {
+		std::vector<std::uint8_t> bytes;
+		std::string source;
+		using Fragment = CVFSHandler::OptionFragment;
+		switch (vfsHandler->LoadOptionFragment(fileName, MAX_BYTES, bytes, source)) {
+			case Fragment::OtherPath: return false;
+			case Fragment::Missing:
+				throw content_error("luaParser.Execute() failed: could not open file: " + fileName);
+			case Fragment::Lua: {
+				LuaParser parser(fileName, SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+				parser.SetFileContents(std::string(bytes.begin(), bytes.end()));
+				option_parseOptionsFromParser(options, parser, fileName, nullptr);
+				return true;
+			}
+			case Fragment::Json: {
+				Json::Value fragment;
+				ParseOptionDocument(bytes, source, "game", fragment, true);
+				std::vector<Option> parsed;
+				option_parseOptionsFromJson(parsed, fragment["options"], source);
+				LOG("[KT1 options] native custom fragment from %s (%u options)", source.c_str(),
+					static_cast<unsigned>(parsed.size()));
+				options = std::move(parsed);
+				return true;
+			}
+		}
 		return false;
+	}
 
 	// This query historically gives Lua access to all mounted ZIP sections.
 	const auto primary = MountedPrimaryGame();

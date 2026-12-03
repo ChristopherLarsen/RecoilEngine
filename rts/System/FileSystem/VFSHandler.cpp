@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string_view>
 
 #include "ArchiveLoader.h"
 #include "ArchiveScanner.h"
@@ -127,6 +128,16 @@ bool CVFSHandler::HasArchive(const std::string& archiveName, Section archiveSect
 	return (!archiveName.empty() && archives[archiveSection].find(GetArchivePath(archiveName)) != archives[archiveSection].end());
 }
 
+namespace {
+constexpr std::string_view optionDir = "gamedata/kt1/options/";
+
+bool IsOptionMember(std::string_view name, std::string_view suffix)
+{
+	return name.starts_with(optionDir) && name.ends_with(suffix)
+		&& name.size() > optionDir.size() + suffix.size()
+		&& name.find_first_of("/\\", optionDir.size()) == std::string_view::npos;
+}
+}
 
 
 bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
@@ -152,8 +163,10 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 	LOG_L(L_INFO, "[%s::%s<this=%p>(arName=\"%s\", overwrite=%s)] section=%d cached=%d", vfsName, __func__, this, archiveName.c_str(), overwrite ? "true" : "false", rawSection, ar != nullptr);
 
-	if (dynamic_cast<CDirArchive*>(ar) != nullptr)
+	if (dynamic_cast<CDirArchive*>(ar) != nullptr) {
+		ForgetOptionFragments(ar);
 		spring::SafeDelete(ar);
+	}
 
 	if (ar == nullptr) {
 		archives[tmpSection].erase(archivePath);
@@ -173,17 +186,33 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 
 	files[Section::Temp].clear();
-	files[Section::Temp].reserve(ar->NumFiles());
+	files[Section::Temp].members.reserve(ar->NumFiles());
+
+	const bool typedOptions = archiveData.GetModType() == modtype::primary
+		&& ar->FileExists("kt1_mod_options.base.json") && ar->FileExists("kt1_mod_options.json");
 
 	for (unsigned fid = 0; fid != ar->NumFiles(); ++fid) {
 		std::string name = StringToLower(ar->FileName(fid));
 		const auto size = ar->FileSize(fid);
 
+		// Direct custom queries have their own view of this one directory. Mirror the
+		// stable placement of a real Lua member, including overwrite=false collisions,
+		// independently of whether another archive happened to mount the JSON filename.
+		const bool lua = IsOptionMember(name, ".lua");
+		if (lua || (typedOptions && IsOptionMember(name, ".json"))) {
+			const auto legacy = lua ? name : name.substr(0, name.size() - 5) + ".lua";
+			if (lua || !ar->FileExists(legacy)) {
+				auto& mounts = files[rawSection].fragments[legacy];
+				if (overwrite || mounts.empty())
+					mounts.push_back({ar, !lua});
+			}
+		}
+
 		if (!overwrite) {
 			const auto pred = [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); };
-			const auto iter = std::lower_bound(files[rawSection].begin(), files[rawSection].end(), FileEntry{name, FileData{}}, pred);
+			const auto iter = std::lower_bound(files[rawSection].members.begin(), files[rawSection].members.end(), FileEntry{name, FileData{}}, pred);
 
-			if (iter != files[rawSection].end() && iter->first == name) {
+			if (iter != files[rawSection].members.end() && iter->first == name) {
 				LOG_L(L_DEBUG, "[%s::%s<this=%p>] skipping \"%s\", exists", vfsName, __func__, this, name.c_str());
 				continue;
 			}
@@ -195,14 +224,14 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 		// can not add directly to files[section], would break lower_bound
 		// note: this means an archive can *internally* contain duplicates
-		files[Section::Temp].emplace_back(name, FileData{ ar, size });
+		files[Section::Temp].members.emplace_back(name, FileData{ ar, size });
 	}
 
-	for (FileEntry& fileEntry: files[Section::Temp]) {
-		files[rawSection].emplace_back(std::move(fileEntry));
+	for (FileEntry& fileEntry: files[Section::Temp].members) {
+		files[rawSection].members.emplace_back(std::move(fileEntry));
 	}
 
-	std::stable_sort(files[rawSection].begin(), files[rawSection].end(), [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); });
+	std::stable_sort(files[rawSection].members.begin(), files[rawSection].members.end(), [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); });
 	return true;
 }
 
@@ -252,7 +281,7 @@ bool CVFSHandler::RemoveArchive(const std::string& archiveName)
 		return true;
 
 
-	for (auto& pair: files[section]) {
+	for (auto& pair: files[section].members) {
 		auto& name = pair.first;
 
 		if ((pair.second).ar != ar)
@@ -263,17 +292,18 @@ bool CVFSHandler::RemoveArchive(const std::string& archiveName)
 	}
 
 	{
-		const auto beg = files[section].begin();
-		const auto end = files[section].end();
+		const auto beg = files[section].members.begin();
+		const auto end = files[section].members.end();
 		const auto pos = std::remove_if(beg, end, [](const FileEntry& e) { return (e.first.empty()); });
 
 		LOG_L(L_INFO, "[%s::%s<this=%p>][2] #files[section]=" _STPF_ "/" _STPF_ "", vfsName, __func__, this, end - beg, pos - beg);
 
 		// wipe entries belonging to the to-be-deleted archive
-		files[section].erase(pos, end);
+		files[section].members.erase(pos, end);
 	}
 
 
+	ForgetOptionFragments(ar);
 	delete ar;
 	archives[section].erase(archivePath);
 	return true;
@@ -298,12 +328,13 @@ void CVFSHandler::DeleteArchives()
 
 void CVFSHandler::DeleteArchives(Section section)
 {
-	LOG_L(L_INFO, "[%s::%s<this=%p>(section=%d)] #archives[section]=" _STPF_ " #files[section]=" _STPF_ "", vfsName, __func__, this, section, archives[section].size(), files[section].size());
+	LOG_L(L_INFO, "[%s::%s<this=%p>(section=%d)] #archives[section]=" _STPF_ " #files[section]=" _STPF_ "", vfsName, __func__, this, section, archives[section].size(), files[section].members.size());
 
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 
 	for (const auto& p: archives[section]) {
 		LOG_L(L_INFO, "\tarchive=%s (%p)", (p.first).c_str(), p.second);
+		ForgetOptionFragments(p.second);
 		delete p.second;
 	}
 
@@ -318,13 +349,13 @@ void CVFSHandler::ReserveArchives()
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 
 	for (int section = Section::Mod; section <= Section::Menu; section++) {
-		assert(files[section].empty());
+		assert(files[section].members.empty());
 
 		archives[section].clear();
 		archives[section].reserve(64);
 
 		files[section].clear();
-		files[section].reserve(2048);
+		files[section].members.reserve(2048);
 	}
 
 	// preload universal dependencies
@@ -336,7 +367,7 @@ void CVFSHandler::UnMapArchives(bool reload)
 {
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 
-	LOG_L(L_INFO, "[%s::%s<this=%p>(reload=%d)] (#mod=" _STPF_ " #map=" _STPF_ " #menu=" _STPF_ ")", vfsName, __func__, this, reload, files[Section::Mod].size(), files[Section::Map].size(), files[Section::Menu].size());
+	LOG_L(L_INFO, "[%s::%s<this=%p>(reload=%d)] (#mod=" _STPF_ " #map=" _STPF_ " #menu=" _STPF_ ")", vfsName, __func__, this, reload, files[Section::Mod].members.size(), files[Section::Map].members.size(), files[Section::Menu].members.size());
 
 	if (reload) {
 		files[Section::Mod ].clear();
@@ -375,7 +406,7 @@ void CVFSHandler::ReMapArchives(bool reload)
 {
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 
-	LOG_L(L_INFO, "[%s::%s<this=%p>(reload=%d)] (#mod=" _STPF_ " #map=" _STPF_ " #menu=" _STPF_ ")", vfsName, __func__, this, reload, files[Section::Mod].size(), files[Section::Map].size(), files[Section::Menu].size());
+	LOG_L(L_INFO, "[%s::%s<this=%p>(reload=%d)] (#mod=" _STPF_ " #map=" _STPF_ " #menu=" _STPF_ ")", vfsName, __func__, this, reload, files[Section::Mod].members.size(), files[Section::Map].members.size(), files[Section::Menu].members.size());
 
 	if (reload) {
 		assert(false);
@@ -414,7 +445,7 @@ CVFSHandler::FileData CVFSHandler::GetFileData(const std::string& normalizedFile
 	assert(section < Section::Count);
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 
-	const auto& vect = files[section];
+	const auto& vect = files[section].members;
 	const auto  cbeg = vect.cbegin();
 	const auto  cend = vect.cend();
 	const auto  file = FileEntry{normalizedFilePath, FileData{}};
@@ -440,6 +471,57 @@ CVFSHandler::FileData CVFSHandler::GetFileData(const std::string& normalizedFile
 	return {nullptr, 0};
 }
 
+void CVFSHandler::ForgetOptionFragments(const IArchive* archive)
+{
+	// An archive can own placements in both the active and the stashed view.
+	for (auto& section: files) {
+		for (auto it = section.fragments.begin(); it != section.fragments.end();) {
+			auto& mounts = it->second;
+			std::erase_if(mounts, [archive](const FragmentMount& p) { return p.archive == archive; });
+			if (mounts.empty())
+				it = section.fragments.erase(it);
+			else
+				++it;
+		}
+	}
+}
+
+CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& filePath, int maxJsonSize,
+		std::vector<std::uint8_t>& bytes, std::string& source)
+{
+	const auto path = GetNormalizedPath(filePath);
+	if (!IsOptionMember(path, ".lua"))
+		return OptionFragment::OtherPath;
+
+	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
+	for (char mode: std::string_view(SPRING_VFS_ZIP)) {
+		const auto& fragments = files[GetModeSection(mode)].fragments;
+		const auto it = fragments.find(path);
+		if (it == fragments.end())
+			continue;
+
+		// GetFileData uses lower_bound after stable_sort: first placement wins,
+		// even when subsequent placements were accepted with overwrite=true.
+		const auto& mount = it->second.front();
+		if (!mount.json) {
+			if (mount.archive->GetFile(path, bytes))
+				return OptionFragment::Lua;
+			continue; // CFileHandler tries the next ZIP section on a read failure.
+		}
+
+		const auto member = path.substr(0, path.size() - 4) + ".json";
+		source = mount.archive->GetArchiveFile() + ":" + member;
+		const auto fid = mount.archive->FindFile(member);
+		if (fid == mount.archive->NumFiles())
+			throw content_error("Missing game option fragment: " + source);
+		const auto size = mount.archive->FileSize(fid);
+		if (size <= 0 || size > maxJsonSize || !mount.archive->GetFile(fid, bytes) || bytes.size() != size_t(size))
+			throw content_error("Could not read game option fragment: " + source);
+		return OptionFragment::Json;
+	}
+
+	return OptionFragment::Missing;
+}
 
 
 int CVFSHandler::LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section)
@@ -551,7 +633,7 @@ std::vector<std::string> CVFSHandler::GetFilesInDir(const std::string& rawDir, b
 
 	const auto filesPred = [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); };
 
-	auto& filesVec = files[section];
+	auto& filesVec = files[section].members;
 	auto  filesBeg = filesVec.begin();
 	auto  filesEnd = filesVec.end();
 
@@ -604,7 +686,7 @@ std::vector<std::string> CVFSHandler::GetDirsInDir(const std::string& rawDir, bo
 
 	const auto filesPred = [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); };
 
-	auto& filesVec = files[section];
+	auto& filesVec = files[section].members;
 	auto  filesBeg = filesVec.begin();
 	auto  filesEnd = filesVec.end();
 

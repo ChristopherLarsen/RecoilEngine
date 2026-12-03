@@ -3,7 +3,9 @@
 #ifndef LUA_PARSER_H
 #define LUA_PARSER_H
 
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "LuaContextData.h"
@@ -132,6 +134,8 @@ public:
 	void SetupLua(bool isSyncedCtxt, bool isDefsParser);
 
 	bool Execute();
+	// Supply an already-resolved root file and retain its filename and VFS access modes.
+	void SetFileContents(std::string contents) { suppliedFile.emplace(std::move(contents)); }
 	bool IsValid() const { return (L != nullptr); } // true if nothing failed during Execute
 	bool NoTable() const { return (errorLog.find("no return table") == 0); } // parser is still valid if true
 
@@ -177,6 +181,8 @@ public:
 	const std::string accessModes;
 
 private:
+	std::optional<std::string> suppliedFile;
+
 	void SetupEnv(bool isSyncedCtxt, bool isDefsParser);
 	void PushParam();
 

@@ -211,7 +211,7 @@ bool LuaParser::Execute()
 	initDepth = -1;
 
 	// KT1 hook (T07): a baked root table replaces running the file
-	if (!bakedIndex.empty() && textChunk.empty() && bakedHooks.load != nullptr) {
+	if (!bakedIndex.empty() && textChunk.empty() && !suppliedFile && bakedHooks.load != nullptr) {
 		std::string bakeError;
 		const int baked = bakedHooks.load(L, bakedIndex, fileName, fileModes, bakedFrom, bakeError);
 		if (baked < 0) {
@@ -234,7 +234,11 @@ bool LuaParser::Execute()
 	std::string code;
 	std::string codeLabel;
 
-	if (!textChunk.empty()) {
+	if (suppliedFile) {
+		code = std::move(*suppliedFile);
+		codeLabel = fileName;
+	}
+	else if (!textChunk.empty()) {
 		code = textChunk;
 		codeLabel = "text chunk";
 	}
