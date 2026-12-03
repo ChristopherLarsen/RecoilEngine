@@ -158,10 +158,12 @@ namespace {
 
 constexpr int CALL_ARGS = 3;   // DESIGN: the stack index of Ask's call-in arguments, after the gadget and the call-in
 
-struct Place { const char* pass; const char* gadget; double layer; };   // KT1 lint: allow double a Lua gadget layer is a Lua number
+struct Place { const char* pass; const char* gadget; double layer; bool steps; };   // KT1 lint: allow double a Lua gadget layer is a Lua number
 constexpr Place PASSES[] = {   // KT1 lint: allow number-label the gadgets' layers
-	{"Air idle over water", "mov_air_idle_water", 0}, {"Air unload gap", "mov_air_unload_gap", 0},
-	{"Attack on a known target", "ord_known_target", 2}, {"Shift points kept", "mov_shift_keep", 1000},   // KT1 lint: allow number-label the gadgets' layers
+	{"Air idle over water", "mov_air_idle_water", 0, false}, {"Air unload gap", "mov_air_unload_gap", 0, false},   // KT1 lint: allow number-label the gadgets' layers
+	{"Short move orders", "mov_short_order", 0, false}, {"Move goal cell", "mov_goal_cell", 1, false},   // KT1 lint: allow number-label the gadgets' layers
+	{"Order edge cases", "ord_edge", 1, false}, {"Reclaim while still", "ord_reclaim_still", 5, true},   // KT1 lint: allow number-label the gadgets' layers
+	{"Attack on a known target", "ord_known_target", 2, false}, {"Shift points kept", "mov_shift_keep", 1000, false},   // KT1 lint: allow number-label the gadgets' layers
 };
 
 class OrderRulesRule : public Rule {
@@ -169,10 +171,13 @@ public:
 	// the last four: on by default (no), honours the check-mode contract (yes), sees fakes (no), saves its state (LUA-FREE H06)
 	// H07: the replaced gadgets' places
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		for (const auto& [pass, gadget, layer] : PASSES) out.push_back({pass, layer, {"AllowCommand"}});
+		for (const auto& [pass, gadget, layer, steps] : PASSES) {
+			if (steps) out.push_back({pass, layer, {"AllowFeatureBuildStep", "AllowUnitBuildStep"}});
+			else out.push_back({pass, layer, {"AllowCommand"}});
+		}
 	}
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override {
-		for (const auto& [pass, gadget, layer] : PASSES) {
+		for (const auto& [pass, gadget, layer, steps] : PASSES) {
 			if (name != pass || !atPlace) continue;
 			const Check::Running running(NAME, Check::InCheck(NAME));   // as the chain runs a validator
 			lua_pushboolean(L, AskFromLua(L, gadget, callin, first));
@@ -231,7 +236,8 @@ public:
 		RegisterFrameWork(table);
 		RegisterTransportOrders();
 		Orders::Internal::ForgetTransportTimes();   // a new game: the data set hands them again
-		table.areaMinWorth = 0.0f;                  // the same: ord_edge.lua hands it at load
+		table.areaMinWorth = 0.0f;                  // the same: OrderFrame hands it at its start
+		atPlace = true;                             // LUA-FREE: each group is asked by its pass (PASSES, and OrderFrame's "Orders")
 		LOG("[KT1] %s: %d rows", NAME, static_cast<int>(table.compiled.size()));
 	}
 
@@ -296,6 +302,7 @@ private:
 	}
 
 	// one gadget's rows, asked with the call-in's arguments from stack index `first`; a unit or feature that is gone: yes
+public:
 	// KT1 hot
 	bool AskFromLua(lua_State* L, std::string_view gadget, std::string_view callIn, int first) {
 		const CUnit* actor = unitHandler.GetUnit(luaL_checkint(L, first));
@@ -318,6 +325,9 @@ private:
 			lua_toboolean(L, first + 9) != 0, gadget);
 	}
 
+	Table table;
+
+private:
 	// the running rule for a synced caller, else nullptr
 	static OrderRulesRule* Self(lua_State* L) {
 		OrderRulesRule* r = static_cast<OrderRulesRule*>(Registry::Get().Find(NAME));
@@ -447,11 +457,41 @@ private:
 		return 1;
 	}
 
-	Table table;
 	bool atPlace = false;   // the game asks each gadget's rows itself; a new game has a new rule
 };
 
+OrderRulesRule* Live() {
+	OrderRulesRule* r = static_cast<OrderRulesRule*>(Registry::Get().Find(NAME));
+	return (r != nullptr && r->SwitchMode() == Rule::Mode::On) ? r : nullptr;
+}
+
 } // namespace
+
+bool AskRows(lua_State* L, std::string_view gadget, std::string_view callIn, int first) {
+	OrderRulesRule* r = Live();
+	if (r == nullptr) return true;
+	const Check::Running running(NAME, false);
+	return r->AskFromLua(L, gadget, callIn, first);
+}
+
+void HandValues(const HandedRows& v) {
+	OrderRulesRule* r = Live();
+	if (r == nullptr) return;
+	Rows::GuardValues& g = r->table.config.values;
+	g.short_order_mu = v.shortOrderMu;
+	g.goal_cell_mu = v.goalCellMu;
+	g.rest_short_mu = v.restShortMu;
+	g.reclaim_latency_s = v.reclaimLatencyS;
+	r->table.areaMinWorth = v.areaMinWorth;
+}
+
+void HandPickupReach(int unitDefId, float elmos) {
+	OrderRulesRule* r = Live();
+	if (r == nullptr || unitDefId <= 0 || unitDefId > static_cast<int>(unitDefHandler->NumUnitDefs())) return;
+	std::vector<float>& reach = r->table.pickupReach;
+	if (unitDefId >= static_cast<int>(reach.size())) reach.resize(unitDefId + 1, 0.0f);
+	reach[unitDefId] = elmos;
+}
 
 } // namespace KT1::OrderRules
 
