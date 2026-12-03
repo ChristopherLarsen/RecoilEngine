@@ -2,9 +2,9 @@
 // KT1 rule: Shields (version 1). Bubble, personal, transport and anti-artillery shields: absorbing, spill, collapse,
 // recharge, regeneration, upkeep and decay, area hits under bubbles (LUA-FREE S22, COMBAT §10).
 //
-// Replaces:   the rules of LuaRules/Gadgets/cmb_shields.lua, which hands its call-ins over while this rule is on (same
-//             call-in, same layer -5) and keeps GG.Shields as a bridge
-// Switch:     mod option kt1_shields = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Replaces:   the rules of LuaRules/Gadgets/cmb_shields.lua, which hands its call-ins over (same call-in, same layer -5) and
+//             keeps GG.Shields as a bridge
+// Switch:     mod option kt1_shields = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/shields.lua
 // Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6)
 // Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_decay_time,
@@ -24,6 +24,7 @@
 //   Hit, Blast (-> a handle), Shelter, Room, TopUp, Inside, Overlap, Centre, SetDecayTime: as GG.Shields'
 //   All() -> the shield units, ascending; Get(u) -> health, up, regenAt, reason; Def(unitDef) -> kind, max, radius, height;
 //   Set(u, "health" | "up" | "regenAt", value)
+//   SetRules(spill, recharge, returnRatio, returnLargeStore | nil, returnAmount | nil): a dev fixture's values
 // Determinism: flights ascending projectile id; shields ascending unit id; units in a sphere in the engine's quad order.
 // Doc:        game-build docs/engine/rules/shields.md
 
@@ -160,6 +161,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Def", LDef);
 		LuaPushRawNamedCFunc(L, "Set", LSet);
 		LuaPushRawNamedCFunc(L, "SetDecayTime", LSetDecayTime);
+		LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
 	}
 
 private:
@@ -533,6 +535,17 @@ private:
 	static int LSetDecayTime(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		if (r != nullptr) r->state.values.decayOverride = lua_isnumber(L, 1) ? lua_tofloat(L, 1) : static_cast<float>(NONE);
+		return 0;
+	}
+
+	static int LSetRules(lua_State* L) {
+		ShieldsRule* r = Self(L);
+		if (r == nullptr) return 0;
+		r->state.values.spillDefault = luaL_checkfloat(L, 1);
+		r->state.values.rechargeDefault = luaL_checkfloat(L, 2);
+		r->returnRatio = luaL_checkfloat(L, 3);
+		r->returnLargeStore = luaL_optfloat(L, 4, NONE);
+		r->returnAmount = luaL_optfloat(L, 5, NONE);
 		return 0;
 	}
 
