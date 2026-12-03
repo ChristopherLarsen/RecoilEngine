@@ -1,0 +1,23 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 WorldLooks: what the four systems of this folder ask of the settings, the match and the map.
+
+#ifndef KT1_LOOK_CONFIG_H
+#define KT1_LOOK_CONFIG_H
+
+#include <string>
+
+namespace KT1::Looks {
+
+bool FrontEnd();                                           // mod option frontend=1: no world is drawn
+bool SettingOn(const std::string& key, bool fallback);     // "1"/"true", "0"/"false"; else the fallback (fx_settings.lua)
+float SettingNumber(const std::string& key, float fallback);
+bool GuardLimits();                                        // the frame rate guard skips optional effects now
+struct MapLook {
+	std::string biome = "meadow";
+	std::string weather;                                   // the map's own choice of weather; "": by biome
+};
+MapLook ReadMapLook();                                     // mapconfig/map_meta
+
+} // namespace KT1::Looks
+
+#endif

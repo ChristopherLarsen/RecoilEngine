@@ -1,0 +1,292 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system: MinimapModels (version 1), WORLDDRAW family: unit and prop models on the overview map at reduced
+// detail: untextured, team-tinted shapes from straight above, under the fog and the icons.
+//
+// Replaces:   gfx_minimap_models.lua, LuaUI/lib/mm_models.lua. Stand-down (game side): the widget's DrawInMiniMap returns
+//             early while Spring.KT1.Enabled("MinimapModels") is true.
+// Switch:     mod option kt1_minimapmodels, family kt1_fam_worlddraw. Unsynced: draw only.
+// Draws:      MiniMap, hosted: kt1_icons_bridge calls Draw(hidden) at its layer, first; else in the phase. One redraw is
+//             spread over SPREAD drawn frames into a back texture, shown when whole; a redraw that changes nothing rests.
+// Lua:        Spring.KT1.MinimapModels.SetHosted(on), Draw(hidden), Count()
+// Doc:        game-build docs/engine/rules/worldlooks.md
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+#include "LookConfig.h"
+
+#include "Game/KT1/Draw/Common/DrawFeed.h"
+#include "Game/KT1/Draw/Common/DrawTarget.h"
+#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/DrawShape.h"
+#include "Game/KT1/KT1Register.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaOpenGL.h"
+#include "Lua/LuaUtils.h"
+#include "Rendering/GlobalRendering.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+namespace {
+
+constexpr const char* NAME = "MinimapModels";
+constexpr float MIN_PX = 2.0f;            // DESIGN: a smaller model is not drawn (its icon carries it)
+constexpr size_t MOST = 800;              // DESIGN: models a redraw, largest first
+constexpr int SPREAD = 4;                 // DESIGN: drawn frames one redraw is spread over
+constexpr float DEPTH = 0.001f;           // DESIGN: model height squeezed into the flat map
+constexpr int IDLE_RECHECK = 30;          // KT1 lint: allow frame-literal DESIGN: drawn frames between checks while at rest, not sim steps
+constexpr int FEATURE_FRAMES = 600;       // DESIGN: drawn frames between two lists of the big props
+constexpr int NEAR_LEVELS = 4;            // DESIGN: zoom levels 0 to 3 redraw at the near pace
+constexpr unsigned NEAR_GAP = 8, FAR_GAP = 16;   // DESIGN: drawn frames between two redraws
+constexpr float PROP[] = {0.55f, 0.55f, 0.5f};   // DESIGN: props, a neutral grey
+constexpr float QUARTER_TURN = 90.0f;     // DESIGN: world y up to the viewer, world z down
+constexpr float TWO = 2.0f;               // DESIGN: a diameter; clip space; half pixels in the signature
+
+struct Item {
+	int id = -1, defId = 0;
+	float radius = 0.0f;
+	bool unit = false;
+};
+
+class MinimapModelsRule;
+MinimapModelsRule* current = nullptr;
+bool hosted = false;
+
+class MinimapModelsRule: public Rule, public DrawSystem {
+public:
+	MinimapModelsRule(): Rule({NAME, 1, false, "gfx_minimap_models", false, true}) {}
+	~MinimapModelsRule() override {
+		current = nullptr;
+		hosted = false;
+	}
+
+	void Start() override {
+		current = this;
+		if (Looks::FrontEnd()) return;
+		DrawPhases::Add(this);
+		using DrawFeed::Kind;
+		DrawFeed::Mask kinds = 0;
+		for (const Kind k: {Kind::UnitCreated, Kind::UnitDestroyed, Kind::UnitGiven, Kind::UnitTaken, Kind::UnitEnteredLos,
+			Kind::UnitLeftLos, Kind::FeatureCreated, Kind::FeatureDestroyed, Kind::PlayerChanged}) kinds |= DrawFeed::Bit(k);
+		DrawFeed::Listen(kinds, [](const DrawFeed::Event&) {
+			if (current != nullptr) current->resting = false, current->woken = true;
+		});
+	}
+	const char* Name() const override { return NAME; }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::MiniMap); }
+	int Order() const override { return -1; }     // DESIGN: under the fog and the unit layer
+	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
+	void Resumed() override { front.Kill(); }
+
+	void Draw(const DrawContext& ctx) override {
+		view = &ctx.view;
+		width = ctx.miniMapW;
+		height = ctx.miniMapH;
+		level = ZoomGates::Level(ctx.facts);
+		if (!hosted) Paint(false);
+	}
+	void Kill() override {
+		front.Kill();
+		back.Kill();
+		props.clear();
+		view = nullptr;
+	}
+	void PushLua(lua_State* L) override;
+
+	void Paint(bool hiddenByPlayer) {
+		const auto& options = Icons::Options();
+		if (!Active() || view == nullptr || width <= 0 || height <= 0 || hiddenByPlayer || options.hidden || options.minimapHidden) return;
+		if (front.Width() != width || front.Height() != height || !front.Valid()) {
+			if (!front.Make(width, height, GL_RGBA8, false) || !back.Make(width, height, GL_RGBA8, false)) return;
+			Pick();
+			PaintInto(front, true, list.size());   // the first redraw is drawn whole
+			Finish();
+			lastSignature = 0;
+			resting = false;
+		}
+		if (resting && ++restAge >= IDLE_RECHECK) resting = false;
+		Advance();
+		glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+		glEnable(GL_TEXTURE_2D);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		DrawGl::Texture(0, front.Texture());
+		// as the Lua drew it: gl.TexRect's default flips the texture, so the models stand mirrored north to south (port first)
+		DrawGl::TexRect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f, 1.0f, 0.0f);
+		DrawGl::Texture(0, 0);
+		glPopAttrib();
+	}
+	int Shown() const { return shown; }
+
+	bool resting = false, woken = false;
+
+private:
+	float MapX() const { return float3::maxxpos + 1.0f; }
+	float MapZ() const { return float3::maxzpos + 1.0f; }
+	bool Big(float radius) const { return TWO * radius / MapX() * width >= MIN_PX; }
+
+	// the redraw in progress goes on by one slice; a whole one is shown
+	void Advance() {
+		if (resting) return;
+		const unsigned frame = globalRendering->drawFrame;
+		const bool fresh = !running;
+		if (fresh) {
+			if (frame - startFrame < (level < NEAR_LEVELS ? NEAR_GAP : FAR_GAP)) return;
+			startFrame = frame;
+			Pick();
+		}
+		const size_t slice = (list.size() + SPREAD - 1) / SPREAD;
+		PaintInto(back, fresh, slice);
+		if (at < list.size()) return;
+		std::swap(front, back);
+		const bool same = signature == lastSignature && !woken;
+		Finish();
+		if (same) {
+			resting = true;
+			restAge = 0;
+		}
+	}
+	void Finish() {
+		running = false;
+		lastSignature = signature;
+		shown = drawn;
+	}
+
+	void Pick() {
+		running = true;
+		woken = false;
+		at = 0;
+		drawn = 0;
+		list.clear();
+		const ViewerView who = view->Viewer();
+		for (const int id: view->UnitIds()) {
+			UnitView u;
+			if (!view->Unit(id, u) || !Big(u.radius)) continue;
+			if (!who.fullView && u.allyTeam != who.allyTeam && !u.inLos) continue;
+			UnitStatus s;
+			if (view->Status(id, s) && s.defId > 0) list.push_back({id, s.defId, u.radius, true});
+		}
+		ListProps();
+		list.insert(list.end(), props.begin(), props.end());
+		signature = static_cast<uint32_t>(list.size());
+		std::sort(list.begin(), list.end(), [](const Item& a, const Item& b) {
+			if (a.radius != b.radius) return a.radius > b.radius;
+			return (a.unit ? a.id : -a.id) < (b.unit ? b.id : -b.id);
+		});
+		if (list.size() > MOST) list.resize(MOST);
+	}
+	void ListProps() {
+		const unsigned frame = globalRendering->drawFrame;
+		if (propWidth == width && frame - propFrame < FEATURE_FRAMES) return;
+		propWidth = width;
+		propFrame = frame;
+		props.clear();
+		view->FeatureIds(featureIds);
+		for (const int id: featureIds) {
+			FeatureView f;
+			if (view->Feature(id, f) && Big(f.radius)) props.push_back({id, f.defId, f.radius, false});
+		}
+	}
+
+	struct Place {
+		float x = 0.0f, z = 0.0f, degrees = 0.0f;
+		int team = 0;
+	};
+	bool PlaceOf(const Item& item, Place& p) const {
+		if (item.unit) {
+			UnitStatus s;
+			if (!view->Status(item.id, s)) return false;
+			p = {s.pos.x, s.pos.z, view->Heading(item.id), s.team};
+			return true;
+		}
+		FeatureView f;
+		if (!view->Feature(item.id, f)) return false;
+		p = {f.pos.x, f.pos.z, f.heading, std::max(f.team, 0)};
+		return true;
+	}
+
+	void PaintInto(DrawTarget& target, bool clear, size_t count) {
+		const float sx = static_cast<float>(width), sy = static_cast<float>(height);
+		target.Begin();
+		if (clear) {
+			glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
+		glDisable(GL_TEXTURE_2D);
+		glTranslatef(-1.0f, -1.0f, 0.0f);
+		glScalef(TWO / sx, TWO / sy, 1.0f);
+		const size_t last = std::min(list.size(), at + count);
+		for (; at < last; ++at) {
+			const Item& item = list[at];
+			Place p;
+			if (PlaceOf(item, p)) PaintOne(item, p, sx, sy);
+		}
+		target.End();
+	}
+	void PaintOne(const Item& item, const Place& p, float sx, float sy) {
+		const float px = p.x / MapX() * sx, py = (1.0f - p.z / MapZ()) * sy;
+		Mix(static_cast<int>(px * TWO));
+		Mix(static_cast<int>(py * TWO));
+		Mix(static_cast<int>(p.degrees));
+		Mix(p.team);
+		Mix(item.defId);
+		float rgba[4] = {PROP[0], PROP[1], PROP[2], 1.0f};   // DESIGN: the channels
+		if (item.unit) view->TeamColour(p.team, rgba);
+		glPushMatrix();
+		glTranslatef(px, py, 0.0f);
+		glScalef(sx / MapX(), sy / MapZ(), DEPTH);
+		glRotatef(QUARTER_TURN, 1.0f, 0.0f, 0.0f);
+		glRotatef(p.degrees, 0.0f, 1.0f, 0.0f);
+		glColor4f(rgba[0], rgba[1], rgba[2], 1.0f);          // DESIGN: the channels
+		if (item.unit) DrawShape::UnitDef(item.defId, p.team, true, true);
+		else DrawShape::FeatureDef(item.defId, p.team, true, true);
+		glPopMatrix();
+		++drawn;
+	}
+	void Mix(int value) {
+		constexpr uint32_t STEP = 16777619u;   // DESIGN: the FNV prime
+		signature = (signature ^ static_cast<uint32_t>(value)) * STEP;
+	}
+
+	const DrawView* view = nullptr;
+	DrawTarget front, back;
+	std::vector<Item> list, props;
+	std::vector<int> featureIds;
+	size_t at = 0;
+	int width = 0, height = 0, propWidth = 0, level = 0, restAge = 0, drawn = 0, shown = 0;
+	unsigned startFrame = 0, propFrame = 0;
+	uint32_t signature = 0, lastSignature = 0;
+	bool running = false;
+};
+
+int LSetHosted(lua_State* L) {
+	hosted = lua_toboolean(L, 1);
+	return 0;
+}
+int LDraw(lua_State* L) {
+	if (current == nullptr || !hosted || !LuaOpenGL::IsDrawingEnabled(L)) return 0;
+	SCOPED_TIMER("KT1::MinimapModels");
+	current->Paint(lua_toboolean(L, 1));
+	return 0;
+}
+int LCount(lua_State* L) {
+	lua_pushinteger(L, current != nullptr ? current->Shown() : 0);
+	return 1;
+}
+
+void MinimapModelsRule::PushLua(lua_State* L) {
+	if (CLuaHandle::GetHandleSynced(L)) return;
+	LuaPushRawNamedCFunc(L, "SetHosted", LSetHosted);
+	LuaPushRawNamedCFunc(L, "Draw", LDraw);
+	LuaPushRawNamedCFunc(L, "Count", LCount);
+}
+
+} // namespace
+
+// ORDER: the draw range (KT1Register.h), WORLDDRAW
+KT1_REGISTER_SYSTEM(MinimapModels, 7430, MinimapModelsRule)
+
+} // namespace KT1
