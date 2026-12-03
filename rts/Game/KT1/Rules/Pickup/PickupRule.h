@@ -5,6 +5,8 @@
 #define KT1_RULES_PICKUP_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Pickup/PickupState.h"
@@ -32,6 +34,7 @@ public:
 	void Frame(int32_t f);
 
 	Core::Pickup::State state;
+	std::map<int32_t, std::string> dropped;   // a log's: why a unit's load order went
 	std::vector<Doors::Note> notes;   // "drop" { cargo }, why
 
 private:

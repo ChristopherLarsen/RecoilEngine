@@ -13,9 +13,10 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
-#include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -62,33 +63,6 @@ std::vector<int> Ids(const std::vector<CUnit*>& units) {
 const Core::SimHost::EventBatch& NO_EVENTS = *new Core::SimHost::EventBatch;   // leaked: mimalloc is gone at exit
 SimContext Context() { return {gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NO_EVENTS, false}; }
 } // namespace
-
-void EngineWorld::HoldTable(lua_State* L, Table t, int index) {
-	int& ref = refs[static_cast<size_t>(t)];
-	ref = NO_TABLE;
-	if (!lua_istable(L, index)) return;
-	lua_pushvalue(L, index);
-	ref = luaL_ref(L, LUA_REGISTRYINDEX);
-}
-
-bool EngineWorld::Push(Table t) {
-	const int ref = refs[static_cast<size_t>(t)];
-	if (lua == nullptr || ref == NO_TABLE) return false;
-	lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
-	if (lua_istable(lua, -1)) return true;
-	lua_pop(lua, 1);
-	return false;
-}
-
-std::string EngineWorld::Text(Table t, int key) {
-	if (!Push(t)) return "nil";
-	lua_rawgeti(lua, -1, key);
-	std::string out = "nil";
-	if (lua_isboolean(lua, -1)) out = lua_toboolean(lua, -1) ? "true" : "false";
-	else if (lua_isstring(lua, -1)) out = lua_tostring(lua, -1);
-	lua_pop(lua, 2);
-	return out;
-}
 
 int EngineWorld::Frame() { return gs->frameNum; }
 float EngineWorld::Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
@@ -193,17 +167,7 @@ CA::Sight EngineWorld::Seen(int unit, int ally) {
 		const char* name = IntelCoverageApi::StateName(ally, unit);
 		return name != nullptr && std::strcmp(name, "seen") == 0 ? CA::Sight::Seen : CA::Sight::Other;
 	}
-	if (!Push(Table::IntelState)) return CA::Sight::NoTable;
-	lua_rawgeti(lua, -1, ally);
-	CA::Sight s = CA::Sight::NoTable;
-	int pops = 2;   // DESIGN: the Lua's
-	if (lua_istable(lua, -1)) {
-		lua_rawgeti(lua, -1, unit);
-		++pops;
-		s = lua_type(lua, -1) == LUA_TSTRING && std::strcmp(lua_tostring(lua, -1), "seen") == 0 ? CA::Sight::Seen : CA::Sight::Other;
-	}
-	lua_pop(lua, pops);
-	return s;
+	return CA::Sight::NoTable;
 }
 
 std::string EngineWorld::SightName(int unit, int ally) {
@@ -211,17 +175,7 @@ std::string EngineWorld::SightName(int unit, int ally) {
 		const char* name = IntelCoverageApi::StateName(ally, unit);
 		return name != nullptr ? name : "nil";
 	}
-	if (!Push(Table::IntelState)) return "nil";
-	lua_rawgeti(lua, -1, ally);
-	std::string out = "nil";
-	int pops = 2;   // DESIGN: the Lua's
-	if (lua_istable(lua, -1)) {
-		lua_rawgeti(lua, -1, unit);
-		++pops;
-		if (lua_isstring(lua, -1)) out = lua_tostring(lua, -1);
-	}
-	lua_pop(lua, pops);
-	return out;
+	return "nil";
 }
 
 std::vector<CA::MemoryRecord> EngineWorld::Memory(int ally) {
@@ -304,11 +258,8 @@ std::string EngineWorld::Side(int team) { return teamHandler.Team(team)->GetSide
 CA::Vec EngineWorld::StartPos(int team) { return Of(teamHandler.Team(team)->GetStartPos()); }
 
 bool EngineWorld::GivenStart(int team, float& x, float& z) {
-	const auto it = starts.find(team);
-	if (it == starts.end()) return false;
-	x = it->second.first;
-	z = it->second.second;
-	return true;
+	float y = 0;
+	return MatchStartApi::Spawned(team, x, y, z);
 }
 
 int EngineWorld::Random(int n) {
@@ -349,46 +300,12 @@ void EngineWorld::SelectLoad(int transport, const std::vector<int>& cands, std::
 	left.assign(l.begin(), l.end());
 }
 
-float EngineWorld::SiloStore(int unit) {
-	if (SiloApi::Active()) return SiloApi::Store(unit);
-	if (!Push(Table::Silos)) return -1;
-	lua_rawgeti(lua, -1, unit);
-	float store = -1;
-	int pops = 2;   // DESIGN: the Lua's
-	if (lua_istable(lua, -1)) {
-		lua_pushstring(lua, "store");
-		lua_rawget(lua, -2);
-		++pops;
-		store = lua_isnumber(lua, -1) ? static_cast<float>(lua_tonumber(lua, -1)) : 0.0f;
-	}
-	lua_pop(lua, pops);
-	return store;
-}
+float EngineWorld::SiloStore(int unit) { return SiloApi::Active() ? SiloApi::Store(unit) : -1.0f; }
 
-std::vector<int> EngineWorld::UpgradeTasks() {
-	if (EcoFrameApi::Active()) return EcoFrameApi::UpgradeUnits();
-	std::vector<int> out;
-	if (!Push(Table::UpgradeTasks)) return out;
-	lua_pushnil(lua);
-	while (lua_next(lua, -2) != 0) {
-		if (lua_type(lua, -2) == LUA_TNUMBER) out.push_back(lua_toint(lua, -2));
-		lua_pop(lua, 1);
-	}
-	lua_pop(lua, 1);
-	std::sort(out.begin(), out.end());
-	return out;
-}
+std::vector<int> EngineWorld::UpgradeTasks() { return EcoFrameApi::Active() ? EcoFrameApi::UpgradeUnits() : std::vector<int>(); }
+bool EngineWorld::Upgrading(int unit) { return EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit); }
 
-bool EngineWorld::Upgrading(int unit) {
-	if (EcoFrameApi::Active()) return EcoFrameApi::Upgrading(unit);
-	if (!Push(Table::UpgradeTasks)) return false;
-	lua_rawgeti(lua, -1, unit);
-	const bool on = lua_toboolean(lua, -1) != 0;
-	lua_pop(lua, 2);
-	return on;
-}
-
-std::string EngineWorld::Dropped(int unit) { return Text(Table::Dropped, unit); }
+std::string EngineWorld::Dropped(int unit) { return PickupApi::Dropped(unit); }
 
 void EngineWorld::Emit(const CA::Event& e) {
 	if (trace) LOG("%s", CA::TraceText(e).c_str());

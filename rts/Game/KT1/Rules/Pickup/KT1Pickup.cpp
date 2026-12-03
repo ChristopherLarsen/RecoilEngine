@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
 #include "Lua/LuaPathFinder.h"
 #include "Map/Ground.h"
@@ -90,6 +91,7 @@ Pickup* Pickup::Find() {
 }
 
 void Pickup::Start() {
+	dropped.clear();
 	CTimeProfiler::RegisterTimer("KT1::Pickup");
 	if (Carry::Find() != nullptr) return;
 	LOG_L(L_FATAL, "[KT1] kt1_pickup needs kt1_carry on");
@@ -118,6 +120,12 @@ void Pickup::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32
 	giving = true;
 	Doors::Order(u, cmd, params, options);
 	giving = false;
+}
+
+std::string PickupApi::Dropped(int32_t unit) {
+	const Pickup* r = Pickup::Find();
+	const auto it = r != nullptr ? r->dropped.find(unit) : std::map<int32_t, std::string>::const_iterator();
+	return r != nullptr && it != r->dropped.end() ? it->second : "nil";
 }
 
 // ------------------------------------------------------------------ a load's units
@@ -149,6 +157,7 @@ void Pickup::Drop(int32_t t, int32_t c, const char* why, bool stop) {
 			if (now != nullptr && LoadOf(o, cargo) && cargo == c) Give(*now, CMD_REMOVE, {static_cast<float>(tag)});
 		}
 	}
+	dropped[c] = why;
 	notes.push_back({"drop", {static_cast<float>(c)}, why});
 	Forget(t, c, stop);
 	EndIfEmpty(t);

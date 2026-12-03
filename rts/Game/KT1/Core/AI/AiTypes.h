@@ -165,6 +165,7 @@ struct Event {
 	Event& B(const char* key, bool v) { fields.push_back({Field::Type::Bool, key, 0, v, {}}); return *this; }
 	Event& S(const char* key, std::string v) { fields.push_back({Field::Type::Text, key, 0, false, std::move(v)}); return *this; }
 };
+std::string LogText(const Event& e);                            // mod option ai_log
 std::string TraceText(const Event& e);                          // kt1_ai_trace: one format on both sides
 
 struct Vec { float x = 0, y = 0, z = 0; };

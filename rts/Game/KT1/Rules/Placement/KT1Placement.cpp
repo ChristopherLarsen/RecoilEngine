@@ -464,6 +464,10 @@ void PlacementRule::TakePoints(const std::vector<P::Deposit>& points, float cell
 	placementState.pointCell = cell;
 	placementState.havePoints = true;
 }
+void PlacementRule::GivePoints(std::vector<P::Deposit>& points, float& cell) const {
+	points = placementState.points;
+	cell = placementState.pointCell;
+}
 bool SiteRefused(int def, float x, float z, int facing) {
 	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
 	return r != nullptr && r->Enabled() && r->IsStructure(def) && r->Check(-1, def, x, z, facing, nullptr, false) != P::Reason::NONE;
@@ -474,6 +478,10 @@ bool SiteRefused(int def, float x, float z, int facing) {
 namespace KT1 {
 void Placement::SetPoints(const std::vector<Core::Placement::Deposit>& points, float cell) {
 	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->TakePoints(points, cell);
+}
+void Placement::GetPoints(std::vector<Core::Placement::Deposit>& points, float& cell) {
+	const PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live();
+	if (r != nullptr) r->GivePoints(points, cell);
 }
 void Placement::PaysFeatureEnergy(bool on) {
 	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->TakePays(on);
