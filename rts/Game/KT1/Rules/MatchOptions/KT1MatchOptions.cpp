@@ -1,18 +1,18 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: MatchOptions (version 1). The match option set and the setup's game options (LUA-FREE S27 M1; game-build
+// KT1 rule: MatchOptions (version 2). The match option set and the setup's game options (LUA-FREE S27 M1; game-build
 // docs/engine/families/MATCH.md section 11, docs/engine/rules/matchoptions.md).
 //
-// Replaces:   LuaRules/Gadgets/mch_options.lua (the option set), the synced half of game_options.lua (restrictions,
-//             upgrade targets, opening truce) and game_mapopts.lua (props density). Those gadgets keep their hooks at
-//             their layers (-50, -20, 0) and call this rule from them: no engine-owned hook (LUA-FREE-RUN-ORDER.md)
+// Replaces:   LuaRules/Gadgets/mch_options.lua, the synced half of game_options.lua (restrictions, upgrade targets, opening
+//             truce) and game_mapopts.lua (props density). Two H07 passes keep the gadgets' places (OptionsPasses.h); the
+//             unsynced halves are the system MatchGuard
 // Switch:     kt1_matchoptions = "" (family kt1_fam_match) / 0 / 1 / check
 // Config:     data/kt1/matchoptions.json (baked from gamedata/kt1/matchoptions.lua: the registry, legacy keys, presets)
 // Setup:      Start: resolves the mod options once (Core::MatchOptions::Resolve) and the setup from the unit defs
 // Phases:     none. Events: none. Unit data: customParams tier, eco_tier, command_unit, eco_code, eco_mode,
 //             eco_upgrade_to (read in Start, as game_options and unit_categories read them)
 // State:      the H06 chunk keeps changes to the resolved config and the first-frame freeze. Setup is rebuilt.
-// Writes:     none to the engine: the gadgets publish the rules params, log, call GameOver and edit command lists
-// Allow:      answered through the gadgets' own call-ins (the bridge's Allow* functions), never AllowChain
+// Writes:     game rules params mch_<id> and mch_set_<id>, share levels, upgrade buttons, the end of an invalid match (OptionsPasses.cpp)
+// Allow:      answered at the passes' places, never AllowChain
 // Check:      the gadgets run their Lua and answer each value; the bridge's per-call functions give Check::Native for
 //             the same keys ("allow_create" def, "allow_command" def cmd, "truce" attacker team, "props" x z), and
 //             return the native value; the gadget keeps its own. The config is compared by mch_options (Check.Report)
@@ -23,8 +23,8 @@
 //   Get(id)                 -> the value, or nil       Submitted(id) -> the submitted value (as given, coerced not), or nil
 //   Rated()  DevRun()  Lenient()  SimText()
 //   Request(id, value)      -> true, or false and "unknown option" | "outside the domain" | "frozen"
-//   Started()               marks the configuration frozen (R5: from the first step)
 //   CheckClient(config)     -> true, or false and the first differing option id
+//   Test(id, value)         a test's value, past the freeze
 //   AllowUnitCreation(defID) -> bool      AllowCommand(defID, cmdID) -> bool      Truce(attackerTeam, team) -> bool
 //   Restrict()              -> RESTRICT is set (a preset, categories or names)
 //   Restricted()            -> { [defID] = true }        StartExtra() -> mass, energy (or nothing)    TruceUntil() -> frames
@@ -39,6 +39,8 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/MatchOptions/OptionsPasses.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaHandleSynced.h"
@@ -58,8 +60,6 @@
 #include <string>
 #include <vector>
 
-#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
-
 namespace KT1 {
 namespace {
 
@@ -67,6 +67,8 @@ namespace MO = Core::MatchOptions;
 using N = Core::DetMath::LuaNumber;
 
 constexpr const char* NAME = "MatchOptions";
+constexpr int VERSION = 2;             // DESIGN: v2 runs the gadgets' call-ins itself
+constexpr uint32_t SAVE = 2;           // DESIGN: the options (MO::SAVE_VERSION) and the units of `hide`
 
 std::string CustomParam(const UnitDef& ud, const char* key) {
 	const auto it = ud.customParams.find(key);
@@ -77,7 +79,7 @@ bool HasParam(const UnitDef& ud, const char* key) { return ud.customParams.find(
 class MatchOptions : public Rule {
 public:
 	// The selected primary may opt in. H06 saves mutable config and the freeze after Start rebuilds the setup.
-	MatchOptions() : Rule({NAME, 1, true, "LuaRules/Gadgets/mch_options.lua", false, true, false, Core::Registry::Persist::Saved}) {}
+	MatchOptions() : Rule({NAME, VERSION, true, "LuaRules/Gadgets/mch_options.lua, game_options.lua", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		Data::Report report;
@@ -101,7 +103,6 @@ public:
 		v.Add("legacy", static_cast<float>(registry.legacy.size()));
 	}
 
-	bool RestrictedDef(int32_t def) const { return setup.restricted.count(def) != 0; }
 	void Start() override {
 		if (registry.options.empty())
 			throw content_error("MatchOptions has no usable option registry in data/kt1/matchoptions.json");
@@ -127,6 +128,42 @@ public:
 		}
 		setup = MO::MakeSetup(values, opts, defs, GAME_SPEED, registry.formatNumber);
 		started = false;
+		hide.clear();
+	}
+
+	// H07: the gadgets' own places
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		if (SwitchMode() == Mode::On) OptionsPasses::List(out);
+	}
+	void RunPass(const std::string& pass, int f) override {
+		OptionsPasses::Book b = Passes();
+		OptionsPasses::Frame(b, pass, f);
+	}
+	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override {
+		OptionsPasses::Book b = Passes();
+		return OptionsPasses::CallIn(b, pass, callin, L, first);
+	}
+	static MatchOptions* Live() {
+		MatchOptions* r = static_cast<MatchOptions*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->SwitchMode() == Mode::On) ? r : nullptr;
+	}
+	const MO::Resolved& Options() const { return resolved; }
+	const MO::Setup& SetupOf() const { return setup; }
+	const char* Request(const std::string& id, const MO::Value& raw) {   // nullptr: done
+		const MO::Option* opt = registry.Find(id);
+		if (opt == nullptr) return "unknown option";
+		const MO::Value v = MO::Coerce(*opt, raw);
+		if (v.IsNil() || !(MO::InDomain(*opt, v) || resolved.lenient)) return "outside the domain";
+		if (started && !opt->runtime) return "frozen";
+		if (InCheck()) return "check";   // check mode: the Lua's config decides, the rule's stays
+		resolved.result.config[id] = v;
+		return nullptr;
+	}
+	bool Change(const std::string& id, const MO::Value& raw) {   // the change of a player or a rule, published
+		const char* why = Request(id, raw);
+		if (why == nullptr) OptionsPasses::Publish(id, resolved.result.config[id]);
+		else if (std::string(why) == "frozen") LOG("[MCH] change of %s ignored: the configuration is frozen", id.c_str());
+		return why == nullptr;
 	}
 
 	void PushLua(lua_State* L) override {
@@ -140,8 +177,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Lenient", LLenient);
 		LuaPushRawNamedCFunc(L, "SimText", LSimText);
 		LuaPushRawNamedCFunc(L, "Request", LRequest);
-		LuaPushRawNamedCFunc(L, "Started", LStarted);
 		LuaPushRawNamedCFunc(L, "CheckClient", LCheckClient);
+		LuaPushRawNamedCFunc(L, "Test", LTest);
 		LuaPushRawNamedCFunc(L, "AllowUnitCreation", LAllowUnitCreation);
 		LuaPushRawNamedCFunc(L, "AllowCommand", LAllowCommand);
 		LuaPushRawNamedCFunc(L, "Truce", LTruce);
@@ -153,14 +190,16 @@ public:
 		LuaPushRawNamedCFunc(L, "PropRemoved", LPropRemoved);
 	}
 
-	uint32_t SaveVersion() const override { return MO::SAVE_VERSION; }
+	uint32_t SaveVersion() const override { return SAVE; }
 
 	void Save(Core::Registry::Writer& out) const override {
 		MO::Save(out, resolved.result.config, started);
+		out.U32(static_cast<uint32_t>(hide.size()));
+		for (const int32_t id : hide) out.I32(id);
 	}
 
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != MO::SAVE_VERSION) return false;
+		if (version != SAVE) return false;
 		// Shadow owns neither the Lua config nor freeze. Menu and sandbox have no match-options facade.
 		MO::Config expected;
 		const bool liveFacade = !InCheck() && HasMatchOptionsFacade();
@@ -171,6 +210,11 @@ public:
 		}
 		const bool expectedStarted = liveFacade && gs->frameNum >= 1; // MCH-001 R5
 		if (!MO::LoadChecked(in, resolved.result.config, started, expected, expectedStarted)) return false;
+		const uint32_t n = in.U32();
+		if (!in.Ok() || n > MAX_UNITS) return false;
+		hide.assign(n, 0);
+		for (int32_t& id : hide) id = in.I32();
+		if (!in.Ok()) return false;
 		LOG("[KT1] MatchOptions restored state source=chunk started=%d", int(started));
 		return true;
 	}
@@ -193,6 +237,7 @@ public:
 	}
 
 private:
+	OptionsPasses::Book Passes() { return {registry, resolved, setup, started, hide}; }
 	static bool HasMatchOptionsFacade() {
 		const auto& opts = CGameSetup::GetModOptions();
 		const auto enabled = [&opts](const char* name) {
@@ -307,32 +352,22 @@ private:
 		return 1;
 	}
 
-	// mch_options O.Request (R3, R5): the config is the rule's own; the gadget publishes and logs
+	// mch_options O.Request (R3, R5); a second true publishes it
 	static int LRequest(lua_State* L) {
 		MatchOptions* r = Self(L);
 		if (r == nullptr) return 0;
 		const std::string id = luaL_checkstring(L, 1);
-		const MO::Option* opt = r->registry.Find(id);
-		const char* why = nullptr;
-		MO::Value v;
-		if (opt == nullptr) why = "unknown option";
-		else {
-			v = MO::Coerce(*opt, Read(L, 2));
-			if (v.IsNil() || !(MO::InDomain(*opt, v) || r->resolved.lenient)) why = "outside the domain";
-			else if (r->started && !opt->runtime) why = "frozen";
-		}
-		if (why == nullptr && r->InCheck()) why = "check";   // check mode: the Lua's config decides, the rule's stays
-		if (why != nullptr) {
-			lua_pushboolean(L, false);
-			lua_pushstring(L, why);
-			return 2;
-		}
-		r->resolved.result.config[id] = v;
-		lua_pushboolean(L, true);
-		return 1;
+		const char* why = r->Request(id, Read(L, 2));   // DESIGN: the value's place
+		if (why == nullptr && !r->InCheck()) OptionsPasses::Publish(id, r->resolved.result.config[id]);
+		lua_pushboolean(L, why == nullptr);
+		if (why != nullptr) lua_pushstring(L, why);
+		return why == nullptr ? 1 : 2;                  // DESIGN: the values pushed
 	}
-	static int LStarted(lua_State* L) { MatchOptions* r = Self(L); if (r != nullptr && !r->InCheck()) r->started = true; return 0; }
-
+	static int LTest(lua_State* L) {   // a test's value, past the freeze; not published
+		MatchOptions* r = Self(L);
+		if (r != nullptr) r->resolved.result.config[luaL_checkstring(L, 1)] = Read(L, 2);   // DESIGN: the value's place
+		return 0;
+	}
 	// mch_options O.CheckClient (R6): a table id -> value
 	static int LCheckClient(lua_State* L) {
 		MatchOptions* r = Self(L);
@@ -448,14 +483,52 @@ private:
 	MO::Resolved resolved;
 	MO::Setup setup;
 	bool started = false;
+	std::vector<int32_t> hide;   // OptionsPasses.h
 };
 
 } // namespace
 
-bool MatchOptionsApi::Restricted(int32_t def) {
-	const auto* r = static_cast<const MatchOptions*>(Registry::Get().Find(NAME));
-	return r != nullptr && r->Enabled() && r->RestrictedDef(def);
+namespace MatchOptionsApi {
+
+MO::Value Get(const std::string& id) {
+	const MatchOptions* r = MatchOptions::Live();
+	if (r == nullptr) return MO::Value::Nil();
+	const auto it = r->Options().result.config.find(id);
+	return it != r->Options().result.config.end() ? it->second : MO::Value::Nil();
 }
+bool Given(const std::string& id) {
+	const MatchOptions* r = MatchOptions::Live();
+	return r != nullptr && r->Options().submitted.count(id) != 0;
+}
+bool Yes(const std::string& id) { return Get(id) == MO::Value::Bool(true); }
+float Number(const std::string& id, float none) {
+	const MO::Value v = Get(id);
+	return v.kind == MO::Value::Kind::Number ? v.n : none;
+}
+std::string Text(const std::string& id, const char* none) {
+	const MO::Value v = Get(id);
+	return v.kind == MO::Value::Kind::String ? v.s : none;
+}
+bool Request(const std::string& id, const MO::Value& v) {
+	MatchOptions* r = MatchOptions::Live();
+	return r != nullptr && r->Change(id, v);
+}
+bool Truce(int32_t attackerTeam, int32_t team) {
+	const MatchOptions* r = MatchOptions::Live();
+	return r != nullptr && OptionsPasses::Truce(r->SetupOf(), attackerTeam, team);
+}
+bool Restricted(int32_t def) { return Restricted().count(def) != 0; }
+const std::set<int32_t>& Restricted() {
+	static const std::set<int32_t> none;
+	const MatchOptions* r = MatchOptions::Live();
+	return r != nullptr ? r->SetupOf().restricted : none;
+}
+std::pair<float, float> StartExtra() {
+	const MatchOptions* r = MatchOptions::Live();
+	return r != nullptr && r->SetupOf().hasStartExtra ? r->SetupOf().startExtra : std::pair<float, float>(0.0f, 0.0f);
+}
+
+} // namespace MatchOptionsApi
 
 KT1_REGISTER_SYSTEM(MatchOptions, 3100, MatchOptions)
 

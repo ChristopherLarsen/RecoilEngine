@@ -20,6 +20,10 @@ public:
 	Relations();
 	void Start() override;
 	void PushLua(lua_State* L) override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;    // RelationsPasses.cpp
+	void RunPass(const std::string& pass, int f) override;
+	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override;
+	void OwnValues();                                            // the game's values, after a test's
 	uint32_t SaveVersion() const override { return Core::Relations::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
@@ -64,6 +68,10 @@ public:
 	static bool Allied(int32_t a, int32_t b);
 
 private:
+	void Open();
+	void FindWalls();
+	bool AllowOrder(lua_State* L, int first) const;
+	void Tell(const Doors::Note& n);                             // the interface's, and a test's
 	bool AllianceMessage(int32_t team, const std::string& verb, const std::string& rest, const std::string& giftMode);
 	void GiveMessage(int32_t team, const std::string& verb, const std::string& rest, const std::string& giftMode);
 	void MarkerMessage(int32_t team, const std::string& op, const std::string& rest);

@@ -1,10 +1,14 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitCap: a script spawn asked by a native rule (the gadget's Spring.CreateUnit asks the same; MCH-003).
+// KT1 UnitCap: a script spawn asked by a native rule (Spring.CreateUnit asks the same; MCH-003), and the match end's defeats.
 
 #ifndef KT1_RULES_UNITCAP_API_H
 #define KT1_RULES_UNITCAP_API_H
 
+#include <cstdint>
+#include <vector>
+
 namespace KT1::UnitCapApi {
+void Defeated(int32_t team, const std::vector<int32_t>& left);   // R6: its cap is shared; left: the armies in play
 bool AllowSpawn(int def, int team);   // true while the rule is off; a refusal logs the gadget's line
 bool AtCap(int team, int extra);      // GG.Mch.Cap.AtCap; false while the rule is off
 void Bypass(bool on);                // GG.Mch.Cap.Bypass

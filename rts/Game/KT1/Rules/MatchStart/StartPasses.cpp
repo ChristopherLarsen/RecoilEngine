@@ -1,0 +1,262 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule MatchStart: its two passes among the Lua gadgets (H07), at the places of mch_start.lua ("Match start", layer -20) and
+// game_spawn.lua ("M0 spawn", layer 0).
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cctype>
+#include <utility>
+
+#include "Game/KT1/Rules/Commander/CommanderApi.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
+#include "Map/Ground.h"
+#include "Map/MapInfo.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/SideParser.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/VFSModes.h"
+#include "System/Log/ILog.h"
+#include "System/StringUtil.h"
+
+namespace KT1 {
+
+namespace MS = Core::MatchStart;
+
+namespace {
+
+constexpr const char* START = "Match start";
+constexpr const char* SPAWN = "M0 spawn";
+constexpr double START_LAYER = -20, SPAWN_LAYER = 0;   // KT1 lint: allow double,number-label the gadgets' layers
+constexpr float ELMOS = 8, MINUTE = 60;                // DESIGN: a map unit; seconds
+constexpr const char* PREBUILT_FILE = "mapconfig/mch_prebuilt.lua";   // a map's, as map makers write it
+
+int32_t DefOf(const std::string& name) {
+	const UnitDef* d = name.empty() ? nullptr : unitDefHandler->GetUnitDefByName(name);
+	return d != nullptr ? d->id : -1;                  // DESIGN: none
+}
+// every run of letters, digits and "_" (Lua's "[%w_]+")
+std::vector<std::string> Names(const std::string& text) {
+	std::vector<std::string> out;
+	std::string now;
+	for (const char c : text + " ") {
+		if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_') now += c;
+		else if (!now.empty()) out.push_back(std::exchange(now, {}));
+	}
+	return out;
+}
+bool Digits(const std::string& s) { return !s.empty() && s.size() < 7 && s.find_first_not_of("0123456789") == std::string::npos; }   // DESIGN: fits an int
+std::string Trim(const std::string& s) {
+	const size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
+	return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+// the option start_spots, "team:spot, ...": pairs
+std::vector<int32_t> Chosen(const std::string& text) {
+	std::vector<int32_t> out;
+	for (size_t from = 0; from <= text.size();) {
+		const size_t to = std::min(text.find(',', from), text.size());
+		const std::string pair = text.substr(from, to - from);
+		const size_t colon = pair.find(':');
+		if (colon != std::string::npos) {
+			const std::string t = Trim(pair.substr(0, colon)), i = Trim(pair.substr(colon + 1));
+			if (Digits(t) && Digits(i)) {
+				out.push_back(std::stoi(t));
+				out.push_back(std::stoi(i));
+			}
+		}
+		from = to + 1;
+	}
+	return out;
+}
+// the map list's start spots (data/map_list.json, a list), where it has enough for the armies
+std::vector<MS::Place> ListedSpots(size_t armies) {
+	std::vector<MS::Place> out;
+	std::string text, error;
+	CFileHandler file("data/map_list.json", SPRING_VFS_RAW_FIRST);
+	Data::Node root;
+	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject("{\"list\":" + text + "}", root, error)) return out;
+	const Data::Node* list = root.Find("list");
+	if (list == nullptr) return out;
+	for (const Data::Node& m : list->items) {
+		const Data::Node* spots = MatchFacts::At(&m, "startSpots");
+		if (MatchFacts::Text(&m, "name") != mapInfo->map.name || spots == nullptr) continue;
+		out.clear();
+		for (const Data::Node& p : spots->items) {
+			const bool pair = p.items.size() > 1 && p.kind == Data::Node::Kind::List;
+			const float x = MatchFacts::Number(pair ? &p.items[0] : MatchFacts::At(&p, "x"), 0);
+			const float z = MatchFacts::Number(pair ? &p.items[1] : MatchFacts::At(&p, "z"), 0);
+			out.push_back({x, CGround::GetHeightReal(x, z), z});
+		}
+		if (out.size() >= armies) return out;
+	}
+	return {};
+}
+// the side's start unit, else the first side's
+std::string StartUnit(int32_t team) {
+	const std::string side = teamHandler.Team(team)->GetSideName();
+	const std::string unit = side.empty() ? std::string() : sideParser.GetStartUnit(side);
+	if (!unit.empty()) return unit;
+	return sideParser.GetCount() > 0 ? sideParser.GetStartUnit(0u) : std::string();
+}
+// the race's letter (eco_values.lua FactionOf): the last of its start unit's code, lower case
+std::string RaceLetter(const std::string& unit) {
+	const UnitDef* d = unitDefHandler->GetUnitDefByName(unit);
+	const auto code = d != nullptr ? d->customParams.find("eco_code") : decltype(d->customParams.end()){};
+	if (d == nullptr || code == d->customParams.end() || code->second.empty()) return "a";
+	return StringToLower(code->second.substr(code->second.size() - 1));
+}
+bool StartBase() {
+	const std::string v = MatchFacts::Option("start_base");
+	return v == "1" || v == "true";
+}
+
+} // namespace
+
+void MatchStart::LuaPasses(std::vector<LuaPass>& out) const {
+	if (MatchFacts::SetupMenu()) return;                // the skirmish setup screen: no armies
+	out.push_back({START, START_LAYER, {"Initialize", "GameStart", "GameFrame", "AllowCommand"}});
+	out.push_back({SPAWN, SPAWN_LAYER, {"GameStart"}});
+}
+
+void MatchStart::RunPass(const std::string&, int f) {
+	if (f >= 1) Begin();
+}
+
+int MatchStart::PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) {
+	if (pass == SPAWN) SpawnAll();
+	else if (callin == "Initialize") OptionLayout();
+	else if (callin == "GameStart") Begin();
+	else {                                              // AllowCommand: unit, def, team, command, parameters (R9)
+		constexpr int TEAM = 2, COMMAND = 3, PARAMS = 4;   // DESIGN: the call-in's arguments
+		const int cmd = luaL_checkint(L, first + COMMAND);
+		std::vector<float> params;
+		const int n = cmd == CMD_MOVE && lua_istable(L, first + PARAMS) ? static_cast<int>(lua_objlen(L, first + PARAMS)) : 0;
+		for (int i = 1; i <= n; ++i) {
+			lua_rawgeti(L, first + PARAMS, i);
+			params.push_back(lua_tofloat(L, -1));
+			lua_pop(L, 1);
+		}
+		lua_pushboolean(L, Allow(luaL_checkint(L, first + TEAM), cmd, params));
+		return 1;
+	}
+	return 0;
+}
+
+void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
+	const auto times = MatchFacts::Table("gamedata/match_times");
+	const Data::Node* v = MatchFacts::At(times ? &*times : nullptr, "start");
+	state.revealed = MatchOptionsApi::Yes("start_revealed");
+	state.protectSteps = MatchOptionsApi::Number("protect_time", 0) * MINUTE * static_cast<float>(GAME_SPEED);
+	state.protectRadius = MatchFacts::Number(v, "protect_radius", 0) * ELMOS;
+	MS::Spec spec;
+	spec.mode = MatchOptionsApi::Text("start_assignment", "fixed");
+	spec.autoTeam = MatchOptionsApi::Text("auto_team", "none");
+	spec.seed = MatchFacts::ToNumber(MatchFacts::Option("mch_seed")).value_or(1.0f);   // DESIGN: the lobby's, else 1
+	spec.flexTolerance = MatchFacts::Number(v, "flex_tolerance", 0);
+	const std::vector<int32_t> teams = Teams();
+	for (const int32_t t : teams) {
+		const auto& keys = teamHandler.Team(t)->GetAllValues();
+		const auto it = keys.find("rating");
+		const std::optional<float> rating = it != keys.end() ? MatchFacts::ToNumber(it->second) : std::nullopt;
+		spec.armies.push_back({rating.has_value(), rating.value_or(0.0f)});
+	}
+	const MS::Layout l = MakeLayout(spec);
+	if (!state.hasLayout || (spec.mode == "fixed" && !MatchOptionsApi::Given("start_assignment"))) return;
+	std::string text;
+	for (size_t i = 0; i < teams.size(); ++i)
+		text += (text.empty() ? "" : ", ") + ("army " + std::to_string(teams[i])) + " -> point " + std::to_string(i < l.pointOf.size() ? l.pointOf[i] : 0);
+	LOG("[MCH] start layout (%s): %s", spec.mode.c_str(), text.c_str());
+}
+
+// R7: the map's list at each army's point; the development option mch_prebuilt_fixture: one list for every point
+std::vector<std::vector<std::string>> MatchStart::PrebuiltLists(size_t points) const {
+	std::vector<std::vector<std::string>> out(points);
+	if (CFileHandler::FileExists(PREBUILT_FILE, SPRING_VFS_ZIP)) {
+		LuaParser parser(PREBUILT_FILE, SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+		if (!parser.Execute()) return out;
+		const LuaTable root = parser.GetRoot();
+		for (size_t i = 0; i < points; ++i) {
+			const LuaTable list = root.SubTable(static_cast<int>(i) + 1);
+			for (int k = 1; k <= list.GetLength(); ++k) out[i].push_back(list.GetString(k, ""));
+		}
+	} else if (const std::string fixture = MatchFacts::Option("mch_prebuilt_fixture"); !fixture.empty()) {
+		for (auto& list : out) list = Names(fixture);
+	}
+	return out;
+}
+
+void MatchStart::Begin() {
+	if (state.begun) return;
+	state.begun = true;
+	if (!state.fixture) OptionLayout();                 // the start positions are final at the start
+	if (!MatchOptionsApi::Yes("prebuilt")) return;
+	const std::vector<int32_t> teams = Teams();
+	const auto lists = PrebuiltLists(teams.size());
+	int32_t made = 0;
+	for (const int32_t t : teams) {
+		const auto p = state.pointOf.find(t);
+		if (p == state.pointOf.end() || p->second < 1 || static_cast<size_t>(p->second) > lists.size()) continue;
+		std::vector<int32_t> defs;
+		for (const std::string& name : lists[static_cast<size_t>(p->second) - 1]) defs.push_back(DefOf(name));
+		if (!defs.empty()) made += Prebuilt(t, defs);
+	}
+	if (made > 0) LOG("[MCH] prebuilt start: %d units created", made);
+}
+
+void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
+	const std::vector<int32_t> teams = Teams();
+	std::vector<MS::Place> spots = ListedSpots(teams.size());
+	if (spots.empty()) {
+		for (const int32_t t : teams) {
+			const float3& p = teamHandler.Team(t)->GetStartPos();
+			spots.push_back({p.x, p.y, p.z});
+		}
+	}
+	const std::optional<std::string> random = MatchFacts::Given("random_starts");
+	const bool mixed = random && (*random == "1" || *random == "true");
+	Positions(MatchFacts::Given("start_mode").value_or(mixed ? "random" : "fixed"), Chosen(MatchFacts::Given("start_spots").value_or("")), spots);
+	const bool base = StartBase();
+	std::vector<MS::Point> points;
+	if (base) for (const auto& p : MatchFacts::MapPoints()) points.push_back({p.x, p.z});
+	for (const int32_t t : teams) {
+		const std::string name = StartUnit(t);
+		const auto at = state.spawned.find(t);
+		if (name.empty() || at == state.spawned.end() || !(at->second.x >= 0)) continue;
+		const MS::Place place = at->second;
+		CommanderApi::BaseStores(t);
+		const std::string race = base ? RaceLetter(name) : "";
+		const auto Own = [&race](const char* kind) {    // the faction's own where profiled, else the Human one
+			const int32_t id = DefOf(std::string("t1_") + kind + "_" + race);
+			return id >= 0 ? id : DefOf(std::string("t1_") + kind + "_a");
+		};
+		StartArmy army = {t, DefOf(name)};
+		if (base) army = {t, DefOf(name), Own("fac_land"), Own("pgen"), Own("mex")};
+		const int32_t id = MatchStart::Spawn(army, base, points);
+		const CUnit* u = Doors::Unit(id);
+		const std::string shown = u != nullptr ? std::to_string(id) : "nil";
+		LOG("[M0] spawned %s (unit %s) for team %d at %.0f, %.0f heading %d", name.c_str(), shown.c_str(), t, place.x, place.z, u != nullptr ? static_cast<int>(u->heading) : 0);
+	}
+}
+
+bool MatchStartApi::Spawned(int32_t team, float& x, float& y, float& z) {
+	const MatchStart* r = MatchStart::Find();
+	if (r == nullptr) return false;
+	const auto it = r->state.spawned.find(team);
+	if (it == r->state.spawned.end()) return false;
+	x = it->second.x;
+	y = it->second.y;
+	z = it->second.z;
+	return true;
+}
+
+} // namespace KT1

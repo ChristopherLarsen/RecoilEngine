@@ -1,0 +1,13 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Relations: for other native rules.
+
+#ifndef KT1_RULES_RELATIONS_API_H
+#define KT1_RULES_RELATIONS_API_H
+
+#include <cstdint>
+
+namespace KT1::RelationsApi {
+void Defeated(int32_t team, int32_t f);   // MCH-006: its units are handed over or destroyed, by the option share_on_defeat
+}
+
+#endif

@@ -1,9 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule MatchStart: Spring.KT1.MatchStart, synced callers only (mch_start.lua, game_spawn.lua).
 //   Set(revealed, protect steps, protect radius)   Layout(mode, auto team, seed, flex tolerance, { rating | false by slot }) -> { points }, { teams } | nil
-//   Place(team, x, z): a test's   Position(team) -> x, y, z, point | nil   Prebuilt(team, { defs }) -> made   Allow(team, cmd, params) -> allowed
-//   Positions(mode, { team, spot from 0, ... }, { x, y, z, ... })   Spawned(team) -> x, y, z | nil
-//   Spawn(team, unit def, base, factory, generator, extractor defs, { x, z, ... }) -> unit | nil   Begin() -> first time
+//   Place(team, x, z): a test's   Position(team) -> x, y, z, point | nil   Prebuilt(team, { defs }) -> made   Spawned(team) -> x, y, z | nil
+//   Fixture(on): a test's positions   Own(): the options' layout and values again
 
 #include <string>
 #include <vector>
@@ -13,8 +12,6 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
-#include "System/StringHash.h"
-#include "System/TimeProfiler.h"
 
 namespace KT1 {
 
@@ -103,43 +100,19 @@ int LPosition(lua_State* L) {
 	return n + 1;
 }
 int LPrebuilt(lua_State* L) { lua_pushnumber(L, Self(L)->Prebuilt(Int(L, A1), Ints(L, A2))); return 1; }
-int LAllow(lua_State* L) { return Yes(L, Self(L)->Allow(Int(L, A1), Int(L, A2), Numbers(L, A3))); }
-int LPositions(lua_State* L) {
-	const std::vector<float> v = Numbers(L, A3);
-	std::vector<MS::Place> spots;
-	for (size_t i = 0; i + 2 < v.size(); i += 3) spots.push_back({v[i], v[i + 1], v[i + 2]});   // DESIGN: threes
-	Self(L)->Positions(luaL_checkstring(L, A1), Ints(L, A2), spots);
-	return 0;
-}
 int LSpawned(lua_State* L) {
 	const MatchStart* r = Self(L);
 	const auto it = r->state.spawned.find(Int(L, A1));
 	return it != r->state.spawned.end() ? PushPlace(L, it->second) : 0;
 }
-int LSpawn(lua_State* L) {
-	MatchStart* r = Self(L);
-	ScopedTimer t(hashString("KT1::MatchStart"));
-	const StartArmy army = {Int(L, A1), Int(L, A2), luaL_optint(L, A4, -1), luaL_optint(L, A5, -1), luaL_optint(L, A6, -1)};
-	const std::vector<float> v = Numbers(L, A7);
-	std::vector<MS::Point> points;
-	for (size_t i = 0; i + 1 < v.size(); i += 2) points.push_back({v[i], v[i + 1]});   // DESIGN: pairs
-	const int32_t u = r->Spawn(army, Bool(L, A3), points);
-	if (u == Doors::NO_UNIT) return 0;
-	lua_pushnumber(L, u);
-	return 1;
-}
-int LBegin(lua_State* L) {
-	MatchStart* r = Self(L);
-	const bool first = !r->state.begun;
-	r->state.begun = true;
-	return Yes(L, first);
-}
+int LFixture(lua_State* L) { Self(L)->state.fixture = Bool(L, A1); return 0; }   // a test's positions: the start makes no layout
+int LOwn(lua_State* L) { Self(L)->OptionLayout(); return 0; }                    // the game's own layout and values again
 
 } // namespace
 
 void MatchStart::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Set", LSet}, {"Layout", LLayout}, {"Place", LPlace}, {"Position", LPosition}, {"Prebuilt", LPrebuilt},
-		{"Allow", LAllow}, {"Positions", LPositions}, {"Spawned", LSpawned}, {"Spawn", LSpawn}, {"Begin", LBegin}};
+		{"Spawned", LSpawned}, {"Fixture", LFixture}, {"Own", LOwn}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

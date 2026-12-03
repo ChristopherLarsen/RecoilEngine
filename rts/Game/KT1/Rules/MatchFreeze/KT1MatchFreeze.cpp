@@ -99,6 +99,7 @@ private:
 		u.SetVelocityAndSpeed(ZeroVector);
 		for (CWeapon* w : u.weapons) w->reloadStatus = FOREVER;
 	}
+public:
 	bool Freeze() {
 		if (state.Frozen()) return false;
 		std::vector<int32_t> units = Doors::AllUnits();
@@ -121,6 +122,7 @@ private:
 		LOG("[MCH] match frozen at frame %d", state.at);
 		return true;
 	}
+private:
 	void Hold() {                                                               // F5
 		for (const auto& [t, s] : state.stores) {
 			CTeam* team = teamHandler.Team(t);
@@ -152,6 +154,11 @@ private:
 bool MatchFreezeApi::Frozen() {
 	const MatchFreeze* r = MatchFreeze::Find();
 	return r != nullptr && r->Frozen();
+}
+
+bool MatchFreezeApi::Freeze() {
+	MatchFreeze* r = MatchFreeze::Find();
+	return r != nullptr && r->Freeze();
 }
 
 // ORDER: 4835, FrameStart first (-1000): the stores are held before anything of the step

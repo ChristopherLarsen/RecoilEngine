@@ -1,0 +1,13 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 MatchStart: for other native rules.
+
+#ifndef KT1_RULES_MATCHSTART_API_H
+#define KT1_RULES_MATCHSTART_API_H
+
+#include <cstdint>
+
+namespace KT1::MatchStartApi {
+bool Spawned(int32_t team, float& x, float& y, float& z);   // where the army started (GG.StartPos); false: nowhere
+}
+
+#endif

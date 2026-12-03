@@ -1,0 +1,19 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::MatchGuard;
+
+KT1_CASE("GUARD-DRIVEN", "a run that sets its own speed keeps it") {
+	KT1_CHECK(Driven({{"m1_speed", "10"}}) && Driven({{"simspeed", "1"}}) && Driven({{"frm_test", "1"}}) && Driven({{"test_speed", "5"}}));
+	KT1_CHECK(!Driven({}) && !Driven({{"game_speed", "normal"}}) && !Driven({{"opt_game_speed", "x"}}) && !Driven({{"_speed", "1"}}));
+	KT1_CHECK(!Driven({{"test_speed", "5"}, {"game_speed", "normal"}}));
+}
+
+KT1_CASE("GUARD-PAUSES", "the pause allowance") {
+	KT1_CHECK(Allowance("none", "unlimited", 3) == 0 && Allowance("few", "", 3) == 3 && !Allowance("unlimited", "none", 3));
+	KT1_CHECK(Allowance("", "a few", 3) == 3 && Allowance("", "none", 3) == 0 && !Allowance("", "", 3));
+	Pauses p;
+	KT1_CHECK(!p.Refused(1, 1, 1, false) && !p.Refused(1, 1, 2, false) && p.Refused(1, 1, 2, false) && !p.Refused(2, 1, 2, false));
+	KT1_CHECK(!p.Refused(1, std::nullopt, 2, false) && !p.Refused(3, 1, 1, true) && p.Refused(3, 1, 1, true));
+}

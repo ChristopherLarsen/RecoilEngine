@@ -7,6 +7,7 @@
 // Reads:      the globals LuaRules/Gadgets/mch_pings.lua calls, alliances, the cursor
 // Lua:        WG.hudPings { Ping, Marker, Goto, Markers, Pings, Rename, Move, Delete, Renew }
 
+#include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
@@ -53,7 +54,6 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-29, {   // DESIGN: the widget's layer
 			{"flag", "minimapAlways"},
-			{"global", "MchPing", "pinged"}, {"global", "MchMarker", "marked"}, {"global", "MchPingRefused", "refused"},
 			{"action", "ping_alert", "ping", {"=alert"}}, {"action", "ping_move", "ping", {"=move"}}, {"action", "ping_attack", "ping", {"=attack"}},
 			{"action", "marker", "marker"},
 			{"api", "hudPings.Ping", "ping"}, {"api", "hudPings.Marker", "marker"}, {"api", "hudPings.Goto", "goto"},
@@ -63,6 +63,11 @@ protected:
 		}};
 	}
 	void Update(float dt) override {      // an alliance that ends hides the former ally's marks at once
+		for (const auto& n: PingInbox::Take()) {
+			if (n.what == PingInbox::Note::What::Ping) Pinged(n.team, n.kind, n.x, n.z);
+			else if (n.what == PingInbox::Note::What::Marker) Marked(n.kind, n.team, n.id, n.x, n.z, n.text);
+			else Refused(n.team, n.text);
+		}
 		since += dt;
 		if (since < CHECK) return;
 		since = 0.0f;
@@ -74,9 +79,6 @@ protected:
 		if (name == "world") World();
 		else if (name == "screen") Names();
 		else if (name == "map") for (const auto& p: pings) S::MapRing(Colour(p.kind, 1.0f), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: ring
-		else if (name == "pinged") Pinged();
-		else if (name == "marked") Marked();
-		else if (name == "refused") Refused();
 		else if (name == "ping" || name == "marker" || name == "goto") {
 			lua_pushboolean(L, name == "ping" ? SendPing(ArgString(0)) : name == "marker" ? Marker() : Goto());
 			return 1;
@@ -148,32 +150,26 @@ private:
 	}
 
 	// ---- from the rules ----
-	void Pinged() {
-		enum { TEAM, KIND, X, Z };                 // DESIGN: argument places
-		const int team = static_cast<int>(ArgNumber(TEAM));
+	void Pinged(int team, const std::string& kind, float x, float z) {
 		if (!Allied(team)) return;
-		const U::Spot at{ArgNumber(X), U::Height(ArgNumber(X), ArgNumber(Z)), ArgNumber(Z)};
-		pings.push_back({team, ArgString(KIND), at, HudKit::Now()});
+		const U::Spot at{x, U::Height(x, z), z};
+		pings.push_back({team, kind, at, HudKit::Now()});
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string("ui_ping"), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
-	void Marked() {
-		enum { OP, TEAM, ID, X, Z, TITLE };        // DESIGN: argument places
-		const int team = static_cast<int>(ArgNumber(TEAM)), id = static_cast<int>(ArgNumber(ID));
+	void Marked(const std::string& op, int team, int id, float x, float z, const std::string& title) {
 		auto& list = markers[team];
-		if (ArgString(OP) == "del" || !Allied(team)) {
+		if (op == "del" || !Allied(team)) {
 			list.erase(id);
 			return;
 		}
-		const U::Spot at{ArgNumber(X), U::Height(ArgNumber(X), ArgNumber(Z)), ArgNumber(Z)};
-		const auto title = ArgNil(TITLE) ? std::string() : ArgString(TITLE);
+		const U::Spot at{x, U::Height(x, z), z};
 		const bool fresh = !list.contains(id);
 		list[id] = {at, title};
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
 	}
-	void Refused() {
-		const auto why = ArgString(1);
-		if (static_cast<int>(ArgNumber(0)) != M::MyTeam() || why.find("markers") == std::string::npos) return;
+	void Refused(int team, const std::string& why) {
+		if (team != M::MyTeam() || why.find("markers") == std::string::npos) return;
 		Call("WG.hudNative.Confirm", {"Marker refused: " + why + ". Delete one first.", std::string(NAME), std::string("seen")});
 	}
 
