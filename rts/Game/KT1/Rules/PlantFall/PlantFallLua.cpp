@@ -56,7 +56,7 @@ int LSingles(lua_State* L) {
 int LCreated(lua_State* L) { Self(L)->Created(Int(L, A1)); return 0; }
 int LDestroyed(lua_State* L) { Self(L)->state.fallen.erase(Int(L, A1)); return 0; }
 int LHit(lua_State* L) { return Yes(L, Self(L)->Hit(Int(L, A1), Int(L, A2))); }
-int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1), Num(L, A2), Num(L, A3), gs->frameNum); return 0; }
+int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1), Num(L, A2), Num(L, A3), gs->GetLuaSimFrame()); return 0; }
 int LBreak(lua_State* L) {
 	const std::vector<int32_t> list = Self(L)->Break(Int(L, A1));
 	lua_createtable(L, static_cast<int>(list.size()), 0);

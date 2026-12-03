@@ -42,7 +42,7 @@ bool Commander::ShotAllow(int32_t id, int32_t team) {   // R2: refused below the
 	Log("[M1] special shot refused for unit %d: stored energy below the threshold", id);
 	if (CUnit* u = Doors::Unit(id)) {
 		Doors::Param(*u, "cmb_refused", std::string("cmd_shot"));
-		Doors::Param(*u, "cmb_refused_frame", static_cast<float>(gs->frameNum));
+		Doors::Param(*u, "cmb_refused_frame", static_cast<float>(gs->GetLuaSimFrame()));
 	}
 	return false;
 }
@@ -58,8 +58,8 @@ void Commander::ShotCreated(int32_t projectile, int32_t owner) {
 	s.ground = target == nullptr;
 	s.target = target != nullptr ? target->id : CO::NONE;
 	state.inFlight[u->team] = state.inFlight[u->team] + 1;
-	state.lastShot[owner] = gs->frameNum;
-	Log("[M1J] {\"tag\":\"shot_launch\",\"frame\":%d,\"unit\":%d,\"ground\":%s}", gs->frameNum, owner, s.ground ? "true" : "false");
+	state.lastShot[owner] = gs->GetLuaSimFrame();
+	Log("[M1J] {\"tag\":\"shot_launch\",\"frame\":%d,\"unit\":%d,\"ground\":%s}", gs->GetLuaSimFrame(), owner, s.ground ? "true" : "false");
 }
 
 void Commander::ShotGone(int32_t projectile) {
@@ -97,7 +97,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		t->res.energy = std::min(t->resStorage.energy, std::max(0.0f, energy - hit.cost));
 	}
 	state.Release(projectile);
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	// R7: every enemy the blast sphere reaches, its radius counted; no friendly damage
 	for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.radius + v.slack)) {
 		CUnit* u = Doors::Unit(id);

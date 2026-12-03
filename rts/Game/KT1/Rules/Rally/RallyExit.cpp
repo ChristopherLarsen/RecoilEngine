@@ -48,7 +48,7 @@ void Rally::Hold(CUnit& u) {
 	const int32_t delay = RA::MoveOffDelayFrames(state.values.moveOffDelay, GAME_SPEED);
 	if (delay <= 0) return;
 	const float speed = u.moveType->GetMaxSpeed() * GAME_SPEED;
-	if (speed > 0 && SetSpeed(u, 0)) state.held[u.id] = {gs->frameNum + delay, speed};
+	if (speed > 0 && SetSpeed(u, 0)) state.held[u.id] = {gs->GetLuaSimFrame() + delay, speed};
 }
 
 static bool GuardGone(const RA::KeptOrder& o) {
@@ -126,8 +126,8 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 		p.given++;
 	}
 	p.fac = home;
-	p.at = gs->frameNum + REBUILD_F;
-	p.till = gs->frameNum + WATCH_F;
+	p.at = gs->GetLuaSimFrame() + REBUILD_F;
+	p.till = gs->GetLuaSimFrame() + WATCH_F;
 	p.fx = fac->pos.x; p.fz = fac->pos.z;
 	// ECO-012 v10 R3d: first to the exit point nearest the rally
 	const std::vector<RA::ExitPoint> points = ExitPoints(*fac);

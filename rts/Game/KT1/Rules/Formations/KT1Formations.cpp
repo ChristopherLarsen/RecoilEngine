@@ -199,7 +199,7 @@ private:
 		Check::Add(NAME, 1, same ? 0 : 1, same ? nullptr : line.c_str());
 		if (!same && logged < DIFF_LINES) {
 			++logged;
-			LOG("[KT1] Formations check diff frame %d %s", gs->frameNum, line.c_str());
+			LOG("[KT1] Formations check diff frame %d %s", gs->GetLuaSimFrame(), line.c_str());
 		}
 		return same;
 	}

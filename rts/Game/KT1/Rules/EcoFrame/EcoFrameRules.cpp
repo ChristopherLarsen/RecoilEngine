@@ -51,7 +51,7 @@ int Yes(lua_State* L, bool v) {
 int Refuse(lua_State* L, int unit, const char* reason) {
 	if (CUnit* u = Doors::Unit(unit)) {
 		Doors::Param(*u, "cmb_refused", std::string(reason));
-		Doors::Param(*u, "cmb_refused_frame", static_cast<float>(gs->frameNum));
+		Doors::Param(*u, "cmb_refused_frame", static_cast<float>(gs->GetLuaSimFrame()));
 	}
 	return Yes(L, false);
 }
@@ -90,7 +90,7 @@ void EcoFrame::UpgradeGranted(int unit, uint32_t serial, float part, float share
 	if (!g.live || !g.done) return;
 	const int made = g.task.kind == CR::Upgrade::Kind::Upgrade ? Replace(unit, g.task.target) : CR::NONE;
 	rules->upgrades.After(unit, made, g.task.kind, g.task.chainTo, rules->upgradeWorld);   // the chain's next step, the upkeep
-	if (keepLogs) upgraded.push_back({unit, made, static_cast<int32_t>(g.task.kind), g.task.start, gs->frameNum, g.task});
+	if (keepLogs) upgraded.push_back({unit, made, static_cast<int32_t>(g.task.kind), g.task.start, gs->GetLuaSimFrame(), g.task});
 }
 
 void EcoFrame::UpgradeStep(int unit) {

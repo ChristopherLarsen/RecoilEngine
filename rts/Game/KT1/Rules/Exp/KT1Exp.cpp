@@ -148,7 +148,7 @@ void Exp::Make(const EX::Due& d) {
 	CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(def.spawn), d.x, d.y, d.z, 0, d.team);
 	if (n == nullptr) return;
 	Doors::Param(*n, "spc_remnant", 1);
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	EX::Live r;
 	r.unit = n->id;
 	r.def = d.def;
@@ -167,7 +167,7 @@ void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool re
 		d.def = def;
 		d.team = team;
 		d.x = u->pos.x; d.y = u->pos.y; d.z = u->pos.z;
-		d.at = gs->frameNum + EX::Steps(delay, FPS);
+		d.at = gs->GetLuaSimFrame() + EX::Steps(delay, FPS);
 		if (delay > 0) state.due.push_back(d);
 		else Make(d);
 	}

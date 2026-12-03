@@ -155,9 +155,9 @@ private:
 	void FromFactory(CUnit& u, CUnit& fac) {
 		const auto it = fac.unitDef->customParams.find("pm_desc");
 		if (it == fac.unitDef->customParams.end() || it->second.find("a_prel=1") == std::string::npos) return;
-		Doors::Param(fac, "anm_release", static_cast<float>(gs->frameNum));
+		Doors::Param(fac, "anm_release", static_cast<float>(gs->GetLuaSimFrame()));
 		u.EnableScriptMoveType();
-		state.holds[u.id] = gs->frameNum + NS::RELEASE_HOLD;
+		state.holds[u.id] = gs->GetLuaSimFrame() + NS::RELEASE_HOLD;
 	}
 	void Release(int frame) {
 		std::vector<int32_t> done = state.Due(frame);

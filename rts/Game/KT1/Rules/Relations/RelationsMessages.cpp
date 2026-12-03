@@ -206,7 +206,7 @@ bool Relations::Message(int32_t team, const std::string& msg, const std::string&
 	if (head != "png:") return false;
 	const std::vector<std::string> q = Split(rest, ':', 3);   // DESIGN: x, z and nothing more
 	float x = 0, z = 0;
-	if (q.size() == 2 && Number(q[0], x) && Number(q[1], z)) Ping(team, p[0], x, z, gs->frameNum);   // DESIGN: parts of a message
+	if (q.size() == 2 && Number(q[0], x) && Number(q[1], z)) Ping(team, p[0], x, z, gs->GetLuaSimFrame());   // DESIGN: parts of a message
 	return true;
 }
 

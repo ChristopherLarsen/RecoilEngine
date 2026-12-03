@@ -243,7 +243,7 @@ bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {
 	if (u.isCloaked) return true;
 	const auto it = u.modParams.find("int_cloak");
 	if (it != u.modParams.end() && std::holds_alternative<float>(it->second.value) && std::get<float>(it->second.value) == 1.0f) return true;
-	return d.cloak && u.activated && !Economy::UpkeepBlocksWork(Context(gs->frameNum), u.id);
+	return d.cloak && u.activated && !Economy::UpkeepBlocksWork(Context(gs->GetLuaSimFrame()), u.id);
 }
 
 // F.SrcLua and the loop around it

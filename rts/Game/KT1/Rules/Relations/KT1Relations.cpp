@@ -298,9 +298,9 @@ void Relations::Handover(const RL::Pending& p) {
 		n++;
 	}
 	UnitCapApi::Bypass(false);
-	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->frameNum), static_cast<float>(n)}, ""});
+	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
 	LOG("[MCH] army %d's %d units handed over (%s) to %s %d, frame %d", p.team, n, p.share ? "share" : "neutral",
-		Neutral(to) ? "the neutral army" : "army", to, gs->frameNum);
+		Neutral(to) ? "the neutral army" : "army", to, gs->GetLuaSimFrame());
 }
 
 void Relations::Handovers(int32_t f) {

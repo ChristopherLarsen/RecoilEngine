@@ -276,7 +276,7 @@ int EcoFrame::EconomyCallIn(const std::string& callin, lua_State* L, int first) 
 		Economy::Live()->Created(*u);
 		CB::Input in = BuildSteps::System::Change(CB::Op::Created, id);
 		in.def = u->unitDef->id;
-		in.now = gs->frameNum;
+		in.now = gs->GetLuaSimFrame();
 		if (lua_isnumber(L, first + ATTACKER)) {
 			in.other = lua_toint(L, first + ATTACKER);   // DESIGN: UnitCreated's fourth argument is the builder
 			const CUnit* maker = unitHandler.GetUnit(in.other);

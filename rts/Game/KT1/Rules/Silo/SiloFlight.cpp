@@ -119,7 +119,7 @@ void Silo::Hit(const Missile& m) {
 		}
 		return;
 	}
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	SI::Wave w;
 	w.x = m.x; w.y = CGround::GetHeightReal(m.x, m.z); w.z = m.z;
 	w.def = m.def;
