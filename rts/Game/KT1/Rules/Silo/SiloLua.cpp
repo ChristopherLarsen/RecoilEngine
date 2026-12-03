@@ -1,9 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule Silo: Spring.KT1.Silo, synced callers only (spc_silo.lua).
-//   Values(t)  Defs(t)  t[defID] = { ... }    Created(u, def) -> a silo?   Destroyed(u)   Publish(u)
-//   Allow(u, def, cmd, params, shift) -> answer, done, x, y, z, ping, team   (SiloRule.h: 0 yes to 6)
-//   Fallback(u, cmd, params, tag) -> remove, refuse, done, x, y, z, ping, team     Launch(u, x, y, z) -> false | true, ping, team
-//   Frame(f) -> redirected { unit, missile, x, z, fromX, fromZ, toX, toZ, ... } | nil, ended { kind, dead, owner, ... } | nil, whether any flies
+// KT1 rule Silo: Spring.KT1.Silo, synced callers only (the AI, development and tests).
+//   Values(t): a test's      Launch(u, x, y, z[, target]) -> launched
+//   Redirected() -> { unit, missile, x, z, fromX, fromZ, toX, toZ, ... }, Ended() -> { kind, dead, owner, ... }: of this step
 //   Get(u) -> store, prog, auto, def    Set(u, "store" | "prog" | "auto", v)    Missiles() -> ids    Interceptors() -> ids
 //   Missile(id, field)  Icpt(id, field) -> a number or boolean (field names of spc_silo.lua's records)   Shot(id) -> x, z, sx, sz, by, ally
 
@@ -13,9 +11,6 @@
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
-#include "Sim/Units/UnitDefHandler.h"
-#include "System/StringHash.h"
-#include "System/TimeProfiler.h"
 
 namespace KT1 {
 
@@ -39,23 +34,6 @@ std::optional<float> Get(lua_State* L, const char* key) {   // of the table on t
 	return v;
 }
 float Num(lua_State* L, const char* key, float otherwise = 0) { return Get(L, key).value_or(otherwise); }
-bool Flag(lua_State* L, const char* key) {
-	lua_getfield(L, -1, key);
-	const bool v = lua_toboolean(L, -1);
-	lua_pop(L, 1);
-	return v;
-}
-std::vector<float> Numbers(lua_State* L, int t) {
-	std::vector<float> out;
-	if (!lua_istable(L, t)) return out;
-	const int n = static_cast<int>(lua_objlen(L, t));
-	for (int i = 1; i <= n; ++i) {
-		lua_rawgeti(L, t, i);
-		out.push_back(lua_tofloat(L, -1));
-		lua_pop(L, 1);
-	}
-	return out;
-}
 void PushList(lua_State* L, const std::vector<float>& list) {
 	lua_createtable(L, static_cast<int>(list.size()), 0);
 	for (size_t i = 0; i < list.size(); ++i) {
@@ -79,106 +57,12 @@ int LValues(lua_State* L) {
 	return 0;
 }
 
-SI::Zone ReadZone(lua_State* L, const char* key) {
-	lua_getfield(L, -1, key);
-	SI::Zone z;
-	if (lua_istable(L, -1)) z = {Get(L, "r"), Get(L, "d"), static_cast<int32_t>(Num(L, "steps", 1)), Num(L, "spread")};
-	lua_pop(L, 1);
-	return z;
-}
-
-SI::Def ReadDef(lua_State* L) {
-	SI::Def d;
-	d.silo = Flag(L, "silo");
-	d.kind = static_cast<int32_t>(Num(L, "kind_code"));
-	d.max = Num(L, "max"); d.start = Num(L, "start");
-	d.manual = Flag(L, "manual"); d.mobile = Flag(L, "mobile"); d.friendly = Flag(L, "friendly");
-	d.rmin = Num(L, "rmin"); d.rmax = Num(L, "rmax"); d.damage = Num(L, "damage"); d.radius = Num(L, "radius");
-	d.work = Num(L, "work"); d.mass = Num(L, "mass"); d.energy = Num(L, "energy"); d.rate = Num(L, "rate");
-	d.firePeriod = Num(L, "firePeriod");
-	d.inner = ReadZone(L, "inner");
-	d.outer = ReadZone(L, "outer");
-	d.buildTime = Get(L, "buildTime");
-	d.charge = Get(L, "charge");
-	lua_getfield(L, -1, "icpt");
-	if (lua_istable(L, -1)) d.icpt = {Get(L, "accel"), Get(L, "speed"), Get(L, "turn"), Flag(L, "lead")};
-	lua_pop(L, 1);
-	d.redirectRange = Get(L, "redirect_range");
-	d.redirectPeriod = Num(L, "redirect_period"); d.redirectOffset = Num(L, "redirect_offset");
-	d.redirectTactical = Flag(L, "redirect_tactical"); d.redirectStrategic = Flag(L, "redirect_strategic");
-	d.abmRange = Get(L, "abm_range");
-	d.abmPeriod = static_cast<int32_t>(Num(L, "abm_period", 1)); d.abmSpeed = Num(L, "abm_speed");
-	return d;
-}
-
-int LDefs(lua_State* L) {
-	Silo* r = Self(L);
-	luaL_checktype(L, A1, LUA_TTABLE);
-	const int n = unitDefHandler->NumUnitDefs();
-	r->state.defs.assign(static_cast<size_t>(n) + 1, {});
-	for (int id = 1; id <= n; ++id) {
-		lua_rawgeti(L, A1, id);
-		if (lua_istable(L, -1)) r->state.defs[static_cast<size_t>(id)] = ReadDef(L);
-		lua_pop(L, 1);
-	}
-	r->DefsRead();
-	return 0;
-}
-
-int LCreated(lua_State* L) { lua_pushboolean(L, Self(L)->Created(Int(L, A1), Int(L, A2))); return 1; }
-int LDestroyed(lua_State* L) { Self(L)->Destroyed(Int(L, A1)); return 0; }
-int LPublish(lua_State* L) { Self(L)->Publish(Int(L, A1)); return 0; }
-
-int PushLaunched(lua_State* L, const Silo::Launched& o) {
-	lua_pushboolean(L, o.done);
-	lua_pushnumber(L, o.x);
-	lua_pushnumber(L, o.y);
-	lua_pushnumber(L, o.z);
-	lua_pushboolean(L, o.ping);
-	lua_pushnumber(L, static_cast<float>(o.team));
-	return 6;   // DESIGN: the values pushed
-}
-int LAllow(lua_State* L) {
-	Silo* r = Self(L);
-	Silo::Launched o;
-	const int32_t answer = r->Allow(Int(L, A1), Int(L, A2), Int(L, A3), Numbers(L, A4), lua_toboolean(L, A5), o);
-	lua_pushnumber(L, static_cast<float>(answer));
-	return 1 + PushLaunched(L, o);
-}
-int LFallback(lua_State* L) {
-	Silo* r = Self(L);
-	Silo::Launched o;
-	bool remove = false;
-	int32_t refuse = 0;
-	r->Fallback(Int(L, A1), Int(L, A2), Numbers(L, A3), Int(L, A4), remove, refuse, o);
-	lua_pushboolean(L, remove);
-	lua_pushnumber(L, static_cast<float>(refuse));
-	return 2 + PushLaunched(L, o);   // DESIGN: the values pushed
-}
 int LLaunch(lua_State* L) {
 	Silo* r = Self(L);
 	Silo::Launched o;
 	lua_pushboolean(L, r->Launch(Int(L, A1), luaL_checkfloat(L, A2), luaL_checkfloat(L, A3), luaL_checkfloat(L, A4), luaL_optint(L, A5, -1), o));   // DESIGN: -1 no target unit
-	lua_pushboolean(L, o.ping);
-	lua_pushnumber(L, static_cast<float>(o.team));
-	return 3;   // DESIGN: the values pushed
-}
-
-int LFrame(lua_State* L) {
-	Silo* r = Self(L);
-	ScopedTimer t(hashString("KT1::Silo"));
-	r->Frame(Int(L, A1));
-	std::vector<float> red, end;
-	for (const Silo::Redirected& x : r->redirected)
-		red.insert(red.end(), {static_cast<float>(x.unit), static_cast<float>(x.missile), x.x, x.z, x.fromX, x.fromZ, x.toX, x.toZ});
-	for (const Silo::Ended& x : r->ended)
-		end.insert(end.end(), {static_cast<float>(x.kind), static_cast<float>(x.dead), static_cast<float>(x.owner)});
-	if (red.empty()) lua_pushnil(L);
-	else PushList(L, red);
-	if (end.empty()) lua_pushnil(L);
-	else PushList(L, end);
-	lua_pushboolean(L, !r->state.all.empty() || !r->state.allIcpt.empty());
-	return 3;   // DESIGN: the values pushed
+	Silo::Ping(o);
+	return 1;
 }
 
 int LGet(lua_State* L) {
@@ -201,6 +85,20 @@ int LSet(lua_State* L) {
 	else if (key == "auto") it->second.automatic = lua_toboolean(L, A3);
 	else if (key == "readyAt") it->second.readyAt = luaL_checkint(L, A3);
 	return 0;
+}
+int LRedirected(lua_State* L) {   // of this step
+	std::vector<float> red;
+	for (const Silo::Redirected& x : Self(L)->redirected)
+		red.insert(red.end(), {static_cast<float>(x.unit), static_cast<float>(x.missile), x.x, x.z, x.fromX, x.fromZ, x.toX, x.toZ});
+	PushList(L, red);
+	return 1;
+}
+int LEnded(lua_State* L) {        // of this step
+	std::vector<float> end;
+	for (const Silo::Ended& x : Self(L)->ended)
+		end.insert(end.end(), {static_cast<float>(x.kind), static_cast<float>(x.dead), static_cast<float>(x.owner)});
+	PushList(L, end);
+	return 1;
 }
 int LMissiles(lua_State* L) { return PushIds(L, Self(L)->state.missiles); }
 int LInterceptors(lua_State* L) { return PushIds(L, Self(L)->state.interceptors); }
@@ -273,8 +171,7 @@ int LIcpt(lua_State* L) {
 } // namespace
 
 void Silo::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Defs", LDefs}, {"Created", LCreated}, {"Destroyed", LDestroyed},
-		{"Publish", LPublish}, {"Allow", LAllow}, {"Fallback", LFallback}, {"Launch", LLaunch}, {"Frame", LFrame}, {"Get", LGet},
+	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Launch", LLaunch}, {"Redirected", LRedirected}, {"Ended", LEnded}, {"Get", LGet},
 		{"Set", LSet}, {"Missiles", LMissiles}, {"Interceptors", LInterceptors}, {"Missile", LMissile}, {"Shot", LShot}, {"Icpt", LIcpt}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }

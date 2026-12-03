@@ -35,24 +35,37 @@ void System::Reset(bool rateFix, float damageScale) {
 	bool hasWreckFeature = false;
 	std::vector<CW::DefFacts> defs = ReadDefs(hasWreckFeature);
 	book.Reset(settings, std::move(defs), hasWreckFeature, gs->GetLuaSimFrame());
+	book.SetValues(values);
+	poses.clear();
 	world.Reset(Checking());
 	ready = true;
 }
 
 void System::EnsureReady() {
-	if (!ready) Reset(true, config.explosion_damage_scale);
+	if (!ready) Reset(config.rate_fix, config.explosion_damage_scale);
 }
 
 void System::Save(Core::Registry::Writer& out) const {
 	out.Bool(ready);
-	if (ready) CW::SaveAccess::Save(book, out);
+	if (!ready) return;
+	CW::SaveAccess::Save(book, out);
+	out.U32(static_cast<uint32_t>(poses.size()));
+	for (const auto& [feature, a] : poses) {
+		out.I32(feature);
+		for (const float v : a) out.F32(v);
+	}
 }
 
 // a loaded save runs no gadget code, so no Reset came; the rate fix and damage scale are the save's
 bool System::Load(Core::Registry::Reader& in) {
 	if (!in.Bool()) return in.Ok();
 	Reset(true, config.explosion_damage_scale);
-	return CW::SaveAccess::Load(book, MAX_UNITS, MAX_FEATURES, gs->GetLuaSimFrame(), in);
+	if (!CW::SaveAccess::Load(book, MAX_UNITS, MAX_FEATURES, gs->GetLuaSimFrame(), in)) return false;
+	for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
+		const int feature = in.I32();
+		for (float& v : poses[feature]) v = in.F32();
+	}
+	return in.Ok();
 }
 
 } // namespace KT1::Wrecks

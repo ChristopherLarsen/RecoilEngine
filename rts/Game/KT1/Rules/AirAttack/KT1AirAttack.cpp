@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: AirAttack (version 1; LUA-FREE S23). Gunships circle a ground target; winged attackers break off after a close pass.
 //
-// Replaces:   LuaRules/Gadgets/mov_gunship_circle.lua (REQ CMB-019 R2), mov_air_pass.lua (REQ MOV-016 R4, R9; AirPass.cpp). While it is on those
-//             gadgets hand their call-ins over at their own places.
+// Replaces:   LuaRules/Gadgets/mov_gunship_circle.lua (REQ CMB-019 R2), mov_air_pass.lua (REQ MOV-016 R4, R9; AirPass.cpp): its passes
+//             (LuaPasses) stand in their places.
 // Switch:     mod option kt1_airattack (default off)
-// Config:     none: values and defs come from the gadgets, and are saved
+// Config:     none: its values are DESIGN, its defs the unit defs' (AirAttackDefs.cpp), and are saved
 // Timer:      KT1::AirAttack
 // Lua:        Spring.KT1.AirAttack (AirAttackLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -53,7 +53,10 @@ AirAttack* AirAttack::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<AirAttack*>(r) : nullptr;
 }
-void AirAttack::Start() { CTimeProfiler::RegisterTimer("KT1::AirAttack"); }
+void AirAttack::Start() {
+	CTimeProfiler::RegisterTimer("KT1::AirAttack");
+	BuildDefs();
+}
 void AirAttack::Save(Core::Registry::Writer& w) const {
 	AA::State copy = state;
 	Core::Registry::WalkOut a(w);

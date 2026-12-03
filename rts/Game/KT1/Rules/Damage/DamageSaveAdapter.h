@@ -19,8 +19,6 @@
 
 namespace KT1::DamageWorldImpl {
 
-static_assert(sizeof(HOOK_ORDER) / sizeof(HOOK_ORDER[0]) == static_cast<size_t>(HOOK_COUNT), "DamageSave.h HOOK_COUNT");
-
 // LuaRules' synced state now; nullptr when there is none
 inline lua_State* RulesState() { return luaRules != nullptr ? luaRules->syncedLuaHandle.GetLuaState() : nullptr; }
 
@@ -32,7 +30,8 @@ inline AdapterSave AdapterOf(bool driven, const EngineWorld& world) {
 	const LuaHooks& h = world.hooks;
 	a.hooked = h.L != nullptr && h.L == RulesState();
 	if (h.L != nullptr && !a.hooked) LOG_L(L_WARNING, "[KT1] %s: save: the Lua hooks are not LuaRules' synced state; not kept", NAME);
-	for (int i = 0; i < HOOK_COUNT; ++i) a.hooks[i] = a.hooked ? h.*HOOK_ORDER[i] : LUA_NOREF;
+	for (int i = 0; i < HOOK_COUNT; ++i) a.hooks[i] = LUA_NOREF;
+	if (a.hooked) a.hooks[BLAST_LOG_AT] = h.blastLog;
 	a.deadDef.assign(world.deadDef.begin(), world.deadDef.end());   // std::map: ascending unit
 	a.asked = 0;   // the old check mode's count: the format keeps its place
 	return a;
@@ -46,17 +45,15 @@ inline bool RestoreHooks(const AdapterSave& a, LuaHooks& out) {
 	if (L == nullptr) return false;
 	LuaHooks h;
 	h.L = L;
-	for (int i = 0; i < HOOK_COUNT; ++i) {
-		const int ref = a.hooks[i];
-		if (ref != LUA_NOREF) {
-			if (ref <= 0) return false;
-			lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
-			const bool fn = lua_isfunction(L, -1);
-			lua_pop(L, 1);
-			if (!fn) return false;
-		}
-		h.*HOOK_ORDER[i] = ref;
+	const int ref = a.hooks[BLAST_LOG_AT];
+	if (ref != LUA_NOREF) {
+		if (ref <= 0) return false;
+		lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+		const bool fn = lua_isfunction(L, -1);
+		lua_pop(L, 1);
+		if (!fn) return false;
 	}
+	h.blastLog = ref;
 	out = h;
 	return true;
 }

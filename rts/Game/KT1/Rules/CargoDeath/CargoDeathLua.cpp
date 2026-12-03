@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 
@@ -71,6 +73,25 @@ int LSilent(lua_State* L) {
 	const auto it = r->state.fate.find(Int(L, A1));
 	return Yes(L, it != r->state.fate.end() && (it->second.kind == CD::HOLD || it->second.kind == CD::REMOVE));
 }
+int LDamaged(lua_State* L) {   // u, paralyzer
+	CargoDeath* r = Self(L);
+	const int u = Int(L, A1);
+	if (lua_toboolean(L, A2) || !r->Lethal(u)) return 0;
+	if (Damage::CrashingSince(u) < 0) r->GroundKill(u);   // falling: FallStarted
+	return 0;
+}
+int LDied(lua_State* L) {
+	CargoDeath* r = Self(L);
+	const int u = Int(L, A1);
+	if (r->state.deferred.count(u) > 0) {   // R2, R8: the contact
+		Core::Damage::CrashContact c;
+		const bool recorded = Damage::CrashContactOf(u, c);
+		r->Contact(u, recorded ? c.step : 0, recorded ? c.pos[0] : 0.0f, recorded ? c.pos[1] : 0.0f, recorded ? c.pos[2] : 0.0f, recorded);
+		r->Flush();
+	}
+	r->Destroyed(u);
+	return 0;
+}
 int LFallBegins(lua_State* L) { return Yes(L, Self(L)->FallBegins(Int(L, A1))); }
 int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1)); return 0; }
 int LLethal(lua_State* L) { return Yes(L, Self(L)->Lethal(Int(L, A1))); }
@@ -87,9 +108,16 @@ int LUnloaded(lua_State* L) { Self(L)->state.carrier.erase(Int(L, A1)); return 0
 int LDestroyed(lua_State* L) { Self(L)->Destroyed(Int(L, A1)); return 0; }
 int LCreated(lua_State* L) { Self(L)->Created(Int(L, A1)); return 0; }
 int LFrame(lua_State* L) { Self(L)->Frame(Int(L, A1)); return 0; }
-int LNotes(lua_State* L) { return Doors::PushNotes(L, Self(L)->notes); }
+int LNotes(lua_State* L) { Self(L)->takes = true; return Doors::PushNotes(L, Self(L)->notes); }
 
 } // namespace
+
+int CargoDeath::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
+	const int n = PassDoors::Answer(L, first, callin, {{"UnitDamaged", LDamaged, {0, 4}}, {"UnitLoaded", LLoaded, {0, 3}}, {"UnitUnloaded", LUnloaded, {0}},   // DESIGN: the call-ins' arguments
+		{"UnitDestroyed", LDied, {0}}, {"UnitCreated", LCreated, {0}}});
+	Flush();
+	return n;
+}
 
 void CargoDeath::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Defs", LDefs}, {"Carrier", LCarrier}, {"NoBlast", LNoBlast}, {"Wreck", LWreck}, {"Silent", LSilent}, {"FallBegins", LFallBegins}, {"Fall", LFall}, {"Lethal", LLethal}, {"Ground", LGround}, {"RemoveStored", LRemoveStored}, {"Deferred", LDeferred}, {"Contact", LContact}, {"Loaded", LLoaded}, {"Unloaded", LUnloaded}, {"Destroyed", LDestroyed}, {"Created", LCreated}, {"Frame", LFrame}, {"Notes", LNotes}};

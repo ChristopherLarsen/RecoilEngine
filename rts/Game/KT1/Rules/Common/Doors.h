@@ -18,6 +18,7 @@ class CUnit;
 struct lua_State;
 struct UnitDef;
 struct Command;
+struct SCommandDescription;
 
 namespace KT1::Doors {
 
@@ -53,6 +54,11 @@ void Goal(CUnit& u, float x, float y, float z, float radius);             // Set
 void Place(CUnit& u, float x, float z);                                   // SetUnitPosition(u, x, z)
 void PlaceAt(CUnit& u, float x, float y, float z);                        // SetUnitPosition(u, x, y, z)
 bool Give(CUnit& u, int32_t team, bool given = true);                     // TransferUnit
+void Refuse(CUnit& u, const char* reason);                                // a refused order's reason (gamedata/ord_refuse.lua)
+bool HasDesc(const CUnit& u, int32_t cmd);                                // FindUnitCmdDesc
+void InsertDesc(CUnit& u, SCommandDescription d);                         // InsertUnitCmdDesc(u, d): behind the last
+void EditDescParams(CUnit& u, int32_t cmd, const std::vector<std::string>& params);   // EditUnitCmdDesc of the order's button; none: nothing
+void EditDescDisabled(CUnit& u, int32_t cmd, bool disabled);
 
 // what a rule leaves for its gadget's Lua to do, taken by Push after each call: { { kind, number... }, ... } or nil
 struct Note {

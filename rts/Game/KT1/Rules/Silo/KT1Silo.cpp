@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Silo (version 1; LUA-FREE S14). Missile silos: stored missiles, tactical and strategic launches, interception, defence shots.
 //
-// Replaces:   LuaRules/Gadgets/spc_silo.lua (REQ SPC-001 to SPC-004, SPC-011, SPC-013, CMB-010 R10, CMB-015). While it is on that gadget
-//             hands its call-ins over at its own place and keeps GG.SpcSilo as a view for the relay, the AI and the tests.
+// Replaces:   LuaRules/Gadgets/spc_silo.lua (REQ SPC-001 to SPC-004, SPC-011, SPC-013, CMB-010 R10, CMB-015). Its pass
+//             (SiloDefs.cpp) stands in that gadget's place.
 // Switch:     mod option kt1_silo (default off); needs kt1_economy, kt1_shields and kt1_defence on
-// Config:     elmos_per_mu (default 8, no file). Values and per-def data come from the gadget (Values, Defs), and are saved.
+// Config:     gamedata/kt1/silo.lua: the values; the per-def data from the unit defs (SiloDefs.cpp); both are saved.
 // Timer:      KT1::Silo
 // Lua:        Spring.KT1.Silo (SiloLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -57,12 +57,6 @@ CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_c
 
 Silo::Silo() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_silo.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
-void Silo::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 1 map square = 8 elmos
-	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
-}
-void Silo::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
-
 Silo* Silo::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Silo*>(r) : nullptr;
@@ -75,6 +69,8 @@ void Silo::Start() {
 		LOG_L(L_FATAL, "[KT1] kt1_silo needs kt1_economy, kt1_shields and kt1_defence on");
 		std::abort();
 	}
+	BuildDefs();
+	DefenceApi::ShareOn();
 	consumer = Economy::AddConsumer(NAME, this, &Silo::Granted);
 }
 

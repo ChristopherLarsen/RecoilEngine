@@ -11,16 +11,14 @@
 //             health and cargo are read there); AllowChain UnitTransfer (always yes: it records a capture).
 //             UnitDamaged and UnitGiven are LuaSession2's listeners (asked 2026-11-28): until the host has them the
 //             rule logs that it cannot run and registers nothing.
-// Phase:      FrameStart: RunRegen (the gadget's GameFrame)
+// Phase:      none: the pass "Veterancy" at the gadget's layer (RunRegen)
 // Lua (synced handles only): Spring.KT1.Veterancy.Level, Xp, Bounds, Credit, CreditCargo, Set, SetBase,
-//   Hooks({ carrier = fn(unitID) -> transportID | nil, stored = fn(transportID) -> { unitID, ... } }),
 //   Debug.UseFixture, Debug.SetCost, Debug.Rebuild, Debug.ClassFactor (VetBridge.h)
 // Save:       Persist::Saved (Core/Veterancy/VetSave.h): the units' records, kill credit, cargo shares and regeneration;
 //             whether it runs; what the Lua handed once (Drive, the Hooks refs, the fixture). Not saved: config, defs.
 // Doc:        game-build docs/engine/rules/veterancy.md
 
 #include "VetApi.h"
-#include "VetLuaRef.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -33,6 +31,8 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -104,10 +104,6 @@ bool Number(const std::string* s, float& out) {
 
 class EngineWorld final : public VetWorld {
 public:
-	lua_State* L = nullptr;
-	uint8_t handle = 0;                     // which Lua L is (LuaHandleOf), for a save
-	int carrier = LUA_NOREF, stored = LUA_NOREF;
-
 	static CUnit* U(int32_t id) { return id >= 0 ? unitHandler.GetUnit(id) : nullptr; }
 
 	bool ValidUnit(int32_t u) override { return U(u) != nullptr; }
@@ -127,43 +123,23 @@ public:
 		progress = x->buildProgress;
 		return true;
 	}
-	// Spring.GetUnitTransporter, else GG.CargoDeath.Carrier (hook)
+	// Spring.GetUnitTransporter, else CargoDeath's
 	int32_t Carrier(int32_t u) override {
 		const CUnit* x = U(u);
 		if (x != nullptr && x->GetTransporter() != nullptr) return x->GetTransporter()->id;
-		if (L == nullptr || carrier == LUA_NOREF) return NONE;
-		lua_rawgeti(L, LUA_REGISTRYINDEX, carrier);
-		lua_pushnumber(L, u);
-		int32_t t = NONE;
-		// braces needed: LOG_L expands to a bare if, so an else after it binds to the macro's if, not this one (S26)
-		if (lua_pcall(L, 1, 1, 0) != 0) {
-			LOG_L(L_ERROR, "[KT1] Veterancy: carrier hook failed: %s", lua_tostring(L, -1));
-		} else if (lua_isnumber(L, -1)) {
-			t = lua_toint(L, -1);
-		}
-		lua_pop(L, 1);
-		return t;
+		const CargoDeath* c = CargoDeath::Find();   // the engine clears the link before the cargo's death
+		const int32_t t = c != nullptr ? c->Transporter(u) : Doors::NO_UNIT;
+		return t != Doors::NO_UNIT ? t : NONE;
 	}
-	// Spring.GetUnitIsTransporting, then GG.SpcCargo.stored[t] (hook)
+	// Spring.GetUnitIsTransporting, then the carrier's stored aircraft
 	void Cargo(int32_t t, std::vector<int32_t>& out) override {
 		const CUnit* x = U(t);
 		if (x != nullptr && x->unitDef != nullptr && x->unitDef->IsTransportUnit())
 			for (const CUnit::TransportedUnit& tu : x->transportedUnits) if (tu.unit != nullptr) out.push_back(tu.unit->id);
-		if (L == nullptr || stored == LUA_NOREF) return;
-		lua_rawgeti(L, LUA_REGISTRYINDEX, stored);
-		lua_pushnumber(L, t);
-		if (lua_pcall(L, 1, 1, 0) != 0) {
-			LOG_L(L_ERROR, "[KT1] Veterancy: stored hook failed: %s", lua_tostring(L, -1));
-		} else if (lua_istable(L, -1)) {
-			for (int i = 1;; ++i) {
-				lua_rawgeti(L, -1, i);
-				const bool more = lua_isnumber(L, -1);
-				if (more) out.push_back(lua_toint(L, -1));
-				lua_pop(L, 1);
-				if (!more) break;
-			}
-		}
-		lua_pop(L, 1);
+		const KT1::Carry* c = KT1::Carry::Find();
+		if (c == nullptr) return;
+		const auto it = c->state.stored.find(t);
+		if (it != c->state.stored.end()) out.insert(out.end(), it->second.begin(), it->second.end());
 	}
 	void SetMaxHealth(int32_t u, float m) override {
 		CUnit* x = U(u);
@@ -278,17 +254,18 @@ public:
 		LOG("[KT1] %s: %d unit defs, %d command; mode=%s", NAME, static_cast<int>(defs.units.size()), commandDefs, ModeName(SwitchMode()));
 	}
 
+	// unit_veterancy's place among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override { if (running) out.push_back({NAME, 0, {"GameFrame"}, {}, {}}); }
+	void RunPass(const std::string&, int) override { RunRegen(state, Cx(), world); }
+
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Level", LLevel);
-		LuaPushRawNamedCFunc(L, "Drive", LDrive);
-		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "Xp", LXp);
 		LuaPushRawNamedCFunc(L, "Bounds", LBounds);
 		LuaPushRawNamedCFunc(L, "Credit", LCredit);
 		LuaPushRawNamedCFunc(L, "CreditCargo", LCreditCargo);
 		LuaPushRawNamedCFunc(L, "Set", LSet);
 		LuaPushRawNamedCFunc(L, "SetBase", LSetBase);
-		LuaPushRawNamedCFunc(L, "Hooks", LHooks);
 		lua_pushstring(L, "Debug");
 		lua_newtable(L);
 		LuaPushRawNamedCFunc(L, "UseFixture", LUseFixture);
@@ -304,40 +281,25 @@ public:
 	void Save(Core::Registry::Writer& out) const override {
 		VetRuleSave k;
 		k.running = running;
-		k.driven = driven;
-		k.handle = world.handle;
-		k.carrier = world.carrier;
-		k.stored = world.stored;
+		k.driven = true;
+		k.carrier = k.stored = LUA_NOREF;   // the old hooks: the format keeps their place
 		k.hasFixture = fixture != nullptr;
 		if (fixture != nullptr) k.fixture = fixture->name;
 		SaveRule(k, out);
 		if (running) Core::Veterancy::Save(state, out);
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		// nothing from before the load stays: a Drive, Hooks or UseFixture made since Start belongs to the Lua state the
-		// load replaced
-		driven = false;
 		fixture = nullptr;
-		world.L = nullptr;
-		world.handle = 0;
-		world.carrier = world.stored = LUA_NOREF;
 		if (version != SAVE_VERSION) return false;
 		VetRuleSave k;
 		if (!LoadRule(k, in) || k.running != running) return false;   // another mod option veterancy, or host
-		lua_State* L = nullptr;
-		if (k.handle != 0 && (L = KT1::Veterancy::SyncedLua(k.handle)) == nullptr) return false;   // the Lua that made the refs is gone
 		const VetFixture* fx = nullptr;
 		if (k.hasFixture) {
 			for (const VetFixture& f : config.fixtures) if (f.name == k.fixture) fx = &f;   // the last of the name, as LUseFixture
 			if (fx == nullptr) return false;
 		}
 		if (running && !Core::Veterancy::Load(state, in)) return false;
-		driven = k.driven;
 		fixture = fx;
-		world.L = L;
-		world.handle = k.handle;
-		world.carrier = k.carrier;
-		world.stored = k.stored;
 		return true;
 	}
 
@@ -441,28 +403,11 @@ private:
 			VetAllowTransfer(state, u->id, capture);
 			return true;
 		});
-		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext&) {
-			if (!driven) RunRegen(state, Cx(), world);                                 // driven: unit_veterancy calls Run("regen")
-		});
 	}
 
 	static VeterancyRule* Self(lua_State* L) {
 		VeterancyRule* r = static_cast<VeterancyRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled() && r->running && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
-	}
-	// Run order (docs/engine/LUA-FREE-RUN-ORDER.md): Drive() hands the regen to unit_veterancy's GameFrame (layer 0)
-	static int LDrive(lua_State* L) {
-		VeterancyRule* r = Self(L);
-		if (r != nullptr) r->driven = true;
-		return 0;
-	}
-	static int LRun(lua_State* L) {
-		VeterancyRule* r = Self(L);
-		if (r == nullptr || !r->driven) return 0;
-		const std::string pass = luaL_checkstring(L, 1);
-		if (pass == "regen") RunRegen(r->state, r->Cx(), r->world);
-		else luaL_error(L, "Spring.KT1.Veterancy.Run: no pass %s", pass.c_str());
-		return 0;
 	}
 	static int LLevel(lua_State* L) {
 		VeterancyRule* r = Self(L);
@@ -509,30 +454,13 @@ private:
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const bool hasXp = lua_isnumber(L, 2);
-		Carry(r->state, luaL_checkint(L, 1), hasXp, hasXp ? lua_tofloat(L, 2) : 0.0f, luaL_optint(L, 3, 0));   // KT1 lint: allow number-label Lua argument position
+		Core::Veterancy::Carry(r->state, luaL_checkint(L, 1), hasXp, hasXp ? lua_tofloat(L, 2) : 0.0f, luaL_optint(L, 3, 0));   // KT1 lint: allow number-label Lua argument position
 		return 0;
 	}
 	static int LSetBase(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
 		SetBase(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
-		return 0;
-	}
-	static int LHooks(lua_State* L) {
-		VeterancyRule* r = Self(L);
-		if (r == nullptr || !lua_istable(L, 1)) return 0;
-		EngineWorld& w = r->world;
-		for (int* ref : {&w.carrier, &w.stored}) {
-			*ref = LUA_NOREF;
-		}
-		w.L = L;
-		w.handle = KT1::Veterancy::LuaHandleOf(L);
-		const std::pair<const char*, int*> keys[] = {{"carrier", &w.carrier}, {"stored", &w.stored}};
-		for (const auto& [key, ref] : keys) {
-			lua_getfield(L, 1, key);
-			if (lua_isfunction(L, -1)) *ref = luaL_ref(L, LUA_REGISTRYINDEX);
-			else lua_pop(L, 1);
-		}
 		return 0;
 	}
 	static int LUseFixture(lua_State* L) {
@@ -580,7 +508,6 @@ private:
 	EngineWorld world;
 	const VetFixture* fixture = nullptr;
 	bool running = false;
-	bool driven = false;                       // unit_veterancy calls Run("regen") at its place (Drive)
 	int commandDefs = 0;
 };
 

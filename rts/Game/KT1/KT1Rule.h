@@ -28,6 +28,7 @@
 #ifndef KT1_RULE_H
 #define KT1_RULE_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <string_view>
@@ -93,7 +94,7 @@ namespace KT1 {
 		// LUA-FREE H07: the passes this rule runs at a Lua gadget layer (Core/Registry/LuaLayers.h), listed once the game is
 		// set up: a name that sorts it among that layer's gadgets and the layer. The game gives each a gadget of its own
 		// (code/LuaRules/kt1_passes.lua), which calls RunPass with the name every frame, in that gadget's place.
-		struct LuaPass { std::string name; double layer = 0; std::vector<std::string> callins; };   // KT1 lint: allow double (a Lua gadget layer is a Lua number); callins empty: GameFrame
+		struct LuaPass { std::string name; double layer = 0; std::vector<std::string> callins; std::vector<int32_t> shots, blasts; };   // KT1 lint: allow double (a Lua gadget layer is a Lua number); callins empty: GameFrame; shots, blasts: the weapon defs it watches (Script.SetWatchProjectile, SetWatchExplosion)
 		virtual void LuaPasses(std::vector<LuaPass>& out) const {}
 		virtual void RunPass(const std::string& name, int frame) {}
 		// a listed call-in other than GameFrame: its arguments are on the stack from index first; returns how many results it

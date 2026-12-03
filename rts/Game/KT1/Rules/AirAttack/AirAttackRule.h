@@ -18,6 +18,9 @@ public:
 	AirAttack();
 	void Start() override;
 	void PushLua(lua_State* L) override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	uint32_t SaveVersion() const override { return Core::AirAttack::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
@@ -34,6 +37,7 @@ public:
 	Core::AirAttack::State state;
 
 private:
+	void BuildDefs();                 // the gunships and winged attackers, from the unit defs
 	void TakeNext(CUnit& g, Core::AirAttack::Circle& s);
 	void Turn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, CUnit& target, int32_t f);
 	void StopTurn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t f);

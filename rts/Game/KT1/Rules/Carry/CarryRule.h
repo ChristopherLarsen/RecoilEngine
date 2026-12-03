@@ -5,6 +5,9 @@
 #define KT1_RULES_CARRY_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Carry/CarryState.h"
@@ -12,6 +15,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 class CUnit;
+struct UnitDef;
 
 namespace KT1 {
 
@@ -26,6 +30,10 @@ public:
 	void LoadConfig(const LuaTable& cfg) override;
 	void ConfigValues(Data::Values& v) const override;
 	void Start() override;
+	// spc_staging.lua's and spc_cargo.lua's places among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Carry::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -80,6 +88,21 @@ public:
 	int32_t FPS = 1;                             // steps per second
 
 private:
+	struct Config {   // gamedata/kt1/carry.lua; codes and kinds in lower case
+		std::vector<float> need, use;
+		float lowFuel = 0, repairSteps = 1, slotBig = 1;
+		Core::Carry::Empty empty;
+		std::map<int32_t, int32_t> sizeOfClass;
+		std::map<std::string, float> slotSize;
+		std::set<std::string> noPadUse;
+		std::map<std::string, std::vector<float>> spacing, loadTime;
+	};
+	Config config;
+	void BuildDefs();
+	Def DefOf(const UnitDef& ud) const;
+	void Buttons(CUnit& u);
+	int StagingCallIn(const std::string& callin, lua_State* L, int first);
+	int CargoCallIn(const std::string& callin, lua_State* L, int first);
 	void Publish(const CUnit& t);
 	void Launches(int32_t f);
 	void PaceUnloads(int32_t f);

@@ -6,6 +6,8 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
@@ -14,6 +16,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 class CUnit;
+struct UnitDef;
 
 namespace KT1 {
 
@@ -26,6 +29,20 @@ public:
 
 	Abilities();
 	void Start() override;
+	// the gadgets' places (AbilitiesPass.cpp)
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	void Flush();                                            // does what the notes ask
+	std::map<int32_t, float> fixed;                          // by army: a development build's build seconds; not saved
+	struct CarrierConfig {                                   // SPC-016, by unit code
+		bool command = false, toggle = false, removeUpgrade = false, fixedTime = false;
+		std::optional<float> reach;
+		std::optional<Core::Abilities::Kind> kind;
+		float fixed = 0, retask = 0;
+		int32_t count = -1;                                  // DESIGN: -1 no count
+		std::string unit;
+	};
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Abilities::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -56,6 +73,20 @@ public:
 	std::vector<Doors::Note> notes;
 
 private:
+	std::vector<std::string> setCodes;                       // the unit code of each set behind the command unit's
+	std::map<std::string, CarrierConfig> carrierConfigs;     // codes in lower case
+	std::optional<CarrierConfig> commandCarrier;
+	std::vector<std::map<int32_t, std::string>> tips;        // by set and name's place: the install order's tooltip
+	void BuildDefs();
+	Core::Abilities::Def DefOf(const UnitDef& ud) const;
+	void Do(const Doors::Note& n);
+	static void DoEffects(CUnit& u, const std::vector<float>& v);
+	static void SpecialButtons(CUnit& u);
+	void Sacrifice(int32_t unit, float site, bool& remove);
+	int SpecialCallIn(const std::string& callin, lua_State* L, int first);
+	void UpgradeButtons(CUnit& u, int32_t set);
+	const char* UpgradeReason(int32_t cmd) const;
+	int UpgradeCallIn(const std::string& callin, lua_State* L, int first);
 	void SpawnDrone(int32_t u);
 	void SpawnCmdDrone(int32_t u);
 	void Rebuild();

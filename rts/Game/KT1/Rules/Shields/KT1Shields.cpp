@@ -38,6 +38,7 @@
 #include "Game/KT1/Core/Shields/ShieldSave.h"
 #include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -131,6 +132,25 @@ public:
 		consumer = Economy::AddConsumer(NAME, this, [](void*, const SimContext&, int, uint32_t, float) {});
 	}
 
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		LuaPass p{"Shields", -5, {"GameFrame", "UnitCreated", "UnitDestroyed", "ProjectileCreated", "ProjectileDestroyed", "Explosion", "UnitPreDamaged"}, {}, {}};   // DESIGN: the gadget layer
+		for (int id = 0; id < static_cast<int>(weaponDefHandler->NumWeaponDefs()); ++id) {
+			p.shots.push_back(id);
+			if (weaponDefHandler->GetWeaponDefByID(id)->damages.damageAreaOfEffect > 1) p.blasts.push_back(id);
+		}
+		out.push_back(std::move(p));
+	}
+	void RunPass(const std::string&, int frame) override {
+		GameFrame(frame);
+		Flush();
+	}
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		const int n = PassDoors::Answer(L, first, callin, {{"UnitCreated", LUnitCreated, {0, 1}}, {"UnitDestroyed", LUnitDestroyed, {0}},
+			{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},   // DESIGN: the call-ins' arguments
+			{"Explosion", LExplosion, {0, 1, 2, 3, 4, 5}}, {"UnitPreDamaged", LPassDamaged, {0, 3, 5, 6, 7}}});   // DESIGN: the call-ins' arguments
+		Flush();
+		return callin == "UnitPreDamaged" ? n : 0;
+	}
 	uint32_t SaveVersion() const override { return SH::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { SH::SaveShields(state, book, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
@@ -260,6 +280,19 @@ private:
 		p.value.emplace<float>(value);
 	}
 
+	// the notes' display events; the notes wait for Lua that takes them (development)
+	void Flush() {
+		static const SH::ShieldDef NO_DEF;
+		for (; shown < state.notes.size(); ++shown) {
+			const SH::Note& n = state.notes[shown];
+			const bool known = n.def >= 0 && static_cast<size_t>(n.def) < state.defs.size();
+			ShieldsSide::Show(n, known ? state.defs[n.def] : NO_DEF);   // the look-only messages as display events
+		}
+		if (taken) return;
+		state.notes.clear();
+		shown = 0;
+	}
+
 	// the running rule for a synced caller, else nullptr
 	static ShieldsRule* Self(lua_State* L) {
 		ShieldsRule* r = static_cast<ShieldsRule*>(Registry::Get().Find(NAME));
@@ -342,6 +375,16 @@ private:
 		return 3;
 	}
 
+	// UnitPreDamaged's answer: the damage, and no impulse from a stopped shot
+	static int LPassDamaged(lua_State* L) {
+		LPreDamaged(L);
+		const bool stopped = lua_toboolean(L, -2);
+		lua_pop(L, 2);   // DESIGN: the two flags
+		if (!stopped) return 1;
+		lua_pushnumber(L, 0);
+		return 2;
+	}
+
 	static void Field(lua_State* L, const char* key, float v) {
 		lua_pushnumber(L, v);
 		lua_setfield(L, -2, key);
@@ -404,16 +447,16 @@ private:
 	static int LTake(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		if (r == nullptr) return 0;
+		r->Flush();
+		r->taken = true;
 		lua_newtable(L);
 		int at = 0;
-		static const SH::ShieldDef NO_DEF;
 		for (const SH::Note& n : r->state.notes) {
-			const bool known = n.def >= 0 && static_cast<size_t>(n.def) < r->state.defs.size();
-			ShieldsSide::Show(n, known ? r->state.defs[n.def] : NO_DEF);   // the look-only messages as display events
 			r->PushNote(L, n);
 			lua_rawseti(L, -2, ++at);
 		}
 		r->state.notes.clear();
+		r->shown = 0;
 		return 1;
 	}
 
@@ -581,6 +624,8 @@ private:
 	SH::ShieldBook book;
 	ShieldsSide::EngineWorld world;
 	Economy::ConsumerId consumer = 0;
+	size_t shown = 0;         // the notes whose display events are sent
+	bool taken = false;       // Lua takes the notes (development)
 };
 
 } // namespace

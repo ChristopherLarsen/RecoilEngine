@@ -1,9 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Exp (version 1; LUA-FREE S15). Experimentals that build, carry and unfold (REQ SPC-015).
 //
-// Replaces:   LuaRules/Gadgets/spc_exp.lua. While it is on that gadget hands its call-ins over at its own place and does what the notes say.
+// Replaces:   LuaRules/Gadgets/spc_exp.lua. Its pass (ExpDefs.cpp) stands in that gadget's place.
 // Switch:     mod option kt1_exp (default off); needs kt1_carry on
-// Config:     elmos_per_mu (default 8, no file). Per-def data comes from the gadget (Defs), and is saved.
+// Config:     gamedata/kt1/exp.lua: elmos_per_mu (8, the gadget's). Per-def data from the unit defs (ExpDefs.cpp), saved.
 // Timer:      KT1::Exp
 // Lua:        Spring.KT1.Exp (ExpLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -58,12 +58,6 @@ bool IsCarrier(int32_t u) { const Carry* c = Carry::Find(); return c != nullptr 
 
 Exp::Exp() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_exp.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
-void Exp::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 1 map square = 8 elmos
-	FPS = Core::Rate::StepsPerSecond();
-}
-void Exp::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
-
 Exp* Exp::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Exp*>(r) : nullptr;
@@ -76,6 +70,7 @@ void Exp::Start() {
 		LOG_L(L_FATAL, "[KT1] kt1_exp needs kt1_carry on");
 		std::abort();
 	}
+	BuildDefs();
 }
 
 void Exp::Save(Core::Registry::Writer& w) const {

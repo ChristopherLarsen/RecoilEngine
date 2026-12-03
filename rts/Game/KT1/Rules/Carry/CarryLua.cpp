@@ -1,14 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule Carry: Spring.KT1.Carry, synced callers only (spc_cargo.lua, spc_staging.lua).
-//   Values{ need = 9 numbers, use = 9, naval_interval, low_fuel, repair_steps, speed, accel, turn }   Defs(t)  t[defID] = { ... }
+// KT1 rule Carry: Spring.KT1.Carry, synced callers only (development and tests).
+//   Values{ need = 9 numbers, use = 9, naval_interval, low_fuel, repair_steps, speed, accel, turn }   for tests
 //   cargo:  Fits(t, c)  SelectLoad(t, list) -> taken, left  Used(t) -> s, m, l, slots s, m, l  Full(t)  NoteRefused(t, n, add)
-//           Note(t) -> n, frame   Loaded(c, def, t)  Unloaded(c, t)  Store(c, a)  Release(c) -> n  Pend(c, a)  IsCarrier(c)  Free(c)
-//           StoredCount(c)  Stored(c) -> list | nil  CarrierOf(a)  CargoAllow(u, def, team, cmd, params) -> bool  AllowLoad(t, c) -> bool
-//           PreDamaged(u, damage) -> true: takes none   CargoFrame(f)  CargoDestroyed(u)  SetCargoDies(on)  SetNavalInterval(s)
+//           Note(t) -> n, frame   Store(c, a)  Release(c) -> n  Pend(c, a)  IsCarrier(c)  Free(c)  StoredCount(c)
+//           Stored(c) -> list | nil  CarrierOf(a)  SetCargoDies(on)  SetNavalInterval(s)
 //   pads:   Size(a)  Capacity(p)  FreeSlots(p)  FitsPad(p, a)  Pick(p)  Occupants(p)  PadOf(a)  SlotOf(a)  Waiting(p)  Emptied(a)
 //           Restoring(a)  Needs(a)  Leave(a)  Attach(p, a)  Refuel(c)  RepairRate(c)  SetAutoDock(on)  IdleLandFailures()
-//           Created(u, def)  PadsDestroyed(u)  PadsFrame(f)  Damaged(u, d)  Ordered(u, cmd)
-//           Fallback(u, def, team, cmd, params) -> remove   Allow(u, def, team, cmd, params, shift) -> 0 yes, 1 no, 2 refuse
 
 #include <algorithm>
 #include <string>
@@ -20,16 +17,12 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
-#include "Sim/Units/UnitDefHandler.h"
-#include "System/TimeProfiler.h"
 
 namespace KT1 {
 
-namespace CY = Core::Carry;
-
 namespace {
 
-enum Arg { A1 = 1, A2, A3, A4, A5, A6 };
+enum Arg { A1 = 1, A2, A3 };
 
 Carry* Self(lua_State* L) {
 	Carry* r = CLuaHandle::GetHandleSynced(L) ? Carry::Find() : nullptr;
@@ -46,12 +39,6 @@ std::optional<float> Get(lua_State* L, const char* key) {   // of the table on t
 	return v;
 }
 float Num(lua_State* L, const char* key) { return Get(L, key).value_or(0.0f); }
-bool Flag(lua_State* L, const char* key) {
-	lua_getfield(L, -1, key);
-	const bool v = lua_toboolean(L, -1);
-	lua_pop(L, 1);
-	return v;
-}
 std::vector<float> Numbers(lua_State* L, int t) {
 	std::vector<float> out;
 	if (!lua_istable(L, t)) return out;
@@ -109,50 +96,6 @@ int LValues(lua_State* L) {
 	r->state.repairSteps = Num(L, "repair_steps");
 	r->state.empty = {Num(L, "speed"), Num(L, "accel"), Num(L, "turn")};
 	FuelApi::SetLowDefault(r->state.lowFuel);
-	FuelApi::Drive();
-	return 0;
-}
-
-CY::Def ReadDef(lua_State* L) {   // of the table on top
-	CY::Def d;
-	const std::vector<float> slots = List(L, "slots");
-	d.hasSlots = slots.size() == d.slots.size();
-	if (d.hasSlots) std::copy(slots.begin(), slots.end(), d.slots.begin());
-	d.unloadInterval = Get(L, "unload_interval");
-	d.storage = Get(L, "storage");
-	d.naval = Flag(L, "naval");
-	d.loadRate = Get(L, "load_rate");
-	d.size = static_cast<int32_t>(Get(L, "size").value_or(0.0f)) - 1;   // DESIGN: 1 small, 2 medium, 3 large; none: no size
-	d.spacing = List(L, "spacing");
-	d.loadTime = List(L, "load_time");
-	if (d.loadTime.size() < 2) d.loadTime.clear();   // DESIGN: two points
-	d.padSlots = Get(L, "pad_slots");
-	d.refuel = Get(L, "refuel");
-	d.repairAmount = Num(L, "repair_amount");
-	d.repairEnergy = Num(L, "repair_energy");
-	d.fuelCap = Num(L, "fuel_cap");
-	d.canDock = Flag(L, "dock");
-	d.canCall = Flag(L, "call");
-	d.canTransport = Flag(L, "transport");
-	d.winged = Flag(L, "winged");
-	d.padSize = Get(L, "pad_size");
-	d.rise90 = Get(L, "rise90");
-	d.climbRate = Get(L, "climb_rate");
-	d.combatTurn = Get(L, "combat_turn");
-	d.idleLand = Get(L, "idle_land");
-	return d;
-}
-
-int LDefs(lua_State* L) {
-	Carry* r = Self(L);
-	luaL_checktype(L, A1, LUA_TTABLE);
-	const int n = unitDefHandler->NumUnitDefs();
-	r->state.defs.assign(static_cast<size_t>(n) + 1, {});
-	for (int id = 1; id <= n; ++id) {
-		lua_rawgeti(L, A1, id);
-		if (lua_istable(L, -1)) r->state.defs[static_cast<size_t>(id)] = ReadDef(L);
-		lua_pop(L, 1);
-	}
 	return 0;
 }
 
@@ -186,8 +129,6 @@ int LNote(lua_State* L) {
 	if (it == r->state.notes.end()) return 0;
 	return Push(L, static_cast<float>(it->second.n)) + Push(L, static_cast<float>(it->second.frame));
 }
-int LLoaded(lua_State* L) { Self(L)->Loaded(Int(L, A1), Int(L, A2), Int(L, A3)); return 0; }
-int LUnloaded(lua_State* L) { Self(L)->Unloaded(Int(L, A1), Int(L, A2)); return 0; }
 int LStore(lua_State* L) { Self(L)->Store(Int(L, A1), Int(L, A2)); return 0; }
 int LRelease(lua_State* L) { return Push(L, static_cast<float>(Self(L)->Release(Int(L, A1)))); }
 int LPend(lua_State* L) { Self(L)->Pend(Int(L, A1), Int(L, A2)); return 0; }
@@ -196,20 +137,6 @@ int LFree(lua_State* L) { return Push(L, Self(L)->FreePlaces(Int(L, A1))); }
 int LStoredCount(lua_State* L) { return Push(L, static_cast<float>(Self(L)->state.StoredCount(Int(L, A1)))); }
 int LStored(lua_State* L) { return PushIds(L, Self(L)->state.stored, Int(L, A1)); }
 int LCarrierOf(lua_State* L) { return PushId(L, Self(L)->state.carrierOf, Int(L, A1)); }
-Carry::OrderIn OrderOf(lua_State* L) {
-	Carry::OrderIn o{Int(L, A1), Int(L, A2), Int(L, A3), Int(L, A4), Numbers(L, A5), false};
-	o.shift = lua_toboolean(L, A6);
-	return o;
-}
-int LCargoAllow(lua_State* L) { Carry* r = Self(L); return Push(L, r->AllowCargoOrder(OrderOf(L))); }
-int LAllowLoad(lua_State* L) { return Push(L, Self(L)->AllowLoad(Int(L, A1), Int(L, A2))); }
-int LPreDamaged(lua_State* L) { return Push(L, Self(L)->PreDamaged(Int(L, A1), luaL_checkfloat(L, A2))); }
-int LCargoFrame(lua_State* L) {
-	ScopedTimer t(hashString("KT1::Carry"));
-	Self(L)->CargoFrame(Int(L, A1));
-	return 0;
-}
-int LCargoDestroyed(lua_State* L) { Self(L)->CargoDestroyed(Int(L, A1)); return 0; }
 int LSetCargoDies(lua_State* L) { Self(L)->state.cargoDies = lua_toboolean(L, A1); return 0; }
 int LSetNavalInterval(lua_State* L) { Self(L)->state.navalInterval = luaL_checkfloat(L, A1); return 0; }
 
@@ -245,40 +172,17 @@ int LRefuel(lua_State* L) { return Push(L, Self(L)->CarrierRefuel(Int(L, A1))); 
 int LRepairRate(lua_State* L) { return Push(L, Self(L)->CarrierRepairRate(Int(L, A1))); }
 int LSetAutoDock(lua_State* L) { Self(L)->state.autoDock = lua_toboolean(L, A1); return 0; }
 int LIdleLandFailures(lua_State* L) { return Push(L, static_cast<float>(Self(L)->state.idleLandFailures)); }
-int LCreated(lua_State* L) { Self(L)->Created(Int(L, A1), Int(L, A2)); return 0; }
-int LPadsDestroyed(lua_State* L) { Self(L)->PadsDestroyed(Int(L, A1)); return 0; }
-int LPadsFrame(lua_State* L) {
-	ScopedTimer t(hashString("KT1::Carry"));
-	Self(L)->PadsFrame(Int(L, A1));
-	return 0;
-}
-int LDamaged(lua_State* L) { Self(L)->Damaged(Int(L, A1), luaL_checkfloat(L, A2)); return 0; }
-int LOrdered(lua_State* L) { Self(L)->Ordered(Int(L, A1), Int(L, A2)); return 0; }
-int LFallback(lua_State* L) {
-	Carry* r = Self(L);
-	bool remove = false;
-	r->Fallback(OrderOf(L), remove);
-	return Push(L, remove);
-}
-int LAllow(lua_State* L) {
-	Carry* r = Self(L);
-	return Push(L, static_cast<float>(static_cast<int>(r->AllowOrder(OrderOf(L)))));
-}
-
 } // namespace
 
 void Carry::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Defs", LDefs}, {"Fits", LFits}, {"SelectLoad", LSelectLoad}, {"Used", LUsed},
-		{"Full", LFull}, {"NoteRefused", LNoteRefused}, {"Note", LNote}, {"Loaded", LLoaded}, {"Unloaded", LUnloaded}, {"Store", LStore},
+	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Fits", LFits}, {"SelectLoad", LSelectLoad}, {"Used", LUsed},
+		{"Full", LFull}, {"NoteRefused", LNoteRefused}, {"Note", LNote}, {"Store", LStore},
 		{"Release", LRelease}, {"Pend", LPend}, {"IsCarrier", LIsCarrier}, {"Free", LFree}, {"StoredCount", LStoredCount}, {"Stored", LStored},
-		{"CarrierOf", LCarrierOf}, {"CargoAllow", LCargoAllow}, {"AllowLoad", LAllowLoad}, {"PreDamaged", LPreDamaged},
-		{"CargoFrame", LCargoFrame}, {"CargoDestroyed", LCargoDestroyed}, {"SetCargoDies", LSetCargoDies},
+		{"CarrierOf", LCarrierOf}, {"SetCargoDies", LSetCargoDies},
 		{"SetNavalInterval", LSetNavalInterval}, {"Size", LSize}, {"Capacity", LCapacity}, {"FreeSlots", LFreeSlots}, {"FitsPad", LFitsPad},
 		{"Pick", LPick}, {"Occupants", LOccupants}, {"Waiting", LWaiting}, {"PadOf", LPadOf}, {"SlotOf", LSlotOf}, {"Emptied", LEmptied},
 		{"Restoring", LRestoring}, {"Needs", LNeeds}, {"Leave", LLeave}, {"Attach", LAttach}, {"Refuel", LRefuel},
-		{"RepairRate", LRepairRate}, {"SetAutoDock", LSetAutoDock}, {"IdleLandFailures", LIdleLandFailures}, {"Created", LCreated},
-		{"PadsDestroyed", LPadsDestroyed}, {"PadsFrame", LPadsFrame}, {"Damaged", LDamaged}, {"Ordered", LOrdered},
-		{"Fallback", LFallback}, {"Allow", LAllow}};
+		{"RepairRate", LRepairRate}, {"SetAutoDock", LSetAutoDock}, {"IdleLandFailures", LIdleLandFailures}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

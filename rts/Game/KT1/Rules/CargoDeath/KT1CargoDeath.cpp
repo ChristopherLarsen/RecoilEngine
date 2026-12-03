@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/ord_cargo_death.lua. While it is on that gadget hands its call-ins over at its own place, credits the
 //             killer and releases the wrecks.
 // Switch:     mod option kt1_cargodeath (default off); needs kt1_carry on
-// Config:     none: the carry modes and command units come from the gadget, and are saved
+// Config:     gamedata/kt1/cargodeath.lua: the carry list; the rest from the unit defs' custom params
 // Timer:      KT1::CargoDeath
 // Lua:        Spring.KT1.CargoDeath (CargoDeathLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -20,9 +20,13 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
+#include "Lua/LuaParser.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
@@ -43,9 +47,70 @@ CargoDeath* CargoDeath::Find() {
 
 void CargoDeath::Start() {
 	CTimeProfiler::RegisterTimer("KT1::CargoDeath");
+	BuildDefs();
 	if (Carry::Find() != nullptr) return;
 	LOG_L(L_FATAL, "[KT1] kt1_cargodeath needs kt1_carry on");
 	std::abort();
+}
+
+void CargoDeath::LoadConfig(const LuaTable& t) {
+	const auto list = [&t](const char* key) {
+		std::vector<std::string> out;
+		const LuaTable l = t.SubTable(key);
+		for (int i = 1; i <= l.GetLength(); ++i) out.push_back(l.GetString(i, ""));
+		return out;
+	};
+	insideCodes = list("inside");
+	outsideCodes = list("outside");
+}
+
+// REQ ORD-014 R0: the carry list by code, else inside when it has internal storage
+void CargoDeath::BuildDefs() {
+	const auto has = [](const std::vector<std::string>& l, const std::string& c) { return std::find(l.begin(), l.end(), c) != l.end(); };
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		if (ud.id <= 0) continue;
+		const auto param = [&ud](const char* key) {
+			const auto it = ud.customParams.find(key);
+			return it != ud.customParams.end() ? it->second : std::string();
+		};
+		const std::string code = param("eco_code");
+		const bool inside = has(insideCodes, code) || (!has(outsideCodes, code) && ud.customParams.find("spc_carry_storage_slots") != ud.customParams.end());
+		if (inside) state.inside.insert(ud.id);
+		if (param("command_unit") == "1") state.command.insert(ud.id);
+	}
+}
+
+void CargoDeath::LuaPasses(std::vector<LuaPass>& out) const {
+	out.push_back({"Cargo death", 1, {"GameFrame", "UnitDamaged", "UnitLoaded", "UnitUnloaded", "UnitDestroyed", "UnitCreated"}, {}, {}});
+}
+void CargoDeath::RunPass(const std::string&, int frame) {
+	Frame(frame);
+	Flush();
+}
+
+bool CargoDeath::NoBlast(int32_t unit, int32_t weaponDef) {
+	const CD::Fate* f = FateOf(unit, weaponDef);
+	Flush();
+	return f != nullptr && f->kind != CD::COMMAND;   // R3 keeps it
+}
+
+void CargoDeath::FallStarted(int32_t t, int32_t team, int32_t attacker, int32_t attackerTeam) {
+	if (FallBegins(t)) Veterancy::CreditCargo(t, team, attacker, attackerTeam);   // R5, before the cargo goes
+	Fall(t);
+	Flush();
+}
+
+void CargoDeath::Flush() {
+	std::vector<Doors::Note> list;
+	list.swap(notes);
+	for (Doors::Note& n : list) {
+		if (n.kind == "log") {
+			if (takes) notes.push_back(std::move(n));
+			continue;
+		}
+		const std::vector<float>& v = n.values;   // unit, x, y, z, step
+		Wrecks::ReleaseAt(static_cast<int>(v[0]), v[1], v[2], v[3], static_cast<int>(v[4]));   // DESIGN: the note's values
+	}
 }
 
 void CargoDeath::Save(Core::Registry::Writer& w) const {

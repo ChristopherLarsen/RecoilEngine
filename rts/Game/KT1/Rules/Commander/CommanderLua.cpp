@@ -5,15 +5,31 @@
 //   MoveAllow(u, cmd, params, shift) -> allowed  MoveFrame(f)  ShotAllow(u, team) -> allowed  Auto(u, on)  ShotCreated(pro, owner)  ShotGone(pro)
 //   Impact(pro, x, y, z, attacker | nil)  ShotFrame(f)  Forget(u)  Died(u)  Gone(u)  Unit(u) -> born, team, arriving, at start, dead | nil  Notes()
 
+#include <cstdlib>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Host/DisplayEvents.h"
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/Log/ILog.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
 
@@ -51,12 +67,18 @@ struct Take {                       // the values in their structs' order
 	template<class... T> void operator()(T&... v) { (One(v), ...); }
 };
 
+void ReadValues(CO::Values& values, const std::vector<float>& list, size_t& taken) {
+	Take take{list};
+	values.Walk(take);
+	taken = take.at;
+}
+
 int LValues(lua_State* L) {
 	Commander* r = Self(L);
 	const std::vector<float> list = Numbers(L, A1);
-	Take take{list};
-	r->state.values.Walk(take);
-	if (take.at != list.size()) luaL_error(L, "KT1.Commander.Values: %d numbers, not %d", static_cast<int>(list.size()), static_cast<int>(take.at));
+	size_t taken = 0;
+	ReadValues(r->state.values, list, taken);
+	if (taken != list.size()) luaL_error(L, "KT1.Commander.Values: %d numbers, not %d", static_cast<int>(list.size()), static_cast<int>(taken));
 	return 0;
 }
 int LDef(lua_State* L) {
@@ -123,9 +145,181 @@ int LUnit(lua_State* L) {
 	lua_pushboolean(L, c.dead);
 	return 5;   // DESIGN: the values pushed
 }
-int LNotes(lua_State* L) { return Doors::PushNotes(L, Self(L)->notes); }
+int LNotes(lua_State* L) { Self(L)->takes = true; return Doors::PushNotes(L, Self(L)->notes); }
+
+constexpr const char* CORE = "Command unit core";
+constexpr const char* DEATH = "Command unit death blast";
+constexpr const char* MOVES = "Command unit order latency";
+constexpr const char* SHOTS = "Command unit special shot";
+constexpr int32_t SHOT_AUTO = 39100;   // DESIGN (unit_cmd_shot.lua): the toggle's command
+constexpr const char* AUTO_OFF = "Auto shot off";
+constexpr const char* AUTO_ON = "Auto shot on";
+
+int LCoreAllow(lua_State* L) {   // u, cmd, the order's player
+	Commander* r = Self(L);
+	return Yes(L, r->Allow(Int(L, A1), Int(L, A2), r->playerOrder || !Bool(L, A3)));
+}
+int LPod(lua_State* L) {         // the pod never takes damage
+	if (Int(L, A1) != static_cast<int>(Self(L)->state.values.arrival.podDef)) return 0;
+	lua_pushnumber(L, 0.0f);
+	lua_pushnumber(L, 0.0f);
+	return 2;   // DESIGN: the values pushed
+}
+int LDeath(lua_State* L) {       // u, its def
+	Commander* r = Self(L);
+	if (!r->state.IsCommand(Int(L, A2))) return 0;
+	const int u = Int(L, A1);
+	if (!EcoFrameApi::HasNoBlast(u)) {
+		r->Died(u);
+		return 0;
+	}
+	EcoFrameApi::NoBlast(u, false);
+	return LGone(L);
+}
+int LMoveOrder(lua_State* L) {   // u, cmd, params, options
+	lua_getfield(L, A4, "shift");
+	const bool shift = Bool(L, -1);
+	return Yes(L, Self(L)->MoveAllow(Int(L, A1), Int(L, A2), Numbers(L, A3), shift));
+}
+int LShotDesc(lua_State* L) {    // u, its def
+	CUnit* u = Doors::Unit(Int(L, A1));
+	if (u == nullptr || !Self(L)->state.IsCommand(Int(L, A2))) return 0;
+	SCommandDescription d;
+	d.id = SHOT_AUTO;
+	d.type = CMDTYPE_ICON_MODE;
+	d.name = "Auto shot";
+	d.action = "cmd_shot_auto";
+	d.tooltip = "Special shot automatic mode (REQ CMD-005 v3 R1)";
+	d.params = {"0", AUTO_OFF, AUTO_ON};
+	Doors::InsertDesc(*u, std::move(d));
+	return 0;
+}
+int LShotOrder(lua_State* L) {   // u, its def, team, cmd, params
+	Commander* r = Self(L);
+	const int cmd = Int(L, A4);
+	if ((cmd != SHOT_AUTO && cmd != CMD_MANUALFIRE) || !r->state.IsCommand(Int(L, A2))) return Yes(L, true);
+	const int u = Int(L, A1);
+	if (cmd == CMD_MANUALFIRE) return Yes(L, r->ShotAllow(u, Int(L, A3)));
+	const std::vector<float> params = Numbers(L, A5);
+	const bool on = !params.empty() && params[0] == 1.0f;
+	if (on) r->state.automatic[u] = 1;
+	else r->state.automatic.erase(u);
+	if (CUnit* unit = Doors::Unit(u)) Doors::EditDescParams(*unit, SHOT_AUTO, {on ? "1" : "0", AUTO_OFF, AUTO_ON});
+	return Yes(L, false);
+}
+bool IsShot(lua_State* L, int i) { return lua_isnumber(L, i) && lua_toint(L, i) == static_cast<int>(Self(L)->state.values.shot.weapon); }
+int LShotMade(lua_State* L) {    // projectile, owner, weapon def
+	if (IsShot(L, A3) && lua_isnumber(L, A2)) Self(L)->ShotCreated(Int(L, A1), Int(L, A2));
+	return 0;
+}
+int LShotBlast(lua_State* L) {   // weapon def, x, y, z, attacker, projectile
+	if (!IsShot(L, A1)) return Yes(L, false);
+	const float p[3] = {Num(L, A2), Num(L, A3), Num(L, A4)};
+	Self(L)->Impact(luaL_optint(L, A6, Doors::NO_UNIT), p, lua_isnumber(L, A5) ? lua_toint(L, A5) : Doors::NO_UNIT);
+	return Yes(L, false);
+}
 
 } // namespace
+
+void Commander::LoadConfig(const LuaTable& t) {
+	const LuaTable v = t.SubTable("values");
+	for (int i = 1; i <= v.GetLength(); ++i) list.push_back(v.GetFloat(i, 0.0f));
+	const LuaTable a = t.SubTable("death_blast");
+	std::vector<std::string> classes;
+	a.GetKeys(classes);
+	for (const std::string& c : classes) deathScale[c] = a.GetFloat(c, 1.0f);
+	regen = t.GetFloat("regen", 0.0f);
+	incomeTick = t.GetFloat("income_tick", 0.0f);
+}
+
+void Commander::BuildDefs() {
+	size_t taken = 0;
+	if (!list.empty()) ReadValues(state.values, list, taken);
+	if (taken != list.size()) LOG_L(L_ERROR, "[KT1] Commander: %d values, not %d", static_cast<int>(list.size()), static_cast<int>(taken));
+	const auto weapon = [](const char* name) {
+		const WeaponDef* wd = weaponDefHandler->GetWeaponDef(name);
+		return wd != nullptr ? static_cast<float>(wd->id) : static_cast<float>(Doors::NO_UNIT);
+	};
+	const UnitDef* pod = unitDefHandler->GetUnitDefByName("m1_droppod");
+	state.values.arrival.podDef = pod != nullptr ? static_cast<float>(pod->id) : static_cast<float>(Doors::NO_UNIT);
+	state.values.shot.weapon = weapon("hum_cmd_shot");
+	state.values.death.weapon = weapon("hum_cmd_deathfx");
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+		if (ud.id <= 0) continue;
+		const auto param = [&ud](const char* key) {
+			const auto it = ud.customParams.find(key);
+			return it != ud.customParams.end() ? it->second : std::string();
+		};
+		std::string cls = param("armour_class");
+		if (cls.empty()) cls = "default";
+		auto scale = deathScale.find(cls);
+		if (scale == deathScale.end()) scale = deathScale.find("default");
+		CO::Def& d = state.defs[ud.id];
+		d.command = param("command_unit") == "1";
+		d.mobile = ud.canmove && ud.speed > 0;
+		d.structure = cls == "structure";
+		d.deathScale = scale != deathScale.end() ? scale->second : 1.0f;
+		const std::string own = param("cmd_regen");
+		d.regen = own.empty() ? regen : std::strtof(own.c_str(), nullptr);
+	}
+}
+
+void Commander::LuaPasses(std::vector<LuaPass>& out) const {
+	const std::vector<int32_t> shot = {static_cast<int32_t>(state.values.shot.weapon)};
+	out.push_back({CORE, -10, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "UnitPreDamaged"}, {}, {}});   // DESIGN: the gadget layer
+	out.push_back({DEATH, 0, {"UnitDestroyed"}, {}, {}});
+	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitDestroyed"}, {}, {}});
+	if (shot[0] < 0) return;
+	out.push_back({SHOTS, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "ProjectileCreated", "ProjectileDestroyed", "Explosion"}, shot, shot});
+}
+
+void Commander::RunPass(const std::string& name, int frame) {
+	if (name == MOVES) MoveFrame(frame);
+	if (name == SHOTS) ShotFrame(frame);
+	if (name != CORE) return;
+	if (!takes) notes.clear();
+	ScopedTimer t(hashString("KT1::Commander"));
+	float mass = 0, energy = 0;
+	std::tie(mass, energy) = MatchOptionsApi::StartExtra();
+	Frame(frame, incomeTick, mass, energy);
+}
+
+int Commander::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
+	using PassDoors::Answer;
+	if (name == CORE) return Answer(L, first, callin, {{"UnitCreated", LCreated, {0}}, {"UnitDestroyed", LDestroyed, {0}}, {"AllowCommand", LCoreAllow, {0, 3, 7}}, {"UnitPreDamaged", LPod, {1}}});   // DESIGN: the call-ins' arguments
+	if (name == DEATH) return Answer(L, first, callin, {{"UnitDestroyed", LDeath, {0, 1}}});
+	if (name == MOVES) return Answer(L, first, callin, {{"AllowCommand", LMoveOrder, {0, 3, 4, 5}}, {"UnitDestroyed", LMoveForget, {0}}});   // DESIGN: the call-ins' arguments
+	return Answer(L, first, callin, {{"UnitCreated", LShotDesc, {0, 1}}, {"UnitDestroyed", LForget, {0}}, {"AllowCommand", LShotOrder, {0, 1, 2, 3, 4}},   // DESIGN: the call-ins' arguments
+		{"ProjectileCreated", LShotMade, {0, 1, 2}}, {"ProjectileDestroyed", LShotGone, {0}}, {"Explosion", LShotBlast, {0, 1, 2, 3, 4, 5}}});   // DESIGN: the call-ins' arguments
+}
+
+// "cmdorder:<unitID>:<cmdID>:<p1>,<p2>,...:<coded options>" (ui_select_command_unit): a player's order to his command unit
+bool Commander::PlayerMessage(const std::string& msg, int player) {
+	if (msg.compare(0, 9, "cmdorder:") != 0) return false;   // DESIGN: the text's length
+	std::vector<std::string> part;
+	size_t at = 9;                                           // DESIGN: the text's length
+	for (size_t i = msg.find(':', at); i != std::string::npos; at = i + 1, i = msg.find(':', at)) part.push_back(msg.substr(at, i - at));
+	part.push_back(msg.substr(at));
+	const auto whole = [](const std::string& s) { return !s.empty() && s.find_first_not_of("0123456789", s[0] == '-' ? 1 : 0) == std::string::npos && s != "-"; };
+	if (part.size() != 4 || !whole(part[0]) || !whole(part[1]) || !whole(part[3])) return true;   // DESIGN: the text's parts
+	const int32_t id = std::atoi(part[0].c_str());
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr || state.units.count(id) == 0 || !playerHandler.IsValidPlayer(player)) return true;
+	const CPlayer* p = playerHandler.Player(player);
+	if (p->spectator || p->team != u->team) return true;
+	std::vector<float> params;
+	const char* s = part[2].c_str();   // DESIGN: the text's parts
+	while (*s != '\0') {
+		char* end = nullptr;
+		const float v = std::strtof(s, &end);
+		if (end != s) params.push_back(v);
+		s = *end == ',' || (end == s && *end != '\0') ? end + 1 : end;
+	}
+	playerOrder = true;
+	Doors::Order(*u, std::atoi(part[1].c_str()), params, std::atoi(part[3].c_str()));   // DESIGN: the text's parts
+	playerOrder = false;
+	return true;
+}
 
 void Commander::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Def", LDef}, {"Created", LCreated}, {"Destroyed", LDestroyed}, {"Allow", LAllow},

@@ -22,6 +22,7 @@ struct WrecksConfig {
 	float min_fraction_built = 0.4f;                      // PLACEHOLDER (design/rules.lua)
 	float delay_s = 0.5f;                                 // PLACEHOLDER (design/rules.lua eco.wreck_delay; REQ ECO-009 R6)
 	float explosion_damage_scale = 1.0f;                  // DESIGN: neutral, the data file gives it (wreck_values.lua)
+	bool rate_fix = true;                                 // false: the old walk (mod option lua_rate_fix 0: same-seed dumps)
 	float pose_hold_s = 2.0f;                             // DESIGN: a posed wreck is turned back every step this long
 	float pose_period_s = 1.0f;                           // DESIGN: then this often
 
@@ -35,6 +36,7 @@ struct WrecksConfig {
 		s.Field("min_fraction_built", min_fraction_built);
 		s.Field("delay_s", delay_s);
 		s.Field("explosion_damage_scale", explosion_damage_scale);
+		s.Field("rate_fix", rate_fix);
 		s.Field("pose_hold_s", pose_hold_s);
 		s.Field("pose_period_s", pose_period_s);
 	}

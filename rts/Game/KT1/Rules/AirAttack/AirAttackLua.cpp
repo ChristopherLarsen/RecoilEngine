@@ -19,7 +19,7 @@ namespace KT1 {
 namespace {
 
 namespace AA = Core::AirAttack;
-enum Arg { A1 = 1, A2, A3, A4, A5, A6 };
+enum Arg { A1 = 1 };
 
 AirAttack* Self(lua_State* L) {
 	AirAttack* r = CLuaHandle::GetHandleSynced(L) ? AirAttack::Find() : nullptr;
@@ -27,40 +27,9 @@ AirAttack* Self(lua_State* L) {
 	return r;
 }
 int Int(lua_State* L, int i) { return luaL_checkint(L, i); }
-float Num(lua_State* L, int i) { return luaL_checkfloat(L, i); }
 int Push(lua_State* L, float v) { lua_pushnumber(L, v); return 1; }
 int Yes(lua_State* L, bool v) { lua_pushboolean(L, v); return 1; }
 
-int LValues(lua_State* L) {
-	AA::Values& v = Self(L)->state.values;
-	v.lead = Num(L, A1);
-	v.driftSteps = Num(L, A2);
-	v.near = Num(L, A3);
-	v.minExtra = Num(L, A4);
-	v.period = Int(L, A5);
-	v.window = Int(L, A6);
-	v.idleEvery = Int(L, A6 + 1);
-	return 0;
-}
-int LCircleDef(lua_State* L) { Self(L)->state.circleDefs[Int(L, A1)] = {Num(L, A2), Num(L, A3), Num(L, A4), Int(L, A5)}; return 0; }
-int LPassDef(lua_State* L) { Self(L)->state.passDefs[Int(L, A1)] = {Num(L, A2), Num(L, A3), Num(L, A4), lua_toboolean(L, A5) != 0}; return 0; }
-int LCircleCreated(lua_State* L) { Self(L)->CircleCreated(Int(L, A1)); return 0; }
-int LCircleDestroyed(lua_State* L) { Self(L)->CircleDestroyed(Int(L, A1)); return 0; }
-int LCircleFrame(lua_State* L) {
-	AirAttack* r = Self(L);
-	ScopedTimer t(hashString("KT1::AirAttack"));
-	r->CircleFrame(Int(L, A1));
-	return 0;
-}
-int LPassCreated(lua_State* L) { Self(L)->PassCreated(Int(L, A1)); return 0; }
-int LPassDestroyed(lua_State* L) { Self(L)->state.passes.erase(Int(L, A1)); return 0; }
-int LPassOrdered(lua_State* L) { Self(L)->PassOrdered(Int(L, A1)); return 0; }
-int LPassFrame(lua_State* L) {
-	AirAttack* r = Self(L);
-	ScopedTimer t(hashString("KT1::AirAttack"));
-	r->PassFrame(Int(L, A1));
-	return 0;
-}
 int LCircle(lua_State* L) {
 	const AirAttack* r = Self(L);
 	const auto it = r->state.circles.find(Int(L, A1));
@@ -96,10 +65,7 @@ int LCount(lua_State* L) {
 } // namespace
 
 void AirAttack::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"CircleDef", LCircleDef}, {"PassDef", LPassDef}, {"CircleCreated", LCircleCreated},
-		{"CircleDestroyed", LCircleDestroyed}, {"CircleFrame", LCircleFrame}, {"PassCreated", LPassCreated}, {"PassDestroyed", LPassDestroyed},
-		{"PassOrdered", LPassOrdered}, {"PassFrame", LPassFrame}, {"Circle", LCircle}, {"Tracked", LTracked}, {"Hold", LHold}, {"Grounded", LGrounded},
-		{"Count", LCount}};
+	static constexpr luaL_Reg DOORS[] = {{"Circle", LCircle}, {"Tracked", LTracked}, {"Hold", LHold}, {"Grounded", LGrounded}, {"Count", LCount}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

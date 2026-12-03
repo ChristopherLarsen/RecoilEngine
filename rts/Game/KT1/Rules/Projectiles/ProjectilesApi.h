@@ -1,0 +1,17 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles: the calls native rules make on a flight.
+
+#ifndef KT1_RULES_PROJECTILES_API_H
+#define KT1_RULES_PROJECTILES_API_H
+
+#include <cstdint>
+
+namespace KT1::ProjectilesApi {
+
+bool SetAim(int32_t projectile, int32_t unit);              // false: no flight
+bool SetAimAt(int32_t projectile, const float (&pos)[3]);
+bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps);
+
+} // namespace KT1::ProjectilesApi
+
+#endif

@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Wrecks {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what WrecksSave or the rule's System writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what WrecksSave or the rule's System writes changes
 
 struct SaveAccess {
 	static void Save(const Book& book, Registry::Writer& out);

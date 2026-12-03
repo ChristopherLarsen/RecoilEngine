@@ -165,7 +165,6 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.name = which;
 		t.work = up.work; t.mass = up.mass; t.energy = up.energy;
 		Doors::Param(*u, "cmd_upgrading", 1);
-		Note("script_started", {me}, Text(state, which));
 	} else if (kind == AB::Task::Remove) {
 		t.slot = which;
 		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
@@ -213,7 +212,6 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 		state.Install(s, *state.Find(s, t.name));
 		PublishSlots(id, s);
 		LOG("[M1] upgrade %s installed on unit %d, frame %d", Text(state, t.name), id, f);
-		Note("script_done", {static_cast<float>(id)}, Text(state, t.name));
 	} else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) {
 		const int32_t cur = s.slots[static_cast<size_t>(t.slot)];
 		if (const AB::Upgrade* up = state.Find(s, cur)) state.Empty(s, *up);

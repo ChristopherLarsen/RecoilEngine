@@ -1,0 +1,157 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Abilities: its config and its defs from the unit defs.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <string>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Lua/LuaParser.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+
+namespace KT1 {
+
+namespace AB = Core::Abilities;
+
+namespace {
+std::string Lower(std::string s) {
+	for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	return s;
+}
+std::optional<AB::Kind> KindAt(const LuaTable& t, const char* key) {
+	const LuaTable k = t.SubTable(key);
+	if (!k.IsValid()) return std::nullopt;
+	return AB::Kind{k.GetFloat("work", 0), k.GetFloat("mass", 0), k.GetFloat("energy", 0)};
+}
+std::optional<float> Maybe(const LuaTable& t, const char* key) {
+	return t.KeyExists(key) ? std::optional<float>(t.GetFloat(key, 0)) : std::nullopt;
+}
+int32_t DefId(const std::string& name) {
+	const UnitDef* ud = name.empty() ? nullptr : unitDefHandler->GetUnitDefByName(name);
+	return ud != nullptr ? ud->id : 0;
+}
+Abilities::CarrierConfig CarrierAt(const LuaTable& t) {
+	Abilities::CarrierConfig c;
+	c.command = t.GetBool("command", false);
+	c.reach = Maybe(t, "reach");
+	c.kind = KindAt(t, "kind");
+	c.toggle = t.GetBool("toggle", false);
+	c.removeUpgrade = t.GetBool("remove_upgrade", false);
+	c.fixedTime = t.GetBool("fixed_time", false);
+	c.fixed = t.GetFloat("fixed", 0);
+	c.retask = t.GetFloat("retask", 0);
+	c.count = static_cast<int32_t>(t.GetFloat("count", -1.0f));   // DESIGN: -1 no count
+	c.unit = t.GetString("unit", "");
+	return c;
+}
+AB::Upgrade UpgradeAt(const LuaTable& t) {
+	AB::Upgrade u;
+	u.name = t.GetInt("name", 0);
+	u.slot = t.GetInt("slot", 0);
+	u.drone = t.GetBool("drone", false);
+	u.work = t.GetFloat("work", 0);
+	u.mass = t.GetFloat("mass", 0);
+	u.energy = t.GetFloat("energy", 0);
+	u.healthAdd = t.GetFloat("health_add", 0);
+	u.regenAdd = t.GetFloat("regen_add", 0);
+	u.damageAdd = t.GetFloat("damage_add", 0);
+	u.massAdd = t.GetFloat("mass_add", 0);
+	u.energyAdd = t.GetFloat("energy_add", 0);
+	u.rate = Maybe(t, "rate");
+	u.rangeUp = Maybe(t, "range_up");
+	u.requires_ = t.GetInt("requires", 0);
+	const LuaTable removes = t.SubTable("removes");
+	const int n = removes.IsValid() ? removes.GetLength() : 0;
+	for (int i = 1; i <= n; ++i) u.removes.push_back(removes.GetInt(i, 0));
+	return u;
+}
+} // namespace
+
+void Abilities::LoadConfig(const LuaTable& t) {
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 8 elmos
+	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
+	const auto n = [&t](const char* key) { return t.GetFloat(key, 0); };
+	AB::Values v;
+	v.regen = n("regen"); v.gunDamage = n("gun_damage"); v.gunRange = n("gun_range"); v.shotRange = n("shot_range");
+	v.buildRate = n("build_rate");
+	v.removeWork = n("remove_work"); v.removeMass = n("remove_mass"); v.removeEnergy = n("remove_energy");
+	v.flat = n("flat"); v.kE = n("k_e"); v.exponent = n("exponent"); v.capE = n("cap_e");
+	v.delay = n("delay"); v.kT = n("k_t"); v.capT = n("cap_t");
+	v.arrivalRadius = n("arrival_radius"); v.arrivalDamage = n("arrival_damage");
+	const LuaTable roles = t.SubTable("roles"), names = t.SubTable("names"), sets = t.SubTable("sets"), codes = t.SubTable("set_codes"), carriers = t.SubTable("carriers");
+	for (size_t i = 0; i < v.roles.size(); ++i) v.roles[i] = roles.GetInt(static_cast<int>(i) + 1, 0);
+	v.drone = KindAt(t, "drone");
+	state.values = v;
+	state.names.clear();
+	state.sets.clear();
+	tips.clear();
+	for (int i = 1; i <= names.GetLength(); ++i) state.names.push_back(names.GetString(i, ""));
+	for (int i = 1; i <= sets.GetLength(); ++i) {
+		const LuaTable set = sets.SubTable(i);
+		state.sets.emplace_back();
+		tips.emplace_back();
+		for (int k = 1; k <= set.GetLength(); ++k) {
+			const LuaTable row = set.SubTable(k);
+			const AB::Upgrade u = UpgradeAt(row);
+			state.sets.back()[u.name] = u;
+			tips.back()[u.name] = row.GetString("tip", "");
+		}
+	}
+	setCodes.clear();
+	for (int i = 1; i <= codes.GetLength(); ++i) setCodes.push_back(codes.GetString(i, ""));
+	std::vector<std::string> keys;
+	if (carriers.IsValid()) carriers.GetKeys(keys);
+	carrierConfigs.clear();
+	for (const std::string& k : keys) carrierConfigs[k] = CarrierAt(carriers.SubTable(k));
+	commandCarrier.reset();
+	if (const LuaTable c = t.SubTable("command_carrier"); c.IsValid()) commandCarrier = CarrierAt(c);
+}
+void Abilities::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
+
+AB::Def Abilities::DefOf(const UnitDef& ud) const {
+	using namespace DefParams;
+	AB::Def o;
+	const std::string code = Text(ud, "eco_code");
+	const bool command = Is(ud, "command_unit", "1");
+	const auto it = carrierConfigs.find(Lower(code));
+	const CarrierConfig* c = it != carrierConfigs.end() ? &it->second : nullptr;
+	o.shareM = Num(ud, "spc_sacrifice_mass_share");
+	o.shareE = Num(ud, "spc_sacrifice_energy_share");
+	if (Has(ud, "spc_drones") && ud.IsBuilderUnit()) {
+		o.exact = c != nullptr && c->reach.has_value();
+		o.reach = o.exact ? *c->reach : ud.buildDistance;
+		if (c != nullptr) o.kind = c->kind;
+		o.drones = std::max(0, static_cast<int32_t>(std::floor(Num(ud, "spc_drones").value_or(0.0f))));
+	}
+	const CarrierConfig* own = c != nullptr && c->command ? c : command && commandCarrier ? &*commandCarrier : nullptr;
+	if (own != nullptr) {
+		if (!o.kind) o.kind = own->kind;
+		o.carrier = true;
+		o.toggle = own->toggle;
+		o.removeUpgrade = own->removeUpgrade;
+		o.fixedTime = own->fixedTime;
+		o.fixed = own->fixed;
+		o.count = own->count;
+		o.unit = DefId(own->unit);
+		o.retask = own->retask;
+	}
+	if (command) o.upgrades = 1;
+	const auto set = std::find(setCodes.begin(), setCodes.end(), code);
+	if (!command && set != setCodes.end()) o.upgrades = static_cast<int32_t>(set - setCodes.begin()) + 2;   // DESIGN: 1 is the command unit's set
+	return o;
+}
+
+void Abilities::BuildDefs() {
+	state.droneDef = DefId("spc_eng_drone");
+	state.defs.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, {});
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec())
+		if (ud.id > 0 && static_cast<size_t>(ud.id) < state.defs.size()) state.defs[static_cast<size_t>(ud.id)] = DefOf(ud);
+}
+
+} // namespace KT1

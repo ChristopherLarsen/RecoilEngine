@@ -52,6 +52,8 @@ struct Answers {
 	virtual bool Live() const = 0;                                   // switched on, not check
 	virtual float ArmourMultOf(int32_t unitDef, const char* damageType) const = 0;
 	virtual bool CrashKillAt(int32_t unit, Core::Damage::CrashKill& out) const = 0;
+	virtual int32_t CrashingSinceOf(int32_t unit) const = 0;
+	virtual bool CrashContactAt(int32_t unit, Core::Damage::CrashContact& out) const = 0;
 	virtual float DeathDelay() const = 0;                            // death_delay_s
 	virtual float LandDeathToWreck() const = 0;                      // land_death_to_wreck_s
 };

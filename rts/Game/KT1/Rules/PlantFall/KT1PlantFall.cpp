@@ -1,9 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: PlantFall (version 1; LUA-FREE S23). What a contact does to a plant: it falls, lies, sinks and goes; a cluster breaks up (REQ MAP-002).
 //
-// Replaces:   LuaRules/Gadgets/map_plants.lua (the rule Plants finds the contacts). While it is on that gadget hands its call-ins over.
+// Replaces:   LuaRules/Gadgets/map_plants.lua (the rule Plants finds the contacts). Its pass
+//             stands in that gadget's place.
 // Switch:     mod option kt1_plantfall (default off)
-// Config:     none: values and kinds come from the gadget, and are saved
+// Config:     gamedata/kt1/plantfall.lua; the kinds come from the feature defs (PlantFallDefs.cpp); both are saved
 // Timer:      KT1::PlantFall
 // Lua:        Spring.KT1.PlantFall (PlantFallLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -71,7 +72,10 @@ PlantFall* PlantFall::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<PlantFall*>(r) : nullptr;
 }
-void PlantFall::Start() { CTimeProfiler::RegisterTimer("KT1::PlantFall"); }
+void PlantFall::Start() {
+	CTimeProfiler::RegisterTimer("KT1::PlantFall");
+	BuildDefs();
+}
 void PlantFall::Save(Core::Registry::Writer& w) const {
 	PF::State copy = state;
 	Core::Registry::WalkOut a(w);

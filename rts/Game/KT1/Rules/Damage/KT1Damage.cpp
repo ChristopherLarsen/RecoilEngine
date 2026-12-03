@@ -45,6 +45,7 @@
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SimHooks.h"
@@ -100,6 +101,10 @@ using Core::SimHost::Phase;
 
 using namespace DamageWorldImpl;
 
+constexpr const char* DOT = "Combat damage";
+constexpr const char* PATTERNS = "Combat impact patterns";
+constexpr const char* BLASTS = "Death blasts";
+
 class DamageRule : public Rule, public Damage::Detail::Answers {
 public:
 	// the last four: on by default (yes, the flip: proven 2026-11-28), check-mode contract (no), intel's fakes (no), saved (H06)
@@ -110,6 +115,16 @@ public:
 		const Core::DenseIndex::Slot s = blast.marked.SlotOf(unit);
 		if (s == Core::DenseIndex::NONE || !blast.crashKill[s].set) return false;
 		out = blast.crashKill[s];
+		return true;
+	}
+	int32_t CrashingSinceOf(int32_t unit) const override {
+		const Core::DenseIndex::Slot s = blast.marked.InRange(unit) ? blast.marked.SlotOf(unit) : Core::DenseIndex::NONE;
+		return s != Core::DenseIndex::NONE ? blast.crashingSince[s] : NONE;
+	}
+	bool CrashContactAt(int32_t unit, Core::Damage::CrashContact& out) const override {
+		const Core::DenseIndex::Slot s = blast.marked.InRange(unit) ? blast.marked.SlotOf(unit) : Core::DenseIndex::NONE;
+		if (s == Core::DenseIndex::NONE || !blast.crashContact[s].set) return false;
+		out = blast.crashContact[s];
 		return true;
 	}
 	float ArmourMultOf(int32_t def, const char* type) const override { return UnitDefArmourMult(armour, defs, def, type); }
@@ -153,7 +168,10 @@ public:
 		BuildDefs();
 		const WeaponDef* blastWd = weaponDefHandler->GetWeaponDef(config.blast_weapon);
 		blastParams = MakeBlastParams(config, GAME_SPEED, blastWd != nullptr ? blastWd->id : NONE);
+		const WeaponDef* scorch = weaponDefHandler->GetWeaponDef("sp_death_unit");
+		world.scorchWeapon = scorch != nullptr ? scorch->id : NONE;
 		world.burstLift = config.crash_burst_lift;
+		driven = true;                                                                 // the passes
 		state.Init(MAX_UNITS);
 		blast.Init(MAX_UNITS);
 		world.falling = &blast.falling;
@@ -161,6 +179,19 @@ public:
 		Damage::Detail::Provide(this);
 		LOG("[KT1] %s: %d weapon defs with rules, %d split, %d splash, %d unit defs with a death blast; mode=%s", NAME, ruled,
 		    splitDefs, splashDefs, blastDefsCount, ModeName(SwitchMode()));
+	}
+
+	// the Lua gadgets' places (game-build docs/engine/LUA-FREE-RUN-ORDER.md)
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		out.push_back({DOT, -10, {"GameFrame"}, {}, {}});       // DESIGN: the gadget layers
+		out.push_back({PATTERNS, -9, {"GameFrame"}, {}, {}});   // DESIGN: the gadget layers
+		out.push_back({BLASTS, 0, {"GameFrame", "UnitCreated", "UnitDamaged", "UnitDestroyed"}, {}, {}});
+	}
+	void RunPass(const std::string& name, int frame) override { Pass(name == DOT ? "dot" : name == PATTERNS ? "patterns" : "blasts", frame); }
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		if (callin == "UnitCreated") EcoFrameApi::NoBlast(luaL_checkint(L, first), false);   // an earlier unit's mark
+		return PassDoors::Answer(L, first, callin, {{"UnitCreated", LBlastCreated, {0}}, {"UnitDamaged", LBlastDamaged, {0, 7, 9, 4}},   // DESIGN: the call-ins' arguments
+			{"UnitDestroyed", LBlastDied, {0, 6}}});   // DESIGN: the call-in's arguments
 	}
 
 	void PushLua(lua_State* L) override {
@@ -183,7 +214,7 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		AdapterSave a;
 		if (version != SAVE_VERSION || !LoadRule(in, defs, state, blast, a, world)) return false;
-		driven = a.driven;
+		driven = true;
 		return true;
 	}
 
@@ -412,15 +443,9 @@ private:
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
 		LuaHooks& h = r->world.hooks;
 		if (h.L != L) { h = LuaHooks{}; h.L = L; }                                    // a reloaded state: the old one is gone
-		const std::pair<const char*, int*> keys[] = {{"flightAim", &h.flightAim}, {"flightWeave", &h.flightWeave}, {"hitEffect", &h.hitEffect}, {"dotTick", &h.dotTick},
-			{"noBlast", &h.noBlast}, {"cargoNoBlast", &h.cargoNoBlast}, {"cargoFall", &h.cargoFall}, {"shieldBlast", &h.shieldBlast},
-			{"shelter", &h.shelter}, {"crashTrail", &h.crashTrail}, {"crashBurst", &h.crashBurst},
-			{"scorch", &h.scorch}, {"blastLog", &h.blastLog}};
-		for (const auto& [key, ref] : keys) {
-			lua_getfield(L, 1, key);
-			if (lua_isfunction(L, -1)) *ref = luaL_ref(L, LUA_REGISTRYINDEX);
-			else lua_pop(L, 1);
-		}
+		lua_getfield(L, 1, "blastLog");
+		if (lua_isfunction(L, -1)) h.blastLog = luaL_ref(L, LUA_REGISTRYINDEX);
+		else lua_pop(L, 1);
 		return 0;
 	}
 

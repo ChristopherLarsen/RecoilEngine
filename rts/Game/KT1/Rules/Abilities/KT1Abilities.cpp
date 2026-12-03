@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/spc_abilities.lua (REQ SPC-005, SPC-007, SPC-008, SPC-016) and unit_cmd_upgrades.lua (REQ CMD-007, CMD-008).
 //             While it is on those gadgets hand their call-ins over at their own places and do what the notes say (Doors::Note).
 // Switch:     mod option kt1_abilities (default off); needs kt1_economy on
-// Config:     elmos_per_mu (default 8, no file). Values and per-def data come from the gadgets, and are saved.
+// Config:     gamedata/kt1/abilities.lua: the values; per-def data from the unit defs (AbilitiesDefs.cpp); both are saved.
 // Timer:      KT1::Abilities
 // Lua:        Spring.KT1.Abilities (AbilitiesLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -35,12 +35,6 @@ namespace { constexpr const char* NAME = "Abilities"; }
 Abilities::Abilities()
 	: Rule({NAME, 1, true, "LuaRules/Gadgets/spc_abilities.lua, unit_cmd_upgrades.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
-void Abilities::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 1 map square = 8 elmos
-	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
-}
-void Abilities::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
-
 Abilities* Abilities::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Abilities*>(r) : nullptr;
@@ -53,6 +47,7 @@ void Abilities::Start() {
 		LOG_L(L_FATAL, "[KT1] kt1_abilities needs kt1_economy on");
 		std::abort();
 	}
+	BuildDefs();
 	consumer = Economy::AddConsumer(NAME, this, &Abilities::Granted);
 }
 

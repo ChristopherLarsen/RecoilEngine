@@ -45,7 +45,7 @@ template<class C> size_t Fields() {
 KT1_CASE("ECOH-CONFIG", "every ECON config describes each of its fields once") {
 	KT1_CHECK_EQ(Fields<KT1::Core::Economy::EconomyConfig>(), size_t(9));
 	KT1_CHECK_EQ(Fields<KT1::Core::BuildSteps::BuildStepsConfig>(), size_t(19));
-	KT1_CHECK_EQ(Fields<KT1::Core::Wrecks::WrecksConfig>(), size_t(11));
+	KT1_CHECK_EQ(Fields<KT1::Core::Wrecks::WrecksConfig>(), size_t(12));
 	KT1_CHECK_EQ(Fields<KT1::Core::EconomyRules::EconomyRulesConfig>(), size_t(15));
 	KT1_CHECK_EQ(Fields<KT1::Core::Placement::PlacementConfig>(), size_t(12));
 }

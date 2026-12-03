@@ -5,6 +5,7 @@
 #define KT1_RULES_CARGODEATH_RULE_H
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/CargoDeath/CargoDeathState.h"
@@ -17,13 +18,22 @@ class CargoDeath : public Rule {
 public:
 	using Fate = Core::CargoDeath::Fate;
 	CargoDeath();
+	void LoadConfig(const LuaTable& t) override;
 	void Start() override;
+	// ord_cargo_death.lua's place among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::CargoDeath::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static CargoDeath* Find();   // the running rule, else nullptr
 
+	bool NoBlast(int32_t unit, int32_t weaponDef);               // it blasts not (R2, R4, D1)
+	void FallStarted(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam);
+	void Flush();                                                // releases the wrecks; the log waits for a development gadget
+	bool takes = false;
 	int32_t Transporter(int32_t unit) const;                     // NO_UNIT: none
 	const Fate* FateOf(int32_t unit, int32_t weaponDef);         // nullptr: not this requirement's
 	bool FallBegins(int32_t transport);                          // its first call, with anything aboard
@@ -40,6 +50,8 @@ public:
 	std::vector<Doors::Note> notes;                              // "log" and "release"
 
 private:
+	std::vector<std::string> insideCodes, outsideCodes;          // the carry list, by unit code
+	void BuildDefs();
 	bool Inside(int32_t transport) const;
 	std::vector<int32_t> Aboard(int32_t transport) const;
 	std::vector<int32_t> Stored(int32_t carrier) const;

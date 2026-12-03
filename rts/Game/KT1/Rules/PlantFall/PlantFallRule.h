@@ -15,7 +15,11 @@ namespace KT1 {
 class PlantFall : public Rule {
 public:
 	PlantFall();
+	void LoadConfig(const LuaTable& t) override;
 	void Start() override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::PlantFall::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -32,6 +36,7 @@ public:
 	Core::PlantFall::State state;
 
 private:
+	void BuildDefs();                 // the plants, from the feature defs
 	void Contact(float x, float z, int32_t feature, int32_t f);
 	void Sink(int32_t f);
 };

@@ -34,8 +34,10 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Projectiles/ProjectileSave.h"
 #include "Game/KT1/Data/LuaParams.h"
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
@@ -102,11 +104,28 @@ public:
 	}
 
 	void Start() override { ReadDefs(); }
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		LuaPass p{"Combat projectiles", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed"}, {}, {}};
+		for (size_t id = 0; id < state.specs.size(); ++id) {
+			const PR::Spec& s = state.specs[id];
+			if (s.flight || s.low || s.straight || s.direct) p.shots.push_back(static_cast<int32_t>(id));
+		}
+		out.push_back(std::move(p));
+	}
+	void RunPass(const std::string&, int frame) override { state.GameFrame(frame, world); }
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}}});   // DESIGN: the call-ins' arguments
+	}
 
 	uint32_t SaveVersion() const override { return PR::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { PR::SaveProjectiles(state, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		return version == PR::SAVE_VERSION && SwitchMode() == Mode::On && PR::LoadProjectiles(state, in);
+	}
+
+	PR::Flight* FlightAt(int32_t projectile) {   // ProjectilesApi.h
+		const auto it = state.flights.find(projectile);
+		return it == state.flights.end() ? nullptr : &it->second;
 	}
 
 	void PushLua(lua_State* L) override {
@@ -323,6 +342,34 @@ private:
 };
 
 } // namespace
+
+namespace ProjectilesApi {
+namespace {
+PR::Flight* Of(int32_t projectile) {
+	ProjectilesRule* r = static_cast<ProjectilesRule*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() ? r->FlightAt(projectile) : nullptr;
+}
+} // namespace
+bool SetAim(int32_t projectile, int32_t unit) {
+	PR::Flight* f = Of(projectile);
+	if (f != nullptr) f->unit = unit;
+	return f != nullptr;
+}
+bool SetAimAt(int32_t projectile, const float (&pos)[3]) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
+	f->unit = NONE;
+	f->aim = PR::V3{pos[0], pos[1], pos[2]};
+	return true;
+}
+bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
+	f->zig = amplitude;
+	f->zigEvery = everySteps;
+	return true;
+}
+} // namespace ProjectilesApi
 
 KT1_REGISTER_SYSTEM(Projectiles, 4720, ProjectilesRule)
 

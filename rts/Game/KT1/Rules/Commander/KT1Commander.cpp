@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/unit_cmd_core.lua, unit_cmd_move.lua, unit_cmd_shot.lua, unit_cmd_death.lua (REQ CMD-001, CMD-003, CMD-005, CMD-009
 //             to CMD-012, MOV-019). While it is on those gadgets hand their call-ins over at their own places.
 // Switch:     mod option kt1_commander (default off)
-// Config:     none: values come from the gadgets, and are saved
+// Config:     gamedata/kt1/commander.lua; the rest from the unit defs; both are saved
 // Timer:      KT1::Commander
 // Lua:        Spring.KT1.Commander (CommanderLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -40,6 +40,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 
@@ -86,7 +87,10 @@ Commander* Commander::Find() {
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Commander*>(r) : nullptr;
 }
 
-void Commander::Start() { CTimeProfiler::RegisterTimer("KT1::Commander"); }
+void Commander::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Commander");
+	BuildDefs();
+}
 
 void Commander::Save(Core::Registry::Writer& w) const {
 	CO::State copy = state;
@@ -106,7 +110,7 @@ void Commander::Log(const char* format, ...) {
 	va_start(args, format);
 	std::vsnprintf(text, sizeof(text), format, args);
 	va_end(args);
-	notes.push_back({"log", {}, text});
+	LOG("%s", text);
 }
 
 // ------------------------------------------------------------------ the core

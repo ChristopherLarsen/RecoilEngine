@@ -42,6 +42,15 @@ bool Release(const SimContext& context, int unit, float x, float y, float z) {
 	return true;
 }
 
+bool ReleaseAt(int unit, float x, float y, float z, int contact) {
+	System* system = Live();
+	if (system == nullptr) return false;
+	const Check::Running scope(NAME, false);
+	system->EnsureReady();
+	CW::Wreck wreck;
+	return system->Core().Release(unit, x, y, z, contact, system->World(), wreck);
+}
+
 void Drop(const SimContext&, int unit) {
 	if (System* system = Writer()) system->Core().Drop(unit);
 }

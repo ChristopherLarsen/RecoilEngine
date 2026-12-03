@@ -20,6 +20,9 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
+#include "Sim/Misc/DamageArray.h"
+#include "Sim/Projectiles/ExplosionGenerator.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -73,6 +76,19 @@ int Run(lua_State* L) {                          // the question, then the argum
 class Host final : public CEventClient {
 public:
 	Host() : CEventClient("[KT1Passes]", LUA_HANDLE_ORDER_RULES, true) { Check(); }
+	// the weapons any pass watches; asked at the first event, when the passes are known
+	bool Watched(const std::vector<int32_t> Core::Registry::LayerPass::* list, std::vector<char>& seen, int def) {
+		if (seen.empty()) {
+			seen.resize(1, 0);
+			for (const auto& p : Registry::Get().Passes().All())
+				for (const int32_t id : p.*list) {
+					if (id < 0) continue;
+					if (seen.size() <= static_cast<size_t>(id)) seen.resize(static_cast<size_t>(id) + 1, 0);
+					seen[static_cast<size_t>(id)] = 1;
+				}
+		}
+		return def >= 0 && static_cast<size_t>(def) < seen.size() && seen[static_cast<size_t>(def)] != 0;
+	}
 
 	bool WantsEvent(const std::string& name) override {
 		if (name == "GameFrame") return true;
@@ -116,6 +132,61 @@ public:
 	}
 	void UnitTaken(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitTaken", u, oldTeam, newTeam); }
 	void UnitGiven(const CUnit* u, int oldTeam, int newTeam) override { Moved("UnitGiven", u, newTeam, oldTeam); }
+	void UnitDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer) override {
+		Tell("UnitDamaged", u, [&](lua_State* L) { Damage(L, *u, attacker, damage, weapon, projectile, paralyzer); });
+	}
+	bool UnitPreDamaged(const CUnit* u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer, float* newDamage, float* impulse) override {
+		if (Fakes::Is(u)) return false;
+		return Change("UnitPreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) { Damage(L, *u, attacker, d, weapon, projectile, paralyzer); });
+	}
+	bool FeaturePreDamaged(const CFeature* f, const CUnit* attacker, float damage, int weapon, int projectile, float* newDamage, float* impulse) override {
+		return Change("FeaturePreDamaged", damage, newDamage, impulse, [&](lua_State* L, float d) {
+			lua_pushnumber(L, f->id);
+			lua_pushnumber(L, f->def->id);
+			lua_pushnumber(L, f->team);
+			lua_pushnumber(L, d);
+			lua_pushnumber(L, weapon);
+			lua_pushnumber(L, projectile);
+			LuaUtils::PushAttackerInfo(L, attacker);
+		});
+	}
+	void UnitCommand(const CUnit* u, const Command& c, int player, bool fromSynced, bool fromLua) override {
+		Tell("UnitCommand", u, [&](lua_State* L) {
+			LuaUtils::PushUnitAndCommand(L, u, c);
+			lua_pushnumber(L, player);
+			lua_pushboolean(L, fromSynced);
+			lua_pushboolean(L, fromLua);
+		});
+	}
+	void UnitLoaded(const CUnit* u, const CUnit* t) override { Cargo("UnitLoaded", u, *t); }
+	void UnitUnloaded(const CUnit* u, const CUnit* t) override { Cargo("UnitUnloaded", u, *t); }
+	void ProjectileCreated(const CProjectile* p) override {
+		Shot("ProjectileCreated", *p, p->owner() != nullptr ? p->owner()->id : -1);   // DESIGN: -1 none, as Lua's
+	}
+	void ProjectileDestroyed(const CProjectile* p) override { Shot("ProjectileDestroyed", *p, p->GetOwnerID()); }
+	bool Explosion(int weapon, const WeaponDef*, const CExplosionParams& e) override {
+		if (!Watched(&Core::Registry::LayerPass::blasts, blasts, weapon)) return false;
+		bool hidden = false;                         // the first yes: no effect is drawn
+		Each("Explosion", [&](lua_State* L) {
+			lua_pushnumber(L, weapon);
+			for (const float v : {e.pos.x, e.pos.y, e.pos.z}) lua_pushnumber(L, v);
+			if (e.owner != nullptr) lua_pushnumber(L, e.owner->id);
+			else lua_pushnil(L);
+			lua_pushnumber(L, e.projectileID);
+		}, [&](lua_State* L, int first) { hidden = lua_toboolean(L, first) != 0; return hidden; });
+		return hidden;
+	}
+	bool CommandFallback(const CUnit* u, const Command& c) override {
+		bool remove = true;                          // a command no pass knows is removed
+		Each("CommandFallback", [&](lua_State* L) { LuaUtils::PushUnitAndCommand(L, u, c); }, [&](lua_State* L, int first) {
+			if (lua_toboolean(L, first) == 0) return false;
+			remove = lua_gettop(L) <= first || lua_isnil(L, first + 1) || lua_toboolean(L, first + 1) != 0;
+			return true;
+		});
+		return remove;
+	}
+	bool AllowUnitTransportLoad(const CUnit* t, const CUnit* u, const float3& pos, bool allowed) override { return Transport("AllowUnitTransportLoad", *t, *u, pos, allowed); }
+	bool AllowUnitTransportUnload(const CUnit* t, const CUnit* u, const float3& pos, bool allowed) override { return Transport("AllowUnitTransportUnload", *t, *u, pos, allowed); }
 	void FeatureCreated(const CFeature* f) override { Feature("FeatureCreated", *f); }
 	void FeatureDestroyed(const CFeature* f) override { Feature("FeatureDestroyed", *f); }
 
@@ -179,12 +250,66 @@ private:
 			lua_pushnumber(L, part);
 		}).first;
 	}
+	static void Damage(lua_State* L, const CUnit& u, const CUnit* attacker, float damage, int weapon, int projectile, bool paralyzer) {
+		Unit(L, u);
+		lua_pushnumber(L, damage);
+		lua_pushboolean(L, paralyzer);
+		lua_pushnumber(L, weapon);
+		lua_pushnumber(L, projectile);
+		LuaUtils::PushAttackerInfo(L, attacker);
+	}
+	void Cargo(const char* callin, const CUnit* u, const CUnit& transport) {
+		Tell(callin, u, [&](lua_State* L) {
+			Unit(L, *u);
+			lua_pushnumber(L, transport.id);
+			lua_pushnumber(L, transport.team);
+		});
+	}
+	bool Transport(const char* callin, const CUnit& t, const CUnit& u, const float3& pos, bool allowed) {
+		return Ask(callin, [&](lua_State* L) {
+			Unit(L, t);
+			Unit(L, u);
+			for (const float v : {pos.x, pos.y, pos.z}) lua_pushnumber(L, v);
+			lua_pushboolean(L, allowed);
+		}).first;
+	}
+	void Shot(const char* callin, const CProjectile& p, int owner) {
+		const WeaponDef* wd = p.weapon ? static_cast<const CWeaponProjectile&>(p).GetWeaponDef() : nullptr;
+		if (wd == nullptr || !Watched(&Core::Registry::LayerPass::shots, shots, wd->id)) return;
+		Ask(callin, [&](lua_State* L) {
+			lua_pushnumber(L, p.id);
+			lua_pushnumber(L, owner);
+			lua_pushnumber(L, wd->id);
+		}, false);
+	}
+	// each pass gets the damage the one before returned; the last impulse given stands
+	template<class Args> bool Change(const char* callin, float damage, float* newDamage, float* impulse, Args args) {
+		float now = damage, push = 1.0f;
+		Each(callin, [&](lua_State* L) { args(L, now); }, [&](lua_State* L, int first) {
+			if (lua_isnumber(L, first)) now = lua_tofloat(L, first);
+			if (lua_gettop(L) > first && lua_isnumber(L, first + 1)) push = lua_tofloat(L, first + 1);
+			return false;
+		});
+		*newDamage = now;
+		*impulse = push;
+		return now == 0.0f && push == 0.0f;
+	}
 	// a unit call-in about a fake reaches no pass (gamedata/fake_units.lua)
 	template<class Args> void Tell(const char* callin, const CUnit* u, Args args) {
 		if (!Fakes::Is(u)) Ask(callin, args, false);
 	}
-	// every pass with the call-in in order; allow: the first no ends it. No answer is a yes. -> allow, drop
+	// a question to the passes; allow: the first no ends it. No answer is a yes. -> allow, drop
 	template<class Args> std::pair<bool, bool> Ask(const char* callin, Args args, bool allow = true) {
+		std::pair<bool, bool> out{true, true};
+		Each(callin, args, [&](lua_State* L, int first) {
+			if (!allow || lua_isnil(L, first) || lua_toboolean(L, first) != 0) return false;
+			out = {false, lua_gettop(L) <= first || lua_toboolean(L, first + 1) != 0};   // the second answer; none is yes
+			return true;
+		});
+		return out;
+	}
+	// every pass with the call-in in order; answer(state, the first answer's place), where there is one, ends it with true
+	template<class Args, class Answer> void Each(const char* callin, Args args, Answer answer) {
 		lua_State* L = stack.L;
 		const int top = lua_gettop(L);
 		for (const auto& p : Registry::Get().Passes().All()) {
@@ -201,13 +326,10 @@ private:
 				lua_settop(L, top);
 				continue;
 			}
-			const bool answered = lua_gettop(L) > top && !lua_isnil(L, top + 1);
-			const bool yes = !answered || lua_toboolean(L, top + 1) != 0;
-			const bool drop = lua_gettop(L) < top + 2 || lua_toboolean(L, top + 2) != 0;   // DESIGN: the second answer; none is yes
+			const bool end = lua_gettop(L) > top && answer(L, top + 1);
 			lua_settop(L, top);
-			if (allow && !yes) return {false, drop};
+			if (end) return;
 		}
-		return {true, true};
 	}
 
 	void Check() {
@@ -233,6 +355,7 @@ private:
 	}
 
 	Stack stack;
+	std::vector<char> shots, blasts;                 // by weapon def: some pass watches it
 	std::string missing;
 	bool told = false;
 };
