@@ -185,6 +185,7 @@ void Panel::PushLua(lua_State* state) {
 }
 
 // false: the panel is off or there is no document, the Lua draws
+// a console line written inside a panel's own call comes back as an event of it: the outer call's state stays
 bool Panel::Enter(lua_State* state) {
 	if (!Enabled() || SwitchMode() != Mode::On || !lua_istable(state, 1) || !Ready()) return false;
 	auto* now = Document();
@@ -230,24 +231,26 @@ void Panel::PushEffects(lua_State* state) {
 }
 
 int Panel::DoStep(lua_State* state) {
+	auto* outer = L;
 	if (!Enter(state)) return 0;
 	// a handler queues nothing more: document events come from the input, between two steps
 	auto queue = std::exchange(bus->queue, {});
 	for (auto& run: queue) run();
 	Update(static_cast<float>(lua_tonumber(state, 2)));
-	L = nullptr;
+	L = outer;
 	lua_pushboolean(state, true);
 	PushEffects(state);
 	return 2;
 }
 
 int Panel::DoEvent(lua_State* state) {
+	auto* outer = L;
 	if (!Enter(state)) return 0;
 	size_t size = 0;
 	const char* name = luaL_checklstring(state, 2, &size);
 	const int base = lua_gettop(state);
 	const int results = Event(std::string(name, size));
-	L = nullptr;
+	L = outer;
 	lua_pushboolean(state, true);
 	lua_insert(state, base + 1);
 	PushEffects(state);
