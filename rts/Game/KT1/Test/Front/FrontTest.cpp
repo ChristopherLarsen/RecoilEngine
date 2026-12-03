@@ -166,3 +166,14 @@ KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {
 	const auto join = LuaReader::Read("return { hostIP = 'h', password = 'p', at = 1000 }").value();
 	KT1_CHECK(CanRejoin(join, 2000.0f) && !CanRejoin(join, 1000.0f + 7 * 3600.0f) && !CanRejoin(Value(false), 0.0f));
 }
+
+KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, each once") {
+	const std::set<std::string> known = {"level_low", "level_hard", "style_mixed", "style_early_attack", "style_defensive", "style_tech"};
+	std::set<std::string> settings, rooms;
+	for (const auto& l: AI_LEVELS) {
+		KT1_CHECK(known.contains(l.setting));
+		settings.insert(l.setting);
+		rooms.insert(l.room);
+	}
+	KT1_CHECK(settings == known && rooms.size() == known.size());
+}

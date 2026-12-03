@@ -8,6 +8,12 @@
 
 namespace KT1::Core::Front {
 
+// AI-009: the room's level or style and the setting the AI reads; every setting is one of gamedata/ai_values.lua levels (the
+// Lua case front_ai_levels checks it)
+struct AiLevel { const char* room; const char* setting; };
+inline constexpr AiLevel AI_LEVELS[] = {{"low", "level_low"}, {"hard", "level_hard"}, {"mixed", "style_mixed"},
+	{"early_attack", "style_early_attack"}, {"defensive", "style_defensive"}, {"tech", "style_tech"}};
+
 // what a script takes from the running game
 struct ScriptFacts {
 	std::string game;                                // "<name> <version>"
@@ -101,11 +107,9 @@ private:
 			"share_on_defeat", "unit_cap_share", "start_mode", "start_spots", "restrict_categories", "restrict_units", "data"};
 		return keys.contains(key);
 	}
-	static std::string LevelOf(const std::string& level) {   // AI-009: the room's level or style -> the setting the AI reads
-		static const std::map<std::string, std::string> levels = {{"low", "level_low"}, {"hard", "level_hard"}, {"mixed", "style_mixed"},
-			{"early_attack", "style_early_attack"}, {"defensive", "style_defensive"}, {"tech", "style_tech"}};
-		const auto l = levels.find(level);
-		return l == levels.end() ? std::string() : l->second;
+	static std::string LevelOf(const std::string& level) {
+		for (const auto& l: AI_LEVELS) if (level == l.room) return l.setting;
+		return {};
 	}
 	void Options() {
 		std::vector<std::string> cheat, levels;

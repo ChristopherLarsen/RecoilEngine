@@ -1,0 +1,108 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The selection marker (code/LuaUI/Widgets/hud_reticle.lua, docs/ui/SELECTION-RETICLE.md): four chamfered corner brackets on the
+// ground round each selected unit, white with a soft black glow.
+
+#include "InputPanel.h"
+
+#include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Host/InputWorld.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/myGL.h"
+
+namespace KT1 {
+namespace {
+
+namespace I = Core::Input;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "InputReticle";
+constexpr size_t MOST = 400;              // DESIGN: drawn a frame
+constexpr float LIFT = 1.5f, STEP = 6.0f, GLOW = 1.0f;     // DESIGN: elmos
+constexpr float WHITE = 0.95f, DARK = 0.7f;                // DESIGN: the stroke's and the glow's opacity
+constexpr float AROUND = 1.5f, OFFSET = -4.0f;             // DESIGN: view test, depth bias
+constexpr I::Xz SIGNS[] = {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -1.0f}};
+
+struct Tone { float grey, alpha; };
+
+// a band on the ground along a bracket from offset d1 to d2 (across the line), split so it follows the slope; mitred joins
+void Band(float cx, float cz, const I::Bracket& pts, float d1, float d2, Tone a, Tone b) {
+	const auto off = I::MitreOffsets(pts);
+	const auto put = [](float x, float z, Tone t) {
+		glColor4f(t.grey, t.grey, t.grey, t.alpha);
+		glVertex3f(x, U::Height(x, z) + LIFT, z);
+	};
+	glBegin(GL_TRIANGLE_STRIP);
+	for (size_t i = 0; i + 1 < pts.size(); ++i) {
+		const float sx = pts[i + 1].x - pts[i].x, sz = pts[i + 1].z - pts[i].z;
+		const int steps = std::max(1, static_cast<int>(std::ceil(std::hypot(sx, sz) / STEP)));
+		for (int j = i == 0 ? 0 : 1; j <= steps; ++j) {
+			const float t = static_cast<float>(j) / static_cast<float>(steps);
+			const float x = cx + pts[i].x + sx * t, z = cz + pts[i].z + sz * t;
+			const float ox = off[i].x + (off[i + 1].x - off[i].x) * t, oz = off[i].z + (off[i + 1].z - off[i].z) * t;
+			put(x + ox * d1, z + oz * d1, a);
+			put(x + ox * d2, z + oz * d2, b);
+		}
+	}
+	glEnd();
+}
+
+class InputReticle final: public InputPanel {
+public:
+	InputReticle(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_reticle.lua (hud_reticle)")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		if (SwitchMode() != Mode::On) return {};
+		return {0, {{"step", "", ""}, {"callin", "DrawWorldPreUnit", "draw"}}};
+	}
+	void Update(float) override {}
+	int Event(const std::string& name) override {
+		if (name == "draw") Draw();
+		return 0;
+	}
+
+private:
+	struct Place { float x, z, half; };
+
+	void Draw() const {
+		std::vector<Place> list;
+		size_t n = 0;
+		for (const int u: M::Selection()) {
+			if (n++ >= MOST) break;
+			const auto p = HudSites::Place(L, u);
+			if (!p) continue;
+			const auto size = Input::SizesOf(U::Seen(u).def);
+			const float half = I::ReticleHalf(size.x, size.z, Input::RadiusOf(u));
+			if (Input::InView({p->x, U::Height(p->x, p->z), p->z}, half * AROUND)) list.push_back({p->x, p->z, half});
+		}
+		if (list.empty()) return;
+		glEnable(GL_DEPTH_TEST);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(OFFSET, OFFSET);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		constexpr Tone edge{0.0f, DARK}, out{0.0f, 0.0f}, white{1.0f, WHITE};
+		// all glows first, so a neighbour's glow never covers a stroke
+		for (const auto& p: list) for (const auto& s: SIGNS) {
+			const float h = I::ReticleStroke(p.half) * 0.5f;            // DESIGN: half
+			const auto b = I::ReticleBracket(p.half, s.x, s.z);
+			Band(p.x, p.z, b, -h, h, edge, edge);
+			Band(p.x, p.z, b, h, h + GLOW, edge, out);
+			Band(p.x, p.z, b, -h, -h - GLOW, edge, out);
+		}
+		for (const auto& p: list) for (const auto& s: SIGNS) {
+			const float h = I::ReticleStroke(p.half) * 0.5f;            // DESIGN: half
+			Band(p.x, p.z, I::ReticleBracket(p.half, s.x, s.z), -h, h, white, white);
+		}
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glDisable(GL_DEPTH_TEST);
+	}
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(InputReticle, 8311, InputReticle)
+
+} // namespace KT1

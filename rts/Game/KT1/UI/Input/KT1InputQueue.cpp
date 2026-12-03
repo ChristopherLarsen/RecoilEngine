@@ -1,0 +1,329 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Queue editing (code/LuaUI/Widgets/hud_queueedit.lua): the waypoint drag (UI-151 v2), the area attack (INT-43, UIA-026), Stop, and
+// copied and distributed orders (UI-152).
+
+#include "InputPanel.h"
+
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/glExtra.h"
+#include "Rendering/GL/myGL.h"
+
+namespace KT1 {
+namespace {
+
+namespace I = Core::Input;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "InputQueue";
+constexpr float GRAB = 10.0f;             // PLACEHOLDER: pixels to grab a waypoint
+constexpr float AREA_LEAST = 12.0f;       // DESIGN: UI-SPEC 11.2, pixels of an area attack's drag
+constexpr SColor AREA(0.95f, 0.3f, 0.2f, 0.85f);                                // PLACEHOLDER: the attack family
+constexpr HudSites::P::Colour HANDLE{0.95f, 0.9f, 0.6f, 0.9f};                  // PLACEHOLDER: the formation slots' sand
+constexpr float LIFT = 4.0f, HANDLE_R = 12.0f, LINE = 2.0f;                     // DESIGN: elmos, pixels
+constexpr int AREA_SIDES = 48, HANDLE_SIDES = 16;                               // DESIGN
+
+struct Waypoint {
+	I::Point pos;
+	int cmd = 0;
+	std::optional<float> target;          // the order's unit or feature
+};
+
+class InputQueue final: public InputPanel {
+public:
+	InputQueue(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_queue.lua (hud_queueedit)")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		if (SwitchMode() != Mode::On) return {};
+		return {-49, {                    // DESIGN: the widget's layer
+			{"step", "", ""},
+			{"action", "stop", "stopall"},
+			{"action", "stopclear", "stopall"},
+			{"action", "copyorders", "copy"},
+			{"action", "copyorders_add", "copy", {"=add"}},
+			{"action", "distributeorders", "distribute"},
+			{"action", "distributeorders_add", "distribute", {"=add"}},
+			{"callin", "MousePress", "press", {"hudOrderLines.QueueKey"}},
+			{"callin", "MouseMove", "move"},
+			{"callin", "MouseRelease", "release"},
+			{"callin", "CommandNotify", "order", {"~3"}},
+			{"callin", "DrawWorld", "draw"},
+			{"api", "hudQueueEdit.Stop", "stop"},
+			{"api", "hudQueueEdit.StopClear", "stop"},
+			{"api", "hudQueueEdit.CopyOrders", "copy"},
+			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
+			{"api", "hudQueueEdit.AreaAttack", "area"},
+			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
+			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
+			{"api", "hudQueueEdit.Dragging", "dragging"},
+		}};
+	}
+	void Taken() override {
+		drag.reset();
+		area.reset();
+	}
+	void Update(float) override {}
+	int Event(const std::string& name) override {
+		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
+		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
+		if (name == "dragging") return Answer(drag.has_value());
+		if (name == "hovering") {
+			const auto m = Input::Mouse();
+			return Answer(!m.left && U::ActiveId().value_or(0) == 0 && ArgBool(KEY) && At(m.x, m.y));
+		}
+		if (name == "order") {             // an engine stop goes through the same rule
+			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
+			if (stop) Stop(M::Selection());
+			return Answer(stop);
+		}
+		if (name == "at") return PushAt();
+		if (name == "area") return Area();
+		if (name == "move") Move(ArgNumber(0), ArgNumber(1));
+		else if (name == "release") Release(ArgNumber(0), ArgNumber(1));
+		else if (name == "draw") Draw();
+		else if (name == "stopall") Stop(M::Selection());
+		else if (name == "stop") Stop(Listed(0));
+		else if (name == "copy") Copy(ArgBool(0));
+		else if (name == "distribute") Distribute(ArgBool(0));
+		return 0;
+	}
+
+private:
+	struct Drag { Waypoint w; std::optional<I::Point> to; };
+	struct AreaDrag { float x = 0, y = 0; I::Point centre; std::optional<float> radius; };
+
+	static I::Queue QueueOf(lua_State* L, int unit) {
+		I::Queue out;
+		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params)});
+		return out;
+	}
+	static std::vector<int> OwnUnits() {   // UI-151 v2 R2, R4: any own unit, not only the selection
+		auto out = U::OfTeam(M::MyTeam());
+		for (const int u: M::Selection()) if (std::find(out.begin(), out.end(), u) == out.end()) out.push_back(u);
+		return out;
+	}
+	static std::optional<I::Point> Ground(float x, float y) {
+		const auto at = Input::GroundAt(x, y);
+		return at ? std::optional<I::Point>(ToPoint(*at)) : std::nullopt;
+	}
+	// where a queued order points
+	std::optional<I::Point> PointOf(const I::Order& c) const {
+		constexpr size_t PLACE = 3;        // DESIGN: x, y, z
+		if (c.params.size() >= PLACE) return I::Point{c.params[0], c.params[1], c.params[2]};   // DESIGN: x, y, z
+		if (c.params.size() != 1) return std::nullopt;
+		const int id = static_cast<int>(c.params[0]);
+		if (id >= Input::MaxUnits()) {
+			const int feature = id - Input::MaxUnits();
+			const auto at = Input::IsProp(feature) ? std::nullopt : Input::FeaturePlace(L, feature);   // a prop's waypoint is not draggable
+			return at ? std::optional<I::Point>(ToPoint(*at)) : std::nullopt;
+		}
+		const auto at = HudSites::Place(L, id);
+		return at ? std::optional<I::Point>(ToPoint(*at)) : std::nullopt;
+	}
+	// the queued order under a screen point
+	std::optional<Waypoint> At(float x, float y) const {
+		std::optional<Waypoint> best;
+		float nearest = GRAB * Scale();
+		for (const int u: OwnUnits()) {
+			for (const auto& c: QueueOf(L, u)) {
+				const auto p = I::Draggable(c.id) ? PointOf(c) : std::nullopt;
+				if (!p) continue;
+				const auto at = HudSites::OnScreen(p->x, p->y, p->z);
+				const float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
+				if (d > nearest || (best && d >= nearest)) continue;
+				nearest = d;
+				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt};
+			}
+		}
+		return best;
+	}
+	int PushAt() const {                   // checks: (key, x, y) the waypoint's place, order and target
+		const auto w = ArgBool(0) ? At(ArgNumber(1), ArgNumber(2)) : std::nullopt;   // DESIGN: argument places
+		if (!w) return 0;
+		lua_createtable(L, 0, 3);          // DESIGN: fields
+		PushPoint(w->pos);
+		lua_setfield(L, -2, "pos");        // DESIGN: the table under the value
+		lua_pushnumber(L, w->cmd);
+		lua_setfield(L, -2, "cmd");        // DESIGN: the table under the value
+		if (w->target) {
+			lua_pushnumber(L, *w->target);
+			lua_setfield(L, -2, "target"); // DESIGN: the table under the value
+		}
+		return 1;
+	}
+
+	bool Press(bool key, float x, float y, int button) {
+		if (area && button != Input::LEFT_BUTTON) {
+			area.reset();
+			return true;
+		}
+		if (button != Input::LEFT_BUTTON) return false;
+		const auto id = U::ActiveId();
+		if (id == Input::ATTACK && !HudKit::OverHud()) {
+			if (OnMap(x, y)) return false; // the overview map's press is the engine's
+			const auto c = Input::TraceAt(x, y).kind == Input::Hit::Ground ? Ground(x, y) : std::nullopt;
+			if (!c) return false;          // a unit under the cursor: the engine's attack on it
+			area = AreaDrag{x, y, *c, std::nullopt};
+			return true;
+		}
+		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
+		const auto w = key ? At(x, y) : std::nullopt;                   // R1: without the key no marker can be grabbed
+		if (w) drag = Drag{*w, std::nullopt};
+		return w.has_value();
+	}
+	std::optional<float> Radius(const AreaDrag& a, float x, float y) const {
+		const auto p = Past(x, y, a.x, a.y, AREA_LEAST) ? Ground(x, y) : std::nullopt;
+		return p ? std::optional<float>(std::sqrt(SquareTo(p->x, p->z, a.centre.x, a.centre.z))) : std::nullopt;
+	}
+	void Move(float x, float y) {
+		if (drag) if (const auto p = Ground(x, y)) drag->to = p;        // off the map the last point on it stands
+		if (area) area->radius = Radius(*area, x, y);
+	}
+	void Release(float x, float y) {
+		if (const auto a = std::exchange(area, std::nullopt)) {
+			const bool shift = U::Keys().shift;
+			Attack(M::Selection(), a->centre, Radius(*a, x, y), shift);
+			if (!shift) Input::Disarm();
+			return;
+		}
+		const auto d = std::exchange(drag, std::nullopt);
+		if (!d) return;
+		auto hit = HitAt(x, y);
+		std::optional<I::Point> dest;
+		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
+		else if (!d->w.target) dest = d->to;
+		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
+		MoveWaypoint(d->w, dest, hit);
+	}
+	static std::optional<I::Drop> HitAt(float x, float y) {
+		const auto t = Input::TraceAt(x, y);
+		if (t.kind == Input::Hit::Unit) return I::Drop{I::Drop::Kind::Unit, t.id, {}, Input::Allied(t.id)};
+		if (t.kind == Input::Hit::Feature) return I::Drop{I::Drop::Kind::Feature, t.id, {}, false};
+		const auto p = Ground(x, y);
+		return p ? std::optional<I::Drop>(I::Drop{I::Drop::Kind::Ground, 0, *p, false}) : std::nullopt;
+	}
+	// the order in place i of a queue, given again with other params
+	void Replace(int unit, const I::Order& c, size_t i, const std::vector<float>& params) const {
+		std::vector<float> insert{static_cast<float>(i), static_cast<float>(c.id), 0.0f};
+		insert.insert(insert.end(), params.begin(), params.end());
+		Input::Give(L, {unit}, Input::INSERT, insert, Input::ALT);
+		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+	}
+	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
+	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
+		constexpr size_t FOURTH = 3;       // DESIGN: the param after x, y, z
+		const auto map = Input::MapSize();
+		if (dest) dest = I::Inside(*dest, map.x, map.z);
+		for (const int u: OwnUnits()) {
+			const auto queue = QueueOf(L, u);
+			if (w.target) {
+				for (size_t i = 0; i < queue.size(); ++i) {
+					const auto& c = queue[i];
+					if (c.id != w.cmd || c.params.size() != 1 || c.params[0] != *w.target) continue;
+					if (hit) if (const auto params = I::Retarget(c.id, *hit, Input::MaxUnits())) Replace(u, c, i, *params);
+					break;
+				}
+			} else if (dest) {
+				const auto i = I::WaypointIn(queue, w.pos);
+				if (!i) continue;
+				const auto& c = queue[*i];
+				std::vector<float> params{dest->x, dest->y, dest->z};
+				if ((c.id == Input::ATTACK || c.id < 0) && c.params.size() > FOURTH) params.push_back(c.params[FOURTH]);   // a ground attack keeps its area, a build its facing
+				Replace(u, c, *i, params);
+			}
+		}
+	}
+
+	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack
+	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) const {
+		std::vector<std::pair<float, int>> targets;
+		if (radius) for (const int u: Input::EnemiesNear(L, c.x, c.z, *radius)) {
+			const auto at = Input::SightOf(u).los ? HudSites::Place(L, u) : std::nullopt;
+			if (at) targets.emplace_back(SquareTo(at->x, at->z, c.x, c.z), u);
+		}
+		std::sort(targets.begin(), targets.end());
+		const unsigned char shift = append ? Input::SHIFT : 0;
+		if (targets.empty()) Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
+		for (size_t i = 0; i < targets.size(); ++i) Input::Give(L, units, Input::ATTACK, {static_cast<float>(targets[i].second)}, i > 0 ? Input::SHIFT : shift);
+		return static_cast<int>(targets.size());
+	}
+	int Area() const {                     // checks: (units..., then x, y, z, radius or nil, append) as the driver spreads them
+		constexpr int TAIL = 5;            // DESIGN: the arguments after the units
+		const int units = Args() - TAIL;
+		if (units < 0) return 0;
+		std::vector<int> list;
+		for (int i = 0; i < units; ++i) list.push_back(static_cast<int>(ArgNumber(i)));
+		const I::Point c{ArgNumber(units), ArgNumber(units + 1), ArgNumber(units + 2)};          // DESIGN: argument places
+		const auto radius = ArgNil(units + 3) ? std::nullopt : std::optional<float>(ArgNumber(units + 3));   // DESIGN: argument place
+		lua_pushnumber(L, Attack(list, c, radius, ArgBool(units + 4)));                          // DESIGN: argument place
+		return 1;
+	}
+	// owner ruling 2026-11-11: a factory keeps its build queue and its rally
+	void Stop(const std::vector<int>& units) const {
+		std::vector<int> others;
+		for (const int u: units) if (const auto* d = U::Of(L, u); d == nullptr || !d->factory) others.push_back(u);
+		Input::Give(L, others, Input::STOP, {});
+	}
+
+	void GiveAll(const std::vector<I::Given>& plan) const {
+		for (const auto& g: plan) for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.shift ? Input::SHIFT : 0);
+	}
+	void Copy(bool append) {               // UI-152; wording PLACEHOLDER
+		const auto m = Input::Mouse();
+		const auto t = Input::TraceAt(m.x, m.y);
+		if (t.kind != Input::Hit::Unit) return Echo("[HUD] Copy orders: point at the unit whose orders to copy");
+		auto targets = M::Selection();
+		std::erase(targets, t.id);
+		if (targets.empty()) return Echo("[HUD] Copy orders: select the units that should get the orders");
+		const auto queue = QueueOf(L, t.id);
+		if (queue.empty()) return Echo("[HUD] Copy orders: that unit has no orders");
+		GiveAll(I::CopyPlan(queue, targets, false, append));
+		Echo("[HUD] Copied " + std::to_string(queue.size()) + " orders to " + std::to_string(targets.size()) + " units");
+	}
+	void Distribute(bool append) {
+		const auto m = Input::Mouse();
+		const auto at = Ground(m.x, m.y);
+		if (!at) return Echo("[HUD] Distribute orders: point at the ground");
+		std::vector<int> units;
+		std::optional<std::pair<float, int>> source;
+		for (const int u: M::Selection()) {
+			const auto* d = U::Of(L, u);
+			if (d != nullptr && d->factory) continue;
+			units.push_back(u);
+			const auto p = HudSites::Place(L, u);
+			const float distance = p ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
+			if (p && (!source || distance < source->first)) source = {distance, u};
+		}
+		if (!source) return Echo("[HUD] Distribute orders: select units (factories are left out)");
+		const auto queue = QueueOf(L, source->second);
+		if (queue.empty()) return Echo("[HUD] Distribute orders: the unit nearest the pointer has no orders");
+		GiveAll(I::CopyPlan(queue, units, true, append));
+		Echo("[HUD] Distributed " + std::to_string(queue.size()) + " orders over " + std::to_string(units.size()) + " units");
+	}
+
+	void Draw() const {
+		if (area && area->radius) {
+			glLineWidth(LINE);
+			glSurfaceCircleLua(float3(area->centre.x, area->centre.y, area->centre.z), *area->radius, AREA, AREA_SIDES);
+			glLineWidth(1.0f);
+		}
+		if (!drag || !drag->to) return;
+		const auto& to = *drag->to;
+		const auto& from = drag->w.pos;
+		glLineWidth(LINE);
+		glSurfaceCircleLua(float3(to.x, to.y, to.z), HANDLE_R, SColor(HANDLE.r, HANDLE.g, HANDLE.b, HANDLE.a), HANDLE_SIDES);
+		HudSites::DrawLine(HANDLE, LINE, {from.x, from.y + LIFT, from.z}, {to.x, to.y + LIFT, to.z});
+		glLineWidth(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+
+	std::optional<Drag> drag;
+	std::optional<AreaDrag> area;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(InputQueue, 8305, InputQueue)
+
+} // namespace KT1

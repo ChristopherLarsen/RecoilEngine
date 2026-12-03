@@ -1,0 +1,152 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "../KT1Test.h"
+#include "Game/KT1/Core/Input/CameraFeel.h"
+#include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Core/Input/Edge.h"
+#include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Input/Queue.h"
+#include "Game/KT1/Core/Input/Rings.h"
+#include "Game/KT1/Core/Input/Split.h"
+
+using namespace KT1::Core::Input;
+
+namespace {
+
+Member At(int id, float x, float z, int def = 1) {
+	Member m;
+	m.id = id;
+	m.x = x;
+	m.z = z;
+	m.kind.def = def;
+	return m;
+}
+bool Near(float a, float b, float by = 0.001f) { return std::abs(a - b) <= by; }
+
+} // namespace
+
+KT1_CASE("INPUT-SPLIT", "a group splits across its spread, by type with the larger first, and into quarters") {
+	const Members row = {At(4, 30, 0), At(1, 0, 0), At(3, 20, 5), At(2, 10, 5)};
+	KT1_CHECK(PartsOf(Mode::Long, row) == (Parts{{1, 2}, {3, 4}}));
+	KT1_CHECK(PartsOf(Mode::Two, row) == PartsOf(Mode::Long, row));
+	KT1_CHECK(PartsOf(Mode::Short, row) == (Parts{{1, 4}, {2, 3}}));
+	KT1_CHECK(PartsOf(Mode::Four, row).size() == 4);
+	KT1_CHECK(PartsOf(Mode::Next, {At(5, 0, 0, 9), At(6, 0, 0, 2), At(7, 0, 0, 9)}) == (Parts{{5, 7}, {6}}));
+	KT1_CHECK(PartsOf(Mode::Tier, row).empty());
+}
+
+KT1_CASE("INPUT-SPLIT-STEP", "the same split again steps through its parts; another selection starts anew") {
+	const Members row = {At(1, 0, 0), At(2, 10, 0)};
+	Splitter s;
+	KT1_CHECK(s.Press(Mode::Long, row) == Units{1});
+	KT1_CHECK(s.Press(Mode::Long, {row[0]}) == Units{2});
+	KT1_CHECK(s.Press(Mode::Long, {row[1]}) == Units{1});
+	s.Selected({7});
+	KT1_CHECK(s.Press(Mode::Long, {row[0]}) == Units{1});
+	KT1_CHECK(!s.Press(Mode::Long, {}));
+}
+
+KT1_CASE("INPUT-CATEGORY", "role needs the same layer, tier the same mobility, engineers no reference") {
+	Kind a, b;
+	a.role = b.role = "raider";
+	KT1_CHECK(Matches(Category::Role, &a, b));
+	b.layer = Layer::Air;
+	KT1_CHECK(!Matches(Category::Role, &a, b) && Matches(Category::Tier, &a, b));
+	b.immobile = true;
+	b.engineer = true;
+	KT1_CHECK(!Matches(Category::Tier, &a, b) && Matches(Category::Engineers, nullptr, b) && !Matches(Category::Type, nullptr, b));
+}
+
+KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") {
+	for (const float w: {1280.0f, 1920.0f, 5120.0f}) {
+		const float share = BandShare(w, 720.0f);
+		KT1_CHECK(Border(w, 720.0f, share).x == 2);
+		KT1_CHECK(InBand(0, 300, w, 720, share) && !InBand(w / 2, 300, w, 720, share));
+	}
+}
+
+KT1_CASE("INPUT-RETARGET", "a dropped order keeps to the targets it takes") {
+	constexpr int MOVE = 10, ATTACK = 20, GUARD = 25, RECLAIM = 90;
+	const Drop ground{Drop::Kind::Ground, 0, {1, 2, 3}, false}, own{Drop::Kind::Unit, 7, {}, true}, enemy{Drop::Kind::Unit, 8, {}, false}, rock{Drop::Kind::Feature, 5, {}, false};
+	KT1_CHECK(Retarget(MOVE, ground, 100) == (std::vector<float>{1, 2, 3}) && !Retarget(MOVE, own, 100));
+	KT1_CHECK(Retarget(ATTACK, enemy, 100) == std::vector<float>{8} && !Retarget(ATTACK, own, 100) && !Retarget(ATTACK, ground, 100));
+	KT1_CHECK(Retarget(GUARD, own, 100) == std::vector<float>{7} && !Retarget(GUARD, enemy, 100));
+	KT1_CHECK(Retarget(RECLAIM, rock, 100) == std::vector<float>{105} && Retarget(RECLAIM, enemy, 100) == std::vector<float>{8});
+	KT1_CHECK(Retarget(-12, ground, 100).has_value() && !Retarget(0, ground, 100));
+}
+
+KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the first order replaces") {
+	const Queue q = {{10, 0, {1, 0, 1}}, {16, 0, {2, 0, 2}}, {20, 0, {9}}};
+	const auto all = CopyPlan(q, {1, 2}, false, false);
+	KT1_CHECK(all.size() == 2 && all[1].orders.size() == 3 && !all[1].orders[0].shift && all[1].orders[1].shift);
+	const auto spread = CopyPlan(q, {1, 2}, true, true);
+	KT1_CHECK(spread.size() == 2 && spread[0].orders.size() == 2 && spread[1].orders.size() == 1 && spread[0].orders[0].shift);
+	KT1_CHECK(CopyPlan(q, {1, 2, 3, 4}, true, false).size() == 3 && CopyPlan({}, {1}, false, false).empty());
+	KT1_CHECK(WaypointIn(q, {3, 0, 3}) == std::optional<size_t>(0) && !WaypointIn(q, {30, 0, 30}));
+}
+
+KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn stay in range") {
+	const CamValues v;
+	const auto wide = LimitsOf(v, 1600, 900, 8192, 8192), tall = LimitsOf(v, 900, 1600, 8192, 8192);
+	KT1_CHECK(wide.dMax > 0 && tall.fov > wide.fov && tall.margin < wide.margin);
+	KT1_CHECK(KeyZoom(v, 100, 1000, 0, -1, true) == 100.0f && Near(KeyZoom(v, 100, 1000, 0, 1, false), 100.0f + 0.03f * 900.0f, 0.01f));
+	KT1_CHECK(EaseTurn(1, 1.001f, 0.016f, 0.035f) == 1.001f && EaseTurn(0, 1, 0.016f, 0.035f) > 0 && EaseTurn(0, 1, 0.016f, 0.035f) < 1 && EaseTurn(0, 1, 0.016f, 0) == 1);
+	KT1_CHECK(Near(WrapAngle(7), 7 - 2 * std::numbers::pi_v<float>) && Near(WrapAngle(-4), -4 + 2 * std::numbers::pi_v<float>));
+	KT1_CHECK(IconAlpha(1000) == 0 && IconAlpha(1040) == 1 && FarShare(1500, 9000) == 0 && FarShare(9000, 9000) == 1);
+	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
+}
+
+KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
+	OrderIds c{20, 105, 130, 90, 40, 75};
+	TargetFacts ally, enemy, rock;
+	ally.kind = enemy.kind = HoverKind::Unit;
+	ally.allied = ally.hasDef = ally.repairable = ally.reclaimable = true;
+	enemy.hasDef = enemy.capturable = true;
+	rock.kind = HoverKind::Feature;
+	rock.featureReclaimable = true;
+	KT1_CHECK(ValidTarget(c.attack, c, enemy, true) == true && !ValidTarget(c.attack, c, ally, true) && !ValidTarget(c.attack, c, rock, true));
+	KT1_CHECK(ValidTarget(c.repair, c, ally, true) == true && ValidTarget(c.repair, c, enemy, true) == false);
+	KT1_CHECK(ValidTarget(c.reclaim, c, rock, true) == true && ValidTarget(c.capture, c, enemy, true) == true && ValidTarget(c.capture, c, ally, true) == false);
+	KT1_CHECK(Classify({.transported = true, .allied = true}) == HoverKind::None && Classify({.radar = true}) == HoverKind::Contact);
+	KT1_CHECK(Classify({.los = true, .cloaked = true}) == HoverKind::None && Classify({.los = true}) == HoverKind::Unit);
+	KT1_CHECK(CursorName("attack_ground_red") == "SpAttackGroundRed");
+	KT1_CHECK(CursorSize(1080, 1) == 48 && CursorSize(600, 1) == 32 && CursorSize(2160, 1) == 64);
+	KT1_CHECK(std::string(ShotCursor(nullptr, 1.0f, ShotTarget::Mobile, 1)) == "SpShotUnknown");
+}
+
+KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
+	KT1_CHECK(WeaponRole("air", "", "", false) == "antiair" && WeaponRole("under water", "", "", false) == "antinaval");
+	KT1_CHECK(WeaponRole("land,air", "high", "", false) == "indirect" && WeaponRole("land", "", "", false) == "direct");
+	KT1_CHECK(FilterOf("direct", true) == "defence" && FilterOf("jam", false) == "counter" && std::string(SectionOf("omni")) == "intel");
+	const Filters f{" direct +mil -hovered "};
+	KT1_CHECK(f.Shown("direct") && !f.Shown("radar") && f.Merged("direct") && !f.Merged("radar") && !f.When("hovered") && f.When("selected") && f.Any());
+	KT1_CHECK(Filters{}.Shown("radar") && !Filters{" +mil "}.Any());
+	std::vector<RangeRing> rings(3);
+	rings[0].r = rings[1].r = 100;
+	rings[1].x = 100;
+	rings[2].r = 10;                          // inside the first
+	const auto arcs = Outline({&rings[0], &rings[1], &rings[2]});
+	float length = 0;
+	for (const auto& a: arcs) length += (a.to - a.from) * a.r;
+	KT1_CHECK(Near(length, 2 * 100 * 2 * std::numbers::pi_v<float> * 2 / 3, 1.0f));
+	KT1_CHECK(Outline({&rings[0], &rings[0]}).size() == 1);
+	KT1_CHECK(RingAt(rings, 95, 0) == &rings[0] && RingAt(rings, 0, 60) == nullptr);
+}
+
+KT1_CASE("INPUT-FORMATION", "a click gives the plain order; carried units are left out, a unit with no place is dropped") {
+	std::vector<FormationUnit> units(3);
+	for (int i = 0; i < 3; ++i) {
+		units[i].member.id = 3 - i;
+		units[i].mobile = true;
+	}
+	units[0].transported = true;              // unit 3
+	Release d;
+	d.press = {10, 0, 20};
+	d.order = 10;
+	const auto out = Decide(d, units, [](int unit, float, float) { return unit != 2; }, {});
+	KT1_CHECK(out.orders.size() == 1 && out.orders[0].units == std::vector<int>{1} && out.orders[0].cmd == 10);
+	KT1_CHECK(out.orders[0].params == (std::vector<float>{10, 0, 20}) && out.dropped == std::vector<int>{2} && !out.plan);
+	for (auto& u: units) u.mobile = false;
+	d.release = Point{500, 0, 20};
+	KT1_CHECK(Decide(d, units, [](int, float, float) { return false; }, {}).orders.front().units == (std::vector<int>{1, 2}));
+}
