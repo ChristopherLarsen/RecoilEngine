@@ -13,6 +13,8 @@ int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTea
 float Shelter(int32_t blast, int32_t unit, float damage);
 bool Sheltered(int32_t unit, const float (&pos)[3]);   // the point is inside a raised bubble of another unit
 float PersonalHealth(int32_t unit);                    // of a raised shield that is no bubble; 0: none
+bool Room(int32_t unit, float& room, float& max);      // what a raised, damaged shield lacks; false: none
+float TopUp(int32_t unit, float amount);               // what it took
 
 } // namespace KT1::ShieldsApi
 

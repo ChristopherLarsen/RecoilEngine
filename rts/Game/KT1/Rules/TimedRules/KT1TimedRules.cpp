@@ -17,6 +17,7 @@
 
 #include "TimedRulesLuaRef.h"
 
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
@@ -179,6 +180,7 @@ public:
 	}
 	// GG.Eco.Request(team, 0, want, callback), through the glue's energyRequest hook
 	void RequestEnergy(int32_t team, float want, int32_t unit, int32_t weapon) override {
+		if (EcoFrameApi::Active()) return EcoFrameApi::RequestCharge(team, want, unit, weapon);
 		if (L == nullptr || energyRequest == LUA_NOREF) return;
 		lua_rawgeti(L, LUA_REGISTRYINDEX, energyRequest);
 		lua_pushnumber(L, team); lua_pushnumber(L, want); lua_pushnumber(L, unit); lua_pushnumber(L, weapon);
@@ -218,8 +220,11 @@ public:
 	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (no), sees intel's fakes (no)
 	// H07: cmb_stun's and cmb_crush's places (the gadgets' names)
 	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({STUN_PASS, 0, {}}); out.push_back({CRUSH_PASS, 0, {}}); }
+	bool Driven() const { return driven || EcoFrameApi::Active(); }
+	void ChargePass() { if (Enabled()) RunCharges(state, Cx(), gs->frameNum, world); }
+	void Granted(int32_t unit, int32_t weapon, float want, float share) { if (Enabled()) ChargeGrant(state, Cx(), unit, weapon, want, share); }
 	void RunPass(const std::string& name, int) override {
-		if (!driven) return;
+		if (!Driven()) return;
 		const TimedContext cx = Cx();
 		if (name == STUN_PASS) RunDue(state, cx, gs->frameNum, world);
 		else if (name == CRUSH_PASS) RunCrush(state, cx, gs->frameNum, world);
@@ -425,7 +430,7 @@ private:
 				const CUnit* x = unitHandler.GetUnit(e.id);
 				if (x != nullptr && !x->isDead && x->unitDef != nullptr && x->unitDef->id == e.def) TimedUnitCreated(state, cx, e.id, e.def);   // killed meanwhile: its destroy came first
 			});
-			if (driven) return;                                                        // the gadgets call Run
+			if (Driven()) return;                                                      // the gadgets call Run
 			RunDue(state, cx, c.frame, world);
 			RunCrush(state, cx, c.frame, world);
 			RunCharges(state, cx, c.frame, world);
@@ -445,7 +450,7 @@ private:
 	}
 	static int LRun(lua_State* L) {
 		TimedRulesRule* r = Self(L);
-		if (r == nullptr || !r->driven) return 0;
+		if (r == nullptr || !r->Driven()) return 0;
 		const std::string pass = luaL_checkstring(L, 1);
 		const TimedContext cx = r->Cx();
 		if (pass == "stun") RunDue(r->state, cx, gs->frameNum, r->world);
@@ -574,6 +579,12 @@ private:
 };
 
 } // namespace
+
+namespace TimedRules {
+static TimedRulesRule* Running() { return static_cast<TimedRulesRule*>(Registry::Get().Find(NAME)); }
+void RunChargePass() { if (TimedRulesRule* r = Running()) r->ChargePass(); }
+void ChargeGranted(int32_t unit, int32_t weapon, float want, float share) { if (TimedRulesRule* r = Running()) r->Granted(unit, weapon, want, share); }
+} // namespace TimedRules
 
 KT1_REGISTER_SYSTEM(TimedRules, 4200, TimedRulesRule)
 

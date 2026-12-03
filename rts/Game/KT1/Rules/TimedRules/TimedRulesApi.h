@@ -17,6 +17,10 @@ namespace KT1::TimedRules {
 
 bool Active();   // the switch is on
 
+// the rule EcoFrame's (KT1TimedRules.cpp)
+void RunChargePass();                                                      // cmb_charge.lua's frame, at its layer
+void ChargeGranted(int32_t unit, int32_t weapon, float want, float share); // the economy's answer to the rule's request
+
 // GG.Charge.Fire: true when the shot may fire (a complete charge, which it uses). Not live: false.
 bool ChargeFire(int32_t unit, int32_t weapon);
 void ChargeWind(int32_t unit, int32_t weapon, float progress);   // the wind-up's look (REQ CMB-001 R3)
