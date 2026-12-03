@@ -17,6 +17,11 @@ TargetingRule* On() {
 	TargetingRule* r = TargetingRule::Live();
 	return (r != nullptr && r->On()) ? r : nullptr;
 }
+// Lua: local list = guns[u]; a unit whose UnitDestroyed has run (a dying one included) has no guns
+TargetingRule* OnFor(int32_t unit) {
+	TargetingRule* r = On();
+	return (r != nullptr && r->state.units.index.SlotOf(unit) != Core::DenseIndex::NONE) ? r : nullptr;
+}
 }
 
 bool Active() { return On() != nullptr; }
@@ -24,17 +29,17 @@ bool Active() { return On() != nullptr; }
 int32_t Target(int32_t unit, int32_t weapon) { return On() ? SupComTargeting::TargetOf(unit, weapon - 1) : TG::NONE; }
 
 TG::Engagement Engage(int32_t unit, int32_t target, bool noLine, int32_t only) {
-	TargetingRule* r = On();
+	TargetingRule* r = OnFor(unit);
 	return r ? TG::Engage(r->Context(), unit, target, noLine, only, r->world) : TG::Engagement{};
 }
 
 TG::Engagement2 Engage2(int32_t unit, int32_t target, bool noLine) {
-	TargetingRule* r = On();
+	TargetingRule* r = OnFor(unit);
 	return r ? TG::Engage2(r->Context(), unit, target, noLine, r->world) : TG::Engagement2{};
 }
 
 bool BestKey(int32_t unit, int32_t targetDef, int32_t& kind, int32_t& rank) {
-	TargetingRule* r = On();
+	TargetingRule* r = OnFor(unit);
 	return r != nullptr && TG::BestKey(r->Context(), r->world.UnitDef(unit), targetDef, kind, rank);
 }
 
