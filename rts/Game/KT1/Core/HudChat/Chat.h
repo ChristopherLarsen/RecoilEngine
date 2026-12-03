@@ -23,7 +23,7 @@ using HudKit::Lower;
 using HudKit::Trim;
 
 constexpr float FONT_MIN = 12, FONT_MAX = 18, FONT_DEFAULT = 14;   // REQ relations-chat-pings-setup.md part 2; the default PLACEHOLDER
-constexpr float FADE_MIN = 5, FADE_MAX = 30, FADE_DEFAULT = 15;    // REQ relations-chat-pings-setup.md part 2; 15 s UI-SPEC 11.2
+constexpr float FADE_MIN = 5, FADE_MAX = 30, FADE_DEFAULT = 15;    // REQ relations-chat-pings-setup.md part 2; 15 s UI-SPEC 11.2. KT1 lint: allow frame-literal seconds
 constexpr size_t SCROLLBACK = 200;        // PLACEHOLDER: lines kept for the window
 constexpr int WINDOW_LINES = 20;          // PLACEHOLDER: lines shown while the window is open
 constexpr int FEED_LINES = 8;             // PLACEHOLDER

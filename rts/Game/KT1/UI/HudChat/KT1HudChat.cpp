@@ -36,7 +36,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-30, {   // DESIGN: the widget's layer
+		return {-30, {   // DESIGN: the widget's layer. KT1 lint: allow frame-literal a layer
 			{"lua", "chat", ""},
 			{"on", "hidden", "hide"},
 			{"action", "chat", "open"},
