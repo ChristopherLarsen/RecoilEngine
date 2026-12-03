@@ -31,13 +31,13 @@ KT1_CASE("UCAP-CORE-REFUSE", "a producer at the cap is refused and flagged once;
 	auto a = c.AllowCreation(f.w, 5, 100, 0, false, 0, 0, 0, 0, 30);
 	KT1_CHECK(!a.allow && a.flagWait);
 	a = c.AllowCreation(f.w, 5, 100, 0, false, 0, 0, 0, 0, 31);
-	KT1_CHECK(!a.allow && !a.flagWait && c.waiting.at(100).n == 2 && c.waiting.at(100).since == 30);
+	KT1_CHECK(!a.allow && !a.flagWait && c.waiting.at(100).front().n == 2 && c.waiting.at(100).front().since == 30);
 	c.Destroyed(10);
 	f.live[0] = 1;
 	int restored = 0;
-	auto out = c.Restores(f.w, 40, [](int32_t) { return true; }, [](int32_t) { return 0; },
+	auto out = c.Restores(f.w, 40, 10, [](int32_t) { return true; }, [](int32_t) { return 0; },
 		[&](int32_t p, const Wait& wt) { restored += (p == 100 && wt.def == 5); });
-	KT1_CHECK(restored == 1 && out.size() == 1 && c.waiting.at(100).restored);
+	KT1_CHECK(restored == 1 && out.size() == 1 && c.waiting.at(100).front().restored);
 	a = c.AllowCreation(f.w, 5, 100, 0, false, 0, 0, 0, 0, 41);
 	KT1_CHECK(a.allow && a.clearWait && c.waiting.count(100) == 0);
 }
@@ -131,12 +131,12 @@ KT1_CASE("UCAP-CORE-SAVE-WAIT", "H06 preserves changed caps and a blocked positi
 	after.Destroyed(11);
 	f.live[0] = 1;
 	Wait resumed;
-	const auto restored = after.Restores(f.w, 100, [](int32_t) { return true; }, [](int32_t) { return 0; },
+	const auto restored = after.Restores(f.w, 100, 10, [](int32_t) { return true; }, [](int32_t) { return 0; },
 		[&](int32_t id, const Wait& w) { if (id == 10) resumed = w; });
 	KT1_CHECK(restored.size() == 1 && resumed.def == 7 && resumed.hasPos && resumed.x == 640 && resumed.y == 29 &&
 		resumed.z == 512 && resumed.facing == 3 && resumed.n == 1 && resumed.since == 95);
-	KT1_CHECK(after.lastRestoreUnit == 10 && after.lastRestoreFrame == 100 && after.waiting.at(10).restored);
-	const auto second = after.Restores(f.w, 101, [](int32_t) { return true; }, [](int32_t) { return 0; },
+	KT1_CHECK(after.lastRestoreUnit == 10 && after.lastRestoreFrame == 100 && after.waiting.at(10).front().restored);
+	const auto second = after.Restores(f.w, 101, 10, [](int32_t) { return true; }, [](int32_t) { return 0; },
 		[](int32_t, const Wait&) {});
 	KT1_CHECK(second.empty());
 }
@@ -165,8 +165,8 @@ KT1_CASE("UCAP-CORE-SAVE-BAD", "UnitCap rejects truncated or trailing save bytes
 KT1_CASE("UCAP-CORE-RESTORE-DESTROYED", "a producer destroyed by the restore order is not inserted back into waiting") {
 	Fake f;
 	Cap cap;
-	cap.waiting.emplace(10, Wait{});
-	const auto restored = cap.Restores(f.w, 100, [](int32_t) { return true; }, [](int32_t) { return 0; },
+	cap.waiting[10].push_back(Wait{});
+	const auto restored = cap.Restores(f.w, 100, 10, [](int32_t) { return true; }, [](int32_t) { return 0; },
 		[&](int32_t p, const Wait&) { cap.Destroyed(p); });
 	KT1_CHECK(restored.size() == 1 && cap.waiting.empty());
 }
@@ -196,20 +196,65 @@ KT1_CASE("UCAP-CORE-SAVE-NO-GAIA", "a match without Gaia saves the sentinel and 
 	KT1_CHECK(restored.gaia == NO_GAIA);
 }
 
-KT1_CASE("UCAP-CORE-PARITY-LAST-ORDER", "inherited MCH-003 R3 discrepancy: the later distinct refusal replaces the prior wait") {
+KT1_CASE("UCAP-CORE-TWO-ORDERS", "MCH-003 R3: two different refused orders of one producer come back once each, the first first, also over a save") {
+	namespace R = KT1::Core::Registry;
+	Fake f;
+	f.live[0] = 1;
+	Cap cap;
+	cap.gaia = 2;
+	cap.Start({0}, true, 1);
+	cap.Created(11, 5, 0);
+	const auto first = cap.AllowCreation(f.w, 5, 11, 0, true, 128, 0, 128, 0, 1);
+	const auto second = cap.AllowCreation(f.w, 6, 11, 0, true, 256, 0, 256, 1, 2);
+	KT1_CHECK(!first.allow && !second.allow && first.flagWait && !second.flagWait && cap.Pending(11) == 2);
+	R::Writer out;
+	Save(cap, true, out);
+	Cap after;
+	bool ready = false;
+	R::Reader in(out.Bytes());
+	KT1_CHECK(Load(after, ready, in, 3, 256, 10));
+	after.SetCap(f.w, 0, 3);
+	std::vector<int32_t> given;
+	const auto step = [&](int32_t frame) {
+		after.Restores(f.w, frame, 10, [](int32_t) { return true; }, [](int32_t) { return 0; },
+			[&](int32_t, const Wait& wait) { given.push_back(wait.def); });
+	};
+	step(3);
+	step(4);   // the first has not started: the second waits
+	KT1_CHECK(given == std::vector<int32_t>({5}));
+	const auto started = after.AllowCreation(f.w, 5, 11, 0, true, 128, 0, 128, 0, 5);
+	KT1_CHECK(started.allow && !started.clearWait);
+	step(6);
+	KT1_CHECK(given == std::vector<int32_t>({5, 6}));
+	const auto last = after.AllowCreation(f.w, 6, 11, 0, true, 256, 0, 256, 1, 7);
+	KT1_CHECK(last.allow && last.clearWait && after.waiting.empty());
+	step(8);
+	KT1_CHECK(given.size() == 2);
+}
+
+KT1_CASE("UCAP-CORE-TWO-ORDERS-SETTLE", "a restored order that never starts (cancelled) does not hold the next for good; one refused again comes back first") {
 	Fake f;
 	f.live[0] = 1;
 	Cap cap;
 	cap.Start({0}, true, 1);
 	cap.Created(11, 5, 0);
-	const auto first = cap.AllowCreation(f.w, 5, 11, 0, true, 128, 0, 128, 0, 1);
-	const auto second = cap.AllowCreation(f.w, 6, 11, 0, true, 256, 0, 256, 1, 2);
-	KT1_CHECK(!first.allow && !second.allow && first.flagWait && !second.flagWait);
-	cap.SetCap(f.w, 0, 2);
-	int row = 0;
-	const auto restored = cap.Restores(f.w, 3, [](int32_t) { return true; }, [](int32_t) { return 0; },
-		[&](int32_t, const Wait& wait) { if (wait.def == 6 && wait.x == 256 && wait.facing == 1) ++row; });
-	KT1_CHECK(restored.size() == 1 && row == 1);
+	cap.AllowCreation(f.w, 5, 11, 0, false, 0, 0, 0, 0, 1);
+	cap.AllowCreation(f.w, 6, 11, 0, false, 0, 0, 0, 0, 2);
+	cap.SetCap(f.w, 0, 3);
+	std::vector<int32_t> given;
+	const auto step = [&](int32_t frame) {
+		cap.Restores(f.w, frame, 10, [](int32_t) { return true; }, [](int32_t) { return 0; },
+			[&](int32_t, const Wait& wait) { given.push_back(wait.def); });
+	};
+	step(3);
+	cap.SetCap(f.w, 0, 1);
+	KT1_CHECK(!cap.AllowCreation(f.w, 5, 11, 0, false, 0, 0, 0, 0, 4).allow);
+	cap.SetCap(f.w, 0, 3);
+	step(5);
+	step(14);
+	KT1_CHECK(given == std::vector<int32_t>({5, 5}));
+	step(15);
+	KT1_CHECK(given == std::vector<int32_t>({5, 5, 6}));
 }
 
 KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with system then MATCH family precedence") {

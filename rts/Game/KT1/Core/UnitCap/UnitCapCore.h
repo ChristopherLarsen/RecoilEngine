@@ -31,7 +31,8 @@ struct World {
 	std::function<int32_t(int32_t team)> recount;                  // the team's counted, living units (R1, exact)
 };
 
-// A producer refused at the cap (R3): the order it was asked to start, put back when the count falls.
+// A producer refused at the cap (R3): an order it was asked to start, put back when the count falls. A producer has one row for
+// each different order, in the order of their first refusal.
 struct Wait {
 	int32_t def = 0;
 	bool hasPos = false;
@@ -41,6 +42,10 @@ struct Wait {
 	bool restored = false;
 	int32_t since = -1;
 	int32_t restoredAt = -1;
+
+	bool SameOrder(const Wait& o) const {
+		return def == o.def && hasPos == o.hasPos && (!hasPos || (x == o.x && z == o.z && facing == o.facing));
+	}
 };
 
 class Cap {
@@ -55,7 +60,7 @@ public:
 	std::map<int32_t, N> cap;    // [team] (the leader's in common mode)
 	std::map<int32_t, int32_t> counted;   // [unitID] = team counted for
 	std::map<int32_t, int32_t> count;     // [team]
-	std::map<int32_t, Wait> waiting;      // [producer unitID]
+	std::map<int32_t, std::vector<Wait>> waiting;   // [producer unitID]; no empty row lists
 
 	bool IsCounted(int32_t def) const { return exempt.count(def) == 0; }
 
@@ -114,10 +119,14 @@ public:
 		if (!enforced || !IsCounted(def) || team == gaia) return a;
 		if (AtCap(w, team)) {
 			if (builder >= 0) {
-				auto it = waiting.find(builder);
-				if (it == waiting.end()) { a.flagWait = true; it = waiting.emplace(builder, Wait{}).first; }
-				Wait& wt = it->second;
-				wt.def = def; wt.hasPos = hasPos; wt.x = x; wt.y = y; wt.z = z; wt.facing = facing;
+				Wait asked;
+				asked.def = def; asked.hasPos = hasPos; asked.x = x; asked.y = y; asked.z = z; asked.facing = facing;
+				a.flagWait = Pending(builder) == 0;
+				std::vector<Wait>& rows = waiting[builder];
+				auto row = std::find_if(rows.begin(), rows.end(), [&](const Wait& r) { return r.SameOrder(asked); });
+				if (row == rows.end()) row = rows.insert(rows.end(), asked);
+				Wait& wt = *row;
+				wt.y = y;
 				++wt.n; wt.restored = false;
 				if (wt.since < 0) wt.since = frame;
 			}
@@ -126,9 +135,22 @@ public:
 		}
 		if (builder >= 0) {
 			const auto it = waiting.find(builder);
-			if (it != waiting.end() && it->second.restored) { waiting.erase(it); a.clearWait = true; }
+			if (it != waiting.end()) {
+				std::vector<Wait>& rows = it->second;
+				Wait asked;
+				asked.def = def; asked.hasPos = hasPos; asked.x = x; asked.z = z; asked.facing = facing;
+				auto row = std::find_if(rows.begin(), rows.end(), [&](const Wait& r) { return r.restored && r.SameOrder(asked); });
+				if (row == rows.end()) row = std::find_if(rows.begin(), rows.end(), [](const Wait& r) { return r.restored; });
+				if (row != rows.end()) rows.erase(row);
+				if (rows.empty()) { waiting.erase(it); a.clearWait = true; }
+			}
 		}
 		return a;
+	}
+	// the producer's orders not put back yet
+	int Pending(int32_t producer) const {
+		const auto it = waiting.find(producer);
+		return it == waiting.end() ? 0 : static_cast<int>(std::count_if(it->second.begin(), it->second.end(), [](const Wait& r) { return !r.restored; }));
 	}
 	bool AllowTransfer(const World& w, int32_t def, int32_t newTeam) {
 		if (bypass || !enforced || !IsCounted(def) || newTeam == gaia) return true;
@@ -147,8 +169,9 @@ public:
 
 	// GameFrame: producers, in unit id order (SortedPairs), whose team is below the cap again. valid(p) is
 	// Spring.ValidUnitID, teamOf(p) its team; restore(p, wait) gives the orders, before the producer is marked restored
-	// (as the Lua: an AllowUnitCreation during those orders still sees it waiting). Returns the producers restored.
-	std::vector<int32_t> Restores(const World& w, int32_t frame, const std::function<bool(int32_t)>& valid,
+	// (as the Lua: an AllowUnitCreation during those orders still sees it waiting). One order of a producer at a time, the first
+	// refused first: the next when that one has started (its row is gone) or had `settle` frames to. Returns the producers restored.
+	std::vector<int32_t> Restores(const World& w, int32_t frame, int32_t settle, const std::function<bool(int32_t)>& valid,
 		const std::function<int32_t(int32_t)>& teamOf, const std::function<void(int32_t, const Wait&)>& restore) {
 		std::vector<int32_t> out;
 		std::vector<int32_t> keys;
@@ -157,21 +180,28 @@ public:
 			const auto it = waiting.find(p);
 			if (it == waiting.end()) continue;
 			if (!valid(p)) { waiting.erase(it); continue; }
-			if (!it->second.restored && !AtCap(w, teamOf(p))) {
-				const Wait copy = it->second;
+			const std::vector<Wait>& rows = it->second;
+			const auto next = std::find_if(rows.begin(), rows.end(), [](const Wait& r) { return !r.restored; });
+			if (next == rows.end()) continue;
+			const bool held = std::any_of(rows.begin(), rows.end(), [&](const Wait& r) { return r.restored && frame - r.restoredAt < settle; });
+			if (!held && !AtCap(w, teamOf(p))) {
+				const Wait copy = *next;
 				restore(p, copy);
-				MarkRestored(p, frame);
+				MarkRestored(p, copy, frame);
 				out.push_back(p);
 			}
 		}
 		return out;
 	}
 
-	void MarkRestored(int32_t producer, int32_t frame) {
+	void MarkRestored(int32_t producer, const Wait& order, int32_t frame) {
 		const auto it = waiting.find(producer);
 		if (it != waiting.end()) {
-			it->second.restored = true;
-			it->second.restoredAt = frame;
+			for (Wait& r : it->second) {
+				if (!r.SameOrder(order)) continue;
+				r.restored = true;
+				r.restoredAt = frame;
+			}
 		}
 		// An order can re-enter a gadget and destroy the producer. Do not recreate its waiting row.
 		lastRestoreUnit = producer;

@@ -9,7 +9,7 @@
 
 namespace KT1::Core::UnitCap {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: initial UnitCap chunk
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: 2: a row for each refused order of a producer
 
 inline void Save(const Cap& cap, bool initialized, Registry::Writer& out) {
 	out.Bool(initialized);
@@ -28,8 +28,10 @@ inline void Save(const Cap& cap, bool initialized, Registry::Writer& out) {
 	for (const auto& [unit, team] : cap.counted) { out.I32(unit); out.I32(team); }
 	out.U32(static_cast<uint32_t>(cap.count.size()));
 	for (const auto& [team, value] : cap.count) { out.I32(team); out.I32(value); }
-	out.U32(static_cast<uint32_t>(cap.waiting.size()));
-	for (const auto& [unit, w] : cap.waiting) {
+	uint32_t rows = 0;
+	for (const auto& [unit, list] : cap.waiting) rows += static_cast<uint32_t>(list.size());
+	out.U32(rows);
+	for (const auto& [unit, list] : cap.waiting) for (const Wait& w : list) {
 		out.I32(unit); out.I32(w.def); out.Bool(w.hasPos);
 		out.F32(w.x); out.F32(w.y); out.F32(w.z);
 		out.I32(w.facing); out.I32(w.n); out.Bool(w.restored);
@@ -87,7 +89,10 @@ inline bool Load(Cap& dest, bool& initialized, Registry::Reader& in, int32_t tea
 		w.x = in.F32(); w.y = in.F32(); w.z = in.F32();
 		w.facing = in.I32(); w.n = in.I32(); w.restored = in.Bool();
 		w.since = in.I32(); w.restoredAt = in.I32();
-		if (!unitOk(unit) || !defOk(w.def) || w.n <= 0 || !cap.waiting.emplace(unit, w).second) return false;
+		if (!unitOk(unit) || !defOk(w.def) || w.n <= 0) return false;
+		std::vector<Wait>& list = cap.waiting[unit];
+		for (const Wait& r : list) if (r.SameOrder(w)) return false;
+		list.push_back(w);
 	}
 	if (!in.Ok() || !in.AtEnd()) return false;
 	dest = std::move(cap);

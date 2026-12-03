@@ -41,6 +41,7 @@ constexpr const char* CAP_PASS = "Unit cap";
 constexpr const char* SCORE_PASS = "Army score";
 constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,number-label,frame-literal the gadgets' layers
 constexpr float CAP_DEFAULT = 2000;                  // DESIGN: owner 2026-11-20
+constexpr float SETTLE_S = 1;                        // DESIGN: a restored order has this long to start before the next is put back
 constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
 constexpr size_t ARG_3 = 2, ARG_4 = 3, ARG_5 = 4, ARG_6 = 5, ARG_7 = 6;   // DESIGN: the call-ins' arguments
 
@@ -221,10 +222,10 @@ private:
 	}
 	void Frame(int frame, bool publish) {
 		if (!On()) return;
-		cap.Restores(world, frame,
+		cap.Restores(world, frame, MatchFacts::Every(SETTLE_S),
 			[](int p) { return unitHandler.GetUnit(p) != nullptr; },
 			[](int p) { return unitHandler.GetUnit(p)->team; },
-			[](int p, const UC::Wait& w) { UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, 0); });
+			[this](int p, const UC::Wait& w) { const int more = cap.Pending(p) - 1; UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, more > 0 ? 1 : 0); });
 		if (publish) Publish();
 	}
 	// only single-unit captures are asked; `at`: the parameters
