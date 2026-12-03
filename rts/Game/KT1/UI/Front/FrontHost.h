@@ -103,6 +103,8 @@ public:
 	Pane screen, box;
 	Facts data;
 
+	void TextInput(const std::string& id, const std::string& value, std::function<void(const std::string&)> change);
+
 	void Open(Dialog d);
 	void Close();
 	bool DialogOpen() const { return open; }
@@ -125,6 +127,10 @@ public:
 	const Value& Recall(const std::string& key) const { return profile.At(Value(key)); }
 	void Remember(const std::string& key, const Value& value);
 	void RememberFolders();
+
+	Value outside = Value::Table();     // what Lua still owns: the HUD's and the sound's option rows, the HUD's scale
+	bool overlay = false;               // over a running match
+	int firstRunPage = 0;               // the page the first run opens at; 0: its own choice
 
 	std::string lobbyClass = "warn", lobbyBadge, lobbyText;   // the lobby's state on the menu
 
