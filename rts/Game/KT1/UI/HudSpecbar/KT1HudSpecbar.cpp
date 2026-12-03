@@ -33,6 +33,19 @@ public:
 	HudSpecbar(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_specbar.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-38, {
+			{"api", "hudSpecbar.Step", "step"},
+			{"api", "hudSpecbar.Refresh", "refresh"},
+			{"api", "hudSpecbar.Seek", "seek"},
+			{"on", "hidden", "hidden"},
+			{"callin", "MousePress", "press"},
+			{"callin", "MouseMove", "move"},
+			{"callin", "MouseRelease", "letgo"},
+			{"callin", "AddConsoleLine", "line"},
+			{"take", "specbar"},
+		}};
+	}
 	void Attach() override {
 		const auto on = [this](const char* id, std::function<void()> fn) {
 			OnClick(id, [this, fn = std::move(fn)] {
@@ -83,7 +96,11 @@ protected:
 			return 1;
 		} else if (name == "move") Move(ArgNumber(0));
 		else if (name == "release") Release(ArgNumber(0));
-		else if (name == "line") demoEnded = demoEnded || ArgString(0).find("End of demo reached") != std::string::npos;
+		else if (name == "letgo") {
+			Release(ArgNumber(0));
+			lua_pushboolean(L, false);
+			return 1;
+		} else if (name == "line") demoEnded = demoEnded || ArgString(0).find("End of demo reached") != std::string::npos;
 		else if (name == "hidden") since = REFRESH;
 		else if (name == "step") Step(static_cast<int>(ArgNumber(0)));
 		else if (name == "seek") Seek(ArgNumber(0));

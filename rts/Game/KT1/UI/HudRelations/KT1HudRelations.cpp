@@ -24,6 +24,21 @@ public:
 	HudRelations(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_relations.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-37, {
+			{"api", "hudRelations.Toggle", "toggle"},
+			{"api", "hudRelations.IsOpen", "open"},
+			{"api", "hudRelations.ShareAmount", "shareamount"},
+			{"api", "hudRelations.Give", "give"},
+			{"api", "hudRelations.GiveShares", "giveshares"},
+			{"api", "hudRelations.Answer", "answer"},
+			{"api", "hudRelations.AskGiveUnits", "askgive"},
+			{"api", "hudRelations.OfferFrom", "offerfrom"},
+			{"api", "hudRelations.OpenGive", "opengive"},
+			{"action", "relations", "toggle"},
+			{"intercept", "offer", "offerkey", {"textFocus", "hudModal.Top"}},
+		}};
+	}
 	void Attach() override {
 		open = false;
 		OnClick("sc-relations", [this] { Toggle(); });
@@ -56,6 +71,9 @@ protected:
 			return 1;
 		} else if (name == "key") {
 			lua_pushboolean(L, Key(team));
+			return 1;
+		} else if (name == "offerkey") {   // a text field or a dialog has the keyboard: not ours
+			lua_pushboolean(L, !ArgBool(0) && !ArgBool(1) && Key(static_cast<int>(ArgNumber(2))));   // DESIGN: argument place
 			return 1;
 		} else if (name == "give") {
 			lua_pushnumber(L, Give(team, ArgString(1) == "metal", ArgNumber(2, R::SHARE)));   // DESIGN: argument place or text format

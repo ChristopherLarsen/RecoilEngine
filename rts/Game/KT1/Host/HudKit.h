@@ -9,6 +9,15 @@
 // hud is WG.hud: the panel reads hud.hidden and hud.profile from it, and writes profile values, inside these calls only.
 // A native panel never calls Lua: what it needs from HUD parts that are still Lua comes back as effects, an array of
 // { "WG.hud.show", arguments... }, which hud_native.lua runs in order right after the call.
+//   Spring.KT1.<Name>.Doors()                 -> { layer = n, file = the widget's, { kind, name, event, pass... }, ... }: what reaches the panel from
+// outside the document once its widget is gone. LuaUI/lib/hud_driver.lua stands in for the widget at its layer:
+//   api        WG.<name>(...) is the event, its results returned      action   the action <name> raises the event
+//   callin     the widget call-in <name>, the first result returned   on       the HUD's own event <name> (WG.hud.on)
+//   intercept  the input layer asks the event first                   start    once, when the widgets start
+//   take       the still-Lua data of LuaUI/lib/hud_native_data.lua, when the panel takes over
+//   shutdown   <name> is a command sent when LuaUI ends
+// pass: WG paths read for the event's first arguments (a function is called, a table is true); list tables among the caller's
+// arguments are spread.
 // Clicks and other document events are queued and handled at the start of the next Step (the same frame: input comes
 // before the widgets' Update); they are dropped while the panel is off.
 
@@ -58,6 +67,14 @@ float DpRatio();                                                       // hud.ct
 float Now();                                                           // seconds of wall time (Spring.GetTimer)
 std::string Number(float value, const char* format);                   // Lua's own string.format of one number
 
+struct Door {
+	const char* kind;
+	const char* name;
+	const char* event = "";
+	std::vector<const char*> pass = {};
+};
+struct Entry { int layer = 0; std::vector<Door> doors = {}; };   // layer: the widget's
+
 class Panel: public Rule {
 public:
 	explicit Panel(const RuleInfo& info): Rule(info), bus(std::make_shared<Bus>()) {}
@@ -70,6 +87,7 @@ public:
 	// called by the bridge (HudKit.cpp)
 	int DoStep(lua_State* L);
 	int DoEvent(lua_State* L);
+	int DoDoors(lua_State* L) const;
 	void DoRelease();
 
 protected:
@@ -79,6 +97,8 @@ protected:
 	virtual void Released() {}              // the Lua has the panel back
 	virtual void Update(float dt) = 0;      // arguments: Arg*
 	virtual int Event(const std::string& name) { return 0; }   // arguments: Arg*; returns how many results it pushed
+
+	virtual Entry Doors() const { return {}; }   // no doors: the widget stays
 
 	// only inside Update and Event
 	lua_State* L = nullptr;
@@ -94,6 +114,8 @@ protected:
 	bool ProfileIs(const char* key, bool value) const;    // hud.profile[key] == value
 	std::string ProfileString(const char* key) const;
 	void SetProfile(const char* key, const Value& value);
+	Value ProfileField(const char* key, const char* field) const;      // hud.profile[key][field]
+	void SetProfileField(const char* key, const char* field, const Value& value);   // makes the table
 
 	// anywhere
 	void Call(const char* path, std::initializer_list<Value> args = {});

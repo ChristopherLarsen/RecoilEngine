@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
 
@@ -25,6 +26,20 @@ public:
 	HudAlerts(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_alerts.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-25, {
+			{"api", "hudAlerts.Raise", "raise"},
+			{"api", "hudAlerts.Jump", "jump"},
+			{"api", "hudAlerts.Live", "live"},
+			{"api", "hudAlerts.Shown", "shown"},
+			{"action", "alertjump", "jump"},
+			{"action", "notify", "notify", {"hudModal.Top"}},
+			{"on", "hidden", "hidden"},
+			{"callin", "UnitDamaged", "unitdamaged"},
+			{"callin", "UnitFinished", "finished"},
+			{"callin", "UnitDestroyed", "destroyed"},
+		}};
+	}
 	void Attach() override {
 		OnClick("nm-close", [this] { CloseManager(); });
 	}
@@ -34,6 +49,10 @@ protected:
 		since += dt;
 		if (since >= 1.0f) {
 			since = 0.0f;
+			if (hudStores) {
+				const auto& [material, power] = *hudStores;
+				Stores(power, material);
+			}
 			const int team = M::MyTeam();
 			const auto count = M::TeamParam(L, team, "mch_count"), cap = M::TeamParam(L, team, "mch_cap");
 			const auto number = [](const HudKit::Value& v) {
@@ -56,6 +75,7 @@ protected:
 	int Event(const std::string& name) override {
 		const int unit = static_cast<int>(ArgNumber(0, -1)), def = static_cast<int>(ArgNumber(1, -1)), team = static_cast<int>(ArgNumber(2, -1));   // DESIGN: argument place or text format
 		if (name == "damaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(4) ? -1 : static_cast<int>(ArgNumber(4)));   // DESIGN: argument place or text format
+		else if (name == "unitdamaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(9) ? -1 : static_cast<int>(ArgNumber(9)));   // DESIGN: the call-in's argument places
 		else if (name == "finished") Finished(unit, def, team);
 		else if (name == "destroyed") Destroyed(unit, def, team);
 		else if (name == "economy") Economy();
@@ -65,11 +85,16 @@ protected:
 			Raise(ArgString(0), ArgString(1), ArgString(2), ArgString(3), pos);   // DESIGN: argument place or text format
 		} else if (name == "jump") Jump();
 		else if (name == "live") return PushLive();
+		else if (name == "shown") return PushShown();
 		else if (name == "count") {
 			lua_pushinteger(L, static_cast<int>(alerts.Rows().size()));
 			return 1;
 		} else if (name == "hidden") HudKit::Class("alerts", "hidden", hidden);
 		else if (name == "manager") Manager();
+		else if (name == "notify") {
+			managerOpen = ArgString(0) == MANAGER;
+			Manager();
+		}
 		else if (name == "closemanager") CloseManager();
 		else if (name == "top") managerOpen = ArgBool(0);
 		return 0;
@@ -77,37 +102,11 @@ protected:
 
 private:
 	bool Enabled(const char* category) const {
-		lua_getfield(L, 1, "profile");
-		bool off = false;
-		if (lua_istable(L, -1)) {
-			lua_getfield(L, -1, "alertsOff");
-			if (lua_istable(L, -1)) {
-				lua_getfield(L, -1, category);
-				off = lua_toboolean(L, -1);
-				lua_pop(L, 1);
-			}
-			lua_pop(L, 1);
-		}
-		lua_pop(L, 1);
-		return !off;
+		const auto off = ProfileField("alertsOff", category);
+		const auto* b = std::get_if<bool>(&off);
+		return b == nullptr ? std::holds_alternative<std::monostate>(off) : !*b;
 	}
-	void SetOff(const char* category, bool off) {
-		lua_getfield(L, 1, "profile");
-		if (lua_istable(L, -1)) {
-			lua_getfield(L, -1, "alertsOff");
-			if (!lua_istable(L, -1)) {
-				lua_pop(L, 1);
-				lua_newtable(L);
-				lua_pushvalue(L, -1);
-				lua_setfield(L, -3, "alertsOff");   // the profile, under the new table and its copy
-			}
-			if (off) lua_pushboolean(L, true);
-			else lua_pushnil(L);
-			lua_setfield(L, -2, category);
-			lua_pop(L, 1);
-		}
-		lua_pop(L, 1);
-	}
+	void SetOff(const char* category, bool off) { SetProfileField("alertsOff", category, off ? HudKit::Value(true) : HudKit::Value()); }
 
 	void Raise(const std::string& kind, const std::string& category, const std::string& text, const std::string& level,
 		std::optional<A::Pos> pos = std::nullopt) {
@@ -159,15 +158,18 @@ private:
 	}
 	// the economy panel's state, once a second: Power cur, max, spend, net, then Material cur, max, net
 	void Economy() {
-		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
-		const float cur = ArgNumber(0), max = ArgNumber(1);
-		if (max > 0.0f) {
-			if (cur <= EMPTY && ArgNumber(2) > 0.0f) Raise("resource", "resource", "Power depleted", "critical");   // DESIGN: argument place or text format
-			else if (cur < LOW * max && ArgNumber(3) < 0.0f) Raise("resource", "resource", "Power low", "caution");   // DESIGN: argument place or text format
-		}
 		constexpr int MATERIAL = 4;                 // DESIGN: the Material values' first argument
-		const float mcur = ArgNumber(MATERIAL), mmax = ArgNumber(MATERIAL + 1);
-		if (mmax > 0.0f && mcur >= mmax - EMPTY && ArgNumber(MATERIAL + 2) > 0.0f) Raise("resource", "resource", "Material storage full", "");   // DESIGN: argument place or text format
+		Stores({ArgNumber(0), ArgNumber(1), ArgNumber(2), ArgNumber(3)},   // DESIGN: argument places
+			{ArgNumber(MATERIAL), ArgNumber(MATERIAL + 1), 0.0f, ArgNumber(MATERIAL + 2)});   // DESIGN: argument places
+	}
+	void Stores(const HudStore& power, const HudStore& material) {
+		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
+		if (power.capacity > 0.0f) {
+			if (power.current <= EMPTY && power.spend > 0.0f) Raise("resource", "resource", "Power depleted", "critical");
+			else if (power.current < LOW * power.capacity && power.net < 0.0f) Raise("resource", "resource", "Power low", "caution");
+		}
+		if (material.capacity > 0.0f && material.current >= material.capacity - EMPTY && material.net > 0.0f)
+			Raise("resource", "resource", "Material storage full", "");
 	}
 
 	// R2/R3: centre the view on an alert's place, keeping zoom and heading; from the far end of our camera's zoom it comes in
@@ -217,6 +219,28 @@ private:
 			auto row = std::make_shared<HudKit::Table>();
 			row->fields = {{"kind", p.kind}, {"x", p.pos.x}, {"y", p.pos.y}, {"z", p.pos.z}};
 			HudKit::PushValue(L, row);
+			lua_rawseti(L, -2, ++i);
+		}
+		return 1;
+	}
+
+	// the shown rows, for the sounds: text, level, id, pos { x, y, z }
+	int PushShown() const {
+		lua_createtable(L, static_cast<int>(alerts.Rows().size()), 0);
+		int i = 0;
+		for (const auto& r: alerts.Rows()) {
+			auto row = std::make_shared<HudKit::Table>();
+			row->fields = {{"text", r.text}, {"level", r.level}, {"id", static_cast<float>(r.id)}};
+			HudKit::PushValue(L, row);
+			if (r.pos) {
+				lua_newtable(L);
+				int at = 0;
+				for (const float v: {r.pos->x, r.pos->y, r.pos->z}) {
+					lua_pushnumber(L, v);
+					lua_rawseti(L, -2, ++at);
+				}
+				lua_setfield(L, -2, "pos");
+			}
 			lua_rawseti(L, -2, ++i);
 		}
 		return 1;

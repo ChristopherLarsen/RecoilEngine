@@ -66,6 +66,11 @@ int LRelease(lua_State* L) {
 	return 0;
 }
 
+int LDoors(lua_State* L) {
+	const auto* panel = ThisPanel(L);
+	return panel == nullptr ? 0 : panel->DoDoors(L);
+}
+
 Value ToValue(lua_State* L, int index) {
 	switch (lua_type(L, index)) {
 		case LUA_TBOOLEAN: return lua_toboolean(L, index) != 0;
@@ -175,6 +180,7 @@ void Panel::PushLua(lua_State* state) {
 	push("Step", LStep);
 	push("Event", LEvent);
 	push("Release", LRelease);
+	if (!Doors().doors.empty()) push("Doors", LDoors);
 }
 
 // false: the panel is off or there is no document, the Lua draws
@@ -248,6 +254,33 @@ int Panel::DoEvent(lua_State* state) {
 	return results + 2;   // DESIGN: argument place or text format
 }
 
+int Panel::DoDoors(lua_State* state) const {
+	const auto entry = Doors();
+	lua_createtable(state, static_cast<int>(entry.doors.size()), 1);
+	lua_pushinteger(state, entry.layer);
+	lua_setfield(state, -2, "layer");
+	const std::string replaces = Info().replaces;   // "LuaUI/Widgets/<file>.lua ..."
+	const auto end = replaces.find(".lua");
+	const auto slash = replaces.rfind('/', end);
+	lua_pushstring(state, replaces.substr(slash + 1, end - slash - 1).c_str());
+	lua_setfield(state, -2, "file");
+	int i = 0;
+	for (const auto& door: entry.doors) {
+		lua_newtable(state);
+		int field = 0;
+		const auto add = [&](const char* text) {
+			lua_pushstring(state, text);
+			lua_rawseti(state, -2, ++field);
+		};
+		add(door.kind);
+		add(door.name);
+		add(door.event);
+		for (const char* path: door.pass) add(path);
+		lua_rawseti(state, -2, ++i);
+	}
+	return 1;
+}
+
 void Panel::DoRelease() {
 	if (owned) Released();
 	owned = false;
@@ -310,6 +343,41 @@ void Panel::SetProfile(const char* key, const Value& value) {
 	if (lua_istable(L, -1)) {
 		PushValue(L, value);
 		lua_setfield(L, -2, key);
+	}
+	lua_pop(L, 1);
+}
+
+Value Panel::ProfileField(const char* key, const char* field) const {
+	Value out;
+	if (L == nullptr) return out;
+	lua_getfield(L, 1, "profile");
+	if (lua_istable(L, -1)) {
+		lua_getfield(L, -1, key);
+		if (lua_istable(L, -1)) {
+			lua_getfield(L, -1, field);
+			out = ToValue(L, -1);
+			lua_pop(L, 1);
+		}
+		lua_pop(L, 1);
+	}
+	lua_pop(L, 1);
+	return out;
+}
+
+void Panel::SetProfileField(const char* key, const char* field, const Value& value) {
+	if (L == nullptr) return;
+	lua_getfield(L, 1, "profile");
+	if (lua_istable(L, -1)) {
+		lua_getfield(L, -1, key);
+		if (!lua_istable(L, -1)) {
+			lua_pop(L, 1);
+			lua_newtable(L);
+			lua_pushvalue(L, -1);
+			lua_setfield(L, -3, key);   // the profile, under the new table and its copy
+		}
+		PushValue(L, value);
+		lua_setfield(L, -2, field);
+		lua_pop(L, 1);
 	}
 	lua_pop(L, 1);
 }

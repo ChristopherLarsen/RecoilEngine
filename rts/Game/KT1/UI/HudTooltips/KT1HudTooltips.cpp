@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U05: HUD tooltips (code/LuaUI/Widgets/hud_tooltips.lua).
-// Step(hud, dt, key): key is the first bound key of the action that Event "action" named for the hovered control.
+// Step(hud, dt, key): key is the first bound key of the action that Event "action" named for the hovered control; without it
+// the panel asks for the key ("key").
 
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "Game/KT1/Core/HudTooltips/Place.h"
@@ -38,6 +39,14 @@ public:
 	HudTooltips(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_tooltips.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-20, {
+			{"api", "hudTooltips.Shown", "shown"},
+			{"api", "hudTooltips.Hide", "hide"},
+			{"api", "hudTooltips.ShowFor", "showfor"},
+			{"api", "hudTooltips.Place", "place"},
+		}};
+	}
 	void Taken() override { Hide(); }
 
 	void Update(float) override {
@@ -62,7 +71,7 @@ protected:
 			Class("tooltip", "hidden", true);
 		}
 		if (HudKit::Now() - since < ProfileNumber("tipdelay", 0.0f)) return;
-		Write(*el, ArgString(0));
+		Write(*el, ArgNil(0) ? Key(*el) : ArgString(0));
 		// the size is known a frame after the text changes: place on the next frames
 		if (++placed >= 2) Place(*el);   // DESIGN: argument place or text format
 	}
@@ -82,7 +91,11 @@ protected:
 			current = el->GetObserverPtr();
 			placed = 0;
 			forced = true;
-			Write(*el, ArgString(1));
+			Write(*el, ArgNil(1) ? Key(*el) : ArgString(1));
+		} else if (name == "answer") {              // the action's key, when it changed
+			if (known && known->first == ArgString(0) && known->second == ArgString(1)) return 0;
+			known.emplace(ArgString(0), ArgString(1));
+			if (auto* el = current.get(); el != nullptr && !shownTitle.empty() && Attribute(*el, "tipaction") == known->first) Write(*el, known->second);
 		} else if (name == "place") {
 			if (auto* el = current.get()) Place(*el);
 		} else if (name == "shown" && !shownTitle.empty()) {
@@ -98,6 +111,13 @@ private:
 		forced = false;
 		shownTitle.clear();
 		Class("tooltip", "hidden", true);
+	}
+	// asked every time: a rebind shows at once
+	std::string Key(Rml::Element& el) {
+		const auto action = Attribute(el, "tipaction");
+		if (action.empty()) return {};
+		Call("WG.hudNative.Ask", {std::string(NAME), action, std::string("key"), action});
+		return known && known->first == action ? known->second : std::string();
 	}
 	void Write(Rml::Element& el, const std::string& key) {
 		const auto action = Attribute(el, "tipaction");
@@ -127,6 +147,7 @@ private:
 
 	Rml::ObserverPtr<Rml::Element> current;
 	std::string shownTitle;
+	std::optional<std::pair<std::string, std::string>> known;   // an action and its first key
 	float since = 0.0f;
 	int placed = 0;
 	bool forced = false;

@@ -21,6 +21,12 @@ public:
 	HudConnection(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_connection.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-36, {
+			{"api", "hudConnection.Refresh", "refresh"},
+			{"api", "hudConnection.Shown", "shown"},
+		}};
+	}
 	void Taken() override {
 		lastRml.reset();
 		Refresh();

@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U06: the session cluster's game menu, the pause rules and the paused badge (code/LuaUI/Widgets/hud_session.lua). The
-// game-over panel's texts stay with the Lua (i18n.lua is not native yet).
+// game-over panel's texts are asked for by key (i18n.lua is not native yet).
 
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -23,6 +23,20 @@ public:
 	HudSession(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_session.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-40, {
+			{"api", "hudSession.MenuOpen", "menuopen"},
+			{"api", "hudSession.SetMenu", "menu"},
+			{"api", "hudSession.Paused", "paused"},
+			{"action", "menu", "menu"},
+			{"action", "pausegame", "pause"},
+			{"on", "hidden", "hidden"},
+			{"callin", "GamePaused", "gamepaused"},
+			{"callin", "GameOver", "ended"},
+			{"take", "session"},
+			{"start", "", "start"},
+		}};
+	}
 	void Attach() override {
 		menuOpen = false;
 		paused = M::Paused();
@@ -60,6 +74,12 @@ protected:
 			SetMenu(menuOpen);
 			ShowPaused();
 		} else if (name == "gamepaused") GamePaused(static_cast<int>(ArgNumber(0, -1)), ArgBool(1));
+		else if (name == "paused") {
+			lua_pushboolean(L, paused);
+			return 1;
+		} else if (name == "start") Command("endgraph 0");   // the game-over panel replaces the engine's end-of-game statistics box
+		else if (name == "ended") Ended();
+		else if (name == "answer") HudKit::Text(ArgString(0), ArgString(1));
 		else if (name == "gameover") {
 			gameOver = true;
 			ShowPauseControl();
@@ -68,6 +88,21 @@ protected:
 	}
 
 private:
+	// the winning allied teams are the arguments
+	void Ended() {
+		gameOver = true;
+		ShowPauseControl();
+		bool won = false;
+		for (int i = 0; !ArgNil(i); ++i) won |= static_cast<int>(ArgNumber(i)) == M::MyAllyTeam();
+		const auto how = M::String(M::GameParam("mch_end_how"));   // game_end.lua
+		AskText("go-title", how == "draw" ? "game.draw" : won ? "game.victory" : "game.defeated");
+		if (!how.empty()) AskText("go-text", "game.end_how." + how);
+		else HudKit::Text("go-text", won ? "Every enemy army is defeated." : "Your army is defeated.");
+		Class("gameover", "hidden", false);
+	}
+	void AskText(const char* id, const std::string& key) {
+		Call("WG.hudNative.Ask", {std::string(NAME), std::string(id), std::string("text"), key});
+	}
 	void SetMenu(bool open) {
 		menuOpen = open;
 		Class("gamemenu", "hidden", !open || hidden);

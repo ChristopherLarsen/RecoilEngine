@@ -1,0 +1,17 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: the economy panel's last figures for the alerts (hud_alerts.lua read WG.hudEconomy.State). Empty while that panel is off.
+
+#ifndef KT1_HOST_HUD_STORES_H
+#define KT1_HOST_HUD_STORES_H
+
+#include <array>
+#include <optional>
+
+namespace KT1 {
+
+struct HudStore { float current = 0.0f, capacity = 0.0f, spend = 0.0f, net = 0.0f; };
+inline std::optional<std::array<HudStore, 2>> hudStores;   // Material, Power
+
+} // namespace KT1
+
+#endif

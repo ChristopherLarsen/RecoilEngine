@@ -32,6 +32,16 @@ public:
 	HudClockbar(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_score.lua (top clockbar)")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-35, {
+			{"api", "hudScore.ClockBar", "draw"},
+			{"api", "hudScore.StepSpeed", "step"},
+			{"api", "hudScore.OverBar", "over"},
+			{"api", "hudScore.SpeedAllowed", "allowed"},
+			{"callin", "GamePaused", "draw"},
+			{"take", "clockbar"},
+		}};
+	}
 	void Attach() override {
 		OnClick("cb-slower", [this] { StepSpeed(-1); Draw(); });
 		OnClick("cb-faster", [this] { StepSpeed(1); Draw(); });
@@ -74,7 +84,13 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "draw") Draw();
 		else if (name == "step") StepSpeed(static_cast<int>(ArgNumber(0)));
-		else if (name == "over") {
+		else if (name == "keys") {                 // the speed keys' tooltip
+			for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
+				if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", ArgString(0));
+		} else if (name == "allowed") {
+			lua_pushboolean(L, MayChange());
+			return 1;
+		} else if (name == "over") {
 			lua_pushboolean(L, Over());
 			return 1;
 		}

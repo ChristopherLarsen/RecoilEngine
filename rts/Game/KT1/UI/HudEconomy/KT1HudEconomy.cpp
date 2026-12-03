@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Host/HudEconomyReads.h"
 #include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
@@ -175,6 +176,14 @@ public:
 	HudEconomy(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_economy.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-90, {
+			{"api", "hudEconomy.State", "state"},
+			{"api", "hudEconomy.ToggleRateMode", "toggle"},
+			{"api", "hudEconomy.RateMode", "ratemode"},
+			{"take", "economy"},
+		}};
+	}
 	void Attach() override {
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const std::string id = std::string("eco-") + KEYS[i], name = i == 0 ? "Material" : "Power";
@@ -194,21 +203,33 @@ protected:
 		if (auto* panel = HudKit::El("eco")) panel->SetAttribute(OWNER, true);
 	}
 	void Released() override {
+		hudStores.reset();
 		if (auto* panel = HudKit::El("eco")) panel->RemoveAttribute(OWNER);
 	}
-	// arguments: r1 and r2 show efficiency; the forced ETA texts or nil; the display limit's text or nil
+	// arguments (none: the profile's modes and the "limit" event's): r1 and r2 show efficiency; the forced ETA texts or nil; the display limit's text or nil
 	void Update(float dt) override {
 		for (size_t i = 0; i < KEYS.size(); ++i) {
-			const bool eff = ArgBool(static_cast<int>(i));
+			const bool eff = ArgNil(0) ? Efficiency(KEYS[i]) : ArgBool(static_cast<int>(i));
 			if (eff != efficiency[i]) since = REFRESH;
 			efficiency[i] = eff;
-			forced[i].reset();
+			if (!ArgNil(0)) forced[i].reset();
 			if (!ArgNil(2 + static_cast<int>(i))) forced[i] = ArgString(2 + static_cast<int>(i));   // DESIGN: argument places
 		}
 		since += dt;
 		if (since >= REFRESH) Refresh();
 	}
 	int Event(const std::string& name) override {   // "state", key -> the row's figures
+		if (name == "limit") limit = ArgNil(0) ? std::optional<std::string>() : ArgString(0);
+		else if (name == "toggle" || name == "ratemode") {
+			const auto key = ArgString(0);
+			if (name == "ratemode") {
+				lua_pushstring(L, Efficiency(key.c_str()) ? "eff" : "net");
+				return 1;
+			}
+			SetProfileField("ratemode", key.c_str(), std::string(Efficiency(key.c_str()) ? "net" : "eff"));
+			Call("WG.hud.SaveProfile");
+			since = REFRESH;
+		}
 		if (name != "state") return 0;
 		const size_t i = ArgString(0) == KEYS[1] ? 1 : 0;
 		PushReadout(L, rows[i], reclaim[i]);
@@ -216,6 +237,11 @@ protected:
 	}
 
 private:
+	bool Efficiency(const char* key) const {
+		const auto mode = ProfileField("ratemode", key);
+		const auto* text = std::get_if<std::string>(&mode);
+		return text != nullptr && *text == "eff";
+	}
 	void Refresh() {
 		since = 0.0f;
 		auto* panel = HudKit::El("eco");
@@ -224,19 +250,21 @@ private:
 		for (size_t i = 0; i < KEYS.size(); ++i) rows[i] = E::Read(viewed->resources[i], i == 0, rows[i].warning);
 		const bool both = rows[0].limiting.has_value() && rows[1].limiting.has_value();
 		panel->SetClass("viewhidden", viewed->hidden);
-		const bool limited = !ArgNil(4);  // DESIGN: argument place
-		const auto limit = ArgString(4);  // DESIGN: argument place
+		if (!ArgNil(0)) limit = ArgNil(4) ? std::optional<std::string>() : ArgString(4);   // DESIGN: argument place
+		hudStores.emplace();
+		for (size_t i = 0; i < KEYS.size(); ++i) (*hudStores)[i] = {rows[i].store, rows[i].capacity, rows[i].spend, rows[i].net};
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const auto card = FindCard(*panel, std::string("eco-") + KEYS[i]);
 			if (!card) continue;
 			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], i == 0, efficiency[i], ProfileIs("ecowarn", false),
-				forced[i] ? forced[i]->c_str() : nullptr, limited ? limit.c_str() : nullptr, ArgNumber(4), both);   // DESIGN: argument place
+				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f, both);
 		}
 	}
 
 	std::array<E::Readout, 2> rows{};
 	std::array<std::string, 2> reclaim;
 	std::array<std::optional<std::string>, 2> forced;   // DESIGN: argument places
+	std::optional<std::string> limit;           // the display limit's text (UI-GAP-021 R2)
 	std::array<bool, 2> efficiency{};
 	float since = REFRESH;
 };

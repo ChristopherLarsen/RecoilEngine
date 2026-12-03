@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U02: the score board (code/LuaUI/Widgets/hud_score.lua). Step arguments: the mode ("income", "net", "stored"), the cheats
-// were on at the start. Event "setup": score shown, its five values, the sharing rule, the map's name and size, ranked, the
+// U02: the score board (code/LuaUI/Widgets/hud_score.lua). Step argument: the mode ("income", "net", "stored"), none when
+// the panel keeps it. Event "setup": score shown, its five values, the sharing rule, the map's name and size, ranked, the
 // observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
 
 #include "Game/KT1/Core/HudScore/Quick.h"
@@ -83,12 +83,29 @@ public:
 	HudScore(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_score.lua (score board)")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-35, {
+			{"api", "hudScore.Refresh", "redraw"},
+			{"api", "hudScore.Mode", "mode"},
+			{"api", "hudScore.CycleMode", "cycle"},
+			{"api", "hudScore.Open", "openboard"},
+			{"action", "score", "toggle"},
+			{"on", "options", "options"},
+			{"callin", "GameOver", "ended"},
+			{"take", "score"},
+			{"start", "", "start"},
+			{"shutdown", "clock 1", ""},
+		}};
+	}
 	void Attach() override {
 		OnClick("sb-spec", [this] {
 			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
 			since = REFRESH;
 		});
-		OnClick("sb-mode", [this] { Call("WG.hudScore.CycleMode"); });
+		OnClick("sb-mode", [this] {
+			if (own) Cycle();
+			else Call("WG.hudScore.CycleMode");
+		});
 		OnClick("sb-obs-head", [this] {
 			if (!M::Spectating()) return;
 			Command("specfullview 1");
@@ -107,7 +124,8 @@ protected:
 	}
 
 	void Update(float dt) override {
-		const auto text = ArgString(0);
+		own = ArgNil(0);
+		const auto text = own ? modeText : ArgString(0);
 		const auto now = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
 		since = now == look.mode ? since + dt : REFRESH;
 		look.mode = now;
@@ -121,7 +139,20 @@ protected:
 			for (int at = 0; !ArgNil(at); at += 2) badges[ArgString(at)] = ArgString(at + 1);   // DESIGN: pairs
 		} else if (name == "winners") Winners(ArgString(0));
 		else if (name == "toggle") Toggle();
-		else if (name == "refresh") {
+		else if (name == "redraw") Refresh();
+		else if (name == "cycle") Cycle();
+		else if (name == "mode") {
+			lua_pushstring(L, modeText.c_str());
+			return 1;
+		} else if (name == "openboard") Open(ArgBool(0));
+		else if (name == "options" || name == "start") {
+			if (name == "start") Command("clock 0");   // the score board's clock replaces the engine clock
+			Show("score", M::Replay() || !ProfileIs("scoreopen", false));
+		} else if (name == "ended") {              // the winning allied teams
+			look.winners.emplace();
+			for (int i = 0; !ArgNil(i); ++i)
+				for (const auto& army: M::Armies()) if (army.allyTeam == static_cast<int>(ArgNumber(i))) look.winners->insert(army.team);
+		} else if (name == "refresh") {
 			const auto text = ArgString(0);
 			look.mode = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
 			modeText = text;
@@ -137,10 +168,17 @@ private:
 	}
 	void Toggle() {
 		if (hidden) return;
-		const bool on = !Visible();
+		Open(!Visible());
+	}
+	void Open(bool on) {
 		SetProfile("scoreopen", on);
 		Call("WG.hud.SaveProfile");
 		Show("score", on);
+	}
+
+	void Cycle() {
+		modeText = modeText == "income" ? "net" : modeText == "net" ? "stored" : "income";
+		since = REFRESH;
 	}
 
 	void Setup() {
@@ -251,7 +289,7 @@ private:
 	Look look;
 	std::string modeText = "income", gift = "all", map;
 	float sizeX = 0.0f, sizeZ = 0.0f, rowLive = 0.0f, rowReplay = 0.0f, inset = 0.0f;
-	bool ranked = false, obsSeen = false, figureClick = false;
+	bool ranked = false, own = false, obsSeen = false, figureClick = false;
 	std::map<std::string, std::string> badges;
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
