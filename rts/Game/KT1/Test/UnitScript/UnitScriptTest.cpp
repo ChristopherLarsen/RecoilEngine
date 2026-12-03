@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 UnitScript: the descriptor (pm/anim.lua Parse) and the shot rules (m3_unit.lua, pm/aim.lua).
+#include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -94,4 +95,19 @@ KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
 	KT1_CHECK(k[0] == 1);
 	KT1_CHECK(TickMs(100, 200, 400) == 100 && TickMs(400, 200, 400) == 200 && TickMs(4000, 200, 400) == 400);
 	KT1_CHECK(SleepFrames(1, 10) == 1 && SleepFrames(250, 10) == 2 && SleepFrames(100, 30) == 3);
+}
+
+KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {
+	const auto near = [](float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; };
+	constexpr float STEP = 0.07f;
+	KT1_CHECK(near(CRAWLER_PITCH, 0.5335f));
+	KT1_CHECK(near(CrawlerPhase(0), 0) && near(CrawlerPhase(0.1f), 0.1f) && near(CrawlerPhase(-0.1f), -0.1f));
+	KT1_CHECK(near(CrawlerPhase(0.1f + 3 * CRAWLER_PITCH), 0.1f) && near(CrawlerPhase(-0.1f - 3 * CRAWLER_PITCH), -0.1f));
+	float travel = 0;                                      // the Lua wraps at each step: the same place
+	for (int i = 1; i <= 100; ++i) {
+		travel = CrawlerPhase(travel + STEP);
+		KT1_CHECK(travel >= -CRAWLER_PITCH / 2 && travel < CRAWLER_PITCH / 2);
+		const float off = CrawlerPhase(travel - CrawlerPhase(i * STEP));
+		KT1_CHECK(off < 1e-3f && off > -1e-3f);
+	}
 }
