@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Core/BuildSteps/BuildStepsSave.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
@@ -74,6 +75,7 @@ void System::Start() {
 		entry->second.push_back(def.id);
 	}
 	consumer = 0;
+	ready = false;
 	CTimeProfiler::RegisterTimer("KT1::BuildSteps");
 }
 
@@ -89,6 +91,21 @@ void System::Reset() {
 		Send();
 	}
 	walk.Init(MAX_UNITS, teams, values, defs, commands);
+	ready = true;
+}
+
+void System::Save(Core::Registry::Writer& out) const {
+	out.Bool(ready);
+	if (!ready) return;
+	out.U32(consumer);
+	CB::SaveAccess::Save(walk, out);
+}
+
+// a loaded save runs no gadget code, so no Reset came: it registers the consumer, which the economy's saved requests name
+bool System::Load(Core::Registry::Reader& in) {
+	if (!in.Bool()) return in.Ok();
+	Reset();
+	return in.U32() == consumer && in.Ok() && CB::SaveAccess::Load(walk, in);
 }
 
 void System::Send() {

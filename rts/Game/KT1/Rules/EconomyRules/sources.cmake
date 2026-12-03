@@ -15,6 +15,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/EconomyRulesWorld.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Adjacency.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Cancel.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/EconomyRulesSave.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Reasons.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/T36.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/EconomyRules/Tech.cpp"

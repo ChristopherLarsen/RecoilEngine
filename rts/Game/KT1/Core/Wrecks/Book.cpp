@@ -57,7 +57,7 @@ void Book::Reset(const Settings& s, std::vector<DefFacts> facts, bool wreckFeatu
 	held.clear();
 	pending.clear();
 	serial = 0;
-	wheel.Init(BUCKETS, PER_BUCKET, FAR_ENTRIES, frame - 1);
+	StartWheel(frame - 1);
 	ours.clear();
 	noWreck.clear();
 	noOverkill.clear();
@@ -73,6 +73,8 @@ void Book::Reset(const Settings& s, std::vector<DefFacts> facts, bool wreckFeatu
 	current = {};
 	creation = {};
 }
+
+void Book::StartWheel(int step) { wheel.Init(BUCKETS, PER_BUCKET, FAR_ENTRIES, step); }
 
 int Book::Steps(float seconds) const {
 	const float steps = std::floor(seconds * static_cast<float>(settings.stepsPerSecond) + HALF);

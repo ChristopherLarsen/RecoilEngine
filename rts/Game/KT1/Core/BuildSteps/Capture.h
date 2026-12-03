@@ -92,6 +92,7 @@ public:
 	bool Progress(UnitId target, float& out) const;
 
 private:
+	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	struct Target {
 		std::map<UnitId, float> by;
 		float progress = 0;

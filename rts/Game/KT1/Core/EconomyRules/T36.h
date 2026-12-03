@@ -114,6 +114,7 @@ public:
 	const std::map<UnitId, int>& Packs() const { return packs; }
 
 private:
+	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	void EndPacks(int frame, World& world);
 	bool Step(int frame, UnitId unit, Scout& s, const Values& v, World& world, Seen& out);
 

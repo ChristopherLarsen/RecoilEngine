@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/EconomyRules/EconomyRulesSave.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
@@ -114,16 +115,24 @@ void Give(bool checking, const char* column, int id, int index, int count, float
 bool System::Checking() const { return Check::InCheck(NAME); }
 
 void System::ResetScouts(int period) {
+	made.scouts = true;
 	scouts.Reset(Core::Rate::StepsPerSecond(), period);
 	scoutWorld.checking = Checking();
 	luaMoves.clear();
 }
 
-void System::ResetTech() { tech.Reset(ReadTechDefs()); }
+void System::ResetTech() {
+	made.tech = true;
+	tech.Reset(ReadTechDefs());
+}
 
-void System::ResetAdjacency() { adjacency.Reset(ReadAdjacencyDefs()); }
+void System::ResetAdjacency() {
+	made.adjacency = true;
+	adjacency.Reset(ReadAdjacencyDefs());
+}
 
 void System::ResetUpgrades(CR::Upgrade::Settings settings) {
+	made.upgrades = true;
 	settings.waitCommand = CMD_WAIT;
 	settings.stopCommand = CMD_STOP;
 	upgradeWorld.checking = Checking();
@@ -132,17 +141,52 @@ void System::ResetUpgrades(CR::Upgrade::Settings settings) {
 }
 
 void System::ResetCancels(const CR::Cancel::Settings& settings) {
+	made.cancels = true;
 	cancelWorld.checking = Checking();
 	cancels.Reset(settings, ReadCancelDefs());
 }
 
 void System::ResetReasons(CR::Reasons::Settings settings, bool debug) {
+	made.reasons = true;
 	reasons.Reset(std::move(settings));
 	buttons.checking = Checking();
 	buttons.debug = debug;
 	buttons.tech = &tech;
 	buttons.options = ReadBuildOptions();
 	buttons.luaRead.clear();
+}
+
+void System::Save(Core::Registry::Writer& out) const {
+	using Access = CR::SaveAccess;
+	for (const bool m : {made.scouts, made.tech, made.adjacency, made.reasons, made.upgrades, made.cancels}) out.Bool(m);
+	Access::Save(unitValues, out);
+	out.Bool(factoryLog);
+	out.Bool(buttons.debug);
+	if (made.scouts) Access::Save(scouts, out);
+	if (made.tech) Access::Save(tech, out);
+	if (made.adjacency) Access::Save(adjacency, out);
+	if (made.reasons) Access::Save(reasons, out);
+	if (made.upgrades) Access::Save(upgrades, out);
+	if (made.cancels) Access::Save(cancels, out);
+}
+
+// a loaded save runs no gadget code, so no Reset came: each part is made here, then given its state
+bool System::Load(Core::Registry::Reader& in) {
+	using Access = CR::SaveAccess;
+	Made m;
+	for (bool* part : {&m.scouts, &m.tech, &m.adjacency, &m.reasons, &m.upgrades, &m.cancels}) *part = in.Bool();
+	if (!Access::Load(unitValues, in)) return false;
+	factoryLog = in.Bool();
+	const bool debug = in.Bool();
+	if (m.scouts) ResetScouts(0);
+	if (m.tech) ResetTech();
+	if (m.adjacency) ResetAdjacency();
+	if (m.reasons) ResetReasons({}, debug);
+	if (m.upgrades) ResetUpgrades({});
+	if (m.cancels) ResetCancels({});
+	return in.Ok() && (!m.scouts || Access::Load(scouts, in)) && (!m.tech || Access::Load(tech, in))
+		&& (!m.adjacency || Access::Load(adjacency, in)) && (!m.reasons || Access::Load(reasons, in))
+		&& (!m.upgrades || Access::Load(upgrades, in)) && (!m.cancels || Access::Load(cancels, in));
 }
 
 void System::FromFactory(int unit, int def, int factory, int factoryDef) {

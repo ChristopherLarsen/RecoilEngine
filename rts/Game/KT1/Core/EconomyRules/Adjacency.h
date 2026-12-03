@@ -78,6 +78,7 @@ public:
 	const std::map<UnitId, Structure>& All() const { return structures; }
 
 private:
+	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	struct Def {
 		DefInput in;
 		bool relevant = false;

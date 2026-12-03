@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/EconomyRules/T36.h"
 #include "Game/KT1/Core/EconomyRules/Tech.h"
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 
 struct lua_State;
 
@@ -127,6 +128,8 @@ public:
 class System {
 public:
 	bool Checking() const;
+	void Save(Core::Registry::Writer& out) const;
+	bool Load(Core::Registry::Reader& in);   // false: the saved game is refused
 
 	void ResetScouts(int period);
 	void ResetTech();
@@ -158,7 +161,14 @@ public:
 	CancelWorld cancelWorld;
 
 private:
+	// the parts whose Reset a gadget called
+	struct Made {
+		bool scouts = false, tech = false, adjacency = false, reasons = false, upgrades = false, cancels = false;
+	};
+
 	void Factors(int unit, const CR::Adjacency::Factors& f);
+
+	Made made;
 };
 
 // what each unit def says, as the gadgets read it at load (EconomyRulesDefs.cpp)

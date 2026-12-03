@@ -115,6 +115,7 @@ public:
 	std::span<const Event> Drain();                    // those not handed out yet
 
 private:
+	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	enum class Stage : uint8_t { Idle, AfterBuild, UnitReclaim, UnitDestroy, Wrecks, CaptureSettle, CaptureDestroy,
 		CaptureCarry };
 	enum class JobKind : uint8_t { Build, Repair, Capture };
@@ -149,6 +150,7 @@ private:
 		int32_t def = NONE;        // a builder's, as last read (a def never changes)
 		int32_t reclaimStep = NONE;   // the feature the engine asked about since the last settle (in reclaimers)
 		int32_t captureStep = NONE;   // the unit it asked to capture (in captors)
+		bool operator==(const Unit&) const = default;
 	};
 	struct Team {
 		float gain = 0;

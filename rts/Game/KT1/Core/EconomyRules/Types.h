@@ -12,6 +12,8 @@ namespace KT1::Core::EconomyRules {
 using UnitId = int32_t;
 constexpr UnitId NONE = -1;
 
+struct SaveAccess;   // EconomyRulesSave.h
+
 struct Point {
 	float x = 0;
 	float z = 0;

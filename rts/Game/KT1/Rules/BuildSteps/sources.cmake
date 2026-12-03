@@ -15,6 +15,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/BuildStepsValues.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/BuildStepsWorld.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/BuildStepsWrites.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/../../Core/BuildSteps/BuildStepsSave.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/BuildSteps/Replay.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/BuildSteps/Replayer.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/BuildSteps/Walk.cpp"
