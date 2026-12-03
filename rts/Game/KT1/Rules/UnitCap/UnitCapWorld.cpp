@@ -65,7 +65,9 @@ void Restore(int producer, const Core::UnitCap::Wait& wait) {
 	unit = unitHandler.GetUnit(producer);
 	if (unit == nullptr || QueueLength(*unit) > before) return;
 
-	::Command append(-wait.def, 0);
+	// a mobile builder's plain order would replace the orders it has by now (an earlier refused one just put back, or new ones)
+	const bool queued = unit->unitDef->IsFactoryUnit() || unit->commandAI->commandQue.empty();
+	::Command append(-wait.def, queued ? 0 : SHIFT_KEY);
 	if (wait.hasPos) {
 		append.PushPos({wait.x, wait.y, wait.z});
 		append.PushParam(wait.facing);
