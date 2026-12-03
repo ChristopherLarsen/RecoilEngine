@@ -34,7 +34,7 @@ void System::Reset(bool rateFix, float damageScale) {
 	settings.posePeriod = config.pose_period_s;
 	bool hasWreckFeature = false;
 	std::vector<CW::DefFacts> defs = ReadDefs(hasWreckFeature);
-	book.Reset(settings, std::move(defs), hasWreckFeature, gs->frameNum);
+	book.Reset(settings, std::move(defs), hasWreckFeature, gs->GetLuaSimFrame());
 	book.SetValues(values);
 	poses.clear();
 	world.Reset(Checking());
@@ -60,7 +60,7 @@ void System::Save(Core::Registry::Writer& out) const {
 bool System::Load(Core::Registry::Reader& in) {
 	if (!in.Bool()) return in.Ok();
 	Reset(true, config.explosion_damage_scale);
-	if (!CW::SaveAccess::Load(book, MAX_UNITS, MAX_FEATURES, gs->frameNum, in)) return false;
+	if (!CW::SaveAccess::Load(book, MAX_UNITS, MAX_FEATURES, gs->GetLuaSimFrame(), in)) return false;
 	for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
 		const int feature = in.I32();
 		for (float& v : poses[feature]) v = in.F32();

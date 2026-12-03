@@ -135,7 +135,7 @@ const char* CargoDeath::Name(int32_t kind) {
 }
 
 void CargoDeath::Note(int32_t c, int32_t t, const char* kind, float x, float z) {
-	notes.push_back({"log", {static_cast<float>(gs->frameNum), static_cast<float>(c), static_cast<float>(t), x, z}, kind});
+	notes.push_back({"log", {static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(c), static_cast<float>(t), x, z}, kind});
 }
 
 // ------------------------------------------------------------------ what is aboard
@@ -184,7 +184,7 @@ void CargoDeath::RemoveTree(int32_t id, int32_t t) {   // R4: deepest first
 	for (const int32_t n : Aboard(id)) RemoveTree(n, id);
 	CD::Fate f;
 	f.kind = CD::REMOVE;
-	f.frame = gs->frameNum;
+	f.frame = gs->GetLuaSimFrame();
 	state.fate[id] = f;
 	Note(id, t, "remove");
 	if (CUnit* u = Doors::Unit(id)) Doors::Kill(*u, false, true);
@@ -203,7 +203,7 @@ int32_t CargoDeath::RemoveStored(int32_t t) {   // R4: a carrier's stored aircra
 
 CargoDeath::Fate CargoDeath::Decide(int32_t c, int32_t t) {
 	CD::Fate f;
-	f.frame = gs->frameNum;
+	f.frame = gs->GetLuaSimFrame();
 	if (Transporter(t) != Doors::NO_UNIT || Inside(t)) {   // R4
 		f.kind = CD::REMOVE;
 		return f;
@@ -250,7 +250,7 @@ bool CargoDeath::FallBegins(int32_t t) {
 // R1 to R4 for a transport whose killing hit starts its fall, while the cargo is still aboard
 void CargoDeath::Fall(int32_t t) {
 	if (state.handled.count(t) > 0) return;
-	const int32_t f = gs->frameNum;
+	const int32_t f = gs->GetLuaSimFrame();
 	state.handled[t] = f;
 	const std::vector<int32_t> cargo = Aboard(t);
 	if (cargo.empty() && Stored(t).empty()) return;
@@ -289,7 +289,7 @@ bool CargoDeath::Lethal(int32_t id) const {
 
 // R1, R3, R4, R7: the lethal hit of a transport that does not fall, before the engine's kill releases the cargo
 void CargoDeath::GroundKill(int32_t t) {
-	state.handled[t] = gs->frameNum;
+	state.handled[t] = gs->GetLuaSimFrame();
 	RemoveStored(t);
 	for (const int32_t c : Aboard(t)) {
 		if (state.fate.count(c) > 0 || Doors::Living(c) == nullptr) continue;
@@ -312,7 +312,7 @@ void CargoDeath::Contact(int32_t t, int32_t f, float x, float y, float z, bool r
 	state.deferred.erase(it);
 	const CUnit* u = Doors::Unit(t);
 	if ((!recorded || f < d.frame) && u != nullptr) {
-		f = gs->frameNum;
+		f = gs->GetLuaSimFrame();
 		x = u->pos.x; y = u->pos.y; z = u->pos.z;
 	}
 	for (const CD::Place& p : d.list) {

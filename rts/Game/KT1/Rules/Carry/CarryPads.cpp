@@ -183,7 +183,7 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	const CUnit* p = Unit(pad);
 	const float d2 = Dist2(*p, *u), reach = DOCK_REACH * MU;
 	const auto since = state.dockSince.find(o.unit);
-	const bool wide = since != state.dockSince.end() && static_cast<float>(gs->frameNum - since->second) > DOCK_WIDE_AFTER_S * static_cast<float>(FPS)
+	const bool wide = since != state.dockSince.end() && static_cast<float>(gs->GetLuaSimFrame() - since->second) > DOCK_WIDE_AFTER_S * static_cast<float>(FPS)
 		&& Sq(u->unitDef->speed * DOCK_WIDE_SECONDS) >= d2;
 	const bool head = PickWaiting(pad) == o.unit;
 	if (Fits(pad, o.unit) && (wide || d2 <= reach * reach || (head && d2 <= Sq(HEAD_REACH * reach)))) {
@@ -230,7 +230,7 @@ Carry::Allow Carry::AllowOrder(const OrderIn& o) {
 		if (!IsPad(pad) || p->team != o.team) return Allow::Refuse;
 		if (state.Of(p->unitDef->id).padSlots && Size(o.unit) > Capacity(pad)) return Allow::Refuse;   // T45: too big for this pad
 	}
-	state.dockSince[o.unit] = gs->frameNum;
+	state.dockSince[o.unit] = gs->GetLuaSimFrame();
 	return Allow::Yes;
 }
 

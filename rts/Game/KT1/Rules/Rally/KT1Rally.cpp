@@ -176,7 +176,7 @@ bool Rally::GuardAllow(int32_t id, int32_t cmd, const std::vector<float>& p, boo
 	if (a == RA::GuardAllow::Assist) {
 		RA::Assist s;
 		s.of = target->id;
-		s.at = gs->frameNum;
+		s.at = gs->GetLuaSimFrame();
 		state.assist[id] = s;
 	}
 	return a != RA::GuardAllow::Refuse;

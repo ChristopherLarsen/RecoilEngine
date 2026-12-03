@@ -100,7 +100,7 @@ template<class Map> std::vector<int32_t> KeysOf(const Map& m) {
 // a request for energy alone
 void AskEnergy(int32_t team, float energy, Economy::ConsumerId consumer, uint32_t tag) {
 	static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
-	const SimContext c{gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
+	const SimContext c{gs->GetLuaSimFrame(), Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
 	Core::Economy::Amounts amount;
 	amount.e = energy;
 	Economy::Request(c, team, amount, consumer, Core::Economy::NO_UNIT, tag);

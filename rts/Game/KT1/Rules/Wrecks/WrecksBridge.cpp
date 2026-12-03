@@ -136,7 +136,7 @@ int Died(lua_State* L) {
 	CW::Death death;
 	death.unit = luaL_checkint(L, 1);
 	death.def = luaL_checkint(L, 2);
-	death.frame = gs->frameNum;
+	death.frame = gs->GetLuaSimFrame();
 	death.noWreck = lua_toboolean(L, 3) != 0;
 	death.inFactory = lua_toboolean(L, 4) != 0;
 	death.noOverkill = lua_toboolean(L, 5) != 0;

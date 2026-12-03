@@ -180,7 +180,7 @@ void Silo::Buttons(CUnit& u, const SI::Def& d) {
 
 void Silo::Ping(const Launched& o) {
 	Relations* r = o.ping ? Relations::Find() : nullptr;
-	if (r != nullptr) r->LaunchPing(o.team, o.x, o.z, gs->frameNum);
+	if (r != nullptr) r->LaunchPing(o.team, o.x, o.z, gs->GetLuaSimFrame());
 }
 void Silo::Refused(int32_t unit, int32_t answer) {
 	CUnit* u = Doors::Unit(unit);

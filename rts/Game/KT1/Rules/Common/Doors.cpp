@@ -40,7 +40,7 @@ int DescAt(const CUnit& u, int32_t cmd) {
 
 void Refuse(CUnit& u, const char* reason) {
 	Param(u, "cmb_refused", std::string(reason));
-	Param(u, "cmb_refused_frame", static_cast<float>(gs->frameNum));
+	Param(u, "cmb_refused_frame", static_cast<float>(gs->GetLuaSimFrame()));
 }
 bool HasDesc(const CUnit& u, int32_t cmd) { return DescAt(u, cmd) != NO_UNIT; }
 void InsertDesc(CUnit& u, SCommandDescription d) { u.commandAI->InsertCommandDescription(static_cast<unsigned>(NO_UNIT), std::move(d)); }
@@ -61,7 +61,7 @@ void EditDescDisabled(CUnit& u, int32_t cmd, bool disabled) {
 
 SimContext Now() {
 	static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
-	return {gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
+	return {gs->GetLuaSimFrame(), Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
 }
 
 CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }

@@ -136,7 +136,7 @@ private:
 		if (c != NS::Commander) return;
 		state.commandDeaths = state.commandDeaths + 1;
 		Doors::GameParam("st_cmdkill_" + std::to_string(state.commandDeaths),
-			std::to_string(gs->frameNum) + "," + std::to_string(team) + "," + std::to_string(killer), Doors::PUBLIC);
+			std::to_string(gs->GetLuaSimFrame()) + "," + std::to_string(team) + "," + std::to_string(killer), Doors::PUBLIC);
 		Doors::GameParam("st_cmdkills", static_cast<float>(state.commandDeaths), Doors::PUBLIC);
 	}
 

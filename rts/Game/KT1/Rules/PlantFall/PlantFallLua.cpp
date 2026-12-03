@@ -31,7 +31,7 @@ int Int(lua_State* L, int i) { return luaL_checkint(L, i); }
 float Num(lua_State* L, int i) { return luaL_checkfloat(L, i); }
 int Push(lua_State* L, float v) { lua_pushnumber(L, v); return 1; }
 int Yes(lua_State* L, bool v) { lua_pushboolean(L, v); return 1; }
-int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1), Num(L, A2), Num(L, A3), gs->frameNum); return 0; }
+int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1), Num(L, A2), Num(L, A3), gs->GetLuaSimFrame()); return 0; }
 int LBreak(lua_State* L) {
 	const std::vector<int32_t> list = Self(L)->Break(Int(L, A1));
 	lua_createtable(L, static_cast<int>(list.size()), 0);

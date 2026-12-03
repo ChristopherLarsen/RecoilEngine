@@ -471,7 +471,7 @@ void Formations::NoteGuard(const Command& c, const CUnit& u) {
 	if (t == u.id || Doors::Unit(t) == nullptr) return;
 	Orders::Internal::DropRing(u.id);       // a new guard order drops an old place
 	const auto [it, made] = state.guards.try_emplace(t);
-	if (made) it->second.frame = gs->frameNum;
+	if (made) it->second.frame = gs->GetLuaSimFrame();
 	it->second.units.push_back(u.id);
 }
 

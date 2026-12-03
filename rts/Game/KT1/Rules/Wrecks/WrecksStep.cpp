@@ -59,7 +59,7 @@ void System::UnitDestroyed(int unit, int def, int weaponDef) {
 	CW::Death death;
 	death.unit = unit;
 	death.def = def;
-	death.frame = gs->frameNum;
+	death.frame = gs->GetLuaSimFrame();
 	death.inFactory = BuildSteps::BuiltBy(Doors::Now(), unit) >= 0;
 	death.cargo = cargo;
 	const CW::Result result = book.Died(death, world);

@@ -246,7 +246,7 @@ public:
 	void Closed(int id) { if (id >= 0 && id < (int)isOpen.size()) isOpen[id] = 0; }
 	std::vector<int32_t> Run() {
 		ScopedTimer t(hashString("KT1::OwnPass"));   // as the registry times GameFrame
-		Step(gs->frameNum);
+		Step(gs->GetLuaSimFrame());
 		std::vector<int32_t> out(events.begin(), events.end());
 		events.clear();
 		return out;
