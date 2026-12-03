@@ -38,9 +38,7 @@ int LWatchPasses(lua_State* L) {
 	if (w.L != nullptr) luaL_unref(L, LUA_REGISTRYINDEX, w.fn);
 	else {
 		lua_newuserdata(L, 1);
-		lua_newtable(L);
-		lua_pushcfunction(L, Gone);
-		lua_setfield(L, -2, "__gc");
+		luaL_getmetatable(L, "kt1_pass_watch_mt");
 		lua_setmetatable(L, -2);
 		lua_setfield(L, LUA_REGISTRYINDEX, "kt1_pass_watch");
 	}
@@ -104,6 +102,11 @@ void Tell(bool before, const std::string& pass, const char* callin, lua_State* f
 }
 
 void PushLua(lua_State* L) {
+	// made here, not when a watcher comes: a save names a C function only if the state held it as it started (SerializeLuaState)
+	luaL_newmetatable(L, "kt1_pass_watch_mt");
+	lua_pushcfunction(L, Gone);
+	lua_setfield(L, -2, "__gc");
+	lua_pop(L, 1);
 	LuaPushRawNamedCFunc(L, "WatchPasses", LWatchPasses);
 	LuaPushRawNamedCFunc(L, "WatchPass", LWatchPass);
 }
