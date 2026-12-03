@@ -1,0 +1,314 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Abilities: command unit upgrades, as unit_cmd_upgrades.lua has them.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/Log/ILog.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+
+namespace AB = Core::Abilities;
+
+namespace {
+constexpr float STILL = 0.01f;       // DESIGN (unit_cmd_upgrades.lua): stationary
+constexpr float HELPERS = 400;       // DESIGN (unit_cmd_upgrades.lua): elmos assisting builders are looked for in
+constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
+constexpr const char* SLOT_PARAMS[] = {"cmd_slot_left", "cmd_slot_right", "cmd_slot_back"};
+constexpr const char* SLOT_NAMES[] = {"left", "right", "back"};
+constexpr const char* KINDS[] = {"install", "remove", "teleport"};
+
+bool Task(int32_t cmd, size_t names, AB::Task& kind, int32_t& which) {
+	if (cmd > Abilities::INSTALL && cmd <= Abilities::INSTALL + static_cast<int32_t>(names)) {
+		kind = AB::Task::Install;
+		which = cmd - Abilities::INSTALL;
+		return true;
+	}
+	if (cmd > Abilities::REMOVE && cmd <= Abilities::REMOVE + AB::SLOTS) {
+		kind = AB::Task::Remove;
+		which = cmd - Abilities::REMOVE - 1;
+		return true;
+	}
+	kind = AB::Task::Teleport;
+	which = 0;
+	return cmd == Abilities::TELEPORT;
+}
+const char* Text(const Abilities::State& s, int32_t name) {
+	return name >= 1 && static_cast<size_t>(name) <= s.names.size() ? s.names[static_cast<size_t>(name) - 1].c_str() : "";
+}
+const char* Of(const Abilities::State& s, const AB::TaskNow& t) {
+	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) return Text(s, t.name);
+	return static_cast<AB::Task>(t.kind) == AB::Task::Remove ? SLOT_NAMES[t.slot] : "";
+}
+} // namespace
+
+void Abilities::PublishSlots(int32_t id, const Upgraded& s) {
+	CUnit* u = Doors::Unit(id);
+	for (size_t k = 0; u != nullptr && k < AB::SLOTS; ++k) Doors::Param(*u, SLOT_PARAMS[k], static_cast<float>(s.slots[k]), Doors::INLOS);
+}
+
+void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {
+	const CUnit* u = Doors::Unit(id);
+	const AB::Def& d = state.Of(def);
+	if (u == nullptr || d.upgrades == 0) return;
+	Upgraded s;
+	s.team = team;
+	s.set = d.upgrades - 1;
+	s.other = s.set != 0;
+	s.baseRate = s.rate = s.other ? u->unitDef->buildSpeed : state.values.buildRate;
+	state.units[id] = s;
+	PublishSlots(id, s);
+	state.units[id].carrier = Register(id, def, true);
+}
+
+void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); }
+
+// CMD-008 v4: recomputed from the installed set, so install and removal are symmetric
+void Abilities::Effects(int32_t id, Upgraded& s) {
+	if (s.other) {   // another unit's upgrades: drones only (SPC-016 R1, R5)
+		const int32_t want = state.DroneUpgrades(s);
+		if (s.carrier) SetUpgrades(id, want);
+		LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"drones\":%d}", id, gs->frameNum, want);
+		return;
+	}
+	const AB::Effects e = AB::EffectsOf(state, s);
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	const float delta = e.healthAdd - s.bonusHealth;   // R1: maximum and current health move by the same amount
+	if (delta != 0) {
+		const float hp = u->health;
+		constexpr float LEAST_HEALTH = 0.1f;            // DESIGN: as Spring.SetUnitMaxHealth
+		u->maxHealth = std::max(LEAST_HEALTH, u->maxHealth + delta);   // KT1 lint: allow direct-write the rule has no check mode
+		Doors::Health(*u, std::min(u->maxHealth, u->health));
+		Doors::Health(*u, hp + delta);
+		s.bonusHealth = e.healthAdd;
+	}
+	Doors::Param(*u, "cmd_regen", e.regen);
+	s.rate = e.rate;
+	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f});
+	if (s.carrier) SetUpgrades(id, e.drones);
+	std::vector<std::string> on;
+	for (const int32_t n : s.installed) on.emplace_back(Text(state, n));
+	std::sort(on.begin(), on.end());
+	std::string list;
+	for (const std::string& n : on) list += (list.empty() ? "" : "+") + n;
+	LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"installed\":\"%s\",\"hp\":%.3f,\"max_hp\":%.3f,\"regen\":%.3f,\"rate\":%g,\"gun_damage\":%g,\"gun_range_mu\":%g,\"shot_range_mu\":%g}",
+		id, gs->frameNum, list.c_str(), u->health, u->maxHealth, e.regen, e.rate, e.gunDamage, e.gunRange / MU, e.shotRange / MU);
+}
+
+int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
+	AB::Task kind;
+	int32_t which;
+	if (!Task(cmd, state.names.size(), kind, which)) return 0;
+	const auto it = state.units.find(id);
+	const CUnit* u = Doors::Unit(id);
+	if (it == state.units.end() || u == nullptr) return 1;
+	const Upgraded& s = it->second;
+	if (kind == AB::Task::Remove) return s.slots[static_cast<size_t>(which)] != 0 ? 0 : REFUSE;
+	if (kind == AB::Task::Teleport) return s.installed.count(state.values.roles[AB::TELE]) > 0 ? 0 : REFUSE;
+	if (state.CanInstall(s, which)) return 0;
+	const AB::Upgrade* up = state.Find(s, which);
+	if (up != nullptr && up->requires_ != 0)   // UI-SPEC 5.9.6: its prerequisite is queued ahead of it
+		for (const Command& c : Doors::Queue(*u)) if (c.GetID() == INSTALL + up->requires_) return 0;
+	LOG("[M1] upgrade %s refused for unit %d (slot %s holds %s)", Text(state, which), id, up != nullptr ? SLOT_NAMES[up->slot] : "none",
+		up != nullptr && s.slots[static_cast<size_t>(up->slot)] != 0 ? Text(state, s.slots[static_cast<size_t>(up->slot)]) : "nil");
+	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->frameNum, Text(state, which));
+	return REFUSE;
+}
+
+float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding the command unit add their build rate
+	const CUnit* u = Doors::Unit(id);
+	float total = 0;
+	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, u->team)) {
+		const CUnit* x = Doors::Unit(b);
+		if (b == id || x == nullptr) continue;
+		const CCommandQueue& q = Doors::Queue(*x);
+		for (size_t i = 0; i < std::min<size_t>(2, q.size()); ++i) {   // DESIGN (unit_cmd_upgrades.lua): the guard may sit behind an assist step
+			const Command& c = q.at(i);
+			if (c.GetID() != CMD_GUARD || c.GetNumParams() == 0 || c.GetParam(0) != static_cast<float>(id)) continue;
+			total = total + x->unitDef->buildSpeed;
+			break;
+		}
+	}
+	return total;
+}
+
+void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params) {
+	AB::Task kind;
+	int32_t which;
+	Task(cmd, state.names.size(), kind, which);
+	CUnit* u = Doors::Unit(id);
+	if (kind == AB::Task::Install && !state.CanInstall(s, which)) {   // queued ahead of its prerequisite
+		const AB::Upgrade* up = state.Find(s, which);
+		const int32_t held = up != nullptr ? s.slots[static_cast<size_t>(up->slot)] : 0;
+		LOG("[M1] upgrade %s dropped for unit %d at its start (slot %s holds %s)", Text(state, which), id, up != nullptr ? SLOT_NAMES[up->slot] : "none",
+			held != 0 ? Text(state, held) : "nil");
+		Doors::Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
+		return;
+	}
+	TaskNow t;
+	t.tag = tag;
+	t.kind = static_cast<int32_t>(kind);
+	t.serial = state.nextSerial++;
+	const float me = static_cast<float>(id);
+	const AB::Values& v = state.values;
+	if (kind == AB::Task::Install) {
+		const AB::Upgrade& up = *state.Find(s, which);
+		t.name = which;
+		t.work = up.work; t.mass = up.mass; t.energy = up.energy;
+		Doors::Param(*u, "cmd_upgrading", 1);
+		Note("script_started", {me}, Text(state, which));
+	} else if (kind == AB::Task::Remove) {
+		t.slot = which;
+		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
+	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
+		const float dx = params[0] - u->pos.x, dz = params[2] - u->pos.z;   // DESIGN: x and z
+		const float d = std::sqrt(dx * dx + dz * dz) / MU;
+		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
+		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
+		t.x = params[0]; t.z = params[2];   // DESIGN: x and z
+		LOG("[M1J] {\"tag\":\"teleport_start\",\"unit\":%d,\"frame\":%d,\"d_mu\":%.3f,\"energy\":%.3f,\"time\":%.3f}", id, f, d, t.energy, t.time);
+		Note("teleport_start", {me, u->pos.x, u->pos.z, t.x, t.z, t.time});
+	}
+	s.task = t;
+	LOG("[M1J] {\"tag\":\"task_start\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\"}", id, f, KINDS[t.kind], Of(state, t));
+}
+
+void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD-007, EV-18)
+	const TaskNow t = *s.task;
+	LOG("[M1J] {\"tag\":\"task_cancelled\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\",\"progress\":%.6f,\"spent_mass\":%.3f,\"spent_energy\":%.3f,\"why\":\"order replaced\"}",
+		id, f, KINDS[t.kind], Of(state, t), t.progress, t.spentM, t.spentE);
+	s.task.reset();
+	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrading", 0);
+	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) Note("teleport_cancel", {static_cast<float>(id)});
+}
+
+void Abilities::Teleport(int32_t id, const TaskNow& t) {
+	const AB::Values& v = state.values;
+	CUnit* u = Doors::Unit(id);
+	const float me = static_cast<float>(id);
+	Note("teleport_jump", {me, u->pos.x, u->pos.z, t.x, t.z, v.arrivalRadius});
+	Doors::Place(*u, t.x, t.z);
+	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, t.x, t.z, gs->frameNum);
+	for (const int32_t x : Doors::InCylinder(t.x, t.z, v.arrivalRadius)) {   // CMD-008 v5 R5: own units included
+		CUnit* hit = Doors::Unit(x);
+		if (x == id || hit == nullptr) continue;
+		Doors::Damage(*hit, v.arrivalDamage, u);
+		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", id, x, gs->frameNum, v.arrivalDamage);
+	}
+}
+
+void Abilities::Complete(int32_t id, Upgraded& s) {
+	const TaskNow t = *s.task;
+	const int32_t f = gs->frameNum;
+	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) {
+		state.Install(s, *state.Find(s, t.name));
+		PublishSlots(id, s);
+		LOG("[M1] upgrade %s installed on unit %d, frame %d", Text(state, t.name), id, f);
+		Note("script_done", {static_cast<float>(id)}, Text(state, t.name));
+	} else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) {
+		const int32_t cur = s.slots[static_cast<size_t>(t.slot)];
+		if (const AB::Upgrade* up = state.Find(s, cur)) state.Empty(s, *up);
+		s.slots[static_cast<size_t>(t.slot)] = 0;
+		PublishSlots(id, s);
+		LOG("[M1] slot %s emptied on unit %d (removed %s), frame %d", SLOT_NAMES[t.slot], id, Text(state, cur), f);
+	} else {
+		Teleport(id, t);
+		if (state.units.count(id) == 0) return;   // the arrival's damage came back to it
+	}
+	LOG("[M1J] {\"tag\":\"task_done\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\"}", id, f, KINDS[t.kind], Of(state, t));
+	Effects(id, s);
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	Doors::Order(*u, CMD_REMOVE, {static_cast<float>(t.tag)});
+	s.task.reset();
+	Doors::Param(*u, "cmd_upgrading", 0);
+}
+
+void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
+	const auto it = state.units.find(id);
+	if (it == state.units.end() || !it->second.task || it->second.task->serial != serial) return;
+	TaskNow& t = *it->second.task;
+	t.pend = t.pend - dp;
+	if (Doors::Living(id) == nullptr) return;   // review 2026-11-25 #2: a settle after the death
+	const float step = dp * factor;
+	t.spentM = t.spentM + t.mass * step;
+	t.spentE = t.spentE + t.energy * step;
+	t.progress = std::min(1.0f, t.progress + step);
+	if (t.progress >= 1 - AB::DONE) Complete(id, it->second);   // R8: full effect at 1
+}
+
+void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>& fixed) {
+	TaskNow& t = *s.task;
+	const CUnit* u = Doors::Unit(id);
+	if (!(u->speed.w < STILL)) return;   // R4: progress only once stationary
+	const auto fx = fixed.find(s.team);   // a fixed-time army: that long, free
+	const bool teleport = static_cast<AB::Task>(t.kind) == AB::Task::Teleport;
+	float dp;
+	if (teleport) dp = 1 / (t.time * FPS);
+	else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) dp = 1;   // CMD-007: a removal completes within one tick at any rate
+	else if (fx != fixed.end()) dp = 1 / (fx->second * FPS);
+	else dp = (s.rate + AssistRate(id)) / t.work / FPS;        // R4, R9
+	dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
+	if (!(dp > AB::LEAST)) return;
+	t.pend = t.pend + dp;
+	if (fx != fixed.end() && !teleport) { Progress(id, t.serial, dp, 1); return; }
+	const bool free = fx != fixed.end();                       // GG.Eco.Request: pays nothing
+	Request({static_cast<int32_t>(AB::AskKind::Task), id, t.serial, 0, dp}, s.team, free ? 0.0f : t.mass * dp, free ? 0.0f : t.energy * dp);
+}
+
+// the front order decides what runs (R4, R6); a wait in front of it pauses it (R6)
+void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) {
+	std::vector<int32_t> ids;
+	for (const auto& [id, s] : state.units) ids.push_back(id);
+	for (const int32_t id : ids) {
+		const auto it = state.units.find(id);
+		const CUnit* u = Doors::Living(id);
+		if (it == state.units.end() || u == nullptr) continue;
+		Upgraded& s = it->second;
+		const CCommandQueue& q = Doors::Queue(*u);
+		AB::Task kind;
+		int32_t which;
+		const size_t names = state.names.size();
+		const bool first = !q.empty() && Task(q.front().GetID(), names, kind, which);
+		const bool paused = !first && q.size() > 1 && q.front().GetID() == CMD_WAIT && Task(q.at(1).GetID(), names, kind, which);
+		int32_t cmd = 0, tag = 0;
+		std::array<float, 3> params{};   // DESIGN: x, y, z
+		if (first || paused) {
+			const Command& c = first ? q.front() : q.at(1);
+			cmd = c.GetID();
+			tag = static_cast<int32_t>(c.GetTag());
+			for (size_t k = 0; k < params.size() && k < c.GetNumParams(); ++k) params[k] = c.GetParam(static_cast<unsigned>(k));
+		}
+		if (s.task && (cmd == 0 || tag != s.task->tag)) Cancel(f, id, s);
+		if (cmd != 0 && !s.task) Begin(f, id, s, cmd, tag, params.data());
+		if (s.task && !paused) StepTask(id, s, fixed);
+	}
+}
+
+// installs or removes an upgrade's effects at once, without the task (tests; SPC-016 R2 remove_upgrade)
+void Abilities::Now(int32_t id, int32_t name, bool remove) {
+	const auto it = state.units.find(id);
+	const AB::Upgrade* up = it != state.units.end() ? state.Find(it->second, name) : nullptr;
+	if (up == nullptr) return;
+	Upgraded& s = it->second;
+	if (remove) {
+		state.Empty(s, *up);
+		s.slots[static_cast<size_t>(up->slot)] = 0;
+	} else {
+		state.Install(s, *up);
+		if (up->requires_ != 0) s.installed.insert(up->requires_);
+	}
+	PublishSlots(id, s);
+	Effects(id, s);
+}
+
+} // namespace KT1

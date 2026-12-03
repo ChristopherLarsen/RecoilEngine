@@ -132,6 +132,8 @@ bool Carry::IdleLand(int32_t a, float seconds) {
 	return false;
 }
 
+const char* Carry::MoveKey(size_t k) { return KEYS[k]; }
+
 void Carry::Penalise(int32_t a) {   // SPC-012 v6 R10
 	IdleLand(a, 0);
 	CY::MoveValues saved;

@@ -1,0 +1,88 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: AbilitiesState.h, as spc_abilities.lua and unit_cmd_upgrades.lua have it.
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Core/Abilities/AbilitiesState.h"
+
+#include <algorithm>
+
+namespace KT1::Core::Abilities {
+
+const Def& State::Of(int32_t def) const {
+	static const Def& NONE = *new Def();   // never destroyed (mimalloc at exit)
+	return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[static_cast<size_t>(def)] : NONE;
+}
+
+const Upgrade* State::Find(const Upgraded& u, int32_t name) const {
+	if (u.set < 0 || static_cast<size_t>(u.set) >= sets.size()) return nullptr;
+	const auto& set = sets[static_cast<size_t>(u.set)];
+	const auto it = set.find(name);
+	return it != set.end() ? &it->second : nullptr;
+}
+
+int32_t State::Want(const Carrier& c) const {
+	const int32_t count = Of(c.def).count;
+	return count >= 0 ? std::min(c.upgrades, count) : c.upgrades;
+}
+
+bool State::CanInstall(const Upgraded& u, int32_t name) const {
+	const Upgrade* up = Find(u, name);
+	if (up == nullptr) return false;
+	const int32_t cur = u.slots[static_cast<size_t>(up->slot)];
+	return up->requires_ != 0 ? cur == up->requires_ : cur == 0;
+}
+
+void State::Install(Upgraded& u, const Upgrade& up) const {
+	u.slots[static_cast<size_t>(up.slot)] = up.name;
+	u.installed.insert(up.name);
+}
+
+void State::Empty(Upgraded& u, const Upgrade& up) const {
+	if (up.removes.empty()) u.installed.erase(up.name);
+	for (const int32_t n : up.removes) u.installed.erase(n);
+}
+
+int32_t State::DroneUpgrades(const Upgraded& u) const {
+	int32_t n = 0;
+	for (const int32_t name : u.installed) {
+		const Upgrade* up = Find(u, name);
+		if (up != nullptr && up->drone) n++;
+	}
+	return n;
+}
+
+Effects EffectsOf(const State& s, const Upgraded& u) {
+	const Values& v = s.values;
+	const auto Has = [&](Role r) -> const Upgrade* {
+		const int32_t name = v.roles[static_cast<size_t>(r)];
+		return name != 0 && u.installed.count(name) > 0 ? s.Find(u, name) : nullptr;
+	};
+	const Upgrade* suite = Has(ENG3) != nullptr ? Has(ENG3) : Has(ENG2);   // R1: an extending suite replaces
+	const Upgrade* repair = Has(REPAIR);
+	const Upgrade* gun = Has(GUN);
+	const Upgrade* res = Has(RES);
+	Effects e;
+	e.healthAdd = (suite != nullptr ? suite->healthAdd : 0.0f) + (repair != nullptr ? repair->healthAdd : 0.0f);
+	e.regen = v.regen + (suite != nullptr ? suite->regenAdd : 0.0f) + (repair != nullptr ? repair->regenAdd : 0.0f);
+	e.rate = suite != nullptr && suite->rate ? *suite->rate : u.baseRate;
+	e.gunDamage = v.gunDamage + (gun != nullptr ? gun->damageAdd : 0.0f);
+	e.gunRange = gun != nullptr && gun->rangeUp ? *gun->rangeUp : v.gunRange;
+	e.shotRange = gun != nullptr && gun->rangeUp ? *gun->rangeUp : v.shotRange;
+	e.mass = res != nullptr ? res->massAdd : 0.0f;
+	e.energy = res != nullptr ? res->energyAdd : 0.0f;
+	e.teleport = Has(TELE) != nullptr;
+	e.drones = Has(DRONE2) != nullptr ? 2 : Has(DRONE1) != nullptr ? 1 : 0;   // REQ CMD-008 R6: one per drone upgrade in the chain
+	return e;
+}
+
+float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {
+	std::optional<float> frac;
+	if (siteM > 0) frac = costM * shareM / siteM;
+	if (siteE > 0) {
+		const float e = costE * shareE / siteE;
+		frac = frac ? std::min(*frac, e) : e;
+	}
+	return std::min(1.0f, build + frac.value_or(0.0f));
+}
+
+} // namespace KT1::Core::Abilities

@@ -1,0 +1,168 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Rules: Doors.h. KT1 lint: allow direct-write the writes are its users', who have no check mode
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Rules/Common/Doors.h"
+
+#include <algorithm>
+
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Lua/LuaUtils.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/MoveType.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitLoader.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+
+namespace KT1::Doors {
+
+SimContext Now() {
+	static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
+	return {gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
+}
+
+CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
+CUnit* Living(int32_t id) {
+	CUnit* u = Unit(id);
+	return u != nullptr && !u->isDead ? u : nullptr;
+}
+
+std::vector<int32_t> AllUnits() {
+	std::vector<int32_t> out;
+	for (const CUnit* u : unitHandler.GetActiveUnits()) if (!Fakes::Is(u)) out.push_back(u->id);
+	return out;
+}
+std::vector<int32_t> TeamUnits(int32_t team) {
+	std::vector<int32_t> out;
+	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) if (!Fakes::Is(u)) out.push_back(u->id);
+	return out;
+}
+std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team) {
+	std::vector<int32_t> out;
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* u : *q.units)
+		if ((team == NO_UNIT || u->team == team) && u->pos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
+	return out;
+}
+
+const CCommandQueue& Queue(const CUnit& u) {
+	const auto* fac = dynamic_cast<const CFactoryCAI*>(u.commandAI);
+	return fac != nullptr ? fac->newUnitCommands : u.commandAI->commandQue;
+}
+bool Paused(const CUnit& u) {
+	const auto Waits = [](const CCommandQueue& q) { return !q.empty() && q.front().GetID() == CMD_WAIT; };
+	return (dynamic_cast<const CFactoryCAI*>(u.commandAI) != nullptr && Waits(u.commandAI->commandQue)) || Waits(Queue(u));
+}
+int32_t Building(const CUnit& u) {
+	if (const auto* b = dynamic_cast<const CBuilder*>(&u)) return b->curBuild != nullptr ? b->curBuild->id : NO_UNIT;
+	const auto* f = dynamic_cast<const CFactory*>(&u);
+	return f != nullptr && f->curBuild != nullptr ? f->curBuild->id : NO_UNIT;
+}
+
+void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
+	Command c(cmd, static_cast<unsigned char>(options));
+	for (const float p : params) c.PushParam(p);
+	u.commandAI->GiveCommand(c, NO_UNIT, true, true);   // KT1 lint: allow direct-write the users have no check mode
+}
+
+void Param(CUnit& u, const char* name, float value, int32_t los) {
+	LuaRulesParams::Param& p = u.modParams[name];   // KT1 lint: allow direct-write the users have no check mode
+	if (los != 0) p.los = los;
+	p.value.emplace<float>(value);
+}
+void Param(CUnit& u, const char* name, const std::string& value, int32_t los) {
+	LuaRulesParams::Param& p = u.modParams[name];   // KT1 lint: allow direct-write the users have no check mode
+	if (los != 0) p.los = los;
+	p.value.emplace<std::string>(value);
+}
+void TeamParam(int32_t team, const char* name, float value, int32_t los) {
+	LuaRulesParams::Param& p = teamHandler.Team(team)->modParams[name];   // KT1 lint: allow direct-write the users have no check mode
+	if (los != 0) p.los = los;
+	p.value.emplace<float>(value);
+}
+float ParamOf(const CUnit& u, const char* name, float none) {
+	const auto it = u.modParams.find(name);
+	const float* v = it != u.modParams.end() ? std::get_if<float>(&it->second.value) : nullptr;
+	return v != nullptr ? *v : none;
+}
+
+void Health(CUnit& u, float value) { u.health = std::min(u.maxHealth, value); }   // KT1 lint: allow direct-write the users have no check mode
+void HealthAndBuild(CUnit& u, float health, float build) {
+	Health(u, health);
+	u.buildProgress = build;   // KT1 lint: allow direct-write the users have no check mode
+	if (build >= 1) u.FinishedBuilding(false);
+	else u.TurnIntoNanoframe();
+}
+
+CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int32_t team) {
+	if (def == nullptr || !teamHandler.IsValidTeam(team) || !UnitCapApi::AllowSpawn(def->id, team) || !unitHandler.CanBuildUnit(def, team)) return nullptr;
+	UnitLoadParams params;
+	params.unitDef = def;
+	params.builder = nullptr;
+	params.pos = float3(x, y, z);
+	params.speed = ZeroVector;
+	params.unitID = NO_UNIT;
+	params.teamID = team;
+	params.facing = facing;
+	params.beingBuilt = false;
+	params.flattenGround = true;
+	return unitLoader->LoadUnit(params);   // KT1 lint: allow direct-write the users have no check mode
+}
+
+void Kill(CUnit& u, bool selfDestruct, bool reclaimed, CUnit* attacker) {
+	u.ForcedKillUnit(attacker, selfDestruct, reclaimed, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the users have no check mode
+}
+void Damage(CUnit& u, float damage, CUnit* attacker) {
+	DamageArray d;
+	d.Set(u.armorType, damage);
+	u.DoDamage(d, ZeroVector, attacker, NO_UNIT, NO_UNIT);   // KT1 lint: allow direct-write the users have no check mode
+}
+void Goal(CUnit& u, float x, float y, float z, float radius) {
+	u.moveType->StartMoving(float3(x, y, z), radius, u.moveType->GetMaxSpeed());   // KT1 lint: allow direct-write the users have no check mode
+}
+void Place(CUnit& u, float x, float z) { PlaceAt(u, x, CGround::GetHeightReal(x, z), z); }
+void PlaceAt(CUnit& u, float x, float y, float z) { u.ForcedMove(float3(x, y, z)); }   // KT1 lint: allow direct-write the users have no check mode
+bool Give(CUnit& u, int32_t team, bool given) {
+	if (!teamHandler.IsValidTeam(team) || teamHandler.Team(team) == nullptr) return false;
+	return u.ChangeTeam(team, given ? CUnit::ChangeGiven : CUnit::ChangeCaptured);   // KT1 lint: allow direct-write the users have no check mode
+}
+
+int PushNotes(lua_State* L, std::vector<Note>& notes) {
+	if (notes.empty()) {
+		lua_pushnil(L);
+		return 1;
+	}
+	std::vector<Note> list;
+	list.swap(notes);
+	lua_createtable(L, static_cast<int>(list.size()), 0);
+	for (size_t i = 0; i < list.size(); ++i) {
+		const Note& n = list[i];
+		lua_createtable(L, static_cast<int>(n.values.size()) + 2, 0);   // DESIGN: the kind and the text too
+		lua_pushstring(L, n.kind.c_str());
+		lua_rawseti(L, -2, 1);
+		for (size_t k = 0; k < n.values.size(); ++k) {
+			lua_pushnumber(L, n.values[k]);
+			lua_rawseti(L, -2, static_cast<int>(k) + 2);   // DESIGN: after the kind
+		}
+		if (!n.text.empty()) {
+			lua_pushstring(L, n.text.c_str());
+			lua_rawseti(L, -2, static_cast<int>(n.values.size()) + 2);   // DESIGN: after the numbers
+		}
+		lua_rawseti(L, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+
+} // namespace KT1::Doors

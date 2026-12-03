@@ -232,7 +232,7 @@ int LFrame(lua_State* L) {   // (f, common, allied_victory, tell)
 int Answer(lua_State* L, const char* why) {   // true, or false and why
 	lua_pushboolean(L, why == nullptr);
 	if (why != nullptr) lua_pushstring(L, why);
-	return why == nullptr ? 1 : 2;   // DESIGN: the values pushed
+	return why == nullptr ? 1 : 2;   // DESIGN: the values pushed   // DESIGN: the values pushed
 }
 int LDraw(lua_State* L) { const int t = Int(L, A1); const bool on = lua_toboolean(L, A2); return Answer(L, Asked(L, Self(L)).book.Draw(t, on, gs->frameNum)); }
 int LRecall(lua_State* L) { const int t = Int(L, A1); return Answer(L, Asked(L, Self(L)).book.RequestRecall(t, gs->frameNum)); }

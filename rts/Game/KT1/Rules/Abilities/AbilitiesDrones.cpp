@@ -1,0 +1,411 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Abilities: stations, drones, their carriers and the sacrifice, as spc_abilities.lua has them.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+
+namespace AB = Core::Abilities;
+
+namespace {
+constexpr float ORBIT = 40;          // DESIGN (spc_abilities.lua DRONE_ORBIT): elmos from the job the drones keep
+constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, WALKING = 0.01f, STOP_AT = 0.8f, REACH_MU = 3;   // DESIGN (spc_abilities.lua)
+constexpr float OUT_X = 20, OUT_Y = 30;   // DESIGN (spc_abilities.lua SpawnCmdDrone), elmos. KT1 lint: allow frame-literal a distance
+constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
+constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
+
+bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
+void Remove(std::vector<int32_t>& list, int32_t d) {
+	const auto it = std::find(list.begin(), list.end(), d);
+	if (it != list.end()) list.erase(it);
+}
+float Count(size_t n) { return static_cast<float>(n); }
+} // namespace
+
+void Abilities::Created(int32_t id, int32_t def) {
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	if (state.Of(def).reach) {
+		state.stationUnits.insert(id);
+		Doors::Param(*u, "spc_drone_assist", 1);
+	}
+	if (state.Of(def).carrier && state.carriers.count(id) == 0) Register(id, def, false);   // a fixture carrier registers itself
+}
+
+void Abilities::SpawnDrone(int32_t id) {
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(state.droneDef);
+	const CUnit* u = Doors::Unit(id);
+	if (def == nullptr || u == nullptr) return;
+	const size_t k = state.stations[id].drones.size() + 1;
+	const float a = 2 * math::PI * Count(k) / static_cast<float>(std::max(1, state.stations[id].want));   // DESIGN: a whole turn
+	const CUnit* d = Doors::Create(def, u->pos.x + ORBIT * math::cos(a), u->pos.y, u->pos.z + ORBIT * math::sin(a), 0, u->team);
+	if (d == nullptr) return;
+	state.stations[id].drones.push_back(d->id);
+	state.droneOwner[d->id] = id;
+	Note("no_wreck", {static_cast<float>(d->id)});
+}
+
+void Abilities::Finished(int32_t id, int32_t def) {
+	const int32_t n = state.Of(def).drones;
+	if (n <= 0 || state.stations.count(id) > 0) return;
+	AB::Station& s = state.stations[id];
+	s.want = n;
+	s.serial = state.nextSerial++;
+	if (state.handing) {   // SPC-016 R5: the old station's drones; the missing ones under R3
+		s.drones = *state.handing;
+		state.handing.reset();
+		for (const int32_t d : s.drones) state.droneOwner[d] = id;
+	} else {
+		for (int32_t k = 0; k < n; ++k) SpawnDrone(id);
+	}
+	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "spc_drones_alive", Count(state.stations[id].drones.size()));
+}
+
+void Abilities::HandOver(int32_t u) {
+	const auto it = state.stations.find(u);
+	if (it == state.stations.end()) return;
+	state.handing = it->second.drones;
+	state.stations.erase(it);
+}
+
+void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured station's drones change side with it
+	const auto it = state.stations.find(id);
+	if (it == state.stations.end()) return;
+	const std::vector<int32_t> list = it->second.drones;
+	for (const int32_t d : list) {
+		CUnit* u = Doors::Unit(d);
+		if (u != nullptr && u->team != team) Doors::Give(*u, team);
+	}
+}
+
+void Abilities::Destroyed(int32_t id) {
+	state.stationUnits.erase(id);
+	CmdDroneLost(id);
+	CarrierGone(id);
+	const auto owner = state.droneOwner.find(id);
+	if (owner != state.droneOwner.end()) {   // a lost drone: gone now, rebuilt under R3
+		const int32_t o = owner->second;
+		state.droneOwner.erase(owner);
+		const auto s = state.stations.find(o);
+		if (s != state.stations.end()) {
+			Remove(s->second.drones, id);
+			if (CUnit* u = Doors::Unit(o)) Doors::Param(*u, "spc_drones_alive", Count(s->second.drones.size()));
+		}
+	}
+	const auto s = state.stations.find(id);
+	if (s == state.stations.end()) return;   // the station's drones go with it
+	const std::vector<int32_t> list = s->second.drones;
+	state.stations.erase(s);
+	for (const int32_t d : list) {
+		state.droneOwner.erase(d);
+		if (CUnit* u = Doors::Unit(d)) Doors::Kill(*u, false, true);
+	}
+}
+
+// SPC-016 R2 to R4: one missing drone at a time, its cost paid over its work at the station's build rate
+void Abilities::Rebuild() {
+	for (auto& [id, s] : state.stations) {
+		const CUnit* u = Doors::Unit(id);
+		if (u == nullptr) continue;
+		const std::optional<AB::Kind>& k = state.Of(u->unitDef->id).kind;
+		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || Doors::Paused(*u)) continue;
+		if (!s.job) s.job = 0.0f;
+		const float dp = std::min(u->unitDef->buildSpeed / k->work / FPS, 1 - *s.job - s.pend);   // SIM-RATE-001 R9
+		if (!(dp > AB::LEAST)) continue;
+		s.pend = s.pend + dp;
+		Request({static_cast<int32_t>(AB::AskKind::Station), id, s.serial, 0, dp}, u->team, k->mass * dp, k->energy * dp);
+	}
+}
+
+void Abilities::Tend(int32_t f) {
+	for (const auto& [id, s] : state.stations) {
+		const CUnit* u = Doors::Unit(id);
+		if (u == nullptr) continue;
+		const auto t = state.assisting.find(id);
+		const CUnit* site = t != state.assisting.end() ? Doors::Unit(t->second) : nullptr;
+		const float3 c = site != nullptr ? site->pos : u->pos;
+		const std::vector<int32_t> list = s.drones;
+		for (size_t k = 1; k <= list.size(); ++k) {
+			const float a = 2 * math::PI * Count(k) / Count(std::max<size_t>(1, list.size())) + static_cast<float>(f) / FPS * TURN;   // DESIGN: a whole turn
+			if (CUnit* d = Doors::Unit(list[k - 1])) Doors::Goal(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a), NEAR);
+		}
+	}
+}
+
+// ------------------------------------------------------------------ SPC-016 command-unit carriers
+void Abilities::PublishToggle(int32_t id) {
+	CUnit* u = Doors::Unit(id);
+	const float on = state.carriers[id].toggle ? 1.0f : 0.0f;
+	if (u != nullptr) Doors::Param(*u, "spc_drone_rebuild", on);
+	Note("toggle", {static_cast<float>(id), on});
+}
+
+bool Abilities::Register(int32_t id, int32_t def, bool upgraded) {
+	const AB::Def& d = state.Of(def);
+	if (!d.carrier) return false;
+	const bool fresh = state.carriers.count(id) == 0;
+	AB::Carrier& c = state.carriers[id];
+	if (fresh) c.serial = state.nextSerial++;
+	c.def = def;
+	c.kind = d.kind;
+	if (upgraded) {
+		c.ownRate = true;
+		if (d.upgrades == 1 && state.values.drone) c.kind = state.values.drone;   // the command unit's drone kind stays CMD-008's
+	}
+	if (d.toggle) Note("toggle_desc", {static_cast<float>(id)});
+	PublishToggle(id);
+	return true;
+}
+
+void Abilities::SpawnCmdDrone(int32_t id) {
+	const AB::Carrier& c = state.carriers[id];
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(state.Of(c.def).unit);
+	CUnit* u = Doors::Unit(id);
+	if (def == nullptr || u == nullptr) return;
+	const CUnit* d = Doors::Create(def, u->pos.x + OUT_X, u->pos.y + OUT_Y, u->pos.z, 0, u->team);
+	if (d == nullptr) return;
+	state.carriers[id].drones.push_back(d->id);
+	state.carriers[id].spawned = gs->frameNum;
+	state.cmdDroneOwner[d->id] = id;
+	Note("no_wreck", {static_cast<float>(d->id)});   // R9
+	Doors::Param(*u, "spc_drones_alive", Count(state.carriers[id].drones.size()));
+}
+
+// R1, R5: the carrier now has n drone upgrades installed
+void Abilities::SetUpgrades(int32_t id, int32_t n) {
+	const auto it = state.carriers.find(id);
+	if (it == state.carriers.end()) return;
+	AB::Carrier& c = it->second;
+	const int32_t old = state.Want(c);
+	c.upgrades = std::max(0, n);
+	const int32_t want = state.Want(c);
+	while (static_cast<int32_t>(c.drones.size()) > want) {   // R5: the drones of a removed upgrade go
+		const int32_t d = c.drones.back();
+		c.drones.pop_back();
+		state.cmdDroneOwner.erase(d);
+		c.given.erase(d);
+		c.docked.erase(d);
+		if (CUnit* u = Doors::Unit(d)) Doors::Kill(*u, false, true);
+	}
+	if (static_cast<int32_t>(c.drones.size()) >= want) c.job.reset();
+	if (want > old) c.toggle = true;                         // R2: a new drone starts with the toggle on
+	for (int32_t k = old; k < want; ++k) SpawnCmdDrone(id);  // R1: a new upgrade's drone at once
+	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "spc_drones_alive", Count(c.drones.size()));
+	PublishToggle(id);
+}
+
+void Abilities::SetRebuild(int32_t id, bool on) {
+	const auto it = state.carriers.find(id);
+	if (it == state.carriers.end() || !state.Of(it->second.def).toggle) return;
+	it->second.toggle = on;
+	PublishToggle(id);
+}
+
+void Abilities::CmdDroneLost(int32_t d) {
+	const auto o = state.cmdDroneOwner.find(d);
+	if (o == state.cmdDroneOwner.end()) return;
+	const int32_t owner = o->second;
+	state.cmdDroneOwner.erase(o);
+	const auto it = state.carriers.find(owner);
+	if (it == state.carriers.end()) return;
+	AB::Carrier& c = it->second;
+	Remove(c.drones, d);
+	c.given.erase(d);
+	c.docked.erase(d);
+	if (CUnit* u = Doors::Unit(owner)) Doors::Param(*u, "spc_drones_alive", Count(c.drones.size()));
+	const AB::Def& def = state.Of(c.def);
+	if (!def.toggle || c.toggle || !def.removeUpgrade) return;
+	const auto up = state.units.find(owner);                  // R2 remove_upgrade
+	if (!c.ownRate) { SetUpgrades(owner, c.upgrades - 1); return; }
+	const int32_t name = up != state.units.end() ? up->second.slots[AB::BACK] : 0;
+	const AB::Upgrade* u = name != 0 ? state.Find(up->second, name) : nullptr;
+	if (u != nullptr && u->drone) Now(owner, name, true);
+}
+
+void Abilities::CarrierGone(int32_t u) {   // its drones are no longer its own
+	const auto it = state.carriers.find(u);
+	if (it == state.carriers.end()) return;
+	for (const int32_t d : it->second.drones) state.cmdDroneOwner.erase(d);
+	state.carriers.erase(it);
+}
+
+// R2, R3: one missing slot at a time per carrier
+void Abilities::RebuildCmd() {
+	for (auto& [id, c] : state.carriers) {
+		const AB::Def& d = state.Of(c.def);
+		const CUnit* u = Doors::Living(id);
+		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c) || u == nullptr) continue;
+		float dp;
+		if (d.fixedTime) {
+			dp = 1 / (d.fixed * FPS);
+		} else {
+			const auto up = state.units.find(id);
+			const float rate = c.rate ? *c.rate : !c.ownRate ? u->unitDef->buildSpeed : up != state.units.end() ? up->second.rate : 0.0f;
+			dp = rate / c.kind->work / FPS;
+		}
+		if (!c.job) {
+			c.job.emplace();
+			c.job->serial = state.nextSerial++;
+		}
+		dp = std::min(dp, 1 - c.job->progress - c.job->pend);   // SIM-RATE-001 R9
+		if (!(dp > AB::LEAST)) continue;
+		c.job->pend = c.job->pend + dp;
+		Request({static_cast<int32_t>(AB::AskKind::Carrier), id, c.serial, c.job->serial, dp}, u->team, c.kind->mass * dp, c.kind->energy * dp);
+	}
+}
+
+void Abilities::Follow(int32_t f) {
+	for (auto& [id, c] : state.carriers) FollowOne(f, id, c);
+}
+
+// R7: a drone with no order of its own takes up the carrier's work, and docks on the carrier while it walks with none
+void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
+	const CUnit* u = Doors::Unit(id);
+	if (c.drones.empty() || u == nullptr) return;
+	const auto Front = [](const CUnit& x) { const CCommandQueue& q = Doors::Queue(x); return q.empty() ? nullptr : &q.front(); };
+	std::optional<AB::Work> work;
+	const int32_t b = Doors::Building(*u);
+	const Command* first = Front(*u);
+	if (b != Doors::NO_UNIT) work = AB::Work{CMD_REPAIR, static_cast<float>(b)};
+	else if (first != nullptr && (first->GetID() == CMD_REPAIR || first->GetID() == CMD_RECLAIM) && first->GetNumParams() == 1)
+		work = AB::Work{first->GetID(), first->GetParam(0)};
+	if (work != c.work) { c.work = work; c.workSince = f; }
+	const int32_t delay = static_cast<int32_t>(std::floor(state.Of(c.def).retask * FPS + 0.5f));   // DESIGN: rounds as the Lua
+	const float cx = u->pos.x, cz = u->pos.z;
+	const bool walking = u->speed.w > WALKING;
+	const std::vector<int32_t> list = c.drones;
+	for (const int32_t d : list) {
+		CUnit* x = Doors::Unit(d);
+		if (x == nullptr) continue;
+		const auto g = c.given.find(d);
+		const Command* own = Front(*x);
+		if (own != nullptr && !(g != c.given.end() && own->GetID() == g->second.id && own->GetNumParams() > 0 && own->GetParam(0) == g->second.target)) {
+			c.given.erase(d);                                // R7, R8: its own order stands, at any distance
+			c.docked.erase(d);
+		} else if (work) {
+			if (f - c.workSince < delay || (g != c.given.end() && g->second == *work)) continue;
+			c.docked.erase(d);
+			c.given[d] = *work;
+			Doors::Order(*x, work->id, {work->target});
+		} else {
+			if (g != c.given.end()) {
+				c.given.erase(g);
+				Doors::Order(*x, CMD_STOP, {});
+			}
+			if (walking) c.docked.insert(d);
+			if (c.docked.count(d) > 0) Doors::Place(*x, cx, cz);   // travels with the carrier
+		}
+	}
+}
+
+// ------------------------------------------------------------------ SPC-008 R2: a station assists the nearest own construction in reach
+void Abilities::Assist(int32_t id, float reach) {
+	state.assisting.erase(id);
+	const CUnit* u = Doors::Unit(id);
+	const bool exact = state.Of(u->unitDef->id).exact;
+	int32_t best = Doors::NO_UNIT;
+	float bd = 0;
+	for (const int32_t t : Doors::InCylinder(u->pos.x, u->pos.z, reach + SLACK, u->team)) {
+		const CUnit* x = Doors::Unit(t);
+		if (t == id || !Building(x)) continue;
+		const float dx = x->pos.x - u->pos.x, dz = x->pos.z - u->pos.z;
+		const float d = dx * dx + dz * dz;
+		const float r = exact ? reach : reach + x->radius;
+		if (d <= r * r && (best == Doors::NO_UNIT || d < bd)) { best = t; bd = d; }
+	}
+	if (best != Doors::NO_UNIT) state.assisting[id] = best;
+}
+
+void Abilities::AssistWork() {   // its build rate on top of the construction's other builders, paid as ECO-004
+	const std::map<int32_t, int32_t> list = state.assisting;
+	for (const auto& [id, t] : list) {
+		const CUnit* u = Doors::Unit(id);
+		const CUnit* x = Doors::Unit(t);
+		if (u == nullptr || !Building(x)) { state.assisting.erase(id); continue; }
+		const UnitDef& ud = *x->unitDef;
+		const auto p = state.assistPend.find(t);
+		const float pend = p != state.assistPend.end() ? p->second : 0.0f;
+		const float part = std::min(u->unitDef->buildSpeed / std::max(1.0f, ud.buildTime) / FPS, 1 - x->buildProgress - pend);
+		if (!(part > AB::LEAST)) continue;
+		state.assistPend[t] = pend + part;
+		Request({static_cast<int32_t>(AB::AskKind::Assist), t, 0, 0, part}, u->team, ud.cost.metal * part, ud.cost.energy * part);
+	}
+}
+
+void Abilities::Frame(int32_t f) {
+	if (f % Core::Rate::Every(LOOK_S) == 0) {
+		const std::vector<int32_t> list(state.stationUnits.begin(), state.stationUnits.end());
+		for (const int32_t id : list) {
+			const CUnit* u = Doors::Unit(id);
+			const std::optional<float> reach = u != nullptr ? state.Of(u->unitDef->id).reach : std::nullopt;
+			if (reach && state.assistOff.count(id) == 0 && !u->beingBuilt) Assist(id, *reach);
+		}
+		Tend(f);
+	}
+	Rebuild();
+	RebuildCmd();
+	Follow(f);
+	AssistWork();
+}
+
+// ------------------------------------------------------------------ orders
+int32_t Abilities::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& p) {
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return 0;
+	const bool on = !p.empty() && p[0] != 0;
+	if (cmd == ASSIST) {
+		if (!state.Of(def).reach) return REFUSE;
+		if (on) state.assistOff.erase(id);
+		else { state.assistOff.insert(id); state.assisting.erase(id); }
+		Doors::Param(*u, "spc_drone_assist", on ? 1.0f : 0.0f);
+		Note("assist", {static_cast<float>(id), on ? 1.0f : 0.0f});
+		return 1;
+	}
+	if (cmd == REBUILD) {
+		const auto it = state.carriers.find(id);
+		if (it == state.carriers.end() || !state.Of(it->second.def).toggle) return REFUSE;
+		SetRebuild(id, on);
+		return 1;
+	}
+	if (cmd != SACRIFICE) return 0;
+	const CUnit* site = p.empty() ? nullptr : Doors::Unit(static_cast<int32_t>(p[0]));
+	if (!state.Of(def).shareM || site == nullptr || site == u || site->allyteam != u->allyteam) return REFUSE;
+	return Building(site) ? 0 : REFUSE;   // a site under construction only
+}
+
+bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, float& after) {
+	remove = true;
+	CUnit* u = Doors::Unit(id);
+	CUnit* site = Doors::Unit(static_cast<int32_t>(target));
+	if (u == nullptr || !Building(site)) return false;
+	const float reach = u->unitDef->buildDistance > 0 ? u->unitDef->buildDistance : REACH_MU * MU;
+	const float r = reach + site->radius;
+	const float dx = u->pos.x - site->pos.x, dz = u->pos.z - site->pos.z;
+	if (!(dx * dx + dz * dz <= r * r)) {
+		Doors::Goal(*u, site->pos.x, site->pos.y, site->pos.z, r * STOP_AT);
+		remove = false;
+		return false;
+	}
+	const AB::Def& d = state.Of(u->unitDef->id);
+	const auto& a = u->unitDef->cost;
+	const auto& b = site->unitDef->cost;
+	before = site->buildProgress;
+	after = AB::Sacrificed(before, a.metal, a.energy, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
+	Doors::HealthAndBuild(*site, std::min(site->maxHealth, site->health + (after - before) * site->maxHealth), after);
+	return true;
+}
+
+} // namespace KT1

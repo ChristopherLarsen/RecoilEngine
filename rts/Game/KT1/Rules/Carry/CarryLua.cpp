@@ -225,7 +225,18 @@ int LOccupants(lua_State* L) { return PushIds(L, Self(L)->state.occupants, Int(L
 int LWaiting(lua_State* L) { return PushIds(L, Self(L)->state.waiting, Int(L, A1)); }
 int LPadOf(lua_State* L) { return PushId(L, Self(L)->state.padOf, Int(L, A1)); }
 int LSlotOf(lua_State* L) { return PushId(L, Self(L)->state.slotOf, Int(L, A1)); }
-int LEmptied(lua_State* L) { return Push(L, Self(L)->state.emptied.count(Int(L, A1)) != 0); }
+int LEmptied(lua_State* L) {   // the values from before the penalty, by move type key; nothing: not penalised
+	const Carry* r = Self(L);
+	const auto it = r->state.emptied.find(Int(L, A1));
+	if (it == r->state.emptied.end()) return 0;
+	lua_createtable(L, 0, static_cast<int>(it->second.size()));
+	for (size_t k = 0; k < it->second.size(); ++k) {
+		if (!it->second[k]) continue;
+		lua_pushnumber(L, *it->second[k]);
+		lua_setfield(L, -2, Carry::MoveKey(k));
+	}
+	return 1;
+}
 int LRestoring(lua_State* L) { return Push(L, Self(L)->state.restoring.count(Int(L, A1)) != 0); }
 int LNeeds(lua_State* L) { return Push(L, Self(L)->Needs(Int(L, A1))); }
 int LLeave(lua_State* L) { Self(L)->Leave(Int(L, A1)); return 0; }

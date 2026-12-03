@@ -30,6 +30,7 @@ public:
 	uint32_t SaveVersion() const override { return Core::Carry::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static const char* MoveKey(size_t k);   // the move type value's name
 	static Carry* Find();   // the running rule, else nullptr
 
 	// CarryCargo.cpp: spc_cargo.lua
