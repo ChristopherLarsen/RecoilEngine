@@ -57,6 +57,20 @@ KT1_CASE("FRONT-DISPLAYS", "windows on displays") {
 	const auto win = d.Plan("windowed", 2, 0, 0);
 	KT1_CHECK(win.box.w == 1440 && win.box.h == 810 && win.box.x == 2560 + 240);
 	KT1_CHECK(d.Plan("borderless", 7, 0, 0).display == 1 && d.Plan("windowed", 2, 4000, 2000).box.w == 1904);
+	WindowState lost{.mode = "windowed", .box = {4700, 100, 1280, 720}};
+	d.Locate(lost);
+	const auto back = d.Rescue(lost);
+	KT1_CHECK(lost.share == 0.0f && back && back->display == 1 && back->mode == "windowed" && back->box.w == 1280);
+	lost.box.x = -32000;
+	KT1_CHECK(!d.Rescue(lost) && !d.Rescue(w) && d.Signature() == "0,0,2560x1440;2560,0,1920x1080");
+	WindowState less{.mode = "borderless", .box = {0, 0, 1920, 1080}};
+	d.Locate(less);
+	const auto fit = d.Refit(less);
+	KT1_CHECK(fit && fit->box == d.list[0].box && d.ScaleOf(less) == 0.0f);
+	less.box = d.list[0].box;
+	KT1_CHECK(!d.Refit(less));
+	less.mode = "windowed";
+	KT1_CHECK(d.ScaleOf(less) == 1.5f && Presets::Below("High") == "medium" && Presets::Below("low").empty() && Presets::Below("custom").empty());
 	KT1_CHECK(d.Sizes(1, {1600, 900})[0] == "1600x900" && d.Sizes(1, {1600, 900}).size() == 3 && d.Sizes(2, {1600, 900}).size() == 5);
 }
 

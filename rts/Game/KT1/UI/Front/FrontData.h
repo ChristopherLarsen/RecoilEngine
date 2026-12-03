@@ -20,6 +20,7 @@ public:
 	static Core::Front::ScriptFacts Script();              // of a match started from this game
 	static Core::Front::ScriptFacts MenuScript();          // of the way back to the menu
 	static Core::Front::BuildStamp Build();
+	static void LogBuild();                   // a crash report's infolog names the build and the engine
 	static std::vector<Core::Front::Map> Packaged();       // data/map_list.json
 	static std::string GameVersion();
 	static std::string BuildLine();                        // LuaUI/lib/build_stamp.lua Line

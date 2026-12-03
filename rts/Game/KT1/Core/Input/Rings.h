@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Range rings (LuaUI/config/ring_palette.lua, LuaUI/lib/range_filters.lua; UI-SPEC 6.9.1, UI-GAP-017): a weapon's role, the filter
-// a ring belongs to, the dashes, the ring under a point and the outline of merged rings. Colours and styles are handed over. No
-// engine include.
+// a ring belongs to, the dashes, the ring under a point and the outline of merged rings. the colours and line
+// styles. No engine include.
 
 #ifndef KT1_CORE_INPUT_RINGS_H
 #define KT1_CORE_INPUT_RINGS_H
@@ -50,6 +50,18 @@ struct Filters {
 
 using Rgb = std::array<float, 3>;
 struct RingLook { Rgb colour{}; float width = 1; int on = 0, period = 0; };       // period 0: solid
+inline Rgb RgbOf(unsigned hex) {          // 0xRRGGBB
+	constexpr unsigned BYTE = 8, MASK = 0xFF;
+	return {static_cast<float>((hex >> (BYTE + BYTE)) & MASK) / MASK, static_cast<float>((hex >> BYTE) & MASK) / MASK, static_cast<float>(hex & MASK) / MASK};
+}
+// DESIGN (2026-11-10, UI-GAP-017 R2): one weight and dash a role, all distinct; the colours of the scheme in use and of the older one
+struct RingStyle { const char* role; float width; int on, period; unsigned now, old; };
+inline constexpr RingStyle RING_STYLES[] = {
+	{"direct", 1.6f, 0, 0, 0xFF8A1F, 0xFF4738}, {"indirect", 1.0f, 4, 6, 0xFFB866, 0xFF991A}, {"antiair", 1.0f, 1, 3, 0xF04BC8, 0xCCFF26},
+	{"antinaval", 1.3f, 5, 8, 0xD9772B, 0xFF59CC}, {"defence", 1.6f, 4, 6, 0xC9A86B, 0xFFE073}, {"build", 0.7f, 0, 0, 0xEBDCB2, 0x40FF8C},
+	{"radar", 1.3f, 0, 0, 0x33C8E0, 0x26E6FF}, {"sonar", 0.7f, 4, 6, 0x2EA0E0, 0x5973FF}, {"omni", 1.6f, 1, 3, 0xBFEFF5, 0xCC73FF},
+	{"stealth_radar", 0.7f, 1, 3, 0xC7A6F2, 0x9E9E9E}, {"stealth_sonar", 1.3f, 4, 6, 0x6A4FB0, 0x739EB3}, {"cloak_field", 1.6f, 5, 8, 0xE2D1FF, 0xF7F7F7},
+	{"jam", 0.7f, 5, 8, 0x9A6BFF, 0xFFF24D}};
 inline bool Dashed(const RingLook& look, int segment) { return look.period == 0 || segment % look.period < look.on; }   // segment from 0
 inline Rgb Mixed(const Rgb& c, const Rgb& tint) {
 	constexpr float MIX = 0.45f;          // DESIGN (2026-10-30)
