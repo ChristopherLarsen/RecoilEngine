@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
+#include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
@@ -102,6 +103,7 @@ private:
 		std::vector<int32_t> spinPieces, spinAxes;
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
+		std::vector<KT1::Core::UnitScript::CrawlerRun> crawlers;   // pm/loco.lua: both belt runs, or none
 		// pm/death.lua
 		int deathClass = 0, deathVariants = 0;
 	};
@@ -142,6 +144,7 @@ private:
 	void BuildStarted();
 	void Tick(int frame);
 	void AimPose(int frame);
+	void Crawlers();
 	bool AimIdle() const;
 	float NextSleep(int frame);
 	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
