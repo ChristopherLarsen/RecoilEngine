@@ -299,7 +299,7 @@ KT1_CASE("AI-SAVE", "the state read back equals the state written; a cut chunk i
 	const std::string bytes = out.Bytes();
 	State back;
 	KT1::Core::Registry::Reader in(bytes);
-	KT1_CHECK(LoadState(back, in));
+	KT1_CHECK(LoadState(back, in) && in.AtEnd());
 	KT1::Core::Registry::Writer again;
 	SaveState(back, again);
 	KT1_CHECK(again.Bytes() == bytes);
