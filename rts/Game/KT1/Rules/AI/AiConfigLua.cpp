@@ -323,23 +323,11 @@ void ReadValues(const Tab& cfg, CA::Config& c) {
 		});
 	});
 }
-
-void ReadRoles(const Tab& cfg, CA::Config& c) {
-	cfg.Sub("roles", [&](const Tab& t) {
-		t.Each([&](const std::string& cls, int, int v) { c.roles[cls] = lua_tostring(t.State(), v); });
-	});
-	cfg.Sub("army", [&](const Tab& t) {
-		for (int i = 1; i <= t.Length(); ++i) c.army.push_back(t.Str(i));
-	});
-	cfg.Sub("base", [&](const Tab& t) { ReadMix(t, c.base); });
-	cfg.Sub("counter", [&](const Tab& t) {
-		t.Each([&](const std::string& kind, int, int at) { ReadMix(Tab(t.State(), at), c.counter[kind]); });
-	});
-}
 } // namespace
 
-void ReadConfig(lua_State* L, CA::Config& c) {
+void ReadConfig(lua_State* L, const ConfigData& data, CA::Config& c) {
 	c = {};
+	data.Apply(c);
 	const Tab cfg(L, 1);
 	c.fps = static_cast<int>(cfg.Num("fps", GAME_SPEED));
 	c.framesPerTick = std::max(1, static_cast<int>(cfg.Num("frames_per_tick", 1)));
@@ -348,7 +336,6 @@ void ReadConfig(lua_State* L, CA::Config& c) {
 	c.log = cfg.Bool("log");
 	ReadValues(cfg, c);
 	cfg.Sub("jobs", [&](const Tab& t) { ReadJobs(t, c.jobs); });
-	ReadRoles(cfg, c);
 	cfg.Sub("templates", [&](const Tab& t) {
 		t.Each([&](const std::string& side, int, int at) { ReadTemplate(Tab(t.State(), at), c.templates[side]); });
 	});
