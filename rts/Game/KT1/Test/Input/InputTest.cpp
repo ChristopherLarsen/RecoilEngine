@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudKit/Strings.h"
+#include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Edge.h"
@@ -149,4 +151,29 @@ KT1_CASE("INPUT-FORMATION", "a click gives the plain order; carried units are le
 	for (auto& u: units) u.mobile = false;
 	d.release = Point{500, 0, 20};
 	KT1_CHECK(Decide(d, units, [](int, float, float) { return false; }, {}).orders.front().units == (std::vector<int>{1, 2}));
+}
+
+KT1_CASE("INPUT-ACTIONS", "the action list: the table, the build groups with their Shift and Alt keys, the special orders' slots") {
+	ActionParts parts;
+	parts.table = {{"dock", "Orders", "dock", "Dock", {"k"}}};
+	parts.groups = {{"power", "l", "Power", ""}, {"command", "c", "Command", "cmdselect"}};
+	parts.specials = {{"dock", "Dock"}, {"dive", "Dive"}, {"silobuild", "Build missiles"}};
+	parts.specialKeys = {{"dive", {"d"}}};
+	const auto list = ActionList(parts);
+	KT1_CHECK(list.size() == 5 && list[0].id == "dock" && list[0].keys == Specs({"k"}));
+	KT1_CHECK(list[1].id == "buildgrp_power" && list[1].keys == Specs({"l", "shift+l"}) && list[1].desc == "Build: Power" && list[1].engine.empty());
+	KT1_CHECK(list[2].id == "buildgrp_power_back" && list[2].keys == Specs({"alt+l"}) && list[2].desc == "Build: Power, previous");
+	KT1_CHECK(list[3].id == "dive" && list[3].keys == Specs({"d"}) && list[3].engine == "dive" && list[3].cat == "Special orders");
+	KT1_CHECK(list[4].id == "silobuild" && list[4].keys.empty());
+}
+
+KT1_CASE("INPUT-TEXTS", "the localised lookup: plural forms, named and ordered arguments, the English text, a missing key") {
+	using namespace KT1::Core::HudKit;
+	const TextTable english{{"cap", {"{1} of {2} used", "", {}}}, {"count", {"", "", {{"one", "{n} unit"}, {"other", "{n} units"}}}}, {"pct", {"100%{x}", "", {}}}};
+	const TextTable russian{{"count", {"", "", {{"one", "{n}a"}, {"few", "{n}b"}, {"many", "{n}c"}}}}};
+	const Strings en("en", english, english, false), ru("ru", russian, english, true);
+	KT1_CHECK(en.T("cap", {{"1", "3"}, {"2", "10"}}) == "3 of 10 used" && en.T("pct", {{"x", "!"}}) == "100%!");
+	KT1_CHECK(en.T("count", {{"n", "1"}}) == "1 unit" && en.T("count", {{"n", "0"}}) == "0 units");
+	KT1_CHECK(ru.T("count", {{"n", "21"}}) == "21a" && ru.T("count", {{"n", "3"}}) == "3b" && ru.T("count", {{"n", "11"}}) == "11c" && ru.T("count", {{"n", "112"}}) == "112c");
+	KT1_CHECK(ru.T("cap", {{"1", "3"}, {"2", "10"}}) == "3 of 10 used" && ru.T("none") == "[!none]" && en.T("none") == "none");
 }
