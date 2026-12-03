@@ -121,6 +121,13 @@ std::optional<Rect> PanelRect(const std::string& id) {
 	return Rect{e->GetAbsoluteLeft(), globalRendering->viewSizeY - e->GetAbsoluteTop() - h, w, h};
 }
 
+Size ViewSize() { return {static_cast<float>(globalRendering->viewSizeX), static_cast<float>(globalRendering->viewSizeY)}; }
+
+Rml::Element* Hover() {
+	auto* context = RmlGui::GetContext(HUD);
+	return context == nullptr ? nullptr : context->GetHoverElement();
+}
+
 float DpRatio() {
 	auto* context = RmlGui::GetContext(HUD);
 	return context == nullptr ? 1.0f : context->GetDensityIndependentPixelRatio();

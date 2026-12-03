@@ -1,0 +1,596 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "KT1HudBuild.h"
+
+#include "Game/KT1/KT1Register.h"
+#include "System/Log/ILog.h"
+
+#include "lib/lua/include/LuaInclude.h"
+
+#include <cmath>
+
+namespace KT1 {
+
+namespace B = Core::HudBuild;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using Core::HudKit::Fmt;
+using HudKit::Class;
+
+namespace {
+constexpr char NAME[] = "HudBuild";
+constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
+constexpr int INSTALL_FROM = 39200, INSTALL_TO = 39249;   // DESIGN (order ids): unit_cmd_upgrades.lua
+constexpr int CHAIN_MOST = 8;             // DESIGN: upgrade_chain.lua's loop guard
+constexpr int CELL_ICON = 40;             // DESIGN: a tile's icon size, dp
+constexpr float QUEUE_EVERY = 0.25f;      // DESIGN: seconds, as the Lua
+constexpr float CARD_GAP = 8.0f, CARD_WIDTH = 260.0f;   // DESIGN: dp, hud_build.lua PlaceCard
+inline constexpr std::array SLOTS{"left", "right", "back"};
+
+std::string CellId(int i) { return "bc-" + std::to_string(i); }
+std::string TypeId(int t) { return std::string("bt-c") + B::TYPE_ID[t]; }
+std::string TierId(int t) { return "bt-t" + std::to_string(t + 1); }
+bool Upgradable(int unit) {
+	for (const auto& b: U::Buttons(unit)) if (b.id == UPGRADE_ORDER) return true;
+	return false;
+}
+} // namespace
+
+HudBuild::HudBuild(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_build.lua")) {}
+
+void HudBuild::Attach() {
+	answers.clear();
+	asked.clear();
+}
+
+void HudBuild::Taken() {
+	lastTabs.reset();
+	lastTiers.reset();
+	lastGrid.reset();
+	lastPager.reset();
+	lastQueue.reset();
+	lastControls.reset();
+	lastRows.reset();
+	answers.clear();
+	asked.clear();
+	dirty = true;
+}
+
+// the widget's answer, or nothing yet: it is asked for and comes back in this same step
+const std::vector<std::string>* HudBuild::Ask(const char* kind, int def, int arg) {
+	const std::string key = std::string(kind) + ":" + std::to_string(def) + ":" + std::to_string(arg);
+	const auto found = answers.find(key);
+	if (found != answers.end()) return &found->second;
+	if (asked.insert(key).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string(kind), static_cast<float>(def), static_cast<float>(arg)});
+	return nullptr;
+}
+
+std::vector<int> HudBuild::Producers() const {
+	std::vector<int> out;
+	for (const int u: M::Selection()) {
+		const auto* def = U::Valid(u) ? U::Of(L, u) : nullptr;
+		if (def != nullptr && def->factory) out.push_back(u);
+	}
+	return out;
+}
+
+bool HudBuild::CommanderSelection(const std::vector<int>& sel) const {
+	bool any = false;
+	for (const int u: sel) {
+		const auto* def = U::Of(L, u);
+		if (def == nullptr || def->options == 0) continue;
+		if (!def->CommandUnit()) return false;
+		any = true;
+	}
+	return any;
+}
+
+bool HudBuild::CanUpgrade(const std::vector<int>& sel) const {   // one command unit type (RE UI-204)
+	if (sel.empty() || upgrades.all.empty()) return false;
+	const auto* first = U::Of(L, sel.front());
+	if (first == nullptr || !first->CommandUnit()) return false;
+	return std::all_of(sel.begin(), sel.end(), [&](int u) { return U::Of(L, u) == first; });
+}
+std::string HudBuild::Installed(int unit, const std::string& slot) const {
+	const int i = static_cast<int>(M::Float(U::Param(L, unit, "cmd_slot_" + slot), 0.0f));
+	return i > 0 && i <= static_cast<int>(upgrades.all.size()) ? upgrades.all[i - 1].name : std::string();
+}
+std::set<std::string> HudBuild::Queued(int unit) const {
+	std::set<std::string> out;
+	const auto buttons = U::Buttons(unit);
+	for (const auto& o: U::Orders(L, unit)) {
+		if (o.id < INSTALL_FROM || o.id > INSTALL_TO) continue;
+		for (const auto& b: buttons) if (b.id == o.id) out.insert(b.name);
+	}
+	return out;
+}
+
+void HudBuild::AddOptions(Model& model) {
+	std::vector<Item> items;
+	const bool restricted = ProfileIs("showrestricted", true);
+	for (const auto& b: U::ActiveButtons()) {
+		const auto* def = b.id < 0 ? U::Find(-b.id) : nullptr;
+		if (def == nullptr || (filter && !filter->contains(def->id))) continue;
+		if (b.disabled && b.tooltip == "Restricted in this game" && !restricted) continue;   // REQ BATCH4 #4
+		Item it;
+		it.def = def;
+		it.builder = true;
+		it.label = def->title;
+		it.button = b.index;
+		if (b.disabled) it.why = b.tooltip;
+		items.push_back(std::move(it));
+	}
+	std::vector<const Def*> defs;
+	for (const auto& it: items) defs.push_back(it.def);
+	const bool split = B::SplitDomains(defs);
+	std::sort(items.begin(), items.end(), [&](const Item& a, const Item& b) { return B::Before(*a.def, *b.def, split); });
+	std::map<int, int> queued;
+	if (const auto producers = Producers(); !producers.empty())
+		for (const auto& run: Runs(producers.front())) queued[run.def] += static_cast<int>(run.tags.size());
+	for (auto& it: items) {
+		it.count = queued[it.def->id];
+		auto& list = model[it.def->Structure() ? B::BUILDINGS : B::UNITS][B::MenuTier(*it.def)];
+		list.push_back(std::move(it));
+	}
+}
+
+void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
+	const auto unit = std::find_if(sel.begin(), sel.end(), Upgradable);
+	const auto* def = unit == sel.end() ? nullptr : U::Of(L, *unit);
+	if (def == nullptr) return;
+	const int t = B::MenuTier(*def);
+	if (ProfileString("upgradechain") == "ours") {
+		Item it;
+		it.kind = Item::Kind::TierUp;
+		it.label = "Upgrade";
+		model[B::OTHER][t].push_back(std::move(it));
+		return;
+	}
+	// REQ BATCH4 #6: the whole chain after the buildable list, an arrow cell before each step
+	std::set<std::string> seen{def->name};
+	std::string next = def->Param("eco_upgrade_to");
+	for (int n = 0; n < CHAIN_MOST && !next.empty() && seen.insert(next).second; ++n) {
+		const auto* step = U::Named(next);
+		if (step == nullptr) break;
+		Item arrow;
+		arrow.kind = Item::Kind::Arrow;
+		arrow.label = "\f";
+		model[B::BUILDINGS][t].push_back(std::move(arrow));
+		Item it;
+		it.kind = Item::Kind::Step;
+		it.def = step;
+		it.label = step->title;
+		model[B::BUILDINGS][t].push_back(std::move(it));
+		next = step->Param("eco_upgrade_to");
+	}
+}
+
+void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
+	if (!CanUpgrade(sel)) return;
+	const auto queued = Queued(sel.front());
+	for (const char* slot: SLOTS) {
+		const auto installed = Installed(sel.front(), slot);
+		for (const auto& name: upgrades.Listed(slot)) {
+			Item it;
+			it.kind = Item::Kind::Upgrade;
+			it.name = name;
+			it.label = name + (installed == name ? " (installed)" : queued.contains(name) ? " (queued)" : "");
+			model[B::OTHER][0].push_back(std::move(it));
+		}
+	}
+}
+
+HudBuild::Model HudBuild::MenuModel(const std::vector<int>& sel) {
+	Model model;
+	AddOptions(model);
+	for (size_t i = 0; i < templates.size(); ++i) {
+		Item it;
+		it.kind = Item::Kind::Template;
+		it.label = templates[i].label;
+		it.count = templates[i].count;
+		it.def = templates[i].icon > 0 ? U::Find(templates[i].icon) : nullptr;
+		it.builder = it.def != nullptr;
+		it.index = static_cast<int>(i) + 1;
+		model[B::OTHER][0].push_back(std::move(it));
+	}
+	AddChain(model, sel);
+	AddUpgrades(model, sel);
+	return model;
+}
+
+// the builder kinds of the selection and what each can build (owner Q6)
+void HudBuild::CountKinds(const std::vector<int>& sel) {
+	kindCount.clear();
+	kinds = 0;
+	std::set<const Def*> seen;
+	for (const int u: sel) {
+		const auto* def = U::Of(L, u);
+		if (def == nullptr || !seen.insert(def).second) continue;
+		std::set<int> options;
+		for (const auto& b: U::Buttons(u)) if (b.id < 0) options.insert(-b.id);
+		kinds += !options.empty();
+		for (const int id: options) ++kindCount[id];
+	}
+}
+
+void HudBuild::PlaceBar(bool visible, bool hasQueue) {
+	if (lastRows != menuRows) {
+		for (int k = B::MIN_ROWS; k <= B::MAX_ROWS; ++k) Class("hud", ("menu-r" + std::to_string(k)).c_str(), k == menuRows);
+		lastRows = menuRows;
+		lastGrid.reset();
+		barSize = B::PageSize(menuRows);
+	}
+	Class("build-foot", "hidden", !(visible && hasQueue));
+}
+
+void HudBuild::ChooseTier(const std::vector<int>& sel) {
+	const bool commander = CommanderSelection(sel);
+	const auto before = type;
+	const int count = type ? B::TierCount(usable, *type) : 0;
+	if (count != lastTierCount) tier.reset();     // REQ BATCH4 #1: tier tabs changed: the start tier again
+	if (!tier) {
+		const auto ty = B::Pick(usable, type, std::nullopt).type;
+		std::optional<int> remembered;
+		if (commander && ty) {
+			const auto unit = commanderTier.find(sel.front());
+			if (unit != commanderTier.end() && unit->second.contains(*ty)) remembered = unit->second[*ty];
+		}
+		tier = B::StartTier(usable, ty, commander, remembered);
+	}
+	const auto pick = B::Pick(usable, type, tier);
+	type = pick.type;
+	tier = pick.tier;
+	if (commander && type && tier) for (const int u: sel) commanderTier[u][*type] = *tier;
+	lastTierCount = type ? B::TierCount(usable, *type) : 0;
+	if (before != type) page = 1;
+}
+
+void HudBuild::Rebuild() {
+	dirty = false;
+	const auto sel = M::Selection();
+	const bool any = !sel.empty() && !M::Spectating();   // observers never see these panels (INT-09, L2)
+	Call("WG.hudBuildData.Templates");
+	Model model;
+	int largest = 0;
+	if (any) {
+		model = MenuModel(sel);
+		for (int ty = 0; ty < B::TYPES; ++ty)
+			for (int tr = 0; tr < B::TIERS; ++tr) usable[ty][tr] = static_cast<int>(model[ty][tr].size());
+		largest = B::Largest(usable);
+	}
+	shown = any && largest > 0;
+	if (shown) menuRows = B::Rows(largest);
+	Show("build", shown);
+	PlaceBar(shown, shown && (!Producers().empty() || CommandQueueUnit().has_value()));
+	if (!shown) {
+		HideDetail();
+		keys = Keys::Off;
+		selectionKnown = false;                   // owner 2026-11-14: selecting the same builder again is a new selection
+		return;
+	}
+	if (!selectionKnown || sel != lastSelection) {
+		selectionKnown = true;
+		lastSelection = sel;
+		tier.reset();
+		type.reset();
+		page = 1;
+		CountKinds(sel);
+	}
+	ChooseTier(sel);
+	Tabs();
+	if (type && tier) Grid(std::move(model[*type][*tier]));
+	Queue();
+	Controls();
+}
+
+// the tabs are rewritten only when the markup changes (FAC-03: a press must land on a live element)
+void HudBuild::Tabs() {
+	std::string types, tiers;
+	for (int t = 0; t < B::TYPES; ++t) types += B::Tab(TypeId(t), t == type, B::TypeUsable(usable, t), B::TYPE_LABEL[t], nullptr);
+	for (int t = 0; t < B::TIERS; ++t) {
+		const bool can = type && usable[*type][t] > 0;
+		tiers += B::Tab(TierId(t), t == tier, can, "T" + std::to_string(t + 1), can ? nullptr : B::LOCKED_TIP);
+	}
+	const auto set = [](const char* id, std::optional<std::string>& last, const std::string& rml) {
+		auto* e = HudKit::El(id);
+		if (e == nullptr || (last == rml && e->GetFirstChild() != nullptr)) return false;
+		last = rml;
+		e->SetInnerRML(rml);
+		return true;
+	};
+	if (set("build-tabs", lastTabs, types)) {
+		for (int t = 0; t < B::TYPES; ++t) OnClick(TypeId(t), [this, t] { OpenType(t); });
+	}
+	if (!set("build-tierbar", lastTiers, tiers)) return;
+	for (int t = 0; t < B::TIERS; ++t) OnClick(TierId(t), [this, t] {
+		if (!type || usable[*type][t] == 0) return;
+		tier = t;
+		page = 1;
+		dirty = true;
+	});
+}
+
+void HudBuild::Pager() {
+	std::string text;
+	if (pages > 1)
+		text = Fmt("<span class=\"pbtn%s\" id=\"bp-prev\">&lt;</span> %d / %d <span class=\"pbtn%s\" id=\"bp-next\">&gt;</span>",
+			page > 1 ? "" : " disabled", page, pages, page < pages ? "" : " disabled");
+	auto* pager = HudKit::El("build-pager");
+	if (pager != nullptr && lastPager != text) {
+		lastPager = text;
+		pager->SetInnerRML(text);
+		Class("build-pager", "hidden", text.empty());   // empty, it covered the tier chips under it
+		OnClick("bp-prev", [this] { TurnPage(-1); });
+		OnClick("bp-next", [this] { TurnPage(1); });
+	}
+	Class("build-tierbar", "paged", pages > 1);
+}
+
+// a build option's render (unitpics/), else the widget's icon markup for it
+std::string HudBuild::Image(const Def* def, int px, bool option) {
+	if (def == nullptr) return {};
+	if (option) {
+		const std::string path = "unitpics/" + def->name + ".png";
+		if (U::FileExists(path)) return "<img class=\"bicon pic\" src=\"../../" + path + "\"/>";
+	}
+	const auto* answer = Ask("image", def->id, px);
+	return answer == nullptr ? std::string() : answer->front();
+}
+
+void HudBuild::Grid(std::vector<Item> items) {
+	const auto at = B::Page(static_cast<int>(items.size()), barSize, page);
+	page = at.page;
+	pages = at.pages;
+	Pager();
+	std::string rml;
+	for (int k = 1; k <= barSize; ++k) {
+		const int i = at.first + k - 1;
+		B::Cell c;
+		if (i <= at.last) {
+			const auto& it = items[i - 1];
+			c.empty = false;
+			c.off = !it.why.empty();
+			c.option = it.builder && it.def != nullptr;
+			c.count = it.count;
+			c.label = it.label;
+			c.image = Image(it.def, CELL_ICON, it.builder);
+			if (it.def != nullptr) {
+				const auto n = kindCount.find(it.def->id);
+				c.some = n != kindCount.end() && n->second < kinds;
+				if (decorated && it.builder) if (const auto* d = Ask("decor", it.def->id)) c.edge = d->at(1);
+			}
+		}
+		rml += B::CellRml(c, i, k);
+	}
+	cells = std::move(items);
+	if (lastGrid == rml) return;
+	lastGrid = rml;
+	if (auto* e = HudKit::El("build-grid")) e->SetInnerRML(rml);
+	for (int i = at.first; i <= at.last; ++i) {
+		On(CellId(i), "mousedown", [this, i](const Rml::Dictionary& parameters) {
+			if (i <= static_cast<int>(cells.size())) ClickItem(Item(cells[i - 1]), Rml::Get<int>(parameters, "button", 0), 0);
+		});
+		On(CellId(i), "mouseover", [this, i](const Rml::Dictionary&) { HoverCell(i); });
+		On(CellId(i), "mouseout", [this](const Rml::Dictionary&) { HideDetail(); });
+	}
+}
+
+void HudBuild::HoverCell(int i) {
+	if (i < 1 || i > static_cast<int>(cells.size()) || cells[i - 1].def == nullptr) return;
+	const auto it = cells[i - 1];
+	ShowDetail(*it.def, it.builder, it.why);
+	PlaceCard();
+}
+
+void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) {
+	B::CardContext c;
+	c.builder = builder;
+	c.why = why;
+	c.values = values;
+	const auto mode = ProfileString("buildcard");
+	if (!mode.empty()) c.mode = mode;
+	for (const int u: M::Selection()) if (const auto* d = U::Of(L, u)) c.buildSpeed = std::max(c.buildSpeed, d->buildSpeed);
+	if (builder) {
+		if (const auto* key = Ask("key", def.id)) c.key = key->front();
+		if (decorated) {
+			if (const auto* d = Ask("decor", def.id)) {
+				c.decorTag = d->at(0);
+				c.decorCost = d->at(2);   // DESIGN: the decoration's parts: tag, colour, cost
+			}
+		}
+		const auto n = kindCount.find(def.id);
+		c.some = n == kindCount.end() ? 0 : n->second;
+		c.of = kinds;
+	}
+	const auto rml = B::Card(def, c);
+	if (rml.empty()) return;
+	cardDef = &def;
+	cardBuilder = builder;
+	cardWhy = why;
+	if (auto* e = HudKit::El("detail")) e->SetInnerRML(rml);
+	detail = true;
+	Show("detail", true);
+	Call("WG.hud.emit", {std::string("detail"), true});
+	Call("WG.hudBuildData.Detail", {static_cast<float>(def.id), builder});
+}
+void HudBuild::HideDetail() {
+	if (!detail) return;
+	detail = false;
+	cardDef = nullptr;
+	Call("WG.hudBuildData.Detail");
+	Show("detail", false);
+	Call("WG.hud.emit", {std::string("detail"), false});
+}
+// the card beside the menu, bottom-aligned with it, kept on screen
+void HudBuild::PlaceCard() {
+	auto* card = HudKit::El("detail");
+	auto* menu = HudKit::El("build");
+	if (card == nullptr || menu == nullptr) return;
+	const float ratio = HudKit::DpRatio();
+	const auto view = HudKit::ViewSize();
+	const float left = menu->GetAbsoluteLeft() + menu->GetOffsetWidth() + CARD_GAP * ratio;
+	card->SetProperty("left", Fmt("%dpx", static_cast<int>(std::floor(std::max(0.0f, std::min(view.width - CARD_WIDTH * ratio, left))))));
+	card->SetProperty("bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - menu->GetAbsoluteTop() - menu->GetOffsetHeight()))));
+}
+
+void HudBuild::ClickItem(const Item& it, int button, int forced) {
+	const unsigned char option = button == 1 ? U::RIGHT : U::NONE;
+	std::vector<int> structures;
+	switch (it.kind) {
+		case Item::Kind::Option: ClickOption(it, button, forced); return;
+		case Item::Kind::Template: Call("WG.hudBuildData.Template", {static_cast<float>(it.index), static_cast<float>(button)}); return;
+		case Item::Kind::Upgrade: Upgrade(it.name); return;
+		case Item::Kind::Arrow: return;
+		case Item::Kind::TierUp:
+		case Item::Kind::Step:
+			for (const int u: M::Selection()) if (Upgradable(u)) structures.push_back(u);
+			if (it.def != nullptr) U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(it.def->id)}, option);
+			else U::Give(L, structures, UPGRADE_ORDER, {}, option);
+			dirty = true;
+			return;
+	}
+}
+
+void HudBuild::ClickOption(const Item& it, int button, int forced) {
+	if (!it.why.empty() && button != 1) {         // unavailable (bld_reasons.lua): the one reason
+		LOG("[HUD] %s", it.why.c_str());
+		ShowDetail(*it.def, true, it.why);
+		return;
+	}
+	const auto mods = U::Keys();
+	const auto sel = M::Selection();
+	const auto producers = Producers();
+	const int id = -it.def->id;
+	if (button == 1) {                            // reduce the last queued run of that item on every producer (RE UI-219; BLD-QTY)
+		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift);
+		for (int k = 0; k < n; ++k) U::Give(L, producers, id, {}, U::RIGHT);
+	} else if (it.def->Structure()) {
+		U::Arm(it.button);                        // placement mode; the engine draws the preview
+	} else {
+		const int n = forced > 0 ? forced : mods.shift && mods.ctrl ? B::BIG : mods.shift || mods.ctrl ? B::SMALL : 1;
+		if (mods.alt) {                           // Alt: replace, clearing the selected producers' queues first (RE UI-218)
+			for (const int f: producers) {
+				std::vector<float> tags;
+				for (const auto& o: U::FactoryOrders(L, f)) if (o.id < 0) tags.push_back(static_cast<float>(o.tag));
+				if (!tags.empty()) U::Give(L, {f}, U::CMD_REMOVE_ID, tags);
+			}
+		}
+		for (int k = 0; k < n; ++k) U::Give(L, producers.empty() ? sel : producers, id);
+	}
+	dirty = true;
+}
+
+void HudBuild::Install(int unit, const std::string& name, bool shift) {
+	const auto* u = upgrades.Find(name);
+	if (u == nullptr) return;
+	const auto buttons = U::Buttons(unit);
+	int n = 0;
+	for (const auto& step: upgrades.Steps(name, Installed(unit, u->slot), Queued(unit))) {
+		const auto found = std::find_if(buttons.begin(), buttons.end(),
+			[&](const U::Button& b) { return b.name == step && b.id >= INSTALL_FROM && b.id <= INSTALL_TO; });
+		if (found == buttons.end()) continue;
+		U::Give(L, {unit}, found->id, {}, shift || n > 0 ? U::SHIFT : U::NONE);
+		++n;
+	}
+}
+// a different upgrade in the slot that is no prerequisite asks first; No skips just those units (RE UI-252)
+void HudBuild::Upgrade(const std::string& name) {
+	const auto* u = upgrades.Find(name);
+	if (u == nullptr) return;
+	const bool shift = U::Keys().shift;
+	std::string held, conflict;
+	for (const int unit: M::Selection()) {
+		const auto installed = Installed(unit, u->slot);
+		if (!upgrades.NeedsConfirm(installed, name)) {
+			Install(unit, name, shift);
+			continue;
+		}
+		held = installed;
+		conflict += "," + std::to_string(unit);
+	}
+	if (!conflict.empty())
+		Call("WG.hudNative.Confirm", {"Replace " + held + " with " + name + "? The installed upgrade is lost.", std::string(NAME),
+			std::string("replace"), (shift ? "1" : "0") + conflict + ";" + name});
+	dirty = true;
+}
+void HudBuild::Replace(const std::string& packed) {
+	const auto end = packed.find(';');
+	if (end == std::string::npos) return;
+	const auto name = packed.substr(end + 1);
+	for (size_t at = packed.find(','); at < end;) {
+		const auto next = std::min(packed.find(',', at + 1), end);
+		Install(std::atoi(packed.substr(at + 1, next - at - 1).c_str()), name, packed.front() == '1');
+		at = next;
+	}
+	dirty = true;
+}
+
+bool HudBuild::All(const std::vector<int>& units, bool (HudBuild::*test)(int) const) const {
+	return !units.empty() && std::all_of(units.begin(), units.end(), [&](int u) { return (this->*test)(u); });
+}
+bool HudBuild::Paused(int unit) const {
+	const auto own = U::Orders(L, unit, 1);
+	if (!own.empty() && own.front().id == U::CMD_WAIT_ID) return true;
+	const auto factory = U::FactoryOrders(L, unit, 1);   // a factory's WAIT sits at the head of its factory queue
+	return !factory.empty() && factory.front().id == U::CMD_WAIT_ID;
+}
+void HudBuild::ToggleRepeat() {                   // only when every selected unit is a factory; from mixed: all on (RE UI-232)
+	const auto producers = Producers();
+	if (producers.empty() || producers.size() != M::Selection().size()) return;
+	U::Give(L, producers, U::CMD_REPEAT_ID, {All(producers, &HudBuild::RepeatOn) ? 0.0f : 1.0f});
+	dirty = true;
+}
+void HudBuild::TogglePause() {                    // WAIT toggles; only units in the majority state flip
+	const auto sel = M::Selection();
+	const bool on = All(sel, &HudBuild::Paused);
+	std::vector<int> list;
+	for (const int u: sel) if (Paused(u) == on) list.push_back(u);
+	U::Give(L, list, U::CMD_WAIT_ID);
+	dirty = true;
+}
+void HudBuild::SelectionChanged() {
+	dirty = true;
+	keys = Keys::Off;
+	answers.clear();                              // the icon markup may have changed since
+	asked.clear();
+	if (!ProfileIs("repeatselect", true)) return;   // OPT-REPEATSELECT: each factory once
+	std::vector<int> list;
+	for (const int u: M::Selection()) {
+		const auto* def = U::Of(L, u);
+		if (def != nullptr && def->factory && repeatSeen.insert(u).second) list.push_back(u);
+	}
+	U::Give(L, list, U::CMD_REPEAT_ID, {1.0f});
+}
+
+// arguments: a placement drag is held; a text field or a dialog has the keys
+void HudBuild::Update(float dt) {
+	DragWatch();
+	textOrModal = ArgBool(1);
+	MarkKeys();
+	if (ArgBool(0) != dragging) {                 // the bar takes no pointer while a line build is dragged across it
+		dragging = ArgBool(0);
+		Class("hud", "placing-drag", dragging);
+	}
+	// Alt over the bar with producers selected: the next click replaces the queue (UI-218)
+	bool replace = false;
+	if (U::Keys().alt && shown && !hidden && !Producers().empty()) {
+		for (auto* e = HudKit::Hover(); e != nullptr && !replace; e = e->GetParentNode()) replace = e->GetId() == "build";
+	}
+	if (replace != altReplace) {
+		altReplace = replace;
+		Class("hud", "alt-replace", replace);
+	}
+	progress += dt;
+	if (progress > QUEUE_EVERY) {
+		progress = 0.0f;
+		if (shown && !hidden) {
+			Queue();
+			Controls();
+		}
+	}
+	if (dirty) Rebuild();
+}
+
+KT1_REGISTER_SYSTEM(HudBuild, 8022, HudBuild)
+
+} // namespace KT1

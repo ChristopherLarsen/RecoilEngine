@@ -1,0 +1,51 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: units, orders and unit definitions for the native HUD panels, with the Spring call-outs' own disclosure, and the
+// local input they act on (selection, orders, modifier keys, the mouse).
+
+#ifndef KT1_HOST_HUD_UNIT_READS_H
+#define KT1_HOST_HUD_UNIT_READS_H
+
+#include "Game/KT1/Core/HudKit/UnitText.h"
+#include "HudKit.h"
+
+namespace KT1::HudUnits {
+
+using Def = Core::HudKit::Def;
+
+const Def* Find(int def);                               // UnitDefs[id]; null: none. The reference lives for the match
+const Def* Named(const std::string& name);
+int Count();                                            // UnitDefs' highest id
+bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
+const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit
+std::vector<int> OfTeam(int team);
+HudKit::Value Param(lua_State* L, int unit, const std::string& key);   // an allied unit's rules param
+
+struct Order { int id = 0; unsigned tag = 0; std::vector<float> params; };
+std::vector<Order> Orders(lua_State* L, int unit, int most = -1);          // Spring.GetUnitCommands
+std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands
+std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding
+bool Repeating(lua_State* L, int unit);
+struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; };   // index from 1
+std::vector<Button> ActiveButtons();                    // Spring.GetActiveCmdDescs
+std::vector<Button> Buttons(int unit);                  // Spring.GetUnitCmdDescs of a unit of mine
+bool ActiveCommand();                                   // an order is armed
+void Arm(int index);                                    // Spring.SetActiveCommand(index)
+
+enum OrderKey: unsigned char { NONE = 0, RIGHT = 1, SHIFT = 2 };   // DESIGN: the option names the panels use
+void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params = {}, unsigned char options = NONE);
+void Select(lua_State* L, const std::vector<int>& units);   // Spring.SelectUnitArray
+bool Selected(int unit);
+
+struct Pressed { bool alt = false, ctrl = false, shift = false; };
+Pressed Keys();                                         // Spring.GetModKeyState
+struct MouseAt { float x = 0, y = 0; bool left = false; };   // x, y from the view's top left
+MouseAt Mouse();
+bool FileExists(const std::string& path);               // VFS.FileExists
+struct Flow { float current = 0, pull = 0, expense = 0; };
+std::optional<Flow> Spending(lua_State* L, int team, bool metal);   // Spring.GetTeamResources: cur, pull, expense
+
+constexpr int CMD_STOP_ID = 0, CMD_WAIT_ID = 5, CMD_REPEAT_ID = 115, CMD_REMOVE_ID = 2, CMD_GUARD_ID = 25, CMD_REPAIR_ID = 40;   // DESIGN: the engine's ids (static_assert in the .cpp)
+
+} // namespace KT1::HudUnits
+
+#endif

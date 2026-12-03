@@ -1,0 +1,259 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "HudUnitReads.h"
+
+#include "Game/GlobalUnsynced.h"
+#include "Game/Players/Player.h"
+#include "Game/SelectedUnitsHandler.h"
+#include "Game/UI/GuiHandler.h"
+#include "Game/UI/KeyCodes.h"
+#include "Game/UI/MouseHandler.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaRulesParams.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Team.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "System/FileSystem/FileHandler.h"
+#include "System/Input/KeyInput.h"
+
+#include <SDL_keycode.h>
+#include <SDL_mouse.h>
+
+#include <unordered_map>
+
+namespace KT1::HudUnits {
+namespace {
+
+static_assert(CMD_STOP_ID == CMD_STOP && CMD_WAIT_ID == CMD_WAIT && CMD_REPEAT_ID == CMD_REPEAT && CMD_REMOVE_ID == CMD_REMOVE
+	&& CMD_GUARD_ID == CMD_GUARD && CMD_REPAIR_ID == CMD_REPAIR);
+
+Def Make(const UnitDef& d) {
+	Def out;
+	out.id = d.id;
+	out.name = d.name;
+	out.title = d.humanName;
+	out.tooltip = d.tooltip;
+	out.factory = d.IsFactoryUnit();
+	out.builder = d.IsBuilderUnit();
+	out.immobile = d.IsImmobileUnit();
+	out.building = d.IsBuildingUnit();
+	out.canFly = d.canfly;
+	out.canMove = d.canmove;
+	out.options = static_cast<int>(d.buildOptions.size());
+	out.speed = d.speed;
+	out.health = d.health;
+	out.buildSpeed = d.buildSpeed;
+	out.buildTime = d.buildTime;
+	out.metalCost = d.cost.metal;
+	out.energyCost = d.cost.energy;
+	out.extracts = d.extractsMetal;
+	out.energyMake = d.resourceMake.energy;
+	out.metalMake = d.resourceMake.metal;
+	out.energyUpkeep = d.upkeep.energy;
+	out.metalUpkeep = d.upkeep.metal;
+	out.energyStorage = d.storage.energy;
+	out.metalStorage = d.storage.metal;
+	out.wind = d.windGenerator.energy;
+	out.tidal = d.tidalGenerator.energy;
+	out.sight = d.losRadius;
+	out.minWaterDepth = d.minWaterDepth;
+	out.radar = d.radarRadius;
+	out.sonar = d.sonarRadius;
+	out.jammer = d.jammerRadius;
+	for (const auto& w: d.weapons) {
+		if (w.def == nullptr) continue;
+		Core::HudKit::Weapon row;
+		row.name = w.def->name;
+		row.description = w.def->description;
+		row.damage = w.def->damages.Get(0);
+		row.shield = w.def->shieldPower;
+		row.reload = w.def->reload;
+		row.range = w.def->range;
+		row.salvo = w.def->salvosize;
+		row.projectiles = w.def->projectilespershot;
+		out.weapons.push_back(std::move(row));
+	}
+	for (const auto& [key, value]: d.customParams) out.params[key] = value;
+	return out;
+}
+
+// the definitions do not change in a match; the handler's address and size tell a reloaded one
+struct Cache {
+	const void* handler = nullptr;
+	size_t size = 0;
+	std::unordered_map<int, Def> defs;
+};
+Cache& Defs() {
+	static Cache cache;
+	const auto& all = unitDefHandler->GetUnitDefsVec();
+	if (cache.handler != all.data() || cache.size != all.size()) {
+		cache = {};
+		cache.handler = all.data();
+		cache.size = all.size();
+	}
+	return cache;
+}
+
+const CUnit* Ally(lua_State* L, int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && LuaUtils::IsAllyUnit(L, unit) ? unit : nullptr;
+}
+
+std::vector<Order> Copy(const CCommandQueue& queue, int most) {
+	std::vector<Order> out;
+	for (const auto& c: queue) {
+		if (most >= 0 && static_cast<int>(out.size()) >= most) break;
+		Order o;
+		o.id = c.GetID();
+		o.tag = c.GetTag();
+		for (unsigned i = 0; i < c.GetNumParams(); ++i) o.params.push_back(c.GetParam(i));
+		out.push_back(std::move(o));
+	}
+	return out;
+}
+
+bool MayOrder(lua_State* L) {
+	if (gs->PreSimFrame() || gs->noHelperAIs) return false;
+	const int team = CLuaHandle::GetHandleCtrlTeam(L);
+	return gu->GetMyPlayer()->CanControlTeam(team) || (!gu->spectating && team == gu->myTeam && team >= 0);
+}
+
+} // namespace
+
+const Def* Find(int id) {
+	auto& cache = Defs();
+	const auto found = cache.defs.find(id);
+	if (found != cache.defs.end()) return &found->second;
+	const auto* def = unitDefHandler->GetUnitDefByID(id);
+	if (def == nullptr) return nullptr;
+	return &cache.defs.emplace(id, Make(*def)).first->second;
+}
+const Def* Named(const std::string& name) {
+	const auto* def = unitDefHandler->GetUnitDefByName(name);
+	return def == nullptr ? nullptr : Find(def->id);
+}
+int Count() { return static_cast<int>(unitDefHandler->NumUnitDefs()); }
+
+bool Valid(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && !unit->isDead;
+}
+const Def* Of(lua_State* L, int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr) return nullptr;
+	if (!LuaUtils::IsAllyUnit(L, unit) && !LuaUtils::IsUnitTyped(L, unit)) return nullptr;
+	return Find(LuaUtils::EffectiveUnitDef(L, unit)->id);
+}
+std::vector<int> OfTeam(int team) {
+	std::vector<int> out;
+	if (!teamHandler.IsValidTeam(team)) return out;
+	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) out.push_back(unit->id);
+	return out;
+}
+HudKit::Value Param(lua_State* L, int id, const std::string& key) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return std::monostate{};
+	const auto found = unit->modParams.find(key);
+	if (found == unit->modParams.end() || !(found->second.los & LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK)) return std::monostate{};
+	return std::visit([](const auto& value) -> HudKit::Value {
+		using T = std::decay_t<decltype(value)>;
+		if constexpr (std::is_same_v<T, float> || std::is_same_v<T, bool> || std::is_same_v<T, std::string>) return value;
+		else return std::monostate{};
+	}, found->second.value);
+}
+
+std::vector<Order> Orders(lua_State* L, int id, int most) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return {};
+	const auto* factory = dynamic_cast<const CFactoryCAI*>(unit->commandAI);
+	return Copy(factory == nullptr ? unit->commandAI->commandQue : factory->newUnitCommands, most);
+}
+std::vector<Order> FactoryOrders(lua_State* L, int id, int most) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr || dynamic_cast<const CFactoryCAI*>(unit->commandAI) == nullptr) return {};
+	return Copy(unit->commandAI->commandQue, most);
+}
+std::optional<int> Building(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return std::nullopt;
+	if (const auto* b = dynamic_cast<const CBuilder*>(unit); b != nullptr && b->curBuild != nullptr) return b->curBuild->id;
+	if (const auto* f = dynamic_cast<const CFactory*>(unit); f != nullptr && f->curBuild != nullptr) return f->curBuild->id;
+	return std::nullopt;
+}
+bool Repeating(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	return unit != nullptr && unit->commandAI->repeatOrders;
+}
+
+std::vector<Button> ActiveButtons() {
+	std::vector<Button> out;
+	if (guihandler == nullptr) return out;
+	int index = 0;
+	for (const auto& d: guihandler->commands) out.push_back({++index, d.id, d.disabled, d.name, d.tooltip});
+	return out;
+}
+std::vector<Button> Buttons(int id) {
+	std::vector<Button> out;
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr || unit->team != gu->myTeam) return out;
+	int index = 0;
+	for (const auto* d: unit->commandAI->GetPossibleCommands()) out.push_back({++index, d->id, d->disabled, d->name, d->tooltip});
+	return out;
+}
+bool ActiveCommand() { return guihandler != nullptr && guihandler->inCommand >= 0; }
+void Arm(int index) {
+	if (guihandler != nullptr) guihandler->SetActiveCommand(index - 1, false);
+}
+
+void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options) {
+	if (units.empty() || !MayOrder(L)) return;
+	unsigned char bits = 0;
+	if (options & RIGHT) bits |= RIGHT_MOUSE_KEY;
+	if (options & SHIFT) bits |= SHIFT_KEY;
+	Command c(id, bits);
+	for (const float p: params) c.PushParam(p);
+	selectedUnitsHandler.SendCommandsToUnits(units, {c});
+}
+void Select(lua_State* L, const std::vector<int>& units) {
+	selectedUnitsHandler.ClearSelected();
+	const int team = CLuaHandle::GetHandleSelectTeam(L);
+	for (const int id: units) {
+		auto* unit = unitHandler.GetUnit(id);
+		if (unit == nullptr || unit->noSelect) continue;
+		const bool mine = team < 0 ? team == CEventClient::AllAccessTeam : team == unit->team;
+		if (mine || gu->GetMyPlayer()->CanControlTeam(unit->team)) selectedUnitsHandler.AddUnit(unit);
+	}
+}
+bool Selected(int id) { return selectedUnitsHandler.IsUnitSelected(id); }
+
+Pressed Keys() {
+	return {KeyInput::GetKeyModState(KMOD_ALT) != 0, KeyInput::GetKeyModState(KMOD_CTRL) != 0, KeyInput::GetKeyModState(KMOD_SHIFT) != 0};
+}
+MouseAt Mouse() {
+	if (mouse == nullptr) return {};
+	return {static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty), mouse->buttons[SDL_BUTTON_LEFT].pressed};
+}
+bool FileExists(const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_ALL); }
+
+std::optional<Flow> Spending(lua_State* L, int id, bool metal) {
+	if (!teamHandler.IsValidTeam(id) || !LuaUtils::IsAlliedTeam(L, id)) return std::nullopt;
+	const auto* team = teamHandler.Team(id);
+	if (team == nullptr) return std::nullopt;
+	return metal ? Flow{team->res.metal, team->resPrevPull.metal, team->resPrevExpense.metal}
+		: Flow{team->res.energy, team->resPrevPull.energy, team->resPrevExpense.energy};
+}
+
+} // namespace KT1::HudUnits
