@@ -1,0 +1,19 @@
+{
+ "definitions": [
+  "#define HIGH_QUALITY"
+ ],
+ "vertex": "\t#version 130\n\tvarying vec2 texCoord;\n\n\tvoid main() {\n\t\ttexCoord = gl_MultiTexCoord0.st;\n\t\tgl_Position = vec4(gl_Vertex.xyz, 1.0);\n\t}\n\t",
+ "fragment": "\t#version 130\n\t#ifdef HIGH_QUALITY\n\t\t#extension GL_ARB_texture_query_lod : enable\n\t\t#extension GL_EXT_gpu_shader4_1 : enable\n\t#endif\n\n\tuniform sampler2D tex0;\n\tuniform sampler2D tex1;\n\tvarying vec2 texCoord;\n\n\tmat4 COLORMATRIX0 = mat4(0.00,3.00,1.80,1.0, 0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0, 0.0,0.0,0.0,1.0);\n\tmat4 COLORMATRIX1 = mat4(0.90,0.00,0.00,1.0, 0.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0, 0.0,0.0,0.0,1.0);\n\n\t#ifdef HIGH_QUALITY\n\t\t#if GL_ARB_texture_query_lod == 1\n\t\t\t#define GET_TEXLOD(tex, p) (int(textureQueryLOD(tex, p).x))\n\t\t#elif GL_EXT_gpu_shader4_1 == 1\n\t\t\t#define GET_TEXLOD(tex, p) (int(textureQueryLod(tex, p).x))\n\t\t#else\n\t\t\t#define GET_TEXLOD(tex, p) (0)\n\t\t#endif\n\n\t\t#define HASHSCALE1 443.8975\n\t\tfloat rand(vec2 p) {\n\t\t\tvec3 p3  = fract(vec3(p.xyx) * HASHSCALE1);\n\t\t\tp3 += dot(p3, p3.yzx + 19.19);\n\t\t\treturn fract((p3.x + p3.y) * p3.z);\n\t\t}\n\n\t\t//! source: http://www.iquilezles.org/www/articles/texture/texture.htm\n\t\tvec4 getTexel(sampler2D tex, vec2 p)\n\t\t{\n\t\t\tint lod = GET_TEXLOD(tex, p);\n\t\t\tvec2 texSize = vec2(textureSize(tex, lod)) * 0.5;\n\t\t\tp = p * texSize + 0.5;\n\n\t\t\tvec2 i = floor(p);\n\t\t\tvec2 f = p - i;\n\t\t\tvec2 ff = f * f;\n\t\t\tf = ff * f * ((ff * 6.0 - f * 15.0) + 10.0);\n\t\t\tp = i + f;\n\n\t\t\tp = (p - 0.5) / texSize;\n\n\t\t\tvec2 off = vec2(0.0);\n\t\t\tvec4 c = vec4(0.0);\n\n\t\t\toff = (vec2(rand(p.st + off),rand(p.ts + off)) * 2.0 - 1.0) / texSize;\n\t\t\tc += texture2D(tex, p + off * 0.5);\n\t\t\toff = (vec2(rand(p.st + off),rand(p.ts + off)) * 2.0 - 1.0) / texSize;\n\t\t\tc += texture2D(tex, p + off * 0.5);\n\t\t\toff = (vec2(rand(p.st + off),rand(p.ts + off)) * 2.0 - 1.0) / texSize;\n\t\t\tc += texture2D(tex, p + off * 0.5);\n\t\t\toff = (vec2(rand(p.st + off),rand(p.ts + off)) * 2.0 - 1.0) / texSize;\n\t\t\tc += texture2D(tex, p + off * 0.5);\n\n\t\t\treturn c * 0.15;\n\t\t}\n\t#else\n\t\t#define getTexel texture2D\n\t#endif\n\n\tvoid main() {\n\t\tgl_FragColor  = vec4(0.0, 0.0, 0.0, 1.0);\n\t\tgl_FragColor += COLORMATRIX0 * texture2D(tex0, texCoord);\n\t\tgl_FragColor += COLORMATRIX1 * getTexel(tex1, texCoord);\n\t\tgl_FragColor.a = 0.25;\n\t}\n\t",
+ "uniformInt": {
+  "tex0": 0,
+  "tex1": 1,
+  "tex2": 2,
+  "tex3": 3
+ },
+ "textures": {
+  "$int": {
+   "0": "$info:metal",
+   "1": "$info:metalextraction"
+  }
+ }
+}

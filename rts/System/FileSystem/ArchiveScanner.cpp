@@ -15,6 +15,7 @@
 
 #include "ArchiveNameResolver.h"
 #include "ArchiveScanner.h"
+#include "GameData.h"
 #include "MapInfoData.h"
 #include "ArchiveLoader.h"
 #include "DataDirLocater.h"
@@ -104,6 +105,7 @@ const spring::unordered_map<std::string, bool> baseContentArchives = {
 const spring::unordered_map<std::string, int> metaFileClasses = {
 	{      "mapinfo.lua", 1},   // basic archive info
 	{KT1::MapInfoData::ArchiveMember, 1},
+	{KT1::GameData::ArchiveMember, 1},
 	{      "modinfo.lua", 1},   // basic archive info
 	{   "modoptions.lua", 2},   // used by lobbies
 	{"engineoptions.lua", 2},   // used by lobbies
@@ -713,7 +715,8 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 	std::string miMapFile; // value for the 'mapfile' key parsed from mapinfo
 	std::string infoFile;
 
-	const bool hasModInfo = ar->FileExists("modinfo.lua");
+	const bool hasNativeGameInfo = ar->FileExists(KT1::GameData::ArchiveMember);
+	const bool hasModInfo = hasNativeGameInfo || ar->FileExists("modinfo.lua");
 	const bool hasNativeMapInfo = ar->FileExists(KT1::MapInfoData::ArchiveMember);
 	const bool hasMapInfo = hasNativeMapInfo || ar->FileExists("mapinfo.lua");
 	bool validNativeMapInfo = true;
@@ -744,6 +747,9 @@ void CArchiveScanner::ScanArchive(const std::string& fullName, bool doChecksum)
 
 			arMapFile = SearchMapFile(ar.get(), error);
 		}
+	} else if (hasNativeGameInfo) {
+		// KT1: a game described in JSON; modinfo.lua is for other games
+		validNativeMapInfo = ScanArchiveData(ar.get(), infoFile = KT1::GameData::ArchiveMember, ai, error);
 	} else if (hasModInfo) {
 		ScanArchiveData(ar.get(), infoFile = "modinfo.lua", ai, error);
 	} else {
@@ -923,9 +929,11 @@ bool CArchiveScanner::ScanArchiveData(IArchive* ar, const std::string& fileName,
 	// NB: skips LuaConstGame::PushEntries(L) since that would invoke ScanArchive again
 	const std::string_view text(reinterpret_cast<const char*>(buf.data()), buf.size());
 	const bool native = fileName == KT1::MapInfoData::ArchiveMember;
-	LuaParser p(native ? std::string{} : std::string(text), SPRING_VFS_ZIP);
+	const bool nativeGame = fileName == KT1::GameData::ArchiveMember;
+	LuaParser p((native || nativeGame) ? std::string{} : std::string(text), SPRING_VFS_ZIP);
 
-	if (!(native ? KT1::MapInfoData::Load(p, text, false) : p.Execute())) {
+	const bool loaded = native ? KT1::MapInfoData::Load(p, text, false) : (nativeGame ? KT1::GameData::LoadInfo(p, text) : p.Execute());
+	if (!loaded) {
 		err = "Error in " + fileName + ": " + p.GetErrorLog();
 		return false;
 	}

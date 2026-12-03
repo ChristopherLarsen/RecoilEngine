@@ -29,6 +29,7 @@
 #include "System/Misc/UnfreezeSpring.h"
 #include "System/Matrix44f.h"
 #include "System/SafeUtil.h"
+#include "System/FileSystem/GameData.h" // KT1 hook
 #include "System/FileSystem/FileHandler.h"
 #include "System/Platform/Watchdog.h"
 #include "System/Platform/Threading.h"
@@ -145,7 +146,7 @@ bool CLoadScreen::Init()
 	// the global font), the latter will cause problems in GL4
 	{
 		auto lock = CLoadLock::GetUniqueLock();
-		if (!KT1::FrontLoading::Start()) CLuaIntro::LoadFreeHandler(); // KT1 hook: FrontLaunch (the native loading screen)
+		if (!KT1::FrontLoading::Start() && !KT1::GameData::Ours()) CLuaIntro::LoadFreeHandler(); // KT1 hook: FrontLaunch (the native loading screen)
 	}
 
 	if (mtLoading)

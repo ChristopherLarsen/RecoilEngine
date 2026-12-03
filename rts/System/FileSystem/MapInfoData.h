@@ -6,10 +6,16 @@
 #include <string_view>
 
 class LuaParser;
+struct lua_State;
+
+namespace KT1::Data { struct Node; }
 
 namespace KT1::MapInfoData {
 
 inline constexpr char ArchiveMember[] = "kt1_mapinfo_v1.json";
+
+// Pushes one value of a data file; an object's "$int" member holds its integer keys.
+bool PushData(lua_State* L, const Data::Node& node, std::string& error);
 
 bool Load(LuaParser& parser, std::string_view data, bool terrainFixture, const std::string& expectedMapFile = {});
 

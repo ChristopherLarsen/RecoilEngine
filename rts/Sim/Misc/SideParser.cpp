@@ -6,6 +6,7 @@
 #include "SideParser.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaSyncedRead.h"
+#include "System/FileSystem/GameData.h" // KT1 hook
 #include "System/Log/ILog.h"
 #include "System/UnorderedSet.hpp"
 #include "System/StringUtil.h"
@@ -37,7 +38,7 @@ bool SideParser::Load()
 	parser.AddFunc("GetModOptions", LuaSyncedRead::GetModOptions);
 	parser.EndTable();
 #endif
-	if (!parser.Execute()) {
+	if (!KT1::GameData::Execute(parser, "data/kt1/sides.json", "sides")) { // KT1 hook: no Lua in our package
 		errorLog = "Side-Parser: " + parser.GetErrorLog();
 		return false;
 	}

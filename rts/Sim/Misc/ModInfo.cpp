@@ -7,6 +7,7 @@
 #include "Lua/LuaSyncedRead.h"
 #include "Lua/LuaAllocState.h"
 #include "Map/ReadMap.h"
+#include "System/FileSystem/GameData.h" // KT1 hook
 #include "System/Log/ILog.h"
 #include "System/FileSystem/ArchiveScanner.h"
 #include "System/Exceptions.h"
@@ -179,7 +180,7 @@ void CModInfo::Init(const std::string& modFileName)
 	parser.GetTable("Spring");
 	parser.AddFunc("GetModOptions", LuaSyncedRead::GetModOptions);
 	parser.EndTable();
-	parser.Execute();
+	KT1::GameData::Execute(parser, "data/kt1/modrules.json", "rules"); // KT1 hook: no Lua in our package
 
 	if (!parser.IsValid())
 		throw content_error(fmt::format("Failed to load gamedata/modrules.lua: {}", parser.GetErrorLog()));
