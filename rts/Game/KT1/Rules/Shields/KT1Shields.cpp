@@ -436,6 +436,20 @@ private:
 		return 1;
 	}
 
+	// ShieldsApi.h
+public:
+	static ShieldsRule* Live() {
+		ShieldsRule* r = static_cast<ShieldsRule*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->Enabled()) ? r : nullptr;
+	}
+	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner) {
+		const int32_t seq = ++book.blastSeq;
+		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, "ordinary", ally, owner, gs->frameNum, world);
+		return seq;
+	}
+	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
+
+private:
 	static int LShelter(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		const float damage = luaL_checkfloat(L, 3);
@@ -559,6 +573,18 @@ private:
 } // namespace
 
 // ORDER: 4710, after Economy (4620), whose consumer it is
+namespace ShieldsApi {
+bool Active() { return ShieldsRule::Live() != nullptr; }
+int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner) {
+	ShieldsRule* r = ShieldsRule::Live();
+	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner) : 0;
+}
+float Shelter(int32_t blast, int32_t unit, float damage) {
+	ShieldsRule* r = ShieldsRule::Live();
+	return r != nullptr ? r->NativeShelter(blast, unit, damage) : damage;
+}
+} // namespace ShieldsApi
+
 KT1_REGISTER_SYSTEM(Shields, 4710, ShieldsRule)
 
 } // namespace KT1

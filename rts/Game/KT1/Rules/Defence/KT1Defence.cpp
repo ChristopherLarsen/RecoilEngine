@@ -295,6 +295,16 @@ private:
 		return 1;
 	}
 
+	// DefenceApi.h
+public:
+	static DefenceRule* Live() {
+		DefenceRule* r = static_cast<DefenceRule*>(Registry::Get().Find(NAME));
+		return (r != nullptr && r->Enabled()) ? r : nullptr;
+	}
+	std::map<int32_t, int32_t>& SharedReady() { return state.sharedReady; }
+	void Share() { state.shares = true; }
+
+private:
 	static int LShareOn(lua_State* L) {
 		if (DefenceRule* r = Self(L)) r->state.shares = true;
 		return 0;
@@ -332,6 +342,19 @@ private:
 };
 
 } // namespace
+
+namespace DefenceApi {
+bool Active() { return DefenceRule::Live() != nullptr; }
+void ShareOn() { if (DefenceRule* r = DefenceRule::Live()) r->Share(); }
+int32_t AbmReady(int32_t unit) {
+	DefenceRule* r = DefenceRule::Live();
+	if (r == nullptr) return 0;
+	const auto it = r->SharedReady().find(unit);
+	return it != r->SharedReady().end() ? it->second : 0;
+}
+void SetAbmReady(int32_t unit, int32_t step) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady()[unit] = step; }
+void ForgetAbm(int32_t unit) { if (DefenceRule* r = DefenceRule::Live()) r->SharedReady().erase(unit); }
+} // namespace DefenceApi
 
 KT1_REGISTER_SYSTEM(Defence, 4730, DefenceRule)
 
