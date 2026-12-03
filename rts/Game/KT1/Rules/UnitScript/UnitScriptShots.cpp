@@ -1,0 +1,186 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: aiming and firing (scripts/m3_unit.lua, pm/aim.lua). REQ CMB-002 v1: the turret turns towards the target at
+// the weapon's yaw rate, fire is allowed within the fire tolerance, never beyond the arc.
+#pragma GCC optimize("fp-contract=off")
+
+#include "streflop_cond.h"
+#include <algorithm>
+
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Team.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Weapons/Weapon.h"
+
+using namespace KT1::UnitScripts;
+namespace US = KT1::Core::UnitScript;
+
+namespace {
+
+constexpr float PITCH_TOLERANCE = 0.02f;   // PLACEHOLDER: aim.lua's floor of the pitch tolerance, radians
+
+// the charge rule (GG.Charge) and the store, for one weapon
+struct World final : US::ShotWorld {
+	World(const CUnit* u, int w) : unit(u), weapon(w) {}
+	bool HasCharge() override { return KT1::TimedRules::ChargeActive(); }
+	void Wind(float progress) override { KT1::TimedRules::ChargeWind(unit->id, weapon + 1, progress); }   // numbered from 1, as in Lua
+	bool Fire() override { return KT1::TimedRules::ChargeFire(unit->id, weapon + 1); }
+	bool Pay(float energy) override { return teamHandler.Team(unit->team)->UseResources({0.0f, energy}); }
+	const CUnit* unit;
+	int weapon;
+};
+
+} // namespace
+
+const CKT1UnitScript::WeaponDef* CKT1UnitScript::Weapon(int weapon) const {
+	return (weapon >= 0 && weapon < static_cast<int>(definition->weapons.size())) ? &definition->weapons[weapon] : nullptr;
+}
+
+int CKT1UnitScript::AimFromWeapon(int weapon) {
+	const WeaponDef* w = Weapon(weapon);
+	return w != nullptr ? w->aimFrom : definition->base;
+}
+
+int CKT1UnitScript::QueryWeapon(int weapon) {
+	const WeaponDef* w = Weapon(weapon);
+	if (w == nullptr) return definition->base;
+	return w->rack ? w->muzzles[state->shots[weapon].shots % w->barrelCount] : w->muzzle;   // a rack: the barrel that fires next
+}
+
+bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
+
+// R3, R4: the turret stops at the edge of its arc; a bearing beyond it by more than the tolerance is out of reach
+bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const {
+	yaw = std::max(-w.yawRange, std::min(w.yawRange, heading));
+	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
+	if (w.elevation) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
+	return !(math::fabs(heading - yaw) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
+}
+
+void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
+	const WeaponDef* w = Weapon(weapon);
+	if (w == nullptr) { unit->weapons[weapon]->AimScriptFinished(true); return; }
+	State& s = *state;
+	const int f = gs->GetLuaSimFrame();
+	heading = Wrap(heading);
+	float yaw = 0, pit = 0;
+	const bool reach = Reach(*w, heading, pitch, yaw, pit);
+	const auto drop = [&] { std::erase_if(s.aims, [&](const AimWait& a) { return definition->weapons[a.weapon].mount == w->mount; }); };
+	if (definition->animated) {
+		Wake();
+		s.unit.W[weapon].aimFrame = f;
+		drop();   // Signal comes before the reach test, and the pieces turn as far as the arc allows
+		if (w->yaw >= 0) Turn(w->yaw, 1, w->yawRate, yaw);
+		if (w->pitch >= 0) {
+			Turn(w->pitch, 0, w->pitchRate, -(pit - w->rest));
+			if (w->barrelb >= 0) Turn(w->barrelb, 0, w->pitchRate, -pit);
+		}
+		if (!reach) { unit->weapons[weapon]->AimScriptFinished(false); return; }
+	} else {
+		if (!reach) { unit->weapons[weapon]->AimScriptFinished(false); return; }
+		drop();
+		if (w->yaw >= 0) Turn(w->yaw, 1, w->yawRate, yaw);
+		if (w->pitch >= 0) Turn(w->pitch, 0, w->pitchRate, -pit);
+	}
+	const int wait = AimPoll(*w, s.shots[weapon], heading, pitch);
+	if (wait == 0) unit->weapons[weapon]->AimScriptFinished(true);
+	else s.aims.push_back({weapon, f + wait, heading, pitch});
+}
+
+// R2: ready as soon as the pieces are within the tolerance. Otherwise the frames to the next look: a piece turns at most its
+// rate, so all but the last of the frames it needs are skipped
+int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float heading, float pitch) const {
+	const float ptol = std::max(w.tolerance, PITCH_TOLERANCE);
+	const auto rotation = [this](int p) { const auto* piece = SafeGetPiece(p); return piece != nullptr ? piece->GetRotation() : ZeroVector; };
+	const bool packed = definition->animated && w.shot.unpack && s.deploy < 1;   // R7: never ready below 1
+	float ey = 0, ep = 0;
+	bool ok = !packed;
+	if (w.yaw >= 0) { ey = math::fabs(Wrap(float(rotation(w.yaw).y) - heading)); ok = ok && ey <= w.tolerance; }
+	if (w.pitch >= 0) { ep = math::fabs(Wrap(-float(rotation(w.pitch).x) + w.rest - pitch)); ok = ok && ep <= ptol; }
+	if (ok) return 0;
+	if (packed || !definition->animated) return 1;
+	float bound = 0;
+	if (w.yaw >= 0) bound = std::max(bound, (ey - w.tolerance) / (w.yawRate / float(GAME_SPEED)));
+	if (w.pitch >= 0) bound = std::max(bound, (ep - ptol) / (w.pitchRate / float(GAME_SPEED)));
+	const float skip = math::floor(bound) - 1;
+	constexpr float MOST = 1e6f;   // DESIGN: aim.lua's bound of a usable count
+	return (skip >= 2 && skip < MOST) ? static_cast<int>(skip) : 1;   // DESIGN: two frames or more
+}
+
+void CKT1UnitScript::PollAims(int f) {
+	State& s = *state;
+	for (size_t i = 0; i < s.aims.size(); ) {
+		const AimWait a = s.aims[i];
+		const int wait = f < a.frame ? -1 : AimPoll(definition->weapons[a.weapon], s.shots[a.weapon], a.heading, a.pitch);
+		if (wait == 0) {
+			s.aims.erase(s.aims.begin() + i);
+			unit->weapons[a.weapon]->AimScriptFinished(true);
+			continue;
+		}
+		if (wait > 0) s.aims[i].frame = f + wait;
+		++i;
+	}
+}
+
+// ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
+bool CKT1UnitScript::HoldsFire() const { return !definition->holdExempt && unit->fireState == FIRESTATE_HOLDFIRE; }
+
+bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
+	const WeaponDef* w = Weapon(weapon);
+	if (w == nullptr) return false;
+	US::ShotState& s = state->shots[weapon];
+	World world(unit, weapon);
+	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
+	if (definition->animated) {
+		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test
+		bool blocked = false;
+		if (US::BlockAim(w->shot, s, id, f, GAME_SPEED, world, blocked)) return blocked;
+	}
+	if (HoldsFire()) return true;
+	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
+		const float dx = target->pos.x - unit->pos.x, dz = target->pos.z - unit->pos.z;
+		if (dx * dx + dz * dz < w->rangeMin * w->rangeMin) return true;
+	}
+	return US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
+}
+
+void CKT1UnitScript::MuzzleEffect(const WeaponDef& w) {
+	float3 pos, dir;
+	if (w.effect.empty() || !GetEmitDirPos(w.flash, pos, dir)) return;
+	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
+}
+
+void CKT1UnitScript::FireWeapon(int weapon) {
+	const WeaponDef* w = Weapon(weapon);
+	if (w == nullptr) return;
+	MuzzleEffect(*w);
+	if (!definition->animated) return;
+	US::ShotState& s = state->shots[weapon];
+	++s.shots;
+	s.cstart = US::UNSET;
+	state->unit.W[weapon].charging = false;
+	if (!w->kicks) return;
+	std::vector<int> list;
+	US::Kicked(w->order, w->barrelCount, s.shots, list);
+	for (const int k : list) {
+		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
+		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel);
+	}
+}
+
+// R5, R6: back along the barrel, hold, home
+void CKT1UnitScript::Kick(const WeaponDef& w, int piece) {
+	if (piece < 0) return;
+	const KickDef& k = w.kick;
+	const float c = math::cos(k.angle), sn = math::sin(k.angle);
+	Move(piece, 2, k.out * c, -k.back * c);   // DESIGN: the z axis
+	if (k.angle != 0) Move(piece, 1, k.out * sn, -k.back * sn);
+	state->homes.push_back({piece, gs->GetLuaSimFrame() + US::SleepFrames(k.holdMs, GAME_SPEED), k.home * c, k.angle != 0 ? k.home * sn : 0.0f});
+}

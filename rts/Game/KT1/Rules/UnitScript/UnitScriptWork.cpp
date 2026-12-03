@@ -1,0 +1,362 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the work, function, link, ram and radar looks and the death (scripts/pm/work.lua, link.lua, ram.lua,
+// radar.lua, death.lua). The steps are Core/UnitAnim's; this reads the sim and moves the pieces.
+#pragma GCC optimize("fp-contract=off")
+
+#include "streflop_cond.h"
+#include <algorithm>
+
+#include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+
+using namespace KT1::UnitScripts;
+namespace US = KT1::Core::UnitScript;
+namespace UA = KT1::Core::UnitAnim;
+
+namespace {
+constexpr int MS = 1000;                       // DESIGN: milliseconds per second
+constexpr int FRAME_MS = MS / GAME_SPEED;      // the base framework's Sleep
+constexpr int Y = 1;                           // DESIGN: the engine's y axis
+} // namespace
+
+// ---- pm/work.lua Tick
+void CKT1UnitScript::WorkTick(int f) {
+	const Definition& d = *definition;
+	if (!state->stage.pieces.empty()) StageTick();
+	if (d.hasWork) WorkBlock(f);
+	if (d.hasMisc) MiscTick(f);
+	const bool operating = d.needsOperating && Operating(unit);
+	if (d.hasFunc) FuncTick(operating);
+	else if (d.shield >= 0) SetVisibility(d.shield, ParamIs1(unit, "shield_up"));
+}
+
+void CKT1UnitScript::StageTick() {
+	std::vector<UA::StageCall> calls;
+	UA::Stage::Update(state->stage.s, UA::Stage::Of(unit->beingBuilt, unit->buildProgress), state->stage.pieces, state->stage.groups, calls);
+	for (const UA::StageCall& c : calls) SetVisibility(c.piece, c.show);
+}
+
+// ANM-003: the work state, the arm, the product on the pad, the work cycle
+// KT1 lint: allow function-size one ported block, the rule UnitAnim's WorkTick
+void CKT1UnitScript::WorkBlock(int f) {
+	State& s = *state;
+	UA::WorkSaved& M = s.work;
+	UA::WorkTrack& w = M.w;
+	const CUnit* tgt; bool holding, keyNil, hasVal; float key, val;
+	WorkHeld(unit, tgt, holding, keyNil, key, hasVal, val);
+	const float bp = (holding && !hasVal) ? BuildPower(unit) : 1.0f;
+	int st = UA::Work::Step(w, holding, keyNil, key, hasVal, val, bp, s.unit.t);
+	if (M.kind == UA::WKD_NONE) st = UA::WK_IDLE;
+	w.state = st;
+	w.hasTarget = tgt != nullptr;
+	w.target = tgt != nullptr ? tgt->id : 0;
+	s.workState = st;
+	s.workTarget = tgt != nullptr ? tgt->id : -1;
+	if (M.kind == UA::WKD_DOCK) {
+		// the cranes: MiscTick
+	} else if (M.armfix) {
+		if (M.armYaw >= 0) {
+			const float weave = st == UA::WK_ACTIVE ? Rad(UA::Work::WEAVE_DEG) * math::sin(float(f) * UA::Work::WEAVE_RATE) : 0.0f;
+			Turn(M.armYaw, Y, UA::Work::ARM_FIX_SPEED, Rad(UA::Work::FIX_NEUTRAL_DEG) + weave);
+		}
+	} else if (M.armYaw >= 0 && tgt != nullptr && st != UA::WK_IDLE) {
+		const float3 o = unit->pos, m = tgt->midPos;
+		const float rel = Wrap(math::atan2(m.x - o.x, m.z - o.z) - s.unit.hd);
+		const float hor = math::sqrt(math::pow(m.x - o.x, 2.0f) + math::pow(m.z - o.z, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
+		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, rel);
+		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_SPEED, -math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f)));
+	} else if (M.armYaw >= 0 && w.armWas && tgt == nullptr) {
+		Turn(M.armYaw, Y, UA::Work::ARM_REST_SPEED, 0);
+		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_REST_SPEED, 0);
+	}
+	w.armWas = tgt != nullptr;
+	if (M.kind == UA::WKD_PAD) {
+		if (tgt != nullptr) {
+			w.visible = tgt->buildProgress;
+			w.hasProduct = true;
+			w.product = tgt->id;
+			w.hasRel = false;
+			if (M.pspin) {
+				w.prodYaw = LuaMod(w.prodYaw + Rad(UA::Work::PSPIN_DEG_S) * s.unit.dt, TAU);
+				float3 angles;
+				angles[CMatrix44f::ANGLE_P] = 0; angles[CMatrix44f::ANGLE_Y] = -w.prodYaw; angles[CMatrix44f::ANGLE_R] = 0;
+				unitHandler.GetUnit(tgt->id)->SetDirVectorsEuler(angles);
+			}
+		} else if (w.hasProduct) {
+			const CUnit* p = unitHandler.GetUnit(w.product);
+			if (p != nullptr && !p->beingBuilt && M.prel) { w.hasRel = true; w.relT0 = float(f); w.visible = 1; }
+			w.hasProduct = false;
+		}
+		const auto rp = unit->modParams.find("anm_release");   // the frame the finished product is held on the pad (anm_hold.lua)
+		const float* v = rp != unit->modParams.end() ? std::get_if<float>(&rp->second.value) : nullptr;
+		if (M.prel && v != nullptr && (!w.hasLastRel || *v != w.lastRel)) { w.hasLastRel = true; w.lastRel = *v; w.hasRel = true; w.relT0 = *v; }
+		if (M.arm >= 0 && M.prel && w.hasRel) Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, UA::Work::RELEASE_ARM);
+	}
+	if (M.wcyc && M.act >= 0) {
+		if (st == UA::WK_ACTIVE) Spin(M.act, Y, UA::Work::WCYC_SPEED, UA::Work::WCYC_ACCEL);
+		else StopSpin(M.act, Y, UA::Work::WCYC_STOP);
+	}
+}
+
+// the dock's busy slots as bits (slot k: bit k - 1)
+uint32_t CKT1UnitScript::DockBusy() const {
+	const KT1::Carry* carry = KT1::Carry::Find();
+	if (carry == nullptr) return 0;
+	const auto it = carry->state.occupants.find(unit->id);
+	if (it == carry->state.occupants.end()) return 0;
+	uint32_t bits = 0;
+	for (const int32_t a : it->second) {
+		const auto slot = carry->state.slotOf.find(a);
+		if (slot != carry->state.slotOf.end() && slot->second >= 1 && slot->second <= UA::Misc::N_CRANE) bits |= 1u << (slot->second - 1);
+	}
+	return bits;
+}
+
+// the upgrade, the sensor, the spinners and the dock cranes
+void CKT1UnitScript::MiscTick(int f) {
+	const Definition& d = *definition;
+	State& s = *state;
+	std::vector<UA::MiscCall> calls;
+	if (d.dock) {
+		const UA::Misc::CraneRad cr{Rad(UA::Misc::CRANE_OUT_DEG), Rad(UA::Misc::CRANE_WEAVE_DEG), Rad(UA::Misc::CRANE_DROOP_DEG),
+			Rad(UA::Misc::CRANE_YAW_SPEED_DEG), Rad(UA::Misc::CRANE_ARM_SPEED_DEG)};
+		constexpr int WEAVE_S = 6;   // DESIGN: work.lua, a 6 s weave
+		UA::Misc::Cranes(d.craneYaw, d.craneArm, DockBusy(), math::sin(float(f) * 2 * PI / (WEAVE_S * GAME_SPEED)), cr, calls);   // DESIGN: a full turn
+	}
+	if (d.upgrade) {   // ANM-003 R6: the change's completion matches the upgrade's progress
+		float prog = ParamOr0(unit, "eco_upgrade_progress");
+		if (unit->beingBuilt) prog = unit->buildProgress;
+		else if (const CUnit* t = s.workTarget >= 0 ? unitHandler.GetUnit(s.workTarget) : nullptr) prog = t->buildProgress;
+		UA::Misc::Upgrade(d.upgradePiece, prog, s.unit.h, calls);
+	}
+	if (d.sensor) {
+		constexpr float SWEEP_DEG = 55, SWEEP_RATE = 1.5f, SPIN_DPS = 60;   // PARITY: work.lua
+		UA::Misc::Sensor(d.sensorPiece, d.sensorSpin, Operating(unit), Rad(SPIN_DPS), Rad(SWEEP_DEG) * math::sin(s.unit.t * SWEEP_RATE), calls);
+	}
+	if (d.spinners) UA::Misc::Spinners(s.spinState, !unit->beingBuilt && unit->activated, d.spinPieces, d.spinAxes, d.spinRads, calls);
+	for (const UA::MiscCall& c : calls) {
+		switch (c.op) {
+			case UA::MSC_MOVE: Move(c.piece, c.axis, c.speed, c.dest); break;
+			case UA::MSC_TURN: Turn(c.piece, c.axis, c.speed, c.dest); break;
+			case UA::MSC_SPIN: Spin(c.piece, c.axis, c.dest, c.speed); break;
+			case UA::MSC_STOP_SPIN: StopSpin(c.piece, c.axis, c.speed); break;
+		}
+	}
+}
+
+// ANM-004: door, activation, deploy, lights, cargo door, landing gear; the shield between the two parts
+void CKT1UnitScript::FuncTick(bool operating) {
+	constexpr int AIMED = 45;   // PARITY: work.lua FunctionDoor, frames an aim keeps the door open
+	const Definition& d = *definition;
+	State& s = *state;
+	const UA::FuncSpec& spec = s.func.d;
+	UA::FuncIn in;
+	in.dt = s.unit.dt;
+	in.built = !unit->beingBuilt;
+	in.operating = operating;
+	in.agl = s.unit.agl;
+	if (spec.open == UA::FN_OPEN_FUNCTION) {
+		in.workActive = s.workState == UA::WK_ACTIVE;
+		in.fnParam = ParamIs1(unit, "anm_function");
+		in.aimed = std::any_of(s.unit.W.begin(), s.unit.W.end(), [&](const UA::Weapon& w) { return s.unit.lastFrame - w.aimFrame < AIMED; });
+	}
+	if (spec.depl) in.deployed = ParamIs1(unit, "anm_deployed");
+	if (spec.carrier) {
+		const Command* c = FirstCommand(unit);
+		const int id = c != nullptr ? c->GetID() : 0;
+		in.cargoOp = id == CMD_LOAD_UNITS || id == CMD_UNLOAD_UNITS || id == CMD_UNLOAD_UNIT || ParamIs1(unit, "anm_cargo_op");
+	}
+	if (spec.cpose) in.carried = unit->GetTransporter() != nullptr;
+	std::vector<UA::FuncCall> calls;
+	UA::Function::BeforeShield(s.func.s, spec, in, calls);
+	ApplyFunc(calls);
+	if (d.shield >= 0) SetVisibility(d.shield, ParamIs1(unit, "shield_up"));
+	calls.clear();
+	UA::Function::AfterShield(s.func.s, spec, in, calls);
+	ApplyFunc(calls);
+}
+
+void CKT1UnitScript::ApplyFunc(const std::vector<UA::FuncCall>& calls) {
+	for (const UA::FuncCall& c : calls) {
+		const int p = state->func.pieces[c.piece];
+		if (p < 0) continue;   // a piece the model does not have
+		switch (c.op) {
+			case UA::FUNC_MOVE: Move(p, c.axis, c.speed, c.dest); break;
+			case UA::FUNC_TURN: Turn(p, c.axis, c.speed, c.dest); break;
+			case UA::FUNC_SHOW: SetVisibility(p, true); break;
+			case UA::FUNC_HIDE: SetVisibility(p, false); break;
+		}
+	}
+}
+
+// ---- pm/link.lua: a plug to each finished neighbour of the same kind
+void CKT1UnitScript::LinkTick() {
+	State& s = *state;
+	const float hd = s.unit.hd;
+	constexpr float HALF = 0.5f;   // DESIGN: rounds to the nearest; structures turn in quarter steps
+	const int c = static_cast<int>(math::floor(math::cos(hd) + HALF)), sn = static_cast<int>(math::floor(math::sin(hd) + HALF));
+	bool want[UA::N_LINK_SIDE];
+	for (int k = 0; k < UA::N_LINK_SIDE; ++k) {
+		float wx = 0, wz = 0;
+		UA::Link::Offset(k, c, sn, s.link.cell, wx, wz);
+		want[k] = !unit->beingBuilt && LinkNeighbour(unit, unit->pos.x + wx, unit->pos.z + wz, UA::Link::Radius(s.link.cell));
+	}
+	std::vector<UA::LinkCall> calls;
+	UA::Link::Tick(s.link.s, want, calls);
+	for (const UA::LinkCall& lc : calls) {
+		const int p = s.link.pieces[lc.piece];
+		if (p < 0) continue;
+		switch (lc.op) {
+			case UA::LK_MOVE_NOW: MoveNow(p, lc.axis, lc.dest); break;
+			case UA::LK_MOVE: Move(p, lc.axis, lc.speed, lc.dest); break;
+			case UA::LK_SHOW: SetVisibility(p, true); break;
+			case UA::LK_HIDE: SetVisibility(p, false); break;
+		}
+	}
+}
+
+// ---- pm/ram.lua: the extractor's ram
+void CKT1UnitScript::RamStart(int f) {
+	std::vector<UA::RamCall> calls;
+	UA::Ram::Start(state->ram.s, f, unit->beingBuilt, FRAME_MS, calls);
+	RamIssue(calls, f);
+}
+void CKT1UnitScript::RamFrame(int f) {
+	if (unit->isDead || f < state->ram.s.wakeAt) return;
+	std::vector<UA::RamCall> calls;
+	UA::Ram::Step(state->ram.s, f, unit->beingBuilt, FRAME_MS, calls);
+	RamIssue(calls, f);
+}
+void CKT1UnitScript::RamIssue(const std::vector<UA::RamCall>& calls, int f) {
+	for (const UA::RamCall& c : calls) {
+		if (c.op == UA::RO_IMPACT) {
+			LuaRulesParams::Param& rp = unit->modParams["ram_impact_frame"];
+			rp.los = LuaRulesParams::RULESPARAMLOS_PRIVATE;
+			rp.value.emplace<float>(float(f));
+			KT1::SimHookCalls::RamImpact({unit->id, f, unit->pos.x, unit->pos.y, unit->pos.z}, KT1::Fakes::Is(unit));
+			continue;
+		}
+		const int p = state->ram.pieces[c.piece];
+		if (p < 0) continue;
+		switch (c.op) {
+			case UA::RO_SHOW: SetVisibility(p, true); break;
+			case UA::RO_HIDE: SetVisibility(p, false); break;
+			case UA::RO_MOVE_NOW: MoveNow(p, Y, c.dest); break;
+			case UA::RO_MOVE: Move(p, Y, c.speed, c.dest); break;
+			default: break;
+		}
+	}
+}
+
+// ---- pm/radar.lua: deploy, sweep, stow
+void CKT1UnitScript::RadarStart(int f) {
+	std::vector<UA::RadarCall> calls;
+	UA::Radar::Start(state->radar.s, f, Operating(unit), FRAME_MS, calls);
+	RadarIssue(calls);
+	RadarAdvance(f, true);
+}
+void CKT1UnitScript::RadarFrame(int f) {
+	UA::RadarState& r = state->radar.s;
+	if (unit->isDead || r.wait != UA::DW_SLEEP || f < r.wakeAt) return;
+	std::vector<UA::RadarCall> calls;
+	UA::Radar::StepSleep(r, f, Operating(unit), FRAME_MS, calls);
+	RadarIssue(calls);
+	RadarAdvance(f, true);
+}
+// WaitForMove and WaitForTurn: a piece that is already there goes on at once. issued: the last step's calls were just made
+void CKT1UnitScript::RadarAdvance(int f, bool issued) {
+	constexpr int MOST = 64;   // DESIGN: more steps than one cycle has, against a wait that never blocks
+	UA::RadarState& r = state->radar.s;
+	for (int i = 0; i < MOST && r.wait != UA::DW_SLEEP; ++i) {
+		if (issued && NeedsWait(r.wait == UA::DW_MOVE ? AMove : ATurn, state->radar.pieces[r.waitSlot], Y)) return;
+		std::vector<UA::RadarCall> calls;
+		UA::Radar::StepAnim(r, f, Operating(unit), true, FRAME_MS, calls);
+		RadarIssue(calls);
+		issued = true;
+	}
+}
+void CKT1UnitScript::RadarIssue(const std::vector<UA::RadarCall>& calls) {
+	for (const UA::RadarCall& c : calls) {
+		const int p = state->radar.pieces[c.slot];
+		switch (c.op) {
+			case UA::DO_MOVE: Move(p, c.axis, c.speed, c.a); break;
+			case UA::DO_TURN_NOW: TurnNow(p, c.axis, c.a); break;
+			case UA::DO_TURN: Turn(p, c.axis, c.speed, c.a); break;
+			case UA::DO_SPIN: Spin(p, c.axis, c.a, 0); break;
+			case UA::DO_STOP_SPIN: StopSpin(p, c.axis, 0); break;
+		}
+	}
+}
+
+// ---- pm/death.lua and m3_unit.lua Killed
+bool CKT1UnitScript::SilentCargo() const {   // ORD-014 v3 R2: its death sequence starts at the crash
+	const KT1::CargoDeath* rule = KT1::CargoDeath::Find();
+	if (rule == nullptr) return false;
+	const auto it = rule->state.fate.find(unit->id);
+	return it != rule->state.fate.end() && (it->second.kind == KT1::Core::CargoDeath::HOLD || it->second.kind == KT1::Core::CargoDeath::REMOVE);
+}
+
+// CMB-008 R5: the unit is removed this long after the killing hit; a fixture's own delay comes first
+float CKT1UnitScript::DeathDelay() const {
+	constexpr float DEFAULT_S = 0.2f;   // PARITY: death.lua, with no combat values
+	if (definition->ownDeathDelay >= 0) return definition->ownDeathDelay;
+	if (!KT1::Damage::Active()) return DEFAULT_S;
+	const float all = KT1::Damage::DeathDelaySeconds();
+	return all >= 0 ? all : KT1::Damage::LandDeathToWreckSeconds();
+}
+
+void CKT1UnitScript::Killed() {
+	State& s = *state;
+	const Definition& d = *definition;
+	const int f = gs->GetLuaSimFrame();
+	s.aims.clear();
+	s.dead = true;
+	ClearDeathPose(unit->id);
+	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
+	if (!d.animated && d.kind != Base::Combat) { unit->KilledScriptFinished(0); return; }
+	const float delay = DeathDelay();
+	float wait = delay;
+	if (d.animated) {
+		constexpr float LEAST_S = 0.05f;   // DESIGN: death.lua, R1 (all channels stop)
+		const float played = std::max(delay, LEAST_S);
+		DeathPlay(played);
+		if (d.kind != Base::Combat) wait = played;   // R4: the sequence fills the delay
+	}
+	s.deathFrame = f + US::SleepFrames(wait * MS, GAME_SPEED);
+}
+
+void CKT1UnitScript::DeathPlay(float delay) {
+	const Definition& d = *definition;
+	UA::DeathIn in;
+	in.cls = d.deathClass;
+	in.variant = d.deathVariants > 0 ? static_cast<int>(gsRNG.NextInt(d.deathVariants)) : 0;
+	in.delay = delay;
+	in.base = d.base;
+	in.h = state->unit.h;
+	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
+	// the pose the death ends in, for the wreck
+	const float sign = in.variant % 2 == 0 ? 1.0f : -1.0f;   // even variants turn +, odd -; DESIGN: even and odd
+	const bool aboutZ = in.variant >= UA::Death::Z_VARIANT;
+	if (in.cls == UA::DC_TOPPLE) SetDeathPose(unit->id, aboutZ ? 0.0f : sign * UA::Death::TOPPLE, aboutZ ? sign * UA::Death::TOPPLE : 0.0f);
+	else if (in.cls == UA::DC_COLLAPSE) SetDeathPose(unit->id, 0, sign * UA::Death::COLLAPSE_TILT);
+	else if (in.cls == UA::DC_SINK) SetDeathPose(unit->id, 0, sign * UA::Death::SINK_TILT);
+	std::vector<UA::DeathCall> calls;
+	UA::Death::Play(in, calls);
+	for (const UA::DeathCall& c : calls) {
+		switch (c.op) {
+			case UA::DTH_STOP_SPIN: StopSpin(c.piece, c.axis, c.speed); break;
+			case UA::DTH_EXPLODE: Explode(c.piece, c.flags); break;
+			case UA::DTH_HIDE: SetVisibility(c.piece, false); break;
+			case UA::DTH_TURN: if (c.speed == 0.0f) TurnNow(c.piece, c.axis, c.dest); else Turn(c.piece, c.axis, c.speed, c.dest); break;
+			case UA::DTH_MOVE: if (c.speed == 0.0f) MoveNow(c.piece, c.axis, c.dest); else Move(c.piece, c.axis, c.speed, c.dest); break;
+		}
+	}
+}

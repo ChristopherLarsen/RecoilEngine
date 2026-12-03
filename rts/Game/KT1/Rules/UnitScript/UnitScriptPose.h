@@ -1,0 +1,253 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the locomotion, body, trails and aim rest of one tick (scripts/pm/loco.lua Tick, pm/aim.lua Tick, anim.lua
+// Sense), taken from the rule UnitAnim. One short-lived object per tick; the state is the unit's (Core/UnitAnim/UnitAnimState.h).
+
+#ifndef KT1_RULES_UNITSCRIPT_POSE_H
+#define KT1_RULES_UNITSCRIPT_POSE_H
+
+#include "streflop_cond.h"
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Units/Scripts/UnitScript.h"
+#include "Sim/Units/Unit.h"
+
+namespace KT1::UnitScripts {
+
+using namespace Core::UnitAnim;
+
+constexpr float TAU = 2.0f * 3.14159265358979323846f;   // DESIGN: math constant
+constexpr float PI = TAU / 2.0f;                         // DESIGN: math constant
+inline float Wrap(float a) { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; }
+inline float LuaMod(float a, float b) { return a - math::floor(a / b) * b; }   // Lua's %
+inline float Rad(float d) { return d * math::DEG_TO_RAD; }
+inline float Deg(float r) { return r / math::DEG_TO_RAD; }
+
+// KT1 lint: allow frame-literal speeds of scripts/pm/loco.lua, not frame counts
+constexpr float PROP_MAX = 30;     // DESIGN: loco.lua prop spin cap, rad/s
+// KT1 lint: allow frame-literal speeds of scripts/pm/loco.lua, not frame counts
+constexpr float TILT_DEG_S = 30;   // DESIGN: loco.lua nacelle tilt speed, degrees per second
+
+struct Pose {
+	using MoveKind = Core::Fx::MoveKind;
+	int restDelay = 0;                 // frames with no aim before a mount turns to rest
+	float restRate = 0, rollEps = 0, spinRate = 0;
+	int wakeEvery = 1;
+	Core::Fx::SizeBucket size = Core::Fx::SizeBucket::M;
+
+	void Event(MoveKind kind, float x, float y, float z) const {
+		if (Fx::Active()) Fx::Move(kind, size, float3(x, y, z));
+	}
+
+	void Sense(UnitState& U, CUnit* u, int f) {
+		const float dt = std::max(1, f - U.lastFrame) / float(GAME_SPEED);
+		U.dt = dt;
+		U.lastFrame = f;
+		const float x = u->pos.x, y = u->pos.y, z = u->pos.z;
+		const float hd = (float)u->heading * TAU / 65536.0f;   // DESIGN: engine heading units per turn
+		if (!U.sensed) { U.sensed = true; U.px = x; U.py = y; U.pz = z; U.hd = hd; U.vs = 0; }
+		const float dx = x - U.px, dz = z - U.pz;
+		const float dist = math::sqrt(dx * dx + dz * dz);
+		const float along = dx * math::sin(hd) + dz * math::cos(hd);
+		const float vsPrev = U.vs;
+		U.vsPrev = vsPrev;
+		U.vs = (along >= 0 ? dist : -dist) / dt;
+		U.speed = dist / dt;
+		U.turn = Wrap(hd - U.hd) / dt;
+		U.acc = (U.vs - vsPrev) / dt;
+		U.px = x; U.py = y; U.pz = z; U.hd = hd;
+		if (!U.ghSet || dx != 0 || dz != 0) { U.gh = (float)CGround::GetHeightReal((float)x, (float)z, true); U.ghSet = true; }
+		U.agl = y - U.gh;
+		U.inAir = U.air && U.agl > 3;                // anim.lua Sense: canFly and agl > 3 is "air", else gh >= 0 is "land"; PLACEHOLDER: air threshold of scripts/pm/anim.lua Sense (no label there)
+		U.land = !U.inAir && U.gh >= 0;
+		// below that, y < -2.5 is "sea floor" (agl < 3) or "under water", else "water surface"; DESIGN: layer thresholds of scripts/pm/anim.lua Sense
+		U.layer = U.inAir ? Y_AIR : (U.land ? Y_LAND : (y < -2.5f ? (U.agl < 3 ? Y_FLOOR : Y_UNDER) : Y_SURFACE));
+	}
+
+	void GroundTilt(UnitState& U, float& p, float& r) {
+		if (U.tiltSet && U.tiltX == U.px && U.tiltZ == U.pz && U.tiltH == U.hd) { p = U.tiltP; r = U.tiltR; return; }
+		const float3 n = CGround::GetSmoothNormal((float)U.px, (float)U.pz, true);
+		const float nx = n.x, ny = n.y, nz = n.z;
+		if (ny < 0.01f) { p = 0; r = 0; }   // DESIGN: animation tuning of scripts/pm/loco.lua
+		else {
+			const float fx = math::sin(U.hd), fz = math::cos(U.hd);
+			const float rx = -math::cos(U.hd), rz = math::sin(U.hd);
+			const float up = -(nx * fx + nz * fz) / ny;
+			const float right = -(nx * rx + nz * rz) / ny;
+			p = Deg(math::atan(up)); r = Deg(math::atan(-right));
+		}
+		U.tiltSet = true; U.tiltX = U.px; U.tiltZ = U.pz; U.tiltH = U.hd; U.tiltP = p; U.tiltR = r;
+	}
+
+	// loco.lua SpinTo: a Spin only when the target moved by SPIN_EPS (0.5 rad/s), or to stop
+	static void SpinTo(CUnitScript* S, int p, int axis, float speed, float acc, float& last, char& set) {
+		if (p < 0) return;
+		if (set && math::fabs(last - speed) < 0.5f && (speed != 0 || last == 0)) return;   // DESIGN: animation tuning of scripts/pm/loco.lua
+		if (speed == 0) S->StopSpin(p, axis, acc); else S->Spin(p, axis, speed, acc);
+		last = speed; set = 1;
+	}
+
+	// pm/loco.lua Tick, the parts an engine unit has (Turn(p, axis, dest, speed) in Lua is S->Turn(p, axis, speed, dest))
+	// KT1 lint: allow function-size one ported block, scripts/pm/loco.lua Tick
+	void Loco(UnitState& U, CUnitScript* S, bool lock, bool submarine) {
+		const float dt = U.dt;
+		U.t += dt;
+		const bool moving = math::fabs(U.vs) > 0.3f;   // DESIGN: animation tuning of scripts/pm/loco.lua
+		const bool turning = math::fabs(U.turn) > 0.05f;   // DESIGN: animation tuning of scripts/pm/loco.lua
+		const bool rolling = U.loco == L_TREADS || U.loco == L_WHEELS;
+		if (rolling || U.loco == L_LEGS) {
+			float rate = 0, sl = 0, sr = 0;
+			if (lock) rate = 0;   // a weapon unpacks: the cycle stops (pm/aim.lua lockMotion)
+			else if (moving) { rate = U.vs / U.stride; sl = rate; sr = rate; }
+			else if (U.spin && turning) {
+				const float s = U.turn > 0 ? 1 : -1;
+				rate = s * spinRate; sl = -s * spinRate; sr = s * spinRate;
+			}
+			U.phase = LuaMod(U.phase + rate * dt, 1.0f);
+			U.cycle = U.cycle + rate * dt;
+			U.rate = rate; U.sl = sl; U.sr = sr;
+			if (rolling) {
+				for (size_t i = 0; i < U.wheels.size(); ++i) {
+					const float side = U.wside[i] > 0 ? sl : sr;
+					if (side == 0) continue;
+					U.wang[i] = U.wang[i] + side * dt * (U.stride / U.wr);
+					S->Turn(U.wheels[i], 0, 40.0f, (float)(-U.wang[i]));   // DESIGN: animation tuning of scripts/pm/loco.lua
+				}
+			} else {
+				float bobAmp = 0;
+				if (rate != 0) {
+					for (size_t i = 0; i < U.legs.size(); ++i) {
+						const float ph = LuaMod(U.phase + U.legOff[i], 1.0f);
+						const float a = math::sin(ph * TAU) * U.swing;
+						S->Turn(U.legs[i], 0, (float)std::max(1.0f, math::fabs(a - U.legAng[i]) / dt * 1.2f), (float)a);   // DESIGN: animation tuning of scripts/pm/loco.lua
+						U.legAng[i] = a;
+						if (i < U.feet.size() && U.feet[i] >= 0) {
+							const float l = std::max(0.0f, math::cos(ph * 2.0f * PI)) * U.lift;   // Gait.Lift: cos(ph * 2 * math.pi), two roundings; DESIGN: animation tuning of scripts/pm/loco.lua
+							S->Turn(U.feet[i], 0, (float)std::max(1.0f, math::fabs(l) / dt * 1.5f), (float)l);   // DESIGN: animation tuning of scripts/pm/loco.lua
+						}
+					}
+					bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul));
+				}
+				if (U.base >= 0) S->Move(U.base, 1, 20.0f, (float)bobAmp);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			}
+		}
+		// the body (R8)
+		float tp = 0, tr = 0;
+		if (U.body == B_TERRAIN && U.land) GroundTilt(U, tp, tr);
+		else if (U.body == B_ROCK) {                  // gentle rock (R5, R7): ROCK[band], more while moving
+			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
+		}
+		else if (U.body == B_BANK) {
+			const float share = std::min(1.0f, math::fabs(U.turn) / U.bankRate);
+			tr = (U.turn > 0 ? -1 : 1) * U.cap * share;
+			if (math::fabs(U.turn) < 0.01f) tr = 0;   // DESIGN: animation tuning of scripts/pm/loco.lua
+		}
+		if (U.pfwd && U.loco == L_ROTOR) {                // nose down while speeding up
+			const float pit = (U.acc > 0.5f) ? -std::min(U.cap > 0 ? U.cap : 10.0f, U.acc * 1.2f) : 0.0f;   // DESIGN: animation tuning of scripts/pm/loco.lua
+			tp = tp + pit;
+		}
+		const float k = std::min(1.0f, dt / 0.25f);   // DESIGN: animation tuning of scripts/pm/loco.lua
+		U.pitch = U.pitch + (tp - U.pitch) * k;
+		U.roll = U.roll + (tr - U.roll) * k;
+		if (U.base >= 0) {
+			if (!(U.rollSentSet && math::fabs(U.roll - U.rollSent) < rollEps && math::fabs(U.pitch - U.pitchSent) < rollEps)) {
+				U.rollSentSet = true; U.rollSent = U.roll; U.pitchSent = U.pitch;
+				S->Turn(U.base, 2, 6.0f, (float)Rad(U.roll));   // DESIGN: animation tuning of scripts/pm/loco.lua
+				S->Turn(U.base, 0, 6.0f, (float)(-Rad(U.pitch)));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			}
+		}
+		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
+		if (U.loco == L_HOVER) {
+			if (U.base >= 0) S->Move(U.base, 1, 6.0f, (float)(U.hoverH * (1 + 0.5f * math::sin(U.t * (moving ? 5.0f : 2.4f)))));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			for (size_t i = 0; i < U.fans.size(); ++i)
+				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+		} else if (U.loco == L_WAKE) {
+			if (U.base >= 0 && U.body != B_ROCK)
+				S->Turn(U.base, 2, 1.0f, (float)Rad((submarine ? 0.2f : 0.8f) * math::sin(U.t * 1.3f)));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.prop >= 0)
+				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, moving);
+		}
+		if (U.loco == L_ROTOR || U.loco == L_JET) {
+			const bool up = U.inAir || U.agl > 1;
+			const float target = up ? 1.0f : 0.0f;
+			U.liftSpin = U.liftSpin + (target - U.liftSpin) * std::min(1.0f, dt / (up ? 0.4f : 1.5f));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.tilt) {
+				// descriptor tilt=x:<deg> (owner 2026-11-05): the rotor pieces are nacelles that never spin; below 25% of vmax, or
+				// landed, they swing <deg> about x at 30 deg/s (PLACEHOLDER: the owner's bug report, no requirement id)
+				const bool slow = (!up) || U.speed < 0.25f * std::max(U.vmax, 1.0f);   // PLACEHOLDER: as loco.lua
+				const float want = slow ? U.tiltWant : 0.0f;
+				const float step = TILT_DEG_S * dt;   // PLACEHOLDER: as loco.lua
+				if (!U.tiltDegSet) { U.tiltDeg = want; U.tiltDegSet = true; }
+				U.tiltDeg = U.tiltDeg + std::max(-step, std::min(step, want - U.tiltDeg));
+				U.tiltStill = (U.tiltDeg == want);
+				for (size_t i = 0; i < U.rotors.size(); ++i) {
+					SpinTo(S, U.rotors[i], 1, 0.0f, 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+					S->Turn(U.rotors[i], 0, (float)Rad(TILT_DEG_S), (float)Rad(U.tiltDeg));   // DESIGN: animation tuning of scripts/pm/loco.lua
+				}
+			} else for (size_t i = 0; i < U.rotors.size(); ++i)
+				SpinTo(S, U.rotors[i], 1, U.liftSpin > 0.02f ? 38 * U.liftSpin : 0.0f, U.liftSpin > 0.02f ? 8.0f : 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			for (size_t i = 0; i < U.jets.size(); ++i)
+				SpinTo(S, U.jets[i], 2, moving ? 60.0f : 8.0f, 20.0f, U.jetSpun[i], U.jetSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (U.wings && up) {
+				const float a = Rad(28) * math::sin(U.t * (moving ? 9 : 6));   // DESIGN: animation tuning of scripts/pm/loco.lua
+				S->Turn(U.wingL, 2, 8.0f, (float)a);   // DESIGN: animation tuning of scripts/pm/loco.lua
+				S->Turn(U.wingR, 2, 8.0f, (float)(-a));   // DESIGN: animation tuning of scripts/pm/loco.lua
+			}
+		}
+		// trails (loco.lua Trails): the active kinds, then dust and rotor downwash every wake_every moving ticks
+		int on = 0;
+		for (int b = 0; b < N_TRAIL; ++b) {
+			const int kind = 1 << b;
+			if (!(U.trails & kind)) continue;
+			bool ok = false;
+			if (kind == T_DUST || kind == T_TREADS || kind == T_FEET) ok = U.land;
+			else if (kind == T_SPRAY) ok = U.layer == Y_SURFACE;
+			else if (kind == T_SILT) ok = U.layer == Y_FLOOR;
+			else if (kind == T_BUBBLES) ok = U.layer == Y_UNDER || U.layer == Y_FLOOR;
+			else if (kind == T_CONTRAIL) ok = U.inAir && U.speed > 0.5f * std::max(U.vmax, 10.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			else ok = U.inAir;   // exhaust, thruster_glow
+			if (ok) {
+				if (moving) U.trailTk[b] = U.t;
+				if (U.t - U.trailTk[b] < 1.0f) on |= kind;
+			}
+		}
+		U.trailOn = on;
+		if (moving) {
+			++U.wakeTick;
+			if (U.wakeTick % wakeEvery == 0) {   // loco.lua Trails' fxMove order: dust, spray (and wake), bubbles, silt, downwash
+				if (on & T_DUST) Event(MoveKind::Dust, U.px, U.gh, U.pz);
+				if (on & T_SPRAY) { Event(MoveKind::Spray, U.px, 0, U.pz); Event(MoveKind::Wake, U.px, 0, U.pz); ++U.wakes; }
+				if (on & T_BUBBLES) { Event(MoveKind::Bubbles, U.px, -6, U.pz); ++U.bubbles; }   // DESIGN: bubble depth of scripts/pm/loco.lua
+				if (on & T_SILT) Event(MoveKind::Silt, U.px, U.gh + 3, U.pz);   // DESIGN: silt height of scripts/pm/loco.lua
+				if (U.loco == L_ROTOR && U.inAir && U.agl < U.washAgl) Event(MoveKind::Downwash, U.px, U.gh, U.pz);
+			}
+		}
+	}
+
+	// pm/aim.lua Tick: the rest pose (R9)
+	void AimTick(UnitState& U, CUnitScript* S, int f) {
+		for (Weapon& w : U.W) {
+			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
+			if (f - w.aimFrame > restDelay && !w.rested && w.aimFrame > -9000) {   // DESIGN: never-aimed sentinel
+				w.rested = true;
+				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);
+				if (w.barrel >= 0) S->Turn(w.barrel, 0, restRate, 0.0f);
+				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, restRate, 0.0f);
+			} else if (f - w.aimFrame <= restDelay) w.rested = false;
+		}
+	}
+	static bool AimIdle(const UnitState& U) {
+		for (const Weapon& w : U.W) if (!(w.rested || w.aimFrame <= -9000) || w.charging) return false;   // DESIGN: never-aimed sentinel
+		return true;
+	}
+};
+
+} // namespace KT1::UnitScripts
+
+#endif

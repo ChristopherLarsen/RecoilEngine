@@ -1,0 +1,177 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the unit script of a roster unit (scripts/pm_unit.lua with pm/*, m3_unit.lua, m2_builder.lua, m2_factory.lua,
+// m1_static.lua). One object per unit, in the unit's script buffer; its state is saved with the unit.
+
+#ifndef KT1_UNIT_SCRIPT_H
+#define KT1_UNIT_SCRIPT_H
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/UnitAnim/Function.h"
+#include "Game/KT1/Core/UnitAnim/Link.h"
+#include "Game/KT1/Core/UnitAnim/Misc.h"
+#include "Game/KT1/Core/UnitAnim/Radar.h"
+#include "Game/KT1/Core/UnitAnim/Ram.h"
+#include "Game/KT1/Core/UnitAnim/Stage.h"
+#include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitAnim/Work.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
+#include "Sim/Units/Scripts/NullUnitScript.h"
+
+struct UnitDef;
+
+class CKT1UnitScript final : public CNullUnitScript {
+	CR_DECLARE_DERIVED(CKT1UnitScript)
+
+public:
+	explicit CKT1UnitScript(CUnit* unit);
+	~CKT1UnitScript() override;
+
+	static bool Selected(const UnitDef& def);   // the def names one of the scripts this class is
+	static bool Prepare(const UnitDef& def);    // reads its definition before the first unit; false: it cannot be made
+	static void ResetDefinitions();
+
+	// call-ins
+	void Create() override;
+	void NativeFrame(int frame) override;
+	void StartMoving(bool) override { Wake(); }
+	void StartBuilding(float, float) override { BuildStarted(); }
+	void StartBuilding() override { BuildStarted(); }
+	void StopBuilding() override;
+	void Activate() override;
+	void Deactivate() override;
+	int QueryNanoPiece() override;
+	int QueryBuildInfo() override;
+	int QueryWeapon(int weapon) override;
+	int AimFromWeapon(int weapon) override;
+	bool HasBlockShot(int weapon) const override;
+	void AimWeapon(int weapon, float heading, float pitch) override;
+	bool BlockShot(int weapon, const CUnit* target, bool) override;
+	void FireWeapon(int weapon) override;
+	void AnimFinished(AnimType type, int piece, int axis) override;
+	void Killed() override;
+
+private:
+	// a kicked piece: where its axis goes, how fast, how long it holds (pm/aim.lua Kick, KickGun)
+	struct KickDef { float back = 0, out = 0, home = 0, angle = 0, holdMs = 0; };
+	struct WeaponDef {
+		KT1::Core::UnitScript::ShotDef shot;
+		int mount = 0;                   // the weapon number of the mount's first weapon
+		int turret = -1, barrel = -1, barrelb = -1, lid = -1, glow = -1;
+		int yaw = -1, pitch = -1;        // the pieces an aim turns
+		int aimFrom = -1, muzzle = -1, flash = -1;   // flash: the combat script's muzzle, where the effect starts
+		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for a rack
+		int barrelCount = 1;
+		KT1::Core::UnitScript::BarrelOrder order = KT1::Core::UnitScript::BarrelOrder::Single;
+		bool rack = false, unpackLocks = false;
+		bool kicks = false;              // a kick along `kick`; gunKick: the piece, unless a rack's barrel
+		int gunKick = -1;
+		KickDef kick;
+		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
+		bool elevation = false;          // elev_min, elev_max, elev_rest
+		float elevMin = 0, elevMax = 0, rest = 0;
+		float rangeMin = 0;              // elmos
+		std::string effect;              // the muzzle effect
+	};
+	enum class Base { Combat, Factory, Builder, Static };
+	struct Definition {
+		Base kind = Base::Static;
+		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
+		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
+		float ownDeathDelay = -1;        // customParams death_delay; -1: none
+		int base = -1, nano = -1;
+		std::vector<WeaponDef> weapons;
+		// the animation
+		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
+		bool submarine = false, lands = false, builder = false, landedOnly = false;
+		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
+		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
+		KT1::Core::UnitAnim::StageSaved stage;
+		KT1::Core::UnitAnim::WorkSaved work;
+		KT1::Core::UnitAnim::FuncSaved func;
+		KT1::Core::UnitAnim::RamSaved ram;
+		KT1::Core::UnitAnim::RadarSaved radar;
+		KT1::Core::UnitAnim::LinkSaved link;
+		int shield = -1;                 // the shield piece of a unit whose descriptor has a shield
+		// pm/work.lua's upgrade, sensor, spinners, dock cranes
+		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
+		int upgradePiece = -1, sensorPiece = -1;
+		std::vector<int32_t> spinPieces, spinAxes;
+		std::vector<float> spinRads;
+		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
+		// pm/death.lua
+		int deathClass = 0, deathVariants = 0;
+	};
+	// a kicked piece on its way home
+	struct Home { int32_t piece, frame; float speed, side; };
+	// one aim per mount waits for its pieces (Signal and SetSignalMask by mount)
+	struct AimWait { int32_t weapon, frame; float heading, pitch; };
+	struct State {
+		KT1::Core::UnitAnim::UnitState unit;
+		KT1::Core::UnitAnim::StageSaved stage;
+		KT1::Core::UnitAnim::WorkSaved work;
+		KT1::Core::UnitAnim::FuncSaved func;
+		KT1::Core::UnitAnim::RamSaved ram;
+		KT1::Core::UnitAnim::RadarSaved radar;
+		KT1::Core::UnitAnim::LinkSaved link;
+		std::vector<KT1::Core::UnitScript::ShotState> shots;
+		std::vector<Home> homes;
+		std::vector<AimWait> aims;
+		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
+		bool building = false, dead = false, lockMotion = false, started = false;
+	};
+
+	static const Definition& DefinitionFor(const UnitDef& def);
+	static Definition ReadDefinition(const UnitDef& def);
+	static void ReadWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadAimWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
+
+	void Bind();
+	void RestoreModel();
+	void Serialize(creg::ISerializer* s);
+	std::string Pack() const;
+	bool Unpack(const std::string& bytes);
+
+	const WeaponDef* Weapon(int weapon) const;
+	void Wake();
+	void BuildStarted();
+	void Tick(int frame);
+	void AimPose(int frame);
+	bool AimIdle() const;
+	float NextSleep(int frame);
+	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
+	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch) const;   // frames to wait; 0: ready
+	void PollAims(int frame);
+	void MuzzleEffect(const WeaponDef& w);
+	void Kick(const WeaponDef& w, int piece);
+	bool HoldsFire() const;
+	// UnitScriptWork.cpp
+	void WorkTick(int frame);
+	void WorkBlock(int frame);
+	void StageTick();
+	void MiscTick(int frame);
+	void FuncTick(bool operating);
+	void LinkTick();
+	uint32_t DockBusy() const;
+	void ApplyFunc(const std::vector<KT1::Core::UnitAnim::FuncCall>& calls);
+	void RamStart(int frame);
+	void RamFrame(int frame);
+	void RamIssue(const std::vector<KT1::Core::UnitAnim::RamCall>& calls, int frame);
+	void RadarStart(int frame);
+	void RadarFrame(int frame);
+	void RadarAdvance(int frame, bool first);
+	void RadarIssue(const std::vector<KT1::Core::UnitAnim::RadarCall>& calls);
+	bool SilentCargo() const;
+	float DeathDelay() const;
+	void DeathPlay(float delay);
+
+	const Definition* definition = nullptr;
+	std::unique_ptr<State> state;
+};
+
+#endif

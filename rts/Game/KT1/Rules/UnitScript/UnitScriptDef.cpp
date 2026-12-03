@@ -1,0 +1,465 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the definition of a unit kind, from its model, its descriptor and its weapons' custom parameters
+// (scripts/m3_unit.lua, pm/anim.lua Attach, pm/loco.lua Init, pm/aim.lua Init, pm/work.lua Init, pm/death.lua Init).
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+#include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/UnitScript/Desc.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "System/Exceptions.h"
+#include "System/Log/ILog.h"
+
+using namespace KT1::UnitScripts;
+namespace US = KT1::Core::UnitScript;
+namespace UA = KT1::Core::UnitAnim;
+
+namespace {
+
+using Params = spring::unordered_map<std::string, std::string>;
+
+float Param(const Params& cp, const char* key, float fallback) {
+	const auto it = cp.find(key);
+	float v = 0;
+	return (it != cp.end() && US::ToNumber(it->second, v)) ? v : fallback;
+}
+
+std::map<int, bool> selected;   // by unit def id: the def is this class's
+
+} // namespace
+
+// what the readers share: the model's pieces by name, and the descriptor
+struct DefReader {
+	std::map<std::string, int> pieces;
+	std::map<std::string, float> offsetX;   // a piece's own offset along x
+	US::Desc desc;
+	int P(const std::string& name) const {
+		const auto it = pieces.find(name);
+		return it != pieces.end() ? it->second : -1;
+	}
+	int First(std::initializer_list<int> list) const {
+		for (const int p : list) if (p >= 0) return p;
+		return -1;
+	}
+	std::vector<int> List(const std::string& prefix) const {   // prefix1, prefix2 ... up to the first missing one
+		std::vector<int> out;
+		for (int n = 1; P(prefix + std::to_string(n)) >= 0; ++n) out.push_back(P(prefix + std::to_string(n)));
+		return out;
+	}
+};
+
+namespace {
+
+// ---- gamedata/loco_gait.lua: leg timing by leg count
+struct Gait { bool thirds; float bob; };
+Gait GaitOf(int legs) {
+	constexpr int THREE = 3;                                  // PLACEHOLDER: loco_gait.lua G.counts, the three-legged pattern
+	constexpr float THREE_BOB = 1.5f;                         // PLACEHOLDER: loco_gait.lua
+	return legs == THREE ? Gait{true, THREE_BOB} : Gait{false, 1.0f};
+}
+float LegOffset(int j, int legs) {
+	constexpr int THREE = 3;                                  // PLACEHOLDER: loco_gait.lua, legs of a "thirds" cycle
+	constexpr float HALF = 0.5f;                              // PLACEHOLDER: loco_gait.lua, the alternating half cycle
+	if (GaitOf(legs).thirds) return float(j % THREE) / THREE;
+	return ((j / 2 + j % 2) % 2) * HALF;   // DESIGN: anim.lua's alternating phase
+}
+constexpr float MIN_STRIDE = 6;                             // DESIGN: loco_gait.lua G.MIN_STRIDE (ANM-001 art tuning)
+
+float Band(const std::string& band, float slight, float moderate, float marked) {
+	if (band == "slight") return slight;
+	if (band == "moderate") return moderate;
+	return band == "marked" ? marked : 0.0f;
+}
+// KT1 lint: allow-file number-label the degree tables of scripts/pm/loco.lua, named once here
+constexpr float CAP[3] = {10, 20, 35}, ROCK[3] = {1.5f, 3, 5};   // DESIGN: loco.lua CAP and ROCK (ANM-001 fixture bands)
+constexpr float RECOIL[3] = {0.5f, 1.0f, 1.8f};                  // DESIGN: aim.lua RECOIL, elmos
+
+float GaitBob(const std::string& g) {
+	if (g == "stride") return 0.03f;    // DESIGN: loco.lua GAIT_BOB
+	if (g == "stomp") return 0.12f;     // DESIGN: loco.lua GAIT_BOB
+	return 0.04f;                        // DESIGN: loco.lua GAIT_BOB
+}
+float GaitSwing(const std::string& g) {
+	if (g == "none") return 28;         // DESIGN: loco.lua GAIT_SWING, degrees
+	if (g == "stomp") return 22;        // DESIGN: loco.lua GAIT_SWING, degrees
+	if (g == "skitter") return 38;      // DESIGN: loco.lua GAIT_SWING, degrees
+	return 30;                           // DESIGN: loco.lua GAIT_SWING, degrees; KT1 lint: allow frame-literal degrees
+}
+
+int LocoOf(const std::string& s, bool& submarine) {
+	submarine = s == "submarine";
+	if (submarine) return UA::L_WAKE;
+	static constexpr const char* NAMES[] = {"fixed", "treads", "wheels", "legs", "rotor", "jet", "hover", "wake"};
+	for (int i = 0; i < UA::N_LOCO; ++i) if (s == NAMES[i]) return i;
+	return UA::L_FIXED;
+}
+int BodyOf(const std::string& s) {
+	if (s == "follow_terrain") return UA::B_TERRAIN;
+	if (s == "bank") return UA::B_BANK;
+	return s == "rock" ? UA::B_ROCK : UA::B_STATIC;
+}
+int TrailBit(const std::string& s) {
+	static const std::map<std::string, int> BITS = {{"dust", UA::T_DUST}, {"tread_marks", UA::T_TREADS}, {"footprints", UA::T_FEET},
+		{"contrail", UA::T_CONTRAIL}, {"exhaust", UA::T_EXHAUST}, {"thruster_glow", UA::T_GLOW}, {"spray", UA::T_SPRAY},
+		{"silt", UA::T_SILT}, {"bubbles", UA::T_BUBBLES}};
+	const auto it = BITS.find(s);
+	return it != BITS.end() ? it->second : 0;
+}
+KT1::Core::Fx::SizeBucket SizeOf(float w, float l) {
+	using B = KT1::Core::Fx::SizeBucket;
+	const float side = std::max(w, l);
+	if (side <= 10) return B::S;        // PLACEHOLDER: track_classes.lua T.sizes, elmos
+	if (side <= 22) return B::M;        // PLACEHOLDER: track_classes.lua T.sizes, elmos
+	return side <= 44 ? B::L : B::X;   // PLACEHOLDER: track_classes.lua T.sizes, elmos
+}
+constexpr float WASH_AGL = 60;      // PLACEHOLDER: track_classes.lua T.class.rotor.max_agl, elmos
+
+// pm/work.lua STAGE_B and STAGE_C: a name with digits after it (least: how many it needs)
+bool Numbered(const std::string& name, std::string_view word, int least) {
+	if (!name.starts_with(word)) return false;
+	const std::string_view rest = std::string_view(name).substr(word.size());
+	return static_cast<int>(rest.size()) >= least && std::all_of(rest.begin(), rest.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+bool Between(const std::string& name, std::string_view a, std::string_view b) {   // a<digits>b
+	return name.starts_with(a) && name.ends_with(b) && name.size() > a.size() + b.size()
+		&& Numbered(name.substr(0, name.size() - b.size()), a, 1);
+}
+int StageGroup(const std::string& n) {
+	for (const char* w : {"spin", "door", "lamp", "act", "dep", "upg", "gear"}) if (Numbered(n, w, 1)) return 1;
+	for (const char* w : {"arm_yaw", "arm", "nano"}) if (Numbered(n, w, 0)) return 1;
+	if (n == "cdoor" || n == "wrist" || Between(n, "ram", "_body") || Between(n, "ram", "_rod")) return 1;
+	for (const char* w : {"turret", "barrel", "muzzle", "lid", "glow"}) if (Numbered(n, w, 1)) return 2;   // DESIGN: 2 is a visual piece
+	if (Between(n, "barrel", "b") || n == "shield") return 2;   // DESIGN: 2 is a visual piece
+	const size_t bar = n.find('_');
+	return (bar != std::string::npos && Numbered(n.substr(0, bar), "gun", 1) && Numbered(n.substr(bar + 1), "", 1)) ? 2 : 0;   // DESIGN: 2 is a visual piece
+}
+
+std::map<int, bool>::const_iterator SelectedOf(const UnitDef& def) {
+	const auto it = selected.find(def.id);
+	if (it != selected.end()) return it;
+	static constexpr const char* NAMES[] = {"scripts/pm_unit.lua", "scripts/m3_unit.lua", "scripts/m2_builder.lua", "scripts/m2_factory.lua",
+		"scripts/m1_static.lua"};
+	const bool is = std::any_of(std::begin(NAMES), std::end(NAMES), [&](const char* n) { return def.scriptName == n; });
+	return selected.emplace(def.id, is).first;
+}
+
+} // namespace
+
+bool CKT1UnitScript::Selected(const UnitDef& def) { return On() && SelectedOf(def)->second; }
+
+namespace {
+std::map<int, std::shared_ptr<const void>>& Definitions() {
+	// Leaked: units may be destroyed after static destructors began.
+	static auto* definitions = new std::map<int, std::shared_ptr<const void>>();
+	return *definitions;
+}
+} // namespace
+
+void CKT1UnitScript::ResetDefinitions() {
+	Definitions().clear();
+	selected.clear();
+}
+
+const CKT1UnitScript::Definition& CKT1UnitScript::DefinitionFor(const UnitDef& def) {
+	auto& all = Definitions();
+	auto it = all.find(def.id);
+	if (it == all.end()) it = all.emplace(def.id, std::make_shared<const Definition>(ReadDefinition(def))).first;
+	return *static_cast<const Definition*>(it->second.get());
+}
+
+bool CKT1UnitScript::Prepare(const UnitDef& def) {
+	if (!Selected(def)) return true;
+	try {
+		DefinitionFor(def);
+		return true;
+	} catch (const content_error& e) {
+		LOG_L(L_ERROR, "[KT1] UnitScript: %s: %s", def.name.c_str(), e.what());
+		return false;
+	}
+}
+
+CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
+	const S3DModel* model = def.LoadModel();
+	if (model == nullptr) throw content_error("the model could not load");
+	DefReader in;
+	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
+		const S3DModelPiece* piece = model->pieceObjects[i];
+		in.pieces[piece->name] = static_cast<int>(i);
+		in.offsetX[piece->name] = piece->offset.x;
+	}
+	Definition d;
+	d.animated = def.scriptName == "scripts/pm_unit.lua";
+	if (d.animated) d.kind = def.HasWeapons() ? Base::Combat : (def.IsFactoryUnit() ? Base::Factory : (def.canmove ? Base::Builder : Base::Static));
+	else if (def.scriptName == "scripts/m3_unit.lua") d.kind = Base::Combat;
+	else if (def.scriptName == "scripts/m2_builder.lua") d.kind = Base::Builder;
+	else if (def.scriptName == "scripts/m2_factory.lua") d.kind = Base::Factory;
+	const auto& cp = def.customParams;
+	const auto gun = cp.find("cmb_fixture_gun");
+	d.holdExempt = gun != cp.end() && gun->second == "1";
+	d.ownDeathDelay = Param(cp, "death_delay", -1);
+	d.base = in.P("base");
+	d.nano = d.base;
+	if (d.animated) {
+		const auto desc = cp.find("pm_desc");
+		if (desc != cp.end()) in.desc = US::Parse(desc->second);
+		d.nano = in.First({in.P("nano"), in.P("arm"), in.P("arm_yaw"), d.base});
+	}
+	if (d.kind == Base::Combat) ReadWeapons(def, in, d);
+	if (!d.animated) return d;
+	if (d.kind == Base::Combat) ReadAimWeapons(def, in, d);
+	ReadAnimation(def, in, d);
+	ReadLooks(def, in, d);
+	return d;
+}
+
+// m3_unit.lua: one turret per weapon; the shot rules
+void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Definition& out) {
+	const std::string tier = [&] { const auto it = def.customParams.find("eco_tier"); return it != def.customParams.end() ? it->second : std::string(); }();
+	for (size_t i = 0; i < def.NumWeapons(); ++i) {
+		const Params& cp = def.GetWeapon(i).def->customParams;
+		const std::string n = std::to_string(i + 1);
+		const int t = in.P("turret" + n), b = in.P("barrel" + n), m = in.P("muzzle" + n);
+		WeaponDef w;
+		w.mount = static_cast<int>(i) + 1;
+		w.turret = in.First({t, out.base});
+		w.barrel = in.First({b, t, out.base});
+		w.muzzle = w.flash = in.First({m, b, t, out.base});
+		w.yaw = w.turret;
+		w.pitch = w.barrel;
+		w.aimFrom = w.turret;
+		constexpr float TURN = 360, HALF_TURN = 180, QUARTER = 90, TOLERANCE = 2, MU = 8;   // PARITY: m3_unit.lua defaults; map units to elmos
+		w.yawRate = Rad(Param(cp, "yaw_rate", TURN));
+		w.yawRange = Rad(Param(cp, "yaw_range", HALF_TURN));
+		w.pitchRate = Rad(Param(cp, "pitch_rate", TURN));
+		w.pitchRange = Rad(Param(cp, "pitch_range", QUARTER));
+		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
+		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
+		w.rangeMin = Param(cp, "range_min", 0) * MU;
+		w.shot.aimCharge = out.animated ? Param(cp, "charge_time", 0) : 0.0f;
+		w.shot.charge = Param(cp, "charge_time", 0) + Param(cp, "muzzle_charge_delay", 0);
+		w.shot.cost = Param(cp, "shot_cost_energy", 0);
+		w.shot.pulse = cp.contains("beam_on_time") ? Param(cp, "beam_on_time", 0) : Param(cp, "beam_duration", 0);
+		w.shot.period = Param(cp, "beam_period", 0);
+		const auto again = cp.find("charge_every_salvo");
+		constexpr float TOP_TIER = 4;   // DESIGN: m3_unit.lua, an experimental's charge repeats before every salvo (SPC-015)
+		float tierNumber = 0;
+		w.shot.again = (US::ToNumber(tier, tierNumber) && tierNumber == TOP_TIER) || (again != cp.end() && again->second == "1");
+		const auto fx = cp.find("fx_muzzle");
+		if (fx != cp.end()) w.effect = fx->second;
+		out.weapons.push_back(std::move(w));
+	}
+}
+
+// pm/aim.lua Init: the aim kind of each weapon row decides which pieces move
+void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Definition& out) {
+	const US::Desc& D = in.desc;
+	std::vector<US::TurretRow> rows;
+	std::map<int, int> first;   // the first weapon of each mount
+	for (size_t i = 0; i < out.weapons.size(); ++i) {
+		const auto it = D.turrets.find(static_cast<int>(i) + 1);
+		US::TurretRow row = it != D.turrets.end() ? it->second : US::TurretRow{};
+		if (row.mount == 0) row.mount = static_cast<int>(i) + 1;
+		first.emplace(row.mount, static_cast<int>(i) + 1);
+		rows.push_back(std::move(row));
+	}
+	const float length = D.Num("l", 8);   // PLACEHOLDER: anim.lua's default length, elmos
+	const int kickPiece = D.Has("kick") ? in.P(D.Str("kick")) : -1;
+	constexpr float BACK = 0.72f, KICK_OUT = 9.0f, HOME = 4.8f, HOLD_MS = 80;   // DESIGN: aim.lua KickGun (model report pointdef_stage_a)
+	for (size_t i = 0; i < out.weapons.size(); ++i) {
+		const US::TurretRow& t = rows[i];
+		WeaponDef& w = out.weapons[i];
+		const std::string n = std::to_string(i + 1), p = std::to_string(first[t.mount]);
+		w.mount = first[t.mount];
+		std::string aim = t.aim;
+		if (aim == "hull_fixed" && in.P("traversing_pods" + p) >= 0) aim = "traverse_elevate";
+		w.turret = aim != "hull_fixed" ? in.P("turret" + p) : -1;
+		w.barrel = in.P("barrel" + p);
+		w.barrelb = in.P("barrel" + p + "b");
+		w.lid = in.P("lid" + p);
+		w.glow = in.P("glow" + p);
+		w.yaw = (aim == "traverse_only" || aim == "traverse_elevate") ? w.turret : -1;
+		w.pitch = (aim == "traverse_elevate" || aim == "elevate_only") ? w.barrel : -1;
+		w.aimFrom = in.First({w.turret, in.P("turret" + p), out.base});
+		w.muzzle = in.First({in.P("muzzle" + n), in.P("barrel" + p), in.P("turret" + p), out.base});
+		w.barrels.clear();
+		if (t.dual) {   // a Lua list ends at its first missing piece
+			for (const int b : {w.barrel, w.barrelb}) { if (b < 0) break; w.barrels.push_back(b); }
+		} else if (t.barrels > 1) {
+			for (int k = 1; k <= t.barrels; ++k) w.barrels.push_back(in.P("gun" + p + "_" + std::to_string(k)));
+			while (!w.barrels.empty() && w.barrels.back() < 0) w.barrels.pop_back();
+		} else if (w.barrel >= 0) {
+			w.barrels.push_back(w.barrel);
+		}
+		w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
+		w.order = t.order == "together" ? US::BarrelOrder::Together : (t.order == "alternate" ? US::BarrelOrder::Alternate : US::BarrelOrder::Single);
+		w.shot.unpack = t.unpack;
+		w.unpackLocks = t.unpackLocks;
+		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
+		const float travel = Band(t.recoil, RECOIL[0], RECOIL[1], RECOIL[2]) * std::max(SHORT, std::min(LONG, length / UNIT));
+		w.kick = {travel, travel * FAST, travel / RETURN_S, 0, KICK_MS};
+		w.kicks = travel > 0;
+		w.gunKick = kickPiece;
+		const int rack = static_cast<int>(D.Num("rack", 0));
+		if (rack > 1 && t.mount == w.mount) {
+			w.rack = true;
+			w.barrels.clear();
+			for (int k = 1; k <= rack; ++k) {
+				const std::string at = std::to_string(k);
+				w.barrels.push_back(in.P("gun" + p + "_" + at));
+				w.muzzles.push_back(in.First({in.P(k == 1 ? "muzzle" + p : "muzzle" + p + "_" + at), w.muzzle}));
+			}
+			w.barrelCount = rack;
+			w.order = US::BarrelOrder::Alternate;
+			w.kick = {D.Num("kick_back", BACK), D.Num("kick_out", KICK_OUT), D.Num("kick_home", HOME), Rad(D.Num("kick_ang", 0)), HOLD_MS};
+			w.kicks = true;
+		} else if (kickPiece >= 0) {
+			w.kick = {BACK, KICK_OUT, HOME, 0, HOLD_MS};
+			w.kicks = true;
+		}
+		if (D.Has("elev_max")) {
+			w.elevation = true;
+			w.elevMin = Rad(D.Num("elev_min", 0));
+			w.elevMax = Rad(D.Num("elev_max", 0));
+			w.rest = Rad(D.Num("elev_rest", 0));
+		}
+	}
+}
+
+// pm/loco.lua Init and the idle kinds of pm/anim.lua Loop
+void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Definition& out) {
+	const US::Desc& D = in.desc;
+	UA::UnitState& U = out.unit;
+	out.builder = def.IsBuilderUnit();
+	out.size = SizeOf(D.Num("w", 4), D.Num("l", 8));                     // PLACEHOLDER: anim.lua's defaults, elmos
+	U.loco = LocoOf(D.Str("a_loco", "fixed"), out.submarine);
+	U.body = BodyOf(D.Str("a_body", "static"));
+	U.base = out.base;
+	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.feet = in.List("foot");
+	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
+	U.rotSpun.assign(U.rotors.size(), 0); U.rotSet.assign(U.rotors.size(), 0);
+	U.jetSpun.assign(U.jets.size(), 0); U.jetSet.assign(U.jets.size(), 0);
+	U.fanSpun.assign(U.fans.size(), 0); U.fanSet.assign(U.fans.size(), 0);
+	U.wingL = in.P("wing_l"); U.wingR = in.P("wing_r"); U.prop = in.P("prop"); U.wakeP = in.P("wake");
+	U.wings = D.Str("fac") == "arach" && U.wingL >= 0 && U.wingR >= 0;
+	for (size_t i = 0; i < U.wheels.size(); ++i) U.wside.push_back(in.offsetX.at("wheel" + std::to_string(i + 1)) >= 0 ? 1.0f : -1.0f);
+	U.wang.assign(U.wheels.size(), 0);
+	const int legs = static_cast<int>(U.legs.size());
+	U.feet.resize(U.legs.size(), -1);
+	for (int j = 0; j < legs; ++j) U.legOff.push_back(LegOffset(j, legs));
+	U.legAng.assign(U.legs.size(), 0);
+	U.bobMul = GaitOf(legs).bob;
+	U.vmax = D.Num("vmax", 0);
+	U.wr = D.Num("wr", 1);
+	const bool rolling = U.loco == UA::L_TREADS || U.loco == UA::L_WHEELS;
+	U.stride = D.Num("stride", rolling ? TAU * U.wr : std::max(MIN_STRIDE, U.vmax * D.Num("gait", 1)));
+	U.swing = Rad(D.Num("swing", GaitSwing(D.Str("a_gait", "stride"))));
+	U.bob = D.Num("bob", GaitBob(D.Str("a_gait", "none")));
+	U.lift = Rad(D.Num("lift", 35));                                     // PLACEHOLDER: loco.lua's default lift, degrees
+	U.bankRate = Rad(D.Num("bank_rate", 60));                            // DESIGN: loco.lua, the turn rate that reaches the band cap
+	const std::string band = D.Str("a_band", "none");
+	U.cap = D.Num("band_cap", Band(band, CAP[0], CAP[1], CAP[2]));
+	U.rockAmp = Band(band, ROCK[0], ROCK[1], ROCK[2]);
+	U.h = D.Num("h", 4);                                                 // PLACEHOLDER: anim.lua's default height, elmos
+	U.hoverH = D.Num("hover_h", 0.5f);                                   // PLACEHOLDER: loco.lua's default
+	U.spin = D.Is1("a_spin");
+	U.pfwd = D.Is1("a_pfwd");
+	U.air = def.canfly;
+	U.washAgl = WASH_AGL;
+	for (const std::string& kind : D.trail) U.trails |= TrailBit(kind);
+	if (out.submarine && D.Has("a_trail")) U.trails |= UA::T_SPRAY;      // R7: a wake shows only while surfaced and moving
+	const std::string tilt = D.Str("tilt");
+	if (tilt.starts_with("x:")) U.tilt = US::ToNumber(std::string_view(tilt).substr(2), U.tiltWant);   // after "x:"; DESIGN: 2 characters
+	const std::string open = D.Str("a_open"), work = D.Str("a_work"), sensor = D.Str("a_sensor"), shield = D.Str("a_shield");
+	const bool link = D.Num("link", 0) == 1;
+	U.quiet = !link && U.loco == UA::L_FIXED && D.Num("nweap", 0) == 0 && sensor == "none" && open == "none" && !D.Is1("a_lights")
+		&& shield == "none" && work == "none" && D.spins.empty() && !D.Is1("a_actv") && !D.Is1("a_upg") && !D.Is1("a_depl");
+	const bool air = (U.loco == UA::L_ROTOR || U.loco == UA::L_JET) && U.air;
+	const std::string body = D.Str("a_body");
+	const bool still = body.empty() || body == "static" || body == "level" || body == "follow_terrain" || (air && body == "bank");
+	const bool ground = rolling || U.loco == UA::L_FIXED || U.loco == UA::L_LEGS;
+	U.canIdle = (ground || air) && !link && still && ((work == "none" && !out.builder) || (out.builder && U.loco != UA::L_FIXED)) && (air || !U.air);
+	U.slowIdle = (U.loco == UA::L_WAKE || U.loco == UA::L_HOVER) && body == "rock" && !link && work == "none" && !out.builder && !U.air;
+	out.landedOnly = air;
+	U.wakeAt = 0;
+	U.W.resize(out.weapons.size());
+	for (size_t i = 0; i < out.weapons.size(); ++i) {
+		const WeaponDef& w = out.weapons[i];
+		UA::Weapon& W = U.W[i];
+		W.yaw = w.yaw; W.pit = w.pitch; W.turret = w.turret; W.barrel = w.barrel; W.barrelb = w.barrelb; W.glow = w.glow;
+		W.rest = w.rest; W.yawRate = w.yawRate; W.pitchRate = w.pitchRate; W.tol = w.tolerance;
+	}
+}
+
+// pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init
+void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definition& out) {
+	const US::Desc& D = in.desc;
+	const float h = out.unit.h;
+	if (!def.canmove && !def.canfly) {
+		for (const auto& [name, piece] : in.pieces) {
+			const int group = name != "base" ? StageGroup(name) : 0;
+			if (group == 0) continue;
+			out.stage.pieces.push_back(piece);
+			out.stage.groups.push_back(group);
+		}
+	}
+	const std::string work = D.Str("a_work");
+	out.hasWork = work != "none" || out.builder;
+	UA::WorkSaved& W = out.work;
+	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
+	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
+	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.pspin = D.Is1("a_pspin"); W.wcyc = D.Is1("a_wcyc"); W.h = h;
+	UA::FuncSpec& F = out.func.d;
+	const std::string open = D.Str("a_open", "none");
+	F.open = open == "none" ? UA::FN_OPEN_NONE : (open == "opens_once" ? UA::FN_OPEN_ONCE : UA::FN_OPEN_FUNCTION);
+	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights"); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
+	F.carrier = D.Is1("a_carrier"); F.cpose = D.Is1("a_cpose"); F.gear = D.Is1("a_gear"); F.h = h;
+	static constexpr const char* FUNC[UA::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
+	for (int k = 0; k < UA::N_FUNC_PIECE; ++k) out.func.pieces[k] = in.P(FUNC[k]);
+	if (out.func.pieces[UA::FP_GEAR1] < 0) out.func.pieces[UA::FP_GEAR2] = -1;   // the Lua list ends at its first missing piece
+	out.hasFunc = F.open != UA::FN_OPEN_NONE || F.actv || F.depl || F.lights || F.carrier || F.cpose || F.gear;
+	out.upgrade = D.Is1("a_upg");
+	const std::string sensor = D.Str("a_sensor");
+	out.sensor = sensor != "none" && D.Num("radar", 0) != 1;
+	out.sensorSpin = sensor == "spin";
+	out.sensorPiece = in.P("spin1");
+	out.upgradePiece = in.P("upg1");
+	out.spinners = !D.spins.empty() && !(out.sensorSpin && out.sensorPiece >= 0 && D.spins.front().name == "spin1");
+	for (const US::Spinner& s : D.spins) {
+		out.spinPieces.push_back(in.P(s.name));
+		out.spinAxes.push_back(s.axis);
+		out.spinRads.push_back(Rad(s.dps));
+	}
+	out.dock = F.dock;
+	for (int k = 0; k < UA::Misc::N_CRANE; ++k) {
+		out.craneYaw[k] = in.P("arm_yaw" + std::to_string(k + 1));
+		out.craneArm[k] = in.P("arm" + std::to_string(k + 1));
+	}
+	out.hasMisc = out.upgrade || out.sensor || out.spinners || out.dock;
+	out.needsOperating = out.sensor || F.actv || F.lights;
+	if (D.Other("a_shield")) out.shield = in.P("shield");
+	static constexpr const char* RAM[UA::N_RAM_PIECE] = {"ram", "ring_hot", "band_hot", "ring_glow", "band_glow"};
+	for (int k = 0; k < UA::N_RAM_PIECE; ++k) out.ram.pieces[k] = in.P(RAM[k]);
+	out.hasRam = D.Num("ram", 0) == 1 && out.ram.pieces[UA::RP_RAM] >= 0;
+	static constexpr const char* RADAR[UA::N_RADAR_PIECE] = {"mast1", "mast2", "mast3", "spin1", "petal1", "petal2", "petal3", "petal4", "petal5", "petal6"};
+	out.hasRadar = D.Num("radar", 0) == 1;
+	for (int k = 0; k < UA::N_RADAR_PIECE; ++k) {
+		out.radar.pieces[k] = in.P(RADAR[k]);
+		out.hasRadar = out.hasRadar && out.radar.pieces[k] >= 0;   // an incomplete model has no animation
+	}
+	out.hasLink = D.Num("link", 0) == 1;
+	for (int k = 0; k < UA::N_LINK_PIECE; ++k) out.link.pieces[k] = in.P(UA::Link::PIECE_NAMES[k]);
+	out.link.cell = UA::Link::Cell(def.xsize);
+	const std::string cls = D.Str("a_dclass", "burst");
+	out.deathClass = cls == "burst" ? UA::DC_BURST : (cls == "crash" ? UA::DC_CRASH : (cls == "topple" ? UA::DC_TOPPLE
+		: (cls == "collapse" ? UA::DC_COLLAPSE : UA::DC_SINK)));
+	out.deathVariants = static_cast<int>(D.Num("a_dvar", 0));
+}
