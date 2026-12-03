@@ -8,10 +8,14 @@
 // Switch:     mod option kt1_wrecks = 0 / 1 / check; unset: the family's kt1_fam_econ. On needs kt1_economy on
 //             (families/ECON.md section 3)
 // Config:     data/kt1/wrecks.json (Core/Wrecks/WrecksConfig.h has the keys, defaults and labels). Read from it: the pose
-//             times, and explosion_damage_scale after a loaded save (no gadget code runs at a load to hand it in). The
-//             other values are the Lua's, handed in at each death
+//             times, and explosion_damage_scale until the gadget hands it in. The other values are the Lua's, handed in at
+//             each death
 // Phase:      none of its own: Spring.KT1.Wrecks.*, at eco_wrecks' place in the gadget chain
 // State:      per unit and feature, one DueWheel (Core/Wrecks/Book.h)
+// Saved game: Persist::Saved (LUA-FREE H06), Core/Wrecks/WrecksSave.h: the book between two passes (values, rate fix and
+//             damage scale as the Lua handed them in, last hits, held and waiting wrecks, marks, what each death made, posed
+//             wrecks). Rebuilt, not saved: the def facts, the pose times, the step rate, the due wheel. A load in check
+//             mode is refused
 // Columns:    Core/Wrecks/WrecksColumns.h and Core/Wrecks/WrecksReport.h (check and trace)
 // Check:      the same calls beside the Lua; the shadow decides from the same inputs and reports what it would give the
 //             engine. It writes nothing. It cannot compare feature ids (the engine gives them to Lua's wrecks)
@@ -23,6 +27,7 @@
 #include <string_view>
 
 #include "Game/KT1/Core/Wrecks/WrecksConfig.h"
+#include "Game/KT1/Core/Wrecks/WrecksSave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -35,8 +40,8 @@ namespace {
 
 class WrecksRule : public Rule {
 public:
-	// synced; off by default; honours the check-mode contract
-	WrecksRule() : Rule({Wrecks::NAME, 1, true, "eco_wrecks", false, true}) {}
+	// synced; off by default; honours the check-mode contract; saves its state in a saved game (LUA-FREE H06)
+	WrecksRule() : Rule({Wrecks::NAME, 1, true, "eco_wrecks", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -54,6 +59,12 @@ public:
 	}
 
 	void PushLua(lua_State* L) override { Wrecks::PushWrecksBridge(L); }
+
+	uint32_t SaveVersion() const override { return Core::Wrecks::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		return system && version == Core::Wrecks::SAVE_VERSION && SwitchMode() == Rule::Mode::On && system->Load(in);
+	}
 
 	Wrecks::System* State() { return system.get(); }
 

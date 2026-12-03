@@ -8,6 +8,9 @@
 // Phases:     FrameStart  tracks finished and destroyed units. The visit of the due ones (turning, or (f + id) % check == 0)
 //             runs from cmb_hullturn's GameFrame (layer 10: Spring.KT1.HullTurn.Step) once it calls CallsStep, else here
 // State:      per unit: turning, free (Core/HullTurn); in the sync checksum when on
+// Saved game: Persist::Saved (LUA-FREE H06), Core/HullTurn/HullTurnSave.h: each tracked unit's def, turning and free,
+//             switchOK, and CallsStep as the gadget set it. Rebuilt, not saved: the def specs, params and move type kinds (the
+//             engine saves the heading and supcomHeadingFree). A load in check mode is refused
 // Writes:     CSolidObject::ForcedSpin (as Spring.SetUnitDirection); CSupComGroundMoveType::SetHeadingFree (as
 //             Spring.MoveCtrl.SetGroundMoveTypeData "supcomHeadingFree"); both through c.Write, skipped in check
 // Check:      Check::Native "face" (the heading, radians) and "turning" per visited unit; the gadget answers the same
@@ -24,6 +27,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/HullTurn/HullTurnCore.h"
+#include "Game/KT1/Core/HullTurn/HullTurnSave.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Phases.h"
@@ -80,7 +84,7 @@ float ParamNum(const spring::unordered_map<std::string, std::string>& cp, const 
 
 class HullTurn : public Rule {
 public:
-	HullTurn() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_hullturn.lua", false, true}) {}
+	HullTurn() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_hullturn.lua", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	void LoadConfig(const LuaTable& cfg) override {
 		config.check_s = cfg.GetFloat("check_s", config.check_s);
@@ -107,6 +111,27 @@ public:
 	}
 
 	void Start() override { ReadDefs(); }
+
+	uint32_t SaveVersion() const override { return HT::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		HT::Saved saved;
+		saved.luaSteps = luaSteps;
+		saved.shared = shared;
+		for (const int32_t id : ids) saved.units.push_back({id, units[id].def, units[id].s});
+		HT::SaveHullTurn(saved, out);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		HT::Saved saved;
+		if (version != HT::SAVE_VERSION || SwitchMode() != Mode::On || !ids.empty()) return false;
+		if (!HT::LoadHullTurn(saved, units.size(), has, in)) return false;
+		luaSteps = saved.luaSteps;
+		shared = saved.shared;
+		for (const HT::SavedUnit& u : saved.units) {
+			Add(u.id, u.def);
+			units[u.id].s = u.s;
+		}
+		return true;
+	}
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Turning", LTurning);

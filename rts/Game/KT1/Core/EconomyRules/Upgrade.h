@@ -170,6 +170,7 @@ public:
 	size_t Count() const { return tasks.size(); }
 
 private:
+	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	const DefUpgrade* Def(int def) const;
 	void Start(UnitId unit, Kind kind, World& world);
 	void State(UnitId unit, float state, World& world);

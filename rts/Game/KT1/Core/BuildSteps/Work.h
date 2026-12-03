@@ -43,6 +43,7 @@ public:
 	int32_t Since(UnitId builder) const { return work[static_cast<size_t>(builder)].since; }
 
 private:
+	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	struct State {
 		WorkKey key;
 		int32_t since = 0;
@@ -98,6 +99,7 @@ public:
 	bool Of(UnitId target, Amounts& out) const;
 
 private:
+	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	struct Entry {
 		Amounts amounts;
 		bool set = false;

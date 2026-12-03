@@ -61,6 +61,7 @@ public:
 	const std::vector<UnitId>& Slot(int k) const { return slots[k]; }
 
 private:
+	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	struct Signature {
 		std::optional<float> need;
 		Capped capped = Capped::Unknown;

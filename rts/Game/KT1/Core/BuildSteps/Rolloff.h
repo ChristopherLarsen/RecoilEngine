@@ -83,6 +83,7 @@ public:
 	}
 
 private:
+	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	struct State {
 		Watch watch;
 		float nextCheck = 0;

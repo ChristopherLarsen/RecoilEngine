@@ -50,6 +50,7 @@ public:
 	const DefTech* Def(int def) const;
 
 private:
+	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	int Intern(const std::string& name);
 
 	std::vector<DefTech> defs;

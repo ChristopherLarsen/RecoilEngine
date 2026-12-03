@@ -127,6 +127,7 @@ public:
 	size_t Abandoned() const { return flags[Index(Flag::Abandoned)].size(); }
 
 private:
+	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	struct Item {
 		UnitId factory = NONE;
 		int frame = 0;

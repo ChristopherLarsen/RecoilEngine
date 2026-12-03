@@ -72,6 +72,7 @@ public:
 	int Steps(float seconds) const;
 
 private:
+	friend struct SaveAccess;   // a saved game (WrecksSave.h)
 	enum class Stage : uint8_t { Done, Keep, KeepAsked, Collect, Make, PoseAsked, Report };
 	struct Lying {
 		int feature;
@@ -93,6 +94,7 @@ private:
 	int CargoSteps() const;
 	void Add(const Wreck& wreck);
 	void Record(int unit, Made kind, int feature = NONE);
+	void StartWheel(int step);   // empty, its last step taken `step`
 	void Collect();
 	void StartWreck(int32_t seq, World& world);
 	bool AskPoses(Pause& pause);

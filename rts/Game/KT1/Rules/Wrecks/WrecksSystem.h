@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/Wrecks/Book.h"
 #include "Game/KT1/Core/Wrecks/WrecksConfig.h"
 
@@ -64,9 +65,11 @@ public:
 	bool Checking() const;
 	// the Lua side was loaded (afresh): defs are read, nothing is kept
 	void Reset(bool rateFix, float damageScale);
-	// a loaded save runs no gadget code, so no Reset: the system starts empty with the config's damage scale
+	// no Reset came yet: the system starts empty with the config's damage scale
 	void EnsureReady();
 	bool Ready() const { return ready; }
+	void Save(Core::Registry::Writer& out) const;
+	bool Load(Core::Registry::Reader& in);   // false: the saved game is refused
 
 	CW::Book& Core() { return book; }
 	EngineWorld& World() { return world; }

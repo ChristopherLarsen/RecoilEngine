@@ -6,8 +6,10 @@
 #include <utility>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Wrecks/WrecksSave.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 
 namespace KT1::Wrecks {
@@ -39,6 +41,18 @@ void System::Reset(bool rateFix, float damageScale) {
 
 void System::EnsureReady() {
 	if (!ready) Reset(true, config.explosion_damage_scale);
+}
+
+void System::Save(Core::Registry::Writer& out) const {
+	out.Bool(ready);
+	if (ready) CW::SaveAccess::Save(book, out);
+}
+
+// a loaded save runs no gadget code, so no Reset came; the rate fix and damage scale are the save's
+bool System::Load(Core::Registry::Reader& in) {
+	if (!in.Bool()) return in.Ok();
+	Reset(true, config.explosion_damage_scale);
+	return CW::SaveAccess::Load(book, MAX_UNITS, MAX_FEATURES, gs->frameNum, in);
 }
 
 } // namespace KT1::Wrecks

@@ -14,6 +14,7 @@
 #include "Game/KT1/Core/BuildSteps/BuildStepsConfig.h"
 #include "Game/KT1/Core/BuildSteps/Replay.h"
 #include "Game/KT1/Core/BuildSteps/Walk.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 class CUnit;
@@ -70,6 +71,8 @@ public:
 	void Start();                                  // unit defs and teams are known
 	void Reset();                                  // the Lua side was loaded afresh: nothing is kept
 	bool Checking() const;
+	void Save(Core::Registry::Writer& out) const;
+	bool Load(Core::Registry::Reader& in);   // false: the saved game is refused
 
 	// the one way the walk is changed from outside: applied, and recorded when the run is traced
 	void Do(const CB::Input& in);
@@ -99,6 +102,7 @@ private:
 	std::vector<std::pair<std::string, std::vector<int>>> codes;
 	std::vector<StepEvent> events;                 // Events()' answer
 	Economy::ConsumerId consumer = 0;              // 0: not yet registered
+	bool ready = false;                            // Reset was called
 };
 
 std::vector<CB::DefFacts> ReadDefs();              // BuildStepsDefs.cpp
