@@ -11,6 +11,17 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"      // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Audio/Cues/CueAudio.h"    // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/ZoomGate.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/MappedCueLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/VoicePolicyLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/AlertQueueLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/BuildLoopLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/PlaybackRatesLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundClassificationLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundDeviceLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundViewLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundSubtitleLua.h" // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Manager/SoundMixLua.h" // KT1 lint: allow sim-draw-include cue API
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -116,6 +127,118 @@ int LCounts(lua_State* L) {
 	return 2;
 }
 
+int LNewAlertQueue(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewAlertQueue(L);
+}
+
+int LClassifySoundUnit(lua_State* L) {
+	return Synced(L) ? 0 : Audio::ClassifySoundUnit(L);
+}
+
+int LClassifySoundWeapon(lua_State* L) {
+	return Synced(L) ? 0 : Audio::ClassifySoundWeapon(L);
+}
+
+int LBuildSoundSubtitle(lua_State* L) {
+	return Synced(L) ? 0 : Audio::BuildSoundSubtitle(L);
+}
+
+int LSoundVisible(lua_State* L) {
+	return Synced(L) ? 0 : Audio::SoundVisible(L);
+}
+
+int LSoundCameraHeight(lua_State* L) {
+	return Synced(L) ? 0 : Audio::SoundCameraHeight(L);
+}
+
+int LSoundTeamFaction(lua_State* L) {
+	return Synced(L) ? 0 : Audio::SoundTeamFaction(L);
+}
+
+int LSoundDeviceBlocked(lua_State* L) {
+	return Synced(L) ? 0 : Audio::SoundDeviceBlocked(L);
+}
+
+int LPlaySoundDevice(lua_State* L) {
+	return Synced(L) ? 0 : Audio::PlaySoundDevice(L);
+}
+
+int LDuckMultiplier(lua_State* L) {
+	return Synced(L) ? 0 : Audio::DuckMultiplier(L);
+}
+
+int LStepSoundDuck(lua_State* L) {
+	return Synced(L) ? 0 : Audio::StepDuck(L);
+}
+
+int LHoldSoundDuck(lua_State* L) {
+	return Synced(L) ? 0 : Audio::HoldDuck(L);
+}
+
+int LAmbienceBiome(lua_State* L) {
+	return Synced(L) ? 0 : Audio::AmbienceBiome(L);
+}
+
+int LAmbienceWaterNear(lua_State* L) {
+	return Synced(L) ? 0 : Audio::AmbienceWaterNear(L);
+}
+
+int LStepSoundAmbience(lua_State* L) {
+	return Synced(L) ? 0 : Audio::StepAmbience(L);
+}
+
+int LStepMoveLoops(lua_State* L) {
+	return Synced(L) ? 0 : Audio::StepMoveLoops(L);
+}
+
+int LBuildLoopsDue(lua_State* L) {
+	return Synced(L) ? 0 : Audio::BuildLoopsDue(L);
+}
+
+int LBuildLoopNext(lua_State* L) {
+	return Synced(L) ? 0 : Audio::BuildLoopNext(L);
+}
+
+int LNewVoiceLedger(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewVoiceLedger(L);
+}
+
+int LNewPlaybackRates(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewPlaybackRates(L);
+}
+
+int LNewVoiceThrottle(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewVoiceThrottle(L, lua_toboolean(L, 1));
+}
+
+int LEffectiveSoundVolume(lua_State* L) {
+	return Synced(L) ? 0 : Audio::ReadEffectiveVolume(L);
+}
+
+int LNewCompleteCuePicker(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewCompleteCuePicker(L, lua_toboolean(L, 1));
+}
+
+int LNewMappedCuePicker(lua_State* L) {
+	return Synced(L) ? 0 : Audio::NewMappedCuePicker(L, lua_toboolean(L, 1));
+}
+
+int LZoomCuts(lua_State* L) {
+	if (Synced(L)) return 0;
+	const auto cuts = Audio::LoadSoundZoomCuts(lua_toboolean(L, 1));
+	if (!cuts) return 0;
+	lua_newtable(L);
+	if (cuts->fire) {
+		lua_pushnumber(L, *cuts->fire);
+		lua_setfield(L, -2, "fire");
+	}
+	if (cuts->impact) {
+		lua_pushnumber(L, *cuts->impact);
+		lua_setfield(L, -2, "impact");
+	}
+	return 1;
+}
+
 int LSetZoomCut(lua_State* L) {
 	if (!Synced(L)) CueAudio::SetZoomCut(Text(L, 1), luaL_optfloat(L, 2, 0.0f));
 	return 0;
@@ -137,7 +260,7 @@ void PushCuesBridge(lua_State* L) {
 	const luaL_Reg functions[] = {
 		{"Raise", LRaise}, {"RaiseAt", LRaiseAt}, {"Alert", LAlert}, {"Loop", LLoop}, {"ShieldHit", LShieldHit},
 		{"ShieldState", LShieldState}, {"CaptureProgress", LCaptureProgress}, {"CaptureDone", LCaptureDone},
-		{"Counts", LCounts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
+		{"Counts", LCounts}, {"NewPlaybackRates", LNewPlaybackRates}, {"NewVoiceLedger", LNewVoiceLedger}, {"NewAlertQueue", LNewAlertQueue}, {"StepMoveLoops", LStepMoveLoops}, {"DuckMultiplier", LDuckMultiplier}, {"ClassifySoundUnit", LClassifySoundUnit}, {"ClassifySoundWeapon", LClassifySoundWeapon}, {"BuildSoundSubtitle", LBuildSoundSubtitle}, {"SoundVisible", LSoundVisible}, {"SoundCameraHeight", LSoundCameraHeight}, {"SoundTeamFaction", LSoundTeamFaction}, {"SoundDeviceBlocked", LSoundDeviceBlocked}, {"PlaySoundDevice", LPlaySoundDevice}, {"StepSoundDuck", LStepSoundDuck}, {"HoldSoundDuck", LHoldSoundDuck}, {"StepSoundAmbience", LStepSoundAmbience}, {"AmbienceBiome", LAmbienceBiome}, {"AmbienceWaterNear", LAmbienceWaterNear}, {"BuildLoopsDue", LBuildLoopsDue}, {"BuildLoopNext", LBuildLoopNext}, {"NewVoiceThrottle", LNewVoiceThrottle}, {"EffectiveSoundVolume", LEffectiveSoundVolume}, {"NewMappedCuePicker", LNewMappedCuePicker}, {"NewCompleteCuePicker", LNewCompleteCuePicker}, {"ZoomCuts", LZoomCuts}, {"SetZoomCut", LSetZoomCut}, {"Kept", LKept}, {"Moves", LMoves}, {"Spend", LSpend}, {"Refill", LRefill},
 	};
 	for (const luaL_Reg& f : functions) {
 		lua_pushcfunction(L, f.func);
