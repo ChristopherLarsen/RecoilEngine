@@ -90,6 +90,61 @@ KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one
 	KT1_CHECK(s.notes.size() == 2 && s.notes[0].kind == NoteKind::Hit && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].weapon == SHOT);
 }
 
+KT1_CASE("SHD-RAISED", "one sphere: raised by shd_center_height; a shot below it passes, one inside it at firing passes; overlap in 3D") {
+	ShieldState s = Make();
+	s.defs[BUBBLE].height = 80;
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {120, 190, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	KT1_CHECK(Inside(s, 5, 0, 170, 0, w) && !Inside(s, 5, 0, -30, 0, w));
+	KT1_CHECK(!Overlap(s, 5, 6, w));   // 225 apart in 3D, 120 on the ground
+	w.shots[10] = {-200, -30, 0, 0};
+	w.shots[11] = {-200, 160, 0, 0};
+	w.shots[12] = {0, 170, 0, 0};
+	for (const int32_t pro : {10, 11, 12}) b.Created(s, pro, 7, 1, SHOT, w, w);
+	w.shots[10].x = w.shots[11].x = -10;
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{11});
+}
+
+KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, area ones too; a bubble lets an area shot in; a collapsed one lets all") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {1000, 0, 0, 0};
+	s.defs[TRANSPORT].kind = Kind::AntiArtillery;
+	s.defs[TRANSPORT].max = 1000;
+	s.defs[TRANSPORT].radius = 100;
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, TRANSPORT);
+	w.shots[10] = {150, 0, 0, 0};
+	w.shots[11] = {1150, 0, 0, 0};
+	w.shots[12] = {1150, 0, 0, 0};
+	w.shots[13] = {150, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	b.Created(s, 11, 7, 1, SHELL, w, w);
+	b.Created(s, 12, 7, 1, SHOT, w, w);
+	b.Created(s, 13, 7, 1, SHOT, w, w);   // in flight when the bubble collapses
+	KT1_CHECK_EQ(Hit(s, 5, 5000, "kinetic", true, 7, 1, w), 0.0f);
+	for (auto& shot : w.shots) shot.second.x -= 60;
+	b.Crossing(s, 2, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{11});
+	ShieldState s2 = Make();
+	ShieldBook b2 = Book();
+	s2.UnitCreated(5, BUBBLE);
+	w.deleted.clear();
+	w.shots[10].x = w.shots[13].x = 150;
+	b2.Created(s2, 10, 7, 1, SHELL, w, w);
+	b2.Created(s2, 13, 7, 1, SHOT, w, w);
+	w.shots[10].x = w.shots[13].x = 90;
+	b2.Crossing(s2, 2, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{13});
+}
+
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
 	ShieldState s = Make();
 	ShieldBook b = Book();

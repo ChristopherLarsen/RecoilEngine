@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "IntelMemoryApi.h"
+
 #include "Game/KT1/Core/Intel/IntelMemoryCore.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/SyncState.h"
@@ -94,6 +96,8 @@ public:
 		LuaPushRawNamedCFunc(L, "Marks", LMarks);
 		LuaPushRawNamedCFunc(L, "Report", LReport);
 	}
+
+	const std::map<int, Mem::Record>* Records(int a) const { return memory.Records(a); }   // IntelMemoryApi.h
 
 private:
 	static IntelMemory* Self(lua_State* L) {
@@ -316,6 +320,11 @@ private:
 };
 
 } // namespace
+
+const std::map<int, Core::IntelMemory::Record>* IntelMemoryApi::Records(int allyTeam) {
+	const Rule* r = Registry::Get().Find("IntelMemory");
+	return r != nullptr && r->Enabled() ? static_cast<const IntelMemory*>(r)->Records(allyTeam) : nullptr;
+}
 
 KT1_REGISTER_SYSTEM(IntelMemory, 4010, IntelMemory)   // the after-move range (KT1Register.h); no GameFrame
 

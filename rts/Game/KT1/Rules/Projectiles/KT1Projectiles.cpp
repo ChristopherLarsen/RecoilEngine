@@ -2,9 +2,9 @@
 // KT1 rule: Projectiles (version 1). Guided flight, high-arc shells, lead and the direct-fire pass corridor (REQ CMB-005 v3,
 // CMB-014 v2, CMB-016 v2 R1, CMB-021 v1, CMB-022 v2 R8, R9). Ported from cmb_projectiles.lua as the Lua has it (LUA-FREE S22).
 //
-// Replaces:   the rules of LuaRules/Gadgets/cmb_projectiles.lua, which hands its call-ins over while this rule is on (same
-//             call-in, same layer 0) and keeps GG.CmbProjectiles as a bridge
-// Switch:     mod option kt1_projectiles = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Replaces:   the rules of LuaRules/Gadgets/cmb_projectiles.lua, which hands its call-ins over (same call-in, same
+//             layer 0) and keeps GG.CmbProjectiles as a bridge
+// Switch:     mod option kt1_projectiles = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, turn_rate, spread, speed, steer_from, aims_at, ground_point_spread, ground_point_margin
@@ -17,7 +17,9 @@
 //   ProjectileCreated(pro, owner, wd) -> v, R, x0, y0, z0, aimX, aimZ, along, across of a high-arc shell (nothing otherwise)
 //   ProjectileDestroyed(pro) -> peak, backFrame, bx, bz of a high-arc shell; GameFrame(f); Watched() -> the weapon defs
 //   SetAim(pro, unit | nil, x, y, z), SetWeave(pro, zig, every) -> whether it has a flight (a split torpedo's own)
-//   Flight(pro) -> what the tests read of it, as a table
+//   Flight(pro) -> what the tests read of it, as a table; Flights() -> the ids in flight, ascending
+//   SetRules(waterClearance, groundClearance, margin, spreadUnit, spreadGround, zeroTurn, gravity, highArc): a dev fixture's
+//   values, in the config's units
 // Determinism: flights ascending projectile id; the synced random draws in the Lua's order; the engine's own trig.
 // Doc:        game-build docs/engine/rules/projectiles.md
 
@@ -72,19 +74,13 @@ public:
 
 	void LoadConfig(const LuaTable& cfg) override {
 		PR::Values& v = state.values;
-		const float rate = static_cast<float>(Core::Rate::StepsPerSecond());
 		v.elmosPerMu = cfg.GetFloat("elmos_per_mu", 0);
 		v.stepsPerSecond = Core::Rate::StepsPerSecond();
 		v.stepsPerTick = cfg.GetInt("steps_per_tick", 1);
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
-		v.waterLevel = -cfg.GetFloat("water_clearance_mu", 0) * v.elmosPerMu;
-		v.groundClearance = cfg.GetFloat("ground_clearance_mu", 0) * v.elmosPerMu;
-		v.groundPointMargin = cfg.GetFloat("ground_point_margin_mu", 0);
-		v.groundPointSpreadUnit = cfg.GetFloat("ground_point_spread_unit", 0);
-		v.groundPointSpreadGround = cfg.GetFloat("ground_point_spread_ground", 0);
-		v.zeroTurn = Rad(cfg.GetFloat("zero_turn_rate_steer_tick", 0)) / static_cast<float>(v.stepsPerTick);
-		v.shellGravity = cfg.GetFloat("shell_gravity", 0) * v.elmosPerMu / (rate * rate);
-		v.highArc = Rad(cfg.GetFloat("high_arc_elevation", 0));
+		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),
+			cfg.GetFloat("ground_point_spread_unit", 0), cfg.GetFloat("ground_point_spread_ground", 0),
+			cfg.GetFloat("zero_turn_rate_steer_tick", 0), cfg.GetFloat("shell_gravity", 0), cfg.GetFloat("high_arc_elevation", 0)});
 		v.hasTorpDrop = cfg.KeyExists("entry_stop_ticks");
 		v.entryStopTicks = cfg.GetFloat("entry_stop_ticks", 0);
 		v.sinkDepth = cfg.GetFloat("sink_depth_mu", 0);
@@ -121,9 +117,26 @@ public:
 		LuaPushRawNamedCFunc(L, "SetAim", LSetAim);
 		LuaPushRawNamedCFunc(L, "SetWeave", LSetWeave);
 		LuaPushRawNamedCFunc(L, "Flight", LFlight);
+		LuaPushRawNamedCFunc(L, "Flights", LFlights);
+		LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
 	}
 
 private:
+	// the values a dev fixture changes, in the config's units
+	struct Rules { float water, ground, margin, spreadUnit, spreadGround, zeroTurn, gravity, highArc; };
+	void SetRules(const Rules& c) {
+		PR::Values& v = state.values;
+		const float rate = static_cast<float>(Core::Rate::StepsPerSecond());
+		v.waterLevel = -c.water * v.elmosPerMu;
+		v.groundClearance = c.ground * v.elmosPerMu;
+		v.groundPointMargin = c.margin;
+		v.groundPointSpreadUnit = c.spreadUnit;
+		v.groundPointSpreadGround = c.spreadGround;
+		v.zeroTurn = Rad(c.zeroTurn) / static_cast<float>(v.stepsPerTick);
+		v.shellGravity = c.gravity * v.elmosPerMu / (rate * rate);
+		v.highArc = Rad(c.highArc);
+	}
+
 	// the gadget's WD, LOW, STRAIGHT and DIRECT
 	void ReadDefs() {
 		const float mu = state.values.elmosPerMu, rate = static_cast<float>(state.values.stepsPerSecond);
@@ -281,6 +294,28 @@ private:
 		lua_pushboolean(L, f->lost);
 		lua_setfield(L, -2, "lost");
 		return 1;
+	}
+
+	static int LFlights(lua_State* L) {
+		const ProjectilesRule* r = Self(L);
+		if (r == nullptr) return 0;
+		lua_newtable(L);
+		int at = 0;
+		for (const auto& [pro, flight] : r->state.flights) {
+			lua_pushnumber(L, static_cast<float>(pro));
+			lua_rawseti(L, -2, ++at);
+		}
+		return 1;
+	}
+
+	static int LSetRules(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		if (r == nullptr) return 0;
+		float v[8];   // KT1 lint: allow number-label the eight values of Rules
+		int at = 0;
+		for (float& x : v) x = luaL_checkfloat(L, ++at);
+		r->SetRules({v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]});
+		return 0;
 	}
 
 	PR::ProjectileState state;

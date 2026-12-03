@@ -1,0 +1,273 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 AI core: what the rules share: the values in use, build lists, sites, ways, orders.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+
+#include "Game/KT1/Core/AI/AiBrain.h"
+
+namespace KT1::Core::AI {
+
+std::string Format(const char* format, ...) {
+	va_list args;
+	va_start(args, format);
+	va_list again;
+	va_copy(again, args);
+	const int n = std::vsnprintf(nullptr, 0, format, args);
+	va_end(args);
+	std::string out(static_cast<size_t>(std::max(n, 0)), ' ');
+	if (n > 0) std::vsnprintf(out.data(), out.size() + 1, format, again);
+	va_end(again);
+	return out;
+}
+
+// ---------------------------------------------------------------------------- values
+
+void Brain::UseConfig() {
+	A = config.values;
+	state.usingTeam = NONE;
+}
+
+void Brain::AfterLoad() {
+	const int team = state.usingTeam;
+	UseConfig();
+	if (const Team* t = Find(team)) Use(*t);
+}
+
+Team* Brain::Find(int team) {
+	const auto it = state.teams.find(team);
+	return it != state.teams.end() ? &it->second : nullptr;
+}
+
+const Template* Brain::Tpl(const Team& t) const {
+	const auto it = config.templates.find(t.side);
+	return it != config.templates.end() ? &it->second : nullptr;
+}
+
+// the army's level over the shared values; a template (data=design) sets a few between them
+void Brain::Use(const Team& t) {
+	if (state.usingTeam == t.team) return;
+	state.usingTeam = t.team;
+	A = config.values;
+	if (const Template* tp = Tpl(t)) {
+		const auto e = tp->economy.find(t.mapKind);
+		if (e != tp->economy.end()) {
+			if (e->second.engineers) A.engineer_cap = *e->second.engineers;
+			if (e->second.hasFactories) A.max_factories = e->second.land + e->second.air + e->second.naval;
+		}
+		if (tp->raidSize) A.naval_wave = *tp->raidSize;
+	}
+	const auto level = config.levels.find(t.setting);
+	if (level == config.levels.end()) return;
+	for (const auto& [name, v] : level->second)
+		if (float* field = A.Find(name)) *field = v;
+}
+
+float Brain::Retask(float seconds) const { return std::floor(seconds * static_cast<float>(config.fps) + 0.5f); }   // DESIGN: the Lua's
+
+Event Brain::Make(const char* kind, int team) { return Event{kind, team, world.Frame(), {}}; }
+
+// ---------------------------------------------------------------------------- build lists
+
+int Options::FacAt(Kind k, float tier) const {
+	const auto by = facBy.find(k);
+	if (by == facBy.end()) return NONE;
+	const auto it = by->second.find(static_cast<int>(tier));
+	return it != by->second.end() ? it->second : NONE;
+}
+
+// by kind the highest tier on offer (extractors stay tier 1)
+Options Brain::OptionsOf(int unit) {
+	Options t;
+	std::array<float, KINDS> top{};
+	std::array<bool, KINDS> has{};
+	float fighterTop = 0;
+	bool anyFighter = false;
+	for (const int id : DefOf(unit).options) {
+		const Def& d = config.DefAt(id);
+		const Kind k = d.kind;
+		if (k == Kind::Air && d.cls == "fighter") {
+			if (!anyFighter || d.tier > fighterTop) {
+				t.fighter.clear();
+				fighterTop = d.tier;
+				anyFighter = true;
+			}
+			if (d.tier == fighterTop) t.fighter.push_back(id);
+		}
+		if (IsFactory(k)) t.facBy[k].emplace(static_cast<int>(d.tier), id);
+		if (k == Kind::None || k == Kind::Other || (k == Kind::Mex && d.tier > 1)) continue;
+		if (!has[At(k)] || d.tier > top[At(k)]) {
+			t.of[At(k)].clear();
+			top[At(k)] = d.tier;
+			has[At(k)] = true;
+		}
+		if (d.tier == top[At(k)]) t.of[At(k)].push_back(id);
+	}
+	return t;
+}
+
+Counts Brain::Count(int team) {
+	Counts c;
+	for (const int u : world.TeamUnits(team)) {
+		const Def& d = DefOf(u);
+		const Kind k = d.kind;
+		if (k == Kind::None) continue;
+		++c.n[At(k)];
+		if (k == Kind::Engineer && d.tier >= 2) ++c.eng2;   // DESIGN: the Lua's
+		if ((k == Kind::Land || k == Kind::Arty) && d.tier >= 2) ++c.land2;   // DESIGN: the Lua's
+		if (!IsFactory(k)) continue;
+		++c.fac;
+		if (world.BeingBuilt(u)) c.buildingFac = true;
+		if (world.Upgrading(u)) c.upgrading = true;
+	}
+	return c;
+}
+
+// ---------------------------------------------------------------------------- sites
+
+bool Brain::FreePoint(float x, float z) {
+	for (const int u : world.UnitsIn(x, z, 24, NONE))   // DESIGN: the Lua's 24 elmos
+		if (KindOf(u) == Kind::Mex) return false;
+	return true;
+}
+
+// a spot near (ax, az) on the placement grid, clear of other structures; the search goes on at the ring of the last one
+bool Brain::Spot(int def, float ax, float az, float maxR, Vec& out) {
+	const Def& d = config.DefAt(def);
+	const float gap = d.place ? 0.0f : A.structure_gap * MU;
+	float step = d.size + gap;
+	const float cyl = step;
+	if (d.place) step = step / 2;   // DESIGN: the Lua's
+	const SpotKey key{def, static_cast<int>(std::floor(ax)), static_cast<int>(std::floor(az))};
+	const NoSpotKey fkey{def, std::get<1>(key), std::get<2>(key), maxR};   // DESIGN: the Lua's
+	const auto no = state.noSpotUntil.find(fkey);
+	if (no != state.noSpotUntil.end() && no->second > Frame()) return false;
+	const auto ring = state.firstRing.find(key);
+	const int from = std::max(0, (ring != state.firstRing.end() ? ring->second : 0) - 1);
+	const int to = static_cast<int>(std::floor(maxR / step));
+	const auto Try = [&](int i, int j) {
+		const float x = ax + static_cast<float>(i) * step, z = az + static_cast<float>(j) * step;
+		if (!(x > 64 && z > 64 && x < config.mapX - 64 && z < config.mapZ - 64)) return false;   // DESIGN: the Lua's map border
+		if (Placement::OnCell(config.points, x, z, config.pointCell) >= 0) return false;
+		const Vec b = world.BuildPos(def, {x, world.Height(x, z), z});
+		if (!world.TestBuild(def, b) || world.PlacementRefuses(def, b)) return false;
+		for (const int o : world.UnitsIn(b.x, b.z, cyl - 1, NONE))
+			if (!DefOf(o).canMove) return false;
+		out = b;
+		return true;
+	};
+	for (int r = from; r <= to; ++r) {
+		for (int i = -r; i <= r; ++i) {
+			for (int side = r == 0 ? 1 : 0; side < 2; ++side) {   // DESIGN: the Lua's
+				const int j = side == 0 ? -r : r;
+				if (!Try(i, j) && !Try(j, i)) continue;
+				state.firstRing[key] = r;
+				return true;
+			}
+		}
+	}
+	state.noSpotUntil[fkey] = Frame() + F(10);   // DESIGN: the Lua's 10 s
+	return false;
+}
+
+Point2 Brain::Toward(float ax, float az, float bx, float bz, float d) {
+	const float dx = bx - ax, dz = bz - az;
+	const float l = std::sqrt(dx * dx + dz * dz);
+	if (l < 1) return {ax, az};
+	return {ax + dx / l * d, az + dz / l * d};
+}
+
+// ---------------------------------------------------------------------------- ways
+
+Brain::Way Brain::FindRoute(const std::string& move, float x0, float z0, float x1, float z1) {
+	Way way;
+	if (move.empty() || A.path_queries == 0) {
+		way.noApi = true;
+		return way;
+	}
+	const float f = Frame();
+	Paths& q = state.paths;
+	if (q.frame != f) {
+		q.frame = f;
+		q.used = 0;
+	}
+	const float c = A.path_cell;
+	const auto Cell = [c](float v) { return static_cast<int>(std::floor(v / c)); };
+	const Paths::Key key{move, Cell(x0), Cell(z0), Cell(x1), Cell(z1)};
+	const auto held = q.cache.find(key);
+	const bool known = held != q.cache.end();
+	if (known && f - held->second->frame <= A.path_ttl * static_cast<float>(config.fps)) {
+		q.hits = q.hits + 1;
+		way.r = held->second;
+		return way;
+	}
+	if (q.used >= A.path_budget) {
+		q.pending = q.pending + 1;
+		if (known) way.r = held->second;   // a stale way is better than none
+		way.pending = true;                // the Lua says "pending" beside the stale way too
+		return way;
+	}
+	q.used = q.used + 1;
+	q.queries = q.queries + 1;
+	auto r = std::make_shared<Route>();
+	r->frame = f;
+	std::vector<Vec> wp;
+	const Vec from{x0, world.Height(x0, z0), z0}, to{x1, world.Height(x1, z1), z1};
+	if (world.RequestPath(move, from, to, A.path_goal_radius, wp) && !wp.empty()) {
+		float px = wp[0].x, pz = wp[0].z;
+		r->pts.push_back({px, pz});
+		for (size_t i = 1; i < wp.size(); ++i) {
+			const float dx = wp[i].x - px, dz = wp[i].z - pz;
+			r->len = r->len + std::sqrt(dx * dx + dz * dz);
+			px = wp[i].x;
+			pz = wp[i].z;
+			r->pts.push_back({px, pz});
+		}
+		const float dx = px - x1, dz = pz - z1;
+		const float gap = std::sqrt(dx * dx + dz * dz);
+		r->ok = gap <= A.path_reach_slack;
+		r->len = r->len + gap;
+	}
+	if (!known) {
+		if (q.size >= A.path_cache_max) {
+			q.cache.clear();
+			q.size = 0;
+		}
+		q.size = q.size + 1;
+	}
+	q.cache[key] = r;
+	way.r = r;
+	return way;
+}
+
+// the point a share of the way along
+Point2 Brain::AlongRoute(const Route& r, float share) {
+	const float want = r.len * share;
+	float run = 0;
+	for (size_t i = 1; i < r.pts.size(); ++i) {
+		const Point2 a = r.pts[i - 1], b = r.pts[i];
+		const float dx = b.x - a.x, dz = b.z - a.z;
+		const float l = std::sqrt(dx * dx + dz * dz);
+		if (run + l >= want && l > 0) {
+			const float t = (want - run) / l;
+			return {a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t};
+		}
+		run = run + l;
+	}
+	return r.pts.back();
+}
+
+// ---------------------------------------------------------------------------- orders
+
+void Brain::Give(Team& t, int unit, int cmd, const std::vector<float>& params, const char* why) {
+	world.Give(unit, cmd, params, 0);
+	if (!t.firstOrder && KindOf(unit) == Kind::Cu) {
+		t.firstOrder = true;
+		Emit(Make("first_order", t.team));
+	}
+	if (why != nullptr) Emit(Make("order", t.team).N("unit", unit).N("cmd", cmd).S("why", why));
+}
+
+} // namespace KT1::Core::AI

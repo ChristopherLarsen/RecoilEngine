@@ -2,9 +2,9 @@
 // KT1 rule: Drop (version 1). A dropped bomb's fall is set at release so that it lands on its target (REQ CMB-014 v3 R6 to R8,
 // CMB-019 v3 R7). Ported from cmb_drop.lua as the Lua has it (LUA-FREE S22).
 //
-// Replaces:   the rules of LuaRules/Gadgets/cmb_drop.lua, which hands its call-ins over while this rule is on (same call-in,
-//             same layer 1) and keeps GG.CmbDrop as a bridge
-// Switch:     mod option kt1_drop = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Replaces:   the rules of LuaRules/Gadgets/cmb_drop.lua, which hands its call-ins over (same call-in, same layer 1) and
+//             keeps GG.CmbDrop as a bridge
+// Switch:     mod option kt1_drop = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/drop.lua
 // Unit data:  customParams drop_offsets; per weapon arc "drop", AircraftBomb, drop_fit "1", salvo_delay
 // Phases:     none: the gadget's call-ins drive it
@@ -164,6 +164,7 @@ public:
 		LuaPushRawNamedCFunc(L, "GameFrame", LGameFrame);
 		LuaPushRawNamedCFunc(L, "UnitDestroyed", LUnitDestroyed);
 		LuaPushRawNamedCFunc(L, "Watched", LWatched);
+		LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
 	}
 
 private:
@@ -239,6 +240,16 @@ private:
 			lua_rawseti(L, -2, ++at);
 		}
 		return 1;
+	}
+
+	// a dev fixture's values: salvo time step factor, default acceleration (nil: the rule does nothing)
+	static int LSetRules(lua_State* L) {
+		DropRule* r = Self(L);
+		if (r == nullptr) return 0;
+		r->state.values.factor = luaL_checkfloat(L, 1);
+		r->active = lua_isnumber(L, 2);
+		r->state.values.defaultAccel = r->active ? lua_tofloat(L, 2) : 0.0f;
+		return 0;
 	}
 
 	bool active = false;
