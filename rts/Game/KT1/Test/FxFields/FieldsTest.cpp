@@ -1,0 +1,131 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxFields rules, engine-free: the cases of the removed Lua (fx_shield_fx.lua, fx_blast.lua, fx_depth.lua). Run:
+// python -I tools/engine/core_tests.py --tree rc-<yours> --only FXF-
+
+#include "../KT1Test.h"
+
+#include <cmath>
+
+#include "Game/KT1/Draw/FxFields/FxFieldsConfig.h"
+
+using namespace KT1::FxFields;
+namespace Fx = KT1::Core::Fx;
+
+namespace {
+bool Near(float a, float b, float by = 0.001f) { return std::fabs(a - b) <= by; }
+Fx::ShieldState State(int up, float fraction) {
+	Fx::ShieldState e;
+	e.unit = 5;
+	e.up = static_cast<int8_t>(up);
+	e.fraction = fraction;
+	e.radius = 100.0f;
+	return e;
+}
+} // namespace
+
+KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off one fades, gone forgets") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	KT1_CHECK(OnShieldState(s, c, State(1, 1.0f), 10.0f) == ShieldChange::None);
+	Shield& sh = s.shields[s.units.SlotOf(5)];
+	KT1_CHECK(Near(Assemble(c, sh, 10.45f), 0.5f));
+	KT1_CHECK(OnShieldState(s, c, State(0, 0.6f), 20.0f) == ShieldChange::PowerDown);
+	KT1_CHECK(Near(Down(c, sh, 20.225f), 0.5f) && Down(c, sh, 21.0f) < 0.0f && ShieldVisible(c, sh, 21.0f, true));
+	KT1_CHECK(OnShieldState(s, c, State(1, 0.2f), 22.0f) == ShieldChange::Assemble);
+	KT1_CHECK(OnShieldState(s, c, State(0, 0.02f), 25.0f) == ShieldChange::Collapse);
+	KT1_CHECK(Near(ShieldOpacity(c, 1.0f), 0.1f) && Near(ShieldOpacity(c, 0.0f), 1.0f) && Near(ShieldFlicker(c, 0.0f), 0.85f)
+		&& ShieldFlicker(c, 0.5f) == 0.0f);
+	OnShieldState(s, c, State(-1, 0.0f), 26.0f);
+	KT1_CHECK_EQ(s.units.Size(), 0);
+}
+
+KT1_CASE("FXF-HIT", "four ripples, the oldest replaced; a dome's stay above the ground; a hit makes the fall a collapse") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	OnShieldState(s, c, State(1, 0.5f), 0.0f);
+	for (int i = 0; i < 4; ++i) KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.0f + 0.1f * i), i);
+	KT1_CHECK_EQ(OnShieldHit(s, c, 5, {100, -50, 0}, {0, 0, 0}, 1.45f), 0);
+	const Shield& sh = s.shields[s.units.SlotOf(5)];
+	KT1_CHECK(sh.hits[0].dir.y > 0.04f && Near(RippleAge(c, sh, 0, 1.75f), 0.5f));
+	KT1_CHECK(OnShieldState(s, c, State(0, 0.5f), 1.5f) == ShieldChange::Collapse);
+	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.6f, true);
+	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hit[0][3] > 0.0f);
+}
+
+KT1_CASE("FXF-CLOAK", "own haze, ally outline, enemy nothing, a flash for who sees the decloak") {
+	CloakConfig c;
+	CloakState s;
+	InitCloaks(s, c, 16);
+	TrackCloak(s, 3, false, 0.0f, c);
+	Cloak& k = s.cloaks[s.units.SlotOf(3)];
+	KT1_CHECK(SetCloaked(k, 1.0f, true) == CloakChange::Cloak);
+	KT1_CHECK(DrawingOf(c, k, 1.125f, Relation::Own, true).mode == CloakMode::Haze && Near(DrawingOf(c, k, 1.125f, Relation::Own, true).amount, 0.5f));
+	KT1_CHECK(DrawingOf(c, k, 2.0f, Relation::Ally, true).mode == CloakMode::Outline);
+	KT1_CHECK(DrawingOf(c, k, 2.0f, Relation::Enemy, true).mode == CloakMode::None);
+	KT1_CHECK(SetCloaked(k, 3.0f, false) == CloakChange::Decloak);
+	KT1_CHECK(DrawingOf(c, k, 3.1f, Relation::Enemy, true).mode == CloakMode::Flash);
+	KT1_CHECK(DrawingOf(c, k, 3.1f, Relation::Enemy, false).mode == CloakMode::None);
+	KT1_CHECK(RelationOf(1, 1, 0, 0, true) == Relation::Own && RelationOf(1, 0, 0, 0, false) == Relation::Ally);
+}
+
+KT1_CASE("FXF-BLAST", "the plan by class, family and medium; the gates; the frame's limit") {
+	BlastConfig c;
+	using Fx::BlastClass;
+	using Fx::BlastFamily;
+	using Fx::Medium;
+	KT1_CHECK(MediumOf(c, -10, -50) == Medium::Underwater && MediumOf(c, 1, -50) == Medium::Water && MediumOf(c, 60, 10) == Medium::Air
+		&& MediumOf(c, 12, 10) == Medium::Ground);
+	BlastPlan p = PlanBlast(c, BlastClass::Artillery, BlastFamily::Missile, Medium::Ground, {});
+	KT1_CHECK(p.smoke == 5 && p.debris == 12 && p.bubbles == 0);
+	p = PlanBlast(c, BlastClass::Artillery, BlastFamily::Torpedo, Medium::Underwater, {});
+	KT1_CHECK(p.smoke == 0 && p.bubbles == 18);
+	BlastView guard;
+	guard.limiting = true;
+	KT1_CHECK(PlanBlast(c, BlastClass::SmallArms, BlastFamily::Cannon, Medium::Ground, guard).skipped != nullptr);
+	BlastView far;
+	far.dist = 2201.0f;
+	KT1_CHECK(PlanBlast(c, BlastClass::SmallArms, BlastFamily::Cannon, Medium::Ground, far).skipped != nullptr);
+	KT1_CHECK(Admit(c, 590, 20) == 10 && Admit(c, 700, 5) == 0);
+	BlastState s;
+	KT1::FxDraw::ParticlePoolConfig pool;
+	pool.max = 64;
+	for (auto* q: {&s.smoke, &s.spark, &s.bubble, &s.fire}) InitPool(*q, pool);
+	Fx::Blast e;
+	e.cls = BlastClass::BuildingDeath;
+	e.family = BlastFamily::Cannon;
+	p = PlanBlast(c, e.cls, e.family, Medium::Ground, {});
+	p.fire = true;
+	EmitBlast(s, c, e, p, Medium::Ground, {}, 2.0f, 1);
+	KT1_CHECK(s.smoke.added == 5 && s.spark.added == 22 && s.fire.added == 1 && Near(s.smoke.slots[0].color[0], 0.66f));
+}
+
+KT1_CASE("FXF-DEPTH", "under water: flash, bubbles, ring, dome; at the surface a patch; an interception; an entry; the limit") {
+	DepthConfig c;
+	KT1::FxDraw::Random r(7);
+	std::vector<DelayedParticle> out;
+	KT1_CHECK(HitPlan(c, {0, -40, 0}, -100, 1, r, out) == DepthMedium::Under);
+	KT1_CHECK_EQ(out.size(), 1u + 22u + 16u + 11u);
+	for (const DelayedParticle& d: out) KT1_CHECK(d.pool != DepthPool::Smoke || (d.add.pos.y > 0 && d.delay > 0.2f));
+	out.clear();
+	HitPlan(c, {0, -200, 0}, -300, 1, r, out);
+	KT1_CHECK_EQ(out.size(), 1u + 22u + 16u);
+	out.clear();
+	KT1_CHECK(HitPlan(c, {0, 0, 0}, -100, 2, r, out) == DepthMedium::Surface && out.size() == 6u);
+	out.clear();
+	const Fx::Vec3 from{10, 0, 0};
+	InterceptPlan(c, &from, {0, -20, 0}, -100, r, out);
+	KT1_CHECK(out.size() == 3u + 1u + 8u + 8u && Near(out[3].delay, 0.12f));
+	out.clear();
+	EntryPlan(c, 0, 0, r, out);
+	KT1_CHECK_EQ(out.size(), 15u);
+	DepthState s;
+	KT1::FxDraw::ParticlePoolConfig pool;
+	pool.max = 16;
+	for (auto& q: s.pools) InitPool(q, pool);
+	c.per_frame = 10;
+	s.plan = out;
+	EmitDepth(s, c, 1.0f, 1);
+	KT1_CHECK(s.stats.particles == 10 && s.stats.skipped == 1 && s.plan.empty());
+}

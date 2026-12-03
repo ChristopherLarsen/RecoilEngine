@@ -1,0 +1,51 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxFields: the GL halves of the shields and the cloaks: one instanced draw of a unit sphere each.
+
+#ifndef KT1_FIELD_RENDER_H
+#define KT1_FIELD_RENDER_H
+
+#include <memory>
+
+#include "Game/KT1/Draw/FxFields/Cloak.h"
+#include "Game/KT1/Draw/FxFields/Shields.h"
+
+namespace KT1 {
+
+class FrameFacts;
+
+namespace FxDraw {
+struct FxGl;
+}
+
+namespace FxFields {
+
+class ShieldRenderer {
+public:
+	ShieldRenderer();
+	~ShieldRenderer();
+	bool Init(const ShieldConfig& config);
+	void Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list, const FrameFacts& facts, float now);
+	void Kill();
+private:
+	std::unique_ptr<KT1::FxDraw::FxGl> gl;
+};
+
+class CloakRenderer {
+public:
+	CloakRenderer();
+	~CloakRenderer();
+	bool Init(const CloakConfig& config);
+	// refract: the picture behind is copied first and bent
+	void Draw(const KT1::FxDraw::InstanceList<CloakInstance>& list, const FrameFacts& facts, float now, bool refract);
+	void Kill();
+private:
+	void CopyScreen();
+	std::unique_ptr<KT1::FxDraw::FxGl> gl;
+	unsigned screen = 0;
+	int screenW = 0, screenH = 0;
+};
+
+} // namespace FxFields
+} // namespace KT1
+
+#endif
