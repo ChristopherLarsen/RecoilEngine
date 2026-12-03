@@ -208,28 +208,6 @@ bool Panel::Enter(lua_State* state) {
 	return true;
 }
 
-void Panel::PushEffects(lua_State* state) {
-	if (effects.empty()) {
-		lua_pushnil(state);
-		return;
-	}
-	lua_createtable(state, static_cast<int>(effects.size()), 0);
-	int i = 0;
-	for (const auto& [path, args]: effects) {
-		lua_createtable(state, static_cast<int>(args.size()) + 1, 1);
-		lua_pushlstring(state, path.data(), path.size());
-		lua_rawseti(state, -2, 1);
-		for (size_t a = 0; a < args.size(); ++a) {
-			PushValue(state, args[a]);
-			lua_rawseti(state, -2, static_cast<int>(a) + 2);   // after the path
-		}
-		lua_pushinteger(state, static_cast<int>(args.size()) + 1);
-		lua_setfield(state, -2, "n");
-		lua_rawseti(state, -2, ++i);
-	}
-	effects.clear();
-}
-
 int Panel::DoStep(lua_State* state) {
 	auto* outer = L;
 	if (!Enter(state)) return 0;
@@ -239,8 +217,7 @@ int Panel::DoStep(lua_State* state) {
 	Update(static_cast<float>(lua_tonumber(state, 2)));
 	L = outer;
 	lua_pushboolean(state, true);
-	PushEffects(state);
-	return 2;
+	return 1;
 }
 
 int Panel::DoEvent(lua_State* state) {
@@ -253,9 +230,14 @@ int Panel::DoEvent(lua_State* state) {
 	L = outer;
 	lua_pushboolean(state, true);
 	lua_insert(state, base + 1);
-	PushEffects(state);
-	lua_insert(state, base + 2);
-	return results + 2;   // DESIGN: argument place or text format
+	return results + 1;
+}
+
+std::string Panel::WidgetFile() const {
+	const std::string replaces = Info().replaces;   // "LuaUI/Widgets/<file>.lua ..."
+	const auto end = replaces.find(".lua");
+	const auto slash = replaces.rfind('/', end);
+	return replaces.substr(slash + 1, end - slash - 1);
 }
 
 int Panel::DoDoors(lua_State* state) const {
@@ -263,10 +245,7 @@ int Panel::DoDoors(lua_State* state) const {
 	lua_createtable(state, static_cast<int>(entry.doors.size()), 1);
 	lua_pushinteger(state, entry.layer);
 	lua_setfield(state, -2, "layer");
-	const std::string replaces = Info().replaces;   // "LuaUI/Widgets/<file>.lua ..."
-	const auto end = replaces.find(".lua");
-	const auto slash = replaces.rfind('/', end);
-	lua_pushstring(state, replaces.substr(slash + 1, end - slash - 1).c_str());
+	lua_pushstring(state, WidgetFile().c_str());
 	lua_setfield(state, -2, "file");
 	int i = 0;
 	for (const auto& door: entry.doors) {

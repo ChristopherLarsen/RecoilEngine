@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Core/HudHost/PanelGeometry.h"
 #include "Game/KT1/Core/HudHost/PanelVisibility.h"
+#include "Game/KT1/Host/HudDriver.h"
 #include "Game/KT1/KT1Registry.h"
 
 #include "Lua/LuaHandle.h"
@@ -276,6 +277,8 @@ void PushHudHostBridge(lua_State* L) {
 	LuaPushNamedCFunc(L, "StartLayout", LStartLayout);
 	LuaPushNamedCFunc(L, "OpenDocument", LOpenDocument);
 	LuaPushNamedCFunc(L, "CloseDocument", LCloseDocument);
+	LuaPushNamedCFunc(L, "Widgets", HudDriver::LWidgets);
+	LuaPushNamedCFunc(L, "Bind", HudDriver::LBind);
 }
 
 } // namespace KT1
