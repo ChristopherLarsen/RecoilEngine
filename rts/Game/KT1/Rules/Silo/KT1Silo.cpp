@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/spc_silo.lua (REQ SPC-001 to SPC-004, SPC-011, SPC-013, CMB-010 R10, CMB-015). While it is on that gadget
 //             hands its call-ins over at its own place and keeps GG.SpcSilo as a view for the relay, the AI and the tests.
 // Switch:     mod option kt1_silo (default off); needs kt1_economy, kt1_shields and kt1_defence on
-// Config:     gamedata/kt1/silo.lua: elmos_per_mu. Values and per-def data come from the gadget (Values, Defs), and are saved.
+// Config:     elmos_per_mu (default 8, no file). Values and per-def data come from the gadget (Values, Defs), and are saved.
 // Timer:      KT1::Silo
 // Lua:        Spring.KT1.Silo (SiloLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -55,7 +55,7 @@ CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_c
 Silo::Silo() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_silo.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
 void Silo::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 1 map square = 8 elmos
 	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
 }
 void Silo::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }

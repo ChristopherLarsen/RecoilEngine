@@ -5,7 +5,7 @@
 //             MOV-015 R3). While it is on those gadgets hand their call-ins over, each at its own place, and keep GG.SpcCargo and
 //             GG.SpcStaging as views; what happens to cargo that dies stays with ord_cargo_death.lua.
 // Switch:     mod option kt1_carry (default off); needs kt1_economy and kt1_fuel on
-// Config:     gamedata/kt1/carry.lua: elmos_per_mu. Values and per-def data come from the gadgets (Values, Defs), so data=design reads
+// Config:     elmos_per_mu (default 8, no file). Values and per-def data come from the gadgets (Values, Defs), so data=design reads
 //             the same files as the Lua; both are saved.
 // Timer:      KT1::Carry
 // Lua:        Spring.KT1.Carry (CarryLua.cpp)
@@ -43,7 +43,7 @@ constexpr const char* NAME = "Carry";
 
 Carry::Carry() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_cargo.lua, spc_staging.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
-void Carry::LoadConfig(const LuaTable& t) { MU = t.GetFloat("elmos_per_mu", 0.0f); }
+void Carry::LoadConfig(const LuaTable& t) { MU = t.GetFloat("elmos_per_mu", 8.0f); }   // DESIGN: 1 map unit = 1 map square = 8 elmos
 void Carry::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
 
 Carry* Carry::Find() {

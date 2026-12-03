@@ -4,7 +4,7 @@
 //
 // Replaces:   the rest of LuaRules/Gadgets/int_coverage.lua (its GameFrame and unit call-ins; the passes were native already)
 // Switch:     mod option kt1_intelcoverage = 0 / 1. No check mode: it feeds back into what it reads
-// Config:     gamedata/kt1/intelcoverage.lua (elmos_per_mu); the rule's values and per-def data come from the gadget (Values, Defs)
+// Config:     elmos_per_mu (default 8, no file); the rule's values and per-def data come from the gadget (Values, Defs)
 // Needs:      Intel, IntelLos, IntelFacts, IntelMemory and Economy on
 // Phases:     none: int_coverage's call-ins drive it, at its layer
 // State:      Core/IntelCoverage/CoverageState.h
@@ -59,7 +59,7 @@ IntelCoverage* IntelCoverage::Find() {
 	return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<IntelCoverage*>(r) : nullptr;
 }
 
-void IntelCoverage::LoadConfig(const LuaTable& cfg) { elmosPerMu = cfg.GetFloat("elmos_per_mu", 0); }
+void IntelCoverage::LoadConfig(const LuaTable& cfg) { elmosPerMu = cfg.GetFloat("elmos_per_mu", 8.0f); }   // DESIGN: 1 map unit = 1 map square = 8 elmos
 void IntelCoverage::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", elmosPerMu); }
 
 void IntelCoverage::Start() {

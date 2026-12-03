@@ -4,7 +4,7 @@
 //
 // Replaces:   LuaRules/Gadgets/cmb_hullturn.lua (it runs when this rule is off or in check mode)
 // Switch:     mod option kt1_hullturn = 0 (default) / 1 / check
-// Config:     gamedata/kt1/hullturn.lua (HullTurnConfig.h has the keys, defaults and labels)
+// Config:     none: HullTurnConfig.h has the values and labels
 // Phases:     FrameStart  tracks finished and destroyed units. The visit of the due ones (turning, or (f + id) % check == 0)
 //             runs from cmb_hullturn's GameFrame (layer 10: Spring.KT1.HullTurn.Step) once it calls CallsStep, else here
 // State:      per unit: turning, free (Core/HullTurn); in the sync checksum when on

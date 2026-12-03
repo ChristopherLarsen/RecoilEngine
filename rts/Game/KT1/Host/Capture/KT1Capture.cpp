@@ -7,7 +7,7 @@
 //             data/kt1/captures/<name>.json from the game archive; kt1_capture_ab=<system> takes every shot twice at
 //             one held sim frame, with that unsynced KT1 system off and then on (Registry::SetEnabled). In capture mode
 //             its Lua stays loaded and draws the off side (KT1.StandDown, LUA-FREE F01).
-// Config:     gamedata/kt1/capture.lua: settle_draws (a script's own value wins).
+// Config:     settle_draws, default 8 (a script's own value wins).
 // Phases:     a draw system (Host/DrawPhases, F06): PreDraw applies the shot's camera, side, clock, time offset and
 //             random seed before the frame's world update; FrameEnd reads the frame back before the buffer swap.
 // Hooks:      KT1Capture.h HoldAt: one line in the server's frame loop, in its own commit.
@@ -152,7 +152,7 @@ namespace Capture {
 				return;
 			}
 			Script script;
-			script.settle = cfg.GetInt("settle_draws", 0);
+			script.settle = cfg.GetInt("settle_draws", 8);   // DESIGN: drawn frames with a shot's camera and side before the read-back
 			const std::string why = CaptureCore::ParseScript(text, script);
 			if (!why.empty()) {
 				LOG_L(L_ERROR, "[KT1CAPTURE] refused: %s: %s", path.c_str(), why.c_str());
