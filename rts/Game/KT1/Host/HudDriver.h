@@ -9,12 +9,20 @@
 #ifndef KT1_HOST_HUD_DRIVER_H
 #define KT1_HOST_HUD_DRIVER_H
 
+#include <string>
+
 struct lua_State;
 
 namespace KT1::HudDriver {
 
 int LWidgets(lua_State* L);
 int LBind(lua_State* L);
+// an event of a driven panel with the count values on the top, which the results replace (a true first; false alone: it is off)
+int Send(lua_State* L, const char* panel, const char* event, int count);
+// the C functions of the "lua" and "take" doors (UI/HudHost/Glue.h): with the bridge, WG and Spring on the top, which it takes;
+// false: it has no function of this name. Set once, at the start
+using DoorFunctions = bool (*)(lua_State* L, const std::string& door);
+void SetDoorFunctions(DoorFunctions run);
 
 } // namespace KT1::HudDriver
 

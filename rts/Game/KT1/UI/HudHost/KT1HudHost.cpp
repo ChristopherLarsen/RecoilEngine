@@ -9,6 +9,7 @@
 // Doc:        game-build docs/engine/rules/hudhost.md
 
 #include "HudStore.h"
+#include "Glue.h"
 #include "HudDocument.h"
 #include "HudStatusPanel.h"
 #include "IconsWidget.h"
@@ -34,6 +35,7 @@ public:
 
 	void Start() override { DrawPhases::Add(this); }
 	void PushLua(lua_State* L) override {
+		HudDriver::SetDoorFunctions(HudGlue::Run);
 		LuaPushNamedCFunc(L, "Core", HudCore::LCore);
 		LuaPushNamedCFunc(L, "Icons", IconsWidget::LMake);
 		LuaPushNamedCFunc(L, "Widgets", HudDriver::LWidgets);

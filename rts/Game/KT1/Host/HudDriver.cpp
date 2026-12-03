@@ -193,6 +193,23 @@ void RunEffects(lua_State* L, const Link& l, const std::vector<HudKit::Effect>& 
 
 // ---- calls into the panel ----
 
+DoorFunctions doorFunctions = nullptr;           // set once, at the start
+// a "lua" or "take" door: the C function, else the one of the Lua data
+void DoorFunction(lua_State* L, const Link& l, const Door& d) {
+	lua_checkstack(L, SPARE);
+	const int top = lua_gettop(L);
+	for (const int ref: {l.self, l.wg, l.spring}) Ref(L, ref);
+	if (doorFunctions != nullptr && doorFunctions(L, d.name)) return lua_settop(L, top);
+	if (l.data != LUA_NOREF) {
+		Ref(L, l.data);
+		lua_getfield(L, -1, d.name);
+		lua_remove(L, -2);   // DESIGN: the data table
+		lua_insert(L, top + 1);
+		if (lua_isfunction(L, top + 1)) lua_call(L, 3, 0);   // DESIGN: the bridge, WG, Spring
+	}
+	lua_settop(L, top);
+}
+
 // The panel's call is done: its results (true first; nothing: it is off) are above base. Runs the effects, the questions' second
 // round and the take; returns how many results stay on the stack, at least a false.
 int Finish(lua_State* L, Link& l, int base) {
@@ -217,12 +234,7 @@ int Finish(lua_State* L, Link& l, int base) {
 		lua_settop(L, self - 1);
 		if (taken) {
 			for (const auto& d: l.entry.doors) {
-				if (std::string_view(d.kind) != "take" || l.data == LUA_NOREF) continue;
-				Ref(L, l.data);
-				lua_getfield(L, -1, d.name);
-				lua_remove(L, -2);   // DESIGN: the data table
-				for (const int ref: {l.self, l.wg, l.spring}) Ref(L, ref);
-				lua_call(L, 3, 0);   // DESIGN: the bridge, WG, Spring
+				if (std::string_view(d.kind) == "take") DoorFunction(L, l, d);
 			}
 			if (l.onTake != LUA_NOREF) {
 				Ref(L, l.onTake);
@@ -417,12 +429,7 @@ int LInitialize(lua_State* L) {
 		else if (kind == "action" || kind == "intercept") l->late.push_back(&d);
 		else if (kind == "on") CallWith(L, *l, "WG.hud.on", d, LNothing);
 		else if (kind == "start") Event(L, *l, d.event, Arguments(L, *l, d, 1, 0));
-		else if (kind == "lua" && l->data != LUA_NOREF) {
-			Ref(L, l->data);
-			lua_getfield(L, -1, d.name);
-			for (const int ref: {l->self, l->wg, l->spring}) Ref(L, ref);
-			lua_call(L, 3, 0);   // DESIGN: the bridge, WG, Spring
-		}
+		else if (kind == "lua") DoorFunction(L, *l, d);
 	}
 	lua_settop(L, 1);
 	Late(L, *l);
@@ -549,6 +556,13 @@ bool Listed(lua_State* L, int only, const std::string& base) {   // main.lua's l
 }
 
 } // namespace
+
+void SetDoorFunctions(DoorFunctions run) { doorFunctions = run; }
+int Send(lua_State* L, const char* panel, const char* event, int count) {
+	if (auto* l = Find(panel)) return Event(L, *l, event, count);
+	lua_pop(L, count);
+	return 0;
+}
 
 int LWidgets(lua_State* L) {
 	enum Place { WG = 1, SPRING, DATA, ONLY };   // DESIGN: argument places
