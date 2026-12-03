@@ -3,6 +3,7 @@
 // Check computes the shadow cap and score answers before the Lua hooks drive the world.
 
 #include "UnitCapWorld.h"
+#include "UnitCapApi.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
 #include "Game/GameSetup.h"
@@ -282,6 +283,16 @@ private:
 		lua_pushboolean(L, allowed);
 		return 1;
 	}
+public:
+	static bool NativeSpawn(int def, int team) {
+		UnitCap* r = static_cast<UnitCap*>(Registry::Get().Find("UnitCap"));
+		if (r == nullptr || r->SwitchMode() != Mode::On || !r->initialized || r->cap.AllowSpawn(r->world, def, team)) return true;
+		const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
+		LOG("[MCH] script spawn of %s refused: army %d is at its unit cap", ud != nullptr ? ud->name.c_str() : "?", team);
+		return false;
+	}
+
+private:
 	static int LAllowSpawn(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
@@ -399,6 +410,10 @@ private:
 };
 
 } // namespace
+
+namespace UnitCapApi {
+bool AllowSpawn(int def, int team) { return UnitCap::NativeSpawn(def, team); }
+} // namespace UnitCapApi
 
 KT1_REGISTER_SYSTEM(UnitCap, 3300, UnitCap)
 

@@ -1,0 +1,64 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Rules: the engine as a ported gadget used it: each function is the Spring.* call of its comment, the same writes in the same order.
+// For rules without a check mode (their gadget hands its call-ins over), which ask no Check::MayWrite. Unit lists leave fakes out, as the
+// game's gadgets see them (gamedata/fake_units.lua).
+
+#ifndef KT1_RULES_COMMON_DOORS_H
+#define KT1_RULES_COMMON_DOORS_H
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Host/SimContext.h"
+#include "Lua/LuaRulesParams.h"
+
+class CCommandQueue;
+class CUnit;
+struct lua_State;
+struct UnitDef;
+struct Command;
+
+namespace KT1::Doors {
+
+constexpr int32_t NO_UNIT = -1;   // DESIGN: no such unit, team or weapon
+constexpr int32_t ALLIED = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+constexpr int32_t INLOS = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;
+constexpr int32_t PUBLIC = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_PUBLIC;
+
+SimContext Now();                                                         // a context for an Economy call at this step
+CUnit* Unit(int32_t id);                                                  // ValidUnitID: else nullptr
+CUnit* Living(int32_t id);                                                // valid and not GetUnitIsDead
+std::vector<int32_t> AllUnits();                                          // GetAllUnits
+std::vector<int32_t> TeamUnits(int32_t team);                             // GetTeamUnits
+std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team = NO_UNIT);   // GetUnitsInCylinder(x, z, radius[, team])
+const CCommandQueue& Queue(const CUnit& u);                               // GetUnitCommands' queue
+bool Paused(const CUnit& u);                                              // GG.Eco.Paused: a wait in front of any builder's queue
+int32_t Building(const CUnit& u);                                         // GetUnitIsBuilding: NO_UNIT: none
+
+void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);   // GiveOrderToUnit
+void Param(CUnit& u, const char* name, float value, int32_t los = 0);     // SetUnitRulesParam; los 0: as it is
+void Param(CUnit& u, const char* name, const std::string& value, int32_t los = 0);
+void TeamParam(int32_t team, const char* name, float value, int32_t los = 0);   // SetTeamRulesParam
+float ParamOf(const CUnit& u, const char* name, float none);              // GetUnitRulesParam of a number
+void Health(CUnit& u, float value);                                       // SetUnitHealth(u, value)
+void HealthAndBuild(CUnit& u, float health, float build);                 // SetUnitHealth(u, { health, build })
+CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int32_t team);   // CreateUnit; nullptr: the unit limit
+void Kill(CUnit& u, bool selfDestruct, bool reclaimed, CUnit* attacker = nullptr);            // DestroyUnit
+void Damage(CUnit& u, float damage, CUnit* attacker);                     // AddUnitDamage(u, damage, 0, attacker)
+void Goal(CUnit& u, float x, float y, float z, float radius);             // SetUnitMoveGoal
+void Place(CUnit& u, float x, float z);                                   // SetUnitPosition(u, x, z)
+void PlaceAt(CUnit& u, float x, float y, float z);                        // SetUnitPosition(u, x, y, z)
+bool Give(CUnit& u, int32_t team, bool given = true);                     // TransferUnit
+
+// what a rule leaves for its gadget's Lua to do, taken by Push after each call: { { kind, number... }, ... } or nil
+struct Note {
+	std::string kind;
+	std::vector<float> values;
+	std::string text;                                                     // not empty: after the numbers
+};
+int PushNotes(lua_State* L, std::vector<Note>& notes);
+
+} // namespace KT1::Doors
+
+#endif

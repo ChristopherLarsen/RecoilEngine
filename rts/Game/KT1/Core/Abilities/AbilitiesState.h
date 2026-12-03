@@ -1,0 +1,157 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: special abilities and command unit upgrades (spc_abilities.lua, unit_cmd_upgrades.lua): what the rule keeps and the pure
+// sums and book-keeping on it. Float maths in the Lua's order. No engine include.
+
+#ifndef KT1_CORE_ABILITIES_STATE_H
+#define KT1_CORE_ABILITIES_STATE_H
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace KT1::Core::Abilities {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
+constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
+constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
+
+struct Kind {   // a drone kind's work and costs
+	float work = 0, mass = 0, energy = 0;
+	template<class A> void Walk(A& a) { a(work, mass, energy); }
+};
+struct Def {
+	std::optional<float> shareM, shareE;   // SPC-007
+	std::optional<float> reach;            // SPC-008: an engineering station's assist reach
+	bool exact = false;
+	std::optional<Kind> kind;              // SPC-016: its drone kind, or the carrier's
+	int32_t drones = 0;
+	bool carrier = false, toggle = false, removeUpgrade = false, fixedTime = false;   // SPC-016 command-unit carriers
+	int32_t count = -1, unit = 0;          // DESIGN: -1 no drone_count; unit: the drone's def
+	float fixed = 0, retask = 0;
+	int32_t upgrades = 0;                  // 1 + its upgrade set, 0: none
+	template<class A> void Walk(A& a) {
+		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades);
+	}
+};
+struct Upgrade {
+	int32_t name = 0, slot = 0;            // the name's place in the list, from 1
+	bool drone = false;
+	float work = 0, mass = 0, energy = 0, healthAdd = 0, regenAdd = 0, damageAdd = 0, massAdd = 0, energyAdd = 0;
+	std::optional<float> rate, rangeUp;
+	int32_t requires_ = 0;                 // a name's place, 0: none
+	std::vector<int32_t> removes;
+	template<class A> void Walk(A& a) {
+		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes);
+	}
+};
+enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, ROLES };   // DESIGN: the command unit's upgrades by name
+struct Values {
+	float regen = 0, gunDamage = 0, gunRange = 0, shotRange = 0, buildRate = 0;
+	float removeWork = 0, removeMass = 0, removeEnergy = 0;
+	float flat = 0, kE = 0, exponent = 1, capE = 0, delay = 0, kT = 0, capT = 0, arrivalRadius = 0, arrivalDamage = 0;   // CMD-008 v5 R5
+	std::array<int32_t, ROLES> roles{};
+	std::optional<Kind> drone;             // the command unit's drone kind
+	template<class A> void Walk(A& a) {
+		a(regen, gunDamage, gunRange, shotRange, buildRate, removeWork, removeMass, removeEnergy, flat, kE, exponent, capE, delay, kT, capT, arrivalRadius,
+			arrivalDamage, roles, drone);
+	}
+};
+
+struct Station {
+	std::vector<int32_t> drones;
+	int32_t want = 0, serial = 0;
+	std::optional<float> job;
+	float pend = 0;
+	template<class A> void Walk(A& a) { a(drones, want, serial, job, pend); }
+};
+struct Job {
+	float progress = 0, pend = 0;
+	int32_t serial = 0;
+	template<class A> void Walk(A& a) { a(progress, pend, serial); }
+};
+struct Work {   // an order: command and target
+	int32_t id = 0;
+	float target = 0;
+	bool operator==(const Work&) const = default;
+	template<class A> void Walk(A& a) { a(id, target); }
+};
+struct Carrier {
+	int32_t def = 0, upgrades = 0, serial = 0;
+	bool toggle = true, ownRate = false;   // ownRate: the upgrades' current rate
+	std::vector<int32_t> drones;
+	std::optional<Kind> kind;
+	std::optional<Job> job;
+	std::map<int32_t, Work> given;
+	std::set<int32_t> docked;
+	std::optional<Work> work;
+	int32_t workSince = 0, spawned = 0;    // spawned: the last drone's frame
+	std::optional<float> rate;             // a test's
+	template<class A> void Walk(A& a) { a(def, upgrades, serial, toggle, ownRate, drones, kind, job, given, docked, work, workSince, spawned, rate); }
+};
+enum class Task : int32_t { Install = 0, Remove = 1, Teleport = 2 };   // DESIGN: the codes of the Lua doors
+struct TaskNow {
+	int32_t tag = 0, kind = 0, name = 0, slot = 0, serial = 0;
+	float progress = 0, pend = 0, spentM = 0, spentE = 0, work = 0, mass = 0, energy = 0, time = 0, x = 0, z = 0;
+	template<class A> void Walk(A& a) { a(tag, kind, name, slot, serial, progress, pend, spentM, spentE, work, mass, energy, time, x, z); }
+};
+struct Upgraded {
+	int32_t team = 0, set = 0;
+	std::array<int32_t, SLOTS> slots{};    // a name's place, 0: empty
+	std::set<int32_t> installed;
+	float bonusHealth = 0, baseRate = 0, rate = 0;
+	bool other = false, carrier = false;
+	std::optional<TaskNow> task;
+	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, other, carrier, task); }
+};
+enum class AskKind : int32_t { Station = 0, Carrier = 1, Assist = 2, Task = 3 };   // DESIGN: the save's codes
+struct Ask {
+	int32_t kind = 0, unit = 0, serial = 0, job = 0;
+	float part = 0;
+	template<class A> void Walk(A& a) { a(kind, unit, serial, job, part); }
+};
+
+struct State {
+	std::vector<Def> defs;                 // by unit def id
+	Values values;
+	std::vector<std::map<int32_t, Upgrade>> sets;   // by upgrade set, by name place
+	std::vector<std::string> names;        // from place 1
+	std::set<int32_t> stationUnits, assistOff;
+	std::map<int32_t, int32_t> assisting;  // station -> construction
+	std::map<int32_t, float> assistPend;
+	std::map<int32_t, Station> stations;
+	std::map<int32_t, int32_t> droneOwner, cmdDroneOwner;
+	std::optional<std::vector<int32_t>> handing;   // SPC-016 R5: drones passing to the station being created
+	std::map<int32_t, Carrier> carriers;
+	std::map<int32_t, Upgraded> units;
+	std::map<int32_t, Ask> asks;
+	int32_t nextSerial = 1, nextAsk = 1, droneDef = 0;
+	template<class A> void Walk(A& a) {
+		a(defs, values, sets, names, stationUnits, assistOff, assisting, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+			nextSerial, nextAsk, droneDef);
+	}
+	const Def& Of(int32_t def) const;
+	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade
+	int32_t Want(const Carrier& c) const;
+	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
+	void Install(Upgraded& u, const Upgrade& up) const;
+	void Empty(Upgraded& u, const Upgrade& up) const;             // removes it and what goes with it, its slot left as is
+	int32_t DroneUpgrades(const Upgraded& u) const;
+};
+
+struct Effects {   // CMD-008 R1 to R4 of the installed set
+	float healthAdd = 0, regen = 0, rate = 0, gunDamage = 0, gunRange = 0, shotRange = 0, mass = 0, energy = 0;
+	bool teleport = false;
+	int32_t drones = 0;
+};
+Effects EffectsOf(const State& s, const Upgraded& u);
+float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
+	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
+
+} // namespace KT1::Core::Abilities
+
+#endif
