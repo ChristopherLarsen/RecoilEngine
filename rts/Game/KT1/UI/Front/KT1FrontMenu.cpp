@@ -44,7 +44,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		if (SwitchMode() != Mode::On || M::ModOption("frontend") != "1") return {};
 		return {-1900, {   // DESIGN: the widget's layer
-			{"step", "", "", {}},
+			{"step", "", "", {"frontDo.Poll"}},
 			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus", "keyMods.shift"}},
 			{"api", "fe.Go", "go"},
 			{"api", "fe.Back", "back"},
