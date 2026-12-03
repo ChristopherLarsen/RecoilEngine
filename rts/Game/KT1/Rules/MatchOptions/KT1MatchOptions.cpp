@@ -208,7 +208,7 @@ public:
 		} else {
 			expected = resolved.result.config;
 		}
-		const bool expectedStarted = liveFacade && gs->frameNum >= 1; // MCH-001 R5
+		const bool expectedStarted = liveFacade && gs->GetLuaSimFrame() >= 1; // MCH-001 R5
 		if (!MO::LoadChecked(in, resolved.result.config, started, expected, expectedStarted)) return false;
 		const uint32_t n = in.U32();
 		if (!in.Ok() || n > MAX_UNITS) return false;
@@ -231,7 +231,7 @@ public:
 		MO::Config saved;
 		if (!ReadPublishedConfig(saved)) return false;
 		resolved.result.config = std::move(saved);
-		started = gs->frameNum >= 1; // MCH-001 R5: match options freeze on its first sim frame.
+		started = gs->GetLuaSimFrame() >= 1; // MCH-001 R5: match options freeze on its first sim frame.
 		LOG("[KT1] MatchOptions restored state source=legacy-params started=%d", int(started));
 		return true;
 	}
@@ -418,7 +418,7 @@ private:
 		const int t = lua_isnumber(L, 2) ? lua_toint(L, 2) : -1;
 		const bool allied = both && teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(t) &&
 			MO::TruceAllied(a, t, [](int from, int to) { return teamHandler.AlliedTeams(from, to); });
-		const bool v = MO::Truce(r->setup, both, allied, gs->frameNum);
+		const bool v = MO::Truce(r->setup, both, allied, gs->GetLuaSimFrame());
 		Native(r, "truce", a, t, 0, v);
 		if (!both) return 0; // GG.Options.Truce could return nil when either team was absent.
 		lua_pushboolean(L, v);

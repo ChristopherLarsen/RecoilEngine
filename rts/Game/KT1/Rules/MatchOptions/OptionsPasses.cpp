@@ -110,7 +110,7 @@ void Publish(const std::string& id, const MO::Value& v) {
 bool Truce(const MO::Setup& s, int32_t a, int32_t t) {
 	const bool allied = a >= 0 && t >= 0 && teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(t) &&
 		MO::TruceAllied(a, t, [](int from, int to) { return teamHandler.AlliedTeams(from, to); });
-	return MO::Truce(s, a >= 0 && t >= 0, allied, gs->frameNum);
+	return MO::Truce(s, a >= 0 && t >= 0, allied, gs->GetLuaSimFrame());
 }
 
 void Frame(Book& b, const std::string& pass, int32_t f) {

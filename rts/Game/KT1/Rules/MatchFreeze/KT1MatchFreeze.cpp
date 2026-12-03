@@ -105,7 +105,7 @@ public:
 		std::vector<int32_t> units = Doors::AllUnits();
 		std::sort(units.begin(), units.end());
 		for (const int32_t id : units) if (CUnit* u = Doors::Unit(id)) Stop(*u);   // before the refusals: the STOP passes
-		state.at = gs->frameNum;
+		state.at = gs->GetLuaSimFrame();
 		Doors::GameParam("mch_frozen_frame", static_cast<float>(state.at), Doors::PUBLIC);
 		std::vector<int32_t> shots;                                              // F2
 		{

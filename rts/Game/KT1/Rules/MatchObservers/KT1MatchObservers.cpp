@@ -99,10 +99,10 @@ private:
 		const MatchFacts::Sender who = MatchFacts::Player(p);
 		if (!who.known) return;
 		state.roles.try_emplace(p, MO::RoleOf(who.spectator, who.team));
-		if (gs->frameNum <= 0) return;                             // before the start the lobby decides
+		if (gs->GetLuaSimFrame() <= 0) return;                             // before the start the lobby decides
 		const char* kind = who.spectator ? "observer" : "player";
 		const char* why = MO::JoinRefusal(who.spectator, MatchOptionsApi::Yes("observers"));
-		LOG("[MCH] observers: late join %s %s (%d) frame %d: %s%s%s", kind, who.name.c_str(), p, gs->frameNum, why == nullptr ? "accepted" : "refused",
+		LOG("[MCH] observers: late join %s %s (%d) frame %d: %s%s%s", kind, who.name.c_str(), p, gs->GetLuaSimFrame(), why == nullptr ? "accepted" : "refused",
 			why == nullptr ? "" : " - ", why == nullptr ? "" : why);
 		if (why != nullptr) state.roles.erase(p);
 	}

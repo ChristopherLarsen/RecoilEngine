@@ -121,7 +121,7 @@ public:
 			a.y = N(luaL_optnumber(L, first + static_cast<int>(ARG_5), 0));
 			a.z = N(luaL_optnumber(L, first + static_cast<int>(ARG_6), 0));
 			a.facing = OptInt(L, first + static_cast<int>(ARG_7), 0);
-			lua_pushboolean(L, Creation(a, gs->frameNum).allow);
+			lua_pushboolean(L, Creation(a, gs->GetLuaSimFrame()).allow);
 			return 1;
 		}
 		else if (callin == "AllowUnitTransfer") {
