@@ -27,7 +27,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-25, {
+		return {-25, {   // DESIGN: the widget's layer
 			{"api", "hudAlerts.Raise", "raise"},
 			{"api", "hudAlerts.Jump", "jump"},
 			{"api", "hudAlerts.Live", "live"},

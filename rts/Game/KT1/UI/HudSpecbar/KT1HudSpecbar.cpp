@@ -34,7 +34,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-38, {
+		return {-38, {   // DESIGN: the widget's layer
 			{"api", "hudSpecbar.Step", "step"},
 			{"api", "hudSpecbar.Refresh", "refresh"},
 			{"api", "hudSpecbar.Seek", "seek"},

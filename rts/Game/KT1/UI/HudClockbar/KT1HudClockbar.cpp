@@ -33,7 +33,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-35, {
+		return {-35, {   // DESIGN: the widget's layer
 			{"api", "hudScore.ClockBar", "draw"},
 			{"api", "hudScore.StepSpeed", "step"},
 			{"api", "hudScore.OverBar", "over"},

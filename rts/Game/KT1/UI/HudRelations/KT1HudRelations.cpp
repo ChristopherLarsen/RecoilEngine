@@ -25,7 +25,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-37, {
+		return {-37, {   // DESIGN: the widget's layer
 			{"api", "hudRelations.Toggle", "toggle"},
 			{"api", "hudRelations.IsOpen", "open"},
 			{"api", "hudRelations.ShareAmount", "shareamount"},

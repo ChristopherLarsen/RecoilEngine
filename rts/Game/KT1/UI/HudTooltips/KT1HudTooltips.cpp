@@ -40,7 +40,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-20, {
+		return {-20, {   // DESIGN: the widget's layer
 			{"api", "hudTooltips.Shown", "shown"},
 			{"api", "hudTooltips.Hide", "hide"},
 			{"api", "hudTooltips.ShowFor", "showfor"},

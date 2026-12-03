@@ -24,7 +24,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-40, {
+		return {-40, {   // DESIGN: the widget's layer
 			{"api", "hudSession.MenuOpen", "menuopen"},
 			{"api", "hudSession.SetMenu", "menu"},
 			{"api", "hudSession.Paused", "paused"},

@@ -22,7 +22,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-36, {
+		return {-36, {   // DESIGN: the widget's layer
 			{"api", "hudConnection.Refresh", "refresh"},
 			{"api", "hudConnection.Shown", "shown"},
 		}};

@@ -177,7 +177,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-90, {
+		return {-90, {   // DESIGN: the widget's layer
 			{"api", "hudEconomy.State", "state"},
 			{"api", "hudEconomy.ToggleRateMode", "toggle"},
 			{"api", "hudEconomy.RateMode", "ratemode"},

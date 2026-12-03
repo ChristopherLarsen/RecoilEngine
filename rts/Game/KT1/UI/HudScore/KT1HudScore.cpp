@@ -84,7 +84,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-35, {
+		return {-35, {   // DESIGN: the widget's layer
 			{"api", "hudScore.Refresh", "redraw"},
 			{"api", "hudScore.Mode", "mode"},
 			{"api", "hudScore.CycleMode", "cycle"},
