@@ -90,11 +90,20 @@ public:
 	virtual std::vector<Value> Call(const std::string&, const std::vector<Value>&) { return {}; }
 };
 
+struct HostIds {
+	const char* body = "fe-body";
+	const char* screen = "fe-screen";
+	const char* dialog = "fe-dialog";
+	const char* modal = "fe-modal";
+	const char* toast = "fe-toast";
+};
+
 class Host {
 public:
-	Host(): screen(*this, "fe-screen"), box(*this, "fe-dialog") {}
+	explicit Host(const HostIds& i = {}): ids(i), screen(*this, i.screen), box(*this, i.dialog) {}
 
-	bool Attach();                      // the open document "fe-body" of the context "hud"
+	const HostIds ids;
+	bool Attach();                      // the open document of the context "hud"
 	void Detach();
 	Rml::ElementDocument* Document() const;
 	Rml::Element* El(const std::string& id) const;
@@ -108,6 +117,8 @@ public:
 	void Open(Dialog d);
 	void Close();
 	bool DialogOpen() const { return open; }
+	bool DialogCancels() const;         // the open dialog has a cancel button
+	float ToastLeft() const { return toast; }
 	bool DialogKey(int key);
 	void Confirm(const std::string& title, const std::string& text, const std::string& yes, Fn fn);
 	void Toast(const std::string& text, float seconds);
@@ -127,6 +138,9 @@ public:
 	const Value& Recall(const std::string& key) const { return profile.At(Value(key)); }
 	void Remember(const std::string& key, const Value& value);
 	void RememberFolders();
+	std::string Folder() const { return Folder("setup_writedir", "writedir"); }        // the write folder, empty: not known
+	std::string ConfigFile() const { return Folder("setup_config", "config"); }
+	std::string InFolder(const std::string& file) const { return Folder().empty() ? file : Folder() + "/" + file; }
 
 	Value outside = Value::Table();     // what Lua still owns: the HUD's and the sound's option rows, the HUD's scale
 	bool overlay = false;               // over a running match

@@ -1,9 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: Front (version 1, LUA-FREE FRONT). The menu screens outside a match, drawn natively into the front
 // end's document. The main menu with its offers, the skirmish setup, the credits,
-// Options, the replay browser, the first run.
+// Options, the replay browser, the first run, the score screen.
 //
-// Replaces:   code/LuaUI/frontend/screens/{main,skirmish,credits,tutorial,showcase,options,replays,firstrun}.lua. The router (widgets/fe_core.lua) and
+// Replaces:   code/LuaUI/frontend/screens/{main,skirmish,credits,tutorial,showcase,options,replays,firstrun,stats}.lua. The router (widgets/fe_core.lua) and
 //             the screens still in Lua stay: the router has each native screen as one entry (screens/native.lua).
 // Switch:     mod option kt1_front = 0 (default) / 1; family front (kt1_fam_front). Unsynced.
 // Lua:        Spring.KT1.Front
@@ -20,7 +20,9 @@
 //               Take() -> {{what, ...}}   what the screens asked since: go, back, restart, quit, remember, echo, focus
 // Doc:        game-build docs/engine/rules/front.md
 
+#include "FrontLua.h"
 #include "FrontScreens.h"
+#include "ScreenStats.h"
 
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
@@ -35,7 +37,6 @@ namespace {
 
 using Front::Value;
 constexpr const char* NAME = "Front";
-constexpr int DEEPEST = 16;                   // DESIGN: a profile table nests a few levels
 
 class FrontSystem final: public Rule, public DrawSystem {
 public:
@@ -64,6 +65,7 @@ public:
 		screens["options"] = Front::MakeOptions(*host);
 		screens["replays"] = Front::MakeReplays(*host);
 		screens["firstrun"] = Front::MakeFirstRun(*host);
+		screens["stats"] = std::make_unique<Front::Stats>(*host);
 		return true;
 	}
 	void Detach() {
@@ -110,45 +112,9 @@ FrontSystem* Attached(lua_State* L) {
 	return s != nullptr && s->host ? s : nullptr;
 }
 
-std::string Text(lua_State* L, int i) {
-	size_t size = 0;
-	const char* text = lua_isstring(L, i) ? lua_tolstring(L, i, &size) : nullptr;
-	return text == nullptr ? std::string() : std::string(text, size);
-}
-Value Read(lua_State* L, int i, int depth = 0) {
-	if (i < 0) i = lua_gettop(L) + i + 1;
-	switch (lua_type(L, i)) {
-		case LUA_TBOOLEAN: return Value(lua_toboolean(L, i) != 0);
-		case LUA_TNUMBER: return Value::Float(static_cast<float>(lua_tonumber(L, i)));
-		case LUA_TSTRING: return Value(Text(L, i));
-		case LUA_TTABLE: break;
-		default: return Value();
-	}
-	Value out = Value::Table();
-	if (depth > DEEPEST || !lua_checkstack(L, 4)) return out;   // DESIGN: a key, a value and their copies
-	for (lua_pushnil(L); lua_next(L, i) != 0; lua_pop(L, 1)) {
-		const int kind = lua_type(L, -2);
-		const Value key = kind == LUA_TNUMBER ? Value::Float(static_cast<float>(lua_tonumber(L, -2))) : kind == LUA_TSTRING ? Value(Text(L, -2)) : Value();   // DESIGN: lua_next leaves the key here
-		if (!key.IsNil()) out.Set(key, Read(L, -1, depth + 1));
-	}
-	return out;
-}
-void Push(lua_State* L, const Value& v) {
-	switch (v.kind) {
-		case Value::Kind::Nil: lua_pushnil(L); return;
-		case Value::Kind::Bool: lua_pushboolean(L, v.b); return;
-		case Value::Kind::Number: lua_pushnumber(L, v.n); return;
-		case Value::Kind::String: lua_pushlstring(L, v.s.data(), v.s.size()); return;
-		case Value::Kind::Table: break;
-	}
-	lua_checkstack(L, 4);   // DESIGN: a table, a key and a value
-	lua_createtable(L, 0, static_cast<int>(v.entries.size()));
-	for (const auto& [key, value]: v.entries) {
-		Push(L, key);
-		Push(L, value);
-		lua_rawset(L, -3);   // DESIGN: the table is under them
-	}
-}
+std::string Text(lua_State* L, int i) { return Front::LuaText(L, i); }
+Value Read(lua_State* L, int i) { return Front::ReadLua(L, i); }
+void Push(lua_State* L, const Value& v) { Front::PushLua(L, v); }
 
 int LAttach(lua_State* L) {
 	auto* s = System(L);

@@ -1,0 +1,238 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "GameMenu.h"
+
+#include "FrontScreens.h"
+
+#include "Game/GameVersion.h"
+#include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+// KT1 lint: allow draw-sim-include the game's name, fixed before the match
+#include "Sim/Misc/ModInfo.h"
+
+#include <algorithm>
+
+namespace KT1::Front {
+namespace {
+
+namespace F = Core::Front;
+namespace M = HudMatch;
+
+constexpr float LONG = 30.0f;                 // KT1 lint: allow frame-literal seconds a restart's toast stays
+constexpr float SHORT = 3.0f, WHY = 4.0f;     // DESIGN: seconds of the toasts
+
+int Humans() {
+	const auto players = M::Players();
+	return static_cast<int>(std::count_if(players.begin(), players.end(), [](const HudPlayer& p) { return p.active && !p.spectator; }));
+}
+bool Several() { return !M::Replay() && Humans() > 1; }
+std::string How() { return M::String(M::GameParam("mch_end_how")); }
+std::string Row(const std::string& label, const std::string& value) {
+	return "<div class=\"fe-row\"><div class=\"fe-label\">" + Esc(label) + "</div><div class=\"fe-value\" style=\"width: 400dp; text-align: left;\">" + Esc(value) + "</div></div>";
+}
+const char* Colour(const std::string& outcome) { return outcome == "victory" ? "win" : outcome == "defeat" ? "lose" : ""; }
+
+} // namespace
+
+GameMenu::GameMenu(Host& h): files(h), host(h), options(MakeOptions(h)), stats(std::make_unique<Stats>(h)), banner(h, "ig-banner") {}
+
+Screen* GameMenu::Find(const std::string& name) {
+	if (name == "options") return options.get();
+	return name == "stats" ? stats.get() : nullptr;
+}
+void GameMenu::Update(float dt) {
+	files.Update(dt);
+	host.Tick(dt);
+	if (auto* s = Find(page)) s->Update(dt);
+}
+bool GameMenu::Key(int key, bool shift) {
+	if (!host.DialogOpen() && page.empty()) return false;
+	if (host.DialogKey(key)) return true;
+	auto* s = Find(page);
+	if (s != nullptr && s->Key(key, shift)) return true;
+	if (key == Key::ESC) Back();
+	return true;
+}
+
+// Pages: over the match; the HUD goes while one is up
+void GameMenu::ShowPage(const std::string& name) {
+	page = name;
+	host.Class(host.ids.screen, "hidden", false);
+	full(true);
+	host.screen.Clear();
+	host.Echo("session page " + name);
+}
+void GameMenu::Go(const std::string& name) {
+	if (name == "options") {                   // Lua's option rows first
+		wantOptions = true;
+		host.Ask("outside");
+	} else if (auto* s = Find(name)) {
+		ShowPage(name);
+		s->Enter();
+	}
+}
+void GameMenu::OutsideRead() {
+	if (!std::exchange(wantOptions, false)) return;
+	ShowPage("options");
+	options->Enter();
+}
+void GameMenu::Back() {
+	if (page.empty()) return;
+	if (auto* s = Find(page)) s->Leave();
+	page.clear();
+	host.screen.Clear();
+	host.Class(host.ids.screen, "hidden", true);
+	full(false);
+	if (std::exchange(menuReturn, false)) host.Ask("menu");
+}
+
+// Leaving the match
+void GameMenu::ReturnToMenu() {
+	host.Remember("lastJoin", Value(false));   // T24: a match left normally is not one to rejoin
+	if (!CanMenu()) return host.Toast(T("launch.not_from_frontend"), WHY);
+	const auto& catalog = host.data.Catalog();
+	const auto side = catalog.sides.empty() ? std::string() : catalog.sides.front();
+	host.Restart("menu", "app.returning", F::MenuScript(catalog.maps.front().name, side, host.Folder(), host.ConfigFile(), Facts::MenuScript()));
+	host.Echo("returning to the main menu");
+	host.Toast(T("game.returning"), LONG);
+}
+void GameMenu::Rematch() {
+	const Value last = host.Recall("lastMatch");
+	if (!last.Truthy()) return host.Toast(T("game.no_setup"), SHORT);
+	host.Toast(T("game.restarting"), LONG);
+	const auto cfg = F::Config::FromValue(last);
+	const auto& catalog = host.data.Catalog();
+	if (const auto v = F::Check(cfg, catalog); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
+	const auto match = F::Resolve(cfg, catalog, [](int n) { return Facts::Pick(n); });
+	host.RememberFolders();
+	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
+}
+void GameMenu::Results() {
+	StatsOptions o;
+	o.outcome = outcome;
+	o.winners = winners;
+	o.continueLabel = T(CanMenu() ? "game.continue" : "game.quit");
+	o.go = [this] {
+		if (CanMenu()) ReturnToMenu();
+		else Quit();
+	};
+	if (!M::Replay() && host.Recall("lastMatch").Truthy()) o.rematch = [this] { Rematch(); };
+	if (!ended) o.close = [this] { Back(); };
+	host.Class("ig-banner", "hidden", true);
+	ShowPage("stats");
+	stats->Show(std::move(o));
+}
+
+// the match info (UI-SPEC 9.1): scenario, version, rules, mod options
+void GameMenu::Info() {
+	std::string t = Head(T("game.scenario")) + Row(T("game.info_map"), M::MapName()) + Row(T("game.info_game"), modInfo.humanName + " " + modInfo.version)
+		+ Row(T("game.info_build"), Facts::Build().Short()) + Row(T("game.info_engine"), SpringVersion::GetFull())
+		+ Row(T("game.info_session"), T(M::Replay() ? "game.session_replay" : "game.session_skirmish")) + Head(T("game.match_options"));
+	auto list = M::ModOptions();
+	std::erase_if(list, [](const auto& o) { return o.first.starts_with("setup_") || o.first.starts_with("m0_") || o.first.starts_with("fe_") || o.first == "frontend"; });
+	std::sort(list.begin(), list.end());
+	if (list.empty()) t += "<div class=\"fe-note\" style=\"padding: 2dp 6dp;\">" + T("game.default_rules") + "</div>";
+	for (const auto& [key, value]: list) t += Row(key, value);
+	Dialog d;
+	d.title = T("game.match_info");
+	d.wide = true;
+	d.html = "<div class=\"dlg-list\" style=\"height: 300dp;\">" + t + "</div>";
+	d.buttons.push_back({.label = T("game.close"), .primary = true, .cancel = true});
+	host.Open(std::move(d));
+}
+
+// The game menu (also the pause menu)
+void GameMenu::AddMatch(std::vector<Item>& items, bool replay, bool several, int recallVote) {
+	if (!replay && !ended && !M::Spectating()) {   // MCH-002 R5-R7; game_end.lua decides
+		const auto send = [this](const char* message) { return [this, message] { host.Ask("rules", {Value(message)}); }; };
+		if (recallVote == 1) {
+			items.push_back({"game.vote_yes", send("mch:vote:1"), true});
+			items.push_back({"game.vote_no", send("mch:vote:0")});
+		}
+		items.push_back({"game.offer_draw", [this, send] {
+			send("mch:draw:1")();
+			host.Toast(T("game.draw_offered"), SHORT);
+		}});
+		items.push_back({"game.resign", [this, send] { host.Confirm(T("game.resign"), T("game.resign_text"), T("game.resign"), send("mch:resign")); }});
+	}
+	if (!replay && !several && host.Recall("lastMatch").Truthy())
+		items.push_back({"game.restart", [this] { host.Confirm(T("game.restart"), T("game.restart_text"), T("game.restart"), [this] { Rematch(); }); }});
+}
+// a question; a running match of one player offers to save first
+void GameMenu::AskFirst(const char* title, const char* text, const char* yes, bool plain, const Fn& go) {
+	if (plain) return host.Confirm(T(title), T(text), T(yes), go);
+	Dialog d;
+	d.title = T(title);
+	d.text = T(text);
+	d.buttons.push_back({.label = T(yes), .primary = true, .fn = go});
+	d.buttons.push_back({.label = T("game.save_first"), .fn = [this, go] { files.SaveDialog(go); }});
+	d.buttons.push_back({.label = T("game.cancel"), .cancel = true});
+	host.Open(std::move(d));
+}
+void GameMenu::EndGame(bool replay) {
+	AskFirst(replay ? "game.end_replay" : "game.end_game", "game.end_text", "game.end", replay || ended, [this] {
+		if (!ended) outcome = "unknown";
+		Results();
+	});
+}
+void GameMenu::AddLeave(std::vector<Item>& items, bool replay, bool several) {
+	if (!several || replay) items.push_back({replay ? "game.end_replay" : "game.end_game", [this, replay] { EndGame(replay); }});
+	items.push_back({"game.quit_desktop", [this, plain = replay || several || ended] { AskFirst("game.quit_desktop", "game.quit_text", "game.quit", plain, [this] { Quit(); }); }});
+}
+void GameMenu::Open(int recallVote) {
+	if (host.DialogOpen() || !page.empty()) return;
+	const bool replay = M::Replay(), several = Several(), paused = M::Paused();
+	std::vector<Item> items;
+	const auto action = [this](const char* name) { return [this, name] { host.Ask("action", {Value(name)}); }; };
+	if (paused) items.push_back({"game.resume", [this] { host.Ask("command", {Value("pause")}); }, true});
+	if (!replay && !several) {
+		items.push_back({"game.save_title", [this] { files.SaveDialog({}); }, false, ended});
+		items.push_back({"game.load_title", [this] { files.LoadDialog(); }});
+	}
+	if (replay) {
+		items.push_back({"game.load_replay", [this] { files.ReplayDialog(); }});
+		items.push_back({"game.restart_replay", [this] {
+			host.Confirm(T("game.restart_replay"), T("game.restart_replay_text"), T("game.restart"), [this] { files.RestartReplay(-1, false); });
+		}, false, M::Config("KardashevReplayPath").empty()});
+	}
+	items.push_back({"game.options", [this] {
+		menuReturn = true;
+		Go("options");
+	}});
+	items.push_back({"game.key_bindings", action("keyeditor")});
+	items.push_back({"game.notifications", action("notify")});
+	items.push_back({"game.match_info", [this] { Info(); }});
+	AddMatch(items, replay, several, recallVote);
+	AddLeave(items, replay, several);
+	Dialog d;
+	d.title = T(paused ? "game.paused" : "game.menu");
+	d.menu = true;
+	for (auto& i: items) d.buttons.push_back({.label = T(i.key), .primary = i.primary, .disabled = i.disabled, .fn = std::move(i.fn)});
+	d.buttons.push_back({.label = T("game.close"), .primary = !paused, .cancel = true});
+	host.Open(std::move(d));
+	host.Echo(paused ? "game menu opened (paused)" : "game menu opened");
+}
+// #32 (REQ)
+bool GameMenu::CanSave() const { return F::Saves::CanSave(Several(), ended, M::Replay()); }
+bool GameMenu::CanLoad() const { return F::Saves::CanLoad(Several(), M::Replay()); }
+
+// The end of the game: a banner; the player keeps watching until they leave (UI-SPEC 9.3)
+void GameMenu::Banner() {
+	const auto how = How();
+	const bool known = outcome == "victory" || outcome == "draw";
+	const auto word = T(M::Replay() ? "game.replay_over" : known ? "game." + outcome : outcome == "defeat" ? "game.defeated" : "game.match_over");
+	banner.On("ig-results", [this] { host.Confirm(T("game.results"), T("game.results_text"), T("game.show_results"), [this] { Results(); }); });
+	banner.Html(std::string("<div class=\"fe-result ") + Colour(outcome) + "\">" + Esc(word) + "</div>" + (how.empty() ? std::string() : "<div class=\"fe-note\">" + TE("game.end_how." + how) + "</div>")
+		+ "<div class=\"fe-note\">" + T("game.keep_watching") + "</div>" + Button("ig-results", T("game.results"), "primary"));
+	host.Class("ig-banner", "hidden", false);
+}
+void GameMenu::Over(const std::vector<int>& won) {
+	winners = won;
+	const bool mine = std::find(won.begin(), won.end(), M::MyAllyTeam()) != won.end();
+	outcome = won.empty() ? (How() == "draw" ? "draw" : "unknown") : mine ? "victory" : "defeat";
+	ended = true;
+	host.Echo("game over: " + outcome);
+	Banner();
+}
+
+} // namespace KT1::Front

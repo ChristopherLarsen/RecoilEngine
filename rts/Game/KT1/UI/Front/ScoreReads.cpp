@@ -1,0 +1,155 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "ScoreReads.h"
+
+#include "Game/Game.h"
+#include "Game/KT1/Core/Front/Launch.h"
+#include "Game/KT1/Data/Number.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
+#include "Rml/Backends/RmlUi_Backend.h"
+// KT1 lint: allow draw-sim-include the recorded statistics
+#include "Sim/Misc/Team.h"
+// KT1 lint: allow draw-sim-include the recorded statistics
+#include "Sim/Misc/TeamHandler.h"
+#include "System/FileSystem/VFSModes.h"
+
+#include <cstdio>
+
+namespace KT1::Front {
+namespace {
+
+namespace F = Core::Front;
+namespace M = HudMatch;
+
+std::optional<Core::HudScore::ScoreValues> Values() {
+	const auto set = M::ModOption("data");
+	if (set == "design" || (set.empty() && !Facts::Read("data/tables/gamedata/eco_roster.json", SPRING_VFS_ZIP))) {
+		LuaParser parser("gamedata/mch_values.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
+		if (!parser.Execute()) return std::nullopt;
+		const LuaTable v = parser.GetRoot().SubTable("score");
+		return Core::HudScore::ScoreValues{v.GetFloat("part_weight", 0.0f), v.GetFloat("energy_coefficient", 1.0f), v.GetFloat("kill_mass_offset", 0.0f),
+			v.GetFloat("kill_energy_offset", 0.0f), v.GetFloat("kill_bonus", 0.0f)};
+	}
+	const auto text = Facts::Read("data/tables/gamedata/score_roster.json", SPRING_VFS_ZIP);
+	KT1::Data::Node root;
+	std::string error;
+	if (!text || !KT1::Data::ReadObject(*text, root, error)) return std::nullopt;
+	const auto number = [&root](const char* key) {
+		float out = 0.0f;
+		const auto* n = root.Find(key);
+		return n != nullptr && KT1::Data::ReadNumber(n->text, out) == KT1::Data::NumberError::Ok ? out : 0.0f;
+	};
+	return Core::HudScore::ScoreValues{number("part_weight"), number("energy_coefficient"), number("kill_mass_offset"), number("kill_energy_offset"), number("kill_bonus")};
+}
+
+F::Snapshot Of(const TeamStatistics& s, float frame) {
+	F::Snapshot out;
+	out.time = std::floor(frame / M::FramesPerSecond());
+	out.metalUsed = s.metalUsed, out.metalProduced = s.metalProduced, out.metalExcess = s.metalExcess;
+	out.energyUsed = s.energyUsed, out.energyProduced = s.energyProduced, out.energyExcess = s.energyExcess;
+	out.produced = s.unitsProduced, out.died = s.unitsDied, out.received = s.unitsReceived, out.sent = s.unitsSent;
+	out.captured = s.unitsCaptured, out.outCaptured = s.unitsOutCaptured, out.killed = s.unitsKilled, out.damage = s.damageDealt;
+	return out;
+}
+// what the Lua screen's two calls gave: every entry but the newest, or the only one
+std::vector<F::Snapshot> History(const CTeam& team, bool allied) {
+	std::vector<F::Snapshot> out;
+	const auto& h = team.statHistory;
+	if (!allied && !game->IsGameOver()) return out;
+	const size_t n = h.size() < 2 ? h.size() : h.size() - 1;   // DESIGN: a list of one is whole
+	for (size_t i = 0; i < n; ++i) out.push_back(Of(h[i], static_cast<float>(i + 1 == h.size() ? M::Frame() : h[i].frame)));
+	return out;
+}
+
+std::string Result(lua_State* L, const HudArmy& a, const std::vector<int>& winners) {
+	const auto how = M::String(M::GameParam("mch_end_how")), lost = M::String(M::TeamParam(L, a.team, "mch_defeat_how"));
+	if (how == "draw") return T("stats.result.draw");
+	if (std::find(winners.begin(), winners.end(), a.allyTeam) != winners.end()) return T("stats.result.won");
+	if (lost == "resigned" || lost == "recalled") return T("stats.result." + lost);
+	return T(!lost.empty() || a.dead || !how.empty() ? "stats.result.defeated" : "stats.result.in_play");
+}
+
+// what an army did, per sub-tab, sub-view and column (score_dialog.lua)
+void Fill(F::ScoreArmy& a, const CTeam& team, bool allied, float seconds, const std::optional<Core::HudScore::ScoreValues>& values) {
+	const auto l = a.Last();
+	auto& v = a.values;
+	if (values && !a.history.empty()) v["general/count/score"] = F::Score::Points3(l, a.totals, *values);
+	v["general/count/kills"] = l.killed, v["general/count/built"] = l.produced, v["general/count/losses"] = l.died;
+	v["general/count/mass"] = l.metalProduced, v["general/count/energy"] = l.energyProduced;
+	v["general/mass_value/kills"] = a.totals.massDestroyed, v["general/mass_value/built"] = l.metalUsed, v["general/mass_value/losses"] = a.totals.massLost;
+	v["general/energy_value/kills"] = a.totals.energyDestroyed, v["general/energy_value/built"] = l.energyUsed, v["general/energy_value/losses"] = a.totals.energyLost;
+	for (const std::string c: F::Score::CLASSES) {
+		v["units/kills/" + c] = a.Class("kills_" + c);
+		v["units/built/" + c] = a.Class("built_" + c);
+		v["units/losses/" + c] = a.Class("lost_" + c);
+	}
+	v["resources/total/mass_collected"] = l.metalProduced, v["resources/total/mass_spent"] = l.metalUsed, v["resources/total/mass_wasted"] = l.metalExcess;
+	v["resources/total/energy_collected"] = l.energyProduced, v["resources/total/energy_spent"] = l.energyUsed, v["resources/total/energy_wasted"] = l.energyExcess;
+	// R6 Rate: as the match ended where it is disclosed, else the match's average
+	const auto rate = [&v](const std::string& r, float in, float out, float wasted) {
+		v["resources/rate/" + r + "_collected"] = in, v["resources/rate/" + r + "_spent"] = out, v["resources/rate/" + r + "_wasted"] = wasted;
+	};
+	if (allied) {
+		const auto &in = team.resPrevIncome, &out = team.resPrevExpense;
+		rate("mass", in.metal, out.metal, F::Score::WastedRate(in.metal, out.metal, team.res.metal, team.resStorage.metal));
+		rate("energy", in.energy, out.energy, F::Score::WastedRate(in.energy, out.energy, team.res.energy, team.resStorage.energy));
+	} else {
+		rate("mass", l.metalProduced / seconds, l.metalUsed / seconds, l.metalExcess / seconds);
+		rate("energy", l.energyProduced / seconds, l.energyUsed / seconds, l.energyExcess / seconds);
+	}
+}
+
+F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const std::vector<int>& winners) {
+	F::ScoreArmy a;
+	a.team = from.team, a.ally = from.allyTeam, a.me = from.team == M::MyTeam();
+	a.name = from.name, a.side = from.side.empty() ? "?" : from.side;
+	for (const auto& s: host.data.Catalog().sides) if (F::Lower(s) == F::Lower(from.side)) a.side = s;   // the engine lower-cases sides
+	a.colour = Core::HudKit::Fmt("#%02x%02x%02x", from.rgb[0], from.rgb[1], from.rgb[2]);   // DESIGN: red, green, blue
+	a.result = Result(L, from, winners);
+	const auto param = [L, &a](const std::string& key) { return M::Float(M::TeamParam(L, a.team, key), 0.0f); };
+	for (const std::string kind: {"built_", "lost_", "kills_"}) for (const char* c: F::Score::CLASSES) a.classes[kind + c] = param("st_" + kind + c);
+	a.totals = {param("mch_score_md"), param("mch_score_ml"), param("mch_score_ed"), param("mch_score_el"), param("mch_score_kills")};
+	a.history = History(*teamHandler.Team(a.team), LuaUtils::IsAlliedTeam(L, a.team));
+	return a;
+}
+
+} // namespace
+
+ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners) {
+	ScoreFacts out;
+	auto* L = RmlGui::GetLuaState();
+	if (L == nullptr || game == nullptr) return out;
+	out.values = Values();
+	for (const auto& army: M::Armies()) if (!army.gaia) out.armies.push_back(ReadArmy(L, host, army, winners));
+	out.time = M::Seconds();
+	for (const auto& a: out.armies) out.time = std::max(out.time, a.Last().time);
+	for (auto& a: out.armies) Fill(a, *teamHandler.Team(a.team), LuaUtils::IsAlliedTeam(L, a.team), std::max(out.time, 1.0f), out.values);
+	const auto deaths = M::GameParam("st_cmdkills");
+	out.recorder = !std::holds_alternative<std::monostate>(deaths);
+	for (int i = 1; i <= static_cast<int>(M::Float(deaths, 0.0f)); ++i) {
+		int frame = 0, victim = -1, killer = -1;
+		const auto line = M::String(M::GameParam(("st_cmdkill_" + std::to_string(i)).c_str()));
+		if (std::sscanf(line.c_str(), "%d,%d,%d", &frame, &victim, &killer) == 3)   // DESIGN: frame, victim, killer
+			out.deaths.push_back({static_cast<float>(frame) / M::FramesPerSecond(), victim, killer});
+	}
+	return out;
+}
+
+std::string Badge(const F::Catalog& catalog, const std::string& side) {
+	// PLACEHOLDER (no faction icon art): the race's tag on its colour
+	struct Look { const char* race; const char* tag; const char* colour; };
+	static constexpr Look LOOKS[] = {{"human", "HU", "#3f6f9e"}, {"arachnid", "AR", "#6f8f3a"}, {"grey", "GR", "#7a7f86"}, {"hadean", "HA", "#a4482c"}};   // DESIGN: placeholder colours
+	Look look{"", "?", "#4a4f55"};             // DESIGN: a side the table does not name
+	const auto s = F::Lower(side);
+	for (const auto& r: catalog.races) {
+		if (s.empty() || (s != F::Lower(r.side) && s != F::Lower(r.display) && s != r.key && std::find(r.aliases.begin(), r.aliases.end(), s) == r.aliases.end())) continue;
+		for (const auto& l: LOOKS) if (r.key == l.race) look = l;
+		break;
+	}
+	return "<div class=\"faction-badge\" title=\"" + Esc(side) + "\" style=\"display: inline-block; width: 18dp; height: 13dp; margin: 1dp 6dp 0dp 0dp; font-size: 10dp; "
+		"text-align: center; color: #ffffff; background-color: " + look.colour + "; \">" + look.tag + "</div>";
+}
+
+} // namespace KT1::Front
