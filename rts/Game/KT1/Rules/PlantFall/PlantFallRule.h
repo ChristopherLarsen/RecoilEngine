@@ -1,0 +1,41 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule PlantFall: the rule class, shared by its files (KT1PlantFall.cpp says what it does).
+
+#ifndef KT1_RULES_PLANTFALL_RULE_H
+#define KT1_RULES_PLANTFALL_RULE_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/PlantFall/PlantFallState.h"
+#include "Game/KT1/KT1Rule.h"
+
+namespace KT1 {
+
+class PlantFall : public Rule {
+public:
+	PlantFall();
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::PlantFall::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static PlantFall* Find();   // the running rule, else nullptr
+
+	void Created(int32_t feature);                                    // R7: a standing plant stops shots
+	bool Hit(int32_t feature, int32_t def);                           // R3, R7: true: a plant, it takes no damage
+	void Fall(int32_t feature, float ux, float uz, int32_t f);
+	std::vector<int32_t> Break(int32_t feature);                      // a cluster into single plants: their ids
+	void Frame(int32_t f, const std::vector<int32_t>& contacts);      // contacts: unit, feature, ...
+	bool CanIgnite(int32_t feature) const;
+
+	Core::PlantFall::State state;
+
+private:
+	void Contact(float x, float z, int32_t feature, int32_t f);
+	void Sink(int32_t f);
+};
+
+} // namespace KT1
+
+#endif

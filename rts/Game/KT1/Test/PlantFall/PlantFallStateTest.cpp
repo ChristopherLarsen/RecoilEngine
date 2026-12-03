@@ -1,0 +1,53 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 core cases of the rules PlantFall and PassHold (map_plants, mov_own_pass): by hand from the Lua.
+#include "Game/KT1/Core/PassHold/PassHoldState.h"
+#include "Game/KT1/Core/PlantFall/PlantFallState.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace PF = KT1::Core::PlantFall;
+namespace Registry = KT1::Core::Registry;
+
+namespace {
+template<class S> bool Back(S& s, S& t) {
+	Registry::Writer w;
+	Registry::WalkOut a(w);
+	a(s);
+	Registry::Reader r(w.Bytes());
+	Registry::WalkIn b(r);
+	b(t);
+	return b.Ok();
+}
+}
+
+KT1_CASE("PLANTFALL-DRAW", "MAP-002 R4b: the draw stays in its range and depends on the id only") {
+	for (int32_t id = 0; id < 500; ++id) {
+		const float v = PF::Draw(id, 1, 20, 30);
+		KT1_CHECK(v >= 20 && v <= 30 && v == PF::Draw(id, 1, 20, 30));
+	}
+}
+KT1_CASE("PLANTFALL-AWAY", "R4: it falls away from the toucher; at the centre along x by parity") {
+	float x = 0, z = 0;
+	PF::Direction(10, 0, 5, 0, 3, x, z);
+	KT1_CHECK(x == 1 && z == 0);
+	PF::Direction(5, 5, 5, 5, 3, x, z);
+	KT1_CHECK(x == -1 && z == 0);
+	PF::Direction(5, 5, 5, 5, 4, x, z);
+	KT1_CHECK(x == 1);
+}
+KT1_CASE("PLANTFALL-SINGLES", "a cluster breaks into its biome's single plants, else any") {
+	PF::State s, t;
+	s.singlesOf.push_back({"a", {4, 5}});
+	s.anySingles = {6};
+	KT1_CHECK(s.Singles("a").size() == 2 && s.Singles("b")[0] == 6);
+	s.fallen[8] = {1, 2, 3, 4, 5, 6, 0, 1, true};
+	s.sinking = {8};
+	s.defs[2].biome = "a";
+	KT1_CHECK(Back(s, t) && t.fallen[8].noFire && t.fallen[8].goneAt == 4 && t.DefOf(2)->biome == "a" && t.sinking.size() == 1 && t.Singles("a")[1] == 5);
+}
+KT1_CASE("PASSHOLD-SAVE", "the saved holds come back") {
+	KT1::Core::PassHold::State s, t;
+	s.open[4] = {9, true, false};
+	s.sizes[1] = 12;
+	KT1_CHECK(Back(s, t) && t.open[4].heavy == 9 && t.open[4].blocking && !t.open[4].solid && t.sizes[1] == 12);
+}
