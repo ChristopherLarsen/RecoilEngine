@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
@@ -302,6 +303,25 @@ void MatchEnd::PushLua(lua_State* L) {
 }
 
 } // namespace
+
+namespace MatchEndApi {
+bool Human(int32_t team) {
+	const MatchEnd* r = MatchEnd::Find();
+	if (r != nullptr) {
+		const auto o = r->state.human.find(team);
+		if (o != r->state.human.end()) return o->second;
+	}
+	return !skirmishAIHandler.HasSkirmishAIsInTeam(team);
+}
+std::vector<int32_t> InPlay() {
+	const MatchEnd* r = MatchEnd::Find();
+	return r != nullptr ? std::vector<int32_t>(r->state.inPlay.begin(), r->state.inPlay.end()) : std::vector<int32_t>();
+}
+bool Ending() {
+	const MatchEnd* r = MatchEnd::Find();
+	return r != nullptr && r->state.endingAt.has_value();
+}
+} // namespace MatchEndApi
 
 // ORDER: 4770, with the rules called from their gadgets' call-ins
 KT1_REGISTER_SYSTEM(MatchEnd, 4770, MatchEnd)

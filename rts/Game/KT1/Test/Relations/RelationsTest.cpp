@@ -1,0 +1,86 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Relations core cases (LUA-FREE S27): mch_alliance.lua's, mch_pings.lua's and mch_defeat.lua's sums, by hand from the Lua.
+
+#include <string>
+
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/Relations/Relations.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Relations;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::WalkIn;
+using KT1::Core::Registry::WalkOut;
+using KT1::Core::Registry::Writer;
+}
+
+KT1_CASE("RELATIONS-GIFT", "MCH-004 R5: a share of the giver's store, limited by the ally's room") {
+	KT1_CHECK(Gift(100, 0.5f, 0, 1000) == 50.0f && Gift(100, 0.5f, 980, 1000) == 20.0f && Gift(0, 0.5f, 0, 10) == 0.0f && Gift(10, 1, 20, 10) == 0.0f);
+}
+
+KT1_CASE("RELATIONS-BOOKS", "R4: the surplus past a full store, what allies got of it, the rest lost; nothing without a store before") {
+	Books b;
+	Book(b, 0, 100, 100, 10, 2, 0);
+	KT1_CHECK(b.wasted[0] == 0.0f);
+	b.stored[0] = 100.0f;
+	Book(b, 0, 100, 100, 10, 2, 3);
+	KT1_CHECK(b.wasted[0] == 5.0f && b.delivered[0] == 3.0f);
+	Book(b, 0, 50, 100, 10, 2, 3);
+	KT1_CHECK(b.wasted[0] == 5.0f);
+}
+
+KT1_CASE("RELATIONS-PINGS", "one ping a second; launches close in time and place are one; markers up to the cap, names cleaned") {
+	State s;
+	s.values.pingRate = 30;
+	s.values.launchMerge = 240;
+	s.values.mergeElmos = 80;
+	s.values.markerCap = 2;
+	s.values.nameMax = 5;
+	KT1_CHECK(s.Ping(1, 10) && !s.Ping(1, 39) && s.Ping(1, 40) && s.Ping(2, 40));
+	KT1_CHECK(s.LaunchPing(1, 0, 0, 0) && !s.LaunchPing(1, 80, 0, 239) && s.LaunchPing(1, 81, 0, 239) && s.LaunchPing(1, 0, 0, 240));
+	KT1_CHECK(s.AddMarker(1, 0, 0, "a:b\ncdef") == 1 && s.Mark(1, 1)->name == "a b c" && s.AddMarker(1, 0, 0, "") == 2 && s.AddMarker(1, 0, 0, "") == 0);
+	s.markers[1].erase(1);
+	KT1_CHECK(s.AddMarker(1, 0, 0, "") == 3);
+}
+
+KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
+	State s;
+	KT1_CHECK(s.MayOrder(0, 1) != nullptr);
+	s.control = "common";
+	KT1_CHECK(s.MayOrder(0, 1) == nullptr);
+	s.control = "focus";
+	KT1_CHECK(s.MayOrder(0, 1) != nullptr);
+	s.focus[0] = 1;
+	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(1, 0) != nullptr);
+	s.control = "union_on_disconnect";
+	s.disconnected.insert(1);
+	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(0, 2) != nullptr);
+}
+
+KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
+	State s;
+	s.offers[1] = {2};
+	s.books[0].stored[1] = 4.0f;
+	s.markers[1][2] = {1, 2, "x"};
+	s.pending.push_back({4, 1, true});
+	s.overflow[1] = true;
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader rd(w.Bytes());
+	State t;
+	WalkIn in(rd);
+	in(t);
+	KT1_CHECK(in.Ok() && rd.AtEnd());
+	Writer again;
+	WalkOut b(again);
+	b(t);
+	KT1_CHECK(again.Bytes() == w.Bytes());
+	const std::string half = w.Bytes().substr(0, w.Bytes().size() / 2);
+	Reader cut(half);
+	State u;
+	WalkIn broken(cut);
+	broken(u);
+	KT1_CHECK(!broken.Ok());
+}

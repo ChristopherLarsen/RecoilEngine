@@ -1,0 +1,319 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Relations (version 1; LUA-FREE S27). Alliances, army control, gifts, pings and markers, a defeated army's handover.
+//
+// Replaces:   LuaRules/Gadgets/mch_alliance.lua (REQ MCH-004), mch_pings.lua, mch_defeat.lua (REQ MCH-006). While it is on those gadgets
+//             hand their call-ins over at their own places and pass the notes on to the interface.
+// Switch:     mod option kt1_relations (default off); needs kt1_matchend and kt1_economy on
+// Config:     none: values and options come from the gadgets, and are saved
+// Timer:      KT1::Relations
+// Lua:        Spring.KT1.Relations (RelationsLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: none intended.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cstdlib>
+
+#include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Rules/Relations/RelationsRule.h"
+#include "Game/KT1/Rules/Relations/RelationsText.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/Log/ILog.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace RL = Core::Relations;
+
+namespace {
+constexpr const char* NAME = "Relations";
+constexpr const char* NO_ALLY = "only allies can be given units";
+constexpr const char* LOCKED = "teams are locked";
+
+void SetRelation(int32_t a, int32_t b, bool on) {
+	const int32_t x = teamHandler.AllyTeam(a), y = teamHandler.AllyTeam(b);
+	teamHandler.SetAlly(x, y, on);
+	teamHandler.SetAlly(y, x, on);
+}
+bool Neutral(int32_t t) { return t == teamHandler.GaiaTeamID(); }
+bool Out(int32_t t) { return teamHandler.Team(t)->isDead; }
+bool BuilderKind(const UnitDef& d) { return d.IsBuilderUnit() || d.builder || d.IsFactoryUnit() || !d.buildOptions.empty(); }
+bool CommandUnit(const UnitDef& d) {
+	const auto it = d.customParams.find("command_unit");
+	return it != d.customParams.end() && it->second == "1";
+}
+} // namespace
+
+std::string ArmyName(int32_t t) {
+	const std::vector<uint8_t>& ais = skirmishAIHandler.GetSkirmishAIsInTeam(t);
+	if (!ais.empty()) return skirmishAIHandler.GetSkirmishAI(ais[0])->name;
+	const int leader = teamHandler.Team(t)->GetLeader();
+	if (leader >= 0 && playerHandler.IsValidPlayer(leader)) return playerHandler.Player(leader)->name;
+	return "Army " + std::to_string(t);
+}
+
+Relations::Relations()
+	: Rule({NAME, 1, true, "LuaRules/Gadgets/mch_alliance.lua, mch_pings.lua, mch_defeat.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+Relations* Relations::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Relations*>(r) : nullptr;
+}
+
+void Relations::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Relations");
+	for (const char* need : {"MatchEnd", "Economy"}) {
+		const Rule* r = Registry::Get().Find(need);
+		if (r != nullptr && r->SwitchMode() == Mode::On) continue;
+		LOG_L(L_FATAL, "[KT1] kt1_relations needs the rule %s on", need);
+		std::abort();
+	}
+}
+
+void Relations::Save(Core::Registry::Writer& w) const {
+	RL::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Relations::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != RL::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+bool Relations::Allied(int32_t a, int32_t b) {
+	if (!teamHandler.IsValidTeam(a) || !teamHandler.IsValidTeam(b)) return false;
+	return a == b || (teamHandler.AlliedTeams(a, b) && teamHandler.AlliedTeams(b, a));
+}
+
+std::vector<int32_t> Relations::Teams() {
+	std::vector<int32_t> out;
+	for (int t = 0; t < teamHandler.ActiveTeams(); ++t) if (!Neutral(t)) out.push_back(t);
+	return out;
+}
+
+// ------------------------------------------------------------------ relations (MCH-004 R1, R2)
+void Relations::Publish(int32_t a, int32_t b, bool on) {
+	Doors::TeamParam(a, ("mch_offer_" + std::to_string(b)).c_str(), on ? 1.0f : 0.0f, Doors::PUBLIC);
+}
+
+const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
+	done = false;
+	if (a == b || Neutral(a) || Neutral(b) || !teamHandler.IsValidTeam(b)) return "no such army";
+	if (state.locked) return LOCKED;
+	if (state.Offered(a, b)) return "already offered";          // one standing offer per army
+	if (state.Refuses(b, a)) {
+		LOG("[MCH] %s: %s is ignoring your alliance offers", ArmyName(a).c_str(), ArmyName(b).c_str());
+		return "that army refuses offers from you";
+	}
+	if (!MatchEndApi::Human(b) && skirmishAIHandler.HasSkirmishAIsInTeam(b)) return "an AI army accepts no offer";
+	if (Allied(a, b)) return "already allied";
+	done = true;
+	if (state.Offered(b, a)) {                                  // both offer: allied at once
+		state.offers[a].erase(b);
+		state.offers[b].erase(a);
+		Publish(a, b, false);
+		Publish(b, a, false);
+		SetRelation(a, b, true);
+		LOG("[MCH] armies %d and %d are allied", a, b);
+		LOG("[MCH] %s accepted the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+		return "allied";
+	}
+	state.offers[a].insert(b);
+	Publish(a, b, true);
+	LOG("[MCH] %s offers an alliance to %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+	return "offered";
+}
+
+const char* Relations::Accept(int32_t a, int32_t b, bool& done) {
+	done = false;
+	return state.Offered(b, a) ? Offer(a, b, done) : "no offer";
+}
+
+void Relations::Reject(int32_t a, int32_t b) {
+	if (!state.Offered(b, a)) return;
+	state.offers[b].erase(a);
+	Publish(b, a, false);
+	LOG("[MCH] %s rejected the alliance offer from %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+}
+
+void Relations::Never(int32_t a, int32_t b) {
+	if (!teamHandler.IsValidTeam(b)) return;
+	Reject(a, b);
+	state.never[a].insert(b);
+	LOG("[MCH] %s: %s is ignoring your alliance offers", ArmyName(b).c_str(), ArmyName(a).c_str());
+}
+
+const char* Relations::Break(int32_t a, int32_t b, bool& done) {
+	done = false;
+	if (state.locked) return LOCKED;
+	if (!Allied(a, b)) return "not allied";
+	if (teamHandler.AllyTeam(a) == teamHandler.AllyTeam(b)) return "same alliance group";
+	SetRelation(a, b, false);
+	LOG("[MCH] armies %d and %d are no longer allied", a, b);
+	LOG("[MCH] %s broke the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
+	done = true;
+	return nullptr;
+}
+
+void Relations::Begin() {
+	state.start.clear();
+	const std::vector<int32_t> teams = Teams();
+	for (const int32_t a : teams)
+		for (const int32_t b : teams)
+			if (a != b && teamHandler.AllyTeam(a) != teamHandler.AllyTeam(b)) state.start.push_back({a, b, teamHandler.AlliedTeams(a, b)});
+}
+
+void Relations::Enforce() {   // teams locked: the engine's own alliance changes are put back at once (R2)
+	if (!state.enforce) return;
+	for (const RL::Start& p : state.start)
+		if (teamHandler.AlliedTeams(p.a, p.b) != p.allied) teamHandler.SetAlly(teamHandler.AllyTeam(p.a), teamHandler.AllyTeam(p.b), p.allied);
+}
+
+// ------------------------------------------------------------------ army control (R3), overflow (R4)
+const char* Relations::MayOrder(int32_t issuer, int32_t owner) const {
+	if (issuer == owner) return nullptr;
+	return Allied(issuer, owner) ? state.MayOrder(issuer, owner) : "not allied";
+}
+
+const char* Relations::Focus(int32_t issuer, int32_t owner) {
+	if (owner < 0) {
+		state.focus.erase(issuer);
+		return nullptr;
+	}
+	if (state.control != "focus" && state.control != "union_on_disconnect") return "not available";
+	if (!Allied(issuer, owner)) return "not allied";
+	state.focus[issuer] = owner;
+	return nullptr;
+}
+
+const char* Relations::SetOverflow(int32_t team, bool on) {
+	if (state.locked) return LOCKED;                            // runtime only while teams are unlocked
+	state.overflow[team] = on;
+	Doors::TeamParam(team, "mch_overflow", on ? 1.0f : 0.0f);
+	return nullptr;
+}
+
+void Relations::Settle(float perSecond) {   // the books only: the surplus moved in the economy's settle
+	const SimContext now = Doors::Now();
+	for (const int32_t t : Teams()) {
+		RL::Books& b = state.books[t];
+		const Core::Economy::Amounts drawn = Economy::RequestedDrawn(now, t), given = Economy::OverflowGiven(now, t);
+		const CTeam& team = *teamHandler.Team(t);
+		RL::Book(b, 0, team.res.metal, team.resStorage.metal, Economy::Income(now, t, Core::Economy::Resource::MASS) / perSecond, drawn.m, given.m);
+		RL::Book(b, 1, team.res.energy, team.resStorage.energy, Economy::Income(now, t, Core::Economy::Resource::ENERGY) / perSecond, drawn.e, given.e);
+		b.stored = {team.res.metal, team.res.energy};
+	}
+}
+
+// ------------------------------------------------------------------ gifts (R5, R6)
+float Relations::GiveResource(int32_t giver, int32_t receiver, size_t resource, float share) {
+	if (giver == receiver || !Allied(giver, receiver)) return 0;
+	CTeam& g = *teamHandler.Team(giver);
+	CTeam& r = *teamHandler.Team(receiver);
+	const bool metal = resource == 0;
+	float& from = metal ? g.res.metal : g.res.energy;
+	float& to = metal ? r.res.metal : r.res.energy;
+	const float max = metal ? r.resStorage.metal : r.resStorage.energy;
+	const float amount = RL::Gift(from, share >= 0 && share <= 1 ? share : state.values.giftShare, to, max);
+	if (amount <= 0) return 0;
+	from = std::min(metal ? g.resStorage.metal : g.resStorage.energy, std::max(0.0f, from - amount));   // KT1 lint: allow direct-write the rule has no check mode
+	to = std::min(max, std::max(0.0f, to + amount));   // KT1 lint: allow direct-write the rule has no check mode
+	state.books[giver].stored[resource].reset();
+	state.books[receiver].stored[resource].reset();
+	return amount;
+}
+
+const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vector<int32_t>& units, const std::string& mode, std::vector<int32_t>& done, std::vector<int32_t>& refused) {
+	const char* why = giver == receiver || !Allied(giver, receiver) ? NO_ALLY : nullptr;
+	if (why == nullptr && (Out(giver) || Out(receiver))) why = "a defeated army cannot give or receive units";   // ORD-012 R8
+	if (why != nullptr) {
+		refused = units;
+		return why;
+	}
+	for (const int32_t id : units) {
+		CUnit* u = Doors::Unit(id);
+		bool ok = u != nullptr && u->team == giver && mode != "none" && !(mode == "no_builders" && BuilderKind(*u->unitDef))
+			&& !CommandUnit(*u->unitDef)                            // commanders are never given (parity)
+			&& u->captureProgress <= 0                              // ORD-012 R8: not while being captured
+			&& u->GetTransporter() == nullptr;                      // R8: carried units go with their transport
+		std::vector<int32_t> cargo;
+		if (ok) for (const CUnit::TransportedUnit& c : u->transportedUnits) cargo.push_back(c.unit->id);
+		if (ok && UnitCapApi::AtCap(receiver, 1 + static_cast<int>(cargo.size()))) ok = false;   // over the receiver's cap
+		if (ok) {
+			Doors::Give(*u, receiver);
+			for (const int32_t c : cargo) {
+				CUnit* x = Doors::Unit(c);
+				if (x != nullptr && x->team != receiver) Doors::Give(*x, receiver);
+			}
+			u = Doors::Unit(id);
+			ok = u != nullptr && u->team == receiver;
+		}
+		(ok ? done : refused).push_back(id);
+	}
+	return nullptr;
+}
+
+// ------------------------------------------------------------------ a defeated army's units (MCH-006)
+void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
+	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
+		for (const int32_t id : Doors::TeamUnits(team)) {
+			CUnit* u = Doors::Unit(id);
+			if (u != nullptr && std::binary_search(walls.begin(), walls.end(), u->unitDef->id)) Doors::Kill(*u, false, false);
+		}
+		return;
+	}
+	if (!state.queued.insert(team).second) return;              // one handover per army, however often its defeat is reported
+	state.pending.push_back({static_cast<float>(f) + state.values.shareDelay, team, how == "share"});
+}
+
+void Relations::Handover(const RL::Pending& p) {
+	int32_t to = -1;                                            // DESIGN: no army
+	if (p.share) {
+		for (const int32_t t : MatchEndApi::InPlay())
+			if (t != p.team && Allied(p.team, t)) { to = t; break; }
+	} else {
+		to = teamHandler.GaiaTeamID();
+	}
+	if (to < 0 || MatchEndApi::Ending()) return;                // CMD-013 R2: the match is already ending
+	int32_t n = 0;
+	UnitCapApi::Bypass(true);
+	for (const int32_t id : Doors::TeamUnits(p.team)) {
+		CUnit* u = Doors::Unit(id);
+		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
+		Doors::Give(*u, to);
+		n++;
+	}
+	UnitCapApi::Bypass(false);
+	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->frameNum), static_cast<float>(n)}, ""});
+	LOG("[MCH] army %d's %d units handed over (%s) to %s %d, frame %d", p.team, n, p.share ? "share" : "neutral",
+		Neutral(to) ? "the neutral army" : "army", to, gs->frameNum);
+}
+
+void Relations::Handovers(int32_t f) {
+	for (size_t i = state.pending.size(); i-- > 0;) {
+		if (i >= state.pending.size() || static_cast<float>(f) < state.pending[i].at) continue;
+		const RL::Pending p = state.pending[i];
+		Handover(p);
+		state.queued.erase(p.team);                             // a later defeat of the same army may queue again
+		state.pending.erase(state.pending.begin() + static_cast<std::ptrdiff_t>(i));
+	}
+}
+
+// ORDER: 4785, after MatchEnd (4770), which it asks
+KT1_REGISTER_SYSTEM(Relations, 4785, Relations)
+
+} // namespace KT1
