@@ -4,6 +4,7 @@
 #include "HudDocument.h"
 #include "HudStatusPanel.h"
 
+#include "Game/KT1/Host/HudMatchReads.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 
 namespace KT1 {
@@ -40,6 +41,8 @@ Rml::ElementDocument* OwnedHudDocument() {
 	auto* opened = context == nullptr ? nullptr : context->GetDocument(HUD);
 	return opened == document.get() ? opened : nullptr;
 }
+
+bool HudHidesMinimapButton() { return document.get() != nullptr || HudMatch::ModOption("frontend") == "1"; }
 
 bool CloseHudDocument() {
 	auto* opened = OwnedHudDocument();

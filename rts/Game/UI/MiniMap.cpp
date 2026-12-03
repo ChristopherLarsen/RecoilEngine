@@ -17,6 +17,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
+#include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/Players/Player.h"
@@ -702,6 +703,7 @@ bool CMiniMap::MousePress(int x, int y, int button)
 		return false;
 
 	if (minimized) {
+		if (KT1::HudHidesMinimapButton()) return false; // KT1 hook: HudHost
 		if ((x < buttonSize) && (y < buttonSize)) {
 			SetMinimized(false);
 			return true;
@@ -988,7 +990,7 @@ bool CMiniMap::IsAbove(int x, int y)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (minimized)
-		return ((x < buttonSize) && (y < buttonSize));
+		return !KT1::HudHidesMinimapButton() && ((x < buttonSize) && (y < buttonSize));
 
 	if (mapBox.Inside(x, y))
 		return true;
@@ -1267,6 +1269,10 @@ void CMiniMap::Draw()
 		glDisable(GL_TEXTURE_2D);
 		glMatrixMode(GL_MODELVIEW);
 
+		if (minimized && KT1::HudHidesMinimapButton()) { // KT1 hook: HudHost
+			glEnable(GL_TEXTURE_2D);
+			return;
+		}
 		if (minimized) {
 			DrawMinimizedButtonQuad();
 			DrawMinimizedButtonLoop();

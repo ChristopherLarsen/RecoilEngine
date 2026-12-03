@@ -13,6 +13,9 @@ bool OpenHudDocument(lua_State* L, int widgetIndex);
 Rml::ElementDocument* OwnedHudDocument();
 bool CloseHudDocument();
 
+// the native HUD or the front end has the minimap's window: the engine's button of a minimised minimap is neither drawn nor pressed
+bool HudHidesMinimapButton();
+
 } // namespace KT1
 
 #endif
