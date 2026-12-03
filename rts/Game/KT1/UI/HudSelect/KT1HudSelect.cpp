@@ -29,6 +29,8 @@ constexpr float FIT = 2.2f;               // PLACEHOLDER: camera distance an elm
 constexpr float CLOSEST = 600.0f;         // PLACEHOLDER
 constexpr float GIVE_UP = 60.0f;          // PLACEHOLDER: seconds (UI-SPEC 3.3)
 constexpr int LOST_TICKS = 120;           // PLACEHOLDER: ticks a destroyed unit's groups wait for its replacement
+constexpr float NOTE_GAP = 0.25f;         // DESIGN: seconds between two notes
+constexpr int RIGHT = 3;                  // DESIGN: the mouse button
 constexpr int GROUPS = 10;                // DESIGN
 
 class HudSelect final: public HudKit::Panel {
@@ -36,6 +38,79 @@ public:
 	HudSelect(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_select.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-50, {   // DESIGN: the widget's layer
+			{"lua", "select", ""},
+			{"step", "", "", {"hudPlacement.Dragging", "hudPlacement.Stamp"}},
+			{"on", "selection", "selection"},
+			{"action", "group_recall_0", "recall", {"=0", "=recall"}},
+			{"action", "group_set_0", "set", {"=0"}},
+			{"action", "group_add_0", "recall", {"=0", "=add"}},
+			{"action", "group_factories_0", "recall", {"=0", "=factories"}},
+			{"action", "group_recall_1", "recall", {"=1", "=recall"}},
+			{"action", "group_set_1", "set", {"=1"}},
+			{"action", "group_add_1", "recall", {"=1", "=add"}},
+			{"action", "group_factories_1", "recall", {"=1", "=factories"}},
+			{"action", "group_recall_2", "recall", {"=2", "=recall"}},
+			{"action", "group_set_2", "set", {"=2"}},
+			{"action", "group_add_2", "recall", {"=2", "=add"}},
+			{"action", "group_factories_2", "recall", {"=2", "=factories"}},
+			{"action", "group_recall_3", "recall", {"=3", "=recall"}},
+			{"action", "group_set_3", "set", {"=3"}},
+			{"action", "group_add_3", "recall", {"=3", "=add"}},
+			{"action", "group_factories_3", "recall", {"=3", "=factories"}},
+			{"action", "group_recall_4", "recall", {"=4", "=recall"}},
+			{"action", "group_set_4", "set", {"=4"}},
+			{"action", "group_add_4", "recall", {"=4", "=add"}},
+			{"action", "group_factories_4", "recall", {"=4", "=factories"}},
+			{"action", "group_recall_5", "recall", {"=5", "=recall"}},
+			{"action", "group_set_5", "set", {"=5"}},
+			{"action", "group_add_5", "recall", {"=5", "=add"}},
+			{"action", "group_factories_5", "recall", {"=5", "=factories"}},
+			{"action", "group_recall_6", "recall", {"=6", "=recall"}},
+			{"action", "group_set_6", "set", {"=6"}},
+			{"action", "group_add_6", "recall", {"=6", "=add"}},
+			{"action", "group_factories_6", "recall", {"=6", "=factories"}},
+			{"action", "group_recall_7", "recall", {"=7", "=recall"}},
+			{"action", "group_set_7", "set", {"=7"}},
+			{"action", "group_add_7", "recall", {"=7", "=add"}},
+			{"action", "group_factories_7", "recall", {"=7", "=factories"}},
+			{"action", "group_recall_8", "recall", {"=8", "=recall"}},
+			{"action", "group_set_8", "set", {"=8"}},
+			{"action", "group_add_8", "recall", {"=8", "=add"}},
+			{"action", "group_factories_8", "recall", {"=8", "=factories"}},
+			{"action", "group_recall_9", "recall", {"=9", "=recall"}},
+			{"action", "group_set_9", "set", {"=9"}},
+			{"action", "group_add_9", "recall", {"=9", "=add"}},
+			{"action", "group_factories_9", "recall", {"=9", "=factories"}},
+			{"action", "sameall", "sameall"},
+			{"action", "prevsel", "previous"},
+			{"action", "selcomm", "commander", {"=selcomm"}},
+			{"action", "appendcomm", "commander", {"=appendcomm", "=yes"}},
+			{"action", "gocomm", "commander", {"=gocomm", "nil", "=yes"}},
+			{"callin", "MousePress", "refuse", {"hudPlacement.Dragging", "hudPlacement.Stamp"}},
+			{"callin", "CommandNotify", "orders"},
+			{"callin", "UnitDestroyed", "destroyed"},
+			{"callin", "UnitCreated", "created"},
+			{"callin", "UnitFromFactory", "made"},
+			{"api", "hudSelect.SameAll", "sameall"},
+			{"api", "hudSelect.Recall", "recallquiet"},
+			{"api", "hudSelect.SetGroup", "assign"},
+			{"api", "hudSelect.AddToGroup", "add"},
+			{"api", "hudSelect.GroupUnits", "members"},
+			{"api", "hudSelect.GroupsOf", "groupsof"},
+			{"api", "hudSelect.UnitDestroyed", "destroyed"},
+			{"api", "hudSelect.UnitCreated", "created"},
+			{"api", "hudSelect.Tick", "tick"},
+			{"api", "hudSelect.NoteBox", "box"},
+			{"api", "hudSelect.SetInspected", "inspect"},
+			{"api", "hudSelect.ClearInspected", "inspect"},
+			{"api", "hudSelect.NoteRefused", "note"},
+			{"api", "hudSelect.JumpTo", "jump"},
+			{"api", "hudSelect.BarClick", "bar"},
+			{"api", "hudCommander.Action", "commander"},
+		}};
+	}
 	void Taken() override {
 		markup.reset();
 		asked.clear();
@@ -44,7 +119,7 @@ protected:
 		down = false;
 	}
 	void Update(float dt) override {
-		Pointer(ArgBool(0));
+		Pointer(NoBand());
 		AutoSelect();
 		Tick();
 		barSince += dt;
@@ -67,7 +142,11 @@ protected:
 			groups.Assign(a, units, Steal());
 			if (!silent && !units.empty()) Cue("group_assign");
 			RefreshBar();
-		} else if (name == "add") groups.Add(a, Listed(1), Steal());
+		} else if (name == "recallquiet") {
+			Recall(a, ArgString(1));
+			RefreshBar();
+		} else if (name == "assign") groups.Assign(a, Listed(1), Steal());
+		else if (name == "add") groups.Add(a, Listed(1), Steal());
 		else if (name == "bar") {
 			Bar(a, static_cast<int>(ArgNumber(1)));
 			RefreshBar();
@@ -82,9 +161,23 @@ protected:
 		else if (name == "fromfactory") {
 			if (ProfileIs("facgroup", true) && (ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam())))
 				groups.Join(a, groups.Of(static_cast<int>(ArgNumber(2))));                      // DESIGN: argument place
-		} else if (name == "tick") Tick();
+		} else if (name == "made") {               // the call-in: the unit, its kind and team, the factory
+			enum Place { UNIT, KIND, TEAM, FACTORY };  // DESIGN: argument places
+			if (ProfileIs("facgroup", true) && static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) groups.Join(a, groups.Of(static_cast<int>(ArgNumber(FACTORY))));
+		} else if (name == "refuse") {             // a right press with enemies alone selected is no order
+			const bool refused = static_cast<int>(ArgNumber(4)) == RIGHT && EnemyOnly() && !NoBand();   // DESIGN: argument place
+			if (refused) Note();
+			lua_pushboolean(L, refused);
+			return 1;
+		} else if (name == "orders") {             // an order given with enemies alone selected
+			const bool refused = EnemyOnly();
+			if (refused) Note();
+			lua_pushboolean(L, refused);
+			return 1;
+		} else if (name == "note") Note();
+		else if (name == "tick") Tick();
 		else if (name == "box") box = Boxed{HudKit::Now(), ArgBool(0)};
-		else if (name == "inspect") inspected = Listed(0);
+		else if (name == "inspect") Inspect(Listed(0));
 		else if (name == "jump") JumpTo(Listed(0));
 		else if (name == "members") return Push(Members(a));
 		else if (name == "groupsof") return Push(groups.Of(a));
@@ -117,6 +210,20 @@ protected:
 	}
 
 private:
+	// a press that is no selection: over a panel, or with an order or a structure armed (its drag is the order's); arguments:
+	// a placement drag, an armed template
+	bool NoBand() const { return ArgBool(0) || ArgBool(1) || U::ActiveId().value_or(0) != 0 || HudKit::OverHud(); }
+	bool EnemyOnly() {
+		Seen();
+		return M::Selection().empty() && !inspected.empty();
+	}
+	void Note() {                         // the one short note, at most 4 a second
+		const float now = HudKit::Now();
+		if (noted && now - *noted < NOTE_GAP) return;
+		noted = now;
+		Call("Spring.Echo", {std::string("[HUD] An enemy or allied unit is selected: it takes no orders.")});
+	}
+
 	struct Boxed { float at = 0.0f; bool shift = false; };
 	struct Press { float x = 0, y = 0; bool shift = false, ctrl = false; Units before; };
 	struct Lost { Units groups; int age = 0; };
@@ -198,8 +305,7 @@ private:
 		const auto p = std::exchange(press, std::nullopt);
 		if (!p) return;
 		const bool armed = U::ActiveId().value_or(0) != 0;
-		const float scale = ProfileNumber("uiscale", HudKit::ViewSize().height < 900.0f ? 125.0f : 100.0f) / 100.0f;   // DESIGN: hud.Scale
-		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > DRAG * scale) {
+		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > DRAG * Scale()) {
 			box = Boxed{HudKit::Now(), p->shift};
 			const auto band = Mine(U::InRectangle(L, p->x, p->y, m.x, m.y));
 			bandApplied = true;
@@ -402,7 +508,7 @@ private:
 	std::optional<Press> press;
 	std::optional<Boxed> box;
 	std::optional<std::pair<int, float>> lastClick, lastRecall;
-	std::optional<float> shiftInspect;
+	std::optional<float> shiftInspect, noted;
 	float barSince = 0.0f;
 	bool down = false, bandApplied = false, autoDone = false;
 };

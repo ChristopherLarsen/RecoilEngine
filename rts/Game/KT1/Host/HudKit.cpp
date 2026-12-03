@@ -131,6 +131,7 @@ std::optional<Rect> PanelRect(const std::string& id) {
 
 Size ViewSize() { return {static_cast<float>(globalRendering->viewSizeX), static_cast<float>(globalRendering->viewSizeY)}; }
 
+bool OverHud() { return RmlGui::IsMouseInteractingWith(); }
 Rml::Element* Hover() {
 	auto* context = RmlGui::GetContext(HUD);
 	return context == nullptr ? nullptr : context->GetHoverElement();
@@ -297,6 +298,10 @@ std::string Panel::ArgString(int i) const {
 	size_t size = 0;
 	const char* text = lua_isstring(L, FIRST + i) ? lua_tolstring(L, FIRST + i, &size) : nullptr;
 	return text == nullptr ? std::string() : std::string(text, size);
+}
+float Panel::Scale() const {
+	constexpr float SMALL_VIEW = 900.0f, SMALL_SCALE = 125.0f, PERCENT = 100.0f;   // DESIGN: hud_core's default
+	return ProfileNumber("uiscale", ViewSize().height < SMALL_VIEW ? SMALL_SCALE : PERCENT) / PERCENT;
 }
 Value Panel::Arg(int i) const { return ToValue(L, FIRST + i); }
 bool Panel::ArgNil(int i) const { return lua_isnoneornil(L, FIRST + i); }

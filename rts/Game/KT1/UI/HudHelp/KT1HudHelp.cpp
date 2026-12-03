@@ -24,6 +24,15 @@ public:
 	HudHelp(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_help.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-21, {   // DESIGN: the widget's layer
+			{"take", "help", ""},
+			{"action", "help", "toggle", {"hudModal.Top"}},
+			{"api", "hudHelp.Open", "open"},
+			{"api", "hudHelp.Close", "close"},
+			{"api", "hudHelp.Show", "show"},
+		}};
+	}
 	bool Ready() const override { return HudActions::Live(); }
 	void Attach() override {
 		for (const char* tab: TABS) {

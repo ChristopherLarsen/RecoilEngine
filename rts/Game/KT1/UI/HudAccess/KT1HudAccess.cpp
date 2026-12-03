@@ -26,6 +26,20 @@ public:
 	HudAccess(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_access.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-95, {   // DESIGN: the widget's layer
+			{"lua", "access", ""},
+			{"start", "", "apply"},
+			{"on", "options", "apply"},
+			{"step", "", "", {"hudAccess.Listen"}},
+			{"shutdown", "", "shutdown"},
+			{"api", "hudAccess.Apply", "apply"},
+			{"api", "hudAccess.Relation", "relation"},
+			{"api", "hudAccess.Status", "status"},
+			{"api", "hudAccess.Caption", "caption"},
+			{"api", "hudAccess.ShowCaption", "show"},
+		}};
+	}
 	void Taken() override {
 		ends.reset();
 		since = 0.0f;
@@ -40,6 +54,7 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "original") original[static_cast<int>(ArgNumber(0))] = {ArgNumber(1), ArgNumber(2), ArgNumber(3)};   // DESIGN: argument places
+		else if (name == "shutdown") for (const auto& [team, c]: original) Call("Spring.SetTeamColor", {static_cast<float>(team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
 		else if (name == "apply") Apply();
 		else if (name == "voice") Voice(ArgString(0), ArgString(1), ArgNumber(2, CAPTION_S));                            // DESIGN: argument place
 		else if (name == "show") {

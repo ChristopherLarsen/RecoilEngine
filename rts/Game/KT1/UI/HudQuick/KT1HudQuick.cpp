@@ -36,6 +36,31 @@ public:
 	HudQuick(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_quick.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-42, {   // DESIGN: the widget's layer
+			{"lua", "quick", ""},
+			{"callin", "ViewResize", "resize"},
+			{"action", "idleb", "key", {"=builders", "=yes"}},
+			{"action", "goidleb", "goidle"},
+			{"action", "selidlet1", "tier1"},
+			{"action", "idlefac", "key", {"=factories"}},
+			{"action", "idlefac_cam", "key", {"=factories", "=yes"}},
+			{"action", "fac_land", "domain", {"=land"}},
+			{"action", "fac_air", "domain", {"=air"}},
+			{"action", "fac_naval", "domain", {"=naval"}},
+			{"action", "nearestidleb", "nearest"},
+			{"action", "addnearestidleb", "nearest", {"=yes"}},
+			{"api", "hudQuick.Flyout", "flyout"},
+			{"api", "hudQuick.FlyClick", "flyclick"},
+			{"api", "hudQuick.Click", "click"},
+			{"api", "hudQuick.Render", "render"},
+			{"api", "hudQuick.Pin", "pin"},
+			{"api", "hudQuick.SetBandBottom", "band"},
+			{"api", "hudQuick.KeyCycle", "key"},
+			{"api", "hudQuick.Nearest", "nearest"},
+			{"api", "hudQuick.DomainCycle", "domain"},
+		}};
+	}
 	void Taken() override {
 		lastMarkup.reset();
 		lastTop.reset();
@@ -90,7 +115,10 @@ protected:
 		} else if (name == "key") return Push(KeyCycle(ArgString(0), ArgBool(1)));
 		else if (name == "domain") return Push(DomainCycle(ArgString(0)));
 		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
-		else if (name == "tier1") {
+		else if (name == "goidle") {           // #20: the camera only, the selection stays
+			const auto before = M::Selection();
+			if (KeyCycle("builders", true)) U::Select(L, before);
+		} else if (name == "tier1") {
 			Scan();
 			std::vector<int> out;
 			for (const int u: lists["builders"]) if (const auto* d = U::Of(L, u); d != nullptr && Q::Tier(*d) == 1.0f) out.push_back(u);

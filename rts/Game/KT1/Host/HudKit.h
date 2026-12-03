@@ -16,7 +16,7 @@
 //   intercept  the input layer asks the event first                   start    once, when the widgets start
 //   step       pass is the Step's arguments                    lua      a function of LuaUI/lib/hud_native_data.lua, at the start
 //   take       the still-Lua data of LuaUI/lib/hud_native_data.lua, when the panel takes over
-//   shutdown   <name> is a command sent when LuaUI ends
+//   shutdown   <name> is a command sent when LuaUI ends; without a name the event is raised then
 // pass: WG paths read for the event's first arguments (a function is called, a table is true; "#path" counts a list, "=text" is the text itself); list tables among the caller's
 // arguments are spread.
 // Clicks and other document events are queued and handled at the start of the next Step (the same frame: input comes
@@ -63,6 +63,7 @@ void Class(const std::string& id, const char* name, bool on);          // hud.cl
 std::optional<Rect> PanelRect(const std::string& id);                  // hud.Rect without the hidden test
 struct Size { float width, height; };
 Size ViewSize();                                                       // Spring.GetViewGeometry
+bool OverHud();                                                        // RmlUi.IsMouseInteracting
 Rml::Element* Hover();                                                 // hud.ctx.hover_element
 float DpRatio();                                                       // hud.ctx.dp_ratio, 1 without a context
 float Now();                                                           // seconds of wall time (Spring.GetTimer)
@@ -114,6 +115,7 @@ protected:
 	float ProfileNumber(const char* key, float def) const;
 	bool ProfileIs(const char* key, bool value) const;    // hud.profile[key] == value
 	std::string ProfileString(const char* key) const;
+	float Scale() const;                                  // hud.Scale: the interface scale the player chose
 	void SetProfile(const char* key, const Value& value);
 	Value ProfileField(const char* key, const char* field) const;      // hud.profile[key][field]
 	void SetProfileField(const char* key, const char* field, const Value& value);   // makes the table

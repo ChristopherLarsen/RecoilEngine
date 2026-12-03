@@ -30,6 +30,23 @@ public:
 	HudUnitDetail(): Panel(PanelInfo("HudUnitDetail", "LuaUI/Widgets/hud_unitdetail.lua")) {}
 
 protected:
+	HudKit::Entry Doors() const override {
+		return {-36, {   // DESIGN: the widget's layer
+			{"lua", "unitdetail", ""},
+			{"step", "", "", {"hudUnitDetail.Target"}},
+			{"action", "unitdetail", "keytoggle", {"hudUnitDetail.Target"}},
+			{"on", "selection", "soon"},
+			{"on", "options", "redraw"},
+			{"callin", "SelectionChanged", "soon"},
+			{"api", "hudUnitDetail.Open", "open", {"hudUnitDetail.Target"}},
+			{"api", "hudUnitDetail.Close", "close"},
+			{"api", "hudUnitDetail.Toggle", "toggle", {"hudUnitDetail.Target"}},
+			{"api", "hudUnitDetail.Visible", "visible"},
+			{"api", "hudUnitDetail.Body", "body"},
+			{"api", "hudUnitDetail.Refresh", "refresh", {"hudUnitDetail.Target"}},
+			{"api", "hudUnitDetail.OnOptions", "redraw"},
+		}};
+	}
 	void Attach() override {
 		OnClick("ud-close", [this] { Open(false); });
 	}
@@ -46,7 +63,7 @@ protected:
 		Render();
 	}
 	int Event(const std::string& name) override {
-		if (name == "open" || name == "toggle") {
+		if (name == "open" || name == "toggle" || (name == "keytoggle" && !hidden)) {
 			ReadTarget();
 			Open(name == "open" || !shown);
 		} else if (name == "close") Open(false);
