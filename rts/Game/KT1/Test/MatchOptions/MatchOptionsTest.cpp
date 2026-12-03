@@ -216,15 +216,16 @@ KT1_CASE("MCH-SAVE-TYPED-CONFIG", "H06 restores mutated options and the freeze, 
 	const Config defaults = {{"mode", Value::String("a")}, {"cap", Value::Number(10)}, {"flag", Value::Bool(true)}};
 	const Config saved = {{"mode", Value::String("b")}, {"cap", Value::Number(10)}, {"flag", Value::Bool(false)}};
 	Writer writer;
+	Units hide;
 	Save(writer, saved, true);
 	Config restored = defaults;
 	bool started = false;
 	const std::string truncated = writer.Bytes().substr(0, writer.Bytes().size() - 1);
 	Reader broken(truncated);
-	KT1_CHECK(!Load(broken, restored, started));
+	KT1_CHECK(!Load(broken, restored, started, hide));
 	KT1_CHECK(restored == defaults && !started);
 	Reader valid(writer.Bytes());
-	KT1_CHECK(Load(valid, restored, started));
+	KT1_CHECK(Load(valid, restored, started, hide));
 	KT1_CHECK(restored == saved && started);
 }
 
@@ -235,24 +236,35 @@ KT1_CASE("MCH-SAVE-CHK-WITNESS", "well-formed but inconsistent option and freeze
 	const Config published = {{"fraction", Value::Number(1.23456789f)}, {"flag", Value::Bool(false)}};
 	Config restored = defaults;
 	bool started = false;
+	Units hide;
 	Writer wrongFreeze;
 	Save(wrongFreeze, published, false);
 	Reader flag(wrongFreeze.Bytes());
-	KT1_CHECK(!LoadChecked(flag, restored, started, published, true));
+	KT1_CHECK(!LoadChecked(flag, restored, started, hide, published, true));
 	KT1_CHECK(restored == defaults && !started);
 	Writer wrongConfig;
 	Save(wrongConfig, defaults, true);
 	Reader values(wrongConfig.Bytes());
-	KT1_CHECK(!LoadChecked(values, restored, started, published, true));
+	KT1_CHECK(!LoadChecked(values, restored, started, hide, published, true));
 	KT1_CHECK(restored == defaults && !started);
 	Writer correct;
-	Save(correct, published, true);
+	Save(correct, published, true, {7, 3});
 	Reader valid(correct.Bytes());
-	KT1_CHECK(LoadChecked(valid, restored, started, published, true));
-	KT1_CHECK(restored == published && started);
+	KT1_CHECK(LoadChecked(valid, restored, started, hide, published, true));
+	KT1_CHECK(restored == published && started && (hide == Units{7, 3}));
+	for (size_t cut = 1; cut < correct.Bytes().size(); ++cut) {
+		const std::string part = correct.Bytes().substr(0, cut);
+		Reader short_(part);
+		Units kept = {1};
+		Config other = defaults;
+		KT1_CHECK(!LoadChecked(short_, other, started, kept, published, true) && other == defaults && kept == Units{1});
+	}
+	const std::string more = correct.Bytes() + "x";
+	Reader past(more);
+	KT1_CHECK(!LoadChecked(past, restored, started, hide, published, true));
 	Writer shadow;
 	Save(shadow, defaults, false);
 	Reader check(shadow.Bytes());
-	KT1_CHECK(LoadChecked(check, restored, started, defaults, false));
+	KT1_CHECK(LoadChecked(check, restored, started, hide, defaults, false));
 	KT1_CHECK(restored == defaults && !started);
 }

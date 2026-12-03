@@ -68,7 +68,6 @@ using N = Core::DetMath::LuaNumber;
 
 constexpr const char* NAME = "MatchOptions";
 constexpr int VERSION = 2;             // DESIGN: v2 runs the gadgets' call-ins itself
-constexpr uint32_t SAVE = 2;           // DESIGN: the options (MO::SAVE_VERSION) and the units of `hide`
 
 std::string CustomParam(const UnitDef& ud, const char* key) {
 	const auto it = ud.customParams.find(key);
@@ -190,16 +189,14 @@ public:
 		LuaPushRawNamedCFunc(L, "PropRemoved", LPropRemoved);
 	}
 
-	uint32_t SaveVersion() const override { return SAVE; }
+	uint32_t SaveVersion() const override { return MO::SAVE_VERSION; }
 
 	void Save(Core::Registry::Writer& out) const override {
-		MO::Save(out, resolved.result.config, started);
-		out.U32(static_cast<uint32_t>(hide.size()));
-		for (const int32_t id : hide) out.I32(id);
+		MO::Save(out, resolved.result.config, started, hide);
 	}
 
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != SAVE) return false;
+		if (version != MO::SAVE_VERSION) return false;
 		// Shadow owns neither the Lua config nor freeze. Menu and sandbox have no match-options facade.
 		MO::Config expected;
 		const bool liveFacade = !InCheck() && HasMatchOptionsFacade();
@@ -209,12 +206,7 @@ public:
 			expected = resolved.result.config;
 		}
 		const bool expectedStarted = liveFacade && gs->GetLuaSimFrame() >= 1; // MCH-001 R5
-		if (!MO::LoadChecked(in, resolved.result.config, started, expected, expectedStarted)) return false;
-		const uint32_t n = in.U32();
-		if (!in.Ok() || n > MAX_UNITS) return false;
-		hide.assign(n, 0);
-		for (int32_t& id : hide) id = in.I32();
-		if (!in.Ok()) return false;
+		if (!MO::LoadChecked(in, resolved.result.config, started, hide, expected, expectedStarted)) return false;
 		LOG("[KT1] MatchOptions restored state source=chunk started=%d", int(started));
 		return true;
 	}
