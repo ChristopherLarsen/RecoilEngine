@@ -39,9 +39,14 @@ std::vector<Order> ShownOrders(lua_State* L, int unit, int most = -1);     // wi
 std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands
 std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding
 bool Repeating(lua_State* L, int unit);
-struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; };   // index from 1
+struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; int type = 0; std::string action; std::vector<std::string> params; };   // index from 1
 std::vector<Button> ActiveButtons();                    // Spring.GetActiveCmdDescs
 std::vector<Button> Buttons(int unit);                  // Spring.GetUnitCmdDescs of a unit of mine
+std::optional<int> ActiveId();                          // the armed order's id
+std::optional<float> MoveState(lua_State* L, int unit);
+std::optional<float> ButtonState(lua_State* L, int unit, int id);   // the first parameter of an allied unit's own button
+bool HasButton(lua_State* L, int unit, int id);
+std::string CommandName(int id);                        // Lua's CMD[id]; empty: none
 bool ActiveCommand();                                   // an order is armed
 void Arm(int index);                                    // Spring.SetActiveCommand(index)
 
@@ -51,6 +56,12 @@ void Select(lua_State* L, const std::vector<int>& units, bool add = false);   //
 bool Selected(int unit);
 bool OnScreen(lua_State* L, int unit);                      // Spring.IsUnitVisible(unit)
 struct Spot { float x = 0, y = 0, z = 0; };
+float Height(float x, float z);                             // Spring.GetGroundHeight
+int TeamOf(int unit);                                       // -1: none
+std::optional<int> Transporter(int unit);                   // of a unit of mine
+bool Drawn(int unit);                                       // a unit of mine Spring.GetVisibleUnits lists
+std::optional<int> UnitAt(int x, int y);                    // Spring.TraceScreenRay's unit at a window point from the top left
+std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2);   // my units, Spring.GetUnitsInScreenRectangle
 std::optional<Spot> Ground(int x, int y);                   // Spring.TraceScreenRay(x, y, true) of a window point from the top left
 
 struct Pressed { bool alt = false, ctrl = false, shift = false; };

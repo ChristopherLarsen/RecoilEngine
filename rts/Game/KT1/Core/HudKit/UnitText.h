@@ -18,7 +18,7 @@ namespace KT1::Core::HudKit {
 constexpr float ELMOS_PER_MU = 8.0f;      // REQ OUT-0001: elmos a map unit
 
 struct Weapon {
-	std::string name, description;
+	std::string name, description, damageType;
 	float damage = 0, shield = 0, reload = 0, range = 0;   // range in elmos
 	int salvo = 1, projectiles = 1;
 };

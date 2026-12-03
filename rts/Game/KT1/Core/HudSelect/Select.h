@@ -1,0 +1,105 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Selection rules and control groups (LuaUI/lib/sel_rank.lua, ctrl_groups.lua, hud_select.lua). No engine include.
+
+#ifndef KT1_CORE_HUD_SELECT_SELECT_H
+#define KT1_CORE_HUD_SELECT_SELECT_H
+
+#include "../HudKit/UnitText.h"
+
+#include <set>
+
+namespace KT1::Core::HudSelect {
+
+using Units = std::vector<int>;
+inline bool Has(const Units& list, int u) { return std::find(list.begin(), list.end(), u) != list.end(); }
+inline Units Toggled(const Units& list, int u) {
+	Units out;
+	for (const int v: list) if (v != u) out.push_back(v);
+	if (!Has(list, u)) out.push_back(u);
+	return out;
+}
+
+// SEL-001 v4, SEL-003 v3: a plain band replaces; a Shift band adds what is missing, or removes it when nothing is
+inline Units Band(const Units& own, const Units& before, bool shift) {
+	if (!shift) return own;
+	if (own.empty()) return before;
+	const std::set<int> had(before.begin(), before.end()), band(own.begin(), own.end());
+	const bool all = std::all_of(own.begin(), own.end(), [&](int u) { return had.contains(u); });
+	Units out;
+	for (const int u: before) if (!all || !band.contains(u)) out.push_back(u);
+	if (!all) for (const int u: own) if (!had.contains(u)) out.push_back(u);
+	return out;
+}
+
+// SEL-002 v1, SEL-004 v1: a click on an own unit. kind(unit): its kind; all, shown: own units of the clicked kind, everywhere and in view
+struct Mods { bool shift = false, ctrl = false; };
+template<class Kind>
+Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const Units& all, const Units& shown) {
+	if (twice && !mods.shift && !mods.ctrl) return shown;         // SEL-004
+	if (mods.ctrl && mods.shift) {
+		Units out;
+		if (Has(before, u)) {                                     // R4
+			for (const int v: before) if (kind(v) != kind(u)) out.push_back(v);
+			return out;
+		}
+		out = before;                                             // R5
+		for (const int v: all) if (!Has(before, v)) out.push_back(v);
+		return out;
+	}
+	if (mods.ctrl) return all;                                    // R3
+	return mods.shift ? Toggled(before, u) : Units{u};            // R2, R1
+}
+
+class Groups {
+public:
+	void Assign(int g, const Units& units, bool steal) {
+		sets.erase(g);
+		Add(g, units, steal);
+	}
+	void Add(int g, const Units& units, bool steal) {
+		for (const int u: units) {
+			if (steal) for (auto& [n, set]: sets) if (n != g) set.erase(u);
+			sets[g].insert(u);
+		}
+	}
+	template<class Alive>
+	Units Members(int g, Alive alive) {
+		const auto found = sets.find(g);
+		if (found == sets.end()) return {};
+		std::erase_if(found->second, [&](int u) { return !alive(u); });
+		Units out(found->second.begin(), found->second.end());
+		if (out.empty()) sets.erase(found);
+		return out;
+	}
+	Units Of(int u) const {
+		Units out;
+		for (const auto& [n, set]: sets) if (set.contains(u)) out.push_back(n);
+		return out;
+	}
+	Units Forget(int u) {
+		const auto was = Of(u);
+		for (const int n: was) if (auto& set = sets[n]; set.erase(u) > 0 && set.empty()) sets.erase(n);
+		return was;
+	}
+	void Join(int u, const Units& groups) { for (const int n: groups) sets[n].insert(u); }
+	const std::map<int, std::set<int>>& All() const { return sets; }
+	void Clear() { sets.clear(); }
+
+private:
+	std::map<int, std::set<int>> sets;
+};
+
+// the group tile's face: command unit, then an experimental, then the highest tier, then a factory (owner 2026-10-26)
+inline float FaceScore(const HudKit::Def& d) {
+	constexpr float COST = 10000.0f;      // DESIGN: cost breaks a tie
+	int tier = 1;
+	if (const auto own = d.params.contains("tier") ? d.Number("tier") : d.Number("eco_tier")) tier = static_cast<int>(*own);
+	else if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = code[1] - '0';
+	if (d.CommandUnit()) return 1000.0f;                                                       // DESIGN: first
+	if (d.Param("experimental") == "1" || tier >= 4) return 500.0f + d.metalCost / COST;       // DESIGN: second
+	return d.factory ? 0.0f : 10.0f * static_cast<float>(tier) + d.metalCost / COST;           // DESIGN: by tier
+}
+
+} // namespace KT1::Core::HudSelect
+
+#endif
