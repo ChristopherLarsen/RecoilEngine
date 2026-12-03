@@ -180,6 +180,10 @@ void Save(const State& s, Writer& w) {
 	const auto number = [&w](int32_t v) { w.I32(v); };
 	Registry::PutMap(w, s.contacts, number);
 	Registry::PutMap(w, s.fakeOf, number);
+	Registry::PutMap(w, s.blips, [&w](const std::vector<int32_t>& v) {
+		Registry::PutCount(w, v.size());
+		for (const int32_t b : v) w.I32(b);
+	});
 	PutIds(w, s.jammers);
 	PutIds(w, s.jamming);
 	Registry::PutMap(w, s.jamReset, [&w](const Reset& v) { w.I32(v.n); w.I32(v.at); });
@@ -211,6 +215,13 @@ bool Load(State& s, size_t maxUnits, Reader& r) {
 	if (!Registry::GetMap(r, s.armies, [&r, maxUnits](int32_t, Army& v) { return Get(r, v, maxUnits); })) return false;
 	const auto number = [&r](int32_t, int32_t& v) { v = r.I32(); return true; };
 	if (!Registry::GetMap(r, s.contacts, number) || !Registry::GetMap(r, s.fakeOf, number)) return false;
+	if (!Registry::GetMap(r, s.blips, [&r](int32_t, std::vector<int32_t>& v) {
+		size_t count = 0;
+		if (!Registry::GetCount(r, count)) return false;
+		v.assign(count, 0);
+		for (int32_t& b : v) b = r.I32();
+		return true;
+	})) return false;
 	if (!GetIds(r, s.jammers) || !GetIds(r, s.jamming)) return false;
 	if (!Registry::GetMap(r, s.jamReset, [&r](int32_t, Reset& v) { v.n = r.I32(); v.at = r.I32(); return true; })) return false;
 	if (!Registry::GetMap(r, s.jamGap, number) || !Registry::GetMap(r, s.jamSlot, number)) return false;

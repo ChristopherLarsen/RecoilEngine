@@ -18,7 +18,7 @@
 
 namespace KT1::Core::IntelCoverage {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what Save writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what Save writes changes
 
 // the source kinds; the last four are the counter fields
 enum Kind : uint8_t { VISION, WATER_VISION, RADAR, SONAR, OMNI, STEALTH_RADAR, STEALTH_SONAR, CLOAK_FIELD, JAM_FIELD, KINDS };
@@ -80,6 +80,7 @@ struct State {
 	std::map<int32_t, Army> armies;
 	std::map<int32_t, int32_t> contacts;  // unit -> armies holding it as a contact
 	std::map<int32_t, int32_t> fakeOf;    // fake -> its jammer
+	std::map<int32_t, std::vector<int32_t>> blips;   // jammer -> its fakes
 	std::set<int32_t> jammers, jamming;   // jamming: its fakes are placed
 	std::map<int32_t, Reset> jamReset;
 	std::map<int32_t, int32_t> jamGap, jamSlot;   // jamSlot: the slot a jammer's facts were last read in

@@ -28,6 +28,8 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Data/Number.h"
@@ -328,6 +330,10 @@ void VisionFogRule::PushLua(lua_State* L) {
 }
 
 } // namespace
+
+void VisionFogApi::GhostGone(int allyTeam, int unit) {
+	if (current != nullptr && allyTeam == gu->myAllyTeam) current->ghosts.Drop(unit);
+}
 
 // ORDER: the draw range (KT1Register.h), WORLDDRAW
 KT1_REGISTER_SYSTEM(VisionFog, 7320, VisionFogRule)
