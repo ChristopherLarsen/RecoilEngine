@@ -44,7 +44,8 @@ namespace AMove {
 namespace {
 
 std::unique_ptr<Runtime>& Instance() {
-	static std::unique_ptr<Runtime> runtime;
+	// never destroyed: the engine's allocator is gone when a static of this size would be (crash at exit)
+	static auto& runtime = *new std::unique_ptr<Runtime>();
 	return runtime;
 }
 
