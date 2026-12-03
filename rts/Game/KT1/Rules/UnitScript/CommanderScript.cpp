@@ -175,13 +175,14 @@ CKT1CommanderScript::Definition CKT1CommanderScript::ReadDefinition(const UnitDe
 	if (!file.Execute()) throw content_error(file.GetErrorLog());
 	const LuaTable clip = file.GetRoot();
 	d.walkFrames = static_cast<int>(FiniteField(clip, "frames"));
+	if (d.walkFrames < 1) throw content_error("invalid walk clip: no frames");
 	const LuaTable tracks = clip.SubTable("tracks");
 	for (int i = 1; i <= tracks.GetLength(); ++i) {
 		const LuaTable t = tracks.SubTable(i);
 		const std::string turn = t.GetString("turn", ""), move = t.GetString("move", "");
 		const std::string& axis = turn.empty() ? move : turn;
 		const LuaTable list = t.SubTable("values");
-		if (axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || d.walkFrames < 1 || list.GetLength() != d.walkFrames)
+		if (axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || list.GetLength() != d.walkFrames)
 			throw content_error("invalid walk track " + std::to_string(i));
 		Track track{at(t.GetString("piece", "").c_str()), axis[0] - 'x', !turn.empty(), {}};
 		for (int k = 1; k <= d.walkFrames; ++k) track.values.push_back(list.GetFloat(k, 0));
