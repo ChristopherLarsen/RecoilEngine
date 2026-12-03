@@ -26,25 +26,6 @@ int LSetReduceMotion(lua_State* L) {
 	return 0;
 }
 
-// unit, defID, team, allyTeam, x, y, z, step: a command unit's death; unit, nil, nil, nil, nil, nil, nil, step: removed
-int LCommander(lua_State* L) {
-	StrategicRule* r = Rule0();
-	if (r == nullptr) return 0;
-	enum { UNIT = 1, DEF, TEAM, ALLY, X, Y, Z, STEP };
-	Core::Fx::CommanderBlast m;
-	m.unit = luaL_checkint(L, UNIT);
-	m.killStep = luaL_optint(L, STEP, 0);
-	m.noBlast = lua_isnoneornil(L, DEF) ? 1 : 0;
-	if (m.noBlast == 0) {
-		m.defId = luaL_checkint(L, DEF);
-		m.team = luaL_checkint(L, TEAM);
-		m.allyTeam = luaL_checkint(L, ALLY);
-		m.pos = {luaL_checkfloat(L, X), luaL_checkfloat(L, Y), luaL_checkfloat(L, Z)};
-	}
-	r->Commander(m);
-	return 0;
-}
-
 int LNoBlast(lua_State* L) {
 	StrategicRule* r = Rule0();
 	lua_pushboolean(L, r != nullptr && r->NoBlast(luaL_checkint(L, 1)));
@@ -107,7 +88,6 @@ int LTake(lua_State* L) {
 void StrategicRule::PushLua(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return;
 	LuaPushRawNamedCFunc(L, "SetReduceMotion", LSetReduceMotion);
-	LuaPushRawNamedCFunc(L, "Commander", LCommander);
 	LuaPushRawNamedCFunc(L, "NoBlast", LNoBlast);
 	LuaPushRawNamedCFunc(L, "Take", LTake);
 }
