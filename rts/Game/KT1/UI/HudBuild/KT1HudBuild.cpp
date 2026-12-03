@@ -591,6 +591,6 @@ void HudBuild::Update(float dt) {
 	if (dirty) Rebuild();
 }
 
-KT1_REGISTER_SYSTEM(HudBuild, 8022, HudBuild)
+KT1_REGISTER_SYSTEM(HudBuild, 8024, HudBuild)
 
 } // namespace KT1
