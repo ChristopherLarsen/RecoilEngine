@@ -1,0 +1,382 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U04: structure and factory templates (hud_templates.lua; UIA-048, UI-239, BLD-TPL). They live in the HUD profile in the widget's
+// form; the game side (hud_native_data.lua, templates) hands them over and writes them back.
+
+#include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/HudTemplates/Templates.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "System/Log/ILog.h"
+
+#include "lib/lua/include/LuaInclude.h"
+
+#include <RmlUi/Core/Element.h>
+
+#include <cmath>
+
+namespace KT1 {
+namespace {
+
+namespace T = Core::HudTemplates;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "HudTemplates";
+constexpr float GRID = 16.0f;             // DESIGN: the build grid, elmos (2 squares)
+constexpr float NOTICE_TIME = 6.0f;       // DESIGN (2026-11-08): seconds the "Template from" notice stays
+constexpr const char* DIALOG = "tplmgr";
+constexpr int ARM = 0, MANAGE = 1;        // DESIGN: RmlUi's left and right button
+
+std::string Value(const char* id) {
+	const auto* e = HudKit::El(id);
+	return e == nullptr ? std::string() : e->GetAttribute<Rml::String>("value", "");
+}
+void SetValue(const char* id, const std::string& value) {
+	if (auto* e = HudKit::El(id)) e->SetAttribute("value", value);
+}
+void Label(const char* id, const std::string& text) { HudKit::Text(id, Core::HudKit::Esc(text)); }
+std::string TitleOf(const U::Def& d) { return d.title.empty() ? d.name : d.title; }
+bool Structure(const U::Def* d) { return d != nullptr && !d->canMove && !d->canFly; }
+std::string CodeOf(const std::string& name) {
+	const auto* d = U::Named(name);
+	return d == nullptr ? std::string() : d->Param("eco_code");
+}
+
+class HudTemplates final: public HudKit::Panel {
+public:
+	HudTemplates(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_templates.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		return {-42, {   // DESIGN: the widget's layer
+			{"lua", "templates", ""},
+			{"take", "templatelists"},
+			{"callin", "RecvLuaMsg", "message"},
+			{"callin", "KeyPress", "key", {"hudBuild.Tier"}},
+			{"api", "hudTemplates.Rows", "rows"},
+			{"api", "hudTemplates.Use", "use"},
+			{"api", "hudTemplates.CanSave", "cansave"},
+			{"api", "hudTemplates.Save", "save"},
+			{"api", "hudTemplates.SaveQueue", "savequeue"},
+		}};
+	}
+	void Attach() override {
+		OnClick("tm-close", [this] { Close(); });
+		OnClick("tm-delete", [this] {
+			if (managing == 0) return;
+			std::erase_if(all, [this](const T::Template& t) { return t.handle == managing; });
+			Keep();
+			managing = 0;
+			Closed();
+		});
+		OnClick("tm-send", [this] { Send(); });
+		OnClick("tm-nexticon", [this] {
+			auto* t = Find(managing);
+			if (t == nullptr) return;
+			T::NextIcon(*t);
+			Keep();
+			Show(*t);
+		});
+		On("tm-key", "change", [this](const Rml::Dictionary&) { Key(); });
+	}
+	void Update(float dt) override {
+		if (notice <= 0.0f) return;
+		notice -= dt;
+		if (notice <= 0.0f) HudKit::Text("tpl-notice", "");
+	}
+	int Event(const std::string& name) override {
+		if (name == "clear") {
+			all.clear();
+			managing = 0;
+		} else if (name == "add") {                // prod, name, faction, icon, key, from, the parts
+			enum Place { PROD, TITLE, FACTION, ICON, KEY, FROM, PARTS };   // DESIGN: argument places
+			T::Template t{++handles, ArgBool(PROD), ArgString(TITLE), ArgString(FACTION), ArgString(ICON), ArgString(KEY), ArgString(FROM), {}};
+			if (auto parts = T::ReadParts(ArgString(PARTS), t.prod, std::string::npos)) t.parts = std::move(*parts);
+			all.push_back(std::move(t));
+		} else if (name == "close") Close();
+		else if (name == "rows") return Rows();
+		else if (name == "use") {                  // a cell's template, the button
+			if (static_cast<int>(ArgNumber(1)) == ARM) Arm(static_cast<int>(ArgNumber(0)));
+			else if (static_cast<int>(ArgNumber(1)) == MANAGE) Manage(static_cast<int>(ArgNumber(0)));
+		} else if (name == "cansave") {
+			lua_pushboolean(L, CanSave(Units()));
+			return 1;
+		} else if (name == "save") Save();
+		else if (name == "savequeue") SaveQueue();
+		else if (name == "message") {              // the call-in: text, player
+			const auto msg = ArgString(0);
+			if (!msg.starts_with(T::PREFIX + "|")) return 0;
+			const int player = static_cast<int>(ArgNumber(1));
+			if (player != M::MyPlayer()) Receive(msg, player);
+			lua_pushboolean(L, true);
+			return 1;
+		} else if (name == "key") {                // the build panel's tab, the key: a template's key arms it on the Templates tab
+			lua_pushboolean(L, KeyPress(ArgString(0), static_cast<int>(ArgNumber(1))));
+			return 1;
+		}
+		return 0;
+	}
+
+private:
+	struct Offer { int handle = 0; std::vector<T::Part> parts; };
+
+	T::Template* Find(int handle) {
+		const auto it = std::find_if(all.begin(), all.end(), [&](const T::Template& t) { return handle != 0 && t.handle == handle; });
+		return it == all.end() ? nullptr : &*it;
+	}
+	std::vector<int> Units() const {               // the caller's units, else the selection
+		std::vector<int> out;
+		for (int i = 0; !ArgNil(i); ++i) out.push_back(static_cast<int>(ArgNumber(i)));
+		return out.empty() ? M::Selection() : out;
+	}
+	void Keep() {
+		for (const bool prod: {false, true}) Call("WG.hudTemplateData.Keep", {prod, T::Store(all, prod)});
+	}
+	void Dirty() { Call("WG.hudBuild.Dirty"); }
+
+	// ---- offers ----
+	bool ProdOn() const { return !ProfileIs("prodtemplates", false); }   // on unless turned off
+	std::vector<int> Factories(const std::vector<int>& sel) {            // empty: not only factories
+		for (const int u: sel) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || !d->factory) return {};
+		}
+		return sel;
+	}
+	std::set<std::string> Buildable(const std::vector<int>& sel, bool& builder) {
+		std::set<std::string> can;
+		const auto add = [&](int id) { if (const auto* d = U::Find(id)) can.insert(d->name); };
+		for (const int u: sel) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || !d->builder || d->factory || !(d->canMove || d->canFly)) continue;
+			builder = true;
+			for (const int id: U::BuildOptions(d->id)) add(id);
+			for (const auto& b: U::Buttons(u)) if (b.id < 0) add(-b.id);   // options a gadget added (Dev Mode)
+		}
+		return can;
+	}
+	// what the selection can build in full, by name: mobile builders' structure templates, else factories' production templates
+	std::vector<Offer> Available() {
+		const auto sel = M::Selection();
+		std::vector<Offer> out;
+		bool builder = false;
+		const auto can = Buildable(sel, builder);
+		if (builder) {
+			const bool convert = !ProfileIs("tplfaction", false);
+			for (const auto& t: all) {
+				if (t.prod || t.parts.empty()) continue;
+				if (auto parts = T::Convert(t.parts, can, CodeOf, convert)) out.push_back({t.handle, std::move(*parts)});
+			}
+		} else Queues(sel, out);
+		std::stable_sort(out.begin(), out.end(), [this](const Offer& a, const Offer& b) { return Find(a.handle)->name < Find(b.handle)->name; });
+		return out;
+	}
+	void Queues(const std::vector<int>& sel, std::vector<Offer>& out) {
+		if (!ProdOn()) return;
+		const auto factories = Factories(sel);
+		if (factories.empty()) return;
+		std::optional<std::set<int>> can;
+		for (const int u: factories) {
+			std::set<int> mine;
+			for (const auto& b: U::Buttons(u)) if (b.id < 0 && (!can || can->contains(-b.id))) mine.insert(-b.id);
+			can = std::move(mine);
+		}
+		for (const auto& t: all) {
+			const bool ok = t.prod && !t.parts.empty() && std::all_of(t.parts.begin(), t.parts.end(), [&](const T::Part& p) {
+				const auto* d = U::Named(p.name);
+				return d != nullptr && can->contains(d->id);
+			});
+			if (ok) out.push_back({t.handle, t.parts});
+		}
+	}
+	int Rows() {                                   // a queue can be saved; then handle, label, count, icon of each
+		lua_pushboolean(L, CanSaveQueue());
+		lua_newtable(L);
+		int i = 0;
+		for (const auto& o: Available()) {
+			const auto& t = *Find(o.handle);
+			auto label = t.name;
+			if (!t.key.empty()) label += " [" + std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(t.key[0])))) + "]";
+			const auto* icon = U::Named(T::IconOf(t));
+			const std::initializer_list<HudKit::Value> row = {static_cast<float>(t.handle), label, static_cast<float>(t.parts.size()), static_cast<float>(icon != nullptr ? icon->id : 0)};
+			for (const auto& v: row) {
+				HudKit::PushValue(L, v);
+				lua_rawseti(L, -2, ++i);           // DESIGN: the table under the value
+			}
+		}
+		return 2;                                  // DESIGN: results
+	}
+	void Arm(int handle) {
+		const auto* t = Find(handle);
+		if (t == nullptr) return;
+		if (t->prod) return Queue(*t);
+		auto parts = t->parts;
+		for (auto& o: Available()) if (o.handle == handle) parts = std::move(o.parts);   // OPT-TPLFACTION: as this selection builds it
+		std::vector<HudKit::Value> args = {std::string("HudPlacement"), std::string("armstamp")};
+		for (const auto& p: parts) {
+			const auto* d = U::Named(p.name);
+			if (d == nullptr) return;
+			for (const int v: {d->id, p.dx, p.dz, p.facing}) args.emplace_back(static_cast<float>(v));
+		}
+		Call("WG.hudNative.Send", args);
+	}
+	void Queue(const T::Template& t) {             // its runs appended to every selected factory's queue, one array order
+		const auto factories = Factories(M::Selection());
+		if (factories.empty()) return;
+		std::vector<HudKit::Value> args = {static_cast<float>(factories.size())};
+		for (const int u: factories) args.emplace_back(static_cast<float>(u));
+		for (const auto& p: t.parts) {
+			const auto* d = U::Named(p.name);
+			for (int i = 0; d != nullptr && i < p.n; ++i) args.emplace_back(static_cast<float>(d->id));
+		}
+		Call("WG.hudTemplateData.Queue", args);
+	}
+
+	// ---- saving ----
+	bool CanSave(const std::vector<int>& sel) {
+		return !sel.empty() && std::all_of(sel.begin(), sel.end(), [this](int u) { return Structure(U::Of(L, u)); });
+	}
+	static std::string Faction(const U::Def& d) {
+		const auto code = d.Param("eco_code");
+		const auto n = code.size();
+		return T::Base(code).empty() && !(n == 2 && code[0] == '-') ? std::string() : code.substr(n - 1);   // DESIGN: "-A", the faction's letter
+	}
+	void Save() {
+		auto sel = M::Selection();
+		if (!CanSave(sel)) return;
+		std::sort(sel.begin(), sel.end());
+		T::Template t;
+		t.handle = ++handles;
+		const auto* first = U::Of(L, sel.front());
+		t.name = TitleOf(*first);
+		t.faction = Faction(*first);
+		const auto origin = M::Unit(L, sel.front());
+		for (const int u: sel) {
+			const auto* d = U::Of(L, u);
+			if (Faction(*d) != t.faction) return;  // structures of one faction only
+			const auto at = M::Unit(L, u);
+			const auto cell = [](float v) { return static_cast<int>(std::floor(v / GRID + 0.5f) * GRID); };   // DESIGN: the nearest grid place
+			t.parts.push_back({d->name, cell(at.x - origin.x), cell(at.z - origin.z), U::Facing(L, u)});
+		}
+		LOG("[HUD] template saved: %s (%d structures)", t.name.c_str(), static_cast<int>(t.parts.size()));
+		all.push_back(std::move(t));
+		Keep();
+	}
+	bool CanSaveQueue() {
+		if (!ProdOn()) return false;
+		const auto f = Factories(M::Selection());
+		if (f.empty()) return false;
+		const auto orders = U::FactoryOrders(L, f.front());
+		return std::any_of(orders.begin(), orders.end(), [](const U::Order& o) { return o.id < 0; });
+	}
+	void SaveQueue() {
+		if (!CanSaveQueue()) return;
+		const int f = M::Selection().front();
+		T::Template t;
+		t.handle = ++handles;
+		t.prod = true;
+		for (const auto& o: U::FactoryOrders(L, f)) {
+			const auto* d = o.id < 0 ? U::Find(-o.id) : nullptr;
+			if (d == nullptr) continue;
+			if (!t.parts.empty() && t.parts.back().name == d->name) ++t.parts.back().n;
+			else t.parts.push_back({d->name});
+		}
+		const auto count = std::count_if(all.begin(), all.end(), [](const T::Template& o) { return o.prod; });
+		t.name = TitleOf(*U::Of(L, f)) + " queue " + std::to_string(count + 1);
+		LOG("[HUD] production template saved: %s (%d runs)", t.name.c_str(), static_cast<int>(t.parts.size()));
+		all.push_back(std::move(t));
+		Keep();
+	}
+
+	// ---- allies ----
+	void Send() {
+		const auto* t = Find(managing);
+		if (t == nullptr) return;
+		std::string why;
+		const auto msg = T::Encode(*t, why);
+		if (msg) {
+			Call("Spring.SendLuaUIMsg", {*msg, std::string("allies")});
+			LOG("[HUD] template sent to allies: %s", t->name.c_str());
+		}
+		Label("tm-note", msg ? "Sent to allies" : "Not sent: " + why);
+	}
+	void Receive(const std::string& msg, int player) {
+		auto t = T::Decode(msg);
+		if (!t || ProfileIs("tplaccept", false)) return;   // OPT-TPLACCEPT
+		const auto sender = M::Player(player);
+		const auto from = sender ? sender->name : std::string("?");
+		T::Receive(all, *t, from);
+		t->handle = ++handles;
+		LOG("[HUD] template received from %s: %s (%d)", from.c_str(), t->name.c_str(), static_cast<int>(t->parts.size()));
+		Label("tpl-notice", "Template from " + from + ": " + t->name);
+		notice = NOTICE_TIME;
+		all.push_back(std::move(*t));
+		Keep();
+		Dirty();
+	}
+
+	// ---- the dialog ----
+	void Manage(int handle) {
+		const auto* t = Find(handle);
+		if (t == nullptr) return;
+		managing = handle;
+		Show(*t);
+		Call("WG.hudNative.OpenModal", {std::string(NAME), std::string(DIALOG), std::string("close")});
+	}
+	static void Show(const T::Template& t) {
+		SetValue("tm-name", t.name);
+		SetValue("tm-key", t.key);
+		const auto icon = T::IconOf(t);
+		const auto* d = U::Named(icon);
+		Label("tm-icon", icon.empty() ? "none" : d != nullptr ? TitleOf(*d) : icon);
+		HudKit::Text("tm-note", "");
+	}
+	void Key() {
+		const auto* t = Find(managing);
+		if (t == nullptr) return;
+		const auto set = T::SetKey(all, managing, Value("tm-key"));
+		if (!set.ok) {
+			Label("tm-note", "a key is one letter or digit");
+			SetValue("tm-key", t->key);
+			return;
+		}
+		Keep();
+		Label("tm-note", set.lost.empty() ? std::string() : "Taken from " + set.lost);
+	}
+	void Close() {
+		auto* t = Find(managing);
+		if (t == nullptr) return;
+		if (const auto name = T::CleanName(Value("tm-name")); name && *name != t->name) {
+			t->name = *name;
+			Keep();
+		}
+		managing = 0;
+		Closed();
+	}
+	void Closed() {
+		Call("WG.hudModal.Closed", {std::string(DIALOG)});
+		Dirty();
+	}
+	bool KeyPress(const std::string& tab, int key) {
+		const auto mods = U::Keys();
+		if (managing != 0 || mods.ctrl || mods.alt || tab != "T") return false;
+		if (!((key >= 'a' && key <= 'z') || (key >= '0' && key <= '9'))) return false;
+		for (const auto& o: Available()) {
+			if (Find(o.handle)->key != std::string(1, static_cast<char>(key))) continue;
+			Arm(o.handle);
+			return true;
+		}
+		return false;
+	}
+
+	T::List all;                                   // both kinds, each in its list's order
+	int handles = 0, managing = 0;                 // managing: the dialog's template
+	float notice = 0.0f;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudTemplates, 8016, HudTemplates)
+
+} // namespace KT1

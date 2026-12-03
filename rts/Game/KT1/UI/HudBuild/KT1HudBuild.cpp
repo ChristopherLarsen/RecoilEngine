@@ -2,6 +2,8 @@
 
 #include "KT1HudBuild.h"
 
+#include "Game/KT1/Host/HudIcons.h"
+
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
 
@@ -326,15 +328,15 @@ void HudBuild::Pager() {
 	Class("build-tierbar", "paged", pages > 1);
 }
 
-// a build option's render (unitpics/), else the widget's icon markup for it
+// a build option's render (unitpics/), else its icon
 std::string HudBuild::Image(const Def* def, int px, bool option) {
 	if (def == nullptr) return {};
 	if (option) {
 		const std::string path = "unitpics/" + def->name + ".png";
 		if (U::FileExists(path)) return "<img class=\"bicon pic\" src=\"../../" + path + "\"/>";
 	}
-	const auto* answer = Ask("image", def->id, px);
-	return answer == nullptr ? std::string() : answer->front();
+	const auto lex = HudIcons::Lexicon(def->id, px);
+	return lex.empty() ? HudIcons::Image(def->id, "class=\"bicon\"") : "<div class=\"bicon\">" + lex + "</div>";
 }
 
 void HudBuild::Grid(std::vector<Item> items) {
@@ -551,7 +553,7 @@ void HudBuild::TogglePause() {                    // WAIT toggles; only units in
 void HudBuild::SelectionChanged() {
 	dirty = true;
 	keys = Keys::Off;
-	answers.clear();                              // the icon markup may have changed since
+	answers.clear();                              // a key may have been bound since
 	asked.clear();
 	if (!ProfileIs("repeatselect", true)) return;   // OPT-REPEATSELECT: each factory once
 	std::vector<int> list;

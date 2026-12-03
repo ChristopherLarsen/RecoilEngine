@@ -3,6 +3,8 @@
 
 #include "KT1HudBuild.h"
 
+#include "Game/KT1/Host/HudIcons.h"
+
 #include <cmath>
 
 namespace KT1 {
@@ -113,7 +115,7 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 		}
 		const auto* def = U::Find(run.def);
 		std::string body = Esc(def == nullptr ? std::string() : def->title);
-		if (const auto* lex = Ask("lex", run.def, ICON); lex != nullptr && !lex->front().empty()) body = "<div class=\"bicon\">" + lex->front() + "</div>";
+		if (const auto lex = HudIcons::Lexicon(run.def, ICON); !lex.empty()) body = "<div class=\"bicon\">" + lex + "</div>";
 		rml += "<div class=\"bcell\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
 		if (ahead) *ahead -= n;
 		queue.push_back({f, i, run.def, -1});
@@ -148,7 +150,7 @@ std::string HudBuild::CommandQueue() {
 		std::string name = upgrade ? std::to_string(o.id) : "order";
 		if (upgrade) {
 			for (const auto& b: buttons) if (b.id == o.id) name = b.name;
-		} else if (const auto* known = Ask("cmd", o.id)) name = known->front();
+		} else if (const auto known = U::CommandName(o.id); !known.empty()) name = known;
 		rml += std::string("<div class=\"bcell qcmd") + (upgrade ? " upg" : "") + "\" id=\"" + CellId(i) + "\" tip=\""
 			+ Esc(upgrade ? name + " \xC2\xB7 click: remove" : name) + "\"><div class=\"blabel\">" + Esc(upgrade ? name : std::string()) + "</div></div>";
 		queue.push_back({*unit, 0, 0, static_cast<int>(o.tag)});

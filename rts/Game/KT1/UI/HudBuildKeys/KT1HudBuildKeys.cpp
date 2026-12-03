@@ -45,7 +45,7 @@ protected:
 		else if (name == "group") table.groups.push_back({ArgString(0), ArgString(1), Words(ArgString(2)), Words(ArgString(3))});   // DESIGN: argument places
 		else if (name == "wired") table.wired[ArgString(0)] = {ArgString(1), ArgString(2), static_cast<int>(ArgNumber(3, B::UNLISTED))};   // DESIGN: argument places
 		else if (name == "press") {
-			const int def = Press(ArgString(0), ArgBool(1), ArgBool(2));
+			const int def = Press(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument places
 			if (def != 0) lua_pushinteger(L, def); else lua_pushnil(L);
 			return 1;
 		} else if (name == "shown") {

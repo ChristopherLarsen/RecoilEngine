@@ -4,6 +4,7 @@
 // inspected units for the Lua that reads the selection, and refuses orders to them.
 
 #include "Game/KT1/Core/HudSelect/Select.h"
+#include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -113,7 +114,6 @@ protected:
 	}
 	void Taken() override {
 		markup.reset();
-		asked.clear();
 		barSince = BAR_REFRESH;
 		press.reset();
 		down = false;
@@ -189,11 +189,7 @@ protected:
 				flat.push_back(e.def);
 			}
 			return Push(flat);
-		} else if (name == "answer") {
-			faces[ArgString(0)] = ArgString(1);
-			markup.reset();
-		} else if (name == "answered") RefreshBar();
-		else if (name == "dump") {
+		} else if (name == "dump") {
 			lua_pushboolean(L, autoDone);
 			lua_newtable(L);
 			for (const auto& [n, set]: groups.All()) {
@@ -446,10 +442,8 @@ private:
 		Show("groups", !entries.empty());
 		std::string rml;
 		for (size_t i = 0; i < entries.size(); ++i) {
-			const auto key = std::to_string(entries[i].def);
-			if (asked.insert(entries[i].def).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string("face"), static_cast<float>(entries[i].def)});
 			rml += "<div class=\"gbtn\" id=\"gb-" + std::to_string(i + 1) + "\" tip=\"" + Core::HudKit::Esc(U::Find(entries[i].def)->title) + "\"><span class=\"gnum\">"
-				+ std::to_string(entries[i].group) + "</span>" + faces[key] + "</div>";
+				+ std::to_string(entries[i].group) + "</span>" + Face(entries[i].def) + "</div>";
 		}
 		if (rml == markup) return;
 		markup = rml;
@@ -459,6 +453,14 @@ private:
 			if (i < entries.size()) Bar(entries[i].group, found == d.end() ? 0 : found->second.Get<int>());
 			RefreshBar();
 		});
+	}
+
+	static std::string Face(int def) {    // a group tile: the lexicon's icon, the engine's image, the name
+		constexpr int ICON = 32;          // DESIGN: dp
+		const auto lex = HudIcons::Lexicon(def, ICON);
+		if (!lex.empty()) return "<div class=\"gicon\">" + lex + "</div>";
+		const auto image = HudIcons::Image(def, "class=\"gicon\"");
+		return image.empty() ? Core::HudKit::Esc(U::Find(def)->title) : image;
 	}
 
 	// UI-111: an upgraded structure's replacement takes over its groups
@@ -501,9 +503,7 @@ private:
 	std::optional<Units> previous;
 	std::map<int, Lost> lost;
 	std::vector<Entry> entries;
-	std::map<std::string, std::string> faces;
 	std::map<std::string, float> lastPress;
-	std::set<int> asked;
 	std::optional<std::string> markup;
 	std::optional<Press> press;
 	std::optional<Boxed> box;

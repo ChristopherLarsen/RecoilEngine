@@ -1,11 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U05: the unit card, its bands, the order bar's placing and the hover label (code/LuaUI/Widgets/hud_unitpanel.lua). Step
-// argument: the bands' segments. The widget answers "face" (a unit's icon markup, for a kind without a picture) and "key" (an
+// argument: the bands' segments. The widget answers "key" (an
 // action's first key).
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitPanelReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -155,7 +156,11 @@ private:
 		lead = selection.front();
 		const auto picture = "unitpics/" + def->name + ".png";
 		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>");
-		else Call("WG.hudNative.Ask", {std::string(NAME), "card:" + *shownSig, std::string("face"), static_cast<float>(*lead)});
+		else {
+			constexpr int ICON = 72;      // DESIGN: dp, the card's icon
+			const auto lex = HudIcons::OfUnit(*lead, ICON);
+			Draw(lex.empty() ? HudIcons::Image(def->id, "class=\"face\"") : lex);
+		}
 	}
 	void Answer() {
 		const auto key = ArgString(0);
@@ -164,7 +169,7 @@ private:
 			const auto bound = ArgString(1);
 			keys[what] = bound;
 			if (hintAction == what) SetHint(bound.empty() ? hintName : hintName + "  " + bound);
-		} else if (shownSig && key == "card:" + *shownSig) Draw(ArgString(1));
+		}
 	}
 	void Draw(const std::string& face) {
 		auto* card = HudKit::El("ucard");
