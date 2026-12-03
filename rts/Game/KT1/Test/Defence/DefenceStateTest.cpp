@@ -1,0 +1,119 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Defence core cases (LUA-FREE S22): cmb_defence.lua's rules.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Defence/DefenceSave.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Defence;
+
+class World final : public DefenceWorld {
+public:
+	std::map<int32_t, std::vector<float>> units, missiles;
+	std::map<int32_t, int32_t> ally;
+	std::vector<int32_t> shots, kills;
+	bool UnitPosition(int32_t u, float (&p)[3]) override { auto& v = units[u]; p[0] = v[0]; p[1] = v[1]; p[2] = v[2]; return true; }
+	int32_t AllyTeam(int32_t u) override { return ally[u]; }
+	bool BeingBuilt(int32_t) override { return false; }
+	bool MissilePosition(int32_t m, float (&p)[3]) override {
+		auto it = missiles.find(m);
+		if (it == missiles.end()) return false;
+		p[0] = it->second[0]; p[1] = it->second[1]; p[2] = it->second[2];
+		return true;
+	}
+	int32_t PeriodOverride(int32_t) override { return NONE; }
+	void Shot(int32_t, int32_t, int32_t m) override { shots.push_back(m); }
+	void Kill(int32_t, int32_t, int32_t m) override { kills.push_back(m); }
+};
+
+DefenceState Make() {
+	DefenceState s;
+	s.weapons.resize(3);
+	s.defends.assign(3, false);
+	s.weapons[1] = DefenceWeapon{300, 30, 1, false, false, MissileKind::Rocket};
+	s.defends[1] = true;
+	s.weapons[2] = DefenceWeapon{300, 60, 1, true, true, MissileKind::Rocket};
+	s.defends[2] = true;
+	return s;
+}
+} // namespace
+
+KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one shot per period; a tie takes the lower id") {
+	DefenceState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.DefenderCreated(5, {{1, 1}});
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	s.MissileCreated(41, 1, 1, MissileKind::Rocket);
+	s.MissileCreated(42, 0, 1, MissileKind::Rocket);   // own side
+	s.MissileCreated(43, 1, 1, MissileKind::Torpedo);  // other kind
+	w.missiles[40] = {200, 0, 0};
+	w.missiles[41] = {0, 0, 200};                      // the same distance: 40 wins
+	w.missiles[42] = {10, 0, 0};
+	w.missiles[43] = {10, 0, 0};
+	Step(s, 100, StepValues{0.5f, 3}, w);
+	KT1_CHECK(w.shots.size() == 1 && w.shots[0] == 40 && w.kills.size() == 1);
+	KT1_CHECK_EQ(s.defenders[0].guns[0].ready, 100 + 30 + 3);
+	Step(s, 110, StepValues{0.5f, 3}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(1));
+	Step(s, 133, StepValues{0.5f, 3}, w);
+	KT1_CHECK(w.shots.size() == 2 && w.shots[1] == 41);
+}
+
+KT1_CASE("DEF-HEALTH-SHARED", "CMB-015 R4: a hit kills below the threshold; a roster defence always kills and shares its period") {
+	DefenceState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.DefenderCreated(5, {{1, 1}});
+	s.MissileCreated(40, 1, 3, MissileKind::Rocket);
+	w.missiles[40] = {100, 0, 0};
+	Step(s, 10, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.kills.empty() && s.missiles[0].health == 2);
+	DefenceState r = Make();
+	r.shares = true;
+	r.DefenderCreated(6, {{1, 2}});
+	w.units[6] = {0, 0, 0};
+	w.ally[6] = 0;
+	r.MissileCreated(40, 1, 3, MissileKind::Rocket);
+	Step(r, 10, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.kills.size() == 1 && r.missiles.empty());
+	KT1_CHECK_EQ(r.SharedReady(6), 70);
+}
+
+KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of another def and a cut chunk are refused") {
+	DefenceState s = Make();
+	s.DefenderCreated(5, {{1, 1}, {3, 2}});
+	s.DefenderCreated(9, {{1, 2}});
+	s.defenders[0].guns[1].ready = 77;
+	s.MissileCreated(40, 1, 3, MissileKind::Torpedo);
+	s.MissileCreated(12, NONE, 1, MissileKind::Rocket);
+	s.shares = true;
+	s.sharedReady = {{5, 90}};
+	KT1::Core::Registry::Writer w;
+	SaveDefence(s, w);
+	const std::string bytes = w.Bytes();
+	DefenceState o = Make();
+	KT1::Core::Registry::Reader r(bytes);
+	KT1_CHECK(LoadDefence(o, r) && r.Ok() && r.AtEnd());
+	KT1::Core::Registry::Writer again;
+	SaveDefence(o, again);
+	KT1_CHECK(again.Bytes() == bytes && o.shares && o.SharedReady(5) == 90 && o.missiles[0].projectile == 12);
+	KT1_CHECK_EQ(o.defenders[0].guns[1].ready, 77);
+	DefenceState other;
+	other.weapons.resize(2);
+	other.defends = {false, true};
+	KT1::Core::Registry::Reader r2(bytes);
+	KT1_CHECK(!LoadDefence(other, r2));
+	for (size_t cut = 0; cut < bytes.size(); ++cut) {
+		const std::string part = bytes.substr(0, cut);
+		KT1::Core::Registry::Reader rc(part);
+		DefenceState x = Make();
+		KT1_CHECK(!(LoadDefence(x, rc) && rc.Ok() && rc.AtEnd()));
+	}
+}

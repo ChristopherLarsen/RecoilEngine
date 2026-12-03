@@ -1,0 +1,36 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields: the engine side the shield rules ask (Core/Shields ShieldWorld, ShotWorld) and the reader of shd_absorb.
+// LUA-FREE S22.
+
+#ifndef KT1_RULES_SHIELDS_WORLD_H
+#define KT1_RULES_SHIELDS_WORLD_H
+
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Shields/ShieldBook.h"
+
+namespace KT1::ShieldsSide {
+
+std::vector<std::pair<std::string, float>> ParseAbsorb(const std::string& text);   // shd_absorb, in the string's order
+
+class EngineWorld : public Core::Shields::ShieldWorld, public Core::Shields::ShotWorld {
+public:
+	bool Position(int32_t unit, float (&pos)[3]) override;
+	bool MidPosition(int32_t unit, float (&pos)[3]) override;
+	int32_t AllyTeam(int32_t unit) override;
+	bool TeamsAllied(int32_t a, int32_t b) override;
+	// Spring.GetUnitsInSphere for a synced full-read handle: the quad field's order, mid points within r, no fakes
+	void UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) override;
+	float ArmourMult(const std::string& armour, const std::string& dtype) override;   // CV().mult (CMB-007)
+	bool ShotPosition(int32_t projectile, float (&p)[3]) override;
+	void DeleteShot(int32_t projectile) override;
+	std::map<std::string, std::map<std::string, float>> armour;   // class -> type -> multiplier
+};
+
+} // namespace KT1::ShieldsSide
+
+#endif

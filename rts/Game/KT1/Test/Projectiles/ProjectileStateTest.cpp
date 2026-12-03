@@ -1,0 +1,186 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core cases (LUA-FREE S22): cmb_projectiles.lua's call-ins: the pass corridor's counts, the draws, the
+// steering and the saved state.
+
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Projectiles/ProjectileSave.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Projectiles;
+
+struct U { V3 pos, vel; int32_t ally = 0; bool collides = true; bool dead = false; };
+struct S { V3 pos, vel; ShotTarget target; float gravity = 0; };
+
+class Field final : public World {
+public:
+	std::map<int32_t, U> units;
+	std::map<int32_t, S> shots;
+	std::vector<float> draws;      // what Random gives, in order; then 0.5
+	size_t drawn = 0;
+	bool ShotPosition(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].pos; return true; }
+	bool ShotVelocity(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].vel; return true; }
+	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; }
+	void SetShotGravity(int32_t p, float g) override { shots[p].gravity = g; }
+	ShotTarget TargetOf(int32_t p) override { return shots[p].target; }
+	bool UnitValid(int32_t u) override { return units.count(u) != 0; }
+	bool UnitDead(int32_t u) override { return units[u].dead; }
+	bool UnitPosition(int32_t u, V3& v) override { if (!units.count(u)) return false; v = units[u].pos; return true; }
+	bool UnitMid(int32_t u, V3& v) override { return UnitPosition(u, v); }
+	bool UnitVelocity(int32_t u, V3& v) override { v = units[u].vel; return true; }
+	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
+	float Radius(int32_t) override { return 8; }
+	float Heading(int32_t) override { return 0; }
+	void SizeBox(int32_t, float& x, float& z) override { x = 20; z = 40; }
+	bool Passable(int32_t) override { return true; }
+	void UnitsInCylinder(float, float, float, std::vector<int32_t>& out) override { out.clear(); for (const auto& kv : units) out.push_back(kv.first); }
+	bool Collides(int32_t u) override { return units[u].collides; }
+	void SetCollides(int32_t u, bool on) override { units[u].collides = on; }
+	float Ground(float, float) override { return -1000; }
+	float Random() override { return drawn < draws.size() ? draws[drawn++] : 0.5f; }
+};
+
+constexpr int32_t DIRECT = 1, MISSILE = 2, SHELL = 3, TORPEDO = 4, POINT = 5;
+
+ProjectileState Make() {
+	ProjectileState s;
+	s.trig = {[](float a) { return std::sin(a); }, [](float a) { return std::cos(a); }, [](float a) { return std::acos(a); },
+		[](float a) { return std::atan(a); }, [](float a, float b) { return std::pow(a, b); }, 3.14159265f};
+	Values& v = s.values;
+	v.elmosPerMu = 8; v.stepsPerSecond = 30; v.stepsPerTick = 3; v.sweepSteps = 30;
+	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f; v.highArc = 1.0f;
+	v.hasTorpDrop = true; v.entryStopTicks = 2; v.sinkDepth = 1; v.runDepth = 2; v.ramp = {{2, 0}, {6, 4}};
+	s.specs.resize(6);
+	s.specs[DIRECT].direct = true;
+	Spec m;
+	m.flight = m.steer = true; m.turn = 0.1f; m.speed = 4; m.zig = 10; m.zigEvery = 5;
+	s.specs[MISSILE] = m;
+	Spec h;
+	h.flight = h.high = h.lead = true; h.spread = 12; h.speed = 4; h.gravity = 0.25f;
+	s.specs[SHELL] = h;
+	Spec t = m;
+	t.water = t.under = true; t.zig = 0;
+	s.specs[TORPEDO] = t;
+	Spec p = m;
+	p.ground = true; p.groundSpread = 1; p.groundMargin = 0; p.zig = 0;
+	s.specs[POINT] = p;
+	return s;
+}
+
+std::string Bytes(const ProjectileState& s) {
+	KT1::Core::Registry::Writer w;
+	SaveProjectiles(s, w);
+	return w.Bytes();
+}
+
+bool Loads(const std::string& bytes, ProjectileState& s) {
+	KT1::Core::Registry::Reader r(bytes);
+	return LoadProjectiles(s, r) && r.Ok() && r.AtEnd();
+}
+} // namespace
+
+KT1_CASE("PRJ-CORRIDOR", "CMB-016 v2 R1: units on the line do not collide while the shot lives; a pinned target does; the flag comes back") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[1] = {{0, 0, 0}, {}, 0};
+	w.units[2] = {{200, 0, 0}, {}, 1};    // the target
+	w.units[3] = {{100, 0, 5}, {}, 1};    // on the line
+	w.units[4] = {{100, 0, 60}, {}, 1};   // off it
+	w.units[5] = {{50, 0, 0}, {}, 0};     // own side
+	w.shots[10] = {{0, 0, 0}, {5, 0, 0}, {2, {}}};
+	s.Created(10, 1, DIRECT, 1, w);
+	KT1_CHECK(!w.units[3].collides && w.units[4].collides && w.units[5].collides && w.units[2].collides);
+	w.shots[11] = {{0, 0, 100}, {5, 0, 0}, {3, {}}};   // aimed at the passed unit: never left uncollidable
+	s.Created(11, 1, DIRECT, 2, w);
+	KT1_CHECK(w.units[3].collides);
+	s.Destroyed(11, w);
+	KT1_CHECK(!w.units[3].collides);
+	w.shots.erase(10);
+	s.GameFrame(31, w);
+	KT1_CHECK(!w.units[3].collides);   // swept on whole seconds only
+	s.GameFrame(60, w);
+	KT1_CHECK(w.units[3].collides && s.passes.empty() && s.pins.empty() && s.origCollide.empty() && s.passList.empty());
+}
+
+KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead target flies on; a gone shot is dropped") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {0.5f, 0.5f, 1.0f};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.GameFrame(1, w);
+	KT1_CHECK(w.drawn == 3 && s.flights[10].off.z == 10 && s.flights[10].off.x == 0 && *s.flights[10].nextZig == 6);
+	KT1_CHECK(w.shots[10].vel.x > 0.2f && w.shots[10].vel.x < 0.45f);   // at most about 0.1 rad x speed 4
+	s.GameFrame(2, w);
+	KT1_CHECK(w.drawn == 3);
+	w.units[2].dead = true;
+	const V3 before = w.shots[10].vel;
+	s.GameFrame(7, w);
+	KT1_CHECK(s.flights[10].lost && std::fabs(w.shots[10].vel.x - before.x) < 1e-5f);
+	w.shots.erase(10);
+	s.GameFrame(8, w);
+	KT1_CHECK(s.flights.empty());
+}
+
+KT1_CASE("PRJ-SHELL", "CMB-014: along then across drawn, the shell gravity set and the rest made up each step") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {1.0f, 0.5f};
+	const ShellLog l = s.Created(10, 1, SHELL, 1, w);
+	KT1_CHECK(l.made && l.spread && l.along == 12 && l.across == 0 && l.aimX == 412 && w.drawn == 2);
+	KT1_CHECK(w.shots[10].gravity == -0.1f && std::fabs(s.flights[10].extraG + 0.15f) < 1e-6f);
+	const float vy = w.shots[10].vel.y;
+	s.GameFrame(2, w);
+	KT1_CHECK(std::fabs(w.shots[10].vel.y - vy - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
+}
+
+KT1_CASE("PRJ-POINT-TORP", "CMB-005 v3 R6: one ground point from two draws; CMB-022 v2 R8: straight to the water, then the entry stop") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 5, 0}, {1, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {1.0f, 0.0f};
+	s.Created(10, 1, POINT, 1, w);
+	KT1_CHECK(s.flights[10].unit == NONE && s.flights[10].aim->x == 410 && s.flights[10].aim->z == -20);
+	w.shots[11] = {{0, 20, 0}, {3, -4, 0}, {2, {}}};
+	s.Created(11, 1, TORPEDO, 1, w);
+	s.GameFrame(2, w);
+	KT1_CHECK(w.shots[11].vel.y == -4 && !s.flights[11].wet);
+	w.shots[11].pos.y = -2;
+	s.GameFrame(3, w);
+	KT1_CHECK(s.flights[11].wet && s.flights[11].airSpeed == 5 && s.flights[11].dirOwn);
+	s.GameFrame(6, w);   // one tick into a stop of two: half the air speed
+	const V3 v = w.shots[11].vel;
+	KT1_CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - 2.5f) < 1e-4f);
+}
+
+KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut chunk are refused") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[1] = {{0, 0, 0}, {}, 0};
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.units[3] = {{100, 0, 5}, {}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.shots[12] = {{0, 0, 0}, {5, 0, 0}, {2, {}}};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.Created(12, 1, DIRECT, 1, w);
+	s.flights[10].zig = 3.0f;
+	s.GameFrame(1, w);
+	const std::string bytes = Bytes(s);
+	ProjectileState o = Make();
+	KT1_CHECK(Loads(bytes, o) && Bytes(o) == bytes && o.flights.size() == 1 && o.passes.size() == 1 && o.pins.size() == 1);
+	ProjectileState other = Make();
+	other.specs[MISSILE].flight = false;
+	KT1_CHECK(!Loads(bytes, other));
+	for (size_t cut = 0; cut < bytes.size(); ++cut) {
+		ProjectileState x = Make();
+		KT1_CHECK(!Loads(bytes.substr(0, cut), x));
+	}
+}

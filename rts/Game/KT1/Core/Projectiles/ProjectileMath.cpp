@@ -1,0 +1,85 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core (LUA-FREE S22): see ProjectileMath.h. The operation order is the Lua's.
+
+#include "Game/KT1/Core/Projectiles/ProjectileMath.h"
+
+namespace KT1::Core::Projectiles {
+
+Arc LowArc(const Trig& trig, float v, float g, const V3& p, const V3& a) {
+	Arc r;
+	const float dx = a.x - p.x, dz = a.z - p.z;
+	const float R = std::sqrt(dx * dx + dz * dz);
+	const float disc = trig.pow(v, 4) - g * (g * R * R + 2 * (a.y - p.y) * v * v);   // DESIGN: the Lua formula's constants (v ^ 4)
+	if (R < 1 || disc < 0) return r;
+	r.ok = true;
+	r.theta = trig.atan((v * v - std::sqrt(disc)) / (g * R));
+	r.R = R;
+	r.hx = dx / R;
+	r.hz = dz / R;
+	return r;
+}
+
+SpreadResult Spread(float px, float pz, float ax, float az, float spread, float r1, float r2) {
+	float lx = ax - px, lz = az - pz;
+	const float ll = std::sqrt(lx * lx + lz * lz);
+	if (ll > 1e-6f) { lx = lx / ll; lz = lz / ll; } else { lx = 0; lz = 1; }   // DESIGN: the Lua's guard; a shot at its own feet
+	SpreadResult s;
+	s.along = (r1 * 2 - 1) * spread;   // DESIGN: the Lua formula's constant
+	s.across = (r2 * 2 - 1) * std::sqrt(std::max(0.0f, spread * spread - s.along * s.along));   // DESIGN: the Lua formula's constant
+	s.ax = ax + lx * s.along - lz * s.across;
+	s.az = az + lz * s.along + lx * s.across;
+	return s;
+}
+
+Launch HighArc(const Trig& trig, float px, float pz, float ax, float az, float g, float theta) {
+	Launch l;
+	const float dx = ax - px, dz = az - pz;
+	l.R = std::sqrt(dx * dx + dz * dz);
+	l.v = std::sqrt(l.R * g / trig.sin(2 * theta));   // DESIGN: the Lua formula's constant
+	const float hx = dx / std::max(l.R, 1e-6f), hz = dz / std::max(l.R, 1e-6f);   // DESIGN: the Lua formula's constant
+	l.vel = V3{hx * l.v * trig.cos(theta), l.v * trig.sin(theta), hz * l.v * trig.cos(theta)};
+	return l;
+}
+
+V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA) {
+	const float dot = std::max(-1.0f, std::min(1.0f, v.x * t.x + v.y * t.y + v.z * t.z));
+	const float a = trig.acos(dot);
+	if (a <= maxA || a < 1e-6f) return t;   // DESIGN: the Lua formula's constant
+	const float k = maxA / a;
+	const V3 r{v.x + (t.x - v.x) * k, v.y + (t.y - v.y) * k, v.z + (t.z - v.z) * k};
+	const float n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+	return V3{r.x / n, r.y / n, r.z / n};
+}
+
+float TorpSpeed(float ticks, float airSpeed, float stop, const std::vector<std::pair<float, float>>& r, float mu,
+		int32_t sps, float topSpeed) {
+	if (ticks < stop) return airSpeed * (1 - ticks / stop);
+	float v = 0;
+	if (!r.empty() && ticks >= r.back().first) {
+		v = r.back().second;
+	} else {
+		for (size_t i = 0; i + 1 < r.size(); ++i) {
+			if (ticks >= r[i].first && ticks < r[i + 1].first) {
+				v = r[i].second + (r[i + 1].second - r[i].second) * (ticks - r[i].first) / (r[i + 1].first - r[i].first);
+				break;
+			}
+		}
+	}
+	return std::min(v * mu / static_cast<float>(sps), topSpeed);
+}
+
+float ZigScale(float zig, float dist) { return (zig > 0 && dist < zig) ? dist / zig : 1; }
+
+bool OnCorridor(float ox, float oz, float tx, float tz, float x, float z, float radius) {
+	const float dx = tx - ox, dz = tz - oz;
+	const float len = std::sqrt(dx * dx + dz * dz);
+	if (len < 1) return false;
+	const float t = std::max(0.0f, std::min(1.0f, ((x - ox) * dx + (z - oz) * dz) / (len * len)));
+	const float px = ox + dx * t, pz = oz + dz * t;
+	const float r = radius + 4;   // DESIGN: the Lua's 4-elmo pad
+	return (x - px) * (x - px) + (z - pz) * (z - pz) <= r * r;
+}
+
+bool WantCollide(int32_t passes, int32_t pins) { return passes == 0 || pins > 0; }
+
+} // namespace KT1::Core::Projectiles

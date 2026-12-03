@@ -1,0 +1,90 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields: ShieldsWorld.h. LUA-FREE S22.
+
+#include "ShieldsWorld.h"
+
+#include <cctype>
+#include <cstdlib>
+
+#include "Game/KT1/Host/Fakes.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1::ShieldsSide {
+
+constexpr int32_t NONE = Core::Shields::NONE;
+
+// shd_absorb: the pairs "([%w_]+):([%d%.]+)" in the string's order
+std::vector<std::pair<std::string, float>> ParseAbsorb(const std::string& text) {
+	std::vector<std::pair<std::string, float>> out;
+	const auto word = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_'; };
+	const auto digit = [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '.'; };
+	size_t i = 0;
+	while (i < text.size()) {
+		if (!word(text[i])) { ++i; continue; }
+		size_t j = i;
+		while (j < text.size() && word(text[j])) ++j;
+		if (j < text.size() && text[j] == ':' && j + 1 < text.size() && digit(text[j + 1])) {
+			size_t k = j + 1;
+			while (k < text.size() && digit(text[k])) ++k;
+			out.emplace_back(text.substr(i, j - i), static_cast<float>(std::strtod(text.substr(j + 1, k - j - 1).c_str(), nullptr)));   // KT1 lint: allow double Lua's tonumber
+			i = k;
+		} else {
+			i = j;
+		}
+	}
+	return out;
+}
+
+bool EngineWorld::Position(int32_t unit, float (&pos)[3]) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return false;
+	pos[0] = u->pos.x; pos[1] = u->pos.y; pos[2] = u->pos.z;
+	return true;
+}
+bool EngineWorld::MidPosition(int32_t unit, float (&pos)[3]) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return false;
+	pos[0] = u->midPos.x; pos[1] = u->midPos.y; pos[2] = u->midPos.z;
+	return true;
+}
+int32_t EngineWorld::AllyTeam(int32_t unit) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return u == nullptr ? NONE : u->allyteam;
+}
+bool EngineWorld::TeamsAllied(int32_t a, int32_t b) {
+	const CUnit* ua = unitHandler.GetUnit(a);
+	const CUnit* ub = unitHandler.GetUnit(b);
+	return ua != nullptr && ub != nullptr && teamHandler.AlliedTeams(ub->team, ua->team);   // Spring.AreTeamsAllied(a, b) asks it of (b, a)
+}
+void EngineWorld::UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) {
+	out.clear();
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
+	const float3 c(x, y, z);
+	for (const CUnit* u : *q.units)
+		if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r * r) out.push_back(u->id);
+}
+float EngineWorld::ArmourMult(const std::string& name, const std::string& dtype) {
+	auto c = armour.find(name);
+	if (c == armour.end()) c = armour.find("unassigned");
+	if (c == armour.end()) return 1.0f;
+	const auto m = c->second.find(dtype);
+	return m == c->second.end() ? 1.0f : m->second;   // CMB-007 R3
+}
+bool EngineWorld::ShotPosition(int32_t projectile, float (&p)[3]) {
+	const CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (pro == nullptr) return false;
+	p[0] = pro->pos.x; p[1] = pro->pos.y; p[2] = pro->pos.z;
+	return true;
+}
+void EngineWorld::DeleteShot(int32_t projectile) {
+	CProjectile* pro = projectileHandler.GetProjectileBySyncedID(projectile);
+	if (pro != nullptr) pro->Delete();
+}
+
+} // namespace KT1::ShieldsSide

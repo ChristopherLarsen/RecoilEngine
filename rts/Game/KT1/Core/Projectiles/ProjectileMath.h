@@ -1,0 +1,94 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core (LUA-FREE S22): the flight arithmetic of cmb_projectiles.lua (REQ CMB-005 v2, v3 guidance;
+// CMB-014 v2 shells; CMB-016 v2 R1 the pass corridor; CMB-021 v1 lead; CMB-022 v2 R8 dropped torpedoes), in elmos and
+// steps, in the Lua number type (float). No engine include. Random draws are passed in (the adapter draws the synced
+// generator in the Lua's order: C-PRJ-5).
+
+#ifndef KT1_CORE_PROJECTILES_PROJECTILEMATH_H
+#define KT1_CORE_PROJECTILES_PROJECTILEMATH_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+namespace KT1::Core::Projectiles {
+
+struct V3 { float x = 0, y = 0, z = 0; };
+
+// the engine's trig (streflop), as the Lua's math library; tests give their own
+struct Trig {
+	float (*sin)(float) = nullptr;
+	float (*cos)(float) = nullptr;
+	float (*acos)(float) = nullptr;
+	float (*atan)(float) = nullptr;
+	float (*pow)(float, float) = nullptr;
+	float pi = 0;
+};
+
+// ShellLead: one step of lead (CMB-021 v1 R1, R2): the flight time to the target's place now times its velocity.
+// flight(R) gives steps for a horizontal distance R, or false out of reach (the aim stays where the target is)
+template<class Flight>
+V3 ShellLead(const V3& tvel, float px, float pz, const V3& target, Flight&& flight) {
+	if (tvel.x == 0 && tvel.z == 0) return target;
+	V3 a = target;
+	const float dx = a.x - px, dz = a.z - pz;
+	float tf = 0;
+	if (flight(std::sqrt(dx * dx + dz * dz), tf)) { a.x = target.x + tvel.x * tf; a.z = target.z + tvel.z * tf; }
+	return a;
+}
+
+// LowArc: the low-arc launch at speed v under gravity g from p to a: elevation, horizontal distance, direction
+struct Arc { bool ok = false; float theta = 0, R = 0, hx = 0, hz = 0; };
+Arc LowArc(const Trig& trig, float v, float g, const V3& p, const V3& a);
+
+// Spread (CMB-014 v2 R3): along and across the shooter-to-aim line, from two draws r1, r2 in [0, 1)
+struct SpreadResult { float ax = 0, az = 0, along = 0, across = 0; };
+SpreadResult Spread(float px, float pz, float ax, float az, float spread, float r1, float r2);
+
+// the high-arc launch (CMB-014 v2 R2): speed v = sqrt(R g / sin 2 theta) and the velocity along the line
+struct Launch { float v = 0, R = 0; V3 vel; };
+Launch HighArc(const Trig& trig, float px, float pz, float ax, float az, float g, float theta);
+
+// CMB-005 R4: turn unit vector v towards unit vector t by at most maxA radians
+V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA);
+
+// CMB-022 v2 R8: a dropped torpedo's speed: the air speed falls to 0 over entryStopTicks, then the ramp
+// ([ticks, map units a second] points, interpolated; the last holds), capped at topSpeed (elmos a step)
+float TorpSpeed(float ticks, float airSpeed, float entryStopTicks, const std::vector<std::pair<float, float>>& ramp,
+	float elmosPerMu, int32_t stepsPerSecond, float topSpeed);
+
+// CMB-005 R2: the zigzag offset's scale near the aim point
+float ZigScale(float zig, float dist);
+
+// CMB-016 v2 R1: does unit u at (x, z), radius r, stand on the line from o to t (the pass corridor test)
+bool OnCorridor(float ox, float oz, float tx, float tz, float x, float z, float radius);
+
+// the pass corridor's collision rule (Refresh): a unit is non-collidable while shots pass it and none is aimed at it
+bool WantCollide(int32_t passes, int32_t pins);
+
+// CMB-005-E clearance ahead: from (x, y, z) towards the aim (px, py, pz), 48 samples over min(hd, look); ground(x, z)
+// gives the height plus the clearance. Returns the (possibly raised) aim point.
+template<class Ground>
+V3 ClearAhead(const V3& at, V3 aim, float look, Ground&& ground) {
+	float tx = aim.x - at.x, ty = aim.y - at.y, tz = aim.z - at.z;
+	float hd = std::sqrt(tx * tx + tz * tz);
+	if (!(hd > 1)) return aim;
+	const float span = std::min(hd, look);
+	for (int k = 1; k <= 48; ++k) {   // DESIGN: the Lua's 48 samples
+		const float d = span * static_cast<float>(k) / 48;
+		const float sx = at.x + tx / hd * d, sz = at.z + tz / hd * d;
+		const float need = ground(sx, sz);
+		if (at.y + ty * d / hd < need && (need - at.y) / d > ty / hd) {
+			aim = V3{sx, need, sz};
+			tx = aim.x - at.x; ty = aim.y - at.y; tz = aim.z - at.z;
+			hd = std::sqrt(tx * tx + tz * tz);
+		}
+	}
+	return aim;
+}
+
+} // namespace KT1::Core::Projectiles
+
+#endif

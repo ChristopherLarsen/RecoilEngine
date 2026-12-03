@@ -1,0 +1,216 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Shields core cases (LUA-FREE S22): cmb_shields.lua's rules, numbers worked by hand from the Lua.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Shields/ShieldState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+
+using namespace KT1::Core::Shields;
+
+struct Pos { float x, y, z; int32_t ally; int32_t team; };
+
+class World final : public ShieldWorld {
+public:
+	std::map<int32_t, Pos> units;
+	std::map<std::string, float> armour;   // "class:type"
+	bool Position(int32_t u, float (&p)[3]) override {
+		auto it = units.find(u);
+		if (it == units.end()) return false;
+		p[0] = it->second.x; p[1] = it->second.y; p[2] = it->second.z;
+		return true;
+	}
+	bool MidPosition(int32_t u, float (&p)[3]) override { return Position(u, p); }
+	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
+	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
+	void UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) override {
+		out.clear();
+		for (const auto& [u, p] : units) {
+			const float dx = p.x - x, dy = p.y - y, dz = p.z - z;
+			if (dx * dx + dy * dy + dz * dz <= r * r) out.push_back(u);
+		}
+	}
+	float ArmourMult(const std::string& a, const std::string& t) override {
+		auto it = armour.find(a + ":" + t);
+		return it == armour.end() ? 1.0f : it->second;
+	}
+};
+
+constexpr int32_t BUBBLE = 1, PERSONAL = 2;
+
+ShieldState Make() {
+	ShieldState s;
+	s.stepsPerSecond = 30;
+	s.values.rechargeDefault = 10;
+	s.values.spillDefault = 0.25f;
+	s.defs.resize(3);
+	s.hasDef.assign(3, false);
+	ShieldDef& b = s.defs[BUBBLE];
+	b.kind = Kind::Bubble; b.max = 1000; b.radius = 100; b.regen = 30; b.regenDelay = 2; b.recharge = 4;
+	b.drainRecharge = 6; b.upkeep = 10; b.absorb = {{"laser", 0.5f}}; b.armour = "light";
+	s.hasDef[BUBBLE] = true;
+	ShieldDef& p = s.defs[PERSONAL];
+	p.kind = Kind::Personal; p.max = 200; p.regenDelay = 1;
+	s.hasDef[PERSONAL] = true;
+	return s;
+}
+
+} // namespace
+
+KT1_CASE("SHD-ABSORB", "CMB-010 R2, R3, R5: absorb multiplier, else armour; a direct hit passes nothing; a hit restarts regen") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.armour["light:kinetic"] = 2;
+	s.UnitCreated(5, BUBBLE);
+	AbsorbResult r = Absorb(s, *s.Find(5), 100, "laser", 10, true, 9, w);
+	KT1_CHECK_EQ(r.passed, 0.0f);
+	KT1_CHECK_EQ(r.take, 50.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 950.0f);
+	KT1_CHECK_EQ(s.Find(5)->regenAt, 10 + 60);
+	r = Absorb(s, *s.Find(5), 100, "kinetic", 11, false, 9, w);
+	KT1_CHECK_EQ(r.passed, 100.0f);
+	KT1_CHECK_EQ(r.take, 200.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 750.0f);
+}
+
+KT1_CASE("SHD-COLLAPSE", "CMB-009 R3, R4: a hit to 0 collapses; back after max(recharge, drain recharge) at full health") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	const AbsorbResult r = Absorb(s, *s.Find(5), 1500, "kinetic", 100, true, NONE, w);
+	KT1_CHECK_EQ(r.lost, 1000.0f);
+	Shield& sh = *s.Find(5);
+	KT1_CHECK(!sh.up && sh.collapsed && sh.reason == Reason::Collapsed);
+	KT1_CHECK_EQ(sh.upAt, 100 + 180);   // max(4, 6) s
+	StepInputs in;
+	in.upkeepRequested = true;
+	for (int32_t f = 101; f < 280; ++f) StepShield(s, sh, f, in);
+	KT1_CHECK(!sh.up);
+	const uint8_t ev = StepShield(s, sh, 280, in);
+	KT1_CHECK(sh.up && (ev & static_cast<uint8_t>(StepEvent::Up)));
+	KT1_CHECK_EQ(sh.health, 1000.0f);
+}
+
+KT1_CASE("SHD-SPILL", "CMB-010 R5, R6: spill to allied overlapping bubbles; a direct hit after a spill from the same attacker gives it back") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {150, 0, 0, 0, 0};   // overlaps 5 (150 < 200)
+	w.units[7] = {400, 0, 0, 0, 0};   // too far
+	w.units[8] = {-150, 0, 0, 1, 1};  // overlaps, enemy
+	for (int32_t u : {5, 6, 7, 8}) s.UnitCreated(u, BUBBLE);
+	KT1_CHECK_EQ(Hit(s, 5, 100, "kinetic", true, 3, 20, w), 0.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 975.0f);
+	KT1_CHECK_EQ(s.Find(7)->health, 1000.0f);
+	KT1_CHECK_EQ(s.Find(8)->health, 1000.0f);
+	// the same attacker hits 6 directly in the same step: the spill is given back, only the direct amount is lost
+	Hit(s, 6, 100, "kinetic", true, 3, 20, w);
+	KT1_CHECK_EQ(s.Find(6)->health, 900.0f);
+	// and 5 already took a direct hit from 3 this step: no spill back from 6
+	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+}
+
+KT1_CASE("SHD-BLAST", "CMB-010 v6 R4, R8: a blast reached from outside absorbs once; units under it are spared that") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};      // the bubble, radius 100
+	w.units[20] = {80, 0, 0, 0, 0};    // under the bubble
+	w.units[21] = {130, 0, 0, 0, 0};   // not under it
+	s.UnitCreated(5, BUBBLE);
+	Blast b;
+	b.x = 150; b.r = 80; b.amount = 300; b.dtype = "kinetic"; b.ally = 1; b.attacker = 9;
+	BlastAbsorb(s, b, 40, w);
+	float got = -1;
+	KT1_CHECK(b.Got(5, &got));
+	KT1_CHECK_EQ(got, 300.0f);
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 0.0f);
+	KT1_CHECK_EQ(Shelter(s, b, 21, 300, w), 300.0f);
+	// a second burst of the same blast: absorbed once only
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+}
+
+KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {0, 0, 120, 0, 0};
+	w.units[20] = {10, 0, 60, 0, 0};    // under both
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Blast b;
+	b.x = 110; b.z = 60; b.r = 100; b.amount = 300; b.dtype = "kinetic"; b.ally = 1;
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+	KT1_CHECK_EQ(s.Find(6)->health, 1000.0f);
+	KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 300.0f);
+}
+
+KT1_CASE("SHD-STATE", "CMB-009 R7, R8, R10: off and carried drop it; back after drain recharge; zero power decays to down") {
+	ShieldState s = Make();
+	s.UnitCreated(5, BUBBLE);
+	Shield& sh = *s.Find(5);
+	StepInputs in;
+	in.upkeepRequested = true;
+	in.active = false;
+	KT1_CHECK(StepShield(s, sh, 10, in) & static_cast<uint8_t>(StepEvent::Down));
+	KT1_CHECK(sh.reason == Reason::Off && sh.wantOn);
+	in.active = true;
+	StepShield(s, sh, 11, in);
+	KT1_CHECK_EQ(sh.upAt, 11 + 180);
+	StepShield(s, sh, 191, in);
+	KT1_CHECK(sh.up);
+	// zero power: decays over 5 s (DECAY_TIME) to down, then short until the store returns
+	in.powerFraction = 0;
+	KT1_CHECK(StepShield(s, sh, 200, in) & static_cast<uint8_t>(StepEvent::DecayStart));
+	KT1_CHECK_EQ(sh.decaying, 350);
+	for (int32_t f = 201; f <= 350 && sh.up; ++f) StepShield(s, sh, f, in);
+	KT1_CHECK(!sh.up && sh.reason == Reason::Drained && sh.shortage);
+	in.powerFraction = 1;
+	in.returnLevel = false;
+	StepShield(s, sh, 400, in);
+	KT1_CHECK(sh.shortage && sh.upAt == NONE);
+	in.returnLevel = true;
+	StepShield(s, sh, 401, in);
+	KT1_CHECK(!sh.shortage);
+	KT1_CHECK_EQ(sh.upAt, 401 + 180);
+}
+
+KT1_CASE("SHD-REGEN", "CMB-009 R6: regen_rate per second after the delay, scaled by the power fraction") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	Absorb(s, *s.Find(5), 100, "kinetic", 0, false, NONE, w);
+	Shield& sh = *s.Find(5);
+	StepInputs in;
+	in.upkeepRequested = true;
+	in.powerFraction = 0.5f;
+	StepShield(s, sh, 59, in);
+	KT1_CHECK_EQ(sh.health, 900.0f);
+	StepShield(s, sh, 60, in);
+	KT1_CHECK_EQ(sh.health, 900.0f + 30.0f * 0.5f / 30.0f);
+}
+
+KT1_CASE("SHD-PERSONAL-TOPUP", "CMB-011: a personal shield passes the excess; TopUp fills an up shield only") {
+	ShieldState s = Make();
+	s.UnitCreated(9, PERSONAL);
+	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 150, 5), 0.0f);
+	KT1_CHECK_EQ(s.Find(9)->health, 50.0f);
+	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 80, 6), 30.0f);
+	KT1_CHECK(!s.Find(9)->up);
+	KT1_CHECK_EQ(TopUp(s, 9, 50, 5), 0.0f);
+	s.UnitCreated(10, PERSONAL);
+	PersonalHit(s, *s.Find(10), 100, 5);
+	KT1_CHECK_EQ(TopUp(s, 10, 500, 5), 100.0f);
+	float room = 0, max = 0;
+	KT1_CHECK(!Room(s, 10, room, max));
+}
