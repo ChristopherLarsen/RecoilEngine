@@ -74,18 +74,20 @@ struct Stack {
 struct Asked {
 	Rule* rule;
 	const Core::Registry::LayerPass* pass;
-	const char* callin;
+	const std::string* callin;
 	int results;
 };
 int Run(lua_State* L) {                          // the question, then the arguments
 	auto& q = *static_cast<Asked*>(lua_touserdata(L, 1));
-	q.results = q.rule->PassCallIn(q.pass->name, q.callin, L, 2);   // DESIGN: the first argument's place
+	q.results = q.rule->PassCallIn(q.pass->name, *q.callin, L, 2);   // DESIGN: the first argument's place
 	return lua_gettop(L) >= q.results ? q.results : 0;
 }
 
 class Host final : public CEventClient {
 public:
 	Host() : CEventClient("[KT1Passes]", LUA_HANDLE_ORDER_RULES, true), sandbox(Option("fx_sandbox")) {
+		lua_pushcfunction(stack.L, Run);
+		runRef = luaL_ref(stack.L, LUA_REGISTRYINDEX);
 		Check();
 		for (const auto& p : Registry::Get().Passes().All())
 			for (const std::string& c : p.callins)
@@ -116,10 +118,11 @@ public:
 
 	void GameFrame(int frame) override {
 		if (!missing.empty()) return Refuse();
-		for (const auto& p : Registry::Get().Passes().All()) {
-			Rule* rule = p.callins.empty() || Has(p, "GameFrame") ? Of(p) : nullptr;
+		for (const Listed& l : PassesOf("GameFrame").list) {
+			const auto& p = *l.pass;
+			Rule* rule = Of(p);
 			if (rule == nullptr) continue;
-			ScopedTimer t(hashString(rule->TimerName().c_str()));
+			ScopedTimer t(l.timer);
 			rule->RunPass(p.name, frame);
 			if (PassWatch::Watched(p.name, "GameFrame")) {
 				lua_pushnumber(stack.L, frame);
@@ -363,7 +366,7 @@ private:
 			if (lua_isnumber(L, first)) now = lua_tofloat(L, first);
 			if (lua_gettop(L) > first && lua_isnumber(L, first + 1)) push = lua_tofloat(L, first + 1);
 			return false;
-		});
+		}, true);
 		*newDamage = now;
 		*impulse = push;
 		return now == 0.0f && push == 0.0f;
@@ -384,42 +387,87 @@ private:
 		});
 		return out;
 	}
+	// the passes of a call-in in their order, with what each call needs of them; made at its first call, anew if the passes change
+	struct Listed {
+		const Core::Registry::LayerPass* pass;
+		unsigned timer;
+		bool seesFakes;
+	};
+	struct CallIn {
+		std::string name;
+		std::vector<Listed> list;
+	};
+	const CallIn& PassesOf(const char* callin) {
+		const auto& all = Registry::Get().Passes().All();
+		if (listedFrom != all.data() || listedCount != all.size()) {
+			lists.clear();
+			listedFrom = all.data();
+			listedCount = all.size();
+		}
+		for (const auto& c : lists) if (c->name == callin) return *c;
+		auto made = std::make_unique<CallIn>();
+		made->name = callin;
+		const auto& rules = Registry::Get().All();
+		for (const auto& p : all) {
+			if (!(Has(p, callin) || (p.callins.empty() && made->name == "GameFrame"))) continue;
+			if (p.id < 0 || static_cast<size_t>(p.id) >= rules.size()) continue;
+			made->list.push_back({&p, hashString(rules[static_cast<size_t>(p.id)]->TimerName().c_str()), p.name == SEES_FAKES});
+		}
+		lists.push_back(std::move(made));
+		return *lists.back();
+	}
 	// every pass with the call-in in order; answer(state, the first answer's place), where there is one, ends it with true
-	template<class Args, class Answer> void Each(const char* callin, Args args, Answer answer) {
+	// The arguments are made once and copied to each pass (a pass only reads them), or for each pass where `anew`
+	template<class Args, class Answer> void Each(const char* callinName, Args args, Answer answer, bool anew = false) {
 		if (!missing.empty()) return;                // a refused match runs no pass
-		lua_State* L = stack.L;
-		const int top = lua_gettop(L);
+		const CallIn& callin = PassesOf(callinName);
 		const bool fakesOnly = std::exchange(fake, false);   // the calls a pass causes are about other units
-		for (const auto& p : Registry::Get().Passes().All()) {
-			Rule* rule = Has(p, callin) && (!fakesOnly || p.name == SEES_FAKES) ? Of(p) : nullptr;
-			if (rule == nullptr) continue;
-			ScopedTimer t(hashString(rule->TimerName().c_str()));
-			Asked q{rule, &p, callin, 0};
+		if (callin.list.empty()) return;
+		lua_State* L = stack.L;
+		const int base = lua_gettop(L);
+		int top = base;                              // above the arguments, where they are kept
+		lua_checkstack(L, STACK);
+		if (!anew) {
+			args(L);
+			top = lua_gettop(L);
 			lua_checkstack(L, STACK);
-			const bool watched = PassWatch::Watched(p.name, callin);
+		}
+		const auto give = [&] {
+			if (anew) args(L);
+			else for (int i = base + 1; i <= top; ++i) lua_pushvalue(L, i);
+		};
+		for (const Listed& l : callin.list) {
+			const auto& p = *l.pass;
+			Rule* rule = !fakesOnly || l.seesFakes ? Of(p) : nullptr;
+			if (rule == nullptr) continue;
+			ScopedTimer t(l.timer);
+			Asked q{rule, &p, &callin.name, 0};
+			const bool watched = PassWatch::Watched(p.name, callinName);
+			lua_checkstack(L, STACK);
 			if (watched) {
-				args(L);
-				Watcher(true, p, callin, top + 1, 0);
+				give();
+				Watcher(true, p, callinName, top + 1, 0);
 				lua_settop(L, top);
 			}
-			lua_pushcfunction(L, Run);
+			lua_rawgeti(L, LUA_REGISTRYINDEX, runRef);
 			lua_pushlightuserdata(L, &q);
-			args(L);
+			give();
 			if (lua_pcall(L, lua_gettop(L) - top - 1, LUA_MULTRET, 0) != 0) {
-				LOG_L(L_ERROR, "[KT1] pass %s, %s: %s", p.name.c_str(), callin, lua_isstring(L, -1) ? lua_tostring(L, -1) : "error");
+				LOG_L(L_ERROR, "[KT1] pass %s, %s: %s", p.name.c_str(), callinName, lua_isstring(L, -1) ? lua_tostring(L, -1) : "error");
 				lua_settop(L, top);
 				continue;
 			}
 			if (watched) {
 				const int answers = lua_gettop(L);
-				args(L);
-				Watcher(false, p, callin, answers + 1, answers - top);
+				give();
+				Watcher(false, p, callinName, answers + 1, answers - top);
 				lua_settop(L, answers);
 			}
 			const bool end = lua_gettop(L) > top && answer(L, top + 1);
 			lua_settop(L, top);
-			if (end) return;
+			if (end) break;
 		}
+		lua_settop(L, base);
 	}
 
 	// development: a watcher is told; the arguments are the stack's from `first` up, the answers the `answers` values below them
@@ -450,6 +498,10 @@ private:
 	}
 
 	Stack stack;
+	int runRef = LUA_NOREF;                          // Run, made once
+	std::vector<std::unique_ptr<CallIn>> lists;      // by call-in
+	const void* listedFrom = nullptr;                // the passes they were made from
+	size_t listedCount = 0;
 	std::vector<char> shots, blasts;                 // by weapon def: some pass watches it
 	std::string missing;
 	bool told = false, ended = false;

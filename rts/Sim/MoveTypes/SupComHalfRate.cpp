@@ -96,8 +96,8 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 
 bool SupComHalfRate::PlanOffTick(CUnit* u)
 {
-	static const bool on = SupComSimSwitch::Get("SupComHalfRatePlan", false);
-	static const bool sleepOn = SupComSimSwitch::Get("SupComMoveSleep", false);
+	static const bool on = SupComSimSwitch::Get("SupComHalfRatePlan", true);
+	static const bool sleepOn = SupComSimSwitch::Get("SupComMoveSleep", true);
 	const bool odd = ((u->id + gs->frameNum) & 1) != 0;
 	bool skip = false;
 	if (on && Enabled() && (odd || sleepOn)) {
