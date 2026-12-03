@@ -24,6 +24,8 @@
 #include "KT1Systems.h"
 #include "Host/HostReset.h"
 #include "Host/LobbySwitches.h"
+#include "Host/PassHost.h"
+#include "Host/RunPlan.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
 #include "Core/Registry/ArchiveDefaults.h"
@@ -111,6 +113,8 @@ Registry& Registry::Get() {
 void Registry::Reset() {
 	Registry& reg = Get();
 	ResetSimHost();   // first: its phase functions, validators and sync columns point into the rules
+	RunPlan::Reset();
+	PassHost::Reset();
 	reg.rules.clear();
 	reg.built = reg.inited = false;
 	reg.layerPasses.Clear();
@@ -324,7 +328,10 @@ void Registry::Setup() {
 
 bool Registry::StartSynced() {
 	EnsureInit();
-	return inited && starts.SetupIfNeeded(rules);
+	if (!inited || !starts.SetupIfNeeded(rules)) return false;
+	PassHost::Start();   // before LuaRules loads
+	RunPlan::Start();
+	return true;
 }
 
 void Registry::StartUnsynced() {
