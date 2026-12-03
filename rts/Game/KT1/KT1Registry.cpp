@@ -23,6 +23,7 @@
 #include "KT1Register.h"
 #include "KT1Systems.h"
 #include "Host/HostReset.h"
+#include "Host/LobbySwitches.h"
 #include "Host/SimEvents.h"
 #include "Core/Registry/Persist.h"
 #include "Core/UnitCap/UnitCapSwitch.h"
@@ -462,6 +463,7 @@ void Registry::PushLua(lua_State* L) {
 		r->PushLua(L);   // the rule's functions: present when it is off too, so callers may ask it for state (each checks Enabled)
 		lua_rawset(L, -3);
 	}
+	LobbySwitches::PushLua(L);
 	FrameCount::PushLua(L);   // Spring.KT1.FrameCount (dev counters, unsynced)
 	lua_rawset(L, -3);
 }
