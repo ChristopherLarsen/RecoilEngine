@@ -188,8 +188,12 @@ void Registry::EnsureInit() {
 			std::abort();
 		}
 		r->mode = mode;
-		const bool on = (mode != Rule::Mode::Off);
 		r->enabled = Core::Registry::Runs(mode, r->info.runWhenOff);
+	}
+	// a rule's load may ask another rule's mode (Orders: AMove, Targeting, OrderRules), so every mode is resolved first
+	for (auto& r : rules) {
+		const Rule::Mode mode = r->mode;
+		const bool on = (mode != Rule::Mode::Off);
 
 		if (configSource == Data::Source::Check) Data::CheckRule(*r, check);
 		if (on) {
