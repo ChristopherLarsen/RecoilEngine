@@ -77,6 +77,7 @@ public:
 	ViewerView Viewer() const;
 	int TeamCount() const;                                   // team ids are 0 .. count - 1
 	int TeamAllyTeam(int team) const;                        // -1: no such team
+	bool TeamsAllied(int a, int b) const;                    // AreTeamsAllied; false: no such team
 	bool TeamColour(int team, float (&rgba)[4]) const;       // GetTeamColor; false: no such team
 	// GetTeamUnits of an allied team (or any, with a full view), in the engine's order (not sorted); false: not readable
 	bool TeamUnits(int team, std::vector<int>& out) const;
@@ -88,6 +89,8 @@ public:
 	// GetVisibleUnits(-1, nil, true) for the hosted bars. Preserve quad order and the caller's read permissions.
 	void ReadVisibleUnitsInQuadOrder(int readAllyTeam, bool fullRead, VisibleUnitOrder& out) const;
 	bool Visible(int id) const;                              // ValidUnitID: lives and the viewer sees it
+	bool Carried(int id) const;                              // a live unit aboard a transporter (GetUnitTransporter)
+	float Heading(int id) const;                             // a seen unit's GetUnitHeading in degrees; else 0
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
 	bool UnitDrawState(int id, ObjectDrawState& out) const;  // false: dead or not seen
 	// GetUnitRulesParam: false when the unit is not seen, the name is unset, the viewer may not read it, or the value is

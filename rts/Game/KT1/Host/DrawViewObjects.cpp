@@ -50,6 +50,8 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.jammerRadius = static_cast<float>(def->jammerRadius);
 	out.isFactory = def->IsFactoryUnit();
 	out.canFly = def->canfly;
+	out.immobile = def->IsImmobileUnit();
+	out.sight = def->losRadius;
 	out.speed = def->speed;
 	out.wantedHeight = def->wantedHeight;
 	return true;
@@ -123,6 +125,8 @@ bool DrawView::Feature(int id, FeatureView& out) const {   // KT1 hot
 	out.pos = f->pos;
 	out.midPos = f->midPos;
 	out.radius = f->radius;
+	constexpr float TURN_DEGREES = 360.0f, TURN_UNITS = 65536.0f;   // DESIGN (stock): a heading is a 16-bit turn
+	out.heading = f->heading * (TURN_DEGREES / TURN_UNITS);
 	out.colVolScales = f->collisionVolume.GetScales();
 	return true;
 }

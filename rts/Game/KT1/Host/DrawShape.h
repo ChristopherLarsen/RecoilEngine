@@ -11,6 +11,7 @@ namespace KT1::DrawShape {
 // matrix mode must be modelview). rawState: only the geometry, in the caller's GL state and colour; else the engine's
 // full state with the team's colour. opaque: the opaque or the alpha path. false: no such def or no model.
 bool UnitDef(int defId, int team, bool rawState, bool opaque);
+bool FeatureDef(int defId, int team, bool rawState, bool opaque);   // gl.FeatureShape
 
 } // namespace KT1::DrawShape
 

@@ -22,6 +22,10 @@ namespace SupComFogMask {
 	/// the uniforms fogMaskRect (x0, z0, 1/(x1-x0), 1/(z1-z0)) and fogMaskFactor of an enabled program (factor 1 unless the mask is bound)
 	void SetUniforms(Shader::IProgramObject* sh, bool bound);
 
+	/// the native owner (KT1 VisionFog): a GL texture in place of the Lua one, over the rectangle 0,0 to x1,z1
+	void Set(GLuint texture, float x1, float z1, float factor);
+	void Clear();
+
 	void PushUnsyncedCtrl(lua_State* L);
 }
 

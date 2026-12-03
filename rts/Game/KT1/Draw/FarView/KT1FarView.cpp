@@ -443,6 +443,11 @@ bool Draw() {
 	return true;
 }
 
+void SetFogTexture(unsigned int texture, float factor) {
+	fogTex = texture;
+	fogFactor = factor;
+}
+
 bool IsFar() { return farNow; }
 
 bool FxCulled(float viewDepth, bool weapon) {

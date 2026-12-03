@@ -1,0 +1,232 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system: Weather (version 1), WORLDDRAW family: snow, ash, blown sand, dust or pollen by the map's biome.
+//
+// Replaces:   gfx_weather.lua and fx_unit_fx.lua's WEATHER tables. Stand-down (game side): the widget's DrawWorld returns
+//             early while Spring.KT1.Enabled("Weather") is true.
+// Switch:     mod option kt1_weather, family kt1_fam_worlddraw. Unsynced, look only: never sight or shots.
+// Player:     KardashevFxWeather, KardashevFxScale (Low: none, High: 2.5 x); the frame rate guard fades it out.
+// Draws:      World, to zoom level 3: per layer one instanced draw of particles looping in a box round the look point;
+//             their places come from the time in the vertex shader, so the instances are written once.
+// Doc:        game-build docs/engine/rules/worldlooks.md
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "LookConfig.h"
+
+#include "Game/KT1/Draw/FxCommon/FxGl.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/SubState.h"
+#include "Rendering/Shaders/Shader.h"
+#include "System/Misc/SpringTime.h"
+
+namespace KT1 {
+namespace {
+
+constexpr const char* NAME = "Weather";
+constexpr int MAX_LEVEL = 3;             // DESIGN: the last zoom level it is drawn at
+constexpr float POLL_S = 0.5f;           // DESIGN: seconds between two reads of the settings
+constexpr float EASE = 3.0f;             // DESIGN: share of the way to the wanted fade, a second
+constexpr float GONE = 0.01f;            // DESIGN
+constexpr float LOW_SCALE = 0.5f;        // DESIGN: no weather at or below this effect option
+constexpr float BOX_W = 1400.0f, BOX_H = 420.0f, BOX_LOW = 120.0f;   // DESIGN: elmos, the box round the look point
+constexpr float UNDER_LOW = 10.0f, UNDER_SHARE = 0.3f;               // DESIGN: how far it reaches under the look point
+constexpr float FADE_FROM = 1600.0f, FADE_TO = 3200.0f;              // DESIGN: camera height over the ground
+constexpr float HIGH_SCALE = 2.0f, HIGH_COUNT = 2.5f;                // DESIGN: the count's factor at the high option
+constexpr float HALF = 0.5f;             // DESIGN: a middle, rounding
+
+struct Layer {
+	int count = 0;                // at Medium
+	float rgb[3] = {};
+	float alpha = 0.0f, size = 0.0f;   // elmos
+	float fall[3] = {};           // elmos a second
+	float sway = 0.0f;
+	bool additive = false;
+	float stretch = 1.0f;         // streaks
+	bool low = false;             // hugs the ground
+};
+
+// DESIGN: the look of each biome (owner 2026-10-30; gamedata/fx_unit_fx.lua U.WEATHER)
+std::vector<Layer> LayersOf(const std::string& key, bool& known) {
+	known = true;
+	if (key == "tundra") return {{1500, {0.95f, 0.97f, 1.00f}, 0.55f, 2.2f, {14, -38, 6}, 8}};                                // DESIGN
+	if (key == "ember") return {{900, {0.42f, 0.40f, 0.42f}, 0.45f, 1.8f, {6, -14, 3}, 6},                                    // DESIGN
+		{160, {1.00f, 0.55f, 0.18f}, 0.8f, 1.4f, {4, 18, 2}, 10, true}};                                                      // DESIGN
+	if (key == "dunes") return {{700, {0.86f, 0.74f, 0.54f}, 0.3f, 1.4f, {130, -4, 40}, 3, false, 6, true}};                  // DESIGN
+	if (key == "badlands") return {{500, {0.62f, 0.52f, 0.42f}, 0.3f, 1.6f, {22, -3, 9}, 6}};                                 // DESIGN
+	if (key == "meadow") return {{350, {1.00f, 0.95f, 0.70f}, 0.45f, 1.3f, {5, -2, 3}, 12, true}};                            // DESIGN
+	known = key == "lunar" || key == "none";
+	return {};
+}
+
+// particles drawn of a layer at an effect option
+int CountAt(const Layer& layer, float scale) {
+	float factor = HIGH_COUNT;
+	if (scale <= LOW_SCALE) factor = 0.0f;
+	else if (scale <= 1.0f) factor = (scale - LOW_SCALE) / (1.0f - LOW_SCALE);
+	else if (scale <= HIGH_SCALE) factor = 1.0f + (HIGH_COUNT - 1.0f) * (scale - 1.0f) / (HIGH_SCALE - 1.0f);
+	return static_cast<int>(layer.count * factor + HALF);
+}
+
+constexpr const char* VS = R"(#version 330
+layout (location = 0) in vec2 corner;
+layout (location = 1) in vec4 seed;       // x, y, z in 0..1 within the box, phase
+uniform mat4 viewProj;
+uniform vec3 camRight;
+uniform vec3 camUp;
+uniform vec3 boxMin;
+uniform vec3 boxSize;
+uniform vec3 fall;
+uniform float sway;
+uniform float size;
+uniform float stretch;
+uniform float time;
+out vec2 vUV;
+out float vEdge;
+void main() {
+	vec3 p = seed.xyz * boxSize + fall * time + vec3(sin(time * 0.9 + seed.w * 6.283) * sway, 0.0, cos(time * 0.7 + seed.w * 4.0) * sway);
+	p = mod(p - boxMin, boxSize);                         // wraps inside the box that follows the look point
+	vec3 q = boxMin + p;
+	vec3 rel = p / boxSize;                               // fade near the box's faces so the wrap never shows
+	vEdge = min(min(rel.x, 1.0 - rel.x), min(rel.z, 1.0 - rel.z)) * 6.0;
+	vEdge = clamp(vEdge, 0.0, 1.0) * clamp(min(rel.y, 1.0 - rel.y) * 6.0, 0.0, 1.0);
+	vUV = corner;
+	vec3 off;
+	if (stretch > 1.0) {
+		vec3 dir = normalize(fall);
+		vec3 side = normalize(cross(dir, cross(camUp, camRight)));
+		off = dir * corner.y * size * stretch + side * corner.x * size;
+	} else {
+		off = camRight * corner.x * size + camUp * corner.y * size;
+	}
+	gl_Position = viewProj * vec4(q + off, 1.0);
+}
+)";
+constexpr const char* FS = R"(#version 330
+in vec2 vUV;
+in float vEdge;
+uniform vec4 color;
+out vec4 frag;
+void main() {
+	float r = length(vUV);
+	if (r >= 1.0) discard;
+	float a = (1.0 - r * r) * color.a * vEdge;
+	if (a < 0.004) discard;
+	frag = vec4(color.rgb, a);
+}
+)";
+
+struct Seed { float x, y, z, phase; };
+
+class WeatherRule: public Rule, public DrawSystem {
+public:
+	WeatherRule(): Rule({NAME, 1, false, "gfx_weather", false, true}) {}
+
+	void Start() override {
+		if (Looks::FrontEnd()) return;
+		const Looks::MapLook map = Looks::ReadMapLook();
+		bool known = false;
+		if (!map.weather.empty()) layers = LayersOf(map.weather, known);
+		if (!known) layers = LayersOf(map.biome, known);
+		DrawPhases::Add(this);
+	}
+	const char* Name() const override { return NAME; }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::World); }
+	int Order() const override { return 7400; }   // DESIGN: WORLDDRAW
+	bool Active() const override { return Enabled() && SwitchMode() == Mode::On && !layers.empty(); }
+	void Resumed() override { last = spring_gettime(); }
+
+	void Draw(const DrawContext& ctx) override {
+		const spring_time now = spring_gettime();
+		const float dt = started ? (now - last).toSecsf() : 0.0f;
+		last = now;
+		started = true;
+		clock += dt;
+		if (clock >= nextPoll) {
+			nextPoll = clock + POLL_S;
+			scale = Looks::SettingNumber("KardashevFxScale", 1.0f);
+			allowed = Looks::SettingOn("KardashevFxWeather", true) && scale > LOW_SCALE && !Looks::GuardLimits();
+		}
+		const CameraFacts& cam = ctx.facts.Camera();
+		const float height = cam.pos.y - ctx.view.GroundHeight(cam.pos.x, cam.pos.z);
+		const float want = allowed ? 1.0f - std::clamp((height - FADE_FROM) / (FADE_TO - FADE_FROM), 0.0f, 1.0f) : 0.0f;
+		fade += (want - fade) * std::min(1.0f, dt * EASE);
+		if (want == 0.0f && fade < GONE) fade = 0.0f;
+		if (fade <= 0.0f || failed || ZoomGates::Level(ctx.facts) > MAX_LEVEL || !Build()) return;
+		const RayHit hit = ctx.view.Trace(static_cast<int>(cam.viewW * HALF), static_cast<int>(cam.viewH * HALF));
+		Paint(cam, hit.hasGround ? hit.ground : cam.pos);
+	}
+	void Kill() override {
+		for (auto& g: gl) FxDraw::KillFxGl(g);
+		gl.clear();
+		failed = false;
+	}
+
+private:
+	bool Build() {
+		if (!gl.empty()) return true;
+		std::minstd_rand random{1};
+		std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+		for (size_t i = 0; i < layers.size(); ++i) {
+			const int most = CountAt(layers[i], HIGH_SCALE);
+			auto g = FxDraw::MakeFxGl(("Weather" + std::to_string(i)).c_str(), VS, FS, most, sizeof(Seed), FxDraw::FX_QUAD);
+			if (g == nullptr) {
+				Kill();
+				failed = true;
+				return false;
+			}
+			std::vector<Seed> seeds(most);
+			for (Seed& s: seeds) s = {unit(random), unit(random), unit(random), unit(random)};
+			FxDraw::UploadFx(*g, seeds.data(), 0, most);
+			gl.push_back(std::move(g));
+		}
+		return true;
+	}
+
+	void Paint(const CameraFacts& cam, const float3& at) {
+		for (size_t i = 0; i < layers.size(); ++i) {
+			const Layer& d = layers[i];
+			const int n = CountAt(d, scale);
+			if (n <= 0) continue;
+			using namespace GL::State;
+			auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, d.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA),
+				DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL), DepthMask(GL_FALSE), Culling(GL_FALSE));
+			const float h = d.low ? BOX_LOW : BOX_H;
+			Shader::IProgramObject& sh = *gl[i]->shader;
+			sh.Enable();
+			sh.SetUniformMatrix4x4("viewProj", false, &cam.viewProj.m[0]);
+			sh.SetUniform("camRight", cam.right.x, cam.right.y, cam.right.z);
+			sh.SetUniform("camUp", cam.up.x, cam.up.y, cam.up.z);
+			sh.SetUniform("time", clock);
+			sh.SetUniform("boxMin", at.x - BOX_W * HALF, at.y - (d.low ? UNDER_LOW : h * UNDER_SHARE), at.z - BOX_W * HALF);
+			sh.SetUniform("boxSize", BOX_W, h, BOX_W);
+			sh.SetUniform("fall", d.fall[0], d.fall[1], d.fall[2]);     // DESIGN: x, y, z
+			sh.SetUniform("sway", d.sway);
+			sh.SetUniform("size", d.size);
+			sh.SetUniform("stretch", d.stretch);
+			sh.SetUniform("color", d.rgb[0], d.rgb[1], d.rgb[2], d.alpha * fade);   // DESIGN: the channels
+			FxDraw::DrawFx(*gl[i], n);
+			sh.Disable();
+		}
+	}
+
+	std::vector<Layer> layers;
+	std::vector<std::unique_ptr<FxDraw::FxGl>> gl;
+	spring_time last;
+	float clock = 0.0f, nextPoll = 0.0f, fade = 0.0f, scale = 1.0f;
+	bool started = false, allowed = true, failed = false;
+};
+
+} // namespace
+
+// ORDER: the draw range (KT1Register.h), WORLDDRAW
+KT1_REGISTER_SYSTEM(Weather, 7400, WeatherRule)
+
+} // namespace KT1
