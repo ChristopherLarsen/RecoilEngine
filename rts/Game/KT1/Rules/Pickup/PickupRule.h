@@ -5,6 +5,8 @@
 #define KT1_RULES_PICKUP_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Pickup/PickupState.h"
@@ -16,7 +18,11 @@ namespace KT1 {
 class Pickup : public Rule {
 public:
 	Pickup();
+	void LoadConfig(const LuaTable& t) override;
 	void Start() override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Pickup::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -32,7 +38,6 @@ public:
 	void Frame(int32_t f);
 
 	Core::Pickup::State state;
-	std::vector<Doors::Note> notes;   // "drop" { cargo }, why
 
 private:
 	const Core::Pickup::Kind* KindOf(const CUnit* t) const;
@@ -45,6 +50,7 @@ private:
 	void Step(int32_t transport, int32_t f);
 	bool Goal(CUnit& t, Core::Pickup::Job& job, float reach, int32_t f);
 	void Walk(CUnit& t, int32_t cargo, bool there, float d, float reach, int32_t f, bool& ended);
+	std::map<std::string, Core::Pickup::Kind> configKinds;   // by transport code or def name
 	bool giving = false;                              // inside an order of its own; not kept between calls
 };
 
