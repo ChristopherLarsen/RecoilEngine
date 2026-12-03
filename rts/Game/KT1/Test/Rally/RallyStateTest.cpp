@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/CargoDeath/CargoDeathState.h"
+#include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Pickup/PickupState.h"
 #include "Game/KT1/Core/Rally/RallyState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -74,4 +75,29 @@ KT1_CASE("CARGODEATH-CUT", "ORD-014 R7, R8: an offset is cut to the spread of th
 	s.deferred[6] = {7, {{8, 9, 10}}};
 	s.orphans = {11};
 	KT1_CHECK(Same(s));
+}
+
+KT1_CASE("PICKUP-SAVE", "the loads and why a cargo left its load come back from a save") {
+	KT1::Core::Pickup::State s;
+	s.jobs[3].seq.push_back({});
+	s.jobOf[4] = 3;
+	s.dropped[5] = "stranded";
+	KT1_CHECK(Same(s));
+}
+
+KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a group no held unit is of goes") {
+	KT1::Core::Formations::State s;
+	const int32_t a = s.NewGroup(1, 0), b = s.NewGroup(0, 1);
+	s.groups[a].ids = {7, 8};
+	s.groups[b].ids = {9};
+	s.held[8].group = a;
+	s.held[9].group = a;                                   // moved on to the first group
+	s.batches.push_back({1, true, {1, 2, 3}, {7, 8}});
+	s.guards[10] = {30, {11}};
+	KT1_CHECK(Same(s));
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.size() == 1 && s.groups.count(a) == 1);
+	s.held.clear();
+	s.DropEmptyGroups();
+	KT1_CHECK(s.groups.empty() && s.NewGroup(0, 0) == b + 1);   // a number is never used again
 }

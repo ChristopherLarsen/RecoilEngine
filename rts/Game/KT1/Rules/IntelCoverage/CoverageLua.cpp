@@ -210,13 +210,28 @@ int LSource(lua_State* L) {
 	return 1;
 }
 
+int LBlips(lua_State* L) {   // { [jammer] = { its fakes } }
+	const IntelCoverage* r = Self(L);
+	lua_newtable(L);
+	if (r == nullptr) return 1;
+	for (const auto& [jammer, fakes] : r->state.blips) {
+		lua_createtable(L, static_cast<int>(fakes.size()), 0);
+		for (size_t i = 0; i < fakes.size(); ++i) {
+			lua_pushinteger(L, fakes[i]);
+			lua_rawseti(L, -2, static_cast<int>(i) + 1);
+		}
+		lua_rawseti(L, -2, jammer);
+	}
+	return 1;
+}
+
 } // namespace
 
 void IntelCoverage::PushLua(lua_State* L) {
 	const std::pair<const char*, lua_CFunction> calls[] = {{"Values", LValues}, {"Defs", LDefs}, {"UnitCreated", LUnitCreated}, {"Adopt", LAdopt},
 		{"UnitDestroyed", LUnitDestroyed}, {"UnitGiven", LUnitGiven}, {"Unsettle", LUnsettle}, {"FakePlaced", LFakePlaced}, {"FakesGone", LFakesGone},
 		{"SetRadius", LSetRadius}, {"Begin", LBegin}, {"Run", LRun}, {"State", LState}, {"HasArmy", LHasArmy}, {"Also", LAlso}, {"Known", LKnown},
-		{"Spoof", LSpoof}, {"JamReset", LJamReset}, {"JamGap", LJamGap}, {"Source", LSource}};
+		{"Spoof", LSpoof}, {"JamReset", LJamReset}, {"JamGap", LJamGap}, {"Source", LSource}, {"Blips", LBlips}};
 	for (const auto& [name, fn] : calls) LuaPushRawNamedCFunc(L, name, fn);
 }
 

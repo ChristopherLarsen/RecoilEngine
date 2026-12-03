@@ -13,6 +13,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Pickup/PickupRule.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Lua/LuaUtils.h"
@@ -388,7 +389,12 @@ bool EngineWorld::Upgrading(int unit) {
 	return on;
 }
 
-std::string EngineWorld::Dropped(int unit) { return Text(Table::Dropped, unit); }
+std::string EngineWorld::Dropped(int unit) {
+	const Pickup* p = Pickup::Find();
+	if (p == nullptr) return Text(Table::Dropped, unit);
+	const auto it = p->state.dropped.find(unit);
+	return it != p->state.dropped.end() ? it->second : "nil";
+}
 
 void EngineWorld::Emit(const CA::Event& e) {
 	if (trace) LOG("%s", CA::TraceText(e).c_str());

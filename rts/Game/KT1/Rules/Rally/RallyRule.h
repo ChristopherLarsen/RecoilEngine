@@ -5,6 +5,8 @@
 #define KT1_RULES_RALLY_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Rally/RallyCore.h"
@@ -18,7 +20,12 @@ class Rally : public Rule {
 public:
 	using Kept = Core::Rally::KeptOrder;
 	Rally();
+	void LoadConfig(const LuaTable& t) override;
 	void Start() override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PlayerMessage(const std::string& msg, int player) override;   // rally_set, rally_clear
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Rally::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -49,7 +56,10 @@ private:
 	void Look(int32_t id, int32_t f);
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);
 	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac) const;
+	void Created(CUnit& u, bool guardOnly);
 	static Core::Rally::RallyOrder CoreOf(const Kept& k);
+	Core::Rally::Values config;
+	std::map<std::string, std::vector<Core::Rally::Point>> configPoints;   // by factory code
 	void Order(CUnit& u, const Kept& k, int32_t options);
 };
 

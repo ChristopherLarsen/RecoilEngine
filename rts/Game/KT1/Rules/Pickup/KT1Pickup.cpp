@@ -1,9 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Pickup (version 1; LUA-FREE S15). Transport pickup: the pickup point, walking cargo, the hand-over to the load (REQ ORD-013).
 //
-// Replaces:   LuaRules/Gadgets/ord_pickup.lua. While it is on that gadget hands its call-ins over at its own place.
+// Replaces:   LuaRules/Gadgets/ord_pickup.lua. Its place is the pass "Transport pickup" (PickupLua.cpp).
 // Switch:     mod option kt1_pickup (default off); needs kt1_carry on
-// Config:     none: values come from the gadget, and are saved
+// Config:     gamedata/kt1/pickup.lua; what it gives is saved
 // Timer:      KT1::Pickup
 // Lua:        Spring.KT1.Pickup (PickupLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -30,6 +30,7 @@
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -91,6 +92,13 @@ Pickup* Pickup::Find() {
 
 void Pickup::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Pickup");
+	for (unsigned id = 1; id <= unitDefHandler->NumUnitDefs(); ++id) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(id));
+		if (def == nullptr || (def->transportCapacity <= 0 && !def->IsTransportUnit())) continue;
+		const auto code = def->customParams.find("eco_code");
+		const auto k = configKinds.find(code != def->customParams.end() ? code->second : def->name);
+		if (k != configKinds.end()) state.kinds[static_cast<int>(id)] = k->second;
+	}
 	if (Carry::Find() != nullptr) return;
 	LOG_L(L_FATAL, "[KT1] kt1_pickup needs kt1_carry on");
 	std::abort();
@@ -149,7 +157,7 @@ void Pickup::Drop(int32_t t, int32_t c, const char* why, bool stop) {
 			if (now != nullptr && LoadOf(o, cargo) && cargo == c) Give(*now, CMD_REMOVE, {static_cast<float>(tag)});
 		}
 	}
-	notes.push_back({"drop", {static_cast<float>(c)}, why});
+	state.dropped[c] = why;
 	Forget(t, c, stop);
 	EndIfEmpty(t);
 }

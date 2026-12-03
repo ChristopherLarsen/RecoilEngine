@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/OrderRules/AreaSelect.h"
@@ -28,6 +29,7 @@
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
 struct Command;
+struct lua_State;
 class CUnit;
 class CFeature;
 
@@ -93,6 +95,12 @@ void Reissue(Table& table, const Rows::CompiledRow& row, int unit, int commandID
 void RegisterTransportOrders();
 // the work between orders: phases, events and sync columns (OrderRulesFrame.cpp)
 void RegisterFrameWork(Table& table);
+
+// ---- for OrderFrame, at its place and at a game's start (the rows' answer is yes while the rule is off)
+bool AskRows(lua_State* L, std::string_view gadget, std::string_view callIn, int first);
+struct HandedRows { float shortOrderMu = 0, goalCellMu = 0, restShortMu = 0, reclaimLatencyS = 0, areaMinWorth = 0; };
+void HandValues(const HandedRows& values);
+void HandPickupReach(int unitDefId, float elmos);
 
 } // namespace KT1::OrderRules
 

@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Rally (version 1; LUA-FREE S15). Factory rally orders, the factory exit, and a factory's guard on a factory.
 //
-// Replaces:   LuaRules/Gadgets/ord_rally.lua (REQ ORD-010 R7, ECO-012), fac_guard.lua (REQ FAC-002 R9, R10). While it is on those gadgets
-//             hand their call-ins over at their own places and keep the order buttons and the HUD's messages.
+// Replaces:   LuaRules/Gadgets/ord_rally.lua (REQ ORD-010 R7, ECO-012), fac_guard.lua (REQ FAC-002 R9, R10). The order buttons and the
+//             HUD's messages too (RallyPass.cpp).
 // Switch:     mod option kt1_rally (default off)
-// Config:     none: values and exit points come from the gadgets, and are saved
+// Config:     gamedata/kt1/rally.lua; what it gives is saved
 // Timer:      KT1::Rally
 // Lua:        Spring.KT1.Rally (RallyLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -45,8 +45,6 @@ Rally* Rally::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Rally*>(r) : nullptr;
 }
-
-void Rally::Start() { CTimeProfiler::RegisterTimer("KT1::Rally"); }
 
 void Rally::Save(Core::Registry::Writer& w) const {
 	RA::State copy = state;
@@ -222,7 +220,7 @@ void Rally::AssistFrame(int32_t f) {
 	for (const int32_t a : gone) state.assist.erase(a);
 }
 
-// ORDER: 4790, no phase (its gadgets call it)
+// ORDER: 4790, no phase (its passes run at their layers)
 KT1_REGISTER_SYSTEM(Rally, 4790, Rally)
 
 } // namespace KT1
