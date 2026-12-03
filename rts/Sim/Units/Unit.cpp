@@ -401,6 +401,7 @@ void CUnit::PostInit(const CUnit* builder)
 
 	// these must precede UnitFinished from FinishedBuilding
 	eventHandler.UnitCreated(this, builder);
+	script->Created(); // KT1: native unit scripts start here, as the Lua ones did (same random draws in the same order)
 	eoh->UnitCreated(*this, builder);
 
 	// skip past the gradual build-progression

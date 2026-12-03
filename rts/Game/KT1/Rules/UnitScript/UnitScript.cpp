@@ -78,7 +78,7 @@ void CKT1UnitScript::Bind() {
 	hasStartBuilding = definition->animated || definition->kind != Base::Static;
 }
 
-void CKT1UnitScript::Create() {
+void CKT1UnitScript::Created() {
 	const Definition& d = *definition;
 	const int f = gs->GetLuaSimFrame();
 	if (d.animated) {

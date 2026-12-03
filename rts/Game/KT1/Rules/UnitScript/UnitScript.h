@@ -36,7 +36,8 @@ public:
 	static void ResetDefinitions();
 
 	// call-ins
-	void Create() override;
+	void Create() override {}
+	void Created() override;   // the Lua scripts started in the UnitCreated call-in, after the engine's own random draws for the unit
 	void NativeFrame(int frame) override;
 	void StartMoving(bool) override { Wake(); }
 	void StartBuilding(float, float) override { BuildStarted(); }

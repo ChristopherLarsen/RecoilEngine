@@ -337,7 +337,7 @@ void CKT1UnitScript::DeathPlay(float delay) {
 	const Definition& d = *definition;
 	UA::DeathIn in;
 	in.cls = d.deathClass;
-	in.variant = d.deathVariants > 0 ? static_cast<int>(gsRNG.NextInt(d.deathVariants)) : 0;
+	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;
 	in.base = d.base;
 	in.h = state->unit.h;

@@ -171,6 +171,7 @@ public:
 	virtual void NativeFrame(int frame) {}
 	virtual void RawCall(int functionId) = 0;
 	virtual void Create() = 0;
+	virtual void Created() {}   // KT1: after the UnitCreated event, where a Lua unit script started
 	// Killed must cause unit->deathScriptFinished and unit->delayedWreckLevel to be set!
 	virtual void Killed() = 0;
 	virtual void WindChanged(float heading, float speed) = 0;
