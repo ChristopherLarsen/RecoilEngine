@@ -403,6 +403,10 @@ void Stand(lua_State* L, std::initializer_list<const char*> maker) {   // the st
 		Ref(L, state.spring);
 		lua_call(L, 2, 1);                                  // DESIGN: WG, Spring
 		Adopt(L);
+	} else {
+		std::string name = "Spring.KT1";
+		for (const char* part: maker) name += std::string(".") + part;
+		LOG_L(L_ERROR, "[HUD] %s is missing: this engine has no such part of the HUD", name.c_str());
 	}
 	lua_settop(L, top);
 }

@@ -115,6 +115,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(FrontDisplay, 8204, FrontDisplay)
+KT1_REGISTER_SYSTEM(FrontDisplay, 8219, FrontDisplay)
 
 } // namespace KT1
