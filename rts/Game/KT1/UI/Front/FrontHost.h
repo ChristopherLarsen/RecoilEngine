@@ -41,6 +41,7 @@ std::string Button(const std::string& id, const std::string& text, const std::st
 std::string MenuButton(const std::string& id, const std::string& text, const std::string& cls = {});
 std::string TabButton(const std::string& id, const std::string& text, bool current);
 std::string Head(const std::string& text);
+std::string Stepper(const std::string& id, const std::string& label, const std::string& value);
 
 void Listen(Rml::Element* element, const char* event, std::function<void(Rml::Event&)> fn);
 void OnClick(Rml::Element* element, Fn fn);
@@ -52,6 +53,7 @@ class Pane {
 public:
 	Pane(Host& h, std::string element): host(h), id(std::move(element)) {}
 	void On(const std::string& element, Fn fn) { pending.emplace_back(element, std::move(fn)); }
+	void Step(const std::string& element, const std::function<void(int)>& fn);   // a stepper's arrows: -1, 1
 	void Html(const std::string& markup);
 	void Clear();
 
@@ -85,6 +87,7 @@ public:
 	virtual void Enter() = 0;
 	virtual void Leave() {}
 	virtual void Update(float) {}
+	virtual void Background(float) {}    // another screen is up
 	virtual bool Key(int, bool) { return false; }
 	// named access for the Lua screens and the test drivers
 	virtual std::vector<Value> Call(const std::string&, const std::vector<Value>&) { return {}; }
@@ -132,6 +135,7 @@ public:
 	void Back() { Ask("back"); }
 	void Echo(const std::string& line) { Ask("echo", {Value(line)}); }
 	void Restart(const std::string& kind, const std::string& textKey, const std::string& script);
+	void Quit();
 	void Join(const Value& join);
 
 	Value profile = Value::Table();     // the front end's part of the HUD profile

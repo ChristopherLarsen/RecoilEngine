@@ -43,7 +43,7 @@ private:
 	void Info();
 	void Banner();
 	bool CanMenu() const { return !host.Folder().empty(); }
-	void Quit() { host.Ask("quit"); }
+	void Quit() { host.Quit(); }
 
 	Host& host;
 	std::unique_ptr<Screen> options;

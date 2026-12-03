@@ -1,0 +1,202 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "../KT1Test.h"
+#include "Game/KT1/Core/Front/Lobby.h"
+
+using namespace KT1::Core::Front;
+
+namespace {
+
+struct Pipe {
+	std::string bytes;
+	bool closed = false;
+};
+struct FakeSocket final: LobbySocket {
+	FakeSocket(std::shared_ptr<Pipe> i, std::shared_ptr<Pipe> o): in(std::move(i)), out(std::move(o)) {}
+	~FakeSocket() override { in->closed = out->closed = true; }
+	bool Connected() override { return true; }
+	int Send(std::string_view b) override {
+		if (out->closed) return -1;
+		out->bytes += b;
+		return static_cast<int>(b.size());
+	}
+	int Receive(char* to, int most) override {
+		const int n = std::min(most, static_cast<int>(in->bytes.size()));
+		if (n == 0) return in->closed ? -1 : 0;
+		std::copy_n(in->bytes.begin(), n, to);
+		in->bytes.erase(0, n);
+		return n;
+	}
+	std::shared_ptr<Pipe> in, out;
+};
+using Waiting = std::vector<std::unique_ptr<LobbySocket>>;
+struct FakeListener final: LobbyListener {
+	explicit FakeListener(std::shared_ptr<Waiting> w): waiting(std::move(w)) {}
+	std::unique_ptr<LobbySocket> Accept() override {
+		if (waiting->empty()) return nullptr;
+		auto s = std::move(waiting->front());
+		waiting->erase(waiting->begin());
+		return s;
+	}
+	std::shared_ptr<Waiting> waiting;
+};
+
+struct Table {
+	std::shared_ptr<Waiting> waiting = std::make_shared<Waiting>();
+	Catalog catalog;
+	bool listening = true;
+	std::vector<Value> errors;
+	std::vector<Value> joins;
+	std::optional<Config> started;
+	std::vector<std::unique_ptr<Lobby>> all;
+
+	Table() {
+		catalog.sides = {"Grey", "Red"};
+		Map big, small;
+		big.name = "Big 0.0.1";
+		big.maxOpponents = 3;
+		small.name = "Small 0.0.1";
+		catalog.maps = {big, small};
+	}
+	Lobby& Add(const std::string& name, const std::string& game = "G 1", const std::string& opt = "a=1") {
+		LobbyWorld w;
+		w.listen = [this](const std::string&, int, std::string& why) -> std::unique_ptr<LobbyListener> {
+			why = "taken";
+			return listening ? std::make_unique<FakeListener>(waiting) : nullptr;
+		};
+		w.connect = [this](const std::string&, int, std::string&) -> std::unique_ptr<LobbySocket> {
+			auto a = std::make_shared<Pipe>(), b = std::make_shared<Pipe>();
+			waiting->push_back(std::make_unique<FakeSocket>(a, b));
+			return std::make_unique<FakeSocket>(b, a);
+		};
+		w.text = [](const char* key, const std::vector<std::string>&) { return std::string(key); };
+		w.optionsText = [opt](const auto&) { return std::optional(opt); };
+		w.rated = [](const auto&) { return true; };
+		w.pick = [](int) { return 0; };
+		w.log = [](const std::string&) {};
+		w.catalog = &catalog;
+		w.game = game;
+		w.engine = "E";
+		LobbyEvents e;
+		e.room = e.chat = e.status = [] {};
+		e.error = [this](const Value& v) { errors.push_back(v); };
+		e.host = [this](const Config& c) { started = c; };
+		e.join = [this](const Value& v) { joins.push_back(v); };
+		all.push_back(std::make_unique<Lobby>(w, e, name));
+		return *all.back();
+	}
+	void Run(float seconds) {
+		for (float t = 0; t < seconds; t += 0.25f) for (auto& l: all) l->Pump(0.25f);
+	}
+	std::string LastCode() const { return errors.empty() ? "" : errors.back().At("code").Str(); }
+};
+
+Value V(const char* key, const Value& v) {
+	Value t = Value::Table();
+	t.Set(key, v);
+	return t;
+}
+
+} // namespace
+
+KT1_CASE("FRONT-WIRE", "one line of the lobby's wire") {
+	Value t = Value::Table(), list = Value::Table();
+	list.Set(1, "a\"\n\x01");
+	list.Set(2, true);
+	t.Set("b", list);
+	t.Set("a", Value::Float(2.5f));
+	const auto text = Wire::Encode(t);
+	KT1_CHECK(text == "{\"a\":2.5,\"b\":[\"a\\\"\\n\\u0001\",true]}");
+	KT1_CHECK(Wire::Encode(*Wire::Decode(text)) == text && Wire::Encode(Value::Table()) == "[]");
+	KT1_CHECK(Wire::Decode(" { \"x\" : [ 1 , -2e1 ] } ")->At("x").At(2).n == -20.0f);
+	KT1_CHECK(Wire::Decode("\"\\u00e9\\u0041\"")->s == "?A");
+	for (const char* bad: {"", "{", "[1,]", "{\"a\" 1}", "1 2", "nul", "\"x", "-"}) KT1_CHECK(!Wire::Decode(bad));
+	KT1_CHECK(!Wire::Decode(std::string(20, '[') + std::string(20, ']')) && !Wire::Decode(std::string(70000, ' ') + "1"));
+}
+
+KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	host.Host("Big 0.0.1", {{"unit_cap", Value(1000)}}, 9000, false);
+	KT1_CHECK(host.Now() != nullptr && host.Now()->max == 4 && host.Now()->players[0].faction == "Grey" && host.Now()->rated == true);
+	guest.Join(" 127.0.0.1:9000 ", false);
+	t.Run(1);
+	KT1_CHECK(guest.Now() != nullptr && guest.Now()->players.size() == 2 && guest.Now()->players[1].colour == 2 && guest.Now()->options.at("unit_cap").n == 1000);
+	guest.Send("say", V("text", "hi"));
+	guest.Send("faction", V("value", "Red"));
+	guest.Send("ready", V("value", true));
+	host.Send("start");
+	KT1_CHECK(t.errors.size() == 1 && t.LastCode().empty());
+	t.Run(1);
+	KT1_CHECK(host.Chat().back().text == "hi" && host.Now()->players[1].faction == "Red" && host.Now()->players[1].ready);
+	Value vote = V("kind", "map");
+	vote.Set("value", "Small");
+	host.Send("propose", vote);
+	host.Send("propose", vote);
+	t.Run(1);
+	KT1_CHECK(t.errors.size() == 2 && guest.Now()->votes.size() == 1 && guest.Now()->votes[0].needed == 2 && guest.Now()->votes[0].mine.empty() && host.Now()->votes[0].mine == "yes");
+	Value yes = V("id", 1);
+	yes.Set("yes", true);
+	guest.Send("vote", yes);
+	t.Run(1);
+	KT1_CHECK(host.Now()->map == "Small" && host.Now()->max == 2 && host.Now()->votes.empty() && !host.Now()->players[1].ready);
+	host.Send("ready", V("value", true));
+	guest.Send("ready", V("value", true));
+	t.Run(1);
+	host.Send("start");
+	t.Run(1);
+	guest.Send("ready", V("value", false));
+	t.Run(1);
+	KT1_CHECK(host.Now()->status == "waiting" && !t.started);
+	guest.Send("ready", V("value", true));
+	t.Run(1);
+	host.Send("start");
+	host.Send("team", V("value", 2));
+	KT1_CHECK(t.errors.size() == 3 && t.errors.back().At("text").s == "lobby.options_frozen");
+	t.Run(6);
+	KT1_CHECK(t.started && t.started->map == "Small 0.0.1" && t.started->port == 9001 && t.started->slots.size() == 2 && t.started->slots[1].password == "aaaaaaaaaa");
+	KT1_CHECK(t.joins.size() == 1 && t.joins[0].At("password").s == "aaaaaaaaaa" && t.joins[0].At("hostIP").s == "127.0.0.1" && t.joins[0].At("wait").n == 14 && t.errors.size() == 3);
+}
+
+KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
+	Table t;
+	auto& host = t.Add("Host");
+	t.listening = false;
+	host.Host("Small 0.0.1", {}, 9000, true);
+	KT1_CHECK(t.LastCode() == "listen" && host.Now() == nullptr);
+	t.listening = true;
+	host.Host("Small 0.0.1", {}, 9000, true);
+	auto& other = t.Add("Other", "G 2");
+	other.Join("x", false);
+	t.Run(1);
+	KT1_CHECK(t.LastCode() == "version" && t.errors.back().At("yourGame").s == "G 2");
+	auto& twin = t.Add("Host");
+	twin.Join("x", false);
+	t.Run(1);
+	KT1_CHECK(t.LastCode() == "name");
+	twin.Join("not an address", false);
+	KT1_CHECK(t.LastCode() == "address");
+	auto& guest = t.Add("Guest", "G 1", "a=2");
+	guest.Join("x", false);
+	auto& watcher = t.Add("Watcher");
+	watcher.Join("x", true);
+	t.Run(1);
+	KT1_CHECK(host.Now()->players.size() == 2 && host.Now()->observers.size() == 1);
+	auto& late = t.Add("Late");
+	late.Join("x", false);
+	t.Run(1);
+	KT1_CHECK(t.LastCode() == "full" && t.errors.back().At("max").n == 2);
+	guest.Send("ready", V("value", true));
+	watcher.Send("ready", V("value", true));
+	t.Run(1);
+	KT1_CHECK(!host.Now()->players[1].ready && guest.Chat()[guest.Chat().size() - 2].kind == "error");
+	watcher.Leave();
+	t.Run(1);
+	KT1_CHECK(host.Now()->observers.empty());
+	host.Leave();
+	t.Run(1);
+	KT1_CHECK(t.LastCode() == "closed" && guest.Now() == nullptr && host.Now() == nullptr && host.Chat().empty());
+	KT1_CHECK(CompareOptionTexts("a=1;b=2", "a=1;b=3")->id == "b" && CompareOptionTexts("a=1", std::nullopt)->player == "nil" && !CompareOptionTexts("x", "x"));
+	KT1_CHECK(LobbyName("a b!_-") == "ab_-");
+}

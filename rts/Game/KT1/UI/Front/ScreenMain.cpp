@@ -78,7 +78,7 @@ private:
 	void Choose(const std::string& target) {
 		if (target == "tutorial") host.Confirm(T("tut.menu.title"), T("tut.menu.confirm"), T("tut.menu.start"), [this] { StartTutorial(host); });
 		else if (target == "showcase") StartShowcase(host);
-		else if (target == "quit") host.Ask("quit");
+		else if (target == "quit") host.Quit();
 		else host.Go(target);
 	}
 	std::string Menu() {
