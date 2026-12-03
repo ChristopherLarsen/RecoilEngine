@@ -137,7 +137,7 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	static constexpr float OFF[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};   // DESIGN (map_plants.lua): the four corners
 	for (int32_t i = 0; i < state.values.singles; ++i) {
 		const float* o = OFF[i % 4];   // DESIGN: the four corners
-		const float k = static_cast<float>(1 + i / 4);
+		const float k = static_cast<float>(1 + i / 4);   // DESIGN: the four corners
 		const int32_t heading = (id * 7 + (i + 1) * 13) % 65536 - 32768;   // DESIGN (map_plants.lua): a heading by the ids
 		const CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], at.x + o[0] * state.values.spread * k, at.y, at.z + o[1] * state.values.spread * k, heading);
 		if (n != nullptr) out.push_back(n->id);

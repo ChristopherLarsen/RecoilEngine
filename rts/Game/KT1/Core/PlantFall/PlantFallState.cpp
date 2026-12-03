@@ -25,7 +25,7 @@ const std::vector<int32_t>& State::Singles(const std::string& biome) const {
 float Draw(int32_t feature, float salt, float low, float high) {
 	// DESIGN (map_plants.lua): a multiplicative hash of the id
 	const float h = Mod(static_cast<float>(feature) * 2654435761.0f + salt * 40503.0f, 4294967296.0f);
-	return low + (high - low) * (Mod(h, 10007.0f) / 10006.0f);
+	return low + (high - low) * (Mod(h, 10007.0f) / 10006.0f);   // DESIGN (map_plants.lua): the hash's prime
 }
 
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz) {
