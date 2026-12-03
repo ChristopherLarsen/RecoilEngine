@@ -49,6 +49,9 @@ bool Answered(int cmd) {
 	return std::find(std::begin(LIST), std::end(LIST), cmd) != std::end(LIST);
 }
 
+// the menus run as a game: no ambience and no match voices there (owner 2026-10-28)
+bool FrontEnd() { return M::ModOption("frontend") == "1" || M::ModOption("setup_menu") == "1"; }
+
 class SoundManager final: public HudKit::Panel, public CueAudio::Manager, public Sounds::Api {
 public:
 	SoundManager(): Panel(PanelInfo("SoundManager", "LuaUI/Widgets/snd_manager.lua")) {
@@ -131,7 +134,7 @@ protected:
 			CueAudio::SetZoomCut(event, static_cast<float>(cut.value_or(0.0)));
 		player.debug = M::ModOption("snd_debug") == "1";
 		Sliders();
-		if (M::Frame() > 0) player.StartAmbience();
+		if (M::Frame() > 0 && !FrontEnd()) player.StartAmbience();
 	}
 	void Released() override { Leave(); }
 
@@ -164,7 +167,7 @@ protected:
 		else if (name == "selected") Selected();
 		else if (name == "order") Order();
 		else if (name == "begin") {
-			if (M::Frame() > 0 || begun) player.StartAmbience();
+			if ((M::Frame() > 0 || begun) && !FrontEnd()) player.StartAmbience();
 			begun = true;                          // the second one is the match's start
 		} else if (name == "over") Over();
 		else if (name == "draw") Draw();
@@ -329,7 +332,7 @@ private:
 		LOG("[SND] match %s", paused ? "paused: world, music and voice muted" : "resumed: sound restored");
 	}
 	void Throttles(float now) {
-		if (now < checkAt || M::Spectating()) return;
+		if (now < checkAt || M::Spectating() || FrontEnd()) return;
 		checkAt = now + CHECK;
 		const int team = M::MyTeam();
 		const auto energy = M::Resources(L, team, false);
