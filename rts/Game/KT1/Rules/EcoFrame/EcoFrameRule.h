@@ -63,8 +63,6 @@ private:
 		float refTick = 0, workTicks = 0, reclaimTicks = 0, exitWaitS = 0, animS = 0;
 		std::vector<Hold> holds;
 		std::vector<Ideal> ideals;
-		std::vector<Core::Placement::Deposit> points;
-		std::string pointsError;
 		float window = 0, fieldRestart = 0, stallRestart = -1;   // stallRestart below 0: the economy's own
 		float shieldTopUp = 1, healthStep = 0, adjGap = 1;
 		Core::EconomyRules::Upgrade::Settings upgrade;

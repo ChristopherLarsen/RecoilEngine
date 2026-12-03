@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
@@ -16,7 +17,6 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
-#include "System/Log/ILog.h"
 
 namespace KT1 {
 
@@ -63,17 +63,6 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	}
 	const LuaTable ideals = t.SubTable("ideal");
 	for (int i = 1; i <= ideals.GetLength(); ++i) config.ideals.push_back({ideals.SubTable(i).GetString("name", ""), ideals.SubTable(i).GetFloat("s", 0)});
-	const LuaTable points = t.SubTable("points");
-	for (int i = 1; i <= points.GetLength(); ++i) {
-		const LuaTable p = points.SubTable(i);
-		Core::Placement::Deposit d;
-		d.x = p.GetFloat("x", 0);
-		d.z = p.GetFloat("z", 0);
-		d.nx = p.GetInt("nx", 0);
-		d.nz = p.GetInt("nz", 0);
-		config.points.push_back(d);
-	}
-	config.pointsError = t.GetString("points_error", "");
 	const LuaTable s = t.SubTable("settle");
 	config.window = s.GetFloat("power_average_window", 0);
 	config.fieldRestart = s.GetFloat("field_restart_delay", 0);
@@ -97,11 +86,11 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	config.t36.floatBase = d.GetFloat("float_base", 0);
 	config.t36.floatStep = d.GetFloat("float_step", 0);
 	config.t36.exitMargin = d.GetFloat("exit_margin", 0);
-	config.factoryLog = d.GetBool("fac_test", false);
+	config.factoryLog = !MatchFacts::Option("fac_test").empty();   // development option
 	const LuaTable r = t.SubTable("reasons");
 	config.reasonsPeriodS = r.GetFloat("period_s", 1);
 	config.reasonsRefresh = std::max(1, r.GetInt("refresh", 1));
-	config.reasonsDebug = r.GetBool("debug", false);
+	config.reasonsDebug = MatchFacts::Option("bld_reasons_debug") == "1";
 	config.restricted = r.GetString("restricted", "");
 	config.cap = r.GetString("cap", "");
 	config.tier = r.GetString("tier", "");
@@ -146,10 +135,9 @@ void EcoFrame::HandBuildValues() {
 		build->Do(clear);
 	}
 	CB::Input points = BuildSteps::System::Change(CB::Op::Points, CB::NONE);
-	points.points = config.points;
+	points.points = MatchFacts::MapPoints();
+	Placement::SetPoints(points.points, config.build.cell);
 	build->Do(points);
-	if (!config.pointsError.empty()) LOG("[MAP-DEPOSITS] %s (no usable deposit layout)", config.pointsError.c_str());
-	Placement::SetPoints(config.points, config.build.cell);
 	Placement::PaysFeatureEnergy(true);   // map props pay their energy
 	economy->SetValues(config.window, config.fieldRestart, config.stallRestart >= 0 ? config.stallRestart : economy->Core().Values().stallRestartSeconds);
 	economy->Facts().overflowDefault = MatchOptionsApi::Yes("overflow_default");
