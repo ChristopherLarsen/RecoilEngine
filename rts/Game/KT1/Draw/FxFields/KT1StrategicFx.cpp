@@ -1,0 +1,460 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 draw system: StrategicFx (version 1), EFFECTS family: strategic and tactical missiles, interceptors, long-range shells
+// and the large blast (LUA-FREE D17).
+//
+// Replaces:   LuaUI/Widgets/gfx_strategic.lua and gfx_tactical.lua, LuaUI/fx/strategic.lua and nuke_blast.lua. The widgets
+//             stand down (KT1.StandDown). The warnings' alert, ping and sound go to the HUD through Take() (kt1_strategic_bridge.lua).
+// Switch:     mod option kt1_strategicfx, family kt1_fam_effects. Unsynced: draw only.
+// Data:       the baked table gamedata/fx_largelook; StrategicLookConfig's compiled values
+// Reads:      display events (FxEvents: the silo relay, script blasts), DrawView, DrawShots, DrawSight
+// Draws:      WorldPreUnit (scorch), World, MiniMap. Genesis: the sim steps since the last drawn frame
+// Lua:        Spring.KT1.StrategicFx: SetReduceMotion, Commander, NoBlast, Take
+// Doc:        game-build docs/engine/rules/strategicfx.md
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+#include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+
+#include "Game/Camera.h"
+#include "Game/CameraHandler.h"
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/Common/DisplayListen.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Game/KT1/Draw/WorldLooks/LookConfig.h"
+#include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GlobalRendering.h"
+#include "System/Log/ILog.h"
+#include "System/Misc/SpringTime.h"
+
+namespace KT1 {
+namespace FxFields {
+namespace {
+
+constexpr const char* NAME = "StrategicFx";
+constexpr int DRAW_ORDER = 6950;             // DESIGN: after the other effects, as the widgets draw after the gadgets
+constexpr size_t WAITING_MAX = 4096;         // DESIGN: events kept while no frame is drawn
+constexpr float TAC_TRAIL_S = 0.6f;          // DESIGN: StrategicShots.cpp
+constexpr int STEPS_MAX = 90;                // DESIGN: steps caught up after a gap; older ones are skipped
+constexpr float TAC_LOST_S = 2.0f;           // DESIGN: a missile not heard of for so long is forgotten
+constexpr float TAC_BURST_S = 0.7f, LIFT_S = 0.5f, TURN_S = 1.2f;   // DESIGN
+
+float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+
+float GroundOf(void* ctx, float x, float z) { return static_cast<const DrawView*>(ctx)->GroundHeight(x, z); }
+
+} // namespace
+
+StrategicRule::StrategicRule(): Rule({NAME, 1, false, "gfx_strategic, gfx_tactical", false, true}) {}
+
+const char* StrategicRule::Name() const { return NAME; }
+unsigned StrategicRule::Phases() const {
+	return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::MiniMap);
+}
+int StrategicRule::Order() const { return DRAW_ORDER; }
+bool StrategicRule::Active() const { return Enabled() && SwitchMode() == Mode::On; }
+
+template<class T> void StrategicRule::Hear(void (StrategicRule::*fn)(const T&, int)) {
+	DisplaySink::ListenRaw(T::TYPE, [this, fn](const Core::SimHost::DisplayEvent& e) {
+		T m;
+		if (!Enabled() || waiting.size() >= WAITING_MAX || !e.Payload(m)) return;
+		const int step = e.step;
+		waiting.push_back({step, [this, fn, m, step] { (this->*fn)(m, step); }});
+	});
+}
+
+void StrategicRule::Start() {
+	if (Looks::FrontEnd()) return;
+	KT1::FxDraw::View().Init({});
+	DrawPhases::Add(this);
+	Hear(&StrategicRule::OnLaunch);
+	Hear(&StrategicRule::OnEnd);
+	Hear(&StrategicRule::OnTacticalHit);
+	Hear(&StrategicRule::OnInterceptor);
+	Hear(&StrategicRule::OnInterceptorPos);
+	Hear(&StrategicRule::OnInterceptorEnd);
+	Hear(&StrategicRule::OnTacticalLaunch);
+	Hear(&StrategicRule::OnTacticalPos);
+	Hear(&StrategicRule::OnTacticalEnd);
+	Hear(&StrategicRule::OnRedirect);
+	Hear(&StrategicRule::OnScript);
+}
+
+void StrategicRule::Kill() {
+	for (auto& [name, p]: pools) p->renderer.Kill();
+	pools.clear();
+	alias.clear();
+	texAdd.clear();
+	texSmoke.clear();
+	waiting.clear();
+	missiles.clear();
+	interceptors.clear();
+	tacticals.clear();
+	shells.clear();
+	impacts.clear();
+	bursts.clear();
+	tacticalBursts.clear();
+	lifts.clear();
+	turns.clear();
+	marks.clear();
+	blasts.clear();
+	announcements.clear();
+	sounds.clear();
+	view = nullptr;
+	facts = nullptr;
+	lastStep = -1;
+	prepared = failed = shaking = false;
+}
+
+// ---------------------------------------------------------------- what the rules ask
+
+float StrategicRule::Time(int step) const { return static_cast<float>(step) * Core::Rate::StepSeconds(); }
+GroundAt StrategicRule::Ground() const { return {const_cast<DrawView*>(view), &GroundOf}; }
+bool StrategicRule::Overview() const { return camHandler->GetCurrentControllerNum() == CCameraHandler::CAMERA_MODE_OVERVIEW; }
+
+bool StrategicRule::Reduced() const {
+	const KT1::FxDraw::SwitchState s = KT1::FxDraw::View().State(KT1::FxDraw::Switch::Blasts);
+	return (s.limiting && s.guard) || !s.on;
+}
+
+EffectSwitches StrategicRule::Switches() const {
+	using KT1::FxDraw::Switch;
+	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
+	const bool free = !(v.State(Switch::Blasts).limiting && v.State(Switch::Blasts).guard);
+	return {free, free && v.State(Switch::Lights).on, free && v.State(Switch::Decals).on, free && v.State(Switch::Shake).on, reduceMotion};
+}
+
+bool StrategicRule::May(StrategicEffect e) const { return Allowed(e, Switches()); }
+
+bool StrategicRule::SeesPos(float x, float z, bool radarToo) const {
+	const float y = view->GroundHeight(x, z);
+	return DrawSight::PosSeen(x, y, z) || (radarToo && DrawSight::PosInRadar(x, y, z));
+}
+
+float StrategicRule::SightDistance(const Vec3& at) const {
+	const float3& c = facts->Camera().pos;
+	return Length(at, {c.x, c.y, c.z});
+}
+
+std::string StrategicRule::OwnerName(int unit) const {
+	UnitStatus s;
+	UnitDefView def;
+	if (!view->Status(unit, s) || !view->UnitDefInfo(s.defId, def)) return {};
+	return std::string(def.name);
+}
+
+// ---------------------------------------------------------------- pools
+
+StrategicRule::Pool* StrategicRule::AddPool(const std::string& name, const KT1::FxDraw::ParticlePoolConfig& config) {
+	auto p = std::make_unique<Pool>();
+	KT1::FxDraw::InitPool(p->pool, config);
+	if (!p->renderer.Init((std::string("StrategicFx.") + name).c_str(), p->pool.config)) return nullptr;
+	Pool* made = p.get();
+	pools[name] = std::move(p);
+	return made;
+}
+
+StrategicRule::Pool* StrategicRule::PoolOf(const std::string& name) {
+	const auto other = alias.find(name);
+	const auto at = pools.find(other != alias.end() ? other->second : name);
+	return at != pools.end() ? at->second.get() : nullptr;
+}
+
+bool StrategicRule::Prepare(const DrawContext& ctx) {
+	if (prepared) return true;
+	if (failed || !Core::Rate::IsSet()) return false;
+	large = {};
+	failed = !large.Read();
+	if (failed) {
+		LOG_L(L_WARNING, "[KT1] StrategicFx off: no table gamedata/fx_largelook");
+		return false;
+	}
+	struct Plain { const char* name; const char* look; int max; bool depth; };
+	static constexpr Plain PLAIN[] = {{"smoke", "smoke", 4096, true},   // DESIGN: gfx_strategic.lua MakePools
+		{"glow", "glow", 1024, true}, {"spark", "spark", 2048, true},
+		{"flash", "glow", 64, false}};   // DESIGN: gfx_strategic.lua MakePools
+	for (const Plain& p: PLAIN) {
+		KT1::FxDraw::ParticlePoolConfig c;
+		c.max = p.max;
+		c.look = p.look;
+		c.depth = p.depth;
+		failed = AddPool(p.name, c) == nullptr;
+		if (failed) return false;
+	}
+	for (const NamedPool& p: large.pools) {
+		const bool smoke = p.config.look == "smoke";
+		if (AddPool(p.name, p.config) != nullptr) (smoke ? texSmoke : texAdd).push_back(p.name);
+		else alias[p.name] = p.config.look == "spark" ? "spark" : (smoke ? "smoke" : "glow");
+	}
+	KT1::FxDraw::ParticlePoolConfig plume;
+	plume.max = 1024;                        // DESIGN
+	plume.texture = large.puffTexture;
+	plume.frames = large.puffFrames;
+	AddPool("plume", plume);
+	plume.max = 512;                         // DESIGN: the tactical missile's own
+	AddPool("tacplume", plume);
+	if (large.tactical.on) AddPool("tactrail", large.tactical.pool);
+	shellWeapons.clear();
+	for (int id = 1; id <= ctx.view.UnitDefCount(); ++id) {
+		std::string_view tier;
+		ShellInfo info;
+		if (ctx.view.UnitDefParam(id, "eco_tier", tier)) info.tier = std::atoi(std::string(tier).c_str());
+		for (const int weapon: DrawShots::UnitWeapons(id)) {
+			const DrawShots::WeaponFacts w = DrawShots::Facts(weapon);
+			const std::string own = DrawShots::WeaponParam(weapon, "fx_strategic");
+			info.cannon = w.cannon;
+			info.range = w.range;
+			info.override_ = own == "1" ? 1 : (own == "0" ? 0 : -1);
+			if (IsStrategicShell(look, info)) shellWeapons.insert(weapon);
+		}
+	}
+	prepared = true;
+	return true;
+}
+
+// ---------------------------------------------------------------- warnings
+
+void StrategicRule::Announce(Warning w, const char* kind, int team) {
+	Announcement a;
+	a.kind = kind;
+	const bool replay = gameSetup != nullptr && gameSetup->hostDemo;   // no launch ping in replays
+	for (int i = 0; i < w.pingCount && !replay; ++i) {
+		const MapPing& p = w.pings[i];
+		const bool target = std::string_view(p.label) == "target";
+		if (target && team >= 0 && MergePing(look, recent, p.x, p.z, team, now)) continue;
+		a.pings[a.pingCount++] = p;
+		marks.push_back({p.x, p.z, now, std::string_view(p.label) == "intercept"});
+	}
+	if (w.edge) edgeUntil = now + look.edge_life;
+	a.warning = std::move(w);
+	announcements.push_back(std::move(a));
+}
+
+// ---------------------------------------------------------------- strategic missiles
+
+void StrategicRule::OnLaunch(const Core::Fx::StrategicLaunch& ev, int) {
+	Strategic& m = missiles[ev.id];
+	m = {};
+	m.ev = ev;
+	m.plan = PlanFlight(look, ev, Core::Rate::StepSeconds());
+	const std::string owner = OwnerName(ev.owner);
+	m.tree = large.TreeOf(owner);
+	m.look = large.ClassOf(owner);
+	m.prep = May(StrategicEffect::Prep);
+	m.launch = May(StrategicEffect::Launch);
+	m.trailOn = May(StrategicEffect::Trail);
+	const ViewerView who = view->Viewer();
+	Announce(LaunchWarning(look, ev, ViewerOf(ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
+		DrawSight::LeaderName(ev.team).c_str(), Core::Rate::StepSeconds()), "nuclear_launch", ev.team);
+}
+
+void StrategicRule::OnEnd(const Core::Fx::StrategicEnd& e, int step) {
+	const auto at = missiles.find(e.id);
+	if (at == missiles.end()) return;
+	Strategic& m = at->second;
+	m.ended = e.step;
+	const ViewerView who = view->Viewer();
+	if (e.result != 1) {
+		m.ev.interceptStep = e.step;
+		m.plan.ends = std::min(m.plan.ends, Time(e.step));
+		const FlightPoint p = MissileAt(look, m.ev, m.plan, std::min(Time(e.step), m.plan.ends), Ground());
+		Vec3 met{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz) + look.climb_height * 0.5f, m.ev.sz};   // DESIGN: half the climb
+		if (p.phase != FlightPhase::None) met = p.pos;
+		const bool sees = SeesPos(met.x, met.z, false);
+		if (sees || who.allyTeam == m.ev.allyTeam) bursts.push_back({met, now, May(StrategicEffect::Burst)});
+		Announce(InterceptWarning(look, m.ev, ViewerOf(m.ev.allyTeam, who.allyTeam, who.spectating && who.fullView),
+			who.allyTeam == m.ev.defenceAlly, sees, met.x, met.z, Core::Rate::StepSeconds()), "nuclear_intercept", -1);
+		return;
+	}
+	m.ev.x = e.x;
+	m.ev.z = e.z;
+	const NukeWave wave = WaveOf(e.ringElmos, e.bands, e.spreadS, std::max(0.0f, Time(step) - Time(e.step)));
+	const bool fogged = !SeesPos(e.x, e.z, false) && who.allyTeam != m.ev.allyTeam;
+	PlayBlast(m.tree.empty() ? "strategic" : m.tree, {e.x, view->GroundHeight(e.x, e.z), e.z}, fogged, wave, -1, -1);
+}
+
+void StrategicRule::OnTacticalHit(const Core::Fx::StrategicTactical& m, int) {
+	if (SeesPos(m.x, m.z, false)) PlayBlast("tactical", {m.x, view->GroundHeight(m.x, m.z), m.z}, false, {}, -1, -1);
+}
+
+void StrategicRule::OnInterceptor(const Core::Fx::StrategicInterceptor& ev, int step) {
+	Interceptor& i = interceptors[ev.id];
+	i = {};
+	i.ev = ev;
+	i.trailOn = May(StrategicEffect::Trail);
+	if (const auto m = missiles.find(ev.missile); m != missiles.end()) {
+		float x = 0.0f, z = 0.0f;
+		SimMissileAt(m->second.ev, Time(ev.launchStep > 0 ? ev.launchStep : step), Core::Rate::StepSeconds(), x, z);
+		i.startDistance = std::hypot(x - ev.sx, z - ev.sz);
+	}
+}
+
+void StrategicRule::OnInterceptorPos(const Core::Fx::StrategicInterceptorPos& e, int) {
+	const auto at = interceptors.find(e.id);
+	if (at == interceptors.end()) return;
+	Interceptor& i = at->second;
+	const auto m = missiles.find(i.ev.missile);
+	if (m == missiles.end()) return;
+	i.pos = InterceptorDrawn(look, m->second.ev, m->second.plan, e.x, e.z, i.startDistance, Time(e.step) - Time(i.ev.launchStep),
+		Time(e.step), Core::Rate::StepSeconds(), Ground());
+	i.hasPos = true;
+	i.trail.push_back({i.pos, Time(e.step)});
+}
+
+void StrategicRule::OnInterceptorEnd(const Core::Fx::StrategicInterceptorEnd& e, int step) {
+	const auto at = interceptors.find(e.id);
+	if (at == interceptors.end()) return;
+	OnInterceptorPos({e.id, e.x, e.z, e.step}, step);
+	at->second.ended = e.step;
+}
+
+void StrategicRule::StrategicPlume(Strategic& m, int step) {
+	if (m.plumed || !m.launch || Time(step) < m.plan.liftoff) return;
+	Pool* plume = PoolOf("plume");
+	if (m.look == nullptr && plume == nullptr) return;
+	m.plumed = true;
+	if (!SeesPos(m.ev.sx, m.ev.sz, false)) return;
+	const Vec3 at{m.ev.sx, view->GroundHeight(m.ev.sx, m.ev.sz), m.ev.sz};
+	const float seed = static_cast<float>(m.ev.id * 7919 + 13);   // DESIGN: the widget's seed
+	if (m.look != nullptr) return EmitLayers(m.look->launch, at, seed, {});
+	const float share = Looks::GuardLimits() ? large.puffReduced : 1.0f;
+	for (const auto& p: Puffs(large.strategicPuff, at, now, seed, share)) KT1::FxDraw::AddParticle(plume->pool, p);
+}
+
+void StrategicRule::StepStrategic(int step) {
+	const float t = Time(step);
+	const ViewerView who = view->Viewer();
+	for (auto it = missiles.begin(); it != missiles.end();) {
+		Strategic& m = it->second;
+		StrategicPlume(m, step);
+		const FlightPoint p = MissileAt(look, m.ev, m.plan, t, Ground());
+		if (p.phase != FlightPhase::None) {
+			m.trail.push_back({p.pos, t});
+			if (m.look != nullptr && m.trailOn && (who.allyTeam == m.ev.allyTeam || SeesPos(p.pos.x, p.pos.z, true))) {
+				const FlightClass& f = *m.look;
+				m.phaseDone.resize(f.phases.size());
+				const float rate = static_cast<float>(Core::Rate::StepsPerSecond());
+				for (size_t i = 0; i < f.phases.size(); ++i) {
+					if (m.phaseDone[i] || t < m.plan.liftoff + f.phases[i].tick * 0.1f) continue;   // DESIGN: ticks of 0.1 s
+					m.phaseDone[i] = true;
+					Vec3 vel;
+					if (m.hasPos) vel = {(p.pos.x - m.pos.x) * rate, (p.pos.y - m.pos.y) * rate, (p.pos.z - m.pos.z) * rate};
+					EmitLayers(f.phases[i].layers, p.pos, static_cast<float>(m.ev.id * 31 + static_cast<int>(i) + 1), vel);   // DESIGN: seed
+				}
+				const int every = std::max(1, Core::Rate::StepsPerSecond() / 10);   // DESIGN: fx_stm.lua UNDER_EVERY, 0.1 s
+				if (p.pos.y < 0.0f && step % every == 0) EmitLayers(f.under, p.pos, static_cast<float>(m.ev.id * 13 + step), {});   // DESIGN
+				if (!f.exitWater.empty() && m.hasPos && m.pos.y < 0.0f && p.pos.y >= 0.0f && !m.exited) {
+					m.exited = true;
+					EmitLayers(f.exitWater, {p.pos.x, 0.0f, p.pos.z}, static_cast<float>(m.ev.id * 17), {});   // DESIGN: seed
+				}
+			}
+			m.pos = p.pos;
+			m.hasPos = true;
+			if (m.ev.defenceUnit != 0 && m.plan.intercepted) {
+				const Vec3 from{m.ev.dx, view->GroundHeight(m.ev.dx, m.ev.dz), m.ev.dz};
+				const FlightPoint i = InterceptorAt(m.plan, from, p.pos, t);
+				if (i.phase != FlightPhase::None) {
+					m.interceptTrail.push_back({i.pos, t});
+					m.intercept = i.pos;
+					m.hasIntercept = true;
+				}
+			}
+		} else {
+			m.hasPos = m.hasIntercept = false;
+		}
+		while (!m.trail.empty() && t - m.trail.front().time > look.trail_life) m.trail.pop_front();
+		while (!m.interceptTrail.empty() && t - m.interceptTrail.front().time > look.trail_life) m.interceptTrail.pop_front();
+		const bool gone = m.ended >= 0 && t - Time(m.ended) > look.trail_life && m.trail.empty();
+		it = gone ? missiles.erase(it) : std::next(it);
+	}
+	for (auto it = interceptors.begin(); it != interceptors.end();) {
+		Interceptor& i = it->second;
+		while (!i.trail.empty() && t - i.trail.front().time > look.trail_life) i.trail.pop_front();
+		if (i.ended >= 0 && step > i.ended) i.hasPos = false;
+		it = i.ended >= 0 && i.trail.empty() ? interceptors.erase(it) : std::next(it);
+	}
+}
+
+// ---------------------------------------------------------------- the steps
+
+void StrategicRule::Fade(int step) {
+	const float t = Time(step);
+	std::erase_if(impacts, [&](const Impact& i) { return ShellImpactAt(look, t - i.t0).done; });
+	std::erase_if(bursts, [&](const Burst& b) { return t - b.t0 > look.burst_time; });
+	std::erase_if(tacticalBursts, [&](const Burst& b) { return t - b.t0 > TAC_BURST_S; });
+	std::erase_if(lifts, [&](const Flash& l) { return t - l.t0 > LIFT_S; });
+	std::erase_if(turns, [&](const Turn& u) { return t - u.t0 > TURN_S; });
+	std::erase_if(marks, [&](const MapMark& m) { return t - m.t0 > look.ping_life; });
+	std::erase_if(blasts, [&](const Blast& b) { return t > b.ends; });
+	std::erase_if(tacticals, [&](const auto& item) {
+		const Tactical& m = item.second;
+		if (m.ended >= 0) return m.trail.empty() || t - Time(m.ended) > TAC_TRAIL_S;
+		return t - Time(m.step) > TAC_LOST_S;
+	});
+}
+
+void StrategicRule::Step(int step) {
+	now = Time(step);
+	size_t n = 0;
+	for (; n < waiting.size() && waiting[n].step <= step; ++n) waiting[n].run();
+	waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(n));
+	StepStrategic(step);
+	StepShells(step);
+	Fade(step);
+}
+
+void StrategicRule::Shake(const DrawContext& ctx) {
+	const float3& c = ctx.facts.Camera().pos;
+	float amp = 0.0f;
+	for (const Impact& i: impacts) {
+		if (!i.shake) continue;
+		amp = std::max(amp, ShakeAt(Length(i.at, {c.x, c.y, c.z}), now - i.t0, look.shell_shake_amp, look.shell_shake_reach,
+			look.shell_impact_time * 0.6f));   // DESIGN
+	}
+	const NukeConfig& k = large.nuke;
+	for (const Blast& b: blasts) {
+		if (!b.plan.pulse) continue;
+		amp = std::max(amp, ShakeAt(Length(b.at, {c.x, c.y, c.z}), now - b.t0 - k.pulseT0, k.pulseAmp * b.scale, k.pulseReach * b.scale, k.pulseTime));
+	}
+	CCamera* view3d = CCameraHandler::GetActiveCamera();
+	if (amp > 0.05f) {                          // DESIGN: less is not seen
+		const float w = spring_gettime().toSecsf() * 37.0f;   // DESIGN: a wobble from the clock
+		view3d->posOffset = float3(amp * std::sin(w * 1.7f), amp * 0.6f * std::sin(w * 2.3f + 1.0f), amp * std::sin(w * 1.3f + 2.0f));   // DESIGN
+		view3d->tiltOffset = float3(0.0f, 0.0f, 0.0f);
+		shaking = true;
+	} else if (shaking) {
+		view3d->posOffset = view3d->tiltOffset = float3(0.0f, 0.0f, 0.0f);
+		shaking = false;
+	}
+}
+
+void StrategicRule::Genesis(const DrawContext& ctx) {
+	KT1::FxDraw::View().Frame(ctx.facts);
+	const int step = ctx.facts.Step();
+	if (lastStep < 0 || step < lastStep || step - lastStep > STEPS_MAX) lastStep = step - 1;
+	while (lastStep < step) Step(++lastStep);
+	now = (static_cast<float>(step) + ctx.facts.StepFraction()) * Core::Rate::StepSeconds();
+	Shake(ctx);
+}
+
+void StrategicRule::Draw(const DrawContext& ctx) {
+	view = &ctx.view;
+	facts = &ctx.facts;
+	if (!Prepare(ctx)) return;
+	switch (ctx.phase) {
+		case DrawPhase::Genesis: Genesis(ctx); break;
+		case DrawPhase::WorldPreUnit: DrawDecals(); break;
+		case DrawPhase::World: DrawWorld(ctx); break;
+		case DrawPhase::MiniMap: DrawMini(ctx); break;
+		default: break;
+	}
+}
+
+} // namespace FxFields
+
+KT1_REGISTER_SYSTEM(StrategicFx, 6950, FxFields::StrategicRule)   // DESIGN: run order, after the other effects
+
+} // namespace KT1

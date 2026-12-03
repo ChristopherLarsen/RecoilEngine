@@ -1,0 +1,135 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 StrategicFx: the large blasts (gfx_strategic.lua Blast).
+
+#include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/Camera.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
+#include "Map/BaseGroundDrawer.h"
+#include "Map/ReadMap.h"
+#include "Rendering/GL/Light.h"
+#include "Rendering/GL/LightHandler.h"
+
+namespace KT1::FxFields {
+namespace {
+
+constexpr int PULSE_TTL_PRIORITY = 10;       // DESIGN: the fireball light's
+
+} // namespace
+
+// ---------------------------------------------------------------- the large blast
+
+void StrategicRule::ShineLight(const NukeLight& l, const Vec3& at, float scale) {
+	// as AddMapLight from LuaUI: only with full read access
+	if (!view->Viewer().fullView || readMap == nullptr) return;
+	GL::LightHandler* handler = readMap->GetGroundDrawer()->GetLightHandler();
+	if (handler == nullptr) return;
+	const float position[3] = {at.x, at.y + 200.0f * scale, at.z};   // DESIGN
+	const float keep[3] = {1.0f, 1.0f, 1.0f}, decay[3] = {0.9f, 0.9f, 0.9f};   // DESIGN
+	const float3 colour(l.color[0], l.color[1], l.color[2]);
+	GL::Light light;
+	light.SetPosition(position);
+	light.SetDiffuseColor(colour * 4.0f);                            // DESIGN
+	light.SetSpecularColor(colour);
+	light.SetDiffuseDecayRate(decay);
+	light.SetSpecularDecayRate(decay);
+	light.SetAmbientDecayRate(keep);
+	light.SetDecayFunctionType(keep);
+	light.SetRadius(l.radius * scale);
+	light.SetTTL(static_cast<unsigned>(l.life / Core::Rate::StepSeconds()));
+	light.SetPriority(PULSE_TTL_PRIORITY);
+	light.SetIgnoreLOS(false);
+	handler->AddLight(light);
+}
+
+void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team) {
+	const float ground = view->GroundHeight(at.x, at.z);
+	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
+	const float3 screen = camera->CalcViewPortCoordinates(float3(at.x, base.y, at.z));
+	const CameraFacts& cam = facts->Camera();
+	const bool onScreen = screen.z < 1.0f && screen.x >= 0.0f && screen.x <= cam.viewW && screen.y >= 0.0f && screen.y <= cam.viewH;
+	sounds.push_back({variant, base, onScreen, defId, team});
+	const EffectSwitches sw = Switches();
+	using KT1::FxDraw::Switch;
+	const KT1::FxDraw::FxView& v = KT1::FxDraw::View();
+	NukeState s;
+	s.water = ground < 0.0f;
+	s.dist = SightDistance({at.x, ground, at.z});
+	s.reduced = Reduced();
+	s.lights = v.State(Switch::Lights).on;
+	s.decals = v.State(Switch::Decals).on;
+	s.shake = v.State(Switch::Shake).on;
+	s.reduceMotion = sw.reduceMotion;
+	s.fogged = fogged;
+	s.wave = wave;
+	s.overview = Overview();
+	const NukeVariant* set = large.nuke.Find(variant);
+	if (set != nullptr && set->hitRadius > 0.0f) {
+		for (const int id: view->UnitIds()) {
+			UnitStatus u;
+			if (view->Status(id, u) && std::hypot(u.midPos.x - at.x, u.midPos.z - at.z) <= set->hitRadius) {
+				s.unitHit = true;
+				break;
+			}
+		}
+	}
+	Blast b;
+	PlanNuke(large.nuke, variant, s, b.plan);
+	if (!b.plan.ok) return;
+	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
+		[&](const NukeLayer& l, const KT1::FxDraw::ParticleAdd& p) {
+			if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+		});
+	b.at = base;
+	b.t0 = now;
+	b.scale = b.plan.scale;
+	b.ends = now + std::max(out.last, b.plan.decals != nullptr && !b.plan.decals->decals.empty() ? b.plan.decals->decals[0].life : 0.0f);
+	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
+	blasts.push_back(std::move(b));
+}
+
+void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel) {
+	if (layers.empty()) return;
+	NukePlan plan;
+	for (const NukeLayer& l: layers) plan.layers.push_back({&l, l.count, false});
+	EmitNuke(plan, at, now, seed, [&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
+		p.vel = {p.vel.x + vel.x, p.vel.y + vel.y, p.vel.z + vel.z};
+		if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+	});
+}
+
+void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
+	if (!Enabled()) return;
+	waiting.push_back({m.killStep, [this, m] {
+		if (m.noBlast != 0) {
+			removed.insert(m.unit);
+			return;
+		}
+		const bool fogged = !SeesPos(m.pos.x, m.pos.z, false) && view->Viewer().allyTeam != m.allyTeam;
+		PlayBlast("commander", m.pos, fogged, {}, m.defId, m.team);
+	}});
+}
+
+void StrategicRule::Script(const std::string& variant, const Vec3& at) {
+	if (large.nuke.Find(variant) != nullptr) PlayBlast(variant, at, !SeesPos(at.x, at.z, false), {}, -1, -1);
+}
+
+void StrategicRule::OnScript(const Core::Fx::ScriptBlast& m, int) {
+	using Core::Fx::ScriptTree;
+	const char* name = "";
+	switch (m.tree) {
+		case ScriptTree::NukDq: name = "nuk_dq"; break;
+		case ScriptTree::NukDp: name = "nuk_dp"; break;
+		case ScriptTree::NukDz: name = "nuk_dz"; break;
+		case ScriptTree::ClsA: name = "cls_a"; break;
+		case ScriptTree::StmDh: name = "stm_dh"; break;
+		case ScriptTree::None: return;
+	}
+	Script(name, m.pos);
+}
+
+} // namespace KT1::FxFields

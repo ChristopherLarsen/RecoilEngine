@@ -5,10 +5,16 @@
 #ifndef KT1_HOST_DRAWSIGHT_H
 #define KT1_HOST_DRAWSIGHT_H
 
+#include <string>
+
 namespace KT1::DrawSight {
 
 // the point is in the local ally team's line of sight; true with a full view
 bool PosSeen(float x, float y, float z);
+// the same of the radar (a full view: true)
+bool PosInRadar(float x, float y, float z);
+// the name of a team's leading player, or "team N"
+std::string LeaderName(int team);
 
 } // namespace KT1::DrawSight
 
