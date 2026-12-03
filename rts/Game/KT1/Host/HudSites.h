@@ -1,0 +1,52 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: build sites as the player's preview knows them (snap, refusal, builders' reach), the local build settings, and the
+// drawing of a site, for HudPlacement and HudBuildSites. Deposits come from the running map's own file.
+
+#ifndef KT1_HOST_HUD_SITES_H
+#define KT1_HOST_HUD_SITES_H
+
+#include "Game/KT1/Core/HudPlacement/Place.h"
+#include "HudUnitReads.h"
+
+namespace KT1::HudSites {
+
+namespace P = Core::HudPlacement;
+
+struct Site {
+	float x = 0, y = 0, z = 0;
+	int def = 0, facing = 0;
+	P::Verdict verdict = {};
+};
+
+P::Size Footprint(int def, int facing);
+P::Size PlaceSize(int def, int facing);
+P::Size SkirtSize(int def, int facing);
+P::Size Pitch(int def, int facing, float gap);
+float Cell();                                                   // the build grid (gamedata/place_values), 16 without
+Site Snap(int def, float x, float z, int facing);               // BLD-001 v12 R10
+P::Verdict Check(lua_State* L, const Site& site);               // BLD-004 v3 R6
+std::vector<P::Builder> Reach(lua_State* L);                    // the selected builders' build distances
+std::vector<int> Builders(lua_State* L);                        // the selected units that build
+
+int Facing();
+void SetFacing(int facing);
+int Spacing();
+std::string ColourOf(const std::string& path, const std::string& key);   // a cursor colour file's value; empty: none
+
+std::optional<HudUnits::Spot> Place(lua_State* L, int unit);    // Spring.GetUnitPosition
+struct Structure { int unit = 0, def = 0, facing = 0; float x = 0, z = 0; };
+std::vector<Structure> OwnInView(lua_State* L);                 // my selectable static structures Spring.GetVisibleUnits(team, nil, false) lists
+int Started(lua_State* L, const Site& site);                    // my unfinished unit of the site's kind on it, -1: none
+struct Screen { float x = 0, y = 0; };
+Screen OnScreen(float x, float y, float z);                     // Spring.WorldToScreenCoords
+
+// drawing, inside Lua's world and screen draw call-ins
+void DrawModel(const Site& site, const P::Colour& colour, float scale = 1.0f);
+void DrawOutline(float x, float z, P::Size size, P::Look look);
+void DrawLine(const P::Colour& colour, float width, const HudUnits::Spot& a, const HudUnits::Spot& b);
+void DrawText(const std::string& text, float x, float y, float size, const P::Colour& colour);   // gl.Text(..., "co")
+void DrawEnd();                                                 // the state the widgets leave
+
+} // namespace KT1::HudSites
+
+#endif

@@ -73,6 +73,7 @@ public:
 	void DoRelease();
 
 protected:
+	virtual bool Ready() const { return true; }   // false: as if off
 	virtual void Attach() {}                // a new document: add the fixed listeners, set what Initialize set
 	virtual void Taken() {}                 // the panel came back on: draw everything again
 	virtual void Released() {}              // the Lua has the panel back
@@ -87,6 +88,7 @@ protected:
 	float ArgNumber(int i, float def = 0.0f) const;
 	std::string ArgString(int i) const;
 	bool ArgNil(int i) const;
+	Value Arg(int i) const;
 	Value Profile(const char* key) const;
 	float ProfileNumber(const char* key, float def) const;
 	bool ProfileIs(const char* key, bool value) const;    // hud.profile[key] == value

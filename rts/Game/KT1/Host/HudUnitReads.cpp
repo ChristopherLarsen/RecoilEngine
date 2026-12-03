@@ -446,7 +446,7 @@ Pressed Keys() {
 }
 MouseAt Mouse() {
 	if (mouse == nullptr) return {};
-	return {static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty), mouse->buttons[SDL_BUTTON_LEFT].pressed};
+	return {static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty), mouse->buttons[SDL_BUTTON_LEFT].pressed, mouse->buttons[SDL_BUTTON_RIGHT].pressed};
 }
 bool FileExists(const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_ALL); }
 
