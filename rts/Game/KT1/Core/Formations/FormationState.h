@@ -1,0 +1,62 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: formation moves and group guards (frm_formations.lua, frm_guard_rings.lua): what the rule keeps. No engine include.
+
+#ifndef KT1_CORE_FORMATIONS_FORMATION_STATE_H
+#define KT1_CORE_FORMATIONS_FORMATION_STATE_H
+
+#include <cstdint>
+#include <iterator>
+#include <map>
+#include <vector>
+
+#include "FormationHold.h"
+
+namespace KT1::Core::Formations {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+
+struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
+	std::vector<int32_t> ids;
+	Num dx = 0, dz = 0;
+	template<class A> void Walk(A& a) { a(ids, dx, dz); }
+};
+struct Batch {                         // the units that got the same order in one frame
+	int32_t team = 0;
+	bool shift = false;
+	std::vector<float> params;
+	std::vector<int32_t> units;        // in the order they came, each once
+	template<class A> void Walk(A& a) { a(team, shift, params, units); }
+};
+struct Guards {                        // one target's guard orders of a frame
+	int32_t frame = 0;
+	std::vector<int32_t> units;
+	template<class A> void Walk(A& a) { a(frame, units); }
+};
+struct State {
+	std::map<int32_t, HoldRecord> held;   // by unit
+	std::map<int32_t, Group> groups;
+	int32_t lastGroup = 0, served = 0;    // served: formation orders answered
+	std::vector<Batch> batches;
+	std::map<int32_t, Guards> guards;     // by guarded unit
+	template<class A> void Walk(A& a) { a(held, groups, lastGroup, served, batches, guards); }
+
+	int32_t NewGroup(Num dx, Num dz) {
+		groups[++lastGroup] = {{}, dx, dz};
+		return lastGroup;
+	}
+	// a group that no held unit is of any more goes
+	void DropEmptyGroups() {
+		for (auto it = groups.begin(); it != groups.end();) {
+			bool used = false;
+			for (const int32_t id : it->second.ids) {
+				const auto h = held.find(id);
+				used = used || (h != held.end() && h->second.group == it->first);
+			}
+			it = used ? std::next(it) : groups.erase(it);
+		}
+	}
+};
+
+} // namespace KT1::Core::Formations
+
+#endif
