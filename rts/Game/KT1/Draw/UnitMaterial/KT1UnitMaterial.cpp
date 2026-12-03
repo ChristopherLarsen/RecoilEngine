@@ -29,6 +29,7 @@
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/GameVersion.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Lua/LuaHandle.h"
@@ -113,7 +114,7 @@ public:
 		current = this;
 		ownRedraw = !CFileHandler::FileExists("LuaUI/Widgets/gfx_select_bright.lua", SPRING_VFS_ZIP);
 		// match-start stutter (owner 2026-11-13): every unit type's model is loaded before the first frame
-		if (!CFileHandler::FileExists("LuaRules/Gadgets/gfx_unit_shader.lua", SPRING_VFS_ZIP)) {
+		if (!SpringVersion::IsHeadless() && !CFileHandler::FileExists("LuaRules/Gadgets/gfx_unit_shader.lua", SPRING_VFS_ZIP)) {
 			for (const UnitDef& ud: unitDefHandler->GetUnitDefsVec())
 				if (ud.id > 0) ud.PreloadModel();
 		}
