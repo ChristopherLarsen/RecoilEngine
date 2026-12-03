@@ -1,0 +1,311 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Row, rectangle and template placement of structures with its site ghosts (code/LuaUI/Widgets/hud_placement.lua) and the
+// placement outlines (gfx_build_grid.lua). Step argument: the order lines are off (which cursor colour file is in use). The
+// widgets forward the mouse, Esc and the draw call-ins, and hand over the adjacency partners and whether icons are shown.
+
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudSites.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <set>
+
+namespace KT1 {
+namespace {
+
+namespace H = HudSites;
+namespace M = HudMatch;
+namespace P = Core::HudPlacement;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "HudPlacement";
+constexpr float REFRESH = 0.25f;          // DESIGN: seconds between scans of my structures in view
+constexpr float MODEL_ALPHA = 0.60f;      // DESIGN: the ghost's model
+constexpr int LEFT = 1, RIGHT = 3;        // DESIGN: the engine's mouse buttons
+constexpr int ESCAPE = 27;                // DESIGN: the key code
+constexpr float ROUND = 0.5f;             // DESIGN: to the nearest elmo
+
+class HudPlacement final: public HudKit::Panel {
+public:
+	HudPlacement(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_placement.lua")) {}
+
+protected:
+	void Taken() override {
+		drag.reset();
+		stamp.reset();
+		shown = false;
+		rangeHidden.reset();
+		previewHidden.reset();
+		scanned.reset();
+	}
+	void Update(float) override {
+		KeepFacing();
+		const bool armed = Armed() != 0;
+		EngineRange(armed);
+		EnginePreview(armed);
+		hover.reset();
+		if (hidden) shown = false;
+		else View(Pointer());
+		if (drag && U::Mouse().right) Cancel();
+		Refused();
+	}
+	int Event(const std::string& name) override {
+		if (name == "press") return Answer(Press(static_cast<int>(ArgNumber(2)), ArgBool(3), ArgBool(4)));   // DESIGN: argument place
+		if (name == "move") {
+			if (drag) MoveTo(Ground(), U::Keys().alt);
+		} else if (name == "release") {
+			if (!drag || static_cast<int>(ArgNumber(2)) != LEFT) return Answer(false);                          // DESIGN: argument place
+			Finish(Ground());
+			return Answer(true);
+		} else if (name == "key") {
+			if (static_cast<int>(ArgNumber(0)) != ESCAPE || (!stamp && !drag)) return Answer(false);
+			if (stamp) stamp.reset();
+			else Cancel();
+			return Answer(true);
+		} else if (name == "dragging") return Answer(drag.has_value());
+		else if (name == "stamping") return Answer(stamp.has_value());
+		else if (name == "armstamp") ArmStamp();
+		else if (name == "shown") return PushShown();
+		else if (name == "hover") {
+			if (!hover) return 0;
+			for (const float v: {hover->x, hover->y, hover->z}) lua_pushnumber(L, v);
+			return 3;                                                                  // DESIGN: results
+		} else if (name == "spacing") Call("Spring.SetBuildSpacing", {std::max(0.0f, static_cast<float>(H::Spacing()) + ArgNumber(0))});
+		else if (name == "grid") Grid();
+		else if (name == "world") World();
+		else if (name == "outlines") {
+			for (const auto& o: gridShown ? existing : std::vector<Outline>()) H::DrawOutline(o.x, o.z, o.size, o.look);
+			for (const auto& o: gridShown ? outlined : std::vector<Outline>()) H::DrawOutline(o.x, o.z, o.size, o.look);
+			if (gridShown) H::DrawEnd();
+		}
+		return 0;
+	}
+
+private:
+	using Sites = std::vector<H::Site>;
+	struct Gesture { int def = 0; P::Point a; Sites sites; };
+	struct Part { int def = 0, facing = 0; float x = 0, z = 0; };
+	struct Outline { float x = 0, z = 0; P::Size size; P::Look look = P::Look::VALID; };
+
+	int Answer(bool v) const {
+		lua_pushboolean(L, v);
+		return 1;
+	}
+	static int Armed() {
+		const auto id = U::ActiveId();
+		return id && *id < 0 ? -*id : 0;
+	}
+	static std::optional<P::Point> At(float x, float y) {
+		const auto at = U::Ground(static_cast<int>(x), static_cast<int>(y));
+		return at ? std::optional<P::Point>({at->x, at->z}) : std::nullopt;
+	}
+	static std::optional<P::Point> Pointer() {
+		const auto m = U::Mouse();
+		return At(m.x, m.y);
+	}
+	std::optional<P::Point> Ground() const { return At(ArgNumber(0), HudKit::ViewSize().height - 1.0f - ArgNumber(1)); }
+
+	float Gap() const {
+		return (ProfileIs("buildskirt", true) ? H::Cell() : 0.0f) + static_cast<float>(H::Spacing()) * P::SPACING_STEP;
+	}
+	void Judge(H::Site& s, P::Size size, const std::vector<P::Builder>& reach) const {
+		s.verdict = H::Check(L, s);
+		if (s.verdict.reason.empty() && s.verdict.note.empty() && !P::InReach({s.x, s.z}, size, reach)) s.verdict.note = "builder must move";
+	}
+	Sites Row(int def, P::Point a, P::Point b, bool rect) const {
+		const int facing = H::Facing();
+		const auto reach = H::Reach(L);
+		const auto size = H::PlaceSize(def, facing);
+		const auto first = H::Snap(def, a.x, a.z, facing);
+		Sites out;
+		for (const auto& p: P::Layout({first.x, first.z}, a, b, rect, H::Pitch(def, facing, Gap()))) {
+			out.push_back(H::Snap(def, p.x, p.z, facing));
+			Judge(out.back(), size, reach);
+		}
+		return out;
+	}
+	Sites StampSites(P::Point p) const {
+		const auto reach = H::Reach(L);
+		Sites out;
+		for (const auto& e: *stamp) {
+			out.push_back(H::Snap(e.def, p.x + e.x, p.z + e.z, e.facing));
+			Judge(out.back(), H::Footprint(e.def, e.facing), reach);
+		}
+		return out;
+	}
+
+	// one order a valid site; false: nothing issued
+	bool Issue(const Sites& sites) {
+		const bool append = U::Keys().shift;
+		const auto builders = H::Builders(L);
+		std::string why;
+		int issued = 0;
+		for (const auto& s: sites) {
+			if (!s.verdict.reason.empty()) {
+				if (why.empty()) why = s.verdict.reason;
+				continue;
+			}
+			U::Give(L, builders, -s.def, {s.x, s.y, s.z, static_cast<float>(s.facing)}, append || issued > 0 ? U::SHIFT : U::NONE);
+			++issued;
+		}
+		if (issued > 0) return true;
+		Call("WG.sound.UI", {std::string("denied")});
+		Call("Spring.Echo", {"[HUD] cannot build here: " + (why.empty() ? std::string("no site") : why)});
+		return false;
+	}
+	void Disarm() { Call("Spring.SetActiveCommand", {-1.0f}); }
+
+	bool Press(int button, bool overHud, bool overMap) {
+		const auto p = Ground();
+		if (stamp && !overHud) {
+			if (button != LEFT) stamp.reset();
+			else if (p && Issue(StampSites(*p)) && !U::Keys().shift) stamp.reset();   // UI-GAP-006: a refused one stays
+			return true;
+		}
+		if (drag && button == RIGHT) {
+			Cancel();
+			return true;
+		}
+		const int def = Armed();
+		if (button != LEFT || def == 0 || overHud || overMap || !p) return false;
+		drag = Gesture{def, *p, Row(def, *p, *p, false)};
+		return true;
+	}
+	void MoveTo(const std::optional<P::Point>& p, bool rect) {
+		if (p) drag->sites = Row(drag->def, drag->a, *p, rect);
+	}
+	void Finish(const std::optional<P::Point>& p) {
+		const auto d = *drag;
+		drag.reset();
+		const auto sites = Row(d.def, d.a, p.value_or(d.a), U::Keys().alt);
+		const bool done = Issue(sites);
+		if (!(U::Keys().shift || (!done && sites.size() == 1))) Disarm();             // UI-GAP-006 R1: a single refused click stays armed
+	}
+	void Cancel() {
+		drag.reset();
+		Disarm();
+	}
+	void ArmStamp() {
+		constexpr int FIELDS = 4;                                                     // DESIGN: def, dx, dz, facing
+		Disarm();
+		stamp.reset();
+		if (ArgNil(0)) return;
+		stamp.emplace();
+		for (int i = 0; !ArgNil(i); i += FIELDS)
+			stamp->push_back({static_cast<int>(ArgNumber(i)), static_cast<int>(ArgNumber(i + 3)), ArgNumber(i + 1), ArgNumber(i + 2)});   // DESIGN: argument places
+	}
+
+	// the sites shown this frame: the armed template's, the gesture's or the hovered one
+	void View(const std::optional<P::Point>& p) {
+		Sites list;
+		const int def = Armed();
+		shown = true;
+		if (stamp) {
+			if (p) list = StampSites(*p);
+		} else if (drag) list = drag->sites;
+		else if (def != 0 && p) {
+			list = Row(def, *p, *p, false);
+			hover = list.front();
+		} else shown = false;
+		entries.clear();
+		std::set<std::array<int, 4>> seen;                                            // DESIGN: kind, facing, place
+		for (const auto& s: list) {
+			const auto whole = [](float v) { return static_cast<int>(std::floor(v + ROUND)); };
+			if (seen.insert({s.def, s.facing, whole(s.x), whole(s.z)}).second) entries.push_back(s);
+		}
+	}
+	int PushShown() const {
+		if (!shown) return 0;
+		lua_newtable(L);
+		int n = 0;
+		for (const auto& s: entries) {
+			for (const float v: {static_cast<float>(s.def), static_cast<float>(s.facing), s.x, s.z, s.verdict.reason.empty() ? 0.0f : 1.0f}) {
+				lua_pushnumber(L, v);
+				lua_rawseti(L, -2, ++n);                                               // DESIGN: the table under the value
+			}
+		}
+		return 1;
+	}
+	void World() {
+		if (hidden || !shown) return;
+		for (const auto& s: entries) {
+			auto c = P::OutlineColour(s.verdict.reason.empty() ? P::Look::VALID : P::Look::BLOCKED);
+			c.a = MODEL_ALPHA;
+			H::DrawModel(s, c);
+		}
+		H::DrawEnd();
+	}
+
+	// arguments: strategic icons are shown, then my units that share an adjacency bonus with the site
+	void Grid() {
+		outlined.clear();
+		gridShown = false;
+		if (!shown || hidden || (Armed() == 0 && !drag)) {
+			existing.clear();
+			scanned.reset();
+			return;
+		}
+		if (ArgBool(0)) return;
+		for (const auto& s: entries)
+			outlined.push_back({s.x, s.z, H::SkirtSize(s.def, s.facing), s.verdict.reason.empty() ? P::Look::VALID : P::Look::BLOCKED});
+		if (outlined.empty()) return;
+		gridShown = true;
+		const float now = HudKit::Now();
+		if (scanned && now - *scanned < REFRESH) return;
+		scanned = now;
+		std::set<int> linked;
+		for (int i = 1; !ArgNil(i); ++i) linked.insert(static_cast<int>(ArgNumber(i)));
+		existing.clear();
+		for (const auto& u: H::OwnInView(L))
+			existing.push_back({u.x, u.z, H::SkirtSize(u.def, u.facing), linked.contains(u.unit) ? P::Look::ELIGIBLE : P::Look::EXISTING});
+	}
+
+	// the quarter turn is kept per kind of structure (DESIGN)
+	void KeepFacing() {
+		const int now = Armed();
+		if (now == kind) return;
+		if (kind != 0) facings[kind] = H::Facing();
+		kind = now;
+		if (const auto f = facings.find(now); now != 0 && f != facings.end()) H::SetFacing(f->second);
+	}
+	void EnginePreview(bool hide) {
+		if (previewHidden == hide) return;
+		previewHidden = hide;
+		Call("Spring.SetEngineBuildPreview", {!hide});
+	}
+	void EngineRange(bool hide) {
+		if (rangeHidden == hide) return;
+		rangeHidden = hide;
+		std::string value = "0 0 0 0";
+		if (!hide) {
+			value = H::ColourOf(ArgBool(0) ? "LuaUI/config/cmdcolors_off.txt" : "LuaUI/config/cmdcolors_hud.txt", "rangeBuild");
+			if (value.empty()) value = "0.3 1.0 0.3 0.4";
+		}
+		Call("Spring.LoadCmdColorsConfig", {"rangeBuild " + value});
+	}
+	// UI-GAP-006 R6: a refusal at the start of construction, one line each
+	void Refused() {
+		const float f = M::Float(M::TeamParam(L, M::MyTeam(), "build_refused_frame"), -1.0f);
+		if (f < 0.0f || f == refusedAt) return;
+		if (refusedAt >= 0.0f) Call("Spring.Echo", {"[HUD] build refused: " + M::String(M::TeamParam(L, M::MyTeam(), "build_refused"))});
+		refusedAt = f;
+	}
+
+	std::optional<Gesture> drag;
+	std::optional<std::vector<Part>> stamp;
+	std::optional<H::Site> hover;
+	Sites entries;
+	std::vector<Outline> outlined, existing;
+	std::map<int, int> facings;
+	std::optional<bool> rangeHidden, previewHidden;
+	std::optional<float> scanned;
+	float refusedAt = -1.0f;
+	int kind = 0;
+	bool shown = false, gridShown = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudPlacement, 8006, HudPlacement)
+
+} // namespace KT1

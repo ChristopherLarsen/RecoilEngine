@@ -1,0 +1,210 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Queued build sites of the selected builders, with Shift of all mine (code/LuaUI/Widgets/hud_buildsites.lua). Step
+// arguments: show every builder's, a placement preview is shown.
+
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudSites.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+namespace H = HudSites;
+namespace M = HudMatch;
+namespace P = Core::HudPlacement;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "HudBuildSites";
+constexpr float REFRESH = 0.2f;           // DESIGN: seconds
+constexpr size_t MAX_UNITS = 300;         // PLACEHOLDER: builders scanned with Shift
+constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's cell
+constexpr float MODEL = 0.60f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site
+constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
+constexpr float LINE_WIDTH = 1.5f, LINE_LIFT = 6.0f;      // PLACEHOLDER: the lines to the builders
+constexpr float LABEL_LIFT = 24.0f, LABEL_SIZE = 11.0f, LABEL_ALPHA = 0.9f;   // DESIGN
+constexpr P::Colour BUILDER_LINE{0.92f, 0.86f, 0.7f, 0.8f};                  // PLACEHOLDER: construction family
+
+class HudBuildSites final: public HudKit::Panel {
+public:
+	HudBuildSites(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_buildsites.lua")) {}
+
+protected:
+	void Taken() override {
+		sites.clear();
+		hovered.reset();
+		since = REFRESH;
+	}
+	void Update(float dt) override {
+		all = ArgBool(0);
+		placing = ArgBool(1);
+		since += dt;
+		if (since < REFRESH) return;
+		since = 0.0f;
+		Collect();
+		hovered = UnderCursor();
+	}
+	int Event(const std::string& name) override {
+		if (name == "cancel") {
+			lua_pushnumber(L, Cancel(ArgNil(0) ? hovered : KeyAt(static_cast<int>(ArgNumber(0)), ArgNumber(1), ArgNumber(2))));   // DESIGN: argument place
+			return 1;
+		}
+		if (name == "count") {
+			lua_pushnumber(L, static_cast<int>(sites.size()));
+			return 1;
+		}
+		if (name == "world") World();
+		else if (name == "screen") Labels();
+		return 0;
+	}
+
+private:
+	struct Key {
+		int def = 0, x = 0, z = 0;
+		auto operator<=>(const Key&) const = default;
+	};
+	struct Queued {
+		H::Site site;
+		std::map<int, unsigned> builders;  // unit -> the order's tag
+		int index = 0;
+		std::optional<float> start;
+		bool started = false, cancelled = false;
+	};
+
+	std::vector<int> Builders() const {
+		std::vector<int> out;
+		for (const int u: U::Keys().shift || all ? U::OfTeam(M::MyTeam()) : M::Selection()) {
+			const auto* d = U::Of(L, u);
+			if (d != nullptr && d->builder && !d->factory) out.push_back(u);
+			if (out.size() >= MAX_UNITS) break;
+		}
+		return out;
+	}
+	void Collect() {
+		constexpr size_t PLACE = 3;        // DESIGN: x, y, z, then the facing
+		std::map<Key, Queued> now;
+		for (const int u: Builders()) {
+			const auto* ud = U::Of(L, u);
+			std::vector<P::Work> work;
+			std::vector<Queued*> mine;
+			int place = 0;
+			for (const auto& o: U::Orders(L, u)) {
+				++place;
+				if (o.id >= 0 || o.params.size() < PLACE) continue;
+				const auto* def = U::Find(-o.id);
+				const float x = o.params[0], y = o.params[1], z = o.params[2];   // DESIGN: x, y, z
+				const Key key{-o.id, static_cast<int>(std::floor(x / GRID)), static_cast<int>(std::floor(z / GRID))};
+				const auto [at, fresh] = now.try_emplace(key);
+				auto& q = at->second;
+				if (fresh) {
+					q.site = {x, y, z, -o.id, o.params.size() > PLACE ? static_cast<int>(o.params[PLACE]) : 0};
+					q.index = place;
+				}
+				q.builders[u] = o.tag;
+				q.index = std::min(q.index, place);
+				work.push_back({x, z, def == nullptr ? 0.0f : def->buildTime});
+				mine.push_back(&q);
+			}
+			const auto at = H::Place(L, u);
+			if (!at) continue;
+			const auto times = P::StartTimes(at->x, at->z, ud->speed, ud->buildSpeed, work);
+			for (size_t i = 0; i < times.size(); ++i) mine[i]->start = std::min(mine[i]->start.value_or(times[i]), times[i]);
+		}
+		for (auto& [key, q]: now) {
+			q.started = H::Started(L, q.site) >= 0;
+			const auto snapped = H::Snap(q.site.def, q.site.x, q.site.z, q.site.facing);   // drawn where it will be built
+			q.site.x = snapped.x;
+			q.site.z = snapped.z;
+			q.site.verdict = H::Check(L, q.site);
+		}
+		for (const auto& [key, q]: sites) {                                               // UI-GAP-006 R6: its builders gave it up
+			if (now.contains(key) || q.site.verdict.reason.empty() || q.cancelled) continue;
+			if (!std::any_of(q.builders.begin(), q.builders.end(), [](const auto& b) { return U::Valid(b.first); })) continue;
+			const auto* def = U::Find(q.site.def);
+			Call("Spring.Echo", {"[HUD] build site for " + (def == nullptr ? std::string("?") : def->title) + " at " + HudKit::Number(std::floor(q.site.x), "%d") + ", "
+				+ HudKit::Number(std::floor(q.site.z), "%d") + " given up: " + q.site.verdict.reason});
+		}
+		sites = std::move(now);
+	}
+	static bool Contains(const H::Site& s, float x, float z) {
+		constexpr float HALF = 0.5f;       // DESIGN: halves
+		const auto size = H::Footprint(s.def, s.facing);
+		return std::fabs(x - s.x) <= size.w * HALF && std::fabs(z - s.z) <= size.h * HALF;
+	}
+	std::optional<Key> UnderCursor() const {
+		const auto m = U::Mouse();
+		const auto at = U::Ground(static_cast<int>(m.x), static_cast<int>(m.y));
+		if (!at) return std::nullopt;
+		for (const auto& [key, q]: sites) if (Contains(q.site, at->x, at->z)) return key;
+		return std::nullopt;
+	}
+	// a site by its key's cell, or by that cell's corner on its footprint (the rules may give the order again at its centre)
+	std::optional<Key> KeyAt(int def, float kx, float kz) const {
+		const Key key{def, static_cast<int>(kx), static_cast<int>(kz)};
+		if (sites.contains(key)) return key;
+		for (const auto& [k, q]: sites) if (k.def == def && Contains(q.site, kx * GRID, kz * GRID)) return k;
+		return std::nullopt;
+	}
+	int Cancel(const std::optional<Key>& key) {
+		const auto at = key ? sites.find(*key) : sites.end();
+		if (at == sites.end()) return 0;
+		auto& q = at->second;
+		q.cancelled = true;
+		since = REFRESH;                   // the queues are read again at once
+		for (const auto& [u, tag]: q.builders) U::Give(L, {u}, U::CMD_REMOVE_ID, {static_cast<float>(tag)});
+		if (const int unit = H::Started(L, q.site); unit >= 0) RulesMsg("cancelsite:" + std::to_string(unit));   // BLD-REFUND
+		return static_cast<int>(q.builders.size());
+	}
+	bool Active() const { return U::Keys().shift || all || placing; }
+
+	void World() {
+		if (hidden || sites.empty()) return;
+		const bool active = Active();
+		std::vector<const std::pair<const Key, Queued>*> order;
+		for (const auto& entry: sites) if (!entry.second.cancelled && !entry.second.started) order.push_back(&entry);
+		std::stable_sort(order.begin(), order.end(), [](const auto* a, const auto* b) { return a->second.index < b->second.index; });
+		for (const auto* entry: order) {
+			const auto& [key, q] = *entry;
+			const bool bright = hovered == key, valid = q.site.verdict.reason.empty();
+			auto c = P::OutlineColour(valid ? P::Look::QUEUED : P::Look::BLOCKED);
+			if (active || bright || !valid) {
+				c.a = bright ? MODEL : QUEUED;
+				H::DrawModel(q.site, c);
+				H::DrawOutline(q.site.x, q.site.z, H::SkirtSize(q.site.def, q.site.facing), valid ? P::Look::QUEUED : P::Look::BLOCKED);
+			} else {
+				c.a = IDLE;
+				H::DrawModel(q.site, c, IDLE_SCALE);
+			}
+			if (!bright) continue;
+			for (const auto& [u, tag]: q.builders) {
+				auto at = H::Place(L, u);
+				if (!at) continue;
+				at->y += LINE_LIFT;
+				H::DrawLine(BUILDER_LINE, LINE_WIDTH, *at, {q.site.x, q.site.y + LINE_LIFT, q.site.z});
+			}
+		}
+		H::DrawEnd();
+	}
+	void Labels() {
+		if (hidden || sites.empty() || !Active()) return;
+		auto c = P::OutlineColour(P::Look::QUEUED);
+		c.a = LABEL_ALPHA;
+		for (const auto& [key, q]: sites) {
+			if (q.cancelled || !q.start) continue;
+			const auto at = H::OnScreen(q.site.x, q.site.y + LABEL_LIFT, q.site.z);
+			H::DrawText(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * HudKit::DpRatio(), c);
+		}
+		H::DrawEnd();
+	}
+
+	std::map<Key, Queued> sites;
+	std::optional<Key> hovered;
+	float since = REFRESH;
+	bool all = false, placing = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudBuildSites, 8007, HudBuildSites)
+
+} // namespace KT1

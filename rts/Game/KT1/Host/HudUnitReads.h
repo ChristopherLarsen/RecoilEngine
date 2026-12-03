@@ -66,7 +66,7 @@ std::optional<Spot> Ground(int x, int y);                   // Spring.TraceScree
 
 struct Pressed { bool alt = false, ctrl = false, shift = false; };
 Pressed Keys();                                         // Spring.GetModKeyState
-struct MouseAt { float x = 0, y = 0; bool left = false; };   // x, y from the view's top left
+struct MouseAt { float x = 0, y = 0; bool left = false, right = false; };   // x, y from the view's top left
 MouseAt Mouse();
 bool FileExists(const std::string& path);               // VFS.FileExists
 struct Flow { float current = 0, pull = 0, expense = 0; };
