@@ -406,8 +406,10 @@ private:
 		if (r == nullptr) return 0;
 		lua_newtable(L);
 		int at = 0;
+		static const SH::ShieldDef NO_DEF;
 		for (const SH::Note& n : r->state.notes) {
-			ShieldsSide::Show(n, r->state.defs[n.def < 0 ? 0 : n.def]);   // the look-only messages as display events
+			const bool known = n.def >= 0 && static_cast<size_t>(n.def) < r->state.defs.size();
+			ShieldsSide::Show(n, known ? r->state.defs[n.def] : NO_DEF);   // the look-only messages as display events
 			r->PushNote(L, n);
 			lua_rawseti(L, -2, ++at);
 		}

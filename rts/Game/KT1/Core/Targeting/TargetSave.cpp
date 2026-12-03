@@ -53,6 +53,11 @@ void SaveTargeting(const TargetState& s, const RuleSave& rule, Writer& w) {
 	w.Bool(rule.atPlace);
 	w.Bool(rule.luaStepsGuns);
 	w.Bool(rule.preGamePending);
+	w.F32(rule.engageInsetMu);
+	w.F32(rule.retargetSkipS);
+	w.F32(rule.overkillFactor);
+	w.I32(rule.scanExtraTicks);
+	w.Bool(rule.lineFriends);
 	const DenseIndex& index = s.units.index;
 	w.U32(static_cast<uint32_t>(index.Capacity()));
 	w.U32(static_cast<uint32_t>(index.Size()));
@@ -68,6 +73,11 @@ bool LoadTargeting(TargetState& s, RuleSave& rule, Reader& r) {
 	rule.atPlace = r.Bool();
 	rule.luaStepsGuns = r.Bool();
 	rule.preGamePending = r.Bool();
+	rule.engageInsetMu = r.F32();
+	rule.retargetSkipS = r.F32();
+	rule.overkillFactor = r.F32();
+	rule.scanExtraTicks = r.I32();
+	rule.lineFriends = r.Bool();
 	if (!r.Ok() || rule.preGamePending) return false;
 	DenseIndex& index = s.units.index;
 	if (r.U32() != static_cast<uint32_t>(index.Capacity()) || !r.Ok()) return false;

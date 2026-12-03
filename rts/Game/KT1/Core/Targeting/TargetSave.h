@@ -7,7 +7,8 @@
 //                command gunner list; the shots in flight in ascending projectile id.
 //   RuleSave     what the gadgets handed over at their Initialize, which a loaded game's Lua does not hand again (its
 //                synced code is not run on a load): whether cmb_targeting asks the order check at its place (AtPlace) and
-//                whether unit_cmd_gun steps the command guns (CallsStepGuns).
+//                whether unit_cmd_gun steps the command guns (CallsStepGuns), and the five values a
+//                fixture's SetRules may have changed.
 // Not saved: the defs, ranks and params (rebuilt by LoadConfig and Start from the config and the unit defs); the check
 // mode's pre-game call list (empty once the game runs; a save before step 0 is refused by Save writing a flag Load refuses).
 
@@ -21,12 +22,15 @@
 
 namespace KT1::Core::Targeting {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what SaveTargeting writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveTargeting writes changes
 
 struct RuleSave {
 	bool atPlace = false;
 	bool luaStepsGuns = false;
 	bool preGamePending = false;   // check mode's pre-game calls not yet replayed: such a save is refused at load
+	float engageInsetMu = 0, retargetSkipS = 0, overkillFactor = 0;   // the config's values as SetRules left them
+	int32_t scanExtraTicks = 0;
+	bool lineFriends = false;
 };
 
 void SaveTargeting(const TargetState& state, const RuleSave& rule, Registry::Writer& out);

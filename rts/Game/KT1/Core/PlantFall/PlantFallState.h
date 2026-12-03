@@ -49,6 +49,7 @@ struct State {
 	int32_t fell = 0, broken = 0;
 	template<class A> void Walk(A& a) { a(values, defs, singlesOf, anySingles, fallen, sinking, toBreak, fell, broken); }
 	const Def* DefOf(int32_t def) const;
+	void SetSingles(const std::string& biome, std::vector<int32_t> list);   // handed again, it takes the old one's place
 	const std::vector<int32_t>& Singles(const std::string& biome) const;   // a cluster's
 };
 
