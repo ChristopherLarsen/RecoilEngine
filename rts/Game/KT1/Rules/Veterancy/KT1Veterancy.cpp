@@ -199,6 +199,14 @@ public:
 		const Core::DenseIndex::Slot t = state.units.index.SlotOf(u);
 		return t != Core::DenseIndex::NONE ? state.level[t] : 0;
 	}
+	bool XpOf(int32_t u, float& xp) const override {
+		const Core::DenseIndex::Slot t = state.units.index.SlotOf(u);
+		if (t == Core::DenseIndex::NONE || state.hasXp[t] == 0) return false;
+		xp = state.xp[t];
+		return true;
+	}
+	void CarryUnit(int32_t u, bool hasXp, float xp, int32_t level) override { Core::Veterancy::Carry(state, u, hasXp, xp, level); }
+	void SetBaseOf(int32_t u, float health) override { Core::Veterancy::SetBase(state, Cx(), u, health, world); }
 	void CreditUnit(int32_t u, float mass) override { Core::Veterancy::Credit(state, Cx(), u, mass, world); }
 	void CreditCargoOf(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) override {
 		Core::Veterancy::CreditCargo(state, Cx(), transport, team, attacker, attackerTeam, gs->frameNum, world);

@@ -19,6 +19,8 @@
 
 class float3;
 
+namespace KT1 { class Silo; }
+
 namespace KT1::Fx {
 
 bool Active();
@@ -70,6 +72,7 @@ float WreckDamageScale();                        // the share of an explosion's 
 
 // ---------------------------------------------------------------- the missile relay (family SPECIAL's silos)
 
+void ReportSilo(const Silo& silo, int32_t step);   // the Silo rule, at the end of its step
 // once a step: every missile and interceptor record, and the redirections made since the last call
 void ReportSilo(std::span<const Core::Fx::MissileIn> missiles, std::span<const Core::Fx::InterceptorIn> interceptors,
 	std::span<const Core::Fx::RedirectIn> redirects);

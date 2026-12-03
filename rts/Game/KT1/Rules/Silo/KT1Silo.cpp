@@ -19,11 +19,14 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
@@ -156,11 +159,17 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	return true;
 }
 
+// the issuing player's mark (no UnitCommand reports an order carried out here)
+static void Acknowledge(int32_t id, int32_t cmd, const Silo::Launched& out) {
+	if (const CUnit* u = Unit(id); u != nullptr) DisplayEvents::Send(Core::Orders::OrderAck{id, cmd, out.x, out.y, out.z, u->team});
+}
+
 // carries a launch order out now
 bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched& out) {
 	if (p.size() > 2) {   // DESIGN: x, y, z
 		if (!Launch(id, p[0], p[1], p[2], -1, out)) return false;   // DESIGN: -1 no target unit
 		out.done = true;
+		Acknowledge(id, cmd, out);
 		return true;
 	}
 	const CUnit* t = p.empty() ? nullptr : Unit(static_cast<int32_t>(p[0]));
@@ -173,6 +182,7 @@ bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched&
 	if (!Launch(id, x, y, z, t->id, out)) return false;
 	state.all[state.missiles.back()].aim = SI::Aim{t->id, rx, rz};
 	out.done = true;
+	Acknowledge(id, cmd, out);
 	return true;
 }
 
@@ -270,6 +280,7 @@ void Silo::Frame(int32_t f) {
 	if (!state.interceptors.empty()) Fly(f);
 	Missiles(f);
 	if (anyAbm && !state.missiles.empty()) Defences(f);
+	Fx::ReportSilo(*this, f);
 }
 
 namespace SiloApi {

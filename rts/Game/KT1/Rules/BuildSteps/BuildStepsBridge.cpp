@@ -213,11 +213,7 @@ int Events(lua_State* L) {
 	if (system == nullptr) return 0;
 	const std::span<const CB::Event> events = system->Core().Drain();
 	if (events.empty()) return 0;
-	lua_createtable(L, static_cast<int>(events.size()), 0);
-	for (size_t i = 0; i < events.size(); ++i) {
-		PushEvent(L, events[i]);
-		lua_rawseti(L, -2, static_cast<int>(i) + 1);   // KT1 lint: allow number-label the table under the value
-	}
+	PushEvents(L, events);
 	return 1;
 }
 
@@ -298,6 +294,14 @@ int SetWreckMult(lua_State* L) {
 }
 
 } // namespace
+
+void PushEvents(lua_State* L, std::span<const CB::Event> events) {
+	lua_createtable(L, static_cast<int>(events.size()), 0);
+	for (size_t i = 0; i < events.size(); ++i) {
+		PushEvent(L, events[i]);
+		lua_rawseti(L, -2, static_cast<int>(i) + 1);   // KT1 lint: allow number-label the table under the value
+	}
+}
 
 void PushBuildStepsBridge(lua_State* L) {
 	const luaL_Reg functions[] = {

@@ -22,11 +22,16 @@
 #ifndef KT1_RULES_BUILD_STEPS_BRIDGE_H
 #define KT1_RULES_BUILD_STEPS_BRIDGE_H
 
+#include <span>
+
+#include "Game/KT1/Core/BuildSteps/Walk.h"
+
 struct lua_State;
 
 namespace KT1::BuildSteps {
 
 void PushBuildStepsBridge(lua_State* L);   // fills Spring.KT1.BuildSteps (Rule::PushLua)
+void PushEvents(lua_State* L, std::span<const Core::BuildSteps::Event> events);   // { event, ... }
 void PushValueFunctions(lua_State* L);     // BuildStepsValues.cpp: the hand-ins
 
 } // namespace KT1::BuildSteps

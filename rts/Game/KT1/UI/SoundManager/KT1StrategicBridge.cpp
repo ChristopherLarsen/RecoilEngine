@@ -2,6 +2,9 @@
 // The strategic effects' warnings to the HUD's alerts and pings, their blast sounds to the sound manager
 // (code/LuaUI/Widgets/kt1_strategic_bridge.lua). Nothing is drawn here.
 
+#include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -23,10 +26,21 @@ class StrategicBridge final: public HudKit::Panel {
 public:
 	StrategicBridge(): Panel(PanelInfo("StrategicBridge", "LuaUI/Widgets/kt1_strategic_bridge.lua")) {}
 
+	void Start() override {
+		DisplaySink::Listen<Core::Orders::OrderAck>([this](const Core::Orders::OrderAck& m) {
+			if (Effects() != nullptr) acks.push_back(m);
+		});
+	}
+
 protected:
 	bool Ready() const override { return Effects() != nullptr; }
 	HudKit::Entry Doors() const override { return {-19, {{"lua", "strategic", ""}, {"step", "", ""}}}; }   // DESIGN: the widget's layer
 	void Update(float) override {
+		for (const auto& m: acks) {       // an order carried out at once: the mark of the issuing player's team
+			if (m.team != gu->myTeam) continue;
+			Call("WG.hudOrderLines.Order", {static_cast<float>(m.unit), static_cast<float>(m.command), m.x, m.y, m.z, static_cast<float>(m.team)});
+		}
+		acks.clear();
 		auto* fx = Effects();
 		fx->reduceMotion = ProfileIs("reducemotion", true);
 		for (const auto& a: fx->announcements) Warn(a);
@@ -36,6 +50,8 @@ protected:
 	}
 
 private:
+	std::vector<Core::Orders::OrderAck> acks;
+
 	void Warn(const FxFields::Announcement& a) {
 		for (int i = 0; i < a.pingCount; ++i) {
 			const auto& p = a.pings[i];

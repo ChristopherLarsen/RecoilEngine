@@ -168,6 +168,11 @@ public:
 
 	const Task* Find(UnitId unit) const;
 	size_t Count() const { return tasks.size(); }
+	std::vector<UnitId> Ids() const {   // the structures with a task, ascending
+		std::vector<UnitId> out;
+		for (const auto& [unit, task] : tasks) out.push_back(unit);
+		return out;
+	}
 
 private:
 	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
