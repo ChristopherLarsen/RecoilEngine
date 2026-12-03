@@ -1,0 +1,214 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: PlantFall (version 1; LUA-FREE S23). What a contact does to a plant: it falls, lies, sinks and goes; a cluster breaks up (REQ MAP-002).
+//
+// Replaces:   LuaRules/Gadgets/map_plants.lua (the rule Plants finds the contacts). While it is on that gadget hands its call-ins over.
+// Switch:     mod option kt1_plantfall (default off)
+// Config:     none: values and kinds come from the gadget, and are saved
+// Timer:      KT1::PlantFall
+// Lua:        Spring.KT1.PlantFall (PlantFallLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: none intended.
+// KT1 lint: allow direct-write the gadget's writes; the rule has no check mode
+#pragma GCC optimize("fp-contract=off")
+
+#include <cmath>
+#include <utility>
+
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureDefHandler.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/Unit.h"
+#include "System/Matrix44f.h"
+#include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace PF = Core::PlantFall;
+
+namespace {
+constexpr const char* NAME = "PlantFall";
+constexpr float SALT_SINK = 1, SALT_FIRE = 2;    // DESIGN (map_plants.lua): the two draws of one plant
+
+CFeature* At(int32_t id) { return featureHandler.GetFeature(static_cast<unsigned>(id)); }
+int32_t Rounded(float v) { return static_cast<int32_t>(std::floor(v + 0.5f)); }   // DESIGN: to the nearest step
+void SetShots(CFeature& t, bool on) {            // not blocking movement; shots and rays on or off
+	t.ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	t.UnBlock();
+	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, on);
+	t.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, on);
+}
+CFeature* Make(int32_t def, float x, float y, float z, int32_t heading) {   // CreateFeature: of no army
+	FeatureLoadParams p;
+	p.parentObj = nullptr;
+	p.featureDef = featureDefHandler->GetFeatureDefByID(def);
+	if (p.featureDef == nullptr) return nullptr;
+	p.unitDef = nullptr;
+	p.pos = float3(x, y, z);
+	p.speed = ZeroVector;
+	p.featureID = -1;
+	p.teamID = -1;
+	p.allyTeamID = -1;
+	p.heading = static_cast<short>(heading);
+	p.facing = GetFacingFromHeading(p.heading);
+	p.wreckLevels = 0;
+	p.smokeTime = 0;
+	return featureHandler.LoadFeature(p);
+}
+} // namespace
+
+PlantFall::PlantFall() : Rule({NAME, 1, true, "LuaRules/Gadgets/map_plants.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+PlantFall* PlantFall::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<PlantFall*>(r) : nullptr;
+}
+void PlantFall::Start() { CTimeProfiler::RegisterTimer("KT1::PlantFall"); }
+void PlantFall::Save(Core::Registry::Writer& w) const {
+	PF::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool PlantFall::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != PF::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+void PlantFall::Created(int32_t id) {
+	CFeature* t = At(id);
+	if (t != nullptr && state.DefOf(t->def->id) != nullptr) SetShots(*t, true);
+}
+bool PlantFall::Hit(int32_t id, int32_t def) {
+	const PF::Def* d = state.DefOf(def);
+	if (d == nullptr) return false;
+	if (d->kind == PF::CLUSTER) state.toBreak.push_back(id);
+	return true;
+}
+bool PlantFall::CanIgnite(int32_t id) const {
+	if (At(id) == nullptr) return false;
+	const auto it = state.fallen.find(id);
+	return it == state.fallen.end() || gs->frameNum < it->second.noFireAt;
+}
+
+void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f) {
+	CFeature* t = At(id);
+	if (t == nullptr || state.fallen.count(id) != 0) return;
+	const PF::Values& v = state.values;
+	const PF::Def* d = state.DefOf(t->def->id);
+	PF::Fallen& s = state.fallen[id];
+	s.at = f;
+	s.sinkAt = f + Rounded(PF::Draw(id, SALT_SINK, v.sinkLow, v.sinkHigh) * v.stepsPerSecond);
+	s.noFireAt = f + Rounded(PF::Draw(id, SALT_FIRE, v.fireLow, v.fireHigh) * v.stepsPerSecond);
+	s.goneAt = s.sinkAt + static_cast<int32_t>(v.remove);
+	s.y0 = t->pos.y;
+	s.dy = d != nullptr ? d->depth : v.depth;
+	s.ux = ux;
+	s.uz = uz;
+	float3 angles;                     // about x tips along z, about z along x: the top ends up along (ux, uz)
+	angles[CMatrix44f::ANGLE_P] = v.tip * uz;
+	angles[CMatrix44f::ANGLE_Y] = 0;
+	angles[CMatrix44f::ANGLE_R] = -v.tip * ux;
+	t->SetDirVectorsEuler(angles);
+	t->UpdateTransform(t->pos, true);
+	SetShots(*t, false);               // R7: shots pass a fallen plant
+	state.sinking.push_back(id);
+	state.fell = state.fell + 1;
+}
+
+std::vector<int32_t> PlantFall::Break(int32_t id) {
+	std::vector<int32_t> out;
+	CFeature* t = At(id);
+	if (t == nullptr) return out;
+	const PF::Def* d = state.DefOf(t->def->id);
+	const std::vector<int32_t> list = state.Singles(d != nullptr ? d->biome : std::string());
+	const float3 at = t->pos;
+	featureHandler.DeleteFeature(t);
+	if (list.empty()) return out;
+	static constexpr float OFF[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};   // DESIGN (map_plants.lua): the four corners
+	for (int32_t i = 0; i < state.values.singles; ++i) {
+		const float* o = OFF[i % 4];   // DESIGN: the four corners
+		const float k = static_cast<float>(1 + i / 4);   // DESIGN: the four corners
+		const int32_t heading = (id * 7 + (i + 1) * 13) % 65536 - 32768;   // DESIGN (map_plants.lua): a heading by the ids
+		const CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], at.x + o[0] * state.values.spread * k, at.y, at.z + o[1] * state.values.spread * k, heading);
+		if (n != nullptr) out.push_back(n->id);
+	}
+	state.broken = state.broken + 1;
+	return out;
+}
+
+void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
+	const CFeature* t = At(id);
+	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
+	if (d == nullptr) return;
+	int32_t falls = id;
+	if (d->kind == PF::CLUSTER) {      // the one the unit touches falls
+		falls = Doors::NO_UNIT;
+		float best = 0;
+		for (const int32_t n : Break(id)) {
+			const CFeature* s = At(n);
+			if (s == nullptr) continue;
+			const float dd = (s->pos.x - x) * (s->pos.x - x) + (s->pos.z - z) * (s->pos.z - z);
+			if (falls != Doors::NO_UNIT && dd >= best) continue;
+			best = dd;
+			falls = n;
+		}
+	}
+	t = falls != Doors::NO_UNIT ? At(falls) : nullptr;
+	if (t == nullptr || state.fallen.count(falls) != 0) return;
+	float ux = 0, uz = 0;
+	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
+	Fall(falls, ux, uz, f);
+}
+
+void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
+	std::vector<int32_t> keep;
+	const std::vector<int32_t> list = state.sinking;
+	for (const int32_t id : list) {
+		const auto it = state.fallen.find(id);
+		CFeature* t = At(id);
+		if (it == state.fallen.end() || t == nullptr) continue;
+		PF::Fallen& s = it->second;
+		if (f >= s.goneAt) {
+			state.fallen.erase(it);
+			featureHandler.DeleteFeature(t);
+			continue;
+		}
+		if (!s.noFire && f >= s.noFireAt) {   // the fire effects read this
+			s.noFire = true;
+			LuaRulesParams::Param& p = t->modParams["plant_can_ignite"];
+			p.los = Doors::PUBLIC;
+			p.value.emplace<float>(0.0f);
+		}
+		if (f >= s.sinkAt) {
+			t->moveCtrl.enabled = true;
+			featureHandler.SetFeatureUpdateable(t);
+			t->ForcedMove(float3(t->pos.x, s.y0 - s.dy * static_cast<float>(f - s.sinkAt) / static_cast<float>(s.goneAt - s.sinkAt), t->pos.z));
+		}
+		keep.push_back(id);
+	}
+	state.sinking = keep;
+}
+
+void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
+	std::vector<int32_t> met;
+	met.swap(state.toBreak);
+	for (const int32_t id : met) Break(id);
+	for (size_t i = 0; i + 1 < contacts.size(); i += 2)   // DESIGN: pairs
+		if (const CUnit* u = Doors::Unit(contacts[i])) Contact(u->pos.x, u->pos.z, contacts[i + 1], f);
+	if (!state.sinking.empty() && f % state.values.sinkEvery == 0) Sink(f);
+}
+
+// ORDER: 4815, no phase: the gadget calls it
+KT1_REGISTER_SYSTEM(PlantFall, 4815, PlantFall)
+
+} // namespace KT1

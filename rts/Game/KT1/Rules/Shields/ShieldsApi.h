@@ -9,8 +9,10 @@
 namespace KT1::ShieldsApi {
 
 bool Active();
-int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner);   // "ordinary"; owner -1: none; a handle
+int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind = "ordinary");   // owner -1: none; a handle
 float Shelter(int32_t blast, int32_t unit, float damage);
+bool Sheltered(int32_t unit, const float (&pos)[3]);   // the point is inside a raised bubble of another unit
+float PersonalHealth(int32_t unit);                    // of a raised shield that is no bubble; 0: none
 
 } // namespace KT1::ShieldsApi
 

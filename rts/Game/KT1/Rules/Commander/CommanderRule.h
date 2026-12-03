@@ -1,0 +1,59 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Commander: the rule class, shared by its files (KT1Commander.cpp says what it does).
+
+#ifndef KT1_RULES_COMMANDER_RULE_H
+#define KT1_RULES_COMMANDER_RULE_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Commander/CommanderState.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+
+namespace KT1 {
+
+class Commander : public Rule {
+public:
+	Commander();
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::Commander::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static Commander* Find();   // the running rule, else nullptr
+
+	// the core (unit_cmd_core)
+	void Created(int32_t unit);
+	void Destroyed(int32_t unit);
+	bool Allow(int32_t unit, int32_t cmd, bool player);                        // false: refused while hidden
+	void BaseStores(int32_t team);
+	void Frame(int32_t f, float incomeTick, float extraMass, float extraEnergy);   // incomeTick: energy a booked settle gives a command unit
+	// short moves (unit_cmd_move)
+	bool MoveAllow(int32_t unit, int32_t cmd, const std::vector<float>& params, bool shift);
+	void MoveFrame(int32_t f);
+	// the special shot (unit_cmd_shot)
+	bool ShotAllow(int32_t unit, int32_t team);
+	void ShotCreated(int32_t projectile, int32_t owner);
+	void ShotGone(int32_t projectile);
+	void Impact(int32_t projectile, const float (&p)[3], int32_t attacker);
+	void ShotFrame(int32_t f);
+	void ShotForget(int32_t unit);
+	// the death blast (unit_cmd_death)
+	void Died(int32_t unit);
+
+	Core::Commander::State state;
+	std::vector<Doors::Note> notes;   // "log" text; "impact" frame, E, split, wanted, damage, cost, ground; "death" unit, def, team, ally, x, y, z, hits
+
+private:
+	void Step(int32_t unit, Core::Commander::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy);
+	void StartPod(int32_t unit, Core::Commander::Unit& c);
+	void EndArrival(int32_t unit, Core::Commander::Unit& c, int32_t f);
+	int32_t NearestInReach(const CUnit& u, int32_t team) const;
+	void Log(const char* format, ...) __attribute__((format(printf, 2, 3)));   // DESIGN: the arguments' places
+	bool passing = false;             // inside a stop of its own; not kept between calls
+};
+
+} // namespace KT1
+
+#endif
