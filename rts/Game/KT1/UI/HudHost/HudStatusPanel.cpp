@@ -1,12 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U01: bind native status data into the shared HUD document without taking over its Lua panels.
+// U01: bind native status data into the shared HUD document.
 
 #include "HudStatusPanel.h"
 
 #include "Game/Camera/CameraController.h"
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/HudHost/Status.h"
-#include "Game/KT1/KT1Registry.h"
 #include "Game/UI/GuiHandler.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 // KT1 lint: allow draw-sim-include plain command metadata from unsynced GuiHandler; there is no live simulation read
@@ -20,7 +19,7 @@ namespace {
 
 constexpr const char* MODEL = "kt1_hud_status";
 constexpr const char* OWNED = "data-kt1-hud-status";
-// The same adjacent spans and CSS as hud_status.lua. Interpolation creates text, so order names are never parsed as markup.
+// Interpolation creates text, so order names are never parsed as markup.
 constexpr const char* MARKUP =
 	R"(<span class="st-part" data-model="kt1_hud_status" data-if="order != ''">{{ order }}</span>)"
 	R"(<span class="st-part" data-model="kt1_hud_status" data-if="free_camera != ''">{{ free_camera }}</span>)"
@@ -74,8 +73,6 @@ Core::HudHost::StatusParts ReadStatus(bool hidden, bool buildPreview) {
 } // namespace
 
 std::optional<std::string> UpdateHudStatus(bool hidden, bool buildPreview) {
-	const Rule* rule = Registry::Get().Find("HudHost");
-	if (rule == nullptr || !rule->Enabled() || rule->SwitchMode() != Rule::Mode::On) return std::nullopt;
 	auto* context = RmlGui::GetContext("hud");
 	auto* panel = context == nullptr ? nullptr : Panel(*context);
 	if (panel == nullptr) return std::nullopt;

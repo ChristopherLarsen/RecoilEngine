@@ -536,7 +536,7 @@ void PushWidget(lua_State* L, const Link& l) {
 	for (const auto& d: l.entry.doors) {
 		const std::string_view kind(d.kind);
 		if (kind != "callin" && kind != "shutdown") continue;
-		PushDoor(L, l, d, kind == "callin" ? static_cast<lua_CFunction>(LDoor<2>) : LShutdown);
+		PushDoor(L, l, d, kind == "callin" ? static_cast<lua_CFunction>(LDoor<2>) : LShutdown);   // DESIGN: a callin takes its arguments from 2, after the widget
 		lua_setfield(L, -2, kind == "callin" ? d.name : "Shutdown");
 	}
 }
