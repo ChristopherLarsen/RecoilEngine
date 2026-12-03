@@ -1,0 +1,56 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: CommanderState.h, as the unit_cmd gadgets have it.
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Core/Commander/CommanderState.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Commander {
+
+const Def* State::DefOf(int32_t def) const {
+	const auto it = defs.find(def);
+	return it != defs.end() ? &it->second : nullptr;
+}
+bool State::IsCommand(int32_t def) const {
+	const Def* d = DefOf(def);
+	return d != nullptr && d->command;
+}
+void State::Release(int32_t projectile) {
+	const auto it = shells.find(projectile);
+	if (it == shells.end() || it->second.paid) return;
+	it->second.paid = true;
+	const auto n = inFlight.find(it->second.team);
+	const int32_t had = n != inFlight.end() ? n->second : 1;
+	inFlight[it->second.team] = std::max(0, had - 1);
+}
+
+bool LargestWanted(const std::vector<Wanted>& list, float& best) {
+	bool any = false;
+	for (const Wanted& w : list) {
+		if (w.sheltered) continue;
+		const float v = w.hp + w.personal;
+		if (!any || v > best) best = v;
+		any = true;
+	}
+	return any;
+}
+
+Hit HitOf(const Shot& v, float energy, float split, float wanted) {
+	const float affordable = energy * v.fraction / split / v.perDamage;
+	Hit out;
+	out.wanted = wanted;
+	out.damage = std::max(v.dmgMin, std::min(v.dmgMax, std::min(wanted, affordable)));
+	if (energy < v.minStored) out.damage = affordable;   // the requirement's exception
+	out.cost = out.damage * v.perDamage;
+	return out;
+}
+
+float Wrap(float d) {
+	constexpr float HALF = 32768.0f, FULL = 65536.0f;    // DESIGN: the engine's heading units
+	const float a = d + HALF;
+	return (a - std::floor(a / FULL) * FULL) - HALF;
+}
+
+} // namespace KT1::Core::Commander

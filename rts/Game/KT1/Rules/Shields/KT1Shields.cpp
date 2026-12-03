@@ -443,9 +443,17 @@ public:
 		ShieldsRule* r = static_cast<ShieldsRule*>(Registry::Get().Find(NAME));
 		return (r != nullptr && r->Enabled()) ? r : nullptr;
 	}
-	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner) {
+	bool NativeSheltered(int32_t unit, const float (&p)[3]) {
+		return std::any_of(state.shields.begin(), state.shields.end(), [&](const SH::Shield& s) {
+			return s.unit != unit && s.up && state.defs[s.def].kind == SH::Kind::Bubble && state.defs[s.def].radius > 0 && SH::Inside(state, s.unit, p[0], p[1], p[2], world); });
+	}
+	float NativePersonal(int32_t unit) {
+		const SH::Shield* s = state.Find(unit);
+		return s != nullptr && s->up && state.defs[s->def].kind != SH::Kind::Bubble ? s->health : 0.0f;
+	}
+	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner, const char* kind) {
 		const int32_t seq = ++book.blastSeq;
-		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, "ordinary", ally, owner, gs->frameNum, world);
+		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world);
 		return seq;
 	}
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
@@ -576,14 +584,13 @@ private:
 // ORDER: 4710, after Economy (4620), whose consumer it is
 namespace ShieldsApi {
 bool Active() { return ShieldsRule::Live() != nullptr; }
-int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner) {
+int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind) {
 	ShieldsRule* r = ShieldsRule::Live();
-	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner) : 0;
+	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind) : 0;
 }
-float Shelter(int32_t blast, int32_t unit, float damage) {
-	ShieldsRule* r = ShieldsRule::Live();
-	return r != nullptr ? r->NativeShelter(blast, unit, damage) : damage;
-}
+float Shelter(int32_t blast, int32_t unit, float damage) { return Active() ? ShieldsRule::Live()->NativeShelter(blast, unit, damage) : damage; }
+bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
+float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
 } // namespace ShieldsApi
 
 KT1_REGISTER_SYSTEM(Shields, 4710, ShieldsRule)

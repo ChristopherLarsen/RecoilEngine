@@ -1,0 +1,67 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: attacking aircraft (mov_gunship_circle.lua, mov_air_pass.lua): what the rule keeps, and its geometry. No engine include.
+
+#ifndef KT1_CORE_AIRATTACK_STATE_H
+#define KT1_CORE_AIRATTACK_STATE_H
+
+#include <cstdint>
+#include <map>
+
+namespace KT1::Core::AirAttack {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame
+
+struct CircleDef {                     // a gunship def, elmos; below 0: none
+	float radius = 0, height = NONE, drift = NONE;
+	int32_t reacquire = 0;             // steps; 0: none
+	template<class A> void Walk(A& a) { a(radius, height, drift, reacquire); }
+};
+struct Circle {                        // a gunship
+	int32_t target = NONE, since = 0, nextAfter = NONE, diedAt = NONE, holdTarget = NONE, holdUntil = NONE;
+	float dir = 1, gx = 0, gz = 0;
+	bool ownGoal = false;              // its move type keeps our goal while it attacks
+	template<class A> void Walk(A& a) { a(target, since, nextAfter, diedAt, holdTarget, holdUntil, dir, gx, gz, ownGoal); }
+};
+struct PassDef {                       // a winged attacker's def, elmos
+	float swing = 0, mult = 1, trigger = 0;
+	bool hold = false;                 // it holds its heading to the break-off point on every pass
+	template<class A> void Walk(A& a) { a(swing, mult, trigger, hold); }
+};
+struct Pass {                          // a winged attacker
+	bool hasMin = false, out = false, hasTag = false;
+	bool attacked = false;             // lastAtk
+	float minD = 0;
+	int32_t tag = 0, passes = 0, wides = 0, resumed = 0;
+	int32_t resume = NONE, resumeUntil = NONE, lastAt = 0, lastTarget = NONE;
+	template<class A> void Walk(A& a) {
+		a(hasMin, out, hasTag, attacked, minD, tag, passes, wides);
+		a(resumed, resume, resumeUntil, lastAt, lastTarget);
+	}
+};
+struct Values {
+	float lead = 0, driftSteps = 1, near = 0, minExtra = 0;   // lead: radians; near: of the radius, the smallest circle
+	int32_t period = 1, window = 0, idleEvery = 1;            // steps
+	template<class A> void Walk(A& a) { a(lead, driftSteps, near, minExtra, period, window, idleEvery); }
+};
+struct State {
+	Values values;
+	std::map<int32_t, CircleDef> circleDefs;
+	std::map<int32_t, PassDef> passDefs;
+	std::map<int32_t, Circle> circles;
+	std::map<int32_t, Pass> passes;
+	template<class A> void Walk(A& a) { a(values, circleDefs, passDefs, circles, passes); }
+};
+
+// +1 or -1: the way the unit already moves round the target; +1 when it is still
+float Side(float tx, float tz, float ux, float uz, float vx, float vz);
+// the radius the goal sits on before the lead angle's share: it shrinks as the unit drifts out and grows as it cuts in
+float GoalRadius(float radius, float distance, float near);
+bool Passed(float minD, float d, float trigger);   // the distance rises again after its lowest point within the trigger
+float Draw(float random, float mult);              // R4: the break-off distance as a multiple, 1 to mult
+// a drop of the attack order is given back for this unit still
+bool GivesBack(const Pass& p, int32_t f, int32_t window);
+
+} // namespace KT1::Core::AirAttack
+
+#endif

@@ -5,6 +5,7 @@ list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/SoundClassificationLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SoundDeviceLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/SoundMixLua.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/AlertQueue.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/AlertQueueLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/BuildLoopLua.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/PlaybackAdmission.cpp"

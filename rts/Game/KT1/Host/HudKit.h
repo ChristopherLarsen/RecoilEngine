@@ -1,16 +1,16 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface: the base of the native HUD panels (LUA-FREE U02 to U08; game-build docs/engine/rules/hudpanels.md).
 //
-// A native panel writes the same document (LuaUI/hud/hud.rml in the RmlUi context "hud") the Lua panel wrote. The Lua
-// widget keeps its call-ins, at its layer, as one call each (LuaUI/lib/hud_native.lua):
-//   Spring.KT1.<Name>.Step(hud, dt, ...)      -> true, effects|nil; nothing when the panel is off: the Lua then draws
-//   Spring.KT1.<Name>.Event(hud, name, ...)   -> true, effects|nil, results...; nothing when the panel is off
-//   Spring.KT1.<Name>.Release()               the Lua takes the panel back
+// A native panel writes the same document (LuaUI/hud/hud.rml in the RmlUi context "hud") the Lua panel wrote. Its widget's
+// call-ins reach it, at the widget's layer, as one call each (HudDriver.cpp):
+//   Spring.KT1.<Name>.Step(hud, dt, ...)      -> true; nothing when the panel is off
+//   Spring.KT1.<Name>.Event(hud, name, ...)   -> true, results...; nothing when the panel is off
+//   Spring.KT1.<Name>.Release()               the panel is off again
 // hud is WG.hud: the panel reads hud.hidden and hud.profile from it, and writes profile values, inside these calls only.
-// A native panel never calls Lua: what it needs from HUD parts that are still Lua comes back as effects, an array of
-// { "WG.hud.show", arguments... }, which hud_native.lua runs in order right after the call.
-//   Spring.KT1.<Name>.Doors()                 -> { layer = n, file = the widget's, { kind, name, event, pass... }, ... }: what reaches the panel from
-// outside the document once its widget is gone. LuaUI/lib/hud_driver.lua stands in for the widget at its layer:
+// A native panel never calls Lua: what it needs from HUD parts that are still Lua is an effect, "WG.hud.show" and its arguments,
+// which the driver runs in order right after the call.
+//   Spring.KT1.<Name>.Doors()                 -> { layer = n, file = the widget's, { kind, name, event, pass... }, ... }: what
+// reaches the panel from outside the document. The driver stands in for the widget at its layer:
 //   api        WG.<name>(...) is the event, its results returned      action   the action <name> raises the event
 //   callin     the widget call-in <name>, the first result returned   on       the HUD's own event <name> (WG.hud.on)
 //   intercept  the input layer asks the event first                   start    once, when the widgets start
@@ -36,6 +36,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -77,6 +78,8 @@ struct Door {
 };
 struct Entry { int layer = 0; std::vector<Door> doors = {}; };   // layer: the widget's
 
+using Effect = std::pair<std::string, std::vector<Value>>;   // "WG.hud.show", its arguments
+
 class Panel: public Rule {
 public:
 	explicit Panel(const RuleInfo& info): Rule(info), bus(std::make_shared<Bus>()) {}
@@ -91,6 +94,12 @@ public:
 	int DoEvent(lua_State* L);
 	int DoDoors(lua_State* L) const;
 	void DoRelease();
+
+	// for the driver (HudDriver.cpp)
+	std::vector<Effect> TakeEffects() { return std::exchange(effects, {}); }   // what the last call asks of other HUD parts
+	Entry ItsDoors() const { return Doors(); }
+	std::string WidgetFile() const;         // the replaced widget's file name without .lua
+	static void RunCommand(const std::string& command) { Command(command); }
 
 protected:
 	virtual bool Ready() const { return true; }   // false: as if off
@@ -133,12 +142,11 @@ protected:
 
 private:
 	bool Enter(lua_State* state);
-	void PushEffects(lua_State* state);
 
 	std::shared_ptr<Bus> bus;
 	Rml::ObserverPtr<Rml::Element> document;
 	bool owned = false;
-	std::vector<std::pair<std::string, std::vector<Value>>> effects;
+	std::vector<Effect> effects;
 };
 
 void PushValue(lua_State* L, const Value& value);
