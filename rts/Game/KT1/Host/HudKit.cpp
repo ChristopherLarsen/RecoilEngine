@@ -1,0 +1,326 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "HudKit.h"
+
+#include "Game/GlobalUnsynced.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/UI/GuiHandler.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Net/Protocol/NetProtocol.h"
+#include "Rendering/GlobalRendering.h"
+#include "Rml/Backends/RmlUi_Backend.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/GlobalConfig.h"
+#include "System/Log/ILog.h"
+#include "System/Misc/SpringTime.h"
+#include "System/Net/PackPacket.h"
+#include "lib/lua/include/LuaInclude.h"
+#include "lib/lua/include/LuaUser.h"
+
+#include <cstdlib>
+#include <utility>
+
+namespace KT1::HudKit {
+namespace {
+
+constexpr const char* HUD = "hud";
+
+class Listener final: public Rml::EventListener {
+public:
+	Listener(std::shared_ptr<Bus> b, std::function<void(const Rml::Dictionary&)> f): bus(std::move(b)),
+		fn(std::make_shared<std::function<void(const Rml::Dictionary&)>>(std::move(f))) {}
+	void ProcessEvent(Rml::Event& event) override {
+		if (!bus->live) return;
+		bus->queue.emplace_back([run = fn, parameters = event.GetParameters()] { (*run)(parameters); });
+	}
+	void OnDetach(Rml::Element*) override { delete this; }
+
+private:
+	std::shared_ptr<Bus> bus;
+	std::shared_ptr<std::function<void(const Rml::Dictionary&)>> fn;
+};
+
+Panel* ThisPanel(lua_State* L) {
+	if (CLuaHandle::GetHandleSynced(L)) return nullptr;
+	auto* ui = RmlGui::GetLuaState();
+	if (ui == nullptr || CLuaHandle::GetHandle(L) != CLuaHandle::GetHandle(ui)) return nullptr;
+	// the upvalue is a panel's static name: only Panel::PushLua makes these closures
+	const auto* name = static_cast<const char*>(lua_touserdata(L, lua_upvalueindex(1)));
+	return static_cast<Panel*>(Registry::Get().Find(name));
+}
+
+int LStep(lua_State* L) {
+	auto* panel = ThisPanel(L);
+	return panel == nullptr ? 0 : panel->DoStep(L);
+}
+
+int LEvent(lua_State* L) {
+	auto* panel = ThisPanel(L);
+	return panel == nullptr ? 0 : panel->DoEvent(L);
+}
+
+int LRelease(lua_State* L) {
+	if (auto* panel = ThisPanel(L)) panel->DoRelease();
+	return 0;
+}
+
+Value ToValue(lua_State* L, int index) {
+	switch (lua_type(L, index)) {
+		case LUA_TBOOLEAN: return lua_toboolean(L, index) != 0;
+		case LUA_TNUMBER: return static_cast<float>(lua_tonumber(L, index));
+		case LUA_TSTRING: {
+			size_t size = 0;
+			const char* text = lua_tolstring(L, index, &size);
+			return std::string(text, size);
+		}
+		default: return std::monostate{};
+	}
+}
+
+void SendLua(int script, const std::string& message) {
+	try {
+		const std::vector<std::uint8_t> data(message.begin(), message.end());
+		clientNet->Send(CBaseNetProtocol::Get().SendLuaMsg(gu->myPlayerNum, script, 0, data));
+	} catch (const netcode::PackPacketException& ex) {
+		LOG_L(L_ERROR, "[KT1] HUD message not sent: %s", ex.what());
+	}
+}
+
+} // namespace
+
+Rml::ElementDocument* Document() {
+	auto* context = RmlGui::GetContext(HUD);
+	return context == nullptr ? nullptr : context->GetDocument(HUD);
+}
+
+Rml::Element* El(const std::string& id) {
+	auto* document = Document();
+	return document == nullptr ? nullptr : document->GetElementById(id);
+}
+
+void Text(const std::string& id, const std::string& rml) {
+	auto* e = El(id);
+	if (e != nullptr && e->GetInnerRML() != rml) e->SetInnerRML(rml);
+}
+
+void Class(const std::string& id, const char* name, bool on) {
+	if (auto* e = El(id)) e->SetClass(name, on);
+}
+
+std::optional<Rect> PanelRect(const std::string& id) {
+	auto* e = El(id);
+	if (e == nullptr) return std::nullopt;
+	for (const Rml::Element* p = e; p != nullptr; p = p->GetParentNode()) {
+		if (p->IsClassSet("hidden") || p->IsClassSet("collapsed")) return std::nullopt;
+	}
+	const float w = e->GetOffsetWidth();
+	const float h = e->GetOffsetHeight();
+	if (w <= 0.0f || h <= 0.0f) return std::nullopt;
+	return Rect{e->GetAbsoluteLeft(), globalRendering->viewSizeY - e->GetAbsoluteTop() - h, w, h};
+}
+
+float DpRatio() {
+	auto* context = RmlGui::GetContext(HUD);
+	return context == nullptr ? 1.0f : context->GetDensityIndependentPixelRatio();
+}
+
+float Now() {
+	static const spring_time start = spring_gettime();
+	return (spring_gettime() - start).toSecsf();
+}
+
+std::string Number(float value, const char* format) {
+	char buffer[128];   // DESIGN: Lua's own formatter needs far less for the HUD's widths
+	spring_lua_format(value, format, buffer);
+	return buffer;
+}
+
+void PushValue(lua_State* L, const Value& value) {
+	if (const auto* b = std::get_if<bool>(&value)) lua_pushboolean(L, *b);
+	else if (const auto* f = std::get_if<float>(&value)) lua_pushnumber(L, *f);
+	else if (const auto* s = std::get_if<std::string>(&value)) lua_pushlstring(L, s->data(), s->size());
+	else if (const auto* t = std::get_if<std::shared_ptr<Table>>(&value)) {
+		lua_createtable(L, 0, static_cast<int>((*t)->fields.size()));
+		for (const auto& [key, field]: (*t)->fields) {
+			PushValue(L, field);
+			lua_setfield(L, -2, key.c_str());
+		}
+	} else lua_pushnil(L);
+}
+
+RuleInfo Panel::PanelInfo(const char* name, const char* replaces) {
+	RuleInfo info{name, 1, false, replaces, false};
+	info.persist = Core::Registry::Persist::Stateless;
+	return info;
+}
+
+void Panel::PushLua(lua_State* state) {
+	const auto push = [&](const char* name, lua_CFunction fn) {
+		lua_pushlightuserdata(state, const_cast<char*>(Info().name));
+		lua_pushcclosure(state, fn, 1);
+		lua_setfield(state, -2, name);
+	};
+	push("Step", LStep);
+	push("Event", LEvent);
+	push("Release", LRelease);
+}
+
+// false: the panel is off or there is no document, the Lua draws
+bool Panel::Enter(lua_State* state) {
+	if (!Enabled() || SwitchMode() != Mode::On || !lua_istable(state, 1)) return false;
+	auto* now = Document();
+	if (now == nullptr) return false;
+	L = state;
+	lua_getfield(state, 1, "hidden");
+	hidden = lua_toboolean(state, -1);
+	lua_pop(state, 1);
+	const bool fresh = document.get() != now;
+	if (fresh) {
+		document = now->GetObserverPtr();
+		bus->queue.clear();
+	}
+	bus->live = true;
+	if (fresh) Attach();
+	if (fresh || !owned) {
+		owned = true;
+		Taken();
+	}
+	return true;
+}
+
+void Panel::PushEffects(lua_State* state) {
+	if (effects.empty()) {
+		lua_pushnil(state);
+		return;
+	}
+	lua_createtable(state, static_cast<int>(effects.size()), 0);
+	int i = 0;
+	for (const auto& [path, args]: effects) {
+		lua_createtable(state, static_cast<int>(args.size()) + 1, 1);
+		lua_pushlstring(state, path.data(), path.size());
+		lua_rawseti(state, -2, 1);
+		for (size_t a = 0; a < args.size(); ++a) {
+			PushValue(state, args[a]);
+			lua_rawseti(state, -2, static_cast<int>(a) + 2);   // after the path
+		}
+		lua_pushinteger(state, static_cast<int>(args.size()) + 1);
+		lua_setfield(state, -2, "n");
+		lua_rawseti(state, -2, ++i);
+	}
+	effects.clear();
+}
+
+int Panel::DoStep(lua_State* state) {
+	if (!Enter(state)) return 0;
+	// a handler queues nothing more: document events come from the input, between two steps
+	auto queue = std::exchange(bus->queue, {});
+	for (auto& run: queue) run();
+	Update(static_cast<float>(lua_tonumber(state, 2)));
+	L = nullptr;
+	lua_pushboolean(state, true);
+	PushEffects(state);
+	return 2;
+}
+
+int Panel::DoEvent(lua_State* state) {
+	if (!Enter(state)) return 0;
+	size_t size = 0;
+	const char* name = luaL_checklstring(state, 2, &size);
+	const int base = lua_gettop(state);
+	const int results = Event(std::string(name, size));
+	L = nullptr;
+	lua_pushboolean(state, true);
+	lua_insert(state, base + 1);
+	PushEffects(state);
+	lua_insert(state, base + 2);
+	return results + 2;
+}
+
+void Panel::DoRelease() {
+	owned = false;
+	bus->live = false;
+	bus->queue.clear();
+	effects.clear();
+}
+
+bool Panel::ArgBool(int i) const { return lua_toboolean(L, FIRST + i); }
+float Panel::ArgNumber(int i, float def) const {
+	return lua_isnumber(L, FIRST + i) ? static_cast<float>(lua_tonumber(L, FIRST + i)) : def;
+}
+std::string Panel::ArgString(int i) const {
+	size_t size = 0;
+	const char* text = lua_isstring(L, FIRST + i) ? lua_tolstring(L, FIRST + i, &size) : nullptr;
+	return text == nullptr ? std::string() : std::string(text, size);
+}
+bool Panel::ArgNil(int i) const { return lua_isnoneornil(L, FIRST + i); }
+
+Value Panel::Profile(const char* key) const {
+	if (L == nullptr) return std::monostate{};
+	lua_getfield(L, 1, "profile");
+	Value out;
+	if (lua_istable(L, -1)) {
+		lua_getfield(L, -1, key);
+		out = ToValue(L, -1);
+		lua_pop(L, 1);
+	}
+	lua_pop(L, 1);
+	return out;
+}
+
+float Panel::ProfileNumber(const char* key, float def) const {
+	const auto value = Profile(key);
+	if (const auto* f = std::get_if<float>(&value)) return *f;
+	if (const auto* s = std::get_if<std::string>(&value)) {   // tonumber
+		char* end = nullptr;
+		const float f = std::strtof(s->c_str(), &end);
+		if (end != s->c_str() && *end == '\0') return f;
+	}
+	return def;
+}
+
+bool Panel::ProfileIs(const char* key, bool want) const {
+	const auto value = Profile(key);
+	const auto* b = std::get_if<bool>(&value);
+	return b != nullptr && *b == want;
+}
+
+std::string Panel::ProfileString(const char* key) const {
+	const auto value = Profile(key);
+	const auto* s = std::get_if<std::string>(&value);
+	return s == nullptr ? std::string() : *s;
+}
+
+void Panel::SetProfile(const char* key, const Value& value) {
+	if (L == nullptr) return;
+	lua_getfield(L, 1, "profile");
+	if (lua_istable(L, -1)) {
+		PushValue(L, value);
+		lua_setfield(L, -2, key);
+	}
+	lua_pop(L, 1);
+}
+
+void Panel::Call(const char* path, std::initializer_list<Value> args) { effects.emplace_back(path, std::vector<Value>(args)); }
+void Panel::Call(const char* path, const std::vector<Value>& args) { effects.emplace_back(path, args); }
+
+void Panel::On(const std::string& id, const char* event, std::function<void(const Rml::Dictionary&)> fn) {
+	if (auto* e = El(id)) e->AddEventListener(event, new Listener(bus, std::move(fn)), false);
+}
+
+void Panel::OnClick(const std::string& id, std::function<void()> fn) {
+	On(id, "click", [run = std::move(fn)](const Rml::Dictionary&) { run(); });
+}
+
+void Panel::Command(const std::string& command) {
+	if (guihandler == nullptr || gs->noHelperAIs) return;
+	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
+	guihandler->RunCustomCommands({"@@" + command}, false);
+	configHandler->EnableWriting(true);
+}
+
+void Panel::RulesMsg(const std::string& message) { SendLua(LUA_HANDLE_ORDER_RULES, message); }
+void Panel::UiMsg(const std::string& message) { SendLua(LUA_HANDLE_ORDER_UI, message); }
+
+} // namespace KT1::HudKit

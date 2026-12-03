@@ -1,0 +1,71 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: match facts the native HUD panels show (LUA-FREE U02, U06, U08), with the Spring call-outs' own disclosure.
+
+#ifndef KT1_HOST_HUD_MATCH_READS_H
+#define KT1_HOST_HUD_MATCH_READS_H
+
+#include "HudKit.h"
+
+namespace KT1 {
+
+struct HudArmy {
+	int team = 0, leader = -1, allyTeam = 0;
+	bool ai = false, dead = false, gaia = false;
+	bool mutual = false;             // allied with my team both ways
+	std::string name, side;          // the AI's, else the leader's name, else "Army <n>"
+	unsigned rgb[3] = {0, 0, 0};
+};
+struct HudPlayer {
+	int id = 0, team = 0;
+	std::string name;
+	bool active = false, spectator = false;
+	float ping = 0.0f;               // seconds
+};
+
+namespace HudMatch {
+	std::vector<HudArmy> Armies();                  // Spring.GetTeamList order, the gaia army included (marked)
+	std::optional<HudArmy> Army(int team);
+	std::vector<HudPlayer> Players();               // Spring.GetPlayerList order
+	std::optional<HudPlayer> Player(int id);
+	int MyTeam();
+	int MyAllyTeam();
+	int MyPlayer();
+	bool Spectating();
+	bool FullView();
+	bool Replay();
+	bool Cheating();
+	bool Paused();
+	float WantedSpeed();
+	float ActualSpeed();
+	int Frame();                                    // Spring.GetGameFrame
+	float Seconds();                                // Spring.GetGameSeconds
+	bool Allied(int a, int b);
+	std::string MapName();
+	HudKit::Value GameParam(const char* key);       // Spring.GetGameRulesParam
+	HudKit::Value TeamParam(lua_State* L, int team, const std::string& key);
+	float Float(const HudKit::Value& value, float def);
+	bool IsOne(const HudKit::Value& value);         // == 1
+	std::string String(const HudKit::Value& value);
+	std::string ModOption(const std::string& key);
+	std::vector<std::pair<std::string, std::string>> ModOptions();
+	struct Stored { float current = 0, capacity = 0; };
+	std::optional<Stored> Resources(lua_State* L, int team, bool metal);   // nothing: withheld
+	std::vector<int> Selection();                   // Spring.GetSelectedUnits
+	void ClearSelection();                          // Spring.SelectUnitArray({})
+	struct UnitFacts {
+		bool valid = false;
+		float x = 0, y = 0, z = 0;
+		float health = 0, maxHealth = 0, build = 0;
+	};
+	UnitFacts Unit(lua_State* L, int id);           // an allied unit's place and health
+	struct DefFacts { bool valid = false, commandUnit = false, fixed = false; std::string title; };
+	DefFacts Def(int id);                           // fixed: immobile, a building or without speed
+	std::string Config(const char* key);            // Spring.GetConfigString(key, "")
+	void SetConfig(const char* key, const std::string& value);
+	struct Camera { std::string name; std::map<std::string, float> state; };
+	Camera CameraState();                           // Spring.GetCameraState without its mode number
+}
+
+} // namespace KT1
+
+#endif
