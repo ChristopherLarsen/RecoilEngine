@@ -131,6 +131,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(WorldView, 8205, WorldView)
+KT1_REGISTER_SYSTEM(WorldView, 8204, WorldView)
 
 } // namespace KT1
