@@ -115,7 +115,8 @@ public:
 	// Resolve a direct Unitsync option query in ZIP order. These names are private
 	// to this query and are never published by the ordinary file or directory API.
 	enum class OptionFragment { OtherPath, Missing, Lua, Json };
-	OptionFragment LoadOptionFragment(const std::string& filePath, int maxJsonSize,
+	std::vector<std::string> GetOptionFragmentNames(const std::string& modes) const;
+	OptionFragment LoadOptionFragment(const std::string& filePath, const std::string& modes, int maxJsonSize,
 		std::vector<std::uint8_t>& bytes, std::string& source);
 
 

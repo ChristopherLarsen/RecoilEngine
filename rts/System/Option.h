@@ -10,6 +10,7 @@
 #include "System/FileSystem/VFSModes.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 #include <set>
 #include <cfloat> // for FLT_MAX
@@ -78,6 +79,10 @@ class LuaParser;
 void option_parseOptionsFromParser(
 		std::vector<Option>& options, LuaParser& parser, const std::string& source,
 		std::set<std::string>* optionsSet, bool rejectInvalidRows = false);
+
+// Unitsync has already built this root. Typed positions retain their exact native fields.
+void option_collectMixedRows(std::vector<Option>& options, LuaParser& parser, const std::string& source,
+		std::set<std::string>* keys, std::vector<std::pair<int, Option>>& typedRows);
 
 void option_parseOptions(
 		std::vector<Option>& options,

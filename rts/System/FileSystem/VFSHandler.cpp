@@ -134,11 +134,13 @@ bool CVFSHandler::HasArchive(const std::string& archiveName, Section archiveSect
 #ifdef UNITSYNC
 namespace {
 constexpr std::string_view optionDir = "gamedata/kt1/options/";
+constexpr const char* optionRoot = "modoptions.lua";
+constexpr const char* optionBase = "kt1_mod_options.base.json";
 
 bool IsOptionMember(std::string_view name, std::string_view suffix)
 {
 	return name.starts_with(optionDir) && name.ends_with(suffix)
-		&& name.size() > optionDir.size() + suffix.size()
+		&& name.size() >= optionDir.size() + suffix.size()
 		&& name.find_first_of("/\\", optionDir.size()) == std::string_view::npos;
 }
 }
@@ -197,7 +199,7 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 #ifdef UNITSYNC
 	const bool typedOptions = archiveData.GetModType() == modtype::primary
-		&& ar->FileExists("kt1_mod_options.base.json") && ar->FileExists("kt1_mod_options.json");
+		&& ar->FileExists(optionBase) && ar->FileExists("kt1_mod_options.json");
 #endif
 
 	for (unsigned fid = 0; fid != ar->NumFiles(); ++fid) {
@@ -208,9 +210,9 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 		// Direct custom queries have their own view of this one directory. Mirror the
 		// stable placement of a real Lua member, including overwrite=false collisions,
 		// independently of whether another archive happened to mount the JSON filename.
-		const bool lua = IsOptionMember(name, ".lua");
-		if (lua || (typedOptions && IsOptionMember(name, ".json"))) {
-			const auto legacy = lua ? name : name.substr(0, name.size() - 5) + ".lua";
+		const bool lua = name == optionRoot || IsOptionMember(name, ".lua");
+		if (lua || (typedOptions && (name == optionBase || IsOptionMember(name, ".json")))) {
+			const auto legacy = lua ? name : (name == optionBase ? optionRoot : name.substr(0, name.size() - 5) + ".lua");
 			if (lua || !ar->FileExists(legacy)) {
 				auto& index = files[rawSection].fragments;
 				if (!index)
@@ -508,16 +510,37 @@ void CVFSHandler::ForgetOptionFragments(const IArchive* archive)
 	}
 }
 
-CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& filePath, int maxJsonSize,
+std::vector<std::string> CVFSHandler::GetOptionFragmentNames(const std::string& modes) const
+{
+	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
+	std::vector<std::string> names;
+	for (char mode: modes) {
+		const auto section = GetModeSection(mode);
+		if (section == Section::Error || !files[section].fragments)
+			continue;
+		for (const auto& member: *files[section].fragments) {
+			if (member.first != optionRoot)
+				names.push_back(member.first);
+		}
+	}
+	std::sort(names.begin(), names.end());
+	names.erase(std::unique(names.begin(), names.end()), names.end());
+	return names;
+}
+
+CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& filePath, const std::string& modes, int maxJsonSize,
 		std::vector<std::uint8_t>& bytes, std::string& source)
 {
 	const auto path = GetNormalizedPath(filePath);
-	if (!IsOptionMember(path, ".lua"))
+	if (path != optionRoot && !IsOptionMember(path, ".lua"))
 		return OptionFragment::OtherPath;
 
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
-	for (char mode: std::string_view(SPRING_VFS_ZIP)) {
-		const auto& index = files[GetModeSection(mode)].fragments;
+	for (char mode: modes) {
+		const auto section = GetModeSection(mode);
+		if (section == Section::Error)
+			continue;
+		const auto& index = files[section].fragments;
 		if (!index)
 			continue;
 		const auto& fragments = *index;
@@ -529,12 +552,14 @@ CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& f
 		// even when subsequent placements were accepted with overwrite=true.
 		const auto& mount = it->second.front();
 		if (!mount.json) {
-			if (mount.archive->GetFile(path, bytes))
+			if (mount.archive->GetFile(path, bytes)) {
+				source = mount.archive->GetArchiveFile() + ":" + path;
 				return OptionFragment::Lua;
+			}
 			continue; // CFileHandler tries the next ZIP section on a read failure.
 		}
 
-		const auto member = path.substr(0, path.size() - 4) + ".json";
+		const std::string member = path == optionRoot ? optionBase : path.substr(0, path.size() - 4) + ".json";
 		source = mount.archive->GetArchiveFile() + ":" + member;
 		const auto fid = mount.archive->FindFile(member);
 		if (fid == mount.archive->NumFiles())

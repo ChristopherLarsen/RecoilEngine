@@ -161,13 +161,14 @@ static void option_parseOption(const Table& root, int index, Option& opt,
 }
 
 
-template<typename Table>
+template<typename Table, typename ParseRow>
 static void CollectOptionRows(
 		const Table& root,
 		std::vector<Option>& options,
 		const std::string& source,
 		std::set<std::string>* optionsSet,
-		bool rejectInvalidRows)
+		bool rejectInvalidRows,
+		ParseRow parse)
 {
 	if (!root.IsValid()) {
 		throw content_error("root table invalid");
@@ -178,8 +179,8 @@ static void CollectOptionRows(
 	for (int index = 1; root.KeyExists(index); index++) {
 		Option opt;
 		try {
-			option_parseOption(root, index, opt, keys);
-			options.push_back(opt);
+			parse(index, opt, keys);
+			options.push_back(std::move(opt));
 		} catch (const content_error& err) {
 			if (rejectInvalidRows) {
 				throw content_error("Failed parsing option " + IntToString(index) + " from "
@@ -190,6 +191,33 @@ static void CollectOptionRows(
 		}
 	}
 }
+
+template<typename Table>
+static void CollectOptionRows(const Table& root, std::vector<Option>& options, const std::string& source,
+		std::set<std::string>* keys, bool rejectInvalidRows)
+{
+	CollectOptionRows(root, options, source, keys, rejectInvalidRows, [&](int index, Option& option, auto& seen) {
+		option_parseOption(root, index, option, seen);
+	});
+}
+
+#ifdef UNITSYNC
+void option_collectMixedRows(std::vector<Option>& options, LuaParser& parser, const std::string& source,
+		std::set<std::string>* keys, std::vector<std::pair<int, Option>>& typedRows)
+{
+	const auto root = parser.GetRoot();
+	auto typed = typedRows.begin();
+	CollectOptionRows(root, options, source, keys, false, [&](int index, Option& option, auto& seen) {
+		if (typed == typedRows.end() || typed->first != index) {
+			option_parseOption(root, index, option, seen);
+			return;
+		}
+		option = std::move((typed++)->second);
+		if (!seen.insert(option.key).second)
+			throw content_error("parseOption: key \"" + option.key + "\" exists already");
+	});
+}
+#endif
 
 
 void option_parseOptionsFromParser(

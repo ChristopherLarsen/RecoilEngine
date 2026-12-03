@@ -134,8 +134,18 @@ public:
 	void SetupLua(bool isSyncedCtxt, bool isDefsParser);
 
 	bool Execute();
+	// Unitsync may build the root in C++ while executing included user chunks in this parser.
+	bool ExecuteRootFunction(int (*build)(lua_State*), void* context);
 	// Supply an already-resolved root file and retain its filename and VFS access modes.
 	void SetFileContents(std::string contents) { suppliedFile.emplace(std::move(contents)); }
+	// Optional file view for a single parser. The caller supplies only modes already allowed by this parser.
+	enum class IncludedFile { Ordinary, Missing, Contents, Value, Error };
+	struct FileView {
+		IncludedFile (*include)(lua_State*, const std::string&, const std::string&, std::string&);
+		std::optional<bool> (*exists)(const std::string&, const std::string&);
+		void (*list)(const std::string&, const std::string&, const std::string&, bool, std::vector<std::string>&);
+	};
+	void SetFileView(const FileView& view) { fileView = &view; }
 	bool IsValid() const { return (L != nullptr); } // true if nothing failed during Execute
 	bool NoTable() const { return (errorLog.find("no return table") == 0); } // parser is still valid if true
 
@@ -182,8 +192,10 @@ public:
 
 private:
 	std::optional<std::string> suppliedFile;
+	const FileView* fileView = nullptr;
 
 	void SetupEnv(bool isSyncedCtxt, bool isDefsParser);
+	bool RunRootChunk();
 	void PushParam();
 
 	void AddTable(LuaTable* tbl);

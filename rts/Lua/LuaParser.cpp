@@ -271,6 +271,28 @@ bool LuaParser::Execute()
 		return false;
 	}
 
+	return RunRootChunk();
+}
+
+#ifdef UNITSYNC
+bool LuaParser::ExecuteRootFunction(int (*build)(lua_State*), void* context)
+{
+	if (!IsValid()) {
+		errorLog = "could not initialize Lua library";
+		return false;
+	}
+	assert(rootRef == LUA_NOREF && initDepth == 0);
+	initDepth = -1;
+	lua_pushlightuserdata(L, context);
+	lua_pushcclosure(L, build, 1);
+	return RunRootChunk();
+}
+#endif
+
+bool LuaParser::RunRootChunk()
+{
+	int errorNum = 0;
+	char errorBuf[4096] = {0};
 	{
 		// LuaParser::Execute can be called concurrently by the
 		// game-load and (e.g.) assimp model preloading threads
@@ -627,7 +649,12 @@ int LuaParser::DirList(lua_State* L)
 	const std::string& modes = CFileHandler::AllowModes(luaL_optstring(L, 3, currentParser->accessModes.c_str()), currentParser->accessModes);
 	const bool recursive = luaL_optboolean(L, 4, false);
 
-	LuaUtils::PushStringVector(L, CFileHandler::DirList(dir, pat, modes, recursive));
+	auto files = CFileHandler::DirList(dir, pat, modes, recursive);
+#ifdef UNITSYNC
+	if (currentParser->fileView != nullptr)
+		currentParser->fileView->list(dir, pat, modes, recursive, files);
+#endif
+	LuaUtils::PushStringVector(L, files);
 	return 1;
 }
 
@@ -663,20 +690,31 @@ int LuaParser::Include(lua_State* L)
 
 	const std::string& modes = CFileHandler::AllowModes(luaL_optstring(L, 3, currentParser->accessModes.c_str()), currentParser->accessModes);
 
-	CFileHandler fh(filename, modes);
-	if (!fh.FileExists()) {
-		char buf[1024];
-		SNPRINTF(buf, sizeof(buf), "Include() file missing '%s'\n", filename.c_str());
-		lua_pushstring(L, buf);
- 		lua_error(L);
-	}
-
 	std::string code;
-	if (!fh.LoadStringData(code)) {
+	const char* failure = nullptr;
+	auto selected = IncludedFile::Ordinary;
+#ifdef UNITSYNC
+	if (currentParser->fileView != nullptr)
+		selected = currentParser->fileView->include(L, filename, modes, code);
+#endif
+	if (selected == IncludedFile::Value)
+		return 1;
+	if (selected == IncludedFile::Error)
+		return lua_error(L);
+	if (selected == IncludedFile::Missing) {
+		failure = "file missing";
+	} else if (selected == IncludedFile::Ordinary) {
+		CFileHandler fh(filename, modes);
+		if (!fh.FileExists())
+			failure = "file missing";
+		else if (!fh.LoadStringData(code))
+			failure = "could not load";
+	}
+	if (failure != nullptr) {
 		char buf[1024];
-		SNPRINTF(buf, sizeof(buf), "Include() could not load '%s'\n", filename.c_str());
+		SNPRINTF(buf, sizeof(buf), "Include() %s '%s'\n", failure, filename.c_str());
 		lua_pushstring(L, buf);
- 		lua_error(L);
+		return lua_error(L);
 	}
 
 	LuaUtils::TracyRemoveAlsoExtras(code.data());
@@ -764,6 +802,14 @@ int LuaParser::FileExists(lua_State* L)
 	if (!LuaIO::IsSimplePath(filename))
 		return 0;
 
+#ifdef UNITSYNC
+	if (currentParser->fileView != nullptr) {
+		if (const auto exists = currentParser->fileView->exists(filename, vfsModes); exists.has_value()) {
+			lua_pushboolean(L, *exists);
+			return 1;
+		}
+	}
+#endif
 	lua_pushboolean(L, CFileHandler::FileExists(filename, vfsModes));
 	return 1;
 }
