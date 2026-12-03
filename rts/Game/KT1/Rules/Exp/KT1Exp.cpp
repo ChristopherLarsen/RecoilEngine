@@ -1,0 +1,264 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Exp (version 1; LUA-FREE S15). Experimentals that build, carry and unfold (REQ SPC-015).
+//
+// Replaces:   LuaRules/Gadgets/spc_exp.lua. While it is on that gadget hands its call-ins over at its own place and does what the notes say.
+// Switch:     mod option kt1_exp (default off); needs kt1_carry on
+// Config:     gamedata/kt1/exp.lua: elmos_per_mu (8, the gadget's). Per-def data comes from the gadget (Defs), and is saved.
+// Timer:      KT1::Exp
+// Lua:        Spring.KT1.Exp (ExpLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: a remnant whose life ends is removed right after the pass, not inside it (no other remnant hits it meanwhile).
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Exp/ExpRule.h"
+#include "Lua/LuaParser.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace EX = Core::Exp;
+
+namespace {
+constexpr const char* NAME = "Exp";
+constexpr size_t LOOK = 32;              // DESIGN (spc_exp.lua Busy): orders looked at for a queued build
+constexpr float ROAM_S = 2;              // DESIGN (2026-11-21, spc_exp.lua): a new point every 2 s
+constexpr int32_t CMD_AMOVE = 39404;     // DESIGN: the custom order of ord_orders (spc_exp.lua MOVE_LIKE)
+
+bool MoveLike(int32_t c) { return c == CMD_MOVE || c == CMD_PATROL || c == CMD_FIGHT || c == CMD_AMOVE || c == CMD_GUARD; }
+bool Busy(const CUnit& u) {
+	if (Doors::Building(u) != Doors::NO_UNIT) return true;
+	size_t n = 0;
+	for (const Command& c : Doors::Queue(u)) {
+		if (n++ >= LOOK) break;
+		if (c.GetID() < 0) return true;
+	}
+	return false;
+}
+bool IsCarrier(int32_t u) { const Carry* c = Carry::Find(); return c != nullptr && c->IsCarrier(u); }
+} // namespace
+
+Exp::Exp() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_exp.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+void Exp::LoadConfig(const LuaTable& t) {
+	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	FPS = Core::Rate::StepsPerSecond();
+}
+void Exp::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
+
+Exp* Exp::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Exp*>(r) : nullptr;
+}
+
+void Exp::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Exp");
+	const Rule* carry = Registry::Get().Find("Carry");
+	if (carry == nullptr || carry->SwitchMode() != Mode::On) {
+		LOG_L(L_FATAL, "[KT1] kt1_exp needs kt1_carry on");
+		std::abort();
+	}
+}
+
+void Exp::Save(Core::Registry::Writer& w) const {
+	EX::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Exp::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != EX::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+static bool NoSlot(const EX::State& s, int32_t carrier) {
+	const auto it = s.building.find(carrier);
+	const Carry* c = Carry::Find();
+	const float free = c != nullptr ? c->FreePlaces(carrier) : 0.0f;
+	return free - static_cast<float>(it != s.building.end() ? it->second : 0) <= 0;
+}
+
+bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift) {
+	const CUnit* u = Doors::Unit(id);
+	if (u == nullptr || !state.Of(def).builder) return true;
+	if (cmd < 0 && IsCarrier(id) && state.Of(-cmd).flies && NoSlot(state, id)) {   // R2: with every slot taken the build waits
+		state.retry[id] = {cmd, 0, params};
+		return false;
+	}
+	if (MoveLike(cmd) && Busy(*u)) {                         // R1: the move order waits for the build
+		state.held[id] = {cmd, shift ? SHIFT_KEY : 0, params};
+		return false;
+	}
+	return true;
+}
+
+// R2: a built aircraft that has no slot waits in the factory queue
+bool Exp::AllowCreation(int32_t def, int32_t builder, const std::vector<float>& site) {
+	if (builder < 0 || !IsCarrier(builder) || !state.Of(def).flies || !NoSlot(state, builder)) return true;
+	state.retry[builder] = {-def, 0, site};
+	return false;
+}
+
+void Exp::Created(int32_t id, int32_t def, int32_t builder) {
+	const CUnit* b = Doors::Unit(builder);
+	if (b == nullptr || !IsCarrier(builder) || !state.Of(def).flies || !state.Of(b->unitDef->id).builder) return;
+	state.building[builder]++;                               // the slot is taken from the first frame of the build
+	state.underBy[id] = builder;
+}
+
+void Exp::Finished(int32_t id, int32_t def, int32_t team) {
+	const auto it = state.underBy.find(id);
+	if (it != state.underBy.end()) {
+		const int32_t c = it->second;
+		state.underBy.erase(it);
+		state.BuildEnded(c);
+		Carry* carry = Carry::Find();
+		if (carry != nullptr && Doors::Unit(c) != nullptr) carry->Store(c, id);
+	}
+	const int32_t into = state.Of(def).pod;
+	CUnit* u = Doors::Unit(id);
+	if (into == 0 || u == nullptr) return;                   // R6: the pod becomes its unit where it stands
+	const float3 p = u->pos;
+	const int32_t facing = u->buildFacing;
+	Doors::Kill(*u, false, true);
+	Doors::Create(unitDefHandler->GetUnitDefByID(into), p.x, p.y, p.z, facing, team);
+}
+
+void Exp::Make(const EX::Due& d) {
+	const EX::Def& def = state.Of(d.def);
+	CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(def.spawn), d.x, d.y, d.z, 0, d.team);
+	if (n == nullptr) return;
+	Doors::Param(*n, "spc_remnant", 1);
+	const int32_t f = gs->frameNum;
+	EX::Live r;
+	r.unit = n->id;
+	r.def = d.def;
+	r.x = d.x; r.z = d.z;
+	r.nextBeam = r.nextMove = f;
+	if (def.remnant.lifetime) r.until = f + EX::Steps(*def.remnant.lifetime, FPS);
+	state.live.push_back(r);
+	notes.push_back({"remnant", {static_cast<float>(n->id), d.x, d.y, d.z}, ""});   // not selectable (R7); its arrival shows
+}
+
+void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool reclaimed) {
+	const CUnit* u = Doors::Unit(id);
+	if (u != nullptr && state.Leaves(def, removed, reclaimed) && u->buildProgress >= 1 && u->GetTransporter() == nullptr) {
+		EX::Due d;
+		const float delay = state.Of(def).remnant.delay;
+		d.def = def;
+		d.team = team;
+		d.x = u->pos.x; d.y = u->pos.y; d.z = u->pos.z;
+		d.at = gs->frameNum + EX::Steps(delay, FPS);
+		if (delay > 0) state.due.push_back(d);
+		else Make(d);
+	}
+	for (size_t i = 0; i < state.live.size(); ++i)
+		if (state.live[i].unit == id) { state.Drop(i); break; }
+	const auto it = state.underBy.find(id);
+	if (it != state.underBy.end()) {
+		const int32_t c = it->second;
+		state.underBy.erase(it);
+		state.BuildEnded(c);
+	}
+	state.held.erase(id);
+}
+
+void Exp::Orders() {
+	std::vector<int32_t> keys;
+	for (const auto& [c, o] : state.retry) keys.push_back(c);
+	for (const int32_t c : keys) {
+		const auto it = state.retry.find(c);
+		if (it == state.retry.end()) continue;
+		CUnit* u = Doors::Unit(c);
+		if (u != nullptr && NoSlot(state, c)) continue;
+		const EX::Order o = it->second;
+		state.retry.erase(it);
+		if (u != nullptr && !Busy(*u)) Doors::Order(*u, o.cmd, o.params);
+	}
+	keys.clear();
+	for (const auto& [c, o] : state.held) keys.push_back(c);
+	for (const int32_t c : keys) {
+		const auto it = state.held.find(c);
+		if (it == state.held.end()) continue;
+		CUnit* u = Doors::Unit(c);
+		if (u != nullptr && Busy(*u)) continue;
+		const EX::Order o = it->second;
+		state.held.erase(it);
+		if (u != nullptr) Doors::Order(*u, o.cmd, o.params, o.options);
+	}
+}
+
+void Exp::Beam(int32_t f, EX::Live& r, const CUnit& u) {
+	const EX::Remnant& v = state.Of(r.def).remnant;
+	r.nextBeam = f + std::max(1, static_cast<int32_t>(std::floor(static_cast<float>(FPS) / v.rate + 0.5f)));   // DESIGN: rounds as the Lua
+	std::vector<int32_t> cand;
+	for (const int32_t t : Doors::InCylinder(u.pos.x, u.pos.z, v.range * MU)) {
+		const CUnit* x = Doors::Living(t);
+		if (x != nullptr && t != r.unit && !state.IsRemnant(t) && !x->unitDef->canfly) cand.push_back(t);   // land units, any army
+	}
+	if (cand.empty()) return;
+	std::sort(cand.begin(), cand.end());
+	const int32_t t = cand[static_cast<size_t>(gsRNG.NextInt(static_cast<uint32_t>(cand.size())))];
+	r.hits++;
+	r.last = t;
+	Doors::Damage(*Doors::Unit(t), v.damage, Doors::Unit(r.unit));
+}
+
+void Exp::Frame(int32_t f) {
+	for (size_t i = state.due.size(); i-- > 0;) {            // R7 v10: appear_delay after the death
+		if (i >= state.due.size() || f < state.due[i].at) continue;
+		const EX::Due d = state.due[i];
+		state.due.erase(state.due.begin() + static_cast<std::ptrdiff_t>(i));
+		Make(d);
+	}
+	for (const auto& [a, c] : state.underBy) {               // R2: an aircraft under construction rides with its carrier
+		CUnit* u = Doors::Unit(a);
+		const CUnit* carrier = Doors::Unit(c);
+		if (u != nullptr && carrier != nullptr) Doors::PlaceAt(*u, carrier->pos.x, carrier->pos.y, carrier->pos.z);
+	}
+	Orders();
+	for (size_t i = 0; i < state.live.size();) {             // R7: the live remnants
+		EX::Live r = state.live[i];
+		CUnit* u = Doors::Unit(r.unit);
+		if (r.until && f >= *r.until) {
+			state.Drop(i);
+			notes.push_back({"remove", {static_cast<float>(r.unit)}, ""});
+			continue;
+		}
+		const EX::Remnant& v = state.Of(r.def).remnant;
+		if (u != nullptr && f >= r.nextMove && v.wander > 0) {   // wanders by random moves near home
+			const float w = v.wander * MU;
+			const float tx = r.x + (gsRNG.NextFloat() * 2 - 1) * w;   // DESIGN: -1 to 1
+			const float tz = r.z + (gsRNG.NextFloat() * 2 - 1) * w;   // DESIGN: -1 to 1
+			Doors::Order(*u, CMD_MOVE, {tx, CGround::GetHeightReal(tx, tz), tz});
+			r.nextMove = f + EX::Steps(ROAM_S, FPS);
+		}
+		if (u != nullptr && v.rate > 0 && f >= r.nextBeam) Beam(f, r, *u);
+		if (i < state.live.size() && state.live[i].unit == r.unit) state.live[i] = r;
+		++i;
+	}
+}
+
+// ORDER: 4780, after Carry (4760), whose slots it fills
+KT1_REGISTER_SYSTEM(Exp, 4780, Exp)
+
+} // namespace KT1

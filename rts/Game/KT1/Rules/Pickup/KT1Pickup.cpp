@@ -1,0 +1,373 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Pickup (version 1; LUA-FREE S15). Transport pickup: the pickup point, walking cargo, the hand-over to the load (REQ ORD-013).
+//
+// Replaces:   LuaRules/Gadgets/ord_pickup.lua. While it is on that gadget hands its call-ins over at its own place.
+// Switch:     mod option kt1_pickup (default off); needs kt1_carry on
+// Config:     none: values come from the gadget, and are saved
+// Timer:      KT1::Pickup
+// Lua:        Spring.KT1.Pickup (PickupLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: none intended.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
+
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Pickup/PickupRule.h"
+#include "Lua/LuaPathFinder.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/Log/ILog.h"
+#include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace PK = Core::Pickup;
+
+namespace {
+constexpr const char* NAME = "Pickup";
+constexpr int32_t CMD_PICKUP = Core::Orders::CUSTOM_PICKUP;
+constexpr size_t QUEUE_LOOK = 64;          // DESIGN (ord_pickup.lua): orders looked at
+constexpr float SAME = 1e-3f;              // DESIGN (ord_pickup.lua): the same point, elmos
+constexpr float CLOSER = 0.5f;             // DESIGN (ord_pickup.lua): of the reach, what counts as getting closer
+constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, so that a closed region is always filled
+constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
+
+bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
+	return c == CMD_FIRE_STATE || c == CMD_MOVE_STATE || c == CMD_ONOFF || c == CMD_REPEAT || c == CMD_CLOAK || c == CMD_TRAJECTORY
+		|| c == CMD_IDLEMODE || c == CMD_SELFD || c == DIVE || c == FIRE;
+}
+bool Unreachable(const CUnit& u, float x, float z, int squares = UnitReachPoint::DEFAULT_SQUARES) {
+	UnitReachPoint r;
+	return GetUnitReach(u, x, z, squares, r) && !r.reached && !r.limited;
+}
+bool CanReachOver(const CUnit& t, float x, float z) { return t.unitDef->canfly || !Unreachable(t, x, z, FULL_FILL); }   // D2
+float Dist(const CUnit* a, const CUnit* b) {
+	if (a == nullptr || b == nullptr) return std::numeric_limits<float>::infinity();
+	const float dx = a->pos.x - b->pos.x, dz = a->pos.z - b->pos.z;
+	return math::sqrt(dx * dx + dz * dz);
+}
+bool OurMoveFront(const CUnit& c, const PK::Member& m) {
+	const CCommandQueue& q = Doors::Queue(c);
+	if (q.empty() || !m.moving) return false;
+	const Command& o = q.front();
+	return o.GetID() == CMD_MOVE && o.GetNumParams() >= 3 && std::fabs(o.GetParam(0) - m.mx) < SAME   // DESIGN: x, y, z
+		&& std::fabs(o.GetParam(2) - m.mz) < SAME;   // DESIGN: z
+}
+bool LoadOf(const Command& o, int32_t& cargo) {   // a pickup or a load of one unit
+	if ((o.GetID() != CMD_PICKUP && o.GetID() != CMD_LOAD_UNITS) || o.GetNumParams() != 1) return false;
+	cargo = static_cast<int32_t>(o.GetParam(0));
+	return true;
+}
+std::vector<std::pair<int32_t, Command>> Look(const CUnit& u) {
+	std::vector<std::pair<int32_t, Command>> out;
+	const CCommandQueue& q = Doors::Queue(u);
+	for (size_t i = 0; i < std::min(q.size(), QUEUE_LOOK); ++i) out.emplace_back(static_cast<int32_t>(q.at(i).GetTag()), q.at(i));
+	return out;
+}
+bool Fits(const CUnit& t, const CUnit& c) { const Carry* r = Carry::Find(); return r == nullptr || r->FitsCargo(t, c); }
+} // namespace
+
+Pickup::Pickup() : Rule({NAME, 1, true, "LuaRules/Gadgets/ord_pickup.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+Pickup* Pickup::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Pickup*>(r) : nullptr;
+}
+
+void Pickup::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Pickup");
+	if (Carry::Find() != nullptr) return;
+	LOG_L(L_FATAL, "[KT1] kt1_pickup needs kt1_carry on");
+	std::abort();
+}
+
+void Pickup::Save(Core::Registry::Writer& w) const {
+	PK::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Pickup::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != PK::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+const PK::Kind* Pickup::KindOf(const CUnit* t) const {
+	if (t == nullptr) return nullptr;
+	const auto it = state.kinds.find(t->unitDef->id);
+	return it != state.kinds.end() ? &it->second : nullptr;
+}
+
+void Pickup::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
+	giving = true;
+	Doors::Order(u, cmd, params, options);
+	giving = false;
+}
+
+// ------------------------------------------------------------------ a load's units
+void Pickup::Forget(int32_t t, int32_t c, bool stop) {   // attached, left, dropped or dead; stop: it was walking on our order
+	const auto it = state.jobs.find(t);
+	if (it != state.jobs.end()) {
+		const PK::Member* m = it->second.Of(c);
+		CUnit* u = Doors::Unit(c);
+		if (m != nullptr && stop && u != nullptr && OurMoveFront(*u, *m)) Give(*u, CMD_STOP, {}, INTERNAL_ORDER);
+		std::erase_if(it->second.seq, [&](const PK::Member& x) { return x.unit == c; });
+	}
+	const auto of = state.jobOf.find(c);
+	if (of != state.jobOf.end() && of->second == t) state.jobOf.erase(of);
+}
+
+void Pickup::EndIfEmpty(int32_t t) {
+	const auto it = state.jobs.find(t);
+	if (it != state.jobs.end() && !it->second.seq.empty()) return;
+	state.jobs.erase(t);
+	CUnit* u = Doors::Unit(t);
+	if (u != nullptr && Doors::Queue(*u).empty()) Give(*u, CMD_STOP, {});   // idle, the move goal cleared
+}
+
+void Pickup::Drop(int32_t t, int32_t c, const char* why, bool stop) {
+	if (const CUnit* u = Doors::Unit(t)) {
+		for (const auto& [tag, o] : Look(*u)) {
+			int32_t cargo = 0;
+			CUnit* now = Doors::Unit(t);
+			if (now != nullptr && LoadOf(o, cargo) && cargo == c) Give(*now, CMD_REMOVE, {static_cast<float>(tag)});
+		}
+	}
+	notes.push_back({"drop", {static_cast<float>(c)}, why});
+	Forget(t, c, stop);
+	EndIfEmpty(t);
+}
+
+void Pickup::Strand(int32_t t, int32_t c) {   // D2
+	const auto it = state.jobs.find(t);
+	PK::Member* m = it != state.jobs.end() ? it->second.Of(c) : nullptr;
+	CUnit* u = Doors::Unit(c);
+	const CUnit* transport = Doors::Unit(t);
+	if (m == nullptr) return;
+	if (u == nullptr || transport == nullptr || !CanReachOver(*transport, u->pos.x, u->pos.z)) {
+		Drop(t, c, "unreachable", true);
+		return;
+	}
+	if (OurMoveFront(*u, *m)) Give(*u, CMD_STOP, {}, INTERNAL_ORDER);
+	m->way = PK::STAY;
+	m->moving = false;
+}
+
+void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers sent to it
+	const CUnit* transport = Doors::Unit(t);
+	const PK::Kind* kind = KindOf(transport);
+	if (kind == nullptr || state.jobs.count(t) == 0) return;
+	std::vector<std::pair<float, float>> at;
+	for (const PK::Member& m : state.jobs[t].seq) {
+		const CUnit* c = Doors::Unit(m.unit);
+		at.emplace_back(c != nullptr ? c->pos.x : 0.0f, c != nullptr ? c->pos.z : 0.0f);
+	}
+	const PK::Plan p = PK::PointFor(transport->pos.x, transport->pos.z, at, kind->walk);
+	state.jobs[t].px = p.x;
+	state.jobs[t].pz = p.z;
+	for (size_t i = 0; state.jobs.count(t) > 0 && i < state.jobs[t].seq.size(); ++i) {
+		PK::Member& m = state.jobs[t].seq[i];
+		m.way = p.way;
+		m.creep = false;
+		CUnit* c = Doors::Unit(m.unit);
+		if (c == nullptr) continue;
+		if (p.way == PK::STAY) {
+			if (!CanReachOver(*transport, c->pos.x, c->pos.z)) Drop(t, m.unit, "unreachable", false);   // D2
+		} else if (Unreachable(*c, p.x, p.z)) {
+			Strand(t, m.unit);
+		} else {
+			m.moving = true;
+			m.mx = p.x;
+			m.mz = p.z;
+			Give(*c, CMD_MOVE, {p.x, CGround::GetHeightReal(p.x, p.z), p.z}, INTERNAL_ORDER);
+		}
+	}
+}
+
+void Pickup::Take(int32_t t, int32_t c, bool shift) {
+	if (!shift && state.jobs.count(t) > 0) {
+		std::vector<int32_t> old;
+		for (const PK::Member& m : state.jobs[t].seq) old.push_back(m.unit);
+		for (size_t i = old.size(); i-- > 0;) Forget(t, old[i], true);
+		state.jobs.erase(t);
+	}
+	const auto prev = state.jobOf.find(c);
+	if (prev != state.jobOf.end() && prev->second != t) Drop(prev->second, c, "moved", false);
+	// the job first, then the order: the engine may run the order inside the call (engine run L1946)
+	PK::Job& job = state.jobs[t];
+	if (job.Of(c) == nullptr) {
+		PK::Member m;
+		m.unit = c;
+		job.seq.push_back(m);
+		state.jobOf[c] = t;
+	}
+	if (CUnit* u = Doors::Unit(t)) Give(*u, CMD_PICKUP, {static_cast<float>(c)}, shift ? SHIFT_KEY : 0);
+	Replan(t);
+}
+
+// ------------------------------------------------------------------ call-ins
+bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<float>& p, bool shift, bool internal, bool ferry) {
+	if (giving) return true;
+	const CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return true;
+	const CUnit* other = p.size() == 1 ? Doors::Unit(static_cast<int32_t>(p[0])) : nullptr;
+	if (cmd == CMD_LOAD_UNITS && p.size() == 1 && KindOf(u) != nullptr && !ferry) {
+		if (other == nullptr || other->unitDef->canfly || other->GetTransporter() != nullptr || !Fits(*u, *other)) return true;
+		Take(id, other->id, shift);
+		return false;
+	}
+	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
+		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team || !Fits(*other, *u)) return true;
+		Take(other->id, id, state.jobs.count(other->id) > 0);
+		return false;
+	}
+	const auto it = state.jobOf.find(id);
+	if (it != state.jobOf.end() && !internal && !Keeps(cmd)) Drop(it->second, id, "left", false);   // R5: the cargo got another task
+	return true;
+}
+
+bool Pickup::Loading(int32_t t, int32_t c) {
+	const auto it = state.jobs.find(t);
+	return it != state.jobs.end() && it->second.Of(c) != nullptr;
+}
+
+bool Pickup::Loaded(int32_t c, int32_t t) {
+	const auto it = state.jobOf.find(c);
+	if (it == state.jobOf.end() || it->second != t) return false;
+	Forget(t, c, false);
+	return true;
+}
+
+void Pickup::Destroyed(int32_t u) {
+	const auto it = state.jobOf.find(u);
+	if (it != state.jobOf.end()) Drop(it->second, u, "destroyed", false);   // R5: the rest are loaded
+	const auto job = state.jobs.find(u);
+	if (job == state.jobs.end()) return;
+	std::vector<int32_t> seq;
+	for (const PK::Member& m : job->second.seq) seq.push_back(m.unit);
+	for (size_t i = seq.size(); i-- > 0;) Forget(u, seq[i], true);
+	state.jobs.erase(u);
+}
+
+// ------------------------------------------------------------------ the step
+// the transport's goal: the pickup point while walkers come, else the first unit that stays; true: it is there
+bool Pickup::Goal(CUnit& t, PK::Job& job, float reach, int32_t f) {
+	bool has = false;
+	float gx = 0, gz = 0;
+	for (const PK::Member& m : job.seq) if (m.way == PK::WALK) { has = true; gx = job.px; gz = job.pz; break; }
+	if (!has) {
+		for (const PK::Member& m : job.seq) {
+			const CUnit* c = Doors::Unit(m.unit);
+			if (m.way == PK::STAY && c != nullptr) { has = true; gx = c->pos.x; gz = c->pos.z; break; }
+		}
+	}
+	if (!has) return false;
+	const float dx = t.pos.x - gx, dz = t.pos.z - gz;
+	if (!job.hasGoal || std::fabs(job.gx - gx) > SAME || std::fabs(job.gz - gz) > SAME || f % state.values.second == 0) {
+		job.hasGoal = true;
+		job.gx = gx;
+		job.gz = gz;
+		Doors::Goal(t, gx, CGround::GetHeightReal(gx, gz), gz, reach * state.values.creepShare);
+	}
+	return dx * dx + dz * dz <= reach * reach;
+}
+
+void Pickup::Walk(CUnit& t, int32_t id, bool there, float d, float reach, int32_t f, bool& ended) {
+	PK::Job& job = state.jobs[t.id];
+	PK::Member& m = *job.Of(id);
+	CUnit* c = Doors::Unit(id);
+	if (c == nullptr) return;
+	const bool walking = OurMoveFront(*c, m);
+	if (f % state.values.second == 0 && Unreachable(*c, job.px, job.pz)) {
+		Strand(t.id, id);
+		ended = true;
+		return;
+	}
+	if (walking || !there) return;                             // else arrived (or stopped): the last bit under T
+	if (!m.creep || d < m.best - CLOSER * reach) {
+		m.creep = true;
+		m.best = d;
+		m.bestAt = f;
+	}
+	if (f % state.values.creepEvery == 0) Doors::Goal(*c, t.pos.x, CGround::GetHeightReal(t.pos.x, t.pos.z), t.pos.z, reach * state.values.creepShare);
+	if (static_cast<float>(f - m.bestAt) < state.values.strandSteps) return;
+	Strand(t.id, id);                                           // D2: stands without getting closer
+	ended = true;
+}
+
+void Pickup::Step(int32_t id, int32_t f) {
+	CUnit* t = Doors::Unit(id);
+	const PK::Kind* kind = KindOf(t);
+	if (kind == nullptr) return;
+	const float reach = kind->reach;
+	std::vector<int32_t> queued;
+	const std::vector<std::pair<int32_t, Command>> q = Look(*t);
+	for (const auto& [tag, o] : q) {
+		int32_t cargo = 0;
+		if (LoadOf(o, cargo)) queued.push_back(cargo);
+	}
+	std::vector<int32_t> seq;
+	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
+	for (size_t i = seq.size(); i-- > 0;) {                     // the player removed it, or the queue was replaced
+		const CUnit* c = Doors::Unit(seq[i]);
+		if (c == nullptr || std::find(queued.begin(), queued.end(), seq[i]) == queued.end()) Forget(id, seq[i], true);
+		else if (c->GetTransporter() != nullptr && c->GetTransporter() != t) Drop(id, seq[i], "taken", false);
+	}
+	if (state.jobs.count(id) == 0) return;
+	if (state.jobs[id].seq.empty()) {
+		EndIfEmpty(id);
+		return;
+	}
+	if (q.empty() || q.front().second.GetID() != CMD_PICKUP) return;   // a handed-over load runs in the engine
+	const bool there = Goal(*t, state.jobs[id], reach, f);
+	seq.clear();
+	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
+	for (const int32_t c : seq) {
+		const float d = Dist(t, Doors::Unit(c));
+		if (d <= reach) {                                       // R3: below the transport, hand over
+			for (const auto& [tag, o] : Look(*t)) {
+				if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
+				Give(*t, CMD_REMOVE, {static_cast<float>(tag)});
+				break;
+			}
+			Give(*t, CMD_INSERT, {0.0f, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(c)}, ALT_KEY);
+			return;
+		}
+		const PK::Member* m = state.jobs[id].Of(c);
+		if (m == nullptr || m->way != PK::WALK) continue;
+		bool ended = false;
+		Walk(*t, c, there, d, reach, f, ended);
+		if (ended) return;
+	}
+}
+
+void Pickup::Frame(int32_t f) {
+	std::vector<int32_t> keys;
+	for (const auto& [t, job] : state.jobs) keys.push_back(t);
+	for (const int32_t t : keys) {
+		if (state.jobs.count(t) == 0) continue;
+		if (Doors::Unit(t) != nullptr) Step(t, f);
+		else state.jobs.erase(t);
+	}
+}
+
+// ORDER: 4795, after Carry (4760), whose room it asks
+KT1_REGISTER_SYSTEM(Pickup, 4795, Pickup)
+
+} // namespace KT1

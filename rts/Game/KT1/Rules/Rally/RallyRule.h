@@ -1,0 +1,58 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Rally: the rule class, shared by its files (KT1Rally.cpp says what it does).
+
+#ifndef KT1_RULES_RALLY_RULE_H
+#define KT1_RULES_RALLY_RULE_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Rally/RallyCore.h"
+#include "Game/KT1/Core/Rally/RallyState.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+
+namespace KT1 {
+
+class Rally : public Rule {
+public:
+	using Kept = Core::Rally::KeptOrder;
+	Rally();
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::Rally::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static Rally* Find();   // the running rule, else nullptr
+	static bool Factory(const CUnit& u);
+	static Core::Rally::Kind KindOf(int32_t cmd);
+
+	bool Allow(int32_t fac, int32_t cmd, const std::vector<float>& params, bool shift, bool fromLua);   // false: kept as rally
+	void Set(int32_t fac, int32_t cmd, const std::vector<float>& params, bool add);
+	void Clear(int32_t fac);
+	void FromFactory(int32_t unit, int32_t fac);
+	void Frame(int32_t f);
+	void Destroyed(int32_t unit);
+	void Given(int32_t unit);
+
+	bool GuardAllow(int32_t fac, int32_t cmd, const std::vector<float>& params, bool fromLua);   // false: refused
+	void AssistFrame(int32_t f);
+	int32_t Of(int32_t fac) const;   // the factory it assists, NO_UNIT: none
+
+	Core::Rally::State state;
+
+private:
+	void Publish(int32_t fac);
+	void GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list);
+	void Hold(CUnit& u);
+	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);
+	void Look(int32_t id, int32_t f);
+	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);
+	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac) const;
+	static Core::Rally::RallyOrder CoreOf(const Kept& k);
+	void Order(CUnit& u, const Kept& k, int32_t options);
+};
+
+} // namespace KT1
+
+#endif

@@ -6,6 +6,8 @@
 
 namespace KT1::UnitCapApi {
 bool AllowSpawn(int def, int team);   // true while the rule is off; a refusal logs the gadget's line
+bool AtCap(int team, int extra);      // GG.Mch.Cap.AtCap; false while the rule is off
+void Bypass(bool on);                // GG.Mch.Cap.Bypass
 }
 
 #endif
