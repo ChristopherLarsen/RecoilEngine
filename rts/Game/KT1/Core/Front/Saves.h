@@ -1,0 +1,63 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: the names of saved games and the note beside one (code/LuaUI/hud/save_rules.lua, the savemeta kind of
+// LuaUI/lib/profile_migrate.lua). No engine include.
+
+#ifndef KT1_CORE_FRONT_SAVES_H
+#define KT1_CORE_FRONT_SAVES_H
+
+#include "Launch.h"
+
+namespace KT1::Core::Front {
+
+constexpr const char* QUICK_SAVE = "quicksave";   // DESIGN: the quick save's file name
+
+struct Saves {
+	static constexpr size_t LONGEST = 30;         // KT1 lint: allow frame-literal letters (REQ #31)
+	// why a name cannot be used, empty: it can (REQ #31)
+	static std::string Wrong(const std::string& name) {
+		if (name.empty()) return "empty";
+		if (name.size() > LONGEST) return "long";
+		const auto edge = [](char c) { return c == ' ' || c == '.'; };
+		if (edge(name.front()) || edge(name.back())) return "edge";
+		if (name.find_first_of("/\\:*?<>|\"'.") != std::string::npos) return "chars";
+		if (name.find(' ') != std::string::npos) return "space";   // DESIGN: the engine takes the name as one console argument
+		const auto base = Lower(name);
+		for (const char* r: {"con", "prn", "aux", "nul"}) if (base == r) return "reserved";
+		if (base.size() == 4 && (base.starts_with("com") || base.starts_with("lpt")) && std::isdigit(static_cast<unsigned char>(base[3])) != 0) return "reserved";
+		return {};
+	}
+	// #32: single player only, and no save after the end
+	static bool CanSave(bool several, bool ended, bool replay) { return !several && !ended && !replay; }
+	static bool CanLoad(bool several, bool replay) { return !several && !replay; }
+};
+
+// what wrote a save: an engine save loads only in the same build
+struct SaveNote {
+	static constexpr int VERSION = 1;             // profile_migrate.lua CURRENT.savemeta
+	std::string game, version, engine;
+	std::string Write() const {
+		Value t = Value::Table();
+		t.Set(Value("game"), Value(game));
+		t.Set(Value("version"), Value(version));
+		t.Set(Value("engine"), Value(engine));
+		t.Set(Value("_v"), Value(VERSION));
+		return WriteTable(t);
+	}
+	// no note: nothing is known, the engine decides
+	bool Fits(const std::optional<std::string>& text) const {
+		if (!text) return true;
+		const auto note = LuaReader::Read(*text);
+		if (!note || !note->IsTable()) return false;
+		const Value stamp = note->At(Value("_v"));
+		if (!stamp.IsNil() && (stamp.kind != Value::Kind::Number || stamp.n < 0.0f || stamp.n > VERSION || stamp.n != std::floor(stamp.n))) return false;
+		for (const auto& [key, mine]: {std::pair{"game", &game}, std::pair{"version", &version}, std::pair{"engine", &engine}}) {
+			const Value v = note->At(Value(key));
+			if (!v.IsNil() && v.Text() != *mine) return false;
+		}
+		return true;
+	}
+};
+
+} // namespace KT1::Core::Front
+
+#endif

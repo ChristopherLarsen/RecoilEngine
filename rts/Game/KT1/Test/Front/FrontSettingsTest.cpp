@@ -4,8 +4,11 @@
 #include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/Displays.h"
 #include "Game/KT1/Core/Front/Presets.h"
+#include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Core/Front/Score.h"
 
 using namespace KT1::Core::Front;
+namespace HudScore = KT1::Core::HudScore;
 
 KT1_CASE("FRONT-PRESETS", "presets are written, matched, migrated and recommended") {
 	std::map<std::string, std::string> cfg;
@@ -90,4 +93,38 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	const auto n = DemoName::Read("2026-11-30_12-34-56-789_Iron_Badlands 0.0.4_2026.09.01-5-gabc supcom.sdfz");
 	KT1_CHECK(n.date == "2026-11-30 12:34:56" && n.map == "Iron_Badlands 0.0.4" && n.version == "2026.09.01-5-gabc supcom");
 	KT1_CHECK(DemoName::Read("odd.sdfz").date == "odd.sdfz" && DemoName::Read("odd.sdfz").version == "?");
+}
+
+KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
+	KT1_CHECK(Saves::Wrong("Mine-1").empty() && Saves::Wrong("") == "empty" && Saves::Wrong(std::string(31, 'a')) == "long" && Saves::Wrong(" a") == "edge");
+	KT1_CHECK(Saves::Wrong("a:b") == "chars" && Saves::Wrong("a b") == "space" && Saves::Wrong("LPT1") == "reserved" && Saves::Wrong("com12").empty());
+	const SaveNote mine{"K", "1", "E"};
+	KT1_CHECK(mine.Fits(std::nullopt) && mine.Fits(mine.Write()) && !mine.Fits("x") && !SaveNote({"K", "2", "E"}).Fits(mine.Write()));
+	KT1_CHECK(mine.Fits("return { game = \"K\" }") && !mine.Fits("return { _v = 2, game = \"K\" }"));
+}
+
+KT1_CASE("FRONT-SCORE", "the score screen: pages, rows, lines and charts") {
+	Score s;
+	KT1_CHECK(s.page == "graph" && !s.SetPage("graph") && s.SetPage("dual") && s.chart == "overview" && !s.SetPage("other"));
+	s.SetSub("units");
+	KT1_CHECK(s.view == "kills" && s.SetView("losses") && !s.SetView("rate"));
+	s.ClickHeader(2);
+	KT1_CHECK(s.column == 2 && s.descending);
+	s.ClickHeader(2);
+	KT1_CHECK(!s.descending);
+	s.SetSub("general");
+	ScoreArmy a, b;
+	b.team = 1, b.ally = 1;
+	a.values["general/count/score"] = 5.9f, b.values["general/count/score"] = 7.0f;
+	s.SetView("mass_value");
+	KT1_CHECK(s.Cell(a, "score") == 5.0f && s.Rows({a, b})[0]->team == 1);
+	a.history = {{.time = 0.0f, .metalUsed = 0.0f}, {.time = 10.0f, .metalUsed = 100.0f, .metalProduced = 50.0f, .produced = 4.0f, .died = 1.0f}};
+	a.classes = {{"built_commander", 1.0f}, {"kills_commander", 3.0f}, {"kills_air", 2.0f}};
+	const HudScore::ScoreValues v{0.5f, 10.0f, 0.0f, 0.0f, 0.0f};
+	KT1_CHECK(Score::Line(a, "mass_rate", {}, &v)[1].second == 5.0f && Score::Line(a, "score", {}, &v)[1].second == 50.0f && Score::Line(a, "units_alive", {}, &v)[1].second == 3.0f);
+	KT1_CHECK(Score::Line(a, "killed_air", {}, &v)[0].second == 2.0f && Score::Sample(Score::Line(a, "mass_spent", {}, &v), 5.0f) == 50.0f);
+	const std::vector<CommandDeath> deaths{{5.0f, 1, 0}};
+	KT1_CHECK(Score::Marks({a, b}, deaths, a) == 1 && Score::Marks({a, b}, deaths, b) == 0 && Score::Line(a, "commanders_killed", deaths, &v)[1].second == 1.0f);
+	KT1_CHECK(Score::Detail(a, "kills")[4].second == 1.0f && Score::Overview(a, "kills")[4].second == 3.0f && Score::Total(Score::Overview(a, "kills")) == 5.0f);
+	KT1_CHECK(Score::WastedRate(5.0f, 2.0f, 10.0f, 20.0f) == 0.0f && Score::Stats().size() == 30);
 }

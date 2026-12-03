@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 
+#include <algorithm>
 #include <ctime>
 
 namespace KT1::Front {
@@ -62,7 +63,7 @@ void Pane::Clear() {
 
 bool Host::Attach() {
 	auto* context = RmlGui::GetContext("hud");
-	auto* found = context == nullptr ? nullptr : context->GetDocument("fe-body");
+	auto* found = context == nullptr ? nullptr : context->GetDocument(ids.body);
 	if (found == nullptr) return false;
 	document = found->GetObserverPtr();
 	profile = Value::Table();
@@ -98,16 +99,16 @@ void Host::Open(Dialog d) {
 	if (!d.menu) markup += "<div class=\"dlg-buttons\">";
 	for (size_t i = 0; i < d.buttons.size(); ++i) {
 		const auto& b = d.buttons[i];
-		const auto id = "fe-dialog-b" + std::to_string(i + 1);
+		const auto id = std::string(ids.dialog) + "-b" + std::to_string(i + 1);
 		const std::string cls = b.primary ? "primary" : "";
 		markup += d.menu ? MenuButton(id, b.label, cls + (b.disabled ? " disabled" : "")) : Button(id, b.label, cls);
 		if (!b.disabled) box.On(id, [this, b] { Press(b); });
 	}
 	if (!d.menu) markup += "</div>";
 	box.Html(markup);
-	Class("fe-dialog", "wide", d.wide);
-	Class("fe-dialog", "menu", d.menu);
-	Class("fe-modal", "hidden", false);
+	Class(ids.dialog, "wide", d.wide);
+	Class(ids.dialog, "menu", d.menu);
+	Class(ids.modal, "hidden", false);
 	dialog = std::move(d);
 	open = true;
 }
@@ -115,9 +116,12 @@ void Host::Close() {
 	if (!open) return;
 	open = false;
 	const auto closed = std::exchange(dialog, {});
-	Class("fe-modal", "hidden", true);
+	Class(ids.modal, "hidden", true);
 	box.Clear();
 	if (closed.onClose) closed.onClose();
+}
+bool Host::DialogCancels() const {
+	return open && std::any_of(dialog.buttons.begin(), dialog.buttons.end(), [](const DialogButton& b) { return b.cancel; });
 }
 void Host::Press(const DialogButton& b) {
 	if (b.before && !b.before()) return;
@@ -151,7 +155,7 @@ void Host::Confirm(const std::string& title, const std::string& text, const std:
 }
 
 void Host::Toast(const std::string& text, float seconds) {
-	auto* e = El("fe-toast");
+	auto* e = El(ids.toast);
 	if (e == nullptr) return;
 	e->SetInnerRML(Esc(text));
 	e->SetClass("hidden", false);
@@ -160,7 +164,7 @@ void Host::Toast(const std::string& text, float seconds) {
 void Host::Tick(float dt) {
 	if (toast <= 0.0f) return;
 	toast -= dt;
-	if (toast <= 0.0f) Class("fe-toast", "hidden", true);
+	if (toast <= 0.0f) Class(ids.toast, "hidden", true);
 }
 
 void Host::TextField(const std::string& id, std::function<void(const std::string&)> change) {

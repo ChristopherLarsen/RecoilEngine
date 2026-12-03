@@ -359,6 +359,10 @@ private:
 
 } // namespace
 
+std::optional<F::DemoInfo> ReadDemo(const std::string& file) {
+	const auto data = Facts::Read(file, SPRING_VFS_RAW);
+	return data ? F::DemoReader::Read(Unpack(*data, HEAD_BYTES)) : std::nullopt;
+}
 std::unique_ptr<Screen> MakeReplays(Host& host) { return std::make_unique<Replays>(host); }
 
 } // namespace KT1::Front
