@@ -1,5 +1,5 @@
 file(GLOB_RECURSE ARB_SHADERS  CONFIGURE_DEPENDS "shaders/ARB/*.vp" "shaders/ARB/*.fp")
-file(GLOB_RECURSE GLSL_SHADERS CONFIGURE_DEPENDS "shaders/GLSL/*.glsl" "shaders/GLSL/*.lua")
+file(GLOB_RECURSE GLSL_SHADERS CONFIGURE_DEPENDS "shaders/GLSL/*.glsl" "shaders/GLSL/*.lua" "shaders/GLSL/*.json")
 
 foreach(ITEM ${ARB_SHADERS})
    get_filename_component(ITEM_NAME ${ITEM} NAME)

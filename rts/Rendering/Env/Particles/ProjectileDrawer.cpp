@@ -39,6 +39,7 @@
 #include "System/EventHandler.h"
 #include "System/RadixSort.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SafeUtil.h"
 #include "System/StringUtil.h"
@@ -296,7 +297,9 @@ void CProjectileDrawer::Init() {
 	blockedTexNames.insert("wrecktexture");
 	blockedTexNames.insert("plasmatexture");
 
-	if (mapResParser.Execute()) {
+	// KT1 hook: without a map table the base content's file only returns an empty one; it is not run for that
+	const bool mapTextures = CFileHandler::FileExists("gamedata/resources_map.lua", SPRING_VFS_MAP) || CFileHandler::FileExists("gamedata/resources_map.tdf", SPRING_VFS_ZIP);
+	if (mapTextures && mapResParser.Execute()) {
 		// allow map-specified atlas textures (for gaia-projectiles and ground-flashes)
 		const LuaTable& mapResTable = mapResParser.GetRoot();
 		const LuaTable& mapResGraphicsTable = mapResTable.SubTable("graphics");

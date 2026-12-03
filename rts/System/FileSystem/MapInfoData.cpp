@@ -175,6 +175,8 @@ bool PushMapInfo(lua_State* L, const void* payload, std::string& error)
 
 }
 
+bool PushData(lua_State* L, const Data::Node& node, std::string& error) { return PushValue(L, node, 0, error); }
+
 bool Load(LuaParser& parser, std::string_view data, bool terrainFixture, const std::string& expectedMapFile)
 {
 	const Input input{data, terrainFixture, expectedMapFile};

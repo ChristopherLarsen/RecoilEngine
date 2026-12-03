@@ -1,0 +1,21 @@
+{
+ "definitions": [
+  "#define HIGH_QUALITY"
+ ],
+ "vertex": "\t#version 130\n\tvarying vec2 texCoord;\n\tvoid main() {\n\t\ttexCoord = gl_MultiTexCoord0.st;\n\t\tgl_Position = vec4(gl_Vertex.xyz, 1.0);\n\t}\n\t",
+ "fragment": "\t#version 130\n\t#ifdef HIGH_QUALITY\n\t\t#extension GL_ARB_texture_query_lod : enable\n\t\t#extension GL_EXT_gpu_shader4_1 : enable\n\t#endif\n\n\tuniform float time;\n\tuniform vec4 alwaysColor;\n\tuniform vec4 losColor;\n\tuniform vec4 radarColor;\n\tuniform vec4 radarColor2;\n\tuniform vec4 jamColor;\n\tuniform sampler2D tex0;  // r = Ground LOS\n\tuniform sampler2D tex1;  // r = Air LOS\n\tuniform sampler2D tex2;  // r = Radar coverage, g = Jammer coverage\n\tvarying vec2 texCoord;\n\n\t#ifdef HIGH_QUALITY\n\t\t#if GL_ARB_texture_query_lod == 1\n\t\t\t#define GET_TEXLOD(tex, p) (int(textureQueryLOD(tex, p).x))\n\t\t#elif GL_EXT_gpu_shader4_1 == 1\n\t\t\t#define GET_TEXLOD(tex, p) (int(textureQueryLod(tex, p).x))\n\t\t#else\n\t\t\t#define GET_TEXLOD(tex, p) (0)\n\t\t#endif\n\n\t\t#define HASHSCALE1 443.8975\n\t\tfloat rand(vec2 p) {\n\t\t\tvec3 p3  = fract(vec3(p.xyx) * HASHSCALE1);\n\t\t\tp3 += dot(p3, p3.yzx + 19.19);\n\t\t\treturn fract((p3.x + p3.y) * p3.z);\n\t\t}\n\n\t\t//! source: http://www.iquilezles.org/www/articles/texture/texture.htm\n\t\tvec4 getTexel(in sampler2D tex, in vec2 p) {\n\t\t\tint lod = GET_TEXLOD(tex, p);\n\t\t\tvec2 texSize = vec2(textureSize(tex, lod));\n\t\t\tvec2 off = vec2(time);\n\t\t\tvec4 c = vec4(0.0);\n\t\t\tfor (int i = 0; i < 4; i++) {\n\t\t\t\toff = (vec2(rand(p.st + off.st), rand(p.ts - off.ts)) * 2.0 - 1.0) / texSize;\n\t\t\t\tc += texture2D(tex, p + off);\n\t\t\t}\n\t\t\tc *= 0.25;\n\t\t\treturn smoothstep(0.5, 1.0, c);\n\t\t}\n\t#else\n\t\t#define getTexel texture2D\n\t#endif\n\n\tvoid main() {\n\t\tfloat los = getTexel(tex0, texCoord).r;\n\t\tfloat airLos = getTexel(tex1, texCoord).r;\n\t\tvec2 radarJammer = getTexel(tex2, texCoord).rg;\n\t\tfloat losMix = los*0.9 + airLos*0.1;\n\t\tfloat radar = radarJammer.r;\n\t\tfloat jammer = radarJammer.g;\n\n\t\t// The radarColor2 fringing occurs as an edge case when it has color channels at 1.0\n\t\t// The fract() returns 0.0 for that infill while maintaining the edge falloff\n\t\t// Our goal is as follows:\n\t\t//   - Ensure radarColor fringe is ALWAYS visible\n\t\t//   - Ensure radarColor2 fringe is ALWAYS visible\n\t\t//   - Ensure radarColor2 infill is ONLY visible in the absence of LOS\n\t\t//   - Do not draw radarColor2 infill for color channels set to 1.0\n\t\t//   - Ensure jamColor is ALWAYS visible, especially as it almost always is LOS\n\n\t\tgl_FragColor.rgb =  losColor.rgb * losMix;\n\t\tgl_FragColor.rgb += jamColor.rgb * jammer;\n\t\tgl_FragColor.rgb += fract(radarColor2.rgb) * step(1.0, radar) * (1.0 - los);  // Radar infill\n\t\tgl_FragColor.rgb += radarColor2.rgb * fract(step(0.8, radar) * radar);  // Radar inner edge/fringing\n\t\tgl_FragColor.rgb += radarColor.rgb * step(0.2, fract(1.0-radar));  // Radar outer edge/fringing\n\t\tgl_FragColor.rgb += alwaysColor.rgb;\n\t\tgl_FragColor.a = 0.05;\n\t}",
+ "uniformInt": {
+  "tex0": 0,
+  "tex1": 1,
+  "tex2": 2,
+  "tex3": 3
+ },
+ "textures": {
+  "$int": {
+   "0": "$info:los",
+   "1": "$info:airlos",
+   "2": "$info:radar"
+  }
+ },
+ "losColors": true
+}

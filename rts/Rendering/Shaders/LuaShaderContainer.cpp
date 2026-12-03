@@ -9,7 +9,12 @@
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "Rendering/Shaders/Shader.h"
+#include "Game/KT1/Data/Json.h"
+#include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/MapInfoData.h"
+#include "System/FileSystem/VFSModes.h"
 #include "System/StringUtil.h"
+#include "lib/lua/include/LuaInclude.h"
 #include "System/Log/ILog.h"
 #include <sstream>
 
@@ -154,6 +159,63 @@ static void LoadTextures(Shader::IProgramObject* program, const LuaTable* root)
 }
 
 
+// KT1: the engine's own shader tables are JSON beside the .lua (cont/base shaders/GLSL). A game or loose folder that has the .lua
+// replaces it, so that the game's own table still wins; then, and for any other shader, the Lua runs as before.
+namespace {
+
+// Spring.GetLosViewColors as the uniformFloat table of infoLOS
+void PushLosColors(lua_State* L)
+{
+	static constexpr const char* NAMES[] = {"alwaysColor", "losColor", "radarColor", "jamColor", "radarColor2"};
+	const int top = lua_gettop(L);
+	const int count = LuaUnsyncedRead::GetLosViewColors(L);
+	lua_createtable(L, 0, count);
+	for (int i = 0; i < count; ++i) {
+		lua_pushvalue(L, top + 1 + i);
+		lua_setfield(L, -2, NAMES[i]);
+	}
+	lua_insert(L, top + 1);
+	lua_settop(L, top + 1);
+	lua_setfield(L, -2, "uniformFloat");
+}
+
+bool PushShader(lua_State* L, const void* payload, std::string& error)
+{
+	KT1::Data::Node root;
+	if (!KT1::Data::ReadObject(*static_cast<const std::string*>(payload), root, error))
+		return false;
+	if (!KT1::MapInfoData::PushData(L, root, error))
+		return false;
+
+	for (const char* stage: {"vertex", "fragment"}) {
+		const KT1::Data::Node* file = root.Find(std::string(stage) + "File");
+		if (file == nullptr)
+			continue;
+		std::string code;
+		CFileHandler handler(file->text, SPRING_VFS_RAW_FIRST);
+		if (!handler.FileExists() || !handler.LoadStringData(code)) {
+			error = "could not read " + file->text;
+			return false;
+		}
+		lua_pushlstring(L, code.data(), code.size());
+		lua_setfield(L, -2, stage);
+	}
+	if (root.Find("losColors") != nullptr)
+		PushLosColors(L);
+	return true;
+}
+
+bool ReadShader(const std::string& filename, std::string& text)
+{
+	const size_t ext = filename.rfind(".lua");
+	if (ext == std::string::npos || CFileHandler::FileExists(filename, SPRING_VFS_RAW SPRING_VFS_MOD SPRING_VFS_MAP))
+		return false;
+	CFileHandler file(filename.substr(0, ext) + ".json", SPRING_VFS_BASE);
+	return file.FileExists() && file.LoadStringData(text);
+}
+
+}
+
 namespace Shader {
 bool LoadFromLua(Shader::IProgramObject* program, const std::string& filename)
 {
@@ -177,7 +239,8 @@ bool LoadFromLua(Shader::IProgramObject* program, const std::string& filename)
 	p.PushFunc(LuaVFS::PushUnsynced);
 	p.EndTable();
 
-	if (!p.Execute()) {
+	std::string shader;
+	if (!(ReadShader(filename, shader) ? p.LoadTable(filename, &shader, PushShader) : p.Execute())) {
 		LOG_L(L_ERROR, "Failed to parse lua shader \"%s\": %s", filename.c_str(), p.GetErrorLog().c_str());
 		return false;
 	}
