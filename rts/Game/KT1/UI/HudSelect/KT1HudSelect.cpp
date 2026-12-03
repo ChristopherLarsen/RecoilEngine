@@ -109,6 +109,7 @@ protected:
 			{"api", "hudSelect.NoteRefused", "note"},
 			{"api", "hudSelect.JumpTo", "jump"},
 			{"api", "hudSelect.BarClick", "bar"},
+			{"api", "hudSelect.BarEntries", "entries"},
 			{"api", "hudCommander.Action", "commander"},
 		}};
 	}

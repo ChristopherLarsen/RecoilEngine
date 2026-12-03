@@ -325,6 +325,7 @@ CGame::~CGame()
 	KillRendering();
 	KillInterface();
 	KillSimulation();
+	KT1::Registry::Reset(); // KT1 hook: registry (no hook runs after this; the rules' GL objects and event clients may not live to process exit)
 
 	LOG("[Game::%s][2]", __func__);
 	spring::SafeDelete(saveFileHandler); // ILoadSaveHandler, depends on vfsHandler via ~IArchive
