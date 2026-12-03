@@ -100,7 +100,7 @@ void Abilities::Flush() {
 }
 
 void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the layers are the gadgets'
-	out.push_back({SPECIAL, 5, {"GameFrame", "UnitCreated", "UnitFinished", "UnitGiven", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
+	out.push_back({SPECIAL, 5, {"GameFrame", "UnitCreated", "UnitFinished", "UnitGiven", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});   // DESIGN: the gadget layer
 	out.push_back({UPGRADES, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
 	out.push_back({SETTLED, 1000.5, {}, {}, {}});   // DESIGN: after the settlement's layer, 1000: what the settled requests completed
 }

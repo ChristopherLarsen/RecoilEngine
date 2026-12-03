@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/spc_abilities.lua (REQ SPC-005, SPC-007, SPC-008, SPC-016) and unit_cmd_upgrades.lua (REQ CMD-007, CMD-008).
 //             While it is on those gadgets hand their call-ins over at their own places and do what the notes say (Doors::Note).
 // Switch:     mod option kt1_abilities (default off); needs kt1_economy on
-// Config:     gamedata/kt1/abilities.lua: elmos_per_mu. Values and per-def data come from the gadgets, and are saved.
+// Config:     gamedata/kt1/abilities.lua: the values; per-def data from the unit defs (AbilitiesDefs.cpp); both are saved.
 // Timer:      KT1::Abilities
 // Lua:        Spring.KT1.Abilities (AbilitiesLua.cpp)
 // Synced:     yes; saved (Persist::Saved)

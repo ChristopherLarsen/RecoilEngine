@@ -1,12 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: PassHold (version 1; LUA-FREE S23). A light own unit is held still, and does not block, while a heavy own unit passes it.
 //
-// Replaces:   the hold and release of LuaRules/Gadgets/mov_own_pass.lua (the rule OwnPass finds the pairs). While it is on that gadget hands over.
-// Switch:     mod option kt1_passhold (default off)
-// Config:     none: values and sizes come from the gadget, and are saved
+// Replaces:   the hold and release of LuaRules/Gadgets/mov_own_pass.lua (the rule OwnPass finds the pairs): the pass "Own unit pass" (0)
+// Switch:     mod option kt1_passhold (default on)
+// Config:     none: its values are DESIGN, its sizes the unit defs', and are saved
 // Timer:      KT1::PassHold
-// Lua:        Spring.KT1.PassHold, synced callers only: Values(apart, check steps)  Size(def, elmos)  Destroyed(u)
-//             Frame(f, { light, heavy, ... } | nil) -> { lights released, ... } | nil
+// Lua:        none
 // Synced:     yes; saved (Persist::Saved)
 //
 // Differences from the Lua: held units are looked at in ascending id (the Lua: its table's order); the result of one does not read another's.

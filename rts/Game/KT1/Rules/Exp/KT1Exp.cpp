@@ -3,7 +3,7 @@
 //
 // Replaces:   LuaRules/Gadgets/spc_exp.lua. Its pass (ExpDefs.cpp) stands in that gadget's place.
 // Switch:     mod option kt1_exp (default off); needs kt1_carry on
-// Config:     gamedata/kt1/exp.lua: elmos_per_mu (8, the gadget's). Per-def data comes from the gadget (Defs), and is saved.
+// Config:     gamedata/kt1/exp.lua: elmos_per_mu (8, the gadget's). Per-def data from the unit defs (ExpDefs.cpp), saved.
 // Timer:      KT1::Exp
 // Lua:        Spring.KT1.Exp (ExpLua.cpp)
 // Synced:     yes; saved (Persist::Saved)

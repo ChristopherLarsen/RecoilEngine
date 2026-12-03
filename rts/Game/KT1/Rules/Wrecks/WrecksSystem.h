@@ -80,6 +80,15 @@ public:
 	float FeatureDamaged(int feature, float damage, int weaponDef);   // the damage it takes
 	void FeatureDestroyed(int feature);
 	void Step(int frame);
+	// development gadgets: what became of a unit's wreck, kept from the first time it is asked
+	struct Made {
+		std::string why;        // no wreck: the reason ("held": it waits for its release); empty: placed
+		CW::Placed placed;
+		CW::DeathPose pose;
+		int frame = 0;
+	};
+	const Made* MadeOf(int unit) { keepMade = true; const auto it = made.find(unit); return it != made.end() ? &it->second : nullptr; }
+	void Forget(int unit) { made.erase(unit); }
 	const CW::Angles* PoseOf(int feature) const;   // as its death left it; nullptr: none
 
 	CW::Book& Core() { return book; }
@@ -92,6 +101,8 @@ private:
 	bool ready = false;
 	CW::Values values;                  // the data tables'
 	std::map<int, CW::Angles> poses;    // by feature
+	std::map<int, Made> made;           // by unit; not saved
+	bool keepMade = false;
 };
 
 // what each unit def says, as eco_wrecks.lua reads it at load (WrecksDefs.cpp)

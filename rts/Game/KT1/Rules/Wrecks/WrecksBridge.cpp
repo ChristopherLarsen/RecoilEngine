@@ -203,6 +203,34 @@ void PushPlaced(lua_State* L, const CW::Placed& p) {
 	SetNumber(L, "read_z", p.readBack[2]);         // DESIGN (engine order)
 }
 
+// Made(unit) -> "none" | "held", reason; or "placed", its record (development gadgets)
+int Made(lua_State* L) {
+	System* system = Caller(L);
+	if (system == nullptr) return 0;
+	const System::Made* m = system->MadeOf(luaL_checkint(L, 1));
+	if (m == nullptr) return 0;
+	if (!m->why.empty()) {
+		lua_pushstring(L, m->why == "held" ? "held" : "none");
+		lua_pushstring(L, m->why.c_str());
+		return 2;
+	}
+	lua_pushliteral(L, "placed");
+	PushPlaced(L, m->placed);
+	SetNumber(L, "frame", static_cast<float>(m->frame));
+	if (m->pose.has) SetNumber(L, "pose_x", m->pose.rx);
+	if (m->pose.has) SetNumber(L, "pose_z", m->pose.rz);
+	return 2;
+}
+
+// WreckPose(feature) -> rx, ry, rz as its death left it (development gadgets)
+int WreckPose(lua_State* L) {
+	System* system = Caller(L);
+	const CW::Angles* a = system != nullptr ? system->PoseOf(luaL_checkint(L, 1)) : nullptr;
+	if (a == nullptr) return 0;
+	for (const float v : *a) lua_pushnumber(L, v);
+	return static_cast<int>(a->size());
+}
+
 int Step(lua_State* L) {
 	System* system = Caller(L);
 	if (system == nullptr) return 0;
@@ -328,6 +356,8 @@ void PushWrecksBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Died", Died);
 	LuaPushRawNamedCFunc(L, "Release", Release);
 	LuaPushRawNamedCFunc(L, "Drop", Drop);
+	LuaPushRawNamedCFunc(L, "Made", Made);
+	LuaPushRawNamedCFunc(L, "WreckPose", WreckPose);
 	LuaPushRawNamedCFunc(L, "Step", Step);
 	LuaPushRawNamedCFunc(L, "Poses", Poses);
 	LuaPushRawNamedCFunc(L, "Pose", Pose);

@@ -3,7 +3,7 @@
 // WINDOW-2026-11-12-A, WINDOW-2026-11-12-C). The engine does the per-frame walk and the light-unit search; Lua keeps the
 // hold (MoveCtrl, blocking flags) and the release (apart test, order replay) of the few open pairs.
 //
-// Replaces:   LuaRules/Gadgets/mov_own_pass.lua (the walk and search only: the gadget stays and pulls Events when this is on)
+// Replaces:   LuaRules/Gadgets/mov_own_pass.lua (the walk and search; PassHold has the hold and release, and runs this from its pass)
 // Switch:     mod option kt1_ownpass (default off)
 // Config:     gamedata/kt1/ownpass.lua or, with kt1_jsonconfig, data/kt1/ownpass.json (OwnPassConfig.h)
 //               slice          frames between the speed reads of one unit (DESIGN 3)

@@ -21,7 +21,7 @@
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GameVersion.h"
-#include "Game/GlobalUnsynced.h"
+#include "Game/GlobalUnsynced.h"   // KT1 lint: allow sim-draw-include this client sends its own message; no synced state reads it
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"

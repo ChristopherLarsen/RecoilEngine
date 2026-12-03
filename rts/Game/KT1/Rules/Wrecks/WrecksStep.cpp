@@ -62,7 +62,12 @@ void System::UnitDestroyed(int unit, int def, int weaponDef) {
 	death.frame = gs->frameNum;
 	death.inFactory = BuildSteps::BuiltBy(Doors::Now(), unit) >= 0;
 	death.cargo = cargo;
-	book.Died(death, world);
+	const CW::Result result = book.Died(death, world);
+	made.erase(unit);
+	if (keepMade && result.outcome != CW::Outcome::Pending) {
+		const char* why = result.outcome == CW::Outcome::Held ? "held" : CW::Reason(result.outcome);
+		made[unit].why = why != nullptr ? why : "cargo";
+	}
 }
 
 float System::FeatureDamaged(int feature, float damage, int weaponDef) {
@@ -81,6 +86,7 @@ void System::Step(int frame) {
 	EnsureReady();
 	const Check::Running scope(NAME, false);
 	book.Begin(frame);
+	CW::DeathPose pose;
 	for (CW::Pause pause = book.Next(world); pause.kind != CW::Pause::Kind::None; pause = book.Next(world)) {
 		if (pause.kind == CW::Pause::Kind::Poses) {
 			std::vector<CW::PoseNow> answers(pause.features.size());
@@ -93,12 +99,13 @@ void System::Step(int frame) {
 			}
 			book.Poses(answers, world);
 		} else if (pause.kind == CW::Pause::Kind::Pose) {
-			CW::DeathPose pose;
+			pose = {};
 			float rx = 0, rz = 0;
 			if (UnitScripts::TakeDeathPose(pause.unit, rx, rz)) pose = {true, rx, rz};
 			book.Pose(pose, world);
 		} else {
 			const CW::Placed p = pause.placed;
+			if (keepMade) made[p.wreck.unit] = {"", p, pose, frame};
 			if (p.posed) {
 				poses[p.feature] = p.laid;
 				Fx::SetWreckPose(p.feature, p.laid[0], p.laid[1], p.laid[2]);   // DESIGN (engine order): pitch, yaw, roll

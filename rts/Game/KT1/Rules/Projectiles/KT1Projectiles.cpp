@@ -114,7 +114,7 @@ public:
 	}
 	void RunPass(const std::string&, int frame) override { state.GameFrame(frame, world); }
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
-		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}}});
+		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}}});   // DESIGN: the call-ins' arguments
 	}
 
 	uint32_t SaveVersion() const override { return PR::SAVE_VERSION; }

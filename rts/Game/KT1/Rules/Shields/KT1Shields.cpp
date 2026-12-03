@@ -133,7 +133,7 @@ public:
 	}
 
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		LuaPass p{"Shields", -5, {"GameFrame", "UnitCreated", "UnitDestroyed", "ProjectileCreated", "ProjectileDestroyed", "Explosion", "UnitPreDamaged"}, {}, {}};
+		LuaPass p{"Shields", -5, {"GameFrame", "UnitCreated", "UnitDestroyed", "ProjectileCreated", "ProjectileDestroyed", "Explosion", "UnitPreDamaged"}, {}, {}};   // DESIGN: the gadget layer
 		for (int id = 0; id < static_cast<int>(weaponDefHandler->NumWeaponDefs()); ++id) {
 			p.shots.push_back(id);
 			if (weaponDefHandler->GetWeaponDefByID(id)->damages.damageAreaOfEffect > 1) p.blasts.push_back(id);
@@ -146,8 +146,8 @@ public:
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		const int n = PassDoors::Answer(L, first, callin, {{"UnitCreated", LUnitCreated, {0, 1}}, {"UnitDestroyed", LUnitDestroyed, {0}},
-			{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},
-			{"Explosion", LExplosion, {0, 1, 2, 3, 4, 5}}, {"UnitPreDamaged", LPassDamaged, {0, 3, 5, 6, 7}}});
+			{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},   // DESIGN: the call-ins' arguments
+			{"Explosion", LExplosion, {0, 1, 2, 3, 4, 5}}, {"UnitPreDamaged", LPassDamaged, {0, 3, 5, 6, 7}}});   // DESIGN: the call-ins' arguments
 		Flush();
 		return callin == "UnitPreDamaged" ? n : 0;
 	}

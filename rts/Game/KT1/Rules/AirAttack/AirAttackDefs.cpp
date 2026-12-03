@@ -40,7 +40,7 @@ void AirAttack::BuildDefs() {
 	v.near = 0.3f;                         // DESIGN: the least share of the radius
 	v.minExtra = 1e-3f;                    // DESIGN (mov_air_pass MIN_EXTRA)
 	v.period = Core::Rate::Every(1.0f / 15.0f);   // DESIGN (PERIOD): seconds between goals
-	v.window = 30;                         // DESIGN (RESUME_WINDOW)
+	v.window = 30;                         // DESIGN (RESUME_WINDOW)   KT1 lint: allow frame-literal the gadget's count of steps
 	v.idleEvery = Core::Rate::Every(0.1f); // DESIGN: the idle look
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 		if (ud.id <= 0 || !DefParams::Is(ud, "supcom_air", "1")) continue;
@@ -50,12 +50,12 @@ void AirAttack::BuildDefs() {
 		if (range > 0) {                   // a fixed radius wins over the share while it is inside the weapon's reach
 			const float r = fixed && *fixed > 0 && *fixed < range ? *fixed : share ? *share * range : std::min(*fixed, range);
 			state.circleDefs[ud.id] = {r, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), DefParams::Num(ud, "air_attack_circle_drift").value_or(-1.0f),
-				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f))};
+				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f))};   // DESIGN: rounds to whole steps
 		}
 		const auto swing = DefParams::Num(ud, "supcom_air_pass_swing"), mult = DefParams::Num(ud, "air_break_off_random_mult");
 		if (DefParams::Num(ud, "supcom_air_pass_random_mult") || !winged || !swing || !(*swing > 0) || !mult || !(*mult >= 1)) continue;
 		const auto trigger = DefParams::Num(ud, "air_break_off_trigger");
-		state.passDefs[ud.id] = {*swing, *mult, trigger.value_or(0.5f * *swing), trigger.has_value()};   // DESIGN (2026-10-30): TRIGGER_SHARE
+		state.passDefs[ud.id] = {*swing, *mult, trigger.value_or(0.5f * *swing), trigger.has_value()};   // DESIGN: TRIGGER_SHARE (2026-10-30)
 	}
 }
 

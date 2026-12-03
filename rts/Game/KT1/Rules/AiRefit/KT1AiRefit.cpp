@@ -53,7 +53,7 @@ constexpr int FROM_SYNCED = 8;         // DESIGN: AllowCommand's argument
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 bool Refits(const std::string& code) {   // a fighter, bomber, gunship, fighter bomber, torpedo plane or scout: "T<digit>-AIR-<kind>..."
 	constexpr size_t KIND = 7;         // DESIGN: the length of "T1-AIR-"
-	if (code.size() < KIND || code[0] != 'T' || code[1] < '0' || code[1] > '9' || code.compare(2, KIND - 2, "-AIR-") != 0) return false;
+	if (code.size() < KIND || code[0] != 'T' || code[1] < '0' || code[1] > '9' || code.compare(2, KIND - 2, "-AIR-") != 0) return false;   // DESIGN: the code's letters
 	for (const char* kind : {"FIGHT", "BOMB", "HBOMB", "GUN", "FB", "TORP", "SCOUT"})
 		if (code.compare(KIND, std::char_traits<char>::length(kind), kind) == 0) return true;
 	return false;
@@ -161,6 +161,6 @@ private:
 } // namespace
 
 // ORDER: 4830, no phase: its pass
-KT1_REGISTER_SYSTEM(AiRefit, 4830, AiRefit)
+KT1_REGISTER_SYSTEM(AiRefit, 4832, AiRefit)
 
 } // namespace KT1
