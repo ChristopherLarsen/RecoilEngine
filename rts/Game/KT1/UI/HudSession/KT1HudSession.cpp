@@ -1,0 +1,144 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U06: the session cluster's game menu, the pause rules and the paused badge (code/LuaUI/Widgets/hud_session.lua). The
+// game-over panel's texts stay with the Lua (i18n.lua is not native yet).
+
+#include "Game/KT1/Core/HudSession/Pause.h"
+#include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/KT1Register.h"
+
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+namespace S = Core::HudSession;
+namespace M = HudMatch;
+using HudKit::Class;
+constexpr char NAME[] = "HudSession";
+constexpr float RESUMED_S = 2.0f;     // DESIGN: seconds the resumed announcement stays
+
+class HudSession final: public HudKit::Panel {
+public:
+	HudSession(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_session.lua")) {}
+
+protected:
+	void Attach() override {
+		menuOpen = false;
+		paused = M::Paused();
+		OnClick("sc-menu", [this] { SetMenu(!menuOpen); });
+		OnClick("gm-resume", [this] { SetMenu(false); });
+		// menu items run only once the drop-down has closed (RE UI-516)
+		OnClick("gm-options", [this] { Item("options"); });
+		OnClick("gm-keys", [this] { Item("keyeditor"); });
+		OnClick("gm-notify", [this] { Item("notify"); });
+		OnClick("gm-quit", [] { Command("quitforce"); });
+		OnClick("go-quit", [] { Command("quitforce"); });
+	}
+	void Taken() override {
+		if (const auto* e = HudKit::El("sc-menu")) menuOpen = e->IsClassSet("on");   // as the Lua left it
+		paused = M::Paused();
+		SetMenu(menuOpen);
+		ShowPaused();
+		ShowPauseControl();
+	}
+	void Update(float) override {
+		if (bannerAt && !paused && HudKit::Now() - *bannerAt >= RESUMED_S) {
+			bannerAt.reset();
+			ShowPaused();
+		}
+	}
+	int Event(const std::string& name) override {
+		if (name == "menu") SetMenu(ArgNil(0) ? !menuOpen : ArgBool(0));
+		else if (name == "menuopen") {
+			lua_pushboolean(L, menuOpen);
+			return 1;
+		} else if (name == "allowance") few = ArgNumber(0, few);
+		else if (name == "pause") TogglePause();
+		else if (name == "hidden") {
+			Class("session", "hidden", hidden);
+			SetMenu(menuOpen);
+			ShowPaused();
+		} else if (name == "gamepaused") GamePaused(static_cast<int>(ArgNumber(0, -1)), ArgBool(1));
+		else if (name == "gameover") {
+			gameOver = true;
+			ShowPauseControl();
+		}
+		return 0;
+	}
+
+private:
+	void SetMenu(bool open) {
+		menuOpen = open;
+		Class("gamemenu", "hidden", !open || hidden);
+		Class("sc-menu", "on", open);
+	}
+	void Item(const char* action) {
+		SetMenu(false);
+		Call("WG.actions.Run", {std::string(action)});
+	}
+
+	S::PauseState State() const {
+		int humans = 0;
+		for (const auto& p: M::Players()) humans += !p.spectator;
+		S::PauseState s;
+		s.replay = M::Replay();
+		s.solo = humans <= 1 && M::ModOption("mch_t3_multi") != "1";
+		s.observer = M::Spectating();
+		s.gameOver = gameOver;
+		s.paused = M::Paused();
+		s.used = used;
+		const auto allowance = M::String(M::GameParam("mch_timeouts"));
+		if (allowance == "none") s.allowance = 0.0f;
+		else if (allowance == "few") s.allowance = few;
+		s.mine = pausedBy == M::MyPlayer();
+		s.elapsed = pausedAt ? HudKit::Now() - *pausedAt : 0.0f;
+		return s;
+	}
+	void ShowPauseControl() { Class("cb-pause", "disabled", !(paused || S::CanPause(State()))); }   // UIA-102
+	void TogglePause() {
+		const auto s = State();
+		if (s.paused) {
+			const auto resume = S::CanResume(s);
+			if (resume.ok) Command("pause 0");
+			else if (resume.wait) Command(Core::HudKit::Fmt("say Wants to resume; can resume in %d s.", *resume.wait));   // UIA-103
+		} else if (S::CanPause(s)) {
+			Command("pause 1");
+		}
+	}
+	void ShowPaused() {
+		const bool resumed = bannerAt && HudKit::Now() - *bannerAt < RESUMED_S;
+		Class("paused", "hidden", !(paused || resumed) || hidden);   // L5: the paused cue hides with the UI
+		Class("hud", "pauseglow", paused && !hidden);                // #28: screen glow while paused
+	}
+	void GamePaused(int player, bool isPaused) {
+		paused = isPaused;
+		pausedBy = paused ? player : -1;
+		if (paused) pausedAt = HudKit::Now();
+		else pausedAt.reset();
+		const bool byMe = player == M::MyPlayer();
+		if (paused && byMe) used += 1.0f;
+		const auto who = M::Player(player);
+		if (auto* e = HudKit::El("paused")) {
+			std::string text;
+			for (const char c: Core::HudKit::Esc(S::Banner(paused, byMe, who ? who->name : std::string())))
+				text += c == '\n' ? std::string("<br/>") : std::string(1, c);
+			e->SetInnerRML(text);
+		}
+		if (byMe && !M::Replay()) Command(std::string("say ") + S::ChatLine(paused));
+		if (!paused) bannerAt = HudKit::Now();
+		ShowPaused();
+		ShowPauseControl();
+	}
+
+	bool menuOpen = false, paused = false, gameOver = false;
+	float used = 0.0f, few = 0.0f;
+	int pausedBy = -1;
+	std::optional<float> pausedAt, bannerAt;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudSession, 8050, HudSession)
+
+} // namespace KT1

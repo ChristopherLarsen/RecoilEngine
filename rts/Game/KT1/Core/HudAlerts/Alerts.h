@@ -1,0 +1,156 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U06 alerts: the rows, throttles, merging and the jump sequence of hud_alerts.lua (UI-GAP-001 v3). No engine include.
+
+#ifndef KT1_CORE_HUD_ALERTS_ALERTS_H
+#define KT1_CORE_HUD_ALERTS_ALERTS_H
+
+#include "../HudKit/Format.h"
+
+#include <array>
+#include <map>
+#include <optional>
+
+namespace KT1::Core::HudAlerts {
+
+constexpr float SHOW_TIME = 6.0f;          // DESIGN (EVALUATION quick win 8a): seconds on screen of a row that is not critical
+constexpr size_t MAX_SHOWN = 4;            // PLACEHOLDER
+constexpr float JUMP_WINDOW = 4.0f;        // REQ UI-GAP-001 v3 R3 (proposed): seconds
+constexpr float RETENTION = 60.0f;         // REQ UI-GAP-001 v3 R3 (proposed): seconds
+constexpr float MERGE_RADIUS = 30.0f;      // REQ UI-GAP-001 v3 R6 (proposed): map units; KT1 lint: allow frame-literal (not frames)
+constexpr float MERGE_TIME = 10.0f;        // REQ UI-GAP-001 v3 R6 (proposed): seconds
+constexpr float ELMOS_PER_MU = 8.0f;       // REQ OUT-0001: elmos a map unit
+constexpr float CAP_REPEAT = 60.0f;        // DESIGN: seconds between two unit cap announcements
+// commander integrity announced at these fractions, once each (behaviour report 2026-11-10 s2)
+inline constexpr std::array COMMANDER_STEPS{0.75f, 0.5f, 0.25f, 0.15f, 0.10f, 0.05f};   // REQ (behaviour report 2026-11-10 s2)
+
+struct Category { const char* id; const char* label; };
+inline constexpr std::array<Category, 5> CATEGORIES{{
+	{"attack", "Units and base under attack"}, {"commander", "Commander health and loss"}, {"built", "Construction complete"},
+	{"resource", "Resources low, empty or full"}, {"limits", "Unit cap reached"},
+}};
+
+inline float Throttle(std::string_view kind) {   // PLACEHOLDER: seconds between two rows of a kind
+	if (kind == "attack") return 20.0f;             // PLACEHOLDER
+	if (kind == "commander_attack") return 10.0f;   // PLACEHOLDER
+	if (kind == "resource") return 30.0f;           // PLACEHOLDER; KT1 lint: allow frame-literal (not frames)
+	if (kind == "unit_lost") return 3.0f;           // PLACEHOLDER
+	return 0.0f;
+}
+inline bool Indicated(std::string_view kind, std::string_view category) {   // R5: marked on the overview map
+	return kind == "attack" || kind == "commander_attack" || kind == "commander_health" || category == "attack" || category == "commander";
+}
+
+struct Pos { float x = 0, y = 0, z = 0; };
+struct Row { int id = 0; std::string text, level; float t = 0; std::optional<Pos> pos; };
+struct Placed { std::string kind; Pos pos; float t = 0; };
+
+class Alerts {
+public:
+	// R6: an alert of the same kind near a recent one merges into it, keeping the newest position; newest last
+	void Remember(const std::string& kind, const Pos& pos, float now) {
+		Prune(now);
+		for (size_t i = placed.size(); i-- > 0;) {
+			if (now - placed[i].t >= MERGE_TIME) break;   // older from here on
+			const float dx = placed[i].pos.x - pos.x, dz = placed[i].pos.z - pos.z, r = MERGE_RADIUS * ELMOS_PER_MU;
+			if (placed[i].kind != kind || dx * dx + dz * dz > r * r) continue;
+			placed.erase(placed.begin() + i);
+			break;
+		}
+		placed.push_back({kind, pos, now});
+	}
+	// a new row unless its kind is throttled; true: added
+	bool Raise(const std::string& kind, const std::string& text, const std::string& level, std::optional<Pos> pos, float now) {
+		const auto found = last.find(kind);
+		if (found != last.end() && now - found->second < Throttle(kind)) return false;
+		last[kind] = now;
+		rows.push_back({++nextId, text, level, now, pos});
+		if (rows.size() > MAX_SHOWN) rows.erase(rows.begin(), rows.end() - MAX_SHOWN);
+		return true;
+	}
+	// critical rows stay until clicked; true: something went
+	bool Expire(float now) {
+		return std::erase_if(rows, [&](const Row& r) { return r.level != "critical" && now - r.t > SHOW_TIME; }) > 0;
+	}
+	std::optional<Row> Find(int id) const {
+		for (const auto& r: rows) if (r.id == id) return r;
+		return std::nullopt;
+	}
+	void Remove(int id) { std::erase_if(rows, [&](const Row& r) { return r.id == id; }); }
+	std::vector<Placed> Live(float now) const {   // newest first
+		std::vector<Placed> out;
+		for (size_t i = placed.size(); i-- > 0;) if (now - placed[i].t <= RETENTION) out.push_back(placed[i]);
+		return out;
+	}
+	// R3: the newest first, then older within the window, stopping at the oldest; first: a new sequence starts
+	struct JumpTo { std::optional<Placed> target; bool first = false; };
+	JumpTo Jump(float now) {
+		const auto list = Live(now);
+		if (list.empty()) return {};
+		JumpTo out;
+		if (jumpAt && now - *jumpAt <= JUMP_WINDOW) jumpIndex = std::min(jumpIndex + 1, list.size() - 1);
+		else {
+			jumpIndex = 0;
+			out.first = true;
+		}
+		jumpAt = now;
+		out.target = list[jumpIndex];
+		return out;
+	}
+	// the lowest commander health step this hit crossed for the first time, in percent
+	std::optional<int> CommanderStep(int unit, float part) {
+		int& step = commander[unit];
+		int hit = -1;
+		for (int i = step; i < static_cast<int>(COMMANDER_STEPS.size()); ++i) if (part < COMMANDER_STEPS[i]) hit = i;
+		if (hit < 0) return std::nullopt;
+		step = hit + 1;
+		return static_cast<int>(COMMANDER_STEPS[hit] * 100.0f + 0.5f);   // DESIGN: percent
+	}
+	void Forget(int unit) { commander.erase(unit); }
+	// MCH-003: announced at the cap, once until the count drops below it and not within CAP_REPEAT of the previous one
+	bool Cap(std::optional<float> count, std::optional<float> cap, float now) {
+		if (!count || !cap || *cap <= 0.0f || *count < *cap) {
+			capAnnounced = false;
+			return false;
+		}
+		if (capAnnounced || (capAt && now - *capAt < CAP_REPEAT)) return false;
+		capAnnounced = true;
+		capAt = now;
+		return true;
+	}
+	const std::vector<Row>& Rows() const { return rows; }
+	std::string Rml() const {
+		std::string out;
+		for (size_t i = 0; i < rows.size(); ++i)
+			out += "<div class=\"alert " + rows[i].level + (rows[i].pos ? " pos" : "") + "\" id=\"al-" + std::to_string(i + 1) + "\">" + HudKit::Esc(rows[i].text) + "</div>";
+		return out;
+	}
+
+private:
+	void Prune(float now) {
+		if (prunedAt && now - *prunedAt < 1.0f) return;
+		prunedAt = now;
+		std::erase_if(placed, [&](const Placed& p) { return now - p.t > RETENTION; });
+	}
+	std::vector<Row> rows;
+	std::vector<Placed> placed;
+	std::map<std::string, float> last;
+	std::map<int, int> commander;
+	std::optional<float> jumpAt, prunedAt, capAt;
+	size_t jumpIndex = 0;
+	int nextId = 0;
+	bool capAnnounced = false;
+};
+
+// the notification manager's rows
+template<class Enabled>
+std::string ManagerRml(Enabled enabled) {
+	std::string out;
+	for (size_t i = 0; i < CATEGORIES.size(); ++i)
+		out += std::string("<div class=\"orow\"><div class=\"olabel\">") + CATEGORIES[i].label + "</div><div class=\"obtn-s\" id=\"nm-"
+			+ std::to_string(i + 1) + "\">" + (enabled(CATEGORIES[i].id) ? "On" : "Off") + "</div></div>";
+	return out;
+}
+
+} // namespace KT1::Core::HudAlerts
+
+#endif

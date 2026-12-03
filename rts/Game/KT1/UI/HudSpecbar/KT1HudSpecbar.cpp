@@ -1,0 +1,281 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U02: the observer and replay bar (code/LuaUI/Widgets/hud_specbar.lua).
+// Event "setup", length|nil, range, speed(-range)...speed(range): the demo's length (frontend/lib/demo.lua reads the file)
+// and the slider's speeds (gamedata/rpl_values), once after the document opens.
+
+#include "Game/KT1/Core/HudSpecbar/Replay.h"
+#include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "System/Log/ILog.h"
+
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+namespace B = Core::HudSpecbar;
+namespace M = HudMatch;
+using Core::HudKit::Esc;
+using Core::HudKit::Fmt;
+using HudKit::Class;
+using HudKit::Text;
+
+constexpr char NAME[] = "HudSpecbar";
+constexpr float REFRESH = 0.25f;          // DESIGN: seconds, as the Lua
+constexpr float DEMO_END = 1.5f;          // DESIGN: seconds before the length that count as its end
+constexpr float REACH = 6.0f;             // DESIGN: pixels above and below a bar that still catch the mouse
+
+std::string Percent(float part) { return HudKit::Number(100.0f * part, "%.2f") + "%"; }   // DESIGN: percent
+
+class HudSpecbar final: public HudKit::Panel {
+public:
+	HudSpecbar(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_specbar.lua")) {}
+
+protected:
+	void Attach() override {
+		const auto on = [this](const char* id, std::function<void()> fn) {
+			OnClick(id, [this, fn = std::move(fn)] {
+				fn();
+				since = REFRESH;
+			});
+		};
+		on("sv-prev", [this] { Step(-1); });
+		on("sv-next", [this] { Step(1); });
+		on("sv-full", [] { Command(M::FullView() ? "specfullview 0" : "specfullview 1"); });
+		on("sv-slower", [] { SetSpeed(B::StepSpeed(B::StepIndex(M::WantedSpeed()) - 1)); });
+		on("sv-faster", [] { SetSpeed(B::StepSpeed(B::StepIndex(M::WantedSpeed()) + 1)); });
+		on("sv-pause", [this] {
+			if (Finished()) Call("WG.feGame.RestartReplay");
+			else Command("pause");
+		});
+		on("sv-skip", [] { Command("skip +" + std::to_string(static_cast<int>(B::SKIP_SECONDS))); });
+		if (!M::Replay()) return;
+		markFile = M::Config("KardashevReplayFile");
+		marks.Load(M::Config("KardashevReplayMarks"), markFile);
+		const auto seek = M::Config("KardashevReplaySeek");   // a seek handed over by a restart
+		if (seek.empty()) return;
+		M::SetConfig("KardashevReplaySeek", "");
+		int target = 0, pause = 0;
+		if (std::sscanf(seek.c_str(), "%d;%1d", &target, &pause) == 2) StartSeek(static_cast<float>(target), pause == 1);   // DESIGN: argument place or text format
+	}
+	void Taken() override {
+		drawnMarks.reset();
+		Refresh();
+	}
+
+	void Update(float dt) override {
+		if (seekTo && M::Frame() > 0) Seeking();
+		if (M::Frame() != lastFrame) {
+			lastFrame = M::Frame();
+			stalled = 0.0f;
+		} else stalled += dt;
+		since += dt;
+		if (since < REFRESH) return;
+		since = 0.0f;
+		Refresh();
+	}
+
+	int Event(const std::string& name) override {
+		if (name == "setup") Setup();
+		else if (name == "press") {
+			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));   // DESIGN: argument place or text format
+			return 1;
+		} else if (name == "move") Move(ArgNumber(0));
+		else if (name == "release") Release(ArgNumber(0));
+		else if (name == "line") demoEnded = demoEnded || ArgString(0).find("End of demo reached") != std::string::npos;
+		else if (name == "hidden") since = REFRESH;
+		else if (name == "step") Step(static_cast<int>(ArgNumber(0)));
+		else if (name == "seek") Seek(ArgNumber(0));
+		else if (name == "refresh") Refresh();
+		return 0;
+	}
+
+private:
+	static void SetSpeed(float s) {
+		const auto speed = HudKit::Number(s, "%.14g");   // tostring of the number, as the Lua's ".."
+		for (const auto& command: {std::string("setmaxspeed 20"), "setminspeed " + speed, "setmaxspeed " + speed,
+			std::string("setminspeed 0.1"), std::string("setmaxspeed 20")}) Command(command);
+	}
+	void SetSliderSpeed(int pos) { SetSpeed(std::clamp(slider.Speed(pos), B::ENGINE_FLOOR, slider.Highest())); }
+
+	void Setup() {
+		length.reset();
+		if (!ArgNil(0)) length = ArgNumber(0);
+		slider.range = static_cast<int>(ArgNumber(1));
+		slider.speeds.clear();
+		for (int i = 0; i <= 2 * slider.range; ++i) slider.speeds.push_back(ArgNumber(2 + i));   // DESIGN: argument place or text format
+		drawnMarks.reset();
+	}
+
+	// In a replay the engine reports neither the demo's pause nor GamePaused: it counts as paused when the frame stands still.
+	bool IsPaused() const { return M::Replay() ? demoEnded || stalled >= B::STALL : M::Paused(); }
+	bool Finished() const {
+		return M::Replay() && (demoEnded || (length && stalled >= B::STALL && M::Seconds() >= *length - DEMO_END));
+	}
+
+	void Step(int d) {
+		std::vector<int> armies;
+		for (const auto& army: M::Armies()) if (!army.gaia) armies.push_back(army.team);
+		for (const auto& command: B::ViewCommands(B::NextView(armies, M::MyTeam(), M::FullView(), d))) Command(command);
+		M::ClearSelection();
+		since = REFRESH;
+	}
+
+	void StartSeek(float target, bool pause) {
+		seekTo = target;
+		seekPause = pause;
+		seekSent = false;
+	}
+	// forward: fast-forward now; backward: restart the replay with the seek handed over
+	void Seek(float to) {
+		if (!length) return;
+		const float target = std::max(0.0f, std::min(*length, std::floor(to)));
+		const float now = M::Seconds();
+		const bool pause = IsPaused() && !Finished();
+		LOG("[REPLAYBAR] seek from %.1f to %d s (%s)", now, static_cast<int>(target), target >= now ? "forward" : "restart");
+		if (target >= now) {
+			if (IsPaused()) Command("pause");   // the fast-forward runs the game: unpause, pause again there
+			StartSeek(target, pause);
+		} else {
+			Call("WG.feGame.RestartReplay", {target, pause});
+		}
+	}
+	void Seeking() {
+		const float now = M::Seconds();
+		if (!seekSent) {
+			seekSent = true;
+			if (*seekTo - now >= 1.0f) Command("skip +" + std::to_string(static_cast<int>(std::floor(*seekTo - now))));
+		} else if (now >= *seekTo - 1.0f) {
+			LOG("[REPLAYBAR] seek reached %.1f s (target %d)%s", now, static_cast<int>(*seekTo), seekPause ? ", pausing" : "");
+			if (seekPause) Command("pause");
+			seekTo.reset();
+		}
+	}
+
+	void ScanMarks() {
+		bool added = false;
+		const auto count = M::GameParam("st_cmdkills");
+		for (int i = 1; i <= static_cast<int>(M::Float(count, 0.0f)); ++i) {
+			const auto value = M::String(M::GameParam(("st_cmdkill_" + std::to_string(i)).c_str()));
+			int frame = 0, victim = 0;
+			if (std::sscanf(value.c_str(), "%d,%d", &frame, &victim) == 2) added |= marks.Add(frame / M::FramesPerSecond(), "commander", victim);   // DESIGN: argument place or text format
+		}
+		for (const auto& army: M::Armies()) {
+			if (army.gaia || !army.dead || !deadSeen.insert(army.team).second) continue;
+			added |= marks.Add(M::Seconds(), "army", army.team);
+		}
+		if (added && !markFile.empty()) M::SetConfig("KardashevReplayMarks", marks.Saved(markFile));
+	}
+	void DrawMarks() {
+		if (!length || *length <= 0.0f || drawnMarks == marks.All().size()) return;
+		auto* timeline = HudKit::El("sv-tl");
+		if (timeline == nullptr) return;
+		drawnMarks = marks.All().size();
+		timeline->SetInnerRML(marks.Rml(*length));
+	}
+
+	void Refresh() {
+		const bool replay = M::Replay();
+		Class("sb-drive", "hidden", !(M::Spectating() || replay));
+		if (!(M::Spectating() || replay) || hidden) return;
+		const auto viewed = M::Army(M::MyTeam());
+		Text("sv-army", M::FullView() ? std::string("Observer") : Esc(viewed ? viewed->name : std::string()));
+		Class("sv-full", "on", M::FullView());
+		const float speed = M::WantedSpeed();
+		const bool paused = IsPaused();
+		const int index = B::StepIndex(speed);
+		// the slider may stand between two steps: the exact speed then
+		std::string label = "x" + HudKit::Number(B::StepSpeed(index), "%.2g") + Fmt(" (%+d)", index - B::NORMAL);
+		if (replay && std::abs(speed - B::StepSpeed(index)) > 0.01f) label = "x" + HudKit::Number(speed, "%.2f");   // DESIGN: the Lua's tolerance
+		Text("sv-speed", label);
+		Text("sv-pause", Finished() ? "Restart" : (paused ? "Play" : "Pause"));   // a finished replay offers a restart, not "Play"
+		Class("sv-pause", "on", paused);
+		if (replay) {
+			ScanMarks();
+			DrawMarks();
+			float now = M::Seconds();
+			if (demoEnded && length) now = std::min(now, *length);
+			const float shown = drag && length ? *drag * *length : now;
+			Text("sv-time", (drag ? "> " : "") + B::Time(shown) + " / " + B::Time(length));
+			const float part = length && *length > 0.0f ? std::min(1.0f, shown / *length) : 0.0f;
+			Style("sv-tl-fill", "width", std::min(1.0f, now / std::max(1.0f, length.value_or(1.0f))));
+			Style("sv-tl-knob", "left", part);
+			const int pos = slide.value_or(slider.Position(speed));
+			Text("sv-sl-read", Fmt("%+d", pos));
+			Style("sv-sl-fill", "width", slider.Fraction(pos));
+			Style("sv-sl-knob", "left", slider.Fraction(pos));
+			Class("sv-tl", "drag", drag.has_value());
+		}
+		Class("sv-tlrow", "hidden", !replay);
+		Class("sv-skip", "hidden", !replay);
+	}
+	static void Style(const char* id, const char* property, float part) {
+		if (auto* e = HudKit::El(id)) e->SetProperty(property, Percent(part));
+	}
+
+	static bool Over(const std::optional<HudKit::Rect>& r, float x, float y) {
+		return r && x >= r->x && x <= r->x + r->width && y >= r->y - REACH && y <= r->y + r->height + REACH;
+	}
+	static float Fraction(const HudKit::Rect& r, float x) { return std::max(0.0f, std::min(1.0f, (x - r.x) / r.width)); }
+
+	bool Press(float x, float y, int button) {
+		if (button != 1 || !M::Replay() || hidden) return false;
+		const auto timeline = HudKit::PanelRect("sv-tl");
+		if (length && Over(timeline, x, y)) {
+			if (const auto mark = marks.At(x, timeline->x, timeline->width, *length)) {
+				LOG("[REPLAYBAR] mark %s army %d at %d s clicked", mark->kind.c_str(), mark->team, mark->t);
+				Seek(static_cast<float>(mark->t));
+				return true;
+			}
+			drag = Fraction(*timeline, x);
+			Refresh();
+			return true;
+		}
+		const auto bar = HudKit::PanelRect("sv-sl");
+		if (!Over(bar, x, y)) return false;
+		slide = slider.AtFraction((x - bar->x) / bar->width);
+		Refresh();
+		return true;
+	}
+	void Move(float x) {
+		if (drag) {
+			if (const auto r = HudKit::PanelRect("sv-tl")) drag = Fraction(*r, x);
+			Refresh();
+		}
+		if (slide) {
+			if (const auto r = HudKit::PanelRect("sv-sl")) {
+				slide = slider.AtFraction((x - r->x) / r->width);
+				Refresh();
+			}
+		}
+	}
+	void Release(float x) {
+		if (drag) {
+			if (const auto r = HudKit::PanelRect("sv-tl")) drag = Fraction(*r, x);
+			const float part = *drag;
+			drag.reset();
+			if (length) Seek(part * *length);
+		}
+		if (slide) SetSliderSpeed(*slide);
+		slide.reset();
+	}
+
+	B::Slider slider;
+	B::Marks marks;
+	std::optional<float> length;              // seconds
+	std::optional<float> seekTo, drag;        // the fast-forward's target; the timeline knob held, 0..1
+	std::optional<int> slide;                 // the speed slider held, its position; the speed is set on release (UI-374)
+	std::optional<size_t> drawnMarks;
+	std::set<int> deadSeen;
+	std::string markFile;
+	bool seekPause = false, seekSent = false, demoEnded = false;
+	int lastFrame = -1;
+	float stalled = 0.0f, since = REFRESH;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudSpecbar, 8012, HudSpecbar)
+
+} // namespace KT1

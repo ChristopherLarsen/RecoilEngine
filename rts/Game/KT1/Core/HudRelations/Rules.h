@@ -1,0 +1,165 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U08 relations panel: the share and draw rules of LuaUI/lib/relations_ui.lua and the panel's markup. No engine include.
+
+#ifndef KT1_CORE_HUD_RELATIONS_RULES_H
+#define KT1_CORE_HUD_RELATIONS_RULES_H
+
+#include "../HudKit/Format.h"
+
+#include <optional>
+
+namespace KT1::Core::HudRelations {
+
+constexpr float SHARE = 0.25f;          // DESIGN: quick share, UI-SPEC 11.2 (share of my stored)
+constexpr float GIVE_DEFAULT = 0.5f;    // PLACEHOLDER: slider start (MCH-004 gift_share 0.5)
+
+inline float ShareAmount(float stored, float free, float share) {
+	return std::floor(std::min(stored * share, std::max(0.0f, free)));
+}
+
+enum class Offer { None, From, To };
+struct Army {
+	int team = 0;
+	std::string name;
+	bool ai = false, dead = false, otherAllyTeam = false;
+	std::string color;
+	Offer offer = Offer::None;          // enemies
+};
+struct Giving { int team = -1; float metal = GIVE_DEFAULT, energy = GIVE_DEFAULT; };
+
+struct View {
+	std::vector<Army> allies, enemies;
+	bool locked = false, giftsOff = false;
+	bool share = false, alliedVictory = true, draw = false;
+	std::string control;                // the mch_army_control value
+	bool recallPending = false;
+	std::string recallRefused;          // empty: the control is offered
+	std::optional<Giving> giving;
+};
+
+// what a control does; the panel carries it out
+enum class Act { Overflow, AlliedVictory, Recall, GiveUnits, GiveResources, Break, GiveConfirm, GiveCancel, Draw, Accept, OfferAlliance, None };
+struct Bind { std::string id; Act act; int team = -1; };
+struct Page { std::string rml; std::vector<Bind> binds; };
+
+// R5: a draw is possible only when every other army still in play is human
+inline bool DrawShown(const View& v) {
+	const auto ai = [](const Army& a) { return a.ai && !a.dead; };
+	return std::none_of(v.allies.begin(), v.allies.end(), ai) && std::none_of(v.enemies.begin(), v.enemies.end(), ai);
+}
+
+inline Page Render(const View& v) {
+	using HudKit::Esc;
+	Page page;
+	std::string& rml = page.rml;
+	const auto onOff = [](bool b) { return b ? "on" : "off"; };
+	struct Button { const char* key; const char* label; Act act; };
+	const auto row = [&](const Army& a, const std::vector<Button>& buttons) {
+		std::string spans;
+		for (const auto& b: buttons) {
+			const std::string id = "rel-" + std::to_string(a.team) + "-" + b.key;
+			spans += "<span class=\"ksmall\" id=\"" + id + "\">" + b.label + "</span>";
+			page.binds.push_back({id, b.act, a.team});
+		}
+		rml += std::string("<div class=\"rel-row") + (a.dead ? " dead" : "") + "\"><span class=\"sb-swatch\" style=\"background-color: " + a.color
+			+ ";\"></span><span class=\"rel-name\">" + (a.ai ? "[AI] " : "") + Esc(a.name) + (a.dead ? " (defeated)" : "") + "</span>" + spans + "</div>";
+	};
+
+	rml += "<div class=\"ohead\">Allies <span class=\"rel-note\">army control: " + Esc(v.control) + "</span></div>";
+	const std::string allied = std::string("<span class=\"ksmall\" id=\"rel-allied\">Allied victory: ") + onOff(v.alliedVictory) + "</span></div>";
+	if (!v.locked) {
+		rml += std::string("<div class=\"rel-row\"><span class=\"ksmall\" id=\"rel-overflow\">Share resources: ") + onOff(v.share) + "</span>" + allied;
+		page.binds.push_back({"rel-overflow", Act::Overflow});
+	} else {
+		rml += std::string("<div class=\"rel-row\"><span class=\"rel-none\">Share resources: ") + onOff(v.share) + " (teams locked)</span>" + allied;
+	}
+	page.binds.push_back({"rel-allied", Act::AlliedVictory});
+	if (v.recallPending || !v.recallRefused.empty()) {
+		rml += "<div class=\"rel-row\"><span class=\"rel-none\" id=\"rel-recall\" tip=\"Surrender\" tipdesc=\""
+			+ (v.recallPending ? std::string("Your request is pending.") : Esc(v.recallRefused)) + "\">Surrender (unavailable)</span></div>";
+	} else {
+		rml += "<div class=\"rel-row\"><span class=\"ksmall\" id=\"rel-recall\" tip=\"Surrender\" tipdesc=\"Ask your team to leave the battle.\">Surrender</span></div>";
+		page.binds.push_back({"rel-recall", Act::Recall});
+	}
+	if (v.allies.empty()) rml += "<div class=\"rel-none\">none</div>";
+	for (const auto& a: v.allies) {
+		std::vector<Button> b;
+		if (!a.dead && !a.ai) {
+			if (v.giftsOff) b.push_back({"units", "Give units (off)", Act::None});
+			else b.push_back({"units", "Give units", Act::GiveUnits});
+			b.push_back({"res", "Give resources", Act::GiveResources});
+		}
+		if (!a.dead && !v.locked && a.otherAllyTeam) b.push_back({"break", "Break", Act::Break});   // AI allies too (REL-BREAK-AI)
+		row(a, b);
+		if (v.giving && v.giving->team == a.team) {
+			rml += HudKit::Fmt("<div class=\"rel-give\">Material <input type=\"range\" id=\"rel-sm\" min=\"0\" max=\"100\" step=\"5\" value=\"%d\"/>"
+				" Power <input type=\"range\" id=\"rel-se\" min=\"0\" max=\"100\" step=\"5\" value=\"%d\"/>"
+				"<span class=\"ksmall\" id=\"rel-gok\">Confirm</span><span class=\"ksmall\" id=\"rel-gno\">Cancel</span></div>",
+				static_cast<int>(std::floor(v.giving->metal * 100.0f)), static_cast<int>(std::floor(v.giving->energy * 100.0f)));   // DESIGN: percent
+			page.binds.push_back({"rel-gok", Act::GiveConfirm});
+			page.binds.push_back({"rel-gno", Act::GiveCancel});
+		}
+	}
+	if (DrawShown(v)) {
+		rml += std::string("<div class=\"ohead\">Enemies <span class=\"ksmall\" id=\"rel-draw\">") + (v.draw ? "Withdraw draw" : "Offer draw") + "</span></div>";
+		page.binds.push_back({"rel-draw", Act::Draw});
+	} else {
+		rml += "<div class=\"ohead\">Enemies</div>";
+	}
+	if (v.enemies.empty()) rml += "<div class=\"rel-none\">none</div>";
+	for (const auto& a: v.enemies) {
+		std::vector<Button> b;
+		if (!a.dead && !a.ai && !v.locked) {
+			if (a.offer == Offer::From) b.push_back({"accept", "Accept alliance", Act::Accept});
+			else if (a.offer == Offer::To) b.push_back({"offered", "Offer sent", Act::None});
+			else b.push_back({"offer", "Offer alliance", Act::OfferAlliance});
+		}
+		row(a, b);
+	}
+	std::erase_if(page.binds, [](const Bind& b) { return b.act == Act::None; });
+	return page;
+}
+
+// Incoming alliance offers and the recall vote (UIA-097, UI-321): arrival order, the vote first, one answer per sender.
+struct Incoming { int team = -1; std::string name; bool recall = false; };
+class OfferQueue {
+public:
+	const Incoming* Front() const { return offers.empty() ? nullptr : &offers.front(); }
+	bool Empty() const { return offers.empty(); }
+	void Push(int team, std::string name) { offers.push_back({team, std::move(name), false}); }
+	std::optional<Incoming> Answer() {
+		if (offers.empty()) return std::nullopt;
+		Incoming first = offers.front();
+		offers.erase(offers.begin());
+		if (!first.recall) std::erase_if(offers, [&](const Incoming& o) { return !o.recall && o.team == first.team; });
+		return first;
+	}
+	// true: the queue changed
+	bool Recall(bool asked) {
+		const auto held = std::find_if(offers.begin(), offers.end(), [](const Incoming& o) { return o.recall; });
+		if (asked == (held != offers.end())) return false;
+		if (asked) offers.insert(offers.begin(), Incoming{-1, {}, true});
+		else offers.erase(held);
+		return true;
+	}
+	// a standing offer seen on a scan; true: newly queued
+	bool Scan(int team, const std::string& name, bool proposes) {
+		const auto at = std::find(seen.begin(), seen.end(), team);
+		if (!proposes) {
+			if (at != seen.end()) seen.erase(at);
+			return false;
+		}
+		if (at != seen.end()) return false;
+		seen.push_back(team);
+		Push(team, name);
+		return true;
+	}
+
+private:
+	std::vector<Incoming> offers;
+	std::vector<int> seen;
+};
+
+} // namespace KT1::Core::HudRelations
+
+#endif

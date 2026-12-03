@@ -1,0 +1,256 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U06: alerts and the notification manager (code/LuaUI/Widgets/hud_alerts.lua).
+
+#include "Game/KT1/Core/HudAlerts/Alerts.h"
+#include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "System/Log/ILog.h"
+
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+namespace A = Core::HudAlerts;
+namespace M = HudMatch;
+constexpr char NAME[] = "HudAlerts";
+constexpr char MANAGER[] = "notifymgr";
+constexpr float FAR_U = 0.7f;             // DESIGN: past this zoom the jump also comes in (docs/ui/camera.md)
+constexpr float GLIDE = 0.25f;            // DESIGN: seconds, none with reduced motion
+constexpr float QUICK_ZOOM = 1200.0f;     // DESIGN: hud_mminput.lua QUICK_ZOOM's fallback
+
+class HudAlerts final: public HudKit::Panel {
+public:
+	HudAlerts(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_alerts.lua")) {}
+
+protected:
+	void Attach() override {
+		OnClick("nm-close", [this] { CloseManager(); });
+	}
+	void Taken() override { dirty = true; }
+
+	void Update(float dt) override {
+		since += dt;
+		if (since >= 1.0f) {
+			since = 0.0f;
+			const int team = M::MyTeam();
+			const auto count = M::TeamParam(L, team, "mch_count"), cap = M::TeamParam(L, team, "mch_cap");
+			const auto number = [](const HudKit::Value& v) {
+				const auto* f = std::get_if<float>(&v);
+				return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
+			};
+			if (alerts.Cap(number(count), number(cap), HudKit::Now())) Raise("unit_cap", "limits", "Unit cap reached", "caution");
+		}
+		if (alerts.Expire(HudKit::Now())) dirty = true;
+		if (!dirty) return;
+		dirty = false;
+		if (auto* e = HudKit::El("alerts")) e->SetInnerRML(alerts.Rml());
+		// R2: a positioned alert is a link; a click dismisses a critical one
+		for (size_t i = 0; i < alerts.Rows().size(); ++i) {
+			const auto& row = alerts.Rows()[i];
+			if (row.pos || row.level == "critical") OnClick("al-" + std::to_string(i + 1), [this, id = row.id] { Dismiss(id); });
+		}
+	}
+
+	int Event(const std::string& name) override {
+		const int unit = static_cast<int>(ArgNumber(0, -1)), def = static_cast<int>(ArgNumber(1, -1)), team = static_cast<int>(ArgNumber(2, -1));   // DESIGN: argument place or text format
+		if (name == "damaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(4) ? -1 : static_cast<int>(ArgNumber(4)));   // DESIGN: argument place or text format
+		else if (name == "finished") Finished(unit, def, team);
+		else if (name == "destroyed") Destroyed(unit, def, team);
+		else if (name == "economy") Economy();
+		else if (name == "raise") {
+			std::optional<A::Pos> pos;
+			if (!ArgNil(4)) pos = A::Pos{ArgNumber(4), ArgNumber(5), ArgNumber(6)};   // DESIGN: argument place or text format
+			Raise(ArgString(0), ArgString(1), ArgString(2), ArgString(3), pos);   // DESIGN: argument place or text format
+		} else if (name == "jump") Jump();
+		else if (name == "live") return PushLive();
+		else if (name == "count") {
+			lua_pushinteger(L, static_cast<int>(alerts.Rows().size()));
+			return 1;
+		} else if (name == "hidden") HudKit::Class("alerts", "hidden", hidden);
+		else if (name == "manager") Manager();
+		else if (name == "closemanager") CloseManager();
+		else if (name == "top") managerOpen = ArgBool(0);
+		return 0;
+	}
+
+private:
+	bool Enabled(const char* category) const {
+		lua_getfield(L, 1, "profile");
+		bool off = false;
+		if (lua_istable(L, -1)) {
+			lua_getfield(L, -1, "alertsOff");
+			if (lua_istable(L, -1)) {
+				lua_getfield(L, -1, category);
+				off = lua_toboolean(L, -1);
+				lua_pop(L, 1);
+			}
+			lua_pop(L, 1);
+		}
+		lua_pop(L, 1);
+		return !off;
+	}
+	void SetOff(const char* category, bool off) {
+		lua_getfield(L, 1, "profile");
+		if (lua_istable(L, -1)) {
+			lua_getfield(L, -1, "alertsOff");
+			if (!lua_istable(L, -1)) {
+				lua_pop(L, 1);
+				lua_newtable(L);
+				lua_pushvalue(L, -1);
+				lua_setfield(L, -3, "alertsOff");   // the profile, under the new table and its copy
+			}
+			if (off) lua_pushboolean(L, true);
+			else lua_pushnil(L);
+			lua_setfield(L, -2, category);
+			lua_pop(L, 1);
+		}
+		lua_pop(L, 1);
+	}
+
+	void Raise(const std::string& kind, const std::string& category, const std::string& text, const std::string& level,
+		std::optional<A::Pos> pos = std::nullopt) {
+		if (!Enabled(category.c_str())) return;
+		const float now = HudKit::Now();
+		if (pos) {
+			alerts.Remember(kind, *pos, now);
+			if (A::Indicated(kind, category)) Call("WG.hudOverlays.AddPing", {pos->x, pos->y, pos->z, text});   // R5
+		}
+		if (!alerts.Raise(kind, text, level, pos, now)) return;
+		LOG("[Alert] %s", text.c_str());
+		dirty = true;
+	}
+	std::optional<A::Pos> Place(int unit) const {
+		const auto facts = M::Unit(L, unit);
+		if (!facts.valid) return std::nullopt;
+		return A::Pos{facts.x, facts.y, facts.z};
+	}
+
+	void Damaged(int unit, int def, int team, float damage, int attackerTeam) {
+		if (team != M::MyTeam() || damage <= 0.0f) return;
+		if (attackerTeam >= 0 && M::Allied(attackerTeam, team)) return;
+		const auto facts = M::Def(def);
+		const auto pos = Place(unit);
+		if (!facts.commandUnit) {
+			Raise("attack", "attack", facts.valid && facts.fixed ? "Base under attack" : "Units under attack", "caution", pos);
+			return;
+		}
+		Raise("commander_attack", "commander", "Commander under attack", "caution", pos);
+		const auto u = M::Unit(L, unit);
+		if (!u.valid || u.maxHealth <= 0.0f) return;
+		if (const auto percent = alerts.CommanderStep(unit, u.health / u.maxHealth))
+			Raise("commander_health", "commander", Core::HudKit::Fmt("Commander health below %d%%", *percent), "critical", pos);
+	}
+	void Finished(int unit, int def, int team) {
+		if (team != M::MyTeam()) return;
+		const auto facts = M::Def(def);
+		if (facts.valid && facts.fixed) Raise("built", "built", "Construction complete: " + facts.title, "", Place(unit));
+	}
+	void Destroyed(int unit, int def, int team) {
+		alerts.Forget(unit);
+		if (team != M::MyTeam()) return;
+		if (M::Def(def).commandUnit) {
+			Raise("commander_lost", "commander", "Commander destroyed", "critical", Place(unit));
+			return;
+		}
+		const auto u = M::Unit(L, unit);   // never from a unit under construction
+		if (!u.valid || u.build >= 1.0f) Raise("unit_lost", "attack", "Unit lost", "caution", Place(unit));
+	}
+	// the economy panel's state, once a second: Power cur, max, spend, net, then Material cur, max, net
+	void Economy() {
+		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
+		const float cur = ArgNumber(0), max = ArgNumber(1);
+		if (max > 0.0f) {
+			if (cur <= EMPTY && ArgNumber(2) > 0.0f) Raise("resource", "resource", "Power depleted", "critical");   // DESIGN: argument place or text format
+			else if (cur < LOW * max && ArgNumber(3) < 0.0f) Raise("resource", "resource", "Power low", "caution");   // DESIGN: argument place or text format
+		}
+		constexpr int MATERIAL = 4;                 // DESIGN: the Material values' first argument
+		const float mcur = ArgNumber(MATERIAL), mmax = ArgNumber(MATERIAL + 1);
+		if (mmax > 0.0f && mcur >= mmax - EMPTY && ArgNumber(MATERIAL + 2) > 0.0f) Raise("resource", "resource", "Material storage full", "");   // DESIGN: argument place or text format
+	}
+
+	// R2/R3: centre the view on an alert's place, keeping zoom and heading; from the far end of our camera's zoom it comes in
+	void Centre(const A::Pos& p) {
+		const auto camera = M::CameraState();
+		const float glide = Reduced() ? 0.0f : GLIDE;
+		const auto field = [&](const char* key, float def) {
+			const auto found = camera.state.find(key);
+			return found == camera.state.end() ? def : found->second;
+		};
+		if (camera.name == "kardashev" && field("u", 0.0f) > FAR_U) {
+			auto state = std::make_shared<HudKit::Table>();
+			state->fields = {{"px", p.x}, {"py", p.y}, {"pz", p.z}, {"dist", std::min(field("dist", QUICK_ZOOM), QUICK_ZOOM)}};
+			Call("Spring.SetCameraState", {state, glide});
+			return;
+		}
+		Call("Spring.SetCameraTarget", {p.x, p.y, p.z, glide});
+	}
+	bool Reduced() const {
+		const auto v = Profile("reducemotion");
+		const auto* b = std::get_if<bool>(&v);
+		return b != nullptr ? *b : !std::holds_alternative<std::monostate>(v);
+	}
+	void Jump() {
+		const auto jump = alerts.Jump(HudKit::Now());
+		if (!jump.target) return;
+		if (jump.first) Call("WG.hudCamera.Remember");   // R4: camera back returns before the sequence
+		Centre(jump.target->pos);
+	}
+	void Dismiss(int id) {
+		const auto row = alerts.Find(id);
+		if (!row) return;
+		if (row->pos) {
+			Call("WG.hudCamera.Remember");
+			Centre(*row->pos);
+		}
+		if (row->level == "critical") {
+			alerts.Remove(id);
+			dirty = true;
+		}
+	}
+	int PushLive() const {
+		const auto list = alerts.Live(HudKit::Now());
+		lua_createtable(L, static_cast<int>(list.size()), 0);
+		int i = 0;
+		for (const auto& p: list) {
+			auto row = std::make_shared<HudKit::Table>();
+			row->fields = {{"kind", p.kind}, {"x", p.pos.x}, {"y", p.pos.y}, {"z", p.pos.z}};
+			HudKit::PushValue(L, row);
+			lua_rawseti(L, -2, ++i);
+		}
+		return 1;
+	}
+
+	void RenderManager() {
+		if (auto* e = HudKit::El("nm-list")) e->SetInnerRML(A::ManagerRml([this](const char* id) { return Enabled(id); }));
+		for (size_t i = 0; i < A::CATEGORIES.size(); ++i) {
+			OnClick("nm-" + std::to_string(i + 1), [this, i] {
+				SetOff(A::CATEGORIES[i].id, Enabled(A::CATEGORIES[i].id));
+				RenderManager();
+			});
+		}
+	}
+	void Manager() {   // pressing again closes; the widget says first whether the dialog is on top ("top")
+		if (managerOpen) {
+			CloseManager();
+			return;
+		}
+		RenderManager();
+		Call("WG.hudNative.OpenModal", {std::string(NAME), std::string(MANAGER), std::string("closemanager")});
+	}
+	void CloseManager() {
+		Call("WG.hud.SaveProfile");
+		Call("WG.hudModal.Closed", {std::string(MANAGER)});
+	}
+
+	A::Alerts alerts;
+	bool dirty = false, managerOpen = false;
+	float since = 0.0f;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudAlerts, 8052, HudAlerts)
+
+} // namespace KT1
