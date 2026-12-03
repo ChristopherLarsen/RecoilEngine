@@ -21,6 +21,7 @@ std::string KeyName(const std::string& id);       // an action's first key, empt
 // native handlers; a panel that goes off takes its own away
 void Register(const std::string& id, const void* owner, std::function<void()> fn);
 void Forget(const void* owner);
+bool Has(const std::string& id);
 bool Run(const std::string& id);                  // false: no native handler
 
 } // namespace KT1::HudActions

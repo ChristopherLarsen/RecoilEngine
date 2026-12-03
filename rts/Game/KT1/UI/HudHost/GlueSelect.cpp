@@ -6,13 +6,14 @@
 #include "Glue.h"
 
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudStores.h"
 
 #include <algorithm>
 
 namespace KT1::HudGlue {
 namespace {
 
-std::vector<int> inspected;
+std::vector<int>& inspected = hudInspected;
 
 const std::vector<int>& Inspected() {
 	std::erase_if(inspected, [](int u) { return !HudUnits::Valid(u); });

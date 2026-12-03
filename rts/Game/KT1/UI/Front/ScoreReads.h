@@ -18,7 +18,7 @@ struct ScoreFacts {
 	bool recorder = false;              // the recorder gadget ran
 };
 ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners);
-std::string Badge(const Core::Front::Catalog& catalog, const std::string& side);   // LuaUI/lib/faction_badge.lua
+std::string Badge(const Core::Front::Catalog& catalog, const std::string& side, const std::string& style = {});   // LuaUI/lib/faction_badge.lua
 
 } // namespace KT1::Front
 

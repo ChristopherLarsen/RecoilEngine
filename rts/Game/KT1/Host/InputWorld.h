@@ -1,0 +1,38 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 input family: what the cursor, the range rings and the camera read of units and definitions, with the Spring call-outs'
+// own disclosure.
+
+#ifndef KT1_HOST_INPUT_WORLD_H
+#define KT1_HOST_INPUT_WORLD_H
+
+#include "HudUnitReads.h"
+#include "Game/KT1/Core/Input/Rings.h"
+
+namespace KT1::Input {
+
+std::vector<Core::Input::RangeWeapon> RangesOf(int def);       // UnitDefs[def].weapons with a range
+float BuildDistance(int def);                                  // 0: none
+bool Switchable(int def);                                      // onOffable
+bool Active(int unit);                                         // Spring.GetUnitIsActive
+std::vector<int> AlliedInView();                               // Spring.GetVisibleUnits(-1, 30, true) of my ally team
+struct Sphere { HudUnits::Spot at; float radius = 0; };
+std::optional<Sphere> SphereOf(lua_State* L, int unit);        // the mid position and the radius of a unit in sight
+float RadiusOf(int unit);                                      // Spring.GetUnitRadius
+struct Sizes { int x = 0, z = 0; };
+Sizes SizesOf(int def);
+bool InView(const HudUnits::Spot& at, float radius);           // Spring.IsSphereInView
+
+bool ShieldUp(lua_State* L, int unit);                         // Spring.GetUnitShieldState
+int Carrier(int unit, int hops);                               // the outermost transport, else the unit
+bool Carried(int unit);
+bool Cloaked(int unit);
+bool Icon(int unit);                                           // Spring.IsUnitIcon
+bool TargetDef(int def, bool& repairable, bool& reclaimable, bool& capturable);
+bool CanLoad(int transport, int def);                          // it is a transport that can take a unit of that kind
+bool FeatureReclaimable(int feature);
+bool UnitCommand(int type);                                    // a command type that takes a unit
+bool KeyDown(int key);                                         // Spring.GetKeyState
+
+} // namespace KT1::Input
+
+#endif

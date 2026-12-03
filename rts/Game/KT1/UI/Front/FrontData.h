@@ -24,6 +24,8 @@ public:
 	static std::string GameVersion();
 	static std::string BuildLine();                        // LuaUI/lib/build_stamp.lua Line
 	static bool Rated(const Core::Front::Config& cfg);     // MCH-001 R7, before the start
+	static bool RatedMatch();                              // the running match's options (mch_logic.lua RatedFromOptions)
+	static Core::Front::Catalog Races();                   // a catalog with the races alone
 	static std::optional<std::string> OptionsText(const std::map<std::string, Core::Front::Value>& options);   // mch_logic.lua OptionsText
 	static bool Installed(const std::string& map);
 	static bool Exists(const std::string& file);

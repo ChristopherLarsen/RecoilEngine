@@ -93,6 +93,10 @@ CLuaUI::CLuaUI()
 	const std::string file = (CFileHandler::FileExists("luaui.lua", mode) ? "luaui.lua": "LuaUI/main.lua");
 	std::string code = LoadFile(file, mode);
 
+	// KT1: a game whose HUD is the engine's has no LuaUI/main.lua (Game/KT1/UI/HudHost/Handler.h)
+	if (code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP))
+		code = "local k = Spring.KT1 and Spring.KT1.HudHost if k and k.Main then k.Main() end";
+
 	LOG("LuaUI Entry Point: \"%s\"", file.c_str());
 	LOG("LuaSocket Support: %s", (luaSocketEnabled? "enabled": "disabled"));
 
