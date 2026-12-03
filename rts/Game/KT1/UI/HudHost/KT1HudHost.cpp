@@ -5,12 +5,13 @@
 // Replaces:   code/LuaUI/Widgets/hud_core.lua, hud_status.lua, code/LuaUI/lib/hud_driver.lua, hud_native.lua
 // Switch:     none that matters: the HUD runs whatever mod option kt1_hudhost says (hud_off=1 starts a match without it)
 // Reads:      the view size and the context "hud"; no Sim/ include
-// Lua:        Spring.KT1.HudHost = { Core, Widgets, Bind }, for LuaUI/main.lua
+// Lua:        Spring.KT1.HudHost = { Core, Icons, Widgets, Bind }, for LuaUI/main.lua
 // Doc:        game-build docs/engine/rules/hudhost.md
 
 #include "HudStore.h"
 #include "HudDocument.h"
 #include "HudStatusPanel.h"
+#include "IconsWidget.h"
 
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/HudDriver.h"
@@ -34,6 +35,7 @@ public:
 	void Start() override { DrawPhases::Add(this); }
 	void PushLua(lua_State* L) override {
 		LuaPushNamedCFunc(L, "Core", HudCore::LCore);
+		LuaPushNamedCFunc(L, "Icons", IconsWidget::LMake);
 		LuaPushNamedCFunc(L, "Widgets", HudDriver::LWidgets);
 		LuaPushNamedCFunc(L, "Bind", HudDriver::LBind);
 	}
