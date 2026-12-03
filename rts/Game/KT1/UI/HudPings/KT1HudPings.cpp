@@ -264,6 +264,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(HudPings, 8092, HudPings)
+KT1_REGISTER_SYSTEM(HudPings, 8096, HudPings)
 
 } // namespace KT1

@@ -205,6 +205,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(HudOverlays, 8093, HudOverlays)
+KT1_REGISTER_SYSTEM(HudOverlays, 8097, HudOverlays)
 
 } // namespace KT1

@@ -202,6 +202,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(HudCapture, 8094, HudCapture)
+KT1_REGISTER_SYSTEM(HudCapture, 8098, HudCapture)
 
 } // namespace KT1

@@ -165,7 +165,7 @@ int LDiagSet(lua_State* L) {                       // id, value
 	const std::string id = luaL_checkstring(L, 1);
 	const bool on = lua_toboolean(L, 2) != 0;
 	const std::string word = lua_type(L, 2) == LUA_TSTRING ? lua_tostring(L, 2) : "";
-	SetNow(L, id, 2);
+	SetNow(L, id, 2);                              // DESIGN: the value
 	if (id == "diag_hud") {                        // the panels hide (L5); dialogs stay; F11 also restores
 		lua_pushboolean(L, !on);
 		CallWg(L, "hud.SetHidden", 1, 0);

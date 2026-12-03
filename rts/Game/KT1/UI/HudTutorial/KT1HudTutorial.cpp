@@ -493,6 +493,6 @@ private:
 
 } // namespace
 
-KT1_REGISTER_SYSTEM(HudTutorial, 8095, HudTutorial)
+KT1_REGISTER_SYSTEM(HudTutorial, 8099, HudTutorial)
 
 } // namespace KT1
