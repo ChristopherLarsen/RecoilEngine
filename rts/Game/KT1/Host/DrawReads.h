@@ -24,6 +24,7 @@ struct ViewerView {
 	bool spectating = false;
 	bool fullView = false;
 	bool fullSelect = false;
+	bool globalLos = false;    // GetGlobalLos of the local ally team (lobby fog None)
 };
 
 // a unit the viewer sees: allied, in sight or on radar, or any with a full view
@@ -90,6 +91,8 @@ struct UnitDefView {
 	bool isFactory = false;      // UnitDefs[].isFactory
 	bool canFly = false;         // UnitDefs[].canFly
 	float speed = 0.0f;          // UnitDefs[].speed, elmos a second
+	bool immobile = false;       // UnitDefs[].isImmobile
+	float sight = 0.0f;          // UnitDefs[].sightDistance, elmos
 	float wantedHeight = 0.0f;   // UnitDefs[].wantedHeight (= cruiseAltitude), elmos
 };
 
@@ -109,6 +112,7 @@ struct FeatureView {
 	float3 pos;
 	float3 midPos;
 	float radius = 0.0f;
+	float heading = 0.0f;      // GetFeatureHeading, degrees
 	float3 colVolScales;       // GetFeatureCollisionVolumeData's first three
 };
 

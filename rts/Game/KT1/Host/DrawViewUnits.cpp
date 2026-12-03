@@ -20,6 +20,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Models/ModelsMemStorage.h"
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -143,12 +144,17 @@ ViewerView DrawView::Viewer() const {
 	v.spectating = gu->spectating;
 	v.fullView = gu->spectatingFullView;
 	v.fullSelect = gu->spectatingFullSelect;
+	v.globalLos = losHandler != nullptr && teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->GetGlobalLOS(gu->myAllyTeam);
 	return v;
 }
 
 int DrawView::TeamCount() const { return teamHandler.ActiveTeams(); }
 
 int DrawView::TeamAllyTeam(int team) const { return teamHandler.IsValidTeam(team) ? teamHandler.AllyTeam(team) : -1; }
+
+bool DrawView::TeamsAllied(int a, int b) const {
+	return teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(b) && teamHandler.AlliedTeams(a, b);
+}
 
 bool DrawView::TeamColour(int team, float (&rgba)[4]) const {
 	if (!teamHandler.IsValidTeam(team)) return false;
@@ -181,6 +187,17 @@ void DrawView::ReadVisibleUnitsInQuadOrder(int readAllyTeam, bool fullRead, Visi
 }
 
 bool DrawView::Visible(int id) const { return SeenUnit(id) != nullptr; }
+
+bool DrawView::Carried(int id) const {
+	const CUnit* u = unitHandler.GetUnit(id);
+	return u != nullptr && u->GetTransporter() != nullptr;
+}
+
+float DrawView::Heading(int id) const {
+	const CUnit* u = SeenUnit(id);
+	constexpr float TURN_DEGREES = 360.0f, TURN_UNITS = 65536.0f;   // DESIGN (stock): a heading is a 16-bit turn
+	return u != nullptr ? u->heading * (TURN_DEGREES / TURN_UNITS) : 0.0f;
+}
 
 bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	const CUnit* u = SeenUnit(id);
