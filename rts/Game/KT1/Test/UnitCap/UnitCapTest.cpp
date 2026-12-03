@@ -218,7 +218,7 @@ KT1_CASE("UCAP-MODE-ARCHIVE-DEFAULT", "UnitCap package default is opt-out, with 
 	KT1_CHECK(marker == "gamedata/kt1/defaults/unitcap-v1.txt");
 	KT1_CHECK(DefaultOnArchiveMarker("match") == "gamedata/kt1/defaults/match-v1.txt");
 	for (const bool archiveHasMarker : {false, true}) {
-		const SystemSwitch unitCap{"UnitCap", "match", true, true, marker != nullptr && archiveHasMarker};
+		const SystemSwitch unitCap{"UnitCap", "match", true, true, !marker.empty() && archiveHasMarker};
 		KT1_CHECK(Resolve(unitCap, "", "").mode == (archiveHasMarker ? SwitchMode::On : SwitchMode::Off));
 		KT1_CHECK(Resolve(unitCap, "", "0").mode == SwitchMode::Off);
 		KT1_CHECK(Resolve(unitCap, "", "check").mode == SwitchMode::Check);
