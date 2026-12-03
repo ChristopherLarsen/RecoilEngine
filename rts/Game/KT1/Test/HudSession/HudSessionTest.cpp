@@ -18,7 +18,7 @@ KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {
 	r.paused = true;
 	r.elapsed = 3.5f;
 	KT1_CHECK(!CanPause(r) && !CanResume(r).ok);
-	KT1_CHECK_EQ(CanResume(r).wait.value(), 7);
+	KT1_CHECK(CanResume(r).wait.value() == 7);
 	r.elapsed = 10.5f;
 	KT1_CHECK(CanResume(r).ok);
 	r.elapsed = 0.0f;
