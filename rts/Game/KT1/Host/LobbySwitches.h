@@ -3,6 +3,7 @@
 #ifndef KT1_HOST_LOBBY_SWITCHES_H
 #define KT1_HOST_LOBBY_SWITCHES_H
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,8 @@ struct lua_State;
 
 namespace KT1::LobbySwitches {
 void PushLua(lua_State* L);
+// The packaged catalog's switches at their defaults, "0" or "1"; empty without a valid catalog.
+std::map<std::string, std::string> CatalogDefaults();
 
 // These hooks are active only during the protected option read in this Lua VM.
 bool InOptionRead(lua_State* L);
