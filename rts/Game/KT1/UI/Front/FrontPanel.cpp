@@ -69,6 +69,19 @@ void FrontPanel::WriteProfile(const Value& key, const Value& value) const {
 	}
 	lua_pop(L, 1);
 }
+void FrontPanel::AskOutside() const {
+	lua_pushnil(L);
+	lua_setfield(L, 1, "frontOutside");
+	lua_pushboolean(L, true);
+	lua_setfield(L, 1, "frontAsk");
+}
+bool FrontPanel::GivenOutside() {
+	lua_getfield(L, 1, "frontOutside");
+	const bool given = lua_istable(L, -1);
+	if (given) host->outside = ReadLua(L, -1);
+	lua_pop(L, 1);
+	return given;
+}
 int FrontPanel::Access(Screen* screen) {
 	if (screen == nullptr) return 0;
 	std::vector<Value> args;

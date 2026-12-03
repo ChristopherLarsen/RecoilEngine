@@ -41,7 +41,7 @@ protected:
 		return {-1100, {   // DESIGN: the widget's layer
 			{"step", "", "", {"hudSession.MenuOpen", "actions"}},
 			{"callin", "GameOver", "over"},
-			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus"}},
+			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus", "keyMods.shift"}},
 			{"api", "feGame.OpenMenu", "openmenu"},
 			{"api", "feGame.Go", "go"},
 			{"api", "feGame.Back", "back"},
@@ -83,6 +83,7 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (!menu) return 0;
+		Drain();                           // a click this frame comes before what is asked now
 		const int results = Handle(name);
 		Drain();
 		return results;
@@ -117,11 +118,12 @@ private:
 		}
 		return 0;
 	}
-	// arguments: a HUD dialog on top, a text field, the key, a repeat
+	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
+	// arguments: a HUD dialog on top, a text field, Shift, the key, a repeat
 	bool Key() {
 		if ((!host->DialogOpen() && !menu->Page()) || !ArgNil(0) || !ArgNil(1)) return false;
-		if (ArgBool(3)) return true;   // DESIGN: the arguments' places
-		return menu->Key(static_cast<int>(ArgNumber(2)), KeyInput::GetKeyModState(KMOD_SHIFT));   // DESIGN: the arguments' places
+		if (ArgBool(4)) return true;   // DESIGN: the arguments' places
+		return menu->Key(static_cast<int>(ArgNumber(3)), Shift());   // DESIGN: the arguments' places
 	}
 	int State(const std::string& key) {
 		if (key == "dialog") lua_pushboolean(L, host->DialogOpen());
