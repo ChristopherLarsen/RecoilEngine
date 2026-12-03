@@ -550,7 +550,6 @@ bool Listed(lua_State* L, int only, const std::string& base) {   // main.lua's l
 }
 
 } // namespace
-
 void SetDoorFunctions(DoorFunctions run) { doorFunctions = run; }
 int Send(lua_State* L, const char* panel, const char* event, int count) {
 	if (auto* l = Find(panel)) return Event(L, *l, event, count);
