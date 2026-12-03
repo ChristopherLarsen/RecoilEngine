@@ -1,0 +1,53 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Pickup: the rule class, shared by its files (KT1Pickup.cpp says what it does).
+
+#ifndef KT1_RULES_PICKUP_RULE_H
+#define KT1_RULES_PICKUP_RULE_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Pickup/PickupState.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+
+namespace KT1 {
+
+class Pickup : public Rule {
+public:
+	Pickup();
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::Pickup::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static Pickup* Find();   // the running rule, else nullptr
+
+	// false: taken as a pickup. ferry: the transport runs one (GG.Ord.ferries)
+	bool Allow(int32_t unit, int32_t team, int32_t cmd, const std::vector<float>& params, bool shift, bool internal, bool ferry);
+	void Take(int32_t transport, int32_t cargo, bool shift);
+	bool Loading(int32_t transport, int32_t cargo);   // its pickup order still runs
+	bool Loaded(int32_t cargo, int32_t transport);    // false: not one of a load
+	void Destroyed(int32_t unit);
+	void Frame(int32_t f);
+
+	Core::Pickup::State state;
+	std::vector<Doors::Note> notes;   // "drop" { cargo }, why
+
+private:
+	const Core::Pickup::Kind* KindOf(const CUnit* t) const;
+	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
+	void Forget(int32_t transport, int32_t cargo, bool stop);
+	void EndIfEmpty(int32_t transport);
+	void Drop(int32_t transport, int32_t cargo, const char* why, bool stop);
+	void Strand(int32_t transport, int32_t cargo);
+	void Replan(int32_t transport);
+	void Step(int32_t transport, int32_t f);
+	bool Goal(CUnit& t, Core::Pickup::Job& job, float reach, int32_t f);
+	void Walk(CUnit& t, int32_t cargo, bool there, float d, float reach, int32_t f, bool& ended);
+	bool giving = false;                              // inside an order of its own; not kept between calls
+};
+
+} // namespace KT1
+
+#endif

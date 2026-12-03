@@ -1,0 +1,66 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: factory rally, exit and assist (ord_rally.lua, fac_guard.lua): what the rule keeps. No engine include.
+
+#ifndef KT1_CORE_RALLY_STATE_H
+#define KT1_CORE_RALLY_STATE_H
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <vector>
+
+namespace KT1::Core::Rally {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+
+struct KeptOrder {
+	int32_t cmd = 0, target = -1;
+	bool point = true;
+	float x = 0, y = 0, z = 0;
+	template<class A> void Walk(A& a) { a(cmd, target, point, x, y, z); }
+};
+struct Point {   // map units
+	float side = 0, fwd = 0;
+	template<class A> void Walk(A& a) { a(side, fwd); }
+};
+struct Held {    // ECO-012 v4 R3 (b): at rest until
+	int32_t at = 0;
+	float speed = 0;
+	template<class A> void Walk(A& a) { a(at, speed); }
+};
+struct Leaving {   // an aircraft or ship with a rally, watched for the engine's own step
+	int32_t fac = 0, at = 0, till = 0, given = 0;
+	float fx = 0, fz = 0;
+	bool hasSide = false, sideGiven = false;
+	float x = 0, y = 0, z = 0;   // the side point
+	std::optional<int32_t> sideTag;
+	template<class A> void Walk(A& a) { a(fac, at, till, given, fx, fz, hasSide, sideGiven, x, y, z, sideTag); }
+};
+struct Assist {   // FactoryGuard.h AssistRecord
+	int32_t of = -1, at = 0, n0 = 0, def = 0, waitAt = 0;
+	bool waiting = false;
+	template<class A> void Walk(A& a) { a(of, at, n0, def, waitAt, waiting); }
+};
+struct Values {
+	float moveOffDelay = 0, exitSide = 0, exitFwd = 0, assistStart = 0;   // seconds, map units, map units, seconds
+	template<class A> void Walk(A& a) { a(moveOffDelay, exitSide, exitFwd, assistStart); }
+};
+struct State {
+	Values values;
+	std::map<int32_t, std::vector<Point>> points, pointsSet;   // by factory def; pointsSet: a test's
+	std::map<int32_t, std::vector<KeptOrder>> rally;           // by factory
+	std::map<int32_t, Held> held;
+	std::map<int32_t, Leaving> leaving;
+	std::map<int32_t, Assist> assist;                          // by assisting factory
+	template<class A> void Walk(A& a) { a(values, points, pointsSet, rally, held, leaving, assist); }
+	const std::vector<Point>* PointsOf(int32_t def) const {
+		const auto s = pointsSet.find(def);
+		if (s != pointsSet.end()) return &s->second;
+		const auto it = points.find(def);
+		return it != points.end() ? &it->second : nullptr;
+	}
+};
+
+} // namespace KT1::Core::Rally
+
+#endif
