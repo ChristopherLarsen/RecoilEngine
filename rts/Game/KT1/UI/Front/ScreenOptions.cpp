@@ -210,7 +210,7 @@ private:
 	std::string List() {
 		if (tab == "Controls") return Controls();
 		std::string t;
-		const auto hint = host.outside.At(Value("hint")).Str();   // the frame-rate ladder stepped settings down: the preset below
+		const auto hint = Video::Hint();
 		if (tab == "Video" && !hint.empty()) t += "<div class=\"th-help op-note\" id=\"op-fpshint\">" + TE("options.video.fpshint", One(T("options.preset." + hint))) + "</div>";
 		bool any = false;
 		for (size_t i = 0; i < rows.size(); ++i) {

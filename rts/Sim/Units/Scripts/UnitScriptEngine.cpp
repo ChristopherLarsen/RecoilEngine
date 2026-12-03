@@ -8,6 +8,7 @@
 #include "CobFileHandler.h"
 #include "UnitScript.h"
 #include "UnitScriptFactory.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -36,7 +37,8 @@ CR_REG_METADATA(CUnitScriptEngine, (
 	CR_MEMBER(nativeScripts),
 
 	// always null when saving
-	CR_IGNORED(currentScript)
+	CR_IGNORED(currentScript),
+	CR_IGNORED(lastNativeFrame)
 ))
 
 
@@ -141,6 +143,8 @@ void CUnitScriptEngine::RemoveNativeInstance(CUnitScript* instance)
 
 void CUnitScriptEngine::NativeFrame(int frame)
 {
+	if (frame == lastNativeFrame) return;   // once a frame: the base unit-script gadget, or Tick without it
+	lastNativeFrame = frame;
 	for (CUnitScript* script : nativeScripts)
 		script->NativeFrame(frame);
 }
@@ -149,6 +153,7 @@ void CUnitScriptEngine::Tick(int deltaTime)
 {
 	SCOPED_TIMER("CUnitScriptEngine::Tick");
 
+	NativeFrame(gs->GetLuaSimFrame());
 	cobEngine->Tick(deltaTime);
 
 	// tick all (COB or LUS) script instances that have registered themselves as animating

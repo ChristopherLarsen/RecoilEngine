@@ -37,6 +37,19 @@ bool Arm(int32_t rule, int32_t unit, int32_t durationSteps);   // the later end 
 void Disarm(int32_t rule, int32_t unit);
 int32_t DueStep(int32_t rule, int32_t unit);  // -1: not active
 
+// the rule's side (KT1TimedRules.cpp) hands its charge gate here when it starts: ChargeActive(), ChargeFire() and
+// ChargeWind() ask it; the rest stay neutral until their step.
+bool ChargeActive();
+namespace Detail {
+struct Answers {
+	virtual ~Answers() = default;
+	virtual bool Live() const = 0;                                   // switched on, not check
+	virtual bool OnChargeFire(int32_t unit, int32_t weapon) = 0;
+	virtual void OnChargeWind(int32_t unit, int32_t weapon, float progress) = 0;
+};
+void Provide(Answers* answers);
+} // namespace Detail
+
 } // namespace KT1::TimedRules
 
 #endif

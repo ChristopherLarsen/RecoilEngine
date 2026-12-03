@@ -1,0 +1,399 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Camera bookmarks, wide view and camera back, the armed order's Shift rule (UI-139 v2) and the range rings (UI-SPEC 6.9.1,
+// UI-GAP-017) of code/LuaUI/Widgets/hud_camera.lua. The rings' colours and styles are Core/Input/Rings.h's.
+
+#include "InputPanel.h"
+
+#include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/InputWorld.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/myGL.h"
+
+#include <set>
+#include <sstream>
+
+namespace KT1 {
+namespace {
+
+namespace I = Core::Input;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "InputView";
+constexpr float GLIDE = 0.3f;             // DESIGN: seconds
+constexpr int SLOTS = 4;                  // DESIGN: bookmarks
+constexpr size_t BACK = 10, LIST = 20;    // DESIGN: kept states
+constexpr float KEY_SHIFT_L = 1073742049.0f, KEY_SHIFT_R = 1073742053.0f;       // DESIGN: the key codes, as Lua's numbers hold them
+constexpr int SEGMENTS = 72;              // DESIGN: of a ring
+constexpr float LIFT = 3.0f;              // DESIGN: elmos
+constexpr float SHADOW_SHARE = 0.55f, SHADOW_WIDTH = 2.0f;                      // DESIGN (2026-10-30)
+constexpr float WEAPON = 0.6f, WEAPON_WIDTH = 1.5f;                             // DESIGN: close-view opacity, pixels
+constexpr float INTEL_BRIGHT = 0.7f, INTEL_FAINT = 0.4f;                        // DESIGN (2026-10-31)
+constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
+constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
+constexpr float LABEL_OFF = 16.0f, LABEL = 14.0f;                               // DESIGN: pixels
+
+const std::pair<const char*, const char*> WORDS[] = {{"direct", "direct fire"}, {"indirect", "indirect fire"}, {"antiair", "anti-air"}, {"antinaval", "anti-naval"},
+	{"defence", "defensive structures"}, {"build", "build reach"}, {"radar", "radar"}, {"sonar", "sonar"}, {"omni", "omni"}, {"stealth_radar", "radar stealth"},
+	{"stealth_sonar", "sonar stealth"}, {"cloak_field", "cloak field"}, {"jam", "jamming"}};
+std::string LabelOf(const I::RangeRing& g) {
+	for (const auto& [role, word]: WORDS) if (g.role == role) return g.name + ": " + word;
+	return g.name + ": " + g.role;
+}
+
+class InputView final: public InputPanel {
+public:
+	InputView(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_view.lua (hud_camera)")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		if (SwitchMode() != Mode::On) return {};
+		HudKit::Entry out{-44, {           // DESIGN: the widget's layer
+			{"lua", "view", ""},
+			{"step", "", ""},
+			{"action", "wideview", "wide"},
+			{"action", "camback", "back"},
+			{"action", "cam_listadd", "listadd"},
+			{"action", "cam_listnext", "listnext"},
+			{"action", "ranges", "ranges", {"inputView.Filters"}},
+			{"callin", "CommandNotify", "given", {"~3"}},
+			{"callin", "UnitCommand", "ordered", {"~6"}},
+			{"callin", "KeyRelease", "keyup"},
+			{"callin", "DrawWorld", "draw", {"inputView.Filters"}},
+			{"callin", "DrawScreen", "label"},
+			{"api", "hudCamera.Save", "save"},
+			{"api", "hudCamera.Recall", "recall"},
+			{"api", "hudCamera.Back", "back"},
+			{"api", "hudCamera.Remember", "remember"},
+			{"api", "hudCamera.Wide", "wide"},
+			{"api", "hudCamera.IsWide", "iswide"},
+			{"api", "hudCamera.Ranges", "shown"},
+			{"api", "hudCamera.SetRanges", "setranges"},
+			{"api", "hudCamera.Drawn", "drawn"},
+			{"api", "hudCamera.LabelAt", "labelat"},
+			{"api", "hudCamera.Bookmark", "bookmark"},
+			{"api", "hudCamera.ListAdd", "listadd"},
+			{"api", "hudCamera.ListNext", "listnext"},
+			{"api", "hudCamera.ShiftReleased", "shiftup"},
+			{"api", "hudCamera.QueuedInHold", "queued"},
+		}};
+		static const char* const places[SLOTS][3] = {{"cam_recall_1", "cam_save_1", "=1"}, {"cam_recall_2", "cam_save_2", "=2"},   // DESIGN: the actions' names
+			{"cam_recall_3", "cam_save_3", "=3"}, {"cam_recall_4", "cam_save_4", "=4"}};
+		for (const auto& [recall, save, n]: places) {
+			out.doors.push_back({"action", recall, "recall", {n}});
+			out.doors.push_back({"action", save, "save", {n}});
+		}
+		return out;
+	}
+	void Taken() override {
+		intelOf.clear();
+		Looks();
+	}
+	void Update(float) override {
+		const int id = U::ActiveId().value_or(0);
+		if (armed != 0 && id != armed) queued = false;      // R6: a mode ended or replaced: count again
+		armed = id;
+	}
+	int Event(const std::string& name) override {
+		if (name == "given" || name == "ordered") return Given(name == "ordered");
+		if (name == "iswide") return Answer(!wide.empty());
+		if (name == "shown") return Answer(ranges);
+		if (name == "queued") return Answer(queued);
+		if (name == "bookmark") return Answer(slots.contains(Slot()));
+		if (name == "saved") return PushText(Saved());
+		if (name == "drawn") {
+			lua_pushnumber(L, weapons);
+			lua_pushnumber(L, intel);
+			return 2;                      // DESIGN: results
+		}
+		if (name == "labelat") {
+			const auto* g = I::RingAt(drawn, ArgNumber(0), ArgNumber(1));
+			return g == nullptr ? 0 : PushText(LabelOf(*g));
+		}
+		if (name == "restore") Restore(ArgString(0));
+		else if (name == "wide") Wide();
+		else if (name == "back") Back();
+		else if (name == "remember") Remember();
+		else if (name == "save") slots[Slot()] = Now();
+		else if (name == "recall") {
+			if (const auto found = slots.find(Slot()); found != slots.end()) Jump(found->second);
+		} else if (name == "listadd") {
+			list.push_back(Now());
+			if (list.size() > LIST) list.erase(list.begin());
+		} else if (name == "listnext") {
+			if (!list.empty()) Jump(list[at++ % list.size()]);
+		} else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
+			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
+		} else if (name == "setranges") ranges = ArgBool(0);
+		else if (name == "shiftup") ShiftReleased();
+		else if (name == "keyup") {
+			const float key = ArgNumber(0);
+			if (key == KEY_SHIFT_L || key == KEY_SHIFT_R) ShiftReleased();
+			return Answer(false);
+		} else if (name == "draw") Draw(ArgString(0));
+		else if (name == "label") Label();
+		return 0;
+	}
+
+private:
+	using State = Input::State;
+
+	int PushText(const std::string& text) const {
+		lua_pushlstring(L, text.data(), text.size());
+		return 1;
+	}
+	int Slot() const {
+		const auto v = Arg(0);
+		const auto* s = std::get_if<std::string>(&v);
+		return s != nullptr ? std::atoi(s->c_str()) : static_cast<int>(ArgNumber(0));
+	}
+	static State Now() { return M::CameraState().state; }
+	void Remember() {
+		history.push_back(Now());
+		if (history.size() > BACK) history.erase(history.begin());
+	}
+	void Go(const State& state) const { Input::SetCamera(state, Glide(GLIDE)); }
+	void Jump(const State& state) {
+		Remember();
+		Go(state);
+	}
+	void Back() {
+		if (history.empty()) return;
+		Go(history.back());
+		history.pop_back();
+	}
+	// the zoom's own full-map view: its distance, angle and fov at the far end
+	void Wide() {
+		if (!wide.empty()) return Go(std::exchange(wide, {}));
+		wide = Now();
+		Remember();
+		if (M::CameraState().name == "kardashev") {
+			Steer({{"track", 0.0f}});
+			return Steer({{"zoomTo", Field(wide, "dMax")}});
+		}
+		constexpr float OUT = 1.15f, DOWN = 2.677f;         // DESIGN: the stock camera's
+		const auto map = Input::MapSize();
+		auto c = wide;
+		c["px"] = map.x * 0.5f;            // DESIGN: the middle
+		c["pz"] = map.z * 0.5f;            // DESIGN: the middle
+		c["py"] = U::Height(c["px"], c["pz"]);
+		c["dist"] = c["height"] = std::max(map.x, map.z) * OUT;
+		if (M::CameraState().name == "spring") {
+			c["rx"] = DOWN;
+			c["ry"] = 0.0f;
+		}
+		Go(c);
+	}
+
+	// ---- saved games: one line a state, "kind n key=value ..." ----
+	static void Line(std::ostringstream& out, const char* kind, int n, const State& state) {
+		out << kind << ' ' << n;
+		for (const auto& [key, v]: state) out << ' ' << key << '=' << HudKit::Number(v, "%.9g");
+		out << '\n';
+	}
+	std::string Saved() const {
+		std::ostringstream out;
+		for (const auto& [n, state]: slots) Line(out, "slot", n, state);
+		for (const auto& state: history) Line(out, "back", 0, state);
+		for (const auto& state: list) Line(out, "list", 0, state);
+		if (!wide.empty()) Line(out, "wide", 0, wide);
+		if (ranges) out << "ranges 1\n";
+		return out.str();
+	}
+	void Restore(const std::string& text) {
+		slots.clear();
+		history.clear();
+		list.clear();
+		wide.clear();
+		ranges = false;
+		at = 0;
+		std::istringstream in(text);
+		for (std::string line; std::getline(in, line);) {
+			std::istringstream row(line);
+			std::string kind, field;
+			int n = 0;
+			row >> kind >> n;
+			State state;
+			while (row >> field) if (const auto eq = field.find('='); eq != std::string::npos) state[field.substr(0, eq)] = std::strtof(field.c_str() + eq + 1, nullptr);
+			if (kind == "slot") slots[n] = state;
+			else if (kind == "back") history.push_back(state);
+			else if (kind == "list") list.push_back(state);
+			else if (kind == "wide") wide = state;
+			else if (kind == "ranges") ranges = n == 1;
+		}
+	}
+
+	// ---- REQ UI-139 v2: letting Shift go ends the armed mode only when a queued order was given in the hold ----
+	int Given(bool unit) {
+		constexpr int TEAM = 2;            // DESIGN: argument place
+		if (!unit || static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) {
+			const int options = Args() > 0 ? static_cast<int>(ArgNumber(Args() - 1)) : 0;
+			if ((options & Input::SHIFT) != 0 && U::Keys().shift) queued = true;
+		}
+		return unit ? 0 : Answer(false);
+	}
+	void ShiftReleased() {
+		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
+		queued = false;
+		armed = 0;
+	}
+
+	// ---- range rings ----
+	void Looks() {                         // the colours of the scheme in use
+		const bool proposed = M::Config("HudRingScheme") != "0";
+		looks.clear();
+		for (const auto& s: I::RING_STYLES) looks[s.role] = {I::RgbOf(proposed ? s.now : s.old), s.width, s.on, s.period};
+	}
+	struct Look { I::Rgb colour; float alpha, width; };
+	bool Ring(const U::Spot& p, float r, const Look& look, const std::string& role, const std::string& name, bool interceptor = false) {
+		const auto filter = I::FilterOf(role, interceptor);
+		if (!filters.Shown(filter)) return false;
+		drawn.push_back({p.x, p.z, r, look.alpha, role, name, filter});
+		if (filters.Merged(filter)) return true;            // drawn once a section, after the loop
+		const auto& style = looks[role];
+		const float w = look.width * style.width;
+		std::vector<U::Spot> pts;
+		for (int i = 0; i <= SEGMENTS; ++i) pts.push_back(OnCircle(p.x, p.z, r, static_cast<float>(i) / SEGMENTS * 2.0f * std::numbers::pi_v<float>));   // DESIGN: a turn
+		glLineWidth(w + SHADOW_WIDTH);
+		glColor4f(0.0f, 0.0f, 0.0f, look.alpha * SHADOW_SHARE);
+		Stroke(pts, style);
+		glLineWidth(w);
+		glColor4f(look.colour[0], look.colour[1], look.colour[2], look.alpha);   // DESIGN: red, green, blue
+		Stroke(pts, style);
+		return true;
+	}
+	static U::Spot OnCircle(float x, float z, float r, float a) {
+		const float px = x + std::cos(a) * r, pz = z + std::sin(a) * r;
+		return {px, U::Height(px, pz) + LIFT, pz};
+	}
+	static void Stroke(const std::vector<U::Spot>& pts, const I::RingLook& look) {
+		glBegin(GL_LINES);
+		for (int i = 0; i + 1 < static_cast<int>(pts.size()); ++i) if (I::Dashed(look, i)) {
+			glVertex3f(pts[i].x, pts[i].y, pts[i].z);
+			glVertex3f(pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+		}
+		glEnd();
+	}
+	void Merged() const {
+		for (const char* section: {"mil", "intel"}) {
+			if (!filters.Has(std::string("+") + section)) continue;
+			std::vector<const I::RangeRing*> rings;
+			float alpha = 0.0f;
+			for (const auto& g: drawn) if (std::string(I::SectionOf(g.filter)) == section) {
+				rings.push_back(&g);
+				alpha = std::max(alpha, g.alpha);
+			}
+			const auto arcs = I::Outline(rings);
+			const I::Rgb c = section[0] == 'm' ? I::Rgb{1.0f, 0.45f, 0.25f} : I::Rgb{0.3f, 0.8f, 1.0f};   // DESIGN (UI-GAP-017 R3)
+			for (const bool shadow: {true, false}) {
+				glLineWidth(shadow ? MERGED_WIDTH + SHADOW_WIDTH : MERGED_WIDTH);
+				if (shadow) glColor4f(0.0f, 0.0f, 0.0f, alpha * SHADOW_SHARE);
+				else glColor4f(c[0], c[1], c[2], alpha);    // DESIGN: red, green, blue
+				for (const auto& a: arcs) {
+					const int n = std::max(2, static_cast<int>(std::ceil((a.to - a.from) / (2.0f * std::numbers::pi_v<float>) * SEGMENTS)));   // DESIGN: at least two parts
+					glBegin(GL_LINE_STRIP);
+					for (int i = 0; i <= n; ++i) {
+						const auto p = OnCircle(a.x, a.z, a.r, a.from + (a.to - a.from) * static_cast<float>(i) / static_cast<float>(n));
+						glVertex3f(p.x, p.y, p.z);
+					}
+					glEnd();
+				}
+			}
+		}
+	}
+	void Weapons(const U::Def& d, const U::Spot& p, float alpha, float width) {
+		for (const auto& w: Input::RangesOf(d.id)) {
+			const auto& c = looks[w.role].colour;
+			const Look look{d.Structure() ? I::Mixed(c, looks["defence"].colour) : c, WEAPON * alpha, width};
+			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor)) continue;
+			++weapons;
+			if (w.least > 0.0f) Ring(p, w.least, look, w.role, d.title, w.interceptor);
+		}
+	}
+	const std::vector<std::pair<std::string, float>>& IntelOf(const U::Def& d) {
+		const auto found = intelOf.find(d.id);
+		if (found != intelOf.end()) return found->second;
+		auto& out = intelOf[d.id];
+		const auto i = Core::HudKit::IntelOf(d, {});
+		const float jam = d.Number("spc_jam_radius").value_or(0.0f);
+		const std::pair<const char*, float> rows[] = {{"radar", i.radar}, {"sonar", i.sonar}, {"omni", i.omni}, {"stealth_radar", i.stealthRadar},
+			{"stealth_sonar", i.stealthSonar}, {"cloak_field", i.cloakField}, {"jam", jam}};
+		for (const auto& [role, r]: rows) if (r > 0.0f) out.emplace_back(role, r * Core::HudKit::ELMOS_PER_MU);
+		return out;
+	}
+	void Sources(const U::Def& d, const U::Spot& p, float alpha, float width) {
+		for (const auto& [role, r]: IntelOf(d)) if (Ring(p, r, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
+	}
+	void Draw(const std::string& text) {
+		drawn.clear();
+		weapons = intel = 0;
+		if (!ranges || hidden) return;
+		filters = {text};
+		std::set<int> units;
+		if (filters.When("selected")) for (const int u: M::Selection()) units.insert(u);
+		const auto m = Input::Mouse();
+		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")) units.insert(t.id);
+		const auto zoom = ZoomNow();
+		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true), other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
+		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
+		if (I::FadeShown(focus)) for (const int u: units) {
+			const auto* d = U::Find(U::Seen(u).def);
+			const auto p = HudSites::Place(L, u);
+			if (d == nullptr || !p) continue;
+			Weapons(*d, *p, focus, width);
+			const float reach = d->builder && !d->Structure() && d->options > 0 ? Input::BuildDistance(d->id) : 0.0f;
+			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, width}, "build", d->title)) ++weapons;
+		}
+		auto sources = units;
+		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
+		for (const int u: sources) {
+			const bool own = units.contains(u);
+			const float fade = own ? focus : other;
+			const auto seen = U::Seen(u);
+			const auto* d = Input::SameAllyTeam(u) && I::FadeShown(fade) ? U::Find(seen.def) : nullptr;
+			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			if (!p || seen.beingBuilt || (Input::Switchable(d->id) && !Input::Active(u))) continue;   // a source that is off covers nothing
+			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha));
+		}
+		Preview(m, focus, width);
+		if (!filters.text.empty()) Merged();
+		glLineWidth(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+	// the structure being placed shows its own ranges at the placement point
+	void Preview(const Input::Pointer& m, float focus, float width) {
+		const int id = U::ActiveId().value_or(0);
+		const auto* d = id < 0 && filters.When("preview") && I::FadeShown(focus) ? U::Find(-id) : nullptr;
+		const auto p = d == nullptr ? std::nullopt : Input::GroundAt(m.x, m.y);
+		if (!p) return;
+		Weapons(*d, *p, focus, width);
+		Sources(*d, *p, INTEL_BRIGHT * focus, width);
+	}
+	void Label() {                         // UI-GAP-017 R4
+		if (!ranges || hidden || drawn.empty()) return;
+		const auto m = Input::Mouse();
+		const auto p = Input::GroundAt(m.x, m.y);
+		const auto* g = p ? I::RingAt(drawn, p->x, p->z) : nullptr;
+		if (g == nullptr) return;
+		HudDraw::Text(LabelOf(*g), m.x + LABEL_OFF, m.y + LABEL_OFF, LABEL, {1.0f, 1.0f, 1.0f, 1.0f});
+		HudDraw::End();
+	}
+
+	std::map<int, State> slots;
+	std::vector<State> history, list;
+	State wide;
+	size_t at = 0;
+	bool ranges = false, queued = false;
+	int armed = 0;
+	std::map<std::string, I::RingLook> looks;
+	std::map<int, std::vector<std::pair<std::string, float>>> intelOf;
+	std::vector<I::RangeRing> drawn;       // this frame's
+	I::Filters filters;
+	int weapons = 0, intel = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(InputView, 8309, InputView)
+
+} // namespace KT1

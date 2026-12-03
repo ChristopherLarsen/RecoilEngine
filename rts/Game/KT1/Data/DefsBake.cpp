@@ -161,6 +161,20 @@ bool Dump(lua_State* L, int index, const std::string& path, int depth, std::stri
 
 bool PushNode(lua_State* L, const Node& n, const std::string& path, int depth, std::string& error);
 
+constexpr const char* SHARED_KEY = "#shared";   // the root's list of tables written once
+constexpr const char* REF_KEY = "#@";           // {"#@": n}: a copy of the n-th of them
+thread_local const Node* sharedTables = nullptr;
+
+// the table a reference stands for, the node itself when it is none, or nullptr for a bad reference
+const Node* Resolve(const Node& n) {
+	if (n.kind != Node::Kind::Object || n.keys.size() != 1 || n.keys[0] != REF_KEY)
+		return &n;
+	const long at = std::strtol(n.items[0].text.c_str(), nullptr, 10);
+	if (sharedTables == nullptr || at < 1 || static_cast<size_t>(at) > sharedTables->items.size())
+		return nullptr;
+	return &sharedTables->items[at - 1];
+}
+
 bool PushTableNode(lua_State* L, const Node& n, const std::string& path, int depth, std::string& error)
 {
 	if (depth > 64) {
@@ -175,6 +189,8 @@ bool PushTableNode(lua_State* L, const Node& n, const std::string& path, int dep
 			sub = path + "." + std::to_string(i + 1);
 		} else {
 			const std::string& k = n.keys[i];
+			if (depth == 0 && k == SHARED_KEY)
+				continue;
 			if (!k.empty() && k[0] == '#') {
 				char* end = nullptr;
 				const long v = std::strtol(k.c_str() + 1, &end, 10);
@@ -214,7 +230,14 @@ bool PushNode(lua_State* L, const Node& n, const std::string& path, int depth, s
 			return true;
 		}
 		case Node::Kind::List:
-		case Node::Kind::Object: return PushTableNode(L, n, path, depth + 1, error);
+		case Node::Kind::Object: {
+			const Node* table = Resolve(n);
+			if (table == nullptr) {
+				error = "a bad table reference at " + path;
+				return false;
+			}
+			return PushTableNode(L, *table, path, depth + 1, error);
+		}
 		default:
 			error = "a null at " + path;
 			return false;
@@ -279,7 +302,10 @@ bool PushBakedTable(lua_State* L, const Node& root, std::string& error)
 		error = "the baked root is not a table";
 		return false;
 	}
-	return PushTableNode(L, root, "ROOT", 0, error);
+	sharedTables = root.Find(SHARED_KEY);
+	const bool ok = PushTableNode(L, root, "ROOT", 0, error);
+	sharedTables = nullptr;
+	return ok;
 }
 
 bool DumpBakedTable(lua_State* L, int index, std::string& out, std::string& error)

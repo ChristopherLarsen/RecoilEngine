@@ -206,6 +206,13 @@ struct BuildStamp {
 		}
 		return out;
 	}
+	// the infolog's line, read by the game's tools/release/build_stamp.py: the engine's string has a space, so it comes last
+	std::string Machine(const std::string& engine) const {
+		std::string game;
+		for (const char c: describe) if (std::isspace(static_cast<unsigned char>(c)) == 0) game += c;
+		return "[BUILD] game=" + (game.empty() ? "unknown" : game) + " engine=" + engine;
+	}
+	bool Fits(const std::string& engine) const { return pin.empty() || pin == engine; }
 	std::string Short() const { return describe.empty() ? "dev build" : describe + (dev ? " (dev)" : ""); }
 };
 

@@ -318,7 +318,7 @@ void PushFxBridge(lua_State* L) {
 		{"ClassOf", LClassOf}, {"FamilyOf", LFamilyOf}, {"Scale", LScale}, {"Counts", LCounts}, {"Stats", LStats},
 		{"Intercepts", LIntercepts}, {"CombatStats", LCombatStats}, {"WreckPlaced", LWreckPlaced},
 		{"WreckMoving", LWreckMoving}, {"WreckPush", LWreckPush}, {"WreckPose", LWreckPose}, {"WreckInfo", LWreckInfo},
-		{"WreckList", LWreckList}, {"WreckWeapon", LWreckWeapon}, {"Silo", LuaSilo}, {"Drive", LDrive},
+		{"WreckList", LWreckList}, {"WreckWeapon", LWreckWeapon}, {"Drive", LDrive},
 		{"Run", LRun}, {"Died", LDied}};
 	for (const auto& [name, fn]: calls) LuaPushRawNamedCFunc(L, name, fn);
 	// the registry has this rule's table below the pushed pair and the KT1 table below its name (FxEventsBridge.h)

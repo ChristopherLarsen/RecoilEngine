@@ -2,15 +2,13 @@
 // KT1 draw system: UnitBars (version 1). The in-world status bars and marks over units (UNITDRAW D11), ported from
 // hud_bars.lua as the Lua has it (port, then correct). The rules are Core/IconLexicon/BarState (tested engine-free).
 //
-// Replaces:   the drawing of the widget hud_bars.lua. The widget stays loaded as the host: its DrawScreen (layer -46, the
-//             Lua's place among the HUD widgets) calls Spring.KT1.UnitBars.Draw, and draws itself when that is false.
-//             Without the widget nothing draws the bars (it also sends its options every Update).
+// Replaces:   the drawing of the widget hud_bars.lua. The HudBars panel (UI/HudMarks) is the host: its DrawScreen (layer -46, the
+//             Lua's place among the HUD widgets) calls UnitBars::Draw, and its steps set the options.
 // Switch:     mod option kt1_unitbars = 0 / 1 (default). Unsynced: draw only. No check mode (a draw system: pixel proof).
 // Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
-// Reads:      DrawView and FrameFacts only; the HUD's choices from hud_bars.lua through Spring.KT1.UnitBars.SetOptions
-//             and its effective selection through Draw (the widget stays loaded for WG.hudBars; it does not depend on the Icons system being on); the level-of-
+// Reads:      DrawView and FrameFacts only; the HUD's choices and its effective selection from the HudBars panel (Options, Draw); the level-of-
 //             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
-// Draws:      from hud_bars' DrawScreen (the Screen phase only keeps the frame's view and facts), in the Lua visible quad
+// Draws:      from the HudBars panel (the Screen phase only keeps the frame's view and facts), in the Lua visible quad
 //             order. Rectangle ranges and the engine font's countdowns are submitted at their positions in the widget's sequence.
 // Timer:      KT1::UnitBars
 // Doc:        game-build docs/engine/rules/unitbars.md
@@ -52,6 +50,7 @@ constexpr const char* NAME = "UnitBars";
 constexpr float GAME_FPS = 30.0f;          // KT1 lint: allow frame-literal the widget's SELFD_FPS = Game.gameSpeed (the engine's GAME_SPEED, not the sim rate)
 constexpr int MARKS_PER_UNIT = 16;         // DESIGN: instance room per unit (8 bar rectangles and the veterancy marks)
 constexpr int GROWTH = 2;                  // DESIGN: the instance room at least doubles when a frame needs more
+constexpr int ALL_TEAMS = -1;              // DESIGN: the engine's all-access team
 constexpr int EXTRA_UNITS = 64;            // DESIGN: room for selected and hovered units past the cap
 // gl.Text(..., "co") inside hud_bars' DrawScreen: the matrices are the Lua's, in pixels (no FONT_NORM)
 constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
@@ -60,56 +59,7 @@ constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
 
 CB::BarState state;
-Core::IconLexicon::HudOptions options;     // set by hud_bars.lua (SetOptions); defaults: no HUD
-constexpr int CHANNELS = 3;                // DESIGN: red, green, blue
-
-void Flag(lua_State* L, const char* name, bool& out) {
-	lua_getfield(L, 1, name);
-	if (!lua_isnil(L, -1)) out = lua_toboolean(L, -1);
-	lua_pop(L, 1);
-}
-
-void Number(lua_State* L, const char* name, float& out) {
-	lua_getfield(L, 1, name);
-	if (lua_israwnumber(L, -1)) out = lua_tofloat(L, -1);
-	lua_pop(L, 1);
-}
-
-// a palette colour: three numbers, else the colour is left as it was
-void Colour(lua_State* L, int index, const char* name, float (&out)[CHANNELS]) {
-	lua_getfield(L, index, name);
-	float rgb[CHANNELS] = {};
-	bool ok = lua_istable(L, -1);
-	for (int i = 0; ok && i < CHANNELS; ++i) {
-		lua_rawgeti(L, -1, i + 1);
-		ok = lua_israwnumber(L, -1);
-		if (ok) rgb[i] = lua_tofloat(L, -1);
-		lua_pop(L, 1);
-	}
-	lua_pop(L, 1);
-	if (ok) std::copy(rgb, rgb + CHANNELS, out);
-}
-
-// Spring.KT1.UnitBars.SetOptions({ hidden, bars, enemybars, uiScale, palette = { healthy, damaged, critical } | false })
-int LSetOptions(lua_State* L) {
-	luaL_checktype(L, 1, LUA_TTABLE);
-	Flag(L, "hidden", options.hidden);
-	Flag(L, "bars", options.bars);
-	Flag(L, "enemybars", options.enemyBars);
-	Number(L, "uiScale", options.uiScale);
-	lua_getfield(L, 1, "palette");
-	if (lua_istable(L, -1)) {
-		options.paletteChosen = true;
-		const int palette = lua_gettop(L);
-		Colour(L, palette, "healthy", options.healthy);
-		Colour(L, palette, "damaged", options.damaged);
-		Colour(L, palette, "critical", options.critical);
-	} else if (!lua_isnil(L, -1)) {
-		options.paletteChosen = false;
-	}
-	lua_pop(L, 1);
-	return 0;
-}
+Core::IconLexicon::HudOptions options;     // set by the HudBars panel; defaults: no HUD
 
 int LDrawn(lua_State* L) {
 	lua_pushnumber(L, state.drawn);
@@ -117,12 +67,7 @@ int LDrawn(lua_State* L) {
 }
 
 bool live = false;   // the GL side is set up and drawing; while false hud_bars draws itself
-bool (*hostedDraw)(lua_State*) = nullptr;   // set while the system exists
-// The widget calls Draw(hud.Selection()) at its layer (-46). An older caller without that selection draws in Lua.
-int LDraw(lua_State* L) {
-	lua_pushboolean(L, hostedDraw != nullptr && lua_istable(L, 1) && hostedDraw(L));
-	return 1;
-}
+bool (*hostedDraw)(const std::vector<int>&) = nullptr;   // set while the system exists
 int LLive(lua_State* L) {
 	lua_pushboolean(L, live);
 	return 1;
@@ -179,8 +124,8 @@ public:
 	}
 	void Start() override {
 		self = this;
-		hostedDraw = [](lua_State* L) {
-			return self != nullptr && self->DrawHosted(L);
+		hostedDraw = [](const std::vector<int>& units) {
+			return self != nullptr && self->DrawHosted(units);
 		};
 		DrawPhases::Add(this);
 	}
@@ -189,7 +134,7 @@ public:
 	}
 	void PushLua(lua_State* L) override {
 		if (CLuaHandle::GetHandleSynced(L)) return;
-		const luaL_Reg calls[] = {{"SetOptions", LSetOptions}, {"Drawn", LDrawn}, {"Live", LLive}, {"Draw", LDraw}};
+		const luaL_Reg calls[] = {{"Drawn", LDrawn}, {"Live", LLive}};
 		for (const luaL_Reg& call: calls) {
 			lua_pushstring(L, call.name);
 			lua_pushcfunction(L, call.func);
@@ -211,8 +156,8 @@ public:
 		frameStamp = globalRendering->drawFrame;
 	}
 
-	// from hud_bars' DrawScreen (LDraw); false: not drawn here, the widget draws
-	bool DrawHosted(lua_State* L) {
+	// from the HudBars panel's DrawScreen; false: not drawn
+	bool DrawHosted(const std::vector<int>& units) {
 		// only this frame's facts (the Screen phase ran this frame), and once a frame: a second call is the widget's to draw
 		if (!Enabled() || frameView == nullptr || frameFacts == nullptr || frameStamp != globalRendering->drawFrame) return false;
 		if (drewStamp == frameStamp) return false;
@@ -220,12 +165,12 @@ public:
 		const DrawContext ctx{DrawPhase::Screen, *frameView, *frameFacts};
 		static const unsigned TIMER = hashString((std::string("KT1::") + NAME).c_str());
 		const ScopedTimer timer(TIMER);
-		return DrawBars(ctx, L);
+		return DrawBars(ctx, units);
 	}
 
-	bool DrawBars(const DrawContext& ctx, lua_State* L) {
+	bool DrawBars(const DrawContext& ctx, const std::vector<int>& units) {
 		if (!InitGL(ctx.view)) return false;
-		Collect(ctx, L);
+		Collect(ctx, units);
 		Upload();
 		if (!batch.Valid()) return false;
 		const CameraFacts& cam = ctx.facts.Camera();
@@ -319,23 +264,14 @@ private:
 
 	// hud_select appends inspected allies and enemies to the HUD selection. Both visibility and cap
 	// decisions use this snapshot, even after the pointer has moved away from the inspected unit.
-	void ReadSelection(lua_State* L, int unitCapacity) {
+	void ReadSelection(const std::vector<int>& units, int unitCapacity) {
 		if (selected.Capacity() != unitCapacity) selected.Init(unitCapacity);
 		else selected.Clear();
-		const size_t count = lua_objlen(L, 1);
-		for (size_t i = 0; i < count; ++i) {
-			lua_rawgeti(L, 1, static_cast<int>(i + 1));
-			if (lua_israwnumber(L, -1)) {
-				const double value = lua_tonumber(L, -1);
-				if (value >= 0 && value < unitCapacity && std::floor(value) == value)
-					selected.Set(static_cast<int>(value));
-			}
-			lua_pop(L, 1);
-		}
+		for (const int u: units) if (u >= 0 && u < unitCapacity) selected.Set(u);
 	}
 
 	// KT1 hot
-	void Collect(const DrawContext& ctx, lua_State* L) {
+	void Collect(const DrawContext& ctx, const std::vector<int>& units) {
 		state.Begin();
 		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
 		const DrawView& view = ctx.view;
@@ -345,8 +281,8 @@ private:
 		const int hovered = (pointer.hit.kind == RayHit::Unit) ? pointer.hit.unitId : -1;
 		const CameraFacts& cam = facts.Camera();
 		const float step = static_cast<float>(facts.Step());
-		ReadSelection(L, view.UnitCapacity());
-		view.ReadVisibleUnitsInQuadOrder(CLuaHandle::GetHandleReadAllyTeam(L), CLuaHandle::GetHandleFullRead(L), visibleUnits);
+		ReadSelection(units, view.UnitCapacity());
+		view.ReadVisibleUnitsInQuadOrder(viewer.fullView ? ALL_TEAMS : viewer.allyTeam, viewer.fullView, visibleUnits);
 		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return selected.Test(id); },
 		                  [&](CB::BarUnitFacts& u) {
 			const int id = u.id;
@@ -451,6 +387,8 @@ private:
 } // namespace
 
 const CB::BarState& State() { return state; }
+Core::IconLexicon::HudOptions& Options() { return options; }
+bool Draw(const std::vector<int>& selected) { return hostedDraw != nullptr && hostedDraw(selected); }
 
 } // namespace KT1::UnitBars
 

@@ -162,7 +162,20 @@ KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {
 	KT1_CHECK(lines == std::vector<std::string>({"\t\tkt1_a=1;", "\t\tkt1_b=1;", "\t\tkt1_hudquick=0;"}));
 	KT1_CHECK(SwitchLines(defaults, {{"kt1_hudquick", "1"}}, true) == std::vector<std::string>({"\t\tkt1_hudquick=1;"}));
 	KT1_CHECK(BuildStamp::Read("game: 0.2-1\r\nengine: e 1\r\n", "x").Short() == "0.2-1");
+	KT1_CHECK(BuildStamp::Read("game: 0.2 1\nengine: e 1", "").Machine("e 2") == "[BUILD] game=0.21 engine=e 2" && BuildStamp::Read("", "").Machine("e") == "[BUILD] game=unknown engine=e");
+	KT1_CHECK(BuildStamp::Read("game: 1\nengine: e 1", "").Fits("e 1") && !BuildStamp::Read("game: 1\nengine: e 1", "").Fits("e") && BuildStamp::Read("", "d").Fits("e"));
 	KT1_CHECK(BuildStamp::Read("0.2.0\n", "d").Short() == "d (dev)" && BuildStamp::Read("", "").Short() == "dev build");
 	const auto join = LuaReader::Read("return { hostIP = 'h', password = 'p', at = 1000 }").value();
 	KT1_CHECK(CanRejoin(join, 2000.0f) && !CanRejoin(join, 1000.0f + 7 * 3600.0f) && !CanRejoin(Value(false), 0.0f));
+}
+
+KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, each once") {
+	const std::set<std::string> known = {"level_low", "level_hard", "style_mixed", "style_early_attack", "style_defensive", "style_tech"};
+	std::set<std::string> settings, rooms;
+	for (const auto& l: AI_LEVELS) {
+		KT1_CHECK(known.contains(l.setting));
+		settings.insert(l.setting);
+		rooms.insert(l.room);
+	}
+	KT1_CHECK(settings == known && rooms.size() == known.size());
 }

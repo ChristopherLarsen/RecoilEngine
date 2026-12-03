@@ -389,6 +389,8 @@ private:
 
 } // namespace
 
+void SetManual(bool on) { manual = on; }
+
 void SetZoom(float zoom) {
 	luaZoom = zoom >= 0.0f ? zoom : -1.0f;
 	if (zoom >= 0.0f) luaZoomAge = 0;

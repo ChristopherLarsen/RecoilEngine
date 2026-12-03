@@ -1,0 +1,112 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// What a right press, drag and release on the ground orders (gamedata/frm_layout.lua L.Release; owner design 2026-10-27 F). No
+// engine include.
+
+#ifndef KT1_CORE_INPUT_FORMATION_H
+#define KT1_CORE_INPUT_FORMATION_H
+
+#include "../Formations/FormationLayout.h"
+#include "Queue.h"
+
+namespace KT1::Core::Input {
+
+namespace F = Formations;
+
+constexpr int CMD_FORMATION = 39410;      // DESIGN: the formation order's id
+constexpr float TRAVEL_DRAG = 24.0f;      // DESIGN (2026-10-27): map units; a longer drag moves the group as one
+
+struct FormationValues {
+	F::LayoutValues layout;
+	std::vector<F::RankPoint> ranks;
+};
+struct FormationUnit {
+	F::Member member;
+	bool transported = false, mobile = false;
+};
+struct Release {
+	Point press;                          // the destination and the centre of the front rank
+	std::optional<Point> release;         // the drag's end; none: a click
+	bool ctrl = false;
+	int pick = -1;                        // the shape toggle's choice, -1: none
+	int order = 0;                        // the order the click would give
+};
+struct FormationOrder {
+	std::vector<int> units;
+	int cmd = 0;
+	std::vector<float> params;
+};
+struct Decision {
+	std::vector<FormationOrder> orders;   // in the order to give them
+	std::optional<F::Plan> plan;
+	bool travel = false;
+	std::vector<int> sent, dropped;       // without a place: sent to the destination, left out
+};
+
+template<class CanStand>                  // canStand(unit, x, z)
+Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand canStand, const FormationValues& values) {
+	Decision out;
+	std::erase_if(units, [](const FormationUnit& u) { return u.transported; });
+	std::sort(units.begin(), units.end(), [](const auto& a, const auto& b) { return a.member.id < b.member.id; });
+	std::vector<F::Member> mobile;
+	std::vector<int> fixed;
+	for (const auto& u: units) {
+		if (u.mobile) mobile.push_back(u.member);
+		else fixed.push_back(u.member.id);
+	}
+	const std::vector<float> dest{d.press.x, d.press.y, d.press.z};
+	const auto order = [&](const std::vector<int>& ids, int cmd, const std::vector<float>& params) { if (!ids.empty()) out.orders.push_back({ids, cmd, params}); };
+	if (mobile.empty() || (!d.release && (mobile.size() == 1 || !d.ctrl))) {     // the plain order at the point
+		std::vector<int> ok;
+		for (const auto& u: units) (!u.mobile || canStand(u.member.id, d.press.x, d.press.z) ? ok : out.dropped).push_back(u.member.id);
+		order(ok, d.order, dest);
+		return out;
+	}
+	float fx = 0.0f, fz = 0.0f;
+	if (d.release) {
+		const float dx = d.release->x - d.press.x, dz = d.release->z - d.press.z;
+		F::Facing(dx, dz, fx, fz);
+		out.travel = std::sqrt(dx * dx + dz * dz) / HudKit::ELMOS_PER_MU >= TRAVEL_DRAG;
+	} else {                              // Ctrl: facing from the group's centre towards the point
+		float cx = 0.0f, cz = 0.0f;
+		for (const auto& m: mobile) {
+			cx += m.x;
+			cz += m.z;
+		}
+		const auto n = static_cast<float>(mobile.size());
+		F::Facing(d.press.x - cx / n, d.press.z - cz / n, fx, fz);
+	}
+	const auto kind = F::Shape(mobile, d.pick);
+	F::Plan plan;
+	for (;;) {                            // until every slot is a place
+		plan = {};
+		F::PlanOrder o;
+		o.x = d.press.x;
+		o.z = d.press.z;
+		o.fx = fx;
+		o.fz = fz;
+		o.kind = static_cast<float>(kind);
+		o.mu = HudKit::ELMOS_PER_MU;
+		F::MakePlan(mobile, o, values.layout, [&](int32_t n) { return F::RankWidthTable(values.ranks, n); }, plan);
+		std::vector<int> bad;
+		for (const auto& s: plan.slots) if (!canStand(s.id, s.x, s.z)) bad.push_back(s.id);
+		if (bad.empty()) break;
+		std::erase_if(mobile, [&](const F::Member& m) {
+			if (std::find(bad.begin(), bad.end(), m.id) == bad.end()) return false;
+			(canStand(m.id, d.press.x, d.press.z) ? out.sent : out.dropped).push_back(m.id);
+			return true;
+		});
+	}
+	std::vector<int> ids;
+	for (const auto& s: plan.slots) ids.push_back(s.id);
+	order(ids, CMD_FORMATION, {d.press.x, d.press.y, d.press.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)});
+	std::sort(out.sent.begin(), out.sent.end());
+	std::sort(out.dropped.begin(), out.dropped.end());
+	order(out.sent, d.order, dest);
+	order(fixed, d.order, dest);          // rally (structures)
+	out.plan = std::move(plan);
+	return out;
+}
+
+} // namespace KT1::Core::Input
+
+#endif

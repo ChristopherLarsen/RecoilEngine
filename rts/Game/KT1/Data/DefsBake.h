@@ -6,6 +6,8 @@
 //   - a Lua table whose keys are exactly 1..n is a JSON list; any other table is a JSON object
 //   - an object key is the Lua string key, or "#<n>" for an integer key n (a string key starting with '#' is refused)
 //   - numbers are written "%.9g" (LUA_NUMBER is float: the text reads back to the same float); bools and strings as JSON
+//   - a root key "#shared" holds tables written once; an object {"#@": n} anywhere stands for a copy of the n-th (the
+//     loader reads this, the dump does not write it: tools/data/bake_effects.py does)
 //   - keys are sorted (strings by byte order, integer keys by value), so the same table always writes the same bytes
 //   - anything else (functions, userdata, non-integer number keys, NaN, inf) is an error naming its path
 //

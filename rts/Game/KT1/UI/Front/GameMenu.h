@@ -18,7 +18,7 @@ public:
 	void Open(int recallVote);          // recallVote: my team's, 1 while it runs
 	void Go(const std::string& name);
 	void Back();
-	void OutsideRead();                 // Lua handed over its option rows
+	void OutsideRead();                 // the option rows are there
 	void Over(const std::vector<int>& winners);
 	bool CanSave() const;
 	bool CanLoad() const;

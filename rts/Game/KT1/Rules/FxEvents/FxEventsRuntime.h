@@ -125,7 +125,6 @@ Core::Fx::Vec3 ToVec(const float3& v);
 Core::Fx::UnitNow NowOf(const CUnit& u);
 
 void PushCheckTable(lua_State* L);   // Spring.KT1.FxEvents: what the Lua reports in check mode
-int LuaSilo(lua_State* L);           // Spring.KT1.Fx.Silo
 
 } // namespace KT1::Fx
 

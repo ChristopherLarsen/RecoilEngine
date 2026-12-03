@@ -81,6 +81,7 @@ void StrategicRule::Start() {
 	Hear(&StrategicRule::OnTacticalEnd);
 	Hear(&StrategicRule::OnRedirect);
 	Hear(&StrategicRule::OnScript);
+	DisplaySink::Listen<Core::Fx::CommanderBlast>([this](const Core::Fx::CommanderBlast& m) { Commander(m); });
 }
 
 void StrategicRule::Kill() {

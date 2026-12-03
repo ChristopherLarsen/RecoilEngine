@@ -9,12 +9,17 @@
 #define KT1_DRAW_BAR_INSTANCE_H
 
 #include "Game/KT1/Core/IconLexicon/BarState.h"
+#include "Game/KT1/Core/IconLexicon/HudOptions.h"
+
+#include <vector>
 
 namespace KT1::UnitBars {
 
 using BarInstance = Core::UnitBars::BarInstance;
 
 const Core::UnitBars::BarState& State();   // the last drawn frame's (drawn and fuel bar counts for tests)
+Core::IconLexicon::HudOptions& Options();  // the HUD's choices
+bool Draw(const std::vector<int>& selected);   // this frame's bars, at the caller's place; false: the system is off
 
 } // namespace KT1::UnitBars
 

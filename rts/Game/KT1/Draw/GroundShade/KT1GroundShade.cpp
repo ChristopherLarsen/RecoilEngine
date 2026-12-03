@@ -16,6 +16,7 @@
 // Timer:      KT1::GroundShade
 // Doc:        game-build docs/engine/rules/groundshade.md
 
+#include "Game/KT1/Draw/FxGuard/FxGuard.h"
 #include "Game/KT1/Draw/GroundShade/GroundShadeSystem.h"
 
 #include <algorithm>
@@ -216,6 +217,7 @@ System::FrameResult System::Frame(float now, bool show) {
 void System::Draw(const DrawContext& ctx) {
 	view = &ctx.view;
 	if (ctx.phase == DrawPhase::Update) {
+		if (FxGuard::Running()) SetLimited(FxGuard::Limiting());
 		Drain();
 		return;
 	}

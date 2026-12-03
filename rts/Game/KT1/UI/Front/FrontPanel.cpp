@@ -3,7 +3,10 @@
 #include "FrontPanel.h"
 #include "FrontLua.h"
 
+#include "Game/KT1/UI/HudHost/HudCoreState.h"
+#include "Game/KT1/UI/SoundManager/Sounds.h"
 #include "Rml/Backends/RmlUi_Backend.h"
+#include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 
 namespace KT1::Front {
@@ -18,6 +21,27 @@ HudKit::Value ToKit(const Value& v) {
 	}
 }
 
+// the buttons' sounds, as in the HUD's own document (KT1SoundManager.cpp); silent while the sound manager is off
+class ButtonSounds final: public Rml::EventListener {
+public:
+	void ProcessEvent(Rml::Event& event) override {
+		auto* sounds = Sounds::Current();
+		if (sounds == nullptr) return;
+		const auto* e = event.GetTargetElement();
+		if (event == "click") {
+			for (int up = 0; e != nullptr && up < DEPTH; ++up, e = e->GetParentNode()) {
+				if (!Audio::Rules::ButtonClass(e->GetClassNames())) continue;
+				sounds->Play("ui_click", {}, {});
+				return;
+			}
+		} else if (e != nullptr && Audio::Rules::ButtonClass(e->GetClassNames()) && e->GetClassNames().find("hit") == std::string::npos) sounds->Play("ui_hover", {}, {});
+	}
+	void OnDetach(Rml::Element*) override { delete this; }
+
+private:
+	static constexpr int DEPTH = 3;   // DESIGN: the target and two around it
+};
+
 } // namespace
 
 bool FrontPanel::Open(const char* file, const HostIds& ids) {
@@ -25,6 +49,8 @@ bool FrontPanel::Open(const char* file, const HostIds& ids) {
 	auto* opened = context == nullptr ? nullptr : context->LoadDocument(file);
 	if (opened == nullptr) return false;
 	document = opened->GetObserverPtr();
+	opened->AddEventListener("click", new ButtonSounds, true);       // before a screen's handler draws the button anew
+	opened->AddEventListener("mouseover", new ButtonSounds, true);
 	opened->Show();
 	opened->PushToBack();            // the HUD opened its document first; its own dialogs stay above, as they were
 	host = std::make_unique<Host>(ids);
@@ -69,18 +95,68 @@ void FrontPanel::WriteProfile(const Value& key, const Value& value) const {
 	}
 	lua_pop(L, 1);
 }
-void FrontPanel::AskOutside() const {
-	lua_pushnil(L);
-	lua_setfield(L, 1, "frontOutside");
-	lua_pushboolean(L, true);
-	lua_setfield(L, 1, "frontAsk");
+// the rows of WG.hudOptions (the HUD's, the sound's); what they say now is in the HUD's profile, the diagnostics' in Now
+void FrontPanel::LoadOutside() {
+	const int top = lua_gettop(L);
+	HudCore::PushWg(L, {"hudOptions", "Schema"});
+	const Value schema = lua_istable(L, -1) ? ReadLua(L, -1) : Value::Table();
+	HudCore::PushWg(L, {"hudOptions", "Now"});
+	const Value session = lua_istable(L, -1) ? ReadLua(L, -1) : Value::Table();
+	lua_getfield(L, 1, "profile");
+	const int profile = lua_gettop(L);
+	Value hud = Value::Table(), sound = Value::Table();
+	int huds = 0, sounds = 0;
+	for (int i = 1;; ++i) {
+		Value row = schema.At(Value(i));
+		if (!row.IsTable()) break;
+		const auto id = row.At("id").Str(), tab = row.At("tab").Str();
+		const bool own = tab == "Gameplay" || tab == "Interface" || tab == "Accessibility", live = row.At("session").Truthy();   // i18n: tab ids
+		if (!own && !live && tab != "Sound") continue;
+		Value now = live ? session.At(id) : Value();
+		if (!live && lua_istable(L, profile)) {
+			lua_getfield(L, profile, id.c_str());
+			now = ReadLua(L, -1);
+			lua_pop(L, 1);
+		}
+		row.Set("now", now.IsNil() ? row.At("default") : now);
+		if (own || live) hud.Set(++huds, std::move(row));
+		else sound.Set(++sounds, std::move(row));
+	}
+	lua_settop(L, top);
+	host->outside = Value::Table();
+	host->outside.Set("hud", std::move(hud));
+	host->outside.Set("sound", std::move(sound));
+	host->outside.Set("scale", Value::Float(Scale()));
 }
-bool FrontPanel::GivenOutside() {
-	lua_getfield(L, 1, "frontOutside");
-	const bool given = lua_istable(L, -1);
-	if (given) host->outside = ReadLua(L, -1);
-	lua_pop(L, 1);
-	return given;
+bool FrontPanel::Session(const std::string& id) const {
+	for (int i = 1;; ++i) {
+		const auto& row = host->outside.At("hud").At(Value(i));
+		if (!row.IsTable()) return false;
+		if (row.At("id").Str() == id) return row.At("session").Truthy();
+	}
+}
+void FrontPanel::Option(const std::string& id, const Value& value) {
+	const auto v = ToKit(value);
+	if (Session(id)) return Call("WG.hudDiag.Set", {HudKit::Value(id), v});
+	if (id == "uiscale") return Call("WG.hud.SetScale", {v});
+	SetProfile(id.c_str(), v);
+	if (id == "iconscale") Command("iconscaleui " + HudKit::Number(value.n, "%.2f"));
+}
+bool FrontPanel::Run(const Front::Ask& ask) {
+	const auto arg = ask.args.empty() ? Value() : ask.args[0];
+	if (ask.what == "option") Option(arg.Str(), ask.args[1]);
+	else if (ask.what == "optionsdone") {
+		Call("WG.hud.SaveProfile");
+		Call("WG.hud.emit", {std::string("options")});
+	} else if (ask.what == "groundshade") Call("WG.groundShade.SetLevel", {ToKit(arg)});
+	else if (ask.what == "shadowdistance") Call("Spring.KT1.Zoom.SetShadowDistance", {ToKit(arg)});
+	else if (ask.what == "action") Call("WG.actions.Run", {ToKit(arg)});
+	else if (ask.what == "resetkeys") Call("WG.actions.ResetKeys");
+	else if (ask.what == "quit") Command("quitforce");
+	else if (ask.what == "echo") LOG("[FE] %s", arg.Str().c_str());
+	else if (ask.what == "restart") Call("Spring.Restart", {ToKit(ask.args[2]), ToKit(ask.args[3])});   // DESIGN: (kind, text, arguments, script)
+	else return false;
+	return true;
 }
 int FrontPanel::Access(Screen* screen) {
 	if (screen == nullptr) return 0;
@@ -98,7 +174,7 @@ void FrontPanel::Drain() {
 			if (ask.what == "remember") {
 				WriteProfile(ask.args[0], ask.args[1]);
 				save = true;
-			} else if (!Own(ask)) {
+			} else if (!Own(ask) && !Run(ask)) {
 				std::vector<HudKit::Value> args;
 				for (const auto& a: ask.args) args.push_back(ToKit(a));
 				Call(("WG.frontDo." + ask.what).c_str(), args);

@@ -44,7 +44,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		if (SwitchMode() != Mode::On || M::ModOption("frontend") != "1") return {};
 		return {-1900, {   // DESIGN: the widget's layer
-			{"step", "", "", {}},
+			{"step", ""},
 			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus", "keyMods.shift"}},
 			{"api", "fe.Go", "go"},
 			{"api", "fe.Back", "back"},
@@ -90,7 +90,6 @@ protected:
 			else screen->Background(dt);     // a lobby room keeps running
 		}
 		Drain();
-		if (asking && GivenOutside()) OutsideRead("the table");
 	}
 	int Event(const std::string& name) override {
 		if (!host) return 0;
@@ -103,7 +102,6 @@ protected:
 		const auto arg = ask.args.empty() ? Value() : ask.args[0];
 		if (ask.what == "go") Go(arg.Str(), true);
 		else if (ask.what == "back") Back();
-		else if (ask.what == "echo") LOG("[FE] %s", arg.Str().c_str());
 		else return false;
 		return true;
 	}
@@ -131,10 +129,6 @@ private:
 		else if (name == "confirm") host->Confirm(ArgString(0), ArgString(1), ArgNil(2) ? Front::T("dlg.confirm") : ArgString(2), [this] { host->Ask("confirmed"); });   // DESIGN: (title, text, yes)
 		else if (name == "remember") host->Remember(ArgString(0), Front::ReadLua(L, FIRST + 1));
 		else if (name == "blur") host->BlurText();
-		else if (name == "outside" && lua_istable(L, FIRST)) {
-			host->outside = Front::ReadLua(L, FIRST);
-			OutsideRead("the event");
-		}
 		return 0;
 	}
 	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
@@ -199,20 +193,10 @@ private:
 		if (keep && !current.empty()) stack.push_back(current);
 		current = name;
 		host->screen.Clear();
-		asking = name == "options" || name == "firstrun";
-		openPage = host->firstRunPage;
 		host->profile = ReadProfile();
+		if (name == "options" || name == "firstrun") LoadOutside();
 		Find(name)->Enter();
 		LOG("[FE] screen %s", name.c_str());
-		if (!asking) return;
-		AskOutside();                      // the HUD's and the sound's option rows come from Lua, in the same frame
-		host->Ask("outside");
-	}
-	void OutsideRead(const char* from) {
-		if (!std::exchange(asking, false)) return;
-		LOG("[FE] option rows from %s", from);
-		host->firstRunPage = openPage;
-		if (auto* s = Find(current)) s->Enter();
 	}
 	void Back() {
 		if (stack.empty()) return;
@@ -242,15 +226,12 @@ private:
 		screens.clear();
 		stack.clear();
 		current.clear();
-		asking = false;
 		CloseDocument();
 	}
 
 	std::map<std::string, std::unique_ptr<Front::Screen>> screens;
 	std::vector<std::string> stack, hiddenParts;
 	std::string current;
-	int openPage = 0;                    // the first run's page at its opening
-	bool asking = false;                 // the open screen waits for the rows Lua owns
 	bool worldOff = false;
 };
 

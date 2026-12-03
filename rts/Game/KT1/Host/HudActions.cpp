@@ -74,6 +74,7 @@ void Register(const std::string& id, const void* owner, std::function<void()> fn
 void Forget(const void* owner) {
 	std::erase_if(Handlers(), [&](const auto& h) { return h.second.owner == owner; });
 }
+bool Has(const std::string& id) { return Handlers().contains(id); }
 bool Run(const std::string& id) {
 	const auto at = Handlers().find(id);
 	if (at == Handlers().end()) return false;
