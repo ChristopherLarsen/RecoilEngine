@@ -147,7 +147,8 @@ std::map<int, bool>::const_iterator SelectedOf(const UnitDef& def) {
 	const auto it = selected.find(def.id);
 	if (it != selected.end()) return it;
 	static constexpr const char* NAMES[] = {"scripts/pm_unit.lua", "scripts/m3_unit.lua", "scripts/m2_builder.lua", "scripts/m2_factory.lua",
-		"scripts/m1_static.lua"};
+		"scripts/m1_static.lua", "scripts/m0_testbox.lua", "scripts/m0_placeholder.lua", "scripts/m0_swatch.lua", "scripts/dvp_unit.lua",
+		"scripts/dvs_unit.lua"};   // the last five: the pipeline and effect fixtures
 	const bool is = std::any_of(std::begin(NAMES), std::end(NAMES), [&](const char* n) { return def.scriptName == n; });
 	return selected.emplace(def.id, is).first;
 }
@@ -202,6 +203,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	else if (def.scriptName == "scripts/m3_unit.lua") d.kind = Base::Combat;
 	else if (def.scriptName == "scripts/m2_builder.lua") d.kind = Base::Builder;
 	else if (def.scriptName == "scripts/m2_factory.lua") d.kind = Base::Factory;
+	else if (def.HasWeapons()) d.kind = Base::Combat;   // an armed fixture
 	const auto& cp = def.customParams;
 	const auto gun = cp.find("cmb_fixture_gun");
 	d.holdExempt = gun != cp.end() && gun->second == "1";
@@ -224,10 +226,13 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 // m3_unit.lua: one turret per weapon; the shot rules
 void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Definition& out) {
 	const std::string tier = [&] { const auto it = def.customParams.find("eco_tier"); return it != def.customParams.end() ? it->second : std::string(); }();
+	const bool fixture = !out.animated && def.scriptName != "scripts/m3_unit.lua";
 	for (size_t i = 0; i < def.NumWeapons(); ++i) {
 		const Params& cp = def.GetWeapon(i).def->customParams;
 		const std::string n = std::to_string(i + 1);
-		const int t = in.P("turret" + n), b = in.P("barrel" + n), m = in.P("muzzle" + n);
+		// a fixture has one unnumbered turret
+		const int t = in.First({in.P("turret" + n), fixture ? in.P("turret") : -1});
+		const int b = in.First({in.P("barrel" + n), fixture ? in.P("barrel_pitch") : -1}), m = in.First({in.P("muzzle" + n), fixture ? in.P("muzzle") : -1});
 		WeaponDef w;
 		w.mount = static_cast<int>(i) + 1;
 		w.turret = in.First({t, out.base});
