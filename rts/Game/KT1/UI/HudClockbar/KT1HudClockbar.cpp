@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/KeyBindings.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -39,7 +40,6 @@ protected:
 			{"api", "hudScore.OverBar", "over"},
 			{"api", "hudScore.SpeedAllowed", "allowed"},
 			{"callin", "GamePaused", "draw"},
-			{"take", "clockbar"},
 		}};
 	}
 	void Attach() override {
@@ -59,6 +59,14 @@ protected:
 		for (const char* id: TEXTS) take(id);
 		over.reset();
 		Draw();
+		const auto keys = [](const char* action) {   // the speed keys as the engine has them bound ("+, =" or "none")
+			std::string out;
+			for (const auto& k: keyBindings.GetHotkeys(action)) out += (out.empty() ? "" : ", ") + k;
+			return out.empty() ? std::string("none") : out;
+		};
+		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Single player only.";
+		for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
+			if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", tip);
 		if (auto* bar = HudKit::El("clockbar")) bar->SetAttribute(OWNER, true);
 	}
 	void Released() override {
@@ -84,10 +92,7 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "draw") Draw();
 		else if (name == "step") StepSpeed(static_cast<int>(ArgNumber(0)));
-		else if (name == "keys") {                 // the speed keys' tooltip
-			for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
-				if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", ArgString(0));
-		} else if (name == "allowed") {
+		else if (name == "allowed") {
 			lua_pushboolean(L, MayChange());
 			return 1;
 		} else if (name == "over") {

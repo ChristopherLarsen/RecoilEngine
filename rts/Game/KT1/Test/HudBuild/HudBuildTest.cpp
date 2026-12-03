@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudBuild/DevMode.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 
 using namespace KT1::Core::HudBuild;
@@ -64,4 +65,18 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	KT1_CHECK(Card(d, c).find("Vision") == std::string::npos);
 	c.mode = "off";
 	KT1_CHECK(Card(d, c).empty());
+}
+KT1_CASE("HUD-BUILD-DEVMODE", "Dev Mode's faction of a definition, from its code or a command unit's name, and what the tray lists") {
+	namespace D = KT1::Core::DevMode;
+	const auto def = [](const char* name, std::map<std::string, std::string> params) {
+		HK::Def d;
+		d.name = name;
+		d.params = std::move(params);
+		return d;
+	};
+	KT1_CHECK(D::FactionOf(def("u1", {{"eco_code", "T1-LAND-TANK-X"}})) == 'x' && D::FactionOf(def("u1", {{"eco_code", "T1-ENG-Z"}})) == 'z');
+	KT1_CHECK(D::FactionOf(def("u1", {{"eco_code", "T1-ENG-A"}, {"test_only", "1"}})) == 0 && D::FactionOf(def("T1-ENG-A", {{"eco_code", "T1-ENG-A"}})) == 0);
+	KT1_CHECK(D::FactionOf(def("arachnid_command", {})) == 'x' && D::FactionOf(def("hum_command", {})) == 'a' && D::FactionOf(def("hum", {})) == 0 && D::FactionOf(def("h1_x", {})) == 0);
+	KT1_CHECK(D::Allowed(def("probe", {}), 0) && D::Allowed(def("y_cmd", {}), 'y') && !D::Allowed(def("y_cmd", {}), 'a') && !D::Allowed(def("y_cmd", {}), 0));
+	KT1_CHECK(D::TagOf('y').text == "GRY" && D::TagOf(0).text.empty());
 }
