@@ -1,0 +1,95 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: the rows of the setup screen's options tabs (UI-SPEC SCR-02 "Options"). No engine include.
+
+#ifndef KT1_CORE_FRONT_OPTIONS_H
+#define KT1_CORE_FRONT_OPTIONS_H
+
+#include "LuaText.h"
+
+#include <initializer_list>
+
+namespace KT1::Core::Front {
+
+// texts are string keys (literal: the text itself, development rows only)
+struct OptionChoice {
+	Value value;
+	std::string text, help;             // text empty: the value as it is
+};
+struct OptionRow {
+	std::string group, key, label, help;
+	Value def;
+	std::vector<OptionChoice> choices;  // none: the restriction picker's button
+	bool literal = false;
+};
+
+class OptionRows {
+public:
+	using Pair = std::pair<const char*, const char*>;
+	std::vector<OptionRow> rows;
+
+	OptionRow& Row(const char* group, const char* key, Value def, const char* text = nullptr) {
+		base = std::string("skirmish.opt.") + (text == nullptr ? key : text);
+		rows.push_back({group, key, base + ".label", base + ".help", std::move(def), {}, false});
+		return rows.back();
+	}
+	// an id, its string's last word; help: one line per value
+	void Named(const char* group, const char* key, const char* def, bool help, std::initializer_list<Pair> ids, const char* text = nullptr) {
+		auto& r = Row(group, key, def, text);
+		for (const auto& [id, word]: ids) r.choices.push_back({Value(id), base + ".v." + word, help ? base + ".vh." + word : std::string()});
+	}
+	void Named(const char* group, const char* key, bool help, std::initializer_list<const char*> ids, const char* text = nullptr) {
+		auto& r = Row(group, key, *ids.begin(), text);          // the first is the default
+		for (const char* id: ids) r.choices.push_back({Value(id), base + ".v." + id, help ? base + ".vh." + id : std::string()});
+	}
+	void Switch(const char* group, const char* key, int def, bool help, std::initializer_list<int> order) {
+		auto& r = Row(group, key, def);
+		for (const int v: order)
+			r.choices.push_back({Value(v), v == 1 ? "skirmish.on" : "skirmish.off", help ? base + ".vh." + std::to_string(v) : std::string()});
+	}
+	void Numbers(const char* group, const char* key, int def, std::initializer_list<int> values) {
+		auto& r = Row(group, key, def);
+		for (const int v: values) r.choices.push_back({Value(v), "", ""});
+	}
+
+private:
+	std::string base;
+};
+
+// the values and defaults are DESIGN
+inline std::vector<OptionRow> SkirmishOptions(bool development) {
+	OptionRows o;
+	o.Switch("Team", "teams_locked", 1, true, {1, 0});
+	o.Named("Team", "army_control", true, {"separate", "common"});
+	o.Named("Team", "auto_teams", "off", true, {{"off", "off"}, {"free for all", "ffa"}, {"me and half", "half"}, {"me against all", "vsall"}});
+	o.Named("Game", "m1_victory", true, {"command", "annihilation", "sandbox"});
+	o.Switch("Game", "start_base", 0, true, {0, 1});
+	o.Numbers("Game", "unit_cap", 2000, {125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000});
+	o.Named("Team", "gift_units", true, {"all", "no_builders", "none"});
+	o.Named("Team", "share_on_defeat", true, {"share", "keep", "neutral"});
+	o.Named("Team", "unit_cap_share", true, {"none", "allies", "all"});
+	o.Named("Game", "start_resources", true, {"none", "small", "medium", "large"});
+	auto& fog = o.Row("Game", "fog", 1);
+	fog.choices = {{Value(1), "skirmish.opt.fog.v.1", "skirmish.opt.fog.vh.1"}, {Value(0), "skirmish.opt.fog.v.0", "skirmish.opt.fog.vh.0"}};
+	o.Row("Game", "restrictions", "none");
+	o.Switch("Game", "surplus", 1, false, {0, 1});
+	o.Named("Game", "pause", "a few", false, {{"none", "none"}, {"a few", "few"}, {"unlimited", "unlimited"}});
+	o.Numbers("Game", "truce", 0, {0, 60, 120, 300});
+	for (auto& c: o.rows.back().choices) c.text = std::string("skirmish.opt.truce.v.") + (c.value.n == 0 ? "none" : "seconds");
+	o.Named("Game", "game_speed", false, {"normal", "adjustable"}, "speed");
+	o.Switch("Game", "speed_host_only", 0, false, {0, 1});
+	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex"});
+	o.Switch("Game", "random_map", 0, false, {0, 1});
+	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
+	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
+	o.Named("AI", "ai_names", true, {"handles", "numbered"});
+	if (development) {
+		o.rows.push_back({"Game", "dev_mode", "Dev Mode",
+			"Development: your command unit can build every unit of every faction; your builds take 2 s and cost nothing. AI armies are unchanged.",
+			Value(0), {{Value(0), "skirmish.off", "The normal game."}, {Value(1), "skirmish.on", "Build anything, in 2 s, free (your armies only)."}}, true});
+	}
+	return o.rows;
+}
+
+} // namespace KT1::Core::Front
+
+#endif

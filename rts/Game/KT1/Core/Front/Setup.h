@@ -1,0 +1,239 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: a match being set up (the state of code/LuaUI/frontend/screens/skirmish.lua): its slots, its options and
+// the rules of changing them. No engine include.
+
+#ifndef KT1_CORE_FRONT_SETUP_H
+#define KT1_CORE_FRONT_SETUP_H
+
+#include "Catalog.h"
+#include "Options.h"
+
+namespace KT1::Core::Front {
+
+constexpr int MOST_ARMIES = 8;
+
+struct Slot {
+	std::string kind = "open";             // me, ai, human, observer, open, closed
+	std::string faction, difficulty = "normal", level, name, password;   // empty: none
+	int team = 0, colour = 0, start = 0;   // 0: not given
+	bool Army() const { return kind == "me" || kind == "ai" || kind == "human"; }
+	std::string Occupant() const {
+		if (kind == "me") return "Me";
+		if (kind == "open") return "Open";
+		if (kind == "closed") return "Closed";
+		if (kind == "human") return "Remote";
+		return difficulty == "cheating" ? "AI Cheating" : "AI Normal";
+	}
+	Value ToValue() const {
+		Value out = Value::Table();
+		const auto text = [&out](const char* key, const std::string& s) { if (!s.empty()) out.Set(key, s); };
+		const auto number = [&out](const char* key, int n) { if (n != 0) out.Set(key, n); };
+		text("kind", kind);
+		text("faction", faction);
+		text("difficulty", difficulty);
+		text("level", level);
+		text("name", name);
+		text("password", password);
+		number("team", team);
+		number("colour", colour);
+		number("start", start);
+		return out;
+	}
+	static Slot FromValue(const Value& v) {
+		Slot s;
+		s.kind = v.At("kind").Str("open");
+		s.faction = v.At("faction").Str();
+		s.difficulty = v.At("difficulty").Str("normal");
+		s.level = v.At("level").Str();
+		s.name = v.At("name").Str();
+		s.password = v.At("password").Str();
+		s.team = v.At("team").Int(0);
+		s.colour = v.At("colour").Int(0);
+		s.start = v.At("start").Int(0);
+		return s;
+	}
+};
+
+struct Config {
+	std::string map;
+	std::optional<std::string> title;
+	std::vector<Slot> slots;
+	std::map<std::string, Value> options, mapOptions;
+	int port = 0;                       // a lobby game's port; 0: none
+
+	int Count() const { return static_cast<int>(slots.size()); }
+	int Armies() const { return static_cast<int>(std::count_if(slots.begin(), slots.end(), [](const Slot& s) { return s.Army(); })); }
+	std::string Option(const std::string& key) const {
+		const auto o = options.find(key);
+		return o == options.end() ? std::string() : o->second.Text();
+	}
+	Value ToValue() const {
+		Value out = Value::Table(), list = Value::Table();
+		out.Set("map", map);
+		if (title) out.Set("title", *title);
+		for (int i = 0; i < Count(); ++i) list.Set(i + 1, slots[i].ToValue());
+		out.Set("slots", std::move(list));
+		out.Set("options", Fields(options));
+		out.Set("mapOptions", Fields(mapOptions));
+		if (port != 0) out.Set("port", port);
+		return out;
+	}
+	static Config FromValue(const Value& v) {
+		Config out;
+		out.map = v.At("map").Str();
+		if (v.At("title").kind == Value::Kind::String) out.title = v.At("title").s;
+		for (int i = 1; i <= v.At("slots").Length(); ++i) out.slots.push_back(Slot::FromValue(v.At("slots").At(i)));
+		out.options = ToFields(v.At("options"));
+		out.mapOptions = ToFields(v.At("mapOptions"));
+		out.port = v.At("port").Int(0);
+		return out;
+	}
+
+private:
+	static Value Fields(const std::map<std::string, Value>& fields) {
+		Value out = Value::Table();
+		for (const auto& [key, value]: fields) out.Set(key, value);
+		return out;
+	}
+	static std::map<std::string, Value> ToFields(const Value& v) {
+		std::map<std::string, Value> out;
+		for (const auto& [key, value]: v.entries) if (key.kind == Value::Kind::String) out[key.s] = value;
+		return out;
+	}
+};
+
+// DESIGN (2026-10-26): original handles
+inline const char* AiName(int i) {
+	static constexpr const char* NAMES[] = {"Anvil", "Beacon", "Cairn", "Drift", "Flint", "Gantry", "Harrow", "Ingot"};
+	return NAMES[(i - 1) % MOST_ARMIES];
+}
+inline const char* NextAiName(const std::string& name) {   // an unknown name is as the first
+	for (int i = 1; i <= MOST_ARMIES; ++i) if (name == AiName(i)) return AiName(i + 1);
+	return AiName(2);
+}
+
+class Setup {
+public:
+	Setup(const Catalog& c, std::vector<OptionRow> o): catalog(c), options(std::move(o)) {}
+
+	Config cfg;
+
+	const Map* MapInfo() const { return catalog.Find(cfg.map); }
+	int SlotCount(const std::string& map) const {
+		const auto* m = catalog.Find(map);
+		return std::min(MOST_ARMIES, (m == nullptr ? 1 : m->maxOpponents) + 1);
+	}
+	Config Fresh(const std::string& map) const {
+		Config c;
+		c.map = map;
+		for (int i = 1; i <= SlotCount(map); ++i) c.slots.push_back(NewSlot(i, i == 1 ? "me" : i == 2 ? "ai" : "open"));
+		Defaults(c);
+		return c;
+	}
+	void Defaults(Config& c) const { for (const auto& o: options) c.options.try_emplace(o.key, o.def); }
+	// the remembered setup, if its map is still known
+	std::optional<Config> Restore(const Value& last) const {
+		if (!last.IsTable() || last.At("map").kind != Value::Kind::String) return std::nullopt;
+		const Config old = Config::FromValue(last);
+		Config c;
+		c.map = catalog.PreviousMapName(old.map);
+		if (catalog.Find(c.map) == nullptr || old.slots.empty()) return std::nullopt;
+		c.title = old.title;
+		c.mapOptions = old.mapOptions;
+		bool me = false;
+		for (int i = 1; i <= old.Count(); ++i) {
+			Slot s = old.slots[i - 1];
+			s.faction = catalog.SideName(s.faction);
+			s.password.clear();
+			if (s.team == 0) s.team = i;
+			if (s.colour == 0) s.colour = i;
+			if (s.start == 0) s.start = i;
+			if (s.name.empty()) s.name = AiName(i);
+			me = me || s.kind == "me";
+			c.slots.push_back(std::move(s));
+		}
+		for (const auto& o: options) if (const auto v = old.options.find(o.key); v != old.options.end()) c.options[o.key] = v->second;
+		Defaults(c);
+		if (!me) c.slots[0].kind = "me";
+		return c;
+	}
+	void ResizeSlots() {
+		const int n = SlotCount(cfg.map);
+		while (cfg.Count() > n) {
+			const bool me = cfg.slots.back().kind == "me";
+			cfg.slots.pop_back();
+			if (me) cfg.slots[0].kind = "me";   // the player never loses their slot to a smaller map
+		}
+		while (cfg.Count() < n) cfg.slots.push_back(NewSlot(cfg.Count() + 1, "open"));
+		for (auto& s: cfg.slots) if (s.start == 0) s.start = 1;
+	}
+	// "Me" takes another slot on purpose and opens the old one; the player's own slot is not switched away
+	void SetOccupant(int i, const std::string& label) {
+		auto& s = cfg.slots[i];
+		if (s.kind == "me" && label != "Me") return;
+		if (label == "Me") for (auto& o: cfg.slots) if (o.kind == "me" && &o != &s) o.kind = "open";
+		s.kind = label == "Me" ? "me" : label == "Remote" ? "human" : label == "Open" ? "open" : label == "Closed" ? "closed" : "ai";
+		if (s.kind == "ai") s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
+	}
+	void AutoTeams(const std::string& mode) {
+		const int n = cfg.Armies();
+		int k = 0;
+		for (int i = 1; i <= cfg.Count(); ++i) {
+			auto& s = cfg.slots[i - 1];
+			if (s.kind == "me") s.team = 1;
+			else if (s.Army()) {
+				++k;
+				if (mode == "me against all") s.team = 2;
+				else if (mode == "me and half") s.team = 2 * k <= n - 1 ? 1 : 2;
+			}
+			if (mode == "free for all") s.team = i;
+		}
+	}
+	// some rows act on the slots
+	void SetOption(const std::string& key, const Value& v) {
+		cfg.options[key] = v;
+		if (key == "auto_teams") AutoTeams(v.s);
+		for (auto& s: cfg.slots) {
+			if (s.kind != "ai") continue;
+			if (key == "ai_difficulty") s.difficulty = v.s;
+			if (key == "ai_level") s.level = v.s;
+		}
+	}
+	void SelectMap(const std::string& name) {
+		cfg.map = name;
+		cfg.mapOptions.clear();
+		ResizeSlots();
+		for (int i = 0; i < cfg.Count(); ++i) cfg.slots[i].start = i + 1;
+	}
+	// the army of `slot` (from 0) takes a start position; an army already there takes the one it leaves
+	void Place(int slot, int position) {
+		auto& s = cfg.slots[slot];
+		const int left = s.start == 0 ? slot + 1 : s.start;
+		for (int i = cfg.Count() - 1; i >= 0; --i) {
+			auto& o = cfg.slots[i];
+			if (!o.Army() || (o.start == 0 ? i + 1 : o.start) != position) continue;
+			if (i != slot) o.start = left;
+			break;
+		}
+		s.start = position;
+	}
+	const std::vector<OptionRow>& Options() const { return options; }
+
+private:
+	Slot NewSlot(int i, const char* kind) const {
+		Slot s;
+		s.kind = kind;
+		const size_t side = i == 1 ? 1 : 2;
+		s.faction = catalog.sides.empty() ? std::string() : catalog.sides[std::min(side, catalog.sides.size()) - 1];
+		s.team = s.colour = s.start = i;
+		s.name = AiName(i);
+		return s;
+	}
+
+	const Catalog& catalog;
+	std::vector<OptionRow> options;
+};
+
+} // namespace KT1::Core::Front
+
+#endif
