@@ -38,6 +38,7 @@ public:
 	bool Deferred(const CUnit* u, int32_t command, PreCall call);
 	void ReplayPreGame();
 	void SetAtPlace(bool on);
+	void SetRules(float insetMu, float skipS, float overkill, int32_t extraTicks, bool lineFriends);   // dev fixtures
 	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
 	static constexpr const char* NAME = "Targeting";

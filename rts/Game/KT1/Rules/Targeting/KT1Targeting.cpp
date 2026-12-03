@@ -138,6 +138,17 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	SetUp();
 }
 
+void TargetingRule::SetRules(float insetMu, float skipS, float overkill, int32_t extraTicks, bool lineFriends) {
+	if (SwitchMode() != Mode::On) return;
+	config.engage_inset_mu = insetMu;
+	config.retarget_skip_s = skipS;
+	config.overkill_inflight_factor = overkill;
+	config.scan_extra_ticks = extraTicks;
+	config.line_friends = lineFriends;
+	SetUp();   // the params again; the registrations are made once
+	SupComTargeting::SetRules(params.engageInset, params.skipSteps, params.overkillFactor > 0);
+}
+
 Data::Report TargetingRule::ReadConfig(std::string_view text, Data::Strictness strictness) {
 	const Data::Report report = Data::ParseInto(text, strictness, config);
 	SetUp();
@@ -192,6 +203,14 @@ int LStepGuns(lua_State* L) {
 	if (r != nullptr) r->StepGuns();
 	return 0;
 }
+// GG.Cmb.UseFixture (dev cases): the values a fixture overlay changes, as PushRules sent them to the engine step
+// (engageInsetMu, retargetSkipS, overkillFactor, scanExtraTicks, lineFriends)
+int LSetRules(lua_State* L) {
+	TargetingRule* r = Stepping(L);
+	if (r != nullptr) r->SetRules(luaL_checkfloat(L, 1), luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkint(L, 4),
+		luaL_optboolean(L, 5, false));
+	return 0;
+}
 // cmb_targeting's Initialize: the order check is asked from its AllowCommand from now on (Ask), at layer 0 behind the
 // gadgets that ran first in Lua (int_coverage refuses an unseen target before any refusal reason is written)
 int LAtPlace(lua_State* L) {
@@ -238,6 +257,7 @@ void TargetingRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "CallsStepGuns", LCallsStepGuns);
 	LuaPushRawNamedCFunc(L, "StepGuns", LStepGuns);
 	LuaPushRawNamedCFunc(L, "AtPlace", LAtPlace);
+	LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
 	LuaPushRawNamedCFunc(L, "Ask", LAsk);
 }
 

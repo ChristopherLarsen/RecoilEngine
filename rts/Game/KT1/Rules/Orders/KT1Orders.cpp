@@ -113,7 +113,13 @@ private:
 	static bool FamilyOn() {
 		const auto& options = CGameSetup::GetModOptions();
 		const auto it = options.find("kt1_fam_orders");
-		return it != options.end() && (it->second == "1" || it->second == "true");
+		if (it != options.end() && !it->second.empty()) return it->second == "1" || it->second == "true";
+		// no family option: the turn is native when every rule it relies on is (the game archive's default markers)
+		for (const char* name : {"AMove", "Targeting", "OrderRules"}) {
+			const Rule* r = Registry::Get().Find(name);
+			if (r == nullptr || r->SwitchMode() != Mode::On) return false;
+		}
+		return true;
 	}
 
 	static const CCommandQueue& Queue(const CUnit* u) {
