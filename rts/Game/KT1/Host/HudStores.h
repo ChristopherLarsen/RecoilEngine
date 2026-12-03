@@ -6,11 +6,17 @@
 
 #include <array>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace KT1 {
 
 struct HudStore { float current = 0.0f, capacity = 0.0f, spend = 0.0f, net = 0.0f; };
 inline std::optional<std::array<HudStore, 2>> hudStores;   // Material, Power
+
+// the HUD's new alert rows since the sound manager's last step (it clears them)
+struct HudAlertRow { std::string text, level; bool placed = false; float x = 0.0f, z = 0.0f; };
+inline std::vector<HudAlertRow> hudAlertFeed;
 
 } // namespace KT1
 

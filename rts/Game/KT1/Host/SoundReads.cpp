@@ -1,0 +1,109 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "SoundReads.h"
+
+#include "HudMatchReads.h"
+
+#include "Game/GlobalUnsynced.h"
+#include "Map/MapInfo.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/Sound/ISound.h"
+#include "System/Sound/ISoundChannels.h"
+
+namespace KT1::SoundReads {
+namespace {
+
+template<class Map> std::string Param(const Map& params, const char* key) {
+	const auto found = params.find(key);
+	return found == params.end() ? std::string() : found->second;
+}
+
+IAudioChannel* ChannelOf(const std::string& name) {
+	if (name == "battle" || name == "sfx") return Channels::Battle;
+	if (name == "unitreply" || name == "voice") return Channels::UnitReply;
+	if (name == "userinterface" || name == "ui") return Channels::UserInterface;
+	return Channels::General;
+}
+
+} // namespace
+
+std::optional<UnitAt> Unit(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr) return std::nullopt;
+	const bool full = gu->spectatingFullView;
+	const int ally = gu->myAllyTeam;
+	const bool own = full || unit->allyteam == ally;
+	const auto los = own ? 0 : unit->losStatus[ally];
+	if (!own && (los & (LOS_INLOS | LOS_INRADAR)) == 0) return std::nullopt;
+	constexpr auto KNOWN = LOS_PREVLOS | LOS_CONTRADAR;
+	const bool typed = own || (los & LOS_INLOS) != 0 || (los & KNOWN) == KNOWN;
+	const float3 at = unit->pos + (own ? float3() : unit->GetLuaErrorVector(ally, full));
+	const auto* def = !typed ? nullptr : own || unit->unitDef->decoyDef == nullptr ? unit->unitDef : unit->unitDef->decoyDef;
+	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress};
+}
+
+bool InLos(const At& at) { return losHandler->InLos(float3(at.x, at.y, at.z), gu->myAllyTeam); }
+
+std::optional<Audio::Rules::UnitFacts> Facts(int id) {
+	const auto* d = unitDefHandler->GetUnitDefByID(id);
+	if (d == nullptr) return std::nullopt;
+	Audio::Rules::UnitFacts f;
+	f.name = d->name;
+	f.ecoCode = Param(d->customParams, "eco_code");
+	f.soundFamily = Param(d->customParams, "sound_family");
+	f.soundSize = Param(d->customParams, "sound_size");
+	f.command = Param(d->customParams, "command_unit") == "1";
+	f.plant = Param(d->customParams, "plant") == "1";
+	f.defence = Param(d->customParams, "defence") == "1";
+	f.canFly = d->canfly;
+	f.factory = d->IsFactoryUnit();
+	f.building = d->IsBuildingUnit();
+	f.builder = d->IsBuilderUnit();
+	const auto* move = d->pathType == -1u ? nullptr : moveDefHandler.GetMoveDefByPathType(d->pathType);
+	f.naval = d->floatOnWater || (move != nullptr && move->speedModClass == MoveDef::Ship);
+	f.armed = d->HasWeapons();
+	f.speed = d->speed;
+	f.health = d->health;
+	return f;
+}
+
+std::optional<Audio::Rules::WeaponFacts> Weapon(int id) {
+	const auto* w = weaponDefHandler->GetWeaponDefByID(id);
+	if (w == nullptr) return std::nullopt;
+	return Audio::Rules::WeaponFacts{w->type, Param(w->customParams, "fx_class"), Param(w->customParams, "fx_variant"), w->damages.Get(0)};
+}
+
+bool Play(const std::string& item, float volume, const std::optional<At>& at, const std::string& channel) {
+	const auto id = sound->GetSoundId(item);
+	if (id == 0) return false;
+	auto* out = ChannelOf(channel);
+	if (at) out->PlaySample(id, float3(at->x, at->y, at->z), float3(), volume);
+	else out->PlaySample(id, volume);
+	return true;
+}
+
+int Random(int n) { return n <= 1 ? 0 : static_cast<int>(guRNG.NextInt(n)); }
+int ConfigInt(const std::string& key, int def) { return configHandler->IsSet(key) ? configHandler->GetIntSafe(key, def) : def; }
+void SetConfigInt(const std::string& key, int value) {
+	HudMatch::SetConfig(key.c_str(), std::to_string(value));
+}
+int TeamUnits(int team) { return teamHandler.IsValidTeam(team) ? static_cast<int>(teamHandler.Team(team)->GetNumUnits()) : 0; }
+bool HasCommandUnit(int team) {
+	if (!teamHandler.IsValidTeam(team)) return false;
+	for (const auto* unit: unitHandler.GetUnitsByTeam(team))
+		if (!unit->isDead && Param(unit->unitDef->customParams, "command_unit") == "1") return true;
+	return false;
+}
+std::string MapName() { return mapInfo->map.name; }
+
+} // namespace KT1::SoundReads

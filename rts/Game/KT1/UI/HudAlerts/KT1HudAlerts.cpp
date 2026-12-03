@@ -118,6 +118,8 @@ private:
 		}
 		if (!alerts.Raise(kind, text, level, pos, now)) return;
 		LOG("[Alert] %s", text.c_str());
+		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them
+		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f});
 		dirty = true;
 	}
 	std::optional<A::Pos> Place(int unit) const {
