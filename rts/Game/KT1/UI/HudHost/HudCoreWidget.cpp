@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The HUD core's stand-in widget in LuaUI's widget handler (HudCore.h).
+// The HUD core's stand-in widget in LuaUI's widget handler (HudStore.h).
 
 #include "HudCoreState.h"
 #include "HudDocument.h"

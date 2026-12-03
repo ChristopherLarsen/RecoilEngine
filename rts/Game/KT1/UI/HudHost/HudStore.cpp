@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// WG.hud, WG.hudModal and WG.hudStatus (HudCore.h).
+// WG.hud, WG.hudModal and WG.hudStatus (HudStore.h).
 
-#include "HudCore.h"
+#include "HudStore.h"
 #include "HudCoreState.h"
 #include "HudProfile.h"
 

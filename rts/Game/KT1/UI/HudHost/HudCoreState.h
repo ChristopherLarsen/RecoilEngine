@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface: the HUD core's state in one LuaUI and its reads of WG.hud (HudCore.cpp).
+// KT1 interface: the HUD core's state in one LuaUI and its reads of WG.hud (HudStore.cpp).
 
 #ifndef KT1_UI_HUD_CORE_STATE_H
 #define KT1_UI_HUD_CORE_STATE_H
@@ -23,7 +23,7 @@ struct State {
 	float iconSwitch = -1.0f, iconAt = 0.0f, ecoAt = 0.0f, statusAt = 0.0f, clearAt = 0.0f, displayScale = 0.0f;
 	bool keep = false, scaleSeen = false, displayRead = false, statusShown = false;
 };
-inline std::unique_ptr<State> state;     // of the running LuaUI: made by HudCore.cpp before any function that reads it
+inline std::unique_ptr<State> state;     // of the running LuaUI: made by HudStore.cpp before any function that reads it
 
 inline void Ref(lua_State* L, int ref) { lua_rawgeti(L, LUA_REGISTRYINDEX, ref); }
 void PushWg(lua_State* L, std::initializer_list<const char*> path);   // nil when a step is missing

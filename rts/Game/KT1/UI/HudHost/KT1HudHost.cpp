@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudHost (version 4, LUA-FREE U01). The HUD's document, store, profile, scale, dialogs and status line
-// (HudCore.h) and the driver of the native panels (Host/HudDriver.h).
+// (HudStore.h) and the driver of the native panels (Host/HudDriver.h).
 //
 // Replaces:   code/LuaUI/Widgets/hud_core.lua, hud_status.lua, code/LuaUI/lib/hud_driver.lua, hud_native.lua
 // Switch:     none that matters: the HUD runs whatever mod option kt1_hudhost says (hud_off=1 starts a match without it)
@@ -8,7 +8,7 @@
 // Lua:        Spring.KT1.HudHost = { Core, Widgets, Bind }, for LuaUI/main.lua
 // Doc:        game-build docs/engine/rules/hudhost.md
 
-#include "HudCore.h"
+#include "HudStore.h"
 #include "HudDocument.h"
 #include "HudStatusPanel.h"
 
