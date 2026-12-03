@@ -289,6 +289,13 @@ std::vector<Button> ActiveButtons() {
 	for (const auto& d: guihandler->commands) out.push_back({++index, d.id, d.disabled, d.name, d.tooltip, d.type, d.action, d.params});
 	return out;
 }
+std::vector<int> BuildOptions(int id) {
+	std::vector<int> out;
+	const auto* d = unitDefHandler->GetUnitDefByID(id);
+	if (d == nullptr) return out;
+	for (const auto& [place, name]: d->buildOptions) if (const auto* option = unitDefHandler->GetUnitDefByName(name)) out.push_back(option->id);
+	return out;
+}
 std::vector<Button> Buttons(int id) {
 	std::vector<Button> out;
 	const auto* unit = unitHandler.GetUnit(id);

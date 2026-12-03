@@ -1,0 +1,491 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Order lines, acknowledgement marks, ETA labels and queue feedback (hud_orderlines.lua, hud_orderribbons.lua,
+// hud_queuefeedback.lua; UI-150, UI-153, UI-156, UI-148): the events and the frame's inputs of the draw system OrderLines, whose
+// drawing runs here, in the widgets' world call-in, so the layer is theirs.
+
+#include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/OrderGeom/OrderEvents.h"
+#include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
+#include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
+#include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/DrawShape.h"
+#include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
+#include "Rendering/Textures/NamedTextures.h"
+#include "System/SpringMath.h"
+#include "System/float4.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <limits>
+#include <set>
+
+namespace KT1 {
+namespace {
+
+namespace OG = Core::OrderGeom;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using OG::LuaNumber;
+
+constexpr int MAX_UNITS = 300;          // PLACEHOLDER: units whose queues the labels read
+constexpr int MAX_UNITS_SITES = 1000;   // PLACEHOLDER: units whose queued sites show
+constexpr int MAX_SITES = 32;           // PLACEHOLDER
+constexpr float SITE_ALPHA = 0.45f, SITE_LIFT = 4.0f, SITE_LINE = 3.0f;   // DESIGN
+constexpr float SQUARE = 8.0f, HALF = 2.0f;        // DESIGN: elmos a footprint square
+constexpr int ETA_EVERY = 15, ETA_MAX = 64;        // DESIGN: frames between two reads of the labels; labels
+constexpr float ETA_LIFT = 28.0f, ETA_SIZE = 12.0f, ETA_ALPHA = 0.8f;   // DESIGN: elmos, pixels
+constexpr float ETA_FAR = 3.0f;         // DESIGN: elmos a pixel from which a normal label hides
+constexpr float ACK_SIZE = 160.0f * 0.125f;        // DESIGN: elmos, a typed order's symbol
+constexpr float MINUTE = 60.0f;         // DESIGN: seconds
+constexpr HudDraw::Rgba APPEND = {0.95f, 0.9f, 0.6f, 1.0f};   // PLACEHOLDER (sand)
+constexpr const char* ATLAS = "LuaUI/skin/img/hudicons.png";
+constexpr float ATLAS_W = 402.0f, ATLAS_H = 452.0f, ATLAS_CELL = 48.0f;   // DESIGN: the HUD icon atlas
+constexpr int HOVERED = 0, SELECTED = 1, OTHERS = 2;   // DESIGN: the labels' order
+
+LuaNumber Cos(LuaNumber a) { return math::cos(a); }
+LuaNumber Sin(LuaNumber a) { return math::sin(a); }
+const OG::SegTrig TRIG{Cos, Sin, math::PI};
+
+struct Screen { float x, y, z; };
+Screen ToScreen(const CameraFacts& c, const float3& at) {     // Spring.WorldToScreenCoords
+	const float4 p = c.viewProj * float4(at, 1.0f);
+	const float3 clip = float3(p) / p.w;
+	return {c.viewW * (clip.x + 1.0f) * 0.5f, c.viewH * (clip.y + 1.0f) * 0.5f, (clip.z + 1.0f) * 0.5f};   // DESIGN: CCamera::CalcViewPortCoordinates
+}
+std::vector<int> Army(const DrawView& view, int most) {
+	std::vector<int> out;
+	view.TeamUnits(M::MyTeam(), out);
+	if (static_cast<int>(out.size()) > most) out.resize(most);
+	return out;
+}
+// width and waypoint clamps use the measured scale at the view's centre (owner review 2026-11-13)
+float CentreScale() {
+	const auto v = HudKit::ViewSize();
+	const int x = static_cast<int>(v.width / HALF), y = static_cast<int>(v.height / HALF);
+	const auto p = U::Ground(x, static_cast<int>(v.height) - 1 - y);
+	if (!p) return 0.0f;
+	const auto& cam = DrawPhases::Facts().Camera();
+	const auto a = ToScreen(cam, {p->x, p->y, p->z}), b = ToScreen(cam, {p->x + SQUARE, p->y, p->z});
+	const float d = math::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+	constexpr float LEAST = 0.01f;            // DESIGN: pixels
+	return d > LEAST ? SQUARE / d : 0.0f;
+}
+void Shape(int def, int team, float x, float y, float z) {
+	glEnable(GL_DEPTH_TEST);
+	glPushMatrix();
+	glTranslatef(x, y, z);
+	DrawShape::UnitDef(def, team, false, false);
+	glPopMatrix();
+	glDisable(GL_DEPTH_TEST);
+}
+void Vertex(const float3& p) { glVertex3f(p.x, p.y, p.z); }
+
+// a build order's unit, or the order's own symbol: an icon of the atlas or a polygon, facing the camera
+void OlderMark(const OG::Ack& m, float k) {
+	constexpr float RISE = 8.0f, LIFT = 0.6f;     // DESIGN
+	const float alpha = 1.0f - k;
+	glColor4f(1.0f, 1.0f, 1.0f, alpha);
+	if (m.def != 0) {
+		Shape(m.def, m.team, m.x, m.y + RISE * k, m.z);
+		return;
+	}
+	const auto& cam = DrawPhases::Facts().Camera();
+	const float3 r = cam.right * ACK_SIZE, u = cam.up * ACK_SIZE;
+	const float3 c(m.x, m.y + ACK_SIZE * (1.0f + LIFT * k), m.z);
+	const auto glyph = OG::GlyphOf(m.cmd);
+	if (const auto icon = OG::IconOf(glyph)) {
+		const float u0 = icon->x / ATLAS_W, v0 = icon->y / ATLAS_H, u1 = (icon->x + ATLAS_CELL) / ATLAS_W, v1 = (icon->y + ATLAS_CELL) / ATLAS_H;
+		glEnable(GL_TEXTURE_2D);
+		CNamedTextures::Bind(ATLAS);
+		glColor4f(1.0f, 1.0f, 1.0f, alpha);
+		glBegin(GL_QUADS);
+		glTexCoord2f(u0, v0); Vertex(c - r + u);
+		glTexCoord2f(u1, v0); Vertex(c + r + u);
+		glTexCoord2f(u1, v1); Vertex(c + r - u);
+		glTexCoord2f(u0, v1); Vertex(c - r - u);
+		glEnd();
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glDisable(GL_TEXTURE_2D);
+		return;
+	}
+	const auto poly = OG::PolygonOf(glyph, TRIG);
+	glBegin(GL_TRIANGLE_FAN);
+	Vertex(c);
+	for (size_t i = 0; i <= poly.size(); ++i) Vertex(c + r * poly[i % poly.size()][0] + u * poly[i % poly.size()][1]);
+	glEnd();
+}
+
+class HudOrderLines final: public HudKit::Panel {
+public:
+	HudOrderLines(): Panel(PanelInfo("HudOrderLines", "LuaUI/Widgets/hud_orderlines.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		const std::vector<const char*> view = {"hudOrderLines.off", "hudOrderLines.QueueKey", "hudOrderLines.forceAll", "hudOrderLines.style",
+			"stratZoom.ElmosPerPixel", "hudRally"};
+		return {-48, {   // DESIGN: the widget's layer
+			{"lua", "orderlines", ""},
+			{"start", "", "queueon"},
+			{"step", "", "", view},
+			{"callin", "DrawGenesis", "genesis", view},
+			{"callin", "DrawWorld", "drawall", view},
+			{"callin", "DrawScreen", "screen", {"hudOrderLines.off"}},
+			{"callin", "UnitCommand", "command", {"~6"}},
+			{"callin", "UnitCmdDone", "queue"},
+			{"callin", "UnitIdle", "queue"},
+			{"callin", "UnitDestroyed", "gone"},
+			{"callin", "UnitCreated", "created"},
+			{"callin", "TextCommand", "text"},
+			{"shutdown", "", "end"},
+			{"api", "hudOrderLines.Ack", "ack"},
+			{"api", "hudOrderLines.Order", "order"},
+			{"api", "hudOrderLines.Acks", "acks"},
+			{"api", "hudOrderLines.Drawn", "drawn"},
+			{"api", "hudOrderLines.Style", "style", {"=", "=", "=", "hudOrderLines.style"}},
+			{"api", "hudOrderLines.DrawStyle", "style", {"=", "=", "=", "hudOrderLines.style"}},
+			{"api", "hudQueueFeedback.Counts", "counts"},
+		}};
+	}
+	void Update(float) override {
+		if (++etaAt < ETA_EVERY) return;
+		etaAt = 0;
+		Labels(Inputs());
+	}
+	int Event(const std::string& name) override {
+		auto* port = OrderLinesPort::Get();
+		if (port == nullptr) return 0;
+		if (name == "genesis") {
+			const auto in = Inputs();
+			port->SetView({true, in.hidden, in.held, in.force, in.style == "classic", OldHues()});
+		} else if (name == "world") {
+			if (!port->On()) return 0;
+			World(*port, Inputs());
+			lua_pushboolean(L, true);
+			return 1;
+		} else if (name == "drawall") {
+			if (!port->On()) return 0;
+			World(*port, Inputs());
+			Queue(*port);
+		} else if (name == "screen") DrawText(*port);
+		else if (name == "command") Command(*port);
+		else if (name == "order") Order(*port);
+		else if (name == "queue") port->Ribbon().Event(Int(0), false);
+		else if (name == "gone") port->Ribbon().Event(Int(0), true);
+		else if (name == "created") {
+			const auto* def = U::Find(Int(1));
+			if (def != nullptr && def->name == "ord_ferry_marker") port->Ribbon().BeaconCreated();
+		} else if (name == "queueon") {
+			port->QueueOn(true);
+			queueOn = true;
+		} else if (name == "end") {
+			port->QueueOn(false);
+			Call("WG.hudOrderLines.End");
+			Panel::Command("cmdcolors cmdcolors.txt");
+		} else if (name == "ack") Formation();
+		else return Query(*port, name);
+		return 0;
+	}
+
+private:
+	struct In { bool hidden = false, held = false, force = false, rally = false; std::string style; float epp = 0.0f; };
+	enum Place { OFF, HELD, FORCE, STYLE, EPP, RALLY };   // the pass values' places
+	In Inputs() { return {hidden || ArgBool(OFF), ArgBool(HELD), ArgBool(FORCE), ArgBool(RALLY), Style(), ArgNumber(EPP)}; }
+	int Int(int i) const { return static_cast<int>(ArgNumber(i)); }
+	// the look: the checks' choice, the mod option, the player's, else ribbon; classic while the ribbons cannot draw
+	std::string Style() const {
+		auto s = ArgString(STYLE);
+		if (s.empty()) s = M::ModOption("ui_orderlines");
+		if (s.empty()) s = ProfileString("orderlines");
+		if (s.empty()) s = "ribbon";
+		auto* port = OrderLinesPort::Get();
+		return port != nullptr && port->On() && (s == "ribbon" || s == "path") ? s : "classic";
+	}
+	bool OldHues() const { return ProfileString("orderhues") == "old"; }
+	static float Now() { return (static_cast<float>(M::Frame()) + globalRendering->timeOffset) / M::FramesPerSecond(); }   // drawn sim time
+
+	int Query(OrderLinesPort& port, const std::string& name) {
+		if (name == "text") {                     // /ringscheme: the two range ring colour schemes, for the owner's review
+			if (ArgString(0) != "ringscheme") return 0;
+			M::SetConfig("HudRingScheme", M::Config("HudRingScheme") == "0" ? "1" : "0");
+			Call("Spring.SendCommands", {std::string("luaui reload")});
+			lua_pushboolean(L, true);
+		} else if (name == "style") HudKit::PushValue(L, Style());
+		else if (name == "drawn") {
+			lua_pushinteger(L, lines);
+			lua_pushinteger(L, rallies);
+			return 2;                             // DESIGN: results
+		} else if (name == "counts") {
+			auto t = std::make_shared<HudKit::Table>();
+			t->fields = {{"replaced", static_cast<float>(port.Queue().replaced)}, {"appended", static_cast<float>(port.Queue().appended)}};
+			HudKit::PushValue(L, t);
+		} else if (name == "acks") {
+			lua_newtable(L);
+			int i = 0;
+			for (const auto& m: book.list) {
+				auto t = std::make_shared<HudKit::Table>();
+				t->fields = {{"x", m.x}, {"y", m.y}, {"z", m.z}, {"t", m.t}, {"cmd", static_cast<float>(m.cmd)}, {"team", static_cast<float>(m.team)}, {"ground", m.ground}};
+				if (m.def != 0) t->fields["def"] = static_cast<float>(m.def);
+				HudKit::PushValue(L, t);
+				lua_rawseti(L, -2, ++i);          // DESIGN: the table under the row
+			}
+		} else return 0;
+		return 1;
+	}
+
+	// ---- events ----
+	void Command(OrderLinesPort& port) {          // the call-in: unit, def, team, order, parameters, options
+		constexpr int TEAM = 2, ORDER = 3, FIRST_PARAMETER = 4;   // DESIGN: argument places
+		std::vector<float> params;
+		int n = FIRST_PARAMETER;
+		while (!ArgNil(n)) params.push_back(ArgNumber(n++));
+		int options = 0;
+		if (!params.empty()) {
+			options = static_cast<int>(params.back());
+			params.pop_back();
+		}
+		port.Ribbon().Event(Int(0), false);
+		if (Int(TEAM) != M::MyTeam()) return;
+		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
+		Acknowledge(port, Int(0), Int(ORDER), params);
+	}
+	void Order(OrderLinesPort& port) {            // an order carried out at once, with a place: unit, order, x, y, z, team
+		constexpr int X = 2, TEAM = 5;            // DESIGN: argument places
+		if (Int(TEAM) == M::MyTeam()) Acknowledge(port, Int(0), Int(1), {ArgNumber(X), ArgNumber(X + 1), ArgNumber(X + 2)});   // DESIGN: x, y, z
+	}
+	static bool At(const OrderLinesPort& port, const std::vector<float>& params, float3& out) {
+		CommandView c;
+		c.nParams = static_cast<int>(params.size());
+		for (int i = 0; i < std::min(c.nParams, CommandView::PARAMS); ++i) c.params[i] = params[i];
+		return port.Place(c, out);
+	}
+	void Acknowledge(OrderLinesPort& port, int unit, int cmd, const std::vector<float>& given) {
+		const float now = Now();
+		if (book.Slot(unit, cmd, now)) return;    // a formation's slot order: the one mark is at the press point
+		const auto order = OG::Acknowledged(cmd, given);
+		if (!order || order->cmd == OG::ID_RECLAIM) return;   // DESIGN (owner 2026-11-14): no fading mark on a reclaim click
+		const auto fam = OG::FamilyOf(order->cmd);
+		float3 at;
+		if (fam == OG::Fam::None || !At(port, order->params, at) || book.Same(at.x, at.z, now)) return;
+		OG::Ack m{at.x, at.y, at.z, now, fam, order->cmd, std::max(0, -order->cmd), M::MyTeam(), order->params.size() >= 3};   // DESIGN: a place
+		const auto kind = OG::MarkKindOf(order->cmd);
+		if (kind == OG::MarkKind::Move || kind == OG::MarkKind::AMove) {   // the chevron points away from the selected units' centre
+			std::vector<std::array<LuaNumber, 2>> from;
+			UnitStatus us;
+			for (const int u: M::Selection()) if (port.View()->Status(u, us)) from.push_back({us.pos.x, us.pos.z});
+			if (from.empty() && port.View()->Status(unit, us)) from.push_back({us.pos.x, us.pos.z});
+			OG::Direction(from, m);
+		}
+		book.list.push_back(m);
+	}
+	void Formation() {                            // order, x, y, z, team, the units: one mark at the press point
+		constexpr int X = 1, TEAM = 4, UNITS = 5; // DESIGN: argument places
+		const float now = Now();
+		auto fam = OG::FamilyOf(Int(0));
+		if (fam == OG::Fam::None) fam = OG::Fam::Movement;
+		book.list.push_back({ArgNumber(X), ArgNumber(X + 1), ArgNumber(X + 2), now, fam, Int(0), 0, Int(TEAM)});   // DESIGN: x, y, z
+		for (int i = UNITS; !ArgNil(i); ++i) book.formed[Int(i)] = now;
+	}
+	void QueueOrder(OrderLinesPort& port, int unit, int cmd, const std::vector<float>& params, bool shift) {
+		static const std::set<std::string> STATES = {"FIRE_STATE", "MOVE_STATE", "REPEAT", "ONOFF", "CLOAK", "TRAJECTORY", "IDLEMODE", "INSERT", "REMOVE"};
+		if (STATES.contains(U::CommandName(cmd))) return;   // state toggles and queue edits replace nothing
+		float3 at;
+		const bool has = shift && cmd >= 0 && At(port, params, at);
+		const int queued = has ? static_cast<int>(U::Orders(L, unit).size()) : 0;
+		port.Queue().Command(unit, shift, cmd < 0, has, {at.x, at.y, at.z}, queued, static_cast<float>(M::Frame()) / M::FramesPerSecond());
+	}
+
+	// ---- drawing, in the widgets' call-ins ----
+	void World(OrderLinesPort& port, const In& in) {
+		lines = rallies = 0;
+		if (in.hidden) {
+			port.DrawMarks({});
+			return;
+		}
+		if (in.style == "classic") fresh = true;
+		else Ribbons(port, in);
+		glDisable(GL_DEPTH_TEST);
+		glLineWidth(2.0f);                        // DESIGN: the widget's
+		if (in.held) Sites(port);
+		Marks(port);
+		glLineWidth(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+	void Ribbons(OrderLinesPort& port, const In& in) {
+		OrderLinesRibbons::Inputs r;
+		r.pathLook = in.style == "path";
+		r.oldHues = OldHues();
+		r.width = ProfileNumber("orderwidth", 1.0f);
+		r.opacity = ProfileNumber("orderopacity", 1.0f);
+		r.anim = ProfileNumber("orderanim", 1.0f);
+		r.time = ProfileIs("reducemotion", true) ? 0.0f : Now();
+		r.epp = in.epp;
+		r.lepp = CentreScale();
+		r.viewH = HudKit::ViewSize().height;
+		r.rallyMarkers = !in.rally;
+		r.shadows = std::atoi(M::Config("Shadows").c_str()) > 0;
+		r.shown = in.held || in.force;
+		r.fresh = fresh;
+		r.queue = in.held;
+		r.previewCommand.version = 2;             // DESIGN: the inputs' version
+		const auto active = U::ActiveId();
+		if (active && OG::PreviewKind(*active)) {
+			r.previewCommand.handed = *active;
+			const auto sel = M::Selection();
+			r.previewSelection.assign(sel.begin(), sel.begin() + std::min<size_t>(sel.size(), OrderLinesRibbons::Previews::MeanMax));
+		}
+		fresh = port.Ribbon().Draw(*port.View(), DrawPhases::Facts(), r) < 0;
+		if (fresh) return;
+		port.Ribbon().Preview().MoveFrame(port.Ribbon(), *port.View(), DrawPhases::Facts(), r);
+		lines = port.Ribbon().Lines();
+		rallies = port.Ribbon().Rallies();
+	}
+	// UI-153 v6 R13: a queued build order shows the structure at its site, translucent, with its footprint
+	void Sites(OrderLinesPort& port) {
+		const auto& view = *port.View();
+		port.Entries(view, Army(view, MAX_UNITS_SITES), entries);
+		const auto& c = OldHues() ? OG::PaletteOld(OG::Fam::Construction) : OG::PaletteNew(OG::Fam::Construction);
+		int drawn = 0;
+		for (const auto& e: entries) {
+			for (const auto& l: e.legs) {
+				UnitDefView def;
+				if (l.id >= 0 || !view.UnitDefInfo(-l.id, def)) continue;
+				if (drawn++ >= MAX_SITES) return;
+				const auto half = [&](const char* key, int squares) {   // the placement rectangle, else the footprint
+					std::string_view text;
+					float v = static_cast<float>(squares) * SQUARE;
+					if (view.UnitDefParam(-l.id, key, text)) v = std::strtof(std::string(text).c_str(), nullptr);
+					return v / HALF;
+				};
+				const float hx = half("place_x", def.xsize), hz = half("place_z", def.zsize);
+				const float ground = view.GroundHeight(l.x, l.z), y = ground + SITE_LIFT;
+				glColor4f(c[0], c[1], c[2], 1.0f);
+				glLineWidth(SITE_LINE);
+				glBegin(GL_LINE_LOOP);
+				glVertex3f(l.x - hx, y, l.z - hz); glVertex3f(l.x + hx, y, l.z - hz); glVertex3f(l.x + hx, y, l.z + hz); glVertex3f(l.x - hx, y, l.z + hz);
+				glEnd();
+				glLineWidth(2.0f);                // DESIGN: the widget's
+				glColor4f(1.0f, 1.0f, 1.0f, SITE_ALPHA);
+				Shape(-l.id, M::MyTeam(), l.x, ground, l.z);
+			}
+		}
+	}
+	// INT-54, UI-156: the acknowledgement marks, newest first; older kinds and build orders draw here
+	void Marks(OrderLinesPort& port) {
+		const float now = Now();
+		const auto& values = port.MarkValues();
+		std::vector<OrderLinesLua::Mark> marks;
+		for (int i = static_cast<int>(book.list.size()) - 1; i >= 0; --i) {
+			auto& m = book.list[i];
+			if (!m.drawn) {                       // UI-156 R4: the first drawn frame is full strength, however late it comes
+				m.t = now;
+				m.drawn = true;
+			}
+			const float age = now - m.t;
+			const auto kind = m.def != 0 ? OG::AckKind::None : OG::AckKindOf(m.cmd, m.ground, values);
+			const float life = m.def != 0 ? OG::BUILD_LIFE : OG::AckLife(kind, values);
+			if (age > life) book.list.erase(book.list.begin() + i);
+			else if (kind == OG::AckKind::None) {
+				if (!marks.empty() && port.DrawMarks(marks) > 0) {   // the marks so far first, in the list's order
+					glDisable(GL_DEPTH_TEST);
+					glLineWidth(1.0f);
+					glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+				}
+				marks.clear();
+				OlderMark(m, age / life);
+			} else if (OG::AckFrame f; OG::FrameAt(kind, age, values, f)) {
+				marks.push_back({m.x, m.y, m.z, f.alpha, f.scale, m.dx, m.dz, kind, m.hasDir, !DrawSight::PosSeen(m.x, m.y, m.z)});
+			}
+		}
+		port.DrawMarks(marks);
+	}
+	static void Queue(OrderLinesPort& port) {
+		glDisable(GL_DEPTH_TEST);
+		port.DrawQueue(Now());
+		glLineWidth(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+
+	// item 12 (Option ordereta): above each waypoint the time to reach it, minutes and seconds
+	struct Label { float3 at; std::string text; };
+	struct Ranked { OG::Group group; int rank; };
+	std::vector<Ranked> Ranks() const {
+		const auto mouse = U::Mouse();
+		const auto hover = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		std::vector<Ranked> list;
+		for (auto& g: OG::Groups(entries)) {
+			int rank = OTHERS;
+			for (const int i: g.members) {
+				if (hover && entries[i].unit == *hover) rank = HOVERED;
+				else if (rank == OTHERS && U::Selected(entries[i].unit)) rank = SELECTED;
+			}
+			list.push_back({std::move(g), rank});
+		}
+		std::stable_sort(list.begin(), list.end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
+		return list;
+	}
+	void Labels(const In& in) {
+		labels.clear();
+		auto* port = OrderLinesPort::Get();
+		if (ProfileIs("ordereta", false) || !in.held || port == nullptr || !port->On()) return;
+		const auto& view = *port->View();
+		port->Entries(view, Army(view, MAX_UNITS), entries);
+		for (const auto& [g, rank]: Ranks()) {
+			if ((rank == OTHERS && in.epp >= ETA_FAR) || g.leader < 0 || entries[g.leader].factory) continue;
+			std::vector<OG::Pt> pts = {g.n == 1 ? OG::Pt{entries[g.members[0]].x, entries[g.members[0]].z} : OG::Pt{g.x, g.z}};
+			float speed = std::numeric_limits<float>::max();
+			for (const int i: g.members) {
+				UnitStatus us;
+				UnitDefView def;
+				speed = std::min(speed, view.Status(entries[i].unit, us) && view.UnitDefInfo(us.defId, def) ? def.speed : 0.0f);
+			}
+			for (const auto& l: g.legs) pts.push_back({l.x, l.z});
+			const auto eta = OG::Eta(pts, speed);
+			for (size_t i = 0; i < eta.size(); ++i) {
+				if (static_cast<int>(labels.size()) >= ETA_MAX) return;
+				const auto& l = g.legs[i];
+				labels.push_back({{l.x, view.GroundHeight(l.x, l.z) + ETA_LIFT, l.z},
+					Core::HudKit::Fmt("%d:%02d", static_cast<int>(eta[i] / MINUTE), static_cast<int>(std::fmod(eta[i], MINUTE)))});
+			}
+		}
+	}
+	void DrawText(OrderLinesPort& port) {
+		if (!port.On()) return;
+		const auto& cam = DrawPhases::Facts().Camera();
+		if (!hidden && !ArgBool(OFF)) {
+			for (const auto& l: labels) {
+				const auto p = ToScreen(cam, l.at);
+				if (p.z < 1.0f) HudDraw::Text(l.text, p.x, p.y, ETA_SIZE, {1.0f, 1.0f, 1.0f, ETA_ALPHA}, HudDraw::Align::Centre);
+			}
+		}
+		if (queueOn) {                            // the appended orders' places in the queue
+			constexpr float RIGHT = 10.0f, UP = 8.0f, CLIMB = 14.0f, SIZE = 14.0f;   // DESIGN: pixels
+			const float now = Now(), s = Scale();
+			const auto& q = port.Queue();
+			for (const auto& a: q.appends) {
+				const float f = (now - a.t) / q.look.appendS;
+				if (f >= 1.0f) continue;
+				const auto p = ToScreen(cam, {a.x, a.y, a.z});
+				HudDraw::Text("+" + std::to_string(a.n), p.x + RIGHT * s, p.y + (UP + CLIMB * f) * s, SIZE * s, {APPEND.r, APPEND.g, APPEND.b, 1.0f - f});
+			}
+		}
+		HudDraw::End();
+	}
+
+	static constexpr int SHIFT_KEY = 32;          // DESIGN: the engine's queue option bit
+	OG::AckBook book;
+	std::vector<OG::Entry> entries;
+	std::vector<Label> labels;
+	bool fresh = true, queueOn = false;
+	int lines = 0, rallies = 0, etaAt = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudOrderLines, 8014, HudOrderLines)
+
+} // namespace KT1

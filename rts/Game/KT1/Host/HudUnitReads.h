@@ -14,6 +14,7 @@ using Def = Core::HudKit::Def;
 
 const Def* Find(int def);                               // UnitDefs[id]; null: none. The reference lives for the match
 const Def* Named(const std::string& name);
+std::vector<int> BuildOptions(int def);                 // UnitDefs[id].buildOptions
 int Count();                                            // UnitDefs' highest id
 bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
 const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit

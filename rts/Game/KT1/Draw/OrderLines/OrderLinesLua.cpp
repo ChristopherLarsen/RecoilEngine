@@ -42,6 +42,7 @@ void ReadAckValues(lua_State* L, int idx, OG::AckValues& v) {
 	lua_getfield(L, idx, "move");
 	if (lua_istable(L, -1)) {
 		const int t = lua_gettop(L);
+		v.moveGone = Num(L, t, "gone", v.moveGone);
 		v.moveNear = Num(L, t, "near", v.moveNear); v.moveMid = Num(L, t, "mid", v.moveMid); v.moveFar = Num(L, t, "far", v.moveFar);
 		lua_getfield(L, t, "rgb");
 		if (!Rgb3(L, v.moveRgb)) v.moveRgb = {185, 170, 230};   // DESIGN: the Lua's lavender where the move mark has no colour
@@ -59,11 +60,15 @@ void ReadAckValues(lua_State* L, int idx, OG::AckValues& v) {
 			const int kt = lua_gettop(L);
 			e.set = true;
 			e.mid = Num(L, kt, "mid", 0.0f);
+			e.gone = Num(L, kt, "gone", -1.0f);
 			lua_getfield(L, kt, "rgb");
 			e.hasRgb = Rgb3(L, e.rgb);
 			lua_pop(L, 1);
 		}
 	}
+	lua_pop(L, 1);
+	lua_getfield(L, idx, "timeline");
+	if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.defaultLife = Num(L, t, "default_life", v.defaultLife); v.endScale = Num(L, t, "end_scale", v.endScale); }
 	lua_pop(L, 1);
 	lua_getfield(L, idx, "clamp_px");
 	if (lua_istable(L, -1)) { const int t = lua_gettop(L); v.clampLo = At(L, t, 1, v.clampLo); v.clampHi = At(L, t, 2, v.clampHi); }   // DESIGN: the Lua table layout (indices)

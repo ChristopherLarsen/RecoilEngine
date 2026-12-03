@@ -1,0 +1,60 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/OrderGeom OrderEvents and AckMark's lives (hud_orderlines, orderline_geom).
+
+#include "../KT1Test.h"
+
+#include <cmath>
+
+#include "Game/KT1/Core/OrderGeom/OrderEvents.h"
+
+using namespace KT1::Core::OrderGeom;
+
+namespace {
+LuaNumber CosE(LuaNumber a) { return std::cos(a); }
+LuaNumber SinE(LuaNumber a) { return std::sin(a); }
+const SegTrig TRIG{CosE, SinE, 3.14159265f};
+bool Near(LuaNumber a, LuaNumber b) { return std::fabs(a - b) < 0.001f; }
+}
+
+KT1_CASE("HUD-ORDEV-INSERT", "a queued order wrapped in an INSERT at the end is the player's; others leave no mark") {
+	KT1_CHECK(Acknowledged(10, {1, 2, 3})->params.size() == 3);
+	const auto g = Acknowledged(1, {-1, 10, 0, 5, 6, 7});
+	KT1_CHECK(g && g->cmd == 10 && g->params == std::vector<float>({5, 6, 7}));
+	KT1_CHECK(!Acknowledged(1, {0, 10, 0, 5, 6, 7}) && !Acknowledged(1, {-1, 39401, 0, 5}) && !Acknowledged(1, {}));
+}
+KT1_CASE("HUD-ORDEV-BOOK", "one mark per place and moment; a formation's slot orders leave none") {
+	AckBook b;
+	b.list.push_back({100, 0, 100, 5});
+	KT1_CHECK(b.Same(110, 90, 5.04f) && !b.Same(117, 100, 5.0f) && !b.Same(100, 100, 5.06f));
+	b.formed = {{7, 5.0f}, {8, 5.0f}, {9, 5.0f}};
+	KT1_CHECK(b.Slot(7, 10, 6) && !b.Slot(7, 10, 6));
+	KT1_CHECK(!b.Slot(8, 20, 6) && b.Slot(8, 39404, 6));
+	KT1_CHECK(!b.Slot(9, 10, 8.5f) && !b.formed.contains(9));
+	Ack m{100, 0, 0};
+	KT1_CHECK(Direction({{0, 0}, {50, 0}}, m) && Near(m.dx, 1) && Near(m.dz, 0));
+	Ack n{0.5f, 0, 0};
+	KT1_CHECK(!Direction({{0, 0}}, n) && !Direction({}, n));
+}
+KT1_CASE("HUD-ORDEV-LIFE", "a mark's life and frame") {
+	AckValues v;
+	auto& a = v.kinds[static_cast<size_t>(AckKind::Attack)];
+	a.set = true; a.gone = 0.5f;
+	KT1_CHECK(AckKindOf(20, true, v) == AckKind::Attack && AckKindOf(5, false, v) == AckKind::None && AckKindOf(16, false, v) == AckKind::AMove);
+	v.kinds[static_cast<size_t>(AckKind::AttackGround)].set = true;
+	KT1_CHECK(AckKindOf(20, true, v) == AckKind::AttackGround && AckKindOf(20, false, v) == AckKind::Attack);
+	KT1_CHECK(Near(AckLife(AckKind::Attack, v), 0.5f) && Near(AckLife(AckKind::Guard, v), 0.7f));
+	AckFrame f;
+	KT1_CHECK(FrameAt(AckKind::Attack, 0.25f, v, f) && Near(f.alpha, 0.5f) && Near(f.scale, 0.9f));
+	KT1_CHECK(FrameAt(AckKind::Move, 0.25f, v, f) && Near(f.alpha, 0.75f) && Near(f.scale, 1) && !FrameAt(AckKind::Attack, 0.5f, v, f));
+	KT1_CHECK(FrameAt(AckKind::Attack, -1, v, f) && Near(f.alpha, 1));
+}
+KT1_CASE("HUD-ORDEV-GLYPH", "an icon or a polygon for every kind") {
+	KT1_CHECK(GlyphOf(90) == AckGlyph::Reclaim && IconOf(AckGlyph::Reclaim)->x == 102 && !IconOf(AckGlyph::Load));
+	KT1_CHECK(GlyphOf(12345) == AckGlyph::Generic && PolygonOf(AckGlyph::Generic, TRIG).size() == 4);
+	KT1_CHECK(PolygonOf(AckGlyph::Sacrifice, TRIG).size() == 10 && Near(PolygonOf(AckGlyph::Nuke, TRIG)[0][1], 1));
+}
+KT1_CASE("HUD-ORDEV-ETA", "straight legs: distance over speed; none without speed") {
+	const auto e = Eta({{0, 0}, {100, 0}, {300, 0}}, 10);
+	KT1_CHECK(e.size() == 2 && std::fabs(e[0] - 10) < 0.05f && std::fabs(e[1] - 30) < 0.05f);
+	KT1_CHECK(Eta({{0, 0}, {1, 0}}, 0).empty() && Eta({{0, 0}}, 1).empty());
+}
