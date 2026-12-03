@@ -100,10 +100,8 @@ void option_parseMapOptions(
 		const std::string& accessModes = SPRING_VFS_RAW,
 		std::set<std::string>* optionsSet = NULL);
 
-#ifdef UNITSYNC
 namespace Json { class Value; }
 // Read typed static option rows without starting Lua.
 void option_parseOptionsFromJson(std::vector<Option>& options, const Json::Value& root, const std::string& source);
-#endif
 
 #endif // _OPTION_H

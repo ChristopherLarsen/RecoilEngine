@@ -61,9 +61,7 @@ bool ReadReleasedCatalog(lua_State* L, Json::Value& rows)
 	if (id == archive->NumFiles())
 		return false;
 
-	std::string member;
-	int size = 0;
-	archive->FileInfo(id, member, size);
+	const auto size = archive->FileSize(id);
 	std::vector<std::uint8_t> bytes;
 	if (size <= 0 || size > MaxCatalogBytes || !archive->GetFile(id, bytes) ||
 			bytes.size() != static_cast<std::size_t>(size))

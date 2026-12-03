@@ -15,10 +15,8 @@
 
 #include <cassert>
 
-#ifdef UNITSYNC
 #include <cmath>
 #include <json/json.h>
-#endif
 
 static const char* Option_badKeyChars = " =;\r\n\t";
 
@@ -208,7 +206,6 @@ void option_parseOptionsFromParser(
 	CollectOptionRows(luaParser.GetRoot(), options, source, optionsSet, rejectInvalidRows);
 }
 
-#ifdef UNITSYNC
 namespace {
 
 // Generated mod options use typed JSON. Reuse the same defaults and field validation as Lua.
@@ -289,7 +286,6 @@ private:
 void option_parseOptionsFromJson(std::vector<Option>& options, const Json::Value& root, const std::string& source) {
 	CollectOptionRows(JsonOptionRows(&root), options, source, nullptr, true);
 }
-#endif
 
 void option_parseOptions(
 		std::vector<Option>& options,
