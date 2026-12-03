@@ -1,0 +1,21 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: see HudIcons.h.
+
+#include "HudIcons.h"
+
+#include "Game/KT1/Draw/StrategicIcons/IconSet.h"
+#include "HudUnitReads.h"
+
+namespace KT1::HudIcons {
+
+std::string Lexicon(int def, int px) { return Icons::Running() ? Icons::Markup(def, px, -1, {}) : std::string(); }
+std::string OfUnit(int unit, int px) { return Icons::Running() ? Icons::UnitMarkup(unit, px) : std::string(); }
+std::string Image(int def, const std::string& attributes) {
+	const auto* d = HudUnits::Find(def);
+	if (d == nullptr) return {};
+	const auto* kept = Icons::EngineIconType(def);   // the definition's own: the engine reads a transparent one while the lexicon draws
+	const auto path = "icons/" + (kept != nullptr ? *kept : d->iconType) + ".png";
+	return HudUnits::FileExists(path) ? "<img " + attributes + " src=\"../../" + path + "\"/>" : std::string();
+}
+
+} // namespace KT1::HudIcons

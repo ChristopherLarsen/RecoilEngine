@@ -6,6 +6,7 @@
 #include "KT1HudPlates.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -27,7 +28,7 @@ constexpr float HEALTHY = 0.6f, CRITICAL = 0.3f;   // PLACEHOLDER (UI-SPEC 5.7 n
 constexpr const char* SHIELD_COLOUR = "#cdd0d9";   // DESIGN: the HUD bars' shield colour
 constexpr const char* PROGRESS_COLOUR = "#6fbf73"; // DESIGN
 constexpr int ORDERS_READ = 8;            // PLACEHOLDER: orders read for the focus and guards rows
-constexpr int REASK = 120;                // DESIGN: drawn frames between two questions for an icon
+constexpr int ICON = 48;                  // DESIGN: dp, the card's icon
 constexpr size_t NAME_LENGTH = 16;        // DESIGN: the player name's shown length
 constexpr float LOW_FUEL = 0.19f;         // DESIGN (2026-11-10): the measured low-fuel fraction where the unit sets none
 enum class Field { Own, Ally, Enemy };
@@ -67,17 +68,10 @@ protected:
 		auto mode = ProfileString("hoverqueue");
 		queue.Update(L, dt, over, mode.empty() ? "always" : mode, single);
 		notes.Update(L, dt);
-		if (++frames % REASK == 0) asked.clear();   // the icons may have changed; the old one stays until the answer
 		Render();
 	}
 	int Event(const std::string& name) override {
-		if (name == "answer") {
-			auto& part = answers[ArgString(0)];
-			answered = answered || part != ArgString(1);
-			part = ArgString(1);
-		} else if (name == "answered") {
-			if (std::exchange(answered, false)) Render();
-		} else if (name == "screen") Screen();
+		if (name == "screen") Screen();
 		else if (name == "leftlos") {              // the call-in: the unit, its team, the ally team that lost it, the kind it saw
 			enum Place { UNIT, TEAM, ALLY, KIND }; // DESIGN: argument places
 			if (static_cast<int>(ArgNumber(ALLY)) == M::MyAllyTeam()) seen[static_cast<int>(ArgNumber(UNIT))] = {M::Frame(), static_cast<int>(ArgNumber(KIND))};
@@ -93,13 +87,6 @@ protected:
 	}
 
 private:
-	std::string Ask(const char* what, int arg) {
-		const auto key = std::string(what) + std::to_string(arg);
-		if (asked.insert(key).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string(what), static_cast<float>(arg)});
-		const auto found = answers.find(key);
-		return found == answers.end() ? std::string() : found->second;
-	}
-
 	void Screen() {                       // the plates
 		const float s = Scale();
 		if (!hidden) {
@@ -166,7 +153,7 @@ private:
 		const auto tier = def.params.contains("tier") ? def.Param("tier") : def.Param("techlevel");
 		std::string out;
 		const auto picture = "unitpics/" + def.name + ".png";
-		const auto face = U::FileExists(picture) ? "<img class=\"face pic\" src=\"../../" + picture + "\"/>" : Ask("lex", def.id);
+		const auto face = U::FileExists(picture) ? "<img class=\"face pic\" src=\"../../" + picture + "\"/>" : HudIcons::Lexicon(def.id, ICON);
 		if (!face.empty()) out += "<div class=\"ic-port\" id=\"ic-port\">" + face + "</div>";
 		if (field != Field::Own) out += "<div class=\"ic-desc\" id=\"ic-player\">" + Esc(Player(facts.team).substr(0, NAME_LENGTH)) + "</div>";
 		out += "<div class=\"ic-name\">" + Esc(def.title) + (tier.empty() ? std::string() : "  T" + tier) + "</div>";
@@ -277,16 +264,13 @@ private:
 
 	struct Sighting { int frame = 0, def = 0; };
 	std::map<int, Sighting> seen;         // units that left my sight
-	std::map<std::string, std::string> answers;
-	std::set<std::string> asked;
 	std::optional<std::string> lastMarkup;
 	std::optional<bool> shownOn;
 	std::optional<int> id, single;        // single: the one selected unit
 	HudPlates::Notes notes;
 	HudPlates::Queue queue;
 	std::string kind, shown;              // shown: "unit", "contact", "unknown", "feature:<id>", empty
-	bool detail = false, hover = false, answered = false;
-	int frames = 0;
+	bool detail = false, hover = false;
 };
 
 } // namespace

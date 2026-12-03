@@ -1,9 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// U04: the quick strip, its clicks and the idle keys (code/LuaUI/Widgets/hud_quick.lua). The widget answers one question, the
-// face of a unit kind (Ask kind "face": the icon lexicon's markup).
+// U04: the quick strip, its clicks and the idle keys (code/LuaUI/Widgets/hud_quick.lua).
 
 #include "Game/KT1/Core/HudQuick/Actions.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
+#include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -26,7 +26,6 @@ constexpr float DOUBLE = 0.35f;           // REQ UI-SPEC 11.2: the double click 
 constexpr float BLINK = 1.5f;             // PLACEHOLDER (UI-SPEC 5.5 "briefly"): the idle badge's blink, seconds
 constexpr float BLINK_RATE = 4.0f;        // DESIGN: half-cycles a second
 constexpr int ICON = 32;                  // DESIGN: dp inside the 44 dp button
-constexpr int REASK = 8;                  // DESIGN: refreshes between two questions for an icon (2 s)
 constexpr int LEFT = 0, RIGHT = 1, MIDDLE = 2;   // DESIGN: RmlUi's buttons
 
 struct Press { int button = LEFT; bool known = false, shift = false, ctrl = false; };
@@ -65,8 +64,6 @@ protected:
 		lastMarkup.reset();
 		lastTop.reset();
 		limit.reset();
-		faces.clear();
-		asked.clear();
 		since = REFRESH;
 		Ranks();
 		if (auto* strip = HudKit::El("quick")) strip->SetAttribute("data-kt1-hud-quick-owner", "native");
@@ -76,7 +73,6 @@ protected:
 		since += dt;
 		if (since < REFRESH) return;
 		since = 0.0f;
-		if (++ticks % REASK == 0) asked.clear();   // the icon markup may have changed; the old one stays until the answer
 		Scan();
 		const auto& cmd = lists["cmd"];
 		if (cmd.empty() || !Idle(cmd.front())) idleSince.reset();
@@ -86,17 +82,7 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "resize") lastTop.reset();
 		else if (name == "render") Render();
-		else if (name == "answer") {
-			auto& face = faces[ArgString(0)];
-			answered = answered || face != ArgString(1);
-			face = ArgString(1);
-		} else if (name == "answered") {
-			if (std::exchange(answered, false)) Render();
-		} else if (name == "icons") {
-			faces.clear();
-			asked.clear();
-			Render();
-		} else if (name == "click") {
+		else if (name == "click") {
 			Press p{static_cast<int>(ArgNumber(1)), !ArgNil(2), ArgBool(2), ArgBool(3)};   // DESIGN: argument place
 			Click(ArgString(0), p);
 		} else if (name == "flyout") {
@@ -295,10 +281,8 @@ private:
 	std::string Face(int unit) {
 		const auto* d = U::Of(L, unit);
 		if (d == nullptr) return {};
-		const auto key = std::to_string(d->id);
-		if (asked.insert(key).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string("face"), static_cast<float>(d->id)});
-		const auto found = faces.find(key);
-		return found == faces.end() ? std::string() : found->second;
+		const auto lex = HudIcons::Lexicon(d->id, ICON);
+		return lex.empty() ? HudIcons::Image(d->id, Core::HudKit::Fmt("style=\"width: %ddp; height: %ddp;\"", ICON, ICON)) : lex;
 	}
 	int Shown(const std::string& kind) {  // the unit whose icon the button shows
 		const auto& list = lists[kind];
@@ -416,13 +400,11 @@ private:
 	std::map<std::string, int> cursors, keyed;
 	std::map<std::string, Clicked> clicks;
 	std::map<int, int> ranks;             // unit -> creation order
-	int next = 0, ticks = 0;
-	std::map<std::string, std::string> faces;
-	std::set<std::string> asked;
+	int next = 0;
 	std::optional<std::string> lastMarkup;
 	std::optional<float> lastTop, limit, band, idleSince;
 	std::string flyout;
-	bool inFlyout = false, answered = false;
+	bool inFlyout = false;
 	float since = REFRESH;
 };
 
