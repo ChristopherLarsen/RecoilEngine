@@ -158,9 +158,28 @@ namespace {
 
 constexpr int CALL_ARGS = 3;   // DESIGN: the stack index of Ask's call-in arguments, after the gadget and the call-in
 
+struct Place { const char* pass; const char* gadget; double layer; };   // KT1 lint: allow double a Lua gadget layer is a Lua number
+constexpr Place PASSES[] = {   // KT1 lint: allow number-label the gadgets' layers
+	{"Air idle over water", "mov_air_idle_water", 0}, {"Air unload gap", "mov_air_unload_gap", 0},
+	{"Attack on a known target", "ord_known_target", 2}, {"Shift points kept", "mov_shift_keep", 1000},   // KT1 lint: allow number-label the gadgets' layers
+};
+
 class OrderRulesRule : public Rule {
 public:
 	// the last four: on by default (no), honours the check-mode contract (yes), sees fakes (no), saves its state (LUA-FREE H06)
+	// H07: the replaced gadgets' places
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		for (const auto& [pass, gadget, layer] : PASSES) out.push_back({pass, layer, {"AllowCommand"}});
+	}
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override {
+		for (const auto& [pass, gadget, layer] : PASSES) {
+			if (name != pass || !atPlace) continue;
+			const Check::Running running(NAME, Check::InCheck(NAME));   // as the chain runs a validator
+			lua_pushboolean(L, AskFromLua(L, gadget, callin, first));
+			return 1;
+		}
+		return 0;
+	}
 	OrderRulesRule() : Rule({NAME, 1, true, "ord_orders.lua: AllowCommand, AllowUnitBuildStep, AllowUnitTransportLoad/Unload; ord_refuse.lua; ord_edge; ord_known_target; ord_reclaim_still; ord_transfer; mov_goal_cell; mov_shift_keep; mov_short_order; mov_air_unload_gap; mov_air_idle_water", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	// LUA-FREE H06 part 2: the guard state and what the game handed over (Core/OrderRules/OrderRulesSave.h)

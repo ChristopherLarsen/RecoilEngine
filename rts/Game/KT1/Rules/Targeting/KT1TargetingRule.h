@@ -23,6 +23,8 @@ namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({"Command unit gun targeting", 0, {}}); }   // H07: unit_cmd_gun's place
+	void RunPass(const std::string&, int) override { StepGuns(); }
 	void SetLuaStepsGuns(bool on);
 	// the event client, at the call-in (as cmb_targeting's UnitCreated and UnitDestroyed): the engine step gets the calls in
 	// the engine's event order, interleaved with the fire-state orders as in Lua (its wake queue keeps call order)
@@ -63,7 +65,7 @@ public:
 	Core::Targeting::TargetingConfig config;
 	EngineWorld world;
 	bool atPlace = false;   // cmb_targeting asks the order check from its AllowCommand (AtPlace): the chain answers yes
-	bool luaStepsGuns = false;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
+	bool luaStepsGuns = true;   // unit_cmd_gun calls StepGuns (CallsStepGuns): the command guns run there, not at FrameStart
 	Core::Targeting::TargetingContext Context() const { return {defs, params}; }
 	int32_t CurrentFrame() const;
 

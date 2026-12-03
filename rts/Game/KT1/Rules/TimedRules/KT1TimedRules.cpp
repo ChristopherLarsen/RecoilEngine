@@ -210,9 +210,20 @@ private:
 	std::vector<CUnit*> scratch;
 };
 
+constexpr const char* STUN_PASS = "Combat stun";
+constexpr const char* CRUSH_PASS = "Crushing";
+
 class TimedRulesRule : public Rule {
 public:
 	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (no), sees intel's fakes (no)
+	// H07: cmb_stun's and cmb_crush's places (the gadgets' names)
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({STUN_PASS, 0, {}}); out.push_back({CRUSH_PASS, 0, {}}); }
+	void RunPass(const std::string& name, int) override {
+		if (!driven) return;
+		const TimedContext cx = Cx();
+		if (name == STUN_PASS) RunDue(state, cx, gs->frameNum, world);
+		else if (name == CRUSH_PASS) RunCrush(state, cx, gs->frameNum, world);
+	}
 	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, false, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
