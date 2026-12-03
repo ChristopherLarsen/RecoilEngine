@@ -33,6 +33,7 @@ struct LayerPass {
 	double layer = 0;      // the gadget layer of the Lua original; KT1 lint: allow double (a Lua number: a float could tie layers Lua orders)
 	int32_t id = -1;      // the host's handle for the pass (the rule's own index); -1: none
 	std::vector<std::string> callins;   // the gadget call-ins the pass defines; empty: GameFrame
+	std::vector<int32_t> shots, blasts; // the weapon defs whose projectiles and explosions it watches
 };
 
 // the gadget handler's order (base content gadgets.lua Initialize): ascending layer, then name
@@ -43,9 +44,10 @@ inline bool LayerBefore(double la, const std::string& na, double lb, const std::
 class LayerPasses {
 public:
 	// false when the name is taken or empty: a second pass of that name is refused, the first stays
-	bool Add(const std::string& name, double layer, int32_t id, std::vector<std::string> callins = {}) {   // KT1 lint: allow double a gadget layer is a Lua number (double), compared as the handler compares it; no sim maths
+	bool Add(const std::string& name, double layer, int32_t id, std::vector<std::string> callins = {},
+		std::vector<int32_t> shots = {}, std::vector<int32_t> blasts = {}) {   // KT1 lint: allow double a gadget layer is a Lua number (double), compared as the handler compares it; no sim maths
 		if (name.empty() || Find(name) != nullptr) return false;
-		passes.push_back({name, layer, id, std::move(callins)});
+		passes.push_back({name, layer, id, std::move(callins), std::move(shots), std::move(blasts)});
 		std::sort(passes.begin(), passes.end(), [](const LayerPass& a, const LayerPass& b) {
 			return LayerBefore(a.layer, a.name, b.layer, b.name);
 		});

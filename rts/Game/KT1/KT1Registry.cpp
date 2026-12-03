@@ -400,9 +400,15 @@ void Registry::ListPasses() {
 		std::vector<Rule::LuaPass> list;
 		r.LuaPasses(list);
 		for (const Rule::LuaPass& p : list)
-			if (!layerPasses.Add(p.name, p.layer, static_cast<int32_t>(i), p.callins))
+			if (!layerPasses.Add(p.name, p.layer, static_cast<int32_t>(i), p.callins, p.shots, p.blasts))
 				LOG_L(L_ERROR, "[KT1] %s: pass \"%s\" refused (empty, or the name is taken)", r.Info().name, p.name.c_str());
 	}
+}
+
+static void PushIds(lua_State* L, const char* key, const std::vector<int32_t>& ids) {
+	lua_createtable(L, static_cast<int>(ids.size()), 0);
+	for (size_t i = 0; i < ids.size(); ++i) { lua_pushnumber(L, static_cast<float>(ids[i])); lua_rawseti(L, -2, static_cast<int>(i) + 1); }
+	lua_setfield(L, -2, key);
 }
 
 // Spring.KT1.Passes() -> { {name, layer}, ... } in the gadget handler's order (LUA-FREE H07)
@@ -416,6 +422,8 @@ static int LuaPasses(lua_State* L) {
 		lua_createtable(L, static_cast<int>(all[i].callins.size()), 0);
 		for (size_t c = 0; c < all[i].callins.size(); ++c) { lua_pushstring(L, all[i].callins[c].c_str()); lua_rawseti(L, -2, static_cast<int>(c) + 1); }
 		lua_setfield(L, -2, "callins");
+		PushIds(L, "shots", all[i].shots);
+		PushIds(L, "blasts", all[i].blasts);
 		lua_rawseti(L, -2, static_cast<int>(i) + 1);
 	}
 	return 1;

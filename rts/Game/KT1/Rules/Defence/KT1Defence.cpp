@@ -31,6 +31,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Defence/DefenceSave.h"
 #include "Game/KT1/Data/LuaParams.h"
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
@@ -127,7 +128,24 @@ public:
 		v.Add("scan_extra_steps", static_cast<float>(values.extraSteps));
 	}
 
-	void Start() override { ReadDefs(); }
+	void Start() override {
+		ReadDefs();
+		state.shares = true;   // the silo rule's defences share the guns' ready steps
+	}
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		LuaPass p{"Missile defence", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed", "UnitCreated", "UnitDestroyed"}, {}, {}};
+		for (size_t id = 0; id < missiles.size(); ++id)
+			if (missiles[id].known) p.shots.push_back(static_cast<int32_t>(id));
+		out.push_back(std::move(p));
+	}
+	void RunPass(const std::string&, int frame) override {
+		if (!taken) world.entries.clear();
+		DF::Step(state, frame, values, world);
+	}
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},
+			{"UnitCreated", LUnitCreated, {0, 1}}, {"UnitDestroyed", LUnitDestroyed, {0}}});
+	}
 
 	uint32_t SaveVersion() const override { return DF::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { DF::SaveDefence(state, out); }
@@ -263,6 +281,7 @@ private:
 	static int LTake(lua_State* L) {
 		DefenceRule* r = Self(L);
 		if (r == nullptr) return 0;
+		r->taken = true;
 		lua_newtable(L);
 		int at = 0;
 		for (const Entry& e : r->world.entries) {
@@ -339,6 +358,7 @@ private:
 	std::vector<MissileDef> missiles;          // by weapon def id
 	DF::DefenceState state;
 	EngineWorld world;
+	bool taken = false;                        // Lua takes the entries (development): they wait for it
 };
 
 } // namespace

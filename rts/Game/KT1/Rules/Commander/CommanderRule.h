@@ -5,6 +5,8 @@
 #define KT1_RULES_COMMANDER_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Commander/CommanderState.h"
@@ -16,7 +18,13 @@ namespace KT1 {
 class Commander : public Rule {
 public:
 	Commander();
+	void LoadConfig(const LuaTable& t) override;
 	void Start() override;
+	// the places of unit_cmd_core, unit_cmd_death, unit_cmd_move and unit_cmd_shot among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	bool PlayerMessage(const std::string& msg, int player) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Commander::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -43,9 +51,15 @@ public:
 	void Died(int32_t unit);
 
 	Core::Commander::State state;
-	std::vector<Doors::Note> notes;   // "log" text; "impact" frame, E, split, wanted, damage, cost, ground; "death" unit, def, team, ally, x, y, z, hits
+	bool takes = false;               // a development gadget takes the notes
+	bool playerOrder = false;         // an order from a player's message
+	std::vector<Doors::Note> notes;   // for a development gadget: "impact" frame, E, split, wanted, damage, cost, ground; "death" unit, def, team, ally, x, y, z, hits
 
 private:
+	void BuildDefs();
+	std::vector<float> list;          // the values, in their structs' order
+	std::map<std::string, float> deathScale;
+	float regen = 0, incomeTick = 0;
 	void Step(int32_t unit, Core::Commander::Unit& c, int32_t f, float incomeTick, float extraMass, float extraEnergy);
 	void StartPod(int32_t unit, Core::Commander::Unit& c);
 	void EndArrival(int32_t unit, Core::Commander::Unit& c, int32_t f);

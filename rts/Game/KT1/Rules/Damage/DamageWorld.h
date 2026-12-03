@@ -17,6 +17,14 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/Core/Damage/DamageSave.h"
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Core/FxEvents/FxRuleAdapter.h"
+#include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
@@ -82,14 +90,11 @@ inline const std::string* Param(const spring::unordered_map<std::string, std::st
 	return it == cp.end() ? nullptr : &it->second;
 }
 
-// the synced Lua functions the rules that are still Lua give the damage system (GG.CmbProjectiles, GG.Fx; death_blast's
-// bridge: GG.RemoveWithoutBlast, GG.CargoDeath, GG.Shields, GG.Vet, GG.FxEvents, GG.CombatFx). A ref is dropped, never
-// unref'd: the state may be gone, or a new one at its address (a few registry slots a load).
+// the one synced Lua function the rule calls: a development gadget's blast log (GG.SpcExp.keepLog). Its ref is dropped, never
+// unref'd: the state may be gone, or a new one at its address.
 struct LuaHooks {
 	lua_State* L = nullptr;
-	int flightAim = LUA_NOREF, flightWeave = LUA_NOREF, hitEffect = LUA_NOREF, dotTick = LUA_NOREF;
-	int noBlast = LUA_NOREF, cargoNoBlast = LUA_NOREF, cargoFall = LUA_NOREF, shieldBlast = LUA_NOREF, shelter = LUA_NOREF;
-	int credit = LUA_NOREF, crashTrail = LUA_NOREF, crashBurst = LUA_NOREF, scorch = LUA_NOREF, blastLog = LUA_NOREF;
+	int blastLog = LUA_NOREF;
 
 	// pushes the function; false (nothing pushed) when it is absent
 	bool Push(int ref) const {
@@ -108,24 +113,9 @@ struct LuaHooks {
 		lua_pop(L, 1);
 		return r;
 	}
-	// as Call; the first result as a number, `fallback` when it is not one
-	float CallNumber(int n, const char* what, float fallback) const {
-		if (lua_pcall(L, n, 1, 0) != 0) {
-			LOG_L(L_ERROR, "[KT1] Damage: hook %s failed: %s", what, lua_tostring(L, -1));
-			lua_pop(L, 1);
-			return fallback;
-		}
-		const float r = lua_isnumber(L, -1) ? lua_tofloat(L, -1) : fallback;
-		lua_pop(L, 1);
-		return r;
-	}
 };
 
-// the hooks' refs in the order a saved game keeps them (Core/Damage/DamageSave.h AdapterSave::hooks)
-inline constexpr int LuaHooks::* HOOK_ORDER[] = {&LuaHooks::flightAim, &LuaHooks::flightWeave, &LuaHooks::hitEffect,
-	&LuaHooks::dotTick, &LuaHooks::noBlast, &LuaHooks::cargoNoBlast, &LuaHooks::cargoFall, &LuaHooks::shieldBlast,
-	&LuaHooks::shelter, &LuaHooks::credit, &LuaHooks::crashTrail, &LuaHooks::crashBurst, &LuaHooks::scorch, &LuaHooks::blastLog};
-
+constexpr int BLAST_LOG_AT = HOOK_COUNT - 1;   // its place among a save's hook refs (the others are gone)
 
 inline void UnitsExact(const float3& mins, const float3& maxs, std::vector<CUnit*>& out) {
 	QuadFieldQuery q;
@@ -136,6 +126,7 @@ inline void UnitsExact(const float3& mins, const float3& maxs, std::vector<CUnit
 class EngineWorld final : public BlastWorld {
 public:
 	LuaHooks hooks;
+	int32_t scorchWeapon = NONE;                 // sp_death_unit: a crash's mark
 	float burstLift = 0;                         // elmos the crash burst is raised (look only)
 	std::vector<std::string> blastType;          // by unit def: the damage type its blast names, for the shields
 	std::map<int32_t, int32_t> deadDef;          // unit -> its def at death, for a blast that goes off after it
@@ -197,21 +188,11 @@ public:
 		u->UnBlock();
 		u->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
 	}
-	// the event, and the glue's dotTick hook: SendToUnsynced("dot_tick", unit or -1, x, y, z, radius) for gfx_unit_fx, as the
-	// gadgets sent it, until UnitFx draws the event (its OnDotTick is a stub; S21 flip review 2026-11-29)
-	void Show(const DotTick& tick) override {
-		DisplayEvents::Send(tick);
-		if (!hooks.Push(hooks.dotTick)) return;
-		lua_pushnumber(hooks.L, tick.unit);
-		lua_pushnumber(hooks.L, tick.pos[0]); lua_pushnumber(hooks.L, tick.pos[1]); lua_pushnumber(hooks.L, tick.pos[2]);
-		lua_pushnumber(hooks.L, tick.radius);
-		hooks.Call(5, "dotTick");   // KT1 lint: allow number-label the Lua arguments pushed
-	}
+	void Show(const DotTick& tick) override { DisplayEvents::Send(tick); }
 	void HitEffect(int32_t weaponDef, const float (&pos)[3]) override {
-		if (!hooks.Push(hooks.hitEffect)) return;
-		lua_pushnumber(hooks.L, weaponDef);
-		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1]); lua_pushnumber(hooks.L, pos[2]);
-		hooks.Call(4, "hitEffect");   // KT1 lint: allow number-label the Lua arguments pushed
+		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
+		const std::string* hit = wd != nullptr ? Param(wd->customParams, "fx_hit") : nullptr;
+		if (hit != nullptr) Fx::Spawn(*hit, float3(pos[0], pos[1], pos[2]), float3(0.0f, 1.0f, 0.0f), Core::Fx::ParsePriority("hit"));
 	}
 	bool ProjectilePosition(int32_t projectile, float (&pos)[3]) override {
 		const CProjectile* p = P(projectile);
@@ -279,23 +260,11 @@ public:
 				}
 			}
 		}
-		if (!hooks.Push(hooks.flightAim)) return;
-		lua_pushnumber(hooks.L, projectile);
-		if (aim.ground) {
-			lua_pushnil(hooks.L);
-			lua_pushnumber(hooks.L, aim.pos[0]); lua_pushnumber(hooks.L, aim.pos[1]); lua_pushnumber(hooks.L, aim.pos[2]);
-			hooks.Call(5, "flightAim");   // KT1 lint: allow number-label the Lua arguments pushed
-		} else {
-			lua_pushnumber(hooks.L, aim.id);
-			hooks.Call(2, "flightAim");   // KT1 lint: allow number-label the Lua arguments pushed
-		}
+		if (aim.ground) ProjectilesApi::SetAimAt(projectile, aim.pos);
+		else ProjectilesApi::SetAim(projectile, aim.id);
 	}
 	bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) override {
-		if (!hooks.Push(hooks.flightWeave)) return false;
-		lua_pushnumber(hooks.L, projectile);
-		lua_pushnumber(hooks.L, amplitude);
-		lua_pushnumber(hooks.L, everySteps);
-		return hooks.Call(3, "flightWeave");   // KT1 lint: allow number-label the Lua arguments pushed
+		return ProjectilesApi::SetWeave(projectile, amplitude, everySteps);
 	}
 	void DeleteProjectile(int32_t projectile) override {
 		if (CProjectile* p = P(projectile)) p->Delete();
@@ -368,30 +337,22 @@ public:
 	}
 	// GG.RemoveWithoutBlast[u]; clear: the bridge clears the mark it read
 	bool NoBlastMark(int32_t unit, bool clear) {
-		if (!hooks.Push(hooks.noBlast)) return false;
-		lua_pushnumber(hooks.L, unit);
-		lua_pushboolean(hooks.L, clear);
-		return hooks.Call(2, "noBlast");   // KT1 lint: allow number-label the Lua arguments pushed
+		if (!EcoFrameApi::HasNoBlast(unit)) return false;
+		if (clear) EcoFrameApi::NoBlast(unit, false);
+		return true;
 	}
 	// GG.CargoDeath.NoBlast(u, weaponDefID): a read
 	bool CargoNoBlast(int32_t unit, int32_t weaponDef) override {
-		if (!hooks.Push(hooks.cargoNoBlast)) return false;
-		lua_pushnumber(hooks.L, unit);
-		lua_pushnumber(hooks.L, weaponDef);
-		return hooks.Call(2, "cargoNoBlast");   // KT1 lint: allow number-label the Lua arguments pushed
+		CargoDeath* r = CargoDeath::Find();
+		return r != nullptr && r->NoBlast(unit, weaponDef);
 	}
 	// GG.CargoDeath.Fall(u, team, attackerID, attackerTeam)
 	void CargoFall(int32_t unit, int32_t team, int32_t attacker, int32_t attackerTeam) override {
-		if (!hooks.Push(hooks.cargoFall)) return;
-		lua_pushnumber(hooks.L, unit);
-		lua_pushnumber(hooks.L, team);
-		if (attacker != NONE) lua_pushnumber(hooks.L, attacker); else lua_pushnil(hooks.L);
-		if (attackerTeam != NONE) lua_pushnumber(hooks.L, attackerTeam); else lua_pushnil(hooks.L);
-		hooks.Call(4, "cargoFall");   // KT1 lint: allow number-label the Lua arguments pushed
+		if (CargoDeath* r = CargoDeath::Find()) r->FallStarted(unit, team, attacker, attackerTeam);
 	}
 	// GG.Shields.Blast(x, y, z, radius, damage, type or "ordinary", -1, u)
 	int32_t ShieldBlast(const float (&pos)[3], float radius, float damage, int32_t, int32_t source) override {
-		if (!hooks.Push(hooks.shieldBlast)) return NONE;
+		if (!ShieldsApi::Active()) return NONE;
 		// the blast's def: a falling unit's own (a contact), else the def it had at its death (the id may be in use again)
 		const CUnit* su = U(source);
 		const auto it = deadDef.find(source);
@@ -400,38 +361,25 @@ public:
 		else if (it != deadDef.end()) def = it->second;
 		else def = UnitDef(source);
 		const std::string type = (def >= 0 && static_cast<size_t>(def) < blastType.size()) ? blastType[def] : std::string();
-		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1]); lua_pushnumber(hooks.L, pos[2]);
-		lua_pushnumber(hooks.L, radius);
-		lua_pushnumber(hooks.L, damage);
-		lua_pushstring(hooks.L, type.c_str());
-		lua_pushnumber(hooks.L, source);
-		return static_cast<int32_t>(hooks.CallNumber(7, "shieldBlast", static_cast<float>(NONE)));   // KT1 lint: allow number-label the Lua arguments pushed
+		return ShieldsApi::Blast(pos, radius, damage, NONE, source, type.empty() ? "ordinary" : type.c_str());
 	}
-	float Shelter(int32_t shelter, int32_t unit, float amount) override {
-		if (!hooks.Push(hooks.shelter)) return amount;
-		lua_pushnumber(hooks.L, shelter);
-		lua_pushnumber(hooks.L, unit);
-		lua_pushnumber(hooks.L, amount);
-		return hooks.CallNumber(3, "shelter", amount);   // KT1 lint: allow number-label the Lua arguments pushed
-	}
+	float Shelter(int32_t shelter, int32_t unit, float amount) override { return ShieldsApi::Shelter(shelter, unit, amount); }
 	// REQ VET-001 R1
 	void CreditKill(int32_t attacker, float mass) override {
 		Veterancy::Credit(attacker, mass);
 	}
-	void CrashTrail(int32_t unit) override {
-		if (!hooks.Push(hooks.crashTrail)) return;
-		lua_pushnumber(hooks.L, unit);
-		hooks.Call(1, "crashTrail");
-	}
+	void CrashTrail(int32_t unit) override { Fx::Crash(unit); }
 	void CrashBurst(const float (&pos)[3]) override {
-		if (!hooks.Push(hooks.crashBurst)) return;
-		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1] + burstLift); lua_pushnumber(hooks.L, pos[2]);
-		hooks.Call(3, "crashBurst");   // KT1 lint: allow number-label the Lua arguments pushed
+		Fx::ForwardBlast(Core::Fx::ParseBlastClass("tank_shell"), Core::Fx::ParseBlastFamily("cannon"), Core::Fx::Faction::Human,
+			float3(pos[0], pos[1] + burstLift, pos[2]));
 	}
 	void Scorch(const float (&pos)[3]) override {
-		if (!hooks.Push(hooks.scorch)) return;
-		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1]); lua_pushnumber(hooks.L, pos[2]);
-		hooks.Call(3, "scorch");   // KT1 lint: allow number-label the Lua arguments pushed
+		if (scorchWeapon == NONE || !Fx::Active()) return;
+		Core::Fx::Scorch e;
+		e.weaponDef = scorchWeapon;
+		e.pos = {pos[0], pos[1], pos[2]};
+		e.source = Core::Fx::ScorchSource::Death;
+		DisplayEvents::Send(e);
 	}
 	// the giant units' line (death_blast Blast's Spring.Echo)
 	void LogBlast(const BlastRecord& b) override {

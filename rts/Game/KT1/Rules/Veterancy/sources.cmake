@@ -2,7 +2,6 @@
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/VetApi.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/VetBridge.cpp"
-	"${CMAKE_CURRENT_LIST_DIR}/VetLuaRef.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Veterancy/VetState.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/../../Core/Veterancy/VetSave.cpp")
 # >>> kt1_scaffold veterancy

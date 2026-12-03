@@ -18,9 +18,9 @@ bool LastKill(int32_t, Core::Damage::KillRecord&) { return false; }
 void MarkNoBlast(int32_t) {}
 bool NoBlastMarked(int32_t) { return false; }
 
-int32_t CrashingSince(int32_t) { return -1; }
+int32_t CrashingSince(int32_t unit) { return Active() ? answers->CrashingSinceOf(unit) : -1; }
 bool CrashKillOf(int32_t unit, Core::Damage::CrashKill& out) { return Active() && answers->CrashKillAt(unit, out); }
-bool CrashContactOf(int32_t, Core::Damage::CrashContact&) { return false; }
+bool CrashContactOf(int32_t unit, Core::Damage::CrashContact& out) { return Active() && answers->CrashContactAt(unit, out); }
 const Core::Damage::BlastDef* EffectOf(int32_t) { return nullptr; }
 
 bool Impact(int32_t, const float (&)[3], int32_t) { return false; }

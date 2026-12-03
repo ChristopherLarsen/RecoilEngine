@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Drop/DropState.h"
 #include "Game/KT1/Data/LuaParams.h"
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
@@ -152,6 +153,16 @@ public:
 	}
 
 	void Start() override { ReadDefs(); }
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		LuaPass p{"Combat drops", 1, {"GameFrame", "ProjectileCreated", "UnitDestroyed"}, {}, {}};
+		for (size_t id = 0; id < state.bombs.size(); ++id)
+			if (state.bombs[id].known) p.shots.push_back(static_cast<int32_t>(id));
+		out.push_back(std::move(p));
+	}
+	void RunPass(const std::string&, int) override { state.GameFrame(world); }
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"UnitDestroyed", LUnitDestroyed, {0}}});
+	}
 
 	uint32_t SaveVersion() const override { return DR::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { DR::SaveDrop(state, out); }

@@ -5,7 +5,9 @@
 #ifndef KT1_RULES_WRECKS_SYSTEM_H
 #define KT1_RULES_WRECKS_SYSTEM_H
 
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
@@ -71,6 +73,15 @@ public:
 	void Save(Core::Registry::Writer& out) const;
 	bool Load(Core::Registry::Reader& in);   // false: the saved game is refused
 
+	// eco_wrecks.lua's call-ins and step, at its place
+	void SetValues(CW::Values v) { values = std::move(v); }
+	void UnitDamaged(int unit, float damage, bool paralyzer);
+	void UnitDestroyed(int unit, int def, int weaponDef);
+	float FeatureDamaged(int feature, float damage, int weaponDef);   // the damage it takes
+	void FeatureDestroyed(int feature);
+	void Step(int frame);
+	const CW::Angles* PoseOf(int feature) const;   // as its death left it; nullptr: none
+
 	CW::Book& Core() { return book; }
 	EngineWorld& World() { return world; }
 
@@ -79,6 +90,8 @@ private:
 	CW::Book book;
 	EngineWorld world;
 	bool ready = false;
+	CW::Values values;                  // the data tables'
+	std::map<int, CW::Angles> poses;    // by feature
 };
 
 // what each unit def says, as eco_wrecks.lua reads it at load (WrecksDefs.cpp)

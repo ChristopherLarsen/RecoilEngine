@@ -18,7 +18,12 @@ class Rally : public Rule {
 public:
 	using Kept = Core::Rally::KeptOrder;
 	Rally();
+	void LoadConfig(const LuaTable& t) override;
 	void Start() override;
+	// fac_guard.lua's place among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Rally::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;

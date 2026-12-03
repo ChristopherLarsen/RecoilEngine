@@ -7,9 +7,14 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
 
@@ -89,7 +94,26 @@ int LOf(lua_State* L) {
 	return 1;
 }
 
+int LCreatedGuard(lua_State* L) {   // a factory takes the player's guard order (R10)
+	CUnit* u = Doors::Unit(Int(L, A1));
+	if (u == nullptr || !u->unitDef->IsFactoryUnit() || Doors::HasDesc(*u, CMD_GUARD)) return 0;
+	SCommandDescription d;
+	d.id = CMD_GUARD;
+	d.type = CMDTYPE_ICON_UNIT;
+	d.name = "Guard";
+	d.action = "guard";
+	d.tooltip = "Order a factory to build from another factory's queue";
+	Doors::InsertDesc(*u, std::move(d));
+	return 0;
+}
+
 } // namespace
+
+// fac_guard.lua's call-ins
+int Rally::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
+	if (callin == "AllowCommand" && lua_toint(L, first + 3) != CMD_GUARD) return 0;   // DESIGN: unit, def, team, command
+	return PassDoors::Answer(L, first, callin, {{"AllowCommand", LGuardAllow, {0, 3, 4, 9}}, {"UnitCreated", LCreatedGuard, {0}}, {"UnitDestroyed", LDestroyed, {0}}});   // DESIGN: the call-ins' arguments
+}
 
 void Rally::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"AssistStart", LAssistStart}, {"Points", LPoints}, {"SidePoint", LSidePoint}, {"Allow", LAllow}, {"Set", LSet}, {"Clear", LClear}, {"Orders", LOrders}, {"FromFactory", LFromFactory}, {"Frame", LFrame}, {"Destroyed", LDestroyed}, {"Given", LGiven}, {"GuardAllow", LGuardAllow}, {"AssistFrame", LAssistFrame}, {"Of", LOf}};

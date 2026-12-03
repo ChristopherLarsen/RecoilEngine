@@ -39,6 +39,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 
@@ -85,7 +86,10 @@ Commander* Commander::Find() {
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Commander*>(r) : nullptr;
 }
 
-void Commander::Start() { CTimeProfiler::RegisterTimer("KT1::Commander"); }
+void Commander::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Commander");
+	BuildDefs();
+}
 
 void Commander::Save(Core::Registry::Writer& w) const {
 	CO::State copy = state;
@@ -105,7 +109,7 @@ void Commander::Log(const char* format, ...) {
 	va_start(args, format);
 	std::vsnprintf(text, sizeof(text), format, args);
 	va_end(args);
-	notes.push_back({"log", {}, text});
+	LOG("%s", text);
 }
 
 // ------------------------------------------------------------------ the core

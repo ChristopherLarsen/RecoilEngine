@@ -8,6 +8,7 @@
 
 namespace KT1::MatchOptionsApi {
 bool Restricted(int32_t def);   // GG.Options.restricted[def]
+void StartExtra(float& mass, float& energy);   // GG.Options.startExtra; none: 0, 0
 }
 
 #endif

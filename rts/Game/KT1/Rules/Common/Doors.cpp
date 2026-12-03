@@ -18,6 +18,7 @@
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -27,6 +28,36 @@
 #include "Sim/Units/UnitTypes/Factory.h"
 
 namespace KT1::Doors {
+
+namespace {
+int DescAt(const CUnit& u, int32_t cmd) {
+	const auto& all = u.commandAI->GetPossibleCommands();
+	for (size_t i = 0; i < all.size(); ++i)
+		if (all[i]->id == cmd) return static_cast<int>(i);
+	return NO_UNIT;
+}
+} // namespace
+
+void Refuse(CUnit& u, const char* reason) {
+	Param(u, "cmb_refused", std::string(reason));
+	Param(u, "cmb_refused_frame", static_cast<float>(gs->frameNum));
+}
+bool HasDesc(const CUnit& u, int32_t cmd) { return DescAt(u, cmd) != NO_UNIT; }
+void InsertDesc(CUnit& u, SCommandDescription d) { u.commandAI->InsertCommandDescription(static_cast<unsigned>(NO_UNIT), std::move(d)); }
+void EditDescParams(CUnit& u, int32_t cmd, const std::vector<std::string>& params) {
+	const int i = DescAt(u, cmd);
+	if (i == NO_UNIT) return;
+	SCommandDescription d = *u.commandAI->GetPossibleCommands()[i];
+	d.params = params;
+	u.commandAI->UpdateCommandDescription(i, std::move(d));
+}
+void EditDescDisabled(CUnit& u, int32_t cmd, bool disabled) {
+	const int i = DescAt(u, cmd);
+	if (i == NO_UNIT) return;
+	SCommandDescription d = *u.commandAI->GetPossibleCommands()[i];
+	d.disabled = disabled;
+	u.commandAI->UpdateCommandDescription(i, std::move(d));
+}
 
 SimContext Now() {
 	static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)

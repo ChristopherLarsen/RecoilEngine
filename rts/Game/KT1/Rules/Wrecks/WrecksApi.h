@@ -19,6 +19,7 @@ bool Active();
 void NoWreck(const SimContext& context, int unit);                 // removed (capture, upgrade, test): no wreck
 void NoOverkill(const SimContext& context, int unit);              // its death counts no overkill
 bool Release(const SimContext& context, int unit, float x, float y, float z);   // REQ ORD-014 R2; false: none held
+bool ReleaseAt(int unit, float x, float y, float z, int contact);   // the contact at an earlier step
 void Drop(const SimContext& context, int unit);                    // a held wreck that will never be placed
 Made MadeOf(const SimContext& context, int unit, int& feature);    // feature: set when Placed
 

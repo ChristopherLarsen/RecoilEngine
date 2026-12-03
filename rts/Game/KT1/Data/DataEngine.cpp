@@ -20,6 +20,7 @@
 #include "System/EventHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
 
@@ -142,6 +143,9 @@ Strictness GameStrictness() {
 void AddModOptions(LuaParser& parser) {
 	parser.GetTable("Spring");
 	parser.AddFunc("GetModOptions", LuaSyncedRead::GetModOptions);   // as the engine's modrules parser has it
+	parser.EndTable();
+	parser.GetTable("Game");
+	parser.AddInt("gameSpeed", GAME_SPEED);   // gamedata/units_helpers.lua: the steps in a second
 	parser.EndTable();
 }
 

@@ -31,12 +31,16 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
 #include "System/Log/ILog.h"
 #include "WrecksBridge.h"
 #include "WrecksSystem.h"
 
 namespace KT1 {
 namespace {
+
+namespace CW = Core::Wrecks;
 
 class WrecksRule : public Rule {
 public:
@@ -45,6 +49,28 @@ public:
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
+	}
+
+	// gamedata/kt1/wrecks.lua: the data tables' values
+	void LoadConfig(const LuaTable& t) override {
+		config.rate_fix = t.GetBool("rate_fix", config.rate_fix);
+		config.explosion_damage_scale = t.GetFloat("explosion_damage_scale", config.explosion_damage_scale);
+		CW::Values v;
+		const LuaTable e = t.SubTable("eco");
+		v.eco = e.IsValid();
+		v.massFactor = e.GetFloat("mass_factor", 0.0f);
+		v.energyFactor = e.GetFloat("energy_factor", 0.0f);
+		v.healthFactor = e.GetFloat("health_factor", 0.0f);
+		v.overkillLimit = e.GetFloat("overkill_limit", 0.0f);
+		v.minBuilt = e.GetFloat("min_fraction_built", 0.0f);
+		v.delay = e.GetFloat("delay", 0.0f);
+		if (e.KeyExists("water_factor")) v.waterFactor = e.GetFloat("water_factor", 0.0f);
+		const LuaTable tiers = e.SubTable("tier_factor");
+		for (int i = 1; i <= tiers.GetLength(); ++i) v.tierFactor.push_back(tiers.GetFloat(i, 0.0f));
+		if (t.KeyExists("death_delay")) v.deathDelay = t.GetFloat("death_delay", 0.0f);
+		if (t.KeyExists("ticks")) v.deathTicks = t.GetFloat("ticks", 0.0f);
+		if (t.KeyExists("ship_s")) v.shipDelay = t.GetFloat("ship_s", 0.0f);
+		values = std::move(v);
 	}
 
 	void Start() override {
@@ -56,9 +82,33 @@ public:
 			}
 		}
 		system = std::make_unique<Wrecks::System>(config);
+		system->SetValues(values);
 	}
 
 	void PushLua(lua_State* L) override { Wrecks::PushWrecksBridge(L); }
+
+	// eco_wrecks.lua's place among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		out.push_back({"Wrecks", 10, {"GameFrame", "UnitDamaged", "UnitDestroyed", "FeaturePreDamaged", "FeatureDestroyed"}, {}, {}});   // DESIGN: the gadget layer
+	}
+	void RunPass(const std::string&, int frame) override { if (system) system->Step(frame); }
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		if (!system) return 0;
+		const int id = luaL_checkint(L, first);
+		if (callin == "UnitDamaged") {          // unit, def, team, damage, paralyzer
+			system->UnitDamaged(id, luaL_checkfloat(L, first + 3), lua_toboolean(L, first + 4) != 0);   // DESIGN: the call-in's arguments
+		} else if (callin == "UnitDestroyed") { // unit, def, team, attacker, its def, its team, weapon def
+			system->UnitDestroyed(id, luaL_checkint(L, first + 1), luaL_optint(L, first + 6, 0));   // DESIGN: the call-in's arguments
+		} else if (callin == "FeatureDestroyed") {
+			system->FeatureDestroyed(id);
+		} else {                                // FeaturePreDamaged: feature, def, team, damage, weapon def
+			const int weapon = lua_isnumber(L, first + 4) ? lua_toint(L, first + 4) : CW::NONE;   // DESIGN: the call-in's arguments
+			lua_pushnumber(L, system->FeatureDamaged(id, luaL_checkfloat(L, first + 3), weapon));   // DESIGN: the call-in's arguments
+			lua_pushnumber(L, 1);
+			return 2;   // KT1 lint: allow number-label the values pushed
+		}
+		return 0;
+	}
 
 	uint32_t SaveVersion() const override { return Core::Wrecks::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
@@ -70,6 +120,7 @@ public:
 
 private:
 	KT1::Core::Wrecks::WrecksConfig config;
+	KT1::Core::Wrecks::Values values;
 	std::unique_ptr<Wrecks::System> system;
 };
 

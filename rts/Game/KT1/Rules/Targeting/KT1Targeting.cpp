@@ -188,7 +188,9 @@ void TargetingRule::ConfigValues(Data::Values& v) const {
 
 void TargetingRule::Start() {
 	ReadDefs(defs, config);
-	if (SwitchMode() == Mode::On) FeedEngineStep(defs, params, config);
+	if (SwitchMode() != Mode::On) return;
+	FeedEngineStep(defs, params, config);
+	atPlace = true;   // the pass
 }
 
 namespace {
@@ -225,6 +227,24 @@ int LAtPlace(lua_State* L) {
 	lua_pushboolean(L, r != nullptr);
 	return 1;
 }
+} // namespace
+// cmb_targeting's order check, at layer 0 behind the gadgets that answer an order first
+void TargetingRule::LuaPasses(std::vector<LuaPass>& out) const {
+	out.push_back({"Command unit gun targeting", 0, {}, {}, {}});
+	if (SwitchMode() == Mode::On) out.push_back({"Combat targeting (order check)", 0, {"AllowCommand"}, {}, {}});
+}
+int TargetingRule::PassCallIn(const std::string&, const std::string&, lua_State* L, int first) {
+	const int top = lua_gettop(L);
+	lua_pushcfunction(L, [](lua_State* l) {
+		TargetingRule* r = Stepping(l);
+		lua_pushboolean(l, r == nullptr || r->AskAtPlace(l));
+		return 1;
+	});
+	for (int i = first; i <= top; ++i) lua_pushvalue(L, i);
+	lua_call(L, top - first + 1, 1);
+	return 1;
+}
+namespace {
 // cmb_targeting's AllowCommand(unitID, unitDefID, teamID, cmdID, cmdParams, cmdOptions): the rule's answer there; in check
 // mode it is reported for the comparison and the gadget's own answer decides
 int LAsk(lua_State* L) {

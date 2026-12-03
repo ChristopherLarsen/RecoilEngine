@@ -101,6 +101,11 @@ public:
 		v.Add("legacy", static_cast<float>(registry.legacy.size()));
 	}
 
+	void StartExtraOf(float& mass, float& energy) const {
+		if (!setup.hasStartExtra) return;
+		mass = static_cast<float>(setup.startExtra.first);
+		energy = static_cast<float>(setup.startExtra.second);
+	}
 	bool RestrictedDef(int32_t def) const { return setup.restricted.count(def) != 0; }
 	void Start() override {
 		if (registry.options.empty())
@@ -455,6 +460,12 @@ private:
 bool MatchOptionsApi::Restricted(int32_t def) {
 	const auto* r = static_cast<const MatchOptions*>(Registry::Get().Find(NAME));
 	return r != nullptr && r->Enabled() && r->RestrictedDef(def);
+}
+
+void MatchOptionsApi::StartExtra(float& mass, float& energy) {
+	const auto* r = static_cast<const MatchOptions*>(Registry::Get().Find(NAME));
+	mass = energy = 0;
+	if (r != nullptr && r->Enabled()) r->StartExtraOf(mass, energy);
 }
 
 KT1_REGISTER_SYSTEM(MatchOptions, 3100, MatchOptions)

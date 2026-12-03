@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/ord_rally.lua (REQ ORD-010 R7, ECO-012), fac_guard.lua (REQ FAC-002 R9, R10). While it is on those gadgets
 //             hand their call-ins over at their own places and keep the order buttons and the HUD's messages.
 // Switch:     mod option kt1_rally (default off)
-// Config:     none: values and exit points come from the gadgets, and are saved
+// Config:     gamedata/kt1/rally.lua: the assist's start; the other values and the exit points come from ord_rally, and are saved
 // Timer:      KT1::Rally
 // Lua:        Spring.KT1.Rally (RallyLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -20,6 +20,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
+#include "Lua/LuaParser.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -47,6 +48,12 @@ Rally* Rally::Find() {
 }
 
 void Rally::Start() { CTimeProfiler::RegisterTimer("KT1::Rally"); }
+
+void Rally::LoadConfig(const LuaTable& t) { state.values.assistStart = t.GetFloat("assist_start_s", 0.5f); }   // DESIGN: the file's default
+
+namespace { constexpr const char* GUARD = "Factory guard"; }
+void Rally::LuaPasses(std::vector<LuaPass>& out) const { out.push_back({GUARD, 5, {"GameFrame", "AllowCommand", "UnitCreated", "UnitDestroyed"}, {}, {}}); }   // DESIGN: the gadget layer
+void Rally::RunPass(const std::string&, int frame) { AssistFrame(frame); }
 
 void Rally::Save(Core::Registry::Writer& w) const {
 	RA::State copy = state;

@@ -23,7 +23,7 @@ namespace KT1::Targeting {
 
 class TargetingRule : public Rule {
 public:
-	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({"Command unit gun targeting", 0, {}}); }   // H07: unit_cmd_gun's place
+	void LuaPasses(std::vector<LuaPass>& out) const override;   // H07: unit_cmd_gun's place, cmb_targeting's order check
 	void RunPass(const std::string&, int) override { StepGuns(); }
 	void SetLuaStepsGuns(bool on);
 	// the event client, at the call-in (as cmb_targeting's UnitCreated and UnitDestroyed): the engine step gets the calls in
@@ -40,6 +40,7 @@ public:
 	bool Deferred(const CUnit* u, int32_t command, PreCall call);
 	void ReplayPreGame();
 	void SetAtPlace(bool on);
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void SetRules(float insetMu, float skipS, float overkill, int32_t extraTicks, bool lineFriends);   // dev fixtures
 	bool AskAtPlace(lua_State* L);   // cmb_targeting's AllowCommand arguments from stack index 1
 	void StepGuns();   // the command guns of this step (unit_cmd_gun GameFrame)
