@@ -288,10 +288,16 @@ void AppendTyped(lua_State* L, MixedRoot& root, int& index, std::vector<Option>&
 	}
 }
 
+int CheckFragmentEnvironment(lua_State* L) {
+	LuaUtils::PushCurrentFuncEnv(L, "Include");
+	return 0;
+}
+
 int BuildMixedRoot(lua_State* L) {
 	auto& root = *static_cast<MixedRoot*>(lua_touserdata(L, lua_upvalueindex(1)));
 	try {
 		lua_newtable(L);
+		bool ranForeignChunk = false;
 		int index = 0;
 		AppendTyped(L, root, index, root.base);
 		// The bundled Lua 5.1 l_strcmp compares filename bytes with strncmp.
@@ -306,6 +312,12 @@ int BuildMixedRoot(lua_State* L) {
 			using Fragment = CVFSHandler::OptionFragment;
 			const auto kind = vfsHandler->LoadOptionFragment(path, root.modes, MAX_BYTES, bytes, source);
 			if (kind == Fragment::Json) {
+				if (ranForeignChunk) {
+					// Earlier add-ons can replace the root environment proxy between includes.
+					lua_pushcfunction(L, CheckFragmentEnvironment);
+					if (lua_pcall(L, 0, 0, 0) != 0)
+						throw content_error(lua_tostring(L, -1));
+				}
 				Json::Value fragment;
 				ParseOptionDocument(bytes, source, "game", fragment, true);
 				std::vector<Option> typed;
@@ -325,6 +337,7 @@ int BuildMixedRoot(lua_State* L) {
 				const char* error = lua_tostring(L, -1);
 				throw content_error("Include() " + path + ": " + (error ? error : "Lua error"));
 			}
+			ranForeignChunk = true;
 			if (lua_toboolean(L, -1)) {
 				if (!lua_istable(L, -1))
 					throw content_error("Expected an option list from " + path);
@@ -429,7 +442,8 @@ bool ParseModOptionsData(std::vector<Option>& options, std::set<std::string>& ke
 }
 
 bool ParseCustomModOptionsData(const std::string& fileName, std::vector<Option>& options) {
-	if (FileSystem::GetNormalizedPath(StringToLower(fileName)) != "modoptions.lua") {
+	const std::string lowerName = StringToLower(fileName);
+	if (FileSystem::GetNormalizedPath(lowerName) != "modoptions.lua") {
 		std::vector<std::uint8_t> bytes;
 		std::string source;
 		using Fragment = CVFSHandler::OptionFragment;
@@ -459,9 +473,9 @@ bool ParseCustomModOptionsData(const std::string& fileName, std::vector<Option>&
 		return false;
 	}
 
-	// This query historically gives Lua access to all mounted ZIP sections.
+	// A physical legacy root keeps its original handling of lexical aliases.
 	const auto primary = MountedPrimaryGame();
-	if (primary.empty())
+	if (primary.empty() || (lowerName != "modoptions.lua" && !HasDataOnlyOptionLayout(primary)))
 		return false;
 	if (HasLegacyOverride(primary, SPRING_VFS_ZIP))
 		return ParseMixedOptionRoot(primary, fileName, SPRING_VFS_ZIP, options, nullptr);

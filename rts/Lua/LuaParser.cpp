@@ -690,6 +690,7 @@ int LuaParser::Include(lua_State* L)
 
 	const std::string& modes = CFileHandler::AllowModes(luaL_optstring(L, 3, currentParser->accessModes.c_str()), currentParser->accessModes);
 
+	const bool hasExplicitEnv = lua_istable(L, 2);
 	std::string code;
 	const char* failure = nullptr;
 	auto selected = IncludedFile::Ordinary;
@@ -697,8 +698,15 @@ int LuaParser::Include(lua_State* L)
 	if (currentParser->fileView != nullptr)
 		selected = currentParser->fileView->include(L, filename, modes, code);
 #endif
-	if (selected == IncludedFile::Value)
+	if (selected == IncludedFile::Value) {
+		// The literal table has no code, but an ordinary Include still checks
+		// the caller's environment when no explicit table was supplied.
+		if (!hasExplicitEnv) {
+			LuaUtils::PushCurrentFuncEnv(L, __func__);
+			lua_pop(L, 1);
+		}
 		return 1;
+	}
 	if (selected == IncludedFile::Error)
 		return lua_error(L);
 	if (selected == IncludedFile::Missing) {
@@ -727,7 +735,7 @@ int LuaParser::Include(lua_State* L)
 	}
 
 	// set the chunk's fenv to the current fenv, or a user table
-	if (lua_istable(L, 2)) {
+	if (hasExplicitEnv) {
 		lua_pushvalue(L, 2); // user fenv
 	} else {
 		LuaUtils::PushCurrentFuncEnv(L, __func__);
