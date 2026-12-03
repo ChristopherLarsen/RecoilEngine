@@ -21,12 +21,13 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
+#include "Game/KT1/Rules/OwnPass/OwnPassApi.h"
+#include "lib/lua/include/LuaInclude.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
@@ -50,7 +51,27 @@ void SetBlocking(CUnit& u, bool blocking, bool solid) {   // SetUnitBlocking(u, 
 class PassHold : public Rule {
 public:
 	PassHold() : Rule({NAME, 1, true, "LuaRules/Gadgets/mov_own_pass.lua (hold and release)", false, false, true, Core::Registry::Persist::Saved}) {}
-	void Start() override { CTimeProfiler::RegisterTimer("KT1::PassHold"); }
+	void Start() override {
+		CTimeProfiler::RegisterTimer("KT1::PassHold");
+		state.apart = 28;                   // DESIGN: elmos beyond the two sizes at which a pair is apart again (4 beyond OwnPass's ahead)
+		state.check = 3;                    // DESIGN: steps between the looks at the held units
+		for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec())
+			if (ud.id > 0 && ud.canmove && !ud.canfly) state.sizes[ud.id] = OwnPassApi::SizeOf(ud);
+	}
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({"Own unit pass", 0, {"GameFrame", "UnitCreated", "UnitDestroyed"}, {}, {}}); }   // DESIGN: the gadget layer
+	void RunPass(const std::string&, int frame) override {
+		const std::vector<int32_t> events = OwnPassApi::Run();
+		for (const int32_t light : Frame(frame, events)) OwnPassApi::Closed(light);   // it may be opened again
+	}
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		const int32_t unit = lua_toint(L, first);
+		if (callin == "UnitCreated") OwnPassApi::Created(unit);
+		if (callin == "UnitDestroyed") {
+			state.open.erase(unit);
+			OwnPassApi::Destroyed(unit);
+		}
+		return 0;
+	}
 	uint32_t SaveVersion() const override { return PH::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& w) const override {
 		PH::State copy = state;
@@ -63,19 +84,7 @@ public:
 		a(state);
 		return a.Ok();
 	}
-	void PushLua(lua_State* L) override {
-		LuaPushRawNamedCFunc(L, "Values", LValues);
-		LuaPushRawNamedCFunc(L, "Size", LSize);
-		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
-		LuaPushRawNamedCFunc(L, "Frame", LFrame);
-	}
-
 private:
-	static PassHold* Self(lua_State* L) {
-		Rule* r = CLuaHandle::GetHandleSynced(L) ? Registry::Get().Find(NAME) : nullptr;
-		if (r == nullptr || r->SwitchMode() != Mode::On) luaL_error(L, "KT1.PassHold is off or not asked by synced code");
-		return static_cast<PassHold*>(r);
-	}
 	float SizeOf(const CUnit& u) const {
 		const auto it = state.sizes.find(u.unitDef->id);
 		return it != state.sizes.end() ? it->second : u.radius;
@@ -119,40 +128,13 @@ private:
 		}
 	}
 
-	static int LValues(lua_State* L) {
-		PassHold* r = Self(L);
-		r->state.apart = luaL_checkfloat(L, 1);
-		r->state.check = luaL_checkint(L, 2);
-		return 0;
-	}
-	static int LSize(lua_State* L) {
-		Self(L)->state.sizes[luaL_checkint(L, 1)] = luaL_checkfloat(L, 2);
-		return 0;
-	}
-	static int LDestroyed(lua_State* L) {
-		Self(L)->state.open.erase(luaL_checkint(L, 1));
-		return 0;
-	}
-	static int LFrame(lua_State* L) {
-		PassHold* r = Self(L);
+	std::vector<int32_t> Frame(int32_t f, const std::vector<int32_t>& events) {
 		ScopedTimer t(hashString("KT1::PassHold"));
 		std::vector<int32_t> closed;
-		const int n = lua_istable(L, 2) ? static_cast<int>(lua_objlen(L, 2)) : 0;
-		for (int i = 1; i + 1 <= n; i += 2) {   // DESIGN: pairs
-			lua_rawgeti(L, 2, i);
-			lua_rawgeti(L, 2, i + 1);
-			const int32_t light = lua_toint(L, -2), heavy = lua_toint(L, -1);
-			lua_pop(L, 2);
-			if (!r->Open(light, heavy)) closed.push_back(light);
-		}
-		if (luaL_checkint(L, 1) % r->state.check == 0) r->Release(closed);
-		if (closed.empty()) return 0;
-		lua_createtable(L, static_cast<int>(closed.size()), 0);
-		for (size_t i = 0; i < closed.size(); ++i) {
-			lua_pushnumber(L, closed[i]);
-			lua_rawseti(L, -2, static_cast<int>(i) + 1);
-		}
-		return 1;
+		for (size_t i = 0; i + 1 < events.size(); i += 2)   // DESIGN: pairs
+			if (!Open(events[i], events[i + 1])) closed.push_back(events[i]);
+		if (f % state.check == 0) Release(closed);
+		return closed;
 	}
 
 	PH::State state;
@@ -160,7 +142,7 @@ private:
 
 } // namespace
 
-// ORDER: 4820, no phase: the gadget calls it
+// ORDER: 4820, no phase: its pass
 KT1_REGISTER_SYSTEM(PassHold, 4820, PassHold)
 
 } // namespace KT1

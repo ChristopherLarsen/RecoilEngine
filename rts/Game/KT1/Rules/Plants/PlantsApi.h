@@ -10,6 +10,7 @@
 namespace KT1::PlantsApi {
 bool Active();
 std::vector<int32_t> TakeTrees();   // unit, feature, ... since the last take (Spring.KT1.Plants.Events(1))
+std::vector<int32_t> TakePlants();  // the plant probe's: PlantFall's
 }
 
 #endif

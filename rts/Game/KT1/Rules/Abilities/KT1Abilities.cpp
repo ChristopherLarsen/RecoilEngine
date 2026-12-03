@@ -35,12 +35,6 @@ namespace { constexpr const char* NAME = "Abilities"; }
 Abilities::Abilities()
 	: Rule({NAME, 1, true, "LuaRules/Gadgets/spc_abilities.lua, unit_cmd_upgrades.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
-void Abilities::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
-	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
-}
-void Abilities::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
-
 Abilities* Abilities::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Abilities*>(r) : nullptr;
@@ -53,6 +47,7 @@ void Abilities::Start() {
 		LOG_L(L_FATAL, "[KT1] kt1_abilities needs kt1_economy on");
 		std::abort();
 	}
+	BuildDefs();
 	consumer = Economy::AddConsumer(NAME, this, &Abilities::Granted);
 }
 

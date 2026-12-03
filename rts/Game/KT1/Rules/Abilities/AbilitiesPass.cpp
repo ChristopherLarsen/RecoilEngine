@@ -1,0 +1,217 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Abilities: its passes at the places of spc_abilities.lua and unit_cmd_upgrades.lua among the gadgets, the order buttons, and what
+// its notes ask (after a call, and after the settlement).
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cctype>
+#include <string>
+#include <utility>
+
+#include "Game/KT1/Host/PassDoors.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitTypes/Builder.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Weapons/Weapon.h"
+#include "System/StringHash.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+using PassDoors::Yes;
+
+namespace {
+constexpr const char* SPECIAL = "Special abilities";
+constexpr const char* UPGRADES = "Command unit upgrades";
+constexpr const char* SETTLED = "Special abilities settled";
+constexpr const char* SLOT_NAMES[] = {"left", "right", "back"};
+
+SCommandDescription Desc(int32_t id, int type, const char* name, const char* action, const char* tooltip) {
+	SCommandDescription d;
+	d.id = id;
+	d.type = type;
+	d.name = name;
+	d.action = action;
+	d.tooltip = tooltip;
+	return d;
+}
+std::vector<std::string> Switch(bool on, const char* offText, const char* onText) { return {on ? "1" : "0", offText, onText}; }
+
+void Strength(CUnit& u, size_t weapon, float damage, float range) {   // SetUnitWeaponDamages, SetUnitWeaponState range; damage below 0: as it is
+	if (weapon >= u.weapons.size()) return;
+	CWeapon& w = *u.weapons[weapon];
+	if (damage >= 0) {
+		DynDamageArray* d = DynDamageArray::GetMutable(w.damages);
+		for (int i = 0; i < d->GetNumTypes(); ++i) d->Set(i, damage);
+	}
+	w.UpdateRange(range);
+}
+void BuildRate(CUnit& u, float rate) {   // SetUnitBuildSpeed
+	EcoFrameApi::BuildSpeed(u.id, rate);
+	const float speed = INV_GAME_SPEED * std::max(0.0f, rate);
+	if (auto* f = dynamic_cast<CFactory*>(&u)) f->buildSpeed = speed;
+	else if (auto* b = dynamic_cast<CBuilder*>(&u)) b->buildSpeed = speed;
+}
+} // namespace
+
+void Abilities::DoEffects(CUnit& u, const std::vector<float>& v) {   // rate, gunDamage, gunRange, shotRange, mass, energy, teleport
+	enum { ID, RATE, DAMAGE, GUN, SHOT, MASS, ENERGY, TELE };
+	BuildRate(u, v[RATE]);
+	Strength(u, 0, v[DAMAGE], v[GUN]);
+	Strength(u, 1, -1.0f, v[SHOT]);        // DESIGN: the damage stays
+	u.maxRange = std::max(0.0f, std::max(v[GUN], v[SHOT]));
+	Economy::SetExtra(Doors::Now(), u.id, {v[MASS], v[ENERGY]});
+	Doors::EditDescDisabled(u, TELEPORT, v[TELE] == 0.0f);
+}
+
+void Abilities::Do(const Doors::Note& n) {
+	using Core::Fx::TeleportKind;
+	const std::vector<float>& v = n.values;
+	const int32_t id = static_cast<int32_t>(v[0]);
+	if (n.kind == "no_wreck") { Wrecks::NoWreck(Doors::Now(), id); return; }
+	if (n.kind == "teleport_start") { Fx::Teleport(TeleportKind::Start, id, v[1], v[2], v[3], v[4], v[5]); return; }   // DESIGN: from, to, value
+	if (n.kind == "teleport_jump") { Fx::Teleport(TeleportKind::Jump, id, v[1], v[2], v[3], v[4], v[5]); return; }     // DESIGN: from, to, value
+	if (n.kind == "teleport_cancel") { Fx::Teleport(TeleportKind::Cancel, id, 0, 0, 0, 0, 0); return; }
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return;
+	if (n.kind == "toggle") Doors::EditDescParams(*u, REBUILD, Switch(v[1] != 0, "Rebuild off", "Rebuild on"));
+	if (n.kind == "assist") Doors::EditDescParams(*u, ASSIST, Switch(v[1] != 0, "Auto-assist off", "Auto-assist on"));
+	if (n.kind == "effects") DoEffects(*u, v);
+	if (n.kind != "toggle_desc" || Doors::HasDesc(*u, REBUILD)) return;
+	SCommandDescription d = Desc(REBUILD, CMDTYPE_ICON_MODE, "Drone rebuild", "drone_rebuild", "Rebuild lost drones (SPC-016)");
+	d.params = Switch(true, "Rebuild off", "Rebuild on");
+	Doors::InsertDesc(*u, std::move(d));
+}
+
+void Abilities::Flush() {
+	while (!notes.empty()) {
+		const std::vector<Doors::Note> list = std::move(notes);
+		notes.clear();
+		for (const Doors::Note& n : list) Do(n);
+	}
+}
+
+void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the layers are the gadgets'
+	out.push_back({SPECIAL, 5, {"GameFrame", "UnitCreated", "UnitFinished", "UnitGiven", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
+	out.push_back({UPGRADES, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
+	out.push_back({SETTLED, 1000.5, {}, {}, {}});   // DESIGN: after the settlement's layer, 1000: what the settled requests completed
+}
+void Abilities::RunPass(const std::string& name, int frame) {
+	ScopedTimer t(hashString("KT1::Abilities"));
+	if (name == SPECIAL) Frame(frame);
+	if (name == UPGRADES) UpgradesFrame(frame, fixed);
+	Flush();
+}
+
+void Abilities::SpecialButtons(CUnit& u) {
+	const UnitDef& ud = *u.unitDef;
+	if (DefParams::Has(ud, "spc_sacrifice_mass_share")) {
+		SCommandDescription d = Desc(SACRIFICE, CMDTYPE_ICON_UNIT, "Sacrifice", "sacrifice", "Sacrifice into a construction site (SPC-007)");
+		d.mouseicon = "Repair";
+		Doors::InsertDesc(u, std::move(d));
+	}
+	if (DefParams::Has(ud, "spc_drones") && ud.IsBuilderUnit()) {
+		SCommandDescription d = Desc(ASSIST, CMDTYPE_ICON_MODE, "Drone auto-assist", "drone_assist", "Drones assist construction nearby on their own");
+		d.params = Switch(true, "Auto-assist off", "Auto-assist on");
+		Doors::InsertDesc(u, std::move(d));
+	}
+	if (const std::string* toggles = DefParams::Find(ud, "spc_toggles")) Doors::Param(u, "spc_toggles", *toggles);
+}
+
+void Abilities::Sacrifice(int32_t unit, float site, bool& remove) {
+	float before = 0, after = 0;
+	if (!Fallback(unit, site, remove, before, after)) return;
+	Wrecks::NoWreck(Doors::Now(), unit);   // R1
+	EcoFrameApi::NoBlast(unit, true);
+	CUnit* u = Doors::Unit(unit);
+	if (u == nullptr) return;
+	Fx::Sacrifice(unit, static_cast<int32_t>(site), u->pos, before, after);   // look only
+	Doors::Kill(*u, false, true);
+}
+
+int Abilities::SpecialCallIn(const std::string& callin, lua_State* L, int first) {
+	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), cmd = lua_toint(L, first + 3);   // DESIGN: the call-in's arguments
+	if (callin == "AllowCommand") {
+		if (cmd != SACRIFICE && cmd != REBUILD && cmd != ASSIST) return Yes(L, true);
+		const int32_t r = Allow(unit, def, cmd, PassDoors::Numbers(L, first + 4));   // DESIGN: the call-in's arguments
+		Flush();
+		CUnit* u = r == 2 ? Doors::Unit(unit) : nullptr;   // DESIGN: refused, with the reason
+		if (u != nullptr) Doors::Refuse(*u, cmd == SACRIFICE ? "sacrifice" : cmd == REBUILD ? "drone_rebuild" : "drone_assist");
+		return Yes(L, r == 0);
+	}
+	if (callin == "CommandFallback") {
+		if (cmd != SACRIFICE) return Yes(L, false);
+		const std::vector<float> params = PassDoors::Numbers(L, first + 4);          // DESIGN: the call-in's arguments
+		bool remove = true;
+		Sacrifice(unit, params.empty() ? -1.0f : params[0], remove);                 // DESIGN: -1 no target
+		return Yes(L, true) + Yes(L, remove);
+	}
+	if (callin == "UnitCreated") {
+		if (CUnit* u = Doors::Unit(unit)) SpecialButtons(*u);
+		Created(unit, def);
+	}
+	if (callin == "UnitFinished") Finished(unit, def);
+	if (callin == "UnitGiven") Given(unit, lua_toint(L, first + 2));
+	if (callin == "UnitDestroyed") Destroyed(unit);
+	Flush();
+	return 0;
+}
+
+void Abilities::UpgradeButtons(CUnit& u, int32_t set) {
+	for (size_t i = 0; i < state.names.size(); ++i) {
+		const int32_t place = static_cast<int32_t>(i) + 1;
+		const auto tip = tips[static_cast<size_t>(set)].find(place);
+		if (tip == tips[static_cast<size_t>(set)].end()) continue;
+		std::string action = "cmd_upgrade_" + state.names[i];
+		for (char& c : action) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		Doors::InsertDesc(u, Desc(INSTALL + place, CMDTYPE_ICON, state.names[i].c_str(), action.c_str(), tip->second.c_str()));
+	}
+	for (int32_t k = 0; k < Core::Abilities::SLOTS; ++k) {
+		const std::string slot = SLOT_NAMES[k];
+		Doors::InsertDesc(u, Desc(REMOVE + k + 1, CMDTYPE_ICON, ("Remove " + slot).c_str(), ("cmd_upgrade_remove_" + slot).c_str(), ("Remove the upgrade in the " + slot + " slot").c_str()));
+	}
+	if (!DefParams::Is(*u.unitDef, "command_unit", "1")) return;
+	SCommandDescription d = Desc(TELEPORT, CMDTYPE_ICON_MAP, "Teleport", "cmd_teleport", "Teleport (needs the TELE upgrade)");
+	d.disabled = true;
+	Doors::InsertDesc(u, std::move(d));
+}
+
+const char* Abilities::UpgradeReason(int32_t cmd) const {   // nullptr: none of its orders
+	if (cmd == TELEPORT) return "cmd_teleport";
+	if (cmd > INSTALL && cmd <= INSTALL + static_cast<int32_t>(state.names.size())) return "cmd_upgrade";
+	return cmd > REMOVE && cmd <= REMOVE + Core::Abilities::SLOTS ? "cmd_upgrade_remove" : nullptr;
+}
+
+int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first) {
+	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), cmd = lua_toint(L, first + 3);   // DESIGN: the call-in's arguments
+	if (callin == "AllowCommand") {
+		const char* reason = UpgradeReason(cmd);
+		if (reason == nullptr) return Yes(L, true);
+		const int32_t r = AllowUpgrade(unit, cmd);
+		CUnit* u = r == 2 ? Doors::Unit(unit) : nullptr;   // DESIGN: refused, with the reason
+		if (u != nullptr) Doors::Refuse(*u, reason);
+		return Yes(L, r == 0);
+	}
+	if (callin == "CommandFallback") return Yes(L, UpgradeReason(cmd) != nullptr && state.units.count(unit) != 0) + Yes(L, false);
+	if (callin == "UnitDestroyed") UpgradeDestroyed(unit);
+	if (callin != "UnitCreated" || state.defs.size() <= static_cast<size_t>(def) || state.defs[static_cast<size_t>(def)].upgrades == 0) return 0;
+	const int32_t set = state.defs[static_cast<size_t>(def)].upgrades - 1;
+	UpgradeCreated(unit, def, lua_toint(L, first + 2));
+	Flush();
+	if (CUnit* u = Doors::Unit(unit); u != nullptr && static_cast<size_t>(set) < tips.size()) UpgradeButtons(*u, set);
+	return 0;
+}
+
+int Abilities::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
+	return name == UPGRADES ? UpgradeCallIn(callin, L, first) : SpecialCallIn(callin, L, first);
+}
+
+} // namespace KT1

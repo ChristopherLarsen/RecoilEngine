@@ -5,6 +5,8 @@
 #define KT1_RULES_SILO_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Silo/SiloState.h"
@@ -12,6 +14,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 class CUnit;
+struct UnitDef;
 
 namespace KT1 {
 
@@ -27,6 +30,11 @@ public:
 	void LoadConfig(const LuaTable& cfg) override;
 	void ConfigValues(Data::Values& v) const override;
 	void Start() override;
+	// spc_silo.lua's place among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	static void Ping(const Launched& o);        // a strategic launch's ping to its army's allies
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Silo::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -50,6 +58,14 @@ public:
 	std::vector<Ended> ended;
 
 private:
+	// SiloDefs.cpp
+	std::map<std::string, float> firePeriods, buildTimes;   // seconds, by unit code in lower case
+	float tmdShotSpeed = 0;                                 // map units per second
+	void BuildDefs();
+	void SiloDef(const UnitDef& ud, Def& d) const;
+	static void Buttons(CUnit& u, const Def& d);
+	static void Refused(int32_t unit, int32_t answer);
+
 	void Build(int32_t f);
 	bool Paused(const CUnit& u) const;
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);

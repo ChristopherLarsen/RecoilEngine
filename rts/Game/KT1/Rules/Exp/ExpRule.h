@@ -5,6 +5,8 @@
 #define KT1_RULES_EXP_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Exp/ExpState.h"
@@ -19,6 +21,10 @@ class Exp : public Rule {
 public:
 	Exp();
 	void Start() override;
+	// spc_exp.lua's place among the gadgets
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Exp::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -38,6 +44,9 @@ public:
 	std::vector<Doors::Note> notes;
 
 private:
+	std::map<std::string, Core::Exp::Remnant> remnants;   // by unit code, in lower case
+	void BuildDefs();
+	void Flush();
 	void Make(const Core::Exp::Due& d);
 	void Orders();
 	void Beam(int32_t f, Core::Exp::Live& r, const CUnit& u);

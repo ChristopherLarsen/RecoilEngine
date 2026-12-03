@@ -2,11 +2,9 @@
 // KT1 rule: Carry (version 1; LUA-FREE S13). Transports' room, carriers' stored aircraft, air pads, their queues, repair and refuel.
 //
 // Replaces:   LuaRules/Gadgets/spc_cargo.lua and LuaRules/Gadgets/spc_staging.lua (REQ ORD-009, ORD-011, SPC-009, SPC-012, SPC-015,
-//             MOV-015 R3). While it is on those gadgets hand their call-ins over, each at its own place, and keep GG.SpcCargo and
-//             GG.SpcStaging as views; what happens to cargo that dies stays with ord_cargo_death.lua.
+//             MOV-015 R3): its passes (CarryDefs.cpp) stand in their places; what happens to cargo that dies is CargoDeath's.
 // Switch:     mod option kt1_carry (default off); needs kt1_economy and kt1_fuel on
-// Config:     gamedata/kt1/carry.lua: elmos_per_mu. Values and per-def data come from the gadgets (Values, Defs), so data=design reads
-//             the same files as the Lua; both are saved.
+// Config:     gamedata/kt1/carry.lua; the per-def data from the unit defs (CarryDefs.cpp); both are saved.
 // Timer:      KT1::Carry
 // Lua:        Spring.KT1.Carry (CarryLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -43,9 +41,6 @@ constexpr const char* NAME = "Carry";
 
 Carry::Carry() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_cargo.lua, spc_staging.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
-void Carry::LoadConfig(const LuaTable& t) { MU = t.GetFloat("elmos_per_mu", 0.0f); }
-void Carry::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
-
 Carry* Carry::Find() {
 	Rule* r = Registry::Get().Find(NAME);
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Carry*>(r) : nullptr;
@@ -61,6 +56,9 @@ void Carry::Start() {
 		std::abort();
 	}
 	FPS = Core::Rate::StepsPerSecond();
+	BuildDefs();
+	FuelApi::SetLowDefault(state.lowFuel);
+	FuelApi::Drive();
 	consumer = Economy::AddConsumer(NAME, this, &Carry::Granted);
 }
 

@@ -13,16 +13,11 @@
 // Unit data:  none (mass, radius and footprint come from the unit def, as in the Lua)
 // Timer:      KT1::OwnPass
 // Lua:        Spring.KT1.OwnPass.Events()      -> { light, heavy, ... }   pairs opened since the last pull, then cleared (synced only)
-//             Spring.KT1.OwnPass.Closed(light) the Lua released the light unit: the rule may open it again (synced only)
 //             Spring.KT1.OwnPass.Config()      -> { slice, ahead, search_margin, idle_speed }
-//             Spring.KT1.OwnPass.Destroyed(unitID) synced, from UnitDestroyed: the unit's state is dropped (a reused id starts fresh)
-//             Spring.KT1.OwnPass.Created(unitID)   synced, from UnitCreated (and for older units, before the first Run, in
 //                                          GetAllUnits order): lists a ground mover, once. Of two heavy units in reach the pass
 //                                          records the one listed first, as the Lua walk did; a unit not reported is listed
 //                                          when the pass first sees it (ascending id)
-//             Spring.KT1.OwnPass.Drive()   synced: the gadget runs the pass from now on (this rule's own GameFrame
 //                                          returns): it runs before every gadget, so it saw the Lua's state one step late
-//             Spring.KT1.OwnPass.Run()     synced: this step's pass, at the Lua original's place; once a step
 // Rule, each frame f. Step 1 goes over unit ids in ascending order (no result depends on that order, beyond the listing of
 // units not reported to Created). Step 2 goes over the list of ground movers as the Lua kept it: a unit is appended when
 // listed, and at its death the last one takes its place. Of two heavy candidates the earliest listed is recorded, see Created.
@@ -60,6 +55,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Game/KT1/KT1Config.h"
+#include "Game/KT1/Rules/OwnPass/OwnPassApi.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/QuadField.h"
@@ -145,7 +141,8 @@ public:
 	}
 
 	void Start() override {
-		stepped = -1;   // not luaDriven: the gadget may call Drive() before the rules start
+		stepped = -1;
+		luaDriven = true;   // PassHold's pass runs it, where the gadget did
 		const int n = unitDefHandler->NumUnitDefs();
 		ground.assign(n + 1, 0);
 		mass.assign(n + 1, 0.0f);
@@ -155,9 +152,7 @@ public:
 			if (ud == nullptr || !ud->canmove || ud->canfly) continue;
 			ground[d] = 1;
 			mass[d] = ud->mass;
-			const float foot = std::sqrt(float(ud->xsize) * float(ud->xsize) + float(ud->zsize) * float(ud->zsize)) * 4.0f;   // DESIGN: footprints count 8-elmo map squares; half a square, in elmos
-			const S3DModel* model = ud->LoadModel();   // the Lua unit def radius is the model radius
-			size[d] = std::max(model != nullptr ? model->radius : 0.0f, foot);   // the engine collides by footprint as well as by radius
+			size[d] = OwnPassApi::SizeOf(*ud);
 		}
 	}
 
@@ -231,14 +226,34 @@ public:
 		}
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushRawNamedCFunc(L, "Events", LEvents);
-		LuaPushRawNamedCFunc(L, "Closed", LClosed);
-		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
-		LuaPushRawNamedCFunc(L, "Created", LCreated);
-		LuaPushRawNamedCFunc(L, "Drive", LDrive);
-		LuaPushRawNamedCFunc(L, "Run", LRun);
-		LuaPushRawNamedCFunc(L, "Config", LConfig);
+	void PushLua(lua_State* L) override { LuaPushRawNamedCFunc(L, "Config", LConfig); }
+
+	void Created(int id) {
+		if (id < 0 || id >= (int)unitHandler.MaxUnits()) return;
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr) return;
+		Grow();
+		List(id, u);
+	}
+	void Destroyed(int id) {
+		if (id < 0 || id >= (int)owner.size()) return;
+		owner[id] = nullptr;
+		isOpen[id] = 0;
+		movingAt[id] = -1;
+		moveRead[id] = 0;
+		Unlist(id);
+	}
+	void Closed(int id) { if (id >= 0 && id < (int)isOpen.size()) isOpen[id] = 0; }
+	std::vector<int32_t> Run() {
+		ScopedTimer t(hashString("KT1::OwnPass"));   // as the registry times GameFrame
+		Step(gs->frameNum);
+		std::vector<int32_t> out(events.begin(), events.end());
+		events.clear();
+		return out;
+	}
+	static OwnPass* Self() {
+		Rule* r = Registry::Get().Find("OwnPass");
+		return r != nullptr && r->Enabled() ? static_cast<OwnPass*>(r) : nullptr;
 	}
 
 private:
@@ -276,64 +291,6 @@ private:
 		walkAt[id] = 0;
 	}
 
-	static OwnPass* Self() { return static_cast<OwnPass*>(Registry::Get().Find("OwnPass")); }
-
-	static int LEvents(lua_State* L) {
-		OwnPass* r = Self();
-		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
-		lua_createtable(L, (int)r->events.size(), 0);
-		for (size_t i = 0; i < r->events.size(); ++i) { lua_pushnumber(L, r->events[i]); lua_rawseti(L, -2, (int)i + 1); }
-		r->events.clear();
-		return 1;
-	}
-	static int LClosed(lua_State* L) {
-		OwnPass* r = Self();
-		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
-		const int id = luaL_checkint(L, 1);
-		if (id >= 0 && id < (int)r->isOpen.size()) r->isOpen[id] = 0;
-		return 0;
-	}
-	static int LDestroyed(lua_State* L) {
-		OwnPass* r = Self();
-		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
-		const int id = luaL_checkint(L, 1);
-		if (id >= 0 && id < (int)r->owner.size()) { r->owner[id] = nullptr; r->isOpen[id] = 0; r->movingAt[id] = -1; r->moveRead[id] = 0; r->Unlist(id); }
-		return 0;
-	}
-	static int LCreated(lua_State* L) {
-		OwnPass* r = Self();
-		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
-		const int id = luaL_checkint(L, 1);
-		if (id < 0 || id >= (int)unitHandler.MaxUnits()) return 0;
-		const CUnit* u = unitHandler.GetUnit(id);
-		if (u == nullptr) return 0;
-		r->Grow();
-		r->List(id, u);
-		return 0;
-	}
-	static int LDrive(lua_State* L) {
-		OwnPass* r = Self();
-		if (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) {
-			r->luaDriven = true;
-			// a gadget that loads (again) starts a new list and holds nothing, as the Lua's tables did
-			std::fill(r->listed.begin(), r->listed.end(), 0);
-			std::fill(r->isOpen.begin(), r->isOpen.end(), 0);
-			std::fill(r->walkAt.begin(), r->walkAt.end(), 0);
-			r->walk.clear();
-			r->appeared = 0;
-		}
-		return 0;
-	}
-	static int LRun(lua_State* L) {
-		OwnPass* r = Self();
-		if (r == nullptr || !r->Enabled() || !CLuaHandle::GetHandleSynced(L)) return 0;
-		r->luaDriven = true;
-		{
-			ScopedTimer t(hashString("KT1::OwnPass"));   // as the registry times GameFrame
-			r->Step(gs->frameNum);
-		}
-		return 0;
-	}
 	static int LConfig(lua_State* L) {
 		const OwnPass* r = Self();
 		if (r == nullptr) return 0;
@@ -359,11 +316,25 @@ private:
 	std::vector<int> walkAt;              // per unit id: its index in walk + 1, 0: not in it
 	std::vector<float> heaviest;          // per team, this frame
 	std::vector<int> events;              // (light, heavy) pairs since the last pull
-	bool luaDriven = false;               // the gadget calls Run()
+	bool luaDriven = true;                // PassHold calls Run()
 	int stepped = -1;                     // the last step run
 };
 
 } // namespace
+
+bool OwnPassApi::Active() { return OwnPass::Self() != nullptr; }
+void OwnPassApi::Created(int32_t unit) { if (OwnPass* r = OwnPass::Self()) r->Created(unit); }
+void OwnPassApi::Destroyed(int32_t unit) { if (OwnPass* r = OwnPass::Self()) r->Destroyed(unit); }
+std::vector<int32_t> OwnPassApi::Run() {
+	OwnPass* r = OwnPass::Self();
+	return r != nullptr ? r->Run() : std::vector<int32_t>();
+}
+void OwnPassApi::Closed(int32_t light) { if (OwnPass* r = OwnPass::Self()) r->Closed(light); }
+float OwnPassApi::SizeOf(const UnitDef& ud) {
+	const float foot = std::sqrt(float(ud.xsize) * float(ud.xsize) + float(ud.zsize) * float(ud.zsize)) * 4.0f;   // DESIGN: footprints count 8-elmo map squares; half a square, in elmos
+	const S3DModel* model = ud.LoadModel();   // the Lua unit def radius is the model radius
+	return std::max(model != nullptr ? model->radius : 0.0f, foot);   // the engine collides by footprint as well as by radius
+}
 
 KT1_REGISTER_SYSTEM(OwnPass, 400, OwnPass)
 

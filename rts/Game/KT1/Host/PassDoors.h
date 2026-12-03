@@ -7,6 +7,7 @@
 
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "lib/lua/include/LuaInclude.h"
 
@@ -34,6 +35,28 @@ inline int Answer(lua_State* L, int first, const std::string& callin, std::initi
 	for (const Door& d : doors)
 		if (callin == d.callin) return Call(L, first, d.call, d.args);
 	return 0;
+}
+
+inline std::vector<float> Numbers(lua_State* L, int t) {   // a list of numbers
+	std::vector<float> out;
+	const int n = lua_istable(L, t) ? static_cast<int>(lua_objlen(L, t)) : 0;
+	for (int i = 1; i <= n; ++i) {
+		lua_rawgeti(L, t, i);
+		out.push_back(lua_tofloat(L, -1));
+		lua_pop(L, 1);
+	}
+	return out;
+}
+inline bool Shift(lua_State* L, int t) {   // an order's options
+	if (!lua_istable(L, t)) return false;
+	lua_getfield(L, t, "shift");
+	const bool on = lua_toboolean(L, -1) != 0;
+	lua_pop(L, 1);
+	return on;
+}
+inline int Yes(lua_State* L, bool v) {
+	lua_pushboolean(L, v);
+	return 1;
 }
 
 } // namespace KT1::PassDoors

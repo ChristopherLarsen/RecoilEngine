@@ -170,6 +170,11 @@ public:
 		if (Plants* r = Self(); r != nullptr && r->Enabled()) out.swap(r->state.events[0]);
 		return out;
 	}
+	static std::vector<int32_t> TakePlants() {
+		std::vector<int32_t> out;
+		if (Plants* r = Self(); r != nullptr && r->Enabled()) out.swap(r->state.events[1]);
+		return out;
+	}
 	static bool Runs() { const Plants* r = Self(); return r != nullptr && r->SwitchMode() == Mode::On; }
 
 private:
@@ -211,6 +216,7 @@ private:
 
 bool PlantsApi::Active() { return Plants::Runs(); }
 std::vector<int32_t> PlantsApi::TakeTrees() { return Plants::TakeTrees(); }
+std::vector<int32_t> PlantsApi::TakePlants() { return Plants::TakePlants(); }
 
 KT1_REGISTER_SYSTEM(Plants, 500, Plants)
 

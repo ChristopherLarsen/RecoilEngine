@@ -1,0 +1,82 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule PlantFall: its values and plants, and its pass among the gadgets.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Game/KT1/Rules/Plants/PlantsApi.h"
+#include "Lua/LuaParser.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureDefHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "System/SpringMath.h"
+#include "System/TimeProfiler.h"
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+
+namespace PF = Core::PlantFall;
+
+void PlantFall::LoadConfig(const LuaTable& t) {
+	constexpr float FPS = static_cast<float>(GAME_SPEED);
+	PF::Values& v = state.values;
+	v.sinkLow = t.GetFloat("sink_low_s", 0);
+	v.sinkHigh = t.GetFloat("sink_high_s", 0);
+	v.fireLow = t.GetFloat("no_fire_low_s", 0);
+	v.fireHigh = t.GetFloat("no_fire_high_s", 0);
+	v.remove = math::floor(t.GetFloat("remove_s", 0) * FPS + 0.5f);   // DESIGN: to the nearest step
+	v.spread = t.GetFloat("spread", 0);
+	v.depth = t.GetFloat("depth", 0);
+	v.tip = t.GetFloat("tip", 0);
+	v.stepsPerSecond = FPS;
+	v.singles = t.GetInt("singles", 0);
+	v.sinkEvery = t.GetInt("sink_every", 1);
+}
+
+void PlantFall::BuildDefs() {
+	std::vector<std::tuple<int, std::string, int32_t, std::string>> singles;   // trees after bushes, then by name; the def; its biome
+	for (const FeatureDef& fd : featureDefHandler->GetFeatureDefsVec()) {
+		if (fd.id <= 0) continue;
+		const bool single = DefParams::Is(fd, "prop_class", "knockable_single");
+		if (!single && !DefParams::Is(fd, "prop_class", "knockable_cluster")) continue;
+		const std::string biome = DefParams::Text(fd, "ta_biome");
+		const S3DModel* model = fd.LoadModel();   // the Lua feature def height is the model height
+		const float height = model != nullptr ? model->height : 0.0f;
+		state.defs[fd.id] = {single ? 1 : PF::CLUSTER, std::max(state.values.depth, height + 4.0f), biome};   // DESIGN (visual): 4 elmos under the ground
+		if (single) singles.emplace_back(DefParams::Is(fd, "ta_kind", "bush") ? 0 : 1, fd.name, fd.id, biome);
+	}
+	std::sort(singles.begin(), singles.end());
+	std::map<std::string, std::vector<int32_t>> byBiome;
+	state.anySingles.clear();
+	for (const auto& [tree, name, id, biome] : singles) {
+		byBiome[biome].push_back(id);
+		state.anySingles.push_back(id);
+	}
+	for (const auto& [biome, list] : byBiome) state.SetSingles(biome, list);
+}
+
+void PlantFall::LuaPasses(std::vector<LuaPass>& out) const {
+	out.push_back({"Map plants", 5, {"GameFrame", "FeatureCreated", "FeatureDestroyed", "FeaturePreDamaged"}, {}, {}});   // DESIGN: the gadget layer
+}
+void PlantFall::RunPass(const std::string&, int frame) {
+	ScopedTimer t(hashString("KT1::PlantFall"));
+	Frame(frame, PlantsApi::Active() ? PlantsApi::TakePlants() : std::vector<int32_t>());
+}
+int PlantFall::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
+	const int32_t feature = lua_toint(L, first);
+	if (callin == "FeatureCreated") Created(feature);
+	if (callin == "FeatureDestroyed") state.fallen.erase(feature);
+	if (callin != "FeaturePreDamaged" || !Hit(feature, lua_toint(L, first + 1))) return 0;
+	lua_pushnumber(L, 0);
+	lua_pushnumber(L, 0);
+	return 2;   // DESIGN: the values pushed: no damage, no impulse
+}
+
+} // namespace KT1
