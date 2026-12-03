@@ -426,3 +426,89 @@ KT1_CASE("AI-LOADED", "a loaded game: the config handed in again keeps the state
 	SaveState(b2.state, again);
 	KT1_CHECK(again.Bytes() == out.Bytes());
 }
+
+KT1_CASE("AI-RESUME", "a busy match: read back, given its config and match again, it decides as the one that ran on") {
+	const auto config = [] {
+		Config c = MakeConfig();
+		c.defs.push_back(MakeDef("X-FAC-LAND-1", false));       // 5
+		c.defs.push_back(MakeDef("X-ENG-1", true));             // 6
+		c.defs.push_back(MakeDef("X-MEX-1", false));            // 7
+		c.defs[2].options = {3, 5, 7};
+		c.defs[5].options = {1, 6};
+		c.defs[6].options = {3, 5, 7};
+		for (Def& d : c.defs) d.classed = true;
+		c.defs[1].cls = "assault";
+		c.defs[1].role = "assault";
+		c.defs[6].cls = "engineer";
+		c.army = {"assault"};
+		c.base = {{"assault", 1.0f}};
+		c.values.engineer_cap = 6;
+		c.values.max_factories = 2;
+		c.values.expanders_max = 2;
+		c.values.expand_more_at = 1;
+		c.values.expand_income = 1;
+		c.values.eff_window = 10;
+		c.values.threat_unit = 1;
+		return c;
+	};
+	const auto points = [](Brain& b) {
+		for (int i = 0; i < 4; ++i) {
+			KT1::Core::Placement::Deposit d;
+			d.x = 1200.0f + 200.0f * static_cast<float>(i);
+			d.z = 1400;
+			d.nx = d.nz = 1;
+			b.config.points.push_back(d);
+		}
+		b.MatchGiven();
+	};
+	Fake w;
+	Brain b(w);
+	b.config = config();
+	b.UseConfig();
+	b.state.waiting = {0};
+	KT1_CHECK(!b.NeedsMatch(false) && b.NeedsMatch(true));   // a new match: at its first frame
+	points(b);
+	w.units[5] = {2, 0, {1000, 0, 1000}};
+	w.units[6] = {5, 0, {1100, 0, 1100}};
+	w.units[7] = {6, 0, {1050, 0, 1050}};
+	for (int u = 8; u < 14; ++u) w.units[u] = {1, 0, {900, 0, 900.0f + 10.0f * static_cast<float>(u)}};
+	w.units[20] = {3, 0, {950, 0, 1000}};
+	w.units[21] = {3, 0, {950, 0, 1040}};
+	w.units[30] = {5, 1, {3000, 0, 3000}};
+	w.units[31] = {1, 1, {1150, 0, 1150}};
+	w.memory.push_back({30, 3000, 3000, 5, false});
+	const auto step = [](Fake& x, Brain& y, int f) {
+		x.frame = f;
+		y.GameFrame(f);
+		if (f % 70 == 0) y.UnitIdle(7, 6, 0);
+		if (f % 110 == 0) y.UnitDamaged(6, 5, 0, 31, 1, 1);
+	};
+	for (int f = 0; f <= 600; ++f) step(w, b, f);
+	KT1_CHECK(!b.NeedsMatch(true) && !b.state.points.empty());
+	KT1::Core::Registry::Writer out;
+	SaveState(b.state, out);
+	const std::string bytes = out.Bytes();
+	Fake w2 = w;
+	Brain b2(w2);
+	KT1::Core::Registry::Reader in(bytes);
+	b2.config = config();
+	KT1_CHECK(LoadState(b2.state, in));
+	b2.AfterLoad();
+	KT1_CHECK(b2.NeedsMatch(false));   // loaded: before any call-in
+	points(b2);
+	w.given.clear();
+	w2.given.clear();
+	w.events.clear();
+	w2.events.clear();
+	for (int f = 601; f <= 1800; ++f) {
+		step(w, b, f);
+		step(w2, b2, f);
+	}
+	KT1_CHECK(w.given.size() > 20 && w.given.size() == w2.given.size() && w.events.size() == w2.events.size() && w.draws == w2.draws);
+	for (size_t i = 0; i < w.given.size() && i < w2.given.size(); ++i)
+		KT1_CHECK(w.given[i].unit == w2.given[i].unit && w.given[i].cmd == w2.given[i].cmd && w.given[i].params == w2.given[i].params);
+	KT1::Core::Registry::Writer one, two;
+	SaveState(b.state, one);
+	SaveState(b2.state, two);
+	KT1_CHECK(one.Bytes() == two.Bytes());
+}

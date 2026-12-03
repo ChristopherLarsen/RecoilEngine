@@ -14,7 +14,7 @@
 // Writes:     orders (as Spring.GiveOrderToUnit), the economy's extra production (Economy API), log lines
 // Trace:      mod option kt1_ai_trace = 1: every order, event and random draw, "[AITRACE] ..."
 // Lua (synced handles only), called by ai_kardashev.lua; a call-in answers whether events wait for Take():
-//   Init(config)  Match(match)  GameFrame(f)  UnitFromFactory(factory, team)  UnitIdle(u, def, team)
+//   Init(config)  NeedsMatch(frame)  Match(match)  GameFrame(f)  UnitFromFactory(factory, team)  UnitIdle(u, def, team)
 //   UnitFinished(u, def, team)  UnitDamaged(u, def, team, attacker, attackerDef, attackerTeam)  UnitDestroyed(u, team)
 //   Take() -> the events since, GG.AI.events entries        Teams() -> { [team] = { sx, sz, ... } }
 //   Waves(team) -> { { id, units }, ... }    Counts(team)    Paths() -> { frame, used, size, queries, hits, pending }
@@ -50,6 +50,7 @@ public:
 
 	void Start() override {
 		brain.state = {};
+		brain.MatchGone();
 		loaded = false;
 		ready = false;
 		world.ForgetTables();
@@ -78,6 +79,7 @@ public:
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Init", LInit);
 		LuaPushRawNamedCFunc(L, "Match", LMatch);
+		LuaPushRawNamedCFunc(L, "NeedsMatch", LNeedsMatch);
 		LuaPushRawNamedCFunc(L, "GameFrame", LGameFrame);
 		LuaPushRawNamedCFunc(L, "UnitFromFactory", LUnitFromFactory);
 		LuaPushRawNamedCFunc(L, "UnitIdle", LUnitIdle);
@@ -126,6 +128,7 @@ private:
 			return 0;
 		}
 		r->brain.state = {};
+		r->brain.MatchGone();
 		r->brain.UseConfig();
 		lua_getfield(L, 1, "teams");
 		if (lua_istable(L, -1)) {
@@ -145,6 +148,7 @@ private:
 		if (r == nullptr) return 0;
 		luaL_checktype(L, 1, LUA_TTABLE);
 		AIRules::ReadMatch(L, 1, r->brain.config);
+		r->brain.MatchGiven();
 		const std::pair<const char*, AIRules::Table> tables[] = {{"int_state", AIRules::Table::IntelState}, {"silos", AIRules::Table::Silos},
 			{"upgrade_tasks", AIRules::Table::UpgradeTasks}, {"dropped", AIRules::Table::Dropped}};
 		for (const auto& [key, table] : tables) {
@@ -168,6 +172,13 @@ private:
 		}
 		lua_pop(L, 1);
 		return 0;
+	}
+
+	// NeedsMatch(frame): whether Match must be called before this call-in (AiBrain.h)
+	static int LNeedsMatch(lua_State* L) {
+		AIRule* r = Self(L);
+		lua_pushboolean(L, r != nullptr && r->ready && r->brain.NeedsMatch(lua_toboolean(L, 1) != 0));
+		return 1;
 	}
 
 	static int LGameFrame(lua_State* L) {
