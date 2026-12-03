@@ -296,6 +296,10 @@ std::vector<int> BuildOptions(int id) {
 	for (const auto& [place, name]: d->buildOptions) if (const auto* option = unitDefHandler->GetUnitDefByName(name)) out.push_back(option->id);
 	return out;
 }
+int Facing(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	return unit == nullptr ? 0 : static_cast<int>(unit->buildFacing);
+}
 std::vector<Button> Buttons(int id) {
 	std::vector<Button> out;
 	const auto* unit = unitHandler.GetUnit(id);

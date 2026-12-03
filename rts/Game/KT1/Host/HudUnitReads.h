@@ -21,6 +21,7 @@ const Def* Of(lua_State* L, int unit);                  // the definition of an 
 std::vector<int> OfTeam(int team);
 HudKit::Value Param(lua_State* L, int unit, const std::string& key);   // an allied unit's rules param
 
+int Facing(lua_State* L, int unit);                     // Spring.GetUnitBuildFacing of an allied unit, else 0
 std::optional<float> Rule(int unit, const char* name);  // Spring.GetUnitRulesParam of any seen unit, a number
 struct Facts {                                          // what the viewer sees of a unit
 	bool valid = false, beingBuilt = false, hasBuild = false;
