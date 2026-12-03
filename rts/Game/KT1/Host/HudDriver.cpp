@@ -15,7 +15,6 @@
 
 namespace KT1::HudDriver {
 namespace {
-
 using HudKit::Door;
 using HudKit::Panel;
 using HudKit::Value;
@@ -74,7 +73,6 @@ void PushPath(lua_State* L, const Link& l, const std::string& path) {
 int Event(lua_State* L, Link& l, const char* name, int count);
 
 // ---- what a panel asks of other HUD parts (WG.hudNative before) ----
-
 int LSend(lua_State* L) {                        // upvalues: the link's name, the event, an argument or nil
 	auto* l = Find(lua_tostring(L, lua_upvalueindex(1)));
 	if (l == nullptr) return 0;
@@ -192,7 +190,6 @@ void RunEffects(lua_State* L, const Link& l, const std::vector<HudKit::Effect>& 
 }
 
 // ---- calls into the panel ----
-
 DoorFunctions doorFunctions = nullptr;           // set once, at the start
 // a "lua" or "take" door: the C function, else the one of the Lua data
 void DoorFunction(lua_State* L, const Link& l, const Door& d) {
@@ -283,7 +280,6 @@ int Run(lua_State* L, Link& l, int fn, const Value& head, int count) {
 int Event(lua_State* L, Link& l, const char* name, int count) { return Run(L, l, l.event, std::string(name), count); }
 
 // ---- doors ----
-
 // one pass value: a WG path (a function is called, a table is true), "#path" a list's length, "=text" the text
 void PushPass(lua_State* L, const Link& l, const char* text) {
 	const std::string_view path(text);
@@ -409,7 +405,6 @@ void Late(lua_State* L, Link& l) {
 }
 
 // ---- the stand-in widget ----
-
 Link* Self(lua_State* L) { return Find(lua_tostring(L, lua_upvalueindex(1))); }
 int LInitialize(lua_State* L) {
 	auto* l = Self(L);
@@ -455,7 +450,6 @@ int LShutdown(lua_State* L) {
 }
 
 // ---- the bridge table of a panel ----
-
 int LBridgeStep(lua_State* L) {                  // dt, arguments
 	auto* l = Self(L);
 	if (l == nullptr) return 0;
@@ -530,12 +524,12 @@ Link& Make(lua_State* L, const std::string& name, Panel& panel, int wg, int spri
 }
 void PushWidget(lua_State* L, const Link& l) {
 	lua_newtable(L);
-	lua_pushstring(L, ("native " + l.name).c_str());
-	lua_setfield(L, -2, "name");
+	for (const auto& [field, text]: {std::pair<const char*, std::string>{"name", "native " + l.name}, {"file", "engine/HudDriver"}}) {
+		lua_pushstring(L, text.c_str());
+		lua_setfield(L, -2, field);
+	}
 	lua_pushinteger(L, l.entry.layer);
 	lua_setfield(L, -2, "layer");
-	lua_pushstring(L, "engine/HudDriver");
-	lua_setfield(L, -2, "file");
 	lua_pushboolean(L, false);
 	lua_setfield(L, -2, "dev");
 	SetNamed(L, l, "Initialize", LInitialize);

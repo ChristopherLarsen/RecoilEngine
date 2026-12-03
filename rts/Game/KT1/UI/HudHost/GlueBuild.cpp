@@ -1,7 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The build panel's Lua side: the grouped keys, the templates, the save and Dev Mode's filter and decoration.
+// The build panel's Lua side: the grouped keys, the templates, the save and Dev Mode's decoration.
 
 #include "Glue.h"
+
+#include "Game/KT1/Core/HudBuild/DevMode.h"
 
 #include <cstdio>
 #include <optional>
@@ -12,19 +14,11 @@ namespace {
 constexpr const char* PANEL = "HudBuild";
 
 struct State {
-	int filter = LUA_NOREF, decor = LUA_NOREF;     // functions of other widgets
 	std::vector<int> shown;                        // the handles of the templates shown
 	std::string packed = "|";                      // the last answer to the save
 };
 State state;
 
-void Keep(lua_State* L, int& ref) {                // the function on the first place, or none
-	luaL_unref(L, LUA_REGISTRYINDEX, ref);
-	ref = LUA_NOREF;
-	if (!lua_isfunction(L, 1)) return;
-	lua_pushvalue(L, 1);
-	ref = luaL_ref(L, LUA_REGISTRYINDEX);
-}
 void PushDef(lua_State* L, int def) {
 	lua_getglobal(L, "UnitDefs");
 	lua_rawgeti(L, -1, def);
@@ -36,60 +30,13 @@ int LKey(lua_State* L) {                           // a kind's key in its group
 	if (!CallWg(L, "hudBuildKeys.KeyFor", 1, 1) || !lua_isstring(L, -1)) lua_pushliteral(L, "");
 	return 1;
 }
-int LDecor(lua_State* L) {                         // a kind's tag, colour, cost
-	const int def = static_cast<int>(lua_tonumber(L, 1));
-	lua_settop(L, 0);
-	if (state.decor == LUA_NOREF) lua_newtable(L);
-	else {
-		lua_rawgeti(L, LUA_REGISTRYINDEX, state.decor);
-		PushDef(L, def);
-		lua_call(L, 1, 1);
-		if (!lua_istable(L, 1)) {
-			lua_settop(L, 0);
-			lua_newtable(L);
-		}
-	}
-	for (const char* field: {"tag", "colour", "cost"}) Push(L, Text(L, 1, field));
+int LDecor(lua_State* L) {                         // a kind's tag, colour, cost in Dev Mode
+	const auto* def = HudUnits::Find(static_cast<int>(lua_tonumber(L, 1)));
+	const auto tag = def == nullptr ? Core::DevMode::Tag{} : Core::DevMode::TagOf(Core::DevMode::FactionOf(*def));
+	Push(L, std::string(tag.text));
+	Push(L, std::string(tag.colour));
+	Push(L, Core::DevMode::COST);
 	return 3;                                      // DESIGN: results
-}
-void Filter(lua_State* L) {
-	const int top = lua_gettop(L);
-	if (state.filter == LUA_NOREF) {
-		Send(L, PANEL, "filter", 0);
-		lua_settop(L, top);
-		return;
-	}
-	std::string ids;
-	for (int id = 1; id <= HudUnits::Count(); ++id) {
-		if (HudUnits::Find(id) == nullptr) continue;
-		lua_rawgeti(L, LUA_REGISTRYINDEX, state.filter);
-		lua_pushinteger(L, id);
-		lua_call(L, 1, 1);
-		if (lua_toboolean(L, -1)) ids += (ids.empty() ? "" : ",") + std::to_string(id);
-		lua_settop(L, top);
-	}
-	Push(L, ids);
-	Send(L, PANEL, "filter", 1);
-	lua_settop(L, top);
-}
-void Decorated(lua_State* L) {
-	lua_pushboolean(L, state.decor != LUA_NOREF);
-	Send(L, PANEL, "decorated", 1);
-}
-int LSetFilter(lua_State* L) {
-	Keep(L, state.filter);
-	Filter(L);
-	return 0;
-}
-int LSetDecor(lua_State* L) {
-	Keep(L, state.decor);
-	Decorated(L);
-	return 0;
-}
-int LHandover(lua_State* L) {
-	Filter(L);
-	Decorated(L);
-	return 0;
 }
 int LTemplates(lua_State* L) {
 	constexpr int FIELDS = 4;                      // DESIGN: handle, label, count, icon of each (BLD-TPL)
@@ -298,13 +245,9 @@ void Build(lua_State* L) {
 		lua_pushcfunction(L, fn);
 		lua_setfield(L, -2, kind);
 	}
-	NewTable(L, {{"Templates", LTemplates}, {"Template", LTemplate}, {"Stop", LStop}, {"Detail", LDetail}, {"Handover", LHandover}});
+	NewTable(L, {{"Templates", LTemplates}, {"Template", LTemplate}, {"Stop", LStop}, {"Detail", LDetail}});
 	SetWg(L, "hudBuildData");
 	Own(L, "hudBuild");
-	for (const auto& [field, fn]: {std::pair<const char*, lua_CFunction>{"SetOptionFilter", LSetFilter}, {"SetOptionDecor", LSetDecor}}) {
-		lua_pushcfunction(L, fn);
-		lua_setfield(L, -2, field);
-	}
 	SaveState(L, "hud_build", LSave, LLoad);
 }
 

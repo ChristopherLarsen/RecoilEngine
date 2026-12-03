@@ -5,7 +5,6 @@
 #include "Game/KT1/Host/HudKit.h"
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 
 namespace KT1::HudGlue {
@@ -216,12 +215,12 @@ void SaveState(lua_State* L, const char* name, lua_CFunction save, lua_CFunction
 
 bool Run(lua_State* L, const std::string& door) {
 	using Fn = void (*)(lua_State*);
-	static constexpr std::array<std::pair<const char*, Fn>, 12> ALL{{
+	static constexpr std::pair<const char*, Fn> ALL[] = {
 		{"orders", Orders}, {"unitpanel", UnitPanel}, {"unitpanelbands", UnitPanelBands}, {"unitdetail", UnitDetail}, {"access", Access},
 		{"select", Select}, {"build", Build}, {"chat", Chat}, {"infocard", InfoCard}, {"templates", Templates}, {"templatelists", TemplateLists},
-		{"placement", Placement}}};
-	const auto found = std::find_if(ALL.begin(), ALL.end(), [&](const auto& f) { return door == f.first; });
-	if (found == ALL.end()) return false;
+		{"placement", Placement}};
+	const auto found = std::find_if(std::begin(ALL), std::end(ALL), [&](const auto& f) { return door == f.first; });
+	if (found == std::end(ALL)) return false;
 	const int top = lua_gettop(L);                 // the bridge, WG and Spring are on the top: a door function's 1, 2 and 3
 	lua_checkstack(L, LUA_MINSTACK);
 	const auto keep = [&](int& ref, int place) {   // once a LuaUI; a reference of an ended one is another value here
