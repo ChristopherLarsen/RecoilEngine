@@ -1,0 +1,288 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Silo (version 1; LUA-FREE S14). Missile silos: stored missiles, tactical and strategic launches, interception, defence shots.
+//
+// Replaces:   LuaRules/Gadgets/spc_silo.lua (REQ SPC-001 to SPC-004, SPC-011, SPC-013, CMB-010 R10, CMB-015). While it is on that gadget
+//             hands its call-ins over at its own place and keeps GG.SpcSilo as a view for the relay, the AI and the tests.
+// Switch:     mod option kt1_silo (default off); needs kt1_economy, kt1_shields and kt1_defence on
+// Config:     gamedata/kt1/silo.lua: elmos_per_mu. Values and per-def data come from the gadget (Values, Defs), and are saved.
+// Timer:      KT1::Silo
+// Lua:        Spring.KT1.Silo (SiloLua.cpp)
+// Synced:     yes; saved (Persist::Saved)
+//
+// Differences from the Lua: silos build in unit id order (the Lua: hash order, which orders the economy's requests); the test lists
+// icptDone, tmdShots, the counters and the spc_test trace are not kept.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Defence/DefenceApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
+#include "Game/KT1/Rules/Silo/SiloRule.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaRulesParams.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace SI = Core::Silo;
+
+namespace {
+constexpr const char* NAME = "Silo";
+constexpr int32_t CMD_TACTICAL = 39510, CMD_STRATEGIC = 39511, CMD_BUILD = 39512;   // DESIGN: the custom orders of spc_silo.lua
+constexpr float PUBLISH_S = 0.5f;        // DESIGN (spc_silo.lua H.Every(0.5))
+constexpr float EPS_DONE = 1e-9f;        // DESIGN (spc_silo.lua)
+enum Answer : int32_t { YES, NO, REFUSE_LAUNCH, REFUSE_RANGE, REFUSE_BUILD, STOPPED, SWITCHED };
+bool IsLaunch(int32_t cmd) { return cmd == CMD_TACTICAL || cmd == CMD_STRATEGIC; }
+CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
+} // namespace
+
+Silo::Silo() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_silo.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+void Silo::LoadConfig(const LuaTable& t) {
+	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
+}
+void Silo::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", MU); }
+
+Silo* Silo::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Silo*>(r) : nullptr;
+}
+
+void Silo::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Silo");
+	const Rule* eco = Registry::Get().Find("Economy");
+	if (eco == nullptr || eco->SwitchMode() != Mode::On || !ShieldsApi::Active() || !DefenceApi::Active()) {
+		LOG_L(L_FATAL, "[KT1] kt1_silo needs kt1_economy, kt1_shields and kt1_defence on");
+		std::abort();
+	}
+	consumer = Economy::AddConsumer(NAME, this, &Silo::Granted);
+}
+
+void Silo::DefsRead() {
+	anyRedirect = std::any_of(state.defs.begin(), state.defs.end(), [](const Def& d) { return d.redirectRange.has_value(); });
+	anyAbm = std::any_of(state.defs.begin(), state.defs.end(), [](const Def& d) { return d.abmRange.has_value(); });
+}
+
+void Silo::Save(Core::Registry::Writer& w) const {
+	SI::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Silo::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != SI::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	DefsRead();
+	return a.Ok();
+}
+
+void Silo::Publish(int32_t id) {
+	const auto it = state.silos.find(id);
+	CUnit* u = Unit(id);
+	if (it == state.silos.end() || u == nullptr) return;
+	u->modParams["spc_silo_store"].value.emplace<float>(it->second.store);      // KT1 lint: allow direct-write the rule has no check mode
+	u->modParams["spc_silo_progress"].value.emplace<float>(it->second.prog);    // KT1 lint: allow direct-write the rule has no check mode
+}
+
+bool Silo::Created(int32_t u, int32_t def) {
+	const Def& d = state.Of(def);
+	if (!d.silo) return false;
+	SI::SiloUnit s;
+	s.store = d.start;
+	s.def = def;
+	s.serial = state.nextSerial++;
+	state.silos[u] = s;
+	return true;
+}
+
+void Silo::Destroyed(int32_t u) {
+	state.silos.erase(u);
+	state.queuedAt.erase(u);
+	DefenceApi::ForgetAbm(u);
+}
+
+// SPC-004 R5, SPC-002: the missile is spent now, appears after the launch delay and flies
+bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launched& out) {
+	const auto it = state.silos.find(id);
+	const CUnit* u = Unit(id);
+	if (it == state.silos.end() || u == nullptr) return false;
+	SI::SiloUnit& s = it->second;
+	const Def& d0 = state.Of(s.def);
+	const SI::Values& E = state.values;
+	const float d = SI::Dist(u->pos.x, u->pos.z, x, z) / MU;
+	if (s.store < 1 || d < d0.rmin - SI::EPS || d > d0.rmax + SI::EPS) return false;
+	const int32_t f = gs->frameNum;
+	const bool strategic = d0.kind == static_cast<int32_t>(SI::Kind::Strategic);
+	const float delay = d0.charge.value_or(strategic ? E.strategicDelay : E.tacticalDelay);   // SPC-015 v8 R4
+	const float speed = strategic ? E.strategicSpeed : E.tacticalSpeed;
+	s.store = s.store - 1;
+	Publish(id);
+	Missile m;
+	m.kind = static_cast<int32_t>(strategic ? SI::Kind::Strategic : SI::Kind::Tactical);
+	m.owner = id;
+	m.team = u->team;
+	m.ally = u->allyteam;
+	m.def = s.def;
+	m.x = x; m.y = y; m.z = z;
+	m.orderFrame = f;
+	m.launchFrame = f + SI::Frames(delay, FPS);
+	m.hitFrame = f + SI::Frames(delay + d / speed, FPS);
+	m.sx = u->pos.x; m.sz = u->pos.z;
+	m.dist = d;
+	m.target = target;
+	const int32_t mid = state.nextMissile++;
+	state.all[mid] = m;
+	state.missiles.push_back(mid);
+	out.ping = strategic;
+	out.team = m.team;
+	out.x = x; out.y = y; out.z = z;
+	return true;
+}
+
+// carries a launch order out now
+bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched& out) {
+	if (p.size() > 2) {   // DESIGN: x, y, z
+		if (!Launch(id, p[0], p[1], p[2], -1, out)) return false;   // DESIGN: -1 no target unit
+		out.done = true;
+		return true;
+	}
+	const CUnit* t = p.empty() ? nullptr : Unit(static_cast<int32_t>(p[0]));
+	if (t == nullptr || cmd != CMD_TACTICAL) return true;
+	// SPC-013 v5 R4: the offset is drawn now, the point taken as the missile leaves the launcher (PickAim)
+	const float rx = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
+	const float rz = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
+	float x, y, z;
+	AimPoint(*t, rx, rz, x, y, z);
+	if (!Launch(id, x, y, z, t->id, out)) return false;
+	state.all[state.missiles.back()].aim = SI::Aim{t->id, rx, rz};
+	out.done = true;
+	return true;
+}
+
+int32_t Silo::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& p, bool shift, Launched& out) {
+	const auto it = state.silos.find(id);
+	const bool silo = it != state.silos.end();
+	if (IsLaunch(cmd)) {
+		const CUnit* u = Unit(id);
+		if (!silo || p.empty() || u == nullptr) return REFUSE_LAUNCH;
+		const Def& d = state.Of(it->second.def);
+		if ((cmd == CMD_TACTICAL) != (d.kind == static_cast<int32_t>(SI::Kind::Tactical))) return REFUSE_LAUNCH;
+		if (u->beingBuilt || it->second.store < 1) return REFUSE_LAUNCH;
+		if (state.Of(def).mobile && shift && !u->commandAI->commandQue.empty()) return YES;   // SPC-004 v4 R6: queued, carried out in Fallback
+		return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;                       // carried out at once, never queued
+	}
+	if (cmd == CMD_STOP && silo) {                                            // UI-132: stop clears the missile in progress and pauses
+		it->second.automatic = false;
+		it->second.prog = 0;
+		return STOPPED;
+	}
+	if (cmd != CMD_BUILD) return YES;
+	if (!silo) return REFUSE_BUILD;
+	it->second.automatic = p.empty() || p[0] != 0;
+	return SWITCHED;
+}
+
+void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_t tag, bool& remove, int32_t& refuse, Launched& out) {
+	remove = true;
+	refuse = 0;
+	const auto it = state.silos.find(id);
+	if (it == state.silos.end()) return;
+	const int32_t f = gs->frameNum;
+	auto q = state.queuedAt.find(id);
+	if (q == state.queuedAt.end() || q->second.tag != tag) q = state.queuedAt.insert_or_assign(id, SI::Queued{tag, f}).first;
+	if (f - q->second.frame < SI::Frames(state.values.queuedDelay, FPS)) { remove = false; return; }
+	state.queuedAt.erase(q);
+	if (it->second.store < 1) { refuse = REFUSE_LAUNCH; return; }
+	if (!Order(id, cmd, p, out)) refuse = REFUSE_RANGE;
+}
+
+// ORD-008 R2: a wait in front pauses any builder
+bool Silo::Paused(const CUnit& u) const {
+	const auto* fac = dynamic_cast<const CFactoryCAI*>(u.commandAI);
+	const auto Waits = [](const CCommandQueue& q) { return !q.empty() && q.front().GetID() == CMD_WAIT; };
+	if (fac != nullptr) return Waits(fac->commandQue) || Waits(fac->newUnitCommands);
+	return Waits(u.commandAI->commandQue);
+}
+
+void Silo::Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
+	Silo& r = *static_cast<Silo*>(self);
+	const auto it = r.state.asks.find(static_cast<int32_t>(tag));
+	if (it == r.state.asks.end()) return;
+	const SI::Ask ask = it->second;
+	r.state.asks.erase(it);
+	const auto s = r.state.silos.find(ask.unit);
+	if (s == r.state.silos.end() || s->second.serial != ask.serial || !s->second.automatic) return;   // #25: a stop since the request
+	s->second.prog = s->second.prog + share / ask.frames;
+}
+
+void Silo::Build(int32_t f) {   // SPC-001
+	const bool publish = f % Core::Rate::Every(PUBLISH_S) == 0;
+	for (auto& [id, s] : state.silos) {
+		const Def& d = state.Of(s.def);
+		const CUnit* u = Unit(id);
+		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || Paused(*u)) continue;
+		const bool tactical = d.kind == static_cast<int32_t>(SI::Kind::Tactical);
+		const float T = d.buildTime ? *d.buildTime : d.work / d.rate * (tactical ? state.values.timeFactor : 1.0f);   // R3; R3a measured
+		const float frames = T * FPS;
+		if (d.mass > 0 || d.energy > 0) {
+			static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
+			const SimContext c{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
+			const int32_t tag = state.nextAsk++;
+			state.asks[tag] = {id, s.serial, frames};
+			Economy::Request(c, u->team, {d.mass / frames, d.energy / frames}, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(tag));
+		} else {
+			s.prog = s.prog + 1 / frames;
+		}
+		if (s.prog >= 1 - EPS_DONE) {
+			s.prog = s.prog - 1;
+			s.store = s.store + 1;
+			Publish(id);
+		} else if (publish) {
+			Publish(id);
+		}
+	}
+}
+
+void Silo::Frame(int32_t f) {
+	redirected.clear();
+	ended.clear();
+	state.Purge(f);
+	Build(f);
+	Waves(f);
+	if (!state.missiles.empty()) { PickAim(f); Engage(f); }
+	if (!state.interceptors.empty()) Fly(f);
+	Missiles(f);
+	if (anyAbm && !state.missiles.empty()) Defences(f);
+}
+
+namespace SiloApi {
+bool Active() { return Silo::Find() != nullptr; }
+float Store(int unit) {
+	const Silo* r = Silo::Find();
+	if (r == nullptr) return -1.0f;   // DESIGN: -1 no silo
+	const auto it = r->state.silos.find(unit);
+	return it != r->state.silos.end() ? it->second.store : -1.0f;   // DESIGN: -1 no silo
+}
+} // namespace SiloApi
+
+// ORDER: 4765, after Economy (4620), Shields (4710) and Defence (4730), which it calls
+KT1_REGISTER_SYSTEM(Silo, 4765, Silo)
+
+} // namespace KT1

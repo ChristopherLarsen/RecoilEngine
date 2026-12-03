@@ -12,6 +12,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
@@ -348,6 +349,7 @@ void EngineWorld::SelectLoad(int transport, const std::vector<int>& cands, std::
 }
 
 float EngineWorld::SiloStore(int unit) {
+	if (SiloApi::Active()) return SiloApi::Store(unit);
 	if (!Push(Table::Silos)) return -1;
 	lua_rawgeti(lua, -1, unit);
 	float store = -1;
