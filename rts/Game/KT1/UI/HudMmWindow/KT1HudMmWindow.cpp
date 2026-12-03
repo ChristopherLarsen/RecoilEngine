@@ -1,0 +1,216 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 interface system: HudMmWindow, the minimap window (brief MM-WINDOW). A strip above the overview map with a grip to move it, pin,
+// reset and close controls, and a corner handle to resize. It persists in the HUD profile (profile.mmwin). Closing is KEY-MINIMAP's hide.
+//
+// Replaces:   code/LuaUI/Widgets/hud_mmwindow.lua, lib/mm_window.lua
+// Switch:     mod option kt1_hudmmwindow. Unsynced
+// Reads:      the laid-out controls, the mouse call-ins
+// Lua:        WG.hudMinimapWindow { State, Pin, Reset, Close, Open, Toggle, Move, Resize }
+
+#include "Game/KT1/Core/HudPanels/MapWindow.h"
+#include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+namespace KT1 {
+namespace {
+
+using Core::HudPanels::MapWindow;
+using Core::HudKit::Fmt;
+
+constexpr const char* TABLE = "mmwin";    // of the profile
+constexpr const char* CUE = "open";       // UI-GAP-022 R1: one cue, the same for every show and hide; DESIGN which
+
+class HudMmWindow final: public HudKit::Panel {
+public:
+	HudMmWindow(): Panel(PanelInfo("HudMmWindow", "LuaUI/Widgets/hud_mmwindow.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		return {-46, {   // DESIGN: the widget's layer
+			{"start", "", "start"},
+			{"api", "hudMinimapWindow.State", "state"},
+			{"api", "hudMinimapWindow.Pin", "pin"},
+			{"api", "hudMinimapWindow.Reset", "reset"},
+			{"api", "hudMinimapWindow.Close", "close"},
+			{"api", "hudMinimapWindow.Open", "open"},
+			{"api", "hudMinimapWindow.Toggle", "toggle"},
+			{"api", "hudMinimapWindow.Move", "move"},
+			{"api", "hudMinimapWindow.Resize", "resize"},
+			{"callin", "MousePress", "press"},
+			{"callin", "MouseMove", "drag"},
+			{"callin", "MouseRelease", "release"},
+		}};
+	}
+	void Attach() override {
+		Load();
+		if (win.place || win.closed) Apply();
+	}
+	void Update(float) override {}
+	int Event(const std::string& name) override {
+		enum { X, Y, BUTTON };            // DESIGN: argument places
+		if (name == "state") return State();
+		if (name == "press" || name == "drag" || name == "release") {
+			const bool taken = name == "press" ? Press(ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON)))
+				: name == "drag" ? Drag(ArgNumber(X), ArgNumber(Y)) : Release();
+			lua_pushboolean(L, taken);
+			return 1;
+		}
+		if (name == "pin") win.pinned = ArgBool(0);
+		else if (name == "reset") win.Reset();
+		else if (name == "close") win.closed = true;
+		else if (name == "open") win.closed = false;
+		else if (name == "toggle") return Toggle();
+		else if (name == "move" || name == "resize") {
+			Base();
+			Shift(name == "move", ArgNumber(X), ArgNumber(Y));
+		} else return 0;
+		Commit();
+		return 0;
+	}
+
+private:
+	enum class Mode { None, Move, Size };
+
+	int Toggle() {
+		win.closed = !win.closed;
+		Commit();
+		Call("WG.sound.UI", {std::string(CUE)});
+		return 0;
+	}
+	void Load() {
+		win = {};
+		const auto number = [this](const char* field) {
+			const auto v = ProfileField(TABLE, field);
+			const auto* f = std::get_if<float>(&v);
+			return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
+		};
+		const auto flag = [this](const char* field) {
+			const auto v = ProfileField(TABLE, field);
+			const auto* b = std::get_if<bool>(&v);
+			return b != nullptr && *b;
+		};
+		const auto has = [this](const char* key) { return !ArgNilProfile(key); };
+		// REQ UI-HANDOFF v7 UI-433: on a fresh profile (no saved window and no saved show or hide state) the overview map starts hidden
+		if (!has(TABLE)) {
+			win.closed = !has("minimapHidden");
+			return;
+		}
+		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
+		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};
+		win.pinned = flag("pinned");
+		win.closed = flag("closed");
+	}
+	bool ArgNilProfile(const char* key) const {
+		lua_getfield(L, 1, "profile");
+		bool none = true;
+		if (lua_istable(L, -1)) {
+			lua_getfield(L, -1, key);
+			none = lua_isnil(L, -1);
+			lua_pop(L, 1);
+		}
+		lua_pop(L, 1);
+		return none;
+	}
+	// the window to the panel's style (screen pixels, not dp); the core re-reads the engine's geometry
+	void Apply() {
+		auto* map = HudKit::El("minimap");
+		if (map == nullptr) return;
+		if (win.place) {
+			const auto px = [&](const char* property, float v) { map->SetProperty(property, HudKit::Number(v, "%.14g") + "px"); };
+			px("left", win.place->x);
+			px("top", win.place->y);
+			map->SetProperty("right", "auto");
+			map->SetProperty("bottom", "auto");
+			px("width", win.place->w);
+			px("height", win.place->h);
+		} else for (const char* property: {"left", "top", "right", "bottom", "width", "height"}) map->RemoveProperty(property);   // back to the skin
+		HudKit::Class("mm-pin", "on", win.pinned);
+		HudKit::Class("minimap", "hidden", win.closed);
+		SetProfile("minimapHidden", win.closed);
+		Command(win.closed ? "minimap minimize 1" : "minimap minimize 0");
+		Call("WG.hud.NeedMinimap");
+	}
+	void Commit() {
+		using HudKit::Value;
+		const auto field = [this](const char* name, const Value& value) { SetProfileField(TABLE, name, value); };
+		const auto place = [&](float MapWindow::Place::* of) { return win.place ? Value((*win.place).*of) : Value(); };
+		field("pinned", win.pinned);
+		field("closed", win.closed);
+		field("x", place(&MapWindow::Place::x));
+		field("y", place(&MapWindow::Place::y));
+		field("w", place(&MapWindow::Place::w));
+		field("h", place(&MapWindow::Place::h));
+		Call("WG.hud.SaveProfile");
+		Apply();
+	}
+	void Base() {                         // a first move or resize starts from where the skin put the panel
+		auto* map = HudKit::El("minimap");
+		if (map == nullptr || win.place) return;
+		win.place = MapWindow::Place{std::floor(map->GetAbsoluteLeft()), std::floor(map->GetAbsoluteTop()), std::floor(map->GetOffsetWidth()),
+			std::floor(map->GetOffsetHeight())};
+	}
+	void Shift(bool move, float dx, float dy) {
+		const auto view = HudKit::ViewSize();
+		if (move) win.Move(dx, dy, view.width, view.height);
+		else win.Resize(dx, dy, view.width, view.height);
+	}
+	static bool Inside(const char* id, float x, float y) {   // GL pixels, origin bottom left
+		const auto r = HudKit::PanelRect(id);
+		return r && x >= r->x && x <= r->x + r->width && y >= r->y && y <= r->y + r->height;
+	}
+	bool Press(float x, float y, int button) {
+		if (button != 1 || hidden) return false;   // a closed panel has no rectangles
+		if (Inside("mm-pin", x, y)) win.pinned = !win.pinned;
+		else if (Inside("mm-reset", x, y)) win.Reset();
+		else if (Inside("mm-close", x, y)) {       // the same path as the key
+			Toggle();
+			return true;
+		} else if (Inside("mm-grip", x, y) || Inside("mm-size", x, y)) {
+			Base();
+			mode = Inside("mm-grip", x, y) ? Mode::Move : Mode::Size;
+			atX = x;
+			atY = y;
+			return true;
+		} else return false;
+		Commit();
+		return true;
+	}
+	bool Drag(float x, float y) {
+		if (mode == Mode::None) return false;
+		Shift(mode == Mode::Move, x - atX, atY - y);   // the window's y grows downwards
+		atX = x;
+		atY = y;
+		Apply();
+		return true;
+	}
+	bool Release() {
+		if (mode == Mode::None) return false;
+		mode = Mode::None;
+		Commit();
+		return true;
+	}
+	int State() {
+		lua_newtable(L);
+		if (win.place)
+			for (const auto& [field, v]: {std::pair{"x", win.place->x}, {"y", win.place->y}, {"w", win.place->w}, {"h", win.place->h}}) {
+				lua_pushnumber(L, v);
+				lua_setfield(L, -2, field);
+			}
+		for (const auto& [field, v]: {std::pair{"pinned", win.pinned}, {"closed", win.closed}}) {
+			lua_pushboolean(L, v);
+			lua_setfield(L, -2, field);
+		}
+		return 1;
+	}
+
+	MapWindow win;
+	Mode mode = Mode::None;
+	float atX = 0, atY = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudMmWindow, 8088, HudMmWindow)
+
+} // namespace KT1

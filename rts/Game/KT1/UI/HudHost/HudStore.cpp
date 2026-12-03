@@ -218,6 +218,11 @@ int LAttended(lua_State* L) {
 	lua_pushboolean(L, yes);
 	return 1;
 }
+int LNeedMinimap(lua_State* L) {         // the engine's minimap follows the panel when its layout has settled
+	constexpr float SETTLE = 2.0f;       // DESIGN: frames
+	SetNumber(L, "needMinimap", SETTLE);
+	return 0;
+}
 int LSetHidden(lua_State* L) {
 	SetHidden(L, lua_toboolean(L, 1) != 0, std::nullopt);
 	return 0;
@@ -327,7 +332,7 @@ int LCore(lua_State* L) {
 		{"text", LText}, {"class", LClass}, {"esc", LEsc}, {"show", LShow}, {"visible", LVisible}, {"Fuel", LFuel}, {"Glide", LGlide}, {"Scale", LScale},
 		{"EffectiveScale", LEffectiveScale}, {"NeedHeightC", LNeedHeight}, {"DisplayScale", LDisplayScale}, {"ApplyScale", LApplyScale},
 		{"SaveProfile", LSaveProfile}, {"SetScale", LSetScale}, {"Layout", LLayout}, {"Attend", LAttend}, {"Attended", LAttended},
-		{"SetHidden", LSetHidden}, {"SetHideAll", LSetHideAll}, {"Selection", LSelection}});
+		{"NeedMinimap", LNeedMinimap}, {"SetHidden", LSetHidden}, {"SetHideAll", LSetHideAll}, {"Selection", LSelection}});
 	for (const char* field: {"listeners", "profile"}) {
 		lua_newtable(L);
 		lua_setfield(L, hud, field);

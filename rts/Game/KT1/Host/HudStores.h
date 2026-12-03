@@ -6,11 +6,16 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 namespace KT1 {
 
 struct HudStore { float current = 0.0f, capacity = 0.0f, spend = 0.0f, net = 0.0f; };
 inline std::optional<std::array<HudStore, 2>> hudStores;   // Material, Power
+
+
+// the clicked units that are not mine (HudSelect), which the selection everyone reads has after the engine's own
+inline std::vector<int> hudInspected;
 
 } // namespace KT1
 
