@@ -18,7 +18,9 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
@@ -284,7 +286,7 @@ void Commander::Died(int32_t id) {
 	const float3 at = u->midPos;
 	const float p[3] = {at.x, at.y, at.z};
 	const std::vector<float> who = {static_cast<float>(id), static_cast<float>(u->unitDef->id), static_cast<float>(u->team), static_cast<float>(u->allyteam), at.x, at.y, at.z};
-	notes.push_back({"blast", who, ""});         // the look goes first, as the gadget sent it
+	DisplayEvents::Send(Core::Fx::CommanderBlast{id, u->unitDef->id, u->team, u->allyteam, {at.x, at.y, at.z}, f, 0});   // the look goes first
 	const bool shields = ShieldsApi::Active();   // ally -1: every army's bubbles absorb
 	const int32_t out = shields ? ShieldsApi::Blast(p, v.rOut, v.dOut, Doors::NO_UNIT, id, "death_blast") : 0;
 	const int32_t in = shields ? ShieldsApi::Blast(p, v.rIn, v.dIn, Doors::NO_UNIT, id, "death_blast") : 0;

@@ -183,8 +183,10 @@ public:
 	struct BakedHooks {
 		int (*load)(lua_State* L, const std::string& indexFile, const std::string& parserFile, const std::string& modes, std::string& usedFile, std::string& error) = nullptr;
 		void (*dump)(lua_State* L, int index, const std::string& parserFile) = nullptr;
+		const char* index = "";   // the index a parser uses that was given none
 	};
 	static BakedHooks bakedHooks;
+
 	void SetLowerCppKeys(bool state) { lowerCppKeys = state; }
 
 public:

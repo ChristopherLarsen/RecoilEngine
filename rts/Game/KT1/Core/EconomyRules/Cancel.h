@@ -123,6 +123,11 @@ public:
 	bool CancelSite(UnitId unit, std::optional<int> team, bool built, World& world);
 
 	size_t Pending() const { return cancelling.size(); }
+	std::vector<UnitId> PendingIds() const {   // ascending
+		std::vector<UnitId> out;
+		for (const auto& [unit, item] : cancelling) out.push_back(unit);
+		return out;
+	}
 	size_t Unfinished() const { return unfinished.size(); }
 	size_t Abandoned() const { return flags[Index(Flag::Abandoned)].size(); }
 

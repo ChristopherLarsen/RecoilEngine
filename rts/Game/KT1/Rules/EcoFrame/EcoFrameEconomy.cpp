@@ -1,0 +1,295 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule EcoFrame: the construction economy's step (game_eco.lua) at its place, and the economy's answers to the rule's requests.
+// KT1 lint: allow direct-write the gadgets' writes; the rule has no check mode
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Host/PlacedAsk.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
+#include "Game/KT1/Rules/Economy/EconomySystem.h"
+#include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Rules/Relations/RelationsRule.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Team.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1 {
+
+namespace CB = Core::BuildSteps;
+namespace EF = Core::EcoFrame;
+
+namespace {
+
+constexpr int TEAM = 2, ATTACKER = 3, PART = 4, FROM_X = 3, FROM_Z = 5, FACING = 6;   // DESIGN: the call-ins' arguments from the first
+constexpr int GUARD_LOOK = 3;   // DESIGN (game_eco.lua): the orders a top-up's guard is looked for in
+
+int Yes(lua_State* L, bool v) {
+	lua_pushboolean(L, v);
+	return 1;
+}
+
+bool Guarding(const CUnit& b, int unit) {
+	int read = 0;
+	for (const ::Command& c : Doors::Queue(b)) {
+		if (read++ >= GUARD_LOOK) break;
+		if (c.GetID() == CMD_GUARD && c.GetNumParams() > 0 && c.GetParam(0) == static_cast<float>(unit)) return true;
+	}
+	return false;
+}
+
+} // namespace
+
+// ---- requests
+
+void EcoFrame::Ask(int32_t team, Core::Economy::Amounts amount, const EF::Ask& ask) {
+	if (state.Free(team)) amount = {};
+	Economy::Request(Doors::Now(), team, amount, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(state.Keep(ask)));
+}
+
+void EcoFrame::Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
+	EcoFrame* r = static_cast<EcoFrame*>(self);
+	EF::Ask ask;
+	if (!r->state.Take(static_cast<int32_t>(tag), ask)) return;
+	if (ask.kind == EF::UPGRADE) r->UpgradeGranted(ask.unit, static_cast<uint32_t>(ask.other), ask.amount, share);
+	else if (ask.kind == EF::SHIELD) ShieldsApi::TopUp(ask.unit, ask.amount * share);
+	else if (ask.kind == EF::CHARGE) TimedRules::ChargeGranted(ask.unit, ask.other, ask.amount, share);
+}
+
+void EcoFrame::NoRemains(int32_t unit, bool noWreck) {
+	if (noWreck) Wrecks::NoWreck(Doors::Now(), unit);
+	state.noBlast.insert(unit);
+}
+
+// ---- the step
+
+void EcoFrame::Construction(int frame) {
+	if (MatchFreezeApi::Frozen()) return;   // mch_freeze.lua F4: no economy after the game is over
+	BuildSteps::System* build = BuildSteps::Live();
+	const bool settles = frame % settle == 0;
+	if (settles) Facts(frame);
+	CB::Pending pending;
+	while (build->Step(pending)) Pause(pending);
+	if (!settles) return;
+	Settle();
+	const std::span<const CB::Event> drained = build->Core().Drain();
+	if (keepLogs) events.insert(events.end(), drained.begin(), drained.end());
+}
+
+void EcoFrame::Facts(int) {
+	const SimContext now = Doors::Now();
+	const Core::Economy::Ledger& ledger = Economy::Live()->Core().Units();
+	EconomyRules::System* rules = EconomyRules::Running();
+	const Carry* carry = Carry::Find();
+	CB::Input in = BuildSteps::System::Change(CB::Op::Facts, CB::NONE);
+	for (int id = 0; ledger.Valid(id); ++id) {
+		float rate = 0;
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || !ledger.Rate(id, rate)) continue;
+		if (Orders::Refused(now, id)) in.facts.refused.push_back(id);
+		if (Orders::GuardRepairOf(now, id) >= 0) in.facts.guardRepair.push_back(id);
+		if (carry != nullptr && carry->IsCarrier(id)) in.facts.carriers.push_back(id);
+		if (isFactory[u->unitDef->id] != 0 && rules->Frozen(id)) in.facts.frozen.push_back(id);
+	}
+	for (const auto& [team, seconds] : state.fixed) in.facts.fixed.emplace_back(team, seconds);
+	BuildSteps::Live()->Do(in);
+}
+
+void EcoFrame::Pause(const CB::Pending& p) {
+	BuildSteps::System* build = BuildSteps::Live();
+	switch (p.kind) {
+		case CB::Await::Shields:
+			ShieldTopUp();
+			break;
+		case CB::Await::Capture: {
+			const CUnit* u = Doors::Unit(p.a);
+			carried.level = Veterancy::Level(p.a);
+			carried.hasXp = Veterancy::Xp(p.a, carried.xp);
+			carried.maxHealth = u != nullptr ? u->maxHealth : 0;
+			carrying = true;
+			NoRemains(p.a, true);
+			break;
+		}
+		case CB::Await::Captured:
+			if (CUnit* u = carrying ? Doors::Unit(p.b) : nullptr; u != nullptr && Veterancy::Active() && (carried.level > 0 || carried.hasXp)) {
+				Veterancy::Carry(p.b, carried.hasXp, carried.xp, carried.level);   // VET-001/002: level and experience carry over
+				Veterancy::SetBase(p.b, carried.maxHealth / (1 + static_cast<float>(carried.level) * config.healthStep));
+				Doors::Param(*u, "vet_level", static_cast<float>(carried.level), Doors::INLOS);
+				if (carried.hasXp) Doors::Param(*u, "vet_xp", carried.xp, Doors::INLOS);
+			}
+			carrying = false;
+			break;
+		case CB::Await::Remove:
+			NoRemains(p.a, true);
+			break;
+		case CB::Await::Reclaimed:
+			Wrecks::NoOverkill(Doors::Now(), p.a);   // a death without overkill
+			NoRemains(p.a, false);
+			break;
+		case CB::Await::Wrecks: {
+			std::vector<CB::UnitId> ids;
+			build->Core().PendingWrecks(ids);
+			for (const CB::UnitId unit : ids) {
+				int feature = CB::NONE;
+				const Wrecks::Made made = Wrecks::MadeOf(Doors::Now(), unit, feature);
+				if (made != Wrecks::Made::Placed && made != Wrecks::Made::None) continue;
+				CB::Input in = BuildSteps::System::Change(CB::Op::WreckMade, unit);
+				in.on = made == Wrecks::Made::Placed;   // none: nothing more
+				if (in.on) in.other = feature;
+				build->Do(in);
+			}
+			break;
+		}
+	}
+}
+
+// ORD: a builder that guards a unit whose shield is damaged pays for it as for a repair
+void EcoFrame::ShieldTopUp() {
+	std::vector<std::pair<int, int>> list;
+	Orders::GuardShields(Doors::Now(), list);
+	for (const auto& [builder, unit] : list) {
+		const size_t before = state.asked.size();
+		TopUp(builder, unit);
+		if (state.asked.size() == before && (Doors::Unit(builder) == nullptr || Doors::Unit(unit) == nullptr)) Orders::ClearGuardShield(Doors::Now(), builder);
+	}
+}
+
+void EcoFrame::TopUp(int builder, int unit) {
+	const CUnit* b = Doors::Unit(builder);
+	const CUnit* g = Doors::Unit(unit);
+	float room = 0, max = 0, rate = 0;
+	if (b == nullptr || g == nullptr || !ShieldsApi::Room(unit, room, max)) return;
+	if (!Economy::Live()->Core().Units().Rate(builder, rate) || !(rate > 0) || !(g->unitDef->buildTime > 0)) return;
+	if (Doors::Building(*b) != Doors::NO_UNIT || Doors::Paused(*b) || !Guarding(*b, unit)) return;
+	const float reach = b->unitDef->buildDistance + g->radius;
+	const float dx = b->pos.x - g->pos.x, dz = b->pos.z - g->pos.z;
+	if (dx * dx + dz * dz > reach * reach) return;
+	const UnitDef& def = *g->unitDef;
+	const float k = BuildSteps::Live()->Core().ActiveValues().repairFactor * config.shieldTopUp * rate / def.buildTime / settlesPerSecond;   // ECO-007 R2
+	const float health = config.shieldTopUp * rate * max / def.buildTime / settlesPerSecond;   // ECO-007 R1 with the shield's maximum
+	Ask(b->team, {def.cost.metal * k, def.cost.energy * k}, {EF::SHIELD, unit, 0, health});
+}
+
+void EcoFrame::Settle() {
+	Economy::System* economy = Economy::Live();
+	Economy::LuaFacts& facts = economy->Facts();
+	const Relations* relations = Relations::Find();
+	for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
+		facts.free[team] = state.Free(team);
+		facts.overflow[team] = -1;   // DESIGN: no switch
+		if (relations == nullptr) continue;
+		const auto on = relations->state.overflow.find(team);
+		if (on != relations->state.overflow.end()) facts.overflow[team] = on->second;
+	}
+	Core::Economy::Grant grant;
+	while (economy->Step(grant)) {           // only a development gadget's own requests come here
+		luaGrants.push_back({grant.tag, grant.share});
+		economy->Done(true);
+	}
+}
+
+// ---- the call-ins
+
+// BLD-REFUND: an unfinished target that leaves without an attacker is a cancel: what it was paid goes back (the reference refunds a
+// cancel, not a kill). ECO-016 R3: an abandoned site returns nothing
+void EcoFrame::Destroyed(int unit, int team, int attacker) {
+	Economy::Live()->Destroyed(unit);
+	BuildSteps::System* build = BuildSteps::Live();
+	EconomyRules::System* rules = EconomyRules::Running();
+	CB::Amounts paid;
+	const bool spent = build->Core().PaidOf(unit, paid);
+	const bool abandoned = rules->cancels.NoRefund(unit);
+	rules->cancels.Forget(unit);
+	if (spent && !abandoned && attacker <= 0 && (paid.m > 0 || paid.e > 0) && teamHandler.IsValidTeam(team)) {
+		::CTeam* t = teamHandler.Team(team);
+		if (paid.m > 0) t->res.metal = std::min(t->resStorage.metal, t->res.metal + paid.m);
+		if (paid.e > 0) t->res.energy = std::min(t->resStorage.energy, t->res.energy + paid.e);
+		if (keepLogs) refunds.push_back({unit, team, paid.m, paid.e});
+		rules->cancels.Count(team, paid.m, paid.e, rules->cancelWorld);
+	}
+	build->Do(BuildSteps::System::Change(CB::Op::Destroyed, unit));   // after the refund has read what was paid
+}
+
+int EcoFrame::EconomyAllow(const std::string& callin, lua_State* L, int first) {
+	BuildSteps::System* build = BuildSteps::Live();
+	if (callin == "AllowCommand") {
+		const ::Command c = PlacedAsk::ReadCommand(L, first);
+		CB::CommandAsk ask;
+		ask.unit = luaL_checkint(L, first);
+		ask.command = c.GetID();
+		ask.queued = (c.GetOpts() & (SHIFT_KEY | INTERNAL_ORDER)) != 0;
+		ask.params = static_cast<int32_t>(c.GetNumParams());
+		for (int i = 0; i < std::min<int>(ask.params, static_cast<int>(ask.p.size())); ++i) ask.p[i] = c.GetParam(i);
+		return Yes(L, build->AllowCommand(ask));
+	}
+	if (callin == "AllowUnitCreation") {
+		CB::CreationAsk ask;
+		ask.def = luaL_checkint(L, first);
+		ask.placed = lua_isnumber(L, first + FROM_X);
+		if (ask.placed) {
+			ask.x = lua_tofloat(L, first + FROM_X);
+			ask.z = luaL_checkfloat(L, first + FROM_Z);
+			ask.facing = luaL_optint(L, first + FACING, 0);
+		}
+		return Yes(L, build->AllowCreation(ask));
+	}
+	CB::Op op = CB::Op::CaptureStep;
+	if (callin == "AllowUnitBuildStep") op = CB::Op::ReclaimStep;
+	else if (callin == "AllowFeatureBuildStep") op = CB::Op::FeatureStep;
+	if (op == CB::Op::CaptureStep || luaL_checkfloat(L, first + PART) < 0) {
+		CB::Input in = BuildSteps::System::Change(op, luaL_checkint(L, first));
+		in.other = luaL_checkint(L, first + TEAM);
+		build->Do(in);
+	}
+	return Yes(L, false);   // the rule does the work itself
+}
+
+int EcoFrame::EconomyCallIn(const std::string& callin, lua_State* L, int first) {
+	if (callin.compare(0, 5, "Allow") == 0) return EconomyAllow(callin, L, first);   // DESIGN: the word's length
+	BuildSteps::System* build = BuildSteps::Live();
+	const int id = luaL_checkint(L, first);
+	if (callin == "UnitDestroyed") {
+		Destroyed(id, luaL_checkint(L, first + TEAM), lua_isnumber(L, first + ATTACKER) ? lua_toint(L, first + ATTACKER) : Doors::NO_UNIT);
+		return 0;
+	}
+	const CUnit* u = unitHandler.GetUnit(id);
+	if (u == nullptr) return 0;
+	if (callin == "UnitCreated") {
+		Economy::Live()->Created(*u);
+		CB::Input in = BuildSteps::System::Change(CB::Op::Created, id);
+		in.def = u->unitDef->id;
+		in.now = gs->frameNum;
+		if (lua_isnumber(L, first + ATTACKER)) {
+			in.other = lua_toint(L, first + ATTACKER);   // DESIGN: UnitCreated's fourth argument is the builder
+			const CUnit* maker = unitHandler.GetUnit(in.other);
+			in.otherDef = maker != nullptr ? maker->unitDef->id : CB::NONE;
+		}
+		build->Do(in);
+	} else if (callin == "UnitFinished") {
+		Economy::Live()->Finished(*u);
+		build->Do(BuildSteps::System::Change(CB::Op::Finished, id));
+	} else if (callin == "UnitGiven") {
+		build->Do(BuildSteps::System::Change(CB::Op::Given, id));
+	}
+	return 0;
+}
+
+} // namespace KT1

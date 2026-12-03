@@ -7,7 +7,7 @@
 //
 // Replaces:   nothing. LuaRules/Gadgets/dev_kt1_simprobe.lua records the same things from the Lua call-ins in check mode
 // Switch:     mod option kt1_simprobe: 0 off (default), 1 on, check (on, and the gadget compares both)
-// Config:     gamedata/kt1/simprobe.lua
+// Config:     none: the defaults in LoadConfig
 //               deny_command     the command id its validator refuses (DESIGN 39990, a test id; 0: none)
 //               report_every_s   seconds between [SIMPROBE] lines (DESIGN 10)
 // Phases:     FrameStart (order 0): state from the events, and the check stream; the two later phases only count

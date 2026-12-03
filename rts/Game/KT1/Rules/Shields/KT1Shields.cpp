@@ -458,6 +458,8 @@ public:
 		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world);
 		return seq;
 	}
+	bool NativeRoom(int32_t unit, float& room, float& max) const { return SH::Room(state, unit, room, max); }
+	float NativeTopUp(int32_t unit, float amount) { return SH::TopUp(state, unit, amount, gs->frameNum); }
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
 
 private:
@@ -593,6 +595,8 @@ int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTea
 float Shelter(int32_t blast, int32_t unit, float damage) { return Active() ? ShieldsRule::Live()->NativeShelter(blast, unit, damage) : damage; }
 bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
+bool Room(int32_t unit, float& room, float& max) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max); }
+float TopUp(int32_t unit, float amount) { return Active() ? ShieldsRule::Live()->NativeTopUp(unit, amount) : 0.0f; }
 } // namespace ShieldsApi
 
 KT1_REGISTER_SYSTEM(Shields, 4710, ShieldsRule)

@@ -204,13 +204,7 @@ int LQueueKey(lua_State* L) {                      // Shift, or the checks' queu
 	lua_pushboolean(L, HudUnits::Keys().shift);
 	return 1;
 }
-int LLaunch(lua_State* L) {                        // a launch, carried out at once (fx_strategic.lua)
-	return CallWg(L, "hudOrderLines.Order", lua_gettop(L), LUA_MULTRET) ? lua_gettop(L) : 0;
-}
 int LLinesEnd(lua_State* L) {
-	lua_settop(L, 0);
-	lua_pushnil(L);
-	lua_setglobal(L, "OrderAck");
 	CallWg(L, "hudOrderRibbons.ClearPreview", 0, 0);
 	return 0;
 }
@@ -324,8 +318,6 @@ void OrderLines(lua_State* L) {
 		lua_setfield(L, lines, field);
 	}
 	SetWg(L, "hudOrderLines");
-	lua_pushcfunction(L, LLaunch);
-	lua_setglobal(L, "OrderAck");
 }
 
 } // namespace KT1::HudGlue

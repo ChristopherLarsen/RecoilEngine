@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -365,6 +366,7 @@ float EngineWorld::SiloStore(int unit) {
 }
 
 std::vector<int> EngineWorld::UpgradeTasks() {
+	if (EcoFrameApi::Active()) return EcoFrameApi::UpgradeUnits();
 	std::vector<int> out;
 	if (!Push(Table::UpgradeTasks)) return out;
 	lua_pushnil(lua);
@@ -378,6 +380,7 @@ std::vector<int> EngineWorld::UpgradeTasks() {
 }
 
 bool EngineWorld::Upgrading(int unit) {
+	if (EcoFrameApi::Active()) return EcoFrameApi::Upgrading(unit);
 	if (!Push(Table::UpgradeTasks)) return false;
 	lua_rawgeti(lua, -1, unit);
 	const bool on = lua_toboolean(lua, -1) != 0;

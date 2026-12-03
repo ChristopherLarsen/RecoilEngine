@@ -297,6 +297,22 @@ int FeatureDamaged(lua_State* L) {
 	return 1;
 }
 
+int NoWreckMark(lua_State* L) {
+	System* system = Caller(L);
+	if (system == nullptr) return 0;
+	const Check::Running scope(NAME, system->Checking());
+	system->Core().MarkNoWreck(luaL_checkint(L, 1));
+	return 0;
+}
+
+int NoOverkillMark(lua_State* L) {
+	System* system = Caller(L);
+	if (system == nullptr) return 0;
+	const Check::Running scope(NAME, system->Checking());
+	system->Core().MarkNoOverkill(luaL_checkint(L, 1));
+	return 0;
+}
+
 int FeatureDestroyed(lua_State* L) {
 	System* system = Caller(L);
 	if (system != nullptr) system->Core().FeatureDestroyed(luaL_checkint(L, 1));
@@ -318,6 +334,8 @@ void PushWrecksBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "LuaMade", LuaMade);
 	LuaPushRawNamedCFunc(L, "FeatureDamaged", FeatureDamaged);
 	LuaPushRawNamedCFunc(L, "FeatureDestroyed", FeatureDestroyed);
+	LuaPushRawNamedCFunc(L, "NoWreck", NoWreckMark);
+	LuaPushRawNamedCFunc(L, "NoOverkill", NoOverkillMark);
 }
 
 } // namespace KT1::Wrecks
