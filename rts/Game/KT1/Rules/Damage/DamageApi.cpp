@@ -19,7 +19,7 @@ void MarkNoBlast(int32_t) {}
 bool NoBlastMarked(int32_t) { return false; }
 
 int32_t CrashingSince(int32_t) { return -1; }
-bool CrashKillOf(int32_t, Core::Damage::CrashKill&) { return false; }
+bool CrashKillOf(int32_t unit, Core::Damage::CrashKill& out) { return Active() && answers->CrashKillAt(unit, out); }
 bool CrashContactOf(int32_t, Core::Damage::CrashContact&) { return false; }
 const Core::Damage::BlastDef* EffectOf(int32_t) { return nullptr; }
 

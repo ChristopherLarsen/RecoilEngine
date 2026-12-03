@@ -105,6 +105,13 @@ public:
 	// the last four: on by default (yes, the flip: proven 2026-11-28), check-mode contract (no), intel's fakes (no), saved (H06)
 	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, false, false, Core::Registry::Persist::Saved}) {}
 	bool Live() const override { return Enabled(); }   // DamageApi.h (S22-pre), given in Start
+	bool CrashKillAt(int32_t unit, Core::Damage::CrashKill& out) const override {
+		if (!blast.marked.InRange(unit)) return false;
+		const Core::DenseIndex::Slot s = blast.marked.SlotOf(unit);
+		if (s == Core::DenseIndex::NONE || !blast.crashKill[s].set) return false;
+		out = blast.crashKill[s];
+		return true;
+	}
 	float ArmourMultOf(int32_t def, const char* type) const override { return UnitDefArmourMult(armour, defs, def, type); }
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {

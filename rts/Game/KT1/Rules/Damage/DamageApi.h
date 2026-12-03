@@ -51,6 +51,7 @@ struct Answers {
 	virtual ~Answers() = default;
 	virtual bool Live() const = 0;                                   // switched on, not check
 	virtual float ArmourMultOf(int32_t unitDef, const char* damageType) const = 0;
+	virtual bool CrashKillAt(int32_t unit, Core::Damage::CrashKill& out) const = 0;
 };
 void Provide(const Answers* answers);
 } // namespace Detail
