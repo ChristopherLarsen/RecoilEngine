@@ -47,6 +47,16 @@ void InfoCard(lua_State* L);
 void Templates(lua_State* L);
 void TemplateLists(lua_State* L);
 void Placement(lua_State* L);
+// UI/Input/InputGlue.cpp
+void Confirm(lua_State* L);
+void CommandUnit(lua_State* L);
+void MinimapAlerts(lua_State* L);
+void Formation(lua_State* L);
+void View(lua_State* L);
+void Camera(lua_State* L);
+// UI/Front/FrontGlue.cpp
+void FrontGame(lua_State* L);
+void FrontMenu(lua_State* L);
 // GlueData.cpp, GlueOptions.cpp
 void Economy(lua_State* L);
 void Session(lua_State* L);

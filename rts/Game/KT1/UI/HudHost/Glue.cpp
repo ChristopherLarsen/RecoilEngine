@@ -282,7 +282,9 @@ bool Run(lua_State* L, const std::string& door) {
 		{"placement", Placement}, {"tutorial", Tutorial}, {"capturequit", Capture},
 		{"economy", Economy}, {"session", Session}, {"score", Score}, {"specbar", Specbar}, {"help", UnitValues}, {"buildtables", BuildTables},
 		{"rangefilters", RangeFilters}, {"rangelooks", RangeLooks}, {"buildkeys", BuildKeys}, {"buildkeytables", BuildKeyTables},
-		{"sound", Sound}, {"strategic", Strategic}, {"options", Options}, {"optionrows", OptionRows}, {"orderlines", OrderLines}};
+		{"sound", Sound}, {"strategic", Strategic}, {"options", Options}, {"optionrows", OptionRows}, {"orderlines", OrderLines},
+		{"confirm", Confirm}, {"commandunit", CommandUnit}, {"minimapalerts", MinimapAlerts}, {"formation", Formation}, {"view", View}, {"camera", Camera},
+		{"frontgame", FrontGame}, {"frontmenu", FrontMenu}};
 	const auto found = std::find_if(std::begin(ALL), std::end(ALL), [&](const auto& f) { return door == f.first; });
 	if (found == std::end(ALL)) return false;
 	const int top = lua_gettop(L);                 // the bridge, WG and Spring are on the top: a door function's 1, 2 and 3

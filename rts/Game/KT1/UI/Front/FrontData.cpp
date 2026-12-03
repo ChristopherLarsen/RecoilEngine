@@ -262,6 +262,12 @@ F::ScriptFacts Facts::Script() { return ReadFacts(false); }
 F::ScriptFacts Facts::MenuScript() { return ReadFacts(true); }
 std::string Facts::GameVersion() { return modInfo.version; }
 F::BuildStamp Facts::Build() { return F::BuildStamp::Read(Read("VERSION", SPRING_VFS_ZIP).value_or(""), HudMatch::ModOption("build_describe")); }
+void Facts::LogBuild() {
+	const auto build = Build();
+	const auto engine = SpringVersion::GetFull();
+	LOG("%s", build.Machine(engine).c_str());
+	if (!build.Fits(engine)) LOG("[BUILD] WARNING this engine (%s) is not the one the package was made for (%s)", engine.c_str(), build.pin.c_str());
+}
 std::string Facts::BuildLine() {
 	return HudData::T("main.build", {{"1", modInfo.humanName + " " + Build().Short()}, {"2", SpringVersion::GetFull()}});
 }

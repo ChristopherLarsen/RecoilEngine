@@ -20,6 +20,7 @@
 //               Take() -> {{what, ...}}   what the screens asked since: go, back, restart, quit, remember, echo, focus
 // Doc:        game-build docs/engine/rules/front.md
 
+#include "FrontData.h"
 #include "FrontLua.h"
 #include "FrontScreens.h"
 #include "ScreenStats.h"
@@ -46,7 +47,10 @@ public:
 		i.persist = Core::Registry::Persist::Stateless;
 		return i;
 	}
-	void Start() override { DrawPhases::Add(this); }
+	void Start() override {
+		Front::Facts::LogBuild();
+		DrawPhases::Add(this);
+	}
 	void PushLua(lua_State* L) override;
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return 0; }

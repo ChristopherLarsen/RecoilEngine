@@ -5,6 +5,7 @@
 
 #include "InputActions.h"
 
+#include "Game/KT1/Host/HudDriver.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/UI/HudHost/HudCoreState.h"
 #include "Lua/LuaHandle.h"
@@ -66,8 +67,10 @@ int LAllowQuit(lua_State* L) {
 bool Open(lua_State* L) {
 	Push(L, "hudConfirm", "Open");
 	if (lua_isfunction(L, -1)) lua_call(L, 0, 1);
-	Push(L, "fe", "dialog");
-	return lua_toboolean(L, -1) != 0 || lua_toboolean(L, -2) != 0;   // DESIGN: the HUD's under the front end's
+	if (lua_toboolean(L, -1) != 0) return true;
+	lua_settop(L, 0);
+	lua_pushliteral(L, "dialog");
+	return HudDriver::Send(L, "FrontMenu", "state", 1) > 1 && lua_toboolean(L, -1) != 0;   // DESIGN: the handled flag and the answer
 }
 int LUpdate(lua_State* L) {                               // closed with No or Esc: the next request asks again
 	lua_settop(L, 0);
