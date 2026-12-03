@@ -2,9 +2,9 @@
 // KT1 rule: Defence (version 1). Missile and torpedo defence (REQ CMB-015 v1, CMB-025 v1): a defence weapon shoots the nearest
 // enemy missile of its kind in range, one per fire period. Ported from cmb_defence.lua as the Lua has it (LUA-FREE S22).
 //
-// Replaces:   the rules of LuaRules/Gadgets/cmb_defence.lua, which hands its call-ins over while this rule is on (same
-//             call-in, same layer 0) and keeps GG.CmbDefence as a bridge
-// Switch:     mod option kt1_defence = 0 (default) / 1; family combat. No check mode: it feeds back into what it reads
+// Replaces:   the rules of LuaRules/Gadgets/cmb_defence.lua, which hands its call-ins over (same call-in, same layer 0)
+//             and keeps GG.CmbDefence as a bridge
+// Switch:     mod option kt1_defence = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/defence.lua
 // Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_plain_class / fx_class,
 //             below_water_only, prj_health, targets, interceptor, fire_period
@@ -114,9 +114,7 @@ public:
 	DefenceRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_defence.lua", false, false, false, Core::Registry::Persist::Saved}) {}
 
 	void LoadConfig(const LuaTable& cfg) override {
-		values.threshold = cfg.GetFloat("death_threshold", 0);
-		// the gadget compares whole steps with it: the first whole step at or after
-		values.extraSteps = static_cast<int32_t>(std::ceil(cfg.GetFloat("scan_extra_steps", 0)));
+		SetRules(cfg.GetFloat("death_threshold", 0), cfg.GetFloat("scan_extra_steps", 0));
 		const LuaTable list = cfg.SubTable("fire_period");
 		for (int i = 1; i <= list.GetLength(); ++i) {
 			const LuaTable p = list.SubTable(i);
@@ -149,9 +147,15 @@ public:
 		LuaPushRawNamedCFunc(L, "ShareOn", LShareOn);
 		LuaPushRawNamedCFunc(L, "AbmReady", LAbmReady);
 		LuaPushRawNamedCFunc(L, "SetAbmReady", LSetAbmReady);
+		LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
 	}
 
 private:
+	void SetRules(float threshold, float extraSteps) {
+		values.threshold = threshold;
+		values.extraSteps = static_cast<int32_t>(std::ceil(extraSteps));   // the gadget compares whole steps with it: the first at or after
+	}
+
 	void ReadDefs() {
 		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
 		missiles.assign(nw + 1, MissileDef{});
@@ -311,6 +315,12 @@ private:
 		const int unit = luaL_checkint(L, 1);
 		if (lua_isnumber(L, 2)) r->state.sharedReady[unit] = lua_toint(L, 2);
 		else r->state.sharedReady.erase(unit);
+		return 0;
+	}
+
+	// a dev fixture's values: death threshold, extra steps
+	static int LSetRules(lua_State* L) {
+		if (DefenceRule* r = Self(L)) r->SetRules(luaL_checkfloat(L, 1), luaL_checkfloat(L, 2));
 		return 0;
 	}
 
