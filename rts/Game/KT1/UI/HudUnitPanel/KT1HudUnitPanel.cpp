@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U05: the unit card, its bands, the order bar's placing and the hover label (code/LuaUI/Widgets/hud_unitpanel.lua). Step
-// argument: the bands' segments. The widget answers "face" (a unit's icon markup, for a kind without a picture) and "key" (an
+// argument: the bands' segments. The widget answers "key" (an
 // action's first key).
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"

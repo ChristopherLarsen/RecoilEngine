@@ -37,7 +37,6 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		return {-42, {   // DESIGN: the widget's layer
-			{"lua", "quick", ""},
 			{"callin", "ViewResize", "resize"},
 			{"action", "idleb", "key", {"=builders", "=yes"}},
 			{"action", "goidleb", "goidle"},
