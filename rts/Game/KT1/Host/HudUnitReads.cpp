@@ -2,6 +2,9 @@
 
 #include "HudUnitReads.h"
 
+#include "Game/KT1/Core/HudKit/UnitInfo.h"
+
+#include "DrawView.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
@@ -19,6 +22,9 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
@@ -29,6 +35,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Input/KeyInput.h"
@@ -42,7 +49,10 @@ namespace KT1::HudUnits {
 namespace {
 
 static_assert(CMD_STOP_ID == CMD_STOP && CMD_WAIT_ID == CMD_WAIT && CMD_REPEAT_ID == CMD_REPEAT && CMD_REMOVE_ID == CMD_REMOVE
-	&& CMD_GUARD_ID == CMD_GUARD && CMD_REPAIR_ID == CMD_REPAIR);
+	&& CMD_GUARD_ID == CMD_GUARD && CMD_REPAIR_ID == CMD_REPAIR && CMD_ATTACK_ID == CMD_ATTACK);
+constexpr const auto& NAMES = Core::HudKit::ORDER_NAMES;
+static_assert(NAMES[0].id == CMD_MOVE && NAMES[1].id == CMD_FIGHT && NAMES[2].id == CMD_ATTACK && NAMES[3].id == CMD_PATROL   // DESIGN: the table's places
+	&& NAMES[6].id == CMD_RECLAIM && NAMES[7].id == CMD_CAPTURE && NAMES[8].id == CMD_LOAD_UNITS && NAMES[9].id == CMD_UNLOAD_UNITS);   // DESIGN: the table's places
 
 Def Make(const UnitDef& d) {
 	Def out;
@@ -57,6 +67,14 @@ Def Make(const UnitDef& d) {
 	out.canFly = d.canfly;
 	out.canMove = d.canmove;
 	out.floats = d.floatOnWater;
+	out.canCloak = d.canCloak;
+	out.canKamikaze = d.canKamikaze;
+	out.reclaimSpeed = d.reclaimSpeed;
+	out.repairSpeed = d.repairSpeed;
+	out.captureSpeed = d.captureSpeed;
+	out.autoHeal = d.autoHeal;
+	out.idleAutoHeal = d.idleAutoHeal;
+	out.transportCapacity = d.transportCapacity;
 	out.options = static_cast<int>(d.buildOptions.size());
 	if (const auto first = d.buildOptions.find(1); first != d.buildOptions.end()) {
 		if (const auto* option = unitDefHandler->GetUnitDefByName(first->second)) out.firstOption = option->id;
@@ -127,6 +145,7 @@ std::vector<Order> Copy(const CCommandQueue& queue, int most) {
 		Order o;
 		o.id = c.GetID();
 		o.tag = c.GetTag();
+		o.internal = c.IsInternalOrder();
 		for (unsigned i = 0; i < c.GetNumParams(); ++i) o.params.push_back(c.GetParam(i));
 		out.push_back(std::move(o));
 	}
@@ -188,6 +207,53 @@ std::vector<Order> Orders(lua_State* L, int id, int most) {
 	if (unit == nullptr) return {};
 	const auto* factory = dynamic_cast<const CFactoryCAI*>(unit->commandAI);
 	return Copy(factory == nullptr ? unit->commandAI->commandQue : factory->newUnitCommands, most);
+}
+std::vector<Order> ShownOrders(lua_State* L, int id, int most) {
+	auto all = Orders(L, id, 1);
+	if (!all.empty() && all.front().internal) {
+		all = Orders(L, id);
+		const auto shown = std::find_if(all.begin(), all.end(), [](const Order& o) { return o.id == CMD_AMOVE_ID || !o.internal; });
+		if (shown != all.end() && shown->id == CMD_AMOVE_ID) all.erase(all.begin(), shown);
+	} else if (most != 1) all = Orders(L, id, most);
+	if (most >= 0 && static_cast<int>(all.size()) > most) all.resize(most);
+	return all;
+}
+std::optional<float> Rule(int id, const char* name) {
+	float value = 0.0f;
+	const DrawView view;
+	return view.UnitRulesParam(id, name, value) ? std::optional<float>(value) : std::nullopt;
+}
+Facts Seen(int id) {
+	Facts out;
+	UnitStatus s;
+	const DrawView view;
+	if (!view.Status(id, s)) return out;
+	out.valid = true;
+	out.beingBuilt = s.beingBuilt;
+	out.hasBuild = s.hasBuild;
+	out.def = s.defId;
+	out.team = s.team;
+	out.health = s.health;
+	out.maxHealth = s.maxHealth;
+	out.build = s.buildProgress;
+	return out;
+}
+std::optional<Flows> Resources(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return std::nullopt;
+	return Flows{unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
+}
+std::optional<int> Target(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr || unit->weapons.empty()) return std::nullopt;
+	const auto target = unit->weapons.front()->GetCurrentTarget();
+	return target.type == Target_Unit && target.unit != nullptr ? std::optional<int>(target.unit->id) : std::nullopt;
+}
+std::optional<Feature> FeatureOf(lua_State* L, int id) {
+	const auto* feature = featureHandler.GetFeature(id);
+	if (feature == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
+	const auto* d = feature->def;
+	return Feature{d->description.empty() ? d->name : d->description, d->reclaimable, feature->resources.metal, feature->resources.energy};
 }
 std::vector<Order> FactoryOrders(lua_State* L, int id, int most) {
 	const auto* unit = Ally(L, id);

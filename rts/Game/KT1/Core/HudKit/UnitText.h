@@ -25,11 +25,13 @@ struct Weapon {
 struct Def {                              // a unit definition's fields, named as Lua's UnitDefs
 	int id = 0;
 	std::string name, title, tooltip, iconType;
-	bool factory = false, builder = false, immobile = false, building = false, canFly = false, canMove = false, floats = false;
+	bool factory = false, builder = false, immobile = false, building = false, canFly = false, canMove = false, floats = false, canCloak = false, canKamikaze = false;
 	int firstOption = 0;                  // the first build option's id, 0: none
 	int options = 0;                      // how many build options
 	float speed = 0, health = 0, buildSpeed = 0, buildTime = 0, metalCost = 0, energyCost = 0;
 	float extracts = 0, energyMake = 0, metalMake = 0, energyUpkeep = 0, metalUpkeep = 0, energyStorage = 0, metalStorage = 0, wind = 0, tidal = 0;
+	float reclaimSpeed = 0, repairSpeed = 0, captureSpeed = 0, autoHeal = 0, idleAutoHeal = 0;
+	int transportCapacity = 0;
 	float sight = 0, minWaterDepth = 0;
 	int radar = 0, sonar = 0, jammer = 0;
 	std::vector<Weapon> weapons;

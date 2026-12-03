@@ -20,8 +20,22 @@ const Def* Of(lua_State* L, int unit);                  // the definition of an 
 std::vector<int> OfTeam(int team);
 HudKit::Value Param(lua_State* L, int unit, const std::string& key);   // an allied unit's rules param
 
-struct Order { int id = 0; unsigned tag = 0; std::vector<float> params; };
+std::optional<float> Rule(int unit, const char* name);  // Spring.GetUnitRulesParam of any seen unit, a number
+struct Facts {                                          // what the viewer sees of a unit
+	bool valid = false, beingBuilt = false, hasBuild = false;
+	int def = 0, team = 0;                              // def 0: unknown
+	float health = 0, maxHealth = 0, build = 0;
+};
+Facts Seen(int unit);
+struct Flows { float metalMade = 0, metalUsed = 0, energyMade = 0, energyUsed = 0; };
+std::optional<Flows> Resources(lua_State* L, int unit); // Spring.GetUnitResources
+std::optional<int> Target(lua_State* L, int unit);      // the unit its first weapon aims at (Spring.GetUnitWeaponTarget)
+struct Feature { std::string name; bool reclaimable = false; float metal = 0, energy = 0; };
+std::optional<Feature> FeatureOf(lua_State* L, int feature);
+
+struct Order { int id = 0; unsigned tag = 0; std::vector<float> params; bool internal = false; };
 std::vector<Order> Orders(lua_State* L, int unit, int most = -1);          // Spring.GetUnitCommands
+std::vector<Order> ShownOrders(lua_State* L, int unit, int most = -1);     // without an armed builder's hidden steps (hidden_steps.lua)
 std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands
 std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding
 bool Repeating(lua_State* L, int unit);
@@ -47,7 +61,7 @@ bool FileExists(const std::string& path);               // VFS.FileExists
 struct Flow { float current = 0, pull = 0, expense = 0; };
 std::optional<Flow> Spending(lua_State* L, int team, bool metal);   // Spring.GetTeamResources: cur, pull, expense
 
-constexpr int CMD_STOP_ID = 0, CMD_WAIT_ID = 5, CMD_REPEAT_ID = 115, CMD_REMOVE_ID = 2, CMD_GUARD_ID = 25, CMD_REPAIR_ID = 40;   // DESIGN: the engine's ids (static_assert in the .cpp)
+constexpr int CMD_STOP_ID = 0, CMD_WAIT_ID = 5, CMD_REPEAT_ID = 115, CMD_REMOVE_ID = 2, CMD_GUARD_ID = 25, CMD_REPAIR_ID = 40, CMD_ATTACK_ID = 20, CMD_AMOVE_ID = 39404;   // DESIGN: the engine's ids (static_assert in the .cpp)
 
 } // namespace KT1::HudUnits
 

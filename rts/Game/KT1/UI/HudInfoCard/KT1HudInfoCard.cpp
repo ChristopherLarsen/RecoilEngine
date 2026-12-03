@@ -1,0 +1,260 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U05: the hover card (code/LuaUI/Widgets/hud_infocard.lua). Step arguments: what it describes (id or nil), its kind ("unit",
+// "contact", "feature"), the build detail card shows, not the test hook. Event "left", unit, unit def: a unit left my sight. The widget answers
+// "lex" (a unit kind's icon markup) and "cmd" (an order id's name). The plates drawn with GL stay the widget's.
+
+#include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <set>
+
+namespace KT1 {
+namespace {
+
+namespace K = Core::HudKit;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using Core::HudKit::Esc;
+using Core::HudKit::Fmt;
+
+constexpr char NAME[] = "HudInfoCard";
+constexpr float HEALTHY = 0.6f, CRITICAL = 0.3f;   // PLACEHOLDER (UI-SPEC 5.7 names no values)
+constexpr const char* SHIELD_COLOUR = "#cdd0d9";   // DESIGN: the HUD bars' shield colour
+constexpr const char* PROGRESS_COLOUR = "#6fbf73"; // DESIGN
+constexpr int ORDERS_READ = 8;            // PLACEHOLDER: orders read for the focus and guards rows
+constexpr int REASK = 120;                // DESIGN: drawn frames between two questions for an icon
+constexpr size_t NAME_LENGTH = 16;        // DESIGN: the player name's shown length
+constexpr float LOW_FUEL = 0.19f;         // DESIGN (2026-11-10): the measured low-fuel fraction where the unit sets none
+enum class Field { Own, Ally, Enemy };
+
+int PercentDown(float part) { return static_cast<int>(std::floor(100.0f * part)); }   // DESIGN: per cent
+std::string Action(const char* id, const std::string& text) { return std::string("<div class=\"ic-action\" id=\"") + id + "\">" + text + "</div>"; }
+
+class HudInfoCard final: public HudKit::Panel {
+public:
+	HudInfoCard(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_infocard.lua (hover card)")) {}
+
+protected:
+	void Taken() override {
+		lastMarkup.reset();
+		shownOn.reset();
+	}
+	void Update(float) override {
+		id.reset();
+		if (!ArgNil(0)) id = static_cast<int>(ArgNumber(0));
+		kind = ArgString(1);
+		detail = ArgBool(2);              // DESIGN: argument place
+		hover = ArgBool(3);               // DESIGN: argument place
+		if (++frames % REASK == 0) asked.clear();   // the icons may have changed; the old one stays until the answer
+		Render();
+	}
+	int Event(const std::string& name) override {
+		if (name == "answer") {
+			auto& part = answers[ArgString(0)];
+			answered = answered || part != ArgString(1);
+			part = ArgString(1);
+		} else if (name == "answered") {
+			if (std::exchange(answered, false)) Render();
+		} else if (name == "left") seen[static_cast<int>(ArgNumber(0))] = {M::Frame(), static_cast<int>(ArgNumber(1))};
+		else if (name == "died") seen.erase(static_cast<int>(ArgNumber(0)));
+		else if (name == "shown") {
+			if (shown.empty()) lua_pushnil(L);
+			else if (shown == "unit") lua_pushnumber(L, *id);
+			else lua_pushlstring(L, shown.data(), shown.size());
+			return 1;
+		}
+		return 0;
+	}
+
+private:
+	std::string Ask(const char* what, int arg) {
+		const auto key = std::string(what) + std::to_string(arg);
+		if (asked.insert(key).second) Call("WG.hudNative.Ask", {std::string(NAME), key, std::string(what), static_cast<float>(arg)});
+		const auto found = answers.find(key);
+		return found == answers.end() ? std::string() : found->second;
+	}
+
+	void Render() {
+		std::string rml;
+		shown.clear();
+		if (id && kind == "feature") {
+			rml = FeatureCard();
+			if (!rml.empty()) shown = "feature:" + std::to_string(*id);
+		} else if (id) {
+			const auto* def = kind == "contact" ? nullptr : U::Of(L, *id);
+			if (def != nullptr) {
+				shown = "unit";
+				rml = UnitCard(*def);
+			} else {
+				rml = kind == "contact" ? ContactCard() : std::string();
+				shown = rml.empty() ? "unknown" : "contact";
+				if (rml.empty()) rml = "<div class=\"ic-name\">Unknown unit</div>";
+			}
+		}
+		const bool on = !shown.empty() && !detail;
+		auto* e = HudKit::El("info");
+		if (!shown.empty() && e != nullptr && rml != lastMarkup) {
+			e->SetInnerRML(rml);
+			lastMarkup = std::move(rml);
+		}
+		if (on != shownOn || (e != nullptr && e->IsClassSet("hidden") == (on && !hidden))) Show("info", on);
+		shownOn = on;
+		if (hover) HudKit::Class("hud", "hover-card", on && !hidden);   // hover takes the unit panel's place
+	}
+
+	std::string FeatureCard() {
+		const auto f = U::FeatureOf(L, *id);
+		if (!f) return {};
+		std::string out = "<div class=\"ic-name\">" + Esc(f->name) + "</div>";
+		if (f->reclaimable) out += "<div class=\"ic-row\" id=\"ic-reclaim\"><span class=\"ic-cell ic-r1\">Reclaim: Material " + K::CardFigure(f->metal)
+			+ "</span><span class=\"ic-cell ic-r2\">Power " + K::CardFigure(f->energy) + "</span></div>";
+		return out;
+	}
+	std::string ContactCard() {           // what is known of a radar contact; empty: nothing
+		const auto last = seen.find(*id);
+		const auto* def = U::Of(L, *id);
+		if (def == nullptr && last != seen.end()) def = U::Find(last->second.def);
+		if (def == nullptr) return {};
+		std::string out = "<div class=\"ic-name\">" + Esc(def->title) + "</div><div class=\"ic-desc\" id=\"ic-contact\">Radar contact</div>";
+		if (last != seen.end()) out += Action("ic-seen", "Last seen " + K::Age(static_cast<float>(M::Frame() - last->second.frame) / M::FramesPerSecond()));
+		return out;
+	}
+
+	std::string UnitCard(const U::Def& def) {
+		const int u = *id;
+		const auto facts = U::Seen(u);
+		const auto field = facts.team == M::MyTeam() ? Field::Own : M::Allied(facts.team, M::MyTeam()) ? Field::Ally : Field::Enemy;
+		const float hp = std::max(0.0f, facts.health), most = std::max(1.0f, facts.maxHealth);
+		const float part = std::min(1.0f, hp / most);
+		const auto tier = def.params.contains("tier") ? def.Param("tier") : def.Param("techlevel");
+		std::string out;
+		const auto picture = "unitpics/" + def.name + ".png";
+		const auto face = U::FileExists(picture) ? "<img class=\"face pic\" src=\"../../" + picture + "\"/>" : Ask("lex", def.id);
+		if (!face.empty()) out += "<div class=\"ic-port\" id=\"ic-port\">" + face + "</div>";
+		if (field != Field::Own) out += "<div class=\"ic-desc\" id=\"ic-player\">" + Esc(Player(facts.team).substr(0, NAME_LENGTH)) + "</div>";
+		out += "<div class=\"ic-name\">" + Esc(def.title) + (tier.empty() ? std::string() : "  T" + tier) + "</div>";
+		auto line = K::ClassLine(def);
+		if (line.empty() && !def.tooltip.empty()) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
+		out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";
+		out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
+			part >= HEALTHY ? "healthy" : part >= CRITICAL ? "damaged" : "critical", PercentDown(part));
+		out += "<div class=\"ic-hp\">" + K::Whole(hp) + " / " + K::Whole(most) + "</div>";
+		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
+			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
+		if (field != Field::Ally) out += FuelBar(def) + ProgressRow(facts);
+		if (field == Field::Own) out += OwnRows(def);
+		out += K::VeteranSection({U::Rule(u, "vet_level").value_or(0.0f), U::Rule(u, "vet_xp").value_or(0.0f), U::Rule(u, "vet_prev").value_or(0.0f), U::Rule(u, "vet_next")});
+		if (field != Field::Ally) out += Aims(field == Field::Own);
+		if (field == Field::Own) out += CurrentAction(def);
+		return out;
+	}
+	static std::string Player(int team) {
+		const auto army = M::Army(team);
+		const auto player = army && army->leader >= 0 ? M::Player(army->leader) : std::nullopt;
+		return player ? player->name : "?";
+	}
+	std::string FuelBar(const U::Def& def) const {
+		const float tank = def.Number("spc_fuel_capacity").value_or(0.0f);
+		if (tank <= 0.0f) return {};
+		const float fuel = std::clamp(U::Rule(*id, "spc_fuel").value_or(tank) / tank, 0.0f, 1.0f);
+		const bool low = fuel < def.Number("spc_fuel_low_fraction").value_or(LOW_FUEL);
+		return Fmt("<div class=\"ic-bar fuel\" id=\"ic-fuel\"><div class=\"ic-bar-fill fuel%s\" style=\"width: %d%%;\"></div></div>", low ? " low" : "", PercentDown(fuel));
+	}
+	std::string ProgressRow(const U::Facts& facts) const {
+		const auto row = [](const char* word, float part) {
+			return Action("ic-prog", Fmt("%s  %d%%", word, K::Percent(part))) + K::Bar("ic-prog-bar", part, PROGRESS_COLOUR, 3);   // DESIGN: the bar's dp
+		};
+		if (facts.beingBuilt) return row("Under construction", facts.build);
+		if (U::Rule(*id, "eco_upgrade_state") == 2.0f) return row("Upgrading", U::Rule(*id, "eco_upgrade_progress").value_or(0.0f));   // DESIGN: game_eco's state
+		return {};
+	}
+	std::string OwnRows(const U::Def& def) const {
+		const int u = *id;
+		std::string out = "<div class=\"ic-row\">";
+		if (const auto f = U::Resources(L, u)) out += "<span class=\"ic-cell ic-r1\">Material " + K::SignedFigure(f->metalMade - f->metalUsed)
+			+ "</span><span class=\"ic-cell ic-r2\">Power " + K::SignedFigure(f->energyMade - f->energyUsed) + "</span>";
+		if (const float kills = U::Rule(u, "kills").value_or(0.0f); kills > 0.0f) out += Fmt("<span class=\"ic-cell\">Kills %d</span>", static_cast<int>(kills));
+		out += "</div>";
+		if (const auto rates = K::RateLine(def); !rates.empty()) out += "<div class=\"ic-row ic-rates\" id=\"ic-rates\">" + Esc(rates) + "</div>";
+		K::AbilityFacts extra;
+		extra.teleport = def.params.contains("teleport");
+		std::string cells;
+		for (const auto& a: K::Abilities(def, extra)) cells += "<span class=\"ic-cell ic-abil-" + a.key + "\">" + Esc(a.label) + " " + Esc(a.text) + "</span>";
+		if (!cells.empty()) out += "<div class=\"ic-row ic-abil\" id=\"ic-abil\">" + cells + "</div>";
+		if (!def.params.contains("spc_silo_kind")) return out;
+		K::SiloFacts silo;
+		silo.kind = def.Param("spc_silo_kind");
+		silo.most = def.Number("spc_silo_storage_max").value_or(1.0f);
+		silo.store = U::Rule(u, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f));
+		silo.progress = U::Rule(u, "spc_silo_progress").value_or(0.0f);
+		const auto text = K::SiloOf(silo);
+		return out + Action("ic-silo", Esc(text.line) + "  (" + Esc(text.word) + ")");
+	}
+	std::string NameOf(int unit) const {
+		const auto* d = U::Of(L, unit);
+		return d == nullptr ? std::string() : d->title;
+	}
+	// what its weapons aim at, the unit its attack order names and the units its guard orders follow
+	std::string Aims(bool own) const {
+		std::string out, focus;
+		if (const auto target = U::Target(L, *id); target && U::Valid(*target)) if (const auto name = NameOf(*target); !name.empty()) out += Action("ic-target", "Target: " + Esc(name));
+		if (!own) return out;
+		std::vector<std::string> guards;
+		for (const auto& o: U::ShownOrders(L, *id, ORDERS_READ)) {
+			if (o.params.empty()) continue;
+			const int target = static_cast<int>(o.params.front());
+			if (o.id == U::CMD_ATTACK_ID && o.params.size() == 1 && focus.empty() && U::Valid(target)) focus = NameOf(target);
+			else if (o.id == U::CMD_GUARD_ID && U::Valid(target)) guards.push_back(NameOf(target).empty() ? "?" : NameOf(target));
+		}
+		if (!focus.empty()) out += Action("ic-focus", "Focus: " + Esc(focus));
+		if (!guards.empty()) out += Action("ic-guards", "Guards: " + Esc(K::NameList(guards)));
+		return out;
+	}
+	std::string CurrentAction(const U::Def& def) {
+		std::string icon = "<span class=\"ic-ord ic-ord-other\" id=\"ic-ord\"></span> ", text;
+		if (const auto building = U::Building(L, *id)) {
+			const auto name = NameOf(*building);
+			text = Fmt("Building %s  %d%%", name.empty() ? "?" : name.c_str(), PercentDown(U::Seen(*building).build));
+		} else if (!def.factory) {
+			const auto orders = U::ShownOrders(L, *id, 1);
+			if (orders.empty()) text = "Idle";
+			else {
+				const auto& o = orders.front();
+				const auto* target = o.id == U::CMD_GUARD_ID && !o.params.empty() ? U::Of(L, static_cast<int>(o.params.front())) : nullptr;
+				if (const auto* named = K::NamedOrder(o.id, target != nullptr && target->buildSpeed > 0.0f)) {
+					text = named->label;
+					icon = K::OrderIcon(*named, " id=\"ic-ord\"");
+				} else {
+					text = Ask("cmd", o.id);
+					if (text.empty() && o.id < 0) if (const auto* built = U::Find(-o.id)) text = "Build " + built->title;
+					if (text.empty()) text = "order " + std::to_string(o.id);
+					text = text.substr(0, 1) + K::Lower(text.substr(1));
+				}
+			}
+		}
+		std::string out = text.empty() ? std::string() : "<div class=\"ic-action\">" + icon + Esc(text) + "</div>";
+		const auto held = K::HeldLine(U::Rule(*id, "hold_reason"), U::Rule(*id, "reclaim_full"), U::Rule(*id, "work_pct"));
+		if (!held.empty()) out += "<div class=\"ic-action ic-held\">" + Esc(held) + "</div>";
+		return out;
+	}
+
+	struct Sighting { int frame = 0, def = 0; };
+	std::map<int, Sighting> seen;         // units that left my sight
+	std::map<std::string, std::string> answers;
+	std::set<std::string> asked;
+	std::optional<std::string> lastMarkup;
+	std::optional<bool> shownOn;
+	std::optional<int> id;
+	std::string kind, shown;              // shown: "unit", "contact", "unknown", "feature:<id>", empty
+	bool detail = false, hover = false, answered = false;
+	int frames = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudInfoCard, 8030, HudInfoCard)
+
+} // namespace KT1
