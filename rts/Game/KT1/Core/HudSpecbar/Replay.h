@@ -1,0 +1,144 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// U02 observer and replay bar: the speed steps and slider (frontend/lib/replay_speed.lua), the viewed-army ring
+// (observer_view.lua) and the timeline's event marks (hud_specbar.lua). No engine include.
+
+#ifndef KT1_CORE_HUD_SPECBAR_REPLAY_H
+#define KT1_CORE_HUD_SPECBAR_REPLAY_H
+
+#include "../HudKit/Format.h"
+
+#include <array>
+#include <cstdlib>
+#include <optional>
+#include <set>
+
+namespace KT1::Core::HudSpecbar {
+
+inline constexpr std::array STEPS{0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};   // DESIGN (2026-10-26): the steps
+constexpr int NORMAL = 3;                 // DESIGN: the place of 1x, from 1
+constexpr float SKIP_SECONDS = 30.0f;     // PLACEHOLDER: the skip button
+constexpr float STALL = 0.6f;             // DESIGN: a replay whose frame stood still this long is paused, seconds
+constexpr float ENGINE_FLOOR = 0.25f;     // DESIGN (coordinator 2026-11-08): the slowest speed the engine takes
+
+inline int StepIndex(float speed) {       // from 1, the first nearest
+	int best = NORMAL;
+	float distance = 1e9f;                // DESIGN: larger than any difference
+	for (size_t i = 0; i < STEPS.size(); ++i) {
+		const float d = std::abs(STEPS[i] - speed);
+		if (d < distance) {
+			best = static_cast<int>(i) + 1;
+			distance = d;
+		}
+	}
+	return best;
+}
+inline float StepSpeed(int index) { return STEPS[std::clamp(index, 1, static_cast<int>(STEPS.size())) - 1]; }
+
+// The slider: whole positions -range..range, their speeds from the data (gamedata/rpl_values through the Lua).
+struct Slider {
+	int range = 0;
+	std::vector<float> speeds;            // position -range first
+
+	float Speed(int pos) const { return speeds.empty() ? 1.0f : speeds[std::clamp(pos, -range, range) + range]; }
+	int Position(float speed) const {     // the nearest, log distance
+		int best = 0;
+		float distance = 1e9f;            // DESIGN: larger than any difference
+		for (int p = -range; p <= range && !speeds.empty(); ++p) {
+			const float d = std::abs(std::log(Speed(p)) - std::log(std::max(0.01f, speed)));   // DESIGN: log of a positive speed
+			if (d < distance) {
+				best = p;
+				distance = d;
+			}
+		}
+		return best;
+	}
+	int AtFraction(float f) const {
+		f = std::clamp(f, 0.0f, 1.0f);
+		return static_cast<int>(std::floor(f * 2.0f * range + 0.5f)) - range;
+	}
+	float Fraction(int pos) const { return range == 0 ? 0.0f : static_cast<float>(pos + range) / (2.0f * range); }
+	float Highest() const { return std::max(STEPS.back(), Speed(range)); }
+};
+
+// the picker's ring: Observer (-1), then each army; the target d places from the current view
+inline int NextView(const std::vector<int>& armies, int current, bool all, int d) {
+	const int size = static_cast<int>(armies.size()) + 1;
+	int at = 0;
+	for (size_t i = 0; i < armies.size(); ++i) {
+		if (!all && armies[i] == current) at = static_cast<int>(i) + 1;
+	}
+	const int next = ((at + d) % size + size) % size;
+	return next == 0 ? -1 : armies[next - 1];
+}
+inline std::vector<std::string> ViewCommands(int target) {   // an observer's
+	if (target < 0) return {"specfullview 1"};
+	return {"specfullview 0", "specteam " + std::to_string(target)};
+}
+
+struct Mark { int t = 0; std::string kind; int team = 0; };
+class Marks {
+public:
+	// an army falls once (a seek past it sees it dead later)
+	bool Add(float t, const std::string& kind, int team) {
+		const int second = static_cast<int>(std::floor(t));
+		std::string key = kind + ":" + std::to_string(team);
+		if (kind != "army") key += ":" + std::to_string(second);
+		if (!seen.insert(key).second) return false;
+		marks.push_back({second, kind, team});
+		std::stable_sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { return a.t < b.t; });
+		return true;
+	}
+	const std::vector<Mark>& All() const { return marks; }
+
+	std::string Saved(const std::string& file) const {
+		std::string out = file + "|";
+		for (size_t i = 0; i < marks.size(); ++i)
+			out += (i == 0 ? "" : ",") + std::to_string(marks[i].t) + ":" + marks[i].kind + ":" + std::to_string(marks[i].team);
+		return out;
+	}
+	void Load(const std::string& saved, const std::string& file) {
+		const auto bar = saved.find('|');
+		if (bar == std::string::npos || file.empty() || saved.substr(0, bar) != file) return;
+		size_t at = bar + 1;
+		while (at < saved.size()) {
+			const auto end = std::min(saved.find(',', at), saved.size());
+			int t = 0, team = 0;
+			char kind[32] = {};           // DESIGN: the two kinds are shorter
+			if (std::sscanf(saved.substr(at, end - at).c_str(), "%d:%31[a-zA-Z]:%d", &t, kind, &team) == 3) Add(static_cast<float>(t), kind, team);
+			at = end + 1;
+		}
+	}
+	std::string Rml(float length) const {
+		std::string out = "<div id=\"sv-tl-fill\"></div>";
+		for (size_t i = 0; i < marks.size(); ++i)
+			out += HudKit::Fmt("<div class=\"sv-mark %s\" id=\"sv-mark%d\" style=\"left: %.2f%%;\"></div>", marks[i].kind.c_str(),
+				static_cast<int>(i) + 1, static_cast<double>(100.0f * std::min(1.0f, marks[i].t / length)));   // KT1 lint: allow double (printf argument); DESIGN: percent
+		return out + "<div id=\"sv-tl-knob\"></div>";
+	}
+	// the mark under the mouse (within 5 px)
+	std::optional<Mark> At(float x, float left, float width, float length) const {
+		std::optional<Mark> best;
+		float distance = 5.0f;            // DESIGN: pixels
+		for (const auto& m: marks) {
+			const float d = std::abs(left + width * m.t / length - x);
+			if (d <= 5.0f && (!best || d < distance)) {   // DESIGN: pixels
+				best = m;
+				distance = d;
+			}
+		}
+		return best;
+	}
+
+private:
+	std::vector<Mark> marks;
+	std::set<std::string> seen;
+};
+
+inline std::string Time(std::optional<float> seconds) {
+	if (!seconds) return "--:--";
+	return HudKit::Clock(std::max(0, static_cast<int>(std::floor(*seconds))));
+}
+
+} // namespace KT1::Core::HudSpecbar
+
+#endif
