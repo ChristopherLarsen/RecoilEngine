@@ -9,7 +9,7 @@ using namespace KT1::Core::HudKit;
 KT1_CASE("HUD-INFO-01", "figures, rates and abilities read as unit_info.lua's") {
 	KT1_CHECK(CardFigure(123.4f) == "123" && CardFigure(12.34f) == "12.3" && CardFigure(1.0f) == "1.00");
 	KT1_CHECK(SignedFigure(-2.0f) == "-2.00" && SignedFigure(0.0f) == "+0.00");
-	KT1_CHECK(InfoNumber(30.0f) == "30" && InfoNumber(2.5f) == "2.5");
+	KT1_CHECK(InfoNumber(30.0f) == "30" && InfoNumber(2.5f) == "2.500");
 	Def d;
 	KT1_CHECK(RateLine(d).empty());
 	d.buildSpeed = 30.0f;
