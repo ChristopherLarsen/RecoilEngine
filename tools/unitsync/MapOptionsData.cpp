@@ -12,7 +12,7 @@
 
 #include "Lua/LuaParser.h"
 #include "Lua/LuaIO.h"
-#include "Lua/LuaInclude.h"
+#include "lib/lua/include/LuaInclude.h"
 #include "Lua/LuaUtils.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/ArchiveLoader.h"
