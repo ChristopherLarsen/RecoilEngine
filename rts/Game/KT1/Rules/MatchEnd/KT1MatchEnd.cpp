@@ -1,27 +1,37 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: MatchEnd (version 1; LUA-FREE S27). Defeat, victory, draw, recall votes, resignation and the match end.
+// KT1 rule: MatchEnd (version 2; LUA-FREE S27). Defeat, victory, draw, recall votes, resignation and the match end.
 //
-// Replaces:   LuaRules/Gadgets/game_end.lua (REQ CMD-013, MCH-002, MCH-020). While it is on that gadget hands its call-ins over at its own
-//             place, keeps GG.Mch.Victory as a view, and gives a function that hears of defeats and the end in the Lua's order.
+// Replaces:   LuaRules/Gadgets/game_end.lua (REQ CMD-013, MCH-002, MCH-020). An H07 pass keeps its place ("Match end", layer 0):
+//             its start, its step and the players' messages mch:draw, recall, vote, resign, allied_victory. Each defeat is told to UnitCap
+//             (the cap share), Relations (the units) and MatchObservers (the players), in that order.
 // Switch:     mod option kt1_matchend (default off)
-// Config:     none: the values (Values, in steps) and the unit kinds (Kinds) come from the gadget, and are saved
+// Config:     data tables gamedata/cmd_values (match), mch_recall_roster or, design, match_times (recall); read at the pass's Initialize, saved
 // Timer:      KT1::MatchEnd
 // Lua:        Spring.KT1.MatchEnd, synced callers only (below PushLua)
 // Synced:     yes; saved (Persist::Saved)
 //
 // Differences from the Lua: none intended.
 
+#include <cctype>
 #include <string>
 #include <vector>
 
 #include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/Game.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/MatchObservers/MatchObserversApi.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
@@ -42,12 +52,32 @@ namespace ME = Core::MatchEnd;
 namespace {
 
 constexpr const char* NAME = "MatchEnd";
-enum Arg { A1 = 1, A2, A3, A4 };
+constexpr int VERSION = 2;                     // DESIGN: v2 runs the gadget's call-ins itself
+constexpr const char* PASS = "Match end";
+constexpr double LAYER = 0;                    // KT1 lint: allow double the gadget's layer
+constexpr size_t HEAD = 4;                     // DESIGN: the messages' prefix, "mch:"
+constexpr size_t EVENTS = 256;                 // DESIGN: the events kept for the tests
+enum Arg { A1 = 1, A2, A3 };
+
+struct Event { std::string kind, set; int32_t frame = 0, who = -1; };   // DESIGN: -1 nobody; kept for the tests (GG.MatchEvents)
 
 class MatchEnd : public Rule {
 public:
-	MatchEnd() : Rule({NAME, 1, true, "LuaRules/Gadgets/game_end.lua", false, false, true, Core::Registry::Persist::Saved}) {}
-	void Start() override { CTimeProfiler::RegisterTimer("KT1::MatchEnd"); }
+	MatchEnd() : Rule({NAME, VERSION, true, "LuaRules/Gadgets/game_end.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+	void Start() override {
+		CTimeProfiler::RegisterTimer("KT1::MatchEnd");
+		events.clear();
+	}
+	void LuaPasses(std::vector<LuaPass>& out) const override {   // H07: the gadget's own place
+		if (!MatchFacts::SetupMenu()) out.push_back({PASS, LAYER, {"Initialize", "GameFrame", "RecvLuaMsg"}});
+	}
+	void RunPass(const std::string&, int f) override;
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override;
+	void UseValues(const std::string& fixture, bool roster);
+	void UseKinds();
+	bool AlliedVictory(int32_t team, bool on);
+	bool Message(int32_t team, const std::string& msg);
+	void Note(Event e) { if (events.size() < EVENTS) events.push_back(std::move(e)); }
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return ME::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& w) const override {
@@ -66,12 +96,13 @@ public:
 		return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<MatchEnd*>(r) : nullptr;
 	}
 	ME::State state;
+	std::vector<Event> events;   // not match state
 };
 
-// the engine as Core sees it; what others hear of goes to the gadget's function (a call's last argument), at once
+// the engine as Core sees it; what others hear of is told at once
 class EngineWorld final : public ME::World {
 public:
-	EngineWorld(lua_State* state_, int tell_, const ME::State& book_) : L(state_), tell(tell_), book(book_) {}
+	explicit EngineWorld(MatchEnd& rule) : match(rule), book(rule.state) {}
 
 	std::vector<int32_t> Teams() const override {
 		std::vector<int32_t> out;
@@ -119,60 +150,135 @@ public:
 		p.value.emplace<float>(value);
 		if (all) p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_PUBLIC;
 	}
-	void Log(const std::string& text) override { Text("log", text); }
-	void Say(const std::string& text) override { Text("say", text); }
-	void Event(const char* kind, int32_t f, int32_t t) override {
-		Ready("event");
-		lua_pushstring(L, kind);
-		lua_pushnumber(L, static_cast<float>(f));
-		if (t >= 0) lua_pushnumber(L, static_cast<float>(t));
-		else lua_pushnil(L);
-		Call(A4);
-	}
-	void EventSet(const char* kind, int32_t f, const std::string& set) override {
-		Ready("event");
-		lua_pushstring(L, kind);
-		lua_pushnumber(L, static_cast<float>(f));
-		lua_pushstring(L, set.c_str());
-		Call(A4);
-	}
+	void Log(const std::string& text) override { LOG("[M1] %s", text.c_str()); }
+	void Say(const std::string& text) override { LOG("[MCH] %s", text.c_str()); }
+	void Event(const char* kind, int32_t f, int32_t t) override { match.Note({kind, "", f, t}); }
+	void EventSet(const char* kind, int32_t f, const std::string& set) override { match.Note({kind, set, f, -1}); }   // DESIGN: -1 nobody
 	void Defeated(int32_t t, int32_t f) override {
-		Ready("defeat");
-		lua_pushnumber(L, static_cast<float>(t));
-		lua_pushnumber(L, static_cast<float>(f));
-		Call(A3);
+		const std::vector<int32_t> left(book.inPlay.begin(), book.inPlay.end());
+		UnitCapApi::Defeated(t, left);
+		RelationsApi::Defeated(t, f);
+		MatchObserversApi::Defeated(t, f);
 	}
 	void Over(const std::vector<int32_t>& winners, const std::string& how) override {
-		Ready("over");
-		lua_createtable(L, static_cast<int>(winners.size()), 0);
-		for (size_t i = 0; i < winners.size(); ++i) {
-			lua_pushnumber(L, static_cast<float>(winners[i]));
-			lua_rawseti(L, -2, static_cast<int>(i) + 1);
+		Doors::GameParam("mch_end_how", how);
+		Log("end screen: " + how);
+		if (book.test) {
+			std::string set;
+			for (const int32_t w : winners) set += (set.empty() ? "" : ",") + std::to_string(w);
+			EventSet("test_game_over", gs->frameNum, set);
+			return;
 		}
-		lua_pushstring(L, how.c_str());
-		Call(A3);
+		std::vector<unsigned char> allies;
+		for (const int32_t w : winners) if (teamHandler.ValidAllyTeam(w)) allies.push_back(static_cast<unsigned char>(w));
+		game->GameEnd(allies);
+		MatchFreezeApi::Freeze();
 	}
 
 private:
-	void Ready(const char* what) {
-		lua_checkstack(L, LUA_MINSTACK);
-		lua_pushvalue(L, tell);
-		lua_pushstring(L, what);
-	}
-	void Text(const char* what, const std::string& text) {
-		Ready(what);
-		lua_pushstring(L, text.c_str());
-		Call(A2);
-	}
-	void Call(int args) {
-		if (lua_pcall(L, args, 0, 0) == 0) return;
-		LOG_L(L_ERROR, "[KT1] MatchEnd: %s", lua_tostring(L, -1));
-		lua_pop(L, 1);
-	}
-	lua_State* L;
-	int tell;
+	MatchEnd& match;
 	const ME::State& book;
 };
+
+struct Asked {
+	explicit Asked(MatchEnd& r) : world(r), book(r.state, world) {}
+	EngineWorld world;
+	ME::Book book;
+};
+
+int32_t KindsOf(const UnitDef& ud) {
+	const auto Param = [&ud](const char* key) {
+		const auto it = ud.customParams.find(key);
+		return it != ud.customParams.end() ? it->second : std::string();
+	};
+	int32_t k = 0;
+	if (Param("command_unit") == "1") k |= ME::COMMAND;
+	if (ud.IsImmobileUnit()) k |= ME::STRUCTURE;
+	if (ud.IsBuilderUnit() && ud.buildSpeed > 0) k |= ME::BUILDER;
+	if (MatchFacts::Wall(ud.name, Param("eco_code"))) k |= ME::WALL;   // R6: walls never count
+	return k;
+}
+
+void MatchEnd::UseKinds() {
+	const int n = unitDefHandler->NumUnitDefs();
+	state.kinds.assign(static_cast<size_t>(n) + 1, 0);
+	for (int id = 1; id <= n; ++id)
+		if (const UnitDef* ud = unitDefHandler->GetUnitDefByID(id)) state.kinds[static_cast<size_t>(id)] = KindsOf(*ud);
+}
+
+// the match's times; `fixture`: the development option m1_fixture's, laid over them (dev_cmd_overlay.lua)
+void MatchEnd::UseValues(const std::string& fixture, bool roster) {
+	using MatchFacts::At;
+	const auto cmd = MatchFacts::Table("gamedata/cmd_values"), recall = MatchFacts::Table(roster ? "gamedata/mch_recall_roster" : "gamedata/match_times");
+	const auto fixtures = fixture.empty() ? std::nullopt : MatchFacts::Table("gamedata/cmd_fixtures");
+	if (!cmd || !recall) LOG_L(L_ERROR, "[KT1] %s: a data table of the match times is missing", NAME);
+	const Data::Node* base = At(cmd ? &*cmd : nullptr, "match");
+	const Data::Node* over = At(At(fixtures ? &*fixtures : nullptr, fixture.c_str()), "match");
+	const Data::Node* rec = roster ? (recall ? &*recall : nullptr) : At(recall ? &*recall : nullptr, "recall");
+	const auto Match = [&](const char* key) { return MatchFacts::Number(over, key, MatchFacts::Number(base, key, 0)); };
+	const auto Rec = [&](const char* key) { return MatchFacts::Number(rec, key, 0); };
+	const auto Steps = [&](const char* key) { return Rec(key) * static_cast<float>(GAME_SPEED); };
+	ME::Values& v = state.values;
+	v.check = static_cast<int32_t>(Match("check_period") * static_cast<float>(MatchFacts::FramesPerTick()));
+	v.confirm = MatchFacts::Frames(Match("victory_confirm"));
+	v.endDelay = MatchFacts::Frames(Match("end_delay"));
+	v.grace = MatchFacts::Frames(Match("defeat_grace"));
+	v.keep = MatchFacts::Frames(Rec("keep_removal_delay"));   // MCH-006 R3: none on the design layer
+	v.voteWindow = Steps("vote_window");
+	v.firstRequest = Steps("first_request_after");
+	v.requesterWait = Steps("requester_wait");
+	v.teamWait = Steps("team_wait");
+	v.unanimousMax = static_cast<int32_t>(Rec("unanimous_team_max"));
+	v.largeNo = static_cast<int32_t>(Rec("large_team_no_allowed"));
+	v.recallForbidden = MatchFacts::Option("recall_forbidden") == "1";
+}
+
+bool MatchEnd::AlliedVictory(int32_t team, bool on) {
+	if (state.proposal || state.endingAt) {
+		LOG("[M1] allied victory change ignored: a victory is proposed");
+		return false;
+	}
+	if (state.inPlay.count(team) == 0) return false;
+	MatchOptionsApi::Request("allied_victory", Core::MatchOptions::Value::Bool(on));
+	return true;
+}
+
+// Lua's "^mch:([%a_]+):?(.*)$"
+bool MatchEnd::Message(int32_t team, const std::string& msg) {
+	size_t end = HEAD;
+	while (end < msg.size() && (std::isalpha(static_cast<unsigned char>(msg[end])) != 0 || msg[end] == '_')) ++end;
+	if (end == HEAD) return false;
+	const std::string verb = msg.substr(HEAD, end - HEAD);
+	const std::string rest = end < msg.size() && msg[end] == ':' ? msg.substr(end + 1) : msg.substr(end);
+	Asked a(*this);
+	if (verb == "draw") a.book.Draw(team, rest == "1", gs->frameNum);
+	else if (verb == "recall") a.book.RequestRecall(team, gs->frameNum);
+	else if (verb == "vote") a.book.Cast(team, rest == "1", gs->frameNum);
+	else if (verb == "resign") a.book.Resign(team);
+	else if (verb == "allied_victory") AlliedVictory(team, rest == "1");
+	else return false;
+	return true;
+}
+
+void MatchEnd::RunPass(const std::string&, int f) {
+	const Core::MatchOptions::Value allied = MatchOptionsApi::Get("allied_victory");
+	Asked(*this).book.Frame(f, MatchOptionsApi::Text("army_control", "") == "common", allied != Core::MatchOptions::Value::Bool(false));
+}
+
+int MatchEnd::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
+	if (callin == "Initialize") {
+		UseValues(MatchFacts::Option("m1_fixture"), !MatchFacts::Design());
+		UseKinds();
+		Asked(*this).book.Begin(MatchOptionsApi::Text("victory_mode", "command"));
+		return 0;
+	}
+	const std::string msg = luaL_checkstring(L, first);   // RecvLuaMsg(msg, player)
+	if (msg.substr(0, HEAD) != "mch:") return 0;
+	const MatchFacts::Sender from = MatchFacts::Player(luaL_checkint(L, first + 1));
+	if (from.spectator || !Message(from.team, msg)) return 0;
+	lua_pushboolean(L, true);
+	return 1;
+}
 
 MatchEnd* Self(lua_State* L) {
 	MatchEnd* r = CLuaHandle::GetHandleSynced(L) ? MatchEnd::Find() : nullptr;
@@ -180,13 +286,6 @@ MatchEnd* Self(lua_State* L) {
 	return r;
 }
 int Int(lua_State* L, int i) { return luaL_checkint(L, i); }
-
-// the call's own frame: the function is its last argument
-struct Asked {
-	Asked(lua_State* L, MatchEnd* r) : world(L, lua_gettop(L), r->state), book(r->state, world) { luaL_checktype(L, lua_gettop(L), LUA_TFUNCTION); }
-	EngineWorld world;
-	ME::Book book;
-};
 
 float Num(lua_State* L, const char* key) {
 	lua_getfield(L, A1, key);
@@ -215,39 +314,56 @@ int LKinds(lua_State* L) {   // t[defID] = UnitKind bits
 	}
 	return 0;
 }
-int LBegin(lua_State* L) {   // (mode, tell)
-	MatchEnd* r = Self(L);
-	const std::string mode = luaL_checkstring(L, A1);
-	Asked(L, r).book.Begin(mode);
+int LOwn(lua_State* L) {   // the game's own values and kinds again, after a fixture
+	Self(L)->UseValues(MatchFacts::Option("m1_fixture"), !MatchFacts::Design());
+	Self(L)->UseKinds();
 	return 0;
 }
-int LReset(lua_State* L) { Asked(L, Self(L)).book.Reset(); return 0; }   // (tell)
-int LFrame(lua_State* L) {   // (f, common, allied_victory, tell)
-	MatchEnd* r = Self(L);
-	ScopedTimer t(hashString("KT1::MatchEnd"));
-	const int f = Int(L, A1);
-	const bool common = lua_toboolean(L, A2), allied = lua_toboolean(L, A3);
-	Asked(L, r).book.Frame(f, common, allied);
-	return 0;
-}
+int LReset(lua_State* L) { Asked(*Self(L)).book.Reset(); return 0; }
 int Answer(lua_State* L, const char* why) {   // true, or false and why
 	lua_pushboolean(L, why == nullptr);
 	if (why != nullptr) lua_pushstring(L, why);
 	return why == nullptr ? 1 : 2;   // DESIGN: the values pushed   // DESIGN: the values pushed
 }
-int LDraw(lua_State* L) { const int t = Int(L, A1); const bool on = lua_toboolean(L, A2); return Answer(L, Asked(L, Self(L)).book.Draw(t, on, gs->frameNum)); }
-int LRecall(lua_State* L) { const int t = Int(L, A1); return Answer(L, Asked(L, Self(L)).book.RequestRecall(t, gs->frameNum)); }
-int LVote(lua_State* L) { const int t = Int(L, A1); const bool yes = lua_toboolean(L, A2); return Answer(L, Asked(L, Self(L)).book.Cast(t, yes, gs->frameNum)); }
-int LResign(lua_State* L) {   // (team, tell)
+int LDraw(lua_State* L) { const int t = Int(L, A1); const bool on = lua_toboolean(L, A2); return Answer(L, Asked(*Self(L)).book.Draw(t, on, gs->frameNum)); }
+int LRecall(lua_State* L) { const int t = Int(L, A1); return Answer(L, Asked(*Self(L)).book.RequestRecall(t, gs->frameNum)); }
+int LVote(lua_State* L) { const int t = Int(L, A1); const bool yes = lua_toboolean(L, A2); return Answer(L, Asked(*Self(L)).book.Cast(t, yes, gs->frameNum)); }
+int LResign(lua_State* L) {
 	const int t = Int(L, A1);
-	lua_pushboolean(L, Asked(L, Self(L)).book.Resign(t));
+	lua_pushboolean(L, Asked(*Self(L)).book.Resign(t));
 	return 1;
 }
-int LRefusal(lua_State* L) {   // (team, f, tell) -> why | nil
+int LAlliedVictory(lua_State* L) {   // (team, on) -> done
+	lua_pushboolean(L, Self(L)->AlliedVictory(Int(L, A1), lua_toboolean(L, A2)));
+	return 1;
+}
+int LRefusal(lua_State* L) {   // (team, f) -> why | nil
 	const int t = Int(L, A1), f = Int(L, A2);
-	const char* why = Asked(L, Self(L)).book.Refusal(t, static_cast<float>(f));
+	const char* why = Asked(*Self(L)).book.Refusal(t, static_cast<float>(f));
 	if (why != nullptr) lua_pushstring(L, why);
 	else lua_pushnil(L);
+	return 1;
+}
+int LDefeated(lua_State* L) {   // (team, f): a test reports a defeat again
+	EngineWorld(*Self(L)).Defeated(Int(L, A1), Int(L, A2));
+	return 0;
+}
+int LEvents(lua_State* L) {   // (from) -> { { kind =, frame =, who = team | set | nil }, ... } of the events after the first `from`
+	const std::vector<Event>& all = Self(L)->events;
+	lua_newtable(L);
+	int n = 0;
+	for (size_t i = static_cast<size_t>(luaL_optint(L, A1, 0)); i < all.size(); ++i) {
+		lua_newtable(L);
+		lua_pushstring(L, all[i].kind.c_str());
+		lua_setfield(L, -2, "kind");
+		lua_pushnumber(L, static_cast<float>(all[i].frame));
+		lua_setfield(L, -2, "frame");
+		if (!all[i].set.empty()) lua_pushstring(L, all[i].set.c_str());
+		else if (all[i].who >= 0) lua_pushnumber(L, static_cast<float>(all[i].who));
+		else lua_pushnil(L);
+		lua_setfield(L, -2, "who");
+		lua_rawseti(L, -2, ++n);
+	}
 	return 1;
 }
 int LInPlay(lua_State* L) {   // () -> list   (team) -> bool
@@ -296,9 +412,10 @@ int LHuman(lua_State* L) {   // (team) -> bool   (team, bool | nil) sets the ove
 }
 
 void MatchEnd::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Kinds", LKinds}, {"Begin", LBegin}, {"Reset", LReset}, {"Frame", LFrame},
+	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Kinds", LKinds}, {"Own", LOwn}, {"Reset", LReset},
 		{"Draw", LDraw}, {"Recall", LRecall}, {"Vote", LVote}, {"Resign", LResign}, {"Refusal", LRefusal}, {"InPlay", LInPlay},
-		{"State", LState}, {"Mode", LMode}, {"Test", LTest}, {"Human", LHuman}};
+		{"State", LState}, {"Mode", LMode}, {"Test", LTest}, {"Human", LHuman},
+		{"AlliedVictory", LAlliedVictory}, {"Defeated", LDefeated}, {"Events", LEvents}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 
@@ -316,6 +433,9 @@ bool Human(int32_t team) {
 std::vector<int32_t> InPlay() {
 	const MatchEnd* r = MatchEnd::Find();
 	return r != nullptr ? std::vector<int32_t>(r->state.inPlay.begin(), r->state.inPlay.end()) : std::vector<int32_t>();
+}
+void Note(const char* kind, int32_t frame, int32_t who) {
+	if (MatchEnd* r = MatchEnd::Find()) r->Note({kind, "", frame, who});
 }
 bool Ending() {
 	const MatchEnd* r = MatchEnd::Find();

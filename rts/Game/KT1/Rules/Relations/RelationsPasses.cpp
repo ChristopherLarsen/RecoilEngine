@@ -1,0 +1,174 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Relations: its three passes among the Lua gadgets (H07), at the places of mch_alliance.lua, mch_defeat.lua and mch_pings.lua.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+
+#include "Game/KT1/Host/PingInbox.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
+#include "Game/KT1/Rules/Relations/RelationsRule.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+
+namespace KT1 {
+
+namespace {
+
+constexpr const char* ALLIANCE = "Alliances and sharing";
+constexpr const char* DEFEAT = "Defeat share";
+constexpr const char* PINGS = "Pings and markers";
+constexpr double ALLIANCE_LAYER = 1100, DEFEAT_LAYER = 10, PINGS_LAYER = 1110;   // KT1 lint: allow double,number-label the gadgets' layers
+constexpr size_t HEAD = 4;                       // DESIGN: a message's prefix
+constexpr int32_t SETTLES = 10;                  // DESIGN (game_eco.lua): the economy settles 10 times a second
+constexpr float WATCH_S = 0.5f;                  // DESIGN: how often the alliances are looked at
+constexpr float PING_S = 1;                      // REQ: relations-chat-pings-setup.md part 3 (one ping per army per second)
+constexpr float MERGE_S = 8, MERGE_ELMOS = 80;   // REQ: POSITIONAL_SOUND: launches within 8 s and 10 map units are one ping
+constexpr int32_t MARKERS = 15;                  // REQ: relations-chat-pings-setup.md part 3 (15 per army)
+constexpr int32_t NAME_MAX_CHARS = 40;           // PLACEHOLDER (DESIGN): marker name length
+constexpr float GIFT_SHARE = 0.5f;               // DESIGN: mch_alliance.lua's fallback
+constexpr float SHARE_DELAY_S = 6;               // DESIGN: match_times.toml's value, where the table is missing
+
+int32_t SettleSteps() { return std::max(1, static_cast<int32_t>(static_cast<float>(GAME_SPEED) / static_cast<float>(SETTLES) + 0.5f)); }   // DESIGN: rounds
+std::string GiftMode() { return MatchOptionsApi::Text("gift_units", "all"); }
+
+} // namespace
+
+void Relations::LuaPasses(std::vector<LuaPass>& out) const {
+	if (!MatchFacts::SetupMenu()) {
+		out.push_back({ALLIANCE, ALLIANCE_LAYER, {"Initialize", "GameFrame", "AllowCommand", "RecvLuaMsg"}});
+		out.push_back({DEFEAT, DEFEAT_LAYER, {"Initialize", "GameFrame"}});
+	}
+	out.push_back({PINGS, PINGS_LAYER, {"Initialize", "GameFrame", "TeamDied", "RecvLuaMsg"}});
+}
+
+void Relations::FindWalls() {   // REQ CMD-013 R6's walls
+	walls.clear();
+	for (int id = 1; id <= static_cast<int>(unitDefHandler->NumUnitDefs()); ++id) {
+		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+		if (ud == nullptr) continue;
+		const auto code = ud->customParams.find("eco_code");
+		if (MatchFacts::Wall(ud->name, code != ud->customParams.end() ? code->second : std::string())) walls.push_back(id);
+	}
+}
+
+void Relations::OwnValues() {   // the game's own (the state keeps them)
+	const auto times = MatchFacts::Table("gamedata/match_times");
+	const Data::Node* t = times ? &*times : nullptr;
+	const auto roster = MatchFacts::Design() ? std::nullopt : MatchFacts::Table("gamedata/mch_recall_roster");
+	const float design = MatchFacts::Number(MatchFacts::At(t, "timing"), "share_delay", SHARE_DELAY_S);
+	state.values.giftShare = MatchFacts::Number(MatchFacts::At(t, "alliance"), "gift_share", GIFT_SHARE);
+	state.values.shareDelay = MatchFacts::Number(roster ? &*roster : nullptr, "share_delay", design) * static_cast<float>(GAME_SPEED);
+	state.values.pingRate = MatchFacts::Every(PING_S);
+	state.values.launchMerge = MatchFacts::Every(MERGE_S);
+	state.values.mergeElmos = MERGE_ELMOS;
+	state.values.markerCap = MARKERS;
+	state.values.nameMax = NAME_MAX_CHARS;
+}
+
+void Relations::Open() {   // mch_alliance.lua's Initialize
+	const bool lock = MatchOptionsApi::Yes("team_lock"), on = MatchOptionsApi::Yes("overflow_default");
+	OwnValues();
+	state.locked = lock;
+	state.control = MatchOptionsApi::Text("army_control", "separate");
+	state.enforce = MatchOptionsApi::Given("team_lock") && lock;   // engine alliance changes are undone only when asked for
+	for (const int32_t t : Teams()) {
+		state.overflow[t] = on;
+		Doors::TeamParam(t, "mch_overflow", on ? 1.0f : 0.0f);
+	}
+	Doors::GameParam("mch_gift_units", GiftMode());
+	Doors::GameParam("mch_army_control", state.control);
+	Doors::GameParam("mch_team_lock", lock ? 1.0f : 0.0f);
+	Begin();
+}
+
+void Relations::RunPass(const std::string& pass, int f) {
+	if (pass == ALLIANCE) {
+		Enforce();
+		if (f % SettleSteps() == 0) Settle(static_cast<float>(GAME_SPEED) / static_cast<float>(SettleSteps()));
+	} else if (pass == DEFEAT) {
+		const size_t before = handed.size();
+		Handovers(f);
+		for (size_t i = before; i < handed.size(); ++i)
+			MatchEndApi::Note("share", static_cast<int32_t>(handed[i].values[2]), static_cast<int32_t>(handed[i].values[0]));   // DESIGN: team, to, frame, n
+	} else if (f % MatchFacts::Every(WATCH_S) == 0) {
+		Watch();
+	}
+}
+
+// R7: no capture of an ally's unit; unit, def, team, command, parameters
+bool Relations::AllowOrder(lua_State* L, int first) const {
+	constexpr int TEAM = 2, COMMAND = 3, PARAMS = 4;   // DESIGN: the call-in's arguments
+	if (luaL_checkint(L, first + COMMAND) != CMD_CAPTURE || !lua_istable(L, first + PARAMS) || lua_objlen(L, first + PARAMS) != 1) return true;
+	lua_rawgeti(L, first + PARAMS, 1);
+	const CUnit* u = lua_isnumber(L, -1) ? Doors::Unit(lua_toint(L, -1)) : nullptr;
+	lua_pop(L, 1);
+	const int32_t team = luaL_checkint(L, first + TEAM);
+	return u == nullptr || u->team == team || !Allied(team, u->team);
+}
+
+int Relations::PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) {
+	if (callin == "Initialize") {
+		if (pass == ALLIANCE) Open();
+		else if (pass == PINGS) {
+			OwnValues();
+			Watch();
+		}
+		return 0;
+	}
+	if (callin == "AllowCommand") {
+		lua_pushboolean(L, AllowOrder(L, first));
+		return 1;
+	}
+	if (callin == "TeamDied") {
+		OwnerDefeated(luaL_checkint(L, first));
+		return 0;
+	}
+	const std::string msg = luaL_checkstring(L, first), head = msg.substr(0, HEAD);   // RecvLuaMsg(msg, player)
+	const bool mine = pass == ALLIANCE ? head == "mch:" : head == "png:" || head == "mrk:";
+	if (!mine) return 0;
+	const MatchFacts::Sender from = MatchFacts::Player(luaL_checkint(L, first + 1));
+	const bool taken = !from.spectator && Message(from.team, msg, GiftMode());   // PING-GUARD: a spectator's goes nowhere
+	if (pass == ALLIANCE && !taken) return 0;
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+// what the interface hears of, at once
+void Relations::Tell(const Doors::Note& n) {
+	using PingInbox::Note;
+	constexpr size_t KEPT = 256;                     // DESIGN: the notes the tests may read
+	Note note;
+	note.team = static_cast<int32_t>(n.values[0]);
+	if (n.kind == "ping") {
+		note.kind = n.text;
+		note.x = n.values[1];
+		note.z = n.values[2];                        // DESIGN: team, x, z
+	} else if (n.kind == "marker") {
+		const size_t at = n.text.find(':');
+		note.what = Note::What::Marker;
+		note.kind = n.text.substr(0, at);
+		note.text = n.text.substr(at + 1);
+		note.id = static_cast<int32_t>(n.values[1]);
+		note.x = n.values[2];                        // DESIGN: team, id, x, z
+		note.z = n.values[3];                        // DESIGN: team, id, x, z
+	} else {
+		note.what = Note::What::Refused;
+		note.text = n.text;
+	}
+	PingInbox::Put(std::move(note));
+	if (notes.size() < KEPT) notes.push_back(n);
+}
+
+void RelationsApi::Defeated(int32_t team, int32_t f) {
+	if (Relations* r = Relations::Find()) r->Defeated(team, f, MatchOptionsApi::Text("share_on_defeat", "keep"));
+}
+
+} // namespace KT1

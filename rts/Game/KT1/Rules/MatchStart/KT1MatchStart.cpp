@@ -1,10 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: MatchStart (version 1; LUA-FREE S27). The start layout, the prebuilt start, the early-attack restriction, the armies' start units.
+// KT1 rule: MatchStart (version 2; LUA-FREE S27). The start layout, the prebuilt start, the early-attack restriction, the armies' start units.
 //
-// Replaces:   LuaRules/Gadgets/mch_start.lua, game_spawn.lua and the layout of gamedata/mch_logic.lua (REQ MCH-005, CMD-001 R1, R2). While it is on
-//             those gadgets hand their call-ins over and read the options and the map's lists.
+// Replaces:   LuaRules/Gadgets/mch_start.lua, game_spawn.lua and the layout of gamedata/mch_logic.lua (REQ MCH-005, CMD-001 R1, R2). Two H07
+//             passes keep the gadgets' places (StartPasses.cpp).
 // Switch:     mod option kt1_matchstart (default off)
-// Config:     none: values come from the gadgets, and are saved
+// Config:     data table gamedata/match_times (start), the match options, data/map_list.json; the values are saved
 // Timer:      KT1::MatchStart
 // Lua:        Spring.KT1.MatchStart (MatchStartLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -39,11 +39,12 @@ namespace MS = Core::MatchStart;
 
 namespace {
 constexpr const char* NAME = "MatchStart";
+constexpr int VERSION = 2;                             // DESIGN: v2 runs the gadgets' call-ins itself
 constexpr size_t POINT = 3;                            // DESIGN: a point order's parameters
 constexpr float PREBUILT_GAP = 64, PREBUILT_Z = 96;    // DESIGN (mch_start.lua): elmos between and before the prebuilt units
 } // namespace
 
-MatchStart::MatchStart() : Rule({NAME, 1, true, "LuaRules/Gadgets/mch_start.lua, game_spawn.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+MatchStart::MatchStart() : Rule({NAME, VERSION, true, "LuaRules/Gadgets/mch_start.lua, game_spawn.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
 MatchStart* MatchStart::Find() {
 	Rule* r = Registry::Get().Find(NAME);

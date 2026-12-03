@@ -3,6 +3,7 @@
 #include <vector>
 #include <cctype>
 
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "LuaSyncedCtrl.h"
 #include "Rendering/Units/SupComGhosts.h"
 #include "Lua/SupComIntIndex.h"
@@ -1919,6 +1920,8 @@ int LuaSyncedCtrl::CreateUnit(lua_State* L)
 		luaL_error(L, "[%s()]: not a controllable team (%d)", __func__, teamID);
 		return 0;
 	}
+	if (!KT1::UnitCapApi::AllowSpawn(unitDef->id, teamID)) /* KT1 UnitCap (MCH-003 R3) */
+		return 0;
 	if (!unitHandler.CanBuildUnit(unitDef, teamID))
 		return 0; // unit limit reached
 
