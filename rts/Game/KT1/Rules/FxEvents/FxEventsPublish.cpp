@@ -70,7 +70,7 @@ void Next(std::vector<uint32_t>& serials, int id) {
 
 } // namespace
 
-void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkConfig& workConfig, int step) {
+void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkConfig& workConfig, int step, bool sampleShotVelocities) {
 	work = workConfig;
 	const int maxUnits = static_cast<int>(unitHandler.MaxUnits());
 	Defs(defs, step);
@@ -82,6 +82,7 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Samples(features, MAX_FEATURES);
 	unitSerial.assign(maxUnits, 0u);
 	shotSerial.assign(MAX_PROJECTILES, 0u);
+	shotVelocities.assign(sampleShotVelocities ? MAX_PROJECTILES : 0, {});
 	featureSerial.assign(MAX_FEATURES, 0u);
 	rotations.assign(MAX_FEATURES, {});
 	sampled.Init(MAX_FEATURES);
@@ -114,7 +115,10 @@ void Publisher::Defs(const CoreFx::FxDrawDefs& defs, int step) {
 
 void Publisher::UnitCreated(int id) { Next(unitSerial, id); }
 
-void Publisher::ProjectileCreated(int id) { Next(shotSerial, id); }
+void Publisher::ProjectileCreated(int id) {
+	Next(shotSerial, id);
+	if (static_cast<size_t>(id) < shotVelocities.size()) shotVelocities[id].step = -1;
+}
 
 void Publisher::FeatureCreated(const CFeature& feature) {
 	Next(featureSerial, feature.id);
@@ -180,6 +184,17 @@ void Publisher::Units(int step) {
 }
 
 // KT1 hot
+void Publisher::CaptureShotVelocities(int step) {
+	if (shotVelocities.empty()) return;
+	const auto& projectiles = projectileHandler.GetActiveProjectiles(true);
+	for (size_t i = 0; i < projectiles.size(); ++i) {
+		const CProjectile* p = projectiles[i];
+		if (p->weapon && static_cast<size_t>(p->id) < shotVelocities.size())
+			shotVelocities[p->id] = {ToVec(p->speed), step};
+	}
+}
+
+// KT1 hot
 void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 	shots.Begin(step);
 	const int maxUnits = static_cast<int>(unitHandler.MaxUnits());
@@ -190,7 +205,13 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 		CoreFx::ShotSample s;
 		s.pos = ToVec(p->pos);
 		s.vel = ToVec(p->speed);
+		s.preFramePos = ToVec(p->preFrameTra.t);
 		if (p->weapon) {
+			s.preFrameVelocity = s.vel;
+			if (static_cast<size_t>(p->id) < shotVelocities.size()) {
+				const ShotVelocity& before = shotVelocities[p->id];
+				if (before.step == step) s.preFrameVelocity = before.velocity;
+			}
 			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 			s.weaponDef = (wd != nullptr) ? wd->id : -1;
 		}

@@ -4,10 +4,15 @@
 
 #include "../KT1Test.h"
 
+#include "ShotTrackFixture.h"
+
+#include "Game/KT1/Draw/ShotFollower/ShotPrimState.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
+#include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -18,146 +23,7 @@ using KT1::Core::Fx::ShotSample;
 using KT1::Core::Fx::WeaponFx;
 using KT1::Test::AllocationCount;
 
-namespace {
-bool Near(float a, float b, float eps = 0.01f) { return std::fabs(a - b) <= eps; }
-
-float Flat(void*, float, float) { return 0.0f; }
-bool Never(void*, int32_t) { return false; }
-bool OwnerThere(void*, int32_t, const Vec3&, float) { return true; }
-bool UnitThere(void* ctx, const Vec3&, float) { return *static_cast<bool*>(ctx); }
-
-PoolLayer Layer(const char* code, int count) {
-	PoolLayer l;
-	l.code = code;
-	l.births = {{0.0f, count}};
-	l.life[0] = l.life[1] = 1.0f;
-	l.size0[0] = l.size0[1] = 2.0f;
-	return l;
-}
-
-// recipe 0: a missile with a ribbon, puffs and a capsule; 1: a pooled look; 2: an energy shot with a hit and a stain
-FollowerConfig Config() {
-	FollowerConfig c;
-	ShotRecipe missile;
-	missile.name = "missile";
-	missile.priority = 1;
-	missile.missile = true;
-	missile.ribbon.on = true;
-	missile.ribbon.look = "smoke";
-	missile.ribbon.w0 = 1.0f;
-	missile.ribbon.w1 = 3.0f;
-	missile.ribbon.life = 0.4f;
-	missile.puffs.pool = "smoke";
-	missile.puffs.every_s = 0.2f;
-	missile.puffs.life = 0.6f;
-	missile.body.on = true;
-	missile.body.look = "capsule";
-	missile.body.length = 10.0f;
-	missile.glow_radius = 20.0f;
-	missile.glow_amount = 0.5f;
-	ShotRecipe bolt;
-	bolt.name = "bolt";
-	bolt.muzzle = {Layer("flash", 3)};
-	bolt.land = {Layer("dirt", 5)};
-	bolt.unit_hit = {Layer("hit", 2)};
-	bolt.fragments = {Layer("frag", 4)};
-	ShotRecipe energy;
-	energy.name = "energy";
-	energy.family = true;
-	energy.impact.on = true;
-	energy.impact.implode = true;
-	energy.impact.implosion.count = 6;
-	energy.impact.implosion.radius = 10.0f;
-	energy.impact.implosion.life = 0.3f;
-	energy.impact.release.count = 4;
-	energy.impact.release.life = 0.5f;
-	energy.impact.release.speed = 20.0f;
-	energy.impact.waves.count = 2;
-	energy.impact.waves.life = 0.5f;
-	energy.impact.stain_size = 12.0f;
-	energy.impact.stain_life = 5.0f;
-	c.recipes = {missile, bolt, energy};
-	c.track.scan_max = 512;
-	c.track.stains_max = 2;
-	return c;
-}
-
-struct Rig {
-	FollowerConfig config = Config();
-	KT1::FxDraw::RosterConfig roster;
-	FollowerState state;
-	std::vector<WeaponFx> weapons = std::vector<WeaponFx>(3);
-	std::vector<const WeaponFx*> weaponPointers;
-	std::vector<ShotSample> samples;
-	std::vector<ShotIn> shots;
-	bool unit = false;
-	FollowWorld world;
-	int step = 0;
-	Plan::Setting setting = Plan::Setting::Full;
-	float scale = 1.0f;
-
-	explicit Rig(int sps) {
-		Rate::SetStepsPerSecond(sps);
-		for (size_t i = 0; i < weapons.size(); ++i) {
-			weapons[i].look = static_cast<KT1::Core::Fx::RosterKey>(i);
-			weaponPointers.push_back(&weapons[i]);
-		}
-		world = {&unit, &Flat, &Never, &OwnerThere, &UnitThere};
-		samples.reserve(512);
-		shots.reserve(512);
-		InitFollower(state, config, 1024);
-	}
-	FollowIn In() {
-		FollowIn in{config, roster};
-		in.step = step;
-		in.simNow = static_cast<float>(step) * Rate::StepSeconds();
-		in.scale = scale;
-		in.setting = setting;
-		in.camera = {0.0f, 500.0f, 0.0f};
-		in.forward = {0.0f, -1.0f, 0.0f};
-		return in;
-	}
-	// a level shot of weapon `def` flying along x at 300 elmos per second, 100 up
-	ShotSample& Shot(int32_t def) {
-		ShotSample m;
-		m.weaponDef = def;
-		m.owner = 7;
-		m.ownerAllyTeam = 0;
-		m.pos = {0.0f, 100.0f, 0.0f};
-		m.vel = {300.0f * Rate::StepSeconds(), 0.0f, 0.0f};
-		samples.push_back(m);
-		return samples.back();
-	}
-	// one step with the first `n` samples (ids 1..n), which then move on
-	void Step(int n = -1) {
-		if (n < 0) n = static_cast<int>(samples.size());
-		shots.clear();
-		for (int i = 0; i < n; ++i) shots.push_back({i + 1, &samples[i]});
-		FollowStep(state, In(), shots, weaponPointers, world);
-		for (int i = 0; i < n; ++i) samples[i].pos.x += samples[i].vel.x;
-		++step;
-	}
-	// the end event carries the place the shot ended: one step on from the last sample
-	void End(int32_t projectile) {
-		ShotEnd end;
-		end.projectile = projectile;
-		end.owner = 7;
-		end.vel = samples[projectile - 1].vel;
-		end.pos = samples[projectile - 1].pos;
-		EndShot(state, In(), end, world);
-	}
-	NamedRibbons* Ribbons(const char* look) {
-		for (NamedRibbons& n : state.ribbons)
-			if (n.look == look) return &n;
-		return nullptr;
-	}
-	KT1::FxDraw::ParticlePool* Layers(const char* code) {
-		for (LayerPool& p : state.layers)
-			if (p.code == code) return &p.pool;
-		return nullptr;
-	}
-};
-} // namespace
+using namespace KT1::Test::ShotTrackFixture;
 
 KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past their size") {
 	using namespace KT1::FxDraw;
@@ -171,8 +37,17 @@ KT1_CASE("SHOTT-SHAPES", "ribbon pools are rings; instance lists refuse past the
 	KT1_CHECK_EQ(pool.next, 2);
 	KT1_CHECK(pool.slots[0].p0t[0] == 3.0f && pool.slots[1].p0t[0] == 4.0f && pool.slots[2].p0t[0] == 2.0f);
 	KT1_CHECK(Near(pool.lastEnd, 2.5f) && pool.dirtyLo == 0 && pool.dirtyHi == 3);
+	SetRibbonContinued(pool, 1, true);    // this write was overwritten, its successor retains its cap
+	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
+	SetRibbonContinued(pool, 4, true);
+	KT1_CHECK_EQ(pool.slots[0].continued, 1.0f);
 	ClearRibbons(pool);
 	KT1_CHECK(pool.used == 0 && pool.next == 0 && pool.lastEnd == 0.0f);
+	const RibbonWrite afterClear = AddSegment(pool, {{0, 0, 0}, 2.0f}, {{1, 0, 0}, 3.0f}, {}, 0.0f);
+	SetRibbonContinued(pool, 4, true);
+	KT1_CHECK_EQ(pool.slots[0].continued, 0.0f);
+	SetRibbonContinued(pool, afterClear, true);
+	KT1_CHECK_EQ(pool.slots[0].continued, 1.0f);
 	InstanceList<BodyInstance> bodies;
 	InitBodies(bodies, 1);
 	KT1_CHECK(AddBody(bodies, {}));
@@ -221,6 +96,7 @@ KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, p
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.segments), smoke->core.used);
 	for (int i = 1; i < smoke->core.used; ++i) KT1_CHECK(smoke->core.slots[i].p0t[0] == smoke->core.slots[i - 1].p1t[0]);
 	KT1_CHECK(smoke->core.slots[0].p0t[0] == -rig.samples[0].vel.x);     // one velocity behind the first sample
+	rig.Heads();
 	KT1_CHECK_EQ(smoke->head.used, 1);
 	KT1_CHECK(Near(static_cast<float>(rig.state.stats.puffs), 5.0f, 1.0f));     // one every 0.2 s
 	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 1);
@@ -233,6 +109,87 @@ KT1_RATE_CASE("SHOTT-FOLLOW", "a followed missile lays joined ribbon segments, p
 	KT1_CHECK_EQ(smoke->core.used, used + 1);
 	KT1_CHECK(Near(smoke->core.slots[used].p1t[0], last + rig.samples[0].vel.x));
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-HEAD-OFFSET", "draw-time bounce interpolation joins history, transfers the taper, and leaves step emission alone") {
+	Rig rig(testCase.StepsPerSecond());
+	for (RibbonPart* part : {&rig.config.recipes[0].dash, &rig.config.recipes[0].thread}) {
+		part->on = true;
+		part->look = "hot";
+		part->life = 0.2f;
+	}
+	rig.config.recipes[0].ribbon.waver_amp = 0.2f;
+	rig.config.recipes[0].ribbon.waver_hz = 1.0f;
+	const Vec3 velocity{8.0f, 2.0f, -4.0f};
+	const Vec3 displacement{4.0f, -1.0f, 2.0f};    // a bounce: end velocity is not motion over the sampled interval
+	ShotSample& shot = rig.Shot(0);
+	shot.vel = velocity;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) {
+		shot.preFramePos = {shot.pos.x - displacement.x, shot.pos.y - displacement.y, shot.pos.z - displacement.z};
+		rig.Step(1, true);
+	}
+	const NamedRibbons* smoke = rig.Ribbons("smoke");
+	const NamedRibbons* hot = rig.Ribbons("hot");
+	KT1_CHECK(smoke->head.used == 0 && hot->head.used == 0);
+	KT1_CHECK(smoke->core.used > 0 && hot->core.used > 0 && rig.state.puffs[0].added > 0);
+	const int smokeSegments = smoke->core.used, hotSegments = hot->core.used;
+	const uint32_t segments = rig.state.stats.segments;
+	const auto puffs = rig.state.puffs[0].added;
+	const ShotTracks& tracks = rig.state.tracks;
+	const auto slot = tracks.shots.SlotOf(1);
+	const Vec3 start = tracks.prevPos[slot], sampled = tracks.pos[slot];
+	KT1_CHECK(start.x == shot.preFramePos.x && start.y == shot.preFramePos.y && start.z == shot.preFramePos.z);
+	KT1_CHECK(sampled.x == start.x + displacement.x - velocity.x);  // keep the existing step input to effects
+	const float laidAt = tracks.prevTime[slot], laidLength = tracks.u[slot];
+	const float firstCoreEnd = smoke->core.slots[0].p1t[0];
+	const long long allocations = AllocationCount();
+	for (const float offset : {0.0f, 0.25f, 0.75f, 0.25f, 1.0f, 0.0f}) {
+		rig.Heads(offset);
+		KT1_CHECK(smoke->head.used == 1 && smoke->head.next == 1);
+		KT1_CHECK(hot->head.used == 2 && hot->head.next == 2);
+		for (const NamedRibbons* pool : {smoke, hot}) {
+			const int first = pool->core.used - pool->head.used;
+			for (int i = 0; i < pool->head.used; ++i) {
+				const auto& head = pool->head.slots[i];
+				const auto& history = pool->core.slots[first + i];
+				KT1_CHECK(head.p0t[0] == history.p1t[0] && head.p0t[1] == history.p1t[1] && head.p0t[2] == history.p1t[2]
+					&& head.p0t[3] == history.p1t[3] && head.p0t[3] == laidAt);
+				KT1_CHECK(head.p1t[0] == start.x + displacement.x * offset
+					&& head.p1t[1] == start.y + displacement.y * offset && head.p1t[2] == start.z + displacement.z * offset);
+				KT1_CHECK(head.p1t[3] == rig.HeadTime(offset) && head.shape[3] == laidLength);
+				KT1_CHECK_EQ(history.continued, offset > 0.0f ? 1.0f : 0.0f);
+				KT1_CHECK_EQ(head.shape[0], history.shape[0]);  // changing waver cannot produce a width step at the join
+			}
+			KT1_CHECK_EQ(pool->core.slots[first - 1].continued, 0.0f);
+		}
+		KT1_CHECK(smoke->core.used == smokeSegments && hot->core.used == hotSegments);
+		KT1_CHECK(rig.state.stats.segments == segments && rig.state.puffs[0].added == puffs);
+		KT1_CHECK(smoke->core.slots[0].p1t[0] == firstCoreEnd && tracks.pos[slot].x == sampled.x && tracks.u[slot] == laidLength);
+	}
+	KT1_CHECK_EQ(AllocationCount(), allocations);
+
+	rig.End(1);
+	const int withClosingSegment = smoke->core.used;
+	KT1_CHECK_EQ(withClosingSegment, smokeSegments + 1);
+	rig.Heads(0.5f);   // an end can remove the track before the cached plan is rebuilt
+	KT1_CHECK(smoke->head.used == 0 && hot->head.used == 0);
+	KT1_CHECK_EQ(smoke->core.used, withClosingSegment);
+}
+
+KT1_RATE_CASE("SHOTT-HEAD-RING", "only the head that survives ring wrap takes over its own history cap") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.config.track.bodies_max = 1;   // one head per look
+	InitFollower(rig.state, rig.config, 1024);
+	rig.Shot(0);
+	rig.Shot(0).pos.z = 20.0f;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	const NamedRibbons* smoke = rig.Ribbons("smoke");
+	const int newest = smoke->core.used - 1;
+	rig.Heads(0.5f);
+	KT1_CHECK(smoke->head.used == 1 && smoke->head.slots[0].p0t[2] == 20.0f);
+	KT1_CHECK(smoke->core.slots[newest].continued == 1.0f && smoke->core.slots[newest - 1].continued == 0.0f);
+	rig.Heads();
+	KT1_CHECK(smoke->core.slots[newest].continued == 0.0f && smoke->core.slots[newest - 1].continued == 0.0f);
 }
 
 KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts anew when it returns") {
@@ -272,28 +229,14 @@ KT1_RATE_CASE("SHOTT-CAP", "over the caps the nearest shots keep their ribbons; 
 	rig.Step();
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.ribbons), 2);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.capped), 2);
+	rig.Heads();
 	KT1_CHECK_EQ(rig.Ribbons("smoke")->head.used, 2);
 	rig.scale = 0.0f;
 	rig.state.bodies[0].items.clear();
 	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	rig.Heads();
 	KT1_CHECK_EQ(rig.Ribbons("smoke")->head.used, 0);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 4);
-}
-
-KT1_RATE_CASE("SHOTT-LAYERS", "a pooled look makes its muzzle once and its impact by what is at the end point") {
-	Rig rig(testCase.StepsPerSecond());
-	rig.Shot(1);
-	rig.Shot(1);
-	rig.Step();
-	rig.Step();
-	KT1_CHECK_EQ(static_cast<int>(rig.Layers("flash")->added), 6);
-	rig.End(1);
-	KT1_CHECK_EQ(static_cast<int>(rig.Layers("dirt")->added), 5);
-	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 0);
-	rig.unit = true;
-	rig.End(2);
-	KT1_CHECK_EQ(static_cast<int>(rig.Layers("hit")->added), 2);
-	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 4);
 }
 
 KT1_RATE_CASE("SHOTT-IMPACT", "an energy hit implodes, releases and stains; at most stains_max stains live") {
@@ -327,4 +270,247 @@ KT1_RATE_CASE("SHOTT-STEADY", "steady steps allocate nothing") {
 	rig.Step(50);
 	rig.Step(50);
 	KT1_CHECK_EQ(AllocationCount(), before);
+}
+
+KT1_CASE("SHOTF-DRAW-OWNERSHIP", "readiness and successful world draws follow the current draw frame") {
+	DrawOwnership owner;
+	const uint32_t firstFrame = 11;
+	KT1_CHECK(!owner.Ready(firstFrame, true, true, true, 1));
+	owner.settledFrame = firstFrame;
+	KT1_CHECK(!owner.Ready(firstFrame, true, true, true, 0));
+	KT1_CHECK(!owner.Ready(firstFrame, true, true, false, 1));
+	KT1_CHECK(!owner.Ready(firstFrame, true, false, true, 1));
+	KT1_CHECK(owner.Ready(firstFrame, true, true, true, 1));
+	KT1_CHECK(!owner.InWorld(firstFrame));
+	KT1_CHECK(!owner.DidDraw(firstFrame) && owner.HasUndrawnPlan());
+
+	FollowerState fallback;
+	fallback.stains.push_back({{}, 4.0f, 1.0f, -1});
+	fallback.stains.push_back({{}, 4.0f, 1.0f, 7});
+	DiscardPendingStains(fallback);
+	KT1_CHECK(fallback.stains.size() == 1 && fallback.stains[0].decal == 7);
+
+	owner.worldFrame = firstFrame;
+	KT1_CHECK(owner.InWorld(firstFrame) && !owner.DidDraw(firstFrame));
+	owner.drawnFrame = firstFrame;
+	KT1_CHECK(owner.DidDraw(firstFrame) && !owner.HasUndrawnPlan());
+	KT1_CHECK_MSG(!owner.Ready(firstFrame, false, true, true, 1), "capture flips the rule off after Genesis");
+	KT1_CHECK_MSG(owner.Settled(firstFrame), "standalone defers until the final world draw decision");
+	KT1_CHECK_MSG(owner.DidDraw(firstFrame), "a later flip or reload does not transfer a submitted pass");
+	owner.settledFrame = 0;
+	KT1_CHECK_MSG(owner.DidDraw(firstFrame), "accepted reload invalidates readiness only");
+
+	const uint32_t nextFrame = firstFrame + 1;
+	KT1_CHECK_MSG(!owner.Ready(nextFrame, true, true, true, 1), "capture enables it before the host has settled");
+	KT1_CHECK(!owner.InWorld(nextFrame) && !owner.DidDraw(nextFrame));
+	owner.settledFrame = nextFrame;
+	KT1_CHECK(owner.Ready(nextFrame, true, true, true, 1));
+	KT1_CHECK(!owner.DidDraw(nextFrame) && owner.HasUndrawnPlan());
+}
+
+KT1_CASE("SHOTT-PRIM-MESH", "the shared slug is an eight-sided hull, pointed nose and shaded flat tail") {
+	const PrimMesh mesh = MakePrimMesh();
+	KT1_CHECK_EQ(static_cast<int>(mesh.size() / PRIM_VERTEX_FLOATS), 96);
+	for (int side = 0; side < PRIM_SIDES; ++side) {
+		const float* v = mesh.data() + side * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS;
+		KT1_CHECK(Near(v[2], -0.5f) && Near(v[10], 0.2f));     // tail and shoulder of the first triangle
+		KT1_CHECK(Near(v[34], 0.5f) && v[32] == 0.0f && v[33] == 0.0f);    // nose point
+		KT1_CHECK(Near(v[38], -0.5f) && Near(v[39], 0.6f));    // flat tail and its shade
+	}
+	KT1_CHECK(mesh[3] > mesh[4 * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS + 3]);
+}
+
+KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample and excludes stationary, collapsed and distant shots") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& recipe = rig.config.recipes[1];
+	recipe.prim.on = true;
+	recipe.prim.length = 3.5f;   // TEST-ONLY: the renderer consumes authored dimensions and faction colour
+	recipe.prim.radius = 0.625f;
+	recipe.prim.rgba[0] = 0.25f;
+	recipe.prim.rgba[1] = 0.5f;
+	recipe.prim.rgba[2] = 0.75f;
+	rig.scale = 0.0f;          // turning off ribbon and puff production must leave the geometry available
+	rig.world.ownerIcon = [](void*, int32_t owner) { return owner == 8; };
+	InitFollower(rig.state, rig.config, 1024);
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, recipe, false).prim);
+
+	ShotSample& moving = rig.Shot(1);
+	moving.preFramePos = {2.0f, 100.0f, 4.0f};
+	moving.pos = {10.0f, 100.0f, 8.0f};
+	moving.preFrameVelocity = {-300.0f * Rate::StepSeconds(), 0.0f, 0.0f};
+	moving.vel = {0.0f, 0.0f, 2.0f};    // a bounce changes velocity during the update
+	ShotSample& still = rig.Shot(1);
+	still.vel = still.preFrameVelocity = {};
+	ShotSample& far = rig.Shot(1);
+	far.preFramePos = {4500.0f, 100.0f, 0.0f};
+	far.pos = far.preFramePos;
+	ShotSample& tooFar = rig.Shot(1);
+	tooFar.preFramePos = {7000.0f, 100.0f, 0.0f};
+	tooFar.pos = tooFar.preFramePos;
+	rig.Shot(1).owner = 8;
+	rig.Step(-1, true);
+	RebuildPrims(rig.state, rig.config, 0.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
+	if (rig.state.prims.items.empty()) return;
+	const PrimInstance first = rig.state.prims.items.front();
+	KT1_CHECK(Near(first.centreLength[0], 2.0f) && Near(first.centreLength[2], 4.0f)
+		&& Near(first.centreLength[3], recipe.prim.length));
+	KT1_CHECK(Near(first.directionRadius[0], -1.0f) && Near(first.directionRadius[3], recipe.prim.radius));
+	KT1_CHECK(Near(first.colour[0], 0.25f) && Near(first.colour[1], 0.5f) && Near(first.colour[2], 0.75f));
+
+	RebuildPrims(rig.state, rig.config, 0.75f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 2);
+	KT1_CHECK(!rig.state.prims.items.empty() && Near(rig.state.prims.items.front().centreLength[0],
+		2.0f - 0.75f * 300.0f * Rate::StepSeconds()) && Near(rig.state.prims.items.front().centreLength[2], 4.0f));
+	KT1_CHECK(rig.state.stats.puffs == 0 && rig.state.stats.segments == 0 && rig.state.stats.prims == 0);
+	rig.End(1);
+	RebuildPrims(rig.state, rig.config, 1.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 1);
+
+	recipe.prim.radius = 0.0f;
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, recipe, false).prim);
+	recipe.prim.radius = 1.0f;
+	rig.state.prims.max = 0;
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, recipe, false).prim);
+	RebuildPrims(rig.state, rig.config, 1.0f);
+	KT1_CHECK(rig.state.prims.items.empty());
+}
+
+KT1_RATE_CASE("SHOTT-PRIM-STEER", "real reads derive displacement from the carried pose and offsets extrapolate it") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& recipe = rig.config.recipes[1];
+	recipe.prim.on = true;
+	recipe.prim.length = 4.0f;    // TEST-ONLY: visibly distinct position, forward offset and nose
+	recipe.prim.radius = 1.0f;
+	InitFollower(rig.state, rig.config, 1024);
+	ShotSample& shot = rig.Shot(1);     // id 1: even steps after adoption carry, odd steps read
+	shot.preFramePos = {2.0f, 100.0f, 1.0f};
+	shot.pos = {10.0f, 100.0f, 4.0f};
+	shot.preFrameVelocity = {4.0f, 0.0f, 0.0f};
+	shot.vel = {-9.0f, 0.0f, 0.0f};
+	rig.Step(-1, true);
+
+	const auto expect = [&](float offset, float x, float z, float dirX, float dirZ) {
+		RebuildPrims(rig.state, rig.config, offset);
+		KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), 1);
+		if (rig.state.prims.items.empty()) return;
+		const PrimInstance& p = rig.state.prims.items[0];
+		KT1_CHECK(Near(p.centreLength[0], x) && Near(p.centreLength[2], z));
+		KT1_CHECK(Near(p.directionRadius[0], dirX) && Near(p.directionRadius[2], dirZ));
+	};
+	expect(0.0f, 2.0f, 1.0f, 1.0f, 0.0f);
+	expect(0.75f, 5.0f, 1.0f, 1.0f, 0.0f);
+
+	shot.preFramePos = {9.0f, 100.0f, -2.0f};
+	shot.pos = {16.0f, 100.0f, 12.0f};
+	shot.vel = {-9.0f, 0.0f, 0.0f};
+	rig.Step(-1, true);
+	const float directionLength = std::sqrt(58.0f);
+	expect(0.0f, 9.0f, -2.0f, 7.0f / directionLength, -3.0f / directionLength);
+	expect(0.5f, 12.5f, -3.5f, 7.0f / directionLength, -3.0f / directionLength);
+
+	shot.preFramePos = {16.0f, 100.0f, 12.0f};
+	shot.pos = {7.0f, 100.0f, 14.0f};
+	shot.vel = {5.0f, 0.0f, 5.0f};
+	rig.Step(-1, true);
+	// The carried step ignores actual new values and advances by the previous displacement.
+	expect(0.5f, 19.5f, -6.5f, 7.0f / directionLength, -3.0f / directionLength);
+
+	shot.preFramePos = {16.0f, 100.0f, -8.0f};
+	shot.pos = {22.0f, 100.0f, 17.0f};
+	shot.vel = {8.0f, 0.0f, -1.0f};
+	rig.Step(-1, true);
+	// Displacement is the current pre-step position minus the carried position.
+	expect(0.5f, 16.0f, -9.5f, 0.0f, -1.0f);
+
+	++rig.step;      // a gap drops interpolation history, as the Lua plan does
+	shot.preFramePos = {30.0f, 100.0f, 40.0f};
+	shot.preFrameVelocity = {0.0f, 0.0f, 8.0f};
+	shot.pos = {34.0f, 100.0f, 43.0f};
+	shot.vel = {8.0f, 0.0f, 0.0f};
+	rig.Step(-1, true);
+	expect(0.75f, 30.0f, 46.0f, 0.0f, 1.0f);
+}
+
+KT1_CASE("SHOTT-PRIM-GL-STATE", "scoped prim state restores pre-bound objects and separate blend factors on draw and failed setup") {
+	struct Device {
+		PrimBindings objects{17, 23, 41};
+		PrimRaster raster{false, false, true, true, 3, 5, 7, 11, 13};
+		int rasterWrites = 0;
+		PrimBindings ReadBindings() const { return objects; }
+		PrimRaster ReadRaster() const { return raster; }
+		void WriteBindings(const PrimBindings& value) { objects = value; }
+		void WriteRaster(const PrimRaster& value) { raster = value; ++rasterWrites; }
+	} device;
+	const auto before = device.objects;
+	const auto raster = device.raster;
+	const auto failSetup = [&]() {
+		const PreservePrimState caller(device, false);
+		device.objects = {29, 0, 0};   // shader/VAO upload failed after changing foreign bindings
+		return false;
+	};
+	KT1_CHECK(!failSetup());
+	KT1_CHECK(device.objects == before && device.raster == raster && device.rasterWrites == 0);
+	{
+		const PreservePrimState caller(device, true);
+		device.objects = {};
+		device.raster = {true, true, true, false, 31, 37, 43, 37, 43};
+	}
+	KT1_CHECK(device.objects == before && device.raster == raster && device.rasterWrites == 1);
+}
+
+KT1_RATE_CASE("SHOTT-CAPTURE-TRAIL-HISTORY", "capture-off steps retain visible strip, wake and arc geometry for the held on frame") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.scale = 2.0f;
+	ShotRecipe& recipe = rig.config.recipes[0];
+	recipe.dash = recipe.thread = recipe.ribbon;
+	recipe.dash.look = "dash";
+	recipe.thread.look = "thread";
+	recipe.wake.on = true;
+	recipe.wake.look = "wake";
+	recipe.wake.life = 2.0f;
+	recipe.wake.max_depth = 20.0f;
+	recipe.wake.w0 = recipe.wake.w1 = 1.0f;
+	recipe.family = true;
+	recipe.arc.on = true;
+	recipe.arc.every_s = Rate::StepSeconds();
+	recipe.arc.life = 2.0f;
+	recipe.arc.length = 12.0f;
+	recipe.arc.pieces = 2;
+	recipe.arc.w0 = recipe.arc.w1 = 1.0f;
+	for (const char* name : {"dash", "thread", "wake"}) rig.config.ribbon_looks.push_back({name, {}});
+	InitFollower(rig.state, rig.config, 1024);
+	ShotSample& shot = rig.Shot(0);
+	shot.pos.y = -5.0f;
+
+	DrawOwnership owner;
+	uint32_t frame = 1;
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i, ++frame) {
+		KT1_CHECK(owner.BeginPlan(rig.step));
+		rig.Step();
+		KT1_CHECK(!owner.Ready(frame, false, true, true, 1) && !owner.DidDraw(frame));
+	}
+	for (const char* name : {"smoke", "dash", "thread", "wake", "hot"}) {
+		const auto* pool = rig.Ribbons(name);
+		KT1_CHECK(pool != nullptr && pool->core.used > 0 && pool->head.used == 0);
+		const auto& written = pool->core.slots[0];
+		KT1_CHECK(written.p0t[0] != written.p1t[0]);
+	}
+	KT1_CHECK(rig.state.stats.wake > 0 && rig.state.stats.arcs > 0);
+
+	// Capture flips without another sim step. Only the head should change with draw offset.
+	owner.settledFrame = frame;
+	KT1_CHECK(owner.Ready(frame, true, true, true, 1) && !owner.BeginPlan(rig.step - 1));
+	const uint32_t segments = rig.state.stats.segments;
+	rig.Heads(0.25f);
+	const float quarter = rig.Ribbons("smoke")->head.slots[0].p1t[0];
+	rig.Heads(0.75f);
+	const float threeQuarters = rig.Ribbons("smoke")->head.slots[0].p1t[0];
+	KT1_CHECK(Near(threeQuarters - quarter, shot.vel.x / 2.0f));
+	for (const char* name : {"smoke", "dash", "thread"}) {
+		const auto* pool = rig.Ribbons(name);
+		KT1_CHECK(pool->head.used == 1 && pool->core.used > 0);
+		KT1_CHECK(Near(pool->head.slots[0].p1t[0], threeQuarters));
+	}
+	KT1_CHECK(rig.state.stats.segments == segments);
 }

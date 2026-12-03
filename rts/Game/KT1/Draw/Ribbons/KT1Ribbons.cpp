@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Ribbons (version 1). Shot ribbons drawn by the engine: the trail strips of weapon projectiles in view, in place of the
+// KT1 rule: Ribbons (version 2). Shot ribbons drawn by the engine: the trail strips of weapon projectiles in view, in place of the
 // Lua shot follower's ribbon work (game-build docs/engine/NATIVE-RIBBONS-SPEC.md, docs/engine/rules/ribbons.md).
 //
 // Replaces:   the ribbon part (core, dash, thread) of LuaRules/Gadgets/gfx_shots.lua; puffs, bodies, prims and wakes stay there.
@@ -20,6 +20,7 @@
 //                                                  planMs, drawMs, frames, drawFrames, heavy }
 //                                                  (counts of the last frame; ms and frames add up since the start)
 //             Spring.KT1.Ribbons.SetLimits(t)   t = { limiting, extrasMax, lifeMax, lifeK, cap, setting, scale }: any subset
+//             Spring.KT1.Ribbons.SetLuaFallback(on) -> suspend standalone strips while Lua is the fallback owner
 //             Spring.KT1.Ribbons.Config()       -> the plan numbers in use
 // Rule:       the follower's, step for step (gfx_shots.lua GameFrame and Bodies; LuaUI/fx/shots.lua S.*): each game frame, the shots in
 //             the camera view with a ribbon recipe that the viewer may see get a band by camera distance, are eligible by the setting,
@@ -33,6 +34,7 @@
 // KT1 lint: allow-file file-size owner vfx-pilot, no work package card names a split yet
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -47,6 +49,8 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Ribbons/RibbonsConfig.h"
+#include "Game/KT1/Draw/ShotFollower/ShotFollowerApi.h"
+#include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
@@ -64,6 +68,8 @@
 #include "Sim/Weapons/WeaponDef.h"   // KT1 lint: allow draw-sim-include reads live projectiles; owner vfx-pilot, no work package card names the move yet
 #include "Sim/Weapons/WeaponDefHandler.h"   // KT1 lint: allow draw-sim-include reads live projectiles; owner vfx-pilot, no work package card names the move yet
 #include "System/Config/ConfigHandler.h"
+#include "System/EventClient.h"
+#include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
 
@@ -181,6 +187,15 @@ struct Pool {
 	VAO vao, headVao;
 	bool glReady = false;
 
+	void Clear() {
+		// Only the first 'used' slots draw. Fresh writes upload those slots before they are read again.
+		next = used = 0;
+		lo = hi = -1;
+		runs.clear();
+		lastEnd = 0.0f;
+		heads.clear();
+	}
+
 	void Add(const Seg& s) {
 		const int slot = next;
 		ring[slot] = s;
@@ -196,8 +211,20 @@ struct Pool {
 using Cap = RibbonsConfig::Cap;
 
 class Ribbons : public Rule {
+	// The registry's alpha pass comes before both native World and the Lua hosted draw.
+	class FallbackClient final : public CEventClient {
+	public:
+		explicit FallbackClient(Ribbons& owner) : CEventClient("[KT1RibbonsFallback]", ORDER, false), ribbons(owner) {}
+		bool WantsEvent(const std::string& name) override { return name == "DrawWorld"; }
+		void DrawWorld() override { ribbons.FinishWorldDraw(); }
+
+	private:
+		static constexpr int ORDER = std::numeric_limits<int>::max() / 2 + 1;   // DESIGN: draw after the Lua DrawWorld handles
+		Ribbons& ribbons;
+	};
+
 public:
-	Ribbons() : Rule({"Ribbons", 1, false, "LuaRules/Gadgets/gfx_shots.lua (ribbon parts)", false}) {}
+	Ribbons() : Rule({"Ribbons", 2, false, "LuaRules/Gadgets/gfx_shots.lua (ribbon parts)", false}) {}
 
 	void LoadConfig(const LuaTable& t) override {
 		caps.clear();
@@ -267,6 +294,7 @@ public:
 
 	void Start() override {
 		started = true;
+		eventHandler.AddClient(&fallback);
 		const int n = weaponDefHandler->NumWeaponDefs();
 		defs.assign(n, WeaponRibbon{});
 		int withRibbon = 0;
@@ -298,8 +326,43 @@ public:
 	}
 
 	void DrawWorld() override {
-		if (globalRendering->drawFrame == lastDrawFrame) return;
+		if (luaFallback || globalRendering->drawFrame == lastDrawFrame) return;
 		lastDrawFrame = globalRendering->drawFrame;
+		if (ShotFollower::DeferStandaloneRibbons()) {
+			deferredFrame = lastDrawFrame;
+			return;
+		}
+		DrawFallback();
+	}
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "Stats", LStats);
+		LuaPushRawNamedCFunc(L, "SetLimits", LSetLimits);
+		if (!CLuaHandle::GetHandleSynced(L)) LuaPushRawNamedCFunc(L, "SetLuaFallback", LSetLuaFallback);
+		LuaPushRawNamedCFunc(L, "Config", LConfig);
+		LuaPushRawNamedCFunc(L, "Debug", LDebug);
+	}
+
+private:
+	void FinishWorldDraw() {
+		if (deferredFrame == 0 || deferredFrame != globalRendering->drawFrame) return;
+		deferredFrame = 0;
+		if (ShotFollower::DidDraw()) ClearTrails();
+		else if (Enabled() && !luaFallback) DrawFallback();
+	}
+
+	void ClearTrails() {
+		if (lastFrame < 0) return;
+		// A new owner starts from current projectile points.
+		shots.clear();
+		live.clear();
+		for (auto& pool : pools) pool->Clear();
+		lastFrame = -1;
+		stShots = stRibbons = stCapped = stDraws = 0;
+		heavyNow = false;
+	}
+
+	void DrawFallback() {
 		const spring_time t0 = spring_gettime();
 		if (gs->frameNum != lastFrame) { Plan(gs->frameNum); lastFrame = gs->frameNum; }
 		const spring_time t1 = spring_gettime();
@@ -310,14 +373,6 @@ public:
 		drawFrames += 1;
 	}
 
-	void PushLua(lua_State* L) override {
-		LuaPushRawNamedCFunc(L, "Stats", LStats);
-		LuaPushRawNamedCFunc(L, "SetLimits", LSetLimits);
-		LuaPushRawNamedCFunc(L, "Config", LConfig);
-		LuaPushRawNamedCFunc(L, "Debug", LDebug);
-	}
-
-private:
 	// ---- definitions
 	static const std::string* Str(const WeaponDef* wd, const std::string& key) {
 		const auto it = wd->customParams.find("kt1_ribbons_" + key);
@@ -685,6 +740,17 @@ private:
 		LuaPushNamedBool(L, "heavy", r->heavyNow);
 		return 1;
 	}
+	static int LSetLuaFallback(lua_State* L) {
+		Ribbons* r = Self();
+		if (r == nullptr || CLuaHandle::GetHandleSynced(L)) return 0;
+		const bool on = lua_toboolean(L, 1);
+		if (r->luaFallback != on) {
+			r->luaFallback = on;
+			r->deferredFrame = 0;
+			r->ClearTrails();
+		}
+		return 0;
+	}
 	static int LSetLimits(lua_State* L) {
 		Ribbons* r = Self();
 		if (r == nullptr || !lua_istable(L, 1)) return 0;
@@ -756,6 +822,8 @@ private:
 	std::unordered_map<int, Emitter> live;
 	std::vector<Shot> shots;
 	int lastFrame = -1; unsigned int lastDrawFrame = ~0u;
+	uint32_t deferredFrame = 0;
+	bool luaFallback = false;
 	bool heavyNow = false;
 	// GL
 	bool glTried = false;
@@ -765,6 +833,7 @@ private:
 	// stats
 	int stShots = 0, stRibbons = 0, stCapped = 0, stDraws = 0; long stSegments = 0, shotsSum = 0;
 	double planMs = 0, drawMs = 0; long frames = 0, drawFrames = 0;
+	FallbackClient fallback{*this};
 };
 
 } // namespace

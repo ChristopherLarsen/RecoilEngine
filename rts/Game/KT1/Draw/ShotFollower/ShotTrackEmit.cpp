@@ -25,7 +25,6 @@ constexpr float ENTER_RISE = 0.8f;            // DESIGN: share of the burst's sp
 constexpr float LIFE_LOW = 0.85f;             // DESIGN: a puff lives 0.85 to 1.15 of its life unless its recipe says
 constexpr float LIFE_SPAN = 0.3f;             // DESIGN
 constexpr float CORE_LIFE_S = 0.0666667f;     // DESIGN (gfx_shots.lua FamilyFrame): the dark core's two frames
-constexpr int32_t MAX_ARC_PIECES = 32;        // DESIGN: points of one arc at most
 
 float Jittered(float life, Random& random) { return life * (LIFE_LOW + LIFE_SPAN * random.Unit()); }
 
@@ -158,7 +157,7 @@ void Arc(Ctx& c, Slot slot, const ArcPart& arc) {
 void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float lifeK, Random& random) {
 	const bool pooled = !p.pfx.empty();
 	ParticlePool* pool = pooled ? LayerPoolOf(c.s, p.pfx.front().code) : PuffPoolOf(c.s, p.pool);
-	if (pool == nullptr) return;
+	if (pool == nullptr || pool->slots.empty()) return;
 	if (!c.s.puffBudget.Admit()) {
 		++c.s.stats.puffsCapped;
 		return;
@@ -178,6 +177,7 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 	add.drag = PUFF_DRAG;
 	KT1::FxDraw::AddParticle(*pool, add);
 	++c.s.stats.puffs;
+	if (pooled) ++c.s.stats.pfxTrail;
 }
 
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
@@ -234,8 +234,9 @@ void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r) {
 	}
 }
 
-void EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed) {
-	if (list.empty()) return;
+uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed) {
+	if (list.empty()) return 0;
+	uint32_t added = 0;
 	const float depth = Plan::ViewDepth(pos.x, pos.y, pos.z, c.in.camera.x, c.in.camera.y, c.in.camera.z, c.in.forward.x,
 		c.in.forward.y, c.in.forward.z, c.in.detailScale);
 	const Vec3 up{0.0f, 1.0f, 0.0f};
@@ -245,13 +246,16 @@ void EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, con
 	for (const PoolLayer& layer : list) {
 		if (layer.cutoff >= 0.0f && depth > layer.cutoff) continue;
 		ParticlePool* pool = LayerPoolOf(c.s, layer.code);
-		if (pool == nullptr) continue;
+		if (pool == nullptr || pool->slots.empty()) continue;
+		const uint32_t before = pool->added;
 		const Vec3 axis = layer.along != 0.0f ? along : up;
 		const float cosMax = std::cos(std::min(180.0f, layer.spread) * TAU / 360.0f);     // DESIGN: degrees
 		for (const Birth& birth : layer.births)
 			for (int n = 0; n < birth.count; ++n)
 				OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random);
+		added += pool->added - before;
 	}
+	return added;
 }
 
 // an energy family's frame: its arc, trail waves, puffs falling in to the shot, and the dark core riding with it

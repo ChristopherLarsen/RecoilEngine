@@ -7,6 +7,7 @@
 #ifndef KT1_SHOT_RECIPE_H
 #define KT1_SHOT_RECIPE_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -65,9 +66,9 @@ struct Birth {
 	}
 };
 
-// one layer of a pooled impact, muzzle or trail: particles of the pool `code`
+// One layer of a pooled impact, muzzle or trail. The bake keys distinct specs separately, even if source codes match.
 struct PoolLayer {
-	std::string code;                 // DATA: the pool (layers of one code share it)
+	std::string code;                 // DATA: pool identity shared by aliases of this spec
 	std::string role;                 // DATA: palette role of the colour
 	std::string file;                 // DATA: the texture
 	float dark = 0.0f;                // DATA
@@ -231,6 +232,7 @@ struct BodyPart : RecipeColour {
 	}
 };
 
+constexpr int32_t MAX_ARC_PIECES = 32;   // DESIGN: points of one arc at most
 struct ArcPart : RecipeColour {
 	bool on = false;                  // DATA
 	float w0 = 0.0f;                  // DATA

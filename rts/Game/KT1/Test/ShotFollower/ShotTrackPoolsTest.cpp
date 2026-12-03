@@ -1,0 +1,256 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Engine-free coverage for shot recipes, particle pools and pooled impacts.
+
+#include "../KT1Test.h"
+#include "ShotTrackFixture.h"
+
+#include <algorithm>
+#include <optional>
+
+#include "Game/KT1/Core/DrawHost/UnitSphere.h"
+
+using namespace KT1::ShotFollower;
+using namespace KT1::Test::ShotTrackFixture;
+using KT1::Core::Rate;
+using KT1::Core::Fx::WeaponFx;
+
+KT1_RATE_CASE("SHOTT-LAYERS", "a pooled look makes its muzzle once and its impact by what is at the end point") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+	rig.Step();
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("flash")->added), 6);
+	rig.End(1);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("dirt")->added), 5);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 0);
+	rig.unit = true;
+	rig.End(2);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("hit")->added), 2);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("frag")->added), 4);
+}
+
+KT1_RATE_CASE("SHOTT-POOLED-HIT-SPHERE", "pooled impact selects by unit midpoint including an off-camera contact on the boundary") {
+	Rig rig(testCase.StepsPerSecond());
+	const float radius = rig.config.track.unit_hit_radius;
+	struct HitUnit { Vec3 offset; float bodyRadius; bool inCamera; };
+	HitUnit large{{25.0f, 0.0f, 0.0f}, 12.0f, true}, offCamera{{0.0f, 0.0f, radius}, 1.0f, false};
+	rig.world.unitNear = [](void* ctx, const Vec3& centre, float radius) {
+		const auto& unit = *static_cast<const HitUnit*>(ctx);
+		const Vec3 mid{centre.x + unit.offset.x, centre.y + unit.offset.y, centre.z + unit.offset.z};
+		return KT1::WithinUnitSphere(centre, mid, radius * radius);
+	};
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+
+	rig.world.ctx = &large;
+	rig.End(1);
+	KT1_CHECK(large.bodyRadius > large.offset.x - radius);
+	KT1_CHECK(rig.state.stats.pfxLand == 5 && rig.state.stats.pfxUnit == 0);
+	rig.world.ctx = &offCamera;
+	rig.End(2);
+	KT1_CHECK(!offCamera.inCamera && rig.state.stats.pfxUnit == 2 && rig.state.stats.pfxFrag == 4);
+}
+
+static ShotRecipe& ConfigurePooledBolt(Rig& rig) {
+	ShotRecipe& r = rig.config.recipes[1];
+	// TEST-ONLY: same picture, different draw orientation and timed bursts.
+	PoolLayer land = Layer("land.HIT-2", 2);
+	land.file = "bitmaps/fx_lib/glow_soft.png";
+	land.straight = true;
+	land.ramp.resize(KT1::FxDraw::RAMP_KEYS);
+	land.flat = true;
+	land.cutoff = 1200.0f;   // PARITY:G0-WVFXCMD layer extent (synthetic boundary control)
+	land.births.push_back({2.0f * Rate::StepSeconds(), 1});
+	PoolLayer unit = land;
+	unit.code = "unit.HIT-2";
+	unit.flat = false;
+	unit.births = {{0.0f, 1}};
+	PoolLayer muzzle = unit;
+	muzzle.code = "MUZ-1";
+	muzzle.dark = 1.0f;
+	muzzle.straight = false;
+	PoolLayer frag = unit;
+	frag.code = "FRAG";
+	frag.stretch = true;
+	frag.grid_rows = 4;
+	frag.straight = false;
+	frag.cutoff = 240.0f;   // PARITY:G0-WVFXCMD fragment extent (synthetic boundary control)
+	PoolLayer trail = unit;
+	trail.code = "TRL-1";
+	trail.elong = 3.0f;
+	r.land = {land};
+	r.unit_hit = {unit};
+	r.muzzle = {muzzle};
+	r.fragments = {frag};
+	r.puffs.pfx = {trail};
+	r.puffs.every_s = Rate::StepSeconds();
+	r.puffs.rate = 100.0f;          // PARITY:G0-WVFXCMD flight trail
+	r.puffs.pack_speed = 136.0f;    // PARITY:G0-WVFXCMD pack speed, 17 map units per second
+	r.puffs.cutoff = land.cutoff;
+	r.puffs.layer_cutoff = true;
+	r.puffs.life = 0.5f;
+	r.puffs.s0 = 1.0f;
+	r.puffs.s1 = 2.0f;
+	r.puffs.rgba[3] = 0.0f;   // the texture ramp supplies the particle's coverage
+	InitFollower(rig.state, rig.config, 1024);
+	return r;
+}
+
+KT1_RATE_CASE("SHOTT-POOLED-RECIPE", "textured trail plus muzzle, ground hit, unit hit and fragments use their own drawable pools") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = ConfigurePooledBolt(rig);
+	const RecipeCoverage coverage = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(coverage.puffs && coverage.pfx.trail && coverage.pfx.muzzle == 1 && coverage.pfx.land == 1
+		&& coverage.pfx.unit == 1 && coverage.pfx.frag == 1);
+	KT1_CHECK(rig.Layers("land.HIT-2")->config.flat && !rig.Layers("unit.HIT-2")->config.flat);
+	KT1_CHECK(Near(rig.Layers("TRL-1")->config.elong, 3.0f));
+	KT1_CHECK(!rig.Layers("MUZ-1")->config.premul && rig.Layers("MUZ-1")->config.look == "smoke");
+	KT1_CHECK(rig.Layers("FRAG")->config.premul && rig.Layers("FRAG")->config.look == "spark" && rig.Layers("FRAG")->config.grid_rows == 4);
+
+	// TEST-ONLY: the rig's shot is faster than the authored pack. Puffs must scale count and shorten life.
+	rig.camera.y = 100.0f + 239.0f;
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+	const float lifeFactor = r.puffs.pack_speed / 300.0f;
+	const int oneStep = static_cast<int>(r.puffs.rate * Rate::StepSeconds() / lifeFactor);
+	const auto* stream = rig.Layers("TRL-1");
+	KT1_CHECK(rig.state.stats.pfxTrail == 2u * oneStep);
+	KT1_CHECK(stream->slots[0].velLife[3] < r.puffs.life && stream->slots[0].velLife[3] > 0.0f);
+	KT1_CHECK(Near(stream->slots[0].posBirth[0] - stream->slots[1].posBirth[0], rig.samples[0].vel.x / oneStep));
+	rig.Step();
+	const int twoSteps = static_cast<int>(2.0f * r.puffs.rate * Rate::StepSeconds() / lifeFactor);
+	KT1_CHECK(rig.state.stats.pfxMuzzle == 2 && rig.state.stats.pfxTrail == 2u * twoSteps);
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 0 && rig.state.stats.pfxFrag == 0);
+	KT1_CHECK(Near(rig.Layers("land.HIT-2")->slots[2].posBirth[3] - rig.Layers("land.HIT-2")->slots[0].posBirth[3],
+		2.0f * Rate::StepSeconds()));
+	rig.unit = true;
+	rig.End(2);
+	KT1_CHECK(rig.state.stats.pfxLand == 3 && rig.state.stats.pfxUnit == 1 && rig.state.stats.pfxFrag == 1);
+
+	// Refresh the tracks and move the camera, once just outside each independent cutoff.
+	InitFollower(rig.state, rig.config, 1024);
+	rig.camera.y = 100.0f + 241.0f;
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxUnit == 1 && rig.state.stats.pfxFrag == 0);
+	KT1_CHECK(rig.state.stats.pfxMuzzle > 0 && rig.state.stats.pfxTrail > 0);
+
+	InitFollower(rig.state, rig.config, 1024);
+	rig.camera.y = 100.0f + 1199.0f;
+	rig.unit = false;
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxMuzzle > 0 && rig.state.stats.pfxTrail > 0 && rig.state.stats.pfxLand == 3);
+	InitFollower(rig.state, rig.config, 1024);
+	rig.camera.y = 100.0f + 1201.0f;
+	rig.Step();
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxMuzzle == 0 && rig.state.stats.pfxTrail == 0 && rig.state.stats.pfxLand == 0);
+
+	// A matching menu recipe and an available image cannot cover the wrong pool transform.
+	ShotRecipe wrong = r;
+	wrong.land[0].code = r.unit_hit[0].code;
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, wrong, false).pfx.land == 0);
+	wrong = r;
+	wrong.muzzle[0].births.clear();
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, wrong, false).pfx.muzzle == 0);
+	rig.Layers("TRL-1")->slots.clear();
+	const RecipeCoverage missing = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(!missing.pfx.trail && !missing.puffs && missing.pfx.land == 1);
+}
+
+KT1_CASE("SHOTF-RECIPE-RELOAD", "missing and rejected reloads preserve recipes; an accepted empty replacement releases them") {
+	using KT1::Data::Strictness;
+	FollowerConfig config;
+	KT1_CHECK(config.recipes.empty());
+	KT1_CHECK(ReadFollowerConfig(R"({"recipes":[{"name":"missile.hum.s"}]})", Strictness::Dev, config).accepted);
+	KT1_CHECK(config.recipes.size() == 1 && config.recipes[0].name == "missile.hum.s");
+	KT1_CHECK(!ReadFollowerConfig(std::nullopt, Strictness::Dev, config).accepted);
+	KT1_CHECK(!ReadFollowerConfig("{", Strictness::Release, config).accepted);
+	KT1_CHECK(config.recipes.size() == 1 && config.recipes[0].name == "missile.hum.s");
+	KT1_CHECK(!ReadFollowerConfig(R"({"recipes":[{"name":"bolt.hum.s","typo":true}]})", Strictness::Dev, config).accepted);
+	KT1_CHECK(config.recipes.size() == 1 && config.recipes[0].name == "missile.hum.s");
+	KT1_CHECK(ReadFollowerConfig(R"({"recipes":[]})", Strictness::Dev, config).accepted);
+	KT1_CHECK(config.recipes.empty());
+}
+
+
+KT1_CASE("SHOTF-WEAPON-COVERAGE", "weapon mapping uses the exact variant, then base, and excludes missing weapons") {
+	KT1::FxDraw::KeyTable keys;
+	WeaponFx weapon;
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
+
+	std::copy_n("missile", sizeof("missile"), weapon.fxClass);
+	std::copy_n("orbital", sizeof("orbital"), weapon.fxVariant);
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
+	KT1::FxDraw::BuildKeys(keys, {"missile.hum.s"});
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == 0);
+	KT1::FxDraw::BuildKeys(keys, {"missile.hum.s", "missile.hum.s.orbital"});
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == 1);
+
+	std::copy_n("bolt", sizeof("bolt"), weapon.fxClass);
+	KT1_CHECK(WeaponRecipeKey(keys, weapon) == KT1::Core::Fx::NO_KEY);
+}
+
+
+KT1_RATE_CASE("SHOTT-PART-COVERAGE", "recipe names, unsupported parts and missing pools cannot stand in for drawable parts") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe incomplete;
+	incomplete.name = "missile.hum.s";
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, incomplete, false).Any());
+	incomplete.prim.on = true;
+	incomplete.prim.length = 8.0f;
+	incomplete.prim.radius = 1.0f;
+	incomplete.muzzle = {Layer("unsupported", 2)};
+	KT1_CHECK(!DescribeRecipeCoverage(rig.state, incomplete, false).Any());
+
+	ShotRecipe r = rig.config.recipes[0];
+	r.body.width = 2.0f;
+	r.puffs.s0 = 1.0f;
+	r.dash = r.ribbon;
+	r.thread = r.ribbon;
+	r.thread.look = "missing";
+	r.extra_puffs = {r.puffs, r.puffs};
+	r.extra_puffs[1].pool = "missing";
+	r.enter_water = {Burst{}, Burst{}};
+	r.enter_water[0].pool = "bubble";
+	r.enter_water[0].count = 2;
+	r.enter_water[0].life = 1.0f;
+	r.enter_water[0].s0 = 1.0f;
+	r.impact.on = true;
+	r.impact.stain_size = 2.0f;
+	r.impact.stain_life = 1.0f;
+	r.impact.waves.count = 1;
+	r.impact.waves.life = 1.0f;
+	r.impact.waves.s1 = 2.0f;
+	RecipeCoverage parts = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(parts.ribbon && parts.dash && !parts.thread && parts.body && parts.puffs);
+	KT1_CHECK(parts.extraPuffs == 1 && parts.enterWater == 1);
+	KT1_CHECK(parts.impact.waves && !parts.impact.stain && !parts.impact.release);
+	KT1_CHECK(DescribeRecipeCoverage(rig.state, r, true).impact.stain);
+
+	r.ribbon.w0 = r.ribbon.w1 = 0.0f;
+	r.body.width = 0.0f;
+	r.puffs.life = 0.0f;
+	rig.state.puffs[2].slots.clear();
+	parts = DescribeRecipeCoverage(rig.state, r, false);
+	KT1_CHECK(!parts.ribbon && !parts.dash && !parts.body && !parts.puffs);
+	KT1_CHECK(parts.enterWater == 0 && !parts.impact.Any());
+}
+
+KT1_RATE_CASE("SHOTT-TRANSPARENT-PARTS", "authored transparent strips and analytic streams keep their coverage with real pools") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe recipe = rig.config.recipes[0];
+	recipe.ribbon.rgba[3] = recipe.puffs.rgba[3] = 0.0f;
+	recipe.puffs.s0 = 1.0f;
+	RecipeCoverage coverage = DescribeRecipeCoverage(rig.state, recipe, false);
+	KT1_CHECK(coverage.ribbon && coverage.puffs);
+	recipe.ribbon.look = "absent";
+	recipe.puffs.pool.clear();
+	coverage = DescribeRecipeCoverage(rig.state, recipe, false);
+	KT1_CHECK(!coverage.ribbon && !coverage.puffs);
+}

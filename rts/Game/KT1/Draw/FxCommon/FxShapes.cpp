@@ -24,33 +24,48 @@ template<class T> bool Push(InstanceList<T>& list, const T& item) {
 void InitRibbons(RibbonPool& pool, const RibbonPoolConfig& config) {
 	pool.config = config;
 	pool.slots.assign(static_cast<size_t>(std::max(config.max, 0)), RibbonSegment{});
-	pool.next = pool.used = 0;
-	pool.dirtyLo = pool.dirtyHi = 0;
-	pool.lastEnd = 0.0f;
+	pool.writes = 0;
+	ClearRibbons(pool);
 }
 
-// KT1 hot
-void AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPoint& to, const RibbonStyle& style, float u0) {
-	const int32_t size = static_cast<int32_t>(pool.slots.size());
-	if (size == 0) return;
-	const int32_t slot = pool.next;
-	pool.slots[slot] = {{from.pos.x, from.pos.y, from.pos.z, from.time}, {to.pos.x, to.pos.y, to.pos.z, to.time},
-		{style.width0, style.width1, style.life, u0}, {style.color.r, style.color.g, style.color.b, style.color.a}};
+namespace {
+void MarkRibbonDirty(RibbonPool& pool, int32_t slot) {
 	if (pool.dirtyHi <= pool.dirtyLo) {
 		pool.dirtyLo = slot;
 		pool.dirtyHi = slot + 1;
-	} else if (slot < pool.dirtyLo) {     // wrapped since the last upload: all of it
-		pool.dirtyLo = 0;
-		pool.dirtyHi = size;
-	} else {
-		pool.dirtyHi = std::max(pool.dirtyHi, slot + 1);
+		return;
 	}
+	pool.dirtyLo = std::min(pool.dirtyLo, slot);
+	pool.dirtyHi = std::max(pool.dirtyHi, slot + 1);
+}
+} // namespace
+
+// KT1 hot
+RibbonWrite AddSegment(RibbonPool& pool, const RibbonPoint& from, const RibbonPoint& to, const RibbonStyle& style, float u0) {
+	const int32_t size = static_cast<int32_t>(pool.slots.size());
+	if (size == 0) return 0;
+	const int32_t slot = pool.next;
+	pool.slots[slot] = {{from.pos.x, from.pos.y, from.pos.z, from.time}, {to.pos.x, to.pos.y, to.pos.z, to.time},
+		{style.width0, style.width1, style.life, u0}, {style.color.r, style.color.g, style.color.b, style.color.a}};
+	MarkRibbonDirty(pool, slot);
 	pool.next = (slot + 1) % size;
 	pool.used = std::min(pool.used + 1, size);
 	pool.lastEnd = std::max(pool.lastEnd, to.time + style.life);
+	return ++pool.writes;
 }
 
-// empties the pool: nothing past `used` is drawn, so the old slots stay as they are (a head pool is cleared every step)
+void SetRibbonContinued(RibbonPool& pool, RibbonWrite write, bool continued) {
+	if (write == 0 || write > pool.writes || pool.writes - write >= static_cast<RibbonWrite>(pool.used)) return;
+	const size_t capacity = pool.slots.size();
+	const size_t age = static_cast<size_t>(pool.writes - write);
+	const int32_t slot = static_cast<int32_t>((static_cast<size_t>(pool.next) + capacity - 1 - age) % capacity);
+	const float flag = continued ? 1.0f : 0.0f;
+	if (pool.slots[slot].continued == flag) return;
+	pool.slots[slot].continued = flag;
+	MarkRibbonDirty(pool, slot);
+}
+
+// Nothing past used is drawn, so transient pools can be refilled without clearing the slot storage.
 void ClearRibbons(RibbonPool& pool) {
 	pool.next = pool.used = 0;
 	pool.dirtyLo = pool.dirtyHi = 0;

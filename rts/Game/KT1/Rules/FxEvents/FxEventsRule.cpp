@@ -23,6 +23,8 @@
 
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
 
+#include "Game/KT1/KT1Registry.h"
+
 #include <string>
 #include <string_view>
 #include <utility>
@@ -92,7 +94,8 @@ void System::Start() {
 	publisher.reset();
 	if (!checking) {
 		publisher = std::make_unique<Publisher>();
-		publisher->Start(drawDefs, config.work, gs->frameNum);
+		const Rule* follower = Registry::Get().Find("ShotFollower");
+		publisher->Start(drawDefs, config.work, gs->frameNum, follower != nullptr && follower->SwitchMode() == Rule::Mode::On);
 	}
 	const Core::Fx::FxCapacity capacity = {MAX_UNITS, MAX_FEATURES, static_cast<int32_t>(weaponDefHandler->NumWeaponDefs())};
 	Core::Fx::InitFx(state, config, capacity, options.hasScale ? options.scale : config.core.scale);

@@ -3,26 +3,42 @@
 // Reread, Slot, FanRegister, Emit for the ribbon look, the selection re-key, the sync beat, the totals and the hover pick).
 // Engine-free: the engine reads come through RibbonReader; the instances go into a CPU copy of the GPU buffer (inst, with
 // each instance's unit in unitOf) and the ranges written are listed in uploads for the draw side to copy.
-// Differs from the Lua (named in Draw/OrderLines/RibbonDraw.cpp's header): no wall-clock credit (the per-frame counts bound the
-// work), groups and fan cells are visited in ascending order where the Lua walks a hash table, no ferries, no planned paths
-// (the path look and the unreachable-goal end), no formation or move preview (they stay Lua).
+// Ferry routes (ORD-007 R5, part 2): ScanFerries, DropFerry, EmitFerry and their slots, keyed by the start beacon.
+// Draw work spends the Lua widget's measured wall-clock credit (see Frame). Groups, fan cells and ferries are visited in
+// ascending order where the Lua walks a hash table. Queued Path geometry
+// and its bounded estimated-path cache are in RibbonPath.h; placement previews are in RibbonPreview.h.
 
 #ifndef KT1_CORE_ORDERGEOM_RIBBON_BOOK_H
 #define KT1_CORE_ORDERGEOM_RIBBON_BOOK_H
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <deque>
+#include <optional>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "Game/KT1/Core/OrderGeom/RibbonGroups.h"
+#include "Game/KT1/Core/OrderGeom/RibbonPath.h"
 
 namespace KT1 {
 namespace Core {
 namespace OrderGeom {
+
+// a ferry beacon's rules params (ord_orders: ferry_ex, ferry_ez, ferry_transport, ferry_end) and its place
+struct RFerryFacts {
+	bool hasEnds = false;          // ferry_ex and ferry_ez both set
+	LuaNumber ex = 0, ez = 0;
+	bool hasT = false, hasEm = false;
+	int t = -1, em = -1;           // the transport, the end beacon
+	bool hasPos = false;           // Spring.GetUnitPosition answered
+	LuaNumber sx = 0, sz = 0;
+};
 
 // what the book reads from the engine (the draw side's DrawView, or a test's fake)
 class RibbonReader {
@@ -35,12 +51,47 @@ public:
 	virtual void Footprint(int buildDefId, LuaNumber& hx, LuaNumber& hz) const = 0; // the site's half sizes (Emit)
 	virtual bool Selected(int unit) const = 0;                                      // Spring.IsUnitSelected
 	virtual bool Entry(int unit, int maxCmds, REntry& out) const = 0;               // hud_orderribbons Entry; false: nil
+	// ferry routes: the viewer's team's start beacons (GetTeamUnitsByDefs(my team, ord_ferry_marker), in its order) and one
+	// beacon's facts; a reader without beacons lists none
+	virtual void FerryMarkers(std::vector<int>& out) const { out.clear(); }
+	virtual bool Ferry(int, RFerryFacts&) const { return false; }
+	virtual void EstimatedPath(int, RibbonPath&) const {}                         // GetUnitEstimatedPath unless the unit steers directly
+	virtual bool GoalBlocked(int, const P3&) const { return false; }              // TestMoveOrder's terrain test, only in sight
 };
 
 struct UploadRange { int first = 0, count = 0; bool units = false; };
 
+// one drawn ferry route (hud_orderribbons ferries[m])
+struct RFerry {
+	LuaNumber sx = 0, sz = 0, ex = 0, ez = 0;
+	int first = -1, cap = 0, nInst = 0;
+	bool keySel = false;
+};
+
+// A capture-only transcript of the actual work. Token boundaries are stable across the Lua and native books.
+struct RibbonReplayTrace {
+	std::string text;
+	bool polling = false;
+
+	void Add(const std::string& item) { text += item + "|"; }
+	static std::string Number(double value) {
+		char word[40];
+		std::snprintf(word, sizeof(word), "%.9g", value == 0 ? 0.0 : value); // round-trip precision of the engine's floats
+		return word;
+	}
+	template <typename U>
+	static std::string IDs(const U& units) {
+		std::string text;
+		for (const int unit : units) text += std::to_string(unit) + ",";
+		return text;
+	}
+};
+
 class RibbonBook {
 public:
+	using WorkClock = std::chrono::steady_clock;
+	enum class Work { Slot, Reread, Paths };
+
 	RibbonLook look;
 	RibbonGrouper grouper;
 	RibbonSlots slots;
@@ -51,7 +102,10 @@ public:
 	std::vector<int> unitOf;       // each instance's unit (its drawPos eats the line)
 	std::vector<UploadRange> uploads;
 	int high = 0;                  // stats.high: the most instances ever drawn since the last regroup
-	int lines = 0, rallies = 0, instances = 0, groups = 0, regroups = 0, reslots = 0;
+	int lines = 0, rallies = 0, instances = 0, groups = 0, regroups = 0, reslots = 0, ferryCount = 0, pathLegs = 0;
+	std::map<int, RFerry> ferries; // start beacon -> its drawn route
+	LuaNumber ferryHalf = 4;       // DESIGN (FERRY_W): ferry route half width, elmos
+	LuaNumber beaconR = 16;        // DESIGN (BEACON_R): the ring at each ferry beacon, elmos
 	bool oldHues = false;
 	bool rallyMarkers = false;     // the factory rally marker (only without hud_rally)
 
@@ -63,12 +117,23 @@ public:
 
 	void ForceRegroup() { regroup = true; }
 	// the widget started again (a reload): its book is new, so is this one
-	void Reset() { regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; }
+	void Reset() {
+		regroup = true; selDirty = false; nextGid = 0; hoverAt = 0; hoverKey = 0; hoverLeg = 0; ferryScan = true;
+		paths.Clear();
+		legTrace.reset();
+		credit = WorkClock::duration::zero();
+	}
+	size_t PendingSlots() const { return pending.size(); }
+	size_t DirtyReads() const { return dirtyList.size(); }
+	bool HasPendingWork() const { return PendingSlots() != 0 || DirtyReads() != 0; }
+	// UnitCreated of a ferry beacon: the routes are read again
+	void BeaconCreated() { ferryScan = true; }
 	void SelectionChanged() { selDirty = true; }
 	// hud_orderribbons UnitCommand, UnitCmdDone, UnitIdle (gone = false) and UnitDestroyed (gone = true)
 	void Event(int unit, bool gone) {
+		if (gone && ferries.count(unit) != 0) ferryScan = true;   // UnitDestroyed of a drawn route's beacon
 		if (inSet.count(unit) != 0 && dirty.insert(unit).second) dirtyList.push_back(unit);
-		if (gone) inSet.erase(unit);
+		if (gone) { inSet.erase(unit); paths.Forget(unit); if (unit == watchedUnit) legTrace.reset(); }
 	}
 	// GameFrame: every SYNC_BEAT steps the shared lines are rebuilt (their start moves with their group)
 	void Step(int step) {
@@ -76,9 +141,30 @@ public:
 		for (const int h : grouper.list) if (grouper.pool[h].n > 1) Queue(h);
 	}
 
-	// hud_orderribbons Draw without its GL: units (the shown ones, in the engine's order), hues; true when there is anything
-	// to draw (slots.high > 0)
-	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd) {
+	// Engine-free geometry cases retain the upload ranges and use a clock with no elapsed time.
+	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle = false) {
+		return Frame(units, hues, rd, pathStyle, [] { return WorkClock::time_point{}; }, [] {});
+	}
+
+	// The shown units are in engine order. Flush sends any ranges written by the current work item before timing ends.
+	// Both callbacks are injected so the scheduling policy can be exercised without a wall clock or GL.
+	template <typename Now, typename Flush>
+	bool Frame(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle,
+			const Now& now, const Flush& flush) {
+		return FrameMeasured(units, hues, rd, pathStyle, [&](Work, const auto& perform) {
+			const auto start = now();
+			perform();
+			return now() - start;
+		}, flush);
+	}
+
+	// Capture diagnostics feed the same per-operation costs to both original work loops.
+	template <typename Measure, typename Flush>
+	bool FrameMeasured(const std::vector<int>& units, bool hues, const RibbonReader& rd, bool pathStyle,
+			const Measure& measure, const Flush& flush, RibbonReplayTrace* trace = nullptr) {
+		replayTrace = trace;
+		if (trace != nullptr) trace->Add("units=" + RibbonReplayTrace::IDs(units));
+		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
 		const Key key{static_cast<int>(units.size()), units.empty() ? -1 : units.front(), units.empty() ? -1 : units.back()};
 		if (regroup || key != lastKey) { regroup = false; lastKey = key; Regroup(units, rd); }
@@ -89,19 +175,47 @@ public:
 				for (const int u : grouper.pool[h].members) grouper.entries[u].sel = rd.Selected(u);
 				if (GroupSelected(h) != was) Queue(h);
 			}
+			for (const auto& f : ferries) if (FerrySelected(f.first, rd) != f.second.keySel) QueueFerry(f.first);
 		}
-		for (int m = 0; m < emitPerFrame && !pending.empty(); ++m) {
-			const int h = pending.front();
-			pending.pop_front();
-			pendingSet.erase(h);
-			Slot(h, rd);
+		if (ferryScan) ScanFerries(rd);
+		flush();  // Regroup and ferry scan sit outside the work budget in hud_orderribbons.lua.
+
+		if (trace != nullptr) TraceQueues(*trace, "before");
+		const auto limit = workPerFrame * 2;  // PLACEHOLDER (WORK_MS): carry at most two draws of credit or debt
+		credit = std::min(credit + workPerFrame, limit);
+		for (int m = 0; m < emitPerFrame && credit > WorkClock::duration::zero() && !pending.empty(); ++m) {
+			if (trace != nullptr) TraceSlot(*trace, pending.front());
+			credit -= measure(Work::Slot, [&] {
+				const int h = pending.front();
+				// A ferry has a negative work identity. A normal slot uses the live group leader.
+				const int key = h < 0 ? h : grouper.pool[h].leader;
+				pending.pop_front();
+				pendingSet.erase(h);
+				if (h >= 0) Slot(h, rd); else SlotFerry(-2 - h, rd);
+				flush();
+				return key;
+			});
 		}
-		for (int k = 0; k < dirtyPerFrame && !dirtyList.empty(); ++k) {
-			const int u = dirtyList.front();
-			dirtyList.pop_front();
-			dirty.erase(u);
-			Reread(u, rd);
+		for (int k = 0; k < dirtyPerFrame && credit > WorkClock::duration::zero() && !dirtyList.empty(); ++k) {
+			credit -= measure(Work::Reread, [&] {
+				const int u = dirtyList.front();
+				dirtyList.pop_front();
+				dirty.erase(u);
+				Reread(u, rd);
+				flush();
+				return u;
+			});
 		}
+		RefreshPathLeaders();
+		credit = std::max(credit - measure(Work::Paths, [&] {
+			const bool poll = credit > WorkClock::duration::zero();
+			if (trace != nullptr) trace->polling = true;
+			if (poll) PollPaths(rd);
+			if (trace != nullptr) trace->polling = false;
+			return static_cast<int>(poll);
+		}), -limit);
+		if (trace != nullptr) TraceQueues(*trace, "after");
+		replayTrace = nullptr;
 		Totals();
 		high = std::max(high, slots.high);
 		return slots.high > 0;
@@ -140,6 +254,16 @@ public:
 	}
 	int HoverKey() const { return hoverKey; }
 	int HoverLeg() const { return hoverLeg; }
+	void WatchFirstLeg(int unit, int step, uint32_t draw) {
+		if (unit != watchedUnit) {
+			paths.ClearSampleStamp(watchedUnit);
+			legTrace.reset();
+			watchedUnit = unit;
+		}
+		watchStep = unit >= 0 ? step : -1;
+		watchDraw = unit >= 0 ? draw : 0;
+	}
+	const std::optional<RibbonLegTrace>& FirstLegTrace() const { return legTrace; }
 	int GroupKeyOf(int unit) const {   // checks: the unit's group's slot key (+ selected, - normal), 0: none
 		const auto e = grouper.entries.find(unit);
 		if (e == grouper.entries.end() || e->second.group < 0) return 0;
@@ -151,9 +275,17 @@ public:
 
 private:
 	using Key = std::tuple<int, int, int>;   // hud_orderribbons Key: count, first, last
+	// PLACEHOLDER (hud_orderribbons WORK_MS): 0.16 ms of measured draw work per frame.
+	static constexpr auto workPerFrame = std::chrono::duration_cast<WorkClock::duration>(std::chrono::microseconds{160});
+	WorkClock::duration credit{};
 	const Pow pw;
 	Key lastKey{-1, -1, -1};
-	bool regroup = true, selDirty = false;
+	bool regroup = true, selDirty = false, ferryScan = true, pathLook = false, leadersStale = true;
+	RibbonPathCache paths;
+	int watchedUnit = -1, watchStep = -1;
+	uint32_t watchDraw = 0;
+	std::optional<RibbonLegTrace> legTrace;
+	std::vector<int> leaders;
 	std::unordered_set<int> inSet, dirty, pendingSet;
 	std::deque<int> dirtyList, pending;
 	FanUsers fanUsers;
@@ -163,6 +295,7 @@ private:
 	int hoverAt = 0, hoverKey = 0, hoverLeg = 0;
 	std::vector<Instance> tmp;
 	std::vector<int> ids;
+	std::vector<int> markers;
 
 	LuaNumber PickR(LuaNumber markW, LuaNumber epp) const {   // GEOM.MarkerPickR
 		LuaNumber w = markW;
@@ -173,9 +306,48 @@ private:
 		for (const int u : grouper.pool[h].members) if (grouper.entries.at(u).sel) return true;
 		return false;
 	}
-	void Queue(int h) {
-		if (h < 0 || !pendingSet.insert(h).second) return;
+	RibbonReplayTrace* replayTrace = nullptr; // only set during a measured capture draw
+
+	std::string TraceGroup(int h) const {
+		if (h < 0) return "f" + std::to_string(-2 - h);
+		const RGroup& g = grouper.pool[h];
+		return "g" + std::to_stringg.leader + ":" + RibbonReplayTrace::IDs(g.members);
+	}
+
+	void TraceQueues(RibbonReplayTrace& trace, const char* phase) const {
+		trace.Add(phase);
+		for (const int group : pending) trace.Add("q=" + TraceGroup(group));
+		trace.Add("dirty=" + RibbonReplayTrace::IDs(dirtyList));
+	}
+
+	void TraceSlot(RibbonReplayTrace& trace, int handle) const {
+		trace.Add("slot=" + TraceGroup(handle));
+		if (handle < 0) {
+			const auto found = ferries.find(-2 - handle);
+			if (found == ferries.end()) return;
+			const RFerry& f = found->second;
+			trace.Add("route=" + RibbonReplayTrace::Number(f.sx) + "," + RibbonReplayTrace::Number(f.sz)
+				+ "," + RibbonReplayTrace::Number(f.ex) + "," + RibbonReplayTrace::Number(f.ez));
+			return;
+		}
+		const RGroup& g = grouper.pool[handle];
+		if (g.n == 0) return;
+		for (const RLeg& leg : g.legs) {
+			trace.Add("leg=" + std::to_string(leg.id) + "," + RibbonReplayTrace::Number(leg.x)
+				+ "," + RibbonReplayTrace::Number(leg.y) + "," + RibbonReplayTrace::Number(leg.z)
+				+ "," + (leg.hasTarget ? RibbonReplayTrace::Number(leg.target) : "-") + "," + std::to_string(leg.closing));
+		}
+	}
+
+	bool Queue(int h) {
+		if (h < 0 || !pendingSet.insert(h).second) return false;
 		pending.push_back(h);
+		return true;
+	}
+	// a ferry route in the same queue as the groups (as the Lua's Queue(fr)): beacon m as -2 - m
+	void QueueFerry(int m) {
+		if (!pendingSet.insert(-2 - m).second) return;
+		pending.push_back(-2 - m);
 	}
 	void Clear(int first, int count) {   // zero-width instances: nothing drawn
 		if (count <= 0) return;
@@ -192,6 +364,9 @@ private:
 
 	void Regroup(const std::vector<int>& units, const RibbonReader& rd) {
 		for (const int h : grouper.list) FreeSlot(grouper.pool[h]);
+		for (auto& f : ferries) FreeFerry(f.second);   // DropFerry of each
+		ferries.clear();
+		ferryScan = true;
 		grouper.Clear();
 		inSet.clear(); dirty.clear(); dirtyList.clear(); pending.clear(); pendingSet.clear();
 		fanUsers.clear(); byGid.clear();
@@ -204,6 +379,7 @@ private:
 			REntry e;
 			if (rd.Entry(u, curMaxCmds, e)) Queue(grouper.Add(std::move(e), pw));
 		}
+		leadersStale = true;
 		regroups += 1;
 	}
 
@@ -211,6 +387,86 @@ private:
 		if (grouper.entries.count(u) != 0) Queue(grouper.Remove(u, pw));
 		REntry e;
 		if (inSet.count(u) != 0 && rd.Entry(u, curMaxCmds, e)) Queue(grouper.Add(std::move(e), pw));
+		ferryScan = true;                 // a guard order on a beacon shows its route
+		leadersStale = true;
+	}
+
+	void FreeFerry(RFerry& fr) {
+		if (fr.first < 0) return;
+		Clear(fr.first, fr.nInst);
+		slots.Free(fr.first);
+		fr.first = -1; fr.nInst = 0;
+	}
+	// FerrySelected: the beacon, its transport or its end beacon selected (the params read now, as the Lua does)
+	bool FerrySelected(int m, const RibbonReader& rd) const {
+		RFerryFacts f;
+		const bool has = rd.Ferry(m, f);
+		return rd.Selected(m) || (has && f.hasT && rd.Selected(f.t)) || (has && f.hasEm && rd.Selected(f.em));
+	}
+	// ScanFerries (ORD-007 R5): a beacon's route is drawn while the beacon, its transport or its end beacon is shown, or a shown
+	// unit's leg targets the beacon; a route is rebuilt only when it appears or its ends move
+	void ScanFerries(const RibbonReader& rd) {
+		ferryScan = false;
+		rd.FerryMarkers(markers);
+		if (markers.empty() && ferries.empty()) return;
+		std::unordered_set<int> guarded;
+		for (const auto& e : grouper.entries)
+			for (const RLeg& l : e.second.legs) if (l.hasTarget) guarded.insert(static_cast<int>(l.target));
+		std::unordered_set<int> live;
+		for (const int m : markers) {
+			RFerryFacts f;
+			if (!rd.Ferry(m, f) || !f.hasEnds) continue;
+			if (!(inSet.count(m) != 0 || (f.hasT && inSet.count(f.t) != 0) || (f.hasEm && inSet.count(f.em) != 0) || guarded.count(m) != 0)) continue;
+			live.insert(m);
+			const auto it = ferries.find(m);
+			if (f.hasPos && !(it != ferries.end() && it->second.sx == f.sx && it->second.sz == f.sz && it->second.ex == f.ex && it->second.ez == f.ez)) {
+				RFerry& fr = ferries[m];
+				fr.sx = f.sx; fr.sz = f.sz; fr.ex = f.ex; fr.ez = f.ez;
+				QueueFerry(m);
+			}
+		}
+		for (auto it = ferries.begin(); it != ferries.end();) {
+			if (live.count(it->first) != 0) { ++it; continue; }
+			FreeFerry(it->second);                                  // DropFerry: a queued rebuild then finds nothing
+			it = ferries.erase(it);
+		}
+	}
+	// EmitFerry: start beacon to end, straight on the ground (the transport flies it), in the ferry style; a ring at each end
+	void EmitFerry(const RFerry& fr, const RibbonReader& rd) {
+		tmp.clear();
+		auto H = [&rd](LuaNumber x, LuaNumber z) { return rd.Height(x, z); };
+		const std::array<float, 4> col = FerryColour(oldHues);
+		LuaNumber u = 0;
+		const std::vector<FPt> f = Follow({P3{fr.sx, 0, fr.sz}, P3{fr.ex, 0, fr.ez}}, H, u, look.lift, look, pw);
+		const LuaNumber fw = LineHalf(ferryHalf, 1, look);       // fr.units is never set: one unit
+		EmitRibbon(tmp, look, f, col, 0, fw, false, 0, false, 1);
+		const FPt ends[2] = {f.front(), f.back()};
+		for (const FPt& p : ends)
+			Put(tmp, look, p.x, p.y, p.z, 0, p.x, p.y, p.z, 0, col[0], col[1], col[2], 1, beaconR, 1, false, false, 0, MarkerShape(112), 0);
+	}
+	void SlotFerry(int m, const RibbonReader& rd) {
+		const auto it = ferries.find(m);
+		if (it == ferries.end()) return;                          // dropped since it was queued (the Lua: n = 0, nothing to free)
+		RFerry& fr = it->second;
+		EmitFerry(fr, rd);
+		const int n = static_cast<int>(tmp.size());
+		if (fr.first >= 0 && n > fr.cap) FreeFerry(fr);
+		if (fr.first < 0) {
+			if (!slots.Alloc(std::max(n, 1), fr.first, fr.cap)) { fr.first = -1; return; }
+			fr.nInst = 0;
+		}
+		if (n < fr.nInst) Clear(fr.first + n, fr.nInst - n);
+		fr.nInst = n;
+		if (n == 0) return;
+		fr.keySel = FerrySelected(m, rd);
+		const float key = static_cast<float>((fr.first + 1) * (fr.keySel ? 1 : -1));
+		for (int i = 0; i < n; ++i) {
+			tmp[i][19] = key;
+			inst[fr.first + i] = tmp[i];
+			unitOf[fr.first + i] = -1;                               // nothing follows a unit: no unit data
+		}
+		uploads.push_back({fr.first, n, false});
+		reslots += 1;
 	}
 
 	void FanRegister(int h) {
@@ -272,21 +528,64 @@ private:
 			inst[g.first + i] = tmp[i];
 			unitOf[g.first + i] = ids[i];
 		}
+		if (g.leader == watchedUnit && legTrace) legTrace->slot = g.first;
 		uploads.push_back({g.first, n, true});
 		reslots += 1;
 	}
 
 	void Totals() {
-		lines = 0; rallies = 0; instances = 0;
+		lines = 0; rallies = 0; instances = 0; pathLegs = 0;
 		for (const int h : grouper.list) {
 			const RGroup& g = grouper.pool[h];
 			lines += g.lines; rallies += g.rallies; instances += g.nInst;
+			if (g.first >= 0 && g.nInst > 0) pathLegs += g.pathLegs;
 		}
 		groups = static_cast<int>(grouper.list.size());
+		ferryCount = 0;
+		for (const auto& f : ferries) {
+			if (f.second.first < 0 || f.second.nInst == 0) continue;
+			++ferryCount;
+			instances += f.second.nInst;
+		}
 	}
 
-	// Emit, the ribbon look: connectors from the queue head (the unit, or the group's middle) to each waypoint in turn, laid on
-	// the ground; the queue-head node, the legs, a build site's footprint, each waypoint's marker; all the leader's
+	size_t ReadPath(int unit, RibbonPath& path, const RibbonReader& rd) const {
+		if (replayTrace != nullptr) replayTrace->Add(std::string(replayTrace->polling ? "poll=" : "lazy=") + std::to_string(unit));
+		rd.EstimatedPath(unit, path);
+		if (unit == watchedUnit) {
+			path.sampleDraw = watchDraw;
+			path.sampleStep = watchStep;
+		}
+		LuaNumber x = 0, z = 0;
+		return rd.UnitPos(unit, x, z) ? NearestPathNode(path, x, z, pw) : 0;
+	}
+
+	static bool HasEstimatedLeg(const RGroup& g, const REntry& lead) {
+		return !g.legs.empty() && Pathed(g.legs.front().id) && !lead.hasAir && !g.legs.front().build;
+	}
+
+	void RefreshPathLeaders() {
+		if (!leadersStale) return;
+		leaders.clear();
+		for (const int h : grouper.list) {
+			const RGroup& g = grouper.pool[h];
+			if (g.n > 0 && HasEstimatedLeg(g, grouper.entries.at(g.leader))) leaders.push_back(g.leader);
+		}
+		leadersStale = false;
+	}
+
+	void PollPaths(const RibbonReader& rd) {
+		paths.Frame(leaders, [&](int unit, RibbonPath& path) { return ReadPath(unit, path, rd); },
+			[&](int unit) {
+				const auto entry = grouper.entries.find(unit);
+				if (entry != grouper.entries.end() && Queue(entry->second.group) && replayTrace != nullptr)
+					replayTrace->Add("requeue=" + std::to_string(unit) + ":" + TraceGroup(entry->second.group));
+			});
+	}
+
+	std::vector<std::vector<P3>> MakeLegs(RGroup& g, const REntry& lead, P3 start, const RibbonReader& rd);
+
+	// Emit both looks at their original call site. Path follows the first estimated route; ribbon connects its waypoints.
 	void Emit(RGroup& g, const RibbonReader& rd) {
 		tmp.clear();
 		const REntry& lead = grouper.entries.at(g.leader);
@@ -307,19 +606,7 @@ private:
 		if (g.n > 1) { sx = g.x; sz = g.z; }                         // GEOM.SharedLine: the group's centre
 		else { LuaNumber x = 0, z = 0; if (rd.UnitPos(lead.unit, x, z)) { sx = x; sz = z; } }
 		const LuaNumber headX = sx, headZ = sz;
-		// connectors: only the first leg's end may move (PTH-003 R1: the published stop point)
-		std::vector<P3> cp{P3{sx, 0, sz}};
-		for (size_t i = 0; i < g.legs.size(); ++i) {
-			const RLeg& l = g.legs[i];
-			LuaNumber ex = l.x, ez = l.z;
-			if (i == 0 && Pathed(l.id) && !lead.hasAir && !l.build) {
-				LuaNumber x = 0, z = 0;
-				if (rd.Stop(lead.unit, x, z) && OrdStop(l.x, l.z, x, z, look, pw)) { ex = x; ez = z; }
-			}
-			cp.push_back(P3{ex, l.y, ez});
-		}
-		std::vector<std::vector<P3>> legPts;
-		for (size_t i = 0; i + 1 < cp.size(); ++i) legPts.push_back({cp[i], cp[i + 1]});
+		std::vector<std::vector<P3>> legPts = MakeLegs(g, lead, P3{sx, 0, sz}, rd);
 		// item 6: lanes where other groups' lines meet this one at a waypoint
 		LuaNumber prevOff = 0;
 		for (size_t i = 0; i < g.legs.size(); ++i) {
@@ -339,6 +626,7 @@ private:
 			std::array<float, 4> lcol = col;
 			if (leg.build) lcol[3] = 0.5f;                            // UI-153 v7 R16: the translucent build leg (the shader reads 0.5)
 			const FPt e = f.back();
+			if (i == 0 && lead.unit == watchedUnit && legTrace) legTrace->drawnEnd = {e.x, e.y, e.z};
 			if (i == 0) {                                             // item 4: the chain's start node in the first order's colour
 				const LuaNumber hy = lead.hasAir ? f.front().y : ground(headX, headZ);
 				EmitNode(tmp, look, headX, hy, headZ, col, markW, g.n == 1);

@@ -13,7 +13,7 @@
 #include "CommandAI/CommandAI.h"
 #include "CommandAI/FactoryCAI.h"
 #include "CommandAI/MobileCAI.h"
-#include "Scripts/KT1AraCommanderScript.h"
+#include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
 
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"

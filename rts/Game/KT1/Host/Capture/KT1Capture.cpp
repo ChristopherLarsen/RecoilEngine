@@ -13,7 +13,7 @@
 // Hooks:      KT1Capture.h HoldAt: one line in the server's frame loop, in its own commit.
 // Runs only:  on a windowed engine that hosts a solo game (one player; AI opponents are fine).
 // Output:     <data folder>/screenshots/kt1capture/<shot>_<off|on|one>.png and the log lines
-//             "[KT1CAPTURE] shot=S side=... frame=F file=PATH size=WxH" and "[KT1CAPTURE] done shots=N missed=M".
+//             "[KT1CAPTURE] shot=S side=... frame=F file=PATH size=WxH draw=D" and "[KT1CAPTURE] done shots=N missed=M".
 // Lua:        Spring.KT1.Capture.Side() -> "off" | "on" | nil: the side a Lua path under A/B draws for.
 // Determinism: draw only. The hold delays sim frames as a pause does and changes nothing in them.
 // Logic:      Core/Capture (the script, the picture names, the order of shots, sides and settle frames).
@@ -125,6 +125,8 @@ namespace Capture {
 			running = false;
 			holdStep = INT_MAX;
 			pointerHidden = false;
+			ribbonScheduleReplay = false;
+			dueDraw = 0;
 		}
 
 		void CaptureRule::Start() {
@@ -157,6 +159,9 @@ namespace Capture {
 				return;
 			}
 			abSystem = ModOption("kt1_capture_ab");
+			const auto replay = ModOption("kt1_d13_schedule_replay");
+			ribbonScheduleReplay = name == "orderlines_d13_burst250" && abSystem == "orderlines"
+				&& (replay == "pair" || replay == "blank");
 			sequence = CaptureCore::Sequence(std::move(script), !abSystem.empty());
 			holdStep = sequence.HoldFrame();
 			pointerHidden = true;
@@ -168,7 +173,7 @@ namespace Capture {
 		// switched only when the side changes (each switch is logged by the registry)
 		bool CaptureRule::SetSide(Side side) {
 			const int on = (side == Side::On) ? 1 : 0;
-			if (!sequence.AB() || abOn == on) return true;
+			if (!sequence.AB() || abOn == on || RibbonScheduleReplay()) return true;
 			if (!Registry::Get().SetEnabled(abSystem.c_str(), on != 0)) {
 				LOG_L(L_ERROR, "[KT1CAPTURE] refused: kt1_capture_ab=%s is not an unsynced KT1 system switched on or check", abSystem.c_str());
 				Stop();
@@ -223,6 +228,7 @@ namespace Capture {
 		}
 
 		void CaptureRule::Restore() {
+			dueDraw = 0;
 			if (!applied) return;
 			applied = false;
 			game->hideInterface = hidden;
@@ -245,6 +251,7 @@ namespace Capture {
 				return;
 			}
 			Apply(shot);
+			if (applied && step.grab) dueDraw = globalRendering->drawFrame;
 		}
 
 		void CaptureRule::ReadBack(const Shot& shot) {
@@ -276,8 +283,9 @@ namespace Capture {
 				return;
 			}
 			// offset: what this picture was drawn at (the script pins it; the engine own value drifts with the wall clock)
-			LOG("[KT1CAPTURE] shot=%s side=%s frame=%d file=%s size=%dx%d offset=%.6f", shot.name.c_str(),
-			    CaptureCore::SideName(step.side), gs->frameNum, path.c_str(), w, h, globalRendering->timeOffset);
+			LOG("[KT1CAPTURE] shot=%s side=%s frame=%d file=%s size=%dx%d offset=%.6f draw=%u", shot.name.c_str(),
+			    CaptureCore::SideName(step.side), gs->frameNum, path.c_str(), w, h, globalRendering->timeOffset,
+			    globalRendering->drawFrame);
 		}
 
 		void CaptureRule::After() {
@@ -305,8 +313,22 @@ namespace Capture {
 			return 1;
 		}
 
+		int LuaDueDraw(lua_State* L) {
+			const uint32_t draw = DueDraw();
+			if (draw == 0 || draw != globalRendering->drawFrame) return 0;
+			lua_pushnumber(L, draw);
+			return 1;
+		}
+
+		int LuaRibbonScheduleReplay(lua_State* L) {
+			lua_pushboolean(L, RibbonScheduleReplay());
+			return 1;
+		}
+
 		void CaptureRule::PushLua(lua_State* L) {
 			LuaPushRawNamedCFunc(L, "Side", LuaSide);
+			LuaPushRawNamedCFunc(L, "DueDraw", LuaDueDraw);
+			LuaPushRawNamedCFunc(L, "RibbonScheduleReplay", LuaRibbonScheduleReplay);
 		}
 	}
 }

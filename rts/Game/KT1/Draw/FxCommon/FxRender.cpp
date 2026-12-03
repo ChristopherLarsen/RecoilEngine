@@ -23,7 +23,8 @@
 namespace KT1::FxDraw {
 namespace {
 
-constexpr int VEC4_BYTES = 4 * sizeof(float);   // DESIGN: an instance is a row of four-float vectors
+constexpr int MIN_MESH_COMPONENTS = 2, MAX_MESH_COMPONENTS = 4;   // DESIGN: quad/strip coordinates and prim shape data
+constexpr int VEC4_BYTES = 4 * sizeof(float);   // DESIGN: instance attributes use up to four floats
 
 // a ribbon look's own strip and its repeat, for a config that gives none (R.Ribbons of the Lua)
 constexpr const char* RIBBON_TEXTURE[] = {"bitmaps/sp_fx/sp_ribbon_hot.tga", "bitmaps/sp_fx/sp_ribbon_smoke.tga"};
@@ -31,9 +32,9 @@ constexpr float RIBBON_TILE[] = {64.0f, 48.0f};   // DESIGN: elmos of ribbon per
 constexpr const char* BODY_TEXTURE[] = {"bitmaps/sp_fx/sp_capsule.tga", "bitmaps/sp_fx/sp_plasma.tga",
 	"bitmaps/sp_fx/sp_bomb.tga"};                  // by BodyLook
 
-void SetupVertexArray(FxGl& gl, const float (&corners)[FX_QUAD_VERTICES * 2]) {
+void SetupVertexArray(FxGl& gl, std::span<const float> vertices, int components) {
 	gl.corners.Bind(GL_ARRAY_BUFFER);
-	gl.corners.New(sizeof(corners), GL_STATIC_DRAW, corners);
+	gl.corners.New(vertices.size_bytes(), GL_STATIC_DRAW, vertices.data());
 	gl.corners.Unbind();
 	gl.instances.Bind(GL_ARRAY_BUFFER);
 	gl.instances.New(gl.stride * gl.capacity, GL_DYNAMIC_DRAW, nullptr);
@@ -42,7 +43,7 @@ void SetupVertexArray(FxGl& gl, const float (&corners)[FX_QUAD_VERTICES * 2]) {
 	gl.corners.Bind(GL_ARRAY_BUFFER);
 	glEnableVertexAttribArray(0);
 	glVertexAttribDivisor(0, 0);
-	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);   // DESIGN: a corner is two floats
+	glVertexAttribPointer(0, components, GL_FLOAT, GL_FALSE, components * sizeof(float), nullptr);
 	gl.instances.Bind(GL_ARRAY_BUFFER);
 	const int vectors = static_cast<int>(gl.stride) / VEC4_BYTES;
 	for (int i = 0; i < vectors; i++) {
@@ -50,6 +51,14 @@ void SetupVertexArray(FxGl& gl, const float (&corners)[FX_QUAD_VERTICES * 2]) {
 		glVertexAttribDivisor(1 + i, 1);
 		glVertexAttribPointer(1 + i, 4, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(gl.stride),   // DESIGN: four floats a vector
 			reinterpret_cast<const void*>(static_cast<size_t>(i) * VEC4_BYTES));
+	}
+	const int trailing = static_cast<int>(gl.stride % VEC4_BYTES / sizeof(float));
+	if (trailing != 0) {
+		const GLuint location = 1 + vectors;
+		glEnableVertexAttribArray(location);
+		glVertexAttribDivisor(location, 1);
+		glVertexAttribPointer(location, trailing, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(gl.stride),
+			reinterpret_cast<const void*>(static_cast<size_t>(vectors) * VEC4_BYTES));
 	}
 	gl.vao.Unbind();
 	gl.instances.Unbind();
@@ -65,10 +74,13 @@ float PixelWorld(const CameraFacts& cam) {
 } // namespace
 
 std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char* fragment, int32_t capacity, size_t stride,
-	const float (&corners)[FX_QUAD_VERTICES * 2]) {
-	if (capacity <= 0 || shaderHandler == nullptr) return nullptr;
+	std::span<const float> vertices, int components) {
+	if (capacity <= 0 || shaderHandler == nullptr || components < MIN_MESH_COMPONENTS || components > MAX_MESH_COMPONENTS
+		|| vertices.empty() || vertices.size() % components != 0)
+		return nullptr;
 	auto gl = std::make_unique<FxGl>();
 	gl->name = name;
+	gl->vertices = static_cast<int32_t>(vertices.size() / components);
 	gl->capacity = capacity;
 	gl->stride = stride;
 	gl->shader = shaderHandler->CreateProgramObject("[KT1]", gl->name);
@@ -80,7 +92,7 @@ std::unique_ptr<FxGl> MakeFxGl(const char* name, const char* vertex, const char*
 		KillFxGl(gl);
 		return nullptr;
 	}
-	SetupVertexArray(*gl, corners);
+	SetupVertexArray(*gl, vertices, components);
 	return gl;
 }
 
@@ -88,6 +100,18 @@ void KillFxGl(std::unique_ptr<FxGl>& gl) {
 	if (gl == nullptr) return;
 	if (gl->shader != nullptr) shaderHandler->ReleaseProgramObject("[KT1]", gl->name);
 	gl.reset();
+}
+
+bool FxTextureReady(const char* pool, const std::string& texture) {
+	if (texture.empty()) return true;
+	// An explicit config rebind can retry an asset that the named texture cache saw missing.
+	if (const auto* cached = CNamedTextures::GetInfo(texture); cached != nullptr && cached->id == 0)
+		CNamedTextures::Free(texture);
+	const CNamedTextures::TexInfo* info = CNamedTextures::GetInfo(texture, true);
+	if (info != nullptr && info->id != 0 && info->texType == GL_TEXTURE_2D && info->xsize > 0 && info->ysize > 0)
+		return true;
+	LOG_L(L_WARNING, "[KT1] effect pool %s: cannot load 2D texture %s", pool, texture.c_str());
+	return false;
 }
 
 void UploadFx(FxGl& gl, const void* data, int32_t lo, int32_t hi) {
@@ -104,7 +128,7 @@ void DrawFx(FxGl& gl, int32_t count) {
 		CNamedTextures::Bind(gl.texture);
 	}
 	gl.vao.Bind();
-	glDrawArraysInstanced(GL_TRIANGLES, 0, FX_QUAD_VERTICES, std::min(count, gl.capacity));
+	glDrawArraysInstanced(GL_TRIANGLES, 0, gl.vertices, std::min(count, gl.capacity));
 	gl.vao.Unbind();
 	if (!gl.texture.empty()) glBindTexture(GL_TEXTURE_2D, 0);
 }
@@ -114,13 +138,15 @@ void DrawFx(FxGl& gl, int32_t count) {
 RibbonRenderer::RibbonRenderer() = default;
 RibbonRenderer::~RibbonRenderer() = default;
 
-bool RibbonRenderer::Init(const char* name, const RibbonPoolConfig& config) {
+bool RibbonRenderer::Init(const char* name, const RibbonPoolConfig& config, bool requireTexture) {
 	Kill();
 	const int look = config.look == "smoke" ? static_cast<int>(RibbonLook::Smoke) : static_cast<int>(RibbonLook::Hot);
 	const bool smoke = look == static_cast<int>(RibbonLook::Smoke);
+	const std::string& texture = config.texture.empty() ? RIBBON_TEXTURE[look] : config.texture;
+	if (requireTexture && !FxTextureReady(name, texture)) return false;
 	gl = MakeFxGl(name, RIBBON_VS, smoke ? RIBBON_SMOKE_FS : RIBBON_HOT_FS, config.max, sizeof(RibbonSegment), FX_STRIP);
 	if (gl == nullptr) return false;
-	gl->texture = config.texture.empty() ? RIBBON_TEXTURE[look] : config.texture;
+	gl->texture = texture;
 	gl->additive = !smoke;
 	return true;
 }
@@ -162,12 +188,14 @@ void RibbonRenderer::Kill() { KillFxGl(gl); }
 BodyRenderer::BodyRenderer() = default;
 BodyRenderer::~BodyRenderer() = default;
 
-bool BodyRenderer::Init(const char* name, BodyLook look, const std::string& texture, int32_t max) {
+bool BodyRenderer::Init(const char* name, BodyLook look, const std::string& texture, int32_t max, bool requireTexture) {
 	Kill();
 	const bool glow = look == BodyLook::Glow;
+	const std::string& asset = texture.empty() ? BODY_TEXTURE[static_cast<int>(look)] : texture;
+	if (requireTexture && !FxTextureReady(name, asset)) return false;
 	gl = MakeFxGl(name, BODY_VS, glow ? BODY_GLOW_FS : BODY_CAPSULE_FS, max, sizeof(BodyInstance), FX_QUAD);
 	if (gl == nullptr) return false;
-	gl->texture = texture.empty() ? BODY_TEXTURE[static_cast<int>(look)] : texture;
+	gl->texture = asset;
 	gl->additive = glow;
 	gl->facing = glow;
 	return true;

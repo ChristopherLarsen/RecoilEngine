@@ -997,12 +997,13 @@ private:
 		if (r == nullptr || r->dispatchingRamImpact) return 0;
 		const int tickMs = (int)luaL_checknumber(L, 1);
 		const int unitCount = (int)luaL_checknumber(L, 2);
-		const bool callback = lua_isfunction(L, 3);
+		constexpr int IMPACT_CALLBACK = 3;   // DESIGN (GG.pmTick): optional third Lua argument
+		const bool callback = lua_isfunction(L, IMPACT_CALLBACK);
 		if (callback) luaL_checkstack(L, 6, __func__);
 		r->luaDriven = true;
 		r->tickMs = tickMs;
 		r->unitCount = unitCount;
-		r->RamDue(gs->frameNum, callback ? L : nullptr, 3);
+		r->RamDue(gs->frameNum, callback ? L : nullptr, IMPACT_CALLBACK);
 		if (!r->OptionalActive()) return 0;
 		r->RadarDue(gs->frameNum);
 		if (!r->ids.empty()) r->TickDue(gs->frameNum);
@@ -1047,10 +1048,11 @@ private:
 		CUnit* unit = unitHandler.GetUnit(id);
 		if (it == r->rams.end() || !it->second.orderedWake || unit == nullptr
 				|| unit != it->second.owner || unit->isDead || unit->script == nullptr) return 0;
-		const bool callback = lua_isfunction(L, 2);
+		constexpr int IMPACT_CALLBACK = 2;   // DESIGN (UnitAnim.RamWake): optional second Lua argument
+		const bool callback = lua_isfunction(L, IMPACT_CALLBACK);
 		if (callback) luaL_checkstack(L, 6, __func__);
 		if (gs->frameNum >= it->second.s.wakeAt) {
-			r->AdvanceRam(id, it->second, unit, gs->frameNum, callback ? L : nullptr, 2);
+			r->AdvanceRam(id, it->second, unit, gs->frameNum, callback ? L : nullptr, IMPACT_CALLBACK);
 			it = r->rams.find(id);
 			if (it == r->rams.end() || it->second.owner != unit) return 0;
 		}

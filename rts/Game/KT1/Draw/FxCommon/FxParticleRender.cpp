@@ -84,8 +84,9 @@ void SetUniforms(Shader::IProgramObject& sh, const FxGl& gl, const ParticlePoolC
 ParticleRenderer::ParticleRenderer() = default;
 ParticleRenderer::~ParticleRenderer() = default;
 
-bool ParticleRenderer::Init(const char* name, const ParticlePoolConfig& config) {
+bool ParticleRenderer::Init(const char* name, const ParticlePoolConfig& config, bool requireTexture) {
 	Kill();
+	if (requireTexture && !FxTextureReady(name, config.texture)) return false;
 	const char* fragment = config.texture.empty() ? LookShader(LookOf(config.look)) : PARTICLE_SPRITE_FS;
 	gl = MakeFxGl(name, PARTICLE_VS, fragment, config.max, sizeof(ParticleInstance), FX_QUAD);
 	if (gl == nullptr) return false;

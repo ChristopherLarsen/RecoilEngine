@@ -5,11 +5,14 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <vector>
 
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
+#include "Game/KT1/Core/OrderGeom/RibbonPreview.h"
 
 using namespace KT1::Core::OrderGeom;
 
@@ -40,6 +43,28 @@ class Fake final : public RibbonReader {
 public:
 	std::map<int, REntry> units;
 	std::map<int, bool> sel;
+	std::map<int, RFerryFacts> beacons;
+	std::map<int, RibbonPath> plans;
+	std::map<int, P3> stops;
+	mutable RibbonBook::WorkClock::time_point workNow{};
+	std::chrono::microseconds entryCost{}, pathCost{};
+	mutable int entryReads = 0, pathReads = 0, terrainReads = 0;
+	bool blocked = false, steersDirectly = false;
+	bool GoalBlocked(int, const P3&) const override { ++terrainReads; return blocked; }
+	void EstimatedPath(int unit, RibbonPath& path) const override {
+		++pathReads;
+		workNow += pathCost;
+		if (steersDirectly) return;  // the host omits the estimate while steering directly
+		const auto it = plans.find(unit);
+		if (it != plans.end()) path = it->second;
+	}
+	void FerryMarkers(std::vector<int>& out) const override { out.clear(); for (const auto& b : beacons) out.push_back(b.first); }
+	bool Ferry(int m, RFerryFacts& out) const override {
+		const auto it = beacons.find(m);
+		if (it == beacons.end()) return false;
+		out = it->second;
+		return true;
+	}
 	LuaNumber Height(LuaNumber, LuaNumber) const override { return 0; }
 	bool UnitPos(int u, LuaNumber& x, LuaNumber& z) const override {
 		const auto it = units.find(u);
@@ -47,11 +72,18 @@ public:
 		x = it->second.x; z = it->second.z;
 		return true;
 	}
-	bool Stop(int, LuaNumber&, LuaNumber&) const override { return false; }
+	bool Stop(int u, LuaNumber& x, LuaNumber& z) const override {
+		const auto it = stops.find(u);
+		if (it == stops.end()) return false;
+		x = it->second.x; z = it->second.z;
+		return true;
+	}
 	bool Radius(int, LuaNumber& r) const override { r = 20; return true; }
 	void Footprint(int, LuaNumber& hx, LuaNumber& hz) const override { hx = 16; hz = 16; }
 	bool Selected(int u) const override { const auto it = sel.find(u); return it != sel.end() && it->second; }
 	bool Entry(int u, int, REntry& out) const override {
+		++entryReads;
+		workNow += entryCost;
 		const auto it = units.find(u);
 		if (it == units.end()) return false;
 		out = it->second;
@@ -59,6 +91,25 @@ public:
 		return true;
 	}
 };
+
+// Distinct queues and leaders keep each fake unit in its own slot (fixture design).
+std::vector<int> FixtureUnits(Fake& w, int count) {
+	std::vector<int> units;
+	for (int u = 1; u <= count; ++u) {
+		const LuaNumber x = u * 256;
+		w.units[u] = E(u, x, 0, x + 100, 0);
+		units.push_back(u);
+	}
+	return units;
+}
+
+bool FirstMarkerAt(const RibbonBook& b, LuaNumber x, LuaNumber z) {
+	const auto end = b.inst.begin() + b.slots.high;
+	const auto marker = std::find_if(b.inst.begin(), end, [](const Instance& instance) {
+		return instance[13] == 1 && instance[16] == 1;
+	});
+	return marker != end && Near((*marker)[0], x) && Near((*marker)[2], z);
+}
 }
 
 KT1_CASE("RIBBON-FOLLOW", "GEO-03: a 1,000-elmo line over the hill and the lake: 7 points, LIFT over flat ground and water, the hilltop, u = length") {
@@ -154,6 +205,85 @@ KT1_CASE("RIBBON-EMIT", "one tank, move then fight, flat ground: node, a piece p
 	KT1_CHECK_EQ(b.uploads.size(), static_cast<size_t>(1));                     // the slot (nothing to clear yet)
 }
 
+KT1_CASE("RIBBON-PREVIEW", "Smooth: a corner kept, two Chaikin rounds with the ends held; PreviewPoints straight when the route ends far; arrowhead and chevrons") {
+	const PreviewLook pl;
+	const RibbonLook look;
+	const std::vector<P3> s = Smooth({P3{0, 0, 0}, P3{100, 0, 0}, P3{100, 0, 100}}, pl);
+	KT1_CHECK_EQ(s.size(), static_cast<size_t>(6));
+	KT1_CHECK(s[0].x == 0 && s[1].x == 56.25f && s[1].z == 0 && s[2].x == 81.25f && s[2].z == 6.25f && s[4].x == 100 && s[4].z == 43.75f && s[5].z == 100);
+	const std::vector<P3> far{P3{0, 0, 0}, P3{50, 0, 0}, P3{900, 0, 0}};
+	KT1_CHECK_EQ(PreviewPoints(0, 0, 100, 0, &far, pl, PW).size(), static_cast<size_t>(2));    // the route ends 800 elmos off
+	const std::vector<P3> near{P3{0, 0, 0}, P3{50, 0, 40}, P3{100, 0, 0}};
+	const std::vector<P3> routed = PreviewPoints(0, 0, 100, 0, &near, pl, PW);
+	KT1_CHECK(routed.size() == 6 && routed[2].x == 43.75f && routed[2].z == 30);              // the node kept (40 > SMOOTH_TOL), then two rounds of cuts
+	auto flat = [](LuaNumber, LuaNumber) { return LuaNumber(0); };
+	const std::vector<Instance> mv = MovePreview(0, 0, 100, 0, true, nullptr, RibbonColour(Fam::Hostile, false), false, 4, flat, look, pl, PW);
+	KT1_CHECK_EQ(mv.size(), static_cast<size_t>(2));
+	KT1_CHECK(mv[0][13] == 0 && Near(mv[0][4], 74) && mv[0][12] == 4);                         // the strip stops ARROW_LEN short
+	KT1_CHECK(mv[1][13] == 2 && Near(mv[1][0], 74) && mv[1][4] == 100 && mv[1][7] == 26 && mv[1][12] == 12);   // the head: base, tip, three times as wide
+	const std::vector<P3> nearRoute{{0, 0, 0}, {50, 0, 40}, {100, 0, 0}};
+	const std::vector<P3> shortRoute{{0, 0, 0}, {50, 0, 40}, {100, 0, 300}};
+	bool drewRoute = false;
+	MovePreview(0, 0, 100, 0, false, &nearRoute, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW, &drewRoute);
+	KT1_CHECK(drewRoute);
+	MovePreview(0, 0, 100, 0, false, &shortRoute, RibbonColour(Fam::Movement, false), false, 4, flat, look, pl, PW, &drewRoute);
+	KT1_CHECK(!drewRoute);    // an available path can still be rejected by PreviewPoints and draw straight
+	const std::vector<Instance> fm = FormationPreview({{0, 0, 10}}, 0, 0, 0, 100, 3, flat, look, pl, PW);
+	KT1_CHECK_EQ(fm.size(), static_cast<size_t>(4));                                           // two chevron arms, the facing line and its head
+	KT1_CHECK(Near(fm[0][0], -6) && Near(fm[0][2], -4.2f) && Near(fm[0][6], 6) && fm[0][4] == 0); // back-left arm to the tip, pointing +z
+	KT1_CHECK(fm[3][13] == 2 && Near(fm[3][12], 6.6f) && fm[3][8] == 0.95f);
+}
+
+KT1_CASE("RIBBON-PREVIEW-INPUT", "the versioned HUD input preserves no-command while older widgets read the native command") {
+	PreviewCommandInput input;
+	int reads = 0;
+	auto active = [&reads]() { ++reads; return 15; };   // CMD.PATROL
+	input.forced = 20;                                 // CMD.ATTACK
+	KT1_CHECK(!input.FromWidget());
+	KT1_CHECK_EQ(input.Command(false, active), 15);
+	KT1_CHECK_EQ(input.Command(true, active), 20);
+	KT1_CHECK_EQ(reads, 1);
+	input.version = 2;
+	KT1_CHECK(input.FromWidget());
+	KT1_CHECK_EQ(input.Command(false, active), 0);      // no placement is a valid bridge value
+	input.handed = 16;                                // CMD.FIGHT
+	KT1_CHECK_EQ(input.Command(true, active), 16);
+	KT1_CHECK_EQ(reads, 1);
+}
+
+KT1_CASE("RIBBON-FERRY", "ORD-007 R5: a shown transport's route from its beacon, ferry style with a ring at each end; re-keyed on selection; moved on a scan; dropped with its beacon") {
+	Fake w;
+	RFerryFacts f;
+	f.hasEnds = true; f.ex = 500; f.ez = 0; f.hasT = true; f.t = 5; f.hasPos = true; f.sx = 100; f.sz = 0;
+	w.beacons[9] = f;
+	REntry carrier = E(5, 0, 0, 0, 0);
+	w.units[5] = carrier;                                                        // a shown transport with a queue
+	RibbonBook b(PW);
+	b.Frame({5}, false, w);
+	KT1_CHECK_EQ(b.ferryCount, 1);
+	const int at = b.ferries[9].first;
+	KT1_CHECK(at >= 0 && b.ferries[9].nInst == 3);                               // one piece on flat ground, two rings
+	const Instance& piece = b.inst[at];
+	KT1_CHECK(piece[0] == 100 && piece[4] == 500 && piece[13] == 0 && piece[18] == 1 && Near(piece[12], 4) && Near(piece[11], 0.67f));
+	KT1_CHECK(Near(piece[8], 0.6f) && Near(piece[9], 0.1f) && piece[15] == 0);  // the new hues' ferry colour, not following a unit
+	const Instance& ring = b.inst[at + 2];
+	KT1_CHECK(ring[0] == 500 && ring[13] == 1 && ring[17] == 123 && ring[12] == 16 && ring[11] == 1);
+	KT1_CHECK(piece[19] == -static_cast<float>(at + 1) && b.unitOf[at] == -1);  // normal key, no unit data
+	w.sel[5] = true;
+	b.SelectionChanged();
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.inst[at][19] == static_cast<float>(at + 1));                     // the transport selected: the route keyed selected
+	w.beacons[9].ex = 600;
+	b.Event(5, false);                                                           // the transport's queue changed: read again, then a scan
+	b.Frame({5}, false, w);
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.inst[b.ferries[9].first][4] == 600);
+	w.beacons.erase(9);
+	b.Event(9, true);
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.ferryCount == 0 && b.ferries.empty());
+}
+
 KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; a destroyed member re-reads; the sync beat rebuilds shared lines") {
 	Fake w;
 	w.units[1] = E(1, 0, 0, 1000, 0);
@@ -179,4 +309,325 @@ KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; 
 	KT1_CHECK_EQ(b.reslots, 3);                                                  // a single unit's line is not on the beat
 	b.Frame({}, false, w);
 	KT1_CHECK(b.groups == 0 && b.slots.high == 0 && b.instances == 0);          // nothing shown: regrouped empty
+}
+
+KT1_CASE("RIBBON-WORK-UPLOAD", "real slot upload time spends the frame's credit; a long idle carries only two frames of credit") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 12);
+	int uploads = 0;
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] {
+		if (b.uploads.empty()) return;
+		++uploads;
+		w.workNow += std::chrono::microseconds{110};   // mock upload cost
+		b.uploads.clear();
+	};
+	for (int i = 0; i < 5; ++i) b.Frame({}, false, w, false, now, flush);
+	b.Frame(units, false, w, false, now, flush);
+	// 320 us of credit buys the first three 110 us uploads, then stops. The path-caching reads inside those slots
+	// run, but the round-robin poll cannot start without credit.
+	KT1_CHECK_EQ(uploads, 3);
+	KT1_CHECK_EQ(b.reslots, 3);
+	KT1_CHECK_EQ(w.pathReads, 3);
+	KT1_CHECK(b.HasPendingWork());
+}
+
+KT1_CASE("RIBBON-WORK-CAPS", "available credit preserves the four-slot and eight-reread caps with slots first") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 12);
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] { b.uploads.clear(); };
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(b.reslots, 4);
+	KT1_CHECK_EQ(w.pathReads, 4);
+	for (const int u : units) b.Event(u, false);
+	const int before = w.entryReads;
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(b.reslots, 8);
+	KT1_CHECK_EQ(w.entryReads - before, 8);
+	KT1_CHECK(b.HasPendingWork());
+}
+
+KT1_CASE("RIBBON-WORK-REREAD", "an expensive reread spends shared credit before later reads and the path poll") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 12);
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] { b.uploads.clear(); };
+	for (int i = 0; i < 12; ++i) b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK(!b.HasPendingWork());
+	b.Event(1, false);
+	b.Event(2, false);
+	const int paths = w.pathReads;
+	const int before = w.entryReads;
+	w.entryCost = std::chrono::microseconds{400};   // mock reread cost
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.entryReads - before, 1);
+	KT1_CHECK_EQ(w.pathReads, paths);
+	KT1_CHECK(b.HasPendingWork());
+}
+
+KT1_CASE("RIBBON-WORK-DEBT", "path polling needs positive credit and repays at most two frames of debt") {
+	Fake w;
+	RibbonBook b(PW);
+	const auto units = FixtureUnits(w, 1);
+	auto now = [&] { return w.workNow; };
+	auto flush = [&] { b.uploads.clear(); };
+	b.Frame(units, false, w, false, now, flush);
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK(!b.HasPendingWork());
+	w.pathCost = std::chrono::microseconds{1000};   // mock path walk cost
+	const int preDebt = w.pathReads;
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.pathReads - preDebt, 1);
+	w.pathCost = std::chrono::microseconds{};
+	b.Frame(units, false, w, false, now, flush);
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.pathReads - preDebt, 1);
+	b.Frame(units, false, w, false, now, flush);
+	KT1_CHECK_EQ(w.pathReads - preDebt, 2);
+}
+
+KT1_CASE("RIBBON-QUEUED-POINTS", "PTH-003: drop a short path's appended unreachable goal and start from the node nearest the unit") {
+	const RibbonPath path{{{0, 0, 0}, {40, 0, 25}, {100, 0, 50}, {200, 0, 0}}, 4};
+	const P3 from{45, 0, 24}, goal{200, 0, 0};
+	KT1_CHECK_EQ(NearestPathNode(path, from.x, from.z, PW), size_t{2});
+	KT1_CHECK(ShortByGap(path, goal, PW));
+	const auto shortPoints = QueuedLegPoints(from, goal, &path, true, PreviewLook{}, PW);
+	KT1_CHECK_EQ(shortPoints.size(), size_t{2});
+	KT1_CHECK(shortPoints.back().x == 100 && shortPoints.back().z == 50);
+	const auto normal = QueuedLegPoints(from, goal, &path, false, PreviewLook{}, PW);
+	KT1_CHECK_EQ(normal.size(), size_t{3});
+	KT1_CHECK(normal.back().x == 200 && normal.back().z == 0);
+	const auto oldPath = QueuedLegPoints(from, {500, 0, 300}, &path, false, PreviewLook{}, PW);
+	KT1_CHECK_EQ(oldPath.size(), size_t{2});
+	RibbonPath coarse = path;
+	coarse.fineCount = 2;
+	KT1_CHECK(!ShortByGap(coarse, goal, PW));
+}
+
+KT1_CASE("RIBBON-QUEUED-JOINT", "round a mixed-order corner through its waypoint and leave an exact reversal finite") {
+	std::vector<P3> a{{0, 0, 0}, {100, 0, 0}}, b{{100, 0, 0}, {100, 0, 100}};
+	RoundQueuedJoint(a, b);
+	KT1_CHECK_EQ(a.size(), size_t{10});
+	KT1_CHECK_EQ(b.size(), size_t{10});
+	KT1_CHECK(Near(a[1].x, 55) && a.back().x == 100 && a.back().z == 0);
+	KT1_CHECK(b.front().x == 100 && b.front().z == 0 && Near(b[b.size() - 2].z, 45));
+	a = {{0, 0, 0}, {100, 0, 0}}; b = {{100, 0, 0}, {0, 0, 0}};
+	RoundQueuedJoint(a, b);
+	KT1_CHECK(a.size() == 2 && b.size() == 2 && a.back().x == b.front().x);
+}
+
+KT1_CASE("RIBBON-QUEUED-CACHE", "four planned path reads per draw, round robin, and rebuild only on a new route or two nodes passed") {
+	RibbonPathCache cache;
+	int reads = 0;
+	size_t near = 1;
+	std::vector<int> seen, dirty;
+	auto read = [&](int u, RibbonPath& path) {
+		++reads;
+		seen.push_back(u);
+		path.points = {{0, 0, 0}, {10, 0, 0}, {20, 0, 0}, {30, 0, 0}};
+		return near;
+	};
+	auto changed = [&](int u) { dirty.push_back(u); };
+	KT1_CHECK(cache.Get(1, read) != nullptr);
+	KT1_CHECK(cache.Get(1, read) != nullptr && reads == 1);
+	cache.Frame({1, 2, 3, 4, 5}, read, changed);
+	KT1_CHECK_EQ(reads, 4);
+	KT1_CHECK((seen == std::vector<int>{1, 1, 2, 3}));
+	KT1_CHECK((dirty == std::vector<int>{2, 3}));
+	dirty.clear();
+	near = 2;
+	cache.Frame({1, 2, 3, 4, 5}, read, changed);
+	KT1_CHECK_EQ(reads, 8);
+	KT1_CHECK((dirty == std::vector<int>{4, 5}));
+	dirty.clear();
+	near = 3;
+	cache.Frame({1, 2, 3, 4, 5}, read, changed);
+	KT1_CHECK((dirty == std::vector<int>{3, 1}));
+	cache.Forget(1);
+	KT1_CHECK(cache.Get(1, read) != nullptr && reads == 13);
+}
+
+KT1_CASE("RIBBON-QUEUED-BOOK", "the same queue draws a planned first leg in Path style and straight connectors in Ribbon style") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {80, 0, 80}, {200, 0, 0}}, 1};
+	RibbonBook b(PW);
+	KT1_CHECK(b.Frame({1}, false, w));
+	KT1_CHECK_EQ(b.pathLegs, 0);
+	const int direct = b.instances;
+	KT1_CHECK(b.Frame({1}, false, w, true));
+	KT1_CHECK(b.pathLegs == 1 && b.instances > direct);
+	KT1_CHECK(b.Frame({1}, false, w));
+	KT1_CHECK(b.pathLegs == 0 && b.instances == direct);
+}
+
+KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, follow the Lua path signature, and prefer a published stop") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {50, 0, 40}, {100, 0, 50}, {200, 0, 0}}, 4};
+	RibbonBook b(PW);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
+	KT1_CHECK_EQ(b.pathLegs, 0);
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
+	KT1_CHECK_EQ(b.pathLegs, 1);
+
+	w.plans[1].fineCount = 1;
+	b.Frame({1}, false, w, true);  // the poll updates cached facts, but the Lua signature is unchanged
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 200, 0));
+
+	w.blocked = true;
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
+
+	w.stops[1] = {193, 0, 0};
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 193, 0));
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 193, 0));
+}
+
+KT1_CASE("RIBBON-QUEUED-RESUME", "returning to the same widget keeps its path cache; a widget restart rereads it") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {100, 0, 50}, {200, 0, 0}}, 3};
+	RibbonBook b(PW);
+	b.WatchFirstLeg(1, 10, 40);  // fixture sim step and draw ID
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 40 && b.FirstLegTrace()->path.sampleDraw == 40);
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {100, 0, 80}, {160, 0, 60}, {200, 0, 0}}, 4};
+	b.ForceRegroup();  // that draw emits the previous cached path; the subsequent poll sees the changed point count
+	b.WatchFirstLeg(1, 11, 41);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 41 && b.FirstLegTrace()->path.sampleDraw == 40);
+	b.WatchFirstLeg(1, 11, 42);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 160, 60));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 42 && b.FirstLegTrace()->path.sampleDraw == 41);
+
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {65, 0, 75}, {200, 0, 0}}, 3};
+	b.Reset();         // the first draw of a new widget reads current path facts before emitting
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 65, 75));
+	b.WatchFirstLeg(-1, 11, 43);
+	KT1_CHECK(!b.FirstLegTrace());
+	b.WatchFirstLeg(1, 11, 44);
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 65, 75));
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->draw == 44 && b.FirstLegTrace()->path.sampleDraw == 0);
+}
+
+KT1_CASE("RIBBON-QUEUED-EMPTY-ESTIMATE", "a present empty estimate still tests terrain in both renderer looks") {
+	for (const bool pathLook : {false, true}) {
+		Fake w;
+		w.units[1] = E(1, 0, 0, 200, 0);
+		w.plans[1].present = true;
+		w.blocked = true;
+		RibbonBook b(PW);
+		KT1_CHECK(b.Frame({1}, false, w, pathLook) && FirstMarkerAt(b, 0, 0));
+		KT1_CHECK_EQ(w.terrainReads, 1);
+		KT1_CHECK_EQ(b.pathLegs, 0);
+
+		w.blocked = false;
+		b.ForceRegroup();
+		KT1_CHECK(b.Frame({1}, false, w, pathLook) && FirstMarkerAt(b, 200, 0));
+		KT1_CHECK_EQ(w.terrainReads, 2);
+	}
+}
+
+KT1_CASE("RIBBON-QUEUED-ABSENT-ESTIMATE", "nil and direct-steer paths skip terrain; nil and empty keep the Lua signature") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 200, 0);
+	w.blocked = true;
+	RibbonBook b(PW);
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 200, 0));
+	KT1_CHECK_EQ(w.terrainReads, 0);
+
+	w.plans[1].present = true;
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 200, 0));
+	KT1_CHECK_EQ(b.PendingSlots(), size_t{0});  // nil and empty both have Lua's empty signature
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 0, 0));
+	KT1_CHECK_EQ(w.terrainReads, 1);
+
+	// A nonzero estimate may exist underneath direct steering, but it is not a route to use.
+	w.plans[1] = RibbonPath{{{0, 0, 0}, {100, 0, 50}, {200, 0, 0}}, 3};
+	w.steersDirectly = true;
+	b.Frame({1}, false, w);  // the poll replaces the cached present-empty result with no estimate
+	b.ForceRegroup();
+	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 200, 0));
+	KT1_CHECK_EQ(w.terrainReads, 1);
+}
+
+KT1_CASE("RIBBON-QUEUED-EMPTY-BUDGET", "an unbudgeted path is absent until a real empty estimate may be read") {
+	Fake w;
+	const auto units = FixtureUnits(w, 5);  // one more group than the four-read draw budget
+	w.blocked = true;
+	for (const int unit : units) w.plans[unit].present = true;
+	const int last = units.back();
+	RibbonBook b(PW);
+	b.emitPerFrame = static_cast<int>(units.size());  // let the last slot emit before its estimate can be queried
+	b.WatchFirstLeg(last, 10, 40);
+	KT1_CHECK(b.Frame(units, false, w));
+	KT1_CHECK_EQ(w.pathReads, 4);
+	KT1_CHECK_EQ(w.terrainReads, 4);
+	KT1_CHECK(b.FirstLegTrace() && !b.FirstLegTrace()->path.HasEstimate()
+		&& b.FirstLegTrace()->routeEnd.x == w.units[last].legs.front().x);
+
+	b.Frame(units, false, w);  // poll the first four cached units
+	b.Frame(units, false, w);  // the round robin reaches the last unit and queues its slot
+	KT1_CHECK_EQ(b.PendingSlots(), size_t{1});
+	b.Frame(units, false, w);
+	KT1_CHECK_EQ(w.terrainReads, 5);
+	KT1_CHECK(b.FirstLegTrace() && b.FirstLegTrace()->path.HasEstimate() && b.FirstLegTrace()->path.points.empty()
+		&& b.FirstLegTrace()->routeEnd.x == w.units[last].x);
+}
+
+KT1_CASE("RIBBON-REPLAY-WORK", "recorded debits reproduce transient scheduler debt, FIFO identities and a queued command change") {
+	using Work = RibbonBook::Work;
+	using Clock = RibbonBook::WorkClock;
+	using namespace std::chrono_literals;
+	Fake timedReader;
+	const auto units = FixtureUnits(timedReader, 5);
+	Fake replayReader = timedReader;
+	RibbonBook timed(PW), replay(PW);
+	struct Expected { Work kind; int key; Clock::duration cost; };
+
+	timed.Frame(units, false, timedReader, false, [&] { return timedReader.workNow; },
+		[&] { timedReader.workNow += 200us; });
+	replay.FrameMeasured(units, false, replayReader, false, [&](Work kind, const auto& perform) {
+		const int key = perform();
+		if (kind == Work::Slot) {
+			KT1_CHECK_EQ(key, 1);
+			return Clock::duration(200us);
+		}
+		KT1_CHECK(kind == Work::Paths && key == 0);
+		return Clock::duration::zero();
+	}, [] {});
+	KT1_CHECK_EQ(replay.PendingSlots(), size_t{4});
+	KT1_CHECK_EQ(timed.PendingSlots(), replay.PendingSlots());
+	KT1_CHECK_EQ(timed.slots.high, replay.slots.high);
+
+	timed.Event(1, false);
+	replay.Event(1, false);
+	// The previous draw left 40us debt. One 150us rebuild spends the next draw's 120us.
+	const std::vector<Expected> tape{{Work::Slot, 2, 150us}, {Work::Paths, 0, 0us}};
+	size_t cursor = 0;
+	timed.Frame(units, false, timedReader, false, [&] { return timedReader.workNow; },
+		[&] { timedReader.workNow += 150us; });
+	replay.FrameMeasured(units, false, replayReader, false, [&](Work kind, const auto& perform) {
+		const int key = perform();
+		KT1_CHECK(cursor < tape.size());
+		if (cursor >= tape.size()) return Clock::duration::zero();
+		const auto& item = tape[cursor++];
+		KT1_CHECK(item.kind == kind && item.key == key);
+		return item.cost;
+	}, [] {});
+	KT1_CHECK_EQ(cursor, tape.size());
+	KT1_CHECK_EQ(replay.DirtyReads(), size_t{1});
+	KT1_CHECK_EQ(timed.DirtyReads(), replay.DirtyReads());
+	KT1_CHECK_EQ(timed.PendingSlots(), replay.PendingSlots());
+	KT1_CHECK_EQ(timed.slots.high, replay.slots.high);
 }

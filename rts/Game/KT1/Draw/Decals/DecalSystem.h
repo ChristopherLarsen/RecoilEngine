@@ -7,6 +7,7 @@
 #define KT1_DECAL_SYSTEM_H
 
 #include <string>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -81,6 +82,7 @@ public:
 
 	// the API (DecalsApi.h)
 	static System* Running();                       // nullptr while the system is not on
+	bool CanSubmitTextures(std::span<const std::string_view> textures) const;
 	uint32_t Submit(const DecalRequest& request);
 	bool ScorchDeath(float x, float z, float size, float lifeS, float alpha);
 	const ScorchState& Scorch() const { return scorch; }
@@ -138,6 +140,7 @@ private:
 	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f;
 	double nextZoomMs = 0.0;
 	int32_t lastStep = -1;
+	std::vector<std::string> availableTextures;
 	bool prepared = false, decalsOn = true, warned = false;
 };
 

@@ -106,6 +106,8 @@ struct FeatureDefFx {
 
 struct ShotSample {                            // keyed by projectile id: every weapon and piece projectile
 	Vec3 pos, vel;                             // vel: elmos per step
+	Vec3 preFramePos;                          // start of this draw interval, before movement
+	Vec3 preFrameVelocity;                     // velocity at preFramePos, for the first prim sample
 	int32_t weaponDef = -1;                    // -1: none (a piece)
 	int32_t owner = -1, ownerAllyTeam = -1;
 	SeenMask seen = 0;

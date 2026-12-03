@@ -241,7 +241,7 @@ KT1_CASE("DATA-RANGE-DOUBLE", "a range is judged on the file's number as a doubl
 
 KT1_CASE("DATA-NOTES", "notes are allowed and are not values") {
 	Sample c;
-	const Report r = ParseInto(R"({"_sources": ["ORD-010"], "_doc": "d", "_label": {"count": "DESIGN"}, "count": 2,
+	const Report r = ParseInto(R"({"_sources": ["ORD-010"], "_parity": ["PARITY:G0-WVFXAA"], "_doc": "d", "_label": {"count": "DESIGN"}, "count": 2,
 		"heavy": {"_label": {"extras": "PLACEHOLDER"}, "extras": 1}})", Strictness::Dev, c);
 	KT1_CHECK(r.accepted && r.issues.empty() && c.count == 2);
 }
@@ -250,11 +250,13 @@ KT1_CASE("DATA-NOTES-BAD", "a misspelt, misplaced or wrongly typed note, or a la
 	Sample c;
 	Report r = ParseInto(R"({"_label": {"cuont": "DESIGN"}})", Strictness::Dev, c);
 	KT1_CHECK(!r.accepted && Says(r, "_label.cuont", true, "does not have"));
-	r = ParseInto(R"({"_labels": {}, "heavy": {"_sources": []}})", Strictness::Dev, c);
+	r = ParseInto(R"({"_labels": {}, "heavy": {"_sources": [], "_parity": []}})", Strictness::Dev, c);
 	KT1_CHECK(Says(r, "_labels", true, "unknown note"));
 	KT1_CHECK(Says(r, "heavy._sources", true, "unknown note"));
-	r = ParseInto(R"({"_sources": "x", "_label": {"on": 1}, "on": true})", Strictness::Dev, c);
+	KT1_CHECK(Says(r, "heavy._parity", true, "unknown note"));
+	r = ParseInto(R"({"_sources": "x", "_parity": [1], "_label": {"on": 1}, "on": true})", Strictness::Dev, c);
 	KT1_CHECK(!r.accepted && Says(r, "_sources", true, "list of strings"));
+	KT1_CHECK(Says(r, "_parity", true, "list of strings"));
 	KT1_CHECK(Says(r, "_label.on", true, "a string"));
 }
 

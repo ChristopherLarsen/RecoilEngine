@@ -18,7 +18,6 @@ constexpr float PITCH_MIN = -5.0f * RADIANS;
 constexpr float PITCH_MAX = 20.0f * RADIANS;
 constexpr float RECOIL_TIME = 0.35f;
 constexpr int FLASH_MS = 80;
-constexpr int REARM_GAP = 30;
 
 constexpr bool SelectNative(std::optional<std::string_view> option, bool marked, bool legacyBody)
 {
@@ -138,10 +137,10 @@ inline bool ShotAllowed(ShotInput in, float minEnergy)
 	return !(in.energy < minEnergy || in.building || in.upgrading || in.submerged || in.arriving);
 }
 
-inline bool AimShot(Charge& s, ShotInput in, float minEnergy, int frame)
+inline bool AimShot(Charge& s, ShotInput in, float minEnergy, int frame, int rearmGapFrames)
 {
 	if (!ShotAllowed(in, minEnergy)) return false;
-	if (s.armedAt < 0 || frame - s.lastAim > REARM_GAP) s.armedAt = frame;
+	if (s.armedAt < 0 || frame - s.lastAim > rearmGapFrames) s.armedAt = frame;
 	s.lastAim = frame;
 	return true;
 }

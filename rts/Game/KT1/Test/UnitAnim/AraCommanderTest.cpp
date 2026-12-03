@@ -58,31 +58,32 @@ KT1_CASE("ANM-ARA-02", "gun tracks work but blocks shots, verifies horizontal ra
 }
 
 KT1_CASE("ANM-ARA-03", "special aim arms at the energy threshold and a 31-frame gap starts a fresh charge") {
+	constexpr int rearmGapFrames = 30; // Matches the fixed frame count of the legacy script.
 	Ara::Charge charge;
 	Ara::ShotInput in{.energy = 100};
 	for (bool Ara::ShotInput::* gate : {&Ara::ShotInput::building, &Ara::ShotInput::upgrading,
 		&Ara::ShotInput::submerged, &Ara::ShotInput::arriving}) {
 		in.*gate = true;
-		KT1_CHECK(!Ara::AimShot(charge, in, 100, 10));
+		KT1_CHECK(!Ara::AimShot(charge, in, 100, 10, rearmGapFrames));
 		KT1_CHECK(Ara::BlockShot(charge, in, 100, 10, 6));
 		in.*gate = false;
 	}
 	in.energy = 99;
-	KT1_CHECK(!Ara::AimShot(charge, in, 100, 11));
+	KT1_CHECK(!Ara::AimShot(charge, in, 100, 11, rearmGapFrames));
 	KT1_CHECK_EQ(charge.armedAt, -1);
 	KT1_CHECK_EQ(charge.lastAim, -1);
 	in.energy = 100;
 	KT1_CHECK(!Ara::BlockShot(charge, in, 100, 12, 6)); // BlockShot does not create an arm
-	KT1_CHECK(Ara::AimShot(charge, in, 100, 12));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 12, rearmGapFrames));
 	KT1_CHECK(Ara::BlockShot(charge, in, 100, 17, 6));
 	KT1_CHECK(!Ara::BlockShot(charge, in, 100, 18, 6));
-	KT1_CHECK(Ara::AimShot(charge, in, 100, 42));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 42, rearmGapFrames));
 	KT1_CHECK_EQ(charge.armedAt, 12);
-	KT1_CHECK(Ara::AimShot(charge, in, 100, 73));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 73, rearmGapFrames));
 	KT1_CHECK_EQ(charge.armedAt, 73);
 	KT1_CHECK(Ara::BlockShot(charge, in, 100, 73, 6));
 	charge.armedAt = -1; // FireWeapon2 consumes the charge
-	KT1_CHECK(Ara::AimShot(charge, in, 100, 74));
+	KT1_CHECK(Ara::AimShot(charge, in, 100, 74, rearmGapFrames));
 	KT1_CHECK_EQ(charge.armedAt, 74);
 }
 
