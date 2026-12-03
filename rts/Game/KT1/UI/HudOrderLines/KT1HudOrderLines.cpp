@@ -184,6 +184,7 @@ protected:
 			queueOn = true;
 		} else if (name == "end") {
 			port->QueueOn(false);
+			Call("WG.hudOrderLines.End");
 			Panel::Command("cmdcolors cmdcolors.txt");
 		} else if (name == "ack") Formation();
 		else return Query(*port, name);
