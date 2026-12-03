@@ -1,0 +1,525 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The chat line, feed and window (code/LuaUI/Widgets/hud_chat.lua; UI-SPEC 5.12). Commands go out as effects, after this panel's
+// call: a console line the command writes comes back as an event.
+
+#include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <cmath>
+#include <deque>
+#include <set>
+
+namespace KT1 {
+namespace {
+
+namespace C = Core::HudChat;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using Core::HudKit::Esc;
+using Core::HudKit::Fmt;
+
+constexpr float GLIDE = 0.3f;                 // DESIGN: seconds of a camera move
+constexpr float REDRAW = 1.0f;                // DESIGN: seconds between two feed checks
+constexpr float CHARACTER = 0.5f;             // PLACEHOLDER: half an em a character
+constexpr int BADGE_ROOM = 4, LEAST_COLUMNS = 20;   // PLACEHOLDER: characters
+constexpr float NO_WIDTH = 400.0f;            // DESIGN: a feed without a size
+constexpr float WINDOW_ALPHA = 0.6f, FEED_ALPHA = 0.35f;   // PLACEHOLDER
+constexpr int ROW_PADDING = 5;                // DESIGN: dp added to the font's size
+constexpr unsigned OBSERVER_RGB[] = {140, 153, 163};   // PLACEHOLDER: the observer square
+
+class HudChat final: public HudKit::Panel {
+public:
+	HudChat(): Panel(PanelInfo("HudChat", "LuaUI/Widgets/hud_chat.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		return {-30, {   // DESIGN: the widget's layer. KT1 lint: allow frame-literal a layer
+			{"lua", "chat", ""},
+			{"on", "hidden", "hide"},
+			{"action", "chat", "open"},
+			{"action", "chatallies", "open", {"=allies"}},
+			{"action", "chatcam", "camera"},
+			{"callin", "AddConsoleLine", "console"},
+			{"callin", "RecvLuaMsg", "message"},
+			{"shutdown", "console 1", ""},
+			{"api", "hudChat.Open", "openapi"},
+			{"api", "hudChat.Close", "close"},
+			{"api", "hudChat.Send", "send"},
+			{"api", "hudChat.IsOpen", "isopen"},
+			{"api", "hudChat.LastLine", "lastline"},
+			{"api", "hudChat.Tab", "tab"},
+			{"api", "hudChat.SetText", "settext"},
+			{"api", "hudChat.Cancel", "cancel"},
+			{"api", "hudChat.HintRows", "hintrows"},
+			{"api", "hudChat.Marker", "marker"},
+			{"api", "hudChat.CamToggle", "camtoggle"},
+			{"api", "hudChat.Cols", "cols"},
+			{"api", "hudChat.Lines", "lines"},
+			{"api", "hudChat.Target", "target"},
+		}};
+	}
+	void Attach() override {
+		// a single-line text field reports Enter as a change with a line break
+		On("chat-input", "change", [this](const Rml::Dictionary& d) {
+			if (!open) return;
+			if (Rml::Get(d, "linebreak", false)) Send(Typed());
+			else RefreshHint(Typed());
+		});
+		On("chat-input", "blur", [this](const Rml::Dictionary&) {
+			auto* e = HudKit::El("chat-input");
+			if (e == nullptr) return;
+			if (refocus) {                        // Tab's default moves the focus: it stays in the field
+				refocus = false;
+				e->Focus();
+			} else if (open && !e->IsPseudoClassSet("focus")) Close();
+		});
+		On("chat-input", "keydown", [this](const Rml::Dictionary& d) {
+			if (!open) return;
+			const int key = Rml::Get(d, "key_identifier", 0);
+			if (key == Rml::Input::KI_TAB) {
+				refocus = true;
+				Tab();
+			} else if (key == Rml::Input::KI_UP) MoveHint(-1);
+			else if (key == Rml::Input::KI_DOWN) MoveHint(1);
+		});
+		On("chat-to", "mousedown", [this](const Rml::Dictionary&) {
+			if (prompt) return;
+			target = C::NextTarget(target, Players(), Observing());
+			ShowTarget();
+			Focus();
+		});
+	}
+	void Taken() override { dirty = true; }
+	void Released() override {                    // the Lua has the lines
+		lines.clear();
+		open = false;
+	}
+	void Update(float dt) override {
+		since += dt;
+		if (!dirty && since < REDRAW) return;
+		since = 0.0f;
+		dirty = false;
+		Render();
+	}
+	int Event(const std::string& name) override {
+		if (name == "open") Open(ArgString(0) == "allies", std::nullopt);
+		else if (name == "openapi") Open(ArgBool(0), std::nullopt);
+		else if (name == "prompt") Open(false, ArgString(0));
+		else if (name == "close") Close();
+		else if (name == "send") Send(ArgString(0));
+		else if (name == "cancel") Cancel();
+		else if (name == "settext") SetTyped(ArgString(0));
+		else if (name == "hide") {
+			if (hidden && open) Close();
+			HudKit::Class("chatfeed", "hidden", hidden);
+		} else if (name == "camera") {            // R7
+			camera = !camera;
+			Call("Spring.Echo", {std::string("Chat camera view ") + (camera ? "on" : "off")});
+		} else if (name == "console") Console(ArgString(0));
+		else if (name == "marker") Marker(static_cast<int>(ArgNumber(0)), ArgString(1), ArgNumber(2), ArgNumber(3), ArgNumber(4));   // DESIGN: argument places
+		else if (name == "add") AddArgs();
+		else return Query(name);
+		return 0;
+	}
+
+private:
+	struct Line {
+		int id = 0;
+		std::string text, kind, stamp;
+		float at = 0.0f;
+		C::Link link;
+		std::optional<int> team;
+		std::optional<std::string> sender;
+		bool observer = false;
+	};
+
+	int Query(const std::string& name) {
+		if (name == "message") {
+			const bool taken = Message(ArgString(0), static_cast<int>(ArgNumber(1)));
+			lua_pushboolean(L, taken);
+		} else if (name == "isopen") lua_pushboolean(L, open);
+		else if (name == "tab") lua_pushboolean(L, Tab());
+		else if (name == "hintrows") lua_pushinteger(L, static_cast<int>(hints.size()));
+		else if (name == "camtoggle") {
+			if (!ArgNil(0)) camera = ArgBool(0);
+			lua_pushboolean(L, camera);
+		} else if (name == "cols") HudKit::PushValue(L, columns);
+		else if (name == "target") HudKit::PushValue(L, C::TargetLabel(target));
+		else if (name == "click") {               // the line's number, the copy modifier
+			const auto* l = Find(static_cast<int>(ArgNumber(0)));
+			lua_pushboolean(L, l != nullptr && Click(*l, ArgBool(1)));
+		} else if (name == "lastline") {
+			if (lines.empty()) return 0;
+			HudKit::PushValue(L, lines.back().text);
+			HudKit::PushValue(L, LinkTable(lines.back().link));
+			return 2;                             // DESIGN: results
+		} else if (name == "lines") {
+			lua_newtable(L);
+			int i = 0;
+			for (const auto& l: lines) {
+				HudKit::PushValue(L, LineTable(l));
+				lua_rawseti(L, -2, ++i);          // DESIGN: the table under the row
+			}
+		} else return 0;
+		return 1;
+	}
+	static HudKit::Value LinkTable(const C::Link& link) {
+		if (link.kind == C::Link::Kind::None) return std::monostate{};
+		auto out = std::make_shared<HudKit::Table>();
+		const char* kind = link.kind == C::Link::Kind::Point ? "point" : link.kind == C::Link::Kind::Area ? "area" : "view";
+		auto fields = std::make_shared<HudKit::Table>();
+		if (!link.camera.empty()) fields->fields["name"] = link.camera;
+		for (const auto& [key, value]: link.view) fields->fields[key] = value;
+		out->fields[kind] = fields;
+		return out;
+	}
+	static HudKit::Value LineTable(const Line& l) {
+		auto out = std::make_shared<HudKit::Table>();
+		out->fields = {{"id", static_cast<float>(l.id)}, {"text", l.text}, {"kind", l.kind}, {"stamp", l.stamp}, {"link", LinkTable(l.link)}, {"observer", l.observer}};
+		if (l.team) out->fields["team"] = static_cast<float>(*l.team);
+		if (l.sender) out->fields["sender"] = *l.sender;
+		return out;
+	}
+	const Line* Find(int id) const {
+		for (const auto& l: lines) if (l.id == id) return &l;
+		return nullptr;
+	}
+
+	static std::vector<std::string> Players() {
+		std::vector<std::string> out;
+		for (const auto& p: M::Players()) if (p.id != M::MyPlayer() && p.active && !p.spectator) out.push_back(p.name);
+		std::sort(out.begin(), out.end());
+		return out;
+	}
+	static std::optional<HudPlayer> Player(const std::string& name) {
+		for (auto& p: M::Players()) if (p.name == name) return p;
+		return std::nullopt;
+	}
+	static bool Observing() { return M::Spectating() || M::Replay(); }
+
+	void Add(const std::string& text, const std::string& kind, C::Link link = {}, std::optional<int> team = {}, std::optional<std::string> sender = {}, bool observer = false) {
+		lines.push_back({++lastId, text, kind, Core::HudKit::Clock(static_cast<int>(static_cast<float>(M::Frame()) / M::FramesPerSecond())),
+			HudKit::Now(), std::move(link), team, std::move(sender), observer});
+		while (lines.size() > C::SCROLLBACK) lines.pop_front();
+		dirty = true;
+	}
+	void System(const std::string& text) { Add(text, "system"); }
+
+	// the still-Lua checks' message: text, kind, team, sender, observer, link kind, its values
+	void AddArgs() {
+		constexpr int TEAM = 2, SENDER = 3, OBSERVER = 4, LINK = 5, VALUES = 6;   // DESIGN: argument places
+		C::Link link;
+		const auto kind = ArgString(LINK);
+		if (kind == "point" || kind == "area") {
+			link.kind = kind == "point" ? C::Link::Kind::Point : C::Link::Kind::Area;
+			for (size_t i = 0; i < link.at.size(); ++i) link.at[i] = ArgNumber(VALUES + static_cast<int>(i));
+		} else if (kind == "view") {
+			link.kind = C::Link::Kind::View;
+			link.camera = ArgString(VALUES);
+			int i = VALUES;
+			for (const char* key: C::VIEW_FIELDS) if (!ArgNil(++i)) link.view[key] = ArgNumber(i);
+		}
+		Add(ArgString(0), ArgString(1), link, ArgNil(TEAM) ? std::nullopt : std::optional(static_cast<int>(ArgNumber(TEAM))),
+			ArgNil(SENDER) ? std::nullopt : std::optional(ArgString(SENDER)), ArgBool(OBSERVER));
+	}
+
+	std::string Typed() const {
+		auto* e = HudKit::El("chat-input");
+		return e == nullptr ? std::string() : e->GetAttribute<Rml::String>("value", "");
+	}
+	void SetField(const std::string& s) {
+		if (auto* e = HudKit::El("chat-input")) e->SetAttribute("value", s);
+	}
+	void Focus() {
+		if (auto* e = HudKit::El("chat-input")) e->Focus();
+	}
+	void SetTyped(const std::string& s) {
+		SetField(s);
+		RefreshHint(s);
+	}
+	void ShowTarget() { HudKit::Text("chat-to", Esc(prompt ? *prompt : C::TargetLabel(target))); }
+
+	void Open(bool allies, std::optional<std::string> ask) {
+		if (hidden) return;
+		prompt = std::move(ask);
+		target = {allies || ProfileString("chattarget") == "allies" ? C::Target::Kind::Allies : C::Target::Kind::All};
+		open = true;
+		ShowTarget();
+		HudKit::Class("chatline", "hidden", false);
+		SetField("");
+		Focus();
+		Call("WG.hudChatData.Focus", {true});
+		dirty = true;
+	}
+	void Close() {
+		open = false;
+		prompt.reset();
+		Call("WG.hudChatData.Focus", {false});
+		if (auto* e = HudKit::El("chat-input")) {
+			e->SetAttribute("value", "");
+			e->Blur();
+		}
+		HudKit::Class("chatline", "hidden", true);
+		HudKit::Class("chat-hint", "hidden", true);
+		dirty = true;
+	}
+
+	// UI-355, UI-357: the command hint and Tab
+	void DrawHint() {
+		std::string rml;
+		const int n = static_cast<int>(hints.size());
+		const int first = std::max(0, std::min(hintAt - C::HINT_ROWS + 1, n - C::HINT_ROWS));
+		for (int i = first; i < std::min(first + C::HINT_ROWS, n); ++i) {
+			const auto& c = hints[i];
+			rml += std::string("<div class=\"chathint") + (i == hintAt ? " sel" : "") + "\">/" + Esc(c.name) + " " + Esc(c.args) + ": " + Esc(c.desc) + "</div>";
+		}
+		HudKit::Text("chat-hint", rml);
+		HudKit::Class("chat-hint", "hidden", rml.empty());
+	}
+	void RefreshHint(const std::string& text) {
+		if (!text.starts_with("/")) hintOff = false;
+		hints = open && !prompt && !hintOff ? C::Hints(text) : std::vector<C::Command>{};
+		hintAt = std::max(0, std::min(hintAt, static_cast<int>(hints.size()) - 1));
+		DrawHint();
+	}
+	bool Tab() {
+		const auto text = Typed();
+		if (!hints.empty()) {
+			SetTyped(std::string("/") + hints[hintAt].name + " ");
+			cycle.reset();
+			return true;
+		}
+		auto next = C::Complete(text, Players(), cycle);
+		if (!next) {
+			Call("WG.sound.UI", {std::string("denied")});   // UI-355: an error sound
+			return false;
+		}
+		cycle = std::move(next);
+		SetField(cycle->result);
+		return true;
+	}
+	void MoveHint(int d) {
+		const int n = static_cast<int>(hints.size());
+		if (n == 0) return;
+		hintAt = (hintAt + d + n) % n;
+		DrawHint();
+	}
+	void Cancel() {                               // UI-355 Esc: the hint first, then the text, then the window
+		if (!hints.empty()) {
+			hintOff = true;
+			RefreshHint(Typed());
+		} else if (!Typed().empty() && !prompt) {
+			SetTyped("");
+			cycle.reset();
+		} else Close();
+	}
+
+	// UI-GAP-027 v3 R7: with the camera toggle on, a message carries the sender's view
+	void SendCamera() {
+		if (!camera) return;
+		const auto cam = M::CameraState();
+		UiMsg(C::EncodeView(cam.name, cam.state));
+	}
+	void Go(const std::string& name, const C::View& view) {
+		auto table = std::make_shared<HudKit::Table>();
+		if (!name.empty()) table->fields["name"] = name;
+		for (const auto& [key, value]: view) table->fields[key] = value;
+		Call("WG.hudChatData.SetCamera", {table, GLIDE});
+	}
+	bool GoTo(const C::Link& link) {
+		using K = C::Link::Kind;
+		if (link.kind == K::None) return false;
+		if (link.kind == K::View) Go(link.camera, link.view);
+		else if (link.kind == K::Point) Call("WG.hudChatData.SetTarget", {link.at[0], link.at[1], link.at[2], GLIDE});   // DESIGN: x, y, z
+		else {
+			const auto cam = M::CameraState();
+			const auto v = HudKit::ViewSize();
+			Go(cam.name, C::AreaView(link, cam.state, v.width / std::max(v.height, 1.0f)));
+		}
+		return true;
+	}
+	bool Click(const Line& l, bool copy) {        // UI-GAP-027 R4
+		if (!copy) return GoTo(l.link);
+		Call("Spring.SetClipboard", {C::CopyText(l.text, l.sender)});
+		System("Copied.");
+		return true;
+	}
+
+	void Do(const C::Action& a) {
+		using K = C::Action::Kind;
+		const auto command = [this](const std::string& c) { Call("Spring.SendCommands", {c}); };
+		switch (a.kind) {
+			case K::None: break;
+			case K::Say:
+				SendCamera();
+				command(C::SayCommand(a, M::Spectating() && !M::Replay()));
+				break;
+			case K::Taunt:
+				SendCamera();
+				command("say " + a.text);
+				break;
+			case K::Whisper:
+				if (const auto p = Player(a.name)) {
+					UiMsg("chw:" + std::to_string(p->id) + ":" + a.text);
+					Add("To " + a.name + ": " + a.text, "whisper");
+				}
+				break;
+			case K::GiftUnits:
+			case K::GiftResources: {
+				const auto p = Player(a.name);
+				if (!p) {
+					System("No army for " + a.name + ".");
+					break;
+				}
+				const float share = a.share.value_or(C::QUICK_SHARE);
+				if (a.kind == K::GiftUnits) Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(p->team)});
+				else Call("WG.hudRelations.GiveShares", {static_cast<float>(p->team), share, share});
+				break;
+			}
+			case K::Mute:
+				muted.insert(a.name);
+				System(a.name + " muted for this match.");
+				break;
+			case K::Unmute:
+				muted.erase(a.name);
+				System(a.name + " unmuted.");
+				break;
+			case K::Clear:
+				lines.clear();
+				dirty = true;
+				break;
+			case K::Recall: RulesMsg("mch:vote:1"); break;   // REQ: a yes on a team recall vote
+			case K::Error: System(a.text); break;
+		}
+	}
+	void Send(const std::string& text) {
+		if (prompt) {
+			Close();
+			Call("WG.hudChatData.Answer", {Core::HudKit::Trim(text)});
+			return;
+		}
+		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll});
+		Do(a);
+		Close();
+	}
+
+	void Marker(int team, const std::string& name, float x, float y, float z) {   // a named marker: its line and link
+		const auto army = M::Army(team);
+		const auto leader = army && army->leader >= 0 ? M::Player(army->leader) : std::nullopt;
+		const auto owner = leader ? leader->name : "Army " + std::to_string(team);
+		if (muted.contains(owner) || M::Spectating()) return;   // R9: allies only, never an observer
+		Add(C::MarkerLine(owner, name), "ally", C::MarkerView(M::CameraState().name, x, y, z), team, owner);   // R8
+	}
+	bool Message(const std::string& msg, int player) {
+		const auto p = M::Player(player);
+		if (auto link = C::Decode(msg)) {          // the sender's view or place for their next line
+			if (p) sent[p->name] = std::move(*link);
+			return true;
+		}
+		const auto w = C::DecodeWhisper(msg);
+		if (!w) return false;
+		const auto name = p ? p->name : "?";
+		if (w->to == M::MyPlayer() && !muted.contains(name)) Add("<" + name + "> (whisper) " + w->text, "whisper");
+		return true;
+	}
+	void Console(const std::string& msg) {
+		if (!showLog) {                            // from the first line: dev and test runs keep log lines
+			showLog = ProfileIs("showlog", true);
+			for (const auto& [key, value]: M::ModOptions()) showLog = *showLog || C::LogOption(key, value);
+		}
+		if (!*showLog && C::IsLog(msg)) return;    // owner 2026-11-11: no engine or debug log over the game
+		auto [kind, name] = C::Classify(msg);
+		if (!name.empty() && muted.contains(name)) return;
+		if (kind == "system" && C::Gift(msg)) kind = "gift";
+		C::Link link;
+		std::optional<int> team;
+		bool observer = false;
+		if (!name.empty()) {
+			if (const auto it = sent.find(name); it != sent.end()) {
+				link = it->second;
+				sent.erase(it);
+			}
+			const auto p = Player(name);
+			if (p) team = p->team;
+			observer = kind == "spec" || (p && p->spectator);
+		}
+		auto [line, sender] = C::Head(msg);        // UI-GAP-027 v3 R2
+		Add(line, kind, std::move(link), team, std::move(sender), observer);
+	}
+
+	std::string Badge(const Line& l) const {       // UI-GAP-027 R1
+		if (!l.team && !l.observer) return "";
+		const auto army = l.team ? M::Army(*l.team) : std::nullopt;
+		const auto b = C::BadgeFor(army ? army->side : "", l.observer);
+		const auto& rgb = b.observer || !army ? OBSERVER_RGB : army->rgb;
+		return std::string("<span class=\"chatbadge") + (b.observer ? " observer" : "") + "\" style=\"background-color: " + Core::HudKit::Hex(rgb) + ";\">" + Esc(b.letter) + "</span> ";
+	}
+	float Option(const char* key, float low, float high, float def) const { return std::clamp(ProfileNumber(key, def), low, high); }
+	void Render() {
+		auto* feed = HudKit::El("chatfeed");
+		const float now = HudKit::Now();
+		const float fade = Option("chatfade", C::FADE_MIN, C::FADE_MAX, C::FADE_DEFAULT);
+		const float font = Option("chatfont", C::FONT_MIN, C::FONT_MAX, C::FONT_DEFAULT);
+		const float dp = HudKit::DpRatio();
+		const float width = feed == nullptr ? NO_WIDTH : feed->GetOffsetWidth();
+		const int cols = std::max(LEAST_COLUMNS, static_cast<int>(std::floor(width / (font * dp * CHARACTER))) - BADGE_ROOM);
+		columns = Fmt("%d (width %.1f, dp %.3f)", cols, width, dp);
+		const bool linksOn = !ProfileIs("chatlinks", false);
+		const int most = open ? C::WINDOW_LINES : C::FEED_LINES;
+		std::string rml;
+		std::vector<int> shown;
+		for (size_t i = lines.size() > static_cast<size_t>(most) ? lines.size() - most : 0; i < lines.size(); ++i) {
+			const auto& l = lines[i];
+			if ((!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
+			const bool linked = l.link.kind != C::Link::Kind::None;
+			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font));
+			bool first = true;
+			for (const auto& r: C::Rows(l.text, cols, linked, l.sender)) {
+				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", static_cast<int>(font + ROW_PADDING));
+				if (first && open) rml += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
+				if (r.badge) rml += Badge(l);
+				if (!r.name.empty()) rml += Esc(r.name) + " ";
+				if (r.camera) rml += Fmt("<span class=\"chatcam\" id=\"chatcam%d\">cam</span> ", l.id);
+				rml += Esc(r.text) + "</div>";
+				first = false;
+			}
+			rml += "</div>";
+			shown.push_back(l.id);
+		}
+		if (feed == nullptr) return;
+		feed->SetInnerRML(rml);
+		onIcon = 0;
+		for (const int id: shown) {
+			OnClick("chatcam" + std::to_string(id), [this, id] { onIcon = id; });   // R3: the icon always goes to the target
+			OnClick("chatln" + std::to_string(id), [this, id] {
+				const bool icon = std::exchange(onIcon, 0) == id;
+				if (const auto* l = Find(id)) Click(Line(*l), U::Keys().ctrl && !icon);
+			});
+		}
+		const float alpha = open ? Option("chatopacity", 0.0f, 1.0f, WINDOW_ALPHA) : ProfileIs("chatfeedbg", true) ? FEED_ALPHA : 0.0f;
+		constexpr float BYTE = 255.0f;             // DESIGN: byte range
+		feed->SetAttribute("style", Fmt("background-color: #0c1014%02x;", static_cast<unsigned>(std::floor(alpha * BYTE))));
+	}
+
+	std::deque<Line> lines;
+	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0;
+	C::Target target;
+	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true;
+	std::optional<std::string> prompt;             // the label while the line is a name dialog
+	std::set<std::string> muted;                   // this match only
+	std::map<std::string, C::Link> sent;           // a sender's view for their next line
+	std::vector<C::Command> hints;
+	std::optional<C::Cycle> cycle;
+	std::optional<bool> showLog;
+	std::string columns;
+	float since = 0.0f;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudChat, 8053, HudChat)
+
+} // namespace KT1

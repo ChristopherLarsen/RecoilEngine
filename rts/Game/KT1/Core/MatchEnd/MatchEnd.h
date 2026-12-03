@@ -1,0 +1,120 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: the match end (game_end.lua: REQ CMD-013, MCH-002, MCH-020): defeat, victory, draw, recall votes, resignation.
+// The armies and their units are asked of a World; what others hear of is told to it in the Lua's order. No engine include.
+
+#ifndef KT1_CORE_MATCHEND_H
+#define KT1_CORE_MATCHEND_H
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace KT1::Core::MatchEnd {
+
+constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: the save's format
+constexpr int32_t NEVER = INT32_MAX;          // DESIGN: the Lua's math.huge
+enum UnitKind : int32_t { COMMAND = 1, STRUCTURE = 2, BUILDER = 4, WALL = 8 };   // DESIGN: the bits of Kinds
+
+struct Values {
+	int32_t check = 1, confirm = 0, endDelay = 0, grace = 0, keep = 0;                     // steps
+	float voteWindow = 0, firstRequest = 0, requesterWait = 0, teamWait = 0;               // steps
+	int32_t unanimousMax = 0, largeNo = 0;
+	bool recallForbidden = false;
+	template<class A> void Walk(A& a) { a(check, confirm, endDelay, grace, keep, voteWindow, firstRequest, requesterWait, teamWait, unanimousMax, largeNo, recallForbidden); }
+};
+struct Vote {
+	int32_t requester = 0;
+	std::vector<int32_t> set;
+	std::set<int32_t> yes, no;
+	float endFrame = 0;
+	std::string allies;
+	template<class A> void Walk(A& a) { a(requester, set, yes, no, endFrame, allies); }
+};
+struct Proposal {
+	std::vector<int32_t> set, winners;
+	int32_t frame = 0;
+	template<class A> void Walk(A& a) { a(set, winners, frame); }
+};
+struct State {
+	Values values;
+	std::vector<int32_t> kinds;        // by unit def id: UnitKind bits
+	std::set<int32_t> inPlay, resigned, offers, recalling;
+	std::map<int32_t, int32_t> defeatedAt;
+	std::map<int32_t, std::string> defeatHow;
+	std::optional<Proposal> proposal;
+	std::optional<int32_t> endingAt, drawAt;
+	std::vector<Vote> votes;
+	std::map<int32_t, float> ownWait, teamWait;
+	std::map<int32_t, bool> human;     // test overrides
+	std::string mode = "command";
+	bool oneSide = false, test = false;
+	template<class A> void Walk(A& a) {
+		a(values, kinds, inPlay, resigned, offers, recalling, defeatedAt, defeatHow, proposal, endingAt, drawAt, votes, ownWait, teamWait, human, mode, oneSide, test);
+	}
+};
+
+class World {
+public:
+	virtual ~World() = default;
+	virtual std::vector<int32_t> Teams() const = 0;                       // ascending, without the neutral one
+	virtual bool HasAI(int32_t team) const = 0;
+	virtual int32_t AllyTeam(int32_t team) const = 0;
+	virtual bool Allied(int32_t a, int32_t b) const = 0;                  // both ways
+	virtual bool Civilian(int32_t team) const = 0;
+	virtual bool AnyBuilt(int32_t team, int32_t any, int32_t never) const = 0;   // a built unit of any of the kinds (0: any kind) and none of `never`
+	virtual void DestroyAll(int32_t team) = 0;
+	virtual void Depart(int32_t team) = 0;                                // the command units leave: no wreck, no blast
+	virtual void KillTeam(int32_t team) = 0;
+	virtual void Param(int32_t team, const char* key, const std::string& value) = 0;
+	virtual void Param(int32_t team, const char* key, float value, bool all) = 0;
+	virtual void Log(const std::string& text) = 0;
+	virtual void Say(const std::string& text) = 0;
+	virtual void Event(const char* kind, int32_t f, int32_t team) = 0;    // team -1: none
+	virtual void EventSet(const char* kind, int32_t f, const std::string& set) = 0;
+	virtual void Defeated(int32_t team, int32_t f) = 0;
+	virtual void Over(const std::vector<int32_t>& winners, const std::string& how) = 0;
+};
+
+class Book {
+public:
+	Book(State& state, World& world) : s(state), w(world) {}
+	void Begin(const std::string& mode);                                 // the match's armies
+	void Reset();
+	bool Human(int32_t team) const;
+	std::string EndHow(const std::vector<int32_t>& winners) const;
+	const char* Draw(int32_t team, bool on, int32_t f);                  // nullptr: done, else why not
+	const char* Refusal(int32_t team, float f) const;                    // nullptr: it may be requested
+	const char* RequestRecall(int32_t team, int32_t f);
+	const char* Cast(int32_t team, bool yes, int32_t f);
+	bool Resign(int32_t team);
+	void Frame(int32_t f, bool common, bool alliedVictory);
+	std::vector<int32_t> InPlay() const { return {s.inPlay.begin(), s.inPlay.end()}; }
+
+private:
+	bool AllHuman() const;
+	bool AllOffered() const;
+	std::vector<int32_t> LivingTeam(int32_t team) const;
+	Vote* VoteOf(int32_t team) const;
+	std::string AlliesOf(const std::vector<int32_t>& set) const;
+	void PublishVote(const Vote& v, bool open);
+	void Depart(const std::vector<int32_t>& set);
+	void CloseVote(size_t i, int32_t f, const char* result);
+	void EvaluateVotes(int32_t f);
+	void Defeat(int32_t t, int32_t f, const char* why);
+	void Over(const std::vector<int32_t>& winners, const std::string& how);
+	bool Qualifies(int32_t team) const;
+	void DrawStep(int32_t f);
+	void Grace(int32_t f);
+	void Leavers(int32_t f);
+	void Lost(int32_t f, bool common);
+	void Victory(int32_t f, bool alliedVictory);
+	State& s;
+	World& w;
+};
+
+} // namespace KT1::Core::MatchEnd
+
+#endif

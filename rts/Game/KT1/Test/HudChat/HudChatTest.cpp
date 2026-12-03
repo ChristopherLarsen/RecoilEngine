@@ -1,0 +1,73 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "../KT1Test.h"
+#include "Game/KT1/Core/HudChat/Chat.h"
+
+using namespace KT1::Core::HudChat;
+using K = Action::Kind;
+
+KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
+	const Context ctx{{}, false, {"Ann", "Anton", "Bob"}, 2};
+	KT1_CHECK(Parse("  ", ctx).kind == K::None);
+	const auto say = Parse(" hello ", ctx);
+	KT1_CHECK(say.kind == K::Say && say.text == "hello" && !say.allies);
+	KT1_CHECK(Parse("/allies go", ctx).allies && Parse("/all ", ctx).kind == K::None);
+	KT1_CHECK(Parse("/nothing x", ctx).text == "/nothing x");
+	const auto w = Parse("/w bob hi there", ctx);
+	KT1_CHECK(w.kind == K::Whisper && w.name == "Bob" && w.text == "hi there");
+	KT1_CHECK(Parse("/w an hi", ctx).text == "No player an." && Parse("/w ann hi", ctx).name == "Ann");
+	KT1_CHECK(Parse("/w bob hi", {{}, true, {"Bob"}, 1}).kind == K::Error);
+	KT1_CHECK(Parse("/taunt", ctx).text == TAUNTS[1] && Parse("/taunt ha", ctx).text == "ha");
+	KT1_CHECK(Parse("/gift-resources bob 50", ctx).share == 0.5f && !Parse("/gift-resources bob", ctx).share);
+	KT1_CHECK(Parse("/mute bob", ctx).kind == K::Mute && Parse("/surrender", ctx).kind == K::Recall && Parse("/clear", ctx).kind == K::Clear);
+	KT1_CHECK(Parse("hi", {{Target::Kind::Player, "Bob"}, false, {"Bob"}, 1}).kind == K::Whisper);
+	KT1_CHECK(SayCommand(say, true) == "say s:hello" && SayCommand(Parse("/allies go", ctx), false) == "say a:go");
+}
+
+KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
+	const std::vector<std::string> p = {"Ann", "Bob"};
+	Target t;
+	t = NextTarget(t, p, false);
+	KT1_CHECK(TargetLabel(t) == "Allies:");
+	t = NextTarget(t, p, false);
+	KT1_CHECK(TargetLabel(t) == "To Ann:");
+	t = NextTarget(NextTarget(t, p, false), p, false);
+	KT1_CHECK(TargetLabel(t) == "All:" && TargetLabel(NextTarget({Target::Kind::Allies}, p, true)) == "All:");
+}
+
+KT1_CASE("HUD-CHAT-HINT", "the command hint and Tab") {
+	KT1_CHECK(Hints("/").size() == COMMANDS.size() && Hints("/gift").size() == 2 && Hints("/all x").empty() && Hints("x").empty());
+	auto c = Complete("hi a", {"Ann", "Anton"}, std::nullopt);
+	KT1_CHECK(c && c->result == "hi Ann");
+	c = Complete("hi Ann", {"Ann", "Anton"}, c);
+	KT1_CHECK(c && c->result == "hi Anton");
+	KT1_CHECK(Complete("/wh", {}, std::nullopt)->result == "/whisper" && !Complete("zz", {"Ann"}, std::nullopt));
+}
+
+KT1_CASE("HUD-CHAT-LINE", "a console line's kind, sender and heading") {
+	KT1_CHECK(IsLog("[CAS::X] a") && !IsLog("[MCH] a") && !IsLog("[a b] c") && !IsLog("plain"));
+	KT1_CHECK(LogOption("ui_test_quit", "1") && LogOption("devmode", "1") && !LogOption("dev", "0") && !LogOption("map", "1"));
+	KT1_CHECK(Classify("<Ann> Allies: hi").kind == "ally" && Classify("<Ann> Spectators: hi").kind == "spec" && Classify("<Ann> hi").name == "Ann" && Classify("hi").kind == "system");
+	KT1_CHECK(Gift("[MCH] Ann sent 20 mass") && Gift("[MCH] Ann gave 3 units") && !Gift("[MCH] Ann sent mass") && !Gift("Ann sent 20 mass"));
+	KT1_CHECK(Head("<Ann> Allies: hi").line == "Ann to allies: hi" && Head("<Ann> hi").line == "Ann to all: hi" && !Head("hi").sender);
+	KT1_CHECK(CopyText("Ann to allies: hi", "Ann") == "hi" && CopyText("<Ann> hi", std::nullopt) == "hi" && CopyText("plain", std::nullopt) == "plain");
+	KT1_CHECK(BadgeFor("human", false).letter == "H" && BadgeFor("", false).observer && BadgeFor("human", true).letter == "O");
+}
+
+KT1_CASE("HUD-CHAT-ROWS", "word wrap; badge and camera on the first row") {
+	const auto w = Wrap("aa bb cccccc", 5);
+	KT1_CHECK(w.size() == 3 && w[0] == "aa bb" && w[1] == "ccccc" && w[2] == "c" && Wrap("", 5).size() == 1);
+	const auto r = Rows("Ann to all: hi there", 12, true, "Ann");
+	KT1_CHECK(r.size() == 2 && r[0].name == "Ann" && r[0].text == "to all:" && r[0].badge && r[0].camera && !r[1].badge && r[1].text == "hi there");
+}
+
+KT1_CASE("HUD-CHAT-VIEW", "a camera view as a message, a place, an area, a whisper") {
+	const auto l = Decode(EncodeView("ki:tt", {{"px", 1.5f}, {"ry", -2.0f}}));
+	KT1_CHECK(l && l->kind == Link::Kind::View && l->camera == "kitt" && l->view.at("px") == 1.5f && l->view.at("ry") == -2.0f && !l->view.contains("dist"));
+	const auto p = Decode("chc:1:-2:3");
+	KT1_CHECK(p && p->kind == Link::Kind::Point && p->at[1] == -2.0f && !Decode("chc:1:2") && !Decode("chc:1:2:x") && !Decode("other"));
+	const auto a = AreaView({Link::Kind::Area, {0, 0, 200, 100}, {}, {}}, {{"dist", 5.0f}, {"fov", 90.0f}}, 2.0f);
+	KT1_CHECK(a.at("px") == 100.0f && a.at("pz") == 50.0f && std::abs(a.at("dist") - 50.0f) < 0.01f && !a.contains("height"));
+	const auto w = DecodeWhisper("chw:12:a:b");
+	KT1_CHECK(w && w->to == 12 && w->text == "a:b" && !DecodeWhisper("chw::x"));
+}

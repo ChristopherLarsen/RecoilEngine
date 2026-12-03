@@ -1,0 +1,402 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: the chat rules (code/LuaUI/hud/chat_logic.lua; brief relations-chat-pings-setup.md part 2, UI-GAP-027, UI-355, UI-357).
+
+#ifndef KT1_CORE_HUD_CHAT_H
+#define KT1_CORE_HUD_CHAT_H
+
+#include "Game/KT1/Core/HudKit/Format.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace KT1::Core::HudChat {
+
+using HudKit::Fmt;
+using HudKit::Lower;
+using HudKit::Trim;
+
+constexpr float FONT_MIN = 12, FONT_MAX = 18, FONT_DEFAULT = 14;   // REQ relations-chat-pings-setup.md part 2; the default PLACEHOLDER
+constexpr float FADE_MIN = 5, FADE_MAX = 30, FADE_DEFAULT = 15;    // REQ relations-chat-pings-setup.md part 2; 15 s UI-SPEC 11.2. KT1 lint: allow frame-literal seconds
+constexpr size_t SCROLLBACK = 200;        // PLACEHOLDER: lines kept for the window
+constexpr int WINDOW_LINES = 20;          // PLACEHOLDER: lines shown while the window is open
+constexpr int FEED_LINES = 8;             // PLACEHOLDER
+constexpr int HINT_ROWS = 5;              // PLACEHOLDER (UI-357: a few rows at a time)
+constexpr float QUICK_SHARE = 0.25f;      // REQ UI-SPEC 11.2: the quick share
+constexpr std::array<const char*, 4> TAUNTS = {"Is that all you have?", "Nice try.", "Better luck next match.", "Still standing."};   // DESIGN (original text)
+
+struct Target {
+	enum class Kind { All, Allies, Player } kind = Kind::All;
+	std::string name = {};
+	bool operator==(const Target&) const = default;
+};
+struct Action {
+	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, Error } kind = Kind::None;
+	std::string text = {}, name = {};
+	bool allies = false;
+	std::optional<float> share = {};
+};
+struct Context {
+	Target target = {};
+	bool spectator = false;
+	std::vector<std::string> players = {};
+	int roll = 1;
+};
+
+// an exact name, else a prefix only one name has; case is nothing
+inline std::optional<std::string> FindPlayer(const std::vector<std::string>& players, const std::string& query) {
+	const auto q = Lower(Trim(query));
+	if (q.empty()) return std::nullopt;
+	std::optional<std::string> hit;
+	for (const auto& n: players) if (Lower(n) == q) return n;
+	for (const auto& n: players) {
+		if (!HudKit::StartsWith(Lower(n), q)) continue;
+		if (hit) return std::nullopt;
+		hit = n;
+	}
+	return hit;
+}
+
+struct Split { std::string first, rest; };
+inline Split FirstWord(const std::string& s) {
+	size_t i = 0;
+	while (i < s.size() && !HudKit::Space(s[i])) ++i;
+	size_t j = i;
+	while (j < s.size() && HudKit::Space(s[j])) ++j;
+	return {s.substr(0, i), s.substr(j)};
+}
+
+inline Action NoPlayer(const std::string& q) { return {Action::Kind::Error, "No player " + q + "."}; }
+inline Action Whisper(const Context& ctx, const std::string& who, const std::string& text) {
+	if (ctx.spectator) return {Action::Kind::Error, "Observers cannot whisper."};
+	const auto n = FindPlayer(ctx.players, who);
+	if (!n) return NoPlayer(who.empty() ? "nil" : who);
+	if (Trim(text).empty()) return {};
+	return {Action::Kind::Whisper, Trim(text), *n};
+}
+inline Action Named(Action::Kind kind, const Context& ctx, const std::string& who) {
+	const auto n = FindPlayer(ctx.players, who);
+	if (!n) return NoPlayer(who);
+	return {kind, {}, *n};
+}
+inline std::optional<float> Share(const std::string& word) {      // "50" or "0.5"
+	char* end = nullptr;
+	const auto trimmed = Trim(word);
+	const float s = std::strtof(trimmed.c_str(), &end);
+	if (trimmed.empty() || *end != 0) return std::nullopt;
+	constexpr float PERCENT = 100.0f;                              // DESIGN: percent
+	return std::clamp(s > 1.0f ? s / PERCENT : s, 0.0f, 1.0f);
+}
+
+// one typed line as an action; an unknown /command is sent as chat (parity)
+inline Action Parse(const std::string& typed, const Context& ctx) {
+	const auto text = Trim(typed);
+	if (text.empty()) return {};
+	if (text[0] == '/') {
+		size_t i = 1;
+		while (i < text.size() && (std::isalpha(static_cast<unsigned char>(text[i])) != 0 || text[i] == '-')) ++i;
+		const auto word = Lower(text.substr(1, i - 1)), rest = Trim(text.substr(i));
+		const auto [who, more] = FirstWord(rest);
+		using K = Action::Kind;
+		if (word == "all" || word == "allies") return rest.empty() ? Action{} : Action{K::Say, rest, {}, word == "allies"};
+		if (word == "whisper" || word == "w") return Whisper(ctx, who, more);
+		if (word == "gift-units") return Named(K::GiftUnits, ctx, rest);
+		if (word == "gift-resources") {
+			auto a = Named(K::GiftResources, ctx, who.empty() ? "nil" : who);
+			if (a.kind == K::GiftResources) a.share = Share(more);
+			return a;
+		}
+		if (word == "mute") return Named(K::Mute, ctx, rest);
+		if (word == "unmute") return Named(K::Unmute, ctx, rest);
+		if (word == "clear") return {K::Clear};
+		if (word == "taunt") return {K::Taunt, rest.empty() ? TAUNTS[static_cast<size_t>(ctx.roll - 1) % TAUNTS.size()] : rest};
+		if (word == "recall" || word == "surrender") return {K::Recall};   // surrender: the on-screen name (owner 2026-11-08)
+	}
+	if (ctx.target.kind == Target::Kind::Player) return Whisper(ctx, ctx.target.name, text);
+	return {Action::Kind::Say, text, {}, ctx.target.kind == Target::Kind::Allies};
+}
+
+// UIA-091: an observer in a live game reaches observers only
+inline std::string SayCommand(const Action& a, bool liveObserver) {
+	if (liveObserver) return "say s:" + a.text;
+	return std::string("say ") + (a.allies ? "a:" : "") + a.text;
+}
+
+inline Target NextTarget(const Target& cur, const std::vector<std::string>& players, bool spectator) {
+	using K = Target::Kind;
+	if (cur.kind == K::All) return {K::Allies};
+	if (spectator || players.empty()) return {};
+	if (cur.kind == K::Allies) return {K::Player, players[0]};
+	const auto i = std::find(players.begin(), players.end(), cur.name);
+	return i == players.end() || i + 1 == players.end() ? Target{} : Target{K::Player, *(i + 1)};
+}
+inline std::string TargetLabel(const Target& t) {
+	return t.kind == Target::Kind::All ? "All:" : t.kind == Target::Kind::Allies ? "Allies:" : "To " + t.name + ":";
+}
+
+struct Command { const char *name, *args, *desc; };
+constexpr std::array<Command, 10> COMMANDS = {{   // DESIGN (original text), sorted by name
+	{"all", "[message]", "Chat goes to everyone"},
+	{"allies", "[message]", "Chat goes to your team"},
+	{"clear", "", "Empty the chat window"},
+	{"gift-resources", "<player> [percent]", "Give a share of your stored resources"},
+	{"gift-units", "<player>", "Give the selection to an ally"},
+	{"mute", "<player>", "Mute a player for this game"},
+	{"recall", "", "Vote yes on a team recall vote"},
+	{"taunt", "", "Send a taunt"},
+	{"unmute", "<player>", "Unmute a player"},
+	{"whisper", "<player> <message>", "Send to one player"},
+}};
+inline std::vector<Command> Hints(const std::string& text) {
+	std::vector<Command> out;
+	if (text.empty() || text[0] != '/' || std::any_of(text.begin(), text.end(), HudKit::Space)) return out;
+	const auto q = Lower(text.substr(1));
+	for (const auto& c: COMMANDS) if (HudKit::StartsWith(c.name, q)) out.push_back(c);
+	return out;
+}
+
+// UI-355 Tab: completes a command or a player name; on its own result it cycles the candidates
+struct Cycle { std::string head, result; std::vector<std::string> list; size_t i = 0; };
+inline std::optional<Cycle> Complete(const std::string& text, const std::vector<std::string>& players, const std::optional<Cycle>& cycle) {
+	if (cycle && cycle->result == text) {
+		auto c = *cycle;
+		c.i = (c.i + 1) % c.list.size();
+		c.result = c.head + c.list[c.i];
+		return c;
+	}
+	size_t i = text.size();
+	while (i > 0 && !HudKit::Space(text[i - 1])) --i;
+	Cycle c{text.substr(0, i), {}, {}, 0};
+	const auto word = text.substr(i);
+	if (c.head.empty() && !word.empty() && word[0] == '/') {
+		c.head = "/";
+		for (const auto& h: Hints(word)) c.list.emplace_back(h.name);
+	} else if (!word.empty()) {
+		for (const auto& n: players) if (HudKit::StartsWith(Lower(n), Lower(word))) c.list.push_back(n);
+	}
+	if (c.list.empty()) return std::nullopt;
+	c.result = c.head + c.list[0];
+	return c;
+}
+
+// owner 2026-11-11: a line starting with a bracketed tag is a log line; MCH lines are the player's
+inline bool IsLog(const std::string& msg) {
+	if (msg.size() < 2 || msg[0] != '[') return false;   // DESIGN: an opening bracket and a character
+	const auto end = msg.find(']');
+	if (end == std::string::npos || end == 1) return false;
+	const auto tag = msg.substr(1, end - 1);
+	const bool plain = std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '_' || c == ':' || c == '-' || c == '.'; });
+	return plain && tag != "MCH";
+}
+// dev and test runs keep the log lines
+inline bool LogOption(const std::string& key, const std::string& value) {
+	return !value.empty() && value != "0" && (key.ends_with("_test") || key.starts_with("dev") || key == "e2e" || key.starts_with("ui_test"));
+}
+
+// "<name> rest"; nothing without a sender
+inline std::optional<Split> Sender(const std::string& msg) {
+	if (msg.empty() || msg[0] != '<') return std::nullopt;
+	const auto end = msg.find('>');
+	if (end == std::string::npos || end == 1) return std::nullopt;
+	size_t i = end + 1;
+	while (i < msg.size() && HudKit::Space(msg[i])) ++i;
+	return Split{msg.substr(1, end - 1), msg.substr(i)};
+}
+struct Classified { std::string kind = "system", name = {}; };
+inline Classified Classify(const std::string& msg) {
+	const auto s = Sender(msg);
+	if (!s) return {};
+	const auto after = msg.substr(s->first.size() + 2);   // DESIGN: the two brackets
+	return {after.starts_with(" Allies:") ? "ally" : after.starts_with(" Spectators:") ? "spec" : "chat", s->first};
+}
+// a match message of a gift: "[MCH] ... sent <n> ..." or "... gave <n> unit..."
+inline bool Gift(const std::string& msg) {
+	if (!msg.starts_with("[MCH]")) return false;
+	const auto has = [&](const std::string& verb, const std::string& after) {
+		for (auto at = msg.find(verb); at != std::string::npos; at = msg.find(verb, at + 1)) {
+			size_t i = at + verb.size();
+			const size_t first = i;
+			while (i < msg.size() && std::isdigit(static_cast<unsigned char>(msg[i])) != 0) ++i;
+			if (i > first && msg.compare(i, after.size(), after) == 0) return true;
+		}
+		return false;
+	};
+	return has(" sent ", " ") || has(" gave ", " unit");
+}
+// UI-GAP-027 v3 R2: "name to allies: text"; a line without a sender comes back unchanged
+struct Heading { std::string line; std::optional<std::string> sender; };
+inline Heading Head(const std::string& msg) {
+	const auto s = Sender(msg);
+	if (!s) return {msg, std::nullopt};
+	size_t i = 0;
+	while (i < s->rest.size() && std::isalpha(static_cast<unsigned char>(s->rest[i])) != 0) ++i;
+	if (i > 0 && i < s->rest.size() && s->rest[i] == ':') {
+		const auto ch = s->rest.substr(0, i);
+		const char* words = ch == "Allies" ? "to allies:" : ch == "Spectators" ? "to observers:" : ch == "Private" ? "to you:" : nullptr;
+		size_t j = i + 1;
+		while (j < s->rest.size() && HudKit::Space(s->rest[j])) ++j;
+		if (words != nullptr) return {s->first + " " + words + " " + s->rest.substr(j), s->first};
+	}
+	return {s->first + " to all: " + s->rest, s->first};
+}
+
+struct Badge { std::string letter; bool observer = false; };
+inline Badge BadgeFor(const std::string& side, bool spectator) {
+	if (spectator || side.empty()) return {"O", true};
+	return {std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(side[0])))), false};
+}
+
+inline Split SplitName(const std::string& text, const std::optional<std::string>& known) {
+	if (const auto s = Sender(text)) return {"<" + s->first + ">", s->rest};
+	if (known && text.starts_with(*known)) {
+		size_t i = known->size();
+		while (i < text.size() && HudKit::Space(text[i])) ++i;
+		return {*known, text.substr(i)};
+	}
+	return {"", text};
+}
+inline std::vector<std::string> Wrap(const std::string& text, int columns) {
+	const auto cols = static_cast<size_t>(std::max(1, columns));
+	std::vector<std::string> out;
+	std::string cur;
+	size_t i = 0;
+	while (i < text.size()) {
+		while (i < text.size() && HudKit::Space(text[i])) ++i;
+		size_t j = i;
+		while (j < text.size() && !HudKit::Space(text[j])) ++j;
+		auto word = text.substr(i, j - i);
+		i = j;
+		if (word.empty()) break;
+		while (word.size() > cols) {
+			if (!cur.empty()) out.push_back(std::exchange(cur, {}));
+			out.push_back(word.substr(0, cols));
+			word = word.substr(cols);
+		}
+		if (cur.empty()) cur = word;
+		else if (cur.size() + 1 + word.size() <= cols) cur += " " + word;
+		else out.push_back(std::exchange(cur, word));
+	}
+	if (!cur.empty() || out.empty()) out.push_back(cur);
+	return out;
+}
+struct Row { std::string text, name; bool badge = false, camera = false; };
+// UI-GAP-027 R1, R2: the first row has the badge and, with a target, the camera icon after the name
+inline std::vector<Row> Rows(const std::string& text, int cols, bool hasTarget, const std::optional<std::string>& known) {
+	const auto [name, rest] = SplitName(text, known);
+	std::vector<Row> rows;
+	for (const auto& t: Wrap(name.empty() ? rest : name + " " + rest, cols)) {
+		const bool first = rows.empty();
+		Row row{t, "", first, first && hasTarget};
+		if (first && !name.empty() && t.starts_with(name)) {
+			row.name = name;
+			size_t i = name.size();
+			while (i < t.size() && HudKit::Space(t[i])) ++i;
+			row.text = t.substr(i);
+		}
+		rows.push_back(std::move(row));
+	}
+	return rows;
+}
+
+using View = std::map<std::string, float>;
+constexpr std::array<const char*, 7> VIEW_FIELDS = {"px", "py", "pz", "dist", "height", "rx", "ry"};
+struct Link {
+	enum class Kind { None, Point, Area, View } kind = Kind::None;
+	std::array<float, 4> at = {};           // point x, y, z; area x1, z1, x2, z2
+	std::string camera = {};                // a view's camera kind
+	View view = {};
+};
+// R7: the sender's view as a short message for the other clients, and back
+inline std::string EncodeView(const std::string& camera, const View& view) {
+	std::string out = "chv:";
+	for (const char c: camera) if (c != ':') out += c;
+	for (const char* key: VIEW_FIELDS) {
+		const auto v = view.find(key);
+		out += v == view.end() ? ":" : Fmt(":%.3f", v->second);
+	}
+	return out;
+}
+inline std::vector<std::string> Fields(const std::string& s) {
+	std::vector<std::string> out(1);
+	for (const char c: s) {
+		if (c == ':') out.emplace_back();
+		else out.back() += c;
+	}
+	return out;
+}
+inline std::optional<float> Float(const std::string& s) {
+	char* end = nullptr;
+	const float v = std::strtof(s.c_str(), &end);
+	return s.empty() || *end != 0 ? std::nullopt : std::optional(v);
+}
+inline std::optional<Link> Decode(const std::string& msg) {       // chv: a view, chc: a place
+	if (msg.starts_with("chv:")) {
+		const auto f = Fields(msg);
+		Link l{Link::Kind::View, {}, f[1], {}};
+		for (size_t k = 0; k < VIEW_FIELDS.size() && k + 2 < f.size(); ++k) if (const auto v = Float(f[k + 2])) l.view[VIEW_FIELDS[k]] = *v;   // DESIGN: after the mark and the kind
+		return l;
+	}
+	if (msg.starts_with("chc:")) {
+		const auto f = Fields(msg);
+		constexpr size_t PLACE = 4;                                // DESIGN: the mark and three numbers
+		if (f.size() != PLACE) return std::nullopt;
+		Link l{Link::Kind::Point};
+		for (size_t k = 1; k < PLACE; ++k) {
+			const auto digits = f[k].starts_with("-") ? f[k].substr(1) : f[k];
+			if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) return std::nullopt;
+			l.at[k - 1] = std::strtof(f[k].c_str(), nullptr);
+		}
+		return l;
+	}
+	return std::nullopt;
+}
+struct Whispered { int to = 0; std::string text; };
+inline std::optional<Whispered> DecodeWhisper(const std::string& msg) {   // "chw:<player>:<text>"
+	if (!msg.starts_with("chw:")) return std::nullopt;
+	const auto end = msg.find(':', 4);                             // DESIGN: after the mark
+	if (end == std::string::npos || end == 4) return std::nullopt; // DESIGN: after the mark
+	const auto to = msg.substr(4, end - 4);                        // DESIGN: after the mark
+	if (!std::all_of(to.begin(), to.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) return std::nullopt;
+	return Whispered{std::atoi(to.c_str()), msg.substr(end + 1)};
+}
+
+// R3: an area in the view: the current camera moved to its middle, at the distance it just fills the view from
+inline View AreaView(const Link& link, View cam, float aspect) {
+	constexpr float FOV = 45.0f, HALF = 2.0f, DEGREES = 3.14159265358979f / 180.0f;   // DESIGN: the engine's default field of view; units
+	const float w = std::abs(link.at[2] - link.at[0]), d = std::abs(link.at[3] - link.at[1]);   // DESIGN: field places
+	const auto fov = cam.find("fov");
+	const float half = std::tan((fov == cam.end() ? FOV : fov->second) / HALF * DEGREES);
+	const float reach = std::max(w / aspect, d) / (HALF * half);
+	cam["px"] = (link.at[0] + link.at[2]) / HALF;                  // DESIGN: field places
+	cam["pz"] = (link.at[1] + link.at[3]) / HALF;                  // DESIGN: field places
+	if (cam.contains("height")) cam["height"] = reach;
+	if (cam.contains("dist")) cam["dist"] = reach;
+	return cam;
+}
+// R8: a marker's view: centred on it, the same distance, tilt and heading for every marker
+inline Link MarkerView(const std::string& camera, float x, float y, float z) {
+	return {Link::Kind::View, {}, camera, {{"px", x}, {"py", y}, {"pz", z}, {"height", 900.0f}, {"dist", 900.0f}, {"rx", -1.0f}, {"ry", 0.0f}}};   // PLACEHOLDER: our own preset
+}
+// R4: the message without the sender's name and the channel wording
+inline std::string CopyText(const std::string& text, const std::optional<std::string>& known) {
+	auto rest = SplitName(text, known).rest;
+	constexpr size_t TO = 3;                                       // DESIGN: "to "
+	if (!rest.starts_with("to ")) return rest;
+	const auto end = rest.find(':');
+	if (end == std::string::npos || end == TO) return rest;
+	size_t i = end + 1;
+	while (i < rest.size() && HudKit::Space(rest[i])) ++i;
+	return rest.substr(i);
+}
+inline bool Shown(const Link& link, bool linksOn) { return linksOn || link.kind == Link::Kind::None; }
+inline std::string MarkerLine(const std::string& owner, const std::string& name) { return owner + " to allies: " + name; }
+
+} // namespace KT1::Core::HudChat
+
+#endif

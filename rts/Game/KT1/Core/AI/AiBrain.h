@@ -40,6 +40,13 @@ public:
 	void UseConfig();                                           // after config was filled: the values start from its own
 	void AfterLoad();                                           // after state was read back: the values in use again
 
+	// The match's own data (config.points and the rest, the Lua tables the world reads) is not in the save. The gadget's saved
+	// Lua state does not know that it is gone, so the gadget asks before each call-in. `frame`: the call-in is GameFrame, when a
+	// new match first has it; a running match that was loaded needs it before any call-in.
+	bool NeedsMatch(bool frame) const { return !matched && (frame || state.started); }
+	void MatchGiven() { matched = true; }
+	void MatchGone() { matched = false; }
+
 	// the gadget's call-ins
 	void GameFrame(int f);
 	void UnitFromFactory(int factory, int team);
@@ -162,6 +169,7 @@ private:
 	std::vector<int> Keys(const std::map<int, float>& m) const;
 
 	World& world;
+	bool matched = false;
 	Values A;                                                   // the values in use (the Lua's A)
 };
 
