@@ -1,0 +1,198 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "FrontTheme.h"
+
+#include "Game/KT1/Host/HudKit.h"
+
+#include <algorithm>
+
+namespace KT1::Front {
+
+namespace {
+
+// DESIGN: th.lua's list geometry: a row is 26/28 of its control's height, the frame 8/28, the gap 2 px, 4 px to the screen's edge
+constexpr float CONTROL = 28.0f, ROW = 26.0f, FRAME = 8.0f, GAP = 2.0f, EDGE = 4.0f, NARROWEST = 80.0f;
+
+std::string Px(float v) { return std::to_string(static_cast<int>(v)); }
+std::string Themed(const char* base, const std::string& cls, const std::string& id, const std::string& text) {
+	return std::string("<div class=\"") + base + (cls.empty() ? "" : " " + cls) + "\" id=\"" + id + "\">" + Esc(text) + "</div>";
+}
+
+} // namespace
+
+void Theme::Begin() {
+	order.clear();
+	drops.clear();
+	enter.clear();
+}
+void Theme::Focusable(const std::string& id, const std::string& click) {
+	order.push_back(id);
+	enter[id] = click.empty() ? id : click;
+}
+std::string Theme::Btn(const std::string& id, const std::string& text, const std::string& cls) {
+	Focusable(id);
+	return Themed("th-btn", cls, id, text);
+}
+std::string Theme::Chip(const std::string& id, const std::string& text, bool on) {
+	Focusable(id);
+	return Themed("th-chip", on ? "on" : "", id, text);
+}
+std::string Theme::Tab(const std::string& id, const std::string& text, bool on) {
+	Focusable(id);
+	return Themed("th-tab", on ? "on" : "", id, text);
+}
+
+Value Theme::Cycle(const DropSpec& d, int by) {
+	const int n = static_cast<int>(d.values.size());
+	int at = 0;
+	for (int i = 0; i < n; ++i) if (d.values[i] == d.cur) at = i;
+	return d.values[(at + by + n) % n];
+}
+
+std::string Theme::Drop(Pane& pane, const std::string& id, DropSpec spec) {
+	const std::string style = spec.style.empty() ? "" : " style=\"" + spec.style + "\"";
+	const std::string text = Esc(Show(spec, spec.cur));
+	if (spec.disabled || spec.values.empty())
+		return "<div class=\"th-drop disabled\" id=\"" + id + "\"" + style + "><div class=\"val\">" + text + "</div></div>";
+	Focusable(id, id + "-open");
+	const auto step = [this, id](int by) {
+		const auto d = drops.find(id);
+		if (d == drops.end()) return;
+		const auto pick = d->second.pick;     // the pick renders, and that forgets this dropdown
+		pick(Cycle(d->second, by));
+	};
+	pane.On(id + "-dn", [step] { step(-1); });
+	pane.On(id + "-up", [step] { step(1); });
+	pane.On(id + "-open", [this, id] {
+		const auto d = drops.find(id);
+		if (d == drops.end()) return;
+		if (menu == id) menu.clear();
+		else {
+			menu = id;
+			marked = 1;
+		}
+		for (size_t k = 0; k < d->second.values.size(); ++k) if (d->second.values[k] == d->second.cur) marked = static_cast<int>(k) + 1;
+		focus = id;
+		Render();
+	});
+	drops[id] = std::move(spec);
+	return std::string("<div class=\"th-drop") + (menu == id ? " open" : "") + "\" id=\"" + id + "\"" + style + "><div class=\"arr\" id=\"" + id
+		+ "-dn\">&lt;</div><div class=\"arr r\" id=\"" + id + "-up\">&gt;</div><div class=\"val\" id=\"" + id + "-open\">" + text
+		+ "<span class=\"chev\"></span></div></div>";
+}
+
+// an open list is drawn in the screen's top layer, under or above its control; a click anywhere else closes it
+void Theme::OpenList(Rml::Element& control, const DropSpec& d) {
+	auto* layer = host.El("th-layer");
+	if (layer == nullptr) return;
+	const float tall = control.GetOffsetHeight(), top = control.GetAbsoluteTop();
+	const float h = static_cast<float>(d.values.size()) * (tall * ROW / CONTROL) + tall * FRAME / CONTROL + GAP;
+	float y = top + tall + GAP;
+	if (y + h > HudKit::ViewSize().height - EDGE) y = std::max(EDGE, top - h - GAP);
+	std::string markup = "<div class=\"th-catch\" id=\"th-catch\"></div><div class=\"th-menu\" style=\"left: " + Px(control.GetAbsoluteLeft()) + "px; top: " + Px(y)
+		+ "px; width: " + Px(std::max(control.GetOffsetWidth(), NARROWEST)) + "px;\">";
+	for (size_t k = 0; k < d.values.size(); ++k) {
+		const int item = static_cast<int>(k) + 1;
+		markup += std::string("<div class=\"it") + (d.values[k] == d.cur ? " on" : "") + (item == marked ? " hi" : "") + "\" id=\"" + menu + "-m" + std::to_string(item)
+			+ "\">" + Esc(Show(d, d.values[k])) + "</div>";
+	}
+	layer->SetInnerRML(markup + "</div>");
+	for (size_t k = 0; k < d.values.size(); ++k) {
+		OnClick(host.El(menu + "-m" + std::to_string(k + 1)), [this, pick = d.pick, v = d.values[k]] {
+			menu.clear();
+			pick(v);
+		});
+	}
+	OnClick(host.El("th-catch"), [this] {
+		menu.clear();
+		Render();
+	});
+}
+
+void Theme::Apply() {
+	if (!focus.empty()) {
+		if (auto* e = host.El(focus)) e->SetClass("kf", true);
+		else focus.clear();
+	}
+	if (!drops.contains(menu)) menu.clear();
+	pending = !menu.empty();                 // drawn once the new markup has its layout
+	placed.clear();
+}
+void Theme::Update() {
+	if (!pending) return;
+	const auto d = drops.find(menu);
+	if (d == drops.end()) {
+		pending = false;
+		return;
+	}
+	auto* e = host.El(menu);
+	if (e == nullptr || e->GetOffsetWidth() <= 0.0f || e->GetOffsetHeight() <= 0.0f) return;
+	std::string key = menu;
+	for (const float v: {e->GetAbsoluteLeft(), e->GetAbsoluteTop(), e->GetOffsetWidth(), e->GetOffsetHeight()}) key += HudKit::Number(v, ",%.1f");
+	if (key == placed) return;
+	placed = key;
+	OpenList(*e, d->second);
+}
+
+bool Theme::Click(const std::string& id) const {
+	auto* e = host.El(id);
+	if (e == nullptr) return false;
+	e->Click();
+	return true;
+}
+bool Theme::ListKey(int key) {
+	if (key == Key::ESC) {
+		menu.clear();
+		Render();
+		return true;
+	}
+	const auto d = drops.find(menu);
+	if (d == drops.end()) return false;
+	const int n = static_cast<int>(d->second.values.size());
+	if (Key::Up(key) || Key::Down(key)) {
+		marked = std::clamp(marked + (Key::Up(key) ? -1 : 1), 1, n);
+		Render();
+		return true;
+	}
+	if (key != Key::ENTER && key != Key::SPACE) return false;
+	menu.clear();
+	if (marked < 1 || marked > n) {
+		Render();
+		return true;
+	}
+	const auto pick = d->second.pick;
+	const Value v = d->second.values[marked - 1];
+	pick(v);
+	return true;
+}
+bool Theme::TabKey(bool shift) {
+	const int n = static_cast<int>(order.size());
+	if (n == 0) return false;
+	int at = -1;
+	for (int i = 0; i < n; ++i) if (order[i] == focus) at = i;
+	at = shift ? (at <= 0 ? n - 1 : at - 1) : (at + 1) % n;
+	focus = order[at];
+	menu.clear();
+	Render();
+	if (auto* e = host.El(focus)) e->Focus();
+	return true;
+}
+bool Theme::Key(int key, bool shift) {
+	if (!menu.empty() && ListKey(key)) return true;
+	if (key == Key::TAB) return TabKey(shift);
+	if (focus.empty()) return false;
+	if (key == Key::ENTER || key == Key::SPACE) {
+		const auto e = enter.find(focus);
+		return e != enter.end() && Click(std::string(e->second));
+	}
+	if (drops.contains(focus)) {
+		if (Key::Left(key)) return Click(focus + "-dn");
+		if (Key::Right(key)) return Click(focus + "-up");
+	}
+	if (key != Key::ESC) return false;
+	focus.clear();
+	Render();
+	return true;
+}
+
+} // namespace KT1::Front

@@ -56,6 +56,7 @@
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -337,6 +338,38 @@ private:
 		return 0;
 	}
 
+public:
+	// ---- the native caller's doors (IntelDetectApi.h) ----
+	void NativeRules(const RulesT& q) { rules = q; }
+	void NativeDefs(const std::vector<Def>& d) { defs = d; }
+	void NativeGroup(int a, const std::vector<int>& g) {
+		Army& ar = armies[a];
+		ar.group = g;
+		if (ar.st.size() < recs.size()) ar.st.resize(recs.size());
+	}
+	void NativeFlags(int id, bool cloak, bool fake) {
+		UnitRec& u = Rec(id);
+		u.cloak = cloak;
+		u.fake = fake;
+	}
+	void NativeForget(int id) { ForgetUnit(id); }
+	static void NativeLos(CUnit* u, int a, int now, bool first, bool canMove) { LosApply(u, a, static_cast<unsigned char>(now), first, canMove, true); }
+	static void NativeSeenBefore(CUnit* u, int a) {
+		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
+		u->losStatus[a] = LOS_ALL_MASK_BITS | (u->losStatus[a] & LOS_ALL_BITS);
+		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
+		u->SetLosStatus(a, u->CalcLosStatus(a));
+		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
+		u->SetLosStatus(a, (u->losStatus[a] & LOS_ALL_MASK_BITS) | LOS_PREVLOS);
+	}
+	void NativeTurn(bool on, int a) { turns = on; turn = on ? a : -1; }
+	const std::vector<int>& NativeRun() {
+		ScopedTimer t(hashString("KT1::Intel"));
+		Run(gs->frameNum);
+		return ev;
+	}
+
+private:
 	static int LTurn(lua_State* L) {
 		Intel* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
@@ -395,7 +428,27 @@ public:
 	}
 };
 
+Intel* Native() {
+	Rule* r = Registry::Get().Find("Intel");
+	const Rule* los = Registry::Get().Find("IntelLos");
+	const bool on = r != nullptr && r->SwitchMode() == Rule::Mode::On && los != nullptr && los->SwitchMode() == Rule::Mode::On;
+	return on ? static_cast<Intel*>(r) : nullptr;
+}
+
 } // namespace
+
+namespace IntelDetectApi {
+bool Active() { return Native() != nullptr; }
+void Rules(const Core::IntelDetect::RulesT& rules) { if (Intel* r = Native()) r->NativeRules(rules); }
+void Defs(const std::vector<Core::IntelDetect::Def>& defs) { if (Intel* r = Native()) r->NativeDefs(defs); }
+void Group(int a, const std::vector<int>& group) { if (Intel* r = Native()) r->NativeGroup(a, group); }
+void UnitFlags(int unit, bool cloak, bool fake) { if (Intel* r = Native()) r->NativeFlags(unit, cloak, fake); }
+void Forget(int unit) { if (Intel* r = Native()) r->NativeForget(unit); }
+void Turn(bool on, int a) { if (Intel* r = Native()) r->NativeTurn(on, a); }
+void ApplyLos(CUnit* u, int a, int now, bool first, bool canMove) { if (Native() != nullptr) Intel::NativeLos(u, a, now, first, canMove); }
+void SeenBefore(CUnit* u, int a) { if (Native() != nullptr) Intel::NativeSeenBefore(u, a); }
+const std::vector<int>* Run() { Intel* r = Native(); return r != nullptr ? &r->NativeRun() : nullptr; }
+} // namespace IntelDetectApi
 
 KT1_REGISTER_SYSTEM(Intel, 800, Intel)
 KT1_REGISTER_SYSTEM(IntelLos, 4001, IntelLos)   // the after-move range (KT1Register.h); no GameFrame

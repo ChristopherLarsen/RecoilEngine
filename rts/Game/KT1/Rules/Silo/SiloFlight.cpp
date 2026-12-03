@@ -1,0 +1,316 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Silo: missiles in flight, interceptors, redirection, defence shots and impacts, as spc_silo.lua has them.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/Defence/DefenceApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloRule.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+
+namespace SI = Core::Silo;
+
+namespace {
+constexpr float SLACK = 64;          // DESIGN (elmos added to a hit's search; spc_silo.lua)
+constexpr float HEADING = 32768;     // DESIGN: the engine's heading units in half a turn
+
+CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
+
+// Spring.GetUnitsInCylinder for a synced gadget: the quad field's order, no fakes
+std::vector<int32_t> InCylinder(float x, float z, float radius) {
+	std::vector<int32_t> out;
+	QuadFieldQuery q;
+	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* u : *q.units)
+		if (u->pos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
+	return out;
+}
+} // namespace
+
+// the ground point near unit t for the drawn offset (-1 to 1), from its position and facing now (SPC-013 v5 R4)
+void Silo::AimPoint(const CUnit& t, float rx, float rz, float& x, float& y, float& z) const {
+	const float margin = state.values.margin * MU;
+	const float3& size = t.collisionVolume.GetScales();
+	const float hx = size.x / 2 + margin, hz = size.z / 2 + margin;   // DESIGN: half the size
+	const float ox = rx * hx * state.values.spread, oz = rz * hz * state.values.spread;
+	const float a = static_cast<float>(t.heading) / HEADING * math::PI;
+	x = t.pos.x + ox * math::cos(a) + oz * math::sin(a);
+	y = t.pos.y;
+	z = t.pos.z - ox * math::sin(a) + oz * math::cos(a);
+}
+
+void Silo::PickAim(int32_t f) {
+	for (const int32_t id : state.missiles) {
+		Missile& m = state.all[id];
+		if (!m.aim || f < m.launchFrame) continue;
+		const CUnit* t = Unit(m.aim->unit);
+		if (t != nullptr && !t->isDead) {
+			AimPoint(*t, m.aim->rx, m.aim->rz, m.x, m.y, m.z);
+			m.dist = SI::Dist(m.sx, m.sz, m.x, m.z) / MU;
+			m.hitFrame = m.launchFrame + SI::Frames(m.dist / state.values.tacticalSpeed, FPS);
+		}
+		m.aim.reset();
+	}
+}
+
+void Silo::Damage(int32_t owner, int32_t ally, bool friendly, int32_t id, float damage) {
+	CUnit* u = Unit(id);
+	if (!(damage > 0) || u == nullptr || u->isDead || (!friendly && u->allyteam == ally)) return;
+	DamageArray d;
+	d.Set(u->armorType, damage);
+	u->DoDamage(d, ZeroVector, Unit(owner), -1, -1);   // KT1 lint: allow direct-write,number-label as Spring.AddUnitDamage; no weapon
+}
+
+// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); an area band goes through the bubbles, a ring passes them
+void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
+	const Def& d = state.Of(w.def);
+	const SI::Zone& zone = b.inner ? d.inner : d.outer;
+	const float pos[3] = {w.x, w.y, w.z};
+	const int32_t owner = Unit(w.owner) != nullptr ? w.owner : -1;   // DESIGN: -1 none
+	const int32_t blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, *zone.d, w.ally, owner) : 0;
+	const bool friendly = d.friendly;
+	const float base = *zone.d;
+	for (const int32_t id : InCylinder(w.x, w.z, b.hi * MU + SLACK)) {
+		const CUnit* u = Unit(id);
+		if (u == nullptr) continue;
+		const float dd = SI::Dist(u->pos.x, u->pos.z, w.x, w.z) / MU;
+		if (!(dd > b.lo + SI::EPS) || !(dd <= b.hi + SI::EPS)) continue;
+		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
+		Damage(w.owner, w.ally, friendly, id, damage);
+	}
+}
+
+bool Silo::Pulse(SI::Wave& w, int32_t f) {
+	while (!w.due.empty() && w.due.front().at <= f) {
+		const SI::Band b = w.due.front();
+		w.due.erase(w.due.begin());
+		Deliver(w, b);
+	}
+	return w.due.empty();
+}
+
+void Silo::Waves(int32_t f) {
+	std::vector<SI::Wave> list;
+	list.swap(state.waves);
+	for (SI::Wave& w : list) if (!Pulse(w, f)) state.waves.push_back(std::move(w));
+}
+
+// the damage of a hit at the target (CMB-006)
+void Silo::Hit(const Missile& m) {
+	const Def& d = state.Of(m.def);
+	if (m.kind == static_cast<int32_t>(SI::Kind::Tactical)) {
+		for (const int32_t id : InCylinder(m.x, m.z, d.radius * MU + SLACK)) {
+			const CUnit* u = Unit(id);
+			if (u != nullptr && SI::Dist(u->pos.x, u->pos.z, m.x, m.z) / MU <= d.radius + SI::EPS) Damage(m.owner, m.ally, d.friendly, id, d.damage);
+		}
+		return;
+	}
+	const int32_t f = gs->frameNum;
+	SI::Wave w;
+	w.x = m.x; w.y = CGround::GetHeightReal(m.x, m.z); w.z = m.z;
+	w.def = m.def;
+	w.owner = m.owner;
+	w.ally = m.ally;
+	w.due = SI::Bands(d, f, FPS);
+	if (!Pulse(w, f)) state.waves.push_back(std::move(w));
+}
+
+// SPC-011: a redirector turns an enemy missile of an affected kind aside once it is within its range
+void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
+	std::erase_if(state.redirectReady, [](const auto& x) { return Unit(x.first) == nullptr; });
+	const bool tactical = m.kind == static_cast<int32_t>(SI::Kind::Tactical);
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		const Def& r = state.Of(u->unitDef->id);
+		if (!r.redirectRange || teamHandler.AlliedTeams(u->team, m.team)) continue;
+		const auto ready = state.redirectReady.find(u->id);
+		if (f < (ready != state.redirectReady.end() ? ready->second : 0) || u->beingBuilt || !u->activated) continue;
+		if (!(tactical ? r.redirectTactical : r.redirectStrategic)) continue;
+		float mx, mz;
+		SI::PositionAt(m, f, mx, mz);
+		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > *r.redirectRange) continue;
+		const float a = gsRNG.NextFloat() * 2 * math::PI;                       // DESIGN: a random direction (R2)
+		const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
+		redirected.push_back({u->id, id, mx, mz, m.x, m.z, nx, nz});
+		m.sx = mx; m.sz = mz;
+		m.launchFrame = f;                                                      // the flight carries on from here to the new point
+		m.x = nx; m.z = nz;
+		m.target = -1;                                                          // DESIGN: -1 none
+		m.redirected = true;
+		state.redirectReady[u->id] = f + SI::Frames(r.redirectPeriod, FPS);     // R3, R4
+		return;
+	}
+}
+
+// SPC-003 v3 R1, R6: one defence looks for a missile and fires at the one that became engageable first
+void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
+	const CUnit* u = Unit(unit);
+	SI::SiloUnit& s = state.silos[unit];
+	const Def& d = state.Of(s.def);
+	if (u == nullptr) return;
+	int32_t pick = 0, pickAt = 0;
+	for (const int32_t id : state.missiles) {
+		Missile& m = state.all[id];
+		if (!SI::Hittable(m, f, after) || teamHandler.AlliedTeams(u->team, m.team)) continue;
+		float mx, mz;
+		SI::PositionAt(m, f, mx, mz);
+		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > d.rmax + SI::EPS) continue;
+		const int32_t at = m.engageable.emplace(unit, f).first->second;
+		if (pick == 0 || at < pickAt) { pick = id; pickAt = at; }
+	}
+	if (pick == 0 || s.store < 1 || f < s.readyAt || u->beingBuilt) return;
+	Missile& m = state.all[pick];
+	float mx, mz;
+	SI::PositionAt(m, f, mx, mz);
+	s.store = s.store - 1;
+	Publish(unit);
+	s.readyAt = f + SI::Frames(d.firePeriod, FPS);
+	SI::Icpt i;
+	i.hx = mx - u->pos.x;
+	i.hz = mz - u->pos.z;
+	const float l = std::sqrt(i.hx * i.hx + i.hz * i.hz);
+	if (l > SI::EPS) { i.hx = i.hx / l; i.hz = i.hz / l; }
+	else { i.hx = 1; i.hz = 0; }
+	i.by = unit;
+	i.team = u->team;
+	i.ally = u->allyteam;
+	i.target = pick;
+	i.x = i.sx = u->pos.x;
+	i.z = i.sz = u->pos.z;
+	i.launchFrame = f;
+	i.spec = d.icpt;
+	m.icpt = state.nextIcpt++;
+	state.allIcpt[m.icpt] = i;
+	state.interceptors.push_back(m.icpt);
+}
+
+void Silo::Engage(int32_t f) {
+	const int32_t after = SI::Frames(state.values.interceptableAfter, FPS);
+	const bool any = std::any_of(state.missiles.begin(), state.missiles.end(), [&](int32_t id) { return SI::Hittable(state.all[id], f, after); });
+	if (!any) return;
+	std::vector<int32_t> ids;
+	for (const auto& [u, s] : state.silos)
+		if (state.Of(s.def).kind == static_cast<int32_t>(SI::Kind::Interceptor)) ids.push_back(u);
+	for (const int32_t u : ids) Defend(f, u, after);
+}
+
+// SPC-003 v3 R5: one step of an interceptor's flight; true: it ended
+bool Silo::FlyOne(int32_t f, int32_t, SI::Icpt& i) {
+	constexpr int32_t HIT = 1, MISSED = 2;   // DESIGN: the result's codes (1 hit, 2 its missile ended first)
+	const SI::Values& E = state.values;
+	Missile& m = state.all[i.target];
+	i.lastFrame = f;
+	if (!m.Alive()) { i.result = MISSED; return true; }
+	const float accel = i.spec.accel.value_or(E.accel), vmax = i.spec.speed.value_or(E.speedMax);
+	const float turn = i.spec.turn.value_or(E.turnRate) * math::DEG_TO_RAD / FPS;
+	i.speed = std::min(vmax, i.speed + accel / FPS);
+	const float step = i.speed * MU / FPS;
+	float mx, mz;
+	SI::PositionAt(m, f, mx, mz);
+	float aimx = mx, aimz = mz;
+	if (i.spec.lead) SI::Lead(m, i, f, accel, vmax, MU, FPS, aimx, aimz);
+	const float want = math::atan2(aimz - i.z, aimx - i.x);
+	float cur = math::atan2(i.hz, i.hx);
+	const float full = 2 * math::PI, off = want - cur + math::PI;           // DESIGN: a whole turn
+	float d = (off - math::floor(off / full) * full) - math::PI;
+	if (d > turn) d = turn;
+	else if (d < -turn) d = -turn;
+	cur = cur + d;
+	i.hx = math::cos(cur);
+	i.hz = math::sin(cur);
+	const float ox = i.x, oz = i.z;
+	i.x = ox + i.hx * step;
+	i.z = oz + i.hz * step;
+	// the closest point of this step's path to the missile (a fast interceptor must not jump over it)
+	const float px = i.x - ox, pz = i.z - oz, pl = px * px + pz * pz;
+	const float at = pl > 0 ? std::max(0.0f, std::min(1.0f, ((mx - ox) * px + (mz - oz) * pz) / pl)) : 0.0f;
+	if (SI::Dist(ox + px * at, oz + pz * at, mx, mz) > E.hitRadius * MU) return false;
+	m.dead = static_cast<int32_t>(SI::Dead::Intercepted);
+	m.icptFrame = f;
+	m.icptX = mx;
+	m.icptZ = mz;
+	i.result = HIT;
+	i.x = mx;
+	i.z = mz;
+	return true;
+}
+
+void Silo::Fly(int32_t f) {
+	std::erase_if(state.interceptors, [&](int32_t id) { return FlyOne(f, id, state.allIcpt[id]); });
+}
+
+void Silo::ShotStep(Missile& m, int32_t f) const {   // CMB-015 R3: the defence shot in flight
+	SI::Shot& sh = *m.shot;
+	const float dx = m.gx - sh.x, dz = m.gz - sh.z;
+	const float d = std::sqrt(dx * dx + dz * dz);
+	if (d <= sh.speed) {
+		sh.x = m.gx;
+		sh.z = m.gz;
+		sh.frame = f;
+		m.dead = static_cast<int32_t>(SI::Dead::ShotDown);
+	} else {
+		sh.x = sh.x + dx / d * sh.speed;
+		sh.z = sh.z + dz / d * sh.speed;
+	}
+}
+
+void Silo::Missiles(int32_t f) {
+	for (size_t i = state.missiles.size(); i > 0; --i) {
+		const int32_t id = state.missiles[i - 1];
+		Missile& m = state.all[id];
+		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
+		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {
+			SI::PositionAt(m, f, m.gx, m.gz);
+			m.hasG = true;
+		}
+		if (m.shot && m.Alive()) ShotStep(m, f);
+		if (m.Alive() && f >= m.hitFrame) {
+			m.dead = static_cast<int32_t>(SI::Dead::Hit);
+			Hit(m);
+		}
+		if (m.Alive()) continue;
+		m.deadFrame = f;
+		state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i - 1));
+		ended.push_back({m.kind, m.dead, m.owner});
+	}
+}
+
+// CMB-015 R1, R2: a ready defence fires at the missile in range that will hit soonest and no shot is after
+void Silo::Defences(int32_t f) {
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		const Def& a = state.Of(u->unitDef->id);
+		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || u->beingBuilt) continue;
+		Missile* best = nullptr;
+		for (const int32_t id : state.missiles) {
+			Missile& m = state.all[id];
+			if (m.kind != static_cast<int32_t>(SI::Kind::Tactical) || m.shot || !m.Alive() || m.redirected || m.ally == u->allyteam || !m.hasG || f < m.launchFrame) continue;
+			if (SI::Dist(u->pos.x, u->pos.z, m.gx, m.gz) > *a.abmRange) continue;
+			if (best == nullptr || m.hitFrame < best->hitFrame || (m.hitFrame == best->hitFrame && m.launchFrame < best->launchFrame)) best = &m;
+		}
+		if (best == nullptr) continue;
+		DefenceApi::SetAbmReady(u->id, f + a.abmPeriod);
+		SI::Shot s;
+		s.by = u->id;
+		s.ally = u->allyteam;
+		s.frame = f;
+		s.sx = s.x = u->pos.x;
+		s.sz = s.z = u->pos.z;
+		s.speed = a.abmSpeed;
+		best->shot = s;
+	}
+}
+
+} // namespace KT1

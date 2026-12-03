@@ -1,0 +1,113 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: what intel coverage keeps (int_coverage.lua): each army's state of each unit, the sources and their counter-field
+// circles, the jammers with their fakes and reset countdown (REQ INT-008 v2 R2), spoofing. No engine include.
+
+#ifndef KT1_CORE_INTELCOVERAGE_STATE_H
+#define KT1_CORE_INTELCOVERAGE_STATE_H
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Intel/IntelFactsState.h"
+#include "Game/KT1/Core/IntelCoverage/CoverageBook.h"
+#include "Game/KT1/Core/IntelCoverage/CoveragePlan.h"
+
+namespace KT1::Core::IntelCoverage {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what Save writes changes
+
+// the source kinds; the last four are the counter fields
+enum Kind : uint8_t { VISION, WATER_VISION, RADAR, SONAR, OMNI, STEALTH_RADAR, STEALTH_SONAR, CLOAK_FIELD, JAM_FIELD, KINDS };
+constexpr size_t FIELD0 = STEALTH_RADAR, FIELDS = KINDS - FIELD0;
+extern const char* const KIND_NAME[KINDS];
+// ECO-003 v7 R5 (a): the fields that shrink with the power fraction
+constexpr bool FieldScales(size_t field) { return field + FIELD0 != CLOAK_FIELD; }
+
+// a pair's state, as IntelMemory::Seen
+enum class Seen : int8_t { Nothing = -1, None = 0, Contact = 1, Sight = 2 };   // DESIGN
+
+struct Def {                              // from the gadget's tables, per unit def
+	bool floater = false, canMove = false, onoff = false, cloak = false, mayCloak = false, air = false, hover = false;
+	float jamRadius = 0;                  // map units; fakes 0: no jammer
+	int32_t fakes = 0;
+	float spoof = NONE;                   // map units; NONE: the def's spoof is not its own value
+	bool spoofs = false, spoofAsJammer = false;   // spoofAsJammer: only with jam_spoof
+	std::array<float, KINDS> r{};         // radii, map units; 0 none
+};
+
+struct Field {                            // one counter field of a source
+	bool has = false;
+	float r = 0;
+	bool live = false;
+	float dr = 0;
+	IntelFactsCore::Stamped st;
+	IntelFactsCore::Shots sh;
+	int32_t drawnFor = NONE;              // the army its circle was drawn for
+	IntelFactsCore::Placed pc;            // the circle in the index
+};
+
+struct Source {
+	std::array<float, KINDS> r{};         // radii of the kinds in has
+	std::array<bool, KINDS> has{};
+	std::array<Field, FIELDS> field;
+	int8_t landed = NONE, under = NONE;   // as the readers see them; NONE: not said yet
+	bool NeedsFinish() const { for (const Field& f : field) if (f.has) return true; return false; }
+	bool Any() const { for (const bool h : has) if (h) return true; return false; }
+};
+
+struct Army {
+	std::vector<Seen> st;                 // by unit
+	std::set<int32_t> also, known;        // seen and also a contact; fakes known to be fake
+	Seen Of(int32_t u) const { return u >= 0 && static_cast<size_t>(u) < st.size() ? st[u] : Seen::Nothing; }
+	void Set(int32_t u, Seen s) { if (static_cast<size_t>(u) >= st.size()) st.resize(u + 1, Seen::Nothing); st[u] = s; }
+};
+
+struct Reset { int32_t n = 0, at = 0; };
+
+struct State {
+	Values values;
+	Plan plan;                            // as of the last pass
+	bool planned = false, exact = false, reqRaster = false, cellRule = false;   // the rules the circles were drawn under
+	std::vector<Def> defs;
+	SlotBook book;
+	std::set<int32_t> fresh;              // new or given since the last pass
+	std::map<int32_t, Source> sources;
+	std::set<int32_t> built;
+	std::map<int32_t, Army> armies;
+	std::map<int32_t, int32_t> contacts;  // unit -> armies holding it as a contact
+	std::map<int32_t, int32_t> fakeOf;    // fake -> its jammer
+	std::set<int32_t> jammers, jamming;   // jamming: its fakes are placed
+	std::map<int32_t, Reset> jamReset;
+	std::map<int32_t, int32_t> jamGap, jamSlot;   // jamSlot: the slot a jammer's facts were last read in
+	std::map<int32_t, std::array<float, 2>> spoof, error;   // error: the radar error last set
+	std::map<int32_t, std::string> groupKey;
+	std::vector<uint8_t> cloaked;         // by slot, from its last facts read
+	int32_t stamp = 0;
+	bool started = false;                 // a first pass ran
+	std::array<float, FIELD0> indexCell{};   // the cell each engine index was made with (0: not made)
+	float fieldCell = 0;
+
+	const Def& DefOf(int32_t def) const { return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[def] : none; }
+	Army& ArmyOf(int32_t a) { return armies[a]; }
+	// a's state of u changes to now: the contact count; returns what it was
+	Seen Change(int32_t a, int32_t u, Seen now);
+	// a lost vision or omni of jammer u: its countdown starts over at full length
+	void ArmReset(int32_t u, int32_t step, int32_t stepsPerSecond);
+	// one jammer's countdown at this step: true when jamming stops now for the gap
+	bool ResetStep(int32_t u, int32_t step, int32_t stepsPerSecond);
+	void UnitGiven(int32_t u);
+	void UnitGone(int32_t u);             // after its armies' memories were told
+
+	static const Def none;
+};
+
+void Save(const State& s, Registry::Writer& w);
+bool Load(State& s, size_t maxUnits, Registry::Reader& r);   // s: freshly started
+
+} // namespace KT1::Core::IntelCoverage
+
+#endif

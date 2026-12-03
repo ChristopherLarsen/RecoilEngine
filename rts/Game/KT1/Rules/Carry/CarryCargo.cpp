@@ -1,0 +1,399 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Carry: transports and carriers, as spc_cargo.lua has them.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1 {
+
+namespace CC = Core::Cargo;
+namespace CY = Core::Carry;
+using namespace CarryWorld;
+
+namespace {
+constexpr float DOCK_REACH = 10;          // PLACEHOLDER (ORD-007 R1 "from nearby"; spc_cargo.lua), map units
+constexpr float AIR_REACH = 20;           // PLACEHOLDER (Q55; spc_cargo.lua), map units
+constexpr float ORBIT_MARGIN = 2;         // DESIGN (map units of clearance; spc_cargo.lua)
+constexpr float ORBIT_SHARE = 0.85f;      // DESIGN (of the storing reach; spc_cargo.lua)
+constexpr float UNLOAD_REACH = 6;         // DESIGN (map units; spc_cargo.lua PaceUnloads)
+constexpr float LAUNCH_INTERVAL = 0.5f;   // PLACEHOLDER (SPC-015 v5 R2; spc_cargo.lua), seconds
+constexpr float NOTE_JOIN_S = 2;          // PLACEHOLDER (spc_cargo.lua NOTE_JOIN), seconds
+constexpr float LOOK_S = 0.5f;            // DESIGN (spc_cargo.lua H.Every(0.5))
+constexpr float FLIGHT_HEIGHT = 4;        // DESIGN (elmos, the height the fuel rules use; spc_cargo.lua)
+constexpr float EPS_FRAME = 1e-6f;        // DESIGN (spc_cargo.lua)
+constexpr size_t QUEUE_LOOK = 64;         // DESIGN (orders looked at for refused loads; spc_cargo.lua)
+
+void SetBlocking(CUnit& u, bool on) {     // Spring.SetUnitBlocking(u, on, on, on)
+	if (on) u.SetCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	else u.ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	if (on) u.Block();
+	else u.UnBlock();
+	u.UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, on);
+}
+
+void SetHidden(CUnit& u, bool on) {
+	u.noDraw = on;
+	u.noSelect = on;
+	if (on && selectedUnitsHandler.selectedUnits.find(u.id) != selectedUnitsHandler.selectedUnits.end()) selectedUnitsHandler.RemoveUnit(&u);
+	u.SetNeutral(on);
+	SetBlocking(u, !on);
+}
+
+void Show(int32_t a) {
+	CUnit* u = Unit(a);
+	if (u == nullptr) return;
+	SetHidden(*u, false);
+	u->DisableScriptMoveType();
+}
+
+float Sq(float x) { return x * x; }
+bool UnloadsAt(const Command& c) { return (c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS); }
+} // namespace
+
+CC::Transport Carry::View(const CUnit& t) const {
+	const Def& d = state.Of(t.unitDef->id);
+	CC::Transport v;
+	v.hasSlots = d.hasSlots;
+	v.slots = d.slots;
+	v.capacity = t.unitDef->transportCapacity;
+	if (d.hasSlots) v.aboard = state.Aboard(t.id);
+	else v.aboard.assign(t.transportedUnits.size(), CC::NO_SIZE);
+	return v;
+}
+
+bool Carry::FitsCargo(const CUnit& t, const CUnit& c) const {
+	if (!state.Of(t.unitDef->id).hasSlots) return true;
+	return CC::Place(View(t), state.Of(c.unitDef->id).size, CC::Room{}, state.room) != CC::NO_SIZE;
+}
+
+void Carry::SelectLoad(int32_t t, const std::vector<int32_t>& cands, std::vector<int32_t>& taken, std::vector<int32_t>& left) const {
+	const CUnit* u = Unit(t);
+	if (u == nullptr) { left = cands; return; }
+	std::vector<int32_t> sizes, ti, li;
+	for (const int32_t c : cands) {
+		const CUnit* x = Unit(c);
+		sizes.push_back(x != nullptr ? state.Of(x->unitDef->id).size : CC::NO_SIZE);
+	}
+	CC::SelectLoad(View(*u), sizes, state.room, ti, li);
+	for (const int32_t i : ti) taken.push_back(cands[static_cast<size_t>(i)]);
+	for (const int32_t i : li) left.push_back(cands[static_cast<size_t>(i)]);
+}
+
+bool Carry::Full(const CUnit& t) const { return CC::Full(View(t), state.room); }
+
+void Carry::Publish(const CUnit& t) {
+	if (!state.Of(t.unitDef->id).hasSlots) return;
+	const CC::Room used = CC::Used(View(t), state.room);
+	static constexpr const char* NAMES[] = {"cargo_used_s", "cargo_used_m", "cargo_used_l"};
+	CUnit& u = *Unit(t.id);
+	for (size_t k = 0; k < used.size(); ++k) Param(u, NAMES[k], used[k], true);
+}
+
+void Carry::NoteRefused(int32_t t, int32_t n, bool add) {
+	CUnit* u = Unit(t);
+	if (n <= 0 || u == nullptr) return;
+	const int32_t f = gs->frameNum;
+	const auto prev = state.notes.find(t);
+	if (add && prev != state.notes.end() && static_cast<float>(f - prev->second.frame) <= NOTE_JOIN_S * static_cast<float>(FPS)) n += prev->second.n;
+	state.notes[t] = {n, f};
+	Param(*u, "cargo_refused_n", static_cast<float>(n), true);
+	Param(*u, "cargo_refused_f", static_cast<float>(f), true);
+}
+
+void Carry::Loaded(int32_t c, int32_t cDef, int32_t t) {
+	const CUnit* u = Unit(t);
+	if (u == nullptr || !state.Of(u->unitDef->id).hasSlots) return;
+	state.alloc[c] = std::max(0, state.Of(cDef).size);   // Lua: sizeOf[cDef] or "small"
+	state.loadSeq[t].push_back(c);
+	Publish(*u);
+}
+
+void Carry::Unloaded(int32_t c, int32_t t) {
+	state.alloc.erase(c);
+	const auto it = state.loadSeq.find(t);
+	if (it != state.loadSeq.end()) {
+		const auto at = std::find(it->second.begin(), it->second.end(), c);
+		if (at != it->second.end()) it->second.erase(at);
+	}
+	state.lastRelease[t] = gs->frameNum;
+	if (const CUnit* u = Unit(t)) Publish(*u);
+}
+
+bool Carry::IsCarrier(int32_t c) const {
+	const CUnit* u = Unit(c);
+	return u != nullptr && state.Of(u->unitDef->id).storage.has_value();
+}
+
+float Carry::FreePlaces(int32_t c) const {
+	const CUnit* u = Unit(c);
+	const float places = u != nullptr ? state.Of(u->unitDef->id).storage.value_or(0.0f) : 0.0f;
+	return places - static_cast<float>(state.StoredCount(c));
+}
+
+float Carry::Interval(const Def& d) const { return d.loadRate && *d.loadRate > 0 ? 1.0f / *d.loadRate : state.navalInterval; }
+
+void Carry::Orbit(int32_t a, float r) { SetMove(a, "supcomOrbitRadius", r); }
+
+void Carry::Store(int32_t c, int32_t a) {
+	Orbit(a, 0);
+	state.stored[c].push_back(a);
+	state.carrierOf[a] = c;
+	CUnit* u = Unit(a);
+	if (u == nullptr) return;
+	Order(*u, CMD_STOP, {});
+	SetHidden(*u, true);
+	u->EnableScriptMoveType();   // its own move type stops while it rides inside
+}
+
+int32_t Carry::Release(int32_t c) {
+	std::vector<int32_t> list;
+	const auto it = state.stored.find(c);
+	if (it != state.stored.end()) list = it->second;
+	state.stored.erase(c);
+	state.pending.erase(c);
+	for (const int32_t a : list) {
+		state.carrierOf.erase(a);
+		Show(a);
+	}
+	return static_cast<int32_t>(list.size());
+}
+
+void Carry::Pend(int32_t c, int32_t a) {
+	std::vector<int32_t>& list = state.pending[c];
+	if (std::find(list.begin(), list.end(), a) != list.end()) return;
+	const CUnit* carrier = Unit(c);
+	const Def& d = state.Of(carrier != nullptr ? carrier->unitDef->id : -1);   // DESIGN: -1 no def
+	const bool fresh = list.empty() && state.StoredCount(c) == 0;
+	const int32_t f = gs->frameNum;
+	if (fresh) {                                                             // a new load
+		state.runStart.erase(c);
+		state.runCount[c] = 0;
+		if (d.naval && d.loadRate) state.nextNaval[c] = f + CY::FramesOf(Interval(d), FPS);
+		const CUnit* u = Unit(a);
+		if (!d.loadTime.empty() && carrier != nullptr && u != nullptr) {
+			const float dist = std::sqrt(Sq(u->pos.x - carrier->pos.x) + Sq(u->pos.z - carrier->pos.z)) / MU;
+			state.firstDue[c] = f + CY::FramesOf(CY::LoadTimeAt(d.loadTime, dist), FPS);
+			state.nextNaval[c] = state.firstDue[c];
+		}
+	}
+	list.push_back(a);
+}
+
+// false: the order is taken here
+bool Carry::AllowCargoOrder(const OrderIn& o) {
+	if (!state.Of(o.def).storage) return true;
+	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
+		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
+		if (a != nullptr && a->team == o.team && a->unitDef->canfly) Pend(o.unit, a->id);
+		return false;
+	}
+	if (o.id != CMD_UNLOAD_UNITS && o.id != CMD_UNLOAD_UNIT) return true;
+	if (state.launching.count(o.unit) == 0 && state.StoredCount(o.unit) > 0) {   // R6; SPC-015 v5 R2
+		CY::Launching l;
+		l.next = gs->frameNum;
+		l.hasZ = o.params.size() > 2;   // DESIGN: x, y, z
+		if (l.hasZ) { l.x = o.params[0]; l.y = o.params[1]; l.z = o.params[2]; }
+		state.launching[o.unit] = l;
+	}
+	state.pending.erase(o.unit);
+	return false;
+}
+
+bool Carry::AllowLoad(int32_t t, int32_t c) {
+	const CUnit* tu = Unit(t);
+	const CUnit* cu = Unit(c);
+	if (tu == nullptr || cu == nullptr || FitsCargo(*tu, *cu)) return true;
+	state.refused[t].insert(c);
+	return false;
+}
+
+// REQ CMB-020 v2 R1: a carried unit takes no damage; a loaded transport about to die on the ground sets its cargo down first (R3) where
+// cargo does not die with it; cargo that dies is ord_cargo_death's
+bool Carry::PreDamaged(int32_t id, float damage) {
+	CUnit* u = Unit(id);
+	if (u == nullptr) return false;
+	if (u->GetTransporter() != nullptr) return true;
+	if (u->transportedUnits.empty() || damage < u->health || state.cargoDies) return false;
+	if (u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z) > FLIGHT_HEIGHT) return false;
+	std::vector<CUnit*> aboard;
+	for (const CUnit::TransportedUnit& x : u->transportedUnits) aboard.push_back(x.unit);
+	for (size_t i = aboard.size(); i > 0; --i) u->DetachUnit(aboard[i - 1]);
+	return false;
+}
+
+void Carry::CargoDestroyed(int32_t u) { state.ForgetCargo(u); }
+
+void Carry::Launches(int32_t f) {
+	std::vector<int32_t> keys;
+	for (const auto& [c, l] : state.launching) keys.push_back(c);
+	for (const int32_t c : keys) {
+		const auto it = state.launching.find(c);
+		if (it == state.launching.end()) continue;
+		if (Unit(c) == nullptr || state.StoredCount(c) == 0) {
+			state.launching.erase(it);
+			continue;
+		}
+		if (f < it->second.next) continue;
+		const CY::Launching l = it->second;
+		const int32_t a = state.stored[c].front();
+		Orbit(a, 0);
+		state.DropStored(c, a);
+		state.carrierOf.erase(a);
+		Show(a);
+		CUnit* u = Unit(a);
+		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
+		const auto again = state.launching.find(c);
+		if (again != state.launching.end()) again->second.next = f + CY::FramesOf(LAUNCH_INTERVAL, FPS);
+	}
+}
+
+// ORD-011 R5: the last loaded unit first, one per interval from the moment the transport is at the unload point
+void Carry::PaceUnloads(int32_t f) {
+	std::vector<int32_t> keys;
+	for (const auto& [t, seq] : state.loadSeq) keys.push_back(t);
+	for (const int32_t t : keys) {
+		CUnit* u = Unit(t);
+		const auto seq = state.loadSeq.find(t);
+		if (u == nullptr || seq == state.loadSeq.end()) continue;
+		const std::optional<float>& iv = state.Of(u->unitDef->id).unloadInterval;
+		if (!iv) continue;
+		const CCommandQueue& q = u->commandAI->commandQue;
+		const bool unload = !q.empty() && UnloadsAt(q.front());
+		if (seq->second.empty()) {
+			if (unload) Order(*u, CMD_REMOVE, {static_cast<float>(q.front().GetTag())});
+			state.unloading.erase(t);
+			continue;
+		}
+		if (!unload || q.front().GetNumParams() < 3) {   // DESIGN: x, y, z
+			state.unloading.erase(t);
+			continue;
+		}
+		const float dx = u->pos.x - q.front().GetParam(0), dz = u->pos.z - q.front().GetParam(2);   // DESIGN: x, y, z
+		if (dx * dx + dz * dz > Sq(UNLOAD_REACH * MU)) continue;
+		const int32_t since = state.unloading.emplace(t, f).first->second;
+		const auto last = state.lastRelease.find(t);
+		const int32_t from = std::max(since, last != state.lastRelease.end() ? last->second : 0);
+		if (static_cast<float>(f - from) < *iv * static_cast<float>(FPS) - EPS_FRAME) continue;
+		CUnit* c = Unit(seq->second.back());
+		CUnit* by = c != nullptr ? c->GetTransporter() : nullptr;
+		if (by != nullptr) by->DetachUnit(c);
+		state.lastRelease[t] = f;
+	}
+}
+
+void Carry::Ride() {   // stored aircraft ride with the carrier
+	for (const auto& [c, list] : state.stored) {
+		const CUnit* carrier = Unit(c);
+		if (carrier == nullptr) continue;
+		const float x = carrier->pos.x, z = carrier->pos.z;
+		for (const int32_t a : list) {
+			CUnit* u = Unit(a);
+			if (u == nullptr) continue;
+			u->ForcedMove(float3(x, CGround::GetHeightReal(x, z), z));
+			u->SetVelocityAndSpeed(ZeroVector);
+		}
+	}
+}
+
+void Carry::DropRefused() {   // drop the orders for units that do not fit
+	std::vector<int32_t> keys;
+	for (const auto& [t, set] : state.refused) keys.push_back(t);
+	for (const int32_t t : keys) {
+		const auto it = state.refused.find(t);
+		if (it == state.refused.end()) continue;
+		if (CUnit* u = Unit(t)) {
+			const std::set<int32_t> set = it->second;
+			std::vector<uint32_t> tags;
+			size_t looked = 0;
+			for (const Command& c : u->commandAI->commandQue) {
+				if (looked++ >= QUEUE_LOOK) break;
+				if (c.GetID() == CMD_LOAD_UNITS && c.GetNumParams() == 1 && set.count(static_cast<int32_t>(c.GetParam(0))) != 0) tags.push_back(c.GetTag());
+			}
+			for (const uint32_t tag : tags) Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
+			NoteRefused(t, static_cast<int32_t>(tags.size()), true);
+		}
+		state.refused.erase(t);
+	}
+}
+
+// the first aircraft in reach is stored (true: one per frame)
+bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& list) {
+	const Def& d = state.Of(carrier.unitDef->id);
+	const bool spaced = d.naval && !d.spacing.empty();
+	const auto Get = [c](const std::map<int32_t, int32_t>& m) { const auto it = m.find(c); return it != m.end() ? it->second : 0; };
+	int32_t due = Get(state.nextNaval);
+	if (spaced) {
+		const auto run = state.runStart.find(c);
+		due = run != state.runStart.end() ? run->second + CY::FramesOf(CY::SpacingAt(d.spacing, Get(state.runCount) + 1), FPS) : Get(state.firstDue);
+	}
+	const float cx = carrier.pos.x, cy = carrier.pos.y, cz = carrier.pos.z;
+	const int32_t every = Core::Rate::Every(LOOK_S);
+	for (size_t i = 0; i < list.size(); ++i) {
+		const int32_t a = list[i];
+		CUnit* u = Unit(a);
+		const float d2 = Sq(u->pos.x - cx) + Sq(u->pos.z - cz);
+		if (f % every == (static_cast<int32_t>(i) + 1) % every) {
+			Order(*u, CMD_MOVE, {cx, cy, cz});
+			if (d.naval) {
+				const float r = carrier.unitDef->GetModelRadius() + u->unitDef->GetModelRadius() + ORBIT_MARGIN * MU;
+				Orbit(a, std::min(r, AIR_REACH * MU * ORBIT_SHARE));
+			}
+		}
+		const float reach = (u->unitDef->canfly ? AIR_REACH : DOCK_REACH) * MU;
+		if (d2 > reach * reach || (d.naval && f < due)) continue;
+		list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+		Store(c, a);
+		if (spaced) {
+			state.runStart.emplace(c, f);
+			state.runCount[c] = Get(state.runCount) + 1;
+		} else if (d.naval) {
+			state.nextNaval[c] = f + CY::FramesOf(Interval(d), FPS);
+		}
+		return true;
+	}
+	return false;
+}
+
+void Carry::Loads(int32_t f) {
+	std::vector<int32_t> keys;
+	for (const auto& [c, list] : state.pending) keys.push_back(c);
+	for (const int32_t c : keys) {
+		const auto it = state.pending.find(c);
+		if (it == state.pending.end()) continue;
+		CUnit* carrier = Unit(c);
+		if (carrier == nullptr) {
+			state.pending.erase(it);
+			continue;
+		}
+		std::vector<int32_t>& own = it->second;
+		const float room = std::max(0.0f, FreePlaces(c));
+		std::erase_if(own, [this](int32_t a) { return Unit(a) == nullptr || state.carrierOf.count(a) != 0; });
+		if (static_cast<float>(own.size()) > room) own.resize(static_cast<size_t>(room));   // ORD-011 R1: the first ones that fit
+		std::vector<int32_t> list = own;                                       // orders below may come back here: a copy is walked
+		LoadOne(f, c, *carrier, list);
+		if (list.empty()) state.pending.erase(c);
+		else state.pending[c] = std::move(list);
+	}
+}
+
+void Carry::CargoFrame(int32_t f) {
+	Launches(f);
+	PaceUnloads(f);
+	Ride();
+	if (f % Core::Rate::Every(LOOK_S) == 0) DropRefused();
+	Loads(f);
+}
+
+} // namespace KT1

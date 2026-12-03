@@ -1,0 +1,138 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: CarryState.h, as spc_cargo.lua and spc_staging.lua have it.
+#pragma GCC optimize("fp-contract=off")
+
+#include "Game/KT1/Core/Carry/CarryState.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Carry {
+
+namespace {
+void Remove(std::vector<int32_t>& list, int32_t id) {   // the first, as the Lua's loop with a break
+	const auto it = std::find(list.begin(), list.end(), id);
+	if (it != list.end()) list.erase(it);
+}
+}
+
+const Def& State::Of(int32_t def) const {
+	static const Def& NONE = *new Def();   // never destroyed (mimalloc at exit)
+	return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[static_cast<size_t>(def)] : NONE;
+}
+
+int32_t State::StoredCount(int32_t carrier) const {
+	const auto it = stored.find(carrier);
+	return it == stored.end() ? 0 : static_cast<int32_t>(it->second.size());
+}
+
+std::vector<int32_t> State::Aboard(int32_t transport) const {
+	std::vector<int32_t> out;
+	const auto it = loadSeq.find(transport);
+	if (it == loadSeq.end()) return out;
+	for (const int32_t c : it->second) {
+		const auto a = alloc.find(c);
+		if (a != alloc.end()) out.push_back(a->second);
+	}
+	return out;
+}
+
+bool State::WaitsAt(int32_t pad, int32_t unit) const {
+	const auto it = waiting.find(pad);
+	return it != waiting.end() && std::find(it->second.begin(), it->second.end(), unit) != it->second.end();
+}
+
+void State::LeaveQueue(int32_t pad, int32_t unit) {
+	const auto it = waiting.find(pad);
+	if (it != waiting.end()) std::erase(it->second, unit);
+}
+
+int32_t State::FreeSlot(int32_t pad, int32_t aircraft) const {
+	std::set<int32_t> taken;
+	const auto it = occupants.find(pad);
+	if (it != occupants.end()) {
+		for (const int32_t x : it->second) {
+			const auto s = slotOf.find(x);
+			if (x != aircraft && s != slotOf.end()) taken.insert(s->second);
+		}
+	}
+	int32_t k = 1;
+	while (taken.count(k) != 0) ++k;
+	return k;
+}
+
+void State::DropStored(int32_t carrier, int32_t aircraft) {
+	const auto it = stored.find(carrier);
+	if (it != stored.end()) Remove(it->second, aircraft);
+}
+
+void State::DropOccupant(int32_t pad, int32_t aircraft) {
+	const auto it = occupants.find(pad);
+	if (it != occupants.end()) Remove(it->second, aircraft);
+}
+
+void State::ForgetCargo(int32_t u) {
+	runStart.erase(u);
+	runCount.erase(u);
+	firstDue.erase(u);
+	refused.erase(u);
+	pending.erase(u);
+	nextNaval.erase(u);
+	unloading.erase(u);
+	loadSeq.erase(u);
+	lastRelease.erase(u);
+	launching.erase(u);
+	alloc.erase(u);
+	notes.erase(u);
+	const auto c = carrierOf.find(u);
+	if (c != carrierOf.end()) {
+		const int32_t carrier = c->second;
+		carrierOf.erase(c);
+		DropStored(carrier, u);
+	}
+	stored.erase(u);
+}
+
+float State::RepairPart(int32_t a, float health, float maxHealth, float perFrame) const {
+	const auto it = repPend.find(a);
+	const float left = maxHealth - health - (it == repPend.end() ? 0.0f : it->second);
+	if (left <= EPS_HEALTH || perFrame <= 0) return 0;
+	return std::min(1.0f, left / perFrame);
+}
+
+void State::Asked(int32_t a, float amount) {
+	const auto it = repPend.find(a);
+	repPend[a] = (it == repPend.end() ? 0.0f : it->second) + amount;
+}
+
+void State::Settled(const Ask& ask, int32_t stepsPerSecond) {
+	const auto it = repPend.find(ask.unit);
+	if (it == repPend.end()) return;
+	const float v = it->second - ask.rate * ask.part / static_cast<float>(stepsPerSecond);
+	if (v > EPS_PEND) it->second = v;
+	else repPend.erase(it);
+}
+
+bool Before(const Waiting& a, const Waiting& b) {
+	if (a.band != b.band) return a.band < b.band;
+	if (a.health != b.health) return a.health < b.health;
+	if (a.fuel != b.fuel) return a.fuel < b.fuel;
+	return a.unit < b.unit;
+}
+
+float SpacingAt(const std::vector<float>& sp, int32_t k) {
+	const int32_t n = static_cast<int32_t>(sp.size());
+	if (k <= n) return sp[static_cast<size_t>(k - 1)];
+	const float gap = n > 1 ? sp.back() - sp[static_cast<size_t>(n - 2)] : 0.0f;   // DESIGN: the list's last gap again
+	return sp.back() + static_cast<float>(k - n) * gap;
+}
+
+float LoadTimeAt(const std::vector<float>& lt, float d) {
+	constexpr float NEAR = 10, SPAN = 20;   // DESIGN: the pack's two points, map units (spc_cargo.lua LoadTimeAt)
+	if (d <= NEAR) return lt[0];
+	return lt[0] + (d - NEAR) * (lt[1] - lt[0]) / SPAN;
+}
+
+int32_t FramesOf(float seconds, int32_t sps) { return static_cast<int32_t>(std::floor(seconds * static_cast<float>(sps) + 0.5f)); }   // DESIGN: rounds as the Lua
+
+} // namespace KT1::Core::Carry

@@ -1,0 +1,38 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 IntelFacts: the facts pass for a native caller (rule IntelCoverage), the calls int_coverage.lua makes through Spring.KT1.IntelFacts.
+// Every call does nothing while rule IntelFacts is not on.
+
+#ifndef KT1_RULES_INTEL_FACTS_API_H
+#define KT1_RULES_INTEL_FACTS_API_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Intel/IntelFactsState.h"
+
+namespace KT1::IntelFactsApi {
+
+struct Pair { int32_t a = 0, b = 0; };
+struct Event { int32_t unit = 0; bool landed = false; bool on = false; };   // landed: the landed state became on; else the under-water state
+struct Out {
+	std::vector<Pair> fin;      // slot, batch flags: the units the caller finishes
+	std::vector<Pair> drop;     // slot, unit: gone without a destroy event
+	std::vector<Event> events;
+};
+
+bool Active();
+bool Init(const IntelFactsCore::Cfg& cfg);
+// vision, water: nullptr none; sensors: nullptr none, per kind below 0 none; all absent and not nv: the source is forgotten
+void Source(int unit, const float* vision, const float* water, bool nv, const float (*sensors)[IntelFactsCore::NSENS]);
+void Answers(int unit, bool upkeepOff, float scale);
+void Reset();
+void Slot(int slot, int unit);                   // unit -1: a hole
+void Fresh(int unit, bool on);
+void Unsettle(int unit);
+bool Run(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, Out& out);
+const IntelFactsCore::Row* RowOf(int slot);      // nullptr: no such slot
+const IntelFactsCore::Cfg* Config();
+
+} // namespace KT1::IntelFactsApi
+
+#endif

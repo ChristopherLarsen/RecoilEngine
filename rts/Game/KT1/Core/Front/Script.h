@@ -1,0 +1,260 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: the start scripts it restarts the engine with (code/LuaUI/frontend/lib/launch.lua). No engine include.
+
+#ifndef KT1_CORE_FRONT_SCRIPT_H
+#define KT1_CORE_FRONT_SCRIPT_H
+
+#include "Launch.h"
+
+namespace KT1::Core::Front {
+
+// what a script takes from the running game
+struct ScriptFacts {
+	std::string game;                                // "<name> <version>"
+	std::map<std::string, std::string> options;      // the mod options
+	std::vector<std::string> switches;               // the start script lines of the KT1 switches
+	bool Has(const std::string& key) const { return options.contains(key); }
+	std::string Get(const std::string& key) const {
+		const auto o = options.find(key);
+		return o == options.end() ? std::string() : o->second;
+	}
+};
+
+// gamedata/kt1_switches.lua Lines: every switch at its default, the running game's value before it; the optional HUD
+// selectors only when they are given as 0 or 1 (alone when `selectorsOnly`)
+inline std::vector<std::string> SwitchLines(const std::map<std::string, std::string>& defaults, const std::map<std::string, std::string>& options,
+		bool selectorsOnly) {
+	std::map<std::string, std::string> out;
+	const auto given = [&options](const std::string& key) {
+		const auto o = options.find(key);
+		return o == options.end() ? std::string() : o->second;
+	};
+	if (!selectorsOnly) for (const auto& [key, def]: defaults) out[key] = given(key).empty() ? def : given(key);
+	for (const char* key: {"kt1_hudquick", "kt1_hudrangefilters"}) if (given(key) == "0" || given(key) == "1") out[key] = given(key);
+	std::vector<std::string> lines;
+	for (const auto& [key, value]: out) lines.push_back("\t\t" + key + "=" + value + ";");
+	return lines;
+}
+
+class ScriptText {
+public:
+	void Open(const std::string& name) {
+		Line("[" + name + "]");
+		Line("{");
+		indent += '\t';
+	}
+	void Close() {
+		indent.pop_back();
+		Line("}");
+	}
+	void Set(const std::string& key, const std::string& value) { Line(key + "=" + value + ";"); }
+	void Set(const std::string& key, const char* value) { Set(key, std::string(value)); }
+	void Set(const std::string& key, int value) { Set(key, std::to_string(value)); }
+	void Raw(const std::string& line) { text += line + "\n"; }
+	const std::string& Text() const { return text; }
+
+private:
+	void Line(const std::string& line) { Raw(indent + line); }
+	std::string text, indent;
+};
+
+struct ScriptStyle {
+	std::set<std::string> plain;       // options under their plain names (the tutorial's and the showcase's own)
+	std::string ai = "KardashevAI";    // the opponents' AI
+	std::string aiVersion;
+};
+
+class MatchScript {
+public:
+	static std::string Text(const Config& cfg, const ScriptFacts& facts, const ScriptStyle& style = {}) { return MatchScript(cfg, facts, style).Make(); }
+
+private:
+	MatchScript(const Config& c, const ScriptFacts& f, const ScriptStyle& s): cfg(c), facts(f), style(s), list(Occupied(c)),
+		plan(PlanTeams(list, c.Option("army_control") == "common")), me(list.empty() || list[0].s->name.empty() ? "Owner" : list[0].s->name) {}
+
+	std::string Make() {
+		t.Open("GAME");
+		t.Set("GameType", facts.game);
+		t.Set("MapName", cfg.map);
+		t.Set("IsHost", 1);
+		t.Set("HostIP", cfg.port != 0 ? "0.0.0.0" : "127.0.0.1");   // a lobby game listens on every address
+		t.Set("HostPort", cfg.port);
+		if (const int seed = Value(facts.Get("rng_seed")).Int(-1); seed >= 0) t.Set("FixedRNGSeed", seed);
+		t.Set("MyPlayerName", me);
+		t.Set("StartPosType", 0);
+		t.Set("GameStartDelay", 0);      // owner 2026-11-13: no match-start countdown (the drop pod is the timer)
+		Options();
+		if (!cfg.mapOptions.empty()) {
+			t.Open("MAPOPTIONS");
+			for (const auto& [key, value]: cfg.mapOptions) t.Set(key, value.Text());
+			t.Close();
+		}
+		Players();
+		Ais();
+		Teams();
+		t.Close();
+		return t.Text();
+	}
+	static bool Wired(const std::string& key) {        // read by the match under its plain name; the rest goes on as opt_<key>
+		static const std::set<std::string> keys = {"m1_victory", "start_base", "unit_cap", "start_resources", "restrictions", "surplus",
+			"teams_locked", "truce", "fog", "random_starts", "game_speed", "speed_host_only", "pause", "army_control", "gift_units",
+			"share_on_defeat", "unit_cap_share", "start_mode", "start_spots", "restrict_categories", "restrict_units", "data"};
+		return keys.contains(key);
+	}
+	static std::string LevelOf(const std::string& level) {   // AI-009: the room's level or style -> the setting the AI reads
+		static const std::map<std::string, std::string> levels = {{"low", "level_low"}, {"hard", "level_hard"}, {"mixed", "style_mixed"},
+			{"early_attack", "style_early_attack"}, {"defensive", "style_defensive"}, {"tech", "style_tech"}};
+		const auto l = levels.find(level);
+		return l == levels.end() ? std::string() : l->second;
+	}
+	void Options() {
+		std::vector<std::string> cheat, levels;
+		for (size_t i = 0; i < list.size(); ++i) {
+			const auto& s = *list[i].s;
+			if (s.kind != "me" && s.difficulty == "cheating") cheat.push_back(std::to_string(i));
+			if (s.kind == "ai" && !LevelOf(s.level).empty()) levels.push_back(std::to_string(i) + ":" + LevelOf(s.level));
+		}
+		t.Open("MODOPTIONS");
+		for (const auto& [key, value]: cfg.options) t.Set((Wired(key) || style.plain.contains(key) ? "" : "opt_") + key, value.Text());
+		t.Set("host_name", me);          // speed_host_only (MCH-007) lets this player alone change the speed
+		if (!cheat.empty()) t.Set("ai_cheat_teams", Join(cheat));
+		if (facts.Has("ai_levels")) levels.push_back(facts.Get("ai_levels"));   // a dev launch's own list comes last and wins
+		if (!levels.empty()) t.Set("ai_levels", Join(levels));
+		for (const char* key: {"setup_writedir", "setup_config", "m0_autotest", "m0_quitframe", "m0_scenario", "ai_log", "match_probe", "e2e_player",
+				"e2e_plan", "rng_seed", "build_describe", "net_hash", "net_orders", "net_quitframe", "fe_netsecs", "fe_lobby", "fe_probe"})
+			if (facts.Has(key)) t.Set(key, facts.Get(key));
+		for (const auto& line: facts.switches) t.Raw(line);
+		for (const char* key: {"fe_loadvariant", "fe_loadprobe"}) if (facts.Has(key)) t.Set(key, facts.Get(key));
+		if (!facts.Get("fe_next").empty()) t.Set("fe_test", facts.Get("fe_next"));
+		t.Close();
+	}
+	void Player(const std::string& name, const std::string& password, int team, int spectator) {
+		t.Open("PLAYER" + std::to_string(players++));
+		t.Set("Name", name);
+		if (!password.empty()) t.Set("Password", password);
+		t.Set("Team", team);
+		t.Set("Spectator", spectator);
+		t.Close();
+	}
+	// real humans (the lobby) have a password each, on their army's team; observers have no army
+	void Players() {
+		const int mine = plan.teamOf.empty() ? 0 : plan.teamOf[0];
+		leaderOf[mine] = 0;
+		Player(me, "", mine, 0);
+		for (size_t i = 0; i < list.size(); ++i) {
+			const auto& s = *list[i].s;
+			if (s.kind != "human" || s.password.empty()) continue;
+			leaderOf.try_emplace(plan.teamOf[i], players);
+			Player(s.name, s.password, plan.teamOf[i], 0);
+		}
+		for (const auto& s: cfg.slots) if (s.kind == "observer" && !s.password.empty()) Player(s.name, s.password, 0, 1);
+	}
+	void Ais() {
+		int n = 0;
+		for (size_t i = 0; i < list.size(); ++i) {
+			const auto& s = *list[i].s;
+			allyOf.try_emplace(list[i].Alliance(), static_cast<int>(allyOf.size()));
+			if (s.kind == "me" || (s.kind == "human" && !s.password.empty())) continue;
+			t.Open("AI" + std::to_string(n++));
+			t.Set("Name", s.name.empty() ? "Opponent" + std::to_string(i) : s.name);
+			t.Set("ShortName", style.ai);
+			if (!style.aiVersion.empty()) t.Set("Version", style.aiVersion);
+			t.Set("Team", plan.teamOf[i]);
+			t.Set("Host", 0);
+			t.Close();
+		}
+	}
+	void Teams() {
+		for (const int owner: plan.owners) {
+			const auto& army = list[owner];
+			const int team = plan.teamOf[owner];
+			t.Open("TEAM" + std::to_string(team));
+			t.Set("TeamLeader", leaderOf.contains(team) ? leaderOf[team] : 0);
+			t.Set("AllyTeam", allyOf[army.Alliance()]);
+			t.Set("Side", army.s->faction);
+			t.Set("RGBColor", ColourOf(army.s->colour, army.slot).rgb);
+			t.Close();
+		}
+		for (size_t a = 0; a < allyOf.size(); ++a) {
+			t.Open("ALLYTEAM" + std::to_string(a));
+			t.Set("NumAllies", 0);
+			t.Close();
+		}
+	}
+
+	const Config& cfg;
+	const ScriptFacts& facts;
+	const ScriptStyle& style;
+	std::vector<Army> list;
+	TeamPlan plan;
+	std::string me;
+	ScriptText t;
+	int players = 0;
+	std::map<int, int> leaderOf, allyOf;
+};
+
+inline std::string JoinScript(const std::string& host, const std::string& port, const std::string& name, const std::string& password) {
+	ScriptText t;
+	t.Open("GAME");
+	t.Set("HostIP", host);
+	t.Set("HostPort", port);
+	t.Set("IsHost", 0);
+	t.Set("MyPlayerName", name);
+	t.Set("MyPasswd", password);
+	t.Close();
+	return t.Text();
+}
+
+// the front end as a game: the player and a do-nothing opponent on a plain map
+inline std::string MenuScript(const std::string& map, const std::string& side, const std::string& writeDir, const std::string& config, const ScriptFacts& f) {
+	ScriptText t;
+	t.Open("GAME");
+	t.Set("GameType", f.game);
+	t.Set("MapName", map);
+	t.Set("IsHost", 1);
+	t.Set("HostIP", "127.0.0.1");
+	t.Set("HostPort", 0);
+	t.Set("MyPlayerName", "Owner");
+	t.Set("StartPosType", 0);
+	t.Set("GameStartDelay", 0);
+	t.Open("MODOPTIONS");
+	t.Set("setup_menu", 1);
+	t.Set("frontend", 1);
+	t.Set("setup_writedir", writeDir);
+	t.Set("setup_config", config);
+	for (const char* key: {"build_describe", "ai_log", "match_probe", "e2e_player", "e2e_plan", "rng_seed", "ai_levels"})
+		if (!f.Get(key).empty()) t.Set(key, f.Get(key));
+	for (const auto& line: f.switches) t.Raw(line);
+	t.Close();
+	t.Open("PLAYER0");
+	t.Set("Name", "Owner");
+	t.Set("Team", 0);
+	t.Set("Spectator", 0);
+	t.Close();
+	t.Open("AI0");
+	t.Set("Name", "Opponent");
+	t.Set("ShortName", "NullAI");
+	t.Set("Version", "0.1");
+	t.Set("Team", 1);
+	t.Set("Host", 0);
+	t.Close();
+	for (int team = 0; team < 2; ++team) {
+		t.Open("TEAM" + std::to_string(team));
+		t.Set("TeamLeader", 0);
+		t.Set("AllyTeam", team);
+		t.Set("Side", side);
+		t.Set("RGBColor", team == 0 ? "0.15 0.35 0.95" : "0.95 0.3 0.1");
+		t.Close();
+	}
+	for (int team = 0; team < 2; ++team) {
+		t.Open("ALLYTEAM" + std::to_string(team));
+		t.Set("NumAllies", 0);
+		t.Close();
+	}
+	t.Close();
+	return t.Text();
+}
+
+} // namespace KT1::Core::Front
+
+#endif

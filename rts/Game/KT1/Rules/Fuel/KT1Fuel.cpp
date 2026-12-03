@@ -62,6 +62,7 @@
 #include "Game/KT1/Core/Fuel/FuelState.h"
 #include "Game/KT1/Core/Fuel/FuelOwners.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/Fuel/FuelConfig.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -248,6 +249,31 @@ public:
 			if (v < lf * c) Push(3, id, v);   // DESIGN: event code of this rule's Lua pull protocol
 		}
 	}
+
+	// FuelApi.h
+	static Fuel* Live() { Fuel* r = Self(); return (r != nullptr && r->Enabled()) ? r : nullptr; }
+	bool NativeGet(int id, float& v) {
+		if (!Tracked(id)) return false;
+		v = fuel[id];
+		return true;
+	}
+	void NativeSet(int id, float v) { if (Tracked(id)) fuel[id] = std::max(0.0f, std::min(cap[owners.Of(id)->unitDef->id], v)); }
+	void NativeDock(int id, float m) { if (Tracked(id)) mult[id] = m < 0.0f ? -1.0f : m; }
+	void NativeLowDefault(float f) { lowDefault = f; }
+	void NativeDrive() { luaDriven = true; }
+	void NativeCreated(int id) {
+		const CUnit* u = cap.empty() ? nullptr : unitHandler.GetUnit(id);
+		if (u == nullptr) return;
+		const int d = u->unitDef->id;
+		if (d < 0 || d >= (int)cap.size() || !(cap[d] > 0.0f)) return;
+		Grow();
+		if (!(owners.Is(id, u) && begun[id] == gs->frameNum)) Begin(id, u, cap[d]);
+	}
+	void NativeDestroyed(int id) {
+		if (id < 0 || id >= (int)tracked.size() || !tracked[id]) return;
+		at[id] = NONE; begun[id] = NONE; sent[id] = -1.0f; mult[id] = -1.0f; empty[id] = 0;
+	}
+	std::vector<float> NativeEvents() { std::vector<float> out; out.swap(events); return out; }
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Events", LEvents);
@@ -436,6 +462,25 @@ void RegisterFuelDeaths() {
 }
 
 } // namespace
+
+namespace FuelApi {
+bool Active() { return Fuel::Live() != nullptr; }
+bool Get(int unit, float& v) { Fuel* r = Fuel::Live(); return r != nullptr && r->NativeGet(unit, v); }
+void Set(int unit, float v) { if (Fuel* r = Fuel::Live()) r->NativeSet(unit, v); }
+void Dock(int unit, float m) { if (Fuel* r = Fuel::Live()) r->NativeDock(unit, m); }
+void SetLowDefault(float f) { if (Fuel* r = Fuel::Live()) r->NativeLowDefault(f); }
+void Drive() { if (Fuel* r = Fuel::Live()) r->NativeDrive(); }
+void Run() {
+	Fuel* r = Fuel::Live();
+	if (r == nullptr) return;
+	r->NativeDrive();
+	ScopedTimer t(hashString("KT1::Fuel"));
+	r->Step(gs->frameNum);
+}
+void Created(int unit) { if (Fuel* r = Fuel::Live()) r->NativeCreated(unit); }
+void Destroyed(int unit) { if (Fuel* r = Fuel::Live()) r->NativeDestroyed(unit); }
+std::vector<float> TakeEvents() { Fuel* r = Fuel::Live(); return r != nullptr ? r->NativeEvents() : std::vector<float>{}; }
+} // namespace FuelApi
 
 KT1_REGISTER_SYSTEM(Fuel, 600, Fuel)
 

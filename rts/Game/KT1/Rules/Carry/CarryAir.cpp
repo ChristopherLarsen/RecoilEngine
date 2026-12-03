@@ -1,0 +1,348 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Carry: fuel, repair, the empty tank and idle landing, as spc_staging.lua has them.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/HoverAirMoveType.h"
+#include "Sim/MoveTypes/StrafeAirMoveType.h"
+#include "Sim/MoveTypes/SupComAirMoveType.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/StringHash.h"
+
+namespace KT1 {
+
+namespace CY = Core::Carry;
+using namespace CarryWorld;
+
+namespace {
+constexpr int32_t CMD_DOCK = 39500;             // DESIGN: the custom orders of spc_staging.lua
+constexpr int32_t CMD_STATE_A = 39403, CMD_STATE_B = 39405;   // DESIGN: state orders of other gadgets (spc_staging.lua STATE_ORDERS)
+constexpr float HEAD_REACH = 12;                // PLACEHOLDER (three dock reaches of 4; spc_staging.lua), map units
+constexpr float CARRIER_REFUEL_RATE = 30.0f;    // KT1 lint: allow frame-literal DESIGN (T47 2026-11-09; spc_staging.lua): a rate, not frames
+constexpr float CARRIER_REPAIR_AMOUNT = 500;    // DESIGN (T47 2026-11-09; spc_staging.lua)
+constexpr float AIR_IDLE_LAND_DEFAULT = 6.4f;   // DESIGN (MOV-015 v5 air.idle_land_delay_default; spc_staging.lua), seconds
+constexpr float LANDED_HEIGHT = 8;              // DESIGN (elmos; spc_staging.lua IdleLand)
+constexpr float QUEUE_LOOK_S = 1.0f / 6;        // DESIGN (spc_staging.lua H.Every(1 / 6))
+constexpr float AWAY = 2;                       // DESIGN (elmos beside it; spc_staging.lua UnitDamaged)
+constexpr float LEAST_ACCEL = 1e-6f;            // DESIGN (spc_staging.lua Penalise)
+
+// DESIGN: the codes of the fuel rule's events (KT1Fuel.cpp)
+enum FuelEvent : int { EMPTY = 1, FUEL_AGAIN = 2, LOW = 3, GAUGE = 4, GONE = 5 };   // DESIGN as above
+constexpr size_t EVENT = 3;                     // DESIGN: numbers in a fuel event
+
+// the move type values R10 scales, sorted as the Lua walks them
+enum Key : size_t { ACC, DEC, MAX_SPEED, WANTED_SPEED, CLIMB, COMBAT_TURN, RISE_90, RESPONSE, TURN };
+constexpr const char* KEYS[CY::MOVE_KEYS] = {"accRate", "decRate", "maxSpeed", "maxWantedSpeed", "supcomClimbRate", "supcomCombatTurnRate",
+	"supcomRise90", "supcomSpeedResponse", "turnRate"};
+
+float Factor(size_t k, const CY::Empty& e) {
+	switch (k) {
+		case MAX_SPEED: case WANTED_SPEED: return e.speed;
+		case TURN: case COMBAT_TURN: return e.turn;
+		case RISE_90: return 1.0f / std::max(LEAST_ACCEL, e.accel);
+		default: return e.accel;
+	}
+}
+
+// Spring.GetUnitMoveTypeData of those values
+CY::MoveValues Values(const CUnit& u, const CY::Def& d) {
+	CY::MoveValues v;
+	v[MAX_SPEED] = u.moveType->GetMaxSpeed() * GAME_SPEED;
+	v[WANTED_SPEED] = u.moveType->GetMaxWantedSpeed() * GAME_SPEED;
+	if (const auto* h = dynamic_cast<const CHoverAirMoveType*>(u.moveType)) {
+		v[TURN] = h->turnRate;
+		v[ACC] = h->accRate;
+		v[DEC] = h->decRate;
+	}
+	if (const auto* s = dynamic_cast<const CSupComAirMoveType*>(u.moveType)) {
+		v[RISE_90] = s->GetRise90();
+		v[CLIMB] = s->GetClimbRate();
+		v[RESPONSE] = s->GetSpeedResponse();
+		v[COMBAT_TURN] = s->GetCombatTurnRate();
+	}
+	if (!v[RISE_90]) v[RISE_90] = d.rise90;
+	if (!v[CLIMB]) v[CLIMB] = d.climbRate;
+	if (!v[COMBAT_TURN]) v[COMBAT_TURN] = d.combatTurn;
+	return v;
+}
+
+bool Landed(const CUnit& u) {
+	const auto* a = u.UsingScriptMoveType() ? nullptr : dynamic_cast<const AAirMoveType*>(u.moveType);
+	return a != nullptr && a->aircraftState == AAirMoveType::AIRCRAFT_LANDED;
+}
+
+bool StateOrder(int32_t id) {
+	switch (id) {
+		case CMD_FIRE_STATE: case CMD_MOVE_STATE: case CMD_ONOFF: case CMD_REPEAT: case CMD_CLOAK: case CMD_TRAJECTORY:
+		case CMD_IDLEMODE: case CMD_SELFD: case CMD_STATE_A: case CMD_STATE_B: return true;
+		default: return false;
+	}
+}
+
+template<class Map> std::vector<int32_t> KeysOf(const Map& m) {
+	std::vector<int32_t> keys;
+	for (const auto& [k, v] : m) keys.push_back(k);
+	return keys;
+}
+
+// a request for energy alone
+void AskEnergy(int32_t team, float energy, Economy::ConsumerId consumer, uint32_t tag) {
+	static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
+	const SimContext c{gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
+	Core::Economy::Amounts amount;
+	amount.e = energy;
+	Economy::Request(c, team, amount, consumer, Core::Economy::NO_UNIT, tag);
+}
+} // namespace
+
+float Carry::CarrierRefuel(int32_t c) const {
+	const CUnit* u = Unit(c);
+	return u != nullptr ? state.Of(u->unitDef->id).refuel.value_or(CARRIER_REFUEL_RATE) : CARRIER_REFUEL_RATE;
+}
+float Carry::CarrierRepairRate(int32_t c) const {
+	const CUnit* u = Unit(c);
+	const float r = u != nullptr ? state.Of(u->unitDef->id).repairAmount : 0.0f;
+	return r > 0 ? r : CARRIER_REPAIR_AMOUNT;
+}
+
+// MOV-015 R3: the fork's idle landing delay, else the engine's idle mode (idleFallback)
+bool Carry::IdleLand(int32_t a, float seconds) {
+	CUnit* u = Unit(a);
+	static constexpr char KEY[] = "supcomIdleLandDelay";
+	if (u != nullptr && (dynamic_cast<CHoverAirMoveType*>(u->moveType) != nullptr || dynamic_cast<CStrafeAirMoveType*>(u->moveType) != nullptr)
+		&& u->moveType->SetMemberValue(spring::LiteHash(KEY, sizeof(KEY) - 1, 0), &seconds)) return true;
+	++state.idleLandFailures;
+	state.idleFallback.insert(a);
+	if (u == nullptr) return false;
+	const bool onGround = u->pos.y - std::max(CGround::GetHeightReal(u->pos.x, u->pos.z), 0.0f) < LANDED_HEIGHT;
+	const bool landed = onGround || Landed(*u);
+	if (seconds == 0 || (seconds == -1.0f && !landed)) Order(*u, CMD_IDLEMODE, {seconds == -1.0f ? 0.0f : 1.0f});   // DESIGN: -1 never lands idle
+	return false;
+}
+
+void Carry::Penalise(int32_t a) {   // SPC-012 v6 R10
+	IdleLand(a, 0);
+	CY::MoveValues saved;
+	if (const CUnit* u = Unit(a)) {
+		const Def& d = state.Of(u->unitDef->id);
+		const CY::MoveValues now = Values(*u, d);
+		for (size_t k = 0; k < CY::MOVE_KEYS; ++k) {
+			if (!now[k] || (k == RISE_90 && !d.winged) || (k == RESPONSE && d.winged)) continue;
+			if (SetMove(a, KEYS[k], *now[k] * Factor(k, state.empty))) saved[k] = now[k];   // not taken: nothing to restore
+		}
+	}
+	const auto left = state.restoring.find(a);   // a value still to be put back is the base, not the slowed one
+	if (left != state.restoring.end()) {
+		for (size_t k = 0; k < CY::MOVE_KEYS; ++k)
+			if (saved[k] && left->second[k]) saved[k] = left->second[k];
+		state.restoring.erase(left);
+	}
+	state.emptied[a] = saved;
+}
+
+void Carry::Restore(int32_t a) {
+	IdleLand(a, -1.0f);   // DESIGN: -1 never lands idle
+	CY::MoveValues pending;
+	const auto r = state.restoring.find(a);
+	if (r != state.restoring.end()) pending = r->second;
+	const auto e = state.emptied.find(a);
+	if (e != state.emptied.end()) {
+		for (size_t k = 0; k < CY::MOVE_KEYS; ++k)
+			if (e->second[k]) pending[k] = e->second[k];
+		state.emptied.erase(e);
+	}
+	bool left = false;
+	for (size_t k = 0; k < CY::MOVE_KEYS; ++k) {
+		if (!pending[k]) continue;
+		if (SetMove(a, KEYS[k], *pending[k])) pending[k].reset();
+		else left = true;
+	}
+	if (left) state.restoring[a] = pending;
+	else state.restoring.erase(a);
+}
+
+// SPC-012 v9 R8: below the low fraction only an aircraft on patrol returns
+void Carry::LowDock(int32_t a) {
+	CUnit* u = Unit(a);
+	if (u == nullptr) return;
+	const int32_t front = FrontId(*u);
+	if (front != CMD_PATROL && front != CMD_FIGHT) return;
+	size_t i = 0;
+	while (FrontId(*u, i) != 0 && FrontId(*u, i) != CMD_PATROL) ++i;
+	if (FrontId(*u, i) == 0) return;
+	const int32_t pad = NearestPad(a);
+	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol stays behind it
+}
+
+void Carry::FuelStep() {
+	std::map<int32_t, float> now;
+	for (const auto& [a, pad] : state.padOf) {
+		const CUnit* p = Unit(pad);
+		now[a] = p != nullptr ? state.Of(p->unitDef->id).refuel.value_or(0.0f) : 0.0f;   // R5: the pad multiplier
+	}
+	for (const auto& [a, c] : state.carrierOf) now.emplace(a, CarrierRefuel(c));
+	for (const auto& [a, m] : now) {
+		const auto it = state.dockSent.find(a);
+		if (it != state.dockSent.end() && it->second == m) continue;
+		FuelApi::Dock(a, m);
+		state.dockSent[a] = m;
+	}
+	std::erase_if(state.dockSent, [&now](const auto& x) {
+		if (now.count(x.first) != 0) return false;
+		if (Unit(x.first) != nullptr) FuelApi::Dock(x.first, -1.0f);   // DESIGN: below 0 not docked
+		return true;
+	});
+	FuelApi::Run();
+	FuelEvents();
+}
+
+void Carry::FuelEvents() {
+	const std::vector<float> ev = FuelApi::TakeEvents();
+	for (size_t i = 0; i + EVENT <= ev.size(); i += EVENT) {
+		const int32_t a = static_cast<int32_t>(ev[i + 1]);
+		switch (static_cast<int>(ev[i])) {
+			case GAUGE: if (CUnit* u = Unit(a)) Param(*u, "spc_fuel", ev[i + 2], false); break;   // DESIGN: kind, unit, value
+			case EMPTY: if (state.emptied.count(a) == 0) Penalise(a); break;
+			case FUEL_AGAIN: if (state.emptied.count(a) != 0) Restore(a); break;
+			case LOW: if (state.autoDock && state.padOf.count(a) == 0) LowDock(a); break;
+			case GONE: state.emptied.erase(a); state.repairDue.erase(a); break;
+			default: break;
+		}
+	}
+}
+
+void Carry::Apply(const CY::Ask& ask, float share) {
+	state.Settled(ask, FPS);
+	CUnit* u = Unit(ask.unit);
+	if (u == nullptr || u->isDead) return;
+	SetHealth(*u, std::min(ask.maxHealth, u->health + ask.rate * ask.part * share / static_cast<float>(FPS)));
+}
+
+void Carry::Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
+	Carry& r = *static_cast<Carry*>(self);
+	const auto it = r.state.asks.find(static_cast<int32_t>(tag));
+	if (it == r.state.asks.end()) return;   // the attach step's extra draw asks for nothing
+	const CY::Ask ask = it->second;
+	r.state.asks.erase(it);
+	r.Apply(ask, share);
+}
+
+// health at `rate` a second for `energy` a second (0: free); a shortage scales it by the share (SPC-012 R9, SPC-015 R2a)
+void Carry::Repair(int32_t a, int32_t team, float rate, float energy, float health, float maxHealth) {
+	const float sps = static_cast<float>(FPS);
+	CY::Ask ask{a, rate, 1.0f, maxHealth};
+	if (energy > 0) ask.part = state.RepairPart(a, health, maxHealth, rate / sps);
+	if (ask.part <= 0) return;
+	if (!(energy > 0)) { Apply(ask, 1.0f); return; }
+	state.Asked(a, rate * ask.part / sps);
+	const int32_t tag = state.nextAsk++;
+	state.asks[tag] = ask;
+	AskEnergy(team, energy * ask.part / sps, consumer, static_cast<uint32_t>(tag));
+}
+
+void Carry::RepairStored() {   // SPC-015 v7 R2a: a carrier services what it holds as a pad does
+	for (const auto& [c, list] : state.stored) {
+		const CUnit* carrier = Unit(c);
+		if (carrier == nullptr) continue;
+		const float amount = CarrierRepairRate(c), energy = state.Of(carrier->unitDef->id).repairEnergy;
+		for (const int32_t a : list) {
+			const CUnit* u = Unit(a);
+			if (u == nullptr || u->buildProgress < 1 || !(u->health < u->maxHealth - CY::EPS_HEALTH)) continue;
+			Repair(a, carrier->team, amount, energy, u->health, u->maxHealth);
+		}
+	}
+}
+
+void Carry::RepairDocked() {   // SPC-012 R5, R9
+	const std::vector<int32_t> due(state.repairDue.begin(), state.repairDue.end());
+	for (const int32_t a : due) {
+		const CUnit* u = Unit(a);
+		const auto at = state.padOf.find(a);
+		if (u == nullptr || at == state.padOf.end()) {
+			state.repairDue.erase(a);
+			continue;
+		}
+		if (u->beingBuilt) continue;                                            // a carrier holds its fighter from the first frame
+		const CUnit* pad = Unit(at->second);
+		const Def& d = state.Of(pad != nullptr ? pad->unitDef->id : -1);        // DESIGN: -1 no def
+		if (d.repairEnergy > 0 && state.extraDue.erase(a) != 0) AskEnergy(u->team, d.repairEnergy / state.repairSteps, consumer, 0);   // the attach step's extra draw
+		if (u->health < u->maxHealth - CY::EPS_HEALTH) Repair(a, u->team, d.repairAmount > 0 ? d.repairAmount : u->maxHealth, d.repairEnergy, u->health, u->maxHealth);
+		else state.repairDue.erase(a);
+	}
+}
+
+void Carry::ServeQueues() {   // SPC-012 R1: a freed slot goes to the first waiting aircraft at once
+	for (const int32_t pad : KeysOf(state.waiting)) {
+		const int32_t head = PickWaiting(pad);
+		if (head < 0 || !Fits(pad, head)) continue;
+		const float3 d = Unit(pad)->pos - Unit(head)->pos;
+		const float reach = HEAD_REACH * MU;
+		if (d.x * d.x + d.z * d.z > reach * reach) continue;
+		state.LeaveQueue(pad, head);
+		Attach(pad, head);
+	}
+}
+
+void Carry::PadsFrame(int32_t f) {
+	for (const int32_t a : KeysOf(state.restoring)) {
+		if (Unit(a) != nullptr) Restore(a);
+		else state.restoring.erase(a);
+	}
+	while (!state.callDue.empty()) {
+		const std::array<int32_t, 2> c = state.callDue.back();
+		state.callDue.pop_back();
+		state.callBusy.erase(c[0]);
+		CUnit* t = Unit(c[0]);
+		if (t != nullptr && Unit(c[1]) != nullptr) Order(*t, CMD_LOAD_UNITS, {static_cast<float>(c[1])});
+	}
+	if (f % Core::Rate::Every(QUEUE_LOOK_S) == 0) {                           // a waiting aircraft whose dock order is gone leaves the queue
+		for (auto& [pad, w] : state.waiting)
+			std::erase_if(w, [](int32_t a) { const CUnit* u = Unit(a); return u == nullptr || FrontId(*u) != CMD_DOCK; });
+	}
+	for (const int32_t a : KeysOf(state.padOf)) if (Unit(a) == nullptr) Leave(a);   // R3
+	ServeQueues();
+	FuelStep();
+	RepairStored();
+	RepairDocked();
+}
+
+void Carry::Created(int32_t u, int32_t def) {
+	const Def& d = state.Of(def);
+	const CUnit* unit = Unit(u);
+	if (unit == nullptr) return;
+	if (d.fuelCap > 0) {
+		FuelApi::Created(u);                                                    // a reused id starts fresh
+		FuelApi::Set(u, d.fuelCap);                                             // SPC-012 R3: a new aircraft starts full
+		IdleLand(u, -1.0f);                                                     // DESIGN: -1 never lands idle (MOV-015 v5 R3)
+	} else if (unit->unitDef->canfly) {
+		IdleLand(u, d.idleLand.value_or(AIR_IDLE_LAND_DEFAULT));                 // R3b
+	}
+}
+
+// MOV-015 v5 R3c: a landed aircraft that takes damage leaves the ground as an order would take it
+void Carry::Damaged(int32_t id, float damage) {
+	CUnit* u = Unit(id);
+	if (!(damage > 0) || u == nullptr || !u->unitDef->canfly || state.padOf.count(id) != 0 || u->GetTransporter() != nullptr) return;
+	if (!Landed(*u) || u->beingBuilt || state.carrierOf.count(id) != 0) return;
+	Order(*u, CMD_MOVE, {u->pos.x + AWAY, u->pos.y, u->pos.z});
+}
+
+// MOV-015 v5 R3c: an order to a fuelled fallback aircraft restores its fly-when-idle mode
+void Carry::Ordered(int32_t id, int32_t cmd) {
+	if (state.idleFallback.count(id) == 0 || StateOrder(cmd) || state.emptied.count(id) != 0) return;
+	if (CUnit* u = Unit(id)) Order(*u, CMD_IDLEMODE, {0.0f});
+}
+
+} // namespace KT1

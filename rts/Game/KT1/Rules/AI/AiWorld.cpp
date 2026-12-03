@@ -11,6 +11,8 @@
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
@@ -185,6 +187,11 @@ bool EngineWorld::InLos(int unit, int ally) {
 }
 
 CA::Sight EngineWorld::Seen(int unit, int ally) {
+	if (IntelCoverageApi::Active()) {
+		if (!IntelCoverageApi::HasArmy(ally)) return CA::Sight::NoTable;
+		const char* name = IntelCoverageApi::StateName(ally, unit);
+		return name != nullptr && std::strcmp(name, "seen") == 0 ? CA::Sight::Seen : CA::Sight::Other;
+	}
 	if (!Push(Table::IntelState)) return CA::Sight::NoTable;
 	lua_rawgeti(lua, -1, ally);
 	CA::Sight s = CA::Sight::NoTable;
@@ -199,6 +206,10 @@ CA::Sight EngineWorld::Seen(int unit, int ally) {
 }
 
 std::string EngineWorld::SightName(int unit, int ally) {
+	if (IntelCoverageApi::Active()) {
+		const char* name = IntelCoverageApi::StateName(ally, unit);
+		return name != nullptr ? name : "nil";
+	}
 	if (!Push(Table::IntelState)) return "nil";
 	lua_rawgeti(lua, -1, ally);
 	std::string out = "nil";
@@ -338,6 +349,7 @@ void EngineWorld::SelectLoad(int transport, const std::vector<int>& cands, std::
 }
 
 float EngineWorld::SiloStore(int unit) {
+	if (SiloApi::Active()) return SiloApi::Store(unit);
 	if (!Push(Table::Silos)) return -1;
 	lua_rawgeti(lua, -1, unit);
 	float store = -1;

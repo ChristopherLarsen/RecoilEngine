@@ -31,6 +31,7 @@ void Brain::UseConfig() {
 }
 
 void Brain::AfterLoad() {
+	MatchGone();
 	const int team = state.usingTeam;
 	UseConfig();
 	if (const Team* t = Find(team)) Use(*t);

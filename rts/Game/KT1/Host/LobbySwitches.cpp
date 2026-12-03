@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -285,13 +286,11 @@ int Lines(lua_State* L)
 	return 1;
 }
 
-bool PushFlatDefaults(lua_State* L)
+bool ReadDefaults(std::map<std::string, std::string>& defaults)
 {
 	Json::Value rows;
 	if (!ReadReleasedCatalog(rows))
 		return false;
-	lua_newtable(L);
-	const int defaults = lua_gettop(L);
 	for (const auto& row : rows) {
 		if (!row.isObject() || !row["key"].isString() || !row["type"].isString())
 			return false;
@@ -303,11 +302,22 @@ bool PushFlatDefaults(lua_State* L)
 		const auto& value = row["def"];
 		if (!value.isNull() && !value.isBool())
 			return false;
-		lua_pushlstring(L, key.data(), key.size());
-		lua_pushstring(L, value.isBool() && value.asBool() ? "1" : "0");
-		lua_rawset(L, defaults);
+		defaults[key] = value.isBool() && value.asBool() ? "1" : "0";
 	}
+	return true;
+}
 
+bool PushFlatDefaults(lua_State* L)
+{
+	std::map<std::string, std::string> defaults;
+	if (!ReadDefaults(defaults))
+		return false;
+	lua_newtable(L);
+	for (const auto& [key, value] : defaults) {
+		lua_pushlstring(L, key.data(), key.size());
+		lua_pushlstring(L, value.data(), value.size());
+		lua_rawset(L, -3); // DESIGN: the table is under the key and the value.
+	}
 	return true;
 }
 
@@ -755,6 +765,14 @@ void CompleteDirList(const std::string& dir, const std::string& pattern, const s
 	}
 	std::sort(files.begin(), files.end());
 	files.erase(std::unique(files.begin(), files.end()), files.end());
+}
+
+std::map<std::string, std::string> CatalogDefaults()
+{
+	std::map<std::string, std::string> defaults;
+	if (gameSetup == nullptr || !ReadDefaults(defaults))
+		defaults.clear();
+	return defaults;
 }
 
 void PushLua(lua_State* L)

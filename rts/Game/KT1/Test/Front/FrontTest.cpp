@@ -1,0 +1,168 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "../KT1Test.h"
+#include "Game/KT1/Core/Front/Profile.h"
+#include "Game/KT1/Core/Front/Script.h"
+
+using namespace KT1::Core::Front;
+
+namespace {
+
+Catalog Maps() {
+	Catalog c;
+	c.sides = {"Human", "Arachnid", "The Grey"};
+	c.races = {{"human", "Human", "Human", {}}, {"arachnid", "Arachnid", "Arachnid", {"asi"}}, {"grey", "The Grey", "The Grey", {}}};
+	c.AddRevision("Flat 0.0.1", "Flat 0.0.3", {"Flat 0.0.2"});
+	Map flat;
+	flat.name = "Flat 0.0.3";
+	flat.maxOpponents = 3;
+	flat.size = 8192;
+	flat.sizeLabel = "Huge";
+	flat.biome = "meadow";
+	flat.options = {{"props", "Props", "", "dense", {{"none", "None"}, {"dense", "Dense"}}}};
+	Map duel;
+	duel.name = "Duel 1.2.3";
+	duel.size = 3072;
+	duel.aiReady = false;
+	c.maps = {flat, duel};
+	return c;
+}
+bool Has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+} // namespace
+
+KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and written as the Lua writes it") {
+	const std::string text = "return {\n\t[\"_v\"] = 2,\n\t[\"fe\"] = {\n\t\t[\"setup\"] = {\n\t\t\t[1] = 0.5,\n\t\t\t[\"a\\\"b\"] = true,\n\t\t},\n\t},\n}\n";
+	auto p = Profile::Read(text);
+	KT1_CHECK(!p.keep && p.Write() == text);
+	KT1_CHECK(p.Recall("setup").At("a\"b").b && p.Recall("none").IsNil());
+	p.Remember("tutorialOffered", Value("later"));
+	KT1_CHECK(Has(p.Write(), "[\"tutorialOffered\"] = \"later\""));
+	const auto old = Profile::Read("return { bars = 3, iconscale = 1.25, layout = 'c' } -- old");
+	KT1_CHECK(!old.keep && old.data.At("bars").IsNil() && old.data.At("iconscale").n == 1.5f && old.data.At("layout").s == "c");
+	KT1_CHECK(Profile::Read("return { _v = 9 }").keep && Profile::Read("return os.exit()").keep && Profile::Read("{").keep);
+	KT1_CHECK(!Profile::Read(std::nullopt).keep);
+	KT1_CHECK(LuaReader::Read("return { 1, 'x\\065\\n', [3] = {} }")->At(2).s == "xA\n");
+}
+
+KT1_CASE("FRONT-CATALOG", "map names, sizes, races and filters") {
+	const auto c = Maps();
+	KT1_CHECK(ShortName("Iron Badlands 0.0.4") == "Iron Badlands" && ShortName("Plain") == "Plain" && VersionOf("A 0.12.3") == "0.12.3");
+	KT1_CHECK(c.MapName("Flat 0.0.1") == "Flat 0.0.3" && c.MapName("Flat 0.0.2") == "Flat 0.0.3" && c.PreviousMapName("Flat 0.0.1") == "Flat 0.0.1");
+	KT1_CHECK(c.SideName("A.S.I.") == "Arachnid" && c.SideName("the grey") == "The Grey" && c.SideName("Random") == "Random");
+	MapFilter f;
+	KT1_CHECK(c.Rows(f).size() == 2 && c.Rows(f)[0]->name == "Duel 1.2.3");   // fewest armies first
+	f.players = "3-4";
+	KT1_CHECK(c.Rows(f).size() == 1 && c.Rows(f)[0]->name == "Flat 0.0.3");
+	f = {};
+	f.ai = "AI-ready";
+	KT1_CHECK(c.Rows(f).size() == 1);
+	f = {};
+	f.text = "MEAD";
+	KT1_CHECK(c.Rows(f).size() == 1);
+	f = {};
+	f.size = "Small";
+	KT1_CHECK(c.Rows(f).size() == 1 && SizeClass(nullptr) == "unknown");
+}
+
+KT1_CASE("FRONT-SETUP", "slots, occupants, teams, maps and what is remembered") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	KT1_CHECK(s.cfg.Count() == 4 && s.cfg.slots[0].kind == "me" && s.cfg.slots[1].kind == "ai" && s.cfg.slots[1].faction == "Arachnid");
+	KT1_CHECK(s.cfg.Option("unit_cap") == "2000" && s.cfg.Option("pause") == "a few" && !s.cfg.options.contains("dev_mode"));
+	KT1_CHECK(SkirmishOptions(true).back().key == "dev_mode");
+	s.SetOccupant(0, "Open");
+	KT1_CHECK(s.cfg.slots[0].kind == "me");
+	s.SetOccupant(2, "Me");
+	KT1_CHECK(s.cfg.slots[0].kind == "open" && s.cfg.slots[2].kind == "me");
+	s.SetOccupant(3, "AI Cheating");
+	KT1_CHECK(s.cfg.slots[3].Occupant() == "AI Cheating");
+	s.AutoTeams("me against all");
+	KT1_CHECK(s.cfg.slots[2].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[3].team == 2);
+	s.AutoTeams("free for all");
+	KT1_CHECK(s.cfg.slots[3].team == 4);
+	s.Place(2, 2);                                     // the army there takes the place left
+	KT1_CHECK(s.cfg.slots[2].start == 2 && s.cfg.slots[1].start == 3);
+	s.SetOption("ai_difficulty", Value("normal"));
+	KT1_CHECK(s.cfg.slots[3].difficulty == "normal");
+	const auto again = s.Restore(LuaReader::Read(WriteTable(s.cfg.ToValue())).value());
+	KT1_CHECK(again && again->ToValue() == s.cfg.ToValue());
+	s.SelectMap("Duel 1.2.3");
+	KT1_CHECK(s.cfg.Count() == 2 && s.cfg.slots[0].kind == "me" && s.cfg.slots[0].start == 1);
+	KT1_CHECK(!s.Restore(Value()) && !s.Restore(LuaReader::Read("return { map = 'Gone', slots = { {} } }").value()));
+	KT1_CHECK(std::string(NextAiName("Ingot")) == "Anvil" && std::string(NextAiName("?")) == "Beacon");
+}
+
+KT1_CASE("FRONT-CHECK", "why a match cannot start") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Duel 1.2.3");
+	KT1_CHECK(Check(s.cfg, c).ok);
+	s.cfg.slots[1].team = 1;
+	KT1_CHECK(Check(s.cfg, c).key == "launch.need_teams");
+	s.cfg.slots[1].kind = "open";
+	KT1_CHECK(Check(s.cfg, c).key == "launch.need_opponent");
+	s.cfg = s.Fresh("Flat 0.0.3");
+	for (auto& slot: s.cfg.slots) if (slot.kind == "open") slot.kind = "ai";
+	s.cfg.map = "Duel 1.2.3";
+	KT1_CHECK(Check(s.cfg, c).key == "launch.map_room" && Check(s.cfg, c).arg == "2");
+	s.cfg.map = "Gone";
+	KT1_CHECK(Check(s.cfg, c).key == "launch.unknown_map");
+	s.cfg.slots[0].kind = "open";
+	KT1_CHECK(Check(s.cfg, c).key == "launch.need_self");
+}
+
+KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	s.cfg.title = "A [b]=c;";
+	s.cfg.slots[1].faction = "Random";
+	s.cfg.slots[1].difficulty = "cheating";
+	s.cfg.slots[1].level = "tech";
+	s.cfg.slots[1].start = 4;
+	s.cfg.options["restrict_kinds"] = Value("air,land vehicles");
+	ScriptFacts facts{"Game 1", {{"rng_seed", "42"}, {"setup_writedir", "C:/w"}, {"ai_levels", "1:x"}}, {"\t\tkt1_a=1;"}};
+	const auto text = MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts);
+	for (const char* part: {"\tGameType=Game 1;", "\tMapName=Flat 0.0.3;", "\tHostIP=127.0.0.1;", "\tFixedRNGSeed=42;", "\t\topt_game_title=A  b  c ;",
+			"\t\tunit_cap=2000;", "\t\topt_spawn=fixed;", "\t\tstart_mode=fixed;", "\t\tstart_spots=0:0,1:3;", "\t\trestrict_categories=air,land;",
+			"\t\tai_cheat_teams=1;", "\t\tai_levels=1:style_tech,1:x;", "\t\tsetup_writedir=C:/w;", "\t\tkt1_a=1;", "\t[MAPOPTIONS]\n\t{\n\t\tprops=dense;",
+			"\t\tShortName=KardashevAI;\n\t\tTeam=1;", "\t\tSide=The Grey;", "\t\tRGBColor=0.84 0.37 0.00;", "\t[ALLYTEAM1]"})
+		KT1_CHECK_MSG(Has(text, part), part);
+	KT1_CHECK(!Has(text, "[ALLYTEAM2]") && !Has(text, "Version="));
+	s.cfg.slots[1].name = "Practice";
+	const auto lesson = MatchScript::Text(s.cfg, facts, {{"unit_cap", "tutorial"}, "NullAI", "0.1"});
+	KT1_CHECK(Has(lesson, "ShortName=NullAI;\n\t\tVersion=0.1;") && Has(lesson, "Name=Practice;"));
+}
+
+KT1_CASE("FRONT-SCRIPT-TEAMS", "lobby humans: passwords, shared teams, observers") {
+	Config cfg;
+	cfg.map = "Flat 0.0.3";
+	cfg.port = 9000;
+	cfg.slots.resize(4);
+	cfg.slots[0] = {"me", "Human", "normal", "", "Host", "", 1, 1, 1};
+	cfg.slots[1] = {"human", "Human", "normal", "", "Guest", "pw", 1, 2, 2};
+	cfg.slots[2] = {"ai", "Arachnid", "normal", "", "", "", 2, 3, 3};
+	cfg.slots[3] = {"observer", "", "normal", "", "Eye", "ob", 0, 0, 0};
+	cfg.options["army_control"] = Value("common");
+	const auto text = MatchScript::Text(cfg, {"G 1", {}, {}});
+	KT1_CHECK(Has(text, "HostIP=0.0.0.0;\n\tHostPort=9000;") && Has(text, "[PLAYER1]\n\t{\n\t\tName=Guest;\n\t\tPassword=pw;\n\t\tTeam=0;"));
+	KT1_CHECK(Has(text, "[PLAYER2]\n\t{\n\t\tName=Eye;\n\t\tPassword=ob;\n\t\tTeam=0;\n\t\tSpectator=1;") && Has(text, "Name=Opponent2;"));
+	KT1_CHECK(Has(text, "[TEAM1]") && !Has(text, "[TEAM2]") && Has(text, "host_name=Host;"));
+	cfg.options["army_control"] = Value("separate");
+	KT1_CHECK(Has(MatchScript::Text(cfg, {"G 1", {}, {}}), "[TEAM2]"));
+	KT1_CHECK(JoinScript("1.2.3.4", "9000", "Me", "pw") == "[GAME]\n{\n\tHostIP=1.2.3.4;\n\tHostPort=9000;\n\tIsHost=0;\n\tMyPlayerName=Me;\n\tMyPasswd=pw;\n}\n");
+	KT1_CHECK(Has(MenuScript("M", "Human", "w", "", {"G 1", {{"ai_log", "1"}}, {}}), "\t\tfrontend=1;\n\t\tsetup_writedir=w;\n\t\tsetup_config=;\n\t\tai_log=1;"));
+}
+
+KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {
+	const std::map<std::string, std::string> defaults = {{"kt1_a", "1"}, {"kt1_b", "0"}};
+	const auto lines = SwitchLines(defaults, {{"kt1_b", "1"}, {"kt1_hudquick", "0"}, {"kt1_hudrangefilters", ""}}, false);
+	KT1_CHECK(lines == std::vector<std::string>({"\t\tkt1_a=1;", "\t\tkt1_b=1;", "\t\tkt1_hudquick=0;"}));
+	KT1_CHECK(SwitchLines(defaults, {{"kt1_hudquick", "1"}}, true) == std::vector<std::string>({"\t\tkt1_hudquick=1;"}));
+	KT1_CHECK(BuildStamp::Read("game: 0.2-1\r\nengine: e 1\r\n", "x").Short() == "0.2-1");
+	KT1_CHECK(BuildStamp::Read("0.2.0\n", "d").Short() == "d (dev)" && BuildStamp::Read("", "").Short() == "dev build");
+	const auto join = LuaReader::Read("return { hostIP = 'h', password = 'p', at = 1000 }").value();
+	KT1_CHECK(CanRejoin(join, 2000.0f) && !CanRejoin(join, 1000.0f + 7 * 3600.0f) && !CanRejoin(Value(false), 0.0f));
+}

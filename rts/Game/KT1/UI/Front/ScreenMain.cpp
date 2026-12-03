@@ -1,0 +1,201 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The main menu, the credits, the tutorial's offer and the two games the menu starts itself
+// (code/LuaUI/frontend/screens/main.lua, credits.lua, tutorial.lua, showcase.lua).
+
+#include "FrontScreens.h"
+
+#include "Game/KT1/Host/HudMatchReads.h"
+
+#include <ctime>
+
+namespace KT1::Front {
+namespace {
+
+namespace F = Core::Front;
+
+// an entry's button; its strings are main.<word> and main.<word>_help
+struct Entry { const char* id; const char* word; const char* target; };
+constexpr Entry ENTRIES[] = {{"mm-skirmish", "skirmish", "skirmish"}, {"mm-multi", "multiplayer", "lobby"}, {"mm-replays", "replays", "replays"},
+	{"mm-tutorial", "tutorial", "tutorial"}, {"mm-showcase", "showcase", "showcase"}, {"mm-options", "options", "options"},
+	{"mm-credits", "credits", "credits"}, {"mm-quit", "quit", "quit"}};
+constexpr int COUNT = static_cast<int>(std::size(ENTRIES));
+
+F::Slot Army(const std::string& kind, const std::string& side, int number) {
+	F::Slot s;
+	s.kind = kind;
+	s.faction = side;
+	s.team = s.colour = number;
+	return s;
+}
+std::string FirstSide(const Host& host) {
+	const auto& sides = host.data.Catalog().sides;
+	return sides.empty() ? std::string() : sides.front();
+}
+
+class Main final: public Screen {
+public:
+	explicit Main(Host& h): host(h), th(h) {}
+
+	void Enter() override {
+		th.rerender = [this] { Render(); };
+		th.Reset();
+		Render();
+		OfferTutorial();
+	}
+	// the first run opens once the HUD's profile is there, which is after the first render
+	void Update(float) override {
+		th.Update();
+		if (!armed || host.DialogOpen()) return;
+		armed = false;
+		if (!FirstRunDone(host)) host.Go("firstrun");
+	}
+	// Up and Down move through the menu; Enter opens the focused entry, or Skirmish
+	bool Key(int key, bool shift) override {
+		if (Key::Up(key) || Key::Down(key)) {
+			Move(Key::Down(key) ? 1 : -1);
+			return true;
+		}
+		if (th.Key(key, shift)) return true;
+		if (key != Key::ENTER) return false;
+		host.Go("skirmish");
+		return true;
+	}
+	std::vector<Value> Call(const std::string& name, const std::vector<Value>&) override {
+		if (name == "StartTutorial") StartTutorial(host);
+		if (name == "Focused" && !th.focus.empty()) return {Value(th.focus)};
+		return {};
+	}
+
+private:
+	void Move(int by) {
+		int at = -1;
+		for (int i = 0; i < COUNT; ++i) if (th.focus == ENTRIES[i].id) at = i;
+		if (at < 0) at = by > 0 ? 0 : COUNT - 1;
+		else at = (at + by + COUNT) % COUNT;
+		th.focus = ENTRIES[at].id;
+		Render();
+	}
+	void Choose(const std::string& target) {
+		if (target == "tutorial") host.Confirm(T("tut.menu.title"), T("tut.menu.confirm"), T("tut.menu.start"), [this] { StartTutorial(host); });
+		else if (target == "showcase") StartShowcase(host);
+		else if (target == "quit") host.Ask("quit");
+		else host.Go(target);
+	}
+	std::string Menu() {
+		std::string t = "<div class=\"th-glass mm-menu\">";
+		for (const auto& e: ENTRIES) {
+			const std::string key = std::string("main.") + e.word;
+			t += "<div class=\"mm-item\">" + th.Btn(e.id, T(key), std::string("wide mm-btn") + (&e == ENTRIES ? " primary" : "")) + "<div class=\"th-help mm-hint\">"
+				+ TE(key + "_help") + "</div></div>";
+			host.screen.On(e.id, [this, target = std::string(e.target)] { Choose(target); });
+		}
+		return t + "</div>";
+	}
+	std::string LobbyCard() const {
+		const auto& c = host.lobbyClass;
+		const std::string badge = c == "ok" || c == "warn" || c == "bad" ? "th-" + c : "th-dim";
+		return "<div class=\"th-glass mm-card\"><div class=\"th-label\">" + TE("main.multiplayer") + "</div><div class=\"mm-line\"><span class=\"th-tag mm-badge " + badge
+			+ "\">" + Esc(host.lobbyBadge) + "</span> " + Esc(host.lobbyText) + "</div></div>";
+	}
+	std::string LastCard() const {
+		const auto& last = host.Recall("lastMatch");
+		const auto text = last.Truthy() ? T("main.last_match", Two(last.At("map").Text(), std::to_string(last.At("slots").Length()))) : T("main.no_match");
+		return "<div class=\"th-glass mm-card\"><div class=\"th-label\">" + TE("main.last_skirmish") + "</div><div class=\"mm-line\">" + Esc(text) + "</div></div>";
+	}
+	// a joined game left without returning to the menu (a drop or a crash) can be rejoined
+	std::string RejoinCard() {
+		const Value join = host.Recall("lastJoin");
+		if (!F::CanRejoin(join, static_cast<float>(std::time(nullptr)))) return {};
+		const std::string address = join.At("hostIP").Text() + ":" + join.At("port").Text();
+		host.screen.On("mm-rejoin", [this, join, address] {
+			host.Echo("main menu: rejoining " + address + " as " + join.At("name").Text());
+			host.Join(join);
+		});
+		return "<div class=\"th-glass mm-card\" id=\"mm-rejoin-card\"><div class=\"th-label\">" + TE("main.rejoin_title") + "</div><div class=\"mm-line\">"
+			+ TE("main.rejoin_text", Two(address, join.At("name").Text())) + "</div>" + th.Btn("mm-rejoin", T("main.rejoin"), "wide") + "</div>";
+	}
+	void Render() {
+		th.Begin();
+		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"mm-brand\"><div class=\"mm-logo\">" + TE("main.game_name")
+			+ "</div><div class=\"th-brand\">" + TE("main.tagline") + "</div></div>" + Menu() + "<div class=\"mm-side\">" + LobbyCard() + LastCard();
+		t += RejoinCard();
+		t += "</div><div class=\"th-label mm-ver\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div>"
+			+ Theme::Layer() + "</div>";
+		host.screen.Html(t);
+		th.Apply();
+	}
+	// once, for a profile that finished the first run before the tutorial existed
+	void OfferTutorial() {
+		if (offered || !host.Recall("firstRunDone").Truthy() || host.Recall("tutorialOffered").Truthy()) return;
+		offered = true;
+		Dialog d;
+		d.title = T("tut.menu.title");
+		d.text = T("tut.menu.offer");
+		d.buttons.push_back({.label = T("tut.menu.start"), .primary = true, .fn = [this] { StartTutorial(host); }});
+		d.buttons.push_back({.label = T("tut.menu.later"), .cancel = true, .fn = [this] { host.Remember("tutorialOffered", Value("later")); }});
+		d.buttons.push_back({.label = T("tut.menu.never"), .fn = [this] { host.Remember("tutorialOffered", Value(true)); }});
+		host.Open(std::move(d));
+	}
+
+	Host& host;
+	Theme th;
+	bool offered = false, armed = true;
+};
+
+class Credits final: public Screen {
+public:
+	explicit Credits(Host& h): host(h) {}
+
+	void Enter() override {
+		std::string t = "<div class=\"th-screen th\" id=\"cr-root\"><div class=\"fe-page narrow\"><div class=\"fe-title\">" + TE("credits.title") + "</div><div class=\"fe-sub\">"
+			+ TE("credits.game_name") + "</div><div class=\"dlg-list\">";
+		for (const std::string key: {"head_game", "game", "head_engine", "engine", "engine_notice", "head_tools", "tools", "head_interface", "interface", "head_fonts", "fonts"}) {
+			const auto text = T("credits." + key);
+			t += key.starts_with("head_") ? Head(text) : "<div class=\"fe-note cr-line\">" + Esc(text) + "</div>";
+		}
+		t += "</div><div class=\"fe-foot\">" + Button("cr-back", T("credits.back"), "primary") + "</div></div></div>";
+		host.screen.On("cr-back", [this] { host.Back(); });
+		host.screen.Html(t);
+	}
+	bool Key(int key, bool) override {
+		if (key != Key::ENTER) return false;
+		host.Back();
+		return true;
+	}
+
+private:
+	Host& host;
+};
+
+} // namespace
+
+void StartTutorial(Host& host) {
+	host.Remember("tutorialOffered", Value(true));
+	const auto side = FirstSide(host);
+	F::Config cfg;
+	cfg.map = host.data.Catalog().MapName("M0 Test Flat 0.0.2");   // PLACEHOLDER (Q05): the test map until the owner names a tutorial map
+	cfg.options["tutorial"] = Value("1");
+	cfg.options["start_resources"] = Value("medium");
+	cfg.slots = {Army("me", side, 1), Army("ai", side, 1 + 1)};
+	cfg.slots[1].name = T("tut.menu.opponent");
+	F::ScriptStyle style;
+	style.plain = {"tutorial"};
+	style.ai = "NullAI";                  // the opponent never acts: this is a lesson
+	style.aiVersion = "0.1";
+	host.Restart("start", "app.starting_match", F::MatchScript::Text(cfg, Facts::Script(), style));
+}
+
+void StartShowcase(Host& host) {
+	F::Config cfg;
+	cfg.map = "Showcase Tundra 0.0.1";
+	cfg.options["kt1_showcase"] = Value("1");
+	cfg.slots = {Army("me", FirstSide(host), 1)};
+	F::ScriptStyle style;
+	style.plain = {"kt1_showcase"};
+	host.Restart("start", "app.starting_match", F::MatchScript::Text(cfg, Facts::Script(), style));
+}
+
+std::unique_ptr<Screen> MakeMain(Host& host) { return std::make_unique<Main>(host); }
+std::unique_ptr<Screen> MakeCredits(Host& host) { return std::make_unique<Credits>(host); }
+
+} // namespace KT1::Front

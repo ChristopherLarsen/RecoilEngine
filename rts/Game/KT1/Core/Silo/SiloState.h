@@ -1,0 +1,156 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: missile silos (spc_silo.lua): what the rule keeps and the pure sums on it. Float maths in the Lua's order; the
+// trigonometry is handed in (the engine's streflop). No engine include.
+
+#ifndef KT1_CORE_SILO_STATE_H
+#define KT1_CORE_SILO_STATE_H
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace KT1::Core::Silo {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
+
+enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
+enum class Dead : int32_t { No = 0, Hit = 1, Intercepted = 2, ShotDown = 3 };   // DESIGN: the codes of the Lua doors
+
+struct Zone {
+	std::optional<float> r, d;
+	int32_t steps = 1;
+	float spread = 0;
+	template<class A> void Walk(A& a) { a(r, d, steps, spread); }
+};
+struct Flight {   // an interceptor's own flight values (none: the engine-wide ones)
+	std::optional<float> accel, speed, turn;
+	bool lead = true;
+	template<class A> void Walk(A& a) { a(accel, speed, turn, lead); }
+};
+struct Def {
+	bool silo = false;
+	int32_t kind = 0;
+	float max = 1, start = 0;
+	bool manual = false, mobile = false, friendly = true;
+	float rmin = 0, rmax = 0, damage = 0, radius = 0, work = 1, mass = 0, energy = 0, rate = 0, firePeriod = 0;
+	Zone inner, outer;
+	std::optional<float> buildTime, charge;
+	Flight icpt;
+	// a redirector (SPC-011)
+	std::optional<float> redirectRange;
+	float redirectPeriod = 0, redirectOffset = 0;
+	bool redirectTactical = false, redirectStrategic = false;
+	// a tactical missile defence weapon (CMB-015)
+	std::optional<float> abmRange;
+	int32_t abmPeriod = 1;
+	float abmSpeed = 0;
+	template<class A> void Walk(A& a) {
+		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
+			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed);
+	}
+};
+// the engine-wide values (gamedata/spc_core.lua V.engine)
+struct Values {
+	float tacticalDelay = 0, strategicDelay = 0, tacticalSpeed = 1, strategicSpeed = 1, timeFactor = 1, spread = 0, margin = 0,
+		interceptableAfter = 0, hitRadius = 0, accel = 0, speedMax = 0, turnRate = 0, queuedDelay = 0;
+	template<class A> void Walk(A& a) {
+		a(tacticalDelay, strategicDelay, tacticalSpeed, strategicSpeed, timeFactor, spread, margin, interceptableAfter, hitRadius, accel, speedMax, turnRate, queuedDelay);
+	}
+};
+struct SiloUnit {
+	float store = 0, prog = 0;
+	bool automatic = true;
+	int32_t def = 0, readyAt = 0, serial = 0;
+	template<class A> void Walk(A& a) { a(store, prog, automatic, def, readyAt, serial); }
+};
+struct Shot {
+	int32_t by = 0, ally = 0, frame = 0;
+	float sx = 0, sz = 0, x = 0, z = 0, speed = 0;
+	template<class A> void Walk(A& a) { a(by, ally, frame, sx, sz, x, z, speed); }
+};
+struct Aim {
+	int32_t unit = 0;
+	float rx = 0, rz = 0;
+	template<class A> void Walk(A& a) { a(unit, rx, rz); }
+};
+struct Missile {
+	int32_t kind = 0, dead = 0, owner = 0, team = 0, ally = 0, def = 0;
+	float x = 0, y = 0, z = 0, sx = 0, sz = 0, dist = 0, gx = 0, gz = 0;
+	bool hasG = false, redirected = false;
+	int32_t orderFrame = 0, launchFrame = 0, hitFrame = 0, deadFrame = 0, icpt = 0, icptFrame = 0, target = -1;   // DESIGN: -1 none
+	float icptX = 0, icptZ = 0;
+	std::optional<Aim> aim;
+	std::optional<Shot> shot;
+	std::map<int32_t, int32_t> engageable;   // defence -> the frame the missile became engageable by it
+	template<class A> void Walk(A& a) {
+		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
+			target, icptX, icptZ, aim, shot, engageable);
+	}
+	bool Alive() const { return dead == 0; }
+};
+struct Icpt {
+	int32_t by = 0, team = 0, ally = 0, target = 0, launchFrame = 0, lastFrame = 0, result = 0;   // result: 1 hit, 2 missed
+	float x = 0, z = 0, sx = 0, sz = 0, hx = 0, hz = 0, speed = 0;
+	Flight spec;
+	template<class A> void Walk(A& a) { a(by, team, ally, target, launchFrame, lastFrame, result, x, z, sx, sz, hx, hz, speed, spec); }
+};
+struct Band {
+	int32_t at = 0;
+	bool inner = false, area = false;
+	float lo = 0, hi = 0;
+	template<class A> void Walk(A& a) { a(at, inner, area, lo, hi); }
+};
+struct Wave {
+	float x = 0, y = 0, z = 0;
+	int32_t def = 0, owner = 0, ally = 0;
+	std::vector<Band> due;
+	template<class A> void Walk(A& a) { a(x, y, z, def, owner, ally, due); }
+};
+struct Queued {
+	int32_t tag = 0, frame = 0;
+	template<class A> void Walk(A& a) { a(tag, frame); }
+};
+struct Ask {   // a build request not yet settled
+	int32_t unit = 0, serial = 0;
+	float frames = 1;
+	template<class A> void Walk(A& a) { a(unit, serial, frames); }
+};
+
+struct State {
+	std::vector<Def> defs;   // by unit def id
+	Values values;
+	std::map<int32_t, SiloUnit> silos;
+	std::map<int32_t, Queued> queuedAt;
+	std::map<int32_t, Missile> all;          // by id, ended ones until the step after
+	std::vector<int32_t> missiles;           // in flight, in launch order
+	std::map<int32_t, Icpt> allIcpt;
+	std::vector<int32_t> interceptors;
+	std::vector<Wave> waves;
+	std::map<int32_t, int32_t> redirectReady;
+	std::map<int32_t, Ask> asks;
+	int32_t nextMissile = 1, nextIcpt = 1, nextAsk = 1, nextSerial = 1;
+	template<class A> void Walk(A& a) {
+		a(defs, values, silos, queuedAt, all, missiles, allIcpt, interceptors, waves, redirectReady, asks, nextMissile, nextIcpt, nextAsk, nextSerial);
+	}
+	const Def& Of(int32_t def) const;
+	void Purge(int32_t frame);   // forgets what ended before the step before and nothing follows any more
+};
+
+float Dist(float ax, float az, float bx, float bz);
+int32_t Frames(float seconds, float fps);                    // Lua math.floor(s * FPS + 0.5)
+void PositionAt(const Missile& m, int32_t f, float& x, float& z);
+void Velocity(const Missile& m, float& vx, float& vz);       // elmos a step
+std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6 R10, in delivery order
+// steps an interceptor needs to cover d elmos from speed v (map units a second)
+float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);
+// SPC-003 v3 R6: a strategic missile a defence may still fire at
+bool Hittable(const Missile& m, int32_t f, int32_t after);
+// the point an interceptor steers at: where the missile will be when reached
+void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float& x, float& z);
+
+} // namespace KT1::Core::Silo
+
+#endif

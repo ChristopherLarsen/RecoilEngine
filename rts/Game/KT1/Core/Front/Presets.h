@@ -1,0 +1,197 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: the graphics presets (code/LuaUI/lib/gfx_presets.lua): what one writes, which one the settings match, and
+// the one recommended for a computer. The values are the game's preset files. No engine include.
+
+#ifndef KT1_CORE_FRONT_PRESETS_H
+#define KT1_CORE_FRONT_PRESETS_H
+
+#include "Launch.h"
+
+namespace KT1::Core::Front {
+
+struct Hardware {
+	std::string gpu = "unknown", vendor;
+	int vram = 0, cores = 0, ram = 0;        // MB, logical cores, MB; 0: not known
+	float pixels = 0.0f, nativePixels = 0.0f;
+};
+
+// the engine's settings; tests give their own
+struct Settings {
+	std::function<std::optional<std::string>(const std::string&)> load;   // a game file
+	std::function<std::string(const std::string&)> get;                   // "": not set
+	std::function<void(const std::string&, const std::string&)> set;
+	std::function<void(const std::string&)> command;
+};
+
+// tonumber of a setting's text
+inline std::optional<float> SettingNumber(const std::string& text) {
+	char* end = nullptr;
+	const float f = std::strtof(text.c_str(), &end);
+	if (end == text.c_str()) return std::nullopt;
+	while (*end != '\0' && std::isspace(static_cast<unsigned char>(*end))) ++end;
+	if (*end != '\0') return std::nullopt;
+	return f;
+}
+
+struct Reason {
+	std::string code;
+	std::vector<int> args;
+};
+struct Recommendation {
+	std::string preset;
+	std::vector<Reason> reasons;
+};
+
+class Presets {
+public:
+	static constexpr const char* NAMES[] = {"low", "medium", "high", "ultra"};
+	using Pairs = std::vector<std::pair<std::string, std::string>>;
+
+	explicit Presets(Settings s): settings(std::move(s)) {}
+
+	// "Key=Value" lines, numbers only, in file order; empty: no such preset
+	Pairs Load(const std::string& name) const {
+		Pairs out;
+		const auto text = settings.load("gamedata/presets/" + Lower(name) + ".cfg");
+		if (!text) return out;
+		for (const auto& line: Split(*text, '\n')) {
+			const auto trimmed = BuildStamp::Trim(line);
+			const size_t eq = trimmed.find('=');
+			if (trimmed.empty() || trimmed[0] == '#' || eq == std::string::npos) continue;
+			const auto key = BuildStamp::Trim(trimmed.substr(0, eq)), value = BuildStamp::Trim(trimmed.substr(eq + 1));
+			if (!key.empty() && !value.empty() && value.find_first_not_of("-0123456789.") == std::string::npos) out.emplace_back(key, value);
+		}
+		return out;
+	}
+	static bool Amd(const Hardware& hw) {
+		const auto s = " " + Lower(hw.vendor + " " + hw.gpu) + " ";
+		if (s.find("amd") != std::string::npos || s.find("radeon") != std::string::npos) return true;
+		for (size_t i = s.find("ati"); i != std::string::npos; i = s.find("ati", i + 1))   // only as a word
+			if (std::isalpha(static_cast<unsigned char>(s[i - 1])) == 0 && std::isalpha(static_cast<unsigned char>(s[i + 3])) == 0) return true;
+		return false;
+	}
+	// PLACEHOLDER (Q112): the grass level by preset and vendor
+	static int Grass(const std::string& name, const Hardware& hw) {
+		if (name == "low") return 0;
+		if (name == "medium") return 3;
+		if (name == "high") return Amd(hw) ? 8 : 7;
+		return 10;
+	}
+	// byPlayer: false, the game chose it
+	bool Apply(const std::string& given, const Hardware& hw, bool byPlayer = true) const {
+		const auto name = Lower(given);
+		const auto list = Load(name);
+		if (list.empty()) return false;
+		std::map<std::string, std::string> live;
+		for (const auto& [key, value]: list) {
+			settings.set(key, value);
+			live[key] = value;
+		}
+		settings.set("GrassDetail", std::to_string(Grass(name, hw)));
+		settings.set("KardashevGfxPreset", name);
+		settings.set("KardashevGfxChosen", byPlayer ? "1" : "0");
+		if (live.contains("Shadows")) settings.command("shadows " + live["Shadows"] + (live.contains("ShadowMapSize") ? " " + live["ShadowMapSize"] : ""));
+		if (live.contains("Water")) settings.command("water " + live["Water"]);
+		return true;
+	}
+	// one setting by the player; the preset the settings match now is recorded
+	void Set(const std::string& key, const std::string& value, const Hardware& hw) const {
+		settings.set(key, value);
+		Chosen(hw);
+	}
+	void Chosen(const Hardware& hw) const {
+		settings.set("KardashevGfxPreset", Current(hw));
+		settings.set("KardashevGfxChosen", "1");
+	}
+	// the preset every key of which the settings match, else "custom"; what the frame-rate guard lowers now is not compared
+	std::string Current(const Hardware& hw) const {
+		const bool limiting = settings.get("KardashevFxGuardLimiting") == "1";
+		for (const std::string name: NAMES) {
+			const auto list = Load(name);
+			bool all = !list.empty() && SettingNumber(settings.get("GrassDetail")) == static_cast<float>(Grass(name, hw));
+			for (const auto& [key, value]: list) {
+				const bool guarded = limiting && (key == "KardashevDecalScale" || key == "KardashevTrackScale" || key == "KardashevFxScale");
+				all = all && (guarded || SettingNumber(settings.get(key)) == SettingNumber(value));
+			}
+			if (all) return name;
+		}
+		return "custom";
+	}
+	// once: a stored "ultra" no player chose becomes high (owner P0 2026-10-28)
+	enum class Migration { Current, None, Kept, Migrated };
+	Migration Migrate(const Hardware& hw) const {
+		if (SettingNumber(settings.get("KardashevGfxVersion")).value_or(1.0f) >= VERSION) return Migration::Current;
+		auto result = Migration::None;
+		if (Lower(settings.get("KardashevGfxPreset")) == "ultra") {
+			result = settings.get("KardashevGfxChosen") == "1" ? Migration::Kept : Migration::Migrated;
+			if (result == Migration::Migrated) {
+				Apply("high", hw, false);
+				settings.set("KardashevGfxMigrated", "ultra>high");
+			}
+		}
+		settings.set("KardashevGfxVersion", std::to_string(VERSION));
+		return result;
+	}
+
+	static bool Integrated(const Hardware& hw) {
+		const auto s = Lower(hw.gpu + " " + hw.vendor);
+		const auto has = [&s](const char* part) { return s.find(part) != std::string::npos; };
+		if (has("llvmpipe") || has("software") || has("microsoft basic")) return true;
+		if (has("intel") && !has("arc")) return true;
+		if (has("radeon(tm) graphics") || has("radeon graphics")) return true;
+		const size_t vega = s.find("vega ");         // "vega 8 graphics"
+		if (vega == std::string::npos) return false;
+		size_t i = vega + 5;
+		while (i < s.size() && std::isdigit(static_cast<unsigned char>(s[i])) != 0) ++i;
+		return i > vega + 5 && s.substr(i).starts_with(" graphics");
+	}
+	// DESIGN (docs/release/DISPLAY.md "Recommended preset"): never above high; one step lower on a screen above 1440p
+	static Recommendation Recommend(const Hardware& hw) {
+		int level = 3;
+		Recommendation out;
+		const auto cap = [&](int most, const char* code, std::vector<int> args) {
+			level = std::min(level, most);
+			out.reasons.push_back({code, std::move(args)});
+		};
+		const auto below = [&](int have, const char* code, std::initializer_list<std::pair<int, int>> steps) {
+			if (have <= 0) return;
+			for (const auto& [figure, most]: steps) {
+				if (have >= figure) continue;
+				cap(most, code, {have});
+				return;
+			}
+		};
+		if (Integrated(hw)) cap(0, "shared_memory", {});
+		if (hw.vram > 0) below(hw.vram, "vram", {{2048, 0}, {4096, 1}, {8192, 2}});
+		else if (!Integrated(hw)) cap(1, "vram_unknown", {});
+		below(hw.cores, "threads", {{4, 0}, {6, 1}});
+		below(hw.ram, "memory", {{6000, 0}, {12000, 1}});
+		level = std::min(level, 2);
+		if (std::max(hw.pixels, hw.nativePixels) > 2560.0f * 1440.0f * 1.2f && level > 0) cap(level - 1, "big_screen", {});
+		if (out.reasons.empty()) out.reasons.push_back({"fast", {}});
+		out.preset = NAMES[level];
+		return out;
+	}
+
+private:
+	static constexpr int VERSION = 2;
+	Settings settings;
+};
+
+// LuaUI/fx/fx_settings.lua: one on/off setting an effect
+struct Effect { const char* id; const char* key; const char* label; bool def; };
+inline constexpr Effect EFFECTS[] = {{"lights", "KardashevFxLights", "Dynamic lights (muzzle flashes)", true}, {"bloom", "KardashevFxBloom", "Bloom", false},
+	{"atmosphere", "KardashevFxAtmosphere", "Atmosphere and fog", true}, {"water", "KardashevFxWater", "Water reflections", true},
+	{"decals", "KardashevFxDecals", "Ground decals (scorch marks, tracks, build footprints)", true}, {"blasts", "KardashevFxBlasts", "Explosion smoke and debris", true},
+	{"buildfx", "KardashevFxBuild", "Build and reclaim beams", true}, {"shields", "KardashevFxShields", "Shield detail (hit ripples, flicker, collapse)", true},
+	{"cloak", "KardashevFxCloak", "Cloak haze, ally outlines, decloak flash", true}, {"shake", "KardashevFxShake", "Camera shake", true},
+	{"guard", "KardashevFxGuard", "Limit effects when FPS is below 60", true}};
+inline bool EffectOn(const std::string& text, bool def) {
+	const auto v = Lower(BuildStamp::Trim(text));
+	if (v == "1" || v == "true") return true;
+	return v == "0" || v == "false" ? false : def;
+}
+
+} // namespace KT1::Core::Front
+
+#endif
