@@ -15,6 +15,7 @@
 //             Hooks refs). Rebuilt at Start, not saved: the config, the defs and params, the row ids and effects.
 // Doc:        game-build docs/engine/rules/timedrules.md
 
+#include "TimedRulesApi.h"
 #include "TimedRulesLuaRef.h"
 
 #include "Game/KT1/KT1Register.h"
@@ -213,7 +214,7 @@ private:
 constexpr const char* STUN_PASS = "Combat stun";
 constexpr const char* CRUSH_PASS = "Crushing";
 
-class TimedRulesRule : public Rule {
+class TimedRulesRule : public Rule, public TimedRules::Detail::Answers {
 public:
 	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (no), sees intel's fakes (no)
 	// H07: cmb_stun's and cmb_crush's places (the gadgets' names)
@@ -225,6 +226,11 @@ public:
 		else if (name == CRUSH_PASS) RunCrush(state, cx, gs->frameNum, world);
 	}
 	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, false, false, Core::Registry::Persist::Saved}) {}
+
+	// TimedRulesApi.h (the native unit scripts), given in Start
+	bool Live() const override { return Enabled(); }
+	bool OnChargeFire(int32_t u, int32_t n) override { return ChargeFire(state, Cx(), u, n, gs->frameNum, world); }
+	void OnChargeWind(int32_t u, int32_t n, float progress) override { ChargeWind(state, Cx(), u, n, progress, gs->frameNum, world); }
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -266,6 +272,7 @@ public:
 		BuildDefs();
 		state.Init(MAX_UNITS, config);
 		Register();
+		TimedRules::Detail::Provide(this);
 		LOG("[KT1] %s: %d stun weapons, %d charged weapons, %d crusher defs; mode=%s", NAME, stunDefs, chargeDefs, crusherDefs,
 		    ModeName(SwitchMode()));
 	}
@@ -546,20 +553,16 @@ private:
 		return 0;
 	}
 	static int LKeepShots(lua_State* L) {
-		TimedRulesRule* r = Self(L);
-		if (r != nullptr) r->state.keepShots = lua_toboolean(L, 1) != 0;
+		if (TimedRulesRule* r = Self(L)) r->state.keepShots = lua_toboolean(L, 1) != 0;
 		return 0;
 	}
 	static int LShots(lua_State* L) {
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const int u = luaL_checkint(L, 1);
+		const int u = luaL_checkint(L, 1); int i = 0;
 		lua_newtable(L);
-		int i = 0;
 		for (const ShotLogEntry& e : r->state.shotLog) {
-			if (e.unit != u) continue;
-			lua_pushnumber(L, e.step);
-			lua_rawseti(L, -2, ++i);
+			if (e.unit == u) { lua_pushnumber(L, e.step); lua_rawseti(L, -2, ++i); }
 		}
 		return 1;
 	}

@@ -1,14 +1,21 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 TimedRules: TimedRulesApi.h before step S21 (LUA-FREE H01): the system is not live, every answer is neutral.
+// KT1 TimedRules: TimedRulesApi.h. The charge gate is the rule's; the rest answer neutral until their step.
 
 #include "TimedRulesApi.h"
 
 namespace KT1::TimedRules {
 
+namespace {
+Detail::Answers* answers = nullptr;
+}
+
+void Detail::Provide(Answers* a) { answers = a; }
+
 bool Active() { return false; }
 
-bool ChargeFire(int32_t, int32_t) { return false; }
-void ChargeWind(int32_t, int32_t, float) {}
+bool ChargeActive() { return answers != nullptr && answers->Live(); }
+bool ChargeFire(int32_t unit, int32_t weapon) { return ChargeActive() && answers->OnChargeFire(unit, weapon); }
+void ChargeWind(int32_t unit, int32_t weapon, float progress) { if (ChargeActive()) answers->OnChargeWind(unit, weapon, progress); }
 void ChargeGrant(int32_t, int32_t, float, float) {}
 
 bool Stunned(int32_t) { return false; }

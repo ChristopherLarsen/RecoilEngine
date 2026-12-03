@@ -44,14 +44,16 @@ float DeathDelaySeconds();             // a fixture's delay for every death; -1:
 float LandDeathToWreckSeconds();
 float ShipDeathToWreckSeconds();       // REQ ECO-009 R6
 
-// the rule's side (KT1Damage.cpp) hands its answers here when it starts. Active() and ArmourMult() ask them (S22-pre);
-// the rest stay neutral until their step.
+// the rule's side (KT1Damage.cpp) hands its answers here when it starts. Active(), ArmourMult() and the two death
+// delays ask them; the rest stay neutral until their step.
 namespace Detail {
 struct Answers {
 	virtual ~Answers() = default;
 	virtual bool Live() const = 0;                                   // switched on, not check
 	virtual float ArmourMultOf(int32_t unitDef, const char* damageType) const = 0;
 	virtual bool CrashKillAt(int32_t unit, Core::Damage::CrashKill& out) const = 0;
+	virtual float DeathDelay() const = 0;                            // death_delay_s
+	virtual float LandDeathToWreck() const = 0;                      // land_death_to_wreck_s
 };
 void Provide(const Answers* answers);
 } // namespace Detail

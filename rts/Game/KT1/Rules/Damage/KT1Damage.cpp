@@ -114,6 +114,8 @@ public:
 	}
 	float ArmourMultOf(int32_t def, const char* type) const override { return UnitDefArmourMult(armour, defs, def, type); }
 
+	float DeathDelay() const override { return config.death_delay_s; }
+	float LandDeathToWreck() const override { return config.land_death_to_wreck_s; }
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}
@@ -517,7 +519,6 @@ private:
 	static int LBlastWork(lua_State* L) {
 		if (DamageRule* r = Self(L)) { lua_pushnumber(L, r->blast.work); return 1; } return 0;
 	}
-
 	static int LBlastLog(lua_State* L) {
 		DamageRule* r = Self(L);
 		if (r == nullptr) return 0;
@@ -534,7 +535,6 @@ private:
 	BlastDefs blastDefs;
 	BlastParams blastParams;
 	BlastState blast;
-	int blastDefsCount = 0;
 	EngineWorld world;
 	bool driven = false;                       // the gadgets call Run at their places (Drive)
 	int ruled = 0, splitDefs = 0, splashDefs = 0;

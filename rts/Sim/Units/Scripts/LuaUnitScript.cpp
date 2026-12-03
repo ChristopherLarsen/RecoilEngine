@@ -8,6 +8,8 @@
 #include "CobInstance.h"
 #include "LuaInclude.h"
 #include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
+#include "Game/KT1/Rules/UnitScript/CommanderScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "NullUnitScript.h"
 #include "UnitScriptEngine.h"
 #include "UnitScriptFactory.h"
@@ -1166,7 +1168,8 @@ static inline int ParseAxis(lua_State* L, const char* caller, int index)
 int CLuaUnitScript::HasNativeScript(lua_State* L)
 {
 	const CUnit* unit = ParseUnit(L, __func__, 1);
-	lua_pushboolean(L, unit != nullptr && dynamic_cast<CKT1AraCommanderScript*>(unit->script) != nullptr);
+	lua_pushboolean(L, unit != nullptr && (dynamic_cast<CKT1AraCommanderScript*>(unit->script) != nullptr
+		|| dynamic_cast<CKT1UnitScript*>(unit->script) != nullptr || dynamic_cast<CKT1CommanderScript*>(unit->script) != nullptr));
 	return 1;
 }
 

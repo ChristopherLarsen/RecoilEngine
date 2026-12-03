@@ -1,0 +1,97 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the descriptor (pm/anim.lua Parse) and the shot rules (m3_unit.lua, pm/aim.lua).
+#include "Game/KT1/Core/UnitScript/Desc.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::UnitScript;
+
+namespace {
+struct World final : ShotWorld {
+	bool charge = false, full = true, rich = true;
+	float wound = -1, paid = 0;
+	int fired = 0;
+	bool HasCharge() override { return charge; }
+	void Wind(float p) override { wound = p; }
+	bool Fire() override { fired += full ? 1 : 0; return full; }
+	bool Pay(float e) override { if (rich) paid += e; return rich; }
+};
+} // namespace
+
+KT1_CASE("UNITSCRIPT-01", "the descriptor: values, spinners, weapon rows, lists") {
+	const Desc d = Parse("loco=tracked;l=12.5;tilt=x:30;spin2=z:-90;spin1=y:45;a_trail=dust|spray;a_wl=-;a_t1=aim:traverse_only,barrels:2,barrel_order:alternate,recoil:small;a_open=none");
+	KT1_CHECK_EQ(d.Str("loco"), std::string("tracked"));
+	KT1_CHECK_EQ(d.Num("l", 0), 12.5f);
+	KT1_CHECK_EQ(d.Str("tilt"), std::string("x:30"));
+	KT1_CHECK_EQ(d.spins.size(), size_t(2));
+	KT1_CHECK(d.spins[0].name == "spin1" && d.spins[0].axis == 1 && d.spins[0].dps == 45);
+	KT1_CHECK(d.spins[1].axis == 2 && d.spins[1].dps == -90);
+	KT1_CHECK_EQ(d.trail.size(), size_t(2));
+	KT1_CHECK(d.wl.empty());
+	const auto it = d.turrets.find(1);
+	KT1_CHECK(it != d.turrets.end() && it->second.aim == "traverse_only" && it->second.barrels == 2 && it->second.order == "alternate" && it->second.recoil == "small");
+	KT1_CHECK(!d.Other("a_open") && d.Other("loco") && !d.Other("gone"));
+	float v = 0;
+	KT1_CHECK(ToNumber("1.5 ", v) && v == 1.5f && !ToNumber("x1", v) && !ToNumber("1x", v));
+}
+
+KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo") {
+	ShotDef d; d.charge = 0.5f;
+	ShotState s;
+	World w; w.charge = true;
+	KT1_CHECK(BlockSalvo(d, s, 7, 100, 10, w) && w.wound == 0.0f);
+	KT1_CHECK(BlockSalvo(d, s, 7, 104, 10, w) && w.wound > 0.7f);
+	KT1_CHECK(!BlockSalvo(d, s, 7, 105, 10, w) && w.wound == 1.0f);
+	KT1_CHECK(!BlockSalvo(d, s, 7, 106, 10, w));
+	KT1_CHECK(BlockSalvo(d, s, 8, 107, 10, w));       // another target
+	KT1_CHECK(!BlockSalvo(d, s, 8, 112, 10, w));
+	d.again = true;
+	KT1_CHECK(!BlockSalvo(d, s, 8, 113, 10, w));      // it goes, and the next one charges
+	KT1_CHECK(BlockSalvo(d, s, 8, 114, 10, w));
+}
+
+KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pulse pays once a period") {
+	ShotDef d; d.cost = 10;
+	ShotState s;
+	World w;
+	KT1_CHECK(!Block(d, s, 1, 0, 10, w) && w.paid == 10);
+	w.rich = false;
+	KT1_CHECK(Block(d, s, 1, 1, 10, w));
+	w.charge = true; w.full = false;
+	KT1_CHECK(Block(d, s, 1, 2, 10, w));
+	w.full = true;
+	KT1_CHECK(!Block(d, s, 1, 3, 10, w) && w.fired == 1);
+	d.pulse = 0.5f; d.period = 2;
+	KT1_CHECK(!Block(d, s, 1, 10, 10, w) && w.fired == 2);
+	KT1_CHECK(!Block(d, s, 1, 14, 10, w) && w.fired == 2);   // the same cycle
+	KT1_CHECK(Block(d, s, 1, 15, 10, w) && Block(d, s, 1, 29, 10, w));
+	KT1_CHECK(!Block(d, s, 1, 30, 10, w) && w.fired == 3);
+}
+
+KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a ground point") {
+	ShotDef d; d.unpack = true;
+	ShotState s;
+	World w;
+	bool blocked = false;
+	KT1_CHECK(BlockAim(d, s, 3, 0, 10, w, blocked) && blocked);
+	s.deploy = 1;
+	KT1_CHECK(!BlockAim(d, s, 3, 0, 10, w, blocked));
+	d.aimCharge = 1;
+	KT1_CHECK(!BlockAim(d, s, 3, 0, 10, w, blocked));                       // a unit: the combat script's charge
+	KT1_CHECK(BlockAim(d, s, NO_TARGET, 5, 10, w, blocked) && blocked);
+	KT1_CHECK(BlockAim(d, s, NO_TARGET, 14, 10, w, blocked) && blocked);
+	KT1_CHECK(BlockAim(d, s, NO_TARGET, 15, 10, w, blocked) && !blocked);
+	KT1_CHECK(BlockAim(d, s, NO_TARGET, 31, 10, w, blocked) && blocked);    // not asked for 16 frames: again
+}
+
+KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
+	std::vector<int> k;
+	Kicked(BarrelOrder::Together, 3, 1, k);
+	KT1_CHECK_EQ(k.size(), size_t(3));
+	Kicked(BarrelOrder::Alternate, 2, 3, k);
+	KT1_CHECK(k.size() == 1 && k[0] == 0);
+	Kicked(BarrelOrder::Alternate, 2, 4, k);
+	KT1_CHECK(k[0] == 1);
+	KT1_CHECK(TickMs(100, 200, 400) == 100 && TickMs(400, 200, 400) == 200 && TickMs(4000, 200, 400) == 400);
+	KT1_CHECK(SleepFrames(1, 10) == 1 && SleepFrames(250, 10) == 2 && SleepFrames(100, 30) == 3);
+}

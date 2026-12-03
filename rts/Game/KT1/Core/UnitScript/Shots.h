@@ -1,0 +1,120 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript core: the shot rules of the combat script (scripts/m3_unit.lua Block, pm/aim.lua BlockShot and FireWeapon).
+// No engine include. The world gives the charge look, the energy and the clock (frames at fps a second).
+
+#ifndef KT1_CORE_UNITSCRIPT_SHOTS_H
+#define KT1_CORE_UNITSCRIPT_SHOTS_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace KT1::Core::UnitScript {
+
+constexpr int NO_TARGET = -1;   // a ground point, or none
+constexpr int UNSET = -1;       // no frame yet
+
+// a weapon's fixed values
+struct ShotDef {
+	float charge = 0;       // m3: charge_time + muzzle_charge_delay, seconds (CMB-001 R3, R3b)
+	float aimCharge = 0;    // aim.lua: charge_time, seconds
+	float cost = 0;         // shot_cost_energy
+	float pulse = 0;        // beam_on_time or beam_duration, seconds
+	float period = 0;       // beam_period, seconds
+	bool again = false;     // the charge repeats before every salvo (SPC-015)
+	bool unpack = false;
+};
+
+// what it keeps between calls
+struct ShotState {
+	int32_t chargeTarget = NO_TARGET, readyAt = UNSET;
+	bool windSent = false;
+	int32_t pulseTarget = NO_TARGET, cycle = UNSET, paidCycle = UNSET;
+	int32_t cstart = UNSET, ctarget = NO_TARGET, cseen = UNSET;   // aim.lua: the charge the probes and the glow show
+	float deploy = 0;                                                // aim.lua R7: 0 packed, 1 ready
+	int32_t shots = 0;
+};
+
+struct ShotWorld {
+	virtual ~ShotWorld() = default;
+	virtual bool HasCharge() = 0;             // the charge rule runs (GG.Charge)
+	virtual void Wind(float progress) = 0;    // look only
+	virtual bool Fire() = 0;                  // ECO-018 R3: the shot's energy is complete
+	virtual bool Pay(float energy) = 0;       // without the charge rule: at once from the store
+};
+
+inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds half up, as the Lua
+
+// m3_unit.lua Block after the hold fire and minimum range tests; true: no shot
+inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
+	if (d.charge > 0) {
+		const int wait = Frames(d.charge, fps);
+		if (s.chargeTarget != target || s.readyAt == UNSET) { s.chargeTarget = target; s.readyAt = f + wait; s.windSent = false; }
+		if (f < s.readyAt) {
+			if (w.HasCharge()) w.Wind(1 - float(s.readyAt - f) / std::max(1, wait));
+			return true;
+		}
+		if (w.HasCharge() && !s.windSent) { s.windSent = true; w.Wind(1); }
+	}
+	const int period = std::max(1, Frames(d.period, fps));
+	if (d.pulse > 0) {   // CMB-013 R4: on for the pulse once a period, counted from its first hit on a target
+		if (s.pulseTarget != target || s.cycle == UNSET) { s.pulseTarget = target; s.cycle = f; }
+		const int t = (f - s.cycle) % period;
+		constexpr float SLACK = 1e-6f;   // DESIGN: m3_unit.lua's rounding slack
+		if (t >= d.pulse * fps - SLACK) return true;
+		if (d.cost > 0 && s.paidCycle == f - s.cycle - t) return false;   // paid once a cycle
+	}
+	if (d.cost <= 0) return false;
+	if (!w.HasCharge()) return !w.Pay(d.cost);
+	const bool ok = w.Fire();
+	if (ok && d.pulse > 0) s.paidCycle = f - s.cycle - (f - s.cycle) % period;
+	return !ok;
+}
+
+// m3_unit.lua BlockShot around it: the salvo goes, so the next one charges again
+inline bool BlockSalvo(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
+	const bool blocked = Block(d, s, target, f, fps, w);
+	if (!blocked && d.charge > 0 && d.again) s.readyAt = UNSET;
+	return blocked;
+}
+
+// aim.lua BlockShot: what it does before the combat script's. True: answered, the result in `blocked`
+inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w, bool& blocked) {
+	constexpr int GAP = 15;   // PARITY: aim.lua, frames without an ask after which the charge starts again
+	if (d.aimCharge > 0) {
+		if (s.cstart == UNSET || s.ctarget != target || f - (s.cseen == UNSET ? f : s.cseen) > GAP) { s.cstart = f; s.ctarget = target; }
+		s.cseen = f;
+	}
+	if (d.unpack && s.deploy < 1) { blocked = true; return true; }
+	if (d.aimCharge <= 0 || target != NO_TARGET) return false;
+	const float span = d.aimCharge * fps;
+	if (w.HasCharge()) w.Wind(std::min(1.0f, float(f - s.cstart) / std::max(1.0f, span)));
+	blocked = f < s.cstart + span;
+	return true;
+}
+
+// the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one
+enum class BarrelOrder : uint8_t { Single, Together, Alternate };
+inline void Kicked(BarrelOrder order, int barrels, int shots, std::vector<int>& out) {
+	out.clear();
+	if (order == BarrelOrder::Together) { for (int k = 0; k < barrels; ++k) out.push_back(k); }
+	else if (order == BarrelOrder::Alternate) out.push_back((shots - 1) % barrels);
+	else out.push_back(0);
+}
+
+// the tick length in ms for a unit count (pm_tick.lua)
+inline int TickMs(int units, int fullUnits, int maxMs) {
+	constexpr int TICK = 100;   // DESIGN: the 100 ms tick
+	return units <= fullUnits ? TICK : std::min(maxMs, TICK * units / fullUnits);
+}
+
+// the base framework's Sleep: whole frames, at least one
+inline int SleepFrames(float ms, int fps) {
+	constexpr int MS = 1000;   // DESIGN: milliseconds per second
+	return std::max(1, static_cast<int>(std::floor(ms / float(MS / fps))));
+}
+
+} // namespace KT1::Core::UnitScript
+
+#endif
