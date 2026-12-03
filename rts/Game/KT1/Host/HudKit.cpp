@@ -235,7 +235,7 @@ int Panel::DoEvent(lua_State* state) {
 	lua_insert(state, base + 1);
 	PushEffects(state);
 	lua_insert(state, base + 2);
-	return results + 2;
+	return results + 2;   // DESIGN: argument place or text format
 }
 
 void Panel::DoRelease() {

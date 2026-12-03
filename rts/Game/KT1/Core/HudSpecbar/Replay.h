@@ -16,7 +16,7 @@ namespace KT1::Core::HudSpecbar {
 
 inline constexpr std::array STEPS{0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};   // DESIGN (2026-10-26): the steps
 constexpr int NORMAL = 3;                 // DESIGN: the place of 1x, from 1
-constexpr float SKIP_SECONDS = 30.0f;     // PLACEHOLDER: the skip button
+constexpr float SKIP_SECONDS = 30.0f;     // PLACEHOLDER: the skip button; KT1 lint: allow frame-literal (not frames)
 constexpr float STALL = 0.6f;             // DESIGN: a replay whose frame stood still this long is paused, seconds
 constexpr float ENGINE_FLOOR = 0.25f;     // DESIGN (coordinator 2026-11-08): the slowest speed the engine takes
 

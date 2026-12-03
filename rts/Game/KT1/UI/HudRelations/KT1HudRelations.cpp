@@ -58,14 +58,14 @@ protected:
 			lua_pushboolean(L, Key(team));
 			return 1;
 		} else if (name == "give") {
-			lua_pushnumber(L, Give(team, ArgString(1) == "metal", ArgNumber(2, R::SHARE)));
+			lua_pushnumber(L, Give(team, ArgString(1) == "metal", ArgNumber(2, R::SHARE)));   // DESIGN: argument place or text format
 			return 1;
 		} else if (name == "giveshares") {
 			lua_pushnumber(L, ArgNumber(1) > 0.0f ? Give(team, true, ArgNumber(1)) : 0.0f);
-			lua_pushnumber(L, ArgNumber(2) > 0.0f ? Give(team, false, ArgNumber(2)) : 0.0f);
-			return 2;
+			lua_pushnumber(L, ArgNumber(2) > 0.0f ? Give(team, false, ArgNumber(2)) : 0.0f);   // DESIGN: argument place or text format
+			return 2;   // DESIGN: argument place or text format
 		} else if (name == "shareamount") {
-			lua_pushnumber(L, Amount(ArgString(0) == "metal", static_cast<int>(ArgNumber(1)), ArgNumber(2, R::SHARE)));
+			lua_pushnumber(L, Amount(ArgString(0) == "metal", static_cast<int>(ArgNumber(1)), ArgNumber(2, R::SHARE)));   // DESIGN: argument place or text format
 			return 1;
 		} else if (name == "askgive") AskGiveUnits(team);
 		else if (name == "giveunits") GiveUnits(team);

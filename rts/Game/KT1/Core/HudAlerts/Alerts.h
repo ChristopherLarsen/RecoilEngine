@@ -16,7 +16,7 @@ constexpr float SHOW_TIME = 6.0f;          // DESIGN (EVALUATION quick win 8a): 
 constexpr size_t MAX_SHOWN = 4;            // PLACEHOLDER
 constexpr float JUMP_WINDOW = 4.0f;        // REQ UI-GAP-001 v3 R3 (proposed): seconds
 constexpr float RETENTION = 60.0f;         // REQ UI-GAP-001 v3 R3 (proposed): seconds
-constexpr float MERGE_RADIUS = 30.0f;      // REQ UI-GAP-001 v3 R6 (proposed): map units
+constexpr float MERGE_RADIUS = 30.0f;      // REQ UI-GAP-001 v3 R6 (proposed): map units; KT1 lint: allow frame-literal (not frames)
 constexpr float MERGE_TIME = 10.0f;        // REQ UI-GAP-001 v3 R6 (proposed): seconds
 constexpr float ELMOS_PER_MU = 8.0f;       // REQ OUT-0001: elmos a map unit
 constexpr float CAP_REPEAT = 60.0f;        // DESIGN: seconds between two unit cap announcements
@@ -32,7 +32,7 @@ inline constexpr std::array<Category, 5> CATEGORIES{{
 inline float Throttle(std::string_view kind) {   // PLACEHOLDER: seconds between two rows of a kind
 	if (kind == "attack") return 20.0f;             // PLACEHOLDER
 	if (kind == "commander_attack") return 10.0f;   // PLACEHOLDER
-	if (kind == "resource") return 30.0f;           // PLACEHOLDER
+	if (kind == "resource") return 30.0f;           // PLACEHOLDER; KT1 lint: allow frame-literal (not frames)
 	if (kind == "unit_lost") return 3.0f;           // PLACEHOLDER
 	return 0.0f;
 }

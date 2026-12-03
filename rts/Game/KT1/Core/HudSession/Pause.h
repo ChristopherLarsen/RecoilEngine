@@ -45,7 +45,7 @@ inline const char* ChatLine(bool paused) { return paused ? "Paused the game" : "
 constexpr float SILENT_S = 3.0f;      // PLACEHOLDER: silence before the overlay opens
 inline float DropGrace(const std::string& option) {
 	if (option == "strict") return 10.0f;   // PLACEHOLDER: drop grace by match setting, seconds
-	if (option == "quick") return 30.0f;    // PLACEHOLDER
+	if (option == "quick") return 30.0f;    // PLACEHOLDER; KT1 lint: allow frame-literal (not frames)
 	return 60.0f;                           // PLACEHOLDER
 }
 

@@ -116,6 +116,7 @@ bool Paused() { return gs->paused; }
 float WantedSpeed() { return gs->wantedSpeedFactor; }
 float ActualSpeed() { return gs->speedFactor; }
 int Frame() { return gs->GetLuaSimFrame(); }
+float FramesPerSecond() { return GAME_SPEED; }
 float Seconds() { return gs->GetLuaSimFrame() * INV_GAME_SPEED; }
 bool Allied(int a, int b) { return teamHandler.AlliedTeams(a, b); }
 std::string MapName() { return mapInfo->map.name; }

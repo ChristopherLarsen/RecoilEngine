@@ -36,9 +36,9 @@ protected:
 			feed.reset();
 			connection.Clear();
 			if (!ArgNil(0)) feed.emplace();
-			constexpr int FIELDS = 4;
+			constexpr int FIELDS = 4;   // DESIGN: argument place or text format
 			for (int i = 0; !ArgNil(i); i += FIELDS)
-				feed->push_back({i / FIELDS + 1, ArgString(i), ArgNumber(i + 1), ArgBool(i + 2), ArgBool(i + 3)});
+				feed->push_back({i / FIELDS + 1, ArgString(i), ArgNumber(i + 1), ArgBool(i + 2), ArgBool(i + 3)});   // DESIGN: argument place or text format
 		} else if (name == "refresh") {
 			Refresh();
 		} else if (name == "shown") {

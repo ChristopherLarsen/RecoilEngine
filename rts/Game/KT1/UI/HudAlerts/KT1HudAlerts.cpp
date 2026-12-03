@@ -54,15 +54,15 @@ protected:
 	}
 
 	int Event(const std::string& name) override {
-		const int unit = static_cast<int>(ArgNumber(0, -1)), def = static_cast<int>(ArgNumber(1, -1)), team = static_cast<int>(ArgNumber(2, -1));
-		if (name == "damaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(4) ? -1 : static_cast<int>(ArgNumber(4)));
+		const int unit = static_cast<int>(ArgNumber(0, -1)), def = static_cast<int>(ArgNumber(1, -1)), team = static_cast<int>(ArgNumber(2, -1));   // DESIGN: argument place or text format
+		if (name == "damaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(4) ? -1 : static_cast<int>(ArgNumber(4)));   // DESIGN: argument place or text format
 		else if (name == "finished") Finished(unit, def, team);
 		else if (name == "destroyed") Destroyed(unit, def, team);
 		else if (name == "economy") Economy();
 		else if (name == "raise") {
 			std::optional<A::Pos> pos;
-			if (!ArgNil(4)) pos = A::Pos{ArgNumber(4), ArgNumber(5), ArgNumber(6)};
-			Raise(ArgString(0), ArgString(1), ArgString(2), ArgString(3), pos);
+			if (!ArgNil(4)) pos = A::Pos{ArgNumber(4), ArgNumber(5), ArgNumber(6)};   // DESIGN: argument place or text format
+			Raise(ArgString(0), ArgString(1), ArgString(2), ArgString(3), pos);   // DESIGN: argument place or text format
 		} else if (name == "jump") Jump();
 		else if (name == "live") return PushLive();
 		else if (name == "count") {
@@ -162,12 +162,12 @@ private:
 		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
 		const float cur = ArgNumber(0), max = ArgNumber(1);
 		if (max > 0.0f) {
-			if (cur <= EMPTY && ArgNumber(2) > 0.0f) Raise("resource", "resource", "Power depleted", "critical");
-			else if (cur < LOW * max && ArgNumber(3) < 0.0f) Raise("resource", "resource", "Power low", "caution");
+			if (cur <= EMPTY && ArgNumber(2) > 0.0f) Raise("resource", "resource", "Power depleted", "critical");   // DESIGN: argument place or text format
+			else if (cur < LOW * max && ArgNumber(3) < 0.0f) Raise("resource", "resource", "Power low", "caution");   // DESIGN: argument place or text format
 		}
 		constexpr int MATERIAL = 4;                 // DESIGN: the Material values' first argument
 		const float mcur = ArgNumber(MATERIAL), mmax = ArgNumber(MATERIAL + 1);
-		if (mmax > 0.0f && mcur >= mmax - EMPTY && ArgNumber(MATERIAL + 2) > 0.0f) Raise("resource", "resource", "Material storage full", "");
+		if (mmax > 0.0f && mcur >= mmax - EMPTY && ArgNumber(MATERIAL + 2) > 0.0f) Raise("resource", "resource", "Material storage full", "");   // DESIGN: argument place or text format
 	}
 
 	// R2/R3: centre the view on an alert's place, keeping zoom and heading; from the far end of our camera's zoom it comes in

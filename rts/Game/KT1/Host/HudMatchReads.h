@@ -38,6 +38,7 @@ namespace HudMatch {
 	float WantedSpeed();
 	float ActualSpeed();
 	int Frame();                                    // Spring.GetGameFrame
+	float FramesPerSecond();                        // Game.gameSpeed
 	float Seconds();                                // Spring.GetGameSeconds
 	bool Allied(int a, int b);
 	std::string MapName();

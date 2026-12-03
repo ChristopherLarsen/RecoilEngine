@@ -64,7 +64,7 @@ protected:
 		if (HudKit::Now() - since < ProfileNumber("tipdelay", 0.0f)) return;
 		Write(*el, ArgString(0));
 		// the size is known a frame after the text changes: place on the next frames
-		if (++placed >= 2) Place(*el);
+		if (++placed >= 2) Place(*el);   // DESIGN: argument place or text format
 	}
 
 	int Event(const std::string& name) override {

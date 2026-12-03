@@ -23,7 +23,6 @@ using HudKit::Text;
 
 constexpr char NAME[] = "HudSpecbar";
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds, as the Lua
-constexpr float FRAMES_PER_SECOND = 30.0f;   // the sim frame numbers st_cmdkill_* carry are Game.gameSpeed a second
 constexpr float DEMO_END = 1.5f;          // DESIGN: seconds before the length that count as its end
 constexpr float REACH = 6.0f;             // DESIGN: pixels above and below a bar that still catch the mouse
 
@@ -58,7 +57,7 @@ protected:
 		if (seek.empty()) return;
 		M::SetConfig("KardashevReplaySeek", "");
 		int target = 0, pause = 0;
-		if (std::sscanf(seek.c_str(), "%d;%1d", &target, &pause) == 2) StartSeek(static_cast<float>(target), pause == 1);
+		if (std::sscanf(seek.c_str(), "%d;%1d", &target, &pause) == 2) StartSeek(static_cast<float>(target), pause == 1);   // DESIGN: argument place or text format
 	}
 	void Taken() override {
 		drawnMarks.reset();
@@ -80,7 +79,7 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "setup") Setup();
 		else if (name == "press") {
-			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
+			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));   // DESIGN: argument place or text format
 			return 1;
 		} else if (name == "move") Move(ArgNumber(0));
 		else if (name == "release") Release(ArgNumber(0));
@@ -105,7 +104,7 @@ private:
 		if (!ArgNil(0)) length = ArgNumber(0);
 		slider.range = static_cast<int>(ArgNumber(1));
 		slider.speeds.clear();
-		for (int i = 0; i <= 2 * slider.range; ++i) slider.speeds.push_back(ArgNumber(2 + i));
+		for (int i = 0; i <= 2 * slider.range; ++i) slider.speeds.push_back(ArgNumber(2 + i));   // DESIGN: argument place or text format
 		drawnMarks.reset();
 	}
 
@@ -160,7 +159,7 @@ private:
 		for (int i = 1; i <= static_cast<int>(M::Float(count, 0.0f)); ++i) {
 			const auto value = M::String(M::GameParam(("st_cmdkill_" + std::to_string(i)).c_str()));
 			int frame = 0, victim = 0;
-			if (std::sscanf(value.c_str(), "%d,%d", &frame, &victim) == 2) added |= marks.Add(frame / FRAMES_PER_SECOND, "commander", victim);
+			if (std::sscanf(value.c_str(), "%d,%d", &frame, &victim) == 2) added |= marks.Add(frame / M::FramesPerSecond(), "commander", victim);   // DESIGN: argument place or text format
 		}
 		for (const auto& army: M::Armies()) {
 			if (army.gaia || !army.dead || !deadSeen.insert(army.team).second) continue;
