@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/PlantFall/PlantFallState.h"
 
 #include <cmath>
+#include <utility>
 
 namespace KT1::Core::PlantFall {
 
@@ -17,6 +18,15 @@ const Def* State::DefOf(int32_t def) const {
 	const auto it = defs.find(def);
 	return it != defs.end() ? &it->second : nullptr;
 }
+void State::SetSingles(const std::string& biome, std::vector<int32_t> list) {
+	for (Biome& b : singlesOf) {
+		if (b.name != biome) continue;
+		b.defs = std::move(list);
+		return;
+	}
+	singlesOf.push_back({biome, std::move(list)});
+}
+
 const std::vector<int32_t>& State::Singles(const std::string& biome) const {
 	for (const Biome& b : singlesOf) if (b.name == biome) return b.defs;
 	return anySingles;

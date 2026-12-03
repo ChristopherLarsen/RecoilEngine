@@ -82,8 +82,20 @@ float ParamNum(const spring::unordered_map<std::string, std::string>& cp, const 
 	return static_cast<float>(std::strtod(it->second.c_str(), nullptr));
 }
 
+constexpr double PASS_LAYER = 10;   // KT1 lint: allow double,number-label cmb_hullturn's layer
+
 class HullTurn : public Rule {
 public:
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({"Hull turn to aim", PASS_LAYER, {}}); }   // H07: cmb_hullturn's place
+	void RunPass(const std::string&, int) override {
+		if (!luaSteps) return;
+		const Core::SimHost::EventBatch none;
+		const bool check = SwitchMode() == Mode::Check;
+		const SimContext c{gs->frameNum, Phase::FrameStart, Core::SimHost::IdRange::All(), none, check};
+		const Check::Running running(NAME, check);
+		const ScopedTimer timer(hashString(TimerName().c_str()));   // the visit's cost stays under KT1::HullTurn
+		Visit(c);
+	}
 	HullTurn() : Rule({NAME, 1, true, "LuaRules/Gadgets/cmb_hullturn.lua", false, true, false, Core::Registry::Persist::Saved}) {}
 
 	void LoadConfig(const LuaTable& cfg) override {
@@ -141,7 +153,7 @@ public:
 	}
 
 private:
-	bool luaSteps = false;   // cmb_hullturn calls Step (CallsStep): Visit runs there, not at FrameStart
+	bool luaSteps = true;   // false: the pass at cmb_hullturn's layer is off: Visit runs there, not at FrameStart
 	struct Unit {
 		bool tracked = false;
 		int32_t def = 0;
@@ -315,13 +327,7 @@ private:
 	// cmb_hullturn's GameFrame: this step's visit, at the Lua's layer
 	static int LStep(lua_State* L) {
 		HullTurn* r = Self(L);
-		if (r == nullptr || !r->luaSteps) return 0;
-		const Core::SimHost::EventBatch none;
-		const bool check = r->SwitchMode() == Mode::Check;
-		const SimContext c{gs->frameNum, Phase::FrameStart, Core::SimHost::IdRange::All(), none, check};
-		const Check::Running running(NAME, check);
-		const ScopedTimer timer(hashString(r->TimerName().c_str()));   // the visit's cost stays under KT1::HullTurn
-		r->Visit(c);
+		if (r != nullptr) r->RunPass({}, gs->frameNum);
 		return 0;
 	}
 

@@ -276,6 +276,7 @@ class CSplitLuaHandle
 	public:
 		static void ClearGameParams() { spring::clear_unordered_map(gameParams); }
 		static const LuaRulesParams::Params& GetGameParams() { return gameParams; }
+		static LuaRulesParams::Params& KT1GameParams() { return gameParams; }   // KT1 hook: native rules (Rules/Common/Doors.h)
 
 	private:
 		friend class LuaSyncedCtrl;

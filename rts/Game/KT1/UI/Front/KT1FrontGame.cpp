@@ -112,10 +112,6 @@ private:
 		else if (name == "quicksave") QuickSave();
 		else if (name == "quickload") QuickLoad();
 		else if (name == "blur") host->BlurText();
-		else if (name == "outside" && lua_istable(L, FIRST)) {
-			host->outside = Front::ReadLua(L, FIRST);
-			menu->OutsideRead();
-		}
 		return 0;
 	}
 	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
@@ -196,7 +192,10 @@ private:
 		if (ask.what == "menu") OpenMenu();
 		else if (ask.what == "go") menu->Go(arg.Str());
 		else if (ask.what == "back") menu->Back();
-		else if (ask.what == "rules") RulesMsg(arg.Str());
+		else if (ask.what == "outside") {
+			LoadOutside();
+			menu->OutsideRead();
+		} else if (ask.what == "rules") RulesMsg(arg.Str());
 		else if (ask.what == "command") Command(arg.Str());
 		else return false;
 		return true;

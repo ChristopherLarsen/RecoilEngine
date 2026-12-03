@@ -1,0 +1,161 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Which cursor the pointer shows and what an armed order takes (LuaUI/lib/cursor_rules.lua, hover_rules.lua, shot_predict.lua),
+// and the selection reticle's shape (LuaUI/config/reticle.lua). No engine include.
+
+#ifndef KT1_CORE_INPUT_CURSOR_H
+#define KT1_CORE_INPUT_CURSOR_H
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <optional>
+#include <string>
+
+namespace KT1::Core::Input {
+
+enum class HoverKind { None, Unit, Contact, Feature };
+
+struct HoverFacts { bool transported = false, fullView = false, allied = false, los = false, radar = false, cloaked = false; };
+inline HoverKind Classify(const HoverFacts& f) {
+	if (f.transported) return HoverKind::None;
+	if (f.fullView || f.allied) return HoverKind::Unit;
+	if (!f.los) return f.radar ? HoverKind::Contact : HoverKind::None;
+	return f.cloaked ? HoverKind::None : HoverKind::Unit;
+}
+// the ray stopped at a shield's bubble: the ground point lies further than the slack from the shielded unit
+inline bool BubbleOnly(float dx, float dz, float radius, float slack) { return dx * dx + dz * dz > radius * slack * (radius * slack); }
+
+struct TargetFacts {
+	HoverKind kind = HoverKind::None;
+	bool allied = false;
+	bool hasDef = false, repairable = false, reclaimable = false, capturable = false;   // of the unit's definition
+	bool ecoReclaimable = true;           // eco_reclaimable is not "0"
+	bool self = false, canLoad = false;
+	bool featureReclaimable = false;
+};
+struct OrderIds { int attack = 0, manualFire = 0, capture = 0, reclaim = 0, repair = 0, load = 0; };
+// true, false ("not allowed"), nothing: the order does not target this
+inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetFacts& t, bool unitOrder) {
+	if (t.kind == HoverKind::None) return std::nullopt;
+	if (cmd == c.attack || cmd == c.manualFire) {
+		if (t.kind == HoverKind::Feature || (t.kind == HoverKind::Unit && t.allied)) return std::nullopt;
+		return true;
+	}
+	if (t.kind == HoverKind::Contact) {
+		if (cmd == c.capture || cmd == c.reclaim) return true;
+		if (cmd == c.repair || cmd == c.load || unitOrder) return false;
+		return std::nullopt;
+	}
+	const bool unit = t.kind == HoverKind::Unit;
+	if (cmd == c.repair) return unit && t.allied && t.hasDef && t.repairable;
+	if (cmd == c.reclaim) {
+		if (!unit) return t.featureReclaimable;
+		return !t.self && t.hasDef && t.reclaimable && t.ecoReclaimable;
+	}
+	if (cmd == c.capture) return unit && t.hasDef && !t.allied && t.capturable;
+	if (cmd == c.load) return unit && t.allied && t.canLoad;
+	return unit && unitOrder ? std::optional<bool>(true) : std::nullopt;
+}
+
+// the special shot's prediction (gamedata cmd_values shot)
+struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0; };
+enum class ShotTarget { None, Structure, Command, Mobile };
+inline const char* ShotCursor(const ShotValues* s, std::optional<float> energy, ShotTarget target, float health) {
+	constexpr const char* UNKNOWN = "SpShotUnknown";
+	if (s == nullptr || target == ShotTarget::None || !energy) return UNKNOWN;
+	float amount = target == ShotTarget::Structure ? s->vsStructure : s->vsCommand;
+	if (target == ShotTarget::Mobile) {
+		const float affordable = *energy * s->energyFraction / s->energyPerDamage;
+		amount = *energy < s->minStored ? affordable : std::max(s->dmgMin, std::min(s->dmgMax, std::min(health, affordable)));
+	}
+	return amount >= health ? "SpShotKill" : "SpShotNokill";
+}
+
+struct CursorFacts {
+	std::string forced;
+	bool ping = false, middle = false, left = false, wpDrag = false, wpHover = false;
+	std::optional<int> active;            // the armed order
+	std::optional<bool> valid;
+	std::string actionKind, shot;
+	bool reclaimFar = false, groundAttack = false, alt = false, ctrl = false, altFight = false, hover = false, hostile = false, reclaim = false;
+};
+// the cursor's name; own kinds as "Sp..." or their kind, the engine's as they are; empty: left to the engine
+inline std::string PickCursor(const CursorFacts& s) {
+	if (!s.forced.empty()) return s.forced;
+	if (s.ping) return "ping";
+	if (s.middle) return "grab";
+	if (s.wpDrag) return "waypoint_drag";
+	if (s.wpHover && !s.left && !s.active) return "waypoint_hover";
+	if (s.active) {
+		if (*s.active < 0) return {};
+		if (s.valid == false) return "notallowed";
+		if (s.reclaimFar) return "SpReclaimUnavailable";
+		if (!s.shot.empty()) return s.shot;
+		if (s.groundAttack) return "SpAttackGroundRed";
+		return s.actionKind;
+	}
+	if (s.alt && !s.ctrl && s.altFight) return "Fight";
+	if (s.hover && s.hostile) return "Attack";
+	if (s.reclaim && !s.hover) return "Reclaim";
+	return {};
+}
+// "attack_ground_red" -> "SpAttackGroundRed"
+inline std::string CursorName(const std::string& kind) {
+	std::string out = "Sp";
+	bool upper = true;
+	for (const char c: kind) {
+		if (c == '_') upper = true;
+		else {
+			out += upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
+			upper = false;
+		}
+	}
+	return out;
+}
+// the sizes a hardware cursor takes unpadded
+inline int CursorSize(float viewHeight, float scale) {
+	constexpr float BASE = 40.0f, HEIGHT = 1080.0f;    // PLACEHOLDER (playtest): px at that height
+	constexpr std::array<int, 3> SIZES{32, 48, 64};    // DESIGN
+	const float want = BASE * (viewHeight / HEIGHT) * scale;
+	int best = SIZES[0];
+	for (const int s: SIZES) if (std::abs(static_cast<float>(s) - want) <= std::abs(static_cast<float>(best) - want)) best = s;
+	return best;
+}
+
+// the selection reticle (all DESIGN, docs/ui/SELECTION-RETICLE.md)
+struct Xz { float x = 0, z = 0; };
+inline float ReticleHalf(int xsize, int zsize, float radius) {
+	constexpr float LEAST = 6.0f, PAD = 1.15f, SHARE = 0.9f;                     // DESIGN: elmos, margins
+	return std::max({LEAST, static_cast<float>(std::max(xsize, zsize)) * 2.0f * PAD, radius * SHARE});   // DESIGN: the def's sizes are half squares
+}
+inline float ReticleStroke(float half) {
+	constexpr float SHARE = 0.1f, LEAST = 1.2f, MOST = 7.0f;                     // DESIGN: elmos
+	return std::min(MOST, std::max(LEAST, half * SHARE));
+}
+using Bracket = std::array<Xz, 4>;
+inline Bracket ReticleBracket(float half, float sx, float sz) {
+	constexpr float ARM = 0.5f, CHAMFER = 0.4f;                                  // DESIGN: shares
+	const float arm = half * ARM, c = arm * CHAMFER;
+	return {{{sx * (half - arm), sz * half}, {sx * (half - c), sz * half}, {sx * half, sz * (half - c)}, {sx * half, sz * (half - arm)}}};
+}
+// mitred offsets (a unit half-width) of a polyline's points
+inline Bracket MitreOffsets(const Bracket& pts) {
+	Bracket off;
+	for (size_t i = 0; i < pts.size(); ++i) {
+		const size_t a = i == 0 ? 0 : i - 1, b = i + 1 == pts.size() ? pts.size() - 2 : i;
+		const Xz da{pts[a + 1].x - pts[a].x, pts[a + 1].z - pts[a].z}, db{pts[b + 1].x - pts[b].x, pts[b + 1].z - pts[b].z};
+		const float la = std::hypot(da.x, da.z), lb = std::hypot(db.x, db.z);
+		const Xz na{-da.z / la, da.x / la}, nb{-db.z / lb, db.x / lb};
+		Xz m{na.x + nb.x, na.z + nb.z};
+		const float lm = std::hypot(m.x, m.z);
+		m = {m.x / lm, m.z / lm};
+		const float k = 1.0f / (m.x * na.x + m.z * na.z);
+		off[i] = {m.x * k, m.z * k};
+	}
+	return off;
+}
+
+} // namespace KT1::Core::Input
+
+#endif

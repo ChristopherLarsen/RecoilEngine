@@ -1,0 +1,152 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: MatchStats (version 1; LUA-FREE S27). Per army and unit class: units built, lost and killed, and the command units' deaths.
+//
+// Replaces:   LuaRules/Gadgets/stats_recorder.lua
+// Switch:     mod option kt1_matchstats (default off)
+// Config:     none: classes from the unit defs
+// Timer:      KT1::MatchStats
+// Place:      an H07 pass at the gadget's layer (300) with its call-ins
+// Synced:     yes (it writes public rules params only); saved (Persist::Saved)
+//   team  <t>:  st_built_<class>, st_lost_<class>, st_kills_<class>
+//   game:       st_cmdkills = N, st_cmdkill_<i> = "<step>,<victim army>,<killer army or -1>"
+//
+// Differences from the Lua: the zeros are written at the first step; the counts survive a load.
+// KT1 lint: allow direct-write public rules params; the rule has no check mode
+
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Damage/BlastState.h"
+#include "Game/KT1/Core/MatchStats/StatsState.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+
+namespace KT1 {
+
+namespace NS = Core::MatchStats;
+
+namespace {
+
+constexpr const char* NAME = "MatchStats";
+constexpr const char* PASS = "Statistics recorder";   // the gadget's own name: its place in its layer
+constexpr double LAYER = 300;                         // KT1 lint: allow double,number-label the gadget's layer
+
+class MatchStats : public Rule {
+public:
+	MatchStats() : Rule({NAME, 1, true, "LuaRules/Gadgets/stats_recorder.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+
+	void Start() override {
+		classOf.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, NS::Land);
+		for (int id = 1; id <= static_cast<int>(unitDefHandler->NumUnitDefs()); ++id) {
+			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+			if (ud != nullptr) classOf[static_cast<size_t>(id)] = NS::ClassOf(Facts(*ud));
+		}
+	}
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({PASS, LAYER, {"GameFrame", "UnitFinished", "UnitDestroyed"}}); }
+	void RunPass(const std::string&, int) override {
+		if (state.begun) return;
+		state.begun = true;
+		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
+			if (t == teamHandler.GaiaTeamID()) continue;
+			for (int32_t c = 0; c < NS::CLASSES; ++c)
+				for (int32_t k = 0; k < NS::KINDS; ++k) {
+					const auto it = state.counts.find(NS::State::Key(t, static_cast<NS::Kind>(k), static_cast<NS::Class>(c)));
+					Show(t, static_cast<NS::Kind>(k), static_cast<NS::Class>(c), it != state.counts.end() ? it->second : 0);
+				}
+		}
+		Doors::GameParam("st_cmdkills", static_cast<float>(state.commandDeaths), Doors::PUBLIC);
+	}
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		const CUnit* u = Doors::Unit(luaL_checkint(L, first));
+		if (u == nullptr || u->unitDef == nullptr) return 0;
+		if (callin == "UnitFinished") {
+			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, ClassOf(*u));
+		} else if (callin == "UnitDestroyed") {
+			constexpr int ATTACKER_TEAM = 5;   // DESIGN: the call-in's sixth argument
+			Destroyed(*u, lua_isnumber(L, first + ATTACKER_TEAM) ? lua_toint(L, first + ATTACKER_TEAM) : Doors::NO_UNIT);
+		}
+		return 0;
+	}
+	uint32_t SaveVersion() const override { return NS::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& w) const override {
+		NS::State copy = state;
+		Core::Registry::WalkOut a(w);
+		a(copy);
+	}
+	bool Load(Core::Registry::Reader& r, uint32_t version) override {
+		if (version != NS::SAVE_VERSION) return false;
+		Core::Registry::WalkIn a(r);
+		a(state);
+		return a.Ok();
+	}
+
+private:
+	static NS::DefFacts Facts(const UnitDef& ud) {
+		const auto value = [&ud](const char* key) {
+			const auto it = ud.customParams.find(key);
+			return it != ud.customParams.end() ? std::string(it->second.c_str()) : std::string();
+		};
+		const auto number = [](const std::string& s, float none) {
+			char* end = nullptr;
+			const float v = std::strtof(s.c_str(), &end);
+			return end != s.c_str() && *end == '\0' ? v : none;
+		};
+		NS::DefFacts f;
+		f.commandUnit = value("command_unit") == "1";
+		const bool own = ud.customParams.find("tier") != ud.customParams.end();
+		f.tier = number(own ? value("tier") : value("eco_tier"), 1);
+		f.canFly = ud.canfly;
+		f.speed = ud.speed;
+		f.minWaterDepth = ud.minWaterDepth;
+		return f;
+	}
+	NS::Class ClassOf(const CUnit& u) const { return classOf[static_cast<size_t>(u.unitDef->id)]; }
+	static void Show(int32_t team, NS::Kind k, NS::Class c, int32_t n) {
+		const std::string key = std::string("st_") + NS::KIND_NAMES[static_cast<size_t>(k)] + "_" + NS::CLASS_NAMES[static_cast<size_t>(c)];
+		Doors::TeamParam(team, key.c_str(), static_cast<float>(n), Doors::PUBLIC);
+	}
+	void Bump(int32_t team, NS::Kind k, NS::Class c) { Show(team, k, c, state.Bump(team, k, c)); }
+
+	void Destroyed(const CUnit& u, int32_t attackerTeam) {
+		const int32_t gaia = teamHandler.GaiaTeamID(), team = u.team;
+		if (team == gaia) return;
+		if (attackerTeam < 0) {                            // a crashed giant unit: its killer at the killing hit (SPC-014 R3)
+			Core::Damage::CrashKill k;
+			if (Damage::CrashKillOf(u.id, k)) attackerTeam = k.team;
+		}
+		if (u.buildProgress < 1) return;                   // never counted as built
+		const NS::Class c = ClassOf(u);
+		Bump(team, NS::Lost, c);
+		int32_t killer = Doors::NO_UNIT;
+		if (attackerTeam >= 0 && attackerTeam != team && attackerTeam != gaia && !teamHandler.AlliedTeams(team, attackerTeam)) {
+			killer = attackerTeam;
+			Bump(killer, NS::Kills, c);
+		}
+		if (c != NS::Commander) return;
+		state.commandDeaths = state.commandDeaths + 1;
+		Doors::GameParam("st_cmdkill_" + std::to_string(state.commandDeaths),
+			std::to_string(gs->frameNum) + "," + std::to_string(team) + "," + std::to_string(killer), Doors::PUBLIC);
+		Doors::GameParam("st_cmdkills", static_cast<float>(state.commandDeaths), Doors::PUBLIC);
+	}
+
+	NS::State state;
+	std::vector<NS::Class> classOf;   // by unit def
+};
+
+} // namespace
+
+// ORDER: 4830, no phase: an H07 pass
+KT1_REGISTER_SYSTEM(MatchStats, 4830, MatchStats)
+
+} // namespace KT1

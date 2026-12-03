@@ -1,0 +1,96 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 FxGuard Core, engine-free. Run: python -I tools/engine/core_tests.py --tree rc-<yours> --only FXG-
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/FxGuard/Guard.h"
+
+#include <map>
+
+using namespace KT1::Core::FxGuard;
+
+namespace {
+
+void Feed(Guard& g, float fps, float seconds) {
+	for (int i = 0; i < static_cast<int>(fps * seconds); ++i) g.Frame(1.0f / fps);
+}
+
+struct Fake {
+	std::map<std::string, std::string> set;
+	std::vector<std::string> commands;
+	SettingsIo Io() {
+		return {[this](const std::string& k) { const auto it = set.find(k); return it == set.end() ? std::string() : it->second; },
+			[this](const std::string& k, const std::string& v) { set[k] = v; },
+			[this](const std::string& c) {
+				commands.push_back(c);
+				if (c.rfind("water ", 0) == 0) set["Water"] = c.substr(6);
+				else if (c == "shadows 0") set["Shadows"] = "0";
+				else if (c.rfind("shadows ", 0) == 0) { set["Shadows"] = c.substr(8, 1); set["ShadowMapSize"] = c.substr(10); }
+			}};
+	}
+};
+
+} // namespace
+
+KT1_CASE("FXG-GUARD", "the average limits below the threshold, resumes above, and holds a state") {
+	Guard g;
+	KT1_CHECK(!g.Average().has_value());
+	Feed(g, 50.0f, 2.0f);
+	KT1_CHECK(g.Limiting());
+	Feed(g, 61.0f, 8.0f);
+	KT1_CHECK(g.Limiting());               // between the two figures: kept
+	Feed(g, 80.0f, 8.0f);
+	KT1_CHECK(!g.Limiting());
+	KT1_CHECK_EQ(g.Changes(), 2);
+	g.Force(30.0f);
+	KT1_CHECK(g.Limiting());
+	g.SetEnabled(false);
+	KT1_CHECK(!g.Limiting());
+	const GuardConfig c = ForDisplay({}, true, 60.0f);
+	KT1_CHECK(c.threshold > 53.9f && c.threshold < 54.1f && c.resume > 56.3f && c.resume < 56.5f);
+	KT1_CHECK(ForDisplay({}, true, 144.0f).threshold == 60.0f);
+}
+
+KT1_CASE("FXG-OVERLAY", "lowers and gives back the player's values") {
+	Fake f;
+	f.set["KardashevTrackScale"] = "2";
+	Overlay o;
+	o.Apply(true, true, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevDecalScale"], "0");
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "0.5");
+	f.set["KardashevTrackScale"] = "1.5";   // saved in Options meanwhile
+	o.Apply(false, true, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "0");
+	o.Apply(false, false, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevFxScale"], "1");
+	KT1_CHECK_EQ(f.set["KardashevDecalScale"], "0");
+	o.Release(f.Io());
+	KT1_CHECK_EQ(f.set["KardashevDecalScale"], "1");
+	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "1.5");
+}
+
+KT1_CASE("FXG-LADDER", "steps down in order, once each, and puts back what the player kept") {
+	Fake f;
+	f.set = {{"Water", "4"}, {"Shadows", "1"}, {"ShadowMapSize", "8192"}};
+	Ladder l;
+	std::string got;
+	for (int t = 0; t < 60; ++t) {
+		const std::string s = l.Update(1.0f, 40.0f, static_cast<float>(t), f.Io());
+		if (!s.empty()) got += s + ";";
+	}
+	KT1_CHECK_EQ(got, "shadow_size;water_reflective;shadows_off;water_basic;");
+	KT1_CHECK_EQ(f.set["KardashevGfxLadderRestore"], "Water:4,Shadows:1,ShadowMapSize:8192");
+	f.set["Water"] = "2";                    // the player's, since
+	KT1_CHECK_EQ(static_cast<int>(l.Restore(f.Io())), 4);
+	KT1_CHECK_EQ(f.set["Water"], "2");
+	KT1_CHECK_EQ(f.set["ShadowMapSize"], "8192");
+	KT1_CHECK_EQ(f.set["KardashevGfxLadderRestore"], "");
+	f.set["KardashevGfxLadderRestore"] = "Water:3,Shadows:0,ShadowMapSize:1024";
+	KT1_CHECK(Ladder::Recover(f.Io()));
+	KT1_CHECK(f.set["Water"] == "3" && f.set["Shadows"] == "0");
+	KT1_CHECK(!Ladder::Recover(f.Io()));
+	KT1_CHECK_EQ(LowerPreset("High"), "medium");
+	KT1_CHECK_EQ(LowerPreset("low"), "");
+	Ladder late;
+	for (int t = 0; t < 30; ++t) KT1_CHECK(late.Update(1.0f, 40.0f, 181.0f, f.Io()).empty());
+}

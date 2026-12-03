@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/DamageArray.h"
@@ -99,6 +100,16 @@ void TeamParam(int32_t team, const char* name, float value, int32_t los) {
 	LuaRulesParams::Param& p = teamHandler.Team(team)->modParams[name];   // KT1 lint: allow direct-write the users have no check mode
 	if (los != 0) p.los = los;
 	p.value.emplace<float>(value);
+}
+void GameParam(const std::string& name, float value, int32_t los) {
+	LuaRulesParams::Param& p = CSplitLuaHandle::KT1GameParams()[name];
+	if (los != 0) p.los = los;
+	p.value.emplace<float>(value);
+}
+void GameParam(const std::string& name, const std::string& value, int32_t los) {
+	LuaRulesParams::Param& p = CSplitLuaHandle::KT1GameParams()[name];
+	if (los != 0) p.los = los;
+	p.value.emplace<std::string>(value);
 }
 float ParamOf(const CUnit& u, const char* name, float none) {
 	const auto it = u.modParams.find(name);

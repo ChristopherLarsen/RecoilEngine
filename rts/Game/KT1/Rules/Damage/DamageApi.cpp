@@ -19,7 +19,7 @@ void MarkNoBlast(int32_t) {}
 bool NoBlastMarked(int32_t) { return false; }
 
 int32_t CrashingSince(int32_t) { return -1; }
-bool CrashKillOf(int32_t, Core::Damage::CrashKill&) { return false; }
+bool CrashKillOf(int32_t unit, Core::Damage::CrashKill& out) { return Active() && answers->CrashKillAt(unit, out); }
 bool CrashContactOf(int32_t, Core::Damage::CrashContact&) { return false; }
 const Core::Damage::BlastDef* EffectOf(int32_t) { return nullptr; }
 
@@ -29,8 +29,8 @@ int32_t Splits() { return 0; }
 float ArmourMult(int32_t unitDef, const char* damageType) { return Active() ? answers->ArmourMultOf(unitDef, damageType) : 1; }
 
 float DeathThreshold() { return 0; }
-float DeathDelaySeconds() { return -1; }
-float LandDeathToWreckSeconds() { return 0; }
+float DeathDelaySeconds() { return Active() ? answers->DeathDelay() : -1; }
+float LandDeathToWreckSeconds() { return Active() ? answers->LandDeathToWreck() : 0; }
 float ShipDeathToWreckSeconds() { return 0; }
 
 } // namespace KT1::Damage

@@ -28,7 +28,7 @@ public:
 	void NativeFrame(int frame);
 	void Tick(int deltaTime);
 
-	void Init() { animating.reserve(256); }
+	void Init() { animating.reserve(256); lastNativeFrame = -1; }
 	void Kill() { animating.clear(); nativeScripts.clear(); }
 
 	const auto& GetAnimating() const { return animating; }
@@ -40,6 +40,7 @@ private:
 
 	std::vector<CUnitScript*> animating;
 	std::vector<CUnitScript*> nativeScripts;
+	int lastNativeFrame = -1;   // the frame the native scripts last ran in
 };
 
 extern CUnitScriptEngine* unitScriptEngine;

@@ -45,7 +45,6 @@
 //   Died(unitID)                                                  in fx_death_sets' UnitDestroyed: the death's sets
 //
 // The silo relay (spc_silo, while it is Lua), once a frame; records are the Lua's own tables with a `key` number:
-//   Silo(missiles, interceptors, redirects)
 //
 // The registry gives every rule its own table, Spring.KT1.<Rule>, and this one is named "Fx". PushFxBridge is called from
 // the FxEvents rule's PushLua, where Registry::PushLua has the rule's own table on top and the KT1 table at index -3: it

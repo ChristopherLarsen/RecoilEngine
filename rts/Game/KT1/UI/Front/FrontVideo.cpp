@@ -106,6 +106,11 @@ F::Hardware Hardware() {
 	return hw;
 }
 
+std::string Hint() {
+	if (HudMatch::Config("KardashevGfxLadderRestore").empty()) return {};
+	return F::Presets::Below(HudMatch::Config("KardashevGfxPreset"));
+}
+
 Keys Capture() {
 	Keys out;
 	for (const char* key: F::Displays::SAVED) out.emplace_back(key, Int(key, 0));

@@ -1,0 +1,236 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the unit's life and its tick (scripts/pm/anim.lua Attach and Loop, m2_builder.lua, m2_factory.lua).
+#pragma GCC optimize("fp-contract=off")
+
+#include "streflop_cond.h"
+#include <algorithm>
+#include <limits>
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/Scripts/CobDefines.h"
+#include "Sim/Units/Scripts/UnitScriptEngine.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/creg/ISerializer.h"
+
+using namespace KT1::UnitScripts;
+namespace US = KT1::Core::UnitScript;
+namespace UA = KT1::Core::UnitAnim;
+
+CR_BIND_DERIVED(CKT1UnitScript, CNullUnitScript, (nullptr))
+CR_REG_METADATA(CKT1UnitScript, (
+	CR_IGNORED(definition), CR_IGNORED(state),
+	CR_SERIALIZER(Serialize),
+	CR_POSTLOAD(RestoreModel),
+	CR_PREALLOC(GetUnit)
+))
+
+namespace {
+constexpr int NEVER = std::numeric_limits<int>::max();
+constexpr float STEP_US = 1000000.0f, US_PER_MS = 1000.0f;   // DESIGN: microseconds per second and per millisecond
+const float FRAME_LEN = math::floor(STEP_US / GAME_SPEED) / US_PER_MS;   // anim.lua STAGGER_MS
+} // namespace
+
+CKT1UnitScript::CKT1UnitScript(CUnit* unit) : CNullUnitScript(unit) {
+	state = std::make_unique<State>();
+	if (unit == nullptr) return;
+	definition = &DefinitionFor(*unit->unitDef);
+	const Definition& d = *definition;
+	State& s = *state;
+	s.unit = d.unit;
+	s.stage = d.stage;
+	s.work = d.work;
+	s.func = d.func;
+	s.ram = d.ram;
+	s.radar = d.radar;
+	s.link = d.link;
+	s.shots.resize(d.weapons.size());
+	Bind();   // the weapon loader asks AimFromWeapon before Create
+}
+
+CKT1UnitScript::~CKT1UnitScript() {
+	if (unitScriptEngine != nullptr) unitScriptEngine->RemoveNativeInstance(this);
+}
+
+void CKT1UnitScript::RestoreModel() {
+	if (unit == nullptr) return;
+	definition = &DefinitionFor(*unit->unitDef);
+	Bind();
+}
+
+void CKT1UnitScript::Bind() {
+	pieces.clear();
+	pieces.reserve(unit->localModel.pieces.size());
+	rootPiece = nullptr;
+	for (auto& p : unit->localModel.pieces) {
+		pieces.push_back(&p);
+		if (!p.parent) rootPiece = &p;
+	}
+	// work.lua gives every animated unit StartBuilding; the plain structure script has none
+	hasStartBuilding = definition->animated || definition->kind != Base::Static;
+}
+
+void CKT1UnitScript::Create() {
+	const Definition& d = *definition;
+	const int f = gs->GetLuaSimFrame();
+	if (d.animated) {
+		constexpr float PHASE_S = 6;   // DESIGN: loco.lua, the body clock starts 0 to 6 s in
+		state->unit.t = gsRNG.NextFloat() * PHASE_S;
+		state->unit.lastFrame = gs->frameNum;
+		Tick(f);   // the Loop thread runs to its first Sleep inside Create
+		if (d.hasRam) RamStart(f);
+		if (d.hasRadar) RadarStart(f);
+	}
+	state->started = true;
+	if (d.animated || d.kind == Base::Combat) unitScriptEngine->AddNativeInstance(this);
+}
+
+void CKT1UnitScript::NativeFrame(int f) {
+	State& s = *state;
+	if (s.deathFrame >= 0) {
+		if (f < s.deathFrame) return;
+		s.deathFrame = -1;
+		unit->KilledScriptFinished(0);
+		return;
+	}
+	if (!s.homes.empty()) {
+		for (const Home& h : s.homes) {
+			if (f < h.frame) continue;
+			Move(h.piece, 2, h.speed, 0);   // DESIGN: the z axis
+			if (h.side != 0) Move(h.piece, 1, h.side, 0);
+		}
+		std::erase_if(s.homes, [f](const Home& h) { return f >= h.frame; });
+	}
+	if (s.dead) return;
+	if (definition->animated) {
+		if (f >= s.unit.wakeAt) Tick(f);
+		if (definition->hasRam) RamFrame(f);
+		if (definition->hasRadar) RadarFrame(f);
+	}
+	if (!s.aims.empty()) PollAims(f);
+}
+
+// anim.lua Wake: an idle unit's loop starts again, its first tick now
+void CKT1UnitScript::Wake() {
+	State& s = *state;
+	if (!definition->animated || s.dead || !s.unit.sleeping) return;
+	s.unit.sleeping = false;
+	s.unit.idleTicks = 0;
+	s.unit.first = true;
+	Tick(gs->GetLuaSimFrame());
+}
+
+void CKT1UnitScript::BuildStarted() {
+	const Definition& d = *definition;
+	if (d.kind == Base::Combat || d.kind == Base::Builder) SetUnitVal(INBUILDSTANCE, 1);
+	state->building = true;
+	Wake();
+}
+
+void CKT1UnitScript::StopBuilding() {
+	state->building = false;
+	if (definition->kind == Base::Combat || definition->kind == Base::Builder) SetUnitVal(INBUILDSTANCE, 0);
+}
+
+// m2_factory.lua: the engine opens the yard; nothing asks a unit to step aside (PTH-002 v6 R3)
+void CKT1UnitScript::Activate() {
+	if (definition->kind != Base::Factory) return;
+	SetUnitVal(YARD_OPEN, 1);
+	SetUnitVal(INBUILDSTANCE, 1);
+}
+void CKT1UnitScript::Deactivate() {
+	if (definition->kind != Base::Factory) return;
+	SetUnitVal(YARD_OPEN, 0);
+	SetUnitVal(INBUILDSTANCE, 0);
+}
+
+int CKT1UnitScript::QueryNanoPiece() { return definition->nano; }
+int CKT1UnitScript::QueryBuildInfo() { return definition->kind == Base::Factory ? definition->base : -1; }
+
+void CKT1UnitScript::Tick(int f) {
+	const Definition& d = *definition;
+	const KT1::UnitAnimConfig& cfg = Config();
+	State& s = *state;
+	UA::UnitState& U = s.unit;
+	Pose pose;
+	pose.restDelay = KT1::Core::Rate::Steps(cfg.restDelayS);
+	pose.restRate = cfg.restRate;
+	pose.rollEps = cfg.rollEps;
+	pose.spinRate = cfg.spinRate;
+	pose.wakeEvery = std::max(1, cfg.wakeEvery);
+	pose.size = d.size;
+	U.sleeping = false;
+	pose.Sense(U, unit, f);
+	pose.Loco(U, this, s.lockMotion, d.submarine);
+	WorkTick(f);
+	AimPose(f);
+	pose.AimTick(U, this, f);
+	if (d.hasLink) LinkTick();
+	U.wakeAt = f + US::SleepFrames(NextSleep(f), GAME_SPEED);
+}
+
+// pm/aim.lua Tick, R7: a weapon that unpacks before it fires
+void CKT1UnitScript::AimPose(int f) {
+	constexpr float DEPLOY_S = 0.4f, PACK_S = 8, LID = 1.4f, LID_SPEED = 4;   // DESIGN: aim.lua DEPLOY_S, PACK_AFTER, the lid's turn
+	State& s = *state;
+	s.lockMotion = false;
+	for (size_t i = 0; i < s.shots.size(); ++i) {
+		const WeaponDef& w = definition->weapons[i];
+		if (!w.shot.unpack) continue;
+		float& deploy = s.shots[i].deploy;
+		const bool want = f - s.unit.W[i].aimFrame < US::Frames(PACK_S, GAME_SPEED);
+		deploy = want ? std::min(1.0f, deploy + s.unit.dt / DEPLOY_S) : std::max(0.0f, deploy - s.unit.dt / DEPLOY_S);
+		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
+		if (w.unpackLocks && deploy > 0 && deploy < 1) s.lockMotion = true;
+	}
+}
+
+bool CKT1UnitScript::AimIdle() const {
+	const State& s = *state;
+	if (!Pose::AimIdle(s.unit)) return false;
+	for (size_t i = 0; i < s.shots.size(); ++i) if (definition->weapons[i].shot.unpack && s.shots[i].deploy != 0) return false;
+	return true;
+}
+
+// the tail of anim.lua Loop: how long to sleep, in ms (the idle back-off, the first tick's stagger)
+float CKT1UnitScript::NextSleep(int f) {
+	// PLACEHOLDER: the idle thresholds and times of scripts/pm/anim.lua (no label there)
+	constexpr float QUIET_MS = 1000, FULL_MS = 100, SLOW = 0.3f, TURN = 0.05f, LOW = 1, SPUN = 0.02f, LEVEL = 0.05f, IDLE_MS = 2000, IDLE_MAX_MS = 8000, PER_UNIT = 2;
+	const Definition& d = *definition;
+	State& s = *state;
+	UA::UnitState& U = s.unit;
+	float ms = U.quiet ? QUIET_MS : float(TickMs());
+	const bool calm = math::fabs(U.vs) <= SLOW && math::fabs(U.turn) <= TURN && AimIdle() && !unit->beingBuilt;
+	if (U.canIdle && ms > FULL_MS) {
+		const bool work = !d.builder || (s.workState == UA::WK_IDLE && !s.building && FirstCommand(unit) == nullptr);
+		const bool landed = !d.landedOnly || (U.tiltStill && U.land && U.agl <= LOW && U.liftSpin < SPUN && math::fabs(U.pitch) < LEVEL && math::fabs(U.roll) < LEVEL);
+		U.idleTicks = (calm && !s.lockMotion && s.stage.pieces.empty() && work && landed) ? U.idleTicks + 1 : 0;
+		if (U.idleTicks >= Config().idleTicks) {
+			ms = std::min(IDLE_MAX_MS, std::max(IDLE_MS, PER_UNIT * UnitCount()));
+			U.sleeping = true;
+		}
+	} else if (U.slowIdle && ms > FULL_MS && calm) {
+		ms = std::max(ms, QUIET_MS);
+	}
+	if (U.first) {
+		U.first = false;
+		const int frames = static_cast<int>(math::floor(ms / FRAME_LEN));
+		if (frames > 1) ms = std::max(1.0f, ms - (unit->id % frames) * FRAME_LEN);
+	}
+	return ms;
+}
+
+void CKT1UnitScript::AnimFinished(AnimType type, int piece, int axis) {
+	if (!definition->hasRadar || state->dead || axis != 1) return;
+	const UA::RadarSaved& r = state->radar;
+	const bool waits = (type == AMove && r.s.wait == UA::DW_MOVE) || (type == ATurn && r.s.wait == UA::DW_TURN);
+	if (waits && r.pieces[r.s.waitSlot] == piece) RadarAdvance(gs->GetLuaSimFrame(), false);
+}

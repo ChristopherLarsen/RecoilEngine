@@ -99,6 +99,11 @@ void TargetingRule::Save(Core::Registry::Writer& out) const {
 	rule.atPlace = atPlace;
 	rule.luaStepsGuns = luaStepsGuns;
 	rule.preGamePending = !preGame.empty();
+	rule.engageInsetMu = config.engage_inset_mu;
+	rule.retargetSkipS = config.retarget_skip_s;
+	rule.overkillFactor = config.overkill_inflight_factor;
+	rule.scanExtraTicks = config.scan_extra_ticks;
+	rule.lineFriends = config.line_friends;
 	TG::SaveTargeting(state, rule, out);
 }
 
@@ -111,6 +116,7 @@ bool TargetingRule::Load(Core::Registry::Reader& in, uint32_t version) {
 		if (unitHandler.GetUnit(id) == nullptr) return false;
 	atPlace = rule.atPlace;
 	luaStepsGuns = rule.luaStepsGuns;
+	SetRules(rule.engageInsetMu, rule.retargetSkipS, rule.overkillFactor, rule.scanExtraTicks, rule.lineFriends);
 	return true;
 }
 

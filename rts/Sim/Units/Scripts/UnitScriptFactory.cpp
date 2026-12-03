@@ -5,6 +5,8 @@
 #include "CobFileHandler.h"
 #include "CobInstance.h"
 #include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
+#include "Game/KT1/Rules/UnitScript/CommanderScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "LuaUnitScript.h"
 #include "NullUnitScript.h"
 
@@ -22,6 +24,8 @@ void CUnitScriptFactory::InitStatic()
 	static_assert(sizeof(CLuaUnitScript) >= sizeof(CNullUnitScript), "");
 
 	CKT1AraCommanderScript::ResetDefinitions();
+	CKT1UnitScript::ResetDefinitions();
+	CKT1CommanderScript::ResetDefinitions();
 	CCobUnitScriptNames::InitScriptNames();
 	CLuaUnitScriptNames::InitScriptNames();
 }
@@ -33,6 +37,15 @@ CUnitScript* CUnitScriptFactory::CreateScript(CUnit* unit, const UnitDef* udef)
 	if (CKT1AraCommanderScript::Selected(*udef)) {
 		static_assert(sizeof(CKT1AraCommanderScript) <= sizeof(unit->usMemBuffer));
 		return new (unit->usMemBuffer) CKT1AraCommanderScript(unit);
+	}
+
+	if (CKT1UnitScript::Selected(*udef)) {
+		static_assert(sizeof(CKT1UnitScript) <= sizeof(unit->usMemBuffer));
+		return new (unit->usMemBuffer) CKT1UnitScript(unit);
+	}
+	if (CKT1CommanderScript::Selected(*udef)) {
+		static_assert(sizeof(CKT1CommanderScript) <= sizeof(unit->usMemBuffer));
+		return new (unit->usMemBuffer) CKT1CommanderScript(unit);
 	}
 
 	CUnitScript* script = &CNullUnitScript::value;

@@ -39,6 +39,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Plants/PlantsState.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/Plants/PlantsApi.h"
 #include "Game/KT1/Rules/Plants/PlantsConfig.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -163,6 +164,15 @@ private:
 			if (!state.Push(kind, u->id, fid)) return;   // the queue is full: the rest wait for the unit's next check
 	}
 
+public:
+	static std::vector<int32_t> TakeTrees() {
+		std::vector<int32_t> out;
+		if (Plants* r = Self(); r != nullptr && r->Enabled()) out.swap(r->state.events[0]);
+		return out;
+	}
+	static bool Runs() { const Plants* r = Self(); return r != nullptr && r->SwitchMode() == Mode::On; }
+
+private:
 	static Plants* Self() { return static_cast<Plants*>(Registry::Get().Find("Plants")); }
 
 	static int LEvents(lua_State* L) {
@@ -198,6 +208,9 @@ private:
 };
 
 } // namespace
+
+bool PlantsApi::Active() { return Plants::Runs(); }
+std::vector<int32_t> PlantsApi::TakeTrees() { return Plants::TakeTrees(); }
 
 KT1_REGISTER_SYSTEM(Plants, 500, Plants)
 

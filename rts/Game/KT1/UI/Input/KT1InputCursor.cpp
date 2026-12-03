@@ -1,0 +1,287 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The cursor set (code/LuaUI/Widgets/hud_cursor.lua; UI-SPEC 6.3 INT-32/33, UI-143): our images in every engine cursor slot, the
+// cursor the state under the pointer asks for, and what the pointer is over (WG.hudCursor.Hover).
+
+#include "InputPanel.h"
+
+#include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/InputWorld.h"
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GlobalRendering.h"
+
+namespace KT1 {
+namespace {
+
+namespace I = Core::Input;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "InputCursor";
+constexpr float FAR_HEIGHT = 2600.0f;     // DESIGN (UI-143 v5 F): elmos above ground
+constexpr float SLACK = 1.2f, PICK = 48.0f;                // PLACEHOLDER: shield bubble share; elmos
+constexpr int HOPS = 4;                   // PLACEHOLDER: transports inside transports
+constexpr float BOX = 26.0f, FRAME = 1.5f;                 // PLACEHOLDER (playtest): dp; px
+constexpr HudDraw::Rgba OUTLINE{0.88f, 0.95f, 1.0f, 0.9f}; // DESIGN
+
+struct Pair { const char* slot; const char* kind; };
+// engine cursor file -> our kind; every image has its hot spot at the centre
+constexpr Pair FILES[] = {{"cursornormal", "normal"}, {"cursornumber", "normal"}, {"cursormove", "move"}, {"cursorgather", "move"}, {"cursorcentroid", "move"},
+	{"cursorattack", "attack_red"}, {"cursorareaattack", "attack_ground_red"}, {"cursormanfire", "attack_red"}, {"cursordgun", "attack_red"}, {"cursorfight", "fight"},
+	{"cursorattackbad", "notallowed"}, {"cursorselfd", "notallowed"}, {"cursorbuildgood", "normal"}, {"cursorbuildbad", "normal"}, {"cursorreclamate", "reclaim"},
+	{"cursorrepair", "repair"}, {"cursorrestore", "repair"}, {"cursorrevive", "repair"}, {"cursorpatrol", "patrol"}, {"cursordefend", "guard"}, {"cursorcapture", "capture"},
+	{"cursorpickup", "load"}, {"cursorunload", "unload"}, {"cursorwait", "busy"}, {"cursortime", "busy"}, {"cursordwatch", "busy"}};
+// engine cursor names the orders use
+constexpr Pair NAMES[] = {{"Normal", "normal"}, {"Move", "move"}, {"Attack", "attack_red"}, {"Area attack", "attack_ground_red"}, {"DGun", "attack_red"}, {"Fight", "fight"},
+	{"AttackBad", "notallowed"}, {"BuildGood", "normal"}, {"BuildBad", "normal"}, {"Reclaim", "reclaim"}, {"Repair", "repair"}, {"Restore", "repair"}, {"Resurrect", "repair"},
+	{"Patrol", "patrol"}, {"Guard", "guard"}, {"Capture", "capture"}, {"Load units", "load"}, {"Unload units", "unload"}, {"Wait", "busy"}, {"TimeWait", "busy"},
+	{"DeathWait", "busy"}, {"SelfD", "notallowed"}, {"Gather", "move"}, {"Centroid", "move"}};
+constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailable", "shot_kill", "shot_nokill", "shot_unknown", "reticle_red", "reticle_b_red", "buildline",
+	"buildline_bad", "guard_ally", "repair_ally", "grab", "waypoint_hover", "waypoint_drag", "draw", "erase", "ping", "busy", "notallowed", "scroll_n", "scroll_ne", "scroll_e",
+	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw"};
+// an armed order's action -> its cursor
+constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpRepairAlly"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}};
+
+class InputCursor final: public InputPanel {
+public:
+	InputCursor(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_cursor.lua (hud_cursor)")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		if (SwitchMode() != Mode::On) return {};
+		return {-15, {                    // DESIGN: the widget's layer
+			{"step", "", "", {"hudCursor.forced", "hudCursor.mode", "hudQueueEdit.Dragging", "hudQueueEdit.Hovering"}},
+			{"start", "", "apply"},
+			{"on", "options", "apply"},
+			{"callin", "CommandNotify", "order", {"~3"}},
+			{"callin", "DrawScreen", "draw"},
+			{"api", "hudCursor.Apply", "force"},
+			{"api", "hudCursor.Restore", "restore"},
+			{"api", "hudCursor.Hover", "hover"},
+			{"api", "hudCursor.HoverMark", "mark"},
+		}};
+	}
+	void Taken() override {
+		size = 0;
+		mark.reset();
+		ReadShot();
+	}
+	void Update(float) override {
+		constexpr int MODE = 1, DRAGGING = 2, HOVERING = 3;                    // DESIGN: pass places
+		if (size != Wanted()) Apply(false);
+		mark.reset();
+		I::CursorFacts s;
+		s.forced = ArgString(0);
+		const bool mode = !ArgNil(MODE);
+		s.ping = mode && ArgString(MODE) == "ping";
+		if (s.forced.empty() && !mode && HudKit::OverHud()) return;
+		const auto m = Input::Mouse();
+		s.middle = m.middle;
+		s.left = m.left;
+		const auto active = U::ActiveId();
+		s.active = active;
+		if (s.forced.empty() && !mode && !m.middle) {
+			s.wpDrag = ArgBool(DRAGGING);
+			s.wpHover = !m.left && active.value_or(0) == 0 && ArgBool(HOVERING);
+			if (s.wpHover) s.active.reset();
+			Gather(s, m, active);
+		}
+		const auto name = I::PickCursor(s);
+		if (name.empty()) return;
+		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Reclaim" || name.starts_with("Sp");
+		Call("Spring.SetMouseCursor", {whole ? name : I::CursorName(name)});
+	}
+	int Event(const std::string& name) override {
+		if (name == "hover") {
+			const auto& [kind, id] = Over();
+			if (kind == I::HoverKind::None) return 0;
+			lua_pushstring(L, kind == I::HoverKind::Unit ? "unit" : kind == I::HoverKind::Contact ? "contact" : "feature");
+			lua_pushnumber(L, id);
+			return 2;                      // DESIGN: results
+		}
+		if (name == "mark") {
+			if (!mark) return 0;
+			lua_pushnumber(L, mark->id);
+			return 1;
+		}
+		if (name == "order") return Answer(Order());
+		if (name == "apply") Apply(false);
+		else if (name == "force") Apply(true);
+		else if (name == "restore") {
+			for (const auto& f: FILES) Call("Spring.ReplaceMouseCursor", {std::string(f.slot), std::string(f.slot), std::string(f.slot) == "cursornormal"});
+			size = 0;
+		} else if (name == "draw") Draw();
+		return 0;
+	}
+
+private:
+	struct Mark { int id = 0; bool box = false; };         // box: an icon or a radar blip
+
+	int Wanted() const { return I::CursorSize(HudKit::ViewSize().height, Scale()); }
+	void Apply(bool force) {
+		const int want = Wanted();
+		if (want == size && !force) return;
+		size = want;
+		const auto file = [&](const char* kind) { return "sp_" + std::string(kind) + "_" + std::to_string(size); };
+		for (const auto& f: FILES) Call("Spring.ReplaceMouseCursor", {std::string(f.slot), file(f.kind), false});
+		for (const auto& n: NAMES) Call("Spring.AssignMouseCursor", {std::string(n.slot), file(n.kind), true, false});
+		for (const char* kind: OWN) Call("Spring.AssignMouseCursor", {I::CursorName(kind), file(kind), true, false});
+	}
+	void ReadShot() {                      // gamedata/cmd_values.lua shot
+		shot.reset();
+		const auto* table = HudData::Table("gamedata/cmd_values");
+		const auto* t = table == nullptr ? nullptr : table->Find("shot");
+		if (t == nullptr) return;
+		const auto num = [&](const char* key) {
+			const auto* n = t->Find(key);
+			return n == nullptr ? 0.0f : std::strtof(n->text.c_str(), nullptr);
+		};
+		shot = I::ShotValues{num("vs_structure"), num("vs_command"), num("energy_fraction"), num("energy_per_damage"), num("dmg_min"), num("dmg_max"), num("min_stored")};
+	}
+
+	// ---- what the pointer is over: nothing under fog, a contact never its real unit, cargo as its transport ----
+	struct Under { I::HoverKind kind = I::HoverKind::None; int id = 0; };
+	const Under& Over() {
+		if (hoverFrame != globalRendering->drawFrame) {
+			hoverFrame = globalRendering->drawFrame;
+			over = Resolve();
+		}
+		return over;
+	}
+	Under Resolve() const {
+		if (HudKit::OverHud()) return {};
+		const auto m = Input::Mouse();
+		const auto t = Input::TraceAt(m.x, m.y);
+		if (t.kind == Input::Hit::Feature) {
+			const auto p = Input::FeaturePlace(L, t.id);
+			if (M::FullView() || (p && Input::PosInLos(L, p->x, p->y, p->z))) return {I::HoverKind::Feature, t.id};
+			return {};
+		}
+		if (t.kind != Input::Hit::Unit) return {};
+		int id = t.id;
+		if (Input::ShieldUp(L, id)) {      // the ray stopped at a bubble: the unit really under the pointer
+			const auto g = Input::GroundAt(m.x, m.y);
+			const auto p = HudSites::Place(L, id);
+			if (g && p && I::BubbleOnly(g->x - p->x, g->z - p->z, Input::RadiusOf(id), SLACK)) {
+				const auto near = Near(m, *g, id);
+				if (!near) return {};
+				id = *near;
+			}
+		}
+		id = Input::Carrier(id, HOPS);
+		const auto sight = Input::SightOf(id);
+		const auto kind = I::Classify({Input::Carried(id), M::FullView(), Input::Allied(id), sight.los, sight.radar, Input::Cloaked(id)});
+		return {kind, id};
+	}
+	std::optional<int> Near(const Input::Pointer& m, const U::Spot& g, int skip) const {
+		std::optional<int> best;
+		float least = 0.0f;
+		for (const int u: Input::UnitsNear(L, g.x, g.z, PICK)) {
+			const auto p = u == skip ? std::nullopt : HudSites::Place(L, u);
+			if (!p) continue;
+			const auto at = HudSites::OnScreen(p->x, p->y, p->z);
+			const float d = SquareTo(at.x, at.y, m.x, m.y);
+			if (best && d >= least) continue;
+			best = u;
+			least = d;
+		}
+		return best;
+	}
+
+	// true, false ("not allowed"), nothing: the armed order over the thing
+	std::optional<bool> Valid(int cmd, int type, I::HoverKind kind, int id) const {
+		I::TargetFacts t;
+		t.kind = kind;
+		if (kind == I::HoverKind::Feature) t.featureReclaimable = Input::FeatureReclaimable(id);
+		else if (kind == I::HoverKind::Unit) {
+			const int def = U::Seen(id).def;
+			const auto* d = U::Find(def);
+			const auto off = [&](const char* key) { return d != nullptr && d->Param(key) == "0"; };
+			t.allied = Input::Allied(id);
+			t.hasDef = Input::TargetDef(def, t.repairable, t.reclaimable, t.capturable);
+			t.ecoReclaimable = !off("eco_reclaimable");
+			const auto selected = M::Selection();
+			t.self = cmd == Input::RECLAIM && selected.size() == 1 && selected.front() == id;         // ECO-019 R3
+			if (cmd == Input::LOAD) for (const int u: selected) t.canLoad = t.canLoad || (u != id && Input::CanLoad(u, def));
+			if (cmd == Input::CAPTURE && off("eco_capturable")) return false;                          // ECO-010 case E
+		}
+		return I::ValidTarget(cmd, {Input::ATTACK, Input::MANUALFIRE, Input::CAPTURE, Input::RECLAIM, Input::REPAIR, Input::LOAD}, t, Input::UnitCommand(type));
+	}
+	void Gather(I::CursorFacts& s, const Input::Pointer& m, std::optional<int> active) {
+		const auto [kind, id] = Over();
+		const bool unit = kind == I::HoverKind::Unit;
+		if (unit) mark = Mark{id, Input::Icon(id)};
+		else if (kind == I::HoverKind::Contact) mark = Mark{id, true};
+		const auto keys = U::Keys();
+		s.alt = keys.alt;
+		s.ctrl = keys.ctrl;
+		if (active && *active > 0) return Armed(s, *active, kind, id);
+		if (active) return;
+		s.altFight = keys.alt && !keys.ctrl && AltMove(m.x, m.y);
+		s.hover = unit || kind == I::HoverKind::Contact;
+		s.hostile = s.hover && !M::FullView() && !(unit && Input::Allied(id));
+		s.reclaim = kind == I::HoverKind::Feature && Input::DefaultCommand() == Input::RECLAIM;       // the smart right click's reclaim
+	}
+	void Armed(I::CursorFacts& s, int cmd, I::HoverKind kind, int id) {
+		int type = -1;
+		for (const auto& b: U::ActiveButtons()) if (b.id == cmd) {
+			type = b.type;
+			for (const auto& a: ACTIONS) if (b.action == a.slot) s.actionKind = a.kind;
+			break;
+		}
+		s.valid = Valid(cmd, type, kind, id);
+		if (cmd == Input::RECLAIM) {
+			const auto c = Input::CameraPosition();
+			s.reclaimFar = c.y - std::max(0.0f, U::Height(c.x, c.z)) > FAR_HEIGHT;
+		}
+		if (cmd == Input::MANUALFIRE) {    // UI-143 v5 G
+			auto target = I::ShotTarget::None;
+			const auto seen = kind == I::HoverKind::Unit ? U::Seen(id) : U::Facts{};
+			if (const auto* d = seen.valid ? U::Find(seen.def) : nullptr)
+				target = d->CommandUnit() ? I::ShotTarget::Command : d->Param("armour_class") == "structure" ? I::ShotTarget::Structure : I::ShotTarget::Mobile;
+			const auto energy = M::Resources(L, M::MyTeam(), false);
+			s.shot = I::ShotCursor(shot ? &*shot : nullptr, energy ? std::optional<float>(energy->current) : std::nullopt, target, seen.health);
+		}
+		s.groundAttack = kind == I::HoverKind::None && (cmd == Input::ATTACK || cmd == Input::AREA_ATTACK || cmd == Input::MANUALFIRE);
+	}
+
+	// an order on cargo goes to its transport; a capture that the rules will refuse says so
+	bool Order() {
+		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
+		if (Args() != ALL) return false;
+		const int cmd = static_cast<int>(ArgNumber(0)), target = static_cast<int>(ArgNumber(1));
+		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target)) return false;
+		if (Input::Carried(target)) {
+			Input::Give(L, M::Selection(), cmd, {static_cast<float>(Input::Carrier(target, HOPS))}, static_cast<unsigned char>(ArgNumber(2)));   // DESIGN: argument place
+			return true;
+		}
+		if (cmd == Input::CAPTURE && U::Seen(target).def > 0 && Valid(cmd, -1, I::HoverKind::Unit, target) == false)
+			Call("WG.hudAlerts.Raise", {std::string("refused"), std::string("attack"), std::string("Cannot be captured"), std::string("caution")});
+		return false;
+	}
+	// a strategic icon or a radar blip: a light frame round it on screen
+	void Draw() const {
+		const auto p = mark && mark->box && U::Valid(mark->id) ? HudSites::Place(L, mark->id) : std::nullopt;
+		if (!p) return;
+		const auto at = HudSites::OnScreen(p->x, p->y, p->z);
+		const float h = BOX * Scale() * 0.5f;                              // DESIGN: half
+		HudDraw::Rect(OUTLINE, {at.x - h, at.y + h - FRAME, at.x + h, at.y + h});
+		HudDraw::Rect(OUTLINE, {at.x - h, at.y - h, at.x + h, at.y - h + FRAME});
+		HudDraw::Rect(OUTLINE, {at.x - h, at.y - h, at.x - h + FRAME, at.y + h});
+		HudDraw::Rect(OUTLINE, {at.x + h - FRAME, at.y - h, at.x + h, at.y + h});
+		HudDraw::End();
+	}
+
+	std::optional<I::ShotValues> shot;
+	std::optional<Mark> mark;
+	Under over;
+	unsigned hoverFrame = ~0u;
+	int size = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(InputCursor, 8310, InputCursor)
+
+} // namespace KT1

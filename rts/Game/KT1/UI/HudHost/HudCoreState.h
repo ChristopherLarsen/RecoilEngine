@@ -21,7 +21,7 @@ struct State {
 	std::string modal, clearSignature, status;
 	std::vector<int> selection, sorted;
 	float iconSwitch = -1.0f, iconAt = 0.0f, ecoAt = 0.0f, statusAt = 0.0f, clearAt = 0.0f, displayScale = 0.0f;
-	bool keep = false, scaleSeen = false, displayRead = false, statusShown = false;
+	bool keep = false, displayRead = false, statusShown = false;
 };
 inline std::unique_ptr<State> state;     // of the running LuaUI: made by HudStore.cpp before any function that reads it
 

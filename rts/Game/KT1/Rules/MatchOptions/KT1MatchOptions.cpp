@@ -58,6 +58,8 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+
 namespace KT1 {
 namespace {
 
@@ -99,6 +101,7 @@ public:
 		v.Add("legacy", static_cast<float>(registry.legacy.size()));
 	}
 
+	bool RestrictedDef(int32_t def) const { return setup.restricted.count(def) != 0; }
 	void Start() override {
 		if (registry.options.empty())
 			throw content_error("MatchOptions has no usable option registry in data/kt1/matchoptions.json");
@@ -448,6 +451,11 @@ private:
 };
 
 } // namespace
+
+bool MatchOptionsApi::Restricted(int32_t def) {
+	const auto* r = static_cast<const MatchOptions*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() && r->RestrictedDef(def);
+}
 
 KT1_REGISTER_SYSTEM(MatchOptions, 3100, MatchOptions)
 

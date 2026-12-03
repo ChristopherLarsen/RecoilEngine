@@ -34,7 +34,7 @@ inline AdapterSave AdapterOf(bool driven, const EngineWorld& world) {
 	if (h.L != nullptr && !a.hooked) LOG_L(L_WARNING, "[KT1] %s: save: the Lua hooks are not LuaRules' synced state; not kept", NAME);
 	for (int i = 0; i < HOOK_COUNT; ++i) a.hooks[i] = a.hooked ? h.*HOOK_ORDER[i] : LUA_NOREF;
 	a.deadDef.assign(world.deadDef.begin(), world.deadDef.end());   // std::map: ascending unit
-	a.asked = world.asked;
+	a.asked = 0;   // the old check mode's count: the format keeps its place
 	return a;
 }
 
@@ -77,9 +77,6 @@ inline bool LoadRule(Core::Registry::Reader& in, const DamageDefs& defs, DamageS
 	world.luaLog = a.luaLog;
 	world.deadDef.clear();
 	for (const auto& [unit, def] : a.deadDef) world.deadDef.emplace(unit, def);
-	world.asked = a.asked;
-	world.seq.clear();                               // check only (refused); a new step clears it anyway
-	world.seqFrame = -1;
 	world.falling = &blast.falling;
 	LOG("[KT1] %s: load: %d hit record(s), %d marked unit(s), %d dot and %d pattern pulse(s), %d split parent(s), %d child(ren)",
 	    NAME, state.hurt.Size(), blast.marked.Size(), static_cast<int>(state.dots.size()), static_cast<int>(state.stages.size()),

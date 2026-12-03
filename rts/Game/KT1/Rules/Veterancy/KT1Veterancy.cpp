@@ -4,7 +4,7 @@
 // KT1 lint: allow-file file-size the carrier and stored hook glue moves out with the COMBAT delete (S26)
 //
 // Replaces:   unit_veterancy (it stands down when this is on: Spring.KT1.Mode("Veterancy") == "on")
-// Switch:     mod option kt1_veterancy = 0 / 1 / check; unset: the family's kt1_fam_combat. Mod option veterancy "0":
+// Switch:     mod option kt1_veterancy = 0 / 1; unset: the family's kt1_fam_combat. Mod option veterancy "0":
 //             no experience at all, the rule registers nothing (as the gadget returns at load).
 // Config:     gamedata/kt1/veterancy.lua (it reads gamedata/vet_values.lua and spc_core.lua), or data/kt1/veterancy.json
 // Hooks:      SimHooks UnitDamaged, UnitDestroyed and UnitGiven, inside the call as the gadget's (a dying unit's
@@ -12,11 +12,6 @@
 //             UnitDamaged and UnitGiven are LuaSession2's listeners (asked 2026-11-28): until the host has them the
 //             rule logs that it cannot run and registers nothing.
 // Phase:      FrameStart: RunRegen (the gadget's GameFrame)
-// Check:      compute only; writes ask Check::MayWrite. Keys, what the rule feeds the engine:
-//               maxhp (unit, n, step), hp (unit, n, step)    SetUnitMaxHealth, SetUnitHealth
-//               vet (unit, n, step), level (unit, n, step)   vet_xp and vet_level as Publish writes them
-//             n counts the unit's answers of that key in the step (a kill can pay one unit twice)
-//             The Lua hands the rule what other gadgets call (Credit, CreditCargo, Set, SetBase, SetCost).
 // Lua (synced handles only): Spring.KT1.Veterancy.Level, Xp, Bounds, Credit, CreditCargo, Set, SetBase,
 //   Hooks({ carrier = fn(unitID) -> transportID | nil, stored = fn(transportID) -> { unitID, ... } }),
 //   Debug.UseFixture, Debug.SetCost, Debug.Rebuild, Debug.ClassFactor (VetBridge.h)
@@ -24,6 +19,7 @@
 //             whether it runs; what the Lua handed once (Drive, the Hooks refs, the fixture). Not saved: config, defs.
 // Doc:        game-build docs/engine/rules/veterancy.md
 
+#include "VetApi.h"
 #include "VetLuaRef.h"
 
 #include "Game/KT1/KT1Register.h"
@@ -33,7 +29,6 @@
 #include "Game/KT1/Core/Veterancy/VetSave.h"
 #include "Game/KT1/Core/Veterancy/VetState.h"
 #include "Game/KT1/Host/AllowChain.h"
-#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -109,14 +104,6 @@ bool Number(const std::string* s, float& out) {
 
 class EngineWorld final : public VetWorld {
 public:
-	bool check = false;
-	// check keys' second id: the answer's number for this unit, key and step (unit_veterancy.lua counts the same)
-	int Seq(int key, int32_t u) {
-		if (seqStep != gs->frameNum) { seqStep = gs->frameNum; seq.clear(); }
-		return seq[{key, u}]++;
-	}
-	std::map<std::pair<int, int32_t>, int> seq;
-	int seqStep = -1;
 	lua_State* L = nullptr;
 	uint8_t handle = 0;                     // which Lua L is (LuaHandleOf), for a save
 	int carrier = LUA_NOREF, stored = LUA_NOREF;
@@ -179,27 +166,17 @@ public:
 		lua_pop(L, 1);
 	}
 	void SetMaxHealth(int32_t u, float m) override {
-		if (check) Check::Native(NAME, "maxhp", u, Seq(0, u), gs->frameNum, m);
-		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
-		x->maxHealth = std::max(0.1f, m);                    // KT1 lint: allow direct-write,number-label as Spring.SetUnitMaxHealth (its floor 0.1), gated above
-		x->health = std::min(x->maxHealth, x->health);      // KT1 lint: allow direct-write as Spring.SetUnitMaxHealth, gated above
+		x->maxHealth = std::max(0.1f, m);                    // KT1 lint: allow direct-write,number-label as Spring.SetUnitMaxHealth (its floor 0.1)
+		x->health = std::min(x->maxHealth, x->health);      // KT1 lint: allow direct-write as Spring.SetUnitMaxHealth
 	}
 	void SetHealth(int32_t u, float h) override {
-		if (check) Check::Native(NAME, "hp", u, Seq(1, u), gs->frameNum, h);
-		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
-		if (x != nullptr) x->health = std::min(x->maxHealth, h);   // KT1 lint: allow direct-write as Spring.SetUnitHealth, gated above
+		if (x != nullptr) x->health = std::min(x->maxHealth, h);   // KT1 lint: allow direct-write as Spring.SetUnitHealth
 	}
 	// the five rules params, { inlos = true }
 	void WriteParams(int32_t u, const VetMark& m) override {
-		if (check) {
-			const int n = Seq(2, u);   // KT1 lint: allow number-label the vet key's counter
-			Check::Native(NAME, "vet", u, n, gs->frameNum, m.xp);
-			Check::Native(NAME, "level", u, n, gs->frameNum, static_cast<float>(m.level));
-		}
-		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
 		const std::pair<const char*, float> values[] = {{"vet_level", static_cast<float>(m.level)}, {"vet_xp", m.xp},
@@ -213,10 +190,27 @@ public:
 	void Show(const VetLevelUp& e) override { DisplayEvents::Send(e); }
 };
 
-class VeterancyRule : public Rule {
+class VeterancyRule : public Rule, public Veterancy::Detail::Answers {
 public:
-	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
-	VeterancyRule() : Rule({NAME, 1, true, "unit_veterancy", true, true, false, Core::Registry::Persist::Saved}) {}
+	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (no), sees intel's fakes (no)
+	VeterancyRule() : Rule({NAME, 1, true, "unit_veterancy", true, false, false, Core::Registry::Persist::Saved}) {}
+	bool Live() const override { return Enabled() && running; }
+	int32_t LevelOf(int32_t u) const override {
+		const Core::DenseIndex::Slot t = state.units.index.SlotOf(u);
+		return t != Core::DenseIndex::NONE ? state.level[t] : 0;
+	}
+	bool XpOf(int32_t u, float& xp) const override {
+		const Core::DenseIndex::Slot t = state.units.index.SlotOf(u);
+		if (t == Core::DenseIndex::NONE || state.hasXp[t] == 0) return false;
+		xp = state.xp[t];
+		return true;
+	}
+	void CarryUnit(int32_t u, bool hasXp, float xp, int32_t level) override { Core::Veterancy::Carry(state, u, hasXp, xp, level); }
+	void SetBaseOf(int32_t u, float health) override { Core::Veterancy::SetBase(state, Cx(), u, health, world); }
+	void CreditUnit(int32_t u, float mass) override { Core::Veterancy::Credit(state, Cx(), u, mass, world); }
+	void CreditCargoOf(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) override {
+		Core::Veterancy::CreditCargo(state, Cx(), transport, team, attacker, attackerTeam, gs->frameNum, world);
+	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -276,12 +270,11 @@ public:
 			LOG_L(L_ERROR, "[KT1] %s cannot run: the host has no SimHooks UnitDamaged or UnitGiven (LuaSession2's head)", NAME);
 			return;
 		}
-		check = SwitchMode() == Mode::Check;
-		world.check = check;
 		BuildDefs();
 		state.Init(MAX_UNITS);
 		Register();
 		running = true;
+		Veterancy::Detail::Provide(this);
 		LOG("[KT1] %s: %d unit defs, %d command; mode=%s", NAME, static_cast<int>(defs.units.size()), commandDefs, ModeName(SwitchMode()));
 	}
 
@@ -328,8 +321,6 @@ public:
 		world.L = nullptr;
 		world.handle = 0;
 		world.carrier = world.stored = LUA_NOREF;
-		world.seq.clear();
-		world.seqStep = -1;
 		if (version != SAVE_VERSION) return false;
 		VetRuleSave k;
 		if (!LoadRule(k, in) || k.running != running) return false;   // another mod option veterancy, or host
@@ -468,7 +459,6 @@ private:
 	static int LRun(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr || !r->driven) return 0;
-		const Check::Running run(NAME, r->check);
 		const std::string pass = luaL_checkstring(L, 1);
 		if (pass == "regen") RunRegen(r->state, r->Cx(), r->world);
 		else luaL_error(L, "Spring.KT1.Veterancy.Run: no pass %s", pass.c_str());
@@ -503,14 +493,12 @@ private:
 	static int LCredit(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		Credit(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
 		return 0;
 	}
 	static int LCreditCargo(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		const int attacker = lua_isnumber(L, 3) ? lua_toint(L, 3) : NONE;           // KT1 lint: allow number-label Lua argument position
 		const int attackerTeam = lua_isnumber(L, 4) ? lua_toint(L, 4) : NONE;       // KT1 lint: allow number-label Lua argument position
 		CreditCargo(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkint(L, 2), attacker, attackerTeam, gs->frameNum, r->world);
@@ -527,7 +515,6 @@ private:
 	static int LSetBase(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		SetBase(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkfloat(L, 2), r->world);
 		return 0;
 	}
@@ -566,7 +553,6 @@ private:
 	static int LRebuild(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		Rebuild(r->state, r->Cx(), luaL_checkint(L, 1), r->world);
 		return 0;
 	}
@@ -593,7 +579,7 @@ private:
 	VetState state;
 	EngineWorld world;
 	const VetFixture* fixture = nullptr;
-	bool check = false, running = false;
+	bool running = false;
 	bool driven = false;                       // unit_veterancy calls Run("regen") at its place (Drive)
 	int commandDefs = 0;
 };

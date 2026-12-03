@@ -12,7 +12,6 @@
 #include "Game/KT1/Core/Damage/DamageConfig.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
 #include "Game/KT1/Host/AllowChain.h"
-#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
@@ -137,17 +136,12 @@ inline void UnitsExact(const float3& mins, const float3& maxs, std::vector<CUnit
 class EngineWorld final : public BlastWorld {
 public:
 	LuaHooks hooks;
-	int32_t blastWeaponDef = NONE;               // the blast weapon: its hits carry the check input (shelter)
 	float burstLift = 0;                         // elmos the crash burst is raised (look only)
 	std::vector<std::string> blastType;          // by unit def: the damage type its blast names, for the shields
 	std::map<int32_t, int32_t> deadDef;          // unit -> its def at death, for a blast that goes off after it
 	bool luaLog = false;                         // the blastLog hook asked (GG.SpcExp.keepLog)
 	const Core::SortedIdList* falling = nullptr; // the units falling: a contact blast's unit is alive and its own
-	bool check = false;
 	float truceUntil = 0;                        // frames: game_options' truceUntil
-	int32_t asked = 0;                           // children asked for since the last parent was removed (check: split)
-	std::map<std::pair<int32_t, int32_t>, int32_t> seq;   // (unit, weapon def) -> AddDamage calls this step
-	int32_t seqFrame = -1;
 
 	static CUnit* U(int32_t id) { return id >= 0 ? unitHandler.GetUnit(id) : nullptr; }
 	static CProjectile* P(int32_t id) { return id >= 0 ? projectileHandler.GetProjectileBySyncedID(id) : nullptr; }
@@ -189,28 +183,14 @@ public:
 	}
 	// Spring.AddUnitDamage(unit, amount, 0, attacker, weaponDef)
 	void AddDamage(int32_t unit, float amount, int32_t attacker, int32_t weaponDef) override {
-		if (check) {
-			if (seqFrame != gs->frameNum) { seq.clear(); seqFrame = gs->frameNum; }
-			const int32_t n = seq[{unit, weaponDef}]++;
-			if (weaponDef != NONE && weaponDef == blastWeaponDef) {
-				Check::Value v;
-				v.v[0] = amount;
-				v.hasInput = true;                       // input 0: no shelter asked (see the header)
-				Check::Native(NAME, "AddDamage", unit, weaponDef, n, v);
-			} else {
-				Check::Native(NAME, "AddDamage", unit, weaponDef, n, amount);
-			}
-		}
-		if (!Check::MayWrite()) return;
 		CUnit* u = U(unit);
 		if (u == nullptr) return;
 		DamageArray damages;
 		damages.Set(u->armorType, amount);
-		u->DoDamage(damages, ZeroVector, U(attacker), weaponDef, -1);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+		u->DoDamage(damages, ZeroVector, U(attacker), weaponDef, -1);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
 	// Spring.SetUnitBlocking(unit, false, false, false)
 	void ClearBlocking(int32_t unit) override {
-		if (!Check::MayWrite()) return;
 		CUnit* u = U(unit);
 		if (u == nullptr) return;
 		u->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
@@ -221,14 +201,14 @@ public:
 	// gadgets sent it, until UnitFx draws the event (its OnDotTick is a stub; S21 flip review 2026-11-29)
 	void Show(const DotTick& tick) override {
 		DisplayEvents::Send(tick);
-		if (!Check::MayWrite() || !hooks.Push(hooks.dotTick)) return;
+		if (!hooks.Push(hooks.dotTick)) return;
 		lua_pushnumber(hooks.L, tick.unit);
 		lua_pushnumber(hooks.L, tick.pos[0]); lua_pushnumber(hooks.L, tick.pos[1]); lua_pushnumber(hooks.L, tick.pos[2]);
 		lua_pushnumber(hooks.L, tick.radius);
 		hooks.Call(5, "dotTick");   // KT1 lint: allow number-label the Lua arguments pushed
 	}
 	void HitEffect(int32_t weaponDef, const float (&pos)[3]) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.hitEffect)) return;
+		if (!hooks.Push(hooks.hitEffect)) return;
 		lua_pushnumber(hooks.L, weaponDef);
 		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1]); lua_pushnumber(hooks.L, pos[2]);
 		hooks.Call(4, "hitEffect");   // KT1 lint: allow number-label the Lua arguments pushed
@@ -267,8 +247,6 @@ public:
 	}
 	// Spring.SpawnProjectile(weaponDef, { pos, speed, owner, team }); team nil: Gaia
 	int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&v)[3], int32_t owner, int32_t team) override {
-		asked += 1;
-		if (!Check::MayWrite()) return NONE;
 		ProjectileParams params;
 		params.weaponDef = weaponDefHandler->GetWeaponDefByID(weaponDef);
 		if (params.weaponDef == nullptr) return NONE;
@@ -276,12 +254,11 @@ public:
 		params.speed = float3(v[0], v[1], v[2]);
 		params.ownerID = owner;
 		params.teamID = team != NONE ? team : teamHandler.GaiaTeamID();
-		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write gated by MayWrite above (FrameStart, as the Lua)
+		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as the Lua
 		return id == static_cast<unsigned int>(-1) ? NONE : static_cast<int32_t>(id);
 	}
 	// Spring.SetProjectileTarget(child, ...) and the child's flight (GG.CmbProjectiles.flights)
 	void SetAim(int32_t projectile, const ProjectileAim& aim) override {
-		if (!Check::MayWrite()) return;
 		CProjectile* p = P(projectile);
 		if (p != nullptr && p->weapon) {
 			CWeaponProjectile* w = static_cast<CWeaponProjectile*>(p);
@@ -314,20 +291,16 @@ public:
 		}
 	}
 	bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.flightWeave)) return false;
+		if (!hooks.Push(hooks.flightWeave)) return false;
 		lua_pushnumber(hooks.L, projectile);
 		lua_pushnumber(hooks.L, amplitude);
 		lua_pushnumber(hooks.L, everySteps);
 		return hooks.Call(3, "flightWeave");   // KT1 lint: allow number-label the Lua arguments pushed
 	}
 	void DeleteProjectile(int32_t projectile) override {
-		if (check) Check::Native(NAME, "split", projectile, 0, 0, static_cast<float>(asked));
-		asked = 0;
-		if (!Check::MayWrite()) return;
 		if (CProjectile* p = P(projectile)) p->Delete();
 	}
 	void BurstProjectile(int32_t projectile) override {
-		if (!Check::MayWrite()) return;
 		if (CProjectile* p = P(projectile)) p->Collision();
 	}
 
@@ -356,50 +329,44 @@ public:
 		return true;
 	}
 	float GroundHeight(float x, float z) override { return CGround::GetHeightReal(x, z, true); }
-	// Spring.SetUnitCrashing(u, true): a non-landed aircraft starts crashing; check: as it would be taken
+	// Spring.SetUnitCrashing(u, true): a non-landed aircraft starts crashing
 	bool StartCrash(int32_t unit) override {
 		CUnit* u = U(unit);
 		AAirMoveType* a = u != nullptr ? dynamic_cast<AAirMoveType*>(u->moveType) : nullptr;
 		if (a == nullptr) return false;
-		if (!Check::MayWrite()) return a->aircraftState != AAirMoveType::AIRCRAFT_LANDED;
-		if (a->aircraftState != AAirMoveType::AIRCRAFT_LANDED) a->SetState(AAirMoveType::AIRCRAFT_CRASHING);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+		if (a->aircraftState != AAirMoveType::AIRCRAFT_LANDED) a->SetState(AAirMoveType::AIRCRAFT_CRASHING);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 		return a->aircraftState == AAirMoveType::AIRCRAFT_CRASHING;
 	}
 	void SetNeutral(int32_t unit) override {
-		if (!Check::MayWrite()) return;
-		if (CUnit* u = U(unit)) u->SetNeutral(true);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+		if (CUnit* u = U(unit)) u->SetNeutral(true);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
 	// Spring.GiveOrderToUnit(u, CMD.STOP, {}, 0)
 	void StopOrder(int32_t unit) override {
-		if (!Check::MayWrite()) return;
 		CUnit* u = U(unit);
 		if (u == nullptr || u->commandAI == nullptr) return;
-		u->commandAI->GiveCommand(Command(CMD_STOP, 0), -1, true, true);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+		u->commandAI->GiveCommand(Command(CMD_STOP, 0), -1, true, true);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
 	// Spring.SetUnitSensorRadius(u, k, 0) for los, airLos, radar, sonar, seismic, in that order
 	void SensorsOff(int32_t unit) override {
-		if (!Check::MayWrite()) return;
 		CUnit* u = U(unit);
 		if (u == nullptr) return;
-		u->ChangeLos(u->realLosRadius = 0, u->realAirLosRadius);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
-		u->ChangeLos(u->realLosRadius, u->realAirLosRadius = 0);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
-		u->radarRadius = 0; losHandler->KT1MarkSensors(u);         // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
-		u->sonarRadius = 0; losHandler->KT1MarkSensors(u);         // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
-		u->seismicRadius = 0; losHandler->KT1MarkSensors(u);       // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+		u->ChangeLos(u->realLosRadius = 0, u->realAirLosRadius);   // KT1 lint: allow direct-write a call-in listener has no SimContext
+		u->ChangeLos(u->realLosRadius, u->realAirLosRadius = 0);   // KT1 lint: allow direct-write a call-in listener has no SimContext
+		u->radarRadius = 0; losHandler->KT1MarkSensors(u);         // KT1 lint: allow direct-write a call-in listener has no SimContext
+		u->sonarRadius = 0; losHandler->KT1MarkSensors(u);         // KT1 lint: allow direct-write a call-in listener has no SimContext
+		u->seismicRadius = 0; losHandler->KT1MarkSensors(u);       // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
 	// Spring.SetUnitShieldState(u, -1, false): the unit's shield weapon
 	void ShieldOff(int32_t unit) override {
-		if (!Check::MayWrite()) return;
 		CUnit* u = U(unit);
 		if (u == nullptr || u->shieldWeapon == nullptr) return;
-		static_cast<CPlasmaRepulser*>(u->shieldWeapon)->SetEnabled(false);   // KT1 lint: allow direct-write a call-in listener has no SimContext: MayWrite gates it above
+		static_cast<CPlasmaRepulser*>(u->shieldWeapon)->SetEnabled(false);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
 	// Spring.DestroyUnit(u, false, false)
 	void Destroy(int32_t unit) override {
-		if (!Check::MayWrite()) return;
-		if (CUnit* u = U(unit)) u->ForcedKillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write gated by MayWrite above (FrameStart, as the Lua)
+		if (CUnit* u = U(unit)) u->ForcedKillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write FrameStart, as the Lua
 	}
-	// GG.RemoveWithoutBlast[u]; clear: the bridge clears the mark it read (on mode; in check the Lua clears its own)
+	// GG.RemoveWithoutBlast[u]; clear: the bridge clears the mark it read
 	bool NoBlastMark(int32_t unit, bool clear) {
 		if (!hooks.Push(hooks.noBlast)) return false;
 		lua_pushnumber(hooks.L, unit);
@@ -415,16 +382,16 @@ public:
 	}
 	// GG.CargoDeath.Fall(u, team, attackerID, attackerTeam)
 	void CargoFall(int32_t unit, int32_t team, int32_t attacker, int32_t attackerTeam) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.cargoFall)) return;
+		if (!hooks.Push(hooks.cargoFall)) return;
 		lua_pushnumber(hooks.L, unit);
 		lua_pushnumber(hooks.L, team);
 		if (attacker != NONE) lua_pushnumber(hooks.L, attacker); else lua_pushnil(hooks.L);
 		if (attackerTeam != NONE) lua_pushnumber(hooks.L, attackerTeam); else lua_pushnil(hooks.L);
 		hooks.Call(4, "cargoFall");   // KT1 lint: allow number-label the Lua arguments pushed
 	}
-	// GG.Shields.Blast(x, y, z, radius, damage, type or "ordinary", -1, u): the bubbles absorb, so not in check
+	// GG.Shields.Blast(x, y, z, radius, damage, type or "ordinary", -1, u)
 	int32_t ShieldBlast(const float (&pos)[3], float radius, float damage, int32_t, int32_t source) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.shieldBlast)) return NONE;
+		if (!hooks.Push(hooks.shieldBlast)) return NONE;
 		// the blast's def: a falling unit's own (a contact), else the def it had at its death (the id may be in use again)
 		const CUnit* su = U(source);
 		const auto it = deadDef.find(source);
@@ -447,40 +414,34 @@ public:
 		lua_pushnumber(hooks.L, amount);
 		return hooks.CallNumber(3, "shelter", amount);   // KT1 lint: allow number-label the Lua arguments pushed
 	}
-	// REQ VET-001 R1: the native Veterancy when it runs, else GG.Vet.Credit
+	// REQ VET-001 R1
 	void CreditKill(int32_t attacker, float mass) override {
-		if (!Check::MayWrite()) return;
-		if (Veterancy::Active()) { Veterancy::Credit(attacker, mass); return; }
-		if (!hooks.Push(hooks.credit)) return;
-		lua_pushnumber(hooks.L, attacker);
-		lua_pushnumber(hooks.L, mass);
-		hooks.Call(2, "credit");   // KT1 lint: allow number-label the Lua arguments pushed
+		Veterancy::Credit(attacker, mass);
 	}
 	void CrashTrail(int32_t unit) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.crashTrail)) return;
+		if (!hooks.Push(hooks.crashTrail)) return;
 		lua_pushnumber(hooks.L, unit);
 		hooks.Call(1, "crashTrail");
 	}
 	void CrashBurst(const float (&pos)[3]) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.crashBurst)) return;
+		if (!hooks.Push(hooks.crashBurst)) return;
 		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1] + burstLift); lua_pushnumber(hooks.L, pos[2]);
 		hooks.Call(3, "crashBurst");   // KT1 lint: allow number-label the Lua arguments pushed
 	}
 	void Scorch(const float (&pos)[3]) override {
-		if (!Check::MayWrite() || !hooks.Push(hooks.scorch)) return;
+		if (!hooks.Push(hooks.scorch)) return;
 		lua_pushnumber(hooks.L, pos[0]); lua_pushnumber(hooks.L, pos[1]); lua_pushnumber(hooks.L, pos[2]);
 		hooks.Call(3, "scorch");   // KT1 lint: allow number-label the Lua arguments pushed
 	}
 	// the giant units' line (death_blast Blast's Spring.Echo)
 	void LogBlast(const BlastRecord& b) override {
-		if (!Check::MayWrite()) return;
 		const ::UnitDef* ud = unitDefHandler->GetUnitDefByID(b.unitDef);
 		LOG("[SPC14] %s blast of unit %d (%s) at (%.0f, %.0f) frame %d: %d units hit", BlastKindName(b.kind), b.unit,
 		    ud != nullptr ? ud->name.c_str() : "?", b.pos[0], b.pos[2], b.step, static_cast<int>(b.hits.size()));
 	}
 	// GG.SpcExp.log's entry: { frame, unit, def, team, kind, x, y, z, radius, damage, hits = { [unit] = { dist, amount, team } } }
 	void PushBlastLog(const BlastRecord& b) {
-		if (!Check::MayWrite() || !hooks.Push(hooks.blastLog)) return;
+		if (!hooks.Push(hooks.blastLog)) return;
 		lua_State* L = hooks.L;
 		lua_newtable(L);
 		LuaPushNamedNumber(L, "frame", b.step);

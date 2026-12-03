@@ -41,6 +41,8 @@ void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t opti
 void Param(CUnit& u, const char* name, float value, int32_t los = 0);     // SetUnitRulesParam; los 0: as it is
 void Param(CUnit& u, const char* name, const std::string& value, int32_t los = 0);
 void TeamParam(int32_t team, const char* name, float value, int32_t los = 0);   // SetTeamRulesParam
+void GameParam(const std::string& name, float value, int32_t los = 0);    // SetGameRulesParam
+void GameParam(const std::string& name, const std::string& value, int32_t los = 0);
 float ParamOf(const CUnit& u, const char* name, float none);              // GetUnitRulesParam of a number
 void Health(CUnit& u, float value);                                       // SetUnitHealth(u, value)
 void HealthAndBuild(CUnit& u, float health, float build);                 // SetUnitHealth(u, { health, build })

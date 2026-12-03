@@ -111,6 +111,10 @@ bool SupComGhosts::LuaOwned()
 	return (luaOwned && SettingOn());
 }
 
+void SupComGhosts::SetOwned(bool owned) { luaOwned = owned; }
+bool SupComGhosts::Remove(int allyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Remove(allyTeam, unitID); }
+bool SupComGhosts::Share(int fromAllyTeam, int toAllyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Share(fromAllyTeam, toAllyTeam, unitID); }
+
 static int SetDeadGhostsByLua(lua_State* L)
 {
 	luaOwned = luaL_checkboolean(L, 1);

@@ -237,8 +237,11 @@ bool LuaParser::Execute()
 	assert(initDepth == 0);
 	initDepth = -1;
 
-	// KT1 hook (T07): a baked root table replaces running the file
-	if (!bakedIndex.empty() && textChunk.empty() && !suppliedFile && bakedHooks.load != nullptr) {
+	// KT1 hook (T07): a baked root table replaces running the file. Every file parser that may read the game archive has
+	// the game's index (LUA-FREE DRAW): the index names the parser files that have a baked form.
+	if (bakedIndex.empty() && bakedHooks.load != nullptr && fileModes.find(SPRING_VFS_MOD[0]) != std::string::npos)
+		bakedIndex = bakedHooks.index;
+	if (!bakedIndex.empty() && !fileName.empty() && textChunk.empty() && !suppliedFile && bakedHooks.load != nullptr) {
 		std::string bakeError;
 		const int baked = bakedHooks.load(L, bakedIndex, fileName, fileModes, bakedFrom, bakeError);
 		if (baked < 0) {
@@ -360,7 +363,7 @@ bool LuaParser::RunRootChunk()
 		LuaUtils::CheckTableForNaNs(L, 1, fileName);
 
 		// KT1 hook (T07): dev-only dump of a def parser's root in the bake form
-		if (!bakedIndex.empty() && bakedHooks.dump != nullptr)
+		if (!bakedIndex.empty() && !fileName.empty() && bakedHooks.dump != nullptr)
 			bakedHooks.dump(L, 1, fileName);
 	}
 

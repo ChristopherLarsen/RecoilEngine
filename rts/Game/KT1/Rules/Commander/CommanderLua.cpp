@@ -3,14 +3,17 @@
 //   Values({ numbers: the order of Core/Commander/CommanderState.h Values })  Def(def, command, mobile, structure, death scale, regen)
 //   Created(u)  Destroyed(u)  Allow(u, cmd, player) -> allowed  BaseStores(team)  Frame(f, income a settle, extra mass, extra energy)
 //   MoveAllow(u, cmd, params, shift) -> allowed  MoveFrame(f)  ShotAllow(u, team) -> allowed  Auto(u, on)  ShotCreated(pro, owner)  ShotGone(pro)
-//   Impact(pro, x, y, z, attacker | nil)  ShotFrame(f)  Forget(u)  Died(u)  Unit(u) -> born, team, arriving, at start, dead | nil  Notes()
+//   Impact(pro, x, y, z, attacker | nil)  ShotFrame(f)  Forget(u)  Died(u)  Gone(u)  Unit(u) -> born, team, arriving, at start, dead | nil  Notes()
 
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
 
@@ -98,6 +101,15 @@ int LForget(lua_State* L) {
 	return 0;
 }
 int LMoveForget(lua_State* L) { Self(L)->state.direct.erase(Int(L, A1)); return 0; }
+// a command unit removed without dying: the look's mark alone
+int LGone(lua_State* L) {
+	Core::Fx::CommanderBlast m;
+	m.unit = Int(L, A1);
+	m.killStep = gs->frameNum;
+	m.noBlast = 1;
+	DisplayEvents::Send(m);
+	return 0;
+}
 int LDied(lua_State* L) { Self(L)->Died(Int(L, A1)); return 0; }
 int LUnit(lua_State* L) {
 	const Commander* r = Self(L);
@@ -119,7 +131,7 @@ void Commander::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Def", LDef}, {"Created", LCreated}, {"Destroyed", LDestroyed}, {"Allow", LAllow},
 		{"BaseStores", LBaseStores}, {"Frame", LFrame}, {"MoveAllow", LMoveAllow}, {"MoveFrame", LMoveFrame}, {"MoveForget", LMoveForget},
 		{"ShotAllow", LShotAllow}, {"Auto", LAuto}, {"ShotCreated", LShotCreated}, {"ShotGone", LShotGone}, {"Impact", LImpact},
-		{"ShotFrame", LShotFrame}, {"Forget", LForget}, {"Died", LDied}, {"Unit", LUnit}, {"Notes", LNotes}};
+		{"ShotFrame", LShotFrame}, {"Forget", LForget}, {"Died", LDied}, {"Gone", LGone}, {"Unit", LUnit}, {"Notes", LNotes}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

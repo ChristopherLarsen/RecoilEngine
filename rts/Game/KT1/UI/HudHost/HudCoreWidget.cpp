@@ -213,14 +213,6 @@ void SelectionEvent(lua_State* L) {      // INT-07: one event per real change, a
 	}
 	lua_settop(L, top);
 }
-bool DisplaySeen(lua_State* L) {         // WG.display (a later layer) arrives after this widget starts
-	if (state->scaleSeen) return false;
-	PushWg(L, {"display"});
-	state->scaleSeen = lua_toboolean(L, -1) != 0;
-	lua_pop(L, 1);
-	if (state->scaleSeen) state->displayRead = false;
-	return state->scaleSeen;
-}
 int LUpdate(lua_State* L) {              // the widget, dt
 	const float dt = static_cast<float>(lua_tonumber(L, 2));   // DESIGN: dt
 	state->iconAt += dt;
@@ -234,7 +226,6 @@ int LUpdate(lua_State* L) {              // the widget, dt
 		state->ecoAt = ECO_EVERY;
 		scale = EcoChanged(L);
 	}
-	scale = DisplaySeen(L) || scale;
 	if (scale) ApplyScale(L);
 	const float settle = Number(L, "needMinimap", 0.0f);
 	if (settle > 0.0f) {                 // the layout lands on the next RmlUi update

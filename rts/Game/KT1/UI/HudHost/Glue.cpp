@@ -2,6 +2,8 @@
 
 #include "Glue.h"
 
+#include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudKit.h"
 
 #include <algorithm>
@@ -195,6 +197,30 @@ std::vector<int> Selection(lua_State* L) {
 	return out;
 }
 void Push(lua_State* L, const std::string& text) { lua_pushlstring(L, text.data(), text.size()); }
+void Push(lua_State* L, const Data::Node& n) {
+	using Kind = Data::Node::Kind;
+	lua_checkstack(L, LUA_MINSTACK);
+	switch (n.kind) {
+		case Kind::Null: lua_pushnil(L); break;
+		case Kind::Bool: lua_pushboolean(L, n.boolean); break;
+		case Kind::Number: {
+			float v = 0.0f;
+			Data::ReadNumber(n.text, v);
+			lua_pushnumber(L, v);
+			break;
+		}
+		case Kind::String: Push(L, n.text); break;
+		case Kind::List:
+		case Kind::Object:
+			lua_newtable(L);
+			for (size_t i = 0; i < n.items.size(); ++i) {
+				Push(L, n.items[i]);
+				if (n.kind == Kind::List) lua_rawseti(L, -2, static_cast<int>(i) + 1);
+				else lua_setfield(L, -2, n.keys[i].c_str());
+			}
+			break;
+	}
+}
 std::string Text(lua_State* L, int table, const char* field) {
 	lua_getfield(L, table, field);
 	const std::string out = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
@@ -213,12 +239,52 @@ void SaveState(lua_State* L, const char* name, lua_CFunction save, lua_CFunction
 	CallWg(L, "saveState.Register", 3, 0);         // DESIGN: the name and the two functions
 }
 
+// the tutorial's step survives a save and load (ui_save_state.lua)
+int LTutorialSave(lua_State* L) {
+	lua_settop(L, 0);
+	if (Send(L, "HudTutorial", "save", 0) < 1) lua_newtable(L);
+	return 1;
+}
+int LTutorialLoad(lua_State* L) {
+	lua_settop(L, 1);
+	Send(L, "HudTutorial", "load", 1);
+	return 0;
+}
+void Tutorial(lua_State* L) { SaveState(L, "tut_ui", LTutorialSave, LTutorialLoad); }
+
+// harness clips (clip_at): another widget's "quitforce" waits until the clip is written
+int LCaptureSend(lua_State* L) {                   // upvalue: Spring.SendCommands
+	const int count = lua_gettop(L);
+	for (int i = 1; i <= count; ++i) {
+		if (lua_type(L, i) != LUA_TSTRING || !Core::HudKit::Lower(lua_tostring(L, i)).starts_with("quit")) continue;
+		const int n = Send(L, "HudCapture", "quit", 0);
+		const bool held = n > 0 && lua_toboolean(L, -1) != 0;
+		lua_settop(L, count);
+		if (held) return 0;
+		break;
+	}
+	lua_pushvalue(L, lua_upvalueindex(1));
+	lua_insert(L, 1);
+	lua_call(L, count, 0);
+	return 0;
+}
+void Capture(lua_State* L) {
+	lua_getfield(L, SPRING, "SendCommands");
+	lua_pushcclosure(L, LCaptureSend, 1);
+	lua_setfield(L, SPRING, "SendCommands");
+}
+
 bool Run(lua_State* L, const std::string& door) {
 	using Fn = void (*)(lua_State*);
 	static constexpr std::pair<const char*, Fn> ALL[] = {
 		{"orders", Orders}, {"unitpanel", UnitPanel}, {"unitpanelbands", UnitPanelBands}, {"unitdetail", UnitDetail}, {"access", Access},
 		{"select", Select}, {"build", Build}, {"chat", Chat}, {"infocard", InfoCard}, {"templates", Templates}, {"templatelists", TemplateLists},
-		{"placement", Placement}};
+		{"placement", Placement}, {"tutorial", Tutorial}, {"capturequit", Capture},
+		{"economy", Economy}, {"session", Session}, {"score", Score}, {"specbar", Specbar}, {"help", UnitValues}, {"buildtables", BuildTables},
+		{"rangefilters", RangeFilters}, {"rangelooks", RangeLooks}, {"buildkeys", BuildKeys}, {"buildkeytables", BuildKeyTables},
+		{"sound", Sound}, {"strategic", Strategic}, {"options", Options}, {"optionrows", OptionRows}, {"orderlines", OrderLines},
+		{"confirm", Confirm}, {"commandunit", CommandUnit}, {"minimapalerts", MinimapAlerts}, {"formation", Formation}, {"view", View}, {"camera", Camera},
+		{"frontgame", FrontGame}, {"frontmenu", FrontMenu}};
 	const auto found = std::find_if(std::begin(ALL), std::end(ALL), [&](const auto& f) { return door == f.first; });
 	if (found == std::end(ALL)) return false;
 	const int top = lua_gettop(L);                 // the bridge, WG and Spring are on the top: a door function's 1, 2 and 3

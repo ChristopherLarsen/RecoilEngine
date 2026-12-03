@@ -32,6 +32,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Lua/LuaParser.h"
 #include "Lua/SupComIntIndex.h"
+#include "Rendering/Units/SupComGhosts.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
@@ -68,6 +69,7 @@ void IntelCoverage::Start() {
 		LOG_L(L_FATAL, "[KT1] kt1_intelcoverage needs kt1_intel, kt1_intellos, kt1_intelfacts, kt1_intelmemory and kt1_economy on");
 		std::abort();
 	}
+	SupComGhosts::SetOwned(true);   // the rule drops the dead ghosts (new game and load alike: the opt-in is not saved)
 	stepsPerSecond = Core::Rate::StepsPerSecond();
 	state.book.Reset(unitHandler.MaxUnits());
 	state.indexCell.fill(INDEX_OFF);

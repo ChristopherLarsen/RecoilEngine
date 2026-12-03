@@ -93,6 +93,12 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 
+	// PlacementApi.h
+	static PlacementRule* Live();   // the running rule, else nullptr
+	void TakePoints(const std::vector<P::Deposit>& points, float cell);
+	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
+	void DropRecords() { placementState.records.clear(); }
+
 private:
 	// KT1Placement.cpp
 	void ReadDefs();

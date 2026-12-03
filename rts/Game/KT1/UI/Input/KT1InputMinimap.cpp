@@ -1,0 +1,223 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Overview-map input (code/LuaUI/Widgets/hud_mminput.lua; UI-GAP-005 v3): a left press moves the camera and keeps tracking, a right
+// press is the main view's smart order there, a double click recentres close, the wheel zooms the main camera at the map point,
+// live positioned alerts flash on the map.
+
+#include "InputPanel.h"
+
+#include "Game/KT1/KT1Register.h"
+#include "Rendering/GL/myGL.h"
+
+#include <array>
+#include <sstream>
+
+namespace KT1 {
+namespace {
+
+namespace I = Core::Input;
+namespace M = HudMatch;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "InputMinimap";
+constexpr float DOUBLE = 0.35f;           // DESIGN: UI-SPEC 11.2, seconds
+constexpr float QUICK_ZOOM = 1200.0f;     // PLACEHOLDER: camera distance
+constexpr float FLASH_HZ = 2.0f;          // PLACEHOLDER
+constexpr float PICK = 1.0f / 80.0f;      // PLACEHOLDER: of the map's longer side
+constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels
+constexpr float WHEEL_GLIDE = 0.3f;       // DESIGN: seconds
+constexpr int LOGGED = 40;                // DESIGN: log lines a game
+constexpr float FLASH_SHARE = 40.0f;      // DESIGN: a flash's radius is the map's longer side over this
+constexpr int FLASH_SIDES = 16;           // DESIGN
+
+class InputMinimap final: public InputPanel {
+public:
+	InputMinimap(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_minimap.lua (hud_mminput)")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		if (SwitchMode() != Mode::On) return {};
+		return {-44, {                    // DESIGN: the widget's layer
+			{"step", "", ""},
+			{"start", "", "start"},
+			{"shutdown", "minimap fullproxy 0", ""},
+			{"callin", "MousePress", "press"},
+			{"callin", "MouseMove", "move"},
+			{"callin", "MouseRelease", "release"},
+			{"callin", "MouseWheel", "wheel"},
+			{"callin", "DrawInMiniMap", "draw", {"minimapAlerts.Places"}},
+			{"api", "hudMinimapInput.Inside", "inside"},
+			{"api", "hudMinimapInput.ToWorld", "world"},
+			{"api", "hudMinimapInput.Click", "press"},
+			{"api", "hudMinimapInput.Drag", "move"},
+			{"api", "hudMinimapInput.Release", "release"},
+			{"api", "hudMinimapInput.ResetClick", "reset"},
+			{"api", "hudMinimapInput.Order", "order"},
+			{"api", "hudMinimapInput.RightRelease", "right"},
+			{"lua", "minimapalerts", ""},
+		}};
+	}
+	void Taken() override {
+		drag = false;
+		right.reset();
+		lastClick.reset();
+	}
+	void Update(float) override {}
+	int Event(const std::string& name) override {
+		const float x = ArgNumber(0), y = ArgNumber(1);
+		if (name == "press") return Answer(Press(x, y, ArgNil(2) ? Input::LEFT_BUTTON : static_cast<int>(ArgNumber(2))));   // DESIGN: argument place
+		if (name == "inside") return Answer(OnMap(x, y));
+		if (name == "wheel") return Answer(Wheel(ArgBool(0), ArgNil(1) ? 1.0f : ArgNumber(1)));
+		if (name == "order") return Answer(Order(x, y, static_cast<int>(ArgNumber(2)), 0));       // DESIGN: argument place
+		if (name == "world") return World(x, y);
+		if (name == "start") Command("minimap fullproxy 1");              // R3: a right click is the main view's order
+		else if (name == "move") {
+			if (drag) Look(ToWorld(x, y));
+		} else if (name == "right") RightRelease(x, y);
+		else if (name == "release") {
+			if (!ArgNil(2) && static_cast<int>(ArgNumber(2)) == Input::RIGHT_BUTTON) RightRelease(x, y);   // DESIGN: argument place
+			else if (std::exchange(drag, false)) Look(ToWorld(x, y));
+		} else if (name == "reset") lastClick.reset();
+		else if (name == "draw") Flashes();
+		return 0;
+	}
+
+private:
+	struct Right { float x = 0, y = 0; U::Spot at; std::vector<int> units; unsigned char options = 0; };
+
+	// a screen point on the map, clamped to it (R1)
+	std::optional<U::Spot> ToWorld(float x, float y) const {
+		const auto box = Map();
+		if (!box) return std::nullopt;
+		const auto size = Input::MapSize();
+		const float wx = std::clamp((x - box->x) / box->width, 0.0f, 1.0f) * size.x, wz = std::clamp(1.0f - (y - box->y) / box->height, 0.0f, 1.0f) * size.z;
+		return U::Spot{wx, U::Height(wx, wz), wz};
+	}
+	int World(float x, float y) const {
+		const auto at = ToWorld(x, y);
+		if (!at) return 0;
+		for (const float v: {at->x, at->y, at->z}) lua_pushnumber(L, v);
+		return 3;                          // DESIGN: results
+	}
+	static void Look(const std::optional<U::Spot>& at, std::optional<float> dist = std::nullopt) {
+		if (!at) return;
+		const auto camera = M::CameraState();
+		Input::State state{{"px", at->x}, {"py", at->y}, {"pz", at->z}, {"track", 0.0f}};
+		for (const char* key: {"dist", "height"}) if (dist && camera.state.contains(key)) state[key] = *dist;
+		Input::SetCamera(state);
+	}
+	void Log(const std::string& what, const U::Spot& at) {
+		if (logged++ < LOGGED) Echo("[MM-ORDER] " + what + " order at " + HudKit::Number(at.x, "%.0f") + "," + HudKit::Number(at.z, "%.0f"));
+	}
+
+	// R3: the armed order at the point (R2), else the main view's smart order there
+	bool Order(float x, float y, int button, unsigned char options) {
+		const auto units = M::Selection();
+		const auto at = units.empty() || !OnMap(x, y) ? std::nullopt : ToWorld(x, y);
+		if (!at) return false;
+		if (const int armed = U::ActiveId().value_or(0); armed > 0) {
+			Input::Give(L, units, armed, {at->x, at->y, at->z}, options);
+			Log("armed " + std::to_string(armed), *at);
+			if ((options & Input::SHIFT) == 0) Input::Disarm();           // REQ UI-139 v2 R2
+			return true;
+		}
+		if (button != Input::RIGHT_BUTTON) return false;
+		const auto size = Input::MapSize();
+		std::optional<std::pair<float, int>> pick;
+		for (const int u: Input::UnitsNear(L, at->x, at->z, std::max(size.x, size.z) * PICK)) {
+			const auto p = HudSites::Place(L, u);
+			const float d = p ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
+			if (p && (!pick || d < pick->first)) pick = {d, u};
+		}
+		if (pick && !Input::SameAllyTeam(pick->second)) Input::Give(L, units, Input::ATTACK, {static_cast<float>(pick->second)}, options);
+		else if (pick && !(units.size() == 1 && units.front() == pick->second)) Input::Give(L, units, Input::GUARD, {static_cast<float>(pick->second)}, options);
+		else {                             // a move waits for the release: a drag is a formation move, a click a move
+			right = Right{x, y, *at, units, options};
+			return true;
+		}
+		Log("smart", *at);
+		return true;
+	}
+	void RightRelease(float x, float y) {
+		const auto r = std::exchange(right, std::nullopt);
+		if (!r) return;
+		if (Past(x, y, r->x, r->y, DRAG) && r->units.size() > 1) {       // the formation's own path for a click with Ctrl
+			std::vector<HudKit::Value> args{r->at.x, r->at.y, r->at.z, static_cast<float>(r->options)};
+			for (const int u: r->units) args.emplace_back(static_cast<float>(u));
+			Call("WG.hudFormation.AtPoint", args);
+			Log("formation", r->at);
+		} else {
+			Input::Give(L, r->units, Input::MOVE, {r->at.x, r->at.y, r->at.z}, r->options);
+			Log("smart", r->at);
+		}
+	}
+	bool Press(float x, float y, int button) {
+		if (!OnMap(x, y)) return false;
+		const auto keys = U::Keys();
+		const unsigned char options = (keys.shift ? Input::SHIFT : 0) | (keys.ctrl ? Input::CTRL : 0) | (keys.alt ? Input::ALT : 0);
+		if ((button == Input::RIGHT_BUTTON || button == Input::LEFT_BUTTON) && Order(x, y, button, options)) return true;
+		if (button != Input::LEFT_BUTTON || U::ActiveId().value_or(0) != 0) return false;   // R2: an armed build: the engine proxy
+		const float now = HudKit::Now();
+		const auto at = ToWorld(x, y);
+		if (lastClick && now - *lastClick <= DOUBLE) {                    // R6
+			lastClick.reset();
+			Look(at, QUICK_ZOOM);
+			drag = false;
+			return true;
+		}
+		lastClick = now;
+		Call("WG.hudCamera.Remember");
+		Look(at);
+		drag = true;
+		return true;
+	}
+	// in: an eased move of the focus to the map point; a follow keeps its unit
+	bool Wheel(bool up, float value) const {
+		const auto camera = M::CameraState();
+		const auto m = Input::Mouse();
+		if (U::Keys().ctrl || camera.name != "kardashev" || !OnMap(m.x, m.y)) return false;
+		const float size = std::abs(value), notch = size > 0.0f && size < 1.0f ? size : 1.0f;
+		const auto mode = camera.state.find("trackMode");
+		const bool follows = mode != camera.state.end() && mode->second > 0.0f;
+		Input::SetCamera({{"wheel", up ? -notch : notch}});
+		if (const auto at = ToWorld(m.x, m.y); up && !follows && at) Input::SetCamera({{"px", at->x}, {"pz", at->z}}, Glide(WHEEL_GLIDE));
+		return true;
+	}
+
+	// R5; arguments: x, z of the live alerts. Coordinates: 0..1 across the map
+	void Flashes() const {
+		const auto places = ArgString(0);       // x z x z ...
+		if (hidden || places.empty()) return;
+		if (!Truthy("reducemotion") && static_cast<int>(HudKit::Now() * FLASH_HZ * 2.0f) % 2 == 1) return;   // DESIGN: half the time
+		const auto size = Input::MapSize();
+		const float radius = std::max(size.x, size.z) / FLASH_SHARE;
+		glPushMatrix();
+		glLoadIdentity();
+		glTranslatef(0.0f, 1.0f, 0.0f);
+		glScalef(1.0f / size.x, -1.0f / size.z, 1.0f);
+		glColor4f(0.95f, 0.3f, 0.2f, 0.95f);   // DESIGN: the alert flash
+		glLineWidth(2.0f);                 // DESIGN: pixels
+		std::istringstream in(places);
+		for (float x = 0.0f, z = 0.0f; in >> x >> z;) {
+			glBegin(GL_LINE_LOOP);
+			for (int i = 0; i < FLASH_SIDES; ++i) {
+				const float t = static_cast<float>(i) / static_cast<float>(FLASH_SIDES) * 2.0f * std::numbers::pi_v<float>;   // DESIGN: a turn
+				glVertex3f(x + std::cos(t) * radius, z + std::sin(t) * radius, 0.0f);
+			}
+			glEnd();
+		}
+		glLineWidth(1.0f);
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		glPopMatrix();
+	}
+
+	std::optional<Right> right;            // a right press on ground waiting for its release
+	std::optional<float> lastClick;
+	bool drag = false;
+	int logged = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(InputMinimap, 8306, InputMinimap)
+
+} // namespace KT1

@@ -49,7 +49,7 @@ int LValues(lua_State* L) {
 int LDef(lua_State* L) { Self(L)->state.defs[Int(L, A1)] = {Int(L, A2), Num(L, A3), luaL_checkstring(L, A4)}; return 0; }
 int LSingles(lua_State* L) {
 	PlantFall* r = Self(L);
-	if (lua_isstring(L, A1)) r->state.singlesOf.push_back({lua_tostring(L, A1), Ints(L, A2)});
+	if (lua_isstring(L, A1)) r->state.SetSingles(lua_tostring(L, A1), Ints(L, A2));
 	else r->state.anySingles = Ints(L, A2);
 	return 0;
 }

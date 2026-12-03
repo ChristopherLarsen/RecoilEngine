@@ -1,21 +1,21 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Veterancy: VetApi.h before step S26 (LUA-FREE H01): the system is not live, every answer is neutral.
+// KT1 Veterancy: the calls native rules make, answered by the running rule.
 
 #include "VetApi.h"
 
 namespace KT1::Veterancy {
+namespace { Detail::Answers* answers = nullptr; }
 
-bool Active() { return false; }
+void Detail::Provide(Answers* a) { answers = a; }
 
-int32_t Level(int32_t) { return 0; }
-bool Xp(int32_t, float&) { return false; }
-bool Mark(int32_t, Core::Veterancy::VetMark&) { return false; }
-bool Bounds(int32_t, float&, float&) { return false; }
-
-void Credit(int32_t, float) {}
-void CreditCargo(int32_t, int32_t, int32_t, int32_t) {}
-void Carry(int32_t, int32_t) {}
-void SetBase(int32_t, float) {}
-void SetCost(int32_t, float) {}
+bool Active() { return answers != nullptr && answers->Live(); }
+int32_t Level(int32_t unit) { return Active() ? answers->LevelOf(unit) : 0; }
+void Credit(int32_t unit, float mass) { if (Active()) answers->CreditUnit(unit, mass); }
+bool Xp(int32_t unit, float& xp) { return Active() && answers->XpOf(unit, xp); }
+void Carry(int32_t unit, bool hasXp, float xp, int32_t level) { if (Active()) answers->CarryUnit(unit, hasXp, xp, level); }
+void SetBase(int32_t unit, float health) { if (Active()) answers->SetBaseOf(unit, health); }
+void CreditCargo(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) {
+	if (Active()) answers->CreditCargoOf(transport, team, attacker, attackerTeam);
+}
 
 } // namespace KT1::Veterancy

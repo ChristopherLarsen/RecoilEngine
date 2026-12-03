@@ -17,6 +17,10 @@ namespace KT1::TimedRules {
 
 bool Active();   // the switch is on
 
+// the rule EcoFrame's (KT1TimedRules.cpp)
+void RunChargePass();                                                      // cmb_charge.lua's frame, at its layer
+void ChargeGranted(int32_t unit, int32_t weapon, float want, float share); // the economy's answer to the rule's request
+
 // GG.Charge.Fire: true when the shot may fire (a complete charge, which it uses). Not live: false.
 bool ChargeFire(int32_t unit, int32_t weapon);
 void ChargeWind(int32_t unit, int32_t weapon, float progress);   // the wind-up's look (REQ CMB-001 R3)
@@ -32,6 +36,19 @@ void SetEffect(std::string_view name, Core::TimedRules::EffectFn fn, void* conte
 bool Arm(int32_t rule, int32_t unit, int32_t durationSteps);   // the later end stands
 void Disarm(int32_t rule, int32_t unit);
 int32_t DueStep(int32_t rule, int32_t unit);  // -1: not active
+
+// the rule's side (KT1TimedRules.cpp) hands its charge gate here when it starts: ChargeActive(), ChargeFire() and
+// ChargeWind() ask it; the rest stay neutral until their step.
+bool ChargeActive();
+namespace Detail {
+struct Answers {
+	virtual ~Answers() = default;
+	virtual bool Live() const = 0;                                   // switched on, not check
+	virtual bool OnChargeFire(int32_t unit, int32_t weapon) = 0;
+	virtual void OnChargeWind(int32_t unit, int32_t weapon, float progress) = 0;
+};
+void Provide(Answers* answers);
+} // namespace Detail
 
 } // namespace KT1::TimedRules
 

@@ -16,6 +16,7 @@ const Def* Find(int def);                               // UnitDefs[id]; null: n
 const Def* Named(const std::string& name);
 std::vector<int> BuildOptions(int def);                 // UnitDefs[id].buildOptions
 int Count();                                            // UnitDefs' highest id
+bool KnownFake(int unit);                               // an intel fake whose kind this client sees: its own army, allies, the full view
 bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
 const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit
 std::vector<int> OfTeam(int team);

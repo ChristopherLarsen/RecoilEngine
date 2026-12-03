@@ -99,6 +99,8 @@ namespace KT1 {
 		// a listed call-in other than GameFrame: its arguments are on the stack from index first; returns how many results it
 		// pushed. None (0) is "no answer": the pass gadget then answers an Allow* call-in yes and returns nothing from others.
 		virtual int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) { return 0; }
+		// a player's message to the rules (LuaRules' RecvLuaMsg), before Lua sees it; true: handled, nothing else gets it
+		virtual bool PlayerMessage(const std::string& msg, int player) { return false; }
 		// LUA-FREE H06 part 2, for a rule that declares Persist::Saved: its state at a save, read back after its Start on
 		// load. Load gets the version the save wrote and returns false to refuse it; it must read every byte Save wrote.
 		virtual uint32_t SaveVersion() const { return 1; }

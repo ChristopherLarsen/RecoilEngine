@@ -14,6 +14,8 @@
 #include "CommandAI/FactoryCAI.h"
 #include "CommandAI/MobileCAI.h"
 #include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
+#include "Game/KT1/Rules/UnitScript/CommanderScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
 
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
@@ -107,7 +109,7 @@ CUnit* CUnitLoader::LoadUnit(const UnitLoadParams& params)
 		}
 
 		// A malformed native script must leave no half-initialized unit for a frame callback to see.
-		if (!CKT1AraCommanderScript::Prepare(*ud))
+		if (!CKT1AraCommanderScript::Prepare(*ud) || !CKT1UnitScript::Prepare(*ud) || !CKT1CommanderScript::Prepare(*ud))
 			return nullptr;
 
 		unit = CUnitHandler::NewUnit(ud);

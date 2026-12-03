@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Host/Check.h"
 #include "Lua/LuaHandle.h"
@@ -290,10 +291,26 @@ int FeatureDamaged(lua_State* L) {
 	const Check::Running scope(NAME, system->Checking());
 	const int feature = luaL_checkint(L, 1);
 	const bool byWeapon = lua_isnumber(L, 3) && lua_toint(L, 3) >= 0;
-	const float damage = system->Core().FeatureDamaged(feature, luaL_checkfloat(L, 2), byWeapon, system->World());
+	const float damage = system->Core().FeatureDamaged(feature, MatchFreezeApi::Frozen() ? 0.0f : luaL_checkfloat(L, 2), byWeapon, system->World());
 	Give(system->Checking(), "damage", feature, 0, 0, damage);
 	lua_pushnumber(L, damage);
 	return 1;
+}
+
+int NoWreckMark(lua_State* L) {
+	System* system = Caller(L);
+	if (system == nullptr) return 0;
+	const Check::Running scope(NAME, system->Checking());
+	system->Core().MarkNoWreck(luaL_checkint(L, 1));
+	return 0;
+}
+
+int NoOverkillMark(lua_State* L) {
+	System* system = Caller(L);
+	if (system == nullptr) return 0;
+	const Check::Running scope(NAME, system->Checking());
+	system->Core().MarkNoOverkill(luaL_checkint(L, 1));
+	return 0;
 }
 
 int FeatureDestroyed(lua_State* L) {
@@ -317,6 +334,8 @@ void PushWrecksBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "LuaMade", LuaMade);
 	LuaPushRawNamedCFunc(L, "FeatureDamaged", FeatureDamaged);
 	LuaPushRawNamedCFunc(L, "FeatureDestroyed", FeatureDestroyed);
+	LuaPushRawNamedCFunc(L, "NoWreck", NoWreckMark);
+	LuaPushRawNamedCFunc(L, "NoOverkill", NoOverkillMark);
 }
 
 } // namespace KT1::Wrecks

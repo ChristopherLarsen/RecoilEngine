@@ -455,6 +455,15 @@ int PlacementRule::LPoints(lua_State* L) {
 }
 
 // PlacementApi.h
+PlacementRule* PlacementRule::Live() {
+	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
+	return r != nullptr && r->Enabled() ? r : nullptr;
+}
+void PlacementRule::TakePoints(const std::vector<P::Deposit>& points, float cell) {
+	placementState.points = points;
+	placementState.pointCell = cell;
+	placementState.havePoints = true;
+}
 bool SiteRefused(int def, float x, float z, int facing) {
 	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
 	return r != nullptr && r->Enabled() && r->IsStructure(def) && r->Check(-1, def, x, z, facing, nullptr, false) != P::Reason::NONE;
@@ -463,6 +472,15 @@ bool SiteRefused(int def, float x, float z, int facing) {
 } // namespace KT1::PlacementImpl
 
 namespace KT1 {
+void Placement::SetPoints(const std::vector<Core::Placement::Deposit>& points, float cell) {
+	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->TakePoints(points, cell);
+}
+void Placement::PaysFeatureEnergy(bool on) {
+	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->TakePays(on);
+}
+void Placement::DropRecords() {
+	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->DropRecords();
+}
 bool Placement::SiteRefused(int def, float x, float z, int facing) { return PlacementImpl::SiteRefused(def, x, z, facing); }
 
 

@@ -3,18 +3,11 @@
 // (CMB-017), the per-unit timer walks of cmb_stun.lua, cmb_charge.lua and cmb_crush.lua, on one DueWheel.
 //
 // Replaces:   cmb_stun; cmb_charge; cmb_crush (each stands down when this is on: Spring.KT1.Mode("TimedRules") == "on")
-// Switch:     mod option kt1_timedrules = 0 / 1 / check; unset: the family's kt1_fam_combat
+// Switch:     mod option kt1_timedrules = 0 / 1; unset: the family's kt1_fam_combat
 // Config:     gamedata/kt1/timedrules.lua (the stun roster and the fixtures), or data/kt1/timedrules.json
 // Hooks:      SimHooks Explosion (StunExplosion, inside the call as cmb_stun's), UnitDestroyed (each gadget's)
 // Phase:      FrameStart: new units from the events, then RunDue, RunCrush, RunCharges: the gadgets' GameFrame order
 //             (layer 0, by name: "Combat stun", "Crushing", "Weapon charge"; C-TMR-1, C-TMR-2)
-// Check:      compute only; every World write asks Check::MayWrite. Keys, what the rule feeds the engine and the Lua:
-//               paralyze (unit, 0, step)        the paralysis set (a stun) or cleared (its end)
-//               crush (victim, crusher, step)   a crushed unit
-//               energy (unit, weapon, step)     a charge's energy request
-//               fire (unit, weapon, step)       the charge gate's answer
-//               drawn (unit, weapon, step)      the charge after the economy's answer
-//             In check the Lua's gate and the economy's answers are handed to the rule (ChargeFire, ChargeGrant).
 // Lua (synced handles only): Spring.KT1.TimedRules.ChargeFire, ChargeWind, ChargeGrant, Stunned, SetStunEnabled,
 //   Hooks({ energyRequest = fn(teamID, want, unitID, weapon), look = fn(kind, unitID, weapon, progress) }), Debug.StunEnd, Debug.StunLog, Debug.Charge,
 //   Debug.SetCharge, Debug.KeepShots, Debug.Shots (TimedRulesBridge.h)
@@ -22,15 +15,16 @@
 //             Hooks refs). Rebuilt at Start, not saved: the config, the defs and params, the row ids and effects.
 // Doc:        game-build docs/engine/rules/timedrules.md
 
+#include "TimedRulesApi.h"
 #include "TimedRulesLuaRef.h"
 
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Core/TimedRules/TimedRule.h"
 #include "Game/KT1/Core/TimedRules/TimedSave.h"
 #include "Game/KT1/Core/TimedRules/TimedState.h"
-#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
@@ -94,7 +88,6 @@ bool Is(const spring::unordered_map<std::string, std::string>& cp, const char* k
 
 class EngineWorld final : public TimedWorld {
 public:
-	bool check = false;
 	lua_State* L = nullptr;                 // the synced Lua that registered energyRequest
 	uint8_t handle = 0;                     // which one (LuaHandleOf), for a save
 	int energyRequest = LUA_NOREF;
@@ -158,20 +151,16 @@ public:
 	}
 	// Spring.SetUnitHealth(u, { paralyze = damage })
 	void SetParalyze(int32_t u, float damage) override {
-		if (check) Check::Native(NAME, "paralyze", u, 0, gs->frameNum, damage);
-		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
 		const float ref = modInfo.paralyzeOnMaxHealth ? x->maxHealth : x->health;
-		if ((x->paralyzeDamage = std::max(0.0f, damage)) > ref) x->SetStunned(true);   // KT1 lint: allow direct-write as Spring.SetUnitHealth paralyze, gated by MayWrite above
+		if ((x->paralyzeDamage = std::max(0.0f, damage)) > ref) x->SetStunned(true);   // KT1 lint: allow direct-write as Spring.SetUnitHealth paralyze
 	}
 	// Spring.DestroyUnit(u, false, false, attacker)
 	void Destroy(int32_t u, int32_t attacker) override {
-		if (check) Check::Native(NAME, "crush", u, attacker, gs->frameNum, 1.0f);
-		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
-		x->ForcedKillUnit(U(attacker), false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write a call-in-free phase write, gated by MayWrite above
+		x->ForcedKillUnit(U(attacker), false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write a call-in-free phase write
 	}
 	bool StunParam(int32_t u) override {
 		const CUnit* x = U(u);
@@ -183,7 +172,6 @@ public:
 	}
 	// Spring.SetUnitRulesParam(u, "stun_enabled", on and 1 or 0)
 	void WriteStunParam(int32_t u, bool on) override {
-		if (!Check::MayWrite()) return;
 		CUnit* x = U(u);
 		if (x == nullptr) return;
 		const bool fresh = x->modParams.find(STUN_PARAM) == x->modParams.end();
@@ -193,8 +181,8 @@ public:
 	}
 	// GG.Eco.Request(team, 0, want, callback), through the glue's energyRequest hook
 	void RequestEnergy(int32_t team, float want, int32_t unit, int32_t weapon) override {
-		if (check) Check::Native(NAME, "energy", unit, weapon, gs->frameNum, want);
-		if (!Check::MayWrite() || L == nullptr || energyRequest == LUA_NOREF) return;
+		if (EcoFrameApi::Active()) return EcoFrameApi::RequestCharge(team, want, unit, weapon);
+		if (L == nullptr || energyRequest == LUA_NOREF) return;
 		lua_rawgeti(L, LUA_REGISTRYINDEX, energyRequest);
 		lua_pushnumber(L, team); lua_pushnumber(L, want); lua_pushnumber(L, unit); lua_pushnumber(L, weapon);
 		if (lua_pcall(L, 4, 0, 0) != 0) {   // KT1 lint: allow number-label the Lua arguments pushed
@@ -206,7 +194,7 @@ public:
 	void Show(const ChargeFired& e) override { DisplayEvents::Send(e); Look("chg_fire", e.unit, e.weapon, 0.0f, false); }
 	// the glue's look hook: SendToUnsynced(kind, unit, weapon[, progress]) as cmb_charge's Tell (UnitFx's OnCharge is a stub)
 	void Look(const char* kind, int32_t u, int32_t n, float progress, bool withProgress) {
-		if (!Check::MayWrite() || L == nullptr || look == LUA_NOREF) return;
+		if (L == nullptr || look == LUA_NOREF) return;
 		lua_rawgeti(L, LUA_REGISTRYINDEX, look);
 		lua_pushstring(L, kind); lua_pushnumber(L, u); lua_pushnumber(L, n);
 		if (withProgress) lua_pushnumber(L, progress); else lua_pushnil(L);
@@ -225,10 +213,29 @@ private:
 	std::vector<CUnit*> scratch;
 };
 
-class TimedRulesRule : public Rule {
+constexpr const char* STUN_PASS = "Combat stun";
+constexpr const char* CRUSH_PASS = "Crushing";
+
+class TimedRulesRule : public Rule, public TimedRules::Detail::Answers {
 public:
-	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (yes), sees intel's fakes (no)
-	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, true, false, Core::Registry::Persist::Saved}) {}
+	// the last three: on by default (yes, the flip: proven 2026-11-28), honours the check-mode contract (no), sees intel's fakes (no)
+	// H07: cmb_stun's and cmb_crush's places (the gadgets' names)
+	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({STUN_PASS, 0, {}}); out.push_back({CRUSH_PASS, 0, {}}); }
+	bool Driven() const { return driven || EcoFrameApi::Active(); }
+	void ChargePass() { if (Enabled()) RunCharges(state, Cx(), gs->frameNum, world); }
+	void Granted(int32_t unit, int32_t weapon, float want, float share) { if (Enabled()) ChargeGrant(state, Cx(), unit, weapon, want, share); }
+	void RunPass(const std::string& name, int) override {
+		if (!Driven()) return;
+		const TimedContext cx = Cx();
+		if (name == STUN_PASS) RunDue(state, cx, gs->frameNum, world);
+		else if (name == CRUSH_PASS) RunCrush(state, cx, gs->frameNum, world);
+	}
+	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, false, false, Core::Registry::Persist::Saved}) {}
+
+	// TimedRulesApi.h (the native unit scripts), given in Start
+	bool Live() const override { return Enabled(); }
+	bool OnChargeFire(int32_t u, int32_t n) override { return ChargeFire(state, Cx(), u, n, gs->frameNum, world); }
+	void OnChargeWind(int32_t u, int32_t n, float progress) override { ChargeWind(state, Cx(), u, n, progress, gs->frameNum, world); }
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -266,12 +273,11 @@ public:
 	}
 
 	void Start() override {
-		check = SwitchMode() == Mode::Check;
-		world.check = check;
 		params = MakeTimedParams(config, GAME_SPEED);
 		BuildDefs();
 		state.Init(MAX_UNITS, config);
 		Register();
+		TimedRules::Detail::Provide(this);
 		LOG("[KT1] %s: %d stun weapons, %d charged weapons, %d crusher defs; mode=%s", NAME, stunDefs, chargeDefs, crusherDefs,
 		    ModeName(SwitchMode()));
 	}
@@ -431,7 +437,7 @@ private:
 				const CUnit* x = unitHandler.GetUnit(e.id);
 				if (x != nullptr && !x->isDead && x->unitDef != nullptr && x->unitDef->id == e.def) TimedUnitCreated(state, cx, e.id, e.def);   // killed meanwhile: its destroy came first
 			});
-			if (driven) return;                                                        // the gadgets call Run
+			if (Driven()) return;                                                      // the gadgets call Run
 			RunDue(state, cx, c.frame, world);
 			RunCrush(state, cx, c.frame, world);
 			RunCharges(state, cx, c.frame, world);
@@ -451,8 +457,7 @@ private:
 	}
 	static int LRun(lua_State* L) {
 		TimedRulesRule* r = Self(L);
-		if (r == nullptr || !r->driven) return 0;
-		const Check::Running run(NAME, r->check);
+		if (r == nullptr || !r->Driven()) return 0;
 		const std::string pass = luaL_checkstring(L, 1);
 		const TimedContext cx = r->Cx();
 		if (pass == "stun") RunDue(r->state, cx, gs->frameNum, r->world);
@@ -464,31 +469,22 @@ private:
 	static int LChargeFire(lua_State* L) {
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		const int u = luaL_checkint(L, 1), n = luaL_checkint(L, 2);
 		const bool ok = ChargeFire(r->state, r->Cx(), u, n, gs->frameNum, r->world);
-		if (r->check) Check::Native(NAME, "fire", u, n, gs->frameNum, ok ? 1.0f : 0.0f);
 		lua_pushboolean(L, ok);
 		return 1;
 	}
 	static int LChargeWind(lua_State* L) {
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		ChargeWind(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkfloat(L, 3), gs->frameNum, r->world);
 		return 0;
 	}
 	static int LChargeGrant(lua_State* L) {
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		const int u = luaL_checkint(L, 1), n = luaL_checkint(L, 2);
 		ChargeGrant(r->state, r->Cx(), u, n, luaL_checkfloat(L, 3), luaL_checkfloat(L, 4));   // KT1 lint: allow number-label Lua argument positions
-		if (r->check) {
-			const Core::DenseIndex::Slot s = r->state.units.index.SlotOf(u);
-			if (s != Core::DenseIndex::NONE && n >= 1 && n <= MAX_UNIT_WEAPONS)
-				Check::Native(NAME, "drawn", u, n, gs->frameNum, r->state.charge[s][n - 1].drawn);
-		}
 		return 0;
 	}
 	static int LStunned(lua_State* L) {
@@ -500,7 +496,6 @@ private:
 	static int LSetStunEnabled(lua_State* L) {
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		SetStunEnabled(r->state, luaL_checkint(L, 1), lua_toboolean(L, 2) != 0, r->world);
 		return 0;
 	}
@@ -563,20 +558,16 @@ private:
 		return 0;
 	}
 	static int LKeepShots(lua_State* L) {
-		TimedRulesRule* r = Self(L);
-		if (r != nullptr) r->state.keepShots = lua_toboolean(L, 1) != 0;
+		if (TimedRulesRule* r = Self(L)) r->state.keepShots = lua_toboolean(L, 1) != 0;
 		return 0;
 	}
 	static int LShots(lua_State* L) {
 		TimedRulesRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const int u = luaL_checkint(L, 1);
+		const int u = luaL_checkint(L, 1); int i = 0;
 		lua_newtable(L);
-		int i = 0;
 		for (const ShotLogEntry& e : r->state.shotLog) {
-			if (e.unit != u) continue;
-			lua_pushnumber(L, e.step);
-			lua_rawseti(L, -2, ++i);
+			if (e.unit == u) { lua_pushnumber(L, e.step); lua_rawseti(L, -2, ++i); }
 		}
 		return 1;
 	}
@@ -586,12 +577,17 @@ private:
 	TimedDefs defs;
 	TimedState state;
 	EngineWorld world;
-	bool check = false;
 	bool driven = false;                       // the gadgets call Run at their places (Drive)
 	int stunDefs = 0, chargeDefs = 0, crusherDefs = 0;
 };
 
 } // namespace
+
+namespace TimedRules {
+static TimedRulesRule* Running() { return static_cast<TimedRulesRule*>(Registry::Get().Find(NAME)); }
+void RunChargePass() { if (TimedRulesRule* r = Running()) r->ChargePass(); }
+void ChargeGranted(int32_t unit, int32_t weapon, float want, float share) { if (TimedRulesRule* r = Running()) r->Granted(unit, weapon, want, share); }
+} // namespace TimedRules
 
 KT1_REGISTER_SYSTEM(TimedRules, 4200, TimedRulesRule)
 

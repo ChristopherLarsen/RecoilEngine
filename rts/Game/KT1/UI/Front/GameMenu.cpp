@@ -63,7 +63,7 @@ void GameMenu::ShowPage(const std::string& name) {
 	host.Echo("session page " + name);
 }
 void GameMenu::Go(const std::string& name) {
-	if (name == "options") {                   // Lua's option rows first
+	if (name == "options") {                   // the HUD's option rows first
 		wantOptions = true;
 		host.Ask("outside");
 	} else if (auto* s = Find(name)) {
