@@ -1,0 +1,80 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Formations: the rule class, shared by its files (KT1Formations.cpp says what it does).
+
+#ifndef KT1_RULES_FORMATIONS_RULE_H
+#define KT1_RULES_FORMATIONS_RULE_H
+
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Formations/FormationState.h"
+#include "Game/KT1/Core/Formations/GuardRings.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+
+namespace KT1 {
+
+class Formations : public Rule {
+public:
+	using Num = Core::Formations::Num;
+	struct Layout {
+		Core::Formations::LayoutValues values;
+		std::vector<Core::Formations::RankPoint> ranks;
+	};
+	struct MoveOrder {
+		Num x = 0, z = 0, fx = 0, fz = 0, kind = 0;
+		bool travel = true, shift = false;
+		int32_t order = 0;
+	};
+
+	Formations();
+	void LoadConfig(const LuaTable& t) override;
+	void Start() override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::Formations::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static Formations* Find();   // the running rule, else nullptr
+
+	// GG.Frm.Move: gives the units their slots
+	std::vector<Core::Formations::Slot> Move(const std::vector<int32_t>& units, const MoveOrder& o);
+	void UseFixture(const std::string& name);   // "": the running data set's (tests)
+
+	Core::Formations::State state;
+	Core::Formations::GuardValues guard;
+	bool hasGuard = false;   // the data set has guard values and the mod option leaves the rings on
+
+private:
+	struct Info {
+		Core::Formations::Member member;
+		Num turnRate = 0;
+		bool mobile = false, fly = false;
+	};
+	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
+	void NoteGuard(const Command& c, const CUnit& u);
+	void Serve();
+	void Lags();
+	void Rest(int32_t id, Core::Formations::HoldRecord& m, int32_t f);
+	void Retry(CUnit& u, Core::Formations::HoldRecord& m, Num off, int32_t f);
+	void Turn(CUnit& u, Core::Formations::HoldRecord& m, int32_t f);
+	void RingFrame(int32_t f);
+	void Rings(const CUnit& target, std::vector<int32_t> units);
+	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
+	void Uncap(int32_t unit, Core::Formations::HoldRecord& m);
+	void EndHold(int32_t unit);
+	const Info& InfoOf(const CUnit& u) const;
+
+	std::map<std::string, Layout> layouts;   // "": the running data set's; the rest fixtures
+	std::string layout;
+	std::vector<Info> infos;                 // by def id
+	bool issuing = false;                    // inside its own orders; not kept between calls
+};
+
+} // namespace KT1
+
+#endif

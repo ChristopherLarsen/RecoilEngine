@@ -1,24 +1,75 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 ORDERS: stubs behind OrdersApi.h (LUA-FREE H01; steps S05, S10 and S12 port them).
+// KT1 ORDERS: OrdersApi.h. The reads other families make of the family's state; the rest are stubs (LUA-FREE H01): no caller yet.
 
 #include "OrdersApi.h"
 
+#include <algorithm>
+
+#include "OrdersInternal.h"
+#include "Game/KT1/Host/SimContext.h"
+
 namespace KT1::Orders {
+
+namespace {
+
+namespace CO = Core::Orders;
+
+// the state and the unit's record, or false: the system is off or keeps none of it
+bool Kept(int unit, CO::State*& state, Core::DenseIndex::Slot& slot) {
+	state = Internal::State();
+	if (state == nullptr) return false;
+	slot = state->SlotOf(unit);
+	return slot != Core::DenseIndex::NONE;
+}
+const CO::FerryRoute* Route(int unit) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	return Kept(unit, s, slot) && s->ferry[slot].active ? &s->ferry[slot] : nullptr;
+}
+
+} // namespace
 
 bool IsAMove(const SimContext&, int) { return false; }
 int AMoveTarget(const SimContext&, int) { return -1; }
 void AmTargetOf(const SimContext&, int, std::vector<int>&) {}
 
 Core::Orders::Task GuardTask(const SimContext&, int) { return {}; }
-int GuardRepairOf(const SimContext&, int) { return -1; }
-int GuardShieldOf(const SimContext&, int) { return -1; }
-void GuardShields(const SimContext&, std::vector<std::pair<int, int>>&) {}
-void ClearGuardShield(const SimContext&, int) {}
-bool Refused(const SimContext&, int) { return false; }
+int GuardRepairOf(const SimContext&, int builder) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	return Kept(builder, s, slot) ? s->guardRepair[slot] : CO::NO_UNIT;
+}
+int GuardShieldOf(const SimContext&, int builder) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	return Kept(builder, s, slot) ? s->guardShield[slot] : CO::NO_UNIT;
+}
+void GuardShields(const SimContext&, std::vector<std::pair<int, int>>& out) {
+	const CO::State* s = Internal::State();
+	if (s == nullptr) return;
+	const size_t first = out.size();
+	for (int32_t slot = 0; slot < s->units.index.Size(); ++slot)
+		if (s->guardShield[slot] != CO::NO_UNIT) out.emplace_back(s->units.index.IdOf(slot), s->guardShield[slot]);
+	std::sort(out.begin() + static_cast<std::ptrdiff_t>(first), out.end());
+}
+void ClearGuardShield(const SimContext&, int builder) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	if (Kept(builder, s, slot)) s->guardShield[slot] = CO::NO_UNIT;
+}
+bool Refused(const SimContext& c, int unit) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	return Kept(unit, s, slot) && s->stripped[slot] != CO::NO_STEP && s->stripped[slot] >= c.frame - 1;
+}
 
 Core::Orders::FireState DefaultFireState(const SimContext&, int) { return Core::Orders::FireState::Hold; }
-Core::Orders::FireState FireStateOf(const SimContext&, int) { return Core::Orders::FireState::Free; }
-void SetFireState(const SimContext&, int, Core::Orders::FireState) {}
+Core::Orders::FireState FireStateOf(const SimContext&, int unit) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	return Kept(unit, s, slot) ? static_cast<CO::FireState>(s->fireState[slot]) : CO::FireState::Free;
+}
+void SetFireState(const SimContext&, int unit, Core::Orders::FireState state) { Internal::SetFireState(unit, state); }
 
 bool EngineEndsBlocked(const SimContext&, int) { return false; }
 bool EngineDropped(const SimContext&, float, float, float, bool, float, float, float, float) { return false; }
@@ -29,10 +80,15 @@ bool OrderFillBeyond(const SimContext&, float, float, float, float) { return fal
 bool TieNear(const SimContext&, float, float, float, float, float) { return false; }
 void MarkBlockChange(const SimContext&, float, float, float) {}
 
-bool HasFerry(const SimContext&, int) { return false; }
-int FerryMarker(const SimContext&, int) { return -1; }
+bool HasFerry(const SimContext&, int transport) { return Route(transport) != nullptr; }
+int FerryMarker(const SimContext&, int transport) {
+	const CO::FerryRoute* route = Route(transport);
+	return route != nullptr ? route->marker : CO::NO_UNIT;
+}
 int FerryEndMarker(const SimContext&, int) { return -1; }
-void FerryWaiting(const SimContext&, int, std::vector<int>&) {}
+void FerryWaiting(const SimContext&, int transport, std::vector<int>& units) {
+	if (const CO::FerryRoute* route = Route(transport)) units.insert(units.end(), route->waiting.begin(), route->waiting.end());
+}
 
 void NoteGoalCell(const SimContext&, int, const Core::Orders::GoalCellRecord&) {}
 std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(const SimContext&, int) { return {}; }

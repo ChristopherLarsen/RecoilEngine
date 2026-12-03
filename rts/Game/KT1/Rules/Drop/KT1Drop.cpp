@@ -145,6 +145,7 @@ public:
 		state.values.factor = cfg.GetFloat("salvo_time_step_factor", 0);
 		active = cfg.KeyExists("default_accel");   // the gadget does nothing without it
 		state.values.defaultAccel = cfg.GetFloat("default_accel", 0);
+		ownFactor = state.values.factor, ownAccel = state.values.defaultAccel, ownActive = active;
 	}
 
 	void ConfigValues(Data::Values& v) const override {
@@ -257,13 +258,20 @@ private:
 	static int LSetRules(lua_State* L) {
 		DropRule* r = Self(L);
 		if (r == nullptr) return 0;
+		if (lua_isnoneornil(L, 1)) {   // the config's own again (tests)
+			r->state.values.factor = r->ownFactor;
+			r->state.values.defaultAccel = r->ownAccel;
+			r->active = r->ownActive;
+			return 0;
+		}
 		r->state.values.factor = luaL_checkfloat(L, 1);
 		r->active = lua_isnumber(L, 2);
 		r->state.values.defaultAccel = r->active ? lua_tofloat(L, 2) : 0.0f;
 		return 0;
 	}
 
-	bool active = false;
+	bool active = false, ownActive = false;
+	float ownFactor = 0, ownAccel = 0;   // the config's (SetRules)
 	DR::DropState state;
 	EngineWorld world;
 };

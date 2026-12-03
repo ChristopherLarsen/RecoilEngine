@@ -25,14 +25,15 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/GroundShade/GroundShadeBridge.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
-#include "Lua/LuaParser.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
@@ -53,17 +54,19 @@ std::string ModOption(const std::string& key) {
 	return (it != options.end()) ? it->second : std::string();
 }
 
-// gamedata/map_list.lua's rows, as far as the biome needs them
+// data/map_list.json's rows, as far as the biome needs them
 std::vector<MapRow> ReadMapRows() {
 	std::vector<MapRow> rows;
-	LuaParser parser("gamedata/map_list.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	if (!parser.Execute()) return rows;
-	const LuaTable root = parser.GetRoot();
-	const int count = root.GetLength();
-	for (int i = 1; i <= count; ++i) {
-		const LuaTable m = root.SubTable(i);
-		rows.push_back({m.GetString("name", ""), m.GetString("title", ""), m.GetString("biome", "")});
-	}
+	CFileHandler file("data/map_list.json", SPRING_VFS_ZIP);
+	std::string text, error;
+	if (!file.FileExists() || !file.LoadStringData(text)) return rows;
+	Data::Node root;
+	if (!Data::ReadObject("{\"list\":" + text + "}", root, error)) return rows;   // its root is a list
+	const auto field = [](const Data::Node& m, const char* key) {
+		const Data::Node* v = m.Find(key);
+		return v == nullptr ? std::string() : v->text;
+	};
+	for (const Data::Node& m : root.items[0].items) rows.push_back({field(m, "name"), field(m, "title"), field(m, "biome")});
 	return rows;
 }
 

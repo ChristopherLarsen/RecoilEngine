@@ -6,6 +6,7 @@
 
 namespace KT1::MatchFreezeApi {
 bool Frozen();   // the match has ended and stands still
+bool Freeze();   // the match stops now; false: it had, or the rule is off
 }
 
 #endif

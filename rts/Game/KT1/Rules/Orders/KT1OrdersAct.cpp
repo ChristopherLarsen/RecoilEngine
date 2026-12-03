@@ -94,6 +94,26 @@ int LRingPlace(lua_State* L) {
 	return 0;
 }
 
+namespace Internal {
+void SetRing(int unit, int guarded, float dx, float dz) {
+	CO::RingView ring;
+	ring.guarded = guarded;
+	ring.dx = dx;
+	ring.dz = dz;
+	ring.settled = false;
+	Rings()[unit] = ring;
+}
+void DropRing(int unit) { Rings().erase(unit); }
+bool RingOf(int unit, int& guarded, float& dx, float& dz) {
+	const auto it = Rings().find(unit);
+	if (it == Rings().end()) return false;
+	guarded = it->second.guarded;
+	dx = it->second.dx;
+	dz = it->second.dz;
+	return true;
+}
+} // namespace Internal
+
 bool RingSettled(CO::UnitId unit, bool& settled) {
 	const auto it = Rings().find(unit);
 	if (it == Rings().end()) return false;

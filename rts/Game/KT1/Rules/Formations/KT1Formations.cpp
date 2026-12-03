@@ -1,525 +1,525 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Formations (version 1), CHECK MODE ONLY. Factory rally, factory guard on a factory, formation hold and
-// group guard rings (LUA-FREE S15, family GLUE; game-build docs/engine/families/GLUE.md). The four gadgets keep running
-// and keep deciding; at the compare points of GLUE.md section 5 they hand this rule their inputs and their answer, the
-// rule recomputes the answer with the Core (Core/Formations, Core/Rally) and counts compares and differences.
+// KT1 rule: Formations (version 2; LUA-FREE S15). Formation moves (REQ FRM-001 to FRM-004) and group guard rings (REQ FRM-005 R3).
 //
-// Replaces:   nothing yet (no flip): LuaRules/Gadgets/ord_rally.lua, fac_guard.lua, frm_formations.lua and
-//             frm_guard_rings.lua run in every mode and never stand down
-// Switch:     mod option kt1_formations = "" (default: off) / check. "1" (on) is not offered: there is no native
-//             behaviour; set anyway it runs as check (logged)
-// Config:     none (no data/kt1/formations.json): every value is handed in by the gadget at the compare point
-// Phases:     none; no events, no frame work
-// State:      the compare and difference counters only (not sim state: nothing in the sync checksum)
-// Writes:     none, in any mode
-// Persist:    Stateless: the rule holds no sim state; the counters are a log tally (a loaded game counts from zero), and
-//             every compared value comes in with the call
-// Check:      each compare also goes to Host/Check (Check::Add "Formations"), so the host's [KT1CHECK] totals carry it
-// Lua (synced handles only; each returns true when the native answer equals the Lua's, nothing when the rule is off):
-//   Spring.KT1.Formations.GuardAllow(unit, guard, orderedFactory, hasTarget, targetFactory, targetSelf, fromLua, luaCode)
-//       fac_guard AllowCommand (section 5 point 1); code 0 pass, 1 refuse, 2 assist
-//   Spring.KT1.Formations.Assist(unit, f, startF, at, waiting, n0, def, waitAt, alive, ownGuard, targetQueue,
-//       assistantBuilding, assistantHasBuild, targetBuilding, firstWaiting, luaAct)
-//       fac_guard GameFrame look (point 5); act 0 none, 1 release, 2 ask remove, 3 give assistant, 4 wait expired
-//   Spring.KT1.Formations.RallyAllow(unit, cmdID, numParams, px, pz, hasPos, fx, fz, xsize, zsize, targetValid,
-//       targetFactory, fromLua, luaKeep)          ord_rally AllowCommand (point 1)
-//   Spring.KT1.Formations.GroundExit(unit, facts, rally, luaOrders)   ord_rally GroundExit's order list (point 3)
-//   Spring.KT1.Formations.SidePoint(unit, fx, fz, facing, points, r1x, r1z, luaX, luaZ)   ord_rally R3d (point 3)
-//   Spring.KT1.Formations.EngineSteps(unit, queue, fx, fz, luaOnly)   ord_rally GroundExit's engine-steps-only return (point 3)
-//   Spring.KT1.Formations.RebuildDrops(unit, queue, rallyCmds, given, fly, side, sideTag, fx, fz, luaOk, luaDrops)
-//       ord_rally Rebuild, the pending exit's drop list (point 3)
-//   Spring.KT1.Formations.HoldEnds(unit, cmdID, ends, positional, px, pz, mx, mz, mu, player, luaEnds)
-//       frm_formations AllowCommand on a held member (point 1)
-//   Spring.KT1.Formations.LagWant(unit, mx, mz, ux, uz, dx, dz, mu, sum, n, slowest, ownSpeed, luaLag, luaWant)
-//       frm_formations lag boost per member per 0.2 s look (point 5)
-//   Spring.KT1.Formations.TurnStep(unit, mfx, mfz, dx, dz, turnRate, luaAngle)   frm_formations rest turn (point 5)
-//   Spring.KT1.Formations.GuardPlaces(target, gx, gz, mu, P, units, luaPlaces)   frm_guard_rings places (point 4)
-//   Spring.KT1.Formations.Total()     logs "[KT1] Formations check: compares=N diffs=M" (the gadgets' GameOver)
-// Determinism: computes only; floats in the Lua's order in Core; trig from the engine (math::cos / sin / atan2, the
-//             functions the Lua's math library calls); float compares bit for bit.
-// Doc:        game-build docs/engine/rules/formations.md
-// KT1 lint: allow-file number-label the bare numbers are Lua argument and table positions of the bridge calls, not game values
+// Replaces:   LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua
+// Switch:     mod option kt1_formations (default on)
+// Config:     gamedata/kt1/formations.lua (the layout's values, its fixtures, the guard values)
+// Timer:      KT1::Formations
+// Place:      the H07 passes "Formations" (layer 0) and "Group guard rings" (layer 3)
+// Lua:        Spring.KT1.Formations (FormationsLua.cpp), tests
+// Synced:     yes; saved (Persist::Saved)
+//
+// A formation move is the order CMD_FORMATION (destination, facing, kind, travel, order) given to every unit of a group in one frame: it
+// becomes one order a unit, to its slot. Layout, roles and the hold's decisions are Core/Formations.
+//
+// Differences from the Lua: a guard's ring place goes to the order turn at once (Orders::Internal::SetRing) and leaves when the guard dies.
+#pragma GCC optimize("fp-contract=off")
 
-#include <array>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <memory>
-#include <span>
-#include <string>
-#include <vector>
+#include <algorithm>
+#include <cstdlib>
 
-#include "Game/KT1/Core/Formations/FormationHold.h"
-#include "Game/KT1/Core/Formations/GuardRings.h"
-#include "Game/KT1/Core/Rally/FactoryGuard.h"
-#include "Game/KT1/Core/Rally/RallyCore.h"
-#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
-#include "Lua/LuaHandle.h"
-#include "Lua/LuaUtils.h"
+#include "Game/KT1/Rules/Formations/FormationsRule.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Lua/LuaParser.h"
+#include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/GroundMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
-#include "System/Log/ILog.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "System/MathConstants.h"
 #include "System/SpringMath.h"
+#include "System/StringHash.h"
+#include "System/TimeProfiler.h"
 
 namespace KT1 {
-namespace {
 
 namespace F = Core::Formations;
-namespace R = Core::Rally;
+
+namespace {
+
 using Num = F::Num;
 
 constexpr const char* NAME = "Formations";
-constexpr int32_t DIFF_LINES = 20;   // DESIGN: differences logged with their values; the rest only counted
+constexpr const char* MOVES = "Formations";
+constexpr const char* RINGS = "Group guard rings";
+constexpr int RING_LAYER = 3;               // DESIGN: the gadget's layer
+constexpr int32_t CMD_FORMATION = 39410;    // DESIGN (frm_layout.lua): its order
+constexpr float MU = 8;                     // DESIGN: elmos a map unit
+constexpr float LAG_S = 0.2f;               // DESIGN (frm_formations.lua)
+constexpr int32_t NO_RETRY = 10;            // DESIGN (frm_formations.lua): a unit sent to the destination does not try its slot
+constexpr size_t QUEUE_LOOK = 3;            // DESIGN (frm_guard_rings.lua): orders looked at for the guard
+constexpr char SPEED_KEY[] = "maxWantedSpeed";   // DESIGN: the move type's member (engine fact)
+constexpr size_t P_X = 0, P_Z = 2, P_FX = 3, P_FZ = 4, P_KIND = 5, P_TRAVEL = 6, P_ORDER = 7;   // DESIGN: the order's parameters
 
-enum Point : int32_t { GuardAllowPt, AssistPt, RallyAllowPt, GroundExitPt, SidePointPt, HoldEndsPt, LagWantPt, TurnStepPt, GuardPlacesPt, EngineStepsPt, RebuildDropsPt, POINTS };
-constexpr std::array<const char*, POINTS> POINT_NAMES = {
-	"guard_allow", "assist", "rally_allow", "ground_exit", "side_point", "hold_ends", "lag_want", "turn_step", "guard_places",
-	"engine_steps", "rebuild_drops"};
-
-bool Same(Num a, Num b) { return std::memcmp(&a, &b, sizeof(Num)) == 0; }   // bit for bit (GLUE.md section 5)
-
-// Lua argument readers (nil / missing: the default)
-Num Arg(lua_State* L, int i, Num def = 0) { return lua_isnumber(L, i) ? static_cast<Num>(lua_tonumber(L, i)) : def; }
-int32_t IntArg(lua_State* L, int i, int32_t def = 0) { return lua_isnumber(L, i) ? static_cast<int32_t>(lua_tonumber(L, i)) : def; }
-bool BoolArg(lua_State* L, int i) { return lua_toboolean(L, i) != 0; }
-int32_t Len(lua_State* L, int t) { return lua_istable(L, t) ? static_cast<int32_t>(lua_objlen(L, t)) : 0; }
-// t[k] of the table at index t (absolute)
-Num Field(lua_State* L, int t, int k, Num def = 0) {
-	lua_rawgeti(L, t, k);
-	const Num v = lua_isnumber(L, -1) ? static_cast<Num>(lua_tonumber(L, -1)) : def;
-	lua_pop(L, 1);
-	return v;
+std::string Custom(const UnitDef& def, const char* key) {
+	const auto it = def.customParams.find(key);
+	return it != def.customParams.end() ? it->second : std::string();
 }
-Num Named(lua_State* L, int t, const char* k, Num def = 0) {
-	lua_getfield(L, t, k);
-	const Num v = lua_isnumber(L, -1) ? static_cast<Num>(lua_tonumber(L, -1)) : def;
-	lua_pop(L, 1);
-	return v;
+F::Role RoleOf(const std::string& s) {
+	if (s == "front") return F::Role::Front;
+	if (s == "artillery") return F::Role::Artillery;
+	return s == "support" ? F::Role::Support : F::Role::Other;
 }
-bool NamedBool(lua_State* L, int t, const char* k) {
-	lua_getfield(L, t, k);
-	const bool v = lua_toboolean(L, -1) != 0;
-	lua_pop(L, 1);
-	return v;
+Num Footprint(const UnitDef& def) {
+	const std::string s = Custom(def, "frm_footprint");
+	return s.empty() ? static_cast<Num>(def.xsize) : std::strtof(s.c_str(), nullptr);
 }
-int Abs(lua_State* L, int i) { return (i > 0) ? i : lua_gettop(L) + i + 1; }
-
-R::Kind KindOf(int32_t cmd) {
+// what a slot can be given
+bool Positional(int32_t cmd) { return cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == Core::Orders::CUSTOM_AMOVE; }
+// player orders that end a member's hold (state toggles keep it)
+bool Ends(int32_t cmd) {
 	switch (cmd) {
-		case CMD_MOVE: return R::Kind::Move;
-		case CMD_FIGHT: return R::Kind::Fight;
-		case CMD_PATROL: return R::Kind::Patrol;
-		case CMD_GUARD: return R::Kind::Guard;
-		default: return R::Kind::Other;
+		case CMD_STOP: case CMD_ATTACK: case CMD_AREA_ATTACK: case CMD_GUARD: case CMD_REPAIR: case CMD_RECLAIM: case CMD_RESURRECT:
+		case CMD_CAPTURE: case CMD_LOAD_UNITS: case CMD_LOAD_ONTO: case CMD_UNLOAD_UNITS: case CMD_UNLOAD_UNIT: case CMD_MANUALFIRE:
+		case CMD_RESTORE: return true;
+		default: return Positional(cmd) || cmd < 0;
 	}
 }
-int32_t CmdOf(R::Kind k) {
-	switch (k) {
-		case R::Kind::Move: return CMD_MOVE;
-		case R::Kind::Fight: return CMD_FIGHT;
-		case R::Kind::Patrol: return CMD_PATROL;
-		case R::Kind::Guard: return CMD_GUARD;
-		default: return -1;
-	}
+float Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
+// MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed): false for any move type but ground
+bool SetSpeed(CUnit& u, float speed) {
+	CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u.moveType);
+	if (ground == nullptr) return false;
+	float value = speed;
+	ground->SetMemberValue(spring::LiteHash(SPEED_KEY, sizeof(SPEED_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write a rule without a check mode
+	return true;
+}
+// on the map and passable for the def (Spring.TestMoveOrder, terrain only)
+bool CanStand(const UnitDef& def, float x, float z) {
+	if (x < 0 || z < 0 || x > static_cast<float>(mapDims.mapx * SQUARE_SIZE) || z > static_cast<float>(mapDims.mapy * SQUARE_SIZE)) return false;
+	if (def.pathType == -1u) return false;
+	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(def.pathType);
+	if (md == nullptr) return !def.IsImmobileUnit();
+	const float3 pos(x, Height(x, z), z);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	return md->TestMoveSquare(query, pos, ZeroVector, true, false, true);
+}
+F::FormationParams ParamsOf(const std::vector<float>& p) {
+	const auto at = [&p](size_t i) { return i < p.size() ? p[i] : 0.0f; };
+	F::FormationParams out;
+	out.x = at(P_X);
+	out.z = at(P_Z);
+	out.fx = at(P_FX);
+	out.fz = at(P_FZ);
+	out.kind = at(P_KIND);
+	out.order = at(P_ORDER);
+	out.hasTravel = p.size() > P_TRAVEL;
+	out.travel = at(P_TRAVEL);
+	return out;
+}
+int32_t Live(const CCommandQueue& q) {   // of the first two: the unit's own orders
+	int32_t n = 0;
+	for (size_t i = 0; i < std::min<size_t>(q.size(), 2); ++i) n += q.at(i).IsInternalOrder() ? 0 : 1;   // DESIGN: two looked at
+	return n;
+}
+void Hold(int32_t unit, bool on) {
+	if (CUnit* u = Doors::Unit(unit)) Doors::Param(*u, "frm_hold", on ? 1.0f : 0.0f, Doors::ALLIED);
 }
 
-// exit points { {side, fwd}, ... } at index t
-void ReadPoints(lua_State* L, int t, std::vector<R::ExitPoint>& out) {
-	out.clear();
-	for (int32_t i = 1; i <= Len(L, t); ++i) {
-		lua_rawgeti(L, t, i);
-		const int p = lua_gettop(L);
-		if (lua_istable(L, p)) out.push_back({Field(L, p, 1), Field(L, p, 2)});
-		lua_pop(L, 1);
-	}
+// ---- config
+
+std::vector<F::StepPoint> Steps(const LuaTable& t) {
+	std::vector<F::StepPoint> out;
+	for (int i = 1; i <= t.GetLength(); ++i) out.push_back({t.SubTable(i).GetFloat(1, 0), t.SubTable(i).GetFloat(2, 0)});   // DESIGN: columns
+	return out;
 }
-
-// a unit's queue { {cmd, point, x, z, tag}, ... } at index t (Spring.GetUnitCommands, as ord_rally reads it)
-void ReadQueue(lua_State* L, int t, std::vector<R::QueueEntry>& out) {
-	out.clear();
-	for (int32_t i = 1; i <= Len(L, t); ++i) {
-		lua_rawgeti(L, t, i);
-		const int o = lua_gettop(L);
-		if (lua_istable(L, o)) {
-			R::QueueEntry e;
-			e.cmd = static_cast<int32_t>(Named(L, o, "cmd"));
-			e.move = e.cmd == CMD_MOVE;
-			e.waypoint = e.cmd == 39401;   // PARITY: ord_rally.lua 39401, the orders gadget's waypoint step
-			e.point = NamedBool(L, o, "point");
-			e.x = Named(L, o, "x");
-			e.z = Named(L, o, "z");
-			e.tag = static_cast<int32_t>(Named(L, o, "tag"));
-			out.push_back(e);
-		}
-		lua_pop(L, 1);
-	}
+std::vector<F::LandBlockRow> Land(const LuaTable& t) {
+	std::vector<F::LandBlockRow> out;
+	for (int i = 1; i <= t.GetLength(); ++i) out.push_back({t.SubTable(i).GetFloat(1, 0), t.SubTable(i).GetInt(2, 0)});   // DESIGN: columns
+	return out;
 }
-
-class Formations : public Rule {
-public:
-	Formations() : Rule(Info()) {}
-	static RuleInfo Info() {
-		RuleInfo i{NAME, 1, true, "none (check mode only: ord_rally, fac_guard, frm_formations, frm_guard_rings keep deciding)", false, true};
-		// no sim state: see the header (Persist)
-		i.persist = Core::Registry::Persist::Stateless;
-		return i;
+std::vector<F::NavalBlockRow> Naval(const LuaTable& t) {
+	std::vector<F::NavalBlockRow> out;
+	for (int i = 1; i <= t.GetLength(); ++i) {
+		const LuaTable r = t.SubTable(i);
+		out.push_back({r.GetFloat(1, 0), r.GetFloat(2, 0), r.GetInt(3, 0), r.GetInt(4, 0)});   // DESIGN: columns
 	}
-
-	void Start() override {
-		if (SwitchMode() == Mode::On) LOG("[KT1] Formations: kt1_formations=1 runs as check (no native behaviour before the flip)");
-	}
-
-	void PushLua(lua_State* L) override {
-		LuaPushRawNamedCFunc(L, "GuardAllow", LGuardAllow);
-		LuaPushRawNamedCFunc(L, "Assist", LAssist);
-		LuaPushRawNamedCFunc(L, "RallyAllow", LRallyAllow);
-		LuaPushRawNamedCFunc(L, "GroundExit", LGroundExit);
-		LuaPushRawNamedCFunc(L, "SidePoint", LSidePoint);
-		LuaPushRawNamedCFunc(L, "EngineSteps", LEngineSteps);
-		LuaPushRawNamedCFunc(L, "RebuildDrops", LRebuildDrops);
-		LuaPushRawNamedCFunc(L, "HoldEnds", LHoldEnds);
-		LuaPushRawNamedCFunc(L, "LagWant", LLagWant);
-		LuaPushRawNamedCFunc(L, "TurnStep", LTurnStep);
-		LuaPushRawNamedCFunc(L, "GuardPlaces", LGuardPlaces);
-		LuaPushRawNamedCFunc(L, "Total", LTotal);
-	}
-
-private:
-	long long compares[POINTS] = {};
-	long long diffs[POINTS] = {};
-	int32_t logged = 0;
-
-	bool Count(int32_t point, int32_t unit, bool same, const std::string& detail) {
-		++compares[point];
-		if (!same) ++diffs[point];
-		const std::string line = std::string(POINT_NAMES[point]) + " unit " + std::to_string(unit) + ": " + detail;
-		Check::Add(NAME, 1, same ? 0 : 1, same ? nullptr : line.c_str());
-		if (!same && logged < DIFF_LINES) {
-			++logged;
-			LOG("[KT1] Formations check diff frame %d %s", gs->frameNum, line.c_str());
-		}
-		return same;
-	}
-
-	void LogTotal() const {
-		long long n = 0, d = 0;
-		std::string per;
-		for (int32_t p = 0; p < POINTS; ++p) {
-			n += compares[p];
-			d += diffs[p];
-			per += " " + std::string(POINT_NAMES[p]) + "=" + std::to_string(compares[p]) + "/" + std::to_string(diffs[p]);
-		}
-		LOG("[KT1] Formations check: compares=%lld diffs=%lld (point=compares/diffs:%s)", n, d, per.c_str());
-	}
-
-	static std::string Fmt(const char* f, double a = 0, double b = 0, double c = 0, double d = 0) {   // KT1 lint: allow double (printf)
-		char buf[160];
-		std::snprintf(buf, sizeof(buf), f, a, b, c, d);
-		return buf;
-	}
-
-	static Formations* Self(lua_State* L) {
-		Formations* r = static_cast<Formations*>(Registry::Get().Find(NAME));
-		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
-	}
-	static int Push(lua_State* L, bool same) {
-		lua_pushboolean(L, same);
-		return 1;
-	}
-
-	// fac_guard AllowCommand
-	static int LGuardAllow(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		R::GuardFacts f;
-		f.guard = BoolArg(L, 2);
-		f.orderedFactory = BoolArg(L, 3);
-		f.hasTarget = BoolArg(L, 4);
-		f.targetFactory = BoolArg(L, 5);
-		f.targetSelf = BoolArg(L, 6);
-		f.fromLua = BoolArg(L, 7);
-		const int32_t lua = IntArg(L, 8);
-		const int32_t native = static_cast<int32_t>(R::AllowGuard(f));
-		return Push(L, r->Count(GuardAllowPt, IntArg(L, 1), native == lua, Fmt("native %.0f lua %.0f", native, lua)));
-	}
-
-	// fac_guard GameFrame, one look at one assistant (the record as it was before the look)
-	static int LAssist(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		const int32_t f = IntArg(L, 2), startF = IntArg(L, 3);
-		R::AssistRecord rec;
-		rec.at = IntArg(L, 4);
-		rec.waiting = BoolArg(L, 5);
-		rec.n0 = IntArg(L, 6);
-		rec.def = IntArg(L, 7);
-		rec.waitAt = IntArg(L, 8);
-		R::AssistFacts a;
-		a.alive = BoolArg(L, 9);
-		a.ownGuard = BoolArg(L, 10);
-		a.targetQueue = IntArg(L, 11);
-		a.assistantBuilding = BoolArg(L, 12);
-		a.assistantHasBuild = BoolArg(L, 13);
-		a.targetBuilding = BoolArg(L, 14);
-		a.firstWaiting = IntArg(L, 15);
-		const int32_t lua = IntArg(L, 16);
-		const int32_t native = static_cast<int32_t>(R::AssistStep(rec, a, f, startF));
-		return Push(L, r->Count(AssistPt, IntArg(L, 1), native == lua, Fmt("frame %.0f native %.0f lua %.0f", f, native, lua)));
-	}
-
-	// ord_rally AllowCommand on a factory
-	static int LRallyAllow(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		R::AllowFacts a;
-		a.factory = true;   // the gadget asks for factories only
-		a.kind = KindOf(IntArg(L, 2));
-		a.numParams = IntArg(L, 3, -1);
-		a.px = Arg(L, 4);
-		a.pz = Arg(L, 5);
-		a.hasPosition = BoolArg(L, 6);
-		a.fx = Arg(L, 7);
-		a.fz = Arg(L, 8);
-		a.xsize = IntArg(L, 9);
-		a.zsize = IntArg(L, 10);
-		a.targetValid = BoolArg(L, 11);
-		a.targetFactory = BoolArg(L, 12);
-		a.fromLua = BoolArg(L, 13);
-		const bool lua = BoolArg(L, 14);
-		const bool native = R::AllowRally(a) == R::Allow::Keep;
-		return Push(L, r->Count(RallyAllowPt, IntArg(L, 1), native == lua, Fmt("cmd %.0f keep native %.0f lua %.0f", IntArg(L, 2), native, lua)));
-	}
-
-	// ord_rally GroundExit: facts { fx, fz, facing, facX, facZ, unitX, unitZ, points, rest, restX, restZ, restFacing,
-	// exitSide, exitFwd }, rally { {cmd, x, y, z, target, valid}, ... } or nil, luaOrders { {cmd, x, z, target, shift, internal}, ... }
-	static int LGroundExit(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr || !lua_istable(L, 2)) return 0;
-		const int t = Abs(L, 2);
-		std::vector<R::ExitPoint> points;
-		lua_getfield(L, t, "points");
-		ReadPoints(L, Abs(L, -1), points);
-		lua_pop(L, 1);
-		std::vector<R::RallyOrder> rally;
-		std::vector<uint8_t> valid;
-		const int rt = Abs(L, 3);
-		for (int32_t i = 1; i <= Len(L, rt); ++i) {
-			lua_rawgeti(L, rt, i);
-			const int o = lua_gettop(L);
-			R::RallyOrder ro;
-			ro.kind = KindOf(static_cast<int32_t>(Named(L, o, "cmd")));
-			ro.point = NamedBool(L, o, "point");
-			ro.x = Named(L, o, "x");
-			ro.y = Named(L, o, "y");
-			ro.z = Named(L, o, "z");
-			ro.target = static_cast<R::UnitId>(Named(L, o, "target", -1));
-			rally.push_back(ro);
-			valid.push_back(NamedBool(L, o, "valid") ? 1 : 0);
-			lua_pop(L, 1);
-		}
-		std::unique_ptr<bool[]> gvb(new bool[valid.size() + 1]);   // std::span<const bool> needs contiguous bools
-		for (size_t i = 0; i < valid.size(); ++i) gvb[i] = valid[i] != 0;
-		R::GroundExitFacts f;
-		f.fx = Named(L, t, "fx");
-		f.fz = Named(L, t, "fz");
-		f.facing = static_cast<int32_t>(Named(L, t, "facing"));
-		f.facXsize = static_cast<int32_t>(Named(L, t, "facX"));
-		f.facZsize = static_cast<int32_t>(Named(L, t, "facZ"));
-		f.unitXsize = static_cast<int32_t>(Named(L, t, "unitX"));
-		f.unitZsize = static_cast<int32_t>(Named(L, t, "unitZ"));
-		f.points = points;
-		f.rally = rally;
-		f.guardValid = std::span<const bool>(gvb.get(), valid.size());
-		f.rest = NamedBool(L, t, "rest");
-		f.restX = Named(L, t, "restX");
-		f.restZ = Named(L, t, "restZ");
-		f.restFacing = static_cast<int32_t>(Named(L, t, "restFacing"));
-		f.exitSide = Named(L, t, "exitSide", 4);   // DESIGN: ord_rally.lua `GV.EXIT_SIDE or 4`, map units
-		f.exitFwd = Named(L, t, "exitFwd", 4);     // DESIGN: ord_rally.lua `GV.EXIT_FWD or 4`, map units
-		std::vector<R::ExitOrder> out;
-		R::GroundExit(f, out);
-		const int lt = Abs(L, 4);
-		const int32_t n = Len(L, lt);
-		const int32_t unit = IntArg(L, 1);
-		bool same = n == static_cast<int32_t>(out.size());
-		std::string detail = Fmt("orders native %.0f lua %.0f", static_cast<double>(out.size()), n);   // KT1 lint: allow double (printf)
-		for (int32_t i = 1; same && i <= n; ++i) {
-			lua_rawgeti(L, lt, i);
-			const int o = lua_gettop(L);
-			const R::ExitOrder& e = out[static_cast<size_t>(i - 1)];
-			const int32_t cmd = static_cast<int32_t>(Named(L, o, "cmd"));
-			bool ok = cmd == CmdOf(e.order.kind) && NamedBool(L, o, "shift") == e.shift && NamedBool(L, o, "internal") == e.internal;
-			if (e.order.point) ok = ok && Same(Named(L, o, "x"), e.order.x) && Same(Named(L, o, "z"), e.order.z);
-			else ok = ok && static_cast<int32_t>(Named(L, o, "target", -1)) == e.order.target;
-			if (!ok) {
-				same = false;
-				detail = Fmt("order %.0f: native cmd %.0f x %.9g z %.9g", i, CmdOf(e.order.kind), e.order.x, e.order.z)
-					+ Fmt(" lua cmd %.0f x %.9g z %.9g", cmd, Named(L, o, "x"), Named(L, o, "z"));
-			}
-			lua_pop(L, 1);
-		}
-		return Push(L, r->Count(GroundExitPt, unit, same, detail));
-	}
-
-	// ord_rally GroundExit's early return: queue { {cmd, point, x, z, tag}, ... }, fx, fz, luaOnly (true: the engine's steps only)
-	static int LEngineSteps(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		std::vector<R::QueueEntry> q;
-		ReadQueue(L, Abs(L, 2), q);
-		std::vector<R::QueuedView> v;
-		for (const R::QueueEntry& c: q) v.push_back({c.move, c.point, c.x, c.z});
-		const bool native = R::EngineStepsOnly(v, Arg(L, 3), Arg(L, 4));
-		const bool lua = BoolArg(L, 5);
-		return Push(L, r->Count(EngineStepsPt, IntArg(L, 1), native == lua,
-			Fmt("queue %.0f only native %.0f lua %.0f", static_cast<double>(q.size()), native, lua)));   // KT1 lint: allow double (printf)
-	}
-
-	// ord_rally Rebuild (the pending exit's drops): queue as EngineSteps, rallyCmds { cmd, ... }, given, fly, side,
-	// sideTag (nil: none), fx, fz, luaOk, luaDrops { tag, ... }
-	static int LRebuildDrops(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		std::vector<R::QueueEntry> q;
-		ReadQueue(L, Abs(L, 2), q);
-		std::vector<int32_t> cmds;
-		const int ct = Abs(L, 3);
-		for (int32_t i = 1; i <= Len(L, ct); ++i) cmds.push_back(static_cast<int32_t>(Field(L, ct, i)));
-		std::vector<int32_t> drop;
-		const bool ok = R::RebuildDrops(q, cmds, IntArg(L, 4), BoolArg(L, 5), BoolArg(L, 6), lua_isnumber(L, 7) != 0, IntArg(L, 7),
-			Arg(L, 8), Arg(L, 9), drop);
-		const bool luaOk = BoolArg(L, 10);
-		const int dt = Abs(L, 11);
-		const int32_t n = Len(L, dt);
-		bool same = ok == luaOk && n == static_cast<int32_t>(drop.size());
-		std::string detail = Fmt("ok native %.0f lua %.0f drops native %.0f lua %.0f", ok, luaOk, static_cast<double>(drop.size()), n);   // KT1 lint: allow double (printf)
-		for (int32_t i = 1; same && i <= n; ++i) {
-			const int32_t lt = static_cast<int32_t>(Field(L, dt, i));
-			if (lt != drop[static_cast<size_t>(i - 1)]) {
-				same = false;
-				detail = Fmt("drop %.0f: native tag %.0f lua tag %.0f", i, drop[static_cast<size_t>(i - 1)], lt);
-			}
-		}
-		return Push(L, r->Count(RebuildDropsPt, IntArg(L, 1), same, detail));
-	}
-
-	// ord_rally UnitFromFactory (air and naval): R3d's side point
-	static int LSidePoint(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		std::vector<R::ExitPoint> points;
-		ReadPoints(L, Abs(L, 5), points);
-		R::RallyOrder first;
-		first.point = true;
-		first.x = Arg(L, 6);
-		first.z = Arg(L, 7);
-		Num x = 0, z = 0;
-		const bool has = R::SidePoint(Arg(L, 2), Arg(L, 3), IntArg(L, 4), points, first, x, z);
-		const Num lx = Arg(L, 8), lz = Arg(L, 9);
-		const bool same = has && Same(x, lx) && Same(z, lz);
-		return Push(L, r->Count(SidePointPt, IntArg(L, 1), same, Fmt("native %.9g,%.9g lua %.9g,%.9g", x, z, lx, lz)));
-	}
-
-	// frm_formations AllowCommand on a held member
-	static int LHoldEnds(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		F::HoldRecord m;
-		m.x = Arg(L, 7);
-		m.z = Arg(L, 8);
-		const bool native = F::OrderEndsHold(BoolArg(L, 3), BoolArg(L, 4), Arg(L, 5), Arg(L, 6), m, Arg(L, 9, 8), BoolArg(L, 10));
-		const bool lua = BoolArg(L, 11);
-		return Push(L, r->Count(HoldEndsPt, IntArg(L, 1), native == lua, Fmt("cmd %.0f ends native %.0f lua %.0f", IntArg(L, 2), native, lua)));
-	}
-
-	// frm_formations lag boost: the member's lag (from its slot and position) and the speed it wants
-	static int LLagWant(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		F::HoldRecord m;
-		m.x = Arg(L, 2);
-		m.z = Arg(L, 3);
-		const Num lag = F::Lag(m, Arg(L, 4), Arg(L, 5), Arg(L, 6), Arg(L, 7), Arg(L, 8, 8));
-		const int32_t n = IntArg(L, 10);
-		const Num luaLag = Arg(L, 13), luaWant = Arg(L, 14);
-		// the want from the Lua's own lag and sum, so one difference in a lag is not counted again in every want
-		const Num want = (n > 0) ? F::LagWant(luaLag, Arg(L, 9), n, Arg(L, 11), Arg(L, 12)) : Arg(L, 11);
-		const bool same = Same(lag, luaLag) && Same(want, luaWant);
-		return Push(L, r->Count(LagWantPt, IntArg(L, 1), same, Fmt("lag native %.9g lua %.9g want native %.9g lua %.9g", lag, luaLag, want, luaWant)));
-	}
-
-	// frm_formations rest turn: the heading set this frame
-	static int LTurnStep(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr) return 0;
-		const Num want = math::atan2(Arg(L, 2), Arg(L, 3));   // the Lua's math.atan2(m.fx, m.fz)
-		const Num have = math::atan2(Arg(L, 4), Arg(L, 5));   // math.atan2(dx, dz)
-		const Num a = F::TurnStep(want, have, Arg(L, 6));
-		const Num lua = Arg(L, 7);
-		return Push(L, r->Count(TurnStepPt, IntArg(L, 1), Same(a, lua), Fmt("angle native %.9g lua %.9g", a, lua)));
-	}
-
-	// frm_guard_rings GameFrame: P { first_ring, ring_places, squeeze, spacing_extra }; units { {id, x, z, fp}, ... } in
-	// ascending id; luaPlaces { [i] = {dx, dz} or false }
-	static int LGuardPlaces(lua_State* L) {
-		Formations* r = Self(L);
-		if (r == nullptr || !lua_istable(L, 5) || !lua_istable(L, 6) || !lua_istable(L, 7)) return 0;
-		const int target = IntArg(L, 1);
-		const Num gx = Arg(L, 2), gz = Arg(L, 3), mu = Arg(L, 4, 8);
-		const int pt = Abs(L, 5), ut = Abs(L, 6), lt = Abs(L, 7);
-		F::GuardValues P;
-		P.firstRing = static_cast<int32_t>(Named(L, pt, "first_ring", 1));
-		P.ringPlaces = static_cast<int32_t>(Named(L, pt, "ring_places", 6));
-		P.squeeze = Named(L, pt, "squeeze");
-		P.spacingExtra = Named(L, pt, "spacing_extra");
-		std::vector<F::GuardUnit> units;
-		std::vector<Num> fps;
-		for (int32_t i = 1; i <= Len(L, ut); ++i) {
-			lua_rawgeti(L, ut, i);
-			const int o = lua_gettop(L);
-			units.push_back({static_cast<F::UnitId>(Field(L, o, 1)), Field(L, o, 2), Field(L, o, 3)});
-			fps.push_back(Field(L, o, 4));
-			lua_pop(L, 1);
-		}
-		std::vector<F::RingPlace> places;
-		F::Places(fps, P, places);
-		std::vector<Num> cosA(places.size()), sinA(places.size());
-		for (size_t i = 0; i < places.size(); ++i) {
-			const Num a = places[i].angle * math::DEG_TO_RAD;   // the Lua's math.rad
-			cosA[i] = math::cos(a);
-			sinA[i] = math::sin(a);
-		}
-		std::vector<F::GuardPlace> out;
-		F::ChoosePlaces(places, cosA, sinA, gx, gz, units, mu, out);
-		bool all = true;
-		for (size_t i = 0; i < out.size(); ++i) {
-			lua_rawgeti(L, lt, static_cast<int>(i + 1));
-			const int o = lua_gettop(L);
-			const bool luaHas = lua_istable(L, o);
-			const Num ldx = luaHas ? Field(L, o, 1) : 0, ldz = luaHas ? Field(L, o, 2) : 0;
-			lua_pop(L, 1);
-			const F::GuardPlace& g = out[i];
-			const bool has = g.place >= 0;
-			const bool same = has == luaHas && (!has || (Same(g.dx, ldx) && Same(g.dz, ldz)));
-			all = r->Count(GuardPlacesPt, g.unit, same,
-				Fmt("target %.0f place native %.9g,%.9g", target, g.dx, g.dz) + Fmt(" lua %.9g,%.9g", ldx, ldz) + (has == luaHas ? "" : " (one side has none)")) && all;
-		}
-		return Push(L, all);
-	}
-
-	static int LTotal(lua_State* L) {
-		Formations* r = Self(L);
-		if (r != nullptr) r->LogTotal();
-		return 0;
-	}
-};
+	return out;
+}
+// gamedata/frm_values.lua's frm (the rank width as its table)
+Formations::Layout ReadLayout(const LuaTable& t) {
+	constexpr float SEPARATION = 2.25f;      // DESIGN: the layout's own
+	Formations::Layout out;
+	F::LayoutValues& v = out.values;
+	v.spacingExtra = t.GetFloat("spacing_extra", 0);
+	v.hasRankGap = t.GetInt("has_rank_gap", 0) != 0;
+	v.rankGap = t.GetFloat("rank_gap", 0);
+	v.blockWidth = t.GetInt("block_width", 1);
+	v.singleKindRankMax = t.GetInt("single_kind_rank_max", 0);
+	const LuaTable ranks = t.SubTable("rank_width");
+	for (int i = 1; i <= ranks.GetLength(); ++i) out.ranks.push_back({ranks.SubTable(i).GetFloat(1, 0), ranks.SubTable(i).GetFloat(2, 0)});   // DESIGN: columns
+	const LuaTable row = t.SubTable("row");
+	v.hasRow = row.IsValid();
+	v.rowCount = row.GetInt("count", 0);
+	const LuaTable slots = row.SubTable("slot_x");
+	for (int i = 1; i <= slots.GetLength(); ++i) v.rowSlotX.push_back(slots.GetFloat(i, 0));
+	v.rowSteps = Steps(row.SubTable("steps"));
+	const LuaTable blocks = t.SubTable("blocks");
+	v.hasBlocks = blocks.IsValid();
+	v.separation = blocks.GetFloat("separation", SEPARATION);
+	const LuaTable land = blocks.SubTable("land");
+	v.hasLand = land.IsValid();
+	v.landSteps = Steps(land.SubTable("steps"));
+	v.landA = Land(land.SubTable("A"));
+	v.landB = Land(land.SubTable("B"));
+	const LuaTable naval = blocks.SubTable("naval");
+	v.hasNaval = naval.IsValid();
+	v.navalStepFraction = naval.GetFloat("step_fraction", 0);
+	v.navalStepAbsolute = naval.GetFloat("step_absolute", 0);
+	v.navalLineBreak = naval.GetFloat("line_break", 0);
+	v.navalA = Naval(naval.SubTable("A"));
+	v.navalB = Naval(naval.SubTable("B"));
+	return out;
+}
 
 } // namespace
 
-// ORDER: 4700, no phase (Lua calls only); DESIGN: a free order after EconomyRules (4640)
+Formations::Formations() : Rule({NAME, 2, true, "LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua", true, false, false, Core::Registry::Persist::Saved}) {}   // DESIGN: version 2
+
+Formations* Formations::Find() {
+	Rule* r = Registry::Get().Find(NAME);
+	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Formations*>(r) : nullptr;
+}
+
+void Formations::LoadConfig(const LuaTable& t) {
+	layouts.clear();
+	layouts[""] = ReadLayout(t.SubTable("frm"));
+	const LuaTable fixtures = t.SubTable("fixtures");
+	for (int i = 1; i <= fixtures.GetLength(); ++i) layouts[fixtures.SubTable(i).GetString("name", "")] = ReadLayout(fixtures.SubTable(i).SubTable("frm"));
+	const LuaTable g = t.SubTable("guard");
+	hasGuard = g.IsValid();
+	guard.firstRing = g.GetInt("first_ring", 1);
+	guard.ringPlaces = g.GetInt("ring_places", guard.ringPlaces);
+	guard.squeeze = g.GetFloat("squeeze", 0);
+	guard.spacingExtra = g.GetFloat("spacing_extra", 0);
+}
+
+void Formations::Start() {
+	CTimeProfiler::RegisterTimer("KT1::Formations");
+	infos.assign(unitDefHandler->NumUnitDefs() + 1, {});
+	for (unsigned id = 1; id <= unitDefHandler->NumUnitDefs(); ++id) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(id));
+		if (def == nullptr) continue;
+		Info& i = infos[id];
+		const std::string role = Custom(*def, "frm_role");
+		i.member.def = static_cast<int32_t>(id);
+		i.member.role = role.empty() ? (def->NumWeapons() > 0 ? F::Role::Front : F::Role::Support) : RoleOf(role);
+		i.member.missile = Custom(*def, "frm_missile") == "1";
+		i.member.footprint = Footprint(*def);
+		i.member.speed = def->speed;
+		i.mobile = def->speed > 0;
+		i.fly = def->canfly;
+		i.turnRate = def->turnRate;
+	}
+}
+
+void Formations::Save(Core::Registry::Writer& w) const {
+	F::State copy = state;
+	Core::Registry::WalkOut a(w);
+	a(copy);
+}
+bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != F::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	return a.Ok();
+}
+
+void Formations::LuaPasses(std::vector<LuaPass>& out) const {
+	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitDestroyed"}});
+	out.push_back({RINGS, RING_LAYER, {"GameFrame", "AllowCommand", "UnitDestroyed"}});
+}
+
+void Formations::UseFixture(const std::string& name) { layout = layouts.count(name) > 0 ? name : std::string(); }
+
+const Formations::Info& Formations::InfoOf(const CUnit& u) const { return infos[u.unitDef->id]; }
+
+void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
+	issuing = true;
+	Doors::Order(u, cmd, params, options);
+	issuing = false;
+}
+
+void Formations::Uncap(int32_t unit, F::HoldRecord& m) {
+	CUnit* u = Doors::Unit(unit);
+	if (m.capped && u != nullptr) SetSpeed(*u, InfoOf(*u).member.speed);
+	m.capped = m.capPending = false;
+}
+
+void Formations::EndHold(int32_t unit) {
+	const auto it = state.held.find(unit);
+	if (it == state.held.end()) return;
+	Uncap(unit, it->second);
+	state.held.erase(unit);
+	Hold(unit, false);
+}
+
+// ------------------------------------------------------------------ the move
+
+std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o) {
+	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
+	std::vector<F::Member> members;
+	for (const int32_t id : units) {
+		const CUnit* u = Doors::Living(id);
+		if (u == nullptr || u->GetTransporter() != nullptr || !InfoOf(*u).mobile) continue;
+		if (std::any_of(members.begin(), members.end(), [id](const F::Member& m) { return m.id == id; })) continue;
+		F::Member m = InfoOf(*u).member;
+		m.id = id;
+		m.x = u->pos.x;
+		m.z = u->pos.z;
+		members.push_back(m);
+	}
+	const Layout& values = layouts[layout];
+	const F::RankWidthFn rankWidth = [&values](int32_t n) { return F::RankWidthTable(values.ranks, n); };
+	F::Plan plan;
+	F::MakePlan(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, plan);
+	const Num slowest = F::Slowest(members);
+	Num dx = 0, dz = 0;
+	F::RouteDirection(members, o.x, o.z, dx, dz);
+	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz);
+	for (const F::Slot& s : plan.slots) {
+		CUnit* u = Doors::Unit(s.id);
+		if (u == nullptr) continue;
+		float px = s.x, pz = s.z;
+		const bool fallback = !CanStand(*u->unitDef, px, pz);
+		if (fallback) {                     // section F item 6: to the destination; the HUD tells the player
+			px = o.x;
+			pz = o.z;
+			const auto& params = teamHandler.Team(u->team)->modParams;
+			const auto it = params.find("frm_unplaced");
+			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
+			Doors::TeamParam(u->team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
+		}
+		Give(*u, order, {px, Height(px, pz), pz}, o.shift ? SHIFT_KEY : 0);
+		u = Doors::Unit(s.id);
+		if (u == nullptr) continue;
+		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), InfoOf(*u).fly, slowest, InfoOf(*u).member.speed);
+		F::HoldRecord m;
+		m.x = px;
+		m.z = pz;
+		m.fx = plan.fx;
+		m.fz = plan.fz;
+		m.front = s.front;
+		m.queued = o.shift;
+		m.order = order;
+		m.retries = fallback ? NO_RETRY : 0;
+		m.group = group;
+		m.slowest = slowest;
+		state.groups[group].ids.push_back(s.id);
+		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
+		if (cap && o.shift) m.capPending = true;                              // from when this order is next
+		else if (cap && SetSpeed(*u, slowest)) m.capped = true;               // FRM-004 R3; a unit of another move type refuses
+		state.held[s.id] = m;
+		Hold(s.id, true);
+	}
+	state.DropEmptyGroups();
+	return plan.slots;
+}
+
+bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t player) {
+	const int32_t cmd = c.GetID();
+	std::vector<float> p;
+	for (unsigned i = 0; i < c.GetNumParams(); ++i) p.push_back(c.GetParam(i));
+	if (cmd == CMD_FORMATION) {
+		const bool shift = (c.GetOpts() & SHIFT_KEY) != 0;
+		const F::BatchKey key = F::KeyOf(team, ParamsOf(p), shift);
+		auto it = std::find_if(state.batches.begin(), state.batches.end(), [&key](const F::Batch& b) { return F::KeyOf(b.team, ParamsOf(b.params), b.shift) == key; });
+		if (it == state.batches.end()) it = state.batches.insert(it, {team, shift, p, {}});
+		if (std::find(it->units.begin(), it->units.end(), u.id) == it->units.end()) it->units.push_back(u.id);
+		return false;
+	}
+	const auto held = state.held.find(u.id);
+	if (held == state.held.end() || issuing) return true;
+	const bool point = Positional(cmd) && p.size() >= 3;   // DESIGN: x, y, z
+	if (F::OrderEndsHold(Ends(cmd), point, point ? p[0] : 0, point ? p[2] : 0, held->second, MU, player >= 0)) EndHold(u.id);   // DESIGN: x, z
+	return true;
+}
+
+// ------------------------------------------------------------------ the frame
+
+void Formations::RunPass(const std::string& name, int frame) {
+	const ScopedTimer timer(hashString("KT1::Formations"));
+	if (name == RINGS) {
+		RingFrame(frame);
+		return;
+	}
+	Serve();
+	if (frame % Core::Rate::Every(LAG_S) == 0) Lags();
+	std::vector<int32_t> keys;
+	for (const auto& [id, m] : state.held) keys.push_back(id);
+	for (const int32_t id : keys) {
+		const auto it = state.held.find(id);
+		if (it != state.held.end()) Rest(id, it->second, frame);
+	}
+}
+
+void Formations::Serve() {
+	const std::vector<F::Batch> list = std::move(state.batches);
+	state.batches.clear();
+	for (const F::Batch& b : list) {
+		const F::FormationParams p = ParamsOf(b.params);
+		MoveOrder o;
+		o.x = p.x;
+		o.z = p.z;
+		o.fx = p.fx;
+		o.fz = p.fz;
+		o.kind = p.kind;
+		o.travel = F::Travel(p.hasTravel, p.travel);
+		o.shift = b.shift;
+		o.order = static_cast<int32_t>(p.order);
+		Move(b.units, o);
+		++state.served;
+		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
+		Doors::GameParam("frm_units", static_cast<float>(b.units.size()), Doors::PUBLIC);
+	}
+}
+
+// FRM-001 v7 R10: a member that lags the group along the route goes faster than the slowest
+void Formations::Lags() {
+	state.DropEmptyGroups();
+	for (const auto& [key, g] : state.groups) {
+		std::vector<std::pair<int32_t, Num>> lags;
+		Num sum = 0;
+		for (const int32_t id : g.ids) {
+			const auto it = state.held.find(id);
+			const CUnit* u = Doors::Unit(id);
+			if (it == state.held.end() || it->second.group != key || !it->second.capped || u == nullptr) continue;
+			const Num lag = F::Lag(it->second, u->pos.x, u->pos.z, g.dx, g.dz, MU);
+			lags.emplace_back(id, lag);
+			sum = sum + lag;
+		}
+		for (const auto& [id, lag] : lags) {
+			CUnit* u = Doors::Unit(id);
+			F::HoldRecord& m = state.held[id];
+			const Num want = F::LagWant(lag, sum, static_cast<int32_t>(lags.size()), m.slowest, InfoOf(*u).member.speed);
+			if (m.boostSet && m.boost == want) continue;
+			m.boostSet = true;
+			m.boost = want;
+			SetSpeed(*u, want);
+		}
+	}
+}
+
+// FRM-003 R1: at rest, the turn to the facing; FRM-004 R3: the speed cap off on arrival
+void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr) {
+		state.held.erase(id);
+		return;
+	}
+	const CCommandQueue& q = Doors::Queue(*u);
+	if (m.capPending && q.size() <= 1) {                // a queued order is now the unit's own
+		m.capped = SetSpeed(*u, m.slowest);
+		m.capPending = false;
+	}
+	const Num off = F::OffSlot(m, u->pos.x, u->pos.z);
+	if (!F::OnSlot(off, MU)) m.settledSet = false;
+	const int32_t front = q.empty() ? 0 : q.front().GetID();
+	const bool own = front == m.order || front == CMD_MOVE || front == Core::Orders::CUSTOM_WAYPOINT;
+	switch (F::AtRest(m, Live(q) == 0, F::Stopped(u->speed.x, u->speed.z), off, MU, !q.empty(), own)) {
+		case F::RestStep::Retry: Retry(*u, m, off, f); break;
+		case F::RestStep::Turn: Turn(*u, m, f); break;
+		case F::RestStep::OtherOrder: EndHold(id); break;
+		default: break;
+	}
+}
+
+// stopped short or pushed off: the slot again. An order given may end the unit and its hold: the record is not used after it.
+void Formations::Retry(CUnit& u, F::HoldRecord& m, Num off, int32_t f) {
+	if (!F::RetryDue(m, f, GAME_SPEED)) return;
+	const float x = m.x, z = m.z;
+	const int32_t id = u.id;
+	if (F::RetryByWaypoint(off, MU)) {
+		Give(u, CMD_INSERT, {0.0f, static_cast<float>(Core::Orders::CUSTOM_WAYPOINT), static_cast<float>(INTERNAL_ORDER), x, Height(x, z), z}, ALT_KEY);
+		return;
+	}
+	Num bx = 0, bz = 0;
+	F::BackPoint(m, MU, bx, bz);
+	Give(u, CMD_MOVE, {bx, Height(bx, bz), bz});
+	if (CUnit* again = Doors::Unit(id)) Give(*again, CMD_MOVE, {x, Height(x, z), z}, SHIFT_KEY);
+}
+
+void Formations::Turn(CUnit& u, F::HoldRecord& m, int32_t f) {
+	Uncap(u.id, m);
+	const Num want = math::atan2(m.fx, m.fz), have = math::atan2(u.frontdir.x, u.frontdir.z);
+	const Num a = F::TurnStep(want, have, InfoOf(u).turnRate);
+	u.ForcedSpin(float3(math::sin(a), 0.0f, math::cos(a)).SafeNormalize());   // KT1 lint: allow direct-write a rule without a check mode (SetUnitDirection)
+	if (a == want && F::SettleEnds(m, f, GAME_SPEED)) {
+		state.held.erase(u.id);
+		Hold(u.id, false);
+	}
+}
+
+// ------------------------------------------------------------------ group guards
+
+void Formations::NoteGuard(const Command& c, const CUnit& u) {
+	if (c.GetID() != CMD_GUARD || c.GetNumParams() != 1) return;
+	const int32_t t = static_cast<int32_t>(c.GetParam(0));
+	if (t == u.id || Doors::Unit(t) == nullptr) return;
+	Orders::Internal::DropRing(u.id);       // a new guard order drops an old place
+	const auto [it, made] = state.guards.try_emplace(t);
+	if (made) it->second.frame = gs->frameNum;
+	it->second.units.push_back(u.id);
+}
+
+void Formations::RingFrame(int32_t f) {
+	std::vector<int32_t> due;
+	for (const auto& [t, g] : state.guards) if (f > g.frame) due.push_back(t);
+	for (const int32_t t : due) {
+		const std::vector<int32_t> asked = std::move(state.guards[t].units);
+		state.guards.erase(t);
+		std::vector<int32_t> units;
+		for (const int32_t id : asked) {
+			const CUnit* u = Doors::Unit(id);
+			if (u == nullptr) continue;
+			const CCommandQueue& q = Doors::Queue(*u);
+			for (size_t i = 0; i < std::min(q.size(), QUEUE_LOOK); ++i) {
+				if (q.at(i).GetID() != CMD_GUARD || q.at(i).GetNumParams() == 0 || q.at(i).GetParam(0) != static_cast<float>(t)) continue;
+				units.push_back(id);
+				break;
+			}
+		}
+		const CUnit* target = Doors::Unit(t);
+		if (target != nullptr && F::RingsWanted(static_cast<int32_t>(units.size()))) Rings(*target, std::move(units));
+	}
+}
+
+void Formations::Rings(const CUnit& target, std::vector<int32_t> units) {
+	std::sort(units.begin(), units.end());
+	std::vector<F::GuardUnit> list;
+	std::vector<Num> footprints;
+	for (const int32_t id : units) {
+		const CUnit* u = Doors::Unit(id);
+		list.push_back({id, u->pos.x, u->pos.z});
+		footprints.push_back(Footprint(*u->unitDef));
+	}
+	std::vector<F::RingPlace> places;
+	F::Places(footprints, guard, places);
+	std::vector<Num> cosA(places.size()), sinA(places.size());
+	for (size_t i = 0; i < places.size(); ++i) {
+		const Num a = places[i].angle * math::DEG_TO_RAD;   // the Lua's math.rad
+		cosA[i] = math::cos(a);
+		sinA[i] = math::sin(a);
+	}
+	std::vector<F::GuardPlace> out;
+	F::ChoosePlaces(places, cosA, sinA, target.pos.x, target.pos.z, list, MU, out);
+	for (const F::GuardPlace& g : out) if (g.place >= 0) Orders::Internal::SetRing(g.unit, target.id, g.dx, g.dz);
+}
+
+// ORDER: 4700, no phase (its passes run at their layers); DESIGN: a free order after EconomyRules (4640)
 KT1_REGISTER_SYSTEM(Formations, 4700, Formations)
 
 } // namespace KT1

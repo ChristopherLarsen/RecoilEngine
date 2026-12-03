@@ -74,7 +74,7 @@ AB::Upgrade UpgradeAt(const LuaTable& t) {
 } // namespace
 
 void Abilities::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 8 elmos
 	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
 	const auto n = [&t](const char* key) { return t.GetFloat(key, 0); };
 	AB::Values v;

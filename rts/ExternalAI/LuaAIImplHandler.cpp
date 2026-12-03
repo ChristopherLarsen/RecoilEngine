@@ -6,6 +6,7 @@
 #include "ExternalAI/Interface/SSkirmishAILibrary.h"
 //#include "ExternalAI/SkirmishAIKey.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/GameData.h" // KT1 hook
 
 #include <cassert>
 
@@ -29,7 +30,7 @@ CLuaAIImplHandler::InfoItemVector CLuaAIImplHandler::LoadInfoItems()
 	LuaParser luaParser("LuaAI.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_MOD_BASE);
 
 	// It is not an error if the mod does not come with Lua AIs.
-	if (!luaParser.Execute())
+	if (!KT1::GameData::Execute(luaParser, "data/kt1/ai_names.json", "ais")) // KT1 hook: no Lua in our package
 		return luaAIInfos;
 
 	const LuaTable root = luaParser.GetRoot();

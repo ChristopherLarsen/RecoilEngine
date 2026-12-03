@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
@@ -279,7 +280,7 @@ void Commander::RunPass(const std::string& name, int frame) {
 	if (!takes) notes.clear();
 	ScopedTimer t(hashString("KT1::Commander"));
 	float mass = 0, energy = 0;
-	MatchOptionsApi::StartExtra(mass, energy);
+	std::tie(mass, energy) = MatchOptionsApi::StartExtra();
 	Frame(frame, incomeTick, mass, energy);
 }
 

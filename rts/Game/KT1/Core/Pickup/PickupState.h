@@ -7,12 +7,13 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
 
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2 };   // DESIGN: what a cargo unit does: codes
 
@@ -46,7 +47,8 @@ struct State {
 	std::map<int32_t, Kind> kinds;        // by transport def
 	std::map<int32_t, Job> jobs;          // by transport
 	std::map<int32_t, int32_t> jobOf;     // cargo -> transport
-	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf); }
+	std::map<int32_t, std::string> dropped;   // cargo -> why it last left a load
+	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped); }
 };
 
 // D1: the pickup point for a transport at (tx, tz) and the cargo's places; its second: the cargo's way

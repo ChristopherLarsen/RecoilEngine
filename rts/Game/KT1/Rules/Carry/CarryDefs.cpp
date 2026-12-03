@@ -79,7 +79,7 @@ using PassDoors::Yes;
 } // namespace
 
 void Carry::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 8 elmos
 	config = {};
 	config.need = Numbers(t.SubTable("need"));
 	config.use = Numbers(t.SubTable("use"));

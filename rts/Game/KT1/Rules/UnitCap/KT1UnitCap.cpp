@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 UnitCap (MATCH M3). The hooks stay at the mch_cap and mch_score gadget layers.
+// KT1 UnitCap (MATCH M3): the unit cap and the army score's totals. Two H07 passes keep the places of mch_cap.lua ("Unit cap",
+// layer -30) and mch_score.lua ("Army score", layer 0); Lua's Spring.CreateUnit asks AllowSpawn (LuaSyncedCtrl).
 // Check computes the shadow cap and score answers before the Lua hooks drive the world.
 
 #include "UnitCapWorld.h"
@@ -10,9 +11,12 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaSyncedRead.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
@@ -21,6 +25,8 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 
+#include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,10 +37,16 @@ namespace UC = Core::UnitCap;
 using N = Core::DetMath::LuaNumber;
 
 constexpr const char* NAME = "UnitCap";
+constexpr const char* CAP_PASS = "Unit cap";
+constexpr const char* SCORE_PASS = "Army score";
+constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,number-label,frame-literal the gadgets' layers
+constexpr float CAP_DEFAULT = 2000;                  // DESIGN: owner 2026-11-20
+constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
+constexpr size_t ARG_3 = 2, ARG_4 = 3, ARG_5 = 4, ARG_6 = 5, ARG_7 = 6;   // DESIGN: the call-ins' arguments
 
 class UnitCap : public Rule {
 public:
-	UnitCap() : Rule({NAME, 2, true, "LuaRules/Gadgets/mch_cap.lua; mch_score.lua", false, true, false, Core::Registry::Persist::Saved}) {   // DESIGN: v2 drives the Lua hooks and saves state
+	UnitCap() : Rule({NAME, 3, true, "LuaRules/Gadgets/mch_cap.lua; mch_score.lua", false, true, false, Core::Registry::Persist::Saved}) {   // DESIGN: v3 runs the gadgets' call-ins itself
 		world.allyTeams = [](int32_t team) {
 			std::vector<int32_t> g;
 			if (!teamHandler.IsValidTeam(team)) return g;
@@ -63,17 +75,11 @@ public:
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "RequiredArchiveVersion", LRequiredArchiveVersion);
-		LuaPushRawNamedCFunc(L, "Start", LStart);
 		LuaPushRawNamedCFunc(L, "Publish", LPublish);
-		LuaPushRawNamedCFunc(L, "Frame", LFrame);
-		LuaPushRawNamedCFunc(L, "ScoredDeath", LScoredDeath);
 		LuaPushRawNamedCFunc(L, "SetStrictFixture", LSetStrictFixture);
 		LuaPushRawNamedCFunc(L, "SetExemptFixture", LSetExemptFixture);
 		LuaPushRawNamedCFunc(L, "LastRestore", LLastRestore);
 		LuaPushRawNamedCFunc(L, "Exempt", LExempt);
-		LuaPushRawNamedCFunc(L, "Created", LCreated);
-		LuaPushRawNamedCFunc(L, "Destroyed", LDestroyed);
-		LuaPushRawNamedCFunc(L, "Given", LGiven);
 		LuaPushRawNamedCFunc(L, "Count", LCount);
 		LuaPushRawNamedCFunc(L, "CapOf", LCapOf);
 		LuaPushRawNamedCFunc(L, "AtCap", LAtCap);
@@ -83,12 +89,64 @@ public:
 		LuaPushRawNamedCFunc(L, "AllowCreation", LAllowCreation);
 		LuaPushRawNamedCFunc(L, "AllowTransfer", LAllowTransfer);
 		LuaPushRawNamedCFunc(L, "AllowCapture", LAllowCapture);
-		LuaPushRawNamedCFunc(L, "AllowCaptureOrder", LAllowCaptureOrder);
 		LuaPushRawNamedCFunc(L, "AllowSpawn", LAllowSpawn);
-		LuaPushRawNamedCFunc(L, "NextRestore", LNextRestore);
-		LuaPushRawNamedCFunc(L, "Restored", LRestored);
 		LuaPushRawNamedCFunc(L, "OnDefeat", LOnDefeat);
 		LuaPushRawNamedCFunc(L, "Tally", LTally);
+	}
+
+	void LuaPasses(std::vector<LuaPass>& out) const override {   // H07: the gadgets' own places
+		if (!On()) return;
+		if (!MatchFacts::SetupMenu())
+			out.push_back({CAP_PASS, CAP_LAYER, {"Initialize", "UnitCreated", "UnitDestroyed", "UnitGiven", "AllowUnitCreation", "AllowUnitTransfer", "AllowCommand", "GameFrame"}});
+		out.push_back({SCORE_PASS, SCORE_LAYER, {"UnitDestroyed"}});
+	}
+	void RunPass(const std::string&, int f) override { Frame(f, f % MatchFacts::Every(PUBLISH_S) == 0); }
+	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override {
+		const auto I = [L, first](size_t i) { return luaL_checkint(L, first + static_cast<int>(i)); };
+		if (pass == SCORE_PASS) {
+			const CUnit* u = unitHandler.GetUnit(I(0));
+			Score(I(1), I(ARG_3), OptInt(L, first + static_cast<int>(ARG_6), -1), u == nullptr ? N(1) : u->buildProgress);
+		}
+		else if (callin == "Initialize") Initialize();
+		else if (callin == "UnitCreated") cap.Created(I(0), I(1), I(ARG_3));
+		else if (callin == "UnitDestroyed") cap.Destroyed(I(0));
+		else if (callin == "UnitGiven") cap.Given(I(0), I(1), I(ARG_3));
+		else if (callin == "AllowUnitCreation") {
+			Ask a;
+			a.def = I(0);
+			a.builder = OptInt(L, first + 1, -1);
+			a.team = I(ARG_3);
+			a.hasPos = lua_isnumber(L, first + static_cast<int>(ARG_4));
+			a.x = N(luaL_optnumber(L, first + static_cast<int>(ARG_4), 0));
+			a.y = N(luaL_optnumber(L, first + static_cast<int>(ARG_5), 0));
+			a.z = N(luaL_optnumber(L, first + static_cast<int>(ARG_6), 0));
+			a.facing = OptInt(L, first + static_cast<int>(ARG_7), 0);
+			lua_pushboolean(L, Creation(a, gs->frameNum).allow);
+			return 1;
+		}
+		else if (callin == "AllowUnitTransfer") {
+			const bool allow = cap.AllowTransfer(world, I(1), I(ARG_4));
+			if (!allow) LOG("[MCH] transfer of unit %d to army %d refused: unit cap", I(0), I(ARG_4));
+			lua_pushboolean(L, allow);
+			return 1;
+		}
+		else if (callin == "AllowCommand") {
+			lua_pushboolean(L, I(ARG_4) != CMD_CAPTURE || CaptureOrder(L, I(ARG_3), first + static_cast<int>(ARG_5), MatchFacts::Option("kt1_unitcap_test") == "1"));
+			return 1;
+		}
+		return 0;
+	}
+	// MCH-003 R6: a defeated army's cap goes to others (the match end tells it)
+	void Defeated(int32_t team, const std::vector<int32_t>& left) {
+		const std::string mode = MatchOptionsApi::Text("unit_cap_share", "none");
+		const std::map<int32_t, N> grants = Share(team, left, mode);
+		if (grants.empty()) return;
+		std::vector<std::string> parts;
+		for (const auto& [id, n] : grants) parts.push_back("army " + std::to_string(id) + " +" + std::to_string(static_cast<int>(n)));
+		std::sort(parts.begin(), parts.end());
+		std::string text;
+		for (const std::string& p : parts) text += (text.empty() ? "" : ", ") + p;
+		LOG("[MCH] cap share (%s) from army %d: %s", mode.c_str(), team, text.c_str());
 	}
 
 	uint32_t SaveVersion() const override { return UC::SAVE_VERSION; }
@@ -131,6 +189,64 @@ private:
 			}
 		}
 	}
+	struct Ask { int def = 0, builder = -1, team = 0, facing = 0; bool hasPos = false; N x = 0, y = 0, z = 0; };
+	UC::Cap::CreateAnswer Creation(const Ask& q, int frame) {
+		const auto a = cap.AllowCreation(world, q.def, q.builder, q.team, q.hasPos, q.x, q.y, q.z, q.facing, frame);
+		Native("create", q.def, q.builder, a.allow, q.team);
+		const int flag = a.flagWait ? 1 : (a.clearWait ? 0 : -1);
+		Native("wait_flag", q.def, q.builder, N(flag), q.team);
+		if (On() && flag >= 0) UnitCapWorld::WaitFlag(q.builder, flag);
+		return a;
+	}
+	void Begin(bool hasCap, N value, bool common, bool strict, int32_t gaia) {
+		if (initialized) return;
+		cap.commonMode = common;
+		cap.strict = strict;
+		cap.gaia = gaia;
+		std::vector<int32_t> teams;
+		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) teams.push_back(t);
+		cap.Start(teams, hasCap, hasCap ? value : N(0));
+		for (const CUnit* u : unitHandler.GetActiveUnits()) cap.Created(u->id, u->unitDef->id, u->team);
+		initialized = true;
+	}
+	// MCH-003 R7, R8: the submitted setup value wins over the default and the development fixture
+	void Initialize() {
+		const bool hasCap = MatchFacts::Option("mch_uncapped") != "1";
+		const N none = MatchFacts::ToNumber(MatchFacts::Option("mch_unit_cap_default")).value_or(CAP_DEFAULT);
+		const N value = MatchOptionsApi::Given("unit_cap") ? MatchOptionsApi::Number("unit_cap", none) : none;
+		const bool common = MatchOptionsApi::Text("army_control", "") == "common";
+		Begin(hasCap, value, common, MatchFacts::Option("mch_spawn_free") != "1", teamHandler.GaiaTeamID());
+		if (hasCap) LOG("[MCH] unit cap %d per army (%s)", static_cast<int>(value), common ? "common: one cap for the team" : "per army");
+		Publish();
+	}
+	void Frame(int frame, bool publish) {
+		if (!On()) return;
+		cap.Restores(world, frame,
+			[](int p) { return unitHandler.GetUnit(p) != nullptr; },
+			[](int p) { return unitHandler.GetUnit(p)->team; },
+			[](int p, const UC::Wait& w) { UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, 0); });
+		if (publish) Publish();
+	}
+	// only single-unit captures are asked; `at`: the parameters
+	bool CaptureOrder(lua_State* L, int team, int at, bool probe) {
+		if (!lua_istable(L, at) || lua_objlen(L, at) != 1) return true;
+		lua_rawgeti(L, at, 1);
+		const int def = lua_isnumber(L, -1) ? LuaSyncedRead::ReadUnitDefID(L, -1) : -1;
+		const bool allowed = cap.AllowCapture(world, team, def);
+		if (def >= 0 && probe) LOG("[UCAP-CAPTURE-HOOK] team=%d target=%d def=%d allow=%d", team, lua_toint(L, -1), def, int(allowed));
+		lua_pop(L, 1);
+		return allowed;
+	}
+	std::map<int32_t, N> Share(int32_t defeated, const std::vector<int32_t>& left, const std::string& mode) {
+		std::vector<UC::Remaining> remaining;
+		for (const int32_t t : left) remaining.push_back({t, UnitCapWorld::LuaAllied(defeated, t) && UnitCapWorld::LuaAllied(t, defeated)});
+		const auto grants = cap.enforced && !cap.commonMode ? UC::CapShare(mode, cap.CapOf(world, defeated), remaining) : std::map<int32_t, N>();
+		for (const auto& [id, n] : grants) {
+			Native("cap_share", defeated, id, n);
+			SetCap(id, cap.CapOf(world, id) + n);
+		}
+		return grants;
+	}
 	static int OptInt(lua_State* L, int i, int none) { return lua_isnumber(L, i) ? lua_toint(L, i) : none; }
 	static void PushN(lua_State* L, N v) { lua_pushnumber(L, v); }   // +inf is math.huge
 
@@ -139,35 +255,9 @@ private:
 		return 1;
 	}
 
-	static int LStart(lua_State* L) {
-		UnitCap* r = Self(L);
-		if (r == nullptr || r->initialized) return 0;
-		const bool hasCap = lua_isnumber(L, 1);
-		r->cap.commonMode = lua_toboolean(L, 2) != 0;
-		r->cap.strict = lua_toboolean(L, 3) != 0;
-		r->cap.gaia = luaL_optint(L, 4, UC::NO_GAIA);
-		std::vector<int32_t> teams;
-		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) teams.push_back(t);
-		r->cap.Start(teams, hasCap, hasCap ? N(lua_tonumber(L, 1)) : N(0));
-		for (const CUnit* u : unitHandler.GetActiveUnits()) r->cap.Created(u->id, u->unitDef->id, u->team);
-		r->initialized = true;
-		return 0;
-	}
 	static int LPublish(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r != nullptr) r->Publish();
-		return 0;
-	}
-	static int LFrame(lua_State* L) {
-		UnitCap* r = Self(L);
-		if (r == nullptr || !r->On()) return 0;
-		const int frame = luaL_checkint(L, 1);
-		r->cap.Restores(r->world, frame,
-			[](int p) { return unitHandler.GetUnit(p) != nullptr; },
-			[](int p) { return unitHandler.GetUnit(p)->team; },
-			[](int p, const UC::Wait& w) { UnitCapWorld::Restore(p, w); UnitCapWorld::WaitFlag(p, 0); });
-		// The Lua cadence is Every(1/6), with the game speed chosen for this run.
-		if (lua_toboolean(L, 2) != 0) r->Publish();
 		return 0;
 	}
 	static int LSetStrictFixture(lua_State* L) {
@@ -192,9 +282,6 @@ private:
 		return 2;   // two results: producer and frame
 	}
 	static int LExempt(lua_State* L) { UnitCap* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, !r->cap.IsCounted(luaL_checkint(L, 1))); return 1; }
-	static int LCreated(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.Created(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkint(L, 3)); return 0; }
-	static int LDestroyed(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.Destroyed(luaL_checkint(L, 1)); return 0; }
-	static int LGiven(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.Given(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkint(L, 3)); return 0; }
 	static int LCount(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
@@ -227,16 +314,16 @@ private:
 	static int LAllowCreation(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
-		const int def = luaL_checkint(L, 1);
-		const int builder = OptInt(L, 2, -1);
-		const int team = luaL_checkint(L, 3);
-		const bool hasPos = lua_isnumber(L, 4);
-		const N x = hasPos ? N(lua_tonumber(L, 4)) : N(0), y = N(luaL_optnumber(L, 5, 0)), z = N(luaL_optnumber(L, 6, 0));
-		const auto a = r->cap.AllowCreation(r->world, def, builder, team, hasPos, x, y, z, OptInt(L, 7, 0), luaL_checkint(L, 8));
-		r->Native("create", def, builder, a.allow, team);
-		const int flag = a.flagWait ? 1 : (a.clearWait ? 0 : -1);
-		r->Native("wait_flag", def, builder, N(flag), team);
-		if (r->On() && flag >= 0) UnitCapWorld::WaitFlag(builder, flag);
+		Ask q;
+		q.def = luaL_checkint(L, 1);
+		q.builder = OptInt(L, 2, -1);
+		q.team = luaL_checkint(L, 3);
+		q.hasPos = lua_isnumber(L, 4);
+		q.x = N(luaL_optnumber(L, 4, 0));
+		q.y = N(luaL_optnumber(L, 5, 0));
+		q.z = N(luaL_optnumber(L, 6, 0));
+		q.facing = OptInt(L, 7, 0);
+		const auto a = r->Creation(q, luaL_checkint(L, 8));
 		lua_pushboolean(L, a.allow);
 		if (a.flagWait) lua_pushnumber(L, 1);
 		else if (a.clearWait) lua_pushnumber(L, 0);
@@ -259,28 +346,6 @@ private:
 		const bool v = r->cap.AllowCapture(r->world, team, def);
 		r->Native("capture", team, def, v ? 1.0f : 0.0f);
 		lua_pushboolean(L, v);
-		return 1;
-	}
-	// The host still calls this from mch_cap's layer -30 AllowCommand. Resolve only single-unit captures.
-	static int LAllowCaptureOrder(lua_State* L) {
-		UnitCap* r = Self(L);
-		if (r == nullptr || !r->On()) return 0;
-		const int team = luaL_checkint(L, 1);
-		const int command = luaL_checkint(L, 2);
-		if (command != CMD_CAPTURE || !lua_istable(L, 3) || lua_objlen(L, 3) != 1) {
-			lua_pushboolean(L, true);
-			return 1;
-		}
-
-		const bool probe = lua_toboolean(L, 4) != 0;
-		lua_rawgeti(L, 3, 1);
-		const int def = lua_isnumber(L, -1) ? LuaSyncedRead::ReadUnitDefID(L, -1) : -1;
-		const bool allowed = r->cap.AllowCapture(r->world, team, def);
-		if (def >= 0 && probe) {
-			LOG("[UCAP-CAPTURE-HOOK] team=%d target=%d def=%d allow=%d", team, lua_toint(L, -1), def, int(allowed));
-		}
-		lua_pop(L, 1);
-		lua_pushboolean(L, allowed);
 		return 1;
 	}
 public:
@@ -309,71 +374,19 @@ private:
 		return 1;
 	}
 
-	// One producer at a time, so the gadget gives the orders before the producer is marked (as the Lua's loop).
-	static int LNextRestore(lua_State* L) {
-		UnitCap* r = Self(L);
-		if (r == nullptr || r->SwitchMode() != Mode::Check) return 0;
-		const int after = OptInt(L, 1, -1);
-		if (after < 0) {
-			r->restoreKeys.clear();
-			for (const auto& [p, _] : r->cap.waiting) r->restoreKeys.push_back(p);
-		}
-		const auto first = std::upper_bound(r->restoreKeys.begin(), r->restoreKeys.end(), after);
-		for (auto key = first; key != r->restoreKeys.end(); ++key) {
-			const int32_t p = *key;
-			const auto it = r->cap.waiting.find(p);
-			if (it == r->cap.waiting.end()) continue;
-			const CUnit* u = unitHandler.GetUnit(p);
-			if (u == nullptr) { r->cap.waiting.erase(it); continue; }
-			if (!it->second.restored && !r->cap.AtCap(r->world, u->team)) {
-				const UC::Wait& w = it->second;
-				r->Native("restore", p, 0, N(w.def));
-				r->Native("restore_pos", p, 0, w.hasPos);
-				if (w.hasPos) {
-					r->Native("restore_x", p, 0, w.x);
-					r->Native("restore_y", p, 0, w.y);
-					r->Native("restore_z", p, 0, w.z);
-					r->Native("restore_facing", p, 0, N(w.facing));
-				}
-				lua_pushnumber(L, p);
-				lua_pushnumber(L, w.def);
-				if (!w.hasPos) return 2;
-				lua_pushnumber(L, w.x);
-				lua_pushnumber(L, w.y);
-				lua_pushnumber(L, w.z);
-				lua_pushnumber(L, w.facing);
-				return 6;
-			}
-		}
-		return 0;
-	}
-	static int LRestored(lua_State* L) {
+	static int LOnDefeat(lua_State* L) {   // (team, { teams left }, mode) -> { [team] = added }
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
-		r->cap.MarkRestored(luaL_checkint(L, 1), luaL_checkint(L, 2));
-		return 0;
-	}
-
-	static int LOnDefeat(lua_State* L) {
-		UnitCap* r = Self(L);
-		if (r == nullptr) return 0;
-		const int defeated = luaL_checkint(L, 1);
 		luaL_checktype(L, 2, LUA_TTABLE);
-		const std::string mode = luaL_checkstring(L, 3);
-		std::vector<UC::Remaining> remaining;
-		for (int i = 1;; ++i) {
+		std::vector<int32_t> left;
+		for (int i = 1; i <= static_cast<int>(lua_objlen(L, 2)); ++i) {
 			lua_rawgeti(L, 2, i);
-			if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
-			const int team = luaL_checkint(L, -1);
+			left.push_back(luaL_checkint(L, -1));
 			lua_pop(L, 1);
-			remaining.push_back({team, UnitCapWorld::LuaAllied(defeated, team) && UnitCapWorld::LuaAllied(team, defeated)});
 		}
-		const auto grants = r->cap.enforced && !r->cap.commonMode
-			? UC::CapShare(mode, r->cap.CapOf(r->world, defeated), remaining) : std::map<int32_t, N>();
+		const auto grants = r->Share(luaL_checkint(L, 1), left, luaL_checkstring(L, 3));
 		lua_createtable(L, 0, static_cast<int>(grants.size()));
 		for (const auto& [id, n] : grants) {
-			r->Native("cap_share", defeated, id, n);
-			r->SetCap(id, r->cap.CapOf(r->world, id) + n);
 			lua_pushnumber(L, id);
 			lua_pushnumber(L, n);
 			lua_rawset(L, -3);
@@ -395,14 +408,6 @@ private:
 			else Native(add.key, add.team, def, total);
 		}
 	}
-	static int LScoredDeath(lua_State* L) {
-		UnitCap* r = Self(L);
-		if (r != nullptr) {
-			const CUnit* unit = unitHandler.GetUnit(luaL_checkint(L, 1));
-			r->Score(luaL_checkint(L, 2), luaL_checkint(L, 3), OptInt(L, 4, -1), unit == nullptr ? N(1) : unit->buildProgress);
-		}
-		return 0;
-	}
 	static int LTally(lua_State* L) {
 		UnitCap* r = Self(L);
 		if (r != nullptr) r->Score(luaL_checkint(L, 1), luaL_checkint(L, 2), OptInt(L, 3, -1), N(luaL_optnumber(L, 4, 1)));
@@ -411,13 +416,15 @@ private:
 
 	UC::Cap cap;
 	UC::World world;
-	std::vector<int32_t> restoreKeys;   // check-only snapshot, rebuilt for every GameFrame
 	bool initialized = false;
 };
 
 } // namespace
 
 namespace UnitCapApi {
+void Defeated(int32_t team, const std::vector<int32_t>& left) {
+	if (UnitCap* r = UnitCap::Live()) r->Defeated(team, left);
+}
 bool AllowSpawn(int def, int team) { return UnitCap::NativeSpawn(def, team); }
 bool AtCap(int team, int extra) {
 	UnitCap* r = UnitCap::Live();

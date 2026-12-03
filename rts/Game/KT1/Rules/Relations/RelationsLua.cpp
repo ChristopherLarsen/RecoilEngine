@@ -1,12 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule Relations: Spring.KT1.Relations, synced callers only (mch_alliance.lua, mch_pings.lua, mch_defeat.lua).
-//   Values(t: the values given)  ShareDelay(steps)  Walls(list)  Rules(locked | nil, control | nil, enforce | nil)  Begin()  Enforce()  Settle(perSecond)
+// KT1 rule Relations: Spring.KT1.Relations, synced callers only (the tests' views: dev_mch_views.lua; the economy reads Overflow, the silo LaunchPing).
+//   Values(t: the values given)  Own()  ShareDelay(steps)  Rules(locked | nil, control | nil, enforce | nil)
 //   Offer(a, b)  Accept  Break -> done, why      Reject(a, b)  Never(a, b)      MayOrder(issuer, owner) -> ok, why      Focus(issuer, owner | -1) -> ok, why
 //   Overflow(team[, on]) -> on | nil      SetOverflow(team, on) -> ok, why      Disconnected(team[, on]) -> on
 //   GiveResource(giver, receiver, 0 | 1, share) -> amount      GiveUnits(giver, receiver, list, mode) -> done, refused, why      Books(team) -> wasted m, e, delivered m, e
 //   Ping(team, kind, x, z, f) -> done  LaunchPing(team, x, z, f) -> done  MarkAdd(team, x, z, name) -> id  MarkMove(team, id, x, z)  MarkRename(team, id, name)
 //   MarkDelete(team, id)  MarkRenew(team, id)  Marker(team, id) -> x, z, name  OwnerDefeated(team)  Watch()
-//   Defeated(team, f, how)  Handovers(f)  Message(team, text, giftMode) -> taken  Notes(), Handed() -> { { kind, ... }, ... } | nil
+//   Notes(), Handed() -> { { kind, ... }, ... } | nil
 
 #include <algorithm>
 #include <string>
@@ -82,13 +82,8 @@ int LValues(lua_State* L) {
 	Take(L, "name_max", v.nameMax);
 	return 0;
 }
+int LOwn(lua_State* L) { Self(L)->OwnValues(); return 0; }   // the game's own values again
 int LShareDelay(lua_State* L) { Self(L)->state.values.shareDelay = Num(L, A1); return 0; }
-int LWalls(lua_State* L) {
-	Relations* r = Self(L);
-	r->walls = Ints(L, A1);
-	std::sort(r->walls.begin(), r->walls.end());
-	return 0;
-}
 int LRules(lua_State* L) {
 	Relations* r = Self(L);
 	if (!lua_isnoneornil(L, A1)) r->state.locked = lua_toboolean(L, A1);
@@ -96,9 +91,6 @@ int LRules(lua_State* L) {
 	if (!lua_isnoneornil(L, A3)) r->state.enforce = lua_toboolean(L, A3);
 	return 0;
 }
-int LBegin(lua_State* L) { Self(L)->Begin(); return 0; }
-int LEnforce(lua_State* L) { Self(L)->Enforce(); return 0; }
-int LSettle(lua_State* L) { Self(L)->Settle(Num(L, A1)); return 0; }
 int LOffer(lua_State* L) { bool done; const char* why = Self(L)->Offer(Team(L, A1), Int(L, A2), done); return Answer(L, done, why); }
 int LAccept(lua_State* L) { bool done; const char* why = Self(L)->Accept(Team(L, A1), Team(L, A2), done); return Answer(L, done, why); }
 int LBreak(lua_State* L) { bool done; const char* why = Self(L)->Break(Team(L, A1), Team(L, A2), done); return Answer(L, done, why); }
@@ -162,22 +154,19 @@ int LMarker(lua_State* L) {
 }
 int LOwnerDefeated(lua_State* L) { Self(L)->OwnerDefeated(Int(L, A1)); return 0; }
 int LWatch(lua_State* L) { Self(L)->Watch(); return 0; }
-int LDefeated(lua_State* L) { Self(L)->Defeated(Team(L, A1), Int(L, A2), Str(L, A3)); return 0; }
-int LHandovers(lua_State* L) { Self(L)->Handovers(Int(L, A1)); return 0; }
-int LMessage(lua_State* L) { return Yes(L, Self(L)->Message(Team(L, A1), Str(L, A2), luaL_optstring(L, A3, "all"))); }
 int LHanded(lua_State* L) { return Doors::PushNotes(L, Self(L)->handed); }
 int LNotes(lua_State* L) { return Doors::PushNotes(L, Self(L)->notes); }
 
 } // namespace
 
 void Relations::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"ShareDelay", LShareDelay}, {"Walls", LWalls}, {"Rules", LRules}, {"Begin", LBegin},
-		{"Enforce", LEnforce}, {"Settle", LSettle}, {"Offer", LOffer}, {"Accept", LAccept}, {"Break", LBreak}, {"Reject", LReject},
+	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Own", LOwn}, {"ShareDelay", LShareDelay}, {"Rules", LRules}, 
+		{"Offer", LOffer}, {"Accept", LAccept}, {"Break", LBreak}, {"Reject", LReject},
 		{"Never", LNever}, {"Allied", LAllied}, {"MayOrder", LMayOrder}, {"Focus", LFocus}, {"SetOverflow", LSetOverflow},
 		{"Overflow", LOverflow}, {"Disconnected", LDisconnected}, {"GiveResource", LGiveResource}, {"GiveUnits", LGiveUnits},
 		{"Books", LBooks}, {"Ping", LPing}, {"LaunchPing", LLaunchPing}, {"MarkAdd", LMarkAdd}, {"MarkMove", LMarkMove},
 		{"MarkRename", LMarkRename}, {"MarkDelete", LMarkDelete}, {"MarkRenew", LMarkRenew}, {"Marker", LMarker},
-		{"OwnerDefeated", LOwnerDefeated}, {"Watch", LWatch}, {"Defeated", LDefeated}, {"Handovers", LHandovers}, {"Message", LMessage},
+		{"OwnerDefeated", LOwnerDefeated}, {"Watch", LWatch}, 
 		{"Handed", LHanded}, {"Notes", LNotes}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }

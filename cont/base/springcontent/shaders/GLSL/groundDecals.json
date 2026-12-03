@@ -1,0 +1,4 @@
+{
+ "vertexFile": "shaders/GLSL/GroundDecalsVertProg.glsl",
+ "fragmentFile": "shaders/GLSL/GroundDecalsFragProg.glsl"
+}

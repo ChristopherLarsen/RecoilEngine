@@ -8,6 +8,7 @@
 #include "LuaObjectRendering.h"
 #include "LuaCallInCheck.h"
 
+#include "Game/KT1/Host/PassHost.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -19,8 +20,6 @@
 
 CLuaRules* luaRules = nullptr;
 
-static const char* LuaRulesSyncedFilename   = "LuaRules/main.lua";
-static const char* LuaRulesUnsyncedFilename = "LuaRules/draw.lua";
 
 
 /******************************************************************************/
@@ -51,12 +50,12 @@ CLuaRules::~CLuaRules()
 
 std::string CLuaRules::GetUnsyncedFileName() const
 {
-	return LuaRulesUnsyncedFilename;
+	return KT1::PassHost::UnsyncedFile(); // KT1: a development build's dev_ files, else the stock ones
 }
 
 std::string CLuaRules::GetSyncedFileName() const
 {
-	return LuaRulesSyncedFilename;
+	return KT1::PassHost::SyncedFile(); // KT1
 }
 
 std::string CLuaRules::GetInitFileModes() const

@@ -79,7 +79,7 @@ void ShowSwitch(CUnit& u, bool on) { Doors::EditDescParams(u, CMD_BUILD, {on ? "
 } // namespace
 
 void Silo::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 8 elmos
 	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
 	const auto n = [&t](const char* key) { return t.GetFloat(key, 0); };
 	state.values = {n("tactical_delay"), n("strategic_delay"), n("tactical_speed"), n("strategic_speed"), n("time_factor"), n("spread"), n("margin"),

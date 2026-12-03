@@ -170,11 +170,26 @@ void CKT1UnitScript::Tick(int f) {
 	U.sleeping = false;
 	pose.Sense(U, unit, f);
 	pose.Loco(U, this, s.lockMotion, d.submarine);
+	Crawlers();
 	WorkTick(f);
 	AimPose(f);
 	pose.AimTick(U, this, f);
 	if (d.hasLink) LinkTick();
 	U.wakeAt = f + US::SleepFrames(NextSleep(f), GAME_SPEED);
+}
+
+// pm/loco.lua AdvanceCrawlers; the way gone is the cycle times the stride, so a save needs nothing more
+void CKT1UnitScript::Crawlers() {
+	constexpr int Z = 2;   // DESIGN: the axis index
+	const UA::UnitState& U = state->unit;
+	if (definition->crawlers.empty() || U.rate == 0 || (U.loco != UA::L_TREADS && U.loco != UA::L_WHEELS)) return;
+	const float phase = US::CrawlerPhase(U.cycle * U.stride);
+	for (const US::CrawlerRun& run : definition->crawlers) {
+		MoveNow(run.lower, Z, -phase);
+		MoveNow(run.upper, Z, phase);
+		TurnNow(run.front, 0, phase / US::CRAWLER_RADIUS);
+		TurnNow(run.back, 0, phase / US::CRAWLER_RADIUS);
+	}
 }
 
 // pm/aim.lua Tick, R7: a weapon that unpacks before it fires

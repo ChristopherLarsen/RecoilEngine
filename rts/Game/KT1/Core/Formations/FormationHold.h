@@ -34,6 +34,9 @@ struct HoldRecord {
 	Num boost = 0;
 	int32_t group = -1;            // the group record's index (the Lua's grp table)
 	Num slowest = 0;
+	template<class A> void Walk(A& a) {
+		a(x, z, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest);
+	}
 };
 
 // frm_formations.lua grp: the ids in slot order and the route direction

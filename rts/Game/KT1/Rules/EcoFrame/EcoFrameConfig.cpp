@@ -10,6 +10,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Lua/LuaParser.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -77,7 +78,6 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	config.window = s.GetFloat("power_average_window", 0);
 	config.fieldRestart = s.GetFloat("field_restart_delay", 0);
 	config.stallRestart = s.GetFloat("stall_restart_delay", -1);   // DESIGN: below 0, none given
-	config.overflowDefault = s.GetBool("overflow_default", true);
 	config.shieldTopUp = t.GetFloat("shield_topup", 1);
 	config.healthStep = t.GetFloat("health_step", 0);
 	config.adjGap = t.GetFloat("adj_gap", 1);
@@ -152,7 +152,7 @@ void EcoFrame::HandBuildValues() {
 	Placement::SetPoints(config.points, config.build.cell);
 	Placement::PaysFeatureEnergy(true);   // map props pay their energy
 	economy->SetValues(config.window, config.fieldRestart, config.stallRestart >= 0 ? config.stallRestart : economy->Core().Values().stallRestartSeconds);
-	economy->Facts().overflowDefault = config.overflowDefault;
+	economy->Facts().overflowDefault = MatchOptionsApi::Yes("overflow_default");
 }
 
 // eco_upgrade.lua's, eco_cancel.lua's, eco_tech.lua's, eco_adjacency.lua's, unit_t36_rules.lua's and bld_reasons.lua's start

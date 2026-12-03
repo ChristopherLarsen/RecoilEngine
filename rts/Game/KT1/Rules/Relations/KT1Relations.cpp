@@ -1,10 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Relations (version 1; LUA-FREE S27). Alliances, army control, gifts, pings and markers, a defeated army's handover.
+// KT1 rule: Relations (version 2; LUA-FREE S27). Alliances, army control, gifts, pings and markers, a defeated army's handover.
 //
-// Replaces:   LuaRules/Gadgets/mch_alliance.lua (REQ MCH-004), mch_pings.lua, mch_defeat.lua (REQ MCH-006). While it is on those gadgets
-//             hand their call-ins over at their own places and pass the notes on to the interface.
+// Replaces:   LuaRules/Gadgets/mch_alliance.lua (REQ MCH-004), mch_pings.lua, mch_defeat.lua (REQ MCH-006). Three H07 passes keep
+//             their places ("Alliances and sharing" 1100, "Pings and markers" 1110, "Defeat share" 10: RelationsPasses.cpp); the pings
+//             and markers go to the panel HudPings through Host/PingInbox.
 // Switch:     mod option kt1_relations (default off); needs kt1_matchend and kt1_economy on
-// Config:     none: values and options come from the gadgets, and are saved
+// Config:     data tables gamedata/match_times and, not design, mch_recall_roster; read at the passes' Initialize, saved
 // Timer:      KT1::Relations
 // Lua:        Spring.KT1.Relations (RelationsLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -17,6 +18,7 @@
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -39,6 +41,7 @@ namespace RL = Core::Relations;
 
 namespace {
 constexpr const char* NAME = "Relations";
+constexpr int VERSION = 2;                                  // DESIGN: v2 runs the gadgets' call-ins itself
 constexpr const char* NO_ALLY = "only allies can be given units";
 constexpr const char* LOCKED = "teams are locked";
 
@@ -65,7 +68,7 @@ std::string ArmyName(int32_t t) {
 }
 
 Relations::Relations()
-	: Rule({NAME, 1, true, "LuaRules/Gadgets/mch_alliance.lua, mch_pings.lua, mch_defeat.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+	: Rule({NAME, VERSION, true, "LuaRules/Gadgets/mch_alliance.lua, mch_pings.lua, mch_defeat.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
 Relations* Relations::Find() {
 	Rule* r = Registry::Get().Find(NAME);
@@ -74,6 +77,10 @@ Relations* Relations::Find() {
 
 void Relations::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Relations");
+	PingInbox::Clear();
+	notes.clear();
+	handed.clear();
+	FindWalls();
 	for (const char* need : {"MatchEnd", "Economy"}) {
 		const Rule* r = Registry::Get().Find(need);
 		if (r != nullptr && r->SwitchMode() == Mode::On) continue;

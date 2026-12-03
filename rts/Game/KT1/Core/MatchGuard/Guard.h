@@ -1,0 +1,49 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 MatchGuard, engine-free: MCH-007's game speed and pause allowance, MCH-001 R8's cheat switch (game-build docs/engine/rules/matchguard.md).
+
+#ifndef KT1_MATCH_GUARD_H
+#define KT1_MATCH_GUARD_H
+
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace KT1::Core::MatchGuard {
+
+// a development run that drives its own sim speed (a *_speed key, simspeed, frm_test; test_speed unless the run states game_speed itself)
+inline bool Driven(const std::vector<std::pair<std::string, std::string>>& options) {
+	static const std::string TAIL = "_speed";
+	bool test = false, stated = false;
+	for (const auto& [k, v] : options) {
+		const bool own = k == "game_speed" || k == "opt_game_speed";
+		stated = stated || own;
+		test = test || k == "test_speed";
+		if (k == "simspeed" || k == "frm_test") return true;
+		if (k.size() > TAIL.size() && k.ends_with(TAIL) && !own && k != "test_speed") return true;
+	}
+	return test && !stated;
+}
+
+// pauses a player may make, nothing: as many as they like. timeouts: the match option, empty without one; older: the setup screen's key
+inline std::optional<int> Allowance(const std::string& timeouts, const std::string& older, int few) {
+	if (timeouts == "none") return 0;
+	if (timeouts == "few") return few;
+	if (timeouts == "unlimited") return std::nullopt;
+	if (older == "none") return 0;
+	return older == "a few" ? std::optional<int>(few) : std::nullopt;
+}
+
+struct Pauses {
+	std::map<int, int> made;
+	// a player pauses: is it refused? UI-520: alone, pausing is always allowed
+	bool Refused(int player, std::optional<int> allowance, int humans, bool multi) {
+		if (!allowance || (humans <= 1 && !multi)) return false;
+		return ++made[player] > *allowance;
+	}
+};
+
+} // namespace KT1::Core::MatchGuard
+
+#endif

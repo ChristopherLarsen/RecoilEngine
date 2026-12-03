@@ -1,0 +1,265 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule IntelCoverage: its values (gamedata/kt1/intelcoverage.lua), its place (the pass "Intel coverage", the name the fakes' filter
+// keeps), the fake units of jammers (REQ SPC-006) and the orders an army may give about what it does not see.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
+#include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/PlacedAsk.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaUtils.h"
+#include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Objects/SolidObject.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/MathConstants.h"
+#include "System/SpringMath.h"
+#include "System/StringHash.h"
+#include "System/TimeProfiler.h"
+
+namespace KT1 {
+
+namespace IC = Core::IntelCoverage;
+
+namespace {
+
+constexpr const char* PASS = "Intel coverage";
+constexpr int LAYER = -5;                   // DESIGN: the gadget's layer
+constexpr const char* BLIP = "spc_blip";
+constexpr float ERROR_SIZE = 64;            // DESIGN (int_coverage.lua): the armies' radar error size, multiplier 1
+constexpr float HALF = 0.5f;                // DESIGN: round half up
+// the radii of gamedata/int_radii.lua
+constexpr const char* RADIUS_KEYS[] = {"vision", "water_vision", "radar", "sonar", "omni", "stealth_radar", "stealth_sonar", "cloak_field"};
+
+const std::string* Text(const UnitDef& def, const char* key) {
+	const auto it = def.customParams.find(key);
+	return it != def.customParams.end() ? &it->second : nullptr;
+}
+bool Yes(const UnitDef& def, const char* key) {
+	const std::string* s = Text(def, key);
+	return s != nullptr && *s == "1";
+}
+float Number(const UnitDef& def, const std::string& key) {   // 0: none
+	const std::string* s = Text(def, key.c_str());
+	return s != nullptr ? std::strtof(s->c_str(), nullptr) : 0.0f;
+}
+size_t KindNamed(const char* name) {
+	for (size_t k = 0; k < IC::KINDS; ++k) if (std::string(IC::KIND_NAME[k]) == name) return k;
+	return IC::KINDS;
+}
+
+// an order about one unit its army may not know
+bool Targeted(int32_t cmd) { return cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE || cmd == CMD_CAPTURE || cmd == CMD_RECLAIM || cmd == CMD_GUARD; }
+
+} // namespace
+
+void IntelCoverage::ReadValues(const LuaTable& t) {
+	const LuaTable v = t.SubTable("values");
+	for (size_t i = 0; i < IC::VALUES; ++i) configValues.v[i] = v.GetFloat(std::string(IC::ValueName(i)), 0);
+	const LuaTable off = t.SubTable("jam_off");
+	for (int i = 1; i <= off.GetLength(); ++i) jamOff.insert(off.GetString(i, ""));
+	const LuaTable spoof = t.SubTable("spoof_of");
+	for (int i = 1; i <= spoof.GetLength(); ++i) spoofOf[spoof.SubTable(i).GetString("code", "")] = spoof.SubTable(i).GetFloat("d", 0);
+}
+
+IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
+	IC::Def d;
+	for (const char* key : RADIUS_KEYS) {
+		const float r = Number(ud, std::string("int_") + key);
+		if (const size_t k = KindNamed(key); k < IC::KINDS && r > 0) d.r[k] = r;
+	}
+	// without the parameter the engine's distance stands in; a parameter of 0 means none
+	if (Text(ud, "int_vision") == nullptr && ud.losRadius > 0) d.r[IC::VISION] = ud.losRadius / elmosPerMu;
+	if (Text(ud, "int_radar") == nullptr && ud.radarRadius > 0) d.r[IC::RADAR] = static_cast<float>(ud.radarRadius) / elmosPerMu;
+	if (Text(ud, "int_sonar") == nullptr && ud.sonarRadius > 0) d.r[IC::SONAR] = static_cast<float>(ud.sonarRadius) / elmosPerMu;
+	d.floater = ud.floatOnWater || Yes(ud, "int_ship");
+	d.hover = Yes(ud, "int_hover");
+	d.canMove = ud.canmove && !ud.IsBuildingUnit();
+	d.air = ud.canfly;
+	d.onoff = ud.onoffable;
+	d.cloak = Yes(ud, "int_cloak");
+	d.mayCloak = ud.canCloak || d.cloak || Yes(ud, "int_cloak_param");
+	const std::string* code = Text(ud, "eco_code");
+	int32_t fakes = static_cast<int32_t>(std::floor(Number(ud, "spc_jam_blips") + HALF));
+	if (code != nullptr && jamOff.count(*code) > 0) fakes = 0;
+	const bool jams = Text(ud, "spc_jam_radius") != nullptr;
+	if (jams && fakes > 0) {
+		d.jamRadius = Number(ud, "spc_jam_radius");
+		d.fakes = fakes;
+	}
+	d.spoof = IC::NONE;
+	if (const float spoof = Number(ud, "int_spoof"); spoof > 0) {
+		d.spoofs = true;
+		d.spoof = spoof;
+	} else if (jams) {
+		d.spoofs = d.spoofAsJammer = true;
+		const auto own = code != nullptr ? spoofOf.find(*code) : spoofOf.end();
+		if (own != spoofOf.end()) d.spoof = own->second;
+	}
+	return d;
+}
+
+void IntelCoverage::HandDefs() {
+	std::vector<IC::Def> defs(unitDefHandler->NumUnitDefs() + 1);
+	for (size_t id = 1; id < defs.size(); ++id)
+		if (const UnitDef* ud = unitDefHandler->GetUnitDefByID(static_cast<int>(id))) defs[id] = DefOf(*ud);
+	SetDefs(std::move(defs));
+}
+
+void IntelCoverage::LuaPasses(std::vector<LuaPass>& out) const {
+	out.push_back({PASS, LAYER, {"GameFrame", "UnitCreated", "UnitLoaded", "UnitUnloaded", "UnitDestroyed", "UnitGiven", "UnitPreDamaged",
+		"AllowUnitTransportLoad", "AllowUnitTransport", "AllowCommand"}});
+}
+
+void IntelCoverage::RunPass(const std::string&, int f) {
+	const ScopedTimer timer(hashString(TimerName().c_str()));
+	if (!armed) {
+		armed = true;   // also after a load: the engine does not save them
+		if (state.values.On(IC::V::ContactSnap)) {
+			for (int a = 0; a < teamHandler.ActiveAllyTeams(); ++a) {
+				losHandler->SetAllyTeamRadarErrorSize(a, ERROR_SIZE);
+				losHandler->SetBaseRadarErrorMult(1);
+			}
+		}
+	}
+	const UnitDef* blip = unitDefHandler->GetUnitDefByName(BLIP);
+	const std::vector<JamAction> jam = Begin(f);
+	if (blip != nullptr) {
+		for (const JamAction& a : jam) {
+			if (a.place) PlaceFakes(a.unit, *blip);
+			else RemoveFakes(a.unit);
+		}
+	}
+	const std::vector<Note> list = Run(f, !jam.empty() && blip != nullptr);
+	for (const Note& n : list) {
+		if (n.share) {
+			SupComGhosts::Share(n.from, n.army, n.unit);
+			continue;
+		}
+		SupComGhosts::Remove(n.army, n.unit);
+		VisionFogApi::GhostGone(n.army, n.unit);
+	}
+}
+
+// ------------------------------------------------------------------ the fake units
+
+void IntelCoverage::Hide(int32_t fake) {
+	CUnit* u = unitHandler.GetUnit(fake);
+	if (u == nullptr) return;
+	u->engineDrawMask = 0;   // KT1 lint: allow direct-write never drawn as a model: a radar contact is an icon only. Draw state
+	u->noMinimap = true;     // KT1 lint: allow direct-write the minimap's own units leave it out. Draw state
+}
+
+void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
+	const CUnit* j = unitHandler.GetUnit(jammer);
+	if (j == nullptr) return;
+	const IC::Def& d = state.DefOf(j->unitDef->id);
+	const float x = j->pos.x, z = j->pos.z;
+	const int32_t team = j->team;
+	state.blips[jammer].clear();
+	for (int32_t i = 0; i < d.fakes; ++i) {
+		const float ang = gsRNG.NextFloat() * 2 * math::PI;   // DESIGN: a full turn; the Lua's order of evaluation
+		const float r = d.jamRadius * elmosPerMu * math::sqrt(gsRNG.NextFloat());
+		const float ox = r * math::cos(ang), oz = r * math::sin(ang);
+		CUnit* b = Doors::Create(&blip, x, 0, z, 0, team);
+		if (b == nullptr) continue;
+		FakePlaced(b->id, jammer);
+		Hide(b->id);
+		b->SetNeutral(true);                                  // KT1 lint: allow direct-write a fake is picked as a real contact is
+		b->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);   // KT1 lint: allow direct-write SetUnitBlocking(b, false, false, false, true)
+		b->UnBlock();                                         // KT1 lint: allow direct-write a fake blocks nothing
+		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // KT1 lint: allow direct-write a fake stops no shot
+		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, true);    // KT1 lint: allow direct-write a fake is picked as a real contact
+		const CUnit* from = unitHandler.GetUnit(jammer);
+		if (from != nullptr) {                                // the jammer's size (SetUnitRadiusAndHeight)
+			const float radius = std::max(1.0f, from->radius), height = std::max(1.0f, from->height);
+			const bool moved = radius != b->radius;
+			if (moved) quadField.RemoveUnit(b);
+			b->SetRadiusAndHeight(radius, height);            // KT1 lint: allow direct-write the jammer's size
+			if (moved) quadField.MovedUnit(b);
+		}
+		Doors::Place(*b, x + ox, z + oz);
+		state.blips[jammer].push_back(b->id);
+	}
+}
+
+void IntelCoverage::RemoveFakes(int32_t jammer) {
+	const auto it = state.blips.find(jammer);
+	if (it == state.blips.end()) return;
+	const std::vector<int32_t> list = std::move(it->second);
+	state.blips.erase(it);
+	FakesGone(jammer);
+	for (const int32_t b : list) {
+		CUnit* u = Doors::Unit(b);
+		if (u == nullptr) continue;
+		if (EcoFrame* eco = EcoFrame::Find()) eco->NoRemains(b, true);
+		Doors::Kill(*u, false, true);
+	}
+}
+
+void IntelCoverage::Destroyed(int32_t unit) {
+	RemoveFakes(unit);
+	if (const auto of = state.fakeOf.find(unit); of != state.fakeOf.end())
+		if (const auto list = state.blips.find(of->second); list != state.blips.end()) std::erase(list->second, unit);
+	UnitDestroyed(unit);
+}
+
+// ------------------------------------------------------------------ orders
+
+// a target known from elsewhere gives no aim; an attack on a fake becomes a ground attack on its spot
+bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fromSynced) const {
+	if (!fromSynced && Fakes::Is(&u)) return false;
+	const int32_t cmd = c.GetID();
+	if (!Targeted(cmd) || c.GetNumParams() != 1 || c.GetParam(0) >= static_cast<float>(unitHandler.MaxUnits())) return true;
+	const CUnit* t = Doors::Unit(static_cast<int32_t>(c.GetParam(0)));
+	if (t == nullptr) return true;
+	if (Fakes::Is(t)) {
+		if (cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE) Doors::Order(u, cmd, {t->pos.x, t->pos.y, t->pos.z}, c.GetOpts());
+		return false;
+	}
+	if (fromSynced) return true;
+	const int32_t army = teamHandler.AllyTeam(team);
+	return t->allyteam == army || (t->losStatus[army] & (LOS_INLOS | LOS_INRADAR)) != 0;
+}
+
+int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
+	constexpr int DEF = 1, TEAM = 2, CARGO = 3, SYNCED = 8;   // DESIGN: the call-ins' arguments after the first
+	const int32_t id = luaL_checkint(L, first);
+	if (callin == "UnitCreated") UnitCreated(id, luaL_checkint(L, first + DEF));
+	else if (callin == "UnitLoaded" || callin == "UnitUnloaded") Unsettle(id);
+	else if (callin == "UnitDestroyed") Destroyed(id);
+	else if (callin == "UnitGiven") {
+		RemoveFakes(id);   // a new set for the new owner
+		UnitGiven(id);
+	} else if (callin == "UnitPreDamaged") {
+		if (!Fakes::Is(Doors::Unit(id))) return 0;
+		lua_pushnumber(L, 0);
+		lua_pushnumber(L, 0);
+		return 2;          // DESIGN: damage, impulse
+	} else if (callin == "AllowUnitTransportLoad" || callin == "AllowUnitTransport") {
+		lua_pushboolean(L, !Fakes::Is(Doors::Unit(luaL_checkint(L, first + CARGO))));
+		return 1;
+	} else if (callin == "AllowCommand") {
+		CUnit* u = Doors::Unit(id);
+		if (u == nullptr) return 0;
+		lua_pushboolean(L, AllowOrder(*u, luaL_checkint(L, first + TEAM), PlacedAsk::ReadCommand(L, first), lua_toboolean(L, first + SYNCED) != 0));
+		return 1;
+	}
+	return 0;
+}
+
+} // namespace KT1

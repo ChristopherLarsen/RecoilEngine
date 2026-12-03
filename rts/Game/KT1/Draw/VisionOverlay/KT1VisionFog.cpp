@@ -28,8 +28,12 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Draw/VisionOverlay/VisionFogApi.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/DataEngine.h"
+#include "Game/KT1/Data/Number.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/ViewSettings/ViewShared.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -37,7 +41,6 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
-#include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
@@ -65,10 +68,10 @@ constexpr VisionFog::Tint OUTSIDE = {0.70f, 0.70f, 0.67f};   // PARITY away batc
 const std::string LOS_MODE = "los";
 
 float LandedShare() {
-	LuaParser parser("gamedata/int_values.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	Data::AddModOptions(parser);
-	if (!parser.Execute()) return 1.0f;
-	return parser.GetRoot().SubTable("int").GetFloat("landed_vision", 1.0f);
+	float share = 1.0f;
+	const Data::Node* values = HudData::Table("gamedata/hud_values");
+	const Data::Node* landed = values == nullptr ? nullptr : values->Find("landed_vision");
+	return landed != nullptr && Data::ReadNumber(landed->text, share) == Data::NumberError::Ok ? share : 1.0f;
 }
 
 std::string Option(const char* key) {
@@ -327,6 +330,10 @@ void VisionFogRule::PushLua(lua_State* L) {
 }
 
 } // namespace
+
+void VisionFogApi::GhostGone(int allyTeam, int unit) {
+	if (current != nullptr && allyTeam == gu->myAllyTeam) current->ghosts.Drop(unit);
+}
 
 // ORDER: the draw range (KT1Register.h), WORLDDRAW
 KT1_REGISTER_SYSTEM(VisionFog, 7320, VisionFogRule)

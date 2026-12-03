@@ -204,17 +204,15 @@ constexpr int V_SELFD_S = 14;        // DESIGN: after them
 constexpr int V_STEP_ALL = 15;       // DESIGN
 constexpr int V_CALLS_STEP = 16;     // DESIGN
 
-void TakeValues(lua_State* L) {
+void TakeValues(const Internal::TurnValues& v) {
 	if (!turn.taken) turn.config = Internal::Config();
-	turn.config.guard.check_s = luaL_checkfloat(L, V_GUARD_S);
-	turn.config.patrol.patrol_check_s = luaL_checkfloat(L, V_PATROL_S);
-	turn.config.patrol.fight_check_s = luaL_checkfloat(L, V_FIGHT_S);
-	turn.guardRadius = luaL_checkfloat(L, V_RADIUS);
-	turn.repairThreshold = luaL_checkfloat(L, V_THRESHOLD);
-	turn.trackValues = Track::ReadValues(L, V_ARRIVAL);
-	Internal::HandValues({turn.config.guard.check_s, turn.config.patrol.patrol_check_s, turn.config.patrol.fight_check_s,
-	                      turn.repairThreshold, luaL_checkfloat(L, V_ARRIVAL), luaL_checkfloat(L, V_SELFD_S),
-	                      lua_toboolean(L, V_STEP_ALL) != 0});
+	turn.config.guard.check_s = v.guardCheckS;
+	turn.config.patrol.patrol_check_s = v.patrolCheckS;
+	turn.config.patrol.fight_check_s = v.fightCheckS;
+	turn.guardRadius = v.guardRadius;
+	turn.repairThreshold = v.repairThreshold;
+	turn.trackValues = {v.arrivalMu, v.giveUpS, v.schedule, v.skipFarOrderFill, v.skipFarRefill, v.fillBudget, v.routeFollow, v.terrainDeforms};
+	Internal::HandValues({v.guardCheckS, v.patrolCheckS, v.fightCheckS, v.repairThreshold, v.arrivalMu, v.selfDestructS, v.stepAll});
 	turn.paramsStale = true;
 }
 
@@ -266,6 +264,13 @@ void ResumeTakeOver() {
 // the passes of one step, in the order of ord_orders.lua's GameFrame
 int LStep(lua_State* L) {
 	if (!turn.taken || !CLuaHandle::GetHandleSynced(L)) return 0;
+	Internal::StepTurn();
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
+namespace {
+void Step() {
 	const ScopedTimer timer(hashString(TIMER));
 	const Core::SimHost::EventBatch none;
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
@@ -274,23 +279,15 @@ int LStep(lua_State* L) {
 	RunPass(AMOVE, TimedAMove, context);
 	RunPass(SYSTEM, Walk, context);
 	RunPass(ORDER_RULES, OrderRules::RepeatTrimsStep, context);
-	lua_pushboolean(L, 1);
-	return 1;
 }
 
-int LNative(lua_State* L) {
-	if (!turn.family || !CLuaHandle::GetHandleSynced(L)) return 0;
+bool Take(const Internal::TurnValues& values) {
+	if (!turn.family) return false;
 	if (const char* missing = NotOn(); missing != nullptr) {
 		LOG_L(L_WARNING, "[KT1] Orders: kt1_fam_orders asks for the native turn, but %s is not on; the Lua keeps it", missing);
-		lua_pushboolean(L, 0);
-		return 1;
+		return false;
 	}
-	if (!lua_toboolean(L, V_CALLS_STEP)) {
-		LOG_L(L_WARNING, "[KT1] Orders: the gadget does not call Step; the Lua keeps the turn");
-		lua_pushboolean(L, 0);
-		return 1;
-	}
-	TakeValues(L);
+	TakeValues(values);
 	Track::SetValues(turn.trackValues);
 	AMove::ConfigChanged();
 	if (turn.taken) Internal::QueueValuesChanged();   // before the take-over RegisterQueueHandling reads it
@@ -307,7 +304,31 @@ int LNative(lua_State* L) {
 		Internal::RegisterQueueHandling(false);   // the waypoint step is native from the same moment; Step inserts it
 		LOG("[KT1] Orders: native turn and tracking (kt1_fam_orders)");
 	}
-	lua_pushboolean(L, 1);
+	return true;
+}
+} // namespace
+
+int LNative(lua_State* L) {
+	if (!turn.family || !CLuaHandle::GetHandleSynced(L)) return 0;
+	Internal::TurnValues v;
+	v.guardCheckS = luaL_checkfloat(L, V_GUARD_S);
+	v.patrolCheckS = luaL_checkfloat(L, V_PATROL_S);
+	v.fightCheckS = luaL_checkfloat(L, V_FIGHT_S);
+	v.guardRadius = luaL_checkfloat(L, V_RADIUS);
+	v.repairThreshold = luaL_checkfloat(L, V_THRESHOLD);
+	const Track::Values t = Track::ReadValues(L, V_ARRIVAL);
+	v.arrivalMu = t.arrivalMu;
+	v.giveUpS = t.giveUpS;
+	v.schedule = t.schedule;
+	v.skipFarOrderFill = t.skipFarOrderFill;
+	v.skipFarRefill = t.skipFarRefill;
+	v.fillBudget = t.fillBudget;
+	v.routeFollow = t.routeFollow;
+	v.terrainDeforms = t.terrainDeforms;
+	v.selfDestructS = luaL_checkfloat(L, V_SELFD_S);
+	v.stepAll = lua_toboolean(L, V_STEP_ALL) != 0;
+	if (!lua_toboolean(L, V_CALLS_STEP)) LOG_L(L_WARNING, "[KT1] Orders: the gadget does not call Step; the Lua keeps the turn");
+	lua_pushboolean(L, lua_toboolean(L, V_CALLS_STEP) && Take(v));
 	return 1;
 }
 
@@ -424,5 +445,7 @@ void NativeLeave(int unit) {
 namespace KT1::Orders::Internal {
 
 bool StepTaken() { return Turn::turn.taken; }
+bool TakeTurn(const TurnValues& values) { return Turn::Take(values); }
+void StepTurn() { if (Turn::turn.taken) Turn::Step(); }
 
 } // namespace KT1::Orders::Internal

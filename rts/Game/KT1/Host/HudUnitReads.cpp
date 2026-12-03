@@ -187,7 +187,7 @@ int Count() { return static_cast<int>(unitDefHandler->NumUnitDefs()); }
 
 bool KnownFake(int unit) {
 	const auto* u = unitHandler.GetUnit(unit);
-	return Fakes::Is(u) && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam);
+	return u != nullptr && Fakes::Is(u) && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam);
 }
 bool Valid(int id) {
 	const auto* unit = unitHandler.GetUnit(id);

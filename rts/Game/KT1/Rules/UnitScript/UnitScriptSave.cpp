@@ -66,7 +66,7 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	UA::Saved saved;
 	if (!UA::Load(saved, r, 1) || saved.units.size() != 1 || saved.rams.size() != 1 || saved.radars.size() != 1 || saved.links.size() != 1
 		|| saved.stages.size() != 1 || saved.funcs.size() != 1 || saved.works.size() != 1) return false;
-	State& s = *state;
+	State s = *state;                  // a refused save leaves the script as it was
 	s.unit = saved.units[0]; s.ram = saved.rams[0]; s.radar = saved.radars[0]; s.link = saved.links[0];
 	s.stage = saved.stages[0]; s.func = saved.funcs[0]; s.work = saved.works[0];
 	uint32_t n = r.U32();
@@ -84,7 +84,9 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	for (AimWait& a : s.aims) { a.weapon = r.I32(); a.frame = r.I32(); a.heading = r.F32(); a.pitch = r.F32(); }
 	s.spinState = r.I32(); s.workState = r.I32(); s.workTarget = r.I32(); s.deathFrame = r.I32();
 	s.building = r.Bool(); s.dead = r.Bool(); s.lockMotion = r.Bool(); s.started = r.Bool();
-	return r.Ok() && r.AtEnd() && s.unit.W.size() == (s.unit.W.empty() ? 0 : s.shots.size());
+	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
+	*state = std::move(s);
+	return true;
 }
 
 void CKT1UnitScript::Serialize(creg::ISerializer* s) {

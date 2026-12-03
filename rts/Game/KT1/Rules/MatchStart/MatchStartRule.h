@@ -23,6 +23,10 @@ public:
 	MatchStart();
 	void Start() override;
 	void PushLua(lua_State* L) override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;    // StartPasses.cpp
+	void RunPass(const std::string& pass, int f) override;
+	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override;
+	void OptionLayout();                                         // the options' layout, and its values again after a test's
 	uint32_t SaveVersion() const override { return Core::MatchStart::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
@@ -39,6 +43,9 @@ public:
 	Core::MatchStart::State state;
 
 private:
+	void Begin();                                                // once: the final layout, the prebuilt units
+	void SpawnAll();
+	std::vector<std::vector<std::string>> PrebuiltLists(size_t points) const;
 	std::vector<int32_t> Teams() const;   // without the neutral one, ascending
 	void Base(const StartArmy& army, float x, float z, const std::vector<Core::MatchStart::Point>& points);
 };

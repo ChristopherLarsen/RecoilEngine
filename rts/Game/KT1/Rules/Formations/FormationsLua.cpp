@@ -1,0 +1,114 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Formations: its call-ins, and Spring.KT1.Formations, synced callers only (tests).
+//   Move(units, x, z, fx, fz, kind[, travel = true[, shift[, order]]]) -> { { id, x, z, front }, ... }   UseFixture(name | nil)
+//   GuardValues([first ring, ring places, squeeze, spacing]) -> the four now; nil: no rings   Ring(unit) -> guarded, dx, dz | nil
+
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Host/PlacedAsk.h"
+#include "Game/KT1/Rules/Formations/FormationsRule.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+
+namespace KT1 {
+
+namespace {
+
+enum Arg { A1 = 1, A2, A3, A4, A5, A6, A7, A8, A9 };
+
+Formations* Self(lua_State* L) {
+	Formations* r = CLuaHandle::GetHandleSynced(L) ? Formations::Find() : nullptr;
+	if (r == nullptr) luaL_error(L, "KT1.Formations is off or not asked by synced code");
+	return r;
+}
+
+int LMove(lua_State* L) {
+	Formations* r = Self(L);
+	std::vector<int32_t> units;
+	const int n = lua_istable(L, A1) ? static_cast<int>(lua_objlen(L, A1)) : 0;
+	for (int i = 1; i <= n; ++i) {
+		lua_rawgeti(L, A1, i);
+		units.push_back(lua_toint(L, -1));
+		lua_pop(L, 1);
+	}
+	Formations::MoveOrder o;
+	o.x = luaL_checkfloat(L, A2);
+	o.z = luaL_checkfloat(L, A3);
+	o.fx = luaL_optfloat(L, A4, 0.0f);
+	o.fz = luaL_optfloat(L, A5, 0.0f);
+	o.kind = luaL_optfloat(L, A6, 0.0f);
+	o.travel = lua_isnoneornil(L, A7) || lua_toboolean(L, A7);
+	o.shift = lua_toboolean(L, A8);
+	o.order = luaL_optint(L, A9, 0);
+	const std::vector<Core::Formations::Slot> slots = r->Move(units, o);
+	lua_createtable(L, static_cast<int>(slots.size()), 0);
+	for (size_t i = 0; i < slots.size(); ++i) {
+		lua_createtable(L, 0, A4);
+		LuaPushNamedNumber(L, "id", slots[i].id);
+		LuaPushNamedNumber(L, "x", slots[i].x);
+		LuaPushNamedNumber(L, "z", slots[i].z);
+		LuaPushNamedBool(L, "front", slots[i].front);
+		lua_rawseti(L, -2, static_cast<int>(i) + 1);
+	}
+	return 1;
+}
+int LUseFixture(lua_State* L) { Self(L)->UseFixture(luaL_optstring(L, A1, "")); return 0; }
+int LGuardValues(lua_State* L) {
+	Formations* r = Self(L);
+	if (lua_isnumber(L, A1)) {
+		r->guard.firstRing = luaL_checkint(L, A1);
+		r->guard.ringPlaces = luaL_checkint(L, A2);
+		r->guard.squeeze = luaL_checkfloat(L, A3);
+		r->guard.spacingExtra = luaL_checkfloat(L, A4);
+	}
+	if (!r->hasGuard) return 0;
+	lua_pushnumber(L, r->guard.firstRing);
+	lua_pushnumber(L, r->guard.ringPlaces);
+	lua_pushnumber(L, r->guard.squeeze);
+	lua_pushnumber(L, r->guard.spacingExtra);
+	return A4;
+}
+int LRing(lua_State* L) {
+	Self(L);
+	int guarded = Doors::NO_UNIT;
+	float dx = 0, dz = 0;
+	if (!Orders::Internal::RingOf(luaL_checkint(L, A1), guarded, dx, dz)) return 0;
+	lua_pushnumber(L, static_cast<float>(guarded));
+	lua_pushnumber(L, dx);
+	lua_pushnumber(L, dz);
+	return A3;
+}
+
+} // namespace
+
+int Formations::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
+	constexpr int TEAM = 2, PLAYER = 7;   // DESIGN: AllowCommand's arguments after the unit
+	const int unit = luaL_checkint(L, first);
+	const bool rings = name == "Group guard rings";
+	if (callin == "UnitDestroyed") {
+		if (rings) Orders::Internal::DropRing(unit);
+		else state.held.erase(unit);
+		return 0;
+	}
+	if (callin != "AllowCommand" || (rings && !hasGuard)) return 0;
+	const CUnit* u = Doors::Unit(unit);
+	if (u == nullptr) return 0;
+	const Command c = PlacedAsk::ReadCommand(L, first);
+	if (rings) {
+		NoteGuard(c, *u);
+		return 0;
+	}
+	lua_pushboolean(L, Allow(c, *u, luaL_checkint(L, first + TEAM), luaL_optint(L, first + PLAYER, -1)));
+	return 1;
+}
+
+void Formations::PushLua(lua_State* L) {
+	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}};
+	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
+}
+
+} // namespace KT1

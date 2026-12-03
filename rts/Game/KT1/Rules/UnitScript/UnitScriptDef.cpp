@@ -353,6 +353,12 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.rotSpun.assign(U.rotors.size(), 0); U.rotSet.assign(U.rotors.size(), 0);
 	U.jetSpun.assign(U.jets.size(), 0); U.jetSet.assign(U.jets.size(), 0);
 	U.fanSpun.assign(U.fans.size(), 0); U.fanSet.assign(U.fans.size(), 0);
+	for (int i = 1; i <= 2; ++i) {                                       // pm/loco.lua CrawlerRuns: all the pieces of both runs, or none
+		const std::string n = std::to_string(i);
+		const US::CrawlerRun run{in.P("crawler_lower" + n), in.P("crawler_upper" + n), in.P("crawler_front" + n), in.P("crawler_back" + n)};
+		if (run.lower < 0 || run.upper < 0 || run.front < 0 || run.back < 0) { out.crawlers.clear(); break; }
+		out.crawlers.push_back(run);
+	}
 	U.wingL = in.P("wing_l"); U.wingR = in.P("wing_r"); U.prop = in.P("prop"); U.wakeP = in.P("wake");
 	U.wings = D.Str("fac") == "arach" && U.wingL >= 0 && U.wingR >= 0;
 	for (size_t i = 0; i < U.wheels.size(); ++i) U.wside.push_back(in.offsetX.at("wheel" + std::to_string(i + 1)) >= 0 ? 1.0f : -1.0f);

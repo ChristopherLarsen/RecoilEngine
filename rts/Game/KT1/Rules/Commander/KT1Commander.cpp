@@ -23,6 +23,7 @@
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Commander/CommanderApi.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -311,6 +312,10 @@ void Commander::Died(int32_t id) {
 	}
 	notes.push_back({"death", {static_cast<float>(id), static_cast<float>(hits), at.x, at.y, at.z}, ""});
 	Log("[M1] command unit %d death blast frame %d: %d victims", id, f, hits);
+}
+
+void CommanderApi::BaseStores(int32_t team) {
+	if (Commander* r = Commander::Find()) r->BaseStores(team);
 }
 
 // ORDER: 4805, after Shields' and Economy's, which it calls

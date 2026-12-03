@@ -36,7 +36,7 @@ std::string Lower(std::string s) {
 } // namespace
 
 void Exp::LoadConfig(const LuaTable& t) {
-	MU = t.GetFloat("elmos_per_mu", 0.0f);
+	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 8 elmos
 	FPS = Core::Rate::StepsPerSecond();
 	const LuaTable list = t.SubTable("remnant");
 	std::vector<std::string> codes;

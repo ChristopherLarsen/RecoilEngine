@@ -51,6 +51,19 @@ namespace Internal {
 
 // on mode: Spring.KT1.Orders.Step runs the step's passes (no frame phase does)
 bool StepTaken();
+// The take-over (Spring.KT1.Orders.Native), and later changes of its values: what the running data set holds. false: the family
+// switch is off, or a system it relies on is.
+struct TurnValues {
+	float guardCheckS = 0, patrolCheckS = 0, fightCheckS = 0, guardRadius = 0, repairThreshold = 0, arrivalMu = 0, giveUpS = 0;
+	float selfDestructS = 0;
+	bool schedule = true, skipFarOrderFill = true, skipFarRefill = true, fillBudget = true, routeFollow = true, terrainDeforms = false;
+	bool stepAll = false;
+};
+bool TakeTurn(const TurnValues& values);
+void StepTurn();                                       // one step's passes (Spring.KT1.Orders.Step)
+void SetRing(int unit, int guarded, float dx, float dz);   // a group guard's place, not yet settled (Formations)
+void DropRing(int unit);
+bool RingOf(int unit, int& guarded, float& dx, float& dz);   // false: none (tests)
 
 // the family's config (data/kt1/orders.json), read on first use by whichever system asks first (OrdersShared.cpp)
 const Core::Orders::OrdersConfig& Config();

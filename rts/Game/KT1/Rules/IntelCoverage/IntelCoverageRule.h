@@ -4,6 +4,9 @@
 #ifndef KT1_RULES_INTEL_COVERAGE_RULE_H
 #define KT1_RULES_INTEL_COVERAGE_RULE_H
 
+#include <map>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
@@ -11,6 +14,8 @@
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 
 class CUnit;
+struct Command;
+struct UnitDef;
 
 namespace KT1 {
 
@@ -20,6 +25,9 @@ public:
 	void LoadConfig(const LuaTable& cfg) override;
 	void ConfigValues(Data::Values& v) const override;
 	void Start() override;
+	void LuaPasses(std::vector<LuaPass>& out) const override;
+	void RunPass(const std::string& name, int frame) override;
+	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::IntelCoverage::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
@@ -51,6 +59,14 @@ public:
 
 private:
 	using Group = std::vector<int>;
+	void ReadValues(const LuaTable& t);
+	Core::IntelCoverage::Def DefOf(const UnitDef& ud) const;
+	void HandDefs();
+	void PlaceFakes(int32_t jammer, const UnitDef& blip);
+	void RemoveFakes(int32_t jammer);
+	static void Hide(int32_t fake);
+	void Destroyed(int32_t unit);
+	bool AllowOrder(CUnit& u, int32_t team, const Command& c, bool fromSynced) const;
 	void Push(int32_t unit);
 	void SyncIndex(bool& made);
 	void InitFacts();
@@ -76,6 +92,10 @@ private:
 	bool Sees(const char* kind, int32_t army, float x, float z) const;
 
 	float elmosPerMu = 0;
+	Core::IntelCoverage::Values configValues;
+	std::set<std::string> jamOff;                // codes whose jamming is left out
+	std::map<std::string, float> spoofOf;        // by code, map units
+	bool armed = false;                          // the armies' radar error is set (each run)
 	int32_t stepsPerSecond = 1;
 	bool needInit = true, refusedSaid = false;   // needInit: the facts pass is told the rules again
 	int32_t gaia = -1, armyCount = 0;            // read at each pass

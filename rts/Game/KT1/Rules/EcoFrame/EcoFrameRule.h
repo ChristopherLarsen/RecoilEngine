@@ -66,7 +66,6 @@ private:
 		std::vector<Core::Placement::Deposit> points;
 		std::string pointsError;
 		float window = 0, fieldRestart = 0, stallRestart = -1;   // stallRestart below 0: the economy's own
-		bool overflowDefault = true;
 		float shieldTopUp = 1, healthStep = 0, adjGap = 1;
 		Core::EconomyRules::Upgrade::Settings upgrade;
 		Core::EconomyRules::Cancel::Settings cancel;

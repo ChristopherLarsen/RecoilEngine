@@ -10,6 +10,7 @@
 namespace KT1::MatchEndApi {
 bool Human(int32_t team);          // Victory.IsHuman: a test's override, else an army without an AI
 std::vector<int32_t> InPlay();     // ascending
+void Note(const char* kind, int32_t frame, int32_t who);   // GG.MatchEvents: the tests' list
 bool Ending();                     // Victory.State().endingAt
 }
 

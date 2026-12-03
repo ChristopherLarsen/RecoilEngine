@@ -51,26 +51,26 @@ bool Relations::Ping(int32_t team, const std::string& kind, float x, float z, in
 	if (kind != "alert" && kind != "move" && kind != "attack") return false;
 	const float t = static_cast<float>(team);
 	if (!state.Ping(team, frame)) {
-		notes.push_back({"refused", {t}, "one ping per second"});
+		Tell({"refused", {t}, "one ping per second"});
 		return false;
 	}
-	notes.push_back({"ping", {t, x, z}, kind});
+	Tell({"ping", {t, x, z}, kind});
 	return true;
 }
 
 bool Relations::LaunchPing(int32_t team, float x, float z, int32_t frame) {
 	if (!state.LaunchPing(team, x, z, frame)) return false;
-	notes.push_back({"ping", {static_cast<float>(team), x, z}, "launch"});
+	Tell({"ping", {static_cast<float>(team), x, z}, "launch"});
 	return true;
 }
 
 void Relations::Marked(const char* op, int32_t team, int32_t id, float x, float z, const std::string& name) {
-	notes.push_back({"marker", {static_cast<float>(team), static_cast<float>(id), x, z}, Join(op, name)});
+	Tell({"marker", {static_cast<float>(team), static_cast<float>(id), x, z}, Join(op, name)});
 }
 
 int32_t Relations::MarkAdd(int32_t team, float x, float z, const std::string& name) {
 	const int32_t id = state.AddMarker(team, x, z, name);
-	if (id == 0) notes.push_back({"refused", {static_cast<float>(team)}, "at most " + std::to_string(state.values.markerCap) + " markers"});
+	if (id == 0) Tell({"refused", {static_cast<float>(team)}, "at most " + std::to_string(state.values.markerCap) + " markers"});
 	else Marked("add", team, id, x, z, state.Mark(team, id)->name);
 	return id;
 }
