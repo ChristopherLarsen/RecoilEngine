@@ -1,11 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // The UI side of our camera (code/LuaUI/Widgets/cam_kardashev.lua; CAM-001, CAM-002, docs/ui/camera.md): the game's proportions and
 // pacing sent to the engine's controller, the zoom, look, track, reset, pop and free-camera keys, the commander lock, the tracking
-// label, the turn back to north, the hold at the furthest view and outside units. The numbers of config/camera.lua (with the
-// roster's) and the options' rows come from LuaUI/lib/hud_native_data.lua, which also makes WG.cameraOptions.
+// label, the turn back to north, the hold at the furthest view and outside units. The numbers are gamedata/camera_values of
+// the data set; InputGlue.cpp makes WG.cameraOptions.
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 
@@ -88,6 +89,7 @@ protected:
 		}};
 	}
 	void Taken() override {
+		Values();
 		look.reset();
 		turn.reset();
 		before.reset();
@@ -137,8 +139,7 @@ protected:
 			const float u = Field(c.state, "trackUnit", -1.0f);
 			return u >= 0.0f ? number(u) : 0;
 		}
-		if (name == "feel") Values();
-		else if (name == "start") Start();
+		if (name == "start") Start();
 		else if (name == "options") Options();
 		else if (name == "command") Steer({{ArgString(0), Text(1)}});
 		else if (name == "key") KeyZoom(c, static_cast<int>(Text(0)), ArgBool(1) && Text(1) != 0.0f);
@@ -195,12 +196,16 @@ private:
 			{"POP_GLIDE", &pace.popGlide}, {"LOOK_TURN", &pace.lookTurn}, {"LOOK_TILT", &pace.lookTilt}, {"LOOK_BACK", &pace.lookBack},
 			{"TURN_EASE", &pace.turnEase}, {"NORTH_BACK", &pace.northBack}};
 		feel.clear();
-		for (int i = 0; !ArgNil(i); i += 2) {   // DESIGN: pairs
-			const auto name = ArgString(i);
-			const auto found = own.find(name);
-			if (found != own.end()) *found->second = ArgNumber(i + 1);
-			else if (name.starts_with("feel.")) feel[name.substr(5)] = ArgNumber(i + 1);   // DESIGN: after "feel."
-		}
+		const auto* root = HudData::Table("gamedata/camera_values");
+		if (root == nullptr) return;
+		const auto number = [](const Data::Node& n) { return std::strtof(n.text.c_str(), nullptr); };
+		const auto take = [&](const Data::Node& from) {
+			for (size_t i = 0; i < from.keys.size(); ++i)
+				if (const auto found = own.find(from.keys[i]); found != own.end()) *found->second = number(from.items[i]);
+		};
+		take(*root);
+		if (const auto* limits = root->Find("CAM")) take(*limits);
+		if (const auto* f = root->Find("FEEL")) for (size_t i = 0; i < f->keys.size(); ++i) feel[f->keys[i]] = number(f->items[i]);
 	}
 	I::CamLimits Limits() const {
 		const auto view = HudKit::ViewSize();

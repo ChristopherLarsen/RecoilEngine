@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Camera bookmarks, wide view and camera back, the armed order's Shift rule (UI-139 v2) and the range rings (UI-SPEC 6.9.1,
-// UI-GAP-017) of code/LuaUI/Widgets/hud_camera.lua. The rings' colours and styles are LuaUI/config/ring_palette.lua's.
+// UI-GAP-017) of code/LuaUI/Widgets/hud_camera.lua. The rings' colours and styles are Core/Input/Rings.h's.
 
 #include "InputPanel.h"
 
@@ -50,7 +50,6 @@ protected:
 		if (SwitchMode() != Mode::On) return {};
 		HudKit::Entry out{-44, {           // DESIGN: the widget's layer
 			{"lua", "view", ""},
-			{"lua", "rangelooks", ""},
 			{"step", "", ""},
 			{"action", "wideview", "wide"},
 			{"action", "camback", "back"},
@@ -86,7 +85,10 @@ protected:
 		}
 		return out;
 	}
-	void Taken() override { intelOf.clear(); }
+	void Taken() override {
+		intelOf.clear();
+		Looks();
+	}
 	void Update(float) override {
 		const int id = U::ActiveId().value_or(0);
 		if (armed != 0 && id != armed) queued = false;      // R6: a mode ended or replaced: count again
@@ -109,7 +111,6 @@ protected:
 			return g == nullptr ? 0 : PushText(LabelOf(*g));
 		}
 		if (name == "restore") Restore(ArgString(0));
-		else if (name == "looks") Looks();
 		else if (name == "wide") Wide();
 		else if (name == "back") Back();
 		else if (name == "remember") Remember();
@@ -238,11 +239,10 @@ private:
 	}
 
 	// ---- range rings ----
-	void Looks() {                         // (role, width, on, period, red, green, blue)...
-		constexpr int WIDTH = 1, ON = 2, PERIOD = 3, RED = 4, EACH = 7;         // DESIGN: argument places
+	void Looks() {                         // the colours of the scheme in use
+		const bool proposed = M::Config("HudRingScheme") != "0";
 		looks.clear();
-		for (int i = 0; !ArgNil(i); i += EACH) looks[ArgString(i)] = {{ArgNumber(i + RED), ArgNumber(i + RED + 1), ArgNumber(i + RED + 2)},   // DESIGN: red, green, blue
-			ArgNumber(i + WIDTH), static_cast<int>(ArgNumber(i + ON)), static_cast<int>(ArgNumber(i + PERIOD))};
+		for (const auto& s: I::RING_STYLES) looks[s.role] = {I::RgbOf(proposed ? s.now : s.old), s.width, s.on, s.period};
 	}
 	struct Look { I::Rgb colour; float alpha, width; };
 	bool Ring(const U::Spot& p, float r, const Look& look, const std::string& role, const std::string& name, bool interceptor = false) {

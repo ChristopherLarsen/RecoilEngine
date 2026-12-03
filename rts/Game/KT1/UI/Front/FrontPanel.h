@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 front end: a HUD panel with front-end screens in a document of its own (FrontMenu, FrontGame): the front end's part of
-// the HUD profile, the asks that only Lua can run (LuaUI/frontend/lib/front_glue.lua) and the named access to a screen.
+// the HUD profile, the asks that need LuaUI (FrontGlue.cpp) and the named access to a screen.
 
 #ifndef KT1_UI_FRONT_PANEL_H
 #define KT1_UI_FRONT_PANEL_H
@@ -22,8 +22,7 @@ protected:
 	void CloseDocument();                                 // the screens are gone with their panes first: see ClearPanes
 	void ClearPanes();                                    // the document's listeners point into the screens
 	Value ReadProfile() const;                            // only inside Update and Event
-	void AskOutside() const;                              // front_glue.lua looks at it each step
-	bool GivenOutside();                                  // reads the rows it left in the HUD's table; false: none yet
+	void LoadOutside();                                   // the HUD's and the sound's option rows
 	int Access(Screen* screen);                           // (screen, access, arguments): pushes its results
 	void Drain();                                         // runs what the screens asked
 	virtual bool Own(const Front::Ask& ask) = 0;          // false: for Lua
@@ -31,6 +30,9 @@ protected:
 	std::unique_ptr<Host> host;
 
 private:
+	bool Run(const Front::Ask& ask);                      // what every front panel does itself; false: FrontGlue.cpp's
+	void Option(const std::string& id, const Value& value);
+	bool Session(const std::string& id) const;            // a row of the diagnostics, not stored
 	void WriteProfile(const Value& key, const Value& value) const;
 	Rml::ObserverPtr<Rml::Element> document;
 };

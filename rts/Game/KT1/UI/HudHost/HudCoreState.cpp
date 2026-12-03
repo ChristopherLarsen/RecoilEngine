@@ -2,6 +2,7 @@
 
 #include "HudCoreState.h"
 
+#include "Game/KT1/UI/Front/FrontVideo.h"
 #include "Rendering/GlobalRendering.h"
 
 namespace KT1::HudCore {
@@ -103,36 +104,9 @@ float DisplayScale(lua_State* L) {
 	const float test = Number(L, "displayScaleTest", 0.0f);
 	if (test > 0.0f) return test;        // driver cases
 	if (state->displayRead) return state->displayScale;
-	const int top = lua_gettop(L);
-	PushWg(L, {"display", "lib"});
-	const int lib = top + 1;
-	if (!lua_istable(L, lib)) {
-		lua_settop(L, top);
-		return 0.0f;
-	}
+	const auto displays = Front::Video::Displays();
 	state->displayRead = true;
-	state->displayScale = 0.0f;
-	lua_getfield(L, lib, "Displays");
-	if (lua_isfunction(L, -1) && lua_pcall(L, 0, 1, 0) == 0 && lua_toboolean(L, -1)) {
-		const int displays = lua_gettop(L);
-		lua_getfield(L, lib, "Window");
-		lua_pushnil(L);
-		lua_pushvalue(L, displays);
-		lua_call(L, 2, 1);               // DESIGN: nothing and the displays
-		const int window = lua_gettop(L);
-		if (lua_istable(L, window)) {
-			lua_getfield(L, window, "mode");
-			const bool windowed = lua_isstring(L, -1) && std::string_view(lua_tostring(L, -1)) == "windowed";
-			lua_getfield(L, lib, "Scale");
-			lua_pushvalue(L, window);
-			lua_pushvalue(L, displays);
-			if (windowed) {
-				lua_call(L, 2, 1);       // DESIGN: the window and the displays
-				state->displayScale = static_cast<float>(lua_tonumber(L, -1));
-			}
-		}
-	}
-	lua_settop(L, top);
+	state->displayScale = displays.ScaleOf(Front::Video::Window(displays));
 	return state->displayScale;
 }
 Core::HudHost::ScaleInputs ScaleInputs(lua_State* L) {

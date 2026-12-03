@@ -133,6 +133,12 @@ public:
 		return result;
 	}
 
+	// what the frame-rate step-down offers for the next start: the preset below; "": none
+	static std::string Below(const std::string& given) {
+		const auto name = Lower(given);
+		for (size_t i = 1; i < std::size(NAMES); ++i) if (name == NAMES[i]) return NAMES[i - 1];
+		return {};
+	}
 	static bool Integrated(const Hardware& hw) {
 		const auto s = Lower(hw.gpu + " " + hw.vendor);
 		const auto has = [&s](const char* part) { return s.find(part) != std::string::npos; };

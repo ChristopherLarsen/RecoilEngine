@@ -19,6 +19,8 @@ Core::Front::Hardware Hardware();
 Core::Front::Displays Displays();
 Core::Front::WindowState Window(const Core::Front::Displays& displays);
 
+std::string Hint();                                // the frame-rate step-down lowered settings: the preset below; "": it did not
+
 using Keys = std::vector<std::pair<std::string, int>>;
 Keys Capture();                                    // the window's settings, to write back
 void Write(const Keys& keys);                      // the engine applies them on its next frame

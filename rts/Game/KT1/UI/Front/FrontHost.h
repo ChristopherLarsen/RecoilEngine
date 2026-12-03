@@ -146,7 +146,7 @@ public:
 	std::string ConfigFile() const { return Folder("setup_config", "config"); }
 	std::string InFolder(const std::string& file) const { return Folder().empty() ? file : Folder() + "/" + file; }
 
-	Value outside = Value::Table();     // what Lua still owns: the HUD's and the sound's option rows, the HUD's scale
+	Value outside = Value::Table();     // the HUD's and the sound's option rows, the HUD's scale
 	bool overlay = false;               // over a running match
 	int firstRunPage = 0;               // the page the first run opens at; 0: its own choice
 

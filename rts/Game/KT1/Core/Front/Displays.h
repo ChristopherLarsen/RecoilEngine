@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -95,6 +96,33 @@ public:
 		} else if (p.mode != "borderless") p.box = Windowed(*d, w, h);
 		return p;
 	}
+	static bool Minimized(const WindowState& w) { return std::min(w.box.x, w.box.y) <= PARKED; }
+	// a window mostly off every display: the same mode on the primary one
+	std::optional<WindowPlan> Rescue(const WindowState& w) const {
+		const auto* d = Primary();
+		if (d == nullptr || Minimized(w) || w.share >= VISIBLE) return std::nullopt;
+		return Plan(w.mode, d->index, w.box.w, w.box.h);
+	}
+	// a borderless window that does not cover its display
+	std::optional<WindowPlan> Refit(const WindowState& w) const {
+		const auto* d = Find(w.display);
+		if (w.mode != "borderless" || d == nullptr || Minimized(w) || w.box == d->box) return std::nullopt;
+		return Plan(w.mode, d->index, 0, 0);
+	}
+	// changes when a monitor comes, goes or changes resolution
+	std::string Signature() const {
+		std::string out;
+		for (const auto& d: list) {
+			if (!out.empty()) out += ";";
+			out += std::to_string(d.box.x) + "," + std::to_string(d.box.y) + "," + std::to_string(d.box.w) + "x" + std::to_string(d.box.h);
+		}
+		return out;
+	}
+	// the desktop's scale under a windowed window; 0: not known, or another mode
+	float ScaleOf(const WindowState& w) const {
+		const auto* d = w.mode == "windowed" ? Find(w.display) : nullptr;
+		return d != nullptr ? d->scale : 0.0f;
+	}
 	static std::vector<std::pair<std::string, int>> Keys(const WindowPlan& p) {
 		const bool full = p.mode == "fullscreen";
 		return {{"WindowPosX", p.box.x}, {"WindowPosY", p.box.y}, {full ? "XResolution" : "XResolutionWindowed", p.box.w},
@@ -120,6 +148,8 @@ public:
 private:
 	static constexpr int MIN_W = 1280, MIN_H = 720, TITLE = 31, BORDER = 8;   // DESIGN (2026-10-27)
 	static constexpr float SHARE = 0.75f;
+	static constexpr float VISIBLE = 0.5f;   // DESIGN (2026-10-27): less of a window on the displays is lost
+	static constexpr int PARKED = -30000;    // DESIGN: Windows puts minimised windows at -32000
 	static float Overlap(const Box& a, const Box& b) {
 		const int w = std::min(a.x + a.w, b.x + b.w) - std::max(a.x, b.x), h = std::min(a.y + a.h, b.y + b.h) - std::max(a.y, b.y);
 		return w > 0 && h > 0 ? static_cast<float>(w) * static_cast<float>(h) : 0.0f;
