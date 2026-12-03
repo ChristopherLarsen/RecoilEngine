@@ -912,8 +912,8 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	}
 
 	// KT1 hook: a saved game of a package without these files. The dry run's handle is emptied by InitUnsynced; it must not stay.
-	if (onlyUnsynced && luaRules != nullptr && !luaRules->IsValid()) CLuaRules::FreeHandler();
-	if (onlyUnsynced && luaGaia != nullptr && !luaGaia->IsValid()) CLuaGaia::FreeHandler();
+	if (onlyUnsynced && luaRules != nullptr && luaRules->syncedLuaHandle.GetLuaState() == nullptr) CLuaRules::FreeHandler();
+	if (onlyUnsynced && luaGaia != nullptr && luaGaia->syncedLuaHandle.GetLuaState() == nullptr) CLuaGaia::FreeHandler();
 
 	LEAVE_SYNCED_CODE();
 
