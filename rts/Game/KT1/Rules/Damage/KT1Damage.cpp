@@ -6,7 +6,7 @@
 //
 // Replaces:   cmb_damage; cmb_impact_patterns; death_blast (each stands down when this is on: Spring.KT1.Mode("Damage") == "on";
 //             death_blast keeps a bridge: GG.SpcExp, GG.RemoveWithoutBlast and the hooks below)
-// Switch:     mod option kt1_damage = 0 / 1 / check; unset: the family's kt1_fam_combat
+// Switch:     mod option kt1_damage = 0 / 1; unset: the family's kt1_fam_combat
 // Config:     gamedata/kt1/damage.lua (it reads the tables the gadgets read), or data/kt1/damage.json
 // Hooks:      AllowChain PreDamage order 0: DamageRules, then PatternRules (the Lua layers -10 and -9); impulse factor 0.
 //             SimHooks: Explosion (SplashExplosion, then PatternImpact), ProjectileCreated, ProjectileDestroyed,
@@ -14,30 +14,17 @@
 // Phase:      the gadgets' GameFrame once they call Drive(): Run("dot") from cmb_damage (-10): RunDotPulses;
 //             Run("patterns") from cmb_impact_patterns (-9): RunSplits, RunPatternPulses; Run("blasts") from death_blast
 //             (0): RunBlasts. Undriven: all at FrameStart. FrameStart always takes the UnitCreated events (death_blast's).
-// Check:      compute only; every World write asks Check::MayWrite. Keys (docs/engine/rules/damage.md):
-//               UnitPreDamaged (unit, projectile, weapon def)   AllowChain against cmb_impact_patterns' answer
-//               AddDamage (unit, weapon def, n-th of the pair this step)  the amount fed to the engine
-//               lastKill (unit)                                 the killing hit's amount
-//               split (parent projectile)                       the children asked for
-//               blast (unit, BlastKind)                         units hit, and their amounts summed in first-hit order
-//               fall (unit)                                     the step of the killing hit that started the fall
-//             A blast hit (AddDamage with the blast weapon, blast) carries input 0: in check the rule cannot ask the shields
-//             (GG.Shields.Blast absorbs), so a hit the Lua's bubbles sheltered (input 1) is unmatched, not a difference.
-//             In check the Lua gives the damage; Spring.KT1.Damage.Within tells the rule which of its own
-//             (dot, splash, stage) a hit is, and that a child spawn is the Lua's (spawn).
 // Lua (synced handles only):
 //   Spring.KT1.Damage.Hooks({ flightAim = fn(projectileID, unitID | nil, x, y, z), flightWeave = fn(projectileID,
 //                             elmos, everyFrames) -> bool, hitEffect = fn(weaponDefID, x, y, z), dotTick = fn(unit, x, y, z,
 //                             radius), and the death blast's: noBlast = fn(unitID, clear) -> bool (GG.RemoveWithoutBlast),
 //                             cargoNoBlast = fn(unitID, weaponDefID) -> bool, cargoFall = fn(unitID, team, attacker,
 //                             attackerTeam), shieldBlast = fn(x, y, z, radius, damage, type, unitID) -> handle | nil,
-//                             shelter = fn(handle, unitID, amount) -> amount, credit = fn(attacker, mass) (no native
-//                             Veterancy), crashTrail = fn(unitID), crashBurst = fn(x, y, z), scorch = fn(x, y, z),
+//                             shelter = fn(handle, unitID, amount) -> amount, crashTrail = fn(unitID), crashBurst = fn(x, y, z), scorch = fn(x, y, z),
 //                             blastLog = fn(entry) })     a later call replaces only the keys it gives
-//   Spring.KT1.Damage.Within(kind, on)                kind "dot", "splash", "stage" or "spawn"; check mode only
 //   Spring.KT1.Damage.LastKill(unitID)                -> amount, before, max | nothing
 //   Spring.KT1.Damage.Splits()                        -> torpedoes that split
-//   Spring.KT1.Damage.Drive()                         the passes run from Run, at the gadgets' places (on and check)
+//   Spring.KT1.Damage.Drive()                         the passes run from Run, at the gadgets' places 
 //   Spring.KT1.Damage.Run(pass)                       "dot", "patterns" or "blasts": that pass for this step
 //   Spring.KT1.Damage.BlastRecord(unitID)             -> crashing step, kill attacker, team, step, contact step, x, y, z,
 //                                                        from (nil where none: GG.SpcExp.crashing, crashKill, crashContact)
@@ -56,7 +43,6 @@
 #include "Game/KT1/Core/Damage/DamageConfig.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
 #include "Game/KT1/Host/AllowChain.h"
-#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
@@ -116,9 +102,9 @@ using namespace DamageWorldImpl;
 
 class DamageRule : public Rule, public Damage::Detail::Answers {
 public:
-	// the last four: on by default (yes, the flip: proven 2026-11-28), check-mode contract (yes), intel's fakes (no), saved (H06)
-	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, true, false, Core::Registry::Persist::Saved}) {}
-	bool Live() const override { return Enabled() && !check; }   // DamageApi.h (S22-pre), given in Start
+	// the last four: on by default (yes, the flip: proven 2026-11-28), check-mode contract (no), intel's fakes (no), saved (H06)
+	DamageRule() : Rule({NAME, 1, true, "cmb_damage; cmb_impact_patterns; death_blast", true, false, false, Core::Registry::Persist::Saved}) {}
+	bool Live() const override { return Enabled(); }   // DamageApi.h (S22-pre), given in Start
 	float ArmourMultOf(int32_t def, const char* type) const override { return UnitDefArmourMult(armour, defs, def, type); }
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
@@ -153,19 +139,15 @@ public:
 	}
 
 	void Start() override {
-		check = SwitchMode() == Mode::Check;
-		world.check = check;
 		world.truceUntil = TruceSeconds() * static_cast<float>(GAME_SPEED);
 		params = MakeParams(config, GAME_SPEED);
 		BuildDefs();
 		const WeaponDef* blastWd = weaponDefHandler->GetWeaponDef(config.blast_weapon);
 		blastParams = MakeBlastParams(config, GAME_SPEED, blastWd != nullptr ? blastWd->id : NONE);
-		world.blastWeaponDef = blastParams.weaponDef;
 		world.burstLift = config.crash_burst_lift;
 		state.Init(MAX_UNITS);
 		blast.Init(MAX_UNITS);
 		world.falling = &blast.falling;
-		blast.keepLog = check;                                                         // check: each blast is compared
 		Register();
 		Damage::Detail::Provide(this);
 		LOG("[KT1] %s: %d weapon defs with rules, %d split, %d splash, %d unit defs with a death blast; mode=%s", NAME, ruled,
@@ -174,7 +156,6 @@ public:
 
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "Hooks", LHooks);
-		LuaPushRawNamedCFunc(L, "Within", LWithin);
 		LuaPushRawNamedCFunc(L, "LastKill", LLastKill);
 		LuaPushRawNamedCFunc(L, "Splits", LSplits);
 		LuaPushRawNamedCFunc(L, "Drive", LDrive);
@@ -192,8 +173,8 @@ public:
 	void Save(Core::Registry::Writer& out) const override { SaveAll(state, blast, AdapterOf(driven, world), out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		AdapterSave a;
-		if (version != SAVE_VERSION || check || !LoadRule(in, defs, state, blast, a, world)) return false;   // check: not saved
-		driven = a.driven;   // spawning stays false: check only
+		if (version != SAVE_VERSION || !LoadRule(in, defs, state, blast, a, world)) return false;
+		driven = a.driven;
 		return true;
 	}
 
@@ -293,18 +274,13 @@ private:
 
 	BlastContext Bx() const { return BlastContext{defs, blastDefs, armour, blastParams}; }
 
-	int32_t Crashing(int32_t unit) const {
-		const Core::DenseIndex::Slot s = blast.marked.SlotOf(unit);
-		return s != Core::DenseIndex::NONE ? blast.crashingSince[s] : NONE;
-	}
-
 	// REQ SPC-014, CMB-008 R5: a unit's death, as death_blast's UnitDestroyed
 	void Died(const CUnit* u, int weaponDefID) {
 		const int32_t def = u->unitDef != nullptr ? u->unitDef->id : NONE;
 		world.deadDef[u->id] = def;
 		const BlastDef* e = blastDefs.Unit(def);
 		// GG.RemoveWithoutBlast: read where the Lua reads it (a death blast, not falling), cleared by the bridge in on mode
-		if (e != nullptr && e->present && !blast.falling.Contains(u->id) && world.NoBlastMark(u->id, Check::MayWrite()))
+		if (e != nullptr && e->present && !blast.falling.Contains(u->id) && world.NoBlastMark(u->id, true))
 			MarkNoBlast(blast, u->id);
 		UnitDeath d;
 		d.unit = u->id;
@@ -319,28 +295,16 @@ private:
 
 	// REQ MOV-014 R1, SPC-014 R3: a hit, as death_blast's UnitDamaged
 	void Damaged(const UnitDamage& d) {
-		const bool before = Crashing(d.unit) != NONE;
 		BlastUnitDamaged(blast, Bx(), d, gs->frameNum, world);
-		if (check && !before && Crashing(d.unit) != NONE) Check::Native(NAME, "fall", d.unit, 0, 0, static_cast<float>(gs->frameNum));
 		Drain();
 	}
 
-	// the blasts that went off since the last call: compared in check, to the blastLog hook when asked
+	// the blasts that went off since the last call: to the blastLog hook when asked
 	void Drain() {
 		if (blast.log.empty()) return;
 		std::vector<BlastRecord> done;
 		done.swap(blast.log);
 		for (const BlastRecord& b : done) {
-			if (check) {
-				Check::Value v;
-				double sum = 0;   // KT1 lint: allow double the Lua's answer is a double; one sum per blast, compared as float
-				for (const BlastVictim& h : b.hits) sum += h.amount;                    // first-hit order, as the Lua's answer
-				v.v[0] = static_cast<float>(b.hits.size());
-				v.v[1] = static_cast<float>(sum);
-				v.count = 2;   // KT1 lint: allow number-label the two answers: units hit and their sum
-				v.hasInput = true;
-				Check::Native(NAME, "blast", b.unit, static_cast<int>(b.kind), 0, v);
-			}
 			if (world.luaLog) world.PushBlastLog(b);
 		}
 	}
@@ -361,7 +325,6 @@ private:
 			if (!p->weapon) return;
 			const CWeaponProjectile* w = static_cast<const CWeaponProjectile*>(p);
 			if (w->GetWeaponDef() == nullptr) return;
-			if (spawning) { AdoptChild(state, p->id, w->GetWeaponDef()->id, gs->frameNum); return; }   // a child the Lua spawns (check)
 			ProjectileCreated(state, defs, p->id, static_cast<int32_t>(p->GetOwnerID()), w->GetWeaponDef()->id);
 		});
 		SimHooks::AddProjectileDestroyed(NAME, 0, [this](const CProjectile* p) { ProjectileDestroyed(state, p->id); });
@@ -424,10 +387,6 @@ private:
 		hit.damage = damage;
 		hit.paralyzer = d.paralyzer;
 		const HitResult first = DamageRules(state, defs, params, hit, gs->frameNum, world);
-		if (check && (first.rules & RULE_KILL) != 0) {                                 // the Lua answers the hit before max(damage, hp)
-			const Core::DenseIndex::Slot s = state.hurt.SlotOf(hit.unit);
-			if (s != Core::DenseIndex::NONE) Check::Native(NAME, "lastKill", hit.unit, 0, 0, state.lastKill[s].amount);
-		}
 		const HitResult r = PatternRules(state, defs, params, hit, first);
 		damage = r.damage;
 		impulseMult *= r.impulse;
@@ -446,26 +405,13 @@ private:
 		if (h.L != L) { h = LuaHooks{}; h.L = L; }                                    // a reloaded state: the old one is gone
 		const std::pair<const char*, int*> keys[] = {{"flightAim", &h.flightAim}, {"flightWeave", &h.flightWeave}, {"hitEffect", &h.hitEffect}, {"dotTick", &h.dotTick},
 			{"noBlast", &h.noBlast}, {"cargoNoBlast", &h.cargoNoBlast}, {"cargoFall", &h.cargoFall}, {"shieldBlast", &h.shieldBlast},
-			{"shelter", &h.shelter}, {"credit", &h.credit}, {"crashTrail", &h.crashTrail}, {"crashBurst", &h.crashBurst},
+			{"shelter", &h.shelter}, {"crashTrail", &h.crashTrail}, {"crashBurst", &h.crashBurst},
 			{"scorch", &h.scorch}, {"blastLog", &h.blastLog}};
 		for (const auto& [key, ref] : keys) {
 			lua_getfield(L, 1, key);
 			if (lua_isfunction(L, -1)) *ref = luaL_ref(L, LUA_REGISTRYINDEX);
 			else lua_pop(L, 1);
 		}
-		return 0;
-	}
-
-	// check mode: the Lua's own damage and spawns, as cmb_damage's inPulse / ownSplash and the patterns' inStage2 say
-	static int LWithin(lua_State* L) {
-		DamageRule* r = Self(L);
-		if (r == nullptr || !r->check) return 0;
-		const std::string kind = luaL_checkstring(L, 1);
-		const bool on = lua_toboolean(L, 2) != 0;
-		if (kind == "dot") r->state.inDot = on;
-		else if (kind == "splash") r->state.inSplash = on;
-		else if (kind == "stage") r->state.inStage = on;
-		else if (kind == "spawn") r->spawning = on;
 		return 0;
 	}
 
@@ -490,7 +436,6 @@ private:
 	static int LRun(lua_State* L) {
 		DamageRule* r = Self(L);
 		if (r == nullptr || !r->driven) return 0;
-		const Check::Running run(NAME, r->check);
 		if (!r->Pass(luaL_checkstring(L, 1), gs->frameNum)) luaL_error(L, "Spring.KT1.Damage.Run: no pass %s", lua_tostring(L, 1));
 		return 0;
 	}
@@ -537,7 +482,6 @@ private:
 		DamageRule* r = nullptr;
 		const CUnit* u = CallInUnit(L, r);
 		if (u == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		BlastUnitCreated(r->blast, u->id);
 		return 0;
 	}
@@ -545,7 +489,6 @@ private:
 		DamageRule* r = nullptr;
 		const CUnit* u = CallInUnit(L, r);
 		if (u == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		UnitDamage d;
 		d.unit = u->id;
 		d.unitDef = u->unitDef != nullptr ? u->unitDef->id : NONE;
@@ -560,7 +503,6 @@ private:
 		DamageRule* r = nullptr;
 		const CUnit* u = CallInUnit(L, r);
 		if (u == nullptr) return 0;
-		const Check::Running run(NAME, r->check);
 		r->Died(u, lua_isnumber(L, 2) ? lua_toint(L, 2) : NONE);
 		return 0;
 	}
@@ -573,7 +515,7 @@ private:
 		DamageRule* r = Self(L);
 		if (r == nullptr) return 0;
 		r->world.luaLog = lua_toboolean(L, 1) != 0;
-		r->blast.keepLog = r->check || r->world.luaLog;
+		r->blast.keepLog = r->world.luaLog;
 		return 0;
 	}
 
@@ -587,9 +529,7 @@ private:
 	BlastState blast;
 	int blastDefsCount = 0;
 	EngineWorld world;
-	bool check = false;
 	bool driven = false;                       // the gadgets call Run at their places (Drive)
-	bool spawning = false;
 	int ruled = 0, splitDefs = 0, splashDefs = 0;
 };
 
