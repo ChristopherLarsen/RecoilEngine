@@ -30,7 +30,7 @@ public:
 	void PaintMinimap(const std::vector<Source>& circles, float softElmos);
 	void DrawMinimap(float w, float h, const Tint& outside);
 	void BlackOffMap();                              // full view: what lies off the map, below the horizon
-	void DrawGhosts(const DrawView& view, const std::vector<const Ghost*>& list, const std::vector<bool>& lit, float fog);
+	void DrawGhosts(const DrawView& view, const std::vector<const Ghost*>& list, const std::vector<float>& dims);
 	void Kill();
 
 private:

@@ -9,6 +9,7 @@
 
 namespace KT1::HudData {
 
+bool TableText(const std::string& name, std::string& out);   // the file of the match's set, else the common one; false: none
 const Data::Node* Table(const std::string& name);   // "gamedata/cmd_values"; null: the build has no such table
 const Data::Node& Combat();                         // gamedata/cmb_values.lua's table of the match's data set
 std::string T(const std::string& key, const Core::HudKit::TextArgs& args = {});

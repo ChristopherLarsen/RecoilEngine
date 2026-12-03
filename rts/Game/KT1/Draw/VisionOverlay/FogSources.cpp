@@ -10,28 +10,21 @@
 namespace KT1::VisionFog {
 namespace {
 
-constexpr float MAP_UNIT = 8.0f;          // REQ OUT-0001: elmos per map unit
-constexpr float DEFAULT_VISION = 10.0f;   // PARITY R2-MEASURED O9: a vision-0 structure's circle, map units
 const std::string VISION_PARAM = "int_vision";
 const std::string FAKE_PARAM = "spc_blip";   // a fake contact (Host/Fakes.h): it lights nothing and leaves no ghost
 const std::string LANDED_PARAM = "int_landed";
 
-// RAD.Vision(RAD.Of(def)): the parameter when there is one (0 or no number: none), else the engine's sight
-float VisionOf(const DrawView& view, int defId) {
-	std::string_view text;
-	float units = 0.0f;
-	if (view.UnitDefParam(defId, VISION_PARAM, text)) {
-		units = std::strtof(std::string(text).c_str(), nullptr);
-	} else {
-		UnitDefView def;
-		if (view.UnitDefInfo(defId, def)) units = def.sight / MAP_UNIT;
-	}
-	return (units > 0.0f ? units : DEFAULT_VISION) * MAP_UNIT;
-}
-
 bool IsFake(const DrawView& view, int defId) {
 	std::string_view text;
 	return view.UnitDefParam(defId, FAKE_PARAM, text) && text == "1";
+}
+
+float VisionOf(const DrawView& view, int defId) {
+	std::string_view text;
+	const bool param = view.UnitDefParam(defId, VISION_PARAM, text);
+	UnitDefView def;
+	const float sight = view.UnitDefInfo(defId, def) ? def.sight : 0.0f;
+	return VisionElmos(param, param ? std::strtof(std::string(text).c_str(), nullptr) : 0.0f, sight, IsFake(view, defId));
 }
 
 } // namespace
@@ -56,11 +49,11 @@ float Sources::Radius(const DrawView& view, int unit, int defId) {
 	if (def.radius < 0.0f) {
 		UnitDefView info;
 		def.flies = view.UnitDefInfo(defId, info) && info.canFly;
-		def.radius = IsFake(view, defId) ? 0.0f : VisionOf(view, defId);
+		def.radius = VisionOf(view, defId);
 	}
 	float down = 0.0f;
 	const bool isDown = def.flies && view.UnitRulesParam(unit, LANDED_PARAM, down) && down == 1.0f;
-	return isDown ? def.radius * landed : def.radius;
+	return CircleElmos(def.radius, def.flies, isDown, landed);
 }
 
 void Sources::ReadUnits(const DrawView& view) {
@@ -104,14 +97,15 @@ bool Sources::Inside(float x, float z, float margin) const {
 void Ghosts::Note(const DrawView& view, int unit, bool live) {
 	UnitStatus s;
 	UnitDefView def;
-	if (!view.Status(unit, s) || !view.UnitDefInfo(s.defId, def) || def.canMove || !def.immobile || IsFake(view, s.defId)) return;
+	if (!view.Status(unit, s) || !view.UnitDefInfo(s.defId, def)) return;
 	const int me = view.Viewer().team;
-	if (s.team == me || view.TeamsAllied(me, s.team)) return;
-	ghosts[unit] = {s.defId, s.team, s.pos, view.Heading(unit), live};
+	const bool friendly = s.team == me || view.TeamsAllied(me, s.team);
+	if (!LeavesGhost({def.immobile, def.canMove, IsFake(view, s.defId), friendly})) return;
+	book.Note(unit, {def.immobile, def.canMove, false, friendly}, {s.defId, s.team, s.pos, view.Heading(unit), live});
 }
 
 void Ghosts::Scan(const DrawView& view) {
-	ghosts.clear();
+	book.Clear();
 	for (const int id: view.UnitIds()) {
 		UnitStatus s;
 		if (!view.Status(id, s)) continue;
@@ -124,9 +118,7 @@ void Ghosts::Apply(const DrawView& view, const DrawFeed::Event& event) {
 	using DrawFeed::Kind;
 	switch (event.kind) {
 		case Kind::UnitEnteredLos: Note(view, event.id, true); break;
-		case Kind::UnitLeftLos:
-			if (const auto it = ghosts.find(event.id); it != ghosts.end()) it->second.live = false;
-			break;
+		case Kind::UnitLeftLos: book.Left(event.id); break;
 		case Kind::UnitDestroyed:
 		case Kind::UnitGiven:
 		case Kind::UnitTaken: Drop(event.id); break;

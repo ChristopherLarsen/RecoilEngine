@@ -31,14 +31,11 @@ bool Design() {
 }
 
 std::unique_ptr<Data::Node> Read(const std::string& name) {
-	std::string path = std::string("data/tables/sets/") + (Design() ? "design" : "parity") + "/" + name + ".json";
-	if (!Exists(path)) path = "data/tables/" + name + ".json";
-	if (!Exists(path)) return nullptr;
-	CFileHandler file(path, SPRING_VFS_ZIP);
 	std::string text, error;
+	if (!TableText(name, text)) return nullptr;
 	auto root = std::make_unique<Data::Node>();
-	if (!file.LoadStringData(text) || !Data::ReadObject(text, *root, error)) {
-		LOG_L(L_WARNING, "[KT1 HUD] %s: %s", path.c_str(), error.c_str());
+	if (!Data::ReadObject(text, *root, error)) {
+		LOG_L(L_WARNING, "[KT1 HUD] %s: %s", name.c_str(), error.c_str());
 		return nullptr;
 	}
 	return root;
@@ -72,6 +69,15 @@ Store& Now() {
 }
 
 } // namespace
+
+bool TableText(const std::string& name, std::string& out) {
+	std::string path = std::string("data/tables/sets/") + (Design() ? "design" : "parity") + "/" + name + ".json";
+	if (!Exists(path)) path = "data/tables/" + name + ".json";
+	if (!Exists(path)) return false;
+	CFileHandler file(path, SPRING_VFS_ZIP);
+	out.clear();
+	return file.LoadStringData(out);
+}
 
 const Data::Node* Table(const std::string& name) {
 	auto& tables = Now().tables;

@@ -1,0 +1,174 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 StrategicFx look rules, engine-free: the cases of the removed Lua (fx_strategic.lua). Run:
+// python -I tools/engine/core_tests.py --tree rc-<yours> --only STW-
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Draw/FxFields/Strategic.h"
+
+#include <cmath>
+
+using namespace KT1::FxFields;
+using KT1::Core::Fx::StrategicLaunch;
+using KT1::Core::Fx::Vec3;
+
+namespace {
+
+constexpr float STEP = 1.0f / 30.0f;
+
+bool Near(float a, float b, float by = 0.01f) { return std::fabs(a - b) <= by; }
+float FlatAt(void*, float, float) { return 0.0f; }
+float ShelfAt(void*, float x, float) { return x > 50.0f ? 40.0f : 0.0f; }
+const GroundAt FLAT = {nullptr, FlatAt};
+
+StrategicLaunch Ev() {
+	StrategicLaunch e;
+	e.id = 1;
+	e.team = 0;
+	e.allyTeam = 0;
+	e.sx = e.sz = 1000.0f;
+	e.x = 6000.0f;
+	e.z = 5000.0f;
+	e.orderStep = 300;
+	e.launchStep = 411;
+	e.hitStep = 900;
+	return e;
+}
+
+} // namespace
+
+KT1_CASE("STW-WHO", "own: the target's ping; enemy: warned with the border and no ping; full view: the team, silo and target") {
+	const StrategicLookConfig c;
+	const Warning own = LaunchWarning(c, Ev(), Viewer::Own, "Red", STEP);
+	KT1_CHECK(own.on && own.text == "Strategic missile launched" && own.sound == "strategic_launch" && own.pingCount == 1);
+	KT1_CHECK(Near(own.pings[0].x, 6000.0f) && Near(own.pings[0].z, 5000.0f));
+	const Warning enemy = LaunchWarning(c, Ev(), Viewer::Enemy, "Red", STEP);
+	KT1_CHECK(enemy.on && enemy.text == "Nuclear launch detected" && enemy.pingCount == 0 && enemy.edge && enemy.sound == "nuclear_launch");
+	const Warning spec = LaunchWarning(c, Ev(), Viewer::Spectator, "Red", STEP);
+	KT1_CHECK(spec.text == "Nuclear launch detected: Red" && spec.pingCount == 2);
+	KT1_CHECK(Near(own.at, 10.0f) && Near(enemy.at, 10.0f));   // at the order
+	KT1_CHECK(ViewerOf(0, 0, false) == Viewer::Own && ViewerOf(0, 1, false) == Viewer::Enemy && ViewerOf(0, 0, true) == Viewer::Spectator);
+}
+
+KT1_CASE("STW-PING-LIFE-MERGE", "same team near and soon merges; another team, far or late does not") {
+	const StrategicLookConfig c;
+	std::vector<RecentPing> r;
+	KT1_CHECK(Near(c.ping_life, 10.0f));
+	KT1_CHECK(!MergePing(c, r, 1000.0f, 1000.0f, 0, 0.0f));
+	KT1_CHECK(MergePing(c, r, 1060.0f, 1000.0f, 0, 5.0f));
+	KT1_CHECK(!MergePing(c, r, 1000.0f, 1000.0f, 1, 5.0f));
+	KT1_CHECK(!MergePing(c, r, 1300.0f, 1000.0f, 0, 6.0f));
+	KT1_CHECK(!MergePing(c, r, 1000.0f, 1000.0f, 0, 20.0f));
+}
+
+KT1_CASE("STW-INTERCEPT-WHO", "everyone is told; the place only the two sides, or a third that sees it") {
+	const StrategicLookConfig c;
+	StrategicLaunch e = Ev();
+	e.interceptStep = 390;
+	e.defenceAlly = 1;
+	const Warning own = InterceptWarning(c, e, Viewer::Own, false, false, 1100.0f, 1050.0f, STEP);
+	KT1_CHECK(own.on && own.text == "Strategic missile intercepted" && own.pingCount == 1 && own.sound == "nuclear_intercept" && Near(own.at, 13.0f));
+	KT1_CHECK_EQ(InterceptWarning(c, e, Viewer::Enemy, true, false, 0.0f, 0.0f, STEP).pingCount, 1);
+	KT1_CHECK_EQ(InterceptWarning(c, e, Viewer::Enemy, false, false, 0.0f, 0.0f, STEP).pingCount, 0);
+	KT1_CHECK_EQ(InterceptWarning(c, e, Viewer::Enemy, false, true, 0.0f, 0.0f, STEP).pingCount, 1);
+}
+
+KT1_CASE("STW-PLAN-HIT", "it leaves at the launch, reaches the target at the hit, high between") {
+	const StrategicLookConfig c;
+	const StrategicLaunch e = Ev();
+	const FlightPlan p = PlanFlight(c, e, STEP);
+	KT1_CHECK(Near(p.liftoff, 411 * STEP));
+	KT1_CHECK(MissileAt(c, e, p, 410 * STEP, FLAT).phase == FlightPhase::None);
+	const FlightPoint hit = MissileAt(c, e, p, p.hit, FLAT), mid = MissileAt(c, e, p, (p.liftoff + p.hit) / 2.0f, FLAT);
+	KT1_CHECK(Near(hit.pos.x, 6000.0f, 1.0f) && Near(hit.pos.z, 5000.0f, 1.0f) && Near(hit.pos.y, 0.0f, 1.0f));
+	KT1_CHECK(mid.pos.y > 700.0f);
+}
+
+KT1_CASE("STW-STRIKE-PATH", "straight up, over at 1.4 times the distance, a steep dive onto the target; three trail stages") {
+	const StrategicLookConfig c;
+	StrategicLaunch e;
+	e.x = 680.0f;
+	FlightPlan p;
+	p.hit = p.ends = 477 * STEP;
+	const FlightPoint a = MissileAt(c, e, p, 200 * STEP, FLAT), b = MissileAt(c, e, p, 300 * STEP, FLAT), d = MissileAt(c, e, p, 440 * STEP, FLAT);
+	KT1_CHECK(a.phase == FlightPhase::Climb && Near(a.pos.x, 0.0f));
+	KT1_CHECK(b.phase == FlightPhase::Arc && Near(b.pos.y, 952.0f, 1.0f));
+	KT1_CHECK(d.pos.x > 600.0f && d.pos.y < b.pos.y);
+	KT1_CHECK(Near(MissileAt(c, e, p, p.hit, FLAT).pos.x, 680.0f, 0.1f));
+	KT1_CHECK_EQ(TrailStage(c, p, 0.0f), 1);
+	KT1_CHECK_EQ(TrailStage(c, p, 160 * STEP), 3);
+}
+
+KT1_CASE("STW-PLAN-INTERCEPT", "a known intercept: drawn liftoff 1.5 s before it, the interceptor meets it, nothing after") {
+	const StrategicLookConfig c;
+	StrategicLaunch e = Ev();
+	e.interceptStep = 390;
+	const FlightPlan p = PlanFlight(c, e, STEP);
+	const float t = 390 * STEP;
+	KT1_CHECK(Near(p.liftoff, 345 * STEP));
+	const FlightPoint m = MissileAt(c, e, p, t, FLAT);
+	KT1_CHECK(m.phase != FlightPhase::None && m.pos.y > 0.0f);
+	KT1_CHECK(MissileAt(c, e, p, 391 * STEP, FLAT).phase == FlightPhase::None);
+	const FlightPoint i = InterceptorAt(p, {4000.0f, 0.0f, 1000.0f}, m.pos, t);
+	KT1_CHECK(Near(i.pos.x, m.pos.x, 0.5f) && Near(i.pos.y, m.pos.y, 0.5f) && Near(i.pos.z, m.pos.z, 0.5f));
+	e.interceptStep = 310;
+	const FlightPlan early = PlanFlight(c, e, STEP);
+	KT1_CHECK(early.liftoff >= 10.0f && early.liftoff < 310 * STEP);
+}
+
+KT1_CASE("STW-INTERCEPTOR-DRAWN", "on its pad at launch; on the drawn missile where the simulation meets it") {
+	const StrategicLookConfig c;
+	StrategicLaunch e;
+	e.x = 4000.0f;
+	e.launchStep = 111;
+	e.hitStep = 600;
+	const FlightPlan p = PlanFlight(c, e, STEP);
+	const float t = 400 * STEP;
+	float sx = 0.0f, sz = 0.0f;
+	SimMissileAt(e, t, STEP, sx, sz);
+	const Vec3 m = MissileAt(c, e, p, t, FLAT).pos;
+	const Vec3 a = InterceptorDrawn(c, e, p, 3000.0f, 600.0f, 700.0f, 0.0f, t, STEP, FLAT);
+	const Vec3 b = InterceptorDrawn(c, e, p, sx, sz, 700.0f, 2.0f, t, STEP, FLAT);
+	KT1_CHECK(Near(a.x, 3000.0f) && Near(a.z, 600.0f) && Near(a.y, 0.0f));
+	KT1_CHECK(Near(b.x, m.x) && Near(b.y, m.y) && Near(b.z, m.z));
+}
+
+KT1_CASE("STW-ALLOWED", "warnings, marker and missile always; the rest follow the switches and reduce motion") {
+	const EffectSwitches guard = {false, false, false, false, false};
+	for (const auto e: {StrategicEffect::Warning, StrategicEffect::Marker, StrategicEffect::Missile}) KT1_CHECK(Allowed(e, guard));
+	for (const auto e: {StrategicEffect::Ring, StrategicEffect::Crater, StrategicEffect::Shake}) KT1_CHECK(!Allowed(e, guard));
+	EffectSwitches s;
+	s.lights = false;
+	KT1_CHECK(!Allowed(StrategicEffect::Flash, s) && Allowed(StrategicEffect::Crater, s) && Allowed(StrategicEffect::Trail, s));
+	s.lights = s.reduceMotion = true;
+	KT1_CHECK(!Allowed(StrategicEffect::Shake, s) && !Allowed(StrategicEffect::Flash, s) && Allowed(StrategicEffect::Ring, s));
+	s = {};
+	s.shake = false;
+	KT1_CHECK(!Allowed(StrategicEffect::Shake, s));
+}
+
+KT1_CASE("STW-SHAKE", "strongest at the impact, gone beyond its reach and time") {
+	KT1_CHECK(Near(ShakeAt(0.0f, 0.0f, 28.0f, 4500.0f, 1.6f), 28.0f));
+	const float at = ShakeAt(2000.0f, 0.0f, 28.0f, 4500.0f, 1.6f);
+	KT1_CHECK(at > 0.0f && at < 28.0f);
+	KT1_CHECK(Near(ShakeAt(4501.0f, 0.0f, 28.0f, 4500.0f, 1.6f), 0.0f) && Near(ShakeAt(0.0f, 1.6f, 28.0f, 4500.0f, 1.6f), 0.0f));
+}
+
+KT1_CASE("STW-SHELL-CLASS", "long-range cannons of tier 3 and up; the weapon's own word wins") {
+	const StrategicLookConfig c;
+	KT1_CHECK(IsStrategicShell(c, {-1, true, 5000.0f, 3}) && IsStrategicShell(c, {-1, true, 9000.0f, 4}));
+	KT1_CHECK(!IsStrategicShell(c, {-1, true, 5000.0f, 2}) && !IsStrategicShell(c, {-1, true, 800.0f, 3}));
+	KT1_CHECK(!IsStrategicShell(c, {-1, false, 5000.0f, 4}));
+	KT1_CHECK(IsStrategicShell(c, {1, false, 100.0f, 1}) && !IsStrategicShell(c, {0, true, 9000.0f, 4}));
+}
+
+KT1_CASE("STW-LANDING", "step 21 at x 105 on flat ground; earlier on a shelf; none when it never comes down") {
+	const StrategicLookConfig c;
+	Vec3 at;
+	int32_t n = 0, shelf = 0;
+	KT1_CHECK(Landing(c, {}, {5.0f, 10.0f, 0.0f}, -1.0f, STEP, FLAT, at, n));
+	KT1_CHECK(n == 21 && Near(at.x, 105.0f) && Near(at.y, 0.0f));
+	KT1_CHECK(Landing(c, {}, {5.0f, 10.0f, 0.0f}, -1.0f, STEP, {nullptr, ShelfAt}, at, shelf));
+	KT1_CHECK(shelf < n && Near(at.y, 40.0f) && at.x > 50.0f);
+	KT1_CHECK(!Landing(c, {}, {5.0f, 10.0f, 0.0f}, 0.5f, STEP, FLAT, at, n));
+}
