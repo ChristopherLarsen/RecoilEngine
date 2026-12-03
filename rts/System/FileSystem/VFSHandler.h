@@ -5,6 +5,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 #include <cinttypes>
@@ -184,8 +185,10 @@ private:
 	};
 	struct SectionFiles {
 		std::vector<FileEntry> members;
-		std::map<std::string, std::vector<FragmentMount>> fragments;
-		void clear() { members.clear(); fragments.clear(); }
+		// Keep the same layout in every target. Only Unitsync creates an index.
+		using FragmentIndex = std::map<std::string, std::vector<FragmentMount>>;
+		std::unique_ptr<FragmentIndex> fragments;
+		void clear() { members.clear(); fragments.reset(); }
 	};
 
 	std::string GetNormalizedPath(const std::string& rawPath);

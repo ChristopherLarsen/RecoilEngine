@@ -5,7 +5,10 @@
 
 #include <algorithm>
 #include <cstring>
+#ifdef UNITSYNC
 #include <string_view>
+#include <nowide/fstream.hpp>
+#endif
 
 #include "ArchiveLoader.h"
 #include "ArchiveScanner.h"
@@ -128,6 +131,7 @@ bool CVFSHandler::HasArchive(const std::string& archiveName, Section archiveSect
 	return (!archiveName.empty() && archives[archiveSection].find(GetArchivePath(archiveName)) != archives[archiveSection].end());
 }
 
+#ifdef UNITSYNC
 namespace {
 constexpr std::string_view optionDir = "gamedata/kt1/options/";
 
@@ -138,6 +142,7 @@ bool IsOptionMember(std::string_view name, std::string_view suffix)
 		&& name.find_first_of("/\\", optionDir.size()) == std::string_view::npos;
 }
 }
+#endif
 
 
 bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
@@ -164,7 +169,9 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 	LOG_L(L_INFO, "[%s::%s<this=%p>(arName=\"%s\", overwrite=%s)] section=%d cached=%d", vfsName, __func__, this, archiveName.c_str(), overwrite ? "true" : "false", rawSection, ar != nullptr);
 
 	if (dynamic_cast<CDirArchive*>(ar) != nullptr) {
+#ifdef UNITSYNC
 		ForgetOptionFragments(ar);
+#endif
 		spring::SafeDelete(ar);
 	}
 
@@ -188,13 +195,16 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 	files[Section::Temp].clear();
 	files[Section::Temp].members.reserve(ar->NumFiles());
 
+#ifdef UNITSYNC
 	const bool typedOptions = archiveData.GetModType() == modtype::primary
 		&& ar->FileExists("kt1_mod_options.base.json") && ar->FileExists("kt1_mod_options.json");
+#endif
 
 	for (unsigned fid = 0; fid != ar->NumFiles(); ++fid) {
 		std::string name = StringToLower(ar->FileName(fid));
 		const auto size = ar->FileSize(fid);
 
+#ifdef UNITSYNC
 		// Direct custom queries have their own view of this one directory. Mirror the
 		// stable placement of a real Lua member, including overwrite=false collisions,
 		// independently of whether another archive happened to mount the JSON filename.
@@ -202,11 +212,15 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 		if (lua || (typedOptions && IsOptionMember(name, ".json"))) {
 			const auto legacy = lua ? name : name.substr(0, name.size() - 5) + ".lua";
 			if (lua || !ar->FileExists(legacy)) {
-				auto& mounts = files[rawSection].fragments[legacy];
+				auto& index = files[rawSection].fragments;
+				if (!index)
+					index = std::make_unique<SectionFiles::FragmentIndex>();
+				auto& mounts = (*index)[legacy];
 				if (overwrite || mounts.empty())
 					mounts.push_back({ar, !lua});
 			}
 		}
+#endif
 
 		if (!overwrite) {
 			const auto pred = [](const FileEntry& a, const FileEntry& b) { return (a.first < b.first); };
@@ -303,7 +317,9 @@ bool CVFSHandler::RemoveArchive(const std::string& archiveName)
 	}
 
 
+#ifdef UNITSYNC
 	ForgetOptionFragments(ar);
+#endif
 	delete ar;
 	archives[section].erase(archivePath);
 	return true;
@@ -334,7 +350,9 @@ void CVFSHandler::DeleteArchives(Section section)
 
 	for (const auto& p: archives[section]) {
 		LOG_L(L_INFO, "\tarchive=%s (%p)", (p.first).c_str(), p.second);
+#ifdef UNITSYNC
 		ForgetOptionFragments(p.second);
+#endif
 		delete p.second;
 	}
 
@@ -471,15 +489,19 @@ CVFSHandler::FileData CVFSHandler::GetFileData(const std::string& normalizedFile
 	return {nullptr, 0};
 }
 
+#ifdef UNITSYNC
 void CVFSHandler::ForgetOptionFragments(const IArchive* archive)
 {
 	// An archive can own placements in both the active and the stashed view.
 	for (auto& section: files) {
-		for (auto it = section.fragments.begin(); it != section.fragments.end();) {
+		if (!section.fragments)
+			continue;
+		auto& fragments = *section.fragments;
+		for (auto it = fragments.begin(); it != fragments.end();) {
 			auto& mounts = it->second;
 			std::erase_if(mounts, [archive](const FragmentMount& p) { return p.archive == archive; });
 			if (mounts.empty())
-				it = section.fragments.erase(it);
+				it = fragments.erase(it);
 			else
 				++it;
 		}
@@ -495,7 +517,10 @@ CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& f
 
 	std::lock_guard<decltype(vfsMutex)> lck(vfsMutex);
 	for (char mode: std::string_view(SPRING_VFS_ZIP)) {
-		const auto& fragments = files[GetModeSection(mode)].fragments;
+		const auto& index = files[GetModeSection(mode)].fragments;
+		if (!index)
+			continue;
+		const auto& fragments = *index;
 		const auto it = fragments.find(path);
 		if (it == fragments.end())
 			continue;
@@ -514,6 +539,22 @@ CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& f
 		const auto fid = mount.archive->FindFile(member);
 		if (fid == mount.archive->NumFiles())
 			throw content_error("Missing game option fragment: " + source);
+		if (const auto* dir = dynamic_cast<const CDirArchive*>(mount.archive)) {
+			// SDD file sizes are cached at mount. Size and read the same open member.
+			nowide::ifstream input(dir->FileInfo(fid).specialFileName, std::ios::binary);
+			if (!input.is_open())
+				continue;
+			input.seekg(0, std::ios::end);
+			const std::streamoff size = input.tellg();
+			if (size <= 0 || size > maxJsonSize)
+				throw content_error("Invalid game option fragment size: " + source);
+			bytes.resize(static_cast<size_t>(size));
+			input.seekg(0, std::ios::beg);
+			if (!input.read(reinterpret_cast<char*>(bytes.data()), size) ||
+					input.peek() != std::char_traits<char>::eof() || input.bad())
+				throw content_error("Could not read complete game option fragment: " + source);
+			return OptionFragment::Json;
+		}
 		const auto size = mount.archive->FileSize(fid);
 		if (size <= 0 || size > maxJsonSize || !mount.archive->GetFile(fid, bytes) || bytes.size() != size_t(size))
 			throw content_error("Could not read game option fragment: " + source);
@@ -522,6 +563,7 @@ CVFSHandler::OptionFragment CVFSHandler::LoadOptionFragment(const std::string& f
 
 	return OptionFragment::Missing;
 }
+#endif
 
 
 int CVFSHandler::LoadFile(const std::string& filePath, std::vector<std::uint8_t>& buffer, Section section)
