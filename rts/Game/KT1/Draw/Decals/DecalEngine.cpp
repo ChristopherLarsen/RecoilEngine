@@ -11,6 +11,8 @@
 #include "Game/Camera.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Data/Json.h"
+#include "Game/KT1/Data/Number.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Lua/LuaParser.h"
 #include "Map/MapParser.h"
 #include "Map/MapInfo.h"
@@ -108,21 +110,22 @@ std::string MapBiome(const std::string& fallback) {
 		const Data::Node* biome = root.Find("biome");
 		return biome != nullptr && biome->kind == Data::Node::Kind::String ? biome->text : fallback;
 	}
-	LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	return parser.Execute() ? parser.GetRoot().GetString("biome", fallback) : fallback;
+	return fallback;
 }
 
 std::vector<RateRow> GameRates(float fallback) {
-	LuaParser parser("gamedata/render_values.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	if (!parser.Execute()) return {};
-	const LuaTable root = parser.GetRoot();
-	const LuaTable classTable = root.SubTable("SIZE_CLASSES"), rateTable = root.SubTable("DECAL_RATE");
+	const Data::Node* root = HudData::Table("gamedata/render_values");
+	const Data::Node* classList = root == nullptr ? nullptr : root->Find("SIZE_CLASSES");
+	const Data::Node* rates = root == nullptr ? nullptr : root->Find("DECAL_RATE");
+	if (classList == nullptr) return {};
 	std::vector<int> classes;
 	std::vector<RateRow> given;
-	for (int i = 1; i <= classTable.GetLength(); ++i) {     // DESIGN: a Lua list from 1
-		const int size = classTable.GetInt(i, 0);
-		classes.push_back(size);
-		if (rateTable.KeyExists(size)) given.push_back({size, rateTable.GetFloat(size, fallback)});
+	for (const Data::Node& item : classList->items) {
+		float size = 0.0f, rate = fallback;
+		if (Data::ReadNumber(item.text, size) != Data::NumberError::Ok) continue;
+		classes.push_back(static_cast<int>(size));
+		const Data::Node* row = rates == nullptr ? nullptr : rates->Find(item.text);
+		if (row != nullptr && Data::ReadNumber(row->text, rate) == Data::NumberError::Ok) given.push_back({classes.back(), rate});
 	}
 	return RateRows(classes, given, fallback);
 }

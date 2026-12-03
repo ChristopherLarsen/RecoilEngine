@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 HullTurn: tunables with defaults and source labels (gamedata/kt1/hullturn.lua). Times are seconds, never frames.
+// KT1 HullTurn: tunables with defaults and source labels. Times are seconds, never frames.
 
 #ifndef KT1_HULL_TURN_CONFIG_H
 #define KT1_HULL_TURN_CONFIG_H

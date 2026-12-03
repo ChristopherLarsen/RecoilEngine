@@ -2,8 +2,8 @@
 
 #include "LaunchPaint.h"
 
+#include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"
-#include "Lua/LuaParser.h"
 #include "Rendering/Fonts/glFont.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
@@ -25,13 +25,17 @@ constexpr const char* LOGO = "LuaUI/frontend/theme/img/recoil/recoil_logo.png";
 } // namespace
 
 LaunchPaint::LaunchPaint() {
-	LuaParser parser("LuaUI/frontend/theme/tokens.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-	if (!parser.Execute()) return;
-	const LuaTable t = parser.GetRoot();
+	const auto* t = HudData::Table("ui/tokens");
+	if (t == nullptr) return;
+	const auto text = [t](const char* key) {
+		const auto* v = t->Find(key);
+		return v == nullptr ? std::string() : v->text;
+	};
 	const std::pair<const char*, Colour*> colours[] = {{"space", &theme.space}, {"scrim", &theme.scrim}, {"glass", &theme.glass}, {"sunken", &theme.sunken},
 		{"edge", &theme.edge}, {"edgeDim", &theme.edgeDim}, {"ink", &theme.ink}, {"inkDim", &theme.inkDim}, {"live", &theme.live}, {"warn", &theme.warn}, {"ok", &theme.ok}};
-	for (const auto& [key, colour]: colours) *colour = B::Hex(t.GetString(key, ""), *colour);
-	theme.cut = t.GetFloat("cut", B::CUT);
+	for (const auto& [key, colour]: colours) *colour = B::Hex(text(key), *colour);
+	theme.cut = B::CUT;
+	if (KT1::Data::ReadNumber(text("cut"), theme.cut) != KT1::Data::NumberError::Ok) theme.cut = B::CUT;
 }
 
 void LaunchPaint::Begin(float a) {

@@ -12,7 +12,6 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/UI/GuiHandler.h"
-#include "Lua/LuaParser.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/GlobalConfig.h"
 #include "System/FileSystem/VFSHandler.h"
@@ -75,11 +74,6 @@ MapLook ReadMapLook() {
 		if (!Data::ReadObject(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), root, error)) return look;
 		biome = Field(root, "biome");
 		look.weather = Field(root, "weather");
-	} else {
-		LuaParser parser("mapconfig/map_meta.lua", SPRING_VFS_ZIP, SPRING_VFS_ZIP);
-		if (!parser.Execute()) return look;
-		biome = parser.GetRoot().GetString("biome", "");
-		look.weather = parser.GetRoot().GetString("weather", "");
 	}
 	look.ownBiome = biome;
 	if (!biome.empty()) look.biome = biome;
