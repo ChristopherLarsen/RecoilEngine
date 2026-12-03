@@ -12,13 +12,9 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
-#include "Game/UI/GuiHandler.h"
-#include "Sim/Misc/GlobalSynced.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/EventClient.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
-#include "System/GlobalConfig.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -30,13 +26,6 @@ namespace G = Core::MatchGuard;
 constexpr float CHEAT_CHECK = 0.5f;            // DESIGN: seconds, the gadget's
 constexpr int OPENING = 1, LIMITS = 2;         // DESIGN: the frames the speed commands go out
 constexpr int ORDER = 0;
-
-void Command(const std::vector<std::string>& commands) {   // Spring.SendCommands
-	if (guihandler == nullptr || gs->noHelperAIs) return;
-	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
-	guihandler->RunCustomCommands(commands, false);
-	configHandler->EnableWriting(true);
-}
 
 class MatchGuard final: public Rule {
 	class Client final: public CEventClient {
@@ -71,17 +60,22 @@ public:
 private:
 	void Frame(int f) {
 		if (!Enabled()) return;
-		if (f % every == 0 && gs->cheatEnabled && M::Float(M::GameParam("mch_cheats"), 1.0f) != 1.0f) {
+		if (f % every == 0 && M::Cheating() && M::Float(M::GameParam("mch_cheats"), 1.0f) != 1.0f) {
 			LOG("[MCH] cheats are off for this match: cheat switch cleared");
-			Command({"@@cheat 0"});
+			HudKit::Panel::RunCommand("cheat 0");
 		}
 		if (driven) return;
-		if (f == OPENING) Command({"@@setmaxspeed 1", "@@setminspeed 1"});
+		if (f == OPENING) {
+			HudKit::Panel::RunCommand("setmaxspeed 1");
+			HudKit::Panel::RunCommand("setminspeed 1");
+		}
 		// any player may change the speed (owner ruling 2026-11-10). With speed_host_only on the range stays pinned at 1: the engine clamps
 		// everyone's speed requests, and only the host's top bar re-pins it (HudScore)
 		else if (f == LIMITS && M::IsOne(M::GameParam("mch_set_game_speed")) && M::String(M::GameParam("mch_game_speed")) == "adjustable"
-			&& !M::IsOne(M::GameParam("mch_speed_host_only")))
-			Command({"@@setminspeed " + slowest, "@@setmaxspeed " + fastest});
+			&& !M::IsOne(M::GameParam("mch_speed_host_only"))) {
+			HudKit::Panel::RunCommand("setminspeed " + slowest);
+			HudKit::Panel::RunCommand("setmaxspeed " + fastest);
+		}
 	}
 	void Paused(int player) {
 		if (!Enabled()) return;
@@ -90,7 +84,7 @@ private:
 		for (const auto& p : M::Players()) humans += p.active && !p.spectator ? 1 : 0;
 		if (!pauses.Refused(player, allowance, humans, M::ModOption("mch_t3_multi") == "1")) return;   // mch_t3_multi: the refusal's test run has one player
 		LOG("[OPTIONS] pause refused: player %d has used its %d pauses", player, *allowance);
-		Command({"@@pause 0"});
+		HudKit::Panel::RunCommand("pause 0");
 	}
 
 	G::Pauses pauses;

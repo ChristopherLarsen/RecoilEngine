@@ -39,10 +39,10 @@ using N = Core::DetMath::LuaNumber;
 constexpr const char* NAME = "UnitCap";
 constexpr const char* CAP_PASS = "Unit cap";
 constexpr const char* SCORE_PASS = "Army score";
-constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,number-label the gadgets' layers
+constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,number-label,frame-literal the gadgets' layers
 constexpr float CAP_DEFAULT = 2000;                  // DESIGN: owner 2026-11-20
 constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
-constexpr size_t ARG_4 = 3, ARG_5 = 4, ARG_6 = 5, ARG_7 = 6;   // DESIGN: the call-ins' arguments
+constexpr size_t ARG_3 = 2, ARG_4 = 3, ARG_5 = 4, ARG_6 = 5, ARG_7 = 6;   // DESIGN: the call-ins' arguments
 
 class UnitCap : public Rule {
 public:
@@ -105,17 +105,17 @@ public:
 		const auto I = [L, first](size_t i) { return luaL_checkint(L, first + static_cast<int>(i)); };
 		if (pass == SCORE_PASS) {
 			const CUnit* u = unitHandler.GetUnit(I(0));
-			Score(I(1), I(2), OptInt(L, first + static_cast<int>(ARG_6), -1), u == nullptr ? N(1) : u->buildProgress);
+			Score(I(1), I(ARG_3), OptInt(L, first + static_cast<int>(ARG_6), -1), u == nullptr ? N(1) : u->buildProgress);
 		}
 		else if (callin == "Initialize") Initialize();
-		else if (callin == "UnitCreated") cap.Created(I(0), I(1), I(2));
+		else if (callin == "UnitCreated") cap.Created(I(0), I(1), I(ARG_3));
 		else if (callin == "UnitDestroyed") cap.Destroyed(I(0));
-		else if (callin == "UnitGiven") cap.Given(I(0), I(1), I(2));
+		else if (callin == "UnitGiven") cap.Given(I(0), I(1), I(ARG_3));
 		else if (callin == "AllowUnitCreation") {
 			Ask a;
 			a.def = I(0);
 			a.builder = OptInt(L, first + 1, -1);
-			a.team = I(2);
+			a.team = I(ARG_3);
 			a.hasPos = lua_isnumber(L, first + static_cast<int>(ARG_4));
 			a.x = N(luaL_optnumber(L, first + static_cast<int>(ARG_4), 0));
 			a.y = N(luaL_optnumber(L, first + static_cast<int>(ARG_5), 0));
@@ -131,7 +131,7 @@ public:
 			return 1;
 		}
 		else if (callin == "AllowCommand") {
-			lua_pushboolean(L, I(ARG_4) != CMD_CAPTURE || CaptureOrder(L, I(2), first + static_cast<int>(ARG_5), MatchFacts::Option("kt1_unitcap_test") == "1"));
+			lua_pushboolean(L, I(ARG_4) != CMD_CAPTURE || CaptureOrder(L, I(ARG_3), first + static_cast<int>(ARG_5), MatchFacts::Option("kt1_unitcap_test") == "1"));
 			return 1;
 		}
 		return 0;
