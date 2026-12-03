@@ -1,0 +1,38 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: what the screens know of the game: its maps and races (code/gamedata/skirmish_setup.lua, map_catalog.lua,
+// map_packs.lua), the facts of a start script, and whether a setup is rated.
+
+#ifndef KT1_UI_FRONT_DATA_H
+#define KT1_UI_FRONT_DATA_H
+
+#include "Game/KT1/Core/Front/Script.h"
+#include "Game/KT1/Host/HudData.h"
+
+#include <optional>
+
+namespace KT1::Front {
+
+class Facts {
+public:
+	void Load();
+	const Core::Front::Catalog& Catalog() const { return catalog; }
+
+	static Core::Front::ScriptFacts Script();              // of a match started from this game
+	static Core::Front::ScriptFacts MenuScript();          // of the way back to the menu
+	static Core::Front::BuildStamp Build();
+	static std::string GameVersion();
+	static std::string BuildLine();                        // LuaUI/lib/build_stamp.lua Line
+	static bool Rated(const Core::Front::Config& cfg);     // MCH-001 R7, before the start
+	static bool Installed(const std::string& map);
+	static bool Exists(const std::string& file);
+	static std::optional<std::string> Read(const std::string& file, const char* modes);
+	static int Pick(int n);                                // 0 to n - 1, unsynced
+	static bool Development();                             // the game has its development files
+
+private:
+	Core::Front::Catalog catalog;
+};
+
+} // namespace KT1::Front
+
+#endif

@@ -1,0 +1,76 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 front end: the player's profile file (LuaUI/Config/kardashev_hud.lua, kind "hud" of LuaUI/lib/profile_migrate.lua,
+// version 2) and the front end's own part of it. No engine include.
+
+#ifndef KT1_CORE_FRONT_PROFILE_H
+#define KT1_CORE_FRONT_PROFILE_H
+
+#include "LuaText.h"
+
+namespace KT1::Core::Front {
+
+constexpr int PROFILE_VERSION = 2;   // profile_migrate.lua CURRENT.hud
+
+struct Profile {
+	Value data = Value::Table();      // without its stamp
+	bool keep = false;                // a newer or unreadable file: never written over
+
+	static Profile Read(std::optional<std::string_view> text) {
+		Profile out;
+		if (!text) return out;
+		auto read = LuaReader::Read(*text);
+		const Value stamp = read ? read->At("_v") : Value();
+		const bool whole = stamp.IsNil() || (stamp.kind == Value::Kind::Number && stamp.n >= 0 && stamp.n == std::floor(stamp.n));
+		if (!read || !whole || (!stamp.IsNil() && stamp.n > PROFILE_VERSION)) {
+			out.keep = true;
+			return out;
+		}
+		const int from = stamp.Int(0);
+		out.data = std::move(*read);
+		out.data.Set("_v", Value());
+		if (from < 1) DropWrongTypes(out.data);
+		if (from < 2) IconSteps(out.data);
+		return out;
+	}
+	std::string Write() const {
+		Value all = data;
+		all.Set("_v", Value(PROFILE_VERSION));
+		return WriteTable(all);
+	}
+	Value Recall(const std::string& key) const { return data.At("fe").IsTable() ? data.At("fe").At(key) : Value(); }
+	void Remember(const std::string& key, Value value) {
+		Value fe = data.At("fe");
+		if (!fe.IsTable()) fe = Value::Table();
+		fe.Set(key, std::move(value));
+		data.Set("fe", std::move(fe));
+	}
+
+private:
+	static void DropWrongTypes(Value& t) {
+		using K = Value::Kind;
+		static constexpr std::pair<const char*, K> TYPES[] = {
+			{"layout", K::String}, {"iconscale", K::Number}, {"textsize", K::Number}, {"palette", K::String}, {"ratemode", K::String},
+			{"fe", K::Table}, {"templates", K::Table}, {"bars", K::Bool}, {"showfps", K::Bool}, {"minimapHidden", K::Bool},
+			{"reducemotion", K::Bool}, {"captions", K::Bool}, {"udenhanced", K::Bool}, {"udformat", K::String}, {"tooltips", K::Bool},
+			{"keylabels", K::Bool}, {"snd_master", K::Number}, {"snd_effects", K::Number}, {"snd_voice", K::Number}, {"snd_music", K::Number},
+			{"snd_ui", K::Number}, {"snd_ambience", K::Number}, {"snd_density", K::String}, {"snd_debug", K::Bool}};
+		for (const auto& [key, kind]: TYPES) if (const auto* v = t.Find(key); v != nullptr && v->kind != kind) t.Set(key, Value());
+	}
+	static void IconSteps(Value& t) {   // the nearest of 100, 150 and 200 %, a tie going up
+		const Value v = t.At("iconscale");
+		if (v.kind != Value::Kind::Number) return;
+		float best = 1.0f, distance = 1e9f;
+		for (const float step: {1.0f, 1.5f, 2.0f}) {
+			const float d = std::fabs(step - v.n);
+			if (d < distance - 1e-6f || (std::fabs(d - distance) <= 1e-6f && step > best)) {
+				best = step;
+				distance = d;
+			}
+		}
+		t.Set("iconscale", Value::Float(best));
+	}
+};
+
+} // namespace KT1::Core::Front
+
+#endif
