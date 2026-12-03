@@ -202,6 +202,20 @@ F::ScriptFacts ReadFacts(bool selectorsOnly) {
 	return f;
 }
 
+// the match's options as the match rule reads them
+std::optional<std::pair<MO::Registry, MO::Result>> Validate(const std::map<std::string, F::Value>& given) {
+	const auto text = Facts::Read("data/kt1/matchoptions.json", SPRING_VFS_ZIP);
+	MO::DataReader reader;
+	MO::Registry registry;
+	MO::SetupValues values;
+	if (!text || !reader.Read(*text, registry, values)) return std::nullopt;
+	MO::ModOptions options;
+	for (const auto& [key, value]: given) options[key] = value.Text();
+	if (const auto spawn = options.find("spawn"); spawn != options.end()) options["start_mode"] = std::string(spawn->second);
+	auto result = MO::ValidateConfig(registry, MO::Resolve(registry, options).submitted, false);
+	return std::pair(std::move(registry), std::move(result));
+}
+
 } // namespace
 
 std::optional<std::string> Facts::Read(const std::string& file, const char* modes) {
@@ -253,16 +267,13 @@ std::string Facts::BuildLine() {
 }
 bool Facts::Rated(const F::Config& cfg) {
 	for (const auto& s: cfg.slots) if (s.kind == "ai" && s.difficulty == "cheating") return false;
-	const auto text = Read("data/kt1/matchoptions.json", SPRING_VFS_ZIP);
-	MO::DataReader reader;
-	MO::Registry registry;
-	MO::SetupValues values;
-	if (!text || !reader.Read(*text, registry, values)) return false;
-	MO::ModOptions options;
-	for (const auto& [key, value]: cfg.options) options[key] = value.Text();
-	if (const auto spawn = options.find("spawn"); spawn != options.end()) options["start_mode"] = std::string(spawn->second);
-	const auto result = MO::ValidateConfig(registry, MO::Resolve(registry, options).submitted, false);
-	return result.ok && result.rated;
+	const auto got = Validate(cfg.options);
+	return got && got->second.ok && got->second.rated;
+}
+std::optional<std::string> Facts::OptionsText(const std::map<std::string, F::Value>& options) {
+	const auto got = Validate(options);
+	if (!got || !got->second.ok) return std::nullopt;
+	return MO::SimText(got->first, got->second.config);
 }
 bool Facts::Installed(const std::string& map) { return !archiveScanner->GetArchiveData(map).IsEmpty(); }
 bool Facts::Exists(const std::string& file) { return CFileHandler::FileExists(file, SPRING_VFS_RAW_FIRST); }

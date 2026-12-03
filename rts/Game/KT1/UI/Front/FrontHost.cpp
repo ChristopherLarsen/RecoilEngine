@@ -40,6 +40,10 @@ std::string Button(const std::string& id, const std::string& text, const std::st
 std::string MenuButton(const std::string& id, const std::string& text, const std::string& cls) { return Div("fe-mbtn", cls, id, text); }
 std::string TabButton(const std::string& id, const std::string& text, bool current) { return Div("tab", current ? "current" : "", id, text); }
 std::string Head(const std::string& text) { return "<div class=\"fe-head\">" + Esc(text) + "</div>"; }
+std::string Stepper(const std::string& id, const std::string& label, const std::string& value) {
+	return "<div class=\"fe-row narrow\"><div class=\"fe-label\">" + Esc(label) + "</div><div class=\"obtn-s\" id=\"" + id + "-dn\">&lt;</div><div class=\"fe-value\">"
+		+ Esc(value) + "</div><div class=\"obtn-s\" id=\"" + id + "-up\">&gt;</div></div>";
+}
 
 void Listen(Rml::Element* element, const char* event, std::function<void(Rml::Event&)> fn) {
 	if (element != nullptr) element->AddEventListener(event, new Listener(std::move(fn)), false);
@@ -48,6 +52,10 @@ void OnClick(Rml::Element* element, Fn fn) {
 	Listen(element, "click", [run = std::move(fn)](Rml::Event&) { run(); });
 }
 
+void Pane::Step(const std::string& element, const std::function<void(int)>& fn) {
+	On(element + "-dn", [fn] { fn(-1); });
+	On(element + "-up", [fn] { fn(1); });
+}
 void Pane::Html(const std::string& markup) {
 	auto handlers = std::exchange(pending, {});
 	auto* element = host.El(id);

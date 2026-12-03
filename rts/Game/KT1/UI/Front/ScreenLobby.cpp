@@ -1,0 +1,495 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The lobby (code/LuaUI/frontend/screens/lobby.lua; UI-SPEC SCR-03): host or join by address, and the game room: players with
+// their ready flags, chat, map and option votes, the host's start. The room keeps running behind the other screens.
+
+#include "FrontScreens.h"
+#include "LobbyNet.h"
+
+#include "Game/GameVersion.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "System/Log/ILog.h"
+
+namespace KT1::Front {
+namespace {
+
+namespace F = Core::Front;
+
+constexpr const char* DEFAULT_NAME = "Owner";
+constexpr const char* RANDOM = "Random";
+constexpr float ERROR_TOAST = 4.0f, CONNECT_TOAST = 6.0f, HOST_TOAST = 40.0f;   // DESIGN: seconds
+constexpr float START_TOAST = 30.0f;         // KT1 lint: allow frame-literal seconds the toast stays
+constexpr int LINES = 40;                    // DESIGN: chat lines kept in the document
+
+struct Choice {
+	const char* key;
+	const char* label;
+	std::vector<Value> values;
+};
+const std::vector<Choice>& Choices() {
+	static const std::vector<Choice> list = {
+		{"m1_victory", "lobby.opt_victory", {Value("command"), Value("annihilation")}},
+		{"start_base", "lobby.opt_start_base", {Value(0), Value(1)}},
+		{"unit_cap", "lobby.opt_unit_cap", {Value(125), Value(250), Value(375), Value(500), Value(625), Value(750), Value(875), Value(1000), Value(1250), Value(1500), Value(2000)}}};   // DESIGN: the unit caps offered
+	return list;
+}
+std::string Shown(const Choice& c, const Value& v) {
+	const std::string key = c.key;
+	if (key == "m1_victory") return T(v.Str() == "command" ? "lobby.opt_victory_command" : "lobby.opt_victory_annihilation");
+	if (key == "start_base") return T(v.Int(0) == 1 ? "lobby.on" : "lobby.off");
+	return v.Text();
+}
+template <class V> V Cycle(const std::vector<V>& list, const V& now, int by) {
+	const int n = static_cast<int>(list.size());
+	const auto it = std::find(list.begin(), list.end(), now);
+	const int at = it == list.end() ? 0 : static_cast<int>(it - list.begin());
+	return list[((at + by) % n + n) % n];
+}
+Args Numbered(const std::vector<std::string>& list) {
+	Args out;
+	for (size_t i = 0; i < list.size(); ++i) out[std::to_string(i + 1)] = list[i];
+	return out;
+}
+std::string Say(const char* key, const std::vector<std::string>& args = {}) { return T(key, Numbered(args)); }
+std::string SayE(const char* key, const std::vector<std::string>& args = {}) { return Esc(Say(key, args)); }
+std::string Note(const std::string& text, const char* padding = "1dp 6dp") {
+	return std::string("<div class=\"fe-note\" style=\"padding: ") + padding + ";\">" + Esc(text) + "</div>";
+}
+std::string Cell(const char* cls, int width, const std::string& inner, const std::string& id = {}) {
+	return std::string("<div class=\"") + cls + "\" style=\"width: " + std::to_string(width) + "dp;\"" + (id.empty() ? "" : " id=\"" + id + "\"") + ">" + inner + "</div>";
+}
+std::string Joined(const std::vector<std::string>& list) {
+	std::string out;
+	for (const auto& s: list) out += (out.empty() ? "" : ", ") + s;
+	return out;
+}
+std::string FactionLabel(const std::string& f) { return f == RANDOM ? T("lobby.random") : f; }
+std::string Or(const Value& v, const std::string& def) { return v.IsNil() ? def : v.Text(); }
+Value Field(const char* key, Value v) {
+	Value out = Value::Table();
+	out.Set(key, std::move(v));
+	return out;
+}
+
+class LobbyScreen final: public Screen {
+public:
+	LobbyScreen(Host& h, Screen& s): host(h), skirmish(s), propose(h, "lb-propose"), votes(h, "lb-votes"), players(h, "lb-players"), foot(h, "lb-foot") {}
+
+	void Enter() override {
+		up = true;
+		if (!lobby) Connect();
+		if (lobby->Now() != nullptr) RenderRoom();
+		else RenderBrowse();
+		if (!pendingError.IsNil()) ShowError(std::exchange(pendingError, Value()));
+	}
+	void Leave() override {
+		up = false;
+		host.BlurText();
+	}
+	void Update(float dt) override {
+		Tick(dt);
+	}
+	void Background(float dt) override {
+		Tick(dt);
+	}
+	bool Key(int key, bool) override {
+		if (view != View::Room || key != Key::ESC) return false;
+		lobby->Leave();
+		return true;
+	}
+	std::vector<Value> Call(const std::string& access, const std::vector<Value>& args) override {
+		if (access == "View") return {Value(view == View::Room ? "room" : "browse")};
+		if (access == "Status") return {Value(lobby ? "ok" : "warn"), Value(T("lobby.badge_direct")), Value(T("lobby.status_direct"))};
+		if (access == "Explain" && !args.empty()) {
+			const auto [title, text] = Explain(args[0]);
+			return {Value(title), Value(text)};
+		}
+		if (access != "Client" || !lobby) return {};
+		Value state = Value::Table(), chat = Value::Table();
+		int n = 0;
+		for (const auto& l: lobby->Chat()) {
+			Value line = Field("text", l.text);
+			line.Set("from", l.from);
+			line.Set("kind", l.kind);
+			chat.Set(++n, std::move(line));
+		}
+		state.Set("status", "online");
+		state.Set("chat", std::move(chat));
+		if (const auto* r = lobby->Now()) state.Set("room", r->ToValue());
+		return {state};
+	}
+
+private:
+	enum class View { Browse, Room };
+	using Players = std::vector<F::RoomPlayer>;
+
+	std::string PlayerName() const {
+		const auto& kept = host.Recall("playerName");
+		const auto name = F::LobbyName(kept.IsNil() ? DEFAULT_NAME : kept.Text());
+		return name.empty() ? DEFAULT_NAME : name;
+	}
+	void Connect() {
+		F::LobbyWorld w;
+		w.listen = LobbyNet::Listen;
+		w.connect = LobbyNet::Connect;
+		w.text = [](const char* key, const std::vector<std::string>& args) { return Say(key, args); };
+		w.optionsText = [](const auto& options) { return Facts::OptionsText(options); };
+		w.rated = [](const auto& options) {
+			F::Config cfg;
+			cfg.options = options;
+			return Facts::Rated(cfg);
+		};
+		w.pick = [](int n) { return Facts::Pick(n); };
+		w.log = [](const std::string& line) { LOG("[LOBBY] %s", line.c_str()); };
+		w.catalog = &host.data.Catalog();
+		w.game = Facts::Script().game;
+		w.engine = SpringVersion::GetFull();
+		F::LobbyEvents e;
+		e.room = [this] { RoomChanged(); };
+		e.chat = [this] { if (up) Chat(); };
+		e.error = [this](const Value& v) { Failed(v); };
+		e.host = [this](const F::Config& cfg) { StartMatch(cfg); };
+		e.join = [this](const Value& start) { HostStarts(start); };
+		lobby = std::make_unique<F::Lobby>(std::move(w), std::move(e), PlayerName());
+		host.lobbyClass = "ok";
+	}
+	void Tick(float dt) {
+		if (!joining.IsNil()) {
+			joinIn -= dt;
+			if (joinIn <= 0.0f) {
+				host.Echo("lobby: joining the host's game now");
+				host.Join(std::exchange(joining, Value()));
+			}
+		}
+		if (lobby) lobby->Pump(dt);
+	}
+
+	// the start
+	void StartMatch(const F::Config& cfg) {
+		const auto& catalog = host.data.Catalog();
+		if (const auto v = F::Check(cfg, catalog); !v.ok) return host.Toast(Say("lobby.cannot_start", {T(v.key, One(v.arg))}), ERROR_TOAST);
+		host.Echo("lobby start: " + cfg.map + ", " + std::to_string(cfg.Count()) + " slots");
+		host.Toast(T("lobby.starting_match"), START_TOAST);
+		const auto match = F::Resolve(cfg, catalog, [](int n) { return Facts::Pick(n); });
+		host.Remember("lastMatch", cfg.ToValue());
+		host.RememberFolders();
+		host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
+	}
+	// the host's engine needs a few seconds to listen before the joiners restart
+	void HostStarts(const Value& start) {
+		host.Echo("lobby: the host starts; joining " + start.At("hostIP").Text() + ":" + start.At("port").Text() + " as " + start.At("name").Text() + " in " + start.At("wait").Text() + " s");
+		host.Toast(T("lobby.host_starting"), HOST_TOAST);
+		joining = Value::Table();
+		for (const char* key: {"hostIP", "port", "name", "password"}) joining.Set(key, start.At(key));
+		joinIn = static_cast<float>(start.At("wait").Int(0));
+	}
+
+	// events
+	void Failed(const Value& e) {
+		const bool coded = !e.At("code").IsNil();
+		if (!up) {
+			if (coded) pendingError = e;              // shown when the screen is next opened
+		} else if (coded) ShowError(e);
+		else {
+			++errorsShown;
+			host.Toast(e.At("text").Text(), ERROR_TOAST);
+		}
+	}
+	void RoomChanged() {
+		if (!up) return;
+		const bool in = lobby->Now() != nullptr;
+		if (in && view != View::Room) RenderRoom();
+		else if (!in && view == View::Room) RenderBrowse();
+		else if (in) {
+			RefreshPlayers();
+			RefreshVotes();
+			RefreshFoot();
+			RenderPropose();
+		}
+	}
+	// a title, what happened and what to do
+	static std::pair<std::string, std::string> Explain(const Value& e) {
+		const auto code = e.At("code").Str("other");
+		const auto both = [&e](const char* game, const char* engine) { return Say("lobby.game_engine", {e.At(game).Text(), e.At(engine).Text()}); };
+		if (code == "version") return {T("lobby.e_version_title"), Say("lobby.e_version", {both("hostGame", "hostEngine"), both("yourGame", "yourEngine")})};
+		if (code == "full") return {T("lobby.e_full_title"), Say("lobby.e_full", {Or(e.At("players"), T("lobby.arg_all")), Or(e.At("max"), T("lobby.arg_its"))})};
+		for (const char* plain: {"started", "name", "closed", "lost", "removed", "address"})
+			if (code == plain) return {T("lobby.e_" + code + "_title"), T("lobby.e_" + code)};
+		if (code == "unreachable") return {T("lobby.e_unreach_title"), Say("lobby.e_unreach", {Or(e.At("host"), T("lobby.arg_address")), Or(e.At("port"), "")})};
+		if (code == "listen") return {T("lobby.e_listen_title"), Say("lobby.e_listen", {e.At("text").Text()})};
+		return {T("lobby.e_other_title"), Or(e.At("text"), T("lobby.e_other"))};
+	}
+	void ShowError(const Value& e) {
+		++errorsShown;
+		const auto [title, text] = Explain(e);
+		host.Echo("lobby error [" + e.At("code").Text() + "]: " + text);
+		host.Close();
+		Dialog d;
+		d.title = title;
+		d.text = text;
+		d.buttons.push_back({.label = T("lobby.ok"), .primary = true, .cancel = true});
+		host.Open(std::move(d));
+	}
+
+	// host or join
+	std::string Typed(const char* id) const {
+		const auto* e = host.El(id);
+		return e == nullptr ? "" : e->GetAttribute<Rml::String>("value", "");
+	}
+	// a changed name starts afresh
+	void EnsureName() {
+		auto name = F::LobbyName(Typed("lb-name"));
+		if (name.empty()) name = DEFAULT_NAME;
+		if (lobby && name == lobby->Me()) return;
+		host.Remember("playerName", Value(name));
+		Connect();
+	}
+	F::Config Setup() const {
+		const auto got = skirmish.Call("Cfg", {});
+		return got.empty() || got[0].IsNil() ? F::Config() : F::Config::FromValue(got[0]);
+	}
+	void HostGame(bool lan) {
+		const int port = Value(Typed("lb-port")).Int(F::Lobby::PORT);
+		EnsureName();
+		host.Remember("lobbyPort", Value(port));
+		auto cfg = Setup();
+		if (cfg.map.empty()) {                        // no setup yet
+			cfg.options = {{"m1_victory", Value("command")}, {"start_base", Value(0)}, {"unit_cap", Value(2000)}};   // DESIGN: the room's defaults
+			if (!host.data.Catalog().maps.empty()) cfg.map = host.data.Catalog().maps.front().name;
+		}
+		const auto data = HudMatch::ModOption("fe_data");   // the game data set is the host's choice (Q132)
+		if (data == "parity" || data == "design") cfg.options["data"] = Value(data);
+		lobby->Host(cfg.map, cfg.options, port, lan);
+	}
+	void JoinGame(bool spectate) {
+		const auto address = Typed("lb-addr");
+		EnsureName();
+		host.Remember("lastAddress", Value(address));
+		const int before = errorsShown;
+		lobby->Join(address, spectate);
+		if (errorsShown == before) host.Toast(T("lobby.connecting_toast"), CONNECT_TOAST);   // a malformed address answers at once
+	}
+	std::string Direct() {
+		auto map = Setup().map;
+		map = map.empty() ? T("lobby.current_map") : F::ShortName(map);
+		const auto row = [](const char* label, const char* id, int length, const std::string& buttons) {
+			return std::string("<div class=\"fe-row\"><div class=\"fe-label\">") + SayE(label) + "</div><input id=\"" + id + "\" class=\"fe-in\" type=\"text\" maxlength=\""
+				+ std::to_string(length) + "\" value=\"\"/>" + buttons + "</div>";
+		};
+		auto& pane = host.screen;
+		pane.On("lg-host", [this] { HostGame(false); });
+		pane.On("lg-host-lan", [this] { HostGame(true); });
+		pane.On("lg-join", [this] { JoinGame(false); });
+		pane.On("lg-join-obs", [this] { JoinGame(true); });
+		return "<div style=\"padding: 8dp 0dp;\">" + row("lobby.your_name", "lb-name", 24, "") + Head(T("lobby.host_head")) + Note(Say("lobby.direct_note", {map}), "2dp 6dp")   // DESIGN: letters of a name
+			+ row("lobby.port", "lb-port", 5, Button("lg-host-lan", T("lobby.host_lan")) + Button("lg-host", T("lobby.host_here"), "primary")) + Head(T("lobby.join_head"))   // DESIGN: digits of a port
+			+ row("lobby.host_address", "lb-addr", 60, Button("lg-join-obs", T("lobby.join_observer")) + Button("lg-join", T("lobby.join"), "primary"))   // DESIGN: letters of an address
+			+ Note(T("lobby.direct_note2"), "8dp 6dp") + "</div>";
+	}
+	void RenderBrowse() {
+		view = View::Browse;
+		auto& pane = host.screen;
+		const std::string badge = "<span class=\"fe-badge ok\">" + TE("lobby.badge_direct") + "</span> " + TE("lobby.status_direct");
+		pane.On("lb-t-custom", [this] { RenderBrowse(); });
+		pane.On("lb-t-replays", [this] { host.Go("replays"); });
+		pane.On("lb-back", [this] { host.Back(); });
+		pane.Html("<div class=\"th-screen th\" id=\"lb-root\"><div class=\"fe-page\"><div class=\"fe-title\">" + TE("lobby.title") + "</div><div class=\"fe-sub\">" + TE("lobby.sub_direct") + badge
+			+ "</div><div class=\"tabs\">" + TabButton("lb-t-custom", T("lobby.tab_direct"), true) + TabButton("lb-t-replays", T("lobby.tab_replays"), false) + "</div>" + Direct()
+			+ "<div class=\"fe-foot\" style=\"margin-top: 0dp;\">" + Button("lb-back", T("lobby.back")) + "</div></div></div>");
+		const auto field = [this](const char* id, const std::string& value) { host.TextInput(id, value, [](const std::string&) {}); };
+		field("lb-name", PlayerName());
+		field("lb-port", Or(host.Recall("lobbyPort"), std::to_string(F::Lobby::PORT)));
+		field("lb-addr", Or(host.Recall("lastAddress"), "127.0.0.1:8470"));
+	}
+
+	// the room
+	void RenderRoom() {
+		view = View::Room;
+		const auto& r = *lobby->Now();
+		host.screen.Html("<div class=\"th-screen th\" id=\"lb-root\"><div class=\"fe-page\"><div class=\"fe-title\">" + Esc(r.name) + "</div><div class=\"fe-sub\">"
+			+ SayE("lobby.room_sub_direct", {r.host, std::to_string(r.players.size()), std::to_string(r.max)})
+			+ "</div><div class=\"fe-col-a\"><div id=\"lb-propose\"></div><div id=\"lb-votes\"></div></div><div class=\"fe-col-b\"><div id=\"lb-players\"></div><div style=\"height: 8dp;\"></div>"
+			"<div class=\"fe-chatlog\" id=\"lb-chat\"></div><div style=\"height: 4dp;\"></div><input id=\"lb-input\" type=\"text\" maxlength=\"200\" value=\"\"/></div>"
+			"<div style=\"clear: both;\"></div><div class=\"fe-foot\" id=\"lb-foot\"></div></div></div>");
+		host.TextField("lb-input", [](const std::string&) {});
+		Listen(host.El("lb-input"), "change", [this](Rml::Event& e) {
+			if (!e.GetParameter<bool>("linebreak", false)) return;
+			auto* input = e.GetCurrentElement();
+			const auto text = F::BuildStamp::Trim(input->GetAttribute<Rml::String>("value", ""));
+			if (!text.empty()) lobby->Send("say", Field("text", text));
+			input->SetAttribute("value", "");
+		});
+		RenderPropose();
+		RefreshPlayers();
+		Chat();
+		RefreshVotes();
+		RefreshFoot();
+	}
+	std::vector<std::string> Races() const {
+		std::vector<std::string> out = {RANDOM};
+		for (const auto& s: host.data.Catalog().sides) out.push_back(s);
+		return out;
+	}
+	void RefreshPlayers() {
+		const auto* r = lobby->Now();
+		if (r == nullptr) return;
+		static constexpr std::pair<const char*, int> COLUMNS[] = {{"lobby.col_ready", 70}, {"lobby.col_player", 150}, {"lobby.col_faction", 110}, {"lobby.col_team", 70}, {"lobby.col_colour", 80}, {"lobby.col_ping", 60}, {"lobby.col_map", 80}};   // DESIGN: dp, the column's width
+		const auto width = [](int c) { return COLUMNS[c].second; };
+		std::string t = "<div class=\"fe-table-head\">";
+		for (const auto& [key, w]: COLUMNS) t += Cell("fe-th", w, TE(key));
+		t += "</div>";
+		int i = 0;
+		for (const auto& p: r->players) {
+			const auto n = std::to_string(++i);
+			const bool mine = p.name == lobby->Me();
+			int c = 0;
+			t += std::string("<div class=\"fe-tr") + (mine ? " me" : "") + "\">";
+			t += Cell("fe-td", width(c++), std::string("<span class=\"fe-ready") + (p.ready ? " on" : "") + "\"></span> " + T(p.ready ? "lobby.yes" : "lobby.no"));
+			t += Cell("fe-td", width(c++), p.name == r->host ? SayE("lobby.player_host", {p.name}) : Esc(p.name));
+			t += Cell("fe-td", width(c++), Esc(FactionLabel(p.faction)), "rp-f" + n);
+			t += Cell("fe-td", width(c++), SayE("lobby.team", {std::to_string(p.team)}), "rp-t" + n);
+			t += Cell("fe-td", width(c++), std::string("<div class=\"fe-swatch\" style=\"background-color: ") + F::ColourOf(p.colour, 1).hex + ";\"></div>", "rp-c" + n);
+			t += Cell("fe-td", width(c++), mine ? "-" : SayE("lobby.ms", {std::to_string(p.ping)}));
+			t += Cell("fe-td", width(c++), TE("lobby.map_ok")) + "</div>";
+			if (mine) BindMine(*r, p, n);
+		}
+		if (!r->observers.empty()) t += Note(Say("lobby.observers", {Joined(r->observers)}), "6dp 4dp");
+		players.Html(t);
+	}
+	void BindMine(const F::Room& r, const F::RoomPlayer& p, const std::string& n) {
+		const auto change = [this](const char* cmd, Value v) { lobby->Send(cmd, Field("value", std::move(v))); };
+		int colour = p.colour;
+		for (int i = 0; i < F::MOST_ARMIES; ++i) {
+			colour = colour % F::MOST_ARMIES + 1;
+			if (!r.ColourUsed(colour)) break;
+		}
+		players.On("rp-f" + n, [change, next = Cycle(Races(), p.faction, 1)] { change("faction", Value(next)); });
+		players.On("rp-t" + n, [change, next = p.team % std::max(1, r.max) + 1] { change("team", Value(next)); });
+		players.On("rp-c" + n, [change, colour] { change("colour", Value(colour)); });
+	}
+	void Chat() {
+		auto* e = host.El("lb-chat");
+		if (e == nullptr || !lobby) return;
+		const auto& log = lobby->Chat();
+		const size_t from = log.size() > LINES + 1 ? log.size() - LINES - 1 : 0;
+		std::string t;
+		for (size_t i = from; i < log.size(); ++i) {
+			const auto& l = log[i];
+			if (l.kind == "system") t += "<div class=\"fe-chatline sys\">" + Esc(l.text) + "</div>";
+			else t += "<div class=\"fe-chatline\"><span class=\"who\">" + Esc(l.from) + ":</span> " + Esc(l.text) + "</div>";
+		}
+		e->SetInnerRML(t);
+		e->SetScrollTop(e->GetScrollHeight());
+	}
+	void RefreshVotes() {
+		const auto* r = lobby->Now();
+		if (r == nullptr) return;
+		std::string t = Head(T("lobby.votes"));
+		if (r->votes.empty()) t += Note(T("lobby.no_votes"), "2dp 6dp");
+		for (const auto& v: r->votes) {
+			const auto id = std::to_string(v.id);
+			const auto what = v.kind == "map" ? Say("lobby.vote_map_value", {v.value.Text()}) : Say("lobby.vote_option_value", {v.key, v.value.Text()});
+			t += "<div class=\"fe-card\" style=\"padding: 6dp;\">" + Esc(what) + "<br/><span class=\"k\">"
+				+ SayE("lobby.vote_line", {v.by, std::to_string(v.yes), std::to_string(v.no), std::to_string(v.needed), std::to_string(v.left)}) + "</span><br/>";
+			if (!v.mine.empty()) t += "<span class=\"k\">" + TE(v.mine == "yes" ? "lobby.voted_yes" : "lobby.voted_no") + "</span>";
+			else {
+				t += Button("vy" + id, T("lobby.yes"), "primary") + Button("vn" + id, T("lobby.no"));
+				for (const bool yes: {true, false}) votes.On((yes ? "vy" : "vn") + id, [this, vote = v.id, yes] {
+					Value a = Field("id", vote);
+					a.Set("yes", yes);
+					lobby->Send("vote", std::move(a));
+				});
+			}
+			t += "<div style=\"clear: both; height: 2dp;\"></div></div>";
+		}
+		votes.Html(t);
+	}
+	void RefreshFoot() {
+		const auto* r = lobby->Now();
+		if (r == nullptr) return;
+		const F::RoomPlayer* mine = nullptr;
+		std::vector<std::string> waiting;
+		for (const auto& p: r->players) {
+			if (p.name == lobby->Me()) mine = &p;
+			if (!p.ready) waiting.push_back(p.name);
+		}
+		const bool isHost = r->host == lobby->Me(), allReady = r->AllReady();
+		std::string status;
+		if (r->status == "countdown") status = Say("lobby.status_countdown", {std::to_string(r->countdown)});
+		else if (r->players.size() < 2) status = T("lobby.status_wait_player");   // DESIGN: a match has two sides
+		else if (allReady) status = T(isHost ? "lobby.status_ready_host" : "lobby.status_ready_guest");
+		else status = Say("lobby.status_waiting", {Joined(waiting)});
+		std::string t = Button("rm-leave", T("lobby.leave"), "left") + "<div class=\"fe-warn\" style=\"float: left; width: 520dp; margin-left: 10dp;\">" + Esc(status) + "</div>";
+		if (isHost) t += Button("rm-start", T("lobby.start"), allReady && r->status == "waiting" ? "primary" : "disabled");
+		if (mine != nullptr) {
+			t += Button("rm-ready", T(mine->ready ? "lobby.not_ready" : "lobby.ready"), mine->ready ? "" : "primary");
+			foot.On("rm-ready", [this, now = mine->ready] { lobby->Send("ready", Field("value", !now)); });
+		}
+		foot.On("rm-start", [this] { lobby->Send("start"); });
+		foot.On("rm-leave", [this] { lobby->Leave(); });
+		foot.Html(t);
+	}
+	void RenderPropose() {
+		const auto* r = lobby->Now();
+		if (r == nullptr) return;
+		std::vector<std::string> maps;
+		for (const auto& m: host.data.Catalog().maps) if (m.maxOpponents + 1 >= static_cast<int>(r->players.size())) maps.push_back(F::ShortName(m.name));
+		const int count = static_cast<int>(maps.size());
+		mapAt = std::max(0, std::min(mapAt, count - 1));
+		const std::string map = maps.empty() ? "" : maps[mapAt];
+		const auto& choices = Choices();
+		const auto& choice = choices[choiceAt];
+		const auto option = [r](const Choice& c) {
+			const auto o = r->options.find(c.key);
+			return o == r->options.end() ? c.values.front() : o->second;
+		};
+		const auto kept = wanted.find(choice.key);
+		const Value now = kept == wanted.end() ? option(choice) : kept->second;
+		std::string t = Head(Say("lobby.room_map", {r->map, std::to_string(r->max)})) + Stepper("pm-map", T("lobby.propose_map"), map.empty() ? "-" : map) + "<div class=\"fe-row\">"
+			+ Button("pm-map-go", T("lobby.propose_map_go")) + "</div>" + Head(T("lobby.options"));
+		if (r->rated) t += Note(T("match.rated.label") + ": " + T(*r->rated ? "match.rated.yes" : "match.rated.no"));
+		if (r->Frozen()) t += "<div class=\"fe-warn\" style=\"padding: 1dp 6dp;\">" + TE("lobby.frozen_note") + "</div>";
+		for (const auto& c: choices) t += Note(Say("lobby.option_line", {T(c.label), Shown(c, option(c))}));
+		t += Stepper("pm-key", T("lobby.propose_option"), T(choice.label)) + Stepper("pm-val", T("lobby.to"), Shown(choice, now)) + "<div class=\"fe-row\">"
+			+ Button("pm-opt-go", T("lobby.propose_option_go")) + "</div>";
+		propose.Step("pm-map", [this, count](int by) {
+			if (count > 0) mapAt = (mapAt + by + count) % count;
+			RenderPropose();
+		});
+		propose.Step("pm-key", [this](int by) {
+			const int n = static_cast<int>(Choices().size());
+			choiceAt = (choiceAt + by + n) % n;
+			RenderPropose();
+		});
+		propose.Step("pm-val", [this, &choice, now](int by) {
+			wanted[choice.key] = Cycle(choice.values, now, by);
+			RenderPropose();
+		});
+		const auto ask = [this](const char* kind, const std::string& key, Value v) {
+			Value a = Field("kind", kind);
+			if (!key.empty()) a.Set("key", key);
+			a.Set("value", std::move(v));
+			lobby->Send("propose", std::move(a));
+		};
+		propose.On("pm-map-go", [ask, map] { if (!map.empty()) ask("map", "", Value(map)); });
+		propose.On("pm-opt-go", [ask, &choice, now] { ask("option", choice.key, now); });
+		propose.Html(t);
+	}
+
+	Host& host;
+	Screen& skirmish;                    // the room's map and options start from its setup
+	Pane propose, votes, players, foot;
+	std::unique_ptr<F::Lobby> lobby;
+	View view = View::Browse;
+	bool up = false;
+	int errorsShown = 0;
+	Value pendingError, joining;         // joining: the host's engine is coming up
+	float joinIn = 0.0f;
+	int mapAt = 0, choiceAt = 0;         // what would be proposed
+	std::map<std::string, Value> wanted;
+};
+
+} // namespace
+
+std::unique_ptr<Screen> MakeLobby(Host& host, Screen& skirmish) { return std::make_unique<LobbyScreen>(host, skirmish); }
+
+} // namespace KT1::Front
