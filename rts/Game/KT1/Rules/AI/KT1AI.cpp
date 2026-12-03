@@ -1,41 +1,42 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: AI (version 1). The computer opponent (REQ AI-001 to AI-019): ai_kardashev.lua's rules as the Lua had them
-// (LUA-FREE family AI).
+// KT1 rule: AI (version 2). The computer opponent (REQ AI-001 to AI-019).
 //
-// Replaces:   the rules of LuaRules/Gadgets/ai_kardashev.lua, gamedata/ai_jobs.lua and gamedata/ai_roles.lua (the Lua is
-//             deleted): the gadget hands its call-ins over (same call-in, same layer 10) and keeps GG.AI as a bridge
+// Replaces:   LuaRules/Gadgets/ai_kardashev.lua (an H07 pass keeps its place: "Kardashev AI", layer 10), gamedata/ai_jobs.lua, ai_classes.lua
+//             and ai_roles.lua
 // Switch:     mod option kt1_ai = 0 / 1; on where the archive has gamedata/kt1/defaults/ai-v1.txt. No check mode: it feeds
-//             back into what it reads. It needs Economy, IntelMemory and Placement on (the gadget plays nothing without)
-// Config:     data/kt1/ai.json (roles, base mix, counters: AiConfigData.h) and the game's AI tables that differ by data set
-//             or option, handed over by the gadget at Initialize (docs/engine/rules/ai.md)
-// Phases:     none: the gadget's call-ins drive it
+//             back into what it reads. It needs Economy, IntelMemory and Placement on and plays nothing without
+// Config:     data/kt1/ai.json (roles, base mix, counters: AiConfigData.h) and the game's AI tables and options (AiConfig.h), read at the
+//             first call-in of a match or of a loaded game, so a load needs no Lua
 // State:      Core/AI/AiState.h
 // Saved game: Persist::Saved, Core/AI/AiSave.cpp
 // Writes:     orders (as Spring.GiveOrderToUnit), the economy's extra production (Economy API), log lines
-// Trace:      mod option kt1_ai_trace = 1: every order, event and random draw, "[AITRACE] ..."
-// Lua (synced handles only), called by ai_kardashev.lua; a call-in answers whether events wait for Take():
-//   Init(config)  NeedsMatch(frame)  Match(match)  GameFrame(f)  UnitFromFactory(factory, team)  UnitIdle(u, def, team)
-//   UnitFinished(u, def, team)  UnitDamaged(u, def, team, attacker, attackerDef, attackerTeam)  UnitDestroyed(u, team)
-//   Take() -> the events since, GG.AI.events entries        Teams() -> { [team] = { sx, sz, ... } }
+// Trace:      mod option kt1_ai_trace = 1: every order, event and random draw, "[AITRACE] ..."; ai_log = 1: its events, "[AI] ..."
+// Lua (synced handles only), for the development gadgets (dev_mch_views.lua):
+//   Take() -> the events since, oldest first        Teams() -> { [team] = { sx, sz, ... } }
 //   Waves(team) -> { { id, units }, ... }    Counts(team)    Paths() -> { frame, used, size, queries, hits, pending }
 // Determinism: unit tables in ascending unit id, lists in the engine's own order (the Lua's); the synced random draws of the
 //             Lua, in its order.
 // Doc:        game-build docs/engine/rules/ai.md
 
+#include <algorithm>
 #include <string>
 
-#include "AiConfigLua.h"
 #include "AiApi.h"
+#include "AiConfig.h"
 #include "AiWorld.h"
 
-#include "Game/GameSetup.h"
+#include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/AI/AiBrain.h"
+#include "Game/KT1/Core/AI/AiCodes.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -43,23 +44,26 @@ namespace {
 
 namespace CA = Core::AI;
 constexpr const char* NAME = "AI";
+constexpr int VERSION = 2;                     // DESIGN: the rule version
 constexpr const char* TRACE = "kt1_ai_trace";
+constexpr const char* PASS = "Kardashev AI";
+constexpr double LAYER = 10;                   // KT1 lint: allow double,number-label the gadget's layer
+constexpr size_t EVENTS = 4096;                // DESIGN: the events kept for the development gadgets
+enum Arg { A0 = 0, A1, A2, A3, A4, A5, A6, A7 };   // DESIGN: a call-in's arguments
 
 class AIRule : public Rule {
 public:
-	AIRule() : Rule({NAME, 1, true, "LuaRules/Gadgets/ai_kardashev.lua", false, false, false, Core::Registry::Persist::Saved}) {}
+	AIRule() : Rule({NAME, VERSION, true, "LuaRules/Gadgets/ai_kardashev.lua", false, false, false, Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
 		brain.state = {};
 		brain.MatchGone();
 		loaded = false;
 		ready = false;
-		world.ForgetTables();
+		playing = false;
 		world.events.clear();
-		world.starts.clear();
-		const auto& options = CGameSetup::GetModOptions();
-		const auto it = options.find(TRACE);
-		world.trace = it != options.end() && it->second == "1";
+		kept.clear();
+		world.trace = MatchFacts::Option(TRACE) == "1";
 		Cargo::Init();
 	}
 
@@ -73,20 +77,31 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != CA::SAVE_VERSION || SwitchMode() != Mode::On || !CA::LoadState(brain.state, in)) return false;
 		loaded = true;
-		if (ready) brain.AfterLoad();
+		ready = false;
+		playing = !brain.state.waiting.empty() || !brain.state.teams.empty();
 		return true;
+	}
+	void LuaPasses(std::vector<LuaPass>& out) const override {
+		if (!Armies().empty())
+			out.push_back({PASS, LAYER, {"Initialize", "GameFrame", "UnitFromFactory", "UnitIdle", "UnitFinished", "UnitDamaged", "UnitDestroyed", "UnitGiven"}});
+	}
+	void RunPass(const std::string&, int f) override {
+		Run(true, [f](CA::Brain& b) { b.GameFrame(f); });
+	}
+	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		const auto I = [L, first](int i) { return luaL_checkint(L, first + i); };
+		const auto Or = [L, first](int i) { return lua_isnumber(L, first + i) ? lua_toint(L, first + i) : CA::NONE; };
+		if (callin == "Initialize") Begin();
+		else if (callin == "UnitFromFactory") Run(false, [&](CA::Brain& b) { b.UnitFromFactory(I(A3), I(A2)); });
+		else if (callin == "UnitIdle") Run(false, [&](CA::Brain& b) { b.UnitIdle(I(A0), I(A1), I(A2)); });
+		else if (callin == "UnitFinished") Run(false, [&](CA::Brain& b) { b.UnitFinished(I(A0), I(A1), I(A2)); });
+		else if (callin == "UnitDamaged") Run(false, [&](CA::Brain& b) { b.UnitDamaged(I(A0), I(A1), I(A2), Or(A7), Or(A7 + 1), Or(A7 + 2)); });   // DESIGN: attacker, its def and team
+		else if (callin == "UnitDestroyed") Run(false, [&](CA::Brain& b) { b.UnitDestroyed(I(A0), I(A2)); });
+		else Run(false, [&](CA::Brain& b) { b.UnitDestroyed(I(A0), I(A3)); });   // given: lost to its old team
+		return 0;
 	}
 
 	void PushLua(lua_State* L) override {
-		LuaPushRawNamedCFunc(L, "Init", LInit);
-		LuaPushRawNamedCFunc(L, "Match", LMatch);
-		LuaPushRawNamedCFunc(L, "NeedsMatch", LNeedsMatch);
-		LuaPushRawNamedCFunc(L, "GameFrame", LGameFrame);
-		LuaPushRawNamedCFunc(L, "UnitFromFactory", LUnitFromFactory);
-		LuaPushRawNamedCFunc(L, "UnitIdle", LUnitIdle);
-		LuaPushRawNamedCFunc(L, "UnitFinished", LUnitFinished);
-		LuaPushRawNamedCFunc(L, "UnitDamaged", LUnitDamaged);
-		LuaPushRawNamedCFunc(L, "UnitDestroyed", LUnitDestroyed);
 		LuaPushRawNamedCFunc(L, "Take", LTake);
 		LuaPushRawNamedCFunc(L, "Teams", LTeams);
 		LuaPushRawNamedCFunc(L, "Waves", LWaves);
@@ -108,107 +123,68 @@ private:
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
 	}
 
-	// a call-in of the gadget: run, then whether events wait
-	template<class F> static int CallIn(lua_State* L, F&& run) {
-		AIRule* r = Self(L);
-		if (r == nullptr || !r->ready) return 0;
-		{
-			const AIRules::EngineWorld::Entry entry(r->world, L);
-			const ScopedTimer timer(hashString(r->TimerName().c_str()));
-			run(r->brain);
+	// the armies this opponent plays, ascending: by its name, or, for demos, by mod option
+	static std::vector<int> Armies() {
+		const std::vector<int> asked = CA::OptionNumbers(MatchFacts::Option("ai_teams"));
+		std::vector<int> out;
+		for (int t = 0; t < teamHandler.ActiveTeams(); ++t)
+			if (Named(t) || std::find(asked.begin(), asked.end(), t) != asked.end()) out.push_back(t);
+		return out;
+	}
+	static bool Named(int team) {   // Spring.GetTeamLuaAI
+		for (const uint8_t id : skirmishAIHandler.GetSkirmishAIsInTeam(team)) {
+			const SkirmishAIData* ai = skirmishAIHandler.GetSkirmishAI(id);
+			if (ai->isLuaAI) return ai->shortName == "KardashevAI" || ai->shortName == "SplinterAI";   // the second: start scripts of the earlier name
 		}
-		lua_pushboolean(L, !r->world.events.empty());
-		return 1;
+		return false;
 	}
-
-	static int Unit(lua_State* L, int index) { return lua_isnumber(L, index) ? lua_toint(L, index) : CA::NONE; }
-
-	static int LInit(lua_State* L) {
-		AIRule* r = Self(L);
-		if (r == nullptr) return 0;
-		luaL_checktype(L, 1, LUA_TTABLE);
-		AIRules::ReadConfig(L, r->data, r->brain.config);
-		r->world.ForgetTables();
-		const bool running = r->ready || r->loaded;   // a loaded game, or the gadget loaded again: the state stays
-		r->ready = true;
-		if (running) {
-			r->brain.AfterLoad();
-			r->loaded = false;
-			return 0;
+	static bool Able() {
+		for (const char* name : {NAME, "Economy", "IntelMemory", "Placement"}) {
+			const Rule* r = Registry::Get().Find(name);
+			if (r != nullptr && r->SwitchMode() == Mode::On) continue;
+			LOG_L(L_ERROR, "[AI] the computer opponent needs the engine's %s on: it does not play this match", name);
+			return false;
 		}
-		r->brain.state = {};
-		r->brain.MatchGone();
-		r->brain.UseConfig();
-		lua_getfield(L, 1, "teams");
-		if (lua_istable(L, -1)) {
-			const int n = static_cast<int>(lua_objlen(L, -1));
-			for (int i = 1; i <= n; ++i) {
-				lua_rawgeti(L, -1, i);
-				r->brain.state.waiting.insert(lua_toint(L, -1));
-				lua_pop(L, 1);
-			}
+		return true;
+	}
+	void Begin() {
+		if (loaded) return;
+		brain.state = {};
+		brain.MatchGone();
+		const std::vector<int> armies = Armies();
+		playing = !armies.empty() && Able();
+		if (!playing) return;
+		AIRules::ReadConfig(data, brain.config);
+		ready = true;
+		brain.UseConfig();
+		brain.state.waiting.insert(armies.begin(), armies.end());
+	}
+	// the tables are not in a save: read again, then the match's own data before a call-in that needs them
+	template<class F> void Run(bool frame, F&& run) {
+		if (!playing) return;
+		const ScopedTimer timer(hashString(TimerName().c_str()));
+		if (!ready) {
+			if (!(playing = Able())) return;
+			AIRules::ReadConfig(data, brain.config);
+			ready = true;
+			brain.MatchGone();
+			brain.AfterLoad();
+			loaded = false;
 		}
-		lua_pop(L, 1);
-		return 0;
-	}
-
-	static int LMatch(lua_State* L) {
-		AIRule* r = Self(L);
-		if (r == nullptr) return 0;
-		luaL_checktype(L, 1, LUA_TTABLE);
-		AIRules::ReadMatch(L, 1, r->brain.config);
-		r->brain.MatchGiven();
-		const std::pair<const char*, AIRules::Table> tables[] = {{"int_state", AIRules::Table::IntelState}, {"silos", AIRules::Table::Silos},
-			{"upgrade_tasks", AIRules::Table::UpgradeTasks}, {"dropped", AIRules::Table::Dropped}};
-		for (const auto& [key, table] : tables) {
-			lua_getfield(L, 1, key);
-			r->world.HoldTable(L, table, -1);
-			lua_pop(L, 1);
+		if (brain.NeedsMatch(frame)) {
+			AIRules::ReadMatch(brain.config);
+			brain.MatchGiven();
 		}
-		r->world.starts.clear();
-		lua_getfield(L, 1, "start_pos");
-		if (lua_istable(L, -1)) {
-			lua_pushnil(L);
-			while (lua_next(L, -2) != 0) {
-				if (lua_istable(L, -1)) {
-					lua_rawgeti(L, -1, 1);
-					lua_rawgeti(L, -2, 3);   // DESIGN: { x, y, z }
-					r->world.starts[lua_toint(L, -4)] = {lua_tofloat(L, -2), lua_tofloat(L, -1)};
-					lua_pop(L, 2);
-				}
-				lua_pop(L, 1);
-			}
+		run(brain);
+		if (!world.events.empty()) Keep();
+	}
+	void Keep() {
+		for (CA::Event& e : world.events) {
+			if (brain.config.log) LOG("%s", CA::LogText(e).c_str());
+			kept.push_back(std::move(e));
 		}
-		lua_pop(L, 1);
-		return 0;
-	}
-
-	// NeedsMatch(frame): whether Match must be called before this call-in (AiBrain.h)
-	static int LNeedsMatch(lua_State* L) {
-		AIRule* r = Self(L);
-		lua_pushboolean(L, r != nullptr && r->ready && r->brain.NeedsMatch(lua_toboolean(L, 1) != 0));
-		return 1;
-	}
-
-	static int LGameFrame(lua_State* L) {
-		return CallIn(L, [&](CA::Brain& b) { b.GameFrame(luaL_checkint(L, 1)); });
-	}
-	static int LUnitFromFactory(lua_State* L) {
-		return CallIn(L, [&](CA::Brain& b) { b.UnitFromFactory(luaL_checkint(L, 1), luaL_checkint(L, 2)); });
-	}
-	static int LUnitIdle(lua_State* L) {
-		return CallIn(L, [&](CA::Brain& b) { b.UnitIdle(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkint(L, 3)); });
-	}
-	static int LUnitFinished(lua_State* L) {
-		return CallIn(L, [&](CA::Brain& b) { b.UnitFinished(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkint(L, 3)); });
-	}
-	static int LUnitDamaged(lua_State* L) {
-		return CallIn(L, [&](CA::Brain& b) {
-			b.UnitDamaged(luaL_checkint(L, 1), luaL_checkint(L, 2), luaL_checkint(L, 3), Unit(L, 4), Unit(L, 5), Unit(L, 6));   // DESIGN: the call-in's arguments
-		});
-	}
-	static int LUnitDestroyed(lua_State* L) {
-		return CallIn(L, [&](CA::Brain& b) { b.UnitDestroyed(luaL_checkint(L, 1), luaL_checkint(L, 2)); });
+		world.events.clear();
+		if (kept.size() > EVENTS) kept.erase(kept.begin(), kept.end() - static_cast<std::ptrdiff_t>(EVENTS));
 	}
 
 	static void Put(lua_State* L, const char* key, float v) {
@@ -229,7 +205,7 @@ private:
 		AIRule* r = Self(L);
 		if (r == nullptr) return 0;
 		std::vector<CA::Event> events;
-		events.swap(r->world.events);
+		events.swap(r->kept);
 		lua_createtable(L, static_cast<int>(events.size()), 0);
 		int at = 0;
 		for (const CA::Event& e : events) {
@@ -300,7 +276,6 @@ private:
 	static int LCounts(lua_State* L) {
 		AIRule* r = Self(L);
 		if (r == nullptr) return 0;
-		const AIRules::EngineWorld::Entry entry(r->world, L);
 		const CA::Counts c = r->brain.Count(luaL_checkint(L, 1));
 		lua_newtable(L);
 		constexpr CA::Kind ALWAYS[] = {CA::Kind::Engineer, CA::Kind::Land, CA::Kind::Arty, CA::Kind::Air, CA::Kind::Scout, CA::Kind::Naval,
@@ -333,8 +308,10 @@ private:
 	AIRules::EngineWorld world;
 	CA::Brain brain{world};
 	AIRules::ConfigData data;   // data/kt1/ai.json
-	bool loaded = false;   // Load ran and Init did not yet
-	bool ready = false;    // Init ran
+	std::vector<CA::Event> kept;   // for the development gadgets; not match state
+	bool loaded = false;    // Load ran and no call-in did yet
+	bool ready = false;     // the config is read
+	bool playing = false;   // an army is its own, and the rules it needs are on
 };
 
 } // namespace

@@ -166,7 +166,7 @@ public:
 		if (book.test) {
 			std::string set;
 			for (const int32_t w : winners) set += (set.empty() ? "" : ",") + std::to_string(w);
-			EventSet("test_game_over", gs->frameNum, set);
+			EventSet("test_game_over", gs->GetLuaSimFrame(), set);
 			return;
 		}
 		std::vector<unsigned char> allies;
@@ -251,9 +251,9 @@ bool MatchEnd::Message(int32_t team, const std::string& msg) {
 	const std::string verb = msg.substr(HEAD, end - HEAD);
 	const std::string rest = end < msg.size() && msg[end] == ':' ? msg.substr(end + 1) : msg.substr(end);
 	Asked a(*this);
-	if (verb == "draw") a.book.Draw(team, rest == "1", gs->frameNum);
-	else if (verb == "recall") a.book.RequestRecall(team, gs->frameNum);
-	else if (verb == "vote") a.book.Cast(team, rest == "1", gs->frameNum);
+	if (verb == "draw") a.book.Draw(team, rest == "1", gs->GetLuaSimFrame());
+	else if (verb == "recall") a.book.RequestRecall(team, gs->GetLuaSimFrame());
+	else if (verb == "vote") a.book.Cast(team, rest == "1", gs->GetLuaSimFrame());
 	else if (verb == "resign") a.book.Resign(team);
 	else if (verb == "allied_victory") AlliedVictory(team, rest == "1");
 	else return false;
@@ -332,9 +332,9 @@ int Answer(lua_State* L, const char* why) {   // true, or false and why
 	if (why != nullptr) lua_pushstring(L, why);
 	return why == nullptr ? 1 : 2;   // DESIGN: the values pushed   // DESIGN: the values pushed
 }
-int LDraw(lua_State* L) { const int t = Int(L, A1); const bool on = lua_toboolean(L, A2); return Answer(L, Asked(*Self(L)).book.Draw(t, on, gs->frameNum)); }
-int LRecall(lua_State* L) { const int t = Int(L, A1); return Answer(L, Asked(*Self(L)).book.RequestRecall(t, gs->frameNum)); }
-int LVote(lua_State* L) { const int t = Int(L, A1); const bool yes = lua_toboolean(L, A2); return Answer(L, Asked(*Self(L)).book.Cast(t, yes, gs->frameNum)); }
+int LDraw(lua_State* L) { const int t = Int(L, A1); const bool on = lua_toboolean(L, A2); return Answer(L, Asked(*Self(L)).book.Draw(t, on, gs->GetLuaSimFrame())); }
+int LRecall(lua_State* L) { const int t = Int(L, A1); return Answer(L, Asked(*Self(L)).book.RequestRecall(t, gs->GetLuaSimFrame())); }
+int LVote(lua_State* L) { const int t = Int(L, A1); const bool yes = lua_toboolean(L, A2); return Answer(L, Asked(*Self(L)).book.Cast(t, yes, gs->GetLuaSimFrame())); }
 int LResign(lua_State* L) {
 	const int t = Int(L, A1);
 	lua_pushboolean(L, Asked(*Self(L)).book.Resign(t));

@@ -82,7 +82,7 @@ const Def& Config::DefAt(int id) const {
 
 bool Config::ArmyRole(const std::string& role) const { return std::find(army.begin(), army.end(), role) != army.end(); }
 
-std::string TraceText(const Event& e) {
+std::string Parts(const Event& e) {
 	std::vector<std::string> parts;
 	for (const Field& f : e.fields) {
 		std::string v = f.text;
@@ -91,9 +91,15 @@ std::string TraceText(const Event& e) {
 		parts.push_back(f.key + "=" + v);
 	}
 	std::sort(parts.begin(), parts.end());
-	std::string out = "[AITRACE] f=" + std::to_string(e.frame) + " e=" + e.kind + " t=" + std::to_string(e.team);
+	std::string out;
 	for (const std::string& p : parts) out += " " + p;
 	return out;
+}
+std::string LogText(const Event& e) {
+	return "[AI] f=" + std::to_string(e.frame) + " team " + std::to_string(e.team) + " " + e.kind + Parts(e);
+}
+std::string TraceText(const Event& e) {
+	return "[AITRACE] f=" + std::to_string(e.frame) + " e=" + e.kind + " t=" + std::to_string(e.team) + Parts(e);
 }
 
 } // namespace KT1::Core::AI

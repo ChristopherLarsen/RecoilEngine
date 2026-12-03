@@ -4,38 +4,16 @@
 #ifndef KT1_RULES_AI_WORLD_H
 #define KT1_RULES_AI_WORLD_H
 
-#include <array>
-
 #include "Game/KT1/Core/AI/AiTypes.h"
-
-struct lua_State;
 
 namespace KT1::AIRules {
 
 namespace CA = Core::AI;
 
-// the game's Lua tables the AI reads (never calls): each table stays the same object for the match
-enum class Table : uint8_t { IntelState, Silos, UpgradeTasks, Dropped, Count };
-constexpr size_t TABLES = static_cast<size_t>(Table::Count);
-
 class EngineWorld final : public CA::World {
 public:
 	std::vector<CA::Event> events;                              // not match state: taken after each call-in
-	std::map<int, std::pair<float, float>> starts;              // GG.StartPos
 	bool trace = false;                                         // mod option kt1_ai_trace
-
-	// the Lua state of the call-in that runs now
-	class Entry {
-	public:
-		Entry(EngineWorld& w, lua_State* L) : world(w), before(w.lua) { w.lua = L; }
-		~Entry() { world.lua = before; }
-	private:
-		EngineWorld& world;
-		lua_State* before;
-	};
-
-	void ForgetTables() { refs.fill(NO_TABLE); }                // a new Lua state: the old references are gone with it
-	void HoldTable(lua_State* L, Table t, int index);           // not a table: none
 
 	int Frame() override;
 	float Height(float x, float z) override;
@@ -88,14 +66,6 @@ public:
 	std::string Dropped(int unit) override;
 	void Emit(const CA::Event& e) override;
 	void Log(const std::string& line) override;
-
-private:
-	static constexpr int NO_TABLE = -2;                         // DESIGN: LUA_NOREF
-	bool Push(Table t);                                         // the table on the stack; false: nothing pushed
-	std::string Text(Table t, int key);                         // tostring(table[key])
-
-	lua_State* lua = nullptr;
-	std::array<int, TABLES> refs = {NO_TABLE, NO_TABLE, NO_TABLE, NO_TABLE};
 };
 
 } // namespace KT1::AIRules

@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
 #include "Lua/LuaPathFinder.h"
 #include "Map/Ground.h"
@@ -126,6 +127,12 @@ void Pickup::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32
 	giving = true;
 	Doors::Order(u, cmd, params, options);
 	giving = false;
+}
+
+std::string PickupApi::Dropped(int32_t unit) {
+	const Pickup* r = Pickup::Find();
+	const auto it = r != nullptr ? r->state.dropped.find(unit) : decltype(r->state.dropped.find(unit)){};
+	return r != nullptr && it != r->state.dropped.end() ? it->second : "nil";
 }
 
 // ------------------------------------------------------------------ a load's units

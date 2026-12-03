@@ -96,6 +96,7 @@ public:
 	// PlacementApi.h
 	static PlacementRule* Live();   // the running rule, else nullptr
 	void TakePoints(const std::vector<P::Deposit>& points, float cell);
+	void GivePoints(std::vector<P::Deposit>& points, float& cell) const;
 	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
 	void DropRecords() { placementState.records.clear(); }
 
