@@ -67,7 +67,7 @@ public:
 		if (e.KeyExists("water_factor")) v.waterFactor = e.GetFloat("water_factor", 0.0f);
 		const LuaTable tiers = e.SubTable("tier_factor");
 		for (int i = 1; i <= tiers.GetLength(); ++i) v.tierFactor.push_back(tiers.GetFloat(i, 0.0f));
-		if (t.KeyExists("death_delay")) v.deathDelay = t.GetFloat("death_delay", 0.0f);
+		if (t.KeyExists("death_delay")) v.deathDelay = v.landDeathDelay = t.GetFloat("death_delay", 0.0f);
 		if (t.KeyExists("ticks")) v.deathTicks = t.GetFloat("ticks", 0.0f);
 		if (t.KeyExists("ship_s")) v.shipDelay = t.GetFloat("ship_s", 0.0f);
 		values = std::move(v);

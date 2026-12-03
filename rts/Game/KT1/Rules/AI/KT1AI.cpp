@@ -25,6 +25,7 @@
 #include <string>
 
 #include "AiConfigLua.h"
+#include "AiApi.h"
 #include "AiWorld.h"
 
 #include "Game/GameSetup.h"
@@ -91,6 +92,14 @@ public:
 		LuaPushRawNamedCFunc(L, "Waves", LWaves);
 		LuaPushRawNamedCFunc(L, "Counts", LCounts);
 		LuaPushRawNamedCFunc(L, "Paths", LPaths);
+	}
+
+	static std::vector<int32_t> Teams() {   // the armies it plays, ascending
+		const auto* r = static_cast<AIRule*>(Registry::Get().Find(NAME));
+		std::vector<int32_t> out;
+		if (r == nullptr || !r->Enabled()) return out;
+		for (const auto& [team, t] : r->brain.state.teams) out.push_back(team);
+		return out;
 	}
 
 private:
@@ -329,6 +338,8 @@ private:
 };
 
 } // namespace
+
+std::vector<int32_t> AiApi::Teams() { return AIRule::Teams(); }
 
 KT1_REGISTER_SYSTEM(AI, 4750, AIRule)
 
