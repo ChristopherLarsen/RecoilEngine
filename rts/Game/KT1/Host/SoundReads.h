@@ -1,0 +1,30 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: units, sight and engine sounds for the native sound manager, with the Spring call-outs' own disclosure.
+
+#ifndef KT1_HOST_SOUND_READS_H
+#define KT1_HOST_SOUND_READS_H
+
+#include <optional>
+#include <string>
+
+#include "Game/KT1/Audio/Sounds/Classify.h"
+
+namespace KT1::SoundReads {
+
+struct At { float x = 0.0f, y = 0.0f, z = 0.0f; };
+struct UnitAt { int def = 0, team = -1; At at; float build = 1.0f; };   // def 0: the viewer does not know it
+std::optional<UnitAt> Unit(int id);                        // a unit the viewer sees or has on radar
+bool InLos(const At& at);                                  // of the viewer's ally team
+std::optional<Audio::Rules::UnitFacts> Facts(int def);
+std::optional<Audio::Rules::WeaponFacts> Weapon(int def);
+bool Play(const std::string& item, float volume, const std::optional<At>& at, const std::string& channel);   // false: refused
+int Random(int n);                                         // 0 to n - 1, the interface's own
+int ConfigInt(const std::string& key, int def);
+void SetConfigInt(const std::string& key, int value);
+int TeamUnits(int team);
+bool HasCommandUnit(int team);
+std::string MapName();                                     // Game.mapName
+
+} // namespace KT1::SoundReads
+
+#endif

@@ -132,6 +132,7 @@ struct BlastView {                        // the viewer's side of one blast
 struct BlastPlan {
 	int32_t smoke = 0, debris = 0, bubbles = 0;
 	SmokeLook look = SmokeLook::Smoke;
+	bool fire = false;                // the explosion sprite (the criteria flash owns a weapon hit)
 	const char* skipped = nullptr;        // why nothing is drawn
 };
 

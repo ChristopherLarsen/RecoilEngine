@@ -1,0 +1,132 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 SoundManager rules, engine-free: the table, classification, loops, ambience, alerts. Run:
+// python -I tools/engine/core_tests.py --tree rc-<yours> --only SOUND-
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Audio/Sounds/Classify.h"
+#include "Game/KT1/Audio/Sounds/Policy.h"
+#include "Game/KT1/Data/Json.h"
+
+using namespace KT1::Audio::Rules;
+
+namespace {
+
+constexpr char TABLE[] = R"({"channels":{"ui":{"engine":"ui","max_voices":8}},"tiers":{"combat":{"budget_per_s":30,"priority":0,"zoom_cut":3500},"ui":{"budget_per_s":0,"priority":60}},
+"events":{"fire":{"channel":"ui","los":true,"rate_s":0.2}},"items":{"a":{"length_s":0.4,"tier":"combat"},"b":{}},
+"sliders":{"master":{"cvar":"m","default":100},"effects":{"cvar":"e","also":["x"],"default":90},"music":{"cvar":"u","default":100},"voice":{"cvar":"v","default":100}},
+"density":{"default":"normal","low":0.5,"normal":1},"palettes":{"default":"human","human":{"prefix":["hum_"]},"grey":{"prefix":["y_"]}},
+"families":{"factions":{"A":"human","X":"arachnid"},"classes":{"AA":["defence_aa","defence"],"AIR-BOMB":["air_bomber","mobile_air"],"LAND-TANK":["land_tank","mobile_ground"],"MEX":["eco_mass","eco"]},
+"tier_size":{"T1":"s","T3":"l"},"one_band_arch":["eco"],"struct_arch":["defence","eco"]},
+"ambience":{"layers":{"wind":{"gain":0.5,"height":[[0,0.5],[3000,1]],"item":"w"},"shore":{"gain":0.4,"height":[[0,1]],"needs":"water","item":"s"},"far":{"gain":0.4,"height":[[0,1]],"driver":"battle","item":"f"}},
+"biomes":{"meadow":["wind"]},"common":["shore","far"],"fade_s":1,"length_s":8,"battle_driver":{"cues_per_s_full":150}},
+"alerts":{"stale_s":6,"merge_radius_mu":30,"merge_window_s":10,"gap_s":0.15,"severities":["low","high"],"kinds":{"attack":{"event":"alert_attack","severity":"high"}}}})";
+
+SoundData Read() {
+	KT1::Data::Node root;
+	std::string error;
+	KT1::Data::ReadObject(TABLE, root, error);
+	return ReadSoundData(root).value_or(SoundData{});
+}
+UnitFacts Tank(const char* name, const char* code = "") {
+	UnitFacts f;
+	f.name = name;
+	f.ecoCode = code;
+	f.speed = 40.0f;
+	f.health = 100.0f;
+	return f;
+}
+
+} // namespace
+
+KT1_CASE("SOUND-TABLE", "the sound table's sections") {
+	const auto d = Read();
+	KT1_CHECK_EQ(d.channels.at("ui").maxVoices, 8.0f);
+	KT1_CHECK(d.tiers.at("combat").zoomCut == 3500.0f && !d.tiers.at("ui").zoomCut);
+	KT1_CHECK(d.events.at("fire").los && d.events.at("fire").rate == 0.2f && !d.events.at("fire").unitRate);
+	KT1_CHECK_EQ(d.items.at("a").length, 0.4f);
+	KT1_CHECK_EQ(d.items.at("b").length, 1.0f);
+	KT1_CHECK(d.sliders.size() == 4 && d.sliders[1].id == "effects" && d.sliders[1].also.size() == 1);
+	KT1_CHECK(d.defaultDensity == "normal" && d.density.at("low") == 0.5f && d.density.size() == 2);
+	KT1_CHECK_EQ(d.alerts.kinds.at("attack").event, "alert_attack");
+	KT1::Data::Node root;
+	std::string error;
+	KT1::Data::ReadObject("{\"channels\":{}}", root, error);
+	KT1_CHECK(!ReadSoundData(root));
+}
+
+KT1_CASE("SOUND-CLASS", "a unit's faction, family, size and voice") {
+	const auto d = Read();
+	auto tank = Tank("hum_tank", "T3-LAND-TANK-HVY-X");
+	auto c = Classify(d, &tank);
+	KT1_CHECK(c.faction == "arachnid" && c.cueFamily == "land_tank" && c.cueSize == "l" && c.variant == "big" && c.voiceKind == "land" && !c.coarse);
+	auto mex = Tank("y_mex", "T3-MEX-A");
+	mex.speed = 0.0f;
+	c = Classify(d, &mex);
+	KT1_CHECK(c.faction == "human" && c.cueSize == "s" && c.variant == "structure" && c.voiceKind == "structure" && c.family == "structure");
+	auto plain = Tank("y_thing");
+	plain.health = 2500.0f;
+	c = Classify(d, &plain);
+	KT1_CHECK(c.faction == "grey" && c.coarse && c.cueFamily == "land_tank" && c.cueSize == "l" && c.voiceKind == "land");
+	auto commander = Tank("hum_com");
+	commander.command = true;
+	c = Classify(d, &commander);
+	KT1_CHECK(c.cueFamily == "commander" && c.cueSize == "c" && c.variant == "big");
+	c = Classify(d, nullptr);
+	KT1_CHECK(c.faction == "human" && c.family == "land" && c.cueFamily.empty());
+	KT1_CHECK(SideFaction("Faction Y") == "grey" && SideFaction("Hadean").empty());
+}
+
+KT1_CASE("SOUND-WEAPON", "a weapon's sound variant") {
+	WeaponFacts w{"Cannon", "", "", 39.0f};
+	KT1_CHECK_EQ(WeaponVariant(&w), "light");
+	w.damage = 300.0f;
+	KT1_CHECK_EQ(WeaponVariant(&w), "heavy");
+	w.fxVariant = "guided";
+	KT1_CHECK_EQ(WeaponVariant(&w), "missile");
+	w.fxClass = "rail";
+	KT1_CHECK_EQ(WeaponVariant(&w), "rail");
+	KT1_CHECK_EQ(WeaponVariant(nullptr), "medium");
+	const WeaponFacts laser{"LaserCannon", "", "", 1.0f};
+	KT1_CHECK_EQ(WeaponVariant(&laser), "missile");
+}
+
+KT1_CASE("SOUND-DEVICE", "four refusals of different sounds lose the device; it is tried again after five seconds") {
+	Device d;
+	for (int i = 0; i < 6; ++i) KT1_CHECK(!d.Failed("a", 0.0f));
+	KT1_CHECK(d.Failed("b", 1.0f) && d.Lost());
+	KT1_CHECK(d.Blocked(5.9f) && !d.Blocked(6.1f));
+	KT1_CHECK(d.Ok() && !d.Lost() && !d.Ok());
+}
+
+KT1_CASE("SOUND-LOOPS", "the nearest builders' passes, each after the last") {
+	std::map<int, float> state;
+	KT1_CHECK(LoopDue(state, {{1, 9}, {2, 1}, {3, 4}}, 10.0f, 2) == (std::vector<int>{2, 3}));
+	state[2] = NextPass(10.0f, 2.0f);
+	KT1_CHECK_EQ(state[2], 11.9f);
+	KT1_CHECK(LoopDue(state, {{1, 9}, {2, 1}}, 11.0f, 2) == std::vector<int>{1});
+	KT1_CHECK(!state.contains(3));
+	KT1_CHECK_EQ(NextPass(0.0f, 0.1f), 0.5f);
+}
+
+KT1_CASE("SOUND-AMBIENCE", "a layer's gain by height, water and battle") {
+	const auto d = Read();
+	const auto& a = d.ambience;
+	KT1_CHECK_EQ(LayerGain(a, a.layers.at("wind"), 1500.0f, false, 0.0f), 0.375f);
+	KT1_CHECK_EQ(LayerGain(a, a.layers.at("wind"), 9000.0f, false, 0.0f), 0.5f);
+	KT1_CHECK_EQ(LayerGain(a, a.layers.at("shore"), 0.0f, false, 0.0f), 0.0f);
+	KT1_CHECK_EQ(LayerGain(a, a.layers.at("far"), 0.0f, false, 75.0f), 0.2f);
+	KT1_CHECK_EQ(MapBiome({{"Cinder Reach 0.0.4", "ember"}}, "Cinder Reach"), "ember");
+	KT1_CHECK_EQ(MapBiome({{"Cinder Reach 0.0.4", "ember"}}, "Elsewhere"), "neutral");
+}
+
+KT1_CASE("SOUND-TEXT", "alerts by their text, captions, buttons, dialogs") {
+	KT1_CHECK(AlertOfText("Base under attack") == "base_attack" && AlertOfText("Units under attack") == "attack" && AlertOfText("Hello").empty());
+	KT1_CHECK(SeverityOfLevel("caution") == "high" && SeverityOfLevel("").empty());
+	KT1_CHECK_EQ(Caption("alert_unit_cap"), "Alert: unit cap.");
+	KT1_CHECK_EQ(Caption("ack_select"), "Select.");
+	KT1_CHECK(ButtonClass("btn wide") && !ButtonClass("btn hidden") && !ButtonClass("label") && !ButtonClass(""));
+	Modals m;
+	KT1_CHECK(m.Top("a") == Modals::Change::Open && m.Top("a") == Modals::Change::None && m.Top("b") == Modals::Change::Open);
+	KT1_CHECK(m.Top("a") == Modals::Change::Close && m.Top("") == Modals::Change::Close && m.Top("") == Modals::Change::None);
+}

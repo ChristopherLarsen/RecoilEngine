@@ -1,0 +1,447 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// The sound manager (code/LuaUI/Widgets/snd_manager.lua, audio plan v2 4.5): cues from the match (Audio/Cues), the HUD and the
+// player's orders become engine sounds (SoundPlayer); volume sliders, alert voice queue, subtitles, loops, ambience, tutorial lines.
+
+#include "Game/KT1/Audio/Cues/CueAudio.h"
+#include "Game/KT1/Audio/Manager/VoicePolicy.h"
+#include "Game/KT1/Audio/Manager/ZoomGate.h"
+#include "Game/KT1/Host/HudData.h"
+#include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudMarks.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudStores.h"
+#include "Game/KT1/KT1Register.h"
+#include "SoundPlayer.h"
+#include "Sounds.h"
+#include "System/Log/ILog.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <cmath>
+#include <memory>
+#include <set>
+
+namespace KT1 {
+namespace {
+
+namespace C = Audio::Rules;
+namespace M = HudMatch;
+namespace U = HudUnits;
+using Sounds::At;
+using Sounds::Options;
+using Sounds::Subject;
+
+constexpr float CHECK = 0.25f;             // DESIGN: seconds between the looks for a ready shot and a full army
+constexpr float SHOT_GAP = 1.0f, CAP_GAP = 60.0f;   // DESIGN: without the roster's own values
+constexpr float SUMMARY = 10.0f;           // DESIGN: seconds between the debug lines
+constexpr int RIGHT = 16;                  // DESIGN: the order option's coded bit
+constexpr int AMOVE = 39404;               // DESIGN: the game's attack-move
+constexpr int VOLUME_MOST = 100;           // DESIGN: per cent
+constexpr int PARENTS = 3;                 // DESIGN: a click's element and two above it
+constexpr float LEFT = 12.0f, TOP = 240.0f, LINE = 14.0f, TEXT = 12.0f;   // DESIGN: the debug text, pixels
+
+float NodeNumber(const Data::Node* node, float def) {
+	return node == nullptr || node->kind != Data::Node::Kind::Number ? def : std::strtof(node->text.c_str(), nullptr);
+}
+
+// the orders that are answered (CMD.MOVE, ATTACK, PATROL, FIGHT, GUARD, RECLAIM, REPAIR, CAPTURE, RESURRECT)
+bool Answered(int cmd) {
+	constexpr int LIST[] = {10, 20, 15, 16, 25, 90, 40, 130, 125, AMOVE};   // DESIGN: the engine's ids
+	return std::find(std::begin(LIST), std::end(LIST), cmd) != std::end(LIST);
+}
+
+// the menus run as a game: no ambience and no match voices there (owner 2026-10-28)
+bool FrontEnd() { return M::ModOption("frontend") == "1" || M::ModOption("setup_menu") == "1"; }
+
+class SoundManager final: public HudKit::Panel, public CueAudio::Manager, public Sounds::Api {
+public:
+	SoundManager(): Panel(PanelInfo("SoundManager", "LuaUI/Widgets/snd_manager.lua")) {
+		player.onVoice = [this](const Sounds::Voice& v) { lines.push_back(v); };
+	}
+	~SoundManager() override { Leave(); }
+
+	// CueAudio::Manager: inside the sim step
+	void Cue(const Core::Cues::CueEvent& e) override {
+		player.CueIn();
+		const std::string event = e.cue;
+		if (e.unit != 0) {
+			if (event == "move_start") loops[e.unit] = player.Now() + C::LOOP_DELAY;
+			else if (event == "move_stop") loops.erase(e.unit);
+		}
+		Options o;
+		o.variant = e.variant;
+		if (o.variant.empty() && (event == "fire" || event == "impact")) {
+			const auto facts = SoundReads::Weapon(e.weapon);
+			o.variant = C::WeaponVariant(e.weapon > 0 && facts ? &*facts : nullptr);
+		}
+		o.at = At{e.pos[0], e.pos[1], e.pos[2]};   // DESIGN: x, y, z
+		Subject s;
+		if (e.unit != 0 && U::Valid(e.unit)) s.unit = e.unit;
+		else s = {0, e.def, e.team, o.at};
+		player.Play(event, s, o);
+	}
+	void Loop(const Core::Cues::CueLoopEvent& e) override {
+		if (e.on != 0) working.insert(e.unit);
+		else working.erase(e.unit);
+	}
+	void Alert(const Core::Cues::CueAlertEvent& e) override {
+		if (!M::FullView() && e.allyTeam != M::MyAllyTeam()) return;
+		Audio::AlertRequest r{e.kind, {}, {}};
+		if (e.severity[0] != 0) r.severity = e.severity;
+		if (e.x != 0.0f) r.position = Audio::AlertPosition{e.x, e.z};
+		Request(r);
+	}
+
+	// Sounds::Api
+	void Play(const std::string& event, const Subject& s, const Options& o) override { player.Play(event, s, o); }
+	void Warn(const std::string& kind) override { Request({kind, {}, {}}); }
+
+protected:
+	bool Ready() const override { return loaded || (!failed && const_cast<SoundManager*>(this)->Load()); }
+	HudKit::Entry Doors() const override {
+		return {-30, {   // DESIGN: the widget's layer. KT1 lint: allow frame-literal (a widget layer)
+			{"lua", "sound", ""},
+			{"start", "", "begin"},
+			{"step", "", "", {"hudModal.Top", "tut.Prompt"}},
+			{"callin", "UnitCreated", "created"},
+			{"callin", "UnitFinished", "finished"},
+			{"callin", "UnitDestroyed", "destroyed", {"strategic.ownsCommanderCue"}},
+			{"callin", "SelectionChanged", "selected"},
+			{"callin", "UnitCommand", "order", {"~6"}},
+			{"callin", "GameStart", "begin"},
+			{"callin", "GameOver", "over"},
+			{"callin", "DrawScreen", "draw"},
+			{"api", "soundNative.Play", "play"},
+			{"api", "soundNative.Alert", "alert"},
+			{"shutdown", "", "end"},
+		}};
+	}
+	void Attach() override {
+		OnDocument("click", [this](const std::vector<std::string>& classes) {
+			for (size_t i = 0; i < classes.size() && i < PARENTS; ++i) {
+				if (!C::ButtonClass(classes[i])) continue;
+				player.Play("ui_click");
+				return;
+			}
+		});
+		OnDocument("mouseover", [this](const std::vector<std::string>& classes) {
+			if (!classes.empty() && C::ButtonClass(classes[0]) && classes[0].find("hit") == std::string::npos) player.Play("ui_hover");
+		});
+	}
+	void Taken() override {
+		CueAudio::SetManager(this);
+		Sounds::Current() = this;
+		for (const auto& [event, cut]: {std::pair{"fire", cuts.fire}, std::pair{"impact", cuts.impact}})
+			CueAudio::SetZoomCut(event, static_cast<float>(cut.value_or(0.0)));
+		player.debug = M::ModOption("snd_debug") == "1";
+		Sliders();
+		if (M::Frame() > 0 && !FrontEnd()) player.StartAmbience();
+	}
+	void Released() override { Leave(); }
+
+	void Update(float dt) override {
+		const float now = player.Now();
+		CueAudio::TakeKept([this](const std::string& event, unsigned n) { player.Held(event, n); });
+		prompt = ArgString(1);
+		Pause();
+		Throttles(now);
+		Sliders();
+		Modal(ArgString(0));
+		for (const auto& row: hudAlertFeed) HudAlert(row);
+		hudAlertFeed.clear();
+		Tutorial();
+		queue->Step();
+		player.Ambience(now);
+		MoveLoops(now);
+		BuildLoops(now);
+		Subtitles();
+		if (player.debug && now - summary > SUMMARY) {
+			summary = now;
+			LOG("[SND] %s", player.Overlay(now).front().c_str());
+		}
+	}
+	int Event(const std::string& name) override {
+		if (name == "created") {
+			if (!ArgNil(3) && ArgNumber(3) > 0.0f) player.Play("build_start", Unit(0));   // DESIGN: argument place
+		} else if (name == "finished") player.Play("build_end", Unit(0));
+		else if (name == "destroyed") Destroyed(ArgBool(0), static_cast<int>(ArgNumber(1)));
+		else if (name == "selected") Selected();
+		else if (name == "order") Order();
+		else if (name == "begin") {
+			if ((M::Frame() > 0 || begun) && !FrontEnd()) player.StartAmbience();
+			begun = true;                          // the second one is the match's start
+		} else if (name == "over") Over();
+		else if (name == "draw") Draw();
+		else if (name == "play") return PlayFromLua();
+		else if (name == "alert") {
+			Audio::AlertRequest r{ArgString(0), {}, {}};
+			if (!ArgString(1).empty()) r.severity = ArgString(1);
+			if (!ArgNil(2) && !ArgNil(3)) r.position = Audio::AlertPosition{ArgNumber(2), ArgNumber(3)};   // DESIGN: argument places
+			Request(r);
+		} else if (name == "end") {
+			player.Summary();
+			Leave();
+		}
+		return 0;
+	}
+
+private:
+	bool Load() {
+		failed = !player.Load();
+		if (failed) return false;
+		loaded = true;
+		const auto* table = HudData::Table("gamedata/sound_events");
+		cuts = Audio::SoundZoomCuts(*table);
+		float shotGap = SHOT_GAP, capGap = CAP_GAP;
+		if (const auto* roster = HudData::Table("gamedata/snd_roster")) {
+			shotGap = NodeNumber(roster->Find("shot_gap_s"), shotGap);
+			capGap = NodeNumber(roster->Find("cap_gap_s"), capGap);
+		}
+		throttle = std::make_unique<Audio::VoiceThrottle>(shotGap, capGap);
+		if (const auto* values = HudData::Table("gamedata/cmd_values"))
+			if (const auto* shot = values->Find("shot")) shotMin = NodeNumber(shot->Find("min_stored"), -1.0f);   // negative: none
+		if (const auto* script = HudData::Table("gamedata/tut_script"))
+			if (const auto* list = script->Find("steps"))
+				for (const auto& step: list->items) steps.push_back(step.Find("id") == nullptr ? std::string() : step.Find("id")->text);
+		auto lang = M::Config("i18n_lang");
+		for (const auto& code: {std::string("en"), lang.empty() ? std::string("en") : lang})
+			if (const auto* texts = HudData::Table("strings/voice_" + code))
+				for (size_t i = 0; i < texts->keys.size(); ++i) captions[texts->keys[i]] = texts->items[i].text;
+		Audio::AlertHooks hooks;
+		hooks.now = [this] { return static_cast<double>(player.Now()); };   // KT1 lint: allow double (the alert queue's clock)
+		hooks.play = [this](const Audio::AlertEntry& e) -> std::optional<double> {   // KT1 lint: allow double (the alert queue's clock)
+			Options o;
+			o.faction = player.TeamFaction(M::MyTeam());
+			return player.Play(e.event.value_or(std::string()), {}, o).value_or(0.0f);
+		};
+		hooks.transmission = [] { return M::IsOne(M::GameParam("transmission")); };
+		hooks.sanitize = [this](const Audio::AlertPosition& p) -> std::optional<Audio::AlertPosition> {
+			const auto x = static_cast<float>(p.x), z = static_cast<float>(p.z);
+			return player.Visible({x, U::Height(x, z), z}, -1) ? std::optional(p) : std::nullopt;
+		};
+		queue = std::make_unique<Audio::AlertQueue>(player.Data().alerts, hooks);
+		return true;
+	}
+	void Leave() {
+		CueAudio::ClearManager(this);
+		if (Sounds::Current() != this) return;
+		Sounds::Current() = nullptr;
+		for (const char* event: {"fire", "impact"}) CueAudio::SetZoomCut(event, 0.0f);
+	}
+	void Request(const Audio::AlertRequest& r) { if (queue) queue->Request(r); }
+	Subject Unit(int arg) const {
+		Subject s;
+		s.unit = static_cast<int>(ArgNumber(arg));
+		return s;
+	}
+
+	// event, unit (0: none), def, team, x, y, z, variant, volume, seen, flat
+	int PlayFromLua() {
+		enum { EVENT, UNIT, DEF, TEAM, X, Y, Z, VARIANT, VOLUME, SEEN, FLAT };
+		Subject s;
+		Options o;
+		std::optional<At> at;
+		if (!ArgNil(X) && !ArgNil(Z)) at = At{ArgNumber(X), ArgNumber(Y), ArgNumber(Z)};
+		s.unit = static_cast<int>(ArgNumber(UNIT));
+		s.def = static_cast<int>(ArgNumber(DEF));
+		s.team = ArgNil(TEAM) ? -1 : static_cast<int>(ArgNumber(TEAM));
+		s.at = at;
+		o.at = at;
+		o.variant = ArgString(VARIANT);
+		o.volume = ArgNumber(VOLUME, 1.0f);
+		o.seen = ArgBool(SEEN);
+		o.flat = ArgBool(FLAT);
+		lua_pushboolean(L, player.Play(ArgString(EVENT), s, o).has_value());
+		return 1;
+	}
+
+	// The unit's death cue; a command unit's goes with its blast's flash, one removed by a script is not heard.
+	void Destroyed(bool blastOwnsCommanders, int unit) {
+		loops.erase(unit);
+		working.erase(unit);
+		buildNext.erase(unit);
+		const auto facts = SoundReads::Unit(unit);
+		const int def = static_cast<int>(ArgNumber(2)), team = static_cast<int>(ArgNumber(3));   // DESIGN: argument places
+		const auto* d = U::Find(def);
+		if ((blastOwnsCommanders && d != nullptr && d->CommandUnit()) || Sounds::RemovedWithoutBlast(unit)) return;
+		if (facts && facts->build >= 1.0f) player.Play("death", {0, def, team, facts->at});
+	}
+	void Selected() {
+		std::set<int> now;
+		int first = 0;
+		for (int i = 0; !ArgNil(i); ++i) {
+			const int unit = static_cast<int>(ArgNumber(i));
+			if (unit == 0 || !lua_isnumber(L, FIRST + i)) continue;
+			now.insert(unit);
+			if (first == 0 && !selection.contains(unit)) first = unit;
+		}
+		selection = std::move(now);
+		if (first != 0 && U::TeamOf(first) == M::MyTeam()) player.Play("ack_select", {first, 0, -1, {}});
+	}
+	void Order() {                             // unit, def, team, command, parameters..., the options' bits
+		enum { UNIT, DEF, TEAM, COMMAND };
+		if (static_cast<int>(ArgNumber(TEAM)) != M::MyTeam()) return;
+		const int cmd = static_cast<int>(ArgNumber(COMMAND));
+		const int coded = static_cast<int>(lua_tonumber(L, lua_gettop(L)));
+		if (cmd < 0) {
+			const auto* d = U::Find(static_cast<int>(ArgNumber(DEF)));
+			if (d != nullptr && d->factory) player.Play((coded & RIGHT) != 0 ? "ui_queue_remove" : "ui_queue_add");
+			else player.Play("ack_build", Unit(UNIT));
+		} else if (Answered(cmd)) player.Play("ack_ok", Unit(UNIT));
+	}
+	void Over() {
+		if (M::Spectating()) return;
+		bool won = false;
+		for (int i = 0; !ArgNil(i); ++i) won = won || static_cast<int>(ArgNumber(i)) == M::MyAllyTeam();
+		Request({won ? "victory" : "defeat", {}, {}});
+		LOG("[SND] game over: %s", won ? "victory" : "defeat");
+	}
+
+	float SliderValue(const C::Slider& s) {
+		const auto value = Profile(("snd_" + s.id).c_str());
+		float v = 0.0f;
+		if (const auto* f = std::get_if<float>(&value)) v = *f;
+		else if (const auto kept = unmuted.find(s.id); kept != unmuted.end()) return kept->second;
+		else {
+			const int c = SoundReads::ConfigInt(s.cvar, -1);
+			v = c >= 0 && c <= VOLUME_MOST ? static_cast<float>(c) : s.def;
+		}
+		if (!paused) unmuted[s.id] = v;
+		return v;
+	}
+	void Set(const std::string& cvar, float v) { SoundReads::SetConfigInt(cvar, static_cast<int>(std::lround(Audio::EffectiveVolume(cvar, v, paused)))); }
+	void Sliders() {
+		const auto& data = player.Data();
+		for (const auto& s: data.sliders) {
+			const float v = SliderValue(s);
+			if (const auto a = applied.find(s.id); a != applied.end() && a->second == v) continue;
+			applied[s.id] = v;
+			Set(s.cvar, v);
+			for (const auto& cvar: s.also) Set(cvar, v);
+		}
+		const auto chosen = ProfileString("snd_density");
+		const auto found = data.density.find(chosen.empty() ? data.defaultDensity : chosen);
+		player.density = found == data.density.end() ? 1.0f : found->second;
+		const auto debug = Profile("snd_debug");
+		if (const auto* on = std::get_if<bool>(&debug)) player.debug = *on;
+	}
+	void Pause() {
+		if (M::Paused() == paused) return;
+		paused = !paused;
+		applied.clear();
+		Sliders();
+		LOG("[SND] match %s", paused ? "paused: world, music and voice muted" : "resumed: sound restored");
+	}
+	void Throttles(float now) {
+		if (now < checkAt || M::Spectating() || FrontEnd()) return;
+		checkAt = now + CHECK;
+		const int team = M::MyTeam();
+		const auto energy = M::Resources(L, team, false);
+		const bool ready = shotMin >= 0.0f && SoundReads::HasCommandUnit(team) && (energy ? energy->current : 0.0f) >= shotMin;
+		if (throttle->Shot(team, ready, now)) Request({"shot_ready", {}, {}});
+		const auto count = M::TeamParam(L, team, "mch_count"), cap = M::TeamParam(L, team, "mch_cap");
+		const auto* c = std::get_if<float>(&count);
+		const auto* most = std::get_if<float>(&cap);
+		if (throttle->Cap(team, c != nullptr ? *c : static_cast<float>(SoundReads::TeamUnits(team)), most != nullptr ? std::optional(*most) : std::nullopt, now))
+			Request({"unit_cap", {}, {}});
+	}
+	void Modal(const std::string& top) {
+		switch (modals.Top(top)) {
+			case C::Modals::Change::Open: player.Play("ui_open"); break;
+			case C::Modals::Change::Close: player.Play("ui_close"); break;
+			case C::Modals::Change::None: break;
+		}
+	}
+	void HudAlert(const HudAlertRow& row) {
+		const auto kind = C::AlertOfText(row.text);
+		if (kind.empty()) return;
+		Audio::AlertRequest r{kind, {}, {}};
+		if (const auto s = C::SeverityOfLevel(row.level); !s.empty()) r.severity = s;
+		if (row.placed) r.position = Audio::AlertPosition{row.x, row.z};
+		Request(r);
+	}
+	void Tutorial() {
+		const auto value = M::GameParam("tut_step");
+		const auto* step = std::get_if<float>(&value);
+		if (step == nullptr || static_cast<int>(*step) == stepSeen) return;
+		stepSeen = static_cast<int>(*step);
+		if (stepSeen <= 0 || stepSeen > static_cast<int>(steps.size()) || !M::IsOne(M::GameParam("tut_active"))) return;
+		Options o;
+		o.cueKey = "shared.tutorial." + steps[stepSeen - 1];
+		player.Play("tut_line", {}, o);
+	}
+
+	// a moving unit's loop: short passes, each after the last, until it stops
+	void MoveLoops(float now) {
+		std::vector<int> due;
+		for (const auto& [unit, at]: loops) if (now >= at) due.push_back(unit);
+		for (const int unit: due) {
+			if (!U::Valid(unit)) loops.erase(unit);
+			else loops[unit] = C::NextPass(now, player.Play("move_loop", {unit, 0, -1, {}}).value_or(1.0f));   // DESIGN: a dropped pass
+		}
+	}
+	// the nearest builders at work in sight are heard
+	void BuildLoops(float now) {
+		const auto camera = HudMarks::CameraPos();
+		std::vector<C::Worker> near;
+		std::erase_if(working, [](int unit) { return !SoundReads::Unit(unit); });
+		for (const int unit: working) {
+			const auto u = SoundReads::Unit(unit);
+			if (!player.Visible(u->at, u->team)) continue;
+			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
+			near.push_back({unit, x * x + y * y + z * z});
+		}
+		for (const int unit: C::LoopDue(buildNext, std::move(near), now)) {
+			const auto u = SoundReads::Unit(unit);
+			Options o;
+			if (const auto* key = player.BuildLoopKey(u->def)) o.cueKey = *key;
+			buildNext[unit] = C::NextPass(now, player.Play("build_loop", {unit, 0, -1, {}}, o).value_or(1.0f));   // DESIGN: a dropped pass
+		}
+	}
+
+	std::string Caption(const std::string& key) const {
+		const auto found = captions.find(key);
+		return found == captions.end() ? std::string() : found->second;
+	}
+	void Subtitles() {                         // lines that started outside this step wait for it
+		for (const auto& v: lines) {
+			auto text = v.key.empty() ? std::string() : Caption("voice." + v.key);
+			if (v.key.rfind("shared.tutorial.", 0) == 0 && !prompt.empty()) text = prompt;
+			if (text.empty()) text = C::Caption(v.event);
+			const auto seconds = Caption("voice." + v.key + ".seconds");
+			const float length = seconds.empty() ? v.seconds : std::strtof(seconds.c_str(), nullptr);
+			Call("WG.soundVoice", {Caption("voice." + v.key + ".speaker"), text, length});
+		}
+		lines.clear();
+	}
+	void Draw() {
+		if (!player.debug) return;
+		float y = HudKit::ViewSize().height - TOP;
+		for (const auto& line: player.Overlay(player.Now())) {
+			HudDraw::Text(line, LEFT, y, TEXT, {1, 1, 1, 1});   // DESIGN: white
+			y -= LINE;
+		}
+		HudDraw::End();
+	}
+
+	Sounds::Player player;
+	Audio::ZoomCuts cuts;
+	std::unique_ptr<Audio::VoiceThrottle> throttle;
+	std::unique_ptr<Audio::AlertQueue> queue;
+	std::vector<Sounds::Voice> lines;
+	std::map<std::string, std::string> captions;
+	std::vector<std::string> steps;            // the tutorial's
+	std::map<int, float> loops, buildNext;     // unit -> its next pass
+	std::set<int> working, selection;
+	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
+	C::Modals modals;
+	std::string prompt;
+	float shotMin = -1.0f, checkAt = 0.0f, summary = 0.0f;
+	int stepSeen = 0;
+	bool loaded = false, failed = false, paused = false, begun = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(SoundManager, 8094, SoundManager)
+
+} // namespace KT1

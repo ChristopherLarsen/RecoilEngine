@@ -135,6 +135,7 @@ protected:
 	void Show(const std::string& id, bool on) { Call("WG.hud.show", {id, on}); }
 	void On(const std::string& id, const char* event, std::function<void(const Rml::Dictionary&)> fn);
 	void OnClick(const std::string& id, std::function<void()> fn);
+	void OnDocument(const char* event, std::function<void(const std::vector<std::string>&)> fn);   // the class lists of the target and what holds it
 	static void Command(const std::string& command);       // Spring.SendCommands
 	static void RulesMsg(const std::string& message);      // Spring.SendLuaRulesMsg
 	static void UiMsg(const std::string& message);         // Spring.SendLuaUIMsg

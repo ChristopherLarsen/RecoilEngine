@@ -407,6 +407,7 @@ private:
 		lua_newtable(L);
 		int at = 0;
 		for (const SH::Note& n : r->state.notes) {
+			ShieldsSide::Show(n, r->state.defs[n.def < 0 ? 0 : n.def]);   // the look-only messages as display events
 			r->PushNote(L, n);
 			lua_rawseti(L, -2, ++at);
 		}

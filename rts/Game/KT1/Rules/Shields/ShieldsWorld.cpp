@@ -6,6 +6,8 @@
 #include <cctype>
 #include <cstdlib>
 
+#include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -38,6 +40,25 @@ std::vector<std::pair<std::string, float>> ParseAbsorb(const std::string& text) 
 		}
 	}
 	return out;
+}
+
+void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
+	using K = Core::Shields::NoteKind;
+	using Core::Shields::Kind;
+	namespace Fx = Core::Fx;
+	if (n.kind == K::MsgHit) {
+		DisplayEvents::Send(Fx::ShieldHit{n.unit, n.weapon, {n.p[0], n.p[1], n.p[2]}, n.amount});   // DESIGN: x, y, z
+	} else if (n.kind == K::MsgState || n.kind == K::MsgGone) {
+		Fx::ShieldState e;
+		e.unit = n.unit;
+		e.up = n.kind == K::MsgGone ? static_cast<int8_t>(NONE) : (n.direct ? 1 : 0);
+		e.fraction = n.amount;
+		e.kind = d.kind == Kind::Bubble ? Fx::ShieldKind::Bubble : d.kind == Kind::Personal ? Fx::ShieldKind::Personal
+			: d.kind == Kind::AntiArtillery ? Fx::ShieldKind::AntiArtillery : Fx::ShieldKind::Transport;
+		e.radius = d.radius;
+		e.height = d.height;
+		DisplayEvents::Send(e);
+	}
 }
 
 bool EngineWorld::Position(int32_t unit, float (&pos)[3]) {
