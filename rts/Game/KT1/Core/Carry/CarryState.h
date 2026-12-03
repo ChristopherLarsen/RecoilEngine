@@ -1,0 +1,104 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: what carriers, transports and air pads hold (spc_cargo.lua, spc_staging.lua): the books, the pure rules on them and their
+// save. Float maths in the Lua's order. No engine include.
+
+#ifndef KT1_CORE_CARRY_STATE_H
+#define KT1_CORE_CARRY_STATE_H
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <vector>
+
+#include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+
+namespace KT1::Core::Carry {
+
+constexpr uint32_t SAVE_VERSION = 1;        // DESIGN: the save's format
+constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
+constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
+
+// one unit def, as the gadgets read it
+struct Def {
+	bool hasSlots = false;                    // a transport with room counters
+	Cargo::Room slots{};
+	std::optional<float> unloadInterval;
+	std::optional<float> storage;             // a carrier's places
+	bool naval = false;
+	std::optional<float> loadRate;
+	int32_t size = Cargo::NO_SIZE;            // as cargo
+	std::vector<float> spacing;               // load_spacing, seconds
+	std::vector<float> loadTime;              // two points, or none
+	std::optional<float> padSlots;
+	std::optional<float> refuel;
+	float repairAmount = 0, repairEnergy = 0, fuelCap = 0;   // 0: none
+	bool canDock = false, canCall = false, canTransport = false, winged = false;
+	std::optional<float> padSize;             // slots an aircraft takes on a pad (none: 1)
+	std::optional<float> rise90, climbRate, combatTurn, idleLand;
+};
+
+struct Launching { int32_t next = 0; bool hasZ = false; float x = 0, y = 0, z = 0; };
+struct Note { int32_t n = 0, frame = 0; };
+struct Ask { int32_t unit = 0; float rate = 0, part = 0, maxHealth = 0; };   // a repair request not yet settled
+
+constexpr size_t MOVE_KEYS = 9;             // DESIGN: the move type values an empty tank scales, in the Lua's sorted order
+using MoveValues = std::array<std::optional<float>, MOVE_KEYS>;
+struct Empty { float speed = 1, accel = 1, turn = 1; };   // REQ SPC-012 v6 R10
+
+struct State {
+	std::vector<Def> defs;                    // by unit def id
+	Cargo::RoomModel room;
+	Empty empty;
+	float navalInterval = 25;                 // PLACEHOLDER (seconds; spc_cargo.lua NAVAL_INTERVAL)
+	float lowFuel = 0;
+	float repairSteps = 1;
+	bool cargoDies = true, autoDock = true, fuelTold = false;   // DESIGN as the Lua's switches
+	int32_t idleLandFailures = 0;
+
+	// cargo and carriers
+	std::map<int32_t, std::vector<int32_t>> stored, pending, loadSeq;
+	std::map<int32_t, int32_t> carrierOf, nextNaval, runStart, runCount, firstDue, lastRelease, unloading, alloc;
+	std::map<int32_t, Launching> launching;
+	std::map<int32_t, std::set<int32_t>> refused;
+	std::map<int32_t, Note> notes;
+	// pads
+	std::map<int32_t, std::vector<int32_t>> occupants, waiting;
+	std::map<int32_t, int32_t> padOf, slotOf, dockSince;
+	std::map<int32_t, float> repPend, dockSent;
+	std::set<int32_t> repairDue, extraDue, idleFallback, callBusy;
+	std::vector<std::array<int32_t, 2>> callDue;
+	std::map<int32_t, MoveValues> emptied, restoring;
+	std::map<int32_t, Ask> asks;
+	int32_t nextAsk = 1;
+
+	const Def& Of(int32_t def) const;
+	int32_t StoredCount(int32_t carrier) const;
+	std::vector<int32_t> Aboard(int32_t transport) const;   // the size classes aboard, in loading order
+	bool WaitsAt(int32_t pad, int32_t unit) const;
+	void LeaveQueue(int32_t pad, int32_t unit);
+	int32_t FreeSlot(int32_t pad, int32_t aircraft) const;  // the lowest slot no other occupant has
+	void DropStored(int32_t carrier, int32_t aircraft);
+	void DropOccupant(int32_t pad, int32_t aircraft);
+	void ForgetCargo(int32_t unit);                          // spc_cargo UnitDestroyed
+	float RepairPart(int32_t aircraft, float health, float maxHealth, float perFrame) const;
+	void Asked(int32_t aircraft, float amount);
+	void Settled(const Ask& ask, int32_t stepsPerSecond);
+};
+
+// SPC-012 v13 R1: one waiting aircraft as the queue ranks it
+struct Waiting { int32_t unit; int32_t band; float health, fuel; };
+bool Before(const Waiting& a, const Waiting& b);
+// G0-TRANSPORT-LOAD: seconds after the first store at which aircraft k (1 the first) may be stored
+float SpacingAt(const std::vector<float>& spacing, int32_t k);
+float LoadTimeAt(const std::vector<float>& points, float distance);   // seconds, distance in map units
+int32_t FramesOf(float seconds, int32_t stepsPerSecond);              // Lua math.floor(s * FPS + 0.5)
+
+void Save(const State& s, Registry::Writer& w);
+bool Load(State& s, size_t maxUnits, Registry::Reader& r);
+
+} // namespace KT1::Core::Carry
+
+#endif

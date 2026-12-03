@@ -1,0 +1,503 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule IntelCoverage: the pass (int_coverage.lua GameFrame after the jammers). KT1IntelCoverage.cpp says what the rule is.
+
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <variant>
+
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Intel/IntelDetectApi.h"
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
+#include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Lua/LuaRulesParams.h"
+#include "Lua/SupComIntIndex.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+
+namespace IC = Core::IntelCoverage;
+namespace FC = IntelFactsCore;
+using IC::NONE;
+using IC::V;
+
+namespace {
+
+constexpr float VISION_BUCKET = 128.0f, SENSOR_BUCKET = 1024.0f;   // DESIGN: elmos of one bucket of the circle index
+constexpr float FINE_BLOCK = 16.0f, COARSE_BLOCK = 4.0f;           // DESIGN: cells per version block side, fine and coarse
+constexpr float ERROR_SIZE = 64.0f;                                // DESIGN: the armies' radar error size (int_coverage ERR)
+constexpr int32_t NEVER = 1000000000;                              // DESIGN: the engine never moves the error itself
+constexpr float HALF = 0.5f, TWO = 2.0f;                           // DESIGN: a cell's centre; a full turn is 2 pi
+constexpr int32_t ALSO = 4, NOW_MASK = 3;                          // DESIGN: Intel's event codes, now + 4 * also
+constexpr size_t EVENT = 3;                                        // DESIGN: unit, army, code
+
+const V CELL_OF[IC::FIELD0] = {V::CellVision, V::CellWaterVision, V::CellRadar, V::CellSonar, V::CellOmni};
+
+const Core::SimHost::EventBatch& NoEvents() {
+	static const Core::SimHost::EventBatch* none = new Core::SimHost::EventBatch;   // never freed: no destructor at exit
+	return *none;
+}
+SimContext Context(int32_t f) { return {f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NoEvents(), false}; }
+
+bool Allied(int a, int b) {   // an ally team's relation is read through its first team, both ways
+	const auto first = [](int ally) {
+		for (int t = 0; t < teamHandler.ActiveTeams(); ++t)
+			if (teamHandler.Team(t) != nullptr && teamHandler.AllyTeam(t) == ally) return t;
+		return static_cast<int>(NONE);
+	};
+	const int ta = first(a), tb = first(b);
+	return ta != NONE && tb != NONE && teamHandler.AlliedTeams(tb, ta) && teamHandler.AlliedTeams(ta, tb);
+}
+
+float MapX() { return static_cast<float>(mapDims.mapx * SQUARE_SIZE); }
+float MapZ() { return static_cast<float>(mapDims.mapy * SQUARE_SIZE); }
+
+} // namespace
+
+bool IntelCoverage::Sees(const char* kind, int32_t army, float x, float z) const {
+	const Group& g = groups[army];
+	return SupComIntIndex::SeesAny(kind, g.data(), static_cast<int>(g.size()), x, z);
+}
+
+bool IntelCoverage::InGroup(int32_t army, int32_t ally) const {
+	const Group& g = groups[army];
+	return std::find(g.begin(), g.end(), ally) != g.end();
+}
+
+// F.CppSync: the circle indexes are made anew when a cell size changes
+void IntelCoverage::SyncIndex(bool& made) {
+	const auto one = [&made](const char* kind, float bucket, float have, float want) {
+		if (have == want) return;
+		SupComIntIndex::ClearC(kind);
+		if (want >= 0) SupComIntIndex::InitC(kind, bucket, want);
+		made = true;
+	};
+	const auto& v = state.values;
+	const float mu = v.On(V::CellRule) ? elmosPerMu : 0.0f;   // 0: no cell rule
+	const bool off = mu > 0 && v[V::HeightK] != 0;
+	for (size_t k = 0; k < IC::FIELD0; ++k) {
+		const float want = off ? -1.0f : v[CELL_OF[k]] * mu;
+		one(IC::KIND_NAME[k], k == IC::VISION ? VISION_BUCKET : SENSOR_BUCKET, state.indexCell[k], want);
+		state.indexCell[k] = want;
+	}
+	const float want = off ? -1.0f : v[V::CellField] * mu;
+	for (size_t k = IC::FIELD0; k < IC::KINDS; ++k) one(IC::KIND_NAME[k], SENSOR_BUCKET, state.fieldCell, want);
+	state.fieldCell = want;
+}
+
+// F.EngInit
+void IntelCoverage::InitFacts() {
+	if (!needInit) return;
+	needInit = false;
+	const auto& v = state.values;
+	FC::Cfg c;
+	FC::Geometry& g = c.rules.geo;
+	g.fe = v[V::FineCell] * elmosPerMu; g.ce = v[V::CoarseCell] * elmosPerMu;
+	g.fnx = std::ceil(MapX() / g.fe); g.fnz = std::ceil(MapZ() / g.fe);
+	g.cnx = std::ceil(MapX() / g.ce); g.cnz = std::ceil(MapZ() / g.ce);
+	g.FB = FINE_BLOCK; g.CB = COARSE_BLOCK; g.VS = VISION_BUCKET; g.SS = SENSOR_BUCKET;
+	g.MU = elmosPerMu;
+	c.rules.cell = v[V::CellVision] * elmosPerMu;
+	c.rules.redrawFraction = state.plan.redrawFraction;
+	c.rules.restampOnCell = v.On(V::RestampOnCell);
+	c.rules.landedHeight = v[V::LandedHeight]; c.rules.landedVision = v[V::LandedVision];
+	FC::Seconds sec;
+	sec.redrawInterval = v[V::RedrawInterval];
+	sec.moveLagEnter = state.plan.lagEnter; sec.moveLagLeave = state.plan.lagLeave;
+	sec.redrawPeriod = v[V::RedrawPeriod]; sec.refTick = v[V::RefTick]; sec.factsGridTicks = v[V::FactsGridTicks];
+	c.rules.steps = FC::Steps::From(sec, stepsPerSecond, true, state.plan.SG);
+	c.unfinished = v.On(V::Unfinished); c.waterSeesSub = v.On(V::WaterSeesSub);
+	c.sensors = 1;
+	const V sens[FC::NSENS] = {V::CellRadar, V::CellSonar, V::CellOmni, V::CellWaterVision};
+	for (int k = 0; k < FC::NSENS; ++k) c.sensCell[k] = v[sens[k]] * elmosPerMu;
+	const size_t n = unitDefHandler->NumUnitDefs() + 1;
+	const UnitDef* blip = unitDefHandler->GetUnitDefByName("spc_blip");
+	for (size_t d = 0; d < n; ++d) {
+		const IC::Def& x = state.DefOf(static_cast<int32_t>(d));
+		const bool finish = x.mayCloak || x.fakes > 0;
+		c.air.push_back(x.air); c.cloak.push_back(x.mayCloak); c.onoff.push_back(x.onoff); c.lua.push_back(finish);
+		c.full.push_back(finish || (blip != nullptr && static_cast<size_t>(blip->id) == d));
+	}
+	IntelFactsApi::Init(c);
+}
+
+void IntelCoverage::FirstPass() {
+	for (const auto& [u, s] : state.sources) Push(u);
+	// the facts pass keeps the leaving points of vision and radar
+	SupComIntIndex::ClearC("vision_leave");
+	SupComIntIndex::InitC("vision_leave", VISION_BUCKET, state.values[V::CellVision] * elmosPerMu);
+	SupComIntIndex::ClearC("radar_leave");
+	SupComIntIndex::InitC("radar_leave", SENSOR_BUCKET, state.values[V::CellRadar] * elmosPerMu);
+	state.started = true;
+}
+
+void IntelCoverage::FreeAllFields(int32_t keepStamp) {
+	for (auto& [u, s] : state.sources)
+		for (size_t k = 0; k < IC::FIELDS; ++k) {
+			auto& pc = s.field[k].pc;
+			if (!pc.placed || (keepStamp >= 0 && pc.mark == keepStamp)) continue;
+			SupComIntIndex::FreeC(IC::KIND_NAME[k + IC::FIELD0], pc.a, u);
+			pc = {};
+		}
+}
+
+const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool changed) {
+	notes.clear();
+	const auto& v = state.values;
+	if (changed) state.book.Stable(*this);
+	const IC::Plan plan = IC::Plan::From(v, stepsPerSecond);
+	bool all0 = !state.planned || !state.plan.SameRules(plan) || state.exact != v.On(V::ExactVision)
+		|| state.reqRaster != v.On(V::ReqRaster) || state.cellRule != v.On(V::CellRule);
+	state.plan = plan;
+	state.planned = true;
+	state.exact = v.On(V::ExactVision); state.reqRaster = v.On(V::ReqRaster); state.cellRule = v.On(V::CellRule);
+	bool made = false;
+	SyncIndex(made);
+	if (!plan.production) {
+		if (!refusedSaid) LOG("[INT] frame %d: not the production intel rule: the intel pass is skipped", f);
+		refusedSaid = true;
+		return notes;
+	}
+	gaia = teamHandler.GaiaAllyTeamID();
+	armyCount = teamHandler.ActiveAllyTeams();
+	InitFacts();
+	if (!state.started) { FirstPass(); all0 = true; }
+	if (made) { IntelFactsApi::Reset(); FreeAllFields(NONE); }
+	++state.stamp;
+	state.book.SetPhases(plan.SG);
+	Facts(f, all0);
+	if (all0) FreeAllFields(state.stamp);   // circles not written this pass
+	const int32_t turn = plan.RT > 0 ? TurnArmy(f) : NONE;
+	Lists(f, turn);
+	Groups();
+	Detect(f, turn);
+	for (int a = 0; a < armyCount; ++a) {
+		if (a == gaia) continue;
+		state.ArmyOf(a);
+		if (plan.RT > 0) FakeContacts(f, a, a == turn ? turnList : freshList);
+		else FakeContacts(f, a, slice);
+		Memory(f, a);
+	}
+	for (const int32_t slot : slice) SpoofAndSnap(slot);
+	state.fresh.clear();
+	return notes;
+}
+
+// the facts pass over this step's slice, then what this rule finishes: cloak, jammers, the counter fields
+void IntelCoverage::Facts(int32_t f, bool all0) {
+	const SimContext c = Context(f);
+	auto& book = state.book;
+	int32_t n = book.Count();
+	if (!all0) {
+		book.Candidates(f, state.plan.SG, state.plan.FG, state.fresh, cand);
+		n = static_cast<int32_t>(cand.size());
+	}
+	book.ClearNew();
+	for (int32_t i = 0; i < n; ++i) {
+		const int32_t u = book.UnitAt(all0 ? i + 1 : cand[i]);
+		const auto it = u != NONE ? state.sources.find(u) : state.sources.end();
+		if (it == state.sources.end()) continue;
+		const auto& has = it->second.has;
+		if (has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION])
+			IntelFactsApi::Answers(u, Economy::UpkeepBlocksWork(c, u), Economy::FieldScale(c, u));
+	}
+	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
+	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
+	for (const auto& e : out.events) FactEvent(e);
+	for (const auto& p : out.fin) Finish(f, p.a, p.b);
+}
+
+void IntelCoverage::FactEvent(const IntelFactsApi::Event& e) {
+	CUnit* u = unitHandler.GetUnit(e.unit);
+	const auto it = state.sources.find(e.unit);
+	if (u == nullptr) return;
+	if (e.landed) {
+		if (it != state.sources.end()) it->second.landed = e.on ? 1 : 0;
+		LuaRulesParams::Param& p = u->modParams["int_landed"];   // as Spring.SetUnitRulesParam writes it, { allied = true }
+		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+		p.value.emplace<float>(e.on ? 1.0f : 0.0f);
+		return;
+	}
+	if (it == state.sources.end() || !it->second.has[IC::VISION]) return;
+	IC::Source& s = it->second;
+	const float r = (e.on && s.has[IC::WATER_VISION] ? s.r[IC::WATER_VISION] : s.r[IC::VISION]) * elmosPerMu;
+	u->realLosRadius = std::clamp(static_cast<int>(r), 0, MAX_UNIT_SENSOR_RADIUS);   // as Spring.SetUnitSensorRadius(u, "los", r)
+	u->ChangeLos(u->realLosRadius, u->realAirLosRadius);
+	s.under = e.on ? 1 : 0;
+}
+
+bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {
+	if (u.isCloaked) return true;
+	const auto it = u.modParams.find("int_cloak");
+	if (it != u.modParams.end() && std::holds_alternative<float>(it->second.value) && std::get<float>(it->second.value) == 1.0f) return true;
+	return d.cloak && u.activated && !Economy::UpkeepBlocksWork(Context(gs->frameNum), u.id);
+}
+
+// F.SrcLua and the loop around it
+void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
+	const int32_t unit = state.book.UnitAt(slot);
+	const CUnit* u = unit != NONE ? unitHandler.GetUnit(unit) : nullptr;
+	const FC::Row* row = IntelFactsApi::RowOf(slot);
+	if (u == nullptr || row == nullptr) return;
+	const IC::Def& d = state.DefOf(row->def);
+	state.cloaked[slot] = d.mayCloak && IsCloaked(*u, d) ? 1 : 0;
+	if (d.fakes > 0) state.jamSlot[unit] = slot;   // REQ SPC-006 v3 R2: its fakes ask its cover
+	const auto it = state.sources.find(unit);
+	if (it == state.sources.end()) return;
+	IC::Source& s = it->second;
+	const SimContext c = Context(f);
+	if ((flags & IntelFactsLua::FL_BUILDING) == 0) state.built.insert(unit);
+	const bool built = state.built.count(unit) != 0, carried = (flags & IntelFactsLua::FL_CARRIED) != 0;
+	const bool on = (!d.onoff || (flags & IntelFactsLua::FL_ACTIVE) != 0) && !Economy::UpkeepBlocksWork(c, unit);
+	for (size_t k = 0; k < IC::FIELDS; ++k) {
+		IC::Field& field = s.field[k];
+		if (!field.has) continue;
+		float r = field.r;
+		if (IC::FieldScales(k)) r = r * Economy::FieldScale(c, unit);
+		field.live = !carried && built && on && r > 0;
+		field.dr = field.live ? r : 0;
+		DrawField(f, unit, k, field, row->own, row->px, row->pz);
+	}
+}
+
+void IntelCoverage::DrawField(int32_t f, int32_t unit, size_t k, IC::Field& field, int32_t army, float x, float z) {
+	const char* kind = IC::KIND_NAME[k + IC::FIELD0];
+	if (field.drawnFor != NONE && (field.drawnFor != army || !field.live)) {
+		if (field.pc.placed) SupComIntIndex::FreeC(kind, field.pc.a, unit);
+		field.pc = {};
+		field.drawnFor = NONE;
+	}
+	const FC::Cfg* cfg = IntelFactsApi::Config();
+	if (!field.live || cfg == nullptr) return;
+	const FC::Rules& rules = cfg->rules;
+	const float cell = state.fieldCell, fr = static_cast<float>(f);
+	float qx, qz, sx, sz;
+	FC::Stamp(rules, field.st, x, z, field.dr * elmosPerMu, fr, cell, qx, qz);
+	FC::Shot(rules.steps, field.sh, qx, qz, cell, fr, sx, sz);
+	const float ce = FC::Reach(field.dr, elmosPerMu, cell), r2 = FC::CircleR2(ce, cell);
+	auto& pc = field.pc;
+	const bool same = pc.placed && pc.a == army && pc.x == sx && pc.z == sz && pc.r2 == r2 && pc.ce == ce;
+	if (!same) SupComIntIndex::PutC(kind, army, unit, sx, sz, r2, state.stamp, ce);
+	pc.a = army; pc.mark = state.stamp; pc.x = sx; pc.z = sz; pc.r2 = r2; pc.ce = ce; pc.placed = true;
+	field.drawnFor = army;
+}
+
+// F.TurnAlly: the ally team whose turn the step's reference tick is; NONE: nobody's
+int32_t IntelCoverage::TurnArmy(int32_t f) {
+	if (turns.empty()) {
+		std::vector<int32_t> seen;
+		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) {
+			if (teamHandler.Team(t) == nullptr) continue;
+			const int a = teamHandler.AllyTeam(t);
+			const bool again = std::find(seen.begin(), seen.end(), a) != seen.end();
+			turns.push_back(a != gaia && !again ? a : NONE);
+			seen.push_back(a);
+		}
+	}
+	return turns[(f / state.plan.RT) % static_cast<int32_t>(turns.size())];
+}
+
+// this step's lists of slots: slice (the id bucket and the new units), turnList (the turn army's targets and the new units), freshList
+void IntelCoverage::Lists(int32_t f, int32_t turn) {
+	const auto& book = state.book;
+	const int32_t SG = state.plan.SG, RT = state.plan.RT, fm = f % SG;
+	slice = book.Phase(fm);
+	for (const int32_t u : state.fresh)
+		if (const int32_t j = book.SlotOf(u); j != 0 && u % SG != fm) slice.push_back(j);
+	if (RT <= 0) return;
+	turnList.clear();
+	freshList.clear();
+	if (turn != NONE)
+		for (int32_t p = f % RT; p < SG; p += RT)
+			for (const int32_t j : book.Phase(p))
+				if (const FC::Row* row = IntelFactsApi::RowOf(j); row == nullptr || row->own != turn) turnList.push_back(j);
+	std::vector<bool> in(static_cast<size_t>(book.Count()) + 1, false);
+	for (const int32_t j : turnList) in[j] = true;
+	for (const int32_t u : state.fresh) {
+		const int32_t j = book.SlotOf(u);
+		if (j == 0) continue;
+		freshList.push_back(j);
+		if (!in[j]) turnList.push_back(j);
+	}
+}
+
+// alliance groups; a group that gained a member: each member's memory takes the others' records it lacks
+void IntelCoverage::Groups() {
+	groups.assign(armyCount, {});
+	for (int a = 0; a < armyCount; ++a)
+		for (int b = 0; b < armyCount; ++b)
+			if (b == a || (b != gaia && Allied(a, b))) groups[a].push_back(b);
+	for (int a = 0; a < armyCount; ++a) {
+		if (groups[a].size() <= 1) { state.groupKey.erase(a); continue; }
+		std::string key;
+		for (const int b : groups[a]) key += (key.empty() ? "" : ",") + std::to_string(b);
+		if (state.groupKey[a] == key) continue;
+		state.groupKey[a] = key;
+		for (const int b : groups[a]) {
+			std::vector<Core::IntelMemory::Copied> copied;
+			IntelMemoryApi::Get()->Union(a, b, copied);
+			for (const auto& r : copied) AllyTakes(a, b, r.unit, r.dead);
+		}
+	}
+}
+
+void IntelCoverage::AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead) {
+	if (dead) { notes.push_back({true, army, unit, from}); return; }
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr || state.ArmyOf(army).Of(unit) == IC::Seen::Sight) return;
+	IntelDetectApi::SeenBefore(u, army);
+	state.Change(army, unit, IC::Seen::None);
+}
+
+// F.Step and F.KT1Events: the detection rule decides the units visited this step
+void IntelCoverage::Detect(int32_t f, int32_t turn) {
+	const auto& v = state.values;
+	const IC::Plan& plan = state.plan;
+	IntelDetectApi::Turn(plan.RT > 0, turn);
+	Core::IntelDetect::RulesT rules;
+	rules.exact = true;
+	rules.waterSeesSub = v.On(V::WaterSeesSub);
+	rules.sonarShips = v.On(V::SonarShips);
+	rules.cell = v[V::CellVision] * elmosPerMu;
+	rules.rate = plan.RT > 0 ? plan.RT : plan.SG;
+	IntelDetectApi::Rules(rules);
+	for (int a = 0; a < armyCount; ++a) IntelDetectApi::Group(a, groups[a]);
+	for (const int32_t j : plan.RT > 0 ? turnList : slice) {
+		const int32_t u = state.book.UnitAt(j);
+		if (u != NONE) IntelDetectApi::UnitFlags(u, state.cloaked[j] != 0, state.fakeOf.count(u) != 0);
+	}
+	const std::vector<int>* ev = IntelDetectApi::Run();
+	if (ev == nullptr) return;
+	auto* memory = IntelMemoryApi::Get();
+	for (size_t i = 0; i + EVENT <= ev->size(); i += EVENT) {
+		const int32_t u = (*ev)[i], a = (*ev)[i + 1], code = (*ev)[i + EVENT - 1];
+		const int32_t slot = state.book.SlotOf(u);
+		const FC::Row* row = slot != 0 ? IntelFactsApi::RowOf(slot) : nullptr;
+		if (row == nullptr || a < 0 || a >= armyCount) continue;
+		const IC::Seen now = static_cast<IC::Seen>(code & NOW_MASK);
+		IC::Army& army = state.ArmyOf(a);
+		if (code >= ALSO) army.also.insert(u);
+		else army.also.erase(u);
+		if (army.Of(u) != now) OnState(a, u, *row, now, f, true);
+		memory->Watch(a, u, now == IC::Seen::Sight && !state.DefOf(row->def).canMove);
+	}
+}
+
+// what a change of an army's detection of a unit does; byEvent: the detection rule set the LOS state itself
+void IntelCoverage::OnState(int32_t army, int32_t unit, const FC::Row& row, IC::Seen now, int32_t f, bool byEvent) {
+	const IC::Def& d = state.DefOf(row.def);
+	const IC::Seen was = state.ArmyOf(army).Of(unit);
+	// REQ INT-008 v2 R2: this army lost vision or omni of a jammer
+	if (was == IC::Seen::Sight && d.fakes > 0 && !InGroup(army, row.own)) state.ArmReset(unit, f, stepsPerSecond);
+	Core::IntelMemory::Change c;
+	c.before = static_cast<Core::IntelMemory::Seen>(was);
+	c.now = static_cast<Core::IntelMemory::Seen>(now);
+	c.track = d.canMove && state.fakeOf.count(unit) == 0;
+	c.markers = state.values[V::LastKnownFade] > 0;
+	c.x = row.px; c.z = row.pz;
+	c.frame = f;
+	IntelMemoryApi::Get()->OnChange(army, unit, c, *IntelMemoryApi::UnitReads());
+	if (!byEvent)
+		if (CUnit* u = unitHandler.GetUnit(unit)) IntelDetectApi::ApplyLos(u, army, static_cast<int>(now), was == IC::Seen::Nothing, d.canMove);
+	state.Change(army, unit, now);
+}
+
+// a fake contact: never seen, a radar contact until this army knows it is fake
+bool IntelCoverage::FakeShown(int32_t army, int32_t fake, const FC::Row& row) {
+	const int32_t owner = row.own;
+	if (InGroup(army, owner)) return false;   // REQ INT-008 v2 R4: an ally of the jammer is shown no fake
+	const float x = row.px, z = row.pz;
+	const int own[1] = {owner};
+	const bool stealth = SupComIntIndex::SeesAny("stealth_radar", own, 1, x, z);
+	const int32_t j = state.fakeOf.at(fake);
+	const CUnit* jammer = unitHandler.GetUnit(j);
+	auto& known = state.ArmyOf(army).known;
+	// REQ INT-008 v2 R1/R3: only a revealing sensor covering the fake itself reveals it
+	if (known.count(fake) != 0 || jammer == nullptr || jammer->allyteam != owner || Sees("omni", army, x, z) || Sees("vision", army, x, z)
+		|| x < 0 || z < 0 || x >= MapX() || z >= MapZ()) {
+		known.insert(fake);
+		return false;
+	}
+	if (stealth || !Sees("radar", army, x, z)) return false;
+	if (!state.values.On(V::JamNeedCover)) return true;
+	// REQ SPC-006 v3 R2 / INT-008 v2 R4, D2: only for an army whose radar covers the jammer itself
+	const auto it = state.jamSlot.find(j);
+	if (it == state.jamSlot.end() || state.book.UnitAt(it->second) != j) return false;
+	const FC::Row* at = IntelFactsApi::RowOf(it->second);
+	return at != nullptr && Sees("radar", army, at->px, at->pz);
+}
+
+void IntelCoverage::FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list) {
+	if (state.fakeOf.empty()) return;
+	for (const int32_t slot : list) {
+		const int32_t u = state.book.UnitAt(slot);
+		if (u == NONE || state.fakeOf.count(u) == 0) continue;
+		const FC::Row* row = IntelFactsApi::RowOf(slot);
+		if (row == nullptr || row->own == army) continue;
+		const IC::Seen now = FakeShown(army, u, *row) ? IC::Seen::Contact : IC::Seen::None;
+		IC::Army& a = state.ArmyOf(army);
+		a.also.erase(u);
+		if (a.Of(u) != now) OnState(army, u, *row, now, f, false);
+	}
+}
+
+// remembered structures: the seen ones' places, and records dropped when their cell is in vision again or their unit is gone
+void IntelCoverage::Memory(int32_t f, int32_t army) {
+	auto* memory = IntelMemoryApi::Get();
+	const Group& g = groups[army];
+	memory->Structures(army, g, *IntelMemoryApi::UnitReads());
+	std::vector<Core::IntelMemory::Candidate> swept;
+	memory->Sweep(army, g, state.plan.SG, f % state.plan.SG, state.values[V::DeadGhostDrop] > 0, *IntelMemoryApi::UnitReads(), swept);
+	for (const auto& c : swept) {
+		if (!c.sure && !Sees("vision", army, c.x, c.z)) continue;
+		memory->Drop(army, c.unit);
+		notes.push_back({false, army, c.unit, NONE});
+	}
+}
+
+// a spoofing unit's displacement, and the radar error that puts a contact on its coarse cell's centre
+void IntelCoverage::SpoofAndSnap(int32_t slot) {
+	const int32_t unit = state.book.UnitAt(slot);
+	CUnit* u = unit != NONE ? unitHandler.GetUnit(unit) : nullptr;
+	const FC::Row* row = IntelFactsApi::RowOf(slot);
+	if (u == nullptr || row == nullptr) return;
+	const IC::Def& d = state.DefOf(row->def);
+	const auto& v = state.values;
+	bool spoofs = d.spoofs;
+	if (spoofs && d.spoofAsJammer && !v.On(V::JamSpoof)) { spoofs = false; state.spoof.erase(unit); }   // REQ SPC-006 v3 R4
+	if (spoofs) {
+		const bool live = !u->beingBuilt && (!d.onoff || u->activated);
+		if (!live) state.spoof.erase(unit);
+		else if (state.spoof.count(unit) == 0) {
+			const float dist = (d.spoof >= 0 ? d.spoof : v[V::SpoofDistance]) * elmosPerMu;
+			const float angle = gsRNG.NextFloat() * TWO * math::PI;
+			state.spoof[unit] = {dist * math::cos(angle), dist * math::sin(angle)};
+		}
+	}
+	if (!v.On(V::ContactSnap) || state.contacts.count(unit) == 0) return;
+	const auto sp = state.spoof.find(unit);
+	const float ce = v[V::CoarseCell] * elmosPerMu, x = row->px, z = row->pz;
+	const float tx = x + (sp != state.spoof.end() ? sp->second[0] : 0.0f), tz = z + (sp != state.spoof.end() ? sp->second[1] : 0.0f);
+	const std::array<float, 2> e = {(std::floor(tx / ce) + HALF) * ce - x, (std::floor(tz / ce) + HALF) * ce - z};
+	const auto was = state.error.find(unit);
+	if (was != state.error.end() && was->second == e) return;
+	state.error[unit] = e;
+	u->posErrorVector = float3(e[0] / ERROR_SIZE, 0.0f, e[1] / ERROR_SIZE);   // as Spring.SetUnitPosErrorParams
+	u->posErrorDelta = ZeroVector;
+	u->nextPosErrorUpdate = NEVER;
+}
+
+} // namespace KT1

@@ -1,0 +1,120 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Carry: the rule class, shared by its files (KT1Carry.cpp says what it does).
+
+#ifndef KT1_RULES_CARRY_RULE_H
+#define KT1_RULES_CARRY_RULE_H
+
+#include <cstdint>
+#include <vector>
+
+#include "Game/KT1/Core/Carry/CarryState.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
+
+class CUnit;
+
+namespace KT1 {
+
+class Carry : public Rule {
+public:
+	using State = Core::Carry::State;
+	using Def = Core::Carry::Def;
+	struct OrderIn { int32_t unit, def, team, id; std::vector<float> params; bool shift; };
+	enum class Allow { Yes, No, Refuse };   // Refuse: with the order's reason
+
+	Carry();
+	void LoadConfig(const LuaTable& cfg) override;
+	void ConfigValues(Data::Values& v) const override;
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::Carry::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+	static Carry* Find();   // the running rule, else nullptr
+
+	// CarryCargo.cpp: spc_cargo.lua
+	Core::Cargo::Transport View(const CUnit& t) const;
+	bool FitsCargo(const CUnit& t, const CUnit& c) const;
+	void SelectLoad(int32_t t, const std::vector<int32_t>& cands, std::vector<int32_t>& taken, std::vector<int32_t>& left) const;
+	bool Full(const CUnit& t) const;
+	void NoteRefused(int32_t t, int32_t n, bool add);
+	void Loaded(int32_t c, int32_t cDef, int32_t t);
+	void Unloaded(int32_t c, int32_t t);
+	void Store(int32_t c, int32_t a);
+	int32_t Release(int32_t c);
+	void Pend(int32_t c, int32_t a);
+	bool IsCarrier(int32_t c) const;
+	float FreePlaces(int32_t c) const;
+	bool AllowCargoOrder(const OrderIn& o);
+	bool AllowLoad(int32_t t, int32_t c);
+	bool PreDamaged(int32_t u, float damage);   // true: the unit rides a transport and takes none
+	void CargoFrame(int32_t f);
+	void CargoDestroyed(int32_t u);
+
+	// CarryPads.cpp: spc_staging.lua's pads and orders
+	float Size(int32_t a) const;
+	bool IsPad(int32_t p) const;
+	float Capacity(int32_t pad) const;
+	float FreeSlots(int32_t pad) const;
+	bool Fits(int32_t pad, int32_t a) const;
+	int32_t PickWaiting(int32_t pad) const;      // -1: none
+	int32_t NearestPad(int32_t a) const;         // -1: none
+	bool Needs(int32_t a) const;
+	void Leave(int32_t a);
+	void Attach(int32_t pad, int32_t a);
+	void Fallback(const OrderIn& o, bool& remove);
+	Allow AllowOrder(const OrderIn& o);
+	void PadsDestroyed(int32_t u);
+
+	// CarryAir.cpp: fuel, repair, the empty tank, idle landing
+	float CarrierRefuel(int32_t c) const;
+	float CarrierRepairRate(int32_t c) const;
+	void PadsFrame(int32_t f);
+	void Created(int32_t u, int32_t def);
+	void Damaged(int32_t u, float damage);
+	void Ordered(int32_t u, int32_t cmd);
+
+	State state;
+	float MU = 0;                                // elmos per map unit
+	int32_t FPS = 1;                             // steps per second
+
+private:
+	void Publish(const CUnit& t);
+	void Launches(int32_t f);
+	void PaceUnloads(int32_t f);
+	void Ride();
+	void DropRefused();
+	void Loads(int32_t f);
+	bool LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& list);
+	float Interval(const Def& d) const;
+	void Orbit(int32_t a, float r);
+
+	bool IdleLand(int32_t a, float seconds);
+	void Penalise(int32_t a);
+	void Restore(int32_t a);
+	void LowDock(int32_t a);
+	void FuelStep();
+	void FuelEvents();
+	void ServeQueues();
+	void RepairStored();
+	void RepairDocked();
+	void Repair(int32_t a, int32_t team, float rate, float energy, float health, float maxHealth);
+	void Apply(const Core::Carry::Ask& ask, float share);
+	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);
+	Allow Call(const OrderIn& o);
+	Economy::ConsumerId consumer = 0;
+};
+
+// engine doors shared by the files
+namespace CarryWorld {
+CUnit* Unit(int32_t id);
+void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
+bool SetMove(int32_t u, const char* key, float value);   // Spring.MoveCtrl.SetGunshipMoveTypeData
+void Param(CUnit& u, const char* name, float value, bool allied);
+void SetHealth(CUnit& u, float value);
+int32_t FrontId(const CUnit& u, size_t i = 0);            // the command at place i, 0: none
+} // namespace CarryWorld
+
+} // namespace KT1
+
+#endif

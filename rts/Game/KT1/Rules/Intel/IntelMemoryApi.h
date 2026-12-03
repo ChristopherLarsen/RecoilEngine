@@ -12,6 +12,9 @@ namespace KT1::IntelMemoryApi {
 
 // nullptr: the rule is off or the army has no record yet
 const std::map<int, Core::IntelMemory::Record>* Records(int allyTeam);
+// the memory itself and its unit reads, for the rule that drives it (IntelCoverage); nullptr: the rule is not on
+Core::IntelMemory::Memory* Get();
+const Core::IntelMemory::Units* UnitReads();
 
 } // namespace KT1::IntelMemoryApi
 

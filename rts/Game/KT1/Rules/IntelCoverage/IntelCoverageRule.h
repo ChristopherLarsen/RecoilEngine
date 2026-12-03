@@ -1,0 +1,92 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule IntelCoverage: the rule class, shared by its files (KT1IntelCoverage.cpp says what it does).
+
+#ifndef KT1_RULES_INTEL_COVERAGE_RULE_H
+#define KT1_RULES_INTEL_COVERAGE_RULE_H
+
+#include <vector>
+
+#include "Game/KT1/Core/IntelCoverage/CoverageState.h"
+#include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Intel/IntelFactsApi.h"
+
+class CUnit;
+
+namespace KT1 {
+
+class IntelCoverage : public Rule, public Core::IntelCoverage::UnitList {
+public:
+	IntelCoverage();
+	void LoadConfig(const LuaTable& cfg) override;
+	void ConfigValues(Data::Values& v) const override;
+	void Start() override;
+	void PushLua(lua_State* L) override;
+	uint32_t SaveVersion() const override { return Core::IntelCoverage::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override;
+	bool Load(Core::Registry::Reader& in, uint32_t version) override;
+
+	static IntelCoverage* Find();   // the running rule, else nullptr
+
+	// Core::IntelCoverage::UnitList
+	void All(std::vector<int32_t>& out) override;
+	bool Exists(int32_t unit) override;
+	void SlotIs(int32_t slot, int32_t unit) override;
+
+	struct JamAction { int32_t unit; bool place; };
+	struct Note { bool share; int32_t army, unit, from; };   // share: army takes from's dead ghost of unit; else army's is dropped
+
+	void SetValues(const Core::IntelCoverage::Values& v);
+	void SetDefs(std::vector<Core::IntelCoverage::Def> defs);
+	void UnitCreated(int32_t unit, int32_t def);
+	void UnitDestroyed(int32_t unit);
+	void UnitGiven(int32_t unit);
+	void Unsettle(int32_t unit);
+	void FakePlaced(int32_t fake, int32_t jammer);
+	void FakesGone(int32_t jammer);
+	void SetRadius(int32_t unit, Core::IntelCoverage::Kind kind, float r);
+	const std::vector<JamAction>& Begin(int32_t f);          // the unit list and the jammers' decisions
+	const std::vector<Note>& Run(int32_t f, bool changed);   // the pass; changed: fakes were made or removed since Begin
+
+	Core::IntelCoverage::State state;
+
+private:
+	using Group = std::vector<int>;
+	void Push(int32_t unit);
+	void SyncIndex(bool& made);
+	void InitFacts();
+	void FirstPass();
+	void FreeFields(Core::IntelCoverage::Source& s, int32_t unit);
+	void FreeAllFields(int32_t keepStamp);
+	void Facts(int32_t f, bool all0);
+	void FactEvent(const IntelFactsApi::Event& e);
+	void Finish(int32_t f, int32_t slot, int32_t flags);
+	void DrawField(int32_t f, int32_t unit, size_t k, Core::IntelCoverage::Field& field, int32_t army, float x, float z);
+	bool IsCloaked(const CUnit& u, const Core::IntelCoverage::Def& d) const;
+	int32_t TurnArmy(int32_t f);
+	void Lists(int32_t f, int32_t turn);
+	void Groups();
+	void AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead);
+	void Detect(int32_t f, int32_t turn);
+	void OnState(int32_t army, int32_t unit, const IntelFactsCore::Row& row, Core::IntelCoverage::Seen now, int32_t f, bool byEvent);
+	void FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list);
+	bool FakeShown(int32_t army, int32_t fake, const IntelFactsCore::Row& row);
+	void Memory(int32_t f, int32_t army);
+	void SpoofAndSnap(int32_t slot);
+	bool InGroup(int32_t army, int32_t ally) const;
+	bool Sees(const char* kind, int32_t army, float x, float z) const;
+
+	float elmosPerMu = 0;
+	int32_t stepsPerSecond = 1;
+	bool needInit = true, refusedSaid = false;   // needInit: the facts pass is told the rules again
+	int32_t gaia = -1, armyCount = 0;            // read at each pass
+	std::vector<Group> groups;                   // by army, this step's
+	std::vector<int32_t> turns;                  // the armies' rotation (made once: teams never change)
+	IntelFactsApi::Out out;                      // scratch from here
+	std::vector<int32_t> cand, slice, turnList, freshList;
+	std::vector<JamAction> actions;
+	std::vector<Note> notes;
+};
+
+} // namespace KT1
+
+#endif
