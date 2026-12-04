@@ -22,7 +22,9 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/Camera.h"
 #include "Rendering/Env/ISky.h"
+#include "Rendering/GlobalRendering.h"
 #include "System/Misc/SpringTime.h"
 
 namespace KT1 {
@@ -38,6 +40,10 @@ constexpr int SCAN_EVERY = 4;             // DESIGN: drawn frames between two lo
 constexpr float HALF_SQUARE = 4.0f;       // REQ OUT-0001: elmos of half a footprint square
 
 struct Sky { float3 fog, sky; float fogStart = 0.0f, fogEnd = 0.0f; };
+// RND-002 v5 R6 distance fog: the engine draws linear fog between shares of the camera far plane, which moves with the zoom. A
+// biome with fog_end_elmos holds its fog fixed in the world: start 0, and the end share set every frame so the tint reaches
+// fog_strength at fog_end_elmos (end = fog_end_elmos / fog_strength). Values: gamedata/fx_world (terrain_fog.lua).
+struct DistFog { float endElmos = 0.0f, strength = 0.0f; };
 
 class FxWorldRule: public Rule, public DrawSystem {
 public:
@@ -58,6 +64,7 @@ public:
 			polled = now;
 			Poll();
 		}
+		Fog();
 		if (!decals || !drawable) return;
 		const float seconds = HudMatch::Seconds();
 		Drop(ctx.view);
@@ -104,9 +111,22 @@ private:
 		if (const auto* list = node.Find(key)) for (const auto& v: list->items) out.push_back(std::strtof(v.text.c_str(), nullptr));
 		return out;
 	}
-	void SetAtmosphere(bool on) const {
+	// RND-002 v5 R6: keep the fog end at its world distance as the far plane moves with the zoom.
+	void Fog() const {
+		if (distFog.endElmos <= 0.0f || atmosphere != 1) return;
+		const auto& sky = ISky::GetSky();
+		const float farPlane = camera != nullptr ? camera->GetFarPlaneDist() : 0.0f;
+		if (sky == nullptr || farPlane <= 0.0f) return;
+		const float share = distFog.endElmos / distFog.strength / farPlane;
+		if (std::fabs(share - sky->fogEnd) <= share * 1e-3f && sky->fogStart == 0.0f) return;
+		sky->fogStart = 0.0f;
+		sky->fogEnd = share;
+		globalRendering->drawFog = true;   // the legacy GL fog the unit shader reads (off at load: the maps keep fogStart 1)
+	}
+	void SetAtmosphere(bool on) {
 		const auto& sky = ISky::GetSky();
 		if (sky == nullptr) return;
+		distFog = {};
 		Sky want = own;
 		if (table != nullptr) {
 			if (const auto shares = Numbers(*table, "shares"); shares.size() == 2) {   // DESIGN: start, end: no distance fog either way (TER-008 v5 R8)
@@ -119,6 +139,11 @@ private:
 			if (b != nullptr) {
 				const auto fog = Numbers(*b, "fog"), tint = Numbers(*b, "tint");
 				if (fog.size() == 3) want.fog = {fog[0], fog[1], fog[2]};                // DESIGN: r, g, b
+				const auto end = Numbers(*b, "fog_end_elmos"), str = Numbers(*table, "fog_strength");
+				if (end.size() == 1 && str.size() == 1 && end[0] > 0.0f && str[0] > 0.0f) {
+					distFog = {end[0], str[0]};
+					want.fogStart = 0.0f;
+				}
 				if (tint.size() == 3) want.sky = {own.sky.x * tint[0], own.sky.y * tint[1], own.sky.z * tint[2]};   // DESIGN: r, g, b
 			}
 		}
@@ -126,6 +151,7 @@ private:
 		sky->skyColor = want.sky;
 		sky->fogStart = want.fogStart;
 		sky->fogEnd = want.fogEnd;
+		globalRendering->drawFog = want.fogStart <= 0.99f;   // as CSkyBox sets it at load
 		sky->SetUpdated();
 	}
 	static int Level(const char* key) {
@@ -166,6 +192,7 @@ private:
 	std::map<int, FxDraw::GroundQuad> feet;
 	const Data::Node* table = nullptr;
 	Sky own;
+	DistFog distFog;
 	spring_time polled;
 	int atmosphere = -1, water = -1, scanIn = 0;
 	bool started = false, drawable = false, decals = true;
