@@ -171,9 +171,8 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	if (params.size() < CO::FERRY_PARAMS || !Tracked(transport, state, slot)) return;
 	const float3 start(params[0], CGround::GetHeightReal(params[0], params[POINT_Z], true), params[POINT_Z]);
 	CUnit* marker = state->ferry[slot].active ? unitHandler.GetUnit(state->ferry[slot].marker) : nullptr;
-	if (marker != nullptr && !marker->isDead) {
-		if (Check::MayWrite()) marker->ForcedMove(start);   // KT1 lint: allow direct-write MayWrite is asked
-	} else {
+	// REQ UI-GAP-024 v3 R5: a further ferry order adds a route point but leaves the marker where the first order put it
+	if (marker == nullptr || marker->isDead) {
 		EndFerry(transport);
 		marker = MakeMarker(start, team);
 	}
