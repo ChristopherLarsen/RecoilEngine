@@ -986,7 +986,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	const float3 right = float3(-front.z, 0.0f, front.x);
 
 	QuadFieldQuery qfQuery;
-	quadField.GetUnitsExact(qfQuery, opos, fp * 3.0f + SQUARE_SIZE, false);
+	quadField.GetUnitsExact(qfQuery, opos, fp * 5.0f + SQUARE_SIZE, false);
 
 	for (const CUnit* u: *qfQuery.units) {
 		if (!SupComOwnMover(u, owner))
@@ -1000,7 +1000,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 
 		// rule 2, head-on: step one footprint aside, away from the other's offset (to the right when in line); both
 		// units see the offset with the same sign, so they take opposite sides
-		if (facing < -0.7f && along > 0.0f && along < fp * 3.0f && math::fabs(lat) < fp) {
+		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < fp) {
 			const float side = (math::fabs(lat) < fp * 0.125f)? 1.0f: ((lat > 0.0f)? -1.0f: 1.0f);
 			const float3 p = opos + front * (fp * 2.0f) + right * (side * fp);
 
