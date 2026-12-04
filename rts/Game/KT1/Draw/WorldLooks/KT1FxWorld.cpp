@@ -23,6 +23,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/Camera.h"
+#include "Map/Ground.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Misc/SpringTime.h"
@@ -40,9 +41,8 @@ constexpr int SCAN_EVERY = 4;             // DESIGN: drawn frames between two lo
 constexpr float HALF_SQUARE = 4.0f;       // REQ OUT-0001: elmos of half a footprint square
 
 struct Sky { float3 fog, sky; float fogStart = 0.0f, fogEnd = 0.0f; };
-// RND-002 v5 R6 distance fog: the engine draws linear fog between shares of the camera far plane, which moves with the zoom. A
-// biome with fog_end_elmos holds its fog fixed in the world: start 0, and the end share set every frame so the tint reaches
-// fog_strength at fog_end_elmos (end = fog_end_elmos / fog_strength). Values: gamedata/fx_world (terrain_fog.lua).
+// RND-002 v6 R6 distance fog: the engine draws linear fog between shares of the camera far plane. A biome with fog_end_elmos
+// gets a band starting at the camera focus distance; the tint reaches fog_strength fog_end_elmos beyond it. Values: gamedata/fx_world (terrain_fog.lua).
 struct DistFog { float endElmos = 0.0f, strength = 0.0f; };
 
 class FxWorldRule: public Rule, public DrawSystem {
@@ -111,16 +111,20 @@ private:
 		if (const auto* list = node.Find(key)) for (const auto& v: list->items) out.push_back(std::strtof(v.text.c_str(), nullptr));
 		return out;
 	}
-	// RND-002 v5 R6: keep the fog end at its world distance as the far plane moves with the zoom.
+	// RND-002 v6 R6: the tinted band is tied to the zoom: ground nearer than the focus distance (eye to the ground point at the
+	// screen centre) keeps its colour, ground beyond it moves toward the fog colour. Start = focus, end = focus + fog_end / strength,
+	// as shares of the far plane, set every frame (the far plane and the focus move with the zoom).
 	void Fog() const {
 		if (distFog.endElmos <= 0.0f || atmosphere != 1) return;
 		const auto& sky = ISky::GetSky();
 		const float farPlane = camera != nullptr ? camera->GetFarPlaneDist() : 0.0f;
 		if (sky == nullptr || farPlane <= 0.0f) return;
-		const float share = distFog.endElmos / distFog.strength / farPlane;
-		if (std::fabs(share - sky->fogEnd) <= share * 1e-3f && sky->fogStart == 0.0f) return;
-		sky->fogStart = 0.0f;
-		sky->fogEnd = share;
+		float focus = CGround::LineGroundCol(camera->GetPos(), camera->GetDir(), farPlane, false);
+		if (focus < 0.0f) focus = std::max(0.0f, camera->GetPos().y);   // no ground under the centre: the eye height
+		const float start = focus / farPlane, end = (focus + distFog.endElmos / distFog.strength) / farPlane;
+		if (std::fabs(end - sky->fogEnd) <= end * 1e-3f && std::fabs(start - sky->fogStart) <= 1e-4f) return;
+		sky->fogStart = start;
+		sky->fogEnd = end;
 		globalRendering->drawFog = true;   // the legacy GL fog the unit shader reads (off at load: the maps keep fogStart 1)
 	}
 	void SetAtmosphere(bool on) {
