@@ -47,6 +47,7 @@
 
 #include "System/Misc/TracyDefs.h"
 
+CONFIG(int, KardashevFxScreenCopy).defaultValue(0).description("KT1: 1 draws invert2 and refract CEG particles over a screen copy (costs p5 in fights); 0 draws invert2 additive and skips refract");
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
 CONFIG(bool, ProjectileDrawThreadedFill).defaultValue(true).safemodeValue(false).description("Generate alpha-particle geometry on the ThreadPool workers instead of the render thread. Draw order is preserved; the few particle types whose Draw is not thread-safe stay on the render thread.");
@@ -942,7 +943,7 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 		static unsigned int screenFrame = ~0u;
 		if (screenFrame != globalRendering->drawFrame) {
 			screenFrame = globalRendering->drawFrame;
-			CExpGenSpawnable::screenCopyOn = !configHandler->IsSet("KardashevFxScreenCopy") && configHandler->GetInt("KardashevFxScreenCopy") != 0;
+			CExpGenSpawnable::screenCopyOn = !configHandler->GetInt("KardashevFxScreenCopy") != 0;
 		}
 	}
 
