@@ -11,6 +11,10 @@ uniform float softenThreshold;
 uniform vec2 softenExponent;
 uniform vec4 alphaCtrl = vec4(0.0, 0.0, 0.0, 1.0); //always pass
 uniform vec3 fogColor;
+uniform sampler2D screenTex;   // KT1 screen blends: the screen copy
+uniform int screenMode;        // 0 none, 1 invert2 (S x (1 - B) + B x (1 - S)), 2 refract (the background read at an offset)
+uniform vec4 screenView;       // view x, y, width, height
+uniform float refractScale;
 
 in vec4 vCol;
 centroid in vec4 vUV;
@@ -66,6 +70,22 @@ void main() {
 		fragColor *= pow(edgeSmoothness, softenExponent.y);
 	}
 	#endif
+
+	if (screenMode != 0) {
+		vec2 suv = (gl_FragCoord.xy - screenView.xy) / screenView.zw;
+		if (screenMode == 1) {
+			vec3 S = clamp(fragColor.rgb, 0.0, 1.0);
+			if (max(S.r, max(S.g, S.b)) < 0.004) discard;
+			vec3 B = texture(screenTex, suv).rgb;
+			fragColor = vec4(S * (1.0 - B) + B * (1.0 - S), 1.0);
+		} else {
+			float a = clamp(fragColor.a, 0.0, 1.0);
+			if (a < 0.004) discard;
+			vec2 q = NORM2SNORM(color.rg);   // the texture's red and green as the offset direction (DESIGN)
+			fragColor = vec4(texture(screenTex, clamp(suv + q * a * refractScale, 0.0, 1.0)).rgb, 1.0);
+		}
+		return;
+	}
 
 	if (AlphaDiscard(fragColor.a))
 		discard;

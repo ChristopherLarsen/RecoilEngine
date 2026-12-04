@@ -430,6 +430,10 @@ void CProjectileDrawer::Init() {
 	fxShader->Enable();
 	fxShader->SetUniform("atlasTex", 0);
 	fxShader->SetUniform("depthTex", 15);
+	fxShader->SetUniform("screenTex", 14);
+	fxShader->SetUniform("screenMode", 0);
+	fxShader->SetUniform("screenView", 0.0f, 0.0f, 1.0f, 1.0f);
+	fxShader->SetUniform("refractScale", 0.01f);   // PLACEHOLDER: refract offset at full coverage, view fractions (no released value)
 	fxShader->SetUniform("softenExponent", softenExponent[0], softenExponent[1]);
 	fxShader->SetUniform("softenThreshold", softenThreshold[0]);
 
@@ -935,6 +939,14 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 	}
 
 	{
+		static unsigned int screenFrame = ~0u;
+		if (screenFrame != globalRendering->drawFrame) {
+			screenFrame = globalRendering->drawFrame;
+			CExpGenSpawnable::screenCopyOn = !configHandler->IsSet("KardashevFxScreenCopy") || configHandler->GetInt("KardashevFxScreenCopy") != 0;
+		}
+	}
+
+	{
 		ZoneScopedN("ProjectileDrawer::DrawAlpha(RR)");
 
 		using namespace GL::State;
@@ -996,6 +1008,8 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 			rb.DrawElements(GL_TRIANGLES);
 		}
 
+		DrawScreenBlends(rb, !drawReflection && !drawRefraction);
+
 		fxShader->Disable();
 
 		if (needSoften) {
@@ -1003,6 +1017,52 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 			glActiveTexture(GL_TEXTURE0);
 		}
 		textureAtlas->UnbindTexture();
+	}
+}
+
+// KT1 screen blends: each mode's quads, over a copy of the screen taken just before (blend ONE, ZERO: the shader writes the result)
+void CProjectileDrawer::DrawScreenBlends(TypedRenderBuffer<VA_TYPE_PROJ>& rb, bool mainView)
+{
+	for (int mode = 1; mode <= CExpGenSpawnable::SCREEN_BLENDS; mode++) {
+		auto& sb = CExpGenSpawnable::GetScreenRenderBuffer(mode);
+		const auto& verts = sb.GetElems();
+		if (verts.empty())
+			continue;
+		if (mainView) {
+			ZoneScopedN("ProjectileDrawer::DrawScreenBlends");
+			const int vw = globalRendering->viewSizeX, vh = globalRendering->viewSizeY;
+			if (screenCopyTex == 0)
+				glGenTextures(1, &screenCopyTex);
+			glActiveTexture(GL_TEXTURE14);
+			glBindTexture(GL_TEXTURE_2D, screenCopyTex);
+			if (vw != screenCopyW || vh != screenCopyH) {
+				screenCopyW = vw; screenCopyH = vh;
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, vw, vh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			}
+			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, vw, vh);
+			glActiveTexture(GL_TEXTURE0);
+
+			const auto& indcs = sb.GetIndcs();
+			const auto vertBias = static_cast<int32_t>(rb.GetBaseVertex());
+			rb.AddVertices(verts.begin(), verts.end());
+			rb.AddIndices(indcs.begin(), indcs.end(), vertBias);
+
+			fxShader->SetUniform("screenMode", mode);
+			fxShader->SetUniform("screenView", static_cast<float>(globalRendering->viewPosX), static_cast<float>(globalRendering->viewPosY),
+				static_cast<float>(vw), static_cast<float>(vh));
+			glBlendFunc(GL_ONE, GL_ZERO);
+			rb.DrawElements(GL_TRIANGLES);
+			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+			fxShader->SetUniform("screenMode", 0);
+			glActiveTexture(GL_TEXTURE14);
+			glBindTexture(GL_TEXTURE_2D, 0);
+			glActiveTexture(GL_TEXTURE0);
+		}
+		sb.Clear();       // reflection and refraction passes draw none (they have no screen of their own)
 	}
 }
 

@@ -22,6 +22,7 @@ public:
 	void Serialize(creg::ISerializer* s);
 
 	void Draw() override;
+	void DrawParticles();
 	void Update() override;
 	void Init(const CUnit* owner, const float3& offset) override;
 

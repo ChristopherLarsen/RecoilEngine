@@ -43,6 +43,9 @@ public:
 
 	void DrawGroundFlashes();
 
+	void DrawScreenBlends(TypedRenderBuffer<VA_TYPE_PROJ>& rb, bool mainView);   // KT1 screen blends
+	GLuint screenCopyTex = 0;
+	int screenCopyW = 0, screenCopyH = 0;
 	void DrawShadowOpaque();
 	void DrawShadowTransparent();
 

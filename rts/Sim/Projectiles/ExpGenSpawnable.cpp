@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <limits>
 
 #include "ExpGenSpawnableMemberInfo.h"
@@ -36,6 +37,7 @@ CR_REG_METADATA(CExpGenSpawnable, (
 	CR_MEMBER_BEGINFLAG(CM_Config),
 		CR_MEMBER(rotParams),
 		CR_MEMBER(supcomAdditive), CR_MEMBER(supcomStretch), // supcom
+		CR_MEMBER(screenBlend), // KT1 screen blends
 		CR_FAKE(animParams),
 		CR_MEMBER(animParams1),
 		CR_MEMBER(animParams2),
@@ -131,6 +133,7 @@ bool CExpGenSpawnable::GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo)
 
 	CHECK_MEMBER_INFO_FLOAT3(CExpGenSpawnable, rotParams);
 	CHECK_MEMBER_INFO_FLOAT (CExpGenSpawnable, supcomAdditive); CHECK_MEMBER_INFO_FLOAT(CExpGenSpawnable, supcomStretch); // supcom
+	CHECK_MEMBER_INFO_FLOAT (CExpGenSpawnable, screenBlend); // KT1 screen blends
 
 	CHECK_MEMBER_INFO_FLOAT3(CExpGenSpawnable, animParams1);
 	CHECK_MEMBER_INFO_FLOAT3(CExpGenSpawnable, animParams2);
@@ -147,6 +150,14 @@ static thread_local TypedRenderBuffer<VA_TYPE_PROJ>* geomFillTarget = nullptr;
 void CExpGenSpawnable::SetGeomFillTarget(TypedRenderBuffer<VA_TYPE_PROJ>* target)
 {
 	geomFillTarget = target;
+}
+
+bool CExpGenSpawnable::screenCopyOn = true;
+
+TypedRenderBuffer<VA_TYPE_PROJ>& CExpGenSpawnable::GetScreenRenderBuffer(int mode)
+{
+	static TypedRenderBuffer<VA_TYPE_PROJ> buffers[SCREEN_BLENDS];
+	return buffers[std::clamp(mode, 1, SCREEN_BLENDS) - 1];
 }
 
 TypedRenderBuffer<VA_TYPE_PROJ>& CExpGenSpawnable::GetPrimaryRenderBuffer()

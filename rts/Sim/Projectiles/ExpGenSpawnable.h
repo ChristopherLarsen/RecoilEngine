@@ -40,6 +40,13 @@ public:
 	// buffer instead of the shared primary one; used by the multithreaded
 	// alpha-pass fill in CProjectileDrawer. Pass nullptr to restore.
 	static void SetGeomFillTarget(TypedRenderBuffer<VA_TYPE_PROJ>* target);
+
+	// KT1 screen blends (CEG tag screenBlend: 1 invert2, 2 refract): quads that read the background. They collect here on the main
+	// thread (such particles are not MT-safe) and CProjectileDrawer::DrawAlpha draws them after the main batch over a screen copy.
+	static constexpr int SCREEN_BLENDS = 2;
+	static TypedRenderBuffer<VA_TYPE_PROJ>& GetScreenRenderBuffer(int mode);   // mode 1 or 2
+	static bool screenCopyOn;                                                     // KardashevFxScreenCopy, read once per drawn frame
+	float screenBlend = 0.0f;
 protected:
 	CExpGenSpawnable();
 

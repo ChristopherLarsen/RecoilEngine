@@ -102,6 +102,21 @@ void CSimpleParticleSystem::Draw()
 	if (!UpdateAnimParams())
 		return;
 
+	// KT1 screen blends: with the screen copy off, refract is not drawn and invert2 draws as its colour map says (additive)
+	const int screenMode = static_cast<int>(screenBlend + 0.5f);
+	if (screenMode == 2 && !screenCopyOn)
+		return;
+	const bool toScreen = (screenMode == 1 || screenMode == 2) && screenCopyOn && camera->GetCamType() != CCamera::CAMTYPE_SHADOW;
+	if (toScreen)
+		SetGeomFillTarget(&GetScreenRenderBuffer(screenMode));
+	DrawParticles();
+	if (toScreen)
+		SetGeomFillTarget(nullptr);
+}
+
+void CSimpleParticleSystem::DrawParticles()
+{
+
 	float3 zdir;
 	float3 ydir;
 	float3 xdir;
@@ -197,6 +212,8 @@ void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	CProjectile::Init(owner, offset);
+	if (screenBlend != 0.0f)
+		mtDrawSafe = false;     // KT1 screen blends: drawn on the main thread into the screen buffers
 
 	const float3 up = emitVector;
 	const float3 right = up.cross(float3(up.y, up.z, -up.x));
