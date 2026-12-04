@@ -176,6 +176,7 @@ private:
 	/// whether an idle unit of this move type may be asked to make way
 	bool CanYield() const;
 	bool HoldsAgainstPush() const override;
+	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 
 	/// a step rounded to the float grid around position p

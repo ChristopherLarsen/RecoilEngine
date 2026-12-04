@@ -961,6 +961,75 @@ bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b) const
 	return true;
 }
 
+// PTH-002 v6 R4/R5 (case E; design docs/engine/pth002e-traffic-design.md in the game repo). Every distance is in the
+// unit's own footprints, DESIGN (PTH-002 leaves avoidance free). Only own movers with a move under way count, so an
+// idle, arrived or blocked-at-rest unit never changes a mover's steering (PTH-006-E, PTH-002-C/G/I).
+static bool SupComOwnMover(const CUnit* u, const CUnit* owner)
+{
+	if (u == owner || u->allyteam != owner->allyteam || u->moveDef == nullptr || u->moveType == nullptr)
+		return false;
+	if (u->moveType->progressState != AMoveType::Active)
+		return false;
+
+	return (u->speed.SqLength2D() >= 0.01f);
+}
+
+float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
+{
+	const float fp = HalfSize() * 2.0f;
+
+	// arrival layouts (PTH-006 rows, FRM-004) are left alone: within 4 footprints of the goal no rule fires
+	if (goalPos.SqDistance2D(opos) < Square(fp * 4.0f))
+		return aim;
+
+	const float3 front = (flatFrontDir * XZVector).SafeNormalize2D();
+	const float3 right = float3(-front.z, 0.0f, front.x);
+
+	QuadFieldQuery qfQuery;
+	quadField.GetUnitsExact(qfQuery, opos, fp * 3.0f + SQUARE_SIZE, false);
+
+	for (const CUnit* u: *qfQuery.units) {
+		if (!SupComOwnMover(u, owner))
+			continue;
+
+		const float3 to = (u->pos - opos) * XZVector;
+		const float3 udir = (u->speed * XZVector).SafeNormalize2D();
+		const float along = to.dot(front);
+		const float lat = to.dot(right);
+		const float facing = udir.dot(front);
+
+		// rule 2, head-on: step one footprint aside, away from the other's offset (to the right when in line); both
+		// units see the offset with the same sign, so they take opposite sides
+		if (facing < -0.7f && along > 0.0f && along < fp * 3.0f && math::fabs(lat) < fp) {
+			const float side = (math::fabs(lat) < fp * 0.125f)? 1.0f: ((lat > 0.0f)? -1.0f: 1.0f);
+			const float3 p = opos + front * (fp * 2.0f) + right * (side * fp);
+
+			if (!FootprintBlocked(p))
+				return p;
+
+			continue;
+		}
+
+		// rule 1, side by side the same way: the unit behind (tie: the higher id) gives way sideways, else falls in behind
+		const float touch = HalfSize() + u->moveDef->xsize * SQUARE_SIZE * 0.5f + 1.0f;
+
+		if (facing < 0.5f || to.SqLength2D() > Square(touch) || math::fabs(along) > HalfSize())
+			continue;
+		if (along < -0.05f || (math::fabs(along) <= 0.05f && owner->id < u->id))
+			continue;   // this unit leads
+
+		const float away = (lat > 0.0f)? -1.0f: 1.0f;
+		const float3 p = opos + front * (fp * 2.0f) + right * (away * fp);
+
+		if (!FootprintBlocked(p))
+			return p;
+
+		return (u->pos - udir * fp);
+	}
+
+	return aim;
+}
+
 float3 CSupComGroundMoveType::SmoothedWaypoint(const float3& cwp, const float3& opos)
 {
 	// MOV-020 R2 (wpc case G): a unit with the waypoint dip (every leg, the first too: 0.5 drift on it, L6191) steers straight at the goal while the straight line to it
@@ -1048,7 +1117,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 			scLogTarget = goalPos;
 			LOG("[SupComSteer] f=%d unit %d direct to goal (%.0f, %.0f) from (%.0f, %.0f)", gs->frameNum, owner->id, goalPos.x, goalPos.z, opos.x, opos.z);
 		}
-		CGroundMoveType::SetWaypointDir(goalPos, opos);
+		CGroundMoveType::SetWaypointDir(TrafficAim(goalPos, opos), opos);
 		return;
 	}
 
@@ -1065,7 +1134,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	if (!target.same(cwp) && target.SqDistance2D(opos) < Square(SQUARE_SIZE * 0.5f))
 		TriggerSkipWayPoint();
 
-	CGroundMoveType::SetWaypointDir(GapQueueTarget(cwp, opos, target), opos);
+	CGroundMoveType::SetWaypointDir((gqKey < 0)? TrafficAim(target, opos): GapQueueTarget(cwp, opos, target), opos);
 }
 
 // offsets of up to three squares around a point, nearest first. Worker threads call this (FollowPath ->
