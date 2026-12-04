@@ -6,10 +6,12 @@
 #include <string>
 
 #include "Game/Camera.h"
+#include "Game/CameraHandler.h"
 #include "Game/KT1/Host/DrawView.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/SubState.h"
+#include "Rendering/SupComFogMask.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "System/FileSystem/FileHandler.h"
@@ -23,6 +25,7 @@ namespace {
 constexpr const char* NAME = "GroundShade";
 constexpr float OFFSET = -2.0f;           // DESIGN: the polygon offset's factor and units (gfx_ground_shade.lua)
 constexpr int UNITS = 2;                  // DESIGN: texture units 0 (scorch) and 1 (glow)
+constexpr int FOG_UNIT = 2;               // DESIGN: texture unit of the vision fog mask
 
 bool ReadFile(const std::string& path, std::string& out) {
 	CFileHandler file(path, SPRING_VFS_ZIP);
@@ -79,6 +82,7 @@ bool Renderer::BuildShader(const ShadeConfig& config) {
 	shader->Enable();
 	shader->SetUniform("scorchTex", 0);
 	shader->SetUniform("glowTex", 1);
+	shader->SetUniform("fogMaskTex", FOG_UNIT);
 	shader->Disable();
 	return true;
 }
@@ -246,6 +250,11 @@ void Renderer::Draw(const ShadeUniforms& u, bool alone) {
 		shader->SetUniform("detailScale", u.detailScale);
 		shader->SetUniform("detailFade", u.detailFade);
 		shader->SetUniform("scorchAmp", u.scorchAmp);
+		// UI-GAP-026 R2: the light this pass adds goes under the vision fog's multiply too (the ground's own colour has it from
+		// the ground shader); fogMaskOn 0 keeps an older shader file or a frame without the mask as it was
+		const bool fogMask = CCameraHandler::GetActiveCamera()->GetCamType() == CCamera::CAMTYPE_PLAYER && SupComFogMask::Bind(FOG_UNIT);
+		SupComFogMask::SetUniforms(shader, fogMask);
+		shader->SetUniform("fogMaskOn", fogMask ? 1.0f : 0.0f);
 		const GLuint textures[UNITS] = {scorch.texture, glow.texture};
 		GLint bound[UNITS] = {0, 0};
 		for (int i = 0; i < UNITS; ++i) {
@@ -260,6 +269,7 @@ void Renderer::Draw(const ShadeUniforms& u, bool alone) {
 			glBindTexture(GL_TEXTURE_2D, bound[i]);
 		}
 		glActiveTexture(GL_TEXTURE0);
+		if (fogMask) SupComFogMask::Unbind(FOG_UNIT);
 		shader->Disable();
 		glPolygonOffset(factor, offsetUnits);
 	}
