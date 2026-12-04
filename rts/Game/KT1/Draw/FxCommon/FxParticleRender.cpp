@@ -47,13 +47,13 @@ ScreenCopy screenCopy;
 
 int ScreenModeOf(const std::string& screen) { return screen == "invert2" ? 1 : (screen == "refract" ? 2 : 0); }
 
-// KardashevFxScreenCopy (DESIGN, default on; read once per drawn frame): 0 draws invert2 additive and skips refract (the look before it)
+// KardashevFxScreenCopy (DESIGN, default off: costs p5 in fights, A/B L14412; read once per drawn frame): 0 draws invert2 additive and skips refract (the look before it)
 bool ScreenCopyOn() {
 	static unsigned int frame = ~0u;
-	static bool on = true;
+	static bool on = false;
 	if (frame != globalRendering->drawFrame) {
 		frame = globalRendering->drawFrame;
-		on = Looks::SettingOn("KardashevFxScreenCopy", true);
+		on = Looks::SettingOn("KardashevFxScreenCopy", false);
 	}
 	return on;
 }

@@ -942,7 +942,7 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 		static unsigned int screenFrame = ~0u;
 		if (screenFrame != globalRendering->drawFrame) {
 			screenFrame = globalRendering->drawFrame;
-			CExpGenSpawnable::screenCopyOn = !configHandler->IsSet("KardashevFxScreenCopy") || configHandler->GetInt("KardashevFxScreenCopy") != 0;
+			CExpGenSpawnable::screenCopyOn = !configHandler->IsSet("KardashevFxScreenCopy") && configHandler->GetInt("KardashevFxScreenCopy") != 0;
 		}
 	}
 

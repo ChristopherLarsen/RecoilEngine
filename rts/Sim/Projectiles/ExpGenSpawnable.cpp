@@ -152,7 +152,7 @@ void CExpGenSpawnable::SetGeomFillTarget(TypedRenderBuffer<VA_TYPE_PROJ>* target
 	geomFillTarget = target;
 }
 
-bool CExpGenSpawnable::screenCopyOn = true;
+bool CExpGenSpawnable::screenCopyOn = false;
 
 TypedRenderBuffer<VA_TYPE_PROJ>& CExpGenSpawnable::GetScreenRenderBuffer(int mode)
 {
