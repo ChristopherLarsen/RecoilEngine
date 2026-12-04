@@ -324,9 +324,12 @@ void CKT1UnitScript::Killed() {
 	if (!d.animated && d.kind != Base::Combat) { unit->KilledScriptFinished(0); return; }
 	const float delay = DeathDelay();
 	float wait = delay;
+	probe.deathT0 = f;
+	probe.deathDelay = delay;
 	if (d.animated) {
 		constexpr float LEAST_S = 0.05f;   // DESIGN: death.lua, R1 (all channels stop)
 		const float played = std::max(delay, LEAST_S);
+		probe.deathDelay = played;
 		DeathPlay(played);
 		if (d.kind != Base::Combat) wait = played;   // R4: the sequence fills the delay
 	}
@@ -340,6 +343,8 @@ void CKT1UnitScript::DeathPlay(float delay) {
 	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;
 	in.base = d.base;
+	probe.deathVariant = d.deathVariants > 0 ? in.variant : -1;
+	probe.deathPlayed = true;
 	in.h = state->unit.h;
 	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
 	// the pose the death ends in, for the wreck

@@ -67,6 +67,7 @@ bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float
 void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) { unit->weapons[weapon]->AimScriptFinished(true); return; }
+	ProbeAim(weapon, pitch);
 	State& s = *state;
 	const int f = gs->GetLuaSimFrame();
 	heading = Wrap(heading);
@@ -166,9 +167,10 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 	++s.shots;
 	s.cstart = US::UNSET;
 	state->unit.W[weapon].charging = false;
-	if (!w->kicks) return;
 	std::vector<int> list;
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
+	ProbeKicks(weapon, list);
+	if (!w->kicks) return;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
 		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel);

@@ -22,9 +22,11 @@
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/TimeProfiler.h"
 
@@ -77,7 +79,18 @@ public:
 		}
 		return r.Ok();
 	}
-	void PushLua(lua_State* L) override { LuaPushRawNamedCFunc(L, "TakeDeathPose", LTakeDeathPose); }
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "TakeDeathPose", LTakeDeathPose);
+		LuaPushRawNamedCFunc(L, "Probe", LProbe);
+	}
+	// Spring.KT1.UnitScript.Probe(unitID): a table of the native script's state (the ANM acceptance driver), or nil
+	static int LProbe(lua_State* L) {
+		const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+		const CKT1UnitScript* us = u != nullptr ? dynamic_cast<const CKT1UnitScript*>(u->script) : nullptr;
+		if (us == nullptr) return 0;
+		us->Probe(L);
+		return 1;
+	}
 	static int LTakeDeathPose(lua_State* L) {
 		float rx = 0, rz = 0;
 		if (!CLuaHandle::GetHandleSynced(L) || !UnitScripts::TakeDeathPose(luaL_checkint(L, 1), rx, rz)) return 0;

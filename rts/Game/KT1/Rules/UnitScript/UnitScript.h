@@ -23,6 +23,7 @@
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
 struct UnitDef;
+struct lua_State;
 
 class CKT1UnitScript final : public CNullUnitScript {
 	CR_DECLARE_DERIVED(CKT1UnitScript)
@@ -55,6 +56,8 @@ public:
 	void FireWeapon(int weapon) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
+
+	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
 	// a kicked piece: where its axis goes, how fast, how long it holds (pm/aim.lua Kick, KickGun)
@@ -173,6 +176,17 @@ private:
 	bool SilentCargo() const;
 	float DeathDelay() const;
 	void DeathPlay(float delay);
+	// UnitScriptProbe.cpp: what only the probe reads; not saved
+	void ProbeAim(int weapon, float pitch);
+	void ProbeKicks(int weapon, const std::vector<int>& barrels);
+	struct ProbeTrack {
+		std::vector<int> aimCalls;
+		std::vector<float> aimPitch;
+		std::vector<std::vector<int>> kicks;   // by weapon, by barrel: the frame it last kicked
+		int deathT0 = -1, deathVariant = -1;
+		float deathDelay = 0;
+		bool deathPlayed = false;
+	} probe;
 
 	const Definition* definition = nullptr;
 	std::unique_ptr<State> state;

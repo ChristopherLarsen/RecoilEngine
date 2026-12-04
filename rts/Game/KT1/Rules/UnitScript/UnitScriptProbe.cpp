@@ -1,0 +1,134 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the development read of a native unit script's state (Spring.KT1.UnitScript.Probe). The acceptance driver
+// of ANM-001 to ANM-005 (game LuaRules/Gadgets/dev_anm_accept.lua) reads it where it read the Lua scripts' probe channels
+// (scripts/pm/*.lua ANM.get) before the scripts became native. Read only: nothing here changes the simulation; the probe-only
+// records it reports are not saved (a loaded game starts them again).
+
+#include "streflop_cond.h"
+#include <algorithm>
+#include <cmath>
+
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
+#include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Lua/LuaUtils.h"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
+
+using namespace KT1::UnitScripts;
+
+namespace {
+
+constexpr float PI_F = 3.14159265358979f;   // DESIGN: pi
+constexpr float DEG = 180.0f / PI_F;         // DESIGN: radians to degrees
+
+float WrapPi(float a) {
+	while (a > PI_F) a -= 2.0f * PI_F;
+	while (a < -PI_F) a += 2.0f * PI_F;
+	return a;
+}
+void Num(lua_State* L, const char* key, float v) { lua_pushnumber(L, v); lua_setfield(L, -2, key); }
+void Bool(lua_State* L, const char* key, bool v) { lua_pushboolean(L, v); lua_setfield(L, -2, key); }
+
+} // namespace
+
+void CKT1UnitScript::ProbeAim(int weapon, float pitch) {
+	if (weapon < 0) return;
+	if (probe.aimCalls.size() <= static_cast<size_t>(weapon)) { probe.aimCalls.resize(weapon + 1, 0); probe.aimPitch.resize(weapon + 1, 0.0f); }
+	++probe.aimCalls[weapon];
+	probe.aimPitch[weapon] = pitch;
+}
+
+void CKT1UnitScript::ProbeKicks(int weapon, const std::vector<int>& barrels) {
+	if (weapon < 0) return;
+	if (probe.kicks.size() <= static_cast<size_t>(weapon)) probe.kicks.resize(weapon + 1);
+	auto& k = probe.kicks[weapon];
+	for (const int b : barrels) {
+		if (b < 0) continue;
+		if (k.size() <= static_cast<size_t>(b)) k.resize(b + 1, -1);
+		k[b] = gs->GetLuaSimFrame();
+	}
+}
+
+// One table of the script's state; the driver turns it into the probe names of the Lua scripts. Angles in degrees.
+void CKT1UnitScript::Probe(lua_State* L) const {
+	const Definition& d = *definition;
+	const State& s = *state;
+	const auto& U = s.unit;
+	lua_newtable(L);
+	Num(L, "native", 1);
+	Bool(L, "animated", d.animated);
+	// pm/loco.lua: the locomotion and body channels (as UnitAnim's State)
+	Num(L, "phase", U.phase); Num(L, "rate", U.rate); Num(L, "cycle", U.cycle);
+	Num(L, "side_l", U.sl); Num(L, "side_r", U.sr);
+	Num(L, "pitch", U.pitch); Num(L, "roll", U.roll);
+	Num(L, "trail", static_cast<float>(U.trailOn));
+	Num(L, "wakes", static_cast<float>(U.wakes)); Num(L, "bubbles", static_cast<float>(U.bubbles));
+	if (U.tilt && U.tiltDegSet) Num(L, "tilt_deg", U.tiltDeg);
+	Num(L, "gear_down", U.gearDown ? 1.0f : 0.0f);
+	Bool(L, "idle", U.sleeping);
+	lua_createtable(L, static_cast<int>(U.legOff.size()), 0);   // loco.leg[k] = (phase + offset k) % 1
+	for (size_t i = 0; i < U.legOff.size(); ++i) { lua_pushnumber(L, U.legOff[i]); lua_rawseti(L, -2, static_cast<int>(i) + 1); }
+	lua_setfield(L, -2, "leg_offsets");
+	// pm/work.lua: build stages, functions, work, upgrade, sensor, shield piece
+	Num(L, "stage", static_cast<float>(s.stage.s.probeStage)); Num(L, "hidden", static_cast<float>(s.stage.s.hidden));
+	Num(L, "door", s.func.s.doorOpen); Num(L, "activate", s.func.s.actv); Num(L, "deploy", s.func.s.depl);
+	Bool(L, "lights", s.func.s.lights);
+	Num(L, "cargo_door", static_cast<float>(s.func.s.cargo)); Num(L, "carried_pose", static_cast<float>(s.func.s.carried));
+	Num(L, "func_gear_down", static_cast<float>(s.func.s.gearDown));
+	Bool(L, "has_func", d.hasFunc);
+	Num(L, "work_state", static_cast<float>(s.work.w.state));   // work.lua X.state (WK_IDLE, WK_ACTIVE, WK_PAUSED)
+	if (s.work.w.hasTarget) Num(L, "work_target", static_cast<float>(s.work.w.target));
+	Num(L, "visible", s.work.w.visible); Num(L, "yaw", s.work.w.yawDeg);
+	if (s.work.w.hasRel) Num(L, "rel_t0", s.work.w.relT0);
+	if (d.upgrade) {
+		float prog = ParamOr0(unit, "eco_upgrade_progress");   // as MiscTick reads it (ANM-003 R6)
+		if (unit->beingBuilt) prog = unit->buildProgress;
+		else if (const CUnit* t = s.workTarget >= 0 ? unitHandler.GetUnit(s.workTarget) : nullptr) prog = t->buildProgress;
+		Num(L, "upgrade", prog);
+	}
+	if (d.sensor) Bool(L, "sensor", Operating(unit));
+	if (d.shield >= 0) Bool(L, "shield_piece", ParamIs1(unit, "shield_up"));
+	// pm/aim.lua: per weapon (1-based), its mount (the weapon number of the mount's first weapon, 1-based) and the pose
+	const int f = gs->GetLuaSimFrame();
+	lua_createtable(L, static_cast<int>(d.weapons.size()), 0);
+	for (size_t i = 0; i < d.weapons.size(); ++i) {
+		const WeaponDef& w = d.weapons[i];
+		lua_newtable(L);
+		Num(L, "mount", static_cast<float>(w.mount + 1));
+		const auto* yp = w.yaw >= 0 ? SafeGetPiece(w.yaw) : nullptr;
+		const auto* pp = w.pitch >= 0 ? SafeGetPiece(w.pitch) : nullptr;
+		Num(L, "yaw", yp != nullptr ? WrapPi(float(yp->GetRotation().y)) * DEG : 0.0f);
+		Num(L, "pitch", pp != nullptr ? -WrapPi(float(pp->GetRotation().x)) * DEG : 0.0f);
+		if (i < s.shots.size()) {
+			const auto& sh = s.shots[i];
+			Num(L, "deploy", sh.deploy);
+			Num(L, "shots", static_cast<float>(sh.shots));
+			const float span = w.shot.aimCharge;
+			Num(L, "charge", (sh.cstart == KT1::Core::UnitScript::UNSET || span <= 0) ? 0.0f
+				: std::min(1.0f, float(f - sh.cstart) / (span * GAME_SPEED)));
+		}
+		if (i < probe.aimCalls.size()) { Num(L, "aim_calls", static_cast<float>(probe.aimCalls[i])); Num(L, "aim_pitch", probe.aimPitch[i] * DEG); }
+		else Num(L, "aim_calls", 0);
+		lua_newtable(L);   // the frame each barrel (1-based) last kicked
+		if (i < probe.kicks.size()) {
+			for (size_t k = 0; k < probe.kicks[i].size(); ++k) {
+				if (probe.kicks[i][k] < 0) continue;
+				lua_pushnumber(L, probe.kicks[i][k]);
+				lua_rawseti(L, -2, static_cast<int>(k) + 1);
+			}
+		}
+		lua_setfield(L, -2, "kick");
+		lua_rawseti(L, -2, static_cast<int>(i) + 1);
+	}
+	lua_setfield(L, -2, "weapons");
+	// pm/death.lua: the death
+	Bool(L, "dead", s.dead);
+	if (probe.deathT0 >= 0) { Num(L, "death_t0", static_cast<float>(probe.deathT0)); Num(L, "death_delay", probe.deathDelay); }
+	if (s.deathFrame >= 0) Num(L, "death_frame", static_cast<float>(s.deathFrame));
+	if (probe.deathVariant >= 0) Num(L, "death_variant", static_cast<float>(probe.deathVariant));
+	Num(L, "death_variants", static_cast<float>(d.deathVariants));
+	Bool(L, "death_played", probe.deathPlayed);
+}
