@@ -678,9 +678,21 @@ bool CVFSHandler::FileExistsInArchive(const std::string& filePath, const std::st
 	if (archiveName.empty())
 		return false;
 
+	const std::string archivePath = GetArchivePath(archiveName);
+	const std::string normalizedPath = GetNormalizedPath(filePath);
 	const auto& mounted = archives[section];
-	const auto it = mounted.find(GetArchivePath(archiveName));
-	return it != mounted.end() && it->second->FileExists(GetNormalizedPath(filePath));
+	const auto it = mounted.find(archivePath);
+	if (it != mounted.end())
+		return it->second->FileExists(normalizedPath);
+
+	// KT1: after a menu-to-game reload the game archive stays stashed in the Temp section (UnMapArchives(true)) while its
+	// files are mapped into the live one, so look in the stash too (the archive-default markers of KT1Registry.cpp).
+	if (section < Section::Temp) {
+		const auto& stashed = archives[Section(section + (Section::TempMod - Section::Mod))];
+		const auto st = stashed.find(archivePath);
+		return st != stashed.end() && st->second->FileExists(normalizedPath);
+	}
+	return false;
 }
 
 std::string CVFSHandler::GetFileAbsolutePath(const std::string& filePath, Section section)
