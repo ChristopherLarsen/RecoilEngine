@@ -192,7 +192,12 @@ void GroundMoveSystem::Update() {
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
-            if (unit->supcomState->supcomPlanSkip) return; // supcom: idle half rate (SupComHalfRate::PlanOffTick)
+            if (unit->supcomState->supcomPlanSkip) {
+                // supcom: idle half rate (SupComHalfRate::PlanOffTick); the map edge still holds every tick (MAP-EDGE-UNIT-INSIDE)
+                if (unit->GetTransporter() == nullptr && !unit->IsSkidding() && !unit->IsFalling())
+                    moveType->KeepInsideMap();
+                return;
+            }
             if (moveType->Update()) 
                 { SupComMoveTimers::Section st(SupComMoveTimers::GMovedEvent); eventHandler.UnitMoved(unit); }
 

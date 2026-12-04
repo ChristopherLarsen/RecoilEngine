@@ -25,7 +25,7 @@ namespace SupComHalfRate {
 	/// PlanOffTick and not moved for SLEEP_FRAMES frames in a row sleeps: plan, pre-collision step, its own collision
 	/// detection and serial update are all skipped every frame. An order, damage, speed, a skid or a change of position (a
 	/// push found by a moving unit's collision test) wakes it the same frame. Switch: mod option supcommovesleep (default
-	/// off). Set by PlanOffTick; read by the other passes.
+	/// on). Set by PlanOffTick; read by the other passes.
 	bool Asleep(const CUnit* u);
 	/// CSupComAirMoveType, landed: true = skip this frame's UpdateLanded (at rest, not the unit's 16th frame)
 	bool LandedRest(CUnit* u);

@@ -226,7 +226,9 @@ private:
 	virtual void AdjustPosToWaterLine();
 	// supcom: after the frame's collision forces; stock does nothing (SupComGroundMoveType keeps its footprint inside the map)
 	// supcom: keeps the unit def footprint inside the map, in elmos (MAP-EDGE-UNIT-INSIDE)
+public:
 	virtual void KeepInsideMap();
+private:
 	bool UpdateDirectControl();
 	void UpdateOwnerAccelAndHeading();
 public:
