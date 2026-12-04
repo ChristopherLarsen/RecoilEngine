@@ -10,6 +10,7 @@
 
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
+#include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/GuiHandler.h"
 #include "Lua/LuaHandle.h"
@@ -57,9 +58,11 @@ C::Half HalfOf(P::Size s) { return {s.w * HALF, s.h * HALF}; }
 const std::vector<C::Deposit>& Deposits() {
 	static std::vector<C::Deposit> points;
 	static const void* match = nullptr;
+	static std::string map;
 	const void* now = unitDefHandler->GetUnitDefsVec().data();
-	if (match == now) return points;
+	if (match == now && map == gameSetup->mapName) return points;   // the menu's map, reloaded into the match, can leave the same defs address
 	match = now;
+	map = gameSetup->mapName;
 	points.clear();
 	CFileHandler file("mapconfig/m2_resource_points.json", SPRING_VFS_MAP);
 	std::string text, error;
