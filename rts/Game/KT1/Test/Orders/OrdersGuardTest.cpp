@@ -67,7 +67,7 @@ KT1_RATE_CASE("ORD-GUARD-FOLLOW", "a guard follows where the guarded unit will b
 	KT1_CHECK(plan.move && Near(plan.x, 1040));   // nearer than the stop distance: it stays where it stands
 }
 
-KT1_CASE("ORD-GUARD-FERRY", "a ferry marker's guard walks to the pack standoff and stops there (UI-GAP-024 v3 R6)") {
+KT1_RATE_CASE("ORD-GUARD-FERRY", "a ferry marker's guard walks to the pack standoff and stops there (UI-GAP-024 v3 R6)") {
 	const GuardParams p = MakeGuardParams(OrdersConfig{});
 	KT1_CHECK(Near(p.ferryNear, 44) && Near(p.ferryFar, 48));   // PARITY:G0-TRANSPORT-LOAD r5: 5.5 and 6.0 map units
 	FollowFacts f;
