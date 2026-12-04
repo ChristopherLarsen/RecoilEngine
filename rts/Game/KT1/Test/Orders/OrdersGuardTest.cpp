@@ -67,6 +67,22 @@ KT1_RATE_CASE("ORD-GUARD-FOLLOW", "a guard follows where the guarded unit will b
 	KT1_CHECK(plan.move && Near(plan.x, 1040));   // nearer than the stop distance: it stays where it stands
 }
 
+KT1_CASE("ORD-GUARD-FERRY", "a ferry marker's guard walks to the pack standoff and stops there (UI-GAP-024 v3 R6)") {
+	const GuardParams p = MakeGuardParams(OrdersConfig{});
+	KT1_CHECK(Near(p.ferryNear, 44) && Near(p.ferryFar, 48));   // PARITY:G0-TRANSPORT-LOAD r5: 5.5 and 6.0 map units
+	FollowFacts f;
+	f.gx = 1000;
+	f.gz = 500;
+	f.ux = 1047;
+	f.uz = 500;
+	KT1_CHECK(!PlanFerryGuard(f, p).move);      // inside the largest standoff: it stays
+	f.ux = 1200;
+	const FollowPlan plan = PlanFerryGuard(f, p);
+	KT1_CHECK(plan.move && plan.removeOwnFront && Near(plan.x, 1044) && Near(plan.z, 500));   // to the smallest, on its own side
+	f.vx = 1;                                   // a marker does not move; no lead even if it did
+	KT1_CHECK(Near(PlanFerryGuard(f, p).x, 1044));
+}
+
 KT1_RATE_CASE("ORD-GUARD-RING", "a ringed guard settles at its place and walks back only when pushed away") {
 	const GuardParams p = MakeGuardParams(OrdersConfig{});
 	FollowFacts f;
