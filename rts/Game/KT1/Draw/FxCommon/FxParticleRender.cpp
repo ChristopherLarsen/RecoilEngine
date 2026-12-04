@@ -8,6 +8,8 @@
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
 #include "Game/KT1/Draw/FxCommon/FxParticleShaders.h"
+#include "Game/KT1/Draw/WorldLooks/LookConfig.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Shaders/Shader.h"
@@ -16,6 +18,45 @@ namespace KT1::FxDraw {
 namespace {
 
 constexpr int GRADE_KEYS = 3;      // DESIGN: a pool's grade is edge, middle and hot
+constexpr float REFRACT_SCALE = 0.01f;   // PLACEHOLDER: refract offset at full coverage, in view fractions (no released value)
+
+// The screen copy that invert2 and refract pools read: one texture of the view's size, taken before each such pool draws.
+struct ScreenCopy {
+	GLuint tex = 0;
+	int w = 0, h = 0;
+	bool Take() {
+		const int vw = globalRendering->viewSizeX, vh = globalRendering->viewSizeY;
+		if (vw <= 0 || vh <= 0) return false;
+		if (tex == 0) glGenTextures(1, &tex);
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, tex);
+		if (vw != w || vh != h) {
+			w = vw; h = vh;
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, w, h);
+		glActiveTexture(GL_TEXTURE0);
+		return true;
+	}
+};
+ScreenCopy screenCopy;
+
+int ScreenModeOf(const std::string& screen) { return screen == "invert2" ? 1 : (screen == "refract" ? 2 : 0); }
+
+// KardashevFxScreenCopy (DESIGN, default on; read once per drawn frame): 0 draws invert2 additive and skips refract (the look before it)
+bool ScreenCopyOn() {
+	static unsigned int frame = ~0u;
+	static bool on = true;
+	if (frame != globalRendering->drawFrame) {
+		frame = globalRendering->drawFrame;
+		on = Looks::SettingOn("KardashevFxScreenCopy", true);
+	}
+	return on;
+}
 
 const char* LookShader(ParticleLook look) {
 	switch (look) {
@@ -76,7 +117,14 @@ void SetUniforms(Shader::IProgramObject& sh, const FxGl& gl, const ParticlePoolC
 	sh.SetUniform("lift", c.lift);
 	sh.SetUniform("stretch", static_cast<int>(look == ParticleLook::Spark));
 	sh.SetUniform("elong", c.elong);
-	if (!gl.texture.empty()) TextureUniforms(sh, c, look);
+	if (!gl.texture.empty()) {
+		TextureUniforms(sh, c, look);
+		sh.SetUniform("screenMode", ScreenCopyOn() ? ScreenModeOf(c.screen) : 0);
+		sh.SetUniform("screenTex", 1);
+		sh.SetUniform("screenView", static_cast<float>(globalRendering->viewPosX), static_cast<float>(globalRendering->viewPosY),
+			static_cast<float>(globalRendering->viewSizeX), static_cast<float>(globalRendering->viewSizeY));
+		sh.SetUniform("refractScale", REFRACT_SCALE);
+	}
 }
 
 } // namespace
@@ -103,12 +151,17 @@ void ParticleRenderer::Draw(ParticlePool& pool, const FrameFacts& facts, float n
 	gl->fresh = false;
 	pool.dirtyLo = pool.dirtyHi = 0;
 	if (pool.used == 0 || now > pool.lastEnd) return;
+	const int screenMode = gl->texture.empty() ? 0 : ScreenModeOf(pool.config.screen);
+	const bool screenOn = screenMode != 0 && ScreenCopyOn();
+	if (screenMode == 2 && !screenOn) return;            // refract without the screen copy: not drawn (the look before it)
+	if (screenOn && !screenCopy.Take()) return;
 	GLenum source = gl->additive ? GL_ONE : GL_SRC_ALPHA;
 	GLenum target = gl->additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA;
 	if (!gl->texture.empty() && pool.config.premul) {
 		source = GL_ONE;
 		target = GL_ONE_MINUS_SRC_ALPHA;
 	}
+	if (screenOn) { source = GL_ONE; target = GL_ZERO; }    // the shader writes the blended result itself
 	using namespace GL::State;
 	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(source, target), DepthTest(pool.config.depth ? GL_TRUE : GL_FALSE),
 		DepthFunc(GL_LEQUAL), DepthMask(GL_FALSE), Culling(GL_FALSE));
@@ -116,6 +169,7 @@ void ParticleRenderer::Draw(ParticlePool& pool, const FrameFacts& facts, float n
 	SetUniforms(*gl->shader, *gl, pool.config, facts, now);
 	DrawFx(*gl, pool.used);
 	gl->shader->Disable();
+	if (screenOn) { glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0); glActiveTexture(GL_TEXTURE0); }
 }
 
 void ParticleRenderer::Kill() { KillFxGl(gl); }

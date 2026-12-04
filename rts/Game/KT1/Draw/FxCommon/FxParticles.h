@@ -61,6 +61,7 @@ struct ParticlePoolConfig {
 	float spin = 0.0f;                // DESIGN: turns per life
 	float elong = 0.0f;               // DESIGN: elmos each way along the motion a glow is drawn longer
 	std::vector<GradeKey> grade;      // DATA: empty, or edge, middle and hot: colour by texel brightness
+	std::string screen;               // DATA: "", "invert2" or "refract": the pack blend reads the background (a screen copy)
 	template<class S> void Describe(S& s) {
 		s.Field("max", max);
 		s.Field("look", look);
@@ -80,6 +81,7 @@ struct ParticlePoolConfig {
 		s.Field("spin", spin);
 		s.Field("elong", elong);
 		s.List("grade", grade, [](auto& o, GradeKey& k) { k.Describe(o); });
+		s.Field("screen", screen);
 	}
 };
 

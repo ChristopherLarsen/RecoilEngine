@@ -94,6 +94,10 @@ uniform float soft;       // 0..1: a soft radial edge and noise eroding the text
 uniform float spin;       // turns per life, signed per particle (billowing)
 uniform int grade;        // 1: colour from the texture's whiteness: edge -> mid -> hot (a white-hot core, orange-red edges)
 uniform vec3 gradeEdge; uniform vec3 gradeMid; uniform vec3 gradeHot;
+uniform int screenMode;     // 0: none; 1: invert2 (S x (1 - B) + B x (1 - S)); 2: refract (the background read at an offset); blend ONE, ZERO
+uniform sampler2D screenTex; // the screen copy taken before this pool draws
+uniform vec4 screenView;    // view x, y, width, height in window pixels
+uniform float refractScale; // refract: offset in view fractions at full coverage
 out vec4 frag;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -145,6 +149,16 @@ void main() {
 		frag = additive == 1 ? vec4(c * k, a * energy) : vec4(c * k, a);
 	}
 	else if (additive == 1) frag = vec4(c * a, a); else frag = vec4(c, a);
+	if (screenMode != 0) {
+		vec2 suv = (gl_FragCoord.xy - screenView.xy) / screenView.zw;
+		if (screenMode == 1) {
+			vec3 B = texture(screenTex, suv).rgb;
+			vec3 S = clamp(premul == 1 ? c * (vColor.a * fade * rk.a) : c * a, 0.0, 1.0);
+			frag = vec4(S * (1.0 - B) + B * (1.0 - S), 1.0);
+		} else {
+			frag = vec4(texture(screenTex, clamp(suv + q * a * refractScale, 0.0, 1.0)).rgb, 1.0);
+		}
+	}
 }
 )";
 

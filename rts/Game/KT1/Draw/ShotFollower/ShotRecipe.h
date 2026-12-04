@@ -92,6 +92,7 @@ struct PoolLayer {
 	float cutoff = -1.0f;             // DATA
 	float spin = 0.0f;                // DATA
 	float elong = 0.0f;               // DATA
+	std::string screen;               // DATA: "", "invert2" or "refract" (pack blends that read the background)
 	template<class S> void Describe(S& s) {
 		s.Field("code", code);
 		s.Field("role", role);
@@ -117,6 +118,7 @@ struct PoolLayer {
 		s.Field("cutoff", cutoff);
 		s.Field("spin", spin);
 		s.Field("elong", elong);
+		s.Field("screen", screen);
 	}
 };
 

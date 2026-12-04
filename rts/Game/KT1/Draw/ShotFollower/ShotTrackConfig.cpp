@@ -54,7 +54,7 @@ bool LayerPoolMatches(const FollowerState& s, const PoolLayer& spec) {
 		const ParticlePoolConfig& c = layer.pool.config;
 		return !layer.pool.slots.empty() && c.texture == spec.file && c.look == LayerLook(spec)
 			&& c.grid_cols == spec.grid_cols && c.grid_rows == spec.grid_rows
-			&& c.premul == LayerPremultiplied(spec) && c.flat == spec.flat && c.spin == spec.spin && c.elong == spec.elong
+			&& c.premul == LayerPremultiplied(spec) && c.flat == spec.flat && c.spin == spec.spin && c.elong == spec.elong && c.screen == spec.screen
 			&& std::equal(spec.ramp.begin(), spec.ramp.end(), c.ramp.begin(), c.ramp.end(),
 				[](const RampColour& key, const KT1::FxDraw::RampKey& bound) {
 					return std::equal(std::begin(key.rgba), std::end(key.rgba), std::begin(bound.rgba));
@@ -88,6 +88,7 @@ void AddLayerPool(FollowerState& s, const FollowerConfig& c, const PoolLayer& sp
 	config.pull = spec.flat ? 0.0f : 0.5f;     // DESIGN (gfx_shots.lua PFX.Pool)
 	config.spin = spec.spin;
 	config.elong = spec.elong;
+	config.screen = spec.screen;
 	s.layers.push_back({spec.code, {}});
 	KT1::FxDraw::InitPool(s.layers.back().pool, config);
 }
