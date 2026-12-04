@@ -49,9 +49,9 @@ void main() {
 
 #ifndef DEFERRED_MODE
 	// emulate linear fog
-	float fogCoord = length(gl_ClipVertex.xyz);
+	float fogCoord = -gl_ClipVertex.z;   // KT1 (RND-002 v7 R6): depth along the view direction, not the eye distance
 	fogFactor = (gl_Fog.end - fogCoord) * gl_Fog.scale; // gl_Fog.scale == 1.0 / (gl_Fog.end - gl_Fog.start)
-	fogFactor = clamp(fogFactor, 0.0, 1.0);
+	fogFactor = max(clamp(fogFactor, 0.0, 1.0), 1.0 - gl_Fog.density);   // KT1: the fog share is capped at gl_Fog.density
 #endif
 }
 

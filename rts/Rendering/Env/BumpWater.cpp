@@ -956,6 +956,7 @@ void CBumpWater::Draw()
 	glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, normalTexture);
 	const bool fogMask = SupComFogMask::Bind(12); // supcom
 	SupComFogMask::SetUniforms(waterShader, fogMask);
+	waterShader->SetUniform("fogWaterLead", ISky::GetSky()->fogWaterLead); // KT1 (RND-002 v7 R6)
 
 	glPolygonMode(GL_FRONT_AND_BACK, wireFrameMode ? GL_LINE : GL_FILL);
 	rb.DrawArrays(endlessOcean ? GL_TRIANGLE_STRIP : GL_TRIANGLES);

@@ -59,7 +59,7 @@ void ISky::SetupFog() {
 	glFogi(GL_FOG_MODE,   GL_LINEAR);
 	glFogf(GL_FOG_START,  camera->GetFarPlaneDist() * fogStart);
 	glFogf(GL_FOG_END,    camera->GetFarPlaneDist() * fogEnd);
-	glFogf(GL_FOG_DENSITY, 1.0f);
+	glFogf(GL_FOG_DENSITY, fogCap);   // KT1: read as the fog cap by the fog shaders (linear fog ignores density)
 }
 
 void ISky::SetSky()

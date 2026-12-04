@@ -325,7 +325,7 @@ void CWorldDrawer::Draw() const
 	SCOPED_GL_DEBUGGROUP("Draw::World");
 
 	const auto& sky = ISky::GetSky();
-	glClearColor(sky->fogColor.x, sky->fogColor.y, sky->fogColor.z, 0.0f);
+	glClearColor(sky->skyColor.x, sky->skyColor.y, sky->skyColor.z, 0.0f);   // KT1 (RND-002 v7 R6): the area outside the map is not fog
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
 	glDepthMask(GL_TRUE);

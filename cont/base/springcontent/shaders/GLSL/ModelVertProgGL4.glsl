@@ -393,9 +393,9 @@ void main(void)
 	worldCameraDir = cameraPos.xyz - worldPos.xyz; //from fragment to camera, world space, not normalized(!)
 
 	#if (DEFERRED_MODE == 0)
-		float fogDist = length(worldCameraDir);
+		float fogDist = -(cameraView * worldPos).z;   // KT1 (RND-002 v7 R6): depth along the view direction, not the eye distance
 		fogFactor = (fogParams.y - fogDist) * fogParams.w;
-		fogFactor = clamp(fogFactor, 0.0, 1.0);
+		fogFactor = max(clamp(fogFactor, 0.0, 1.0), 1.0 - fogParams.z);   // KT1: capped at fogParams.z, the sky fogCap
 	#endif
 
 

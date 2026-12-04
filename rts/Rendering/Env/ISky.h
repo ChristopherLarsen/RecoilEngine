@@ -64,6 +64,8 @@ public:
 
 	float fogStart;
 	float fogEnd;
+	float fogCap = 1.0f;        // KT1 (RND-002 v7 R6): the largest fog share; through GL_FOG_DENSITY to the fog shaders (1: stock, no cap)
+	float fogWaterLead = 0.0f;  // KT1 (RND-002 v7 R6): depth (elmos) the water surface runs ahead of ground
 	float cloudDensity;
 protected:
 	float4 skyAxisAngle;

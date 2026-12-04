@@ -34,8 +34,8 @@ void main(void)
 	gl_TexCoord[0].st = gl_MultiTexCoord0.st;
 
 #if (DEFERRED_MODE == 0)
-	float fogCoord = length(cameraDir.xyz);
+	float fogCoord = gl_Position.w;   // KT1 (RND-002 v7 R6): depth along the view direction (perspective w), not the eye distance
 	fogFactor = (gl_Fog.end - fogCoord) * gl_Fog.scale; //gl_Fog.scale := 1.0 / (gl_Fog.end - gl_Fog.start)
-	fogFactor = clamp(fogFactor, 0.0, 1.0);
+	fogFactor = max(clamp(fogFactor, 0.0, 1.0), 1.0 - gl_Fog.density);   // KT1: capped at gl_Fog.density
 #endif
 }

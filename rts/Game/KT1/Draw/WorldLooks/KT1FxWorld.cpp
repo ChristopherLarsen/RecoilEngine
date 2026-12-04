@@ -41,9 +41,11 @@ constexpr int SCAN_EVERY = 4;             // DESIGN: drawn frames between two lo
 constexpr float HALF_SQUARE = 4.0f;       // REQ OUT-0001: elmos of half a footprint square
 
 struct Sky { float3 fog, sky; float fogStart = 0.0f, fogEnd = 0.0f; };
-// RND-002 v6 R6 distance fog: the engine draws linear fog between shares of the camera far plane. A biome with fog_end_elmos
-// gets a band starting at the camera focus distance; the tint reaches fog_strength fog_end_elmos beyond it. Values: gamedata/fx_world (terrain_fog.lua).
-struct DistFog { float endElmos = 0.0f, strength = 0.0f; };
+// RND-002 v7 R6 distance fog: the share of the fog colour rises linearly with depth along the view direction beyond an onset
+// just past the camera focus (fog_onset x focus), by fog_slope per fog end of depth, up to fog_cap; the water surface runs
+// fog_water_lead_elmos ahead. The engine draws linear fog between start and end (far-plane shares); the fork shaders take depth,
+// not eye distance, and cap the share (ISky fogCap, fogWaterLead). Values: gamedata/fx_world (terrain_fog.lua).
+struct DistFog { float endElmos = 0.0f, slope = 0.0f, cap = 1.0f, onset = 0.0f, waterLead = 0.0f; };
 
 class FxWorldRule: public Rule, public DrawSystem {
 public:
@@ -111,17 +113,19 @@ private:
 		if (const auto* list = node.Find(key)) for (const auto& v: list->items) out.push_back(std::strtof(v.text.c_str(), nullptr));
 		return out;
 	}
-	// RND-002 v6 R6: the tinted band is tied to the zoom: ground nearer than the focus distance (eye to the ground point at the
-	// screen centre) keeps its colour, ground beyond it moves toward the fog colour. Start = focus, end = focus + fog_end / strength,
-	// as shares of the far plane, set every frame (the far plane and the focus move with the zoom).
+	// RND-002 v7 R6: start = focus x (1 + onset), end = start + fog end / slope (share 1 there, capped at fog_cap by the shaders),
+	// set every frame: the focus and the far plane move with the zoom.
 	void Fog() const {
-		if (distFog.endElmos <= 0.0f || atmosphere != 1) return;
+		if (distFog.endElmos <= 0.0f || distFog.slope <= 0.0f || atmosphere != 1) return;
 		const auto& sky = ISky::GetSky();
 		const float farPlane = camera != nullptr ? camera->GetFarPlaneDist() : 0.0f;
 		if (sky == nullptr || farPlane <= 0.0f) return;
 		float focus = CGround::LineGroundCol(camera->GetPos(), camera->GetDir(), farPlane, false);
 		if (focus < 0.0f) focus = std::max(0.0f, camera->GetPos().y);   // no ground under the centre: the eye height
-		const float start = focus / farPlane, end = (focus + distFog.endElmos / distFog.strength) / farPlane;
+		const float startElmos = focus * (1.0f + distFog.onset);
+		const float start = startElmos / farPlane, end = (startElmos + distFog.endElmos / distFog.slope) / farPlane;
+		sky->fogCap = distFog.cap;
+		sky->fogWaterLead = distFog.waterLead;
 		if (std::fabs(end - sky->fogEnd) <= end * 1e-3f && std::fabs(start - sky->fogStart) <= 1e-4f) return;
 		sky->fogStart = start;
 		sky->fogEnd = end;
@@ -131,6 +135,8 @@ private:
 		const auto& sky = ISky::GetSky();
 		if (sky == nullptr) return;
 		distFog = {};
+		sky->fogCap = 1.0f;          // stock: no cap, no water lead (fog off or a biome without a row)
+		sky->fogWaterLead = 0.0f;
 		Sky want = own;
 		if (table != nullptr) {
 			if (const auto shares = Numbers(*table, "shares"); shares.size() == 2) {   // DESIGN: start, end: no distance fog either way (TER-008 v5 R8)
@@ -143,9 +149,9 @@ private:
 			if (b != nullptr) {
 				const auto fog = Numbers(*b, "fog"), tint = Numbers(*b, "tint");
 				if (fog.size() == 3) want.fog = {fog[0], fog[1], fog[2]};                // DESIGN: r, g, b
-				const auto end = Numbers(*b, "fog_end_elmos"), str = Numbers(*table, "fog_strength");
-				if (end.size() == 1 && str.size() == 1 && end[0] > 0.0f && str[0] > 0.0f) {
-					distFog = {end[0], str[0]};
+				const auto end = Numbers(*b, "fog_end_elmos"), curve = Numbers(*table, "fog_curve");   // slope, cap, onset, water lead (elmos)
+				if (end.size() == 1 && curve.size() == 4 && end[0] > 0.0f && curve[0] > 0.0f) {
+					distFog = {end[0], curve[0], curve[1], curve[2], curve[3]};
 					want.fogStart = 0.0f;
 				}
 				if (tint.size() == 3) want.sky = {own.sky.x * tint[0], own.sky.y * tint[1], own.sky.z * tint[2]};   // DESIGN: r, g, b
