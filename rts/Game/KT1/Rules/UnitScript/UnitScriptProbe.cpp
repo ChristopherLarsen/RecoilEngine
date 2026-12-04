@@ -44,6 +44,8 @@ void CKT1UnitScript::ProbeAim(int weapon, float pitch) {
 void CKT1UnitScript::ProbeKicks(int weapon, const std::vector<int>& barrels) {
 	if (weapon < 0) return;
 	if (probe.kicks.size() <= static_cast<size_t>(weapon)) probe.kicks.resize(weapon + 1);
+	if (probe.fired.size() <= static_cast<size_t>(weapon)) probe.fired.resize(weapon + 1, -1);
+	probe.fired[weapon] = gs->GetLuaSimFrame();
 	auto& k = probe.kicks[weapon];
 	for (const int b : barrels) {
 		if (b < 0) continue;
@@ -69,6 +71,7 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 	if (U.tilt && U.tiltDegSet) Num(L, "tilt_deg", U.tiltDeg);
 	Num(L, "gear_down", U.gearDown ? 1.0f : 0.0f);
 	Bool(L, "idle", U.sleeping);
+	Num(L, "idle_ticks", static_cast<float>(U.idleTicks));
 	lua_createtable(L, static_cast<int>(U.legOff.size()), 0);   // loco.leg[k] = (phase + offset k) % 1
 	for (size_t i = 0; i < U.legOff.size(); ++i) { lua_pushnumber(L, U.legOff[i]); lua_rawseti(L, -2, static_cast<int>(i) + 1); }
 	lua_setfield(L, -2, "leg_offsets");
@@ -98,8 +101,8 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		const WeaponDef& w = d.weapons[i];
 		lua_newtable(L);
 		Num(L, "mount", static_cast<float>(w.mount + 1));
-		const auto* yp = w.yaw >= 0 ? SafeGetPiece(w.yaw) : nullptr;
-		const auto* pp = w.pitch >= 0 ? SafeGetPiece(w.pitch) : nullptr;
+		const auto* yp = w.turret >= 0 ? SafeGetPiece(w.turret) : nullptr;   // aim.lua: mount yaw from the turret, pitch from the barrel
+		const auto* pp = w.barrel >= 0 ? SafeGetPiece(w.barrel) : nullptr;
 		Num(L, "yaw", yp != nullptr ? WrapPi(float(yp->GetRotation().y)) * DEG : 0.0f);
 		Num(L, "pitch", pp != nullptr ? -WrapPi(float(pp->GetRotation().x)) * DEG : 0.0f);
 		if (i < s.shots.size()) {
@@ -112,6 +115,7 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 		}
 		if (i < probe.aimCalls.size()) { Num(L, "aim_calls", static_cast<float>(probe.aimCalls[i])); Num(L, "aim_pitch", probe.aimPitch[i] * DEG); }
 		else Num(L, "aim_calls", 0);
+		if (i < probe.fired.size() && probe.fired[i] >= 0) Num(L, "fired", static_cast<float>(probe.fired[i]));
 		lua_newtable(L);   // the frame each barrel (1-based) last kicked
 		if (i < probe.kicks.size()) {
 			for (size_t k = 0; k < probe.kicks[i].size(); ++k) {

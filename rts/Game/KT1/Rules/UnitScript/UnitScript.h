@@ -183,6 +183,7 @@ private:
 		std::vector<int> aimCalls;
 		std::vector<float> aimPitch;
 		std::vector<std::vector<int>> kicks;   // by weapon, by barrel: the frame it last kicked
+		std::vector<int> fired;                // by weapon: the frame it last fired
 		int deathT0 = -1, deathVariant = -1;
 		float deathDelay = 0;
 		bool deathPlayed = false;
