@@ -244,7 +244,10 @@ private:
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u->isDead) continue;
 			const UnitRec& r = Rec(u->id);
-			if (rate == 1 || (u->id % rate) == (f % rate) || !r.seen || r.ally != u->allyteam) ids.push_back(u->id);
+			// army turns: a unit by its id phase within the tick; without them one shared tick for every unit, on f % rate == 0
+			// (INT-005 v11 R3c, R3d: one phase whatever the unit ids). A new unit or one that changed army is decided at once.
+			const bool due = turns ? (u->id % rate) == (f % rate) : (f % rate) == 0;
+			if (rate == 1 || due || !r.seen || r.ally != u->allyteam) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());                       // the active list is in synced order, not id order
 		for (const int id : ids) {
