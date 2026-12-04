@@ -34,7 +34,7 @@ void main() {
 	lp = l; vshape = uvr; vbox = rect.zw; vcol = col; vfade = par.y;
 	vec4 cp = camProj * camView * vec4(wpos.w > 0.5 ? wpos.xyz : uni[uint(rect.y + 0.5)].drawPos.xyz, 1.0);
 	if (cp.w <= 0.0 || rect.z <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // behind the camera, or hidden
-	vec2 c = (cp.xy / cp.w * 0.5 + 0.5) * viewSize - vec2(0.0, rect.x);
+	vec2 c = floor((cp.xy / cp.w * 0.5 + 0.5) * viewSize - vec2(0.0, rect.x)) + 0.5;   // on a pixel centre: the 1 px outline and rim fall on whole pixels on every side
 	float cs = cos(par.x), sn = sin(par.x);
 	vec2 p = c + vec2(cs * l.x - sn * l.y, sn * l.x + cs * l.y);
 	gl_Position = vec4(p / viewSize * 2.0 - 1.0, 0.0, 1.0);
