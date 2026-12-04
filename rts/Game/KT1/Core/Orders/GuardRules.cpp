@@ -55,6 +55,8 @@ GuardParams MakeGuardParams(const OrdersConfig& config) {
 	p.ringSettle = config.guard.ring_settle_mu * mu;
 	p.ringPush = config.guard.ring_push_mu * mu;
 	p.ringOnWay = config.guard.ring_on_way_mu * mu;
+	p.ferryNear = config.ferry.guard_standoff_min_mu * mu;
+	p.ferryFar = config.ferry.guard_standoff_max_mu * mu;
 	return p;
 }
 
@@ -103,6 +105,21 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	plan.x = px + (f.ux - px) * k;
 	plan.y = f.gy;
 	plan.z = pz + (f.uz - pz) * k;
+	return plan;
+}
+
+FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
+	FollowPlan plan;
+	plan.ringSettled = f.ringSettled;
+	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
+	if (!(dist > p.ferryFar))
+		return plan;
+	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
+	plan.removeOwnFront = true;
+	plan.move = true;
+	plan.x = f.gx + (f.ux - f.gx) * k;
+	plan.y = f.gy;
+	plan.z = f.gz + (f.uz - f.gz) * k;
 	return plan;
 }
 
