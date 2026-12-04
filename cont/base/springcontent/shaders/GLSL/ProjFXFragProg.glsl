@@ -79,7 +79,7 @@ void main() {
 			vec3 B = texture(screenTex, suv).rgb;
 			fragColor = vec4(S * (1.0 - B) + B * (1.0 - S), 1.0);
 		} else {
-			float a = clamp(fragColor.a, 0.0, 1.0);
+			float a = clamp(color.a, 0.0, 1.0);   // DESIGN: the texture alpha (refract colour maps are empty so older engines draw nothing)
 			if (a < 0.004) discard;
 			vec2 q = NORM2SNORM(color.rg);   // the texture's red and green as the offset direction (DESIGN)
 			fragColor = vec4(texture(screenTex, clamp(suv + q * a * refractScale, 0.0, 1.0)).rgb, 1.0);
