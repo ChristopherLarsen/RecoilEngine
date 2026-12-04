@@ -316,10 +316,21 @@ int32_t IntelCoverage::TurnArmy(int32_t f) {
 void IntelCoverage::Lists(int32_t f, int32_t turn) {
 	const auto& book = state.book;
 	const int32_t SG = state.plan.SG, RT = state.plan.RT, fm = f % SG;
+	if (RT <= 0) {
+		// without army turns: one shared tick for every unit, on the steps f % SG == 0 (INT-005 v11 R3c, R3d: one phase
+		// whatever the unit ids); a new unit is still decided at once
+		slice.clear();
+		if (fm == 0)
+			for (int32_t p = 0; p < SG; ++p)
+				for (const int32_t j : book.Phase(p)) slice.push_back(j);
+		else
+			for (const int32_t u : state.fresh)
+				if (const int32_t j = book.SlotOf(u); j != 0) slice.push_back(j);
+		return;
+	}
 	slice = book.Phase(fm);
 	for (const int32_t u : state.fresh)
 		if (const int32_t j = book.SlotOf(u); j != 0 && u % SG != fm) slice.push_back(j);
-	if (RT <= 0) return;
 	turnList.clear();
 	freshList.clear();
 	if (turn != NONE)
