@@ -304,7 +304,9 @@ YardMapStatus CSolidObject::GetGroundBlockingMaskAtPos(float3 gpos) const
 
 	// corrections needed because the rotation is off centre.
 	constexpr int2 rotationCorrections[] = { {0,0}, {-1,0}, {-1,-1}, {0,-1} };
-	const int2 adjust = rotationCorrections[buildFacing];
+	// supcom: PTH-008-E (L14562 probe: a 1x1 wall or pgen facing east/north/west entered no ground blocking cell) the correction
+	// exists only for an even footprint, whose rotation centre lies between cells; on an odd one it moved the index off the yardmap
+	const int2 adjust = {(footprint.x & 1)? 0: rotationCorrections[buildFacing].x, (footprint.y & 1)? 0: rotationCorrections[buildFacing].y};
 
 	// Translate from map-space to yardmap-space
 	// negative result overflows to super high number
