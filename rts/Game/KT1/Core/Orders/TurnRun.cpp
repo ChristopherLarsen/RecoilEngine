@@ -123,6 +123,7 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 		const DenseIndex::Slot ts = a.state.SlotOf(t);
 		if (ts != DenseIndex::NONE && a.state.ferry[ts].active && a.state.ferry[ts].marker == guarded) { ferryMarker = true; break; }
 	}
+	if (ferryMarker) f.spread = unit & 7;
 	RingView ring;
 	if (!ferryMarker && a.port.Ring(unit, ring) && ring.guarded == guarded) {
 		f.hasRing = true;

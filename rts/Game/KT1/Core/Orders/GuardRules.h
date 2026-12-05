@@ -53,6 +53,7 @@ struct FollowFacts {
 	bool hasRing = false;            // a ring place beside this guarded unit
 	float ringDx = 0, ringDz = 0;
 	bool ringSettled = false;
+	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
 };
 struct FollowPlan {
 	bool removeOwnFront = false;     // take back the family's own step in front first
