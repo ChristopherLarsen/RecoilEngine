@@ -252,7 +252,7 @@ bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 		if (!o.Any(k) || c[k] >= 1) continue;
 		const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 12 * MU);   // DESIGN: in front of the start, towards the map centre
 		Vec b;
-		if (!Spot(o.First(k), a.x, a.z, 700, b)) continue;   // DESIGN: the stores' reach
+		if (!Spot(o.First(k), a.x, a.z, 700, b) && !Spot(o.First(k), t.gx, t.gz, 900, b)) continue;   // DESIGN: the stores' reach, then near the generators
 		Build(t, unit, o.First(k), b, KindName(k));
 		return true;
 	}
@@ -304,7 +304,7 @@ bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Ti
 	const float want = std::min(std::min(A.max_factories, byTime), byMex);
 	const float cf = static_cast<float>(c.fac) - t.upgrades - (t.navUpgraded ? 1.0f : 0.0f);
 	if (!(o.Any(Kind::FacLand) || o.Any(Kind::FacAir)) || c.buildingFac || !(t.facPending < f) || !(cf < want)) return false;
-	const bool air = cf + 1 == A.air_factory_as
+	const bool air = cf + 1 == A.air_factory_as || (cf + 1 >= A.air_factory_as && c[Kind::FacAir] < 1)   // AI-020 R4: an air factory in every style
 		|| (cf + 1 > A.air_factory_as && static_cast<float>(c[Kind::FacAir]) < static_cast<float>(c[Kind::FacLand]) / 2);   // DESIGN: the Lua's
 	const auto At1 = [&](Kind kind) { return o.FacAt(kind, std::max(1.0f, tops.Of(kind))); };
 	Kind kk = Kind::FacAir;
