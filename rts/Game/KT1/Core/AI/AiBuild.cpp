@@ -249,7 +249,12 @@ bool Brain::TaskStore(Team& t, int unit, const Options& o, const Counts& c) {
 bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 	if (static_cast<float>(c.fac) < A.store_after_fac) return false;   // DESIGN: after the second factory, with the stores
 	for (const Kind k : {Kind::Pd, Kind::Radar, Kind::AaDef}) {
-		if (!o.Any(k) || c[k] >= 1) continue;
+		if (!o.Any(k)) continue;
+		if (c[k] >= 1) {
+			for (const int u : world.TeamUnits(t.team))   // a started one is finished first
+				if (DefOf(u).kind == k && world.BeingBuilt(u)) { Help(t, unit, u, "finish"); return true; }
+			continue;
+		}
 		const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 12 * MU);   // DESIGN: in front of the start, towards the map centre
 		Vec b;
 		if (!Spot(o.First(k), a.x, a.z, 700, b) && !Spot(o.First(k), t.gx, t.gz, 900, b)) continue;   // DESIGN: the stores' reach, then near the generators
@@ -303,7 +308,7 @@ bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Ti
 	const float byMex = 1 + extra + std::floor(static_cast<float>(c[Kind::Mex]) * k / 2);   // DESIGN: the Lua's
 	const float want = std::min(std::min(A.max_factories, byTime), byMex);
 	const float cf = static_cast<float>(c.fac) - t.upgrades - (t.navUpgraded ? 1.0f : 0.0f);
-	if (!(o.Any(Kind::FacLand) || o.Any(Kind::FacAir)) || c.buildingFac || !(t.facPending < f) || !(cf < want)) return false;
+	if (!(o.Any(Kind::FacLand) || o.Any(Kind::FacAir)) || c.buildingFac || !(t.facPending < f) || !(cf < want || (c[Kind::FacAir] < 1 && cf + 1 >= A.air_factory_as))) return false;   // AI-020 R4: the first air factory is not held back by the pacing
 	const bool air = cf + 1 == A.air_factory_as || (cf + 1 >= A.air_factory_as && c[Kind::FacAir] < 1)   // AI-020 R4: an air factory in every style
 		|| (cf + 1 > A.air_factory_as && static_cast<float>(c[Kind::FacAir]) < static_cast<float>(c[Kind::FacLand]) / 2);   // DESIGN: the Lua's
 	const auto At1 = [&](Kind kind) { return o.FacAt(kind, std::max(1.0f, tops.Of(kind))); };
