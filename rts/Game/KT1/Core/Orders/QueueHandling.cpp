@@ -338,7 +338,7 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 		return;
 	}
 	// UI-GAP-024 v4 R7: the transport leaves with the group, once no unit given the order is still waiting
-	if (carried > 0 && (world.Full() || route.waiting.empty()) && LeaveDue(route, carried, world.Full(), now, p)) {
+	if (carried > 0 && (world.Full() || (route.waiting.empty() && f.boarding == 0)) && LeaveDue(route, carried, world.Full(), now, p)) {
 		if (!left.empty()) out.push_back({K::NoteRefused, NO_UNIT, static_cast<int32_t>(left.size()), false});
 		BeginTrip(route, f.carried, now);
 		out.push_back({K::Unload, NO_UNIT, carried, false});

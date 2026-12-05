@@ -105,7 +105,15 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding, all;
 	Guarding(tr->team, fr.marker, mx, mz, p.gather, all);
-	std::erase_if(fr.riders, [&](CO::UnitId r) { const CUnit* u = U(r); return u == nullptr || (u->GetTransporter() == nullptr && !GuardsMarker(u, fr.marker)); });
+	int32_t boarding = 0;
+	std::erase_if(fr.riders, [&](CO::UnitId r) {
+		const CUnit* u = U(r);
+		if (u == nullptr) return true;
+		if (u->GetTransporter() != nullptr) return false;
+		const CCommandQueue& rq = u->commandAI->commandQue;
+		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
+		return !GuardsMarker(u, fr.marker);
+	});
 	for (const CO::UnitId u : all) if (std::binary_search(fr.riders.begin(), fr.riders.end(), u)) guarding.push_back(u);
 	const CCommandQueue& q = tr->commandAI->commandQue;
 	std::vector<CO::UnitId> carried;
@@ -117,15 +125,17 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	facts.frontIsLoad = !q.empty() && q.front().GetID() == CMD_LOAD_UNITS;
 	facts.x = tr->pos.x; facts.z = tr->pos.z;
 	facts.speed = tr->speed.Length2D();
+	facts.boarding = boarding;
 	facts.markerX = mx; facts.markerZ = mz;
 	std::vector<CO::FerryAction> plan;
 	CO::PlanFerry(fr, facts, World(t), f, p, plan);
 	for (const CO::FerryAction& act : plan) {
 		switch (act.kind) {
 			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;
-			case K::Load: {
-				const float u[] = {static_cast<float>(act.unit)};
-				FerryOrder(s, t, CMD_LOAD_UNITS, u, act.queued ? SHIFT_KEY : 0);
+			case K::Load:   // UI-GAP-024 v4 R7: the unit walks to the stopped transport (its own load-onto order; GLUE's pickup)
+			{
+				const float onto[] = {static_cast<float>(t)};
+				Give(act.unit, CMD_LOAD_ONTO, onto, 0);
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
