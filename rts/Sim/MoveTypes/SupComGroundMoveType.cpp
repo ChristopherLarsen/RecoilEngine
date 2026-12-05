@@ -1839,6 +1839,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
 				if (into < 0.0f) {
 					const float3 wanted = moveRequest;
+					bool headOnSlide = false;
 					moveRequest.x -= n.x * into;
 					moveRequest.z -= n.z * into;
 					moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
@@ -1859,12 +1860,16 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						const float3 right = float3(-wanted.z, 0.0f, wanted.x);
 						const int rightSign = ((alongA.x * right.x + alongA.z * right.z) >= 0.0f)? -1: 1;
 						const int want = (scSlideSide != 0)? scSlideSide: rightSign;
-						float3 slide = (want < 0)? alongA: alongB;
+						// wedged in the seam of two standing units, a step straight along the face runs into the second one: back out
+						// at 45 degrees, away from the contact and to the chosen side, so the next step touches one unit and slides on it
+						float3 slide = ((want < 0)? alongA: alongB) + n * len;
+						slide *= len / std::max(slide.Length2D(), 1e-3f);
 						slide.x = GridStep(owner->pos.x, slide.x);
 						slide.z = GridStep(owner->pos.z, slide.z);
 						if (slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
 							moveRequest = slide;
 							blocked = false;
+							headOnSlide = true;
 						}
 					}
 					// pathing fix 12 (L11677 PTH-006-E: a line-up step along the wall face towards a held gap, its inward part taken off,
@@ -1875,7 +1880,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// length) is refused; a slide across the goal line (PTH-002-I round an idle unit) is kept
 					const float3 toGoal = (goalPos - owner->pos) * XZVector;
 					const float goalLen = toGoal.Length2D();
-					if (!blocked && StandingKeepHalfOn() && goalLen > 0.0f
+					if (!blocked && !headOnSlide && StandingKeepHalfOn() && goalLen > 0.0f
 							&& (moveRequest.x * toGoal.x + moveRequest.z * toGoal.z) / goalLen < -0.1f * moveRequest.Length2D())
 						blocked = true;
 					// pathing fix 15 (L11764 PTH-006-E seed 3: the mover slid along the wall face to one side of the unit in the gap, the
