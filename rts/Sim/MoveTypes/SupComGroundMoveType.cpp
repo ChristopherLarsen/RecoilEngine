@@ -217,6 +217,7 @@ static bool PushBackStructOnlyOn() { static const bool on = SupComSimSwitch::Get
 // MOV-007 v3 R1, space occupied by a unit is blocked. A unit in contact with a standing unit (last collision pass) is refused a step
 // towards it; a step away from it or along it is taken (MOV-021 R2: it can leave). Switch SupComStandingBlocks, default 1
 static bool StandingKeepHalfOn() { static const bool on = SupComSimSwitch::Get("SupComStandingKeepHalf", true); return on; }
+static bool HeadOnSlideOn() { static const bool on = SupComSimSwitch::Get("SupComStandingHeadOnSlide", true); return on; }
 static bool StandingSlideOnceOn() { static const bool on = SupComSimSwitch::Get("SupComStandingSlideOnce", true); return on; }
 static bool StandingBlocksOn() { static const bool on = SupComSimSwitch::Get("SupComStandingBlocks", true); return on; }
 static bool BlockMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComBlockMemory", true); return on; }
@@ -1837,11 +1838,35 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
 				if (into < 0.0f) {
+					const float3 wanted = moveRequest;
 					moveRequest.x -= n.x * into;
 					moveRequest.z -= n.z * into;
 					moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 					moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
 					blocked = (moveRequest.SqLength2D() < Square(0.01f));
+					// PTH-008 v2 R3 (G0-PTHSLIDE [crowd_short]: a crowd of four standing units short of the goal was gone round on one
+					// side by every kind, none stopped): against two standing units side by side the contact normal points straight
+					// back, the step lost all of it and was refused every frame until the order ended short of the crowd. A head-on
+					// step (less than a tenth left) slides along the contact face instead, at the step's length: on the side already
+					// chosen for this goal, else to the right of the step (DESIGN: R2 gives no side for a centred start). Switch
+					// SupComStandingHeadOnSlide, default 1
+					if (HeadOnSlideOn() && moveRequest.SqLength2D() < Square(0.1f * wanted.Length2D())) {
+						if (!scSlideGoal.same(goalPos)) { scSlideGoal = goalPos; scSlideSide = 0; }
+						const float len = wanted.Length2D();
+						// along the face, perpendicular to n; the side sign of a slide d is sign(d.z * n.x - d.x * n.z), as below
+						const float3 alongA = float3(-n.z, 0.0f, n.x) * len;      // side sign -1
+						const float3 alongB = float3(n.z, 0.0f, -n.x) * len;      // side sign +1
+						const float3 right = float3(-wanted.z, 0.0f, wanted.x);
+						const int rightSign = ((alongA.x * right.x + alongA.z * right.z) >= 0.0f)? -1: 1;
+						const int want = (scSlideSide != 0)? scSlideSide: rightSign;
+						float3 slide = (want < 0)? alongA: alongB;
+						slide.x = GridStep(owner->pos.x, slide.x);
+						slide.z = GridStep(owner->pos.z, slide.z);
+						if (slide.SqLength2D() >= Square(0.01f) && !FootprintBlocked(owner->pos + slide)) {
+							moveRequest = slide;
+							blocked = false;
+						}
+					}
 					// pathing fix 12 (L11677 PTH-006-E: a line-up step along the wall face towards a held gap, its inward part taken off,
 					// left a step back and away; the mover took it, left the contact margin and stepped in again): a step that keeps
 					// less than half its reach along its own line is refused. Switch SupComStandingKeepHalf, default 1
