@@ -253,6 +253,7 @@ FerryParams MakeFerryParams(const OrdersConfig& c) {
 	p.dropRadius = c.ferry.drop_radius_mu * c.elmos_per_mu;
 	p.returnDistance = c.ferry.return_mu * c.elmos_per_mu;
 	p.stillSpeed = c.ferry.still_mu_s * c.elmos_per_mu / Sps();
+	p.waitDistance = c.ferry.wait_standoff_mu * c.elmos_per_mu;
 	return p;
 }
 
@@ -344,7 +345,17 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 		return;
 	}
 	if (!f.queueEmpty) return;
-	if (ReturnNeeded(f.x, f.z, f.markerX, f.markerZ, p)) out.push_back({K::MoveBack, NO_UNIT, 0, false});
+	float wx = 0, wz = 0;
+	WaitSpot(f, p, wx, wz);
+	if (ReturnNeeded(f.x, f.z, wx, wz, p)) out.push_back({K::MoveBack, NO_UNIT, 0, false});
+}
+
+void WaitSpot(const FerryFacts& f, const FerryParams& p, float& wx, float& wz) {
+	float dx = f.x - f.markerX, dz = f.z - f.markerZ;
+	const float d = std::sqrt(dx * dx + dz * dz);
+	if (d < 1e-3f) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }   // DESIGN: on the marker, +x
+	wx = f.markerX + dx * p.waitDistance;
+	wz = f.markerZ + dz * p.waitDistance;
 }
 
 // Lua: local fr = ferries[t]; if not (fr and fr.trip) then return end; for _, x in ipairs(fr.trip) do if x == c then STOP
