@@ -112,12 +112,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	tumbleRate = CustomParam(ud, "supcom_air_tumble_rate", 0.0f) / GAME_SPEED * SPRING_CIRCLE_DIVS / 360.0f;
 	combatTurnRate = std::max(0.0f, CustomParam(ud, "supcom_air_combat_turn_rate", 0.0f)) / GAME_SPEED * SPRING_CIRCLE_DIVS / 360.0f;
 
-	// REQ MOV-015 v5 R3b (cases L to N): a kind with no fuel use (no spc_fuel_capacity above 0) waits its air_idle_land_delay
-	// row, as spc_staging.lua sets it, over supcom_air_idle_land_delay; kinds that use fuel keep the engine key (the Carry
-	// rule sets their delay at run time)
-	const bool usesFuel = (CustomParam(ud, "spc_fuel_capacity", 0.0f) > 0.0f);
-	const float row = CustomParam(ud, "air_idle_land_delay", -1.0f);
-	const float delay = (!usesFuel && row >= 0.0f)? row: CustomParam(ud, "supcom_air_idle_land_delay", -1.0f);
+	const float delay = CustomParam(ud, "supcom_air_idle_land_delay", -1.0f);
 	idleLandDelay = (delay < 0.0f)? -1.0f: (delay * GAME_SPEED);
 	landDecay = std::max(0.0f, CustomParam(ud, "supcom_air_land_decay", 0.0f)) / GAME_SPEED;
 	landHoldHeight = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_height", 0.0f));
