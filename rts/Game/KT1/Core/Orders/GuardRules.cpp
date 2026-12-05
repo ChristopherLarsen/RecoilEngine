@@ -108,17 +108,17 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	return plan;
 }
 
-// DESIGN: eight places round the marker on the guard's own side: straight, then 0.45 rad either way in turn (cos, sin), so four guards do not
-// all walk to one point and block each other (UI-GAP-024 case G)
+// DESIGN: eight places round the marker, from the guard's own side: straight, then 0.9 rad either way in turn (cos, sin), so
+// four guards stand apart (about 5 map units at the standoff) and do not jostle at one point (UI-GAP-024 case G)
 constexpr float FERRY_SPREAD[8][2] = {
 	{1.000000f, 0.000000f},
-	{0.900447f, 0.434966f},
-	{0.900447f, -0.434966f},
 	{0.621610f, 0.783327f},
 	{0.621610f, -0.783327f},
-	{0.219007f, 0.975723f},
-	{0.219007f, -0.975723f},
-	{-0.227202f, 0.973848f}
+	{-0.227202f, 0.973848f},
+	{-0.227202f, -0.973848f},
+	{-0.904072f, 0.427380f},
+	{-0.904072f, -0.427380f},
+	{-1.000000f, 0.000000f}
 };
 
 FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
