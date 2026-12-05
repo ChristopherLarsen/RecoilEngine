@@ -77,7 +77,7 @@ private:
 			Add("land artillery 1", "land base", !c.thirdLand ? L.artillery : 0.0f, Open("land_t1")
 				&& Ratio(N("artillery", 1) + N("missile", 1), direct, L.artilleryRatio) && Under(army, L.armyCap));
 		} else if (Is("anti_air")) {
-			Add("land anti-air 1", "land anti-air", L.antiAir, Open("land_t1") && Ratio(N("anti_air", 1), direct, L.antiAirRatio));
+			Add("land anti-air 1", "land anti-air", L.antiAir, Open("land_t1") && (c.landAaUnseen || c.enemyAirCount > 0 || c.airThreat > 0) && Ratio(N("anti_air", 1), direct, L.antiAirRatio));
 		}
 	}
 

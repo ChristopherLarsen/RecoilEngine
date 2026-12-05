@@ -27,7 +27,7 @@ constexpr float MU = 8;    // REQ OUT-0001: elmos of a map unit
 // the unit kinds of the Lua's Kind(); None is its nil
 enum class Kind : uint8_t {
 	None, Cu, Engineer, FacLand, FacAir, FacNav, Strike, Abm, Naval, Gen, Trans, Mstor, Estor, Mfab, Aa, Pd, Mex, Scout, Arty,
-	Land, Support, Air, Other, Count
+	Land, Support, Air, Other, Radar, AaDef, Count
 };
 constexpr size_t KINDS = static_cast<size_t>(Kind::Count);
 constexpr size_t At(Kind k) { return static_cast<size_t>(k); }

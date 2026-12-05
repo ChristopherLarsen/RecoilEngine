@@ -106,6 +106,7 @@ private:
 	bool GenNear(Team& t, int unit, const Options& o, float reach);
 	bool MexFor(Team& t, int unit, const Options& o);
 	bool TaskStore(Team& t, int unit, const Options& o, const Counts& c);
+	bool TaskDefences(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
 	bool TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
 	bool TaskStrike(Team& t, int unit, const Options& o, const Counts& c, float time);

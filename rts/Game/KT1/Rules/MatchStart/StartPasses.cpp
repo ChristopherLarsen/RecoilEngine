@@ -111,9 +111,13 @@ std::string StartUnit(int32_t team) {
 // the race's letter (eco_values.lua FactionOf): the last of its start unit's code, lower case
 std::string RaceLetter(const std::string& unit) {
 	const UnitDef* d = unitDefHandler->GetUnitDefByName(unit);
-	const auto code = d != nullptr ? d->customParams.find("eco_code") : decltype(d->customParams.end()){};
-	if (d == nullptr || code == d->customParams.end() || code->second.empty()) return "a";
-	return StringToLower(code->second.substr(code->second.size() - 1));
+	if (d == nullptr) return "a";
+	// the command units of the other factions carry their code as parity_code (units/m3_commanders.lua), not eco_code
+	for (const char* key : {"eco_code", "parity_code"}) {
+		const auto code = d->customParams.find(key);
+		if (code != d->customParams.end() && !code->second.empty()) return StringToLower(code->second.substr(code->second.size() - 1));
+	}
+	return "a";
 }
 bool StartBase() {
 	const std::string v = MatchFacts::Option("start_base");

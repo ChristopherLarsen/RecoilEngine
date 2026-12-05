@@ -245,6 +245,20 @@ bool Brain::TaskStore(Team& t, int unit, const Options& o, const Counts& c) {
 	return false;
 }
 
+// AI-020 v3 R6: with no attack, one point defence, one sensor and one anti-air defence once the stores' factory count stands
+bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
+	if (static_cast<float>(c.fac) < A.store_after_fac) return false;   // DESIGN: after the second factory, with the stores
+	for (const Kind k : {Kind::Pd, Kind::Radar, Kind::AaDef}) {
+		if (!o.Any(k) || c[k] >= 1) continue;
+		const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 12 * MU);   // DESIGN: in front of the start, towards the map centre
+		Vec b;
+		if (!Spot(o.First(k), a.x, a.z, 700, b)) continue;   // DESIGN: the stores' reach
+		Build(t, unit, o.First(k), b, KindName(k));
+		return true;
+	}
+	return false;
+}
+
 // 1d: the next tier of the land, then the air factory, then the shipyard
 bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
 	const float f = Frame();
@@ -425,6 +439,7 @@ void Brain::Task(Team& t, int unit) {
 			&& TaskStore(t, unit, o, c)) return;
 	if (!c.buildingFac && t.facPending < f && TaskTech(t, unit, o, c, tops, time)) return;
 	if (TaskFactory(t, unit, o, c, tops, time)) return;
+	if (TaskDefences(t, unit, o, c)) return;
 	if (TaskStrike(t, unit, o, c, time)) return;
 	// 2b. more generators than extractors
 	if (gen && gens <= mexes + 1 && GenNear(t, unit, o, 700)) return;   // DESIGN: the Lua's

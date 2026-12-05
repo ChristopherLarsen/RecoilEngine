@@ -305,6 +305,7 @@ int Brain::PickByJob(Team& t, int factory, bool& known) {
 	c.surfaceThreat = th.surface;
 	c.ownAaThreat = ownAa;
 	c.enemyAirCount = th.airCount;
+	c.landAaUnseen = A.land_aa_unseen != 0;   // AI-015 R2, AI-020 R5
 	c.launchers = counts[Kind::Strike];
 	c.cost = [this](int id) { return config.DefAt(id).metalCost; };
 	const JobPick pick = PickJob(config.jobs, offered, c, [this](int n) { return n <= 1 ? 1 : world.Random(n); });

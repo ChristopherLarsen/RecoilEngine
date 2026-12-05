@@ -21,6 +21,7 @@ struct JobContext {
 	float landTiers = 1;
 	bool secondFac = false, thirdLand = false;
 	int thirdLandCount = 0;
+	bool landAaUnseen = true;                                   // ai_values land_aa_unseen: land anti-air with no enemy air seen
 	float landThreat = 0, airThreat = 0, navalThreat = 0, surfaceThreat = 0, ownAaThreat = 0;
 	int enemyAirCount = 0, fighterFactories = 0, factoriesReacting = 0, unassignedSupport = 0, launchers = 0;
 	std::function<float(int)> cost;                             // of one job's several units the dearest
