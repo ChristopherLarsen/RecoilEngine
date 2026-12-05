@@ -1834,12 +1834,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// pathing fix 8 (L11603: refusing the whole step broke PTH-002-J, PTH-004-B, where a unit slides round arrived units): only the
 			// part of the step into a standing unit in contact is taken off (MOV-007 R1 occupied space); sliding along it is kept, and a step
 			// with nothing left is refused
+			bool headOnSlide = false;
 			if (!blocked && StandingBlocksOn() && supcomStandingContact.SqLength2D() > 0.0f) {
 				const float3 n = supcomStandingContact * (1.0f / supcomStandingContact.Length2D());
 				const float into = moveRequest.x * n.x + moveRequest.z * n.z;
 				if (into < 0.0f) {
 					const float3 wanted = moveRequest;
-					bool headOnSlide = false;
 					moveRequest.x -= n.x * into;
 					moveRequest.z -= n.z * into;
 					moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
@@ -1906,6 +1906,34 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				float3 resultantMove;
 				UpdatePos(owner, moveRequest, resultantMove, ThreadPool::GetThreadNum());
 				blocked = !resultantMove.same(moveRequest);
+
+				// PTH-008 v2 R3 (L14625 yield log): a mover already inside two standing units (the collision pass let it in) has every
+				// step into a new square refused by UpdatePos (GroundMoveType.cpp isSquareOpen: TestMovePositionForObjects finds their
+				// squares under the footprint), the step away from them too, and stood there until its order ended. The head-on slide's
+				// step is taken when it moves away from every standing unit it overlaps and the footprint fits the terrain
+				if (blocked && headOnSlide && !FootprintBlocked(owner->pos + moveRequest)) {
+					QuadFieldQuery q;
+					q.threadOwner = ThreadPool::GetThreadNum();
+					quadField.GetUnitsExact(q, owner->pos, HalfSize() * 2.0f + SQUARE_SIZE, false);
+					const float3 next = owner->pos + moveRequest;
+					bool away = true;
+					int overlapped = 0;
+					for (const CUnit* u: *q.units) {
+						if (u == owner || u->moveDef == nullptr || u->IsMoving())
+							continue;
+						const float reach = HalfSize() + std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+						const float now = owner->pos.SqDistance2D(u->pos);
+						if (now >= Square(reach))
+							continue;
+						overlapped++;
+						if (next.SqDistance2D(u->pos) <= now)
+							away = false;
+					}
+					if (away && overlapped > 0) {
+						resultantMove = moveRequest;
+						blocked = false;
+					}
+				}
 
 				// refused by a structure under the engine's own footprint (not by terrain or a unit)
 				if (blocked) {
