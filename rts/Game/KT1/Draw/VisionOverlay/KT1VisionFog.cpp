@@ -311,6 +311,22 @@ int LGhostGone(lua_State* L) {
 	if (current != nullptr) current->ghosts.Drop(luaL_checkint(L, 1));
 	return 0;
 }
+// dev checks: the circles of the last read, flat { x1, z1, r1, x2, ... } in elmos, then the count of numbers and the stride (3)
+int LSources(lua_State* L) {
+	const int n = (current != nullptr) ? static_cast<int>(current->sources.Circles().size()) * 3 : 0;
+	lua_createtable(L, n, 0);
+	if (current != nullptr) {
+		int i = 0;
+		for (const VisionFog::Source& c: current->sources.Circles()) {
+			lua_pushnumber(L, c.x); lua_rawseti(L, -2, ++i);
+			lua_pushnumber(L, c.z); lua_rawseti(L, -2, ++i);
+			lua_pushnumber(L, c.radius); lua_rawseti(L, -2, ++i);
+		}
+	}
+	lua_pushinteger(L, n);
+	lua_pushinteger(L, 3);
+	return 3;
+}
 int LGhostCount(lua_State* L) {
 	lua_pushinteger(L, current != nullptr ? static_cast<int>(current->ghosts.All().size()) : 0);
 	return 1;
@@ -327,6 +343,7 @@ void VisionFogRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "SetDrawRadius", LSetDrawRadius);
 	LuaPushRawNamedCFunc(L, "GhostGone", LGhostGone);
 	LuaPushRawNamedCFunc(L, "GhostCount", LGhostCount);
+	LuaPushRawNamedCFunc(L, "Sources", LSources);
 }
 
 } // namespace
