@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 MatchOptions: data/kt1/matchoptions.json (baked from game gamedata/kt1/matchoptions.lua) into the Core's registry and
 // setup values. Engine-free. The file's shape:
-//   { "registry": [ { "id", "kind", "default", "domain"?, "sim", "locks", "unrated", "runtime", "req",
+//   { "registry": [ { "id", "kind", "default", "fallback"?, "domain"?, "sim", "locks", "unrated", "runtime", "req",
 //                     "requires"?: { "id", "in": [...], "when_value"?: [...] } } ],
 //     "legacy": [ { "key", "id", "first", "map"?: { text: value } } ],
 //     "restrictions": { name: { "max_tier" } }, "start_resources": { name: [ mass, energy ] } }
@@ -128,6 +128,7 @@ private:
 		const Data::Node* def = n.Find("default");
 		if (def == nullptr || !ToValue(*def, at + ".default", o.def)) return Fail(at + ".default: missing");
 		if (o.kind != OptionKind::Bool && !Values(n.Find("domain"), at + ".domain", o.domain)) return false;
+		if (const Data::Node* fb = n.Find("fallback")) { if (!ToValue(*fb, at + ".fallback", o.fallback)) return false; }   // MCH-001 v2 R3
 		if (!Flag(n, "sim", at, o.sim) || !Flag(n, "locks", at, o.locks) || !Flag(n, "unrated", at, o.unrated) ||
 			!Flag(n, "runtime", at, o.runtime)) return false;
 		if (const Data::Node* rq = n.Find("requires")) {

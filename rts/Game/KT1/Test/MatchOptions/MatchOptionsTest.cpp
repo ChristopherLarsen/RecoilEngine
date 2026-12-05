@@ -100,13 +100,18 @@ KT1_JSON_CASES("matchoptions") {
 	}
 }
 
-KT1_CASE("MCH-CORE-REQUIRES", "an option needing another fails with the Lua's reason, and a whole config is defaults then") {
-	const Registry r = TestRegistry();
-	const Resolved bad = Resolve(r, {{"flag", "1"}});
-	KT1_CHECK(!bad.result.ok);
-	KT1_CHECK_EQ(bad.result.err.reason, std::string("flag = true is valid only with mode in {b}"));
-	KT1_CHECK(bad.result.config.at("flag") == Value::Bool(false));
+KT1_CASE("MCH-CORE-REQUIRES", "MCH-001 v2 R3/R4: nothing is refused; an unmet dependency is kept, out of domain falls back") {
+	Registry r = TestRegistry();
+	const Resolved dep = Resolve(r, {{"flag", "1"}});
+	KT1_CHECK(dep.result.ok);
+	KT1_CHECK(dep.result.err.option.empty());
+	KT1_CHECK(dep.result.config.at("flag") == Value::Bool(true));
 	KT1_CHECK(Resolve(r, {{"flag", "1"}, {"mode", "b"}}).result.ok);
+	const Result unk = ValidateConfig(r, {{"nosuch", Value::String("1")}}, false);
+	KT1_CHECK(unk.ok && unk.unknown.count("nosuch") == 1 && unk.config.count("nosuch") == 0);
+	for (Option& o : r.options) if (o.id == "mode") o.fallback = Value::String("c");
+	const Result fb = ValidateConfig(r, {{"mode", Value::String("z")}}, false);
+	KT1_CHECK(fb.ok && fb.config.at("mode") == Value::String("c"));
 }
 
 KT1_CASE("MCH-CORE-TEXT", "numbers read and print as the engine's Lua: whole numbers as %i, tonumber with spaces and hex") {

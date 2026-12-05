@@ -108,6 +108,7 @@ struct Option {
 	OptionKind kind = OptionKind::Enum;
 	std::vector<Value> domain;
 	Value def;
+	Value fallback;                  // MCH-001 v2 R3: the value an out-of-domain one becomes; Nil: the default
 	bool sim = false;
 	bool locks = false;
 	bool unrated = false;
@@ -179,6 +180,7 @@ struct Result {
 	Error err;
 	Config config;
 	bool rated = false;
+	Config unknown;                  // MCH-001 v2 R3: ids the registry does not know, stored with no effect
 };
 
 // table.concat of values using the VM's numeric spelling.
@@ -202,37 +204,23 @@ inline bool Rated(const Registry& r, const Config& config) {
 	return true;
 }
 
-// mch_logic L.ValidateConfig (MCH-001 R2..R4)
+// mch_logic L.ValidateConfig (MCH-001 v2 R2..R4, code-read LUA-MCH-01): no configuration is ever refused. An unknown id is
+// stored with no effect; a value outside its option's domain becomes the option's fallback (its default when it has none),
+// each option on its own; a dependent option whose dependency is not met is kept and simply has no effect (R4).
 inline Result ValidateConfig(const Registry& r, const Submitted& submitted, bool lenient) {
 	Result res;
 	Config staged;
 	for (const auto& [id, raw] : submitted) {
 		const Option* opt = r.Find(id);
-		if (opt == nullptr) { res.err = {id, "", "unknown option"}; return res; }
+		if (opt == nullptr) { res.unknown[id] = raw; continue; }
 		const Value v = Coerce(*opt, raw);
-		if (!InDomain(*opt, v) && !(lenient && !v.IsNil())) {
-			res.err = {id, "", "value " + Text(raw, r.formatNumber) + " is outside the domain"};
-			return res;
-		}
-		staged[id] = v;   // a nil coerce under lenient never gets here
+		if (InDomain(*opt, v) || (lenient && !v.IsNil())) staged[id] = v;
+		else staged[id] = opt->fallback.IsNil() ? opt->def : opt->fallback;
 	}
 	Config config;
 	for (const Option& o : r.options) {
 		const auto it = staged.find(o.id);
 		config[o.id] = (it != staged.end() && !it->second.IsNil()) ? it->second : o.def;   // R2
-	}
-	for (const Option& o : r.options) {   // R4
-		if (!o.hasRequires) continue;
-		const Requires& rq = o.req;
-		const Value& v = config[o.id];
-		const bool needs = rq.hasWhenValue ? Contains(rq.whenValue, v) : (v != o.def);
-		if (!needs) continue;
-		const auto have = config.find(rq.id);
-		const Value h = have == config.end() ? Value::Nil() : have->second;
-		if (!Contains(rq.in, h)) {
-			res.err = {o.id, rq.id, o.id + " = " + Text(v, r.formatNumber) + " is valid only with " + rq.id + " in {" + Concat(rq.in, ", ", r.formatNumber) + "}"};
-			return res;
-		}
 	}
 	res.ok = true;
 	res.rated = Rated(r, config);

@@ -86,7 +86,7 @@ const char* Book::Draw(int32_t t, bool on, int32_t f) {
 	if (on) s.offers.insert(t);
 	else s.offers.erase(t);
 	w.Param(t, "mch_draw_offer", on ? 1.0f : 0.0f, true);
-	if (on && AllOffered()) {
+	if (on && AllOffered() && s.mode != "open") {   // MCH-002 v6 C2: open play never ends, a draw included
 		s.drawAt = f + s.values.endDelay;   // ends end_delay after the last offer
 		w.Log("draw agreed by every army in play, frame " + Num(f));
 		w.Event("draw", f, NONE);
@@ -215,7 +215,7 @@ bool Book::Resign(int32_t team) {
 // ------------------------------------------------------------------ the check
 void Book::DrawStep(int32_t f) {
 	// R5: a defeat removes that army's offer; every army left with an offer standing starts the draw (Q157)
-	if (!s.drawAt && !s.endingAt && !s.offers.empty() && AllHuman() && AllOffered()) {
+	if (!s.drawAt && !s.endingAt && s.mode != "open" && !s.offers.empty() && AllHuman() && AllOffered()) {
 		s.drawAt = f + s.values.endDelay;
 		w.Log("draw agreed by every army in play after a defeat, frame " + Num(f));
 		w.Event("draw", f, NONE);

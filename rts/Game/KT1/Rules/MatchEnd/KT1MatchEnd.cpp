@@ -234,8 +234,14 @@ void MatchEnd::UseValues(const std::string& fixture, bool roster) {
 }
 
 bool MatchEnd::AlliedVictory(int32_t team, bool on) {
-	if (state.proposal || state.endingAt) {
-		LOG("[M1] allied victory change ignored: a victory is proposed");
+	// MCH-002 v6 R3 / MCH-001 v2 R5: accepted while a victory is only proposed (the next check drops the proposal when the
+	// toggle turns it off); ignored once the victory is confirmed, and while team_lock is on
+	if (state.endingAt) {
+		LOG("[M1] allied victory change ignored: the victory is confirmed");
+		return false;
+	}
+	if (MatchOptionsApi::Get("team_lock") == Core::MatchOptions::Value::Bool(true)) {
+		LOG("[M1] allied victory change ignored: team_lock is on");
 		return false;
 	}
 	if (state.inPlay.count(team) == 0) return false;
