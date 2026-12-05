@@ -128,8 +128,17 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 		// then straight to the rally, where the unit rests (R8c: the corner is no stop). Then R10's assisted factory's rest point.
 		const Num rx = f.fx + f1 * DEFAULT_RALLY_AHEAD * SQUARE;
 		const Num rz = f.fz + f2 * DEFAULT_RALLY_AHEAD * SQUARE;
-		const Num side = (rx < f.fx) ? -1 : 1;   // the exit points lie east and west on the map's axes; east first listed
-		orders.push_back(MoveTo(f.fx + side * MOVE_OFF_END * SQUARE, f.fz));
+		// the factory's own exit points, added to its position unrotated ([exit_points].rotate_with_facing false); the move-off goes to the
+		// nearest to the rally and completes as the centre passes the footprint edge on the way (MOVE_OFF_END): the order's goal radius
+		bool has = false;
+		Num best = 0, ex = 0, ez = 0;
+		for (const ExitPoint& pt: f.points) {
+			const Num px = f.fx + pt.side * SQUARE, pz = f.fz + pt.fwd * SQUARE;
+			const Num d = Sq(px - rx) + Sq(pz - rz);
+			if (!has || d < best) { has = true; best = d; ex = px; ez = pz; }   // strict: a tie keeps the first listed
+		}
+		if (!has) { ex = f.fx + ((rx < f.fx) ? -1 : 1) * MOVE_OFF_END * SQUARE; ez = f.fz; }   // DESIGN: a factory without exit points
+		orders.push_back(MoveTo(ex, ez));
 		orders.push_back(MoveTo(rx, rz));
 		if (f.rest) {
 			Num b1 = 0, b2 = 1;
