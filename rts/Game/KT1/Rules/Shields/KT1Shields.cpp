@@ -144,6 +144,7 @@ public:
 		out.push_back(std::move(p));
 	}
 	void RunPass(const std::string&, int frame) override {
+		{ static int n = 0; if (n++ < 6) LOG("[SHTRACE2] RunPass f=%d", frame); }   // TRACE (drop)
 		GameFrame(frame);
 		Flush();
 	}
@@ -364,6 +365,7 @@ private:
 		ShieldsRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const ScopedTimer timer(hashString(r->TimerName().c_str()));
+		{ static int n = 0; if (n++ < 6) LOG("[SHTRACE2] LGameFrame (Lua) f=%d", int(luaL_checkint(L, 1))); }   // TRACE (drop)
 		r->GameFrame(luaL_checkint(L, 1));
 		return Pending(L, r);
 	}
