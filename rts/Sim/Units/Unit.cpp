@@ -2183,9 +2183,18 @@ bool CUnit::AllowedReclaim(CUnit* builder) const
 void CUnit::SetStorage(const SResourcePack& newStorage)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	teamHandler.Team(team)->resStorage -= storage;
+	CTeam* t = teamHandler.Team(team);
+	const SResourcePack old = storage;
+	t->resStorage -= storage;
 	storage = newStorage;
-	teamHandler.Team(team)->resStorage += storage;
+	t->resStorage += storage;
+	// REQ ECO-001 R6: when the maximum falls below the stored amount (a storage unit dies or loses its storage), the stored
+	// amount is cut to the new maximum at once, not at the next team slow update. Only a falling maximum cuts: a unit that
+	// adds no storage (the constructor) leaves the start stores as they are.
+	for (int i = 0; i < SResourcePack::MAX_RESOURCES; ++i) {
+		if (storage[i] < old[i])
+			t->res[i] = std::min(t->res[i], t->resStorage[i]);
+	}
 }
 
 
