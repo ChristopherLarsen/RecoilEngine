@@ -3545,6 +3545,12 @@ void CGroundMoveType::UpdatePos(const CUnit* unit, const float3& moveDir, float3
 	if (!positionStuck && toSquareId(prevSquare) == newPosStartSquare) { return; }
 
 	bool isSquareBlocked = !isSquareOpen(newPos);
+	if (unit->exitFactoryId >= 0) {   // EXITDBG3 (temporary)
+		const bool t1 = pathController.IgnoreTerrain(*md, newPos);
+		const bool t2 = md->TestMoveSquare(virtualObject, newPos, (newPos - unit->pos), true, false, true, nullptr, nullptr, thread);
+		const bool t3 = md->TestMovePositionForObjects(&virtualObject, newPos, gs->GetMtTempNum(thread), thread);
+		LOG("[KT1] EXITDBG3 u %d new %.1f,%.1f blocked %d ignoreTerrain %d square %d objects %d exitZone %d", unit->id, newPos.x, newPos.z, (int)isSquareBlocked, (int)t1, (int)t2, (int)t3, (int)virtualObject.inExitOnlyZone);
+	}
 	if (!isSquareBlocked) {
 		const int2 fullDiffSquare = newSquare - prevSquare;
 		if (fullDiffSquare.x != 0 && fullDiffSquare.y != 0) {
