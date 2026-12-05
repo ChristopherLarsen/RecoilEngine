@@ -60,6 +60,8 @@ void AirAttack::BuildDefs() {
 }
 
 void AirAttack::LuaPasses(std::vector<LuaPass>& out) const {
+	// the registry lists the passes before Start(): read the defs now, or the passes are never listed (MOV-016 R7, R9: gunships did not circle)
+	if (state.circleDefs.empty() && state.passDefs.empty()) const_cast<AirAttack*>(this)->BuildDefs();
 	if (!state.passDefs.empty()) out.push_back({PASSES, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "UnitCommand"}, {}, {}});   // DESIGN: the gadget layer
 	if (!state.circleDefs.empty()) out.push_back({CIRCLING, 0, {"GameFrame", "UnitCreated", "UnitDestroyed"}, {}, {}});
 }
