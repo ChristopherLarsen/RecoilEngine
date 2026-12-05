@@ -333,8 +333,9 @@ void IntelCoverage::Lists(int32_t f, int32_t turn) {
 		if (const int32_t j = book.SlotOf(u); j != 0 && u % SG != fm) slice.push_back(j);
 	turnList.clear();
 	freshList.clear();
-	if (turn != NONE)
-		for (int32_t p = f % RT; p < SG; p += RT)
+	// REQ INT-005 v12 R3c: one phase for every target: the turn army decides all its targets on the first step of its tick
+	if (turn != NONE && f % RT == 0)
+		for (int32_t p = 0; p < SG; ++p)
 			for (const int32_t j : book.Phase(p))
 				if (const FC::Row* row = IntelFactsApi::RowOf(j); row == nullptr || row->own != turn) turnList.push_back(j);
 	std::vector<bool> in(static_cast<size_t>(book.Count()) + 1, false);
