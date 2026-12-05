@@ -77,6 +77,23 @@ void Walk::HoldWalk(int32_t now, World& world) {
 	}
 }
 
+// REQ ECO-012 v11 R1 (cases A to C, 12.5 s a unit): a factory-built unit paid in full on one settle finishes, and
+// its factory is released, on the next settle, so the unit finishes one settle after its last payment
+void Walk::FinishWalk(int32_t now, World& world) {
+	walk.assign(finishing.begin(), finishing.end());
+	finishing.Clear();
+	for (const UnitId target : walk) {
+		const UnitFacts u = world.Unit(target);
+		if (!u.exists || u.dead || u.progress >= 1) continue;
+		const UnitId maker = BuiltBy(target);      // finishing the unit forgets it
+		world.Note(Column::BuildProgress, target, 0, 1.0f);
+		world.SetBuild(target, u.health, 1.0f);
+		paid.Forget(target);                       // completed: a cancel has nothing to return
+		if (maker != NONE) Release(maker, target, now, world);
+		Push({EventKind::Built, target, maker, NONE, false, now});
+	}
+}
+
 // KT1 hot
 void Walk::BuildWalk(int32_t now, World& world) {
 	walk.assign(builders.begin(), builders.end());
@@ -262,13 +279,21 @@ void Walk::Release(UnitId factory, UnitId target, int32_t now, World& world) {
 void Walk::Advance(UnitId target, float part, int32_t now, World& world) {
 	if (!Valid(target)) return;
 	const UnitFacts u = world.Unit(target);
-	if (!u.exists || u.dead || u.progress >= 1) return;
+	if (!u.exists || u.dead || u.progress >= 1 || finishing.Contains(target)) return;
 	float health = u.health;
 	float progress = u.progress;
 	BuildSteps::Advance(part, values.startHealth, u.maxHealth, health, progress);
 	const UnitId maker = BuiltBy(target);          // finishing the unit forgets it
-	world.Note(Column::BuildProgress, target, 0, progress);
 	world.Note(Column::Health, target, 0, health);
+	// REQ ECO-012 v11 R1: a factory's unit (not a fixed-time army's) finishes on the next settle (FinishWalk); other
+	// builds (ECO-004) finish on this one
+	const UnitFacts m = (maker != NONE) ? world.Unit(maker) : UnitFacts{};
+	if (progress >= 1 && m.exists && Def(m.def).factory && !TeamAt(world.Unit(target).team).isFixed) {
+		world.SetHealth(target, health);
+		finishing.Insert(target);
+		return;
+	}
+	world.Note(Column::BuildProgress, target, 0, progress);
 	world.SetBuild(target, health, progress);
 	if (progress < 1) return;
 	paid.Forget(target);                           // completed: a cancel has nothing to return

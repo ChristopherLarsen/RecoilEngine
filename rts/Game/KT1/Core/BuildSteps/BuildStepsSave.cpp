@@ -175,7 +175,7 @@ void SaveAccess::Save(const Walk& s, Writer& w) {
 	PutSparse(w, s.units, [&fresh](const Walk::Unit& u) { return !(u == fresh); }, [&w](const Walk::Unit& u) { PutUnit(w, u); });
 	for (const Walk::Team& t : s.teams) PutTeam(w, t);
 	for (const Core::SortedIdList* list : {&s.builders, &s.reclaimers, &s.captors, &s.newUnits, &s.holding, &s.full,
-			&s.shownHold, &s.shownWork, &s.shownFull})
+			&s.shownHold, &s.shownWork, &s.shownFull, &s.finishing})
 		PutIds(w, *list);
 	Save(s.latency, w);
 	Save(s.rolloff, w);
@@ -218,7 +218,7 @@ bool SaveAccess::Load(Walk& s, Reader& r) {
 	if (!GetSparse(r, s.units, [&r](Walk::Unit& u) { return GetUnit(r, u); })) return false;
 	for (Walk::Team& t : s.teams) GetTeam(r, t);
 	for (Core::SortedIdList* list : {&s.builders, &s.reclaimers, &s.captors, &s.newUnits, &s.holding, &s.full, &s.shownHold,
-			&s.shownWork, &s.shownFull}) {
+			&s.shownWork, &s.shownFull, &s.finishing}) {
 		list->Clear();
 		if (!GetIds(r, [&](UnitId id) { return s.Valid(id) && list->Insert(id); })) return false;
 	}
