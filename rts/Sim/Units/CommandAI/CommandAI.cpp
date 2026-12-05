@@ -818,6 +818,8 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 }
 
 
+static bool QTraced(const CUnit* u) { return u != nullptr && u->unitDef != nullptr && u->unitDef->name.rfind("mov_sf15_", 0) == 0; } // TEMP trace [GAPTRACE]
+
 void CCommandAI::GiveCommand(const Command& c, bool fromSynced)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -825,6 +827,8 @@ void CCommandAI::GiveCommand(const Command& c, bool fromSynced)
 }
 void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, bool fromLua)
 {
+	if (QTraced(owner)) LOG("[GAPTRACE] Q f=%d u=%d GiveCommand id=%d opts=%d player=%d synced=%d lua=%d queue=%d", gs->frameNum, owner->id, c.GetID(), int(c.GetOpts()), playerNum, int(fromSynced), int(fromLua), int(commandQue.size())); // TEMP trace [GAPTRACE]
+
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!eventHandler.AllowCommand(owner, c, playerNum, fromSynced, fromLua))
 		return;
@@ -962,6 +966,8 @@ void CCommandAI::ClearTargetLock(const Command &c) {
 
 void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 {
+	if (QTraced(owner)) LOG("[GAPTRACE] Q f=%d u=%d GiveAllowed id=%d opts=%d queue=%d", gs->frameNum, owner->id, c.GetID(), int(c.GetOpts()), int(commandQue.size())); // TEMP trace [GAPTRACE]
+
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (ExecuteStateCommand(c))
 		return;
@@ -1663,6 +1669,8 @@ void CCommandAI::DependentDied(CObject* o)
 
 void CCommandAI::FinishCommand()
 {
+	if (QTraced(owner)) LOG("[GAPTRACE] Q f=%d u=%d FinishCommand front=%d queue=%d", gs->frameNum, owner->id, commandQue.empty()? -999: commandQue.front().GetID(), int(commandQue.size())); // TEMP trace [GAPTRACE]
+
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!commandQue.empty());
 

@@ -1,3 +1,4 @@
+#include <unordered_map>
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
@@ -28,6 +29,15 @@
 // the per-frame approach rate to the top speed that reaches 90 % of it in rise90 seconds
 // TEMP trace [GAPTRACE]: only the MOV-015 fixture kinds (mov_sf15_*)
 static bool GapTraced(const CUnit* u) { return u != nullptr && u->unitDef != nullptr && u->unitDef->name.rfind("mov_sf15_", 0) == 0; }
+static void GapQueueChange(const CUnit* u) { // TEMP trace [GAPTRACE]: every change of queue size or front command, once per frame
+	static std::unordered_map<int, std::pair<int,int>> last;
+	const auto& q = u->commandAI->commandQue;
+	const std::pair<int,int> now = {int(q.size()), q.empty()? -999: q.front().GetID()};
+	auto it = last.find(u->id);
+	if (it == last.end() || it->second != now)
+		LOG("[GAPTRACE] Q f=%d u=%d queueChange size=%d front=%d (was %d/%d)", gs->frameNum, u->id, now.first, now.second, it == last.end()? -1: it->second.first, it == last.end()? -1: it->second.second);
+	last[u->id] = now;
+}
 
 static float RiseRate(float rise90)
 {
@@ -382,6 +392,7 @@ void CSupComAirMoveType::UpdateFlight()
 	const float3& pos = owner->pos;
 	const bool idle = (idleStage != IDLE_NONE);
 
+	if (GapTraced(owner)) GapQueueChange(owner); // TEMP trace [GAPTRACE]
 	if (GapTraced(owner)) // TEMP trace [GAPTRACE]
 		LOG("[GAPTRACE] MOV f=%d u=%d state=%d idleStage=%d idleFrame=%d delayFrames=%.1f queue=%d autoLand=%d dontLand=%d h=%.3f wantedH=%.3f idleH=%.3f", gs->frameNum, owner->id, int(aircraftState), int(idleStage), idleFrame, idleLandDelay, int(owner->commandAI->commandQue.size()), int(autoLand), int(dontLand), pos.y - ReferenceHeight(pos.x, pos.z), wantedHeight, idleHeight);
 
