@@ -356,6 +356,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
 		if (d <= reach) {                                       // R3: below the transport, hand over
+			attachDist[c] = d;
 			for (const auto& [tag, o] : Look(*t)) {
 				if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
 				Give(*t, CMD_REMOVE, {static_cast<float>(tag)});

@@ -38,6 +38,7 @@ public:
 	void Frame(int32_t f);
 
 	Core::Pickup::State state;
+	std::map<int32_t, float> attachDist;   // ORD-013 C: cargo -> the distance at its hand-over step (elmos); read by tests, not saved
 
 private:
 	const Core::Pickup::Kind* KindOf(const CUnit* t) const;
