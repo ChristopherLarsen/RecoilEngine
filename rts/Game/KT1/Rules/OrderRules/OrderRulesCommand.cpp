@@ -304,6 +304,11 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 		case Condition::EndsFerry: {
 			const Core::Orders::State* state = Internal::State();
 			if (state == nullptr || state->givingFerryOrder) return true;
+			// UI-GAP-024 v4 R7, R8: loading (a rider's pickup, a load order) does not end the route
+			const int id = c.GetID();
+			if (id == CMD_LOAD_UNITS || id == Core::Orders::CUSTOM_PICKUP || id == CMD_REMOVE
+			    || (id == CMD_INSERT && c.GetNumParams() >= 2 && static_cast<int>(c.GetParam(1)) == CMD_LOAD_UNITS))
+				return true;
 			const auto slot = state->SlotOf(u.id);
 			if (slot != Core::DenseIndex::NONE && state->ferry[slot].active) Internal::EndFerry(u.id);
 			return true;
