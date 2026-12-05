@@ -268,6 +268,7 @@ bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
 	const float f = Frame();
 	const Store m = world.Mass(t.team);
+	if (c[Kind::FacAir] < 1 && o.FacAt(Kind::FacAir, 1) != NONE && static_cast<float>(c.fac) + 1 >= A.air_factory_as) return false;   // AI-020 R4: the air factory before the next tier
 	for (const Kind kk : {Kind::FacLand, Kind::FacAir, Kind::FacNav}) {
 		const bool nav = kk == Kind::FacNav;
 		const int def = tops.Of(kk) >= 1 ? o.FacAt(kk, tops.Of(kk) + 1) : NONE;
