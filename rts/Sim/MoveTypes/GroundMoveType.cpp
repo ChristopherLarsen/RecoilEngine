@@ -1018,7 +1018,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// supcom (FAC-002 v7 R13): a unit still inside the footprint of the factory that built it moves straight to its goal without a
 	// path (the path search sees the footprint as blocked; coldet lets it through, HandleObjectCollisions); outside, as before
-	if (const CUnit* f = owner->soloBuilder; f != nullptr && f->unitDef->IsFactoryUnit()) {
+	if (const CUnit* f = (owner->exitFactoryId >= 0)? unitHandler.GetUnit(owner->exitFactoryId): nullptr; f != nullptr && f->unitDef->IsFactoryUnit()) {
 		const float hx = f->xsize * (SQUARE_SIZE >> 1), hz = f->zsize * (SQUARE_SIZE >> 1);
 		if (math::fabs(owner->pos.x - f->pos.x) < hx && math::fabs(owner->pos.z - f->pos.z) < hz) {
 			StartMovingRaw(moveGoalPos, moveGoalRadius);
@@ -3058,7 +3058,7 @@ void CGroundMoveType::HandleUnitCollisions(
 
 		// supcom (FAC-002 v7 R13, G0-FACEXIT [footprint].own_unit_blocked false): a unit leaves the footprint of the factory that built it
 		// unstopped; only that factory, and only while the unit's centre is still inside its footprint (outside it, it blocks as for others)
-		if (isCollision && collider->soloBuilder == collidee && collideeUD->IsFactoryUnit()) {
+		if (isCollision && collider->exitFactoryId == collidee->id && collideeUD->IsFactoryUnit()) {
 			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
 			if (std::fabs(collider->pos.x - collidee->pos.x) < hx && std::fabs(collider->pos.z - collidee->pos.z) < hz)
 				continue;

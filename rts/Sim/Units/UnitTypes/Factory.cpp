@@ -215,6 +215,7 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 		return;
 	}
 
+	buildee->exitFactoryId = id;   // supcom (FAC-002 v7 R13)
 	if (!unitDef->canBeAssisted) {
 		buildee->soloBuilder = this;
 		buildee->AddDeathDependence(this, DEPENDENCE_BUILDER);

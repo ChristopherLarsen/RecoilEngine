@@ -286,6 +286,7 @@ public:
 	const DynDamageArray* deathExpDamages = nullptr;
 
 	CUnit* soloBuilder = nullptr;
+	int exitFactoryId = -1;   // supcom (FAC-002 v7 R13): the factory that built this unit; its footprint does not block it while inside
 	CUnit* lastAttacker = nullptr;
 	// transport that the unit is currently in
 	CUnit* transporter = nullptr;
