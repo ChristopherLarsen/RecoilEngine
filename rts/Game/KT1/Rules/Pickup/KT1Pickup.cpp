@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
 #include "Lua/LuaPathFinder.h"
@@ -245,6 +246,13 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	if (cmd == CMD_LOAD_UNITS && p.size() == 1 && KindOf(u) != nullptr && !ferry) {
 		if (other == nullptr || other->unitDef->canfly || other->GetTransporter() != nullptr || !Fits(*u, *other)) return true;
 		Take(id, other->id, shift);
+		return false;
+	}
+	// UI-GAP-024 v4 R7: a land unit's load order onto a ferry marker is the order to use it: it walks to the marker and
+	// waits there (a guard of it), and the route loads it once its transport has stopped (KT1OrdersFerry.cpp)
+	if (cmd == CMD_LOAD_ONTO && p.size() == 1 && other != nullptr && !u->unitDef->canfly && other->team == team
+	    && Orders::UseFerry(Doors::Now(), id, other->id)) {
+		Give(*const_cast<CUnit*>(u), CMD_GUARD, {static_cast<float>(other->id)}, shift ? SHIFT_KEY : 0);
 		return false;
 	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
