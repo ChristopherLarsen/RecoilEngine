@@ -101,8 +101,11 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	if (tr == nullptr) return;
 	if (marker == nullptr) { EndFerry(t); return; }
 	const float mx = marker->pos.x, my = marker->pos.y, mz = marker->pos.z;
-	std::vector<CO::UnitId> guarding;
-	Guarding(tr->team, fr.marker, mx, mz, p.gather, guarding);
+	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
+	std::vector<CO::UnitId> guarding, all;
+	Guarding(tr->team, fr.marker, mx, mz, p.gather, all);
+	std::erase_if(fr.riders, [&](CO::UnitId r) { const CUnit* u = U(r); return u == nullptr || (u->GetTransporter() == nullptr && !GuardsMarker(u, fr.marker)); });
+	for (const CO::UnitId u : all) if (std::binary_search(fr.riders.begin(), fr.riders.end(), u)) guarding.push_back(u);
 	const CCommandQueue& q = tr->commandAI->commandQue;
 	std::vector<CO::UnitId> carried;
 	for (const CUnit::TransportedUnit& tu : tr->transportedUnits) carried.push_back(tu.unit->id);
@@ -112,6 +115,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	facts.queueEmpty = q.empty();
 	facts.frontIsLoad = !q.empty() && q.front().GetID() == CMD_LOAD_UNITS;
 	facts.x = tr->pos.x; facts.z = tr->pos.z;
+	facts.speed = tr->speed.Length2D();
 	facts.markerX = mx; facts.markerZ = mz;
 	std::vector<CO::FerryAction> plan;
 	CO::PlanFerry(fr, facts, World(t), f, p, plan);

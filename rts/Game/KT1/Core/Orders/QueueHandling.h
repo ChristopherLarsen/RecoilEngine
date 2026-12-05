@@ -110,6 +110,7 @@ struct FerryParams {
 	float gather = 0;                // elmos
 	float dropRadius = 0;
 	float returnDistance = 0;
+	float stillSpeed = 0;            // elmos a step
 };
 FerryParams MakeFerryParams(const OrdersConfig& config);
 
@@ -156,6 +157,7 @@ struct FerryFacts {
 	bool queueEmpty = true;
 	bool frontIsLoad = false;
 	float x = 0, z = 0;                 // the transport
+	float speed = 0;                    // the transport's, elmos a step
 	float markerX = 0, markerZ = 0;
 };
 void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& world, Step now, const FerryParams& p,
