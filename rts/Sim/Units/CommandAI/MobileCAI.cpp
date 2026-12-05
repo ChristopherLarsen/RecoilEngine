@@ -2,6 +2,8 @@
 
 
 #include "MobileCAI.h"
+#include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
+#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click
 #include "Lua/SupComTargeting.h" // supcom
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -1003,6 +1005,9 @@ int CMobileCAI::GetDefaultCmd(const CUnit* pointed, const CFeature*)
 	if (owner->CanTransport(pointed))
 		return CMD_LOAD_UNITS;
 	if (pointed->CanTransport(owner))
+		return CMD_LOAD_ONTO;
+	// KT1 hook: UI-GAP-024 v5 R9, a land unit's right-click on its team's ferry marker is the order to use it
+	if (!owner->unitDef->canfly && pointed->team == owner->team && KT1::Orders::IsFerryMarker(KT1::Doors::Now(), pointed->id))
 		return CMD_LOAD_ONTO;
 	if (owner->unitDef->canGuard)
 		return CMD_GUARD;
