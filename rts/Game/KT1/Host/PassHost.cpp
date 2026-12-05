@@ -123,6 +123,7 @@ public:
 			Rule* rule = Of(p);
 			if (rule == nullptr) continue;
 			ScopedTimer t(l.timer);
+			if (p.name == "Shields") { static int n = 0; if (n++ < 40) LOG("[SHTRACE] PassHost this=%p f=%d passes=%d", static_cast<void*>(this), frame, int(PassesOf("GameFrame").list.size())); }   // TRACE (drop)
 			rule->RunPass(p.name, frame);
 			if (PassWatch::Watched(p.name, "GameFrame")) {
 				lua_pushnumber(stack.L, frame);
