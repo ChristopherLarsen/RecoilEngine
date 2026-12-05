@@ -188,6 +188,7 @@ private:
 	void BeginSettle();
 	// WalkBuild.cpp
 	void HoldWalk(int32_t now, World& world);
+	void FinishWalk(int32_t now, World& world);
 	Hold HoldReason(UnitId factory, int32_t now, World& world);
 	bool Holding(UnitId factory, int32_t now, World& world);
 	void BuildWalk(int32_t now, World& world);
@@ -241,6 +242,7 @@ private:
 	Core::SortedIdList shownHold;                  // units whose rules params are shown
 	Core::SortedIdList shownWork;
 	Core::SortedIdList shownFull;
+	Core::SortedIdList finishing;                  // factory-built units paid in full last settle, not yet finished
 	Latency latency;
 	Rolloff rolloff;
 	Paid paid;

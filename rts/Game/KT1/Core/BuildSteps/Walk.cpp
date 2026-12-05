@@ -15,7 +15,7 @@ void Walk::Init(int32_t maxUnits, int32_t teamCount, const Values& v, std::vecto
 	units.assign(static_cast<size_t>(std::max<int32_t>(0, maxUnits)), {});
 	teams.assign(static_cast<size_t>(std::max<int32_t>(0, teamCount)), {});
 	for (Core::SortedIdList* list : {&builders, &reclaimers, &captors, &newUnits, &holding, &full, &shownHold,
-			&shownWork, &shownFull})
+			&shownWork, &shownFull, &finishing})
 		list->Init(maxUnits);
 	latency.Init(maxUnits);
 	rolloff.Init(maxUnits, Times());
@@ -88,7 +88,8 @@ void Walk::Destroyed(UnitId unit) {
 	fresh.holdNow = At(unit).holdNow;
 	fresh.fullNow = At(unit).fullNow;
 	At(unit) = fresh;
-	for (Core::SortedIdList* list : {&builders, &reclaimers, &captors, &newUnits, &shownHold, &shownWork, &shownFull})
+	for (Core::SortedIdList* list : {&builders, &reclaimers, &captors, &newUnits, &shownHold, &shownWork, &shownFull,
+			&finishing})
 		list->Erase(unit);
 	latency.Forget(unit);
 	rolloff.Forget(unit);
@@ -217,6 +218,7 @@ bool Walk::Step(int32_t now, World& world, Pending& out) {
 		StartHealth(world);
 		if (now % values.settleSteps != 0) return false;     // DESIGN: the work is done once per settle
 		BeginSettle();
+		FinishWalk(now, world);
 		HoldWalk(now, world);
 		BuildWalk(now, world);
 		stage = Stage::AfterBuild;
