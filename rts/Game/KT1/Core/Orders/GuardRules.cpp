@@ -127,6 +127,9 @@ FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
 	if (!(dist > p.ferryFar))
 		return plan;
+	// already walking to its place round the marker: keep it (a new plan would turn the place again from where it is now)
+	if (f.frontIsMove && !(DetMath::Dist2(f.frontX - f.gx, f.frontZ - f.gz) > p.ferryFar))
+		return plan;
 	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
 	plan.removeOwnFront = true;
 	plan.move = true;
