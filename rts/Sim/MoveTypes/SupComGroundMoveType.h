@@ -90,11 +90,13 @@ public:
 	bool IsSubmarine() const { return submarine; }
 	bool IsSubmergedOrdered() const { return subOrdered; }
 	bool IsDiving() const;
+	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
+	bool DepthMoving() const;
 
 protected:
 	bool ArrivalAllowed() const override;
 	// SupComHalfRate::PlanOffTick: also no coast poll, make-way or walk-back pending
-	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !wpCoast && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
+	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && !wpCoast && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
 	bool HoldLastLeg() override;
 	bool WantBackTurn() const;
 	bool WantReverse(const float3& wpDir, const float3& ffDir) const override;

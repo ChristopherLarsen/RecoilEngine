@@ -46,6 +46,7 @@ void AirAttack::BuildDefs() {
 		if (ud.id <= 0 || !DefParams::Is(ud, "supcom_air", "1")) continue;
 		const bool winged = DefParams::Is(ud, "supcom_air_winged", "1");
 		const auto share = DefParams::Num(ud, "air_attack_circle_share"), fixed = DefParams::Num(ud, "air_attack_circle_radius");
+		LOG("[AATRACE] def %s winged=%d share=%d fixed=%d transport=%d groundRange=%.1f", ud.name.c_str(), int(winged), int(share.has_value()), int(fixed.has_value()), int(DefParams::Is(ud, "air_transport", "1")), GroundRange(ud));   // TRACE (drop)
 		const float range = (share || fixed) && !winged && !DefParams::Is(ud, "air_transport", "1") ? GroundRange(ud) : 0.0f;
 		if (range > 0) {                   // a fixed radius wins over the share while it is inside the weapon's reach
 			const float r = fixed && *fixed > 0 && *fixed < range ? *fixed : share ? *share * range : std::min(*fixed, range);
@@ -60,10 +61,12 @@ void AirAttack::BuildDefs() {
 }
 
 void AirAttack::LuaPasses(std::vector<LuaPass>& out) const {
+	LOG("[AATRACE] LuaPasses circleDefs=%d passDefs=%d", int(state.circleDefs.size()), int(state.passDefs.size()));   // TRACE (drop)
 	if (!state.passDefs.empty()) out.push_back({PASSES, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "UnitCommand"}, {}, {}});   // DESIGN: the gadget layer
 	if (!state.circleDefs.empty()) out.push_back({CIRCLING, 0, {"GameFrame", "UnitCreated", "UnitDestroyed"}, {}, {}});
 }
 void AirAttack::RunPass(const std::string& name, int frame) {
+	{ static int n = 0; if (n++ < 3) LOG("[AATRACE] RunPass %s f=%d", name.c_str(), frame); }   // TRACE (drop)
 	ScopedTimer t(hashString("KT1::AirAttack"));
 	if (name == CIRCLING) CircleFrame(frame);
 	else PassFrame(frame);
@@ -71,6 +74,7 @@ void AirAttack::RunPass(const std::string& name, int frame) {
 int AirAttack::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first);
 	const bool circles = name == CIRCLING;
+	{ static int n = 0; if (n++ < 12) LOG("[AATRACE] PassCallIn %s %s unit %d", name.c_str(), callin.c_str(), int(unit)); }   // TRACE (drop)
 	if (callin == "UnitCreated") {
 		const int32_t def = lua_toint(L, first + 1);
 		if (circles && state.circleDefs.count(def) != 0) CircleCreated(unit);

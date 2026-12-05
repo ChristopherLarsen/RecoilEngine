@@ -2036,6 +2036,11 @@ bool CSupComGroundMoveType::IsDiving() const
 	return (depthFrames > 0.0f && (gs->frameNum - depthStartFrame) < depthFrames);
 }
 
+bool CSupComGroundMoveType::DepthMoving() const
+{
+	return (submarine && depthFrames > 0.0f && (gs->frameNum - depthStartFrame) <= depthFrames);
+}
+
 void CSupComGroundMoveType::StartDive(bool submerge)
 {
 	const float from = CurrentDepth();
