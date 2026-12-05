@@ -785,6 +785,8 @@ bool CGroundMoveType::Update()
 			: (f != nullptr);
 		if (!inside)
 			owner->exitFactoryId = -1;
+		if (f != nullptr && (gs->frameNum % 6) == 0)   // EXITDBG2 (temporary)
+			LOG("[KT1] EXITDBG2 u %d f %d dpos %.1f,%.1f heading %d wanted %d spd %.2f wspd %.2f raw %d prog %d goal %.0f,%.0f atGoal %d", owner->id, f->id, owner->pos.x - f->pos.x, owner->pos.z - f->pos.z, (int)owner->heading, (int)wantedHeading, currentSpeed, wantedSpeed, (int)useRawMovement, (int)progressState, goalPos.x - f->pos.x, goalPos.z - f->pos.z, (int)atGoal);
 	}
 	if (owner->requestRemoveUnloadTransportId) {
 		owner->unloadingTransportId = -1;
