@@ -17,9 +17,13 @@ constexpr float TRACE = 1e-12f;      // DESIGN: the Lua's bound for a step's mas
 
 bool Latency::Done(UnitId builder, const Call& call) {
 	State& w = work[static_cast<size_t>(builder)];
-	if (w.key.kind == WorkKind::None || !(w.key == call.key) || w.last < call.now - call.settleSteps - 1 || (!call.anySpeed && call.moving)) {
+	const bool moving = !call.anySpeed && call.moving;
+	if (w.key.kind == WorkKind::None || !(w.key == call.key) || w.last < call.now - call.settleSteps - 1 || moving) {
 		w.key = call.key;
-		w.since = call.now;
+		// REQ ORD-006 v3 R2 (case D): the latency counts from the builder's stop. A builder still moving on this
+		// settle stands on the next settle at the earliest, so its clock starts there, not on this moving settle
+		// (that started the work a settle early: 0.20 to 0.27 s after arrival instead of 0.3 s)
+		w.since = moving ? call.now + call.settleSteps : call.now;
 	}
 	w.last = call.now;
 	if (call.immediate) return true;
