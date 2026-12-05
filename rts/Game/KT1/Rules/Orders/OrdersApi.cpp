@@ -104,6 +104,24 @@ bool UseFerry(const SimContext&, int unit, int marker) {
 	return false;
 }
 
+bool IsFerryMarker(const SimContext&, int unit) {
+	const CO::State* s = Internal::State();
+	if (s == nullptr || unit < 0) return false;
+	for (const int32_t t : s->ferryUnits.Ids()) {
+		const Core::DenseIndex::Slot slot = s->SlotOf(t);
+		if (slot != Core::DenseIndex::NONE && s->ferry[slot].active && s->ferry[slot].marker == unit) return true;
+	}
+	return false;
+}
+
+bool EndFerryForLoad(const SimContext&, int transport, int unit) {
+	const CO::FerryRoute* route = Route(transport);
+	if (route == nullptr) return false;
+	if (std::binary_search(route->riders.begin(), route->riders.end(), unit)) return false;
+	Internal::EndFerry(transport);
+	return true;
+}
+
 void NoteGoalCell(const SimContext&, int, const Core::Orders::GoalCellRecord&) {}
 std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(const SimContext&, int) { return {}; }
 
