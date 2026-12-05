@@ -252,6 +252,7 @@ private:
 		const SimContext c{f, Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
 		book.Expire(f);
 		book.Crossing(state, f, world, world);
+		{ static int n3 = 0; if (n3++ < 30) LOG("[SHTRACE2] GameFrame enter f=%d this=%p shields=%d", f, static_cast<void*>(this), int(state.shields.size())); }   // TRACE (drop)
 		for (SH::Shield& s : state.shields) StepOne(c, s);
 	}
 
@@ -275,6 +276,7 @@ private:
 			static std::map<int, std::pair<int, int>> trCalls;
 			auto& tc = trCalls[s.unit];
 			if (tc.first == c.frame) ++tc.second; else { tc.first = c.frame; tc.second = 1; }
+			if (d.regen > 0 && tc.second > 1) { static int n2 = 0; if (n2++ < 20) LOG("[SHTRACE2] this=%p statePtr=%p shieldsSize=%d s=%p unit=%d frame=%d call=%d", static_cast<void*>(this), static_cast<void*>(&state), int(state.shields.size()), static_cast<void*>(&s), s.unit, c.frame, tc.second); }
 			if (d.regen > 0 && (c.frame % 15 == 0 || tc.second > 1))
 				LOG("[SHTRACE] f=%d gameFrame=%d unit=%d sps=%d GAME_SPEED=%d calls=%d frac=%.3f hasFrac=%d hp %.2f -> %.2f regen=%.1f up=%d decaying=%d upkeepReq=%d", c.frame, gs->frameNum, s.unit, int(state.stepsPerSecond), int(GAME_SPEED), tc.second, in.powerFraction, int(s.hasFrac), trHealth, s.health, d.regen, int(s.up), int(s.decaying), int(in.upkeepRequested));
 		}
