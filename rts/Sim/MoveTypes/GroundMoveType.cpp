@@ -3047,6 +3047,14 @@ void CGroundMoveType::HandleUnitCollisions(
 
 		const bool isStatic = (!collideeMobile && !collideeUD->IsAirUnit()) || (!pushCollider && !pushCollidee);
 
+		// supcom (FAC-002 v7 R13, G0-FACEXIT [footprint].own_unit_blocked false): a unit leaves the footprint of the factory that built it
+		// unstopped; only that factory, and only while the unit's centre is still inside its footprint (outside it, it blocks as for others)
+		if (isCollision && collider->soloBuilder == collidee && collideeUD->IsFactoryUnit()) {
+			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
+			if (std::fabs(collider->pos.x - collidee->pos.x) < hx && std::fabs(collider->pos.z - collidee->pos.z) < hz)
+				continue;
+		}
+
 		if (isCollision && isStatic) {
 			// building (always axis-aligned, possibly has a yardmap)
 			// or semi-static collidee that should be handled as such
