@@ -141,7 +141,7 @@ public:
 		out.push_back(std::move(p));
 	}
 	void RunPass(const std::string&, int frame) override {
-		GameFrame(frame);
+		Step(frame);
 		Flush();
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
@@ -244,7 +244,8 @@ private:
 		return cur >= returnRatio * cap;
 	}
 
-	void GameFrame(int32_t f) {
+	// not named GameFrame: that would override Rule::GameFrame, and the registry would run the step again beside the pass (every shield stepped twice a frame, CMB-009)
+	void Step(int32_t f) {
 		const Core::SimHost::EventBatch none;
 		const SimContext c{f, Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
 		book.Expire(f);
@@ -351,7 +352,7 @@ private:
 		ShieldsRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const ScopedTimer timer(hashString(r->TimerName().c_str()));
-		r->GameFrame(luaL_checkint(L, 1));
+		r->Step(luaL_checkint(L, 1));
 		return Pending(L, r);
 	}
 
