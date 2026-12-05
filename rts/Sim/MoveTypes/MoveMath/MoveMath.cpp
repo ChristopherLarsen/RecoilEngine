@@ -252,6 +252,16 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 	// same if obstacle is not currently marked on blocking-map
 	if (!collidee->IsBlocking())
 		return true;
+	// supcom (FAC-002 v7 R13): the factory that built a unit does not block it while the unit's centre is inside its footprint, so it
+	// paths out through the side; only that factory and only while inside (outside, it blocks as for every other unit)
+	if (collider->unit != nullptr && collider->moveDef != nullptr) {
+		const CUnit* u = static_cast<const CUnit*>(collider->unit);   // a mover with a move def is a unit
+		if (u->soloBuilder == collidee) {
+			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
+			if (math::fabs(u->pos.x - collidee->pos.x) < hx && math::fabs(u->pos.z - collidee->pos.z) < hz)
+				return true;
+		}
+	}
 
 	// remaining conditions under which obstacle does NOT block unit
 	// only reachable from stand-alone PE invocations or GameHelper
