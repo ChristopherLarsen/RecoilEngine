@@ -599,6 +599,16 @@ private:
 		if (key == "health") s->health = luaL_checkfloat(L, 3);
 		else if (key == "regenAt") s->regenAt = luaL_checkint(L, 3);
 		else if (key == "up") s->up = lua_toboolean(L, 3);
+		else if (key == "collapsed") s->collapsed = lua_toboolean(L, 3);
+		else if (key == "short") s->shortage = lua_toboolean(L, 3);
+		else if (key == "wantOn") s->wantOn = lua_toboolean(L, 3);
+		else if (key == "upAt") s->upAt = lua_isnumber(L, 3) ? lua_toint(L, 3) : NONE;            // nil: not set
+		else if (key == "decaying") s->decaying = lua_isnumber(L, 3) ? lua_toint(L, 3) : NONE;   // nil: not decaying
+		else if (key == "reason") {
+			const std::string v = lua_isstring(L, 3) ? lua_tostring(L, 3) : "";
+			s->reason = v == "collapsed" ? SH::Reason::Collapsed : v == "carried" ? SH::Reason::Carried
+			          : v == "drained" ? SH::Reason::Drained : v == "off" ? SH::Reason::Off : SH::Reason::None;
+		}
 		else luaL_error(L, "KT1.Shields.Set: no field %s", key.c_str());
 		return 0;
 	}
