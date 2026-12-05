@@ -104,7 +104,7 @@ void EndEmptyBatch(Table& table, int transport) {
 
 const CCommandQueue* FactoryQueue(const CUnit& u) {
 	const CFactoryCAI* factory = dynamic_cast<const CFactoryCAI*>(u.commandAI);
-	return (factory == nullptr) ? nullptr : &factory->newUnitCommands;
+	return (factory == nullptr) ? nullptr : &factory->commandQue;   // the build queue (newUnitCommands are the orders its units get)
 }
 
 int32_t Builds(const CUnit& u) {
