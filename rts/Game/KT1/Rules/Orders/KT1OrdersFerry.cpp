@@ -104,8 +104,9 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	const float mx = marker->pos.x, my = marker->pos.y, mz = marker->pos.z;
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding, all;
-	// DESIGN: a rider counts as waiting beside the marker within the guard standoff + 2 map units (R7: "wait beside it")
-	const float beside = (Config().ferry.guard_standoff_max_mu + 2.0f) * Config().elmos_per_mu;
+	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
+	// within ferry_board_start, those still walking to the marker included
+	const float beside = 1.0e15f;
 	Guarding(tr->team, fr.marker, mx, mz, beside, all);
 	int32_t boarding = 0;
 	std::erase_if(fr.riders, [&](CO::UnitId r) {
