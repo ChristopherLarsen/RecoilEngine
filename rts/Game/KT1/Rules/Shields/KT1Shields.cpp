@@ -28,6 +28,9 @@
 // Determinism: flights ascending projectile id; shields ascending unit id; units in a sphere in the engine's quad order.
 // Doc:        game-build docs/engine/rules/shields.md
 
+#include <map>
+#include "System/Log/ILog.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "ShieldsWorld.h"
 
 #include <cstdlib>
@@ -266,7 +269,15 @@ private:
 			in.powerFraction = Economy::PowerFraction(c, u->team);
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
+		const float trHealth = s.health;
 		SH::StepShield(state, s, c.frame, in);
+		{   // TRACE (drop): calls per frame, rate, fraction
+			static std::map<int, std::pair<int, int>> trCalls;
+			auto& tc = trCalls[s.unit];
+			if (tc.first == c.frame) ++tc.second; else { tc.first = c.frame; tc.second = 1; }
+			if (d.regen > 0 && (c.frame % 15 == 0 || tc.second > 1))
+				LOG("[SHTRACE] f=%d gameFrame=%d unit=%d sps=%d GAME_SPEED=%d calls=%d frac=%.3f hasFrac=%d hp %.2f -> %.2f regen=%.1f up=%d decaying=%d upkeepReq=%d", c.frame, gs->frameNum, s.unit, int(state.stepsPerSecond), int(GAME_SPEED), tc.second, in.powerFraction, int(s.hasFrac), trHealth, s.health, d.regen, int(s.up), int(s.decaying), int(in.upkeepRequested));
+		}
 		const int flick = s.decaying != NONE ? 1 : 0;
 		SetParam(*u, "shield_health", s.health);   // hud_bars, hud_strip, hud_unitpanel
 		SetParam(*u, "shield_up", s.up ? 1.0f : 0.0f);

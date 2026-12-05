@@ -13,6 +13,7 @@
 // KT1 lint: allow direct-write the gadgets' writes; the rule has no check mode
 #pragma GCC optimize("fp-contract=off")
 
+#include "System/Log/ILog.h"
 #include <algorithm>
 #include <cstring>
 
@@ -54,6 +55,7 @@ AirAttack* AirAttack::Find() {
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<AirAttack*>(r) : nullptr;
 }
 void AirAttack::Start() {
+	LOG("[AATRACE] Start");   // TRACE (drop)
 	CTimeProfiler::RegisterTimer("KT1::AirAttack");
 	BuildDefs();
 }
@@ -120,6 +122,7 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& t, 
 		s.since = f;
 	}
 	if (!s.ownGoal) s.ownGoal = SetMove(u, "supcomLuaAttackGoal", true);
+	if (f % 30 == 0) LOG("[AATRACE] Turn f=%d unit=%d ownGoal=%d moveTypeIsHover=%d", f, u.id, int(s.ownGoal), int(dynamic_cast<CHoverAirMoveType*>(u.moveType) != nullptr));   // TRACE (drop)
 	float r = d.radius;
 	if (d.drift >= 0) r = r + d.drift * (0.5f - 0.5f * math::cos(2.0f * math::PI * static_cast<float>(f - s.since) / v.driftSteps));   // DESIGN: it drifts out and back
 	const float a = math::atan2(ux - tx, uz - tz);
@@ -152,6 +155,7 @@ void AirAttack::CircleFrame(int32_t f) {
 		if (CUnit* u = Doors::Unit(id)) TakeNext(*u, it->second);
 	}
 	if (f % state.values.period != 0) return;
+	if (f % 30 == 0) LOG("[AATRACE] f=%d circles=%d circleDefs=%d period=%d", f, int(state.circles.size()), int(state.circleDefs.size()), int(state.values.period));   // TRACE (drop)
 	for (const int32_t id : keys) {
 		const auto it = state.circles.find(id);
 		CUnit* u = Doors::Unit(id);
@@ -161,6 +165,7 @@ void AirAttack::CircleFrame(int32_t f) {
 		const CCommandQueue& q = Doors::Queue(*u);
 		const bool attack = !q.empty() && q.front().GetID() == CMD_ATTACK && q.front().GetNumParams() == 1;
 		CUnit* t = attack ? Doors::Unit(static_cast<int32_t>(q.front().GetParam(0))) : nullptr;
+		if (f % 30 == 0) LOG("[AATRACE] f=%d unit=%d queue=%d front=%d params=%d attack=%d target=%d grounded=%d ownGoal=%d radius=%.1f height=%.1f drift=%.1f pos=(%.0f,%.0f,%.0f)", f, id, int(q.size()), q.empty() ? -1 : int(q.front().GetID()), q.empty() ? -1 : int(q.front().GetNumParams()), int(attack), t != nullptr ? t->id : -1, t != nullptr ? int(Grounded(*t)) : -1, int(it->second.ownGoal), d->second.radius, d->second.height, d->second.drift, u->pos.x, u->pos.y, u->pos.z);   // TRACE (drop)
 		if (t != nullptr && Grounded(*t)) Turn(*u, it->second, d->second, *t, f);
 		else StopTurn(*u, it->second, d->second, f);
 	}

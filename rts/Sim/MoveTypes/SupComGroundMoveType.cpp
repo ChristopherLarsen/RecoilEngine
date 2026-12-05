@@ -2041,6 +2041,7 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	const float from = CurrentDepth();
 	const float to = submerge? diveDepth: 0.0f;
 
+	LOG("[DIVETRACE] f=%d u=%d StartDive(%d) from %.3f to %.3f diveDepth %.2f diveFrames %.1f", gs->frameNum, owner->id, int(submerge), from, to, diveDepth, diveFrames);   // TRACE (drop)
 	subOrdered = submerge;
 	depthFrom = from;
 	depthTo = to;
@@ -2227,6 +2228,7 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7)
 		const float floor = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
 		const float height = std::max(floor + floorClearance, -CurrentDepth());
+		if (IsDiving() && gs->frameNum % 10 == 0) LOG("[DIVETRACE] f=%d u=%d AdjustPosToWaterLine height %.3f floor %.3f clearance %.3f depth %.3f posY %.3f", gs->frameNum, owner->id, height, floor, floorClearance, CurrentDepth(), owner->pos.y);   // TRACE (drop)
 		owner->Move(UpVector * (height - owner->pos.y), true);
 		return;
 	}
@@ -2295,6 +2297,8 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 
 bool CSupComGroundMoveType::Update()
 {
+	if (submarine && (gs->frameNum % 10 == 0 || IsDiving()))   // TRACE (drop)
+		LOG("[DIVETRACE] f=%d u=%d Update: diving=%d subOrdered=%d depth=%.3f posY=%.3f depthFrom=%.2f depthTo=%.2f frames=%.1f start=%d progress=%d", gs->frameNum, owner->id, int(IsDiving()), int(subOrdered), CurrentDepth(), owner->pos.y, depthFrom, depthTo, depthFrames, int(depthStartFrame), int(progressState));
 	// diagnosis (PTH-004-E): with the footprint on impassable squares, where the unit was moved: between updates (the
 	// collision pass) or in this update
 	const float3 updStart = owner->pos;
