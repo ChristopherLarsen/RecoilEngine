@@ -331,6 +331,13 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 	if (f.frontIsLoad) return;
 	// UI-GAP-024 v4 R7: nothing loads until the transport has stopped at its wait spot beside the marker
 	if (!f.queueEmpty || f.speed > p.stillSpeed) return;
+	// and the first load waits for that spot: still where it was given the order, it goes there first (riders count
+	// wherever they are, so stopped anywhere else it would load them there)
+	if (carried == 0 && f.boarding == 0) {
+		float sx = 0, sz = 0;
+		WaitSpot(f, p, sx, sz);
+		if (ReturnNeeded(f.x, f.z, sx, sz, p)) { out.push_back({K::MoveBack, NO_UNIT, 0, false}); return; }
+	}
 	std::vector<UnitId> taken, left;
 	world.SelectLoad(route.waiting, taken, left);
 	if (!taken.empty()) {

@@ -293,6 +293,7 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-LOAD", "on mode: one load each in the waiting ord
 	std::vector<FerryAction> out;
 	const std::vector<UnitId> g1 = {9};
 	FerryFacts f;
+	f.x = p.waitDistance;   // at its wait spot (R7: the first load waits for it)
 	f.guarding = g1;
 	f.frontIsLoad = true;   // loading: nothing yet
 	PlanFerry(r, f, w, 10, p, out);
