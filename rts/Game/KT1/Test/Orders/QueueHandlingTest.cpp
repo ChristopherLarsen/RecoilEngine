@@ -349,7 +349,7 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-DONE", "on mode: stop each trip unit set down, th
 	KT1_CHECK(out[1] == (FerryAction{K::Stop, 11, 0, false}));
 	KT1_CHECK(out[2] == (FerryAction{K::MoveBack, NO_UNIT, 0, false}));
 	KT1_CHECK(!r.onTrip && r.trip.empty());
-	f.x = 0;                // at the marker: nothing
+	f.x = p.waitDistance;   // at its wait spot beside the marker (UI-GAP-024 R6): nothing
 	PlanFerry(r, f, w, 210, p, out);
 	KT1_CHECK(out.empty());
 }
@@ -477,7 +477,8 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-DELAY", "on mode: not full, stopped, none waiting
 	const std::vector<UnitId> cargo = {4};
 	FerryFacts f;
 	f.carried = cargo;
-	f.queueEmpty = true;    // stopped at the marker: no move back
+	f.queueEmpty = true;    // stopped at its wait spot: no move back
+	f.x = p.waitDistance;
 	const Step last = 100;
 	r.lastLoad = last;
 	r.loaded = 1;

@@ -21,6 +21,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Map/Ground.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/EventClient.h"
@@ -130,7 +131,9 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
 			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p); break;
 			case K::MoveBack: {
-				const float to[POINT] = {mx, my, mz};
+				float wx = mx, wz = mz;
+				CO::WaitSpot(facts, p, wx, wz);
+				const float to[POINT] = {wx, CGround::GetHeightReal(wx, wz), wz};
 				FerryOrder(s, t, CMD_MOVE, to, 0);
 				break;
 			}
