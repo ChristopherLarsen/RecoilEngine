@@ -257,7 +257,9 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
 		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team || !Fits(*other, *u)) return true;
-		Orders::EndFerryForLoad(Doors::Now(), other->id, id);   // UI-GAP-024 v5 R10: a load onto a ferrying transport ends its route
+		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
+		// that replaces the queue ends the route (R10)
+		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift)) return false;
 		Take(other->id, id, state.jobs.count(other->id) > 0);
 		return false;
 	}

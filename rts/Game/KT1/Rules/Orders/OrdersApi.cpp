@@ -114,12 +114,13 @@ bool IsFerryMarker(const SimContext&, int unit) {
 	return false;
 }
 
-bool EndFerryForLoad(const SimContext&, int transport, int unit) {
+bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued) {
 	const CO::FerryRoute* route = Route(transport);
 	if (route == nullptr) return false;
 	if (std::binary_search(route->riders.begin(), route->riders.end(), unit)) return false;
+	if (queued) return true;
 	Internal::EndFerry(transport);
-	return true;
+	return false;
 }
 
 void NoteGoalCell(const SimContext&, int, const Core::Orders::GoalCellRecord&) {}
