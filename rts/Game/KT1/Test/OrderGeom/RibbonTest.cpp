@@ -197,6 +197,7 @@ KT1_CASE("RIBBON-EMIT", "one tank, move then fight, flat ground: node, a piece p
 	const Instance& p1 = b.inst[1];
 	KT1_CHECK(p1[13] == 0 && p1[15] == 1 && p1[16] == 1 && Near(p1[12], 4));   // follow, leg 1, half width ThinHalf(20) = 4
 	KT1_CHECK(p1[4] == 400 && Near(p1[7], 300));                                // to the waypoint, u = 300 elmos
+	KT1_CHECK(p1[17] == SHAPE_MOVE_LINE);                                       // UI-153 v10 R18: a move leg's piece is marked
 	const Instance& m1 = b.inst[2];
 	KT1_CHECK(m1[13] == 1 && m1[17] == 120 && Near(m1[12], 8.5f) && m1[4] == 401);  // move decal, heading +x in p1
 	KT1_CHECK(b.inst[3][15] == 0 && b.inst[3][16] == 2 && b.inst[4][17] == 122); // fight: not followed, leg 2, attack-move decal

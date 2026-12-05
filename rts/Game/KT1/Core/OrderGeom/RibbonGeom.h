@@ -59,6 +59,8 @@ struct RibbonLook {
 constexpr int NF = 24;              // floats per instance (orderline_geom NF)
 constexpr int SHAPE_DOT = 2;        // hud_orderribbons SHAPE_DOT, orderline_geom NODE_SHAPE and SHAPE_DEFAULT (a dot), DESIGN
 constexpr int SHAPE_BUILD = 105;    // Kinds' SHAPE_BUILD: mobile build shares the repair marker (UI-153 v5 R2)
+constexpr int SHAPE_MOVE_LINE = 100;   // a move leg's ribbon pieces carry it in ext.y: the shader draws them with the move line's look (UI-153 v10 R18)
+constexpr int CMD_MOVE = 10;       // DESIGN: the engine's CMD.MOVE
 
 // GEOM.GroupScale, LineHalf, ThinHalf (UI-151, path-lines-4 item 2)
 inline LuaNumber GroupScale(int n, const RibbonLook& look) {

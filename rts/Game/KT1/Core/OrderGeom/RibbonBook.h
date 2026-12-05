@@ -631,7 +631,9 @@ private:
 				const LuaNumber hy = lead.hasAir ? f.front().y : ground(headX, headZ);
 				EmitNode(tmp, look, headX, hy, headZ, col, markW, g.n == 1);
 			}
+			const size_t pieces = tmp.size();
 			EmitRibbon(tmp, look, f, lcol, static_cast<LuaNumber>(li), wl, false, 0, i == 0, 0);
+			if (leg.id == CMD_MOVE) for (size_t k = pieces; k < tmp.size(); ++k) tmp[k][17] = SHAPE_MOVE_LINE;   // UI-153 v10 R18: ext.y marks the move line
 			if (leg.build && !leg.closing) {                          // UI-153 v6 R13: the site's footprint outlined
 				LuaNumber hx = 0, hz = 0;
 				rd.Footprint(-leg.id, hx, hz);

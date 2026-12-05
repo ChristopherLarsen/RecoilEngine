@@ -26,6 +26,8 @@ uniform vec4 look;                    // hovered key, elmos per pixel (0: unknow
 uniform vec4 lineI;                   // line opacity: normal, selected, hovered (item 6: the only thing that changes it)
 uniform vec4 glowI;                   // glow opacity: normal, selected, hovered (item 5)
 uniform vec4 markI;                   // marker opacity: normal, selected, hovered (item 7)
+uniform vec4 moveL;                   // UI-153 v10 R18 move line: body half width, total half width (elmos), opacity normal, selected
+uniform vec4 moveC;                   // UI-153 v10 R18 move line: colour
 out vec4 vCol;
 out vec4 vUV;
 flat out vec4 vPar;
@@ -39,6 +41,9 @@ void main() {
 	// item 8: the least on-screen width scales with the line's own (group) width: a heavy line stays heavier far out
 	float w = max(par.x * mix(0.4, 1.0, ribbon) * tune.x, zoom.x * max(1.0, par.x / zoom.y));
 	if (look.y > 0.0 && par.y < 0.5) w = min(w, 4.000 * look.y);   // owner review 2026-11-13: a line strip is at most 4 px half width on screen, DESIGN
+	// UI-153 v10 R18: a move leg's piece (ext.y 100) is a ground strip of the pack's width (no glow, no cap, no group growth), not under 1.5 px
+	bool mv = par.y < 0.5 && abs(ext.y - 100.0) < 0.5;
+	if (mv) w = max(moveL.y * tune.x, zoom.x);
 	vec3 a = p0.xyz, b = p1.xyz;
 	float u0 = p0.w;
 	vec3 pos;
@@ -86,7 +91,7 @@ void main() {
 		if (ext.y > 0.5) pos.z += w * cn.y; else pos.x += w * cn.y;
 	} else {                            // ribbon piece or arrowhead: a to b, w to each side, in the ground plane
 		if (par.y > 1.5) { w = par.x * grow * tune.x; a = b - (b - a) * grow; }   // arrowhead: grown about its tip
-		else if (ribbon > 0.5 || ext.z > 0.5) glowW = params.z;                   // item 5: room for the glow
+		else if (!mv && (ribbon > 0.5 || ext.z > 0.5)) glowW = params.z;          // item 5: room for the glow
 		vec2 d = b.xz - a.xz;
 		float len = max(length(d), 0.001);
 		d /= len;
@@ -101,7 +106,7 @@ void main() {
 			}
 		}
 		// path-lines-4 item 3: each ribbon piece reaches w past its ends, so a bend is a round join (no gap, no pinch)
-		float reach = (ribbon > 0.5 && par.y < 0.5 && ext.z < 0.5) ? w : 0.0;
+		float reach = (!mv && ribbon > 0.5 && par.y < 0.5 && ext.z < 0.5) ? w : 0.0;   // R18: the translucent move line's pieces never overlap
 		vec3 dd = vec3(d.x, 0.0, d.y) * reach;
 		pos = mix(eaten ? a : a - dd, b + dd, cn.x);
 		pos.xz += vec2(-d.y, d.x) * w * glowW * cn.y;
@@ -115,7 +120,8 @@ void main() {
 	// 0.87 / 1.0 when selected or hovered; every other line at the state's value (0.20 / 0.87 / 1.0)
 	float A = (col.a < 0.999 && state == 0) ? col.a : I;
 	if (abs(col.a - 0.5) < 0.01) A = I * 0.55;            // UI-153 v7 R16: a build leg is translucent (alpha 0.5 marks it), the ground shows through
-	vCol = vec4(col.rgb, A * tune.y);       // UI-153 v7 R14: the icon takes its line's family hue, not white
+	if (mv) A = state == 2 ? lineI[2] : (state == 1 ? moveL.w : moveL.z);   // UI-153 v10 R18: selected and normal opacity
+	vCol = vec4(mv ? moveC.rgb : col.rgb, A * tune.y);   // UI-153 v7 R14: the icon takes its line's family hue, not white; R18 the move line's colour
 	vUV = vec4(uv, cn);
 	vPar = vec4(w, par.y, par.z * max(ribbon, step(0.5, ext.z)) * tune.z, ribbon);
 	vShape = vec4(ext.y, ext.z, glowI[state] * tune.y, glowW);
@@ -127,6 +133,7 @@ const char* const FS_PLAIN = R"GLSL(#version 430 core
 uniform vec4 params;
 uniform sampler2D icons;              // the HUD icon atlas (item 7: the order's own button symbol)
 uniform vec4 atlas;                   // atlas width, height, cell (px)
+uniform vec4 moveL;                   // UI-153 v10 R18 move line: body half width, total half width (elmos), opacity normal, selected
 in vec4 vCol;
 in vec4 vUV;
 flat in vec4 vPar;
@@ -186,6 +193,19 @@ void main() {
 	float a = vCol.a;
 	if (kind < 0.5) {
 		float v = abs(vUV.y);
+		if (abs(vShape.x - 100.0) < 0.5) {   // UI-153 v10 R18: the move line, one continuous translucent strip: a solid body with a
+			// slightly brighter rim on both edges, then a soft fringe falling to nothing at the total width (DESIGN: rim and fringe shapes)
+			float body = moveL.x / max(moveL.y, 1e-4);          // the body's edge across, in strip half widths
+			float px = max(fwidth(v), 1e-4);
+			float inBody = clamp((body - v) / px + 0.5, 0.0, 1.0);
+			float fringe = clamp((1.0 - v) / max(1.0 - body, 1e-4), 0.0, 1.0);
+			float rim = inBody * smoothstep(body - 1.5 * px, body - 0.5 * px, v);
+			float al = a * (inBody * (1.0 + 0.3 * rim) + (1.0 - inBody) * fringe);   // DESIGN: the rim 30 % more opaque
+			if (al < 0.004) discard;
+			vec3 mc = mix(c, vec3(1.0), 0.25 * rim);                                  // DESIGN: and 25 % lighter
+			fragColor = vec4(mc, al);
+			return;
+		}
 		if (vPar.w < 0.5 && vShape.y < 0.5) {   // path style: a plain line with a dark rim (as before)
 			float edge = 1.0 - smoothstep(0.82, 1.0, v);
 			fragColor = vec4(mix(c, c * 0.3, smoothstep(0.5, 0.9, v)), 0.8 * a * edge);
@@ -288,6 +308,8 @@ uniform vec4 look;                    // hovered key, elmos per pixel (0: unknow
 uniform vec4 lineI;                   // line opacity: normal, selected, hovered (item 6: the only thing that changes it)
 uniform vec4 glowI;                   // glow opacity: normal, selected, hovered (item 5)
 uniform vec4 markI;                   // marker opacity: normal, selected, hovered (item 7)
+uniform vec4 moveL;                   // UI-153 v10 R18 move line: body half width, total half width (elmos), opacity normal, selected
+uniform vec4 moveC;                   // UI-153 v10 R18 move line: colour
 out vec4 vCol;
 out vec4 vShadow;
 out vec4 vUV;
@@ -302,6 +324,9 @@ void main() {
 	// item 8: the least on-screen width scales with the line's own (group) width: a heavy line stays heavier far out
 	float w = max(par.x * mix(0.4, 1.0, ribbon) * tune.x, zoom.x * max(1.0, par.x / zoom.y));
 	if (look.y > 0.0 && par.y < 0.5) w = min(w, 4.000 * look.y);   // owner review 2026-11-13: a line strip is at most 4 px half width on screen, DESIGN
+	// UI-153 v10 R18: a move leg's piece (ext.y 100) is a ground strip of the pack's width (no glow, no cap, no group growth), not under 1.5 px
+	bool mv = par.y < 0.5 && abs(ext.y - 100.0) < 0.5;
+	if (mv) w = max(moveL.y * tune.x, zoom.x);
 	vec3 a = p0.xyz, b = p1.xyz;
 	float u0 = p0.w;
 	vec3 pos;
@@ -349,7 +374,7 @@ void main() {
 		if (ext.y > 0.5) pos.z += w * cn.y; else pos.x += w * cn.y;
 	} else {                            // ribbon piece or arrowhead: a to b, w to each side, in the ground plane
 		if (par.y > 1.5) { w = par.x * grow * tune.x; a = b - (b - a) * grow; }   // arrowhead: grown about its tip
-		else if (ribbon > 0.5 || ext.z > 0.5) glowW = params.z;                   // item 5: room for the glow
+		else if (!mv && (ribbon > 0.5 || ext.z > 0.5)) glowW = params.z;          // item 5: room for the glow
 		vec2 d = b.xz - a.xz;
 		float len = max(length(d), 0.001);
 		d /= len;
@@ -364,7 +389,7 @@ void main() {
 			}
 		}
 		// path-lines-4 item 3: each ribbon piece reaches w past its ends, so a bend is a round join (no gap, no pinch)
-		float reach = (ribbon > 0.5 && par.y < 0.5 && ext.z < 0.5) ? w : 0.0;
+		float reach = (!mv && ribbon > 0.5 && par.y < 0.5 && ext.z < 0.5) ? w : 0.0;   // R18: the translucent move line's pieces never overlap
 		vec3 dd = vec3(d.x, 0.0, d.y) * reach;
 		pos = mix(eaten ? a : a - dd, b + dd, cn.x);
 		pos.xz += vec2(-d.y, d.x) * w * glowW * cn.y;
@@ -378,7 +403,8 @@ void main() {
 	// 0.87 / 1.0 when selected or hovered; every other line at the state's value (0.20 / 0.87 / 1.0)
 	float A = (col.a < 0.999 && state == 0) ? col.a : I;
 	if (abs(col.a - 0.5) < 0.01) A = I * 0.55;            // UI-153 v7 R16: a build leg is translucent (alpha 0.5 marks it), the ground shows through
-	vCol = vec4(col.rgb, A * tune.y);       // UI-153 v7 R14: the icon takes its line's family hue, not white
+	if (mv) A = state == 2 ? lineI[2] : (state == 1 ? moveL.w : moveL.z);   // UI-153 v10 R18: selected and normal opacity
+	vCol = vec4(mv ? moveC.rgb : col.rgb, A * tune.y);   // UI-153 v7 R14: the icon takes its line's family hue, not white; R18 the move line's colour
 	vUV = vec4(uv, cn);
 	vPar = vec4(w, par.y, par.z * max(ribbon, step(0.5, ext.z)) * tune.z, ribbon);
 	vShape = vec4(ext.y, ext.z, glowI[state] * tune.y, glowW);
@@ -391,6 +417,7 @@ const char* const FS_SHADOW = R"GLSL(#version 430 core
 uniform vec4 params;
 uniform sampler2D icons;              // the HUD icon atlas (item 7: the order's own button symbol)
 uniform vec4 atlas;                   // atlas width, height, cell (px)
+uniform vec4 moveL;                   // UI-153 v10 R18 move line: body half width, total half width (elmos), opacity normal, selected
 in vec4 vCol;
 in vec4 vShadow;
 uniform sampler2DShadow shadowTex;
@@ -453,6 +480,21 @@ void main() {
 	float a = vCol.a;
 	if (kind < 0.5) {
 		float v = abs(vUV.y);
+		if (abs(vShape.x - 100.0) < 0.5) {   // UI-153 v10 R18: the move line, one continuous translucent strip: a solid body with a
+			// slightly brighter rim on both edges, then a soft fringe falling to nothing at the total width (DESIGN: rim and fringe shapes)
+			float body = moveL.x / max(moveL.y, 1e-4);          // the body's edge across, in strip half widths
+			float px = max(fwidth(v), 1e-4);
+			float inBody = clamp((body - v) / px + 0.5, 0.0, 1.0);
+			float fringe = clamp((1.0 - v) / max(1.0 - body, 1e-4), 0.0, 1.0);
+			float rim = inBody * smoothstep(body - 1.5 * px, body - 0.5 * px, v);
+			float al = a * (inBody * (1.0 + 0.3 * rim) + (1.0 - inBody) * fringe);   // DESIGN: the rim 30 % more opaque
+			if (al < 0.004) discard;
+			vec3 mc = mix(c, vec3(1.0), 0.25 * rim);                                  // DESIGN: and 25 % lighter
+			vec3 msc = vShadow.xyz / vShadow.w * 0.5 + 0.5;
+			float msl = (msc.x > 0.0 && msc.x < 1.0 && msc.y > 0.0 && msc.y < 1.0) ? texture(shadowTex, msc) : 1.0;
+			fragColor = vec4(mc * mix(SHADOW_DARK, 1.0, msl), al);   // R10: it takes the ground's shadow
+			return;
+		}
 		if (vPar.w < 0.5 && vShape.y < 0.5) {   // path style: a plain line with a dark rim (as before)
 			float edge = 1.0 - smoothstep(0.82, 1.0, v);
 			fragColor = vec4(mix(c, c * 0.3, smoothstep(0.5, 0.9, v)), 0.8 * a * edge);

@@ -39,7 +39,6 @@ constexpr float SITE_ALPHA = 0.45f, SITE_LIFT = 4.0f, SITE_LINE = 3.0f;   // DES
 constexpr float SQUARE = 8.0f, HALF = 2.0f;        // DESIGN: elmos a footprint square
 constexpr int ETA_EVERY = 15, ETA_MAX = 64;        // DESIGN: frames between two reads of the labels; labels
 constexpr float ETA_LIFT = 28.0f, ETA_SIZE = 12.0f, ETA_ALPHA = 0.8f;   // DESIGN: elmos, pixels
-constexpr float ETA_FAR = 3.0f;         // DESIGN: elmos a pixel from which a normal label hides
 constexpr float ACK_SIZE = 160.0f * 0.125f;        // DESIGN: elmos, a typed order's symbol
 constexpr float MINUTE = 60.0f;         // DESIGN: seconds
 constexpr HudDraw::Rgba APPEND = {0.95f, 0.9f, 0.6f, 1.0f};   // PLACEHOLDER (sand)
@@ -435,7 +434,7 @@ private:
 		const auto& view = *port->View();
 		port->Entries(view, Army(view, MAX_UNITS), entries);
 		for (const auto& [g, rank]: Ranks()) {
-			if ((rank == OTHERS && in.epp >= ETA_FAR) || g.leader < 0 || entries[g.leader].factory) continue;
+			if (rank == OTHERS || g.leader < 0 || entries[g.leader].factory) continue;   // UI-153 v10 R18: an unselected unit's line has no labels (R9)
 			std::vector<OG::Pt> pts = {g.n == 1 ? OG::Pt{entries[g.members[0]].x, entries[g.members[0]].z} : OG::Pt{g.x, g.z}};
 			float speed = std::numeric_limits<float>::max();
 			for (const int i: g.members) {

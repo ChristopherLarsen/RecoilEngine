@@ -75,6 +75,25 @@ constexpr int GUARD = 25;             // DESIGN: the engine's CMD.GUARD
 constexpr size_t STRIDE = RIBBON_INSTANCE_STRIDE;
 constexpr const char* PROGRAM = "KT1 OrderRibbons";
 
+// UI-153 v10 R18: the queued move line's look, parity pack G0-ORDLINE release 1 [move_line] (internal builds only). A ground strip: the
+// pack's pixel widths hold at reference_zoom in a 1080-high window; in elmos that is px x the elmos per pixel at the view's centre there,
+// zoom x MAP_UNIT x 2 tan_h / 1920 (16:9, the camera's fov_long_tan on the long side).
+constexpr float MOVE_RGB[3] = {2.0f / 255.0f, 242.0f / 255.0f, 241.0f / 255.0f};   // PARITY:G0-ORDLINE move_line.colour_rgb [2, 242, 241]
+constexpr float MOVE_OPACITY_SELECTED = 0.44f;   // PARITY:G0-ORDLINE move_line.opacity_selected
+constexpr float MOVE_OPACITY_NORMAL = 0.1f;      // PARITY:G0-ORDLINE move_line.opacity_normal
+constexpr float MOVE_BODY_PX = 8.0f;             // PARITY:G0-ORDLINE move_line.body_width_px_1080
+constexpr float MOVE_TOTAL_PX = 11.5f;           // PARITY:G0-ORDLINE move_line.total_width_px_1080
+constexpr float MOVE_REF_ZOOM = 90.0f;           // PARITY:G0-ORDLINE move_line.reference_zoom (map units)
+constexpr float MAP_UNIT = 8.0f;                 // REQ CAM-003 v4: elmos per map unit
+constexpr float FOV_LONG_TAN = 0.5f;             // PARITY:G0-CAM fov_long_tan (the game camera's)
+constexpr float REF_W = 1920.0f;                 // DESIGN: the width of the pack's 1080-high window at 16:9
+constexpr float MOVE_EPP = MOVE_REF_ZOOM * MAP_UNIT * 2.0f * FOV_LONG_TAN / REF_W;   // elmos per pixel at the view's centre there (0.375)
+// moveL: body half width, total half width (elmos), opacity normal, selected; moveC: the colour
+void MoveUniforms(Shader::IProgramObject* s) {
+	s->SetUniform("moveL", MOVE_BODY_PX * MOVE_EPP * 0.5f, MOVE_TOTAL_PX * MOVE_EPP * 0.5f, MOVE_OPACITY_NORMAL, MOVE_OPACITY_SELECTED);
+	s->SetUniform("moveC", MOVE_RGB[0], MOVE_RGB[1], MOVE_RGB[2], 0.0f);
+}
+
 // Lua tonumber of a def's custom parameter: a whole number in the string (spaces around allowed), else none
 bool ParseLuaNumber(std::string_view s, float& out) {
 	const std::string text(s);
@@ -424,6 +443,7 @@ void Ribbons::DrawRange(int first, int count, const RangeUniforms& u, bool shado
 	m.shader->SetUniform("glowI", 0.06f, 0.06f, 0.06f, 0.0f);    // DESIGN: the same for the glow
 	m.shader->SetUniform("markI", 0.533f, 0.533f, 0.533f, 0.0f); // DESIGN: the same for the markers
 	m.shader->SetUniform("atlas", 402.0f, 452.0f, 48.0f, 0.0f);  // DESIGN: GEOM.ICON_ATLAS w, h, cell
+	MoveUniforms(m.shader);
 	glBindVertexArray(m.vao);
 	glDrawArraysInstancedBaseInstance(GL_TRIANGLE_STRIP, 0, 4, count, static_cast<GLuint>(first));
 	glBindVertexArray(0);
@@ -528,6 +548,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		m.shader->SetUniform("glowI", 0.0f, 0.06f, 0.12f, 0.0f);   // DESIGN: GEOM.INTENSITY glow
 		m.shader->SetUniform("markI", 0.267f, 0.533f, 1.0f, 0.0f);   // DESIGN: GEOM.INTENSITY marker
 		m.shader->SetUniform("atlas", 402.0f, 452.0f, 48.0f, 0.0f);   // DESIGN: GEOM.ICON_ATLAS w, h, cell
+		MoveUniforms(m.shader);
 		glBindVertexArray(m.vao);
 		glDrawArraysInstancedBaseInstance(GL_TRIANGLE_STRIP, 0, 4, book.slots.high, 0);
 		glBindVertexArray(0);
