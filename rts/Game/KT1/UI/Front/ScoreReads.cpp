@@ -103,6 +103,8 @@ F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const
 	for (const std::string kind: {"built_", "lost_", "kills_"}) for (const char* c: F::Score::CLASSES) a.classes[kind + c] = param("st_" + kind + c);
 	a.totals = {param("mch_score_md"), param("mch_score_ml"), param("mch_score_ed"), param("mch_score_el"), param("mch_score_kills")};
 	a.history = History(*teamHandler.Team(a.team), LuaUtils::IsAlliedTeam(L, a.team));
+	const size_t stored = teamHandler.Team(a.team)->statHistory.size();
+	a.snapshots = a.history.empty() || stored < 2 ? 0 : stored - 1;   // the last entry is the running one, not a snapshot
 	return a;
 }
 

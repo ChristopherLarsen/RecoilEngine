@@ -30,6 +30,7 @@ struct ScoreArmy {
 	bool me = false;
 	std::string name, side, colour, result;
 	std::vector<Snapshot> history;
+	size_t snapshots = 0;                          // the stored statistics snapshots, the running entry not counted (UI-380 R10)
 	std::map<std::string, float> classes;         // "built_air": the recorder's counts
 	HudScore::Totals totals;                      // of the fighting
 	std::map<std::string, float> values;          // "general/count/score"

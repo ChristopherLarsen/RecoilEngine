@@ -282,7 +282,7 @@ void Stats::Render() {
 	Tabs(t);
 	t += "</div>";
 	size_t snapshots = 0;
-	for (const auto& a: facts.armies) snapshots = std::max(snapshots, a.history.size());
+	for (const auto& a: facts.armies) snapshots = std::max(snapshots, a.snapshots);   // UI-380-L: before the first snapshot, No Score
 	if (s.page == "standard") t += Standard();
 	else if (snapshots == 0) t += "<div class=\"th-help st-note\" id=\"st-noscore\">" + TE("stats.no_score") + "</div>";   // R10
 	else {
