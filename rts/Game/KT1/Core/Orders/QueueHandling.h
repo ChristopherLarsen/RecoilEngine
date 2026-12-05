@@ -162,6 +162,7 @@ struct FerryFacts {
 	bool frontIsLoad = false;
 	float x = 0, z = 0;                 // the transport
 	float speed = 0;                    // the transport's, elmos a step
+	int32_t boarding = 0;               // riders ordered onto the transport, not yet aboard (UI-GAP-024 v4 R7)
 	float markerX = 0, markerZ = 0;
 };
 void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& world, Step now, const FerryParams& p,
