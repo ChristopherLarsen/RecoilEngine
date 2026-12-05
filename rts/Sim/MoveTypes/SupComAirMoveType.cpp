@@ -166,13 +166,24 @@ void CSupComAirMoveType::ApplyStep(const float3& step)
 }
 
 
+// MOV-015 K/M/N: the orders rule's waypoint step (CMD 39401, DESIGN: KT1 Core::Orders::CUSTOM_WAYPOINT, inserted as an
+// internal order when a move ends short of its point) is the tail of the finished order, not a new order: a queue holding
+// only that step counts as empty for the idle wait, so the idle-land clock starts when the player's order ends
+static bool QueueIdle(const CUnit* u)
+{
+	const auto& q = u->commandAI->commandQue;
+	if (q.empty())
+		return true;
+	return (q.size() == 1 && q.front().GetID() == 39401 && q.front().IsInternalOrder());
+}
+
 void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 {
 	CHoverAirMoveType::StartMoving(pos, goalRadius);
 
 	// an order in the queue cancels waiting, lowering and holding (UpdateIdle); the command AI also re-issues
 	// the finished goal once after its stop, which must not cancel the idle wait
-	if (!owner->commandAI->commandQue.empty())
+	if (!QueueIdle(owner))
 		idleStage = IDLE_NONE;
 
 	// attacking a unit, the steering target is the unit itself, not the command AI's snapshot of its position
@@ -217,7 +228,7 @@ void CSupComAirMoveType::UpdateIdle()
 	if (aircraftState == AIRCRAFT_LANDED || aircraftState == AIRCRAFT_CRASHING)
 		return;
 
-	if (!owner->commandAI->commandQue.empty()) {
+	if (!QueueIdle(owner)) {
 		// a new order cancels waiting, lowering and holding
 		if (idleStage != IDLE_NONE && aircraftState == AIRCRAFT_LANDING)
 			SetState(AIRCRAFT_FLYING);
@@ -232,7 +243,9 @@ void CSupComAirMoveType::UpdateIdle()
 	// arrived: hover in place, or circle the point (winged); the queue emptied during the last frame
 	idleStage = IDLE_WAIT;
 	idleFrame = gs->frameNum - 1;
-	goalPos = owner->pos * XZVector;
+	// the waypoint step still steers to its point
+	if (owner->commandAI->commandQue.empty())
+		goalPos = owner->pos * XZVector;
 }
 
 
@@ -462,7 +475,7 @@ void CSupComAirMoveType::UpdateFlight()
 	float newY = pos.y;
 
 	// idle: wait, then lower towards the ground and land
-	if (idle && idleStage == IDLE_WAIT && idleLandDelay >= 0.0f && !dontLand && autoLand && owner->commandAI->commandQue.empty()) {
+	if (idle && idleStage == IDLE_WAIT && idleLandDelay >= 0.0f && !dontLand && autoLand && QueueIdle(owner)) {
 		if ((gs->frameNum - idleFrame) >= idleLandDelay) {
 			// the lowering starts exactly at the end of the delay
 			idleStage = IDLE_LOWER;
