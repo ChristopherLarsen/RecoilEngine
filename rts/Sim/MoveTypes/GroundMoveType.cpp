@@ -1016,6 +1016,15 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 
 void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// supcom (FAC-002 v7 R13): a unit still inside the footprint of the factory that built it moves straight to its goal without a
+	// path (the path search sees the footprint as blocked; coldet lets it through, HandleObjectCollisions); outside, as before
+	if (const CUnit* f = owner->soloBuilder; f != nullptr && f->unitDef->IsFactoryUnit()) {
+		const float hx = f->xsize * (SQUARE_SIZE >> 1), hz = f->zsize * (SQUARE_SIZE >> 1);
+		if (math::fabs(owner->pos.x - f->pos.x) < hx && math::fabs(owner->pos.z - f->pos.z) < hz) {
+			StartMovingRaw(moveGoalPos, moveGoalRadius);
+			return;
+		}
+	}
 	// add the footprint radius if moving onto goalPos would cause it to overlap impassable squares
 	// (otherwise repeated coldet push-jittering can ensue if allowTerrainCollision is not disabled)
 	// not needed if goalRadius actually exceeds ownerRadius, e.g. for builders
