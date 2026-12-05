@@ -30,6 +30,10 @@
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h" // TEMP trace [GAPTRACE]
+#include "System/Log/ILog.h" // TEMP trace [GAPTRACE]
+#include <cmath> // TEMP trace [GAPTRACE]
+#include <unordered_map> // TEMP trace [GAPTRACE]
 #include "Sim/Units/UnitHandler.h"
 
 namespace KT1 {
@@ -85,6 +89,16 @@ void EcoFrame::Construction(int frame) {
 	if (MatchFreezeApi::Frozen()) return;   // mch_freeze.lua F4: no economy after the game is over
 	BuildSteps::System* build = BuildSteps::Live();
 	const bool settles = frame % settle == 0;
+	{ // TEMP trace [GAPTRACE]: ORD-006 builders (sf_builder), every frame: speed.w, the position change since the last frame
+		static std::unordered_map<int, float3> lastPos;
+		for (const CUnit* tu : unitHandler.GetActiveUnits()) {
+			if (tu->unitDef->name != "sf_builder") continue;
+			const auto it = lastPos.find(tu->id);
+			const float moved = (it == lastPos.end()) ? -1.0f : (std::fabs(tu->pos.x - it->second.x) + std::fabs(tu->pos.z - it->second.z));
+			lastPos[tu->id] = tu->pos;
+			LOG("[GAPTRACE] ORD f=%d u=%d settle=%d speedW=%.5f moved=%.5f", frame, tu->id, int(settles), tu->speed.w, moved);
+		}
+	}
 	if (settles) Facts(frame);
 	CB::Pending pending;
 	while (build->Step(pending)) Pause(pending);

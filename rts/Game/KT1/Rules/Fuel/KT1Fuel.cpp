@@ -76,6 +76,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h" // TEMP trace [GAPTRACE]
 #include "Sim/Units/UnitHandler.h"
 #include "System/TimeProfiler.h"
 
@@ -238,6 +239,8 @@ public:
 					v = std::min(c, v + ground[d] * fdt / GAME_SPEED);
 			}
 			fuel[id] = v;
+			if (u->unitDef->name.rfind("mov_sf15_", 0) == 0) // TEMP trace [GAPTRACE]
+				LOG("[GAPTRACE] MOV f=%d u=%d fuel=%.4f mult=%.2f emptyFlag=%d dt=%d", frame, id, v, mult[id], int(empty[id]), dt);
 			const float s = sent[id];
 			if (s < 0.0f || std::fabs(v - s) >= gaugeStep * c || (v <= 0.0f) != (s <= 0.0f) || (v >= c) != (s >= c)) {
 				Push(4, id, v);   // DESIGN: event code of this rule's Lua pull protocol

@@ -23,8 +23,12 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "System/SpringHash.h"
+#include "System/Log/ILog.h" // TEMP trace [GAPTRACE]
 
 // the per-frame approach rate to the top speed that reaches 90 % of it in rise90 seconds
+// TEMP trace [GAPTRACE]: only the MOV-015 fixture kinds (mov_sf15_*)
+static bool GapTraced(const CUnit* u) { return u != nullptr && u->unitDef != nullptr && u->unitDef->name.rfind("mov_sf15_", 0) == 0; }
+
 static float RiseRate(float rise90)
 {
 	return (math::log(10.0f) / std::max(1.0f / GAME_SPEED, rise90) / GAME_SPEED);
@@ -119,6 +123,8 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	const float row = CustomParam(ud, "air_idle_land_delay", -1.0f);
 	const float delay = (!usesFuel && row >= 0.0f)? row: CustomParam(ud, "supcom_air_idle_land_delay", -1.0f);
 	idleLandDelay = (delay < 0.0f)? -1.0f: (delay * GAME_SPEED);
+	if (GapTraced(owner)) // TEMP trace [GAPTRACE]
+		LOG("[GAPTRACE] MOV f=%d u=%d def=%s ctor usesFuel=%d row=%.3f engineKey=%.3f delayFrames=%.1f src=%s", gs->frameNum, owner->id, ud->name.c_str(), int(usesFuel), row, CustomParam(ud, "supcom_air_idle_land_delay", -1.0f), idleLandDelay, (!usesFuel && row >= 0.0f)? "row": "engineKey");
 	landDecay = std::max(0.0f, CustomParam(ud, "supcom_air_land_decay", 0.0f)) / GAME_SPEED;
 	landHoldHeight = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_height", 0.0f));
 	landHoldFrames = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_time", 0.0f)) * GAME_SPEED;
@@ -339,6 +345,8 @@ bool CSupComAirMoveType::SetMemberValue(unsigned int memberHash, void* memberVal
 		// seconds idle before landing (the IDLE_WAIT delay); < 0 never lands idle (customParams supcom_air_idle_land_delay at creation)
 		const float d = *reinterpret_cast<float*>(memberValue);
 		idleLandDelay = (d < 0.0f)? -1.0f: (d * GAME_SPEED);
+		if (GapTraced(owner)) // TEMP trace [GAPTRACE]
+			LOG("[GAPTRACE] MOV f=%d u=%d setDelay sec=%.3f delayFrames=%.1f src=runtimeKey idleStage=%d idleFrame=%d", gs->frameNum, owner->id, d, idleLandDelay, int(idleStage), idleFrame);
 		// set at runtime on an aircraft already idle longer than the new delay: the lowering starts now, from the current
 		// height (MOV-015 v4 R3, empty tank), not as if it had begun at idle start + delay
 		if (idleLandDelay >= 0.0f && idleStage == IDLE_WAIT && (gs->frameNum - idleFrame) >= idleLandDelay)
@@ -373,6 +381,9 @@ void CSupComAirMoveType::UpdateFlight()
 {
 	const float3& pos = owner->pos;
 	const bool idle = (idleStage != IDLE_NONE);
+
+	if (GapTraced(owner)) // TEMP trace [GAPTRACE]
+		LOG("[GAPTRACE] MOV f=%d u=%d state=%d idleStage=%d idleFrame=%d delayFrames=%.1f queue=%d autoLand=%d dontLand=%d h=%.3f wantedH=%.3f idleH=%.3f", gs->frameNum, owner->id, int(aircraftState), int(idleStage), idleFrame, idleLandDelay, int(owner->commandAI->commandQue.size()), int(autoLand), int(dontLand), pos.y - ReferenceHeight(pos.x, pos.z), wantedHeight, idleHeight);
 
 	float topSpeed = maxSpeed;
 

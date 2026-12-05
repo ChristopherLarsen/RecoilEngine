@@ -151,6 +151,8 @@ void EngineWorld::Rolled(const CB::RollLine& line) {
 }
 
 void EngineWorld::Note(CB::Column column, int32_t id, int32_t index, float value) {
+	if (const CUnit* tu = unitHandler.GetUnit(id); tu != nullptr && tu->unitDef->name == "sf_builder" && (column == CB::Column::WorkSince || column == CB::Column::WorkTarget)) // TEMP trace [GAPTRACE]
+		LOG("[GAPTRACE] ORD f=%d u=%d %s index=%d value=%.0f speedW=%.5f", gs->frameNum, id, column == CB::Column::WorkSince ? "latencySince" : "workStart", index, value, tu->speed.w);
 	if (!Trace::On(NAME)) return;
 	const std::array<float, 1> values{value};
 	Trace::Output(NAME, CB::COLUMN_NAMES[static_cast<size_t>(column)], {id, index, 0}, values);

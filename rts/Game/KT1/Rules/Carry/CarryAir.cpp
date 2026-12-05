@@ -18,6 +18,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "System/Log/ILog.h" // TEMP trace [GAPTRACE]
 #include "Sim/Units/UnitHandler.h"
 #include "System/StringHash.h"
 
@@ -121,6 +122,8 @@ float Carry::CarrierRepairRate(int32_t c) const {
 bool Carry::IdleLand(int32_t a, float seconds) {
 	CUnit* u = Unit(a);
 	static constexpr char KEY[] = "supcomIdleLandDelay";
+	if (u != nullptr && u->unitDef->name.rfind("mov_sf15_", 0) == 0) // TEMP trace [GAPTRACE]
+		LOG("[GAPTRACE] MOV f=%d u=%d Carry::IdleLand sec=%.3f", gs->frameNum, a, seconds);
 	if (u != nullptr && (dynamic_cast<CHoverAirMoveType*>(u->moveType) != nullptr || dynamic_cast<CStrafeAirMoveType*>(u->moveType) != nullptr)
 		&& u->moveType->SetMemberValue(spring::LiteHash(KEY, sizeof(KEY) - 1, 0), &seconds)) return true;
 	++state.idleLandFailures;
@@ -214,6 +217,8 @@ void Carry::FuelEvents() {
 	const std::vector<float> ev = FuelApi::TakeEvents();
 	for (size_t i = 0; i + EVENT <= ev.size(); i += EVENT) {
 		const int32_t a = static_cast<int32_t>(ev[i + 1]);
+		if (const CUnit* tu = Unit(a); tu != nullptr && tu->unitDef->name.rfind("mov_sf15_", 0) == 0) // TEMP trace [GAPTRACE]
+			LOG("[GAPTRACE] MOV f=%d u=%d fuelEvent=%d value=%.3f emptied=%d", gs->frameNum, a, static_cast<int>(ev[i]), ev[i + 2], int(state.emptied.count(a)));
 		switch (static_cast<int>(ev[i])) {
 			case GAUGE: if (CUnit* u = Unit(a)) Param(*u, "spc_fuel", ev[i + 2], false); break;   // DESIGN: kind, unit, value
 			case EMPTY: if (state.emptied.count(a) == 0) Penalise(a); break;
