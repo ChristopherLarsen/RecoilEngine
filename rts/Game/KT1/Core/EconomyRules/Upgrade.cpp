@@ -229,7 +229,11 @@ Granted Upgrades::Grant(UnitId unit, uint32_t asked, float part, float share, Wo
 	Task& t = it->second;
 	g.live = true;
 	// math.min(1, x): 1 unless x < 1 (a task of no work and no rate gives no number, and is done)
-	t.progress = std::min(1.0f, t.progress + part * share);
+	// REQ ECO-011 R1/R5: work / rate seconds of steps finish the task. Float sums of part fall short of 1 by a little (450 steps
+	// of 0.002 sum to 0.99997), which cost one more step (ECO-011-D read 50.17 s for 50): within half a step of 1 is done.
+	const float step = part * share;
+	t.progress = std::min(1.0f, t.progress + step);
+	if (step > 0.0f && t.progress >= 1.0f - 0.5f * step) t.progress = 1.0f;   // DESIGN: half a step, float rounding only
 	world.State(unit, Param::Progress, t.progress);
 	t.share = share;
 	g.task = t;
