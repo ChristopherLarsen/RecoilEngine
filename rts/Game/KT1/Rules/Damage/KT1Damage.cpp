@@ -199,6 +199,7 @@ public:
 		LuaPushRawNamedCFunc(L, "LastKill", LLastKill);
 		LuaPushRawNamedCFunc(L, "Splits", LSplits);
 		LuaPushRawNamedCFunc(L, "SetValues", LSetValues);
+		LuaPushRawNamedCFunc(L, "Values", LValues);
 		LuaPushRawNamedCFunc(L, "Drive", LDrive);
 		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "BlastRecord", LBlastRecord);
@@ -484,6 +485,23 @@ private:
 		}
 		r->params = MakeParams(r->config, GAME_SPEED);
 		return 0;
+	}
+
+	// Values() -> { death_threshold, death_delay_s (nil: unset), land_death_to_wreck_s, two_stage_first_fraction, two_stage_second_fraction,
+	// two_stage_second_delay_s }: what the rule runs on now (the overlay of SetValues included)
+	static int LValues(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const DamageConfig& c = r->config;
+		lua_newtable(L);
+		const auto Put = [L](const char* key, float v) { lua_pushnumber(L, v); lua_setfield(L, -2, key); };
+		Put("death_threshold", c.death_threshold);
+		if (c.death_delay_s >= 0) Put("death_delay_s", c.death_delay_s);
+		Put("land_death_to_wreck_s", c.land_death_to_wreck_s);
+		Put("two_stage_first_fraction", c.two_stage_first_fraction);
+		Put("two_stage_second_fraction", c.two_stage_second_fraction);
+		Put("two_stage_second_delay_s", c.two_stage_second_delay_s);
+		return 1;
 	}
 
 	static int LDrive(lua_State* L) {
