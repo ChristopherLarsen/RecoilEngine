@@ -2,7 +2,7 @@
 // KT1 rule Pickup: its values and its place (the pass "Transport pickup"), and Spring.KT1.Pickup, synced callers only (tests).
 //   Values(creep share, strand steps, steps a second, creep steps)  Kinds({ def, reach, walk, def, ... })
 //   Allow(u, team, cmd, params, shift, internal, ferry) -> allowed  Loading(t, c) -> runs  Loaded(c, t) -> of a load  Destroyed(u)  Frame(f)
-//   Job(t) -> px, pz, gx, gz (nil: no goal yet), n | nil      Way(t, c) -> 0 | 1 walk | 2 stay | nil      Dropped(c) -> why | nil
+//   Job(t) -> px, pz, gx, gz (nil: no goal yet), n | nil      Way(t, c) -> 0 | 1 walk | 2 stay | nil      Dropped(c) -> why | nil      Attached(c) -> hand-over distance | nil
 
 #include <string>
 #include <vector>
@@ -91,6 +91,13 @@ int LWay(lua_State* L) {
 	lua_pushnumber(L, static_cast<float>(m->way));
 	return 1;
 }
+int LAttached(lua_State* L) {   // (c) -> the distance at c's hand-over step (elmos) | nil
+	const Pickup* r = Self(L);
+	const auto it = r->attachDist.find(Int(L, A1));
+	if (it == r->attachDist.end()) return 0;
+	lua_pushnumber(L, it->second);
+	return 1;
+}
 int LDropped(lua_State* L) {
 	const Pickup* r = Self(L);
 	const auto it = r->state.dropped.find(Int(L, A1));
@@ -160,7 +167,7 @@ int Pickup::PassCallIn(const std::string&, const std::string& callin, lua_State*
 }
 
 void Pickup::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Kinds", LKinds}, {"Allow", LAllow}, {"Loading", LLoading}, {"Loaded", LLoaded}, {"Destroyed", LDestroyed}, {"Frame", LFrame}, {"Job", LJob}, {"Way", LWay}, {"Dropped", LDropped}};
+	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Kinds", LKinds}, {"Allow", LAllow}, {"Loading", LLoading}, {"Loaded", LLoaded}, {"Destroyed", LDestroyed}, {"Frame", LFrame}, {"Job", LJob}, {"Way", LWay}, {"Dropped", LDropped}, {"Attached", LAttached}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 
