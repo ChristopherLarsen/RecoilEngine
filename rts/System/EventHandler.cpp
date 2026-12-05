@@ -258,8 +258,11 @@ bool CEventHandler::AllowCommand(const CUnit* unit, const Command& cmd, int play
 {
 	ZoneScoped;
 	const KT1::AllowChain::Call kt1; // KT1 hook: SimHost
-	if (!KT1::AllowChain::AskCommand(unit, cmd, playerNum, fromSynced, fromLua)) return false; // KT1 hook: SimHost
-	return ControlIterateDefTrue(listAllowCommand, &CEventClient::AllowCommand, unit, cmd, playerNum, fromSynced, fromLua);
+	const bool kt1ok = KT1::AllowChain::AskCommand(unit, cmd, playerNum, fromSynced, fromLua); // KT1 hook: SimHost
+	const bool luaok = kt1ok && ControlIterateDefTrue(listAllowCommand, &CEventClient::AllowCommand, unit, cmd, playerNum, fromSynced, fromLua);
+	if (unit->exitFactoryId >= 0 && cmd.GetNumParams() >= 3)   // EXITDBG5 (temporary)
+		LOG("[KT1] EXITDBG5 u %d cmd %d opt %d at %.1f,%.1f kt1 %d lua %d", unit->id, cmd.GetID(), (int)cmd.GetOpts(), cmd.GetParam(0), cmd.GetParam(2), (int)kt1ok, (int)luaok);
+	return luaok;
 }
 
 
