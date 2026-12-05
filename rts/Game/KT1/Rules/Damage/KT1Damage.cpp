@@ -198,6 +198,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Hooks", LHooks);
 		LuaPushRawNamedCFunc(L, "LastKill", LLastKill);
 		LuaPushRawNamedCFunc(L, "Splits", LSplits);
+		LuaPushRawNamedCFunc(L, "SetValues", LSetValues);
 		LuaPushRawNamedCFunc(L, "Drive", LDrive);
 		LuaPushRawNamedCFunc(L, "Run", LRun);
 		LuaPushRawNamedCFunc(L, "BlastRecord", LBlastRecord);
@@ -461,6 +462,30 @@ private:
 		return 3;
 	}
 
+	// Debug.SetValues({ death_threshold, death_delay_s, two_stage_first_fraction, two_stage_second_fraction, two_stage_second_delay_s } | nil):
+	// a test fixture's overlay on the loaded values (GG.Cmb.UseFixture, GG.CmbPatterns.UseValues); nil: the loaded values again
+	static int LSetValues(lua_State* L) {
+		DamageRule* r = Self(L);
+		if (r == nullptr) return 0;
+		if (!r->haveBase) { r->base = r->config; r->haveBase = true; }
+		r->config = r->base;
+		if (lua_istable(L, 1)) {
+			DamageConfig& c = r->config;
+			const auto Get = [L](const char* key, float& v) {
+				lua_getfield(L, 1, key);
+				if (lua_isnumber(L, -1)) v = lua_tofloat(L, -1);
+				lua_pop(L, 1);
+			};
+			Get("death_threshold", c.death_threshold);
+			Get("death_delay_s", c.death_delay_s);
+			Get("two_stage_first_fraction", c.two_stage_first_fraction);
+			Get("two_stage_second_fraction", c.two_stage_second_fraction);
+			Get("two_stage_second_delay_s", c.two_stage_second_delay_s);
+		}
+		r->params = MakeParams(r->config, GAME_SPEED);
+		return 0;
+	}
+
 	static int LDrive(lua_State* L) {
 		DamageRule* r = Self(L);
 		if (r != nullptr) r->driven = true;
@@ -554,6 +579,8 @@ private:
 
 	DamageConfig config;
 	DamageParams params;
+	DamageConfig base;           // the loaded values, kept for SetValues(nil)
+	bool haveBase = false;
 	DamageDefs defs;
 	DamageState state;
 	ArmourTable armour;
