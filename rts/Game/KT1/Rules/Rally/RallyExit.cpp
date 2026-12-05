@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
+#include "System/Log/ILog.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
@@ -101,7 +102,11 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 		}
 		give.emplace_back(k, (e.shift ? SHIFT_KEY : 0) | (e.internal ? INTERNAL_ORDER : 0));
 	}
-	for (const auto& [k, options] : give) Order(u, k, options);
+	for (const auto& [k, options] : give) {
+		Order(u, k, options);
+		const CCommandQueue& qq = Doors::Queue(u);   // EXITDBG4 (temporary)
+		LOG("[KT1] EXITDBG4 u %d gave %.1f,%.1f opt %d -> queue %d back %.1f,%.1f", u.id, k.x - fac.pos.x, k.z - fac.pos.z, options, (int)qq.size(), qq.empty() ? 0.0f : qq.back().GetParam(0) - fac.pos.x, qq.empty() ? 0.0f : qq.back().GetParam(2) - fac.pos.z);
+	}
 }
 
 void Rally::FromFactory(int32_t id, int32_t facId) {
