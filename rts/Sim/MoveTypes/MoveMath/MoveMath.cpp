@@ -30,6 +30,10 @@ MoveTypes::CheckCollisionQuery::CheckCollisionQuery(const CSolidObject* ref)
 {
 	if (moveDef != nullptr)
 		inExitOnlyZone = moveDef->IsInExitOnly(ref->pos);
+	// supcom (FAC-002 v7 R13): a unit still inside the factory that built it (exitFactoryId is cleared once it is out) may cross
+	// that factory's exit-only yard squares on any side, as an exiting unit does; the exit is not limited to the yard's open side
+	if (moveDef != nullptr && static_cast<const CUnit*>(ref)->exitFactoryId >= 0)
+		inExitOnlyZone = true;
 }
 
 MoveTypes::CheckCollisionQuery::CheckCollisionQuery(const MoveDef* refMoveDef, float3 testPos)
