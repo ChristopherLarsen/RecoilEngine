@@ -15,7 +15,6 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Misc/GlobalConstants.h"
-#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
@@ -81,7 +80,9 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Samples(tracks, maxUnits);
 	Samples(muzzles, maxUnits);
 	Samples(shots, MAX_PROJECTILES);
+	features.SetCarry(true);   // RND-003-A: only changed features are put (FeaturesChanged)
 	Samples(features, MAX_FEATURES);
+	featureGone.clear();
 	unitSerial.assign(maxUnits, 0u);
 	shotSerial.assign(MAX_PROJECTILES, 0u);
 	shotVelocities.assign(sampleShotVelocities ? MAX_PROJECTILES : 0, {});
@@ -127,7 +128,10 @@ void Publisher::FeatureCreated(const CFeature& feature) {
 	AddFeature(feature);
 }
 
-void Publisher::FeatureDestroyed(int id) { sampled.Remove(id); }
+void Publisher::FeatureDestroyed(int id) {
+	if (sampled.Has(id)) featureGone.push_back(id);
+	sampled.Remove(id);
+}
 
 void Publisher::AddFeature(const CFeature& feature) {
 	const int def = feature.def->id;
@@ -139,7 +143,7 @@ void Publisher::Step(int step, const CoreFx::WorldQuery& world) {
 	if (!swept) {   // the map's features were made before the event client
 		swept = true;
 		for (const int id : featureHandler.GetActiveFeatureIDs())
-			if (const CFeature* f = featureHandler.GetFeature(id)) AddFeature(*f);
+			if (const CFeature* f = featureHandler.GetFeature(id)) { AddFeature(*f); SupComFeaturePre::Wake(id); }   // put once (carry mode)
 	}
 	{ SCOPED_TIMER("KT1::FxEvents::Units"); Units(step); }
 	{ SCOPED_TIMER("KT1::FxEvents::Shots"); Shots(step, world); }
@@ -232,19 +236,14 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 
 // KT1 hot
 void Publisher::Features(int step) {
+	// RND-003-A (2026-12-05): the snapshot carries values over (Snapshot.h carry mode); a feature is put only while it is
+	// awake (SupComFeatureStatic.h: new, or changed within its last QUIET checks), and a gone one is removed. 9,000 idle
+	// props cost 0.88 ms a frame when every feature was sampled every step.
 	features.Begin(step);
-	if (featureLast.size() < static_cast<size_t>(MAX_FEATURES)) {
-		featureLast.resize(MAX_FEATURES);
-		featureLastSerial.resize(MAX_FEATURES, 0u);
-	}
-	const int frame = gs->frameNum;
-	for (const int32_t id : sampled.AscendingIds()) {
-		// RND-003-A (2026-12-05): a resting feature (SupComFeatureStatic.h) has the matrix, position and params of its
-		// last sample, so that sample is put again; 9,000 idle props cost 0.88 ms a frame rebuilding it
-		if (featureLastSerial[id] == featureSerial[id] && featureLastSerial[id] != 0u && SupComFeaturePre::Resting(id, frame)) {
-			features.Put(id, featureSerial[id], featureLast[id]);
-			continue;
-		}
+	for (const int id : featureGone) features.Remove(id);
+	featureGone.clear();
+	for (const int id : SupComFeaturePre::Hot()) {
+		if (!sampled.Has(id)) continue;
 		const CFeature* f = featureHandler.GetFeature(id);
 		if (f == nullptr) continue;
 		CoreFx::FeatureFxSample s;
@@ -262,8 +261,6 @@ void Publisher::Features(int step) {
 		const bool plant = featureKind[s.defId] > 1;
 		s.canIgnite = (plant && ParamIs(f->modParams, IGNITE_PARAM, 0.0f)) ? 0 : 1;
 		features.Put(id, featureSerial[id], s);
-		featureLast[id] = s;
-		featureLastSerial[id] = featureSerial[id];
 	}
 	features.Commit();
 }

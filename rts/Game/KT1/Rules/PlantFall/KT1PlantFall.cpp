@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
@@ -189,6 +190,7 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 		}
 		if (!s.noFire && f >= s.noFireAt) {   // the fire effects read this
 			s.noFire = true;
+			SupComFeaturePre::Wake(t->id);   // RND-003-A: the FX sample reads this param
 			LuaRulesParams::Param& p = t->modParams["plant_can_ignite"];
 			p.los = Doors::PUBLIC;
 			p.value.emplace<float>(0.0f);

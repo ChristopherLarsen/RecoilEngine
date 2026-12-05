@@ -79,8 +79,7 @@ private:
 	std::vector<uint32_t> unitSerial, shotSerial, featureSerial;
 	std::vector<ShotVelocity> shotVelocities;                    // per-ID, transient presentation data
 	std::vector<FeatureRot> rotations;              // by feature id: recomputed only when the feature turned
-	std::vector<Core::Fx::FeatureFxSample> featureLast;   // by feature id: the last sample, put again while the feature rests (RND-003-A)
-	std::vector<uint32_t> featureLastSerial;        // by feature id: the serial featureLast was taken for (0: none)
+	std::vector<int> featureGone;                   // sampled features destroyed since the last step: removed from `features` (RND-003-A)
 	Core::DenseIndex sampled;                       // the features that get a sample
 	std::vector<std::string_view> pieceNames;       // scratch: a model's piece names
 	bool swept = false;                             // the features made before the event client are in `sampled`

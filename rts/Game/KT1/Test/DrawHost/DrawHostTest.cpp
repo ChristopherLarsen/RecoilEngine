@@ -4,6 +4,9 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
+#include <cstdio>
+
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/InstanceStore.h"
 #include "Game/KT1/Core/DrawHost/PhaseList.h"
@@ -211,6 +214,40 @@ KT1_CASE("DRAWHOST-SNAPSHOT-IDS", "new, dead and reused ids") {
 	KT1_CHECK((s.Ids() == std::vector<int>{0, 2}));
 	s.Begin(3); s.Put(2, 4, 30); s.Commit();
 	KT1_CHECK(s.Current(0) == nullptr && *s.Previous(2) == 23);
+}
+
+KT1_CASE("DRAWHOST-SNAPSHOT-CARRY", "carry mode: values stay, only changes are put, removes and reuse") {
+	Snapshot<int> s;
+	s.SetCarry(true);
+	s.Init(8);
+	const auto V = [](const int* p) { return p != nullptr ? *p : -1; };   // -1: absent
+	s.Begin(1); s.Put(0, 1, 10); s.Put(1, 1, 11); s.Put(2, 1, 12); s.Commit();
+	s.Begin(2); s.Put(1, 1, 21); s.Commit();                              // 0 and 2 carried
+	KT1_CHECK_EQ(V(s.Current(0)), 10);
+	KT1_CHECK_EQ(V(s.Current(1)), 21);
+	KT1_CHECK_EQ(V(s.Current(2)), 12);
+	KT1_CHECK_EQ(V(s.Previous(1)), 11);
+	s.Begin(3); s.Remove(2); s.Commit();
+	KT1_CHECK_EQ(V(s.Current(0)), 10);
+	KT1_CHECK_EQ(V(s.Current(1)), 21);
+	KT1_CHECK_EQ(V(s.Current(2)), -1);
+	KT1_CHECK_EQ(V(s.Previous(2)), -1);   // gone in the current step: no previous, as in stock mode
+	s.Begin(4); s.Commit();                                               // nothing changed: all as before
+	KT1_CHECK_EQ(V(s.Current(0)), 10);
+	KT1_CHECK_EQ(V(s.Current(1)), 21);
+	KT1_CHECK_EQ(V(s.Current(2)), -1);
+	KT1_CHECK_EQ(V(s.Previous(0)), 10);
+	s.Begin(5); s.Remove(0); s.Put(0, 2, 50); s.Put(5, 1, 55); s.Commit();   // id 0 reused in one step
+	KT1_CHECK_EQ(V(s.Current(0)), 50);
+	KT1_CHECK_EQ(V(s.Previous(0)), -1);
+	KT1_CHECK_EQ(V(s.Current(5)), 55);
+	for (int step = 6; step < 12; ++step) { s.Begin(step); s.Commit(); }  // every buffer replayed several times
+	KT1_CHECK(s.Ids().size() == 3u);
+	KT1_CHECK_EQ(V(s.Current(0)), 50);
+	KT1_CHECK_EQ(V(s.Current(1)), 21);
+	KT1_CHECK_EQ(V(s.Current(5)), 55);
+	KT1_CHECK_EQ(V(s.Previous(5)), 55);
+	KT1_CHECK_EQ(V(s.Current(2)), -1);
 }
 
 KT1_CASE("DRAWHOST-SNAPSHOT-BOARD", "a published snapshot is found by its value type") {

@@ -11,6 +11,10 @@
 // Reader (draw side):    Current(id), Previous(id), Step(), PrevStep(), Ids().
 // Commit is the one moment publisher and reader must not run at once (the sync point of a later threaded sim).
 //
+// Carry mode (SetCarry before Init; RND-003-A, 2026-12-05): values stay from step to step. The publisher Puts only what
+// changed and Removes what is gone; Begin brings the write buffer up to date by replaying the last two steps' changes
+// from the current buffer, so a step costs its changes, not its whole table. Ids() is then in no particular order.
+//
 // `serial` tells two units apart that had the same id one after the other: Previous returns nothing for a new serial, so a
 // reused id never blends from the dead unit's place.
 
@@ -28,10 +32,15 @@ namespace KT1 {
 template<typename T>
 class Snapshot {
 public:
+	void SetCarry(bool on) { carry = on; }
+	bool Carry() const { return carry; }
+
 	// ids 0 .. capacity - 1; every allocation happens here
 	void Init(int capacity) {
 		cap = std::max(capacity, 0);
-		for (Buffer& b : buffers) b.Init(cap);
+		for (Buffer& b : buffers) b.Init(cap, carry);
+		for (auto& l : changed) l.clear();
+		building.clear();
 		cur = 0; prev = 1; write = 2;
 		open = false;
 		commits = 0;
@@ -39,19 +48,48 @@ public:
 
 	void Begin(int step) {
 		Buffer& b = buffers[write];
-		b.Open(step);
+		if (carry) {
+			const Buffer& c = buffers[cur];
+			for (const auto& l : changed) {   // the write buffer is two commits old
+				for (const int id : l) {
+					if (c.Has(id)) b.CarryPut(id, c.serials[id], c.values[id]);
+					else b.CarryRemove(id);
+				}
+			}
+			b.step = step;
+			building.clear();
+		} else {
+			b.Open(step);
+		}
 		open = true;
+	}
+
+	// carry mode: the id is gone from this step on
+	void Remove(int id) {
+		if (!open || !carry || id < 0 || id >= cap) return;
+		buffers[write].CarryRemove(id);
+		building.push_back(id);
 	}
 
 	// ignored outside Begin .. Commit and for an id out of range; a second Put of an id replaces the first
 	void Put(int id, uint32_t serial, const T& value) {
 		if (!open || id < 0 || id >= cap) return;
+		if (carry) {
+			buffers[write].CarryPut(id, serial, value);
+			building.push_back(id);
+			return;
+		}
 		buffers[write].Put(id, serial, value);
 	}
 
 	void Commit() {
 		if (!open) return;
 		open = false;
+		if (carry) {
+			std::swap(changed[0], changed[1]);
+			std::swap(changed[1], building);
+			building.clear();
+		}
 		const int free = prev;
 		prev = cur;
 		cur = write;
@@ -82,17 +120,31 @@ private:
 		std::vector<T> values;
 		std::vector<uint32_t> serials, stamps;
 		std::vector<int> ids;
-		uint32_t epoch = 0;     // 0: never opened
+		std::vector<int> slot;  // carry mode: the id's place in ids
+		uint32_t epoch = 0;     // 0: never opened; carry mode: always 1
 		int step = 0;
 
-		void Init(int n) {
+		void Init(int n, bool carryMode) {
 			values.assign(n, T{});
 			serials.assign(n, 0u);
 			stamps.assign(n, 0u);
 			ids.clear();
 			ids.reserve(n);
-			epoch = 0;
+			slot.assign(carryMode ? n : 0, -1);
+			epoch = carryMode ? 1u : 0u;
 			step = 0;
+		}
+		void CarryPut(int id, uint32_t serial, const T& v) {
+			if (stamps[id] != epoch) { stamps[id] = epoch; slot[id] = static_cast<int>(ids.size()); ids.push_back(id); }
+			serials[id] = serial;
+			values[id] = v;
+		}
+		void CarryRemove(int id) {
+			if (stamps[id] != epoch) return;
+			stamps[id] = 0u;
+			const int at = slot[id], last = ids.back();
+			ids[at] = last; slot[last] = at;
+			ids.pop_back(); slot[id] = -1;
 		}
 		void Open(int s) {
 			if (++epoch == 0) {   // the counter wrapped: old stamps could match again
@@ -118,6 +170,9 @@ private:
 	int cur = 0, prev = 1, write = 2;
 	int commits = 0;
 	bool open = false;
+	bool carry = false;
+	std::vector<int> changed[2];   // carry mode: the ids each of the last two commits changed, oldest first
+	std::vector<int> building;     // carry mode: this step's changed ids
 };
 
 // Where draw code finds a snapshot without naming the sim system that publishes it: one snapshot per value type T.

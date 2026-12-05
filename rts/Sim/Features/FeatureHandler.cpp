@@ -193,20 +193,24 @@ void CFeatureHandler::UpdatePreFrame()
 {
 	SCOPED_TIMER("Sim::Features::UpdatePreFrame");
 
-	auto& quiet = SupComFeaturePre::Quiet();
-	if (quiet.size() < features.size()) quiet.resize(features.size(), 0);
-	const int frame = gs->frameNum;
-	auto& dense = SupComFeaturePre::Dense();
-	if (dense.size() != activeFeatureIDs.size()) {   // a loaded game: the dense list is not saved state
-		SupComFeaturePre::Dense().clear(); SupComFeaturePre::DensePos().clear();
-		for (auto fid : activeFeatureIDs) SupComFeaturePre::Add(fid);
+	if (!SupComFeaturePre::Seeded()) {   // a new or loaded game: every feature starts awake
+		SupComFeaturePre::Seeded() = true;
+		for (const int fid : activeFeatureIDs) SupComFeaturePre::Wake(fid);
 	}
-	for (const int fid : dense) {
-		uint8_t& q = quiet[fid];
-		if (q >= SupComFeaturePre::QUIET && ((frame + fid) & 15) != 0) continue;
-		CFeature* f = features[fid];
-		if (SupComFeatureUnchanged(f)) { if (q < SupComFeaturePre::QUIET) ++q; }
-		else { q = 0; f->UpdatePrevFrameTransform(); }
+	auto& quiet = SupComFeaturePre::Quiet();
+	auto& hot = SupComFeaturePre::Hot();
+	auto& inHot = SupComFeaturePre::InHot();
+	for (size_t i = 0; i < hot.size(); ) {   // RND-003-A: only awake features; one quiet QUIET times goes to sleep
+		const int fid = hot[i];
+		CFeature* f = (static_cast<size_t>(fid) < features.size()) ? features[fid] : nullptr;
+		bool sleep = (f == nullptr);
+		if (f != nullptr) {
+			uint8_t& q = quiet[fid];
+			if (SupComFeatureUnchanged(f)) sleep = (++q >= SupComFeaturePre::QUIET);
+			else { q = 0; f->UpdatePrevFrameTransform(); }
+		}
+		if (sleep) { inHot[fid] = 0; hot[i] = hot.back(); hot.pop_back(); }
+		else ++i;
 	}
 }
 
@@ -259,7 +263,6 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 
 		deletedFeatureIDs.push_back(feature->id);
 		activeFeatureIDs.erase(feature->id);
-		SupComFeaturePre::Remove(feature->id);
 
 		features[feature->id] = nullptr;
 
