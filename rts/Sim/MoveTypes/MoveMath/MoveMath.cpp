@@ -256,7 +256,7 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 	// paths out through the side; only that factory and only while inside (outside, it blocks as for every other unit)
 	if (collider->unit != nullptr && collider->moveDef != nullptr) {
 		const CUnit* u = static_cast<const CUnit*>(collider->unit);   // a mover with a move def is a unit
-		if (u->soloBuilder == collidee) {
+		if (u->exitFactoryId == collidee->id && collidee->id >= 0) {
 			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
 			if (math::fabs(u->pos.x - collidee->pos.x) < hx && math::fabs(u->pos.z - collidee->pos.z) < hz)
 				return true;
