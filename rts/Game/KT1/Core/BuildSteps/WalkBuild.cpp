@@ -11,7 +11,7 @@ namespace KT1::Core::BuildSteps {
 
 namespace {
 
-constexpr float STANDING = 0.01f;        // DESIGN: elmos a step; faster than this the set-up clock restarts
+constexpr float STANDING = 1e-3f;        // REQ ORD-006 v3 R2 (case D): elmos a step; the start latency counts only once the builder has fully stopped
 constexpr float SQUARE = 8.0f;           // REQ OUT-0001: elmos of a footprint square and of a map unit
 constexpr float PERCENT = 100.0f;        // DESIGN: a share in whole per cent
 constexpr float HALF = 0.5f;             // DESIGN: round half up, as the Lua's floor(x + 0.5)
