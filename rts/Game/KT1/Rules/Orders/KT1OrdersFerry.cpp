@@ -91,14 +91,29 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding;
 	int32_t boarding = 0;
+	std::vector<CO::UnitId> reached;
+	const float mu = Config().elmos_per_mu;
+	const float walkTo = 2.0f * mu;     // DESIGN: a move ending within 2 map units of the transport is the walk to it
+	const float reachPad = 1.0f * mu;   // DESIGN: a unit within 1 map unit of the transport's edge has reached it
 	std::erase_if(fr.riders, [&](CO::UnitId r) {
 		const CUnit* u = U(r);
 		if (u == nullptr) return true;
 		if (u->GetTransporter() != nullptr) return false;
 		const CCommandQueue& rq = u->commandAI->commandQue;
 		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
+		// UI-GAP-024 v4 R7: walking to the stopped transport (K::Load's move); loaded once it reaches it
+		if (!rq.empty() && rq.front().GetID() == CMD_MOVE && rq.front().GetNumParams() >= 3
+		    && rq.front().GetPos(0).SqDistance2D(tr->pos) <= walkTo * walkTo) {
+			++boarding;
+			if (u->pos.SqDistance2D(tr->pos) <= (tr->radius + u->radius + reachPad) * (tr->radius + u->radius + reachPad)) reached.push_back(r);
+			return false;
+		}
 		return !GuardsMarker(u, fr.marker);
 	});
+	for (const CO::UnitId r : reached) {   // at the transport: its load order (GLUE's pickup, the transport beside it)
+		const float onto[] = {static_cast<float>(t)};
+		Give(r, CMD_LOAD_ONTO, onto, 0);
+	}
 	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
 	// within ferry_board_start, those still walking to the marker included (riders are kept ascending)
 	for (const CO::UnitId r : fr.riders) {
@@ -122,10 +137,10 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	for (const CO::FerryAction& act : plan) {
 		switch (act.kind) {
 			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;
-			case K::Load:   // UI-GAP-024 v4 R7: the unit walks to the stopped transport (its own load-onto order; GLUE's pickup)
+			case K::Load:   // UI-GAP-024 v4 R7: the unit walks to the stopped transport; it is loaded on reaching it (above)
 			{
-				const float onto[] = {static_cast<float>(t)};
-				Give(act.unit, CMD_LOAD_ONTO, onto, 0);
+				const float to[POINT] = {tr->pos.x, CGround::GetHeightReal(tr->pos.x, tr->pos.z), tr->pos.z};
+				Give(act.unit, CMD_MOVE, to, 0);
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
