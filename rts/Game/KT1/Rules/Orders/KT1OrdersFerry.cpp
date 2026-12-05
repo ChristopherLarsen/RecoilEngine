@@ -67,20 +67,6 @@ bool GuardsMarker(const CUnit* u, int marker) {
 	return false;
 }
 
-// Lua: Spring.GetUnitsInCylinder(mx, mz, FERRY_GATHER, team) filtered to guards of the marker not carried, ascending
-void Guarding(int team, int marker, float mx, float mz, float radius, std::vector<CO::UnitId>& out) {
-	out.clear();
-	const float r2 = radius * radius;
-	const float3 c(mx, 0.0f, mz);
-	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(mx - radius, 0.0f, mz - radius), float3(mx + radius, 0.0f, mz + radius));
-	for (const CUnit* u : *q.units) {
-		if (u->team != team || Fakes::Is(u) || u->midPos.SqDistance2D(c) > r2) continue;
-		if (GuardsMarker(u, marker) && u->GetTransporter() == nullptr) out.push_back(u->id);
-	}
-	std::sort(out.begin(), out.end());
-}
-
 // GG.SpcCargo and the unit facts PlanFerry reads
 class World final : public CO::FerryWorld {
 public:
@@ -103,11 +89,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	if (marker == nullptr) { EndFerry(t); return; }
 	const float mx = marker->pos.x, my = marker->pos.y, mz = marker->pos.z;
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
-	std::vector<CO::UnitId> guarding, all;
-	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
-	// within ferry_board_start, those still walking to the marker included
-	const float beside = 1.0e15f;
-	Guarding(tr->team, fr.marker, mx, mz, beside, all);
+	std::vector<CO::UnitId> guarding;
 	int32_t boarding = 0;
 	std::erase_if(fr.riders, [&](CO::UnitId r) {
 		const CUnit* u = U(r);
@@ -117,7 +99,12 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
 		return !GuardsMarker(u, fr.marker);
 	});
-	for (const CO::UnitId u : all) if (std::binary_search(fr.riders.begin(), fr.riders.end(), u)) guarding.push_back(u);
+	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
+	// within ferry_board_start, those still walking to the marker included (riders are kept ascending)
+	for (const CO::UnitId r : fr.riders) {
+		const CUnit* u = U(r);
+		if (u != nullptr && u->GetTransporter() == nullptr && GuardsMarker(u, fr.marker)) guarding.push_back(r);
+	}
 	const CCommandQueue& q = tr->commandAI->commandQue;
 	std::vector<CO::UnitId> carried;
 	for (const CUnit::TransportedUnit& tu : tr->transportedUnits) carried.push_back(tu.unit->id);
