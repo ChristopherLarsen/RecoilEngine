@@ -108,6 +108,19 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	return plan;
 }
 
+// DESIGN: eight places round the marker on the guard's own side: straight, then 0.45 rad either way in turn (cos, sin), so four guards do not
+// all walk to one point and block each other (UI-GAP-024 case G)
+constexpr float FERRY_SPREAD[8][2] = {
+	{1.000000f, 0.000000f},
+	{0.900447f, 0.434966f},
+	{0.900447f, -0.434966f},
+	{0.621610f, 0.783327f},
+	{0.621610f, -0.783327f},
+	{0.219007f, 0.975723f},
+	{0.219007f, -0.975723f},
+	{-0.227202f, 0.973848f}
+};
+
 FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
 	FollowPlan plan;
 	plan.ringSettled = f.ringSettled;
@@ -117,9 +130,11 @@ FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
 	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
 	plan.removeOwnFront = true;
 	plan.move = true;
-	plan.x = f.gx + (f.ux - f.gx) * k;
+	const float dx = (f.ux - f.gx) * k, dz = (f.uz - f.gz) * k;
+	const float* r = FERRY_SPREAD[f.spread & 7];
+	plan.x = f.gx + dx * r[0] - dz * r[1];
 	plan.y = f.gy;
-	plan.z = f.gz + (f.uz - f.gz) * k;
+	plan.z = f.gz + dx * r[1] + dz * r[0];
 	return plan;
 }
 
