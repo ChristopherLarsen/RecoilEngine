@@ -242,7 +242,7 @@ KT1_RATE_CASE("ORDQ-FERRY-TRIP", "a trip: busy while ordered, unload again with 
 	const FerryParams p = MakeFerryParams(OrdersConfig{});
 	KT1_CHECK_EQ(p.period, testCase.StepsPerSecond() / 2);
 	FerryRoute r;
-	r.lastArrival = 100;
+	r.lastLoad = 100;   // UI-GAP-024 v4 R7: from the last unit loaded
 	KT1_CHECK(!LeaveDue(r, 0, true, 500, p));
 	KT1_CHECK(LeaveDue(r, 1, true, 101, p));
 	KT1_CHECK(!LeaveDue(r, 1, false, 100 + static_cast<int>(p.leaveDelay) - 1, p));
@@ -468,7 +468,7 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-UNLOAD-N", "on mode: arrived with several aboard 
 	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::Unload, NO_UNIT, 3, false}));
 }
 
-KT1_RATE_CASE("ORDQ-FERRY-PLAN-DELAY", "on mode: not full, the trip begins leave_delay after the last arrival") {
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-DELAY", "on mode: not full, stopped, none waiting: the trip begins leave_delay after the last load (UI-GAP-024 v4 R7)") {
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	const FerryParams p = MakeFerryParams(OrdersConfig{});
 	FerryRoute r;
@@ -477,9 +477,10 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-DELAY", "on mode: not full, the trip begins leave
 	const std::vector<UnitId> cargo = {4};
 	FerryFacts f;
 	f.carried = cargo;
-	f.queueEmpty = false;   // a player's order ahead: no move back either
+	f.queueEmpty = true;    // stopped at the marker: no move back
 	const Step last = 100;
-	r.lastArrival = last;
+	r.lastLoad = last;
+	r.loaded = 1;
 	PlanFerry(r, f, w, last + static_cast<Step>(std::ceil(p.leaveDelay)) - 1, p, out);
 	KT1_CHECK(out.empty() && !r.onTrip);
 	PlanFerry(r, f, w, last + static_cast<Step>(std::ceil(p.leaveDelay)), p, out);
