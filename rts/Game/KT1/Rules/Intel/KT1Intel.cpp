@@ -33,7 +33,7 @@
 //   before) vision_leave (the leaving lag). contact = (radar ok and radar) or (sonar ok and sonar) or (radar ok, cell rule, a
 //   contact before, radar_leave: radar's leaving lag, INT-005 v8). Every coverage is "any circle of a's group" in the int_cpp
 //   index (Lua/SupComIntIndex), as Lua asks it.
-//   Visited: id % rate == frame % rate, or out of its slice when it is new or changed owner since its last visit (Lua's fresh).
+//   Visited: frame % rate == 0 (one phase for every unit, INT-005 v12 R3c), or out of it when it is new or changed owner since its last visit.
 //   Army turns (INT-005 v8 R3c, owner 2026-11-25): int_coverage sets rate to the frames of one reference tick and calls Turn
 //   before each Run with the ally team whose turn the tick is, so each army's states change on its own turn only.
 // Determinism: units ascending id, armies ascending; bool answers of the circle index (order free); no thread, clock or hash order.
@@ -244,9 +244,9 @@ private:
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u->isDead) continue;
 			const UnitRec& r = Rec(u->id);
-			// army turns: a unit by its id phase within the tick; without them one shared tick for every unit, on f % rate == 0
 			// (INT-005 v11 R3c, R3d: one phase whatever the unit ids). A new unit or one that changed army is decided at once.
-			const bool due = turns ? (u->id % rate) == (f % rate) : (f % rate) == 0;
+			// REQ INT-005 v12 R3c: one phase for every target: with army turns, all on the first step of the tick; without them on f % rate == 0
+			const bool due = (f % rate) == 0;
 			if (rate == 1 || due || !r.seen || r.ally != u->allyteam) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());                       // the active list is in synced order, not id order
