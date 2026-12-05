@@ -777,6 +777,15 @@ void CGroundMoveType::KeepInsideMap()
 bool CGroundMoveType::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// supcom (FAC-002 v7 R13): the own-factory exemption ends when the unit is out of the factory's footprint or the factory is gone
+	if (owner->exitFactoryId >= 0) {
+		const CUnit* f = unitHandler.GetUnit(owner->exitFactoryId);
+		const bool inside = f != nullptr && !owner->beingBuilt
+			? (math::fabs(owner->pos.x - f->pos.x) < f->xsize * (SQUARE_SIZE >> 1) && math::fabs(owner->pos.z - f->pos.z) < f->zsize * (SQUARE_SIZE >> 1))
+			: (f != nullptr);
+		if (!inside)
+			owner->exitFactoryId = -1;
+	}
 	if (owner->requestRemoveUnloadTransportId) {
 		owner->unloadingTransportId = -1;
 		owner->requestRemoveUnloadTransportId = false;
