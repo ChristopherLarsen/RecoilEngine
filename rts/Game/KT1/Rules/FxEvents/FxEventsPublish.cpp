@@ -13,7 +13,9 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
@@ -231,7 +233,18 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 // KT1 hot
 void Publisher::Features(int step) {
 	features.Begin(step);
+	if (featureLast.size() < static_cast<size_t>(MAX_FEATURES)) {
+		featureLast.resize(MAX_FEATURES);
+		featureLastSerial.resize(MAX_FEATURES, 0u);
+	}
+	const int frame = gs->frameNum;
 	for (const int32_t id : sampled.AscendingIds()) {
+		// RND-003-A (2026-12-05): a resting feature (SupComFeatureStatic.h) has the matrix, position and params of its
+		// last sample, so that sample is put again; 9,000 idle props cost 0.88 ms a frame rebuilding it
+		if (featureLastSerial[id] == featureSerial[id] && featureLastSerial[id] != 0u && SupComFeaturePre::Resting(id, frame)) {
+			features.Put(id, featureSerial[id], featureLast[id]);
+			continue;
+		}
 		const CFeature* f = featureHandler.GetFeature(id);
 		if (f == nullptr) continue;
 		CoreFx::FeatureFxSample s;
@@ -249,6 +262,8 @@ void Publisher::Features(int step) {
 		const bool plant = featureKind[s.defId] > 1;
 		s.canIgnite = (plant && ParamIs(f->modParams, IGNITE_PARAM, 0.0f)) ? 0 : 1;
 		features.Put(id, featureSerial[id], s);
+		featureLast[id] = s;
+		featureLastSerial[id] = featureSerial[id];
 	}
 	features.Commit();
 }

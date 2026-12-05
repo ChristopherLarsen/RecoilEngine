@@ -523,8 +523,10 @@ void CFeature::UpdateTransform(const float3& p, bool synced)
 {
 	transMatrix[synced] = std::move(ComposeMatrix(p));
 
-	if (synced)
+	if (synced) {
+		SupComFeaturePre::Wake(id);   // RND-003-A: a new synced matrix ends the rest at once
 		CondUpdatePrevTransform();
+	}
 }
 
 void CFeature::UpdateTransformAndPhysState()

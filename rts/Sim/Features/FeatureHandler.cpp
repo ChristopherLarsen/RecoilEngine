@@ -56,6 +56,7 @@ void CFeatureHandler::Kill() {
 	featureMemPool.clear();
 
 	activeFeatureIDs.clear();
+	SupComFeaturePre::Clear();
 	deletedFeatureIDs.clear();
 	features.clear();
 	updateFeatures.clear();
@@ -129,6 +130,7 @@ void CFeatureHandler::InsertActiveFeature(CFeature* feature)
 	assert(features[feature->id] == nullptr);
 
 	activeFeatureIDs.insert(feature->id);
+	SupComFeaturePre::Add(feature->id);
 
 	features[feature->id] = feature;
 }
@@ -194,7 +196,12 @@ void CFeatureHandler::UpdatePreFrame()
 	auto& quiet = SupComFeaturePre::Quiet();
 	if (quiet.size() < features.size()) quiet.resize(features.size(), 0);
 	const int frame = gs->frameNum;
-	for (auto fid : activeFeatureIDs) {
+	auto& dense = SupComFeaturePre::Dense();
+	if (dense.size() != activeFeatureIDs.size()) {   // a loaded game: the dense list is not saved state
+		SupComFeaturePre::Dense().clear(); SupComFeaturePre::DensePos().clear();
+		for (auto fid : activeFeatureIDs) SupComFeaturePre::Add(fid);
+	}
+	for (const int fid : dense) {
 		uint8_t& q = quiet[fid];
 		if (q >= SupComFeaturePre::QUIET && ((frame + fid) & 15) != 0) continue;
 		CFeature* f = features[fid];
@@ -252,6 +259,7 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 
 		deletedFeatureIDs.push_back(feature->id);
 		activeFeatureIDs.erase(feature->id);
+		SupComFeaturePre::Remove(feature->id);
 
 		features[feature->id] = nullptr;
 
@@ -263,6 +271,7 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 		return true;
 	}
 
+	SupComFeaturePre::Wake(feature->id);   // RND-003-A: a feature on the update list is moving: never rests
 	if (!feature->Update()) {
 		// feature is done updating itself, remove from queue
 		feature->inUpdateQue = false;

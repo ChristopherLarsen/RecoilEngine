@@ -38,6 +38,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
+#include "Sim/Features/SupComFeatureStatic.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/BuildingMaskMap.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -444,6 +445,7 @@ static inline CFeature* ParseFeature(lua_State* L, const char* caller, int index
 	if (!CanControlFeature(L, f))
 		return nullptr;
 
+	SupComFeaturePre::Wake(f->id);   // RND-003-A: a synced Lua change (place, turn, pieces, rules params) ends the rest at once
 	return f;
 }
 

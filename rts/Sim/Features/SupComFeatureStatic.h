@@ -36,6 +36,34 @@ namespace SupComFeaturePre {
 	constexpr uint8_t QUIET = 30;
 	inline std::vector<uint8_t>& Quiet() { static std::vector<uint8_t> q; return q; }
 	inline void Wake(int id) { auto& q = Quiet(); if (id >= 0 && id < int(q.size())) q[id] = 0; }
+	// true when the feature is quiet and not on its every-16th-frame check: its synced matrix, position, pieces and
+	// (with the Lua setters that wake it) its rules params are as at its last check (RND-003-A, 2026-12-05)
+	inline bool Resting(int id, int frame) {
+		const auto& q = Quiet();
+		return id >= 0 && id < int(q.size()) && q[id] >= QUIET && ((frame + id) & 15) != 0;
+	}
+
+	/* RND-003-A (2026-12-05): the active feature ids as a dense array, so UpdatePreFrame walks contiguous ints instead
+	 * of a hash set (0.35 ms a frame at 9,000 idle features). Order does not matter: each feature's save is its own.
+	 * Not saved state: rebuilt from the handler's id set when the counts differ (a loaded game). */
+	inline std::vector<int>& Dense() { static std::vector<int> d; return d; }
+	inline std::vector<int>& DensePos() { static std::vector<int> p; return p; }
+	inline void Add(int id) {
+		auto& d = Dense(); auto& p = DensePos();
+		if (id < 0) return;
+		if (id >= int(p.size())) p.resize(id + 1, -1);
+		if (p[id] >= 0) return;
+		p[id] = int(d.size()); d.push_back(id);
+		Wake(id);   // a reused id must not inherit the dead feature's quiet count
+	}
+	inline void Remove(int id) {
+		auto& d = Dense(); auto& p = DensePos();
+		if (id < 0 || id >= int(p.size()) || p[id] < 0) return;
+		const int at = p[id], last = d.back();
+		d[at] = last; p[last] = at;
+		d.pop_back(); p[id] = -1;
+	}
+	inline void Clear() { Dense().clear(); DensePos().clear(); Quiet().clear(); }
 }
 
 #endif
