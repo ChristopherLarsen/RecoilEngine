@@ -31,6 +31,8 @@
 #include "Sim/Path/HAPFS/PathStateIO.h"   // supcom: the save-game Put/Get helpers (SaveState/LoadState)
 #include "LuaUtils.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -41,10 +43,44 @@ namespace {
 		std::unordered_map<int, Circle> circles;
 		std::unordered_map<long long, std::vector<int>> buckets;
 	};
-	struct Kind { double S = 128.0; double cell = 0.0; std::unordered_map<int, Team> teams; };
+	// supcom (perf 2026-12-06): ver, the change numbers of the kind's buckets over the map (SupComIntIndex.h Latest)
+	struct Kind {
+		double S = 128.0; double cell = 0.0; std::unordered_map<int, Team> teams;
+		double gridS = 0.0; long long gridW = -1, gridH = -1, gx0 = -1, gz0 = -1, nx = 0, nz = 0; std::vector<unsigned long long> ver;
+	};
 	std::unordered_map<std::string, Kind> kinds;
+	unsigned long long gen = 0;         // the latest change number
+	unsigned long long structGen = 1;   // moves when a kind is made, dropped, cleared or re-initialised, or its grid is made anew
 
 	inline long long Key(long long gx, long long gz) { return gx * 8192 + gz; }
+
+	// the kind's version grid: every bucket a query inside the map (one bucket of margin) can read
+	void Grid(Kind& k) {
+		const long long w = (long long)mapDims.mapx * SQUARE_SIZE, h = (long long)mapDims.mapy * SQUARE_SIZE;
+		if (k.gridS == k.S && k.gridW == w && k.gridH == h) return;
+		k.gridS = k.S; k.gridW = w; k.gridH = h;
+		k.gx0 = -1; k.gz0 = -1;
+		k.nx = (long long)std::floor((double)w / k.S) + 3; k.nz = (long long)std::floor((double)h / k.S) + 3;
+		k.ver.assign((size_t)(k.nx * k.nz), 0);
+		++structGen;
+	}
+
+	// a change to circle c: every bucket of its box gets a new change number
+	void Touch(Kind& k, const Circle& c) {
+		Grid(k);
+		++gen;
+		const long long x0 = std::max(c.gx0, k.gx0), x1 = std::min(c.gx1, k.gx0 + k.nx - 1);
+		const long long z0 = std::max(c.gz0, k.gz0), z1 = std::min(c.gz1, k.gz0 + k.nz - 1);
+		for (long long gx = x0; gx <= x1; ++gx)
+			for (long long gz = z0; gz <= z1; ++gz) k.ver[(size_t)((gx - k.gx0) * k.nz + (gz - k.gz0))] = gen;
+	}
+
+	Kind& Make(const std::string& name) {
+		auto it = kinds.find(name);
+		if (it != kinds.end()) return it->second;
+		++structGen;
+		return kinds[name];
+	}
 
 	void Unhook(Team& t, int id, const Circle& c) {
 		for (long long gx = c.gx0; gx <= c.gx1; ++gx)
@@ -61,7 +97,7 @@ namespace {
 		const std::string k = luaL_checkstring(L, idx);
 		auto it = kinds.find(k);
 		if (it != kinds.end()) return &it->second;
-		return create ? &kinds[k] : nullptr;
+		return create ? &Make(k) : nullptr;
 	}
 
 	bool Synced(lua_State* L) { return CLuaHandle::GetHandleSynced(L); }
@@ -72,6 +108,7 @@ namespace {
 		const double S = luaL_checknumber(L, 2);
 		const double cell = lua_isnumber(L, 3) ? lua_tonumber(L, 3) : 0.0;
 		if (S != k->S) for (auto& p : k->teams) { p.second.circles.clear(); p.second.buckets.clear(); }   // boxes depend on S
+		if (S != k->S || cell != k->cell) ++structGen;
 		k->S = S;
 		k->cell = cell;
 		return 0;
@@ -87,12 +124,18 @@ namespace {
 		auto it = t.circles.find(id);
 		if (it != t.circles.end()) {
 			const Circle o = it->second;
-			if (o.gx0 == c.gx0 && o.gx1 == c.gx1 && o.gz0 == c.gz0 && o.gz1 == c.gz1) { it->second = c; return; }
+			if (o.gx0 == c.gx0 && o.gx1 == c.gx1 && o.gz0 == c.gz0 && o.gz1 == c.gz1) {
+				if (!(o.x == c.x && o.z == c.z && o.r2 == c.r2 && o.ce == c.ce)) Touch(*k, c);   // a new stamp alone answers the same
+				it->second = c;
+				return;
+			}
 			Unhook(t, id, o);
+			Touch(*k, o);
 		}
 		t.circles[id] = c;
 		for (long long gx = c.gx0; gx <= c.gx1; ++gx)
 			for (long long gz = c.gz0; gz <= c.gz1; ++gz) t.buckets[Key(gx, gz)].push_back(id);
+		Touch(*k, c);
 	}
 
 	int Put(lua_State* L) {
@@ -112,6 +155,7 @@ namespace {
 		auto it = ti->second.circles.find(id);
 		if (it == ti->second.circles.end()) return;
 		Unhook(ti->second, id, it->second);
+		Touch(*k, it->second);
 		ti->second.circles.erase(it);
 	}
 
@@ -133,10 +177,10 @@ namespace {
 		Team& t = ti->second;
 		const bool slice = lua_isnumber(L, 4);
 		const long long mod = slice ? (long long)lua_tonumber(L, 4) : 0, rem = slice ? (long long)lua_tonumber(L, 5) : 0;
-		if (stamp == -1 && !slice) { t.circles.clear(); t.buckets.clear(); return 0; }
+		if (stamp == -1 && !slice) { t.circles.clear(); t.buckets.clear(); ++structGen; return 0; }
 		for (auto it = t.circles.begin(); it != t.circles.end(); ) {
 			const bool inSlice = !slice || mod == 0 || ((((long long)it->first % mod) + mod) % mod) == rem;   // Lua's % (floored)
-			if (inSlice && (stamp == -1 || it->second.stamp != stamp)) { Unhook(t, it->first, it->second); it = t.circles.erase(it); }
+			if (inSlice && (stamp == -1 || it->second.stamp != stamp)) { Unhook(t, it->first, it->second); Touch(*k, it->second); it = t.circles.erase(it); }
 			else ++it;
 		}
 		return 0;
@@ -145,6 +189,7 @@ namespace {
 	int Clear(lua_State* L) {
 		if (!Synced(L)) return 0;
 		if (lua_isstring(L, 1)) kinds.erase(lua_tostring(L, 1)); else kinds.clear();
+		++structGen;
 		return 0;
 	}
 
@@ -259,17 +304,48 @@ bool SupComIntIndex::SeesAny(const char* kind, const int* allyTeams, int n, doub
 
 void SupComIntIndex::InitC(const char* kind, double S, double cell)
 {
-	Kind& k = kinds[kind];
+	Kind& k = Make(kind);
 	if (S != k.S) for (auto& p : k.teams) { p.second.circles.clear(); p.second.buckets.clear(); }   // boxes depend on S
+	if (S != k.S || cell != k.cell) ++structGen;
 	k.S = S;
 	k.cell = cell;
 }
 
-void SupComIntIndex::ClearC(const char* kind) { kinds.erase(kind); }
+void SupComIntIndex::ClearC(const char* kind) { kinds.erase(kind); ++structGen; }
 
 void SupComIntIndex::PutC(const char* kind, int a, int id, double x, double z, double r2, int stamp, double ce)
 {
-	PutK(&kinds[kind], a, id, x, z, r2, stamp, ce);   // a kind not yet initialised takes the defaults, as SupComIntPut
+	PutK(&Make(kind), a, id, x, z, r2, stamp, ce);   // a kind not yet initialised takes the defaults, as SupComIntPut
+}
+
+unsigned long long SupComIntIndex::Gen() { return gen; }
+unsigned long long SupComIntIndex::StructGen() { return structGen; }
+
+bool SupComIntIndex::Latest(Probe& p, double x, double z, unsigned long long& out)
+{
+	if (p.sg != structGen) {                    // the kinds again (a pointer stays good until its kind is dropped: StructGen moves)
+		p.ks.assign((size_t)p.n, nullptr);
+		for (int i = 0; i < p.n; ++i) {
+			const auto it = kinds.find(p.names[i]);
+			if (it == kinds.end()) continue;
+			Grid(it->second);
+			p.ks[(size_t)i] = &it->second;
+		}
+		p.sg = structGen;
+	}
+	unsigned long long best = 0;
+	for (int i = 0; i < p.n; ++i) {
+		const Kind* k = static_cast<const Kind*>(p.ks[(size_t)i]);
+		if (k == nullptr) continue;
+		double qx = x, qz = z;                   // the point and bucket SeesOne reads
+		const double c = k->cell;
+		if (c > 0.0) { qx = (std::floor(qx / c) + 0.5) * c; qz = (std::floor(qz / c) + 0.5) * c; }
+		const long long gx = (long long)std::floor(qx / k->S) - k->gx0, gz = (long long)std::floor(qz / k->S) - k->gz0;
+		if (gx < 0 || gz < 0 || gx >= k->nx || gz >= k->nz) return false;
+		best = std::max(best, k->ver[(size_t)(gx * k->nz + gz)]);
+	}
+	out = best;
+	return true;
 }
 
 void SupComIntIndex::FreeC(const char* kind, int a, int id)
@@ -324,6 +400,7 @@ void SupComIntIndex::LoadState(std::istream& is)
 	if (version != INT_INDEX_STATE_VERSION)
 		throw content_error("[SupComIntIndex] save game has intel index state version " + std::to_string(version));
 	kinds.clear();
+	++structGen;
 	std::uint64_t nk = 0;
 	Get(is, nk);
 	for (std::uint64_t i = 0; i < nk; ++i) {
