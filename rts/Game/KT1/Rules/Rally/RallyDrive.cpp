@@ -18,6 +18,7 @@
 
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -75,6 +76,7 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 	if (p.useHeading) u.SetHeading(static_cast<short>(p.heading), !u.upright, false, 0.0f);
 	else u.SetHeading(GetHeadingFromVector(p.dx, p.dz), !u.upright, false, 0.0f);
 	u.SetVelocityAndSpeed(at - old);
+	quadField.MovedUnit(&u);   // the unit lookup follows the pose now, as a load rebuilds it from positions (save/load exact)
 }
 
 } // namespace
@@ -140,6 +142,8 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 		return true;
 	}
 	Doors::Order(u, CMD_STOP, {});
+	// the ground move type keeps no path while driven: a load clears a disconnected move type's path ids, so a live run must too
+	u.moveType->StopMoving(false, true, true);
 	u.EnableScriptMoveType();
 	if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u.moveType)) {
 		smt->extrapolate = false;
@@ -186,6 +190,7 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 	const CCommandQueue& q = Doors::Queue(u);
 	for (size_t i = 0; i < q.size(); ++i) keep.push_back(q.at(i));
 	u.DisableScriptMoveType();
+	u.moveType->StopMoving(false, true, true);
 	u.SetVelocityAndSpeed(ZeroVector);
 	if (!keep.empty()) {   // an order given while driven: carried out now on the ground move type
 		for (size_t i = 0; i < keep.size(); ++i) {
