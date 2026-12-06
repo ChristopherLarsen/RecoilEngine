@@ -113,8 +113,9 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		const CGroundMoveType* mt = static_cast<const CGroundMoveType*>(u->moveType);
 		skip = u->health == u->supcomState->supcomLastHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding() && !u->IsFalling()
 			&& u->GetTransporter() == nullptr && !u->requestRemoveUnloadTransportId && u->commandAI != nullptr && u->commandAI->commandQue.empty()
-			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES && u->speed.w == 0.0f && mt->SupComPlanQuiet()
-			&& u->supcomState->supcomIdleRun >= IDLE_FRAMES;   // PRF-002 v3 R2: idle only once SkipGround has seen an update with no change
+			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES && u->speed.w == 0.0f && mt->SupComPlanQuiet();
+		// The plan pass does not wait for SkipGround's idle run (IDLE_FRAMES). 3f329647d0 made it wait, and that broke PTH-002 B and E (a
+		// unit stood in the corridor for up to 1,163 frames, L15662). PRF-002 R2's update with no change is SkipGround's, which still runs.
 	}
 	bool sleep = false;
 	if (sleepOn) {
