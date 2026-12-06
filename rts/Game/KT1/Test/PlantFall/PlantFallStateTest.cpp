@@ -26,6 +26,23 @@ KT1_CASE("PLANTFALL-DRAW", "MAP-002 R4b: the draw stays in its range and depends
 		KT1_CHECK(v >= 19 && v <= 31 && v == PF::Draw(id, 1, 20, 30));   // float rounds the hash past its range by a little
 	}
 }
+KT1_CASE("PLANTFALL-FELLDRAW", "MAP-002 R3b, case M: felling draws lie in [0, 1); 1000 at chance 0.1 pass 72 to 128 times") {
+	int pass = 0;
+	for (uint32_t n = 0; n < 1000; ++n) {
+		const float u = PF::FellDraw(n);
+		KT1_CHECK(u >= 0.0f && u < 1.0f && u == PF::FellDraw(n));
+		if (u < 0.1f) ++pass;
+	}
+	KT1_CHECK(pass >= 72 && pass <= 128);
+}
+KT1_CASE("PLANTFALL-FELLSAVE", "R3b: the last felling impact and the draw count are saved") {
+	PF::State s, t;
+	s.lastFellX = 100;
+	s.lastFellZ = 200;
+	s.fellDraws = 7;
+	s.values.fellFraction = 0.75f;
+	KT1_CHECK(Back(s, t) && t.lastFellX == 100 && t.lastFellZ == 200 && t.fellDraws == 7 && t.values.fellFraction == 0.75f);
+}
 KT1_CASE("PLANTFALL-AWAY", "R4: it falls away from the toucher; at the centre along x by parity") {
 	float x = 0, z = 0;
 	PF::Direction(10, 0, 5, 0, 3, x, z);

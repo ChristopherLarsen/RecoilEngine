@@ -13,10 +13,15 @@
 // KT1 lint: allow direct-write the gadget's writes; the rule has no check mode
 #pragma GCC optimize("fp-contract=off")
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/SimHooks.h"
+#include "Game/GameHelper.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Units/UnitDef.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -79,6 +84,13 @@ PlantFall* PlantFall::Find() {
 void PlantFall::Start() {
 	CTimeProfiler::RegisterTimer("KT1::PlantFall");
 	BuildDefs();
+	SimHooks::AddExplosion(NAME, 1, [this](int, const WeaponDef* wd, const CExplosionParams& p) {   // R3b, in the explosion (after Damage, order 0)
+		if (wd == nullptr) return false;   // debris
+		const CUnit* o = p.owner;
+		const bool death = o != nullptr && o->isDead && o->unitDef != nullptr && (wd == o->unitDef->deathExpWeaponDef || wd == o->unitDef->selfdExpWeaponDef);
+		Impact(p.pos.x, p.pos.z, p.damageAreaOfEffect, wd->id, death, gs->GetLuaSimFrame());
+		return false;
+	});
 }
 void PlantFall::Save(Core::Registry::Writer& w) const {
 	PF::State copy = state;
@@ -130,7 +142,10 @@ bool PlantFall::Damaged(int32_t id, int32_t weaponDef, int32_t f) {
 	if (kind == PF::FIRE) lit = Roll(v.fireIgnite);
 	if (kind == PF::NUKE) lit = Roll(v.nukeIgnite);
 	if (!lit && kind != PF::FIRE && standing) lit = Roll(v.damageIgnite);   // every other kind, nuclear too, on a standing plant
-	if (!lit) return false;
+	return lit && Ignite(id, f);
+}
+bool PlantFall::Ignite(int32_t id, int32_t f) {
+	const PF::Values& v = state.values;
 	if (v.burningCap > 0.0f && Roll(static_cast<float>(state.burning.size()) / v.burningCap)) return false;   // R5a: the cap
 	state.burning[id] = f + std::max(1, Rounded(PF::Draw(id, SALT_BURN, v.burnLow, v.burnHigh) * v.stepsPerSecond));
 	CFeature* m = At(id);
@@ -184,6 +199,58 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	SetShots(*t, false);               // R7: shots pass a fallen plant
 	state.sinking.push_back(id);
 	state.fell = state.fell + 1;
+}
+
+void PlantFall::FellIgnite(int32_t id, bool fire, int32_t f) {   // R5a: felling damage rolls as any damage; fire-felling also as fire
+	if (state.burning.count(id) != 0 || !CanIgnite(id)) return;
+	const PF::Values& v = state.values;
+	const bool lit = (fire && Roll(v.fireIgnite)) || Roll(v.damageIgnite);
+	if (lit) Ignite(id, f);
+}
+
+// R3b: a shot with a damage radius fells the standing single plants within fellFraction of it: always when far (squared ground
+// distance from the last felling impact, map-wide, over fellFarSq x radius), else with fellChance; a death weapon (not a shot)
+// always fells within its radius (deathFellRadius when it gives none). The shot's own damage does nothing to a plant (R3).
+void PlantFall::Impact(float x, float z, float radius, int32_t weaponDef, bool death, int32_t f) {
+	const PF::Values& v = state.values;
+	float reach = 0;
+	if (death) {
+		reach = radius > 0.0f ? radius : v.deathFellRadius;
+	} else {
+		if (radius <= 0.0f || v.fellFraction <= 0.0f) return;
+		const float dx = x - state.lastFellX, dz = z - state.lastFellZ;
+		const bool far = dx * dx + dz * dz > v.fellFarSq * radius;
+		if (!far) {
+			const float u = PF::FellDraw(state.fellDraws);
+			state.fellDraws = state.fellDraws + 1;
+			if (!(u < v.fellChance)) return;
+		}
+		state.lastFellX = x;
+		state.lastFellZ = z;
+		reach = v.fellFraction * radius;
+	}
+	if (reach <= 0.0f) return;
+	const bool fire = KindOf(weaponDef) == PF::FIRE;
+	std::vector<int32_t> hit;
+	{
+		QuadFieldQuery q;
+		quadField.GetFeaturesExact(q, float3(x, 0.0f, z), reach, false);
+		for (const CFeature* t : *q.features) {
+			const PF::Def* d = state.DefOf(t->def->id);
+			if (d == nullptr || d->kind != PF::SINGLE || state.fallen.count(t->id) != 0) continue;
+			const float dx = t->pos.x - x, dz = t->pos.z - z;
+			if (dx * dx + dz * dz <= reach * reach) hit.push_back(t->id);
+		}
+	}
+	std::sort(hit.begin(), hit.end());   // DESIGN: by id, the same on every machine
+	for (const int32_t id : hit) {
+		const CFeature* t = At(id);
+		if (t == nullptr) continue;
+		FellIgnite(id, fire, f);   // still standing as the felling begins (R5a)
+		float ux = 0, uz = 0;
+		PF::Direction(t->pos.x, t->pos.z, x, z, id, ux, uz);
+		Fall(id, ux, uz, f, true);
+	}
 }
 
 std::vector<int32_t> PlantFall::Break(int32_t id) {

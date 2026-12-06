@@ -38,6 +38,16 @@ float Draw(int32_t feature, float salt, float low, float high) {
 	return low + (high - low) * (Mod(h, 10007.0f) / 10006.0f);   // DESIGN (map_plants.lua): the hash's prime
 }
 
+float FellDraw(uint32_t n) {
+	uint32_t h = n * 0x9E3779B9u + 0x7F4A7C15u;   // DESIGN: a 32-bit integer mix (lowbias32); any random source (MAP-002-M)
+	h ^= h >> 16;
+	h *= 0x7FEB352Du;
+	h ^= h >> 15;
+	h *= 0x846CA68Bu;
+	h ^= h >> 16;
+	return static_cast<float>(h >> 8) * (1.0f / 16777216.0f);   // DESIGN: 24 bits, exact in float
+}
+
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz) {
 	const float dx = fx - x, dz = fz - z;
 	const float d = std::sqrt(dx * dx + dz * dz);
