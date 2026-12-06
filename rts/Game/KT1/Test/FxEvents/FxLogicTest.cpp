@@ -272,7 +272,7 @@ KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and dist
 	w.beamScorch.sizePlus = 12.0f;
 	w.beamScorch.lifeS = 20.0f;
 	r.Init();
-	auto Count = [&] { return std::count(r.Types().begin(), r.Types().end(), Kind<Scorch>()); };
+	auto Count = [&] { const std::vector<int> t = r.Types(); return std::count(t.begin(), t.end(), Kind<Scorch>()); };
 	OnExplosion(r.Env(10), {2, 3, {100.0f, 10.0f, 200.0f}});
 	KT1_CHECK_EQ(Count(), 1);                                    // the first mark
 	KT1_CHECK(r.Get<Scorch>(0).source == ScorchSource::Parity && r.Get<Scorch>(0).lifeS == 20.0f);
