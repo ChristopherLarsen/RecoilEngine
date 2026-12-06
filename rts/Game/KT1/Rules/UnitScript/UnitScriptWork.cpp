@@ -45,15 +45,15 @@ void CKT1UnitScript::WorkTick(int f) {
 void CKT1UnitScript::ShieldLook() {
 	const Definition& d = *definition;
 	UA::ShieldTrack& t = state->shield;
-	std::vector<ShieldsApi::LookEvent> events;
-	ShieldsApi::TakeLook(unit->id, events);
-	for (const ShieldsApi::LookEvent& e : events) {
+	std::vector<KT1::ShieldsApi::LookEvent> events;
+	KT1::ShieldsApi::TakeLook(unit->id, events);
+	for (const KT1::ShieldsApi::LookEvent& e : events) {
 		if (e.kind == 1) UA::Shield::Hit(t, e.x, e.y, e.z, e.frame);
 		else UA::Shield::Down(t, e.kind == 3, e.frame);
 	}
 	UA::ShieldLook look;
 	look.idle = d.shieldIdle; look.life = d.shieldLife; look.downLife = d.shieldDown;
-	UA::Shield::Step(t, ParamIs1(unit, "shield_up"), ShieldsApi::Fraction(unit->id), gs->frameNum, float(GAME_SPEED), look);
+	UA::Shield::Step(t, ParamIs1(unit, "shield_up"), KT1::ShieldsApi::Fraction(unit->id), gs->frameNum, float(GAME_SPEED), look);
 }
 
 void CKT1UnitScript::StageTick() {
