@@ -57,7 +57,8 @@ static bool GuardGone(const RA::KeptOrder& o) {
 }
 
 // the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)
-void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list) {
+// the unit's queue holds only the engine's own factory steps (no AI's or other gadget's order)
+bool Rally::EngineOnly(const CUnit& u, const CUnit& fac) const {
 	std::vector<RA::QueuedView> view;
 	const CCommandQueue& q = Doors::Queue(u);
 	for (size_t i = 0; i < std::min(q.size(), EXIT_LOOK); ++i) {
@@ -65,7 +66,11 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 		const bool point = IsPoint(c);
 		view.push_back({c.GetID() == CMD_MOVE, point, point ? c.GetParam(0) : 0.0f, point ? c.GetParam(2) : 0.0f});   // DESIGN: x, z
 	}
-	if (!RA::EngineStepsOnly(view, fac.pos.x, fac.pos.z)) return;   // an AI's or another gadget's order is left as it is
+	return RA::EngineStepsOnly(view, fac.pos.x, fac.pos.z);
+}
+
+void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list) {
+	if (!EngineOnly(u, fac)) return;   // an AI's or another gadget's order is left as it is
 	// a ship keeps its dock exit: no side point (before R3d kept points inside the front step none reached it; FAC-002 C, D)
 	const bool ship = u.moveDef != nullptr && u.moveDef->speedModClass == MoveDef::Ship;
 	const std::vector<RA::ExitPoint> points = ship ? std::vector<RA::ExitPoint>() : ExitPoints(fac);
@@ -119,7 +124,8 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
 	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)
 	const bool script = !list.empty() && ScriptRally(home);
-	if (land && (list.empty() || script) && assisted == Doors::NO_UNIT && Drive(*u, *fac, script ? &list : nullptr)) return;
+	// an order an AI or another gadget gave the unit before this (its UnitFinished) is kept: not driven, not stopped (AI-004-B)
+	if (land && (list.empty() || script) && assisted == Doors::NO_UNIT && EngineOnly(*u, *fac) && Drive(*u, *fac, script ? &list : nullptr)) return;
 	if (land) Hold(*u);
 	if (land) {
 		GroundExit(*u, *fac, assisted, &list);

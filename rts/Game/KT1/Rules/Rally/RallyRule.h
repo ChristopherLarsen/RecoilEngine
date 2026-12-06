@@ -54,6 +54,7 @@ private:
 	void GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list);
 	void Hold(CUnit& u);
 	bool Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally);   // RallyDrive.cpp: FAC-002 v8/v9 driven exit
+	bool EngineOnly(const CUnit& u, const CUnit& fac) const;    // the queue holds only the engine's factory steps
 	bool ScriptRally(int32_t fac) const;                          // FAC-002 v9 R8e: the factory's rally was set by script
 	void RallyAfter(CUnit& u, int32_t fac, bool skipFirst);       // R8e: the rally's later orders after the drive
 	bool FreeSpot(const CUnit& u, float& x, float& z) const;      // FAC-002 U: a rest point no other unit stands on
