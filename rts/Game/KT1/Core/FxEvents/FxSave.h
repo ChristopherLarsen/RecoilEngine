@@ -8,7 +8,7 @@
 
 namespace KT1::Core::Fx {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: first FxEvents H06 chunk
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: first FxEvents H06 chunk
 
 using HiddenAtSave = bool (*)(int32_t id);
 void SaveFxState(const FxState& state, Registry::Writer& out, HiddenAtSave isHidden = nullptr);

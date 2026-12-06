@@ -28,6 +28,9 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -38,7 +41,7 @@ namespace PF = Core::PlantFall;
 
 namespace {
 constexpr const char* NAME = "PlantFall";
-constexpr float SALT_SINK = 1, SALT_FIRE = 2;    // DESIGN (map_plants.lua): the two draws of one plant
+constexpr float SALT_SINK = 1, SALT_FIRE = 2, SALT_BURN = 3;    // DESIGN (map_plants.lua): the two draws of one plant
 
 CFeature* At(int32_t id) { return featureHandler.GetFeature(static_cast<unsigned>(id)); }
 int32_t Rounded(float v) { return static_cast<int32_t>(std::floor(v + 0.5f)); }   // DESIGN: to the nearest step
@@ -102,10 +105,59 @@ bool PlantFall::Hit(int32_t id, int32_t def) {
 bool PlantFall::CanIgnite(int32_t id) const {
 	if (At(id) == nullptr) return false;
 	const auto it = state.fallen.find(id);
-	return it == state.fallen.end() || gs->GetLuaSimFrame() < it->second.noFireAt;
+	return it == state.fallen.end() || (!it->second.noFire && gs->GetLuaSimFrame() < it->second.noFireAt);
+}
+PF::DamageKind PlantFall::KindOf(int32_t weaponDef) const {
+	const WeaponDef* w = weaponDef >= 0 ? weaponDefHandler->GetWeaponDefByID(weaponDef) : nullptr;
+	if (w == nullptr) return PF::OTHER;   // a direct call: plain damage
+	const auto it = kinds.find(DefParams::Text(*w, "damage_type"));
+	return it != kinds.end() ? it->second : PF::OTHER;
+}
+bool PlantFall::Roll(float chance) const {   // no draw at 0 or 1: a game without fire draws nothing
+	if (chance <= 0.0f) return false;
+	if (chance >= 1.0f) return true;
+	return gsRNG.NextFloat() < chance;
+}
+bool PlantFall::Damaged(int32_t id, int32_t weaponDef, int32_t f) {
+	const CFeature* t = At(id);
+	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
+	if (d == nullptr || d->kind != PF::SINGLE || state.burning.count(id) != 0 || !CanIgnite(id)) return false;
+	const PF::Values& v = state.values;
+	const PF::DamageKind kind = KindOf(weaponDef);
+	if (kind == PF::FORCE) return false;                   // R5a: plain force damage never ignites
+	const bool standing = state.fallen.count(id) == 0;
+	bool lit = false;
+	if (kind == PF::FIRE) lit = Roll(v.fireIgnite);
+	if (kind == PF::NUKE) lit = Roll(v.nukeIgnite);
+	if (!lit && kind != PF::FIRE && standing) lit = Roll(v.damageIgnite);   // every other kind, nuclear too, on a standing plant
+	if (!lit) return false;
+	if (v.burningCap > 0.0f && Roll(static_cast<float>(state.burning.size()) / v.burningCap)) return false;   // R5a: the cap
+	state.burning[id] = f + std::max(1, Rounded(PF::Draw(id, SALT_BURN, v.burnLow, v.burnHigh) * v.stepsPerSecond));
+	CFeature* m = At(id);
+	SupComFeaturePre::Wake(m->id);
+	LuaRulesParams::Param& p = m->modParams["plant_burning"];   // the fire effects may read this
+	p.los = Doors::PUBLIC;
+	p.value.emplace<float>(1.0f);
+	return true;
+}
+void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands falls when its fire ends
+	for (auto& [id, endAt] : state.burning) {
+		if (endAt == 0 || f < endAt) continue;
+		endAt = 0;
+		CFeature* t = At(id);
+		if (t == nullptr) continue;
+		SupComFeaturePre::Wake(t->id);
+		LuaRulesParams::Param& p = t->modParams["plant_burning"];
+		p.los = Doors::PUBLIC;
+		p.value.emplace<float>(0.0f);
+		if (state.fallen.count(id) != 0) continue;
+		float ux = 0, uz = 0;
+		PF::Direction(t->pos.x, t->pos.z, t->pos.x, t->pos.z, id, ux, uz);   // DESIGN: no push: along x, by the id
+		Fall(id, ux, uz, f);
+	}
 }
 
-void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f) {
+void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	CFeature* t = At(id);
 	if (t == nullptr || state.fallen.count(id) != 0) return;
 	const PF::Values& v = state.values;
@@ -119,6 +171,10 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f) {
 	s.dy = d != nullptr ? d->depth : v.depth;
 	s.ux = ux;
 	s.uz = uz;
+	if (felling) {                     // R5a: felled by felling damage, it can no longer burn
+		s.noFire = true;
+		s.noFireAt = f;
+	}
 	float3 angles;                     // about x tips along z, about z along x: the top ends up along (ux, uz)
 	angles[CMatrix44f::ANGLE_P] = v.tip * uz;
 	angles[CMatrix44f::ANGLE_Y] = 0;
@@ -185,6 +241,7 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 		PF::Fallen& s = it->second;
 		if (f >= s.goneAt) {
 			state.fallen.erase(it);
+			state.burning.erase(id);
 			featureHandler.DeleteFeature(t);
 			continue;
 		}
@@ -211,6 +268,7 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 	for (const int32_t id : met) Break(id);
 	for (size_t i = 0; i + 1 < contacts.size(); i += 2)   // DESIGN: pairs
 		if (const CUnit* u = Doors::Unit(contacts[i])) Contact(u->pos.x, u->pos.z, contacts[i + 1], f);
+	if (!state.burning.empty()) Burn(f);
 	if (!state.sinking.empty() && f % state.values.sinkEvery == 0) Sink(f);
 }
 

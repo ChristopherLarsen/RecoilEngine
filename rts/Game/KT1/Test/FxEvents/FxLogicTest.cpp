@@ -258,3 +258,35 @@ KT1_RATE_CASE("FXEV-SCALE", "the effect option is sent once a second") {
 	KT1_CHECK_EQ(r.Count<Scale>(), 3);
 	KT1_CHECK_EQ(r.Get<Scale>().scale, 0.5f);
 }
+
+// WVFX-BEAM-001 case H: the beam end leaves a mark at the class's interval, only after it moved the class's distance; none in the air
+KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and distance, none in the air or without a row") {
+	Rig r;
+	r.AllRows();
+	r.defs.weapons.resize(8);
+	SynWeapon& w = r.defs.weapons[2];
+	w.beamScorch.on = true;
+	w.beamScorch.everySteps = 8;              // 0.25 s at 30 Hz
+	w.beamScorch.moveMin = 2.0f;
+	w.beamScorch.size = 12.0f;
+	w.beamScorch.sizePlus = 12.0f;
+	w.beamScorch.lifeS = 20.0f;
+	r.Init();
+	auto Count = [&] { return std::count(r.Types().begin(), r.Types().end(), Kind<Scorch>()); };
+	OnExplosion(r.Env(10), {2, 3, {100.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 1);                                    // the first mark
+	KT1_CHECK(r.Get<Scorch>(0).source == ScorchSource::Parity && r.Get<Scorch>(0).lifeS == 20.0f);
+	KT1_CHECK(r.Get<Scorch>(0).size >= 12.0f && r.Get<Scorch>(0).size <= 24.0f);
+	OnExplosion(r.Env(12), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 1);                                    // moved, but inside the interval
+	OnExplosion(r.Env(19), {2, 3, {100.5f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 1);                                    // past the interval, but the end has not moved
+	OnExplosion(r.Env(19), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 2);                                    // both
+	OnExplosion(r.Env(40), {2, 3, {130.0f, 300.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 2);                                    // an air end (a shield, an air unit)
+	OnExplosion(r.Env(40), {2, 4, {150.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 3);                                    // another shooter has its own last mark
+	OnExplosion(r.Env(60), {1, 3, {170.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 3);                                    // a weapon without the row
+}

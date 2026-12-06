@@ -5,6 +5,8 @@
 #define KT1_RULES_PLANTFALL_RULE_H
 
 #include <cstdint>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/PlantFall/PlantFallState.h"
@@ -28,7 +30,9 @@ public:
 
 	void Created(int32_t feature);                                    // R7: a standing plant stops shots
 	bool Hit(int32_t feature, int32_t def);                           // R3, R7: true: a plant, it takes no damage
-	void Fall(int32_t feature, float ux, float uz, int32_t f);
+	void Fall(int32_t feature, float ux, float uz, int32_t f, bool felling = false);   // felling: by felling damage (R3b), it can no longer burn
+	bool Damaged(int32_t feature, int32_t weaponDef, int32_t f);    // R5a: the ignition rolls; true: it caught fire
+	bool Burning(int32_t feature) const { return state.burning.count(feature) != 0; }
 	std::vector<int32_t> Break(int32_t feature);                      // a cluster into single plants: their ids
 	void Frame(int32_t f, const std::vector<int32_t>& contacts);      // contacts: unit, feature, ...
 	bool CanIgnite(int32_t feature) const;
@@ -39,6 +43,10 @@ private:
 	void BuildDefs();                 // the plants, from the feature defs
 	void Contact(float x, float z, int32_t feature, int32_t f);
 	void Sink(int32_t f);
+	void Burn(int32_t f);             // R5b: a fire that ends fells a standing plant
+	bool Roll(float chance) const;
+	Core::PlantFall::DamageKind KindOf(int32_t weaponDef) const;
+	std::map<std::string, Core::PlantFall::DamageKind> kinds;   // damage_type -> kind (config; not saved: the config gives it again)
 };
 
 } // namespace KT1

@@ -84,6 +84,8 @@ public:
 	static System* Running();                       // nullptr while the system is not on
 	bool CanSubmitTextures(std::span<const std::string_view> textures) const;
 	uint32_t Submit(const DecalRequest& request);
+	uint32_t TestDecal(const DecalRequest& request);     // dev scenes: a dressing decal of its own cut-off (AddCutDecal)
+	float LastZoom() const { return lastZoom; }
 	bool ScorchDeath(float x, float z, float size, float lifeS, float alpha);
 	const ScorchState& Scorch() const { return scorch; }
 	const TrackState& Tracks() const { return tracks; }
@@ -137,7 +139,7 @@ private:
 	float sentNear = -1.0f, sentFar = -1.0f;        // the fade last given to the engine
 	void ApplyFade(bool ask = true);                // ask: read the icon drawer's answer first
 	std::string biome;
-	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f;
+	float nextOptions = 0.0f, fadeFar = -1.0f, dressingAlpha = 0.9f, lastZoom = -1.0f;
 	double nextZoomMs = 0.0;
 	int32_t lastStep = -1;
 	std::vector<std::string> availableTextures;
