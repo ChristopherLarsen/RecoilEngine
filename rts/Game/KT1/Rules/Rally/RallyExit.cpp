@@ -10,6 +10,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -65,7 +66,9 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 		view.push_back({c.GetID() == CMD_MOVE, point, point ? c.GetParam(0) : 0.0f, point ? c.GetParam(2) : 0.0f});   // DESIGN: x, z
 	}
 	if (!RA::EngineStepsOnly(view, fac.pos.x, fac.pos.z)) return;   // an AI's or another gadget's order is left as it is
-	const std::vector<RA::ExitPoint> points = ExitPoints(fac);
+	// a ship keeps its dock exit: no side point (before R3d kept points inside the front step none reached it; FAC-002 C, D)
+	const bool ship = u.moveDef != nullptr && u.moveDef->speedModClass == MoveDef::Ship;
+	const std::vector<RA::ExitPoint> points = ship ? std::vector<RA::ExitPoint>() : ExitPoints(fac);
 	std::vector<RA::RallyOrder> orders;
 	const size_t n = list != nullptr ? list->size() : 0;
 	const std::unique_ptr<bool[]> valid(new bool[n + 1]);
