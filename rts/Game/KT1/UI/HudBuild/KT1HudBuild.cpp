@@ -369,8 +369,14 @@ void HudBuild::Grid(std::vector<Item> items) {
 	lastGrid = rml;
 	if (auto* e = HudKit::El("build-grid")) e->SetInnerRML(rml);
 	for (int i = at.first; i <= at.last; ++i) {
+		// BLD-007 v5 D: the left button acts on the release over the same cell (click), so a press dragged away, onto the queue, queues
+		// nothing; the other buttons act on the press as before (RmlUi sends click for the left button only)
 		On(CellId(i), "mousedown", [this, i](const Rml::Dictionary& parameters) {
-			if (i <= static_cast<int>(cells.size())) ClickItem(Item(cells[i - 1]), Rml::Get<int>(parameters, "button", 0), 0);
+			const int button = Rml::Get<int>(parameters, "button", 0);
+			if (button != 0 && i <= static_cast<int>(cells.size())) ClickItem(Item(cells[i - 1]), button, 0);
+		});
+		On(CellId(i), "click", [this, i](const Rml::Dictionary&) {
+			if (i <= static_cast<int>(cells.size())) ClickItem(Item(cells[i - 1]), 0, 0);
 		});
 		On(CellId(i), "mouseover", [this, i](const Rml::Dictionary&) { HoverCell(i); });
 		On(CellId(i), "mouseout", [this](const Rml::Dictionary&) { HideDetail(); });
