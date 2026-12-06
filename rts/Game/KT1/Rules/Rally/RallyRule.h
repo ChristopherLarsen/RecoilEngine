@@ -57,7 +57,7 @@ private:
 	bool ScriptRally(int32_t fac) const;                          // FAC-002 v9 R8e: the factory's rally was set by script
 	void RallyAfter(CUnit& u, int32_t fac, bool skipFirst);       // R8e: the rally's later orders after the drive
 	bool FreeSpot(const CUnit& u, float& x, float& z) const;      // FAC-002 U: a rest point no other unit stands on
-	bool Clear(const CUnit& u, const Core::Rally::DrivePlan& p, int32_t n) const;
+	bool Clear(const CUnit& u, const Core::Rally::DrivePlan& p, int32_t n, bool* fixed = nullptr) const;
 	void EndDrive(CUnit& u, bool toRest);
 	void DriveFrame(int32_t f);
 	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);

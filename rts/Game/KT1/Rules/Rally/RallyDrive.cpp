@@ -145,7 +145,7 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 }
 
 // nothing but the unit itself, its factory and units being built stands on the next LOOK_AHEAD elmos of its path
-bool Rally::Clear(const CUnit& u, const RA::DrivePlan& p, int32_t n) const {
+bool Rally::Clear(const CUnit& u, const RA::DrivePlan& p, int32_t n, bool* fixed) const {
 	const RA::DrivePose here = RA::PoseAt(p, n);
 	const float mine = HalfMin(u);
 	for (int32_t k = LOOK_STEP; k <= LOOK_MAX; k += LOOK_STEP) {
@@ -158,7 +158,10 @@ bool Rally::Clear(const CUnit& u, const RA::DrivePlan& p, int32_t n) const {
 			if (o->unitDef->IsFactoryUnit() && std::abs(o->pos.x - p.x0) < Half(*o) && std::abs(o->pos.z - p.z0) < Half(*o)) continue;   // its own factory (R13)
 			const float reach = REACH * (mine + HalfMin(*o));
 			const float dx = o->pos.x - s.x, dz = o->pos.z - s.z;
-			if (dx * dx + dz * dz < reach * reach) return false;
+			if (dx * dx + dz * dz < reach * reach) {
+				if (fixed != nullptr) *fixed = o->unitDef->IsImmobileUnit();
+				return false;
+			}
 		}
 		if (gone >= LOOK_AHEAD || s.done) break;
 	}
@@ -244,7 +247,9 @@ void Rally::DriveFrame(int32_t f) {
 		if (!u->UsingScriptMoveType()) u->EnableScriptMoveType();         // after a load
 		if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u->moveType)) { smt->extrapolate = false; smt->trackGround = false; }
 		const int32_t n = f - p.start;
-		if (!Clear(*u, p, n)) { EndDrive(*u, true); continue; }          // FAC-002-U: round the units standing on the path
+		bool fixed = false;
+		// FAC-002-U, R14: round a unit standing on the path; a structure (a wall) in the way: the unit stops there and its order ends
+		if (!Clear(*u, p, n, &fixed)) { EndDrive(*u, !fixed); continue; }
 		const RA::DrivePose pose = RA::PoseAt(p, n);
 		Pose(*u, pose);
 		if (pose.done) EndDrive(*u, false);
