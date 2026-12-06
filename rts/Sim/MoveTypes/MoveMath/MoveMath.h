@@ -114,6 +114,11 @@ public:
 
 	static bool RangeHasExitOnly(int xmin, int xmax, int zmin, int zmax, const ObjectCollisionMapHelper& object);
 
+	// supcom (PTH-008 v4 R3, R4c): standing units (not moving, no active move) whose footprints come nearer than halfWidth to
+	// the segment a-b, the owner left out, each counted once; the count stops at stopAt. Switch SupComCrowdLine (default 1)
+	static int SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt);
+	static bool SupComCrowdLineOn();
+
 public:
 	static bool noHoverWaterMove;
 	static float waterDamageCost;

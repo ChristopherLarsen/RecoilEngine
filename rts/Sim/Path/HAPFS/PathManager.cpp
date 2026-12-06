@@ -29,6 +29,11 @@
 
 #include "PathGlobal.h"
 #include "SupComPathEarlyStop.h"
+#include "System/Config/ConfigHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
+
+CONFIG(bool, SupComPathLog).defaultValue(false).description("supcom: log each path request's searches (raw line, max-, med- and low-res results), for diagnosis; no effect on the game.");
+static bool SupComPathLogOn() { static const bool on = configHandler->GetBool("SupComPathLog"); return on; }
 
 #include "System/Misc/TracyDefs.h"
 
@@ -320,6 +325,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 	IPath::SearchResult bestResult = IPath::Error;
 
 	unsigned int bestSearch = -1u; // index
+	int logRaw = -1, logLevel[3] = {-1, -1, -1}; // supcom: SupComPathLog
 
 	pfDef->useVerifiedStartBlock = true; // ((caller != nullptr) && ThreadPool::IsInMultiThreadedSection());
 
@@ -332,6 +338,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 			// only the max-res CPathFinder implements DoRawSearch
 			bestResult = ownPathFinders[PATH_MAX_RES]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[PATH_MAX_RES], nodeLimits[PATH_MAX_RES]);
 			bestSearch = PATH_MAX_RES;
+			logRaw = int(bestResult);
 
 			pfDef->AllowRawPathSearch(false);
 			pfDef->AllowDefPathSearch( true);
@@ -354,6 +361,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 				pfDef->AllowRawPathSearch(allowRawSearch[n]);
 
 				const IPath::SearchResult currResult = ownPathFinders[n]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[n], nodeLimits[n]);
+				logLevel[n] = int(currResult);
 
 				// if (debugLoggingActive == currentThread){
 				// 	LOG("PATH level %d Search Result is: %d",  n, currResult);
@@ -375,6 +383,12 @@ IPath::SearchResult CPathManager::ArrangePath(
 			}
 		}
 	}
+
+	if (SupComPathLogOn() && caller != nullptr)
+		LOG("[SupComPath] f=%d unit %d start (%d, %d) goal (%d, %d) heur %.1f raw %d max %d med %d low %d best %d level %d points %d",
+			gs->frameNum, caller->id, int(startPos.x / SQUARE_SIZE), int(startPos.z / SQUARE_SIZE), int(pfDef->goalSquareX), int(pfDef->goalSquareZ),
+			heurGoalDist2D, logRaw, logLevel[PATH_MAX_RES], logLevel[PATH_MED_RES], logLevel[PATH_LOW_RES], int(bestResult), int(bestSearch),
+			(bestSearch <= PATH_MAX_RES)? int(pathObjects[bestSearch]->path.size()): -1);
 
 	for (unsigned int n = PATH_LOW_RES; n <= PATH_MAX_RES; n++) {
 		if (n != bestSearch) {

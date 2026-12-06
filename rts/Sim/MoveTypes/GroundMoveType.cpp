@@ -2969,7 +2969,9 @@ void CGroundMoveType::HandleUnitCollisions(
 		// short; no arrival-by-proximity distance): with SupComGoalCrowdNone (default 0 for the combined run kt1-big-1128; 1 turns it on) a standing unit near the goal is an obstacle like any
 		// other; 0 (default) excludes the crowd within 12 squares of the goal as before (pathing fix 10's mechanism value)
 		static const bool goalCrowdNoneOn = SupComSimSwitch::Get("SupComGoalCrowdNone", false);
-		const bool outsideGoalCrowd = (goalCrowdNoneOn || collidee->pos.SqDistance2D(goalPos) > Square(12.0f * SQUARE_SIZE));
+		// PTH-008 v4 R4b, R4c: a goal covered by standing units with no lane through it (SupComGroundMoveType coveredGoal): its
+		// crowd is an obstacle like any other
+		const bool outsideGoalCrowd = (goalCrowdNoneOn || GoalCrowdIsObstacle() || collidee->pos.SqDistance2D(goalPos) > Square(12.0f * SQUARE_SIZE));
 		const bool standingAhead = (!standingAheadOn || ((isCollision || toCollidee.dot(flatFrontDir) > 0.5f) && outsideGoalCrowd));
 		const bool standingNear = (collideeMobile && !collidee->IsMoving() && collidee->moveType->progressState != AMoveType::Active && standingAhead
 			&& (isCollision || (standingMarginOn && static_cast<float3>(separationVect).SqLength2D() < Square(colliderParams.y + collideeParams.y + SQUARE_SIZE * 0.5f))));
