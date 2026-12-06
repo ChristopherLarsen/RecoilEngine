@@ -478,7 +478,9 @@ CMoveMath::BlockType CMoveMath::RangeIsBlockedHashedMt(int xmin, int xmax, int z
 // (PTH-008 R1, R2). Units are compared by pointer for equality only, never ordered: the same count on every client.
 bool CMoveMath::SupComCrowdLineOn()
 {
-	static const bool on = SupComSimSwitch::Get("SupComCrowdLine", true);
+	// default 0 (2026-12-06): it did not make C or D4 go round (L15219: the crowd check saw one unit within half the mover's
+	// width, nearest 4.0 elmos) and it cost PTH-002-E's corridor 23 -> 50 frames of stop (L15233); 1 turns it on
+	static const bool on = SupComSimSwitch::Get("SupComCrowdLine", false);
 	return on;
 }
 

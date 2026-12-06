@@ -222,6 +222,11 @@ static bool HeadOnSlideOn() { static const bool on = SupComSimSwitch::Get("SupCo
 static bool StandingSlideOnceOn() { static const bool on = SupComSimSwitch::Get("SupComStandingSlideOnce", true); return on; }
 static bool StandingBlocksOn() { static const bool on = SupComSimSwitch::Get("SupComStandingBlocks", true); return on; }
 static bool BlockMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComBlockMemory", true); return on; }
+// PTH-008-E (f4af72130a, L15219): round a wall row's end the planner (1 x 1 footprint) hugs the end square, and the tank's
+// 2 x 2 footprint is refused by it every other frame; a frame that moves reset the count of structure refusals, so the
+// handover to the engine's slide (STRUCT_HANDOVER_FRAMES) never came and the order ran out at the corner. With this switch
+// the count is kept while the unit stays within a square of where it was refused (switch SupComStructMemory, default 1)
+static bool StructMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComStructMemory", true); return on; }
 // pathing fix 4: an idle unit is not pushed into another obstacle (game docs/engine/PATHING-ROOT-CAUSE.md, hand-over finding)
 static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -2139,7 +2144,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				LOG("[SupComYield] f=%d unit %d moves again after %d refused frames", gs->frameNum, owner->id, scBlockedFrames);
 			if (!BlockMemoryOn() || scBlockedFrames == 0 || owner->pos.SqDistance2D(scBlockPos) >= Square(SQUARE_SIZE))
 				scBlockedFrames = 0;
-			scStructFrames = 0;
+			if (!StructMemoryOn() || owner->pos.SqDistance2D(scBlockPos) >= Square(SQUARE_SIZE))
+				scStructFrames = 0;
 		}
 	}
 
