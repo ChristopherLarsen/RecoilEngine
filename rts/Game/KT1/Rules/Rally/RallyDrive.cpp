@@ -96,7 +96,7 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 		const float dd = (px - rx) * (px - rx) + (pz - rz) * (pz - rz);
 		if (!has || dd < best) { has = true; best = dd; side = pt.side; }
 	}
-	if (!has) side = rx < 0 ? -1.0f : 1.0f;   // DESIGN: a factory without exit points leaves by the side of its rally, east when ahead
+	if (!has) return false;   // DESIGN: a factory without exit points (the synthetic fixtures of ECO-012 SF-ECO-12) keeps today's orders
 	if (side == 0) return false;
 	const float sx = side < 0 ? -1.0f : 1.0f;
 	RA::DriveFacts f;
