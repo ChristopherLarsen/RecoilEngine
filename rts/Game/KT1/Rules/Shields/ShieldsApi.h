@@ -5,6 +5,7 @@
 #define KT1_RULES_SHIELDS_API_H
 
 #include <cstdint>
+#include <vector>
 
 namespace KT1::ShieldsApi {
 
@@ -15,6 +16,11 @@ bool Sheltered(int32_t unit, const float (&pos)[3]);   // the point is inside a 
 float PersonalHealth(int32_t unit);                    // of a raised shield that is no bubble; 0: none
 bool Room(int32_t unit, float& room, float& max);      // what a raised, damaged shield lacks; false: none
 float TopUp(int32_t unit, float amount);               // what it took
+
+// the shield look a unit script shows (ANM-004 v2 R5): the unit's new log events and its health share
+struct LookEvent { int32_t kind; float x, y, z; int32_t frame; };   // kind 1 hit (x, y, z), 2 down, 3 down by collapse
+float Fraction(int32_t unit);                                      // the shield's health share; 1 when the unit has none
+void TakeLook(int32_t unit, std::vector<LookEvent>& out);          // its events since the last take, then forgotten
 
 } // namespace KT1::ShieldsApi
 

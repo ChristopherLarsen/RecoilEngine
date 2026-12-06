@@ -94,6 +94,16 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 	}
 	if (d.sensor) Bool(L, "sensor", Operating(unit));
 	if (d.shield >= 0) Bool(L, "shield_piece", ParamIs1(unit, "shield_up"));
+	if (d.hasShield) {   // ANM-004 v2 R5: shield.visible, shield.flash, shield.opacity, shield.impact = { n, live, age, x, y, z }
+		const auto& t = s.shield;
+		Bool(L, "shield_visible", t.visible);
+		Num(L, "shield_flash", static_cast<float>(t.flash));
+		Num(L, "shield_opacity", t.op);
+		lua_newtable(L);
+		Num(L, "n", static_cast<float>(t.impN)); Num(L, "live", t.live ? 1.0f : 0.0f); Num(L, "age", t.age);
+		if (t.hasImp) { Num(L, "x", t.ix); Num(L, "y", t.iy); Num(L, "z", t.iz); }
+		lua_setfield(L, -2, "shield_impact");
+	}
 	// pm/aim.lua: per weapon (1-based), its mount (the weapon number of the mount's first weapon, 1-based) and the pose
 	const int f = gs->GetLuaSimFrame();
 	lua_createtable(L, static_cast<int>(d.weapons.size()), 0);

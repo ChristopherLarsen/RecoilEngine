@@ -208,8 +208,7 @@ void PlacementRule::RunPass(const std::string&, int frame) {
 int PlacementRule::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	const bool check = Check::InCheck(NAME);
 	const Check::Running running(NAME, check);
-	if (name == PROPS_PASS) {   // map_props' place (step 7); a game older than step 7 hands nothing: its map_props decides
-		if (!placementState.propsHanded) return 0;
+	if (name == PROPS_PASS) {   // map_props' place (step 7); no Lua map_props remains, so it answers whether or not the economy handed PaysFeatureEnergy
 		if (callin == "AllowCommand") return Answer(L, check, PropCommand(L, first));
 		if (callin == "AllowFeatureBuildStep") return Answer(L, check, PropStep(L, first));
 		return 0;

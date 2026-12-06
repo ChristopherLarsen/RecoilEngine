@@ -31,6 +31,7 @@
 #include "ShieldsWorld.h"
 
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -281,6 +282,15 @@ private:
 		p.value.emplace<float>(value);
 	}
 
+	// the unit script's look events (ANM-004 v2 R5): the last LOOK_MAX per unit
+	void AddLook(int32_t unit, const ShieldsApi::LookEvent& e) {
+		constexpr size_t LOOK_MAX = 32;   // DESIGN: a script takes them every frame
+		std::vector<ShieldsApi::LookEvent>& q = look[unit];
+		if (q.size() >= LOOK_MAX) q.erase(q.begin());
+		q.push_back(e);
+	}
+	std::map<int32_t, std::vector<ShieldsApi::LookEvent>> look;
+
 	// the notes' display events; the notes wait for Lua that takes them (development)
 	void Flush() {
 		static const SH::ShieldDef NO_DEF;
@@ -288,6 +298,8 @@ private:
 			const SH::Note& n = state.notes[shown];
 			const bool known = n.def >= 0 && static_cast<size_t>(n.def) < state.defs.size();
 			ShieldsSide::Show(n, known ? state.defs[n.def] : NO_DEF);   // the look-only messages as display events
+			if (n.kind == SH::NoteKind::Hit && n.hasPoint) AddLook(n.unit, {1, n.p[0], n.p[1], n.p[2], gs->frameNum});
+			else if (n.kind == SH::NoteKind::Down) AddLook(n.unit, {n.reason == SH::Reason::Collapsed ? 3 : 2, 0, 0, 0, gs->frameNum});
 		}
 		if (taken) return;
 		state.notes.clear();
@@ -503,6 +515,18 @@ public:
 		return seq;
 	}
 	bool NativeRoom(int32_t unit, float& room, float& max) const { return SH::Room(state, unit, room, max); }
+	float NativeFraction(int32_t unit) const {
+		const SH::Shield* s = state.Find(unit);
+		if (s == nullptr || s->def < 0 || static_cast<size_t>(s->def) >= state.defs.size() || !(state.defs[s->def].max > 0)) return 1.0f;
+		return s->health / state.defs[s->def].max;
+	}
+	void NativeTakeLook(int32_t unit, std::vector<ShieldsApi::LookEvent>& out) {
+		Flush();
+		const auto it = look.find(unit);
+		if (it == look.end()) return;
+		out.swap(it->second);
+		look.erase(it);
+	}
 	float NativeTopUp(int32_t unit, float amount) { return SH::TopUp(state, unit, amount, gs->frameNum); }
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
 
@@ -644,6 +668,11 @@ private:
 // ORDER: 4710, after Economy (4620), whose consumer it is
 namespace ShieldsApi {
 bool Active() { return ShieldsRule::Live() != nullptr; }
+float Fraction(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeFraction(unit) : 1.0f; }
+void TakeLook(int32_t unit, std::vector<LookEvent>& out) {
+	out.clear();
+	if (Active()) ShieldsRule::Live()->NativeTakeLook(unit, out);
+}
 int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind) {
 	ShieldsRule* r = ShieldsRule::Live();
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind) : 0;

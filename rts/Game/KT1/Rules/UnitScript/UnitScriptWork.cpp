@@ -12,6 +12,7 @@
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -36,6 +37,23 @@ void CKT1UnitScript::WorkTick(int f) {
 	const bool operating = d.needsOperating && Operating(unit);
 	if (d.hasFunc) FuncTick(operating);
 	else if (d.shield >= 0) SetVisibility(d.shield, ParamIs1(unit, "shield_up"));
+	if (d.hasShield) ShieldLook();
+}
+
+// ANM-004 v2 R5: pm/work.lua ShieldTick. The shield state stays in the Shields rule; the script takes this unit's new log events and
+// the health share, and steps the look (the opacity, the flash count, the last impact mark) as the Lua did
+void CKT1UnitScript::ShieldLook() {
+	const Definition& d = *definition;
+	UA::ShieldTrack& t = state->shield;
+	std::vector<ShieldsApi::LookEvent> events;
+	ShieldsApi::TakeLook(unit->id, events);
+	for (const ShieldsApi::LookEvent& e : events) {
+		if (e.kind == 1) UA::Shield::Hit(t, e.x, e.y, e.z, e.frame);
+		else UA::Shield::Down(t, e.kind == 3, e.frame);
+	}
+	UA::ShieldLook look;
+	look.idle = d.shieldIdle; look.life = d.shieldLife; look.downLife = d.shieldDown;
+	UA::Shield::Step(t, ParamIs1(unit, "shield_up"), ShieldsApi::Fraction(unit->id), gs->frameNum, float(GAME_SPEED), look);
 }
 
 void CKT1UnitScript::StageTick() {

@@ -15,6 +15,7 @@
 #include "Game/KT1/Core/UnitAnim/Misc.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/Ram.h"
+#include "Game/KT1/Core/UnitAnim/Shield.h"
 #include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
@@ -100,7 +101,12 @@ private:
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
 		KT1::Core::UnitAnim::LinkSaved link;
+		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		int shield = -1;                 // the shield piece of a unit whose descriptor has a shield
+		bool hasShield = false;          // the descriptor has a shield: the look is stepped
+		float shieldIdle = 0.1f;         // DESIGN: the dome's opacity at full health (ANM-004 v2 SF-ANM-4; customParams anm_shield_idle_opacity)
+		float shieldLife = 0.6f;         // DESIGN: seconds an impact mark lasts (customParams anm_shield_impact_life)
+		float shieldDown = 0.45f;        // DESIGN: seconds of the fade after a switch-off or energy loss
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;
@@ -163,6 +169,7 @@ private:
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);
+	void ShieldLook();
 	void LinkTick();
 	uint32_t DockBusy() const;
 	void ApplyFunc(const std::vector<KT1::Core::UnitAnim::FuncCall>& calls);

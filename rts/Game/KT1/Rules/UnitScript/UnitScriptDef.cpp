@@ -456,7 +456,12 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	}
 	out.hasMisc = out.upgrade || out.sensor || out.spinners || out.dock;
 	out.needsOperating = out.sensor || F.actv || F.lights;
-	if (D.Other("a_shield")) out.shield = in.P("shield");
+	if (D.Other("a_shield")) {
+		out.hasShield = true;
+		out.shield = in.P("shield");
+		out.shieldIdle = Param(def.customParams, "anm_shield_idle_opacity", out.shieldIdle);
+		out.shieldLife = Param(def.customParams, "anm_shield_impact_life", out.shieldLife);
+	}
 	static constexpr const char* RAM[UA::N_RAM_PIECE] = {"ram", "ring_hot", "band_hot", "ring_glow", "band_glow"};
 	for (int k = 0; k < UA::N_RAM_PIECE; ++k) out.ram.pieces[k] = in.P(RAM[k]);
 	out.hasRam = D.Num("ram", 0) == 1 && out.ram.pieces[UA::RP_RAM] >= 0;
