@@ -7,9 +7,12 @@ struct lua_State;
 
 // supcom (PTH-005-H): what the last CPathManager::Update did with the queued (synced) path requests: its frame, how many
 // it planned, the wall time of that planning and how many it left queued. Measurement only: read by unsynced Lua, never by
-// synced code, so the wall time cannot reach the simulation.
+// synced code, so the wall time cannot reach the simulation. And the per-frame request cap (PTH-005 v4 R8).
 namespace SupComPathStats {
 	void Record(int frame, int requests, float ms, int left);
+	// PTH-005 v4 R8: the most queued requests planned in one frame (0: no cap); the rest wait in order. Mod option
+	// path_request_cap (synced: part of the game setup), read once; a count, so every client plans the same requests.
+	int PathRequestCap();
 	void PushUnsyncedRead(lua_State* L);
 }
 

@@ -16,6 +16,8 @@
 #include "SupComPathBatch.h"
 #include "SupComPathStats.h"
 #include <optional>
+#include <algorithm>
+#include <vector>
 #include "Registry.h"
 #include "Map/MapInfo.h"
 #include "Sim/Misc/ModInfo.h"
@@ -844,11 +846,22 @@ void CPathManager::Update()
 		SCOPED_TIMER("Sim::PathRequests");
 
 		auto pathSearchView = registry.view<PathSearch>();
-		// supcom (SupComPathStats.h, PTH-005-H): this frame's queued requests and the wall time of their planning
-		const int statRequests = int(pathSearchView.size());
+		// supcom (SupComPathStats.h, PTH-005 v4 R8): at most PathRequestCap() queued requests are planned in one frame; the
+		// rest wait in order (oldest path id first) for the next frames. Under the cap the order and the work are as before.
+		static std::vector<entt::entity> planned;
+		planned.assign(pathSearchView.begin(), pathSearchView.end());
+		const int cap = SupComPathStats::PathRequestCap();
+		if (cap > 0 && int(planned.size()) > cap) {
+			std::sort(planned.begin(), planned.end(), [&pathSearchView](entt::entity a, entt::entity b) {
+				return (pathSearchView.get<PathSearch>(a).pathId < pathSearchView.get<PathSearch>(b).pathId);
+			});
+			planned.resize(cap);
+		}
+		const int statRequests = int(planned.size());
+		const int statLeft = int(pathSearchView.size()) - statRequests;
 		const spring_time statStart = spring_gettime();
 		const auto pathSearchFn = [this, &pathSearchView](int idx){
-			entt::entity searchEntity = pathSearchView.begin()[idx];
+			entt::entity searchEntity = planned[idx];
 
 			PathSearch& pathSearch = pathSearchView.get<PathSearch>( searchEntity );
 			PathExtension* pathExtend = registry.try_get<PathExtension>( searchEntity );
@@ -878,19 +891,19 @@ void CPathManager::Update()
 		{
 			// supcom (SupComPathBatch.h): a serial batch shares its coarse searches
 			std::optional<SupComPathBatch::Scope> batchScope;
-			if (SupComThreading::PathRequestsSerial() && pathSearchView.size() > 1)
+			if (SupComThreading::PathRequestsSerial() && planned.size() > 1)
 				batchScope.emplace();
-			SupComThreading::ForPathRequests(pathSearchView.size(), pathSearchFn); // supcom: SupComThreading.h, PathRequestsSerial
-			if (batchScope && batchScope->active && pathSearchView.size() >= 64) {
+			SupComThreading::ForPathRequests(int(planned.size()), pathSearchFn); // supcom: SupComThreading.h, PathRequestsSerial
+			if (batchScope && batchScope->active && planned.size() >= 64) {
 				unsigned int h, m, r;
 				SupComPathBatch::Counts(h, m, r);
-				LOG("[PathBatch] frame %d: %d requests, coarse searches shared %u, searched %u", gs->frameNum, int(pathSearchView.size()), h, m);
+				LOG("[PathBatch] frame %d: %d requests, coarse searches shared %u, searched %u", gs->frameNum, int(planned.size()), h, m);
 			}
 		}
 
-		// Clear out the search entities.
-		for ( entt::entity entity : pathSearchView ) { registry.destroy(entity); }
-		SupComPathStats::Record(gs->frameNum, statRequests, (spring_gettime() - statStart).toMilliSecsf(), 0);
+		// Clear out the planned search entities (the ones over the cap stay queued).
+		for ( entt::entity entity : planned ) { registry.destroy(entity); }
+		SupComPathStats::Record(gs->frameNum, statRequests, (spring_gettime() - statStart).toMilliSecsf(), statLeft);
 	}
 }
 

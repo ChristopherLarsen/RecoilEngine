@@ -2,9 +2,15 @@
 
 #include "SupComPathStats.h"
 
+#include "Game/GameSetup.h"
 #include "Lua/LuaUtils.h"
 
+#include <cstdlib>
+#include <string>
+
 namespace {
+	// DESIGN (PTH-005 v4 R8, path.tick_budget_max 25 % of a tick on the test machine): requests planned per frame
+	constexpr int DEFAULT_CAP = 0;
 	struct Stats { int frame = -1; int requests = 0; float ms = 0.0f; int left = 0; };
 	Stats last;
 
@@ -36,4 +42,21 @@ void SupComPathStats::Record(int frame, int requests, float ms, int left)
 void SupComPathStats::PushUnsyncedRead(lua_State* L)
 {
 	LuaPushRawNamedCFunc(L, "SupComPathRequestStats", PathRequestStats);
+}
+
+int SupComPathStats::PathRequestCap()
+{
+	static int cap = -1;
+	if (cap < 0) {
+		cap = DEFAULT_CAP;
+		const auto& mo = CGameSetup::GetModOptions();
+		const auto it = mo.find("path_request_cap");
+		if (it != mo.end()) {
+			char* end = nullptr;
+			const long v = std::strtol(it->second.c_str(), &end, 10);
+			if (end != it->second.c_str() && v >= 0)
+				cap = int(v);
+		}
+	}
+	return cap;
 }
