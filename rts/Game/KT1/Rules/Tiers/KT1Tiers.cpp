@@ -144,8 +144,13 @@ public:
 			TiersCore::Facts f;
 			f.changed = (s.unit != u || s.pos != u->pos || s.heading != u->heading || s.health != u->health
 				|| s.build != u->buildProgress || s.capture != u->captureProgress || s.team != u->team);
-			s.unit = u; s.pos = u->pos; s.heading = u->heading; s.health = u->health;
-			s.build = u->buildProgress; s.capture = u->captureProgress; s.team = u->team;
+			// R2 (PRF-002 v3 case L): "changed" compares with the state at the unit's last update. A frame it slept through keeps
+			// the snapshot, so a change made while it slept is still a change at its first update and at the update after
+			// (that one shows no change: idle again). The byte still holds last frame's value here.
+			if (s.unit != u || Tiers::asleep[id] != 1) {
+				s.unit = u; s.pos = u->pos; s.heading = u->heading; s.health = u->health;
+				s.build = u->buildProgress; s.capture = u->captureProgress; s.team = u->team;
+			}
 
 			f.idle = Idle(u);
 			if (f.idle && !f.changed) {
