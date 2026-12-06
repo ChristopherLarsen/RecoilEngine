@@ -69,10 +69,9 @@ KT1_CASE("RALLY-CORE-ALLOW", "ord_rally.lua AllowCommand: what a factory keeps a
 	KT1_CHECK(AllowRally(n) == Allow::Pass);
 }
 
-KT1_CASE("RALLY-CORE-EXIT", "ord_rally.lua GroundExit, no rally: the step out of the front, then sideways and forwards, then R10's rest point") {
-	// south-facing factory at (1000, 1000), 8 squares deep: facDepth 32; unit 2 x 3: 12; out = 32 + 12 + 4 = 48.
-	// 1: (1000, 1048), internal, not queued. 2: (1000 + 3.9 * 8, 1000 + max(32, 48)), queued, not internal.
-	// rest factory at (2000, 500) facing east (1, 0): (2000 + 0 * 31.2 + 1 * 32, 500 - 1 * 31.2 + 0 * 32) = (2032, 500 - 31.2)
+KT1_CASE("RALLY-CORE-EXIT", "FAC-002 v7 R8, no rally: to the footprint edge on the side nearest the default rally (east on a tie), then to the default rally; then R10's rest point") {
+	// south-facing factory at (1000, 1000): default rally 5 * 8 ahead = (1000, 1040), a tie: east. 1: (1000 + 2.5 * 8, 1000), internal,
+	// not queued. 2: (1000, 1040), queued, not internal. Rest factory at (2000, 500) facing east: (2032, 500 - 31.2), as before.
 	GroundExitFacts f;
 	f.fx = 1000;
 	f.fz = 1000;
@@ -86,15 +85,19 @@ KT1_CASE("RALLY-CORE-EXIT", "ord_rally.lua GroundExit, no rally: the step out of
 	std::vector<ExitOrder> out;
 	GroundExit(f, out);
 	KT1_CHECK_EQ(out.size(), size_t(2));
-	KT1_CHECK(out[0].order.x == 1000 && out[0].order.z == 1048 && out[0].internal && !out[0].shift);
-	const Num side = static_cast<Num>(3.9) * 8;
-	KT1_CHECK(out[1].order.x == 1000 + side && out[1].order.z == 1048 && out[1].shift && !out[1].internal);
+	KT1_CHECK(out[0].order.x == 1020 && out[0].order.z == 1000 && out[0].internal && !out[0].shift);
+	KT1_CHECK(out[1].order.x == 1000 && out[1].order.z == 1040 && out[1].shift && !out[1].internal);
+	f.facing = 3;   // west: the rally lies west, so the west side, straight out
+	GroundExit(f, out);
+	KT1_CHECK(out[0].order.x == 980 && out[0].order.z == 1000 && out[1].order.x == 960 && out[1].order.z == 1000);
+	f.facing = 0;
 	f.rest = true;
 	f.restX = 2000;
 	f.restZ = 500;
 	f.restFacing = 1;
 	GroundExit(f, out);
 	KT1_CHECK_EQ(out.size(), size_t(3));
+	const Num side = static_cast<Num>(3.9) * 8;
 	KT1_CHECK(out[2].order.x == 2032 && out[2].order.z == 500 + (-1) * side && !out[2].internal);
 }
 

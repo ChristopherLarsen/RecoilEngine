@@ -224,7 +224,8 @@ private:
 			if (const std::string* dt = Param(wd->customParams, "damage_type")) w.dtype = *dt;
 			const float aoe = wd->damages.damageAreaOfEffect;
 			w.area = aoe > 1;
-			w.radius = aoe / 2;   // KT1 lint: allow number-label the Lua's aoe / 2: the radius is half the area of effect
+			w.radius = aoe;   // damageAreaOfEffect is already the radius (WeaponDef.cpp scales areaOfEffect by 0.5); the Lua's aoe / 2
+			                  // halved it again, so R8's overlap rule (CMB-010-M) missed units the explosion reached
 			w.artillery = Data::ParamIs(wd->customParams, "artillery", "1");
 			w.beam = wd->type == "BeamLaser";
 		}

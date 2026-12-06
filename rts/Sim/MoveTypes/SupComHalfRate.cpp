@@ -5,6 +5,7 @@
 #include "SupComHalfRate.h"
 
 #include <algorithm>
+#include <vector>
 
 #include "Game/GameSetup.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -55,6 +56,11 @@ namespace {
 			&& u->commandAI != nullptr && u->commandAI->commandQue.empty()
 			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES;
 	}
+
+	// this frame's PlanOffTick bits by unit id (Prepare, PlanSkipNow, AsleepNow); 1 plan skip, 2 asleep
+	struct Bits { int frame = -1; unsigned char b = 0; };
+	std::vector<Bits> bits;
+	bool BitsOn() { static const bool on = SupComSimSwitch::Get("SupComSleepBits", true); return on; }
 
 	// the run of idle frames, kept in the unit; true when the unit is on half rate this frame
 	bool Half(CUnit* u, bool idle) {
@@ -113,13 +119,33 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		const bool still = skip && u->pos == u->supcomState->supcomSleepPos;
 		u->supcomState->supcomSleepRun = still ? std::min(u->supcomState->supcomSleepRun + 1, SLEEP_FRAMES) : 0;
 		u->supcomState->supcomSleepPos = u->pos;
-		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES);
-		skip = skip && (odd || sleep);
+		// cap (owner 2026-12-06): a unit is skipped at most one tick in a row and processed in full on the next, so a sleeper
+		// skips its passes on the odd ticks only (tick + id odd, as the half rate) and runs every pass on the even ones
+		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES) && odd;
+		skip = skip && odd;
 	}
 	u->supcomState->supcomSleep = sleep;
 	u->supcomState->supcomPlanSkip = skip;
+	if (BitsOn() && u->id >= 0 && u->id < (int)bits.size())   // each unit its own entry: safe in the parallel pass
+		bits[u->id] = Bits{gs->frameNum, static_cast<unsigned char>((skip ? 1 : 0) | (sleep ? 2 : 0))};
 	return skip;
 }
+
+void SupComHalfRate::Prepare(int maxUnits) { if (BitsOn() && (int)bits.size() < maxUnits) bits.resize(maxUnits); }
+
+bool SupComHalfRate::PlanSkipNow(int id)
+{
+	return id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum && (bits[id].b & 1) != 0;
+}
+
+bool SupComHalfRate::AsleepNow(int id)
+{
+	return id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum && (bits[id].b & 2) != 0;
+}
+
+void SupComHalfRate::Forget(int id) { if (id >= 0 && id < (int)bits.size()) bits[id] = Bits{}; }
+
+void SupComHalfRate::TallySleep() { Tally(true, true); }
 
 bool SupComHalfRate::Asleep(const CUnit* u) { return u->supcomState->supcomSleep; }
 

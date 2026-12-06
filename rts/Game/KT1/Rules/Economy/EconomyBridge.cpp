@@ -199,6 +199,11 @@ int RequestedDrawn(lua_State* L) {
 	return system != nullptr ? Push(L, system->Core().RequestedDrawn(luaL_checkint(L, 1))) : 0;
 }
 
+int RequestedAsked(lua_State* L) {                      // a read for the dev harness (CMB-009-I): upkeep asked also while the store is empty
+	System* system = Reader(L);
+	return system != nullptr ? Push(L, system->Core().RequestedAsked(luaL_checkint(L, 1), static_cast<CE::UnitId>(luaL_optint(L, 2, CE::NO_UNIT)))) : 0;
+}
+
 int OverflowGiven(lua_State* L) {
 	System* system = Reader(L);
 	const int team = luaL_checkint(L, 1);
@@ -273,7 +278,7 @@ void PushEconomyBridge(lua_State* L) {
 		{"UnitCreated", UnitCreated}, {"UnitFinished", UnitFinished}, {"UnitDestroyed", UnitDestroyed},
 		{"SetBuildSpeed", SetBuildSpeed}, {"SetBase", SetBase}, {"SetExtra", SetExtra}, {"SetAdjacency", SetAdjacency},
 		{"SetProductionOff", SetProductionOff}, {"SetWorkSuspended", SetWorkSuspended}, {"AddUpkeep", AddUpkeep},
-		{"Income", Income}, {"Rate", Rate}, {"BookedSettles", BookedSettles}, {"RequestedDrawn", RequestedDrawn},
+		{"Income", Income}, {"Rate", Rate}, {"BookedSettles", BookedSettles}, {"RequestedDrawn", RequestedDrawn}, {"RequestedAsked", RequestedAsked},
 		{"OverflowGiven", OverflowGiven}, {"TotalDrawn", TotalDrawn}, {"PowerFraction", PowerFraction},
 		{"FieldScale", FieldScale}, {"UpkeepOn", UpkeepOn}, {"UpkeepShare", UpkeepShare}, {"UpkeepEnergy", UpkeepEnergy},
 		{"Adjacency", Adjacency}};

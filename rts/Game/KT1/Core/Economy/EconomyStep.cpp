@@ -233,6 +233,12 @@ float EconomyStep::FieldScale(UnitId unit) const {
 
 Amounts EconomyStep::TotalDrawn(int32_t team) const { return ValidTeam(team) ? armies[static_cast<size_t>(team)].drawnTotal : Amounts{}; }
 Amounts EconomyStep::RequestedDrawn(int32_t team) const { return ValidTeam(team) ? armies[static_cast<size_t>(team)].requested : Amounts{}; }
+Amounts EconomyStep::RequestedAsked(int32_t team, UnitId unit) const {
+	Amounts a;
+	for (const struct Request& r : current)
+		if (r.team == team && (unit == NO_UNIT || r.unit == unit)) { a.m = a.m + r.amount.m; a.e = a.e + r.amount.e; }
+	return a;
+}
 Amounts EconomyStep::OverflowGiven(int32_t team) const { return ValidTeam(team) ? settlement.ArmyOf(team).given : Amounts{}; }
 Spend EconomyStep::SpendOf(int32_t team) const { return ValidTeam(team) ? armies[static_cast<size_t>(team)].spend : Spend{}; }
 

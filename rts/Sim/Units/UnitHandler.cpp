@@ -7,6 +7,7 @@
 #include "SupComUnitStatic.h"
 #include "SupComUnitPass.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h" // supcom
+#include "Sim/MoveTypes/SupComHalfRate.h" // supcom: Forget
 #include "Unit.h"
 #include "UnitDefHandler.h"
 #include "UnitMemPool.h"
@@ -316,6 +317,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam, delUnitType), delUnit);
 
 	KT1::SimHookCalls::UnitDeleted(delUnit); // KT1 hook: final cleanup after the death script, including reclaim
+	SupComHalfRate::Forget(delUnit->id); // supcom (perf 2026-12-06): the id's sleep bits go with the unit
 	idPool.FreeID(delUnit->id, true);
 
 	units[delUnit->id] = nullptr;
