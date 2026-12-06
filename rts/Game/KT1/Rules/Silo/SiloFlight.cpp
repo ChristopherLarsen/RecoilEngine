@@ -129,6 +129,9 @@ void Silo::Hit(const Missile& m) {
 	if (!Pulse(w, f)) state.waves.push_back(std::move(w));
 }
 
+// SPC-011 R2: the direction a redirected missile is turned to: one synced draw, radians in [0, 2 pi)
+float Silo::RedirectAngle() { return gsRNG.NextFloat() * 2 * math::PI; }
+
 // SPC-011: a redirector turns an enemy missile of an affected kind aside once it is within its range
 void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 	std::erase_if(state.redirectReady, [](const auto& x) { return Unit(x.first) == nullptr; });
@@ -142,7 +145,7 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 		float mx, mz;
 		SI::PositionAt(m, f, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > *r.redirectRange) continue;
-		const float a = gsRNG.NextFloat() * 2 * math::PI;                       // DESIGN: a random direction (R2)
+		const float a = RedirectAngle();                                        // DESIGN: a random direction (R2)
 		const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
 		redirected.push_back({u->id, id, mx, mz, m.x, m.z, nx, nz});
 		m.sx = mx; m.sz = mz;

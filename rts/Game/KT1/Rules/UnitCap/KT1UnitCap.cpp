@@ -40,6 +40,7 @@ constexpr const char* NAME = "UnitCap";
 constexpr const char* CAP_PASS = "Unit cap";
 constexpr const char* SCORE_PASS = "Army score";
 constexpr double CAP_LAYER = -30, SCORE_LAYER = 0;   // KT1 lint: allow double,number-label,frame-literal the gadgets' layers
+constexpr float ARMIES_DEFAULT = 15;                 // DESIGN: supported army count (mch_cap.lua)
 constexpr float CAP_DEFAULT = 2000;                  // DESIGN: owner 2026-11-20
 constexpr float SETTLE_S = 1;                        // DESIGN: a restored order has this long to start before the next is put back
 constexpr float PUBLISH_S = 1.0f / 6;                // DESIGN: the HUD's count and cap cadence
@@ -87,6 +88,7 @@ public:
 		LuaPushRawNamedCFunc(L, "SetCap", LSetCap);
 		LuaPushRawNamedCFunc(L, "Bypass", LBypass);
 		LuaPushRawNamedCFunc(L, "Enforced", LEnforced);
+		LuaPushRawNamedCFunc(L, "SupportedArmies", LSupportedArmies);
 		LuaPushRawNamedCFunc(L, "AllowCreation", LAllowCreation);
 		LuaPushRawNamedCFunc(L, "AllowTransfer", LAllowTransfer);
 		LuaPushRawNamedCFunc(L, "AllowCapture", LAllowCapture);
@@ -310,6 +312,11 @@ private:
 	}
 	static int LSetCap(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->SetCap(luaL_checkint(L, 1), N(luaL_checknumber(L, 2))); return 0; }
 	static int LBypass(lua_State* L) { UnitCap* r = Self(L); if (r != nullptr) r->cap.bypass = lua_toboolean(L, 1) != 0; return 0; }
+	// MCH-003 v4 L: the supported army count, mod option mch_unit_cap_armies (a reading only: no army's cap depends on it)
+	static int LSupportedArmies(lua_State* L) {
+		lua_pushnumber(L, MatchFacts::ToNumber(MatchFacts::Option("mch_unit_cap_armies")).value_or(ARMIES_DEFAULT));
+		return 1;
+	}
 	static int LEnforced(lua_State* L) { UnitCap* r = Self(L); if (r == nullptr) return 0; lua_pushboolean(L, r->cap.enforced); return 1; }
 
 	static int LAllowCreation(lua_State* L) {
