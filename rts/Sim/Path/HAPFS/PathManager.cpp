@@ -20,6 +20,7 @@
 #include <vector>
 #include "Registry.h"
 #include "Map/MapInfo.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -860,16 +861,35 @@ void CPathManager::Update()
 		SCOPED_TIMER("Sim::PathRequests");
 
 		auto pathSearchView = registry.view<PathSearch>();
-		// supcom (SupComPathStats.h, PTH-005 v4 R8): at most PathRequestCap() queued requests are planned in one frame; the
-		// rest wait in order (oldest path id first) for the next frames. Under the cap the order and the work are as before.
+		// supcom (SupComPathStats.h, PTH-005 v5 R8, R9): at most PathRequestCap() queued requests of one army (the caller's
+		// team) are planned in one frame; the rest of that army's wait in order (oldest path id first) for the next frames.
+		// Armies never wait for each other (R9: two armies' bursts take the time of one). While no army is over the cap the
+		// order and the work are as before. Team and path id are synced, so every client plans the same requests.
 		static std::vector<entt::entity> planned;
+		static std::vector<int> perTeam(MAX_TEAMS + 1, 0);
 		planned.assign(pathSearchView.begin(), pathSearchView.end());
 		const int cap = SupComPathStats::PathRequestCap();
 		if (cap > 0 && int(planned.size()) > cap) {
-			std::sort(planned.begin(), planned.end(), [&pathSearchView](entt::entity a, entt::entity b) {
-				return (pathSearchView.get<PathSearch>(a).pathId < pathSearchView.get<PathSearch>(b).pathId);
-			});
-			planned.resize(cap);
+			const auto teamOf = [&pathSearchView](entt::entity e) {
+				const CSolidObject* c = pathSearchView.get<PathSearch>(e).caller;
+				return (c != nullptr && c->team >= 0 && c->team < MAX_TEAMS) ? c->team : MAX_TEAMS;
+			};
+			std::fill(perTeam.begin(), perTeam.end(), 0);
+			int most = 0;
+			for (const entt::entity e : planned)
+				most = std::max(most, ++perTeam[teamOf(e)]);
+			if (most > cap) {
+				std::sort(planned.begin(), planned.end(), [&pathSearchView](entt::entity a, entt::entity b) {
+					return (pathSearchView.get<PathSearch>(a).pathId < pathSearchView.get<PathSearch>(b).pathId);
+				});
+				std::fill(perTeam.begin(), perTeam.end(), 0);
+				size_t kept = 0;
+				for (size_t i = 0; i < planned.size(); ++i) {
+					if (++perTeam[teamOf(planned[i])] <= cap)
+						planned[kept++] = planned[i];
+				}
+				planned.resize(kept);
+			}
 		}
 		const int statRequests = int(planned.size());
 		const int statLeft = int(pathSearchView.size()) - statRequests;

@@ -10,8 +10,9 @@ struct lua_State;
 // synced code, so the wall time cannot reach the simulation. And the per-frame request cap (PTH-005 v4 R8).
 namespace SupComPathStats {
 	void Record(int frame, int requests, float ms, int left);
-	// PTH-005 v4 R8: the most queued requests planned in one frame (0: no cap); the rest wait in order. Mod option
-	// path_request_cap (synced: part of the game setup), read once; a count, so every client plans the same requests.
+	// PTH-005 v5 R8, R9: the most queued requests of one army (team) planned in one frame (0: no cap); the rest wait in
+	// order. Default from the original's start spread (SupComPathStats.cpp); mod option path_request_cap (synced: part of
+	// the game setup) overrides it, read once; a count, so every client plans the same requests.
 	int PathRequestCap();
 	void PushUnsyncedRead(lua_State* L);
 }

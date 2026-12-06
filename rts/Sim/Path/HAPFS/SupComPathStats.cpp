@@ -3,14 +3,19 @@
 #include "SupComPathStats.h"
 
 #include "Game/GameSetup.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Lua/LuaUtils.h"
 
 #include <cstdlib>
 #include <string>
 
 namespace {
-	// DESIGN (PTH-005 v4 R8, path.tick_budget_max 25 % of a tick on the test machine): requests planned per frame
-	constexpr int DEFAULT_CAP = 0;
+	// DESIGN from PARITY G0-PTHBURST [burst] (PTH-005 v5 R9, reference only): the original starts one army's order burst at
+	// about 20 units a 0.1 s tick (500 units: half started at tick 16, 95 % at tick 30, the first at tick 5; 200 units: 10,
+	// 16, 5), so a frame plans at most 200 requests a second of one army: 7 a frame at 30 Hz, 20 at 10 Hz. 500 requests then
+	// take 72 frames (PTH-005-H: all served within 100 ticks) and a frame plans a few ms at most (R8: 25 % of a tick).
+	constexpr int REF_STARTS_PER_SECOND = 200;
+	constexpr int DEFAULT_CAP = (REF_STARTS_PER_SECOND + GAME_SPEED / 2) / GAME_SPEED;
 	struct Stats { int frame = -1; int requests = 0; float ms = 0.0f; int left = 0; };
 	Stats last;
 
