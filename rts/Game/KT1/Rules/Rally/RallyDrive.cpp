@@ -131,7 +131,12 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	f.motion.turnRate = d.turnRate;
 	RA::DrivePlan p = RA::MakePlan(f, gs->GetLuaSimFrame());
 	if (p.corner) p.h2 = GetHeadingFromVector(p.rx - p.cx, p.rz - p.cz);
-	if (!Clear(u, p, 0)) return false;   // the lane is not clear: today's orders
+	bool fixed = false;
+	if (!Clear(u, p, 0, &fixed)) {   // the lane is not clear: today's orders; a structure just ahead: it stays (R14)
+		if (!fixed) return false;
+		Doors::Order(u, CMD_STOP, {});
+		return true;
+	}
 	Doors::Order(u, CMD_STOP, {});
 	u.EnableScriptMoveType();
 	if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u.moveType)) {
