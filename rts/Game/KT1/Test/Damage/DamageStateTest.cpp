@@ -87,7 +87,7 @@ DamageDefs Defs() {
 	WeaponRules& rifle = d.weapons[RIFLE];
 	rifle.rules = true; rifle.damage = 10; rifle.initial = 5;
 	WeaponRules& bomb = d.weapons[BOMB];
-	bomb.rules = true; bomb.damage = 40; bomb.initial = 10; bomb.aoe = 48; bomb.radius = 24; bomb.splashRadiusMu = 6;
+	bomb.rules = true; bomb.damage = 40; bomb.initial = 10; bomb.aoe = 48; bomb.radius = 48; bomb.splashRadiusMu = 6;
 	WeaponRules& fire = d.weapons[FIRE];
 	fire.rules = true; fire.damage = 8; fire.patternDamage = 8; fire.pattern = Pattern::Incendiary; fire.patternDot = true;
 	fire.dotTime = 2; fire.dotPulses = 5; fire.radius = 16;
