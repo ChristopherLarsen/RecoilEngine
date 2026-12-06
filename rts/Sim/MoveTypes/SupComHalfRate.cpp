@@ -141,6 +141,8 @@ bool SupComHalfRate::AsleepNow(int id)
 	return id >= 0 && id < (int)bits.size() && bits[id].frame == gs->frameNum && (bits[id].b & 2) != 0;
 }
 
+void SupComHalfRate::Forget(int id) { if (id >= 0 && id < (int)bits.size()) bits[id] = Bits{}; }
+
 void SupComHalfRate::TallySleep() { Tally(true, true); }
 
 bool SupComHalfRate::Asleep(const CUnit* u) { return u->supcomState->supcomSleep; }

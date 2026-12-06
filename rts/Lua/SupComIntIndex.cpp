@@ -60,7 +60,10 @@ namespace {
 		if (k.gridS == k.S && k.gridW == w && k.gridH == h) return;
 		k.gridS = k.S; k.gridW = w; k.gridH = h;
 		k.gx0 = -1; k.gz0 = -1;
-		k.nx = (long long)std::floor((double)w / k.S) + 3; k.nz = (long long)std::floor((double)h / k.S) + 3;
+		// no grid (Latest false, so no skip; Touch writes nothing) for an S below 1 elmo, not a number, or past MAX_CELLS buckets
+		constexpr double MAX_CELLS = 4194304.0;   // 32 MB of change numbers per kind
+		const bool ok = k.S >= 1.0 && ((double)w / k.S + 3.0) * ((double)h / k.S + 3.0) <= MAX_CELLS;
+		k.nx = ok ? (long long)std::floor((double)w / k.S) + 3 : 0; k.nz = ok ? (long long)std::floor((double)h / k.S) + 3 : 0;
 		k.ver.assign((size_t)(k.nx * k.nz), 0);
 		++structGen;
 	}

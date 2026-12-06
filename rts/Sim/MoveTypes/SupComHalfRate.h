@@ -40,6 +40,8 @@ namespace SupComHalfRate {
 	void Prepare(int maxUnits);
 	bool PlanSkipNow(int id);   // supcomPlanSkip as PlanOffTick set it this frame
 	bool AsleepNow(int id);     // supcomSleep as PlanOffTick set it this frame
+	/// a unit is deleted (CUnitHandler::DeleteUnit): its id's bits are cleared, so a unit given the id later never reads them
+	void Forget(int id);
 	void TallySleep();          // SkipGround's count for a sleeping unit ([HALFRATE] lines)
 }
 
