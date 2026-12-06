@@ -11,8 +11,8 @@
 // Switch:     mod option kt1_placement = 0 / 1 / check; unset: the family's kt1_fam_econ; neither: on (default since 2026-11-30)
 // Config:     data/kt1/placement.json (Core/Placement/PlacementConfig.h has the keys, defaults and labels)
 // Place:      one H07 pass at the gadget's own layer (-15) with the gadget's call-ins (LuaPasses), and one at map_props'
-//             layer (5) with its two (step 7; it answers only once game_placement has handed PaysFeatureEnergy, so a game
-//             whose map_props still answers is left alone): the native rule answers
+//             layer (5) with its two (step 7; it always answers, whether or not PaysFeatureEnergy was handed: no Lua
+//             map_props remains): the native rule answers
 //             where the Lua answered, between the same gadgets (lua-port port.md step 1). On: the pass answers and the
 //             gadget's handlers return at once; check: the pass computes and reports, answers nothing, the gadget decides
 // Defs:       per UnitDef at Start: Core::Placement::MakeKind from DefFacts, the placement half (place_x, place_z), the

@@ -157,6 +157,8 @@ public:
 	void Save(Core::Registry::Writer& out) const override { SH::SaveShields(state, book, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
+		look.clear();   // look only: events of the run before the load
+		shown = 0;
 		return SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in);
 	}
 
@@ -285,7 +287,8 @@ private:
 
 	// the unit script's look events (ANM-004 v2 R5): the last LOOK_MAX per unit
 	void AddLook(int32_t unit, const ShieldsApi::LookEvent& e) {
-		constexpr size_t LOOK_MAX = 32;   // DESIGN: a script takes them every frame
+		constexpr size_t LOOK_MAX = 64;   // DESIGN: a script takes them every few frames
+		if (unit < 0) return;
 		std::vector<ShieldsApi::LookEvent>& q = look[unit];
 		if (q.size() >= LOOK_MAX) q.erase(q.begin());
 		q.push_back(e);
@@ -294,17 +297,22 @@ private:
 
 	// the notes' display events; the notes wait for Lua that takes them (development)
 	void Flush() {
+		Drain();
+		if (taken) return;
+		state.notes.clear();
+		shown = 0;
+	}
+
+	// the notes not yet shown: their display events and the unit scripts' look events (the notes stay for Take or the frame's Flush)
+	void Drain() {
 		static const SH::ShieldDef NO_DEF;
 		for (; shown < state.notes.size(); ++shown) {
 			const SH::Note& n = state.notes[shown];
 			const bool known = n.def >= 0 && static_cast<size_t>(n.def) < state.defs.size();
 			ShieldsSide::Show(n, known ? state.defs[n.def] : NO_DEF);   // the look-only messages as display events
-			if (n.kind == SH::NoteKind::Hit && n.hasPoint) AddLook(n.unit, {1, n.p[0], n.p[1], n.p[2], gs->frameNum});
-			else if (n.kind == SH::NoteKind::Down) AddLook(n.unit, {n.reason == SH::Reason::Collapsed ? 3 : 2, 0, 0, 0, gs->frameNum});
+			if (n.kind == SH::NoteKind::Hit && n.hasPoint) AddLook(n.unit, {1, n.p[0], n.p[1], n.p[2], n.step});
+			else if (n.kind == SH::NoteKind::Down) AddLook(n.unit, {n.reason == SH::Reason::Collapsed ? 3 : 2, 0, 0, 0, n.step});
 		}
-		if (taken) return;
-		state.notes.clear();
-		shown = 0;
 	}
 
 	// the running rule for a synced caller, else nullptr
@@ -315,7 +323,10 @@ private:
 	static int32_t IdOr(lua_State* L, int i) { return lua_isnumber(L, i) ? lua_toint(L, i) : NONE; }
 
 	static int LUnitCreated(lua_State* L) {
-		if (ShieldsRule* r = Self(L)) r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+		if (ShieldsRule* r = Self(L)) {
+			r->look.erase(luaL_checkint(L, 1));   // an id that is reused starts without the last unit's look events
+			r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+		}
 		return 0;
 	}
 
@@ -334,7 +345,10 @@ private:
 
 	static int LUnitDestroyed(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		if (r != nullptr) r->state.UnitDestroyed(luaL_checkint(L, 1), gs->frameNum);
+		if (r != nullptr) {
+			r->state.UnitDestroyed(luaL_checkint(L, 1), gs->frameNum);
+			r->look.erase(luaL_checkint(L, 1));
+		}
 		return Pending(L, r);
 	}
 
@@ -522,7 +536,7 @@ public:
 		return s->health / state.defs[s->def].max;
 	}
 	void NativeTakeLook(int32_t unit, std::vector<ShieldsApi::LookEvent>& out) {
-		Flush();
+		Drain();
 		const auto it = look.find(unit);
 		if (it == look.end()) return;
 		out.swap(it->second);
