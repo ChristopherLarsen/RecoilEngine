@@ -201,10 +201,19 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	state.fell = state.fell + 1;
 }
 
-void PlantFall::FellIgnite(int32_t id, bool fire, int32_t f) {   // R5a: felling damage rolls as any damage; fire-felling also as fire
+// R5a, on a standing plant the impact fells. The engine fells in the explosion event, before the shot's own damage reaches the
+// plant (CGameHelper::Explosion), and a felled plant can no longer burn; so both events roll here: the shot's own damage as
+// Damaged does (fire: fire; nuclear: nuclear, then any damage; force: none; other: any damage), then the felling damage
+// (any damage; fire-felling also fire).
+void PlantFall::FellIgnite(int32_t id, PF::DamageKind kind, int32_t f) {
 	if (state.burning.count(id) != 0 || !CanIgnite(id)) return;
 	const PF::Values& v = state.values;
-	const bool lit = (fire && Roll(v.fireIgnite)) || Roll(v.damageIgnite);
+	bool lit = false;
+	if (kind == PF::FIRE) lit = Roll(v.fireIgnite);
+	if (kind == PF::NUKE) lit = Roll(v.nukeIgnite);
+	if (!lit && (kind == PF::NUKE || kind == PF::OTHER)) lit = Roll(v.damageIgnite);
+	if (!lit && kind == PF::FIRE) lit = Roll(v.fireIgnite);   // fire-felling damage
+	if (!lit) lit = Roll(v.damageIgnite);                    // felling damage
 	if (lit) Ignite(id, f);
 }
 
@@ -230,7 +239,7 @@ void PlantFall::Impact(float x, float z, float radius, int32_t weaponDef, bool d
 		reach = v.fellFraction * radius;
 	}
 	if (reach <= 0.0f) return;
-	const bool fire = KindOf(weaponDef) == PF::FIRE;
+	const PF::DamageKind kind = KindOf(weaponDef);
 	std::vector<int32_t> hit;
 	{
 		QuadFieldQuery q;
@@ -246,7 +255,7 @@ void PlantFall::Impact(float x, float z, float radius, int32_t weaponDef, bool d
 	for (const int32_t id : hit) {
 		const CFeature* t = At(id);
 		if (t == nullptr) continue;
-		FellIgnite(id, fire, f);   // still standing as the felling begins (R5a)
+		FellIgnite(id, kind, f);   // still standing as the felling begins (R5a)
 		float ux = 0, uz = 0;
 		PF::Direction(t->pos.x, t->pos.z, x, z, id, ux, uz);
 		Fall(id, ux, uz, f, true);
