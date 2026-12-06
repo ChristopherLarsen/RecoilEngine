@@ -454,6 +454,15 @@ bool MoveDef::DoRawSearch(
 
 			// NOTE: for odd-length paths, center square is tested twice
 			if ((std::abs(fwdTestBlk.x - revTestBlk.x) <= 1) && (std::abs(fwdTestBlk.y - revTestBlk.y) <= 1)) {
+				// supcom (PTH-008 v4 R5, case E): with an even number of steps the reverse walk has just stepped onto the
+				// square between the two walks, which neither has tested, so a one-square obstacle exactly half way (a wall
+				// row of one-square sections) was never seen and the straight line was taken through it. Test it, with the
+				// reverse walk's goal-radius allowance.
+				if ((revTestBlk.x != fwdTestBlk.x || revTestBlk.y != fwdTestBlk.y) && !f(revTestBlk.x, revTestBlk.y)
+					&& float((endBlock).DistanceSq(revTestBlk)*Square(SQUARE_SIZE)) >= goalRadiusSq) {
+					result = false;
+					break;
+				}
 				// This is to catch the case where the reverse never finds an open square but was always in the goal
 				// radius, and the forward search never reached the goal radius. I.e. they stopped on the squares
 				// that bordered either side of the goal radius.
