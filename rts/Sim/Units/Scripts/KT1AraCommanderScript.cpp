@@ -2,6 +2,8 @@
 #include "Game/KT1/Rules/UnitAnim/KT1AraCommanderScript.h"
 
 #include <limits>
+#include <set>
+#include <tuple>
 #include <string_view>
 
 #include "Game/GameSetup.h"
@@ -207,6 +209,12 @@ CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const 
 	auto loadClip = [&](const char* name, Clip& out) {
 		const LuaTable clip = clips.GetRoot().SubTable(name);
 		out.seconds = FiniteField(clip, "seconds");
+		if (clip.KeyExists("travel")) {
+			out.travel = FiniteField(clip, "travel");
+			if (out.travel <= 0)
+				throw content_error("Arachnid commander: invalid clip travel");
+		}
+		std::set<std::tuple<int, int, bool>> channels;
 		const LuaTable tracks = clip.SubTable("pieces");
 		std::vector<std::string> names;
 		tracks.GetKeys(names);
@@ -221,7 +229,9 @@ CKT1AraCommanderScript::Definition CKT1AraCommanderScript::ReadDefinition(const 
 			const LuaTable keys = track.SubTable("keys");
 			if ((kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z' || keys.GetLength() < 1)
 				throw content_error("Arachnid commander: invalid clip track " + piece);
-			Track t{pieceIndex(piece), axis[0] - 'x', kind == "turn", {}};
+			Track t{pieceIndex(track.GetString("piece", piece)), axis[0] - 'x', kind == "turn", {}};
+			if (!channels.emplace(t.piece, t.axis, t.rotation).second)
+				throw content_error("Arachnid commander: duplicate clip channel " + piece);
 			for (int i = 1; i <= keys.GetLength(); ++i) {
 				const LuaTable key = keys.SubTable(i);
 				const float miss = std::numeric_limits<float>::quiet_NaN();
@@ -254,7 +264,8 @@ void CKT1AraCommanderScript::Create()
 
 void CKT1AraCommanderScript::StepPose()
 {
-	const auto pose = Ara::StepGait(gait, moving, unit->speed.w, unit->heading, GAME_SPEED, definition->walk.seconds, definition->turn.seconds);
+	const auto pose = Ara::StepGait(gait, moving, unit->speed.w, unit->heading, GAME_SPEED, definition->walk.seconds, definition->turn.seconds,
+		definition->walk.travel, definition->turn.travel * Ara::RADIANS);
 	for (const Track& tr : (pose.turn ? definition->turn : definition->walk).tracks) {
 		const float offset = Ara::Sample(tr.keys, pose.phase) * pose.weight;
 		if (tr.rotation) TurnNow(tr.piece, tr.axis, offset * Ara::RADIANS);

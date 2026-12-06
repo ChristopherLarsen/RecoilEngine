@@ -57,7 +57,8 @@ struct Pose {
 	bool turn;
 };
 
-inline Pose StepGait(Gait& s, bool moving, float speed, int heading, int fps, float walkSeconds, float turnSeconds)
+inline Pose StepGait(Gait& s, bool moving, float speed, int heading, int fps, float walkSeconds, float turnSeconds,
+                     float stride = 0, float turnAngle = 0)
 {
 	// Legacy clip basis from the released Arachnid model (elmos/s, radians/s, sim frames).
 	constexpr float CLIP_SPEED = 3.0f;
@@ -71,8 +72,8 @@ inline Pose StepGait(Gait& s, bool moving, float speed, int heading, int fps, fl
 	const float speedPerSecond = speed * fps;
 	const bool walking = moving && speedPerSecond > 0.05f;
 	const bool turning = !walking && dh > 0.01f;
-	const float walk = s.walkPhase + speedPerSecond / CLIP_SPEED / fps;
-	const float turn = s.turnPhase + dh / CLIP_TURN / fps;
+	const float walk = s.walkPhase + (stride > 0 ? speed * walkSeconds / stride : speedPerSecond / CLIP_SPEED / fps);
+	const float turn = s.turnPhase + (turnAngle > 0 ? (delta < 0 ? -dh : dh) * turnSeconds / (fps * turnAngle) : dh / CLIP_TURN / fps);
 	// Lua's % uses floor division, which also agrees at exact cycle boundaries.
 	s.walkPhase = walk - std::floor(walk / walkSeconds) * walkSeconds;
 	s.turnPhase = turn - std::floor(turn / turnSeconds) * turnSeconds;
