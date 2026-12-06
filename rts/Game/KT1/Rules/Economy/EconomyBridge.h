@@ -9,7 +9,7 @@
 //   SetValues(table)                            the active eco values (a test's fixture overlay)
 //   Facts(table)                                inputs only Lua knows, before Step: frozen (MATCH), free = { [team] = s }
 //                                               (GG.FixedBuild, dev), overflow = { [team] = bool } (MATCH)
-//   Stored, Income, Rate, BookedSettles, RequestedDrawn, OverflowGiven, PowerFraction, FieldScale, UpkeepOn,
+//   Stored, Income, Rate, BookedSettles, RequestedDrawn, RequestedAsked(team, unitID | nil), OverflowGiven, PowerFraction, FieldScale, UpkeepOn,
 //   UpkeepShare, UpkeepEnergy, Adjacency        the reads of EconomyApi.h, same names and arguments
 //   SetBuildSpeed, SetBase, SetExtra, SetAdjacency, SetProductionOff, SetWorkSuspended, AddUpkeep
 //   TotalDrawn(team) -> m, e                     all settles (GG.Eco.drawn)

@@ -23,8 +23,9 @@ namespace SupComHalfRate {
 	bool PlanOffTick(CUnit* u);
 	/// DESIGN (far-view proposal, coordinator 2026-11-26; beyond PRF-002 v1's period 2): a ground unit idle by the test of
 	/// PlanOffTick and not moved for SLEEP_FRAMES frames in a row sleeps: plan, pre-collision step, its own collision
-	/// detection and serial update are all skipped every frame. An order, damage, speed, a skid or a change of position (a
-	/// push found by a moving unit's collision test) wakes it the same frame. Switch: mod option supcommovesleep (default
+	/// detection and serial update are all skipped on its odd frames (tick + id odd) and all run on the even ones: the cap of
+	/// owner 2026-12-06, a unit is skipped at most one tick in a row. An order, damage, speed, a skid or a change of position
+	/// (a push found by a moving unit's collision test) wakes it the same frame. Switch: mod option supcommovesleep (default
 	/// on). Set by PlanOffTick; read by the other passes.
 	bool Asleep(const CUnit* u);
 	/// CSupComAirMoveType, landed: true = skip this frame's UpdateLanded (at rest, not the unit's 16th frame)
@@ -33,6 +34,16 @@ namespace SupComHalfRate {
 	void Moved(CUnit* u);
 	/// one-line hook in LuaSyncedRead: Spring.SupComHalfRateInfo
 	void PushSyncedRead(lua_State* L);
+	/// supcom (perf 2026-12-06, mod option supcomsleepbits, default on): PlanOffTick also writes this frame's plan-skip and
+	/// sleep bits into an array by unit id, so the later ground passes test a sleeping unit there instead of reading the unit
+	/// (the same bits, so the same skips). Prepare sizes the array before the parallel plan pass. A bit is read only in the
+	/// frame it was written (else false: the pass reads the unit as before).
+	void Prepare(int maxUnits);
+	bool PlanSkipNow(int id);   // supcomPlanSkip as PlanOffTick set it this frame
+	bool AsleepNow(int id);     // supcomSleep as PlanOffTick set it this frame
+	/// a unit is deleted (CUnitHandler::DeleteUnit): its id's bits are cleared, so a unit given the id later never reads them
+	void Forget(int id);
+	void TallySleep();          // SkipGround's count for a sleeping unit ([HALFRATE] lines)
 }
 
 #endif

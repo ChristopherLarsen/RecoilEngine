@@ -24,6 +24,7 @@
 #include "KT1Tiers.h"
 #include "KT1TiersCore.h"
 
+#include "Game/GameHelper.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Data/Config.h"
@@ -67,7 +68,13 @@ namespace Tiers {
 	bool Asleep(const CUnit* u) {
 		if (!on) return false;
 		const unsigned id = u->id;
-		return id < asleep.size() && asleep[id] != 0 && !u->isDead && !LiveWake(u);
+		return id < asleep.size() && asleep[id] == 1 && !u->isDead && !LiveWake(u);
+	}
+
+	bool FarVisit(const CUnit* u) {
+		if (!on) return false;
+		const unsigned id = u->id;
+		return id < asleep.size() && asleep[id] >= 2 && !u->isDead;
 	}
 }
 
@@ -135,21 +142,41 @@ public:
 			const unsigned id = u->id;
 			Snap& s = snaps[id];
 
+			const uint8_t last = (s.unit == u) ? Tiers::asleep[id] : 0;   // last frame's byte (before the snapshot moves on)
+
 			TiersCore::Facts f;
 			f.changed = (s.unit != u || s.pos != u->pos || s.heading != u->heading || s.health != u->health
 				|| s.build != u->buildProgress || s.capture != u->captureProgress || s.team != u->team);
-			s.unit = u; s.pos = u->pos; s.heading = u->heading; s.health = u->health;
-			s.build = u->buildProgress; s.capture = u->captureProgress; s.team = u->team;
+			// R2 (PRF-002 v3 case L): "changed" compares with the state at the unit's last update. A frame it slept through keeps
+			// the snapshot, so a change made while it slept is still a change at its first update and at the update after
+			// (that one shows no change: idle again). The byte still holds last frame's value here.
+			if (s.unit != u || Tiers::asleep[id] != 1) {
+				s.unit = u; s.pos = u->pos; s.heading = u->heading; s.health = u->health;
+				s.build = u->buildProgress; s.capture = u->captureProgress; s.team = u->team;
+			}
 
 			f.idle = Idle(u);
-			if (f.idle && !f.changed) {
-				const float reach = std::max(u->maxRange, u->unitDef->losRadius) + marginElmos;
-				f.far = (nAlly <= 64) && !grid.EnemyWithin(u->pos.x, u->pos.z, reach, enemyMask[u->allyteam]);   // DESIGN: one bit per ally team in a 64-bit mask
-				nIdleNear += !f.far;
+			f.engaged = Engaged(u);
+			if (f.idle) {
+				// the unit's own range: its longest weapon or its live sight radius (elmos; a Lua ChangeLos counts)
+				const float range = std::max(u->maxRange, static_cast<float>(u->losRadius));
+				const bool many = (nAlly > 64);   // DESIGN: one bit per ally team in a 64-bit mask
+				const bool gridNear = many || grid.EnemyWithin(u->pos.x, u->pos.z, range + marginElmos, enemyMask[u->allyteam]);
+				// R7 promotion: an enemy within its own range (sphere test that counts the enemy's radius, as weapon range). The exact
+				// test runs only where the coarse grid finds an enemy within the range plus the largest unit radius, so a large enemy
+				// whose edge is in range is never missed by the grid
+				const bool gridGate = gridNear
+					|| grid.EnemyWithin(u->pos.x, u->pos.z, range + std::max(marginElmos, unitHandler.MaxUnitRadius()), enemyMask[u->allyteam]);
+				f.inRange = !many && gridGate
+					&& CGameHelper::GetClosestEnemyUnitNoLosTest(u, u->pos, range, u->allyteam, true, false) != nullptr;
+				if (!f.changed) {
+					f.far = !many && TiersCore::FarNow(!gridNear, last == 1 || last == 2, f.inRange, TiersCore::Visit(next, id, period));
+					nIdleNear += !f.far;
+				}
 			}
-			const bool sleep = TiersCore::Decide(f, next, id, period);
-			Tiers::asleep[id] = sleep;
-			nAsleep += sleep;
+			const uint8_t byte = TiersCore::Byte(f, next, id, period);
+			Tiers::asleep[id] = byte;
+			nAsleep += (byte == 1);
 		}
 		if (frame % 300 == 0)   // DESIGN: log period, a frame count (SIM-10HZ stage 0)
 			LOG("[KT1TIERS] f=%d asleep %d idle-near %d of %d", frame, nAsleep, nIdleNear, nTotal);
@@ -169,6 +196,15 @@ private:
 		for (const CWeapon* w : u->weapons)
 			if (w->HaveTarget() || w->salvoLeft > 0) return false;
 		return true;
+	}
+
+	// R5: a unit that has a target or fires a salvo is acting on it, not idle: updated on every tick (byte 3)
+	static bool Engaged(const CUnit* u) {
+		if (u->isDead) return false;
+		if (u->HaveTarget()) return true;
+		for (const CWeapon* w : u->weapons)
+			if (w->HaveTarget() || w->salvoLeft > 0) return true;
+		return false;
 	}
 
 	static TiersRule* Self() { return static_cast<TiersRule*>(Registry::Get().Find("Tiers")); }

@@ -156,7 +156,14 @@ void ToggleSelfDestruct(int unit, int frame) {
 	Slot slot{};
 	if (!Tracked(unit, state, slot)) return;
 	const bool running = state->selfDestruct[slot] != CO::NO_STEP;
-	Countdown(unit, *state, slot, running ? CO::NO_STEP : CO::SelfDestructAt(frame, Config().selfdestruct_delay_s));
+	// REQ ORD-010 v7 R4: a unit whose data sets the instant self-destruct flag (customParams ord_selfdestruct_instant) dies at
+	// once: its countdown is due this frame (the countdown state is saved as for any other)
+	const CUnit* u = unitHandler.GetUnit(unit);
+	const bool instant = u != nullptr && [&] {
+		const auto it = u->unitDef->customParams.find("ord_selfdestruct_instant");
+		return it != u->unitDef->customParams.end() && it->second == "1";
+	}();
+	Countdown(unit, *state, slot, running ? CO::NO_STEP : CO::SelfDestructAt(frame, instant ? 0.0f : Config().selfdestruct_delay_s));
 }
 
 void CancelSelfDestruct(int unit) {

@@ -68,7 +68,9 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 #include "System/StringHash.h"
+#include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -85,6 +87,7 @@ public:
 		recs.assign(n, UnitRec{});
 		turns = false; turn = -1;
 		for (auto& p : armies) p.second.st.assign(n, St{});
+		ForgetMemos();
 		const Rule* lr = Registry::Get().Find("IntelLos");
 		los = (lr == nullptr || !lr->Enabled()) ? Los::Off : (lr->SwitchMode() == Mode::Check ? Los::Check : Los::On);
 	}
@@ -93,6 +96,7 @@ public:
 	uint32_t SaveVersion() const override { return Core::IntelDetect::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { Core::IntelDetect::Save(*this, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		ForgetMemos();
 		return version == Core::IntelDetect::SAVE_VERSION && Core::IntelDetect::Load(*this, in);
 	}
 
@@ -149,6 +153,40 @@ private:
 		if (id >= (int)recs.size()) recs.resize(id + 1);
 		return recs[id];
 	}
+
+	// ---- the exact skip of unchanged pairs (perf 2026-12-06; mod option supcomintelskip, default on) ----
+	// A (unit, army) pair outside the army's group is not decided again when everything its last decision read is as it was:
+	// the unit's x and z, owner, def, sub, sonar case and cloak flag, the rules, defs and groups (epoch), and no circle change in
+	// any bucket the decision can read (SupComIntIndex::Latest over every kind Decide asks). Decide is idempotent on unchanged
+	// inputs: its leave lags read only the state it wrote, and seen/contact from that state give the same state again, so the
+	// skipped decision would have sent no event, written no LOS and changed nothing. Memos are not saved: after a load or Start
+	// every pair is decided again. Answers and events are the same with the skip off.
+	// Cap (owner 2026-12-06): a pair is skipped at most once in a row; a pair skipped at its last visit is decided in full at the
+	// next one (skipped), so an unchanged pair is decided at least on every second visit.
+	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; bool skipped = false; };
+	static constexpr unsigned char M_SUB = 1, M_SONAR = 2, M_CLOAK = 4;   // DESIGN: Memo bits
+	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
+	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
+	Memo& MemoOf(int a, int id) {
+		std::vector<Memo>& v = memos[a];
+		if (id >= (int)v.size()) v.resize(std::max<size_t>(id + 1, recs.size()));
+		return v[id];
+	}
+	void ForgetMemos() { memos.clear(); ++epoch; }
+	void ForgetMemo(int id) {
+		for (auto& p : memos) if (id >= 0 && id < (int)p.second.size()) p.second[id] = Memo{};
+	}
+	static bool SameRules(const RulesT& a, const RulesT& b) {
+		return a.exact == b.exact && a.waterSeesSub == b.waterSeesSub && a.sonarShips == b.sonarShips && a.losVerify == b.losVerify
+			&& a.cell == b.cell && a.rate == b.rate;
+	}
+	static bool SameDefs(const std::vector<Def>& a, const std::vector<Def>& b) {
+		if (a.size() != b.size()) return false;
+		for (size_t i = 0; i < a.size(); ++i)
+			if (a[i].floater != b[i].floater || a[i].jam != b[i].jam || a[i].canMove != b[i].canMove || a[i].hover != b[i].hover
+				|| a[i].layered != b[i].layered) return false;
+		return true;
+	}
 	St& StOf(Army& ar, int id) {
 		if (id >= (int)ar.st.size()) ar.st.resize(std::max<size_t>(id + 1, recs.size()));
 		return ar.st[id];
@@ -180,6 +218,8 @@ private:
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
 		bool fieldsRead = false, vok = false, rok = false, sok = false;
 		const bool sub = IsSub(u);
+		const bool skipOn = SkipOn();
+		int sonarCase = -1;                                           // sub || (sonar ships and on the water surface), read once
 		for (auto& p : armies) {
 			const int a = p.first;
 			if (a == gaia || a == owner) continue;                 // Lua's loop: not Gaia's army, not the army's own units
@@ -189,7 +229,23 @@ private:
 			unsigned char now;
 			bool also;
 			St& s = StOf(ar, u->id);
-			if (InGroup(g, owner)) {
+			const bool ally = InGroup(g, owner);
+			Memo* m = nullptr;
+			unsigned char bits = 0;
+			if (!ally && skipOn) {
+				if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
+				bits = (sub ? M_SUB : 0) | (sonarCase != 0 ? M_SONAR : 0) | (r.cloak ? M_CLOAK : 0);
+				m = &MemoOf(a, u->id);
+				unsigned long long latest = 0;
+				if (!m->skipped && s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
+					&& m->bits == bits && SupComIntIndex::Latest(probe, x, z, latest) && m->sg == SupComIntIndex::StructGen() && latest <= m->at) {
+					++nSkip;
+					m->skipped = true;                                 // cap: decided in full at its next visit
+					continue;                                          // as deciding again: no change (s.set is already true)
+				}
+				++nDecide;
+			}
+			if (ally) {
 				now = ST_SEEN; also = true;                              // an ally's unit
 			} else {
 				if (!fieldsRead) {                                 // the owner's fields, once per unit
@@ -203,7 +259,8 @@ private:
 						vok = !cloak;
 						rok = !inStR && (df.jam || !inJam);
 					}
-					if (sub || (rules.sonarShips && OnWaterSurface(u, df)))
+					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
+					if (sonarCase != 0)
 						sok = !inStS;
 					fieldsRead = true;
 				}
@@ -231,6 +288,8 @@ private:
 				}
 			}
 			s.set = true;
+			if (m != nullptr)                                         // after the decision: what it read
+				*m = Memo{SupComIntIndex::Gen(), SupComIntIndex::StructGen(), epoch, x, z, owner, d, bits};
 		}
 	}
 
@@ -250,6 +309,10 @@ private:
 			if (rate == 1 || due || !r.seen || r.ally != u->allyteam) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());                       // the active list is in synced order, not id order
+		if (SkipLog() && f % SKIP_LOG_FRAMES == 0) {
+			LOG("[INTELSKIP] f=%d decided %llu skipped %llu pairs since the last line", f, nDecide, nSkip);
+			nDecide = nSkip = 0;
+		}
 		for (const int id : ids) {
 			CUnit* u = unitHandler.GetUnit(id);
 			UnitRec& r = Rec(id);
@@ -265,6 +328,7 @@ private:
 		if (id < 0) return;
 		Rec(id) = UnitRec{};
 		for (auto& p : armies) StOf(p.second, id) = St{};
+		ForgetMemo(id);
 	}
 
 	static bool Has(lua_State* L, int t, const char* k) {
@@ -285,13 +349,14 @@ private:
 		Intel* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
 		luaL_checktype(L, 1, LUA_TTABLE);
-		RulesT& q = r->rules;
+		RulesT q;
 		q.exact = Bool(L, 1, "exact");
 		q.waterSeesSub = Bool(L, 1, "water_sees_sub");
 		q.sonarShips = Bool(L, 1, "sonar_ships");
 		q.losVerify = Bool(L, 1, "los_verify");
 		lua_getfield(L, 1, "cell"); q.cell = lua_isnumber(L, -1) ? static_cast<float>(lua_tonumber(L, -1)) : 0.0f; lua_pop(L, 1);
 		lua_getfield(L, 1, "rate"); q.rate = lua_isnumber(L, -1) ? lua_toint(L, -1) : 1; lua_pop(L, 1);
+		r->NativeRules(q);
 		return 0;
 	}
 
@@ -299,14 +364,15 @@ private:
 		Intel* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
 		luaL_checktype(L, 1, LUA_TTABLE);
-		r->defs.assign(unitDefHandler->NumUnitDefs() + 1, Def{});
+		std::vector<Def> d(unitDefHandler->NumUnitDefs() + 1, Def{});
 		for (lua_pushnil(L); lua_next(L, 1) != 0; lua_pop(L, 1)) {      // order free: a map from def id
 			if (!lua_isnumber(L, -2) || !lua_istable(L, -1)) continue;
 			const int id = lua_toint(L, -2);
-			if (id < 0 || id >= (int)r->defs.size()) continue;
+			if (id < 0 || id >= (int)d.size()) continue;
 			const int t = lua_gettop(L);
-			r->defs[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover") };
+			d[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover") };
 		}
+		r->NativeDefs(d);
 		return 0;
 	}
 
@@ -315,11 +381,10 @@ private:
 		if (r == nullptr) return 0;
 		const int a = luaL_checkint(L, 1);
 		luaL_checktype(L, 2, LUA_TTABLE);
-		Army& ar = r->armies[a];
-		ar.group.clear();
+		std::vector<int> g;
 		const int n = int(lua_objlen(L, 2));
-		for (int i = 1; i <= n; ++i) { lua_rawgeti(L, 2, i); ar.group.push_back(lua_toint(L, -1)); lua_pop(L, 1); }
-		if (ar.st.size() < r->recs.size()) ar.st.resize(r->recs.size());
+		for (int i = 1; i <= n; ++i) { lua_rawgeti(L, 2, i); g.push_back(lua_toint(L, -1)); lua_pop(L, 1); }
+		r->NativeGroup(a, g);
 		return 0;
 	}
 
@@ -343,10 +408,17 @@ private:
 
 public:
 	// ---- the native caller's doors (IntelDetectApi.h) ----
-	void NativeRules(const RulesT& q) { rules = q; }
-	void NativeDefs(const std::vector<Def>& d) { defs = d; }
+	void NativeRules(const RulesT& q) {
+		if (!SameRules(rules, q)) ++epoch;
+		rules = q;
+	}
+	void NativeDefs(const std::vector<Def>& d) {
+		if (!SameDefs(defs, d)) ++epoch;
+		defs = d;
+	}
 	void NativeGroup(int a, const std::vector<int>& g) {
 		Army& ar = armies[a];
+		if (ar.group != g) ++epoch;
 		ar.group = g;
 		if (ar.st.size() < recs.size()) ar.st.resize(recs.size());
 	}
@@ -416,6 +488,13 @@ private:
 	std::vector<int> ids, ev;           // scratch; this frame's events
 	Los los = Los::Off;                 // IntelLos: apply the events' LOS state here (On) or report it (Check)
 	std::vector<int> lcode;             // check: per event the LOS code (LosApply), -1 when it sets nothing
+	// the exact skip (not saved): per army, per unit id, what the pair's last decision read; epoch moves with rules, defs, groups
+	std::map<int, std::vector<Memo>> memos;
+	unsigned long long epoch = 1, nDecide = 0, nSkip = 0;
+	static constexpr int SKIP_LOG_FRAMES = 900;                    // DESIGN: [INTELSKIP] line period (30 s at 30 Hz)
+	static constexpr const char* PROBE_KINDS[] = {"stealth_radar", "stealth_sonar", "jam_field", "cloak_field", "omni", "water_vision",
+		"radar", "sonar", "radar_leave", "vision", "vision_leave"};   // every kind Decide can ask
+	SupComIntIndex::Probe probe{PROBE_KINDS, 11, 0, {}};
 };
 
 // The switch of the LOS apply (kt1_intellos). Holds no state: Intel reads its mode at Start. Check-safe: in check Intel computes only.

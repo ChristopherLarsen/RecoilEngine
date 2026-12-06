@@ -245,7 +245,8 @@ private:
 			const float aoe = wd.damages.damageAreaOfEffect;
 			const float d0 = wd.damages.Get(0);
 			w.aoe = aoe;
-			w.radius = aoe / 2;   // KT1 lint: allow number-label cmb_damage: (damageAreaOfEffect) / 2
+			w.radius = aoe;   // damageAreaOfEffect is already the radius (WeaponDef.cpp halves areaOfEffect, weapon_def.lua's diameter);
+			                  // cmb_damage's / 2 halved it again: pulses must repeat in the first hit's radius (CMB-006 R6, CMB-022 R3, R4)
 			w.dotTime = Number(cp, "dot_time", 0);
 			w.dotPulses = Number(cp, "dot_pulses", 0);
 			if (Param(cp, "scan_interval") != nullptr) {                                 // cmb_damage's WD

@@ -1,0 +1,271 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule Rally: the driven factory exit (REQ FAC-002 v9 R8a to R8f, R13, R14; ECO-012 v11 R3c, R3e; pack G0-FACEXIT release 2).
+//
+// A finished land unit at a factory with no rally, or a rally set by script (R8e), and not assisting another factory, is driven out on
+// the script move type: its pose each frame is Core::Rally::PoseAt of a plan made at the release, so no pathfinder and no
+// crowd avoidance touch it and every build at a clear exit takes one track (R8d). It replaces, for that case, the move-off
+// order and the default-rally order of GroundExit.
+// A rally set by script keeps the default first leg and corner, then goes straight to the rally (R8e). Left on today's
+// behaviour: a rally set by the player (ECO-012 v11 R3d until OPEN-FAC2-1 is settled) and the assisting factory's units (R10).
+// R14 / FAC-002-U: when another unit or a wall stands on the path just ahead, the drive ends and the unit is ordered
+// under normal movement to the rest point, or the nearest spot round it no unit stands on; it goes round. A wreck does not
+// end the drive (features are not looked at). An order given to the unit while it is driven ends the drive and is carried out.
+#pragma GCC optimize("fp-contract=off")
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+#include "Game/KT1/Rules/Rally/RallyRule.h"
+#include "Map/Ground.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/SpringMath.h"
+
+namespace KT1 {
+
+namespace RA = Core::Rally;
+
+namespace {
+
+constexpr float TICKS_PER_S = 10;                         // PARITY G0-FACEXIT header: ticks of the simulation, ten per second
+constexpr float FRAMES_PER_TICK = GAME_SPEED / TICKS_PER_S;
+constexpr float DEFAULT_RALLY_AHEAD = 5.0f;               // PARITY G0-FACEXIT [default_rally].offset_ahead (m MR-44)
+constexpr float CORNER_ALONG = 3.405f;                    // PARITY G0-FACEXIT [exit_leg].farthest_offset [3.33, 3.48] (m MR-44): the middle
+constexpr int32_t FIRST_MOVE_TICKS = 5;                   // PARITY G0-FACEXIT [exit_leg].first_move_ticks [5, 6] (m MR-44): the first
+constexpr int32_t PIVOT_START_TICKS = 2;                  // DESIGN: fitted so the reversed first move is first_move_ticks_reversed 22 (m MR-44) for the first-tier tank (180 degrees at 90 per second, 20 ticks)
+constexpr float SLOW_SPEED = 0.5f;                        // PARITY G0-FACEXIT [corner].slow_speed_threshold (map units per second)
+constexpr int32_t SLOW_TICKS_TANK = 5;                    // PARITY G0-FACEXIT [corner].slow_ticks_tank_t1_A, _t2_A (m MR-44); DESIGN for land units not measured
+constexpr int32_t SLOW_TICKS_TANK_X = 10;                 // PARITY G0-FACEXIT [corner].slow_ticks_tank_t1_X (m MR-44)
+constexpr int32_t SLOW_TICKS_ENGINEER = 0;                // PARITY G0-FACEXIT [corner].slow_ticks_engineer_t1_A (m MR-44: turns while moving)
+// rest points, map units from the factory centre on the map axes (x east, z south) with the exit on the east side
+constexpr float REST_SOUTH_X = 0.28f, REST_SOUTH_Z = 5.73f;   // PARITY G0-FACEXIT [second_leg].rest_offset_tank (m MR-44; yaw 0)
+constexpr float REST_SOUTH_ENG_X = 0.24f, REST_SOUTH_ENG_Z = 5.74f;   // PARITY G0-FACEXIT [second_leg].rest_offset_engineer (m MR-44; yaw 0)
+constexpr float REST_NORTH_X = 2.09f, REST_NORTH_Z = -5.71f;  // PARITY G0-FACEXIT [facing].yaw_180_rest (m MR-44; every unit kind: DESIGN)
+constexpr float REST_SIDE = 5.78f;                        // PARITY G0-FACEXIT [facing].yaw_90_rest, yaw_270_rest (m MR-44)
+constexpr float LOOK_AHEAD = 4;                           // DESIGN: elmos of the path ahead that must be clear (half a map unit: FAC-002-U leaves the clear track only near a standing unit)
+constexpr float REACH = 0.75f;                            // DESIGN: share of the two footprints' half sides that counts as touching
+constexpr int32_t FREE_RINGS = 6;                         // DESIGN: rings of spots searched round a taken rest point
+constexpr int32_t LOOK_STEP = 3;                          // DESIGN: frames between samples of the path ahead
+constexpr int32_t LOOK_MAX = 90;                          // DESIGN: frames looked ahead at most
+constexpr float NEAR = 48;                                // DESIGN: elmos searched round a sample (the widest units' footprints)
+
+float Half(const CUnit& u) { return static_cast<float>(std::max(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
+float HalfMin(const CUnit& u) { return static_cast<float>(std::min(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
+
+int32_t SlowTicks(const UnitDef& d) {
+	if (d.IsBuilderUnit()) return SLOW_TICKS_ENGINEER;
+	if (d.name.rfind("t1_land_tank_x", 0) == 0) return SLOW_TICKS_TANK_X;   // DESIGN: the def name of the X faction's first-tier tank
+	return SLOW_TICKS_TANK;
+}
+
+int32_t Frames(int32_t ticks) { return static_cast<int32_t>(std::floor(static_cast<float>(ticks) * FRAMES_PER_TICK + 0.5f)); }
+
+void Pose(CUnit& u, const RA::DrivePose& p) {
+	const float3 old = u.pos;
+	const float3 at(p.x, CGround::GetHeightReal(p.x, p.z), p.z);
+	u.Move(at, false);
+	if (p.useHeading) u.SetHeading(static_cast<short>(p.heading), !u.upright, false, 0.0f);
+	else u.SetHeading(GetHeadingFromVector(p.dx, p.dz), !u.upright, false, 0.0f);
+	u.SetVelocityAndSpeed(at - old);
+	quadField.MovedUnit(&u);   // the unit lookup follows the pose now, as a load rebuilds it from positions (save/load exact)
+}
+
+} // namespace
+
+// true: the unit is driven out; false: GroundExit gives the orders
+bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
+	const UnitDef& d = *u.unitDef;
+	if (d.canfly || d.IsImmobileUnit() || u.moveDef == nullptr || u.moveType == nullptr || u.UsingScriptMoveType()) return false;
+	if (u.moveDef->speedModClass == MoveDef::Ship) return false;   // FAC-002 R8 is the land factories: ships keep their dock exit (FAC-002 C, D)
+	const float maxSpeed = u.moveType->GetMaxSpeed();
+	if (maxSpeed <= 0 || d.maxAcc <= 0 || d.maxDec <= 0) return false;
+	float f1 = 0, f2 = 1;
+	RA::Forward(fac.buildFacing, f1, f2);
+	// R8a: the default rally ahead; the exit side is the factory's map-axis side point nearest it, the first listed on a tie
+	const float rx = f1 * DEFAULT_RALLY_AHEAD * SQUARE_SIZE, rz = f2 * DEFAULT_RALLY_AHEAD * SQUARE_SIZE;
+	float side = 0;
+	bool has = false;
+	float best = 0;
+	for (const RA::ExitPoint& pt : ExitPoints(fac)) {
+		const float px = pt.side * SQUARE_SIZE, pz = pt.fwd * SQUARE_SIZE;
+		const float dd = (px - rx) * (px - rx) + (pz - rz) * (pz - rz);
+		if (!has || dd < best) { has = true; best = dd; side = pt.side; }
+	}
+	if (!has) return false;   // DESIGN: a factory without exit points (the synthetic fixtures of ECO-012 SF-ECO-12) keeps today's orders
+	if (side == 0) return false;
+	const float sx = side < 0 ? -1.0f : 1.0f;
+	RA::DriveFacts f;
+	f.fx = fac.pos.x; f.fz = fac.pos.z;
+	f.ux = u.pos.x; f.uz = u.pos.z;
+	f.heading = u.heading;
+	f.sideX = sx; f.sideZ = 0;
+	f.axisHeading = GetHeadingFromVector(sx, 0);
+	f.corner = fac.buildFacing % 2 == 0;   // R8a (c): a factory facing east or west faces its exit side, no corner
+	// R8a (d): the unit is built turned by the exit point's angle: towards the exit side at a factory facing south, away from it
+	// at one facing north (first_move_ticks_reversed)
+	if (f.corner) f.heading = static_cast<short>(fac.heading + f.axisHeading);
+	const Kept* to = nullptr;   // R8e: a rally set by script: its first point after the default corner
+	if (rally != nullptr) {
+		if (rally->empty() || !rally->front().point || !f.corner) return false;   // DESIGN: a target order or a factory facing its exit side: today's orders
+		to = &rally->front();
+	}
+	f.cornerAlong = CORNER_ALONG * SQUARE_SIZE;
+	const bool eng = d.IsBuilderUnit();
+	if (fac.buildFacing == 2) { f.restX = sx * REST_NORTH_X * SQUARE_SIZE; f.restZ = REST_NORTH_Z * SQUARE_SIZE; }
+	else if (f.corner) { f.restX = sx * (eng ? REST_SOUTH_ENG_X : REST_SOUTH_X) * SQUARE_SIZE; f.restZ = (eng ? REST_SOUTH_ENG_Z : REST_SOUTH_Z) * SQUARE_SIZE; }
+	else { f.restX = sx * REST_SIDE * SQUARE_SIZE; f.restZ = 0; }
+	if (to != nullptr) { f.restX = to->x - fac.pos.x; f.restZ = to->z - fac.pos.z; }
+	f.edge = static_cast<float>(fac.xsize) * SQUARE_SIZE * 0.5f;   // R8b: the footprint edge on the exit side (move_off_end_offset)
+	f.firstMove = Frames(FIRST_MOVE_TICKS);
+	f.pivotStart = Frames(PIVOT_START_TICKS);
+	f.slowFrames = Frames(SlowTicks(d));
+	f.slowSpeed = SLOW_SPEED * SQUARE_SIZE / GAME_SPEED;
+	f.motion.maxSpeed = maxSpeed;
+	f.motion.accel = d.maxAcc;
+	f.motion.brake = d.maxDec;
+	f.motion.turnRate = d.turnRate;
+	RA::DrivePlan p = RA::MakePlan(f, gs->GetLuaSimFrame());
+	if (p.corner) p.h2 = GetHeadingFromVector(p.rx - p.cx, p.rz - p.cz);
+	bool fixed = false;
+	if (!Clear(u, p, 0, &fixed)) {   // the lane is not clear: today's orders; a structure just ahead: it stays (R14)
+		if (!fixed) return false;
+		Doors::Order(u, CMD_STOP, {});
+		return true;
+	}
+	Doors::Order(u, CMD_STOP, {});
+	// the ground move type keeps no path while driven: a load clears a disconnected move type's path ids, so a live run must too
+	u.moveType->StopMoving(false, true, true);
+	u.EnableScriptMoveType();
+	if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u.moveType)) {
+		smt->extrapolate = false;
+		smt->trackGround = false;
+	}
+	state.driven[u.id] = p;
+	if (to != nullptr) state.drivenRally[u.id] = fac.id;
+	Pose(u, RA::PoseAt(p, 0));
+	return true;
+}
+
+// nothing but the unit itself, its factory and units being built stands on the next LOOK_AHEAD elmos of its path
+bool Rally::Clear(const CUnit& u, const RA::DrivePlan& p, int32_t n, bool* fixed) const {
+	const RA::DrivePose here = RA::PoseAt(p, n);
+	const float mine = HalfMin(u);
+	for (int32_t k = LOOK_STEP; k <= LOOK_MAX; k += LOOK_STEP) {
+		const RA::DrivePose s = RA::PoseAt(p, n + k);
+		const float gone = std::sqrt((s.x - here.x) * (s.x - here.x) + (s.z - here.z) * (s.z - here.z));
+		for (const int32_t id : Doors::InCylinder(s.x, s.z, NEAR)) {
+			if (id == u.id) continue;
+			const CUnit* o = Doors::Unit(id);
+			if (o == nullptr || o->beingBuilt || o->unitDef->canfly) continue;
+			if (o->unitDef->IsFactoryUnit() && std::abs(o->pos.x - p.x0) < Half(*o) && std::abs(o->pos.z - p.z0) < Half(*o)) continue;   // its own factory (R13)
+			const float reach = REACH * (mine + HalfMin(*o));
+			const float dx = o->pos.x - s.x, dz = o->pos.z - s.z;
+			if (dx * dx + dz * dz < reach * reach) {
+				if (fixed != nullptr) *fixed = o->unitDef->IsImmobileUnit();
+				return false;
+			}
+		}
+		if (gone >= LOOK_AHEAD || s.done) break;
+	}
+	return true;
+}
+
+void Rally::EndDrive(CUnit& u, bool toRest) {
+	const auto it = state.driven.find(u.id);
+	if (it == state.driven.end()) return;
+	const RA::DrivePlan p = it->second;
+	state.driven.erase(it);
+	int32_t rallyFac = -1;
+	if (const auto r = state.drivenRally.find(u.id); r != state.drivenRally.end()) { rallyFac = r->second; state.drivenRally.erase(r); }
+	std::vector<Command> keep;
+	const CCommandQueue& q = Doors::Queue(u);
+	for (size_t i = 0; i < q.size(); ++i) keep.push_back(q.at(i));
+	u.DisableScriptMoveType();
+	u.moveType->StopMoving(false, true, true);
+	u.SetVelocityAndSpeed(ZeroVector);
+	if (!keep.empty()) {   // an order given while driven: carried out now on the ground move type
+		for (size_t i = 0; i < keep.size(); ++i) {
+			std::vector<float> params;
+			for (size_t j = 0; j < keep[i].GetNumParams(); ++j) params.push_back(keep[i].GetParam(j));
+			Doors::Order(u, keep[i].GetID(), params, i == 0 ? 0 : SHIFT_KEY);
+		}
+		return;
+	}
+	if (toRest) {
+		float x = p.rx, z = p.rz;
+		FreeSpot(u, x, z);
+		Doors::Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z});
+	}
+	if (rallyFac >= 0) RallyAfter(u, rallyFac, toRest);
+}
+
+// R8e: the orders of the factory's rally after its first point, which the drive went to
+void Rally::RallyAfter(CUnit& u, int32_t fac, bool queued) {
+	const auto it = state.rally.find(fac);
+	if (it == state.rally.end()) return;
+	for (size_t i = 1; i < it->second.size(); ++i) Order(u, it->second[i], (queued || i > 1) ? SHIFT_KEY : 0);
+}
+
+// FAC-002-U, R8e: the spot nearest (x, z) on a square grid of rings that no other unit stands on; false: none, (x, z) kept
+bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
+	const float mine = HalfMin(u);
+	const auto freeAt = [&](float cx, float cz) {
+		for (const int32_t id : Doors::InCylinder(cx, cz, NEAR)) {
+			if (id == u.id) continue;
+			const CUnit* o = Doors::Unit(id);
+			if (o == nullptr || o->beingBuilt || o->unitDef->canfly) continue;
+			const float reach = mine + (o->unitDef->IsImmobileUnit() ? Half(*o) : HalfMin(*o));
+			const float dx = o->pos.x - cx, dz = o->pos.z - cz;
+			if (dx * dx + dz * dz < reach * reach) return false;
+		}
+		return true;
+	};
+	if (freeAt(x, z)) return true;
+	const float step = std::max(static_cast<float>(SQUARE_SIZE), 2.0f * mine);
+	for (int32_t ring = 1; ring <= FREE_RINGS; ++ring) {
+		bool found = false;
+		float bx = x, bz = z, best = 0;
+		for (int32_t i = -ring; i <= ring; ++i) {
+			for (int32_t j = -ring; j <= ring; ++j) {
+				if (std::max(std::abs(i), std::abs(j)) != ring) continue;
+				const float cx = x + i * step, cz = z + j * step;
+				const float d = static_cast<float>(i * i + j * j);
+				if ((found && d >= best) || !freeAt(cx, cz)) continue;
+				found = true; best = d; bx = cx; bz = cz;
+			}
+		}
+		if (found) { x = bx; z = bz; return true; }
+	}
+	return false;
+}
+
+void Rally::DriveFrame(int32_t f) {
+	std::vector<int32_t> ids;
+	for (const auto& [id, p] : state.driven) ids.push_back(id);
+	for (const int32_t id : ids) {
+		CUnit* u = Doors::Living(id);
+		if (u == nullptr) { state.driven.erase(id); continue; }
+		const RA::DrivePlan p = state.driven[id];
+		if (!Doors::Queue(*u).empty()) { EndDrive(*u, false); continue; }   // ordered while driven
+		if (!u->UsingScriptMoveType()) u->EnableScriptMoveType();         // after a load
+		if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u->moveType)) { smt->extrapolate = false; smt->trackGround = false; }
+		const int32_t n = f - p.start;
+		bool fixed = false;
+		// FAC-002-U, R14: round a unit standing on the path; a structure (a wall) in the way: the unit stops there and its order ends
+		if (!Clear(*u, p, n, &fixed)) { EndDrive(*u, !fixed); continue; }
+		const RA::DrivePose pose = RA::PoseAt(p, n);
+		Pose(*u, pose);
+		if (pose.done) EndDrive(*u, false);
+	}
+}
+
+} // namespace KT1

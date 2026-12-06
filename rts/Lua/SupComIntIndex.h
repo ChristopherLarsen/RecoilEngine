@@ -6,6 +6,7 @@
 #define SUPCOM_INT_INDEX_H
 
 #include <iosfwd>
+#include <vector>
 
 struct lua_State;
 
@@ -20,6 +21,15 @@ namespace SupComIntIndex {
 	void InitC(const char* kind, double S, double cell);
 	void ClearC(const char* kind);
 	bool SeesAny(const char* kind, const int* allyTeams, int n, double x, double z);
+	/// supcom (perf 2026-12-06, the exact skip of unchanged detection pairs in KT1Intel.cpp). Every change to a circle (put, its
+	/// x, z, r2 or ce changed, moved, freed, swept) gives every bucket of its box (old and new) a new change number; a kind made,
+	/// dropped, cleared or re-initialised moves StructGen. Gen: the latest change number. Latest: the highest change number among
+	/// the buckets SeesAny would read at (x, z) in each of the probe's kinds (a kind not made reads nothing); false when (x, z) is
+	/// outside a kind's grid (no skip then). The answers of SeesAny never depend on these numbers.
+	struct Probe { const char* const* names = nullptr; int n = 0; unsigned long long sg = 0; std::vector<void*> ks; };
+	unsigned long long Gen();
+	unsigned long long StructGen();
+	bool Latest(Probe& p, double x, double z, unsigned long long& out);
 	/// save games (SaveGameFullState, CregLoadSaveHandler): every kind's bucket size, cell and circles. The saved Lua remembers
 	/// which kinds it initialised (int_coverage I.kd), so a load must restore them; buckets are rebuilt from the circles (any-hit
 	/// answers do not depend on the order ids sit in a bucket).

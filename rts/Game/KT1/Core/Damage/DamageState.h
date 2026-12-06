@@ -43,7 +43,7 @@ struct WeaponRules {
 	float dotTime = 0;             // seconds
 	float dotPulses = 0;
 	float aoe = 0;                 // damageAreaOfEffect or areaOfEffect, as the Lua value
-	float radius = 0;              // aoe / 2: cmb_damage's area test and pulses, and the pattern's pulses
+	float radius = 0;              // aoe (already a radius): the area test and pulses, and the pattern's pulses
 	float splashRadiusMu = 0;      // > 0: the first weapon of a splash unit (aoe / elmos_per_mu)
 	int32_t splitCount = 0;
 	float childWeaveMu = 0;        // customParams.split_child_weave
