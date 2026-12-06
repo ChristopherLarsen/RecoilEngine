@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <optional>
 #include <vector>
 
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
@@ -156,6 +157,11 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 	DecalOutput& out);
 // hides the decals whose cut-off the camera zoom has reached and shows the others again
 void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out);
+// dev scenes (TER-008 G, I, K, L, P, Q): one decal of the caller's own cut-off, kept in the cut list like a laid one; hidden at
+// once when the zoom already passed its cut-off. Returns its handle.
+uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out);
+// false: hidden by its cut-off; nullopt: not in the cut list
+std::optional<bool> CutDecalDrawn(const DressingState& s, uint32_t handle);
 
 } // namespace KT1::FxDecals
 

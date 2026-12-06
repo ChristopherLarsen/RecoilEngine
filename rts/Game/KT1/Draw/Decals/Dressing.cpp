@@ -284,4 +284,34 @@ void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out)
 	s.hidden = hidden;
 }
 
+uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out) {
+	DecalRequest r = create;
+	r.op = DecalOp::Create;
+	r.kind = MarkKind::Dressing;
+	r.handle = out.nextHandle++;
+	out.requests.push_back(r);
+	const CutDecal cut{r.cutoff, r.handle};
+	const auto at = std::upper_bound(s.cuts.begin(), s.cuts.end(), cut, [](const CutDecal& a, const CutDecal& b) {
+		return a.cutoff != b.cutoff ? a.cutoff < b.cutoff : a.handle < b.handle;
+	});
+	const int32_t index = static_cast<int32_t>(at - s.cuts.begin());
+	s.cuts.insert(at, cut);
+	if (index < s.hidden) {     // the zoom is already past it: hidden like its neighbours
+		++s.hidden;
+		DecalRequest a;
+		a.op = DecalOp::Alpha;
+		a.kind = MarkKind::Dressing;
+		a.handle = r.handle;
+		a.alpha = 0.0f;
+		out.requests.push_back(a);
+	}
+	return r.handle;
+}
+
+std::optional<bool> CutDecalDrawn(const DressingState& s, uint32_t handle) {
+	for (size_t i = 0; i < s.cuts.size(); ++i)
+		if (s.cuts[i].handle == handle) return static_cast<int32_t>(i) >= s.hidden;
+	return std::nullopt;
+}
+
 } // namespace KT1::FxDecals
