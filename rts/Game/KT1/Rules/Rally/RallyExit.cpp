@@ -113,8 +113,10 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
 	const std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
-	// FAC-002 v8 R8d: no player rally and no assist: driven out on a fixed path (RallyDrive.cpp); else today's orders
-	if (land && list.empty() && assisted == Doors::NO_UNIT && Drive(*u, *fac)) return;
+	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
+	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)
+	const bool script = !list.empty() && ScriptRally(home);
+	if (land && (list.empty() || script) && assisted == Doors::NO_UNIT && Drive(*u, *fac, script ? &list : nullptr)) return;
 	if (land) Hold(*u);
 	if (land) {
 		GroundExit(*u, *fac, assisted, &list);

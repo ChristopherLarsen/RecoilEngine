@@ -52,9 +52,10 @@ void Rally::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Rally::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != RA::SAVE_VERSION && version != 1) return false;   // 1: before the driven exits
+	if (version != RA::SAVE_VERSION && version != 1 && version != 2) return false;   // 1: before the driven exits; 2: before R8e
 	Core::Registry::WalkIn a(r);
 	if (version == 1) state.WalkV1(a);
+	else if (version == 2) state.WalkV2(a);
 	else a(state);
 	return a.Ok();
 }
@@ -107,6 +108,12 @@ void Rally::Publish(int32_t id) {
 	}
 }
 
+void Rally::SetByScript(int32_t fac, int32_t cmd, const std::vector<float>& p, bool add) {
+	const auto had = state.rally.find(fac);
+	const bool before = !add || had == state.rally.end() || had->second.empty() || ScriptRally(fac);
+	Set(fac, cmd, p, add);
+	state.scriptRally[fac] = before;
+}
 void Rally::Set(int32_t fac, int32_t cmd, const std::vector<float>& p, bool add) {
 	if (p.empty()) return;
 	std::vector<Kept>& list = state.rally[fac];
@@ -124,6 +131,7 @@ void Rally::Set(int32_t fac, int32_t cmd, const std::vector<float>& p, bool add)
 
 void Rally::Clear(int32_t fac) {
 	state.rally.erase(fac);
+	state.scriptRally.erase(fac);
 	Publish(fac);
 }
 
@@ -143,7 +151,10 @@ bool Rally::Allow(int32_t id, int32_t cmd, const std::vector<float>& p, bool shi
 	f.targetFactory = target != nullptr && Factory(*target);
 	f.fromLua = fromLua;
 	if (RA::AllowRally(f) == RA::Allow::Pass) return true;
+	const auto had = state.rally.find(id);
+	const bool before = !shift || had == state.rally.end() || had->second.empty() || ScriptRally(id);
 	Set(id, cmd, p, shift);
+	state.scriptRally[id] = fromLua && before;              // FAC-002 v9 R8e: a rally wholly set by script
 	return false;                                           // kept here; the engine would refuse it (a factory cannot move)
 }
 
@@ -153,6 +164,12 @@ void Rally::Destroyed(int32_t u) {
 	state.held.erase(u);
 	state.assist.erase(u);
 	state.driven.erase(u);
+	state.scriptRally.erase(u);
+	state.drivenRally.erase(u);
+}
+bool Rally::ScriptRally(int32_t fac) const {
+	const auto it = state.scriptRally.find(fac);
+	return it != state.scriptRally.end() && it->second;
 }
 void Rally::Given(int32_t u) {
 	if (state.rally.count(u) > 0) Clear(u);                 // a given factory starts without the old owner's rally
