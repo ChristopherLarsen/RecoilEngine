@@ -101,7 +101,6 @@ private:
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
 		KT1::Core::UnitAnim::LinkSaved link;
-		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		int shield = -1;                 // the shield piece of a unit whose descriptor has a shield
 		bool hasShield = false;          // the descriptor has a shield: the look is stepped
 		float shieldIdle = 0.1f;         // DESIGN: the dome's opacity at full health (ANM-004 v2 SF-ANM-4; customParams anm_shield_idle_opacity)
@@ -129,6 +128,7 @@ private:
 		KT1::Core::UnitAnim::RamSaved ram;
 		KT1::Core::UnitAnim::RadarSaved radar;
 		KT1::Core::UnitAnim::LinkSaved link;
+		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
