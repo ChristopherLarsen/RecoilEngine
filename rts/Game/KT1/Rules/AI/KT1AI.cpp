@@ -19,6 +19,7 @@
 // Doc:        game-build docs/engine/rules/ai.md
 
 #include <algorithm>
+#include <set>
 #include <string>
 
 #include "AiApi.h"
@@ -296,7 +297,8 @@ private:
 
 	// AI-015 E to K: the factory picker (Core/AI/AiPicks) on inputs a test builds. (factory def name, context) -> job, unit def
 	// name, tied; context: { setting =, have = { [class] = n }, effMass =, effEnergy =, landThreat =, airThreat =, ownAaThreat =,
-	// enemyAirCount = }. The draw is the synced generator's.
+	// enemyAirCount = }; values (optional): { assault, artillery, artilleryRatio, antiAir, antiAirRatio, armyCap, responseAntiAir }
+	// over the game's job values. The draw is the synced generator's.
 	static float Field(lua_State* L, int t, const char* k, float otherwise) {
 		lua_getfield(L, t, k);
 		const float v = lua_isnumber(L, -1) ? lua_tofloat(L, -1) : otherwise;
@@ -325,6 +327,18 @@ private:
 		const std::string setting = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
 		lua_pop(L, 1);
 		c.groups = &config.jobs.Groups(setting);
+		std::set<std::string> given;                            // groups = { "land base", ... }: a test's setting (R12)
+		lua_getfield(L, 2, "groups");
+		if (lua_istable(L, -1)) {
+			for (int i = 1;; ++i) {
+				lua_rawgeti(L, -1, i);
+				if (!lua_isstring(L, -1)) { lua_pop(L, 1); break; }
+				given.insert(lua_tostring(L, -1));
+				lua_pop(L, 1);
+			}
+			c.groups = &given;
+		}
+		lua_pop(L, 1);
 		lua_getfield(L, 2, "have");
 		if (lua_istable(L, -1)) {
 			for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1))
@@ -338,7 +352,17 @@ private:
 		c.ownAaThreat = Field(L, 2, "ownAaThreat", 0);
 		c.enemyAirCount = static_cast<int>(Field(L, 2, "enemyAirCount", 0));
 		c.cost = [&config](int id) { return config.DefAt(id).metalCost; };
-		const CA::JobPick pick = CA::PickJob(config.jobs, offered, c, [](int n) { return n <= 1 ? 1 : 1 + static_cast<int>(gsRNG.NextInt(n)); });
+		CA::JobValues jobs = config.jobs;                       // a test's job values over the game's (SF-AI-15b): optional third table
+		if (lua_istable(L, 3)) {
+			jobs.land1.assault = Field(L, 3, "assault", jobs.land1.assault);
+			jobs.land1.artillery = Field(L, 3, "artillery", jobs.land1.artillery);
+			jobs.land1.artilleryRatio = Field(L, 3, "artilleryRatio", jobs.land1.artilleryRatio);
+			jobs.land1.antiAir = Field(L, 3, "antiAir", jobs.land1.antiAir);
+			jobs.land1.antiAirRatio = Field(L, 3, "antiAirRatio", jobs.land1.antiAirRatio);
+			jobs.land1.armyCap = Field(L, 3, "armyCap", jobs.land1.armyCap);
+			jobs.response.antiAir = Field(L, 3, "responseAntiAir", jobs.response.antiAir);
+		}
+		const CA::JobPick pick = CA::PickJob(jobs, offered, c, [](int n) { return n <= 1 ? 1 : 1 + static_cast<int>(gsRNG.NextInt(n)); });
 		lua_pushstring(L, pick.name.c_str());
 		lua_pushstring(L, pick.id != CA::NONE ? config.DefAt(pick.id).name.c_str() : "");
 		lua_pushnumber(L, pick.tied);
