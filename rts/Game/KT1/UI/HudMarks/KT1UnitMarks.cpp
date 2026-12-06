@@ -368,6 +368,7 @@ private:
 		return out;
 	}
 	const Rgb& Colour(Relation r) const { return r == Relation::Enemy ? look.enemy : r == Relation::Neutral ? look.neutral : look.hover; }
+	bool Commander(int u) const { const auto* d = U::Of(L, u); return d != nullptr && d->CommandUnit(); }
 	void Brackets() {
 		last = {};
 		std::set<int> done;
@@ -383,7 +384,7 @@ private:
 		if (over && done.contains(*over)) {
 			last.unit = *over;
 			last.mode = "selected";
-		} else if (over && !HudMarks::Iconic(*over)) {
+		} else if (over && !HudMarks::Iconic(*over) && Commander(*over)) {   // UI-GAP-028 A/B: hover brackets on the commander only
 			const auto r = HudMarks::RelationOf(L, *over);
 			const bool foreign = r == Relation::Enemy || r == Relation::Neutral;   // R3, R12: only while it is in sight
 			if (r != Relation::None && U::Valid(*over) && (!foreign || HudMarks::InSight(L, *over))) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};

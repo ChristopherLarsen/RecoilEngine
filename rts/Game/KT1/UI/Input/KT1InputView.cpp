@@ -58,6 +58,7 @@ protected:
 			{"action", "ranges", "ranges", {"inputView.Filters"}},
 			{"callin", "CommandNotify", "given", {"~3"}},
 			{"callin", "UnitCommand", "ordered", {"~6"}},
+			{"callin", "KeyPress", "keydown"},
 			{"callin", "KeyRelease", "keyup"},
 			{"callin", "DrawWorld", "draw", {"inputView.Filters"}},
 			{"callin", "DrawScreen", "label"},
@@ -126,7 +127,11 @@ protected:
 			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
 		} else if (name == "setranges") ranges = ArgBool(0);
 		else if (name == "shiftup") ShiftReleased();
-		else if (name == "keyup") {
+		else if (name == "keydown") {
+			const float key = ArgNumber(0);
+			if (key == KEY_SHIFT_L || key == KEY_SHIFT_R) held = true;   // UI-139: the hold as the key events saw it
+			return Answer(false);
+		} else if (name == "keyup") {
 			const float key = ArgNumber(0);
 			if (key == KEY_SHIFT_L || key == KEY_SHIFT_R) ShiftReleased();
 			return Answer(false);
@@ -228,13 +233,16 @@ private:
 		constexpr int TEAM = 2;            // DESIGN: argument place
 		if (!unit || static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) {
 			const int options = Args() > 0 ? static_cast<int>(ArgNumber(Args() - 1)) : 0;
-			if ((options & Input::SHIFT) != 0 && U::Keys().shift) queued = true;
+			const bool shift = (options & Input::SHIFT) != 0;
+			if (shift && (held || U::Keys().shift)) queued = true;
+			if (!unit && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
 		}
 		return unit ? 0 : Answer(false);
 	}
 	void ShiftReleased() {
 		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
 		queued = false;
+		held = false;
 		armed = 0;
 	}
 
@@ -383,7 +391,7 @@ private:
 	std::vector<State> history, list;
 	State wide;
 	size_t at = 0;
-	bool ranges = false, queued = false;
+	bool ranges = false, queued = false, held = false;
 	int armed = 0;
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, std::vector<std::pair<std::string, float>>> intelOf;

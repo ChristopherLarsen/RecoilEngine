@@ -39,6 +39,7 @@ struct GuardParams {
 	float ringOnWay = 0;
 	float ferryNear = 0;             // a ferry marker's guard: stopping distance it walks to, elmos (UI-GAP-024 v3 R6)
 	float ferryFar = 0;              // and beyond which it walks back, elmos
+	float stillSpeed = 0.05f;        // DESIGN: elmos per step; slower, a guard of a ferry marker counts as standing
 };
 GuardParams MakeGuardParams(const OrdersConfig& config);
 
@@ -54,6 +55,7 @@ struct FollowFacts {
 	float ringDx = 0, ringDz = 0;
 	bool ringSettled = false;
 	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
+	bool still = false;              // the guard stands (horizontal speed below GuardParams::stillSpeed)
 };
 struct FollowPlan {
 	bool removeOwnFront = false;     // take back the family's own step in front first

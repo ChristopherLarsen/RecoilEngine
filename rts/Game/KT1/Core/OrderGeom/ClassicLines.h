@@ -68,8 +68,8 @@ inline MarkKind MarkKindOf(int id) {
 		case 25: return MarkKind::Guard;
 		case 40: return MarkKind::Repair;
 		case 130: return MarkKind::Capture;
-		case 75: return MarkKind::Load;
-		case 80: return MarkKind::Unload;
+		case 75: case 76: return MarkKind::Load;     // LOAD_UNITS, LOAD_ONTO (UI-156 G: the mark on the transport)
+		case 80: case 81: return MarkKind::Unload;   // UNLOAD_UNITS, UNLOAD_UNIT
 		case 39402: return MarkKind::Ferry;
 		default: return MarkKind::None;
 	}
