@@ -52,6 +52,10 @@ private:
 	void Publish(int32_t fac);
 	void GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list);
 	void Hold(CUnit& u);
+	bool Drive(CUnit& u, const CUnit& fac);                       // RallyDrive.cpp: FAC-002 v8 driven exit
+	bool Clear(const CUnit& u, const Core::Rally::DrivePlan& p, int32_t n) const;
+	void EndDrive(CUnit& u, bool toRest);
+	void DriveFrame(int32_t f);
 	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);
 	void Look(int32_t id, int32_t f);
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);
