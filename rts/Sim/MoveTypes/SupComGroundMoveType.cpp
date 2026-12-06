@@ -944,13 +944,18 @@ bool CSupComGroundMoveType::DirectLineClear()
 	}
 
 	// PTH-008 v4 R3, R4c (G0-PTHSLIDE [crowd_short]): two or more standing units on the line are a crowd: gone round on the path
-	if (CMoveMath::SupComCrowdLineOn() && CMoveMath::SupComStandingNearLine(owner, owner->pos, goalPos, CrowdHalfWidth(owner), 2) >= 2)
+	CMoveMath::SupComLineDiag diag;
+	if (CMoveMath::SupComCrowdLineOn() && CMoveMath::SupComStandingNearLine(owner, owner->pos, goalPos, CrowdHalfWidth(owner), 2, YieldLog()? &diag: nullptr) >= 2) {
+		if (YieldLog())
+			LOG("[SupComSteer] f=%d unit %d direct line refused: a crowd on it (R3)", gs->frameNum, owner->id);
 		return false;
+	}
 
 	if (YieldLog()) {
 		float lo = startMod;
 		for (int i = 1; i <= steps; i++) lo = std::min(lo, CMoveMath::GetPosSpeedMod(*md, owner->pos + delta * (float(i) / steps)));
-		LOG("[SupComSteer] f=%d unit %d direct line clear: start mod %.3f, lowest on the line %.3f, %d samples, cost check %d", gs->frameNum, owner->id, startMod, lo, steps, int(DirectCostOn()));
+		LOG("[SupComSteer] f=%d unit %d direct line clear: start mod %.3f, lowest on the line %.3f, %d samples, cost check %d; crowd check %d: %d objects, %d standing, nearest %.1f elmos", gs->frameNum, owner->id, startMod, lo, steps, int(DirectCostOn()),
+			int(CMoveMath::SupComCrowdLineOn()), diag.objects, diag.standing, (diag.nearestSq < 0.0f)? -1.0f: math::sqrt(diag.nearestSq));
 	}
 	return (directClear = true);
 }
@@ -1379,7 +1384,9 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 
 bool CSupComGroundMoveType::GoalCrowdIsObstacle() const
 {
-	return (coveredGoal == COVERED_STOP && progressState == Active);
+	// also after the stop at first contact: a braking mover otherwise slid into the ring it stopped at (L15166: D2 stopped
+	// 3.6 cells from the goal and slid to 1.95, inside the ring's edge at 3.0); the next order classifies its goal anew
+	return (coveredGoal == COVERED_STOP);
 }
 
 void CSupComGroundMoveType::HeldLegProgress()

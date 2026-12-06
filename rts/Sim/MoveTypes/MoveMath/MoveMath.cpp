@@ -482,6 +482,54 @@ bool CMoveMath::SupComCrowdLineOn()
 	return on;
 }
 
+bool CMoveMath::SupComStepGapOn()
+{
+	static const bool on = SupComSimSwitch::Get("SupComStepGap", true);
+	return on;
+}
+
+// L15201 (PTH-008-E, tank planner footprint 1 x 1): waypoints (1792, 600) -> (1808, 600) jumped the wall square centred at
+// (1804, 604); the move type then refused the step at the wall ("step refused by a structure") and the order never ended.
+// Node steps are 2 squares, so a gap between the footprints is at most 1 square in each axis: the footprint at the
+// midpoint covers it. Squares with no object need no collision query (most steps).
+bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	if (std::abs(newSqr.x - prevSqr.x) <= moveDef.xsize && std::abs(newSqr.y - prevSqr.y) <= moveDef.zsize)
+		return false;
+
+	const int2 mid = {(prevSqr.x + newSqr.x) / 2, (prevSqr.y + newSqr.y) / 2};
+	const int xmin = std::max(mid.x - moveDef.xsizeh,                0);
+	const int zmin = std::max(mid.y - moveDef.zsizeh,                0);
+	const int xmax = std::min(mid.x + moveDef.xsizeHi, mapDims.mapx - 1);
+	const int zmax = std::min(mid.y + moveDef.zsizeHi, mapDims.mapy - 1);
+
+	bool occupied = false;
+	for (int z = zmin; z <= zmax && !occupied; z++) {
+		for (int x = xmin; x <= xmax && !occupied; x++) {
+			occupied = (groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).size() != 0);
+		}
+	}
+	if (!occupied)
+		return false;
+
+	MoveTypes::CheckCollisionQuery colliderInfo = (collider != nullptr)
+			? MoveTypes::CheckCollisionQuery(collider)
+			: MoveTypes::CheckCollisionQuery(&moveDef);
+	colliderInfo.UpdateElevationForPos(mid);
+
+	for (int z = zmin; z <= zmax; z++) {
+		for (int x = xmin; x <= xmax; x++) {
+			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+			for (size_t i = 0, n = cell.size(); i < n; i++) {
+				if ((ObjectBlockType(cell[i], &colliderInfo) & BLOCK_STRUCTURE) != 0)
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
 static bool SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)
 {
 	if (o == owner || o->moveDef == nullptr || !o->IsBlocking())
@@ -534,7 +582,7 @@ static float SupComSegRectDistSq(const float3& a, const float3& b, float cx, flo
 	return d;
 }
 
-int CMoveMath::SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt)
+int CMoveMath::SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt, SupComLineDiag* diag)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 d = (b - a) * XZVector;
@@ -543,9 +591,10 @@ int CMoveMath::SupComStandingNearLine(const CSolidObject* owner, const float3& a
 	const float r = halfWidth + SQUARE_SIZE * 0.5f;
 	const float limitSq = halfWidth * halfWidth;
 
-	constexpr int MAX_SEEN = 64;
-	const CSolidObject* seen[MAX_SEEN];
-	int nSeen = 0;
+	// only the counted units are remembered (a unit spans several squares): no cap on the objects looked at
+	constexpr int MAX_COUNTED = 16;
+	stopAt = std::clamp(stopAt, 1, MAX_COUNTED);
+	const CSolidObject* counted[MAX_COUNTED];
 	int count = 0;
 
 	for (int i = 0; i <= steps; i++) {
@@ -561,19 +610,24 @@ int CMoveMath::SupComStandingNearLine(const CSolidObject* owner, const float3& a
 
 				for (size_t k = 0, n = cell.size(); k < n; k++) {
 					const CSolidObject* o = cell[k];
-					if (std::find(seen, seen + nSeen, o) != seen + nSeen)
-						continue;
-					if (nSeen == MAX_SEEN)
-						return count; // more objects than tracked: no unit is counted twice
-					seen[nSeen++] = o;
-
+					if (diag != nullptr)
+						diag->objects++;
 					if (!SupComStandingUnit(o, owner))
+						continue;
+					if (std::find(counted, counted + count, o) != counted + count)
 						continue;
 					const float hx = o->xsize * SQUARE_SIZE * 0.5f;
 					const float hz = o->zsize * SQUARE_SIZE * 0.5f;
-					if (SupComSegRectDistSq(a, b, o->pos.x, o->pos.z, hx, hz) >= limitSq)
+					const float dSq = SupComSegRectDistSq(a, b, o->pos.x, o->pos.z, hx, hz);
+					if (diag != nullptr) {
+						diag->standing++;
+						if (diag->nearestSq < 0.0f || dSq < diag->nearestSq)
+							diag->nearestSq = dSq;
+					}
+					if (dSq >= limitSq)
 						continue;
-					if (++count >= stopAt)
+					counted[count++] = o;
+					if (count >= stopAt)
 						return count;
 				}
 			}

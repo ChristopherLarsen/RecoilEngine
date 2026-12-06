@@ -116,8 +116,16 @@ public:
 
 	// supcom (PTH-008 v4 R3, R4c): standing units (not moving, no active move) whose footprints come nearer than halfWidth to
 	// the segment a-b, the owner left out, each counted once; the count stops at stopAt. Switch SupComCrowdLine (default 1)
-	static int SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt);
+	// diag (optional): objects looked at, standing units among them, the nearest standing unit's squared distance
+	struct SupComLineDiag { int objects = 0; int standing = 0; float nearestSq = -1.0f; };
+	static int SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt, SupComLineDiag* diag = nullptr);
 	static bool SupComCrowdLineOn();
+
+	// supcom (PTH-008 v4 R5, case E): the max-res search steps PATH_NODE_SPACING (2) squares and tests only the new node's
+	// footprint, so a footprint narrower than the step leaves the squares between two nodes untested. True when the two
+	// footprints leave a gap and a structure stands on the footprint halfway between them. Switch SupComStepGap (default 1)
+	static bool SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider);
+	static bool SupComStepGapOn();
 
 public:
 	static bool noHoverWaterMove;

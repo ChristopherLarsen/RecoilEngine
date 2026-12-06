@@ -270,6 +270,13 @@ void CPathFinder::TestNeighborSquares(
 			continue;
 		}
 
+		// supcom (CMoveMath::SupComStepGapBlocked, PTH-008 v4 R5): a structure between the two nodes refuses this step only;
+		// the node stays open for its other neighbours (speedMod 0: not tested, and no diagonal through it)
+		if (CMoveMath::SupComStepGapOn() && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner)) {
+			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
+			continue;
+		}
+
 		if (moveDef.allowDirectionalPathing) {
 			sqState.speedMod = CMoveMath::GetPosSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y, PF_DIRECTION_VECTORS_3D[optDir]);
 		} else {
