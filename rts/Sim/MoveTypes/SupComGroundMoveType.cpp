@@ -138,6 +138,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(smoothFrame),
 	CR_MEMBER(smoothTarget),
 	CR_MEMBER(crowdFrames),
+	CR_MEMBER(coveredGoal),
 	CR_MEMBER(goalRadiusParam),
 	CR_MEMBER(gqKey),
 	CR_MEMBER(gqDoneKey),
@@ -221,6 +222,11 @@ static bool HeadOnSlideOn() { static const bool on = SupComSimSwitch::Get("SupCo
 static bool StandingSlideOnceOn() { static const bool on = SupComSimSwitch::Get("SupComStandingSlideOnce", true); return on; }
 static bool StandingBlocksOn() { static const bool on = SupComSimSwitch::Get("SupComStandingBlocks", true); return on; }
 static bool BlockMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComBlockMemory", true); return on; }
+// PTH-008-E (f4af72130a, L15219): round a wall row's end the planner (1 x 1 footprint) hugs the end square, and the tank's
+// 2 x 2 footprint is refused by it every other frame; a frame that moves reset the count of structure refusals, so the
+// handover to the engine's slide (STRUCT_HANDOVER_FRAMES) never came and the order ran out at the corner. With this switch
+// the count is kept while the unit stays within a square of where it was refused (switch SupComStructMemory, default 1)
+static bool StructMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComStructMemory", true); return on; }
 // pathing fix 4: an idle unit is not pushed into another obstacle (game docs/engine/PATHING-ROOT-CAUSE.md, hand-over finding)
 static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
@@ -245,6 +251,23 @@ CONFIG(bool, SupComCrowdArrive).defaultValue(true).description("supcom: a SupCom
 static bool CrowdArriveOn() { static const bool on = configHandler->GetBool("SupComCrowdArrive"); return on; }
 // the longest an order's early arrivals are held back in all (PLACEHOLDER: under PTH-004's stuck.time plus stuck.recover)
 static constexpr int CROWD_MAX_FRAMES = GAME_SPEED * 5;
+
+// PTH-008 v4 R4, R4b, R4c, R4e (SF-PTH-8 cases D, D2, D3): a goal covered by standing units. Switch SupComCoveredGoal, default 1
+static bool CoveredGoalOn() { static const bool on = SupComSimSwitch::Get("SupComCoveredGoal", true); return on; }
+static constexpr int COVERED_NONE = 0;
+static constexpr int COVERED_CROSS = 1;
+static constexpr int COVERED_STOP = 2;
+static constexpr float COVER_NEAR = 2.0f * SQUARE_SIZE;           // DESIGN: a standing unit whose footprint comes this near the goal covers it
+static constexpr float COVER_LANE_REACH = 8.0f * SQUARE_SIZE;     // DESIGN: standing units with centres this near the goal can close a lane
+static constexpr float COVER_CLEARANCE = 1.0f * SQUARE_SIZE;      // PARITY G0-PTHSLIDE [crowd_on_goal] crossing_clearance 1.0 cell
+static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a contact this near the goal is the first contact with its crowd
+// DESIGN: the lanes tried through the goal, 22.5 degrees apart (a lane is a line, so 8 cover every direction)
+static constexpr float COVER_LANES[8][2] = {
+	{1.0f, 0.0f}, {0.92387953f, 0.38268343f}, {0.70710678f, 0.70710678f}, {0.38268343f, 0.92387953f},
+	{0.0f, 1.0f}, {-0.38268343f, 0.92387953f}, {-0.70710678f, 0.70710678f}, {-0.92387953f, 0.38268343f},
+};
+
+static float CrowdHalfWidth(const CUnit* u) { return std::max(u->xsize, u->zsize) * SQUARE_SIZE * 0.5f; }
 
 CONFIG(bool, SupComGapQueue).defaultValue(true).description("supcom: at a gap their own width, SupComGroundMoveType units pass one at a time in the order they arrive: each keeps a footprint of room behind the unit queued before it instead of pushing in beside it (PTH-002 R2, case A; PTH-004-A); 0 crowds the gap as before.");
 static bool GapQueueOn() { static const bool on = configHandler->GetBool("SupComGapQueue"); return on; }
@@ -451,6 +474,7 @@ void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveG
 	CGroundMoveType::StartMovingRaw(moveGoalPos, moveGoalRadius);
 	ExactGoalRadius();
 	ResetForNewOrder();
+	ClassifyCoveredGoal();
 }
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
@@ -463,6 +487,7 @@ void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius
 	CGroundMoveType::StartMoving(moveGoalPos, moveGoalRadius);
 	ExactGoalRadius();
 	ResetForNewOrder();
+	ClassifyCoveredGoal();
 	if (!yieldInternal) {
 		yieldMover = -1;
 		yieldReturning = false;
@@ -923,10 +948,19 @@ bool CSupComGroundMoveType::DirectLineClear()
 			return false;
 	}
 
+	// PTH-008 v4 R3, R4c (G0-PTHSLIDE [crowd_short]): two or more standing units on the line are a crowd: gone round on the path
+	CMoveMath::SupComLineDiag diag;
+	if (CMoveMath::SupComCrowdLineOn() && CMoveMath::SupComStandingNearLine(owner, owner->pos, goalPos, CrowdHalfWidth(owner), 2, YieldLog()? &diag: nullptr) >= 2) {
+		if (YieldLog())
+			LOG("[SupComSteer] f=%d unit %d direct line refused: a crowd on it (R3)", gs->frameNum, owner->id);
+		return false;
+	}
+
 	if (YieldLog()) {
 		float lo = startMod;
 		for (int i = 1; i <= steps; i++) lo = std::min(lo, CMoveMath::GetPosSpeedMod(*md, owner->pos + delta * (float(i) / steps)));
-		LOG("[SupComSteer] f=%d unit %d direct line clear: start mod %.3f, lowest on the line %.3f, %d samples, cost check %d", gs->frameNum, owner->id, startMod, lo, steps, int(DirectCostOn()));
+		LOG("[SupComSteer] f=%d unit %d direct line clear: start mod %.3f, lowest on the line %.3f, %d samples, cost check %d; crowd check %d: %d objects, %d standing, nearest %.1f elmos", gs->frameNum, owner->id, startMod, lo, steps, int(DirectCostOn()),
+			int(CMoveMath::SupComCrowdLineOn()), diag.objects, diag.standing, (diag.nearestSq < 0.0f)? -1.0f: math::sqrt(diag.nearestSq));
 	}
 	return (directClear = true);
 }
@@ -958,6 +992,10 @@ bool CSupComGroundMoveType::LineOpen(const float3& a, const float3& b) const
 		if (!FootprintFitsAt(p + side) || !FootprintFitsAt(p - side))
 			return false;
 	}
+
+	// PTH-008 v4 R3, R4c: nor through a crowd of standing units (the path went round it)
+	if (CMoveMath::SupComCrowdLineOn() && CMoveMath::SupComStandingNearLine(owner, a, b, CrowdHalfWidth(owner), 2) >= 2)
+		return false;
 
 	return true;
 }
@@ -1258,6 +1296,104 @@ void CSupComGroundMoveType::HoldEarlyArrival()
 	crowdFrames++;
 }
 
+// PTH-008 v4 R4, R4b, R4c with the R4e default (proposed-design): read once at the order's start. The goal is covered when two
+// or more standing units come within COVER_NEAR of it and it lies inside them (no line through the goal has them all on one
+// side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
+// standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
+// minima and side tests only, no order): the same result on every client.
+void CSupComGroundMoveType::ClassifyCoveredGoal()
+{
+	coveredGoal = COVERED_NONE;
+	if (!CoveredGoalOn() || owner->moveDef == nullptr)
+		return;
+
+	struct Box { float x, z, hx, hz; };
+	std::vector<Box> lane;   // standing units that can close a lane
+	std::vector<Box> cover;  // those that cover the goal
+
+	QuadFieldQuery qf;
+	qf.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(qf, goalPos, COVER_LANE_REACH + 4.0f * SQUARE_SIZE);
+
+	for (const CUnit* u: *qf.units) {
+		if (u == owner || u->isDead || u->moveDef == nullptr || u->IsFlying() || !u->IsBlocking())
+			continue;
+		if (u->IsMoving() || u->moveType == nullptr || u->moveType->progressState == AMoveType::Active)
+			continue;
+		const Box b = {u->pos.x, u->pos.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f};
+		if (Square(b.x - goalPos.x) + Square(b.z - goalPos.z) > Square(COVER_LANE_REACH))
+			continue;
+		lane.push_back(b);
+		const float ex = std::max(math::fabs(goalPos.x - b.x) - b.hx, 0.0f);
+		const float ez = std::max(math::fabs(goalPos.z - b.z) - b.hz, 0.0f);
+		if (ex * ex + ez * ez <= Square(COVER_NEAR) && (b.x != goalPos.x || b.z != goalPos.z))
+			cover.push_back(b);
+	}
+	if (cover.size() < 2)
+		return;
+
+	// inside: no line through the goal and one of them has all of them on one (closed) side
+	for (const Box& i: cover) {
+		const float ix = i.x - goalPos.x, iz = i.z - goalPos.z;
+		bool left = true, right = true;
+		for (const Box& j: cover) {
+			const float c = ix * (j.z - goalPos.z) - iz * (j.x - goalPos.x);
+			left &= (c >= 0.0f);
+			right &= (c <= 0.0f);
+		}
+		if (left || right)
+			return;
+	}
+
+	// a lane open at both ends: no standing unit's footprint nearer to the line than the clearance
+	int open = 0;
+	for (int k = 0; k < 8; k++) {
+		const float dx = COVER_LANES[k][0], dz = COVER_LANES[k][1];
+		bool closed = false;
+		for (const Box& b: lane) {
+			float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
+			for (int c = 0; c < 4; c++) {
+				const float px = b.x + ((c & 1)? b.hx: -b.hx) - goalPos.x;
+				const float pz = b.z + ((c & 2)? b.hz: -b.hz) - goalPos.z;
+				const float s = dx * pz - dz * px;
+				lo = std::min(lo, s);
+				hi = std::max(hi, s);
+			}
+			if ((lo < 0.0f && hi > 0.0f) || std::min(math::fabs(lo), math::fabs(hi)) < COVER_CLEARANCE - 0.01f) {
+				closed = true;
+				break;
+			}
+		}
+		open |= (int(!closed) << k);
+	}
+	coveredGoal = (open != 0)? COVERED_CROSS: COVERED_STOP;
+
+	if (YieldLog())
+		LOG("[SupComSteer] f=%d unit %d covered goal (%.0f, %.0f): %d standing near, %d in reach, open lanes 0x%02x: %s", gs->frameNum, owner->id, goalPos.x, goalPos.z, int(cover.size()), int(lane.size()), open, (coveredGoal == COVERED_CROSS)? "cross (R4)": "stop at first contact (R4b)");
+}
+
+// PTH-008 v4 R4b, R4c: to a covered goal with no open lane the move ends at the first contact with a standing unit of its crowd,
+// outside it (the stock arrival, from the move update's flag; no early-arrival hold)
+void CSupComGroundMoveType::CoveredStopOnContact()
+{
+	if (coveredGoal != COVERED_STOP || progressState != Active || pathingArrived || pathingFailed)
+		return;
+	if (supcomStandingContact.SqLength2D() <= 0.0f || owner->pos.SqDistance2D(goalPos) > Square(COVER_CONTACT_REACH))
+		return;
+
+	pathingArrived = true;
+	crowdFrames = CROWD_MAX_FRAMES;
+	if (YieldLog())
+		LOG("[SupComSteer] f=%d unit %d stops at the covered goal's crowd, %.1f elmos from the goal (R4b)", gs->frameNum, owner->id, owner->pos.distance2D(goalPos));
+}
+
+bool CSupComGroundMoveType::GoalCrowdIsObstacle() const
+{
+	// also after the stop at first contact: a braking mover otherwise slid into the ring it stopped at (L15166: D2 stopped
+	// 3.6 cells from the goal and slid to 1.95, inside the ring's edge at 3.0); the next order classifies its goal anew
+	return (coveredGoal == COVERED_STOP);
+}
+
 void CSupComGroundMoveType::HeldLegProgress()
 {
 	// a unit on a held last leg (HoldLastLeg) that circles the goal without getting closer (a turn circle wider than its goal
@@ -1344,6 +1480,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	// before the engine acts on this frame's arrival flags (UpdatePreCollisions)
+	CoveredStopOnContact();
 	HoldEarlyArrival();
 	HeldLegProgress();
 	// SupComRouteFollow (PTH-007 v2, PTH-002 v7 R9-R13): the aim point, searches, waits and the end of a blocked order, made
@@ -2007,7 +2144,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				LOG("[SupComYield] f=%d unit %d moves again after %d refused frames", gs->frameNum, owner->id, scBlockedFrames);
 			if (!BlockMemoryOn() || scBlockedFrames == 0 || owner->pos.SqDistance2D(scBlockPos) >= Square(SQUARE_SIZE))
 				scBlockedFrames = 0;
-			scStructFrames = 0;
+			if (!StructMemoryOn() || owner->pos.SqDistance2D(scBlockPos) >= Square(SQUARE_SIZE))
+				scStructFrames = 0;
 		}
 	}
 

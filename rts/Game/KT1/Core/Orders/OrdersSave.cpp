@@ -176,6 +176,7 @@ void Put(Writer& w, const FerryRoute& f) {
 	Put(w, f.waiting);
 	Put(w, f.trip);
 	w.Bool(f.onTrip); w.I32(f.lastArrival); w.I32(f.leftAt);
+	Put(w, f.riders); w.I32(f.loaded); w.I32(f.lastLoad);
 }
 bool Get(Reader& r, FerryRoute& f) {
 	f.active = r.Bool(); f.marker = r.I32(); f.ex = r.F32(); f.ey = r.F32(); f.ez = r.F32();
@@ -185,6 +186,8 @@ bool Get(Reader& r, FerryRoute& f) {
 	for (FerryArrival& a : f.arrived) { a.unit = r.I32(); a.step = r.I32(); }
 	if (!Get(r, f.waiting) || !Get(r, f.trip)) return false;
 	f.onTrip = r.Bool(); f.lastArrival = r.I32(); f.leftAt = r.I32();
+	if (!Get(r, f.riders)) return false;
+	f.loaded = r.I32(); f.lastLoad = r.I32();
 	return r.Ok();
 }
 

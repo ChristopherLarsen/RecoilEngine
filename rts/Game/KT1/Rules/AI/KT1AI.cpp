@@ -19,6 +19,7 @@
 // Doc:        game-build docs/engine/rules/ai.md
 
 #include <algorithm>
+#include <set>
 #include <string>
 
 #include "AiApi.h"
@@ -35,6 +36,8 @@
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Game/KT1/Core/AI/AiPicks.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
@@ -107,6 +110,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Waves", LWaves);
 		LuaPushRawNamedCFunc(L, "Counts", LCounts);
 		LuaPushRawNamedCFunc(L, "Paths", LPaths);
+		LuaPushRawNamedCFunc(L, "PickJob", LPickJob);
 	}
 
 	static std::vector<int32_t> Teams() {   // the armies it plays, ascending
@@ -291,6 +295,79 @@ private:
 		return 1;
 	}
 
+	// AI-015 E to K: the factory picker (Core/AI/AiPicks) on inputs a test builds. (factory def name, context) -> job, unit def
+	// name, tied; context: { setting =, have = { [class] = n }, effMass =, effEnergy =, landThreat =, airThreat =, ownAaThreat =,
+	// enemyAirCount = }; values (optional): { assault, artillery, artilleryRatio, antiAir, antiAirRatio, armyCap, responseAntiAir }
+	// over the game's job values. The draw is the synced generator's.
+	static float Field(lua_State* L, int t, const char* k, float otherwise) {
+		lua_getfield(L, t, k);
+		const float v = lua_isnumber(L, -1) ? lua_tofloat(L, -1) : otherwise;
+		lua_pop(L, 1);
+		return v;
+	}
+	static int LPickJob(lua_State* L) {
+		AIRule* r = Self(L);
+		if (r == nullptr) return 0;
+		const CA::Config& config = r->brain.config;
+		const std::string facName = luaL_checkstring(L, 1);
+		luaL_checktype(L, 2, LUA_TTABLE);
+		int factory = CA::NONE;
+		for (size_t id = 0; id < config.defs.size(); ++id)
+			if (config.defs[id].name == facName) { factory = static_cast<int>(id); break; }
+		if (factory == CA::NONE) return luaL_error(L, "PickJob: no def %s", facName.c_str());
+		std::vector<CA::Offer> offered;
+		for (const int id : config.DefAt(factory).options) {   // as Brain::PickByJob
+			const CA::Def& d = config.DefAt(id);
+			if (!d.classed || !(d.domain == "land" || d.domain == "air" || d.domain == "naval") || !d.canMove || d.testOnly) continue;
+			if (d.cls == "scout" || d.cls == "engineer" || d.cls == "transport" || d.cls == "commander" || d.cls == "factory") continue;
+			offered.push_back({id, d.cls, static_cast<int>(d.clsTier), d.domain, d.code});
+		}
+		CA::JobContext c;
+		lua_getfield(L, 2, "setting");
+		const std::string setting = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+		lua_pop(L, 1);
+		c.groups = &config.jobs.Groups(setting);
+		std::set<std::string> given;                            // groups = { "land base", ... }: a test's setting (R12)
+		lua_getfield(L, 2, "groups");
+		if (lua_istable(L, -1)) {
+			for (int i = 1;; ++i) {
+				lua_rawgeti(L, -1, i);
+				if (!lua_isstring(L, -1)) { lua_pop(L, 1); break; }
+				given.insert(lua_tostring(L, -1));
+				lua_pop(L, 1);
+			}
+			c.groups = &given;
+		}
+		lua_pop(L, 1);
+		lua_getfield(L, 2, "have");
+		if (lua_istable(L, -1)) {
+			for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1))
+				if (lua_israwstring(L, -2) && lua_isnumber(L, -1)) { c.have[lua_tostring(L, -2)] = lua_toint(L, -1); c.haveTier[{lua_tostring(L, -2), 1}] = lua_toint(L, -1); }   // tier 1
+		}
+		lua_pop(L, 1);
+		c.effMass = Field(L, 2, "effMass", c.effMass);
+		c.effEnergy = Field(L, 2, "effEnergy", c.effEnergy);
+		c.landThreat = Field(L, 2, "landThreat", 0);
+		c.airThreat = Field(L, 2, "airThreat", 0);
+		c.ownAaThreat = Field(L, 2, "ownAaThreat", 0);
+		c.enemyAirCount = static_cast<int>(Field(L, 2, "enemyAirCount", 0));
+		c.cost = [&config](int id) { return config.DefAt(id).metalCost; };
+		CA::JobValues jobs = config.jobs;                       // a test's job values over the game's (SF-AI-15b): optional third table
+		if (lua_istable(L, 3)) {
+			jobs.land1.assault = Field(L, 3, "assault", jobs.land1.assault);
+			jobs.land1.artillery = Field(L, 3, "artillery", jobs.land1.artillery);
+			jobs.land1.artilleryRatio = Field(L, 3, "artilleryRatio", jobs.land1.artilleryRatio);
+			jobs.land1.antiAir = Field(L, 3, "antiAir", jobs.land1.antiAir);
+			jobs.land1.antiAirRatio = Field(L, 3, "antiAirRatio", jobs.land1.antiAirRatio);
+			jobs.land1.armyCap = Field(L, 3, "armyCap", jobs.land1.armyCap);
+			jobs.response.antiAir = Field(L, 3, "responseAntiAir", jobs.response.antiAir);
+		}
+		const CA::JobPick pick = CA::PickJob(jobs, offered, c, [](int n) { return n <= 1 ? 1 : 1 + static_cast<int>(gsRNG.NextInt(n)); });
+		lua_pushstring(L, pick.name.c_str());
+		lua_pushstring(L, pick.id != CA::NONE ? config.DefAt(pick.id).name.c_str() : "");
+		lua_pushnumber(L, pick.tied);
+		return 3;
+	}
 	static int LPaths(lua_State* L) {
 		AIRule* r = Self(L);
 		if (r == nullptr) return 0;

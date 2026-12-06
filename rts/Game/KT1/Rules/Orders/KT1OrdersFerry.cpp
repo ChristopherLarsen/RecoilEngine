@@ -21,6 +21,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Map/Ground.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/EventClient.h"
@@ -66,20 +67,6 @@ bool GuardsMarker(const CUnit* u, int marker) {
 	return false;
 }
 
-// Lua: Spring.GetUnitsInCylinder(mx, mz, FERRY_GATHER, team) filtered to guards of the marker not carried, ascending
-void Guarding(int team, int marker, float mx, float mz, float radius, std::vector<CO::UnitId>& out) {
-	out.clear();
-	const float r2 = radius * radius;
-	const float3 c(mx, 0.0f, mz);
-	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(mx - radius, 0.0f, mz - radius), float3(mx + radius, 0.0f, mz + radius));
-	for (const CUnit* u : *q.units) {
-		if (u->team != team || Fakes::Is(u) || u->midPos.SqDistance2D(c) > r2) continue;
-		if (GuardsMarker(u, marker) && u->GetTransporter() == nullptr) out.push_back(u->id);
-	}
-	std::sort(out.begin(), out.end());
-}
-
 // GG.SpcCargo and the unit facts PlanFerry reads
 class World final : public CO::FerryWorld {
 public:
@@ -101,8 +88,23 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	if (tr == nullptr) return;
 	if (marker == nullptr) { EndFerry(t); return; }
 	const float mx = marker->pos.x, my = marker->pos.y, mz = marker->pos.z;
+	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding;
-	Guarding(tr->team, fr.marker, mx, mz, p.gather, guarding);
+	int32_t boarding = 0;
+	std::erase_if(fr.riders, [&](CO::UnitId r) {
+		const CUnit* u = U(r);
+		if (u == nullptr) return true;
+		if (u->GetTransporter() != nullptr) return false;
+		const CCommandQueue& rq = u->commandAI->commandQue;
+		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
+		return !GuardsMarker(u, fr.marker);
+	});
+	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
+	// within ferry_board_start, those still walking to the marker included (riders are kept ascending)
+	for (const CO::UnitId r : fr.riders) {
+		const CUnit* u = U(r);
+		if (u != nullptr && u->GetTransporter() == nullptr && GuardsMarker(u, fr.marker)) guarding.push_back(r);
+	}
 	const CCommandQueue& q = tr->commandAI->commandQue;
 	std::vector<CO::UnitId> carried;
 	for (const CUnit::TransportedUnit& tu : tr->transportedUnits) carried.push_back(tu.unit->id);
@@ -112,21 +114,26 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	facts.queueEmpty = q.empty();
 	facts.frontIsLoad = !q.empty() && q.front().GetID() == CMD_LOAD_UNITS;
 	facts.x = tr->pos.x; facts.z = tr->pos.z;
+	facts.speed = tr->speed.Length2D();
+	facts.boarding = boarding;
 	facts.markerX = mx; facts.markerZ = mz;
 	std::vector<CO::FerryAction> plan;
 	CO::PlanFerry(fr, facts, World(t), f, p, plan);
 	for (const CO::FerryAction& act : plan) {
 		switch (act.kind) {
 			case K::Stop: Give(act.unit, CMD_STOP, {}, 0); break;
-			case K::Load: {
-				const float u[] = {static_cast<float>(act.unit)};
-				FerryOrder(s, t, CMD_LOAD_UNITS, u, act.queued ? SHIFT_KEY : 0);
+			case K::Load:   // UI-GAP-024 v4 R7: the unit walks to the stopped transport (its own load-onto order; GLUE's pickup)
+			{
+				const float onto[] = {static_cast<float>(t)};
+				Give(act.unit, CMD_LOAD_ONTO, onto, 0);
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
 			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p); break;
 			case K::MoveBack: {
-				const float to[POINT] = {mx, my, mz};
+				float wx = mx, wz = mz;
+				CO::WaitSpot(facts, p, wx, wz);
+				const float to[POINT] = {wx, CGround::GetHeightReal(wx, wz), wz};
 				FerryOrder(s, t, CMD_MOVE, to, 0);
 				break;
 			}

@@ -361,6 +361,10 @@ int LDefeated(lua_State* L) {   // (team, f): a test reports a defeat again
 	EngineWorld(*Self(L)).Defeated(Int(L, A1), Int(L, A2));
 	return 0;
 }
+int LEndAt(lua_State* L) {   // (frame): a test makes the match end at that step; it is ending from now (MCH-006-E)
+	Asked(*Self(L)).book.EndAt(Int(L, A1), gs->GetLuaSimFrame());
+	return 0;
+}
 int LEvents(lua_State* L) {   // (from) -> { { kind =, frame =, who = team | set | nil }, ... } of the events after the first `from`
 	const std::vector<Event>& all = Self(L)->events;
 	lua_newtable(L);
@@ -428,7 +432,7 @@ void MatchEnd::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Values", LValues}, {"Kinds", LKinds}, {"Own", LOwn}, {"Reset", LReset},
 		{"Draw", LDraw}, {"Recall", LRecall}, {"Vote", LVote}, {"Resign", LResign}, {"Refusal", LRefusal}, {"InPlay", LInPlay},
 		{"State", LState}, {"Mode", LMode}, {"Test", LTest}, {"Human", LHuman},
-		{"AlliedVictory", LAlliedVictory}, {"Defeated", LDefeated}, {"Events", LEvents}};
+		{"AlliedVictory", LAlliedVictory}, {"Defeated", LDefeated}, {"Events", LEvents}, {"EndAt", LEndAt}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

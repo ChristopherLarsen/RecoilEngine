@@ -15,6 +15,9 @@
 #include "System/Platform/Threading.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/SupComSimSwitch.h" // supcom
+
+#include <algorithm>
 
 bool CMoveMath::noHoverWaterMove = false;
 float CMoveMath::waterDamageCost = 0.0f;
@@ -467,6 +470,172 @@ CMoveMath::BlockType CMoveMath::RangeIsBlockedHashedMt(int xmin, int xmax, int z
 	}
 
 	return ret;
+}
+
+// supcom (PTH-008 v4 R3, R4c; G0-PTHSLIDE [crowd_short]: a crowd of four standing units on the line was gone round on one
+// side, never driven into): two or more standing units on a straight line make it a crowd's line, which the raw search, the
+// direct steer and the path smoothing leave to the default search (it goes round them). One standing unit stays the slide's
+// (PTH-008 R1, R2). Units are compared by pointer for equality only, never ordered: the same count on every client.
+bool CMoveMath::SupComCrowdLineOn()
+{
+	// default 0 (2026-12-06): it did not make C or D4 go round (L15219: the crowd check saw one unit within half the mover's
+	// width, nearest 4.0 elmos) and it cost PTH-002-E's corridor 23 -> 50 frames of stop (L15233); 1 turns it on
+	static const bool on = SupComSimSwitch::Get("SupComCrowdLine", false);
+	return on;
+}
+
+bool CMoveMath::SupComStepGapOn()
+{
+	static const bool on = SupComSimSwitch::Get("SupComStepGap", true);
+	return on;
+}
+
+// L15201 (PTH-008-E, tank planner footprint 1 x 1): waypoints (1792, 600) -> (1808, 600) jumped the wall square centred at
+// (1804, 604); the move type then refused the step at the wall ("step refused by a structure") and the order never ended.
+// Node steps are 2 squares, so a gap between the footprints is at most 1 square in each axis: the footprint at the
+// midpoint covers it. Squares with no object need no collision query (most steps).
+bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	if (std::abs(newSqr.x - prevSqr.x) <= moveDef.xsize && std::abs(newSqr.y - prevSqr.y) <= moveDef.zsize)
+		return false;
+
+	const int2 mid = {(prevSqr.x + newSqr.x) / 2, (prevSqr.y + newSqr.y) / 2};
+	const int xmin = std::max(mid.x - moveDef.xsizeh,                0);
+	const int zmin = std::max(mid.y - moveDef.zsizeh,                0);
+	const int xmax = std::min(mid.x + moveDef.xsizeHi, mapDims.mapx - 1);
+	const int zmax = std::min(mid.y + moveDef.zsizeHi, mapDims.mapy - 1);
+
+	bool occupied = false;
+	for (int z = zmin; z <= zmax && !occupied; z++) {
+		for (int x = xmin; x <= xmax && !occupied; x++) {
+			occupied = (groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).size() != 0);
+		}
+	}
+	if (!occupied)
+		return false;
+
+	MoveTypes::CheckCollisionQuery colliderInfo = (collider != nullptr)
+			? MoveTypes::CheckCollisionQuery(collider)
+			: MoveTypes::CheckCollisionQuery(&moveDef);
+	colliderInfo.UpdateElevationForPos(mid);
+
+	for (int z = zmin; z <= zmax; z++) {
+		for (int x = xmin; x <= xmax; x++) {
+			const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+			for (size_t i = 0, n = cell.size(); i < n; i++) {
+				if ((ObjectBlockType(cell[i], &colliderInfo) & BLOCK_STRUCTURE) != 0)
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
+static bool SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)
+{
+	if (o == owner || o->moveDef == nullptr || !o->IsBlocking())
+		return false;
+	const CUnit* u = static_cast<const CUnit*>(o); // a solid object with a move def is a unit
+	return (!u->IsMoving() && u->moveType != nullptr && u->moveType->progressState != AMoveType::Active);
+}
+
+// squared distance between the segment a-b and the axis-aligned rectangle (cx, cz) +- (hx, hz); 0 when they meet
+static float SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz)
+{
+	const float x0 = cx - hx, x1 = cx + hx, z0 = cz - hz, z1 = cz + hz;
+	const float dx = b.x - a.x, dz = b.z - a.z;
+
+	// Liang-Barsky: does the segment enter the rectangle?
+	float t0 = 0.0f, t1 = 1.0f;
+	const auto clip = [&](float p, float q) {
+		if (p == 0.0f)
+			return (q >= 0.0f);
+		const float r = q / p;
+		if (p < 0.0f) {
+			if (r > t1) return false;
+			if (r > t0) t0 = r;
+		} else {
+			if (r < t0) return false;
+			if (r < t1) t1 = r;
+		}
+		return true;
+	};
+	if (clip(-dx, a.x - x0) && clip(dx, x1 - a.x) && clip(-dz, a.z - z0) && clip(dz, z1 - a.z))
+		return 0.0f;
+
+	// apart: the nearest pair is a segment end and the rectangle, or a rectangle corner and the segment
+	const auto pointRect = [&](float px, float pz) {
+		const float ex = std::max(std::max(x0 - px, 0.0f), px - x1);
+		const float ez = std::max(std::max(z0 - pz, 0.0f), pz - z1);
+		return ex * ex + ez * ez;
+	};
+	const float len2 = dx * dx + dz * dz;
+	const auto pointSeg = [&](float px, float pz) {
+		float t = (len2 > 0.0f)? (((px - a.x) * dx + (pz - a.z) * dz) / len2): 0.0f;
+		t = std::clamp(t, 0.0f, 1.0f);
+		const float ex = a.x + dx * t - px;
+		const float ez = a.z + dz * t - pz;
+		return ex * ex + ez * ez;
+	};
+	float d = std::min(pointRect(a.x, a.z), pointRect(b.x, b.z));
+	d = std::min(d, std::min(pointSeg(x0, z0), pointSeg(x1, z0)));
+	d = std::min(d, std::min(pointSeg(x0, z1), pointSeg(x1, z1)));
+	return d;
+}
+
+int CMoveMath::SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt, SupComLineDiag* diag)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const float3 d = (b - a) * XZVector;
+	const int steps = std::max(1, int(d.Length2D() / SQUARE_SIZE) + 1);
+	// a footprint nearer than halfWidth to the line has a square within this of a sample (samples one square apart)
+	const float r = halfWidth + SQUARE_SIZE * 0.5f;
+	const float limitSq = halfWidth * halfWidth;
+
+	// only the counted units are remembered (a unit spans several squares): no cap on the objects looked at
+	constexpr int MAX_COUNTED = 16;
+	stopAt = std::clamp(stopAt, 1, MAX_COUNTED);
+	const CSolidObject* counted[MAX_COUNTED];
+	int count = 0;
+
+	for (int i = 0; i <= steps; i++) {
+		const float3 p = a + d * (float(i) / steps);
+		const int sx0 = std::clamp(int((p.x - r) / SQUARE_SIZE), 0, mapDims.mapxm1);
+		const int sx1 = std::clamp(int((p.x + r) / SQUARE_SIZE), 0, mapDims.mapxm1);
+		const int sz0 = std::clamp(int((p.z - r) / SQUARE_SIZE), 0, mapDims.mapym1);
+		const int sz1 = std::clamp(int((p.z + r) / SQUARE_SIZE), 0, mapDims.mapym1);
+
+		for (int z = sz0; z <= sz1; z++) {
+			for (int x = sx0; x <= sx1; x++) {
+				const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x);
+
+				for (size_t k = 0, n = cell.size(); k < n; k++) {
+					const CSolidObject* o = cell[k];
+					if (diag != nullptr)
+						diag->objects++;
+					if (!SupComStandingUnit(o, owner))
+						continue;
+					if (std::find(counted, counted + count, o) != counted + count)
+						continue;
+					const float hx = o->xsize * SQUARE_SIZE * 0.5f;
+					const float hz = o->zsize * SQUARE_SIZE * 0.5f;
+					const float dSq = SupComSegRectDistSq(a, b, o->pos.x, o->pos.z, hx, hz);
+					if (diag != nullptr) {
+						diag->standing++;
+						if (diag->nearestSq < 0.0f || dSq < diag->nearestSq)
+							diag->nearestSq = dSq;
+					}
+					if (dSq >= limitSq)
+						continue;
+					counted[count++] = o;
+					if (count >= stopAt)
+						return count;
+				}
+			}
+		}
+	}
+	return count;
 }
 
 void CMoveMath::FloodFillRangeIsBlocked(const MoveDef& moveDef, const CSolidObject* collider, const SRectangle& areaToSample, std::vector<std::uint8_t>& results, int thread)

@@ -150,6 +150,15 @@ IPath::SearchResult CPathFinder::DoRawSearch(
 	bool haveFullPath = moveDef.DoRawSearch( owner, &moveDef, startPoint, goalPoint, 0
 						 				   , true, true, false, nullptr, nullptr, nullptr, curThread);
 
+	// supcom (PTH-008 v4 R3, R4c; MoveMath SupComStandingNearLine): two or more standing units on the line, within the
+	// owner's half footprint of it, make it a crowd's line: the default search goes round them
+	if (haveFullPath && owner != nullptr && CMoveMath::SupComCrowdLineOn()) {
+		const float3 half(SQUARE_SIZE * 0.5f, 0.0f, SQUARE_SIZE * 0.5f);
+		const float hw = std::max(owner->xsize, owner->zsize) * SQUARE_SIZE * 0.5f;
+		if (CMoveMath::SupComStandingNearLine(owner, startPoint + half, goalPoint + half, hw, 2) >= 2)
+			haveFullPath = false;
+	}
+
 	return (haveFullPath) ? IPath::Ok : IPath::Error;
 }
 
@@ -258,6 +267,13 @@ void CPathFinder::TestNeighborSquares(
 		if (sqState.blockMask & MMBT::BLOCK_STRUCTURE) {
 			blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;
 			dirtyBlocks.push_back(ngbSquareIdx);
+			continue;
+		}
+
+		// supcom (CMoveMath::SupComStepGapBlocked, PTH-008 v4 R5): a structure between the two nodes refuses this step only;
+		// the node stays open for its other neighbours (speedMod 0: not tested, and no diagonal through it)
+		if (CMoveMath::SupComStepGapOn() && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner)) {
+			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
 			continue;
 		}
 

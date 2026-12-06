@@ -48,6 +48,7 @@ void TakeOver(Core::Orders::State& state);
 void Resume(Core::Orders::State& state);
 void Run(const SimContext& context);
 void Stop();                  // the rule's end: nothing more is collected and the state is freed
+void NoteTerrain(float x, float z);   // a type-map cell changed (its centre, elmos): a change mark for the fills
 void PushLua(lua_State* L);   // into the table on top of the stack (Spring.KT1.Orders)
 
 } // namespace KT1::Orders::Track

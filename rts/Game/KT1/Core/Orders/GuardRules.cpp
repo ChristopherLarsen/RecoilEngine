@@ -55,6 +55,8 @@ GuardParams MakeGuardParams(const OrdersConfig& config) {
 	p.ringSettle = config.guard.ring_settle_mu * mu;
 	p.ringPush = config.guard.ring_push_mu * mu;
 	p.ringOnWay = config.guard.ring_on_way_mu * mu;
+	p.ferryNear = config.ferry.guard_standoff_min_mu * mu;
+	p.ferryFar = config.ferry.guard_standoff_max_mu * mu;
 	return p;
 }
 
@@ -103,6 +105,40 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	plan.x = px + (f.ux - px) * k;
 	plan.y = f.gy;
 	plan.z = pz + (f.uz - pz) * k;
+	return plan;
+}
+
+// DESIGN: eight places round the marker, turned from the guard's own side: 0.9 rad either way in turn, then wider (cos, sin).
+// None straight ahead: the transport waits on the side it came from, often the guards' side, and a guard sent straight
+// in stood blocked behind it (UI-GAP-024 case G). The places are about 5 map units apart at the standoff
+constexpr float FERRY_SPREAD[8][2] = {
+	{0.621610f, 0.783327f},
+	{0.621610f, -0.783327f},
+	{-0.227202f, 0.973848f},
+	{-0.227202f, -0.973848f},
+	{-0.904072f, 0.427380f},
+	{-0.904072f, -0.427380f},
+	{-1.000000f, 0.000000f},
+	{-0.628174f, 0.778073f}
+};
+
+FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
+	FollowPlan plan;
+	plan.ringSettled = f.ringSettled;
+	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
+	if (!(dist > p.ferryFar))
+		return plan;
+	// already walking to its place round the marker: keep it (a new plan would turn the place again from where it is now)
+	if (f.frontIsMove && !(DetMath::Dist2(f.frontX - f.gx, f.frontZ - f.gz) > p.ferryFar))
+		return plan;
+	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
+	plan.removeOwnFront = true;
+	plan.move = true;
+	const float dx = (f.ux - f.gx) * k, dz = (f.uz - f.gz) * k;
+	const float* r = FERRY_SPREAD[f.spread & 7];
+	plan.x = f.gx + dx * r[0] - dz * r[1];
+	plan.y = f.gy;
+	plan.z = f.gz + dx * r[1] + dz * r[0];
 	return plan;
 }
 

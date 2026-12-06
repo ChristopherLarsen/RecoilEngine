@@ -271,10 +271,15 @@ struct TransportConfig {
 
 struct FerryConfig {
 	float period_s = 0.5f;               // DESIGN: between looks at a route
-	float leave_delay_s = 3.0f;          // DESIGN: after the last arrival, with a unit aboard
+	float leave_delay_s = 2.0f;          // PARITY:G0-TRANSPORT-LOAD r6 ferry_lift_delay (T1-AIR-TRANS-A, MR-40; every transport): after the last unit loaded
 	float gather_mu = 60.0f;             // DESIGN: guards of the marker within this are waiting
 	float drop_radius_mu = 6.0f;         // PLACEHOLDER: REQ ORD-007 v2 R5, set down round the end
 	float return_mu = 4.0f;              // DESIGN: farther than this from the marker it flies back
+	float wait_standoff_mu = 11.7f;      // PARITY:G0-TRANSPORT-LOAD r5 ferry_wait_standoff (T1-AIR-TRANS-A, MR-39; every transport): where the transport waits
+	float still_mu_s = 0.5f;             // DESIGN: the transport counts as stopped below this speed (map units a second); UI-GAP-024 v4 R7
+	// UI-GAP-024 v3 R6: a guard of the marker walks to it and stops round it (horizontal centre distance, map units)
+	float guard_standoff_min_mu = 5.5f;  // PARITY:G0-TRANSPORT-LOAD r5 ferry_guard_standoff_min (T1-AIR-TRANS-A, MR-39; every transport)
+	float guard_standoff_max_mu = 6.0f;  // PARITY:G0-TRANSPORT-LOAD r5 ferry_guard_standoff_max (T1-AIR-TRANS-A, MR-39; every transport)
 
 	template<class S> void Describe(S& s) {
 		s.Field("period_s", period_s);
@@ -282,6 +287,10 @@ struct FerryConfig {
 		s.Field("gather_mu", gather_mu);
 		s.Field("drop_radius_mu", drop_radius_mu);
 		s.Field("return_mu", return_mu);
+		s.Field("still_mu_s", still_mu_s);
+		s.Field("wait_standoff_mu", wait_standoff_mu);
+		s.Field("guard_standoff_min_mu", guard_standoff_min_mu);
+		s.Field("guard_standoff_max_mu", guard_standoff_max_mu);
 	}
 };
 

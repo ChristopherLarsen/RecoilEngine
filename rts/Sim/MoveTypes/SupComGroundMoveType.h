@@ -122,6 +122,9 @@ private:
 	void ExactGoalRadius();
 	bool FootprintFitsAt(const float3& pos) const;
 	void HoldEarlyArrival();
+	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
+	void ClassifyCoveredGoal();
+	void CoveredStopOnContact();
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
@@ -178,6 +181,7 @@ private:
 	/// whether an idle unit of this move type may be asked to make way
 	bool CanYield() const;
 	bool HoldsAgainstPush() const override;
+	bool GoalCrowdIsObstacle() const override;
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 
@@ -247,6 +251,9 @@ private:
 	std::vector<float3> smoothPts;
 	// SupComCrowdArrive: frames this order's early arrival was held back (not saved: a load restarts it)
 	int crowdFrames = 0;
+	// PTH-008 v4 (ClassifyCoveredGoal): 0 the goal is not covered by standing units, 1 covered with an open lane through it (R4),
+	// 2 covered with none (R4b, R4c: the move ends at first contact with the crowd); saved
+	int coveredGoal = 0;
 	float holdBestDist = -1.0f;      ///< HoldLastLeg: the closest the unit came to holdGoal (elmos; <0: not holding)
 	int holdBestFrame = 0;           ///< HoldLastLeg: the frame of that closest approach
 	float3 holdGoal;                 ///< HoldLastLeg: the goal being held

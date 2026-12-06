@@ -252,6 +252,8 @@ FerryParams MakeFerryParams(const OrdersConfig& c) {
 	p.gather = c.ferry.gather_mu * c.elmos_per_mu;
 	p.dropRadius = c.ferry.drop_radius_mu * c.elmos_per_mu;
 	p.returnDistance = c.ferry.return_mu * c.elmos_per_mu;
+	p.stillSpeed = c.ferry.still_mu_s * c.elmos_per_mu / Sps();
+	p.waitDistance = c.ferry.wait_standoff_mu * c.elmos_per_mu;
 	return p;
 }
 
@@ -287,9 +289,10 @@ TripState CheckTrip(const FerryRoute& route, bool queueEmpty, int32_t carried) {
 }
 
 // Lua: full or f - (fr.lastArrival or 0) >= FERRY_LEAVE_DELAY * FPS - 1e-6, with cargo aboard
+// UI-GAP-024 v4 R7: within ferry_lift_delay of the last unit loaded
 bool LeaveDue(const FerryRoute& route, int32_t carried, bool full, Step now, const FerryParams& p) {
 	if (carried <= 0) return false;
-	const Step last = (route.lastArrival == NO_STEP) ? 0 : route.lastArrival;
+	const Step last = (route.lastLoad == NO_STEP) ? 0 : route.lastLoad;
 	return full || static_cast<float>(now - last) >= p.leaveDelay - CLOCK_EPS;
 }
 
@@ -323,21 +326,43 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 			break;
 		case TripState::NotOnTrip: break;
 	}
+	if (carried > route.loaded) route.lastLoad = now;
+	route.loaded = carried;
 	if (f.frontIsLoad) return;
+	// UI-GAP-024 v4 R7: nothing loads until the transport has stopped at its wait spot beside the marker
+	if (!f.queueEmpty || f.speed > p.stillSpeed) return;
+	// and the first load waits for that spot: still where it was given the order, it goes there first (riders count
+	// wherever they are, so stopped anywhere else it would load them there)
+	if (carried == 0 && f.boarding == 0) {
+		float sx = 0, sz = 0;
+		WaitSpot(f, p, sx, sz);
+		if (ReturnNeeded(f.x, f.z, sx, sz, p)) { out.push_back({K::MoveBack, NO_UNIT, 0, false}); return; }
+	}
 	std::vector<UnitId> taken, left;
 	world.SelectLoad(route.waiting, taken, left);
 	if (!taken.empty()) {
 		for (size_t i = 0; i < taken.size(); ++i) out.push_back({K::Load, taken[i], 0, i > 0});
 		return;
 	}
-	if (carried > 0 && LeaveDue(route, carried, world.Full(), now, p)) {
+	// UI-GAP-024 v4 R7: the transport leaves with the group, once no unit given the order is still waiting
+	if (carried > 0 && (world.Full() || (route.waiting.empty() && f.boarding == 0)) && LeaveDue(route, carried, world.Full(), now, p)) {
 		if (!left.empty()) out.push_back({K::NoteRefused, NO_UNIT, static_cast<int32_t>(left.size()), false});
 		BeginTrip(route, f.carried, now);
 		out.push_back({K::Unload, NO_UNIT, carried, false});
 		return;
 	}
 	if (!f.queueEmpty) return;
-	if (ReturnNeeded(f.x, f.z, f.markerX, f.markerZ, p)) out.push_back({K::MoveBack, NO_UNIT, 0, false});
+	float wx = 0, wz = 0;
+	WaitSpot(f, p, wx, wz);
+	if (ReturnNeeded(f.x, f.z, wx, wz, p)) out.push_back({K::MoveBack, NO_UNIT, 0, false});
+}
+
+void WaitSpot(const FerryFacts& f, const FerryParams& p, float& wx, float& wz) {
+	float dx = f.x - f.markerX, dz = f.z - f.markerZ;
+	const float d = std::sqrt(dx * dx + dz * dz);
+	if (d < 1e-3f) { dx = 1; dz = 0; } else { dx /= d; dz /= d; }   // DESIGN: on the marker, +x
+	wx = f.markerX + dx * p.waitDistance;
+	wz = f.markerZ + dz * p.waitDistance;
 }
 
 // Lua: local fr = ferries[t]; if not (fr and fr.trip) then return end; for _, x in ipairs(fr.trip) do if x == c then STOP

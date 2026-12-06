@@ -160,6 +160,9 @@ struct FerryRoute {                  // ferries[t]
 	bool onTrip = false;
 	Step lastArrival = NO_STEP;
 	Step leftAt = NO_STEP;
+	std::vector<UnitId> riders;      // ascending: units given the order to use the marker (UI-GAP-024 v4 R7); a guard is not one (R6)
+	int32_t loaded = 0;              // cargo count at the last look
+	Step lastLoad = NO_STEP;         // when the cargo count last rose
 };
 
 struct Failure {                     // GG.Ord.failures (test instruments)

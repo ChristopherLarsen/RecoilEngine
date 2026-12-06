@@ -93,6 +93,7 @@ public:
 	void Frame(int32_t f, bool common, bool alliedVictory);
 	std::vector<int32_t> InPlay() const { return {s.inPlay.begin(), s.inPlay.end()}; }
 
+	void EndAt(int32_t at, int32_t f);                    // a test: the match is ending from now and ends at step `at` (MCH-006-E)
 private:
 	bool AllHuman() const;
 	bool AllOffered() const;

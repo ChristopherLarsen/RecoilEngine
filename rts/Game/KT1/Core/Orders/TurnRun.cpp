@@ -118,14 +118,20 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 		f.frontX = front.params[0];
 		f.frontZ = front.params[2];
 	}
+	bool ferryMarker = false;           // UI-GAP-024 v3 R6: a ferry route's marker is guarded by standing round it, no ring
+	for (const int32_t t: a.state.ferryUnits.Ids()) {
+		const DenseIndex::Slot ts = a.state.SlotOf(t);
+		if (ts != DenseIndex::NONE && a.state.ferry[ts].active && a.state.ferry[ts].marker == guarded) { ferryMarker = true; break; }
+	}
+	if (ferryMarker) f.spread = unit & 7;
 	RingView ring;
-	if (a.port.Ring(unit, ring) && ring.guarded == guarded) {
+	if (!ferryMarker && a.port.Ring(unit, ring) && ring.guarded == guarded) {
 		f.hasRing = true;
 		f.ringDx = ring.dx;
 		f.ringDz = ring.dz;
 		f.ringSettled = ring.settled;
 	}
-	const FollowPlan plan = PlanFollow(f, a.params.guard);
+	const FollowPlan plan = ferryMarker ? PlanFerryGuard(f, a.params.guard) : PlanFollow(f, a.params.guard);
 	if (f.hasRing)
 		a.port.SetRingSettled(unit, plan.ringSettled);
 	if (!plan.move)

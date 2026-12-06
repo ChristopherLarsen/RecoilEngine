@@ -110,6 +110,8 @@ struct FerryParams {
 	float gather = 0;                // elmos
 	float dropRadius = 0;
 	float returnDistance = 0;
+	float stillSpeed = 0;            // elmos a step
+	float waitDistance = 0;          // elmos
 };
 FerryParams MakeFerryParams(const OrdersConfig& config);
 
@@ -126,6 +128,9 @@ TripState CheckTrip(const FerryRoute& route, bool queueEmpty, int32_t carried);
 bool LeaveDue(const FerryRoute& route, int32_t carried, bool full, Step now, const FerryParams& p);
 void BeginTrip(FerryRoute& route, std::span<const UnitId> carried, Step now);
 bool ReturnNeeded(float x, float z, float markerX, float markerZ, const FerryParams& p);
+struct FerryFacts;
+// UI-GAP-024 v3 R6: the transport waits beside the marker, wait_standoff from it on its own side
+void WaitSpot(const FerryFacts& f, const FerryParams& p, float& wx, float& wz);
 
 // One ferry visit (Lua Ferry(t, fr)) as the ordered writes the adapter gives, in the Lua's order.
 struct FerryAction {
@@ -156,6 +161,8 @@ struct FerryFacts {
 	bool queueEmpty = true;
 	bool frontIsLoad = false;
 	float x = 0, z = 0;                 // the transport
+	float speed = 0;                    // the transport's, elmos a step
+	int32_t boarding = 0;               // riders ordered onto the transport, not yet aboard (UI-GAP-024 v4 R7)
 	float markerX = 0, markerZ = 0;
 };
 void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& world, Step now, const FerryParams& p,

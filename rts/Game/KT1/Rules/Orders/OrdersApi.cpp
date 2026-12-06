@@ -90,6 +90,39 @@ void FerryWaiting(const SimContext&, int transport, std::vector<int>& units) {
 	if (const CO::FerryRoute* route = Route(transport)) units.insert(units.end(), route->waiting.begin(), route->waiting.end());
 }
 
+bool UseFerry(const SimContext&, int unit, int marker) {
+	CO::State* s = Internal::State();
+	if (s == nullptr || marker < 0) return false;
+	for (const int32_t t : s->ferryUnits.Ids()) {
+		const Core::DenseIndex::Slot slot = s->SlotOf(t);
+		if (slot == Core::DenseIndex::NONE || !s->ferry[slot].active || s->ferry[slot].marker != marker) continue;
+		std::vector<CO::UnitId>& r = s->ferry[slot].riders;
+		const auto it = std::lower_bound(r.begin(), r.end(), unit);
+		if (it == r.end() || *it != unit) r.insert(it, unit);
+		return true;
+	}
+	return false;
+}
+
+bool IsFerryMarker(const SimContext&, int unit) {
+	const CO::State* s = Internal::State();
+	if (s == nullptr || unit < 0) return false;
+	for (const int32_t t : s->ferryUnits.Ids()) {
+		const Core::DenseIndex::Slot slot = s->SlotOf(t);
+		if (slot != Core::DenseIndex::NONE && s->ferry[slot].active && s->ferry[slot].marker == unit) return true;
+	}
+	return false;
+}
+
+bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued) {
+	const CO::FerryRoute* route = Route(transport);
+	if (route == nullptr) return false;
+	if (std::binary_search(route->riders.begin(), route->riders.end(), unit)) return false;
+	if (queued) return true;
+	Internal::EndFerry(transport);
+	return false;
+}
+
 void NoteGoalCell(const SimContext&, int, const Core::Orders::GoalCellRecord&) {}
 std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(const SimContext&, int) { return {}; }
 

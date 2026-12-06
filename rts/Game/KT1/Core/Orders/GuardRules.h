@@ -37,6 +37,8 @@ struct GuardParams {
 	float ringSettle = 0;            // elmos
 	float ringPush = 0;
 	float ringOnWay = 0;
+	float ferryNear = 0;             // a ferry marker's guard: stopping distance it walks to, elmos (UI-GAP-024 v3 R6)
+	float ferryFar = 0;              // and beyond which it walks back, elmos
 };
 GuardParams MakeGuardParams(const OrdersConfig& config);
 
@@ -51,6 +53,7 @@ struct FollowFacts {
 	bool hasRing = false;            // a ring place beside this guarded unit
 	float ringDx = 0, ringDz = 0;
 	bool ringSettled = false;
+	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
 };
 struct FollowPlan {
 	bool removeOwnFront = false;     // take back the family's own step in front first
@@ -59,6 +62,8 @@ struct FollowPlan {
 	bool ringSettled = false;        // the ring place's new settled flag (write it back when hasRing)
 };
 FollowPlan PlanFollow(const FollowFacts& facts, const GuardParams& p);
+// a guard of a ferry marker (UI-GAP-024 v3 R6): within ferryFar it stays; farther, it walks to ferryNear on its own side
+FollowPlan PlanFerryGuard(const FollowFacts& facts, const GuardParams& p);
 
 // R3: the assist step a guarding builder should hold. leaveAlone: its own factory (the engine's guard and the economy
 // assist it): nothing is changed. Neither flag: take back any assist step and walk.

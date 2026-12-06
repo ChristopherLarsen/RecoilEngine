@@ -278,6 +278,12 @@ void Book::Lost(int32_t f, bool common) {   // R1: evaluated for all armies of t
 	for (const int32_t t : lost) Defeat(t, f, nullptr);
 }
 
+void Book::EndAt(int32_t at, int32_t f) {
+	w.Log("test: the match is ending, frame " + Num(f) + "; it ends at frame " + Num(at));
+	w.Event("ending", f, NONE);
+	s.endingAt = at;
+}
+
 void Book::Victory(int32_t f, bool alliedVictory) {
 	const std::vector<int32_t> list = InPlay();
 	if (list.empty()) {

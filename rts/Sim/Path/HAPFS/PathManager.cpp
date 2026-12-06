@@ -14,9 +14,13 @@
 #include "PathMemPool.h"
 #include "PathSearch.h"
 #include "SupComPathBatch.h"
+#include "SupComPathStats.h"
 #include <optional>
+#include <algorithm>
+#include <vector>
 #include "Registry.h"
 #include "Map/MapInfo.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -26,6 +30,11 @@
 
 #include "PathGlobal.h"
 #include "SupComPathEarlyStop.h"
+#include "System/Config/ConfigHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
+
+CONFIG(bool, SupComPathLog).defaultValue(false).description("supcom: log each path request's searches (raw line, max-, med- and low-res results), for diagnosis; no effect on the game.");
+static bool SupComPathLogOn() { static const bool on = configHandler->GetBool("SupComPathLog"); return on; }
 
 #include "System/Misc/TracyDefs.h"
 
@@ -317,6 +326,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 	IPath::SearchResult bestResult = IPath::Error;
 
 	unsigned int bestSearch = -1u; // index
+	int logRaw = -1, logLevel[3] = {-1, -1, -1}; // supcom: SupComPathLog
 
 	pfDef->useVerifiedStartBlock = true; // ((caller != nullptr) && ThreadPool::IsInMultiThreadedSection());
 
@@ -329,6 +339,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 			// only the max-res CPathFinder implements DoRawSearch
 			bestResult = ownPathFinders[PATH_MAX_RES]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[PATH_MAX_RES], nodeLimits[PATH_MAX_RES]);
 			bestSearch = PATH_MAX_RES;
+			logRaw = int(bestResult);
 
 			pfDef->AllowRawPathSearch(false);
 			pfDef->AllowDefPathSearch( true);
@@ -351,6 +362,7 @@ IPath::SearchResult CPathManager::ArrangePath(
 				pfDef->AllowRawPathSearch(allowRawSearch[n]);
 
 				const IPath::SearchResult currResult = ownPathFinders[n]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[n], nodeLimits[n]);
+				logLevel[n] = int(currResult);
 
 				// if (debugLoggingActive == currentThread){
 				// 	LOG("PATH level %d Search Result is: %d",  n, currResult);
@@ -372,6 +384,12 @@ IPath::SearchResult CPathManager::ArrangePath(
 			}
 		}
 	}
+
+	if (SupComPathLogOn() && caller != nullptr)
+		LOG("[SupComPath] f=%d unit %d start (%d, %d) goal (%d, %d) heur %.1f raw %d max %d med %d low %d best %d level %d points %d",
+			gs->frameNum, caller->id, int(startPos.x / SQUARE_SIZE), int(startPos.z / SQUARE_SIZE), int(pfDef->goalSquareX), int(pfDef->goalSquareZ),
+			heurGoalDist2D, logRaw, logLevel[PATH_MAX_RES], logLevel[PATH_MED_RES], logLevel[PATH_LOW_RES], int(bestResult), int(bestSearch),
+			(bestSearch <= PATH_MAX_RES)? int(pathObjects[bestSearch]->path.size()): -1);
 
 	for (unsigned int n = PATH_LOW_RES; n <= PATH_MAX_RES; n++) {
 		if (n != bestSearch) {
@@ -843,8 +861,41 @@ void CPathManager::Update()
 		SCOPED_TIMER("Sim::PathRequests");
 
 		auto pathSearchView = registry.view<PathSearch>();
+		// supcom (SupComPathStats.h, PTH-005 v5 R8, R9): at most PathRequestCap() queued requests of one army (the caller's
+		// team) are planned in one frame; the rest of that army's wait in order (oldest path id first) for the next frames.
+		// Armies never wait for each other (R9: two armies' bursts take the time of one). While no army is over the cap the
+		// order and the work are as before. Team and path id are synced, so every client plans the same requests.
+		static std::vector<entt::entity> planned;
+		static std::vector<int> perTeam(MAX_TEAMS + 1, 0);
+		planned.assign(pathSearchView.begin(), pathSearchView.end());
+		const int cap = SupComPathStats::PathRequestCap();
+		if (cap > 0 && int(planned.size()) > cap) {
+			const auto teamOf = [&pathSearchView](entt::entity e) {
+				const CSolidObject* c = pathSearchView.get<PathSearch>(e).caller;
+				return (c != nullptr && c->team >= 0 && c->team < MAX_TEAMS) ? c->team : MAX_TEAMS;
+			};
+			std::fill(perTeam.begin(), perTeam.end(), 0);
+			int most = 0;
+			for (const entt::entity e : planned)
+				most = std::max(most, ++perTeam[teamOf(e)]);
+			if (most > cap) {
+				std::sort(planned.begin(), planned.end(), [&pathSearchView](entt::entity a, entt::entity b) {
+					return (pathSearchView.get<PathSearch>(a).pathId < pathSearchView.get<PathSearch>(b).pathId);
+				});
+				std::fill(perTeam.begin(), perTeam.end(), 0);
+				size_t kept = 0;
+				for (size_t i = 0; i < planned.size(); ++i) {
+					if (++perTeam[teamOf(planned[i])] <= cap)
+						planned[kept++] = planned[i];
+				}
+				planned.resize(kept);
+			}
+		}
+		const int statRequests = int(planned.size());
+		const int statLeft = int(pathSearchView.size()) - statRequests;
+		const spring_time statStart = spring_gettime();
 		const auto pathSearchFn = [this, &pathSearchView](int idx){
-			entt::entity searchEntity = pathSearchView.begin()[idx];
+			entt::entity searchEntity = planned[idx];
 
 			PathSearch& pathSearch = pathSearchView.get<PathSearch>( searchEntity );
 			PathExtension* pathExtend = registry.try_get<PathExtension>( searchEntity );
@@ -874,18 +925,19 @@ void CPathManager::Update()
 		{
 			// supcom (SupComPathBatch.h): a serial batch shares its coarse searches
 			std::optional<SupComPathBatch::Scope> batchScope;
-			if (SupComThreading::PathRequestsSerial() && pathSearchView.size() > 1)
+			if (SupComThreading::PathRequestsSerial() && planned.size() > 1)
 				batchScope.emplace();
-			SupComThreading::ForPathRequests(pathSearchView.size(), pathSearchFn); // supcom: SupComThreading.h, PathRequestsSerial
-			if (batchScope && batchScope->active && pathSearchView.size() >= 64) {
+			SupComThreading::ForPathRequests(int(planned.size()), pathSearchFn); // supcom: SupComThreading.h, PathRequestsSerial
+			if (batchScope && batchScope->active && planned.size() >= 64) {
 				unsigned int h, m, r;
 				SupComPathBatch::Counts(h, m, r);
-				LOG("[PathBatch] frame %d: %d requests, coarse searches shared %u, searched %u", gs->frameNum, int(pathSearchView.size()), h, m);
+				LOG("[PathBatch] frame %d: %d requests, coarse searches shared %u, searched %u", gs->frameNum, int(planned.size()), h, m);
 			}
 		}
 
-		// Clear out the search entities.
-		for ( entt::entity entity : pathSearchView ) { registry.destroy(entity); }
+		// Clear out the planned search entities (the ones over the cap stay queued).
+		for ( entt::entity entity : planned ) { registry.destroy(entity); }
+		SupComPathStats::Record(gs->frameNum, statRequests, (spring_gettime() - statStart).toMilliSecsf(), statLeft);
 	}
 }
 

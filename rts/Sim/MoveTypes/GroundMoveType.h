@@ -161,6 +161,7 @@ private:
 	/// supcom: true while something else owns the unit's heading (ChangeHeading then does nothing)
 	virtual bool HeadingLocked() const { return false; }
 	virtual void ClipCollisionForce(float3& force) const {} // supcom: a move type may drop a collision push (PTH-004-E)
+	virtual bool GoalCrowdIsObstacle() const { return false; } // supcom: the standing units at the goal count as contact (PTH-008 R4b)
 
 	float3 GetObstacleAvoidanceDir(const float3& desiredDir);
 	float3 Here() const;

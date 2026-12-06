@@ -68,6 +68,13 @@ bool HasFerry(const SimContext& context, int transport);
 int FerryMarker(const SimContext& context, int transport);         // -1: no route
 int FerryEndMarker(const SimContext& context, int transport);      // always -1: a route has one marker (UI-GAP-024 R4)
 void FerryWaiting(const SimContext& context, int transport, std::vector<int>& units);   // in arrival order, appended
+// UI-GAP-024 v4 R7: `unit` was given the order to use `marker`; false if it is no route's marker
+bool UseFerry(const SimContext& context, int unit, int marker);
+// UI-GAP-024 v5 R9: `unit` is a live route's marker (a right-click on it is the order to use it)
+bool IsFerryMarker(const SimContext& context, int unit);
+// UI-GAP-024 v6 R8, R10: a load onto `transport` by a unit that is not one of its route's riders. Added to the queue
+// (`queued`): held behind the ferry order, the route kept; true (the load does not run). Replacing the queue: the route ends
+bool FerryLoadHeld(const SimContext& context, int transport, int unit, bool queued);
 
 // ---- goal cells (mov_goal_cell's records; read by the waypoint step) -----------------------------------------------
 

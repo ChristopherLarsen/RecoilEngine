@@ -54,6 +54,7 @@ public:
 	void Frame(int32_t f);
 
 	Core::Silo::State state;
+	float RedirectAngle();                                  // SPC-011 R2 (a test draws it too: PickRedirect)
 	std::vector<Redirected> redirected;         // of this step
 	std::vector<Ended> ended;
 
