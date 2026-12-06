@@ -188,8 +188,8 @@ void RunFerries(const SimContext& c) {
 	CO::State* s = State();
 	if (s == nullptr || c.check) return;
 	CO::FerryParams p = CO::MakeFerryParams(Config());
-	if (Times().lift >= 0) p.leaveDelay = Times().lift * static_cast<float>(Core::Rate::StepsPerSecond());   // ferry_lift_delay, as MakeFerryParams scales leave_delay_s
 	if (c.frame % p.period != 0) return;
+	if (Times().lift >= 0) p.leaveDelay = Times().lift * static_cast<float>(Core::Rate::StepsPerSecond());   // ferry_lift_delay, as MakeFerryParams scales leave_delay_s
 	const std::vector<int32_t> ids(s->ferryUnits.Ids().begin(), s->ferryUnits.Ids().end());
 	for (const int32_t t : ids) {
 		if (!c.ids.Contains(t)) continue;

@@ -131,7 +131,9 @@ FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
 	// already walking to its place round the marker: keep it (a new plan would turn the place again from where it is now).
 	// Standing outside the standoff with that move still in front, the place is blocked (UI-GAP-024 case G: held at 9.6 map
 	// units by the other guards or the waiting transport): take another place, from the other half of the spread
-	const bool stuck = f.frontIsMove && f.still;
+	// only near the marker (within twice the walk-back distance): a guard just sent from afar stands still for its first
+	// steps too, and must keep its place (buddy review 2026-12-06)
+	const bool stuck = f.frontIsMove && f.still && dist < 2.0f * p.ferryFar;   // DESIGN: 2x
 	if (f.frontIsMove && !stuck && !(DetMath::Dist2(f.frontX - f.gx, f.frontZ - f.gz) > p.ferryFar))
 		return plan;
 	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
