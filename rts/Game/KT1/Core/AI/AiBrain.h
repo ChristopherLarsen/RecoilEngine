@@ -83,6 +83,8 @@ private:
 	static Point2 AlongRoute(const Route& r, float share);
 	void Give(Team& t, int unit, int cmd, const std::vector<float>& params, const char* why);   // the Lua's Order
 	void Fight(int unit, float x, float y, float z) { world.Give(unit, CMD_FIGHT, {x, y, z}, 0); }
+	void SetOff(Team& t, Wave& w, const char* why);   // AI-005 v2 R3, R6: the gather is over
+	bool MoveOver(const std::vector<int>& units);
 	int PointCount() const { return static_cast<int>(config.points.size()); }
 
 	// AiBuild.cpp: builders

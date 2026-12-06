@@ -201,10 +201,12 @@ KT1_CASE("AI-JOB", "AI-015 R6: the highest priority whose conditions hold; no dr
 	KT1_CHECK(p.id == NONE);
 }
 
-KT1_CASE("AI-WAVE", "AI-005: the first wave goes when its size is met, over the staging point to the enemy's start") {
+KT1_CASE("AI-WAVE", "AI-005 v2 R3 (case D): the first wave goes when its size is met; every unit within gather_radius: it sets off at once") {
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
+	b.config.values.gather_radius = 10;   // 80 elmos: the two tanks stand 5 from their mean
+	b.config.values.gather_cap = 20;
 	b.UseConfig();
 	b.state.waiting = {0};
 	w.units[5] = {2, 0, {1000, 0, 1000}, true, 1};
@@ -217,15 +219,44 @@ KT1_CASE("AI-WAVE", "AI-005: the first wave goes when its size is met, over the 
 	w.frame = 30;
 	w.given.clear();
 	b.GameFrame(30);
-	KT1_CHECK(w.Had("attack"));
+	KT1_CHECK(w.Had("attack") && w.Had("gather") && w.Had("set_off") && w.Had("attack_move"));
 	KT1_CHECK(b.state.teams[0].waves.size() == 1 && b.state.teams[0].pool.empty());
-	KT1_CHECK(b.state.teams[0].waves[0].target.x == 3000.0f);
+	KT1_CHECK(b.state.teams[0].waves[0].target.x == 3000.0f && b.state.teams[0].waves[0].phase == Phase::Target);
 	int fights = 0;
-	for (const Given& g : w.given) fights += g.cmd == CMD_FIGHT && g.params[0] == 2000.0f ? 1 : 0;
+	for (const Given& g : w.given) fights += g.cmd == CMD_FIGHT && g.params[0] == 3000.0f ? 1 : 0;
 	KT1_CHECK(fights == 2);
-	w.frame = 33 + 6000;   // past the staging wait: on to the target
+}
+
+KT1_CASE("AI-WAVE-GATHER", "AI-005 v2 R3 (case E): a unit out of gather_radius: the wave gathers at its mean and sets off at the cap, no share of units") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.values.gather_radius = 0.1f;   // 0.8 elmos: neither tank is within it
+	b.config.values.gather_cap = 20;
+	b.UseConfig();
+	const float fps = static_cast<float>(b.config.fps);
+	b.state.waiting = {0};
+	w.units[5] = {2, 0, {1000, 0, 1000}, true, 1};
+	b.GameFrame(0);
+	w.units[6] = {1, 0, {1000, 0, 1010}};
+	w.units[7] = {1, 0, {1000, 0, 1020}};
+	b.UnitFinished(6, 1, 0);
+	b.UnitFinished(7, 1, 0);
+	w.frame = 30;
+	w.given.clear();
+	b.GameFrame(30);
+	KT1_CHECK(w.Had("gather") && !w.Had("set_off"));
+	KT1_CHECK(b.state.teams[0].waves.size() == 1 && b.state.teams[0].waves[0].phase == Phase::Stage);
+	int fights = 0;
+	for (const Given& g : w.given) fights += g.cmd == CMD_FIGHT && g.params[0] == 1000.0f && g.params[2] == 1015.0f ? 1 : 0;
+	KT1_CHECK(fights == 2);   // to the group's own position
+	w.units[6].commands = 1;   // one tank still moving (unit 7 has arrived): no share of units ends the wait
+	w.frame = 30 + static_cast<int>(10 * fps);
 	b.GameFrame(w.frame);
-	KT1_CHECK(w.Had("attack_move"));
+	KT1_CHECK(!w.Had("set_off"));
+	w.frame = 30 + static_cast<int>(21 * fps);   // past the cap
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.Had("set_off") && b.state.teams[0].waves[0].phase == Phase::Target);
 }
 
 KT1_CASE("AI-PATHS", "a way is asked once per cell pair; one over the frame's budget is pending") {
