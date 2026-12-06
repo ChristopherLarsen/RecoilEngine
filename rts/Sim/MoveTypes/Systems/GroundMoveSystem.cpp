@@ -46,6 +46,7 @@ void GroundMoveSystem::Update() {
 			SupComAvoidSnapshot::Take(); // supcom: avoidance reads the pre-pass state (SupComAvoidSnapshot.h)
 		}
         auto view = Sim::registry.view<GroundMoveType>();
+		SupComHalfRate::Prepare(int(unitHandler.MaxUnits()));   // supcom: the sleep bits, sized before the parallel pass
 		{
 		SCOPED_TIMER("Sim::Unit::MoveType::1b::PathSwitch"); // with AvoidPlanSplit on: the new-path check only
         for_mt(0, view.size(), [&view](const int i){
@@ -71,7 +72,9 @@ void GroundMoveSystem::Update() {
 				const spring_time t0 = spring_gettime();
 				for_mt(0, view.size(), [&view, part](const int i) {
 					auto entity = (*view.storage<GroundMoveType>())[i];
-					CUnit* unit = unitHandler.GetUnit(view.get<GroundMoveType>(entity).value);
+					const int id = view.get<GroundMoveType>(entity).value;
+					if (SupComHalfRate::PlanSkipNow(id)) return; // supcom: the same bit, without reading the unit (SupComHalfRate.h)
+					CUnit* unit = unitHandler.GetUnit(id);
 					if (unit->supcomState->supcomPlanSkip) return; // supcom: idle half rate (SupComHalfRate.h)
 					static_cast<CGroundMoveType*>(unit->moveType)->SupComPlanPart(part);
 				});
@@ -126,6 +129,12 @@ void GroundMoveSystem::Update() {
 
 		SCOPED_TIMER("Sim::Unit::MoveType::2c::PreCollisions");
 		view.each([](GroundMoveType& unitId){
+			if (SupComHalfRate::AsleepNow(unitId.value)) {
+				// supcom: asleep this frame: as below, Tiers first, else SkipGround's count and skip, without reading the unit
+				if (KT1::Tiers::on && KT1::Tiers::Asleep(unitHandler.GetUnit(unitId.value))) return; // KT1 hook: Tiers
+				SupComHalfRate::TallySleep();
+				return;
+			}
 			CUnit* unit = unitHandler.GetUnit(unitId.value);
 			CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
@@ -151,6 +160,7 @@ void GroundMoveSystem::Update() {
             assert( !Sim::registry.all_of<GeneralMoveType>(entity) );
 
             auto unitId = view.get<GroundMoveType>(entity);
+            if (SupComHalfRate::AsleepNow(unitId.value)) return; // supcom: asleep (below); its job id is never read
 
             CUnit* unit = unitHandler.GetUnit(unitId.value);
             CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);

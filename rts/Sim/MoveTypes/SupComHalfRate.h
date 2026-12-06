@@ -33,6 +33,14 @@ namespace SupComHalfRate {
 	void Moved(CUnit* u);
 	/// one-line hook in LuaSyncedRead: Spring.SupComHalfRateInfo
 	void PushSyncedRead(lua_State* L);
+	/// supcom (perf 2026-12-06, mod option supcomsleepbits, default on): PlanOffTick also writes this frame's plan-skip and
+	/// sleep bits into an array by unit id, so the later ground passes test a sleeping unit there instead of reading the unit
+	/// (the same bits, so the same skips). Prepare sizes the array before the parallel plan pass. A bit is read only in the
+	/// frame it was written (else false: the pass reads the unit as before).
+	void Prepare(int maxUnits);
+	bool PlanSkipNow(int id);   // supcomPlanSkip as PlanOffTick set it this frame
+	bool AsleepNow(int id);     // supcomSleep as PlanOffTick set it this frame
+	void TallySleep();          // SkipGround's count for a sleeping unit ([HALFRATE] lines)
 }
 
 #endif
