@@ -140,6 +140,28 @@ void GatedMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	ParityMark(env, in.weaponDef, in.pos, size, g.life + g.lifePlus * k);
 }
 
+// WVFX-BEAM-001 R7: a beam end on land leaves a mark at the class's interval, and only when the end has moved the class's distance since the last
+// one; none on water, in the air (a shield, an air unit) or for a class without the row. The size is within the class's range by a place hash.
+void BeamScorchMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
+	const BeamScorch& b = w.beamScorch;
+	if (!b.on || in.owner < 0) return;
+	const float ground = Ground(env, in.pos.x, in.pos.z);
+	if (!(ground > 0 && in.pos.y - ground < env.config.core.gate_land_slack + b.size * 0.5f)) return;
+	const int64_t key = static_cast<int64_t>(in.owner) * CONTACT_KEY_UNIT + in.weaponDef;
+	std::vector<BeamLast>& last = env.state.beamMark;
+	const auto at = std::lower_bound(last.begin(), last.end(), key, [](const BeamLast& k, int64_t v) { return k.key < v; });
+	const bool found = at != last.end() && at->key == key;
+	if (found) {
+		const float dx = in.pos.x - at->x, dz = in.pos.z - at->z;
+		if (env.step - at->step < b.everySteps || dx * dx + dz * dz < b.moveMin * b.moveMin) return;
+	}
+	if (!Mapped(env.config, "Explosion", "Scorch")) return;
+	const float k = DetMath::Mod(in.pos.x * LEAVE_X + in.pos.z * LEAVE_Z + F(env.step), LEAVE_MOD) / LEAVE_MOD;
+	ParityMark(env, in.weaponDef, in.pos, b.size + b.sizePlus * k, b.lifeS);
+	if (found) *at = {key, env.step, in.pos.x, in.pos.z};
+	else last.insert(at, {key, env.step, in.pos.x, in.pos.z});
+}
+
 void DepthMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	if (w.depthTier == 0 || !Mapped(env.config, "Explosion", "DepthHit")) return;
 	DepthHit e;
@@ -212,6 +234,7 @@ void InitFx(FxState& s, const FxEventsConfig& config, const FxCapacity& capacity
 	s.hasGated.assign(weapons, 0);
 	s.contact.clear();
 	s.beamBlast.clear();
+	s.beamMark.clear();
 	s.intercepts = 0;
 	s.spawnedTotal = 0;
 	s.limitStep = -1;
@@ -268,6 +291,7 @@ void OnExplosion(const FxEnv& env, const ExplosionIn& in) {
 		HitSet(env, w, in);
 		if (w.decal) ParityMark(env, in.weaponDef, in.pos, w.decalSize, w.decalLife);
 		GatedMark(env, w, in);
+		BeamScorchMark(env, w, in);
 		DepthMark(env, w, in);
 		BlastPart(env, w, in);
 		ScorchAsk(env, w, in);

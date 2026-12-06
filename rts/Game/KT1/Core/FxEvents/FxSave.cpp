@@ -99,6 +99,7 @@ bool GetDense(Read& r, DenseIndex& index, size_t bytes, Fields fields) {
 }
 
 constexpr auto KEY = [](auto& a, auto& x) { a(x.key, x.step); };
+constexpr auto BEAMLAST = [](auto& a, auto& x) { a(x.key, x.step, x.x, x.z); };
 constexpr auto PENDING = [](auto& a, auto& x) { a(x.at, x.set, x.unit, x.defId, x.pos); };
 constexpr auto WAIT = [](auto& a, auto& x) { a(x.x, x.z, x.reach, x.show, x.ends); };
 constexpr auto HIDDEN = [](auto& a, auto& x) { a(x.feature, x.show, x.live, x.noDraw); };
@@ -183,6 +184,7 @@ void SaveFxState(const FxState& state, Registry::Writer& out, HiddenAtSave isHid
 	PutFlat(w, state.hasGated);
 	PutVector(w, state.contact, KEY);
 	PutVector(w, state.beamBlast, KEY);
+	PutVector(w, state.beamMark, BEAMLAST);
 	LIMITS(w, state);
 	PutDense(w, state.building, [&](auto& a, auto i) { a(state.slot[i]); });
 	PutDense(w, state.damaged, [&](auto& a, auto i) { DAMAGE(a, state, i); });
@@ -208,9 +210,11 @@ bool LoadFxState(FxState& state, Registry::Reader& in, const FxEventsConfig& con
 	Read r{in};
 	if (!got.budget.Load(in) || !GetFlat(r, got.lastConfirm, WORD) ||
 		!GetFlat(r, got.lastGated, VEC) || !GetFlat(r, got.hasGated, 1) ||
-		!GetVector(r, got.contact, 3 * WORD, KEY) || !GetVector(r, got.beamBlast, 3 * WORD, KEY)) return false;
+		!GetVector(r, got.contact, 3 * WORD, KEY) || !GetVector(r, got.beamBlast, 3 * WORD, KEY) ||
+		!GetVector(r, got.beamMark, 5 * WORD, BEAMLAST)) return false;
 	if (std::any_of(got.hasGated.begin(), got.hasGated.end(), [](uint8_t n) { return n > 1; }) ||
-		!SortedKeys(got.contact) || !SortedKeys(got.beamBlast)) return false;
+		!SortedKeys(got.contact) || !SortedKeys(got.beamBlast) ||
+		!std::is_sorted(got.beamMark.begin(), got.beamMark.end(), [](const BeamLast& a, const BeamLast& b) { return a.key < b.key; })) return false;
 	LIMITS(r, got);
 	if (got.abilityUsed < 0 || got.scriptUsed < 0 || got.scorchUsed < 0 || got.blastUsed < 0) return false;
 	if (!GetDense(r, got.building, 1, [&](Read& a, auto i) {

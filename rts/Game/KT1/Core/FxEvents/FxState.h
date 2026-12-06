@@ -50,6 +50,12 @@ struct GatedScorch {                                 // a look's scorch row (WVF
 	EffectRef puff;
 };
 
+struct BeamScorch {                               // WVFX-BEAM-001 R7: the beam end's sweeping ground mark (a beam class; none: on false)
+	bool on = false;
+	int32_t everySteps = 0;                          // the class's drop interval
+	float moveMin = 0.0f, size = 0.0f, sizePlus = 0.0f, lifeS = 0.0f;   // elmos, elmos (diameter), elmos, seconds
+};
+
 struct SynWeapon {
 	EffectRef hit;                                   // spawned from the explosion; none: NO_EFFECT
 	EffectRef confirm[static_cast<int>(Tier::Count)];     // the unit-hit confirmation by tier; none: NO_EFFECT
@@ -57,6 +63,7 @@ struct SynWeapon {
 	int32_t contactSteps = 0;                        // fx_contact_every: a beam's hit sets per shooter
 	uint8_t depthTier = 0;                           // 1 .. 4: the depth look class; 0: no
 	GatedScorch gated;
+	BeamScorch beamScorch;
 	bool decal = false;                              // a detonation's own mark, every time
 	float decalSize = 0.0f, decalLife = 0.0f;
 	bool scorchWatched = false;                      // large enough and no beam (gfx_scorch.lua)
@@ -107,7 +114,8 @@ struct HiddenFeature {
 	uint8_t live = 0;     // the hidden feature still occupies this id
 	uint8_t noDraw = 0;   // its actual visual flag at the save boundary (CREG omits this field)
 };
-struct KeyStep { int64_t key = 0; int32_t step = 0; };     // a rate limit's last step, sorted by key
+struct KeyStep { int64_t key = 0; int32_t step = 0; };
+struct BeamLast { int64_t key = 0; int32_t step = 0; float x = 0.0f, z = 0.0f; };   // a beam's last scorch mark: shooter and weapon, step, place     // a rate limit's last step, sorted by key
 
 struct FxState {
 	Budget budget;
@@ -118,6 +126,7 @@ struct FxState {
 	std::vector<uint8_t> hasGated;
 	std::vector<KeyStep> contact;                    // beam hit sets: attacker * 4096 + weapon
 	std::vector<KeyStep> beamBlast;                  // beam blasts: weapon and ground cell
+	std::vector<BeamLast> beamMark;                  // beam scorch marks: attacker * 4096 + weapon, sorted by key
 	uint32_t intercepts = 0;
 	uint32_t spawnedTotal = 0;
 
