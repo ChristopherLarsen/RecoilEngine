@@ -415,11 +415,22 @@ void Brain::Task(Team& t, int unit) {
 	const float time = f / static_cast<float>(config.fps);
 	const bool isCu = KindOf(unit) == Kind::Cu;
 	if (time < A.open_delay) {
-		// AI-001 R1: the command unit has an order by 8 s while the level still holds its first build to open_delay
-		// (AI-009 v2): it walks to its base centre meanwhile (the same point each second: no new state). Not to the
-		// generator's own place: standing on it put the first structure at 18.4 s, not 14 (L15583)
-		if (isCu && o.Any(Kind::Gen))
-			Give(t, unit, CMD_MOVE, {t.gx, world.Height(t.gx, t.gz), t.gz}, "open_walk");
+		// AI-001 R1/R2 (AEV-01: first order 6.0 s, first construction 12.3 s): from 6 s the command unit gets its real first
+		// build order, the generator at the place chosen as GenNear chooses it, behind a timed wait for the rest of
+		// open_delay, so construction still starts at open_delay (AI-009 v2 unchanged). The wait goes in without an event;
+		// the build order is the first order the harness sees (first_order). Once: t.firstOrder (saved).
+		Vec b;
+		if (isCu && !t.firstOrder && time >= 6.0f && o.Any(Kind::Gen) && Spot(o.First(Kind::Gen), t.gx, t.gz, 700, b)) {   // PARITY m AEV-01 (6.0 s); DESIGN: GenNear's reach
+			world.Give(unit, CMD_TIMEWAIT, {A.open_delay - time}, 0);
+			world.Give(unit, -o.First(Kind::Gen), {b.x, b.y, b.z, 0}, OPT_SHIFT);
+			t.firstOrder = true;
+			Emit(Make("first_order", t.team));
+			Emit(Make("order", t.team).N("unit", unit).N("cmd", -o.First(Kind::Gen)).S("why", "gen"));
+			SetJob(t, unit, "gen", NONE);
+			Emit(Make("job_start", t.team).N("unit", unit).S("what", "gen").N("x", b.x).N("z", b.z));
+			t.retask[unit] = static_cast<float>(config.fps) * (A.open_delay + 1.0f);   // DESIGN: past the wait
+			return;
+		}
 		t.retask[unit] = f + static_cast<float>(config.fps);
 		return;
 	}
