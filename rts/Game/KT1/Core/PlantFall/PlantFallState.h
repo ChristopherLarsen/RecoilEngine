@@ -11,9 +11,10 @@
 
 namespace KT1::Core::PlantFall {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // 2: fire (MAP-002 v7 R5a/R5b)   // DESIGN: the save's format
 
 enum KindCode : int32_t { SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
+enum DamageKind : int32_t { OTHER = 0, FORCE = 1, FIRE = 2, NUKE = 3 };   // R5a: by the weapon's damage_type
 
 struct Def {
 	int32_t kind = 0;
@@ -25,7 +26,9 @@ struct Values {                        // steps and elmos; the ranges in seconds
 	float sinkLow = 0, sinkHigh = 0, fireLow = 0, fireHigh = 0, remove = 0;   // remove: steps
 	float spread = 0, depth = 0, tip = 0, stepsPerSecond = 1;
 	int32_t singles = 0, sinkEvery = 1;
-	template<class A> void Walk(A& a) { a(sinkLow, sinkHigh, fireLow, fireHigh, remove, spread, depth, tip, stepsPerSecond, singles, sinkEvery); }
+	float damageIgnite = 0, fireIgnite = 0, nukeIgnite = 0, burningCap = 0, burnLow = 0, burnHigh = 0;   // R5a; burn time in seconds (OPEN-M7)
+	template<class A> void Walk(A& a) { a(sinkLow, sinkHigh, fireLow, fireHigh, remove, spread, depth, tip, stepsPerSecond, singles, sinkEvery,
+		damageIgnite, fireIgnite, nukeIgnite, burningCap, burnLow, burnHigh); }
 };
 struct Fallen {
 	int32_t at = 0, sinkAt = 0, noFireAt = 0, goneAt = 0;
@@ -47,7 +50,8 @@ struct State {
 	std::vector<int32_t> sinking;      // in the order of falling
 	std::vector<int32_t> toBreak;      // clusters a shot met
 	int32_t fell = 0, broken = 0;
-	template<class A> void Walk(A& a) { a(values, defs, singlesOf, anySingles, fallen, sinking, toBreak, fell, broken); }
+	std::map<int32_t, int32_t> burning;   // R5a: from ignition until removed; the step its fire ends, 0 once ended
+	template<class A> void Walk(A& a) { a(values, defs, singlesOf, anySingles, fallen, sinking, toBreak, fell, broken, burning); }
 	const Def* DefOf(int32_t def) const;
 	void SetSingles(const std::string& biome, std::vector<int32_t> list);   // handed again, it takes the old one's place
 	const std::vector<int32_t>& Singles(const std::string& biome) const;   // a cluster's

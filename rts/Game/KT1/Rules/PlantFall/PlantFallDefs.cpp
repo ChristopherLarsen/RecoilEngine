@@ -16,6 +16,7 @@
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -38,6 +39,23 @@ void PlantFall::LoadConfig(const LuaTable& t) {
 	v.stepsPerSecond = FPS;
 	v.singles = t.GetInt("singles", 0);
 	v.sinkEvery = t.GetInt("sink_every", 1);
+	v.damageIgnite = t.GetFloat("damage_ignite_chance", 0);   // R5a
+	v.fireIgnite = t.GetFloat("fire_ignite_chance", 0);
+	v.nukeIgnite = t.GetFloat("nuke_ignite_chance", 0);
+	v.burningCap = t.GetFloat("burning_cap", 0);              // 0: no cap
+	v.burnLow = t.GetFloat("burn_low_s", 0);
+	v.burnHigh = t.GetFloat("burn_high_s", 0);
+	kinds.clear();
+	const std::pair<const char*, PF::DamageKind> LISTS[] = {{"force_types", PF::FORCE}, {"fire_types", PF::FIRE}, {"nuke_types", PF::NUKE}};
+	for (const auto& [key, kind] : LISTS) {   // comma lists of damage_type values
+		const std::string list = t.GetString(key, "");
+		size_t at = 0;
+		while (at <= list.size()) {
+			const size_t end = std::min(list.find(',', at), list.size());
+			if (end > at) kinds[list.substr(at, end - at)] = kind;
+			at = end + 1;
+		}
+	}
 }
 
 void PlantFall::BuildDefs() {
@@ -72,8 +90,12 @@ void PlantFall::RunPass(const std::string&, int frame) {
 int PlantFall::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int32_t feature = lua_toint(L, first);
 	if (callin == "FeatureCreated") Created(feature);
-	if (callin == "FeatureDestroyed") state.fallen.erase(feature);
+	if (callin == "FeatureDestroyed") {
+		state.fallen.erase(feature);
+		state.burning.erase(feature);   // R5a: burning until removed
+	}
 	if (callin != "FeaturePreDamaged" || !Hit(feature, lua_toint(L, first + 1))) return 0;
+	Damaged(feature, lua_isnumber(L, first + 4) ? lua_toint(L, first + 4) : -1, gs->GetLuaSimFrame());   // (fid, fdef, team, damage, weaponDef, ...)
 	lua_pushnumber(L, 0);
 	lua_pushnumber(L, 0);
 	return 2;   // DESIGN: the values pushed: no damage, no impulse
