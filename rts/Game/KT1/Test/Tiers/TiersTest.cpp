@@ -90,10 +90,33 @@ KT1_CASE("TIERS-PRF-002-L", "damage on tick 3: awake on 3 and 4") {
 	KT1_CHECK(Has(v, 4));
 }
 
-// near action: awake here every tick from 6 (R1 half rate is the move type's)
-KT1_CASE("TIERS-PRF-002-M", "an enemy within the action distance from tick 5: awake every tick from 6") {
-	const auto v = Run(U, P, 17, [](int f, Facts& e, Live&) { if (f >= 5) e.far = false; });
-	KT1_CHECK(AllFrom(v, 6, 17));
+// near action from its next visit: asleep on 6 and 7, awake here from 8 (R1 half rate is the move type's)
+KT1_CASE("TIERS-PRF-002-M", "an enemy within the action distance from tick 5: asleep until its visit on 8, then awake") {
+	bool farBefore = true;
+	const auto v = Run(U, P, 17, [&farBefore](int f, Facts& e, Live&) {
+		e.far = FarNow(f < 5, farBefore, false, Visit(f + 1, U, P));
+		farBefore = e.far;
+	});
+	KT1_CHECK_MSG(!Has(v, 6) && !Has(v, 7), "between visits it reacts to nothing for itself");
+	KT1_CHECK_MSG(AllFrom(v, 8, 17), "near from its visit on 8");
+}
+
+KT1_CASE("TIERS-STICKY", "far between visits whatever the grid says; the grid decides at the visit") {
+	KT1_CHECK(FarNow(false, true, false, false));    // near by the grid, far before, no visit: still far
+	KT1_CHECK(!FarNow(false, true, false, true));    // its visit: near
+	KT1_CHECK(!FarNow(false, false, false, false));  // not far before: near at once
+	KT1_CHECK(FarNow(true, false, false, false));    // far by the grid
+	KT1_CHECK(!FarNow(true, true, true, false));     // an enemy within its own range: never far
+}
+
+KT1_CASE("TIERS-INRANGE", "an enemy within its own range, or a target: byte 3 on every frame; idle and far: 1 between visits") {
+	Facts f; f.idle = true; f.inRange = true;
+	KT1_CHECK_EQ(int(Byte(f, 3, U, P)), 3);
+	KT1_CHECK_EQ(int(Byte(f, 2, U, P)), 3);
+	Facts g; g.engaged = true;
+	KT1_CHECK_EQ(int(Byte(g, 3, U, P)), 3);
+	Facts h; h.idle = true; h.far = true;
+	KT1_CHECK_EQ(int(Byte(h, 3, U, P)), 1);
 }
 
 KT1_CASE("TIERS-PRF-002-D", "the same inputs update the same frames") {

@@ -24,6 +24,7 @@
 #include "KT1Tiers.h"
 #include "KT1TiersCore.h"
 
+#include "Game/GameHelper.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Data/Config.h"
@@ -73,7 +74,7 @@ namespace Tiers {
 	bool FarVisit(const CUnit* u) {
 		if (!on) return false;
 		const unsigned id = u->id;
-		return id < asleep.size() && asleep[id] == 2 && !u->isDead;
+		return id < asleep.size() && asleep[id] >= 2 && !u->isDead;
 	}
 }
 
@@ -141,6 +142,8 @@ public:
 			const unsigned id = u->id;
 			Snap& s = snaps[id];
 
+			const uint8_t last = (s.unit == u) ? Tiers::asleep[id] : 0;   // last frame's byte (before the snapshot moves on)
+
 			TiersCore::Facts f;
 			f.changed = (s.unit != u || s.pos != u->pos || s.heading != u->heading || s.health != u->health
 				|| s.build != u->buildProgress || s.capture != u->captureProgress || s.team != u->team);
@@ -153,10 +156,19 @@ public:
 			}
 
 			f.idle = Idle(u);
-			if (f.idle && !f.changed) {
-				const float reach = std::max(u->maxRange, u->unitDef->losRadius) + marginElmos;
-				f.far = (nAlly <= 64) && !grid.EnemyWithin(u->pos.x, u->pos.z, reach, enemyMask[u->allyteam]);   // DESIGN: one bit per ally team in a 64-bit mask
-				nIdleNear += !f.far;
+			f.engaged = Engaged(u);
+			if (f.idle) {
+				const float range = std::max(u->maxRange, u->unitDef->losRadius);
+				const bool many = (nAlly > 64);   // DESIGN: one bit per ally team in a 64-bit mask
+				const bool gridNear = many || grid.EnemyWithin(u->pos.x, u->pos.z, range + marginElmos, enemyMask[u->allyteam]);
+				// R7 promotion: an enemy within its own range (sphere test with the target's radius, as weapon range), checked only
+				// where the coarse grid finds an enemy within the action distance
+				f.inRange = !many && gridNear
+					&& CGameHelper::GetClosestEnemyUnitNoLosTest(u, u->pos, range, u->allyteam, true, false) != nullptr;
+				if (!f.changed) {
+					f.far = !many && TiersCore::FarNow(!gridNear, last == 1 || last == 2, f.inRange, TiersCore::Visit(next, id, period));
+					nIdleNear += !f.far;
+				}
 			}
 			const uint8_t byte = TiersCore::Byte(f, next, id, period);
 			Tiers::asleep[id] = byte;
@@ -180,6 +192,15 @@ private:
 		for (const CWeapon* w : u->weapons)
 			if (w->HaveTarget() || w->salvoLeft > 0) return false;
 		return true;
+	}
+
+	// R5: a unit that has a target or fires a salvo is acting on it, not idle: updated on every tick (byte 3)
+	static bool Engaged(const CUnit* u) {
+		if (u->isDead) return false;
+		if (u->HaveTarget()) return true;
+		for (const CWeapon* w : u->weapons)
+			if (w->HaveTarget() || w->salvoLeft > 0) return true;
+		return false;
 	}
 
 	static TiersRule* Self() { return static_cast<TiersRule*>(Registry::Get().Find("Tiers")); }

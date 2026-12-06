@@ -24,8 +24,21 @@ namespace TiersCore {
 	struct Facts {
 		bool idle = false;      // empty queue, not built/stunned/transported/carrying/targeting, no speed, not a builder
 		bool changed = false;   // position, heading, health, progress or team differ from the previous frame end
-		bool far = false;       // no enemy within the action distance
+		bool far = false;       // far from action (FarNow)
+		bool inRange = false;   // an enemy unit within the unit's own range, weapon or sight (exact; R7 promotion)
+		bool engaged = false;   // the unit or a weapon has a target or a salvo under way (R5: acting on a target is not idle)
 	};
+
+	// R7: far from action for the next frame. An enemy within its own range promotes the unit at once, so it is never far.
+	// Otherwise a unit that was far stays far until its next visit, because between visits it reacts to nothing for itself
+	// (case M). At the visit, and for a unit that was not far, the grid decides.
+	inline bool FarNow(bool gridFar, bool farBefore, bool inRange, bool visit) {
+		return !inRange && (gridFar || (farBefore && !visit));
+	}
+
+	// R7 promotion: an idle unit with an enemy within its own range, or a unit acting on a target, is updated on every tick from
+	// the next one. The idle half rate of R1 (SupComHalfRate) does not skip it (case K).
+	inline bool Promoted(const Facts& f) { return f.engaged || (f.idle && f.inRange); }
 
 	// the byte for frame nextFrame
 	inline bool Decide(const Facts& f, int nextFrame, int id, int period) {
@@ -38,8 +51,9 @@ namespace TiersCore {
 		return f.idle && !f.changed && f.far && Visit(nextFrame, id, period);
 	}
 
-	// the per-unit byte for nextFrame: 0 awake, 1 asleep, 2 far and on its visit
+	// the per-unit byte for nextFrame: 0 awake, 1 asleep, 2 far and on its visit, 3 promoted (every tick)
 	inline uint8_t Byte(const Facts& f, int nextFrame, int id, int period) {
+		if (Promoted(f)) return 3;
 		return Decide(f, nextFrame, id, period) ? 1 : (FarVisit(f, nextFrame, id, period) ? 2 : 0);
 	}
 
