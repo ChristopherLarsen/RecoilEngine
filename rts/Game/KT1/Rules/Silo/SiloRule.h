@@ -54,6 +54,7 @@ public:
 	void Frame(int32_t f);
 
 	Core::Silo::State state;
+	float RedirectAngle();                                  // SPC-011 R2 (a test draws it too: PickRedirect)
 	std::vector<Redirected> redirected;         // of this step
 	std::vector<Ended> ended;
 
@@ -79,7 +80,6 @@ private:
 	bool FlyOne(int32_t f, int32_t id, Core::Silo::Icpt& i);
 	void Missiles(int32_t f);
 	void Redirect(int32_t id, Missile& m, int32_t f);
-	float RedirectAngle();                                  // SPC-011 R2 (a test draws it too: PickRedirect)
 	void ShotStep(Missile& m, int32_t f) const;
 	void Defences(int32_t f);
 	void Hit(const Missile& m);
