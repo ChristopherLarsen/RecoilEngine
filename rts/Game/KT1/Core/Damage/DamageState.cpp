@@ -258,6 +258,7 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 // ---- projectiles ----
 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef) {
+	Erase(state.shots, projectile);                                                  // the id's earlier projectile is long gone
 	const WeaponRules* w = defs.Weapon(weaponDef);
 	if (w == nullptr || !w->split || Find(state.children, projectile) != nullptr) return;
 	SplitParent& p = Insert(state.parents, projectile);
@@ -273,7 +274,9 @@ void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32
 }
 
 void ProjectileDestroyed(DamageState& state, int32_t projectile) {
-	Erase(state.shots, projectile);
+	// the shot's memory stays: the engine deals an explosion's damage over the next steps by distance (explosion speed), after the
+	// projectile is gone, and a unit hit then must not get the initial damage or schedule an area shot's pulses again (CMB-006 R5,
+	// R6); a new projectile under this id clears it (ProjectileCreated)
 	Erase(state.parents, projectile);
 	Erase(state.children, projectile);
 }

@@ -153,7 +153,9 @@ KT1_CASE("DMG-CMB-006-R5", "a point shot adds its initial damage on the first hi
 	w.units[1].hp = w.units[2].hp = 1000;
 	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 10, RIFLE, 9, NONE), 0, w).damage, 15.0f);
 	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 10, RIFLE, 9, NONE), 0, w).damage, 10.0f);
-	ProjectileDestroyed(s, 9);                                                  // forgotten with its projectile
+	ProjectileDestroyed(s, 9);                                                  // kept: the explosion's delayed hits still arrive
+	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 10, RIFLE, 9, NONE), 0, w).damage, 10.0f);
+	ProjectileCreated(s, d, 9, 0, RIFLE);                                       // a new projectile under the id: forgotten
 	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 10, RIFLE, 9, NONE), 0, w).damage, 15.0f);
 	s.inSplash = true;                                                          // the bomb's own area hit: damage + initial already
 	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 50, BOMB, 20, NONE), 0, w).damage, 50.0f);
