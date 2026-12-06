@@ -342,7 +342,7 @@ private:
 		lua_getfield(L, 2, "have");
 		if (lua_istable(L, -1)) {
 			for (lua_pushnil(L); lua_next(L, -2) != 0; lua_pop(L, 1))
-				if (lua_israwstring(L, -2) && lua_isnumber(L, -1)) c.have[lua_tostring(L, -2)] = lua_toint(L, -1);
+				if (lua_israwstring(L, -2) && lua_isnumber(L, -1)) { c.have[lua_tostring(L, -2)] = lua_toint(L, -1); c.haveTier[{lua_tostring(L, -2), 1}] = lua_toint(L, -1); }   // tier 1
 		}
 		lua_pop(L, 1);
 		c.effMass = Field(L, 2, "effMass", c.effMass);
