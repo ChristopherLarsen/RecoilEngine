@@ -32,6 +32,17 @@ namespace TiersCore {
 		return f.idle && !f.changed && f.far && !Visit(nextFrame, id, period);
 	}
 
+	// R7: a unit far from action on its tier visit: its tiered work runs, and the idle half rate of R1 (SupComHalfRate) does not
+	// skip it on that frame, so a far unit is updated on every visit (case I: 2, 8, 14), whatever the parity of the visit
+	inline bool FarVisit(const Facts& f, int nextFrame, int id, int period) {
+		return f.idle && !f.changed && f.far && Visit(nextFrame, id, period);
+	}
+
+	// the per-unit byte for nextFrame: 0 awake, 1 asleep, 2 far and on its visit
+	inline uint8_t Byte(const Facts& f, int nextFrame, int id, int period) {
+		return Decide(f, nextFrame, id, period) ? 1 : (FarVisit(f, nextFrame, id, period) ? 2 : 0);
+	}
+
 	// live state read at each hook during the frame (promotion at once)
 	struct Live {
 		bool queueEmpty = true, beingBuilt = false, transported = false, carrying = false, stunned = false;

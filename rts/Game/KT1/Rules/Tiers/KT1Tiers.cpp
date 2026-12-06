@@ -67,7 +67,13 @@ namespace Tiers {
 	bool Asleep(const CUnit* u) {
 		if (!on) return false;
 		const unsigned id = u->id;
-		return id < asleep.size() && asleep[id] != 0 && !u->isDead && !LiveWake(u);
+		return id < asleep.size() && asleep[id] == 1 && !u->isDead && !LiveWake(u);
+	}
+
+	bool FarVisit(const CUnit* u) {
+		if (!on) return false;
+		const unsigned id = u->id;
+		return id < asleep.size() && asleep[id] == 2 && !u->isDead;
 	}
 }
 
@@ -147,9 +153,9 @@ public:
 				f.far = (nAlly <= 64) && !grid.EnemyWithin(u->pos.x, u->pos.z, reach, enemyMask[u->allyteam]);   // DESIGN: one bit per ally team in a 64-bit mask
 				nIdleNear += !f.far;
 			}
-			const bool sleep = TiersCore::Decide(f, next, id, period);
-			Tiers::asleep[id] = sleep;
-			nAsleep += sleep;
+			const uint8_t byte = TiersCore::Byte(f, next, id, period);
+			Tiers::asleep[id] = byte;
+			nAsleep += (byte == 1);
 		}
 		if (frame % 300 == 0)   // DESIGN: log period, a frame count (SIM-10HZ stage 0)
 			LOG("[KT1TIERS] f=%d asleep %d idle-near %d of %d", frame, nAsleep, nIdleNear, nTotal);

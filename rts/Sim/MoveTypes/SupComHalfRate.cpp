@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
@@ -79,7 +80,7 @@ bool SupComHalfRate::SkipGround(CUnit* u)
 	const bool idle = UnitIdle(u) && u->speed.w == 0.0f && mt->SupComQuiet();
 	const bool half = Half(u, idle);
 	Tally(true, half);
-	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0;
+	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0 && !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
 	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
@@ -95,7 +96,8 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 		&& u->pos.y == amtGetGroundHeightFuncs[u->unitDef->canSubmerge](u->pos.x, u->pos.z);   // the height UpdateLanded settles to
 	const bool half = Half(u, rest);
 	Tally(false, half);
-	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0;   // PRF-002 v1 R1: updated when tick + id is even
+	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0   // PRF-002 v1 R1: updated when tick + id is even
+		&& !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
 	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
@@ -125,6 +127,7 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES) && odd;
 		skip = skip && odd;
 	}
+	if (KT1::Tiers::FarVisit(u)) { skip = false; sleep = false; }   // KT1 hook: Tiers (R7: a far unit's visit runs every pass; the sleep run keeps counting)
 	u->supcomState->supcomSleep = sleep;
 	u->supcomState->supcomPlanSkip = skip;
 	if (BitsOn() && u->id >= 0 && u->id < (int)bits.size())   // each unit its own entry: safe in the parallel pass

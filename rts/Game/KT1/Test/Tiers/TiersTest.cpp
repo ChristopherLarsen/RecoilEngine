@@ -59,6 +59,16 @@ KT1_CASE("TIERS-PRF-002-I", "no events: updated on 2, 8 and 14 only") {
 	KT1_CHECK((v == std::vector<int>{2, 8, 14}));
 }
 
+KT1_CASE("TIERS-FARVISIT", "the byte: 1 asleep between visits, 2 on a far visit, 0 when near or not idle") {
+	Facts far; far.idle = true; far.far = true;
+	KT1_CHECK_EQ(int(Byte(far, 2, U, P)), 2);   // (2 + 4) % 6 == 0: the visit
+	KT1_CHECK_EQ(int(Byte(far, 3, U, P)), 1);
+	Facts near = far; near.far = false;
+	KT1_CHECK_EQ(int(Byte(near, 2, U, P)), 0);
+	Facts busy = far; busy.idle = false;
+	KT1_CHECK_EQ(int(Byte(busy, 2, U, P)), 0);
+}
+
 KT1_CASE("TIERS-PRF-002-J", "an order at tick 5: updated every tick from it (the queue is live)") {
 	const auto v = Run(U, P, 17, [](int f, Facts& e, Live& l) { if (f >= 5) { l.queueEmpty = false; e.idle = false; } });
 	KT1_CHECK_MSG(AllFrom(v, 6, 17), "every tick from 6");
