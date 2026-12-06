@@ -265,7 +265,10 @@ void Commander::BuildDefs() {
 }
 
 void Commander::LuaPasses(std::vector<LuaPass>& out) const {
-	const std::vector<int32_t> shot = {static_cast<int32_t>(state.values.shot.weapon)};
+	// the registry lists the passes before Start() (BuildDefs): read the shot's weapon now, or the shot pass is never listed and no shot is
+	// watched (CMD-005 B to J, CMD-011-C, ORD-010-K: no impact, no hit; as AirAttack, MOV-016)
+	const WeaponDef* wd = weaponDefHandler->GetWeaponDef("hum_cmd_shot");
+	const std::vector<int32_t> shot = {wd != nullptr ? static_cast<int32_t>(wd->id) : static_cast<int32_t>(Doors::NO_UNIT)};
 	out.push_back({CORE, -10, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "UnitPreDamaged"}, {}, {}});   // DESIGN: the gadget layer
 	out.push_back({DEATH, 0, {"UnitDestroyed"}, {}, {}});
 	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitDestroyed"}, {}, {}});
