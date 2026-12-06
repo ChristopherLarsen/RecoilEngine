@@ -35,7 +35,11 @@ inline Units Band(const Units& own, const Units& before, bool shift) {
 struct Mods { bool shift = false, ctrl = false; };
 template<class Kind>
 Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const Units& all, const Units& shown) {
-	if (twice && !mods.shift && !mods.ctrl) return shown;         // SEL-004
+	if (twice && !mods.shift && !mods.ctrl) {                    // SEL-004: the clicked unit is in view, whatever the culling says
+		Units out = shown;
+		if (!Has(out, u)) out.push_back(u);
+		return out;
+	}
 	if (mods.ctrl && mods.shift) {
 		Units out;
 		if (Has(before, u)) {                                     // R4

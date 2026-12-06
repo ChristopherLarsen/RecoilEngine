@@ -429,7 +429,7 @@ std::vector<int> Carried(lua_State* L, int id) {
 }
 bool Drawn(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
-	return unit != nullptr && !unit->noDraw && camera->InView(unit->drawMidPos, unit->GetDrawRadius());
+	return unit != nullptr && !unit->noDraw && CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER)->InView(unit->drawMidPos, unit->GetDrawRadius());
 }
 std::optional<int> UnitAt(int x, int y) {
 	if (x < 0 || x >= globalRendering->viewSizeX || y < 0 || y >= globalRendering->viewSizeY) return std::nullopt;
