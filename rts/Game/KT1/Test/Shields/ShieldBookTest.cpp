@@ -165,6 +165,26 @@ KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the exp
 	KT1_CHECK(b.blasts.empty() && b.byShooter.empty());
 }
 
+KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blast of its own, by its own amount, not the shot's blast") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	const float out[3] = {110, 0, 0};
+	b.Exploded(s, SHELL, out, 7, 1, NONE, 10, w);                               // the shot: the bubble takes it all
+	bool stopped = false;
+	const float in[3] = {10, 0, 0};
+	b.FollowUp(s, SHELL, in, 30, 50, 7, 1, 12, w);                              // a pulse centred inside: shelters nothing (R4)
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 50, 12, stopped, w, w), 50.0f);
+	b.FollowUp(s, SHELL, out, 30, 5000, 7, 1, 13, w);                           // outside, more than the bubble has left (R8)
+	const float got = b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 5000, 13, stopped, w, w);
+	KT1_CHECK(got > 0 && got < 5000);
+	b.FollowUp(s, SHELL, out, 30, 50, 7, 1, 14, w);                             // the bubble is down: the next pulse in full
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 50, 14, stopped, w, w), 50.0f);
+}
+
 KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier and cargo; CMB-011 the excess") {
 	ShieldState s = Make();
 	ShieldBook b = Book();

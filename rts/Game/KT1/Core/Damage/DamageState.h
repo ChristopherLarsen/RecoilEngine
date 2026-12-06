@@ -130,6 +130,9 @@ public:
 	virtual void AddDamage(int32_t unit, float amount, int32_t attacker, int32_t weaponDef) = 0;   // Spring.AddUnitDamage
 	virtual void ClearBlocking(int32_t unit) = 0;                   // SetUnitBlocking(unit, false, false, false)
 	virtual void Show(const DotTick& tick) = 0;
+	// CMB-006 v5 R6, CMB-022 v4 R3, R4: a pulse or a later stage is an area hit of its own for the bubbles (CMB-010 R4, R8):
+	// called before its damage, which the shields then shelter by it
+	virtual void FollowUpShield(int32_t, const float (&)[3], float, float, int32_t) {}
 	virtual void HitEffect(int32_t weaponDef, const float (&pos)[3]) = 0;   // the second stage's look (GG.Fx.Spawn)
 	// split torpedoes
 	virtual bool ProjectilePosition(int32_t projectile, float (&pos)[3]) = 0;     // false: gone
@@ -150,6 +153,8 @@ struct ShotMemory {
 	bool first = false;                 // a point hit: the initial damage was counted
 	bool dot = false;                   // an area shot's pulses were scheduled
 	std::vector<int32_t> hit;           // an area shot: the units that had the initial damage
+	bool impact = false;                // an area shot with pulses: where it exploded (CMB-006 v5 R6: the pulses' centre)
+	float at[3] = {};
 };
 
 // a split torpedo before and after it enters the water
@@ -198,6 +203,8 @@ void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t proje
 // check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would
 void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step);
 void ProjectileDestroyed(DamageState& state, int32_t projectile);
+// Explosion: where an area shot with pulses exploded (before its damage)
+void ExplosionAt(DamageState& state, const DamageDefs& defs, int32_t weaponDef, int32_t projectile, const float (&pos)[3]);
 
 void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, World& world);
 void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t step, World& world);

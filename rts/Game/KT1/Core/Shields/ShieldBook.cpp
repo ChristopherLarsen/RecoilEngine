@@ -89,6 +89,14 @@ void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3
 	byShooter[{weapon, owner}] = *b;
 }
 
+void ShieldBook::FollowUp(ShieldState& state, int32_t weapon, const float (&p)[3], float r, float amount, int32_t owner,
+		int32_t ownerAlly, int32_t step, ShieldWorld& world) {
+	const ShotDef* w = Shot(weapon);
+	if (w == nullptr || !w->area || state.shields.empty() || !(amount > 0)) return;
+	const Blast& b = NewBlast(state, BlastKey{BlastKey::Exploded, weapon, owner, step}, p, r, amount, w->dtype, ownerAlly, owner, step, world);
+	byShooter[{weapon, owner}] = b;
+}
+
 void ShieldBook::Expire(int32_t step) {
 	std::erase_if(blasts, [step](const auto& kv) { return kv.second.step < step - BLAST_KEEP; });
 	std::erase_if(byShooter, [step](const auto& kv) { return kv.second.step < step - BLAST_KEEP; });

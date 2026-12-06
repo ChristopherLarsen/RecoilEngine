@@ -162,10 +162,12 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 		if (w->dotTime > 0 && w->dotPulses >= MIN_PULSES && !state.inDot && !w->patternDot && hit.projectile >= 0) {
 			ShotMemory* seen = Find(state.shots, hit.projectile);
 			if (!(w->radius > 0 && seen != nullptr && seen->dot)) {
-				Insert(state.shots, hit.projectile).dot = true;                                // an area shot pulses once (a point shot each hit, as the Lua)
+				ShotMemory& m = Insert(state.shots, hit.projectile);
+				m.dot = true;                                                                  // an area shot pulses once (a point shot each hit, as the Lua)
 				const float gap = w->dotTime / (w->dotPulses - 1);          // CMB-006 R6
 				float pos[3] = {};
-				world.Position(hit.unit, pos);
+				if (w->radius > 0 && m.impact) { pos[0] = m.at[0]; pos[1] = m.at[1]; pos[2] = m.at[2]; }   // v5: the impact point
+				else world.Position(hit.unit, pos);
 				for (int32_t i = 1; static_cast<float>(i) <= w->dotPulses - 1; ++i) {
 					DotPulse p;
 					p.atStep = After(step, static_cast<float>(i) * gap, params.stepsPerSecond);
@@ -257,6 +259,14 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 
 // ---- projectiles ----
 
+void ExplosionAt(DamageState& state, const DamageDefs& defs, int32_t weaponDef, int32_t projectile, const float (&pos)[3]) {
+	const WeaponRules* w = defs.Weapon(weaponDef);
+	if (projectile < 0 || w == nullptr || !(w->radius > 0) || !(w->dotTime > 0) || w->dotPulses < MIN_PULSES || w->patternDot) return;
+	ShotMemory& m = Insert(state.shots, projectile);
+	m.impact = true;
+	m.at[0] = pos[0]; m.at[1] = pos[1]; m.at[2] = pos[2];
+}
+
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef) {
 	Erase(state.shots, projectile);                                                  // the id's earlier projectile is long gone
 	const WeaponRules* w = defs.Weapon(weaponDef);
@@ -294,7 +304,10 @@ void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, Worl
 		state.inDot = true;
 		if (p.area) {
 			units.clear();
-			if (w != nullptr) world.UnitsInSphere(p.pos, w->radius, units);
+			if (w != nullptr) {
+				world.FollowUpShield(p.weaponDef, p.pos, w->radius, p.amount, p.attacker);   // CMB-006 v5 R6
+				world.UnitsInSphere(p.pos, w->radius, units);
+			}
 			for (const int32_t v : units)
 				if (v != p.attacker || (w != nullptr && w->selfDamage))                  // CMB-006 R3: never the firing unit
 					world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
@@ -370,6 +383,7 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 		if (step < p.atStep) { keep.push_back(p); continue; }
 		state.inStage = true;
 		units.clear();
+		world.FollowUpShield(p.weaponDef, p.pos, p.radius, p.amount, p.attacker);    // CMB-022 v4 R3, R4
 		world.UnitsInCylinder(p.pos[0], p.pos[2], p.radius, units);
 		for (const int32_t v : units) world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
 		state.inStage = false;

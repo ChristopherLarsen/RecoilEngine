@@ -506,6 +506,9 @@ public:
 	bool NativeRoom(int32_t unit, float& room, float& max) const { return SH::Room(state, unit, room, max); }
 	float NativeTopUp(int32_t unit, float amount) { return SH::TopUp(state, unit, amount, gs->frameNum); }
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
+	void NativeFollowUp(int32_t weapon, const float (&p)[3], float radius, float amount, int32_t owner) {
+		book.FollowUp(state, weapon, p, radius, amount, owner, AllyOf(owner), gs->frameNum, world);
+	}
 
 private:
 	static int LShelter(lua_State* L) {
@@ -650,6 +653,9 @@ int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTea
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind) : 0;
 }
 float Shelter(int32_t blast, int32_t unit, float damage) { return Active() ? ShieldsRule::Live()->NativeShelter(blast, unit, damage) : damage; }
+void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner) {
+	if (ShieldsRule* r = ShieldsRule::Live()) r->NativeFollowUp(weaponDef, pos, radius, amount, owner);
+}
 bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
 bool Room(int32_t unit, float& room, float& max) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max); }

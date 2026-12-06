@@ -360,6 +360,7 @@ private:
 			if (wdID < 0) return false;
 			const float pos[3] = {p.pos.x, p.pos.y, p.pos.z};
 			const int32_t attacker = p.owner != nullptr ? p.owner->id : NONE;
+			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), pos);   // before its damage: the pulses' centre
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
 			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum);      // cmb_impact_patterns (-9)
 			return false;

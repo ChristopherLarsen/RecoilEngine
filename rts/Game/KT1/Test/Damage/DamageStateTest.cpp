@@ -15,7 +15,7 @@ using namespace KT1::Core::Damage;
 
 namespace {
 
-constexpr int32_t RIFLE = 0, BOMB = 1, FIRE = 2, TWO = 3, TORP = 4, PLAIN = 5;   // weapon defs
+constexpr int32_t RIFLE = 0, BOMB = 1, FIRE = 2, TWO = 3, TORP = 4, PLAIN = 5, ADOT = 6;   // weapon defs
 constexpr int32_t TANK = 0, WALL = 1, ROCK = 2;                                  // unit defs: profiled, unprofiled, not damageable
 
 struct FakeUnit { int32_t team = 0; float hp = 100, maxHp = 100; float pos[3] = {}; bool dead = false; };
@@ -27,6 +27,8 @@ struct FakeWorld : World {
 	struct Add { int32_t unit; float amount; int32_t attacker; int32_t wd; };
 	std::vector<Add> adds;
 	std::vector<DotTick> ticks;
+	struct Follow { int32_t wd; float pos[3]; float radius, amount; int32_t attacker; };
+	std::vector<Follow> follows;
 	int hitFx = 0;
 	std::map<int32_t, std::array<float, 3>> proPos;
 	int32_t nextId = 100;
@@ -60,6 +62,9 @@ struct FakeWorld : World {
 	void AddDamage(int32_t u, float amount, int32_t attacker, int32_t wd) override { adds.push_back({u, amount, attacker, wd}); }
 	void ClearBlocking(int32_t) override {}
 	void Show(const DotTick& t) override { ticks.push_back(t); }
+	void FollowUpShield(int32_t wd, const float (&p)[3], float r, float amount, int32_t attacker) override {
+		follows.push_back({wd, {p[0], p[1], p[2]}, r, amount, attacker});
+	}
 	void HitEffect(int32_t, const float (&)[3]) override { hitFx += 1; }
 	bool ProjectilePosition(int32_t p, float (&out)[3]) override {
 		auto it = proPos.find(p);
@@ -83,7 +88,7 @@ struct FakeWorld : World {
 
 DamageDefs Defs() {
 	DamageDefs d;
-	d.weapons.resize(6);
+	d.weapons.resize(7);
 	WeaponRules& rifle = d.weapons[RIFLE];
 	rifle.rules = true; rifle.damage = 10; rifle.initial = 5;
 	WeaponRules& bomb = d.weapons[BOMB];
@@ -97,6 +102,8 @@ DamageDefs Defs() {
 	torp.split = true; torp.splitCount = 3; torp.selfDestructS = 1;
 	WeaponRules& plain = d.weapons[PLAIN];
 	plain.rules = true; plain.damage = 6; plain.dotTime = 1; plain.dotPulses = 3;
+	WeaponRules& adot = d.weapons[ADOT];
+	adot.rules = true; adot.damage = 10; adot.initial = 30; adot.radius = 24; adot.dotTime = 2; adot.dotPulses = 5;
 	d.units.resize(3);
 	d.units[TANK].profiled = true;
 	d.units[ROCK].damageable = false;
@@ -194,6 +201,33 @@ KT1_RATE_CASE("DMG-CMB-006-R6", "damage over time: pulses - 1 more hits spaced o
 	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);                           // gone: no more damage
 	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 2);                          // the look still ticks
 	KT1_CHECK(s.dots.empty());
+}
+
+KT1_RATE_CASE("DMG-CMB-006-V5-R6", "an area shot's pulses: centred on its impact point, once for all its hits, each a blast of its own for the bubbles") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(sps);
+	w.units[1] = {}; w.units[1].hp = 1000; w.units[1].pos[0] = 20;            // inside the radius (24) of the impact at 0
+	const float at[3] = {0, 0, 0};
+	ExplosionAt(s, d, ADOT, 9, at);
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, TANK, 0, 10, ADOT, 9, NONE), 0, w).damage, 40.0f);
+	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 4);
+	KT1_CHECK_EQ(s.dots[0].pos[0], 0.0f);                                       // the impact point, not the unit
+	ProjectileDestroyed(s, 9);
+	w.units[3] = {}; w.units[3].hp = 1000; w.units[3].pos[0] = -20;
+	KT1_CHECK_EQ(Chain(s, d, p, H(3, TANK, 0, 10, ADOT, 9, NONE), 1, w).damage, 40.0f);   // the engine's later hit: its initial, no second stream
+	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 4);
+	w.units[2] = {}; w.units[2].hp = 1000; w.units[2].pos[0] = 30;            // beyond the radius from the impact (within it from unit 1)
+	RunDotPulses(s, d, s.dots[0].atStep, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 2);                          // units 1 and 3, not 2
+	for (const auto& a : w.adds) KT1_CHECK(a.unit != 2 && a.amount == 10.0f);
+	KT1_CHECK_EQ(static_cast<int>(w.follows.size()), 1);
+	KT1_CHECK(w.follows[0].wd == ADOT && w.follows[0].pos[0] == 0.0f && w.follows[0].radius == 24.0f && w.follows[0].amount == 10.0f);
+	const float at2[3] = {0, 0, 0};
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at2, NONE, 10));
+	RunPatternPulses(s, d, s.stages[0].atStep, w);
+	KT1_CHECK_EQ(static_cast<int>(w.follows.size()), 2);                       // a later stage: a blast of its own too
+	KT1_CHECK(w.follows[1].wd == TWO && w.follows[1].amount == 75.0f && w.follows[1].radius == 20.0f);
 }
 
 KT1_CASE("DMG-CMB-008-R2", "a hit that leaves less than the threshold kills: at least the health is dealt and the kill is recorded") {
