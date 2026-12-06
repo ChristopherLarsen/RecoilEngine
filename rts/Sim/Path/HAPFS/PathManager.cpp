@@ -14,6 +14,7 @@
 #include "PathMemPool.h"
 #include "PathSearch.h"
 #include "SupComPathBatch.h"
+#include "SupComPathStats.h"
 #include <optional>
 #include "Registry.h"
 #include "Map/MapInfo.h"
@@ -843,6 +844,9 @@ void CPathManager::Update()
 		SCOPED_TIMER("Sim::PathRequests");
 
 		auto pathSearchView = registry.view<PathSearch>();
+		// supcom (SupComPathStats.h, PTH-005-H): this frame's queued requests and the wall time of their planning
+		const int statRequests = int(pathSearchView.size());
+		const spring_time statStart = spring_gettime();
 		const auto pathSearchFn = [this, &pathSearchView](int idx){
 			entt::entity searchEntity = pathSearchView.begin()[idx];
 
@@ -886,6 +890,7 @@ void CPathManager::Update()
 
 		// Clear out the search entities.
 		for ( entt::entity entity : pathSearchView ) { registry.destroy(entity); }
+		SupComPathStats::Record(gs->frameNum, statRequests, (spring_gettime() - statStart).toMilliSecsf(), 0);
 	}
 }
 

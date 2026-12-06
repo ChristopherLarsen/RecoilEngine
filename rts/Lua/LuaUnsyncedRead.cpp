@@ -3,6 +3,7 @@
 #include "LuaUnsyncedRead.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "Game/UI/SupComMiniMapZoom.h"
+#include "Sim/Path/HAPFS/SupComPathStats.h"
 
 #include "LuaConfig.h"
 #include "LuaInclude.h"
@@ -136,6 +137,7 @@ bool LuaUnsyncedRead::PushEntries(lua_State* L)
 	REGISTER_LUA_CFUNC(GetMiniMapDualScreen);
 	REGISTER_LUA_CFUNC(GetMiniMapRotation);
 	SupComMiniMapZoom::PushUnsyncedRead(L); // supcom: GetMiniMapZoom, MiniMapToWorld, WorldToMiniMap
+	SupComPathStats::PushUnsyncedRead(L); // supcom: SupComPathRequestStats (PTH-005-H)
 	REGISTER_LUA_CFUNC(GetSelectionBox);
 	REGISTER_LUA_CFUNC(IsAboveMiniMap);
 	REGISTER_LUA_CFUNC(IsGUIHidden);
