@@ -416,11 +416,10 @@ void Brain::Task(Team& t, int unit) {
 	const bool isCu = KindOf(unit) == Kind::Cu;
 	if (time < A.open_delay) {
 		// AI-001 R1: the command unit has an order by 8 s while the level still holds its first build to open_delay
-		// (AI-009 v2): it walks to its first generator's place meanwhile. The same place each second (Spot is
-		// deterministic), so the repeated order changes nothing; no new state.
-		Vec b;
-		if (isCu && o.Any(Kind::Gen) && Spot(o.First(Kind::Gen), t.gx, t.gz, 700, b))   // DESIGN: GenNear's reach
-			Give(t, unit, CMD_MOVE, {b.x, b.y, b.z}, "open_walk");
+		// (AI-009 v2): it walks to its base centre meanwhile (the same point each second: no new state). Not to the
+		// generator's own place: standing on it put the first structure at 18.4 s, not 14 (L15583)
+		if (isCu && o.Any(Kind::Gen))
+			Give(t, unit, CMD_MOVE, {t.gx, world.Height(t.gx, t.gz), t.gz}, "open_walk");
 		t.retask[unit] = f + static_cast<float>(config.fps);
 		return;
 	}
