@@ -145,7 +145,7 @@ void GatedMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 void BeamScorchMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	const BeamScorch& b = w.beamScorch;
 	if (!b.on || in.owner < 0) return;
-	const float ground = Ground(env, in.pos.x, in.pos.z);
+	const float ground = env.world.groundHeight(env.world.ctx, in.pos.x, in.pos.z);
 	if (!(ground > 0 && in.pos.y - ground < env.config.core.gate_land_slack + b.size * 0.5f)) return;
 	const int64_t key = static_cast<int64_t>(in.owner) * CONTACT_KEY_UNIT + in.weaponDef;
 	std::vector<BeamLast>& last = env.state.beamMark;
