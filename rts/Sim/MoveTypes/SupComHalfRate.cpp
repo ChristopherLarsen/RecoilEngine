@@ -20,7 +20,7 @@
 #include "System/SupComSimSwitch.h"
 
 namespace {
-	constexpr int IDLE_FRAMES = 0;    // PRF-002 v1 R2: idle from the tick after an update that shows no change
+	constexpr int IDLE_FRAMES = 1;    // PRF-002 v3 R2: the update that shows no change runs; idle (half rate) from the next tick
 	constexpr int HIT_FRAMES = 1;     // PRF-002 v1 R4: damage wakes the unit for the next tick
 	constexpr int SLEEP_FRAMES = 30;  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
 
@@ -111,7 +111,8 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		const CGroundMoveType* mt = static_cast<const CGroundMoveType*>(u->moveType);
 		skip = u->health == u->supcomState->supcomLastHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding() && !u->IsFalling()
 			&& u->GetTransporter() == nullptr && !u->requestRemoveUnloadTransportId && u->commandAI != nullptr && u->commandAI->commandQue.empty()
-			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES && u->speed.w == 0.0f && mt->SupComPlanQuiet();
+			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES && u->speed.w == 0.0f && mt->SupComPlanQuiet()
+			&& u->supcomState->supcomIdleRun >= IDLE_FRAMES;   // PRF-002 v3 R2: idle only once SkipGround has seen an update with no change
 	}
 	bool sleep = false;
 	if (sleepOn) {
