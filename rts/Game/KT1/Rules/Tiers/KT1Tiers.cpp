@@ -158,12 +158,16 @@ public:
 			f.idle = Idle(u);
 			f.engaged = Engaged(u);
 			if (f.idle) {
-				const float range = std::max(u->maxRange, u->unitDef->losRadius);
+				// the unit's own range: its longest weapon or its live sight radius (elmos; a Lua ChangeLos counts)
+				const float range = std::max(u->maxRange, static_cast<float>(u->losRadius));
 				const bool many = (nAlly > 64);   // DESIGN: one bit per ally team in a 64-bit mask
 				const bool gridNear = many || grid.EnemyWithin(u->pos.x, u->pos.z, range + marginElmos, enemyMask[u->allyteam]);
-				// R7 promotion: an enemy within its own range (sphere test with the target's radius, as weapon range), checked only
-				// where the coarse grid finds an enemy within the action distance
-				f.inRange = !many && gridNear
+				// R7 promotion: an enemy within its own range (sphere test that counts the enemy's radius, as weapon range). The exact
+				// test runs only where the coarse grid finds an enemy within the range plus the largest unit radius, so a large enemy
+				// whose edge is in range is never missed by the grid
+				const bool gridGate = gridNear
+					|| grid.EnemyWithin(u->pos.x, u->pos.z, range + std::max(marginElmos, unitHandler.MaxUnitRadius()), enemyMask[u->allyteam]);
+				f.inRange = !many && gridGate
 					&& CGameHelper::GetClosestEnemyUnitNoLosTest(u, u->pos, range, u->allyteam, true, false) != nullptr;
 				if (!f.changed) {
 					f.far = !many && TiersCore::FarNow(!gridNear, last == 1 || last == 2, f.inRange, TiersCore::Visit(next, id, period));
