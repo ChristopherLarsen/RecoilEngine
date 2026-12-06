@@ -91,6 +91,7 @@ public:
 	float PowerScale(int32_t team) const;
 	Amounts TotalDrawn(int32_t team) const;                // all settles
 	Amounts RequestedDrawn(int32_t team) const;            // the last settle: what requests drew
+	Amounts RequestedAsked(int32_t team, UnitId unit = NO_UNIT) const;   // the last settle: what requests asked (NO_UNIT: the whole army)
 	Amounts OverflowGiven(int32_t team) const;             // the last settle's
 	Spend SpendOf(int32_t team) const;
 
