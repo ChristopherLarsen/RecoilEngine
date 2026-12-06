@@ -23,8 +23,9 @@ namespace SupComHalfRate {
 	bool PlanOffTick(CUnit* u);
 	/// DESIGN (far-view proposal, coordinator 2026-11-26; beyond PRF-002 v1's period 2): a ground unit idle by the test of
 	/// PlanOffTick and not moved for SLEEP_FRAMES frames in a row sleeps: plan, pre-collision step, its own collision
-	/// detection and serial update are all skipped every frame. An order, damage, speed, a skid or a change of position (a
-	/// push found by a moving unit's collision test) wakes it the same frame. Switch: mod option supcommovesleep (default
+	/// detection and serial update are all skipped on its odd frames (tick + id odd) and all run on the even ones: the cap of
+	/// owner 2026-12-06, a unit is skipped at most one tick in a row. An order, damage, speed, a skid or a change of position
+	/// (a push found by a moving unit's collision test) wakes it the same frame. Switch: mod option supcommovesleep (default
 	/// on). Set by PlanOffTick; read by the other passes.
 	bool Asleep(const CUnit* u);
 	/// CSupComAirMoveType, landed: true = skip this frame's UpdateLanded (at rest, not the unit's 16th frame)

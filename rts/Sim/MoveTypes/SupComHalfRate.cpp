@@ -119,8 +119,10 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		const bool still = skip && u->pos == u->supcomState->supcomSleepPos;
 		u->supcomState->supcomSleepRun = still ? std::min(u->supcomState->supcomSleepRun + 1, SLEEP_FRAMES) : 0;
 		u->supcomState->supcomSleepPos = u->pos;
-		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES);
-		skip = skip && (odd || sleep);
+		// cap (owner 2026-12-06): a unit is skipped at most one tick in a row and processed in full on the next, so a sleeper
+		// skips its passes on the odd ticks only (tick + id odd, as the half rate) and runs every pass on the even ones
+		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES) && odd;
+		skip = skip && odd;
 	}
 	u->supcomState->supcomSleep = sleep;
 	u->supcomState->supcomPlanSkip = skip;

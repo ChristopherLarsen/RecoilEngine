@@ -161,7 +161,9 @@ private:
 	// inputs: its leave lags read only the state it wrote, and seen/contact from that state give the same state again, so the
 	// skipped decision would have sent no event, written no LOS and changed nothing. Memos are not saved: after a load or Start
 	// every pair is decided again. Answers and events are the same with the skip off.
-	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; };
+	// Cap (owner 2026-12-06): a pair is skipped at most once in a row; a pair skipped at its last visit is decided in full at the
+	// next one (skipped), so an unchanged pair is decided at least on every second visit.
+	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; bool skipped = false; };
 	static constexpr unsigned char M_SUB = 1, M_SONAR = 2, M_CLOAK = 4;   // DESIGN: Memo bits
 	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
 	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
@@ -235,9 +237,10 @@ private:
 				bits = (sub ? M_SUB : 0) | (sonarCase != 0 ? M_SONAR : 0) | (r.cloak ? M_CLOAK : 0);
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
-				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d && m->bits == bits
-					&& SupComIntIndex::Latest(probe, x, z, latest) && m->sg == SupComIntIndex::StructGen() && latest <= m->at) {
+				if (!m->skipped && s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
+					&& m->bits == bits && SupComIntIndex::Latest(probe, x, z, latest) && m->sg == SupComIntIndex::StructGen() && latest <= m->at) {
 					++nSkip;
+					m->skipped = true;                                 // cap: decided in full at its next visit
 					continue;                                          // as deciding again: no change (s.set is already true)
 				}
 				++nDecide;
