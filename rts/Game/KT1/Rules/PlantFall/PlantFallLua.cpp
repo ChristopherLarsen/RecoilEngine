@@ -3,6 +3,7 @@
 //   Values(sink low, high, no fire low, high: seconds; remove steps, spread, depth, tip, steps a second, singles, sink steps)
 //   Def(def, kind 1 single | 2 cluster, depth, biome)   Singles(biome | nil: any, { defs })
 //   Created(fid)  Destroyed(fid)  Hit(fid, def) -> a plant   Fall(fid, ux, uz)  Break(fid)  Frame(f, { unit, fid, ... } | nil)
+//   Fall(fid, ux, uz, felling?)  Burning(fid) -> burning, fire end step  BurningCount()
 //   CanIgnite(fid)  State(fid) -> at, sink at, gone at, no fire at, ux, uz | nil   Counts() -> fallen, broken   IsPlant(def)
 
 #include <string>
@@ -31,7 +32,14 @@ int Int(lua_State* L, int i) { return luaL_checkint(L, i); }
 float Num(lua_State* L, int i) { return luaL_checkfloat(L, i); }
 int Push(lua_State* L, float v) { lua_pushnumber(L, v); return 1; }
 int Yes(lua_State* L, bool v) { lua_pushboolean(L, v); return 1; }
-int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1), Num(L, A2), Num(L, A3), gs->GetLuaSimFrame()); return 0; }
+int LFall(lua_State* L) { Self(L)->Fall(Int(L, A1), Num(L, A2), Num(L, A3), gs->GetLuaSimFrame(), lua_toboolean(L, A3 + 1) != 0); return 0; }
+int LBurning(lua_State* L) {   // (fid) -> burning, the step its fire ends (0: ended) | nil
+	const PlantFall* r = Self(L);
+	const auto it = r->state.burning.find(Int(L, A1));
+	if (it == r->state.burning.end()) return Yes(L, false);
+	return Yes(L, true) + Push(L, static_cast<float>(it->second));
+}
+int LBurningCount(lua_State* L) { return Push(L, static_cast<float>(Self(L)->state.burning.size())); }
 int LBreak(lua_State* L) {
 	const std::vector<int32_t> list = Self(L)->Break(Int(L, A1));
 	lua_createtable(L, static_cast<int>(list.size()), 0);
@@ -61,7 +69,8 @@ int LIsPlant(lua_State* L) { return Yes(L, Self(L)->state.DefOf(Int(L, A1)) != n
 } // namespace
 
 void PlantFall::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Fall", LFall}, {"Break", LBreak}, {"CanIgnite", LCanIgnite}, {"State", LState}, {"Counts", LCounts}, {"IsPlant", LIsPlant}};
+	static constexpr luaL_Reg DOORS[] = {{"Fall", LFall}, {"Break", LBreak}, {"CanIgnite", LCanIgnite}, {"State", LState}, {"Counts", LCounts}, {"IsPlant", LIsPlant},
+		{"Burning", LBurning}, {"BurningCount", LBurningCount}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

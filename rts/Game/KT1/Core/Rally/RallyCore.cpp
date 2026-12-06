@@ -17,6 +17,8 @@ constexpr Num HALF_SQUARE = 4;               // PARITY:engine SQUARE_SIZE / 2 (o
 constexpr Num ENGINE_NEAR = 256;             // DESIGN (ord_rally.lua ENGINE_NEAR, pin 6db14bea13: free spots 140-180 out)
 constexpr Num LAUNCH_NEAR = 160;             // DESIGN (ord_rally.lua LAUNCH_NEAR, T36: 96 out)
 constexpr Num EXIT_CLEAR = 4;                // PLACEHOLDER (ord_rally.lua EXIT_CLEAR, elmos past the factory's front edge)
+constexpr Num DEFAULT_RALLY_AHEAD = static_cast<Num>(5.0);   // PARITY G0-FACEXIT [default_rally].offset_ahead (map units, FAC-002 v7 R8a)
+constexpr Num MOVE_OFF_END = static_cast<Num>(2.5);         // PARITY G0-FACEXIT [exit_leg].move_off_end_offset (map units from the centre, FAC-002 v7 R8b)
 constexpr int32_t WAYPOINT_CMD = 39401;      // DESIGN (the orders gadget's waypoint step, ord_rally.lua 39401)
 
 Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }
@@ -92,9 +94,9 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 	const Num facDepth = static_cast<Num>((f.facing % 2 == 0) ? f.facZsize : f.facXsize) * HALF_SQUARE;   // DESIGN: even facing (south, north) uses the z size (engine facing codes)
 	const Num outLen = facDepth + static_cast<Num>(std::max(f.unitXsize, f.unitZsize)) * HALF_SQUARE + EXIT_CLEAR;
 	std::vector<RallyOrder> orders;
-	orders.push_back(at(0, outLen));   // the step out of the front
 	int32_t nExit = 1;
 	if (!f.rally.empty()) {
+		orders.push_back(at(0, outLen));   // the step out of the front
 		const RallyOrder& r1 = f.rally[0];
 		if (!f.points.empty() && r1.point) {   // ECO-012 v10 R3d: the exit point nearest the first rally point
 			bool has = false;
@@ -119,8 +121,25 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 			const bool valid = i < f.guardValid.size() ? f.guardValid[i] : true;
 			if (o.kind != Kind::Guard || valid) orders.push_back(o);
 		}
-	} else {   // no rally: sideways then forwards (ECO-012 R3e), then R10's assisted factory's rest point
-		orders.push_back(at(exitSide, LuaMax(exitFwd, outLen)));
+	} else {
+		// no rally set (FAC-002 v7 R8): the factory's default rally lies straight ahead of its centre, turned with its facing (R8a (a));
+		// the exit side is the map-axis side point nearest that rally, east on a tie (R8a (b)). First leg, from the build point with no
+		// step out of the front, onto the centre line towards that side, ending at the footprint edge (R8b, internal: the move-off order);
+		// then straight to the rally, where the unit rests (R8c: the corner is no stop). Then R10's assisted factory's rest point.
+		const Num rx = f.fx + f1 * DEFAULT_RALLY_AHEAD * SQUARE;
+		const Num rz = f.fz + f2 * DEFAULT_RALLY_AHEAD * SQUARE;
+		// the factory's own exit points, added to its position unrotated ([exit_points].rotate_with_facing false); the move-off goes to the
+		// nearest to the rally and completes as the centre passes the footprint edge on the way (MOVE_OFF_END): the order's goal radius
+		bool has = false;
+		Num best = 0, ex = 0, ez = 0;
+		for (const ExitPoint& pt: f.points) {
+			const Num px = f.fx + pt.side * SQUARE, pz = f.fz + pt.fwd * SQUARE;
+			const Num d = Sq(px - rx) + Sq(pz - rz);
+			if (!has || d < best) { has = true; best = d; ex = px; ez = pz; }   // strict: a tie keeps the first listed
+		}
+		if (!has) { ex = f.fx + ((rx < f.fx) ? -1 : 1) * MOVE_OFF_END * SQUARE; ez = f.fz; }   // DESIGN: a factory without exit points
+		orders.push_back(MoveTo(ex, ez));
+		orders.push_back(MoveTo(rx, rz));
 		if (f.rest) {
 			Num b1 = 0, b2 = 1;
 			Forward(f.restFacing, b1, b2);

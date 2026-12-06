@@ -36,6 +36,7 @@ public:
 
 	bool Allow(int32_t fac, int32_t cmd, const std::vector<float>& params, bool shift, bool fromLua);   // false: kept as rally
 	void Set(int32_t fac, int32_t cmd, const std::vector<float>& params, bool add);
+	void SetByScript(int32_t fac, int32_t cmd, const std::vector<float>& params, bool add);   // FAC-002 v9 R8e: a rally set by script
 	void Clear(int32_t fac);
 	void FromFactory(int32_t unit, int32_t fac);
 	void Frame(int32_t f);
@@ -52,6 +53,13 @@ private:
 	void Publish(int32_t fac);
 	void GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vector<Kept>* list);
 	void Hold(CUnit& u);
+	bool Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally);   // RallyDrive.cpp: FAC-002 v8/v9 driven exit
+	bool ScriptRally(int32_t fac) const;                          // FAC-002 v9 R8e: the factory's rally was set by script
+	void RallyAfter(CUnit& u, int32_t fac, bool skipFirst);       // R8e: the rally's later orders after the drive
+	bool FreeSpot(const CUnit& u, float& x, float& z) const;      // FAC-002 U: a rest point no other unit stands on
+	bool Clear(const CUnit& u, const Core::Rally::DrivePlan& p, int32_t n, bool* fixed = nullptr) const;
+	void EndDrive(CUnit& u, bool toRest);
+	void DriveFrame(int32_t f);
 	bool Rebuild(CUnit& u, Core::Rally::Leaving& p);
 	void Look(int32_t id, int32_t f);
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);

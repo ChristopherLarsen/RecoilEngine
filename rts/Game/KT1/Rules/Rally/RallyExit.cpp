@@ -109,11 +109,15 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
 	const bool land = !u->unitDef->canfly && u->unitDef->minWaterDepth <= 0;
-	if (land) Hold(*u);
 	const int32_t assisted = Of(facId);                             // FAC-002 v5 R10: its units rest in the assisted factory's area
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
 	const std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
+	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
+	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)
+	const bool script = !list.empty() && ScriptRally(home);
+	if (land && (list.empty() || script) && assisted == Doors::NO_UNIT && Drive(*u, *fac, script ? &list : nullptr)) return;
+	if (land) Hold(*u);
 	if (land) {
 		GroundExit(*u, *fac, assisted, &list);
 		return;
@@ -182,6 +186,7 @@ void Rally::Look(int32_t id, int32_t f) {
 }
 
 void Rally::Frame(int32_t f) {
+	DriveFrame(f);
 	for (auto it = state.held.begin(); it != state.held.end();) {
 		CUnit* u = Doors::Unit(it->first);
 		if (u != nullptr && f < it->second.at) {

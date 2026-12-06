@@ -159,6 +159,7 @@ KT1_RATE_CASE("FX-SAVE-ADMISSION", "budget and cooldown histories and strategic 
 	a.state.lastGated[5] = {1.0f, 2.0f, 3.0f};
 	a.state.contact = {{16385, 24}, {16388, 26}};
 	a.state.beamBlast = {{12345678, 32}};
+	a.state.beamMark = {{4096 * 3 + 2, 40, 100.5f, 200.25f}, {4096 * 9 + 2, 41, 7.0f, 8.0f}};
 	a.state.limitStep = 31;
 	a.state.scriptUsed = 2;
 	a.state.strategic.nextId = 14;
@@ -172,6 +173,8 @@ KT1_RATE_CASE("FX-SAVE-ADMISSION", "budget and cooldown histories and strategic 
 	KT1_CHECK_EQ(b.state.lastGated[5].z, 3.0f);
 	KT1_CHECK_EQ(b.state.contact[1].step, 26);
 	KT1_CHECK_EQ(b.state.beamBlast[0].key, int64_t(12345678));
+	KT1_CHECK_EQ(b.state.beamMark.size(), size_t(2));
+	KT1_CHECK(b.state.beamMark[0].step == 40 && b.state.beamMark[0].x == 100.5f && b.state.beamMark[1].z == 8.0f);
 	KT1_CHECK_EQ(b.state.scriptUsed, 2);
 	KT1_CHECK_EQ(b.state.strategic.tracked[0].turnLength, 21.0f);
 	KT1_CHECK_EQ(b.state.strategic.interceptors[0], 9);

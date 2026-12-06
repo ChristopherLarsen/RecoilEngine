@@ -113,15 +113,26 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 	if (fxClass == nullptr) return;
 	const FxLookFacts* gated = nullptr;
 	const FxLookFacts* decal = nullptr;
+	const FxLookFacts* beam = nullptr;
 	for (const FxLookFacts& look : facts.looks) {   // a later look of the class replaces an earlier one
 		if (look.fxClass != *fxClass) continue;
 		if (look.hasGated) gated = &look;
 		if (look.hasDecal) decal = &look;
+		if (look.hasBeamScorch) beam = &look;
 	}
 	if (decal != nullptr) {
 		out.decal = true;
 		out.decalSize = decal->decalSize;
 		out.decalLife = decal->decalLife;
+	}
+	if (beam != nullptr && beam->beamEveryS > 0.0f) {
+		BeamScorch& b = out.beamScorch;
+		b.on = true;
+		b.everySteps = Rate::Every(beam->beamEveryS);
+		b.moveMin = beam->beamMove * config.core.gate_radius_unit;
+		b.size = beam->beamSize * config.core.gate_radius_unit;
+		b.sizePlus = beam->beamSizePlus * config.core.gate_radius_unit;
+		b.lifeS = beam->beamLifeTicks * 0.1f;   // the pack's ticks of 0.1 s (G0-WVFXBEAM [scorch])
 	}
 	if (gated == nullptr || !(gated->radius > 0)) return;
 	GatedScorch& g = out.gated;

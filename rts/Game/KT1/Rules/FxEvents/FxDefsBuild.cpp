@@ -60,6 +60,15 @@ CoreFx::FxLookFacts ReadLook(const LuaTable& row) {
 		look.decalSize = decal.GetFloat("size", 0.0f);
 		look.decalLife = decal.GetFloat("life", 0.0f);
 	}
+	const LuaTable beam = row.SubTable("beam_scorch");
+	if (beam.IsValid()) {
+		look.hasBeamScorch = true;
+		look.beamEveryS = beam.GetFloat("every_s", 0.0f);
+		look.beamMove = beam.GetFloat("move", 0.0f);
+		look.beamSize = beam.GetFloat("size", 0.0f);
+		look.beamSizePlus = beam.GetFloat("plus", 0.0f);
+		look.beamLifeTicks = beam.GetFloat("duration", 0.0f);
+	}
 	return look;
 }
 

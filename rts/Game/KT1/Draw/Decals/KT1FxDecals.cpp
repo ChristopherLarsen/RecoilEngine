@@ -257,6 +257,7 @@ void System::Genesis(const DrawContext& ctx) {
 	float zoom = 0.0f;
 	if (!dressing.cuts.empty() && ms >= nextZoomMs && ZoomElmos(ctx, zoom)) {
 		nextZoomMs = ms + 1000.0 * config.dressing.zoom_every_s;   // DESIGN: milliseconds
+		lastZoom = zoom;
 		ApplyZoom(dressing, zoom, dressingAlpha, out);
 	}
 	const int32_t step = ctx.facts.Step();
@@ -297,6 +298,13 @@ uint32_t System::Submit(const DecalRequest& request) {
 	DecalRequest r = request;
 	if (r.op == DecalOp::Create) r.handle = out.nextHandle++;
 	return engine.Apply(r) ? r.handle : 0;
+}
+
+uint32_t System::TestDecal(const DecalRequest& request) {
+	if (!prepared) return 0;
+	const uint32_t handle = AddCutDecal(dressing, request, out);
+	engine.Run(out);
+	return handle;
 }
 
 bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {

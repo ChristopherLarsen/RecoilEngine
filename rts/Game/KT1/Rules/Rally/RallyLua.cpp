@@ -63,7 +63,7 @@ int LSidePoint(lua_State* L) {
 	return 0;
 }
 int LAllow(lua_State* L) { return Yes(L, Self(L)->Allow(Int(L, A1), Int(L, A2), Numbers(L, A3), lua_toboolean(L, A4), lua_toboolean(L, A5))); }
-int LSet(lua_State* L) { Self(L)->Set(Int(L, A1), Int(L, A2), Numbers(L, A3), lua_toboolean(L, A4)); return 0; }
+int LSet(lua_State* L) { Self(L)->SetByScript(Int(L, A1), Int(L, A2), Numbers(L, A3), lua_toboolean(L, A4)); return 0; }
 int LClear(lua_State* L) { Self(L)->Clear(Int(L, A1)); return 0; }
 int LOrders(lua_State* L) {
 	const Rally* r = Self(L);

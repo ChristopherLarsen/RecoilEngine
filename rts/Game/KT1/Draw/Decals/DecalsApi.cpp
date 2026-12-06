@@ -7,6 +7,8 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 
+#include <cstdio>
+
 namespace KT1::FxDecals {
 namespace {
 
@@ -118,6 +120,34 @@ int LTerrainStats(lua_State* L) {
 	return 1;
 }
 
+// TestDecal(x, z, size, cutoff, texture [, normalMap]) -> handle | nil   (dev scenes: TER-008 decal cases)
+int LTestDecal(lua_State* L) {
+	System* s = System::Running();
+	if (s == nullptr) return 0;
+	DecalRequest r;
+	r.x = luaL_checknumber(L, 1);
+	r.z = luaL_checknumber(L, 2);
+	r.halfX = r.halfZ = luaL_checknumber(L, 3) * 0.5f;
+	r.cutoff = luaL_checknumber(L, 4);
+	std::snprintf(r.texture, sizeof(r.texture), "%s", luaL_checkstring(L, 5));
+	r.normalMap = luaL_optboolean(L, 6, false) ? 1 : 0;
+	r.alpha = 1.0f;
+	const uint32_t handle = s->TestDecal(r);
+	if (handle == 0) return 0;
+	lua_pushnumber(L, handle);
+	return 1;
+}
+
+// Drawn(handle) -> bool | nil (false: hidden by its cut-off), zoom elmos of the last cut-off pass (-1 before the first)
+int LDrawn(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const auto drawn = CutDecalDrawn(s->Dressing(), static_cast<uint32_t>(luaL_checknumber(L, 1)));
+	if (drawn) lua_pushboolean(L, *drawn); else lua_pushnil(L);
+	lua_pushnumber(L, s->LastZoom());
+	return 2;
+}
+
 } // namespace
 
 bool Active() { return System::Running() != nullptr; }
@@ -145,6 +175,8 @@ void PushFxDecalsBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Steps", LSteps);
 	LuaPushRawNamedCFunc(L, "Feet", LFeet);
 	LuaPushRawNamedCFunc(L, "TerrainStats", LTerrainStats);
+	LuaPushRawNamedCFunc(L, "TestDecal", LTestDecal);
+	LuaPushRawNamedCFunc(L, "Drawn", LDrawn);
 }
 
 // Rule::PushLua of the system
