@@ -18,6 +18,7 @@
 
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveType.h"
@@ -82,6 +83,7 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	const UnitDef& d = *u.unitDef;
 	if (d.canfly || d.IsImmobileUnit() || u.moveDef == nullptr || u.moveType == nullptr || u.UsingScriptMoveType()) return false;
+	if (u.moveDef->speedModClass == MoveDef::Ship) return false;   // FAC-002 R8 is the land factories: ships keep their dock exit (FAC-002 C, D)
 	const float maxSpeed = u.moveType->GetMaxSpeed();
 	if (maxSpeed <= 0 || d.maxAcc <= 0 || d.maxDec <= 0) return false;
 	float f1 = 0, f2 = 1;
