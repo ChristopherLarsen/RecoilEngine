@@ -287,6 +287,31 @@ KT1_RATE_CASE("ORD-TRK-REFILL-DUE", "a stalled move is filled again only when th
 	KT1_CHECK(RefillDue(m, 130, 100, 100, s->changes, false, p));
 }
 
+KT1_RATE_CASE("ORD-TRK-GOAL-CHANGE", "a blocking change near the goal since the last fill asks for a fill at once (PTH-003 R2)") {
+	const TrackParams p = NewRun(testCase.StepsPerSecond()).params;
+	auto s = NewState();
+	MoveTrack m = BeginTrack(7, 3000, 100, 0, 100, 100);
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));   // the order's own fill comes first
+	NoteFill(m, 3, 100, 100, 100, Reach::Reachable, p);
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));
+	s->changes.Mark(3000, 100, 8, 100);   // at the fill's step: the fill saw it
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));
+	s->changes.Mark(3000, 100, 8, 101);   // after the fill, at the goal
+	KT1_CHECK(GoalChangedSinceFill(m, s->changes, true, p));
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, false, p));   // inside structures: no fill
+	m.failOnEnd = true;
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));
+	m.failOnEnd = false;
+	NoteFill(m, 3, 110, 100, 100, Reach::Reachable, p);
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));   // seen by the new fill
+	s->changes.Init(MAP, MAP, 512, 512);
+	s->changes.Mark(100, 2500, 8, 120);   // far from the goal (near the unit counts only for a stalled refill)
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));
+	s->changes.Mark(3000, 100, 8, 120);
+	NoteFill(m, 3, 115, 100, 100, Reach::Unreachable, p);
+	KT1_CHECK(!GoalChangedSinceFill(m, s->changes, true, p));   // already unreachable: the stalled rules decide
+}
+
 KT1_RATE_CASE("ORD-TRK-BUDGET", "the far goal's skipped fill, its make-up and the pass's budget") {
 	TrackParams p = NewRun(testCase.StepsPerSecond()).params;
 	KT1_CHECK(!OrderFillBeyond(0, 0, p.beyond, p.beyond, p.beyond));

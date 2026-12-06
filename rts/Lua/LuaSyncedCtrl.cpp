@@ -20,6 +20,7 @@
 #include "LuaUtils.h"
 #include "Game/Game.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h" // KT1 hook: EcoFrame
+#include "Game/KT1/Rules/Orders/KT1OrdersTrack.h" // KT1 hook: Orders (PTH-003 R2)
 #include "Game/GameSetup.h"
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
@@ -7145,6 +7146,7 @@ int LuaSyncedCtrl::SetMapSquareTerrainType(lua_State* L)
 
 	readMap->GetTypeMapSynced()[tz * mapDims.hmapx + tx] = std::max(0, std::min(ntt, (CMapInfo::NUM_TERRAIN_TYPES - 1)));
 	pathManager->TerrainChange(hx, hz,  hx + 1, hz + 1,  TERRAINCHANGE_SQUARE_TYPEMAP_INDEX);
+	KT1::Orders::Track::NoteTerrain(float(tx * 2 * SQUARE_SIZE + SQUARE_SIZE), float(tz * 2 * SQUARE_SIZE + SQUARE_SIZE)); // KT1 hook: Orders (PTH-003 R2)
 
 	lua_pushnumber(L, ott);
 	return 1;

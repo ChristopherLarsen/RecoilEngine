@@ -228,7 +228,11 @@ bool WantsRedirect(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer
 
 // the schedule, the fill when due and the redirect; true: the move was redirected (and its track stored)
 bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
-	bool due = FillWanted(m, w.now, here, w.p) && OrderFillAllowed(w, u, m) && RefillAllowed(w, u, m);
+	// PTH-003 R2: a change near the goal is checked at once, within the pass's fill budget (a burst of structures near many
+	// goals must not flood every mover in one pass; the rest follow in later passes)
+	const bool regular = FillWanted(m, w.now, here, w.p);
+	const bool goalChanged = !regular && GoalChangedSinceFill(m, w.state.changes, here, w.p) && BudgetLeft(w.state, w.p);
+	bool due = (regular || goalChanged) && OrderFillAllowed(w, u, m) && RefillAllowed(w, u, m);
 	bool makeUp = false;
 	if (MakeUpFillWanted(m, w.now, here, w.p) && !QueuedBehind(w, u, m)) {
 		due = BudgetLeft(w.state, w.p);
@@ -238,7 +242,7 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
 		return false;
 	const FillKind kind = (m.nextReach != NO_STEP) ? FillKind::Refill : FillKind::Order;
 	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, kind);
-	if (kind == FillKind::Order || makeUp)
+	if (kind == FillKind::Order || makeUp || goalChanged)
 		w.state.fillSquaresUsed += a.hasVisited ? static_cast<int32_t>(a.visited) : w.p.fillSquares;
 	NoteFill(m, u.f.unit, w.now, u.f.x, u.f.z, a.verdict, w.p);
 	if (!WantsRedirect(w, u, m, a))

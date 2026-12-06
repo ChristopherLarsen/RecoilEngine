@@ -377,6 +377,13 @@ void Start(bool check, bool record, bool family) {
 
 void Stop() { track = Adapter{}; }
 
+// REQ PTH-003 v2 R2: impassable ground made by a script (Spring.SetMapSquareTerrainType) counts as a blocking change, as a
+// structure does; one type-map cell is 2 x 2 squares
+void NoteTerrain(float x, float z) {
+	if (track.active)
+		NoteMark(x, z, 2, 2);
+}
+
 void PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TrackBegin", LBegin);
 	LuaPushRawNamedCFunc(L, "TrackEnd", LEnd);

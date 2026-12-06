@@ -256,6 +256,11 @@ void PostponeRefill(MoveTrack& m, UnitId unit, Step now, const TrackParams& p) {
 }
 
 // Lua: m.skipped and here and not m.failOnEnd and m.still and f - m.still >= TRUST_STILL (then: not queued, budget)
+bool GoalChangedSinceFill(const MoveTrack& m, const ChangeGrid& changes, bool outsideStructures, const TrackParams& p) {
+	if (!outsideStructures || m.failOnEnd || m.reachAt == NO_STEP || m.lastReach == Reach::Unreachable)
+		return false;
+	return changes.Near(m.gx, m.gz, p.redirectNear, m.reachAt + 1);
+}
 bool MakeUpFillWanted(const MoveTrack& m, Step now, bool outsideStructures, const TrackParams& p) {
 	return m.skipped && outsideStructures && !m.failOnEnd && m.still != NO_STEP && Passed(now, m.still, p.trustStill);
 }
