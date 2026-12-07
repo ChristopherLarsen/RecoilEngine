@@ -128,14 +128,19 @@ FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
 	if (!(dist > p.ferryFar))
 		return plan;
-	// already walking to its place round the marker: keep it (a new plan would turn the place again from where it is now)
-	if (f.frontIsMove && !(DetMath::Dist2(f.frontX - f.gx, f.frontZ - f.gz) > p.ferryFar))
+	// already walking to its place round the marker: keep it (a new plan would turn the place again from where it is now).
+	// Standing outside the standoff with that move still in front, the place is blocked (UI-GAP-024 case G: held at 9.6 map
+	// units by the other guards or the waiting transport): take another place, from the other half of the spread
+	// only near the marker (within twice the walk-back distance): a guard just sent from afar stands still for its first
+	// steps too, and must keep its place (buddy review 2026-12-06)
+	const bool stuck = f.frontIsMove && f.still && dist < 2.0f * p.ferryFar;   // DESIGN: 2x
+	if (f.frontIsMove && !stuck && !(DetMath::Dist2(f.frontX - f.gx, f.frontZ - f.gz) > p.ferryFar))
 		return plan;
 	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
 	plan.removeOwnFront = true;
 	plan.move = true;
 	const float dx = (f.ux - f.gx) * k, dz = (f.uz - f.gz) * k;
-	const float* r = FERRY_SPREAD[f.spread & 7];
+	const float* r = FERRY_SPREAD[(stuck ? f.spread + 4 : f.spread) & 7];   // DESIGN: +4, the other half
 	plan.x = f.gx + dx * r[0] - dz * r[1];
 	plan.y = f.gy;
 	plan.z = f.gz + dx * r[1] + dz * r[0];

@@ -42,6 +42,7 @@ public:
 
 private:
 	const Core::Pickup::Kind* KindOf(const CUnit* t) const;
+	const CUnit* WaitingFerry(int32_t marker) const;   // UI-GAP-024 v6 R7: the route's transport, if it stands waiting
 	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
 	void Forget(int32_t transport, int32_t cargo, bool stop);
 	void EndIfEmpty(int32_t transport);

@@ -33,6 +33,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -49,6 +50,7 @@ constexpr float SAME = 1e-3f;              // DESIGN (ord_pickup.lua): the same 
 constexpr float CLOSER = 0.5f;             // DESIGN (ord_pickup.lua): of the reach, what counts as getting closer
 constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, so that a closed region is always filled
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
+constexpr float FERRY_STILL = 0.05f;       // DESIGN: elmos a frame; slower than this a ferry transport stands waiting
 
 bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
 	return c == CMD_FIRE_STATE || c == CMD_MOVE_STATE || c == CMD_ONOFF || c == CMD_REPEAT || c == CMD_CLOAK || c == CMD_TRAJECTORY
@@ -237,6 +239,21 @@ void Pickup::Take(int32_t t, int32_t c, bool shift) {
 	Replan(t);
 }
 
+// UI-GAP-024 v6 R7: the transport of the ferry route on `marker` if it stands waiting (no orders, or only its own
+// pickups and loads; not moving); else null. The lowest id wins, so the scan order does not matter
+const CUnit* Pickup::WaitingFerry(int32_t marker) const {
+	const CUnit* best = nullptr;
+	for (const CUnit* t : unitHandler.GetActiveUnits()) {
+		if (t == nullptr || (best != nullptr && t->id >= best->id) || KindOf(t) == nullptr) continue;
+		if (Orders::FerryMarker(Doors::Now(), t->id) != marker) continue;
+		const CCommandQueue& q = Doors::Queue(*t);
+		if (!q.empty() && q.front().GetID() != CMD_PICKUP && q.front().GetID() != CMD_LOAD_UNITS) continue;
+		if (t->speed.SqLength2D() > FERRY_STILL * FERRY_STILL) continue;
+		best = t;
+	}
+	return best;
+}
+
 // ------------------------------------------------------------------ call-ins
 bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<float>& p, bool shift, bool internal, bool ferry) {
 	if (giving) return true;
@@ -252,6 +269,12 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	// waits there (a guard of it), and the route loads it once its transport has stopped (KT1OrdersFerry.cpp)
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1 && other != nullptr && !u->unitDef->canfly && other->team == team
 	    && Orders::UseFerry(Doors::Now(), id, other->id)) {
+		// UI-GAP-024 v6 R7 (case I): the transport already waits beside the marker: the unit walks straight to it
+		const CUnit* waiting = shift ? nullptr : WaitingFerry(other->id);
+		if (waiting != nullptr && Fits(*waiting, *u)) {
+			Take(waiting->id, id, state.jobs.count(waiting->id) > 0);
+			return false;
+		}
 		Give(*const_cast<CUnit*>(u), CMD_GUARD, {static_cast<float>(other->id)}, shift ? SHIFT_KEY : 0);
 		return false;
 	}
@@ -364,18 +387,24 @@ void Pickup::Step(int32_t id, int32_t f) {
 	const bool there = Goal(*t, state.jobs[id], reach, f);
 	seq.clear();
 	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
+	// R3: below the transport, hand over; UI-GAP-024 v6 R7: every unit there in the same step, in job order, so the
+	// loads run back to back instead of one per walk-and-return
+	float handed = 0;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
-		if (d <= reach) {                                       // R3: below the transport, hand over
-			attachDist[c] = d;
-			for (const auto& [tag, o] : Look(*t)) {
-				if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
-				Give(*t, CMD_REMOVE, {static_cast<float>(tag)});
-				break;
-			}
-			Give(*t, CMD_INSERT, {0.0f, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(c)}, ALT_KEY);
-			return;
+		if (d > reach) continue;
+		attachDist[c] = d;
+		for (const auto& [tag, o] : Look(*t)) {
+			if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
+			Give(*t, CMD_REMOVE, {static_cast<float>(tag)});
+			break;
 		}
+		Give(*t, CMD_INSERT, {handed, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(c)}, ALT_KEY);
+		handed += 1;
+	}
+	if (handed > 0) return;
+	for (const int32_t c : seq) {
+		const float d = Dist(t, Doors::Unit(c));
 		const PK::Member* m = state.jobs[id].Of(c);
 		if (m == nullptr || m->way != PK::WALK) continue;
 		bool ended = false;

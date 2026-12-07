@@ -13,6 +13,9 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Rules/Pickup/PickupRule.h"
 
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
@@ -91,12 +94,15 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding;
 	int32_t boarding = 0;
+	::KT1::Pickup* pickup = ::KT1::Pickup::Find();
 	std::erase_if(fr.riders, [&](CO::UnitId r) {
 		const CUnit* u = U(r);
 		if (u == nullptr) return true;
 		if (u->GetTransporter() != nullptr) return false;
 		const CCommandQueue& rq = u->commandAI->commandQue;
 		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
+		// UI-GAP-024 v6 R7: handed to the transport's pickup (sent straight to it, case I, or by a Load below): still boarding
+		if (pickup != nullptr && pickup->Loading(t, r)) { ++boarding; return false; }
 		return !GuardsMarker(u, fr.marker);
 	});
 	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
@@ -141,6 +147,29 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	}
 }
 
+// UI-GAP-024 v6 R7 (PARITY:G0-TRANSPORT-LOAD r6, baked ord_pickup_roster, T1-AIR-TRANS-A, every transport): the ferry times.
+// Read once per data set (a file of the game, the same on every client); missing, the config's values stay
+struct FerryTimes {
+	bool read = false, design = false;
+	float boardStart = -1, boardDone = -1, lift = -1;   // seconds; -1: not in the roster
+};
+const FerryTimes& Times() {
+	static FerryTimes t;
+	const bool design = MatchFacts::Design();
+	if (t.read && t.design == design) return t;
+	t = FerryTimes{};
+	t.read = true;
+	t.design = design;
+	if (design) return t;
+	if (const auto roster = MatchFacts::Table("gamedata/ord_pickup_roster")) {
+		const Data::Node* row = MatchFacts::At(&*roster, "T1-AIR-TRANS-A");
+		t.boardStart = MatchFacts::Number(row, "ferry_board_start", -1);
+		t.boardDone = MatchFacts::Number(row, "ferry_board_done", -1);
+		t.lift = MatchFacts::Number(row, "ferry_lift_delay", -1);
+	}
+	return t;
+}
+
 } // namespace
 
 // Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true) (with its explosion)
@@ -158,8 +187,9 @@ void RunSelfDestructs(const SimContext& c) {
 void RunFerries(const SimContext& c) {
 	CO::State* s = State();
 	if (s == nullptr || c.check) return;
-	const CO::FerryParams p = CO::MakeFerryParams(Config());
+	CO::FerryParams p = CO::MakeFerryParams(Config());
 	if (c.frame % p.period != 0) return;
+	if (Times().lift >= 0) p.leaveDelay = Times().lift * static_cast<float>(Core::Rate::StepsPerSecond());   // ferry_lift_delay, as MakeFerryParams scales leave_delay_s
 	const std::vector<int32_t> ids(s->ferryUnits.Ids().begin(), s->ferryUnits.Ids().end());
 	for (const int32_t t : ids) {
 		if (!c.ids.Contains(t)) continue;
