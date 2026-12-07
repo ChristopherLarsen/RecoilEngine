@@ -163,6 +163,9 @@ std::vector<float> Params(lua_State* L, int from, int count) {
 	for (int i = 0; i < count; ++i) out.push_back(static_cast<float>(lua_tonumber(L, from + i)));
 	return out;
 }
+static GivenFn given = nullptr;
+void OnGiven(GivenFn fn) { given = fn; }
+void NoteGiven(unsigned char options) { if (given != nullptr) given(options); }
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options) {
 	if (units.empty() || gs->PreSimFrame() || gs->noHelperAIs) return;
 	const int team = CLuaHandle::GetHandleCtrlTeam(L);
@@ -170,6 +173,7 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 	Command c(id, options);
 	for (const float p: params) c.PushParam(p);
 	selectedUnitsHandler.SendCommandsToUnits(units, {c});
+	if (given != nullptr) given(options);
 }
 std::optional<float> TeamParam(lua_State* L, const char* key) {
 	const auto value = HudMatch::TeamParam(L, HudMatch::MyTeam(), key);

@@ -89,7 +89,7 @@ protected:
 		}
 		const auto name = I::PickCursor(s);
 		if (name.empty()) return;
-		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Reclaim" || name.starts_with("Sp");
+		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Move" || name == "Reclaim" || name.starts_with("Sp");
 		Call("Spring.SetMouseCursor", {whole ? name : I::CursorName(name)});
 	}
 	int Event(const std::string& name) override {
@@ -219,6 +219,7 @@ private:
 		if (active && *active > 0) return Armed(s, *active, kind, id);
 		if (active) return;
 		s.altFight = keys.alt && !keys.ctrl && AltMove(m.x, m.y);
+		s.queued = keys.shift && Input::DefaultCommand().value_or(0) > 0;   // UI-GAP-024 R9: an order Shift would queue
 		s.hover = unit || kind == I::HoverKind::Contact;
 		s.hostile = s.hover && !M::FullView() && !(unit && Input::Allied(id));
 		s.reclaim = kind == I::HoverKind::Feature && Input::DefaultCommand() == Input::RECLAIM;       // the smart right click's reclaim

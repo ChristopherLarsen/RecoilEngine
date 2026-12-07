@@ -2,6 +2,7 @@
 // Camera bookmarks, wide view and camera back, the armed order's Shift rule (UI-139 v2) and the range rings (UI-SPEC 6.9.1,
 // UI-GAP-017) of code/LuaUI/Widgets/hud_camera.lua. The rings' colours and styles are Core/Input/Rings.h's.
 
+#include "System/Log/ILog.h"
 #include "InputPanel.h"
 
 #include "Game/KT1/Host/HudDraw.h"
@@ -43,7 +44,8 @@ std::string LabelOf(const I::RangeRing& g) {
 
 class InputView final: public InputPanel {
 public:
-	InputView(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_view.lua (hud_camera)")) {}
+	InputView(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_view.lua (hud_camera)")) { self = this; Input::OnGiven(&InputView::NativeGiven); }
+	~InputView() { if (self == this) { self = nullptr; Input::OnGiven(nullptr); } }
 
 protected:
 	HudKit::Entry Doors() const override {
@@ -91,6 +93,11 @@ protected:
 		Looks();
 	}
 	void Update(float) override {
+		// UI-139: the Shift hold as the key state shows it each frame; the key events did not reach this panel ([UI139E] L16080)
+		const bool shiftNow = U::Keys().shift;
+		if (shiftNow) held = true;
+		else if (shiftWas) ShiftReleased();
+		shiftWas = shiftNow;
 		const int id = U::ActiveId().value_or(0);
 		if (armed != 0 && id != armed) queued = false;      // R6: a mode ended or replaced: count again
 		armed = id;
@@ -231,15 +238,22 @@ private:
 	// ---- REQ UI-139 v2: letting Shift go ends the armed mode only when a queued order was given in the hold ----
 	int Given(bool unit) {
 		constexpr int TEAM = 2;            // DESIGN: argument place
-		if (!unit || static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) {
-			const int options = Args() > 0 ? static_cast<int>(ArgNumber(Args() - 1)) : 0;
-			const bool shift = (options & Input::SHIFT) != 0;
-			if (shift && (held || U::Keys().shift)) queued = true;
-			if (!unit && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
-		}
+		if (!unit || static_cast<int>(ArgNumber(TEAM)) == M::MyTeam())
+			Note(Args() > 0 ? static_cast<int>(ArgNumber(Args() - 1)) : 0, !unit);
 		return unit ? 0 : Answer(false);
 	}
+	void Note(int options, bool click) {
+		const bool shift = (options & Input::SHIFT) != 0;
+		LOG("[UI139E] note options %d click %d shift %d held %d keys %d active %d", options, click ? 1 : 0, shift ? 1 : 0, held ? 1 : 0,
+			U::Keys().shift ? 1 : 0, U::ActiveId().value_or(0));   // UI-139 diagnosis
+		if (shift && (held || U::Keys().shift)) queued = true;
+		if (click && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
+	}
+	// the native input's own orders (formation drags and clicks, build sites) reach no CommandNotify: they are clicks too
+	static inline InputView* self = nullptr;
+	static void NativeGiven(unsigned char options) { if (self != nullptr) self->Note(options, true); }
 	void ShiftReleased() {
+		LOG("[UI139E] shift up: queued %d active %d", queued ? 1 : 0, U::ActiveId().value_or(0));   // UI-139 diagnosis
 		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
 		queued = false;
 		held = false;
@@ -391,7 +405,7 @@ private:
 	std::vector<State> history, list;
 	State wide;
 	size_t at = 0;
-	bool ranges = false, queued = false, held = false;
+	bool ranges = false, queued = false, held = false, shiftWas = false;
 	int armed = 0;
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, std::vector<std::pair<std::string, float>>> intelOf;

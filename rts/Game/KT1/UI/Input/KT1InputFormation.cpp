@@ -246,7 +246,12 @@ private:
 			if (!rest.empty()) Input::Give(L, rest, o.cmd, o.params, shift ? Input::SHIFT : 0);
 		}
 		if (d.plan && !d.orders.empty())                    // UI-149 v6 R9: the one mark left after release
-			Call("WG.hudOrderLines.Ack", {static_cast<float>(Input::MOVE), press.x, press.y, press.z, static_cast<float>(M::MyTeam())});
+		{
+			// UI-149 J: the units ride along, so their slot orders (which reach UnitCommand after this) leave no mark of their own
+			std::vector<HudKit::Value> args = {static_cast<float>(Input::MOVE), press.x, press.y, press.z, static_cast<float>(M::MyTeam())};
+			for (const auto& o: d.orders) for (const int u: o.units) args.push_back(static_cast<float>(u));
+			Call("WG.hudOrderLines.Ack", args);
+		}
 		if (d.plan) Sound("formation_confirm");
 		const size_t sent = d.sent.size(), dropped = d.dropped.size();
 		if (d.orders.empty() && dropped > 0) {
