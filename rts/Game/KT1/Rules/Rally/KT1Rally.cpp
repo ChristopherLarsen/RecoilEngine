@@ -227,7 +227,15 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 	const RA::AssistAct act = RA::AssistStep(r, t, f, RA::StartFrames(state.values.assistStart, GAME_SPEED));
 	s.waiting = r.waiting; s.n0 = r.n0; s.def = r.def; s.waitAt = r.waitAt;
 	if (act == RA::AssistAct::Release) gone.push_back(id);
-	else if (act == RA::AssistAct::AskRemove) Doors::Order(*b, r.def, {}, RIGHT_MOUSE_KEY);   // the player's own removal
+	else if (act == RA::AssistAct::AskRemove) {
+		Doors::Order(*b, r.def, {}, RIGHT_MOUSE_KEY);   // the player's own removal
+		// the engine applies the removal at once: hand the item to A now (REQ FAC-002 v10 R10: removed at the moment A starts it). Waiting
+		// for the count to fall let B finishing its own unit stand in for the removal, which then cancelled B's next unit (an item lost, L15720)
+		if (static_cast<int32_t>(b->commandAI->commandQue.size()) < s.n0) {
+			s.waiting = false;
+			Doors::Order(*a, r.def, {});
+		}
+	}
 	else if (act == RA::AssistAct::GiveAssistant) Doors::Order(*a, r.def, {});
 }
 
