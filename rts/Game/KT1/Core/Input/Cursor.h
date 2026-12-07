@@ -96,7 +96,9 @@ inline std::string PickCursor(const CursorFacts& s) {
 		if (s.groundAttack) return "SpAttackGroundRed";
 		return s.actionKind;
 	}
-	if (s.queued) return "waypoint_hover";    // PLACEHOLDER art (coordinator 2026-12-06): the queued-waypoint cursor
+	// PLACEHOLDER art (coordinator 2026-12-06): the queued-waypoint cursor is the engine's move cursor for now; not a waypoint
+	// cursor, which UI-151 A keeps for the pointer on a waypoint marker
+	if (s.queued) return "Move";
 	if (s.alt && !s.ctrl && s.altFight) return "Fight";
 	if (s.hover && s.hostile) return "Attack";
 	if (s.reclaim && !s.hover) return "Reclaim";

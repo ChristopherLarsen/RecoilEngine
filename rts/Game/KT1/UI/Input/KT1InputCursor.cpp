@@ -89,7 +89,7 @@ protected:
 		}
 		const auto name = I::PickCursor(s);
 		if (name.empty()) return;
-		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Reclaim" || name.starts_with("Sp");
+		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Move" || name == "Reclaim" || name.starts_with("Sp");
 		Call("Spring.SetMouseCursor", {whole ? name : I::CursorName(name)});
 	}
 	int Event(const std::string& name) override {
