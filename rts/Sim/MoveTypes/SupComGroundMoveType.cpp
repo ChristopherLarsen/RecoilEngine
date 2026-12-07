@@ -167,7 +167,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
-	CR_IGNORED(wlMemo),
 	CR_IGNORED(scLogTarget),
 	CR_IGNORED(rfScript),
 	CR_IGNORED(rfScriptPos),
@@ -247,6 +246,13 @@ static bool StructCornerOn() { static const bool on = SupComSimSwitch::Get("SupC
 static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
 // exact reuse of the footprint water line step (AdjustPosToWaterLine); mod option supcomwaterlinememo, default on
 static bool WaterLineMemoOn() { static const bool on = SupComSimSwitch::Get("SupComWaterLineMemo", true); return on; }
+// per unit id, the last water line step that changed nothing. Outside the move type (its size is bounded by CUnit::amtMemBuffer),
+// not saved. An entry left by an earlier unit with the same id is harmless: the step is a function of the words and heights only.
+// Read and written only in the single-threaded ground update (UpdateGround, the skid step).
+namespace {
+	struct WaterLineMemo { SupComWaterLineWords words{}; std::uint64_t stamp = 0; bool valid = false; };
+	std::vector<WaterLineMemo> waterLineMemos;
+}
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
 static bool CornerLog() { static const bool on = configHandler->GetBool("SupComCornerLog"); return on; }
 // sideways search for a line that fits through a gap: up to this many elmos either side, in this step (PLACEHOLDER)
@@ -2663,6 +2669,13 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		AdjustCornersToWaterLine(hover);
 		return;
 	}
+	if (owner->id < 0) {
+		AdjustCornersToWaterLine(hover);
+		return;
+	}
+	if (owner->id >= (int)waterLineMemos.size())
+		waterLineMemos.resize(owner->id + 1);
+	WaterLineMemo& wlMemo = waterLineMemos[owner->id];
 	WaterLineWords pre;
 	SnapWaterLine(pre, hover);
 	const float reach = 0.5f * std::sqrt(footprintX * footprintX + footprintZ * footprintZ);   // the corners' distance

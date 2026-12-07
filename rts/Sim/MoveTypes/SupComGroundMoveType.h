@@ -7,6 +7,9 @@
 #include <array>
 #include <cstdint>
 
+/// the words of the footprint water line step (CSupComGroundMoveType::SnapWaterLine)
+using SupComWaterLineWords = std::array<std::uint32_t, 31>;
+
 /**
  * @brief Ground movement with continuous-time speed rules.
  *
@@ -115,8 +118,7 @@ protected:
 	void AdjustCornersToWaterLine(bool hover);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
 	// the step, bitwise, except the heights, which SupComHeightStamp guards
-	static constexpr int WL_WORDS = 31;
-	using WaterLineWords = std::array<std::uint32_t, WL_WORDS>;
+	using WaterLineWords = SupComWaterLineWords;
 	void SnapWaterLine(WaterLineWords& w, bool hover) const;
 	void KeepInsideMap() override;
 	bool FootprintAtMapEdge() const;
@@ -321,8 +323,6 @@ private:
 	bool scStopNow = false;      ///< stop order: brake at once
 	bool scRestart = false;      ///< the last step was blocked
 	float contactLift = 0.0f;    ///< elmos above the surface under the centre, set by AdjustPosToWaterLine
-	struct WaterLineMemo { WaterLineWords words{}; std::uint64_t stamp = 0; bool valid = false; };
-	WaterLineMemo wlMemo;        ///< the last water line step that changed nothing (not saved: a cache, see AdjustPosToWaterLine)
 	int scBlockedFrames = 0;     ///< consecutive frames with the wanted step refused
 	int scStructFrames = 0;      ///< consecutive frames with the wanted step refused by a structure (Q100)
 	int scHandoverFrames = 0;    ///< frames left of the engine's own ground movement after such a block
