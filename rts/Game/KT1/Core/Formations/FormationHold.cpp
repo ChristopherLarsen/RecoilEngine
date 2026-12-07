@@ -13,6 +13,7 @@ namespace {
 
 constexpr Num REWRITE_MU = 4;                            // DESIGN (frm_formations.lua REWRITE, 2026-10-27): 4 map units
 constexpr Num PLACE_BAND = 2;                            // DESIGN (FRM-001 v8 R12, R13): a member within this many map units of its place is at it
+constexpr Num PLACE_DEPTH = 2;                           // DESIGN (FRM-001-H, J): half a default slot (4): a travelling rank's depth either way
 constexpr Num FAR = 20;                                  // DESIGN (FRM-001 v8 R14): "far" as case O and the pack's waiting_share note give it (over 20 behind); no threshold measured
 constexpr Num ON_SLOT_MU = 1;                            // DESIGN (2026-11-12, ON_SLOT 1.0 * MU)
 constexpr Num STOPPED_SQ = static_cast<Num>(1e-4);       // DESIGN (frm_formations.lua `vx * vx + vz * vz < 1e-4`)
@@ -53,6 +54,8 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 }
 
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu) { return LagTo(m.x, m.z, ux, uz, dx, dz, mu); }
+
+Num PlaceOffset(Num off) { return LuaMax(-PLACE_DEPTH, LuaMin(PLACE_DEPTH, off)); }
 
 Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu) {
 	return ((px - ux) * dx + (pz - uz) * dz) / mu;
