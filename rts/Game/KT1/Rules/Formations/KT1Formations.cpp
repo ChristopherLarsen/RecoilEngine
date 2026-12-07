@@ -398,9 +398,7 @@ void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (const auto& [key, g] : state.groups) {
 		std::vector<std::pair<int32_t, Num>> lags;
-		std::vector<Num> values;
-		int32_t slowestId = -1;
-		Num slowestSpeed = 0, slowestLag = 0;
+		std::vector<Num> values, owns;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
 			const CUnit* u = Doors::Unit(id);
@@ -408,15 +406,22 @@ void Formations::Lags() {
 			const Num lag = F::Lag(it->second, u->pos.x, u->pos.z, g.dx, g.dz, MU);
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
-			const Num own = InfoOf(*u).member.speed;
-			if (slowestId < 0 || own < slowestSpeed || (own == slowestSpeed && lag > slowestLag)) {   // the slowest; of equals, the one furthest back
-				slowestId = id;
-				slowestSpeed = own;
-				slowestLag = lag;
-			}
+			owns.push_back(InfoOf(*u).member.speed);
 		}
 		if (lags.empty()) continue;
 		const Num place = F::MedianLag(values);
+		// the slowest; of equals, the one nearest the place (DESIGN: a stuck or lagging member of the same top speed is behind, R13, not the
+		// group's far slowest, R14, which would hold every other member at the waiting share)
+		int32_t slowestId = -1;
+		Num slowestSpeed = 0, slowestLag = 0;
+		for (size_t i = 0; i < lags.size(); ++i) {
+			const Num lag = lags[i].second;
+			if (slowestId < 0 || owns[i] < slowestSpeed || (owns[i] == slowestSpeed && F::NearerPlace(lag, slowestLag, place))) {
+				slowestId = lags[i].first;
+				slowestSpeed = owns[i];
+				slowestLag = lag;
+			}
+		}
 		const bool far = F::SlowestFar(slowestLag - place);
 		for (const auto& [id, lag] : lags) {
 			CUnit* u = Doors::Unit(id);

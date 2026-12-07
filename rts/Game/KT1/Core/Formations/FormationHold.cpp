@@ -66,6 +66,11 @@ Num MedianLag(std::vector<Num> lags) {
 
 bool SlowestFar(Num excess) { return excess > FAR; }
 
+bool NearerPlace(Num a, Num b, Num place) {
+	const Num da = a < place ? place - a : a - place, db = b < place ? place - b : b - place;
+	return da < db;
+}
+
 Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag) { return isSlowest ? lag - median : lag - LuaMax(median, slowestLag); }
 
 Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v) {

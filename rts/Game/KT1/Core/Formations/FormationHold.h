@@ -61,6 +61,8 @@ Num MedianLag(std::vector<Num> lags);
 // `slowestFar`: the group's slowest member is more than FAR behind its place; `isSlowest`: this member is that one.
 Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v);
 bool SlowestFar(Num excess);
+// Of two members of the same top speed: is lag a nearer the place than lag b (the group's slowest of equals)
+bool NearerPlace(Num a, Num b, Num place);
 // A member's excess for PlaceWant: the slowest member's lag less the median; any other's lag less the further back of the
 // median and the slowest member (while the slowest is behind, the others' places are set by it: they are ahead, R12, R14)
 Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag);
