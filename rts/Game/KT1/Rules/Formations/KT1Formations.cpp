@@ -155,6 +155,10 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	Formations::Layout out;
 	F::LayoutValues& v = out.values;
 	v.spacingExtra = t.GetFloat("spacing_extra", 0);
+	const LuaTable speed = t.SubTable("speed");                 // FRM-001 v8 R11 to R14; 1, 1, 1 without it
+	v.speed.paceFactor = speed.GetFloat("pace_factor", 1);
+	v.speed.aheadShare = speed.GetFloat("ahead_share", 1);
+	v.speed.waitingShare = speed.GetFloat("waiting_share", 1);
 	v.hasRankGap = t.GetInt("has_rank_gap", 0) != 0;
 	v.rankGap = t.GetFloat("rank_gap", 0);
 	v.blockWidth = t.GetInt("block_width", 1);
@@ -287,9 +291,10 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	F::Plan plan;
 	F::MakePlan(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, plan);
 	const Num slowest = F::Slowest(members);
+	const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11
 	Num dx = 0, dz = 0;
 	F::RouteDirection(members, o.x, o.z, dx, dz);
-	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz);
+	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed);
 	for (const F::Slot& s : plan.slots) {
 		CUnit* u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
@@ -306,7 +311,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		Give(*u, order, {px, Height(px, pz), pz}, o.shift ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
-		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), InfoOf(*u).fly, slowest, InfoOf(*u).member.speed);
+		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), InfoOf(*u).fly, pace, InfoOf(*u).member.speed);
 		F::HoldRecord m;
 		m.x = px;
 		m.z = pz;
@@ -321,7 +326,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		state.groups[group].ids.push_back(s.id);
 		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
 		if (cap && o.shift) m.capPending = true;                              // from when this order is next
-		else if (cap && SetSpeed(*u, slowest)) m.capped = true;               // FRM-004 R3; a unit of another move type refuses
+		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; a unit of another move type refuses
 		state.held[s.id] = m;
 		Hold(s.id, true);
 	}
@@ -387,24 +392,37 @@ void Formations::Serve() {
 	}
 }
 
-// FRM-001 v7 R10: a member that lags the group along the route goes faster than the slowest
+// FRM-001 v8 R11 to R14: each capped member's place is the group's median lag along the route; ahead of it a member slows,
+// behind it a member goes at its own top speed, and while the slowest member is far behind the formed part waits
 void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (const auto& [key, g] : state.groups) {
 		std::vector<std::pair<int32_t, Num>> lags;
-		Num sum = 0;
+		std::vector<Num> values;
+		int32_t slowestId = -1;
+		Num slowestSpeed = 0, slowestLag = 0;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
 			const CUnit* u = Doors::Unit(id);
 			if (it == state.held.end() || it->second.group != key || !it->second.capped || u == nullptr) continue;
 			const Num lag = F::Lag(it->second, u->pos.x, u->pos.z, g.dx, g.dz, MU);
 			lags.emplace_back(id, lag);
-			sum = sum + lag;
+			values.push_back(lag);
+			const Num own = InfoOf(*u).member.speed;
+			if (slowestId < 0 || own < slowestSpeed || (own == slowestSpeed && lag > slowestLag)) {   // the slowest; of equals, the one furthest back
+				slowestId = id;
+				slowestSpeed = own;
+				slowestLag = lag;
+			}
 		}
+		if (lags.empty()) continue;
+		const Num place = F::MedianLag(values);
+		const bool far = F::SlowestFar(slowestLag - place);
 		for (const auto& [id, lag] : lags) {
 			CUnit* u = Doors::Unit(id);
 			F::HoldRecord& m = state.held[id];
-			const Num want = F::LagWant(lag, sum, static_cast<int32_t>(lags.size()), m.slowest, InfoOf(*u).member.speed);
+			const Num pace = F::GroupPace(m.slowest, g.speed);
+			const Num want = F::PlaceWant(F::MemberExcess(lag, id == slowestId, place, slowestLag), far, id == slowestId, pace, InfoOf(*u).member.speed, g.speed);
 			if (m.boostSet && m.boost == want) continue;
 			m.boostSet = true;
 			m.boost = want;
@@ -422,7 +440,8 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	}
 	const CCommandQueue& q = Doors::Queue(*u);
 	if (m.capPending && q.size() <= 1) {                // a queued order is now the unit's own
-		m.capped = SetSpeed(*u, m.slowest);
+		const auto g = state.groups.find(m.group);
+		m.capped = SetSpeed(*u, g != state.groups.end() ? F::GroupPace(m.slowest, g->second.speed) : m.slowest);
 		m.capPending = false;
 	}
 	const Num off = F::OffSlot(m, u->pos.x, u->pos.z);
