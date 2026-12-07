@@ -75,6 +75,9 @@ public:
 	int Rallies() const;
 	int Instances() const;
 	int GroupKeyOf(int unit) const;        // checks: (slot + 1), + selected, - normal; 0: none
+	// checks (UI-153 dev readback): the book's CPU copy of the instance buffer and each instance's unit (-1: none)
+	const std::vector<Core::OrderGeom::Instance>& BookInstances() const;
+	const std::vector<int>& BookUnits() const;
 	// the previews (RibbonPreviewDraw.cpp) in this buffer: the shader and buffer made (false: cannot draw); Epoch changes when the
 	// buffer is made again (each range is written again); a range written (no unit data); a range drawn at the selected intensity
 	Previews& Preview();

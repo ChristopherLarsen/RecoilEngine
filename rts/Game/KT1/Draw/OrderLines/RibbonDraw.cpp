@@ -402,6 +402,8 @@ Ribbons::~Ribbons() = default;
 void Ribbons::Event(int unit, bool gone) { impl->book.Event(unit, gone); }
 void Ribbons::BeaconCreated() { impl->book.BeaconCreated(); }
 int Ribbons::Ferries() const { return impl->book.ferryCount; }
+const std::vector<OG::Instance>& Ribbons::BookInstances() const { return impl->book.inst; }
+const std::vector<int>& Ribbons::BookUnits() const { return impl->book.unitOf; }
 void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1, -1}; }   // the proof line prints again after a switch
 void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; impl->previews.ClearFormation(); }
 Previews& Ribbons::Preview() { return impl->previews; }
