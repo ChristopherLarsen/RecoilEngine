@@ -131,6 +131,7 @@ public:
 
 	float DeathDelay() const override { return config.death_delay_s; }
 	float LandDeathToWreck() const override { return config.land_death_to_wreck_s; }
+	float FirstHitAmountOf(int32_t wd, float d) const override { return FirstHitAmount(defs, params, wd, d); }
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}

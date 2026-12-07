@@ -204,6 +204,9 @@ void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t proje
 void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step);
 void ProjectileDestroyed(DamageState& state, int32_t projectile);
 // Explosion: where an area shot with pulses exploded (before its damage)
+// CMB-010 R8 with CMB-006 R5 and CMB-022 R4: the amount an area hit carries at impact (what a bubble absorbs from), from the
+// engine's damage: the initial damage added, the first stage's share of a two-stage weapon
+float FirstHitAmount(const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, float engineDamage);
 void ExplosionAt(DamageState& state, const DamageDefs& defs, int32_t weaponDef, int32_t projectile, const float (&pos)[3]);
 
 void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, World& world);

@@ -22,6 +22,8 @@ constexpr int32_t BLAST_KEEP = 30;   // KT1 lint: allow frame-literal the Lua co
 struct ShotDef {
 	bool known = false;
 	float damage = 0;
+	float blast = -1;              // an area hit's amount at impact (CMB-010 R8; the damage rule's FirstHitAmount); -1: damage
+	float Blast() const { return blast >= 0 ? blast : damage; }
 	std::string dtype = "kinetic";
 	bool area = false;
 	float radius = 0;              // elmos

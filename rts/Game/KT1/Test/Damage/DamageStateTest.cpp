@@ -218,9 +218,14 @@ KT1_RATE_CASE("DMG-CMB-006-V5-R6", "an area shot's pulses: centred on its impact
 	KT1_CHECK_EQ(Chain(s, d, p, H(3, TANK, 0, 10, ADOT, 9, NONE), 1, w).damage, 40.0f);   // the engine's later hit: its initial, no second stream
 	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 4);
 	w.units[2] = {}; w.units[2].hp = 1000; w.units[2].pos[0] = 30;            // beyond the radius from the impact (within it from unit 1)
+	w.units[4] = {}; w.units[4].hp = 1000; w.units[4].pos[0] = 24;            // v5 R2: at the radius, as the first hit
+	w.units[5] = {}; w.units[5].hp = 1000; w.units[5].pos[1] = 100;           // far above the impact
 	RunDotPulses(s, d, s.dots[0].atStep, w);
-	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 2);                          // units 1 and 3, not 2
-	for (const auto& a : w.adds) KT1_CHECK(a.unit != 2 && a.amount == 10.0f);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 3);                          // units 1, 3 and 4, not 2 or 5
+	for (const auto& a : w.adds) KT1_CHECK(a.unit != 2 && a.unit != 5 && a.amount == 10.0f);
+	KT1_CHECK_EQ(FirstHitAmount(d, p, ADOT, 10), 40.0f);                        // CMB-010 R8: a bubble absorbs from the first hit's amount
+	KT1_CHECK_EQ(FirstHitAmount(d, p, TWO, 100), 100 * p.twoStageFirst);
+	KT1_CHECK_EQ(FirstHitAmount(d, p, RIFLE, 7), 7.0f);
 	KT1_CHECK_EQ(static_cast<int>(w.follows.size()), 1);
 	KT1_CHECK(w.follows[0].wd == ADOT && w.follows[0].pos[0] == 0.0f && w.follows[0].radius == 24.0f && w.follows[0].amount == 10.0f);
 	const float at2[3] = {0, 0, 0};

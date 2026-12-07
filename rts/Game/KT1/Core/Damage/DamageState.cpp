@@ -211,6 +211,15 @@ HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageP
 	return r;
 }
 
+float FirstHitAmount(const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, float engineDamage) {
+	const WeaponRules* w = defs.Weapon(weaponDef);
+	if (w == nullptr || !w->rules) return engineDamage;
+	float d = engineDamage;
+	if (w->initial > 0 && w->radius > 0) d = d + w->initial;                                       // DamageRules: every unit once
+	if (w->pattern == Pattern::TwoStage && params.twoStageFirst >= 0) d = d * params.twoStageFirst;   // PatternRules
+	return d;
+}
+
 // ---- Explosion ----
 
 int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
@@ -306,7 +315,11 @@ void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, Worl
 			units.clear();
 			if (w != nullptr) {
 				world.FollowUpShield(p.weaponDef, p.pos, w->radius, p.amount, p.attacker);   // CMB-006 v5 R6
-				world.UnitsInSphere(p.pos, w->radius, units);
+				world.UnitsInCylinder(p.pos[0], p.pos[2], w->radius, units);              // v5 R2: a unit at the radius takes every pulse
+				std::erase_if(units, [&](int32_t v) {                                      // (as the first hit); not one far above or below
+					float q[3] = {};
+					return !world.Position(v, q) || std::fabs(q[1] - p.pos[1]) > w->radius;
+				});
 			}
 			for (const int32_t v : units)
 				if (v != p.attacker || (w != nullptr && w->selfDamage))                  // CMB-006 R3: never the firing unit

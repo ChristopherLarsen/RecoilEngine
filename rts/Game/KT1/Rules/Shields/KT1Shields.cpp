@@ -41,6 +41,7 @@
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -245,10 +246,17 @@ private:
 		return cur >= returnRatio * cap;
 	}
 
+	bool blastAmounts = false;   // the shots' area amounts are set (static defs: not saved)
+
 	// not named GameFrame: that would override Rule::GameFrame, and the registry would run the step again beside the pass (every shield stepped twice a frame, CMB-009)
 	void Step(int32_t f) {
 		const Core::SimHost::EventBatch none;
 		const SimContext c{f, Phase::FrameStart, Core::SimHost::IdRange::All(), none, false};
+		if (!blastAmounts && KT1::Damage::Active()) {                  // the damage rule's defs: once it answers (CMB-010 R8)
+			for (size_t id = 0; id < book.shots.size(); ++id)
+				if (book.shots[id].area) book.shots[id].blast = KT1::Damage::FirstHitAmount(static_cast<int32_t>(id), book.shots[id].damage);
+			blastAmounts = true;
+		}
 		book.Expire(f);
 		book.Crossing(state, f, world, world);
 		for (SH::Shield& s : state.shields) StepOne(c, s);

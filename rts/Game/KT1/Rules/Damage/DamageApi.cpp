@@ -28,6 +28,8 @@ int32_t Splits() { return 0; }
 
 float ArmourMult(int32_t unitDef, const char* damageType) { return Active() ? answers->ArmourMultOf(unitDef, damageType) : 1; }
 
+float FirstHitAmount(int32_t weaponDef, float engineDamage) { return Active() ? answers->FirstHitAmountOf(weaponDef, engineDamage) : engineDamage; }
+
 float DeathThreshold() { return 0; }
 float DeathDelaySeconds() { return Active() ? answers->DeathDelay() : -1; }
 float LandDeathToWreckSeconds() { return Active() ? answers->LandDeathToWreck() : 0; }
