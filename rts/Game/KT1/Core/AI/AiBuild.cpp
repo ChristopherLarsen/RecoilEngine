@@ -413,11 +413,28 @@ void Brain::Task(Team& t, int unit) {
 	const Counts c = Count(t.team);
 	const float f = Frame();
 	const float time = f / static_cast<float>(config.fps);
+	const bool isCu = KindOf(unit) == Kind::Cu;
 	if (time < A.open_delay) {
+		// AI-001 R1/R2 (AEV-01: first order 6.0 s, first construction 12.3 s): from 6 s the command unit gets its real first
+		// build order, the generator at the place GenNear would choose, queued behind a pause (CMD_WAIT, synced; the
+		// engine's CMD_TIMEWAIT is a UI-side selection command) that the AI lifts at open_delay (AiMain retask loop), so construction
+		// still starts at open_delay (AI-009 v2 unchanged). The pause goes in without an event: the build order is the
+		// first order the harness sees (first_order). Once: t.firstOrder (saved).
+		Vec b;
+		if (isCu && !t.firstOrder && time >= 6.0f && o.Any(Kind::Gen) && Spot(o.First(Kind::Gen), t.gx, t.gz, 700, b)) {   // PARITY m AEV-01 (6.0 s); DESIGN: GenNear's reach
+			world.Give(unit, CMD_WAIT, {}, 0);
+			world.Give(unit, -o.First(Kind::Gen), {b.x, b.y, b.z, 0}, OPT_SHIFT);
+			t.firstOrder = true;
+			Emit(Make("first_order", t.team));
+			Emit(Make("order", t.team).N("unit", unit).N("cmd", -o.First(Kind::Gen)).S("why", "gen"));
+			SetJob(t, unit, "gen", NONE);
+			Emit(Make("job_start", t.team).N("unit", unit).S("what", "gen").N("x", b.x).N("z", b.z));
+			t.retask[unit] = static_cast<float>(config.fps) * A.open_delay;
+			return;
+		}
 		t.retask[unit] = f + static_cast<float>(config.fps);
 		return;
 	}
-	const bool isCu = KindOf(unit) == Kind::Cu;
 	const bool gen = o.Any(Kind::Gen), mex = o.Any(Kind::Mex);
 	const int gens = c[Kind::Gen], mexes = c[Kind::Mex];
 	SetPhase(t, c, time);

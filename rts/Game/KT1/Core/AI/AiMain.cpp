@@ -208,6 +208,13 @@ void Brain::GameFrame(int f) {
 			const auto due = t.retask.find(u);
 			if (due == t.retask.end() || !(due->second <= now)) continue;
 			t.retask.erase(due);
+			// the opening pause (AiBuild Task, AI-001): Task only runs on an empty queue, so it is lifted here, once
+			// open_delay is reached, only while a CMD_WAIT is in front (giving it again takes it out; idempotent)
+			Order front;
+			if (Valid(u) && KindOf(u) == Kind::Cu && now >= F(A.open_delay) && world.FirstCommand(u, front) && front.id == CMD_WAIT) {
+				world.Give(u, CMD_WAIT, {}, 0);
+				continue;
+			}
 			if (Valid(u) && world.CommandCount(u) <= 0) Task(t, u);
 		}
 		for (const int u : Keys(t.nextPoll)) {   // factories on their timer (AI-003 R2)
