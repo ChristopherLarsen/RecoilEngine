@@ -239,6 +239,11 @@ static bool BlockMemoryOn() { static const bool on = SupComSimSwitch::Get("SupCo
 // handover to the engine's slide (STRUCT_HANDOVER_FRAMES) never came and the order ran out at the corner. With this switch
 // the count is kept while the unit stays within a square of where it was refused (switch SupComStructMemory, default 1)
 static bool StructMemoryOn() { static const bool on = SupComSimSwitch::Get("SupComStructMemory", true); return on; }
+// AI-005-F (L16438, tank 23393 for 65 s at a factory's edge): a unit whose engine footprint already overlaps a structure (it rolled
+// off the pad along the factory's side) had every step refused by UpdatePos (the centre square's footprint is on the structure),
+// the step away from it too, and the corner search's lines all started on that square, so none was open. A step away from every
+// structure it overlaps is taken, and the corner search lets lines leave the start square. Switch SupComStructEscape, default 1
+static bool StructEscapeOn() { static const bool on = SupComSimSwitch::Get("SupComStructEscape", true); return on; }
 static bool StructCornerOn() { static const bool on = SupComSimSwitch::Get("SupComStructCorner", true); return on; }
 // pathing fix 4: an idle unit is not pushed into another obstacle (game docs/engine/PATHING-ROOT-CAUSE.md, hand-over finding)
 static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
@@ -1433,13 +1438,17 @@ bool CSupComGroundMoveType::LineFits(const float3& a, const float3& b, bool stru
 	const float3 d = (b - a) * XZVector;
 	const int steps = std::max(1, int(math::ceil(d.Length2D() / (SQUARE_SIZE * 0.25f))));
 	const int thread = ThreadPool::GetThreadNum();
+	const int asx = int(a.x / SQUARE_SIZE), asz = int(a.z / SQUARE_SIZE);
+	const bool startOn = structures && StructEscapeOn() && CMoveMath::IsBlockedStructure(*owner->moveDef, asx, asz, owner, thread) != 0;
 
 	for (int k = 1; k <= steps; k++) {
 		const float3 p = a + d * (float(k) / steps);
 		if (FootprintBlocked(p))
 			return false;
 		// the structure test the engine's step test makes (UpdatePos: the move def's footprint round the centre square)
-		if (structures && CMoveMath::IsBlockedStructure(*owner->moveDef, int(p.x / SQUARE_SIZE), int(p.z / SQUARE_SIZE), owner, thread))
+		// AI-005-F: a start square already on a structure does not close the line (the line may leave it)
+		if (structures && !(startOn && int(p.x / SQUARE_SIZE) == asx && int(p.z / SQUARE_SIZE) == asz)
+				&& CMoveMath::IsBlockedStructure(*owner->moveDef, int(p.x / SQUARE_SIZE), int(p.z / SQUARE_SIZE), owner, thread))
 			return false;
 	}
 
@@ -2384,6 +2393,32 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					}
 					if (away && overlapped > 0) {
 						resultantMove = moveRequest;
+						blocked = false;
+					}
+				}
+
+				// AI-005-F: overlapping a structure already, a step away from every structure it overlaps is taken (terrain permitting)
+				if (blocked && StructEscapeOn() && owner->moveDef != nullptr && !FootprintBlocked(owner->pos + moveRequest)) {
+					QuadFieldQuery q;
+					q.threadOwner = ThreadPool::GetThreadNum();
+					const float ohx = owner->moveDef->xsize * SQUARE_SIZE * 0.5f, ohz = owner->moveDef->zsize * SQUARE_SIZE * 0.5f;
+					quadField.GetUnitsExact(q, owner->pos, ohx + ohz + 16.0f * SQUARE_SIZE, false);
+					const float3 next = owner->pos + moveRequest;
+					bool away = true;
+					int overlapped = 0;
+					for (const CUnit* u: *q.units) {
+						if (u == owner || u->moveDef != nullptr || !u->IsBlocking())
+							continue;
+						const float shx = u->xsize * SQUARE_SIZE * 0.5f, shz = u->zsize * SQUARE_SIZE * 0.5f;
+						if (math::fabs(owner->pos.x - u->pos.x) >= ohx + shx || math::fabs(owner->pos.z - u->pos.z) >= ohz + shz)
+							continue;
+						overlapped++;
+						if (next.SqDistance2D(u->pos) <= owner->pos.SqDistance2D(u->pos))
+							away = false;
+					}
+					if (away && overlapped > 0) {
+						if (YieldLog())
+							LOG("[SupComYield] f=%d unit %d on %d structure footprint(s): the step away is taken", gs->frameNum, owner->id, overlapped);
 						blocked = false;
 					}
 				}
