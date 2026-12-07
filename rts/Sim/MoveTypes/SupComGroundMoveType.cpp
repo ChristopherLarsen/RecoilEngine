@@ -450,7 +450,10 @@ bool CSupComGroundMoveType::FootprintFitsAt(const float3& pos) const
 	MoveTypes::CheckCollisionQuery collisionQuery(owner);
 	collisionQuery.UpdateElevationForPos(int2{(sx0 + sx1) / 2, (sz0 + sz1) / 2});
 
-	return ((CMoveMath::RangeIsBlocked(sx0, sx1, sz0, sz1, &collisionQuery, 0) & CMoveMath::BLOCK_STRUCTURE) == 0);
+	// the calling thread's visit counters: the move workers call this (LineOpen, from SmoothedWaypoint in SetWaypointDir), and
+	// thread 0's counters there raced the main thread's and each other's (an object marked by another thread was skipped:
+	// a structure missed on one client and not another)
+	return ((CMoveMath::RangeIsBlocked(sx0, sx1, sz0, sz1, &collisionQuery, ThreadPool::GetThreadNum()) & CMoveMath::BLOCK_STRUCTURE) == 0);
 }
 
 bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
@@ -1321,7 +1324,6 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		const float3 nearP = useNear? (opos + u * nu + v * sv): opos;
 		const float3 farP = opos + u * fu + v * sv;
 
-		// (FootprintFitsAt tests with thread 0's block map: this runs on the move workers)
 		if (FootprintBlocked(farP) || FootprintOnStructure(farP) || (useNear && (FootprintBlocked(nearP) || FootprintOnStructure(nearP))))
 			continue;
 		if ((useNear && !LineFits(opos, nearP, true)) || !LineFits(nearP, farP, true) || !LineFits(farP, goalPos, true))
