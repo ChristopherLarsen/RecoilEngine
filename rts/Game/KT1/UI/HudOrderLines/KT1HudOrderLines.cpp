@@ -5,6 +5,8 @@
 
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -21,6 +23,7 @@
 #include "System/float4.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <limits>
 #include <set>
 
@@ -250,6 +253,14 @@ private:
 		port.Ribbon().Event(Int(0), false);
 		if (Int(TEAM) != M::MyTeam()) return;
 		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
+		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
+		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the
+		// click's mark is the load mark on the transport; a transport's own load order the rule took over keeps it on the cargo
+		if (Int(ORDER) == ::KT1::Core::Orders::CUSTOM_PICKUP) {
+			const auto sel = M::Selection();
+			const bool ownClick = std::find(sel.begin(), sel.end(), Int(0)) != sel.end();
+			return Acknowledge(port, Int(0), ownClick ? CMD_LOAD_UNITS : CMD_LOAD_ONTO, ownClick ? params : std::vector<float>{static_cast<float>(Int(0))});
+		}
 		Acknowledge(port, Int(0), Int(ORDER), params);
 	}
 	void Order(OrderLinesPort& port) {            // an order carried out at once, with a place: unit, order, x, y, z, team

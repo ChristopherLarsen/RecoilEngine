@@ -139,7 +139,7 @@ public:
 	}
 	const char* Name() const override { return NAME; }
 	unsigned Phases() const override { return PhaseBit(DrawPhase::World); }
-	int Order() const override { return 7400; }   // DESIGN: WORLDDRAW
+	int Order() const override { return 7310; }   // DESIGN: WORLDDRAW, before the vision fog (7320) so its multiply covers the weather too (UI-GAP-026-B: no released rule lets weather lift the fog level)
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On && !layers.empty(); }
 	void Resumed() override { last = spring_gettime(); }
 
