@@ -438,25 +438,27 @@ void Formations::Lags() {
 			owns.push_back(InfoOf(*u).member.speed);
 		}
 		const Num place = F::MedianLag(values);
-		// the slowest: the members of the lowest top speed, judged at their own median lag (several artillery of an AI wave, AI-005-F: two
-		// trailing and two formed, the tanks ahead of them slow, R12, and the trailing ones close, R13); the one of them nearest that median
-		// stands for them (DESIGN: a stuck or lagging member of the same top speed is behind, R13, not the group's far slowest, R14)
+		// the slowest: of the members of the lowest top speed, the one nearest their median lag (several artillery of an AI wave, AI-005-F:
+		// two trailing and two formed, the tanks ahead of them slow, R12, and the trailing ones close, R13; DESIGN: a stuck or lagging member
+		// of the same top speed is behind, R13, not the group's far slowest, R14)
 		Num slowestSpeed = 0;
 		for (size_t i = 0; i < lags.size(); ++i)
 			if (i == 0 || owns[i] < slowestSpeed) slowestSpeed = owns[i];
 		std::vector<Num> slowLags;
 		for (size_t i = 0; i < lags.size(); ++i)
 			if (owns[i] == slowestSpeed) slowLags.push_back(lags[i].second);
-		const Num slowestLag = F::MedianLag(slowLags);
+		const Num slowMedian = F::MedianLag(slowLags);
 		int32_t slowestId = -1;
 		Num slowestNear = 0;
 		for (size_t i = 0; i < lags.size(); ++i) {
 			if (owns[i] != slowestSpeed) continue;
-			if (slowestId < 0 || F::NearerPlace(lags[i].second, slowestNear, slowestLag)) {
+			if (slowestId < 0 || F::NearerPlace(lags[i].second, slowestNear, slowMedian)) {
 				slowestId = lags[i].first;
 				slowestNear = lags[i].second;
 			}
 		}
+		// judged at that member's own lag: a group all of one top speed keeps the member nearest the place, as before (FRM-001-J)
+		const Num slowestLag = slowestNear;
 		const bool far = F::SlowestFar(slowestLag - place);
 		for (const auto& [id, lag] : lags) {
 			CUnit* u = Doors::Unit(id);
