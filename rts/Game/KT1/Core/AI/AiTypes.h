@@ -53,7 +53,7 @@ inline bool IsCombat(Kind k) {
 	V(contest_bonus) V(carry_detour) V(joint_naval_min) V(strike_at) V(strike_income) V(strike_helpers) V(strike_max) \
 	V(strike_cluster) V(ally_claim) V(scout_every) V(scout_points) V(stall_share) V(stall_after) V(store_after_fac) \
 	V(stall_hold) V(cap_margin) V(threat_reach) V(threat_unit) V(eff_window) V(eff_stocked) V(income_bonus) \
-	V(path_stage_margin)
+	V(path_stage_margin) V(gather_radius) V(gather_cap)
 
 struct Values {
 #define KT1_AI_FIELD(name) float name = 0;

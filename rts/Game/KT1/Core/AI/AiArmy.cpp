@@ -163,7 +163,21 @@ void Brain::LaunchWave(Team& t, const WavePlan& plan) {
 	const Target& goal = plan.goal;
 	Point2 p{goal.x, goal.z};
 	if (goal.known) p = Toward(goal.x, goal.z, t.sx, t.sz, A.target_standoff * MU);
-	Point2 m{t.sx + (p.x - t.sx) * A.staging_share, t.sz + (p.z - t.sz) * A.staging_share};
+	// AI-005 v2 R3: the group gathers at its own position (the mean of its units: which position is open); every unit already
+	// within gather_radius of it (on the map, height ignored): it sets off at once; else it is ordered there and sets off when that
+	// move is over or gather_cap has passed (Waves). No share of units holds it.
+	Point2 m{0, 0};
+	const float n = static_cast<float>(units.size());
+	for (const int u : units) {
+		const Vec q = world.Position(u);
+		m.x = m.x + q.x / n;
+		m.z = m.z + q.z / n;
+	}
+	bool gathered = true;
+	for (const int u : units) {
+		const Vec q = world.Position(u);
+		if (Sq(q.x - m.x) + Sq(q.z - m.z) > Sq(A.gather_radius * MU)) gathered = false;
+	}
 	Wave w;
 	bool hasEta = false;
 	float eta = 0;
@@ -176,7 +190,6 @@ void Brain::LaunchWave(Team& t, const WavePlan& plan) {
 			t.detour = true;
 			Emit(Make("detour", t.team).N("way", std::floor(r.r->len)).N("straight", std::floor(straight)));
 		}
-		m = AlongRoute(*r.r, A.staging_share);
 		float slow = 0;
 		for (const int u : units) {
 			const float sp = DefOf(u).speed;
@@ -185,11 +198,9 @@ void Brain::LaunchWave(Team& t, const WavePlan& plan) {
 				hasEta = true;
 			}
 		}
-		if (hasEta) {
-			eta = r.r->len / slow;
-			w.stageWait = F(std::max(A.staging_wait, eta * A.staging_share * A.path_stage_margin));
-		}
+		if (hasEta) eta = r.r->len / slow;
 	}
+	w.stageWait = F(A.gather_cap);
 	w.id = state.nextWave++;
 	w.units = units;
 	w.stage = m;
@@ -197,12 +208,16 @@ void Brain::LaunchWave(Team& t, const WavePlan& plan) {
 	w.goal = {goal.x, goal.z};
 	w.since = Frame();
 	w.move = lead;
+	std::string list;
 	for (const int u : units) {
 		t.pool.erase(u);
 		t.inWave[u] = w.id;
-		Fight(u, m.x, world.Height(m.x, m.z), m.z);
+		list += (list.empty() ? "" : ",") + std::to_string(u);
+		if (!gathered) Fight(u, m.x, world.Height(m.x, m.z), m.z);   // the gather move (R6: not in formation)
 	}
+	if (gathered) w.phase = Phase::Target;
 	t.waves.push_back(w);
+	Emit(Make("gather", t.team).N("wave", w.id).B("at_once", gathered).S("units", list).N("x", m.x).N("z", m.z).N("cap", A.gather_cap));
 	Event e = Make("attack", t.team);
 	if (goal.known) {   // the remembered structure aimed at (diagnosis)
 		for (const MemoryRecord& rec : world.Memory(world.AllyOf(t.team))) {
@@ -221,6 +236,7 @@ void Brain::LaunchWave(Team& t, const WavePlan& plan) {
 	if (!plan.classes.empty()) e.S("classes", plan.classes);
 	e.B("water_line", t.waterLine);
 	Emit(e);
+	if (gathered) SetOff(t, t.waves.back(), "at_once");
 	t.waveSize = std::min(A.wave_max, t.waveSize + A.wave_growth);
 }
 
@@ -302,6 +318,30 @@ void Brain::WaveWalk(Team& t, Wave& w, int near) {
 	Emit(e);
 }
 
+// AI-005 v2 R3 and R6: the gather is over: every unit of the wave to its target in one step, so the attack-moves share the slowest
+// member's pace (AMove CapGroups, FRM-004 R3)
+void Brain::SetOff(Team& t, Wave& w, const char* why) {
+	const float f = Frame();
+	int arrived = 0;
+	for (const int u : w.units) {
+		const Vec q = world.Position(u);
+		if (Sq(q.x - w.stage.x) + Sq(q.z - w.stage.z) <= Sq(A.gather_radius * MU)) ++arrived;
+	}
+	w.phase = Phase::Target;
+	w.since = f;
+	w.retarget = f;
+	const Point2 to = w.target;
+	for (const int u : w.units) Fight(u, to.x, 0, to.z);
+	Emit(Make("set_off", t.team).N("wave", w.id).S("why", why).N("arrived", arrived).N("size", static_cast<int>(w.units.size())));
+	Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z));
+}
+
+bool Brain::MoveOver(const std::vector<int>& units) {   // AI-005 v2 R3: the gather move is over when no unit has an order left
+	for (const int u : units)
+		if (world.CommandCount(u) > 0) return false;
+	return true;
+}
+
 void Brain::Waves(Team& t) {
 	const float f = Frame();
 	for (size_t i = t.waves.size(); i-- > 0;) {
@@ -315,18 +355,11 @@ void Brain::Waves(Team& t) {
 			if (Sq(p.x - w.stage.x) + Sq(p.z - w.stage.z) < Sq(20 * MU)) ++near;   // DESIGN: the Lua's 20 map units
 		}
 		w.units = alive;
-		const float n = static_cast<float>(alive.size());
 		if (!alive.empty() && w.phase != Phase::Final && f - (w.walkAt != NEVER ? w.walkAt : w.since) >= F(10)) WaveWalk(t, w, near);   // DESIGN: the Lua's
 		if (alive.empty()) {
 			t.waves.erase(t.waves.begin() + static_cast<std::ptrdiff_t>(i));
-		} else if (w.phase == Phase::Stage && (static_cast<float>(near) >= n * 0.7f   // DESIGN: the Lua's share
-				|| f - w.since > (w.stageWait != NEVER ? w.stageWait : F(A.staging_wait)))) {
-			w.phase = Phase::Target;
-			w.since = f;
-			w.retarget = f;
-			const Point2 to = w.target;
-			for (const int u : alive) Fight(u, to.x, 0, to.z);
-			Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z));
+		} else if (w.phase == Phase::Stage && (MoveOver(alive) || f - w.since >= (w.stageWait != NEVER ? w.stageWait : F(A.gather_cap)))) {
+			SetOff(t, w, MoveOver(alive) ? "moved" : "cap");
 		} else if (w.phase == Phase::Target && f - w.retarget > F(5)) {   // DESIGN: the Lua's
 			w.retarget = f;
 			if (!HalfIdle(alive)) continue;
