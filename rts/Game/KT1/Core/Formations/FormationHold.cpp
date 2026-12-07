@@ -3,16 +3,17 @@
 
 #include "FormationHold.h"
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace KT1::Core::Formations {
 
 namespace {
 
 constexpr Num REWRITE_MU = 4;                            // DESIGN (frm_formations.lua REWRITE, 2026-10-27): 4 map units
-constexpr Num LAG_DEAD = 3;                              // DESIGN (FRM-001 v7 R10, frm_formations.lua LAG_DEAD): map units
-constexpr Num LAG_GAIN = static_cast<Num>(5) / 100;      // DESIGN (LAG_GAIN 0.05): speed gain per map unit over the dead band
-constexpr Num LAG_MAX = static_cast<Num>(115) / 100;     // DESIGN (LAG_MAX 1.15): largest factor over the slowest
+constexpr Num PLACE_BAND = 2;                            // DESIGN (FRM-001 v8 R12, R13): a member within this many map units of its place is at it
+constexpr Num FAR = 20;                                  // DESIGN (FRM-001 v8 R14): "far" as case O and the pack's waiting_share note give it (over 20 behind); no threshold measured
 constexpr Num ON_SLOT_MU = 1;                            // DESIGN (2026-11-12, ON_SLOT 1.0 * MU)
 constexpr Num STOPPED_SQ = static_cast<Num>(1e-4);       // DESIGN (frm_formations.lua `vx * vx + vz * vz < 1e-4`)
 constexpr int32_t MAX_RETRIES = 10;                      // DESIGN (frm_formations.lua `< 10`)
@@ -40,8 +41,8 @@ void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num&
 	dz = rl > 1 ? (z - cz) / rl : 0;
 }
 
-bool CapOnMove(bool travel, int32_t slots, bool fly, Num slowest, Num speed) {
-	return travel && slots > 1 && !fly && slowest < speed;
+bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed) {
+	return travel && slots > 1 && !fly && pace < speed;
 }
 
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player) {
@@ -51,14 +52,34 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 	return far || player;   // Reference 2026-11-10 item 2: any player order ends it
 }
 
-Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu) {
-	return ((m.x - ux) * dx + (m.z - uz) * dz) / mu;
+Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu) { return LagTo(m.x, m.z, ux, uz, dx, dz, mu); }
+
+Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu) {
+	return ((px - ux) * dx + (pz - uz) * dz) / mu;
 }
 
-Num LagWant(Num lag, Num sum, int32_t n, Num slowest, Num ownSpeed) {
-	const Num excess = lag - sum / static_cast<Num>(n);
-	if (!(excess > LAG_DEAD)) return slowest;
-	return LuaMin(ownSpeed, slowest * LuaMin(LAG_MAX, 1 + LAG_GAIN * (excess - LAG_DEAD)));
+Num GroupPace(Num slowest, const SpeedValues& v) { return slowest * v.paceFactor; }
+
+Num MedianLag(std::vector<Num> lags) {
+	if (lags.empty()) return 0;
+	std::sort(lags.begin(), lags.end());
+	return lags[(lags.size() - 1) / 2];
+}
+
+bool SlowestFar(Num excess) { return excess > FAR; }
+
+bool NearerPlace(Num a, Num b, Num place) {
+	const Num da = a < place ? place - a : a - place, db = b < place ? place - b : b - place;
+	return da < db;
+}
+
+Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag) { return isSlowest ? lag - median : lag - LuaMax(median, slowestLag); }
+
+Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v) {
+	if (excess > PLACE_BAND || (slowestFar && isSlowest)) return ownSpeed;        // R13: behind its place, at its own top speed
+	if (slowestFar) return LuaMin(ownSpeed, pace * v.waitingShare);               // R14: the formed part waits, slower than R12
+	if (excess < -PLACE_BAND) return LuaMin(ownSpeed, pace * v.aheadShare);       // R12: ahead of its place
+	return LuaMin(ownSpeed, pace);                                                 // R11: at its place
 }
 
 Num OffSlot(const HoldRecord& m, Num ux, Num uz) {
