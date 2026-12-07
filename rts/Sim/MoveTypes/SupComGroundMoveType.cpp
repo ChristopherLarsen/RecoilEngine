@@ -1189,6 +1189,7 @@ static constexpr float DETOUR_LOOK = 16.0f * SQUARE_SIZE;   // DESIGN: how far a
 static constexpr float DETOUR_GROW = 8.0f * SQUARE_SIZE;    // DESIGN: how far beyond that the rest of the crowd is gathered
 static constexpr float DETOUR_CLEAR = 0.5f * SQUARE_SIZE;   // DESIGN: the gap kept to the crowd's footprints going round it
 static constexpr int DETOUR_CHECK_FRAMES = 8;               // DESIGN: re-looked for this often while no detour is under way
+static constexpr float DETOUR_GATHER_MAX = 64.0f * SQUARE_SIZE;  // DESIGN: the widest circle a crowd is gathered in (PTH-001-J's row is 24 cells long)
 static bool CrowdDetourOn() { static const bool on = SupComSimSwitch::Get("SupComCrowdDetour", true); return on; }
 
 bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
@@ -1248,51 +1249,76 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 
 	struct Box { float x, z, hx, hz; bool in; };
 	std::vector<Box> boxes;
-	{
-		QuadFieldQuery q;
-		q.threadOwner = ThreadPool::GetThreadNum();
-		quadField.GetUnitsExact(q, (opos + lookEnd) * 0.5f, look * 0.5f + half + DETOUR_GROW);
-		for (const CUnit* o: *q.units) {
-			if (o->IsFlying() || !CMoveMath::SupComStandingUnit(o, owner))
-				continue;
-			float hx = 0.0f, hz = 0.0f;
-			FootHalf(o, hx, hz);
-			boxes.push_back({o->pos.x, o->pos.z, hx, hz, false});
-		}
-	}
-
-	// on the way: a footprint nearer than the mover's half footprint to the line ahead; two or more make a crowd (one is the
-	// slide's, R1)
+	const float3 qc = (opos + lookEnd) * 0.5f;
+	float qr = look * 0.5f + half + DETOUR_GROW;
 	int seeds = 0;
-	for (Box& b: boxes) {
-		if (CMoveMath::SupComSegRectDistSq(opos, lookEnd, b.x, b.z, b.hx, b.hz) < Square(half)) {
-			b.in = true;
-			seeds++;
-		}
-	}
-	if (seeds < 2)
-		return false;
 
-	// the rest of the crowd: standing units with a gap narrower than the mover to one already in it (a set: the same on every client)
-	for (bool grew = true; grew; ) {
-		grew = false;
-		for (Box& b: boxes) {
-			if (b.in)
-				continue;
-			for (const Box& c: boxes) {
-				if (!c.in)
+	// PTH-001 v3 R8 (PTH-001-J: a row of 12 standing tanks across the way): the crowd is gathered until it is whole. Gathered
+	// within a fixed circle round the way ahead, a long row was cut at the circle's edge, and the way round each cut end ran
+	// into the rest of the row: no side was open and the mover stopped at the row. The circle grows while a crowd unit lies
+	// near its edge, up to DETOUR_GATHER_MAX
+	for (;;) {
+		boxes.clear();
+		{
+			QuadFieldQuery q;
+			q.threadOwner = ThreadPool::GetThreadNum();
+			quadField.GetUnitsExact(q, qc, qr);
+			for (const CUnit* o: *q.units) {
+				if (o->IsFlying() || !CMoveMath::SupComStandingUnit(o, owner))
 					continue;
-				const float gx = std::max(math::fabs(b.x - c.x) - b.hx - c.hx, 0.0f);
-				const float gz = std::max(math::fabs(b.z - c.z) - b.hz - c.hz, 0.0f);
-				// PTH-001 v3 R8 (PTH-001-J: a row of standing units with one missing): a gap the mover cannot pass with the
-				// detour's clearance on both sides is part of the crowd, not a way through it
-				if (gx * gx + gz * gz < Square(2.0f * (half + DETOUR_CLEAR))) {
-					b.in = true;
-					grew = true;
-					break;
+				float hx = 0.0f, hz = 0.0f;
+				FootHalf(o, hx, hz);
+				boxes.push_back({o->pos.x, o->pos.z, hx, hz, false});
+			}
+		}
+
+		// on the way: a footprint nearer than the mover's half footprint to the line ahead; two or more make a crowd (one is
+		// the slide's, R1)
+		seeds = 0;
+		for (Box& b: boxes) {
+			if (CMoveMath::SupComSegRectDistSq(opos, lookEnd, b.x, b.z, b.hx, b.hz) < Square(half)) {
+				b.in = true;
+				seeds++;
+			}
+		}
+		if (seeds < 2)
+			return false;
+
+		// the rest of the crowd: standing units with a gap the mover cannot pass with the detour's clearance on both sides to
+		// one already in it (PTH-001-J: the row with one tank missing is one crowd, not two); a set: the same on every client
+		for (bool grew = true; grew; ) {
+			grew = false;
+			for (Box& b: boxes) {
+				if (b.in)
+					continue;
+				for (const Box& c: boxes) {
+					if (!c.in)
+						continue;
+					const float gx = std::max(math::fabs(b.x - c.x) - b.hx - c.hx, 0.0f);
+					const float gz = std::max(math::fabs(b.z - c.z) - b.hz - c.hz, 0.0f);
+					if (gx * gx + gz * gz < Square(2.0f * (half + DETOUR_CLEAR))) {
+						b.in = true;
+						grew = true;
+						break;
+					}
 				}
 			}
 		}
+
+		if (qr >= DETOUR_GATHER_MAX)
+			break;
+		// a crowd unit near the edge may have neighbours outside: gather again in a wider circle
+		const float edge = qr - 2.0f * (half + DETOUR_CLEAR);
+		bool atEdge = false;
+		for (const Box& b: boxes) {
+			if (b.in && (Square(b.x - qc.x) + Square(b.z - qc.z) > Square(std::max(edge - std::max(b.hx, b.hz), 0.0f)))) {
+				atEdge = true;
+				break;
+			}
+		}
+		if (!atEdge)
+			break;
+		qr = std::min(qr * 2.0f, DETOUR_GATHER_MAX);
 	}
 
 	// the crowd's extent along the way (u) and across it (v), from the unit
