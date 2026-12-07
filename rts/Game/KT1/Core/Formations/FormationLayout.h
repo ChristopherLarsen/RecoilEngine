@@ -77,7 +77,15 @@ struct RankPoint {
 };
 
 // frm_values.lua frm (or a fixture overlay). Absent tables are false/nil in the Lua: has* false.
+// FRM-001 v8 R11 to R14 (gamedata/frm_values.lua frm.speed); 1, 1, 1 without the table: the pace is the slowest member's top speed
+struct SpeedValues {
+	Num paceFactor = 1;      // the group pace over the slowest member's top speed
+	Num aheadShare = 1;      // a member ahead of its place, over the pace
+	Num waitingShare = 1;    // the formed part while the slowest member is far behind, over the pace
+};
+
 struct LayoutValues {
+	SpeedValues speed;
 	Num spacingExtra = 0;
 	bool hasRankGap = false;
 	Num rankGap = 0;
