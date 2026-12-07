@@ -39,6 +39,7 @@
 #include <cstring>
 #include <string>
 
+#include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
@@ -205,7 +206,11 @@ public:
 		if (!visible || cmds.empty()) return false;
 		out = OG::REntry{};
 		for (const CommandView& c : cmds) {
-			OG::Fam fam = (c.options & 8) != 0 ? OG::Fam::None : OG::FamilyOf(c.id);   // DESIGN: CMD.OPT_INTERNAL (8), the queue's own steps
+			// UI-153 v10 R9 (L16437): the orders rule's waypoint step (OrderEvents.h ID_STEP) is the player's move in its rule form: it draws
+			// and is labelled as a move; every other internal step stays undrawn
+			const bool step = c.id == OG::ID_STEP;
+			const int id = step ? OG::CMD_MOVE : c.id;
+			OG::Fam fam = step ? OG::Fam::Movement : ((c.options & 8) != 0 ? OG::Fam::None : OG::FamilyOf(c.id));   // DESIGN: CMD.OPT_INTERNAL (8), the queue's own steps
 			LuaNumber x = 0, y = 0, z = 0;
 			const bool at = Target(c, x, y, z);
 			if (fam != OG::Fam::None && at) {                   // path-decals item 8: no line to a factory or silo site, a commander
@@ -222,10 +227,10 @@ public:
 			}
 			if (fam == OG::Fam::None || !at) continue;
 			OG::RLeg l;
-			l.id = c.id; l.fam = fam; l.x = x; l.y = y; l.z = z;
+			l.id = id; l.fam = fam; l.x = x; l.y = y; l.z = z;
 			l.hasTarget = c.nParams == 1;
 			l.target = c.params[0];
-			l.shape = OG::ShapeOf(c.id);
+			l.shape = OG::ShapeOf(id);
 			l.build = c.id < 0;
 			out.legs.push_back(l);
 		}
