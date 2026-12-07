@@ -28,6 +28,7 @@
 //             from the widget's Draw, RibbonEvent from its unit call-ins.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D12, D13)
 
+#include <set>
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -285,6 +286,16 @@ private:
 				const std::array<float, 3> c = OG::Rgb(m.kind, markValues);
 				const float rgba[4] = {c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, m.alpha * OG::Fog(m.inFog, markValues)};   // DESIGN: 8-bit colour channels
 				glColor4fv(rgba);
+				{   // UI-156 L diagnosis: each mark once, whether the engine counts its point in sight and the alpha it draws with
+					static std::set<std::pair<int, int>> logged;
+					if (logged.size() < 256 && logged.insert({static_cast<int>(m.x), static_cast<int>(m.z)}).second) {
+						GLboolean blend = GL_FALSE;
+						glGetBooleanv(GL_BLEND, &blend);
+						LOG("[ACKFOG] mark at %.0f,%.0f kind %d inFog %d alpha %.3f fog %.3f drawn alpha %.3f blend %d",
+							m.x, m.z, static_cast<int>(m.kind), m.inFog ? 1 : 0, static_cast<float>(m.alpha),
+							static_cast<float>(markValues.fog), rgba[3], blend ? 1 : 0);
+					}
+				}
 				const float3 p(m.x, m.y + 2, m.z);   // DESIGN: the Lua's lift
 				if (OG::AckRinged(m.kind)) glSurfaceCircleLua(p, sz.r, SColor(rgba), 28);   // DESIGN: the Lua's numbers (segments)
 				if (m.kind == OG::AckKind::Patrol) glSurfaceCircleLua(p, sz.r * 0.55f, SColor(rgba), 20);   // DESIGN: the Lua's numbers (inner ring)
