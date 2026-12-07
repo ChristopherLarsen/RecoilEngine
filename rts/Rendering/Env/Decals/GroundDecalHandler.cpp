@@ -830,6 +830,7 @@ void CGroundDecalHandler::Draw()
 	decalShader->Enable();
 	SupComFogMask::SetUniforms(decalShader, fogMaskBound); // supcom
 	decalShader->SetUniform("cutFade", SupComDecalCut::fade); // supcom: RND-005 R13 decal cut-off fade fraction
+	decalShader->SetUniform("cutZoom", SupComDecalCut::zoom); // KT1 hook: RND-006 R3 cut-offs against the camera zoom
 
 	if (visWater) {
 		decalShader->SetUniform("waterMinColor", waterRendering->minColor.x, waterRendering->minColor.y, waterRendering->minColor.z);
@@ -920,7 +921,11 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 		return;
 	}
 
-	const auto& decal = decals.emplace_back(GroundDecal{
+	const CUnit* kt1Unit = dynamic_cast<const CUnit*>(object); // KT1 hook: RND-006 R5 structure plates
+	if (kt1Unit != nullptr && SupComDecalCut::plateLandOnly && midPointHeight <= 0.0f) // KT1 hook: RND-006 R5 none on or under water
+		return;
+
+	auto& decal = decals.emplace_back(GroundDecal{
 		.refHeight = 0.0f,
 		.minHeight = 0.0f,
 		.maxHeight = 0.0f,
@@ -949,6 +954,8 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 		.tintColor = SColor{0.5f, 0.5f, 0.5f, 0.5f},
 		.glowColorMap = { SColor{0.0f, 0.0f, 0.0f, 0.0f}, SColor{0.0f, 0.0f, 0.0f, 0.0f} }
 	});
+	if (kt1Unit != nullptr) // KT1 hook: RND-006 R5 plate cut-off by zoom
+		if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::plateCut, kt1Unit->unitDef->id); kt1Cut > 0.0f) decal.userDefined[0] = float4(0.0f, kt1Cut, 1.0f, 0.0f);
 
 	decalsUpdateList.EmplaceBackUpdate();
 	idToPos[decal.info.id] = decals.size() - 1;
@@ -1289,9 +1296,10 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 
 	const SolidObjectDecalDef& decalDef = unitDef->decalDef;
 
-	const float trackLifeTime = DECAL_LEVEL_MULT * GAME_SPEED * decalDef.trackDecalStrength;
+	float trackLifeTime = DECAL_LEVEL_MULT * GAME_SPEED * decalDef.trackDecalStrength;
 	if (trackLifeTime <= 0.0f)
 		return;
+	if (const float kt1Life = SupComDecalCut::Of(SupComDecalCut::trackLife, unitDef->id); kt1Life > 0.0f) trackLifeTime = kt1Life * GAME_SPEED; // KT1 hook: RND-006 R4 tread life by tier
 
 	const float3 decalPos = newPos + unit->frontdir * decalDef.trackDecalOffset;
 
@@ -1321,7 +1329,7 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 
 		const float alphaDecay = 1.0f / trackLifeTime;
 
-		const auto& decal = decals.emplace_back(GroundDecal{
+		auto& decal = decals.emplace_back(GroundDecal{
 			.refHeight = 0.0f,
 			.minHeight = 0.0f,
 			.maxHeight = 0.0f,
@@ -1351,6 +1359,7 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 			.glowColorMap = { SColor{0.0f, 0.0f, 0.0f, 0.0f}, SColor{0.0f, 0.0f, 0.0f, 0.0f} }
 		});
 
+		if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::trackCut, unitDef->id); kt1Cut > 0.0f) decal.userDefined[0] = float4(0.0f, kt1Cut, 1.0f, 0.0f); // KT1 hook: RND-006 R4 tread cut-off by zoom
 		mm = {};
 
 		decalOwners[unit] = decals.size() - 1;
@@ -1439,6 +1448,7 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 	const float2 midPointDist = (newDecal.posTL + newDecal.posTR + newDecal.posBR + newDecal.posBL) * 0.25f;
 	const float midPointHeight = CGround::GetHeightReal(midPointDist.x, midPointDist.y, false);
 	newDecal.height = argmax(newDecal.height, mm.max - midPointHeight, midPointHeight - mm.min, 25.0f);
+	if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::trackCut, unitDef->id); kt1Cut > 0.0f) newDecal.userDefined[0] = float4(0.0f, kt1Cut, 1.0f, 0.0f); // KT1 hook: RND-006 R4 tread cut-off by zoom
 	mm = {};
 
 	// replace the old entry

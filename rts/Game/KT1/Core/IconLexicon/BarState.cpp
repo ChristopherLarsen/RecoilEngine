@@ -64,6 +64,7 @@ void BarState::Begin() {
 	texts.clear();
 	drawn = 0;
 	fuels = 0;
+	healthShown.clear();
 }
 
 // Lua BarHideZoom: BAR_HIDE_ZOOM * DetailOpt.Current("bars")
@@ -108,6 +109,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	const float h2 = std::max(c.thin_height[1], Round(c.thin_height[0] * ks));
 	const float x = Round(u.screen[0] - W * HALF), y = Round(u.screen[1]);
 	if (show) {
+		s.healthShown.push_back(u.id);
 		const float f = u.health / u.maxHealth;
 		const HealthBand b = BandOf(c, f);
 		Bar(s, c, x, y, W, H, f, HealthColour(c, o, b), a);

@@ -17,6 +17,8 @@
 //   Hovered()                          -> unitID or nil
 //   Kind(unitID)                       -> "full", "contact" or nil
 //   KindCount()                        -> number
+//   Selected(unitID)                   -> rim (bool: its icon is drawn with the white selection rim, RND-006 R10), drawn (bool:
+//                                         it has a drawn icon)
 //   SetOptions(t)                      -> nothing; t: relation ("off", "minimap", "everywhere"), scale, uiScale, hidden,
 //                                         hideWithUI, minimapHidden, bars, enemybars, palette = { healthy = {r,g,b},
 //                                         damaged = {r,g,b}, critical = {r,g,b} } or nil; keys not given keep their value

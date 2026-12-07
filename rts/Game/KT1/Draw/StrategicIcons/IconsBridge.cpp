@@ -143,6 +143,13 @@ int LKind(lua_State* L) {
 	return 1;
 }
 
+int LSelected(lua_State* L) {
+	bool drawn = false;
+	lua_pushboolean(L, Icons::SelectedRim(luaL_checkint(L, 1), drawn));
+	lua_pushboolean(L, drawn);
+	return 2;
+}
+
 int LKindCount(lua_State* L) {
 	lua_pushnumber(L, Icons::KindCount());
 	return 1;
@@ -211,7 +218,7 @@ void PushIconsBridge(lua_State* L) {
 	const luaL_Reg calls[] = {{"Version", LVersion}, {"Ok", LOk}, {"HudRml", LHudRml}, {"UnitHudRml", LUnitHudRml},
 	                          {"EngineIconType", LEngineIconType}, {"Scale", LScale}, {"SwitchDistance", LSwitchDistance},
 	                          {"PastSwitch", LPastSwitch}, {"HitAt", LHitAt}, {"Rects", LRects}, {"Hovered", LHovered},
-	                          {"Kind", LKind}, {"KindCount", LKindCount}, {"SetOptions", LSetOptions}, {"Pause", LPause},
+	                          {"Kind", LKind}, {"KindCount", LKindCount}, {"Selected", LSelected}, {"SetOptions", LSetOptions}, {"Pause", LPause},
 	                          {"FlickerTest", LFlickerTest}};
 	for (const luaL_Reg& call: calls) {
 		lua_pushstring(L, call.name);

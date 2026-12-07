@@ -9,6 +9,11 @@
 //                        hovers, rotors, treaders, cap, perFrame, fade, fadeFar }       luaMs: the engine pass's ms
 //   Steps(unitID)   -> { contacts per leg } | nil
 //   TerrainStats()  -> { created, dropped, byType, biome, done }
+//   Info(handle) | Info(x, z) -> { handle, kind, x, z, size, cutoff, cutoffMu, life } | nil (x, z: the nearest decal); kind
+//                      "scorch", "death", "weapon", "print", "scuff", "wash", "dressing" or "crater"; size, cutoff elmos;
+//                      cutoffMu map units of camera zoom; life seconds (0: until removed). The engine's own tread tracks
+//                      and structure plates are not listed (their cut-offs: SupComDecalCut.h)
+//   Near(x, z, r)   -> { info, ... } nearest first, every decal of this system whose middle lies within r elmos
 
 #ifndef KT1_DECALS_API_H
 #define KT1_DECALS_API_H

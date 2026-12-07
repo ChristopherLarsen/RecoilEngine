@@ -44,10 +44,6 @@ uint8_t SizeOf(const TrackConfig& c, const UnitDefFx& d) {
 	return 0;
 }
 
-float LifeFactor(const TrackConfig& c, const UnitDefFx& d) {
-	return c.sizes.empty() ? 1.0f : c.sizes[SizeOf(c, d)].life_factor;
-}
-
 const std::string& CodeOf(const FactionTex& t, Core::Fx::Faction faction) {
 	switch (faction) {
 		case Core::Fx::Faction::Arachnid: return t.code_arachnid;
@@ -79,6 +75,7 @@ struct NewMark {
 	MarkKind kind = MarkKind::Print;
 	const char* texture = "";
 	float x = 0.0f, z = 0.0f, halfX = 0.0f, halfZ = 0.0f, rotation = 0.0f, alpha = 0.0f, life = 0.0f;
+	float cutoffMu = 0.0f;     // camera zoom, map units (RND-006 R4a)
 };
 
 void Mark(TrackState& s, const TrackConfig& c, const NewMark& n, float now, DecalOutput& out) {
@@ -104,6 +101,8 @@ void Mark(TrackState& s, const TrackConfig& c, const NewMark& n, float now, Deca
 		for (int i = 0; i < 3; ++i) r.tint[i] = c.tints.front().rgb[i];     // DESIGN: red, green, blue
 	r.tint[3] = c.tint_alpha;
 	r.zoomFade = 1;
+	r.cutoff = n.cutoffMu * c.elmos_per_mu;
+	r.lifeS = n.life;
 	out.requests.push_back(r);
 	(n.kind == MarkKind::Print ? s.prints : s.shortMarks).push_back({r.handle, now + n.life});
 	++s.stats.created;
@@ -145,7 +144,7 @@ void Footprint(TrackState& s, const TrackConfig& c, const WalkerIn& u, float x, 
 	char texture[TEXTURE_NAME];
 	std::snprintf(texture, sizeof(texture), c.textures.foot.c_str(), CodeOf(c.textures, d.faction).c_str());
 	Mark(s, c, {MarkKind::Print, texture, x, z, width * 0.5f, width * c.foot_aspect * 0.5f,     // DESIGN: half sides
-		std::atan2(u.frontX, -u.frontZ), c.print_alpha, c.life_prints * LifeFactor(c, d) * s.budget.printLife}, now, out);
+		std::atan2(u.frontX, -u.frontZ), c.print_alpha, c.life_prints, c.print_cutoff_mu}, now, out);     // RND-006 R4a: the one default
 	++s.stats.prints;
 }
 
@@ -193,7 +192,7 @@ void Hover(TrackState& s, const TrackConfig& c, Slot slot, const WalkerIn& u, fl
 	if (u.groundY <= 0.0f || !u.showable || !u.takesTracks) return;
 	const float half = c.scuff_size * side * 0.5f;     // DESIGN: half sides
 	Mark(s, c, {MarkKind::Scuff, c.textures.scuff.c_str(), u.x, u.z, half, half, s.random.Unit() * TAU, c.scuff_alpha,
-		c.life_scuff}, now, out);
+		c.life_scuff, c.mark_cutoff_mu}, now, out);
 	++s.stats.scuffs;
 }
 
@@ -206,7 +205,7 @@ void Rotor(TrackState& s, const TrackConfig& c, Slot slot, const WalkerIn& u, in
 	const float share = above / c.max_height;
 	const float half = c.ring_size * LongSide(*u.def) * 0.5f * (1.0f + c.ring_grow * share);     // DESIGN: half sides
 	Mark(s, c, {MarkKind::Wash, c.textures.downwash.c_str(), u.x, u.z, half, half, s.random.Unit() * TAU,
-		c.wash_alpha * (1.0f - c.ring_fade * share), c.life_downwash}, now, out);
+		c.wash_alpha * (1.0f - c.ring_fade * share), c.life_downwash, c.mark_cutoff_mu}, now, out);
 	++s.stats.washes;
 }
 } // namespace
@@ -222,6 +221,14 @@ TrackBudget BudgetOf(const TrackConfig& c, float scale) {
 	const bool all = scale >= b.all_scale;
 	return {whole(b.low_cap + b.high_cap_add * h), whole(b.low_per_step + b.high_per_step_add * h),
 		all ? -1 : whole(b.low_nearest * scale), b.low_print_life + b.high_print_life_add * h, all, !all};
+}
+
+void TreadCut(const TrackConfig& c, int tier, float& cutElmos, float& lifeS) {
+	constexpr int ROWS = 4;     // DESIGN: T1, T2, T3, experimental
+	const int row = tier >= c.experimental_tier ? ROWS - 1 : tier - 1;
+	const bool known = tier > 0 && row >= 0 && row < ROWS;
+	cutElmos = (known ? c.tread_cutoff_mu[row] : c.tread_cutoff_default_mu) * c.elmos_per_mu;
+	lifeS = c.tread_life_s[known ? row : 0];     // DESIGN: no tier lives as tier one
 }
 
 TrackKind KindOf(const UnitDefFx& def) {

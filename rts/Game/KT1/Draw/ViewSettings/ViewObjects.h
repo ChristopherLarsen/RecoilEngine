@@ -25,6 +25,13 @@ public:
 	void Update(const ViewNow& now);
 	void Release();                          // everything this class hid or changed goes back
 	float LongestPropCut() const { return longestCut; }   // elmos
+	// RND-004 F/K reads: a prop's alpha (props pop: 1 drawn, 0 hidden) and the cut that hid it ("kind": its kind's distance,
+	// "zoom": the zoom gate, "none"); false: not a prop of this class
+	bool PropFade(int id, float& alpha, const char*& by) const;
+	// RND-003 B/G/H reads: the drawn detail level of a unit or feature model: 0 the model (our models have one level), 1 removed
+	// by its zoom (icon or nothing); -1: not judged here
+	int LodLevel(bool feature, int id) const;
+	static const ViewObjects* Current();     // the running instance (Begin to Release); null otherwise
 	int PropCount() const { return props.index.Size(); }
 
 private:

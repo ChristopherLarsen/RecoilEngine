@@ -33,16 +33,27 @@ struct FxDecalsConfig {               // game/data/kt1/fxdecals.json (absent: th
 	}
 };
 
+// what the reads say of a live decal (Spring.KT1.FxDecals.Info, Near)
+struct DecalInfo {
+	MarkKind kind = MarkKind::Scorch;
+	float x = 0.0f, z = 0.0f;
+	float size = 0.0f;                // the longer side, elmos
+	float cutoff = 0.0f;              // elmos of camera zoom; 0: none
+	float lifeS = 0.0f;               // seconds; 0: until removed
+};
+
 // the engine's decal of each of the logic's handles (DecalEngine.cpp)
 class EngineDecals {
 public:
+	const std::unordered_map<uint32_t, DecalInfo>& Infos() const { return infos; }
 	bool Apply(const DecalRequest& request);        // false: the engine would not make the mark
 	void Run(DecalOutput& out);                     // applies and empties the requests
 	void RemoveAll();
-	void Forget() { ids.clear(); }                  // the engine's decals were switched: they are gone
+	void Forget() { ids.clear(); infos.clear(); }   // the engine's decals were switched: they are gone
 
 private:
 	std::unordered_map<uint32_t, uint32_t> ids;     // handle -> engine decal id
+	std::unordered_map<uint32_t, DecalInfo> infos;  // handle -> what it was made as
 };
 
 namespace Engine {
@@ -91,6 +102,7 @@ public:
 	const TrackState& Tracks() const { return tracks; }
 	const DressingState& Dressing() const { return dressing; }
 	const std::string& Biome() const { return biome; }
+	const EngineDecals& Decals() const { return engine; }
 	int32_t Walkers(TrackKind kind) const;
 	int32_t Legs(int32_t defId) const {
 		return (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) ? unitDefs[defId].legs : 0;
@@ -104,6 +116,7 @@ private:
 	// KT1FxDecals.cpp
 	bool Prepare(const DrawContext& ctx);           // false: not ready
 	void ReadDefs(const DrawContext& ctx);
+	void PublishTreadCuts();                        // RND-006 R4: the engine tracks' cut-off and life by unit def
 	void PlaceTerrain();
 	static bool ZoomElmos(const DrawContext& ctx, float& elmos);
 	void ReadOptions(float now);

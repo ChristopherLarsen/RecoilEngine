@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "RoamMeshDrawer.h"
+#include "SupComMeshStats.h" // KT1 hook: RND-006 R12 mesh reads
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Map/ReadMap.h"
@@ -480,12 +481,15 @@ void CRoamMeshDrawer::DrawMesh(const DrawPass::e& drawPass)
 	{
 		SCOPED_TIMER("Draw::World::Terrain::ROAM::Draw");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Terrain::ROAM::Draw");
+		const bool kt1Count = (drawPass == DrawPass::Normal); // KT1 hook: RND-006 R12 mesh reads
+		if (kt1Count) SupComMeshStats::Begin(numPatchesX, numPatchesY, PATCH_SIZE * SQUARE_SIZE);
 		for (Patch& p: patchMeshGrid[drawPass == DrawPass::Shadow]) {
 			if (!p.IsVisible(CCameraHandler::GetActiveCamera()))
 				continue;
 
 			p.SetSquareTexture(drawPass);
 			p.Draw();
+			if (kt1Count) SupComMeshStats::Add(static_cast<size_t>(&p - patchMeshGrid[MESH_NORMAL].data()), p.GetTriCount()); // KT1 hook: RND-006 R12 mesh reads
 		}
 	}
 }

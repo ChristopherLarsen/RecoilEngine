@@ -23,6 +23,7 @@ struct ViewOptions {
 	bool frontend = false;
 	bool cullModels = true, cullEarly = true, cullProps = true, wreckCull = true, zoomSwitch = true;
 	bool shadowCap = true, shadowLog = false;
+	bool decalGate = false;      // decal_zoom_gate=1: the old single decal gate at decal_cap_elmos (owner 2026-12-06: off)
 	bool gates = true, reflGate = true, deferred = true;
 	bool hasShadowMax = false;   // dzg_shadow_max is given (-1: the shadow pass never)
 	int shadowMaxOverride = 0;

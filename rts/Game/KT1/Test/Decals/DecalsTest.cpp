@@ -40,7 +40,7 @@ struct ScorchRig {
 	DecalOutput out;
 	MarkWorld world{nullptr, &Flat, 4096.0f, 4096.0f};
 	ScorchRig() {
-		state.tiers = {{40.0f, false}, {60.0f, true}, {20.0f, false}};
+		state.tiers = {{40.0f, false, 100.0f, 4.0f}, {60.0f, true}, {20.0f, false, 50.0f, 2.0f}};     // damage, radius in map units
 		state.parityWeapon = {0, 0, 0};
 		state.textures = {"mainscar_1", "mainscar_2"};
 	}
@@ -72,17 +72,15 @@ KT1_CASE("DEC-TIER", "scorch tiers by area and damage as gfx_scorch.lua") {
 	KT1_CHECK(Near(TierOf(c, w, true).size, 72.0f) && TierOf(c, w, true).death);
 	w.damageAreaOfEffect = 400.0f;
 	KT1_CHECK(Near(TierOf(c, w, true).size, 150.0f));
+	KT1_CHECK(Near(TierOf(c, w, false).radiusMu, 50.0f) && Near(TierOf(c, w, false).damage, 300.0f));     // elmos / 8
 }
 
-KT1_CASE("DEC-SCORCH", "marks on dry ground near it; a near mark is renewed; a step makes its share") {
+KT1_CASE("DEC-SCORCH", "marks on dry ground only; a step makes its share") {
 	ScorchRig rig;
 	rig.Hit(0, 1000.0f, 1000.0f, 1);
 	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), 1);
 	const DecalRequest& r = rig.out.requests[0];
-	KT1_CHECK(Near(r.halfX, 28.0f) && Near(r.alpha, 0.5f) && r.texture[0] != 0);
-	rig.Hit(0, 1004.0f, 1002.0f, 1);     // within half the mark's size
-	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.merged), 1);
-	KT1_CHECK_EQ(Count(rig.out, DecalOp::Alpha), 1);
+	KT1_CHECK(r.halfX >= 12.0f && r.halfX <= 15.2f && Near(r.alpha, 0.5f) && r.texture[0] != 0);     // a = 4: 4 x 0.75..0.95 mu
 	rig.Hit(0, 100.0f, 1000.0f, 1);               // water
 	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f);      // an air burst
 	rig.Hit(0, 4080.0f, 1000.0f, 1);              // the map edge
@@ -94,6 +92,54 @@ KT1_CASE("DEC-SCORCH", "marks on dry ground near it; a near mark is renewed; a s
 	rig.Hit(1, 3000.0f, 3000.0f, 3, 10.0f, ScorchSource::Death);
 	KT1_CHECK(Near(rig.out.requests.back().halfX, 60.0f) && Near(rig.out.requests.back().alpha, 0.92f));
 	KT1_CHECK(rig.state.marks.back().life >= 200.0f && rig.state.marks.back().life <= 350.0f);
+}
+
+// RND-006-E: the generic scorch's size, cut-off and lifetime follow [impact_scorch] with one draw u; the heavier impact's mark is
+// larger, reaches farther and lives longer. Radius 2 map units; damage 50 (a = 1) and 400 (a = 2).
+KT1_CASE("DEC-RND006-E", "the generic scorch: size, cut-off and life by damage and radius") {
+	for (const float damage : {50.0f, 400.0f}) {
+		ScorchRig rig;
+		rig.state.tiers = {{20.0f, false, damage, 2.0f}};
+		rig.Hit(0, 1000.0f, 1000.0f, 1);     // the first impact: no last position, made
+		KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), 1);
+		const DecalRequest& r = rig.out.requests[0];
+		const float a = std::min(1.0f, damage / 100.0f) * 2.0f;
+		const float size = r.halfX * 2.0f / 8.0f;     // map units, the full side
+		const float u = (size / a - 0.75f) / 0.2f;
+		KT1_CHECK_MSG(u >= 0.0f && u < 1.0f, "u " + std::to_string(u));
+		KT1_CHECK(Near(r.cutoff, (10.0f + 30.0f * a * (1.0f + u)) * 8.0f, 0.05f));
+		KT1_CHECK(Near(r.lifeS, 8.0f + 8.0f * a * (1.0f + u), 0.01f) && Near(rig.state.marks[0].life, r.lifeS));
+		KT1_CHECK(r.cutoff >= (damage > 100.0f ? 70.0f : 40.0f) * 8.0f && r.cutoff <= (damage > 100.0f ? 130.0f : 70.0f) * 8.0f);
+	}
+}
+
+// made_when: within the shared last position's reach only the one-in-ten draw makes a mark; farther, every impact does
+KT1_CASE("DEC-IMPACT-GATE", "the generic scorch is made by the draw near the last effects, always farther") {
+	ScorchRig rig;
+	rig.state.tiers = {{20.0f, false, 100.0f, 2.0f}};
+	for (int i = 0; i < 400; ++i) rig.Hit(0, 1000.0f, 1000.0f, i);     // one spot, one hit a step
+	const int near = static_cast<int>(rig.state.stats.created);
+	KT1_CHECK_MSG(near >= 1 + 20 && near <= 1 + 70, "near " + std::to_string(near));     // the first, then about 40
+	ScorchRig far;
+	far.state.tiers = rig.state.tiers;
+	for (int i = 0; i < 20; ++i) far.Hit(0, 1000.0f + 20.0f * static_cast<float>(i), 1000.0f, i);     // 2.5 mu apart: 6.25 > 2
+	KT1_CHECK_EQ(static_cast<int>(far.state.stats.created), 20);
+	ScorchRig none;
+	none.state.tiers = {{20.0f, false, 100.0f, 0.0f}};     // no damage radius: none
+	none.Hit(0, 1000.0f, 1000.0f, 1);
+	KT1_CHECK_EQ(static_cast<int>(none.state.stats.created), 0);
+}
+
+// RND-006-D: an engine tread mark's cut-off and life by tier, [treads]
+KT1_CASE("DEC-RND006-D", "tread cut-offs and lifetimes by tier") {
+	const TrackConfig c;
+	float cut = 0.0f, life = 0.0f;
+	const struct { int tier; float cutMu, life; } rows[] = {{1, 120.0f, 1.0f}, {2, 140.0f, 1.0f}, {3, 160.0f, 1.0f}, {4, 200.0f, 4.0f},
+		{5, 200.0f, 4.0f}, {0, 120.0f, 1.0f}};
+	for (const auto& row : rows) {
+		TreadCut(c, row.tier, cut, life);
+		KT1_CHECK_MSG(Near(cut, row.cutMu * 8.0f) && Near(life, row.life), "tier " + std::to_string(row.tier));
+	}
 }
 
 KT1_CASE("DEC-OWNMARK", "a look's own mark is sized by it and silences the weapon's tier mark") {
@@ -267,7 +313,8 @@ KT1_RATE_CASE("DEC-WALK", "a walker prints once per leg contact along the distan
 	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), contacts);
 	const DecalRequest& r = rig.out.requests[0];
 	KT1_CHECK(Near(r.halfX, 3.5f) && Near(r.halfZ, 4.9f) && r.normalMap == 1 && r.zoomFade == 1);
-	KT1_CHECK(Near(r.alphaFalloff, 0.85f / (12.0f * 1.3f)));     // an l-size unit, High: full print life
+	KT1_CHECK(Near(r.alphaFalloff, 0.85f / 4.0f));               // RND-006-D2: the [footfall] default life, any unit
+	KT1_CHECK(Near(r.cutoff, 800.0f) && Near(r.lifeS, 4.0f));     // RND-006-D2: [footfall] cut-off 100 map units
 	KT1_CHECK(Near(std::fabs(r.x), 6.0f));                       // beside the body, a share of its width
 	const int created = Count(rig.out, DecalOp::Create);
 	rig.units[0].showable = false;

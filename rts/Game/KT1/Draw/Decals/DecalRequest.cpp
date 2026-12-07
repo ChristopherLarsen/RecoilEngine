@@ -67,7 +67,15 @@ struct NewMark {
 	MarkKind kind = MarkKind::Scorch;
 	bool death = false;
 	float alpha = -1.0f, lifeS = 0.0f;     // below 0 and 0: the defaults
+	float cutoff = -1.0f;                  // elmos of camera zoom; below 0: NamedCut of its size
 };
+
+// PLACEHOLDER (RND-006 R3): a named scorch (a death blast's, a look's own) gives its own cut-off in its data; ours carry none, so
+// the [impact_scorch] cut-off formula stands in with a = the mark's half size in map units and one draw u
+float NamedCut(ScorchState& s, const ScorchConfig& c, float sizeElmos) {
+	const float a = sizeElmos * 0.5f / c.elmos_per_mu;     // DESIGN: half the diameter, a radius
+	return (c.impact_cut_base + c.impact_cut_a * a * (1.0f + s.random.Unit())) * c.elmos_per_mu;
+}
 
 void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, DecalOutput& out) {
 	if (s.textures.empty()) return;
@@ -79,6 +87,13 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	m.size = n.size;
 	m.alpha = m.alpha0 = n.alpha < 0.0f ? c.alpha : n.alpha;
 	m.born = now;
+	if (n.lifeS > 0.0f)
+		m.life = n.lifeS;
+	else if (n.death)
+		m.life = c.death_life_s + c.death_life_random_s * s.random.Unit();
+	else
+		m.life = c.life_s * (1.0f - c.life_spread + 2.0f * c.life_spread * s.random.Unit());     // DESIGN: plus or minus
+	m.cutoff = n.cutoff >= 0.0f ? n.cutoff : NamedCut(s, c, n.size * 2.0f);     // DESIGN: n.size is the half side
 	DecalRequest r;
 	r.kind = n.kind;
 	r.handle = m.handle;
@@ -88,13 +103,9 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	r.halfX = r.halfZ = n.size;
 	r.rotation = s.random.Unit() * TAU;
 	r.alpha = m.alpha;
+	r.cutoff = m.cutoff;
+	r.lifeS = m.life;
 	out.requests.push_back(r);
-	if (n.lifeS > 0.0f)
-		m.life = n.lifeS;
-	else if (n.death)
-		m.life = c.death_life_s + c.death_life_random_s * s.random.Unit();
-	else
-		m.life = c.life_s * (1.0f - c.life_spread + 2.0f * c.life_spread * s.random.Unit());     // DESIGN: plus or minus
 	m.cell = CellOf(c, n.x, n.z);
 	s.marks.push_back(m);
 	const auto at = GridAt(s, m.cell);
@@ -155,8 +166,40 @@ ScorchTier TierOf(const ScorchConfig& c, const Core::Fx::WeaponFx& weapon, bool 
 		}
 	}
 	if (death) size *= c.death_factor;
-	return {std::min(size, c.size_max), death};
+	// the engine's damageAreaOfEffect is the damage radius in elmos (half the weapon's areaOfEffect): map units for RND-006 R3
+	return {std::min(size, c.size_max), death, weapon.damage, weapon.damageAreaOfEffect / c.elmos_per_mu};
 }
+
+// RND-006 R3 (case RND-006-E): the generic scorch of a weapon impact. Units: the original states damage_radius, the mark's size
+// and its cut-off in its own map units (the zoom unit of RND-006 R1; 1 map unit = 8 elmos), so the radius is taken as the
+// weapon's damage radius in elmos / 8 and the size and cut-off come out in map units, x 8 for the engine. The size is the
+// mark's full side (the original's decal size is its whole width), so the engine's half side is size x 8 / 2.
+namespace {
+void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, float x, float z, int32_t step, float now,
+	DecalOutput& out) {
+	if (!(tier.radiusMu > 0.0f)) return;                                         // made_when: a damage radius
+	// made_when: a one-in-ten draw, or far enough from the last position any impact made effects at (squared, map units)
+	const bool drawn = s.random.Unit() < c.impact_draw;
+	const float dx = (x - s.lastX) / c.elmos_per_mu, dz = (z - s.lastZ) / c.elmos_per_mu;
+	if (!drawn && s.hasLast && dx * dx + dz * dz <= tier.radiusMu) return;
+	if (!Admit(s, c, step)) return;
+	const float a = std::min(1.0f, tier.damage / c.impact_damage_full) * tier.radiusMu;
+	const float u = s.random.Unit();
+	NewMark n;
+	n.x = x;
+	n.z = z;
+	n.size = a * (c.impact_size_base + c.impact_size_u * u) * c.elmos_per_mu * 0.5f;     // DESIGN: the engine's half side
+	n.kind = MarkKind::Weapon;
+	n.alpha = c.weapon_alpha;
+	n.cutoff = (c.impact_cut_base + c.impact_cut_a * a * (1.0f + u)) * c.elmos_per_mu;
+	n.lifeS = c.impact_life_base + c.impact_life_a * a * (1.0f + u);
+	if (!(n.size > 0.0f)) return;
+	s.lastX = x;
+	s.lastZ = z;
+	s.hasLast = true;
+	Create(s, c, n, now, out);
+}
+} // namespace
 
 void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, bool criteriaDeaths, int32_t step, float now,
 	const MarkWorld& world, DecalOutput& out) {
@@ -174,6 +217,10 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (ground < c.min_ground) return;                                    // water and shallows
 	if (e.pos.y - ground > tier.size * c.air_share + c.air_add) return;   // an air burst
 	if (x < c.edge || z < c.edge || x > world.mapSizeX - c.edge || z > world.mapSizeZ - c.edge) return;
+	if (!tier.death) {     // RND-006 R3: the generic scorch; no merge, made_when decides
+		OnImpact(s, c, tier, x, z, step, now, out);
+		return;
+	}
 	if (Merge(s, c, x, z, now, out) || !Admit(s, c, step)) return;
 	NewMark n;
 	n.x = x;

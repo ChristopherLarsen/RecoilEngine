@@ -194,4 +194,5 @@ Lookup: jcodemunch repo `local/RecoilEngine-walls-82d784fa` (index excludes `rts
 
 <!-- HAND-NOTES-BEGIN (kept on regeneration) -->
 - Add anything the generator cannot know here: gotchas, who owns what, the next re-pin steps.
+- Ground decal cut-offs (RND-006 v4 R3 to R5, owner 2026-12-06): every KT1 decal, engine tread track and structure plate carries its own cut-off in user data 0 y (elmos) with 0 z = 1; the decal shader fades it from `cutFade` x the cut-off to nothing at it against `SupComDecalCut::zoom` (the camera zoom ViewSettings writes each frame). The old single 820-elmo gate returns only with mod option `decal_zoom_gate=1`. Spring.KT1.Ground (Draw/GroundMesh) reads the ROAM mesh per patch (`Map/SMF/ROAM/SupComMeshStats.h`).
 <!-- HAND-NOTES-END -->

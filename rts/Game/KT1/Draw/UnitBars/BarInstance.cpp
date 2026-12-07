@@ -66,6 +66,16 @@ int LDrawn(lua_State* L) {
 	return 1;
 }
 
+// Shown(unitID) -> whether that unit's health bar was drawn in the last drawn bar pass, and that pass's draw frame (RND-006 R9)
+unsigned shownFrame = 0;
+int LShown(lua_State* L) {
+	const int id = luaL_checkint(L, 1);
+	const auto& ids = state.healthShown;
+	lua_pushboolean(L, std::find(ids.begin(), ids.end(), id) != ids.end());
+	lua_pushnumber(L, shownFrame);
+	return 2;
+}
+
 bool live = false;   // the GL side is set up and drawing; while false hud_bars draws itself
 bool (*hostedDraw)(const std::vector<int>&) = nullptr;   // set while the system exists
 int LLive(lua_State* L) {
@@ -134,7 +144,7 @@ public:
 	}
 	void PushLua(lua_State* L) override {
 		if (CLuaHandle::GetHandleSynced(L)) return;
-		const luaL_Reg calls[] = {{"Drawn", LDrawn}, {"Live", LLive}};
+		const luaL_Reg calls[] = {{"Drawn", LDrawn}, {"Live", LLive}, {"Shown", LShown}};
 		for (const luaL_Reg& call: calls) {
 			lua_pushstring(L, call.name);
 			lua_pushcfunction(L, call.func);
@@ -273,6 +283,7 @@ private:
 	// KT1 hot
 	void Collect(const DrawContext& ctx, const std::vector<int>& units) {
 		state.Begin();
+		shownFrame = frameStamp;
 		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
 		const DrawView& view = ctx.view;
 		const FrameFacts& facts = ctx.facts;
