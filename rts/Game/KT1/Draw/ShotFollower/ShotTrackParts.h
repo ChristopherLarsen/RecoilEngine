@@ -41,6 +41,7 @@ struct Ctx {
 	const FollowIn& in;
 	const Plan::CapsRow* caps;
 	Plan::Mode mode;
+	const char* logLook = "";     // the effect log's look key (FxLog.h)
 };
 Ctx MakeCtx(FollowerState& s, const FollowIn& in);
 
@@ -55,7 +56,7 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r);
 void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r);
 // a pooled look's muzzle or impact layers, along `dir`
-uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed);
+uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed, const char* stage = "");
 void FamilyStep(Ctx& c, Slot slot, const ShotRecipe& r);
 
 inline bool CanDrawPrim(const PrimPart& prim) {

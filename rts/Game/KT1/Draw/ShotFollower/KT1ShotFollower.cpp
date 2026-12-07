@@ -15,6 +15,7 @@
 // Doc:        game-build docs/engine/rules/shotfollower.md
 
 #include "Game/KT1/Draw/ShotFollower/ShotSystem.h"
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,7 +100,7 @@ void System::Start() {
 void System::ConfigReloaded() {
 	if (planReady) DropStains();
 	KillRenderers();
-	planReady = planFailed = prepared = drawFailed = false;
+	planReady = planFailed = prepared = drawFailed = logOnly = false;
 	hasStainRecipes = stainsReady = false;
 	lastStainStep = -1;
 	ownership.plannedStep = -1;
@@ -143,7 +144,7 @@ void System::Draw(const DrawContext& ctx) {
 }
 
 bool System::DrawReady(const DrawContext& ctx) {
-	if (!Ready()) return false;
+	if (!Ready() || logOnly) return false;
 	if (DidDraw()) return true;
 	DrawAll(ctx);
 	ownership.drawnFrame = ctx.facts.Frame();
@@ -271,8 +272,14 @@ bool System::PrepareDraw() {
 	if (prepared) return true;
 	if (drawFailed) return false;
 	if (!MakeRenderers()) {
-		drawFailed = true;
 		KillRenderers();
+		if (KT1::FxDraw::LogOn()) {     // headless: no textures, but the layers are still made and logged
+			LOG("[FXLOG] sys=shot draw=off");
+			logOnly = prepared = true;
+			++mappingGeneration;
+			return true;
+		}
+		drawFailed = true;
 		LOG_L(L_WARNING, "[KT1] ShotFollower: shot effects off (a pool cannot be drawn)");
 		return false;
 	}

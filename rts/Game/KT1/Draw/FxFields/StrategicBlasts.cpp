@@ -2,7 +2,10 @@
 // KT1 StrategicFx: the large blasts (gfx_strategic.lua Blast).
 
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
+#include "System/Log/ILog.h"
 
+#include <map>
 #include <algorithm>
 #include <cmath>
 
@@ -46,6 +49,16 @@ void StrategicRule::ShineLight(const NukeLight& l, const Vec3& at, float scale) 
 	handler->AddLight(light);
 }
 
+namespace {
+using LayerLog = std::map<const NukeLayer*, KT1::FxDraw::LogLayer>;
+}
+
+void StrategicRule::WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::LogLayer>& log, const char* look, const char* stage,
+	const Vec3& at) {
+	for (const auto& [l, made] : log)
+		made.Write("strategic", look, stage, l->id.c_str(), l->pool, "-", -1.0f, at, now);
+}
+
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team) {
 	const float ground = view->GroundHeight(at.x, at.z);
 	const Vec3 base{at.x, std::max(ground, 0.0f), at.z};
@@ -77,13 +90,25 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 			}
 		}
 	}
+	if (KT1::FxDraw::LogOn()) s.overview = s.reduced = false;
 	Blast b;
 	PlanNuke(large.nuke, variant, s, b.plan);
 	if (!b.plan.ok) return;
+	LayerLog log;
 	const NukeEmitted out = EmitNuke(b.plan, base, now, NukeSeed(at.x, at.z, facts->Step()),
 		[&](const NukeLayer& l, const KT1::FxDraw::ParticleAdd& p) {
 			if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+			if (KT1::FxDraw::LogOn()) log[&l].Add(p, base, now);
 		});
+	if (KT1::FxDraw::LogOn()) {
+		WriteLayers(log, variant.c_str(), s.unitHit ? "unit" : "land", base);
+		LOG("[FXLOG] sys=blast look=%s stage=%s scale=%.3f at=%.1f,%.1f,%.1f t=%.3f", variant.c_str(), s.unitHit ? "unit" : "land",
+			b.plan.scale, base.x, base.y, base.z, now);
+		if (b.plan.decals != nullptr)
+			for (const NukeDecal& d : b.plan.decals->decals)
+				LOG("[FXLOG] sys=decal look=%s radius=%.3f life=%.3f t0=%.3f rgba=%.3f,%.3f,%.3f,%.3f", variant.c_str(), d.radius * b.plan.scale,
+					d.life, d.t0, d.color[0], d.color[1], d.color[2], d.color[3]);
+	}
 	b.at = base;
 	b.t0 = now;
 	b.scale = b.plan.scale;
@@ -96,10 +121,13 @@ void StrategicRule::EmitLayers(const std::vector<NukeLayer>& layers, const Vec3&
 	if (layers.empty()) return;
 	NukePlan plan;
 	for (const NukeLayer& l: layers) plan.layers.push_back({&l, l.count, false});
+	LayerLog log;
 	EmitNuke(plan, at, now, seed, [&](const NukeLayer& l, KT1::FxDraw::ParticleAdd p) {
 		p.vel = {p.vel.x + vel.x, p.vel.y + vel.y, p.vel.z + vel.z};
 		if (Pool* pool = PoolOf(l.pool); pool != nullptr) KT1::FxDraw::AddParticle(pool->pool, p);
+		if (KT1::FxDraw::LogOn()) log[&l].Add(p, at, now);
 	});
+	if (KT1::FxDraw::LogOn()) WriteLayers(log, "strategic", "path", at);
 }
 
 void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {

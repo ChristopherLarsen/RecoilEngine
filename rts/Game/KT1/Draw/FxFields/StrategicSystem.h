@@ -12,6 +12,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include <map>
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
 #include "Game/KT1/Core/SimHost/DisplayQueue.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
 #include "Game/KT1/Draw/FxFields/FxPrim.h"
@@ -113,6 +115,7 @@ private:
 	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team);
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
+	void WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::LogLayer>& log, const char* look, const char* stage, const Vec3& at);
 	void StrategicPlume(Strategic& m, int step);
 	void TacticalPlume(int id, float x, float z);
 	void TacticalPuffs(Tactical& m);

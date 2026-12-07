@@ -111,8 +111,9 @@ void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 	const Vec3 at{end.x, end.y, end.z};
 	const bool onUnit = world.unitNear != nullptr && world.unitNear(world.ctx, at, c.in.config.track.unit_hit_radius);
 	uint32_t& hits = onUnit ? c.s.stats.pfxUnit : c.s.stats.pfxLand;
-	hits += EmitLayers(c, onUnit ? r.unit_hit : r.land, at, {0.0f, 1.0f, 0.0f}, SeedOf(id, SALT_HIT));
-	if (onUnit) c.s.stats.pfxFrag += EmitLayers(c, r.fragments, at, Mul(v, -1.0f), SeedOf(id, SALT_FRAGMENT));
+	c.logLook = r.name.c_str();
+	hits += EmitLayers(c, onUnit ? r.unit_hit : r.land, at, {0.0f, 1.0f, 0.0f}, SeedOf(id, SALT_HIT), onUnit ? "unit" : "land");
+	if (onUnit) c.s.stats.pfxFrag += EmitLayers(c, r.fragments, at, Mul(v, -1.0f), SeedOf(id, SALT_FRAGMENT), "frag");
 }
 } // namespace
 } // namespace Parts
