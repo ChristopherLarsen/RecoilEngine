@@ -71,14 +71,14 @@ public:
 		events.clear();
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {   // H07: the gadget's own place
-		if (!MatchFacts::SetupMenu()) out.push_back({PASS, LAYER, {"Initialize", "GameFrame", "RecvLuaMsg", "PlayerRemoved"}});
+		if (!MatchFacts::SetupMenu()) out.push_back({PASS, LAYER, {"Initialize", "GameFrame", "RecvLuaMsg"}});
 	}
 	void RunPass(const std::string&, int f) override;
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override;
 	void UseValues(const std::string& fixture, bool roster);
 	void UseKinds();
 	bool AlliedVictory(int32_t team, bool on);
-	void Left(int32_t player);
+	void Left();
 	bool Message(int32_t team, const std::string& msg);
 	void Note(Event e) { if (events.size() < EVENTS) events.push_back(std::move(e)); }
 	void PushLua(lua_State* L) override;
@@ -238,30 +238,33 @@ void MatchEnd::UseValues(const std::string& fixture, bool roster) {
 	v.recallForbidden = MatchFacts::Option("recall_forbidden") == "1";
 }
 
-// MCH-002 v6 R7: the army is abandoned when its last player has left. With the disconnect army-control choice and an
-// allied human still in, the allies take it over and it lives on; otherwise it is defeated at once
-void MatchEnd::Left(int32_t player) {
-	if (!playerHandler.IsValidPlayer(player)) return;
-	const CPlayer* gone = playerHandler.Player(player);
-	if (gone->spectator || state.inPlay.count(gone->team) == 0) return;
-	const int32_t team = gone->team;
-	const auto Commanded = [player](int32_t t) {
+// MCH-002 v6 R7: an army is abandoned when its last player has left. With the disconnect army-control choice and an
+// allied human still in, the allies take it over and it lives on; otherwise it is defeated at once. Every army is asked
+// again at each leaving, so a taken-over army falls when its last ally leaves too
+void MatchEnd::Left() {
+	if (gs->GetLuaSimFrame() <= 0 || state.endingAt) return;   // before the start the lobby decides; a decided match stays
+	const auto Commanded = [](int32_t t, bool now) {           // by a connected player, or (!now) by any player ever
 		for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
-			const CPlayer* other = playerHandler.Player(p);
-			if (p != player && other->active && !other->spectator && other->team == t) return true;
+			const CPlayer* c = playerHandler.Player(p);
+			if ((c->active || !now) && !c->spectator && c->team == t) return true;
 		}
 		return false;
 	};
-	if (Commanded(team) || skirmishAIHandler.HasSkirmishAIsInTeam(team)) return;
-	if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
-		for (const int32_t t : state.inPlay) {
-			if (t == team || !teamHandler.AlliedTeams(team, t) || !teamHandler.AlliedTeams(t, team) || !Commanded(t)) continue;
+	const std::vector<int32_t> teams(state.inPlay.begin(), state.inPlay.end());
+	for (const int32_t team : teams) {
+		if (state.inPlay.count(team) == 0 || !Commanded(team, false) || Commanded(team, true) || skirmishAIHandler.HasSkirmishAIsInTeam(team)) continue;
+		bool taken = false;
+		if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
+			for (const int32_t t : state.inPlay)
+				taken = taken || (t != team && teamHandler.AlliedTeams(team, t) && teamHandler.AlliedTeams(t, team) && Commanded(t, true));
+		}
+		if (taken) {
 			RelationsApi::Disconnected(team);
 			LOG("[MCH] army %d left: its allies take control, frame %d", team, gs->GetLuaSimFrame());
-			return;
+		} else {
+			Asked(*this).book.Leave(team, gs->GetLuaSimFrame());
 		}
 	}
-	Asked(*this).book.Leave(team, gs->GetLuaSimFrame());
 }
 
 bool MatchEnd::AlliedVictory(int32_t team, bool on) {
@@ -307,10 +310,6 @@ int MatchEnd::PassCallIn(const std::string&, const std::string& callin, lua_Stat
 		UseValues(MatchFacts::Option("m1_fixture"), !MatchFacts::Design());
 		UseKinds();
 		Asked(*this).book.Begin(MatchOptionsApi::Text("victory_mode", "command"));
-		return 0;
-	}
-	if (callin == "PlayerRemoved") {                      // (player, reason)
-		Left(luaL_checkint(L, first));
 		return 0;
 	}
 	const std::string msg = luaL_checkstring(L, first);   // RecvLuaMsg(msg, player)
@@ -492,6 +491,9 @@ void Note(const char* kind, int32_t frame, int32_t who) {
 bool Ending() {
 	const MatchEnd* r = MatchEnd::Find();
 	return r != nullptr && r->state.endingAt.has_value();
+}
+void PlayerLeft() {
+	if (MatchEnd* r = MatchEnd::Find()) r->Left();
 }
 } // namespace MatchEndApi
 

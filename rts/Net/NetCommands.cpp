@@ -11,6 +11,7 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/ClientData.h"
 #include "Game/CommandMessage.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -346,6 +347,7 @@ void CGame::ClientReadNet()
 				}
 
 				playerHandler.PlayerLeft(playerNum, inbuf[2]);
+				KT1::MatchEndApi::PlayerLeft();   // synced: PlayerRemoved reaches only unsynced clients
 				eventHandler.PlayerRemoved(playerNum, inbuf[2]);
 
 				AddTraffic(playerNum, packetCode, dataLength);
