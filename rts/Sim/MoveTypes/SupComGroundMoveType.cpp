@@ -1751,8 +1751,39 @@ void CSupComGroundMoveType::HeldLegProgress()
 	pathingFailed = true;
 }
 
+// PTH-008 v4 R4: the move runs to the stop beyond the crowd (coverCross) while the order's point is the covered goal
+bool CSupComGroundMoveType::CoverCrossing() const
+{
+	return (coveredGoal == COVERED_CROSS && coverCrossOk && progressState == Active);
+}
+
+// the command AI re-sends an order whose point is not the move's goal (MobileCAI ExecuteMove): during the crossing the order's
+// point is the covered goal and the move's goal the stop beyond it, which is the same move, so it is not re-sent (each re-send
+// classified the crowd and asked for a path again, every slow update)
+bool CSupComGroundMoveType::IsMovingTowards(const float3& pos, float radius, bool checkProgress) const
+{
+	if (CoverCrossing() && (coverFor * XZVector).same(pos * XZVector))
+		return true;
+
+	return CGroundMoveType::IsMovingTowards(pos, radius, checkProgress);
+}
+
+// the command AI also finishes an order within the extended goal radius of its point (s > 0); during the crossing the move
+// passes through that point on its way to the stop, where the order ends or is held (IsAtGoal), so that check gets no radius
+float CSupComGroundMoveType::GetGoalRadius(float s) const
+{
+	if (s > 0.0f && CoverCrossing())
+		return 0.0f;
+
+	return CGroundMoveType::GetGoalRadius(s);
+}
+
 bool CSupComGroundMoveType::IsAtGoal() const
 {
+	// PTH-008 v4 R4 (CoverCrossHold): at the stop beyond the crowd the order is held, unless a further point is queued
+	if (CoverCrossing() && owner->commandAI != nullptr && owner->commandAI->commandQue.size() <= 1)
+		return false;
+
 	// the command AI finishes the order on this: a crowd arrival set by this frame's collisions waits as in HoldEarlyArrival
 	if (atGoal && CrowdArriveOn() && progressState == Active && crowdFrames < CROWD_MAX_FRAMES)
 		return (owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius));
