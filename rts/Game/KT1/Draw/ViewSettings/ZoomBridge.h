@@ -19,6 +19,9 @@
 //   SetZoomSwitch(value)         -> bool: value in percent or as a fraction, one of the levels
 //   SetEngineFog(on)             -> nothing: the vision widget says the engine fog mask is on, so the deferred model
 //                                   pass is unused (WG.vision.Engine)
+//   PropFade(featureID)          -> alpha 0..1 (props pop: 0 or 1), "kind" | "zoom" | "none"; nil: not a judged prop (RND-004 F/K)
+//   UnitLodLevel(unitID)         -> 0 model drawn, 1 removed by its zoom (our models have one level); nil: unknown (RND-003 B/G/H)
+//   FeatureLodLevel(featureID)   -> the same for a wreck or prop
 //   Report(target, id, value)    -> nothing: check mode, the Lua widgets report what they set (column settings_written;
 //                                   id -1 for an engine setting)
 

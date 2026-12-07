@@ -140,6 +140,7 @@ struct BarState {
 	std::vector<BarText> texts;
 	int drawn = 0;                     // units with bars or marks
 	int fuels = 0;                     // fuel bars among them
+	std::vector<int32_t> healthShown;  // units whose health bar is drawn this frame, in draw order (RND-006 R9 reads)
 
 	void Init(int32_t maxBars);
 	void Begin();                      // empty, keeping the memory

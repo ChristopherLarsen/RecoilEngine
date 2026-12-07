@@ -7,7 +7,10 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 namespace KT1::FxDecals {
 namespace {
@@ -148,6 +151,78 @@ int LDrawn(lua_State* L) {
 	return 2;
 }
 
+constexpr float ELMOS_PER_MU = 8.0f;     // REQ CAM-001 v5 Units (map units x 8 = elmos)
+
+const char* KindName(MarkKind kind) {
+	switch (kind) {
+		case MarkKind::Scorch: return "scorch";
+		case MarkKind::Death: return "death";
+		case MarkKind::Weapon: return "weapon";
+		case MarkKind::Print: return "print";
+		case MarkKind::Scuff: return "scuff";
+		case MarkKind::Wash: return "wash";
+		case MarkKind::Dressing: return "dressing";
+		case MarkKind::Crater: return "crater";
+	}
+	return "other";
+}
+
+void PushInfo(lua_State* L, uint32_t handle, const DecalInfo& d) {
+	lua_newtable(L);
+	LuaPushNamedNumber(L, "handle", static_cast<float>(handle));
+	LuaPushNamedString(L, "kind", KindName(d.kind));
+	LuaPushNamedNumber(L, "x", d.x);
+	LuaPushNamedNumber(L, "z", d.z);
+	LuaPushNamedNumber(L, "size", d.size);
+	LuaPushNamedNumber(L, "cutoff", d.cutoff);
+	LuaPushNamedNumber(L, "cutoffMu", d.cutoff / ELMOS_PER_MU);
+	LuaPushNamedNumber(L, "life", d.lifeS);
+}
+
+float Dist2(const DecalInfo& d, float x, float z) { return (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z); }
+
+// Info(handle) or Info(x, z) -> { handle, kind, x, z, size, cutoff, cutoffMu, life } | nil   (RND-006 R3 to R4a reads; the
+// nearest decal to x, z when two numbers are given; size and cutoff in elmos, cutoffMu in map units, life in seconds)
+int LInfo(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const auto& infos = s->Decals().Infos();
+	if (lua_gettop(L) >= 2) {     // DESIGN: x, z
+		const float x = luaL_checkfloat(L, 1), z = luaL_checkfloat(L, 2);
+		const std::pair<const uint32_t, DecalInfo>* best = nullptr;
+		for (const auto& entry : infos)
+			if (best == nullptr || Dist2(entry.second, x, z) < Dist2(best->second, x, z)) best = &entry;
+		if (best == nullptr) return 0;
+		PushInfo(L, best->first, best->second);
+		return 1;
+	}
+	const auto at = infos.find(static_cast<uint32_t>(luaL_checknumber(L, 1)));
+	if (at == infos.end()) return 0;
+	PushInfo(L, at->first, at->second);
+	return 1;
+}
+
+// Near(x, z, r) -> { info, ... } nearest first: every live decal whose middle lies within r elmos
+int LNear(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const float x = luaL_checkfloat(L, 1), z = luaL_checkfloat(L, 2), r = luaL_checkfloat(L, 3);
+	std::vector<std::pair<float, const std::pair<const uint32_t, DecalInfo>*>> found;
+	for (const auto& entry : s->Decals().Infos()) {
+		const float d2 = Dist2(entry.second, x, z);
+		if (d2 <= r * r) found.emplace_back(d2, &entry);
+	}
+	std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) {
+		return a.first != b.first ? a.first < b.first : a.second->first < b.second->first;
+	});
+	lua_createtable(L, static_cast<int>(found.size()), 0);
+	for (size_t i = 0; i < found.size(); ++i) {
+		PushInfo(L, found[i].second->first, found[i].second->second);
+		lua_rawseti(L, -2, static_cast<int>(i) + 1);     // DESIGN: a list from 1
+	}
+	return 1;
+}
+
 } // namespace
 
 bool Active() { return System::Running() != nullptr; }
@@ -177,6 +252,8 @@ void PushFxDecalsBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TerrainStats", LTerrainStats);
 	LuaPushRawNamedCFunc(L, "TestDecal", LTestDecal);
 	LuaPushRawNamedCFunc(L, "Drawn", LDrawn);
+	LuaPushRawNamedCFunc(L, "Info", LInfo);
+	LuaPushRawNamedCFunc(L, "Near", LNear);
 }
 
 // Rule::PushLua of the system

@@ -34,7 +34,7 @@ struct GaitRow {
 
 struct SizeRow {
 	float long_side = 0.0f;       // PLACEHOLDER: units whose longest side is at most this; 0: any longer
-	float life_factor = 1.0f;     // PLACEHOLDER
+	float life_factor = 1.0f;     // PLACEHOLDER (unused since RND-006 R4a: a print lives the one default)
 	template<class S> void Describe(S& s) {
 		s.Field("long_side", long_side);
 		s.Field("life_factor", life_factor);
@@ -95,7 +95,14 @@ struct TrackBudgetConfig {
 };
 
 struct TrackConfig {                  // game/data/kt1/decals.json
-	float life_prints = 12.0f;        // DESIGN: owner 2026-10-27 (D3), seconds
+	float life_prints = 4.0f;         // PARITY:G0-DRAWZOOM-v4 footfall.lifetime_default_s (RND-006 R4a; was 12, owner D3); our foot data sets none
+	float print_cutoff_mu = 100.0f;   // PARITY:G0-DRAWZOOM-v4 footfall.cutoff (one for every unit and tier), map units of camera zoom
+	float mark_cutoff_mu = 100.0f;    // PLACEHOLDER: hover scuffs and downwash rings (no pack value; the footfall's)
+	float tread_cutoff_mu[4] = {120.0f, 140.0f, 160.0f, 200.0f};   // PARITY:G0-DRAWZOOM-v4 treads.cutoff_by_tier (T1, T2, T3, experimental)
+	float tread_cutoff_default_mu = 120.0f;   // PARITY:G0-DRAWZOOM-v4 treads.cutoff_default (no tier)
+	float tread_life_s[4] = {1.0f, 1.0f, 1.0f, 4.0f};   // PARITY:G0-DRAWZOOM-v4 treads.lifetime_by_tier_s (T1, T2, T3, experimental)
+	int experimental_tier = 4;        // DESIGN: eco_tier of an experimental (UnitDefFlag::Giant)
+	float elmos_per_mu = 8.0f;        // REQ CAM-001 v5 Units (map units x 8 = elmos)
 	float life_scuff = 3.0f;          // DESIGN: owner 2026-10-27 (D3)
 	float life_downwash = 1.5f;       // PLACEHOLDER
 	float foot_width = 0.35f;         // PLACEHOLDER: print width over unit width, x the gait's factor
@@ -135,6 +142,13 @@ struct TrackConfig {                  // game/data/kt1/decals.json
 	TrackBudgetConfig budget;
 	template<class S> void Describe(S& s) {
 		s.Field("life_prints", life_prints);
+		s.Field("print_cutoff_mu", print_cutoff_mu);
+		s.Field("mark_cutoff_mu", mark_cutoff_mu);
+		s.Field("tread_cutoff_mu", tread_cutoff_mu);
+		s.Field("tread_cutoff_default_mu", tread_cutoff_default_mu);
+		s.Field("tread_life_s", tread_life_s);
+		s.Field("experimental_tier", experimental_tier);
+		s.Field("elmos_per_mu", elmos_per_mu);
 		s.Field("life_scuff", life_scuff);
 		s.Field("life_downwash", life_downwash);
 		s.Field("foot_width", foot_width);
@@ -220,6 +234,10 @@ struct TrackState {
 struct Contact { int32_t unit = -1; float x = 0.0f, y = 0.0f, z = 0.0f; uint8_t size = 0; int32_t legs = 0, step = 0; };
 
 TrackBudget BudgetOf(const TrackConfig& c, float scale);
+// RND-006 R4: an engine tread mark's cut-off (elmos of camera zoom) and lifetime (s) by the unit's eco_tier (1..3, from
+// experimental_tier the experimental row; 0 or less: no tier). Our unit data gives no tread lifetime of its own (the engine's
+// trackStrength is a look value, 4 or 5 for every unit), so the tier's short one is used.
+void TreadCut(const TrackConfig& c, int tier, float& cutElmos, float& lifeS);
 TrackKind KindOf(const Core::Fx::UnitDefFx& def);
 void InitTracks(TrackState& s, const TrackConfig& c, int32_t maxUnits);
 void AddUnit(TrackState& s, const TrackConfig& c, int32_t unit, int32_t defId, const Core::Fx::UnitDefFx& def, float x, float z);

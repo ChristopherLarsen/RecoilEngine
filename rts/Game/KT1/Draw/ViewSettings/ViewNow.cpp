@@ -34,6 +34,7 @@ ViewOptions ReadOptions() {
 	o.zoomSwitch = On("zoomswitch");
 	o.shadowCap = On("shadow_zoom_cap");
 	o.shadowLog = ModOption("shadow_log") == "1";
+	o.decalGate = ModOption("decal_zoom_gate") == "1";
 	o.gates = On("draw_zoom_gates");
 	o.reflGate = On("dzg_refl");
 	o.deferred = On("dzg_deferred");

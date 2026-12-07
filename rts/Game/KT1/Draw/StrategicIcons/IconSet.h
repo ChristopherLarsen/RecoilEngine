@@ -50,6 +50,8 @@ Core::IconLexicon::Paint TeamPaint(const DrawView& view, const ViewerView& who, 
 const std::string* EngineIconType(int defId);             // the def's engine icon type before the swap; null: not swapped
 const char* Kind(int unitId);                             // "full", "contact", or null: no icon
 int KindCount();
+// RND-006 R10: whether the unit's icon is drawn with the white selection rim; drawn: whether it has a drawn icon at all
+bool SelectedRim(int unitId, bool& drawn);
 const char* Failure();                                    // why nothing draws; null: it draws
 
 } // namespace KT1::Icons

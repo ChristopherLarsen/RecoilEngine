@@ -5,6 +5,7 @@
 #include "ZoomBridge.h"
 
 #include "ViewNow.h"
+#include "ViewObjects.h"
 #include "ViewShared.h"
 #include "ZoomGatesApi.h"
 
@@ -160,6 +161,28 @@ int LReport(lua_State* L) {
 	return 0;
 }
 
+// PropFade(featureID) -> alpha 0..1, "kind" | "zoom" | "none"; nil: not a prop judged here (RND-004 F/K)
+int LPropFade(lua_State* L) {
+	const ViewSet::ViewObjects* o = ViewSet::ViewObjects::Current();
+	float alpha = 1.0f;
+	const char* by = "none";
+	if (o == nullptr || !o->PropFade(luaL_checkint(L, 1), alpha, by)) return 0;
+	lua_pushnumber(L, alpha);
+	lua_pushstring(L, by);
+	return 2;
+}
+
+int PushLod(lua_State* L, bool feature) {
+	const ViewSet::ViewObjects* o = ViewSet::ViewObjects::Current();
+	const int level = o == nullptr ? -1 : o->LodLevel(feature, luaL_checkint(L, 1));
+	if (level < 0) return 0;
+	lua_pushnumber(L, level);
+	return 1;
+}
+// UnitLodLevel(unitID) / FeatureLodLevel(featureID) -> 0 model drawn, 1 removed by its zoom; nil: unknown (RND-003 B/G/H)
+int LUnitLodLevel(lua_State* L) { return PushLod(L, false); }
+int LFeatureLodLevel(lua_State* L) { return PushLod(L, true); }
+
 } // namespace
 
 void PushZoomBridge(lua_State* L) {
@@ -169,6 +192,7 @@ void PushZoomBridge(lua_State* L) {
 		{"ShadowDistance", LShadowDistance}, {"SetShadowDistance", LSetShadowDistance}, {"ShadowFix", LShadowFix},
 		{"ZoomSwitch", LZoomSwitch}, {"ZoomSwitchLevels", LZoomSwitchLevels}, {"SetZoomSwitch", LSetZoomSwitch},
 		{"SetEngineFog", LSetEngineFog}, {"Report", LReport},
+		{"PropFade", LPropFade}, {"UnitLodLevel", LUnitLodLevel}, {"FeatureLodLevel", LFeatureLodLevel},
 	};
 	for (const auto& [name, fn] : calls) LuaPushRawNamedCFunc(L, name, fn);
 }

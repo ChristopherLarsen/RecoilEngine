@@ -176,6 +176,15 @@ const char* Kind(int unitId) {
 	}
 }
 
+bool SelectedRim(int unitId, bool& drawn) {
+	drawn = false;
+	if (current == nullptr || current->paused || !current->state.units.Has(unitId)) return false;
+	const IL::IconState& state = current->state;
+	const auto slot = state.units.SlotOf(unitId);
+	drawn = state.kind[slot] != static_cast<uint8_t>(IL::IconKind::None) && state.place[slot] >= 0;
+	return drawn && (state.bits[slot] & IL::ICON_SELECTED) != 0;
+}
+
 int KindCount() {
 	if (current == nullptr) return 0;
 	const IL::IconState& state = current->state;

@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// Model removal (CAM-003 v4 R3), wrecks (RND-006 R6a) and shadows by zoom (RND-002 v4 R8) on the draw masks.
+// Model removal (CAM-003 v4 R3), wrecks (RND-006 R6a) and shadows by zoom (RND-002 v4 R8) on the draw masks; the camera zoom
+// and the structure plates' cut-offs for the ground decals (RND-006 v4 R3, R5).
 
 #include "ViewObjects.h"
 
@@ -14,6 +15,10 @@ namespace View = Core::View;
 namespace {
 
 constexpr float NOT_LISTED = -1;
+// RND-006 R5: a plate's cut-off is a share of the model's detail-level cut-offs. Our models have one level, whose cut-off is the
+// model removal zoom of CAM-003 R3 (unitZoom; no per-model LOD distances exist), so the single-level factors apply.
+constexpr float PLATE_COLOUR_SINGLE = 0.75f;     // PARITY:G0-DRAWZOOM-v4 structure_plate.colour_factor_single_level
+constexpr float PLATE_RELIEF_SINGLE = 0.225f;    // PARITY:G0-DRAWZOOM-v4 structure_plate.relief_factor_single_level (no relief-only plate yet)
 
 } // namespace
 
@@ -49,6 +54,11 @@ void ViewObjects::BuildZooms() {
 		if (!d.model.empty()) put("pmu_" + d.model);
 		put(d.wreck);
 	}
+	// the engine's plate (colour with its normal map) takes the colour plate's cut-off; elmos, as the removal zoom
+	SupComDecalCut::plateCut.assign(unitZoom.size(), 0.0f);
+	for (size_t i = 0; i < unitZoom.size(); ++i)
+		if (unitZoom[i] != NOT_LISTED && unitZoom[i] > 0.0f) SupComDecalCut::plateCut[i] = PLATE_COLOUR_SINGLE * unitZoom[i];
+	(void)PLATE_RELIEF_SINGLE;
 }
 
 namespace {
@@ -58,7 +68,36 @@ float ShadowCameraDist(const ViewNow& now) { return now.zoomDist >= 0.0f ? now.z
 
 } // namespace
 
+namespace {
+const ViewObjects* running = nullptr;
+} // namespace
+
+const ViewObjects* ViewObjects::Current() { return running; }
+
+int ViewObjects::LodLevel(bool feature, int id) const {
+	if (feature) {
+		const Core::DenseIndex::Slot w = wrecks.index.SlotOf(id);
+		if (w != Core::DenseIndex::NONE) return wrecks.hidden[w] != 0 ? 1 : 0;
+		const Core::DenseIndex::Slot p = props.index.SlotOf(id);
+		if (p != Core::DenseIndex::NONE) return props.hiddenBy[p] != 0 ? 1 : 0;
+		return features.count(id) != 0 ? 0 : -1;
+	}
+	const Core::DenseIndex::Slot m = models.index.SlotOf(id);
+	if (m != Core::DenseIndex::NONE) return models.hidden[m] != 0 ? 1 : 0;
+	return units.count(id) != 0 ? 0 : -1;
+}
+
+bool ViewObjects::PropFade(int id, float& alpha, const char*& by) const {
+	const Core::DenseIndex::Slot p = props.index.SlotOf(id);
+	if (p == Core::DenseIndex::NONE) return false;
+	const uint8_t h = props.hiddenBy[p];
+	alpha = h != 0 ? 0.0f : 1.0f;     // DESIGN: a pop, no fade (RND-003 R5)
+	by = (h & View::HIDDEN_BY_DISTANCE) != 0 ? "kind" : (h & View::HIDDEN_BY_ZOOM) != 0 ? "zoom" : "none";
+	return true;
+}
+
 void ViewObjects::Begin(const ViewNow& now) {
+	running = this;
 	ViewShared& s = Shared();
 	units.clear();
 	features.clear();
@@ -66,6 +105,7 @@ void ViewObjects::Begin(const ViewNow& now) {
 	wrecks.Init(ViewDoor::MaxFeatures());
 	props.Init(ViewDoor::MaxFeatures());
 	propsPassed = false;
+	SupComDecalCut::plateLandOnly = !opt.frontend;     // PARITY:G0-DRAWZOOM-v4 structure_plate.land_layer_only
 	BuildZooms();
 	s.shadow = View::ShadowState{};
 	const View::ShadowCutConfig& sc = s.config.shadow_cut;
@@ -178,7 +218,9 @@ void ViewObjects::UpdateShadows(const ViewNow& now) {
 	const View::ShadowCutConfig& c = Shared().config.shadow_cut;
 	StepShadowSweeps();
 	const float zoom = ShadowCameraDist(now) / c.elmos_per_map_unit;
-	if (opt.shadowCap) {
+	// RND-006 R3 (owner 2026-12-06): every decal fades by its own cut-off against this zoom; the single gate only on request
+	SupComDecalCut::zoom = opt.frontend ? -1.0f : now.zoomDist;
+	if (opt.shadowCap && opt.decalGate) {
 		const bool far = View::ShadowNext(s.decalsFar, zoom, c.decal_cap_elmos / c.elmos_per_map_unit, c.hysteresis);
 		if (far != s.decalsFar) {
 			s.decalsFar = far;
@@ -225,6 +267,7 @@ void ViewObjects::Update(const ViewNow& now) {
 }
 
 void ViewObjects::Release() {
+	if (running == this) running = nullptr;
 	ViewDoor::Stop();
 	View::ShadowState& s = Shared().shadow;
 	s.far = false;                               // the masks given back below take their shadows with them
@@ -239,6 +282,8 @@ void ViewObjects::Release() {
 	s.units = {};
 	s.features = {};
 	if (s.decalsFar) SupComDecalCut::hidden = false;
+	SupComDecalCut::zoom = -1.0f;
+	SupComDecalCut::plateLandOnly = false;
 	s.decalsFar = false;
 }
 

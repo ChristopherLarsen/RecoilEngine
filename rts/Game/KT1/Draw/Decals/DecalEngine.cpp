@@ -62,7 +62,12 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 		d->alphaFalloff = r.alphaFalloff / GAME_SPEED;     // KT1 lint: allow frame-literal the engine stores a loss per frame, as its Lua call does
 		d->tintColor = SColor{float4(r.tint[0], r.tint[1], r.tint[2], r.tint[3])};
 		if (r.zoomFade != 0) d->userDefined[0].x = 1.0f;     // DESIGN: gfx_tracks.lua's fade flag, user data 0 x
+		if (r.cutoff > 0.0f) {     // RND-006 R3: its own cut-off (user data 0 y), against the camera zoom (0 z; SupComDecalCut.h)
+			d->userDefined[0].y = r.cutoff;
+			d->userDefined[0].z = 1.0f;     // DESIGN: the flag's value
+		}
 		ids[r.handle] = id;
+		infos[r.handle] = {r.kind, r.x, r.z, 2.0f * std::max(r.halfX, r.halfZ), r.cutoff, r.lifeS};     // DESIGN: half sides
 		return true;
 	}
 	const auto at = ids.find(r.handle);
@@ -70,6 +75,7 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 	if (r.op == DecalOp::Remove) {
 		groundDecals->DeleteLuaDecal(at->second);
 		ids.erase(at);
+		infos.erase(r.handle);
 		return true;
 	}
 	GroundDecal* d = groundDecals->GetDecalById(at->second);
@@ -87,6 +93,7 @@ void EngineDecals::RemoveAll() {
 	if (groundDecals != nullptr)
 		for (const auto& [handle, id] : ids) groundDecals->DeleteLuaDecal(id);     // draw only: the order does not show
 	ids.clear();
+	infos.clear();
 }
 
 namespace Engine {

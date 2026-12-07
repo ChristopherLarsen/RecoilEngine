@@ -20,6 +20,7 @@ uniform sampler2D groundNormalTex;
 uniform vec4 mapDims; //mapxy; 1.0 / mapxy
 uniform float curAdjustedFrame;
 uniform float cutFade; // supcom (RND-005 R13): a decal with a cut-off starts fading at cutFade x its cut-off
+uniform float cutZoom; // KT1 (RND-006 R3): the camera zoom distance, elmos; below 0: none
 uniform vec4 distanceFade; // supcom: near, far (camera distance, elmos), tracks (1 = fade track decals too), unused
 
 flat out vec4 vTranformedPos[5]; // midpos + 4 transformed vertices around midpos
@@ -235,10 +236,13 @@ void main() {
 
 	// supcom (TER-008 v2 R5, case G): a Lua decal with userDefined0.y > 0 is cut off at that camera distance (elmos), over a
 	// 10 % band so it does not pop; y = 0 (the default) changes nothing. Render-only.
-	if (decalType == 4u && userDefined0.y > 0.0) {
+	// KT1 (RND-006 R3 to R5): user data 0 z > 0.5 (KT1 decals, tread tracks, structure plates) measures the cut-off against the
+	// camera zoom distance instead, whatever the decal type.
+	if ((decalType == 4u || userDefined0.z > 0.5) && userDefined0.y > 0.0) {
 		vec2 cutMid = (posTL + posTR + posBL + posBR) * 0.25;
 		vec3 cutCam = (gl_ModelViewMatrixInverse * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-		float cut = 1.0 - smoothstep(userDefined0.y * cutFade, userDefined0.y, distance(cutCam, vec3(cutMid.x, HeightAtWorldPos(cutMid), cutMid.y)));
+		float cutDist = (userDefined0.z > 0.5 && cutZoom >= 0.0) ? cutZoom : distance(cutCam, vec3(cutMid.x, HeightAtWorldPos(cutMid), cutMid.y));
+		float cut = 1.0 - smoothstep(userDefined0.y * cutFade, userDefined0.y, cutDist);
 		alphaMax *= cut;
 		vAlpha   *= cut;
 	}

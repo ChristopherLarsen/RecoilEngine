@@ -23,10 +23,12 @@
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Host/ViewDoor/ViewDoor.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/SpringTime.h"
 
@@ -85,6 +87,8 @@ void System::Kill() {
 	}
 	feetForLua.clear();     // contacts of before a pause or a reload are not handed on
 	engine.RemoveAll();
+	SupComDecalCut::trackCut.clear();     // the engine's tracks take their own values again
+	SupComDecalCut::trackLife.clear();
 	DropUnits();
 	scorch = {};
 	dressing = {};
@@ -137,6 +141,20 @@ void System::ReadDefs(const DrawContext& ctx) {
 	}
 }
 
+// RND-006 R4: the engine's tread tracks take their cut-off and life by the unit's tier (GroundDecalHandler AddTrack)
+void System::PublishTreadCuts() {
+	SupComDecalCut::trackCut.clear();
+	SupComDecalCut::trackLife.clear();
+	for (const ViewDoor::UnitDefFacts& d : ViewDoor::UnitDefs()) {
+		if (d.defId < 0) continue;
+		if (d.defId >= static_cast<int>(SupComDecalCut::trackCut.size())) {
+			SupComDecalCut::trackCut.resize(d.defId + 1, 0.0f);
+			SupComDecalCut::trackLife.resize(d.defId + 1, 0.0f);
+		}
+		TreadCut(config.tracks, d.tier, SupComDecalCut::trackCut[d.defId], SupComDecalCut::trackLife[d.defId]);
+	}
+}
+
 void System::PlaceTerrain() {
 	DressingIn in;
 	in.mapNameLength = static_cast<int32_t>(gameSetup != nullptr ? gameSetup->mapName.size() : 0);
@@ -175,6 +193,7 @@ bool System::Prepare(const DrawContext& ctx) {
 		return false;
 	}
 	ReadDefs(ctx);
+	PublishTreadCuts();
 	biome = Engine::MapBiome();
 	availableTextures = Engine::KnownTextures();
 	const int number = BiomeNumber(biome);
@@ -255,7 +274,10 @@ void System::Genesis(const DrawContext& ctx) {
 	// the zoom cut-offs follow the camera, also while the game is paused
 	const double ms = spring_gettime().toMilliSecsf();
 	float zoom = 0.0f;
-	if (!dressing.cuts.empty() && ms >= nextZoomMs && ZoomElmos(ctx, zoom)) {
+	// RND-006 R3: the camera zoom distance (ViewSettings) when known, as the shader's fade; else the ray to the view's centre
+	const bool zoomKnown = SupComDecalCut::zoom >= 0.0f;
+	if (zoomKnown) zoom = SupComDecalCut::zoom;
+	if (!dressing.cuts.empty() && ms >= nextZoomMs && (zoomKnown || ZoomElmos(ctx, zoom))) {
 		nextZoomMs = ms + 1000.0 * config.dressing.zoom_every_s;   // DESIGN: milliseconds
 		lastZoom = zoom;
 		ApplyZoom(dressing, zoom, dressingAlpha, out);
