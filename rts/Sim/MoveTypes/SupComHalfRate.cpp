@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
@@ -20,7 +21,7 @@
 #include "System/SupComSimSwitch.h"
 
 namespace {
-	constexpr int IDLE_FRAMES = 0;    // PRF-002 v1 R2: idle from the tick after an update that shows no change
+	constexpr int IDLE_FRAMES = 1;    // PRF-002 v3 R2: the update that shows no change runs; idle (half rate) from the next tick
 	constexpr int HIT_FRAMES = 1;     // PRF-002 v1 R4: damage wakes the unit for the next tick
 	constexpr int SLEEP_FRAMES = 30;  // PLACEHOLDER (no released value): idle and unmoved this many frames before sleeping
 
@@ -79,7 +80,7 @@ bool SupComHalfRate::SkipGround(CUnit* u)
 	const bool idle = UnitIdle(u) && u->speed.w == 0.0f && mt->SupComQuiet();
 	const bool half = Half(u, idle);
 	Tally(true, half);
-	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0;
+	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0 && !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
 	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
@@ -95,7 +96,8 @@ bool SupComHalfRate::LandedRest(CUnit* u)
 		&& u->pos.y == amtGetGroundHeightFuncs[u->unitDef->canSubmerge](u->pos.x, u->pos.z);   // the height UpdateLanded settles to
 	const bool half = Half(u, rest);
 	Tally(false, half);
-	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0;   // PRF-002 v1 R1: updated when tick + id is even
+	const bool skip = half && ((u->id + gs->frameNum) & 1) != 0   // PRF-002 v1 R1: updated when tick + id is even
+		&& !KT1::Tiers::FarVisit(u);   // KT1 hook: Tiers (R7: a far unit's visit runs)
 	if (!skip) u->supcomState->supcomMoveFrame = gs->frameNum;
 	return skip;
 }
@@ -112,6 +114,8 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		skip = u->health == u->supcomState->supcomLastHealth && !u->beingBuilt && !u->isDead && !u->IsStunned() && !u->IsSkidding() && !u->IsFalling()
 			&& u->GetTransporter() == nullptr && !u->requestRemoveUnloadTransportId && u->commandAI != nullptr && u->commandAI->commandQue.empty()
 			&& u->lastAttackFrame < gs->frameNum - HIT_FRAMES && u->speed.w == 0.0f && mt->SupComPlanQuiet();
+		// The plan pass does not wait for SkipGround's idle run (IDLE_FRAMES). 3f329647d0 made it wait, and that broke PTH-002 B and E (a
+		// unit stood in the corridor for up to 1,163 frames, L15662). PRF-002 R2's update with no change is SkipGround's, which still runs.
 	}
 	bool sleep = false;
 	if (sleepOn) {
@@ -124,6 +128,7 @@ bool SupComHalfRate::PlanOffTick(CUnit* u)
 		sleep = (u->supcomState->supcomSleepRun >= SLEEP_FRAMES) && odd;
 		skip = skip && odd;
 	}
+	if (KT1::Tiers::FarVisit(u)) { skip = false; sleep = false; }   // KT1 hook: Tiers (R7: a far unit's visit runs every pass; the sleep run keeps counting)
 	u->supcomState->supcomSleep = sleep;
 	u->supcomState->supcomPlanSkip = skip;
 	if (BitsOn() && u->id >= 0 && u->id < (int)bits.size())   // each unit its own entry: safe in the parallel pass
