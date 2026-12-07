@@ -116,6 +116,7 @@ private:
 	bool planReady = false, planFailed = false;
 	bool hasStainRecipes = false, stainsReady = false;
 	bool prepared = false, drawFailed = false, warned = false;
+	bool logOnly = false;     // kt1_fxlog without drawable pools
 };
 
 } // namespace KT1::ShotFollower

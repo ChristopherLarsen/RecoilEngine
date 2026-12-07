@@ -16,6 +16,7 @@
 #include <memory>
 
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -136,6 +137,7 @@ bool StrategicRule::SeesPos(float x, float z, bool radarToo) const {
 }
 
 float StrategicRule::SightDistance(const Vec3& at) const {
+	if (KT1::FxDraw::LogOn()) return 0.0f;     // the log records what is spawned, not what this camera would keep
 	const float3& c = facts->Camera().pos;
 	return Length(at, {c.x, c.y, c.z});
 }
@@ -152,7 +154,7 @@ std::string StrategicRule::OwnerName(int unit) const {
 StrategicRule::Pool* StrategicRule::AddPool(const std::string& name, const KT1::FxDraw::ParticlePoolConfig& config) {
 	auto p = std::make_unique<Pool>();
 	KT1::FxDraw::InitPool(p->pool, config);
-	if (!p->renderer.Init((std::string("StrategicFx.") + name).c_str(), p->pool.config)) return nullptr;
+	if (!p->renderer.Init((std::string("StrategicFx.") + name).c_str(), p->pool.config) && !KT1::FxDraw::LogOn()) return nullptr;
 	Pool* made = p.get();
 	pools[name] = std::move(p);
 	return made;

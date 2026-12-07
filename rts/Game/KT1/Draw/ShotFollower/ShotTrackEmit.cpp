@@ -11,6 +11,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
 
 namespace KT1::ShotFollower::Parts {
 namespace {
@@ -83,7 +84,7 @@ Vec3 ConeVelocity(const PoolLayer& layer, const Vec3& axis, float cosMax, Random
 
 float Between(const float (&range)[2], Random& random) { return range[0] + (range[1] - range[0]) * random.Unit(); }
 
-void OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, const Vec3& axis, float cosMax, float birth,
+ParticleAdd OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, const Vec3& axis, float cosMax, float birth,
 	Random& random) {
 	Vec3 at = pos, vel;
 	if (layer.radius > 0.0f) {
@@ -99,6 +100,7 @@ void OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, co
 	p.gravity = layer.gravity;
 	p.drag = layer.drag;
 	KT1::FxDraw::AddParticle(pool, p);
+	return p;
 }
 
 // two unit vectors across the direction
@@ -178,6 +180,13 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 	KT1::FxDraw::AddParticle(*pool, add);
 	++c.s.stats.puffs;
 	if (pooled) ++c.s.stats.pfxTrail;
+	if (KT1::FxDraw::LogOn()) {
+		KT1::FxDraw::LogLayer log;
+		log.Add(add, pos, c.in.simNow);
+		const PoolLayer* l = pooled ? &p.pfx.front() : nullptr;
+		log.Write("shot", c.logLook, "trail", l != nullptr ? l->code.c_str() : p.pool.c_str(), l != nullptr ? l->file : std::string(),
+			l == nullptr ? "-" : l->dark != 0.0f ? "dark" : l->straight ? "straight" : "premul", p.cutoff, pos, c.in.simNow);
+	}
 }
 
 void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
@@ -187,6 +196,7 @@ void PuffStreams(Ctx& c, Slot slot, const ShotRecipe& r) {
 	const Plan::Band band = static_cast<Plan::Band>(t.band[slot]);
 	Random random;
 	random.SeedFrom(static_cast<uint32_t>(id), static_cast<uint32_t>(c.in.step), SALT_PUFF);
+	c.logLook = r.name.c_str();
 	const PuffStream& p = r.puffs;
 	if ((!p.pool.empty() || !p.pfx.empty())
 		&& Plan::StreamIn(p.layer_cutoff, p.cutoff, t.depth[slot], band, p.body, r.tiers)) {
@@ -234,8 +244,9 @@ void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r) {
 	}
 }
 
-uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed) {
+uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed, const char* stage) {
 	if (list.empty()) return 0;
+	const bool logOn = KT1::FxDraw::LogOn();
 	uint32_t added = 0;
 	const float depth = Plan::ViewDepth(pos.x, pos.y, pos.z, c.in.camera.x, c.in.camera.y, c.in.camera.z, c.in.forward.x,
 		c.in.forward.y, c.in.forward.z, c.in.detailScale);
@@ -244,16 +255,22 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 	Random random;
 	random.SeedFrom(seed, static_cast<uint32_t>(c.in.step));
 	for (const PoolLayer& layer : list) {
-		if (layer.cutoff >= 0.0f && depth > layer.cutoff) continue;
+		if (!logOn && layer.cutoff >= 0.0f && depth > layer.cutoff) continue;
 		ParticlePool* pool = LayerPoolOf(c.s, layer.code);
 		if (pool == nullptr || pool->slots.empty()) continue;
 		const uint32_t before = pool->added;
 		const Vec3 axis = layer.along != 0.0f ? along : up;
 		const float cosMax = std::cos(std::min(180.0f, layer.spread) * TAU / 360.0f);     // DESIGN: degrees
+		KT1::FxDraw::LogLayer log;
 		for (const Birth& birth : layer.births)
-			for (int n = 0; n < birth.count; ++n)
-				OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random);
+			for (int n = 0; n < birth.count; ++n) {
+				const ParticleAdd made = OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random);
+				if (logOn) log.Add(made, pos, c.in.simNow);
+			}
 		added += pool->added - before;
+		if (logOn)
+			log.Write("shot", c.logLook, stage, layer.code.c_str(), layer.file,
+				layer.dark != 0.0f ? "dark" : layer.straight ? "straight" : "premul", layer.cutoff, pos, c.in.simNow);
 	}
 	return added;
 }

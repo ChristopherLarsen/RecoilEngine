@@ -2,6 +2,8 @@
 // KT1 StrategicFx: long-range shells, tactical missiles and the shots at them (gfx_strategic.lua, gfx_tactical.lua).
 
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
+#include "System/Log/ILog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -90,7 +92,13 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 			return seed / 2147483647.0f;                   // DESIGN
 		};
 		const auto in = [&](const Range& r) { return r.lo + (r.hi - r.lo) * unit(); };
+		if (KT1::FxDraw::LogOn())
+			LOG("[FXLOG] sys=tactical stage=model length=%.3f width=%.3f exhaust=%.3f launch_layers=%d every=%.4f offset=%.3f",
+				large.tactical.length, large.tactical.width, large.tactical.exhaust, int(large.tactical.launch.size()),
+				large.tactical.every, large.tactical.offset);
 		for (const NukeLayer& l: large.tactical.launch) {
+			KT1::FxDraw::LogLayer log;
+			const Vec3 from{x, ground, z};
 			for (const float birth: l.births) {
 				const float a = unit() * 2.0f * PI_F, speed = in(l.speed);   // DESIGN: a full turn
 				KT1::FxDraw::ParticleAdd p;
@@ -103,7 +111,9 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 				p.drag = 0.15f;                                              // DESIGN
 				p.color = {l.color[0], l.color[1], l.color[2], l.color[3]};
 				KT1::FxDraw::AddParticle(pool->pool, p);
+				if (KT1::FxDraw::LogOn()) log.Add(p, from, now);
 			}
+			if (KT1::FxDraw::LogOn()) log.Write("tactical", "tactical", "launch", l.id.c_str(), l.pool, "-", -1.0f, from, now);
 		}
 		return;
 	}
@@ -147,6 +157,11 @@ void StrategicRule::TacticalPuffs(Tactical& m) {
 		p.drag = 0.3f;                                          // DESIGN
 		p.color = {k.color[0], k.color[1], k.color[2], k.color[3]};
 		KT1::FxDraw::AddParticle(pool->pool, p);
+		if (KT1::FxDraw::LogOn()) {
+			KT1::FxDraw::LogLayer log;
+			log.Add(p, m.vis, now);
+			log.Write("tactical", "tactical", "trail", "trail", k.pool.texture, k.pool.premul ? "premul" : "straight", -1.0f, m.vis, now);
+		}
 	}
 }
 
