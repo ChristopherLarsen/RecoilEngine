@@ -274,6 +274,7 @@ private:
 	float3 scDetourDir;
 	int scDetourStage = 0;
 	int scDetourCheckFrame = 0;
+	int scDetourPastFrame = 0;   // until this frame, path waypoints left behind by a detour are skipped
 	float holdBestDist = -1.0f;      ///< HoldLastLeg: the closest the unit came to holdGoal (elmos; <0: not holding)
 	int holdBestFrame = 0;           ///< HoldLastLeg: the frame of that closest approach
 	float3 holdGoal;                 ///< HoldLastLeg: the goal being held

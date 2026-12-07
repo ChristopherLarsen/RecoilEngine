@@ -150,6 +150,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(scDetourDir),
 	CR_MEMBER(scDetourStage),
 	CR_MEMBER(scDetourCheckFrame),
+	CR_MEMBER(scDetourPastFrame),
 	CR_MEMBER(goalRadiusParam),
 	CR_MEMBER(gqKey),
 	CR_MEMBER(gqDoneKey),
@@ -271,6 +272,7 @@ static constexpr int COVERED_CROSS = 1;
 static constexpr int COVERED_STOP = 2;
 static constexpr float COVER_NEAR = 2.0f * SQUARE_SIZE;           // DESIGN: a standing unit whose footprint comes this near the goal covers it
 static constexpr float COVER_LANE_REACH = 8.0f * SQUARE_SIZE;     // DESIGN: standing units with centres this near the goal can close a lane
+static constexpr int COVER_LANE_SHIFTS = 9;   // DESIGN: a lane is tried 0, +-1 .. +-4 elmos (half a cell, the goal-cell rest point) across itself
 static constexpr float COVER_CLEARANCE = 1.0f * SQUARE_SIZE;      // PARITY G0-PTHSLIDE [crowd_on_goal] crossing_clearance 1.0 cell
 static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a contact this near the goal is the first contact with its crowd
 static constexpr float COVER_CROSS_CLEAR = 0.5f * SQUARE_SIZE;    // DESIGN: the stop beyond the crowd keeps this clear of its footprints
@@ -281,6 +283,18 @@ static constexpr float COVER_LANES[8][2] = {
 	{1.0f, 0.0f}, {0.92387953f, 0.38268343f}, {0.70710678f, 0.70710678f}, {0.38268343f, 0.92387953f},
 	{0.0f, 1.0f}, {-0.38268343f, 0.92387953f}, {-0.70710678f, 0.70710678f}, {-0.92387953f, 0.38268343f},
 };
+
+// a unit's footprint half extents, elmos: its unit def's footprint (turned with its facing), not the unit's own xsize: a
+// mobile unit's own xsize is its move class's, which can be smaller (the crowd tanks are 2x2 squares on a 1x1 move class,
+// PTH-008 C and D saw them as 1x1)
+static void FootHalf(const CUnit* u, float& hx, float& hz)
+{
+	const bool turned = ((u->buildFacing & 1) != 0);
+	const int dx = turned? u->unitDef->zsize: u->unitDef->xsize;
+	const int dz = turned? u->unitDef->xsize: u->unitDef->zsize;
+	hx = std::max(u->xsize, dx) * SQUARE_SIZE * 0.5f;
+	hz = std::max(u->zsize, dz) * SQUARE_SIZE * 0.5f;
+}
 
 static float CrowdHalfWidth(const CUnit* u) { return std::max(u->xsize, u->zsize) * SQUARE_SIZE * 0.5f; }
 
@@ -436,7 +450,10 @@ bool CSupComGroundMoveType::FootprintFitsAt(const float3& pos) const
 	MoveTypes::CheckCollisionQuery collisionQuery(owner);
 	collisionQuery.UpdateElevationForPos(int2{(sx0 + sx1) / 2, (sz0 + sz1) / 2});
 
-	return ((CMoveMath::RangeIsBlocked(sx0, sx1, sz0, sz1, &collisionQuery, 0) & CMoveMath::BLOCK_STRUCTURE) == 0);
+	// the calling thread's visit counters: the move workers call this (LineOpen, from SmoothedWaypoint in SetWaypointDir), and
+	// thread 0's counters there raced the main thread's and each other's (an object marked by another thread was skipped:
+	// a structure missed on one client and not another)
+	return ((CMoveMath::RangeIsBlocked(sx0, sx1, sz0, sz1, &collisionQuery, ThreadPool::GetThreadNum()) & CMoveMath::BLOCK_STRUCTURE) == 0);
 }
 
 bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
@@ -1179,7 +1196,10 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	if (!CrowdDetourOn() || progressState != Active || owner->moveDef == nullptr || coveredGoal != COVERED_NONE)
 		return false;
 
-	const float half = HalfSize();
+	// the mover's half footprint: at least its unit def's (the commander's move class is 1x1, its footprint 2x2)
+	float ownHx = 0.0f, ownHz = 0.0f;
+	FootHalf(owner, ownHx, ownHz);
+	const float half = std::max(HalfSize(), std::max(ownHx, ownHz));
 
 	if (scDetourSide != 0 && !scDetourGoal.same(goalPos))
 		scDetourSide = 0;
@@ -1204,6 +1224,7 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 					LOG("[SupComSteer] f=%d unit %d round the crowd: past its far corner (%.0f, %.0f)", gs->frameNum, owner->id, scDetourFar.x, scDetourFar.z);
 				scDetourSide = 0;
 				scDetourCheckFrame = gs->frameNum + DETOUR_CHECK_FRAMES;
+				scDetourPastFrame = gs->frameNum + GAME_SPEED;
 				return false;
 			}
 		}
@@ -1234,7 +1255,9 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		for (const CUnit* o: *q.units) {
 			if (o->IsFlying() || !CMoveMath::SupComStandingUnit(o, owner))
 				continue;
-			boxes.push_back({o->pos.x, o->pos.z, o->xsize * SQUARE_SIZE * 0.5f, o->zsize * SQUARE_SIZE * 0.5f, false});
+			float hx = 0.0f, hz = 0.0f;
+			FootHalf(o, hx, hz);
+			boxes.push_back({o->pos.x, o->pos.z, hx, hz, false});
 		}
 	}
 
@@ -1301,7 +1324,6 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 		const float3 nearP = useNear? (opos + u * nu + v * sv): opos;
 		const float3 farP = opos + u * fu + v * sv;
 
-		// (FootprintFitsAt tests with thread 0's block map: this runs on the move workers)
 		if (FootprintBlocked(farP) || FootprintOnStructure(farP) || (useNear && (FootprintBlocked(nearP) || FootprintOnStructure(nearP))))
 			continue;
 		if ((useNear && !LineFits(opos, nearP, true)) || !LineFits(nearP, farP, true) || !LineFits(farP, goalPos, true))
@@ -1333,8 +1355,21 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 	{
 		float3 detourAim;
 		if (CrowdDetour(opos, detourAim)) {
+			// the path's waypoints beside the crowd fall behind on the way round: move the engine on past them (one a frame), or
+			// past the far corner it turns back to them (PTH-008 C medium 16, large: back into the crowd)
+			if (earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot(scDetourDir) < 0.0f)
+				TriggerSkipWayPoint();
 			CGroundMoveType::SetWaypointDir(detourAim, opos);
 			return;
+		}
+		// just past the far corner: waypoints still behind are skipped and the unit steers at the goal meanwhile
+		if (scDetourPastFrame > gs->frameNum) {
+			if (scDetourGoal.same(goalPos) && progressState == Active && earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot(scDetourDir) < 0.0f) {
+				TriggerSkipWayPoint();
+				CGroundMoveType::SetWaypointDir(TrafficAim(goalPos, opos), opos);
+				return;
+			}
+			scDetourPastFrame = 0;
 		}
 	}
 
@@ -1534,7 +1569,8 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 			continue;
 		if (u->IsMoving() || u->moveType == nullptr || u->moveType->progressState == AMoveType::Active)
 			continue;
-		const Box b = {u->pos.x, u->pos.z, u->xsize * SQUARE_SIZE * 0.5f, u->zsize * SQUARE_SIZE * 0.5f};
+		Box b = {u->pos.x, u->pos.z, 0.0f, 0.0f};
+		FootHalf(u, b.hx, b.hz);
 		if (Square(b.x - g.x) + Square(b.z - g.z) > Square(COVER_LANE_REACH))
 			continue;
 		lane.push_back(b);
@@ -1560,25 +1596,36 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 	}
 
 	// a lane open at both ends: no standing unit's footprint nearer to the line than the clearance
+	// (a lane may pass up to half a cell to either side of the goal: the goal-cell order rule moves a move's goal to a rest
+	// point in the cell ordered, up to half a cell off the point ordered, PTH-008 D: (1002, 3804) for (1000, 3800))
 	int open = 0;
+	float laneShift[8] = {0.0f};
 	for (int k = 0; k < 8; k++) {
 		const float dx = COVER_LANES[k][0], dz = COVER_LANES[k][1];
-		bool closed = false;
-		for (const Box& b: lane) {
-			float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
-			for (int c = 0; c < 4; c++) {
-				const float px = b.x + ((c & 1)? b.hx: -b.hx) - g.x;
-				const float pz = b.z + ((c & 2)? b.hz: -b.hz) - g.z;
-				const float s = dx * pz - dz * px;
-				lo = std::min(lo, s);
-				hi = std::max(hi, s);
+		for (int t = 0; t < COVER_LANE_SHIFTS; t++) {
+			// 0, then -1, +1, -2, +2 ... elmos across the lane (the nearest shift first: the same order on every client)
+			const float shift = ((t & 1)? -1.0f: 1.0f) * float((t + 1) / 2);
+			bool closed = false;
+			for (const Box& b: lane) {
+				float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
+				for (int c = 0; c < 4; c++) {
+					const float px = b.x + ((c & 1)? b.hx: -b.hx) - g.x;
+					const float pz = b.z + ((c & 2)? b.hz: -b.hz) - g.z;
+					const float s = dx * pz - dz * px - shift;
+					lo = std::min(lo, s);
+					hi = std::max(hi, s);
+				}
+				if ((lo < 0.0f && hi > 0.0f) || std::min(math::fabs(lo), math::fabs(hi)) < COVER_CLEARANCE - 0.01f) {
+					closed = true;
+					break;
+				}
 			}
-			if ((lo < 0.0f && hi > 0.0f) || std::min(math::fabs(lo), math::fabs(hi)) < COVER_CLEARANCE - 0.01f) {
-				closed = true;
+			if (!closed) {
+				open |= (1 << k);
+				laneShift[k] = shift;
 				break;
 			}
 		}
-		open |= (int(!closed) << k);
 	}
 	coveredGoal = (open != 0)? COVERED_CROSS: COVERED_STOP;
 
@@ -1599,17 +1646,21 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 				best = k;
 			}
 		}
+		// the lane's point beside the goal: (dx, dz) turned left by a quarter, times its shift (s = dx * pz - dz * px)
+		const float3 lanePt = g + float3(-COVER_LANES[best][1], 0.0f, COVER_LANES[best][0]) * laneShift[best];
 		float3 dir = float3(COVER_LANES[best][0], 0.0f, COVER_LANES[best][1]).SafeNormalize2D();
 		if (dir.dot(in) < 0.0f)
 			dir = -dir;
 		float reach = 0.0f;
 		for (const Box& c: cover) {
 			for (int k = 0; k < 4; k++) {
-				const float3 p = float3(c.x + ((k & 1)? c.hx: -c.hx) - g.x, 0.0f, c.z + ((k & 2)? c.hz: -c.hz) - g.z);
+				const float3 p = float3(c.x + ((k & 1)? c.hx: -c.hx) - lanePt.x, 0.0f, c.z + ((k & 2)? c.hz: -c.hz) - lanePt.z);
 				reach = std::max(reach, p.dot(dir));
 			}
 		}
-		coverCross = g + dir * (reach + HalfSize() + COVER_CROSS_CLEAR);
+		float ownHx = 0.0f, ownHz = 0.0f;
+		FootHalf(owner, ownHx, ownHz);
+		coverCross = lanePt + dir * (reach + std::max(HalfSize(), std::max(ownHx, ownHz)) + COVER_CROSS_CLEAR);
 		coverCross.y = CGround::GetHeightReal(coverCross.x, coverCross.z);
 		coverCrossOk = FootprintFitsAt(coverCross);
 	}
