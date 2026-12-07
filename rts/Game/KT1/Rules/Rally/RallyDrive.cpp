@@ -16,6 +16,7 @@
 #include <cmath>
 #include <string>
 
+#include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/QuadField.h"
@@ -86,6 +87,9 @@ bool Rally::Drive(CUnit& u, const CUnit& fac, const std::vector<Kept>* rally) {
 	const UnitDef& d = *u.unitDef;
 	if (d.canfly || d.IsImmobileUnit() || u.moveDef == nullptr || u.moveType == nullptr || u.UsingScriptMoveType()) return false;
 	if (u.moveDef->speedModClass == MoveDef::Ship) return false;   // FAC-002 R8 is the land factories: ships keep their dock exit (FAC-002 C, D)
+	// an AI army's unit is not driven: FAC-002 R8 was measured on players' script-made factories only, and the drive held the AI's tasking of a
+	// new unit until it ended (AI-009 A/B/D: expansion late on 8c6eb2f117, L16052 against L16056); the AI's own orders take it from creation
+	if (skirmishAIHandler.HasSkirmishAIsInTeam(u.team)) return false;
 	const float maxSpeed = u.moveType->GetMaxSpeed();
 	if (maxSpeed <= 0 || d.maxAcc <= 0 || d.maxDec <= 0) return false;
 	float f1 = 0, f2 = 1;
