@@ -12,7 +12,6 @@
 
 #include <cstdint>
 #include <span>
-#include <vector>
 
 #include "FormationLayout.h"
 
@@ -43,31 +42,18 @@ struct HoldRecord {
 // frm_formations.lua grp: the ids in slot order and the route direction
 void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num& dz);
 
-// GG.Frm.Move: FRM-004 R3 speed cap for one slot; `pace` is the group pace (FRM-001 v8 R11)
-bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed);
+// GG.Frm.Move: FRM-004 R3 speed cap for one slot
+bool CapOnMove(bool travel, int32_t slots, bool fly, Num slowest, Num speed);
 
 // AllowCommand: does an order to a held member end its hold? `ends`: ENDS[cmd] or a build order (cmd < 0);
 // `positional`: a move, fight, patrol or attack-move with a point. `player`: playerID >= 0. The rule skips its own
 // orders (the Lua's `issuing`).
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player);
 
-// The lag of one member along the route (what is left to its slot), map units
+// GameFrame lag boost (FRM-001 v7 R10): the lag of one member along the route, map units
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu);
-// The same to a point (px, pz): map units along the route (dx, dz) from the unit to it
-Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu);
-// FRM-001 v8 R11: the group pace, a share of the slowest member's top speed
-Num GroupPace(Num slowest, const SpeedValues& v);
-// The group's place along the route: the median of its members' lags (the lower middle one of an even count)
-Num MedianLag(std::vector<Num> lags);
-// FRM-001 v8 R12 to R14: the speed one member wants. `excess`: its lag less the group's (map units, > 0 behind its place);
-// `slowestFar`: the group's slowest member is more than FAR behind its place; `isSlowest`: this member is that one.
-Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v);
-bool SlowestFar(Num excess);
-// Of two members of the same top speed: is lag a nearer the place than lag b (the group's slowest of equals)
-bool NearerPlace(Num a, Num b, Num place);
-// A member's excess for PlaceWant: the slowest member's lag less the median; any other's lag less the further back of the
-// median and the slowest member (while the slowest is behind, the others' places are set by it: they are ahead, R12, R14)
-Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag);
+// the speed it wants: sum and n over the group's capped members in slot order
+Num LagWant(Num lag, Num sum, int32_t n, Num slowest, Num ownSpeed);
 
 // GameFrame at rest
 Num OffSlot(const HoldRecord& m, Num ux, Num uz);

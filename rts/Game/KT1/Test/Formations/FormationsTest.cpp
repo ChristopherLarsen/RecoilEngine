@@ -242,35 +242,15 @@ KT1_CASE("FRM-CORE-HOLD", "frm_formations.lua: which order ends a hold, the spee
 	KT1_CHECK(dx == 0 && dz == 0);
 }
 
-KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the group pace and the speed each member wants") {
+KT1_CASE("FRM-CORE-LAG", "FRM-001 v7 R10: the lag along the route and the speed it wants") {
 	HoldRecord h;
 	h.x = 100;
 	// lag = ((100 - 60) * 1 + 0) / 8 = 5
 	KT1_CHECK_EQ(Lag(h, 60, 0, 1, 0, 8), static_cast<Num>(5));
-	// SF-FRM-8 values (FRM-001 v8 cases K to O): pace factor 0.8, ahead 0.6, waiting 0.55
-	SpeedValues v;
-	v.paceFactor = static_cast<Num>(0.8);
-	v.aheadShare = static_cast<Num>(0.6);
-	v.waitingShare = static_cast<Num>(0.55);
-	KT1_CHECK_EQ(GroupPace(40, v), static_cast<Num>(40) * static_cast<Num>(0.8));                     // R11 (case K: 4.0 -> 3.2)
-	KT1_CHECK_EQ(GroupPace(40, SpeedValues{}), static_cast<Num>(40));                                   // no speed table: the slowest's top speed
-	KT1_CHECK_EQ(MedianLag({7, 1, 3}), static_cast<Num>(3));
-	KT1_CHECK_EQ(MedianLag({4, 1, 3, 2}), static_cast<Num>(2));                                       // the lower middle of an even count
-	const Num pace = 16;
-	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 40, v), pace);                                       // R11: at its place
-	KT1_CHECK_EQ(PlaceWant(static_cast<Num>(1.5), false, false, pace, 40, v), pace);                   // within the band
-	KT1_CHECK_EQ(PlaceWant(-30, false, false, pace, 40, v), pace * static_cast<Num>(0.6));             // R12 (case M: 0.96 of 1.6)
-	KT1_CHECK_EQ(PlaceWant(40, false, false, pace, 40, v), static_cast<Num>(40));                      // R13 (case N: its own 4.0)
-	KT1_CHECK_EQ(PlaceWant(0, true, false, pace, 40, v), pace * static_cast<Num>(0.55));               // R14 (case O: 0.88)
-	KT1_CHECK_EQ(PlaceWant(-5, true, false, pace, 40, v), pace * static_cast<Num>(0.55));              // R14 over R12
-	KT1_CHECK_EQ(PlaceWant(60, true, true, pace, 20, v), static_cast<Num>(20));                        // the far slowest: its own top speed
-	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 10, v), static_cast<Num>(10));                       // never over its own top speed
-	KT1_CHECK(!SlowestFar(20) && SlowestFar(static_cast<Num>(20.5)));
-	KT1_CHECK(NearerPlace(1, -3, 0) && !NearerPlace(30, 2, 0) && NearerPlace(-1, 3, 0));                // ties: the one nearest the place
-	KT1_CHECK_EQ(MemberExcess(-30, false, 0, 0), static_cast<Num>(-30));                             // case M: the unit ahead, from the median
-	KT1_CHECK_EQ(MemberExcess(15, true, 0, 15), static_cast<Num>(15));                               // case O, near: the slowest behind the median
-	KT1_CHECK_EQ(MemberExcess(0, false, 0, 15), static_cast<Num>(-15));                              // case O, near: the others ahead of it
-	KT1_CHECK_EQ(MemberExcess(40, false, 0, -1), static_cast<Num>(40));                              // case N: a slowest ahead of the median is not the place
+	// mean 12 / 3 = 4, lag 10: excess 6 > 3: factor min(1.15, 1 + 0.05 * 3) = 1.15 (both round to the float 1.15), 40 * 1.15 -> 46
+	KT1_CHECK_EQ(LagWant(10, 12, 3, 40, 100), static_cast<Num>(46));
+	KT1_CHECK_EQ(LagWant(10, 12, 3, 40, 44), static_cast<Num>(44));   // capped by its own top speed
+	KT1_CHECK_EQ(LagWant(7, 12, 3, 40, 100), static_cast<Num>(40));   // excess 3: inside the dead band
 }
 
 KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn step and the settle time") {

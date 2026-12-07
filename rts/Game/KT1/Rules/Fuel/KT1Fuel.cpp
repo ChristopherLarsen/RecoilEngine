@@ -193,7 +193,6 @@ public:
 	}
 
 	void Step(int frame) {
-		lastStep = frame;
 		if (frame == stepped) return;
 		stepped = frame;
 		Grow();
@@ -292,7 +291,6 @@ public:
 private:
 	static constexpr size_t MAX_EVENTS = 3 * 131072;   // DESIGN: events held between pulls (the gadget pulls every frame): room for 3 an aircraft at the unit limit
 	static constexpr int NONE = std::numeric_limits<int>::min();   // no frame
-	int lastStep = NONE;   // the frame of the last Step: a value set from Lua is the fuel at it (not saved: the setter is a test key)
 	static_assert(NONE == Core::Fuel::NO_FRAME && MAX_EVENTS == Core::Fuel::MAX_EVENTS, "the saved state's limits are the rule's");
 
 	void Push(int kind, int id, float v) {
@@ -367,8 +365,6 @@ private:
 		if (r == nullptr || !r->Tracked(id) || lua_isnoneornil(L, 2)) return 0;
 		const float c = r->cap[r->owners.Of(id)->unitDef->id];
 		r->fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
-		// MOV-015-E: the set value counts from now; else the frames since its last batch step come off it (up to low_every - 1)
-		if (r->lastStep != NONE) r->at[id] = r->lastStep;
 		return 0;
 	}
 	static int LDock(lua_State* L) {

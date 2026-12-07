@@ -13,13 +13,12 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8)
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
 	std::vector<int32_t> ids;
 	Num dx = 0, dz = 0;
-	SpeedValues speed;                 // the layout's, when the move was given (FRM-001 v8 R11 to R14)
-	template<class A> void Walk(A& a) { a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare); }
+	template<class A> void Walk(A& a) { a(ids, dx, dz); }
 };
 struct Batch {                         // the units that got the same order in one frame
 	int32_t team = 0;
@@ -41,8 +40,8 @@ struct State {
 	std::map<int32_t, Guards> guards;     // by guarded unit
 	template<class A> void Walk(A& a) { a(held, groups, lastGroup, served, batches, guards); }
 
-	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}) {
-		groups[++lastGroup] = {{}, dx, dz, speed};
+	int32_t NewGroup(Num dx, Num dz) {
+		groups[++lastGroup] = {{}, dx, dz};
 		return lastGroup;
 	}
 	// a group that no held unit is of any more goes
