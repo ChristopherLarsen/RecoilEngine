@@ -232,6 +232,7 @@ public:
 };
 
 // the engine's order ids (Command.h) and the game's
+constexpr int CMD_WAIT = 5;   // DESIGN: the engine's
 constexpr int CMD_STOP = 0, CMD_MOVE = 10, CMD_PATROL = 15, CMD_FIGHT = 16, CMD_ATTACK = 20, CMD_GUARD = 25;   // DESIGN: the engine's
 constexpr int CMD_REPAIR = 40, CMD_MOVE_STATE = 50, CMD_LOAD_UNITS = 75, CMD_UNLOAD_UNITS = 80;                // DESIGN: the engine's
 constexpr int CMD_UPGRADE = 39300;                              // DESIGN: eco_upgrade.lua (ECO-011)

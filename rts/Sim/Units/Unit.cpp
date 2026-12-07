@@ -2879,6 +2879,7 @@ CR_REG_METADATA(CUnit, (
 	CR_MEMBER(lastNanoAdd),
 
 	CR_MEMBER(soloBuilder),
+	CR_MEMBER(exitFactoryId),
 	CR_MEMBER(lastAttacker),
 	CR_MEMBER(transporter),
 
