@@ -546,7 +546,7 @@ bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 
 	return false;
 }
 
-static bool SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)
+bool CMoveMath::SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)
 {
 	if (o == owner || o->moveDef == nullptr || !o->IsBlocking())
 		return false;
@@ -555,7 +555,7 @@ static bool SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner)
 }
 
 // squared distance between the segment a-b and the axis-aligned rectangle (cx, cz) +- (hx, hz); 0 when they meet
-static float SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz)
+float CMoveMath::SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz)
 {
 	const float x0 = cx - hx, x1 = cx + hx, z0 = cz - hz, z1 = cz + hz;
 	const float dx = b.x - a.x, dz = b.z - a.z;

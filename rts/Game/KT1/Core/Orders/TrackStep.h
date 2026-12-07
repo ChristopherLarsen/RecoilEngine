@@ -42,6 +42,7 @@ struct RouteFacts {
 	bool routeWaits = false;         // supcomRouteWaits ~= nil
 	Step endStep = NO_STEP;          // supcomRouteEndFrame; NO_STEP: none (the Lua's or -1)
 	bool exactGoal = false;          // supcomExactGoal == true
+	bool holdsCross = false;         // PTH-008 v4 R4: standing beyond a covered goal with the order held
 };
 
 // a unit in the look-ahead circle: allied with the mover, of a def that can move, not the mover itself
