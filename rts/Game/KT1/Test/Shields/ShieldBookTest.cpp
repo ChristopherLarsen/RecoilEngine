@@ -53,9 +53,9 @@ ShieldState Make() {
 ShieldBook Book() {
 	ShieldBook b;
 	b.shots.resize(4);
-	b.shots[SHOT] = {true, 40, "kinetic", false, 0, false, false};
-	b.shots[SHELL] = {true, 100, "kinetic", true, 30, true, false};
-	b.shots[BEAM] = {true, 10, "kinetic", false, 0, false, true};
+	b.shots[SHOT] = {true, 40, -1, "kinetic", false, 0, false, false};
+	b.shots[SHELL] = {true, 100, -1, "kinetic", true, 30, true, false};
+	b.shots[BEAM] = {true, 10, -1, "kinetic", false, 0, false, true};
 	return b;
 }
 std::string Bytes(const ShieldState& s, const ShieldBook& b) {
