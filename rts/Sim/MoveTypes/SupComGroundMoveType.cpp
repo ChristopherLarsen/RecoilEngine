@@ -243,6 +243,7 @@ static bool StructMemoryOn() { static const bool on = SupComSimSwitch::Get("SupC
 // off the pad along the factory's side) had every step refused by UpdatePos (the centre square's footprint is on the structure),
 // the step away from it too, and the corner search's lines all started on that square, so none was open. A step away from every
 // structure it overlaps is taken, and the corner search lets lines leave the start square. Switch SupComStructEscape, default 1
+static bool TerrainEscapeOn() { static const bool on = SupComSimSwitch::Get("SupComTerrainEscape", true); return on; }
 static bool StructEscapeOn() { static const bool on = SupComSimSwitch::Get("SupComStructEscape", true); return on; }
 static bool StructCornerOn() { static const bool on = SupComSimSwitch::Get("SupComStructCorner", true); return on; }
 // pathing fix 4: an idle unit is not pushed into another obstacle (game docs/engine/PATHING-ROOT-CAUSE.md, hand-over finding)
@@ -813,6 +814,31 @@ bool CSupComGroundMoveType::FootprintBlocked(const float3& pos) const
 	}
 
 	return false;
+}
+
+// AI-005-F (SupComTerrainEscape): the squares under this unit's footprint at pos the terrain makes impassable, and their centre
+int CSupComGroundMoveType::BlockedSquares(const float3& pos, float* cx, float* cz) const
+{
+	const MoveDef* md = owner->moveDef;
+	const bool alongX = (math::fabs(flatFrontDir.x) > math::fabs(flatFrontDir.z));
+	const float hx = (alongX? footprintZ: footprintX) * 0.5f, hz = (alongX? footprintX: footprintZ) * 0.5f;
+	const int sx0 = std::clamp(int((pos.x - hx) / SQUARE_SIZE), 0, mapDims.mapxm1);
+	const int sz0 = std::clamp(int((pos.z - hz) / SQUARE_SIZE), 0, mapDims.mapym1);
+	const int sx1 = std::clamp(std::max(sx0, int(math::ceil((pos.x + hx) / SQUARE_SIZE)) - 1), 0, mapDims.mapxm1);
+	const int sz1 = std::clamp(std::max(sz0, int(math::ceil((pos.z + hz) / SQUARE_SIZE)) - 1), 0, mapDims.mapym1);
+	int n = 0;
+	float sumX = 0.0f, sumZ = 0.0f;
+	for (int sz = sz0; sz <= sz1; sz++) {
+		for (int sx = sx0; sx <= sx1; sx++) {
+			if (CMoveMath::GetPosSpeedMod(*md, sx, sz) > 0.0f)
+				continue;
+			n++;
+			sumX += (sx + 0.5f) * SQUARE_SIZE;
+			sumZ += (sz + 0.5f) * SQUARE_SIZE;
+		}
+	}
+	if (n > 0 && cx != nullptr) { *cx = sumX / n; *cz = sumZ / n; }
+	return n;
 }
 
 std::vector<int> CSupComGroundMoveType::coastPolls;
@@ -2420,6 +2446,23 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						if (YieldLog())
 							LOG("[SupComYield] f=%d unit %d on %d structure footprint(s): the step away is taken", gs->frameNum, owner->id, overlapped);
 						blocked = false;
+					}
+				}
+
+				// AI-005-F wave 2 (L16521: 22138, 25506): a unit standing on a square the terrain made impassable (speed mod 0; a crater
+				// under it) had every step refused while any part of its footprint stayed on that square. A step that leaves no more
+				// blocked squares under the footprint and moves away from them is taken. DESIGN; switch SupComTerrainEscape, default 1
+				if (blocked && TerrainEscapeOn() && owner->moveDef != nullptr) {
+					float cx = 0.0f, cz = 0.0f;
+					const int now = BlockedSquares(owner->pos, &cx, &cz);
+					if (now > 0) {
+						const float3 next = owner->pos + moveRequest;
+						const float3 c(cx, 0.0f, cz);
+						if (BlockedSquares(next, nullptr, nullptr) <= now && next.SqDistance2D(c) > owner->pos.SqDistance2D(c)) {
+							if (YieldLog())
+								LOG("[SupComYield] f=%d unit %d on %d impassable terrain square(s): the step away is taken", gs->frameNum, owner->id, now);
+							blocked = false;
+						}
 					}
 				}
 

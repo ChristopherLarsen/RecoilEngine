@@ -146,6 +146,7 @@ private:
 	void AdvanceDrive(float dt, float topSpeed, float& v, float& dist) const;
 
 	bool FootprintBlocked(const float3& pos) const;
+	int BlockedSquares(const float3& pos, float* cx, float* cz) const;
 	bool FootprintOnStructure(const float3& pos) const;
 	float FootprintDepth(const float3& pos) const;
 	float FootprintOverlapArea(const float3& pos) const;
