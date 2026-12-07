@@ -52,7 +52,7 @@ struct BuildStepsConfig {
 	float rolloff_restart_s = 0;                          // DESIGN: unset (REQ ECO-012 R3)
 	float rolloff_clear_air_s = 0;                        // DESIGN: unset
 	float finish_anim_s = 0;                              // DESIGN: unset
-	float default_pad_free_fraction = 0.5f;               // DESIGN: clearance as a share of the unit's footprint side
+	float default_pad_free_fraction = 0.125f;             // DESIGN (2026-12-06, fitted): clearance as a share of the unit's footprint side. 0.5 was fitted to the old exit; with the FAC-002 R8 drive (first move after 5 ticks, measured) the tank is 2 elmos out when the old exit was 8 out, so 0.125 keeps the released ECO-012 H gap 2.0 s (L15835 against the 8c6eb2f117 trace)
 	std::vector<PairHold> pair_extra_hold = {};           // DESIGN: empty
 	std::vector<IdealClear> ideal_clear = {};             // DESIGN: empty
 
