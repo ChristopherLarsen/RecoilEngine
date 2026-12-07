@@ -50,6 +50,7 @@ uniform vec2 specularTexGen; // 1.0/mapSize
 	uniform vec3 groundSpecularColor;
 	uniform float groundSpecularExponent;
 	uniform float groundShadowDensity;
+	uniform float kt1ShadowProbe; // KT1 dev readout (TER-008 C/D): 1 draws the shadow coefficient as the colour, 2 the sun term diffuse*cos*coeff
 
 	uniform vec2 mapHeights; // min & max height on the map
 
@@ -454,6 +455,10 @@ void main() {
 
 	// linearly transform the eye-space depths, might be more useful?
 	// gl_FragDepth = gl_FragCoord.z / gl_FragCoord.w;
+#endif
+#if !defined(DEFERRED_MODE) && defined(SMF_ADV_SHADING)
+	if (kt1ShadowProbe > 1.5) { fragColor.rgb = groundDiffuseColor * (cosAngleDiffuse * shadowCoeff) * 0.5; return; }
+	if (kt1ShadowProbe > 0.5) { fragColor.rgb = shadowCoeff; return; }
 #endif
 #ifndef DEFERRED_MODE
 	fragColor.rgb = mix(gl_Fog.color.rgb, fragColor.rgb, fogFactor);

@@ -22,6 +22,8 @@
 #include "Rendering/SupComFogMask.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Config/ConfigHandler.h"
+
+CONFIG(int, KardashevShadowProbe).defaultValue(0).description("KT1 dev readout (TER-008 C/D): the ground draws 1 its shadow coefficient, 2 its sun term, as the colour; applied on the next sun change.");
 #include "System/StringUtil.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -395,6 +397,7 @@ void SMFRenderStateGLSL::UpdateShaderSkyUniforms()
 		glslShaders[n]->Enable();
 		glslShaders[n]->SetUniform4v("lightDir", &ISky::GetSky()->GetLight()->GetLightDir().x);
 		glslShaders[n]->SetUniform("groundShadowDensity", sunLighting->groundShadowDensity);
+		glslShaders[n]->SetUniform("kt1ShadowProbe", float(configHandler->GetInt("KardashevShadowProbe"))); // KT1 dev readout (TER-008 C/D), read on each sun change
 		glslShaders[n]->SetUniform3v("groundAmbientColor", &sunLighting->groundAmbientColor[0]);
 		glslShaders[n]->SetUniform3v("groundDiffuseColor", &sunLighting->groundDiffuseColor[0]);
 		glslShaders[n]->SetUniform3v("groundSpecularColor", &sunLighting->groundSpecularColor[0]);
