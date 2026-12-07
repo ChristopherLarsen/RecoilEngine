@@ -32,6 +32,8 @@ KT1_CASE("HUD-BUILD-QUEUE", "adding behind a run, moving a run and the drag's or
 	KT1_CHECK(!Reorder(runs, 2, 2) && !Reorder(runs, 4, 1));
 	KT1_CHECK(DragOrder(3, 1, 3) == std::vector<int>({2, 3, 1}));
 	KT1_CHECK(Decrease(false, false) == 1 && Decrease(true, false) == 5 && Decrease(true, true) == 10);
+	KT1_CHECK(Decrease(false, true, 4) == 4 && Decrease(true, true, 4) == 10 && Decrease(false, false, 4) == 1);   // BLD-007 v5 fixture step
+	KT1_CHECK(StepOf("4") == 4 && StepOf("") == 5 && StepOf("0") == 5 && StepOf("10") == 5 && StepOf("x") == 5 && StepOf("-3") == 5);
 }
 KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the skipped steps") {
 	Upgrades u;
