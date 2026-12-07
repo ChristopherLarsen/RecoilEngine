@@ -428,7 +428,11 @@ void Formations::Lags() {
 			F::HoldRecord& m = state.held[id];
 			const Num pace = F::GroupPace(m.slowest, g.speed);
 			const Num want = F::PlaceWant(F::MemberExcess(lag, id == slowestId, place, slowestLag), far, id == slowestId, pace, InfoOf(*u).member.speed, g.speed);
-			if (m.boostSet && m.boost == want) continue;
+			// unchanged and still in force: another order step (an attack-move's own moves, a guard) can put the move type's wanted
+			// speed back to the unit's top speed, so the value in force is compared too (AI-005-F: the artillery ran uncapped)
+			const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
+			const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want);
+			if (m.boostSet && m.boost == want && inForce) continue;
 			m.boostSet = true;
 			m.boost = want;
 			SetSpeed(*u, want);
