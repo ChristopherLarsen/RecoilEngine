@@ -5,10 +5,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <string>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
 #include "Map/ReadMap.h"
+#include "Game/GameSetup.h"
 #include "Rendering/GL/myGL.h"
 #include "System/Misc/SpringTime.h"
 
@@ -43,8 +46,29 @@ public:
 
 } // namespace
 
+namespace {
+// DEBUG (vfx-tml, temporary): kt1_dbg_skip = bit mask of draw groups to skip (1 decals+crater, 2 ring, 4 all pools, 8 tactical, 16 shells); kt1_dbg_pool = a pool name to skip
+int DbgMask() {
+	static int mask = [] {
+		const auto& o = CGameSetup::GetModOptions();
+		const auto at = o.find("kt1_dbg_skip");
+		return (at == o.end() || at->second.empty()) ? 0 : std::atoi(at->second.c_str());
+	}();
+	return mask;
+}
+const std::string& DbgPool() {
+	static const std::string name = [] {
+		const auto& o = CGameSetup::GetModOptions();
+		const auto at = o.find("kt1_dbg_pool");
+		return at == o.end() ? std::string() : at->second;
+	}();
+	return name;
+}
+} // namespace
+
 void StrategicRule::DrawDecals() {
 	if (impacts.empty() && blasts.empty()) return;
+	if (DbgMask() & 1) return;
 	State state;
 	KT1::FxBuild::WorldMatrices matrices;
 	Blend(false);
@@ -83,18 +107,19 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 			Glow(cam, b.at, look.burst_radius * (0.3f + 0.7f * k), {0.7f, 0.9f, 1.0f, 1.0f - k}, DISC);      // DESIGN
 			Glow(cam, b.at, look.burst_radius * 0.4f * (1.0f - k), {1.0f, 1.0f, 1.0f, 1.0f - k}, DISC);      // DESIGN
 		}
-		DrawShells(cam);
+		if (!(DbgMask() & 16)) DrawShells(cam);
 		for (const Impact& i: impacts) {
 			const ImpactLook s = ShellImpactAt(look, now - i.t0);
-			if (i.ring && s.ring > 0.0f) GroundRing(Ground(), i.at.x, i.at.z, s.ringRadius, 50.0f, {1.0f, 0.85f, 0.6f, 0.9f * s.ring}, 10.0f);   // DESIGN
+			if (!(DbgMask() & 2) && i.ring && s.ring > 0.0f) GroundRing(Ground(), i.at.x, i.at.z, s.ringRadius, 50.0f, {1.0f, 0.85f, 0.6f, 0.9f * s.ring}, 10.0f);   // DESIGN
 		}
 	}
-	DrawPools(ctx);
-	if (ctx.facts.ZoomLevel() <= TACTICAL_MAX_LEVEL) DrawTactical(ctx);
+	if (!(DbgMask() & 4)) DrawPools(ctx);
+	if (!(DbgMask() & 8) && ctx.facts.ZoomLevel() <= TACTICAL_MAX_LEVEL) DrawTactical(ctx);
 }
 
 void StrategicRule::DrawPools(const DrawContext& ctx) {
 	const auto draw = [&](const std::string& name) {
+		if (!DbgPool().empty() && name == DbgPool()) return;
 		if (const auto at = pools.find(name); at != pools.end()) at->second->renderer.Draw(at->second->pool, ctx.facts, now);
 	};
 	draw("plume");
