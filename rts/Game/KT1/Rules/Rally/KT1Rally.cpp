@@ -27,6 +27,7 @@
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -201,6 +202,14 @@ bool Rally::GuardAllow(int32_t id, int32_t cmd, const std::vector<float>& p, boo
 	return a != RA::GuardAllow::Refuse;
 }
 
+namespace {
+int32_t Builds(const CUnit& u) {   // the build items in a factory's queue (REQ FAC-002 v10 R10: the queue shared out)
+	int32_t n = 0;
+	for (const Command& c : u.commandAI->commandQue) n += c.GetID() < 0 ? 1 : 0;
+	return n;
+}
+} // namespace
+
 void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 	RA::Assist& s = state.assist.find(id)->second;
 	CUnit* a = Doors::Living(id);
@@ -213,7 +222,7 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 			const Command& c = own.at(i);
 			t.ownGuard = t.ownGuard || (c.GetID() == CMD_GUARD && c.GetNumParams() > 0 && static_cast<int32_t>(c.GetParam(0)) == s.of);
 		}
-		t.targetQueue = static_cast<int32_t>(b->commandAI->commandQue.size());
+		t.targetQueue = Builds(*b);   // build items only: a removal turns the item into a STOP in place, the size stays (L15999)
 		t.assistantBuilding = Doors::Building(*a) != Doors::NO_UNIT;
 		for (const Command& c : a->commandAI->commandQue) t.assistantHasBuild = t.assistantHasBuild || c.GetID() < 0;
 		t.targetBuilding = Doors::Building(*b) != Doors::NO_UNIT;
@@ -231,12 +240,17 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		Doors::Order(*b, r.def, {}, RIGHT_MOUSE_KEY);   // the player's own removal
 		// the engine applies the removal at once: hand the item to A now (REQ FAC-002 v10 R10: removed at the moment A starts it). Waiting
 		// for the count to fall let B finishing its own unit stand in for the removal, which then cancelled B's next unit (an item lost, L15720)
-		if (static_cast<int32_t>(b->commandAI->commandQue.size()) < s.n0) {
+		if (Builds(*b) < s.n0) {
 			s.waiting = false;
 			Doors::Order(*a, r.def, {});
 		}
 	}
 	else if (act == RA::AssistAct::GiveAssistant) Doors::Order(*a, r.def, {});
+	if (act != RA::AssistAct::None && act != RA::AssistAct::Release) {   // FAC-002 K: each assist step, for the hand-off's trace
+		LOG("[FACG] f=%d act=%d A=%d B=%d def=%d n0=%d Bq=%d Bbuilding=%d Aq=%d Abuilding=%d waiting=%d", f, static_cast<int>(act), id, s.of, r.def,
+		    s.n0, Builds(*b), Doors::Building(*b) != Doors::NO_UNIT ? 1 : 0,
+		    static_cast<int>(a->commandAI->commandQue.size()), Doors::Building(*a) != Doors::NO_UNIT ? 1 : 0, s.waiting ? 1 : 0);
+	}
 }
 
 void Rally::AssistFrame(int32_t f) {
