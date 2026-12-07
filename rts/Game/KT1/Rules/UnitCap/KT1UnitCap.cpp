@@ -124,8 +124,11 @@ public:
 			a.y = N(luaL_optnumber(L, first + static_cast<int>(ARG_5), 0));
 			a.z = N(luaL_optnumber(L, first + static_cast<int>(ARG_6), 0));
 			a.facing = OptInt(L, first + static_cast<int>(ARG_7), 0);
-			lua_pushboolean(L, Creation(a, gs->GetLuaSimFrame()).allow);
-			return 1;
+			const auto answer = Creation(a, gs->GetLuaSimFrame());
+			lua_pushboolean(L, answer.allow);
+			if (answer.allow) return 1;
+			lua_pushboolean(L, !answer.keep);   // drop: false keeps the builder's order in its queue
+			return 2;   // KT1 lint: allow number-label allow and drop
 		}
 		else if (callin == "AllowUnitTransfer") {
 			const bool allow = cap.AllowTransfer(world, I(1), I(ARG_4));
@@ -194,9 +197,11 @@ private:
 	}
 	struct Ask { int def = 0, builder = -1, team = 0, facing = 0; bool hasPos = false; N x = 0, y = 0, z = 0; };
 	UC::Cap::CreateAnswer Creation(const Ask& q, int frame) {
-		const auto a = cap.AllowCreation(world, q.def, q.builder, q.team, q.hasPos, q.x, q.y, q.z, q.facing, frame);
+		const bool keep = q.builder >= 0 && UnitCapWorld::MobileBuilder(q.builder);   // REQ MCH-003 R3, BLD-004 v6 J: the order stays queued
+		const auto a = cap.AllowCreation(world, q.def, q.builder, q.team, q.hasPos, q.x, q.y, q.z, q.facing, frame, keep);
 		Native("create", q.def, q.builder, a.allow, q.team);
-		const int flag = a.flagWait ? 1 : (a.clearWait ? 0 : -1);
+		const bool flagged = keep && UnitCapWorld::WaitFlagOf(q.builder) == 1;
+		const int flag = a.keep ? (flagged ? -1 : 1) : a.flagWait ? 1 : (a.clearWait || (a.allow && flagged && cap.Pending(q.builder) == 0) ? 0 : -1);
 		Native("wait_flag", q.def, q.builder, N(flag), q.team);
 		if (On() && flag >= 0) UnitCapWorld::WaitFlag(q.builder, flag);
 		return a;
