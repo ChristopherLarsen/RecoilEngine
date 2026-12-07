@@ -90,6 +90,12 @@ CDemoReader::CDemoReader(const std::string& filename, float curTime): playbackDe
 			LOG_L(L_WARNING, "%s", buf);
 	}
 
+	// KT1 MCH-008-G: a development build plays a demo of another build (CheckDemoHeader skips the compare there) but reports the
+	// mismatch of the version stamp here, before the first simulation step; a release build has already refused it above
+	if (!SpringVersion::IsRelease() && strcmp(fileHeader.versionString, SpringVersion::GetSync().c_str()) != 0)
+		LOG_L(L_WARNING, "[%s] demo-file \"%s\": version stamp mismatch, recorded by \"%s\", this build is \"%s\"", __func__, filename.c_str(),
+			fileHeader.versionString, SpringVersion::GetSync().c_str());
+
 	if (fileHeader.scriptSize != 0) {
 		setupScript.resize(fileHeader.scriptSize, 0);
 		playbackDemo->Read(const_cast<char*>(setupScript.data()), setupScript.size());
