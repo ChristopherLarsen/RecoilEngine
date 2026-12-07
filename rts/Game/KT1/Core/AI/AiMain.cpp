@@ -229,7 +229,12 @@ void Brain::GameFrame(int f) {
 		if (f % config.fps == 0) {
 			for (const int u : world.TeamUnits(team)) {   // builders that went idle without an idle event
 				const Kind k = KindOf(u);
-				if ((k != Kind::Cu && k != Kind::Engineer) || t.retask.count(u) != 0 || world.BeingBuilt(u) || world.CommandCount(u) > 0) continue;
+				if ((k != Kind::Cu && k != Kind::Engineer) || t.retask.count(u) != 0 || world.BeingBuilt(u)) continue;
+				if (world.CommandCount(u) > 0) {   // a guard never goes idle: end an assist job after the retask interval (AI-009-A)
+					const auto j = t.jobs.find(u);
+					if (j == t.jobs.end() || j->second.what != "assist" || now - j->second.start < Retask(A.engineer_retask)) continue;
+					world.Give(u, CMD_STOP, {}, 0);
+				}
 				if (t.jobs.erase(u) != 0) Emit(Make("job_end", team).N("unit", u));
 				t.retask[u] = now + Retask(A.engineer_retask);
 			}
