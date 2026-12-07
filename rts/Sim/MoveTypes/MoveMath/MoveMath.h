@@ -120,6 +120,10 @@ public:
 	struct SupComLineDiag { int objects = 0; int standing = 0; float nearestSq = -1.0f; };
 	static int SupComStandingNearLine(const CSolidObject* owner, const float3& a, const float3& b, float halfWidth, int stopAt, SupComLineDiag* diag = nullptr);
 	static bool SupComCrowdLineOn();
+	// a unit standing for the crowd tests above: blocking, with a move def, not moving and no active move
+	static bool SupComStandingUnit(const CSolidObject* o, const CSolidObject* owner);
+	// squared distance between the segment a-b and the axis-aligned rectangle (cx, cz) +- (hx, hz); 0 when they meet
+	static float SupComSegRectDistSq(const float3& a, const float3& b, float cx, float cz, float hx, float hz);
 
 	// supcom (PTH-008 v4 R5, case E): the max-res search steps PATH_NODE_SPACING (2) squares and tests only the new node's
 	// footprint, so a footprint narrower than the step leaves the squares between two nodes untested. True when the two

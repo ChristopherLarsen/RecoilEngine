@@ -144,8 +144,10 @@ CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float&
 CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
 	CO::RouteFacts route;
 	const CUnit* u = unitHandler.GetUnit(unit);
-	if (u != nullptr && dynamic_cast<const CSupComGroundMoveType*>(u->moveType) != nullptr)
+	if (const CSupComGroundMoveType* mt = (u != nullptr)? dynamic_cast<const CSupComGroundMoveType*>(u->moveType): nullptr) {
 		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
+		route.holdsCross = mt->CoverHolding();
+	}
 	return route;
 }
 

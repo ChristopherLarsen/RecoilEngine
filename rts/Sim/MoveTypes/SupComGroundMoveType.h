@@ -85,6 +85,8 @@ public:
 	int GetBlockedFrames() const { return scBlockedFrames; }
 	/// springsetting SupComExactGoal (synced Lua reads it: an order aimed at a point the footprint fits ends there)
 	static bool ExactGoalEnabled();
+	// PTH-008 v4 R4: standing at its stop beyond a covered goal with the order kept active (the orders tracker leaves it)
+	bool CoverHolding() const { return coverHolding; }
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
@@ -123,8 +125,9 @@ private:
 	bool FootprintFitsAt(const float3& pos) const;
 	void HoldEarlyArrival();
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
-	void ClassifyCoveredGoal();
+	void ClassifyCoveredGoal(const float3& g);
 	void CoveredStopOnContact();
+	void CoverCrossHold();
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
@@ -166,7 +169,7 @@ private:
 	float3 SmoothedWaypoint(const float3& cwp, const float3& opos);
 	bool LineOpen(const float3& a, const float3& b) const;
 	/// whether the footprint fits all along the straight line from a to b
-	bool LineFits(const float3& a, const float3& b) const;
+	bool LineFits(const float3& a, const float3& b, bool structures = false) const;
 	bool DirectLineClear();
 	void SetWaypointDir(const float3& cwp, const float3& opos) override;
 	void UpdateTurnRate();
@@ -184,6 +187,7 @@ private:
 	bool GoalCrowdIsObstacle() const override;
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
+	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way
 
 	/// a step rounded to the float grid around position p
 	static float GridStep(float p, float d);
@@ -254,6 +258,22 @@ private:
 	// PTH-008 v4 (ClassifyCoveredGoal): 0 the goal is not covered by standing units, 1 covered with an open lane through it (R4),
 	// 2 covered with none (R4b, R4c: the move ends at first contact with the crowd); saved
 	int coveredGoal = 0;
+	// PTH-008 v4 R3, R4c (CrowdDetour): the goal a detour round a crowd belongs to, its side (1 right, -1 left of the way, 0 none),
+	// its near and far corner points, the way's direction when it was chosen, the stage (0 to the near corner, 1 to the far one)
+	// and the frame of the next look for a crowd; saved
+	// PTH-008 v4 R4 (ClassifyCoveredGoal, CoverCrossHold): the order's goal the crossing belongs to, the stop beyond the crowd on
+	// the open lane, whether the move goes there, and whether it stands there holding the order; saved
+	float3 coverFor;
+	float3 coverCross;
+	bool coverCrossOk = false;
+	bool coverHolding = false;
+	float3 scDetourGoal;
+	int scDetourSide = 0;
+	float3 scDetourNear;
+	float3 scDetourFar;
+	float3 scDetourDir;
+	int scDetourStage = 0;
+	int scDetourCheckFrame = 0;
 	float holdBestDist = -1.0f;      ///< HoldLastLeg: the closest the unit came to holdGoal (elmos; <0: not holding)
 	int holdBestFrame = 0;           ///< HoldLastLeg: the frame of that closest approach
 	float3 holdGoal;                 ///< HoldLastLeg: the goal being held

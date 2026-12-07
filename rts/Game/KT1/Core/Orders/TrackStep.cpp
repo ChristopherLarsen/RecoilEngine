@@ -259,6 +259,11 @@ void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist) {
 	if (u.f.stunned || u.f.carried)                  // CMB-023 v2 R7
 		ForcedStop(m, u.f.x, u.f.z, w.now);
 	NoteSpeed(m, u.f.speed, w.now, w.p);
+	// PTH-008 v4 R4: standing beyond a covered goal with the order held is neither stuck nor without progress
+	if (u.def.Has(DefFlag::OwnMove) && w.port.Route(u.f.unit).holdsCross) {
+		Store(w.state, u, m);
+		return;
+	}
 	if (EndsAtRedirectStop(m, dist, w.now, w.p)) {
 		Fail(w, u, m, FailReason::Unreachable);
 		return;
