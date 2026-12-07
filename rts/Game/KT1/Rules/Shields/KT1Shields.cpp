@@ -31,6 +31,7 @@
 #include "ShieldsWorld.h"
 
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
@@ -155,6 +157,8 @@ public:
 	void Save(Core::Registry::Writer& out) const override { SH::SaveShields(state, book, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
+		look.clear();   // look only: events of the run before the load
+		shown = 0;
 		return SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in);
 	}
 
@@ -282,17 +286,34 @@ private:
 		p.value.emplace<float>(value);
 	}
 
+	// the unit script's look events (ANM-004 v2 R5): the last LOOK_MAX per unit
+	void AddLook(int32_t unit, const ShieldsApi::LookEvent& e) {
+		constexpr size_t LOOK_MAX = 64;   // DESIGN: a script takes them every few frames
+		if (unit < 0) return;
+		std::vector<ShieldsApi::LookEvent>& q = look[unit];
+		if (q.size() >= LOOK_MAX) q.erase(q.begin());
+		q.push_back(e);
+	}
+	std::map<int32_t, std::vector<ShieldsApi::LookEvent>> look;
+
 	// the notes' display events; the notes wait for Lua that takes them (development)
 	void Flush() {
+		Drain();
+		if (taken) return;
+		state.notes.clear();
+		shown = 0;
+	}
+
+	// the notes not yet shown: their display events and the unit scripts' look events (the notes stay for Take or the frame's Flush)
+	void Drain() {
 		static const SH::ShieldDef NO_DEF;
 		for (; shown < state.notes.size(); ++shown) {
 			const SH::Note& n = state.notes[shown];
 			const bool known = n.def >= 0 && static_cast<size_t>(n.def) < state.defs.size();
 			ShieldsSide::Show(n, known ? state.defs[n.def] : NO_DEF);   // the look-only messages as display events
+			if (n.kind == SH::NoteKind::Hit && n.hasPoint) AddLook(n.unit, {1, n.p[0], n.p[1], n.p[2], n.step});
+			else if (n.kind == SH::NoteKind::Down) AddLook(n.unit, {n.reason == SH::Reason::Collapsed ? 3 : 2, 0, 0, 0, n.step});
 		}
-		if (taken) return;
-		state.notes.clear();
-		shown = 0;
 	}
 
 	// the running rule for a synced caller, else nullptr
@@ -303,7 +324,10 @@ private:
 	static int32_t IdOr(lua_State* L, int i) { return lua_isnumber(L, i) ? lua_toint(L, i) : NONE; }
 
 	static int LUnitCreated(lua_State* L) {
-		if (ShieldsRule* r = Self(L)) r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+		if (ShieldsRule* r = Self(L)) {
+			r->look.erase(luaL_checkint(L, 1));   // an id that is reused starts without the last unit's look events
+			r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+		}
 		return 0;
 	}
 
@@ -322,7 +346,10 @@ private:
 
 	static int LUnitDestroyed(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		if (r != nullptr) r->state.UnitDestroyed(luaL_checkint(L, 1), gs->frameNum);
+		if (r != nullptr) {
+			r->state.UnitDestroyed(luaL_checkint(L, 1), gs->frameNum);
+			r->look.erase(luaL_checkint(L, 1));
+		}
 		return Pending(L, r);
 	}
 
@@ -504,6 +531,18 @@ public:
 		return seq;
 	}
 	bool NativeRoom(int32_t unit, float& room, float& max) const { return SH::Room(state, unit, room, max); }
+	float NativeFraction(int32_t unit) const {
+		const SH::Shield* s = state.Find(unit);
+		if (s == nullptr || s->def < 0 || static_cast<size_t>(s->def) >= state.defs.size() || !(state.defs[s->def].max > 0)) return 1.0f;
+		return s->health / state.defs[s->def].max;
+	}
+	void NativeTakeLook(int32_t unit, std::vector<ShieldsApi::LookEvent>& out) {
+		Drain();
+		const auto it = look.find(unit);
+		if (it == look.end()) return;
+		out.swap(it->second);
+		look.erase(it);
+	}
 	float NativeTopUp(int32_t unit, float amount) { return SH::TopUp(state, unit, amount, gs->frameNum); }
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
 
@@ -645,6 +684,11 @@ private:
 // ORDER: 4710, after Economy (4620), whose consumer it is
 namespace ShieldsApi {
 bool Active() { return ShieldsRule::Live() != nullptr; }
+float Fraction(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeFraction(unit) : 1.0f; }
+void TakeLook(int32_t unit, std::vector<LookEvent>& out) {
+	out.clear();
+	if (Active()) ShieldsRule::Live()->NativeTakeLook(unit, out);
+}
 int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind) {
 	ShieldsRule* r = ShieldsRule::Live();
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind) : 0;
