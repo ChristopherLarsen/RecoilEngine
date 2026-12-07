@@ -14,6 +14,13 @@ namespace {
 constexpr float STANDING = 1e-3f;        // REQ ORD-006 v3 R2 (case D): elmos a step; the start latency counts only once the builder has fully stopped
 constexpr float SQUARE = 8.0f;           // REQ OUT-0001: elmos of a footprint square and of a map unit
 constexpr float PERCENT = 100.0f;        // DESIGN: a share in whole per cent
+
+// seconds from rest to cover dist at accel up to maxSpeed (REQ ECO-012 v13 R3c: travel on the motion values)
+float IdealTravelS(float dist, float maxSpeed, float accel) {
+	const float ramp = maxSpeed * maxSpeed / (accel + accel);   // distance to reach top speed
+	if (dist <= ramp) return std::sqrt((dist + dist) / accel);
+	return maxSpeed / accel + (dist - ramp) / maxSpeed;
+}
 constexpr float HALF = 0.5f;             // DESIGN: round half up, as the Lua's floor(x + 0.5)
 constexpr int32_t SHOWN_MAX = 99;        // DESIGN: a job above this per cent shows as whole
 
@@ -265,6 +272,9 @@ void Walk::Release(UnitId factory, UnitId target, int32_t now, World& world) {
 			w.extraS = ExtraFor(factoryDef, unitDef);
 			const auto ideal = idealClear.find(unitDef);
 			w.idealS = (ideal != idealClear.end()) ? ideal->second : -1.0f;      // KT1 lint: allow number-label below 0: measured
+			if (ideal == idealClear.end() && values.idealStartS >= 0 && d.hasClear && d.maxSpeed > 0 && d.accel > 0) {
+				w.idealS = values.idealStartS + IdealTravelS(w.radius, d.maxSpeed, d.accel);   // REQ ECO-012 v13 R3c: start-up plus travel on the motion values
+			}
 			w.released = released;
 			rolloff.ReleasedOnGround(factory, w);     // checked at release, then every interval
 		}

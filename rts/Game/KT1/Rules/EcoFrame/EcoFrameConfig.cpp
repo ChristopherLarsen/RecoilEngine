@@ -50,6 +50,7 @@ void EcoFrame::LoadConfig(const LuaTable& t) {
 	v.restartS = b.GetFloat("restart_s", 0);
 	v.clearAirS = b.GetFloat("clear_air_s", 0);
 	v.padFree = b.GetFloat("pad_free", 0);
+	v.idealStartS = b.GetFloat("ideal_start_s", -1);   // REQ ECO-012 v13 R3c; below 0: off
 	v.cell = b.GetFloat("cell", 1);
 	config.refTick = b.GetFloat("ref_tick", 0);
 	config.workTicks = b.GetFloat("work_latency", 0);

@@ -44,11 +44,12 @@ struct Values {
 	float clearAirS = 0;           // REQ ECO-012 R3 (c)
 	float padFree = 0;             // DESIGN: clearance as a share of the footprint side, where the def gives none
 	float cell = 1;                // PLACEHOLDER: the build cell, elmos
+	float idealStartS = -1;        // REQ ECO-012 v13 R3c: start-up before the ideal motion; below 0: clearance measured on the unit
 
 	template<class S> void Visit(S&& s) {
 		s(settleSteps); s(stepsPerSecond); s(settlesPerSecond); s(startHealth); s(reclaimFactor); s(captureFactor);
 		s(repairFactor); s(unitReclaimFactor); s(unitReclaimMult); s(wreckMult); s(workLatency); s(reclaimLatency);
-		s(captureGrace); s(exitWait); s(animSteps); s(checkS); s(restartS); s(clearAirS); s(padFree); s(cell);
+		s(captureGrace); s(exitWait); s(animSteps); s(checkS); s(restartS); s(clearAirS); s(padFree); s(cell); s(idealStartS);
 	}
 };
 
@@ -63,6 +64,8 @@ struct DefFacts {
 	float extraHold = 0;           // eco_extra_hold, seconds
 	float clearDistance = 0;       // eco_clear_distance, map units
 	float rolloff = 0;             // eco_rolloff, seconds
+	float maxSpeed = 0;            // ud.speed, elmos per second
+	float accel = 0;               // ud.maxAcc, elmos per second squared
 	float reclaimMult = 0;         // reclaim_time_mult
 	int32_t xsize = 0;
 	int32_t zsize = 0;
