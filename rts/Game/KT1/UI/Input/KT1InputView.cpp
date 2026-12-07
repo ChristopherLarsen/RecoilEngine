@@ -93,6 +93,11 @@ protected:
 		Looks();
 	}
 	void Update(float) override {
+		// UI-139: the Shift hold as the key state shows it each frame; the key events did not reach this panel ([UI139E] L16080)
+		const bool shiftNow = U::Keys().shift;
+		if (shiftNow) held = true;
+		else if (shiftWas) ShiftReleased();
+		shiftWas = shiftNow;
 		const int id = U::ActiveId().value_or(0);
 		if (armed != 0 && id != armed) queued = false;      // R6: a mode ended or replaced: count again
 		armed = id;
@@ -400,7 +405,7 @@ private:
 	std::vector<State> history, list;
 	State wide;
 	size_t at = 0;
-	bool ranges = false, queued = false, held = false;
+	bool ranges = false, queued = false, held = false, shiftWas = false;
 	int armed = 0;
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, std::vector<std::pair<std::string, float>>> intelOf;
