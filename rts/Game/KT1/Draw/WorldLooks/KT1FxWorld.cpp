@@ -116,6 +116,8 @@ private:
 	// RND-002 v7 R6: start = focus x (1 + onset), end = start + fog end / slope (share 1 there, capped at fog_cap by the shaders),
 	// set every frame: the focus and the far plane move with the zoom.
 	void Fog() const {
+		// TER-008 v8 R8 (owner 2026-12-05: "Use TER-008"): no distance fog unless KardashevDistanceFog is set (RND-002 v7 R6, a reference fact)
+		if (!Looks::SettingOn("KardashevDistanceFog", false)) return;
 		if (distFog.endElmos <= 0.0f || distFog.slope <= 0.0f || atmosphere != 1) return;
 		const auto& sky = ISky::GetSky();
 		const float farPlane = camera != nullptr ? camera->GetFarPlaneDist() : 0.0f;
@@ -135,7 +137,7 @@ private:
 		const auto& sky = ISky::GetSky();
 		if (sky == nullptr) return;
 		distFog = {};
-		sky->fogCap = 1.0f;          // stock: no cap, no water lead (fog off or a biome without a row)
+		sky->fogCap = 0.0f;          // TER-008 v8 R8: no distance fog (fog off, or a biome without a row); Fog() sets the RND-002 cap when KardashevDistanceFog is on
 		sky->fogWaterLead = 0.0f;
 		Sky want = own;
 		if (table != nullptr) {

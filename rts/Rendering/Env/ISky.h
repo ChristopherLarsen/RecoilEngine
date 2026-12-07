@@ -64,7 +64,7 @@ public:
 
 	float fogStart;
 	float fogEnd;
-	float fogCap = 1.0f;        // KT1 (RND-002 v7 R6): the largest fog share; through GL_FOG_DENSITY to the fog shaders (1: stock, no cap)
+	float fogCap = 0.0f;        // KT1 (TER-008 v8 R8, owner 2026-12-05): 0, no distance fog on ground, models or water; was 1 (stock).        // KT1 (RND-002 v7 R6): the largest fog share; through GL_FOG_DENSITY to the fog shaders (1: stock, no cap)
 	float fogWaterLead = 0.0f;  // KT1 (RND-002 v7 R6): depth (elmos) the water surface runs ahead of ground
 	float cloudDensity;
 protected:
