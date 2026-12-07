@@ -4,6 +4,12 @@
 
 #include "GroundMoveType.h"
 
+#include <array>
+#include <cstdint>
+
+/// the words of the footprint water line step (CSupComGroundMoveType::SnapWaterLine)
+using SupComWaterLineWords = std::array<std::uint32_t, 31>;
+
 /**
  * @brief Ground movement with continuous-time speed rules.
  *
@@ -109,6 +115,11 @@ public:
 protected:
 	bool IsAtGoal() const override;
 	void AdjustPosToWaterLine() override;
+	void AdjustCornersToWaterLine(bool hover);
+	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
+	// the step, bitwise, except the heights, which SupComHeightStamp guards
+	using WaterLineWords = SupComWaterLineWords;
+	void SnapWaterLine(WaterLineWords& w, bool hover) const;
 	void KeepInsideMap() override;
 	bool FootprintAtMapEdge() const;
 

@@ -70,6 +70,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 #include "System/StringHash.h"
+#include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 
@@ -161,9 +162,10 @@ private:
 	// inputs: its leave lags read only the state it wrote, and seen/contact from that state give the same state again, so the
 	// skipped decision would have sent no event, written no LOS and changed nothing. Memos are not saved: after a load or Start
 	// every pair is decided again. Answers and events are the same with the skip off.
-	// Cap (owner 2026-12-06): a pair is skipped at most once in a row; a pair skipped at its last visit is decided in full at the
-	// next one (skipped), so an unchanged pair is decided at least on every second visit.
-	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; bool skipped = false; };
+	// No cap: the owner's one-tick cap (2026-12-06) limits deferral; this skip is exact reuse (every input in the key), so it
+	// applies at every visit (coordinator ruling 2026-12-07). Mod option supcomexactverify = 1 decides every skipped pair in full
+	// and checks that nothing changed (SupComExactVerify.h).
+	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; };
 	static constexpr unsigned char M_SUB = 1, M_SONAR = 2, M_CLOAK = 4;   // DESIGN: Memo bits
 	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
 	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
@@ -232,16 +234,21 @@ private:
 			const bool ally = InGroup(g, owner);
 			Memo* m = nullptr;
 			unsigned char bits = 0;
+			bool verify = false;                                   // supcomexactverify: a skip decided in full, then checked
+			St was;
+			size_t evWas = 0, lcWas = 0;
 			if (!ally && skipOn) {
 				if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 				bits = (sub ? M_SUB : 0) | (sonarCase != 0 ? M_SONAR : 0) | (r.cloak ? M_CLOAK : 0);
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
-				if (!m->skipped && s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
+				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
 					&& m->bits == bits && SupComIntIndex::Latest(probe, x, z, latest) && m->sg == SupComIntIndex::StructGen() && latest <= m->at) {
-					++nSkip;
-					m->skipped = true;                                 // cap: decided in full at its next visit
-					continue;                                          // as deciding again: no change (s.set is already true)
+					if (!SupComExactVerify::On()) {
+						++nSkip;
+						continue;                                      // as deciding again: no change (s.set is already true)
+					}
+					verify = true; was = s; evWas = ev.size(); lcWas = lcode.size();
 				}
 				++nDecide;
 			}
@@ -288,7 +295,10 @@ private:
 				}
 			}
 			s.set = true;
-			if (m != nullptr)                                         // after the decision: what it read
+			if (verify) {                                             // the skip's claim: the decision changed nothing
+				const bool same = s.now == was.now && s.also == was.also && s.frame == was.frame && ev.size() == evWas && lcode.size() == lcWas;
+				SupComExactVerify::Check(SupComExactVerify::INTEL_DETECT, same, u->id, a);
+			} else if (m != nullptr)                                  // after the decision: what it read
 				*m = Memo{SupComIntIndex::Gen(), SupComIntIndex::StructGen(), epoch, x, z, owner, d, bits};
 		}
 	}
