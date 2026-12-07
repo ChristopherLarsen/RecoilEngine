@@ -48,7 +48,7 @@ struct PropCullConfig {
 		{"knockable_cluster", 0},                      // DESIGN
 		{"boulder_small", 1},                          // DESIGN: rock classes to the size bands
 		{"boulder_medium", 2},                         // DESIGN
-		{"boulder_large", 3},                          // DESIGN
+		{"boulder_large", 4},                          // REQ RND-003 v4 R5: a handful of large rocks last longest (last_longest)
 	};
 	template<class S> void Describe(S& s) {
 		s.Field("elmos_per_map_unit", elmos_per_map_unit);

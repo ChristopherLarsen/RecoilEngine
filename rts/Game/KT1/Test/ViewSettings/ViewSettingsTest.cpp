@@ -204,7 +204,8 @@ KT1_CASE("VIEW-PROPCUT", "a kind's last distance, scaled, with the play-zoom flo
 	KT1_CHECK(PropCut(c, prop("knockable_single", 0), 0.5f) == 2000);
 	KT1_CHECK(PropCut(c, prop("boulder_small", 0), 0.5f) == 640);      // under the floor of 700: its own distance holds
 	KT1_CHECK(PropCut(c, prop("boulder_medium", 0), 0.5f) == 1280);
-	KT1_CHECK(PropCut(c, prop("tree", 9), 0.5f) == 2000);              // longest kinds stop at the plants'
+	KT1_CHECK(PropCut(c, prop("tree", 9), 0.5f) == 5600);              // longest kinds outlast the plants (RND-003 v4 R5)
+	KT1_CHECK(PropCut(c, prop("boulder_large", 0), 0.5f) == 5600);     // large rocks take the longest distance
 	KT1_CHECK(PropCut(c, prop("tree", 9), 0) == 0);
 	KT1_CHECK(PropCut(c, prop("", 1), 0.5f) == NO_END);
 	KT1_CHECK(PropCut(c, prop("tree", 1, true), 0.5f) == NO_END);

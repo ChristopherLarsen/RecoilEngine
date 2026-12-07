@@ -84,7 +84,7 @@ float PropCut(const PropCullConfig& config, const PropFacts& prop, float lodScal
 	const int band = Band(config, prop);
 	float cut = config.last_plant;
 	if (band != 0) cut = band < LONGEST_BAND ? config.last_by_size[band - 1] : config.last_longest;
-	const float own = std::min(cut, config.last_plant) * config.elmos_per_map_unit;   // the R5 ceiling
+	const float own = cut * config.elmos_per_map_unit;   // REQ RND-003 v4 R5: each kind at its own distance; the largest outlast the plants (owner 2026-12-07 retired the plants ceiling)
 	cut = own * lodScale;
 	if (lodScale > 0) cut = std::max(cut, std::min(own, config.cut_floor_elmos));     // never a cut at play zoom
 	return cut;
