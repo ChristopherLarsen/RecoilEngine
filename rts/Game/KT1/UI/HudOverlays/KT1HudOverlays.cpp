@@ -9,6 +9,9 @@
 // Reads:      features in view, team colours, the map marks' call-in
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
+#include <exception>
+#include <typeinfo>
+#include "System/Log/ILog.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
@@ -144,7 +147,15 @@ private:
 	// ---- drawing ----
 	void Screen() {
 		if (hidden) return;
-		Labels();
+		// RND-003-K / RND-006: an exit 3 abort (uncaught exception, NDEBUG build) right after SetReclaim(true);
+		// name it in the log and keep the game running. The labels stay off once one throws.
+		try { Labels(); } catch (const std::exception& e) {
+			LOG_L(L_ERROR, "[HudOverlays] reclaim labels threw %s: %s; labels off", typeid(e).name(), e.what());
+			reclaim = false;
+		} catch (...) {
+			LOG_L(L_ERROR, "[HudOverlays] reclaim labels threw a non-std exception; labels off");
+			reclaim = false;
+		}
 		Arrows();
 	}
 	void Labels() {
