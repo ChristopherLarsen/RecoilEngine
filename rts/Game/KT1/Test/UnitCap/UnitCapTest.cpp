@@ -196,6 +196,19 @@ KT1_CASE("UCAP-CORE-SAVE-NO-GAIA", "a match without Gaia saves the sentinel and 
 	KT1_CHECK(restored.gaia == NO_GAIA);
 }
 
+KT1_CASE("UCAP-CORE-KEEP", "MCH-003 R3, BLD-004 v6 J: a mobile builder's refused order is kept, with no waiting row") {
+	Fake f;
+	Cap c;
+	c.gaia = 9;
+	c.Start({0, 9}, true, 1);
+	c.Created(1, 5, 0);
+	f.live[0] = 1;
+	const auto kept = c.AllowCreation(f.w, 5, 100, 0, true, 64, 0, 64, 0, 10, true);
+	KT1_CHECK(!kept.allow && kept.keep && !kept.flagWait && c.Pending(100) == 0);
+	c.Destroyed(1);
+	f.live[0] = 0;
+	KT1_CHECK(c.AllowCreation(f.w, 5, 100, 0, true, 64, 0, 64, 0, 11, true).allow);
+}
 KT1_CASE("UCAP-CORE-TWO-ORDERS", "MCH-003 R3: two different refused orders of one producer come back once each, the first first, also over a save") {
 	namespace R = KT1::Core::Registry;
 	Fake f;

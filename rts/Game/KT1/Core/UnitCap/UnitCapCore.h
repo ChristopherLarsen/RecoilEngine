@@ -112,12 +112,18 @@ public:
 	}
 
 	// AllowUnitCreation. flagged: the producer's mch_cap_wait param goes to 1 (true) or back to 0 (cleared).
-	struct CreateAnswer { bool allow = true; bool flagWait = false; bool clearWait = false; };
+	// keep (BLD-004 v6 J, MCH-003 R3): a mobile builder's order stays in its queue and the builder waits; no row is kept for it
+	struct CreateAnswer { bool allow = true; bool flagWait = false; bool clearWait = false; bool keep = false; };
 	CreateAnswer AllowCreation(const World& w, int32_t def, int32_t builder, int32_t team, bool hasPos, N x, N y, N z,
-		int32_t facing, int32_t frame) {
+		int32_t facing, int32_t frame, bool keep = false) {
 		CreateAnswer a;
 		if (!enforced || !IsCounted(def) || team == gaia) return a;
 		if (AtCap(w, team)) {
+			if (builder >= 0 && keep) {   // the order stays where it is: the builder asks again until the cap frees
+				a.allow = false;
+				a.keep = true;
+				return a;
+			}
 			if (builder >= 0) {
 				Wait asked;
 				asked.def = def; asked.hasPos = hasPos; asked.x = x; asked.y = y; asked.z = z; asked.facing = facing;

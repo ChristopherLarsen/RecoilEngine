@@ -10,6 +10,8 @@ namespace KT1::UnitCapWorld {
 void PublishTeam(int team, const char* key, float value);
 float ScoreValue(int team, const char* key);
 void WaitFlag(int producer, int value);
+int WaitFlagOf(int producer);           // the producer's mch_cap_wait now (0 when none)
+bool MobileBuilder(int producer);       // a builder that is not a factory (its refused order stays in its queue)
 void Restore(int producer, const Core::UnitCap::Wait& wait);
 // LuaSyncedRead::AreTeamsAllied consumes the arguments from the end of the stack.
 bool LuaAllied(int from, int to);

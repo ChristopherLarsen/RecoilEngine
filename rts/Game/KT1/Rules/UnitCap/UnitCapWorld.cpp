@@ -48,6 +48,20 @@ void WaitFlag(int producer, int value) {
 	if (unit != nullptr) unit->modParams["mch_cap_wait"].value.emplace<float>(value);   // keep access (private when new)
 }
 
+int WaitFlagOf(int producer) {
+	const auto* unit = unitHandler.GetUnit(producer);
+	if (unit == nullptr) return 0;
+	const auto it = unit->modParams.find("mch_cap_wait");
+	if (it == unit->modParams.end()) return 0;
+	const auto* v = std::get_if<float>(&it->second.value);
+	return v == nullptr ? 0 : static_cast<int>(*v);
+}
+
+bool MobileBuilder(int producer) {
+	const auto* unit = unitHandler.GetUnit(producer);
+	return unit != nullptr && unit->unitDef->IsBuilderUnit() && !unit->unitDef->IsFactoryUnit();
+}
+
 void Restore(int producer, const Core::UnitCap::Wait& wait) {
 	if (!Check::MayWrite()) return;
 	auto* unit = unitHandler.GetUnit(producer);
