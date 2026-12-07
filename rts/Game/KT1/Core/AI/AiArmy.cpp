@@ -318,8 +318,26 @@ void Brain::WaveWalk(Team& t, Wave& w, int near) {
 	Emit(e);
 }
 
-// AI-005 v2 R3 and R6: the gather is over: every unit of the wave to its target in one step, so the attack-moves share the slowest
-// member's pace (AMove CapGroups, FRM-004 R3)
+// AI-005 v3 R6: the wave's units in one formation order to (x, z), facing from their mean towards it; the formation's travel cap
+// keeps them at the slowest member's pace (FRM-004 R3). A per-unit attack-move does not: each unit starts its own task.
+void Brain::FormationAttack(const std::vector<int>& units, float x, float z) {
+	constexpr float CMD_FORMATION = 39410;   // DESIGN (Core/Input/Formation.h): the formation order
+	constexpr float KIND = 0, TRAVEL = 1;   // DESIGN: the default layout; the slowest member's pace
+	float mx = 0, mz = 0;
+	for (const int u : units) {
+		const Vec q = world.Position(u);
+		mx = mx + q.x;
+		mz = mz + q.z;
+	}
+	const float n = static_cast<float>(std::max<size_t>(units.size(), 1));
+	float fx = x - mx / n, fz = z - mz / n;
+	const float len = std::sqrt(fx * fx + fz * fz);
+	if (len > 0) { fx = fx / len; fz = fz / len; } else { fx = 0; fz = 1; }
+	const std::vector<float> p{x, world.Height(x, z), z, fx, fz, KIND, TRAVEL, static_cast<float>(Orders::CUSTOM_AMOVE)};
+	for (const int u : units) world.Give(u, static_cast<int>(CMD_FORMATION), p, 0);
+}
+
+// AI-005 v2 R3 and R6: the gather is over: every unit of the wave to its target in one formation order (FormationAttack)
 void Brain::SetOff(Team& t, Wave& w, const char* why) {
 	const float f = Frame();
 	int arrived = 0;
@@ -331,7 +349,7 @@ void Brain::SetOff(Team& t, Wave& w, const char* why) {
 	w.since = f;
 	w.retarget = f;
 	const Point2 to = w.target;
-	for (const int u : w.units) AttackMove(u, to.x, 0, to.z);
+	FormationAttack(w.units, to.x, to.z);
 	Emit(Make("set_off", t.team).N("wave", w.id).S("why", why).N("arrived", arrived).N("size", static_cast<int>(w.units.size())));
 	Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z));
 }
@@ -364,7 +382,7 @@ void Brain::Waves(Team& t) {
 			w.retarget = f;
 			if (!HalfIdle(alive)) continue;
 			const Target to = EnemyTarget(t, w.move);   // at the target point: on to the nearest known structure
-			for (const int u : alive) AttackMove(u, to.x, 0, to.z);   // R6: on in formation
+			FormationAttack(alive, to.x, to.z);   // R6: on in formation
 			t.waves[i].goal = {to.x, to.z};
 			Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z).B("final", true));
 			t.waves[i].phase = Phase::Final;
