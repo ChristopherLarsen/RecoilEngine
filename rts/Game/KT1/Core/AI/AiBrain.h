@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/AI/AiPicks.h"
 #include "Game/KT1/Core/AI/AiState.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 
 namespace KT1::Core::AI {
 
@@ -83,6 +84,9 @@ private:
 	static Point2 AlongRoute(const Route& r, float share);
 	void Give(Team& t, int unit, int cmd, const std::vector<float>& params, const char* why);   // the Lua's Order
 	void Fight(int unit, float x, float y, float z) { world.Give(unit, CMD_FIGHT, {x, y, z}, 0); }
+	// AI-005 v3 R6: a main attack group moves in its attack formation after the gather: the game's attack-move, whose units
+	// given one goal in one step keep the slowest member's pace (AMove CapGroups, FRM-004 R3); the engine's Fight does not
+	void AttackMove(int unit, float x, float y, float z) { world.Give(unit, Orders::CUSTOM_AMOVE, {x, y, z}, 0); }
 	void SetOff(Team& t, Wave& w, const char* why);   // AI-005 v2 R3, R6: the gather is over
 	bool MoveOver(const std::vector<int>& units);
 	int PointCount() const { return static_cast<int>(config.points.size()); }

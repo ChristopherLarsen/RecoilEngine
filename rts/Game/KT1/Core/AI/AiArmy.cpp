@@ -331,7 +331,7 @@ void Brain::SetOff(Team& t, Wave& w, const char* why) {
 	w.since = f;
 	w.retarget = f;
 	const Point2 to = w.target;
-	for (const int u : w.units) Fight(u, to.x, 0, to.z);
+	for (const int u : w.units) AttackMove(u, to.x, 0, to.z);
 	Emit(Make("set_off", t.team).N("wave", w.id).S("why", why).N("arrived", arrived).N("size", static_cast<int>(w.units.size())));
 	Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z));
 }
@@ -364,7 +364,7 @@ void Brain::Waves(Team& t) {
 			w.retarget = f;
 			if (!HalfIdle(alive)) continue;
 			const Target to = EnemyTarget(t, w.move);   // at the target point: on to the nearest known structure
-			for (const int u : alive) Fight(u, to.x, 0, to.z);
+			for (const int u : alive) AttackMove(u, to.x, 0, to.z);   // R6: on in formation
 			t.waves[i].goal = {to.x, to.z};
 			Emit(Make("attack_move", t.team).N("x", to.x).N("z", to.z).B("final", true));
 			t.waves[i].phase = Phase::Final;

@@ -223,7 +223,7 @@ KT1_CASE("AI-WAVE", "AI-005 v2 R3 (case D): the first wave goes when its size is
 	KT1_CHECK(b.state.teams[0].waves.size() == 1 && b.state.teams[0].pool.empty());
 	KT1_CHECK(b.state.teams[0].waves[0].target.x == 3000.0f && b.state.teams[0].waves[0].phase == Phase::Target);
 	int fights = 0;
-	for (const Given& g : w.given) fights += g.cmd == CMD_FIGHT && g.params[0] == 3000.0f ? 1 : 0;
+	for (const Given& g : w.given) fights += g.cmd == KT1::Core::Orders::CUSTOM_AMOVE && g.params[0] == 3000.0f ? 1 : 0;   // R6: the attack-move
 	KT1_CHECK(fights == 2);
 }
 
