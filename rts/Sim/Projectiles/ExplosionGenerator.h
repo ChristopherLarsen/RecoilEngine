@@ -147,6 +147,7 @@ public:
 
 // Uses explosion info from a script file; defines the
 // result of an explosion as a series of new projectiles
+class CExpGenSpawnable;
 class CCustomExplosionGenerator: public IExplosionGenerator
 {
 protected:
