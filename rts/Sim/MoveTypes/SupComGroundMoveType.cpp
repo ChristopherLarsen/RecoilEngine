@@ -2483,6 +2483,19 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const bool byTerrain = FootprintBlocked(owner->pos + moveRequest) && !FootprintBlocked(owner->pos);
 				LOG("[SupComYield] f=%d unit %d step refused by %s at (%.1f, %.1f) heading (%.2f, %.2f) step (%.2f, %.2f) wp (%.0f, %.0f)", gs->frameNum, owner->id,
 					byStructure? "a structure": (byTerrain? "terrain": "a unit or the engine"), owner->pos.x, owner->pos.z, flatFrontDir.x, flatFrontDir.z, moveRequest.x, moveRequest.z, currWayPoint.x, currWayPoint.z);
+				{   // AI-005-F yard trap diagnosis: what occupies the refused square, and the path state
+					const float3 nx = owner->pos + moveRequest;
+					const int cx = int(nx.x / SQUARE_SIZE), cz = int(nx.z / SQUARE_SIZE);
+					std::string who;
+					if (cx >= 0 && cz >= 0 && cx < mapDims.mapx && cz < mapDims.mapy) {
+						const auto& cell = groundBlockingObjectMap.GetCellUnsafeConst(cz * mapDims.mapx + cx);
+						for (size_t i = 0; i < cell.size(); i++) {
+							const CSolidObject* o = cell[i];
+							who += " " + std::to_string(o->id) + (o->immobile? "/imm": "/mob") + (o->yardOpen? "/yardopen": "") + (o->moveDef != nullptr? "/md": "");
+						}
+					}
+					LOG("[SupComYield] f=%d unit %d square (%d,%d) holds:%s progress %d pathId %u structFrames %d", gs->frameNum, owner->id, cx, cz, who.c_str(), int(progressState), pathID, scStructFrames);
+				}
 			}
 			scBlockedFrames += int(!stop);
 			scBlockPos = owner->pos;
