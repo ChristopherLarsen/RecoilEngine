@@ -34,12 +34,24 @@ namespace SupComLuaMapShadows {
 		if (locMH >= 0) glUniform2f(locMH, readMap->GetCurrMinHeight(), readMap->GetCurrMaxHeight());
 	}
 
+	static Extra extraHook = nullptr; // KT1 hook: TerrainStack
+
+	void SetExtra(Extra extra) { extraHook = extra; }
+
+	static void BindShadows(Shader::IProgramObject* prog);
+
 	void Enable(Shader::IProgramObject* prog)
 	{
 		bound = false;
 		if (prog == nullptr)
 			return;
 		MapInputs(prog);
+		BindShadows(prog);
+		if (extraHook != nullptr) extraHook(prog, true); // KT1 hook: TerrainStack
+	}
+
+	static void BindShadows(Shader::IProgramObject* prog)
+	{
 		if (!shadowHandler.ShadowsLoaded())
 			return;
 
@@ -62,8 +74,9 @@ namespace SupComLuaMapShadows {
 		bound = true;
 	}
 
-	void Disable(Shader::IProgramObject*)
+	void Disable(Shader::IProgramObject* prog)
 	{
+		if (extraHook != nullptr && prog != nullptr) extraHook(prog, false); // KT1 hook: TerrainStack
 		if (!bound)
 			return;
 		bound = false;
