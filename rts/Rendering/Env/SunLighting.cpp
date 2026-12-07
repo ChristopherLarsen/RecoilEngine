@@ -70,7 +70,9 @@ void CSunLighting::Init() {
 
 	specularExponent     = light.specularExponent;
 	groundShadowDensity  = light.groundShadowDensity;
-	modelShadowDensity   = light.modelShadowDensity;
+	// KT1 (TER-008 v8 R13): units share the ground lighting block, the shadow fill included, so a map's own unit shadow density
+	// (unitShadowDensity, 0.8 on the stock-derived maps) is not used; Lua SetSunLighting can still set it apart
+	modelShadowDensity   = light.groundShadowDensity;
 
 	updated = true;
 }
@@ -105,7 +107,8 @@ bool CSunLighting::SetValue(const char* key, const float4 value) {
 			specularExponent = value.x; return true;
 		} break;
 		case hashString("groundShadowDensity"): {
-			groundShadowDensity = value.x; return true;
+			// KT1 (TER-008 v8 R13): units share the ground shadow density; a modelShadowDensity key can still set it apart
+			groundShadowDensity = value.x; modelShadowDensity = value.x; return true;
 		} break;
 		case hashString("unitShadowDensity"): // supcom: the mapinfo key (MapInfo.cpp reads it), as the unit colour keys
 		case hashString("modelShadowDensity"): {
