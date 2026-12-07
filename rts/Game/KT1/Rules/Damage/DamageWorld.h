@@ -55,6 +55,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
+#include <algorithm>
 #include <cmath>
 #include <cctype>
 #include <cstdlib>
@@ -165,6 +166,18 @@ public:
 		UnitsExact(float3(p[0] - radius, 0.0f, p[2] - radius), float3(p[0] + radius, 0.0f, p[2] + radius), scratch);
 		for (const CUnit* u : scratch)
 			if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r2) out.push_back(u->id);
+	}
+	// the explosion's own test (CGameHelper::DoExplosionDamage): the distance to the unit's collision volume, the edge inside
+	void UnitsInBlast(const float (&p)[3], float radius, std::vector<int32_t>& out) override {
+		const float3 c(p[0], p[1], p[2]);
+		blastUnits.clear(); blastFeatures.clear();
+		quadField.GetUnitsAndFeaturesColVol(c, radius, blastUnits, blastFeatures);
+		for (const CUnit* u : blastUnits) {
+			if (Fakes::Is(u)) continue;
+			const CollisionVolume* vol = u->GetCollisionVolume(nullptr);
+			if (vol->GetPointSurfaceDistance(u, nullptr, c) <= radius) out.push_back(u->id);
+		}
+		std::sort(out.begin(), out.end());   // DESIGN: ascending ids, a synced order
 	}
 	void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) override {
 		const float r2 = radius * radius;
@@ -426,6 +439,8 @@ private:
 		return DEPENDENCE_NONE;
 	}
 	std::vector<CUnit*> scratch;
+	std::vector<CUnit*> blastUnits;          // UnitsInBlast's query
+	std::vector<CFeature*> blastFeatures;
 };
 
 } // namespace KT1::DamageWorldImpl

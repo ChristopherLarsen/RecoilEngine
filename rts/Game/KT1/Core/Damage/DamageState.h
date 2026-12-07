@@ -14,6 +14,7 @@
 #ifndef KT1_CORE_DAMAGE_STATE_H
 #define KT1_CORE_DAMAGE_STATE_H
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -127,6 +128,15 @@ public:
 	virtual bool Position(int32_t unit, float (&pos)[3]) = 0;
 	virtual void UnitsInSphere(const float (&pos)[3], float radius, std::vector<int32_t>& out) = 0;
 	virtual void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) = 0;
+	// CMB-006 v5 R2: the units an area pulse at pos reaches, by the first hit's own test (the engine: its collision-volume
+	// distance); here: within the radius across, not farther than it above or below
+	virtual void UnitsInBlast(const float (&pos)[3], float radius, std::vector<int32_t>& out) {
+		UnitsInCylinder(pos[0], pos[2], radius, out);
+		std::erase_if(out, [&](int32_t v) {
+			float q[3] = {};
+			return !Position(v, q) || std::fabs(q[1] - pos[1]) > radius;
+		});
+	}
 	virtual void AddDamage(int32_t unit, float amount, int32_t attacker, int32_t weaponDef) = 0;   // Spring.AddUnitDamage
 	virtual void ClearBlocking(int32_t unit) = 0;                   // SetUnitBlocking(unit, false, false, false)
 	virtual void Show(const DotTick& tick) = 0;
