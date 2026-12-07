@@ -397,25 +397,42 @@ void Formations::Serve() {
 void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (const auto& [key, g] : state.groups) {
-		std::vector<int32_t> ids;
-		Num cx = 0, cz = 0;
+		std::vector<int32_t> ids, loose;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
-			if (it == state.held.end() || it->second.group != key || !it->second.capped || Doors::Unit(id) == nullptr) continue;
-			ids.push_back(id);
-			cx = cx + it->second.x;
-			cz = cz + it->second.z;
+			if (it == state.held.end() || it->second.group != key || Doors::Unit(id) == nullptr) continue;
+			if (it->second.capped) ids.push_back(id);
+			else if (!it->second.capPending) loose.push_back(id);
 		}
 		if (ids.empty()) continue;
+		// a member of a travelling group that lost its cap on the way (an at-rest step while it stood to fire on an attack-move, AI-005-F)
+		// and is moving again off its slot: capped again
+		for (const int32_t id : loose) {
+			CUnit* u = Doors::Unit(id);
+			F::HoldRecord& m = state.held[id];
+			if (F::OnSlot(F::OffSlot(m, u->pos.x, u->pos.z), MU) || F::Stopped(u->speed.x, u->speed.z)) continue;
+			if (!F::CapOnMove(true, static_cast<int32_t>(g.ids.size()), InfoOf(*u).fly, F::GroupPace(m.slowest, g.speed), InfoOf(*u).member.speed)) continue;
+			if (!SetSpeed(*u, F::GroupPace(m.slowest, g.speed))) continue;
+			m.capped = true;
+			m.boostSet = false;
+			ids.push_back(id);
+		}
+		Num cx = 0, cz = 0;
+		for (const int32_t id : ids) {
+			cx = cx + state.held[id].x;
+			cz = cz + state.held[id].z;
+		}
 		cx = cx / static_cast<Num>(ids.size());
 		cz = cz / static_cast<Num>(ids.size());
-		// a member's place is its place in the moving group: every lag is taken to one point, the centre of the group's slots, so a slot
-		// further along the route (a rank along the route, FRM-001-H) does not make its member "behind" on the way
+		// a member's place is its place in the moving group: its lag to the centre of the group's slots plus its slot's own offset along the
+		// route, the offset held to a rank's depth (a rank along the route, FRM-001-H, does not spread the travelling group; ranks keep
+		// their depth, FRM-001-J)
 		std::vector<std::pair<int32_t, Num>> lags;
 		std::vector<Num> values, owns;
 		for (const int32_t id : ids) {
 			const CUnit* u = Doors::Unit(id);
-			const Num lag = F::LagTo(cx, cz, u->pos.x, u->pos.z, g.dx, g.dz, MU);
+			const F::HoldRecord& m = state.held[id];
+			const Num lag = F::LagTo(cx, cz, u->pos.x, u->pos.z, g.dx, g.dz, MU) + F::PlaceOffset(F::LagTo(m.x, m.z, cx, cz, g.dx, g.dz, MU));
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
