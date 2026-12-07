@@ -2676,6 +2676,10 @@ void CGroundMoveType::HandleObjectCollisions()
 
 	ClipCollisionForce(tryForce); // supcom: pathing fix 20 (PTH-004-E)
 	UpdatePos(owner, tryForce, resultantForces, curThread);
+	// supcom: AI-005-F (L16521 wave 2: 22138, 25506 ended on hill squares above their max slope): UpdatePos may change the clipped push
+	// (its slide along a blocked square), and that result was applied unchecked; it is held to the same no-deeper rule.
+	// Switch SupComClipAfterSlide, default 1 (DESIGN)
+	{ static const bool afterSlide = SupComSimSwitch::Get("SupComClipAfterSlide", true); if (afterSlide) ClipCollisionForce(resultantForces); }
 
 	if (resultantForces.same(ZeroVector) && positionStuck){
 		resultantForces = forceFromStaticCollidees;
