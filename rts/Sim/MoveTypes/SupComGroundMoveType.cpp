@@ -1284,7 +1284,9 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 					continue;
 				const float gx = std::max(math::fabs(b.x - c.x) - b.hx - c.hx, 0.0f);
 				const float gz = std::max(math::fabs(b.z - c.z) - b.hz - c.hz, 0.0f);
-				if (gx * gx + gz * gz < Square(2.0f * half)) {
+				// PTH-001 v3 R8 (PTH-001-J: a row of standing units with one missing): a gap the mover cannot pass with the
+				// detour's clearance on both sides is part of the crowd, not a way through it
+				if (gx * gx + gz * gz < Square(2.0f * (half + DETOUR_CLEAR))) {
 					b.in = true;
 					grew = true;
 					break;
@@ -1316,31 +1318,47 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 	int first = (vc < -0.5f)? 1: ((vc > 0.5f)? -1: ((rightV <= -leftV)? 1: -1));
 	const float nu = u0 - half - DETOUR_CLEAR;
 	const float fu = u1 + half + DETOUR_CLEAR;
-	const bool useNear = (nu > half);
+	// PTH-001 v3 R8 (PTH-001-J): close to the crowd (no room for a near corner ahead) the way round starts sideways along its
+	// near edge from where the unit is; the straight line to the far corner cut through the crowd, so no side was ever open
+	const float nuAt = std::max(nu, 0.0f);
 
 	for (int k = 0; k < 2; k++) {
 		const int s = (k == 0)? first: -first;
 		const float sv = (s > 0)? rightV: leftV;
-		const float3 nearP = useNear? (opos + u * nu + v * sv): opos;
+		const float3 nearP = opos + u * nuAt + v * sv;
 		const float3 farP = opos + u * fu + v * sv;
 
-		if (FootprintBlocked(farP) || FootprintOnStructure(farP) || (useNear && (FootprintBlocked(nearP) || FootprintOnStructure(nearP))))
+		const char* why = nullptr;
+		if (FootprintBlocked(farP) || FootprintOnStructure(farP))
+			why = "far corner blocked";
+		else if (FootprintBlocked(nearP) || FootprintOnStructure(nearP))
+			why = "near corner blocked";
+		else if (!LineFits(opos, nearP, true))
+			why = "no line to the near corner";
+		else if (!LineFits(nearP, farP, true))
+			why = "no line along the crowd";
+		else if (!LineFits(farP, goalPos, true))
+			why = "no line from the far corner to the goal";
+		else if (CMoveMath::SupComStandingNearLine(owner, opos, nearP, half, 1) != 0)
+			why = "a standing unit on the way to the near corner";
+		else if (CMoveMath::SupComStandingNearLine(owner, nearP, farP, half, 1) != 0)
+			why = "a standing unit along the crowd";
+		if (why != nullptr) {
+			if (YieldLog())
+				LOG("[SupComSteer] f=%d unit %d crowd %s side refused: %s; near (%.0f, %.0f), far (%.0f, %.0f); crowd u %.1f..%.1f v %.1f..%.1f", gs->frameNum, owner->id, (s > 0)? "right": "left", why, nearP.x, nearP.z, farP.x, farP.z, u0, u1, v0, v1);
 			continue;
-		if ((useNear && !LineFits(opos, nearP, true)) || !LineFits(nearP, farP, true) || !LineFits(farP, goalPos, true))
-			continue;
-		if ((useNear && CMoveMath::SupComStandingNearLine(owner, opos, nearP, half, 1) != 0) || CMoveMath::SupComStandingNearLine(owner, nearP, farP, half, 1) != 0)
-			continue;
+		}
 
 		scDetourSide = s;
 		scDetourNear = nearP;
 		scDetourFar = farP;
 		scDetourDir = u;
-		scDetourStage = useNear? 0: 1;
+		scDetourStage = 0;
 		if (YieldLog())
 			LOG("[SupComSteer] f=%d unit %d round a crowd of %d standing units (%d on the way): %s side, near (%.0f, %.0f), far (%.0f, %.0f); crowd u %.1f..%.1f v %.1f..%.1f of %.1f to the goal",
 				gs->frameNum, owner->id, int(std::count_if(boxes.begin(), boxes.end(), [](const Box& b) { return b.in; })), seeds, (s > 0)? "right": "left",
 				nearP.x, nearP.z, farP.x, farP.z, u0, u1, v0, v1, len);
-		aim = useNear? nearP: farP;
+		aim = nearP;
 		return true;
 	}
 
