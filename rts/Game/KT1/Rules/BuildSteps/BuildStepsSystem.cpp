@@ -51,6 +51,7 @@ CB::Values Initial(const CB::BuildStepsConfig& c) {
 	v.restartS = c.rolloff_restart_s;
 	v.clearAirS = c.rolloff_clear_air_s;
 	v.padFree = c.default_pad_free_fraction;
+	v.idealStartS = c.rolloff_ideal_start_s;
 	v.cell = static_cast<float>(SQUARE_SIZE + SQUARE_SIZE);   // DESIGN: the build grid's two squares, until handed in
 	return v;
 }

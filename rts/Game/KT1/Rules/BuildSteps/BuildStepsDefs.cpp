@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/Log/ILog.h"
@@ -59,6 +60,8 @@ CB::DefFacts Read(const UnitDef& def) {
 	d.energy = def.cost.energy;
 	d.xsize = def.xsize;
 	d.zsize = def.zsize;
+	d.maxSpeed = def.speed;
+	d.accel = def.maxAcc * GAME_SPEED * GAME_SPEED;   // elmos per frame squared to per second squared
 	float gap = 0;
 	d.hasGap = Number(def, "eco_fac_gap", gap);
 	d.hasPad = Number(def, "eco_pad_free_fraction", d.padFree);

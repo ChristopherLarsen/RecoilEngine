@@ -53,6 +53,7 @@ struct BuildStepsConfig {
 	float rolloff_clear_air_s = 0;                        // DESIGN: unset
 	float finish_anim_s = 0;                              // DESIGN: unset
 	float default_pad_free_fraction = 0.5f;               // DESIGN: clearance as a share of the unit footprint side (0.125 tried 2026-12-06, no effect on ECO-012-H, shifted AI timing; reverted)
+	float rolloff_ideal_start_s = -1;                     // DESIGN: unset (below 0) measures clearance on the unit; the game data sets the released move-off delay (REQ ECO-012 v13 R3c)
 	std::vector<PairHold> pair_extra_hold = {};           // DESIGN: empty
 	std::vector<IdealClear> ideal_clear = {};             // DESIGN: empty
 
@@ -74,6 +75,7 @@ struct BuildStepsConfig {
 		s.Field("rolloff_clear_air_s", rolloff_clear_air_s);
 		s.Field("finish_anim_s", finish_anim_s);
 		s.Field("default_pad_free_fraction", default_pad_free_fraction);
+		s.Field("rolloff_ideal_start_s", rolloff_ideal_start_s);
 		s.List("pair_extra_hold", pair_extra_hold, [](auto& o, PairHold& item) { item.Describe(o); });
 		s.List("ideal_clear", ideal_clear, [](auto& o, IdealClear& item) { item.Describe(o); });
 	}
