@@ -284,7 +284,7 @@ static constexpr int COVERED_CROSS = 1;
 static constexpr int COVERED_STOP = 2;
 static constexpr float COVER_NEAR = 2.0f * SQUARE_SIZE;           // DESIGN: a standing unit whose footprint comes this near the goal covers it
 static constexpr float COVER_LANE_REACH = 8.0f * SQUARE_SIZE;     // DESIGN: standing units with centres this near the goal can close a lane
-static constexpr int COVER_LANE_SHIFTS = 9;   // DESIGN: a lane is tried 0, +-1 .. +-4 elmos (half a cell, the goal-cell rest point) across itself
+static constexpr float COVER_LANE_SHIFT = 1.0f * SQUARE_SIZE;     // DESIGN: a lane may pass this far across itself from the goal (the goal-cell rest point)
 static constexpr float COVER_CLEARANCE = 1.0f * SQUARE_SIZE;      // PARITY G0-PTHSLIDE [crowd_on_goal] crossing_clearance 1.0 cell
 static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a contact this near the goal is the first contact with its crowd
 static constexpr float COVER_CROSS_CLEAR = 0.5f * SQUARE_SIZE;    // DESIGN: the stop beyond the crowd keeps this clear of its footprints
@@ -1607,36 +1607,55 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 			return;
 	}
 
-	// a lane open at both ends: no standing unit's footprint nearer to the line than the clearance
-	// (a lane may pass up to half a cell to either side of the goal: the goal-cell order rule moves a move's goal to a rest
-	// point in the cell ordered, up to half a cell off the point ordered, PTH-008 D: (1002, 3804) for (1000, 3800))
+	// a lane open at both ends: no standing unit's footprint nearer to the line than the clearance. A lane may pass up to
+	// COVER_LANE_SHIFT to either side of the goal: the goal-cell order rule moves a move's goal to a rest point in the cell
+	// ordered (a 1.25-cell goal cell), off the point ordered by a fraction of an elmo or more, PTH-008 D: (1002, 3804) for
+	// (1000, 3800). Each footprint shuts the offsets that bring the line nearer to it than the clearance (an open interval);
+	// the open offset nearest the goal is taken, the negative one on a tie. Exact intervals, not whole-elmo steps: in D the gap
+	// between the tanks is two clearances wide, so a single offset is open, and whole-elmo steps from the rest point missed it
 	int open = 0;
 	float laneShift[8] = {0.0f};
+	std::vector<std::pair<float, float>> shut;
+	shut.reserve(lane.size());
 	for (int k = 0; k < 8; k++) {
 		const float dx = COVER_LANES[k][0], dz = COVER_LANES[k][1];
-		for (int t = 0; t < COVER_LANE_SHIFTS; t++) {
-			// 0, then -1, +1, -2, +2 ... elmos across the lane (the nearest shift first: the same order on every client)
-			const float shift = ((t & 1)? -1.0f: 1.0f) * float((t + 1) / 2);
-			bool closed = false;
-			for (const Box& b: lane) {
-				float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
-				for (int c = 0; c < 4; c++) {
-					const float px = b.x + ((c & 1)? b.hx: -b.hx) - g.x;
-					const float pz = b.z + ((c & 2)? b.hz: -b.hz) - g.z;
-					const float s = dx * pz - dz * px - shift;
-					lo = std::min(lo, s);
-					hi = std::max(hi, s);
-				}
-				if ((lo < 0.0f && hi > 0.0f) || std::min(math::fabs(lo), math::fabs(hi)) < COVER_CLEARANCE - 0.01f) {
-					closed = true;
-					break;
-				}
+		shut.clear();
+		for (const Box& b: lane) {
+			float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
+			for (int c = 0; c < 4; c++) {
+				const float px = b.x + ((c & 1)? b.hx: -b.hx) - g.x;
+				const float pz = b.z + ((c & 2)? b.hz: -b.hz) - g.z;
+				const float s = dx * pz - dz * px;
+				lo = std::min(lo, s);
+				hi = std::max(hi, s);
 			}
-			if (!closed) {
-				open |= (1 << k);
-				laneShift[k] = shift;
-				break;
+			// the line at offset o passes this footprint nearer than the clearance, or through it, for o strictly inside
+			shut.emplace_back(lo - (COVER_CLEARANCE - 0.01f), hi + (COVER_CLEARANCE - 0.01f));
+		}
+		bool found = false;
+		float best = 0.0f;
+		const auto consider = [&](float o) {
+			if (o < -COVER_LANE_SHIFT || o > COVER_LANE_SHIFT)
+				return;
+			for (const auto& iv: shut) {
+				if (o > iv.first && o < iv.second)
+					return;
 			}
+			const float a = math::fabs(o), ab = math::fabs(best);
+			if (!found || a < ab || (a == ab && o < best)) {
+				best = o;
+				found = true;
+			}
+		};
+		// the goal itself, then the ends of the shut intervals: the nearest open offset is one of them
+		consider(0.0f);
+		for (const auto& iv: shut) {
+			consider(iv.first);
+			consider(iv.second);
+		}
+		if (found) {
+			open |= (1 << k);
+			laneShift[k] = best;
 		}
 	}
 	coveredGoal = (open != 0)? COVERED_CROSS: COVERED_STOP;
@@ -1744,8 +1763,39 @@ void CSupComGroundMoveType::HeldLegProgress()
 	pathingFailed = true;
 }
 
+// PTH-008 v4 R4: the move runs to the stop beyond the crowd (coverCross) while the order's point is the covered goal
+bool CSupComGroundMoveType::CoverCrossing() const
+{
+	return (coveredGoal == COVERED_CROSS && coverCrossOk && progressState == Active);
+}
+
+// the command AI re-sends an order whose point is not the move's goal (MobileCAI ExecuteMove): during the crossing the order's
+// point is the covered goal and the move's goal the stop beyond it, which is the same move, so it is not re-sent (each re-send
+// classified the crowd and asked for a path again, every slow update)
+bool CSupComGroundMoveType::IsMovingTowards(const float3& pos, float radius, bool checkProgress) const
+{
+	if (CoverCrossing() && (coverFor * XZVector).same(pos * XZVector))
+		return true;
+
+	return CGroundMoveType::IsMovingTowards(pos, radius, checkProgress);
+}
+
+// the command AI also finishes an order within the extended goal radius of its point (s > 0); during the crossing the move
+// passes through that point on its way to the stop, where the order ends or is held (IsAtGoal), so that check gets no radius
+float CSupComGroundMoveType::GetGoalRadius(float s) const
+{
+	if (s > 0.0f && CoverCrossing())
+		return 0.0f;
+
+	return CGroundMoveType::GetGoalRadius(s);
+}
+
 bool CSupComGroundMoveType::IsAtGoal() const
 {
+	// PTH-008 v4 R4 (CoverCrossHold): at the stop beyond the crowd the order is held, unless a further point is queued
+	if (CoverCrossing() && owner->commandAI != nullptr && owner->commandAI->commandQue.size() <= 1)
+		return false;
+
 	// the command AI finishes the order on this: a crowd arrival set by this frame's collisions waits as in HoldEarlyArrival
 	if (atGoal && CrowdArriveOn() && progressState == Active && crowdFrames < CROWD_MAX_FRAMES)
 		return (owner->pos.SqDistance2D(goalPos) <= Square(goalRadius + extraRadius));

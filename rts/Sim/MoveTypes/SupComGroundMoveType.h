@@ -114,6 +114,11 @@ public:
 	void PushLuaState(struct lua_State* L) const;
 protected:
 	bool IsAtGoal() const override;
+public:
+	bool IsMovingTowards(const float3& pos, float radius, bool checkProgress) const override;
+	float GetGoalRadius(float s = 0.0f) const override;
+protected:
+	bool CoverCrossing() const;
 	void AdjustPosToWaterLine() override;
 	void AdjustCornersToWaterLine(bool hover);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
