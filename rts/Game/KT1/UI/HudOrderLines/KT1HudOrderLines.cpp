@@ -148,6 +148,8 @@ protected:
 			{"api", "hudOrderLines.Order", "order"},
 			{"api", "hudOrderLines.Acks", "acks"},
 			{"api", "hudOrderLines.Drawn", "drawn"},
+			{"api", "hudOrderLines.Legs", "legs"},       // checks: the drawn ribbon instances (UI-153 dev readback)
+			{"api", "hudOrderLines.Labels", "labels"},   // checks: the ETA labels
 			{"api", "hudOrderLines.Style", "style", {"=", "=", "=", "hudOrderLines.style"}},
 			{"api", "hudOrderLines.DrawStyle", "style", {"=", "=", "=", "hudOrderLines.style"}},
 			{"api", "hudQueueFeedback.Counts", "counts"},
@@ -221,6 +223,39 @@ private:
 			lua_pushinteger(L, lines);
 			lua_pushinteger(L, rallies);
 			return 2;                             // DESIGN: results
+		} else if (name == "legs") {          // UI-153 dev readback: one row per live instance, the 20 floats named
+			static const char* const NAMES[20] = {"x0", "y0", "z0", "u0", "x1", "y1", "z1", "u1", "r", "g", "b", "a",
+				"width", "kind", "anim", "follow", "leg", "shape", "style", "key"};   // RibbonGeom.h's instance layout
+			const auto& inst = port.Ribbon().BookInstances();
+			const auto& units = port.Ribbon().BookUnits();
+			lua_newtable(L);
+			int n = 0;
+			for (size_t i = 0; i < inst.size(); ++i) {
+				const auto& v = inst[i];
+				if (v[12] == 0.0f && v[11] == 0.0f) continue;   // DESIGN: an empty slot (no width, no alpha)
+				lua_newtable(L);
+				for (int k = 0; k < 20; ++k) { lua_pushnumber(L, v[static_cast<size_t>(k)]); lua_setfield(L, -2, NAMES[k]); }
+				lua_pushinteger(L, i < units.size() ? units[i] : -1);
+				lua_setfield(L, -2, "unit");
+				lua_pushinteger(L, static_cast<int>(i));
+				lua_setfield(L, -2, "slot");
+				lua_pushinteger(L, i < units.size() ? port.Ribbon().GroupKeyOf(units[i]) : 0);
+				lua_setfield(L, -2, "group");   // (slot + 1) of the unit's group, + selected, - normal
+				lua_rawseti(L, -2, ++n);
+			}
+			lua_pushinteger(L, port.Ribbon().HoverKey()); lua_setfield(L, -2, "hoverKey");
+			lua_pushinteger(L, port.Ribbon().HoverLeg()); lua_setfield(L, -2, "hoverLeg");
+		} else if (name == "labels") {        // UI-153 dev readback: the ETA labels drawn now
+			lua_newtable(L);
+			int n = 0;
+			for (const auto& l: labels) {
+				lua_newtable(L);
+				lua_pushnumber(L, l.at.x); lua_setfield(L, -2, "x");
+				lua_pushnumber(L, l.at.y); lua_setfield(L, -2, "y");
+				lua_pushnumber(L, l.at.z); lua_setfield(L, -2, "z");
+				lua_pushstring(L, l.text.c_str()); lua_setfield(L, -2, "text");
+				lua_rawseti(L, -2, ++n);
+			}
 		} else if (name == "counts") {
 			auto t = std::make_shared<HudKit::Table>();
 			t->fields = {{"replaced", static_cast<float>(port.Queue().replaced)}, {"appended", static_cast<float>(port.Queue().appended)}};
