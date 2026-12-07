@@ -10,6 +10,7 @@
 #include "MapInfo.h"
 #include "MetalMap.h"
 #include "Sim/MoveTypes/SupComAirRest.h" // supcom
+#include "SupComHeightStamp.h" // supcom
 #include "Rendering/Env/MapRendering.h"
 #include "SMF/SMFReadMap.h"
 #include "Game/LoadScreen.h"
@@ -538,6 +539,8 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 	UpdateFaceNormals(centerRect, initialize);
 	UpdateSlopemap(centerRect, initialize); // must happen after UpdateFaceNormals()!
 	SupComAirRest::TerrainChanged(hgtMapRect); // supcom: landed aircraft in the region settle again (SupComAirRest.h)
+	if (initialize)
+		SupComHeightStamp::Reset(); // supcom: the whole map loaded or replaced: no exact reuse record holds (SupComHeightStamp.h)
 
 	// push the unsynced update; initial one without LOS check
 	if (initialize) {

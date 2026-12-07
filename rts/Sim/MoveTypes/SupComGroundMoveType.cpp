@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "SupComGroundMoveType.h"
+#include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Lua/LuaUtils.h"
@@ -9,12 +10,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <vector>
 #include <string>
 
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Map/SupComHeightStamp.h"
 #include "MoveDefHandler.h"
 #include "MoveMath/MoveMath.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -164,6 +167,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
+	CR_IGNORED(wlMemo),
 	CR_IGNORED(scLogTarget),
 	CR_IGNORED(rfScript),
 	CR_IGNORED(rfScriptPos),
@@ -241,6 +245,8 @@ static bool StructMemoryOn() { static const bool on = SupComSimSwitch::Get("SupC
 static bool StructCornerOn() { static const bool on = SupComSimSwitch::Get("SupComStructCorner", true); return on; }
 // pathing fix 4: an idle unit is not pushed into another obstacle (game docs/engine/PATHING-ROOT-CAUSE.md, hand-over finding)
 static bool IdleNoPushInOn() { static const bool on = SupComSimSwitch::Get("SupComIdleNoPushIn", true); return on; }
+// exact reuse of the footprint water line step (AdjustPosToWaterLine); mod option supcomwaterlinememo, default on
+static bool WaterLineMemoOn() { static const bool on = SupComSimSwitch::Get("SupComWaterLineMemo", true); return on; }
 CONFIG(bool, SupComCornerLog).defaultValue(false).description("supcom: log the corner speed check once a second per unit (diagnosis)");
 static bool CornerLog() { static const bool on = configHandler->GetBool("SupComCornerLog"); return on; }
 // sideways search for a line that fits through a gap: up to this many elmos either side, in this step (PLACEHOLDER)
@@ -2646,6 +2652,56 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		return;
 	}
 
+	// Exact reuse (SupComExactVerify.h; perf 2026-12-07): the footprint step below is a function of the words SnapWaterLine
+	// takes (position, direction vectors, mid and aim points and their offsets, contact lift, heading, footprint, sink and hover
+	// settings) and of the synced heights under the footprint. A step that left every word as it was is a fixed point: while
+	// the words are bitwise the same and no height under the footprint changed since (SupComHeightStamp), the step again
+	// changes nothing, so it is not taken. Not on the unit's creation frame (Move copies the transform then). The record is a
+	// cache, not saved and free to differ between clients: a unit without one takes the step. supcomexactverify = 1 takes
+	// the step where it would be skipped and checks that nothing changed.
+	if (!WaterLineMemoOn() || gs->frameNum == owner->creationFrame) {
+		AdjustCornersToWaterLine(hover);
+		return;
+	}
+	WaterLineWords pre;
+	SnapWaterLine(pre, hover);
+	const float reach = 0.5f * std::sqrt(footprintX * footprintX + footprintZ * footprintZ);   // the corners' distance
+	const float3& p0 = owner->pos;
+	const bool hit = wlMemo.valid && pre == wlMemo.words
+		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp;
+	if (hit && !SupComExactVerify::On())
+		return;
+	const std::uint64_t stamp = SupComHeightStamp::Now();
+	AdjustCornersToWaterLine(hover);
+	WaterLineWords post;
+	SnapWaterLine(post, hover);
+	const bool fixed = (pre == post);
+	if (hit) {
+		SupComExactVerify::Check(SupComExactVerify::WATERLINE, fixed, owner->id);
+		return;
+	}
+	wlMemo.valid = fixed;
+	if (fixed) {
+		wlMemo.words = post;
+		wlMemo.stamp = stamp;
+	}
+}
+
+void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
+{
+	size_t i = 0;
+	const auto F = [&](float v) { std::uint32_t b; std::memcpy(&b, &v, sizeof(b)); w[i++] = b; };
+	const auto V = [&](const float3& v) { F(v.x); F(v.y); F(v.z); };
+	V(owner->pos); V(owner->midPos); V(owner->aimPos);
+	V(owner->frontdir); V(owner->rightdir); V(owner->updir);
+	V(owner->relMidPos); V(owner->relAimPos);
+	F(contactLift); F(footprintX); F(footprintZ); F(uprightSink); F(hoverHeight);
+	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
+	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
+}
+
+void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
+{
 	const float3 fDir = GetVectorFromHeading(owner->heading);
 	const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
 	const float3 fOff = fDir * (footprintZ * 0.5f);

@@ -4,10 +4,12 @@
 #define READ_MAP_H
 
 #include <array>
+#include <cstring>
 #include <vector>
 
 #include "MapTexture.h"
 #include "MapDimensions.h"
+#include "SupComHeightStamp.h" // supcom
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/float3.h"
@@ -317,7 +319,13 @@ extern MapDimensions mapDims;
 
 inline float CReadMap::AddHeight(const int idx, const float a) { return SetHeight(idx, a, 1); }
 inline float CReadMap::SetHeight(const int idx, const float h, const int add) {
-	return SetHeightValue((*heightMapSyncedPtr)[idx], idx, h, add);
+	float& ref = (*heightMapSyncedPtr)[idx];
+	const float old = ref;
+	const float nh = SetHeightValue(ref, idx, h, add);
+	// supcom: a changed synced height stamps its region for the exact reuse keys (SupComHeightStamp.h)
+	if (std::memcmp(&old, &nh, sizeof(float)) != 0)
+		SupComHeightStamp::Touch(idx);
+	return nh;
 }
 
 inline float CReadMap::AddOriginalHeight(const int idx, const float a) { return SetOriginalHeight(idx, a, 1); }
