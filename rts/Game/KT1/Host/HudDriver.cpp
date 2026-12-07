@@ -5,11 +5,14 @@
 #include "Game/KT1/KT1Registry.h"
 #include "HudKit.h"
 #include "Lua/LuaHandle.h"
+#include "Rendering/GlobalRendering.h"
+#include "System/Log/ILog.h"
 #include "System/FileSystem/FileHandler.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 
 namespace KT1::HudDriver {
 namespace {
@@ -58,6 +61,32 @@ void PushPath(lua_State* L, const Link& l, const std::string& path) {
 }
 
 namespace {
+// [HUDDRAW] (lf_proof's subject of a HUD draw proof): per system, the drawn frames in which its panel held its part, one line
+// per system that held any, every WINDOW drawn frames. Draw side only: no sim state, no net hash.
+constexpr unsigned WINDOW = 30;                  // DESIGN: drawn frames per line
+struct DrawCount {
+	unsigned window = 0;                         // drawFrame / WINDOW of the counts
+	std::map<std::string, std::pair<unsigned, int>> held;   // name: (count, last drawn frame counted)
+};
+DrawCount& Counts() {
+	static DrawCount c;
+	return c;
+}
+void CountHeld(const std::string& name) {
+	auto& c = Counts();
+	const unsigned frame = globalRendering->drawFrame;
+	if (frame / WINDOW != c.window) {
+		for (const auto& [n, v]: c.held)
+			LOG("[HUDDRAW] %s f=%u drawn=%u", n.c_str(), c.window * WINDOW + WINDOW - 1, v.first);
+		c.held.clear();
+		c.window = frame / WINDOW;
+	}
+	auto& [count, last] = c.held.try_emplace(name, 0u, -1).first->second;
+	if (last == static_cast<int>(frame)) return;
+	last = static_cast<int>(frame);
+	++count;
+}
+
 void RunEffects(lua_State* L, const Link& l, const std::vector<HudKit::Effect>& list) {
 	for (const auto& [path, args]: list) {
 		if (Shared(L, l, path, args)) continue;
@@ -96,6 +125,7 @@ int Finish(lua_State* L, Link& l, int base) {
 	if (lua_gettop(L) > base) {
 		const bool taken = !l.active;
 		l.active = true;
+		CountHeld(l.name);
 		if (auto* p = l.Get()) RunEffects(L, l, p->TakeEffects());
 		Ref(L, l.self);
 		const int self = lua_gettop(L);
