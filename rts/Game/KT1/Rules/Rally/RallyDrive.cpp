@@ -198,6 +198,16 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 			for (size_t j = 0; j < keep[i].GetNumParams(); ++j) params.push_back(keep[i].GetParam(j));
 			Doors::Order(u, keep[i].GetID(), params, i == 0 ? 0 : SHIFT_KEY);
 		}
+		// an order the unit gave itself (an engagement on its way: internal) does not end the factory's rally: the rally's own
+		// first point, which the drive went to, and the rest follow it, as they would from the queue of an undriven unit (ORD-010-I).
+		// A player's order replaces them, as it replaces a queue
+		bool own = true;
+		for (const Command& c : keep) own = own && c.IsInternalOrder();
+		if (rallyFac >= 0 && own) {
+			const auto it = state.rally.find(rallyFac);
+			if (it != state.rally.end())
+				for (size_t i = 0; i < it->second.size(); ++i) Order(u, it->second[i], SHIFT_KEY);
+		}
 		return;
 	}
 	if (toRest) {
