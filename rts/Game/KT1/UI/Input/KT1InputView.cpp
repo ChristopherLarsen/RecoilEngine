@@ -43,7 +43,8 @@ std::string LabelOf(const I::RangeRing& g) {
 
 class InputView final: public InputPanel {
 public:
-	InputView(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_view.lua (hud_camera)")) {}
+	InputView(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_view.lua (hud_camera)")) { self = this; Input::OnGiven(&InputView::NativeGiven); }
+	~InputView() { if (self == this) { self = nullptr; Input::OnGiven(nullptr); } }
 
 protected:
 	HudKit::Entry Doors() const override {
@@ -231,14 +232,18 @@ private:
 	// ---- REQ UI-139 v2: letting Shift go ends the armed mode only when a queued order was given in the hold ----
 	int Given(bool unit) {
 		constexpr int TEAM = 2;            // DESIGN: argument place
-		if (!unit || static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) {
-			const int options = Args() > 0 ? static_cast<int>(ArgNumber(Args() - 1)) : 0;
-			const bool shift = (options & Input::SHIFT) != 0;
-			if (shift && (held || U::Keys().shift)) queued = true;
-			if (!unit && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
-		}
+		if (!unit || static_cast<int>(ArgNumber(TEAM)) == M::MyTeam())
+			Note(Args() > 0 ? static_cast<int>(ArgNumber(Args() - 1)) : 0, !unit);
 		return unit ? 0 : Answer(false);
 	}
+	void Note(int options, bool click) {
+		const bool shift = (options & Input::SHIFT) != 0;
+		if (shift && (held || U::Keys().shift)) queued = true;
+		if (click && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
+	}
+	// the native input's own orders (formation drags and clicks, build sites) reach no CommandNotify: they are clicks too
+	static inline InputView* self = nullptr;
+	static void NativeGiven(unsigned char options) { if (self != nullptr) self->Note(options, true); }
 	void ShiftReleased() {
 		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
 		queued = false;

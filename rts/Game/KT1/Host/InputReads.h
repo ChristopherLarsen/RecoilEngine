@@ -52,6 +52,9 @@ std::optional<int> DefaultCommand();                                        // S
 void Disarm();                                                              // Spring.SetActiveCommand(-1)
 std::vector<float> Params(lua_State* L, int from, int count);
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options = 0);
+// UI-139: an order the native input gives with Give, which no CommandNotify sees; the one listener (InputView) or null
+using GivenFn = void (*)(unsigned char options);
+void OnGiven(GivenFn fn);
 std::optional<float> TeamParam(lua_State* L, const char* key);              // of my team, a number
 
 using State = std::map<std::string, float>;
