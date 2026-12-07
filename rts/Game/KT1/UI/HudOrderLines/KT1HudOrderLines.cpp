@@ -239,8 +239,12 @@ private:
 				lua_setfield(L, -2, "unit");
 				lua_pushinteger(L, static_cast<int>(i));
 				lua_setfield(L, -2, "slot");
+				lua_pushinteger(L, i < units.size() ? port.Ribbon().GroupKeyOf(units[i]) : 0);
+				lua_setfield(L, -2, "group");   // (slot + 1) of the unit's group, + selected, - normal
 				lua_rawseti(L, -2, ++n);
 			}
+			lua_pushinteger(L, port.Ribbon().HoverKey()); lua_setfield(L, -2, "hoverKey");
+			lua_pushinteger(L, port.Ribbon().HoverLeg()); lua_setfield(L, -2, "hoverLeg");
 		} else if (name == "labels") {        // UI-153 dev readback: the ETA labels drawn now
 			lua_newtable(L);
 			int n = 0;
