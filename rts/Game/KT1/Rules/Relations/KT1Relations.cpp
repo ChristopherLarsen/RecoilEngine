@@ -287,7 +287,7 @@ void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 	state.pending.push_back({static_cast<float>(f) + state.values.shareDelay, team, how == "share"});
 }
 
-void Relations::Handover(const RL::Pending& p) {
+void Relations::Handover(const RL::Pending& p, bool keepCommand) {
 	int32_t to = -1;                                            // DESIGN: no army
 	if (p.share) {
 		for (const int32_t t : MatchEndApi::InPlay())
@@ -301,6 +301,7 @@ void Relations::Handover(const RL::Pending& p) {
 	for (const int32_t id : Doors::TeamUnits(p.team)) {
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
+		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
 		Doors::Give(*u, to);
 		n++;
 	}

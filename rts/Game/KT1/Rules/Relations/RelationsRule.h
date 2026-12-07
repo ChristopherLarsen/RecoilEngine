@@ -58,6 +58,7 @@ public:
 	// mch_defeat.lua
 	void Defeated(int32_t team, int32_t f, const std::string& how);
 	void Handovers(int32_t f);
+	void Handover(const Core::Relations::Pending& p, bool keepCommand = false);
 
 	bool Message(int32_t team, const std::string& msg, const std::string& giftMode);   // a player's: true when it was one of these
 
@@ -75,7 +76,6 @@ private:
 	bool AllianceMessage(int32_t team, const std::string& verb, const std::string& rest, const std::string& giftMode);
 	void GiveMessage(int32_t team, const std::string& verb, const std::string& rest, const std::string& giftMode);
 	void MarkerMessage(int32_t team, const std::string& op, const std::string& rest);
-	void Handover(const Core::Relations::Pending& p);
 	void Marked(const char* op, int32_t team, int32_t id, float x, float z, const std::string& name);
 	void Publish(int32_t a, int32_t b, bool on);
 	static std::vector<int32_t> Teams();

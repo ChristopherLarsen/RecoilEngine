@@ -8,6 +8,8 @@
 
 namespace KT1::RelationsApi {
 void Defeated(int32_t team, int32_t f);   // MCH-006: its units are handed over or destroyed, by the option share_on_defeat
+void Abandoned(int32_t team, int32_t f);  // MCH-002 v6 R7: as Defeated by disconnect_share, at once, its command units kept for the grace
+void Disconnected(int32_t team);          // its allies may focus it (army_control union_on_disconnect)
 }
 
 #endif
