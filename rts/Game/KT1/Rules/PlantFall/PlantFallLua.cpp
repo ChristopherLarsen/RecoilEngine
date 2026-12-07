@@ -5,6 +5,7 @@
 //   Created(fid)  Destroyed(fid)  Hit(fid, def) -> a plant   Fall(fid, ux, uz)  Break(fid)  Frame(f, { unit, fid, ... } | nil)
 //   Fall(fid, ux, uz, felling?)  Burning(fid) -> burning, fire end step  BurningCount()
 //   CanIgnite(fid)  State(fid) -> at, sink at, gone at, no fire at, ux, uz | nil   Counts() -> fallen, broken   IsPlant(def)
+//   LastFell() -> x, z of the last felling impact (R3b; 0, 0 before any), felling draws so far
 
 #include <string>
 #include <vector>
@@ -64,13 +65,17 @@ int LCounts(lua_State* L) {
 	const PlantFall* r = Self(L);
 	return Push(L, static_cast<float>(r->state.fell)) + Push(L, static_cast<float>(r->state.broken));
 }
+int LLastFell(lua_State* L) {
+	const PlantFall* r = Self(L);
+	return Push(L, r->state.lastFellX) + Push(L, r->state.lastFellZ) + Push(L, static_cast<float>(r->state.fellDraws));
+}
 int LIsPlant(lua_State* L) { return Yes(L, Self(L)->state.DefOf(Int(L, A1)) != nullptr); }
 
 } // namespace
 
 void PlantFall::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Fall", LFall}, {"Break", LBreak}, {"CanIgnite", LCanIgnite}, {"State", LState}, {"Counts", LCounts}, {"IsPlant", LIsPlant},
-		{"Burning", LBurning}, {"BurningCount", LBurningCount}};
+		{"Burning", LBurning}, {"BurningCount", LBurningCount}, {"LastFell", LLastFell}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

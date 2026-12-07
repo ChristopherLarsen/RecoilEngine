@@ -45,6 +45,10 @@ void PlantFall::LoadConfig(const LuaTable& t) {
 	v.burningCap = t.GetFloat("burning_cap", 0);              // 0: no cap
 	v.burnLow = t.GetFloat("burn_low_s", 0);
 	v.burnHigh = t.GetFloat("burn_high_s", 0);
+	v.fellFraction = t.GetFloat("splash_fell_radius_fraction", 0);   // R3b
+	v.fellChance = t.GetFloat("splash_fell_chance", 0);
+	v.fellFarSq = t.GetFloat("splash_fell_far_sq_ratio", 0);
+	v.deathFellRadius = t.GetFloat("death_fell_radius_default", 0);
 	kinds.clear();
 	const std::pair<const char*, PF::DamageKind> LISTS[] = {{"force_types", PF::FORCE}, {"fire_types", PF::FIRE}, {"nuke_types", PF::NUKE}};
 	for (const auto& [key, kind] : LISTS) {   // comma lists of damage_type values
