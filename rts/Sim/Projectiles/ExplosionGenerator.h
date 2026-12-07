@@ -183,10 +183,13 @@ public:
 	static float cegCullScale;
 	static unsigned int cegCulled;
 	static void ReloadCullConfig();
+	/// Kardashev effect log (mod option kt1_fxlog=1, KT1::FxDraw::LogOn): the CEG name for its [FXLOG] sys=ceg lines. Log only.
+	std::string fxTag;
 	static unsigned int GetFlagsFromTable(const LuaTable& table);
 	static unsigned int GetFlagsFromHeight(float height, float groundHeight);
 
 	unsigned int CommonVisibleFlags(unsigned int visibilityFlags) const;
+	void LogCegLayer(const CExpGenSpawnable* p, int index, unsigned int count, const float3& pos) const;
 
 	/// @throws content_error/runtime_error on errors
 	bool Load(CExplosionGeneratorHandler* handler, const char* tag) override;

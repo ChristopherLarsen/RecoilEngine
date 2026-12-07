@@ -39,6 +39,9 @@ void CCustomExplosionGenerator::ReloadCullConfig() {
 #include "Rendering/Env/Particles/Classes/WakeProjectile.h"
 #include "Rendering/Env/Particles/Classes/WreckProjectile.h"
 
+#include "Game/KT1/Draw/FxCommon/FxLog.h"
+#include "Rendering/Env/Particles/Classes/SimpleParticleSystem.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/ProjectileMemPool.h"
@@ -952,6 +955,7 @@ unsigned int CCustomExplosionGenerator::CommonVisibleFlags(unsigned int visibili
 bool CCustomExplosionGenerator::Load(CExplosionGeneratorHandler* handler, const char* tag)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	fxTag = (tag != nullptr) ? tag : "";
 	const LuaTable* root = handler->GetExplosionTableRoot();
 	const LuaTable& expTable = (root != nullptr)? root->SubTable(tag): LuaTable();
 
@@ -1069,6 +1073,26 @@ bool CCustomExplosionGenerator::Reload(CExplosionGeneratorHandler* handler, cons
 	return true;
 }
 
+// Kardashev effect log (kt1_fxlog=1): one [FXLOG] sys=ceg line per element of a CEG as it is made: the element class, its spawn
+// count and, for particle systems, the particles made and their start size, life and end size ranges (seconds and elmos). Log only:
+// it reads the values the explosion code set and draws no random number.
+void CCustomExplosionGenerator::LogCegLayer(const CExpGenSpawnable* p, int index, unsigned int count, const float3& pos) const {
+	const char* cls = "other";
+	int n = static_cast<int>(count);
+	float s0[2] = {0.0f, 0.0f}, s1[2] = {0.0f, 0.0f}, life[2] = {0.0f, 0.0f};
+	if (const auto* sp = dynamic_cast<const CSimpleParticleSystem*>(p); sp != nullptr) {
+		cls = "particles";
+		const auto v = sp->LogValues();
+		n = v.n * static_cast<int>(count);
+		life[0] = v.life; life[1] = v.life + v.lifeSpread;
+		s0[0] = v.size; s0[1] = v.size + v.sizeSpread;
+		s1[0] = s0[0] + v.growth * life[0]; s1[1] = s0[1] + v.growth * life[1];
+		life[0] /= GAME_SPEED; life[1] /= GAME_SPEED;
+	}
+	LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=l%d class=%s n=%d size0=%.3f,%.3f size1=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",
+		fxTag.c_str(), index + 1, cls, n, s0[0], s0[1], s1[0], s1[1], life[0], life[1], pos.x, pos.y, pos.z, gs->frameNum / float(GAME_SPEED));
+}
+
 bool CCustomExplosionGenerator::Explosion(
 	const float3& pos,
 	const float3& dir,
@@ -1134,15 +1158,22 @@ bool CCustomExplosionGenerator::Explosion(
 		if (projectileHandler.GetParticleSaturation() > 1.0f)
 			break;
 
+		const bool fxLog = KT1::FxDraw::LogOn();
 		for (unsigned int c = 0; c < psi.count; c++) {
 			CExpGenSpawnable* projectile = CExpGenSpawnable::CreateSpawnable(psi.spawnableID);
 			ExecuteExplosionCode(&psi.code[0], damage, (char*) projectile, c, dir);
+			if (fxLog && c == 0) LogCegLayer(projectile, a, psi.count, pos);
 			projectile->Init(owner, pos);
 		}
 	}
 
-	if (groundExplosion && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1))
+	if (groundExplosion && (groundFlash.ttl > 0) && (groundFlash.flashSize > 1)) {
 		projMemPool.alloc<CStandardGroundFlash>(pos, groundFlash);
+		if (KT1::FxDraw::LogOn())
+			LOG("[FXLOG] sys=ceg look=%s stage=spawn layer=flash class=groundflash n=1 size0=%.3f,%.3f life=%.3f,%.3f at=%.1f,%.1f,%.1f t=%.3f",
+				fxTag.c_str(), groundFlash.flashSize, groundFlash.flashSize, groundFlash.ttl / float(GAME_SPEED), groundFlash.ttl / float(GAME_SPEED),
+				pos.x, pos.y, pos.z, gs->frameNum / float(GAME_SPEED));
+	}
 
 	if (expGenParams.useDefaultExplosions) {
 		return (explGenHandler.GenExplosion(

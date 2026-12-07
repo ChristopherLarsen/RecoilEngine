@@ -29,6 +29,10 @@ public:
 
 	static bool GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo);
 
+	/// Kardashev effect log (kt1_fxlog=1): the values one element was made with (frames and elmos), read only
+	struct FxLogValues { int n; float life, lifeSpread, size, sizeSpread, growth; };
+	FxLogValues LogValues() const { return {numParticles, particleLife, particleLifeSpread, particleSize, particleSizeSpread, sizeGrowth}; }
+
 protected:
 	float3 emitVector;
 	float3 emitMul;
