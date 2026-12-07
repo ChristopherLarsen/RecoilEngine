@@ -49,8 +49,9 @@ AssistAct AssistStep(AssistRecord& r, const AssistFacts& facts, int32_t f, int32
 		}
 		return AssistAct::None;
 	}
-	if (f >= r.at + startFrames && !facts.assistantBuilding && !facts.assistantHasBuild && facts.targetBuilding &&
-	    facts.firstWaiting != 0) {
+	// REQ FAC-002 v10 R10: the first start follows the click by the pack window whether B is mid-unit or holding its exit between
+	// units (requiring B to be building let a longer exit hold push A's first start past the window, L15871, L15943)
+	if (f >= r.at + startFrames && !facts.assistantBuilding && !facts.assistantHasBuild && facts.firstWaiting != 0) {
 		r.waiting = true;
 		r.n0 = facts.targetQueue;
 		r.def = facts.firstWaiting;
