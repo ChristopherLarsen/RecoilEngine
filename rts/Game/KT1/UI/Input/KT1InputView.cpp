@@ -2,6 +2,7 @@
 // Camera bookmarks, wide view and camera back, the armed order's Shift rule (UI-139 v2) and the range rings (UI-SPEC 6.9.1,
 // UI-GAP-017) of code/LuaUI/Widgets/hud_camera.lua. The rings' colours and styles are Core/Input/Rings.h's.
 
+#include "System/Log/ILog.h"
 #include "InputPanel.h"
 
 #include "Game/KT1/Host/HudDraw.h"
@@ -238,6 +239,8 @@ private:
 	}
 	void Note(int options, bool click) {
 		const bool shift = (options & Input::SHIFT) != 0;
+		LOG("[UI139E] note options %d click %d shift %d held %d keys %d active %d", options, click ? 1 : 0, shift ? 1 : 0, held ? 1 : 0,
+			U::Keys().shift ? 1 : 0, U::ActiveId().value_or(0));   // UI-139 diagnosis
 		if (shift && (held || U::Keys().shift)) queued = true;
 		if (click && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
 	}
@@ -245,6 +248,7 @@ private:
 	static inline InputView* self = nullptr;
 	static void NativeGiven(unsigned char options) { if (self != nullptr) self->Note(options, true); }
 	void ShiftReleased() {
+		LOG("[UI139E] shift up: queued %d active %d", queued ? 1 : 0, U::ActiveId().value_or(0));   // UI-139 diagnosis
 		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
 		queued = false;
 		held = false;
