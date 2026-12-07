@@ -246,7 +246,7 @@ void HudBuild::ClickQueue(int unit, int index, int button) {
 	if (index < 1 || index > static_cast<int>(runs.size())) return;
 	const auto& run = runs[index - 1];
 	const auto mods = U::Keys();
-	const int n = B::Decrease(mods.ctrl, mods.shift);
+	const int n = B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 	if (button == 1) {
 		for (int k = 0; k < std::min(n, static_cast<int>(run.tags.size())); ++k) U::Give(L, {unit}, -run.def, {}, U::RIGHT);
 	} else {

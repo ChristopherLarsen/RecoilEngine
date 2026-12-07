@@ -7,7 +7,9 @@
 
 #include "../HudKit/UnitText.h"
 
+#include <algorithm>
 #include <set>
+#include <string>
 
 namespace KT1::Core::HudBuild {
 
@@ -76,7 +78,14 @@ inline std::optional<OrigKey> Original(char ch) {
 }
 
 // BLD-QTY and BLD-QUEUE
-inline int Decrease(bool ctrl, bool shift) { return ctrl && shift ? BIG : ctrl || shift ? SMALL : 1; }
+// small: the Shift (or Ctrl) step, SMALL unless the game sets it (BLD-007 v5 fixture: 4)
+inline int Decrease(bool ctrl, bool shift, int small = SMALL) { return ctrl && shift ? BIG : ctrl || shift ? small : 1; }
+// the step from mod option hud_queue_step: a whole number 1 to BIG - 1, else SMALL
+inline int StepOf(const std::string& text) {
+	if (text.empty() || text.size() > 2 || !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) return SMALL;   // DESIGN: two digits
+	const int n = std::stoi(text);
+	return n >= 1 && n < BIG ? n : SMALL;
+}
 struct Run { int def = 0, n = 0; };
 struct Plan { std::map<int, int> drop; std::vector<int> requeue; };
 // run `from` (from 1) dragged to the place of run `to`; the job in progress stays first
