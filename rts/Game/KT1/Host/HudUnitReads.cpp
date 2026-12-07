@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Host/InputReads.h"
 #include "HudUnitReads.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
@@ -392,6 +393,7 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 	Command c(id, bits);
 	for (const float p: params) c.PushParam(p);
 	selectedUnitsHandler.SendCommandsToUnits(units, {c});
+	if (id < 0 && params.size() >= 3) Input::NoteGiven((options & SHIFT) ? Input::SHIFT : 0);   // UI-139: a placed build site is a click for the armed-mode rule
 }
 void Select(lua_State* L, const std::vector<int>& units, bool add) {
 	if (!add) selectedUnitsHandler.ClearSelected();

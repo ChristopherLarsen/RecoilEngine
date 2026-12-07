@@ -55,6 +55,7 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 // UI-139: an order the native input gives with Give, which no CommandNotify sees; the one listener (InputView) or null
 using GivenFn = void (*)(unsigned char options);
 void OnGiven(GivenFn fn);
+void NoteGiven(unsigned char options);   // another native sender's order (HudUnitReads Give), options in this file's bits
 std::optional<float> TeamParam(lua_State* L, const char* key);              // of my team, a number
 
 using State = std::map<std::string, float>;

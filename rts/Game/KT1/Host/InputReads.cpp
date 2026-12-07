@@ -165,6 +165,7 @@ std::vector<float> Params(lua_State* L, int from, int count) {
 }
 static GivenFn given = nullptr;
 void OnGiven(GivenFn fn) { given = fn; }
+void NoteGiven(unsigned char options) { if (given != nullptr) given(options); }
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options) {
 	if (units.empty() || gs->PreSimFrame() || gs->noHelperAIs) return;
 	const int team = CLuaHandle::GetHandleCtrlTeam(L);
