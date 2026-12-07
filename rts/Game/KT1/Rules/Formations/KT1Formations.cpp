@@ -397,18 +397,29 @@ void Formations::Serve() {
 void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (const auto& [key, g] : state.groups) {
-		std::vector<std::pair<int32_t, Num>> lags;
-		std::vector<Num> values, owns;
+		std::vector<int32_t> ids;
+		Num cx = 0, cz = 0;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
+			if (it == state.held.end() || it->second.group != key || !it->second.capped || Doors::Unit(id) == nullptr) continue;
+			ids.push_back(id);
+			cx = cx + it->second.x;
+			cz = cz + it->second.z;
+		}
+		if (ids.empty()) continue;
+		cx = cx / static_cast<Num>(ids.size());
+		cz = cz / static_cast<Num>(ids.size());
+		// a member's place is its place in the moving group: every lag is taken to one point, the centre of the group's slots, so a slot
+		// further along the route (a rank along the route, FRM-001-H) does not make its member "behind" on the way
+		std::vector<std::pair<int32_t, Num>> lags;
+		std::vector<Num> values, owns;
+		for (const int32_t id : ids) {
 			const CUnit* u = Doors::Unit(id);
-			if (it == state.held.end() || it->second.group != key || !it->second.capped || u == nullptr) continue;
-			const Num lag = F::Lag(it->second, u->pos.x, u->pos.z, g.dx, g.dz, MU);
+			const Num lag = F::LagTo(cx, cz, u->pos.x, u->pos.z, g.dx, g.dz, MU);
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
 		}
-		if (lags.empty()) continue;
 		const Num place = F::MedianLag(values);
 		// the slowest; of equals, the one nearest the place (DESIGN: a stuck or lagging member of the same top speed is behind, R13, not the
 		// group's far slowest, R14, which would hold every other member at the waiting share)
@@ -431,7 +442,7 @@ void Formations::Lags() {
 			// unchanged and still in force: another order step (an attack-move's own moves, a guard) can put the move type's wanted
 			// speed back to the unit's top speed, so the value in force is compared too (AI-005-F: the artillery ran uncapped)
 			const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
-			const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want);
+			const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;   // the member setter divides
 			if (m.boostSet && m.boost == want && inForce) continue;
 			m.boostSet = true;
 			m.boost = want;

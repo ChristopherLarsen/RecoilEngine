@@ -53,6 +53,8 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 
 // The lag of one member along the route (what is left to its slot), map units
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu);
+// The same to a point (px, pz): map units along the route (dx, dz) from the unit to it
+Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu);
 // FRM-001 v8 R11: the group pace, a share of the slowest member's top speed
 Num GroupPace(Num slowest, const SpeedValues& v);
 // The group's place along the route: the median of its members' lags (the lower middle one of an even count)

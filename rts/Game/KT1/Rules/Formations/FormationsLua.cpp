@@ -83,6 +83,19 @@ int LRing(lua_State* L) {
 	return A3;
 }
 
+// dev reader (DIAG AI-005-F): the unit's hold record: group, capped, cap pending, the speed it was last set to (elmos a second)
+int LHeld(lua_State* L) {
+	Formations* r = Self(L);
+	if (r == nullptr) return 0;
+	const auto it = r->state.held.find(luaL_checkint(L, A1));
+	if (it == r->state.held.end()) return 0;
+	lua_pushnumber(L, static_cast<float>(it->second.group));
+	lua_pushboolean(L, it->second.capped);
+	lua_pushboolean(L, it->second.capPending);
+	lua_pushnumber(L, it->second.boostSet ? static_cast<float>(it->second.boost) : -1.0f);
+	return A4;
+}
+
 } // namespace
 
 int Formations::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
@@ -107,7 +120,7 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 }
 
 void Formations::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}};
+	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}, {"Held", LHeld}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

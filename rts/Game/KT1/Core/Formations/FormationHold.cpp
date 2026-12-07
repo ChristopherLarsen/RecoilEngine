@@ -52,8 +52,10 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 	return far || player;   // Reference 2026-11-10 item 2: any player order ends it
 }
 
-Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu) {
-	return ((m.x - ux) * dx + (m.z - uz) * dz) / mu;
+Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu) { return LagTo(m.x, m.z, ux, uz, dx, dz, mu); }
+
+Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu) {
+	return ((px - ux) * dx + (pz - uz) * dz) / mu;
 }
 
 Num GroupPace(Num slowest, const SpeedValues& v) { return slowest * v.paceFactor; }
