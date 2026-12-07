@@ -27,6 +27,7 @@
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -237,6 +238,11 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		}
 	}
 	else if (act == RA::AssistAct::GiveAssistant) Doors::Order(*a, r.def, {});
+	if (act != RA::AssistAct::None && act != RA::AssistAct::Release) {   // FAC-002 K: each assist step, for the hand-off's trace
+		LOG("[FACG] f=%d act=%d A=%d B=%d def=%d n0=%d Bq=%d Bbuilding=%d Aq=%d Abuilding=%d waiting=%d", f, static_cast<int>(act), id, s.of, r.def,
+		    s.n0, static_cast<int>(b->commandAI->commandQue.size()), Doors::Building(*b) != Doors::NO_UNIT ? 1 : 0,
+		    static_cast<int>(a->commandAI->commandQue.size()), Doors::Building(*a) != Doors::NO_UNIT ? 1 : 0, s.waiting ? 1 : 0);
+	}
 }
 
 void Rally::AssistFrame(int32_t f) {
