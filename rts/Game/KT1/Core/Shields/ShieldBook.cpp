@@ -62,7 +62,7 @@ Blast* ShieldBook::ProjectileBlast(ShieldState& state, int32_t pro, int32_t step
 	if (w == nullptr || !w->area) return nullptr;
 	float p[3];
 	if (!shotWorld.ShotPosition(pro, p)) std::copy(fl->second.p, fl->second.p + 3, p);   // DESIGN: x, y, z
-	return &NewBlast(state, key, p, w->radius, w->damage, w->dtype, fl->second.ally, fl->second.attacker, step, world);
+	return &NewBlast(state, key, p, w->radius, w->Blast(), w->dtype, fl->second.ally, fl->second.attacker, step, world);
 }
 
 void ShieldBook::Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
@@ -84,9 +84,17 @@ void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3
 		const bool has = fl != flying.end();
 		const int32_t ally = (has && fl->second.ally != NONE) ? fl->second.ally : ownerAlly;   // Lua: p and p.ally or the owner's
 		const BlastKey key = pro >= 0 ? shotKey : BlastKey{BlastKey::Exploded, weapon, owner, step};
-		b = &NewBlast(state, key, p, w->radius, w->damage, w->dtype, ally, has ? fl->second.attacker : owner, step, world);
+		b = &NewBlast(state, key, p, w->radius, w->Blast(), w->dtype, ally, has ? fl->second.attacker : owner, step, world);
 	}
 	byShooter[{weapon, owner}] = *b;
+}
+
+void ShieldBook::FollowUp(ShieldState& state, int32_t weapon, const float (&p)[3], float r, float amount, int32_t owner,
+		int32_t ownerAlly, int32_t step, ShieldWorld& world) {
+	const ShotDef* w = Shot(weapon);
+	if (w == nullptr || !w->area || state.shields.empty() || !(amount > 0)) return;
+	const Blast& b = NewBlast(state, BlastKey{BlastKey::Exploded, weapon, owner, step}, p, r, amount, w->dtype, ownerAlly, owner, step, world);
+	byShooter[{weapon, owner}] = b;
 }
 
 void ShieldBook::Expire(int32_t step) {

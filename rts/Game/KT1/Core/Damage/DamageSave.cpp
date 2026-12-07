@@ -13,7 +13,7 @@ using Registry::Writer;
 constexpr size_t MOST = 1u << 22;     // DESIGN: far above any list Damage keeps (units, projectiles, pulses)
 constexpr size_t ID_BYTES = 4;        // DESIGN: an I32
 constexpr size_t HURT_BYTES = 27;     // DESIGN: a hurt slot as written below (id, HitResult, KillRecord)
-constexpr size_t SHOT_BYTES = 10;     // DESIGN: ShotMemory with no units hit
+constexpr size_t SHOT_BYTES = 11;     // DESIGN: ShotMemory with no units hit
 constexpr size_t DOT_BYTES = 33;      // DESIGN: DotPulse as written below
 constexpr size_t STAGE_BYTES = 32;    // DESIGN: PatternPulse as written below
 constexpr size_t SPLIT_BYTES = 12;    // DESIGN: SplitParent or SplitChild
@@ -160,6 +160,8 @@ void SaveDamage(const DamageState& s, Writer& w) {
 		w.I32(m.projectile); w.Bool(m.first); w.Bool(m.dot);
 		PutCount(w, m.hit.size());
 		for (const int32_t u : m.hit) w.I32(u);
+		w.Bool(m.impact);
+		if (m.impact) { w.F32(m.at[0]); w.F32(m.at[1]); w.F32(m.at[2]); }
 	}
 	PutCount(w, s.dots.size());
 	for (const DotPulse& p : s.dots) Put(w, p);
@@ -196,7 +198,9 @@ bool LoadDamage(DamageState& s, Reader& r, const SaveLimits& l) {
 			u = r.I32();
 			if (!r.Ok() || !InUnits(u, l)) return false;
 		}
-		return true;
+		if (!GetBool(r, m.impact)) return false;
+		if (m.impact) { m.at[0] = r.F32(); m.at[1] = r.F32(); m.at[2] = r.F32(); }
+		return r.Ok();
 	})) return false;
 	if (!GetList(r, s.dots, DOT_BYTES, [&](DotPulse& p) { return Get(r, p, l); })) return false;
 	if (!GetList(r, s.stages, STAGE_BYTES, [&](PatternPulse& p) { return Get(r, p, l); })) return false;

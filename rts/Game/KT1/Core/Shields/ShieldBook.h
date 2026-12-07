@@ -22,6 +22,8 @@ constexpr int32_t BLAST_KEEP = 30;   // KT1 lint: allow frame-literal the Lua co
 struct ShotDef {
 	bool known = false;
 	float damage = 0;
+	float blast = -1;              // an area hit's amount at impact (CMB-010 R8; the damage rule's FirstHitAmount); -1: damage
+	float Blast() const { return blast >= 0 ? blast : damage; }
 	std::string dtype = "kinetic";
 	bool area = false;
 	float radius = 0;              // elmos
@@ -71,6 +73,10 @@ struct ShieldBook {
 	// gadget:Explosion; ownerAlly: the owner's ally team, NONE without a valid owner
 	void Exploded(ShieldState& state, int32_t weapon, const float (&p)[3], int32_t owner, int32_t ownerAlly, int32_t pro, int32_t step,
 		ShieldWorld& world);
+	// CMB-006 v5 R6, CMB-022 v4 (derived from CMB-010 R4, R8): a pulse or later stage of an area weapon is a blast of its own
+	// with its own amount; it is the shooter's blast for the damage it deals now
+	void FollowUp(ShieldState& state, int32_t weapon, const float (&p)[3], float r, float amount, int32_t owner, int32_t ownerAlly,
+		int32_t step, ShieldWorld& world);
 	void Expire(int32_t step);
 	void Crossing(ShieldState& state, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
 

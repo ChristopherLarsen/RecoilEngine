@@ -38,6 +38,9 @@ int32_t Splits();                      // torpedoes that split
 // REQ CMB-007: the multiplier of a damage type ("" or nullptr: the default type) against a unit def's armour
 float ArmourMult(int32_t unitDef, const char* damageType);
 
+// REQ CMB-010 R8: an area hit's amount at impact from the engine's damage (DamageState.h FirstHitAmount); inactive: as given
+float FirstHitAmount(int32_t weaponDef, float engineDamage);
+
 // the combat values other systems read from cmb_values.lua (defences, wrecks, death animation)
 float DeathThreshold();                // REQ CMB-008 R2
 float DeathDelaySeconds();             // a fixture's delay for every death; -1: unset
@@ -56,6 +59,7 @@ struct Answers {
 	virtual bool CrashContactAt(int32_t unit, Core::Damage::CrashContact& out) const = 0;
 	virtual float DeathDelay() const = 0;                            // death_delay_s
 	virtual float LandDeathToWreck() const = 0;                      // land_death_to_wreck_s
+	virtual float FirstHitAmountOf(int32_t weaponDef, float engineDamage) const = 0;
 };
 void Provide(const Answers* answers);
 } // namespace Detail

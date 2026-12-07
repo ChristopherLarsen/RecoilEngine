@@ -364,6 +364,9 @@ public:
 		return ShieldsApi::Blast(pos, radius, damage, NONE, source, type.empty() ? "ordinary" : type.c_str());
 	}
 	float Shelter(int32_t shelter, int32_t unit, float amount) override { return ShieldsApi::Shelter(shelter, unit, amount); }
+	void FollowUpShield(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t attacker) override {
+		ShieldsApi::FollowUp(weaponDef, pos, radius, amount, attacker);
+	}
 	// REQ VET-001 R1
 	void CreditKill(int32_t attacker, float mass) override {
 		Veterancy::Credit(attacker, mass);
