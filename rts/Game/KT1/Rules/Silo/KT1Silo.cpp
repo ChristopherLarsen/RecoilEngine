@@ -182,7 +182,7 @@ bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched&
 	return true;
 }
 
-int32_t Silo::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& p, bool shift, Launched& out) {
+int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<float>& p, bool shift, Launched& out) {
 	const auto it = state.silos.find(id);
 	const bool silo = it != state.silos.end();
 	if (IsLaunch(cmd)) {
@@ -191,8 +191,10 @@ int32_t Silo::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<floa
 		const Def& d = state.Of(it->second.def);
 		if ((cmd == CMD_TACTICAL) != (d.kind == static_cast<int32_t>(SI::Kind::Tactical))) return REFUSE_LAUNCH;
 		if (u->beingBuilt || it->second.store < 1) return REFUSE_LAUNCH;
-		if (state.Of(def).mobile && shift && !u->commandAI->commandQue.empty()) return YES;   // SPC-004 v4 R6: queued, carried out in Fallback
-		return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;                       // carried out at once, never queued
+		// SPC-004 v4 R6 (queued behind a move: measured on a mobile launcher) and UI-153 v10 R2 (a queued launch has its waypoint): a
+		// launch queued behind other orders stands in the queue on every launcher and is carried out in Fallback when it reaches the front
+		if (shift && !u->commandAI->commandQue.empty()) return YES;
+		return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;                       // an empty queue or no queue key: carried out at once
 	}
 	if (cmd == CMD_STOP && silo) {                                            // UI-132: stop clears the missile in progress and pauses
 		it->second.automatic = false;
