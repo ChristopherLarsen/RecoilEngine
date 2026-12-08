@@ -514,6 +514,7 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 		if (!any) g.backup = F::BACKUP_DONE;
 		return;
 	}
+	if (elapsed <= 0) return;   // not on the order's own tick: the move's own waypoint step goes in front after it
 	bool wanted = false;
 	for (size_t i = 0; i < lags.size(); ++i) {
 		const CUnit* u = Doors::Unit(lags[i].first);
