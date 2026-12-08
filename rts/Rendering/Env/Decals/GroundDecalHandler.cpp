@@ -844,6 +844,31 @@ void CGroundDecalHandler::Draw()
 	if (shadowHandler.ShadowsLoaded())
 		decalShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
 
+	{ // KT1: draw only the TREAD_CAP tread tracks in view nearest to the camera (squared ground distance in the shader)
+		static std::vector<float> treadDist;
+		treadDist.clear();
+		const float frameNow = std::max(gs->frameNum, 0) + globalRendering->timeOffset;
+		const float3 eye = camera->GetPos();
+		for (const GroundDecal& d: decals) {
+			if (d.info.type != static_cast<uint8_t>(GroundDecal::Type::DECAL_TRACK))
+				continue;
+			if ((d.alpha - (frameNow - d.createFrameMax) * d.alphaFalloff) * d.visMult <= 0.0f)
+				continue;
+			const float mx = (d.posTL.x + d.posTR.x + d.posBR.x + d.posBL.x) * 0.25f;
+			const float mz = (d.posTL.y + d.posTR.y + d.posBR.y + d.posBL.y) * 0.25f;
+			if (!camera->InView(float3(mx, CGround::GetHeightReal(mx, mz, false), mz), d.posTL.Distance(d.posBR)))
+				continue;
+			treadDist.push_back((mx - eye.x) * (mx - eye.x) + (mz - eye.z) * (mz - eye.z));
+		}
+		float treadMax = 1e30f;
+		if (treadDist.size() > static_cast<size_t>(SupComDecalCut::TREAD_CAP)) {
+			const auto last = treadDist.begin() + (SupComDecalCut::TREAD_CAP - 1);
+			std::nth_element(treadDist.begin(), last, treadDist.end());
+			treadMax = *last;
+		}
+		decalShader->SetUniform("treadMaxDistSq", treadMax);
+	}
+
 	vao.Bind();
 	glDrawArraysInstanced(GL_TRIANGLES, 0, 36, decals.size());
 	vao.Unbind();

@@ -181,7 +181,7 @@ void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, flo
 	// made_when: a one-in-ten draw, or far enough from the last position any impact made effects at (squared, map units)
 	const bool drawn = s.random.Unit() < c.impact_draw;
 	const float dx = (x - s.lastX) / c.elmos_per_mu, dz = (z - s.lastZ) / c.elmos_per_mu;
-	if (!drawn && s.hasLast && dx * dx + dz * dz <= tier.radiusMu) return;
+	if (!drawn && s.hasLast && dx * dx + dz * dz <= tier.radiusMu * tier.radiusMu) return;
 	if (!Admit(s, c, step)) return;
 	const float a = std::min(1.0f, tier.damage / c.impact_damage_full) * tier.radiusMu;
 	const float u = s.random.Unit();

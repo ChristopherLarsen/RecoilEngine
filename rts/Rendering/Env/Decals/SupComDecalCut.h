@@ -17,6 +17,8 @@ namespace SupComDecalCut {
 	// the decals stay (new ones are still made and aged). Set by Spring.KT1.Decals.SetHidden from unsynced Lua, and by KT1 ViewSettings
 	// only with mod option decal_zoom_gate=1 (owner 2026-12-06: off by default, per-decal cut-offs instead). Draw only.
 	inline bool hidden = false;
+	// DESIGN (owner 2026-12-07, "Cap treads"): at most this many live tread tracks in view are drawn, the nearest ones. Draw only.
+	inline constexpr int TREAD_CAP = 500;
 	// the camera zoom distance, elmos, of this frame (KT1 ViewSettings); below 0: none known, the decal's own camera distance is used
 	inline float zoom = -1.0f;
 	// by unit def id (KT1 FxDecals, RND-006 R4): a tread track's cut-off, elmos (0: none), and its lifetime, seconds (0: the engine's)
