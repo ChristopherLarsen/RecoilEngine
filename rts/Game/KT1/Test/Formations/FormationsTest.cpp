@@ -266,6 +266,16 @@ KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the gr
 	KT1_CHECK_EQ(PlaceWant(60, true, true, pace, 20, v), static_cast<Num>(20));                        // the far slowest: its own top speed
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 10, v), static_cast<Num>(10));                       // never over its own top speed
 	KT1_CHECK(!SlowestFar(20) && SlowestFar(static_cast<Num>(20.5)));
+	{   // FRM-001 v9 R15: the back-up (case P: 2.5 behind 2.0, 40 behind, fixture 0.7 / 6 / 6)
+		SpeedValues b;
+		b.backupPeakShare = static_cast<Num>(0.7); b.backupDistance = 6; b.backupEndS = 6;
+		KT1_CHECK(BackupWanted(static_cast<Num>(2.5), 2, 40, true, 1, b));
+		KT1_CHECK(!BackupWanted(static_cast<Num>(2.5), 2, 40, false, 1, b));                          // X4: a kind that does not cause it
+		KT1_CHECK(!BackupWanted(2, 2, 40, true, 1, b));                                                // the slowest trailing: R14, not R15
+		KT1_CHECK(!BackupWanted(static_cast<Num>(2.5), 2, 20, true, 1, b));                           // not far behind
+		KT1_CHECK(!BackupWanted(static_cast<Num>(2.5), 2, 40, true, 6, b));                           // by the end time: no more
+		KT1_CHECK(!BackupWanted(static_cast<Num>(2.5), 2, 40, true, 1, v));                           // no back-up values: none
+	}
 	KT1_CHECK(PlaceOffset(10) == 2 && PlaceOffset(-10) == -2 && PlaceOffset(1) == 1);                  // FRM-001-H and J: held to a rank's depth
 	KT1_CHECK(NearerPlace(1, -3, 0) && !NearerPlace(30, 2, 0) && NearerPlace(-1, 3, 0));                // ties: the one nearest the place
 	KT1_CHECK_EQ(MemberExcess(-30, false, 0, 0), static_cast<Num>(-30));                             // case M: the unit ahead, from the median

@@ -35,8 +35,11 @@ struct HoldRecord {
 	Num boost = 0;
 	int32_t group = -1;            // the group record's index (the Lua's grp table)
 	Num slowest = 0;
+	bool backing = false;          // FRM-001 v9 R15: moving back along the route, to (bx, bz) elmos
+	Num bx = 0, bz = 0;
 	template<class A> void Walk(A& a) {
-		a(x, z, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest);
+		a(x, z, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest,
+		  backing, bx, bz);
 	}
 };
 
@@ -65,6 +68,9 @@ Num MedianLag(std::vector<Num> lags);
 // `slowestFar`: the group's slowest member is more than FAR behind its place; `isSlowest`: this member is that one.
 Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v);
 bool SlowestFar(Num excess);
+// FRM-001 v9 R15: a member faster than the slowest, more than FAR behind its place, of a kind that causes the back-up (X4
+// open: a def may opt out), makes the formed part move back while `elapsed` (seconds since the order) is before the end
+bool BackupWanted(Num ownSpeed, Num slowestSpeed, Num excess, bool kindBacks, Num elapsed, const SpeedValues& v);
 // Of two members of the same top speed: is lag a nearer the place than lag b (the group's slowest of equals)
 bool NearerPlace(Num a, Num b, Num place);
 // A member's excess for PlaceWant: the slowest member's lag less the median; any other's lag less the further back of the

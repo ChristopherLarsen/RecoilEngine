@@ -113,6 +113,9 @@ public:
 	float GetOwnerRadius() const { return ownerRadius; }
 
 	float GetMaxReverseSpeed() const { return maxReverseSpeed; }
+	// KT1 (FRM-001 v9 R15): a formation's formed part backs up along the route. speed > 0: reverse allowed at that speed
+	// (elmos a frame); 0: the unit def's own reverse again
+	void KT1SetReverse(float speed);
 	float GetWantedSpeed() const { return wantedSpeed; }
 	float GetCurrentSpeed() const { return currentSpeed; }
 	float GetDeltaSpeed() const { return deltaSpeed; }
