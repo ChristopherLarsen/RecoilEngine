@@ -108,18 +108,18 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	return plan;
 }
 
-// DESIGN: eight places round the marker, turned from the guard's own side: 0.9 rad either way in turn, then wider (cos, sin).
-// None straight ahead: the transport waits on the side it came from, often the guards' side, and a guard sent straight
-// in stood blocked behind it (UI-GAP-024 case G). The places are about 5 map units apart at the standoff
+// DESIGN: eight fixed places round the marker (cos, sin), a guard's own by its id: a place turned from where the guard
+// stood moved each time it was pushed, and the guards circled and crossed for good (UI-GAP-024 case G, trace L16547). The
+// places are about 4 map units apart at the standoff
 constexpr float FERRY_SPREAD[8][2] = {
-	{0.621610f, 0.783327f},
-	{0.621610f, -0.783327f},
-	{-0.227202f, 0.973848f},
-	{-0.227202f, -0.973848f},
-	{-0.904072f, 0.427380f},
-	{-0.904072f, -0.427380f},
+	{1.000000f, 0.000000f},
+	{0.707107f, 0.707107f},
+	{0.000000f, 1.000000f},
+	{-0.707107f, 0.707107f},
 	{-1.000000f, 0.000000f},
-	{-0.628174f, 0.778073f}
+	{-0.707107f, -0.707107f},
+	{0.000000f, -1.000000f},
+	{0.707107f, -0.707107f}
 };
 
 FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
@@ -128,22 +128,20 @@ FollowPlan PlanFerryGuard(const FollowFacts& f, const GuardParams& p) {
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
 	if (!(dist > p.ferryFar))
 		return plan;
-	// already walking to its place round the marker: keep it (a new plan would turn the place again from where it is now).
+	// already walking to its place round the marker: keep it.
 	// Standing outside the standoff with that move still in front, the place is blocked (UI-GAP-024 case G: held at 9.6 map
-	// units by the other guards or the waiting transport): take another place, from the other half of the spread
+	// units by the other guards or the waiting transport): take the opposite place
 	// only near the marker (within twice the walk-back distance): a guard just sent from afar stands still for its first
 	// steps too, and must keep its place (buddy review 2026-12-06)
 	const bool stuck = f.frontIsMove && f.still && dist < 2.0f * p.ferryFar;   // DESIGN: 2x
 	if (f.frontIsMove && !stuck && !(DetMath::Dist2(f.frontX - f.gx, f.frontZ - f.gz) > p.ferryFar))
 		return plan;
-	const float k = p.ferryNear / std::max(1.0f, dist);   // DESIGN: at least one elmo
 	plan.removeOwnFront = true;
 	plan.move = true;
-	const float dx = (f.ux - f.gx) * k, dz = (f.uz - f.gz) * k;
-	const float* r = FERRY_SPREAD[(stuck ? f.spread + 4 : f.spread) & 7];   // DESIGN: +4, the other half
-	plan.x = f.gx + dx * r[0] - dz * r[1];
+	const float* r = FERRY_SPREAD[(stuck ? f.spread + 4 : f.spread) & 7];   // DESIGN: +4, the opposite place
+	plan.x = f.gx + p.ferryNear * r[0];
 	plan.y = f.gy;
-	plan.z = f.gz + dx * r[1] + dz * r[0];
+	plan.z = f.gz + p.ferryNear * r[1];
 	return plan;
 }
 

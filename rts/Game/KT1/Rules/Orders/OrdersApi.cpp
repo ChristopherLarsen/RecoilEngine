@@ -7,6 +7,9 @@
 
 #include "OrdersInternal.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h"
 
 namespace KT1::Orders {
 
@@ -112,6 +115,18 @@ bool IsFerryMarker(const SimContext&, int unit) {
 		if (slot != Core::DenseIndex::NONE && s->ferry[slot].active && s->ferry[slot].marker == unit) return true;
 	}
 	return false;
+}
+
+bool FerryBeside(const SimContext&, int transport) {
+	const CO::FerryRoute* route = Route(transport);
+	if (route == nullptr) return false;
+	const CUnit* t = unitHandler.GetUnit(transport);
+	const CUnit* m = route->marker >= 0 ? unitHandler.GetUnit(route->marker) : nullptr;
+	if (t == nullptr || m == nullptr) return false;
+	const CO::FerryParams p = CO::MakeFerryParams(Internal::Config());
+	const float reach = p.waitDistance + p.returnDistance;
+	const float dx = t->pos.x - m->pos.x, dz = t->pos.z - m->pos.z;
+	return dx * dx + dz * dz <= reach * reach;
 }
 
 bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued) {

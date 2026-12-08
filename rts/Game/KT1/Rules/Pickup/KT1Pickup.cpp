@@ -239,8 +239,8 @@ void Pickup::Take(int32_t t, int32_t c, bool shift) {
 	Replan(t);
 }
 
-// UI-GAP-024 v6 R7: the transport of the ferry route on `marker` if it stands waiting (no orders, or only its own
-// pickups and loads; not moving); else null. The lowest id wins, so the scan order does not matter
+// UI-GAP-024 v6 R7: the transport of the ferry route on `marker` if it stands waiting at its wait spot (no orders, or only its
+// own pickups and loads; not moving; beside the marker); else null. The lowest id wins, so the scan order does not matter
 const CUnit* Pickup::WaitingFerry(int32_t marker) const {
 	const CUnit* best = nullptr;
 	for (const CUnit* t : unitHandler.GetActiveUnits()) {
@@ -249,6 +249,7 @@ const CUnit* Pickup::WaitingFerry(int32_t marker) const {
 		const CCommandQueue& q = Doors::Queue(*t);
 		if (!q.empty() && q.front().GetID() != CMD_PICKUP && q.front().GetID() != CMD_LOAD_UNITS) continue;
 		if (t->speed.SqLength2D() > FERRY_STILL * FERRY_STILL) continue;
+		if (!Orders::FerryBeside(Doors::Now(), t->id)) continue;   // still on its way (not yet off the ground, case H): not waiting
 		best = t;
 	}
 	return best;
