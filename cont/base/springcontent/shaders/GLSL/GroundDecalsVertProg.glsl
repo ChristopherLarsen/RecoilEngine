@@ -21,6 +21,7 @@ uniform vec4 mapDims; //mapxy; 1.0 / mapxy
 uniform float curAdjustedFrame;
 uniform float cutFade; // supcom (RND-005 R13): a decal with a cut-off starts fading at cutFade x its cut-off
 uniform float cutZoom; // KT1 (RND-006 R3): the camera zoom distance, elmos; below 0: none
+uniform float treadMaxDistSq; // KT1: tread tracks farther than this (squared ground distance to the camera) are not drawn
 uniform vec4 distanceFade; // supcom: near, far (camera distance, elmos), tracks (1 = fade track decals too), unused
 
 flat out vec4 vTranformedPos[5]; // midpos + 4 transformed vertices around midpos
@@ -248,6 +249,12 @@ void main() {
 	}
 
 	vDecalType = float(decalType); //copy type only, don't care about ID
+
+	if (decalType == 3u) { // KT1: the tread cap
+		vec2 treadOff = (posTL + posTR + posBL + posBR) * 0.25 - (gl_ModelViewMatrixInverse * vec4(0.0, 0.0, 0.0, 1.0)).xz;
+		if (dot(treadOff, treadOff) > treadMaxDistSq)
+			alphaMax = 0.0;
+	}
 
 	#if 1
 	if (alphaMax <= 0.0 || vDecalType <= 0.0) {
