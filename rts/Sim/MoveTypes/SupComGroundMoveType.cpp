@@ -2539,6 +2539,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						}
 					}
 					LOG("[SupComYield] f=%d unit %d square (%d,%d) holds:%s progress %d pathId %u structFrames %d", gs->frameNum, owner->id, cx, cz, who.c_str(), int(progressState), pathID, scStructFrames);
+					int dRaw, dRepath, dEnd; unsigned int dNext; float3 dGoal, dEarly; float dRadius;
+					SupComDiagPathState(dRaw, dNext, dRepath, dEnd, dGoal, dEarly, dRadius);
+					LOG("[SupComYield] f=%d unit %d raw %d next %u wantRepath %d atEnd %d goal (%.0f, %.0f) early (%.0f, %.0f) speedmod %.3f height %.1f slope %.3f radius %.1f", gs->frameNum, owner->id,
+						dRaw, dNext, dRepath, dEnd, dGoal.x, dGoal.z, dEarly.x, dEarly.z,
+						CMoveMath::GetPosSpeedMod(*owner->moveDef, owner->pos), CGround::GetHeightReal(owner->pos.x, owner->pos.z), CGround::GetSlope(owner->pos.x, owner->pos.z), dRadius);
 				}
 			}
 			scBlockedFrames += int(!stop);
