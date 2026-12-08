@@ -24,6 +24,7 @@ constexpr int UNIT_MASK1 = 24;    // DESIGN: mask 1 (middle strata 5-8)
 constexpr int UNIT_TOP = 25;      // DESIGN: the top layer
 constexpr int UNIT_MAPNRM = 26;   // DESIGN: map-wide normal tiles (array)
 constexpr int UNIT_WATER = 27;    // DESIGN: water depth map
+constexpr int UNIT_INFO = 14;     // DESIGN: the info overlay, the SMF shader's unit (SMFRenderState.cpp infoTex 14)
 constexpr int UNIT_SHADOW = 4;    // DESIGN: the engine's shadow depth unit (SMFRenderState.cpp, SupComLuaMapShadows)
 
 struct Layer {
