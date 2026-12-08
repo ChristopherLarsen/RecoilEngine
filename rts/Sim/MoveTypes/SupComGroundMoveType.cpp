@@ -2449,23 +2449,6 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					}
 				}
 
-				// AI-005-F wave 2 (L16521: 22138, 25506): a unit standing on a square the terrain made impassable (speed mod 0; a crater
-				// under it) had every step refused while any part of its footprint stayed on that square. A step that leaves no more
-				// blocked squares under the footprint and moves away from them is taken. DESIGN; switch SupComTerrainEscape, default 1
-				if (blocked && TerrainEscapeOn() && owner->moveDef != nullptr) {
-					float cx = 0.0f, cz = 0.0f;
-					const int now = BlockedSquares(owner->pos, &cx, &cz);
-					if (now > 0) {
-						const float3 next = owner->pos + moveRequest;
-						const float3 c(cx, 0.0f, cz);
-						if (BlockedSquares(next, nullptr, nullptr) <= now && next.SqDistance2D(c) > owner->pos.SqDistance2D(c)) {
-							if (YieldLog())
-								LOG("[SupComYield] f=%d unit %d on %d impassable terrain square(s): the step away is taken", gs->frameNum, owner->id, now);
-							blocked = false;
-						}
-					}
-				}
-
 				// refused by a structure under the engine's own footprint (not by terrain or a unit)
 				if (blocked) {
 					const float3 next = owner->pos + moveRequest;
@@ -2484,6 +2467,24 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 						byStructure = false;
 						blocked = false;
 					}
+				}
+			}
+		}
+
+		// AI-005-F wave 2 (L16521: 22138, 25506): a unit whose footprint already overlaps an impassable terrain square (speed mod 0,
+		// a hill's side) had every step refused, steps away from it included. It steps straight away from the squares it overlaps,
+		// whatever it wanted, until clear. DESIGN; switch SupComTerrainEscape, default 1
+		if (blocked && !stop && TerrainEscapeOn() && owner->moveDef != nullptr) {
+			float cx = 0.0f, cz = 0.0f;
+			const int now = BlockedSquares(owner->pos, &cx, &cz);
+			if (now > 0) {
+				float3 away(owner->pos.x - cx, 0.0f, owner->pos.z - cz);
+				away *= std::max(moveRequest.Length2D(), 0.1f) / std::max(away.Length2D(), 1e-3f);
+				if (BlockedSquares(owner->pos + away, nullptr, nullptr) <= now) {
+					if (YieldLog())
+						LOG("[SupComYield] f=%d unit %d on %d impassable terrain square(s): the step away is taken", gs->frameNum, owner->id, now);
+					moveRequest = away;
+					blocked = false;
 				}
 			}
 		}
