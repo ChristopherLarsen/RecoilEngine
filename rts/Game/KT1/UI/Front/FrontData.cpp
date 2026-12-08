@@ -215,14 +215,6 @@ void Facts::Load() {
 			catalog.AddRevision(Text(r, "legacy"), Text(r, "name"), previous);
 		}
 	}
-	F::Map flat, shores;                              // the two built-in maps
-	flat.name = catalog.MapName("M0 Test Flat 0.0.1");
-	flat.label = "M0 Test Flat (small, two lakes)";
-	flat.maxOpponents = 2;                            // DESIGN: skirmish_setup.lua
-	shores.name = catalog.MapName("M3 Twin Shores 0.0.1");
-	shores.label = "M3 Twin Shores (larger, a sea with a ford)";
-	shores.maxOpponents = 3;                          // DESIGN: skirmish_setup.lua
-	catalog.maps = {flat, shores};
 	for (auto& m: Packaged()) catalog.maps.push_back(std::move(m));
 	auto known = catalog.owned;
 	for (const auto& m: catalog.maps) known.insert(m.name);

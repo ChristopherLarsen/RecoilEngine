@@ -173,7 +173,7 @@ void StartTutorial(Host& host) {
 	host.Remember("tutorialOffered", Value(true));
 	const auto side = FirstSide(host);
 	F::Config cfg;
-	cfg.map = host.data.Catalog().MapName("M0 Test Flat 0.0.2");   // PLACEHOLDER (Q05): the test map until the owner names a tutorial map
+	cfg.map = host.data.Catalog().MapName("Hollow Meadow 0.0.1");   // PLACEHOLDER (Q05): until the owner names a tutorial map
 	cfg.options["tutorial"] = Value("1");
 	cfg.options["start_resources"] = Value("medium");
 	cfg.slots = {Army("me", side, 1), Army("ai", side, 1 + 1)};
