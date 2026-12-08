@@ -287,6 +287,22 @@ void ReachWork(Actor& a, const TurnUnit& unit, ReachAction action) {
 		a.state.stall[slot] = ReachStall{};
 }
 
+// ORD-004 v3 R5: the nearest reclaimable object in sight (DESIGN: v3 gives no distance), ties: feature id
+void PatrolReclaim(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
+	if (!def.Has(DefFlag::Reclaims) || !a.port.EnergyEmpty(unit))
+		return;
+	Nearest best;
+	a.port.Reclaimable(me.x, me.z, def.vision, a.scratch.features);
+	for (const int32_t f: a.scratch.features) {
+		float x = 0, z = 0, radius = 0;
+		if (a.port.Feature(f, x, z, radius))
+			best.OfferByLowestId(f, DetMath::Dist2(me.x - x, me.z - z));
+	}
+	if (best.id != NO_UNIT)
+		InsertOnUnit(a, unit, CommandKind::Reclaim, a.params.maxUnits + best.id, OwnKind::Reclaim,
+		             a.params.maxUnits + best.id);
+}
+
 } // namespace
 
 ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig& trig) {
@@ -315,10 +331,10 @@ void CheckPatrol(Actor& a, UnitId unit) {
 			return;
 		}
 	}
-	if (!def->Has(DefFlag::Repairs))
-		return;
 	Nearest best;
-	a.port.InCylinder(me.x, me.z, def->vision, a.scratch.near);
+	a.scratch.near.clear();
+	if (def->Has(DefFlag::Repairs))
+		a.port.InCylinder(me.x, me.z, def->vision, a.scratch.near);
 	for (const UnitId v: a.scratch.near) {
 		UnitView o;
 		if (v == unit || !a.port.Unit(v, o) || o.ally != me.ally || o.beingBuilt)
@@ -328,6 +344,8 @@ void CheckPatrol(Actor& a, UnitId unit) {
 	}
 	if (best.id != NO_UNIT)
 		InsertOnUnit(a, unit, CommandKind::Repair, best.id, OwnKind::Repair, best.id);
+	else
+		PatrolReclaim(a, unit, me, *def);
 }
 
 Task GuardTask(Actor& a, UnitId unit) {

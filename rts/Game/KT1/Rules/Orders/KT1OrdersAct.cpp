@@ -21,6 +21,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -239,6 +240,21 @@ bool EngineActPort::ShieldHasRoom(CO::UnitId unit) {
 	const auto it = u->unitDef->customParams.find("shd_max_health");
 	if (it != u->unitDef->customParams.end()) most = static_cast<float>(atof(it->second.c_str()));
 	return up != 0 && health < most;
+}
+
+// DESIGN: under one unit of energy counts as an empty store (spending leaves fractions)
+bool EngineActPort::EnergyEmpty(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && teamHandler.IsValidTeam(u->team) && teamHandler.Team(u->team)->res.energy < 1.0f;
+}
+
+void EngineActPort::Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) {
+	out.clear();
+	QuadFieldQuery query;
+	quadField.GetFeaturesExact(query, float3(x, 0.0f, z), radius, false);
+	for (const CFeature* f : *query.features) {
+		if (f->def->reclaimable) out.push_back(f->id);
+	}
 }
 
 bool EngineActPort::Ring(CO::UnitId unit, CO::RingView& out) {

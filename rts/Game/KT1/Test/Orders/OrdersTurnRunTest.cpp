@@ -36,6 +36,8 @@ public:
 	uint32_t nextTag = 100;
 	bool shield = false;
 	bool refuse = false;             // inserts are refused
+	bool energyEmpty = false;
+	std::map<int32_t, std::pair<float, float>> features;
 
 	bool Unit(UnitId u, UnitView& out) override {
 		const auto it = units.find(u);
@@ -58,7 +60,21 @@ public:
 		if (static_cast<int32_t>(out.size()) > max)
 			out.resize(max);
 	}
-	bool Feature(int32_t, float&, float&, float&) override { return false; }
+	bool Feature(int32_t f, float& x, float& z, float& radius) override {
+		const auto it = features.find(f);
+		if (it == features.end())
+			return false;
+		x = it->second.first;
+		z = it->second.second;
+		radius = 8;
+		return true;
+	}
+	bool EnergyEmpty(UnitId) override { return energyEmpty; }
+	void Reclaimable(float, float, float, std::vector<int32_t>& out) override {
+		out.clear();
+		for (const auto& [id, at]: features)
+			out.push_back(id);
+	}
 	float GroundHeight(float, float) override { return 0; }
 	bool CanStand(int32_t, float, float, float) override { return true; }
 	bool ShieldHasRoom(UnitId) override { return shield; }
@@ -162,6 +178,22 @@ KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hol
 	rig.Put(3, DEF_TANK, 0, 150, 100, 50);
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the nearest object only with no energy") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {200, 100};
+	rig.world.features[9] = {130, 100};
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(0));
+	rig.world.energyEmpty = true;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1009"));
+	KT1_CHECK(rig.Own(2).kind == OwnKind::Reclaim);
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {

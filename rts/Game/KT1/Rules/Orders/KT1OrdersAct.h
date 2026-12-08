@@ -41,6 +41,8 @@ public:
 	float GroundHeight(float x, float z) override;
 	bool CanStand(int32_t defId, float x, float y, float z) override;
 	bool ShieldHasRoom(Core::Orders::UnitId unit) override;
+	bool EnergyEmpty(Core::Orders::UnitId unit) override;
+	void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) override;
 	bool Ring(Core::Orders::UnitId unit, Core::Orders::RingView& out) override;
 	void SetRingSettled(Core::Orders::UnitId unit, bool settled) override;
 

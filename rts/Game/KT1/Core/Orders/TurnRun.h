@@ -2,7 +2,7 @@
 // KT1 Orders core: what the busy-unit turn does for one unit after TurnStep.h has planned it (LUA-FREE S05 on mode):
 // the attack-move start, the reach work, the guard check and the assist, the strip and the patrol check, in
 // ord_orders.lua's order (EngWork, CheckReach, CheckWalk, CheckGuard, CheckAssist, GG.Ord.GuardTask, CheckPatrol;
-// REQ ORD-004 v1, ORD-005 v2, ECO-006 v1 R3). The world is read and the orders are given through ActPort; the family's
+// REQ ORD-004 v3, ORD-005 v2, ECO-006 v1 R3). The world is read and the orders are given through ActPort; the family's
 // own records (own, walk, stall, given, guardRepair, guardShield, stripped) are read and written in State. One run
 // serves the live engine, the check's dry run (a port that gives nothing) and the Core tests. No engine include.
 
@@ -62,6 +62,9 @@ public:
 	virtual float GroundHeight(float x, float z) = 0;
 	virtual bool CanStand(int32_t defId, float x, float y, float z) = 0;            // TestMoveOrder
 	virtual bool ShieldHasRoom(UnitId unit) = 0;
+	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
+	// the reclaimable features of the circle; `out` is cleared
+	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
 	virtual bool Ring(UnitId unit, RingView& out) = 0;     // a group guard's ring place; false: none
 	virtual void SetRingSettled(UnitId unit, bool settled) = 0;
 
@@ -87,6 +90,7 @@ struct ActScratch {
 	std::vector<UnitId> near, near2;
 	std::vector<uint32_t> tags;
 	std::vector<UnitId> chain;
+	std::vector<int32_t> features;
 	std::vector<TurnStrip> strips;
 };
 
