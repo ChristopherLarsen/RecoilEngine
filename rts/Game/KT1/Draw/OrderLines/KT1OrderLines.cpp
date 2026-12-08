@@ -35,6 +35,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/AckMark.h"
 #include "Game/KT1/Core/OrderGeom/ClassicLines.h"
 #include "Game/KT1/Core/OrderGeom/QueueFeedback.h"
@@ -174,11 +175,13 @@ private:
 			view.UnitCommands(u, MAX_CMDS, cmds);
 			OG::Entry e;
 			for (const CommandView& c : cmds) {
-				const OG::Fam fam = OG::FamilyOf(c.id);
+				// UI-153 v10 R9 (L16491): the orders rule's waypoint step is the player's move in its rule form; its label is a move's
+				const int id = c.id == OG::ID_STEP ? 10 : c.id;   // 10: the engine's CMD.MOVE
+				const OG::Fam fam = OG::FamilyOf(id);
 				LuaNumber x = 0.0f, y = 0.0f, z = 0.0f;
 				if (fam == OG::Fam::None || !Target(view, c, x, y, z)) continue;
 				OG::Leg l;
-				l.id = c.id; l.fam = fam; l.x = x; l.y = y; l.z = z;
+				l.id = id; l.fam = fam; l.x = x; l.y = y; l.z = z;
 				l.hasTarget = c.nParams == 1;
 				l.target = c.params[0];
 				e.legs.push_back(l);
