@@ -206,6 +206,12 @@ const char* Book::Cast(int32_t team, bool yes, int32_t f) {
 	return nullptr;
 }
 
+bool Book::Leave(int32_t team, int32_t f) {   // abandoned: marked defeated at once, in every mode
+	if (s.inPlay.count(team) == 0) return false;
+	Defeat(team, f, "disconnect");
+	return true;
+}
+
 bool Book::Resign(int32_t team) {
 	if (s.inPlay.count(team) == 0) return false;
 	s.resigned.insert(team);

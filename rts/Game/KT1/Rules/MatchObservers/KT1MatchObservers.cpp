@@ -50,12 +50,10 @@ public:
 		changes.clear();
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		if (!MatchFacts::SetupMenu()) out.push_back({PASS, LAYER, {"Initialize", "PlayerAdded", "PlayerRemoved"}});
+		if (!MatchFacts::SetupMenu()) out.push_back({PASS, LAYER, {"Initialize"}});
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		if (callin == "Initialize") Begin();
-		else if (callin == "PlayerAdded") Added(luaL_checkint(L, first));
-		else state.roles.erase(luaL_checkint(L, first));
 		return 0;
 	}
 	uint32_t SaveVersion() const override { return MO::SAVE_VERSION; }
@@ -87,14 +85,6 @@ public:
 		}
 	}
 
-private:
-	void Begin() {
-		for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
-			const MatchFacts::Sender who = MatchFacts::Player(p);
-			if (who.known) state.roles[p] = MO::RoleOf(who.spectator, who.team);
-		}
-		state.armies = teamHandler.ActiveTeams();
-	}
 	void Added(int32_t p) {   // R5: a participant added after the start
 		const MatchFacts::Sender who = MatchFacts::Player(p);
 		if (!who.known) return;
@@ -106,7 +96,18 @@ private:
 			why == nullptr ? "" : " - ", why == nullptr ? "" : why);
 		if (why != nullptr) state.roles.erase(p);
 	}
+	void Removed(int32_t p) {
+		if (state.roles.erase(p) > 0) LOG("[MCH] observers: player %d left, frame %d", p, gs->GetLuaSimFrame());
+	}
 
+private:
+	void Begin() {
+		for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
+			const MatchFacts::Sender who = MatchFacts::Player(p);
+			if (who.known) state.roles[p] = MO::RoleOf(who.spectator, who.team);
+		}
+		state.armies = teamHandler.ActiveTeams();
+	}
 	static MatchObservers* Self(lua_State* L) {
 		MatchObservers* r = CLuaHandle::GetHandleSynced(L) ? Find() : nullptr;
 		if (r == nullptr) luaL_error(L, "KT1.MatchObservers is off or not asked by synced code");
@@ -154,6 +155,14 @@ private:
 };
 
 } // namespace
+
+// from the net messages: the PlayerAdded and PlayerRemoved call-ins reach only unsynced clients
+void MatchObserversApi::PlayerAdded(int32_t player) {
+	if (MatchObservers* r = MatchObservers::Find(); r != nullptr && !MatchFacts::SetupMenu()) r->Added(player);
+}
+void MatchObserversApi::PlayerRemoved(int32_t player) {
+	if (MatchObservers* r = MatchObservers::Find(); r != nullptr && !MatchFacts::SetupMenu()) r->Removed(player);
+}
 
 void MatchObserversApi::Defeated(int32_t team, int32_t f) {
 	if (MatchObservers* r = MatchObservers::Find()) r->Defeated(team, f);

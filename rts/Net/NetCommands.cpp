@@ -11,6 +11,8 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/ClientData.h"
 #include "Game/CommandMessage.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Rules/MatchObservers/MatchObserversApi.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -346,6 +348,8 @@ void CGame::ClientReadNet()
 				}
 
 				playerHandler.PlayerLeft(playerNum, inbuf[2]);
+				KT1::MatchEndApi::PlayerLeft();   // synced: PlayerRemoved reaches only unsynced clients
+				KT1::MatchObserversApi::PlayerRemoved(playerNum);
 				eventHandler.PlayerRemoved(playerNum, inbuf[2]);
 
 				AddTraffic(playerNum, packetCode, dataLength);
@@ -1521,6 +1525,7 @@ void CGame::ClientReadNet()
 
 					// add the new player
 					playerHandler.AddPlayer(player);
+					KT1::MatchObserversApi::PlayerAdded(player.playerNum);
 					eventHandler.PlayerAdded(player.playerNum);
 
 					LOG("[Game::%s] added new player %s with number %d to team %d", __func__, name.c_str(), player.playerNum, player.team);

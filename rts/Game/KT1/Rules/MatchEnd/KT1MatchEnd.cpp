@@ -18,6 +18,8 @@
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/Game.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -76,6 +78,7 @@ public:
 	void UseValues(const std::string& fixture, bool roster);
 	void UseKinds();
 	bool AlliedVictory(int32_t team, bool on);
+	void Left();
 	bool Message(int32_t team, const std::string& msg);
 	void Note(Event e) { if (events.size() < EVENTS) events.push_back(std::move(e)); }
 	void PushLua(lua_State* L) override;
@@ -157,7 +160,9 @@ public:
 	void Defeated(int32_t t, int32_t f) override {
 		const std::vector<int32_t> left(book.inPlay.begin(), book.inPlay.end());
 		UnitCapApi::Defeated(t, left);
-		RelationsApi::Defeated(t, f);
+		const auto how = book.defeatHow.find(t);
+		if (how != book.defeatHow.end() && how->second == "disconnect") RelationsApi::Abandoned(t, f);
+		else RelationsApi::Defeated(t, f);
 		MatchObserversApi::Defeated(t, f);
 	}
 	void Over(const std::vector<int32_t>& winners, const std::string& how) override {
@@ -231,6 +236,35 @@ void MatchEnd::UseValues(const std::string& fixture, bool roster) {
 	v.unanimousMax = static_cast<int32_t>(Rec("unanimous_team_max"));
 	v.largeNo = static_cast<int32_t>(Rec("large_team_no_allowed"));
 	v.recallForbidden = MatchFacts::Option("recall_forbidden") == "1";
+}
+
+// MCH-002 v6 R7: an army is abandoned when its last player has left. With the disconnect army-control choice and an
+// allied human still in, the allies take it over and it lives on; otherwise it is defeated at once. Every army is asked
+// again at each leaving, so a taken-over army falls when its last ally leaves too
+void MatchEnd::Left() {
+	if (gs->GetLuaSimFrame() <= 0 || state.endingAt) return;   // before the start the lobby decides; a decided match stays
+	const auto Commanded = [](int32_t t, bool now) {           // by a connected player, or (!now) by any player ever
+		for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
+			const CPlayer* c = playerHandler.Player(p);
+			if ((c->active || !now) && !c->spectator && c->team == t) return true;
+		}
+		return false;
+	};
+	const std::vector<int32_t> teams(state.inPlay.begin(), state.inPlay.end());
+	for (const int32_t team : teams) {
+		if (state.inPlay.count(team) == 0 || !Commanded(team, false) || Commanded(team, true) || skirmishAIHandler.HasSkirmishAIsInTeam(team)) continue;
+		bool taken = false;
+		if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
+			for (const int32_t t : state.inPlay)
+				taken = taken || (t != team && teamHandler.AlliedTeams(team, t) && teamHandler.AlliedTeams(t, team) && Commanded(t, true));
+		}
+		if (taken) {
+			RelationsApi::Disconnected(team);
+			LOG("[MCH] army %d left: its allies take control, frame %d", team, gs->GetLuaSimFrame());
+		} else {
+			Asked(*this).book.Leave(team, gs->GetLuaSimFrame());
+		}
+	}
 }
 
 bool MatchEnd::AlliedVictory(int32_t team, bool on) {
@@ -457,6 +491,9 @@ void Note(const char* kind, int32_t frame, int32_t who) {
 bool Ending() {
 	const MatchEnd* r = MatchEnd::Find();
 	return r != nullptr && r->state.endingAt.has_value();
+}
+void PlayerLeft() {
+	if (MatchEnd* r = MatchEnd::Find()) r->Left();
 }
 } // namespace MatchEndApi
 

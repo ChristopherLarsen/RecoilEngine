@@ -167,6 +167,18 @@ void Relations::Tell(const Doors::Note& n) {
 	if (notes.size() < KEPT) notes.push_back(n);
 }
 
+void RelationsApi::Abandoned(int32_t team, int32_t f) {
+	Relations* r = Relations::Find();
+	if (r == nullptr) return;
+	const std::string how = MatchOptionsApi::Text("disconnect_share", "keep");
+	if (how == "keep") r->Defeated(team, f, how);
+	else r->Handover({static_cast<float>(f), team, how == "share"}, true);
+}
+
+void RelationsApi::Disconnected(int32_t team) {
+	if (Relations* r = Relations::Find()) r->state.disconnected.insert(team);
+}
+
 void RelationsApi::Defeated(int32_t team, int32_t f) {
 	if (Relations* r = Relations::Find()) r->Defeated(team, f, MatchOptionsApi::Text("share_on_defeat", "keep"));
 }

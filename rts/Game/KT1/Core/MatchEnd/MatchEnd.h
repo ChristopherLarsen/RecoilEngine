@@ -90,6 +90,7 @@ public:
 	const char* RequestRecall(int32_t team, int32_t f);
 	const char* Cast(int32_t team, bool yes, int32_t f);
 	bool Resign(int32_t team);
+	bool Leave(int32_t team, int32_t f);                                 // MCH-002 v6 R7: every player of it has left
 	void Frame(int32_t f, bool common, bool alliedVictory);
 	std::vector<int32_t> InPlay() const { return {s.inPlay.begin(), s.inPlay.end()}; }
 
