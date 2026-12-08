@@ -39,6 +39,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 #include "System/MathConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
@@ -499,6 +500,8 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 			const CCommandQueue& q = Doors::Queue(*u);
 			const bool backMove = !q.empty() && q.front().GetID() == Core::Orders::CUSTOM_WAYPOINT && q.front().GetNumParams() >= 3
 				&& q.front().GetParam(0) == static_cast<float>(m.bx) && q.front().GetParam(2) == static_cast<float>(m.bz);
+			LOG("[FRMDIAG] on f=%d el=%.2f id=%d backMove=%d front=%d n=%d x=%.1f bx=%.1f spd=%.2f", gs->GetLuaSimFrame(), double(elapsed), id, int(backMove),
+				q.empty() ? 0 : q.front().GetID(), q.empty() ? 0 : int(q.front().GetNumParams()), double(u->pos.x), double(m.bx), double(u->speed.x));   // DIAG R15
 			if (backMove && elapsed < g.speed.backupEndS) {
 				any = true;
 				continue;
@@ -512,6 +515,14 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 		return;
 	}
 	bool wanted = false;
+	if (elapsed < 8) {   // DIAG R15
+		for (size_t i = 0; i < lags.size(); ++i) {
+			const CUnit* u = Doors::Unit(lags[i].first);
+			LOG("[FRMDIAG] f=%d el=%.2f dist=%.2f share=%.2f end=%.2f n=%d id=%d own=%.2f slowest=%.2f excess=%.2f backs=%d", gs->GetLuaSimFrame(), double(elapsed),
+				double(g.speed.backupDistance), double(g.speed.backupPeakShare), double(g.speed.backupEndS), int(lags.size()), lags[i].first, double(owns[i]),
+				double(slowestSpeed), double(lags[i].second - place), u != nullptr ? int(InfoOf(*u).backs) : -1);
+		}
+	}
 	for (size_t i = 0; i < lags.size(); ++i) {
 		const CUnit* u = Doors::Unit(lags[i].first);
 		if (u != nullptr && F::BackupWanted(owns[i], slowestSpeed, lags[i].second - place, InfoOf(*u).backs, elapsed, g.speed)) wanted = true;
@@ -521,6 +532,7 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 		return;
 	}
 	g.backup = F::BACKUP_ON;
+	LOG("[FRMDIAG] start f=%d", gs->GetLuaSimFrame());   // DIAG R15
 	for (const auto& [id, lag] : lags) {
 		if (F::SlowestFar(lag - place)) continue;   // the trailing members come on; the formed part moves back
 		CUnit* u = Doors::Unit(id);
