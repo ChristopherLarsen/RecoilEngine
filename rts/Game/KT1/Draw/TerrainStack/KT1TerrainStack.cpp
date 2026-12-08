@@ -26,6 +26,7 @@
 #include <string>
 
 #include "Game/Camera.h"
+#include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
@@ -39,9 +40,12 @@
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Env/SkyLight.h"
 #include "Rendering/Env/SunLighting.h"
+#include "Rendering/Env/WaterRendering.h"
+#include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Shaders/Shader.h"
+#include "Rendering/SupComFogMask.h"
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
@@ -146,7 +150,8 @@ public:
 
 private:
 	struct Loc { GLint lightDir = -1, ambient = -1, diffuse = -1, density = -1, cameraPos = -1, shadowsOn = -1, mapSize = -1,
-	             shadowTex = -1, shadowMat = -1; bool mapSizeVec4 = false; };
+	             shadowTex = -1, shadowMat = -1, waterBase = -1, waterMin = -1, waterAbsorb = -1, infoTex = -1, infoGen = -1,
+	             infoMul = -1, infoOn = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
 
@@ -200,7 +205,7 @@ private:
 		const struct { const char* name; int unit; } samplers[] = {
 			{"layerTex", UNIT_LAYER}, {"layerNrm", UNIT_NORMAL}, {"maskTex0", UNIT_MASK0}, {"maskTex1", UNIT_MASK1},
 			{"topTex", UNIT_TOP}, {"mapNormalTex", UNIT_MAPNRM}, {"waterTex", UNIT_WATER}, {"shadowTex", UNIT_SHADOW},
-			{"heightMapTex", 1}};     // DESIGN: unit 1, where SupComLuaMapShadows binds the heightmap
+			{"heightMapTex", 1}, {"fogMaskTex", UNIT_FOG}};     // DESIGN: unit 1, where SupComLuaMapShadows binds the heightmap
 		for (const auto& s : samplers)
 			if (loc(s.name) >= 0) glUniform1i(loc(s.name), s.unit);
 		float tile[MAX_LAYERS] = {}, bump[MAX_LAYERS] = {};
@@ -231,6 +236,13 @@ private:
 		uniforms.mapSize = loc("mapSize");
 		uniforms.shadowTex = loc("shadowTex");
 		uniforms.shadowMat = loc("shadowMat");
+		uniforms.waterBase = loc("waterBaseColor");     // the SMF shader's water absorption inputs (SMFRenderState names)
+		uniforms.waterMin = loc("waterMinColor");
+		uniforms.waterAbsorb = loc("waterAbsorbColor");
+		uniforms.infoTex = loc("infoTex");               // the info overlay (line of sight, metal ...), as SMFFragProg HAVE_INFOTEX
+		uniforms.infoGen = loc("infoTexGen");
+		uniforms.infoMul = loc("infoTexIntensityMul");
+		uniforms.infoOn = loc("infoTexOn");
 		// mapSize: the WIP stage declares vec2; SupComLuaMapShadows sets a vec4 one (size, 1 / size)
 		GLint count = 0;
 		glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &count);
@@ -250,7 +262,7 @@ private:
 		System* s = installed;
 		if (s == nullptr || s->program == nullptr || prog == nullptr || prog->GetObjID() != s->program->GetObjID()) return;
 		BindTextures(s->tex, enable);
-		if (!enable) return;
+		if (!enable) { SupComFogMask::Unbind(UNIT_FOG); return; }
 		const Loc& u = s->uniforms;
 		const bool shadows = shadowHandler.ShadowsLoaded();
 		if (u.lightDir >= 0) glUniform4fv(u.lightDir, 1, &ISky::GetSky()->GetLight()->GetLightDir().x);
@@ -259,11 +271,26 @@ private:
 		if (u.density >= 0) glUniform1f(u.density, sunLighting->groundShadowDensity);
 		if (u.cameraPos >= 0) glUniform3fv(u.cameraPos, 1, &camera->GetPos()[0]);
 		if (u.shadowsOn >= 0) glUniform1f(u.shadowsOn, shadows ? 1.0f : 0.0f);
+		// the fog of war look (KT1 VisionFog), as SMFRenderState: the player camera only, not reflection or refraction
+		const bool fog = CCameraHandler::GetActiveCamera()->GetCamType() == CCamera::CAMTYPE_PLAYER && SupComFogMask::Bind(UNIT_FOG);
+		SupComFogMask::SetUniforms(prog, fog);
 		const float sx = static_cast<float>(mapDims.mapx * SQUARE_SIZE), sz = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
 		if (u.mapSize >= 0) {
 			if (u.mapSizeVec4) glUniform4f(u.mapSize, sx, sz, 1.0f / sx, 1.0f / sz);
 			else glUniform2f(u.mapSize, sx, sz);
 		}
+		if (u.waterBase >= 0) glUniform3fv(u.waterBase, 1, &waterRendering->baseColor[0]);
+		if (u.waterMin >= 0) glUniform3fv(u.waterMin, 1, &waterRendering->minColor[0]);
+		if (u.waterAbsorb >= 0) glUniform3fv(u.waterAbsorb, 1, &waterRendering->absorb[0]);
+		if (u.infoTex >= 0) {
+			glUniform1i(u.infoTex, UNIT_INFO);
+			glActiveTexture(GL_TEXTURE0 + UNIT_INFO);
+			glBindTexture(GL_TEXTURE_2D, enable ? infoTextureHandler->GetCurrentInfoTexture() : 0);
+			glActiveTexture(GL_TEXTURE0);
+		}
+		if (u.infoGen >= 0) glUniform2f(u.infoGen, 1.0f / (mapDims.pwr2mapx * SQUARE_SIZE), 1.0f / (mapDims.pwr2mapy * SQUARE_SIZE));
+		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
+		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
