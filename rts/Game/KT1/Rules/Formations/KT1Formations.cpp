@@ -497,8 +497,7 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 			CUnit* u = Doors::Unit(id);
 			F::HoldRecord& m = it->second;
 			const CCommandQueue& q = Doors::Queue(*u);
-			const bool backMove = !q.empty() && q.front().GetID() == Core::Orders::CUSTOM_WAYPOINT && q.front().GetNumParams() >= 3
-				&& q.front().GetParam(0) == static_cast<float>(m.bx) && q.front().GetParam(2) == static_cast<float>(m.bz);
+			const bool backMove = !q.empty() && static_cast<int32_t>(q.front().GetTag()) == m.btag;
 			if (backMove && elapsed < g.speed.backupEndS) {
 				any = true;
 				continue;
@@ -536,7 +535,11 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 		ground->KT1SetReverse(static_cast<float>(back) / GAME_SPEED);
 		const float bx = m.bx, bz = m.bz;
 		Give(*u, CMD_INSERT, {0.0f, static_cast<float>(Core::Orders::CUSTOM_WAYPOINT), static_cast<float>(INTERNAL_ORDER), bx, Height(bx, bz), bz}, ALT_KEY);
-		if (CUnit* again = Doors::Unit(id)) SetSpeed(*again, back);
+		if (CUnit* again = Doors::Unit(id)) {
+			const CCommandQueue& q = Doors::Queue(*again);
+			m.btag = q.empty() ? 0 : static_cast<int32_t>(q.front().GetTag());
+			SetSpeed(*again, back);
+		}
 	}
 }
 

@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: its order tag)
 constexpr int32_t BACKUP_NONE = 0, BACKUP_ON = 1, BACKUP_DONE = 2;   // a group's back-up (FRM-001 v9 R15)
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
