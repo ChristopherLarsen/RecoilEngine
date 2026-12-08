@@ -9,9 +9,6 @@
 // Reads:      features in view, team colours, the map marks' call-in
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
-#include <exception>
-#include <typeinfo>
-#include "System/Log/ILog.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
@@ -147,25 +144,13 @@ private:
 	// ---- drawing ----
 	void Screen() {
 		if (hidden) return;
-		// RND-003-K / RND-006: an exit 3 abort (uncaught exception, NDEBUG build) right after SetReclaim(true);
-		// name it in the log and keep the game running. The labels stay off once one throws.
-		try { Labels(); } catch (const std::exception& e) {
-			LOG_L(L_ERROR, "[HudOverlays] reclaim labels threw %s: %s; labels off", typeid(e).name(), e.what());
-			reclaim = false;
-		} catch (...) {
-			LOG_L(L_ERROR, "[HudOverlays] reclaim labels threw a non-std exception; labels off");
-			reclaim = false;
-		}
+		Labels();
 		Arrows();
 	}
 	void Labels() {
 		drawn = 0;
 		if (!Shown()) return;
-		static int traceLines = 0;   // diagnostic (RND-003-K exit 3 abort 0.25 s after SetReclaim(true)): the steps of each call, capped
-		const bool trace = traceLines < 4000;
-		if (trace) { traceLines++; LOG("[HudOverlays] labels: wrecks in view"); }
 		auto list = S::WrecksInView();
-		if (trace) { traceLines++; LOG("[HudOverlays] labels: %d wrecks, textsize next", int(list.size())); }
 		std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.metal > b.metal; });   // largest win under the cap
 		list.resize(std::min(list.size(), LABELS));
 		const auto size = ProfileString("textsize");
@@ -173,12 +158,10 @@ private:
 			constexpr float LIFT = 10.0f, SMALL = 10.0f, FAINT = 0.6f;   // PLACEHOLDER
 			const auto at = S::OnScreen({w->at.x, w->at.y + LIFT, w->at.z});
 			if (at.z >= 1.0f) continue;
-			if (trace) { traceLines++; LOG("[HudOverlays] labels: text %.1f at %.1f,%.1f,%.3f size %.1f", w->metal, at.x, at.y, at.z, C::TextPx(C::ReclaimSize(w->metal), Scale(), size)); }
 			HudDraw::Text(std::to_string(static_cast<int>(std::floor(w->metal + 0.5f))), at.x, at.y, C::TextPx(C::ReclaimSize(w->metal), Scale(), size),   // DESIGN: rounding
 				{0.85f, 0.95f, 0.75f, w->metal < SMALL ? FAINT : 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
 			++drawn;
 		}
-		if (trace) { traceLines++; LOG("[HudOverlays] labels: done, %d drawn", int(drawn)); }
 		HudDraw::End();
 	}
 	void Arrows() {
