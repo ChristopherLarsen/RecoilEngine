@@ -71,6 +71,10 @@ Num MedianLag(std::vector<Num> lags) {
 
 bool SlowestFar(Num excess) { return excess > FAR; }
 
+bool BackupWanted(Num ownSpeed, Num slowestSpeed, Num excess, bool kindBacks, Num elapsed, const SpeedValues& v) {
+	return kindBacks && v.backupDistance > 0 && v.backupPeakShare > 0 && elapsed < v.backupEndS && ownSpeed > slowestSpeed && excess > FAR;
+}
+
 bool NearerPlace(Num a, Num b, Num place) {
 	const Num da = a < place ? place - a : a - place, db = b < place ? place - b : b - place;
 	return da < db;

@@ -3764,6 +3764,13 @@ bool CGroundMoveType::UpdateOwnerSpeed(float oldSpeedAbs, float newSpeedAbs, flo
 }
 
 
+void CGroundMoveType::KT1SetReverse(float speed)
+{
+	const float own = (owner != nullptr) ? owner->unitDef->rSpeed : 0.0f;
+	canReverse = (speed > 0.0f) || (own > 0.0f);
+	maxReverseSpeed = (speed > 0.0f) ? speed : own / GAME_SPEED;
+}
+
 bool CGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
