@@ -3098,7 +3098,12 @@ void CGroundMoveType::HandleUnitCollisions(
 			if (isCollision) {
 				const float3 push = CalculatePushVector(colliderParams, collideeParams, allowUCO, separationVect, collider, collidee);
 				forceFromMovingCollidees += push;
-				if (collidee->IsMoving())
+				// supcom: AI-005-F (DESIGN, MOV-021 withdrawn; Reference question open): a companion moving the same way (velocity dot > 0) does not
+				// hold the collider in the MOV-021 R4 pushed state; two side-by-side movers held
+				// each other at speed 0. Switch SupComCompanionPush, default 1 (0 = old rule)
+				static const bool companionOn = SupComSimSwitch::Get("SupComCompanionPush", true);
+				const bool sameWay = companionOn && (collidee->speed.x * owner->speed.x + collidee->speed.z * owner->speed.z) > 0.0f;
+				if (collidee->IsMoving() && !sameWay)
 					supcomPushFromMovers += push; // supcom: MOV-021 R4 (SupComGroundMoveType)
 			} else if (!(standingMarginOn && standingNear)) {
 				// push units away from each other though they are not colliding.
