@@ -78,10 +78,16 @@ KT1_RATE_CASE("ORD-GUARD-FERRY", "a ferry marker's guard walks to the pack stand
 	KT1_CHECK(!PlanFerryGuard(f, p).move);      // inside the largest standoff: it stays
 	f.ux = 1200;
 	const FollowPlan plan = PlanFerryGuard(f, p);
-	// to the smallest, on its own side turned 0.9 rad (place 0; none straight in, the transport waits there)
-	KT1_CHECK(plan.move && plan.removeOwnFront && Near(plan.x, 1027.3508f) && Near(plan.z, 534.4664f));
+	// to the smallest, at its own fixed place (place 0: +x)
+	KT1_CHECK(plan.move && plan.removeOwnFront && Near(plan.x, 1044.0f) && Near(plan.z, 500.0f));
 	f.vx = 1;                                   // a marker does not move; no lead even if it did
-	KT1_CHECK(Near(PlanFerryGuard(f, p).x, 1027.3508f));
+	KT1_CHECK(Near(PlanFerryGuard(f, p).x, 1044.0f));
+	f.ux = 1000;                                // pushed out on another side: the same place, not one turned from there (case G)
+	f.uz = 300;
+	const FollowPlan again = PlanFerryGuard(f, p);
+	KT1_CHECK(again.move && Near(again.x, 1044.0f) && Near(again.z, 500.0f));
+	f.spread = 2;                               // another guard's place: +z
+	KT1_CHECK(Near(PlanFerryGuard(f, p).x, 1000.0f) && Near(PlanFerryGuard(f, p).z, 544.0f));
 }
 
 KT1_RATE_CASE("ORD-GUARD-RING", "a ringed guard settles at its place and walks back only when pushed away") {
