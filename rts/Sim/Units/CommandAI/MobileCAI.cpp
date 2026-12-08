@@ -627,6 +627,13 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		StopMoveAndFinishCommand();
 		return;
 	}
+	// KT1 hook: UI-GAP-024 R6, a ferry marker's guard stands where the orders rule puts it round the marker; the engine's own
+	// guard walk would draw every guard to the same ring and they push each other for good
+	if (KT1::Orders::IsFerryMarker(KT1::Doors::Now(), guardee->id)) {
+		StopMove();
+		NonMoving();
+		return;
+	}
 
 	constexpr int retaliationTimeout = 40;
 	const bool pushAttackCommand =
