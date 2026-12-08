@@ -856,7 +856,7 @@ void CGroundDecalHandler::Draw()
 				continue;
 			const float mx = (d.posTL.x + d.posTR.x + d.posBR.x + d.posBL.x) * 0.25f;
 			const float mz = (d.posTL.y + d.posTR.y + d.posBR.y + d.posBL.y) * 0.25f;
-			if (!camera->InView(float3(mx, CGround::GetHeightReal(mx, mz, false), mz), d.posTL.distance(d.posBR)))
+			if (!camera->InView(float3(mx, CGround::GetHeightReal(mx, mz, false), mz), d.posTL.Distance(d.posBR)))
 				continue;
 			treadDist.push_back((mx - eye.x) * (mx - eye.x) + (mz - eye.z) * (mz - eye.z));
 		}
