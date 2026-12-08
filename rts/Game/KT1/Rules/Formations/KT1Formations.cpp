@@ -39,6 +39,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 #include "System/MathConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
@@ -498,6 +499,9 @@ void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>&
 			F::HoldRecord& m = it->second;
 			const CCommandQueue& q = Doors::Queue(*u);
 			const bool backMove = !q.empty() && static_cast<int32_t>(q.front().GetTag()) == m.btag;
+			LOG("[FRMDIAG] on f=%d el=%.2f id=%d btag=%d tag=%d cmd=%d n=%d px=%.1f pz=%.1f x=%.1f bx=%.1f vx=%.2f hx=%.2f", gs->GetLuaSimFrame(), double(elapsed), id, m.btag,
+				q.empty() ? 0 : int(q.front().GetTag()), q.empty() ? 0 : q.front().GetID(), q.empty() ? 0 : int(q.front().GetNumParams()),
+				q.empty() ? 0.0 : double(q.front().GetParam(0)), q.empty() ? 0.0 : double(q.front().GetParam(2)), double(u->pos.x), double(m.bx), double(u->speed.x), double(u->frontdir.x));   // DIAG R15
 			if (backMove && elapsed < g.speed.backupEndS) {
 				any = true;
 				continue;
