@@ -542,6 +542,14 @@ void CMobileCAI::ExecuteFight(Command& c)
 	if (tempOrder) {
 		inCommand = CMD_FIGHT;
 		tempOrder = false;
+		// KT1 hook: ORD-004 v7 R12, R14: a patrolling unit whose fight ends within reach of the point it was approaching goes
+		// straight on to the next point from where it stands. DESIGN: the reach is the unit's weapon range (the reference
+		// tanks went on 2 to 6 short of the point, the frigates from where they fired)
+		if (c.IsInternalOrder() && c.GetNumParams() >= 3 && KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)
+				&& owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
+			StopMoveAndFinishCommand();
+			return;
+		}
 	}
 	if (c.GetNumParams() < 3) {
 		LOG_L(L_ERROR, "[MobileCAI::%s][f=%d][id=%d][#c.params=%d min=3]", __func__, gs->frameNum, owner->id, c.GetNumParams());
