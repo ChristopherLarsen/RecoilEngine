@@ -12,6 +12,7 @@
 #include "Lua/LuaHandle.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -41,6 +42,20 @@ bool DirectReclaim(const CUnit& builder, const CUnit& target) {
 		&& !c.IsInternalOrder();
 }
 
+// ORD-004 v6 R5: a patrolling builder's own reclaim of an enemy unit (system Orders' patrol work, an internal order in
+// front of the patrol)
+bool PatrolEnemyReclaim(const CUnit& builder, const CUnit& target) {
+	const auto& queue = builder.commandAI->commandQue;
+	if (queue.empty() || teamHandler.AlliedTeams(builder.team, target.team)) return false;
+	const ::Command& c = queue.front();
+	if (c.GetID() != CMD_RECLAIM || c.GetNumParams() != 1 || static_cast<int>(c.GetParam(0)) != target.id || !c.IsInternalOrder())
+		return false;
+	for (const ::Command& q : queue) {
+		if (q.GetID() == CMD_PATROL) return true;
+	}
+	return false;
+}
+
 // the builder works an area reclaim: its order (a point and radius) is in front, or right behind the step the engine
 // made from it
 bool AreaReclaim(const CUnit& builder) {
@@ -59,7 +74,8 @@ bool Living(const CUnit& builder, const CUnit& target) {
 	const int def = target.unitDef->id;
 	const bool reclaimable = def > 0 && def < static_cast<int>(defs.size())
 		&& defs[def].Has(Core::Orders::DefFlag::Reclaimable);
-	const bool taken = DirectReclaim(builder, target) || (target.beingBuilt && !AreaReclaim(builder));
+	const bool taken = DirectReclaim(builder, target) || PatrolEnemyReclaim(builder, target)
+		|| (target.beingBuilt && !AreaReclaim(builder));
 	return target.id == builder.id || !reclaimable || !taken;
 }
 
