@@ -9,6 +9,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <array>
+#include <cstdlib>
 #include <set>
 
 namespace KT1 {
@@ -87,7 +88,8 @@ private:
 	void Fit() {
 		band.reset();
 		if (Input::ConfigInt("KardashevStrategicZoom", 1) == 0) return;   // the stock camera
-		band = I::BandShare(Input::WindowWidth(), HudKit::ViewSize().height);
+		const auto px = M::Config("KardashevCamEdgeBand");   // CAM-004 R6: the band width is a setting
+		band = I::BandShare(Input::WindowWidth(), HudKit::ViewSize().height, px.empty()? I::BAND_PX: std::max(1.0f, std::strtof(px.c_str(), nullptr)));
 		Input::SetText(WIDTH, HudKit::Number(*band, "%.6f"));
 	}
 	void Block(bool on) {

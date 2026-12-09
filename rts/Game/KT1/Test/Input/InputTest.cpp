@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudKit/Strings.h"
 #include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Core/Input/CameraFeel.h"
+#include "Game/KT1/Core/Input/CameraPan.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Edge.h"
 #include "Game/KT1/Core/Input/Formation.h"
@@ -176,4 +177,17 @@ KT1_CASE("INPUT-TEXTS", "the localised lookup: plural forms, named and ordered a
 	KT1_CHECK(en.T("count", {{"n", "1"}}) == "1 unit" && en.T("count", {{"n", "0"}}) == "0 units");
 	KT1_CHECK(ru.T("count", {{"n", "21"}}) == "21a" && ru.T("count", {{"n", "3"}}) == "3b" && ru.T("count", {{"n", "11"}}) == "11c" && ru.T("count", {{"n", "112"}}) == "112c");
 	KT1_CHECK(ru.T("cap", {{"1", "3"}, {"2", "10"}}) == "3 of 10 used" && ru.T("none") == "[!none]" && en.T("none") == "none");
+}
+
+KT1_CASE("CAM-004-PAN", "pan speed follows the zoom, the drag grabs the ground and the focus stays inside its inset") {
+	KT1_CHECK(Near(PanRate(1.43f, 70, 1, 1), 100.1f));                  // R2
+	KT1_CHECK(Near(PanRate(1.43f, 70, 1, 4), 400.4f));                  // R3
+	const auto step = GrabDrag(300, 0, 90, 2400, 1.5707964f, 1);        // R5, case F: zoom / W per pixel, opposite
+	KT1_CHECK(Near(step.right, -11.25f) && Near(step.forward, 0));
+	KT1_CHECK(GrabDrag(0, 200, 113, 3840, 1.134f, 1).forward > 0);      // R12: down moves the focus up
+	KT1_CHECK(GrabDrag(300, 0, 90, 2400, 1.5707964f, -1).right > 0);    // R5: inverted
+	KT1_CHECK(Near(InsetClamp(-1000, 0, 300, 14, false), 14));          // R7, case G at zoom 70
+	KT1_CHECK(Near(InsetClamp(1000, 0, 300, 40, false), 260));          // zoom 200
+	KT1_CHECK(Near(InsetClamp(20, 0, 300, 200, false), 150));           // the insets meet
+	KT1_CHECK(Near(InsetClamp(20, 0, 300, 100, true), 150));            // case H: farthest zoom
 }

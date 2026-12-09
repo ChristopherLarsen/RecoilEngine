@@ -15,6 +15,8 @@
 
 #include "KardashevCamera.h"
 #include "Game/Camera/SupComCamFar.h"
+#include "Game/KT1/Core/Input/CameraPan.h"
+#include "Game/KT1/Core/Input/Edge.h"
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -34,6 +36,8 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <SDL_keyboard.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -42,6 +46,7 @@ CONFIG(float, KardashevCamWheelSensitivity).defaultValue(1.0f).minimumValue(0.1f
 CONFIG(float, KardashevCamPanSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera pan speed (keys, edge, middle-drag), times the default.");
 CONFIG(float, KardashevCamRotateSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera rotation speed, times the default.");
 CONFIG(bool,  KardashevCamInvertPan).defaultValue(false).description("supcom: KardashevCamera middle-drag pans the other way.");
+CONFIG(float, KardashevCamEdgeBand).defaultValue(KT1::Core::Input::BAND_PX).minimumValue(1.0f).maximumValue(100.0f).description("supcom: KardashevCamera edge scroll within this many pixels of the screen border.");
 
 // The fixed numbers of the camera. DESIGN (2026-10-29): chosen by us and tuned by feel and screenshots (docs/ui/camera.md
 // in the game repository); no outside numbers. The numbers the game tunes (proportions and pacing: limits, the curve, the
@@ -61,7 +66,7 @@ namespace kcam {
 	constexpr float KEY_ROT          = 1.5f;                    // modifier+keys (rad/s)
 	constexpr float DEFAULT_HEADING  = 0.0f;                    // the reset heading (north up)
 	// pan
-	constexpr int   EDGE_PX          = 2;                       // edge scroll only this close to the screen edge (pixels)
+	constexpr float PIN_U            = 0.999f;                  // from here the zoom counts as the farthest (the focus limits)
 	constexpr float PAN_TOL          = 1.0f;                    // a focus set further than this (elmos) is a move (ends tracking)
 	// terrain
 	constexpr int   CLEAR_SAMPLES    = 16;
@@ -114,7 +119,7 @@ CKardashevCamera::CKardashevCamera()
 	curU = tgtU = kcam::START_U;
 	fov = feel.fovNear;
 
-	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "ScrollWheelSpeed"});
+	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "KardashevCamEdgeBand", "ScrollWheelSpeed"});
 	ConfigUpdate();
 }
 
@@ -130,6 +135,7 @@ void CKardashevCamera::ConfigUpdate()
 	panSpeed = configHandler->GetFloat("KardashevCamPanSpeed");
 	rotSpeed = configHandler->GetFloat("KardashevCamRotateSpeed");
 	invertPan = configHandler->GetBool("KardashevCamInvertPan");
+	edgeBand = configHandler->GetFloat("KardashevCamEdgeBand");
 	scrollWheelSpeed = std::max(std::abs(configHandler->GetFloat("ScrollWheelSpeed")), 0.001f);
 }
 
@@ -249,10 +255,23 @@ void CKardashevCamera::KeyMove(float3 move)
 	}
 
 	// move.xy are seconds of key hold this frame
-	const float viewH = 2.0f * curDist * std::tan(fov * 0.5f * math::DEG_TO_RAD);
-	const float rate = viewH * feel.keyPan * panSpeed * (ms[CCamera::MOVE_STATE_FST]? feel.keyFast: 1.0f);
+	const float rate = KeyRate();
 	Pan(move.x * rate, move.y * rate);
 	Update();
+}
+
+// keys and edge, elmos per second. REQ CAM-004 v3 R2, R3 with panPerDist and ctrlFast set; else view heights per second
+float CKardashevCamera::KeyRate() const
+{
+	const bool* ms = camHandler->GetActiveCamera()->GetMovState();
+	// Ctrl is the engine's slow modifier, Shift its fast one
+	const bool fast = ms[(feel.ctrlFast > 0.0f)? CCamera::MOVE_STATE_SLW: CCamera::MOVE_STATE_FST];
+	const float mult = fast? feel.keyFast: 1.0f;
+
+	if (feel.panPerDist > 0.0f)
+		return KT1::Core::Input::PanRate(feel.panPerDist, curDist, panSpeed, mult);
+
+	return 2.0f * curDist * std::tan(fov * 0.5f * math::DEG_TO_RAD) * feel.keyPan * panSpeed * mult;
 }
 
 void CKardashevCamera::MouseMove(float3 move)
@@ -269,9 +288,20 @@ void CKardashevCamera::MouseMove(float3 move)
 		return;
 	}
 
-	// z is the engine's InvertMouse sign; a drag moves the same share of the view at any height
+	// z is the engine's InvertMouse sign
+	const float sign = move.z * (invertPan? -1.0f: 1.0f);
+
+	if (feel.dragGrab > 0.0f) {
+		const float longSide = std::max(globalRendering->viewSizeX, globalRendering->viewSizeY);
+		const auto step = KT1::Core::Input::GrabDrag(move.x, move.y, curDist, longSide, Elev(), sign);
+		Pan(step.right, step.forward);
+		Update();
+		return;
+	}
+
+	// a drag moves the same share of the view at any height
 	const float epp = 2.0f * curDist * std::tan(fov * 0.5f * math::DEG_TO_RAD) / std::max(1.0f, float(globalRendering->viewSizeY));
-	const float s = move.z * (invertPan? -1.0f: 1.0f) * epp * feel.dragPan * panSpeed;
+	const float s = sign * epp * feel.dragPan * panSpeed;
 	Pan(move.x * s, -move.y * s);
 	Update();
 }
@@ -279,19 +309,23 @@ void CKardashevCamera::MouseMove(float3 move)
 void CKardashevCamera::ScreenEdgeMove(float3 move)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// only within EDGE_PX of the window's edge, whatever EdgeMoveWidth says (Lua turns WindowedEdgeMove off over the HUD)
+	// only within the band at the window's edge, whatever EdgeMoveWidth says (KT1InputEdge turns the edge move off over the HUD)
+	// REQ CAM-004 v3 R6 (proposed-design) with edgeStrict set: not in a window, without focus or while a button is held
+	if (feel.edgeStrict > 0.0f) {
+		const bool windowed = !globalRendering->fullScreen && !globalRendering->borderless;
+		if (windowed || SDL_GetKeyboardFocus() == nullptr || mouse->ButtonPressed())
+			return;
+	}
 	const int x = mouse->lastx, y = mouse->lasty;
 	const int w = globalRendering->winSizeX, h = globalRendering->viewSizeY;
-	const float dx = (x < kcam::EDGE_PX)? -1.0f: ((x >= w - kcam::EDGE_PX)? 1.0f: 0.0f);
-	const float dy = (y < kcam::EDGE_PX)?  1.0f: ((y >= h - kcam::EDGE_PX)? -1.0f: 0.0f);
+	const int band = static_cast<int>(edgeBand);
+	const float dx = (x < band)? -1.0f: ((x >= w - band)? 1.0f: 0.0f);
+	const float dy = (y < band)?  1.0f: ((y >= h - band)? -1.0f: 0.0f);
 
 	if (dx == 0.0f && dy == 0.0f)
 		return;
 
-	const bool* ms = camHandler->GetActiveCamera()->GetMovState();
-	const float secs = globalRendering->lastFrameTime * 0.001f;
-	const float viewH = 2.0f * curDist * std::tan(fov * 0.5f * math::DEG_TO_RAD);
-	const float rate = viewH * feel.keyPan * panSpeed * (ms[CCamera::MOVE_STATE_FST]? feel.keyFast: 1.0f) * secs;
+	const float rate = KeyRate() * globalRendering->lastFrameTime * 0.001f;
 	Pan(dx * rate, dy * rate);
 	Update();
 }
@@ -484,6 +518,17 @@ bool CKardashevCamera::TrackFocus(float dt, float3& focus)
 
 float3 CKardashevCamera::ClampFocus(float3 p, float u) const
 {
+	// REQ CAM-004 v3 R7: with panInset set, the focus stays that share of the zoom distance inside each border and is
+	// the middle at the farthest zoom
+	if (feel.panInset > 0.0f) {
+		const float inset = DistOf(u) * ((Aspect() < 1.0f)? feel.panInsetPortrait: feel.panInset);
+		const bool pinned = u >= kcam::PIN_U;
+		p.x = KT1::Core::Input::InsetClamp(p.x, playRect.x, playRect.z, inset, pinned);
+		// R7: the same share for both z limits (the portrait one is x only)
+		p.z = KT1::Core::Input::InsetClamp(p.z, playRect.y, playRect.w, DistOf(u) * feel.panInset, pinned);
+		return p;
+	}
+
 	// inside the playable area; over the top of the range (phased in from centreFrom) only as far from its middle as keeps
 	// the view's ground footprint (north up, as seen from above) over the area, so the furthest view frames the whole area
 	// round its middle and a mid-range view is not pulled off the point it shows
@@ -699,6 +744,7 @@ void CKardashevCamera::GetState(StateMap& sm) const
 //   playX0 playZ0 playX1 playZ1        the playable rectangle (elmos; default the whole map)
 //   minDist margin elevNear elevFar fovNear fovFar shape centreFrom stepOut tau snap keyPan keyFast dragPan clearance
 //                                      the feel values (Feel in the header; angles in degrees), the game's own numbers
+//   panPerDist ctrlFast dragGrab panInset panInsetPortrait edgeStrict (CAM-004; 0: off)
 //   freeRotate                         1: the rotate modifier with drag or keys turns and the tilt modifier with the wheel
 //                                      tilts (stock-like free rotation); 0: neither (Lua's "rotate" and "tilt" still do)
 //   clearL clearR clearT clearB        screen insets (0..1) the furthest view keeps the map clear of (the HUD's panels)
@@ -755,6 +801,12 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		SetFeel("keyFast", feel.keyFast, 1.0f, 20.0f, 1.0f);
 		SetFeel("dragPan", feel.dragPan, 0.0f, 20.0f, 1.0f);
 		SetFeel("clearance", feel.clearance, 0.0f, 200.0f, 1.0f);
+		SetFeel("panPerDist", feel.panPerDist, 0.0f, 20.0f, 1.0f);
+		SetFeel("ctrlFast", feel.ctrlFast, 0.0f, 1.0f, 1.0f);
+		SetFeel("dragGrab", feel.dragGrab, 0.0f, 1.0f, 1.0f);
+		SetFeel("panInset", feel.panInset, 0.0f, 1.0f, 1.0f);
+		SetFeel("panInsetPortrait", feel.panInsetPortrait, 0.0f, 1.0f, 1.0f);
+		SetFeel("edgeStrict", feel.edgeStrict, 0.0f, 1.0f, 1.0f);
 		SetFeel("snap", feel.snap, 0.0001f, 0.5f, 1.0f);
 		if (Has("glideEase"))
 			feel.glideEase = sm["glideEase"] != 0.0f;

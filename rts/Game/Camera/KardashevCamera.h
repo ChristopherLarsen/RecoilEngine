@@ -77,6 +77,13 @@ private:
 		float keyFast    = 4.0f;                         // the fast modifier on the pan keys
 		float dragPan    = 0.5f;                         // middle-drag: view pixels per pointer pixel
 		float clearance  = 8.0f;                         // camera and its line to the focus stay this far above the ground
+		// CAM-004; 0 (a game that sends none) keeps the behaviour above
+		float panPerDist = 0.0f;                         // > 0: keys and edge pan this many zoom distances per second
+		float ctrlFast   = 0.0f;                         // 1: keyFast is on Ctrl and Shift does nothing
+		float dragGrab   = 0.0f;                         // 1: middle-drag keeps the ground under the pointer
+		float panInset   = 0.0f;                         // > 0: the focus stays this share of the distance inside the borders
+		float panInsetPortrait = 0.0f;                   // panInset for x in a portrait view
+		float edgeStrict = 0.0f;                         // 1: no edge scroll in a window, unfocused or with a button held
 		bool freeRotate  = false;                        // the engine's rotate and tilt modifiers turn and tilt (an option; the
 		                                                 // game's own look key turns through Lua either way)
 	};
@@ -94,6 +101,7 @@ private:
 	void Notches(float n, bool pointer);
 	void Tilt(float dElev);
 	void Pan(float dRight, float dFwd);
+	float KeyRate() const;
 	void ResetView();
 	void ZoomPop();
 	bool PointerGround(float3& g) const;
@@ -152,6 +160,7 @@ private:
 	float panSpeed = 1.0f;
 	float rotSpeed = 1.0f;
 	bool invertPan = false;
+	float edgeBand = 2.0f;        // KardashevCamEdgeBand (pixels)
 	float scrollWheelSpeed = 25.0f;
 };
 
