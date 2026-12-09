@@ -5,6 +5,7 @@
 #include "GroundMoveType.h"
 
 #include <array>
+#include <vector>
 #include <cstdint>
 
 /// the words of the footprint water line step (CSupComGroundMoveType::SnapWaterLine)
@@ -88,6 +89,8 @@ public:
 	float GetStepSpeed() const { return scSpeed; }
 	int GetStepPhase() const { return scPhase; }
 	bool GetStepBraking() const { return scBraking; }
+	/// KT1 hook: CMD-002 v4 R11: a new order holds the unit (braking if moving) for supcom_order_latency; called on the order
+	void HoldNewOrder();
 	int GetBlockedFrames() const { return scBlockedFrames; }
 	/// springsetting SupComExactGoal (synced Lua reads it: an order aimed at a point the footprint fits ends there)
 	static bool ExactGoalEnabled();
@@ -159,6 +162,12 @@ private:
 	/// advances the speed state over one frame; returns the distance travelled
 	float Advance(float topSpeed, float stopDist, bool stop);
 	float AdvanceBraking(float dt, float& dist);
+	/// KT1 hook: MOV-003 v6, CMD-002 v4 (supcom_ref_tick): the speed changes only once per reference tick
+	float AdvanceDiscrete(float topSpeed, float stopDist, bool stop);
+	/// the speed of the next braking tick (arrival: its constant phase down to the tail, then the tail; stop: down to one step, then the settle)
+	void NextBrakeTick(float& v, int& phase, float& tailBase, int& tailIdx, bool arrive) const;
+	/// the distance the whole braking sequence from speed v covers
+	float BrakeSequenceDist(float v, bool arrive) const;
 	void AdvanceDrive(float dt, float topSpeed, float& v, float& dist) const;
 
 	bool FootprintBlocked(const float3& pos) const;
@@ -259,6 +268,10 @@ private:
 	float inPlaceRate = 0.0f;    ///< heading units per frame while stopped or nearly stopped; 0 means none
 	float settleRate = 1.0f;     ///< per frame
 	float stopSpeed = 0.0f;      ///< elmos per frame
+	int refFrames = 0;           ///< supcom_ref_tick in frames; 0 = continuous speed changes
+	float tailFrom = 0.0f;       ///< supcom_arrival_tail_from: an arrival's constant braking ends at this fraction of the top speed (0: one step)
+	std::vector<float> tailRatios; ///< supcom_arrival_tail: an arrival's tail, each tick's speed over the last constant tick's
+	int latencyFrames = 0;       ///< supcom_order_latency (s) in frames
 	float blockedRestart = 0.0f; ///< fraction of the top speed
 	int restartDelay = 0;        ///< customParams supcom_blocked_restart_delay (s), in frames: dead time after a blocked step
 	bool blockedSinceMove = false;
@@ -327,6 +340,11 @@ private:
 	int scPhase = PHASE_REST;
 	int scDir = 1;               ///< +1 forwards, -1 backwards
 	bool scBraking = false;      ///< braking committed for the current order
+	int scTickLeft = 0;          ///< frames left of the current reference tick (supcom_ref_tick)
+	bool scArrive = false;       ///< the braking is an arrival (its tail), not a stop
+	float scTailBase = 0.0f;     ///< the last constant braking tick's speed
+	int scTailIdx = 0;
+	int latencyUntil = -1;       ///< the frame a held new order starts
 	bool scStopNow = false;      ///< stop order: brake at once
 	bool scRestart = false;      ///< the last step was blocked
 	float contactLift = 0.0f;    ///< elmos above the surface under the centre, set by AdjustPosToWaterLine

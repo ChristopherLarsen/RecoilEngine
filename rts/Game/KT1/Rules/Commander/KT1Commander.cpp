@@ -9,7 +9,8 @@
 // Lua:        Spring.KT1.Commander (CommanderLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
 //
-// Differences from the Lua: none intended. The latency and goal cell paths the design rule mov.click_orders turned off are left out.
+// Differences from the Lua: none intended. The order latency (CMD-002 v4 R11) is the move type's hold (supcom_order_latency), started here;
+// the goal cell is the order rules' goal_cell row (mov.click_orders lifted, owner 2026-12-09).
 // KT1 lint: allow direct-write the gadgets' writes; the rule has no check mode
 #pragma GCC optimize("fp-contract=off")
 
@@ -34,6 +35,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -257,7 +259,11 @@ bool Commander::MoveAllow(int32_t id, int32_t cmd, const std::vector<float>& par
 	if (Doors::ParamOf(*u, "cmd_arriving", 0.0f) == 1.0f) return true;
 	const CO::Move& v = state.values.move;
 	const float x = params[0], z = params[2];   // DESIGN: x, y, z
-	if (Sq(u->pos.x - x) + Sq(u->pos.z - z) > v.direct * v.direct) return true;
+	if (Sq(u->pos.x - x) + Sq(u->pos.z - z) > v.direct * v.direct) {
+		// KT1 hook: CMD-002 v4 R11 (owner 2026-12-09 lifts mov.click_orders): the order starts after the latency, braking meanwhile
+		if (CSupComGroundMoveType* mt = dynamic_cast<CSupComGroundMoveType*>(u->moveType)) mt->HoldNewOrder();
+		return true;
+	}
 	passing = true;                    // the engine counts a goal inside its arrival radius as reached: driven by its goal
 	Doors::Order(*u, CMD_STOP, {});
 	passing = false;

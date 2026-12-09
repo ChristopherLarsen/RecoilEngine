@@ -57,6 +57,15 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(wpFromCoast),
 	CR_MEMBER(settleRate),
 	CR_MEMBER(stopSpeed),
+	CR_MEMBER(refFrames),
+	CR_MEMBER(tailFrom),
+	CR_MEMBER(tailRatios),
+	CR_MEMBER(latencyFrames),
+	CR_MEMBER(scTickLeft),
+	CR_MEMBER(scArrive),
+	CR_MEMBER(scTailBase),
+	CR_MEMBER(scTailIdx),
+	CR_MEMBER(latencyUntil),
 	CR_MEMBER(blockedRestart),
 	CR_MEMBER(restartDelay),
 	CR_MEMBER(blockedSinceMove),
@@ -373,6 +382,25 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	// per second -> per frame; a missing settle means constant braking to rest
 	settleRate = std::max(1e-6f, CustomParam(ud, "supcom_settle_rate", 1e6f)) / GAME_SPEED;
 	stopSpeed = std::max(0.0f, CustomParam(ud, "supcom_stop_speed", 0.0f)) / GAME_SPEED;
+	// KT1 hook: MOV-003 v6 R1, R2, R4, CMD-002 v4 R1, R3 (pack G0-MOVE 8 [accept.brake_v7]): the speed changes once per reference tick;
+	// an arrival brakes at the constant rate down to tailFrom x the top speed, then follows its own tail; a stop brakes down to one
+	// step, then the settle of MOV-004 per tick
+	refFrames = std::max(0, int(CustomParam(ud, "supcom_ref_tick", 0.0f) * GAME_SPEED + 0.5f));
+	tailFrom = std::clamp(CustomParam(ud, "supcom_arrival_tail_from", 0.0f), 0.0f, 1.0f);
+	{
+		const auto it = ud->customParams.find("supcom_arrival_tail");
+		if (it != ud->customParams.end()) {
+			const std::string& s = it->second;
+			size_t i = 0;
+			while (i < s.size()) {
+				const size_t j = std::min(s.find(',', i), s.size());
+				tailRatios.push_back(std::max(0.0f, float(std::atof(s.substr(i, j - i).c_str()))));
+				i = j + 1;
+			}
+		}
+	}
+	// KT1 hook: CMD-002 v4 R11: a new order moves the unit for the first time this long after the order (braking meanwhile if moving)
+	latencyFrames = std::max(0, int(CustomParam(ud, "supcom_order_latency", 0.0f) * GAME_SPEED + 0.5f));
 	blockedRestart = std::max(0.0f, CustomParam(ud, "supcom_blocked_restart", 0.0f));
 	restartDelay = int(std::max(0.0f, CustomParam(ud, "supcom_blocked_restart_delay", 0.0f)) * GAME_SPEED + 0.5f);
 	// SupComTurnGo: reverse distance (elmos; 0 = the engine's own choice) and the move-off angle (degrees; 0 = off)
@@ -604,6 +632,9 @@ bool CSupComGroundMoveType::ArrivalAllowed() const
 
 float CSupComGroundMoveType::StoppingDistance(float v) const
 {
+	if (refFrames > 0)
+		return BrakeSequenceDist(v, true);
+
 	const float settleSpeed = std::max(decRate / settleRate, stopSpeed);
 	const auto settleDist = [&](float u) { return (u > stopSpeed)? ((u - stopSpeed) / settleRate): 0.0f; };
 
@@ -677,8 +708,134 @@ float CSupComGroundMoveType::AdvanceBraking(float dt, float& dist)
 	return t;
 }
 
+void CSupComGroundMoveType::HoldNewOrder()
+{
+	if (latencyFrames > 0)
+		latencyUntil = gs->frameNum + latencyFrames;
+}
+
+void CSupComGroundMoveType::NextBrakeTick(float& v, int& phase, float& tailBase, int& tailIdx, bool arrive) const
+{
+	const float step = decRate * refFrames;
+	const float eps = 1e-4f * std::max(maxSpeed, step);
+	const bool tail = arrive && !tailRatios.empty();
+
+	if (phase != PHASE_SETTLE) {
+		const float floor = tail? std::max(tailFrom * maxSpeed, step): step;
+
+		if (v - step >= floor - eps) {
+			v -= step;
+			phase = PHASE_BRAKE;
+			return;
+		}
+
+		phase = PHASE_SETTLE;
+		tailBase = v;
+		tailIdx = 0;
+	}
+
+	if (tail) {
+		if (tailIdx >= int(tailRatios.size())) {
+			v = 0.0f;
+			phase = PHASE_REST;
+			return;
+		}
+
+		v = tailBase * tailRatios[tailIdx++];
+	} else {
+		// the settle of MOV-004 per reference tick: the speed falls to exp(-settle_rate x tick) of the last
+		if (v <= stopSpeed) {
+			v = 0.0f;
+			phase = PHASE_REST;
+			return;
+		}
+
+		v *= math::exp(-settleRate * refFrames);
+	}
+
+	if (v <= 0.0f) {
+		v = 0.0f;
+		phase = PHASE_REST;
+	}
+}
+
+float CSupComGroundMoveType::BrakeSequenceDist(float v, bool arrive) const
+{
+	float d = 0.0f;
+	int phase = PHASE_BRAKE;
+	float base = 0.0f;
+	int idx = 0;
+
+	for (int i = 0; i < 4096 && phase != PHASE_REST && v > 0.0f; i++) {
+		NextBrakeTick(v, phase, base, idx, arrive);
+		d += v * refFrames;
+	}
+
+	return d;
+}
+
+float CSupComGroundMoveType::AdvanceDiscrete(float topSpeed, float stopDist, bool stop)
+{
+	// braking: a stop, or an arrival once its sequence would cover the distance left
+	if (!stop && !scBraking && stopDist != NO_STOP && scSpeed > 0.0f) {
+		// start at the frame that leaves the rest point nearest: the sequence from here against the distance left, within half a frame's travel
+		if (stopDist - BrakeSequenceDist(scSpeed, true) < 0.5f * scSpeed) {
+			scBraking = true;
+			scArrive = true;
+			scPhase = PHASE_BRAKE;
+			scTickLeft = 0;
+		}
+	}
+
+	if (stop || scBraking) {
+		if (scSpeed <= 0.0f) {
+			scSpeed = 0.0f;
+			scPhase = PHASE_REST;
+			return 0.0f;
+		}
+
+		if (scPhase == PHASE_DRIVE || scPhase == PHASE_REST) {
+			scPhase = PHASE_BRAKE;
+			scArrive = !stop;
+			scTickLeft = 0;
+		}
+
+		if (stop)
+			scArrive = false;
+
+		if (scTickLeft <= 0) {
+			NextBrakeTick(scSpeed, scPhase, scTailBase, scTailIdx, scArrive);
+			scTickLeft = refFrames;
+		}
+
+		scTickLeft--;
+		return scSpeed;
+	}
+
+	if (scPhase != PHASE_DRIVE) {
+		scPhase = PHASE_DRIVE;
+		scTickLeft = 0;
+	}
+
+	if (scTickLeft <= 0) {
+		if (scSpeed < topSpeed) {
+			scSpeed = std::min(topSpeed, scSpeed + accRate * refFrames);
+		} else if (scSpeed > topSpeed) {
+			scSpeed = std::max(topSpeed, scSpeed - decRate * refFrames);
+		}
+
+		scTickLeft = refFrames;
+	}
+
+	scTickLeft--;
+	return scSpeed;
+}
+
 float CSupComGroundMoveType::Advance(float topSpeed, float stopDist, bool stop)
 {
+	if (refFrames > 0)
+		return AdvanceDiscrete(topSpeed, stopDist, stop);
+
 	float dist = 0.0f;
 
 	if (stop || scBraking) {
@@ -2094,6 +2251,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		wpThrough = true;
 	}
 	bool stop = scStopNow && !wpCoast;
+	// KT1 hook: CMD-002 v4 R11: a held new order: at rest the unit waits, moving it brakes
+	const bool latencyHold = (latencyUntil >= 0 && gs->frameNum < latencyUntil);
+	if (latencyUntil >= 0 && !latencyHold)
+		latencyUntil = -1;
+	stop = stop || latencyHold;
 	bool wantReverse = false;
 
 	switch (setHeading) {
