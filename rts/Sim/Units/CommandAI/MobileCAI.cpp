@@ -31,6 +31,7 @@
 #include "System/EventHandler.h"
 #include "System/SpringMath.h"
 #include "System/StringUtil.h"
+#include <limits>
 #include <assert.h>
 
 #include "System/Misc/TracyDefs.h"
@@ -67,6 +68,24 @@ static bool KT1OnPatrol(const CCommandQueue& queue) {
 		if (c.GetID() == CMD_PATROL) return true;
 	}
 	return false;
+}
+
+// REQ ORD-004 v6 R8: how far the unit is from its patrol route, the closed path through the queue's patrol points;
+// the stock order line when the queue holds fewer than two
+static float KT1RouteSqDist(const CCommandQueue& queue, const float3& pos, const float3& a, const float3& b) {
+	float3 first, prev;
+	int n = 0;
+	float best = std::numeric_limits<float>::max();
+	for (const Command& c: queue) {
+		if (c.GetID() != CMD_PATROL || c.GetNumParams() < 3) continue;
+		const float3 p = c.GetPos(0);
+		if (n == 0) first = p;
+		else best = std::min(best, pos.SqDistance2D(ClosestPointOnLine(prev, p, pos)));
+		prev = p;
+		++n;
+	}
+	if (n < 2) return pos.SqDistance2D(ClosestPointOnLine(a, b, pos));
+	return std::min(best, pos.SqDistance2D(ClosestPointOnLine(prev, first, pos)));
 }
 
 CR_BIND_DERIVED(CMobileCAI ,CCommandAI , )
@@ -917,7 +936,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	const float kt1Limit = ((tempOrder || c.IsInternalOrder()) && orderTarget != nullptr && KT1OnPatrol(commandQue))
 		? KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now()) : 0.0f;
 	if (kt1Limit > 0.0f) {
-		if (owner->pos.SqDistance2D(ClosestPointOnLine(commandPos1, commandPos2, owner->pos)) > Square(kt1Limit)) {
+		if (KT1RouteSqDist(commandQue, owner->pos, commandPos1, commandPos2) > Square(kt1Limit)) {
 			StopMoveAndFinishCommand();
 			return;
 		}

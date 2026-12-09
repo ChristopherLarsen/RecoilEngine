@@ -137,7 +137,8 @@ bool Walk::NextUnitReclaim(int32_t now, World& world, Pending& out) {
 bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world) {
 	const CommandFacts c = world.Order(builder);
 	if (!c.any || !c.reclaim) return false;
-	const bool direct = c.params == 1 && c.first == static_cast<float>(target) && !c.internal;
+	// REQ ORD-004 v6 R5: the one-target reclaim a patrol gives counts as the player's
+	const bool direct = c.params == 1 && c.first == static_cast<float>(target) && (!c.internal || c.patrol);
 	return direct || (facts.exists && !facts.dead && facts.beingBuilt && !c.area);
 }
 

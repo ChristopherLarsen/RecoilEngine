@@ -125,6 +125,9 @@ CB::CommandFacts EngineWorld::Order(CB::UnitId unit) {
 		f.area = f.area || (q.GetID() == CMD_RECLAIM && q.GetNumParams() == AREA_PARAMS);
 		if (--look == 0) break;
 	}
+	for (const Command& q : Own(*u)) {
+		if (q.GetID() == CMD_PATROL) { f.patrol = true; break; }
+	}
 	return f;
 }
 

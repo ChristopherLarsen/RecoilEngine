@@ -144,8 +144,9 @@ struct CommandFacts {
 	int32_t params = 0;
 	float first = 0;               // the first parameter
 	bool area = false;             // an area reclaim is the first order, or behind the step the engine made from it
+	bool patrol = false;           // a patrol order is in the queue (REQ ORD-004 v6 R5: patrol reclaims enemy units)
 
-	template<class S> void Visit(S&& s) { s(any); s(reclaim); s(internal); s(params); s(first); s(area); }
+	template<class S> void Visit(S&& s) { s(any); s(reclaim); s(internal); s(params); s(first); s(area); s(patrol); }
 };
 
 struct FeatureFacts {
