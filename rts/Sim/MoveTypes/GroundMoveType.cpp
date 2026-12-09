@@ -190,6 +190,7 @@ CR_REG_METADATA(CGroundMoveType, (
 	CR_MEMBER(canReverse),
 	CR_MEMBER(useMainHeading),
 	CR_MEMBER(useRawMovement),
+	CR_MEMBER(rawFromFactory),
 	CR_MEMBER(pathingFailed),
 	CR_MEMBER(pathingArrived),
 	CR_MEMBER(positionStuck),
@@ -866,6 +867,12 @@ void CGroundMoveType::SlowUpdate()
 			StopEngine(false);
 
 	} else {
+		// supcom (AI-005-F, L17073): a unit that left the building factory on the raw exit move drove straight at a goal across the map (no
+		// path, so no way round terrain: stuck on a ridge for the rest of the order); out of the factory it takes a path
+		if (rawFromFactory && useRawMovement && progressState == Active && owner->exitFactoryId < 0) {
+			rawFromFactory = false;
+			StartMoving(goalPos, goalRadius);
+		}
 		if (progressState == Active) {
 			if (pathID != 0) {
 				if (idling) {
@@ -1010,6 +1017,7 @@ void CGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveGoalRad
 
 	useMainHeading = false;
 	useRawMovement = true;
+	rawFromFactory = false;
 
 	progressState = Active;
 
@@ -1031,6 +1039,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 		const float hx = f->xsize * (SQUARE_SIZE >> 1), hz = f->zsize * (SQUARE_SIZE >> 1);
 		if (math::fabs(owner->pos.x - f->pos.x) < hx && math::fabs(owner->pos.z - f->pos.z) < hz) {
 			StartMovingRaw(moveGoalPos, moveGoalRadius);
+			rawFromFactory = true;
 			return;
 		}
 	}
@@ -1075,6 +1084,7 @@ void CGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius) {
 
 	useMainHeading = false;
 	useRawMovement = false;
+	rawFromFactory = false;
 
 	progressState = Active;
 

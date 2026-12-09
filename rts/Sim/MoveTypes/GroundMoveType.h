@@ -326,6 +326,7 @@ private:
 	bool pushResistanceBlockActive = false;
 	bool canReverse = false;
 	bool useMainHeading = false;            /// if true, turn toward mainHeadingPos until weapons[0] can TryTarget() it
+	bool rawFromFactory = false;            /// supcom (FAC-002 v7 R13): the raw move is the exit from the building factory; it ends with a path once the unit is out (AI-005-F)
 	bool useRawMovement = false;            /// if true, move towards goal without invoking PFS (unrelated to MoveDef::allowRawMovement)
 	bool pathingFailed = false;
 	bool pathingArrived = false;
