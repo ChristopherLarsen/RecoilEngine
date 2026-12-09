@@ -311,6 +311,7 @@ void TargetingRule::RegisterSync() {
 			h.Add(id);
 			h.Add(state.gunner[slot].target);
 			h.Add(state.gunner[slot].nextScan);
+			h.Add(static_cast<int32_t>(state.gunner[slot].noticing));
 		}
 	});
 }

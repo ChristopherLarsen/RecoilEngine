@@ -11,7 +11,7 @@ using Registry::Writer;
 namespace {
 
 constexpr uint8_t LAST_REFUSAL = static_cast<uint8_t>(Refusal::CannotTarget);
-constexpr size_t UNIT_BYTES = 4 + MAX_UNIT_WEAPONS * 8 + 4 + 4 + (1 + 1 + 4) + (1 + 4 + 4);   // DESIGN: one unit record, the bytes PutUnit writes
+constexpr size_t UNIT_BYTES = 4 + MAX_UNIT_WEAPONS * 8 + 4 + 4 + (1 + 1 + 4) + (1 + 4 + 4 + 1);   // DESIGN: one unit record, the bytes PutUnit writes
 constexpr size_t SHOT_BYTES = 4 + 4 + 4;   // DESIGN: one shot, the bytes SaveTargeting writes
 constexpr size_t ID_BYTES = 4;   // DESIGN: one gunner id
 
@@ -26,6 +26,7 @@ void PutUnit(Writer& w, const TargetState& s, DenseIndex::Slot i) {
 	w.Bool(s.gunner[i].present);
 	w.I32(s.gunner[i].target);
 	w.I32(s.gunner[i].nextScan);
+	w.Bool(s.gunner[i].noticing);
 }
 
 bool GetUnit(Reader& r, TargetState& s, size_t k) {
@@ -44,6 +45,7 @@ bool GetUnit(Reader& r, TargetState& s, size_t k) {
 	s.gunner[slot].present = r.Bool();
 	s.gunner[slot].target = r.I32();
 	s.gunner[slot].nextScan = r.I32();
+	s.gunner[slot].noticing = r.Bool();
 	return r.Ok();
 }
 

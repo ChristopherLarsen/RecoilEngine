@@ -193,6 +193,7 @@ struct CommandGunner {
 	bool present = false;
 	int32_t target = NONE;
 	int32_t nextScan = 0;
+	bool noticing = false;   // found a target, waiting out the notice delay
 };
 
 struct FlightShot {
