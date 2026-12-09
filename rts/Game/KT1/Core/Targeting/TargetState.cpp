@@ -542,6 +542,7 @@ void RunCommandGuns(TargetState& s, const TargetingContext& c, int32_t step, Tar
 			if (!HDistUnits(world, u, g.target, d)) d = FAR;
 			if (!GunAcceptable(world, u, g.target) || d > GunRangeMax(c.params, world, u) * c.params.gunTrack) {
 				g.target = NONE;
+				g.noticing = false;
 				g.nextScan = step;
 			}
 		}
@@ -551,9 +552,18 @@ void RunCommandGuns(TargetState& s, const TargetingContext& c, int32_t step, Tar
 			&& !Internal(cmd.options, internal);
 		if (attackOrder || world.FireState(u) == 0 || world.Arriving(u)) {
 			g.target = NONE;
+			g.noticing = false;
 		} else if (g.target == NONE && step >= g.nextScan) {
-			g.target = GunScan(c, world, u);
-			g.nextScan = step + c.params.gunScanSteps;
+			// CMB-004 v6: the scan that finds a target only notices it; it is taken the notice delay later
+			const int32_t found = GunScan(c, world, u);
+			if (found != NONE && c.params.noticeSteps > 0 && !g.noticing) {
+				g.noticing = true;
+				g.nextScan = step + c.params.noticeSteps;
+			} else {
+				g.noticing = false;
+				g.target = found;
+				g.nextScan = step + c.params.gunScanSteps;
+			}
 		}
 		if (g.target != NONE && world.WeaponTarget(u, 1) != g.target) world.SetWeaponTarget(u, 1, g.target);
 	}

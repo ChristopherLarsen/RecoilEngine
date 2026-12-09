@@ -22,7 +22,7 @@
 
 namespace KT1::Core::Targeting {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveTargeting writes changes
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what SaveTargeting writes changes
 
 struct RuleSave {
 	bool atPlace = false;
