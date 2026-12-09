@@ -49,6 +49,7 @@ public:
 
 private:
 	std::vector<Core::Orders::OrderView> queue;
+	UnitId asking = Core::Orders::NO_UNIT;
 };
 
 struct Runtime {

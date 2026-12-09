@@ -46,6 +46,7 @@ void Save(Core::Registry::Writer& out) {
 	k.fightCheckS = turn.config.patrol.fight_check_s;
 	k.guardRadius = turn.guardRadius;
 	k.repairThreshold = turn.repairThreshold;
+	k.massGate = turn.massGate;
 	const Track::Values& v = turn.trackValues;
 	k.track = {v.arrivalMu, v.giveUpS, v.schedule, v.skipFarOrderFill, v.skipFarRefill, v.fillBudget, v.routeFollow,
 	           v.terrainDeforms};
@@ -72,6 +73,7 @@ bool Load(Core::Registry::Reader& in) {
 	LoadRings(k.rings);
 	turn.guardRadius = k.guardRadius;
 	turn.repairThreshold = k.repairThreshold;
+	turn.massGate = k.massGate;
 	const CO::TrackValuesSave& t = k.track;
 	turn.trackValues = {t.arrivalMu, t.giveUpS, t.schedule, t.skipFarOrderFill, t.skipFarRefill, t.fillBudget,
 	                    t.routeFollow, t.terrainDeforms};

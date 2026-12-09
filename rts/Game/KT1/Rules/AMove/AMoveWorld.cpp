@@ -3,6 +3,9 @@
 // stands for does. Unit lists leave out intel's fake units, as every Lua read does.
 
 #include "AMoveRuntime.h"
+#include "Game/KT1/Core/Orders/PatrolWork.h"
+#include "Game/KT1/Rules/Wrecks/WreckNames.h"
+#include "Sim/Misc/TeamHandler.h"
 
 #include <algorithm>
 #include <cstring>
@@ -138,25 +141,53 @@ bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
 }
 
 // Spring.GetUnitsInCylinder (by mid position), then the Lua's tests: same army, finished, not the builder
+namespace {
+
+// ORD-004 v5: what the builder's army may pick up now
+CO::PatrolWork WorkOf(const CUnit& u) {
+	if (!teamHandler.IsValidTeam(u.team)) return {};
+	const CTeam* t = teamHandler.Team(u.team);
+	const float share = t->resStorage.metal > 0.0f ? t->res.metal / t->resStorage.metal : 0.0f;
+	return CO::PatrolWorkFor(share, t->res.energy < 1.0f, Orders::Internal::Config().patrol.mass_gate);
+}
+
+} // namespace
+
 void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::vector<CA::Friend>& out) {
 	const CUnit* self = U(builder);
-	if (self == nullptr) return;
+	asking = builder;   // the reclaim question that may follow is this builder's
+	if (self == nullptr || !WorkOf(*self).repair) return;
 	const float r2 = radius * radius;
 	const float3 centre(x, 0.0f, z);
 	QuadFieldQuery q;
 	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *q.units) {
 		if (u->id == builder || u->allyteam != self->allyteam || u->beingBuilt || Fakes::Is(u)) continue;
-		if (u->midPos.SqDistance2D(centre) > r2) continue;
+		if (!CO::StandsStill(u->speed.x, u->speed.z) || u->midPos.SqDistance2D(centre) > r2) continue;
 		out.push_back({u->id, u->pos.x, u->pos.z, u->health, u->maxHealth});
 	}
 }
 
-// Spring.GetFeaturesInCylinder and GetFeatureResources
+// the wrecks, map objects and standing enemies the stores allow (Core/Orders/PatrolWork.h)
 void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& out) {
+	const CUnit* self = U(asking);
+	if (self == nullptr) return;
+	const CO::PatrolWork may = WorkOf(*self);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x, 0.0f, z), radius, false);
-	for (const CFeature* f : *q.features) out.push_back({f->id, f->pos.x, f->pos.z, f->resources.metal});
+	for (const CFeature* f : *q.features) {
+		if (f->def->reclaimable && (KT1::Wrecks::IsWreckDef(f->def->name) ? may.wrecks : may.objects))
+			out.push_back({f->id, f->pos.x, f->pos.z, f->resources.metal});
+	}
+	if (!may.wrecks) return;
+	QuadFieldQuery units;
+	quadField.GetUnitsExact(units, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	for (const CUnit* u : *units.units) {
+		if (u->allyteam == self->allyteam || Fakes::Is(u) || !u->unitDef->reclaimable) continue;
+		if (!CO::StandsStill(u->speed.x, u->speed.z) || !(u->losStatus[self->allyteam] & LOS_INLOS)) continue;
+		// DESIGN: an enemy is listed below the feature ids, so InsertStep's unit limit plus id names the unit
+		out.push_back({u->id - static_cast<int32_t>(unitHandler.MaxUnits()), u->pos.x, u->pos.z, 1.0f});
+	}
 }
 
 // Spring.RequestPath(moveDef, from, to, arrival radius) and GetPathWayPoints; the path is dropped at once

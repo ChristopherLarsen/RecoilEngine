@@ -72,6 +72,7 @@ public:
 		turn.fightCheckS = o.GetFloat("fight_check_interval", 0);
 		turn.guardRadius = o.GetFloat("guard_radius", 0);
 		turn.repairThreshold = o.GetFloat("patrol_repair_threshold", 0);
+		turn.massGate = o.GetFloat("patrol_mass_gate", 0);
 		turn.arrivalMu = o.GetFloat("arrival_radius", 0);
 		turn.giveUpS = o.GetFloat("give_up_time", 0);
 		turn.selfDestructS = o.GetFloat("selfdestruct_delay", 0);

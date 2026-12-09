@@ -48,6 +48,7 @@ struct Adapter {
 	// the actions
 	float guardRadius = 0;           // OV.ord.guard_radius, map units
 	float repairThreshold = 0;       // OV.ord.patrol_repair_threshold
+	float massGate = 0;              // OV.ord.patrol_mass_gate; 0: the config's
 	EngineActPort port;
 	Core::Orders::ActScratch scratch;
 	std::vector<ActRecord> acts;     // check: one per visit, in visit order

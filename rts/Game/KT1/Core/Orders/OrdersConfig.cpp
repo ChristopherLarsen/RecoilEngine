@@ -15,6 +15,7 @@ float* PlainMember(OrdersConfig& c, std::string_view key) {
 	} rows[] = {
 		{"patrol_check_interval", &c.patrol.patrol_check_s},
 		{"patrol_repair_threshold", &c.patrol.repair_threshold},
+		{"patrol_mass_gate", &c.patrol.mass_gate},
 		{"guard_check_interval", &c.guard.check_s},
 		{"load_time", &c.transport.load_s},
 		{"unload_time", &c.transport.unload_s},

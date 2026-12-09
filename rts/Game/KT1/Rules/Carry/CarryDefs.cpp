@@ -84,6 +84,8 @@ void Carry::LoadConfig(const LuaTable& t) {
 	config.need = Numbers(t.SubTable("need"));
 	config.use = Numbers(t.SubTable("use"));
 	config.lowFuel = t.GetFloat("low_fuel", 0);
+	config.patrolDockHealth = t.GetFloat("patrol_dock_health", 0);
+	config.patrolDockRadius = t.GetFloat("patrol_dock_radius", 0);   // map units
 	config.repairSteps = t.GetFloat("repair_steps", 1);
 	config.empty = {t.GetFloat("speed", 1), t.GetFloat("accel", 1), t.GetFloat("turn", 1)};
 	config.slotBig = t.GetFloat("slot_big", 1);
@@ -103,6 +105,8 @@ void Carry::LoadConfig(const LuaTable& t) {
 void Carry::ConfigValues(Data::Values& v) const {
 	v.Add("elmos_per_mu", MU);
 	v.Add("low_fuel", config.lowFuel);
+	v.Add("patrol_dock_health", config.patrolDockHealth);
+	v.Add("patrol_dock_radius", config.patrolDockRadius);
 	v.Add("repair_steps", config.repairSteps);
 	v.Add("speed", config.empty.speed);
 	v.Add("accel", config.empty.accel);

@@ -200,7 +200,7 @@ KT1_CASE("ORD-GUARD-FIXTURE", "a fixture overlays values by the Lua's keys on a 
 	KT1_CHECK(base.guard.check_s == 0.5f && WithFixture(base, "none").queue_min == 50);
 	KT1_CHECK_EQ(WithFixture(base, "").queue_min, 50);
 	OrdersConfig c;
-	for (const char* key: {"patrol_check_interval", "patrol_repair_threshold", "load_time", "unload_time", "drop_accuracy",
+	for (const char* key: {"patrol_check_interval", "patrol_repair_threshold", "patrol_mass_gate", "load_time", "unload_time", "drop_accuracy",
 	                       "selfdestruct_delay", "give_up_time", "fight_check_interval"})
 		KT1_CHECK_MSG(SetValue(c, key, 7), key);
 	AMoveConfig amove;

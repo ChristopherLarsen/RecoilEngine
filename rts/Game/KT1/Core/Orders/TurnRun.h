@@ -63,6 +63,8 @@ public:
 	virtual bool CanStand(int32_t defId, float x, float y, float z) = 0;            // TestMoveOrder
 	virtual bool ShieldHasRoom(UnitId unit) = 0;
 	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
+	virtual float MassShare(UnitId unit) = 0;              // the mass store of the unit's team, 0 to 1
+	virtual bool IsWreck(int32_t feature) = 0;
 	// the reclaimable features of the circle; `out` is cleared
 	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
 	virtual bool Ring(UnitId unit, RingView& out) = 0;     // a group guard's ring place; false: none
@@ -80,6 +82,7 @@ struct ActParams {
 	ReachParams reach;               // reach.trig is the caller's
 	float repairThreshold = 0;       // ORD-004 v1 R3
 	float repairEpsilon = 0;
+	float massGate = 0;
 	int32_t maxUnits = 0;            // reclaim parameters from here up name features
 };
 ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig& trig);   // needs Core::Rate

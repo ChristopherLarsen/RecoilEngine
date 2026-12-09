@@ -27,12 +27,13 @@
 
 namespace KT1::Core::Orders {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what OrdersSave writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what OrdersSave writes changes
 
 // Spring.KT1.Orders.Native's values as Orders' shared config took them (Rules/Orders OrdersInternal.h HandedValues)
 struct HandedSave {
 	float guardCheckS = 0, patrolCheckS = 0, fightCheckS = 0, repairThreshold = 0, arrivalMu = 0, selfDestructS = 0;
 	bool stepAll = false;
+	float massGate = 0;
 };
 
 // the move tracking's values (Rules/Orders KT1OrdersTrack.h Track::Values)
@@ -64,7 +65,7 @@ struct RuleSave {
 	bool taken = false;              // the engine gives the turn's and the tracking's orders
 	bool paramsStale = true;         // the step counts are made again from the values at the next step
 	float guardCheckS = 0, patrolCheckS = 0, fightCheckS = 0;   // the adapter's config over orders.json
-	float guardRadius = 0, repairThreshold = 0;
+	float guardRadius = 0, repairThreshold = 0, massGate = 0;
 	TrackValuesSave track;
 	bool hasState = false;           // a State follows the rule's part
 };

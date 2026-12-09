@@ -9,7 +9,7 @@
 // Lua (synced):
 //   Spring.KT1.Orders.Native(guardCheckS, patrolCheckS, fightCheckS, guardRadiusMu, repairThreshold, arrivalRadiusMu,
 //                            giveUpS, schedule, skipFarOrderFill, skipFarRefill, fillBudget, routeFollow, deforms,
-//                            selfDestructDelayS, stepAll, callsStep)
+//                            selfDestructDelayS, stepAll, callsStep, massGate)
 //       -> true when this engine now gives those orders (the gadget then stands its own parts down); false while a
 //       system it relies on is not on (AMove, Targeting, OrderRules); nothing without kt1_fam_orders. Call it at load,
 //       before the first unit, and again when a value changes (a fixture). callsStep: the caller runs Step each
@@ -203,6 +203,7 @@ constexpr int V_ARRIVAL = 6;         // DESIGN: Track::Values from here (KT1Orde
 constexpr int V_SELFD_S = 14;        // DESIGN: after them
 constexpr int V_STEP_ALL = 15;       // DESIGN
 constexpr int V_CALLS_STEP = 16;     // DESIGN
+constexpr int V_MASS_GATE = 17;      // DESIGN: optional
 
 void TakeValues(const Internal::TurnValues& v) {
 	if (!turn.taken) turn.config = Internal::Config();
@@ -211,8 +212,9 @@ void TakeValues(const Internal::TurnValues& v) {
 	turn.config.patrol.fight_check_s = v.fightCheckS;
 	turn.guardRadius = v.guardRadius;
 	turn.repairThreshold = v.repairThreshold;
+	turn.massGate = v.massGate;
 	turn.trackValues = {v.arrivalMu, v.giveUpS, v.schedule, v.skipFarOrderFill, v.skipFarRefill, v.fillBudget, v.routeFollow, v.terrainDeforms};
-	Internal::HandValues({v.guardCheckS, v.patrolCheckS, v.fightCheckS, v.repairThreshold, v.arrivalMu, v.selfDestructS, v.stepAll});
+	Internal::HandValues({v.guardCheckS, v.patrolCheckS, v.fightCheckS, v.repairThreshold, v.arrivalMu, v.selfDestructS, v.stepAll, v.massGate});
 	turn.paramsStale = true;
 }
 
@@ -246,6 +248,7 @@ void TimedAMove(const SimContext& context) {
 void DeriveParams() {
 	turn.config.guard.half_radius_mu = turn.guardRadius * HALF;
 	turn.config.patrol.repair_threshold = turn.repairThreshold;
+	if (turn.massGate > 0) turn.config.patrol.mass_gate = turn.massGate;
 	turn.params = CO::MakeTurnParams(turn.config);
 	actParams = CO::MakeActParams(turn.config, unitHandler.MaxUnits(), {TrigCos, TrigSin, TrigAtan2});
 	turn.paramsStale = false;
@@ -327,6 +330,7 @@ int LNative(lua_State* L) {
 	v.terrainDeforms = t.terrainDeforms;
 	v.selfDestructS = luaL_checkfloat(L, V_SELFD_S);
 	v.stepAll = lua_toboolean(L, V_STEP_ALL) != 0;
+	v.massGate = static_cast<float>(luaL_optnumber(L, V_MASS_GATE, 0));
 	if (!lua_toboolean(L, V_CALLS_STEP)) LOG_L(L_WARNING, "[KT1] Orders: the gadget does not call Step; the Lua keeps the turn");
 	lua_pushboolean(L, lua_toboolean(L, V_CALLS_STEP) && Take(v));
 	return 1;
@@ -382,6 +386,7 @@ void DryRun(const CO::TurnUnit& unit) {
 		// check mode: the intervals came with TurnBegin, the other values with it too
 		turn.config.guard.half_radius_mu = turn.guardRadius * HALF;
 		turn.config.patrol.repair_threshold = turn.repairThreshold;
+		if (turn.massGate > 0) turn.config.patrol.mass_gate = turn.massGate;
 		actParams = CO::MakeActParams(turn.config, unitHandler.MaxUnits(), {TrigCos, TrigSin, TrigAtan2});
 		turn.paramsStale = false;
 	}

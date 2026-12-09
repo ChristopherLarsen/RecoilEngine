@@ -3,6 +3,8 @@
 
 #include "TurnRun.h"
 
+#include "PatrolWork.h"
+
 #include <algorithm>
 
 #include "OrdersConfig.h"
@@ -15,6 +17,7 @@ namespace KT1::Core::Orders {
 namespace {
 
 constexpr int32_t FRONT = 1;         // DESIGN: entries read to see the front order
+constexpr int32_t ROUTE_ENTRIES = 64; // DESIGN: queue entries read for the patrol's corners
 constexpr uint8_t POINT = 3;         // DESIGN: a move's parameters, x y z
 
 DenseIndex::Slot SlotOf(const Actor& a, UnitId unit) { return a.state.SlotOf(unit); }
@@ -287,20 +290,76 @@ void ReachWork(Actor& a, const TurnUnit& unit, ReachAction action) {
 		a.state.stall[slot] = ReachStall{};
 }
 
-// ORD-004 v3 R5: the nearest reclaimable object in sight (DESIGN: v3 gives no distance), ties: feature id
-void PatrolReclaim(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
-	if (!def.Has(DefFlag::Reclaims) || !a.port.EnergyEmpty(unit))
+// ORD-004 v5 R6: the corners of the patrol, from the queue's patrol entries
+void PatrolRoute(Actor& a, UnitId unit) {
+	a.port.Queue(unit, ROUTE_ENTRIES, a.scratch.queue);
+	std::erase_if(a.scratch.queue, [](const OrderView& o) { return o.kind != CommandKind::Patrol || o.numParams < 3; });
+}
+
+// within `reach` of the patrol, taken as a closed line; a route of one point rules nothing out
+bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reach) {
+	if (route.size() < 2)
+		return true;
+	for (size_t i = 0; i < route.size(); ++i) {
+		const OrderView& p = route[i];
+		const OrderView& q = route[(i + 1) % route.size()];
+		const float dx = q.params[0] - p.params[0], dz = q.params[2] - p.params[2];
+		const float len = dx * dx + dz * dz;
+		const float t = len > 0 ? std::clamp(((x - p.params[0]) * dx + (z - p.params[2]) * dz) / len, 0.0f, 1.0f) : 0.0f;
+		if (DetMath::Dist2(x - p.params[0] - t * dx, z - p.params[2] - t * dz) <= reach)
+			return true;
+	}
+	return false;
+}
+
+// ORD-004 v5 R3 to R6: one job, the nearest of everything the stores allow (the builder's vision is its scan radius)
+void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
+	const bool repairs = def.Has(DefFlag::Repairs), reclaims = def.Has(DefFlag::Reclaims);
+	if (!repairs && !reclaims)
 		return;
+	const PatrolWork may = PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyEmpty(unit), a.params.massGate);
+	PatrolRoute(a, unit);
+	const std::vector<OrderView>& route = a.scratch.queue;
+	const float reach = def.vision;
 	Nearest best;
-	a.port.Reclaimable(me.x, me.z, def.vision, a.scratch.features);
-	for (const int32_t f: a.scratch.features) {
-		float x = 0, z = 0, radius = 0;
-		if (a.port.Feature(f, x, z, radius))
-			best.OfferByLowestId(f, DetMath::Dist2(me.x - x, me.z - z));
+	CommandKind kind = CommandKind::Repair;
+	int32_t param = 0;
+	const auto offer = [&](CommandKind k, int32_t p, float x, float z) {
+		if (!NearRoute(route, x, z, reach))
+			return;
+		const float d = DetMath::Dist2(me.x - x, me.z - z);
+		if (best.id != NO_UNIT && d >= best.distance)
+			return;
+		best.id = p;
+		best.distance = d;
+		kind = k;
+		param = p;
+	};
+	a.scratch.near.clear();
+	if ((repairs && may.repair) || (reclaims && may.wrecks))
+		a.port.InCylinder(me.x, me.z, def.vision, a.scratch.near);
+	for (const UnitId v: a.scratch.near) {
+		UnitView o;
+		if (v == unit || !a.port.Unit(v, o) || !StandsStill(o.vx, o.vz))
+			continue;
+		if (o.ally != me.ally) {
+			if (reclaims && may.wrecks && a.port.Seen(me.ally, v))
+				offer(CommandKind::Reclaim, v, o.x, o.z);
+		} else if (repairs && may.repair && !o.beingBuilt &&
+		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon)) {
+			offer(CommandKind::Repair, v, o.x, o.z);
+		}
+	}
+	if (reclaims && (may.wrecks || may.objects)) {
+		a.port.Reclaimable(me.x, me.z, def.vision, a.scratch.features);
+		for (const int32_t f: a.scratch.features) {
+			float x = 0, z = 0, radius = 0;
+			if ((a.port.IsWreck(f) ? may.wrecks : may.objects) && a.port.Feature(f, x, z, radius))
+				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z);
+		}
 	}
 	if (best.id != NO_UNIT)
-		InsertOnUnit(a, unit, CommandKind::Reclaim, a.params.maxUnits + best.id, OwnKind::Reclaim,
-		             a.params.maxUnits + best.id);
+		InsertOnUnit(a, unit, kind, param, kind == CommandKind::Repair ? OwnKind::Repair : OwnKind::Reclaim, param);
 }
 
 } // namespace
@@ -312,6 +371,7 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.reach.trig = trig;
 	p.repairThreshold = config.patrol.repair_threshold;
 	p.repairEpsilon = config.patrol.repair_epsilon;
+	p.massGate = config.patrol.mass_gate;
 	p.maxUnits = maxUnits;
 	return p;
 }
@@ -331,21 +391,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 			return;
 		}
 	}
-	Nearest best;
-	a.scratch.near.clear();
-	if (def->Has(DefFlag::Repairs))
-		a.port.InCylinder(me.x, me.z, def->vision, a.scratch.near);
-	for (const UnitId v: a.scratch.near) {
-		UnitView o;
-		if (v == unit || !a.port.Unit(v, o) || o.ally != me.ally || o.beingBuilt)
-			continue;
-		if (NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon))
-			best.OfferFirst(v, Gap(me, o));
-	}
-	if (best.id != NO_UNIT)
-		InsertOnUnit(a, unit, CommandKind::Repair, best.id, OwnKind::Repair, best.id);
-	else
-		PatrolReclaim(a, unit, me, *def);
+	PatrolBuild(a, unit, me, *def);
 }
 
 Task GuardTask(Actor& a, UnitId unit) {

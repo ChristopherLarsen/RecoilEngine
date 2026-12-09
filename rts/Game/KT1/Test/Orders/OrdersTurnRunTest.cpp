@@ -37,6 +37,8 @@ public:
 	bool shield = false;
 	bool refuse = false;             // inserts are refused
 	bool energyEmpty = false;
+	float massShare = 1;
+	std::vector<int32_t> wreckIds;
 	std::map<int32_t, std::pair<float, float>> features;
 
 	bool Unit(UnitId u, UnitView& out) override {
@@ -70,6 +72,8 @@ public:
 		return true;
 	}
 	bool EnergyEmpty(UnitId) override { return energyEmpty; }
+	float MassShare(UnitId) override { return massShare; }
+	bool IsWreck(int32_t f) override { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
 	void Reclaimable(float, float, float, std::vector<int32_t>& out) override {
 		out.clear();
 		for (const auto& [id, at]: features)
@@ -180,7 +184,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hol
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
-KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the nearest object only with no energy") {
+KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the nearest map object only with no energy and a full store") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
 	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
@@ -194,6 +198,24 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the neare
 	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
 	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1009"));
 	KT1_CHECK(rig.Own(2).kind == OwnKind::Reclaim);
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed and nothing is repaired; above it the other way") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.Put(3, DEF_TANK, 0, 120, 100, 50);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {200, 100};
+	rig.world.wreckIds = {6};
+	rig.world.massShare = 0.2f;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1006"));
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.massShare = 1;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {

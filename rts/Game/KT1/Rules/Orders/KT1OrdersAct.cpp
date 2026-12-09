@@ -2,6 +2,7 @@
 // KT1 ORDERS: see KT1OrdersAct.h. Each question is the engine form of the call ord_orders.lua makes.
 
 #include "KT1OrdersAct.h"
+#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include <algorithm>
 #include <string>
@@ -246,6 +247,18 @@ bool EngineActPort::ShieldHasRoom(CO::UnitId unit) {
 bool EngineActPort::EnergyEmpty(CO::UnitId unit) {
 	const CUnit* u = U(unit);
 	return u != nullptr && teamHandler.IsValidTeam(u->team) && teamHandler.Team(u->team)->res.energy < 1.0f;
+}
+
+float EngineActPort::MassShare(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	if (u == nullptr || !teamHandler.IsValidTeam(u->team)) return 0.0f;
+	const CTeam* t = teamHandler.Team(u->team);
+	return t->resStorage.metal > 0.0f ? t->res.metal / t->resStorage.metal : 0.0f;
+}
+
+bool EngineActPort::IsWreck(int32_t feature) {
+	const CFeature* f = featureHandler.GetFeature(feature);
+	return f != nullptr && Wrecks::IsWreckDef(f->def->name);
 }
 
 void EngineActPort::Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) {

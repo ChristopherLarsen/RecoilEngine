@@ -100,6 +100,7 @@ constexpr int ARG_PATROL_S = 4;      // DESIGN
 constexpr int ARG_FIGHT_S = 5;       // DESIGN
 constexpr int ARG_RADIUS = 6;        // DESIGN
 constexpr int ARG_THRESHOLD = 7;     // DESIGN
+constexpr int ARG_MASS_GATE = 8;     // DESIGN: optional
 constexpr int ARG_UNIT = 1;          // DESIGN: TurnRead's arguments
 constexpr int ARG_OWN_KIND = 2;      // DESIGN
 constexpr int ARG_OWN_TAG = 3;       // DESIGN
@@ -286,6 +287,7 @@ int LBegin(lua_State* L) {
 	if (!lua_isnoneornil(L, ARG_THRESHOLD)) {
 		turn.guardRadius = luaL_checkfloat(L, ARG_RADIUS);
 		turn.repairThreshold = luaL_checkfloat(L, ARG_THRESHOLD);
+		turn.massGate = static_cast<float>(luaL_optnumber(L, ARG_MASS_GATE, 0));
 		turn.paramsStale = true;
 	}
 	turn.walking = true;

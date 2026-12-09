@@ -91,6 +91,7 @@ private:
 	struct Config {   // gamedata/kt1/carry.lua; codes and kinds in lower case
 		std::vector<float> need, use;
 		float lowFuel = 0, repairSteps = 1, slotBig = 1;
+		float patrolDockHealth = 0, patrolDockRadius = 0;   // ORD-004 v5 R9; 0 health: off
 		Core::Carry::Empty empty;
 		std::map<int32_t, int32_t> sizeOfClass;
 		std::map<std::string, float> slotSize;
@@ -117,6 +118,7 @@ private:
 	void Penalise(int32_t a);
 	void Restore(int32_t a);
 	void LowDock(int32_t a);
+	void DamagedDock();
 	void FuelStep();
 	void FuelEvents();
 	void ServeQueues();

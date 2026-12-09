@@ -10,6 +10,8 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Map/Ground.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
@@ -188,6 +190,28 @@ void Carry::LowDock(int32_t a) {
 	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol stays behind it
 }
 
+// ORD-004 v5 R9: a badly damaged aircraft on patrol, with no enemy in its sight, goes to a pad near enough
+void Carry::DamagedDock() {
+	if (!(config.patrolDockHealth > 0)) return;
+	std::vector<int32_t> hurt;   // collected first: the order changes nothing in the list walked, but may later
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (!u->unitDef->canfly || u->beingBuilt || u->health > config.patrolDockHealth * u->maxHealth) continue;
+		if (state.Of(u->unitDef->id).fuelCap <= 0 || state.padOf.count(u->id) != 0 || FrontId(*u) != CMD_PATROL) continue;
+		hurt.push_back(u->id);
+	}
+	for (const int32_t a : hurt) {
+		const CUnit* u = Unit(a);
+		const int32_t pad = NearestPad(a);
+		if (pad < 0 || u->pos.distance2D(Unit(pad)->pos) > config.patrolDockRadius * MU) continue;
+		QuadFieldQuery q;
+		quadField.GetUnitsExact(q, u->pos - float3(u->losRadius, 0.0f, u->losRadius), u->pos + float3(u->losRadius, 0.0f, u->losRadius));
+		const bool enemy = std::any_of(q.units->begin(), q.units->end(), [u](const CUnit* o) {
+			return !teamHandler.AlliedTeams(u->team, o->team) && (o->losStatus[u->allyteam] & LOS_INLOS) != 0 && u->pos.distance2D(o->pos) <= u->losRadius;
+		});
+		if (!enemy) LowDock(a);
+	}
+}
+
 void Carry::FuelStep() {
 	std::map<int32_t, float> now;
 	for (const auto& [a, pad] : state.padOf) {
@@ -312,6 +336,7 @@ void Carry::PadsFrame(int32_t f) {
 	if (f % Core::Rate::Every(QUEUE_LOOK_S) == 0) {                           // a waiting aircraft whose dock order is gone leaves the queue
 		for (auto& [pad, w] : state.waiting)
 			std::erase_if(w, [](int32_t a) { const CUnit* u = Unit(a); return u == nullptr || FrontId(*u) != CMD_DOCK; });
+		DamagedDock();
 	}
 	for (const int32_t a : KeysOf(state.padOf)) if (Unit(a) == nullptr) Leave(a);   // R3
 	ServeQueues();
