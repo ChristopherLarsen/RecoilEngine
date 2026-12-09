@@ -196,7 +196,9 @@ void Carry::DamagedDock() {
 	std::vector<int32_t> hurt;   // collected first: the order changes nothing in the list walked, but may later
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (!u->unitDef->canfly || u->beingBuilt || u->health > config.patrolDockHealth * u->maxHealth) continue;
-		if (state.Of(u->unitDef->id).fuelCap <= 0 || state.padOf.count(u->id) != 0 || FrontId(*u) != CMD_PATROL) continue;
+		if (state.Of(u->unitDef->id).fuelCap <= 0 || state.padOf.count(u->id) != 0) continue;
+		const int32_t front = FrontId(*u);   // a patrol runs as an internal FIGHT in front of it
+		if (front != CMD_PATROL && front != CMD_FIGHT) continue;
 		hurt.push_back(u->id);
 	}
 	for (const int32_t a : hurt) {
