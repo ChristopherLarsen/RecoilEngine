@@ -17,6 +17,7 @@
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
