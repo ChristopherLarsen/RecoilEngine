@@ -912,17 +912,17 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(owner->unitDef->canAttack);
 
-	// limit how far away we fly based on our movestate
-	// KT1 hook: ORD-004 v6 R8, a patrolling ground unit follows its target at most the pursuit limit off its route
-	if (tempOrder && orderTarget != nullptr && KT1OnPatrol(commandQue)) {
-		const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
-		if (limit > 0.0f && owner->pos.SqDistance2D(ClosestPointOnLine(commandPos1, commandPos2, owner->pos)) > Square(limit)) {
+	// KT1 hook: ORD-004 v6 R8, a patrolling ground unit follows its target up to the pursuit limit off its route, in place
+	// of the move-state leash below
+	const float kt1Limit = ((tempOrder || c.IsInternalOrder()) && orderTarget != nullptr && KT1OnPatrol(commandQue))
+		? KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now()) : 0.0f;
+	if (kt1Limit > 0.0f) {
+		if (owner->pos.SqDistance2D(ClosestPointOnLine(commandPos1, commandPos2, owner->pos)) > Square(kt1Limit)) {
 			StopMoveAndFinishCommand();
 			return;
 		}
-	}
-
-	if (tempOrder && orderTarget != nullptr) {
+	} else if (tempOrder && orderTarget != nullptr) {
+		// limit how far away we fly based on our movestate
 		const float3& closestPos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos);
 
 		const float curTargetDist = LinePointDist(closestPos, commandPos2, orderTarget->pos);

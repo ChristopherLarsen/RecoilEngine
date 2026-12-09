@@ -3,6 +3,8 @@
 #include <cassert>
 
 #include "BuilderCAI.h"
+#include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
+#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
 #include "Game/SupComBuildSnap.h"
@@ -35,6 +37,14 @@
 
 #include "System/Misc/TracyDefs.h"
 
+
+// KT1 hook: ORD-004 R3, R5, a patrol order is in the queue
+static bool KT1OnPatrol(const CCommandQueue& queue) {
+	for (const Command& c: queue) {
+		if (c.GetID() == CMD_PATROL) return true;
+	}
+	return false;
+}
 
 CR_BIND_DERIVED(CBuilderCAI ,CMobileCAI , )
 
@@ -1308,8 +1318,12 @@ void CBuilderCAI::ExecuteFight(Command& c)
 
 	const float searchRadius = (owner->immobile ? 0.0f : (300.0f * owner->moveState)) + ownerBuilder->buildDistance;
 
+	// KT1 hook: ORD-004 v6 R3, R5, a patrolling builder's repair and reclaim come from system Orders (Core/Orders
+	// PatrolBuild, with the store gates), not from this search
+	const bool kt1Patrol = KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue);
+
 	// Priority 1: Repair
-	if (!reclaimEnemyOnlyMode && (ownerDef->canRepair || ownerDef->canAssist) && FindRepairTargetAndRepair(curPosOnLine, searchRadius, c.GetOpts(), true, resurrectMode)){
+	if (!kt1Patrol && !reclaimEnemyOnlyMode && (ownerDef->canRepair || ownerDef->canAssist) && FindRepairTargetAndRepair(curPosOnLine, searchRadius, c.GetOpts(), true, resurrectMode)){
 		tempOrder = true;
 		inCommand = CMD_STOP;
 
@@ -1322,7 +1336,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	}
 
 	// Priority 2: Resurrect (optional)
-	if (!reclaimEnemyOnlyMode && resurrectMode && ownerDef->canResurrect && FindResurrectableFeatureAndResurrect(curPosOnLine, searchRadius, c.GetOpts(), false)) {
+	if (!kt1Patrol && !reclaimEnemyOnlyMode && resurrectMode && ownerDef->canResurrect && FindResurrectableFeatureAndResurrect(curPosOnLine, searchRadius, c.GetOpts(), false)) {
 		tempOrder = true;
 		inCommand = CMD_STOP;
 
@@ -1335,7 +1349,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	}
 
 	// Priority 3: Reclaim / reclaim non resurrectable (optional) / reclaim enemy units (optional)
-	if (ownerDef->canReclaim && FindReclaimTargetAndReclaim(curPosOnLine, searchRadius, c.GetOpts(), recopt)) {
+	if (!kt1Patrol && ownerDef->canReclaim && FindReclaimTargetAndReclaim(curPosOnLine, searchRadius, c.GetOpts(), recopt)) {
 		tempOrder = true;
 		inCommand = CMD_STOP;
 
