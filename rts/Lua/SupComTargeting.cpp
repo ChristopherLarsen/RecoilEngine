@@ -40,6 +40,7 @@ namespace {
 struct WDef {
 	bool used = false;
 	int scan = 1;            // frames: max(1, s_to_frames(scan_interval)), from Lua
+	int notice = 0;          // frames between a scan finding a target and the gun taking it (CMB-004 v6 R1)
 	double track = 1.0;
 	bool retarget = false, direct = false;
 	double rangeMin = 0.0;   // elmos
@@ -58,6 +59,7 @@ struct Gun {
 	std::vector<std::pair<int, int>> skip; // (target, until frame)
 	bool hasSkip = false;
 	int skipEnd = 0;
+	bool noticing = false;   // a target was seen; the next scan takes it
 };
 
 int mode = 0;
@@ -379,11 +381,19 @@ void Visit(int uid, int f) {
 		}
 		if (over) {
 			g.target = -1;
+			g.noticing = false;
 			if (hold && f >= g.nextScan)
 				g.nextScan = f + HOLD_REST;
 		} else if (g.target < 0 && f >= g.nextScan) {
-			g.target = Scan(u, g, w, range, f, -1);
-			g.nextScan = f + w.scan;   // R1
+			const int c = Scan(u, g, w, range, f, -1);
+			if (c >= 0 && w.notice > 0 && !g.noticing) {
+				g.noticing = true;
+				g.nextScan = f + w.notice;
+			} else {
+				g.noticing = false;
+				g.target = c;
+				g.nextScan = f + w.scan;   // R1
+			}
 		}
 		if (apply && g.target >= 0) {
 			const SWeaponTarget& cur = wp->GetCurrentTarget();
@@ -548,6 +558,7 @@ int InitL(lua_State* L) {
 		WDef& w = wdefs[id];
 		w.used = true;
 		w.scan = std::max(1, (int)GetNumField(L, t, "scan", 1));
+		w.notice = std::max(0, (int)GetNumField(L, t, "notice", 0));
 		w.track = GetNumField(L, t, "track", 1.0);
 		w.rangeMin = GetNumField(L, t, "range_min", 0.0);
 		w.retarget = GetBoolField(L, t, "retarget");
@@ -640,6 +651,7 @@ void SupComTargeting::SetWeapon(int wd, const WeaponRules& r) {
 	WDef& w = wdefs[wd];
 	w.used = true;
 	w.scan = std::max(1, r.scan);
+	w.notice = std::max(0, r.notice);
 	w.track = r.track; w.rangeMin = r.rangeMin;
 	w.retarget = r.retarget; w.direct = r.direct;
 	w.air = r.air; w.surface = r.surface; w.under = r.under; w.seafloor = r.seafloor;
@@ -751,22 +763,22 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 1;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION = 2;   // DESIGN: bump when SaveState writes something else
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
-	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd);
+	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing);
 }
 void GetGun(std::istream& is, Gun& g) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
-	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);
+	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);
 	SIO::Put(os, w.air); SIO::Put(os, w.surface); SIO::Put(os, w.under); SIO::Put(os, w.seafloor); SIO::Put(os, w.above); SIO::Put(os, w.below); SIO::Put(os, w.noGround);
 }
 void GetWDef(std::istream& is, WDef& w) {
-	SIO::Get(is, w.used); SIO::Get(is, w.scan); SIO::Get(is, w.track); SIO::Get(is, w.retarget); SIO::Get(is, w.direct); SIO::Get(is, w.rangeMin);
+	SIO::Get(is, w.used); SIO::Get(is, w.scan); SIO::Get(is, w.notice); SIO::Get(is, w.track); SIO::Get(is, w.retarget); SIO::Get(is, w.direct); SIO::Get(is, w.rangeMin);
 	SIO::Get(is, w.air); SIO::Get(is, w.surface); SIO::Get(is, w.under); SIO::Get(is, w.seafloor); SIO::Get(is, w.above); SIO::Get(is, w.below); SIO::Get(is, w.noGround);
 }
 // a count read from a save: refused above the limit (a corrupt save stops with a content error, not an allocation failure)

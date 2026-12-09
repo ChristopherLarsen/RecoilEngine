@@ -98,6 +98,7 @@ struct TargetingParams {
 	int32_t skipSteps = 0;
 	float refTick = 0;
 	int32_t extraTicks = 0;
+	int32_t noticeSteps = 0;
 	float engageInset = 0;         // elmos
 	float overkillFactor = 0;
 	float lineSampleStep = 1, lineClearance = 0, lineFriendPad = 0;

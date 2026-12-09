@@ -52,6 +52,7 @@ struct TargetingConfig {
 	float tracking_factor_default = 1.1f;  // PLACEHOLDER REQ CMB-004 R3
 	float scan_interval_default_s = 0.4f;  // PLACEHOLDER REQ CMB-004 R1
 	int scan_extra_ticks = 2;              // PLACEHOLDER (DESIGN; SIM-RATE-001 withdrawn): reference ticks added to every scan delay
+	int notice_delay_ticks = 0;            // reference ticks between a scan finding a target and the weapon taking it; 0: none (REQ CMB-004 v6 R1)
 	float retarget_skip_s = 5.0f;          // DESIGN (2026-11-05): a target dropped on a failed check is passed over this long
 	float overkill_inflight_factor = 0;    // REQ CMB-024 v3: share of in-flight damage counted toward a kill; 0: off
 
@@ -81,6 +82,7 @@ struct TargetingConfig {
 		s.Field("tracking_factor_default", tracking_factor_default);
 		s.Field("scan_interval_default_s", scan_interval_default_s);
 		s.Field("scan_extra_ticks", scan_extra_ticks);
+		s.Field("notice_delay_ticks", notice_delay_ticks);
 		s.Field("retarget_skip_s", retarget_skip_s);
 		s.Field("overkill_inflight_factor", overkill_inflight_factor);
 		s.Field("hold_check_s", hold_check_s);

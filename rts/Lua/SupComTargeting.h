@@ -28,6 +28,7 @@ namespace SupComTargeting {
 	struct WeaponRules {
 		int scan = 1;                  // steps between scans (the Lua ScanFrames)
 		double track = 1.0, rangeMin = 0.0;
+		int notice = 0;
 		bool retarget = false, direct = false, air = false, surface = false, under = false, seafloor = false;
 		bool above = false, below = false, noGround = false;
 	};
