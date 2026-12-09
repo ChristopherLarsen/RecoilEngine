@@ -130,6 +130,7 @@ void TargetingRule::LoadConfig(const LuaTable& t) {
 	c.tracking_factor_default = t.GetFloat("tracking_factor_default", c.tracking_factor_default);
 	c.scan_interval_default_s = t.GetFloat("scan_interval_default_s", c.scan_interval_default_s);
 	c.scan_extra_ticks = t.GetInt("scan_extra_ticks", c.scan_extra_ticks);
+	c.notice_delay_ticks = t.GetInt("notice_delay_ticks", c.notice_delay_ticks);
 	c.retarget_skip_s = t.GetFloat("retarget_skip_s", c.retarget_skip_s);
 	c.overkill_inflight_factor = t.GetFloat("overkill_inflight_factor", c.overkill_inflight_factor);
 	c.line_sample_step = t.GetFloat("line_sample_step", c.line_sample_step);
@@ -182,6 +183,7 @@ void TargetingRule::SetUp() {
 void TargetingRule::ConfigValues(Data::Values& v) const {
 	v.Add("engage_inset_mu", config.engage_inset_mu);
 	v.Add("scan_extra_ticks", config.scan_extra_ticks);
+	v.Add("notice_delay_ticks", config.notice_delay_ticks);
 	v.Add("retarget_skip_s", config.retarget_skip_s);
 	v.Add("overkill_inflight_factor", config.overkill_inflight_factor);
 }

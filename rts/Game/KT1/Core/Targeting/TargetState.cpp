@@ -129,6 +129,7 @@ TargetingParams MakeTargetingParams(const TargetingConfig& config, const Command
 	p.stepsPerTick = std::max<int32_t>(1, static_cast<int32_t>(std::floor(config.ref_tick_s * fps + HALF)));
 	p.refTick = config.ref_tick_s;
 	p.extraTicks = config.scan_extra_ticks;
+	p.noticeSteps = config.notice_delay_ticks * p.stepsPerTick;
 	// Lua H.s_to_frames(s) = math.floor(s * H.FPS + 0.5)
 	p.skipSteps = static_cast<int32_t>(std::floor(config.retarget_skip_s * fps + HALF));
 	p.engageInset = config.engage_inset_mu * config.elmos_per_mu;   // H.mu

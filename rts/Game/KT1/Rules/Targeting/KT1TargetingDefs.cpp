@@ -149,6 +149,7 @@ void FeedEngineStep(const TG::TargetingDefs& defs, const TG::TargetingParams& p,
 		r.scan = TG::ScanSteps(p, w.scanInterval);
 		r.track = w.track;
 		r.rangeMin = w.rangeMin;
+		r.notice = p.noticeSteps;
 		r.retarget = w.retarget;
 		r.direct = w.direct;
 		r.air = w.reach.air;
