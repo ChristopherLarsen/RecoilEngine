@@ -542,14 +542,6 @@ void CMobileCAI::ExecuteFight(Command& c)
 	if (tempOrder) {
 		inCommand = CMD_FIGHT;
 		tempOrder = false;
-		// KT1 hook: ORD-004 v7 R12, R14: a patrolling unit whose fight ends within reach of the point it was approaching goes
-		// straight on to the next point from where it stands. DESIGN: the reach is the unit's weapon range (the reference
-		// tanks went on 2 to 6 short of the point, the frigates from where they fired)
-		if (c.IsInternalOrder() && c.GetNumParams() >= 3 && KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)
-				&& owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
-			StopMoveAndFinishCommand();
-			return;
-		}
 	}
 	if (c.GetNumParams() < 3) {
 		LOG_L(L_ERROR, "[MobileCAI::%s][f=%d][id=%d][#c.params=%d min=3]", __func__, gs->frameNum, owner->id, c.GetNumParams());
@@ -608,6 +600,16 @@ void CMobileCAI::ExecuteFight(Command& c)
 			SlowUpdate();
 			return;
 		}
+	}
+
+	// KT1 hook: ORD-004 v7 R12, R14: a patrolling unit standing after a fight within reach of the point it was approaching goes
+	// straight on to the next point from where it stands. DESIGN: "after a fight" is a shot in the last 2 s, the reach is the
+	// unit's weapon range (the reference tanks went on 2 to 6 short of the point, the frigates from where they fired)
+	if (c.IsInternalOrder() && KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)
+			&& owner->lastFireWeapon > 0 && gs->frameNum - owner->lastFireWeapon <= 2 * GAME_SPEED
+			&& owner->speed.SqLength2D() < 0.01f && owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
+		StopMoveAndFinishCommand();
+		return;
 	}
 
 	ExecuteMove(c);
@@ -1216,21 +1218,10 @@ void CMobileCAI::FinishCommand()
 	if (!commandQue[0].IsInternalOrder())
 		lastUserGoal = owner->pos;
 
-	// KT1 hook: ORD-004 v7 R12, R14 (see ExecuteFight): the fight an attack of the patrol ends
-	const bool kt1PatrolAttack = tempOrder && commandQue[0].GetID() == CMD_ATTACK
-		&& KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue);
-
 	tempOrder = false;
 
 	StopSlowGuard();
 	CCommandAI::FinishCommand();
-
-	if (kt1PatrolAttack && !commandQue.empty()) {
-		const Command& f = commandQue.front();
-		if (f.GetID() == CMD_FIGHT && f.IsInternalOrder() && f.GetNumParams() >= 3
-				&& owner->pos.SqDistance2D(f.GetPos(0)) <= Square(owner->maxRange))
-			CCommandAI::FinishCommand();
-	}
 
 	if (owner->unitDef->IsTransportUnit()) {
 		CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(owner->moveType);
