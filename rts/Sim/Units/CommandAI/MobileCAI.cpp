@@ -1216,10 +1216,21 @@ void CMobileCAI::FinishCommand()
 	if (!commandQue[0].IsInternalOrder())
 		lastUserGoal = owner->pos;
 
+	// KT1 hook: ORD-004 v7 R12, R14 (see ExecuteFight): the fight an attack of the patrol ends
+	const bool kt1PatrolAttack = tempOrder && commandQue[0].GetID() == CMD_ATTACK
+		&& KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue);
+
 	tempOrder = false;
 
 	StopSlowGuard();
 	CCommandAI::FinishCommand();
+
+	if (kt1PatrolAttack && !commandQue.empty()) {
+		const Command& f = commandQue.front();
+		if (f.GetID() == CMD_FIGHT && f.IsInternalOrder() && f.GetNumParams() >= 3
+				&& owner->pos.SqDistance2D(f.GetPos(0)) <= Square(owner->maxRange))
+			CCommandAI::FinishCommand();
+	}
 
 	if (owner->unitDef->IsTransportUnit()) {
 		CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(owner->moveType);
