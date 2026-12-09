@@ -42,6 +42,7 @@ public:
 	bool CanStand(int32_t defId, float x, float y, float z) override;
 	bool ShieldHasRoom(Core::Orders::UnitId unit) override;
 	float MassShare(Core::Orders::UnitId unit) override;
+	float EnergyShare(Core::Orders::UnitId unit) override;
 	bool IsWreck(int32_t feature) override;
 	bool EnergyEmpty(Core::Orders::UnitId unit) override;
 	void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) override;

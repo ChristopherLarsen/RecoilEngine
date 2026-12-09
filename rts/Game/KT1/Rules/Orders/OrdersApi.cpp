@@ -66,6 +66,12 @@ bool Refused(const SimContext& c, int unit) {
 	return Kept(unit, s, slot) && s->stripped[slot] != CO::NO_STEP && s->stripped[slot] >= c.frame - 1;
 }
 
+constexpr float ELMOS_PER_MU = 8.0f;   // DESIGN: 1 map unit = 8 elmos
+float PatrolPursuitLimit(const SimContext&) {
+	return Internal::State() != nullptr ? Internal::Config().patrol.pursuit_limit_mu * ELMOS_PER_MU : 0.0f;
+}
+bool PatrolGoesOn(const SimContext&) { return Internal::State() != nullptr; }
+
 Core::Orders::FireState DefaultFireState(const SimContext&, int) { return Core::Orders::FireState::Hold; }
 Core::Orders::FireState FireStateOf(const SimContext&, int unit) {
 	CO::State* s = nullptr;

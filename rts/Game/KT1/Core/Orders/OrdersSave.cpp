@@ -401,7 +401,7 @@ void SaveRule(const RuleSave& k, Writer& w) {
 	w.Bool(k.hasHanded);
 	const HandedSave& h = k.handed;
 	w.F32(h.guardCheckS); w.F32(h.patrolCheckS); w.F32(h.fightCheckS); w.F32(h.repairThreshold); w.F32(h.arrivalMu);
-	w.F32(h.selfDestructS); w.Bool(h.stepAll); w.F32(h.massGate);
+	w.F32(h.selfDestructS); w.Bool(h.stepAll); w.F32(h.massGate); w.F32(h.energyGate); w.F32(h.pursuitMu);
 	PutCount(w, k.accepts.size());
 	for (const std::string& a : k.accepts) w.Str(a);
 	PutCount(w, k.advance.size());
@@ -413,7 +413,7 @@ void SaveRule(const RuleSave& k, Writer& w) {
 	PutCount(w, k.rings.size());
 	for (const RingEntry& e : k.rings) { w.I32(e.unit); w.I32(e.ring.guarded); w.F32(e.ring.dx); w.F32(e.ring.dz); w.Bool(e.ring.settled); }
 	w.Bool(k.taken); w.Bool(k.paramsStale);
-	w.F32(k.guardCheckS); w.F32(k.patrolCheckS); w.F32(k.fightCheckS); w.F32(k.guardRadius); w.F32(k.repairThreshold); w.F32(k.massGate);
+	w.F32(k.guardCheckS); w.F32(k.patrolCheckS); w.F32(k.fightCheckS); w.F32(k.guardRadius); w.F32(k.repairThreshold); w.F32(k.massGate); w.F32(k.energyGate);
 	const TrackValuesSave& t = k.track;
 	w.F32(t.arrivalMu); w.F32(t.giveUpS);
 	w.Bool(t.schedule); w.Bool(t.skipFarOrderFill); w.Bool(t.skipFarRefill); w.Bool(t.fillBudget); w.Bool(t.routeFollow);
@@ -428,7 +428,7 @@ bool LoadRule(RuleSave& k, Reader& r, int32_t defCount, int32_t maxUnits) {
 	k.hasHanded = r.Bool();
 	HandedSave& h = k.handed;
 	h.guardCheckS = r.F32(); h.patrolCheckS = r.F32(); h.fightCheckS = r.F32(); h.repairThreshold = r.F32();
-	h.arrivalMu = r.F32(); h.selfDestructS = r.F32(); h.stepAll = r.Bool(); h.massGate = r.F32();
+	h.arrivalMu = r.F32(); h.selfDestructS = r.F32(); h.stepAll = r.Bool(); h.massGate = r.F32(); h.energyGate = r.F32(); h.pursuitMu = r.F32();
 	size_t n = 0;
 	if (!GetCount(r, n, defs, ID_BYTES)) return false;   // a string is its length and its bytes
 	k.accepts.assign(n, {});
@@ -456,6 +456,7 @@ bool LoadRule(RuleSave& k, Reader& r, int32_t defCount, int32_t maxUnits) {
 	k.guardCheckS = r.F32(); k.patrolCheckS = r.F32(); k.fightCheckS = r.F32(); k.guardRadius = r.F32();
 	k.repairThreshold = r.F32();
 	k.massGate = r.F32();
+	k.energyGate = r.F32();
 	TrackValuesSave& t = k.track;
 	t.arrivalMu = r.F32(); t.giveUpS = r.F32();
 	t.schedule = r.Bool(); t.skipFarOrderFill = r.Bool(); t.skipFarRefill = r.Bool(); t.fillBudget = r.Bool();

@@ -59,6 +59,7 @@ struct TurnValues {
 	bool schedule = true, skipFarOrderFill = true, skipFarRefill = true, fillBudget = true, routeFollow = true, terrainDeforms = false;
 	bool stepAll = false;
 	float massGate = 0;   // 0: the config's
+	float energyGate = 0, pursuitMu = 0;   // ORD-004 v6 R3, R8; 0: the config's
 };
 bool TakeTurn(const TurnValues& values);
 void StepTurn();                                       // one step's passes (Spring.KT1.Orders.Step)
@@ -82,6 +83,7 @@ struct HandedValues {
 	float guardCheckS, patrolCheckS, fightCheckS, repairThreshold, arrivalMu, selfDestructS;
 	bool stepAll;   // mod option ord_step_all
 	float massGate = 0;   // 0: the config's
+	float energyGate = 0, pursuitMu = 0;   // ORD-004 v6 R3, R8; 0: the config's
 };
 void HandValues(const HandedValues& values);
 void QueueValuesChanged();   // the waypoint step reads the config again

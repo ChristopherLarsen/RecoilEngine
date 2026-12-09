@@ -40,6 +40,11 @@ void GuardShields(const SimContext& context, std::vector<std::pair<int, int>>& o
 void ClearGuardShield(const SimContext& context, int builder);     // the economy drops a stale entry
 // GG.Ord.Refused: the engine's patrol or attack-move work was removed from this unit this step or the one before
 bool Refused(const SimContext& context, int unit);
+// ORD-004 v6 R8: how far a patrolling unit follows a target off its route, elmos; 0: no limit (system Orders off, or
+// none set)
+float PatrolPursuitLimit(const SimContext& context);
+// ORD-004 v6 R8: after a fight a patrolling unit goes on to its next patrol point, not back to where it left the route
+bool PatrolGoesOn(const SimContext& context);
 
 // ---- fire state (ORD-010 R1) ---------------------------------------------------------------------------------------
 

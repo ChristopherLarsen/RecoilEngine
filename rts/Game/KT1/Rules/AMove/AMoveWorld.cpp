@@ -144,12 +144,14 @@ bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
 // Spring.GetUnitsInCylinder (by mid position), then the Lua's tests: same army, finished, not the builder
 namespace {
 
-// ORD-004 v5: what the builder's army may pick up now
+// ORD-004 v6: what the builder's army may pick up now
 CO::PatrolWork WorkOf(const CUnit& u) {
 	if (!teamHandler.IsValidTeam(u.team)) return {};
 	const CTeam* t = teamHandler.Team(u.team);
 	const float share = t->resStorage.metal > 0.0f ? t->res.metal / t->resStorage.metal : 0.0f;
-	return CO::PatrolWorkFor(share, t->res.energy < 1.0f, Orders::Internal::Config().patrol.mass_gate);
+	const float energy = t->resStorage.energy > 0.0f ? t->res.energy / t->resStorage.energy : 0.0f;
+	const CO::PatrolConfig& c = Orders::Internal::Config().patrol;
+	return CO::PatrolWorkFor(share, energy, t->res.energy < 1.0f, c.mass_gate, c.energy_gate);
 }
 
 } // namespace
@@ -180,11 +182,11 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 		if (f->def->reclaimable && (KT1::Wrecks::IsWreckDef(f->def->name) ? may.wrecks : may.objects))
 			out.push_back({f->id, f->pos.x, f->pos.z, f->resources.metal});
 	}
-	if (!may.wrecks) return;
+	if (!may.enemies) return;
 	QuadFieldQuery units;
 	quadField.GetUnitsExact(units, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *units.units) {
-		if (u->allyteam == self->allyteam || Fakes::Is(u) || !u->unitDef->reclaimable) continue;
+		if (u->allyteam == self->allyteam || u->IsNeutral() || Fakes::Is(u) || !u->unitDef->reclaimable) continue;
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || !(u->losStatus[self->allyteam] & LOS_INLOS)) continue;
 		// DESIGN: an enemy is listed below the feature ids, so InsertStep's unit limit plus id names the unit
 		out.push_back({u->id - static_cast<int32_t>(unitHandler.MaxUnits()), u->pos.x, u->pos.z, 1.0f});

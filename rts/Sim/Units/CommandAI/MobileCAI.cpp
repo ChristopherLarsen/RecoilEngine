@@ -3,7 +3,7 @@
 
 #include "MobileCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
-#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click
+#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8)
 #include "Lua/SupComTargeting.h" // supcom
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -60,6 +60,14 @@ static float CalcTargetRadius(const CUnit* targetUnit, float minRadius, float ra
 }
 
 
+
+// KT1 hook: ORD-004 R8, a patrol order is in the queue
+static bool KT1OnPatrol(const CCommandQueue& queue) {
+	for (const Command& c: queue) {
+		if (c.GetID() == CMD_PATROL) return true;
+	}
+	return false;
+}
 
 CR_BIND_DERIVED(CMobileCAI ,CCommandAI , )
 CR_REG_METADATA(CMobileCAI, (
@@ -555,7 +563,9 @@ void CMobileCAI::ExecuteFight(Command& c)
 		CUnit* enemy = CGameHelper::GetClosestValidTarget(curPosOnLine, searchRadius, owner->allyteam, this);
 
 		if (enemy != nullptr) {
-			PushOrUpdateReturnFight();
+			// KT1 hook: ORD-004 v6 R8, a patrolling unit goes on to its next patrol point after the fight
+			if (!(KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)))
+				PushOrUpdateReturnFight();
 
 			// make the attack-command inherit <c>'s options
 			// NOTE: see AirCAI::ExecuteFight why we do not set INTERNAL_ORDER
@@ -903,6 +913,15 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	assert(owner->unitDef->canAttack);
 
 	// limit how far away we fly based on our movestate
+	// KT1 hook: ORD-004 v6 R8, a patrolling ground unit follows its target at most the pursuit limit off its route
+	if (tempOrder && orderTarget != nullptr && KT1OnPatrol(commandQue)) {
+		const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
+		if (limit > 0.0f && owner->pos.SqDistance2D(ClosestPointOnLine(commandPos1, commandPos2, owner->pos)) > Square(limit)) {
+			StopMoveAndFinishCommand();
+			return;
+		}
+	}
+
 	if (tempOrder && orderTarget != nullptr) {
 		const float3& closestPos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos);
 

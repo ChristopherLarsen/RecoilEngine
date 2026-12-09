@@ -2,6 +2,8 @@
 
 
 #include "AirCAI.h"
+#include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
+#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
 #include "Lua/SupComTargeting.h" // supcom
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
@@ -38,6 +40,14 @@ static CStrafeAirMoveType* GetStrafeAirMoveType(const CUnit* owner) {
 }
 
 
+
+// KT1 hook: ORD-004 R8, a patrol order is in the queue
+static bool KT1OnPatrol(const CCommandQueue& queue) {
+	for (const Command& c: queue) {
+		if (c.GetID() == CMD_PATROL) return true;
+	}
+	return false;
+}
 
 CR_BIND_DERIVED(CAirCAI, CMobileCAI, )
 CR_REG_METADATA(CAirCAI, (
@@ -366,7 +376,9 @@ void CAirCAI::ExecuteFight(Command& c)
 			const float3 pos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos + ofs);
 
 			if ((enemy = CGameHelper::GetClosestValidTarget(pos, 500.0f * owner->moveState, owner->allyteam, this)) != nullptr) {
-				PushOrUpdateReturnFight();
+				// KT1 hook: ORD-004 v6 R8, a patrolling aircraft goes on to its next patrol point after the fight
+				if (!(KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)))
+					PushOrUpdateReturnFight();
 
 				// make the attack-command inherit <c>'s options
 				commandQue.push_front(Command(CMD_ATTACK, c.GetOpts(), enemy->id));

@@ -16,6 +16,8 @@ float* PlainMember(OrdersConfig& c, std::string_view key) {
 		{"patrol_check_interval", &c.patrol.patrol_check_s},
 		{"patrol_repair_threshold", &c.patrol.repair_threshold},
 		{"patrol_mass_gate", &c.patrol.mass_gate},
+		{"patrol_energy_gate", &c.patrol.energy_gate},
+		{"patrol_pursuit_limit", &c.patrol.pursuit_limit_mu},
 		{"guard_check_interval", &c.guard.check_s},
 		{"load_time", &c.transport.load_s},
 		{"unload_time", &c.transport.unload_s},

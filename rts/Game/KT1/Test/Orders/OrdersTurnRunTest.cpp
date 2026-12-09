@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Core/Orders/TurnRun.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -38,6 +39,7 @@ public:
 	bool refuse = false;             // inserts are refused
 	bool energyEmpty = false;
 	float massShare = 1;
+	float energyShare = 1;
 	std::vector<int32_t> wreckIds;
 	std::map<int32_t, std::pair<float, float>> features;
 
@@ -73,6 +75,7 @@ public:
 	}
 	bool EnergyEmpty(UnitId) override { return energyEmpty; }
 	float MassShare(UnitId) override { return massShare; }
+	float EnergyShare(UnitId) override { return energyEmpty ? 0.0f : energyShare; }
 	bool IsWreck(int32_t f) override { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
 	void Reclaimable(float, float, float, std::vector<int32_t>& out) override {
 		out.clear();
@@ -216,6 +219,59 @@ KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed
 	rig.world.massShare = 1;
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the energy gate, enemies at any mass, no neutral") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.massGate = 0.77f;
+	rig.params.energyGate = 0.705f;
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.Put(3, DEF_TANK, 0, 120, 100, 50);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {200, 100};
+	rig.world.wreckIds = {6};
+	Actor a = rig.At(0);
+	const auto Fresh = [&]() { rig.state.own[rig.state.SlotOf(2)] = {}; rig.world.log.clear(); };
+	// at the gate (0.77) the nearer job, the repair, is taken; the wreck is allowed too
+	rig.world.massShare = 0.77f;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
+	KT1_CHECK(PatrolWorkFor(0.77f, 1, false, 0.77f, 0.705f).wrecks);
+	KT1_CHECK(!PatrolWorkFor(0.78f, 1, false, 0.77f, 0.705f).wrecks);
+	KT1_CHECK(!PatrolWorkFor(0.76f, 1, false, 0.77f, 0.705f).repair);
+	// energy at 0.70: no repair; the wreck below the gate is still reclaimed
+	Fresh();
+	rig.world.energyShare = 0.70f;
+	rig.world.massShare = 0.5f;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1006"));
+	// energy at 0.71 (open: the build repairs) and mass full: the repair
+	Fresh();
+	rig.world.energyShare = 0.71f;
+	rig.world.massShare = 1;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
+	// a standing enemy is reclaimed with the mass store full; a neutral one is not
+	rig.world.units.erase(3);
+	rig.world.features.clear();
+	rig.Put(5, DEF_TANK, 1, 140, 100);
+	rig.world.units[5].neutral = true;
+	Fresh();
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.units[5].neutral = false;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 5"));
+	// a rock below the gate is reclaimed, not above it
+	rig.world.units.erase(5);
+	rig.world.features[9] = {130, 100};
+	Fresh();
+	rig.world.massShare = 0.9f;
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.massShare = 0.5f;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {

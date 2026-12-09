@@ -33,6 +33,7 @@ struct UnitView {
 	bool beingBuilt = false;
 	bool dead = false;               // Spring.GetUnitIsDead
 	bool holdsFire = false;          // rules param fire_state is "hold"
+	bool neutral = false;            // a neutral unit (ORD-004 v6 R5: not reclaimed)
 };
 
 struct RingView {
@@ -64,6 +65,7 @@ public:
 	virtual bool ShieldHasRoom(UnitId unit) = 0;
 	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
 	virtual float MassShare(UnitId unit) = 0;              // the mass store of the unit's team, 0 to 1
+	virtual float EnergyShare(UnitId unit) = 0;            // the energy store of the unit's team, 0 to 1
 	virtual bool IsWreck(int32_t feature) = 0;
 	// the reclaimable features of the circle; `out` is cleared
 	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
@@ -83,6 +85,7 @@ struct ActParams {
 	float repairThreshold = 0;       // ORD-004 v1 R3
 	float repairEpsilon = 0;
 	float massGate = 0;
+	float energyGate = 0;            // ORD-004 v6 R3
 	int32_t maxUnits = 0;            // reclaim parameters from here up name features
 };
 ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig& trig);   // needs Core::Rate

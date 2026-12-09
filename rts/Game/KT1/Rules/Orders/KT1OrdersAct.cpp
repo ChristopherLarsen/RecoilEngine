@@ -161,6 +161,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	out.beingBuilt = u->beingBuilt;
 	out.dead = u->isDead;
 	out.holdsFire = HoldsFire(*u);
+	out.neutral = u->IsNeutral();
 	return true;
 }
 
@@ -254,6 +255,13 @@ float EngineActPort::MassShare(CO::UnitId unit) {
 	if (u == nullptr || !teamHandler.IsValidTeam(u->team)) return 0.0f;
 	const CTeam* t = teamHandler.Team(u->team);
 	return t->resStorage.metal > 0.0f ? t->res.metal / t->resStorage.metal : 0.0f;
+}
+
+float EngineActPort::EnergyShare(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	if (u == nullptr || !teamHandler.IsValidTeam(u->team)) return 0.0f;
+	const CTeam* t = teamHandler.Team(u->team);
+	return t->resStorage.energy > 0.0f ? t->res.energy / t->resStorage.energy : 0.0f;
 }
 
 bool EngineActPort::IsWreck(int32_t feature) {

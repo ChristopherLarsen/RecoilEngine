@@ -312,12 +312,13 @@ bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reac
 	return false;
 }
 
-// ORD-004 v5 R3 to R6: one job, the nearest of everything the stores allow (the builder's vision is its scan radius)
+// ORD-004 v6 R3 to R6: one job, the nearest of everything the stores allow (the builder's vision is its scan radius)
 void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
 	const bool repairs = def.Has(DefFlag::Repairs), reclaims = def.Has(DefFlag::Reclaims);
 	if (!repairs && !reclaims)
 		return;
-	const PatrolWork may = PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyEmpty(unit), a.params.massGate);
+	const PatrolWork may = PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyShare(unit), a.port.EnergyEmpty(unit),
+	                                     a.params.massGate, a.params.energyGate);
 	PatrolRoute(a, unit);
 	const std::vector<OrderView>& route = a.scratch.queue;
 	const float reach = def.vision;
@@ -336,14 +337,14 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		param = p;
 	};
 	a.scratch.near.clear();
-	if ((repairs && may.repair) || (reclaims && may.wrecks))
+	if ((repairs && may.repair) || (reclaims && may.enemies))
 		a.port.InCylinder(me.x, me.z, def.vision, a.scratch.near);
 	for (const UnitId v: a.scratch.near) {
 		UnitView o;
 		if (v == unit || !a.port.Unit(v, o) || !StandsStill(o.vx, o.vz))
 			continue;
 		if (o.ally != me.ally) {
-			if (reclaims && may.wrecks && a.port.Seen(me.ally, v))
+			if (reclaims && may.enemies && !o.neutral && a.port.Seen(me.ally, v))
 				offer(CommandKind::Reclaim, v, o.x, o.z);
 		} else if (repairs && may.repair && !o.beingBuilt &&
 		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon)) {
@@ -372,6 +373,7 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.repairThreshold = config.patrol.repair_threshold;
 	p.repairEpsilon = config.patrol.repair_epsilon;
 	p.massGate = config.patrol.mass_gate;
+	p.energyGate = config.patrol.energy_gate;
 	p.maxUnits = maxUnits;
 	return p;
 }

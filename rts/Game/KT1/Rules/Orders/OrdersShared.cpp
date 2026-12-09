@@ -196,6 +196,8 @@ void HandValues(const HandedValues& v) {
 	config.patrol.fight_check_s = v.fightCheckS;
 	config.patrol.repair_threshold = v.repairThreshold;
 	if (v.massGate > 0) config.patrol.mass_gate = v.massGate;
+	if (v.energyGate > 0) config.patrol.energy_gate = v.energyGate;
+	if (v.pursuitMu > 0) config.patrol.pursuit_limit_mu = v.pursuitMu;
 	config.arrival_radius_mu = v.arrivalMu;
 	config.selfdestruct_delay_s = v.selfDestructS;
 	config.waypoint.step_all = v.stepAll;
@@ -234,7 +236,7 @@ void SaveShared(Core::Orders::RuleSave& out) {
 	const Shared& s = Data();
 	out.hasHanded = s.hasHanded;
 	const HandedValues& h = s.handed;
-	out.handed = {h.guardCheckS, h.patrolCheckS, h.fightCheckS, h.repairThreshold, h.arrivalMu, h.selfDestructS, h.stepAll, h.massGate};
+	out.handed = {h.guardCheckS, h.patrolCheckS, h.fightCheckS, h.repairThreshold, h.arrivalMu, h.selfDestructS, h.stepAll, h.massGate, h.energyGate, h.pursuitMu};
 	out.accepts = s.handedAccepts;
 	out.advance = s.handedAdvance;
 }
@@ -247,7 +249,7 @@ void LoadShared(const Core::Orders::RuleSave& in) {
 	s.defs.clear();
 	if (!in.hasHanded) return;
 	const Core::Orders::HandedSave& h = in.handed;
-	HandValues({h.guardCheckS, h.patrolCheckS, h.fightCheckS, h.repairThreshold, h.arrivalMu, h.selfDestructS, h.stepAll, h.massGate});
+	HandValues({h.guardCheckS, h.patrolCheckS, h.fightCheckS, h.repairThreshold, h.arrivalMu, h.selfDestructS, h.stepAll, h.massGate, h.energyGate, h.pursuitMu});
 }
 
 bool HandWaypointAdvance(int unitDefId, float elmos) {
