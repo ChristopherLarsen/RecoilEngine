@@ -28,6 +28,7 @@ constexpr int LA_5 = 5;   // DESIGN
 constexpr int LA_6 = 6;   // DESIGN
 constexpr int LA_7 = 7;   // DESIGN
 constexpr int LA_8 = 8;   // DESIGN
+constexpr int LA_9 = 9;   // DESIGN
 constexpr int SITE_FIELDS = 7;   // DESIGN: a watched site's fields (def, x, z, facing, tag, refused, building)
 
 // map_props: customParams.fixed_prop == "1" (MAP-001 v4 R1)
@@ -112,7 +113,12 @@ int PlacementRule::LCheck(lua_State* L) {
 	const CUnit* builder = lua_isnumber(L, LA_7) ? unitHandler.GetUnit(lua_toint(L, LA_7)) : nullptr;
 	const P::Reason why = r->Check(team, def, luaL_checkfloat(L, LA_3), luaL_checkfloat(L, LA_5), luaL_optint(L, LA_6, 0), builder,
 		lua_toboolean(L, LA_8) != 0);
-	if (why == P::Reason::NONE) lua_pushnil(L);
+	// a ninth argument true: the player's placement check, which another builder's queued site also refuses (BLD-001 v13 R2)
+	const int self = builder != nullptr ? builder->id : -1;
+	if (why == P::Reason::NONE && team >= 0 && lua_toboolean(L, LA_9) != 0 &&
+		r->QueuedOver(def, luaL_checkfloat(L, LA_3), luaL_checkfloat(L, LA_5), luaL_optint(L, LA_6, 0), team, [self](int id) { return id == self; }) != nullptr)
+		lua_pushstring(L, P::ReasonText(P::Reason::OVERLAPS));
+	else if (why == P::Reason::NONE) lua_pushnil(L);
 	else lua_pushstring(L, P::ReasonText(why));
 	return 1;
 }

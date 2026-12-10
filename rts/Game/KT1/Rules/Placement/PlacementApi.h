@@ -4,9 +4,12 @@
 #ifndef KT1_RULES_PLACEMENT_API_H
 #define KT1_RULES_PLACEMENT_API_H
 
+#include <functional>
 #include <vector>
 
 #include "Game/KT1/Core/Placement/DepositCells.h"
+
+struct Command;
 
 namespace KT1::Placement {
 
@@ -16,6 +19,9 @@ void SetPoints(const std::vector<Core::Placement::Deposit>& points, float cell);
 void GetPoints(std::vector<Core::Placement::Deposit>& points, float& cell);       // as set; the rule off: left as they are
 void PaysFeatureEnergy(bool on);
 void DropRecords();   // the list records nobody reads
+// BLD-001 v13 R2: the build order, queued by a builder of the team that skip does not name, whose site the structure would
+// overlap (the same kind on the same spot: an assist, not an overlap); nullptr: none. The player's placement check only
+const ::Command* OverQueuedSite(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip);
 
 } // namespace KT1::Placement
 

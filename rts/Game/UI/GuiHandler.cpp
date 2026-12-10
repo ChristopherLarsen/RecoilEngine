@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "GuiHandler.h"
 #include "SupComBuildPreview.h"
 #include "Game/SupComLocalView.h"
@@ -2276,6 +2277,10 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 				// TODO: maybe also check out-of-range for immobile builder?
 				if (!CGameHelper::TestUnitBuildSquare(buildInfos[0], feature, gu->myAllyTeam, false))
 					return defaultRet;
+				const BuildInfo& at = buildInfos[0];
+				if (KT1::Placement::OverQueuedSite(at.def->id, at.pos.x, at.pos.z, at.buildFacing, gu->myTeam,
+						[](int id) { return selectedUnitsHandler.selectedUnits.find(id) != selectedUnitsHandler.selectedUnits.end(); }) != nullptr)
+					return defaultRet;
 
 			}
 
@@ -3949,6 +3954,11 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 								cancelledBuildCommandTags[unitID].insert(cmd.GetTag());
 						}
 					}
+
+					// BLD-001 v13 R2: another builder's queued site blocks the ghost too
+					if (const Command* other = KT1::Placement::OverQueuedSite(bi.def->id, bi.pos.x, bi.pos.z, bi.buildFacing, gu->myTeam,
+							[](int id) { return selectedUnitsHandler.selectedUnits.find(id) != selectedUnitsHandler.selectedUnits.end(); }); other != nullptr)
+						buildCommands.push_back(*other);
 
 					if (unitDrawer->ShowUnitBuildSquare(bi, buildCommands)) {
 						glColor4f(0.7f, 1.0f, 1.0f, 0.4f);

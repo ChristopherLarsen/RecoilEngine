@@ -467,6 +467,21 @@ void PlacementRule::GivePoints(std::vector<P::Deposit>& points, float& cell) con
 	points = placementState.points;
 	cell = placementState.pointCell;
 }
+const ::Command* PlacementRule::QueuedOver(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) const {
+	if (!IsStructure(def) || !teamHandler.IsValidTeam(team)) return nullptr;
+	float bx = 0, bz = 0;
+	Snap(def, x, z, facing, bx, bz);
+	const P::Rect r = Rect(def, bx, bz, facing);
+	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) {
+		if (!u->unitDef->IsBuilderUnit() || u->commandAI == nullptr || skip(u->id)) continue;
+		Site s;
+		for (const ::Command& c : u->commandAI->commandQue) {
+			if (!BuildOrder(c, s) || (s.def == def && std::fabs(s.x - bx) < SAME && std::fabs(s.z - bz) < SAME)) continue;
+			if (P::Overlap(r, Rect(s.def, s.x, s.z, s.facing))) return &c;
+		}
+	}
+	return nullptr;
+}
 bool SiteRefused(int def, float x, float z, int facing) {
 	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
 	return r != nullptr && r->Enabled() && r->IsStructure(def) && r->Check(-1, def, x, z, facing, nullptr, false) != P::Reason::NONE;
@@ -489,6 +504,10 @@ void Placement::DropRecords() {
 	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->DropRecords();
 }
 bool Placement::SiteRefused(int def, float x, float z, int facing) { return PlacementImpl::SiteRefused(def, x, z, facing); }
+const ::Command* Placement::OverQueuedSite(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) {
+	const PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live();
+	return r != nullptr ? r->QueuedOver(def, x, z, facing, team, skip) : nullptr;
+}
 
 
 KT1_REGISTER_SYSTEM(Placement, 2400, PlacementImpl::PlacementRule)

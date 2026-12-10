@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iterator>
 #include <variant>
 
@@ -16,6 +17,8 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
@@ -176,6 +179,14 @@ bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vec
 	return TestMoveOrder(u->unitDef, x, CGround::GetHeightReal(x, z), z);
 }
 
+// another builder at work on this very site: it builds the same kind next, or guards the builder that does
+bool Helps(const CUnit& u, const CUnit& builder, int def) {
+	const auto& q = u.commandAI->commandQue;
+	if (q.empty()) return false;
+	if (q.front().GetID() == -def) return true;
+	return q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0 && static_cast<int>(q.front().GetParam(0)) == builder.id;
+}
+
 // the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1), and so does the builder itself
 Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder) {
 	Cleared out;
@@ -189,6 +200,7 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		P::SiteUnit r = Record(*u);
 		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
 		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
+		else if (builder != nullptr && u->team == team && !r.airborne && Helps(*u, *builder, def)) { r.idle = true; r.moving = false; }
 		out.units.push_back(r);
 	}
 	P::SortBlockers(site, team, out.units, out.b);
@@ -218,7 +230,43 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 	return out;
 }
 
-// ---------------------------------------------------------------------- props (BLD-001 R3, R4; MAP-001 R5; P2)
+// ---------------------------------------------------------------------- props (BLD-001 v13 R3, R4; MAP-001 R5; P2)
+// something in it the army can take
+bool PlacementRule::Reclaimable(const CFeature& f) const {
+	if (!f.def->reclaimable) return false;
+	return f.def->cost.metal > 0 || (f.def->cost.energy > 0 && placementState.paysFeatureEnergy);
+}
+
+// the builder reclaims the props under the site itself, one after another, before it starts; true: not clear yet.
+// A prop with nothing to take, or one still there after RECLAIM_TRIES orders, goes at once
+bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
+	CUnit* b = unitHandler.GetUnit(builder);
+	QuadFieldQuery q;
+	quadField.GetFeaturesExact(q, float3(site.x1 - MARGIN, 0.0f, site.z1 - MARGIN), float3(site.x2 + MARGIN, 0.0f, site.z2 + MARGIN));
+	std::vector<P::Prop> fs;
+	for (const CFeature* f : *q.features) fs.push_back(PropOf(*f));
+	std::vector<int> ids;
+	P::PropsToClear(site, fs, ids);
+	for (const int id : ids) {
+		const CFeature* f = featureHandler.GetFeature(id);
+		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !Reclaimable(*f)) continue;
+		const std::string key = "reclaim:" + std::to_string(id) + ":";
+		const auto it = placementState.waiting.find(builder);
+		const int tries = (it != placementState.waiting.end() && it->second.compare(0, key.size(), key) == 0)
+			? std::atoi(it->second.c_str() + key.size()) : 0;
+		if (tries >= RECLAIM_TRIES) continue;
+		if (!Check::MayWrite()) return true;
+		placementState.waiting[builder] = key + std::to_string(tries + 1);
+		LOG("[PLACE] builder %d reclaims %s under the %s site", builder, f->def->name.c_str(), DefName(def));
+		ListRecord rec;
+		rec.kind = 'c'; rec.unit = id; rec.def = def; rec.builder = builder; rec.text = f->def->name;
+		Note(std::move(rec));
+		Give(b, CMD_INSERT, {0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(id + unitHandler.MaxUnits())}, ALT_KEY);
+		return true;
+	}
+	return ClearProps(def, site, builder) > 0;
+}
+
 int PlacementRule::ClearProps(int def, const P::Rect& site, int builder) {
 	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
 	QuadFieldQuery q;
@@ -275,14 +323,14 @@ bool PlacementRule::SiteClearing(const CUnit& builder, const CFeature& f) const 
 
 // ---------------------------------------------------------------------- step 3: the Allow call-ins
 // AllowFeatureBuildStep(builderID, builderTeam, featureID, featureDefID, part): the builder AI's reclaim of a prop in front
-// of a build order becomes the site's clearing, with no yield
+// of a build order runs as a reclaim (BLD-001 v13 R3, R4); a prop with nothing to take goes at once
 bool PlacementRule::AllowFeatureBuildStep(lua_State* L, int first) {
 	const int builder = luaL_checkint(L, first);
 	const int feature = luaL_checkint(L, first + ARG_TEAM);
 	const CUnit* b = unitHandler.GetUnit(builder);
 	const CFeature* f = featureHandler.GetFeature(feature);
 	bool allow = true;
-	if (luaL_checkfloat(L, first + ARG_PARAMS) < 0 && b != nullptr && f != nullptr && SiteClearing(*b, *f)) {
+	if (luaL_checkfloat(L, first + ARG_PARAMS) < 0 && b != nullptr && f != nullptr && !Reclaimable(*f) && SiteClearing(*b, *f)) {
 		Site s;
 		if (BuildOrder(*std::next(b->commandAI->commandQue.begin()), s)) ClearProps(s.def, PlaceRect(s.def, s.x, s.z, s.facing), builder);
 		allow = false;   // no reclaim step: nothing is paid
@@ -376,18 +424,33 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		return false;
 	}
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
-	if (ClearProps(def, site, builder) > 0) return false;   // BLD-001 R3, R4
+	if (ReclaimProps(def, site, builder)) return false;   // BLD-001 v13 R3, R4
 	const Cleared c = ClearUnits(team, def, bx, bz, facing, unitHandler.GetUnit(builder));
+	if (!c.b.busy.empty()) {   // BLD-001 v13 R5: an own unit busy on the site is not moved: the order goes, no site
+		if (Check::MayWrite()) LOG("[PLACE] %s site dropped: %d own unit(s) busy on it", DefName(def), static_cast<int>(c.b.busy.size()));
+		placementState.waiting.erase(builder);
+		drop = true;
+		return false;
+	}
 	const P::Start what = P::Decide(c.units, c.b, c.plan);
 	if (what == P::Start::WAIT) {
 		const std::string key = std::to_string(def) + ":" + std::to_string(static_cast<int>(bx)) + ":" + std::to_string(static_cast<int>(bz));
 		const auto it = placementState.waiting.find(builder);
-		if (it == placementState.waiting.end() || it->second != key) {
-			placementState.waiting[builder] = key;
-			if (Check::MayWrite())
-				LOG("[PLACE] %s site waits for %d unit(s) of other armies, %d own being moved out", DefName(def),
-					static_cast<int>(c.b.others.size()), static_cast<int>(c.b.clearing.size() + c.plan.size()));
+		const bool same = it != placementState.waiting.end() && it->second.compare(0, key.size(), key) == 0 &&
+			(it->second.size() == key.size() || it->second[key.size()] == '@');
+		// "key@frame": since when another army's unit has held the site; the builder gives up (BLD-001 v13 R5)
+		const int since = (same && it->second.size() > key.size()) ? std::atoi(it->second.c_str() + key.size() + 1) : -1;
+		const bool others = !c.b.others.empty();
+		if (others && since >= 0 && gs->frameNum - since >= static_cast<int>(OTHERS_GIVEUP_S * GAME_SPEED)) {
+			if (Check::MayWrite()) LOG("[PLACE] %s site given up: another army's unit stayed on it", DefName(def));
+			placementState.waiting.erase(builder);
+			drop = true;
+			return false;
 		}
+		if (!same && Check::MayWrite())
+			LOG("[PLACE] %s site waits for %d unit(s) of other armies, %d own being moved out", DefName(def),
+				static_cast<int>(c.b.others.size()), static_cast<int>(c.b.clearing.size() + c.plan.size()));
+		placementState.waiting[builder] = others ? key + "@" + std::to_string(since >= 0 ? since : gs->frameNum) : key;
 		return false;
 	}
 	placementState.waiting.erase(builder);
