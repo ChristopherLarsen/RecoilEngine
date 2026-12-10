@@ -12,6 +12,7 @@
 // KT1 lint: allow direct-write the gadget's writes; the rule has no check mode
 #pragma GCC optimize("fp-contract=off")
 
+#include <algorithm>
 #include <vector>
 
 #include "Game/KT1/Core/PassHold/PassHoldState.h"
@@ -22,6 +23,8 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/OwnPass/OwnPassApi.h"
 #include "lib/lua/include/LuaInclude.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
@@ -38,6 +41,9 @@ namespace PH = Core::PassHold;
 namespace {
 
 constexpr const char* NAME = "PassHold";
+constexpr float STANDING = 0.05f;      // DESIGN: elmos a step below which the heavy one stands
+constexpr float BESIDE_GAP = 6.0f;     // DESIGN: elmos beyond the two half sizes it is sent to
+constexpr float BESIDE_RADIUS = 4.0f;  // DESIGN: how near that spot it stops
 
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 void SetBlocking(CUnit& u, bool blocking, bool solid) {   // SetUnitBlocking(u, blocking, solid)
@@ -115,12 +121,35 @@ private:
 			Doors::Order(u, queue[i].GetID(), params, i == 0 ? 0 : SHIFT_KEY);
 		}
 	}
+	// true: the heavy one still overlaps and has been sent just beside; the light one stays held meanwhile
+	bool StepBeside(CUnit& heavy, const CUnit& light) const {
+		const float need = static_cast<float>(std::max(heavy.xsize, heavy.zsize) + std::max(light.xsize, light.zsize)) * SQUARE_SIZE * 0.5f;
+		float3 away = heavy.pos - light.pos;
+		away.y = 0.0f;
+		const float d = away.Length2D();
+		if (d >= need) return false;
+		if (d > 1.0f) away = away / d;
+		else {
+			away = float3(-heavy.frontdir.x, 0.0f, -heavy.frontdir.z);
+			away.SafeNormalize2D();
+		}
+		const float3 goal = light.pos + away * (need + BESIDE_GAP);
+		heavy.moveType->StartMoving(goal, BESIDE_RADIUS, heavy.moveType->GetMaxSpeed());
+		return true;
+	}
 	void Release(std::vector<int32_t>& closed) {
 		const std::map<int32_t, PH::Hold> list = state.open;
 		for (const auto& [light, h] : list) {
 			CUnit* u = Doors::Unit(light);
+			CUnit* heavy = Doors::Unit(h.heavy);
 			// one that is given an order is released at once
-			if (!Apart(u, Doors::Unit(h.heavy)) && Doors::Queue(*u).empty()) continue;
+			if (u != nullptr && Doors::Queue(*u).empty()) {
+				// a heavy one that came to a stop on it steps off first: held until apart, the two would stay stacked for good
+				const bool parked = heavy != nullptr && Doors::Queue(*heavy).empty() && heavy->speed.w < STANDING &&
+					heavy->moveType->progressState != AMoveType::Active;
+				if (parked && StepBeside(*heavy, *u)) continue;
+				if (!parked && !Apart(u, heavy)) continue;
+			}
 			if (u != nullptr) Free(*u, h);
 			state.open.erase(light);
 			closed.push_back(light);
