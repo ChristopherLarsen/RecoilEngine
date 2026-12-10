@@ -18,6 +18,7 @@
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/UnitDef.h"
@@ -74,6 +75,9 @@ static constexpr float KT1_RECHASE_DRIFT_AIR = 1.96f * SQUARE_SIZE;
 // stops at max range; stopping when the weapon first reaches left it about a braking distance inside; the arrival itself runs
 // about 0.9 map units past the goal, L17710)
 static constexpr float KT1_CLOSE_IN_MARGIN = 0.0f;
+// MOV-PAR M-14: a ground attacker closing on a still target starts to brake so that it stops at this share of its max range
+// (the original stops at max range; braking only once the weapon reached left it about 2 map units inside: L17723)
+static constexpr float KT1_STOP_REACH = 0.99f;
 
 // MOV-PAR M-14: the ground close-in goal on the line from the attacker to the target, at the reach less the margin (never nearer
 // the target than its edge, as before for short weapons)
@@ -835,6 +839,17 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		SetGoal(owner->pos + away * (minRange - targetMidPosDist2D + SQUARE_SIZE * 2.0f), owner->pos, SQUARE_SIZE);
 		owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
 		return;
+	}
+
+	// MOV-PAR M-14: closing on a still target, a ground unit brakes in time to stop at about max range
+	if (const auto* gmt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType); gmt != nullptr && owner->moveState != MOVESTATE_HOLDPOS
+	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < 0.01f && owner->speed.w > 0.01f) {
+		const float stopAt = owner->maxRange * KT1_STOP_REACH;
+		if (targetMidPosDist2D > stopAt * 0.9f && targetMidPosDist2D - gmt->BrakingDistance() <= stopAt) {
+			StopMove();
+			owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
+			return;
+		}
 	}
 
 	assert(c.GetID() != CMD_MANUALFIRE || (!owner->weapons.empty() && owner->unitDef->canManualFire));
