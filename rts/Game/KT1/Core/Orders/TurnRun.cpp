@@ -328,8 +328,11 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	Nearest best;
 	CommandKind kind = CommandKind::Repair;
 	int32_t param = 0;
-	const auto offer = [&](CommandKind k, int32_t p, float x, float z) {
-		if (!NearRoute(route, x, z, reach))
+	// ORD-004 v12 R6 (CG-17): with the mass store below the gate, a builder that has left the route for a wreck goes on to
+	// the next wreck within its own scan radius (a chain), however far that lies from the route
+	const bool sweep = may.wrecks && route.size() >= 2 && !NearRoute(route, me.x, me.z, def.buildReach);
+	const auto offer = [&](CommandKind k, int32_t p, float x, float z, bool chain = false) {
+		if (!chain && !NearRoute(route, x, z, reach))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
@@ -360,8 +363,9 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 		a.port.Reclaimable(me.x, me.z, def.vision, a.scratch.features);
 		for (const int32_t f: a.scratch.features) {
 			float x = 0, z = 0, radius = 0;
-			if ((a.port.IsWreck(f) ? may.wrecks : may.objects) && a.port.Feature(f, x, z, radius))
-				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z);
+			const bool wreck = a.port.IsWreck(f);
+			if ((wreck ? may.wrecks : may.objects) && a.port.Feature(f, x, z, radius))
+				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, wreck && sweep);
 		}
 	}
 	if (best.id != NO_UNIT)
@@ -565,7 +569,12 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	float sx = 0, sz = 0;
 	const bool found = FindSpot(a, stall, me.defId, unit, me, t, reach, sx, sz);
 	NoteSpotSearch(stall, dist, a.now);
-	if (onPatrol && (!found || !NearRoute(a.scratch.queue, sx, sz, routeReach))) {
+	// ORD-004 v12 R6: a wreck taken in a chain (below the mass gate) may be walked to off the route, within the scan radius
+	const bool chained = onPatrol && found && t.feature && a.port.IsWreck(t.id) &&
+	                     PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyShare(unit), a.port.EnergyEmpty(unit),
+	                                   a.params.massGate, a.params.energyGate).wrecks &&
+	                     DetMath::Dist2(me.x - sx, me.z - sz) <= def->vision;
+	if (onPatrol && (!found || (!chained && !NearRoute(a.scratch.queue, sx, sz, routeReach)))) {
 		drop();
 		return;
 	}
