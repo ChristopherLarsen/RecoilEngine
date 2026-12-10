@@ -3456,6 +3456,11 @@ void CSupComGroundMoveType::UpdateCrossing()
 
 	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
 		return;
+	// a guard does not give way at crossings: PTH-002 v8 R9 was measured for move orders only, and ORD-005 v5 R8 keeps each
+	// guard in its slot while the guarded unit walks (DESIGN, parity call 2026-12-10: guards slowing for one another trailed
+	// their slots by 9.6 MU in ORD-005-H against 7.3 without the yield)
+	if (owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetID() == CMD_GUARD)
+		return;
 
 	const float3 pos = owner->pos * XZVector;
 	const float3 dir = (owner->frontdir * XZVector).SafeNormalize2D();
