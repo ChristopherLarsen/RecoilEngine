@@ -35,6 +35,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -257,6 +258,17 @@ void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, i
 	issuing = false;
 }
 
+// UI-153 v11 R25: a player-given patrol adds the start as a patrol point. The command AI now adds it only to player-given
+// orders, and the formation gives the player's group orders from synced code, so the start is added here with the player
+// rule (ORD-004 v11 R16): none when the queue already holds a patrol (shift), else where the unit stands at order time.
+// Returns whether a start was given (the patrol point itself is then queued after it).
+bool Formations::PatrolStart(CUnit& u, bool shift) {
+	const CCommandQueue& q = u.commandAI->commandQue;
+	if (shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; })) return false;
+	Give(u, CMD_PATROL, {u.pos.x, u.pos.y, u.pos.z}, shift ? SHIFT_KEY : 0);   // ORD-004 v11 R16: where the unit stands now
+	return true;
+}
+
 void Formations::Uncap(int32_t unit, F::HoldRecord& m) {
 	CUnit* u = Doors::Unit(unit);
 	if (m.capped && u != nullptr) SetSpeed(*u, InfoOf(*u).member.speed);
@@ -308,7 +320,10 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
 			Doors::TeamParam(u->team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
 		}
-		Give(*u, order, {px, Height(px, pz), pz}, o.shift ? SHIFT_KEY : 0);
+		const bool started = order == CMD_PATROL && PatrolStart(*u, o.shift);   // R25
+		if (started) u = Doors::Unit(s.id);
+		if (u == nullptr) continue;
+		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), InfoOf(*u).fly, pace, InfoOf(*u).member.speed);

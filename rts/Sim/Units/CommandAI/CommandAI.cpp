@@ -1021,8 +1021,11 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	AddCommandDependency(c);
 
 	// KT1 ORD-004 v11 R16 (owner play-test 2026-12-09): a new patrol starts where the unit stands when the order is
-	// given, not at the last queued point (stock): a plain move given between the patrol clicks made its target the start
-	if (c.GetID() == CMD_PATROL) {
+	// given, not at the last queued point (stock): a plain move given between the patrol clicks made its target the start.
+	// KT1 UI-153 v11 R25 (parity, coordinator 2026-12-09): only a player-given patrol adds that start; a patrol given by
+	// synced code (a scene script, a gadget, Formations, which adds the same start itself) holds only its own points.
+	// fromSynced is the same on every client, so the queue stays in sync.
+	if (c.GetID() == CMD_PATROL && !fromSynced) {
 		const bool hasPatrol = std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
 		if (!hasPatrol)
 			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), owner->pos));
