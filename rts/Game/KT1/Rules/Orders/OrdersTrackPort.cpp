@@ -114,7 +114,21 @@ bool EngineTrackPort::InFactory(const CO::TrackFacts& f) {
 
 bool EngineTrackPort::BoxedIn(const CO::TrackFacts& f) {
 	EngineProbeWorld world;
-	return CO::BoxedIn(state, world, probes, f.unit, f.defId, f.x, f.z, scratch);
+	const bool boxed = CO::BoxedIn(state, world, probes, f.unit, f.defId, f.x, f.z, scratch);
+	static int dumps = 0;
+	const auto* def = state.Def(f.defId);
+	if (boxed && def != nullptr && dumps < 5) {
+		dumps++;
+		const float r = std::max(def->halfX, def->halfZ) + probes.beyond;
+		for (int k = 0; k < 8; k++) {
+			const float px = f.x + r * math::cos(k * 0.7853982f);
+			const float pz = f.z + r * math::sin(k * 0.7853982f);
+			LOG("[KT1Box] unit %d at (%.0f, %.0f) probe (%.0f, %.0f) h %.1f structure %d ground %d half %.1f %.1f map %.0f %.0f", f.unit, f.x, f.z, px, pz, CGround::GetHeightReal(px, pz, true),
+				CO::StructureAt(state, world, probes, px, pz, def->halfX - probes.shrink, def->halfZ - probes.shrink, f.unit, scratch) ? 1 : 0,
+				world.GroundOpen(f.defId, px, pz) ? 1 : 0, def->halfX, def->halfZ, probes.mapX, probes.mapZ);
+		}
+	}
+	return boxed;
 }
 
 bool EngineTrackPort::InsideStructure(const CO::TrackFacts& f) {

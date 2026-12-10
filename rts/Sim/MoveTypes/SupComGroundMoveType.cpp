@@ -3217,6 +3217,16 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		return (CMoveMath::GetPosSpeedMod(*md, sx, sz) <= 0.0f)? 1: 0;
 	};
 
+	static int dumps = 0;
+	if (YieldLog() && dumps < 40 && std::abs(p.x - 1620.0f) <= 12.0f && std::abs(p.z - 1220.0f) <= 20.0f) {
+		dumps++;
+		for (int x = px - 2; x <= px + 2; x++) {
+			char row[16] = {0};
+			for (int k = 0; k < 11; k++) row[k] = '0' + wall(0, x, pz - 5 + k);
+			LOG("[SupComGap] dump f=%d unit %d p (%.0f, %.0f) col %d probe col %d rows %d.. %s xsize %d zsize %d maxOpen %d", gs->frameNum, owner->id, p.x, p.z, x, px, pz - 5, row, owner->xsize, owner->zsize, maxOpen);
+		}
+	}
+
 	for (int axis = 0; axis < 2; axis++) {
 		const int along = (axis == 0)? px: pz;
 		const int across = (axis == 0)? pz: px;
