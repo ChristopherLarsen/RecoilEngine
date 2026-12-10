@@ -3138,9 +3138,9 @@ bool CSupComGroundMoveType::Update()
 	UpdateGapQueue();
 	UpdateCrossing();
 	}
-	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
-	// fails the order (it failed units waiting their turn after eight seconds, PTH-002-B)
-	if (gqHeld && gqAhead) {
+	// waiting its turn at a gap: not idle, so the engine neither re-plans nor fails the order (it failed units waiting
+	// their turn after eight seconds, PTH-002-B, and one held up by the column coming the other way, PTH-009-D)
+	if (WaitsAtGap()) {
 		numIdlingUpdates = 0;
 		numIdlingSlowUpdates = 0;
 	}
