@@ -310,7 +310,7 @@ void CKardashevCamera::ScreenEdgeMove(float3 move)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// only within the band at the window's edge, whatever EdgeMoveWidth says (KT1InputEdge turns the edge move off over the HUD)
-	// REQ CAM-004 v3 R6 (proposed-design) with edgeStrict set: not in a window, without focus or while a button is held
+	// REQ CAM-004 v4 R6 with edgeStrict set: not in a window, without focus or while a button is held
 	if (feel.edgeStrict > 0.0f) {
 		const bool windowed = !globalRendering->fullScreen && !globalRendering->borderless;
 		if (windowed || SDL_GetKeyboardFocus() == nullptr || mouse->ButtonPressed())
