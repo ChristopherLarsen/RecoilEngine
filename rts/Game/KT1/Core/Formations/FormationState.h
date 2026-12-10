@@ -13,13 +13,18 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15)
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
 	std::vector<int32_t> ids;
 	Num dx = 0, dz = 0;
-	SpeedValues speed;                 // the layout's, when the move was given (FRM-001 v8 R11 to R14)
-	template<class A> void Walk(A& a) { a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare); }
+	SpeedValues speed;                 // the layout's, when the move was given (FRM-001 v8 R11 to R14, v9 R15)
+	int32_t orderFrame = 0;            // the frame the move was given
+	bool backedUp = false;             // R15: at most once an order
+	template<class A> void Walk(A& a) {
+		a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare, speed.backupPeakShare, speed.backupDistance, speed.backupEndS,
+		  orderFrame, backedUp);
+	}
 };
 struct Batch {                         // the units that got the same order in one frame
 	int32_t team = 0;
@@ -41,8 +46,8 @@ struct State {
 	std::map<int32_t, Guards> guards;     // by guarded unit
 	template<class A> void Walk(A& a) { a(held, groups, lastGroup, served, batches, guards); }
 
-	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}) {
-		groups[++lastGroup] = {{}, dx, dz, speed};
+	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}, int32_t frame = 0) {
+		groups[++lastGroup] = {{}, dx, dz, speed, frame, false};
 		return lastGroup;
 	}
 	// a group that no held unit is of any more goes

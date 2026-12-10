@@ -1935,6 +1935,14 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
+	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
+	if (KT1BackStep()) {
+		scSpeed = 0.0f;
+		scPhase = PHASE_DRIVE;
+		UpdateTurnRate();
+		return;
+	}
+
 	// before the engine acts on this frame's arrival flags (UpdatePreCollisions)
 	CoveredStopOnContact();
 	CoverCrossHold();

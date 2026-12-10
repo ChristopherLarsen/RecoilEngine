@@ -159,6 +159,9 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	v.speed.paceFactor = speed.GetFloat("pace_factor", 1);
 	v.speed.aheadShare = speed.GetFloat("ahead_share", 1);
 	v.speed.waitingShare = speed.GetFloat("waiting_share", 1);
+	v.speed.backupPeakShare = speed.GetFloat("backup_peak_share", 0);   // FRM-001 v9 R15; no back-up without them
+	v.speed.backupDistance = speed.GetFloat("backup_distance", 0);
+	v.speed.backupEndS = speed.GetFloat("backup_end_s", 0);
 	v.hasRankGap = t.GetInt("has_rank_gap", 0) != 0;
 	v.rankGap = t.GetFloat("rank_gap", 0);
 	v.blockWidth = t.GetInt("block_width", 1);
@@ -191,7 +194,7 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 
 } // namespace
 
-Formations::Formations() : Rule({NAME, 2, true, "LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua", true, false, false, Core::Registry::Persist::Saved}) {}   // DESIGN: version 2
+Formations::Formations() : Rule({NAME, 3, true, "LuaRules/Gadgets/frm_formations.lua, frm_guard_rings.lua, ord_orders_handover.lua", true, false, false, Core::Registry::Persist::Saved}) {}   // DESIGN: version 3
 
 Formations* Formations::Find() {
 	Rule* r = Registry::Get().Find(NAME);
@@ -227,6 +230,7 @@ void Formations::Start() {
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;
+		i.backs = Custom(*def, "frm_backup") != "0";   // FRM-001 v9 X4 (open): a def may opt out of causing the back-up (a scout did not)
 	}
 }
 
@@ -259,6 +263,9 @@ void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, i
 
 void Formations::Uncap(int32_t unit, F::HoldRecord& m) {
 	CUnit* u = Doors::Unit(unit);
+	if (u != nullptr) {
+		if (CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u->moveType)) ground->KT1StopBackup();
+	}
 	if (m.capped && u != nullptr) SetSpeed(*u, InfoOf(*u).member.speed);
 	m.capped = m.capPending = false;
 }
@@ -294,7 +301,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11
 	Num dx = 0, dz = 0;
 	F::RouteDirection(members, o.x, o.z, dx, dz);
-	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed);
+	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame());
 	for (const F::Slot& s : plan.slots) {
 		CUnit* u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
@@ -397,7 +404,7 @@ void Formations::Serve() {
 // slows while faster members close from behind (FRM-001 v10 R16)
 void Formations::Lags() {
 	state.DropEmptyGroups();
-	for (const auto& [key, g] : state.groups) {
+	for (auto& [key, g] : state.groups) {
 		std::vector<int32_t> ids, loose;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
@@ -461,6 +468,7 @@ void Formations::Lags() {
 		// judged at that member's own lag: a group all of one top speed keeps the member nearest the place, as before (FRM-001-J)
 		const Num slowestLag = slowestNear;
 		const bool far = F::SlowestFar(slowestLag - place);
+		Backup(g, lags, owns, slowestSpeed, place);
 		bool trailed = false;                                                   // R16
 		for (size_t i = 0; i < lags.size(); ++i)
 			trailed = trailed || F::Trails(lags[i].second, place, owns[i] > slowestSpeed);
@@ -481,6 +489,29 @@ void Formations::Lags() {
 	}
 }
 
+// FRM-001 v9 R15: while a member faster than the slowest trails far behind just after the order, the formed part moves back
+// along the route, backup_distance in all, done by backup_end_s after the order; then it moves forward. Once an order.
+void Formations::Backup(F::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place) {
+	if (g.backedUp) return;
+	const Num elapsed = static_cast<Num>(gs->GetLuaSimFrame() - g.orderFrame) / static_cast<Num>(GAME_SPEED);
+	bool wanted = false;
+	for (size_t i = 0; i < lags.size(); ++i) {
+		const CUnit* u = Doors::Unit(lags[i].first);
+		if (u != nullptr && F::BackupWanted(owns[i], slowestSpeed, lags[i].second - place, InfoOf(*u).backs, elapsed, g.speed)) wanted = true;
+	}
+	if (!wanted) return;
+	g.backedUp = true;
+	const int frames = static_cast<int>((g.speed.backupEndS - elapsed) * GAME_SPEED);
+	for (const auto& [id, lag] : lags) {
+		if (F::SlowestFar(lag - place)) continue;   // the trailing members come on; the formed part moves back
+		CUnit* u = Doors::Unit(id);
+		CGroundMoveType* ground = u != nullptr ? dynamic_cast<CGroundMoveType*>(u->moveType) : nullptr;
+		if (ground == nullptr) continue;
+		const Num peak = g.speed.backupPeakShare * F::GroupPace(state.held[id].slowest, g.speed) / static_cast<Num>(GAME_SPEED);
+		ground->KT1StartBackup(float3(g.dx, 0.0f, g.dz), static_cast<float>(g.speed.backupDistance * MU), static_cast<float>(peak), frames);
+	}
+}
+
 // FRM-003 R1: at rest, the turn to the facing; FRM-004 R3: the speed cap off on arrival
 void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	CUnit* u = Doors::Unit(id);
@@ -488,6 +519,8 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 		state.held.erase(id);
 		return;
 	}
+	const CGroundMoveType* mover = dynamic_cast<const CGroundMoveType*>(u->moveType);
+	if (mover != nullptr && mover->KT1BackingUp()) return;   // R15: neither at rest nor to be sent to its slot again
 	const CCommandQueue& q = Doors::Queue(*u);
 	if (m.capPending && q.size() <= 1) {                // a queued order is now the unit's own
 		const auto g = state.groups.find(m.group);

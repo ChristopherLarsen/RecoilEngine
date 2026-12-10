@@ -82,6 +82,9 @@ struct SpeedValues {
 	Num paceFactor = 1;      // the group pace over the slowest member's top speed
 	Num aheadShare = 1;      // a member ahead of its place, over the pace
 	Num waitingShare = 1;    // the formed part while the slowest member is far behind, over the pace
+	Num backupPeakShare = 0; // FRM-001 v9 R15: the formed part's backward speed, over the pace (0: no back-up)
+	Num backupDistance = 0;  // map units it moves back
+	Num backupEndS = 0;      // seconds after the order by which it stops moving back
 };
 
 struct LayoutValues {

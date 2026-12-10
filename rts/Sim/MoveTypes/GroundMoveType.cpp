@@ -191,6 +191,11 @@ CR_REG_METADATA(CGroundMoveType, (
 	CR_MEMBER(useMainHeading),
 	CR_MEMBER(useRawMovement),
 	CR_MEMBER(rawFromFactory),
+	CR_MEMBER(kt1BackDir),
+	CR_MEMBER(kt1BackSpeed),
+	CR_MEMBER(kt1BackT),
+	CR_MEMBER(kt1BackLen),
+	CR_MEMBER(kt1BackRamp),
 	CR_MEMBER(pathingFailed),
 	CR_MEMBER(pathingArrived),
 	CR_MEMBER(positionStuck),
@@ -714,6 +719,7 @@ void CGroundMoveType::UpdateUnitPosition() {
 	resultantForces = ZeroVector;
 
 	if (owner->IsSkidding()) return;
+	if (KT1BackStep()) return;
 
  	switch (setHeading) {
  		case HEADING_CHANGED_MOVE:
@@ -738,6 +744,33 @@ void CGroundMoveType::UpdateUnitPosition() {
  		UpdateDirectControl();
 
 	UpdateOwnerPos(owner->speed, calcSpeedVectorFuncs[modInfo.allowGroundUnitGravity](owner, this, deltaSpeed, myGravity));
+}
+
+void CGroundMoveType::KT1StartBackup(const float3& route, float distance, float peak, int frames)
+{
+	if (frames < 2 || distance <= 0.0f || peak <= 0.0f)   // DESIGN: nothing to do
+		return;
+	kt1BackDir = route;
+	kt1BackLen = frames;
+	kt1BackT = 0;
+	// the ramps are what the peak leaves of the time (at most half each way); the speed then follows from the distance
+	kt1BackRamp = std::clamp(frames - int(distance / peak), 1, frames / 2);
+	kt1BackSpeed = distance / float(frames - kt1BackRamp);
+}
+
+bool CGroundMoveType::KT1BackStep()
+{
+	if (!KT1BackingUp())
+		return false;
+	const float edge = std::min(kt1BackT + 0.5f, kt1BackLen - kt1BackT - 0.5f);
+	const float3 step = kt1BackDir * -(kt1BackSpeed * std::min(1.0f, edge / kt1BackRamp));
+	float3 open;
+	UpdatePos(owner, step, open, ThreadPool::GetThreadNum());
+	resultantForces = open;
+	setHeading = HEADING_CHANGED_NONE;
+	oldSpeed = newSpeed = 0.0f;
+	owner->SetVelocityAndSpeed((++kt1BackT < kt1BackLen) ? open : ZeroVector);
+	return true;
 }
 
 void CGroundMoveType::UpdateCollisionDetections() {

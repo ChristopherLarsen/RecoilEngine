@@ -113,6 +113,12 @@ public:
 	float GetOwnerRadius() const { return ownerRadius; }
 
 	float GetMaxReverseSpeed() const { return maxReverseSpeed; }
+	// KT1 (FRM-001 R15): a formation's formed part backs up along the route, heading kept, outside order and path following:
+	// `distance` elmos against `route` (unit vector) in `frames`, ramping to its speed and down again, `peak` elmos a frame at most asked
+	void KT1StartBackup(const float3& route, float distance, float peak, int frames);
+	void KT1StopBackup() { kt1BackLen = 0; }
+	bool KT1BackingUp() const { return kt1BackT < kt1BackLen; }
+	bool KT1BackStep();   // this frame's step; false when not backing up
 	float GetWantedSpeed() const { return wantedSpeed; }
 	float GetCurrentSpeed() const { return currentSpeed; }
 	float GetDeltaSpeed() const { return deltaSpeed; }
@@ -326,6 +332,9 @@ private:
 	bool pushResistanceBlockActive = false;
 	bool canReverse = false;
 	bool useMainHeading = false;            /// if true, turn toward mainHeadingPos until weapons[0] can TryTarget() it
+	float3 kt1BackDir;                      /// KT1 (FRM-001 R15): the back-up (KT1StartBackup)
+	float kt1BackSpeed = 0.0f;
+	int kt1BackT = 0, kt1BackLen = 0, kt1BackRamp = 1;
 	bool rawFromFactory = false;            /// supcom (FAC-002 v7 R13): the raw move is the exit from the building factory; it ends with a path once the unit is out (AI-005-F)
 	bool useRawMovement = false;            /// if true, move towards goal without invoking PFS (unrelated to MoveDef::allowRawMovement)
 	bool pathingFailed = false;
