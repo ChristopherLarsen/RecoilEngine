@@ -65,6 +65,13 @@ Num MedianLag(std::vector<Num> lags);
 // `slowestFar`: the group's slowest member is more than FAR behind its place; `isSlowest`: this member is that one;
 // `trailed`: a faster member trails the group (R16), so a member not behind its place slows.
 Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v, bool trailed = false);
+// MOV-PAR M-10 (parity plan 3): the original's continuous speed law. The group speed is the slowest top speed times
+// LAW_PACE; each member goes at scale x that, scale = 1 + 0.1 x clamp(gain x (its lag - the mean lag), -5, 20) (lags in map
+// units, > 0 behind), never above its own top speed. gain: LAW_GAIN_GROUND or LAW_GAIN_AIR. Values near the original's.
+constexpr Num LAW_PACE = 0.84;
+constexpr Num LAW_GAIN_GROUND = 3.9;
+constexpr Num LAW_GAIN_AIR = 1.5;
+Num LawWant(Num lag, Num meanLag, Num slowest, Num ownSpeed, bool fly);
 // R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
 bool Trails(Num lag, Num median, bool faster);
 bool SlowestFar(Num excess);

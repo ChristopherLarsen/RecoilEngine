@@ -64,6 +64,12 @@ Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu) {
 
 Num GroupPace(Num slowest, const SpeedValues& v) { return slowest * v.paceFactor; }
 
+Num LawWant(Num lag, Num meanLag, Num slowest, Num ownSpeed, bool fly) {
+	const Num gain = fly ? LAW_GAIN_AIR : LAW_GAIN_GROUND;
+	const Num scale = 1 + 0.1 * std::clamp(gain * (lag - meanLag), Num(-5), Num(20));
+	return std::min(ownSpeed, scale * slowest * LAW_PACE);
+}
+
 Num MedianLag(std::vector<Num> lags) {
 	if (lags.empty()) return 0;
 	std::sort(lags.begin(), lags.end());

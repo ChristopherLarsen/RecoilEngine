@@ -39,3 +39,16 @@ KT1_CASE("INPUT-MOVPAR-CLICK", "ten units clicked to a point: one formation orde
 	KT1_CHECK(std::abs(cx / 10.0f - 300.0f) <= 8.0f && std::abs(cz / 10.0f - 200.0f) <= 8.0f);   // within 1 map unit
 	KT1_CHECK(seen.size() == 10);                                            // no two units share a slot
 }
+
+#include "Game/KT1/Core/Formations/FormationHold.h"
+
+KT1_CASE("FRM-MOVPAR-LAW", "MOV-PAR M-10: the continuous speed law: behind the mean faster, ahead slower, never above the own top speed") {
+	namespace F = KT1::Core::Formations;
+	const F::Num at = F::LawWant(5, 5, 10, 30, false);
+	KT1_CHECK(at > 8.3 && at < 8.5);                       // the group speed, 0.84 x the slowest
+	KT1_CHECK(F::LawWant(6, 5, 10, 30, false) > at);       // a map unit behind: faster
+	KT1_CHECK(F::LawWant(4, 5, 10, 30, false) < at);       // ahead: slower
+	KT1_CHECK(F::LawWant(4, 5, 10, 30, false) >= 0.5 * at);   // at least half
+	KT1_CHECK(F::LawWant(50, 5, 10, 12, false) == 12);     // far behind: its own top speed
+	KT1_CHECK(F::LawWant(6, 5, 10, 30, true) < F::LawWant(6, 5, 10, 30, false));   // aircraft: a gentler gain
+}
