@@ -878,12 +878,13 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// not a temporary order or not on hold-position; close in on target more
 	assert(!tempOrder || owner->moveState != MOVESTATE_HOLDPOS);
 
-	// KT1 hook: ORD-003 v3 R13: the goal stands off the target by the stopping distance, so the stock "goal far from the
-	// target" test always holds; aim again only when the target has moved off the goal's ring by the stock slack, and not
-	// once the unit stands at the ring (it rests there, as the rear units pulled up beside the front ones)
+	// KT1 hook: ORD-003 v3 R13, R18: the goal stands off the target by the stopping distance, so the stock "goal far from
+	// the target" test always holds; aim again once the target has moved a cell off the goal's ring (the stock slack, about
+	// 5 MU, left units resting out of range after a chase, Q), and not once the unit stands at the ring (it rests there, as
+	// the rear units pulled up beside the front ones)
 	const float kt1Ring = KT1AttackStop(owner, c, tempOrder);
 	const bool kt1Off = (kt1Ring > 0.0f)
-		? (math::fabs(math::sqrt(targetGoalDist) - kt1Ring) > math::sqrt(targetPosDist)
+		? (math::fabs(math::sqrt(targetGoalDist) - kt1Ring) > SQUARE_SIZE
 			&& orderTarget->pos.distance2D(owner->pos) > kt1Ring + SQUARE_SIZE)
 		: (targetGoalDist > targetPosDist);
 	if (kt1Off) {
