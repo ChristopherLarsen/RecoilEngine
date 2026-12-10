@@ -146,6 +146,7 @@ private:
 	void CoverCrossHold();
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
 	void UpdateGapQueue();
+	void UpdateCrossing();
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;
@@ -310,6 +311,9 @@ private:
 	float3 gqDir;
 	bool gqAhead = false;        ///< a unit ahead in the queue: gqRoom applies
 	bool gqHeld = false;         ///< braking or at rest for the queue (set in the parallel update)
+	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
+	int crossYieldTo = -1;
+	float crossCap = -1.0f;
 	unsigned int smoothPathID = 0;
 	int smoothFrame = -1;
 	float3 smoothTarget;

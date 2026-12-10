@@ -165,6 +165,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqDir),
 	CR_MEMBER(gqAhead),
 	CR_MEMBER(gqHeld),
+	CR_MEMBER(crossYieldTo),
+	CR_MEMBER(crossCap),
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
@@ -318,6 +320,13 @@ static float CrowdHalfWidth(const CUnit* u) { return std::max(u->xsize, u->zsize
 
 CONFIG(bool, SupComGapQueue).defaultValue(true).description("supcom: at a gap their own width, SupComGroundMoveType units pass one at a time in the order they arrive: each keeps a footprint of room behind the unit queued before it instead of pushing in beside it (PTH-002 R2, case A; PTH-004-A); 0 crowds the gap as before.");
 static bool GapQueueOn() { static const bool on = configHandler->GetBool("SupComGapQueue"); return on; }
+
+// PTH-002 v8 R9: of two movers crossing, the second to arrive slows and lets the first by, whatever their weights
+static bool CrossYieldOn() { static const bool on = SupComSimSwitch::Get("SupComCrossYield", true); return on; }
+static constexpr float CROSS_MAX_COS = 0.71f;               // DESIGN: headings 45 to 135 degrees apart cross
+static constexpr float CROSS_MARGIN = SQUARE_SIZE * 0.25f;  // DESIGN: elmos beyond the two half footprints
+static constexpr float CROSS_LOOK = SQUARE_SIZE * 2.0f;     // DESIGN: how far before the conflict the second one starts to give way
+static constexpr float CROSS_CREEP = 0.1f;                  // DESIGN: of top speed, the slowest it is held to
 
 CONFIG(bool, SupComYieldFine).defaultValue(true).description("supcom: a SupComGroundMoveType unit asked to make way looks for its spot in half-footprint steps and goes to the nearest free one off the mover's route, instead of whole-footprint steps that took a large unit 80 to 100 elmos from the goal it had arrived at (path audit 2026-11-23, t4_land_mega_x group); 0 steps by whole footprints as before.");
 static bool YieldFineOn() { static const bool on = SupComSimSwitch::Get("SupComYieldFine", true); return on; }
@@ -2289,6 +2298,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		}
 	}
 
+	if (crossCap >= 0.0f)
+		topSpeed = std::min(topSpeed, crossCap);
+
 	wantedSpeed = topSpeed * (1 - stop);
 
 	// distance left to the point where the unit should be at rest: the goal itself
@@ -3106,6 +3118,7 @@ bool CSupComGroundMoveType::Update()
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GGapQueue);
 	UpdateGapQueue();
+	UpdateCrossing();
 	}
 	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
 	// fails the order (it failed units waiting their turn after eight seconds, PTH-002-B)
@@ -3265,6 +3278,80 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// behind it and starting again, PTH-002-A throughput)
 	gqRoom = own - aheadDist - (HalfSize() + ahead->HalfSize() + GAPQ_MARGIN) + ahead->StoppingDistance(ahead->scSpeed);
 	gqAhead = true;
+}
+
+void CSupComGroundMoveType::UpdateCrossing()
+{
+	// serial (as the gap queue): reads the other movers' headings and whom they give way to
+	const int held = crossYieldTo;
+	crossYieldTo = -1;
+	crossCap = -1.0f;
+
+	if (!CrossYieldOn() || progressState != Active || scYielding || maxSpeed <= 0.0f || owner->GetTransporter() != nullptr)
+		return;
+
+	const float3 pos = owner->pos * XZVector;
+	const float3 dir = (owner->frontdir * XZVector).SafeNormalize2D();
+	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
+
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
+	quadField.GetUnitsExact(q, owner->pos, reach, false);
+
+	for (const CUnit* u: *q.units) {
+		if (u == owner || u->allyteam != owner->allyteam)
+			continue;
+
+		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+
+		if (mt == nullptr || mt->progressState != Active || mt->maxSpeed <= 0.0f || mt->crossYieldTo == owner->id)
+			continue;
+		// one standing for any other reason is an obstacle, not a crossing mover
+		if (u->speed.SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && mt->crossYieldTo < 0)
+			continue;
+
+		const float3 odir = (u->frontdir * XZVector).SafeNormalize2D();
+
+		if (math::fabs(dir.dot(odir)) > CROSS_MAX_COS)
+			continue;
+
+		// distances along each heading to where the two lines meet
+		const float3 rel = (u->pos * XZVector) - pos;
+		const float det = dir.x * odir.z - dir.z * odir.x;
+		const float a = (rel.x * odir.z - rel.z * odir.x) / det;
+		const float b = (rel.x * dir.z - rel.z * dir.x) / det;
+		const float need = HalfSize() + mt->HalfSize() + CROSS_MARGIN;
+		const float room = a - need;  // this unit's way to the conflict
+
+		// not this unit's turn to act: in or past the conflict, still far from it, or the other one is through
+		if (room <= 0.0f || room > CROSS_LOOK || b <= -need)
+			continue;
+
+		// the second to arrive gives way (ties by unit id); once giving way it stays so
+		const float mine = room / maxSpeed;
+		const float theirs = (b - need) / mt->maxSpeed;
+
+		if (held != u->id && (mine < theirs - 0.5f || (math::fabs(mine - theirs) <= 0.5f && owner->id < u->id)))
+			continue;
+
+		// frames until the other is out of the conflict, and until this one would be in it, speeding up from now
+		const float clear = (b + need) / mt->maxSpeed;
+		const float t1 = std::max(0.0f, (maxSpeed - scSpeed) / accRate);
+		const float d1 = scSpeed * t1 + 0.5f * accRate * t1 * t1;
+		const float arrive = (d1 >= room)?
+			((math::sqrt(scSpeed * scSpeed + 2.0f * accRate * room) - scSpeed) / accRate):
+			(t1 + (room - d1) / maxSpeed);
+
+		if (arrive >= clear)
+			continue;
+
+		const float cap = std::max(room / clear, maxSpeed * CROSS_CREEP);
+
+		if (crossCap < 0.0f || cap < crossCap) {
+			crossCap = cap;
+			crossYieldTo = u->id;
+		}
+	}
 }
 
 float CSupComGroundMoveType::GapDist(const float3& p) const
