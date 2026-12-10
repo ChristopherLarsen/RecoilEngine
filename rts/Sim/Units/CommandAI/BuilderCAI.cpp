@@ -1365,7 +1365,20 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	// move type's arrival, as CMobileCAI's patrol), not 64 elmos short: at the game's scale that is 8 map units, and the commander
 	// turned off for the next point before every point and never reached one
 	if (kt1Patrol && c.GetNumParams() < 6) {
-		ExecuteMove(c);
+		// the leg ends at the point itself (the move type's own goal radius, at least one square): the move order's extended
+		// arrival with more points queued let the commander turn off 3 to 5 map units short (L17176)
+		const AMoveType* mt = owner->moveType;
+		const float arrive = std::max(mt->GetGoalRadius(0.0f), float(SQUARE_SIZE));
+		if (mt->progressState == AMoveType::Failed) {
+			StopMoveAndFinishCommand();
+			return;
+		}
+		if (owner->pos.SqDistance2D(pos) <= Square(arrive) || (mt->progressState == AMoveType::Done && owner->speed.SqLength2D() < 1e-4f)) {
+			FinishCommand();
+			return;
+		}
+		if (!mt->IsMovingTowards(pos, mt->GetGoalRadius(0.0f), false))
+			SetGoal(pos, owner->pos);
 		return;
 	}
 
