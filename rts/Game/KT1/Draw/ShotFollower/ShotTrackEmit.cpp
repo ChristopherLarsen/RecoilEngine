@@ -185,7 +185,7 @@ void Puff(Ctx& c, const PuffStream& p, const Vec3& pos, const Vec3& vel, float l
 		log.Add(add, pos, c.in.simNow);
 		const PoolLayer* l = pooled ? &p.pfx.front() : nullptr;
 		log.Write("shot", c.logLook, "trail", l != nullptr ? l->code.c_str() : p.pool.c_str(), l != nullptr ? l->file : std::string(),
-			l == nullptr ? "-" : l->dark != 0.0f ? "dark" : l->straight ? "straight" : "premul", p.cutoff, pos, c.in.simNow);
+			l == nullptr ? "-" : l->dark != 0.0f ? "dark" : l->straight ? "straight" : "premul", p.cutoff, pos, c.in.simNow, l == nullptr ? -1 : l->blend_code);
 	}
 }
 
@@ -270,7 +270,7 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 		added += pool->added - before;
 		if (logOn)
 			log.Write("shot", c.logLook, stage, layer.code.c_str(), layer.file,
-				layer.dark != 0.0f ? "dark" : layer.straight ? "straight" : "premul", layer.cutoff, pos, c.in.simNow);
+				layer.dark != 0.0f ? "dark" : layer.straight ? "straight" : "premul", layer.cutoff, pos, c.in.simNow, layer.blend_code);
 	}
 	return added;
 }
