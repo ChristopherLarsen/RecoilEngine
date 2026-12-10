@@ -5,6 +5,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GL/myGL.h"
@@ -18,7 +19,10 @@ namespace U = HudUnits;
 
 constexpr char NAME[] = "InputReticle";
 constexpr size_t MOST = 400;              // DESIGN: drawn a frame
-constexpr float LIFT = 1.5f, STEP = 6.0f, GLOW = 1.0f;     // DESIGN: elmos
+constexpr float LIFT = 1.5f, STEP = 6.0f, GLOW = 0.6f;     // DESIGN: elmos (glow 1.0 until owner 2026-12-09: thinner lines)
+// DESIGN (owner 2026-12-09, "fix the skew"): at least the selection volume's ground square (the share UnitMarks gives its
+// corner brackets), so a model taller than its footprint (the commander) does not hide the far corners
+constexpr float SELECTION_SHARE = 0.375f;
 constexpr float WHITE = 0.95f, DARK = 0.7f;                // DESIGN: the stroke's and the glow's opacity
 constexpr float AROUND = 1.5f, OFFSET = -4.0f;             // DESIGN: view test, depth bias
 constexpr I::Xz SIGNS[] = {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -1.0f}};
@@ -73,7 +77,7 @@ private:
 			const auto p = HudSites::Place(L, u);
 			if (!p) continue;
 			const auto size = Input::SizesOf(U::Seen(u).def);
-			const float half = I::ReticleHalf(size.x, size.z, Input::RadiusOf(u));
+			const float half = std::max(I::ReticleHalf(size.x, size.z, Input::RadiusOf(u)), HudMarks::SelectionSize(u) * SELECTION_SHARE);
 			if (Input::InView({p->x, U::Height(p->x, p->z), p->z}, half * AROUND)) list.push_back({p->x, p->z, half});
 		}
 		if (list.empty()) return;

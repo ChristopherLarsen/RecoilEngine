@@ -134,7 +134,7 @@ inline float ReticleHalf(int xsize, int zsize, float radius) {
 	return std::max({LEAST, static_cast<float>(std::max(xsize, zsize)) * 2.0f * PAD, radius * SHARE});   // DESIGN: the def's sizes are half squares
 }
 inline float ReticleStroke(float half) {
-	constexpr float SHARE = 0.1f, LEAST = 1.2f, MOST = 7.0f;                     // DESIGN: elmos
+	constexpr float SHARE = 0.05f, LEAST = 0.6f, MOST = 3.5f;                    // DESIGN: elmos (owner 2026-12-09: half the old width, "they do look thick")
 	return std::min(MOST, std::max(LEAST, half * SHARE));
 }
 using Bracket = std::array<Xz, 4>;
