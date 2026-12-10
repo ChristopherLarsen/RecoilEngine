@@ -60,6 +60,7 @@
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -216,7 +217,7 @@ public:
 				const float dd = dx * dx + dz * dz;
 				const float rr = h.size + ls + ahead;
 				const float rh = h.size + ahead + margin;
-				if (dd <= rh * rh && dd <= rr * rr) first = h.id;
+				if (dd <= rh * rh && dd <= rr * rr && !StopsOn(h.id, light->pos, h.size + ls)) first = h.id;
 			}
 			if (first >= 0 && events.size() < MAX_EVENTS) {
 				isOpen[id] = 1;
@@ -257,6 +258,7 @@ public:
 	}
 
 private:
+	static constexpr int CUSTOM_STEP = 39401;   // DESIGN: the orders rule's waypoint step
 	static constexpr size_t MAX_EVENTS = 2 * 65536;   // DESIGN: room for a pair of every unit (the Lua had no limit); beyond it the light stays unopened
 	static_assert(MAX_EVENTS == Core::OwnPass::MAX_EVENTS, "the saved state's limit is the rule's");
 
@@ -269,6 +271,19 @@ private:
 		movingAt.resize(maxU, -1);
 		listed.resize(maxU, 0);
 		walkAt.resize(maxU, 0);
+	}
+	// the heavy one is ordered to a spot within reach of the light one: it is not passing, it would park on top, and the
+	// light one, held until the two are apart, would never be let go. No pass: it moves as round any standing unit (PTH-008 R3)
+	static bool StopsOn(int heavy, const float3& at, float reach) {
+		const CUnit* h = unitHandler.GetUnit(heavy);
+		if (h == nullptr || h->commandAI == nullptr) return false;
+		for (const ::Command& c : h->commandAI->commandQue) {
+			const int id = c.GetID();
+			if ((id != CMD_MOVE && id != CMD_FIGHT && id != CUSTOM_STEP) || c.GetNumParams() < 3) continue;
+			const float dx = c.GetParam(0) - at.x, dz = c.GetParam(2) - at.z;
+			if (dx * dx + dz * dz <= reach * reach) return true;
+		}
+		return false;
 	}
 	// ground movers only, as the Lua listed: a place left behind on a dead structure or aircraft (listed after its death, inside
 	// a creation call-in) would give the next heavy unit under the id an earlier place. From the def, so Start() need not have run

@@ -68,6 +68,9 @@ Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpee
 // R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
 bool Trails(Num lag, Num median, bool faster);
 bool SlowestFar(Num excess);
+// FRM-001 v9 R15: a member faster than the slowest, more than FAR behind its place, of a kind that causes the back-up (X4
+// open: a def may opt out), makes the formed part move back while `elapsed` (seconds since the order) is before the end
+bool BackupWanted(Num ownSpeed, Num slowestSpeed, Num excess, bool kindBacks, Num elapsed, const SpeedValues& v);
 // Of two members of the same top speed: is lag a nearer the place than lag b (the group's slowest of equals)
 bool NearerPlace(Num a, Num b, Num place);
 // A member's excess for PlaceWant: the slowest member's lag less the median; any other's lag less the further back of the

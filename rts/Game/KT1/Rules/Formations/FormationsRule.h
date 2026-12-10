@@ -54,11 +54,13 @@ private:
 		Core::Formations::Member member;
 		Num turnRate = 0;
 		bool mobile = false, fly = false;
+		bool backs = true;                   // FRM-001 v9 R15: trailing, it makes the formed part back up
 	};
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
 	void NoteGuard(const Command& c, const CUnit& u);
 	void Serve();
 	void Lags();
+	void Backup(Core::Formations::Group& g, const std::vector<std::pair<int32_t, Num>>& lags, const std::vector<Num>& owns, Num slowestSpeed, Num place);
 	void Rest(int32_t id, Core::Formations::HoldRecord& m, int32_t f);
 	void Retry(CUnit& u, Core::Formations::HoldRecord& m, Num off, int32_t f);
 	void Turn(CUnit& u, Core::Formations::HoldRecord& m, int32_t f);
