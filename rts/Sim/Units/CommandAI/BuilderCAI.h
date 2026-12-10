@@ -143,6 +143,10 @@ private:
 	int lastPC2;
 	int lastPC3;
 
+	// KT1 ORD-004: the patrol leg (front command tag) and the frame it began, for the leg's arrival
+	unsigned int kt1LegTag = -1u;
+	int kt1LegStart = 0;
+
 	bool range3D;
 };
 

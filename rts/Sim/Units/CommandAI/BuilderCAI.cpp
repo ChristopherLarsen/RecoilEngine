@@ -36,6 +36,7 @@
 #include "Rendering/Models/3DModel.hpp"
 
 #include "System/Misc/TracyDefs.h"
+#include "Sim/Weapons/Weapon.h"
 
 
 // KT1 hook: ORD-004 R3, R5, a patrol order is in the queue
@@ -64,6 +65,8 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(lastPC1),
 	CR_MEMBER(lastPC2),
 	CR_MEMBER(lastPC3),
+	CR_MEMBER(kt1LegTag),
+	CR_MEMBER(kt1LegStart),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -1364,7 +1367,17 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	// KT1 hook: ORD-004 (owner play-test 2026-12-09): a patrolling builder reaches each patrol point as a move order does (the
 	// move type's arrival, as CMobileCAI's patrol), not 64 elmos short: at the game's scale that is 8 map units, and the commander
 	// turned off for the next point before every point and never reached one
-	if (kt1Patrol && c.GetNumParams() < 6) {
+	// a leg in which the unit fought keeps the stock end (straight on toward the next point after the fight, ORD-004-T)
+	if (kt1Patrol && c.GetNumParams() < 6 && c.GetTag() != kt1LegTag) {
+		kt1LegTag = c.GetTag();
+		kt1LegStart = gs->frameNum;
+	}
+	bool kt1LegFought = false;
+	for (const CWeapon* w: owner->weapons) {
+		if (w->reloadStatus - int(w->reloadTime / owner->reloadSpeed) >= kt1LegStart)
+			kt1LegFought = true;
+	}
+	if (kt1Patrol && c.GetNumParams() < 6 && !kt1LegFought && !owner->HaveTarget()) {
 		// the leg ends at the point itself (the move type's own goal radius, at least one square): the move order's extended
 		// arrival with more points queued let the commander turn off 3 to 5 map units short (L17176)
 		const AMoveType* mt = owner->moveType;
@@ -1374,6 +1387,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 			return;
 		}
 		if (owner->pos.SqDistance2D(pos) <= Square(arrive) || (mt->progressState == AMoveType::Done && owner->speed.SqLength2D() < 1e-4f)) {
+			kt1LegTag = -1u;
 			FinishCommand();
 			return;
 		}
