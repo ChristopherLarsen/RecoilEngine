@@ -35,6 +35,7 @@ struct TacticalLook {
 	KT1::FxDraw::ParticlePoolConfig pool;
 	std::vector<NukeLayer> launch;
 	float exhaust = 0.0f, length = 0.0f, width = 0.0f;
+	int blendCode = -1;              // the trail row's, for the effect log only
 	float minHeight = 0.0f, heightFactor = 1.0f, maxSpeed = 1.0f, launchTicks = 0.0f, terminalFactor = 0.0f;
 	float Height(float p, float length, float launchHeight) const;   // elmos over the ground at progress p
 };
