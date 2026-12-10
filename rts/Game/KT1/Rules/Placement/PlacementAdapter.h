@@ -5,6 +5,7 @@
 #ifndef KT1_RULES_PLACEMENT_ADAPTER_H
 #define KT1_RULES_PLACEMENT_ADAPTER_H
 
+#include <functional>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -45,6 +46,8 @@ constexpr unsigned PARAM_X = 0;                          // DESIGN: a build orde
 constexpr unsigned PARAM_Y = 1;                          // DESIGN
 constexpr unsigned PARAM_Z = 2;                          // DESIGN
 constexpr unsigned PARAM_FACING = 3;                     // DESIGN
+constexpr float OTHERS_GIVEUP_S = 54.0f;                 // PARITY G0-BLDOCC v1 [occupied].enemy_unit_giveup_ticks 540, ten a second
+constexpr int RECLAIM_TRIES = 20;                        // DESIGN: reclaim orders for one prop before it is just removed
 constexpr unsigned BUILD_PARAMS = 3;                     // DESIGN: a build order with a position (the Lua's params[3])
 // the Lua stack offsets of a call-in's arguments from the first one
 constexpr int ARG_TEAM = 2;                              // DESIGN: AllowCommand teamID, AllowUnitCreation builderTeam
@@ -99,6 +102,7 @@ public:
 	void GivePoints(std::vector<P::Deposit>& points, float& cell) const;
 	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
 	void DropRecords() { placementState.records.clear(); }
+	const ::Command* QueuedOver(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) const;
 
 private:
 	// KT1Placement.cpp
@@ -141,6 +145,8 @@ private:
 	bool Free(float x, float z, const P::SiteUnit& su, const std::vector<P::Rect>& avoid) const;
 	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder);
 	int ClearProps(int def, const P::Rect& site, int builder);
+	bool Reclaimable(const CFeature& f) const;
+	bool ReclaimProps(int def, const P::Rect& site, int builder);
 	bool SiteClearing(const CUnit& builder, const CFeature& f) const;
 	bool AllowFeatureBuildStep(lua_State* L, int first);
 	bool AllowCommand(lua_State* L, int first);
