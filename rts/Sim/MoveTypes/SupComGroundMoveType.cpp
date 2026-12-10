@@ -3236,6 +3236,9 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		const int wlo = wall(axis, along, lo - 1);
 		const int whi = wall(axis, along, hi + 1);
 
+		if (YieldLog() && (wlo == 2 || whi == 2))
+			LOG("[SupComGap] f=%d unit %d square (%d, %d) axis %d open %d..%d walls %d %d width %.0f maxOpen %d", gs->frameNum, owner->id, px, pz, axis, lo, hi, wlo, whi, width, maxOpen);
+
 		// walls on both sides, one at least a structure (terrain gaps are GapAt's)
 		if (wlo == 0 || whi == 0 || (wlo != 2 && whi != 2))
 			continue;
@@ -3320,6 +3323,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
+			if (YieldLog() && ((gs->frameNum + owner->id) % (SGAP_SCAN_EVERY * 8)) == 0)
+				LOG("[SupComGap] f=%d unit %d looks: pos (%.0f, %.0f) wp (%.0f, %.0f) goal (%.0f, %.0f) done %d", gs->frameNum, owner->id, pos.x, pos.z, currWayPoint.x, currWayPoint.z, goalPos.x, goalPos.z, gqDoneKey);
 			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
 				float3 way = (to - pos) * XZVector;
 				const float len = std::min(way.Length2D(), SGAP_LOOK);
@@ -3330,7 +3335,12 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					float3 dir;
 					float depth = 0.0f;
 
-					if (StructureGapAt(pos + step * d, at, dir, depth) && TakeGap(at, dir)) {
+					const bool found = StructureGapAt(pos + step * d, at, dir, depth);
+
+					if (YieldLog() && found)
+						LOG("[SupComGap] f=%d unit %d gap at (%.0f, %.0f) dir (%.0f, %.0f) depth %.0f", gs->frameNum, owner->id, at.x, at.z, dir.x, dir.z, depth);
+
+					if (found && TakeGap(at, dir)) {
 						gqWidth = CrowdHalfWidth(owner) * 2.0f;
 						gqDepth = depth;
 					}
