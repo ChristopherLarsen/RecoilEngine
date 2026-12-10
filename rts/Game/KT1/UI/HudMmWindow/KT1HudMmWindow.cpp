@@ -1,11 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: HudMmWindow, the minimap window (brief MM-WINDOW). A strip above the overview map with a grip to move it, pin,
-// reset and close controls, and a corner handle to resize. It persists in the HUD profile (profile.mmwin). Closing is KEY-MINIMAP's hide.
+// KT1 interface system: HudMmWindow, the minimap window (brief MM-WINDOW). A strip above the overview map with a grip to move it and an
+// expand toggle (owner 2026-12-09: pin, reset and close removed), and a corner handle to resize. It persists in the HUD profile
+// (profile.mmwin). Closing is KEY-MINIMAP's hide.
 //
 // Replaces:   code/LuaUI/Widgets/hud_mmwindow.lua, lib/mm_window.lua
 // Switch:     mod option kt1_hudmmwindow. Unsynced
 // Reads:      the laid-out controls, the mouse call-ins
-// Lua:        WG.hudMinimapWindow { State, Pin, Reset, Close, Open, Toggle, Move, Resize }
+// Lua:        WG.hudMinimapWindow { State, Close, Open, Toggle, Move, Resize }
 
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -30,8 +31,6 @@ protected:
 		return {-46, {   // DESIGN: the widget's layer
 			{"start", "", "start"},
 			{"api", "hudMinimapWindow.State", "state"},
-			{"api", "hudMinimapWindow.Pin", "pin"},
-			{"api", "hudMinimapWindow.Reset", "reset"},
 			{"api", "hudMinimapWindow.Close", "close"},
 			{"api", "hudMinimapWindow.Open", "open"},
 			{"api", "hudMinimapWindow.Toggle", "toggle"},
@@ -43,8 +42,13 @@ protected:
 		}};
 	}
 	void Attach() override {
+		// an RML click: RmlUi takes a real press on the button before the mouse call-ins see it
+		OnClick("mm-expand", [this] {
+			win.expanded = !win.expanded;
+			Commit();
+		});
 		Load();
-		if (win.place || win.closed) Apply();
+		if (win.place || win.closed || win.expanded) Apply();
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
@@ -56,9 +60,7 @@ protected:
 			lua_pushboolean(L, taken);
 			return 1;
 		}
-		if (name == "pin") win.pinned = ArgBool(0);
-		else if (name == "reset") win.Reset();
-		else if (name == "close") win.closed = true;
+		if (name == "close") win.closed = true;
 		else if (name == "open") win.closed = false;
 		else if (name == "toggle") return Toggle();
 		else if (name == "move" || name == "resize") {
@@ -98,7 +100,7 @@ private:
 		}
 		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
 		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};
-		win.pinned = flag("pinned");
+		win.expanded = flag("expanded");
 		win.closed = flag("closed");
 	}
 	bool ArgNilProfile(const char* key) const {
@@ -116,7 +118,7 @@ private:
 	void Apply() {
 		auto* map = HudKit::El("minimap");
 		if (map == nullptr) return;
-		if (win.place) {
+		if (win.place && !win.expanded) {   // expanded: the skin's own place, at the skin's expanded size
 			const auto px = [&](const char* property, float v) { map->SetProperty(property, HudKit::Number(v, "%.14g") + "px"); };
 			px("left", win.place->x);
 			px("top", win.place->y);
@@ -125,7 +127,9 @@ private:
 			px("width", win.place->w);
 			px("height", win.place->h);
 		} else for (const char* property: {"left", "top", "right", "bottom", "width", "height"}) map->RemoveProperty(property);   // back to the skin
-		HudKit::Class("mm-pin", "on", win.pinned);
+		HudKit::Class("minimap", "expanded", win.expanded);
+		HudKit::Class("mm-expand", "on", win.expanded);
+		HudKit::Text("mm-expand", win.expanded ? "shrink" : "expand");
 		HudKit::Class("minimap", "hidden", win.closed);
 		SetProfile("minimapHidden", win.closed);
 		Command(win.closed ? "minimap minimize 1" : "minimap minimize 0");
@@ -135,7 +139,7 @@ private:
 		using HudKit::Value;
 		const auto field = [this](const char* name, const Value& value) { SetProfileField(TABLE, name, value); };
 		const auto place = [&](float MapWindow::Place::* of) { return win.place ? Value((*win.place).*of) : Value(); };
-		field("pinned", win.pinned);
+		field("expanded", win.expanded);
 		field("closed", win.closed);
 		field("x", place(&MapWindow::Place::x));
 		field("y", place(&MapWindow::Place::y));
@@ -146,7 +150,7 @@ private:
 	}
 	void Base() {                         // a first move or resize starts from where the skin put the panel
 		auto* map = HudKit::El("minimap");
-		if (map == nullptr || win.place) return;
+		if (map == nullptr || win.place || win.expanded) return;
 		win.place = MapWindow::Place{std::floor(map->GetAbsoluteLeft()), std::floor(map->GetAbsoluteTop()), std::floor(map->GetOffsetWidth()),
 			std::floor(map->GetOffsetHeight())};
 	}
@@ -161,19 +165,11 @@ private:
 	}
 	bool Press(float x, float y, int button) {
 		if (button != 1 || hidden) return false;   // a closed panel has no rectangles
-		if (Inside("mm-pin", x, y)) win.pinned = !win.pinned;
-		else if (Inside("mm-reset", x, y)) win.Reset();
-		else if (Inside("mm-close", x, y)) {       // the same path as the key
-			Toggle();
-			return true;
-		} else if (Inside("mm-grip", x, y) || Inside("mm-size", x, y)) {
-			Base();
-			mode = Inside("mm-grip", x, y) ? Mode::Move : Mode::Size;
-			atX = x;
-			atY = y;
-			return true;
-		} else return false;
-		Commit();
+		if (win.expanded || !(Inside("mm-grip", x, y) || Inside("mm-size", x, y))) return false;
+		Base();
+		mode = Inside("mm-grip", x, y) ? Mode::Move : Mode::Size;
+		atX = x;
+		atY = y;
 		return true;
 	}
 	bool Drag(float x, float y) {
@@ -197,7 +193,7 @@ private:
 				lua_pushnumber(L, v);
 				lua_setfield(L, -2, field);
 			}
-		for (const auto& [field, v]: {std::pair{"pinned", win.pinned}, {"closed", win.closed}}) {
+		for (const auto& [field, v]: {std::pair{"expanded", win.expanded}, {"closed", win.closed}}) {
 			lua_pushboolean(L, v);
 			lua_setfield(L, -2, field);
 		}

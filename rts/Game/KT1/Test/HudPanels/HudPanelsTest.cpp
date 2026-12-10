@@ -18,7 +18,7 @@ KT1_CASE("HUD-PANELS-QUIET", "the distance from a panel: none inside, straight a
 	const Bounds b{10, 10, 30, 20};
 	KT1_CHECK(Distance(15, 15, b) == 0.0f && Distance(0, 15, b) == 10.0f && Distance(33, 24, b) == 5.0f);
 }
-KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while pinned, back to the skin") {
+KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while expanded") {
 	MapWindow w;
 	w.Move(10, 10, 1000, 800);
 	KT1_CHECK(!w.place);
@@ -27,11 +27,9 @@ KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while
 	KT1_CHECK(w.place->x == 0 && w.place->y == 600);
 	w.Resize(-500, 10, 1000, 800);
 	KT1_CHECK(w.place->w == 150 && w.place->h == 210 && w.place->y == 590);
-	w.pinned = true;
+	w.expanded = true;
 	w.Move(50, 0, 1000, 800);
 	KT1_CHECK(w.place->x == 0);
-	w.Reset();
-	KT1_CHECK(!w.place && !w.pinned && !w.closed);
 }
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;
