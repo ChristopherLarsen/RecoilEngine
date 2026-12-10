@@ -110,6 +110,17 @@ protected:
 	bool HoldLastLeg() override;
 	bool WantBackTurn() const;
 	bool WantReverse(const float3& wpDir, const float3& ffDir) const override;
+	/// MOV-PAR M-4 (parity plan 3): the reverse rules of the original (SupComParityReverse, units without supcom_reverse_angle)
+	bool ParityReverse() const;
+	/// MOV-PAR M-4: the unit may back up at all (a reverse speed, its heading its own)
+	bool CanBackUp() const;
+	/// MOV-PAR M-4: the cosine of the angle between the front and the goal (1 ahead, -1 behind); d gets the distance (elmos)
+	float GoalAlign(float& d) const;
+	/// MOV-PAR M-4: a reverse may start: under half the top speed, already backing, or a radius-dominant unit
+	bool ReverseMayStart() const;
+	/// MOV-PAR M-4: in a turn of more than 30 degrees, the footprint does not fit ahead (a probe of the footprint plus the
+	/// braking distance)
+	bool NoRoomAhead(float align) const;
 	void HeldLegProgress();
 public:
 	/// read-only state for Spring.GetUnitMoveTypeData (keys supcom*)
@@ -304,6 +315,16 @@ private:
 	float3 holdGoal;                 ///< HoldLastLeg: the goal being held
 	float reverseAngle = 0.0f;       ///< customParams supcom_reverse_angle (degrees; 0 = off): MOV-005 R5 with supcom_reverse_dist
 	bool backTurn = false;           ///< MOV-005 R5 second branch: backing up while the front turns towards the goal
+	/// MOV-PAR M-4, customParams supcom_backup_distance (elmos; default 2.9 x the footprint depth): a goal behind within this is
+	/// reached backing straight; beyond it the unit backs while its front swings towards the goal (a three-point turn)
+	float backUpDist = 0.0f;
+	/// MOV-PAR M-11, customParams supcom_max_steer_force (map units per second squared; hover default 2.9): each frame the
+	/// sideways part of the last step shrinks by at most this (elmos per frame per frame here), so the unit slides in turns
+	float steerForce = 0.0f;
+	/// MOV-PAR M-11, customParams supcom_turn_facing_rate (deg/s, hover units; 0 off): the body yaws at this rate (heading units
+	/// per frame here) while the path direction (travelHeading) turns at the def's turn rate
+	float facingRate = 0.0f;
+	int travelHeading = 0;           ///< MOV-PAR M-11: the path direction of a unit with a facing rate (heading units)
 	float goalRadiusParam = -1.0f;  ///< customParams supcom_goal_radius (elmos; <0: stock): a plain move order's arrival radius
 	// SupComGapQueue (not saved: a load restarts the queue): the gap's key (its square), point and axis; the frame the
 	// unit joined its queue; the gap passed on this order; the nearest it came and when; the room behind the unit ahead
