@@ -363,6 +363,7 @@ static constexpr int SGAP_MAX_LENGTH = 24;          // DESIGN: squares; a longer
 static constexpr int SGAP_SCAN_EVERY = 8;           // DESIGN: frames between looks ahead, spread over the units (cost)
 static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far along its way a unit looks for such a gap
 static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
+static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 30;   // DESIGN: queued at such a gap this long without getting nearer, it may give up
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
 // path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
 static constexpr float SMOOTH_CLEARANCE = SQUARE_SIZE * 1.0f;
@@ -3287,6 +3288,13 @@ bool CSupComGroundMoveType::TakeGap(const float3& at, const float3& dir)
 	gqDir = dir;
 	gqFrame = -1;
 	return true;
+}
+
+bool CSupComGroundMoveType::WaitsAtGap() const
+{
+	// held behind a queue that moves, or queued between structures, where the traffic the other way also holds it up
+	// without holding it in the queue (PTH-009-D)
+	return (gqHeld && gqAhead) || (gqKey >= 0 && gqWidth > 0.0f && gqFrame >= 0 && (gs->frameNum - gqBestFrame) < SGAP_WAIT_MAX);
 }
 
 void CSupComGroundMoveType::UpdateGapQueue()
