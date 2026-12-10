@@ -3314,8 +3314,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
-			for (const float3& to: {currWayPoint, goalPos}) {
-				const float3 way = (to - pos) * XZVector;
+			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
+				float3 way = (to - pos) * XZVector;
 				const float len = std::min(way.Length2D(), SGAP_LOOK);
 				const float3 step = way.SafeNormalize2D();
 
