@@ -42,8 +42,13 @@ void main() {
 	float w = max(par.x * mix(0.4, 1.0, ribbon) * tune.x, zoom.x * max(1.0, par.x / zoom.y));
 	if (look.y > 0.0 && par.y < 0.5) w = min(w, 4.000 * look.y);   // owner review 2026-11-13: a line strip is at most 4 px half width on screen, DESIGN
 	// UI-153 v10 R18: a move leg's piece (ext.y 100) is a ground strip of the pack's width (no glow, no cap, no group growth), not under 1.5 px
-	bool mv = par.y < 0.5 && abs(ext.y - 100.0) < 0.5;
-	if (mv) w = max(moveL.y * tune.x, zoom.x);
+	// UI-153 v11 R21, R22 (owner 2026-12-09: look like the original): every ribbon line piece of every kind (not the ferry, not a
+	// marker) is the ground strip: a fixed ground width plus a few screen pixels of edge (PARITY:G0-ORDLINE order_lines.cg08.width_px_2160
+	// fits 1272 / zoom + 2.4 px at 2160 lines: ground half moveL.x elmos, edge half moveL.y px at 2160 lines)
+	bool mv = par.y < 0.5 && ext.z < 0.5 && (ribbon > 0.5 || abs(ext.y - 100.0) < 0.5);
+	float lines2160 = (zoom.z > 0.0 ? zoom.z : 0.5) * (1440.0 / 2160.0);
+	float eppNow = look.y > 0.0 ? look.y : zoom.x / 1.5;
+	if (mv) w = max((moveL.x + moveL.y * lines2160 * eppNow) * tune.x, zoom.x);
 	vec3 a = p0.xyz, b = p1.xyz;
 	float u0 = p0.w;
 	vec3 pos;
@@ -120,11 +125,14 @@ void main() {
 	// 0.87 / 1.0 when selected or hovered; every other line at the state's value (0.20 / 0.87 / 1.0)
 	float A = (col.a < 0.999 && state == 0) ? col.a : I;
 	if (abs(col.a - 0.5) < 0.01) A = I * 0.55;            // UI-153 v7 R16: a build leg is translucent (alpha 0.5 marks it), the ground shows through
-	if (mv) A = state == 2 ? lineI[2] : (state == 1 ? moveL.w : moveL.z);   // UI-153 v10 R18: selected and normal opacity
-	vCol = vec4(mv ? moveC.rgb : col.rgb, A * tune.y);   // UI-153 v7 R14: the icon takes its line's family hue, not white; R18 the move line's colour
+	if (mv && abs(ext.y - 100.0) < 0.5) A = state == 2 ? lineI[2] : (state == 1 ? moveL.w : moveL.z);   // UI-153 v10 R18: the move line's selected and normal opacity
+	vCol = vec4((mv && abs(ext.y - 100.0) < 0.5) ? moveC.rgb : col.rgb, A * tune.y);   // UI-153 v7 R14: the icon takes its line's family hue, not white; R18 the move line's colour
 	vUV = vec4(uv, cn);
-	vPar = vec4(w, par.y, par.z * max(ribbon, step(0.5, ext.z)) * tune.z, ribbon);
-	vShape = vec4(ext.y, ext.z, glowI[state] * tune.y, glowW);
+	// R21: the line pieces carry the moving arrow pulse (tune.z: the animation speed option; 0 stops it) and the ferry its chevrons
+	vPar = vec4(w, par.y, ((mv || ext.z > 0.5) ? 1.0 : par.z * max(ribbon, step(0.5, ext.z))) * tune.z, ribbon);
+	// R22: the bright edge, PARITY:G0-ORDLINE order_lines.cg08.edge_px_middle 2 to 3 px each side at 2160 lines, as a share of the half width
+	float edgeShare = clamp(2.5 * lines2160 * eppNow / max(w, 1e-4), 0.05, 0.45);
+	vShape = vec4(mv ? 100.0 : ext.y, ext.z, glowI[state] * tune.y, mv ? edgeShare : glowW);
 	gl_Position = cameraViewProj * vec4(pos, 1.0);
 }
 )GLSL";
@@ -193,17 +201,30 @@ void main() {
 	float a = vCol.a;
 	if (kind < 0.5) {
 		float v = abs(vUV.y);
-		if (abs(vShape.x - 100.0) < 0.5) {   // UI-153 v10 R18: the move line, one continuous translucent strip: a solid body with a
-			// slightly brighter rim on both edges, then a soft fringe falling to nothing at the total width (DESIGN: rim and fringe shapes)
-			float body = moveL.x / max(moveL.y, 1e-4);          // the body's edge across, in strip half widths
+		if (abs(vShape.x - 100.0) < 0.5) {   // UI-153 v11 R21: every line kind is one flat translucent ribbon with brighter edges and an
+			// arrow-shaped pulse running along it toward the next point (DESIGN: the edge, pulse and fringe shapes)
 			float px = max(fwidth(v), 1e-4);
-			float inBody = clamp((body - v) / px + 0.5, 0.0, 1.0);
-			float fringe = clamp((1.0 - v) / max(1.0 - body, 1e-4), 0.0, 1.0);
-			float rim = inBody * smoothstep(body - 1.5 * px, body - 0.5 * px, v);
-			float al = a * (inBody * (1.0 + 0.3 * rim) + (1.0 - inBody) * fringe);   // DESIGN: the rim 30 % more opaque
+			float outer = clamp((1.0 - v) / px + 0.5, 0.0, 1.0);                     // one pixel of edge to nothing
+			float edge = smoothstep(1.0 - vShape.w - px, 1.0 - vShape.w, v);        // the bright edge band, vShape.w of the half width
+			float pulse = 0.0;
+			if (vPar.z > 0.0) {
+				const float PERIOD = 48.0, SPEED = 24.0, SWEEP = 0.14, BAND = 0.05;   // DESIGN: elmos between pulses, elmos a second, chevron sweep, band
+				float f = fract((vUV.x - params.x * SPEED * vPar.z) / PERIOD);
+				pulse = 1.0 - smoothstep(BAND, BAND + 0.03, abs(f - 0.5 - SWEEP * (1.0 - v)));   // a chevron, its point ahead at the centre line
+			}
+			float al = a * outer * (1.0 + 1.3 * edge + 1.1 * pulse);              // DESIGN: edges and pulse more opaque
 			if (al < 0.004) discard;
-			vec3 mc = mix(c, vec3(1.0), 0.25 * rim);                                  // DESIGN: and 25 % lighter
-			fragColor = vec4(mc, al);
+			vec3 mc = mix(c, vec3(1.0), 0.35 * edge + 0.45 * pulse);               // DESIGN: and lighter
+			fragColor = vec4(mc, min(al, 1.0));
+			return;
+		}
+		if (vShape.y > 0.5 && vPar.w > 0.5) {   // R20, R21: the ferry is drawn as separate chevrons along its route (DESIGN: size and spacing)
+			const float PERIOD = 40.0, SPEED = 10.0, SWEEP = 0.3, BAND = 0.12;
+			float f = fract((vUV.x - params.x * SPEED * vPar.z) / PERIOD);
+			float ch = 1.0 - smoothstep(BAND, BAND + 0.05, abs(f - 0.5 - SWEEP * (1.0 - v)));
+			float al = a * ch * (1.0 - smoothstep(0.85, 1.0, v));
+			if (al < 0.004) discard;
+			fragColor = vec4(c, al);
 			return;
 		}
 		if (vPar.w < 0.5 && vShape.y < 0.5) {   // path style: a plain line with a dark rim (as before)
@@ -325,8 +346,13 @@ void main() {
 	float w = max(par.x * mix(0.4, 1.0, ribbon) * tune.x, zoom.x * max(1.0, par.x / zoom.y));
 	if (look.y > 0.0 && par.y < 0.5) w = min(w, 4.000 * look.y);   // owner review 2026-11-13: a line strip is at most 4 px half width on screen, DESIGN
 	// UI-153 v10 R18: a move leg's piece (ext.y 100) is a ground strip of the pack's width (no glow, no cap, no group growth), not under 1.5 px
-	bool mv = par.y < 0.5 && abs(ext.y - 100.0) < 0.5;
-	if (mv) w = max(moveL.y * tune.x, zoom.x);
+	// UI-153 v11 R21, R22 (owner 2026-12-09: look like the original): every ribbon line piece of every kind (not the ferry, not a
+	// marker) is the ground strip: a fixed ground width plus a few screen pixels of edge (PARITY:G0-ORDLINE order_lines.cg08.width_px_2160
+	// fits 1272 / zoom + 2.4 px at 2160 lines: ground half moveL.x elmos, edge half moveL.y px at 2160 lines)
+	bool mv = par.y < 0.5 && ext.z < 0.5 && (ribbon > 0.5 || abs(ext.y - 100.0) < 0.5);
+	float lines2160 = (zoom.z > 0.0 ? zoom.z : 0.5) * (1440.0 / 2160.0);
+	float eppNow = look.y > 0.0 ? look.y : zoom.x / 1.5;
+	if (mv) w = max((moveL.x + moveL.y * lines2160 * eppNow) * tune.x, zoom.x);
 	vec3 a = p0.xyz, b = p1.xyz;
 	float u0 = p0.w;
 	vec3 pos;
@@ -403,11 +429,14 @@ void main() {
 	// 0.87 / 1.0 when selected or hovered; every other line at the state's value (0.20 / 0.87 / 1.0)
 	float A = (col.a < 0.999 && state == 0) ? col.a : I;
 	if (abs(col.a - 0.5) < 0.01) A = I * 0.55;            // UI-153 v7 R16: a build leg is translucent (alpha 0.5 marks it), the ground shows through
-	if (mv) A = state == 2 ? lineI[2] : (state == 1 ? moveL.w : moveL.z);   // UI-153 v10 R18: selected and normal opacity
-	vCol = vec4(mv ? moveC.rgb : col.rgb, A * tune.y);   // UI-153 v7 R14: the icon takes its line's family hue, not white; R18 the move line's colour
+	if (mv && abs(ext.y - 100.0) < 0.5) A = state == 2 ? lineI[2] : (state == 1 ? moveL.w : moveL.z);   // UI-153 v10 R18: the move line's selected and normal opacity
+	vCol = vec4((mv && abs(ext.y - 100.0) < 0.5) ? moveC.rgb : col.rgb, A * tune.y);   // UI-153 v7 R14: the icon takes its line's family hue, not white; R18 the move line's colour
 	vUV = vec4(uv, cn);
-	vPar = vec4(w, par.y, par.z * max(ribbon, step(0.5, ext.z)) * tune.z, ribbon);
-	vShape = vec4(ext.y, ext.z, glowI[state] * tune.y, glowW);
+	// R21: the line pieces carry the moving arrow pulse (tune.z: the animation speed option; 0 stops it) and the ferry its chevrons
+	vPar = vec4(w, par.y, ((mv || ext.z > 0.5) ? 1.0 : par.z * max(ribbon, step(0.5, ext.z))) * tune.z, ribbon);
+	// R22: the bright edge, PARITY:G0-ORDLINE order_lines.cg08.edge_px_middle 2 to 3 px each side at 2160 lines, as a share of the half width
+	float edgeShare = clamp(2.5 * lines2160 * eppNow / max(w, 1e-4), 0.05, 0.45);
+	vShape = vec4(mv ? 100.0 : ext.y, ext.z, glowI[state] * tune.y, mv ? edgeShare : glowW);
 	vShadow = shadowViewProj * vec4(pos, 1.0);
 	gl_Position = cameraViewProj * vec4(pos, 1.0);
 }
@@ -480,19 +509,32 @@ void main() {
 	float a = vCol.a;
 	if (kind < 0.5) {
 		float v = abs(vUV.y);
-		if (abs(vShape.x - 100.0) < 0.5) {   // UI-153 v10 R18: the move line, one continuous translucent strip: a solid body with a
-			// slightly brighter rim on both edges, then a soft fringe falling to nothing at the total width (DESIGN: rim and fringe shapes)
-			float body = moveL.x / max(moveL.y, 1e-4);          // the body's edge across, in strip half widths
+		if (abs(vShape.x - 100.0) < 0.5) {   // UI-153 v11 R21: every line kind is one flat translucent ribbon with brighter edges and an
+			// arrow-shaped pulse running along it toward the next point (DESIGN: the edge, pulse and fringe shapes)
 			float px = max(fwidth(v), 1e-4);
-			float inBody = clamp((body - v) / px + 0.5, 0.0, 1.0);
-			float fringe = clamp((1.0 - v) / max(1.0 - body, 1e-4), 0.0, 1.0);
-			float rim = inBody * smoothstep(body - 1.5 * px, body - 0.5 * px, v);
-			float al = a * (inBody * (1.0 + 0.3 * rim) + (1.0 - inBody) * fringe);   // DESIGN: the rim 30 % more opaque
+			float outer = clamp((1.0 - v) / px + 0.5, 0.0, 1.0);                     // one pixel of edge to nothing
+			float edge = smoothstep(1.0 - vShape.w - px, 1.0 - vShape.w, v);        // the bright edge band, vShape.w of the half width
+			float pulse = 0.0;
+			if (vPar.z > 0.0) {
+				const float PERIOD = 48.0, SPEED = 24.0, SWEEP = 0.14, BAND = 0.05;   // DESIGN: elmos between pulses, elmos a second, chevron sweep, band
+				float f = fract((vUV.x - params.x * SPEED * vPar.z) / PERIOD);
+				pulse = 1.0 - smoothstep(BAND, BAND + 0.03, abs(f - 0.5 - SWEEP * (1.0 - v)));   // a chevron, its point ahead at the centre line
+			}
+			float al = a * outer * (1.0 + 1.3 * edge + 1.1 * pulse);              // DESIGN: edges and pulse more opaque
 			if (al < 0.004) discard;
-			vec3 mc = mix(c, vec3(1.0), 0.25 * rim);                                  // DESIGN: and 25 % lighter
+			vec3 mc = mix(c, vec3(1.0), 0.35 * edge + 0.45 * pulse);               // DESIGN: and lighter
 			vec3 msc = vShadow.xyz / vShadow.w * 0.5 + 0.5;
 			float msl = (msc.x > 0.0 && msc.x < 1.0 && msc.y > 0.0 && msc.y < 1.0) ? texture(shadowTex, msc) : 1.0;
-			fragColor = vec4(mc * mix(SHADOW_DARK, 1.0, msl), al);   // R10: it takes the ground's shadow
+			fragColor = vec4(mc * mix(SHADOW_DARK, 1.0, msl), min(al, 1.0));   // R10: it takes the ground's shadow
+			return;
+		}
+		if (vShape.y > 0.5 && vPar.w > 0.5) {   // R20, R21: the ferry is drawn as separate chevrons along its route (DESIGN: size and spacing)
+			const float PERIOD = 40.0, SPEED = 10.0, SWEEP = 0.3, BAND = 0.12;
+			float f = fract((vUV.x - params.x * SPEED * vPar.z) / PERIOD);
+			float ch = 1.0 - smoothstep(BAND, BAND + 0.05, abs(f - 0.5 - SWEEP * (1.0 - v)));
+			float al = a * ch * (1.0 - smoothstep(0.85, 1.0, v));
+			if (al < 0.004) discard;
+			fragColor = vec4(c, al);
 			return;
 		}
 		if (vPar.w < 0.5 && vShape.y < 0.5) {   // path style: a plain line with a dark rim (as before)

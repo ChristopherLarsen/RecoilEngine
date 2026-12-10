@@ -45,12 +45,11 @@ std::vector<std::vector<P3>> RibbonBook::MakeLegs(RGroup& g, const REntry& lead,
 		start = points.back();
 		out.push_back(std::move(points));
 	}
-	if (pathLook) {
-		for (size_t i = 1; i < g.legs.size(); ++i) {
-			const RLeg& a = g.legs[i - 1];
-			const RLeg& b = g.legs[i];
-			if (a.id != b.id && !a.build && !b.build) RoundQueuedJoint(out[i - 1], out[i]);
-		}
+	// UI-153 v11 R21: the ribbon look rounds its corners too (every joint between line legs; the path look keeps its own rule)
+	for (size_t i = 1; i < g.legs.size(); ++i) {
+		const RLeg& a = g.legs[i - 1];
+		const RLeg& b = g.legs[i];
+		if (!a.build && !b.build && (a.id != b.id || !pathLook)) RoundQueuedJoint(out[i - 1], out[i]);
 	}
 	return out;
 }

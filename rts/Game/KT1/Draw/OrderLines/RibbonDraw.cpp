@@ -76,22 +76,17 @@ constexpr int GUARD = 25;             // DESIGN: the engine's CMD.GUARD
 constexpr size_t STRIDE = RIBBON_INSTANCE_STRIDE;
 constexpr const char* PROGRAM = "KT1 OrderRibbons";
 
-// UI-153 v10 R18: the queued move line's look, parity pack G0-ORDLINE release 1 [move_line] (internal builds only). A ground strip: the
-// pack's pixel widths hold at reference_zoom in a 1080-high window; in elmos that is px x the elmos per pixel at the view's centre there,
-// zoom x MAP_UNIT x 2 tan_h / 1920 (16:9, the camera's fov_long_tan on the long side).
+// UI-153 v10 R18: the queued move line's colour and opacity, parity pack G0-ORDLINE [move_line] (internal builds only)
 constexpr float MOVE_RGB[3] = {2.0f / 255.0f, 242.0f / 255.0f, 241.0f / 255.0f};   // PARITY:G0-ORDLINE move_line.colour_rgb [2, 242, 241]
 constexpr float MOVE_OPACITY_SELECTED = 0.44f;   // PARITY:G0-ORDLINE move_line.opacity_selected
 constexpr float MOVE_OPACITY_NORMAL = 0.1f;      // PARITY:G0-ORDLINE move_line.opacity_normal
-constexpr float MOVE_BODY_PX = 8.0f;             // PARITY:G0-ORDLINE move_line.body_width_px_1080
-constexpr float MOVE_TOTAL_PX = 11.5f;           // PARITY:G0-ORDLINE move_line.total_width_px_1080
-constexpr float MOVE_REF_ZOOM = 90.0f;           // PARITY:G0-ORDLINE move_line.reference_zoom (map units)
-constexpr float MAP_UNIT = 8.0f;                 // REQ CAM-003 v4: elmos per map unit
-constexpr float FOV_LONG_TAN = 0.5f;             // PARITY:G0-CAM fov_long_tan (the game camera's)
-constexpr float REF_W = 1920.0f;                 // DESIGN: the width of the pack's 1080-high window at 16:9
-constexpr float MOVE_EPP = MOVE_REF_ZOOM * MAP_UNIT * 2.0f * FOV_LONG_TAN / REF_W;   // elmos per pixel at the view's centre there (0.375)
-// moveL: body half width, total half width (elmos), opacity normal, selected; moveC: the colour
+// UI-153 v11 R22, pack G0-ORDLINE release 2 order_lines.cg08.width_px_2160: the width at 2160 lines fits 1272 / zoom + 2.4 px, a fixed
+// ground width (1272 / zoom px at 2160 lines is 2.65 elmos at any zoom) plus 2.4 px of edge whatever the zoom
+constexpr float LINE_GROUND_HALF = 1.325f;   // PARITY:G0-ORDLINE order_lines.cg08 (elmos, half the ground width)
+constexpr float LINE_EDGE_HALF_PX = 1.2f;    // PARITY:G0-ORDLINE order_lines.cg08 (px at 2160 lines, half the screen part)
+// moveL: ground half width (elmos), edge half width (px at 2160 lines), opacity normal, selected; moveC: the move colour
 void MoveUniforms(Shader::IProgramObject* s) {
-	s->SetUniform("moveL", MOVE_BODY_PX * MOVE_EPP * 0.5f, MOVE_TOTAL_PX * MOVE_EPP * 0.5f, MOVE_OPACITY_NORMAL, MOVE_OPACITY_SELECTED);
+	s->SetUniform("moveL", LINE_GROUND_HALF, LINE_EDGE_HALF_PX, MOVE_OPACITY_NORMAL, MOVE_OPACITY_SELECTED);
 	s->SetUniform("moveC", MOVE_RGB[0], MOVE_RGB[1], MOVE_RGB[2], 0.0f);
 }
 

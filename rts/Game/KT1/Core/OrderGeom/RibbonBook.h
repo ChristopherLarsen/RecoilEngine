@@ -627,10 +627,7 @@ private:
 			if (leg.build) lcol[3] = 0.5f;                            // UI-153 v7 R16: the translucent build leg (the shader reads 0.5)
 			const FPt e = f.back();
 			if (i == 0 && lead.unit == watchedUnit && legTrace) legTrace->drawnEnd = {e.x, e.y, e.z};
-			if (i == 0) {                                             // item 4: the chain's start node in the first order's colour
-				const LuaNumber hy = lead.hasAir ? f.front().y : ground(headX, headZ);
-				EmitNode(tmp, look, headX, hy, headZ, col, markW, g.n == 1);
-			}
+			// UI-153 v11 R23: no start node at the unit (the line starts at the unit with nothing drawn there)
 			const size_t pieces = tmp.size();
 			EmitRibbon(tmp, look, f, lcol, static_cast<LuaNumber>(li), wl, false, 0, i == 0, 0);
 			if (leg.id == CMD_MOVE) for (size_t k = pieces; k < tmp.size(); ++k) tmp[k][17] = SHAPE_MOVE_LINE;   // UI-153 v10 R18: ext.y marks the move line
