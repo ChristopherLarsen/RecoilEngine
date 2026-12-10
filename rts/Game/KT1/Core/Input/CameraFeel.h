@@ -43,6 +43,68 @@ inline float WrapAngle(float a) {
 	const float m = std::fmod(a + PI, 2.0f * PI);
 	return (m < 0.0f ? m + 2.0f * PI : m) - PI;
 }
+
+// ---- parity plan 2 (camera and zoom): the zoom is the visible ground width at the focus ----
+
+// C-1: the eye distance that shows `width` across the screen at the focus, for a horizontal fov (degrees); and back
+inline float EyeOfWidth(float width, float hfovDeg) {
+	return width / (2.0f * std::tan(hfovDeg * 0.5f * std::numbers::pi_v<float> / 180.0f));
+}
+inline float WidthOfEye(float eye, float hfovDeg) {
+	return eye * 2.0f * std::tan(hfovDeg * 0.5f * std::numbers::pi_v<float> / 180.0f);
+}
+// C-4: where a zoom sits in its range, 0 (closest) .. 1 (furthest), in log zoom
+inline float ZoomShare(float w, float wMin, float wMax) {
+	if (wMax <= wMin) return 0.0f;
+	return std::clamp(std::log(std::max(w, 1e-3f) / wMin) / std::log(wMax / wMin), 0.0f, 1.0f);
+}
+inline float Lerp(float a, float b, float t) { return a + (b - a) * t; }
+// the vertical fov (degrees) the engine draws with for a horizontal one: on a landscape view the horizontal angle spans
+// the width; a portrait view keeps the angle on its height
+inline float VFovOf(float hfovDeg, float aspect) {
+	if (aspect <= 1.0f) return hfovDeg;
+	const float half = hfovDeg * 0.5f * std::numbers::pi_v<float> / 180.0f;
+	return 2.0f * std::atan(std::tan(half) / aspect) * 180.0f / std::numbers::pi_v<float>;
+}
+// C-2: the furthest zoom (width, map units) for a playable area of playW x playH map units: each axis on its own, the
+// height one through the view's aspect
+inline float MaxZoomWidth(float playW, float playH, float aspect, float factor, float margin) {
+	return std::max((playW + margin) * factor, (playH + margin) * factor * aspect);
+}
+// the eye distance -> width inverse while the fov follows the width (C-4): w = 2 d tan(fov(w) / 2), by fixed point (the
+// fov changes a few degrees over the whole range, so it settles in a handful of passes)
+template<typename FovOfWidth>
+inline float WidthAtEye(float eye, FovOfWidth fovOf) {
+	float w = eye;
+	for (int i = 0; i < 24; ++i) w = WidthOfEye(eye, fovOf(w));
+	return w;
+}
+// C-5: one frame of the zoom glide in log2 space: the step is the rest times k plus a floor (octaves a second), never
+// past the target, so it lands with no jump
+inline float GlideLog2(float now, float target, float dt, float k, float floor) {
+	const float rest = target - now, mag = std::abs(rest);
+	const float step = std::min(mag, (k * mag + floor) * std::max(dt, 0.0f));
+	return now + std::copysign(step, rest);
+}
+// C-7: one frame of the turn back: the heading (0 = north) and the elevation each step toward their targets at `rate`
+// (rad/s); true once both are within `tol`, and then they are set on their targets
+inline bool RevertStep(float& heading, float& elev, float elevTarget, float dt, float rate, float tol) {
+	const float step = rate * std::max(dt, 0.0f);
+	heading = WrapAngle(heading);
+	heading += std::clamp(-heading, -step, step);
+	elev += std::clamp(elevTarget - elev, -step, step);
+	if (std::abs(heading) >= tol || std::abs(elev - elevTarget) >= tol) return false;
+	heading = 0.0f;
+	elev = elevTarget;
+	return true;
+}
+// C-3: one axis of the focus limit: the focus stays (zoom / max) x half the extent inside each border, the same at both
+// ends; at the furthest zoom it is the middle
+inline float ZoomClamp(float p, float lo, float hi, float zoom, float zoomMax) {
+	const float share = zoomMax > 0.0f ? std::clamp(zoom / zoomMax, 0.0f, 1.0f) : 1.0f;
+	const float half = (hi - lo) * 0.5f * share;
+	return std::clamp(p, lo + half, hi - half);
+}
 // one frame of the eased turn: lands exactly on the target and stops
 inline float EaseTurn(float now, float target, float dt, float tau) {
 	constexpr float END = 0.002f, LONGEST = 0.1f;      // DESIGN: rad, the end margin; s

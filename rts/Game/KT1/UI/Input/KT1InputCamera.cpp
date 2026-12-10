@@ -1,14 +1,16 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The UI side of our camera (code/LuaUI/Widgets/cam_kardashev.lua; CAM-001, CAM-002, docs/ui/camera.md): the game's proportions and
-// pacing sent to the engine's controller, the zoom, look, track, reset, pop and free-camera keys, the commander lock, the tracking
-// label, the turn back to north, the hold at the furthest view and outside units. The numbers are gamedata/camera_values of
-// the data set; InputGlue.cpp makes WG.cameraOptions.
+// The UI side of our camera (code/LuaUI/Widgets/cam_kardashev.lua; CAM-001, CAM-002, docs/ui/camera.md; parity plan 2): the
+// game's proportions and pacing sent to the engine's controller, the zoom, look, rotate, track, reset, pop and free-camera
+// keys, the commander lock, the tracking label, the hold under the far plane and (design data) outside units. The numbers
+// are gamedata/camera_values of the data set; InputGlue.cpp makes WG.cameraOptions.
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/KeyCodes.h"
 
 namespace KT1 {
 namespace {
@@ -23,8 +25,6 @@ constexpr int LOCKED = 2;                 // DESIGN: its trackMode of the comman
 constexpr float FULL = 1.00001f;          // DESIGN: over the hold
 constexpr float KEEP_OUT = 0.9f, OUT_STEP = 1.1f, OUT_NEAR = 6.0f, OUT_AROUND = 200.0f;   // DESIGN (owner bug 2026-11-25)
 constexpr int OUT_TRIES = 20;             // DESIGN
-constexpr float NOTCH = 4.0f;             // DESIGN: degrees a tilt notch
-constexpr float TURNED = 1e-3f;           // DESIGN: radians
 constexpr float SPREAD = 1.25f, WITHIN = 0.95f, ENOUGH = 1.29f;                 // DESIGN: the far plane's hold
 
 struct Row { const char* id; const char* config; bool number; };
@@ -55,6 +55,8 @@ protected:
 			{"action", "cam_zoomout", "key", {"=1", "=0"}},
 			{"action", "cam_zoomin_fast", "key", {"=-1", "=1"}},
 			{"action", "cam_zoomout_fast", "key", {"=1", "=1"}},
+			{"action", "cam_turn_left", "spinkey", {"=-1"}},
+			{"action", "cam_turn_right", "spinkey", {"=1"}},
 			{"action", "cam_free", "free"},
 			{"api", "stratZoom.K", "zoom", {"=k"}},
 			{"api", "stratZoom.Dist", "zoom", {"=dist"}},
@@ -91,9 +93,7 @@ protected:
 	void Taken() override {
 		Values();
 		look.reset();
-		turn.reset();
-		before.reset();
-		shape = {};
+		spinKey.reset();
 		glide.reset();
 		label = "-";
 	}
@@ -101,16 +101,10 @@ protected:
 
 	void Update(float dt) override {
 		auto c = M::CameraState();
-		const auto view = HudKit::ViewSize();
-		if (view.width != shape.width || view.height != shape.height) {
-			shape = view;
-			Steer(Feel());                 // the fov follows the view's shape (CAM-001 R1)
-			c = M::CameraState();
-		}
 		Hold(c);
-		OutOfUnits(c);
-		TurnBack(c);
-		Look(c, dt);
+		if (pace.outOfUnits != 0.0f) OutOfUnits(c);   // C-11: off on parity data
+		Look();
+		SpinKeys(dt);
 		Label(c);
 		if (const float g = Glide(1.0f); glide != g) {
 			glide = g;
@@ -127,7 +121,7 @@ protected:
 		if (name == "busy") return Answer(Field(c.state, "u") != Field(c.state, "uTarget"));
 		if (name == "held") return Answer(Field(c.state, "tiltHeld") > 0.0f);
 		if (name == "looking") return Answer(look.has_value());
-		if (name == "settling") return Answer(turn.has_value());
+		if (name == "settling") return Answer(Field(c.state, "reverting") > 0.0f);
 		if (name == "following") return Answer(Field(c.state, "trackMode") > 0.0f);
 		if (name == "mode" || name == "last") {
 			const char* text = name == "mode" ? Mode(Field(c.state, "trackMode")) : Ended(Field(c.state, "trackEnd"));
@@ -144,13 +138,13 @@ protected:
 		else if (name == "command") Steer({{ArgString(0), Text(1)}});
 		else if (name == "key") KeyZoom(c, static_cast<int>(Text(0)), ArgBool(1) && Text(1) != 0.0f);
 		else if (name == "pop") Pop(c);
-		else if (name == "look") StartLook(c, ArgNil(0) ? 0 : static_cast<int>(ArgNumber(0)), false);
-		else if (name == "forced") StartLook(c, 0, true);
+		else if (name == "look") StartLook(ArgNil(0) ? 0 : static_cast<int>(ArgNumber(0)), false);
+		else if (name == "forced") StartLook(0, true);
 		else if (name == "letgo") {
 			if (look) look->release = true;
-		} else if (name == "turn") {
-			if (look && turn) *turn += ArgNumber(0);
-		} else if (name == "north") FaceNorth(c);
+		} else if (name == "turn") Input::SetCamera({{"turn", static_cast<float>(ArgNumber(0))}});
+		else if (name == "spinkey") StartSpinKey(static_cast<int>(Text(0)));
+		else if (name == "north") Input::SetCamera({{"revert", 1.0f}});
 		else if (name == "free") ToggleFree();
 		else if (name == "follow") Steer({{ArgString(1) == "commander" ? "commander" : "track", ArgNumber(0)}});
 		else if (name == "selected") {
@@ -160,9 +154,11 @@ protected:
 	}
 
 private:
-	struct Held { float x = 0, y = 0; int key = 0; float rx = 0, tilt = 0; bool forced = false, release = false; };
+	struct Held { float x = 0, y = 0; int key = 0; bool forced = false, release = false; };
+	struct Spin { int key = 0; float dir = 0; };
 	struct Pace {                          // config/camera.lua
-		float popDist = 80.0f, popSplit = 0.5f, popGlide = 0.3f, lookTurn = 1.0f, lookTilt = 90.0f, lookBack = 0.4f, turnEase = 0.035f, northBack = 0.5f;   // DESIGN (2026-10-30)
+		float keySpin = 90.0f, keySpinFast = 2.0f;   // DESIGN: the rotate keys, degrees a second; the Ctrl factor
+		float outOfUnits = 1.0f;                     // DESIGN (owner bug 2026-11-25): the zoom backs out of units; 0: off
 	};
 
 	float Text(int i) const {              // a number, or a door's "=text"
@@ -192,9 +188,8 @@ private:
 	// (name, value, ...) of CAM, FEEL and the widget's own numbers
 	void Values() {
 		const std::map<std::string, float*> own{{"fov_long_tan", &cam.fovLongTan}, {"limit_factor", &cam.limitFactor}, {"limit_margin", &cam.limitMargin},
-			{"key_share", &cam.keyShare}, {"key_share_fast", &cam.keyShareFast}, {"POP_DIST", &pace.popDist}, {"POP_SPLIT", &pace.popSplit},
-			{"POP_GLIDE", &pace.popGlide}, {"LOOK_TURN", &pace.lookTurn}, {"LOOK_TILT", &pace.lookTilt}, {"LOOK_BACK", &pace.lookBack},
-			{"TURN_EASE", &pace.turnEase}, {"NORTH_BACK", &pace.northBack}};
+			{"key_share", &cam.keyShare}, {"key_share_fast", &cam.keyShareFast}, {"KEY_SPIN", &pace.keySpin}, {"KEY_SPIN_FAST", &pace.keySpinFast},
+			{"OUT_OF_UNITS", &pace.outOfUnits}};
 		feel.clear();
 		const auto* root = HudData::Table("gamedata/camera_values");
 		if (root == nullptr) return;
@@ -207,17 +202,16 @@ private:
 		if (const auto* limits = root->Find("CAM")) take(*limits);
 		if (const auto* f = root->Find("FEEL")) for (size_t i = 0; i < f->keys.size(); ++i) feel[f->keys[i]] = number(f->items[i]);
 	}
-	I::CamLimits Limits() const {
-		const auto view = HudKit::ViewSize();
-		const auto map = Input::MapSize();
-		return I::LimitsOf(cam, view.width, view.height, map.x, map.z);
-	}
+	// FEEL, with the furthest zoom's factor and margin of CAM (the controller fits the playable area itself, C-2) and, where
+	// FEEL sets no fov, the constant one of fov_long_tan (horizontal, degrees)
 	Input::State Feel() const {
-		const auto l = Limits();
+		constexpr float HALF_TURN = 180.0f;   // DESIGN: degrees
 		auto out = feel;
-		out["fovNear"] = out["fovFar"] = l.fov;
-		out["margin"] = l.margin;
-		out["dMax"] = l.dMax;
+		out["limitFactor"] = cam.limitFactor;
+		out["limitMargin"] = cam.limitMargin;
+		const float fov = 2.0f * std::atan(cam.fovLongTan) * HALF_TURN / std::numbers::pi_v<float>;
+		if (!out.contains("fovNear")) out["fovNear"] = fov;
+		if (!out.contains("fovFar")) out["fovFar"] = fov;
 		return out;
 	}
 	void Start() {
@@ -229,7 +223,6 @@ private:
 		constexpr size_t ALL = 4;          // DESIGN: the rectangle's numbers
 		if (play.size() == ALL) Steer(play);
 		Steer(Feel());
-		Steer({{"clearL", 0.0f}, {"clearR", 0.0f}, {"clearT", 0.0f}, {"clearB", 0.0f}});   // CAM-001 R5: nothing is kept clear
 		Options();
 		if (Truthy("cam_lock")) Lock();
 	}
@@ -245,7 +238,8 @@ private:
 		SetProfile("cam_free", on);
 		Call("WG.hud.SaveProfile");
 		Options();
-		Echo(on ? "Free camera on: Alt+middle-drag turns, Ctrl+wheel tilts" : "Free camera off: north up");
+		if (!on) Input::SetCamera({{"revert", 1.0f}});   // C-7: the view turns back once the free camera is off
+		Echo(on ? "Free camera on: turns are kept, the view may leave the map" : "Free camera off: north up");
 	}
 	void Lock() {
 		for (const int u: M::Selection()) {
@@ -254,53 +248,56 @@ private:
 		}
 	}
 
+	// C-2, CAM-002 R3: a share of the zoom range (width) a press, gliding; zooming in follows the pointer (C-6)
 	void KeyZoom(const M::Camera& c, int dir, bool fast) {
-		const float least = Field(c.state, "dMin"), most = Field(c.state, "dMax");
-		if (least > 0.0f) Steer({{"zoomTo", I::KeyZoom(cam, least, most, Field(c.state, "uTarget", Field(c.state, "u")), dir, fast)}});
+		const float least = Field(c.state, "zoomMin"), most = Field(c.state, "zoomMax");
+		if (least > 0.0f) Steer({{"zoomAt", I::KeyZoom(cam, least, most, Field(c.state, "uTarget", Field(c.state, "u")), dir, fast)}});
 	}
-	// from high up the close view at the pointer, from low down the whole map (the controller's own)
-	void Pop(const M::Camera& c) {
-		if (Field(c.state, "u") <= pace.popSplit) return Steer({{"pop", 1.0f}});
-		const auto m = Input::Mouse();
-		const auto at = Input::GroundAt(m.x, m.y);
-		if (!at) return;
-		const float d = std::clamp(pace.popDist * ProfileNumber("cam_pop", 1.0f), Field(c.state, "dMin"), std::max(Field(c.state, "dMin"), Field(c.state, "dMax", INFINITY)));
-		Input::SetCamera({{"px", at->x}, {"pz", at->z}, {"dist", d}, {"track", 0.0f}}, Glide(pace.popGlide));
+	// C-8: from far out the close view at the pointer, from closer in the whole map; at once (the controller's own)
+	void Pop(const M::Camera&) {
+		Input::SetCamera({{"pop", ProfileNumber("cam_pop", 1.0f)}}, 0.0f);
 	}
 
-	// the look key, held: the mouse turns and tilts; the heading follows eased and is kept, the tilt goes back
-	void StartLook(const M::Camera& c, int key, bool forced) {
+	// C-7: the look key, held: the mouse turns and tilts the view (the controller allows it below its gate zoom or in the
+	// free camera); let go, the view turns back unless the free camera keeps it
+	void StartLook(int key, bool forced) {
 		if (look) return;
 		const auto m = Input::Mouse();
-		look = Held{m.x, m.y, key, Field(c.state, "rx"), Field(c.state, "tiltHeld"), forced, false};
-		turn = turn.value_or(Field(c.state, "ry"));
+		look = Held{m.x, m.y, key, forced, false};
 	}
-	void FaceNorth(const M::Camera& c) {
-		turn.reset();
-		const float ry = Field(c.state, "ry");
-		Input::SetCamera({{"ry", ry + I::WrapAngle(-ry)}}, Glide(pace.northBack));
-	}
-	void Look(const M::Camera& c, float dt) {
+	void Look() {
 		if (look && !look->release && (look->forced || Input::KeyDown(look->key))) {
 			const auto m = Input::Mouse();
 			const float dx = m.x - look->x, dy = m.y - look->y;
 			if (dx != 0.0f || dy != 0.0f) {
-				const auto view = HudKit::ViewSize();
-				*turn += dx / std::max(1.0f, view.width) * 2.0f * std::numbers::pi_v<float> * pace.lookTurn;   // DESIGN: radians of a turn
-				if (dy != 0.0f) Input::SetCamera({{"tilt", dy / std::max(1.0f, view.height) * pace.lookTilt / NOTCH}});
+				Input::SetCamera({{"spinX", dx}, {"spinY", dy}});
 				Input::Warp(look->x, look->y);
 			}
 		} else if (look) {
-			const auto l = *std::exchange(look, std::nullopt);
-			Input::State back{{"tiltHeld", 0.0f}};
-			if (Truthy("cam_free") && l.tilt > 0.0f) back = {{"rx", l.rx}, {"tiltHeld", 1.0f}};
-			Input::SetCamera(back, Glide(pace.lookBack));
-			if (Truthy("cam_northup")) return FaceNorth(c);
+			look.reset();
+			Input::State end{{"look", 0.0f}};
+			if (!Truthy("cam_free")) end["revert"] = 1.0f;
+			Input::SetCamera(end);
 		}
-		if (!turn) return;
-		const float ry = Field(c.state, "ry");
-		if (*turn != ry) Input::SetCamera({{"ry", I::EaseTurn(ry, *turn, dt, pace.turnEase)}});
-		else if (!look) turn.reset();
+	}
+	// C-7: the rotate keys turn the view while held, at any zoom, and the turn is kept (Ctrl: faster)
+	static int KeyCodeOf(const char* id) {
+		const auto spec = HudActions::KeyName(id);
+		if (spec.empty()) return 0;
+		const auto plus = spec.rfind('+');
+		return keyCodes.GetCode(plus == std::string::npos ? spec : spec.substr(plus + 1));
+	}
+	void StartSpinKey(int dir) {
+		const int key = KeyCodeOf(dir < 0 ? "cam_turn_left" : "cam_turn_right");
+		if (key > 0) spinKey = Spin{key, static_cast<float>(dir)};
+	}
+	void SpinKeys(float dt) {
+		if (!spinKey) return;
+		if (!Input::KeyDown(spinKey->key)) return spinKey.reset();
+		const auto keys = U::Keys();
+		if (keys.alt) return;
+		const float rate = pace.keySpin * (keys.ctrl ? pace.keySpinFast : 1.0f) * std::numbers::pi_v<float> / 180.0f;   // DESIGN: degrees to radians
+		Input::SetCamera({{"turn", spinKey->dir * rate * dt}});
 	}
 
 	void ShowLabel(const std::string& text) {
@@ -314,18 +311,12 @@ private:
 		const auto* mode = Mode(Field(c.state, "trackMode"));
 		ShowLabel(mode == nullptr ? "" : std::string(mode) == "commander" ? "Tracking: Commander" : "Tracking");
 	}
-	// ending tracking keeps the heading; with "Return to north up" it eases to north, not after a scripted move
-	void TurnBack(const M::Camera& c) {
-		const float ry = Field(c.state, "ry");
-		if (Field(c.state, "trackMode") > 0.0f) before = before.value_or(ry);
-		else if (std::exchange(before, std::nullopt) && Truthy("cam_northup") && static_cast<int>(Field(c.state, "trackEnd")) != MOVED && std::abs(I::WrapAngle(ry)) > TURNED) FaceNorth(c);
-	}
-
-	// CAM-001 R5, RND-005 v2 R15: never past zoom_max, nor past a far plane that would clip the ground
+	// RND-005 v2 R15: never past a far plane that would clip the ground (the controller keeps the zoom inside its range;
+	// C-11: its far plane reaches past the furthest view, so this holds nothing there). A turned view may pass the range
 	void Hold(M::Camera& c) const {
-		float most = Limits().dMax;
 		const float plane = Input::FarPlane(), fit = Field(c.state, "dMax");
-		if (plane > 0.0f && (fit <= 0.0f || plane < fit * ENOUGH)) most = std::min(most, WITHIN * plane / SPREAD);
+		if (plane <= 0.0f || fit <= 0.0f || plane >= fit * ENOUGH || Field(c.state, "rotated") > 0.0f) return;
+		const float most = std::min(fit, WITHIN * plane / SPREAD);
 		if (Field(c.state, "dist") <= most * FULL) return;
 		Input::SetCamera({{"dist", most}});
 		c = M::CameraState();
@@ -355,10 +346,8 @@ private:
 	Pace pace;
 	Input::State feel;
 	std::optional<Held> look;
-	std::optional<float> turn;             // the heading being eased to
-	std::optional<float> before;           // the heading when tracking started
+	std::optional<Spin> spinKey;           // the rotate key held
 	std::optional<float> glide;
-	HudKit::Size shape{};
 	std::string label = "-";
 };
 

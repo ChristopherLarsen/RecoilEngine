@@ -63,7 +63,8 @@ KT1_CASE("INPUT-CATEGORY", "role needs the same layer, tier the same mobility, e
 KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") {
 	for (const float w: {1280.0f, 1920.0f, 5120.0f}) {
 		const float share = BandShare(w, 720.0f);
-		KT1_CHECK(Border(w, 720.0f, share).x == 2);
+		KT1_CHECK(Border(w, 720.0f, share).x == 1);                     // parity plan 2 C-10: the exact edge pixel
+		KT1_CHECK(InBand(w - 1, 300, w, 720, share) && !InBand(w - 2, 300, w, 720, share));
 		KT1_CHECK(InBand(0, 300, w, 720, share) && !InBand(w / 2, 300, w, 720, share));
 	}
 }
@@ -182,12 +183,88 @@ KT1_CASE("INPUT-TEXTS", "the localised lookup: plural forms, named and ordered a
 KT1_CASE("CAM-004-PAN", "pan speed follows the zoom, the drag grabs the ground and the focus stays inside its inset") {
 	KT1_CHECK(Near(PanRate(1.43f, 70, 1, 1), 100.1f));                  // R2
 	KT1_CHECK(Near(PanRate(1.43f, 70, 1, 4), 400.4f));                  // R3
-	const auto step = GrabDrag(300, 0, 90, 2400, 1.5707964f, 1);        // R5, case F: zoom / W per pixel, opposite
+	const auto step = GrabDrag(300, 0, 90, 2400, 1);                    // R5, case F: zoom / W per pixel, opposite
 	KT1_CHECK(Near(step.right, -11.25f) && Near(step.forward, 0));
-	KT1_CHECK(GrabDrag(0, 200, 113, 3840, 1.134f, 1).forward > 0);      // R12: down moves the focus up
-	KT1_CHECK(GrabDrag(300, 0, 90, 2400, 1.5707964f, -1).right > 0);    // R5: inverted
+	KT1_CHECK(Near(GrabDrag(0, 200, 113, 3840, 1).forward, 200.0f * 113 / 3840));   // R12, C-10: down moves the focus up, no stretch
+	KT1_CHECK(GrabDrag(300, 0, 90, 2400, -1).right > 0);                // R5: inverted
+	// C-10: keys at 89 x 60 view pixels a second cover 2.78 widths a second at 1920, whatever the frame rate
+	KT1_CHECK(Near(PanRatePx(89.0f * 60.0f, 1000, 1920, 1, 1) / 1000, 2.78f, 0.01f));
+	KT1_CHECK(Near(PanRatePx(89.0f * 60.0f, 1000, 1920, 1, 4), 4 * PanRatePx(89.0f * 60.0f, 1000, 1920, 1, 1)));
 	KT1_CHECK(Near(InsetClamp(-1000, 0, 300, 14, false), 14));          // R7, case G at zoom 70
 	KT1_CHECK(Near(InsetClamp(1000, 0, 300, 40, false), 260));          // zoom 200
 	KT1_CHECK(Near(InsetClamp(20, 0, 300, 200, false), 150));           // the insets meet
 	KT1_CHECK(Near(InsetClamp(20, 0, 300, 100, true), 150));            // case H: farthest zoom
+}
+
+// parity plan 2 (camera and zoom): the zoom as a width, its range, fov, glide, turn back and focus limit
+namespace {
+constexpr float W_MIN = 5.1f, FOV_NEAR = 64.5f, FOV_FAR = 60.5f;   // the parity data's numbers (map units, degrees)
+float FovAt(float w, float wMax) { return Lerp(FOV_NEAR, FOV_FAR, ZoomShare(w, W_MIN, wMax)); }
+// seconds a glide of `octaves` takes at frame time dt
+float GlideTime(float octaves, float dt) {
+	float now = 0.0f, t = 0.0f;
+	while (now != octaves && t < 10.0f) {
+		now = GlideLog2(now, octaves, dt, 5.05f, 0.49f);
+		t += dt;
+	}
+	return t;
+}
+} // namespace
+
+KT1_CASE("CAM-PARITY-C1", "width -> eye distance -> width round-trips at every fov of the range") {
+	const float wMax = MaxZoomWidth(1024, 1024, 16.0f / 9.0f, 1.41f, 5.2f);
+	for (float w = W_MIN; w <= wMax; w *= 1.37f) {
+		const float eye = EyeOfWidth(w, FovAt(w, wMax));
+		const float back = WidthAtEye(eye, [&](float x) { return FovAt(x, wMax); });
+		KT1_CHECK_MSG(std::abs(back / w - 1.0f) < 0.001f, "width " + std::to_string(w) + " came back as " + std::to_string(back));
+		KT1_CHECK(Near(WidthOfEye(EyeOfWidth(w, 61.0f), 61.0f), w, w * 1e-5f));
+	}
+}
+
+KT1_CASE("CAM-PARITY-C2", "the furthest zoom fits the playable area on each axis") {
+	const float aspect = 16.0f / 9.0f;
+	// square map: the height limits; 1 / 1.41 of the screen height is the map plus its margin
+	const float sq = MaxZoomWidth(1024, 1024, aspect, 1.41f, 5.2f);
+	const float heightShare = 1024.0f / (sq / aspect);
+	KT1_CHECK(heightShare > 0.70f && heightShare < 0.72f);
+	// a 2:1 map: the width limits
+	const float wide = MaxZoomWidth(2048, 1024, aspect, 1.41f, 5.2f);
+	KT1_CHECK(Near(wide, (2048 + 5.2f) * 1.41f) && 2048.0f / wide > 0.70f && 2048.0f / wide < 0.72f);
+	// a smaller playable rect is what fills the view
+	KT1_CHECK(MaxZoomWidth(512, 512, aspect, 1.41f, 5.2f) < sq * 0.51f);
+	// the fov runs from its near value to its far one in log zoom; the vertical one follows the aspect
+	KT1_CHECK(Near(FovAt(W_MIN, sq), FOV_NEAR) && Near(FovAt(sq, sq), FOV_FAR));
+	KT1_CHECK(Near(VFovOf(60.0f, aspect), 2.0f * std::atan(std::tan(30.0f * std::numbers::pi_v<float> / 180.0f) / aspect) * 180.0f / std::numbers::pi_v<float>));
+	KT1_CHECK(Near(VFovOf(60.0f, 0.75f), 60.0f));
+}
+
+KT1_CASE("CAM-PARITY-C3", "the focus keeps (zoom / max) x half the area inside both borders") {
+	KT1_CHECK(Near(ZoomClamp(0, 0, 8192, 500, 1000), 2048) && Near(ZoomClamp(8192, 0, 8192, 500, 1000), 6144));
+	KT1_CHECK(Near(ZoomClamp(100, 0, 8192, 1000, 1000), 4096) && Near(ZoomClamp(3000, 0, 8192, 1000, 1000), 4096));
+	KT1_CHECK(Near(ZoomClamp(10, 0, 8192, 0, 1000), 10));
+}
+
+KT1_CASE("CAM-PARITY-C5", "the glide lands one notch in about 0.32 s and ten in about 0.74 s, with no last jump") {
+	for (const float dt: {1.0f / 60.0f, 1.0f / 144.0f}) {
+		const float one = GlideTime(0.4f, dt), ten = GlideTime(4.0f, dt);
+		KT1_CHECK_MSG(one >= 0.31f && one <= 0.33f, "one notch " + std::to_string(one) + " s at dt " + std::to_string(dt));
+		KT1_CHECK_MSG(ten >= 0.72f && ten <= 0.76f, "ten notches " + std::to_string(ten) + " s at dt " + std::to_string(dt));
+	}
+	// the last frame's step is at most the floor's
+	float now = 0.0f, last = 0.0f;
+	while (now != 0.4f) { const float next = GlideLog2(now, 0.4f, 1.0f / 60.0f, 5.05f, 0.49f); last = next - now; now = next; }
+	KT1_CHECK(last <= (5.05f * last + 0.49f) / 60.0f + 1e-6f && last <= 0.49f / 60.0f * 1.5f);
+}
+
+KT1_CASE("CAM-PARITY-C7", "a half turn turns back to north in 0.45-0.6 s") {
+	float h = 3.1f, e = 0.9f, t = 0.0f;
+	const float dt = 1.0f / 60.0f;
+	while (!RevertStep(h, e, 1.0f, dt, 5.95f, 0.098f) && t < 5.0f) t += dt;
+	t += dt;
+	KT1_CHECK_MSG(t >= 0.45f && t <= 0.6f, "turned back in " + std::to_string(t) + " s");
+	KT1_CHECK(h == 0.0f && e == 1.0f);
+	// it takes the short way round
+	float h2 = -3.0f, e2 = 1.0f;
+	RevertStep(h2, e2, 1.0f, dt, 5.95f, 0.098f);
+	KT1_CHECK(h2 < -3.0f);
 }

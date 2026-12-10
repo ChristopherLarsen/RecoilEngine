@@ -13,11 +13,16 @@ namespace KT1::Core::Input {
 inline float PanRate(float perDist, float dist, float speed, float fast) { return perDist * dist * speed * fast; }
 
 struct PanStep { float right = 0.0f, forward = 0.0f; };
-// REQ CAM-004 v3 R5, R12: the focus move that keeps the ground under the pointer. dx right and dy down in pixels,
-// dist / longSide ground per pixel, the vertical one stretched by the view's elevation; sign -1 inverts
-inline PanStep GrabDrag(float dx, float dy, float dist, float longSide, float elev, float sign) {
-	const float k = sign * dist / std::max(1.0f, longSide);
-	return {-dx * k, dy * k / std::max(0.1f, std::sin(elev))};   // DESIGN: the floor guards a view along the ground
+// REQ CAM-004 v3 R5, R12, parity plan 2 C-10: the middle-drag focus move. dx right and dy down in pixels; both axes move
+// the visible width at the focus over the view's width per pixel (forward flattened onto the ground, not stretched by
+// the elevation, as the original); sign -1 inverts
+inline PanStep GrabDrag(float dx, float dy, float width, float viewWidth, float sign) {
+	const float k = sign * width / std::max(1.0f, viewWidth);
+	return {-dx * k, dy * k};
+}
+// C-10: keys and edge, elmos per second: `px` view pixels a second, a pixel being the visible width over the view's width
+inline float PanRatePx(float px, float width, float viewWidth, float speed, float fast) {
+	return px * width / std::max(1.0f, viewWidth) * speed * fast;
 }
 // REQ CAM-004 v3 R7, R9: one axis of the focus limit, inset from both borders; the middle where the insets meet
 // or the zoom is at its farthest (pinned)
