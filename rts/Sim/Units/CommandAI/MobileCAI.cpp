@@ -70,9 +70,10 @@ static constexpr float KT1_ATTACK_REACH = 0.98f;
 // MOV-PAR M-14: the chase goal moves once the target has drifted this far from it (elmos; about 9.8 map units, 1.96 for aircraft)
 static constexpr float KT1_RECHASE_DRIFT = 9.8f * SQUARE_SIZE;
 static constexpr float KT1_RECHASE_DRIFT_AIR = 1.96f * SQUARE_SIZE;
-// MOV-PAR M-14: a ground attacker's close-in goal lies this far inside its reach, so its own braking stops it there (the original
-// stops at max range; stopping when the weapon first reaches left it about a braking distance inside)
-static constexpr float KT1_CLOSE_IN_MARGIN = 0.49f * SQUARE_SIZE;
+// MOV-PAR M-14: a ground attacker's close-in goal lies at its reach less this, and its own arrival brakes it there (the original
+// stops at max range; stopping when the weapon first reaches left it about a braking distance inside; the arrival itself runs
+// about 0.9 map units past the goal, L17710)
+static constexpr float KT1_CLOSE_IN_MARGIN = 0.0f;
 
 // MOV-PAR M-14: the ground close-in goal on the line from the attacker to the target, at the reach less the margin (never nearer
 // the target than its edge, as before for short weapons)
@@ -868,7 +869,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 			SetGoal(orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
 		} else if (canChaseTarget && !owner->unitDef->canfly && owner->moveType->progressState == AMoveType::Active
 		        && KT1CloseInGoal(owner, targetErrPos, 0.0f).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
-		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(KT1_CLOSE_IN_MARGIN)) {
+		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(0.49f * SQUARE_SIZE)) {
 			// MOV-PAR M-14: in reach but short of the close-in goal: keep going, so the arrival brakes it at about max range
 		} else {
 			StopMove();
