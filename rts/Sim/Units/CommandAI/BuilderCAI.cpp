@@ -1364,6 +1364,14 @@ void CBuilderCAI::ExecuteFight(Command& c)
 		return;
 	}
 
+	// ORD-004 v7 R12, R14 (as CMobileCAI::ExecuteFight, pin 5987fc27b3): a patrolling unit standing after a fight within reach of
+	// the point it was approaching goes straight on to the next point; builder-CAI units (the tanks of ORD-004-T among them) did
+	// this only through the stock 64-elmo end, which the exact leg arrival below replaced (L17262)
+	if (kt1Patrol && c.IsInternalOrder() && owner->lastFireWeapon > 0 && gs->frameNum - owner->lastFireWeapon <= 2 * GAME_SPEED
+			&& owner->speed.SqLength2D() < 0.01f && owner->pos.SqDistance2D(c.GetPos(0)) <= Square(owner->maxRange)) {
+		StopMoveAndFinishCommand();
+		return;
+	}
 	// KT1 hook: ORD-004 (owner play-test 2026-12-09): a patrolling builder reaches each patrol point as a move order does (the
 	// move type's arrival, as CMobileCAI's patrol), not 64 elmos short: at the game's scale that is 8 map units, and the commander
 	// turned off for the next point before every point and never reached one
