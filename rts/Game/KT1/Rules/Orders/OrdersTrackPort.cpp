@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 ORDERS, step S10: see OrdersTrackPort.h.
 
+#include "System/Log/ILog.h"
 #include "OrdersTrackPort.h"
 
 #include <algorithm>
@@ -178,9 +179,10 @@ bool EngineTrackPort::FrontTag(CO::UnitId unit, uint32_t& tag) {
 	return true;
 }
 
-void EngineTrackPort::Failed(CO::UnitId unit, CO::FailReason) {
+void EngineTrackPort::Failed(CO::UnitId unit, CO::FailReason why) {
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (!write || u == nullptr || !Check::MayWrite()) return;
+	LOG("[KT1Fail] f=%d unit %d why %d at (%.1f, %.1f) boxdefs %d", gs->frameNum, unit, static_cast<int>(why), u->pos.x, u->pos.z, probes.directions);
 	SetParam(*u, "order_failed", static_cast<float>(gs->frameNum));
 }
 
