@@ -187,8 +187,9 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 static constexpr float NO_STOP = std::numeric_limits<float>::infinity();
 
 // direct steering: how far ahead a straight line to the goal is tested, and how often
-static constexpr float DIRECT_MAX_DIST = 128.0f * SQUARE_SIZE;
-static constexpr int DIRECT_CHECK_FRAMES = 8;
+// MOV-PAR M-13 (parity plan 3): within about 49 map units, about every 0.7 s, as the original's shortcut (was 128 and 8 frames)
+static constexpr float DIRECT_MAX_DIST = 49.0f * SQUARE_SIZE;
+static constexpr int DIRECT_CHECK_FRAMES = int(0.69f * GAME_SPEED);
 
 static float CustomParam(const UnitDef* ud, const char* key, float def)
 {

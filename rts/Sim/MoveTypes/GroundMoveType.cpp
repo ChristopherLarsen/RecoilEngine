@@ -84,6 +84,12 @@ LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_GMT)
 #define COLLISION_DAMAGE_MULT    0.02f
 
 #define MAX_IDLING_SLOWUPDATES     16
+// MOV-PAR M-13 (parity plan 3): with no headway the move ends after about 3 s (6 slow updates of 0.5 s), as the original's
+// stuck rule; mod option SupComStuckDone (default 1), 0: after MAX_IDLING_SLOWUPDATES as before
+static int MaxIdlingSlowUpdates() {
+	static const int n = SupComSimSwitch::Get("SupComStuckDone", true)? 6: MAX_IDLING_SLOWUPDATES;
+	return n;
+}
 #define IGNORE_OBSTACLES            0
 #define WAIT_FOR_PATH               0
 #define MODEL_TURN_INERTIA          1
@@ -909,7 +915,7 @@ void CGroundMoveType::SlowUpdate()
 		if (progressState == Active) {
 			if (pathID != 0) {
 				if (idling) {
-					numIdlingSlowUpdates = std::min(MAX_IDLING_SLOWUPDATES, int(numIdlingSlowUpdates + 1));
+					numIdlingSlowUpdates = std::min(MaxIdlingSlowUpdates(), int(numIdlingSlowUpdates + 1));
 				} else {
 					numIdlingSlowUpdates = std::max(0, int(numIdlingSlowUpdates - 1));
 				}
@@ -918,7 +924,7 @@ void CGroundMoveType::SlowUpdate()
 					// case A: we have a path but are not moving
 					LOG_L(L_DEBUG, "[%s] unit %i has pathID %i but %i ETA failures", __func__, owner->id, pathID, numIdlingUpdates);
 
-					if (numIdlingSlowUpdates < MAX_IDLING_SLOWUPDATES) {
+					if (numIdlingSlowUpdates < MaxIdlingSlowUpdates()) {
 						// avoid spamming rerequest paths if the unit is making progress.
 						if (idling) {
 							// Unit may have got stuck in
@@ -3111,6 +3117,13 @@ void CGroundMoveType::HandleUnitCollisions(
 		pushCollidee = pushCollidee && (!collidee->beingBuilt && !collidee->UsingScriptMoveType() && !collidee->moveType->IsPushResistant());
 		pushCollider = pushCollider && !collider->moveType->HoldsAgainstPush();
 		pushCollidee = pushCollidee && !collidee->moveType->HoldsAgainstPush();   // supcom: SupComGoRound (an idle unit is never displaced)
+		// MOV-PAR M-12 (parity plan 3): ships never push ships: the collision is met as an obstacle, with a repath (mod option
+		// SupComShipsHold, default 1)
+		static const bool shipsHold = SupComSimSwitch::Get("SupComShipsHold", true);
+		if (shipsHold && colliderMD->speedModClass == MoveDef::Ship && collidee->moveDef != nullptr && collidee->moveDef->speedModClass == MoveDef::Ship) {
+			pushCollider = false;
+			pushCollidee = false;
+		}
 
 		const bool isStatic = (!collideeMobile && !collideeUD->IsAirUnit()) || (!pushCollider && !pushCollidee);
 
