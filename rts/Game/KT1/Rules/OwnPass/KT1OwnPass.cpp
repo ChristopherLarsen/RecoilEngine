@@ -277,7 +277,7 @@ private:
 	static bool StopsOn(int heavy, const float3& at, float reach) {
 		const CUnit* h = unitHandler.GetUnit(heavy);
 		if (h == nullptr || h->commandAI == nullptr) return false;
-		for (const Command& c : h->commandAI->commandQue) {
+		for (const ::Command& c : h->commandAI->commandQue) {
 			const int id = c.GetID();
 			if ((id != CMD_MOVE && id != CMD_FIGHT && id != CUSTOM_STEP) || c.GetNumParams() < 3) continue;
 			const float dx = c.GetParam(0) - at.x, dz = c.GetParam(2) - at.z;
