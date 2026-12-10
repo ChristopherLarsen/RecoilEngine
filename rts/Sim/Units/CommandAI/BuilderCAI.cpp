@@ -1395,7 +1395,11 @@ void CBuilderCAI::ExecuteFight(Command& c)
 			StopMoveAndFinishCommand();
 			return;
 		}
-		if (owner->pos.SqDistance2D(pos) <= Square(arrive) || (mt->progressState == AMoveType::Done && owner->speed.SqLength2D() < 1e-4f)) {
+		// ORD-004 v12 R6 (CG-17): a move type Done at a work spot (a reclaim or repair off the leg) is not the leg's arrival; only a
+		// stop with the leg's point as the goal is, else the builder turned back for the next point after each job off the route
+		const bool doneHere = mt->progressState == AMoveType::Done && owner->speed.SqLength2D() < 1e-4f &&
+		                      mt->goalPos.SqDistance2D(pos) <= Square(arrive + SQUARE_SIZE);
+		if (owner->pos.SqDistance2D(pos) <= Square(arrive) || doneHere) {
 			kt1LegGoal = -OnesVector;
 			FinishCommand();
 			return;
