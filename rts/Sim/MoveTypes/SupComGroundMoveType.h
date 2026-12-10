@@ -150,6 +150,10 @@ private:
 	/// whether the footprint fits at wp (or near it) but not one footprint to either side across one axis; at, dir: the
 	/// point and the axis through the gap, pointing away from the unit
 	bool GapAt(const float3& wp, float3& at, float3& dir) const;
+	/// a gap between structures one unit wide through the point p: its centre, direction and half length (PTH-009 R2)
+	bool StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const;
+	/// whether this unit takes the gap found at at, and if so joins it
+	bool TakeGap(const float3& at, const float3& dir);
 	/// SupComGapQueue: the steering target while queued with the waypoint already past the gap
 	float3 GapQueueTarget(const float3& cwp, const float3& opos, const float3& target) const;
 	/// SupComGapQueue: the way from p to the gap's centre (by the mouth from off its line); negative beyond it
@@ -309,6 +313,8 @@ private:
 	float gqRoom = 0.0f;
 	float3 gqPos;
 	float3 gqDir;
+	float gqWidth = 0.0f;        ///< a gap between structures: the room each queued unit takes along it; 0 for a gap in the terrain
+	float gqDepth = 0.0f;        ///< a gap between structures: half its length along gqDir
 	bool gqAhead = false;        ///< a unit ahead in the queue: gqRoom applies
 	bool gqHeld = false;         ///< braking or at rest for the queue (set in the parallel update)
 	bool gqPlugged = false;      ///< an idle unit of the own ally team stands in the gap

@@ -163,6 +163,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqRoom),
 	CR_MEMBER(gqPos),
 	CR_MEMBER(gqDir),
+	CR_MEMBER(gqWidth),
+	CR_MEMBER(gqDepth),
 	CR_MEMBER(gqAhead),
 	CR_MEMBER(gqHeld),
 	CR_MEMBER(gqPlugged),
@@ -351,6 +353,14 @@ static constexpr float GAPQ_MOUTH = 2.0f;
 // SupComGapPlugged: the path still leads through a plugged gap when its waypoint is within this of it. DESIGN
 static constexpr float GAPQ_PLUG_WAYPOINT = SQUARE_SIZE * 4.0f;
 static bool GapPluggedOn() { static const bool on = SupComSimSwitch::Get("SupComGapPlugged", true); return on; }
+// SupComGapQueueStructures (PTH-009 v2 R2, R3, cases B and C): a gap between structures where only one unit's engine footprint fits is
+// queued too, with that footprint (not the narrower profile box) as the room each unit takes
+static bool StructGapOn() { static const bool on = SupComSimSwitch::Get("SupComGapQueueStructures", true); return on; }
+static constexpr int SGAP_MAX_LENGTH = 24;          // DESIGN: squares; a longer passage is a corridor, not a gap
+static constexpr int SGAP_SCAN_EVERY = 8;           // DESIGN: frames between looks ahead, spread over the units (cost)
+static constexpr float SGAP_LOOK = SQUARE_SIZE * 15.0f;  // DESIGN: how far along its way a unit looks for such a gap
+static constexpr float SGAP_JOIN = 4.0f;            // DESIGN: unit widths before the gap's mouth where its queue starts
+static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
 // path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
 static constexpr float SMOOTH_CLEARANCE = SQUARE_SIZE * 1.0f;
 
@@ -1499,7 +1509,7 @@ void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos
 			scLogTarget = goalPos;
 			LOG("[SupComSteer] f=%d unit %d direct to goal (%.0f, %.0f) from (%.0f, %.0f)", gs->frameNum, owner->id, goalPos.x, goalPos.z, opos.x, opos.z);
 		}
-		CGroundMoveType::SetWaypointDir(TrafficAim(goalPos, opos), opos);
+		CGroundMoveType::SetWaypointDir((gqKey >= 0 && gqWidth > 0.0f)? GapQueueTarget(goalPos, opos, goalPos): TrafficAim(goalPos, opos), opos);
 		return;
 	}
 
@@ -3176,6 +3186,100 @@ bool CSupComGroundMoveType::GapAt(const float3& wp, float3& at, float3& dir) con
 	return false;
 }
 
+bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& dir, float& depth) const
+{
+	const MoveDef* md = owner->moveDef;
+
+	if (md == nullptr)
+		return false;
+
+	const float width = CrowdHalfWidth(owner) * 2.0f;
+	// the most open squares across a gap that two of these units do not fit side by side
+	const int maxOpen = int((width * 2.0f - 1.0f) / SQUARE_SIZE);
+	const int px = int(p.x / SQUARE_SIZE);
+	const int pz = int(p.z / SQUARE_SIZE);
+
+	// 0 open, 1 terrain, 2 structure
+	const auto wall = [&](int axis, int along, int across) {
+		const int sx = (axis == 0)? along: across;
+		const int sz = (axis == 0)? across: along;
+
+		if (sx < 0 || sz < 0 || sx >= mapDims.mapx || sz >= mapDims.mapy)
+			return 1;
+		if ((CMoveMath::IsBlockedStructure(*md, sx, sz, owner, ThreadPool::GetThreadNum()) & CMoveMath::BLOCK_STRUCTURE) != 0)
+			return 2;
+		return (CMoveMath::GetPosSpeedMod(*md, sx, sz) <= 0.0f)? 1: 0;
+	};
+
+	for (int axis = 0; axis < 2; axis++) {
+		const int along = (axis == 0)? px: pz;
+		const int across = (axis == 0)? pz: px;
+
+		if (wall(axis, along, across) != 0)
+			continue;
+
+		int lo = across;
+		int hi = across;
+
+		while ((across - lo) < maxOpen && wall(axis, along, lo - 1) == 0) lo--;
+		while ((hi - across) < maxOpen && wall(axis, along, hi + 1) == 0) hi++;
+
+		if ((hi - lo + 1) > maxOpen)
+			continue;
+
+		const int wlo = wall(axis, along, lo - 1);
+		const int whi = wall(axis, along, hi + 1);
+
+		// walls on both sides, one at least a structure (terrain gaps are GapAt's)
+		if (wlo == 0 || whi == 0 || (wlo != 2 && whi != 2))
+			continue;
+
+		// how far the passage keeps that shape, both ways
+		const auto same = [&](int a) {
+			if (wall(axis, a, lo - 1) == 0 || wall(axis, a, hi + 1) == 0)
+				return false;
+			for (int c = lo; c <= hi; c++) {
+				if (wall(axis, a, c) != 0)
+					return false;
+			}
+			return true;
+		};
+		int a0 = along;
+		int a1 = along;
+
+		while ((a1 - a0) < SGAP_MAX_LENGTH && same(a0 - 1)) a0--;
+		while ((a1 - a0) < SGAP_MAX_LENGTH && same(a1 + 1)) a1++;
+
+		if ((a1 - a0) >= SGAP_MAX_LENGTH)
+			continue;
+
+		const float mid = (a0 + a1 + 1) * 0.5f * SQUARE_SIZE;
+		const float centre = (lo + hi + 1) * 0.5f * SQUARE_SIZE;
+
+		at = (axis == 0)? float3(mid, p.y, centre): float3(centre, p.y, mid);
+		const float3 ax = (axis == 0)? float3(1.0f, 0.0f, 0.0f): float3(0.0f, 0.0f, 1.0f);
+		dir = ax * (((at - owner->pos).dot(ax) >= 0.0f)? 1.0f: -1.0f);
+		depth = (a1 - a0 + 1) * 0.5f * SQUARE_SIZE;
+		return true;
+	}
+
+	return false;
+}
+
+bool CSupComGroundMoveType::TakeGap(const float3& at, const float3& dir)
+{
+	const int key = int(at.z / SQUARE_SIZE) * mapDims.mapx + int(at.x / SQUARE_SIZE);
+
+	if (key == gqDoneKey || (at - owner->pos).dot(dir) < HalfSize() || (goalPos - at).dot(dir) <= 0.0f)
+		return false;
+
+	gqKey = key;
+	gqPos = at;
+	gqDir = dir;
+	gqFrame = -1;
+	return true;
+}
+
 void CSupComGroundMoveType::UpdateGapQueue()
 {
 	// runs in the serial move type update: it reads other units' queue state, written here or in the parallel phase
@@ -3201,16 +3305,33 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			if (wp.SqDistance2D(pos) > Square(GAPQ_REACH * 3.0f) || !GapAt(wp, at, dir))
 				continue;
 
-			const int key = int(at.z / SQUARE_SIZE) * mapDims.mapx + int(at.x / SQUARE_SIZE);
-
-			if (key == gqDoneKey || (at - pos).dot(dir) < HalfSize() || (goalPos - at).dot(dir) <= 0.0f)
+			if (!TakeGap(at, dir))
 				continue;
 
-			gqKey = key;
-			gqPos = at;
-			gqDir = dir;
-			gqFrame = -1;
+			gqWidth = 0.0f;
+			gqDepth = 0.0f;
 			break;
+		}
+		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
+		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
+			for (const float3& to: {currWayPoint, goalPos}) {
+				const float3 way = (to - pos) * XZVector;
+				const float len = std::min(way.Length2D(), SGAP_LOOK);
+				const float3 step = way.SafeNormalize2D();
+
+				for (float d = SQUARE_SIZE; d <= len && gqKey < 0; d += SQUARE_SIZE) {
+					float3 at;
+					float3 dir;
+					float depth = 0.0f;
+
+					if (StructureGapAt(pos + step * d, at, dir, depth) && TakeGap(at, dir)) {
+						gqWidth = CrowdHalfWidth(owner) * 2.0f;
+						gqDepth = depth;
+					}
+				}
+				if (gqKey >= 0)
+					break;
+			}
 		}
 		if (gqKey < 0)
 			return;
@@ -3220,7 +3341,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	const float d = pos.distance2D(gqPos);
 
 	// through the gap: out of its queue
-	if (s < -(HalfSize() + SQUARE_SIZE)) {
+	// (between structures: past its far mouth by a unit's width, so that the follower keeps its room to the end)
+	if (s < -((gqWidth > 0.0f)? (gqDepth + gqWidth): (HalfSize() + SQUARE_SIZE))) {
 		gqDoneKey = gqKey;
 		gqKey = -1;
 		gqFrame = -1;
@@ -3230,7 +3352,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 	// arrived at the gap: in its queue from this frame (ties by unit id)
 	if (gqFrame < 0) {
-		if (s > GAPQ_REACH || d > GAPQ_REACH * 3.0f)
+		const float reach = (gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): GAPQ_REACH;
+
+		if (s > reach || d > reach * 3.0f)
 			return;
 
 		gqFrame = gs->frameNum;
@@ -3247,7 +3371,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// held by the queue nor any further along the gap's axis for GAPQ_STALL_FRAMES) is passed over
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
-	quadField.GetUnitsExact(q, gqPos, GAPQ_REACH * 3.0f + SQUARE_SIZE * 2.0f, false);
+	quadField.GetUnitsExact(q, gqPos, ((gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): GAPQ_REACH) * 3.0f + SQUARE_SIZE * 2.0f, false);
 
 	const CSupComGroundMoveType* ahead = nullptr;
 
@@ -3263,6 +3387,20 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
 			continue;
+		// between structures the order is by the way left, not by arrival: one that came level or slipped past an earlier
+		// one would otherwise go through beside it
+		if (gqWidth > 0.0f) {
+			const float theirs = GapDist(u->pos);
+			const float mine = GapDist(pos);
+
+			if (theirs > mine || (theirs == mine && u->id > owner->id))
+				continue;
+			if (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES)
+				continue;
+			if (ahead == nullptr || theirs > GapDist(ahead->owner->pos))
+				ahead = mt;
+			continue;
+		}
 		if (mt->gqFrame > gqFrame || (mt->gqFrame == gqFrame && u->id > owner->id))
 			continue;
 		if (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES)
@@ -3285,7 +3423,10 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// the room left: this unit's way to the gap less the unit ahead's and a footprint, plus the distance the unit ahead
 	// needs to come to rest (it cannot stop sooner: a follower keeps moving while it does, instead of stopping a footprint
 	// behind it and starting again, PTH-002-A throughput)
-	gqRoom = own - aheadDist - (HalfSize() + ahead->HalfSize() + GAPQ_MARGIN) + ahead->StoppingDistance(ahead->scSpeed);
+	// (between structures without the leader's stopping distance: the room is kept while both drive, not only at rest)
+	gqRoom = (gqWidth > 0.0f)?
+		(own - aheadDist - (gqWidth + SGAP_MARGIN)):
+		(own - aheadDist - (HalfSize() + ahead->HalfSize() + GAPQ_MARGIN) + ahead->StoppingDistance(ahead->scSpeed));
 	gqAhead = true;
 }
 
@@ -3374,9 +3515,7 @@ float CSupComGroundMoveType::GapDist(const float3& p) const
 		return -d;
 
 	const float across = math::fabs((p - gqPos).dot(float3(gqDir.z, 0.0f, -gqDir.x)));
-	const float w = HalfSize() * 2.0f;
-
-	const float mouth = w * GAPQ_MOUTH;
+	const float mouth = (gqWidth > 0.0f)? (gqDepth + gqWidth): (HalfSize() * 2.0f * GAPQ_MOUTH);
 
 	if (across <= 1.0f || s <= mouth)
 		return d;
@@ -3390,8 +3529,8 @@ float3 CSupComGroundMoveType::GapQueueTarget(const float3& cwp, const float3& op
 	// steered at a waypoint behind the wall and ground along it (PTH-002-A); one heading at the gap's own waypoint from
 	// off its line caught the wall's corner. To the gap's mouth on its line first, GAPQ_MOUTH footprints before it, so
 	// that a unit is on the line before the wall and drives through at its full speed.
-	const float w = HalfSize() * 2.0f;
-	const float mouth = w * GAPQ_MOUTH;
+	const float w = (gqWidth > 0.0f)? gqWidth: (HalfSize() * 2.0f);
+	const float mouth = (gqWidth > 0.0f)? (gqDepth + gqWidth): (w * GAPQ_MOUTH);
 
 	if (!GapQueueOn() || gqKey < 0 || gqFrame < 0 || (gqPos - cwp).dot(gqDir) > mouth)
 		return target;
