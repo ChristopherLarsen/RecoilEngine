@@ -8,11 +8,9 @@
 #include "Rendering/Units/SupComModelCutoff.h"
 #include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
-#include "System/SpringMath.h"
 #include "System/EventHandler.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
 
-#include <cmath>
 #include <cstdlib>
 
 CONFIG(int, SupComZoomSkip).defaultValue(0).minimumValue(0).description(
@@ -86,19 +84,14 @@ namespace SupComZoomLevel {
 	int Get() { return curLevel; }
 	float Dist() { return curDist; }
 
-	static float WidthPerDist() {
-		const float halfH = camera->GetHFOV() * 0.5f * math::DEG_TO_RAD;
-		return 2.0f * std::tan(halfH) / float(SQUARE_SIZE);
-	}
-	float ViewWidth() { return curDist * WidthPerDist(); }
+	// the controller's zoom measure (GetSupComDist) is the visible width at the focus in elmos: KardashevCamera's
+	// distance at its fixed field of view (tan(hfov/2) = 0.5), and its width itself once the field of view varies
+	float ViewWidth() { return curDist / float(SQUARE_SIZE); }
 	float MaxViewWidth() {
 		const float d = camHandler->GetCurrentController().GetSupComMaxDist();
-		return d > 0.0f ? d * WidthPerDist() : 0.0f;
+		return d > 0.0f ? d / float(SQUARE_SIZE) : 0.0f;
 	}
-	float DistForWidth(float width) {
-		const float k = WidthPerDist();
-		return k > 0.0f ? width / k : -1.0f;
-	}
+	float DistForWidth(float width) { return width * float(SQUARE_SIZE); }
 	bool Skip(Pass p) { return (skipMask & p) != 0 && curLevel >= SKIP_FROM; }
 	bool ShadowsOff() { return curLevel > shadowMax; }
 	bool DecalsOff() { return curLevel > decalMax; }

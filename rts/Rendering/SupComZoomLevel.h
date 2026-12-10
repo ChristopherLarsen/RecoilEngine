@@ -21,8 +21,7 @@ namespace SupComZoomLevel {
 	int   Get();
 	float Dist();
 	// PARITY (icons I-1): the visible ground width at the focus, map units of 8 elmos (the original's "zoom"), from the
-	// zoom distance and the camera's horizontal field of view; the widest view's (the controller's furthest distance, at
-	// this field of view; 0: unknown); the zoom distance at which the view has a width
+	// controller's zoom measure (a width in elmos); the widest view's (0: unknown); the zoom measure at a width
 	float ViewWidth();
 	float MaxViewWidth();
 	float DistForWidth(float width);
