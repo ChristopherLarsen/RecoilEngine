@@ -57,6 +57,8 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(takeoffPeak),
 	CR_MEMBER(passRun),
 	CR_MEMBER(passRandomMult),
+	CR_MEMBER(landDescent),
+	CR_MEMBER(startTurnDist),
 	CR_MEMBER(passFactor),
 
 	CR_MEMBER(horSpeed),
@@ -76,6 +78,14 @@ CR_REG_METADATA(CSupComAirMoveType, (
 
 // an idle aircraft lands once it is lower than this above the ground (0.1 map units)
 static constexpr float LAND_HEIGHT = 0.1f * SQUARE_SIZE;
+// MOV-PAR M-1 (parity plan 3): the slowest idle descent, elmos per second (about 2.4 map units per second; near the original's floor)
+static constexpr float LAND_DESCENT_FLOOR = 2.4f * SQUARE_SIZE;
+// MOV-PAR M-1: the idle descent wants this share of the height left per tenth of a second (near the original's half)
+static constexpr float LAND_DESCENT_SHARE = 0.49f;
+// MOV-PAR M-1: the default start-turn distance, in footprint depths (near the original's 3)
+static constexpr float START_TURN_DEPTHS = 2.9f;
+// MOV-PAR M-1: a winged aircraft lowering onto its idle point keeps this share of its speed per frame (about 1.5 s to a near stop)
+static constexpr float LAND_SLOW_KEEP = 0.95f;
 
 static float CustomParam(const UnitDef* ud, const char* key, float def)
 {
@@ -117,6 +127,11 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	landDecay = std::max(0.0f, CustomParam(ud, "supcom_air_land_decay", 0.0f)) / GAME_SPEED;
 	landHoldHeight = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_height", 0.0f));
 	landHoldFrames = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_time", 0.0f)) * GAME_SPEED;
+	landDescent = std::max(0.0f, CustomParam(ud, "supcom_air_land_descent", LAND_DESCENT_FLOOR)) / GAME_SPEED;
+	startTurnDist = CustomParam(ud, "supcom_air_start_turn_distance", -1.0f);
+	if (startTurnDist < 0.0f)
+		// the def's footprint depth (footprintz; zsize is in heightmap squares, SPRING_FOOTPRINT_SCALE per footprint unit)
+		startTurnDist = START_TURN_DEPTHS * std::max(1.0f, float(ud->zsize) / SPRING_FOOTPRINT_SCALE) * SQUARE_SIZE;
 
 	passSwing = std::max(0.0f, CustomParam(ud, "supcom_air_pass_swing", 0.0f));
 	maxBank = std::max(0.0f, CustomParam(ud, "supcom_air_max_bank", 0.0f)) * math::DEG_TO_RAD;
@@ -243,6 +258,9 @@ void CSupComAirMoveType::UpdateIdle()
 	// arrived: hover in place, or circle the point (winged); the queue emptied during the last frame
 	idleStage = IDLE_WAIT;
 	idleFrame = gs->frameNum - 1;
+	// MOV-PAR M-1: no passes while idle (a pass in progress ends; the aircraft turns back to its idle point)
+	passOut = false;
+	passTurn = false;
 	// the waypoint step still steers to its point
 	if (owner->commandAI->commandQue.empty())
 		goalPos = owner->pos * XZVector;
@@ -381,6 +399,7 @@ void CSupComAirMoveType::UpdateFlight()
 {
 	const float3& pos = owner->pos;
 	const bool idle = (idleStage != IDLE_NONE);
+	const float prevHorSpeed = horSpeed;
 
 	float topSpeed = maxSpeed;
 
@@ -404,8 +423,8 @@ void CSupComAirMoveType::UpdateFlight()
 		const float3 toAim = (goalPos - pos) * XZVector;
 		const float aimDist = toAim.Length2D();
 
-		// passes: overshoot the aim point, run straight out to the swing distance, then turn back
-		if (passSwing > 0.0f) {
+		// passes: overshoot the aim point, run straight out to the swing distance, then turn back (never while idle: MOV-PAR M-1)
+		if (passSwing > 0.0f && !idle) {
 			if (passOut) {
 				passOut = (aimDist < ((passRun > 0.0f)? passRun: passSwing) * passFactor);
 				passTurn = !passOut;
@@ -449,6 +468,12 @@ void CSupComAirMoveType::UpdateFlight()
 
 		dir = GetVectorFromHeading(owner->heading);
 		horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-riseRate);
+
+		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
+		if (idleStage >= IDLE_LOWER) {
+			horSpeed = std::min(prevHorSpeed * LAND_SLOW_KEEP, aimDist * (1.0f - LAND_SLOW_KEEP));
+			dir = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
+		}
 	} else {
 		// exponential approach to the top speed, and to rest at the goal
 		const float target = idle? 0.0f: topSpeed;
@@ -476,12 +501,18 @@ void CSupComAirMoveType::UpdateFlight()
 
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && idleLandDelay >= 0.0f && !dontLand && autoLand && QueueIdle(owner)) {
-		if ((gs->frameNum - idleFrame) >= idleLandDelay) {
-			// the lowering starts exactly at the end of the delay
-			idleStage = IDLE_LOWER;
-			idleFrame = idleFrame + int(idleLandDelay);
-			idleHeight = std::max(0.0f, pos.y - ref);
-			SetState(AIRCRAFT_LANDING);
+		// MOV-PAR M-1: only within the start-turn distance of the idle point (a winged aircraft circles back to it)
+		if ((gs->frameNum - idleFrame) >= idleLandDelay && goalDist <= startTurnDist) {
+			if (!CanLandAt(winged? goalPos: pos)) {
+				// MOV-PAR M-1: no room (or water it cannot float on): wait the delay again, then retry
+				idleFrame = gs->frameNum;
+			} else {
+				// the lowering starts at the end of the delay (or once back near the point)
+				idleStage = IDLE_LOWER;
+				idleFrame = std::max(idleFrame + int(idleLandDelay), gs->frameNum - 1);
+				idleHeight = std::max(0.0f, pos.y - ref);
+				SetState(AIRCRAFT_LANDING);
+			}
 		}
 	}
 
@@ -538,6 +569,15 @@ void CSupComAirMoveType::UpdateFlight()
 
 float CSupComAirMoveType::UpdateIdleHeight()
 {
+	// MOV-PAR M-1: a descent speed per frame: a share of the height left, between the descent floor and the climb rate
+	// (idleHeight is then the height left, updated each frame)
+	if (landDescent > 0.0f && landHoldHeight <= 0.0f) {
+		const float want = idleHeight * LAND_DESCENT_SHARE * (10.0f / GAME_SPEED);
+		const float fall = std::clamp(want, landDescent, std::max(landDescent, climbRate));
+		idleHeight = std::max(0.0f, idleHeight - fall);
+		return idleHeight;
+	}
+
 	// the whole lowering is one curve in time from its start: exponential, optionally interrupted by a hold
 	const float t = gs->frameNum - idleFrame;
 

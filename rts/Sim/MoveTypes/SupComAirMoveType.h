@@ -23,9 +23,12 @@ struct UnitDef;
  *  - an aircraft set crashing falls ballistically (`supcom_air_fall_gravity`, elmos per second squared) with the
  *    horizontal velocity it had, tumbling at `supcom_air_tumble_rate` (degrees per second), and is destroyed
  *    when it reaches the ground;
- *  - an idle aircraft that may land waits `supcom_air_idle_land_delay` seconds, then lowers exponentially
- *    (`supcom_air_land_decay`, per second), optionally holding `supcom_air_land_hold_height` (elmos) for
- *    `supcom_air_land_hold_time` seconds, and lands under 0.1 map units above the ground;
+ *  - an idle aircraft that may land waits `supcom_air_idle_land_delay` seconds; once within
+ *    `supcom_air_start_turn_distance` of its idle point it lands there if it can (CanLandAt), else it waits the delay
+ *    again and retries (never into water it cannot float on). It lowers at `supcom_air_land_descent` (MOV-PAR M-1;
+ *    0: exponentially at `supcom_air_land_decay`, optionally holding `supcom_air_land_hold_height` for
+ *    `supcom_air_land_hold_time` seconds), a winged aircraft slowing onto the point as it lowers, and lands under
+ *    0.1 map units above the ground. Winged aircraft make no passes while idle (MOV-PAR M-1);
  *  - attacking, a winged aircraft re-aims at its target's current position every frame and makes passes: it
  *    overshoots, runs out to `supcom_air_pass_overflight` (elmos; else `supcom_air_pass_swing`) and turns back; it banks with its turn rate, up to
  *    `supcom_air_max_bank` degrees (presentation);
@@ -138,6 +141,13 @@ private:
 	float passFactor = 1.0f;     ///< this pass's factor
 	/// Lua supcomOrbitRadius (elmos; 0: off): a winged aircraft with no attack target circles its goal at this radius instead of passes
 	float orbitRadius = 0.0f;
+	/// MOV-PAR M-1, customParams supcom_air_land_descent (elmos per second; default LAND_DESCENT_FLOOR; 0: the exponential
+	/// lowering at supcom_air_land_decay): the idle descent wants half the height left per tenth of a second, never slower than
+	/// this floor and never faster than the climb rate (or the floor, if that is higher); stored per frame
+	float landDescent = 0.0f;
+	/// MOV-PAR M-1, customParams supcom_air_start_turn_distance (elmos; default 3 x the footprint depth): an idle aircraft
+	/// starts its landing only within this distance of its idle point (a winged one circles back to it until then)
+	float startTurnDist = 0.0f;
 
 	// state
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)

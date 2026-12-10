@@ -62,6 +62,14 @@ static float CalcTargetRadius(const CUnit* targetUnit, float minRadius, float ra
 
 
 
+// MOV-PAR M-9 (parity plan 3): an idle unit acquires targets out to this share of its reach (near the original's 1.05)
+static constexpr float KT1_IDLE_TRACK = 1.04f;
+
+// MOV-PAR M-9: the attack the idle search gave (GenerateAttackCmd: a temporary internal attack alone in the queue)
+static bool KT1IdleAttack(bool tempOrder, const CCommandQueue& queue) {
+	return (tempOrder && queue.size() == 1 && queue.front().GetID() == CMD_ATTACK && queue.front().IsInternalOrder());
+}
+
 // KT1 hook: ORD-004 R8, a patrol order is in the queue
 static bool KT1OnPatrol(const CCommandQueue& queue) {
 	for (const Command& c: queue) {
@@ -810,7 +818,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// also make sure that we're not locked in close-in/in-range state
 	// loop due to rotates invoked by in-range or out-of-range states
 	if (tryTargetRotate) {
-		const bool canChaseTarget = (!owner->unitDef->stopToAttack) && (owner->moveState != MOVESTATE_HOLDPOS);
+		const bool canChaseTarget = (!owner->unitDef->stopToAttack) && (owner->moveState != MOVESTATE_HOLDPOS) && !KT1IdleAttack(tempOrder, commandQue);
 		const bool targetBehind = (targetMidPosVec.dot(orderTarget->speed) < 0.0f);
 
 		// TryTargetHeading has no side effects, so it is only run when its result is used
@@ -832,7 +840,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// (units executing an *area* fight-command and set to hold-pos should
 	// not chase any automatically assigned targets since that would allow
 	// them to be baited)
-	if (tempOrder && owner->moveState == MOVESTATE_HOLDPOS) {
+	// MOV-PAR M-9 (parity plan 3): an idle unit's own attack never moves it to engage either: out of reach, it ends
+	if (tempOrder && (owner->moveState == MOVESTATE_HOLDPOS || KT1IdleAttack(tempOrder, commandQue))) {
 		StopMoveAndFinishCommand();
 		return;
 	}
@@ -1279,8 +1288,13 @@ bool CMobileCAI::GenerateAttackCmd()
 	if (owner->fireState == FIRESTATE_HOLDFIRE)
 		return false;
 
-	float  extraRadius = 200.0f * owner->moveState * owner->moveState;
-	float searchRadius = owner->maxRange + extraRadius;
+	// MOV-PAR M-9: an aircraft landed after going idle (M-1) does not take off to engage
+	if (const auto* air = dynamic_cast<const AAirMoveType*>(owner->moveType); air != nullptr && air->aircraftState == AAirMoveType::AIRCRAFT_LANDED)
+		return false;
+
+	// MOV-PAR M-9 (parity plan 3): an idle unit looks for targets only just beyond its reach (near the original's 1.05 x range),
+	// not maxRange + 200 x moveState^2 elmos: it fires from where it stands and never moves to engage (ExecuteObjectAttack)
+	float searchRadius = owner->maxRange * KT1_IDLE_TRACK;
 
 	int newAttackTargetId = -1;
 

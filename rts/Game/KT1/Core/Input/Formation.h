@@ -55,7 +55,9 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	}
 	const std::vector<float> dest{d.press.x, d.press.y, d.press.z};
 	const auto order = [&](const std::vector<int>& ids, int cmd, const std::vector<float>& params) { if (!ids.empty()) out.orders.push_back({ids, cmd, params}); };
-	if (mobile.empty() || (!d.release && (mobile.size() == 1 || !d.ctrl))) {     // the plain order at the point
+	// MOV-PAR M-2 (parity plan 3): a plain click with more than one mobile unit spreads them to formation slots round the
+	// point, as Ctrl did (was: every unit to the point); a single unit still goes to the exact point
+	if (mobile.empty() || (!d.release && mobile.size() == 1)) {     // the plain order at the point
 		std::vector<int> ok;
 		for (const auto& u: units) (!u.mobile || canStand(u.member.id, d.press.x, d.press.z) ? ok : out.dropped).push_back(u.member.id);
 		order(ok, d.order, dest);
@@ -66,7 +68,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		const float dx = d.release->x - d.press.x, dz = d.release->z - d.press.z;
 		F::Facing(dx, dz, fx, fz);
 		out.travel = std::sqrt(dx * dx + dz * dz) / HudKit::ELMOS_PER_MU >= TRAVEL_DRAG;
-	} else {                              // Ctrl: facing from the group's centre towards the point
+	} else {                              // a click: facing from the group's centre towards the point; never travel (no speed matching)
 		float cx = 0.0f, cz = 0.0f;
 		for (const auto& m: mobile) {
 			cx += m.x;
@@ -77,6 +79,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	}
 	const auto kind = F::Shape(mobile, d.pick);
 	F::Plan plan;
+	Point at = d.press;                   // the formation's point: a drag's front rank is at the press
 	for (;;) {                            // until every slot is a place
 		plan = {};
 		F::PlanOrder o;
@@ -86,7 +89,23 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		o.fz = fz;
 		o.kind = static_cast<float>(kind);
 		o.mu = HudKit::ELMOS_PER_MU;
-		F::MakePlan(mobile, o, values.layout, [&](int32_t n) { return F::RankWidthTable(values.ranks, n); }, plan);
+		const auto rankWidth = [&](int32_t n) { return F::RankWidthTable(values.ranks, n); };
+		F::MakePlan(mobile, o, values.layout, rankWidth, plan);
+		if (!d.release && !plan.slots.empty()) {
+			// MOV-PAR M-2: a click's block is centred on the point (the slots' mean), not its front rank
+			float sx = 0.0f, sz = 0.0f;
+			for (const auto& s: plan.slots) {
+				sx += s.x;
+				sz += s.z;
+			}
+			const auto n = static_cast<float>(plan.slots.size());
+			o.x = d.press.x + (d.press.x - sx / n);
+			o.z = d.press.z + (d.press.z - sz / n);
+			plan = {};
+			F::MakePlan(mobile, o, values.layout, rankWidth, plan);
+			at.x = o.x;
+			at.z = o.z;
+		}
 		std::vector<int> bad;
 		for (const auto& s: plan.slots) if (!canStand(s.id, s.x, s.z)) bad.push_back(s.id);
 		if (bad.empty()) break;
@@ -98,7 +117,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	}
 	std::vector<int> ids;
 	for (const auto& s: plan.slots) ids.push_back(s.id);
-	order(ids, CMD_FORMATION, {d.press.x, d.press.y, d.press.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)});
+	order(ids, CMD_FORMATION, {at.x, at.y, at.z, fx, fz, static_cast<float>(kind), out.travel ? 1.0f : 0.0f, static_cast<float>(d.order)});
 	std::sort(out.sent.begin(), out.sent.end());
 	std::sort(out.dropped.begin(), out.dropped.end());
 	order(out.sent, d.order, dest);
