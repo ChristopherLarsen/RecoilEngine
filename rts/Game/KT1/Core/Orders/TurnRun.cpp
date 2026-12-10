@@ -312,6 +312,12 @@ bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reac
 	return false;
 }
 
+// MOV-PAR M-8 (parity plan 3): the original weighs a patrolling engineer's candidates (distance over weight: a damaged
+// friend counts as twice as near, an enemy to reclaim as half as near as a wreck or other object); values near the original's
+constexpr float REPAIR_WEIGHT = 1.96f;
+constexpr float OBJECT_WEIGHT = 1.0f;
+constexpr float ENEMY_WEIGHT = 0.49f;
+
 // ORD-004 v6 R3 to R6: one job, the nearest of everything the stores allow (the builder's vision is its scan radius)
 void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
 	const bool repairs = def.Has(DefFlag::Repairs), reclaims = def.Has(DefFlag::Reclaims);
@@ -331,12 +337,12 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	// ORD-004 v12 R6 (CG-17): with the mass store below the gate, a builder that has left the route for a wreck goes on to
 	// the next wreck within its own scan radius (a chain), however far that lies from the route
 	const bool sweep = may.wrecks && route.size() >= 2 && !NearRoute(route, me.x, me.z, def.buildReach);
-	const auto offer = [&](CommandKind k, int32_t p, float x, float z, bool chain = false) {
+	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight, bool chain = false) {
 		if (!chain && !NearRoute(route, x, z, reach))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
-		const float d = DetMath::Dist2(me.x - x, me.z - z);
+		const float d = DetMath::Dist2(me.x - x, me.z - z) / weight;
 		if (best.id != NO_UNIT && d >= best.distance)
 			return;
 		best.id = p;
@@ -353,10 +359,10 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 			continue;
 		if (o.ally != me.ally) {
 			if (reclaims && may.enemies && !o.neutral && a.port.Seen(me.ally, v))
-				offer(CommandKind::Reclaim, v, o.x, o.z);
+				offer(CommandKind::Reclaim, v, o.x, o.z, ENEMY_WEIGHT);
 		} else if (repairs && may.repair && !o.beingBuilt &&
 		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon)) {
-			offer(CommandKind::Repair, v, o.x, o.z);
+			offer(CommandKind::Repair, v, o.x, o.z, REPAIR_WEIGHT);
 		}
 	}
 	if (reclaims && (may.wrecks || may.objects)) {
@@ -365,7 +371,7 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 			float x = 0, z = 0, radius = 0;
 			const bool wreck = a.port.IsWreck(f);
 			if ((wreck ? may.wrecks : may.objects) && a.port.Feature(f, x, z, radius))
-				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, wreck && sweep);
+				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT, wreck && sweep);
 		}
 	}
 	if (best.id != NO_UNIT)
