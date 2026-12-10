@@ -20,7 +20,7 @@ struct LogLayer {
 	float rgba[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	void Add(const ParticleAdd& p, const Vec3& anchor, float now);
 	void Write(const char* sys, const char* look, const char* stage, const char* layer, const std::string& texture,
-		const char* blend, float cutoff, const Vec3& anchor, float now) const;
+		const char* blend, float cutoff, const Vec3& anchor, float now, int blendCode = -1) const;
 };
 
 } // namespace KT1::FxDraw
