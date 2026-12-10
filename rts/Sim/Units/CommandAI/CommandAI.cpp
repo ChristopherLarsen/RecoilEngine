@@ -1018,7 +1018,10 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 
 	AddCommandDependency(c);
 
-	if (c.GetID() == CMD_PATROL) {
+	// KT1 UI-153 v11 R25 (parity, coordinator 2026-12-09): only a player-given patrol adds the start position as a patrol
+	// point; a patrol given by synced code (a scene script, a gadget) holds only its own points. fromSynced is the same
+	// on every client, so the queue stays in sync.
+	if (c.GetID() == CMD_PATROL && !fromSynced) {
 		CCommandQueue::iterator ci = commandQue.begin();
 		for (; ci != commandQue.end() && ci->GetID() != CMD_PATROL; ++ci) {
 			// just increment
