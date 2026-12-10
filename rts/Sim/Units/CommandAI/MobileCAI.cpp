@@ -26,6 +26,7 @@
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include <cstdlib>
 #include "Rendering/Models/3DModel.hpp"
 #include "System/Log/ILog.h"
 #include "System/EventHandler.h"
@@ -64,6 +65,25 @@ static float CalcTargetRadius(const CUnit* targetUnit, float minRadius, float ra
 
 // MOV-PAR M-9 (parity plan 3): an idle unit acquires targets out to this share of its reach (near the original's 1.05)
 static constexpr float KT1_IDLE_TRACK = 1.04f;
+// MOV-PAR M-14: an attacker closes to this share of its reach (the original stops at max range; was 0.9)
+static constexpr float KT1_ATTACK_REACH = 0.98f;
+// MOV-PAR M-14: the chase goal moves once the target has drifted this far from it (elmos; about 9.8 map units, 1.96 for aircraft)
+static constexpr float KT1_RECHASE_DRIFT = 9.8f * SQUARE_SIZE;
+static constexpr float KT1_RECHASE_DRIFT_AIR = 1.96f * SQUARE_SIZE;
+
+// MOV-PAR M-14: the largest weapon minimum range (weapon customParams min_range, map units) the target is inside; 0: none
+static float KT1InsideMinRange(const CUnit* owner, float dist) {
+	float most = 0.0f;
+	for (const CWeapon* w: owner->weapons) {
+		const auto it = w->weaponDef->customParams.find("min_range");
+		if (it == w->weaponDef->customParams.end())
+			continue;
+		const float r = std::strtof(it->second.c_str(), nullptr) * SQUARE_SIZE;
+		if (dist < r)
+			most = std::max(most, r);
+	}
+	return most;
+}
 
 // MOV-PAR M-9: the attack the idle search gave (GenerateAttackCmd: a temporary internal attack alone in the queue)
 static bool KT1IdleAttack(bool tempOrder, const CCommandQueue& queue) {
@@ -774,8 +794,9 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	const float3 targetErrPos = orderTarget->GetErrorPos(owner->allyteam, false);
 
 	const float targetGoalDist = targetErrPos.SqDistance2D(owner->moveType->goalPos);
-	const float targetPosDist = Square(10.0f + orderTarget->pos.distance2D(owner->pos) * 0.2f);
-	const float minPointingDist = std::min(1.0f * owner->losRadius, owner->maxRange * 0.9f);
+	// MOV-PAR M-14: re-chase on a fixed drift (was 10 elmos + a fifth of the distance)
+	const float targetPosDist = Square(owner->unitDef->canfly? KT1_RECHASE_DRIFT_AIR: KT1_RECHASE_DRIFT);
+	const float minPointingDist = std::min(1.0f * owner->losRadius, owner->maxRange * KT1_ATTACK_REACH);
 
 	// FIXME? targetMidPosMaxDist is 3D, but compared with a 2D value
 	const float targetMidPosDist2D = targetMidPosVec.Length2D();
@@ -794,6 +815,14 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	orderTgtInfo.isManualFire = (c.GetID() == CMD_MANUALFIRE);
 
 	const short targetHeading = GetHeadingFromVector(-targetMidPosVec.x, -targetMidPosVec.z);
+
+	// MOV-PAR M-14: inside a weapon's minimum range, back off until it can fire (not on hold position, not an idle unit's own attack)
+	if (const float minRange = KT1InsideMinRange(owner, targetMidPosDist2D); minRange > 0.0f && owner->moveState != MOVESTATE_HOLDPOS && !KT1IdleAttack(tempOrder, commandQue) && !owner->unitDef->canfly) {
+		const float3 away = (targetMidPosDist2D > 0.0f)? (targetMidPosVec * XZVector / targetMidPosDist2D): owner->frontdir * -1.0f;
+		SetGoal(owner->pos + away * (minRange - targetMidPosDist2D + SQUARE_SIZE * 2.0f), owner->pos, SQUARE_SIZE);
+		owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
+		return;
+	}
 
 	assert(c.GetID() != CMD_MANUALFIRE || (!owner->weapons.empty() && owner->unitDef->canManualFire));
 
@@ -823,7 +852,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 
 		// TryTargetHeading has no side effects, so it is only run when its result is used
 		if (canChaseTarget && targetBehind && !owner->unitDef->IsHoveringAirUnit() && rotateWeapon->TryTargetHeading(targetHeading, orderTgtInfo)) {
-			SetGoal(owner->pos + (orderTarget->speed * 80), owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
+			// MOV-PAR M-14: after the target itself, no lead (was 80 frames, about 2.7 s, ahead of it)
+			SetGoal(orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
 		} else {
 			StopMove();
 
@@ -847,7 +877,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	}
 
 	// target is probably close enough
-	if (targetMidPosDist2D < (owner->maxRange * 0.9f)) {
+	if (targetMidPosDist2D < (owner->maxRange * KT1_ATTACK_REACH)) {
 		if (owner->unitDef->IsHoveringAirUnit() || (targetMidPosVec.SqLength2D() < 1024) || tryOwnerRotation) {
 			StopMove();
 			owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);
@@ -908,7 +938,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		if (owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, true)) {
 			// StopMoveAndKeepPointing calls StopMove before KeepPointingTo
 			// but we want to call it *after* KeepPointingTo to prevent 4131
-			owner->moveType->KeepPointingTo(attackPos, owner->maxRange * 0.9f, true);
+			owner->moveType->KeepPointingTo(attackPos, owner->maxRange * KT1_ATTACK_REACH, true);
 			StopMove();
 		}
 
@@ -924,7 +954,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 			continue;
 
 		if (owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false)) {
-			StopMoveAndKeepPointing(attackTgtInfo.groundPos, owner->maxRange * 0.9f, true);
+			StopMoveAndKeepPointing(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
 			return;
 		}
 
@@ -935,14 +965,14 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		// hence it must be called as soon as we get in range
 		// and may not depend on what TryTargetRotate returns
 		// (otherwise we might never get a firing solution)
-		owner->moveType->KeepPointingTo(attackTgtInfo.groundPos, owner->maxRange * 0.9f, true);
+		owner->moveType->KeepPointingTo(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
 	}
 
-	if (attackVec.SqLength2D() >= Square(owner->maxRange * 0.9f))
+	if (attackVec.SqLength2D() >= Square(owner->maxRange * KT1_ATTACK_REACH))
 		return;
 
 	owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
-	StopMoveAndKeepPointing(attackPos, owner->maxRange * 0.9f, true);
+	StopMoveAndKeepPointing(attackPos, owner->maxRange * KT1_ATTACK_REACH, true);
 }
 
 void CMobileCAI::ExecuteAttack(Command& c)
