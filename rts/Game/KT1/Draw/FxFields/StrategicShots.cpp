@@ -96,6 +96,10 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 			LOG("[FXLOG] sys=tactical stage=model length=%.3f width=%.3f exhaust=%.3f launch_layers=%d every=%.4f offset=%.3f",
 				large.tactical.length, large.tactical.width, large.tactical.exhaust, int(large.tactical.launch.size()),
 				large.tactical.every, large.tactical.offset);
+		// the log's plume spread: particles alive 5 and 30 ticks after the start, and the farthest from the launcher (the shader's path)
+		constexpr int PLUME_TICKS[2] = {5, 30};
+		int plumeAlive[2] = {0, 0};
+		float plumeExtent[2] = {0.0f, 0.0f};
 		for (const NukeLayer& l: large.tactical.launch) {
 			KT1::FxDraw::LogLayer log;
 			const Vec3 from{x, ground, z};
@@ -111,9 +115,23 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 				p.drag = 0.15f;                                              // DESIGN
 				p.color = {l.color[0], l.color[1], l.color[2], l.color[3]};
 				KT1::FxDraw::AddParticle(pool->pool, p);
-				if (KT1::FxDraw::LogOn()) log.Add(p, from, now);
+				if (KT1::FxDraw::LogOn()) {
+					log.Add(p, from, now);
+					for (int i = 0; i < 2; ++i) {
+						const float t = PLUME_TICKS[i] * 0.1f - birth;          // PARITY: a tick is 0.1 s
+						if (t < 0.0f || t >= p.life) continue;
+						const float disp = p.drag > 0.0f ? (1.0f - std::exp(-p.drag * t)) / p.drag : t;
+						const float dx = p.pos.x + p.vel.x * disp - from.x, dy = p.pos.y + p.vel.y * disp - from.y, dz = p.pos.z + p.vel.z * disp - from.z;
+						++plumeAlive[i];
+						plumeExtent[i] = std::max(plumeExtent[i], std::sqrt(dx * dx + dy * dy + dz * dz));
+					}
+				}
 			}
 			if (KT1::FxDraw::LogOn()) log.Write("tactical", "tactical", "launch", l.id.c_str(), l.pool, "-", -1.0f, from, now, l.blendCode);
+		}
+		if (KT1::FxDraw::LogOn()) {
+			for (int i = 0; i < 2; ++i)
+				LOG("[FXLOG] sys=tactical stage=plume tick=%d alive=%d extent=%.2f", PLUME_TICKS[i], plumeAlive[i], plumeExtent[i]);
 		}
 		return;
 	}
