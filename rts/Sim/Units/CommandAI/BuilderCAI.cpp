@@ -65,7 +65,7 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(lastPC1),
 	CR_MEMBER(lastPC2),
 	CR_MEMBER(lastPC3),
-	CR_MEMBER(kt1LegTag),
+	CR_MEMBER(kt1LegGoal),
 	CR_MEMBER(kt1LegStart),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
@@ -1368,8 +1368,9 @@ void CBuilderCAI::ExecuteFight(Command& c)
 	// move type's arrival, as CMobileCAI's patrol), not 64 elmos short: at the game's scale that is 8 map units, and the commander
 	// turned off for the next point before every point and never reached one
 	// a leg in which the unit fought keeps the stock end (straight on toward the next point after the fight, ORD-004-T)
-	if (kt1Patrol && c.GetNumParams() < 6 && c.GetTag() != kt1LegTag) {
-		kt1LegTag = c.GetTag();
+	// the leg is its point, not the command tag: an engagement re-queues the patrol command with a new tag (L17217)
+	if (kt1Patrol && c.GetNumParams() < 6 && c.GetPos(0) != kt1LegGoal) {
+		kt1LegGoal = c.GetPos(0);
 		kt1LegStart = gs->frameNum;
 	}
 	bool kt1LegFought = false;
@@ -1387,7 +1388,7 @@ void CBuilderCAI::ExecuteFight(Command& c)
 			return;
 		}
 		if (owner->pos.SqDistance2D(pos) <= Square(arrive) || (mt->progressState == AMoveType::Done && owner->speed.SqLength2D() < 1e-4f)) {
-			kt1LegTag = -1u;
+			kt1LegGoal = -OnesVector;
 			FinishCommand();
 			return;
 		}
