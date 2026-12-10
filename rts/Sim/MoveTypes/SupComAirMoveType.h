@@ -89,8 +89,26 @@ private:
 		IDLE_LOWER2  = 4, // lowering again after the hold
 	};
 
+	/// MOV-PAR M-5, M-6 (parity plan 3): the states of a winged aircraft engaging a target (the original's air combat states)
+	enum CombatState {
+		ACS_NONE        = 0, // not engaging (beyond the engage distance, or no target): plain steering
+		ACS_COMBAT      = 1, // aligned with the target: straight at it at top speed
+		ACS_NORMAL_TURN = 2, // tail chase of an aircraft flying the same way: at its distance per second, min speed to top
+		ACS_TURN        = 3, // random turn phase at min speed (aligned already within 90 degrees)
+		ACS_TURN_B      = 4, // random turn phase at min speed
+		ACS_REALIGN     = 5, // random turn phase at top speed
+		ACS_BREAK_OFF   = 6, // straight on along the heading at top speed for a random time
+		ACS_RETURN      = 7, // outside the map against an aircraft: back towards the map centre
+	};
+
 	void UpdateIdle();
 	void UpdateFlight();
+	/// MOV-PAR M-5, M-6: steer by the combat states towards tpos (target: the attacked unit, or null for a ground point);
+	/// sets the wanted heading and lowers topSpeed; false when the states do not apply (beyond the engage distance)
+	bool UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed);
+	void ResetCombat();
+	/// MOV-PAR M-5: the highest reference height up to about 5 s of flight ahead along dir (no further than reach)
+	float LookAheadRef(const float3& dir, float reach) const;
 	void UpdateFall();
 	/// height above the ground during the idle lowering (elmos)
 	float UpdateIdleHeight();
@@ -148,8 +166,25 @@ private:
 	/// MOV-PAR M-1, customParams supcom_air_start_turn_distance (elmos; default 3 x the footprint depth): an idle aircraft
 	/// starts its landing only within this distance of its idle point (a winged one circles back to it until then)
 	float startTurnDist = 0.0f;
+	/// MOV-PAR M-5, M-6 combat values (customParams; defaults near the original's, by role: fighter = every weapon air-only):
+	/// supcom_air_min_speed_share (fighter 0.66, else 1): the speed in the combat turn phases, share of the top speed
+	float minSpeedShare = 1.0f;
+	/// supcom_air_break_off_trigger (map units; fighter 14.7, else 19.6): in combat, closer than this (3D) breaks off
+	float breakOffTrigger = 0.0f;
+	/// supcom_air_break_off_distance (map units; fighter 9.8, else 31.4): the break-off flies at least this far straight on
+	float breakOffDist = 0.0f;
+	/// supcom_air_break_off_random_mult (>= 1; 1.48): the break-off length is drawn between 1 and this times its distance
+	float breakOffMult = 1.0f;
+	/// supcom_air_engage_distance (map units; 49): the combat states run only within this distance (3D) of the target
+	float engageDist = 0.0f;
+	/// supcom_air_break_off_near_new (0/1; fighter 0, else 1): a new target already closer than the break-off distance breaks off first
+	bool breakOffNearNew = false;
 
 	// state
+	int combatState = ACS_NONE;
+	int combatUntil = -1;        ///< frame the current timed combat state ends
+	int turnFrames = 0;          ///< frames spent in the turn phases since the last break-off
+	float combatHeight = -1.0f;  ///< wanted height while engaging an aircraft (elmos above the reference); < 0 none
 	float horSpeed = 0.0f;       ///< horizontal speed (elmos per frame)
 	int idleStage = IDLE_NONE;
 	int idleFrame = 0;           ///< frame the current idle stage started
