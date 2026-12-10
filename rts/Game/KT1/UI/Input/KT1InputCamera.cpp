@@ -222,7 +222,14 @@ private:
 		}
 		constexpr size_t ALL = 4;          // DESIGN: the rectangle's numbers
 		if (play.size() == ALL) Steer(play);
-		Steer(Feel());
+		// the engine's camera state holds 32 pairs and drops the rest (CCameraController::StateMap): the feel goes in parts
+		constexpr size_t PART = 24;        // DESIGN: under the engine's 32, with room for a caller's own keys
+		Input::State part;
+		for (const auto& kv: Feel()) {
+			part.insert(kv);
+			if (part.size() == PART) { Steer(part); part.clear(); }
+		}
+		if (!part.empty()) Steer(part);
 		Options();
 		if (Truthy("cam_lock")) Lock();
 	}
