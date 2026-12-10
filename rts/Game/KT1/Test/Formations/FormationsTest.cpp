@@ -255,6 +255,9 @@ KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the gr
 	KT1_CHECK_EQ(GroupPace(40, v), static_cast<Num>(40) * static_cast<Num>(0.8));                     // R11 (case K: 4.0 -> 3.2)
 	KT1_CHECK_EQ(GroupPace(40, SpeedValues{}), static_cast<Num>(40));                                   // no speed table: the slowest's top speed
 	KT1_CHECK_EQ(MedianLag({7, 1, 3}), static_cast<Num>(3));
+	KT1_CHECK_EQ(MemberExcess(27, false, 0, 25), static_cast<Num>(27));                                // behind a far slowest: behind (R13)
+	KT1_CHECK_EQ(MemberExcess(0, false, 0, 25), static_cast<Num>(-25));                                // the formed part: ahead (R14)
+	KT1_CHECK_EQ(MemberExcess(12, false, 0, 10), static_cast<Num>(2));                                 // the slowest not far: its place rules
 	KT1_CHECK_EQ(MedianLag({4, 1, 3, 2}), static_cast<Num>(2));                                       // the lower middle of an even count
 	const Num pace = 16;
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 40, v), pace);                                       // R11: at its place

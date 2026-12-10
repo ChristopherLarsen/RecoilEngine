@@ -76,7 +76,11 @@ bool NearerPlace(Num a, Num b, Num place) {
 	return da < db;
 }
 
-Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag) { return isSlowest ? lag - median : lag - LuaMax(median, slowestLag); }
+Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag) {
+	// as far back as a far slowest member, or further: behind its own place (R13), not part of the formed group that waits (R14)
+	const bool trailing = SlowestFar(slowestLag - median) && lag >= slowestLag - PLACE_BAND;
+	return (isSlowest || trailing) ? lag - median : lag - LuaMax(median, slowestLag);
+}
 
 Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v) {
 	if (excess > PLACE_BAND || (slowestFar && isSlowest)) return ownSpeed;        // R13: behind its place, at its own top speed
