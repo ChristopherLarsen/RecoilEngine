@@ -552,13 +552,19 @@ void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool canc
 {
 	if (CornerLog())
 		LOG("[SupComStop] f=%d u=%d StopMoving(script %d, hard %d, raw %d) speed %.3f q %d progress %d further %d", gs->frameNum, owner->id, int(callScript), int(hardStop), int(cancelRaw), scSpeed, (owner->commandAI != nullptr)? int(owner->commandAI->commandQue.size()): -1, int(progressState), (owner->commandAI != nullptr)? int(HasFurtherPoint()): -1);
+	const bool wasMoving = (progressState == Active) || wpCoast;
 	CGroundMoveType::StopMoving(callScript, hardStop, cancelRaw);
 	coverHolding = false;
 
 	// MOV-020 R3/R4 (courses L6040, commander course 3): a waypoint step finishing sends a soft stop while the next point
 	// is already queued, and the next order starts about 12 frames later; a unit with the waypoint dip does not brake
 	// for that stop but coasts at the dip speed until the next order starts
-	wpCoast = (!hardStop && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && owner->commandAI->commandQue.size() > 1);
+	// KT1 ORD-004 v11 (owner play-test 2026-12-09, replay L17351 [SupComStop]): a builder in reach of its reclaim target stops its
+	// move every frame; each soft stop with more orders queued restarted the coast (and its dip time), so the commander glided on
+	// at the dip speed off its patrol route. Only an arrival coasts: the unit was moving (or coasting) and the front order has a
+	// point to move on to; any other stop brakes
+	const bool frontMoves = owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3;
+	wpCoast = (wasMoving && frontMoves && !hardStop && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && owner->commandAI->commandQue.size() > 1);
 	if (wpCoast) {
 		// the dip starts here, when the point is reached, not when the next order arrives
 		scSpeed = std::min(scSpeed, wpDip * maxSpeed);
@@ -2109,7 +2115,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// MOV-020 R3/R4 (courses L6040, ord_orders): the move type arrives (Done) at a point while the next one is still
 	// queued, and the game's waypoint step only starts about 12 frames later; a unit with the waypoint dip does not
 	// brake for that arrival but takes the dip there and coasts at the dip speed until the next order starts
-	if (progressState == Done && !wpCoast && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && HasFurtherPoint()) {
+	// (KT1 ORD-004 v11: and the front order has a point; a reclaim or build in reach starts no move, so no coast: L17351)
+	if (progressState == Done && !wpCoast && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && HasFurtherPoint()
+	    && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3) {
 		wpCoast = true;
 		scSpeed = std::min(scSpeed, wpDip * maxSpeed);
 		wpDipUntil = gs->frameNum + wpDipFrames; dipCap = wpDip;
