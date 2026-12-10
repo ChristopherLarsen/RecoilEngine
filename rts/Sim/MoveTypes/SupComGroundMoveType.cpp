@@ -3292,6 +3292,8 @@ bool CSupComGroundMoveType::TakeGap(const float3& at, const float3& dir)
 
 bool CSupComGroundMoveType::WaitsAtGap() const
 {
+	if (YieldLog() && owner->speed.w < 0.05f && progressState == Active)
+		LOG("[SupComGap] wait? f=%d unit %d pos (%.0f, %.0f) key %d width %.0f frame %d best %d held %d ahead %d yielding %d", gs->frameNum, owner->id, owner->pos.x, owner->pos.z, gqKey, gqWidth, gqFrame, gqBestFrame, int(gqHeld), int(gqAhead), int(scYielding));
 	// held behind a queue that moves, or queued between structures, where the traffic the other way also holds it up
 	// without holding it in the queue (PTH-009-D)
 	return (gqHeld && gqAhead) || (gqKey >= 0 && gqWidth > 0.0f && gqFrame >= 0 && (gs->frameNum - gqBestFrame) < SGAP_WAIT_MAX);
