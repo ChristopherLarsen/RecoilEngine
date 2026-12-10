@@ -47,6 +47,7 @@ constexpr float CORNERS[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};   // DESIG
 struct Look {
 	Rgb hover{120, 150, 190}, selected{40, 220, 230}, enemy{255, 120, 110}, neutral{240, 220, 40};   // DESIGN
 	float scale = 0.8f, fallback = 2.0f, lift = 1.0f, thickness = 0.2f, least = 2.0f;                // DESIGN
+	float selectedSets = 1.0f;   // DESIGN: 0 = no brackets on selected units (owner 2026-12-09: the white reticle marks them)
 };
 Look ReadLook() {
 	Look out;
@@ -71,6 +72,7 @@ Look ReadLook() {
 	number("lift", out.lift);
 	number("thickness_fraction", out.thickness);
 	number("thickness_min_px", out.least);
+	number("selected_sets", out.selectedSets);
 	return out;
 }
 
@@ -374,7 +376,8 @@ private:
 		std::set<int> done;
 		for (const int u: M::Selection()) {        // R5: the selected own units' brighter set
 			if (HudMarks::RelationOf(L, u) != Relation::Own || HudMarks::Iconic(u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
-			done.insert(u);
+			done.insert(u);                       // a selected unit gets no hover set either way
+			if (look.selectedSets <= 0.0f) continue;
 			const auto r = Set(u, look.selected);
 			++last.sets;
 			if (last.unit == 0) last = {u, last.sets, "selected", r, Relation::Own};
