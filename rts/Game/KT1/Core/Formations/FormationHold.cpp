@@ -12,8 +12,7 @@ namespace KT1::Core::Formations {
 namespace {
 
 constexpr Num REWRITE_MU = 4;                            // DESIGN (frm_formations.lua REWRITE, 2026-10-27): 4 map units
-constexpr Num PLACE_BAND = 1;                            // DESIGN (FRM-001 v8 R12, R13): a member within this many map units of its place is at it
-                                                         // (1, not 2: a wave's spread crept from 1 to 2 inside the wider band, AI-005-F L17226)
+constexpr Num PLACE_BAND = 2;                            // DESIGN (FRM-001 v8 R12, R13): a member within this many map units of its place is at it
 constexpr Num PLACE_DEPTH = 2;                           // DESIGN (FRM-001-H, J): half a default slot (4): a travelling rank's depth either way
 constexpr Num FAR = 20;                                  // DESIGN (FRM-001 v8 R14): "far" as case O and the pack's waiting_share note give it (over 20 behind); no threshold measured
 constexpr Num TRAIL = 6;                                 // DESIGN (FRM-001 v10 R16): a faster member over this many map units behind trails the front

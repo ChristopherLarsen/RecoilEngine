@@ -264,7 +264,7 @@ KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the gr
 	KT1_CHECK_EQ(MedianLag({4, 1, 3, 2}), static_cast<Num>(2));                                       // the lower middle of an even count
 	const Num pace = 16;
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 40, v), pace);                                       // R11: at its place
-	KT1_CHECK_EQ(PlaceWant(static_cast<Num>(0.75), false, false, pace, 40, v), pace);                   // within the band
+	KT1_CHECK_EQ(PlaceWant(static_cast<Num>(1.5), false, false, pace, 40, v), pace);                    // within the band
 	KT1_CHECK_EQ(PlaceWant(-30, false, false, pace, 40, v), pace * static_cast<Num>(0.6));             // R12 (case M: 0.96 of 1.6)
 	KT1_CHECK_EQ(PlaceWant(40, false, false, pace, 40, v), static_cast<Num>(40));                      // R13 (case N: its own 4.0)
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 40, v, true), pace * static_cast<Num>(0.6));         // R16: the front slows
