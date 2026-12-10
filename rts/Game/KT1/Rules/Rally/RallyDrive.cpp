@@ -58,6 +58,7 @@ constexpr int32_t FREE_RINGS = 6;                         // DESIGN: rings of sp
 constexpr int32_t LOOK_STEP = 3;                          // DESIGN: frames between samples of the path ahead
 constexpr int32_t LOOK_MAX = 90;                          // DESIGN: frames looked ahead at most
 constexpr float NEAR = 48;                                // DESIGN: elmos searched round a sample (the widest units' footprints)
+constexpr float NEAR_REST = 128;                          // DESIGN: elmos searched round a resting spot: reaches the centre of the widest factory from its corner
 
 float Half(const CUnit& u) { return static_cast<float>(std::max(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
 float HalfMin(const CUnit& u) { return static_cast<float>(std::min(u.xsize, u.zsize)) * SQUARE_SIZE * 0.5f; }
@@ -233,12 +234,16 @@ void Rally::RallyAfter(CUnit& u, int32_t fac, bool queued) {
 bool Rally::FreeSpot(const CUnit& u, float& x, float& z) const {
 	const float mine = HalfMin(u);
 	const auto freeAt = [&](float cx, float cz) {
-		for (const int32_t id : Doors::InCylinder(cx, cz, NEAR)) {
+		for (const int32_t id : Doors::InCylinder(cx, cz, NEAR_REST)) {
 			if (id == u.id) continue;
 			const CUnit* o = Doors::Unit(id);
 			if (o == nullptr || o->beingBuilt || o->unitDef->canfly) continue;
-			const float reach = mine + (o->unitDef->IsImmobileUnit() ? Half(*o) : HalfMin(*o));
 			const float dx = o->pos.x - cx, dz = o->pos.z - cz;
+			if (o->unitDef->IsImmobileUnit()) {   // a structure is a rectangle: a circle left its corners free, and a tank came to rest in its own factory's corner
+				if (std::abs(dx) < o->xsize * SQUARE_SIZE * 0.5f + mine && std::abs(dz) < o->zsize * SQUARE_SIZE * 0.5f + mine) return false;
+				continue;
+			}
+			const float reach = mine + HalfMin(*o);
 			if (dx * dx + dz * dz < reach * reach) return false;
 		}
 		return true;
