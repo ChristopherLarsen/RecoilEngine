@@ -57,6 +57,7 @@ private:
 	};
 	struct Clip {
 		float seconds = 0.0f;
+		float travel = 0.0f;
 		std::vector<Track> tracks;
 	};
 	struct Config {

@@ -29,6 +29,21 @@ KT1_CASE("ANM-ARA-01", "gait retains velocity phase and wraps heading at the sig
 	KT1_CHECK_EQ(Ara::Sample(keys, 1.1f), -6.0f);
 }
 
+KT1_CASE("ANM-ARA-06", "authored travel advances and reverses across the signed heading seam") {
+	Ara::Gait gait;
+	const auto step = [&](bool moving, float speed, int heading) {
+		return Ara::StepGait(gait, moving, speed, heading, 30, 1.8f, 1.2f, 8.4f, 24 * Ara::RADIANS);
+	};
+	step(false, 0, 32700);
+	step(false, 0, -32580);
+	const float advance = 256.0f / 65536 * 360 / 24 * 1.2f;
+	KT1_CHECK(std::abs(gait.turnPhase - advance) < 1e-5f);
+	step(false, 0, 32444);
+	KT1_CHECK(std::abs(gait.turnPhase - (1.2f - advance)) < 1e-5f);
+	step(true, 0.84f, 32444);
+	KT1_CHECK(std::abs(gait.walkPhase - 0.18f) < 1e-5f);
+}
+
 KT1_CASE("ANM-ARA-02", "gun tracks work but blocks shots, verifies horizontal range and mechanical elevation") {
 	Ara::GunInput in;
 	KT1_CHECK(!Ara::Working(false, true, true));
