@@ -147,6 +147,7 @@ CO::RouteFacts EngineTrackPort::Route(CO::UnitId unit) {
 	if (const CSupComGroundMoveType* mt = (u != nullptr)? dynamic_cast<const CSupComGroundMoveType*>(u->moveType): nullptr) {
 		route.exactGoal = CSupComGroundMoveType::ExactGoalEnabled();
 		route.holdsCross = mt->CoverHolding();
+		route.waitsAtGap = mt->WaitsAtGap();
 	}
 	return route;
 }

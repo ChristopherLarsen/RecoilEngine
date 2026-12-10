@@ -256,11 +256,15 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
 
 // the clocks of a move that goes on: forced stops, the redirect's stop point, stuck and give-up
 void CheckClocks(Pass& w, const Mover& u, MoveTrack& m, float dist) {
-	if (u.f.stunned || u.f.carried)                  // CMB-023 v2 R7
+	RouteFacts route;
+	if (u.def.Has(DefFlag::OwnMove))
+		route = w.port.Route(u.f.unit);
+	// waiting its turn at a gap stops the clocks like a forced stop (PTH-009 v2 R2: none gives up there)
+	if (u.f.stunned || u.f.carried || route.waitsAtGap)      // CMB-023 v2 R7
 		ForcedStop(m, u.f.x, u.f.z, w.now);
 	NoteSpeed(m, u.f.speed, w.now, w.p);
 	// PTH-008 v4 R4: standing beyond a covered goal with the order held is neither stuck nor without progress
-	if (u.def.Has(DefFlag::OwnMove) && w.port.Route(u.f.unit).holdsCross) {
+	if (route.holdsCross) {
 		Store(w.state, u, m);
 		return;
 	}

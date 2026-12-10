@@ -93,6 +93,8 @@ public:
 	static bool ExactGoalEnabled();
 	// PTH-008 v4 R4: standing at its stop beyond a covered goal with the order kept active (the orders tracker leaves it)
 	bool CoverHolding() const { return coverHolding; }
+	// held for its turn at a gap behind a queue that moves (the orders tracker does not fail it)
+	bool WaitsAtGap() const { return gqHeld && gqAhead; }
 	/// a submarine's current depth below the water surface (elmos)
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
