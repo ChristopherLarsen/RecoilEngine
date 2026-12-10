@@ -3301,8 +3301,10 @@ float3 CSupComGroundMoveType::GapQueueTarget(const float3& cwp, const float3& op
 		return target;
 	// not held by the queue and no nearer the gap for GAPQ_STALL_FRAMES twice over (something stands in it): the path's
 	// own waypoints, as without the queue, so that the engine sees a blocked unit at rest and ends its order (aimed at the
-	// gap, a unit blocked by an enemy standing in it was knocked about and its order never ended, PTH-002-D)
-	if (!gqHeld && (gs->frameNum - gqBestFrame) > GAPQ_STALL_FRAMES * 2)
+	// gap, a unit blocked by an enemy standing in it was knocked about and its order never ended, PTH-002-D). Only where the
+	// straight line to that waypoint is open: one that waited off the gap's line for the other direction's units aimed through
+	// the wall beside the gap and slid along it to a stop, seconds long (PTH-002-B seed 3, L17446)
+	if (!gqHeld && (gs->frameNum - gqBestFrame) > GAPQ_STALL_FRAMES * 2 && LineFits(opos, target, false))
 		return target;
 
 	const float s = (gqPos - opos).dot(gqDir);
