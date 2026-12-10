@@ -377,6 +377,7 @@ static constexpr float SMOOTH_CLEARANCE = SQUARE_SIZE * 1.0f;
 static constexpr float TURN_CIRCLE_SHARE = 0.49f;
 // MOV-PAR M-4 (parity plan 3): the reverse rules, near the original's
 static constexpr float BACKUP_DEPTHS = 2.9f;        // default back-up distance, footprint depths
+static constexpr float BACKUP_MIN = 5.9f * SQUARE_SIZE; // and at least this (elmos; the original's land units carry about 6 map units)
 static constexpr float REVERSE_START_SHARE = 0.5f;  // a reverse starts only under this share of the top speed
 static constexpr float BACK_STRAIGHT_ALIGN = -0.5f; // backing straight: the goal more than 120 degrees off the front
 static constexpr float SWING_END_ALIGN = 0.16f;     // a three-point turn drives forwards once the goal is within about 81 degrees
@@ -450,7 +451,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	footprintZ = std::max(0.0f, CustomParam(ud, "supcom_footprint_z", md->zsize * SQUARE_SIZE));
 	backUpDist = CustomParam(ud, "supcom_backup_distance", -1.0f);
 	if (backUpDist < 0.0f)
-		backUpDist = BACKUP_DEPTHS * footprintZ;
+		backUpDist = std::max(BACKUP_DEPTHS * footprintZ, BACKUP_MIN);
 	sinkLower = (CustomParam(ud, "supcom_sink_lower", 0.0f) != 0.0f);
 	// MOV-PAR M-11: a hover unit rides HOVER_HEIGHT_DEFAULT above the floor when its def gives no height (was the stock waterline)
 	{

@@ -70,6 +70,18 @@ static constexpr float KT1_ATTACK_REACH = 0.98f;
 // MOV-PAR M-14: the chase goal moves once the target has drifted this far from it (elmos; about 9.8 map units, 1.96 for aircraft)
 static constexpr float KT1_RECHASE_DRIFT = 9.8f * SQUARE_SIZE;
 static constexpr float KT1_RECHASE_DRIFT_AIR = 1.96f * SQUARE_SIZE;
+// MOV-PAR M-14: a ground attacker's close-in goal lies this far inside its reach, so its own braking stops it there (the original
+// stops at max range; stopping when the weapon first reaches left it about a braking distance inside)
+static constexpr float KT1_CLOSE_IN_MARGIN = 0.49f * SQUARE_SIZE;
+
+// MOV-PAR M-14: the ground close-in goal on the line from the attacker to the target, at the reach less the margin (never nearer
+// the target than its edge, as before for short weapons)
+static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float edgeDist) {
+	float3 norm = targetPos - owner->pos;
+	norm.Normalize2D();
+	const float reach = std::max(edgeDist, owner->maxRange * KT1_ATTACK_REACH - KT1_CLOSE_IN_MARGIN);
+	return targetPos - norm * reach;
+}
 
 // MOV-PAR M-14: the largest weapon minimum range (weapon customParams min_range, map units) the target is inside; 0: none
 static float KT1InsideMinRange(const CUnit* owner, float dist) {
@@ -854,6 +866,10 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		if (canChaseTarget && targetBehind && !owner->unitDef->IsHoveringAirUnit() && rotateWeapon->TryTargetHeading(targetHeading, orderTgtInfo)) {
 			// MOV-PAR M-14: after the target itself, no lead (was 80 frames, about 2.7 s, ahead of it)
 			SetGoal(orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
+		} else if (canChaseTarget && !owner->unitDef->canfly && owner->moveType->progressState == AMoveType::Active
+		        && KT1CloseInGoal(owner, targetErrPos, 0.0f).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
+		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(KT1_CLOSE_IN_MARGIN)) {
+			// MOV-PAR M-14: in reach but short of the close-in goal: keep going, so the arrival brakes it at about max range
 		} else {
 			StopMove();
 
@@ -908,13 +924,17 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// not a temporary order or not on hold-position; close in on target more
 	assert(!tempOrder || owner->moveState != MOVESTATE_HOLDPOS);
 
-	if (targetGoalDist > targetPosDist) {
-		const float3 norm = (targetErrPos - owner->pos).Normalize();
+	// MOV-PAR M-14: ground units close in to a goal at about max range (aircraft, as before, to the target's edge)
+	const float edgeDist = CalcTargetRadius(orderTarget, orderTarget->radius, edgeFactor * 0.8f);
+	const float3 closeGoal = owner->unitDef->canfly? (targetErrPos - (targetErrPos - owner->pos).Normalize() * edgeDist): KT1CloseInGoal(owner, targetErrPos, edgeDist);
 
+	const bool goalStale = owner->unitDef->canfly? (targetGoalDist > targetPosDist): (closeGoal.SqDistance2D(owner->moveType->goalPos) > targetPosDist);
+
+	if (goalStale) {
 		// if the target is outside LOS, this goes to its approximate position (errPos != pos)
 		// otherwise it will move us to the exact target position which should fix issues with
 		// low-range (mainly melee) weapons
-		SetGoal(targetErrPos - norm * CalcTargetRadius(orderTarget, orderTarget->radius, edgeFactor * 0.8f), owner->pos);
+		SetGoal(closeGoal, owner->pos);
 		if (lastCloseInTry < (gs->frameNum + MAX_CLOSE_IN_RETRY_TICKS)) {
 			if (tryOwnerRotation)
 				owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);
