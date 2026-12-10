@@ -92,6 +92,7 @@ struct PoolLayer {
 	float cutoff = -1.0f;             // DATA
 	float spin = 0.0f;                // DATA
 	float elong = 0.0f;               // DATA
+	int blend_code = -1;              // DATA: the pack row's blend code, for the effect log only; -1: none stated
 	template<class S> void Describe(S& s) {
 		s.Field("code", code);
 		s.Field("role", role);
@@ -117,6 +118,7 @@ struct PoolLayer {
 		s.Field("cutoff", cutoff);
 		s.Field("spin", spin);
 		s.Field("elong", elong);
+		s.Field("blend_code", blend_code);
 	}
 };
 
