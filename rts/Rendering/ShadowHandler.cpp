@@ -32,7 +32,12 @@
 
 CONFIG(int, Shadows).defaultValue(2).headlessValue(-1).minimumValue(-1).safemodeValue(-1).description("Sets whether shadows are rendered.\n-1:=forceoff, 0:=off, 1:=full, 2:=fast (skip terrain)"); //FIXME document bitmask
 CONFIG(int, ShadowMapSize).defaultValue(CShadowHandler::DEF_SHADOWMAP_SIZE).minimumValue(32).description("Sets the resolution of shadows. Higher numbers increase quality at the cost of performance.");
-CONFIG(int, ShadowProjectionMode).defaultValue(CShadowHandler::SHADOWPROMODE_CAM_CENTER);
+CONFIG(int, ShadowProjectionMode).defaultValue(CShadowHandler::SHADOWPROMODE_MAP_CENTER);
+// KT1: the camera-fitted projections (1, 2) draw a large dark straight-edged wedge from the screen centre at close zoom (the
+// terrain's own shadow pass; owner 2026-12-09 "black cone", KardashevGameBuild docs/terrain/SHADOW-WEDGE-2026-12-10.md), so
+// the map-wide projection (0) is used whatever the stored ShadowProjectionMode says (a /shadows reload stores the mode it
+// had, so old installs hold 1). KT1ShadowCameraFit = true lets the stored mode through (dev A/B runs only).
+CONFIG(bool, KT1ShadowCameraFit).defaultValue(false).description("KT1 dev: let ShadowProjectionMode 1 or 2 (camera fit) through; off: always map-wide (0)");
 CONFIG(bool, ShadowColorMode).defaultValue(true).description("Whether the colorbuffer of shadowmap FBO is RGB vs greyscale(to conserve some VRAM)");
 
 CShadowHandler shadowHandler;
@@ -70,6 +75,8 @@ void CShadowHandler::Init()
 	// disabled; other option usually produces worse resolution
 	shadowProMode = configHandler->GetInt("ShadowProjectionMode");
 	//shadowProMode = SHADOWPROMODE_CAM_CENTER;
+	if (!configHandler->GetBool("KT1ShadowCameraFit"))
+		shadowProMode = SHADOWPROMODE_MAP_CENTER;   // KT1: see the KT1ShadowCameraFit note at the top
 	shadowColorMode = configHandler->GetInt("ShadowColorMode");
 	shadowGenBits = SHADOWGEN_BIT_NONE;
 
