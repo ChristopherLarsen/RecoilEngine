@@ -563,8 +563,14 @@ void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool canc
 	// move every frame; each soft stop with more orders queued restarted the coast (and its dip time), so the commander glided on
 	// at the dip speed off its patrol route. Only an arrival coasts: the unit was moving (or coasting) and the front order has a
 	// point to move on to; any other stop brakes
-	const bool frontMoves = owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3;
+	// (a build order has a point too, but a builder in reach builds where it stands: L17369, 8.5 s glide while building; and a stop
+	// repeated during a coast keeps the coast's dip time, so the coast end one slow update after the dip always comes)
+	const bool wasCoasting = wpCoast;
+	const bool frontMoves = owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3
+		&& owner->commandAI->commandQue.front().GetID() >= 0;
 	wpCoast = (wasMoving && frontMoves && !hardStop && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && owner->commandAI->commandQue.size() > 1);
+	if (wpCoast && wasCoasting)
+		return;
 	if (wpCoast) {
 		// the dip starts here, when the point is reached, not when the next order arrives
 		scSpeed = std::min(scSpeed, wpDip * maxSpeed);
@@ -2104,7 +2110,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// update after the dip (the next move order comes ~12 frames after the stop)
 	if (wpCoast && progressState == Done && owner->commandAI != nullptr) {
 		const auto& q = owner->commandAI->commandQue;
-		const bool frontMoves = !q.empty() && q.front().GetNumParams() >= 3;
+		const bool frontMoves = !q.empty() && q.front().GetNumParams() >= 3 && q.front().GetID() >= 0;
 		if (!frontMoves || gs->frameNum > wpDipUntil + UNIT_SLOWUPDATE_RATE) {
 			wpCoast = false;
 			wpThrough = false;
@@ -2117,7 +2123,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// brake for that arrival but takes the dip there and coasts at the dip speed until the next order starts
 	// (KT1 ORD-004 v11: and the front order has a point; a reclaim or build in reach starts no move, so no coast: L17351)
 	if (progressState == Done && !wpCoast && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && HasFurtherPoint()
-	    && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3) {
+	    && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3 && owner->commandAI->commandQue.front().GetID() >= 0) {
 		wpCoast = true;
 		scSpeed = std::min(scSpeed, wpDip * maxSpeed);
 		wpDipUntil = gs->frameNum + wpDipFrames; dipCap = wpDip;
