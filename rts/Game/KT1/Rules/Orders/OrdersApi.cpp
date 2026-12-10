@@ -71,6 +71,9 @@ float PatrolPursuitLimit(const SimContext&) {
 	return Internal::State() != nullptr ? Internal::Config().patrol.pursuit_limit_mu * ELMOS_PER_MU : 0.0f;
 }
 bool PatrolGoesOn(const SimContext&) { return Internal::State() != nullptr; }
+float AttackStopDistance(const SimContext&) {
+	return Internal::State() != nullptr ? Internal::Config().attack_order.stop_mu * ELMOS_PER_MU : 0.0f;
+}
 
 Core::Orders::FireState DefaultFireState(const SimContext&, int) { return Core::Orders::FireState::Hold; }
 Core::Orders::FireState FireStateOf(const SimContext&, int unit) {

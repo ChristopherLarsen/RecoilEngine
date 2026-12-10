@@ -302,6 +302,15 @@ struct FerryConfig {
 	}
 };
 
+// an attack order on a unit (REQ ORD-003 v3 R13, R16, R18)
+struct AttackOrderConfig {
+	float stop_mu = 16.5f;               // PARITY:G0-ORD v6 [ord.attack_order] stop_distance 15.5 to 17.5, the middle; 0: stock approach
+
+	template<class S> void Describe(S& s) {
+		s.Field("stop_mu", stop_mu);
+	}
+};
+
 struct FireConfig {
 	std::string structure = "ground";    // REQ ORD-010 v6 R1: cannot move
 	std::string experimental = "ground"; // REQ ORD-010 v6 R1
@@ -408,6 +417,7 @@ struct OrdersConfig {
 	TransportConfig transport;
 	FerryConfig ferry;
 	FireConfig fire;
+	AttackOrderConfig attack_order;
 	std::vector<AcceptRow> accepts;
 	std::vector<Fixture> fixtures;
 
@@ -427,6 +437,7 @@ struct OrdersConfig {
 		s.Object("transport", [this](auto& o) { transport.Describe(o); });
 		s.Object("ferry", [this](auto& o) { ferry.Describe(o); });
 		s.Object("fire", [this](auto& o) { fire.Describe(o); });
+		s.Object("attack_order", [this](auto& o) { attack_order.Describe(o); });
 		s.List("accepts", accepts, [](auto& o, AcceptRow& row) { row.Describe(o); });
 		s.List("fixtures", fixtures, [](auto& o, Fixture& f) { f.Describe(o); });
 	}

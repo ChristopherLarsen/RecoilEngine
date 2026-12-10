@@ -3,7 +3,7 @@
 
 #include "MobileCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
-#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8)
+#include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
 #include "Lua/SupComTargeting.h" // supcom
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -752,6 +752,15 @@ void CMobileCAI::ExecuteStop(Command& c)
 
 
 
+// KT1 hook: ORD-003 v3 R13, R16, R18: the stopping distance of a player's attack order on a unit for a ground unit, elmos;
+// 0 for the stock approach (an aircraft, an internal or temporary order, or system Orders off)
+static float KT1AttackStop(const CUnit* owner, const Command& c, bool tempOrder)
+{
+	if (owner->unitDef->canfly || tempOrder || c.IsInternalOrder())
+		return 0.0f;
+	return KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+}
+
 void CMobileCAI::ExecuteObjectAttack(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -869,13 +878,22 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// not a temporary order or not on hold-position; close in on target more
 	assert(!tempOrder || owner->moveState != MOVESTATE_HOLDPOS);
 
-	if (targetGoalDist > targetPosDist) {
+	// KT1 hook: ORD-003 v3 R13: the goal stands off the target by the stopping distance, so the stock "goal far from the
+	// target" test always holds; aim again only when the target has moved off the goal's ring by the stock slack, and not
+	// once the unit stands at the ring (it rests there, as the rear units pulled up beside the front ones)
+	const float kt1Ring = KT1AttackStop(owner, c, tempOrder);
+	const bool kt1Off = (kt1Ring > 0.0f)
+		? (math::fabs(math::sqrt(targetGoalDist) - kt1Ring) > math::sqrt(targetPosDist)
+			&& orderTarget->pos.distance2D(owner->pos) > kt1Ring + SQUARE_SIZE)
+		: (targetGoalDist > targetPosDist);
+	if (kt1Off) {
 		const float3 norm = (targetErrPos - owner->pos).Normalize();
 
 		// if the target is outside LOS, this goes to its approximate position (errPos != pos)
 		// otherwise it will move us to the exact target position which should fix issues with
 		// low-range (mainly melee) weapons
-		SetGoal(targetErrPos - norm * CalcTargetRadius(orderTarget, orderTarget->radius, edgeFactor * 0.8f), owner->pos);
+		// KT1 hook: ORD-003 v3 R13, R18, as the first approach: the stopping distance, so the group rests there in an arc
+		SetGoal(targetErrPos - norm * std::max(kt1Ring, CalcTargetRadius(orderTarget, orderTarget->radius, edgeFactor * 0.8f)), owner->pos);
 		if (lastCloseInTry < (gs->frameNum + MAX_CLOSE_IN_RETRY_TICKS)) {
 			if (tryOwnerRotation)
 				owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);
@@ -993,7 +1011,9 @@ void CMobileCAI::ExecuteAttack(Command& c)
 				const float3 tgtPosDir = (tgtErrPos - owner->pos).Normalize();
 
 				// FIXME: don't call SetGoal() if target is already in range of some weapon?
-				SetGoal(tgtErrPos - tgtPosDir * CalcTargetRadius(targetUnit, targetUnit->radius, 1.0f), owner->pos);
+				// KT1 hook: ORD-003 v3 R13, a ground unit ordered onto a unit heads for the stopping distance, not the target's edge
+				const float kt1Stop = KT1AttackStop(owner, c, tempOrder);
+				SetGoal(tgtErrPos - tgtPosDir * std::max(kt1Stop, CalcTargetRadius(targetUnit, targetUnit->radius, 1.0f)), owner->pos);
 				SetOrderTarget(targetUnit);
 				owner->AttackUnit(targetUnit, !c.IsInternalOrder(), c.GetID() == CMD_MANUALFIRE);
 
