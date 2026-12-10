@@ -80,6 +80,8 @@ void FerryWaiting(const SimContext& context, int transport, std::vector<int>& un
 bool UseFerry(const SimContext& context, int unit, int marker);
 // UI-GAP-024 v5 R9: `unit` is a live route's marker (a right-click on it is the order to use it)
 bool IsFerryMarker(const SimContext& context, int unit);
+// ORD-005 v5 R8, R9: `unit` holds a ring place round `guarded` (a group guard, FRM-005); the orders rule walks it there
+bool HasGuardRing(const SimContext& context, int unit, int guarded);
 // UI-GAP-024 v6 R7: `transport`'s route has it at its wait spot beside the marker (within the wait standoff plus the
 // return distance of the marker); false with no route, or while it is still on its way there
 bool FerryBeside(const SimContext& context, int transport);

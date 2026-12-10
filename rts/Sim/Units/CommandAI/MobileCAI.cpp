@@ -674,6 +674,17 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		return;
 	}
 
+	// KT1 hook: ORD-005 v5 R8, R9, a group guard with a ring place stands where the orders rule walks it; the engine's own
+	// guard walk set a second goal beside the guarded unit and the guard circled between the two at full speed (trace
+	// L17643), and its retaliation attack drove the guard out of the escort to chase (R9: none leaves to chase; a guard
+	// still fires at what is in range from its place)
+	if (KT1::Orders::HasGuardRing(KT1::Doors::Now(), owner->id, guardee->id)) {
+		if (guardee->speed.w < INV_GAME_SPEED)
+			StopMove();   // a goal the engine's guard walk set before the place came is dropped
+		NonMoving();
+		return;
+	}
+
 	constexpr int retaliationTimeout = 40;
 	const bool pushAttackCommand =
 		owner->unitDef->canAttack &&

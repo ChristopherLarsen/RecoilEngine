@@ -126,6 +126,13 @@ bool IsFerryMarker(const SimContext&, int unit) {
 	return false;
 }
 
+bool HasGuardRing(const SimContext&, int unit, int guarded) {
+	if (Internal::State() == nullptr) return false;
+	int g = -1;
+	float dx = 0.0f, dz = 0.0f;
+	return Internal::RingOf(unit, g, dx, dz) && g == guarded;
+}
+
 bool FerryBeside(const SimContext&, int transport) {
 	const CO::FerryRoute* route = Route(transport);
 	if (route == nullptr) return false;
