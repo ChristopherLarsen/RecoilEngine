@@ -26,6 +26,12 @@ inline float InsetClamp(float p, float lo, float hi, float inset, bool pinned) {
 	return std::clamp(p, lo + inset, hi - inset);
 }
 
+// the same with a different inset at each end; a negative inset lets the focus out past that border
+inline float InsetClamp(float p, float lo, float hi, float insetLo, float insetHi, bool pinned) {
+	if (pinned || hi - lo <= insetLo + insetHi) return (lo + hi) * 0.5f;
+	return std::clamp(p, lo + insetLo, hi - insetHi);
+}
+
 } // namespace KT1::Core::Input
 
 #endif
