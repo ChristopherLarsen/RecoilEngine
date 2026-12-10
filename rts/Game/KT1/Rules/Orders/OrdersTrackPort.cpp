@@ -1,7 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 ORDERS, step S10: see OrdersTrackPort.h.
 
-#include "System/Log/ILog.h"
 #include "OrdersTrackPort.h"
 
 #include <algorithm>
@@ -114,21 +113,7 @@ bool EngineTrackPort::InFactory(const CO::TrackFacts& f) {
 
 bool EngineTrackPort::BoxedIn(const CO::TrackFacts& f) {
 	EngineProbeWorld world;
-	const bool boxed = CO::BoxedIn(state, world, probes, f.unit, f.defId, f.x, f.z, scratch);
-	static int dumps = 0;
-	const auto* def = state.Def(f.defId);
-	if (boxed && def != nullptr && dumps < 5) {
-		dumps++;
-		const float r = std::max(def->halfX, def->halfZ) + probes.beyond;
-		for (int k = 0; k < 8; k++) {
-			const float px = f.x + r * math::cos(k * 0.7853982f);
-			const float pz = f.z + r * math::sin(k * 0.7853982f);
-			LOG("[KT1Box] unit %d at (%.0f, %.0f) probe (%.0f, %.0f) h %.1f structure %d ground %d half %.1f %.1f map %.0f %.0f", f.unit, f.x, f.z, px, pz, CGround::GetHeightReal(px, pz, true),
-				CO::StructureAt(state, world, probes, px, pz, def->halfX - probes.shrink, def->halfZ - probes.shrink, f.unit, scratch) ? 1 : 0,
-				world.GroundOpen(f.defId, px, pz) ? 1 : 0, def->halfX, def->halfZ, probes.mapX, probes.mapZ);
-		}
-	}
-	return boxed;
+	return CO::BoxedIn(state, world, probes, f.unit, f.defId, f.x, f.z, scratch);
 }
 
 bool EngineTrackPort::InsideStructure(const CO::TrackFacts& f) {
@@ -193,10 +178,9 @@ bool EngineTrackPort::FrontTag(CO::UnitId unit, uint32_t& tag) {
 	return true;
 }
 
-void EngineTrackPort::Failed(CO::UnitId unit, CO::FailReason why) {
+void EngineTrackPort::Failed(CO::UnitId unit, CO::FailReason) {
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (!write || u == nullptr || !Check::MayWrite()) return;
-	LOG("[KT1Fail] f=%d unit %d why %d at (%.1f, %.1f) boxdefs %d", gs->frameNum, unit, static_cast<int>(why), u->pos.x, u->pos.z, probes.directions);
 	SetParam(*u, "order_failed", static_cast<float>(gs->frameNum));
 }
 

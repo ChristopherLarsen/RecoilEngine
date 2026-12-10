@@ -355,6 +355,9 @@ static constexpr float GAPQ_PLUG_WAYPOINT = SQUARE_SIZE * 4.0f;
 static bool GapPluggedOn() { static const bool on = SupComSimSwitch::Get("SupComGapPlugged", true); return on; }
 // SupComGapQueueStructures (PTH-009 v2 R2, R3, cases B and C): a gap between structures where only one unit's engine footprint fits is
 // queued too, with that footprint (not the narrower profile box) as the room each unit takes
+// the width a unit takes in such a gap: its def's footprint. The unit's own xsize is one square for a small tank (L17577),
+// at which every 3-square gap looks wide enough for two. DESIGN
+static float StructGapWidth(const CUnit* u) { return std::max(u->unitDef->xsize, u->unitDef->zsize) * SQUARE_SIZE; }
 static bool StructGapOn() { static const bool on = SupComSimSwitch::Get("SupComGapQueueStructures", true); return on; }
 static constexpr int SGAP_MAX_LENGTH = 24;          // DESIGN: squares; a longer passage is a corridor, not a gap
 static constexpr int SGAP_SCAN_EVERY = 8;           // DESIGN: frames between looks ahead, spread over the units (cost)
@@ -3193,7 +3196,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 	if (md == nullptr)
 		return false;
 
-	const float width = CrowdHalfWidth(owner) * 2.0f;
+	const float width = StructGapWidth(owner);
 	// the most open squares across a gap that two of these units do not fit side by side
 	const int maxOpen = int((width * 2.0f - 1.0f) / SQUARE_SIZE);
 	const int px = int(p.x / SQUARE_SIZE);
@@ -3217,16 +3220,6 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		return (CMoveMath::GetPosSpeedMod(*md, sx, sz) <= 0.0f)? 1: 0;
 	};
 
-	static int dumps = 0;
-	if (YieldLog() && dumps < 40 && std::abs(p.x - 1620.0f) <= 12.0f && std::abs(p.z - 1220.0f) <= 20.0f) {
-		dumps++;
-		for (int x = px - 2; x <= px + 2; x++) {
-			char row[16] = {0};
-			for (int k = 0; k < 11; k++) row[k] = '0' + wall(0, x, pz - 5 + k);
-			LOG("[SupComGap] dump f=%d unit %d p (%.0f, %.0f) col %d probe col %d rows %d.. %s xsize %d zsize %d maxOpen %d", gs->frameNum, owner->id, p.x, p.z, x, px, pz - 5, row, owner->xsize, owner->zsize, maxOpen);
-		}
-	}
-
 	for (int axis = 0; axis < 2; axis++) {
 		const int along = (axis == 0)? px: pz;
 		const int across = (axis == 0)? pz: px;
@@ -3245,9 +3238,6 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 
 		const int wlo = wall(axis, along, lo - 1);
 		const int whi = wall(axis, along, hi + 1);
-
-		if (YieldLog() && (wlo == 2 || whi == 2))
-			LOG("[SupComGap] f=%d unit %d square (%d, %d) axis %d open %d..%d walls %d %d width %.0f maxOpen %d", gs->frameNum, owner->id, px, pz, axis, lo, hi, wlo, whi, width, maxOpen);
 
 		// walls on both sides, one at least a structure (terrain gaps are GapAt's)
 		if (wlo == 0 || whi == 0 || (wlo != 2 && whi != 2))
@@ -3333,8 +3323,6 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
-			if (YieldLog() && ((gs->frameNum + owner->id) % (SGAP_SCAN_EVERY * 8)) == 0)
-				LOG("[SupComGap] f=%d unit %d looks: pos (%.0f, %.0f) wp (%.0f, %.0f) goal (%.0f, %.0f) done %d", gs->frameNum, owner->id, pos.x, pos.z, currWayPoint.x, currWayPoint.z, goalPos.x, goalPos.z, gqDoneKey);
 			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
 				float3 way = (to - pos) * XZVector;
 				const float len = std::min(way.Length2D(), SGAP_LOOK);
@@ -3345,13 +3333,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					float3 dir;
 					float depth = 0.0f;
 
-					const bool found = StructureGapAt(pos + step * d, at, dir, depth);
-
-					if (YieldLog() && found)
-						LOG("[SupComGap] f=%d unit %d gap at (%.0f, %.0f) dir (%.0f, %.0f) depth %.0f", gs->frameNum, owner->id, at.x, at.z, dir.x, dir.z, depth);
-
-					if (found && TakeGap(at, dir)) {
-						gqWidth = CrowdHalfWidth(owner) * 2.0f;
+					if (StructureGapAt(pos + step * d, at, dir, depth) && TakeGap(at, dir)) {
+						gqWidth = StructGapWidth(owner);
 						gqDepth = depth;
 					}
 				}
