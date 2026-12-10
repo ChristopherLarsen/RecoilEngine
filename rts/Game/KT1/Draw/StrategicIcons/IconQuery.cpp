@@ -24,7 +24,8 @@ bool Same(const IL::HudOptions& a, const IL::HudOptions& b) {
 	return a.relation == b.relation && a.iconScale == b.iconScale && a.uiScale == b.uiScale && a.hidden == b.hidden
 	       && a.iconsHideWithUi == b.iconsHideWithUi && a.minimapHidden == b.minimapHidden && a.bars == b.bars
 	       && a.enemyBars == b.enemyBars && a.paletteChosen == b.paletteChosen && SameColour(a.healthy, b.healthy)
-	       && SameColour(a.damaged, b.damaged) && SameColour(a.critical, b.critical);
+	       && SameColour(a.damaged, b.damaged) && SameColour(a.critical, b.critical) && a.alwaysIcons == b.alwaysIcons
+	       && a.iconsOff == b.iconsOff;
 }
 
 // projects one drawn icon; false: not a unit's icon, hidden, or out of the camera's view
@@ -77,7 +78,7 @@ void SetOptions(const IL::HudOptions& options) {
 }
 
 float SwitchDistance() { return current != nullptr ? current->switchDistance : -1.0f; }
-bool PastSwitch() { return current != nullptr && current->params.pastSwitch; }
+bool PastSwitch() { return current != nullptr && current->pastDefault; }
 
 // KT1 hot
 std::span<const IL::IconRect> Rects() {

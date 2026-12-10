@@ -3,9 +3,10 @@
 // icon_lex). No engine include. The adapter fills IconUnitFacts for the units an event named (and for all of them on a
 // rebuild), Core decides what each looks like and keeps the instances; both draws read the same set.
 //
-// Draw order is creation order, later on top (ICON reference answer 8), ties by id: `order` and `instances` run in that
-// order. The set changes on unit create, destroy, sight and radar change, selection, hover, cloak, options and level
-// switch, never per frame, except radar contacts (their position moves every frame).
+// Draw order (PARITY icons I-4): five runs, later on top: ground, air, priority (a def priority below the split),
+// selected, the hovered unit; inside a run creation order, ties by id. `order` and `instances` run in that order. The
+// set changes on unit create, destroy, sight and radar change, selection, hover, cloak, options and a switch band,
+// never per frame, except radar contacts (their position moves every frame).
 // Check column "instances": position, class, colour and state bits, by ascending unit id.
 
 #ifndef KT1_CORE_ICON_STATE_H
@@ -23,8 +24,8 @@
 
 namespace KT1::Core::IconLexicon {
 
-enum class Relation : uint8_t { Self, Ally, Enemy };
-enum class IconKind : uint8_t { None, Full, Contact };
+enum class Relation : uint8_t { Self, Ally, Enemy, Neutral };
+enum class IconKind : uint8_t { None, Full, Contact, Badge };   // Badge: only the pause or stun badge (PARITY icons I-7)
 enum class ContactLayer : uint8_t { Land, Air, Naval, Sub };
 
 struct Rgb {
@@ -50,14 +51,27 @@ struct IconUnitFacts {
 	// badges (HUD markup)
 	bool building = false, idle = false, fuelLow = false;
 	int veterancy = 0;
+	// PARITY (icons I-7, I-8)
+	bool beingBuilt = false;           // under construction: no icon at any zoom
+	bool carried = false;              // aboard a transport or carrier: no icon
+	bool paused = false;               // own or allied, held or switched off: the pause badge at every zoom
+	bool stunned = false;              // the stun badge
 };
 
 struct IconParams {
 	float scale = 1.0f;                // NearestStep of the option
 	bool alt = false;
-	bool pastSwitch = false;           // the camera is at or beyond the switch (or the far view forces icons)
+	float zoom = 0.0f;                 // the view's zoom width x the detail scale, map units (PARITY icons I-1)
+	float clampZoom = 0.0f;            // switch_clamp x the widest view's zoom width (no detail scale); 0: none
+	bool force = false;                // every unit is an icon (the far view, the always-show option)
+	bool iconsOff = false;             // icons switched off: badges alone
 	int32_t hovered = -1;
 };
+
+// the zoom from which a class is an icon, and whether the view is past it (PARITY icons I-2)
+float SwitchZoom(const IconClass& cls, const IconParams& params);
+bool PastSwitch(const IconClass* cls, const IconParams& params);
+Run RunOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params, const IconConfig& config, IconKind kind);
 
 // section 8 colours: the fill of a team in a context, and whether it is the inverted enemy
 struct Paint {
@@ -69,7 +83,7 @@ Paint PaintFor(const IconConfig& config, RelationMode mode, bool minimap, Relati
 
 // what a unit shows: past the switch every unit the viewer may see; below it radar-only enemies (not ghosts) alone;
 // a known fake never, a hidden one as any contact
-IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, bool pastSwitch);
+IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params);
 ContactLayer LayerOf(float height, float groundHeight, const IconViewConfig& view);
 
 // the instance of a unit that shows an icon; false: hidden (a wall below the size limit). cls may be null for a contact
@@ -94,9 +108,10 @@ struct IconState {
 	Column<uint16_t> bits;             // ICON_ bits
 	Column<uint8_t> kind;              // IconKind as drawn
 	Column<int32_t> place;             // index into order; -1: no instance
-	Column<float> flickerUntil;        // draw seconds; 0: not flickering
-	Column<Rgb> ownColour;             // the instance's colour without the flicker
-	std::vector<int32_t> lit;          // the units whose flicker window is open
+	Column<uint8_t> run;               // Run as drawn
+	Column<float> blinkUntil;          // draw seconds; 0: not blinking (PARITY icons I-9)
+	Column<float> ownWidth;            // the instance's width while it is not blinked off
+	std::vector<int32_t> lit;          // the units whose blink window is open
 	int32_t limit = 0;                 // instances at most
 
 	std::vector<int32_t> order;              // unit ids in draw order
@@ -106,6 +121,7 @@ struct IconState {
 	std::vector<SlotRange> dirty;            // instance ranges the GPU lacks
 	uint32_t bornCount = 0;
 	uint32_t newestBorn = 0;                 // the largest creation number in the order at the last rebuild or append
+	uint8_t tailRun = 0;                     // the latest run in the order: an append in an earlier run needs a rebuild
 	uint32_t changes = 0;                    // moves when order or instances change
 	bool rebuild = true;                     // the whole set is to be made again
 
@@ -124,8 +140,10 @@ void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& 
 // rewrites one pending unit in place; false: it has to be inserted inside the order, so a rebuild is due
 bool ApplyIcon(IconState& state, const IconConfig& config, const IconParams& params, const IconUnitFacts& unit,
                const IconClass* cls, const Paint& paint);
-void FlickerStart(IconState& state, const IconViewConfig& view, int32_t id, float seconds);
-void FlickerStep(IconState& state, const IconViewConfig& view, float seconds);   // writes and restores colours
+// an own unit's icon blinks off and on after a hit (PARITY icons I-9); only units shown as Full blink
+void BlinkStart(IconState& state, const IconViewConfig& view, int32_t id, float seconds);
+void BlinkStep(IconState& state, const IconViewConfig& view, float seconds);   // hides and restores widths
+bool BlinkHidden(const IconViewConfig& view, float until, float seconds);       // in the hidden half of a cycle
 
 } // namespace KT1::Core::IconLexicon
 

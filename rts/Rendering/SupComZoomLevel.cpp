@@ -5,11 +5,14 @@
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
 #include "Map/Ground.h"
+#include "Rendering/Units/SupComModelCutoff.h"
 #include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SpringMath.h"
 #include "System/EventHandler.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
 
+#include <cmath>
 #include <cstdlib>
 
 CONFIG(int, SupComZoomSkip).defaultValue(0).minimumValue(0).description(
@@ -72,6 +75,7 @@ namespace SupComZoomLevel {
 				if (lv < curLevel && curDist >= BOUNDS[i] * (1.0f - HYST)) lv = curLevel;
 			}
 		}
+		SupComModelCutoff::Update();   // KT1 hook: Icons (PARITY icons I-10), after curDist
 		const int old = curLevel;
 		curLevel = lv;
 		if (started && lv != old)
@@ -81,6 +85,20 @@ namespace SupComZoomLevel {
 
 	int Get() { return curLevel; }
 	float Dist() { return curDist; }
+
+	static float WidthPerDist() {
+		const float halfH = camera->GetHFOV() * 0.5f * math::DEG_TO_RAD;
+		return 2.0f * std::tan(halfH) / float(SQUARE_SIZE);
+	}
+	float ViewWidth() { return curDist * WidthPerDist(); }
+	float MaxViewWidth() {
+		const float d = camHandler->GetCurrentController().GetSupComMaxDist();
+		return d > 0.0f ? d * WidthPerDist() : 0.0f;
+	}
+	float DistForWidth(float width) {
+		const float k = WidthPerDist();
+		return k > 0.0f ? width / k : -1.0f;
+	}
 	bool Skip(Pass p) { return (skipMask & p) != 0 && curLevel >= SKIP_FROM; }
 	bool ShadowsOff() { return curLevel > shadowMax; }
 	bool DecalsOff() { return curLevel > decalMax; }

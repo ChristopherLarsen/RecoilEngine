@@ -42,7 +42,10 @@ struct Runtime {
 	int hoverAge = 0;                        // drawn frames since the last hover read
 	int pointerX = 0, pointerY = 0;
 	float3 camPos, camForward;
-	float switchDistance = -1.0f;
+	float switchDistance = -1.0f;            // the zoom distance at which the default class switches (HUD)
+	bool pastDefault = false;                // the view is past the default class's switch (HUD)
+	std::vector<float> switchZooms;          // every class's switch zoom, ascending, once each
+	int band = -1;                           // how many of them the view is past: a change remakes the set
 	bool swapped = false;                    // the engine icons are the transparent type
 	bool paused = false;
 	bool failed = false;                     // the shader did not build

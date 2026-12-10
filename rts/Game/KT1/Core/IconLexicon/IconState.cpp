@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 core: the icon instance set (see IconState.h). A port of icon_lex's strategic pass (Collect, GpuRebuild, IncApply,
-// IncGone, the hit flicker): which units show what, in which order, and which instances change.
+// KT1 core: the icon instance set (see IconState.h). Once a port of icon_lex's strategic pass; since the icon parity
+// plan (Planning/docs/plans/parity/PARITY-PLAN-1-UNIT-ICONS.md) the original's switch, runs, badges and blink.
 
 #include "IconState.h"
 
@@ -63,6 +63,7 @@ uint16_t BitsOf(const IconStyleConfig& style, const IconParams& params, const Ic
 	if (kind == IconKind::Contact) bits |= ICON_CONTACT;
 	if (unit.maxHealth > 0.0f && unit.health / unit.maxHealth < style.low_health) bits |= ICON_DAMAGED;
 	if (unit.cloaked) bits |= ICON_CLOAKED;
+	if (unit.relation == Relation::Self) bits |= ICON_OWN;
 	return bits;
 }
 
@@ -72,20 +73,21 @@ int32_t Slot(IconState& state, int32_t id) {
 	return had != DenseIndex::NONE ? had : state.units.Add(id);
 }
 
-// writes `instance` as unit `slot`'s own look at `place`, the hit flicker's colour over it while its window is open
-void Write(IconState& state, const IconViewConfig* view, int32_t slot, int32_t place, const IconInstance& instance) {
+// writes `instance` as unit `slot`'s own look at `place`; a blinking unit is hidden by the next BlinkStep
+void Write(IconState& state, int32_t slot, int32_t place, const IconInstance& instance) {
 	state.instances[place] = instance;
-	state.ownColour[slot] = {instance.colour[0], instance.colour[1], instance.colour[2]};
-	const bool full = state.kind[slot] == static_cast<uint8_t>(IconKind::Full);
-	if (view != nullptr && full && state.flickerUntil[slot] > 0.0f) SetColour(state.instances[place], view->flicker_colour);
+	state.ownWidth[slot] = instance.width;
 }
 
-void Remember(IconState& state, int32_t slot, const IconUnitFacts& unit, uint16_t bits, IconKind kind) {
+void Remember(IconState& state, int32_t slot, const IconUnitFacts& unit, uint16_t bits, IconKind kind, Run run) {
 	state.defId[slot] = unit.defId;
 	state.team[slot] = unit.team;
 	state.bits[slot] = bits;
 	state.kind[slot] = static_cast<uint8_t>(kind);
+	state.run[slot] = static_cast<uint8_t>(run);
 }
+
+bool Friendly(const IconUnitFacts& unit) { return unit.relation == Relation::Self || unit.relation == Relation::Ally; }
 
 } // namespace
 
@@ -102,17 +104,41 @@ Rgb FillColour(const Rgb& team, const IconStyleConfig& style) {
 Paint PaintFor(const IconConfig& config, RelationMode mode, bool minimap, Relation relation, const Rgb& teamFill) {
 	if (mode != RelationMode::Everywhere && !(mode == RelationMode::Minimap && minimap)) return {teamFill, false};
 	const IconStyleConfig& s = config.style;
-	const float* c = relation == Relation::Self ? s.relation_self : relation == Relation::Ally ? s.relation_ally : s.relation_enemy;
+	const float* c = relation == Relation::Self ? s.relation_self : relation == Relation::Ally ? s.relation_ally
+		: relation == Relation::Neutral ? s.relation_neutral : s.relation_enemy;
 	return {{c[0], c[1], c[2]}, relation == Relation::Enemy};
 }
 
-IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, bool pastSwitch) {
+float SwitchZoom(const IconClass& cls, const IconParams& params) {
+	return params.clampZoom > 0.0f ? std::min(cls.switchZoom, params.clampZoom) : cls.switchZoom;
+}
+
+bool PastSwitch(const IconClass* cls, const IconParams& params) {
+	if (cls == nullptr) return false;
+	return params.force || params.zoom >= SwitchZoom(*cls, params);
+}
+
+Run RunOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params, const IconConfig& config, IconKind kind) {
+	if (unit.id == params.hovered) return Run::Hovered;
+	if (unit.selected && kind != IconKind::Contact) return Run::Selected;
+	if (cls != nullptr && kind != IconKind::Contact && cls->priority < config.view.priority_split) return Run::Priority;
+	const bool air = (cls != nullptr && kind != IconKind::Contact)
+		? cls->air : LayerOf(unit.pos[1], unit.groundHeight, config.view) == ContactLayer::Air;
+	return air ? Run::Air : Run::Ground;
+}
+
+// PARITY (icons I-2, I-7, I-8): past its switch zoom a unit the viewer may see is an icon, unless it is under
+// construction or carried; below it (or with icons off) an own or allied paused unit shows its pause badge alone
+IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params) {
 	if (cls != nullptr && cls->fake) return IconKind::None;
-	const bool unseenEnemy = !unit.fullView && unit.relation == Relation::Enemy && !unit.inLos;
+	const bool other = unit.relation == Relation::Enemy || unit.relation == Relation::Neutral;
+	const bool unseenEnemy = !unit.fullView && other && !unit.inLos;
 	const bool ghost = unit.seenBefore && cls != nullptr && !cls->canMove;   // a structure seen before keeps its icon
 	const bool contact = unseenEnemy && !ghost;
-	if (contact) return unit.inRadar ? IconKind::Contact : IconKind::None;
-	return (pastSwitch && cls != nullptr) ? IconKind::Full : IconKind::None;
+	if (contact) return (unit.inRadar && !params.iconsOff) ? IconKind::Contact : IconKind::None;
+	if (cls == nullptr || unit.beingBuilt || unit.carried) return IconKind::None;
+	if (!params.iconsOff && PastSwitch(cls, params)) return IconKind::Full;
+	return (unit.paused && Friendly(unit)) ? IconKind::Badge : IconKind::None;
 }
 
 ContactLayer LayerOf(float height, float groundHeight, const IconViewConfig& view) {
@@ -123,16 +149,22 @@ ContactLayer LayerOf(float height, float groundHeight, const IconViewConfig& vie
 
 bool MakeInstance(const IconConfig& config, const IconParams& params, const IconClass* cls, const IconUnitFacts& unit,
                   const Paint& paint, IconKind kind, IconInstance& out) {
-	if (kind == IconKind::None || (kind == IconKind::Full && cls == nullptr)) return false;
+	if (kind == IconKind::None || (kind != IconKind::Contact && cls == nullptr)) return false;
 	const bool contact = kind == IconKind::Contact;
 	Shape shape = Shape::Diamond;
 	if (cls != nullptr) shape = cls->shape;
 	else if (LayerOf(unit.pos[1], unit.groundHeight, config.view) == ContactLayer::Air) shape = Shape::Triangle;
-	const IconBox box = BoxFor(shape, params.scale, config);
+	float scale = params.scale;
+	if (!contact && cls->wall && config.style.wall_px > 0.0f) {   // PARITY (icons I-8): walls show a small icon
+		float body[2] = {0.0f, 0.0f};
+		BodyOf(shape, config, body);
+		const float most = std::max(body[0], body[1]);
+		if (most > 0.0f) scale *= config.style.wall_px / most;
+	}
+	const IconBox box = BoxFor(shape, scale, config);
 	float w = box.w, h = box.h;
 	const float px = std::max(w, h);
-	if (!contact && cls->wall && px < config.style.wall_min_px && !params.alt) return false;
-	if (params.alt && Lod(px, config.style) < ALT_LOD) {
+	if (params.alt && config.style.alt_min_px > 0.0f && Lod(px, config.style) < ALT_LOD) {
 		w = w * config.style.alt_min_px / px;
 		h = h * config.style.alt_min_px / px;
 	}
@@ -142,7 +174,7 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 	out.width = w;
 	out.height = h;
 	out.shape = static_cast<float>(shape);
-	out.scale = params.scale;
+	out.scale = scale;
 	if (contact) {
 		SetColour(out, config.style.contact_grey);
 		for (int i = 0; i < AXES; ++i) out.world[i] = unit.pos[i];
@@ -150,8 +182,13 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 		return true;
 	}
 	out.bars = static_cast<float>(cls->bars);
+	const int paused = (unit.paused && Friendly(unit)) ? SHADE_PAUSED : 0;
+	if (kind == IconKind::Badge) {
+		out.flags = static_cast<float>(SHADE_NO_BASE | paused);
+		return true;
+	}
 	out.flags = static_cast<float>((unit.selected ? SHADE_SELECTED : 0) | (unit.id == params.hovered ? SHADE_HOVERED : 0)
-	                               | (cls->mark ? SHADE_MARK : 0));
+	                               | (cls->mark ? SHADE_MARK : 0) | paused | (unit.stunned ? SHADE_STUNNED : 0));
 	out.colour[0] = paint.colour.r;
 	out.colour[1] = paint.colour.g;
 	out.colour[2] = paint.colour.b;
@@ -179,8 +216,9 @@ void IconState::Init(int32_t maxIds, int32_t maxInstances) {
 	bits.Init(units);
 	kind.Init(units);
 	place.Init(units, GONE);
-	flickerUntil.Init(units);
-	ownColour.Init(units);
+	run.Init(units);
+	blinkUntil.Init(units);
+	ownWidth.Init(units);
 	limit = std::max(maxInstances, 0);
 	const size_t ids = static_cast<size_t>(units.Capacity());
 	order.clear();
@@ -197,6 +235,7 @@ void IconState::Init(int32_t maxIds, int32_t maxInstances) {
 	dirty.reserve(static_cast<size_t>(limit));
 	bornCount = 0;
 	newestBorn = 0;
+	tailRun = 0;
 	changes = 0;
 	rebuild = true;
 }
@@ -233,7 +272,7 @@ void IconGone(IconState& state, int32_t id) {
 		Dirty(state, at);
 		++state.changes;
 	}
-	if (state.flickerUntil[slot] > 0.0f) state.lit.erase(std::find(state.lit.begin(), state.lit.end(), id));
+	if (state.blinkUntil[slot] > 0.0f) state.lit.erase(std::find(state.lit.begin(), state.lit.end(), id));
 	if ((state.bits[slot] & QUEUED) != 0) state.pending.erase(std::find(state.pending.begin(), state.pending.end(), id));
 	const DenseIndex::Move move = state.units.Remove(id);
 	state.born.Apply(move);
@@ -242,8 +281,9 @@ void IconGone(IconState& state, int32_t id) {
 	state.bits.Apply(move);
 	state.kind.Apply(move);
 	state.place.Apply(move);
-	state.flickerUntil.Apply(move);
-	state.ownColour.Apply(move);
+	state.run.Apply(move);
+	state.blinkUntil.Apply(move);
+	state.ownWidth.Apply(move);
 }
 
 void IconMark(IconState& state, int32_t id) {
@@ -279,14 +319,16 @@ void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& 
 		const int32_t slot = Slot(state, unit.id);
 		if (slot == DenseIndex::NONE) continue;
 		const IconClass* cls = classOf(unit.defId);
-		const IconKind kind = KindOf(cls, unit, params.pastSwitch);
-		Remember(state, slot, unit, BitsOf(config.style, params, unit, kind), kind);
+		const IconKind kind = KindOf(cls, unit, params);
+		Remember(state, slot, unit, BitsOf(config.style, params, unit, kind), kind, RunOf(cls, unit, params, config, kind));
 		if (MakeInstance(config, params, cls, unit, paintOf(unit.team), kind, made)) state.order.push_back(i);
 		else state.kind[slot] = static_cast<uint8_t>(IconKind::None);
 	}
-	// creation order, later on top; past the limit the oldest keep their icons
+	// the runs, later on top; inside one creation order; past the limit the earliest keep their icons
 	std::sort(state.order.begin(), state.order.end(), [&state, facts](int32_t a, int32_t b) {
-		const uint32_t x = state.born[state.units.SlotOf(facts[a].id)], y = state.born[state.units.SlotOf(facts[b].id)];
+		const int32_t sa = state.units.SlotOf(facts[a].id), sb = state.units.SlotOf(facts[b].id);
+		if (state.run[sa] != state.run[sb]) return state.run[sa] < state.run[sb];
+		const uint32_t x = state.born[sa], y = state.born[sb];
 		return x != y ? x < y : facts[a].id < facts[b].id;
 	});
 	if (static_cast<int32_t>(state.order.size()) > state.limit) {
@@ -295,16 +337,18 @@ void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& 
 		state.order.resize(state.limit);
 	}
 	state.newestBorn = 0;
+	state.tailRun = 0;
 	for (int32_t at = 0; at < static_cast<int32_t>(state.order.size()); ++at) {
 		const IconUnitFacts& unit = facts[state.order[at]];
 		const int32_t slot = state.units.SlotOf(unit.id);
 		state.newestBorn = std::max(state.newestBorn, state.born[slot]);
+		state.tailRun = std::max(state.tailRun, state.run[slot]);
 		const IconKind kind = static_cast<IconKind>(state.kind[slot]);
 		MakeInstance(config, params, classOf(unit.defId), unit, paintOf(unit.team), kind, made);
 		state.order[at] = unit.id;
 		state.place[slot] = at;
 		state.instances.push_back(made);
-		Write(state, &config.view, slot, at, made);
+		Write(state, slot, at, made);
 		if (kind == IconKind::Contact) state.contacts.push_back(at);
 	}
 	state.dirty.clear();
@@ -318,61 +362,74 @@ bool ApplyIcon(IconState& state, const IconConfig& config, const IconParams& par
 	const int32_t slot = Slot(state, unit.id);
 	if (slot == DenseIndex::NONE) return true;
 	state.bits[slot] = static_cast<uint16_t>(state.bits[slot] & ~QUEUED);
-	IconKind kind = KindOf(cls, unit, params.pastSwitch);
+	IconKind kind = KindOf(cls, unit, params);
 	IconInstance made;
 	const bool shown = MakeInstance(config, params, cls, unit, paint, kind, made);
 	if (!shown) kind = IconKind::None;
+	const Run run = RunOf(cls, unit, params, config, kind);
 	int32_t at = state.place[slot];
+	if (at != GONE && shown && static_cast<uint8_t>(run) != state.run[slot]) {   // it moves to another run
+		state.rebuild = true;
+		return false;
+	}
 	if (at == GONE && shown) {
-		// only the newest unit has its place at the end; any other has to be inserted inside the order
+		// only the newest unit of the latest run has its place at the end; any other has to be inserted inside the order
 		const bool room = static_cast<int32_t>(state.order.size()) < state.limit;
-		if (!room || state.born[slot] <= state.newestBorn) {
+		if (!room || state.born[slot] <= state.newestBorn || static_cast<uint8_t>(run) < state.tailRun) {
 			state.rebuild = true;
 			return false;
 		}
 		state.newestBorn = state.born[slot];
+		state.tailRun = static_cast<uint8_t>(run);
 		at = static_cast<int32_t>(state.order.size());
 		state.order.push_back(unit.id);
 		state.instances.push_back(IconInstance{});
 		state.place[slot] = at;
 	}
 	const bool was = state.kind[slot] != static_cast<uint8_t>(IconKind::None);
-	Remember(state, slot, unit, BitsOf(config.style, params, unit, kind), kind);
+	Remember(state, slot, unit, BitsOf(config.style, params, unit, kind), kind, run);
 	if (at == GONE || (!shown && !was)) return true;
-	Write(state, &config.view, slot, at, shown ? made : IconInstance{});   // a hidden unit keeps its place
+	Write(state, slot, at, shown ? made : IconInstance{});   // a hidden unit keeps its place
 	SetContact(state, at, kind == IconKind::Contact);
 	Dirty(state, at);
 	++state.changes;
 	return true;
 }
 
-void FlickerStart(IconState& state, const IconViewConfig& view, int32_t id, float seconds) {
-	const int32_t slot = state.units.SlotOf(id);
-	if (slot == DenseIndex::NONE) return;
-	if (state.flickerUntil[slot] <= 0.0f) state.lit.push_back(id);
-	state.flickerUntil[slot] = seconds + view.flicker_s;
+bool BlinkHidden(const IconViewConfig& view, float until, float seconds) {
+	if (seconds >= until) return false;
+	const float since = seconds - (until - view.blink_s);
+	const float cycle = since * view.blink_hz;
+	return cycle - std::floor(cycle) < HALF;   // the first half of each cycle is off
 }
 
-void FlickerStep(IconState& state, const IconViewConfig& view, float seconds) {
+void BlinkStart(IconState& state, const IconViewConfig& view, int32_t id, float seconds) {
+	const int32_t slot = state.units.SlotOf(id);
+	if (slot == DenseIndex::NONE || view.blink_s <= 0.0f) return;
+	if (state.blinkUntil[slot] <= 0.0f) state.lit.push_back(id);
+	state.blinkUntil[slot] = seconds + view.blink_s;
+}
+
+void BlinkStep(IconState& state, const IconViewConfig& view, float seconds) {
 	for (size_t i = 0; i < state.lit.size();) {
 		const int32_t slot = state.units.SlotOf(state.lit[i]);
-		const bool over = seconds >= state.flickerUntil[slot];
+		const float until = state.blinkUntil[slot];
+		const bool over = seconds >= until;
 		const int32_t at = state.place[slot];
 		if (at != GONE && state.kind[slot] == static_cast<uint8_t>(IconKind::Full)) {
 			IconInstance& instance = state.instances[at];
-			const Rgb own = state.ownColour[slot];
-			const float back[3] = {own.r, own.g, own.b};
-			const float (&want)[3] = over ? back : view.flicker_colour;
-			if (instance.colour[0] != want[0] || instance.colour[1] != want[1] || instance.colour[2] != want[2]) {
-				SetColour(instance, want);
+			const float want = (!over && BlinkHidden(view, until, seconds)) ? 0.0f : state.ownWidth[slot];
+			if (instance.width != want) {
+				instance.width = want;
 				Dirty(state, at);
+				++state.changes;
 			}
 		}
 		if (!over) {
 			++i;
 			continue;
 		}
-		state.flickerUntil[slot] = 0.0f;
+		state.blinkUntil[slot] = 0.0f;
 		state.lit[i] = state.lit.back();
 		state.lit.pop_back();
 	}
