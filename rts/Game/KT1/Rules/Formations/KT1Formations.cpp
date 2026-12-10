@@ -393,7 +393,8 @@ void Formations::Serve() {
 }
 
 // FRM-001 v8 R11 to R14: each capped member's place is the group's median lag along the route; ahead of it a member slows,
-// behind it a member goes at its own top speed, and while the slowest member is far behind the formed part waits
+// behind it a member goes at its own top speed, and while the slowest member is far behind the formed part waits; it also
+// slows while faster members close from behind (FRM-001 v10 R16)
 void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (const auto& [key, g] : state.groups) {
@@ -460,11 +461,14 @@ void Formations::Lags() {
 		// judged at that member's own lag: a group all of one top speed keeps the member nearest the place, as before (FRM-001-J)
 		const Num slowestLag = slowestNear;
 		const bool far = F::SlowestFar(slowestLag - place);
+		bool trailed = false;                                                   // R16
+		for (size_t i = 0; i < lags.size(); ++i)
+			trailed = trailed || F::Trails(lags[i].second, place, owns[i] > slowestSpeed);
 		for (const auto& [id, lag] : lags) {
 			CUnit* u = Doors::Unit(id);
 			F::HoldRecord& m = state.held[id];
 			const Num pace = F::GroupPace(m.slowest, g.speed);
-			const Num want = F::PlaceWant(F::MemberExcess(lag, id == slowestId, place, slowestLag), far, id == slowestId, pace, InfoOf(*u).member.speed, g.speed);
+			const Num want = F::PlaceWant(F::MemberExcess(lag, id == slowestId, place, slowestLag), far, id == slowestId, pace, InfoOf(*u).member.speed, g.speed, trailed);
 			// unchanged and still in force: another order step (an attack-move's own moves, a guard) can put the move type's wanted
 			// speed back to the unit's top speed, so the value in force is compared too (AI-005-F: the artillery ran uncapped)
 			const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);

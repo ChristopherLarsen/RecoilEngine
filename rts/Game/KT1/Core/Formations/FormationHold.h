@@ -62,13 +62,17 @@ Num GroupPace(Num slowest, const SpeedValues& v);
 // The group's place along the route: the median of its members' lags (the lower middle one of an even count)
 Num MedianLag(std::vector<Num> lags);
 // FRM-001 v8 R12 to R14: the speed one member wants. `excess`: its lag less the group's (map units, > 0 behind its place);
-// `slowestFar`: the group's slowest member is more than FAR behind its place; `isSlowest`: this member is that one.
-Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v);
+// `slowestFar`: the group's slowest member is more than FAR behind its place; `isSlowest`: this member is that one;
+// `trailed`: a faster member trails the group (R16), so a member not behind its place slows.
+Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v, bool trailed = false);
+// R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
+bool Trails(Num lag, Num median, bool faster);
 bool SlowestFar(Num excess);
 // Of two members of the same top speed: is lag a nearer the place than lag b (the group's slowest of equals)
 bool NearerPlace(Num a, Num b, Num place);
 // A member's excess for PlaceWant: the slowest member's lag less the median; any other's lag less the further back of the
-// median and the slowest member (while the slowest is behind, the others' places are set by it: they are ahead, R12, R14)
+// median and the slowest member (while the slowest is behind, the others' places are set by it: they are ahead, R12, R14),
+// except one trailing level with or behind a far slowest member: its lag less the median (R13; AI-005-F, L17085)
 Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag);
 
 // GameFrame at rest
