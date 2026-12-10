@@ -83,6 +83,8 @@ private:
 		float dragGrab   = 0.0f;                         // 1: middle-drag keeps the ground under the pointer
 		float panInset   = 0.0f;                         // > 0: the focus stays this share of the distance inside the borders
 		float panInsetPortrait = 0.0f;                   // panInset for x in a portrait view
+		float panInsetNorthLess = 0.0f;                  // elmos off the z inset at the north (low z) border
+		float panInsetSouthLess = 0.0f;                  // elmos off the z inset at the south border, never below 0
 		float edgeStrict = 0.0f;                         // 1: no edge scroll in a window, unfocused or with a button held
 		bool freeRotate  = false;                        // the engine's rotate and tilt modifiers turn and tilt (an option; the
 		                                                 // game's own look key turns through Lua either way)

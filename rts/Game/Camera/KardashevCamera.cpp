@@ -524,8 +524,11 @@ float3 CKardashevCamera::ClampFocus(float3 p, float u) const
 		const float inset = DistOf(u) * ((Aspect() < 1.0f)? feel.panInsetPortrait: feel.panInset);
 		const bool pinned = u >= kcam::PIN_U;
 		p.x = KT1::Core::Input::InsetClamp(p.x, playRect.x, playRect.z, inset, pinned);
-		// R7: the same share for both z limits (the portrait one is x only)
-		p.z = KT1::Core::Input::InsetClamp(p.z, playRect.y, playRect.w, DistOf(u) * feel.panInset, pinned);
+		// R7: the z limits are that share (the portrait one is x only) less a fixed length at each end, north (low z)
+		// and south; the north one may go past the border at close zoom, the south one stops at it
+		const float zInset = DistOf(u) * feel.panInset;
+		p.z = KT1::Core::Input::InsetClamp(p.z, playRect.y, playRect.w, zInset - feel.panInsetNorthLess,
+			std::max(0.0f, zInset - feel.panInsetSouthLess), pinned);
 		return p;
 	}
 
@@ -744,7 +747,7 @@ void CKardashevCamera::GetState(StateMap& sm) const
 //   playX0 playZ0 playX1 playZ1        the playable rectangle (elmos; default the whole map)
 //   minDist margin elevNear elevFar fovNear fovFar shape centreFrom stepOut tau snap keyPan keyFast dragPan clearance
 //                                      the feel values (Feel in the header; angles in degrees), the game's own numbers
-//   panPerDist ctrlFast dragGrab panInset panInsetPortrait edgeStrict (CAM-004; 0: off)
+//   panPerDist ctrlFast dragGrab panInset panInsetPortrait panInsetNorthLess panInsetSouthLess edgeStrict (CAM-004; 0: off)
 //   freeRotate                         1: the rotate modifier with drag or keys turns and the tilt modifier with the wheel
 //                                      tilts (stock-like free rotation); 0: neither (Lua's "rotate" and "tilt" still do)
 //   clearL clearR clearT clearB        screen insets (0..1) the furthest view keeps the map clear of (the HUD's panels)
@@ -806,6 +809,8 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		SetFeel("dragGrab", feel.dragGrab, 0.0f, 1.0f, 1.0f);
 		SetFeel("panInset", feel.panInset, 0.0f, 1.0f, 1.0f);
 		SetFeel("panInsetPortrait", feel.panInsetPortrait, 0.0f, 1.0f, 1.0f);
+		SetFeel("panInsetNorthLess", feel.panInsetNorthLess, 0.0f, 1000.0f, 1.0f);
+		SetFeel("panInsetSouthLess", feel.panInsetSouthLess, 0.0f, 1000.0f, 1.0f);
 		SetFeel("edgeStrict", feel.edgeStrict, 0.0f, 1.0f, 1.0f);
 		SetFeel("snap", feel.snap, 0.0001f, 0.5f, 1.0f);
 		if (Has("glideEase"))
