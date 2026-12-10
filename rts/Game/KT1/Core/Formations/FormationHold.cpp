@@ -15,6 +15,7 @@ constexpr Num REWRITE_MU = 4;                            // DESIGN (frm_formatio
 constexpr Num PLACE_BAND = 2;                            // DESIGN (FRM-001 v8 R12, R13): a member within this many map units of its place is at it
 constexpr Num PLACE_DEPTH = 2;                           // DESIGN (FRM-001-H, J): half a default slot (4): a travelling rank's depth either way
 constexpr Num FAR = 20;                                  // DESIGN (FRM-001 v8 R14): "far" as case O and the pack's waiting_share note give it (over 20 behind); no threshold measured
+constexpr Num TRAIL = 6;                                 // DESIGN (FRM-001 v10 R16): a faster member over this many map units behind trails the front
 constexpr Num ON_SLOT_MU = 1;                            // DESIGN (2026-11-12, ON_SLOT 1.0 * MU)
 constexpr Num STOPPED_SQ = static_cast<Num>(1e-4);       // DESIGN (frm_formations.lua `vx * vx + vz * vz < 1e-4`)
 constexpr int32_t MAX_RETRIES = 10;                      // DESIGN (frm_formations.lua `< 10`)
@@ -71,6 +72,8 @@ Num MedianLag(std::vector<Num> lags) {
 
 bool SlowestFar(Num excess) { return excess > FAR; }
 
+bool Trails(Num lag, Num median, bool faster) { return faster && lag - median > TRAIL; }
+
 bool NearerPlace(Num a, Num b, Num place) {
 	const Num da = a < place ? place - a : a - place, db = b < place ? place - b : b - place;
 	return da < db;
@@ -82,10 +85,10 @@ Num MemberExcess(Num lag, bool isSlowest, Num median, Num slowestLag) {
 	return (isSlowest || trailing) ? lag - median : lag - LuaMax(median, slowestLag);
 }
 
-Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v) {
+Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpeed, const SpeedValues& v, bool trailed) {
 	if (excess > PLACE_BAND || (slowestFar && isSlowest)) return ownSpeed;        // R13: behind its place, at its own top speed
 	if (slowestFar) return LuaMin(ownSpeed, pace * v.waitingShare);               // R14: the formed part waits, slower than R12
-	if (excess < -PLACE_BAND) return LuaMin(ownSpeed, pace * v.aheadShare);       // R12: ahead of its place
+	if (excess < -PLACE_BAND || trailed) return LuaMin(ownSpeed, pace * v.aheadShare);   // R12: ahead of its place; R16: faster members closing from behind
 	return LuaMin(ownSpeed, pace);                                                 // R11: at its place
 }
 

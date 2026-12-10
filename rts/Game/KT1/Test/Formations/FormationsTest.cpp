@@ -258,12 +258,17 @@ KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the gr
 	KT1_CHECK_EQ(MemberExcess(27, false, 0, 25), static_cast<Num>(27));                                // behind a far slowest: behind (R13)
 	KT1_CHECK_EQ(MemberExcess(0, false, 0, 25), static_cast<Num>(-25));                                // the formed part: ahead (R14)
 	KT1_CHECK_EQ(MemberExcess(12, false, 0, 10), static_cast<Num>(2));                                 // the slowest not far: its place rules
+	KT1_CHECK_EQ(Trails(10, 0, true), true);                                                           // R16
+	KT1_CHECK_EQ(Trails(10, 0, false), false);                                                         // the slowest speed: R14's rule
+	KT1_CHECK_EQ(Trails(3, 0, true), false);
 	KT1_CHECK_EQ(MedianLag({4, 1, 3, 2}), static_cast<Num>(2));                                       // the lower middle of an even count
 	const Num pace = 16;
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 40, v), pace);                                       // R11: at its place
 	KT1_CHECK_EQ(PlaceWant(static_cast<Num>(1.5), false, false, pace, 40, v), pace);                   // within the band
 	KT1_CHECK_EQ(PlaceWant(-30, false, false, pace, 40, v), pace * static_cast<Num>(0.6));             // R12 (case M: 0.96 of 1.6)
 	KT1_CHECK_EQ(PlaceWant(40, false, false, pace, 40, v), static_cast<Num>(40));                      // R13 (case N: its own 4.0)
+	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 40, v, true), pace * static_cast<Num>(0.6));         // R16: the front slows
+	KT1_CHECK_EQ(PlaceWant(10, false, false, pace, 40, v, true), static_cast<Num>(40));                // R16: the trailing member closes
 	KT1_CHECK_EQ(PlaceWant(0, true, false, pace, 40, v), pace * static_cast<Num>(0.55));               // R14 (case O: 0.88)
 	KT1_CHECK_EQ(PlaceWant(-5, true, false, pace, 40, v), pace * static_cast<Num>(0.55));              // R14 over R12
 	KT1_CHECK_EQ(PlaceWant(60, true, true, pace, 20, v), static_cast<Num>(20));                        // the far slowest: its own top speed
