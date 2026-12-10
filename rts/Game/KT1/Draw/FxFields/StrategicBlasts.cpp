@@ -56,7 +56,7 @@ using LayerLog = std::map<const NukeLayer*, KT1::FxDraw::LogLayer>;
 void StrategicRule::WriteLayers(const std::map<const NukeLayer*, KT1::FxDraw::LogLayer>& log, const char* look, const char* stage,
 	const Vec3& at) {
 	for (const auto& [l, made] : log)
-		made.Write("strategic", look, stage, l->id.c_str(), l->pool, "-", -1.0f, at, now);
+		made.Write("strategic", look, stage, l->id.c_str(), l->pool, "-", -1.0f, at, now, l->blendCode);
 }
 
 void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team) {

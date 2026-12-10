@@ -86,6 +86,7 @@ NukeLayer ReadLayer(const Node& n) {
 	Get(n, "extra", l.extra);
 	Get(n, "fog", l.fog);
 	Get(n, "unit_only", l.unitOnly);
+	Get(n, "blend_code", l.blendCode);
 	l.births = Floats(n.Find("births"));
 	return l;
 }
@@ -215,6 +216,7 @@ void ReadTactical(const Node& t, TacticalLook& c) {
 	c.on = true;
 	if (const Node* tr = n->Find("trail"); tr != nullptr) {
 		Get(*tr, "every", c.every);
+		Get(*tr, "blend_code", c.blendCode);
 		Get(*tr, "offset", c.offset);
 		Get(*tr, "life", c.life);
 		Get(*tr, "size0", c.size0);

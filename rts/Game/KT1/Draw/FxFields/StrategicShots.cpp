@@ -113,7 +113,7 @@ void StrategicRule::TacticalPlume(int id, float x, float z) {
 				KT1::FxDraw::AddParticle(pool->pool, p);
 				if (KT1::FxDraw::LogOn()) log.Add(p, from, now);
 			}
-			if (KT1::FxDraw::LogOn()) log.Write("tactical", "tactical", "launch", l.id.c_str(), l.pool, "-", -1.0f, from, now);
+			if (KT1::FxDraw::LogOn()) log.Write("tactical", "tactical", "launch", l.id.c_str(), l.pool, "-", -1.0f, from, now, l.blendCode);
 		}
 		return;
 	}
@@ -160,7 +160,7 @@ void StrategicRule::TacticalPuffs(Tactical& m) {
 		if (KT1::FxDraw::LogOn()) {
 			KT1::FxDraw::LogLayer log;
 			log.Add(p, m.vis, now);
-			log.Write("tactical", "tactical", "trail", "trail", k.pool.texture, k.pool.premul ? "premul" : "straight", -1.0f, m.vis, now);
+			log.Write("tactical", "tactical", "trail", "trail", k.pool.texture, k.pool.premul ? "premul" : "straight", -1.0f, m.vis, now, k.blendCode);
 		}
 	}
 }

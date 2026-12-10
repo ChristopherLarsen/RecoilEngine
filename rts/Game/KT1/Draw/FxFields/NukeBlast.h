@@ -35,6 +35,7 @@ struct NukeLayer {
 	bool fog = false;                 // drawn without sight
 	bool unitOnly = false;            // a unit-hit set
 	std::vector<float> births;        // launch plumes: seconds
+	int blendCode = -1;               // DATA: the pack row's blend code, for the effect log only; -1: none stated
 };
 
 struct NukeDecal {
