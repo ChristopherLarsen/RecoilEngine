@@ -1361,6 +1361,14 @@ void CBuilderCAI::ExecuteFight(Command& c)
 		return;
 	}
 
+	// KT1 hook: ORD-004 (owner play-test 2026-12-09): a patrolling builder reaches each patrol point as a move order does (the
+	// move type's arrival, as CMobileCAI's patrol), not 64 elmos short: at the game's scale that is 8 map units, and the commander
+	// turned off for the next point before every point and never reached one
+	if (kt1Patrol && c.GetNumParams() < 6) {
+		ExecuteMove(c);
+		return;
+	}
+
 	if (f3SqDist(owner->pos, pos) < Square(64.0f)) {
 		StopMoveAndFinishCommand();
 		return;
