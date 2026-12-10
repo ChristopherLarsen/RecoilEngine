@@ -3206,8 +3206,14 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 
 		if (sx < 0 || sz < 0 || sx >= mapDims.mapx || sz >= mapDims.mapy)
 			return 1;
-		if ((CMoveMath::IsBlockedStructure(*md, sx, sz, owner, ThreadPool::GetThreadNum()) & CMoveMath::BLOCK_STRUCTURE) != 0)
-			return 2;
+		// the square itself (CMoveMath's structure test covers this move type's whole footprint round it, which closes the
+		// gap it is asked about: eb8d5a27be saw no gap at all)
+		const auto& cell = groundBlockingObjectMap.GetCellUnsafeConst(sz * mapDims.mapx + sx);
+
+		for (size_t i = 0, n = cell.size(); i < n; i++) {
+			if (cell[i] != owner && cell[i]->immobile)
+				return 2;
+		}
 		return (CMoveMath::GetPosSpeedMod(*md, sx, sz) <= 0.0f)? 1: 0;
 	};
 
