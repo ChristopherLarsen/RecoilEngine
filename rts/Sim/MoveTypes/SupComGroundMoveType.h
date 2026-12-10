@@ -311,6 +311,7 @@ private:
 	float3 gqDir;
 	bool gqAhead = false;        ///< a unit ahead in the queue: gqRoom applies
 	bool gqHeld = false;         ///< braking or at rest for the queue (set in the parallel update)
+	bool gqPlugged = false;      ///< an idle unit of the own ally team stands in the gap
 	// PTH-002 v8 R9, two movers crossing: the unit this one gives way to (-1: none) and the speed it is held to (<0: none)
 	int crossYieldTo = -1;
 	float crossCap = -1.0f;

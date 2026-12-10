@@ -165,6 +165,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(gqDir),
 	CR_MEMBER(gqAhead),
 	CR_MEMBER(gqHeld),
+	CR_MEMBER(gqPlugged),
 	CR_MEMBER(crossYieldTo),
 	CR_MEMBER(crossCap),
 	CR_MEMBER(yieldSettleFrames),
@@ -347,6 +348,9 @@ static constexpr int GAPQ_STALL_FRAMES = GAME_SPEED;
 static constexpr float GAPQ_RESUME = 1.0f;
 // the gap's mouth: the point on its line that units off the line steer to first, footprints before its centre (PLACEHOLDER)
 static constexpr float GAPQ_MOUTH = 2.0f;
+// SupComGapPlugged: the path still leads through a plugged gap when its waypoint is within this of it. DESIGN
+static constexpr float GAPQ_PLUG_WAYPOINT = SQUARE_SIZE * 4.0f;
+static bool GapPluggedOn() { static const bool on = SupComSimSwitch::Get("SupComGapPlugged", true); return on; }
 // path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
 static constexpr float SMOOTH_CLEARANCE = SQUARE_SIZE * 1.0f;
 
@@ -3176,6 +3180,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 {
 	// runs in the serial move type update: it reads other units' queue state, written here or in the parallel phase
 	gqAhead = false;
+	gqPlugged = false;
 
 	if (!GapQueueOn() || progressState != Active || scYielding || owner->GetTransporter() != nullptr) {
 		gqKey = -1;
@@ -3251,6 +3256,10 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			continue;
 
 		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+
+		if (GapPluggedOn() && mt != nullptr && u->allyteam == owner->allyteam && mt->progressState != Active && !mt->scYielding &&
+			u->pos.SqDistance2D(gqPos) < Square(HalfSize() + mt->HalfSize()))
+			gqPlugged = true;
 
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
 			continue;
@@ -3386,6 +3395,11 @@ float3 CSupComGroundMoveType::GapQueueTarget(const float3& cwp, const float3& op
 
 	if (!GapQueueOn() || gqKey < 0 || gqFrame < 0 || (gqPos - cwp).dot(gqDir) > mouth)
 		return target;
+	// an idle own unit stands in the gap and this one has waited at it: while the path still leads there it keeps pressing
+	// straight at the gap, where it comes to rest. A new path's corner waypoints beside the gap, fitted to the footprint,
+	// sent it sliding to and fro along the wall (PTH-006-E seed 2, L17463)
+	if (gqPlugged && !gqHeld && (gs->frameNum - gqBestFrame) > GAPQ_STALL_FRAMES * 2 && cwp.SqDistance2D(gqPos) <= Square(GAPQ_PLUG_WAYPOINT) && LineFits(opos, gqPos, false))
+		return gqPos;
 	// not held by the queue and no nearer the gap for GAPQ_STALL_FRAMES twice over (something stands in it): the path's
 	// own waypoints, as without the queue, so that the engine sees a blocked unit at rest and ends its order (aimed at the
 	// gap, a unit blocked by an enemy standing in it was knocked about and its order never ended, PTH-002-D). Only where the
