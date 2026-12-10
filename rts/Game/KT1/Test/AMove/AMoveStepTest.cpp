@@ -235,3 +235,43 @@ KT1_RATE_CASE("AM-CAP-GROUP", "units sent to one point together drive at the slo
 	KT1_CHECK(run.state.started.empty());
 	KT1_CHECK(GroupKey(1000, 0) != GroupKey(static_cast<float>(1000) + static_cast<float>(1) / 4, 0));
 }
+
+KT1_RATE_CASE("AM-MOVPAR-LEASH", "MOV-PAR M-8: a chase past the leash drops the target and goes on to the leg end, not back") {
+	Run run(0, true);
+	run.world.Add(1, 0, 0, Soldier());
+	run.world.Add(2, 300, 100, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Fight);
+	run.world.At(1).x = 420;                      // past the leash (392) from where it left the route
+	run.world.At(1).z = 60;
+	run.world.At(2).x = 600;
+	run.Steps(run.params.tick);
+	const std::string log = run.world.Take();
+	KT1_CHECK_MSG(log.find("drive 1 1000,0") != std::string::npos, "on to the leg end");
+	KT1_CHECK_MSG(log.find("goal 1 0,0") == std::string::npos, "not back first");
+}
+
+KT1_RATE_CASE("AM-MOVPAR-NOCAP", "MOV-PAR M-8: a plain group attack-move keeps each unit's own speed") {
+	Run run(0, true);
+	run.world.Add(1, 0, 0, Soldier(60));
+	run.world.Add(2, 20, 0, Soldier(30));
+	run.Start(1, 1000, 0);
+	run.Start(2, 1000, 0);
+	Walker w = run.W();
+	CapGroups(w);
+	KT1_CHECK(run.world.maxSpeed.empty());
+	KT1_CHECK(run.state.started.empty());
+}
+
+KT1_RATE_CASE("AM-MOVPAR-PICKS", "MOV-PAR M-8: the strip is capped by tier, and picks come no more often than about 0.6 s") {
+	Run run(0, true);
+	Ord::DefFacts far = Soldier();
+	far.primaryRange = 1000;
+	KT1_CHECK_EQ(GuardRadius(far, run.params), 320.0f);
+	far.tier = 3;
+	KT1_CHECK_EQ(GuardRadius(far, run.params), 952.0f);
+	KT1_CHECK_EQ(GuardRadius(Soldier(), run.params), run.params.guardFactor * Soldier().primaryRange);
+	KT1_CHECK_EQ(run.params.pickEvery, Rate::Every(0.6f));
+}

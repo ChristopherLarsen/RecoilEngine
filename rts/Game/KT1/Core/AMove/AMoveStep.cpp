@@ -28,7 +28,7 @@ namespace {
 	// the steps between this unit's picks
 	Step PickTick(Walker& w, UnitId unit) {
 		const int32_t scan = w.port.ScanSteps(unit);
-		return scan > 0 ? scan : w.params.tick;
+		return std::max(scan > 0 ? scan : w.params.tick, w.params.pickEvery);   // MOV-PAR M-8: no more often than pickEvery
 	}
 
 	// mode Fight: true when the unit stays on its target; false when it is dropped (now on its way back)
@@ -40,8 +40,16 @@ namespace {
 		const bool alive = target != Orders::NO_UNIT && w.port.Position(target, tx, tz);
 		const Engaged reach = alive ? w.port.Engage(unit, target, true, only) : Engaged{};
 		const bool nearRoute = reach.can && RouteDistSq(w.state.route[slot], tx, tz, resume.x, resume.z) <= g * g;
-		const FightPlan plan = PlanFight(reach.can, nearRoute, DistSq(tx, tz, x, z), reach.reach);
+		FightPlan plan = PlanFight(reach.can, nearRoute, DistSq(tx, tz, x, z), reach.reach);
+		// MOV-PAR M-8: the leash: too far from where it left the route, the target is dropped
+		if (w.params.leash > 0 && resume.set && DistSq(x, z, resume.x, resume.z) > w.params.leash * w.params.leash) plan = FightPlan::Drop;
 		if (plan == FightPlan::Drop) {
+			if (!w.params.backToRoute) {   // MOV-PAR M-8: on to the leg end from here, not back first
+				w.state.resume[slot] = {};
+				w.state.back[slot] = {};
+				Drive(w, unit);
+				return false;
+			}
 			Show(w, unit, Mode::Back, Orders::NO_UNIT);
 			w.port.MoveGoal(unit, resume.x, resume.z, w.params.backGoal);
 			return false;
@@ -201,6 +209,10 @@ void UnitDestroyed(Walker& w, UnitId unit) {
 }
 
 void CapGroups(Walker& w) {
+	if (!w.params.groupCap) {          // MOV-PAR M-8: a plain group attack-move has no speed cap
+		w.state.started.clear();
+		return;
+	}
 	std::vector<Started>& groups = w.scratch.groups;
 	groups.assign(w.state.started.begin(), w.state.started.end());
 	w.state.started.clear();

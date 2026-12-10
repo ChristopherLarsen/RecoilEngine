@@ -327,8 +327,8 @@ struct FireConfig {
 // the attack-move task (system AMove): its own file, data/kt1/amove.json
 struct AMoveConfig {
 	float resume_tick_s = 0.2f;          // DESIGN: upkeep tick; the pick of a unit with no scanned weapon
-	float guard_factor = 1.5f;           // DESIGN: strip half width = this x the primary weapon's range
-	float stop_share = 0.9f;             // DESIGN: close to this share of the weapon's reach
+	float guard_factor = 1.1f;           // MOV-PAR M-8: strip half width = this x the primary weapon's range (near the original's 1.1; was 1.5)
+	float stop_share = 0.98f;            // MOV-PAR M-14: close to this share of the weapon's reach (about max range; was 0.9)
 	float hold_goal_elmo = 1.0f;         // DESIGN: goal radius that stops a unit where it is
 	float back_goal_share = 0.8f;        // DESIGN: share of the arrival radius for the way back
 	float back_stall_s = 2.0f;           // DESIGN: without headway on the way back, or near the goal
@@ -340,6 +340,12 @@ struct AMoveConfig {
 	float circle_spacing = 0.8f;         // DESIGN: search circles along the route, share of the strip half width
 	float circle_radius = 1.42f;         // DESIGN: their radius, share of the strip half width
 	int direct_per_circle = 4;           // DESIGN: with at most this many enemies per circle, test each directly
+	// MOV-PAR M-8 (parity plan 3; values near the original's, never equal):
+	float leash_elmo = 392.0f;           // drop the target once this far from where the unit left the route (about 49 map units); 0: none
+	float pick_every_s = 0.6f;           // the least time between picks (the weapon's scan interval when longer)
+	int group_speed_cap = 0;             // 1: units sent to one point share the slowest one's speed (the original has no cap)
+	int back_to_route = 0;               // 1: after a fight, back to where the unit left the route first; 0: on to the leg end
+	float tier_cap_elmo[4] = {320.0f, 632.0f, 952.0f, 1264.0f};   // strip half width at most, by tier 1-4 (about 40/79/119/158 map units); 0: none
 
 	template<class S> void Describe(S& s) {
 		s.Field("resume_tick_s", resume_tick_s);
@@ -356,6 +362,14 @@ struct AMoveConfig {
 		s.Field("circle_spacing", circle_spacing);
 		s.Field("circle_radius", circle_radius);
 		s.Field("direct_per_circle", direct_per_circle);
+		s.Field("leash_elmo", leash_elmo);
+		s.Field("pick_every_s", pick_every_s);
+		s.Field("group_speed_cap", group_speed_cap);
+		s.Field("back_to_route", back_to_route);
+		s.Field("tier1_cap_elmo", tier_cap_elmo[0]);
+		s.Field("tier2_cap_elmo", tier_cap_elmo[1]);
+		s.Field("tier3_cap_elmo", tier_cap_elmo[2]);
+		s.Field("tier4_cap_elmo", tier_cap_elmo[3]);
 	}
 };
 
