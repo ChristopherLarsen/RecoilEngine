@@ -176,7 +176,7 @@ bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vec
 	return TestMoveOrder(u->unitDef, x, CGround::GetHeightReal(x, z), z);
 }
 
-// the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1); the builder is busy
+// the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1), and so does the builder itself
 Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder) {
 	Cleared out;
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
@@ -187,7 +187,8 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2) continue;   // Spring.GetUnitsInRectangle
 		if (IsStructure(u->unitDef->id) || u->isDead) continue;
 		P::SiteUnit r = Record(*u);
-		if (u == builder) r.idle = r.moving = false;
+		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
+		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
 		out.units.push_back(r);
 	}
 	P::SortBlockers(site, team, out.units, out.b);
