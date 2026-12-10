@@ -2084,6 +2084,20 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	if (owner->IsSkidding())
 		return;
 
+	// KT1 ORD-004 v11 (owner play-test 2026-12-09, replay L17285): a coast that no next move picks up glided straight on at the
+	// dip speed (28 s, ~130 elmos off the patrol route): the patrol's reach-walk move finished with a reclaim next, which starts
+	// no move. The coast ends, and the unit brakes, when the front order has no point to move on to or one command-AI slow
+	// update after the dip (the next move order comes ~12 frames after the stop)
+	if (wpCoast && progressState == Done && owner->commandAI != nullptr) {
+		const auto& q = owner->commandAI->commandQue;
+		const bool frontMoves = !q.empty() && q.front().GetNumParams() >= 3;
+		if (!frontMoves || gs->frameNum > wpDipUntil + UNIT_SLOWUPDATE_RATE) {
+			wpCoast = false;
+			wpThrough = false;
+			scStopNow = true;
+		}
+	}
+
 	// MOV-020 R3/R4 (courses L6040, ord_orders): the move type arrives (Done) at a point while the next one is still
 	// queued, and the game's waypoint step only starts about 12 frames later; a unit with the waypoint dip does not
 	// brake for that arrival but takes the dip there and coasts at the dip speed until the next order starts
