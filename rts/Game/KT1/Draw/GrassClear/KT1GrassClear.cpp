@@ -1,10 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system: GrassClear (version 1). The engine grass under a structure is removed, and the non-blocking ground
-// props there are hidden, until the last structure over them is gone. Draw state only: nothing in the simulation reads it.
+// KT1 draw system: GrassClear (version 2). The non-blocking ground props under a structure are hidden until the last
+// structure over them is gone. Draw state only: nothing in the simulation reads it. Version 2 (owner 2026-12-09: no engine
+// grass on any map) drops the grass clearing: no map has a grass layer, so there is nothing to clear; the name stays.
 // Replaces:   LuaRules/Gadgets/gfx_grass_clear.lua
 // Switch:     mod option kt1_grassclear (unset: kt1_fam_worlddraw, else off); mod option grass_clear = 0: off
-// Reads:      the live units (which exist, their place), unit and feature definitions, the grass map
-// Writes:     the grass map, CFeature::noDraw of the props
+// Reads:      the live units (which exist, their place), unit and feature definitions
+// Writes:     CFeature::noDraw of the props
 // Draws:      nothing
 // Timer:      KT1::GrassClear
 // Doc:        game-build docs/engine/rules/grassclear.md
@@ -13,7 +14,6 @@
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
-#include "Rendering/Env/GrassDrawer.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Features/Feature.h"          // KT1 lint: allow draw-sim-include hides the prop itself
 #include "Sim/Features/FeatureDef.h"       // KT1 lint: allow draw-sim-include the prop's class
@@ -26,7 +26,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <map>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -36,16 +35,14 @@ namespace GrassClear {
 namespace {
 
 constexpr const char* NAME = "GrassClear";
-constexpr float CELL = 32.0f;     // DESIGN: the grass map's cell, elmos
-constexpr float MARGIN = 12.0f;   // DESIGN: beyond the footprint: a blade leans and is a few elmos tall
+constexpr float MARGIN = 12.0f;   // DESIGN: beyond the footprint
 constexpr float HALF_FOOT = 4.0f; // DESIGN: half of a footprint square, elmos
 
-struct Cell { int over = 0; bool had = false; };
-struct Held { const CUnit* unit = nullptr; std::vector<std::pair<int, int>> cells; std::vector<int> props; bool seen = false; };
+struct Held { const CUnit* unit = nullptr; std::vector<int> props; bool seen = false; };
 
 class GrassClearRule: public Rule, public DrawSystem {
 public:
-	GrassClearRule(): Rule({NAME, 1, false, "LuaRules/Gadgets/gfx_grass_clear.lua", false}) {}
+	GrassClearRule(): Rule({NAME, 2, false, "LuaRules/Gadgets/gfx_grass_clear.lua", false}) {}
 
 	void Start() override {
 		const auto& options = CGameSetup::GetModOptions();
@@ -81,10 +78,9 @@ public:
 			it = held.erase(it);
 		}
 	}
-	// the game ends: the grass and the props go with it
+	// the game ends: the props go with it
 	void Kill() override {
 		held.clear();
-		cells.clear();
 		hidden.clear();
 		lastFrame = -1;
 	}
@@ -100,16 +96,6 @@ private:
 		}
 		if (u.buildFacing % 2 == 1) std::swap(hx, hz);   // DESIGN: a quarter turn
 		const float x0 = u.pos.x - hx - MARGIN, x1 = u.pos.x + hx + MARGIN, z0 = u.pos.z - hz - MARGIN, z1 = u.pos.z + hz + MARGIN;
-		for (int cx = static_cast<int>(std::floor(x0 / CELL)); cx <= static_cast<int>(std::floor(x1 / CELL)); ++cx) {
-			for (int cz = static_cast<int>(std::floor(z0 / CELL)); cz <= static_cast<int>(std::floor(z1 / CELL)); ++cz) {
-				Cell& c = cells[{cx, cz}];
-				if (c.over++ == 0) {
-					c.had = grassDrawer != nullptr && grassDrawer->GetGrass(Centre(cx, cz)) > 0;
-					if (c.had) grassDrawer->RemoveGrass(Centre(cx, cz));
-				}
-				h.cells.emplace_back(cx, cz);
-			}
-		}
 		QuadFieldQuery found;
 		quadField.GetFeaturesExact(found, float3(x0, 0.0f, z0).cClampInBounds(), float3(x1, 0.0f, z1).cClampInBounds());
 		for (CFeature* f: *found.features) {
@@ -119,12 +105,6 @@ private:
 		}
 	}
 	void Give(Held& h) {
-		for (const auto& at: h.cells) {
-			const auto it = cells.find(at);
-			if (it == cells.end() || --it->second.over > 0) continue;
-			if (it->second.had && grassDrawer != nullptr) grassDrawer->AddGrass(Centre(at.first, at.second), 1);
-			cells.erase(it);
-		}
 		for (const int id: h.props) {
 			const auto it = hidden.find(id);
 			if (it == hidden.end() || --it->second > 0) continue;
@@ -133,11 +113,6 @@ private:
 		}
 		h = {};
 	}
-	static float3 Centre(int cx, int cz) {
-		return float3((static_cast<float>(cx) + 0.5f) * CELL, 0.0f, (static_cast<float>(cz) + 0.5f) * CELL).cClampInBounds();   // DESIGN: the middle
-	}
-
-	std::map<std::pair<int, int>, Cell> cells;
 	std::unordered_map<int, Held> held;
 	std::unordered_map<int, int> hidden;
 	int lastFrame = -1;
