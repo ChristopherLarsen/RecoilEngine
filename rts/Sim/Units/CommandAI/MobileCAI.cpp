@@ -845,7 +845,9 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	if (const auto* gmt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType); gmt != nullptr && owner->moveState != MOVESTATE_HOLDPOS
 	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < 0.01f && owner->speed.w > 0.01f) {
 		const float stopAt = owner->maxRange * KT1_STOP_REACH;
-		if (targetMidPosDist2D > stopAt * 0.9f && targetMidPosDist2D - gmt->BrakingDistance() <= stopAt) {
+		// this runs once a slow update: look one update of travel ahead, or the stop falls up to that much inside (L17729)
+		const float nextTravel = owner->speed.w * UNIT_SLOWUPDATE_RATE;
+		if (targetMidPosDist2D > stopAt * 0.9f && targetMidPosDist2D - gmt->BrakingDistance() - nextTravel <= stopAt) {
 			StopMove();
 			owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
 			return;
