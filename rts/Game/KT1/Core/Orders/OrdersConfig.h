@@ -23,6 +23,7 @@ struct PatrolConfig {
 	float mass_gate = 0.5f;              // PLACEHOLDER: design layer, share of the mass store (REQ ORD-004 v5 R3, R5)
 	float energy_gate = 0.0f;            // PLACEHOLDER: design layer, share of the energy store (REQ ORD-004 v6 R3)
 	float pursuit_limit_mu = 0.0f;       // PLACEHOLDER: design layer, map units off the route; 0: no limit (REQ ORD-004 v6 R8)
+	float reach_scale = 1.0f;            // DESIGN: share of the builder's scan radius a patrol job and its walk may lie off the route (REQ ORD-004 v11 R6; whether the original's commander leaves the route to reclaim is Reference question 5)
 
 	template<class S> void Describe(S& s) {
 		s.Field("patrol_check_s", patrol_check_s);
@@ -32,6 +33,7 @@ struct PatrolConfig {
 		s.Field("mass_gate", mass_gate);
 		s.Field("energy_gate", energy_gate);
 		s.Field("pursuit_limit_mu", pursuit_limit_mu);
+		s.Field("reach_scale", reach_scale);
 	}
 };
 

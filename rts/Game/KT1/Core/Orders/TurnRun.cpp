@@ -321,12 +321,17 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	                                     a.params.massGate, a.params.energyGate);
 	PatrolRoute(a, unit);
 	const std::vector<OrderView>& route = a.scratch.queue;
-	const float reach = def.vision;
+	const float reach = def.vision * a.params.patrolReachScale;
+	// a target this builder stalled on and dropped (CheckReach) is not taken again while the stall remembers it
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	const ReachStall* dropped = (slot != DenseIndex::NONE && a.state.stall[slot].active && a.state.stall[slot].tries >= a.params.reach.tries)? &a.state.stall[slot]: nullptr;
 	Nearest best;
 	CommandKind kind = CommandKind::Repair;
 	int32_t param = 0;
 	const auto offer = [&](CommandKind k, int32_t p, float x, float z) {
 		if (!NearRoute(route, x, z, reach))
+			return;
+		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
 		const float d = DetMath::Dist2(me.x - x, me.z - z);
 		if (best.id != NO_UNIT && d >= best.distance)
@@ -374,6 +379,7 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.repairEpsilon = config.patrol.repair_epsilon;
 	p.massGate = config.patrol.mass_gate;
 	p.energyGate = config.patrol.energy_gate;
+	p.patrolReachScale = config.patrol.reach_scale;
 	p.maxUnits = maxUnits;
 	return p;
 }
@@ -539,11 +545,30 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 		return;
 	const float reach = def->buildReach + t.radius;
 	const float dist = DetMath::Dist2(me.x - t.x, me.z - t.z);
-	if (!NoteReach(stall, kind, target, dist, reach, a.now, a.params.reach))
+	// ORD-004 v11 R6 (owner play-test 2026-12-09, L17272): on patrol the job and every spot walked to for it lie within
+	// reach of the route; a job with no such spot, or out of tries, is dropped and the patrol goes on. Before, each stall
+	// walked the builder to a further untried spot and the commander left its route for good.
+	PatrolRoute(a, unit);
+	const bool onPatrol = a.scratch.queue.size() >= 2;
+	const float routeReach = def->vision * a.params.patrolReachScale;
+	const auto drop = [&]() {
+		a.port.Queue(unit, 1, a.scratch.queue2);
+		if (!a.scratch.queue2.empty() && a.scratch.queue2[0].kind == kind)
+			RemoveOne(a, unit, a.scratch.queue2[0].tag);
+		stall.tries = a.params.reach.tries;   // PatrolBuild skips this target while the stall remembers it
+	};
+	if (!NoteReach(stall, kind, target, dist, reach, a.now, a.params.reach)) {
+		if (onPatrol && dist > reach && stall.tries >= a.params.reach.tries && !(static_cast<float>(a.now - stall.since) < a.params.reach.stall))
+			drop();
 		return;
+	}
 	float sx = 0, sz = 0;
 	const bool found = FindSpot(a, stall, me.defId, unit, me, t, reach, sx, sz);
 	NoteSpotSearch(stall, dist, a.now);
+	if (onPatrol && (!found || !NearRoute(a.scratch.queue, sx, sz, routeReach))) {
+		drop();
+		return;
+	}
 	if (!found)
 		return;
 	NoteSpot(stall, sx, sz);

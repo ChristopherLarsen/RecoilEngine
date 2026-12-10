@@ -3,6 +3,8 @@
 
 #include "CommandAI.h"
 
+#include <algorithm>
+
 #include "BuilderCAI.h"
 #include "FactoryCAI.h"
 #include "ExternalAI/EngineOutHandler.h"
@@ -1018,31 +1020,12 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 
 	AddCommandDependency(c);
 
+	// KT1 ORD-004 v11 R16 (owner play-test 2026-12-09): a new patrol starts where the unit stands when the order is
+	// given, not at the last queued point (stock): a plain move given between the patrol clicks made its target the start
 	if (c.GetID() == CMD_PATROL) {
-		CCommandQueue::iterator ci = commandQue.begin();
-		for (; ci != commandQue.end() && ci->GetID() != CMD_PATROL; ++ci) {
-			// just increment
-		}
-		if (ci == commandQue.end()) {
-			if (commandQue.empty()) {
-				commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), owner->pos));
-			} else {
-				do {
-					--ci;
-
-					if (ci->GetNumParams() >= 3) {
-						Command c2(CMD_PATROL, c.GetOpts());
-						c2.CopyParams(*ci);
-						commandQue.push_back(c2);
-						break;
-					} else if (ci == commandQue.begin()) {
-						commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), owner->pos));
-						break;
-					}
-				}
-				while (ci != commandQue.begin());
-			}
-		}
+		const bool hasPatrol = std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
+		if (!hasPatrol)
+			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), owner->pos));
 	}
 
 	// cancel duplicated commands
