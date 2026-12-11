@@ -149,6 +149,9 @@ void SetAccepts(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 		d.Set(DefFlag::HasAccepts, true);
 		d.accepts = Core::Orders::ParseAccepts(*list);
 	}
+	// as the reference: whatever builds or upgrades can be paused, whether or not its list says so
+	if (ud.buildSpeed > 0.0f || Param(ud.customParams, "eco_upgrade_to") != nullptr)
+		d.accepts |= Core::Orders::BitOf(Core::Orders::AcceptWord::Pause);
 	const std::string* spec = Param(ud.customParams, "spc_accepts");
 	if (spec != nullptr && !spec->empty()) {
 		d.Set(DefFlag::HasSpecAccepts, true);

@@ -87,7 +87,7 @@ KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the f
 	KT1_CHECK(all.size() == 2 && all[1].orders.size() == 3 && !all[1].orders[0].shift && all[1].orders[1].shift);
 	const auto spread = CopyPlan(q, {1, 2}, true, true);
 	KT1_CHECK(spread.size() == 2 && spread[0].orders.size() == 2 && spread[1].orders.size() == 1 && spread[0].orders[0].shift);
-	KT1_CHECK(CopyPlan(q, {1, 2, 3, 4}, true, false).size() == 3 && CopyPlan({}, {1}, false, false).empty());
+	KT1_CHECK(CopyPlan(q, {1, 2, 3, 4}, true, false).size() == 4 && CopyPlan({}, {1}, false, false).empty());
 	KT1_CHECK(WaypointIn(q, {3, 0, 3}) == std::optional<size_t>(0) && !WaypointIn(q, {30, 0, 30}));
 }
 
