@@ -30,6 +30,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -161,6 +162,26 @@ bool Arriving(const CUnit* t) {
 }
 
 // true when t is acceptable; failed = a check failed (sight, layer, line: skip memory) rather than the target being gone
+// port 06-055 (the original's target exemption): a unit the shooter itself is ordered to reclaim or capture, or one an
+// engineer of the shooter's team is capturing right now, is not a target
+bool Exempt(const CUnit* u, const CUnit* t) {
+	if (u->commandAI != nullptr) {
+		for (const Command& c : u->commandAI->commandQue) {
+			if ((c.GetID() == CMD_RECLAIM || c.GetID() == CMD_CAPTURE) && c.GetNumParams() == 1
+			    && static_cast<int>(c.GetParam(0)) == t->id)
+				return true;
+		}
+	}
+	if (!(t->captureProgress > 0.0f))
+		return false;
+	for (const CUnit* b : unitHandler.GetUnitsByTeam(u->team)) {
+		const CBuilder* builder = dynamic_cast<const CBuilder*>(b);
+		if (builder != nullptr && !b->isDead && builder->curCapture == t)
+			return true;
+	}
+	return false;
+}
+
 bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& failed) {
 	failed = false;
 	const CUnit* t = U(tid);
@@ -169,6 +190,8 @@ bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& faile
 	if (teamHandler.AlliedTeams(u->team, t->team))
 		return false;
 	if (Arriving(t))
+		return false;
+	if (Exempt(u, t))
 		return false;
 	// CMB-027 v1: a candidate (and a held target) needs contact for the shooter allyteam: raw LOS status bits & 7
 	// (1 in sight, 2 radar or sonar/omni via int_coverage, 4 seen before: structures only); the 0xF0 mask bits do not count.
