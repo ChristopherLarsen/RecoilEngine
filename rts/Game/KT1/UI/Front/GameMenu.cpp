@@ -4,6 +4,7 @@
 #include "GameMenu.h"
 
 #include "FrontScreens.h"
+#include "GameCheats.h"
 
 #include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Saves.h"
@@ -206,6 +207,7 @@ void GameMenu::Open(int recallVote) {
 	items.push_back({"game.key_bindings", action("keyeditor")});
 	items.push_back({"game.notifications", action("notify")});
 	items.push_back({"game.match_info", [this] { Info(); }});
+	if (!replay && M::Cheating()) items.push_back({"game.cheats", [this] { OpenCheats(host); }});
 	AddMatch(items, replay, several, recallVote);
 	AddLeave(items, replay, several);
 	Dialog d;

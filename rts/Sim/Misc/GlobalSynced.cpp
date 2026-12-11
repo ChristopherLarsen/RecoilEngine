@@ -40,6 +40,7 @@ CR_REG_METADATA(CGlobalSynced, (
 	CR_MEMBER(tempNum),
 	CR_MEMBER(mtTempNum),
 	CR_MEMBER(godMode),
+	CR_MEMBER(noDamage),
 
 	CR_MEMBER(speedFactor),
 	CR_MEMBER(wantedSpeedFactor),
@@ -62,6 +63,7 @@ void CGlobalSynced::ResetState() {
 	frameNum = -1; // first real frame is 0
 	tempNum  =  1;
 	godMode  =  0;
+	noDamage = false;
 
 	std::fill(std::begin(mtTempNum), std::end(mtTempNum), 1);
 

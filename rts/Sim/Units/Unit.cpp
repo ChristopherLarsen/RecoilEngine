@@ -1346,6 +1346,8 @@ void CUnit::DoDamage(
 		return;
 
 	float baseDamage = damages.Get(armorType);
+	if (gs->noDamage && baseDamage > 0.0f)
+		return;
 	float experienceMod = globalUnitParams.expMultiplier;
 	float impulseMult = 1.0f;
 
