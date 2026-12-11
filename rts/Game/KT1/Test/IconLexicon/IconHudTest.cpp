@@ -4,6 +4,7 @@
 
 #include <string>
 
+#include "Game/KT1/Core/IconLexicon/BarState.h"
 #include "Game/KT1/Core/IconLexicon/IconHud.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -121,4 +122,11 @@ KT1_CASE("ICOHUD-FUEL", "low fuel needs a capacity; the def's low share or the s
 	KT1_CHECK(!FuelLow(style, "100", "", true, 19.0f));
 	KT1_CHECK(FuelLow(style, "100", "0.5", true, 40.0f));
 	KT1_CHECK(!FuelLow(style, "100", "0.5", false, 0.0f));
+}
+
+KT1_CASE("ICOHUD-STORE-LIGHT", "a storage light is red when nearly empty, yellow while filling, green when nearly full") {
+	namespace UB = KT1::Core::UnitBars;
+	KT1_CHECK(UB::StoreBand(0.0f) == UB::HealthBand::Critical);
+	KT1_CHECK(UB::StoreBand(0.5f) == UB::HealthBand::Damaged);
+	KT1_CHECK(UB::StoreBand(1.0f) == UB::HealthBand::Healthy);
 }

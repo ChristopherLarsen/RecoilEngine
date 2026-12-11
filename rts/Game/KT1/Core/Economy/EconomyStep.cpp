@@ -56,11 +56,49 @@ void EconomyStep::Gain(int32_t team, Resource res, float amount) {
 	}
 }
 
+namespace {
+
+// DESIGN (2026-12-11): when an army's converters go off (energy low, or less room than it uses) and come back
+constexpr float OFF_FILL = 0.78f;          // DESIGN: of the storage
+constexpr float OFF_STORED = 96000.0f;     // DESIGN: energy; a store this large is never short
+constexpr float ON_FILL = 0.92f;           // DESIGN: of the storage
+constexpr float ON_STORED = 99000.0f;      // DESIGN: energy
+constexpr float ON_TREND = -10.0f;         // DESIGN: energy per second; a near-full store may drain this fast
+
+} // namespace
+
+// each army switches at most one converter per settle, in unit id order
+// KT1 hot
+void EconomyStep::ToggleConverters(const World& world) {
+	toggled.assign(armies.size(), false);
+	for (const UnitId unit : ledger.Upkeeps()) {
+		UnitEconomy& u = ledger.At(unit);
+		if (!u.def.converter || !world.Active(unit)) continue;
+		const int32_t team = world.Team(unit);
+		if (!ValidTeam(team) || toggled[static_cast<size_t>(team)]) continue;
+		const float stored = world.Stored(team).e;
+		const float storage = world.Storage(team).e;
+		const float usage = armies[static_cast<size_t>(team)].spend.granted.e;
+		const float room = storage - usage / values.settlesPerSecond;      // what is left above one settle's use
+		const float draw = u.upkeep.perSecond.e * u.adjacency.upkeep / values.settlesPerSecond;
+		const bool off = room < 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
+		const bool on = !off && (stored >= storage * ON_FILL || stored > ON_STORED
+			|| (stored >= room && Income(team, ENERGY, world) - usage >= ON_TREND));
+		if (u.idled ? !(on && draw <= room) : !(off && (room <= 0 || draw <= room))) continue;
+		u.idled = !u.idled;
+		toggled[static_cast<size_t>(team)] = true;
+	}
+}
+
 // KT1 hot
 void EconomyStep::OpenUpkeep(Step now, const World& world) {
 	for (const UnitId unit : ledger.Upkeeps()) {
 		UnitEconomy& u = ledger.At(unit);
-		const bool active = world.Active(unit);
+		bool active = world.Active(unit);
+		if (u.def.converter) {
+			if (!active) u.idled = true;                               // switched on again, it waits for spare energy
+			active = active && !u.idled;
+		}
 		const int32_t team = world.Team(unit);
 		const bool waits = !active || (u.upkeep.restartAt != NO_STEP && now < u.upkeep.restartAt);
 		if (!waits) u.team = team;
@@ -76,8 +114,9 @@ void EconomyStep::OpenIncome(const World& world) {
 		const int32_t team = world.Team(unit);
 		if (team < 0 || !ledger.Produces(unit)) continue;
 		const Amounts booked = ledger.Booked(unit);
-		settlement.AddIncome(team, MASS, booked.m / values.settlesPerSecond);
-		settlement.AddIncome(team, ENERGY, booked.e / values.settlesPerSecond);
+		const float scale = world.IncomeScale(team);
+		settlement.AddIncome(team, MASS, booked.m * scale / values.settlesPerSecond);
+		settlement.AddIncome(team, ENERGY, booked.e * scale / values.settlesPerSecond);
 		++ledger.At(unit).booked;
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
@@ -94,6 +133,7 @@ void EconomyStep::Open(Step now, const World& world) {
 	settlement.Begin();
 	granted.clear();
 	fields.clear();
+	ToggleConverters(world);
 	OpenUpkeep(now, world);
 	for (int32_t team = 0; team < Teams(); ++team) {
 		settlement.SetStore(team, world.Stored(team), world.Storage(team));
@@ -209,7 +249,7 @@ float EconomyStep::Income(int32_t team, Resource res, const World& world) const 
 		const Amounts booked = ledger.Booked(unit);
 		sum = sum + (res == MASS ? booked.m : booked.e);
 	}
-	return sum;
+	return sum * world.IncomeScale(team);
 }
 
 float EconomyStep::PowerFraction(int32_t team) const {

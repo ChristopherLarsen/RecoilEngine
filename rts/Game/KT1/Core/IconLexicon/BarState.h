@@ -129,6 +129,7 @@ struct BarUnitFacts {
 	bool hasFuel = false;
 	float fuel = 0.0f;                 // 0..1
 	bool fuelLow = false;
+	float store = -1.0f;               // a storage building: its army's fill 0..1; below 0: not one
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the point above the unit: view px x, y, depth
 	float cameraDistance = 0.0f;
 };
@@ -151,6 +152,8 @@ float HideZoom(const BarConfig& config, float detailFactor);
 bool BarsShown(const BarConfig& config, const IconLexicon::HudOptions& options, float cameraZoom, float detailFactor);
 float SizeFactor(const BarConfig& config, float distance);
 HealthBand BandOf(const BarConfig& config, float fraction);
+// a storage light: red when nearly empty, yellow while filling, green when nearly full
+HealthBand StoreBand(float fill);
 // R1, R1a, R4: whether the health stack shows: own team always; allied when selected, hovered, damaged, building or
 // upgrading; an enemy only with enemy bars on and in sight
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit);

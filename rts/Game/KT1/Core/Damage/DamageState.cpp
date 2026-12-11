@@ -56,6 +56,7 @@ HitResult Zero(const Hit& hit, uint8_t rule) { return {0, 0, hit.paralyzer, rule
 DamageParams MakeParams(const DamageConfig& c, int32_t stepsPerSecond) {
 	DamageParams p;
 	p.deathThreshold = c.death_threshold;
+	p.wallSpill = c.wall_spill_fraction;
 	p.splashQueryPad = c.splash_query_pad;
 	p.elmosPerMu = c.elmos_per_mu;
 	p.stepsPerSecond = std::max<int32_t>(1, stepsPerSecond);
@@ -126,7 +127,7 @@ void DamageState::Init(int32_t maxUnits) {
 	lastHit.Init(hurt);
 	lastKill.Init(hurt);
 	shots.clear(); dots.clear(); stages.clear(); parents.clear(); children.clear();
-	inDot = inSplash = inStage = false;
+	inDot = inSplash = inStage = inSpill = false;
 	splits = 0;
 }
 
@@ -136,9 +137,13 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 	const UnitRules* ud = defs.Unit(hit.unitDef);
 	if (ud == nullptr || !ud->damageable) return Zero(hit, RULE_UNDAMAGEABLE);   // CMB-008 R1 (an unknown def: the Lua's nil)
 	if (hit.attacker != NONE && world.Truce(world.UnitTeam(hit.attacker), hit.unitTeam)) return Zero(hit, RULE_TRUCE);
+	if ((ud->kind & KIND_STRATEGIC_BOMBER) != 0 && hit.attacker != NONE && hit.attacker != hit.unit && world.UnitTeam(hit.attacker) == hit.unitTeam) {
+		const UnitRules* from = defs.Unit(world.UnitDefOf(hit.attacker));
+		if (from != nullptr && (from->kind & KIND_STRATEGIC_BOMBER) != 0) return Zero(hit, RULE_FRIENDLY);
+	}
 	const WeaponRules* wr = defs.Weapon(hit.weaponDef);
 	const WeaponRules* w = (wr != nullptr && wr->rules) ? wr : nullptr;
-	if (w != nullptr && w->splashRadiusMu > 0 && !state.inSplash && !state.inDot) return Zero(hit, RULE_SPLASH_DROP);   // the area hit is the Explosion's
+	if (w != nullptr && w->splashRadiusMu > 0 && !state.inSplash && !state.inDot && !state.inSpill) return Zero(hit, RULE_SPLASH_DROP);   // the area hit is the Explosion's
 	float damage = hit.damage;
 	uint8_t rules = RULE_NONE;
 	if (w != nullptr) {
@@ -180,6 +185,13 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 		}
 	}
 	if (damage <= 0) return Zero(hit, static_cast<uint8_t>(rules | RULE_NO_DAMAGE));          // CMB-006 R4
+	if ((ud->kind & KIND_WALL) != 0 && !state.inSpill && !hit.paralyzer && params.wallSpill > 0) {
+		std::vector<int32_t> beside;
+		world.WallsBeside(hit.unit, beside);
+		state.inSpill = true;
+		for (const int32_t v : beside) world.AddDamage(v, damage * params.wallSpill, hit.attacker, hit.weaponDef);
+		state.inSpill = false;
+	}
 	if (ud->profiled || w != nullptr) {
 		float hp = 0, maxHp = 0;
 		if (world.Health(hit.unit, hp, maxHp) && hp - damage < params.deathThreshold) {       // CMB-008 R2

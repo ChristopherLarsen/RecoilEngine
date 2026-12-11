@@ -25,6 +25,7 @@ struct DefEconomy {
 	float radar = 0;               // the full range of a field (ECO-003 R5 a); 0: none
 	float sonar = 0;
 	float restartDelay = -1;       // customParams.eco_restart_delay in seconds; below 0: the shared one
+	bool converter = false;        // turns spare energy into mass: switched off and on by the army's energy
 	bool Produces() const { return production.m > 0 || production.e > 0 || engineMake.m != 0 || engineMake.e != 0; }
 	bool Upkeeps() const { return upkeep.m > 0 || upkeep.e > 0; }
 	bool Field() const { return radar > 0 || sonar > 0; }
@@ -34,6 +35,8 @@ struct Factors {                   // ECO-014 adjacency
 	float energy = 1;
 	float mass = 1;
 	float upkeep = 1;
+	float buildEnergy = 1;         // times what its building work drains
+	float buildMass = 1;
 };
 
 struct UnitEconomy {
@@ -52,6 +55,7 @@ struct UnitEconomy {
 	bool hasExtra = false;
 	bool hasRate = false;
 	bool productionOff = false;
+	bool idled = false;            // a converter switched off for want of spare energy
 	bool workSuspended = false;
 	bool hasFraction = false;
 	bool hasRadar = false;

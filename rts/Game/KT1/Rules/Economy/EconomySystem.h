@@ -34,6 +34,7 @@ public:
 	bool Active(int32_t unit) const override;
 	int32_t Team(int32_t unit) const override;
 	bool Free(int32_t team) const override;
+	float IncomeScale(int32_t team) const override;
 	Core::Economy::Amounts Stored(int32_t team) const override;
 	Core::Economy::Amounts Storage(int32_t team) const override;
 	bool Passes(int32_t team) const override;

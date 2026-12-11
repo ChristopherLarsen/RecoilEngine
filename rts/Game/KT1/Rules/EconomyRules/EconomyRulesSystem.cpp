@@ -210,7 +210,10 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 	if (Checking()) return;
 	static const Core::SimHost::EventBatch NO_EVENTS;
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NO_EVENTS, false};
-	Economy::SetAdjacency(context, unit, f.energy, f.mass, f.upkeep);
+	Economy::SetAdjacency(context, unit, f.energy, f.mass, f.upkeep, f.buildEnergy, f.buildMass);
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0)
+		u->reloadSpeed = 1.0f / f.reload;   // KT1 lint: allow direct-write the adjacency reload bonus
 }
 
 void System::Add(int unit, int def, float gap) {

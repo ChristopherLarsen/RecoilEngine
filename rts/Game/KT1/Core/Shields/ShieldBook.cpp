@@ -121,10 +121,11 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			const ShieldDef& d = state.defs[s.def];
 			float c[3];
 			const bool inNow = Centre(state, s, world, c) && Dist3(at, c) < d.radius;
-			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || (d.kind == Kind::Bubble && !w->area);
+			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || d.kind == Kind::Bubble;   // area shots too (PORT08-2026-12-11, 032)
+			const float amount = (w->area ? w->Blast() : w->damage) + w->shieldDamage;
 			if (inNow && !p.Inside(s.unit) && s.up && Enemy(p.ally, s.unit, world) && stops) {
-				Absorb(state, s, w->OnShield(), w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
-				if (d.kind == Kind::Bubble) Spill(state, s, w->OnShield(), w->dtype, step, p.attacker, world);   // R5
+				Absorb(state, s, amount, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
+				if (d.kind == Kind::Bubble) Spill(state, s, amount, w->dtype, step, p.attacker, world);   // R5
 				shotWorld.DeleteShot(pro);
 				flying.erase(pro);
 				break;
@@ -167,6 +168,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 	}
 	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
 		const Shield* s = v != NONE ? state.Find(v) : nullptr;
+		if (nuclear && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
 		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) { stopped = true; return 0; }
 	}
 	Shield* s = state.Find(h.unit);

@@ -110,7 +110,7 @@ KT1_CASE("SHD-RAISED", "one sphere: raised by shd_center_height; a shot below it
 	KT1_CHECK(w.deleted == std::vector<int32_t>{11});
 }
 
-KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, area ones too; a bubble lets an area shot in; a collapsed one lets all") {
+KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, area ones too; a bubble stops area shots too; a collapsed one lets all") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -142,7 +142,7 @@ KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, ar
 	b2.Created(s2, 13, 7, 1, SHOT, w, w);
 	w.shots[10].x = w.shots[13].x = 90;
 	b2.Crossing(s2, 2, w, w);
-	KT1_CHECK(w.deleted == std::vector<int32_t>{13});
+	KT1_CHECK((w.deleted == std::vector<int32_t>{10, 13}));
 }
 
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {

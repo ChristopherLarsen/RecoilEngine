@@ -87,6 +87,8 @@ struct DamageConfig {
 	std::vector<SplashCode> splash_codes;          // REQ WINDOW-2026-11-12-C; DESIGN: empty, the data file names the units
 	float splash_query_pad = 1;                    // DESIGN: elmos added to the area hit's cylinder query
 
+	float wall_spill_fraction = 0.18f;             // DESIGN (2026-12-11): the share of a hit on a wall that each wall beside it also takes
+
 	// the death delay (read by wrecks, cargo and death animation through DamageApi.h) and the death blast
 	float death_delay_s = -1;                      // DESIGN: unset (below 0); a combat fixture sets it
 	float land_death_to_wreck_s = 0;               // DESIGN: unset; the data file gives the land death-to-wreck delay
@@ -125,6 +127,7 @@ struct DamageConfig {
 		s.List("armour", armour, [](auto& o, ArmourClass& item) { item.Describe(o); });
 		s.List("splash_codes", splash_codes, [](auto& o, SplashCode& item) { item.Describe(o); });
 		s.Field("splash_query_pad", splash_query_pad);
+		s.Field("wall_spill_fraction", wall_spill_fraction);
 		s.Field("death_delay_s", death_delay_s);
 		s.Field("land_death_to_wreck_s", land_death_to_wreck_s);
 		s.Field("ship_death_to_wreck_s", ship_death_to_wreck_s);

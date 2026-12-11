@@ -39,7 +39,25 @@ std::vector<int32_t> InCylinder(float x, float z, float radius) {
 		if (u->pos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
 	return out;
 }
+// PORT08-2026-12-11: experimentals and air superiority fighters survive meeting an interceptor
+bool Sturdy(const UnitDef& d) {
+	const auto code = d.customParams.find("eco_code"), tier = d.customParams.find("eco_tier");
+	if (tier != d.customParams.end() && tier->second == "4") return true;
+	return code != d.customParams.end() && code->second.find("T3-AIR-FIGHT-") == 0;
+}
 } // namespace
+
+// PORT08-2026-12-11: an interceptor kills every enemy aircraft in flight that its step passes through; no heights
+void Silo::KillAircraft(int32_t by, int32_t ally, float ax, float az, float bx, float bz) {
+	constexpr float OVERKILL = 10;   // DESIGN (2026-12-11): times its max health
+	const float px = bx - ax, pz = bz - az, pl = px * px + pz * pz;
+	for (const int32_t id : InCylinder((ax + bx) / 2, (az + bz) / 2, std::sqrt(pl) / 2 + SLACK)) {
+		const CUnit* u = Unit(id);
+		if (u == nullptr || !u->unitDef->IsAirUnit() || !u->IsInAir() || Sturdy(*u->unitDef)) continue;
+		const float at = pl > 0 ? std::max(0.0f, std::min(1.0f, ((u->pos.x - ax) * px + (u->pos.z - az) * pz) / pl)) : 0.0f;
+		if (SI::Dist(ax + px * at, az + pz * at, u->pos.x, u->pos.z) <= u->radius) Damage(by, ally, false, id, u->maxHealth * OVERKILL);
+	}
+}
 
 // the ground point near unit t for the drawn offset (-1 to 1), from its position and facing now (SPC-013 v5 R4)
 void Silo::AimPoint(const CUnit& t, float rx, float rz, float& x, float& y, float& z) const {
@@ -84,6 +102,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const int32_t blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, *zone.d, w.ally, owner) : 0;
 	const bool friendly = d.friendly;
 	const float base = *zone.d;
+	ShieldsApi::Nuclear(true);
 	for (const int32_t id : InCylinder(w.x, w.z, b.hi * MU + SLACK)) {
 		const CUnit* u = Unit(id);
 		if (u == nullptr) continue;
@@ -92,6 +111,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
 		Damage(w.owner, w.ally, friendly, id, damage);
 	}
+	ShieldsApi::Nuclear(false);
 }
 
 bool Silo::Pulse(SI::Wave& w, int32_t f) {
@@ -237,6 +257,7 @@ bool Silo::FlyOne(int32_t f, int32_t, SI::Icpt& i) {
 	const float ox = i.x, oz = i.z;
 	i.x = ox + i.hx * step;
 	i.z = oz + i.hz * step;
+	KillAircraft(i.by, i.ally, ox, oz, i.x, i.z);
 	// the closest point of this step's path to the missile (a fast interceptor must not jump over it)
 	const float px = i.x - ox, pz = i.z - oz, pl = px * px + pz * pz;
 	const float at = pl > 0 ? std::max(0.0f, std::min(1.0f, ((mx - ox) * px + (mz - oz) * pz) / pl)) : 0.0f;

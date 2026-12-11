@@ -47,6 +47,8 @@ CE::DefEconomy Read(const UnitDef& def) {
 	d.radar = std::max(0.0f, Param(def, "eco_radar", 0));
 	d.sonar = std::max(0.0f, Param(def, "eco_sonar", 0));
 	d.restartDelay = Param(def, "eco_restart_delay", -1);
+	const auto code = def.customParams.find("eco_code");
+	d.converter = code != def.customParams.end() && code->second.find("MFAB") != std::string::npos;
 	return d;
 }
 

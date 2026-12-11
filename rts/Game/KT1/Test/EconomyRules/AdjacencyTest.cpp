@@ -145,3 +145,34 @@ KT1_CASE("ECOR-ADJ-REACH", "only structures near the one that changed are writte
 	a.Add(1, 0, 0, 80, 80, 1, log.Set());
 	KT1_CHECK(!a.Any() && log.Take().empty() && a.All().empty());
 }
+
+KT1_CASE("ECOR-ADJ-SIZE", "a bonus is picked by the receiver size class; build and reload go only to those who use them") {
+	std::vector<DefInput> d(3);
+	d[0].code = "giver";
+	d[0].width = d[0].depth = 2;
+	d[0].gives.buildMass.v[0] = 0.5f;
+	d[0].gives.buildMass.v[1] = 0.25f;
+	d[0].gives.reload.v[1] = 0.125f;
+	d[1].code = "small";
+	d[1].width = d[1].depth = 2;
+	d[1].builds = true;
+	d[2].code = "large";
+	d[2].width = d[2].depth = 4;
+	d[2].armed = true;
+	KT1_CHECK_EQ(SizeClass(d[1]), 0);
+	KT1_CHECK_EQ(SizeClass(d[2]), 1);
+	Adjacency a;
+	a.Reset(d);
+	Factors small, large;
+	const auto set = [&](int unit, const Factors& f) {
+		if (unit == 2) small = f;
+		if (unit == 3) large = f;
+	};
+	a.Add(1, 0, 0, 0, 0, 0, set);              // x, z in elmos, gap 0
+	a.Add(2, 1, 0, 16, 0, 0, set);
+	a.Add(3, 2, 0, -24, 0, 0, set);
+	KT1_CHECK_EQ(small.buildMass, 0.5f);
+	KT1_CHECK_EQ(small.reload, 1.0f);
+	KT1_CHECK_EQ(large.buildMass, 1.0f);                 // it builds nothing
+	KT1_CHECK_EQ(large.reload, 0.875f);
+}

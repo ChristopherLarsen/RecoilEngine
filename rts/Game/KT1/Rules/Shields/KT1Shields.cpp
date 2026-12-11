@@ -42,6 +42,7 @@
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
@@ -49,6 +50,8 @@
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -65,6 +68,7 @@ namespace KT1 {
 namespace {
 
 namespace SH = Core::Shields;
+constexpr int CMD_DISCHARGE = 39560;   // DESIGN (2026-12-11): the custom order that discharges a shield
 using Core::SimHost::Phase;
 using Data::Param;
 using Data::ParamNumber;
@@ -136,7 +140,7 @@ public:
 	}
 
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		LuaPass p{"Shields", -5, {"GameFrame", "UnitCreated", "UnitDestroyed", "ProjectileCreated", "ProjectileDestroyed", "Explosion", "UnitPreDamaged"}, {}, {}};   // DESIGN: the gadget layer
+		LuaPass p{"Shields", -5, {"GameFrame", "UnitCreated", "UnitDestroyed", "ProjectileCreated", "ProjectileDestroyed", "Explosion", "UnitPreDamaged", "AllowCommand"}, {}, {}};   // DESIGN: the gadget layer
 		for (int id = 0; id < static_cast<int>(weaponDefHandler->NumWeaponDefs()); ++id) {
 			p.shots.push_back(id);
 			if (weaponDefHandler->GetWeaponDefByID(id)->damages.damageAreaOfEffect > 1) p.blasts.push_back(id);
@@ -148,6 +152,12 @@ public:
 		Flush();
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		if (callin == "AllowCommand") {
+			const bool ours = lua_toint(L, first + 3) == CMD_DISCHARGE;   // DESIGN: the call-in's fourth argument
+			if (ours) Discharge(lua_toint(L, first));
+			lua_pushboolean(L, !ours);
+			return 1;
+		}
 		const int n = PassDoors::Answer(L, first, callin, {{"UnitCreated", LUnitCreated, {0, 1}}, {"UnitDestroyed", LUnitDestroyed, {0}},
 			{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}},   // DESIGN: the call-ins' arguments
 			{"Explosion", LExplosion, {0, 1, 2, 3, 4, 5}}, {"UnitPreDamaged", LPassDamaged, {0, 3, 5, 6, 7}}});   // DESIGN: the call-ins' arguments
@@ -211,6 +221,8 @@ private:
 			d.recharge = ParamNumber(cp, "shd_recharge_time", NONE);
 			d.drainRecharge = ParamNumber(cp, "shd_drain_recharge_time", 0);
 			d.upkeep = ParamNumber(cp, "shd_upkeep_energy", 0);
+			d.paidUpkeep = d.upkeep <= 0 && ParamNumber(cp, "eco_upkeep_energy", 0) > 0;
+			d.structure = ud->IsImmobileUnit();
 			d.spill = ParamNumber(cp, "shd_spill", NONE);
 			if (const std::string* absorb = Param(cp, "shd_absorb")) d.absorb = ShieldsSide::ParseAbsorb(*absorb);
 			const std::string* armour = Param(cp, "cmb_armour_class");
@@ -275,9 +287,9 @@ private:
 		SH::StepInputs in;
 		in.active = u->activated;
 		in.carried = u->GetTransporter() != nullptr;
-		in.upkeepRequested = d.upkeep > 0;
+		in.upkeepRequested = d.upkeep > 0 || d.paidUpkeep;
 		if (in.active && !in.carried && in.upkeepRequested) {
-			Economy::Request(c, u->team, {0.0f, d.upkeep / static_cast<float>(state.stepsPerSecond)}, consumer, s.unit, 0);   // R2, R2b
+			if (d.upkeep > 0) Economy::Request(c, u->team, {0.0f, d.upkeep / static_cast<float>(state.stepsPerSecond)}, consumer, s.unit, 0);   // R2, R2b
 			in.powerFraction = Economy::PowerFraction(c, u->team);
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
@@ -336,8 +348,21 @@ private:
 		if (ShieldsRule* r = Self(L)) {
 			r->look.erase(luaL_checkint(L, 1));   // an id that is reused starts without the last unit's look events
 			r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+			if (r->state.Find(luaL_checkint(L, 1)) != nullptr) AddButton(luaL_checkint(L, 1));
 		}
 		return 0;
+	}
+
+	static void AddButton(int unit) {
+		CUnit* u = Doors::Unit(unit);
+		if (u == nullptr) return;
+		SCommandDescription c;
+		c.id = CMD_DISCHARGE;
+		c.type = CMDTYPE_ICON;
+		c.name = "Discharge shield";
+		c.action = "shielddischarge";
+		c.tooltip = "Empty the shield now so that it recharges from the start";
+		Doors::InsertDesc(*u, c);
 	}
 
 	static int LAdopt(lua_State* L) {
@@ -560,6 +585,27 @@ public:
 		out.swap(it->second);
 		look.erase(it);
 	}
+	void NativeNuclear(bool on) { book.nuclear = on; }
+	// PORT08-2026-12-11: the first enemy bubble the falling unit is inside takes its crash damage, up to a share of its max
+	float NativeCrashHit(int32_t unit, const float (&p)[3], float damage) {
+		constexpr float SHARE = 0.18f;   // DESIGN (2026-12-11)
+		for (const SH::Shield& s : state.shields) {
+			const SH::ShieldDef& d = state.defs[s.def];
+			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
+			if (!SH::Inside(state, s.unit, p[0], p[1], p[2], world)) continue;
+			const float take = std::min(damage, d.max * SHARE);
+			SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world);
+			return take;
+		}
+		return 0;
+	}
+	// PORT08-2026-12-11: a raised or switched-off shield is emptied and starts its recharge
+	void Discharge(int32_t unit) {
+		SH::Shield* s = state.Find(unit);
+		if (s == nullptr || !(s->up || s->reason == SH::Reason::Off)) return;
+		SH::Collapse(state, *s, gs->frameNum);
+		Flush();
+	}
 	void NativeSetFraction(int32_t unit, float share) {
 		SH::Shield* s = state.Find(unit);
 		if (s == nullptr || s->def < 0 || static_cast<size_t>(s->def) >= state.defs.size()) return;
@@ -718,11 +764,13 @@ int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTea
 	ShieldsRule* r = ShieldsRule::Live();
 	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind) : 0;
 }
+void Nuclear(bool on) { if (Active()) ShieldsRule::Live()->NativeNuclear(on); }
 float Shelter(int32_t blast, int32_t unit, float damage) { return Active() ? ShieldsRule::Live()->NativeShelter(blast, unit, damage) : damage; }
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner) {
 	if (ShieldsRule* r = ShieldsRule::Live()) r->NativeFollowUp(weaponDef, pos, radius, amount, owner);
 }
 bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
+float CrashHit(int32_t unit, const float (&pos)[3], float damage) { return Active() ? ShieldsRule::Live()->NativeCrashHit(unit, pos, damage) : 0.0f; }
 float BubbleMax(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeBubbleMax(unit) : 0.0f; }
 bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBubbleDown(unit); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }

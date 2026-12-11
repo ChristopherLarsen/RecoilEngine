@@ -33,6 +33,9 @@ struct FakeWorld : BlastWorld {
 	std::vector<Add> adds;
 	std::vector<int32_t> neutral, destroyed, credited, logged, scorched, cargoFell;
 	bool crashTakes = true;
+	float shield = 0;      // what an enemy bubble around a falling unit would take
+	int strikes = 0;
+	float CrashShield(int32_t, const float (&)[3], float damage) override { if (shield > 0) ++strikes; return std::min(shield, damage); }
 
 	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
 	bool DeadUnit(int32_t u) override { return units.count(u) && units[u].dead; }
@@ -217,6 +220,19 @@ KT1_CASE("MOV-014-R1-R7", "an aircraft's killing hit in flight starts its fall: 
 	g.world.crashTakes = false;                                                  // the crash is not taken: it dies here
 	BlastUnitDamaged(g.state, g.Cx(), {1, PLANE, 0, 9, 1, false}, 10, g.world);
 	KT1_CHECK(!g.state.falling.Contains(1));
+}
+
+KT1_CASE("BLAST-CRASH-SHIELD", "a falling aircraft strikes a shield once; its crash blast loses what the shield took") {
+	Fixture f(30);
+	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+	f.world.shield = 4;
+	RunBlasts(f.state, f.Cx(), 11, f.world);
+	RunBlasts(f.state, f.Cx(), 12, f.world);
+	KT1_CHECK_EQ(f.world.strikes, 1);
+	f.world.units[1].pos[1] = 0; f.world.ground = -5;
+	RunBlasts(f.state, f.Cx(), 40, f.world);
+	KT1_CHECK_EQ(f.state.lastBlast.damage, 6.0f);
 }
 
 KT1_RATE_CASE("SPC-014-R3", "a giant aircraft without a fall of its own, killed in flight: its landing is worked out and the blast goes off there") {

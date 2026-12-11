@@ -31,6 +31,12 @@ enum RuleBit : uint8_t {
 };
 
 // one UnitPreDamaged call
+// bits of UnitRules::kind
+enum KindBit : uint8_t {
+	KIND_WALL             = 1 << 0,   // passes part of a hit to the walls beside it (docs/decisions/PORT08-2026-12-11.md, 004)
+	KIND_STRATEGIC_BOMBER = 1 << 1    // takes nothing from its own team's strategic bombers (059)
+};
+
 struct Hit {
 	int32_t unit = NONE;
 	int32_t unitDef = NONE;

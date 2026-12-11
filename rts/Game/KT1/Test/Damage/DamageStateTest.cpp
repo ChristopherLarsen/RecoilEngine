@@ -35,6 +35,11 @@ struct FakeWorld : World {
 	std::vector<int32_t> spawned, deleted, burst;
 	DamageState* state = nullptr;
 	const DamageDefs* defs = nullptr;
+	std::map<int32_t, int32_t> unitDef;
+	std::vector<int32_t> beside;
+
+	int32_t UnitDefOf(int32_t u) override { return unitDef.count(u) ? unitDef[u] : NONE; }
+	void WallsBeside(int32_t, std::vector<int32_t>& out) override { out = beside; }
 
 	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
 	bool DeadUnit(int32_t u) override { return units.count(u) && units[u].dead; }
@@ -143,6 +148,33 @@ KT1_CASE("DMG-TRUCE", "during the opening truce a hit with an attacker does noth
 	w.units[1] = {}; w.units[2] = {}; w.units[2].team = 3; w.truce = true;
 	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 9, 2), 0, w).damage, 0.0f);
 	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 9, NONE), 0, w).damage, 50.0f + 5.0f);   // no attacker: no truce test
+}
+
+KT1_CASE("DMG-WALL-SPILL", "a hit on a wall passes a share to the walls beside it, once") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	d.units[WALL].kind = KIND_WALL;
+	DamageParams p = Params(30);
+	p.wallSpill = 0.5f;
+	w.units[1] = {}; w.units[2] = {}; w.units[3] = {};
+	w.beside = {2, 3};
+	Chain(s, d, p, H(1, WALL, 0, 40, RIFLE, 9, NONE), 0, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 2);
+	KT1_CHECK_EQ(w.adds[0].amount, 0.5f * 45.0f);
+	KT1_CHECK(!s.inSpill);
+	s.inSpill = true;
+	Chain(s, d, p, H(2, WALL, 0, 20, RIFLE, 10, NONE), 0, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 2);
+}
+
+KT1_CASE("DMG-BOMBER-OWN", "a strategic bomber takes nothing from its own team's strategic bombers") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	d.units[TANK].kind = KIND_STRATEGIC_BOMBER;
+	d.weapons[RIFLE].friendlyFire = true;
+	w.units[1] = {}; w.units[2] = {};
+	w.unitDef[2] = TANK;
+	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 9, 2), 0, w).damage, 0.0f);
+	w.units[2].team = 3;
+	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 10, 2), 0, w).damage > 0);
 }
 
 KT1_CASE("DMG-CMB-006-R2", "an allied attacker's hit is refused unless the weapon has friendly fire; the firer itself is not refused") {

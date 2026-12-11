@@ -238,6 +238,16 @@ bool DrawView::TeamUnits(int team, std::vector<int>& out) const {
 	return true;
 }
 
+bool DrawView::TeamStorageFill(int team, bool energy, float& out) const {
+	if (!teamHandler.IsValidTeam(team)) return false;
+	if (!gu->spectatingFullView && teamHandler.AllyTeam(team) != gu->myAllyTeam) return false;
+	const CTeam* t = teamHandler.Team(team);
+	const float max = energy ? t->resStorage.energy : t->resStorage.metal;
+	if (!(max > 0.0f)) return false;
+	out = std::clamp((energy ? t->res.energy : t->res.metal) / max, 0.0f, 1.0f);
+	return true;
+}
+
 bool DrawView::UnitCommands(int id, int max, std::vector<CommandView>& out) const {
 	out.clear();
 	const CUnit* u = SeenUnit(id);

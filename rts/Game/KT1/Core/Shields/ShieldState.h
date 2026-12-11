@@ -39,7 +39,9 @@ struct ShieldDef {
 	float regenDelay = 0;          // seconds
 	float recharge = -1;           // seconds; < 0: the values' recharge_time_default
 	float drainRecharge = 0;       // seconds
-	float upkeep = 0;              // energy per second
+	float upkeep = 0;              // energy per second, requested by the shield itself
+	bool paidUpkeep = false;       // the economy already draws its upkeep (eco_upkeep_energy): drains with it
+	bool structure = true;         // only a structure's bubble absorbs a commander's death blast
 	float spill = -1;              // fraction; < 0: the values' spill_fraction_default
 	std::vector<std::pair<std::string, float>> absorb;   // shd_absorb "type:mult", in the string's order (a repeat: the last)
 	std::string armour;            // cmb_armour_class or armour_profile or "unassigned"

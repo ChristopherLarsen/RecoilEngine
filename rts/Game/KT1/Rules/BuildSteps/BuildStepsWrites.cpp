@@ -111,6 +111,7 @@ void EngineWorld::SetFeature(int32_t feature, CB::Amounts left, float progress, 
 }
 
 void EngineWorld::Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uint32_t tag) {
+	Economy::DiscountBuild(unit, amount.m, amount.e);
 	Economy::Request(Context(), team, amount, consumer, unit, tag);
 }
 

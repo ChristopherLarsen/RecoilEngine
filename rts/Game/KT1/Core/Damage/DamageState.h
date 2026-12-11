@@ -57,6 +57,7 @@ struct UnitRules {
 	bool damageable = true;        // customParams.cmb_damageable is not "0"
 	bool profiled = false;         // the def has an economy profile (customParams.eco_code)
 	int32_t armourClass = 0;       // ArmourTable::ClassIndex of cmb_armour_class, armour_profile or the default
+	uint8_t kind = 0;              // KindBit
 };
 
 struct DamageDefs {
@@ -74,6 +75,7 @@ struct DamageDefs {
 // the config in sim units, made at setup and again after a fixture overlay
 struct DamageParams {
 	float deathThreshold = 0;
+	float wallSpill = 0;
 	float splashQueryPad = 0;
 	float elmosPerMu = 0;
 	int32_t stepsPerSecond = 1;        // pulse times: step + floor(seconds * stepsPerSecond + 0.5)
@@ -138,6 +140,8 @@ public:
 		});
 	}
 	virtual void AddDamage(int32_t unit, float amount, int32_t attacker, int32_t weaponDef) = 0;   // Spring.AddUnitDamage
+	virtual int32_t UnitDefOf(int32_t) { return NONE; }             // NONE: gone
+	virtual void WallsBeside(int32_t, std::vector<int32_t>&) {}     // walls whose footprint shares a side with this unit's
 	virtual void ClearBlocking(int32_t unit) = 0;                   // SetUnitBlocking(unit, false, false, false)
 	virtual void Show(const DotTick& tick) = 0;
 	// CMB-006 v5 R6, CMB-022 v4 R3, R4: a pulse or a later stage is an area hit of its own for the bubbles (CMB-010 R4, R8):
@@ -194,6 +198,7 @@ struct DamageState {
 	bool inDot = false;                 // RunDotPulses is giving damage
 	bool inSplash = false;              // SplashExplosion is giving damage
 	bool inStage = false;               // RunPatternPulses is giving damage
+	bool inSpill = false;               // a wall is passing a hit on: no further pass (not saved: never set between steps)
 	int32_t splits = 0;                 // torpedoes that split (GG.CmbPatterns.splits)
 };
 

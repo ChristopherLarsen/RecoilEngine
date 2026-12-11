@@ -67,6 +67,13 @@ void BarState::Begin() {
 	healthShown.clear();
 }
 
+HealthBand StoreBand(float fill) {
+	constexpr float STORE_LOW = 0.12f;    // DESIGN (2026-12-11): red below this share
+	constexpr float STORE_FULL = 0.88f;   // DESIGN (2026-12-11): green from this share on
+	if (fill < STORE_LOW) return HealthBand::Critical;
+	return fill < STORE_FULL ? HealthBand::Damaged : HealthBand::Healthy;
+}
+
 // Lua BarHideZoom: BAR_HIDE_ZOOM * DetailOpt.Current("bars")
 float HideZoom(const BarConfig& config, float detailFactor) { return config.hide_zoom * detailFactor; }
 
@@ -125,6 +132,10 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		if (u.hasFuel) {                 // SPC-012 fuel
 			s.fuels += 1;
 			Bar(s, c, x, yy, W, h2, u.fuel, u.fuelLow ? c.fuel_low : c.fuel, a);
+			yy = yy - h2 - c.gap;
+		}
+		if (u.store >= 0.0f) {           // storage light, in the health colours
+			Bar(s, c, x, yy, W, h2, 1.0f, HealthColour(c, o, StoreBand(u.store)), a);
 			yy = yy - h2 - c.gap;
 		}
 		if (building || u.upgrading)     // progress beside the health bar

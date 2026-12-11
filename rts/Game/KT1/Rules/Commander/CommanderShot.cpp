@@ -113,7 +113,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 	const int32_t f = gs->GetLuaSimFrame();
 	// 13-092: the blast meets the bubbles first; what each unit takes is what its shelter lets through
 	const int32_t ally = teamHandler.IsValidTeam(team) ? teamHandler.AllyTeam(team) : Doors::NO_UNIT;
-	const int32_t blast = shields ? ShieldsApi::Blast(p, v.radius, hit.damage, ally, attacker, "ordinary") : 0;
+	const int32_t blast = shields ? ShieldsApi::Blast(p, v.radius, hit.damage, ally, attacker, "overcharge") : 0;
 	// R7: every enemy the blast sphere reaches, its radius counted; no friendly damage
 	for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.radius + v.slack)) {
 		CUnit* u = Doors::Unit(id);

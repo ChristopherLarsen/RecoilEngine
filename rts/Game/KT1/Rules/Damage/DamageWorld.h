@@ -193,6 +193,23 @@ public:
 		damages.Set(u->armorType, amount);
 		u->DoDamage(damages, ZeroVector, U(attacker), weaponDef, -1);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
+	int32_t UnitDefOf(int32_t unit) override { const CUnit* u = U(unit); return u != nullptr && u->unitDef != nullptr ? u->unitDef->id : NONE; }
+	// footprints that share a side: touching (within one square) on one axis, overlapping by more than half on the other
+	void WallsBeside(int32_t unit, std::vector<int32_t>& out) override {
+		const CUnit* w = U(unit);
+		if (w == nullptr) return;
+		const float hx = w->xsize * SQUARE_SIZE * 0.5f, hz = w->zsize * SQUARE_SIZE * 0.5f;
+		UnitsExact(float3(w->pos.x - 3 * hx, 0.0f, w->pos.z - 3 * hz), float3(w->pos.x + 3 * hx, 0.0f, w->pos.z + 3 * hz), scratch);   // DESIGN: one footprint each way
+		for (const CUnit* u : scratch) {
+			if (u == w || u->isDead || Fakes::Is(u)) continue;
+			const std::string* code = u->unitDef != nullptr ? Param(u->unitDef->customParams, "eco_code") : nullptr;
+			if (code == nullptr || code->find("-WALL-") == std::string::npos) continue;
+			const float dx = std::fabs(u->pos.x - w->pos.x), dz = std::fabs(u->pos.z - w->pos.z);
+			const float sx = hx + u->xsize * SQUARE_SIZE * 0.5f, sz = hz + u->zsize * SQUARE_SIZE * 0.5f;
+			if ((dx <= sx + SQUARE_SIZE && dz < sz * 0.5f) || (dz <= sz + SQUARE_SIZE && dx < sx * 0.5f)) out.push_back(u->id);
+		}
+		std::sort(out.begin(), out.end());   // DESIGN: ascending ids, a synced order
+	}
 	// Spring.SetUnitBlocking(unit, false, false, false)
 	void ClearBlocking(int32_t unit) override {
 		CUnit* u = U(unit);
@@ -344,6 +361,7 @@ public:
 		if (u == nullptr || u->shieldWeapon == nullptr) return;
 		static_cast<CPlasmaRepulser*>(u->shieldWeapon)->SetEnabled(false);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
+	float CrashShield(int32_t unit, const float (&pos)[3], float damage) override { return ShieldsApi::CrashHit(unit, pos, damage); }
 	// Spring.DestroyUnit(u, false, false)
 	void Destroy(int32_t unit) override {
 		if (CUnit* u = U(unit)) u->ForcedKillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write FrameStart, as the Lua
