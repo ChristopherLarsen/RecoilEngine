@@ -1,12 +1,13 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 HUD panel: WorldView (version 1). The cartographic view's action and its switch at the largest zoom (RND-005 v2
 // R16), the player's reduced motion for the jammer rings, and the WG names other Lua still calls (WG.fx, WG.gfxLadder,
-// WG.groundShade.SetLevel, WG.cartoView).
+// WG.groundShade.SetLevel, WG.cartoView). The default key for the action lives in the game build's uikeys, not here.
 // Replaces: LuaUI/Widgets/gfx_carto_view.lua, gfx_jammer_ring.lua and the WG tables of gfx_fx_guard, gfx_ladder, gfx_ground_shade
 
 #include "Game/Camera/CameraController.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/WorldView/CartoState.h"
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/FxGuard/FxGuard.h"
 #include "Game/KT1/Draw/VisionOverlay/VisionMotion.h"
@@ -24,8 +25,6 @@ namespace KT1 {
 namespace {
 
 constexpr char NAME[] = "WorldView";
-constexpr float AT_MAX = 0.99f;   // DESIGN: within 1% of the camera's far limit
-constexpr float LEAVE = 0.97f;    // DESIGN: one zoom key step out of it
 
 class WorldView final: public HudKit::Panel {
 public:
@@ -51,7 +50,7 @@ protected:
 		}};
 	}
 	void Taken() override {
-		on = ProfileIs("cartoview", true);
+		carto.on = ProfileIs("cartoview", true);
 		const auto& options = CGameSetup::GetModOptions();
 		const auto it = options.find("kt1_farview_force");
 		forced = it != options.end() && it->second == "1";   // test only
@@ -63,18 +62,18 @@ protected:
 		camHandler->GetState(state);
 		const auto most = state.find("dMax");
 		const float dist = camHandler->GetCurrentController().GetSupComDist();
-		if (most != state.end() && most->second > 0.0f && dist >= 0.0f) atMax = dist >= most->second * (atMax ? LEAVE : AT_MAX);
+		if (most != state.end()) carto.UpdateAtMax(dist, most->second);
 		Apply();
 	}
 	int Event(const std::string& name) override {
 		if (name == "toggle") {
-			on = !on;
-			SetProfile("cartoview", on);
+			carto.Toggle();
+			SetProfile("cartoview", carto.on);
 			Apply();
 			return Answer(true);
 		}
-		if (name == "on") return Answer(on);
-		if (name == "atmax") return Answer(atMax);
+		if (name == "on") return Answer(carto.on);
+		if (name == "atmax") return Answer(carto.atMax);
 		if (name == "allow") return Answer(!(Optional(ArgString(0)) && FxGuard::Limiting()));
 		if (name == "switch") return Answer(Switch(ArgString(0)));
 		if (name == "limiting") return Answer(FxGuard::Limiting());
@@ -108,11 +107,11 @@ private:
 		return 1;
 	}
 	void Apply() {
-		const bool want = forced || on || atMax;
+		const bool want = carto.Want(forced);
 		if (applied == want) return;
 		applied = want;
 		FarView::SetManual(want);
-		LOG("[FARVIEW] cartographic %s%s", want ? "on" : "off", forced ? " (forced)" : on ? " (player)" : atMax ? " (max zoom)" : "");
+		LOG("[FARVIEW] cartographic %s%s", want ? "on" : "off", forced ? " (forced)" : carto.on ? " (player)" : carto.atMax ? " (max zoom)" : "");
 	}
 	static bool Optional(const std::string& kind) {   // DESIGN (owner 2026-10-28): what the guard may skip
 		return kind == "light" || kind == "decal" || kind == "footprint" || kind == "post" || kind == "particle";
@@ -124,8 +123,8 @@ private:
 		return Looks::SettingOn("KardashevFx" + key, id != "bloom");
 	}
 
-	bool on = false;       // REQ (RND-005 R1): the main view starts with the cartographic view off
-	bool forced = false, atMax = false;
+	Core::WorldView::CartoState carto;   // REQ (RND-005 R1): the main view starts with the cartographic view off
+	bool forced = false;
 	std::optional<bool> applied;
 };
 
