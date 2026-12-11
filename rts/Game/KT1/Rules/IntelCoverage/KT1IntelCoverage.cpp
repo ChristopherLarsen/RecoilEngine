@@ -26,6 +26,7 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
@@ -212,6 +213,10 @@ void IntelCoverage::SetRadius(int32_t unit, IC::Kind kind, float r) {
 // the jammers (REQ SPC-006, INT-008 v2 R2): which place their fakes and which lose them this step; RunPass makes the units
 const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 	actions.clear();
+	if (f == stepsPerSecond) {   // DESIGN (2026-12-11): a second in, when the map's units are placed
+		const std::string on = MatchFacts::Given("civilian_reveal").value_or("");
+		if (on == "1" || on == "true") RevealCivilians(f);
+	}
 	if (f % Every(MARKERS_EVERY, stepsPerSecond) == 0) {
 		std::vector<Core::IntelMemory::Expired> expired;
 		IntelMemoryApi::Get()->Expire(f, state.values[V::LastKnownFade] * static_cast<float>(stepsPerSecond), expired);
