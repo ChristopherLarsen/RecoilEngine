@@ -141,6 +141,13 @@ inline int MenuTier(const Def& def) {            // 0..2; the super-unit tier sh
 	if (t && *t >= 1.0f && *t <= 3.0f) return static_cast<int>(*t) - 1;   // REQ RE UI-209: tech tiers 1-3
 	return 0;
 }
+// the selection panel's order (port leaf 17-189, as the reference): tech 1, 2, 3, the super-unit tier 4, then units with no tier
+inline int TechRank(const Def& def) {
+	auto t = def.Number("tier");
+	if (!def.params.contains("tier")) t = def.Number("eco_tier");
+	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
+	return t && *t >= 1.0f && *t <= 4.0f ? static_cast<int>(*t) : 5;
+}
 inline std::string TierLabel(const Def& def) {
 	auto t = def.Number("tier");
 	if (!def.params.contains("tier")) t = def.Number("eco_tier");

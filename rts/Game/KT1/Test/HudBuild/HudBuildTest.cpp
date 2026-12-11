@@ -43,6 +43,13 @@ KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the 
 	KT1_CHECK(u.Steps("Big arm", "Arm", {}) == std::vector<std::string>({"Big arm"}));
 	KT1_CHECK(u.Listed("left") == std::vector<std::string>({"Arm", "Big arm", "Gun"}));
 }
+KT1_CASE("HUD-STRIP-TECH", "the selection panel's tech rank: tiers 1-4 from tier, eco_tier or techlevel; none last") {
+	HK::Def a, b, c, d;
+	a.params = {{"tier", "3"}};
+	b.params = {{"eco_tier", "1"}};
+	c.params = {{"techlevel", "4"}};
+	KT1_CHECK(TechRank(a) == 3 && TechRank(b) == 1 && TechRank(c) == 4 && TechRank(d) == 5);
+}
 KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	HK::Def d;
 	d.title = "Tank <x>";

@@ -8,6 +8,7 @@
 // Reads:      the selection, the units' health and shield rules parameters, unit definitions, the icon lexicon's markup
 // Lua:        WG.hudStrip { Click, Left, Narrow, MaxTiles }
 
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudStores.h"
@@ -124,8 +125,9 @@ private:
 	}
 	void Tiles(const std::vector<int>& units) {
 		grouped = static_cast<int>(units.size()) > TILES;
-		if (!grouped) {
+		if (!grouped) {                 // one tile a unit: in selection order within each tech (17-189)
 			for (const int u: units) tiles.push_back({{u}, U::Seen(u).def});
+			std::stable_sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) { return Tech(a.def) < Tech(b.def); });
 			return;
 		}
 		std::map<int, size_t> place;
@@ -136,9 +138,15 @@ private:
 			if (fresh) tiles.push_back({{}, def});
 			tiles[at->second].units.push_back(u);
 		}
-		std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) {
+		std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) {   // lowest tech first (17-189), then the most
+			const int ta = Tech(a.def), tb = Tech(b.def);
+			if (ta != tb) return ta < tb;
 			return a.units.size() != b.units.size() ? a.units.size() > b.units.size() : a.def < b.def;
 		});
+	}
+	static int Tech(int def) {
+		const auto* d = U::Find(def);
+		return d == nullptr ? 5 : Core::HudBuild::TechRank(*d);
 	}
 	void Counts(const std::vector<int>& units) {     // deaths in a big group change counts, which are text
 		std::map<int, std::vector<int>> of;

@@ -8,6 +8,8 @@
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
+#include <iterator>
 #include <set>
 
 namespace KT1 {
@@ -133,7 +135,10 @@ private:
 		for (const auto& d: map.Duplicates()) shared.insert(d.ids.begin(), d.ids.end());
 		std::string rml;
 		std::vector<std::string> ids;
-		for (const std::string cat: CATS) {
+		std::vector<std::string> cats(std::begin(CATS), std::end(CATS));   // then any other group, e.g. the special orders (17-110)
+		for (const auto& a: map.actions)
+			if (!a.cat.empty() && std::find(cats.begin(), cats.end(), a.cat) == cats.end()) cats.push_back(a.cat);
+		for (const std::string& cat: cats) {
 			int bound = 0, total = 0;
 			std::string rows;
 			for (const auto& a: map.actions) {
