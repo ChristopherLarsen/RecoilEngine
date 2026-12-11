@@ -387,7 +387,8 @@ private:
 		if (over && done.contains(*over)) {
 			last.unit = *over;
 			last.mode = "selected";
-		} else if (over && !HudMarks::Iconic(*over) && Commander(*over)) {   // UI-GAP-028 A/B: hover brackets on the commander only
+		// UI-GAP-028 A/B: of our own units only the commander gets hover brackets; 20-017: any other side's unit in sight does too
+		} else if (over && !HudMarks::Iconic(*over) && (Commander(*over) || HudMarks::RelationOf(L, *over) != Relation::Own)) {
 			const auto r = HudMarks::RelationOf(L, *over);
 			const bool foreign = r == Relation::Enemy || r == Relation::Neutral;   // R3, R12: only while it is in sight
 			if (r != Relation::None && U::Valid(*over) && (!foreign || HudMarks::InSight(L, *over))) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};

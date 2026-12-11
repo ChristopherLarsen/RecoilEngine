@@ -20,7 +20,7 @@ struct Row {
 };
 
 inline constexpr Row CONDITIONS[] = {
-	{"selected", "Selected units"}, {"hovered", "Hovered unit"}, {"preview", "Structure being placed"},
+	{"selected", "Selected units"}, {"hovered", "Hovered unit"}, {"preview", "Structure being placed"}, {"all", "All my units"},
 };
 inline constexpr Row FILTERS[] = {
 	{"antiair", "Anti-air"}, {"antinaval", "Anti-naval"}, {"defence", "Countermeasures"},
@@ -51,6 +51,7 @@ inline State Defaults() {
 	State state{};
 	state.on.fill(true);
 	state.cond.fill(true);
+	state.cond.back() = false;           // 20-050: every unit's rings only when asked for
 	return state;
 }
 
