@@ -53,7 +53,7 @@ public:
 	void Listen();
 	void Unlisten();
 	void Shot(int weaponDef, int owner, const float3& pos);
-	void Impact(int weaponDef, const CUnit* owner, const float3& pos);
+	void Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit);
 	void Created(const CUnit* unit);
 	void Forget(int unit);
 	// check mode: the gadget sent a cue the engine does not hear of (an ability cue); it takes its place under the limit

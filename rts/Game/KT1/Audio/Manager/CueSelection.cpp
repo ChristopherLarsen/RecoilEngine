@@ -36,6 +36,7 @@ constexpr std::array namedCues{
 	NamedCue{"alert_unit_lost", "alert", "unit_lost"}, NamedCue{"alert_base", "alert", "base_under_attack"},
 	NamedCue{"alert_nuke", "alert", "nuclear_launch_detected"}, NamedCue{"alert_strategic", "alert", "missile_launch_detected"},
 	NamedCue{"alert_intercept", "alert", "launch_intercepted"},
+	NamedCue{"alert_energy_low", "alert", "energy_low"}, NamedCue{"alert_storage_full", "alert", "storage_full"},
 };
 
 constexpr std::array aliases{

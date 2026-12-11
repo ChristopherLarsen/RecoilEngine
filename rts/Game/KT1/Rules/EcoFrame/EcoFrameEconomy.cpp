@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
@@ -143,6 +144,7 @@ void EcoFrame::Pause(const CB::Pending& p) {
 				if (carried.silo >= 0) SiloApi::Carry(p.b, carried.silo, carried.siloProg);
 				if (carried.shield < 1) ShieldsApi::SetFraction(p.b, carried.shield);
 			}
+			if (Doors::Unit(p.b) != nullptr) Cues::CaptureDone(p.a, p.b);
 			carrying = false;
 			break;
 		case CB::Await::Remove:
