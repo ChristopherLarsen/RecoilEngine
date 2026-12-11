@@ -3059,6 +3059,11 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 			pathManager->DeletePath(pathID, true);
 			pathID = 0;
 		}
+		// a pending path requested under the old def would be adopted as-is: drop it too (as StopEngine does)
+		if (nextPathId != 0) {
+			pathManager->DeletePath(nextPathId, true);
+			nextPathId = 0;
+		}
 		RouteReset();
 		return true;
 	}

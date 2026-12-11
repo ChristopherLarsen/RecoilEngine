@@ -234,10 +234,12 @@ void SetStayInWater(int unit, bool stayInWater) {
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr || !Check::MayWrite()) return;
 	bool value = stayInWater;
-	// as Spring.MoveCtrl.SetGroundMoveTypeData
-	u->moveType->SetMemberValue(
+	// as Spring.MoveCtrl.SetGroundMoveTypeData; the button follows only when the move type accepted
+	// (it refuses a unit that is not stay-in-water capable, and its state then does not move)
+	const bool accepted = u->moveType->SetMemberValue(
 		spring::LiteHash(STAY_IN_WATER_KEY, sizeof(STAY_IN_WATER_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write MayWrite is asked above
-	SetButton(*u, CO::CUSTOM_STAY_IN_WATER, stayInWater ? "1" : "0");
+	if (accepted)
+		SetButton(*u, CO::CUSTOM_STAY_IN_WATER, stayInWater ? "1" : "0");
 }
 
 void NoteLivingReclaim(int builder, int target) {

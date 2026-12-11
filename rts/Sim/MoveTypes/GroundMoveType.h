@@ -36,7 +36,7 @@ public:
 		std::array<std::pair<unsigned int, float*>, 9> floats;
 	};
 
-	void PostLoad();
+	virtual void PostLoad();
 	void* GetPreallocContainer() { return owner; }  // creg
 
 	bool Update() override;

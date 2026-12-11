@@ -31,6 +31,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/MapDamage.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -199,11 +200,14 @@ private:
 			d.params = {Custom(def, "supcom_start_submerged") == "1" ? "1" : "0", "Surfaced", "Submerged"};
 			Buttons::Add(u, std::move(d));
 		}
-		if (Custom(def, "supcom_stay_in_water") == "1") {
+		// the button only where the engine can honour it: the move type is capable exactly when both
+		// customParams are set, the def has supcom_move, and the water def resolves with the primary footprint
+		if (const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+				mt != nullptr && mt->StayInWaterCapable()) {
 			SCommandDescription d = Buttons::Make(STAY, CMDTYPE_ICON_MODE, "Stay in water", "stay_in_water");
 			d.tooltip = "Stay in water or may go ashore (03-120)";
 			// ICON_MODE labels follow the mode index (0: may go ashore, 1: stay in water), as the Dive button's do
-			d.params = {"1", "May go ashore", "Stay in water"};
+			d.params = {mt->IsStayInWater() ? "1" : "0", "May go ashore", "Stay in water"};
 			Buttons::Add(u, std::move(d));
 		}
 	}

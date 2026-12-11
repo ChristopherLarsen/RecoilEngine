@@ -194,7 +194,7 @@ public:
 	static void FlushCoastPolls();
 	/// SupComRouteFollow: the route searches and order ends asked for in the move update, made serially (FlushCoastPolls)
 	static void FlushRouteOps();
-	void PostLoad();
+	void PostLoad() override;
 	/// MOV-PAR M-14: the distance (elmos) the unit needs to stop from its current speed
 	float BrakingDistance() const { return StoppingDistance(math::fabs(scSpeed)); }
 private:
