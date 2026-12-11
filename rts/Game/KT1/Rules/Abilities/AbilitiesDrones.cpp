@@ -308,6 +308,9 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 			if (walking) c.docked.insert(d);
 			if (c.docked.count(d) > 0) Doors::Place(*x, cx, cz);   // travels with the carrier
 		}
+		// KT1 port 06-112 (SPC-016 v3 R6): a docked drone cannot be picked as a target; the engine's
+		// target search skips neutral units, so the dock state sets the flag and undocking clears it
+		x->neutral = c.docked.count(d) > 0;
 	}
 }
 

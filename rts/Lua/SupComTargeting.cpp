@@ -251,7 +251,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		if (t->midPos.SqDistance2D(float3(fx, 0.0f, fz)) > radSqr)
 			continue;
 		stCand++;
-		if (t->allyteam == u->allyteam)
+		if (t->allyteam == u->allyteam || t->IsNeutral())   // 06-112: a docked drone is neutral, never picked
 			continue;
 		const int r = Rank(g, t);
 		if (r == 0)
