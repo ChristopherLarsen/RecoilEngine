@@ -24,9 +24,9 @@ struct FarViewConfig {
 	std::string texture;            // DESIGN: "" = the map's minimap image; else a game-archive image
 	bool carto = true;              // DESIGN: the far view takes the cartographic look; false = the baked image
 	bool autoSwitch = true;         // DESIGN: switch by zoom
-	float rampDark[3] = {0.45f, 0.38f, 0.41f};   // DESIGN
-	float rampLight[3] = {0.80f, 0.80f, 0.68f};   // DESIGN
-	float contourStep = 0.10f;      // DESIGN: contour spacing as a share of the height range
+	float rampDark[3] = {0.31f, 0.63f, 0.21f};   // DESIGN: dark end of the height ramp (a per-map ramp still wins)
+	float rampLight[3] = {0.99f, 0.99f, 0.98f};   // DESIGN: light end of the height ramp
+	float contourStep = 0.0476f;      // DESIGN: contour spacing as a share of the height range (21 bands)
 	float edgeGain = 16.0f;         // DESIGN: sharpness of a contour line
 	bool drawModels = true;         // DESIGN (owner 2026-11-27; RND-005 withdrawn): the cartographic frame draws unit and feature meshes
 	bool drawFx = true;             // DESIGN: projectiles, particles and ground flashes draw in the far view

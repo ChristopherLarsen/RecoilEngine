@@ -1,12 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: FarView (version 3: unit and feature meshes in the far frame, RND-005 v2 R5; version 2: the cartographic look of RND-005 R3/R5/R10, the player's toggle, auto switch by config). Far above the map, the world pass draws only a low-resolution map mesh textured with a pre-baked
+// KT1 rule: FarView (version 4: on by default, so the player's cartographic toggle is visible; version 3: unit and feature meshes in the far frame, RND-005 v2 R5; version 2: the cartographic look of RND-005 R3/R5/R10, the player's toggle, auto switch by config). Far above the map, the world pass draws only a low-resolution map mesh textured with a pre-baked
 // map image; strategic icons, order lines, selection and Lua overlays are drawn as before (game-build docs/engine/FAR-VIEW-DESIGN.md).
 //
 // Why:        at the PERF-BENCH-4K FAR camera (37,683 elmos) the new pin's far plane (98,304) puts the whole map in view and the full
 //             world pass costs about 41 ms (terrain at full detail, water with reflections, features, decals, grass, particles).
 //             From that height every one of those is a few pixels; a pre-baked map image on a coarse mesh looks the same.
 // Replaces:   nothing in Lua; its "Lua" side is the engine's own full world pass when off.
-// Switch:     mod option kt1_farview (default off until the bench proves it). Unsynced: draw only.
+// Switch:     mod option kt1_farview (on by default; kt1_farview=0 turns it off). Unsynced: draw only.
 // Config:     gamedata/kt1/farview.lua or data/kt1/farview.json (kt1_jsonconfig; FarViewConfig.h): switch_height, hysteresis, grid, refresh_s, water_level, water_color, brightness,
 //             texture (labels and pending values there).
 // Hooks:      ProjectileDrawer.cpp UpdateDrawFlags and DrawGroundFlashes: FxCulled (far only: effects past their view-depth cutoff).
@@ -281,7 +281,7 @@ bool models() { return modelsOverride < 0 ? cfg.drawModels : modelsOverride == 1
 
 class FarViewRule : public Rule {
 public:
-	FarViewRule() : Rule({"FarView", 3, false, "(engine world pass at full detail)", false}) {}
+	FarViewRule() : Rule({"FarView", 4, false, "(engine world pass at full detail)", true}) {}
 
 	void LoadConfig(const LuaTable& t) override {
 		cfg = FarViewConfig{};   // an absent key reads as the default
@@ -424,7 +424,7 @@ bool Draw() {
 	selectedUnitsHandler.Draw();
 	eventHandler.DrawWorldPreUnit();
 
-	// RND-005 v2 R5 (version 3 of the rule): unit and feature meshes are drawn in the cartographic frame, as in the full opaque pass
+	// RND-005 v2 R5 (version 3 of the rule, kept in version 4): unit and feature meshes are drawn in the cartographic frame, as in the full opaque pass
 	// (the engine's own screen-size cull and the per-object tint apply); icons are still forced on by the game's icon widget.
 	const bool drawModels = models();
 	if (drawModels) {
