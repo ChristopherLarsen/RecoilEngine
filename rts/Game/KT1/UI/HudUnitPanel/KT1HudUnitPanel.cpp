@@ -297,6 +297,7 @@ private:
 
 	// the hovered tile's name and its first key
 	void Hint() {
+		if (ProfileIs("tooltips", false)) return SetHint(std::nullopt);
 		for (auto* e = HudKit::Hover(); e != nullptr && e->GetId() != "orders-grid"; e = e->GetParentNode()) {
 			const auto name = e->GetAttribute<Rml::String>("data-name", "");
 			if (name.empty()) continue;
