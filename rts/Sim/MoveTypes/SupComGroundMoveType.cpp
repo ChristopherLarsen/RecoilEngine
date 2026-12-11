@@ -39,6 +39,9 @@
 
 #include "System/Misc/TracyDefs.h"
 
+CR_BIND(KT1::Core::Recoil::Tilt, )
+CR_REG_METADATA(KT1::Core::Recoil::Tilt, (CR_MEMBER(rx), CR_MEMBER(rz), CR_MEMBER(vx), CR_MEMBER(vz)))
+
 CR_BIND_DERIVED(CSupComGroundMoveType, CGroundMoveType, (nullptr))
 CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(baseTurnRate),
@@ -80,6 +83,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(seabedSwitchDepth),
 	CR_MEMBER(onSeabed),
 	CR_MEMBER(headingFree),
+	CR_MEMBER(recoilTilt),
 
 	CR_MEMBER(scSpeed),
 	CR_MEMBER(scPhase),
@@ -2979,6 +2983,12 @@ bool CSupComGroundMoveType::SetHeadingFree(bool on)
 	return SetMemberValue(HEADING_FREE_HASH, &on);
 }
 
+void CSupComGroundMoveType::AddRecoil(float x, float y, float z)
+{
+	// synced callers only (03-068): the wobble enters the synced orientation in AdjustCornersToWaterLine
+	KT1::Core::Recoil::Add(recoilTilt, x, y, z, owner->frontdir.x, owner->frontdir.y, owner->frontdir.z, KT1::Core::Recoil::BLEND);
+}
+
 bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* memberValue)
 {
 	static const unsigned int SUBMERGED_HASH = spring::LiteHash("submerged", sizeof("submerged") - 1, 0);
@@ -3129,6 +3139,7 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	V(owner->frontdir); V(owner->rightdir); V(owner->updir);
 	V(owner->relMidPos); V(owner->relAimPos);
 	F(contactLift); F(footprintX); F(footprintZ); F(uprightSink); F(hoverHeight);
+	F(recoilTilt.rx); F(recoilTilt.rz); F(recoilTilt.vx); F(recoilTilt.vz);   // 03-068: the wobble is an input of the step
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
 	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
 }
@@ -3140,6 +3151,10 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	const float3 fOff = fDir * (footprintZ * 0.5f);
 	const float3 rOff = rDir * (footprintX * 0.5f);
 	const float3& pos = owner->pos;
+
+	// recoil tilt (03-068): one motion step of the wobble, before it is applied below (its y part is zero by
+	// construction in the 2D state); stepped even where the tilt is not applied (upright, degenerate normal)
+	KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
 
 	// footprint corners: front right, front left, rear right, rear left
 	float3 corners[4] = {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
@@ -3185,7 +3200,14 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	if (normal.SqLength() <= 0.0f)
 		return;
 
-	owner->UpdateDirVectors(normal.Normalize());
+	// recoil tilt (03-068, skipped for upright above): the tilt offset is in unit up space (the original adds it
+	// to (0,1,0)), so it joins the unit plane normal, not the unnormalised cross product; a zero tilt keeps the
+	// existing path bitwise
+	float3 upDir = normal.Normalize();
+	if (recoilTilt.rx != 0.0f || recoilTilt.rz != 0.0f)
+		upDir = (upDir + float3{recoilTilt.rx, 0.0f, recoilTilt.rz}).Normalize();
+
+	owner->UpdateDirVectors(upDir);
 	owner->UpdateMidAndAimPos();
 }
 
