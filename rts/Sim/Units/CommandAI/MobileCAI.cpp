@@ -18,6 +18,7 @@
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/UnitDef.h"
@@ -26,6 +27,7 @@
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include <cstdlib>
 #include "Rendering/Models/3DModel.hpp"
 #include "System/Log/ILog.h"
 #include "System/EventHandler.h"
@@ -61,6 +63,57 @@ static float CalcTargetRadius(const CUnit* targetUnit, float minRadius, float ra
 }
 
 
+
+// MOV-PAR M-9 (parity plan 3): an idle unit acquires targets out to this share of its reach (near the original's 1.05)
+static constexpr float KT1_IDLE_TRACK = 1.04f;
+// MOV-PAR M-14: an attacker closes to this share of its reach (the original stops at max range; was 0.9)
+static constexpr float KT1_ATTACK_REACH = 0.98f;
+// MOV-PAR M-14: the chase goal moves once the target has drifted this far from it (elmos; about 9.8 map units, 1.96 for aircraft)
+static constexpr float KT1_RECHASE_DRIFT = 9.8f * SQUARE_SIZE;
+static constexpr float KT1_RECHASE_DRIFT_AIR = 1.96f * SQUARE_SIZE;
+// MOV-PAR M-14: a ground attacker's close-in goal lies at its reach less this, and its own arrival brakes it there (the original
+// stops at max range; stopping when the weapon first reaches left it about a braking distance inside; the arrival itself runs
+// about 0.9 map units past the goal, L17710)
+static constexpr float KT1_CLOSE_IN_MARGIN = 0.0f;
+// MOV-PAR M-14: a ground attacker closing on a still target starts to brake so that it stops at this share of its max range
+// (the original stops at max range; braking only once the weapon reached left it about 2 map units inside: L17723)
+static constexpr float KT1_STOP_REACH = 0.99f;
+
+// MOV-PAR M-14: the ground close-in goal on the line from the attacker to the target, at the reach less the margin (never nearer
+// the target than its edge, as before for short weapons)
+// MOV-PAR M-14 with ORD-003 v3 (F: an attack-move tank stops within the stopping band of its first target): a ground attacker
+// stops at this share of its reach, but never farther out than the Orders stopping distance where one is set (elmos)
+static float KT1GroundStopAt(const CUnit* owner, float share) {
+	const float stop = KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+	const float reach = owner->maxRange * share;
+	return (stop > 0.0f) ? std::min(reach, stop) : reach;
+}
+
+static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float edgeDist) {
+	float3 norm = targetPos - owner->pos;
+	norm.Normalize2D();
+	const float reach = std::max(edgeDist, KT1GroundStopAt(owner, KT1_ATTACK_REACH) - KT1_CLOSE_IN_MARGIN);
+	return targetPos - norm * reach;
+}
+
+// MOV-PAR M-14: the largest weapon minimum range (weapon customParams min_range, map units) the target is inside; 0: none
+static float KT1InsideMinRange(const CUnit* owner, float dist) {
+	float most = 0.0f;
+	for (const CWeapon* w: owner->weapons) {
+		const auto it = w->weaponDef->customParams.find("min_range");
+		if (it == w->weaponDef->customParams.end())
+			continue;
+		const float r = std::strtof(it->second.c_str(), nullptr) * SQUARE_SIZE;
+		if (dist < r)
+			most = std::max(most, r);
+	}
+	return most;
+}
+
+// MOV-PAR M-9: the attack the idle search gave (GenerateAttackCmd: a temporary internal attack alone in the queue)
+static bool KT1IdleAttack(bool tempOrder, const CCommandQueue& queue) {
+	return (tempOrder && queue.size() == 1 && queue.front().GetID() == CMD_ATTACK && queue.front().IsInternalOrder());
+}
 
 // KT1 hook: ORD-004 R8, a patrol order is in the queue
 static bool KT1OnPatrol(const CCommandQueue& queue) {
@@ -786,8 +839,9 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	const float3 targetErrPos = orderTarget->GetErrorPos(owner->allyteam, false);
 
 	const float targetGoalDist = targetErrPos.SqDistance2D(owner->moveType->goalPos);
-	const float targetPosDist = Square(10.0f + orderTarget->pos.distance2D(owner->pos) * 0.2f);
-	const float minPointingDist = std::min(1.0f * owner->losRadius, owner->maxRange * 0.9f);
+	// MOV-PAR M-14: re-chase on a fixed drift (was 10 elmos + a fifth of the distance)
+	const float targetPosDist = Square(owner->unitDef->canfly? KT1_RECHASE_DRIFT_AIR: KT1_RECHASE_DRIFT);
+	const float minPointingDist = std::min(1.0f * owner->losRadius, owner->maxRange * KT1_ATTACK_REACH);
 
 	// FIXME? targetMidPosMaxDist is 3D, but compared with a 2D value
 	const float targetMidPosDist2D = targetMidPosVec.Length2D();
@@ -806,6 +860,29 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	orderTgtInfo.isManualFire = (c.GetID() == CMD_MANUALFIRE);
 
 	const short targetHeading = GetHeadingFromVector(-targetMidPosVec.x, -targetMidPosVec.z);
+	// ORD-003 v3 R13: the stopping distance of a player's attack order on a unit by a ground unit; 0: M-14 governs
+	const float kt1Ring = KT1AttackStop(owner, c, tempOrder);
+
+	// MOV-PAR M-14: inside a weapon's minimum range, back off until it can fire (not on hold position, not an idle unit's own attack)
+	if (const float minRange = KT1InsideMinRange(owner, targetMidPosDist2D); minRange > 0.0f && owner->moveState != MOVESTATE_HOLDPOS && !KT1IdleAttack(tempOrder, commandQue) && !owner->unitDef->canfly) {
+		const float3 away = (targetMidPosDist2D > 0.0f)? (targetMidPosVec * XZVector / targetMidPosDist2D): owner->frontdir * -1.0f;
+		SetGoal(owner->pos + away * (minRange - targetMidPosDist2D + SQUARE_SIZE * 2.0f), owner->pos, SQUARE_SIZE);
+		owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
+		return;
+	}
+
+	// MOV-PAR M-14: closing on a still target, a ground unit brakes in time to stop at about max range
+	if (const auto* gmt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType); gmt != nullptr && kt1Ring <= 0.0f && owner->moveState != MOVESTATE_HOLDPOS
+	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < 0.01f && owner->speed.w > 0.01f) {
+		const float stopAt = KT1GroundStopAt(owner, KT1_STOP_REACH);
+		// this runs once a slow update: look one update of travel ahead, or the stop falls up to that much inside (L17729)
+		const float nextTravel = owner->speed.w * UNIT_SLOWUPDATE_RATE;
+		if (targetMidPosDist2D > stopAt * 0.9f && targetMidPosDist2D - gmt->BrakingDistance() - nextTravel <= stopAt) {
+			StopMove();
+			owner->AttackUnit(orderTgtInfo.unit, orderTgtInfo.isUserTarget, orderTgtInfo.isManualFire);
+			return;
+		}
+	}
 
 	assert(c.GetID() != CMD_MANUALFIRE || (!owner->weapons.empty() && owner->unitDef->canManualFire));
 
@@ -830,12 +907,18 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// also make sure that we're not locked in close-in/in-range state
 	// loop due to rotates invoked by in-range or out-of-range states
 	if (tryTargetRotate) {
-		const bool canChaseTarget = (!owner->unitDef->stopToAttack) && (owner->moveState != MOVESTATE_HOLDPOS);
+		const bool canChaseTarget = (!owner->unitDef->stopToAttack) && (owner->moveState != MOVESTATE_HOLDPOS) && !KT1IdleAttack(tempOrder, commandQue);
 		const bool targetBehind = (targetMidPosVec.dot(orderTarget->speed) < 0.0f);
 
 		// TryTargetHeading has no side effects, so it is only run when its result is used
 		if (canChaseTarget && targetBehind && !owner->unitDef->IsHoveringAirUnit() && rotateWeapon->TryTargetHeading(targetHeading, orderTgtInfo)) {
-			SetGoal(owner->pos + (orderTarget->speed * 80), owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
+			// MOV-PAR M-14: after the target itself, no lead (was 80 frames, about 2.7 s, ahead of it)
+			// (ORD-003 v3 R18: a player's order on the stop ring keeps the stock lead; its ring test re-aims it)
+			SetGoal((kt1Ring > 0.0f)? (owner->pos + (orderTarget->speed * 80)): orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
+		} else if (canChaseTarget && kt1Ring <= 0.0f && !owner->unitDef->canfly && owner->moveType->progressState == AMoveType::Active
+		        && KT1CloseInGoal(owner, targetErrPos, 0.0f).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
+		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(0.49f * SQUARE_SIZE)) {
+			// MOV-PAR M-14: in reach but short of the close-in goal: keep going, so the arrival brakes it at about max range
 		} else {
 			StopMove();
 
@@ -852,13 +935,14 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// (units executing an *area* fight-command and set to hold-pos should
 	// not chase any automatically assigned targets since that would allow
 	// them to be baited)
-	if (tempOrder && owner->moveState == MOVESTATE_HOLDPOS) {
+	// MOV-PAR M-9 (parity plan 3): an idle unit's own attack never moves it to engage either: out of reach, it ends
+	if (tempOrder && (owner->moveState == MOVESTATE_HOLDPOS || KT1IdleAttack(tempOrder, commandQue))) {
 		StopMoveAndFinishCommand();
 		return;
 	}
 
 	// target is probably close enough
-	if (targetMidPosDist2D < (owner->maxRange * 0.9f)) {
+	if (targetMidPosDist2D < (owner->maxRange * ((kt1Ring > 0.0f)? 0.9f: KT1_ATTACK_REACH))) {
 		if (owner->unitDef->IsHoveringAirUnit() || (targetMidPosVec.SqLength2D() < 1024) || tryOwnerRotation) {
 			StopMove();
 			owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);
@@ -889,23 +973,30 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// not a temporary order or not on hold-position; close in on target more
 	assert(!tempOrder || owner->moveState != MOVESTATE_HOLDPOS);
 
-	// KT1 hook: ORD-003 v3 R13, R18: the goal stands off the target by the stopping distance, so the stock "goal far from
-	// the target" test always holds; aim again once the target has moved a cell off the goal's ring (the stock slack, about
-	// 5 MU, left units resting out of range after a chase, Q), and not once the unit stands at the ring (it rests there, as
-	// the rear units pulled up beside the front ones)
-	const float kt1Ring = KT1AttackStop(owner, c, tempOrder);
-	const bool kt1Off = (kt1Ring > 0.0f)
-		? (math::fabs(math::sqrt(targetGoalDist) - kt1Ring) > SQUARE_SIZE
-			&& orderTarget->pos.distance2D(owner->pos) > kt1Ring + SQUARE_SIZE)
-		: (targetGoalDist > targetPosDist);
-	if (kt1Off) {
-		const float3 norm = (targetErrPos - owner->pos).Normalize();
+	// MOV-PAR M-14 with ORD-003 v3 R13, R18: a player's attack order on a unit by a ground unit heads for the stopping
+	// distance, so the group rests there in an arc, and aims again only once the target has moved a cell off that ring (the
+	// stock slack, about 5 MU, left units resting out of range after a chase, Q; and not once the unit stands at the ring, as
+	// the rear units pulled up beside the front ones). Every other attack (internal, temporary: idle, fight, patrol) closes in
+	// to about max range (M-14); aircraft, as before, to the target's edge.
+	const float edgeDist = CalcTargetRadius(orderTarget, orderTarget->radius, edgeFactor * 0.8f);
+	float3 closeGoal;
+	bool goalStale;
+	if (kt1Ring > 0.0f) {
+		closeGoal = targetErrPos - (targetErrPos - owner->pos).Normalize() * std::max(kt1Ring, edgeDist);
+		goalStale = (math::fabs(math::sqrt(targetGoalDist) - kt1Ring) > SQUARE_SIZE && orderTarget->pos.distance2D(owner->pos) > kt1Ring + SQUARE_SIZE);
+	} else if (owner->unitDef->canfly) {
+		closeGoal = targetErrPos - (targetErrPos - owner->pos).Normalize() * edgeDist;
+		goalStale = (targetGoalDist > targetPosDist);
+	} else {
+		closeGoal = KT1CloseInGoal(owner, targetErrPos, edgeDist);
+		goalStale = (closeGoal.SqDistance2D(owner->moveType->goalPos) > targetPosDist);
+	}
 
+	if (goalStale) {
 		// if the target is outside LOS, this goes to its approximate position (errPos != pos)
 		// otherwise it will move us to the exact target position which should fix issues with
 		// low-range (mainly melee) weapons
-		// KT1 hook: ORD-003 v3 R13, R18, as the first approach: the stopping distance, so the group rests there in an arc
-		SetGoal(targetErrPos - norm * std::max(kt1Ring, CalcTargetRadius(orderTarget, orderTarget->radius, edgeFactor * 0.8f)), owner->pos);
+		SetGoal(closeGoal, owner->pos);
 		if (lastCloseInTry < (gs->frameNum + MAX_CLOSE_IN_RETRY_TICKS)) {
 			if (tryOwnerRotation)
 				owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);
@@ -929,7 +1020,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		if (owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, true)) {
 			// StopMoveAndKeepPointing calls StopMove before KeepPointingTo
 			// but we want to call it *after* KeepPointingTo to prevent 4131
-			owner->moveType->KeepPointingTo(attackPos, owner->maxRange * 0.9f, true);
+			owner->moveType->KeepPointingTo(attackPos, owner->maxRange * KT1_ATTACK_REACH, true);
 			StopMove();
 		}
 
@@ -945,7 +1036,7 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 			continue;
 
 		if (owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false)) {
-			StopMoveAndKeepPointing(attackTgtInfo.groundPos, owner->maxRange * 0.9f, true);
+			StopMoveAndKeepPointing(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
 			return;
 		}
 
@@ -956,14 +1047,14 @@ void CMobileCAI::ExecuteGroundAttack(Command& c)
 		// hence it must be called as soon as we get in range
 		// and may not depend on what TryTargetRotate returns
 		// (otherwise we might never get a firing solution)
-		owner->moveType->KeepPointingTo(attackTgtInfo.groundPos, owner->maxRange * 0.9f, true);
+		owner->moveType->KeepPointingTo(attackTgtInfo.groundPos, owner->maxRange * KT1_ATTACK_REACH, true);
 	}
 
-	if (attackVec.SqLength2D() >= Square(owner->maxRange * 0.9f))
+	if (attackVec.SqLength2D() >= Square(owner->maxRange * KT1_ATTACK_REACH))
 		return;
 
 	owner->AttackGround(attackTgtInfo.groundPos, attackTgtInfo.isUserTarget, false);
-	StopMoveAndKeepPointing(attackPos, owner->maxRange * 0.9f, true);
+	StopMoveAndKeepPointing(attackPos, owner->maxRange * KT1_ATTACK_REACH, true);
 }
 
 void CMobileCAI::ExecuteAttack(Command& c)
@@ -1311,8 +1402,13 @@ bool CMobileCAI::GenerateAttackCmd()
 	if (owner->fireState == FIRESTATE_HOLDFIRE)
 		return false;
 
-	float  extraRadius = 200.0f * owner->moveState * owner->moveState;
-	float searchRadius = owner->maxRange + extraRadius;
+	// MOV-PAR M-9: an aircraft landed after going idle (M-1) does not take off to engage
+	if (const auto* air = dynamic_cast<const AAirMoveType*>(owner->moveType); air != nullptr && air->aircraftState == AAirMoveType::AIRCRAFT_LANDED)
+		return false;
+
+	// MOV-PAR M-9 (parity plan 3): an idle unit looks for targets only just beyond its reach (near the original's 1.05 x range),
+	// not maxRange + 200 x moveState^2 elmos: it fires from where it stands and never moves to engage (ExecuteObjectAttack)
+	float searchRadius = owner->maxRange * KT1_IDLE_TRACK;
 
 	int newAttackTargetId = -1;
 

@@ -78,11 +78,19 @@ Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig&
 	p.circleSpacing = amove.circle_spacing;
 	p.circleRadius = amove.circle_radius;
 	p.directPerCircle = amove.direct_per_circle;
+	p.leash = amove.leash_elmo;
+	p.pickEvery = amove.pick_every_s > 0 ? Rate::Every(amove.pick_every_s) : 0;
+	p.groupCap = amove.group_speed_cap != 0;
+	p.backToRoute = amove.back_to_route != 0;
+	for (int i = 0; i < 4; ++i) p.tierCap[i] = amove.tier_cap_elmo[i];
 	return p;
 }
 
 float GuardRadius(const Orders::DefFacts& def, const Params& p) {
-	return def.Armed() && def.primaryRange > 0 ? p.guardFactor * def.primaryRange : 0;
+	if (!def.Armed() || def.primaryRange <= 0) return 0;
+	const float g = p.guardFactor * def.primaryRange;
+	const float cap = p.tierCap[std::clamp(def.tier, 1, 4) - 1];   // MOV-PAR M-8: the tier's cap
+	return cap > 0 ? std::min(g, cap) : g;
 }
 
 StripShape ShapeFor(float guardRadius, const Params& p) {

@@ -208,6 +208,6 @@ KT1_CASE("ORD-GUARD-FIXTURE", "a fixture overlays values by the Lua's keys on a 
 		KT1_CHECK_MSG(SetValue(amove, key, 7), key);
 	KT1_CHECK(c.patrol.patrol_check_s == 7 && c.transport.drop_accuracy_mu == 7 && amove.stop_share == 7);
 	base.fixtures.push_back({"AM", {{"fight_stop_share", 3}}});
-	KT1_CHECK(WithFixture(AMoveConfig{}, base, "AM").stop_share == 3 && WithFixture(AMoveConfig{}, base, "").stop_share == 0.9f);
+	KT1_CHECK(WithFixture(AMoveConfig{}, base, "AM").stop_share == 3 && WithFixture(AMoveConfig{}, base, "").stop_share == 0.98f);
 	KT1_CHECK(!SetValue(c, "no_such", 1));
 }

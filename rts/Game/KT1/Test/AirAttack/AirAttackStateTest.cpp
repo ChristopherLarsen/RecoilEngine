@@ -17,6 +17,18 @@ KT1_CASE("AIRATTACK-RADIUS", "the goal circle shrinks as the unit drifts out") {
 	KT1_CHECK(AA::GoalRadius(100, 120, 0.25f) == 80);
 	KT1_CHECK(AA::GoalRadius(100, 300, 0.25f) == 25);
 }
+KT1_CASE("AIRATTACK-CIRCLE-ROLL", "MOV-PAR M-7: the circle radius stays in its band of the range, the height within its share") {
+	AA::Values v;
+	v.minShare = 0.51f;
+	v.maxShare = 0.69f;
+	v.airShare = 0.65f;
+	v.heightShare = 0.24f;
+	for (float draw = 0; draw < 1; draw += 0.125f) {
+		const float r = AA::CircleRadius(100, draw, false, v), h = AA::CircleHeight(50, draw, v);
+		KT1_CHECK(r >= 50 && r <= 70 && h >= 50 * 0.75f && h <= 50 * 1.25f);
+		KT1_CHECK(AA::CircleRadius(100, draw, true, v) < r);
+	}
+}
 KT1_CASE("AIRATTACK-PASS", "MOV-016 R4: a close pass, and the drawn factor") {
 	KT1_CHECK(AA::Passed(10, 11, 10) && !AA::Passed(10, 10, 10) && !AA::Passed(11, 12, 10));
 	KT1_CHECK(AA::Draw(0.5f, 3) == 2 && AA::Draw(0.9f, 1) == 1);

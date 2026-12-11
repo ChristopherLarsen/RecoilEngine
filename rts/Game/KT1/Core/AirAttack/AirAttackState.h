@@ -9,19 +9,22 @@
 
 namespace KT1::Core::AirAttack {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: MOV-PAR M-7 circles re-roll)
 constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame
 
 struct CircleDef {                     // a gunship def, elmos; below 0: none
-	float radius = 0, height = NONE, drift = NONE;
+	float range = 0, height = NONE;    // range: its weapons' reach; height: its attack height (none: its cruise height)
+	int32_t every = 1;                 // MOV-PAR M-7: steps between re-rolls, at least (at most twice this)
 	int32_t reacquire = 0;             // steps; 0: none
-	template<class A> void Walk(A& a) { a(radius, height, drift, reacquire); }
+	template<class A> void Walk(A& a) { a(range, height, every, reacquire); }
 };
 struct Circle {                        // a gunship
 	int32_t target = NONE, since = 0, nextAfter = NONE, diedAt = NONE, holdTarget = NONE, holdUntil = NONE;
 	float dir = 1, gx = 0, gz = 0;
 	bool ownGoal = false;              // its move type keeps our goal while it attacks
-	template<class A> void Walk(A& a) { a(target, since, nextAfter, diedAt, holdTarget, holdUntil, dir, gx, gz, ownGoal); }
+	float radius = 0, height = NONE;   // MOV-PAR M-7: the drawn circle radius and height (elmos)
+	int32_t rollAt = NONE;             // MOV-PAR M-7: the step of the next re-roll
+	template<class A> void Walk(A& a) { a(target, since, nextAfter, diedAt, holdTarget, holdUntil, dir, gx, gz, ownGoal, radius, height, rollAt); }
 };
 struct PassDef {                       // a winged attacker's def, elmos
 	float swing = 0, mult = 1, trigger = 0;
@@ -40,9 +43,10 @@ struct Pass {                          // a winged attacker
 	}
 };
 struct Values {
-	float lead = 0, driftSteps = 1, near = 0, minExtra = 0;   // lead: radians; near: of the radius, the smallest circle
+	float lead = 0, near = 0, minExtra = 0;                   // lead: radians; near: of the radius, the smallest circle
+	float minShare = 0, maxShare = 0, airShare = 1, heightShare = 0;   // MOV-PAR M-7: radius band of the range, x against aircraft; height +/-
 	int32_t period = 1, window = 0, idleEvery = 1;            // steps
-	template<class A> void Walk(A& a) { a(lead, driftSteps, near, minExtra, period, window, idleEvery); }
+	template<class A> void Walk(A& a) { a(lead, near, minExtra, minShare, maxShare, airShare, heightShare, period, window, idleEvery); }
 };
 struct State {
 	Values values;
@@ -57,6 +61,10 @@ struct State {
 float Side(float tx, float tz, float ux, float uz, float vx, float vz);
 // the radius the goal sits on before the lead angle's share: it shrinks as the unit drifts out and grows as it cuts in
 float GoalRadius(float radius, float distance, float near);
+// MOV-PAR M-7: the circle radius for a draw in [0, 1): the range times a share in the band (x airShare against an aircraft)
+float CircleRadius(float range, float draw, bool air, const Values& v);
+// MOV-PAR M-7: the circle height for a draw in [0, 1): the base height, up to heightShare of it either way
+float CircleHeight(float base, float draw, const Values& v);
 bool Passed(float minD, float d, float trigger);   // the distance rises again after its lowest point within the trigger
 float Draw(float random, float mult);              // R4: the break-off distance as a multiple, 1 to mult
 // a drop of the attack order is given back for this unit still

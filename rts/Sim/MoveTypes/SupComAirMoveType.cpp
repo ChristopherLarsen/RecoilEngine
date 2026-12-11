@@ -12,6 +12,11 @@
 #include <limits>
 
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/CategoryHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/SupComSimSwitch.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -57,7 +62,19 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(takeoffPeak),
 	CR_MEMBER(passRun),
 	CR_MEMBER(passRandomMult),
+	CR_MEMBER(landDescent),
+	CR_MEMBER(startTurnDist),
 	CR_MEMBER(passFactor),
+	CR_MEMBER(minSpeedShare),
+	CR_MEMBER(breakOffTrigger),
+	CR_MEMBER(breakOffDist),
+	CR_MEMBER(breakOffMult),
+	CR_MEMBER(engageDist),
+	CR_MEMBER(breakOffNearNew),
+	CR_MEMBER(combatState),
+	CR_MEMBER(combatUntil),
+	CR_MEMBER(turnFrames),
+	CR_MEMBER(combatHeight),
 
 	CR_MEMBER(horSpeed),
 	CR_MEMBER(idleStage),
@@ -76,6 +93,54 @@ CR_REG_METADATA(CSupComAirMoveType, (
 
 // an idle aircraft lands once it is lower than this above the ground (0.1 map units)
 static constexpr float LAND_HEIGHT = 0.1f * SQUARE_SIZE;
+// MOV-PAR M-1 (parity plan 3): the slowest idle descent, elmos per second (about 2.4 map units per second; near the original's floor)
+static constexpr float LAND_DESCENT_FLOOR = 2.4f * SQUARE_SIZE;
+// MOV-PAR M-1: the idle descent wants this share of the height left per tenth of a second (near the original's half)
+static constexpr float LAND_DESCENT_SHARE = 0.49f;
+// MOV-PAR M-1: the default start-turn distance, in footprint depths (near the original's 3)
+static constexpr float START_TURN_DEPTHS = 2.9f;
+// MOV-PAR M-1: a winged aircraft lowering onto its idle point keeps this share of its speed per frame (about 1.5 s to a near stop)
+static constexpr float LAND_SLOW_KEEP = 0.95f;
+
+// MOV-PAR M-5, M-6 (parity plan 3): the combat states of a winged attacker (values near the original's, never equal)
+CONFIG(bool, SupComAirCombat).defaultValue(true).description("supcom: winged aircraft engage by the parity combat states (MOV-PAR M-5, M-6: combat, tail chase, random turn phases, break-off, return to the map) in place of the fixed pass; 0 keeps the passes.");
+static bool AirCombatOn() { static const bool on = SupComSimSwitch::Get("SupComAirCombat", true); return on; }
+// aligned with the target within about 30 degrees
+static constexpr float COMBAT_ALIGN_COS = 0.866f;
+// continuous turning this long breaks off (frames; about 9.8 s)
+static constexpr int SUSTAINED_TURN_FRAMES = int(9.8f * GAME_SPEED);
+// a random turn phase lasts between these (frames; about 2.95 to 5.9 s)
+static constexpr int TURN_PHASE_MIN = int(2.95f * GAME_SPEED);
+static constexpr int TURN_PHASE_MAX = int(5.9f * GAME_SPEED);
+// back from outside the map until this far inside it (elmos; about 4.9 map units)
+static constexpr float RETURN_MARGIN = 4.9f * SQUARE_SIZE;
+// the engagement height against an aircraft is never below this share of the own cruise height
+static constexpr float COMBAT_HEIGHT_FLOOR = 0.49f;
+// the per-unit cruise height offset, up to this either way (elmos; about 0.98 map units)
+static constexpr float CRUISE_JITTER = 0.98f * SQUARE_SIZE;
+// terrain look-ahead: this many seconds of flight at top speed
+static constexpr float LOOK_AHEAD_SECONDS = 4.9f;
+
+// a fighter: every weapon targets aircraft only (the roster's air-only category)
+static bool AirOnlyWeapons(const UnitDef* ud)
+{
+	if (ud->weapons.empty())
+		return false;
+
+	for (const UnitDefWeapon& w: ud->weapons) {
+		const std::vector<std::string> cats = CCategoryHandler::Instance()->GetCategoryNames(w.onlyTargetCat);
+
+		if (cats.empty())
+			return false;
+
+		for (const std::string& c: cats) {
+			if (c != "air" && c != "AIR")
+				return false;
+		}
+	}
+
+	return true;
+}
 
 static float CustomParam(const UnitDef* ud, const char* key, float def)
 {
@@ -117,6 +182,11 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	landDecay = std::max(0.0f, CustomParam(ud, "supcom_air_land_decay", 0.0f)) / GAME_SPEED;
 	landHoldHeight = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_height", 0.0f));
 	landHoldFrames = std::max(0.0f, CustomParam(ud, "supcom_air_land_hold_time", 0.0f)) * GAME_SPEED;
+	landDescent = std::max(0.0f, CustomParam(ud, "supcom_air_land_descent", LAND_DESCENT_FLOOR)) / GAME_SPEED;
+	startTurnDist = CustomParam(ud, "supcom_air_start_turn_distance", -1.0f);
+	if (startTurnDist < 0.0f)
+		// the def's footprint depth (footprintz; zsize is in heightmap squares, SPRING_FOOTPRINT_SCALE per footprint unit)
+		startTurnDist = START_TURN_DEPTHS * std::max(1.0f, float(ud->zsize) / SPRING_FOOTPRINT_SCALE) * SQUARE_SIZE;
 
 	passSwing = std::max(0.0f, CustomParam(ud, "supcom_air_pass_swing", 0.0f));
 	maxBank = std::max(0.0f, CustomParam(ud, "supcom_air_max_bank", 0.0f)) * math::DEG_TO_RAD;
@@ -130,8 +200,20 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	passSpeedFactor = std::clamp(CustomParam(ud, "supcom_air_pass_speed_factor", 1.0f), 0.05f, 1.0f);
 	takeoffOvershoot = std::max(0.0f, CustomParam(ud, "supcom_air_takeoff_overshoot", 0.0f));
 
-	// the cruise height exactly as defined (the base class adds a random offset)
+	// MOV-PAR M-5, M-6: combat values by role
+	const bool fighter = AirOnlyWeapons(ud);
+	minSpeedShare = std::clamp(CustomParam(ud, "supcom_air_min_speed_share", fighter? 0.66f: 1.0f), 0.05f, 1.0f);
+	breakOffTrigger = std::max(0.0f, CustomParam(ud, "supcom_air_break_off_trigger", fighter? 14.7f: 19.6f)) * SQUARE_SIZE;
+	breakOffDist = std::max(0.0f, CustomParam(ud, "supcom_air_break_off_distance", fighter? 9.8f: 31.4f)) * SQUARE_SIZE;
+	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
+	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 49.0f)) * SQUARE_SIZE;
+	breakOffNearNew = (CustomParam(ud, "supcom_air_break_off_near_new", fighter? 0.0f: 1.0f) != 0.0f);
+
+	// the cruise height as defined (the base class adds its own random offset), and MOV-PAR M-5: a per-unit offset of up to
+	// about a map unit either way, one synced draw per aircraft (none for a cruise height too low to take it)
 	cruiseHeight = ud->wantedHeight;
+	if (cruiseHeight > 2.0f * CRUISE_JITTER)
+		cruiseHeight += (gsRNG.NextFloat() * 2.0f - 1.0f) * CRUISE_JITTER;
 	wantedHeight = cruiseHeight;
 	orgWantedHeight = cruiseHeight;
 }
@@ -243,6 +325,9 @@ void CSupComAirMoveType::UpdateIdle()
 	// arrived: hover in place, or circle the point (winged); the queue emptied during the last frame
 	idleStage = IDLE_WAIT;
 	idleFrame = gs->frameNum - 1;
+	// MOV-PAR M-1: no passes while idle (a pass in progress ends; the aircraft turns back to its idle point)
+	passOut = false;
+	passTurn = false;
 	// the waypoint step still steers to its point
 	if (owner->commandAI->commandQue.empty())
 		goalPos = owner->pos * XZVector;
@@ -381,6 +466,7 @@ void CSupComAirMoveType::UpdateFlight()
 {
 	const float3& pos = owner->pos;
 	const bool idle = (idleStage != IDLE_NONE);
+	const float prevHorSpeed = horSpeed;
 
 	float topSpeed = maxSpeed;
 
@@ -404,8 +490,24 @@ void CSupComAirMoveType::UpdateFlight()
 		const float3 toAim = (goalPos - pos) * XZVector;
 		const float aimDist = toAim.Length2D();
 
-		// passes: overshoot the aim point, run straight out to the swing distance, then turn back
-		if (passSwing > 0.0f) {
+		// MOV-PAR M-5, M-6: engaging a unit or a ground point, the combat states steer (in place of the passes)
+		bool combat = false;
+
+		if (AirCombatOn() && !idle && !luaAttackGoal && orbitRadius <= 0.0f && InAttackOrder()) {
+			const CUnit* target = AttackTarget();
+			const float3 tpos = (target != nullptr)? target->pos: float3(goalPos.x, ReferenceHeight(goalPos.x, goalPos.z), goalPos.z);
+			combat = UpdateCombat(tpos, target, topSpeed);
+		} else {
+			ResetCombat();
+		}
+
+		if (combat) {
+			passOut = false;
+			passTurn = false;
+		}
+
+		// passes: overshoot the aim point, run straight out to the swing distance, then turn back (never while idle: MOV-PAR M-1)
+		if (passSwing > 0.0f && !idle && !combat) {
 			if (passOut) {
 				passOut = (aimDist < ((passRun > 0.0f)? passRun: passSwing) * passFactor);
 				passTurn = !passOut;
@@ -424,7 +526,7 @@ void CSupComAirMoveType::UpdateFlight()
 		// heading is back within 20 degrees of the aim (a smaller turning circle: radius = speed / turn rate)
 		// an internal move leg (a break-off the game inserted, e.g. mov_air_pass) counts as the run-out: the factor applies on
 		// it, and the turn back after it is a pass turn
-		const bool internalLeg = (passSpeedFactor < 1.0f && InInternalMove());
+		const bool internalLeg = (passSpeedFactor < 1.0f && InInternalMove() && !combat);
 		if (passLeg && !internalLeg)
 			passTurn = true;
 		passLeg = internalLeg;
@@ -444,11 +546,17 @@ void CSupComAirMoveType::UpdateFlight()
 			const float k = std::clamp((aimDist - orbitRadius) / orbitRadius * 2.0f, -1.0f, 3.0f);
 			const float3 want = tangent + radial * k;
 			wantedHeading = GetHeadingFromVector(want.x, want.z);
-		} else if (!passOut && aimDist > 1.0f)
+		} else if (!combat && !passOut && aimDist > 1.0f)
 			wantedHeading = GetHeadingFromVector(toAim.x, toAim.z);
 
 		dir = GetVectorFromHeading(owner->heading);
 		horSpeed = topSpeed - (topSpeed - horSpeed) * math::exp(-riseRate);
+
+		// MOV-PAR M-1: lowering to land, a winged aircraft slows onto its idle point (no longer only along its heading)
+		if (idleStage >= IDLE_LOWER) {
+			horSpeed = std::min(prevHorSpeed * LAND_SLOW_KEEP, aimDist * (1.0f - LAND_SLOW_KEEP));
+			dir = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
+		}
 	} else {
 		// exponential approach to the top speed, and to rest at the goal
 		const float target = idle? 0.0f: topSpeed;
@@ -476,12 +584,18 @@ void CSupComAirMoveType::UpdateFlight()
 
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && idleLandDelay >= 0.0f && !dontLand && autoLand && QueueIdle(owner)) {
-		if ((gs->frameNum - idleFrame) >= idleLandDelay) {
-			// the lowering starts exactly at the end of the delay
-			idleStage = IDLE_LOWER;
-			idleFrame = idleFrame + int(idleLandDelay);
-			idleHeight = std::max(0.0f, pos.y - ref);
-			SetState(AIRCRAFT_LANDING);
+		// MOV-PAR M-1: only within the start-turn distance of the idle point (a winged aircraft circles back to it)
+		if ((gs->frameNum - idleFrame) >= idleLandDelay && goalDist <= startTurnDist) {
+			if (!CanLandAt(winged? goalPos: pos)) {
+				// MOV-PAR M-1: no room (or water it cannot float on): wait the delay again, then retry
+				idleFrame = gs->frameNum;
+			} else {
+				// the lowering starts at the end of the delay (or once back near the point)
+				idleStage = IDLE_LOWER;
+				idleFrame = std::max(idleFrame + int(idleLandDelay), gs->frameNum - 1);
+				idleHeight = std::max(0.0f, pos.y - ref);
+				SetState(AIRCRAFT_LANDING);
+			}
 		}
 	}
 
@@ -528,7 +642,16 @@ void CSupComAirMoveType::UpdateFlight()
 				wh = std::max(0.0f, wh - attackDip);
 		}
 
-		newY = pos.y + std::clamp((ref + wh) - pos.y, -downRate, climbRate);
+		// MOV-PAR M-5: engaging an aircraft, its cruise height (never below about half the own)
+		if (combatHeight >= 0.0f && !inTransport)
+			wh = combatHeight;
+
+		// MOV-PAR M-5: climb early for terrain up to about 5 s of flight ahead (not under a transport order: it lowers onto its spot)
+		float aheadRef = ref;
+		if (!inTransport && horSpeed > 0.0f && dir.SqLength2D() > 0.0f)
+			aheadRef = std::max(ref, LookAheadRef(dir, winged? (maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS): std::min(goalDist, maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS)));
+
+		newY = pos.y + std::clamp((aheadRef + wh) - pos.y, -downRate, climbRate);
 	}
 
 	// never below the reference height
@@ -536,8 +659,165 @@ void CSupComAirMoveType::UpdateFlight()
 	ApplyStep(step);
 }
 
+void CSupComAirMoveType::ResetCombat()
+{
+	combatState = ACS_NONE;
+	combatUntil = -1;
+	turnFrames = 0;
+	combatHeight = -1.0f;
+}
+
+bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed)
+{
+	const float3& pos = owner->pos;
+	const int now = gs->frameNum;
+
+	const float3 d = tpos - pos;
+	const float dist = d.Length();
+	const float hdist = d.Length2D();
+
+	const bool airTarget = (target != nullptr && target->IsInAir());
+
+	// beyond the engage distance: plain steering at the target (a break-off or the return to the map runs on)
+	if (dist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
+		ResetCombat();
+		return false;
+	}
+
+	const float3 fwd = GetVectorFromHeading(owner->heading);
+	const float3 hdir = (hdist > 0.0f)? ((d * XZVector) / hdist): fwd;
+	const float hdot = hdir.dot(fwd);
+
+	const float mapX = mapDims.mapx * SQUARE_SIZE;
+	const float mapZ = mapDims.mapy * SQUARE_SIZE;
+	const auto inMap = [&](float m) { return (pos.x >= m && pos.z >= m && pos.x <= mapX - m && pos.z <= mapZ - m); };
+
+	bool decide = !(combatState == ACS_RETURN && !inMap(RETURN_MARGIN));
+
+	if (decide && airTarget && !inMap(0.0f)) {
+		combatState = ACS_RETURN;
+		decide = false;
+	}
+
+	if (decide) {
+		const bool breakOff =
+			(combatState == ACS_COMBAT && dist < breakOffTrigger) ||
+			(breakOffNearNew && combatState == ACS_NONE && hdist < breakOffDist) ||
+			(combatState == ACS_NORMAL_TURN && hdot < 0.0f) ||
+			(turnFrames > SUSTAINED_TURN_FRAMES);
+
+		if (breakOff) {
+			// straight on for a random time: from the break-off distance at top speed to that times the random factor
+			const int minFrames = int(std::ceil(breakOffDist / std::max(maxSpeed, 1e-3f)));
+			const int maxFrames = std::max(minFrames + 1, int(minFrames * breakOffMult));
+			combatState = ACS_BREAK_OFF;
+			combatUntil = now + minFrames + int(gsRNG.NextInt(maxFrames - minFrames));
+			decide = false;
+		}
+	}
+
+	if (decide) {
+		const bool aligned = (hdot > ((combatState == ACS_TURN)? 0.0f: COMBAT_ALIGN_COS));
+		const bool timed = (combatUntil >= now);
+
+		if (timed && (!aligned || combatState == ACS_BREAK_OFF)) {
+			// the current timed state runs on
+		} else if (!aligned) {
+			bool roll = true;
+
+			// a tail chase whose target swung behind re-rolls; other states keep on until their time is up
+			if (timed || combatState == ACS_NORMAL_TURN) {
+				const float dot3 = (dist > 0.0f)? (d.dot(fwd) / dist): 0.0f;
+				roll = (dot3 < 0.0f && combatState >= ACS_NORMAL_TURN && combatState <= ACS_REALIGN);
+			}
+
+			if (roll) {
+				combatState = ACS_TURN + int(gsRNG.NextInt(3));
+				combatUntil = now + TURN_PHASE_MIN + int(gsRNG.NextInt(TURN_PHASE_MAX - TURN_PHASE_MIN));
+			}
+		} else {
+			combatState = ACS_COMBAT;
+
+			// a moving aircraft flying the same way: tail chase
+			if (airTarget && target->speed.SqLength() > 0.0f && target->frontdir.dot(fwd) > 0.0f)
+				combatState = ACS_NORMAL_TURN;
+		}
+	}
+
+	// engaging an aircraft: its cruise height, never below about half the own
+	combatHeight = airTarget? std::max(target->unitDef->wantedHeight, cruiseHeight * COMBAT_HEIGHT_FLOOR): -1.0f;
+
+	const float maxSpd = topSpeed;
+	const float minSpd = std::min(maxSpd, maxSpeed * minSpeedShare);
+	float3 aim = d;
+
+	switch (combatState) {
+		case ACS_COMBAT: {
+		} break;
+		case ACS_NORMAL_TURN: {
+			// close at the distance per second, no slower than the min speed
+			if (airTarget && target->speed.SqLength() > 0.0f)
+				topSpeed = std::clamp(dist / GAME_SPEED, minSpd, maxSpd);
+		} break;
+		case ACS_TURN:
+		case ACS_TURN_B: {
+			turnFrames += 1;
+			topSpeed = minSpd;
+		} break;
+		case ACS_REALIGN: {
+			turnFrames += 1;
+		} break;
+		case ACS_BREAK_OFF: {
+			turnFrames = 0;
+			aim = fwd;
+		} break;
+		case ACS_RETURN: {
+			turnFrames = 0;
+			aim = float3(mapX * 0.5f, 0.0f, mapZ * 0.5f) - pos;
+		} break;
+		default: {
+			// ACS_NONE: straight at the target (the decision above always sets a state)
+		} break;
+	}
+
+	if (aim.SqLength2D() > 1.0f)
+		wantedHeading = GetHeadingFromVector(aim.x, aim.z);
+
+	return true;
+}
+
+float CSupComAirMoveType::LookAheadRef(const float3& dir, float reach) const
+{
+	const float3& pos = owner->pos;
+	const float3 flat = dir * XZVector;
+	const float len = flat.Length2D();
+
+	if (len <= 0.0f || reach <= 0.0f)
+		return ReferenceHeight(pos.x, pos.z);
+
+	const float3 u = flat / len;
+	float h = 0.0f;
+
+	// two samples: half way and the full reach
+	for (const float s: {0.5f, 1.0f}) {
+		const float3 p = pos + u * (reach * s);
+		h = std::max(h, ReferenceHeight(p.x, p.z));
+	}
+
+	return h;
+}
+
 float CSupComAirMoveType::UpdateIdleHeight()
 {
+	// MOV-PAR M-1: a descent speed per frame: a share of the height left, between the descent floor and the climb rate
+	// (idleHeight is then the height left, updated each frame)
+	if (landDescent > 0.0f && landHoldHeight <= 0.0f) {
+		const float want = idleHeight * LAND_DESCENT_SHARE * (10.0f / GAME_SPEED);
+		const float fall = std::clamp(want, landDescent, std::max(landDescent, climbRate));
+		idleHeight = std::max(0.0f, idleHeight - fall);
+		return idleHeight;
+	}
+
 	// the whole lowering is one curve in time from its start: exponential, optionally interrupted by a hold
 	const float t = gs->frameNum - idleFrame;
 
