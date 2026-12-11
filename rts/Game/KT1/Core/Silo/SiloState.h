@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: the split fields, 07-078)
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
@@ -47,9 +47,12 @@ struct Def {
 	std::optional<float> abmRange;
 	int32_t abmPeriod = 1;
 	float abmSpeed = 0;
+	// a tactical missile that splits when intercepted (07-078)
+	std::optional<float> splitDamage, splitRadius;
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
-			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed);
+			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
+			splitDamage, splitRadius);
 	}
 };
 // the engine-wide values (gamedata/spc_core.lua V.engine)
@@ -79,14 +82,14 @@ struct Aim {
 struct Missile {
 	int32_t kind = 0, dead = 0, owner = 0, team = 0, ally = 0, def = 0;
 	float x = 0, y = 0, z = 0, sx = 0, sz = 0, dist = 0, gx = 0, gz = 0;
-	bool hasG = false, redirected = false;
+	bool hasG = false, redirected = false, splitChild = false;
 	int32_t orderFrame = 0, launchFrame = 0, hitFrame = 0, deadFrame = 0, icpt = 0, icptFrame = 0, target = -1;   // DESIGN: -1 none
 	float icptX = 0, icptZ = 0;
 	std::optional<Aim> aim;
 	std::optional<Shot> shot;
 	std::map<int32_t, int32_t> engageable;   // defence -> the frame the missile became engageable by it
 	template<class A> void Walk(A& a) {
-		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
+		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
 			target, icptX, icptZ, aim, shot, engageable);
 	}
 	bool Alive() const { return dead == 0; }
@@ -143,6 +146,9 @@ float Dist(float ax, float az, float bx, float bz);
 int32_t Frames(float seconds, float fps);                    // Lua math.floor(s * FPS + 0.5)
 void PositionAt(const Missile& m, int32_t f, float& x, float& z);
 void Velocity(const Missile& m, float& vx, float& vz);       // elmos a step
+// 07-078: the three ground-bound children a tactical missile leaves at (mx, mz) when shot down; empty unless tactical
+// with split damage and not itself a split child. Speed in MU a second; mu elmos a MU (1: the points already are MU).
+std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_t frame, float mx, float mz, float speed, float fps, float mu = 1.0f);
 std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6 R10, in delivery order
 // steps an interceptor needs to cover d elmos from speed v (map units a second)
 float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);
