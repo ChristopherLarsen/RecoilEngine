@@ -60,6 +60,7 @@ public:
 			}
 		}
 		system = std::make_unique<EconomyRules::System>();
+		system->defsConfig = &config;
 	}
 
 	void PushLua(lua_State* L) override { EconomyRules::PushEconomyRulesBridge(L); }

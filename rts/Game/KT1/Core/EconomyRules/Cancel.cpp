@@ -99,7 +99,9 @@ bool Cancels::DecayOne(UnitId unit, World& world) {
 	const DefInput* d = Def(world.Def(unit));
 	if (d == nullptr || d->factory) return false;                         // port 10-089: abandoned mobile units decay too
 	flags[Index(Flag::Abandoned)].insert(unit);
-	const float build = std::max(0.0f, h.build - settings.decayPerSecond * settings.decaySteps / settings.stepsPerSecond);
+	// port 02-110
+	const float rate = h.build < d->fastBelow ? std::max(d->fastPerSecond, settings.decayPerSecond) : settings.decayPerSecond;
+	const float build = std::max(0.0f, h.build - rate * settings.decaySteps / settings.stepsPerSecond);
 	world.Decay(unit, std::min(h.health, build * h.maxHealth), build);
 	return true;
 }

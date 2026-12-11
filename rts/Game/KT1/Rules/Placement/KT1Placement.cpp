@@ -53,6 +53,7 @@
 #include "Game/KT1/Core/Placement/PlacementSave.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
@@ -246,6 +247,7 @@ void PlacementRule::ReadDefs() {
 	const int n = unitDefHandler->NumUnitDefs();
 	defs.assign(static_cast<size_t>(n) + 1, DefRow{});
 	structures = 0;
+	hydroPoints = MatchFacts::MapHydroPoints();
 	for (int id = 1; id <= n; ++id) {
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
 		if (ud == nullptr) continue;
@@ -269,6 +271,7 @@ void PlacementRule::ReadDefs() {
 		d.placeX = px;
 		d.placeZ = pz;
 		d.buildDistance = ud->buildDistance;
+		d.hydro = ud->name.find("_hydro_") != std::string::npos;
 		if (const std::string to = Param(*ud, "eco_upgrade_to"); !to.empty()) {
 			if (const UnitDef* t = unitDefHandler->GetUnitDefByName(to); t != nullptr) d.upgradeTo = t->id;
 		}
@@ -346,18 +349,28 @@ bool PlacementRule::OnPoint(float x, float z, float hx, float hz, bool fine) con
 	return P::Find(placementState.points, P::Around(sx, sz, P::Half{hx, hz}), placementState.pointCell) >= 0;
 }
 
+bool PlacementRule::OnHydro(float x, float z, float hx, float hz, bool fine) const {
+	const float cell = config.cell_elmos;
+	float sx = 0, sz = 0;
+	P::Snap(x, z, P::Half{hx, hz}, cell, fine, sx, sz);
+	return P::Find(hydroPoints, P::Around(sx, sz, P::Half{hx, hz}), cell) >= 0;
+}
+
 // ---------------------------------------------------------------------- the check (GG.Placement.Check)
 P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known) {
 	const bool listed = builder == nullptr || Listed(*builder, def);
 	float bx = 0, bz = 0;
-	return P::CheckSite(defs[def].kind, x, z, facing, listed, siteValues,
+	P::Kind kind = defs[def].kind;
+	const bool hydro = defs[def].hydro && !hydroPoints.empty();
+	if (hydro) kind.depositOnly = true;
+	return P::CheckSite(kind, x, z, facing, listed, siteValues,
 		[](float hx, float hz) { return CGround::GetHeightReal(hx, hz); },
 		[&](float sx, float sz) {
 			const CUnit* o = Occupant(def, sx, sz, facing, known ? team : -1);
 			if (o != nullptr) placementState.lastOccupant = o->id;
 			return o != nullptr;
 		},
-		[&](float ox, float oz, float hx, float hz, bool fine) { return OnPoint(ox, oz, hx, hz, fine); }, bx, bz);
+		[&](float ox, float oz, float hx, float hz, bool fine) { return hydro ? OnHydro(ox, oz, hx, hz, fine) : OnPoint(ox, oz, hx, hz, fine); }, bx, bz);
 }
 
 // the team rules params build_refused and build_refused_frame, the log; check: the refusal column only

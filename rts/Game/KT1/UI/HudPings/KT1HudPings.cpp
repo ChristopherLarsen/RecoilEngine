@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudPings, pings and named markers (UI-SPEC 6.11): the keys that send them and the marks of the player's side.
+// The marker key over a selected unit of mine names that unit instead (port 02-089).
 // The rules are Relations' (rate, cap, IDs, renewal); nothing is sent in a replay, as an observer or for another army (PING-GUARD).
 //
 // Replaces:   code/LuaUI/Widgets/hud_pings.lua
@@ -110,6 +111,13 @@ private:
 	bool Marker() {                                // the name dialog, over one of my markers the rename dialog
 		const auto at = CanSend() ? Cursor() : std::nullopt;
 		if (!at) return false;
+		const auto m = U::Mouse();
+		if (const auto over = U::UnitAt(static_cast<int>(m.x), static_cast<int>(m.y)); over && U::Selected(*over) && U::TeamOf(*over) == M::MyTeam()) {
+			asked = "unm:" + std::to_string(*over) + ":";   // 02-089: over a selected unit of mine the key names the unit
+			edited = 0;
+			Call("WG.hudNative.Prompt", {std::string("Unit name:"), std::string(NAME), std::string("named")});
+			return true;
+		}
 		std::optional<int> near;
 		float best = PICK * PICK;
 		for (const auto& [id, m]: markers[M::MyTeam()]) {

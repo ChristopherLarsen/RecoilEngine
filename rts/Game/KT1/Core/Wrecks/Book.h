@@ -94,6 +94,7 @@ private:
 	int CargoSteps() const;
 	void Add(const Wreck& wreck);
 	void Record(int unit, Made kind, int feature = NONE);
+	void Cap(int newest, World& world);
 	void StartWheel(int step);   // empty, its last step taken `step`
 	void Collect();
 	void StartWreck(int32_t seq, World& world);

@@ -64,6 +64,7 @@ struct DefRow {
 	float placeX = 0, placeZ = 0;
 	int upgradeTo = -1;
 	float buildDistance = 0;
+	bool hydro = false;   // a hydrocarbon plant: only on a hydrocarbon spot, where the map has any (port 02-064/066)
 };
 
 using P::Blocking;
@@ -120,6 +121,8 @@ private:
 	const CUnit* StructureIn(const P::Rect& r, int except, int knower, int assistDef, float ax, float az) const;
 	const CUnit* Occupant(int def, float x, float z, int facing, int knower) const;
 	bool OnPoint(float x, float z, float hx, float hz, bool fine) const;
+	bool OnHydro(float x, float z, float hx, float hz, bool fine) const;
+	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h
 	P::Reason Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known);
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);

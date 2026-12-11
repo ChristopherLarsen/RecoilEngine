@@ -140,7 +140,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	if (overkill > values.overkillLimit) return Outcome::Overkill;
 	const float build = u.progress;
 	if (build < values.minBuilt) return Outcome::HalfBuilt;
-	if (build < 1 && (def.structure || death.inFactory)) return Outcome::UnfinishedStructure;
+	if (build < 1 && def.structure) return Outcome::UnfinishedStructure;
 	if (build < 1 && def.tier >= GIANT_TIER) return Outcome::UnfinishedGiant;
 	// the factor of a whole tier the list holds, else 1
 	const float tier = GIANT_TIER < def.tier ? GIANT_TIER : def.tier;
@@ -252,6 +252,30 @@ float Book::FeatureDamaged(int feature, float damage, bool byWeapon, World& worl
 	const float share = f.health > 0 ? health / f.health : 0.0f;    // REQ ECO-009 R5
 	world.Shrink(feature, f.metal * share, f.energy * share, f.maxMetal, f.maxEnergy);
 	return damage;
+}
+
+// port 02-041: over the cap the wreck worth least goes (then the lowest id), never the one just placed
+void Book::Cap(int newest, World& world) {
+	if (settings.maxWrecks <= 0) return;
+	int count = 0;
+	for (const uint8_t f : ours) count += f;
+	while (count > settings.maxWrecks) {
+		int least = NONE;
+		float worth = 0;
+		for (int id = 0; id < static_cast<int>(ours.size()); ++id) {
+			if (id == newest || !Ours(id)) continue;
+			const FeatureFacts f = world.Feature(id);
+			const float metal = f.valid ? f.metal : 0.0f;
+			if (least == NONE || metal < worth) {
+				least = id;
+				worth = metal;
+			}
+		}
+		if (least == NONE) return;
+		FeatureDestroyed(least);
+		world.Remove(least);
+		--count;
+	}
 }
 
 void Book::FeatureDestroyed(int feature) {

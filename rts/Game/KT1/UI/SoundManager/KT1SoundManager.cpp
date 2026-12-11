@@ -34,6 +34,8 @@ constexpr float CHECK = 0.25f;             // DESIGN: seconds between the looks 
 constexpr float SHOT_GAP = 1.0f, CAP_GAP = 60.0f;   // DESIGN: without the roster's own values
 constexpr float SUMMARY = 10.0f;           // DESIGN: seconds between the debug lines
 constexpr int RIGHT = 16;                  // DESIGN: the order option's coded bit
+constexpr float HUM_REACH = 1500.0f;       // DESIGN (port 02-013): elmos from the camera
+constexpr size_t HUM_MOST = 2;             // DESIGN: structures heard at once
 constexpr int AMOVE = 39404;               // DESIGN: the game's attack-move
 constexpr int VOLUME_MOST = 100;           // DESIGN: per cent
 constexpr int PARENTS = 3;                 // DESIGN: a click's element and two above it
@@ -153,6 +155,7 @@ protected:
 		player.Ambience(now);
 		MoveLoops(now);
 		BuildLoops(now);
+		IdleLoops(now);
 		Subtitles();
 		if (player.debug && now - summary > SUMMARY) {
 			summary = now;
@@ -398,6 +401,24 @@ private:
 		}
 	}
 
+	// port 02-013: the nearest own structures that run an economy hum while the camera is close
+	void IdleLoops(float now) {
+		if (now < idleLook) return;
+		idleLook = now + C::LOOP_MIN;
+		const auto camera = HudMarks::CameraPos();
+		std::vector<C::Worker> near;
+		for (const int unit: U::OfTeam(M::MyTeam())) {
+			const auto u = SoundReads::Unit(unit);
+			const auto* d = u ? U::Find(u->def) : nullptr;
+			if (d == nullptr || !d->immobile || (d->energyMake <= 0.0f && d->energyUpkeep <= 0.0f && d->extracts <= 0.0f) || working.contains(unit)) continue;
+			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
+			const float distance = x * x + y * y + z * z;
+			if (distance < HUM_REACH * HUM_REACH) near.push_back({unit, distance});
+		}
+		for (const int unit: C::LoopDue(idleNext, std::move(near), now, HUM_MOST))
+			idleNext[unit] = C::NextPass(now, player.Play("idle_loop", {unit, 0, -1, {}}).value_or(1.0f));   // DESIGN: a dropped pass
+	}
+
 	std::string Caption(const std::string& key) const {
 		const auto found = captions.find(key);
 		return found == captions.end() ? std::string() : found->second;
@@ -430,7 +451,8 @@ private:
 	std::vector<Sounds::Voice> lines;
 	std::map<std::string, std::string> captions;
 	std::vector<std::string> steps;            // the tutorial's
-	std::map<int, float> loops, buildNext;     // unit -> its next pass
+	std::map<int, float> loops, buildNext, idleNext;   // unit -> its next pass
+	float idleLook = 0.0f;
 	std::set<int> working, selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
 	C::Modals modals;

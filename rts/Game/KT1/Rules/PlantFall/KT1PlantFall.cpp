@@ -172,6 +172,17 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 	}
 }
 
+// port 02-043: the trunk topples over TOPPLE_S seconds, gathering speed
+static constexpr float TOPPLE_S = 0.9f;   // DESIGN
+static void Tip(CFeature& t, const PF::Fallen& s, float tip, float k) {
+	float3 angles;                     // about x tips along z, about z along x: the top ends up along (ux, uz)
+	angles[CMatrix44f::ANGLE_P] = tip * k * s.uz;
+	angles[CMatrix44f::ANGLE_Y] = 0;
+	angles[CMatrix44f::ANGLE_R] = -tip * k * s.ux;
+	t.SetDirVectorsEuler(angles);
+	t.UpdateTransform(t.pos, true);
+}
+
 void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	CFeature* t = At(id);
 	if (t == nullptr || state.fallen.count(id) != 0) return;
@@ -190,12 +201,6 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 		s.noFire = true;
 		s.noFireAt = f;
 	}
-	float3 angles;                     // about x tips along z, about z along x: the top ends up along (ux, uz)
-	angles[CMatrix44f::ANGLE_P] = v.tip * uz;
-	angles[CMatrix44f::ANGLE_Y] = 0;
-	angles[CMatrix44f::ANGLE_R] = -v.tip * ux;
-	t->SetDirVectorsEuler(angles);
-	t->UpdateTransform(t->pos, true);
 	SetShots(*t, false);               // R7: shots pass a fallen plant
 	state.sinking.push_back(id);
 	state.fell = state.fell + 1;
@@ -327,6 +332,11 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 			LuaRulesParams::Param& p = t->modParams["plant_can_ignite"];
 			p.los = Doors::PUBLIC;
 			p.value.emplace<float>(0.0f);
+		}
+		const float toppled = static_cast<float>(f - s.at) / (TOPPLE_S * state.values.stepsPerSecond);
+		if (toppled < 1.0f + static_cast<float>(state.values.sinkEvery) / (TOPPLE_S * state.values.stepsPerSecond)) {
+			const float k = std::min(toppled, 1.0f);
+			Tip(*t, s, state.values.tip, k * k);
 		}
 		if (f >= s.sinkAt) {
 			t->moveCtrl.enabled = true;

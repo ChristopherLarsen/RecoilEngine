@@ -1,0 +1,236 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Lifecycle (version 1). Small things that happen over a unit's life.
+//
+// Switch:     mod option kt1_lifecycle = 1 (default) / 0 / check
+// Config:     data/kt1/lifecycle.json (LifecycleConfig.h)
+// Events:     UnitFinished
+// Hooks:      UnitDestroyed (who was repairing it, asked while the orders still stand)
+// Allow:      AllowCommand: an activating unit takes no order from a player
+// State:      rebuild orders due next step; the step each activating unit is released
+// Rule:       02-069 a finished weapon structure turns toward the highest-value enemy it knows of in reach, else the map
+//             centre; long artillery faces the centre in quarter turns; an oblong one only turns half round.
+//             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
+//             02-098 a ground unit on a listed terrain type gains or loses health.
+//             02-120 a listed structure on land leans with the slope it stands on.
+//             02-099 a unit counts its kills (rules param kills).
+//             02-116 a listed unit cannot be selected or ordered for some seconds after it is finished.
+// Determinism: units in active-list or id order; std::map by id.
+// Doc:        game-build docs/engine/rules/lifecycle.md
+
+#include "LifecycleConfig.h"
+
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/AllowChain.h"
+#include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/KT1Register.h"
+#include "Lua/LuaRulesParams.h"
+#include "Map/MapInfo.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "System/SpringMath.h"
+
+#include <algorithm>
+#include <map>
+#include <vector>
+
+namespace KT1 {
+namespace {
+
+using Core::SimHost::Event;
+using Core::SimHost::EventType;
+using Core::SimHost::MaskOf;
+using Core::SimHost::Phase;
+namespace LC = Core::Lifecycle;
+
+constexpr const char* NAME = "Lifecycle";
+constexpr int QUARTER_TURN = 16384;   // DESIGN: engine heading units
+constexpr int HALF_TURN = 32768;      // DESIGN: engine heading units
+constexpr float MIDDLE = 0.5f;        // DESIGN: halfway across the map
+constexpr int TYPE_CELL = SQUARE_SIZE * 2;   // DESIGN: the type map is at half resolution
+
+std::string CodeOf(const UnitDef& def) {
+	const auto it = def.customParams.find("eco_code");
+	return it != def.customParams.end() ? it->second : def.name;
+}
+
+class Lifecycle : public Rule {
+public:
+	Lifecycle() : Rule({NAME, 1, true, "", true, true}) {}
+
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		return Data::ParseInto(text, strictness, config);
+	}
+
+	void ConfigValues(Data::Values& v) const override {
+		v.Add("aim_min_radius", config.aim_min_radius);
+		v.Add("aim_range_factor", config.aim_range_factor);
+		v.Add("terrain_period_s", config.terrain_period_s);
+	}
+
+	void Start() override {
+		rebuilds.clear();
+		locked.clear();
+		terrainEvery = Core::Rate::Every(config.terrain_period_s);
+		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
+		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* by, int) {
+			Count(u, by);
+			if (config.rebuild) Died(u);
+		});
+		if (!config.activation.empty()) {
+			AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command&, int, bool fromSynced, bool, Faked) {
+				return fromSynced || locked.count(u->id) == 0;
+			});
+		}
+	}
+
+private:
+	struct Rebuild {
+		int builder;
+		int def;
+		float3 pos;
+		int facing;
+	};
+
+	void Step(const SimContext& c) {
+		for (const Rebuild& r : rebuilds) {
+			Command cmd(CMD_INSERT, ALT_KEY);   // at the front
+			cmd.PushParam(0);
+			cmd.PushParam(-r.def);
+			cmd.PushParam(0);
+			cmd.PushPos(r.pos);
+			cmd.PushParam(r.facing);
+			c.Order(r.builder, cmd);
+		}
+		rebuilds.clear();
+		c.events.ForEachRaised([this, &c](const Event& e) {
+			CUnit* u = unitHandler.GetUnit(e.id);
+			if (u == nullptr || u->isDead) return;
+			Face(c, *u);
+			Tilt(c, *u);
+			Lock(c, *u);
+		});
+		Release(c);
+		if (!config.terrain_health.empty() && terrainEvery > 0 && c.frame % terrainEvery == 0) Terrain(c);
+	}
+
+	void Face(const SimContext& c, CUnit& u) {
+		const UnitDef& def = *u.unitDef;
+		if (!def.IsImmobileUnit()) return;
+		const std::string code = CodeOf(def);
+		const bool centre = LC::OfFamily(code, config.centre_families);
+		if (!centre && !LC::OfFamily(code, config.aim_families)) return;
+
+		float3 at(mapDims.mapx * SQUARE_SIZE * MIDDLE, u.pos.y, mapDims.mapy * SQUARE_SIZE * MIDDLE);
+		if (!centre) {
+			const bool air = LC::OfFamily(code, config.air_families);
+			const float radius = std::max(config.aim_min_radius, u.maxRange * config.aim_range_factor);
+			float best = 0.0f;
+			for (const CUnit* e : unitHandler.GetActiveUnits()) {
+				if (e->isDead || e->unitDef->canfly != air || teamHandler.Ally(u.allyteam, e->allyteam)) continue;
+				if (e->team == teamHandler.GaiaTeamID() || e->pos.SqDistance2D(u.pos) > radius * radius) continue;
+				const auto seen = e->losStatus[u.allyteam];
+				if ((seen & (LOS_INLOS | LOS_INRADAR | LOS_PREVLOS)) == 0) continue;
+				// an identified enemy counts by its worth, a bare radar blip as 1
+				const float worth = (seen & (LOS_INLOS | LOS_PREVLOS)) != 0 ? std::max(1.0f, e->unitDef->cost.metal) : 1.0f;
+				if (worth >= best) {
+					best = worth;
+					at = e->pos;
+				}
+			}
+		}
+		const int step = def.xsize != def.zsize ? HALF_TURN : (centre ? QUARTER_TURN : 0);
+		const short heading = LC::SnapHeading(u.heading, GetHeadingFromVector(at.x - u.pos.x, at.z - u.pos.z), step);
+		c.Write([&u, heading]() { u.SetHeading(heading, !u.upright, false, 0.0f); });   // KT1 lint: allow direct-write inside c.Write
+	}
+
+	// 02-120: a structure that does not level its ground leans with it
+	void Tilt(const SimContext& c, CUnit& u) {
+		if (!u.unitDef->IsImmobileUnit() || u.IsInWater() || !LC::OfFamily(CodeOf(*u.unitDef), config.slope_families)) return;
+		c.Write([&u]() {
+			u.upright = false;                      // KT1 lint: allow direct-write inside c.Write
+			u.SetHeading(u.heading, true, false, 0.0f);   // KT1 lint: allow direct-write inside c.Write
+		});
+	}
+
+	// 02-099: each unit keeps its own kill count
+	void Count(const CUnit* dead, const CUnit* by) {
+		if (dead == nullptr || by == nullptr || dead->beingBuilt || teamHandler.Ally(by->allyteam, dead->allyteam)) return;
+		CUnit* u = unitHandler.GetUnit(by->id);
+		if (u == nullptr) return;
+		LuaRulesParams::Param& p = u->modParams["kills"];
+		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;
+		const float* had = std::get_if<float>(&p.value);
+		p.value.emplace<float>((had != nullptr ? *had : 0.0f) + 1.0f);
+	}
+
+	void Died(const CUnit* dead) {
+		if (dead == nullptr || dead->beingBuilt || !dead->unitDef->IsImmobileUnit()) return;
+		for (const CUnit* b : unitHandler.GetActiveUnits()) {
+			if (b == dead || b->isDead || !b->unitDef->builder || !teamHandler.Ally(b->allyteam, dead->allyteam)) continue;
+			const auto& queue = b->commandAI->commandQue;
+			if (queue.empty()) continue;
+			const Command& cmd = queue.front();
+			if (cmd.GetID() != CMD_REPAIR || cmd.GetNumParams() < 1 || static_cast<int>(cmd.GetParam(0)) != dead->id) continue;
+			const auto& options = b->unitDef->buildOptions;
+			const bool can = std::any_of(options.begin(), options.end(), [dead](const auto& o) { return o.second == dead->unitDef->name; });
+			if (can) rebuilds.push_back({b->id, dead->unitDef->id, dead->pos, dead->buildFacing});
+		}
+	}
+
+	void Lock(const SimContext& c, CUnit& u) {
+		if (config.activation.empty()) return;
+		const float seconds = LC::ValueOf(CodeOf(*u.unitDef), config.activation);
+		if (seconds <= 0.0f) return;
+		if (!c.Write([&u]() { u.noSelect = true; })) return;   // KT1 lint: allow direct-write inside c.Write
+		locked[u.id] = c.frame + Core::Rate::Every(seconds);
+	}
+
+	void Release(const SimContext& c) {
+		for (auto it = locked.begin(); it != locked.end();) {
+			CUnit* u = unitHandler.GetUnit(it->first);
+			if (u != nullptr && !u->isDead && c.frame < it->second) {
+				++it;
+				continue;
+			}
+			if (u != nullptr) c.Write([u]() { u->noSelect = false; });   // KT1 lint: allow direct-write inside c.Write
+			it = locked.erase(it);
+		}
+	}
+
+	void Terrain(const SimContext& c) {
+		const uint8_t* types = readMap->GetTypeMapSynced();
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u->isDead || u->beingBuilt || !u->IsOnGround()) continue;
+			const int x = std::clamp(static_cast<int>(u->pos.x) / TYPE_CELL, 0, mapDims.hmapx - 1);
+			const int z = std::clamp(static_cast<int>(u->pos.z) / TYPE_CELL, 0, mapDims.hmapy - 1);
+			const float perSecond = LC::ValueOf(mapInfo->terrainTypes[types[z * mapDims.hmapx + x]].name, config.terrain_health);
+			if (perSecond == 0.0f) continue;
+			const float amount = perSecond * config.terrain_period_s;
+			c.Write([u, amount]() {
+				if (amount > 0.0f) u->health = std::min(u->maxHealth, u->health + amount);   // KT1 lint: allow direct-write inside c.Write
+				else u->DoDamage(DamageArray(-amount), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);   // KT1 lint: allow direct-write inside c.Write
+			});
+		}
+	}
+
+	LifecycleConfig config;
+	std::vector<Rebuild> rebuilds;
+	std::map<int, int> locked;   // unit -> release step
+	int terrainEvery = 0;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(Lifecycle, 4852, Lifecycle)
+
+} // namespace KT1

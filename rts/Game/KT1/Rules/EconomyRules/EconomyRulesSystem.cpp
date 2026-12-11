@@ -143,7 +143,7 @@ void System::ResetUpgrades(CR::Upgrade::Settings settings) {
 void System::ResetCancels(const CR::Cancel::Settings& settings) {
 	made.cancels = true;
 	cancelWorld.checking = Checking();
-	cancels.Reset(settings, ReadCancelDefs());
+	cancels.Reset(settings, ReadCancelDefs(defsConfig != nullptr ? *defsConfig : KT1::Core::EconomyRules::EconomyRulesConfig{}));
 }
 
 void System::ResetReasons(CR::Reasons::Settings settings, bool debug) {

@@ -116,7 +116,8 @@ private:
 		if (const auto rates = K::RateLine(*def); !brief && !rates.empty()) rml += D::Section("Rates", "<div class=\"ud-v\">" + Esc(rates) + "</div>");
 		rml += Orders() + AbilitiesOf(*def) + D::WeaponsRml(*def);
 		if (!brief) rml += Armour(*def) + D::EconomyRml(*def);
-		Write(def->title, rml + Queue(*def));
+		const auto given = U::GivenName(*target);   // 02-089
+		Write(given.empty() ? def->title : given, rml + Queue(*def));
 	}
 
 	static std::string Identify(const U::Def& def) {
