@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -85,6 +86,12 @@ CW::Cost EngineWorld::UnitCost(int def) {
 	const UnitDef* d = unitDefHandler->GetUnitDefByID(def);
 	if (d == nullptr) return {};
 	return {d->cost.metal, d->cost.energy};
+}
+
+CW::Cost EngineWorld::AddedCost(int unit) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return {};
+	return {Doors::ParamOf(*u, "cmd_value_mass", 0), Doors::ParamOf(*u, "cmd_value_energy", 0)};
 }
 
 float EngineWorld::Ground(float x, float z) { return CGround::GetHeightReal(x, z, true); }

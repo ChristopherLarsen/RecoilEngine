@@ -9,6 +9,8 @@
 #include "Game/KT1/Core/Input/Edge.h"
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/Queue.h"
+#include "Game/KT1/Core/Input/Ringing.h"
+#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Game/KT1/Core/Input/Rings.h"
 #include "Game/KT1/Core/Input/Split.h"
 
@@ -274,4 +276,45 @@ KT1_CASE("CAM-PARITY-C7", "a half turn turns back to north in 0.45-0.6 s") {
 	float h2 = 3.5f, e2 = 1.0f;
 	RevertStep(h2, e2, 1.0f, dt, 5.95f, 0.098f);
 	KT1_CHECK(h2 > -2.79f && h2 < -2.6f);
+}
+
+KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier, a tie the lowest id") {
+	namespace I = KT1::Core::Input;
+	const auto member = [](int id, int tier, bool engineer) {
+		I::Member m;
+		m.id = id;
+		m.kind.tier = tier;
+		m.kind.engineer = engineer;
+		return m;
+	};
+	KT1_CHECK(!I::LeadEngineer({member(1, 3, false)}));
+	KT1_CHECK(I::LeadEngineer({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)}) == 7);
+}
+
+KT1_CASE("INPUT-WRECK-NAME", "port 10-081: a unit's own wreck is named after its model file") {
+	KT1_CHECK(KT1::Wrecks::OwnWreckName("units/T1_Pgen.s3o") == "pmu_t1_pgen");
+	KT1_CHECK(KT1::Wrecks::OwnWreckName("units/box.dae").empty());
+	KT1_CHECK(KT1::Wrecks::OwnWreckName(".s3o").empty());
+}
+
+KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure and each other without overlap") {
+	namespace I = KT1::Core::Input;
+	const auto apart = [](const std::vector<std::pair<float, float>>& spots, I::Half h) {
+		for (size_t i = 0; i < spots.size(); ++i) {
+			for (size_t j = i + 1; j < spots.size(); ++j) {
+				if (std::abs(spots[i].first - spots[j].first) < 2 * h.x && std::abs(spots[i].second - spots[j].second) < 2 * h.z) return false;
+			}
+		}
+		return true;
+	};
+	const I::Half mex{16, 16};
+	const auto sides = I::RingSpots(I::Ring::Sides, mex, mex);
+	KT1_CHECK(sides.size() == 4 && sides[1].first == 32.0f && sides[1].second == 0.0f && apart(sides, mex));
+	auto both = I::RingSpots(I::Ring::Second, mex, mex);
+	KT1_CHECK(both.size() == 8);
+	both.insert(both.end(), sides.begin(), sides.end());
+	KT1_CHECK(apart(both, mex));
+	const I::Half pgen{8, 8};
+	const auto round = I::RingSpots(I::Ring::Perimeter, mex, pgen);
+	KT1_CHECK(round.size() == 8 && apart(round, pgen));
 }

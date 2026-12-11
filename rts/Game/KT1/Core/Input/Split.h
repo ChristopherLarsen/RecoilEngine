@@ -52,6 +52,16 @@ struct Member {
 };
 using Members = std::vector<Member>;
 
+// PARITY: the engineer the rest of a selection assists (port 10-015): the highest tier. DESIGN: a tie goes to the lowest id.
+inline std::optional<int> LeadEngineer(const Members& units) {
+	const Member* best = nullptr;
+	for (const auto& u: units) {
+		if (!u.kind.engineer) continue;
+		if (best == nullptr || u.kind.tier > best->kind.tier || (u.kind.tier == best->kind.tier && u.id < best->id)) best = &u;
+	}
+	return best == nullptr ? std::nullopt : std::optional<int>(best->id);
+}
+
 enum class Mode { Next, Long, Short, Tier, Layer, Two, Four, Count };
 inline constexpr std::array<const char*, static_cast<size_t>(Mode::Count)> MODES{"next", "long", "short", "tier", "layer", "two", "four"};
 

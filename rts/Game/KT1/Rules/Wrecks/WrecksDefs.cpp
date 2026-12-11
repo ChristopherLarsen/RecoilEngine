@@ -4,6 +4,7 @@
 // the def's and the key's name (an empty value is an absent one; the Lua took the default).
 
 #include "WrecksSystem.h"
+#include "WreckNames.h"
 
 #include <cstdlib>
 #include <string>
@@ -19,8 +20,6 @@ namespace KT1::Wrecks {
 namespace {
 
 constexpr char FALLBACK_WRECK[] = "m2_wreck";   // DESIGN: the game's plain wreck feature (eco_wrecks.lua)
-constexpr char MODEL_END[] = ".s3o";            // DESIGN: a model file name's ending
-constexpr char OWN_PREFIX[] = "pmu_";           // DESIGN: a wreck drawn with the unit's own model (pm_unit_wrecks.lua)
 
 const std::string* Text(const UnitDef& def, const char* key) {
 	const auto it = def.customParams.find(key);
@@ -54,19 +53,10 @@ int FeatureOf(const std::string& name) {
 	return (def != nullptr && def->name == name) ? def->id : CW::NONE;
 }
 
-// the wreck drawn with the unit's model: the model's file name without its ending, lower case
+// the wreck drawn with the unit's model
 int OwnWreck(const UnitDef& def) {
-	const std::string& model = def.modelName;
-	const std::string end = MODEL_END;
-	if (model.size() <= end.size() || model.compare(model.size() - end.size(), end.size(), end) != 0) return CW::NONE;
-	std::string base = model.substr(0, model.size() - end.size());
-	const size_t slash = base.find_last_of("/\\");
-	if (slash != std::string::npos) base = base.substr(slash + 1);
-	if (base.empty()) return CW::NONE;
-	for (char& c : base) {
-		if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-	}
-	return FeatureOf(OWN_PREFIX + base);
+	const std::string name = OwnWreckName(def.modelName);
+	return name.empty() ? CW::NONE : FeatureOf(name);
 }
 
 CW::DefFacts Read(const UnitDef& def, int fallback) {

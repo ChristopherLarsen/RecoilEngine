@@ -403,7 +403,8 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	const auto& a = u->unitDef->cost;
 	const auto& b = site->unitDef->cost;
 	before = site->buildProgress;
-	after = AB::Sacrificed(before, a.metal, a.energy, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
+	const float am = a.metal + Doors::ParamOf(*u, "cmd_value_mass", 0), ae = a.energy + Doors::ParamOf(*u, "cmd_value_energy", 0);   // PARITY: port 10-093
+	after = AB::Sacrificed(before, am, ae, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
 	Doors::HealthAndBuild(*site, std::min(site->maxHealth, site->health + (after - before) * site->maxHealth), after);
 	return true;
 }

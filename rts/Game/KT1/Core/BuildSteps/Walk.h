@@ -213,6 +213,7 @@ private:
 	bool NextUnitReclaim(int32_t now, World& world, Pending& out);
 	bool UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& world, Pending& out);
 	bool ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world);
+	bool BeingBuilt(UnitId target, int32_t now) const;
 	void UnitDestroy(int32_t now, World& world);
 	void GiveWreckOrders(World& world);
 	void Readouts(int32_t now, World& world);

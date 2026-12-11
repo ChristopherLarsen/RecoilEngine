@@ -47,6 +47,16 @@ Sight SightOf(int unit);                                                    // S
 bool PosInLos(lua_State* L, float x, float y, float z);                     // Spring.IsPosInLos
 bool CanStand(lua_State* L, int def, const Spot& at, bool centreOnly);      // Spring.TestMoveOrder(def, x, y, z, 0, 0, 0, true, false, centreOnly)
 std::optional<Spot> FeaturePlace(lua_State* L, int feature);                // Spring.GetFeaturePosition
+// port 10-081: the build order that puts back the structure whose wreck this is, as this builder can give it; none: the
+// wreck is not seen, or not exactly one structure in the builder's list leaves it
+struct Rebuild { int def = 0; Spot at; int facing = 0; };
+std::optional<Rebuild> RebuildOf(lua_State* L, int feature, int builder);
+// port 10-013, 10-014: a structure's place and half footprint; none: no such unit, or it can move
+struct Base { Spot at; float halfX = 0, halfZ = 0; };
+std::optional<Base> StructureBase(int unit);
+// the lowest-tier unit in the builder's list whose code names this kind ("PGEN" in T1-PGEN-A), and its half footprint
+struct Piece { int def = 0; float halfX = 0, halfZ = 0; };
+std::optional<Piece> PieceOf(int builder, const std::string& kind);
 
 std::optional<int> DefaultCommand();                                        // Spring.GetDefaultCommand's id
 void Disarm();                                                              // Spring.SetActiveCommand(-1)

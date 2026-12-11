@@ -151,7 +151,10 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	const float keep = (1.0f - overkill) * build;
 	Wreck& w = result.wreck;
 	w.heading = u.heading;
-	const Cost cost = world.UnitCost(death.def);
+	Cost cost = world.UnitCost(death.def);
+	const Cost added = world.AddedCost(death.unit);   // PARITY: upgrades count in the wreck (port 10-093)
+	cost.metal += added.metal;
+	cost.energy += added.energy;
 	w.dryMetal = cost.metal * def.massFactor.value_or(values.massFactor) * tierFactor * keep;  // REQ ECO-009 R2
 	w.dryEnergy = cost.energy * def.energyFactor.value_or(values.energyFactor) * keep;         // REQ ECO-009 R3
 	w.health = u.maxHealth * def.healthFactor.value_or(values.healthFactor);                   // REQ ECO-009 R4

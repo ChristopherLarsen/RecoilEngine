@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "InputReads.h"
+#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include "Game/Camera.h"
 #include "Game/Camera/CameraController.h"
@@ -149,6 +150,52 @@ std::optional<Spot> FeaturePlace(lua_State* L, int id) {
 	const auto* feature = featureHandler.GetFeature(id);
 	if (feature == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
 	return Spot{feature->pos.x, feature->pos.y, feature->pos.z};
+}
+
+std::optional<Rebuild> RebuildOf(lua_State* L, int id, int builder) {
+	const auto* feature = featureHandler.GetFeature(id);
+	const auto* unit = unitHandler.GetUnit(builder);
+	if (feature == nullptr || unit == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
+	std::optional<int> found;
+	for (const auto& [slot, name]: unit->unitDef->buildOptions) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByName(name);
+		if (def == nullptr || def->canmove) continue;
+		const auto placeholder = def->customParams.find("pm_wreck");
+		const bool leaves = Wrecks::OwnWreckName(def->modelName) == feature->def->name ||
+			(placeholder != def->customParams.end() && placeholder->second == feature->def->name);
+		if (!leaves) continue;
+		if (found && *found != def->id) return std::nullopt;   // DESIGN: a shared placeholder wreck names no one structure
+		found = def->id;
+	}
+	if (!found) return std::nullopt;
+	return Rebuild{*found, Spot{feature->pos.x, feature->pos.y, feature->pos.z}, feature->buildFacing};
+}
+
+std::optional<Base> StructureBase(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr || unit->unitDef->canmove) return std::nullopt;
+	return Base{Spot{unit->pos.x, unit->pos.y, unit->pos.z}, unit->xsize * SQUARE_SIZE * 0.5f, unit->zsize * SQUARE_SIZE * 0.5f};
+}
+
+std::optional<Piece> PieceOf(int builder, const std::string& kind) {
+	const auto* unit = unitHandler.GetUnit(builder);
+	if (unit == nullptr) return std::nullopt;
+	const std::string mark = "-" + kind + "-";
+	const UnitDef* best = nullptr;
+	int bestTier = 0;
+	for (const auto& [slot, name]: unit->unitDef->buildOptions) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByName(name);
+		if (def == nullptr) continue;
+		const auto code = def->customParams.find("eco_code");
+		if (code == def->customParams.end() || code->second.find(mark) == std::string::npos) continue;
+		const auto param = def->customParams.find("eco_tier");
+		const int tier = param == def->customParams.end() ? 0 : std::atoi(param->second.c_str());
+		if (best != nullptr && (tier > bestTier || (tier == bestTier && def->id > best->id))) continue;
+		best = def;
+		bestTier = tier;
+	}
+	if (best == nullptr) return std::nullopt;
+	return Piece{best->id, best->xsize * SQUARE_SIZE * 0.5f, best->zsize * SQUARE_SIZE * 0.5f};
 }
 
 std::optional<int> DefaultCommand() {

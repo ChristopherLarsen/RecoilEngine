@@ -68,6 +68,7 @@ public:
 	void UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed);
 	void Now(int32_t u, int32_t name, bool remove);
 	int32_t AllowUpgrade(int32_t u, int32_t cmd);            // 0 yes, 1 no, 2 refuse
+	static bool Banned(const std::string& upgrade);          // port 10-042: named in the match's restrict_units
 
 	State state;
 	std::vector<Doors::Note> notes;

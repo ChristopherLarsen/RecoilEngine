@@ -169,7 +169,7 @@ void Abilities::UpgradeButtons(CUnit& u, int32_t set) {
 	for (size_t i = 0; i < state.names.size(); ++i) {
 		const int32_t place = static_cast<int32_t>(i) + 1;
 		const auto tip = tips[static_cast<size_t>(set)].find(place);
-		if (tip == tips[static_cast<size_t>(set)].end()) continue;
+		if (tip == tips[static_cast<size_t>(set)].end() || Banned(state.names[i])) continue;   // a banned one is not offered
 		std::string action = "cmd_upgrade_" + state.names[i];
 		for (char& c : action) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 		Doors::InsertDesc(u, Desc(INSTALL + place, CMDTYPE_ICON, state.names[i].c_str(), action.c_str(), tip->second.c_str()));
