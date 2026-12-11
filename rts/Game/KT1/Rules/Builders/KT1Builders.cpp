@@ -6,8 +6,8 @@
 //             Spring.GetUnitCommands(b, 0) for every builder, in SortedPairs order); the gadget stays and walks Busy()'s list
 //             instead; everything it does with a busy builder (targets, set-up, holds, requests, settlement) is unchanged
 // Switch:     mod option kt1_builders (default off)
-// Config:     gamedata/kt1/builders.lua or, with kt1_jsonconfig, data/kt1/builders.json (BuildersConfig.h; the bot
-//             timings, distances and stagger come from there for the JSON path and from its defaults for the Lua/no-file path)
+// Config:     gamedata/kt1/builders.lua or, with kt1_jsonconfig, data/kt1/builders.json (BuildersConfig.h: both loaders
+//             read the same keys, LoadConfig resetting to the defaults first, as Fuel's does)
 // Unit data:  which unit defs count as factories: pushed once by the gadget (SetFactoryDefs), from its own isFactoryDef;
 //             build bots (10-028): kt1_buildbots=1, kt1_buildbot_total (override) and kt1_buildbot_def (bot def name)
 // Timer:      KT1::Builders (each Busy() call)
@@ -45,6 +45,7 @@
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -70,6 +71,22 @@ public:
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
+	}
+
+	void LoadConfig(const LuaTable& t) override {
+		config = BuildersConfig{};   // the Lua path starts from the defaults, as Fuel's does
+		config.spawnY = t.GetFloat("spawn_y", config.spawnY);
+		config.ringRadius = t.GetFloat("ring_radius", config.ringRadius);
+		config.startAngle = t.GetFloat("start_angle", config.startAngle);
+		config.returnS = t.GetFloat("return_s", config.returnS);
+		config.pauseBaseS = t.GetFloat("pause_base_s", config.pauseBaseS);
+		config.pauseSpanS = t.GetFloat("pause_span_s", config.pauseSpanS);
+		config.returnElevation = t.GetFloat("return_elevation", config.returnElevation);
+		config.pollTicks = t.GetInt("poll_ticks", config.pollTicks);
+		config.thresholdStart = t.GetFloat("threshold_start", config.thresholdStart);
+		config.thresholdStep = t.GetFloat("threshold_step", config.thresholdStep);
+		config.killStaggerMinTicks = t.GetInt("kill_stagger_min_ticks", config.killStaggerMinTicks);
+		config.killStaggerSpanTicks = t.GetInt("kill_stagger_span_ticks", config.killStaggerSpanTicks);
 	}
 
 	void ConfigValues(Data::Values& v) const override {
@@ -155,12 +172,10 @@ public:
 				else if (b.slots[i] >= 0) { state.botOwner.erase(b.slots[i]); b.slots[i] = -1; }
 			}
 			const int32_t target = Doors::Building(*u);   // the Busy() curBuild test (Doors.cpp)
-			if (target != Doors::NO_UNIT && !Doors::Paused(*u)) {
-				b.returnAt = -1; b.returning = false; b.threshold = 0; b.nextCheck = 0;   // new work cancels a return
-				CUnit* t = Doors::Living(target);
-				if (t == nullptr || t->team != u->team) { b.guardTarget = -1; continue; }   // same-team gate
-				const UnitDef* botDef = unitDefHandler->GetUnitDefByID(d.botDefId);
-				if (botDef == nullptr) continue;
+			CUnit* t = target != Doors::NO_UNIT ? Doors::Living(target) : nullptr;
+			const UnitDef* botDef = (t != nullptr && t->team == u->team) ? unitDefHandler->GetUnitDefByID(d.botDefId) : nullptr;
+			if (target != Doors::NO_UNIT && !Doors::Paused(*u) && botDef != nullptr) {
+				b.returnAt = -1; b.returning = false; b.threshold = 0; b.nextCheck = 0;   // own-team work cancels a return
 				const bool retask = b.guardTarget != target;
 				const std::vector<int32_t> need = Core::Builders::SlotsToSpawn(alive, b.total);
 				for (const int32_t slot : need) {
@@ -205,7 +220,10 @@ public:
 					CUnit* bot = b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
 					if (bot == nullptr) continue;
 					if (bot->pos.SqDistance2D(u->pos) < b.threshold) { Doors::Kill(*bot, false, true); DropBot(b, i); }   // silent
-					else still = true;
+					else {   // re-Move to the builder's current place, as the Lua's return thread did every cycle
+						still = true;
+						Doors::Order(*bot, CMD_MOVE, {u->pos.x, u->pos.y + config.returnElevation, u->pos.z});
+					}
 					b.threshold += config.thresholdStep;   // per bot per check
 				}
 				if (!still) { b.returning = false; b.returnAt = -1; b.threshold = 0; }
