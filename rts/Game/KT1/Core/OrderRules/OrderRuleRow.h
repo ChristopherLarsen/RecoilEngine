@@ -50,6 +50,7 @@ enum class Condition : uint8_t {
 	CancelsSelfDestruct,   // native, allows: a stop ends the countdown
 	DiveNotSubmarine,      // dive order on a unit that cannot dive
 	DiveToggle,            // native, refuses: dive or surface
+	StayInWaterToggle,     // native, refuses: stay in water or may go ashore (03-120)
 	Carried,               // a carried unit's move, fight, patrol or guard (internal ones are refused silently)
 	FerryNotTransport,     // ferry order without transport room or six parameters
 	FerryRoute,            // native, refuses: sets the route

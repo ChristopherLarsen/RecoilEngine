@@ -59,8 +59,9 @@ public:
 	void UpdateUnitPosition() override;
 	bool Update() override;
 
-	/// handles "submerged" (bool: dive or surface a submarine) and "supcomHeadingFree" (bool, hover units: follow the
-	/// route without turning, Lua sets the heading; MOV-005 R7), everything else as the base class
+	/// handles "submerged" (bool: dive or surface a submarine), "supcomHeadingFree" (bool, hover units: follow the
+	/// route without turning, Lua sets the heading; MOV-005 R7) and "supcomStayInWater" (bool: the stay-in-water
+	/// toggle, 03-120: swap between the primary and the water-only move def), everything else as the base class
 	bool SetMemberValue(unsigned int memberHash, void* memberValue) override;
 
 	/// movement layer (MOV-009): "land", "seabed", "water" or "sub"
@@ -99,6 +100,9 @@ public:
 	float GetDepth() const { return CurrentDepth(); }
 	bool IsSubmarine() const { return submarine; }
 	bool IsSubmergedOrdered() const { return subOrdered; }
+	/// 03-120: the stay-in-water toggle as ordered (true while the water-only move def drives)
+	bool IsStayInWater() const { return stayInWater; }
+	bool StayInWaterCapable() const { return stayInWaterCapable; }
 	bool IsDiving() const;
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
@@ -409,6 +413,14 @@ private:
 	bool rfShortSeen = false;    ///< R6/R10: one short route followed for rfShortFor
 	bool rfLastWaited = false;   ///< R4: the wait before a search at an occupied last point was taken
 	bool rfWaitShort = false;    ///< R6/R10: the pending wait came from a short route at a point not free
+
+	// stay-in-water toggle (03-120): while stayInWater the water-only move def (supcom_water_movedef) drives in
+	// place of the primary amphibious one; capable only when both custom params are set, the water def resolves
+	// and its footprint matches the primary's; on by default when capable
+	bool stayInWater = false;
+	bool stayInWaterCapable = false;
+	MoveDef* amphibMoveDef = nullptr;   ///< the primary (amphibious) move def
+	MoveDef* waterMoveDef = nullptr;    ///< the water-only move def
 
 	// submarine (MOV-011): depth below the water surface, moving between depthFrom and depthTo along a smooth curve
 	bool submarine = false;

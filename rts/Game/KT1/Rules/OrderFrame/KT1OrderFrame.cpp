@@ -48,7 +48,8 @@ constexpr const char* NAME = "OrderFrame";
 constexpr const char* PASS = "Orders";
 constexpr const char* ROWS = "ord_orders";
 constexpr float RECLAIM_LATENCY = 3;   // PARITY (ord_reclaim_still.lua): frames stopped in reach before work starts (reference fixture: 3 ticks)
-constexpr int AMOVE = CO::CUSTOM_AMOVE, DIVE = CO::CUSTOM_DIVE, FIRE = CO::CUSTOM_FIRE_STATE;
+constexpr int AMOVE = CO::CUSTOM_AMOVE, DIVE = CO::CUSTOM_DIVE, FIRE = CO::CUSTOM_FIRE_STATE,
+	STAY = CO::CUSTOM_STAY_IN_WATER;
 
 CO::FireState FireNamed(const std::string& name) {
 	for (int i = 0; i < static_cast<int>(CO::FireState::Count); ++i)
@@ -196,6 +197,13 @@ private:
 			SCommandDescription d = Buttons::Make(DIVE, CMDTYPE_ICON_MODE, "Dive", "dive");
 			d.tooltip = "Dive or surface (ORD-008)";
 			d.params = {Custom(def, "supcom_start_submerged") == "1" ? "1" : "0", "Surfaced", "Submerged"};
+			Buttons::Add(u, std::move(d));
+		}
+		if (Custom(def, "supcom_stay_in_water") == "1") {
+			SCommandDescription d = Buttons::Make(STAY, CMDTYPE_ICON_MODE, "Stay in water", "stay_in_water");
+			d.tooltip = "Stay in water or may go ashore (03-120)";
+			// ICON_MODE labels follow the mode index (0: may go ashore, 1: stay in water), as the Dive button's do
+			d.params = {"1", "May go ashore", "Stay in water"};
 			Buttons::Add(u, std::move(d));
 		}
 	}

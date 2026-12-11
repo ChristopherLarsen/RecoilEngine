@@ -90,6 +90,7 @@ Orders::FireState NextFireState(Orders::FireState current, bool hasParam, float 
 // an engine fire-state order from elsewhere: the engine's hold is hold, any other value free
 Orders::FireState FireFromEngine(int32_t engineValue, int32_t engineHold);
 bool DiveWanted(bool hasParam, float param, bool submerged);
+bool StayInWaterWanted(bool hasParam, float param, bool stayInWater);
 bool ShortMove(float dx, float dz, float minDistance);                       // MOV-019 v3 R1
 // a queued move of `queue` lies within the cancel distance of (x, z)
 bool NearQueuedMove(std::span<const Orders::OrderView> queue, float x, float z, float cancel);
