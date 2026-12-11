@@ -71,6 +71,19 @@ Flash FlashOf(const LightsConfig& c, const Core::Fx::WeaponFx& weapon, float ste
 	return f;
 }
 
+Flash ImpactFlashOf(const LightsConfig& c, const Core::Fx::WeaponFx& weapon, float stepSeconds) {
+	Flash f;
+	if (weapon.areaOfEffect < c.impact_area_min || !(stepSeconds > 0.0f)) return f;
+	f.on = true;
+	f.color = {c.impact_color[0], c.impact_color[1], c.impact_color[2]};
+	f.radius = std::clamp(weapon.areaOfEffect * c.impact_reach, c.radius_min, c.radius_max);
+	f.glow = std::clamp(std::sqrt(std::max(weapon.damage, 1.0f) / c.damage_ref), c.glow_min, c.glow_max);
+	const long steps = std::max(1L, std::lround(c.impact_life_s / stepSeconds));
+	f.life = static_cast<float>(steps) * stepSeconds;
+	f.decayPerStep = std::pow(c.light_end, 1.0f / static_cast<float>(steps));
+	return f;
+}
+
 float Envelope(const LightsConfig& c, float age) {
 	if (age < 0.0f || age >= 1.0f) return 0.0f;
 	if (age < c.attack) return age / c.attack;

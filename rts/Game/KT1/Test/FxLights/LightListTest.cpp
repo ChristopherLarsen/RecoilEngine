@@ -201,3 +201,14 @@ KT1_CASE("FXL-EXPIRE", "a light goes after its steps, late in a long game too; t
 		KT1_CHECK_EQ(l.glows.items.size(), 0u);
 	}
 }
+
+KT1_CASE("FXL-IMPACT", "a blast big enough lights its surroundings, reaching further with its area") {
+	const LightsConfig c;
+	WeaponFx w = Weapon(WeaponType::Cannon);
+	KT1_CHECK(!ImpactFlashOf(c, w, STEP).on);
+	w.areaOfEffect = c.impact_area_min;
+	const Flash small = ImpactFlashOf(c, w, STEP);
+	w.areaOfEffect = c.impact_area_min * 4.0f;
+	const Flash big = ImpactFlashOf(c, w, STEP);
+	KT1_CHECK(small.on && big.on && big.radius > small.radius && big.radius <= c.radius_max && small.life > 0.0f);
+}

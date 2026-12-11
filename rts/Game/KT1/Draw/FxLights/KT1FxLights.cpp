@@ -8,7 +8,7 @@
 // Config:     data/kt1/fxlights.json (LightsConfig). Player settings: KardashevFxLights (off: no new flash, the lights
 //             showing go dark, the glows are not drawn), KardashevFxGuardLimiting "1" (no new flash), both read twice a
 //             second of wall time, so a paused game follows them.
-// Reads:      FrameFacts, the ShotStart display events and the WeaponFx and UnitFxSample snapshots (the fxevents system
+// Reads:      FrameFacts, the ShotStart and Impact (21-018: explosion flashes) display events and the WeaponFx and UnitFxSample snapshots (the fxevents system
 //             must be on). No Sim/ include.
 // Draws:      Genesis: the shots since the last drawn frame; WorldPreUnit: the glows
 // Test:       mod option fxopt_test=1: the gadget's [FXLIGHT] counter line every 5 s and KardashevFxLightStats
@@ -32,6 +32,7 @@
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
+#include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/FxLights/LightList.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
@@ -60,7 +61,7 @@ constexpr const char* SWITCH_KEY = "KardashevFxLights";
 constexpr const char* LIMITING_KEY = "KardashevFxGuardLimiting";
 constexpr const char* STATS_KEY = "KardashevFxLightStats";
 
-struct Waiting { int32_t step = 0; Core::Fx::ShotStart shot; };
+struct Waiting { int32_t step = 0; Core::Fx::ShotStart shot; bool hit = false; };   // hit: an explosion at shot.pos
 struct Held { uint32_t id = 0; bool map = false; float until = 0.0f; };   // an engine light of ours that is showing
 
 bool ModFlag(const char* key) {
@@ -111,6 +112,17 @@ public:
 			w.step = e.step;
 			if (Enabled() && waiting.size() < SHOTS_WAITING && e.Payload(w.shot)) waiting.push_back(w);
 		});
+		DisplaySink::ListenRaw(Core::Fx::Impact::TYPE, [this](const Core::SimHost::DisplayEvent& e) {
+			Core::Fx::Impact hit;
+			if (!Enabled() || waiting.size() >= SHOTS_WAITING || !e.Payload(hit)) return;
+			Waiting w;
+			w.step = e.step;
+			w.hit = true;
+			w.shot.weaponDef = hit.weaponDef;
+			w.shot.pos = hit.pos;
+			w.shot.seen = hit.seen;
+			waiting.push_back(w);
+		});
 	}
 
 	const char* Name() const override { return NAME; }
@@ -158,12 +170,15 @@ private:
 			}
 			return false;
 		}
-		list.flashes.assign(static_cast<size_t>(defs->Capacity()), {});
-		unmoving.assign(list.flashes.size(), false);
+		// muzzle flashes by weapon def id, then the explosion flashes at the id plus `weapons`
+		weapons = defs->Capacity();
+		list.flashes.assign(static_cast<size_t>(weapons) * 2, {});   // DESIGN: two tables, shots then explosions
+		unmoving.assign(static_cast<size_t>(weapons), false);
 		for (const int id : defs->Ids()) {
 			const Core::Fx::WeaponFx* def = defs->Current(id);
 			if (def == nullptr) continue;
 			list.flashes[id] = FlashOf(config, *def, Core::Rate::StepSeconds());
+			list.flashes[weapons + id] = ImpactFlashOf(config, *def, Core::Rate::StepSeconds());
 			// hit-scan projectiles stay at their start and carry the whole beam as their speed (WeaponDef::IsHitScanWeapon)
 			unmoving[id] = def->type == Core::Fx::WeaponType::BeamLaser || def->type == Core::Fx::WeaponType::LightningCannon;
 		}
@@ -207,8 +222,12 @@ private:
 				const int32_t step = waiting[first].step;
 				shots.clear();
 				size_t i = first;
-				for (; i < waiting.size() && waiting[i].step == step; i++)
-					if (Wanted(ctx, waiting[i].shot)) shots.push_back({At(waiting[i].shot), waiting[i].shot.weaponDef});
+				for (; i < waiting.size() && waiting[i].step == step; i++) {
+					const Core::Fx::ShotStart& s = waiting[i].shot;
+					if (waiting[i].hit) {
+						if (HitWanted(ctx, s)) shots.push_back({s.pos, weapons + s.weaponDef});
+					} else if (Wanted(ctx, s)) shots.push_back({At(s), s.weaponDef});
+				}
 				first = i;
 				RunStep(ctx, static_cast<float>(step) * stepS);
 			}
@@ -229,12 +248,18 @@ private:
 	// a shot that flashes: its weapon has a flash, it is in view and still at its owner. No sight test: the gadget had
 	// none (correction note D04-2).
 	bool Wanted(const DrawContext& ctx, const Core::Fx::ShotStart& s) const {
-		if (s.weaponDef < 0 || static_cast<size_t>(s.weaponDef) >= list.flashes.size() || !list.flashes[s.weaponDef].on) return false;
+		if (s.weaponDef < 0 || s.weaponDef >= weapons || !list.flashes[s.weaponDef].on) return false;
 		if (!InView(ctx.facts.Camera().viewProj, s.pos)) return false;
 		if (s.owner < 0) return true;
 		const auto* units = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 		const Core::Fx::UnitFxSample* owner = (units != nullptr) ? units->Current(s.owner) : nullptr;
 		return owner == nullptr || JustFired(config, s.pos, s.vel, owner->pos, owner->radius);
+	}
+
+	// an explosion in view that the viewer can see
+	bool HitWanted(const DrawContext& ctx, const Core::Fx::ShotStart& s) const {
+		if (s.weaponDef < 0 || s.weaponDef >= weapons || !list.flashes[weapons + s.weaponDef].on) return false;
+		return InView(ctx.facts.Camera().viewProj, s.pos) && KT1::FxDraw::View().Sees(s.seen);
 	}
 
 	void RunStep(const DrawContext& ctx, float born) {
@@ -331,6 +356,7 @@ private:
 	int32_t lastReport = 0;
 	uint32_t mapOffers = 0;
 	int mapLights = 0, modelLights = 0;
+	int32_t weapons = 0;
 	bool prepared = false, drawable = false, warned = false, test = false, on = true, limiting = false;
 };
 
