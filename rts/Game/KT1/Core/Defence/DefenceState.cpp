@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace KT1::Core::Defence {
 
@@ -19,6 +20,19 @@ void DefenceState::MissileCreated(int32_t projectile, int32_t ally, float health
 void DefenceState::MissileGone(int32_t projectile) {
 	missiles.erase(std::remove_if(missiles.begin(), missiles.end(),
 		[projectile](const Missile& m) { return m.projectile == projectile; }), missiles.end());
+}
+
+void DefenceState::FlareCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef) {
+	auto at = std::lower_bound(flares.begin(), flares.end(), projectile,
+		[](const Flare& f, int32_t p) { return f.projectile < p; });
+	const Flare f{projectile, ally, launcher, weaponDef, 0};
+	if (at != flares.end() && at->projectile == projectile) *at = f;
+	else flares.insert(at, f);
+}
+
+void DefenceState::FlareGone(int32_t projectile) {
+	flares.erase(std::remove_if(flares.begin(), flares.end(),
+		[projectile](const Flare& f) { return f.projectile == projectile; }), flares.end());
 }
 
 // gadget:UnitCreated: defences[u][n] = { wd, ready = 0 } for each defending weapon (a unit made again starts fresh guns
@@ -46,6 +60,49 @@ void DefenceState::DefenderGone(int32_t unit) {
 
 void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld& world) {
 	if (state.missiles.empty()) return;
+	// a redirected missile whose delayed-kill step has arrived dies by the flare's launcher
+	for (size_t i = 0; i < state.missiles.size();) {
+		Missile& m = state.missiles[i];
+		if (m.killAt == NONE || f < m.killAt) { ++i; continue; }
+		const int32_t projectile = m.projectile;
+		const int32_t launcher = m.launcher;
+		state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i));
+		world.Kill(launcher, f, projectile);
+	}
+	if (state.missiles.empty()) return;
+	// flares before guns: an enemy rocket inside the outer sphere is lured onto the flare (the flare counts to 3);
+	// one touching the flare body dies at once, cap or not. Torpedoes are not lured.
+	const float sps = static_cast<float>(std::max<int32_t>(1, values.stepsPerSecond));
+	for (Flare& flare : state.flares) {
+		if (flare.weaponDef < 0 || static_cast<size_t>(flare.weaponDef) >= state.isFlare.size() || !state.isFlare[flare.weaponDef]) continue;
+		const float outer = state.flareWeapons[static_cast<size_t>(flare.weaponDef)].radii[2];
+		float fp[3];
+		if (!world.MissilePosition(flare.projectile, fp)) continue;
+		for (size_t i = 0; i < state.missiles.size();) {
+			Missile& m = state.missiles[i];
+			if (m.kind != MissileKind::Rocket || m.ally == flare.ally) { ++i; continue; }
+			float p[3];
+			if (!world.MissilePosition(m.projectile, p)) { ++i; continue; }
+			const float dx = p[0] - fp[0], dy = p[1] - fp[1], dz = p[2] - fp[2];
+			const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+			if (dist <= FLARE_CONTACT_RADIUS) {
+				const int32_t projectile = m.projectile;
+				state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i));
+				world.Kill(flare.launcher, f, projectile);
+				continue;
+			}
+			if (dist <= outer && !m.redirected && flare.redirected < FLARE_MAX_REDIRECTED) {
+				world.Lure(m.projectile, flare.projectile);
+				m.redirected = true;
+				m.launcher = flare.launcher;
+				const float seconds = FLARE_KILL_BASE_S + FLARE_KILL_SPREAD_S * world.Random();
+				m.killAt = f + static_cast<int32_t>(std::floor(seconds * sps + 0.5f));
+				++flare.redirected;
+			}
+			++i;
+		}
+		if (state.missiles.empty()) return;
+	}
 	for (size_t di = 0; di < state.defenders.size(); ++di) {
 		Defender& d = state.defenders[di];
 		const int32_t u = d.unit;
