@@ -282,7 +282,7 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 			return false;
 		}
 		case Condition::SelfDestruct:
-			Internal::ToggleSelfDestruct(u.id, ask.frame);
+			Internal::ToggleSelfDestruct(u.id, ask.frame, c.GetNumParams() > 0 && c.GetParam(X) == Core::Orders::SELFD_NOW);   // ORD-010 v10 R4 kill-selected
 			return false;
 		case Condition::CancelsSelfDestruct:
 			Internal::CancelSelfDestruct(u.id);

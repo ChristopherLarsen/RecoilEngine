@@ -19,7 +19,7 @@ namespace KT1::Input {
 using HudUnits::Spot;
 
 // DESIGN: the engine's ids (static_assert in the .cpp)
-constexpr int STOP = 0, INSERT = 1, REMOVE = 2, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, AREA_ATTACK = 21, GUARD = 25, REPAIR = 40, LOAD = 75, RECLAIM = 90, MANUALFIRE = 105, CAPTURE = 130;
+constexpr int STOP = 0, INSERT = 1, REMOVE = 2, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, AREA_ATTACK = 21, GUARD = 25, REPAIR = 40, LOAD = 75, RECLAIM = 90, MANUALFIRE = 105, CAPTURE = 130, SELFD = 65;
 constexpr unsigned char ALT = 128, CTRL = 64, SHIFT = 32;                    // DESIGN: the engine's option bits
 constexpr int LEFT_BUTTON = 1, RIGHT_BUTTON = 3;                            // DESIGN: the engine's mouse buttons
 

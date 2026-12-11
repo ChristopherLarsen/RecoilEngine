@@ -198,6 +198,11 @@ void GiveDueWaypoints(State& s, Known&& known, Give&& give) {
 // ---- self-destruct (ORD-010 v6 R4) --------------------------------------------------------------------------------
 
 Step SelfDestructAt(Step now, float delayS);
+// ORD-010 v10 R4: the countdown a self-destruct order leaves on a unit. Kill-selected (killNow) dies this step, whatever
+// runs; otherwise a running countdown is cancelled (NO_STEP), and a unit with none starts one of the delay (0 for a unit
+// whose data sets the instant flag).
+Step SelfDestructNext(Step running, Step now, float delayS, bool instant, bool killNow);
+inline constexpr float SELFD_NOW = 1.0f;   // DESIGN: the self-destruct order's first parameter that asks for kill-selected
 // Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true). Visits the units
 // counting down at the call, ascending, reading each countdown at its visit and clearing it before kill(u): what an
 // earlier kill does to a later unit's countdown holds, as in the Lua. known(u) false: skipped and kept; not in the

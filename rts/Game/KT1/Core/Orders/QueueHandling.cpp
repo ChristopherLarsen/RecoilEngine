@@ -377,4 +377,10 @@ Step SelfDestructAt(Step now, float delayS) {
 	return now + static_cast<Step>(std::floor(delayS * Sps() + DetMath::HALF));
 }
 
+Step SelfDestructNext(Step running, Step now, float delayS, bool instant, bool killNow) {
+	if (killNow) return now;
+	if (running != NO_STEP) return NO_STEP;
+	return SelfDestructAt(now, instant ? 0.0f : delayS);
+}
+
 } // namespace KT1::Core::Orders

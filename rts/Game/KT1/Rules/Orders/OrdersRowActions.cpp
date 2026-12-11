@@ -151,7 +151,7 @@ void NoteGiven(int unit, const ::Command& command) {
 		(command.GetOpts() & SHIFT_KEY) != 0);
 }
 
-void ToggleSelfDestruct(int unit, int frame) {
+void ToggleSelfDestruct(int unit, int frame, bool now) {
 	CO::State* state = nullptr;
 	Slot slot{};
 	if (!Tracked(unit, state, slot)) return;
@@ -163,7 +163,9 @@ void ToggleSelfDestruct(int unit, int frame) {
 		const auto it = u->unitDef->customParams.find("ord_selfdestruct_instant");
 		return it != u->unitDef->customParams.end() && it->second == "1";
 	}();
-	Countdown(unit, *state, slot, running ? CO::NO_STEP : CO::SelfDestructAt(frame, instant ? 0.0f : Config().selfdestruct_delay_s));
+	// REQ ORD-010 v10 R4: kill-selected (now) kills at once, also a unit already counting down
+	Countdown(unit, *state, slot, CO::SelfDestructNext(running ? state->selfDestruct[slot] : CO::NO_STEP, frame,
+		Config().selfdestruct_delay_s, instant, now));
 }
 
 void CancelSelfDestruct(int unit) {
