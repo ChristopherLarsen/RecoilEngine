@@ -222,7 +222,9 @@ private:
 		Defeats(view->rows);
 		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
 		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
-		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked));
+		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
+		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: "
+			+ (fall == "keep" ? "destroyed" : fall == "neutral" ? "neutral" : "to allies"));
 		ObserverRow();
 		std::string markup;
 		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);

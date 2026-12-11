@@ -41,6 +41,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-36, {   // DESIGN: the widget's layer
 			{"step", "", "", {"hudCamera.Ranges", "hudOverlays.Reclaim", "hudOverlays.Relation"}},
+			{"action", "vispanel", "vispanel"},    // port 18-040: the panel's key
 			{"api", "hudTools.Tool", "tool"},
 			{"api", "hudTools.Refresh", "refresh"},
 			{"api", "hudTools.ToolOn", "toolon"},
@@ -72,6 +73,7 @@ protected:
 		} else {
 			if (name == "tool") Run(static_cast<int>(ArgNumber(0)) - 1);
 			else if (name == "open") SetOpen(ArgBool(0));
+			else if (name == "vispanel") SetOpen(!open);
 			else if (name == "keys") Render();
 			else since = EVERY;
 			return 0;
