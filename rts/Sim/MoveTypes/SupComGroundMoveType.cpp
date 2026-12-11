@@ -2011,12 +2011,17 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	});
 
 	// raised platforms (03-056): the selected deck at the destination does not count as a new
-	// obstacle while any footprint corner there lifts off the ground
+	// obstacle while any footprint corner there lifts off the ground; only on the snap path that
+	// adds the lift (not a submarine, not FloatOnWater non-hover, with a footprint)
 	const CSupComGroundMoveType* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
 	const float fx = (smt != nullptr)? smt->GetFootprintX(): (float(md->xsize) * SQUARE_SIZE);
 	const float fz = (smt != nullptr)? smt->GetFootprintZ(): (float(md->zsize) * SQUARE_SIZE);
-	const CUnit* platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
+	const bool hover = (md->speedModClass == MoveDef::Hover && smt != nullptr && smt->GetHoverHeight() > 0.0f);
+	const CUnit* platform = nullptr;
 	bool onDeck = false;
+
+	if (smt != nullptr && !smt->IsSubmarine() && !(owner->FloatOnWater() && !hover) && fx > 0.0f && fz > 0.0f)
+		platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
 
 	if (platform != nullptr && platform->unitDef != nullptr && !platform->unitDef->raisedPlatforms.empty()) {
 		const float3 fDir = GetVectorFromHeading(owner->heading);

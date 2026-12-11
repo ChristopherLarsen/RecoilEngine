@@ -11,6 +11,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h" // KT1 hook: 03-056 raised-platform mover gate/footprint
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -265,7 +266,10 @@ const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& 
 		return nullptr;
 
 	// raised platforms (03-056): nearest immobile, alive centre with quads wins (Pick); the
-	// mover itself is marked mobile so it is never picked
+	// mover itself is marked mobile so it is never picked; a height-disabled query carries
+	// pos.y = POS_Y_UNAVAILABLE (+inf), which would make every distance +inf, so the mover's
+	// own height stands in for it
+	const float py = (self != nullptr && pos.y == MoveTypes::CheckCollisionQuery::POS_Y_UNAVAILABLE)? self->pos.y: pos.y;
 	std::vector<KT1::Core::Move::Cand> cands(q.units->size());
 
 	for (size_t i = 0; i < q.units->size(); ++i) {
@@ -273,7 +277,7 @@ const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& 
 		KT1::Core::Move::Cand& c = cands[i];
 
 		c.dx = u->pos.x - pos.x;
-		c.dy = u->pos.y - pos.y;
+		c.dy = u->pos.y - py;
 		c.dz = u->pos.z - pos.z;
 		c.mobile = (u == self || !u->immobile);
 		c.dead = u->isDead;
@@ -309,12 +313,25 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 				return true;
 		}
 		// raised platforms (03-056): the deck the mover stands on does not block it while any
-		// footprint corner at the test position lifts off the ground; other units still block
+		// footprint corner at the test position lifts off the ground; other units still block.
+		// Only a mover whose snap adds the lift counts (the AdjustCornersToWaterLine path: a
+		// SupCom mover, not a submarine, not FloatOnWater non-hover, with a footprint), and the
+		// corners are that mover's snap footprint, as in EntersNewObstacle
 		const CUnit* platformUnit = dynamic_cast<const CUnit*>(collidee);
-		if (platformUnit != nullptr && platformUnit->unitDef != nullptr && !platformUnit->unitDef->raisedPlatforms.empty()
+		const CSupComGroundMoveType* smt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		const bool hover = (collider->moveDef->speedModClass == MoveDef::Hover && smt != nullptr && smt->GetHoverHeight() > 0.0f);
+		float fx = float(collider->moveDef->xsize) * SQUARE_SIZE;
+		float fz = float(collider->moveDef->zsize) * SQUARE_SIZE;
+
+		if (smt != nullptr) {
+			fx = smt->GetFootprintX();
+			fz = smt->GetFootprintZ();
+		}
+
+		if (platformUnit != nullptr && smt != nullptr && !smt->IsSubmarine() && !(u->FloatOnWater() && !hover)
+		    && fx > 0.0f && fz > 0.0f
+		    && platformUnit->unitDef != nullptr && !platformUnit->unitDef->raisedPlatforms.empty()
 		    && platformUnit->immobile && !platformUnit->isDead) {
-			const float fx = float(u->xsize) * SQUARE_SIZE;
-			const float fz = float(u->zsize) * SQUARE_SIZE;
 			const float reach = 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f;
 
 			if (SupComRaisedPlatformAt(u, collider->pos, reach) == platformUnit) {
