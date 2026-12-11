@@ -829,6 +829,7 @@ void CBuilderCAI::ExecuteRepair(Command& c)
 		canRepairUnit &= (!unit->soloBuilder || (unit->soloBuilder == owner));
 		canRepairUnit &= (!c.IsInternalOrder() || (c.GetOpts() & CONTROL_KEY) || !CBuilderCaches::IsUnitBeingReclaimed(unit, owner));
 		canRepairUnit &= (UpdateTargetLostTimer(unit->id) != 0);
+		canRepairUnit &= teamHandler.Ally(owner->allyteam, unit->allyteam);  // KT1 hook: no repair or build assist of a non-ally
 
 		if (canRepairUnit) {
 			if (MoveInBuildRange(unit))
