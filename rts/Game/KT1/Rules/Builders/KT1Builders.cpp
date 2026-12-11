@@ -154,8 +154,9 @@ public:
 			if (b != nullptr || fc != nullptr) ids.push_back(u->id);
 		}
 		std::sort(ids.begin(), ids.end());
+		const std::vector<int> walk = ids;   // a copy: the loop enters synced Lua (Create/Order/Kill), which may call Busy()
 
-		for (const int32_t id : ids) {
+		for (const int32_t id : walk) {
 			CUnit* u = Doors::Living(id);
 			if (u == nullptr || u->beingBuilt) continue;
 			const Core::Builders::DefInfo& d = state.Of(u->unitDef->id);

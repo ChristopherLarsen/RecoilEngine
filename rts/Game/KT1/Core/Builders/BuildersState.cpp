@@ -55,6 +55,8 @@ bool State::Load(Registry::Reader& r) {
 	Registry::WalkIn a(r);
 	a(defs, builders, botOwner);
 	if (!a.Ok() || defs.size() != factoryDef.size()) return false;   // the bot defs are the game's too
+	for (const auto& kv : builders)   // a builder's slots are its total long; anything else spawns out of bounds
+		if (kv.second.total < 0 || kv.second.slots.size() != static_cast<size_t>(kv.second.total)) return false;
 	return r.Ok();
 }
 
