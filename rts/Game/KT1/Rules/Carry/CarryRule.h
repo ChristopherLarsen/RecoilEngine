@@ -44,6 +44,7 @@ public:
 	// CarryCargo.cpp: spc_cargo.lua
 	Core::Cargo::Transport View(const CUnit& t) const;
 	bool FitsCargo(const CUnit& t, const CUnit& c) const;
+	bool CommandBarred(const CUnit& t, const CUnit& c) const;   // port 13-091
 	void SelectLoad(int32_t t, const std::vector<int32_t>& cands, std::vector<int32_t>& taken, std::vector<int32_t>& left) const;
 	bool Full(const CUnit& t) const;
 	void NoteRefused(int32_t t, int32_t n, bool add);

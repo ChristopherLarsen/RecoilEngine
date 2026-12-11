@@ -14,6 +14,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 
 namespace KT1 {
@@ -73,7 +74,20 @@ CC::Transport Carry::View(const CUnit& t) const {
 	return v;
 }
 
+namespace {
+bool Param1(const UnitDef& ud, const char* key) {
+	const auto it = ud.customParams.find(key);
+	return it != ud.customParams.end() && (it->second == "1" || it->second == "true");
+}
+}
+
+// port 13-091: a command unit boards only a transport flagged to carry one (spc_carries_command)
+bool Carry::CommandBarred(const CUnit& t, const CUnit& c) const {
+	return Param1(*c.unitDef, "command_unit") && !Param1(*t.unitDef, "spc_carries_command");
+}
+
 bool Carry::FitsCargo(const CUnit& t, const CUnit& c) const {
+	if (CommandBarred(t, c)) return false;
 	if (!state.Of(t.unitDef->id).hasSlots) return true;
 	return CC::Place(View(t), state.Of(c.unitDef->id).size, CC::Room{}, state.room) != CC::NO_SIZE;
 }
@@ -84,7 +98,7 @@ void Carry::SelectLoad(int32_t t, const std::vector<int32_t>& cands, std::vector
 	std::vector<int32_t> sizes, ti, li;
 	for (const int32_t c : cands) {
 		const CUnit* x = Unit(c);
-		sizes.push_back(x != nullptr ? state.Of(x->unitDef->id).size : CC::NO_SIZE);
+		sizes.push_back(x != nullptr && !CommandBarred(*u, *x) ? state.Of(x->unitDef->id).size : CC::NO_SIZE);
 	}
 	CC::SelectLoad(View(*u), sizes, state.room, ti, li);
 	for (const int32_t i : ti) taken.push_back(cands[static_cast<size_t>(i)]);
