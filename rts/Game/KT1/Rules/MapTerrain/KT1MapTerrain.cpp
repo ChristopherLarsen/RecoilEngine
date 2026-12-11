@@ -1,0 +1,162 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: MapTerrain (version 1). The game's changes to the ground of a map.
+//
+// Switch:     mod option kt1_mapterrain = 1 (default) / 0 / check
+// Config:     data/kt1/map_terrain.json (Rules/Common/MapOverlay.h), one row per map
+// Allow:      AllowCommand: a player's build, move, patrol, fight or attack order outside the playable rectangle
+// State:      the playable rectangle (saved; it can change in play)
+// Lua:        Spring.KT1.MapTerrain.SetPlayable(x0, z0, x1, z1) (synced), GetPlayable()
+// Rule:       05-014/05-027 orders stay inside the playable rectangle, which a script may change; it is published as
+//             game params playX0, playZ0, playX1, playZ1 (the camera reads them).
+//             05-031/05-035/05-036 zones paint their own terrain type, with a speed factor (0 blocks) and a name that
+//             other rules read (Lifecycle terrain_health, the ground effects).
+// Determinism: zones in file order.
+// Doc:        game-build docs/decisions/PORT05-2026-12-11.md
+
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Host/AllowChain.h"
+#include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaUtils.h"
+#include "Map/MapDamage.h"
+#include "Map/MapInfo.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Units/CommandAI/Command.h"
+
+#include <algorithm>
+
+namespace KT1 {
+namespace {
+
+using Core::SimHost::Phase;
+
+constexpr const char* NAME = "MapTerrain";
+constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: bump when the saved fields change
+constexpr int FIRST_TYPE = 200;               // DESIGN: maps use the low indices; zones take these
+constexpr int TYPE_CELL = SQUARE_SIZE * 2;    // DESIGN: the type map is at half resolution
+constexpr float MIDDLE = 0.5f;                // DESIGN: the centre of a cell
+constexpr int RECT = 4;                       // DESIGN: x0, z0, x1, z1
+
+class MapTerrain : public Rule {
+public:
+	MapTerrain() : Rule({NAME, 1, true, "", true, true, false, Core::Registry::Persist::Saved}) {}
+
+	void Start() override {
+		const MapOverlay::Row& row = MapOverlay::Current();
+		std::copy(row.playable, row.playable + RECT, play);
+		painted = false;
+		published = false;
+		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
+			if (!painted) {
+				painted = true;
+				c.Write([this]() { Paint(); });
+			}
+			if (!published) {
+				published = true;
+				Publish();
+			}
+		});
+		AllowChain::AddCommand(NAME, 0, [this](const CUnit*, const Command& c, int, bool fromSynced, bool, Faked) {
+			return fromSynced || Allowed(c);
+		});
+	}
+
+	uint32_t SaveVersion() const override { return SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		for (float v : play) out.F32(v);
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != SAVE_VERSION) return false;
+		for (float& v : play) v = in.F32();
+		painted = false;   // the type table is not in a saved game
+		published = false;
+		return in.Ok();
+	}
+
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "SetPlayable", LSetPlayable);
+		LuaPushRawNamedCFunc(L, "GetPlayable", LGetPlayable);
+	}
+
+private:
+	bool Bounded() const { return play[2] > play[0] && play[3] > play[1]; }
+
+	bool Allowed(const Command& c) const {
+		if (!Bounded()) return true;
+		const int id = c.GetID();
+		if (id >= 0 && id != CMD_MOVE && id != CMD_PATROL && id != CMD_FIGHT && id != CMD_ATTACK) return true;
+		if (c.GetNumParams() < 3) return true;   // DESIGN: no position (a unit target, or a factory's build)
+		const float x = c.GetParam(0), z = c.GetParam(2);   // DESIGN: params are x, y, z
+		return x >= play[0] && x <= play[2] && z >= play[1] && z <= play[3];
+	}
+
+	void Publish() const {
+		if (!Bounded() && !changed) return;   // a map with no rectangle publishes nothing
+		const float w = mapDims.mapx * SQUARE_SIZE, h = mapDims.mapy * SQUARE_SIZE;
+		Doors::GameParam("playX0", Bounded() ? play[0] : 0.0f);
+		Doors::GameParam("playZ0", Bounded() ? play[1] : 0.0f);
+		Doors::GameParam("playX1", Bounded() ? play[2] : w);
+		Doors::GameParam("playZ1", Bounded() ? play[3] : h);
+	}
+
+	static void Paint() {
+		const MapOverlay::Row& row = MapOverlay::Current();
+		uint8_t* types = readMap->GetTypeMapSynced();
+		int index = FIRST_TYPE;
+		for (const MapOverlay::Zone& zone : row.zones) {
+			if (index >= CMapInfo::NUM_TERRAIN_TYPES) break;
+			auto& type = const_cast<CMapInfo::TerrainType&>(mapInfo->terrainTypes[index]);   // KT1 lint: allow direct-write inside c.Write
+			type.name = zone.type;
+			type.tankSpeed = type.kbotSpeed = type.hoverSpeed = std::max(0.0f, zone.speed);
+			type.shipSpeed = 1.0f;
+			type.receiveTracks = true;
+			const int x0 = std::max(0, static_cast<int>((zone.x - zone.radius) / TYPE_CELL));
+			const int z0 = std::max(0, static_cast<int>((zone.z - zone.radius) / TYPE_CELL));
+			const int x1 = std::min(mapDims.hmapx - 1, static_cast<int>((zone.x + zone.radius) / TYPE_CELL));
+			const int z1 = std::min(mapDims.hmapy - 1, static_cast<int>((zone.z + zone.radius) / TYPE_CELL));
+			for (int z = z0; z <= z1; ++z) {
+				for (int x = x0; x <= x1; ++x) {
+					const float dx = (x + MIDDLE) * TYPE_CELL - zone.x, dz = (z + MIDDLE) * TYPE_CELL - zone.z;
+					if (dx * dx + dz * dz <= zone.radius * zone.radius) types[z * mapDims.hmapx + x] = static_cast<uint8_t>(index);
+				}
+			}
+			mapDamage->TerrainTypeSpeedModChanged(index);
+			++index;
+		}
+	}
+
+	static MapTerrain* Self(lua_State* L) {
+		Rule* r = Registry::Get().Find(NAME);
+		return r != nullptr && r->Enabled() ? static_cast<MapTerrain*>(r) : nullptr;
+	}
+	static int LSetPlayable(lua_State* L) {
+		MapTerrain* self = Self(L);
+		if (self == nullptr || !CLuaHandle::GetHandleSynced(L)) return 0;
+		for (int i = 0; i < RECT; ++i) self->play[i] = luaL_checkfloat(L, i + 1);
+		self->changed = true;
+		self->published = false;
+		return 0;
+	}
+	static int LGetPlayable(lua_State* L) {
+		const MapTerrain* self = Self(L);
+		if (self == nullptr || !self->Bounded()) return 0;
+		for (float v : self->play) lua_pushnumber(L, v);
+		return RECT;
+	}
+
+	float play[RECT] = {0, 0, 0, 0};
+	bool painted = false;
+	bool published = false;
+	bool changed = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(MapTerrain, 4855, MapTerrain)
+
+} // namespace KT1

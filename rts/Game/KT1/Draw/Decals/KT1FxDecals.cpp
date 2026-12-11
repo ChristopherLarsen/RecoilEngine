@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -26,6 +27,7 @@
 #include "Game/KT1/Host/ViewDoor/ViewDoor.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
@@ -155,6 +157,8 @@ void System::PublishTreadCuts() {
 	}
 }
 
+constexpr float NEVER_CUT = 1.0e9f;     // DESIGN (2026-12-11): a zoom distance no camera reaches
+
 void System::PlaceTerrain() {
 	DressingIn in;
 	in.mapNameLength = static_cast<int32_t>(gameSetup != nullptr ? gameSetup->mapName.size() : 0);
@@ -174,6 +178,20 @@ void System::PlaceTerrain() {
 	DressingConfig laid = config.dressing;
 	if (laid.rates.empty()) laid.rates = Engine::GameRates(laid.rate_default);     // the config's rows, else the game's
 	PlaceDressing(dressing, laid, in, world, out);
+	// 05-004: the decals the map's author placed (data/kt1/map_terrain.json), over the scattered ones
+	for (const MapOverlay::Decal& d : MapOverlay::Current().decals) {
+		DecalRequest r;
+		std::snprintf(r.texture, sizeof(r.texture), "%s", d.texture.c_str());
+		r.normalMap = d.normal.empty() ? 0 : 1;     // the normal image is <texture>_normal
+		r.x = d.x;
+		r.z = d.z;
+		r.halfX = d.width;
+		r.halfZ = d.length;
+		r.rotation = d.rotation;
+		r.alpha = in.alpha;
+		r.cutoff = d.cutoff > 0.0f ? d.cutoff : NEVER_CUT;
+		AddCutDecal(dressing, r, out);
+	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
 	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
 		biome.empty() ? BIOMES[0] : biome.c_str());

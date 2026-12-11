@@ -2,6 +2,8 @@
 
 #include "MatchFacts.h"
 
+#include "MapOverlay.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -105,6 +107,7 @@ std::vector<Core::Placement::Deposit> MapPoints() {
 }
 std::vector<Core::Placement::Deposit> MapHydroPoints() {
 	std::vector<Core::Placement::Deposit> out;
+	for (const MapOverlay::Point& p : MapOverlay::Current().hydrocarbon) out.push_back({p.x, p.z});
 	CFileHandler file("mapconfig/m2_resource_points.json", SPRING_VFS_MAP);
 	std::string text, error;
 	Data::Node root;

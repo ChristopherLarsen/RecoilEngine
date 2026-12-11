@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Resource deposit markers (gfx_mass_points.lua; owner mass points review 2026-11-04 items 4-10): badge, prop, far icon, taken
-// mark, the armed site's outline and the minimap mark, drawn in the widget's own call-ins. The maps' deposits are mass (m2_resource_points.json).
+// mark, the armed site's outline and the minimap mark, drawn in the widget's own call-ins. The maps' deposits are mass (m2_resource_points.json);
+// 05-023: hydrocarbon spots get their own colour, without the prop.
 
 #include "Game/KT1/Core/HudMarks/Marks.h"
 #include "Game/KT1/Core/Placement/PlacementRules.h"
@@ -8,6 +9,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Rendering/GL/myGL.h"
 #include "System/SpringMath.h"
 
@@ -24,6 +26,8 @@ namespace U = HudUnits;
 using Rgb = std::array<float, 3>;
 
 constexpr Rgb GREEN{0.30f, 0.90f, 0.35f};          // DESIGN (owner 2026-11-04 item 5): mass
+constexpr Rgb AMBER{0.95f, 0.65f, 0.15f};          // DESIGN (2026-12-11): hydrocarbon
+constexpr float HYDRO_CELLS = 2.0f;                // DESIGN: half a hydrocarbon spot's side, in deposit cells
 constexpr Rgb INK{0.0f, 0.0f, 0.0f};               // DESIGN: the thin black outline
 constexpr Rgb PIP_OWN{0.25f, 0.55f, 1.0f}, PIP_ENEMY{0.95f, 0.25f, 0.2f};   // DESIGN: corner pips
 constexpr Rgb VALID{0.3f, 0.95f, 0.4f}, INVALID{0.95f, 0.25f, 0.2f};        // DESIGN
@@ -109,6 +113,12 @@ bool NeedsPoint(int def) {
 	return d != nullptr && d->Param("eco_needs_point") == "1";
 }
 
+bool IsHydro(int def) {
+	const auto* d = U::Find(def);
+	return d != nullptr && d->name.find("_hydro_") != std::string::npos;
+}
+bool OnSpot(int def) { return NeedsPoint(def) || IsHydro(def); }
+
 enum class Taken { No, Own, Enemy };
 struct Point {
 	float x = 0, z = 0, heading = 0;
@@ -117,6 +127,8 @@ struct Point {
 	float y = 0;
 	C::Stage stage;
 	bool inView = false;
+	bool hydro = false;
+	const Rgb& Colour() const { return hydro ? AMBER : GREEN; }
 };
 
 class MassPoints final: public HudKit::Panel {
@@ -148,8 +160,8 @@ protected:
 		if (name == "world") World();
 		else if (name == "screen") Icons();
 		else if (name == "minimap") MiniMap(ArgNumber(0), ArgNumber(1));
-		else if (name == "changed" && NeedsPoint(static_cast<int>(ArgNumber(1)))) scanAt = -1;
-		else if (name == "seen" && NeedsPoint(U::Seen(static_cast<int>(ArgNumber(0))).def)) scanAt = -1;
+		else if (name == "changed" && OnSpot(static_cast<int>(ArgNumber(1)))) scanAt = -1;
+		else if (name == "seen" && OnSpot(U::Seen(static_cast<int>(ArgNumber(0))).def)) scanAt = -1;
 		return 0;
 	}
 
@@ -171,14 +183,25 @@ private:
 			p.heading = C::Heading(d.x, d.z, cell);
 			points.push_back(p);
 		}
+		for (const auto& d: MatchFacts::MapHydroPoints()) {
+			Point p;
+			p.hydro = true;
+			p.x = d.x;
+			p.z = d.z;
+			const float half = cell * HYDRO_CELLS;
+			p.rect = {d.x - half, d.z - half, d.x + half, d.z + half};
+			points.push_back(p);
+		}
 	}
 	void Scan() {
-		const auto units = HudMarks::Units(L, NeedsPoint);
+		const auto units = HudMarks::Units(L, OnSpot);
 		for (auto& p: points) {
 			p.taken = Taken::No;
 			for (const auto& u: units) {
 				const auto half = HudMarks::Half(u.def);
-				if (!P::Nested({u.x - half.x, u.z - half.z, u.x + half.x, u.z + half.z}, p.rect)) continue;
+				if (p.hydro) {
+					if (!IsHydro(u.def) || u.x < p.rect.x1 || u.x > p.rect.x2 || u.z < p.rect.z1 || u.z > p.rect.z2) continue;
+				} else if (!NeedsPoint(u.def) || !P::Nested({u.x - half.x, u.z - half.z, u.x + half.x, u.z + half.z}, p.rect)) continue;
 				if (u.mine) p.taken = Taken::Own;
 				else if (p.taken == Taken::No) p.taken = Taken::Enemy;
 			}
@@ -206,9 +229,9 @@ private:
 			p.stage = p.taken == Taken::No ? C::StageAt(math::sqrt(dx * dx + dy * dy + dz * dz)) : C::Stage{};
 			p.inView = HudMarks::InView(p.x, p.y, p.z, cell);
 			if (!p.inView) continue;
-			if (site && P::Nested({site->x - 1.0f, site->z - 1.0f, site->x + 1.0f, site->z + 1.0f}, p.rect)) Outline(p);   // item 7
-			if (p.stage.badge > SEEN) Glyph({p.x, p.y + LIFT, p.z, (cell * C::HALF - BADGE_INSET) * BADGE_SCALE, false}, GREEN, p.stage.badge);
-			if (p.stage.prop > SEEN) {
+			if (site && !p.hydro && P::Nested({site->x - 1.0f, site->z - 1.0f, site->x + 1.0f, site->z + 1.0f}, p.rect)) Outline(p);   // item 7
+			if (p.stage.badge > SEEN) Glyph({p.x, p.y + LIFT, p.z, (cell * C::HALF - BADGE_INSET) * BADGE_SCALE, false}, p.Colour(), p.stage.badge);
+			if (p.stage.prop > SEEN && !p.hydro) {
 				const float r = cell * C::HALF - PROP_INSET;
 				glPushMatrix();
 				glTranslatef(p.x, p.y, p.z);
@@ -242,11 +265,11 @@ private:
 			if (!p.inView) continue;
 			if (p.stage.icon > SEEN) {
 				const auto s = HudSites::OnScreen(p.x, p.y, p.z);
-				Glyph({s.x, s.y, 0.0f, px * C::HALF, true}, GREEN, p.stage.icon);
+				Glyph({s.x, s.y, 0.0f, px * C::HALF, true}, p.Colour(), p.stage.icon);
 			}
 			if (p.taken == Taken::No) continue;
 			const auto s = HudSites::OnScreen(p.rect.x2, p.y, p.rect.z1);
-			Glyph({s.x, s.y, 0.0f, tpx * C::HALF, true}, Dimmed(GREEN), 1.0f);
+			Glyph({s.x, s.y, 0.0f, tpx * C::HALF, true}, Dimmed(p.Colour()), 1.0f);
 			Pip(s.x + tpx * PIP_AT, s.y + tpx * PIP_AT, p.taken == Taken::Own ? PIP_OWN : PIP_ENEMY, std::max(PIP_LEAST, tpx * PIP_SIZE));
 		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -260,7 +283,7 @@ private:
 		for (const auto& p: points) {
 			if (p.taken != Taken::No) continue;
 			const float x = p.x / map.x * w, y = h - p.z / map.z * h;
-			glColor4f(GREEN[0], GREEN[1], GREEN[2], 1.0f);
+			glColor4f(p.Colour()[0], p.Colour()[1], p.Colour()[2], 1.0f);
 			glRectf(x - half, y - half, x + half, y + half);
 		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
