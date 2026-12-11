@@ -158,6 +158,7 @@ bool Overlap(const ShieldState& state, int32_t a, int32_t b, ShieldWorld& world)
 float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world) {
 	float m = 1;
 	if (def.HasAbsorb(dtype, m)) return m;
+	if (dtype == "overcharge") return 1;   // PARITY (PORT08-2026-12-11, 034): every shield takes it in full
 	return world.ArmourMult(def.armour, dtype);
 }
 
