@@ -119,6 +119,7 @@ bool Travel(bool present, Num v);                     // L.Travel
 void Facing(Num fx, Num fz, Num& outX, Num& outZ);    // L.Facing
 Category CategoryOf(const Member& m);                 // Cat
 Num RowFootprint(const Member& m);                    // L.RowFootprint
+Num AirFootprint(bool bomber, bool gunship, int32_t tech, bool excluded, Num fallback);   // FRM-001 v10: an air unit's formation footprint
 Num RowStep(std::span<const StepPoint> steps, Num f); // L.RowStep
 Num Slowest(std::span<const Member> members);         // L.Slowest; 0: none (the Lua's nil; the gadget reads `or 0`)
 Kind Shape(std::span<const Member> members, int32_t pick);   // L.Shape; pick < 0: none
