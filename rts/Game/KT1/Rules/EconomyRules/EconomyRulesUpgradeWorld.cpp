@@ -133,6 +133,15 @@ void UpgradeWorld::Suspend(CR::UnitId unit, bool suspended) {
 	Economy::SetWorkSuspended(context, unit, suspended);
 }
 
+// the whole queue, before an immediate upgrade (10-082): a handled upgrade is refused to the engine, so the engine's
+// queue-flush never runs; the stop is given directly, as Spring.GiveOrderToUnit(u, CMD.STOP, {}, 0) does it
+void UpgradeWorld::Clear(CR::UnitId unit) {
+	CR::ReportClear(unit, Reporter(checking));
+	CUnit* u = Writable(checking, unit);
+	if (u == nullptr) return;
+	u->commandAI->GiveCommand(::Command(CMD_STOP), -1, true, true);   // KT1 lint: allow direct-write Writable asks the mode
+}
+
 void UpgradeWorld::AddUpkeep(CR::UnitId unit, float energyPerSecond) {
 	CR::ReportUpkeep(unit, energyPerSecond, Reporter(checking));
 	if (checking || !Check::MayWrite()) return;

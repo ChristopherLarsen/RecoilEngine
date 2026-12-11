@@ -39,6 +39,7 @@ struct DefInput {
 	std::optional<std::string> upgradeTo;     // customParams.eco_upgrade_to
 	bool plant = false;                       // customParams.plant == "1": never upgraded
 	bool listed = false;                      // in a buildOptions: a builder can fresh-build it
+	bool immediateUpgrade = false;            // customParams.eco_immediate_upgrade == "1": a plain order clears the queue first
 	std::optional<float> enhanceWork;         // customParams.eco_enhance_work
 	std::optional<float> enhanceUpkeep;       // customParams.eco_enhance_upkeep_energy, per second
 	bool extractor = false;                   // customParams.eco_needs_point == "1"
@@ -52,6 +53,7 @@ struct DefUpgrade {
 	std::string name;
 	int to = NONE;                            // the def an upgrade makes
 	bool upgradeOnly = false;                 // an upgrade target no builder lists: only by upgrading
+	bool immediateUpgrade = false;
 	std::optional<float> enhanceWork;
 	std::optional<float> enhanceUpkeep;
 	bool extractor = false;
@@ -122,6 +124,7 @@ public:
 	// the unit's production stays on; its own work is suspended or not (REQ BLD-003 R4)
 	virtual void Suspend(UnitId unit, bool suspended) = 0;
 	virtual void AddUpkeep(UnitId unit, float energyPerSecond) = 0;
+	virtual void Clear(UnitId unit) = 0;      // the whole queue, before an immediate upgrade starts
 	virtual void Started(UnitId unit, const Task& task) = 0;  // a task was made
 	virtual void Chained(UnitId unit, float step) = 0;        // and given a later step of the chain to go on to
 	// resource: 0 mass, 1 energy; false: no such army
@@ -157,7 +160,7 @@ public:
 	void Destroyed(UnitId unit) { tasks.erase(unit); }
 	bool Taken(UnitId unit, World& world);                    // an army change loses the task, unrefunded
 	Answer Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
-		World& world);
+		World& world, bool shift = false);
 
 	// a step's work on one unit, in the Lua's order: Visit; then, unless it is paused, Assist, Cost, the request
 	const Task* Visit(UnitId unit, World& world);             // nullptr: no task (dropped when the unit is gone)

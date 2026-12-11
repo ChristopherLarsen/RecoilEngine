@@ -133,7 +133,7 @@ int EcoFrame::UpgradeCallIn(const std::string& callin, lua_State* L, int first) 
 	std::optional<float> want;
 	if (c.GetNumParams() > 0) want = c.GetParam(0);
 	const CR::Upgrade::Answer a = rules->upgrades.Command(unit, luaL_checkint(L, first + DEF), c.GetID(), (c.GetOpts() & RIGHT_MOUSE_KEY) != 0,
-		(c.GetOpts() & INTERNAL_ORDER) != 0, want, rules->upgradeWorld);
+		(c.GetOpts() & INTERNAL_ORDER) != 0, want, rules->upgradeWorld, (c.GetOpts() & SHIFT_KEY) != 0);
 	rules->upgradeWorld.stores.clear();
 	CR::ReportCommand(unit, a, EconomyRules::Reporter(false));
 	if (a.refund && keepLogs) upgradeRefunds.push_back({unit, a.refund->team, a.refund->m, a.refund->e});

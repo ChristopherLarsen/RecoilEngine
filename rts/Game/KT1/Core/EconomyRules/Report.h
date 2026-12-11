@@ -94,6 +94,8 @@ template<class G> void ReportStarted(UnitId unit, const Upgrade::Task& t, G&& gi
 
 template<class G> void ReportChain(UnitId unit, float step, G&& give) { give("upgrade_chain", unit, 0, 0, step); }
 
+template<class G> void ReportClear(UnitId unit, G&& give) { give("upgrade_clear", unit, 0, 0, 1.0f); }
+
 template<class G> void ReportCommand(UnitId unit, const Upgrade::Answer& a, G&& give) {
 	give("allow_answer", unit, ALLOW_UPGRADE, 0, a.allowed ? 1.0f : 0.0f);
 	if (a.refusal != Upgrade::Refusal::None) give("upgrade_refuse", unit, 0, 0, TextHash(Upgrade::Reason(a.refusal)));
