@@ -186,6 +186,11 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.name = which;
 		t.work = up.work; t.mass = up.mass; t.energy = up.energy;
 		Doors::Param(*u, "cmd_upgrading", 1);
+		Doors::Param(*u, "cmd_upgrade_progress", 0);   // leaves 18-067, 18-073: what allies are shown
+		Doors::Param(*u, "cmd_upgrade_done", 0);
+		LuaRulesParams::Param& named = u->modParams["cmd_upgrade_name"];
+		named.los = LuaRulesParams::RULESPARAMLOS_PRIVATE;
+		named.value.emplace<std::string>(Text(state, which));
 	} else if (kind == AB::Task::Remove) {
 		t.slot = which;
 		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
@@ -232,6 +237,7 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) {
 		state.Install(s, *state.Find(s, t.name));
 		PublishSlots(id, s);
+		if (CUnit* done = Doors::Unit(id)) Doors::Param(*done, "cmd_upgrade_done", 1);
 		LOG("[M1] upgrade %s installed on unit %d, frame %d", Text(state, t.name), id, f);
 	} else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) {
 		const int32_t cur = s.slots[static_cast<size_t>(t.slot)];
@@ -262,6 +268,8 @@ void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {
 	t.spentM = t.spentM + t.mass * step;
 	t.spentE = t.spentE + t.energy * step;
 	t.progress = std::min(1.0f, t.progress + step);
+	if (static_cast<AB::Task>(t.kind) == AB::Task::Install)
+		if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrade_progress", t.progress);
 	if (t.progress >= 1 - AB::DONE) Complete(id, it->second);   // R8: full effect at 1
 }
 

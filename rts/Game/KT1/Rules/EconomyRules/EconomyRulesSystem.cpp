@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/KT1Trace.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -212,6 +213,17 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 	const SimContext context{gs->frameNum, Core::SimHost::Phase::FrameStart, {}, NO_EVENTS, false};
 	Economy::SetAdjacency(context, unit, f.energy, f.mass, f.upkeep, f.buildEnergy, f.buildMass);
 	CUnit* u = unitHandler.GetUnit(unit);
+	if (u != nullptr) {   // leaf 18-181: the bonuses by name, for the unit detail panel
+		std::string names;
+		const auto add = [&names](bool on, const char* name) { if (on) names += (names.empty() ? "" : ", ") + std::string(name); };
+		add(f.energy != 1.0f, "Energy output");
+		add(f.mass != 1.0f, "Material output");
+		add(f.upkeep != 1.0f, "Energy upkeep");
+		add(f.buildEnergy != 1.0f, "Build Energy cost");
+		add(f.buildMass != 1.0f, "Build Material cost");
+		add(f.reload != 1.0f && !u->weapons.empty(), "Rate of fire");
+		Doors::Param(*u, "kt1_adjacency", names);
+	}
 	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0)
 		u->reloadSpeed = 1.0f / f.reload;   // KT1 lint: allow direct-write the adjacency reload bonus
 }

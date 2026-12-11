@@ -60,7 +60,9 @@ bool Selected(int unit);
 bool OnScreen(lua_State* L, int unit);                      // Spring.IsUnitVisible(unit)
 struct Spot { float x = 0, y = 0, z = 0; };
 float Height(float x, float z);                             // Spring.GetGroundHeight
+bool Stunned(int unit);                                      // an allied unit that is stunned
 bool AsIcon(int unit);                                       // drawn as a strategic icon, not as its model
+std::string TextParam(int unit, const char* key);            // an allied unit's text rules param
 std::string GivenName(int unit);                            // the name a player gave an allied unit; empty: none
 int TeamOf(int unit);                                       // -1: none
 std::optional<int> Transporter(int unit);                   // of a unit of mine

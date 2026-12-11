@@ -3,6 +3,7 @@
 // MayWrite() first: in check mode nothing is written. The economy is spent only through EconomyApi.h.
 
 #include "BuildStepsSystem.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 
 #include <algorithm>
 #include <array>
@@ -127,6 +128,13 @@ void EngineWorld::ReclaimOrder(CB::UnitId builder, int32_t feature) {
 	c.PushParam(0);
 	c.PushParam(static_cast<float>(feature + static_cast<int>(unitHandler.MaxUnits())));
 	u->commandAI->GiveCommand(c, -1, true, true);   // KT1 lint: allow direct-write,number-label Writable asks MayWrite; no player
+}
+
+void EngineWorld::Reclaimed(CB::UnitId builder, float metal, float energy) {
+	CUnit* u = Doors::Unit(builder);
+	if (u == nullptr || !(metal > 0.0f || energy > 0.0f)) return;
+	Doors::Param(*u, "kt1_reclaimed_m", Doors::ParamOf(*u, "kt1_reclaimed_m", 0.0f) + metal);
+	Doors::Param(*u, "kt1_reclaimed_e", Doors::ParamOf(*u, "kt1_reclaimed_e", 0.0f) + energy);
 }
 
 void EngineWorld::UnitValue(CB::UnitId unit, CB::Param param, float value) {

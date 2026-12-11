@@ -5,6 +5,8 @@
 //   Off-screen indicators (UI-SPEC 6.9.5): a ping or map mark outside the view has an arrow at its edge; a click looks at it.
 //   Unit labels (leaves 18-064, 18-140): army names over commanders in sight (option "playernames"), the names players gave
 //   allied units under them (options "unitnames", "unitnamesize", "unitnamecolor").
+//   Ally upgrades (leaves 18-067, 18-073): a notice when an ally's commander starts, cancels or completes an upgrade, and a
+//   progress bar over it while it runs.
 //   Economy overlay (UI-311, leaf 18-022): over each own unit in view that is drawn as a model, its net Energy and Material a second.
 //
 // Replaces:   code/LuaUI/Widgets/hud_overlays.lua
@@ -19,7 +21,10 @@
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <array>
+#include <map>
+#include <string>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -151,6 +156,7 @@ private:
 
 	// ---- drawing ----
 	void Screen() {
+		Upgrades();
 		if (hidden) return;
 		Names();
 		if (economy) Economy();
@@ -235,6 +241,39 @@ private:
 		}
 		HudDraw::End();
 	}
+	void Upgrades() {
+		if (M::Spectating()) { upgrading.clear(); }
+		constexpr float HALF = 40.0f, FROM = 52.0f, TO = 58.0f, TEXT = 11.0f;   // DESIGN (2026-12-11): interface pixels over the unit
+		for (const auto& army: M::Armies()) {
+			if (army.gaia || army.team == M::MyTeam() || army.allyTeam != M::MyAllyTeam()) continue;
+			for (const int u: U::OfTeam(army.team)) {
+				const auto* d = U::Find(U::Seen(u).def);
+				if (d == nullptr || !d->CommandUnit()) continue;
+				const bool now = U::Rule(u, "cmd_upgrading") == 1.0f;
+				const auto name = U::TextParam(u, "cmd_upgrade_name");
+				const auto was = upgrading.find(u);
+				if (now && (was == upgrading.end() || was->second != name)) {
+					upgrading[u] = name;
+					Notice(u, army.name + " started an upgrade: " + name);
+				} else if (!now && was != upgrading.end()) {
+					Notice(u, army.name + (U::Rule(u, "cmd_upgrade_done") == 1.0f ? " completed an upgrade: " : " cancelled an upgrade: ") + was->second);
+					upgrading.erase(was);
+				}
+				if (!now || hidden || !U::OnScreen(L, u)) continue;
+				const auto unit = M::Unit(L, u);
+				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
+				if (!unit.valid || at.z >= 1.0f) continue;
+				const float s = Scale(), done = std::clamp(U::Rule(u, "cmd_upgrade_progress").value_or(0.0f), 0.0f, 1.0f);
+				HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.65f}, {at.x - HALF * s, at.y + FROM * s, at.x + HALF * s, at.y + TO * s});          // DESIGN (2026-12-11)
+				HudDraw::Rect({0.95f, 0.75f, 0.2f, 0.95f}, {at.x - HALF * s, at.y + FROM * s, at.x + (2.0f * done - 1.0f) * HALF * s, at.y + TO * s});   // DESIGN (2026-12-11)
+				HudDraw::Text(name, at.x, at.y + (TO + TEXT) * s, TEXT * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);
+			}
+		}
+		HudDraw::End();
+	}
+	void Notice(int unit, const std::string& text) {
+		Call("WG.hudAlerts.Raise", {std::string("ally_upgrade_") + std::to_string(unit), std::string("commander"), text, std::string()});
+	}
 	void Economy() {
 		constexpr float TEXT = 10.0f, HALF = 22.0f, LINE = 11.0f, LEAST = 0.05f, WHOLE = 10.0f;   // DESIGN (2026-12-11)
 		const HudDraw::Rgba gain{0.15f, 0.85f, 0.15f, 1.0f}, loss{0.95f, 0.2f, 0.15f, 1.0f};      // DESIGN (2026-12-11)
@@ -291,6 +330,7 @@ private:
 	}
 
 	bool reclaim = false, relation = false, economy = false;
+	std::map<int, std::string> upgrading;   // ally commander -> the upgrade it was last seen running
 	size_t drawn = 0;
 	std::map<int, Rgb> saved;             // team -> its own colour, while relation colours are on
 	std::map<std::string, Rgb> roles;

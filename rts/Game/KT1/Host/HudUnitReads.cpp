@@ -234,14 +234,19 @@ std::vector<Order> ShownOrders(lua_State* L, int id, int most) {
 	if (most >= 0 && static_cast<int>(all.size()) > most) all.resize(most);
 	return all;
 }
+bool Stunned(int id) {
+	const CUnit* u = unitHandler.GetUnit(id);
+	return u != nullptr && (gu->spectatingFullView || teamHandler.AlliedTeams(gu->myTeam, u->team)) && u->IsStunned() && !u->beingBuilt;
+}
 bool AsIcon(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && unit->GetIsIcon();
 }
-std::string GivenName(int id) {
+std::string GivenName(int id) { return TextParam(id, "kt1_name"); }
+std::string TextParam(int id, const char* key) {
 	const CUnit* u = unitHandler.GetUnit(id);
 	if (u == nullptr || !(gu->spectatingFullView || teamHandler.AlliedTeams(gu->myTeam, u->team))) return {};
-	const auto it = u->modParams.find("kt1_name");
+	const auto it = u->modParams.find(key);
 	if (it == u->modParams.end()) return {};
 	const auto* text = std::get_if<std::string>(&it->second.value);
 	return text == nullptr ? std::string() : *text;

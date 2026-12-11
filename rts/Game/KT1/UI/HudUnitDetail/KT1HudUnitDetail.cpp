@@ -6,6 +6,7 @@
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -142,6 +143,18 @@ private:
 			const auto* d = U::Of(L, *building);
 			rows += D::RowRml({"Building", (d == nullptr ? std::string("unit") : d->title) + " " + Whole(100.0f * U::Seen(*building).build) + "%"});   // DESIGN: per cent
 		}
+		// leaf 18-179: what an engineer has reclaimed, on one's own units and to spectators
+		if (def.buildSpeed > 0.0f && (HudMatch::Spectating() || f.team == HudMatch::MyTeam())) {
+			const float metal = U::Rule(u, "kt1_reclaimed_m").value_or(0.0f), energy = U::Rule(u, "kt1_reclaimed_e").value_or(0.0f);
+			if (metal > 0.0f || energy > 0.0f) rows += D::RowRml({"Reclaimed", Whole(metal) + " Material, " + Whole(energy) + " Energy"});
+		}
+		// leaf 18-181: what is boosting or slowing the unit, by name
+		std::string effects;
+		const auto effect = [&effects](const std::string& name) { effects += (effects.empty() ? "" : ", ") + name; };
+		if (const float level = U::Rule(u, "vet_level").value_or(0.0f); level > 0.0f) effect("Veterancy " + Whole(level));
+		if (const auto adjacent = U::TextParam(u, "kt1_adjacency"); !adjacent.empty()) effect("Adjacency: " + adjacent);
+		if (U::Stunned(u)) effect("Stunned");
+		if (!effects.empty()) rows += D::RowRml({"Effects", effects});
 		const auto enhanced = Profile("udenhanced");
 		const auto* on = std::get_if<bool>(&enhanced);
 		if (on != nullptr && *on) for (const auto& row: D::Regen(def)) rows += D::RowRml(row);
