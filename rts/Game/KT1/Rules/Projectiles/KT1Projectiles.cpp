@@ -173,7 +173,9 @@ private:
 			const bool beam = Param(cp, "beam_interval") != nullptr;
 			s.steer = ParamIs(cp, "steer", "1");
 			s.high = arc != nullptr && *arc == "high";
-			s.flight = s.steer || s.high;
+			s.loft = s.steer && ParamIs(cp, "loft", "1");
+			s.burst = ParamIs(cp, "detonate", "target_height");
+			s.flight = s.steer || s.high || s.burst;
 			s.under = ParamIs(cp, "underwater", "1");
 			s.lead = !ParamIs(cp, "lead_target", "0");
 			s.water = ParamIs(cp, "steer_from", "water_entry");

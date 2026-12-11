@@ -25,22 +25,22 @@ void PutFlight(Writer& w, const Flight& f) {
 	for (const int32_t v : {f.def, f.created, f.unit, f.wetFrame, f.offsets}) w.I32(v);
 	for (const bool v : {f.wet, f.lost, f.dirOwn}) w.Bool(v);
 	for (const float v : {f.y0, f.extraG, f.airSpeed, f.bx, f.bz}) w.F32(v);
-	for (const auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim}) PutOptV(w, *v);
+	for (const auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim, &f.apex}) PutOptV(w, *v);
 	PutV(w, f.off);
 	PutV(w, f.lastOff);
 	for (const auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) PutOptI(w, *v);
-	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth}) Registry::PutOptional(w, *v);
+	for (const auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt}) Registry::PutOptional(w, *v);
 }
 
 bool GetFlight(Reader& r, Flight& f) {
 	for (int32_t* v : {&f.def, &f.created, &f.unit, &f.wetFrame, &f.offsets}) *v = r.I32();
 	for (bool* v : {&f.wet, &f.lost, &f.dirOwn}) *v = r.Bool();
 	for (float* v : {&f.y0, &f.extraG, &f.airSpeed, &f.bx, &f.bz}) *v = r.F32();
-	for (auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim}) *v = GetOptV(r);
+	for (auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim, &f.apex}) *v = GetOptV(r);
 	f.off = GetV(r);
 	f.lastOff = GetV(r);
 	for (auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) *v = GetOptI(r);
-	for (auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth}) *v = Registry::GetOptional(r);
+	for (auto* v : {&f.zig, &f.peak, &f.minClear, &f.maxDepth, &f.burstAt}) *v = Registry::GetOptional(r);
 	return r.Ok();
 }
 

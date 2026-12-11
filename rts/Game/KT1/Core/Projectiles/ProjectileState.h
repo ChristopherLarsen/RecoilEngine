@@ -22,7 +22,9 @@ struct Spec {
 	bool flight = false;           // WD: steered or high arc
 	bool steer = false, high = false, under = false, lead = false;
 	bool water = false;            // steers from its water entry
+	bool loft = false;             // port 07-014, 07-017: climbs to a height set by the distance, then dives
 	bool ground = false;           // aims at one ground point
+	bool burst = false;            // port 07-032: bursts at the height above the surface it was aimed at
 	bool low = false, straight = false, direct = false;
 	float zig = 0;                 // elmos
 	int32_t zigEvery = 1;          // steps
@@ -59,6 +61,8 @@ struct Flight {
 	std::optional<V3> point;       // the ground point (elmos; the tests read it)
 	float y0 = 0;
 	float extraG = 0;
+	std::optional<float> burstAt;  // elmos above the surface
+	std::optional<V3> apex;        // a lofted shot still climbing: the top of its arc
 	bool wet = false;
 	int32_t wetFrame = 0;
 	float airSpeed = 0;
@@ -112,6 +116,7 @@ public:
 	virtual float Ground(float x, float z) = 0;
 	virtual float Random() = 0;                               // the synced math.random()
 	virtual int32_t Retarget(int32_t pro) { return NONE; }    // what the firing weapon aims at now; NONE: nothing
+	virtual void Detonate(int32_t pro) {}                     // it explodes where it is
 };
 
 // a high-arc shell's record (GG.CmbProjectiles.log); elmos and steps
@@ -147,6 +152,7 @@ private:
 	void LeadLow(int32_t pro, const Spec& w, World& world);
 	void LeadStraight(int32_t pro, World& world);
 	void Vary(int32_t pro, float share, World& world);
+	void Loft(int32_t pro, Flight& f, const V3& p, World& world);
 	ShellLog HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world);
 	void HighStep(int32_t pro, Flight& f, int32_t step, World& world);
 	void Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);

@@ -36,6 +36,7 @@ public:
 	float Ground(float x, float z) override;
 	float Random() override;
 	int32_t Retarget(int32_t pro) override;
+	void Detonate(int32_t pro) override;
 	std::vector<bool> passable;   // by unit def id: mobile and not a wall
 };
 
