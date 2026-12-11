@@ -128,6 +128,12 @@ private:
 private:
 	// per-unit values, engine units (elmos, frames)
 	bool winged = false;
+	/// MOV-012 v7: the blueprint's KMove (customParams supcom_air_kmove; default near the original's 1)
+	float kMove = 1.05f;
+	/// MOV-012 v7: the blueprint's KMoveDamping (customParams supcom_air_kmove_damping; default near the original's 1)
+	float kMoveDamping = 1.05f;
+	/// MOV-012 v7: the def's TARGETCHASER category: the damping factor is exactly 1
+	bool targetChaser = false;
 	bool luaAttackGoal = false;
 	float speedResponse = 0.0f;  ///< per frame (hovering)
 	float riseRate = 0.0f;       ///< per frame (winged: ln 10 / rise_90)

@@ -43,7 +43,8 @@ struct HoldRecord {
 // frm_formations.lua grp: the ids in slot order and the route direction
 void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num& dz);
 
-// GG.Frm.Move: FRM-004 R3 speed cap for one slot; `pace` is the group pace (FRM-001 v8 R11)
+// GG.Frm.Move: FRM-004 R3 speed cap for one slot; `pace` is the group pace (FRM-001 v8 R11). `fly` is kept for the
+// call sites; MOV-012 v7 caps aircraft too
 bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed);
 
 // AllowCommand: does an order to a held member end its hold? `ends`: ENDS[cmd] or a build order (cmd < 0);

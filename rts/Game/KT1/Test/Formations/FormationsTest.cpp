@@ -231,7 +231,8 @@ KT1_CASE("FRM-CORE-HOLD", "frm_formations.lua: which order ends a hold, the spee
 	KT1_CHECK(OrderEndsHold(true, true, 133, 100, h, 8, false));
 	KT1_CHECK(OrderEndsHold(true, true, 101, 100, h, 8, true));
 	KT1_CHECK(!OrderEndsHold(false, true, 900, 100, h, 8, true));
-	KT1_CHECK(CapOnMove(true, 2, false, 30, 50) && !CapOnMove(true, 1, false, 30, 50) && !CapOnMove(true, 2, true, 30, 50));
+	// MOV-012 v7: fliers are capped too
+	KT1_CHECK(CapOnMove(true, 2, false, 30, 50) && !CapOnMove(true, 1, false, 30, 50) && CapOnMove(true, 2, true, 30, 50));
 	KT1_CHECK(!CapOnMove(false, 2, false, 30, 50) && !CapOnMove(true, 2, false, 50, 50));
 	// centre (0/2 + 100/2, 0) = (50, 0), destination (50, 100): rl 100, direction (0, 1)
 	std::vector<Member> m = {Unit(1, Role::Front, 1, 0, 0), Unit(2, Role::Front, 1, 100, 0)};
