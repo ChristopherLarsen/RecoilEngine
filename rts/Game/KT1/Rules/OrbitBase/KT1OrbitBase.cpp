@@ -1,0 +1,97 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: OrbitBase (version 1). Port leaf 12-065: the satellite base keeps one satellite.
+//
+// Unit data:  customParams kt1_orbitbase_child = the child's unit def name (a factory def)
+// Switch:     mod option kt1_orbitbase (default on; nothing happens without such a def)
+// Each step, for each finished base: the unit it is building of its child def becomes its child; with no living child and
+// an empty queue it orders one built (the factory then sends it to its rally point, as any factory does). The base's death
+// kills the child; the base given to another army gives the child too.
+// Not done: refusing a second child ordered by hand (PLACEHOLDER: the queue may hold more; only the newest is linked).
+// Determinism: bases in id order; synced reads only. Saved game: Persist::Saved, Core/OrbitBase/OrbitBase.h.
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/OrbitBase/OrbitBase.h"
+#include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/KT1UnitData.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Factory.h"
+
+namespace KT1 {
+namespace {
+
+namespace OB = Core::OrbitBase;
+constexpr const char* NAME = "OrbitBase";
+
+class OrbitBase : public Rule {
+public:
+	OrbitBase() : Rule({NAME, 1, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
+
+	void Start() override {
+		const int n = unitDefHandler->NumUnitDefs();
+		childDef.assign(n + 1, 0);
+		for (int d = 1; d <= n; ++d) {
+			const std::string* name = DefParam(unitDefHandler->GetUnitDefByID(d), "orbitbase", "child");
+			const UnitDef* c = name != nullptr ? unitDefHandler->GetUnitDefByName(*name) : nullptr;
+			childDef[d] = c != nullptr ? c->id : 0;
+			any = any || childDef[d] != 0;
+		}
+		if (!any) return;
+		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
+			const int32_t c = state.Gone(u->id);
+			if (c != OB::NONE) doomed.push_back(c);
+		});
+		SimHooks::AddUnitGiven(NAME, 0, [this](const CUnit* u, int, int newTeam) {
+			const int32_t c = state.Of(u->id);
+			if (c != OB::NONE) handed.push_back({c, newTeam});
+		});
+	}
+
+	void GameFrame(int) override {
+		if (!any) return;
+		for (const int32_t c : doomed) if (CUnit* u = Doors::Living(c)) Doors::Kill(*u, false, false);
+		doomed.clear();
+		for (const auto& [c, team] : handed) if (CUnit* u = Doors::Living(c)) Doors::Give(*u, team);
+		handed.clear();
+		ids.clear();
+		for (const CUnit* u : unitHandler.GetActiveUnits())
+			if (!u->beingBuilt && u->unitDef->id < (int)childDef.size() && childDef[u->unitDef->id] != 0) ids.push_back(u->id);
+		std::sort(ids.begin(), ids.end());
+		for (const int32_t id : ids) {
+			CUnit* u = unitHandler.GetUnit(id);
+			const int cd = childDef[u->unitDef->id];
+			const CFactory* fac = dynamic_cast<const CFactory*>(u);
+			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) state.Adopt(id, fac->curBuild->id);
+			const bool alive = Doors::Living(state.Of(id)) != nullptr;
+			const bool idle = (fac == nullptr || fac->curBuild == nullptr) && u->commandAI != nullptr && u->commandAI->commandQue.empty();
+			if (state.Wants(id, alive, idle)) Doors::Order(*u, -cd, {});
+		}
+	}
+
+	uint32_t SaveVersion() const override { return OB::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == OB::SAVE_VERSION && state.Load(in); }
+
+private:
+	OB::State state;
+	std::vector<int> childDef;                    // per def id: its child's def id (0: not a base)
+	bool any = false;
+	std::vector<int32_t> doomed;                  // children whose base died this step (not saved: between steps)
+	std::vector<std::pair<int32_t, int>> handed;  // children to give with their base
+	std::vector<int32_t> ids;                     // scratch
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(OrbitBase, 4745, OrbitBase)
+
+} // namespace KT1
