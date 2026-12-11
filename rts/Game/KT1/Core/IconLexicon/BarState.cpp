@@ -95,7 +95,7 @@ HealthBand BandOf(const BarConfig& config, float fraction) {
 }
 
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit) {
-	return Allowed(options, unit) && HealthStack(unit);
+	return Allowed(options, unit) && (HealthStack(unit) || !unit.allied);
 }
 
 // Lua: if count >= MAX_BARS and not selected[u] and u ~= hovered then break end
@@ -105,7 +105,7 @@ bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts
 
 void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions& o, const BarUnitFacts& u) {
 	if (!(u.maxHealth > 0.0f) || !Allowed(o, u)) return;
-	const bool show = HealthStack(u);
+	const bool show = HealthStack(u) || (!u.allied && o.enemyBars);   // port 18-045: enemy bars on shows undamaged enemies too
 	const bool building = u.buildProgress < 1.0f;
 	const bool countdown = u.allied && u.selfDestructSeconds >= 0.0f;   // Lua: sd = own and SelfdLeft(u)
 	if (!(u.screen[2] < 1.0f) || !(show || u.veterancy > 0 || countdown)) return;

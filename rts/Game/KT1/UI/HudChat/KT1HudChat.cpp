@@ -456,6 +456,18 @@ private:
 		const auto p = Player(name);
 		return p && p->spectator ? "<" + name + ">" + msg.substr(end + 1) : msg;
 	}
+	// port 18-182: a gift line is for the giver's side (and observers), can be turned off, and links to the units
+	bool Gifted(std::string& text, C::Link& link) const {
+		const auto tag = text.rfind(" #gift:");
+		if (tag == std::string::npos) return true;
+		int from = 0, x = 0, z = 0;
+		const int read = std::sscanf(text.c_str() + tag, " #gift:%d:%d:%d", &from, &x, &z);
+		text.resize(tag);
+		if (read < 1 || ProfileIs("chatgifts", false)) return false;
+		if (!M::Spectating() && from != M::MyTeam() && !M::Allied(from, M::MyTeam())) return false;
+		if (read == 3) link = C::MarkerView(M::CameraState().name, static_cast<float>(x), HudUnits::Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z));   // DESIGN: all three numbers
+		return true;
+	}
 	void Console(const std::string& raw) {
 		const auto msg = AsPlayerLine(raw);
 		if (!showLog) {                            // from the first line: dev and test runs keep log lines
@@ -465,8 +477,12 @@ private:
 		if (!*showLog && C::IsLog(msg)) return;    // owner 2026-11-11: no engine or debug log over the game
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
-		if (kind == "system" && C::Gift(msg)) kind = "gift";
 		C::Link link;
+		std::string text = msg;
+		if (kind == "system" && C::Gift(msg)) {
+			kind = "gift";
+			if (!Gifted(text, link)) return;
+		}
 		std::optional<int> team;
 		bool observer = false;
 		if (!name.empty()) {
@@ -478,7 +494,7 @@ private:
 			if (p) team = p->team;
 			observer = kind == "spec" || (p && p->spectator);
 		}
-		auto [line, sender] = C::Head(msg);        // UI-GAP-027 v3 R2
+		auto [line, sender] = C::Head(text);        // UI-GAP-027 v3 R2
 		Add(line, kind, std::move(link), team, std::move(sender), observer);
 	}
 
