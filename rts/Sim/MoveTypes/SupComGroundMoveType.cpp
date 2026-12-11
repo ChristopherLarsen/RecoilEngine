@@ -30,6 +30,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
+#include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "System/SpringHash.h"
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
@@ -2009,8 +2010,35 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 		return false;
 	});
 
+	// raised platforms (03-056): the selected deck at the destination does not count as a new
+	// obstacle while any footprint corner there lifts off the ground
+	const CSupComGroundMoveType* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
+	const float fx = (smt != nullptr)? smt->GetFootprintX(): (float(md->xsize) * SQUARE_SIZE);
+	const float fz = (smt != nullptr)? smt->GetFootprintZ(): (float(md->zsize) * SQUARE_SIZE);
+	const CUnit* platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
+	bool onDeck = false;
+
+	if (platform != nullptr && platform->unitDef != nullptr && !platform->unitDef->raisedPlatforms.empty()) {
+		const float3 fDir = GetVectorFromHeading(owner->heading);
+		const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
+		const float3 fOff = fDir * (fz * 0.5f);
+		const float3 rOff = rDir * (fx * 0.5f);
+		const float* quads = platform->unitDef->raisedPlatforms.data();
+		const int nq = int(platform->unitDef->raisedPlatforms.size());
+		const float3 corners[4] = {to + fOff + rOff, to + fOff - rOff, to - fOff + rOff, to - fOff - rOff};
+
+		for (const float3& c : corners) {
+			if (KT1::Core::Move::Lift(quads, nq, platform->pos.x, platform->pos.z, c.x, c.z) > 0.0f) {
+				onDeck = true;
+				break;
+			}
+		}
+	}
+
 	return Squares(to, [&](const CSolidObject* o) {
 		if (o == nullptr || o == owner || !o->immobile || CMoveMath::IgnoresStructure(*md, o))
+			return false;
+		if (onDeck && o == static_cast<const CSolidObject*>(platform))
 			return false;
 		for (int i = 0; i < n; i++) {
 			if (here[i] == o)
@@ -3119,6 +3147,11 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		AdjustCornersToWaterLine(hover);
 		return;
 	}
+	// raised platforms (03-056): a deck under the footprint is refound on every snap, never memoised
+	if (CMoveMath::SupComRaisedPlatformAt(owner, owner->pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f) != nullptr) {
+		AdjustCornersToWaterLine(hover);
+		return;
+	}
 	if (owner->id >= (int)waterLineMemos.size())
 		waterLineMemos.resize(owner->id + 1);
 	WaterLineMemo& wlMemo = waterLineMemos[owner->id];
@@ -3175,8 +3208,21 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	// footprint corners: front right, front left, rear right, rear left
 	float3 corners[4] = {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
 
+	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
+	// every snap (no saved state); each corner and the centre sample that one deck only
+	const CUnit* platform = CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f);
+	const bool onPlatform = (platform != nullptr && platform->unitDef != nullptr);
+	const float* platQuads = onPlatform? platform->unitDef->raisedPlatforms.data(): nullptr;
+	const int platN = onPlatform? int(platform->unitDef->raisedPlatforms.size()): 0;
+	const auto platLift = [&](float x, float z) {
+		return (platQuads != nullptr)? KT1::Core::Move::Lift(platQuads, platN, platform->pos.x, platform->pos.z, x, z): 0.0f;
+	};
+
 	float hMean = 0.0f;
 	float hMin = CGround::GetHeightReal(pos.x, pos.z);
+	// centre sample: hover clamps to the water surface first, then the deck lift joins it, so
+	// contactLift below is measured against the deck
+	hMin = (hover? std::max(hMin, 0.0f): hMin) + platLift(pos.x, pos.z);
 	const float hMinCentre = hMin;
 	float hMax = hMin;
 
@@ -3184,6 +3230,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 		// hover units: the higher of the terrain and the water surface (height 0) under each corner
 		c.y = CGround::GetHeightReal(c.x, c.z);
 		c.y = hover? std::max(c.y, 0.0f): c.y;
+		c.y += platLift(c.x, c.z);
 		hMean += c.y * 0.25f;
 		hMin = std::min(hMin, c.y);
 		hMax = std::max(hMax, c.y);
@@ -3201,7 +3248,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 
 	// the hover height and the footprint's height above the surface under the centre are contact, not flight: an
 	// object the engine thinks is in the air gets no terrain collision response and is not avoided by other units
-	const float centreSurface = hover? std::max(hMinCentre, 0.0f): hMinCentre;
+	const float centreSurface = hMinCentre;   // the clamped (hover) centre plus any deck lift (03-056)
 	contactLift = std::max(0.0f, owner->pos.y - centreSurface);
 
 	if (owner->upright)

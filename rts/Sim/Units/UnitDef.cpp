@@ -20,6 +20,8 @@
 #include "System/SafeUtil.h"
 #include "System/StringUtil.h"
 
+#include <cstdlib>
+
 #include "System/Misc/TracyDefs.h"
 
 /******************************************************************************/
@@ -711,6 +713,32 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 
 		// custom parameters table
 		paramsTable.GetMap(customParams);
+
+		// raised platforms (03-056): customParams.supcom_raised_platforms, comma floats (elmos),
+		// 12 per quad ((x,z,y) x 4); an incomplete tail quad is dropped
+		{
+			const auto it = customParams.find("supcom_raised_platforms");
+
+			if (it != customParams.end()) {
+				const char* p = it->second.c_str();
+
+				while (*p != '\0') {
+					char* end = nullptr;
+					const float v = std::strtof(p, &end);
+
+					if (end == p)
+						break;
+
+					raisedPlatforms.push_back(v);
+					p = end;
+
+					while (*p == ',' || *p == ' ' || *p == '\t')
+						++p;
+				}
+
+				raisedPlatforms.resize(raisedPlatforms.size() - raisedPlatforms.size() % 12);
+			}
+		}
 	}
 	{
 		const LuaTable&      sfxTable =  udTable.SubTable("SFXTypes");

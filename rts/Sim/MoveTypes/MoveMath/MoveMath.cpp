@@ -8,11 +8,15 @@
 #include "Sim/Misc/YardmapStatusEffectsMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "System/Platform/Threading.h"
+#include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
 #include "System/SupComSimSwitch.h" // supcom
@@ -252,6 +256,34 @@ bool CMoveMath::IgnoresStructure(const MoveDef& colliderMD, const CSolidObject* 
 	return colliderMD.supcomIgnoreStructures && collidee->immobile && dynamic_cast<const CUnit*>(collidee) != nullptr;
 }
 
+const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& pos, float reach)
+{
+	QuadFieldQuery q;
+	q.threadOwner = ThreadPool::GetThreadNum();
+	quadField.GetUnitsExact(q, pos, reach, false);
+	if (q.units == nullptr)
+		return nullptr;
+
+	// raised platforms (03-056): nearest immobile, alive centre with quads wins (Pick); the
+	// mover itself is marked mobile so it is never picked
+	std::vector<KT1::Core::Move::Cand> cands(q.units->size());
+
+	for (size_t i = 0; i < q.units->size(); ++i) {
+		const CUnit* u = (*q.units)[i];
+		KT1::Core::Move::Cand& c = cands[i];
+
+		c.dx = u->pos.x - pos.x;
+		c.dy = u->pos.y - pos.y;
+		c.dz = u->pos.z - pos.z;
+		c.mobile = (u == self || !u->immobile);
+		c.dead = u->isDead;
+		c.hasQuads = (u->unitDef != nullptr && !u->unitDef->raisedPlatforms.empty());
+	}
+
+	const int pick = KT1::Core::Move::Pick(cands.data(), int(cands.size()));
+	return (pick >= 0)? (*q.units)[pick]: nullptr;
+}
+
 bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::CheckCollisionQuery* collider)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -275,6 +307,31 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 			const float hx = collidee->xsize * (SQUARE_SIZE >> 1), hz = collidee->zsize * (SQUARE_SIZE >> 1);
 			if (math::fabs(u->pos.x - collidee->pos.x) < hx && math::fabs(u->pos.z - collidee->pos.z) < hz)
 				return true;
+		}
+		// raised platforms (03-056): the deck the mover stands on does not block it while any
+		// footprint corner at the test position lifts off the ground; other units still block
+		const CUnit* platformUnit = dynamic_cast<const CUnit*>(collidee);
+		if (platformUnit != nullptr && platformUnit->unitDef != nullptr && !platformUnit->unitDef->raisedPlatforms.empty()
+		    && platformUnit->immobile && !platformUnit->isDead) {
+			const float fx = float(u->xsize) * SQUARE_SIZE;
+			const float fz = float(u->zsize) * SQUARE_SIZE;
+			const float reach = 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f;
+
+			if (SupComRaisedPlatformAt(u, collider->pos, reach) == platformUnit) {
+				const float3 fDir = GetVectorFromHeading(u->heading);
+				const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
+				const float3 fOff = fDir * (fz * 0.5f);
+				const float3 rOff = rDir * (fx * 0.5f);
+				const float3& cp = collider->pos;
+				const float* quads = platformUnit->unitDef->raisedPlatforms.data();
+				const int n = int(platformUnit->unitDef->raisedPlatforms.size());
+				const float3 corners[4] = {cp + fOff + rOff, cp + fOff - rOff, cp - fOff + rOff, cp - fOff - rOff};
+
+				for (const float3& c : corners) {
+					if (KT1::Core::Move::Lift(quads, n, platformUnit->pos.x, platformUnit->pos.z, c.x, c.z) > 0.0f)
+						return true;
+				}
+			}
 		}
 	}
 

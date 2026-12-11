@@ -239,6 +239,10 @@ public:
 	///< (only non-mobile ground units can have these)
 	std::vector<YardMapStatus> yardmap;
 
+	///< raised-platform quads (03-056): 12 floats per quad, (x,z,y) local elmos, unrotated;
+	///< customParams.supcom_raised_platforms; ground units stand and drive on them
+	std::vector<float> raisedPlatforms;
+
 	///< buildingMask used to disallow construction on certain map squares
 	std::uint16_t buildingMask;
 
