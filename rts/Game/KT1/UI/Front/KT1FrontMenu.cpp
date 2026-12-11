@@ -71,6 +71,7 @@ protected:
 		screens["options"] = Front::MakeOptions(*host);
 		screens["replays"] = Front::MakeReplays(*host);
 		screens["firstrun"] = Front::MakeFirstRun(*host);
+		screens["profiles"] = Front::MakeProfiles(*host);
 		screens["stats"] = std::make_unique<Front::Stats>(*host);
 		screens["lobby"] = Front::MakeLobby(*host, *screens["skirmish"]);
 		HideHud();

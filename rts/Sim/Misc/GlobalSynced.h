@@ -73,6 +73,7 @@ public:
 	* to control all units.
 	*/
 	int godMode = 0;
+	bool noDamage = false;   // KT1 cheat: nothing takes damage
 
 
 	/**

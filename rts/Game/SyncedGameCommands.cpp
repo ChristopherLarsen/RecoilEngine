@@ -14,6 +14,7 @@
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Lua/LuaGaia.h"
+#include "Map/Ground.h"
 #include "Lua/LuaRules.h"
 #include "Lua/LuaUI.h"
 #include "Net/GameServer.h"
@@ -234,6 +235,106 @@ public:
 class RemoveActionExecutor : public BaseDestroyActionExecutor {
 public:
 	RemoveActionExecutor() : BaseDestroyActionExecutor("Remove", "Removes one or multiple units by unitID immediately, bypassing death sequence", false) {}
+};
+
+
+// KT1 cheats
+class NoDamageActionExecutor : public ISyncedActionExecutor {
+public:
+	NoDamageActionExecutor() : ISyncedActionExecutor("NoDamage", "Nothing takes damage (on/off)", true) {}
+
+	bool Execute(const SyncedAction& action) const final {
+		InverseOrSetBool(gs->noDamage, action.GetArgs());
+		LogSystemStatus("No damage", gs->noDamage);
+		return true;
+	}
+};
+
+
+class DamageUnitActionExecutor : public ISyncedActionExecutor {
+public:
+	DamageUnitActionExecutor() : ISyncedActionExecutor("DamageUnit", "Damages units by an amount; a negative amount repairs", true) {}
+
+	bool Execute(const SyncedAction& action) const final {
+		const std::vector<std::string>& args = CSimpleParser::Tokenize(action.GetArgs(), 0);
+		if (args.size() < 2) {
+			LOG_L(L_WARNING, "not enough arguments (\"/%s <amount> <unitID:int...>\")", this->GetCommand().c_str());
+			return false;
+		}
+		const float amount = StringToInt<int>(args[0]);
+
+		for (size_t i = 1; i < args.size(); ++i) {
+			CUnit* unit = unitHandler.GetUnit(StringToInt<int>(args[i]));
+			if (unit == nullptr || unit->isDead)
+				continue;
+			unit->health = std::min(unit->maxHealth, unit->health - amount);
+			if (unit->health <= 0.0f)
+				unit->KillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_CHEAT);
+		}
+		return true;
+	}
+};
+
+
+class TeleportActionExecutor : public ISyncedActionExecutor {
+public:
+	TeleportActionExecutor() : ISyncedActionExecutor("Teleport", "Moves units to a point, keeping their places in the group", true) {}
+
+	bool Execute(const SyncedAction& action) const final {
+		const std::vector<std::string>& args = CSimpleParser::Tokenize(action.GetArgs(), 0);
+		float x = 0.0f, z = 0.0f;
+		if (args.size() < 2 || std::sscanf(args[0].c_str(), "@%f,%f", &x, &z) != 2) {
+			LOG_L(L_WARNING, "not enough arguments (\"/%s @x,z <unitID:int...>\")", this->GetCommand().c_str());
+			return false;
+		}
+		std::vector<CUnit*> units;
+		float3 middle;
+
+		for (size_t i = 1; i < args.size(); ++i) {
+			CUnit* unit = unitHandler.GetUnit(StringToInt<int>(args[i]));
+			if (unit == nullptr || unit->isDead || unit->GetTransporter() != nullptr)
+				continue;
+			units.push_back(unit);
+			middle += unit->pos;
+		}
+		if (units.empty())
+			return false;
+		middle /= units.size();
+
+		for (CUnit* unit: units) {
+			float3 pos(x + unit->pos.x - middle.x, 0.0f, z + unit->pos.z - middle.z);
+			pos.ClampInBounds();
+			// a unit keeps its height over the surface
+			pos.y = CGround::GetHeightReal(pos.x, pos.z) + unit->pos.y - CGround::GetHeightReal(unit->pos.x, unit->pos.z);
+			unit->ForcedMove(pos);
+		}
+		return true;
+	}
+};
+
+
+class KillAllActionExecutor : public ISyncedActionExecutor {
+public:
+	KillAllActionExecutor() : ISyncedActionExecutor("KillAll", "Destroys every unit of the named armies", true) {}
+
+	bool Execute(const SyncedAction& action) const final {
+		const std::vector<std::string>& args = CSimpleParser::Tokenize(action.GetArgs(), 0);
+		if (args.empty()) {
+			LOG_L(L_WARNING, "not enough arguments (\"/%s <teamID:int...>\")", this->GetCommand().c_str());
+			return false;
+		}
+		for (const auto& arg: args) {
+			const int team = StringToInt<int>(arg);
+			if (!teamHandler.IsValidTeam(team))
+				continue;
+			// a copy: dying units change the list
+			const std::vector<CUnit*> units = unitHandler.GetUnitsByTeam(team);
+			for (CUnit* unit: units) {
+				unit->KillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_CHEAT);
+			}
+		}
+		return true;
+	}
 };
 
 
@@ -586,6 +687,10 @@ void SyncedGameCommands::AddDefaultActionExecutors()
 	AddActionExecutor(AllocActionExecutor<GiveActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<DestroyActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<RemoveActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<NoDamageActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<DamageUnitActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<TeleportActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<KillAllActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<NoSpectatorChatActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<ReloadCobActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<ReloadCegsActionExecutor>());

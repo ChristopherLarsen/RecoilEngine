@@ -83,6 +83,7 @@ private:
 	void Groups();
 	void AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead);
 	void Detect(int32_t f, int32_t turn);
+	void RevealCivilians(int32_t f);
 	void OnState(int32_t army, int32_t unit, const IntelFactsCore::Row& row, Core::IntelCoverage::Seen now, int32_t f, bool byEvent);
 	void FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list);
 	bool FakeShown(int32_t army, int32_t fake, const IntelFactsCore::Row& row);

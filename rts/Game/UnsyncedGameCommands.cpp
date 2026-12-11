@@ -3709,6 +3709,55 @@ public:
 };
 
 
+// KT1 cheats: these act on my selection
+class DamageUnitActionExecutor : public IUnsyncedActionExecutor {
+public:
+	DamageUnitActionExecutor() : IUnsyncedActionExecutor("DamageUnit", "Damages the selected units by an amount; a negative amount repairs", true) {}
+
+	bool Execute(const UnsyncedAction& action) const final {
+		if (selectedUnitsHandler.selectedUnits.empty() || action.GetArgs().empty())
+			return false;
+
+		std::stringstream ss;
+		ss << action.GetCmd() << " " << action.GetArgs();
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			ss << " " << unitID;
+		}
+
+		CommandMessage pckt(ss.str(), gu->myPlayerNum);
+		clientNet->Send(pckt.Pack());
+		return true;
+	}
+};
+
+
+class TeleportActionExecutor : public IUnsyncedActionExecutor {
+public:
+	TeleportActionExecutor() : IUnsyncedActionExecutor("Teleport", "Moves the selected units to the cursor", true) {}
+
+	bool Execute(const UnsyncedAction& action) const final {
+		if (selectedUnitsHandler.selectedUnits.empty())
+			return false;
+
+		const float3& pos = camera->GetPos();
+		const float dist = CGround::LineGroundCol(pos, pos + (mouse->dir * 30000.0f));
+		if (dist < 0.0f)
+			return false;
+		const float3 to = pos + (mouse->dir * dist);
+
+		std::stringstream ss;
+		ss << action.GetCmd() << " @" << int(to.x) << "," << int(to.z);
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			ss << " " << unitID;
+		}
+
+		CommandMessage pckt(ss.str(), gu->myPlayerNum);
+		clientNet->Send(pckt.Pack());
+		return true;
+	}
+};
+
+
 class SendActionExecutor : public IUnsyncedActionExecutor {
 public:
 	SendActionExecutor() : IUnsyncedActionExecutor("Send", "Send a string as raw network message to the game host (for debugging only)") {
@@ -4262,6 +4311,8 @@ void UnsyncedGameCommands::AddDefaultActionExecutors()
 	AddActionExecutor(AllocActionExecutor<GiveActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<DestroyActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<RemoveActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<DamageUnitActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<TeleportActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<SendActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<DumpStateActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<DumpRNGActionExecutor>());

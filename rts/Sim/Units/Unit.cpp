@@ -1346,6 +1346,8 @@ void CUnit::DoDamage(
 		return;
 
 	float baseDamage = damages.Get(armorType);
+	if (gs->noDamage && baseDamage > 0.0f)
+		return;
 	float experienceMod = globalUnitParams.expMultiplier;
 	float impulseMult = 1.0f;
 
@@ -1912,6 +1914,16 @@ void CUnit::SendPhysicalStateEvents(unsigned int prevState)
 void CUnit::UpdateTerrainType()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 (RND-006): the map's terrain type under the unit; scripts read it as a rules param, written when it changes
+	const int tx = std::clamp(static_cast<int>(pos.x) / (SQUARE_SIZE * 2), 0, mapDims.hmapx - 1);
+	const int tz = std::clamp(static_cast<int>(pos.z) / (SQUARE_SIZE * 2), 0, mapDims.hmapy - 1);
+	const float ground = readMap->GetTypeMapSynced()[mapDims.hmapx * tz + tx];
+	LuaRulesParams::Param& param = modParams["kt1_ground_type"];
+	const float* was = std::get_if<float>(&param.value);
+	if (was == nullptr || *was != ground) {
+		param.value = ground;
+		param.los = LuaRulesParams::RULESPARAMLOS_INLOS;
+	}
 	if (curTerrainType != lastTerrainType) {
 		script->SetSFXOccupy(curTerrainType);
 		lastTerrainType = curTerrainType;
