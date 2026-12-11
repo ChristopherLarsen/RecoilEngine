@@ -185,7 +185,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		const AB::Upgrade& up = *state.Find(s, which);
 		t.name = which;
 		t.work = up.work; t.mass = up.mass; t.energy = up.energy;
-		Doors::Param(*u, "cmd_upgrading", 1);
+		Doors::Param(*u, "cmd_upgrading", 1, Doors::INLOS);
 	} else if (kind == AB::Task::Remove) {
 		t.slot = which;
 		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
@@ -207,7 +207,7 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD
 	LOG("[M1J] {\"tag\":\"task_cancelled\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\",\"progress\":%.6f,\"spent_mass\":%.3f,\"spent_energy\":%.3f,\"why\":\"order replaced\"}",
 		id, f, KINDS[t.kind], Of(state, t), t.progress, t.spentM, t.spentE);
 	s.task.reset();
-	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrading", 0);
+	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) Note("teleport_cancel", {static_cast<float>(id)});
 }
 
@@ -249,7 +249,7 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 	if (u == nullptr) return;
 	Doors::Order(*u, CMD_REMOVE, {static_cast<float>(t.tag)});
 	s.task.reset();
-	Doors::Param(*u, "cmd_upgrading", 0);
+	Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 }
 
 void Abilities::Progress(int32_t id, int32_t serial, float dp, float factor) {

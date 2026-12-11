@@ -218,6 +218,32 @@ void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
 	const bool death = m.cls == Core::Fx::BlastClass::BuildingDeath || m.cls == Core::Fx::BlastClass::ExperimentalDeath;
 	if (!death && m.weaponDef >= 0) FxBuild::Hit(m.pos.x, m.pos.y, m.pos.z, m.weaponDef);
 	if ((flags & Core::Fx::WeaponFlag::Charged) == 0 && blastsOn) PlayBlast(m, ctx);
+	AddShock(m);
+}
+
+// a large blast bends the picture behind it as its front spreads (heat haze and shockwave)
+void System::AddShock(const Core::Fx::Blast& m) {
+	float radius = 0.0f, life = 0.0f;
+	if (m.cls == Core::Fx::BlastClass::Artillery) { radius = 70.0f; life = 0.35f; }                    // DESIGN: elmos, seconds
+	else if (m.cls == Core::Fx::BlastClass::BuildingDeath) { radius = 150.0f; life = 0.6f; }           // DESIGN
+	else if (m.cls == Core::Fx::BlastClass::ExperimentalDeath) { radius = 420.0f; life = 1.1f; }       // DESIGN
+	if (radius <= 0.0f || shocks.size() >= MAX_SHOCKS) return;
+	shocks.push_back({m.pos.x, m.pos.y, m.pos.z, radius, clock.now, life});
+}
+
+bool System::GatherShocks() {
+	std::erase_if(shocks, [&](const Shock& s) { return clock.now - s.born >= s.life; });
+	auto& list = cloaks.instances;
+	bool any = false;
+	for (const Shock& s: shocks) {
+		if (!cloaksOn || static_cast<int32_t>(list.items.size()) >= list.max) break;
+		const float age = std::max(clock.now - s.born, 0.0f) / s.life;
+		const float r = s.radius * (0.15f + 0.85f * age);   // DESIGN: starts small
+		if (!camera->InView(float3(s.x, s.y, s.z), r)) continue;
+		list.items.push_back({{s.x, s.y, s.z, r}, {r * 0.6f, SHOCK_MODE, 1.0f - age, 0.0f}, {1.0f, 0.85f, 0.65f, 1.0f}});   // DESIGN: flat, warm
+		any = true;
+	}
+	return any;
 }
 
 void System::PlayBlast(const Core::Fx::Blast& m, const DrawContext& ctx) {
@@ -440,7 +466,8 @@ void System::World(const DrawContext& ctx) {
 			depthRenderers[i].Draw(depth.pools[i], ctx.facts, clock.now);
 		}
 	}
-	const bool haze = GatherCloaks(ctx);
+	bool haze = GatherCloaks(ctx);
+	haze = GatherShocks() || haze;
 	const bool refract = haze && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
 	if (refract) ++cloaks.stats.refract;
 	cloakRenderer.Draw(cloaks.instances, ctx.facts, clock.now, refract);

@@ -61,11 +61,17 @@ private:
 	void GatherShields(const DrawContext& ctx);
 	bool GatherCloaks(const DrawContext& ctx);      // true: a haze is drawn
 	void World(const DrawContext& ctx);
+	struct Shock { float x, y, z, radius, born, life; };
+	void AddShock(const Core::Fx::Blast& m);
+	bool GatherShocks();                            // true: one is drawn
 
 	FxFieldsConfig config;
 	KT1::FxDraw::RosterConfig roster;
 	KT1::FxDraw::FxTime clock;
 	std::vector<Event> events;
+	std::vector<Shock> shocks;
+	static constexpr size_t MAX_SHOCKS = 24;        // DESIGN: live at once
+	static constexpr float SHOCK_MODE = 4.0f;       // DESIGN: the cloak shader's mode
 	std::vector<uint8_t> mayCloak;                  // by unit def id
 	static constexpr int BLAST_POOLS = 4;           // DESIGN: smoke, fire, bubble, spark
 	KT1::FxDraw::ParticleRenderer blastRenderers[BLAST_POOLS], depthRenderers[static_cast<int>(DepthPool::Count)];

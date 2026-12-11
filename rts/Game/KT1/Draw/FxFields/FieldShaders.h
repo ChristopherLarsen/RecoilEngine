@@ -197,14 +197,14 @@ void main() {
 inline constexpr const char* CLOAK_VS = R"(#version 330
 layout (location = 0) in vec3 pos;
 layout (location = 1) in vec4 posRad;    // centre, horizontal radius
-layout (location = 2) in vec4 shape;     // vertical radius, mode (1 haze, 2 outline, 3 flash), amount 0..1, seed
+layout (location = 2) in vec4 shape;     // vertical radius, mode (1 haze, 2 outline, 3 flash, 4 shockwave), amount 0..1, seed
 layout (location = 3) in vec4 color;     // team colour, unused
 uniform mat4 viewProj;
 out vec3 vN;
 out vec3 vW;
 flat out vec4 vShape, vColor;
 void main() {
-	float grow = shape.y > 2.5 ? 1.0 + 0.5 * shape.z : 1.0;
+	float grow = shape.y > 2.5 && shape.y < 3.5 ? 1.0 + 0.5 * shape.z : 1.0;
 	vec3 w = posRad.xyz + pos * vec3(posRad.w, shape.x, posRad.w) * grow;
 	gl_Position = viewProj * vec4(w, 1.0);
 	vN = pos; vW = w; vShape = shape; vColor = color;
@@ -248,6 +248,16 @@ void main() {
 		} else {
 			float sweep = smoothstep(0.7, 1.0, 0.5 + 0.5 * sin(n.y * 9.0 + n.x * 3.0 - now * 4.0 + seed * 6.0));   // no screen copy: moving light bands
 			frag = vec4(vColor.rgb * (rim * 0.8 + sweep * (0.25 + rim) * 0.5) * (0.7 + 0.6 * wob) * amt + vec3(0.12) * sweep * amt, 0.0);
+		}
+	} else if (mode == 4) {                                 // shockwave: the picture behind bends at the front
+		float front = smoothstep(0.75, 0.15, facing) * amt;
+		if (refract > 0.5 && gl_FrontFacing) {
+			vec2 suv = (gl_FragCoord.xy - view.xy) / view.zw;
+			float wob = noise(n * 6.0 + vec3(now * 6.0)) - 0.5;
+			vec2 off = normalize(n.xy + vec2(0.001)) * (0.025 + 0.02 * wob) * front;
+			frag = vec4(texture(screenTex, clamp(suv - off, vec2(0.0), vec2(1.0))).rgb * front + vColor.rgb * rim * 0.12 * amt, front);
+		} else {
+			frag = vec4(vColor.rgb * rim * 0.3 * amt, 0.0);
 		}
 	} else if (mode == 2) {                                 // ally: a faint outline
 		frag = vec4(vColor.rgb * rim * 0.45 * amt, 0.0);

@@ -5,6 +5,8 @@
 //   glow:      an additive glow over the map overlay's lava and glow zones (REN-073)
 //   wall:      a translucent wall on the edges of a playable rectangle smaller than the map (REN-055)
 //   ghosts:    a see-through copy of a seen unit that the ground hides from the camera (REN-044)
+//   storage:   a block on each of your stores that rides higher the fuller the army's storage is
+//   upgrading: sparks circling a seen unit while it builds an enhancement
 //   economy:   what each of your own and allied units in view makes and uses, as a label over it (UI-454)
 //
 // Switch:     mod option kt1_scenedress, family kt1_fam_worlddraw. Unsynced, look only.
@@ -61,6 +63,12 @@ constexpr float LABEL_PX = 12.0f;         // DESIGN: economy label text height
 constexpr int MAX_LABELS = 200;           // DESIGN: per frame
 constexpr float LABEL_MIN = 0.05f;        // DESIGN: flows under this read as none
 constexpr float LABEL_REREAD_S = 1.0f;    // DESIGN: between reads of the setting
+constexpr float STORE_LOW = 0.6f;         // DESIGN: block height at empty, in unit radii
+constexpr float STORE_HIGH = 1.5f;        // DESIGN: and at full
+constexpr float STORE_HALF = 0.28f;       // DESIGN: block half-width, in unit radii
+constexpr int SPARKS = 10;                // DESIGN: per upgrading unit
+constexpr float SPARK_RATE = 0.12f;       // DESIGN: radians per sim step
+constexpr float SPARK_PX = 4.0f;          // DESIGN: point size
 constexpr float TAU = 6.2831853f;         // DESIGN: a full turn
 
 struct Tint { float r, g, b; };
@@ -102,7 +110,7 @@ public:
 			Economy(ctx);
 			return;
 		}
-		glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT);
+		glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT | GL_POINT_BIT);
 		glDisable(GL_TEXTURE_2D);
 		glDisable(GL_LIGHTING);
 		glDisable(GL_CULL_FACE);
@@ -118,6 +126,8 @@ public:
 			Glow(ctx);
 		} else if (ctx.phase == DrawPhase::World) {
 			if (ghosts) Ghosts(ctx);
+			Stores(ctx);
+			Upgrading(ctx);
 		} else {
 			Wall(ctx);
 		}
@@ -247,6 +257,52 @@ private:
 			if (!GroundHides(ctx.view, eye, unit.drawMidPos)) continue;
 			if (SceneDraw::UnitModel(id)) ++drawn;
 		}
+	}
+
+	void Stores(const DrawContext& ctx) {
+		glDepthFunc(GL_LEQUAL);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		UnitView unit;
+		UnitStatus status;
+		for (const int id: ctx.facts.VisibleUnits()) {
+			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon || !ctx.view.Status(id, status)) continue;
+			const SceneDraw::Store store = SceneDraw::StoreOf(status.defId);
+			float fill = 0.0f;
+			if ((!store.mass && !store.energy) || !ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;
+			const float half = unit.radius * STORE_HALF;
+			const float x = unit.drawPos.x, z = unit.drawPos.z;
+			const float y = unit.drawPos.y + unit.radius * (STORE_LOW + (STORE_HIGH - STORE_LOW) * std::clamp(fill, 0.0f, 1.0f));
+			if (store.mass) glColor4f(0.45f, 0.85f, 0.4f, 0.9f);   // DESIGN: mass green
+			else glColor4f(1.0f, 0.8f, 0.25f, 0.9f);               // DESIGN: energy amber
+			glBegin(GL_QUADS);
+			glVertex3f(x - half, y, z - half);
+			glVertex3f(x + half, y, z - half);
+			glVertex3f(x + half, y, z + half);
+			glVertex3f(x - half, y, z + half);
+			glEnd();
+		}
+	}
+	void Upgrading(const DrawContext& ctx) {
+		glDepthFunc(GL_LEQUAL);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		glPointSize(SPARK_PX);
+		UnitView unit;
+		const float turn = ctx.facts.Step() * SPARK_RATE;
+		glBegin(GL_POINTS);
+		for (const int id: ctx.facts.VisibleUnits()) {
+			float on = 0.0f;
+			if (!ctx.view.UnitRulesParam(id, "cmd_upgrading", on) || on < HALF) continue;
+			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon) continue;
+			for (int i = 0; i < SPARKS; ++i) {
+				const float share = static_cast<float>(i) / SPARKS;
+				const float a = turn + TAU * share * 3.0f;                                    // DESIGN: three loops
+				const float rise = std::fmod(share + ctx.facts.Step() * 0.02f, 1.0f);         // DESIGN: climbing
+				glColor4f(0.5f, 0.85f, 1.0f, 1.0f - rise);                                    // DESIGN: pale blue
+				glVertex3f(unit.drawPos.x + std::cos(a) * unit.radius, unit.drawPos.y + rise * unit.radius * 2.0f,   // DESIGN: two radii high
+					unit.drawPos.z + std::sin(a) * unit.radius);
+			}
+		}
+		glEnd();
 	}
 
 	static std::string Short(float v) {

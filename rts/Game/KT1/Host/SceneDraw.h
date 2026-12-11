@@ -13,6 +13,10 @@ bool UnitModel(int unitId);
 struct Flow { float massMade = 0, massUsed = 0, energyMade = 0, energyUsed = 0; };
 bool Economy(int unitId, Flow& out);
 
+// whether this def is a pure store (immobile, stores a resource, no weapons, builds nothing)
+struct Store { bool mass = false, energy = false; };
+Store StoreOf(int defId);
+
 } // namespace KT1::SceneDraw
 
 #endif
