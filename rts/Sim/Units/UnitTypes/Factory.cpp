@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 
+#include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
 #include "Game/GameHelper.h"
@@ -73,6 +74,7 @@ void CFactory::KillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, int 
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (curBuild != nullptr) {
+		if (attacker != nullptr) KT1::Veterancy::CreditCargo(id, team, attacker->id, attacker->team);   // KT1 hook: port 13-104 (the job's remaining worth goes to the killer, as cargo)
 		curBuild->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
 		curBuild = nullptr;
 	}
