@@ -2,7 +2,7 @@
 // Split commands, category selection and the command unit's select and order path (code/LuaUI/Widgets/hud_split.lua,
 // ui_select_command_unit.lua).
 
-#include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Core/Input/Pick.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -24,7 +24,7 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		if (SwitchMode() != Mode::On) return {};
-		return {-49, {   // DESIGN: the widget's layer
+		HudKit::Entry doors{-49, {   // DESIGN: the widget's layer
 			{"step", "", ""},
 			{"on", "selection", "selection"},
 			{"action", "split_next", "split", {"=next"}},
@@ -46,8 +46,20 @@ protected:
 			{"api", "commandUnit.Order", "give"},
 			{"api", "hudSplit.Split", "split"},
 			{"api", "hudSplit.Parts", "parts"},
+			{"action", "pick_nextextractor", "nextextractor"},
 			{"api", "hudSplit.Category", "all"},
 		}};
+		struct Names { std::string map, view, pass; };
+		static const auto names = [] {   // a door keeps pointers to its words
+			std::array<Names, I::PICKS.size()> out;
+			for (size_t i = 0; i < out.size(); ++i) out[i] = {std::string("pick_") + I::PICKS[i], std::string("pickview_") + I::PICKS[i], std::string("=") + I::PICKS[i]};
+			return out;
+		}();
+		for (const auto& n: names) {   // pick_<name>: the whole map; pickview_<name>: what is on screen
+			doors.doors.push_back({"action", n.map.c_str(), "pick", {n.pass.c_str(), "=map"}});
+			doors.doors.push_back({"action", n.view.c_str(), "pick", {n.pass.c_str(), "=view"}});
+		}
+		return doors;
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
@@ -55,6 +67,8 @@ protected:
 		else if (name == "split") return Split(ArgString(0));
 		else if (name == "parts") return Parts();
 		else if (name == "all") return All(ArgString(0), ArgNil(1) ? U::Keys().shift : ArgBool(1));
+		else if (name == "pick") return PickKey(ArgString(0), ArgString(1) == "view");
+		else if (name == "nextextractor") return NextExtractorKey();
 		else if (name == "commander") {
 			Choose();
 			return Number(chosen);
@@ -145,6 +159,52 @@ private:
 		for (const int u: U::OfTeam(M::MyTeam())) if (const auto k = KindOf(u); k && I::Matches(*category, kind ? &*kind : nullptr, *k)) out.push_back(u);
 		U::Select(L, out, append);
 		return PushUnits(out);
+	}
+
+	I::PickFacts FactsOf(int unit, const Core::HudKit::Def& d) const {
+		I::PickFacts f;
+		f.kind = I::KindOf(d, {Input::CanAssist(d.id)});
+		f.factory = d.factory;
+		f.command = d.CommandUnit();
+		f.transport = d.transportCapacity > 0;
+		f.sonar = d.sonar > 0;
+		f.radar = d.radar > 0;
+		f.extractor = d.extracts > 0.0f;
+		f.idle = U::Orders(L, unit, 1).empty();
+		f.working = U::Building(L, unit).has_value();
+		f.upgrading = M::Float(U::Param(L, unit, "eco_upgrade_state"), 0.0f) == 2.0f;   // DESIGN: eco_upgrade's running state
+		const auto flows = U::Resources(L, unit);
+		f.spending = flows && (flows->metalUsed > 0.0f || flows->energyUsed > 0.0f);
+		return f;
+	}
+	int PickKey(const std::string& name, bool inView) {
+		size_t at = 0;
+		while (at < I::PICKS.size() && name != I::PICKS[at]) ++at;
+		if (at == I::PICKS.size()) return 0;
+		I::Units out;
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || (inView && !U::OnScreen(L, u))) continue;
+			if (I::Picked(static_cast<I::Pick>(at), FactsOf(u, *d))) out.push_back(u);
+		}
+		U::Select(L, out, U::Keys().shift);
+		return PushUnits(out);
+	}
+	int NextExtractorKey() {
+		const auto pointer = Input::Mouse();
+		const auto ground = U::Ground(pointer.x, pointer.y);
+		std::vector<std::pair<I::Member, I::PickFacts>> units;
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || d->extracts <= 0.0f) continue;
+			const auto facts = FactsOf(u, *d);
+			const auto at = HudSites::Place(L, u).value_or(U::Spot{});
+			units.push_back({{u, at.x, at.z, facts.kind}, facts});
+		}
+		const auto next = I::NextExtractor(units, ground ? ground->x : 0.0f, ground ? ground->z : 0.0f);
+		if (!next) return 0;
+		U::Select(L, {*next});
+		return Number(*next);
 	}
 
 	// REQ CMD-001 v5 R3: the command unit is chosen by this command also while it is hidden
