@@ -94,6 +94,8 @@ public:
 	/// the footprint this move type drives with (elmos)
 	float GetFootprintX() const { return footprintX; }
 	float GetFootprintZ() const { return footprintZ; }
+	/// the hover height above the corner references (elmos; 0 = not a hover unit)
+	float GetHoverHeight() const { return hoverHeight; }
 	/// diagnosis (Lua GetUnitMoveTypeData): speed (elmos per frame), phase, braking, frames blocked
 	float GetStepSpeed() const { return scSpeed; }
 	int GetStepPhase() const { return scPhase; }

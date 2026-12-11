@@ -11,6 +11,7 @@
 
 struct MoveDef;
 class CSolidObject;
+class CUnit;
 
 namespace MoveTypes {
 	struct CheckCollisionQuery {
@@ -95,6 +96,9 @@ public:
 	// checks whether an object (collidee) is non-blocking for the given MoveDef
 	// (eg. would return true for a submarine's moveDef vs. a surface ship object)
 	static bool IsNonBlocking(const CSolidObject* collidee, const MoveTypes::CheckCollisionQuery* collider);
+	// raised platforms (03-056): the deck unit at pos (nearest immobile, alive owner with quads
+	// within reach; self left out), or nullptr; the mover's selected platform
+	static const CUnit* SupComRaisedPlatformAt(const CUnit* self, const float3& pos, float reach);
 
 	// check how this unit blocks its squares
 	static BlockType ObjectBlockType(const CSolidObject* collidee, const MoveTypes::CheckCollisionQuery* collider);
