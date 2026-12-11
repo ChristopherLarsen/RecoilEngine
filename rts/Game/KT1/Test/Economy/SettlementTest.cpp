@@ -224,3 +224,19 @@ KT1_CASE("ECOS-BOOKED", "booked output is the base times adjacency plus the extr
 	KT1_CHECK_EQ(on.e, 21.0f);
 	KT1_CHECK_EQ(Booked({2, 10}, {}, {1, 1}, {}, true).e, 0.0f);
 }
+
+KT1_CASE("ECO-POOL", "what a slowed consumer of both resources leaves goes to those that ask for one alone") {
+	KT1::Core::Economy::Settlement s;
+	s.Init(1, 2, 0);
+	s.Begin();
+	s.AddIncome(0, KT1::Core::Economy::MASS, 2);
+	s.AddIncome(0, KT1::Core::Economy::ENERGY, 10);
+	std::vector<KT1::Core::Economy::Request> list(2);
+	list[0].team = list[1].team = 0;
+	list[0].amount = {10, 10};
+	list[1].amount = {0, 10};
+	s.AddRequests(list);
+	s.Share();
+	KT1_CHECK_EQ(s.Draw(0), 0.2f);
+	KT1_CHECK_EQ(s.Draw(1), 0.8f);
+}

@@ -20,6 +20,25 @@ float ShareFor(const Army& army, Amounts amount) {   // ECO-003 R6: the smaller 
 	return std::min(amount.m > 0 ? army.share[MASS] : 1.0f, amount.e > 0 ? army.share[ENERGY] : 1.0f);
 }
 
+void AddDual(Army& a, Amounts amount) {
+	if (!(amount.m > 0 && amount.e > 0)) return;
+	a.dual.m = a.dual.m + amount.m;
+	a.dual.e = a.dual.e + amount.e;
+}
+
+// in a two-sided shortage a consumer of both runs at the lower share, so what it leaves of the other resource goes to
+// those that ask for that one alone
+void Pool(Army& a) {
+	const int low = a.share[MASS] < a.share[ENERGY] ? MASS : ENERGY;
+	const int high = 1 - low;
+	const float at = a.share[static_cast<size_t>(low)];
+	if (!(a.share[static_cast<size_t>(high)] < 1)) return;
+	const float alone = Of(a.request, high) - Of(a.dual, high);
+	if (!(alone > 0)) return;
+	const float rest = Of(a.available, high) - Of(a.dual, high) * at;
+	a.share[static_cast<size_t>(high)] = std::max(a.share[static_cast<size_t>(high)], std::min(1.0f, rest / alone));
+}
+
 } // namespace
 
 void Settlement::Init(int32_t teams, int32_t requestCount, int32_t standingCount, float accountingUnit) {
@@ -60,6 +79,7 @@ void Settlement::AddStanding(UnitId unit, int32_t team, Amounts amount) {
 	Amounts& sum = armies[static_cast<size_t>(team)].standingSum;
 	sum.m = sum.m + amount.m;
 	sum.e = sum.e + amount.e;
+	AddDual(armies[static_cast<size_t>(team)], amount);
 }
 
 // KT1 hot
@@ -77,6 +97,7 @@ void Settlement::AddRequests(std::vector<Request>& list) {
 		Army& a = Active(r.team);
 		a.request.m = a.request.m + r.amount.m;
 		a.request.e = a.request.e + r.amount.e;
+		AddDual(a, r.amount);
 	}
 }
 
@@ -93,6 +114,7 @@ void Settlement::Share() {
 			const float asked = Of(a.request, res);
 			a.share[static_cast<size_t>(res)] = asked > 0 ? std::min(1.0f, Of(a.available, res) / asked) : 1.0f;   // ECO-003 R2 to R4
 		}
+		Pool(a);
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
 		if (!armies[static_cast<size_t>(team)].active) continue;
@@ -114,10 +136,12 @@ void Settlement::Rotate(int32_t team, int res) {
 	const auto add = [&](UnitId unit, float asked, float* granted) {
 		parts.push_back({unit, static_cast<uint32_t>(parts.size()), asked, 0, granted});
 	};
+	const auto slowed = [&](Amounts amount) { if (!binds(amount)) otherDraw = otherDraw + Of(amount, res) * other; };
 	if (requests != nullptr) {
 		for (Request& r : *requests) {
 			if (r.team != team) continue;
 			const float asked = Of(r.amount, res);
+			slowed(r.amount);
 			if (!(asked > 0) || !binds(r.amount)) continue;
 			if (r.unit != NO_UNIT) add(r.unit, asked, &r.granted);
 			else otherDraw = otherDraw + asked * share;
@@ -126,6 +150,7 @@ void Settlement::Rotate(int32_t team, int res) {
 	for (Standing& s : standing) {
 		if (s.team != team) continue;
 		const float asked = Of(s.amount, res);
+		slowed(s.amount);
 		if (asked > 0 && binds(s.amount)) add(s.unit, asked, &s.granted);
 	}
 	const size_t n = parts.size();

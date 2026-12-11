@@ -55,6 +55,7 @@ struct Army {
 	std::array<float, RESOURCES> share = {1, 1};
 	Amounts drawn;
 	Amounts standingSum;
+	Amounts dual;                  // of request, what consumers of both resources ask (not saved: one settle only)
 	bool standingFull = false;     // no shortage: the standing sum was drawn in one subtraction
 	Amounts after;                 // stored + income - drawn, then the overflow; the store written (before the clamp)
 	Amounts given;                 // surplus passed to allies (MCH-004 R4)
