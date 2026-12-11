@@ -110,6 +110,20 @@ struct Pose {
 
 	// pm/loco.lua Tick, the parts an engine unit has (Turn(p, axis, dest, speed) in Lua is S->Turn(p, axis, speed, dest))
 	// KT1 lint: allow function-size one ported block, scripts/pm/loco.lua Tick
+	// a carried walker folds its legs under it; set down, it unfolds them slowly. True while carried
+	bool Carry(UnitState& U, CUnitScript* S, bool carried) const {
+		constexpr float TUCK_DEG = 55;      // DESIGN: how far the legs fold in a transport
+		constexpr float FOLD_DEG_S = 120;   // DESIGN: fold speed
+		constexpr float DROP_DEG_S = 80;    // DESIGN: unfold speed after the drop
+		const float tuck = Rad(TUCK_DEG);
+		for (size_t i = 0; i < U.legs.size(); ++i) {
+			if (carried == (U.legAng[i] == tuck)) continue;
+			U.legAng[i] = carried ? tuck : 0.0f;
+			S->Turn(U.legs[i], 0, Rad(carried ? FOLD_DEG_S : DROP_DEG_S), U.legAng[i]);
+		}
+		return carried;
+	}
+
 	void Loco(UnitState& U, CUnitScript* S, bool lock, bool submarine) {
 		const float dt = U.dt;
 		U.t += dt;
@@ -209,6 +223,13 @@ struct Pose {
 				}
 			} else for (size_t i = 0; i < U.rotors.size(); ++i)
 				SpinTo(S, U.rotors[i], 1, U.liftSpin > 0.02f ? 38 * U.liftSpin : 0.0f, U.liftSpin > 0.02f ? 8.0f : 6.0f, U.rotSpun[i], U.rotSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			// the engines swing with the motion: back to push off, forward to brake, and into a turn
+			const float swing = std::clamp(U.acc * 1.5f, -20.0f, 20.0f);   // DESIGN: degrees per unit of acceleration, and the limit
+			const float steer = std::clamp(U.turn * 12.0f, -12.0f, 12.0f);   // DESIGN: degrees per rad/s of turn, and the limit
+			for (size_t i = 0; i < U.jets.size(); ++i) {
+				S->Turn(U.jets[i], 0, Rad(TILT_DEG_S), up ? Rad(swing) : 0.0f);
+				S->Turn(U.jets[i], 1, Rad(TILT_DEG_S), up ? Rad(steer) : 0.0f);
+			}
 			for (size_t i = 0; i < U.jets.size(); ++i)
 				SpinTo(S, U.jets[i], 2, moving ? 60.0f : 8.0f, 20.0f, U.jetSpun[i], U.jetSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.wings && up) {

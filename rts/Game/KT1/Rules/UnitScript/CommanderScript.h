@@ -33,7 +33,7 @@ public:
 	void NativeFrame(int frame) override;
 	void StartMoving(bool) override { moving = true; }
 	void StopMoving() override { moving = false; }
-	void StartBuilding(float heading, float) override;
+	void StartBuilding(float heading, float pitch) override;
 	void StopBuilding() override;
 	int QueryNanoPiece() override { return definition->nano; }
 	int QueryWeapon(int weapon) override;
