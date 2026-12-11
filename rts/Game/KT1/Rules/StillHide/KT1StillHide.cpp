@@ -1,0 +1,140 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: StillHide (version 1). Port leaf 12-007: a unit that hides while it stands still (the original's hiding scout).
+//
+// Unit data:  customParams kt1_stillhide_on = "1" (KT1UnitData.h), from the roster's intel.hide_when_still
+// Switch:     mod option kt1_stillhide (default on; a game with no such unit does nothing)
+// Config:     data/kt1/stillhide.json: wait_s, radius_scale, stealth_mu (Core/StillHide/StillHide.h)
+// Each step, for each such unit: built, toggle on and not carried, and neither moving nor reloading after a shot, for wait_s:
+// it hides: int_cloak = 1 (IntelCoverage reads it), its own radar stealth field (unless its def has one), fire state hold,
+// vision, sight and radar times radius_scale. Moving, firing, the toggle off or being carried shows it again at once.
+// Not done: the original's energy upkeep while hidden (PLACEHOLDER: none; game-build docs/parity/port-missing-12.md).
+// Determinism: units in id order (std::map); synced reads only.
+// Saved game: Persist::Saved, Core/StillHide/StillHide.h.
+// ORDER: 4003, before IntelCoverage (4005), so its pass sees the change in the same step.
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "Game/KT1/Core/StillHide/StillHide.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/KT1UnitData.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Game/GlobalUnsynced.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
+
+namespace KT1 {
+namespace {
+
+namespace SH = Core::StillHide;
+namespace IC = Core::IntelCoverage;
+
+class StillHide : public Rule {
+public:
+	StillHide() : Rule({"StillHide", 1, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
+
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		return Data::ParseInto(text, strictness, config);
+	}
+
+	void Start() override {
+		const int n = unitDefHandler->NumUnitDefs();
+		hideDef.assign(n + 1, 0);
+		for (int d = 1; d <= n; ++d) hideDef[d] = DefBool(unitDefHandler->GetUnitDefByID(d), "stillhide", "on", false) ? 1 : 0;
+		any = std::find(hideDef.begin(), hideDef.end(), 1) != hideDef.end();
+	}
+
+	void GameFrame(int f) override {
+		if (!any) return;
+		IntelCoverage* cov = IntelCoverage::Find();
+		const int wait = static_cast<int>(std::lround(config.wait_s * GAME_SPEED));
+		ids.clear();
+		for (const CUnit* u : unitHandler.GetActiveUnits())
+			if (u->unitDef->id < (int)hideDef.size() && hideDef[u->unitDef->id]) ids.push_back(u->id);
+		std::sort(ids.begin(), ids.end());
+		std::erase_if(state.units, [this](const auto& p) { return !std::binary_search(ids.begin(), ids.end(), p.first); });
+		for (const int id : ids) {
+			CUnit* u = unitHandler.GetUnit(id);
+			const SH::Input in{!u->beingBuilt && u->activated && u->GetTransporter() == nullptr, Busy(*u, f)};
+			switch (state.Step(id, in, f, wait)) {
+				case SH::Action::Hide: Hide(*u, cov); break;
+				case SH::Action::Show: Show(*u, cov); break;
+				case SH::Action::None: break;
+			}
+		}
+	}
+
+	uint32_t SaveVersion() const override { return SH::SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
+	bool Load(Core::Registry::Reader& in, uint32_t version) override { return version == SH::SAVE_VERSION && state.Load(in); }
+
+private:
+	static bool Busy(const CUnit& u, int f) {
+		if (u.speed.SqLength() > 0.0001f) return true;
+		for (const CWeapon* w : u.weapons)
+			if (w->reloadStatus > f) return true;   // fired and reloading
+		return false;
+	}
+
+	static void Cloak(CUnit& u, bool on) {
+		LuaRulesParams::Param& p = u.modParams["int_cloak"];
+		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+		p.value.emplace<float>(on ? 1.0f : 0.0f);
+	}
+
+	static float Radius(IntelCoverage* cov, int id, IC::Kind k) {
+		if (cov == nullptr) return 0;
+		const auto it = cov->state.sources.find(id);
+		return (it != cov->state.sources.end() && it->second.has[k]) ? it->second.r[k] : 0;
+	}
+
+	void Hide(CUnit& u, IntelCoverage* cov) {
+		SH::Unit& s = state.units[u.id];
+		s.vision = Radius(cov, u.id, IC::VISION);
+		s.radar = Radius(cov, u.id, IC::RADAR);
+		s.fireState = u.fireState;
+		s.los = static_cast<int32_t>(u.realLosRadius);
+		Cloak(u, true);
+		u.fireState = FIRESTATE_HOLDFIRE;
+		const float k = config.radius_scale;
+		u.realLosRadius = static_cast<int>(s.los * k);
+		u.ChangeLos(u.realLosRadius, u.realAirLosRadius);
+		if (cov == nullptr) return;
+		s.ownStealth = Radius(cov, u.id, IC::STEALTH_RADAR) > 0;
+		if (!s.ownStealth) cov->SetRadius(u.id, IC::STEALTH_RADAR, config.stealth_mu);
+		if (s.vision > 0) cov->SetRadius(u.id, IC::VISION, s.vision * k);
+		if (s.radar > 0) cov->SetRadius(u.id, IC::RADAR, s.radar * k);
+	}
+
+	void Show(CUnit& u, IntelCoverage* cov) {
+		const SH::Unit& s = state.units[u.id];
+		Cloak(u, false);
+		u.fireState = s.fireState;
+		u.realLosRadius = s.los;
+		u.ChangeLos(u.realLosRadius, u.realAirLosRadius);
+		if (cov == nullptr) return;
+		if (!s.ownStealth) cov->SetRadius(u.id, IC::STEALTH_RADAR, 0);
+		if (s.vision > 0) cov->SetRadius(u.id, IC::VISION, s.vision);
+		if (s.radar > 0) cov->SetRadius(u.id, IC::RADAR, s.radar);
+	}
+
+	SH::Config config;
+	SH::State state;
+	std::vector<char> hideDef;   // per def id
+	bool any = false;
+	std::vector<int> ids;        // scratch
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(StillHide, 4003, StillHide)
+
+} // namespace KT1
