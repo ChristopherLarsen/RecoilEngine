@@ -105,6 +105,7 @@ private:
 	void HandleFoot(const FootAsk& m, const Frame& f, const Env& e);
 	static bool UnitAt(void* ctx, int32_t unit, UnitNow& out);
 	static bool MuzzleAt(void* ctx, int32_t unit, int32_t weapon, Vec3& out);
+	static bool BoneAt(void* ctx, int32_t unit, int32_t pick, Vec3& out);
 	static float GroundOf(void* ctx, float x, float z);
 	static bool PlantAt(void* ctx, int32_t feature, PlantNow& out);
 

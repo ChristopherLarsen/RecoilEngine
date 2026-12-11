@@ -74,6 +74,15 @@ Vec3 PointOn(KT1::FxDraw::Random& r, const UnitNow& u, bool onBody) {
 	return {u.pos.x + std::cos(angle) * reach, u.pos.y + y, u.pos.z + std::sin(angle) * reach};
 }
 
+// damage smoke and fire come from a few fixed pieces of the model and follow them; without a model, from a point on the body
+Vec3 DamageSpot(KT1::FxDraw::Random& r, const Env& e, int32_t unit, const UnitNow& u, bool onBody, int32_t i) {
+	constexpr int32_t SPOTS = 3;   // DESIGN: pieces a damaged unit smokes from
+	const Vec3 scattered = PointOn(r, u, onBody);
+	Vec3 at;
+	if (e.world.bone == nullptr || !e.world.bone(e.world.ctx, unit, i % SPOTS, at)) return scattered;
+	return at;
+}
+
 void CountDamage(const Env& e, const Part& p) {
 	const uint32_t n = static_cast<uint32_t>(p.count);
 	if (p.pool == Pool::Spark) {
@@ -122,7 +131,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 		if (!DuePart(f.config, in, plume, tick, key.detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
 		const Rgb colour = PartColour(f, key.faction, p);
 		for (int32_t i = 0; i < p.count; i++) {
-			const Vec3 at = PointOn(s.random, now, p.onBody);
+			const Vec3 at = DamageSpot(s.random, e, unit, now, p.onBody, i);
 			EmitPart(s, f, p, at, colour, mul);
 		}
 		CountDamage(e, p);
@@ -131,7 +140,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	for (const Part& b : e.book->burst[static_cast<int>(key.faction)].parts) {
 		const Rgb colour = PartColour(f, key.faction, b);
 		for (int32_t i = 0; i < b.count; i++) {
-			const Vec3 at = PointOn(s.random, now, true);
+			const Vec3 at = DamageSpot(s.random, e, unit, now, true, i);
 			EmitPart(s, f, b, at, colour, mul);
 		}
 	}
@@ -196,7 +205,13 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 		float y = u.pos.y + u.height * Shape::AMBIENT_BASE;
 		if (p.at == Place::Top) y = u.pos.y + u.height * Shape::AMBIENT_TOP;
 		else if (p.at == Place::Ground) y = std::max(gy, 0.0f) + Shape::AMBIENT_LIFT;
-		Pulse(s, f, p, u, AmbientColour(f, e, faction, p, gy), y);
+		UnitNow from = u;
+		Vec3 top;
+		if (p.at == Place::Top && e.world.bone != nullptr && e.world.bone(e.world.ctx, seen.unit, -1, top)) {
+			from.pos.x = top.x;     // over the highest piece, not the middle of the footprint
+			from.pos.z = top.z;
+		}
+		Pulse(s, f, p, from, AmbientColour(f, e, faction, p, gy), y);
 		Count(e, &Counters::ambient, static_cast<uint32_t>(p.count));
 	}
 }
