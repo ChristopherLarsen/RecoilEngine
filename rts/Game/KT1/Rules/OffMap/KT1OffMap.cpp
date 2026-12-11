@@ -20,7 +20,8 @@
 //             (sp_death..., as elsewhere in the port) not counting
 // Rule:       every scan_every_s, an air unit (unitDef->IsAirUnit()) in a border zone, not already watched,
 //             whose team a human leads (a team with a skirmish AI in it, the Gaia team and leaderless teams are
-//             never watched) gets a watcher. Every watcher_every_s each watcher steps once (OffMapCore.h):
+//             never watched) gets a watcher; fake contacts are left out (Fakes::Is, seesFakes = false). Every
+//             watcher_every_s each watcher steps once (OffMapCore.h):
 //             more than on_map_s consecutive seconds on the map ends it; off the map, past the allowed seconds
 //             (its max speed from the def; a bomber's speed over bomber_divisor; a transport's transport_s; a
 //             chasing unit's speed times chasing_mult, which wins) the unit's orders are cleared and it is
@@ -39,6 +40,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OffMap/OffMapCore.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
@@ -171,7 +173,7 @@ private:
 	// KT1 hot
 	void Scan() {
 		for (CUnit* u : unitHandler.GetActiveUnits()) {
-			if (u == nullptr || u->isDead || u->beingBuilt || !u->unitDef->IsAirUnit()) continue;
+			if (u == nullptr || u->isDead || u->beingBuilt || !u->unitDef->IsAirUnit() || Fakes::Is(u)) continue;
 			if (watchers.count(u->id) != 0 || !HumanTeam(u->team)) continue;
 			const OM::BorderZone zone = OM::Zone(rect, u->pos.x, u->pos.z, params.zoneWidth);
 			if (zone == OM::BorderZone::Inside || zone == OM::BorderZone::Far) continue;
@@ -185,7 +187,7 @@ private:
 	void Watch(const SimContext& c) {
 		for (auto it = watchers.begin(); it != watchers.end();) {
 			CUnit* u = unitHandler.GetUnit(it->first);
-			if (u == nullptr || u->isDead || u->beingBuilt || !u->unitDef->IsAirUnit() || !HumanTeam(u->team)) {
+			if (u == nullptr || u->isDead || u->beingBuilt || !u->unitDef->IsAirUnit() || Fakes::Is(u) || !HumanTeam(u->team)) {
 				it = watchers.erase(it);
 				continue;
 			}
