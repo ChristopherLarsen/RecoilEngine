@@ -71,7 +71,7 @@ namespace {
 		f(p.circleSpacing); f(p.circleRadius); f(p.directPerCircle);
 	}
 	template<class D, class F> void DefFields(D& d, F&& f) {
-		f(d.reach); f(d.primaryRange); f(d.vision); f(d.speed); f(d.scanPeriodS); f(d.flags);
+		f(d.reach); f(d.escortHalt); f(d.primaryRange); f(d.vision); f(d.speed); f(d.scanPeriodS); f(d.flags);
 	}
 
 	void PutIds(Bytes& b, const std::vector<UnitId>& ids) {

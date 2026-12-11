@@ -124,9 +124,9 @@ void SetTransport(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 	}
 }
 
-// a harmless pointer (11-129): the unit has a non-interceptor weapon but every such weapon deals 0 damage, so its
-// range is not reach and the unit is not armed; escortHalt is the scan radius it halts at (customParams
-// ord_escort_halt, map units, on the unit or on the pointer weapon, else the pointer's own range), elmos
+// a harmless pointer (11-129): every non-interceptor weapon deals 0 damage, or ord_escort_halt is set on the
+// unit or on a non-interceptor weapon; its range is not reach and the unit is not armed; escortHalt is the scan
+// radius it halts at (customParams ord_escort_halt, map units, else the pointer's own range), elmos
 void SetWeapons(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 	bool any = false;          // a non-interceptor weapon seen
 	bool allZero = true;
@@ -141,11 +141,11 @@ void SetWeapons(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 		const bool zero = damage <= 0;
 		if (Param(wd->customParams, "interceptor") == nullptr) {
 			any = true;
+			float handed = 0;
+			if (NumberOf(wd->customParams, "ord_escort_halt", handed) && handed > 0)
+				weaponHalt = std::max(weaponHalt, handed);
 			if (zero) {
 				pointerRange = std::max(pointerRange, wd->range);
-				float handed = 0;
-				if (NumberOf(wd->customParams, "ord_escort_halt", handed) && handed > 0)
-					weaponHalt = std::max(weaponHalt, handed);
 			} else {
 				allZero = false;
 				d.reach = std::max(d.reach, wd->range);
@@ -156,9 +156,9 @@ void SetWeapons(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 		float scan = 0;
 		if (d.scanPeriodS <= 0 && NumberOf(wd->customParams, "scan_interval", scan) && scan > 0) d.scanPeriodS = scan;
 	}
-	if (any && allZero) {
+	const float haltMu = unitHalt > 0 ? unitHalt : weaponHalt;
+	if ((any && allZero) || haltMu > 0) {
 		d.Set(DefFlag::PointerOnly, true);
-		const float haltMu = unitHalt > 0 ? unitHalt : weaponHalt;
 		d.escortHalt = haltMu > 0 ? haltMu * config.elmos_per_mu : pointerRange;
 	}
 }
