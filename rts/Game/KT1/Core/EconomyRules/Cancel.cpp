@@ -97,7 +97,7 @@ bool Cancels::DecayOne(UnitId unit, World& world) {
 	Health h;
 	if (!world.Read(unit, h) || !(h.build > 0 && h.build < 1) || worked.count(unit) != 0) return false;
 	const DefInput* d = Def(world.Def(unit));
-	if (d == nullptr || d->factory || d->canMove) return false;          // REQ ECO-016 R2: structure sites only
+	if (d == nullptr || d->factory) return false;                         // port 10-089: abandoned mobile units decay too
 	flags[Index(Flag::Abandoned)].insert(unit);
 	const float build = std::max(0.0f, h.build - settings.decayPerSecond * settings.decaySteps / settings.stepsPerSecond);
 	world.Decay(unit, std::min(h.health, build * h.maxHealth), build);

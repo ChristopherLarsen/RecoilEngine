@@ -19,6 +19,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -124,6 +125,9 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			carried.level = Veterancy::Level(p.a);
 			carried.hasXp = Veterancy::Xp(p.a, carried.xp);
 			carried.maxHealth = u != nullptr ? u->maxHealth : 0;
+			carried.silo = SiloApi::Store(p.a);   // port 10-038: missiles and shield charge survive capture
+			carried.siloProg = SiloApi::Progress(p.a);
+			carried.shield = ShieldsApi::Fraction(p.a);
 			carrying = true;
 			NoRemains(p.a, true);
 			break;
@@ -134,6 +138,10 @@ void EcoFrame::Pause(const CB::Pending& p) {
 				Veterancy::SetBase(p.b, carried.maxHealth / (1 + static_cast<float>(carried.level) * config.healthStep));
 				Doors::Param(*u, "vet_level", static_cast<float>(carried.level), Doors::INLOS);
 				if (carried.hasXp) Doors::Param(*u, "vet_xp", carried.xp, Doors::INLOS);
+			}
+			if (carrying && Doors::Unit(p.b) != nullptr) {
+				if (carried.silo >= 0) SiloApi::Carry(p.b, carried.silo, carried.siloProg);
+				if (carried.shield < 1) ShieldsApi::SetFraction(p.b, carried.shield);
 			}
 			carrying = false;
 			break;
