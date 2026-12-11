@@ -84,6 +84,8 @@ void State::ForgetCargo(int32_t u) {
 	launching.erase(u);
 	alloc.erase(u);
 	notes.erase(u);
+	speedBase.erase(u);
+	cargoFactor.erase(u);
 	const auto c = carrierOf.find(u);
 	if (c != carrierOf.end()) {
 		const int32_t carrier = c->second;
@@ -134,5 +136,11 @@ float LoadTimeAt(const std::vector<float>& lt, float d) {
 }
 
 int32_t FramesOf(float seconds, int32_t sps) { return static_cast<int32_t>(std::floor(seconds * static_cast<float>(sps) + 0.5f)); }   // DESIGN: rounds as the Lua
+
+float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction) {
+	if (maxSpeed <= 0) return 1.0f;
+	const float capped = std::min(std::max(sumReduction, 0.0f), std::max(capFraction, 0.0f) * maxSpeed);
+	return std::max(0.0f, 1.0f - capped / maxSpeed);
+}
 
 } // namespace KT1::Core::Carry

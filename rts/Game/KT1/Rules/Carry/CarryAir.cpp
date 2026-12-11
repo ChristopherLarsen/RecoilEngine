@@ -150,15 +150,38 @@ bool Carry::IdleLand(int32_t a, float seconds) {
 
 const char* Carry::MoveKey(size_t k) { return KEYS[k]; }
 
+// the one saved unaided pair of speeds (max, wanted; elmos a second): captured at the first touch by either the tank
+// penalty or a cargo change, from the books' unaided values where there are any, else from the move type as it stands
+std::array<float, 2> Carry::SpeedBase(const CUnit& u) {
+	const auto it = state.speedBase.find(u.id);
+	if (it != state.speedBase.end()) return it->second;
+	std::array<float, 2> base{u.moveType->GetMaxSpeed() * GAME_SPEED, u.moveType->GetMaxWantedSpeed() * GAME_SPEED};
+	const auto pick = [&base, &u](const std::map<int32_t, CY::MoveValues>& m) {
+		const auto at = m.find(u.id);
+		if (at == m.end()) return;
+		if (at->second[MAX_SPEED]) base[0] = *at->second[MAX_SPEED];
+		if (at->second[WANTED_SPEED]) base[1] = *at->second[WANTED_SPEED];
+	};
+	pick(state.restoring);
+	pick(state.emptied);   // the emptied values win, as Restore's pending takes them over the restoring ones
+	state.speedBase[u.id] = base;
+	return base;
+}
+
 void Carry::Penalise(int32_t a) {   // SPC-012 v6 R10
 	IdleLand(a, 0);
 	CY::MoveValues saved;
 	if (const CUnit* u = Unit(a)) {
 		const Def& d = state.Of(u->unitDef->id);
 		const CY::MoveValues now = Values(*u, d);
+		const std::array<float, 2> base = SpeedBase(*u);
+		const float cargo = CargoFactorOf(a);
 		for (size_t k = 0; k < CY::MOVE_KEYS; ++k) {
 			if (!now[k] || (k == RISE_90 && !d.winged) || (k == RESPONSE && d.winged)) continue;
-			if (SetMove(a, KEYS[k], *now[k] * Factor(k, state.empty))) saved[k] = now[k];   // not taken: nothing to restore
+			const bool speed = k == MAX_SPEED || k == WANTED_SPEED;
+			const float at = speed ? (k == MAX_SPEED ? base[0] : base[1]) : *now[k];   // the books hold the unaided speed for the two speed keys
+			const float f = Factor(k, state.empty) * (speed ? cargo : 1.0f);
+			if (SetMove(a, KEYS[k], at * f)) saved[k] = at;   // not taken: nothing to restore
 		}
 	}
 	const auto left = state.restoring.find(a);   // a value still to be put back is the base, not the slowed one
@@ -185,7 +208,8 @@ void Carry::Restore(int32_t a) {
 	bool left = false;
 	for (size_t k = 0; k < CY::MOVE_KEYS; ++k) {
 		if (!pending[k]) continue;
-		if (SetMove(a, KEYS[k], *pending[k])) pending[k].reset();
+		const float at = (k == MAX_SPEED || k == WANTED_SPEED) ? *pending[k] * CargoFactorOf(a) : *pending[k];
+		if (SetMove(a, KEYS[k], at)) pending[k].reset();
 		else left = true;
 	}
 	if (left) state.restoring[a] = pending;

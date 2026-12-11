@@ -89,6 +89,12 @@ void Carry::LoadConfig(const LuaTable& t) {
 	config.repairSteps = t.GetFloat("repair_steps", 1);
 	config.empty = {t.GetFloat("speed", 1), t.GetFloat("accel", 1), t.GetFloat("turn", 1)};
 	config.slotBig = t.GetFloat("slot_big", 1);
+	config.cargoCap = t.GetFloat("cargo_cap", 0.68f);
+	config.cargoT1 = t.GetFloat("cargo_reduction_t1", 0.16f);
+	config.cargoT2 = t.GetFloat("cargo_reduction_t2", 0.32f);
+	config.cargoT3 = t.GetFloat("cargo_reduction_t3", 0.62f);
+	config.cargoCommander = t.GetFloat("cargo_reduction_commander", 1.05f);
+	config.cargoOther = t.GetFloat("cargo_reduction_other", 1.05f);
 	const LuaTable classes = t.SubTable("size_of_class"), slots = t.SubTable("slot_size"), none = t.SubTable("no_pad_use");
 	std::vector<int> ids;
 	classes.GetKeys(ids);
@@ -111,6 +117,12 @@ void Carry::ConfigValues(Data::Values& v) const {
 	v.Add("speed", config.empty.speed);
 	v.Add("accel", config.empty.accel);
 	v.Add("turn", config.empty.turn);
+	v.Add("cargo_cap", config.cargoCap);
+	v.Add("cargo_reduction_t1", config.cargoT1);
+	v.Add("cargo_reduction_t2", config.cargoT2);
+	v.Add("cargo_reduction_t3", config.cargoT3);
+	v.Add("cargo_reduction_commander", config.cargoCommander);
+	v.Add("cargo_reduction_other", config.cargoOther);
 }
 
 CY::Def Carry::DefOf(const UnitDef& ud) const {
@@ -153,6 +165,22 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	d.rise90 = Num(ud, "supcom_air_rise_90");
 	d.climbRate = Num(ud, "supcom_air_climb_rate");
 	d.combatTurn = Num(ud, "supcom_air_combat_turn_rate");
+	{   // the speed this unit takes off a transport that carries it, map units a second in the config and the customparam
+		float reduction = 0;
+		if (const auto own = Num(ud, "transport_speed_reduction")) reduction = *own;
+		else if (Is(ud, "command_unit", "1") || Is(ud, "icon_cmd", "cmd") || Is(ud, "icon_cmd", "support")) reduction = config.cargoCommander;
+		else if (Is(ud, "eco_mode", "surface ship") || Is(ud, "eco_mode", "submarine") || ud.floatOnWater || ud.canSubmerge) reduction = config.cargoOther;
+		else if (ud.canfly || Is(ud, "eco_mode", "aircraft")) reduction = 0;   // an aircraft carries no default: skipped
+		else if (ud.IsImmobileUnit() || ud.IsBuildingUnit() || !ud.canmove) reduction = config.cargoOther;
+		else {
+			int tier = 0;
+			if (code.size() >= 2 && code[0] == 't' && std::isdigit(static_cast<unsigned char>(code[1]))) tier = code[1] - '0';
+			else if (const auto t = Num(ud, "eco_tier")) tier = static_cast<int>(*t);
+			else if (const auto t = Num(ud, "tier")) tier = static_cast<int>(*t);
+			reduction = tier == 1 ? config.cargoT1 : tier == 2 ? config.cargoT2 : tier == 3 ? config.cargoT3 : config.cargoOther;
+		}
+		d.transportReduction = reduction * (MU > 0 ? MU : 8.0f);   // to elmos a second, the unit of a def's and a move type's max speed
+	}
 	return d;
 }
 
@@ -162,6 +190,7 @@ void Carry::BuildDefs() {
 	state.lowFuel = config.lowFuel;
 	state.repairSteps = config.repairSteps;
 	state.empty = config.empty;
+	state.cargoCap = config.cargoCap;
 	state.defs.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, {});
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec())
 		if (ud.id > 0 && static_cast<size_t>(ud.id) < state.defs.size()) state.defs[static_cast<size_t>(ud.id)] = DefOf(ud);

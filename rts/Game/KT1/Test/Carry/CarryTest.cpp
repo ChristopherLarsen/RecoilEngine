@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Carry core cases (LUA-FREE S13): spc_cargo.lua's and spc_staging.lua's books and sums, by hand from the Lua.
 
+#include <cmath>
 #include <string>
 
 #include "Game/KT1/Core/Carry/CarryState.h"
@@ -51,11 +52,23 @@ KT1_CASE("CARRY-REPAIR", "a repair near full health asks only for what the unset
 	KT1_CHECK(s.repPend.empty());
 }
 
+KT1_CASE("CARRY-CARGOSPEED", "cargo reductions slow a transport to a floor of (1 - cap) of its max speed") {
+	KT1_CHECK(std::abs(TransportSpeedFactor(10, 0.16f + 0.32f, 0.68f) - 0.952f) < 1e-6f);
+	KT1_CHECK(std::abs(TransportSpeedFactor(10, 5 * 0.62f, 0.68f) - 0.69f) < 1e-6f);   // five T3: below the cap
+	KT1_CHECK(std::abs(TransportSpeedFactor(10, 11 * 0.62f, 0.68f) - 0.32f) < 1e-6f);   // past the cap at 6.8: the floor
+	KT1_CHECK(TransportSpeedFactor(10, 0, 0.68f) == 1.0f);   // no cargo: full speed
+	KT1_CHECK(TransportSpeedFactor(0, 3.1f, 0.68f) == 1.0f);   // no max speed: full factor
+}
+
 KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
 	State s;
 	s.defs.resize(3);
 	s.defs[1].storage = 4.0f;
 	s.defs[2].spacing = {0, 1};
+	s.defs[2].transportReduction = 1.28f;
+	s.cargoCap = 0.5f;
+	s.speedBase[9] = {10.0f, 9.0f};
+	s.cargoFactor[9] = 0.8f;
 	s.stored[5] = {20};
 	s.refused[3] = {1, 2};
 	s.emptied[8][2] = 1.5f;
@@ -67,6 +80,7 @@ KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is r
 	Reader r(w.Bytes());
 	State t;
 	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
+	KT1_CHECK(t.defs[2].transportReduction == 1.28f && t.cargoCap == 0.5f && t.speedBase[9][1] == 9.0f && t.cargoFactor[9] == 0.8f);
 	Writer again;
 	Save(t, again);
 	KT1_CHECK(again.Bytes() == w.Bytes());

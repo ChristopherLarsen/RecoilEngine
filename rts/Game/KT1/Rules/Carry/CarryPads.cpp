@@ -238,6 +238,8 @@ void Carry::PadsDestroyed(int32_t u) {
 	state.idleFallback.erase(u);
 	state.emptied.erase(u);
 	state.restoring.erase(u);
+	state.speedBase.erase(u);
+	state.cargoFactor.erase(u);
 	state.repairDue.erase(u);
 	state.dockSent.erase(u);
 	FuelApi::Destroyed(u);

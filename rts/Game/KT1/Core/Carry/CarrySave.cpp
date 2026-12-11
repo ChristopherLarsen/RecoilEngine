@@ -53,7 +53,7 @@ template<class A> void F(A& a, Def& d) {
 	F(a, d.hasSlots); F(a, d.slots); F(a, d.unloadInterval); F(a, d.storage); F(a, d.naval); F(a, d.loadRate); F(a, d.size);
 	F(a, d.spacing); F(a, d.loadTime); F(a, d.padSlots); F(a, d.refuel); F(a, d.repairAmount); F(a, d.repairEnergy); F(a, d.fuelCap);
 	F(a, d.canDock); F(a, d.canCall); F(a, d.canTransport); F(a, d.winged); F(a, d.padSize); F(a, d.rise90); F(a, d.climbRate);
-	F(a, d.combatTurn); F(a, d.idleLand);
+	F(a, d.combatTurn); F(a, d.idleLand); F(a, d.transportReduction);
 }
 void F(Out& a, std::set<int32_t>& v) { Registry::PutIds(a.w, v); }
 void F(In& a, std::set<int32_t>& v) {
@@ -79,13 +79,13 @@ template<class T> void F(In& a, std::map<int32_t, T>& v) {
 
 template<class A> void All(A& a, State& s) {
 	F(a, s.defs); F(a, s.room.need); F(a, s.room.use); F(a, s.empty.speed); F(a, s.empty.accel); F(a, s.empty.turn);
-	F(a, s.navalInterval); F(a, s.lowFuel); F(a, s.repairSteps); F(a, s.cargoDies); F(a, s.autoDock); F(a, s.fuelTold);
+	F(a, s.navalInterval); F(a, s.lowFuel); F(a, s.repairSteps); F(a, s.cargoCap); F(a, s.cargoDies); F(a, s.autoDock); F(a, s.fuelTold);
 	F(a, s.idleLandFailures);
 	F(a, s.stored); F(a, s.pending); F(a, s.loadSeq); F(a, s.carrierOf); F(a, s.nextNaval); F(a, s.runStart); F(a, s.runCount);
 	F(a, s.firstDue); F(a, s.lastRelease); F(a, s.unloading); F(a, s.alloc); F(a, s.launching); F(a, s.refused); F(a, s.notes);
 	F(a, s.occupants); F(a, s.waiting); F(a, s.padOf); F(a, s.slotOf); F(a, s.dockSince); F(a, s.repPend); F(a, s.dockSent);
 	F(a, s.repairDue); F(a, s.extraDue); F(a, s.idleFallback); F(a, s.callBusy); F(a, s.callDue); F(a, s.emptied);
-	F(a, s.restoring); F(a, s.asks); F(a, s.nextAsk);
+	F(a, s.restoring); F(a, s.speedBase); F(a, s.cargoFactor); F(a, s.asks); F(a, s.nextAsk);
 }
 
 } // namespace
