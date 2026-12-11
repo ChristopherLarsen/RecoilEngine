@@ -74,6 +74,15 @@ std::string FragmentSource(const IL::IconConfig& config, const std::string& decl
 	Replace(source, "@PITCH@", Literal(style.bar_pitch));
 	Replace(source, "@BAR_HALF_W@", Literal(style.bar_size[0] * HALF));
 	Replace(source, "@BAR_HALF_H@", Literal(style.bar_size[1] * HALF));
+	Replace(source, "@RISE@", Literal(style.badge_rise));
+	Replace(source, "@PAUSE_W@", Literal(style.badge_px[0]));
+	Replace(source, "@PAUSE_H@", Literal(style.badge_px[1]));
+	Replace(source, "@STUN_W@", Literal(style.stun_px[0]));
+	Replace(source, "@STUN_H@", Literal(style.stun_px[1]));
+	Replace(source, "@PAUSE_RGB@", "vec3(" + Literal(style.pause_colour[0]) + ", " + Literal(style.pause_colour[1]) + ", "
+	                                   + Literal(style.pause_colour[2]) + ")");
+	Replace(source, "@STUN_RGB@", "vec3(" + Literal(style.stun_colour[0]) + ", " + Literal(style.stun_colour[1]) + ", "
+	                                  + Literal(style.stun_colour[2]) + ")");
 	return source;
 }
 

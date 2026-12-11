@@ -130,6 +130,8 @@ public:
 	 */
 	virtual bool GetUseDistToGroundForIcons();
 	virtual float GetSupComDist() const { return -1.0f; } // SupComZoomLevel: zoom distance, < 0 = use camera height
+	virtual float GetSupComMaxDist() const { return -1.0f; } // KT1 hook: Icons (GetSupComDist's measure at the widest view), < 0 = unknown
+	virtual bool SupComIconsHidden() const { return false; } // KT1 hook: Icons (rotating or free camera: no strategic icons)
 	void SetUseDistToGroundForIcons(float value) { switchVal = value; }
 
 	/// should this mode appear when we toggle the camera controller?

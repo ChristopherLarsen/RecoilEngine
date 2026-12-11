@@ -21,6 +21,8 @@
 #include "IconRuntime.h"
 #include "IconsBridge.h"
 
+#include "Game/CameraHandler.h"
+#include "Game/Camera/CameraController.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
@@ -84,6 +86,7 @@ public:
 	void Draw(const DrawContext& ctx) override {
 		Icons::Runtime& r = *runtime;
 		if (r.paused || (r.options.hidden && r.options.iconsHideWithUi) || !InitGL()) return;
+		if (camHandler != nullptr && camHandler->GetCurrentController().SupComIconsHidden()) return;   // PARITY (icons I-12)
 		r.SwapEngineIcons();
 		r.Update(ctx);
 		painter.Sync(r.state);

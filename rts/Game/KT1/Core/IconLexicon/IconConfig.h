@@ -35,7 +35,7 @@ struct IconSizeConfig {
 	};
 	std::string unmeasured = "land_vehicle";   // DESIGN: the group of a shape with no measured size; its bar strip serves groups without extent
 	float steps[3] = {1.0f, 1.5f, 2.0f};       // REQ UI-424 v2 R4: the scale option's steps
-	float selected_rim_px = 1.0f;              // REQ UI-424 v4 R2
+	float selected_rim_px = 2.0f;              // PARITY (icons I-5): the selection ring, px each side (original: a 4 px larger box)
 	bool rotate = false;                       // REQ UI-424 R5: upright
 	template<class S> void Describe(S& s) {
 		s.List("groups", groups, [](auto& o, IconGroupSize& g) { g.Describe(o); });
@@ -48,20 +48,26 @@ struct IconSizeConfig {
 
 // colours and badges
 struct IconStyleConfig {
-	float relation_self[3] = {47.0f / 255.0f, 127.0f / 255.0f, 224.0f / 255.0f};    // DESIGN (ICON-02 section 8)
-	float relation_ally[3] = {19.0f / 255.0f, 156.0f / 255.0f, 138.0f / 255.0f};    // DESIGN (ICON-02 section 8)
-	float relation_enemy[3] = {1.0f, 154.0f / 255.0f, 118.0f / 255.0f};             // DESIGN (ICON-02 section 8)
+	float relation_self[3] = {66.0f / 255.0f, 104.0f / 255.0f, 222.0f / 255.0f};    // PARITY (icons I-6): close to the original's self blue
+	float relation_ally[3] = {2.0f / 255.0f, 98.0f / 255.0f, 6.0f / 255.0f};        // PARITY (icons I-6): close to its ally dark green
+	float relation_enemy[3] = {230.0f / 255.0f, 12.0f / 255.0f, 12.0f / 255.0f};    // PARITY (icons I-6): close to its enemy red
+	float relation_neutral[3] = {216.0f / 255.0f, 163.0f / 255.0f, 34.0f / 255.0f}; // PARITY (icons I-6): close to its neutral gold
 	float contact_grey[3] = {128.0f / 255.0f, 128.0f / 255.0f, 128.0f / 255.0f};    // REQ UI-424 (owner review 2026-11-14): radar contact
-	float team_contrast = 3.0f;            // DESIGN (section 8): white lines keep this contrast over the team fill
+	float team_contrast = 1.0f;            // PARITY (icons I-6): 1 = the flat team colour (the original never darkens it); > 1 darkens until white keeps this contrast
 	float team_darken = 0.95f;             // DESIGN: factor per darkening step
 	int team_darken_steps = 40;            // DESIGN: at most this many
 	float low_health = 0.40f;              // DESIGN (ICON-02 section 6)
 	float crit_health = 0.25f;             // DESIGN (ICON-02 section 6)
-	float hover_lighten = 0.35f;           // DESIGN: share of white mixed into a hovered body
+	float hover_lighten = 0.0f;            // PARITY (icons I-5): 0, the hovered outline takes the fill instead; > 0 mixes white into the body
 	float cloak_alpha = 0.35f;             // DESIGN: fill alpha of a cloaked unit
-	float halo_px = 2.0f;                  // DESIGN (owner 2026-11-14): room around a selected icon
-	float alt_min_px = 20.0f;              // DESIGN: with Alt every icon is at least this large
-	float wall_min_px = 20.0f;             // DESIGN: walls hide below this size
+	float halo_px = 0.0f;                  // PARITY (icons I-5): extra room around a selected icon beyond its ring
+	float alt_min_px = 0.0f;               // PARITY (icons I-12): 0 = off (the original has no Alt enlarge); > 0: with Alt every icon is at least this large
+	float wall_px = 8.0f;                  // PARITY (icons I-8): a wall's icon, px at scale one (the original shows walls small, never hides them)
+	float badge_px[2] = {9.0f, 9.0f};      // PARITY (icons I-7): the pause badge, px at scale one
+	float stun_px[2] = {7.0f, 9.0f};       // PARITY (icons I-7): the stun badge
+	float badge_rise = 6.0f;               // PARITY (icons I-7): px from the icon centre up to the badge centre
+	float pause_colour[3] = {0.86f, 0.12f, 0.10f};   // DESIGN: our own red
+	float stun_colour[3] = {0.98f, 0.84f, 0.16f};    // DESIGN: our own yellow
 	float lod_px[4] = {12.0f, 18.0f, 28.0f, 48.0f};   // DESIGN: pixel sizes from which detail levels 1..4 hold
 	float bar_size[2] = {7.0f, 1.0f};      // DESIGN: one tier bar, px
 	float bar_pitch = 2.0f;                // DESIGN: px between bar centres
@@ -72,6 +78,7 @@ struct IconStyleConfig {
 		s.Field("relation_self", relation_self);
 		s.Field("relation_ally", relation_ally);
 		s.Field("relation_enemy", relation_enemy);
+		s.Field("relation_neutral", relation_neutral);
 		s.Field("contact_grey", contact_grey);
 		s.Field("team_contrast", team_contrast);
 		s.Field("team_darken", team_darken);
@@ -82,7 +89,12 @@ struct IconStyleConfig {
 		s.Field("cloak_alpha", cloak_alpha);
 		s.Field("halo_px", halo_px);
 		s.Field("alt_min_px", alt_min_px);
-		s.Field("wall_min_px", wall_min_px);
+		s.Field("wall_px", wall_px);
+		s.Field("badge_px", badge_px);
+		s.Field("stun_px", stun_px);
+		s.Field("badge_rise", badge_rise);
+		s.Field("pause_colour", pause_colour);
+		s.Field("stun_colour", stun_colour);
 		s.Field("lod_px", lod_px);
 		s.Field("bar_size", bar_size);
 		s.Field("bar_pitch", bar_pitch);
@@ -94,17 +106,22 @@ struct IconStyleConfig {
 
 // when the world view shows icons, and how the set is kept
 struct IconViewConfig {
-	float switch_distance = 1040.0f;          // REQ CAM-003 v3: camera-to-focus distance from which every unit is an icon, elmos
-	std::string switch_sweep = "icons";       // REQ RND-006 v3 R6a: the level-of-detail sweep that scales it (ZoomGates::DetailFactor)
+	// PARITY (icons I-1, I-2): a unit shows its icon when the view's zoom width (visible ground width at the focus, map
+	// units of 8 elmos) times the detail level's scale reaches min(its def's switch zoom, switch_clamp x the widest view)
+	float switch_zoom = 128.0f;               // PARITY (icons I-2): the default switch zoom (def custom parameter icon_switch_zoom)
+	float switch_clamp = 0.88f;               // PARITY (icons I-2): from this share of the widest view every unit is an icon
+	std::string switch_sweep = "icons";       // REQ RND-006 v3 R6a: the detail sweep; its factor f gives the scale 1 / f
+	int priority_default = 200;               // PARITY (icons I-4): a def's draw priority without icon_priority (0 on top .. 255)
+	int priority_split = 64;                  // PARITY (icons I-4): below this a unit draws in the priority run
 	bool mask_models = false;                 // DESIGN (Reference re-review 2026-11-14): models stay drawn under their icon
-	float flicker_s = 0.15f;                  // DESIGN (GAME-DESIGN 1): a damaged unit's icon shows the flicker colour this long
-	float flicker_colour[3] = {1.0f, 0.18f, 0.12f};   // DESIGN
+	float blink_s = 0.49f;                    // PARITY (icons I-9): an own damaged unit's icon blinks this long after a hit
+	float blink_hz = 5.9f;                    // PARITY (icons I-9): blink cycles a second, hidden for the first half of each
 	float contact_air_above = 40.0f;          // DESIGN: a contact this far above ground or water reads as air, elmos
 	float contact_sub_below = -8.0f;          // DESIGN: a contact below this height reads as submerged
 	float heading_ahead = 64.0f;              // DESIGN: elmos ahead of a unit for its screen heading (rotate only)
 	float hover_pad_px = 48.0f;               // DESIGN: reach of the near hover search beyond the largest box
 	int hover_frames = 10;                    // DESIGN: drawn frames between hover reads under a still cursor
-	int max_instances = 16384;                // DESIGN: icons drawn at most
+	int max_instances = 32768;                // PARITY (icons I-8): icons drawn at most, above any reachable count (2,000 units x 8 armies)
 	int refresh_frames = 300;                 // DESIGN (icon_lex): drawn frames after which the set is remade anyway
 	float click_slop_px = 4.0f;               // DESIGN: pointer movement below this is a click
 	float double_click_px = 6.0f;             // DESIGN: the second click within this many pixels
@@ -113,11 +130,14 @@ struct IconViewConfig {
 	std::string icon_texture = "LuaUI/icons/lex3_icons.png";    // DESIGN: the baked icon atlas
 	std::string badge_texture = "LuaUI/icons/lex_badges.png";   // DESIGN
 	template<class S> void Describe(S& s) {
-		s.Field("switch_distance", switch_distance);
+		s.Field("switch_zoom", switch_zoom);
+		s.Field("switch_clamp", switch_clamp);
 		s.Field("switch_sweep", switch_sweep);
+		s.Field("priority_default", priority_default);
+		s.Field("priority_split", priority_split);
 		s.Field("mask_models", mask_models);
-		s.Field("flicker_s", flicker_s);
-		s.Field("flicker_colour", flicker_colour);
+		s.Field("blink_s", blink_s);
+		s.Field("blink_hz", blink_hz);
 		s.Field("contact_air_above", contact_air_above);
 		s.Field("contact_sub_below", contact_sub_below);
 		s.Field("heading_ahead", heading_ahead);
@@ -135,8 +155,8 @@ struct IconViewConfig {
 };
 
 struct IconMinimapConfig {
-	float size_px = 6.0f;                // REQ ICO-011: a unit's minimap icon
-	float big_px = 11.0f;                // REQ ICO-011: commanders and experimentals
+	float size_px = 18.0f;               // PARITY (icons I-13): a unit's minimap icon, as large as in the world view
+	float big_px = 17.0f;                // PARITY (icons I-13): commanders and experimentals, as in the world view
 	int refresh_hz = 5;                  // DESIGN (owner 2026-11-21): MiniMapRefreshRate this session; 0: the engine's choice
 	template<class S> void Describe(S& s) {
 		s.Field("size_px", size_px);

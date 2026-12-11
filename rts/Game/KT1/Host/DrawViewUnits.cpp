@@ -84,6 +84,7 @@ void ReadInSight(const CUnit& u, UnitStatus& out) {
 	out.hasBuild = true;
 	out.buildProgress = u.buildProgress;
 	out.beingBuilt = u.beingBuilt;
+	out.stunned = u.IsStunned();
 
 	const UnitDef* ud = u.unitDef;
 	if (ud->hideDamage && !out.readAsAlly) return;
@@ -218,7 +219,14 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	out.drawPos = u->drawPos + error;
 
 	if (ViewerRules::InSight(*u)) ReadInSight(*u, out);
-	if (out.readAsAlly) ReadOrders(*u, out);
+	if (out.readAsAlly) {
+		ReadOrders(*u, out);
+		// PARITY (icons I-7): the pause badge: held for a pause, or a unit that switches on and off is off
+		const LuaRulesParams::Param* hold = ReadableParam(*u, "hold_reason");
+		const float* code = hold != nullptr ? std::get_if<float>(&hold->value) : nullptr;
+		constexpr float HOLD_PAUSED = 2.0f;   // DESIGN (eco_readout.lua): the economy's pause code
+		out.paused = (code != nullptr && *code == HOLD_PAUSED) || (u->unitDef->onoffable && !u->activated && !u->beingBuilt);
+	}
 	return true;
 }
 

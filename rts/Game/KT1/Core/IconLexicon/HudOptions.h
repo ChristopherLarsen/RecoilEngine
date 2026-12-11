@@ -22,6 +22,8 @@ struct HudOptions {
 	bool bars = true;                            // profile.bars
 	bool enemyBars = false;                      // profile.enemybars
 	bool paletteChosen = false;                  // a colour-vision palette replaces the bars' status colours
+	bool alwaysIcons = false;                    // PARITY (icons I-12): every unit is an icon at every zoom
+	bool iconsOff = false;                       // PARITY (icons I-12): icons switched off; pause badges alone
 	float healthy[3] = {0.0f, 0.0f, 0.0f};
 	float damaged[3] = {0.0f, 0.0f, 0.0f};
 	float critical[3] = {0.0f, 0.0f, 0.0f};

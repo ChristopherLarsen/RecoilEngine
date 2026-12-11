@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 core tests: the icon instance set (LUA-FREE D01): what a unit shows, the instance's fields, draw order, in-place
-// writes against rebuilds, the hit flicker and the hit tests.
+// KT1 core tests: the icon instance set (LUA-FREE D01; parity plan 1): what a unit shows at which zoom, the instance's
+// fields, the draw runs, in-place writes against rebuilds, badges, the hit blink and the hit tests.
 
 #include <string>
 #include <vector>
@@ -27,7 +27,7 @@ struct World {
 			d.fake = classes.size() == 3;
 			classes.push_back(ClassFor(d, config));
 		}
-		params.pastSwitch = true;
+		params.force = true;
 		state.Init(64, limit);
 	}
 	IconUnitFacts Own(int id, int def = 0) const {
@@ -61,23 +61,95 @@ KT1_CASE("ICOSET-KIND", "past the switch every known unit; below it radar-only e
 	World w;
 	const IconClass* tank = &w.classes[0];
 	const IconClass* building = &w.classes[1];
-	KT1_CHECK(KindOf(tank, w.Own(1), true) == IconKind::Full);
-	KT1_CHECK(KindOf(tank, w.Own(1), false) == IconKind::None);
-	KT1_CHECK(KindOf(tank, w.Enemy(2, true, true), true) == IconKind::Full);
-	KT1_CHECK(KindOf(tank, w.Enemy(2, true, true), false) == IconKind::None);
-	KT1_CHECK(KindOf(tank, w.Enemy(2, false, true), true) == IconKind::Contact);
-	KT1_CHECK(KindOf(tank, w.Enemy(2, false, true), false) == IconKind::Contact);
-	KT1_CHECK(KindOf(tank, w.Enemy(2, false, false), true) == IconKind::None);
-	KT1_CHECK(KindOf(nullptr, w.Enemy(2, false, true), true) == IconKind::Contact);
+	IconParams past, below;
+	past.force = true;
+	KT1_CHECK(KindOf(tank, w.Own(1), past) == IconKind::Full);
+	KT1_CHECK(KindOf(tank, w.Own(1), below) == IconKind::None);
+	KT1_CHECK(KindOf(tank, w.Enemy(2, true, true), past) == IconKind::Full);
+	KT1_CHECK(KindOf(tank, w.Enemy(2, true, true), below) == IconKind::None);
+	KT1_CHECK(KindOf(tank, w.Enemy(2, false, true), past) == IconKind::Contact);
+	KT1_CHECK(KindOf(tank, w.Enemy(2, false, true), below) == IconKind::Contact);
+	KT1_CHECK(KindOf(tank, w.Enemy(2, false, false), past) == IconKind::None);
+	KT1_CHECK(KindOf(nullptr, w.Enemy(2, false, true), past) == IconKind::Contact);
 	IconUnitFacts ghost = w.Enemy(3, false, false, 1);
 	ghost.seenBefore = true;
-	KT1_CHECK(KindOf(building, ghost, true) == IconKind::Full);
-	KT1_CHECK(KindOf(building, ghost, false) == IconKind::None);
-	KT1_CHECK(KindOf(&w.classes[3], w.Own(4, 3), true) == IconKind::None);
+	KT1_CHECK(KindOf(building, ghost, past) == IconKind::Full);
+	KT1_CHECK(KindOf(building, ghost, below) == IconKind::None);
+	KT1_CHECK(KindOf(&w.classes[3], w.Own(4, 3), past) == IconKind::None);
 	IconUnitFacts full = w.Enemy(5, false, true);
 	full.fullView = true;
-	KT1_CHECK(KindOf(tank, full, true) == IconKind::Full);
-	KT1_CHECK(KindOf(tank, full, false) == IconKind::None);
+	KT1_CHECK(KindOf(tank, full, past) == IconKind::Full);
+	KT1_CHECK(KindOf(tank, full, below) == IconKind::None);
+	IconUnitFacts neutral = w.Enemy(6, false, true);
+	neutral.relation = Relation::Neutral;
+	KT1_CHECK(KindOf(tank, neutral, past) == IconKind::Contact);
+}
+
+KT1_CASE("ICOSET-SWITCH", "parity I-2: a class switches at its own zoom, clamped to a share of the widest view") {
+	World w;
+	const IconClass tank = w.classes[0];
+	KT1_CHECK_EQ(tank.switchZoom, 128.0f);
+	IconDefFacts drone;
+	drone.outline = "gunship";
+	drone.switchZoom = 172.0f;
+	const IconClass droneClass = ClassFor(drone, w.config);
+	IconParams p;
+	p.zoom = 127.0f;
+	KT1_CHECK(!PastSwitch(&tank, p));
+	p.zoom = 128.0f;
+	KT1_CHECK(PastSwitch(&tank, p));
+	KT1_CHECK(!PastSwitch(&droneClass, p));
+	p.zoom = 172.0f;
+	KT1_CHECK(PastSwitch(&droneClass, p));
+	IconDefFacts buildDrone;
+	buildDrone.switchZoom = 1990.0f;
+	const IconClass far = ClassFor(buildDrone, w.config);
+	p.zoom = 900.0f;
+	KT1_CHECK(!PastSwitch(&far, p));
+	p.clampZoom = 0.88f * 1000.0f;                   // the widest view 1000 wide: from 880 every unit is an icon
+	KT1_CHECK(PastSwitch(&far, p));
+	KT1_CHECK_EQ(SwitchZoom(far, p), 880.0f);
+	IconDefFacts always;
+	always.switchZoom = 0.0f;
+	p.zoom = 0.0f;
+	KT1_CHECK(!PastSwitch(&tank, p));
+	const IconClass alwaysClass = ClassFor(always, w.config);
+	KT1_CHECK(PastSwitch(&alwaysClass, p));
+	KT1_CHECK(!PastSwitch(nullptr, p));
+}
+
+KT1_CASE("ICOSET-HIDDEN", "parity I-7, I-8: no icon under construction or carried; a paused friendly shows its badge alone") {
+	World w;
+	const IconClass* tank = &w.classes[0];
+	IconParams past, below;
+	past.force = true;
+	IconUnitFacts frame = w.Own(1);
+	frame.beingBuilt = true;
+	KT1_CHECK(KindOf(tank, frame, past) == IconKind::None);
+	IconUnitFacts carried = w.Own(2);
+	carried.carried = true;
+	KT1_CHECK(KindOf(tank, carried, past) == IconKind::None);
+	IconUnitFacts paused = w.Own(3);
+	paused.paused = true;
+	KT1_CHECK(KindOf(tank, paused, past) == IconKind::Full);
+	KT1_CHECK(KindOf(tank, paused, below) == IconKind::Badge);
+	IconUnitFacts enemyPaused = w.Enemy(4, true, true);
+	enemyPaused.paused = true;
+	KT1_CHECK(KindOf(tank, enemyPaused, below) == IconKind::None);
+	IconUnitFacts stunned = w.Own(5);
+	stunned.stunned = true;
+	KT1_CHECK(KindOf(tank, stunned, below) == IconKind::None);
+	IconParams off = past;
+	off.iconsOff = true;
+	KT1_CHECK(KindOf(tank, w.Own(6), off) == IconKind::None);
+	KT1_CHECK(KindOf(tank, paused, off) == IconKind::Badge);
+	KT1_CHECK(KindOf(tank, w.Enemy(7, false, true), off) == IconKind::None);
+	IconInstance out;
+	KT1_CHECK(MakeInstance(w.config, below, tank, paused, w.paints[0], IconKind::Badge, out));
+	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_NO_BASE | SHADE_PAUSED));
+	stunned.paused = true;
+	KT1_CHECK(MakeInstance(w.config, past, tank, stunned, w.paints[0], IconKind::Full, out));
+	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_PAUSED | SHADE_STUNNED));
 }
 
 KT1_CASE("ICOSET-LAYER", "a contact's layer from its height over ground and water") {
@@ -97,7 +169,7 @@ KT1_CASE("ICOSET-INSTANCE", "box, shape, tier bars, flags, colour, cloak alpha; 
 	w.params.hovered = 7;
 	IconInstance out;
 	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], own, w.paints[0], IconKind::Full, out));
-	KT1_CHECK_EQ(out.width, 18.0f);
+	KT1_CHECK_EQ(out.width, 20.0f);                  // 16 and 2 px of ring room on each side
 	KT1_CHECK_EQ(out.lift, 2.5f);
 	KT1_CHECK_EQ(out.unitSlot, 107.0f);
 	KT1_CHECK_EQ(out.bars, 1.0f);
@@ -121,15 +193,14 @@ KT1_CASE("ICOSET-INSTANCE", "box, shape, tier bars, flags, colour, cloak alpha; 
 	KT1_CHECK(!MakeInstance(w.config, w.params, nullptr, w.Own(9), w.paints[0], IconKind::Full, out));
 }
 
-KT1_CASE("ICOSET-WALL-ALT", "a small wall hides unless Alt, which enlarges small icons") {
+KT1_CASE("ICOSET-WALL", "parity I-8: a wall shows a small icon; Alt enlarges nothing by default") {
 	World w;
 	IconInstance out;
-	KT1_CHECK(!MakeInstance(w.config, w.params, &w.classes[2], w.Own(1, 2), w.paints[0], IconKind::Full, out));
-	w.params.alt = true;
 	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[2], w.Own(1, 2), w.paints[0], IconKind::Full, out));
-	KT1_CHECK_EQ(out.width, 20.0f);
+	KT1_CHECK(out.width < 20.0f && out.scale < 1.0f && out.scale > 0.8f);   // an 8 px body against the 9 px structure
+	w.params.alt = true;
 	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], w.Own(2), w.paints[0], IconKind::Full, out));
-	KT1_CHECK_EQ(out.width, 18.0f);
+	KT1_CHECK_EQ(out.width, 20.0f);
 }
 
 KT1_CASE("ICOSET-ORDER", "creation order, later on top, ties by id; the limit keeps the oldest") {
@@ -159,7 +230,7 @@ KT1_CASE("ICOSET-APPLY", "a changed unit is rewritten in place; the newest is ap
 	KT1_CHECK_EQ(w.At(1).width, 0.0f);
 	KT1_CHECK(w.state.contacts.empty());
 	KT1_CHECK(w.Apply(w.Enemy(2, true, true)));
-	KT1_CHECK_EQ(w.At(1).width, 18.0f);
+	KT1_CHECK_EQ(w.At(1).width, 20.0f);
 	IconCreated(w.state, 3);
 	KT1_CHECK(w.Apply(w.Own(3)));
 	KT1_CHECK(w.state.order == (std::vector<int32_t>{1, 2, 3}));
@@ -205,26 +276,58 @@ KT1_CASE("ICOSET-DYING", "a dying unit forgets its creation number: it keeps its
 	IconDying(w.state, 40);                           // unknown: nothing
 }
 
-KT1_CASE("ICOSET-FLICKER", "a hit shows red for its window in draw seconds, over rewrites, then the own colour") {
+KT1_CASE("ICOSET-RUNS", "parity I-4: ground, air, priority, selected, hovered, later on top; creation order inside") {
+	World w;
+	IconDefFacts air;
+	air.outline = "intercept";
+	air.canFly = true;
+	IconDefFacts cmd;
+	cmd.command = "cmd";
+	w.classes.push_back(ClassFor(air, w.config));   // 4: air
+	w.classes.push_back(ClassFor(cmd, w.config));   // 5: commander
+	KT1_CHECK_EQ(static_cast<int>(w.classes[5].priority), 0);
+	KT1_CHECK_EQ(static_cast<int>(w.classes[0].priority), 200);
+	for (int id = 1; id <= 6; ++id) IconCreated(w.state, id);
+	IconUnitFacts selected = w.Own(1);
+	selected.selected = true;
+	const std::vector<IconUnitFacts> facts{selected, w.Own(2), w.Own(3, 5), w.Own(4, 4), w.Own(5), w.Own(6)};
+	w.params.hovered = 2;
+	w.Rebuild(facts);
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{5, 6, 4, 3, 1, 2}));
+	IconCreated(w.state, 7);
+	KT1_CHECK(!w.Apply(w.Own(7)));                    // the newest, but in the ground run: an insertion, so a rebuild
+	KT1_CHECK(w.state.rebuild);
+	w.params.hovered = -1;
+	w.Rebuild(facts);
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{2, 5, 6, 4, 3, 1}));
+	IconUnitFacts nowSelected = w.Own(5);
+	nowSelected.selected = true;
+	KT1_CHECK(!w.Apply(nowSelected));                 // it moves to the selected run
+	KT1_CHECK(w.state.rebuild);
+}
+
+KT1_CASE("ICOSET-BLINK", "parity I-9: a hit blinks the icon off and on for its window, over rewrites, then it stays") {
 	World w;
 	IconCreated(w.state, 1);
 	w.Rebuild({w.Own(1)});
 	w.state.dirty.clear();
-	FlickerStart(w.state, w.config.view, 1, 2.0f);
-	FlickerStep(w.state, w.config.view, 2.0f);
-	KT1_CHECK_EQ(w.At(0).colour[0], 1.0f);
-	KT1_CHECK_EQ(w.At(0).colour[3], 1.0f);
+	BlinkStart(w.state, w.config.view, 1, 2.0f);
+	BlinkStep(w.state, w.config.view, 2.0f);           // the first half cycle is off
+	KT1_CHECK_EQ(w.At(0).width, 0.0f);
 	KT1_CHECK_EQ(w.state.dirty.size(), size_t(1));
-	w.Rebuild({w.Own(1)});
-	KT1_CHECK_EQ(w.At(0).colour[0], 1.0f);
-	FlickerStep(w.state, w.config.view, 2.1f);
-	KT1_CHECK_EQ(w.At(0).colour[0], 1.0f);
-	FlickerStep(w.state, w.config.view, 2.2f);
-	KT1_CHECK_EQ(w.At(0).colour[0], 0.1f);
+	const float half = 0.5f / w.config.view.blink_hz;
+	BlinkStep(w.state, w.config.view, 2.0f + half * 1.5f);
+	KT1_CHECK_EQ(w.At(0).width, 20.0f);
+	w.Rebuild({w.Own(1)});                              // a rewrite shows it; the next step hides it again
+	BlinkStep(w.state, w.config.view, 2.0f + half * 2.5f);
+	KT1_CHECK_EQ(w.At(0).width, 0.0f);
+	BlinkStep(w.state, w.config.view, 2.0f + w.config.view.blink_s + 0.01f);
+	KT1_CHECK_EQ(w.At(0).width, 20.0f);
 	KT1_CHECK(w.state.lit.empty());
-	FlickerStart(w.state, w.config.view, 1, 3.0f);
+	BlinkStart(w.state, w.config.view, 1, 3.0f);
 	IconGone(w.state, 1);
 	KT1_CHECK(w.state.lit.empty());
+	KT1_CHECK(!BlinkHidden(w.config.view, 1.0f, 2.0f));
 }
 
 KT1_CASE("ICOSET-STEADY", "no allocation after the first frames") {
@@ -237,24 +340,27 @@ KT1_CASE("ICOSET-STEADY", "no allocation after the first frames") {
 		w.Rebuild(facts);
 		IconMark(w.state, 2);
 		w.Apply(facts[1]);
-		FlickerStart(w.state, w.config.view, 1, static_cast<float>(i));
-		FlickerStep(w.state, w.config.view, static_cast<float>(i) + 1.0f);
+		BlinkStart(w.state, w.config.view, 1, static_cast<float>(i));
+		BlinkStep(w.state, w.config.view, static_cast<float>(i) + 1.0f);
 	}
 	KT1_CHECK_EQ(KT1::Test::AllocationCount(), before);
 }
 
-KT1_CASE("ICOSET-PAINT", "team fill darkened until white keeps its contrast; relation colours by mode") {
-	const IconConfig config;
-	const Rgb dark = FillColour({0.0f, 0.0f, 0.4f}, config.style);
-	KT1_CHECK_EQ(dark.b, 0.4f);
+KT1_CASE("ICOSET-PAINT", "parity I-6: the flat team fill by default; darkening only when asked; relation colours by mode") {
+	IconConfig config;
 	const Rgb yellow = FillColour({1.0f, 1.0f, 0.0f}, config.style);
-	KT1_CHECK(yellow.r < 0.75f && yellow.r > 0.5f && yellow.r == yellow.g && yellow.b == 0.0f);
+	KT1_CHECK(yellow.r == 1.0f && yellow.g == 1.0f && yellow.b == 0.0f);
+	config.style.team_contrast = 3.0f;
+	const Rgb darker = FillColour({1.0f, 1.0f, 0.0f}, config.style);
+	KT1_CHECK(darker.r < 0.75f && darker.r > 0.5f && darker.r == darker.g && darker.b == 0.0f);
 	const Rgb team{0.2f, 0.3f, 0.4f};
 	KT1_CHECK_EQ(PaintFor(config, RelationMode::Off, false, Relation::Enemy, team).colour.r, team.r);
 	KT1_CHECK_EQ(PaintFor(config, RelationMode::Minimap, false, Relation::Self, team).colour.r, team.r);
-	KT1_CHECK_EQ(PaintFor(config, RelationMode::Minimap, true, Relation::Self, team).colour.r, 47.0f / 255.0f);
+	KT1_CHECK_EQ(PaintFor(config, RelationMode::Minimap, true, Relation::Self, team).colour.r, 66.0f / 255.0f);
 	const Paint enemy = PaintFor(config, RelationMode::Everywhere, false, Relation::Enemy, team);
-	KT1_CHECK(enemy.inverted && enemy.colour.r == 1.0f);
+	KT1_CHECK(enemy.inverted && enemy.colour.r == 230.0f / 255.0f);
+	const Paint neutral = PaintFor(config, RelationMode::Everywhere, false, Relation::Neutral, team);
+	KT1_CHECK(!neutral.inverted && neutral.colour.r == 216.0f / 255.0f);
 }
 
 KT1_CASE("ICOSET-HIT", "the topmost box under the point wins; a double click needs type, time and distance") {

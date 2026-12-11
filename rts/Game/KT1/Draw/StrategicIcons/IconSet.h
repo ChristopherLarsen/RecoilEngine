@@ -36,7 +36,7 @@ int HitAt(int x, int y);                                   // view px, y up: the
 int Hovered();                                             // the unit under the pointer in the icon view, -1
 void SetPaused(bool paused);                               // draw nothing (tests, cost comparison)
 bool Paused();
-bool FlickerTest(int unitId);                              // start the damage flicker; false: the unit has no icon
+bool FlickerTest(int unitId);                              // start the damage blink (parity I-9); false: the unit has no icon
 
 // the HUD's icon markup (WG.iconLex HudRml and UnitHudRml): "" for no def, no unit, or a key not in the atlas;
 // team below 0: the viewer's

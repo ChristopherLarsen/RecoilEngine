@@ -13,6 +13,8 @@
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawWrites.h"
+#include "Rendering/SupComZoomLevel.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "System/Input/KeyInput.h"
 
 #include <SDL_keycode.h>
@@ -25,7 +27,7 @@ constexpr float NONE_SIZE = 0.1f;        // DESIGN (icon_lex): the transparent e
 constexpr float NONE_DISTANCE = 1.0f;    // DESIGN (icon_lex): and its distance factor
 constexpr float HALF_UP = 0.5f;          // DESIGN: the switch distance rounds to a whole elmo, as the HUD set it
 constexpr int RGBA = 4;                  // DESIGN: red, green, blue, alpha
-constexpr float FLICKER_OVER = 1e-6f;    // DESIGN: an end time already past, for the next flicker step to clear
+constexpr float BLINK_OVER = 1e-6f;      // DESIGN: an end time already past, for the next blink step to clear
 
 std::string_view Param(const DrawView& view, int defId, const char* key) {
 	std::string_view value;
@@ -45,6 +47,9 @@ IL::IconClass MakeClass(const DrawView& view, int defId, const IL::IconConfig& c
 	facts.walker = Param(view, defId, "icon_walker") == "1";
 	facts.fake = Param(view, defId, "spc_blip") == "1";
 	facts.canMove = def.canMove;
+	facts.canFly = def.canFly;
+	IL::ParseNumber(Param(view, defId, "icon_switch_zoom"), facts.switchZoom);   // PARITY (icons I-2)
+	IL::ParseNumber(Param(view, defId, "icon_priority"), facts.priority);        // PARITY (icons I-4)
 	return IL::ClassFor(facts, config);
 }
 
@@ -59,6 +64,12 @@ void Runtime::Init(const IL::IconConfig& with) {
 	const int defs = view.UnitDefCount();
 	classes.assign(defs + 1, {});
 	for (int def = 1; def <= defs; ++def) classes[def] = MakeClass(view, def, config);
+	switchZooms.clear();
+	for (int def = 1; def <= defs; ++def) switchZooms.push_back(classes[def].switchZoom);
+	switchZooms.push_back(config.view.switch_zoom);
+	std::sort(switchZooms.begin(), switchZooms.end());
+	switchZooms.erase(std::unique(switchZooms.begin(), switchZooms.end()), switchZooms.end());
+	band = -1;
 	engineIcons.resize(defs + 1);
 	const int units = view.UnitCapacity();
 	state.Init(units, config.view.max_instances);
@@ -75,7 +86,8 @@ const IL::IconClass* Runtime::Class(int defId) const {
 
 IL::Relation Runtime::RelationOf(const DrawView& from, const ViewerView& who, int team) const {
 	if (team == who.team) return IL::Relation::Self;
-	return from.TeamAllyTeam(team) == who.allyTeam ? IL::Relation::Ally : IL::Relation::Enemy;
+	if (from.TeamAllyTeam(team) == who.allyTeam) return IL::Relation::Ally;
+	return team == teamHandler.GaiaTeamID() ? IL::Relation::Neutral : IL::Relation::Enemy;   // PARITY (icons I-6)
 }
 
 IL::Rgb Runtime::TeamFill(const DrawView& from, int team) const {
@@ -105,6 +117,10 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	out.pos[1] = s.pos.y;
 	out.pos[2] = s.pos.z;
 	if (!s.inLos) out.groundHeight = from.GroundHeight(s.pos.x, s.pos.z);
+	out.beingBuilt = s.hasBuild && s.beingBuilt;   // PARITY (icons I-8)
+	out.carried = from.Carried(id);
+	out.paused = s.paused;                          // PARITY (icons I-7)
+	out.stunned = s.stunned;
 	return true;
 }
 
@@ -121,18 +137,37 @@ void Runtime::ReadPaints(const DrawView& from) {
 		paints[team] = IL::PaintFor(config, options.relation, false, RelationOf(from, viewer, team), TeamFill(from, team));
 }
 
-// the scale option, Alt, the switch and the selection: any change remakes the set
+// the scale option, Alt, the switch band, the options and the selection: any change remakes the set.
+// PARITY (icons I-1 to I-3): the view's zoom width times the detail scale (1 / the sweep's factor: a finer detail
+// level switches later) against each class's switch zoom, clamped to a share of the widest view
 void Runtime::ReadParams(const FrameFacts& frame) {
 	const float scale = IL::NearestStep(config.sizes, options.iconScale);
 	const bool alt = KeyInput::GetKeyModState(KMOD_ALT);
 	const float factor = ZoomGates::DetailFactor(config.view.switch_sweep);
-	switchDistance = std::floor(config.view.switch_distance * factor + HALF_UP);
-	// the far map view forces icons on at any distance (icon_lex FarViewOn)
-	const bool past = frame.ZoomDist() >= switchDistance || FarView::IsFar();
-	if (scale != params.scale || alt != params.alt || past != params.pastSwitch) IL::IconMarkAll(state);
+	const float lod = factor > 0.0f ? 1.0f / factor : 1.0f;
+	const float maxWidth = SupComZoomLevel::MaxViewWidth();
+	const float zoom = frame.ZoomDist() >= 0.0f ? SupComZoomLevel::ViewWidth() * lod : 0.0f;
+	const float clampZoom = maxWidth > 0.0f ? config.view.switch_clamp * maxWidth : 0.0f;
+	// the far map view forces icons on at any distance (icon_lex FarViewOn), as does the always-show option
+	const bool force = FarView::IsFar() || options.alwaysIcons;
+	const bool off = options.iconsOff;
+	int nowBand = 0;
+	for (const float z: switchZooms) {
+		if (zoom >= (clampZoom > 0.0f ? std::min(z, clampZoom) : z)) ++nowBand;
+	}
+	if (scale != params.scale || alt != params.alt || nowBand != band || force != params.force || off != params.iconsOff)
+		IL::IconMarkAll(state);
+	band = nowBand;
 	params.scale = scale;
 	params.alt = alt;
-	params.pastSwitch = past;
+	params.zoom = zoom;
+	params.clampZoom = clampZoom;
+	params.force = force;
+	params.iconsOff = off;
+	const float defaultZoom = clampZoom > 0.0f ? std::min(config.view.switch_zoom, clampZoom) : config.view.switch_zoom;
+	pastDefault = !off && (force || zoom >= defaultZoom);
+	const float dist = SupComZoomLevel::DistForWidth(defaultZoom / lod);
+	switchDistance = dist > 0.0f ? std::floor(dist + HALF_UP) : -1.0f;
 	if (frame.SelectionChanges() != selectionChanges) IL::IconMarkAll(state);
 	selectionChanges = frame.SelectionChanges();
 }
@@ -150,10 +185,8 @@ void Runtime::Hover(const FrameFacts& frame) {
 	hoverAge = 0;
 	const int hit = IL::HitRect(Rects(), static_cast<float>(p.x), static_cast<float>(p.y));
 	if (hit == params.hovered) return;
-	const int before = params.hovered;
 	params.hovered = hit;
-	if (before >= 0 && state.units.Has(before)) IL::IconMark(state, before);
-	if (hit >= 0) IL::IconMark(state, hit);
+	IL::IconMarkAll(state);   // PARITY (icons I-4): the hovered unit draws last, above every other icon
 }
 
 bool Runtime::ApplyUnit(const DrawContext& ctx, int id) {
@@ -200,7 +233,7 @@ void Runtime::Update(const DrawContext& ctx) {
 	if (!state.rebuild) Apply(ctx);
 	if (!state.rebuild) ApplyContacts(ctx);
 	if (state.rebuild) Rebuild(ctx);
-	IL::FlickerStep(state, config.view, Seconds());
+	IL::BlinkStep(state, config.view, Seconds());
 }
 
 // creation order is kept while the system is switched off too, so a set remade later draws in the same order
@@ -212,18 +245,18 @@ void Runtime::OnEvent(const DrawFeed::Event& e, bool running) {
 			IL::IconCreated(state, e.id);
 			break;
 		case Kind::UnitRemoved: IL::IconGone(state, e.id); break;
-		case Kind::UnitDestroyed:   // a killing hit shows no red (icon_lex clears the unit's flicker)
+		case Kind::UnitDestroyed:   // a killing hit does not blink
 			IL::IconDying(state, e.id);   // and its creation number: it draws first after the next rebuild
-			if (state.units.Has(e.id) && state.flickerUntil[state.units.SlotOf(e.id)] > 0.0f)
-				state.flickerUntil[state.units.SlotOf(e.id)] = FLICKER_OVER;
+			if (state.units.Has(e.id) && state.blinkUntil[state.units.SlotOf(e.id)] > 0.0f)
+				state.blinkUntil[state.units.SlotOf(e.id)] = BLINK_OVER;
 			break;
 		case Kind::UnitEnteredLos:
 		case Kind::UnitEnteredRadar: IL::IconSeen(state, e.id); break;
 		case Kind::UnitDamaged: {
 			if (!running || e.damage <= 0.0f || !state.units.Has(e.id)) break;
-			const int32_t slot = state.units.SlotOf(e.id);
-			if (state.kind[slot] == static_cast<uint8_t>(IL::IconKind::Full))
-				IL::FlickerStart(state, config.view, e.id, Seconds());
+			const int32_t slot = state.units.SlotOf(e.id);   // PARITY (icons I-9): only the viewer's own units blink
+			if (state.kind[slot] == static_cast<uint8_t>(IL::IconKind::Full) && (state.bits[slot] & IL::ICON_OWN) != 0)
+				IL::BlinkStart(state, config.view, e.id, Seconds());
 			break;
 		}
 		case Kind::PlayerChanged: IL::IconMarkAll(state); break;

@@ -127,6 +127,8 @@ private:
 	float curDist = 1000.0f;
 public:
 	float GetSupComDist() const override { return curDist; }
+	float GetSupComMaxDist() const override { return lim.dMax; }   // PARITY (icons I-2): the switch clamp
+	bool SupComIconsHidden() const override { return feel.freeRotate; }   // PARITY (icons I-12): free camera; the look key: camera plan C-7
 private:
 	float heldElev = -1.0f;       // manual tilt (elevation), < 0: the zoom curve owns the angle
 	float glideScale = 1.0f;      // 0: every zoom is instant (reduced motion)

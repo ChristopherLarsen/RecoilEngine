@@ -5,6 +5,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
 #include "Map/Ground.h"
+#include "Rendering/Units/SupComModelCutoff.h"
 #include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
@@ -72,6 +73,7 @@ namespace SupComZoomLevel {
 				if (lv < curLevel && curDist >= BOUNDS[i] * (1.0f - HYST)) lv = curLevel;
 			}
 		}
+		SupComModelCutoff::Update();   // KT1 hook: Icons (PARITY icons I-10), after curDist
 		const int old = curLevel;
 		curLevel = lv;
 		if (started && lv != old)
@@ -81,6 +83,15 @@ namespace SupComZoomLevel {
 
 	int Get() { return curLevel; }
 	float Dist() { return curDist; }
+
+	// the controller's zoom measure (GetSupComDist) is the visible width at the focus in elmos: KardashevCamera's
+	// distance at its fixed field of view (tan(hfov/2) = 0.5), and its width itself once the field of view varies
+	float ViewWidth() { return curDist / float(SQUARE_SIZE); }
+	float MaxViewWidth() {
+		const float d = camHandler->GetCurrentController().GetSupComMaxDist();
+		return d > 0.0f ? d / float(SQUARE_SIZE) : 0.0f;
+	}
+	float DistForWidth(float width) { return width * float(SQUARE_SIZE); }
 	bool Skip(Pass p) { return (skipMask & p) != 0 && curLevel >= SKIP_FROM; }
 	bool ShadowsOff() { return curLevel > shadowMax; }
 	bool DecalsOff() { return curLevel > decalMax; }

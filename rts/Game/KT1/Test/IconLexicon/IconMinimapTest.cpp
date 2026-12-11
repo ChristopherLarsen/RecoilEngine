@@ -26,6 +26,7 @@ struct Map {
 			e.key = key;
 			e.l0[0] = 1.0f, e.l0[1] = 2.0f, e.l0[2] = 18.0f;
 			e.l1[0] = 3.0f, e.l1[1] = 4.0f, e.l1[2] = 24.0f;
+			e.l2[0] = 5.0f, e.l2[1] = 6.0f, e.l2[2] = 30.0f;
 			config.atlas.icons.push_back(e);
 		}
 		for (const char* key: {"tank", "boss", "tank", "none"}) {
@@ -61,16 +62,17 @@ struct Map {
 
 } // namespace
 
-KT1_CASE("ICOMM-SILHOUETTE", "a unit is its atlas cell at 6 px, commanders at 11; team colour, inverted for the enemy") {
+KT1_CASE("ICOMM-SILHOUETTE", "a unit is its atlas cell at the world view sizes (parity I-13); team colour, inverted for the enemy") {
 	Map m;
 	m.Build({m.Own(1), m.Own(2, 1), m.Enemy(3, true, true)});
 	KT1_CHECK_EQ(m.state.instances.size(), size_t(3));
 	const MinimapInstance& tank = m.state.instances[0];
-	KT1_CHECK(tank.cell[0] == 1.0f && tank.cell[1] == 2.0f && tank.cell[2] == 18.0f && tank.cell[3] == 18.0f);
-	KT1_CHECK_EQ(tank.size, 18.0f * (6.0f / 10.0f));
+	// 18 px is the third detail level (baked at 20 px); the commander's 17 px the second (14 px)
+	KT1_CHECK(tank.cell[0] == 5.0f && tank.cell[1] == 6.0f && tank.cell[2] == 30.0f && tank.cell[3] == 30.0f);
+	KT1_CHECK_EQ(tank.size, 30.0f * (18.0f / 20.0f));
 	KT1_CHECK(tank.mode == static_cast<float>(MM_NORMAL) && tank.unitSlot == 101.0f && tank.at[3] == 0.0f);
 	KT1_CHECK(tank.colour[0] == 0.1f && tank.colour[2] == 0.3f && tank.colour[3] == 1.0f);
-	KT1_CHECK_EQ(m.state.instances[1].size, 18.0f * (11.0f / 10.0f));
+	KT1_CHECK_EQ(m.state.instances[1].size, 24.0f * (17.0f / 14.0f));
 	KT1_CHECK(m.state.instances[2].mode == static_cast<float>(MM_INVERTED));
 }
 
@@ -84,7 +86,7 @@ KT1_CASE("ICOMM-CONTACT", "a radar-only enemy is the grey layer shape at its poi
 	KT1_CHECK_EQ(m.state.instances.size(), size_t(2));
 	KT1_CHECK_EQ(m.state.contacts.size(), size_t(2));
 	const MinimapInstance& c = m.state.instances[0];
-	KT1_CHECK(c.mode == static_cast<float>(MM_CONTACT) && c.size == 6.0f);
+	KT1_CHECK(c.mode == static_cast<float>(MM_CONTACT) && c.size == 18.0f);
 	KT1_CHECK(c.cell[0] == static_cast<float>(Shape::Diamond) && c.cell[3] == 1.0f);
 	KT1_CHECK(c.at[0] == 25.0f && c.at[1] == 150.0f && c.at[3] == 1.0f);
 	KT1_CHECK(m.state.instances[1].cell[0] == static_cast<float>(Shape::Triangle));

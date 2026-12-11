@@ -8,6 +8,12 @@
 namespace KT1::Core::IconLexicon {
 
 namespace {
+// the minimap is always past every switch (PARITY icons I-13: the original's minimap is zoomed out past its clamp)
+const IconParams MINIMAP_PARAMS = [] { IconParams p; p.force = true; return p; }();
+} // namespace
+
+
+namespace {
 
 constexpr int AXES = 3;     // DESIGN: red, green, blue
 constexpr int CELL_SIDE = 2;   // DESIGN: a cell's third number is its side
@@ -98,7 +104,7 @@ void BuildMinimap(MinimapState& state, const IconConfig& config, const IconState
 	state.contacts.clear();
 	// `order` holds indices into `facts` until the instances are written
 	for (int32_t i = 0; i < static_cast<int32_t>(facts.size()); ++i) {
-		if (KindOf(classOf(facts[i].defId), facts[i], true) != IconKind::None) state.order.push_back(i);
+		if (KindOf(classOf(facts[i].defId), facts[i], MINIMAP_PARAMS) != IconKind::None) state.order.push_back(i);
 	}
 	std::sort(state.order.begin(), state.order.end(), [&bornOf, facts](int32_t a, int32_t b) {
 		const uint32_t x = bornOf(facts[a].id), y = bornOf(facts[b].id);
@@ -109,7 +115,7 @@ void BuildMinimap(MinimapState& state, const IconConfig& config, const IconState
 		if (static_cast<int32_t>(kept) >= icons.limit) break;
 		const IconUnitFacts& unit = facts[i];
 		const IconClass* cls = classOf(unit.defId);
-		const IconKind kind = KindOf(cls, unit, true);
+		const IconKind kind = KindOf(cls, unit, MINIMAP_PARAMS);
 		const bool team = unit.team >= 0 && unit.team < static_cast<int32_t>(paints.size());
 		MinimapInstance made;
 		if (!MakeMinimapInstance(config, cls, unit, team ? paints[unit.team] : Paint{}, kind, made)) continue;

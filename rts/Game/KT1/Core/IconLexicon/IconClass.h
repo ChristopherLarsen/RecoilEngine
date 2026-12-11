@@ -32,6 +32,9 @@ struct IconDefFacts {
 	bool walker = false;
 	bool fake = false;                 // spc_blip: a false contact
 	bool canMove = false;              // a unit that cannot move leaves a ghost icon once seen
+	float switchZoom = -1.0f;          // icon_switch_zoom (PARITY icons I-2); below 0: the config's default
+	float priority = -1.0f;            // icon_priority 0..255 (PARITY icons I-4); below 0: from the class
+	bool canFly = false;               // drawn in the air run (PARITY icons I-4)
 };
 
 struct IconClass {
@@ -49,7 +52,13 @@ struct IconClass {
 	bool canMove = false;
 	bool fake = false;
 	float size = 1.0f;                 // multiple of the base size (HUD contexts)
+	float switchZoom = 0.0f;           // the zoom width from which it is an icon (PARITY icons I-2); 0: at every zoom
+	uint8_t priority = 200;            // 0 draws on top .. 255 (PARITY icons I-4)
+	bool air = false;                  // drawn in the air run
 };
+
+// the five draw runs, later on top (PARITY icons I-4)
+enum class Run : uint8_t { Ground = 0, Air = 1, Priority = 2, Selected = 3, Hovered = 4 };
 
 bool ParseNumber(std::string_view text, float& out);   // the whole text as a number; false: out unchanged
 IconClass ClassFor(const IconDefFacts& def, const IconConfig& config);
@@ -69,8 +78,10 @@ IconBox BoxFor(Shape shape, float scale, const IconConfig& config);
 
 // state bits of an icon (UNITDRAW §4.3)
 constexpr uint16_t ICON_SELECTED = 1, ICON_HOVERED = 2, ICON_CONTACT = 4, ICON_DAMAGED = 8, ICON_CLOAKED = 16;   // DESIGN
+constexpr uint16_t ICON_OWN = 32;   // the viewer's own unit: its icon blinks on a hit (PARITY icons I-9)
 // the shader's flag bits (IconInstance::flags)
 constexpr int SHADE_SELECTED = 1, SHADE_HOVERED = 2, SHADE_MARK = 4;   // DESIGN
+constexpr int SHADE_PAUSED = 8, SHADE_STUNNED = 16, SHADE_NO_BASE = 32;   // PARITY (icons I-7): badges; only the badge
 
 // One icon as the GPU reads it: five vec4 attributes at locations 1..5, 80 bytes, no padding. Floats throughout, so the
 // colours are bit for bit what the Lua passed. The vertex shader takes the screen point from the engine's per-unit
