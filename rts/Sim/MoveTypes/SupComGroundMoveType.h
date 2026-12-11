@@ -39,7 +39,9 @@ using SupComWaterLineWords = std::array<std::uint32_t, 35>;
  *  - ships (Ship move class) ride on the water surface; submarines (`supcom_submarine`) cruise
  *    `supcom_dive_depth` below it and dive or surface over `supcom_dive_time` along a smooth curve,
  *    ordered from Lua with MoveCtrl.SetGroundMoveTypeData(unitID, "submerged", bool); in water shallower than the
- *    dive depth a dive stops supcom_floor_clearance above the floor (MOV-011 R7).
+ *    dive depth a dive stops supcom_floor_clearance above the floor (MOV-011 R7); once submerged and settled a
+ *    submarine moves at `supcom_sub_speed_mult` times its top speed (03-121), full speed surfaced or while the
+ *    depth is still changing
  *
  * All rates are continuous (per second) and are integrated exactly over each
  * simulation frame, including phase changes inside a frame.
@@ -242,6 +244,8 @@ private:
 
 	void StartDive(bool submerge);
 	float CurrentDepth() const;
+	/// 03-121: the factor on the top speed while submerged and settled (the def's supcom_sub_speed_mult), else 1
+	float SubSpeedFactor() const;
 
 public:
 	/// SupComRouteFollow (PTH-007 v2, PTH-002 v7 R9-R13; SupComRouteFollow.cpp): no timed re-planning or idle failure
@@ -434,6 +438,7 @@ private:
 	bool submarine = false;
 	bool subOrdered = false;     ///< the last dive order: true = submerged, false = surfaced
 	float diveDepth = 0.0f;      ///< elmos below the surface when submerged
+	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction while submerged and settled (supcom_sub_speed_mult)
 	float diveFrames = 0.0f;     ///< frames for a full dive or surfacing
 	float depthFrom = 0.0f;
 	float depthTo = 0.0f;

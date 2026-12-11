@@ -1,0 +1,112 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: the pure parts of the OffMap system (port 03-072). Engine-free, tested in Test/OffMap/OffMapTest.cpp.
+//
+// The playable rectangle and the four border zones around it: each zone is zoneWidth elmos wide outside the
+// rectangle, and the above/below zones also span zoneWidth past the left and right edges, so together the zones
+// are the rectangle grown by zoneWidth on every side. A unit found in a zone gets a watcher; the watcher runs
+// once a second (the rule steps it), counts whole seconds off the map, and orders the unit back to the nearest
+// playable point once the off-map time exceeds the allowed time for that unit.
+
+#ifndef KT1_CORE_OFFMAP_H
+#define KT1_CORE_OFFMAP_H
+
+#include <algorithm>
+
+namespace KT1::Core::OffMap {
+
+// the config in sim units, made once at game setup (Rules/OffMap/OffMapConfig.h holds the file's keys)
+struct Params {
+	float zoneWidth = 102.0f;      // DESIGN: elmos, the width of each border zone outside the rectangle
+	float inset = 5.2f;            // DESIGN: elmos inside the rectangle the return point sits on a violated axis
+	float onMapS = 5.2f;           // DESIGN: seconds; counted in whole seconds, so the watcher ends on the 6th
+	float bomberDivisor = 5.2f;    // DESIGN: a bomber's allowed seconds are its max speed divided by this
+	float transportS = 2.1f;       // DESIGN: seconds a transport may stay off the map
+	float chasingMult = 2.1f;      // DESIGN: a unit with a target strays this times its max speed in seconds
+};
+
+struct Rect {
+	float x0 = 0.0f;
+	float z0 = 0.0f;
+	float x1 = 0.0f;
+	float z1 = 0.0f;
+};
+
+struct Point {
+	float x = 0.0f;
+	float z = 0.0f;
+};
+
+enum class BorderZone { Inside, Above, Below, Left, Right, Far };
+
+enum class Kind { Normal, Bomber, Transport };
+
+// KT1 hot
+inline BorderZone Zone(const Rect& r, float x, float z, float zoneWidth) {
+	if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return BorderZone::Inside;
+	if (x < r.x0 - zoneWidth || x > r.x1 + zoneWidth || z < r.z0 - zoneWidth || z > r.z1 + zoneWidth) return BorderZone::Far;
+	if (z < r.z0) return BorderZone::Above;   // above and below come first: they span past the left and right edges
+	if (z > r.z1) return BorderZone::Below;
+	return (x < r.x0) ? BorderZone::Left : BorderZone::Right;
+}
+
+// strictly inside the rectangle: on its edge counts as off the map
+// KT1 hot
+inline bool OnMap(const Rect& r, float x, float z) { return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1; }
+
+// the seconds this unit may stay off the map; chasing (a non-death weapon with a target) wins over the kind
+// KT1 hot
+inline float AllowedSeconds(float maxSpeed, Kind kind, bool chasing, const Params& p) {
+	if (chasing) return maxSpeed * p.chasingMult;
+	if (kind == Kind::Transport) return p.transportS;
+	if (kind == Kind::Bomber && p.bomberDivisor > 0.0f) return maxSpeed / p.bomberDivisor;
+	return maxSpeed;
+}
+
+// clamp into the rectangle, then inset on each axis that was violated (the rule adds the terrain height)
+// KT1 hot
+inline Point NearestPoint(const Rect& r, float x, float z, float inset) {
+	Point at{std::clamp(x, r.x0, r.x1), std::clamp(z, r.z0, r.z1)};
+	if (x < r.x0) at.x = r.x0 + inset;
+	else if (x > r.x1) at.x = r.x1 - inset;
+	if (z < r.z0) at.z = r.z0 + inset;
+	else if (z > r.z1) at.z = r.z1 - inset;
+	at.x = std::clamp(at.x, r.x0, r.x1);   // a rectangle narrower than twice the inset keeps the point inside
+	at.z = std::clamp(at.z, r.z0, r.z1);
+	return at;
+}
+
+struct Watcher {
+	int onSeconds = 0;        // consecutive whole seconds on the map
+	int offSeconds = 0;       // whole seconds off the map since the last on-map second
+	float onLimitS = 0.0f;    // seconds on the map that end the watcher (Params::onMapS at Begin)
+	bool active = false;
+};
+
+inline void Begin(Watcher& w, const Params& p) { w = Watcher{0, 0, p.onMapS, true}; }
+
+enum class StepResult { None, Order };
+
+// One watcher second. On the map: counts up (the off-map time resets) and ends the watcher, counters cleared,
+// once the count exceeds onLimitS. Off the map: the on-map count resets and the off-map time grows; past the
+// allowed time it reports Order, and keeps reporting it every second while the unit stays off.
+// KT1 hot
+inline StepResult Step(Watcher& w, bool onMap, float allowedS) {
+	if (!w.active) return StepResult::None;
+	if (onMap) {
+		++w.onSeconds;
+		w.offSeconds = 0;
+		if (w.onSeconds > w.onLimitS) {
+			w.onSeconds = 0;
+			w.offSeconds = 0;
+			w.active = false;
+		}
+		return StepResult::None;
+	}
+	w.onSeconds = 0;
+	++w.offSeconds;
+	return (w.offSeconds > allowedS) ? StepResult::Order : StepResult::None;
+}
+
+} // namespace KT1::Core::OffMap
+
+#endif

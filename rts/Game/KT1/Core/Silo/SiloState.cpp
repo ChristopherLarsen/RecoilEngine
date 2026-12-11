@@ -42,6 +42,31 @@ void Velocity(const Missile& m, float& vx, float& vz) {
 	vz = (m.z - m.sz) / n;
 }
 
+std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_t frame, float mx, float mz, float speed, float fps, float mu) {
+	std::vector<Missile> out;
+	if (parent.kind != static_cast<int32_t>(Kind::Tactical) || parent.splitChild || !def.splitDamage) return out;
+	constexpr int32_t CHILDREN = 3;   // DESIGN: exactly three (the original's ChildCount)
+	const float rest = Dist(mx, mz, parent.x, parent.z) / (mu > 0 ? mu : 1.0f);   // MU still to fly, as at a launch
+	const int32_t hit = speed > 0 ? frame + Frames(rest / speed, fps) : frame;
+	for (int32_t k = 0; k < CHILDREN; ++k) {
+		Missile c;
+		c.kind = parent.kind;
+		c.owner = parent.owner;
+		c.team = parent.team;
+		c.ally = parent.ally;
+		c.def = parent.def;
+		c.x = parent.x; c.y = parent.y; c.z = parent.z;   // the parent's target point, as ground
+		c.sx = mx; c.sz = mz;
+		c.dist = rest;
+		c.splitChild = true;
+		c.orderFrame = frame;
+		c.launchFrame = frame;
+		c.hitFrame = hit;
+		out.push_back(c);
+	}
+	return out;
+}
+
 std::vector<Band> Bands(const Def& d, int32_t start, float fps) {
 	std::vector<Band> out;
 	for (const bool inner : {true, false}) {
