@@ -6,6 +6,8 @@
 // Timing differs from the Lua: it acts inside UnitGiven and UnitUnloaded, here the events are handled in the same step,
 // after the units' updates (an event of the step's start is handled there too).
 
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Weapons/Weapon.h"
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -190,6 +192,9 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 	}
 	Internal::SetFireState(unit, Core::Orders::DefaultFireState(*facts, Internal::Config().fire));
 	EndAimedOrders(unit);
+	// port 06-028: a given unit's weapons wait one full reload, as the original (no fire-rate gain by gifting)
+	for (CWeapon* w : u->weapons)
+		if (w != nullptr) w->reloadStatus = std::max(w->reloadStatus, gs->frameNum + w->reloadTime);   // KT1 lint: allow direct-write the transfer rule's own reload lock
 }
 
 Table* trimmed = nullptr;   // the rule's table, from RegisterFrameWork
