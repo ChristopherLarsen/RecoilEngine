@@ -175,7 +175,7 @@ private:
 		Stop(selected);
 	}
 	// port 17-107: only the damaged aircraft of the selection go to a pad
-	void DockDamaged() const {
+	void DockDamaged() {
 		std::vector<int> hurt;
 		for (const int u: M::Selection()) {
 			const auto f = U::Seen(u);
