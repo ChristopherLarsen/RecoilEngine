@@ -57,6 +57,8 @@ struct Room {
 	}
 	const char* AddObserver(const std::string& who) {
 		if (Observes(who)) return "lobby.refuse_name";
+		const auto allow = options.find("allow_observers");   // the room's own switch, on unless voted off (24-084)
+		if (allow != options.end() && allow->second.Int(1) == 0) return "lobby.refuse_observing";
 		if (observers.size() >= MAX_OBSERVERS) return "lobby.refuse_full";
 		if (Frozen()) return "lobby.refuse_started";
 		observers.push_back(who);
