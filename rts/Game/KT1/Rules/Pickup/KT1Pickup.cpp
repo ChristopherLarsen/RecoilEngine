@@ -50,7 +50,7 @@ constexpr float SAME = 1e-3f;              // DESIGN (ord_pickup.lua): the same 
 constexpr float CLOSER = 0.5f;             // DESIGN (ord_pickup.lua): of the reach, what counts as getting closer
 constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, so that a closed region is always filled
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
-constexpr float FERRY_BOARD_REACH = 2.5f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
+constexpr float FERRY_BOARD_REACH = 4.0f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
                                            // (the walk's last map unit is a slow creep; 18 s on train-4, 8.1 s against 8 on train-5)
 constexpr float FERRY_STILL = 0.05f;       // DESIGN: elmos a frame; slower than this a ferry transport stands waiting
 
@@ -399,18 +399,30 @@ void Pickup::Step(int32_t id, int32_t f) {
 		EndIfEmpty(id);
 		return;
 	}
-	if (q.empty() || q.front().second.GetID() != CMD_PICKUP) return;   // a handed-over load runs in the engine
+	if (q.empty() || q.front().second.GetID() != CMD_PICKUP) {   // a handed-over load runs in the engine
+		if (q.empty() || !Orders::HasFerry(Doors::Now(), id)) return;
+		// case H: while a ferry loads, the riders still walking keep coming in
+		for (const PK::Member& m : std::vector<PK::Member>(state.jobs[id].seq)) {
+			if (m.way != PK::WALK) continue;
+			bool ended = false;
+			Walk(*t, m.unit, true, Dist(t, Doors::Unit(m.unit)), reach, f, ended);
+			if (ended || state.jobs.count(id) == 0) return;
+		}
+		return;
+	}
 	const bool there = Goal(*t, state.jobs[id], reach, f);
 	seq.clear();
 	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
 	// R3: below the transport, hand over; UI-GAP-024 v6 R7: every unit there in the same step, in job order, so the
 	// loads run back to back instead of one per walk-and-return
 	float handed = 0;
+	std::vector<int32_t> handedNow;
 	const float handReach = Orders::HasFerry(Doors::Now(), id) ? reach * FERRY_BOARD_REACH : reach;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
 		if (d > handReach) continue;
 		attachDist[c] = d;
+		handedNow.push_back(c);
 		for (const auto& [tag, o] : Look(*t)) {
 			if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
 			Give(*t, CMD_REMOVE, {static_cast<float>(tag)});
@@ -419,11 +431,12 @@ void Pickup::Step(int32_t id, int32_t f) {
 		Give(*t, CMD_INSERT, {handed, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(c)}, ALT_KEY);
 		handed += 1;
 	}
-	if (handed > 0) return;
+	// a ferry keeps the riders not yet handed over walking in, so the last one is not left creeping (case H)
+	if (handed > 0 && !Orders::HasFerry(Doors::Now(), id)) return;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
 		const PK::Member* m = state.jobs[id].Of(c);
-		if (m == nullptr || m->way != PK::WALK) continue;
+		if (m == nullptr || m->way != PK::WALK || std::find(handedNow.begin(), handedNow.end(), c) != handedNow.end()) continue;
 		bool ended = false;
 		Walk(*t, c, there, d, reach, f, ended);
 		if (ended) return;
