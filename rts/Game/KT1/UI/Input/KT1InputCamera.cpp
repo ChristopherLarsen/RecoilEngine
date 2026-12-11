@@ -103,6 +103,7 @@ protected:
 		auto c = M::CameraState();
 		Hold(c);
 		if (pace.outOfUnits != 0.0f) OutOfUnits(c);   // C-11: off on parity data
+		Playable();
 		Look();
 		SpinKeys(dt);
 		Label(c);
@@ -214,14 +215,21 @@ private:
 		if (!out.contains("fovFar")) out["fovFar"] = fov;
 		return out;
 	}
-	void Start() {
-		Input::State play;                 // the playable rectangle, where the game defines one
+	// MAP-001: the playable rectangle, where the game defines one; applied again whenever the game changes it
+	void Playable() {
+		Input::State play;
 		for (const char* key: {"playX0", "playZ0", "playX1", "playZ1"}) {
 			const auto v = M::GameParam(key);
 			if (const auto* f = std::get_if<float>(&v)) play[key] = *f;
 		}
 		constexpr size_t ALL = 4;          // DESIGN: the rectangle's numbers
-		if (play.size() == ALL) Steer(play);
+		if (play.size() != ALL || play == playable) return;
+		playable = play;
+		Steer(play);
+	}
+	Input::State playable;
+	void Start() {
+		Playable();
 		// the engine's camera state holds 32 pairs and drops the rest (CCameraController::StateMap): the feel goes in parts
 		constexpr size_t PART = 24;        // DESIGN: under the engine's 32, with room for a caller's own keys
 		Input::State part;
