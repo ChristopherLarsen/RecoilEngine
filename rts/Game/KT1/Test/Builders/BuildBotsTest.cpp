@@ -52,6 +52,7 @@ KT1_CASE("BLDR-BOTS-COUNT", "the override wins; otherwise ceil((10.5 + rate) / 1
 	KT1_CHECK_EQ(BotCount(0, 10.0f), 2);
 	KT1_CHECK_EQ(BotCount(0, 1000.0f), 10);
 	KT1_CHECK_EQ(BotCount(12, 0.0f), 12);
+	KT1_CHECK_EQ(BotCount(1000000, 5.0f), 32);   // an absurd override is clamped to the cap, never trusted
 }
 
 KT1_CASE("BLDR-BOTS-SLOTS", "only the dead and missing slots spawn; a live slot is reused (10-028)") {

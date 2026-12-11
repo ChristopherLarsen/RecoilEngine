@@ -22,7 +22,9 @@
 // only its missing bot slots on a ring at the builder and guards the target with the live ones too (reused, never
 // respawned; same-team gate: the target must be its own team's). An idle or paused builder (Doors::Paused) sends its bots
 // home after the config's delay and silently destroys each that comes within the growing threshold; a dead builder's bots
-// die one by one on the stagger instead (noisy). New work cancels a return. Bots give no build power (their def's rate is
+// die one by one on the stagger instead (noisy). New work cancels a return. UnitCreated/UnitDestroyed are tracked in a
+// FrameStart phase (a recycled id must not resurrect a dead builder or bot); the Living() polls stay as the fallback for
+// units that existed at Start. Bots give no build power (their def's rate is
 // near zero and the engine pays only the builder's), and the def ships in the game data; a def with no bot def is skipped.
 // Determinism: ids ascending, slots ascending; reads synced state only; random draws (pause delay, death stagger) come
 // from gsRNG in that fixed order; no thread, clock or hash order.
@@ -40,6 +42,8 @@
 #include "Game/KT1/Core/Builders/BuildersState.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/Phases.h"
+#include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
@@ -63,10 +67,17 @@
 namespace KT1 {
 namespace {
 
+using Core::SimHost::Event;
+using Core::SimHost::EventType;
+using Core::SimHost::MaskOf;
+using Core::SimHost::Phase;
+
+constexpr const char* NAME = "Builders";
+
 class Builders : public Rule {
 public:
 	// saves its state in a saved game (LUA-FREE H06)
-	Builders() : Rule({"Builders", 2, true, "LuaRules/Gadgets/game_eco.lua (idle-builder test of the builder walk)", false, false, false,
+	Builders() : Rule({NAME, 2, true, "LuaRules/Gadgets/game_eco.lua (idle-builder test of the builder walk)", false, false, false,
 		Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
@@ -107,6 +118,7 @@ public:
 	void Start() override {
 		state.Reset(unitDefHandler->NumUnitDefs());
 		BuildDefs();
+		RegisterPhases();
 	}
 
 	// KT1 hot
@@ -116,7 +128,9 @@ public:
 		for (const auto& kv : state.builders) tracked.push_back(kv.first);
 		for (const int32_t id : tracked) {
 			const auto it = state.builders.find(id);
-			if (it == state.builders.end() || Doors::Living(id) != nullptr) continue;
+			// killAt >= 0 (set by the UnitDestroyed phase below, or scheduled here as a fallback) marks the builder
+			// dying even if its id has since been recycled to a new unit
+			if (it == state.builders.end() || (it->second.killAt < 0 && Doors::Living(id) != nullptr)) continue;
 			Core::Builders::Builder& b = it->second;
 			const auto anyLive = [&b] {
 				for (const int32_t s : b.slots)
@@ -162,6 +176,7 @@ public:
 			const Core::Builders::DefInfo& d = state.Of(u->unitDef->id);
 			if (!d.botEnabled || d.botDefId == 0 || state.botOwner.count(id) > 0) continue;   // no bot def: no-ops
 			Core::Builders::Builder& b = state.builders[id];
+			if (b.killAt >= 0) continue;   // a dying builder's entry: its id may already belong to a new unit
 			if (b.total <= 0) {   // the count is fixed once, at first sight
 				b.total = Core::Builders::BotCount(d.botTotal, u->unitDef->buildSpeed);
 				b.slots.assign(static_cast<size_t>(std::max(0, b.total)), -1);
@@ -286,13 +301,50 @@ private:
 		return 0;
 	}
 
+	void RegisterPhases() {
+		const auto mask = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
+		Phases::Add(NAME, Phase::FrameStart, 0, mask, [this](const SimContext& c) { Track(c); });
+	}
+
+	// Unit ids are recycled, so liveness by polling alone can resurrect a dead builder or bot as a new unit.
+	// A destroyed bot's slot and owner go now, a destroyed builder starts its stagger now (killAt >= 0 marks it
+	// dying), and a still-dying builder whose id is created again has its remaining bots finished and its entry
+	// dropped. Units that existed at Start raise no event: GameFrame's Living() polls stay the fallback.
+	void Track(const SimContext& c) {
+		c.events.ForEachRaised([this, &c](const Event& e) {
+			if (e.type == EventType::UnitDestroyed) {
+				const auto owner = state.botOwner.find(e.id);
+				if (owner != state.botOwner.end()) {
+					const int32_t bId = owner->second;
+					state.botOwner.erase(owner);
+					const auto bIt = state.builders.find(bId);
+					if (bIt != state.builders.end())
+						for (int32_t& s : bIt->second.slots)
+							if (s == e.id) s = -1;
+				}
+				const auto it = state.builders.find(e.id);
+				if (it != state.builders.end() && it->second.killAt < 0) it->second.killAt = c.frame + Stagger();
+			} else if (e.type == EventType::UnitCreated) {
+				const auto it = state.builders.find(e.id);
+				if (it == state.builders.end() || it->second.killAt < 0) return;
+				Core::Builders::Builder& b = it->second;
+				for (const int32_t s : b.slots) {
+					if (CUnit* bot = s >= 0 ? Doors::Living(s) : nullptr) Doors::Kill(*bot, true, false);
+					if (s >= 0) state.botOwner.erase(s);
+				}
+				state.builders.erase(it);
+			}
+		});
+	}
+
 	void BuildDefs() {
 		for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 			if (ud.id <= 0 || static_cast<size_t>(ud.id) >= state.defs.size()) continue;
 			Core::Builders::DefInfo d;
 			d.botEnabled = DefParams::Is(ud, "kt1_buildbots", "1");
 			if (const auto n = DefParams::Num(ud, "kt1_buildbot_total"))
-				d.botTotal = std::max<int32_t>(0, static_cast<int32_t>(std::floor(*n)));
+				d.botTotal = std::min<int32_t>(Core::Builders::BOT_TOTAL_MAX,
+					std::max<int32_t>(0, static_cast<int32_t>(std::floor(*n))));
 			const std::string name = DefParams::Text(ud, "kt1_buildbot_def");
 			const UnitDef* bot = name.empty() ? nullptr : unitDefHandler->GetUnitDefByName(name);
 			d.botDefId = bot != nullptr ? bot->id : 0;

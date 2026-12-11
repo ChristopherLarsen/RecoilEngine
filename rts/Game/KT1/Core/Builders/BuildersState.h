@@ -28,6 +28,9 @@ constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what State::Save wri
 
 // DESIGN: the bot count definition, min(ceil((BASE + buildRate) / DIV), CAP) cast to int (caps at 10); an override wins
 constexpr float BOT_COUNT_BASE = 10.5f, BOT_COUNT_DIV = 15.5f, BOT_COUNT_CAP = 10.5f;
+// DESIGN: the largest override anyone may set (the hive's 12 is the largest legitimate one); bounds the slot
+// allocation a bad customParam or save chunk can demand
+constexpr int32_t BOT_TOTAL_MAX = 32;
 
 struct DefInfo {   // a unit def's build bots (10-028), from its customParams at Start
 	int32_t botTotal = 0;      // kt1_buildbot_total override, 0: none (the count comes from the build rate)
