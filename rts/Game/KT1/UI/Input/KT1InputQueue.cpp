@@ -10,6 +10,9 @@
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
+#include "Sim/Units/CommandAI/Command.h"
+
+#include <set>
 
 namespace KT1 {
 namespace {
@@ -72,6 +75,31 @@ protected:
 		area.reset();
 	}
 	void Update(float) override {}
+	// port 11-035: an unload order given to empty transports and land units together: they pick the units up, then fly them there
+	bool Ferry() {
+		const int n = Args();
+		if (n < 5 || ArgNil(0) || static_cast<int>(ArgNumber(0)) != CMD_UNLOAD_UNITS) return false;   // DESIGN: id, x, y, z, options
+		const auto selected = M::Selection();
+		const auto lifts = HudUnits::Lifts(L, selected);
+		if (lifts.empty()) return false;
+		std::vector<float> at;
+		for (int i = 1; i < n - 1; ++i) at.push_back(ArgNumber(i));
+		const auto options = static_cast<unsigned char>(ArgNumber(n - 1));
+		std::set<int> loading, riding;
+		for (const auto& l: lifts) {
+			const unsigned char how = loading.insert(l.transport).second ? options : static_cast<unsigned char>(options | Input::SHIFT);
+			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, how);
+			riding.insert(l.rider);
+		}
+		for (const int u: selected) {
+			if (riding.contains(u)) {
+				if ((options & Input::SHIFT) == 0) Input::Give(L, {u}, Input::STOP, {});
+				continue;
+			}
+			Input::Give(L, {u}, CMD_UNLOAD_UNITS, at, loading.contains(u) ? static_cast<unsigned char>(options | Input::SHIFT) : options);
+		}
+		return true;
+	}
 	int Event(const std::string& name) override {
 		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
@@ -83,7 +111,7 @@ protected:
 		if (name == "order") {             // an engine stop goes through the same rule
 			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
 			if (stop) Stop(M::Selection());
-			return Answer(stop);
+			return Answer(stop || Ferry());
 		}
 		if (name == "at") return PushAt();
 		if (name == "area") return Area();

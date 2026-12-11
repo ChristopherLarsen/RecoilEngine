@@ -429,6 +429,37 @@ std::vector<int> Carried(lua_State* L, int id) {
 	for (const auto& t: unit->transportedUnits) out.push_back(t.unit->unitDef->id);
 	return out;
 }
+std::vector<int> CarriedIds(lua_State* L, int id) {
+	std::vector<int> out;
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr || !unit->unitDef->IsTransportUnit()) return out;
+	for (const auto& t: unit->transportedUnits) out.push_back(t.unit->id);
+	return out;
+}
+std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units) {
+	std::vector<const CUnit*> transports, riders;
+	for (const int id: units) {
+		const auto* u = Ally(L, id);
+		if (u == nullptr || u->GetTransporter() != nullptr) continue;
+		if (u->unitDef->IsTransportUnit() && u->unitDef->canfly) {
+			if (u->transportedUnits.empty()) transports.push_back(u);
+		} else if (!u->unitDef->canfly && !u->unitDef->IsImmobileUnit()) {
+			riders.push_back(u);
+		}
+	}
+	std::vector<Lift> out;
+	size_t next = 0;
+	for (const auto* r: riders) {
+		for (size_t i = 0; i < transports.size(); ++i) {
+			const size_t at = (next + i) % transports.size();
+			if (!transports[at]->CanTransport(r)) continue;
+			out.push_back({transports[at]->id, r->id});
+			next = at + 1;
+			break;
+		}
+	}
+	return out;
+}
 bool Drawn(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && !unit->noDraw && camera->InView(unit->drawMidPos, unit->GetDrawRadius());

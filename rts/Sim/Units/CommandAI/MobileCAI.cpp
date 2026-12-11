@@ -626,6 +626,15 @@ void CMobileCAI::ExecuteFight(Command& c)
 	if (c.GetNumParams() >= 6)
 		cmdPos = ClosestPointOnLine(commandPos1, commandPos2, owner->pos);
 
+	// KT1 hook: port 11-129, an unarmed escort on attack-move waits while an enemy is near, so it does not drive ahead of the army;
+	// a guard order is no fight order, so a guarding escort keeps following
+	const auto halt = owner->unitDef->customParams.find("spc_escort_halt");
+	if (halt != owner->unitDef->customParams.end() && owner->weapons.empty() &&
+		CGameHelper::GetClosestEnemyUnit(nullptr, owner->pos, std::atof(halt->second.c_str()), owner->allyteam) != nullptr) {
+		StopMove();
+		return;
+	}
+
 	if (owner->unitDef->canAttack && owner->fireState >= FIRESTATE_FIREATWILL && !owner->weapons.empty()) {
 		const float3 curPosOnLine = ClosestPointOnLine(commandPos1, commandPos2, owner->pos);
 
