@@ -30,8 +30,6 @@ using Rows::Condition;
 namespace Internal = Orders::Internal;
 
 constexpr int CLIENT_ORDER = LUA_HANDLE_ORDER_RULES + 1;   // DESIGN: after the Lua, as KT1OrdersTurn.cpp's client
-constexpr int AREA_PARAMS = 4;   // DESIGN (engine fact): an area order's point and radius
-constexpr int AREA_LOOK = 2;     // DESIGN: the front, and the order behind the step the engine pushed
 
 // the builder's current order is the player's one-target reclaim of this unit
 bool DirectReclaim(const CUnit& builder, const CUnit& target) {
@@ -56,26 +54,15 @@ bool PatrolEnemyReclaim(const CUnit& builder, const CUnit& target) {
 	return false;
 }
 
-// the builder works an area reclaim: its order (a point and radius) is in front, or right behind the step the engine
-// made from it
-bool AreaReclaim(const CUnit& builder) {
-	int n = 0;
-	for (const ::Command& c : builder.commandAI->commandQue) {
-		if (c.GetID() == CMD_RECLAIM && c.GetNumParams() == AREA_PARAMS) return true;
-		if (++n == AREA_LOOK) break;
-	}
-	return false;
-}
-
 // A step on a unit without the data flag (ECO-019 v2 R1) or on the builder itself; on a finished unit no one-target order
-// of the player names; or on an unfinished one for an area reclaim (R3: an area reclaim never takes a unit)
+// of the player names (an unfinished one is always taken: ORD-010 v10 R3, no area reclaim)
 bool Living(const CUnit& builder, const CUnit& target) {
 	const auto& defs = Internal::Defs();
 	const int def = target.unitDef->id;
 	const bool reclaimable = def > 0 && def < static_cast<int>(defs.size())
 		&& defs[def].Has(Core::Orders::DefFlag::Reclaimable);
 	const bool taken = DirectReclaim(builder, target) || PatrolEnemyReclaim(builder, target)
-		|| (target.beingBuilt && !AreaReclaim(builder));
+		|| target.beingBuilt;
 	return target.id == builder.id || !reclaimable || !taken;
 }
 

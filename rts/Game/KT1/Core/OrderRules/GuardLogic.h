@@ -109,13 +109,6 @@ bool HoldsSpot(float ux, float uz, float radius, float sx, float sz, float cargo
 bool KnownNotSeen(int32_t losBits);
 bool KnownTargetInRange(float range, float distSq);
 
-// ord_edge.lua R3: features of an area, nearest first (ties: feature id)
-struct AreaFeature {
-	int32_t feature = -1;
-	float distSq = 0;
-};
-void SortAreaFeatures(std::span<AreaFeature> features);
-
 // reclaim only while standing still: one asked step; true when the latency has passed
 bool Still(float vx, float vz, float limit);   // elmos per step
 bool AskReclaim(ReclaimStill& record, bool still, Step now, Step latency);
