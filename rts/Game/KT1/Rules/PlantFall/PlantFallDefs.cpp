@@ -36,6 +36,10 @@ void PlantFall::LoadConfig(const LuaTable& t) {
 	v.spread = t.GetFloat("spread", 0);
 	v.depth = t.GetFloat("depth", 0);
 	v.tip = t.GetFloat("tip", 0);
+	v.accel = t.GetFloat("fall_accel", v.accel);   // 16-053: the swing
+	v.spring = t.GetFloat("fall_spring", v.spring);
+	v.damp = t.GetFloat("fall_damp", v.damp);
+	v.uproot = t.GetFloat("uproot", v.uproot);
 	v.stepsPerSecond = FPS;
 	v.singles = t.GetInt("singles", 0);
 	v.sinkEvery = t.GetInt("sink_every", 1);

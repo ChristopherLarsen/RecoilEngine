@@ -5,6 +5,8 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <cmath>
+
 namespace PF = KT1::Core::PlantFall;
 namespace Registry = KT1::Core::Registry;
 
@@ -51,6 +53,44 @@ KT1_CASE("PLANTFALL-AWAY", "R4: it falls away from the toucher; at the centre al
 	KT1_CHECK(x == -1 && z == 0);
 	PF::Direction(5, 5, 5, 5, 4, x, z);
 	KT1_CHECK(x == 1);
+}
+KT1_CASE("PLANTFALL-SWING", "16-053: a broken whack reaches lying flat over several ticks, not one") {
+	PF::Fall f;
+	PF::Values v;
+	PF::Whack(f, 1.0f, 0.0f, 0.01f, true);
+	KT1_CHECK(f.broken && f.hit && f.angVel == 0.01f);
+	KT1_CHECK(std::fabs(f.fallDir - std::atan2(1.0f, 0.0f)) < 1e-6f);
+	PF::StepFall(f, v);
+	KT1_CHECK(f.fallAngle > 0.0f && f.fallAngle < 1.57f);   // not flat in one tick
+	int ticks = 1;
+	while (f.fallAngle < 1.57f && ticks < 1000) {
+		PF::StepFall(f, v);
+		++ticks;
+	}
+	KT1_CHECK(ticks > 1 && ticks < 1000 && f.fallAngle >= 1.57f && f.fallAngle <= 1.5708f && f.angVel == 0.0f);
+}
+KT1_CASE("PLANTFALL-SWAY", "16-053: an unbroken small whack swings back toward upright") {
+	PF::Fall f;
+	PF::Values v;
+	PF::Whack(f, 0.0f, 1.0f, 0.05f, false);
+	KT1_CHECK(!f.broken && f.hit);
+	float peak = 0.0f;
+	for (int i = 0; i < 30; ++i) {
+		PF::StepFall(f, v);
+		if (f.fallAngle > peak) peak = f.fallAngle;
+	}
+	KT1_CHECK(peak > 0.0f && f.fallAngle < peak);
+}
+KT1_CASE("PLANTFALL-FLIP", "16-053: a negative angle flips the swing and turns the fall direction") {
+	PF::Fall f;
+	PF::Values v;
+	f.broken = true;
+	f.fallAngle = -0.1f;
+	f.angVel = -0.1f;
+	f.fallDir = 0.5f;
+	PF::StepFall(f, v);
+	KT1_CHECK(f.fallAngle > 0.0f && f.angVel > 0.0f);
+	KT1_CHECK(std::fabs(f.fallDir - (0.5f + 3.14159265f)) < 1e-4f);
 }
 KT1_CASE("PLANTFALL-SINGLES", "a cluster breaks into its biome's single plants, else any") {
 	PF::State s, t;

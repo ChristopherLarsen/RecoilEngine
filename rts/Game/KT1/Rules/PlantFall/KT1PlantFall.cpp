@@ -31,6 +31,7 @@
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -172,15 +173,15 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 	}
 }
 
-// port 02-043: the trunk topples over TOPPLE_S seconds, gathering speed
-static constexpr float TOPPLE_S = 0.9f;   // DESIGN
-static void Tip(CFeature& t, const PF::Fallen& s, float tip, float k) {
-	float3 angles;                     // about x tips along z, about z along x: the top ends up along (ux, uz)
-	angles[CMatrix44f::ANGLE_P] = tip * k * s.uz;
-	angles[CMatrix44f::ANGLE_Y] = 0;
-	angles[CMatrix44f::ANGLE_R] = -tip * k * s.ux;
-	t.SetDirVectorsEuler(angles);
-	t.UpdateTransform(t.pos, true);
+// 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
+static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
+static void Tip(CFeature& t, const PF::Fall& f) {
+	const float s = std::sin(f.fallAngle);
+	const float3 up(s * std::sin(f.fallDir), std::cos(f.fallAngle), s * std::cos(f.fallDir));   // upright tilted toward the fall
+	t.UpdateDirVectors(up);
+	t.SetHeadingFromDirection();
+	t.SetFacingFromHeading();
+	t.UpdateMidAndAimPos();
 }
 
 void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
@@ -197,6 +198,8 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	s.dy = d != nullptr ? d->depth : v.depth;
 	s.ux = ux;
 	s.uz = uz;
+	PF::Whack(s.fall, ux, uz, WHACK, true);   // 16-053: the felling hit starts the swing
+	s.sinkY0 = s.y0;
 	if (felling) {                     // R5a: felled by felling damage, it can no longer burn
 		s.noFire = true;
 		s.noFireAt = f;
@@ -312,6 +315,33 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
 	Fall(falls, ux, uz, f);
 }
 
+void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, until it lies flat
+	const PF::Values& v = state.values;
+	for (const int32_t id : state.sinking) {
+		const auto it = state.fallen.find(id);
+		CFeature* t = At(id);
+		if (t == nullptr || it == state.fallen.end()) continue;
+		PF::Fallen& s = it->second;
+		if (s.flat) continue;
+		PF::StepFall(s.fall, v);
+		Tip(*t, s.fall);
+		float y = s.y0;
+		if (s.fall.broken && s.fall.fallAngle > math::QUARTERPI) {   // the base lifts as the trunk comes over
+			const float k = std::min((s.fall.fallAngle - math::QUARTERPI) * (4.0f / math::PI), 1.0f);
+			y += static_cast<float>(t->xsize) * SQUARE_SIZE * v.uproot * k;
+		}
+		t->pos.y = y;
+		t->UpdateTransform(t->pos, true);
+		if (s.fall.fallAngle >= math::HALFPI) {   // flat: the sink may start, after its drawn wait
+			s.flat = true;
+			s.sinkY0 = y;
+			const int32_t delay = s.sinkAt - s.at;
+			s.sinkAt = f + delay;
+			s.goneAt = s.sinkAt + static_cast<int32_t>(v.remove);
+		}
+	}
+}
+
 void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 	std::vector<int32_t> keep;
 	const std::vector<int32_t> list = state.sinking;
@@ -320,7 +350,7 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 		CFeature* t = At(id);
 		if (it == state.fallen.end() || t == nullptr) continue;
 		PF::Fallen& s = it->second;
-		if (f >= s.goneAt) {
+		if (s.flat && f >= s.goneAt) {   // 16-053: nothing goes until it lies flat
 			state.fallen.erase(it);
 			state.burning.erase(id);
 			featureHandler.DeleteFeature(t);
@@ -333,15 +363,10 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 			p.los = Doors::PUBLIC;
 			p.value.emplace<float>(0.0f);
 		}
-		const float toppled = static_cast<float>(f - s.at) / (TOPPLE_S * state.values.stepsPerSecond);
-		if (toppled < 1.0f + static_cast<float>(state.values.sinkEvery) / (TOPPLE_S * state.values.stepsPerSecond)) {
-			const float k = std::min(toppled, 1.0f);
-			Tip(*t, s, state.values.tip, k * k);
-		}
-		if (f >= s.sinkAt) {
+		if (s.flat && f >= s.sinkAt) {   // 16-053: only once it lies flat
 			t->moveCtrl.enabled = true;
 			featureHandler.SetFeatureUpdateable(t);
-			t->ForcedMove(float3(t->pos.x, s.y0 - s.dy * static_cast<float>(f - s.sinkAt) / static_cast<float>(s.goneAt - s.sinkAt), t->pos.z));
+			t->ForcedMove(float3(t->pos.x, s.sinkY0 - s.dy * static_cast<float>(f - s.sinkAt) / static_cast<float>(s.goneAt - s.sinkAt), t->pos.z));
 		}
 		keep.push_back(id);
 	}
@@ -355,7 +380,10 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 	for (size_t i = 0; i + 1 < contacts.size(); i += 2)   // DESIGN: pairs
 		if (const CUnit* u = Doors::Unit(contacts[i])) Contact(u->pos.x, u->pos.z, contacts[i + 1], f);
 	if (!state.burning.empty()) Burn(f);
-	if (!state.sinking.empty() && f % state.values.sinkEvery == 0) Sink(f);
+	if (!state.sinking.empty()) {
+		Topple(f);
+		if (f % state.values.sinkEvery == 0) Sink(f);
+	}
 }
 
 // ORDER: 4815, no phase: the gadget calls it
