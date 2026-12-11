@@ -1,13 +1,15 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Builders (version 1). The construction economy's builder walk (ECO-004, ECO-006, ECO-007, ECO-012): which builders have
+// KT1 rule: Builders (version 2). The construction economy's builder walk (ECO-004, ECO-006, ECO-007, ECO-012): which builders have
 // work this frame, read in the engine in one call instead of two engine reads per builder (about 370 builders, most of them idle).
 //
 // Replaces:   the idle-builder test of LuaRules/Gadgets/game_eco.lua's GameFrame (Spring.GetUnitIsBuilding and
 //             Spring.GetUnitCommands(b, 0) for every builder, in SortedPairs order); the gadget stays and walks Busy()'s list
 //             instead; everything it does with a busy builder (targets, set-up, holds, requests, settlement) is unchanged
 // Switch:     mod option kt1_builders (default off)
-// Config:     gamedata/kt1/builders.lua or, with kt1_jsonconfig, data/kt1/builders.json (no tuning values; the file says so)
-// Unit data:  which unit defs count as factories: pushed once by the gadget (SetFactoryDefs), from its own isFactoryDef
+// Config:     gamedata/kt1/builders.lua or, with kt1_jsonconfig, data/kt1/builders.json (BuildersConfig.h; the bot
+//             timings, distances and stagger come from there for the JSON path and from its defaults for the Lua/no-file path)
+// Unit data:  which unit defs count as factories: pushed once by the gadget (SetFactoryDefs), from its own isFactoryDef;
+//             build bots (10-028): kt1_buildbots=1, kt1_buildbot_total (override) and kt1_buildbot_def (bot def name)
 // Timer:      KT1::Builders (each Busy() call)
 // Lua:        Spring.KT1.Builders.Busy() -> { unitID, ... } ascending: every builder or factory unit (a CBuilder or CFactory) that is
 //               building something, is a factory def, or has a command in its queue; read at the call (synced only)
@@ -15,20 +17,37 @@
 // Same as the Lua: the gadget visited every builder in ascending id (SortedPairs) and skipped one with no target, not a factory and an
 // empty queue; Busy() is that test, made at the same moment (the gadget calls it where its loop starts), in the same order. A
 // builder that only becomes busy during the gadget's own loop (an order given by a callback inside it) is seen next frame.
-// Determinism: ids ascending; reads synced state only; no thread, clock or hash order.
+// Build bots (10-028, the Cybran builders KT1's Arachnid inherits; only defs with kt1_buildbots=1 carry them, every other
+// race has none): in GameFrame, a builder with a current build target (the Busy() curBuild test, Doors::Building) spawns
+// only its missing bot slots on a ring at the builder and guards the target with the live ones too (reused, never
+// respawned; same-team gate: the target must be its own team's). An idle or paused builder (Doors::Paused) sends its bots
+// home after the config's delay and silently destroys each that comes within the growing threshold; a dead builder's bots
+// die one by one on the stagger instead (noisy). New work cancels a return. Bots give no build power (their def's rate is
+// near zero and the engine pays only the builder's), and the def ships in the game data; a def with no bot def is skipped.
+// Determinism: ids ascending, slots ascending; reads synced state only; random draws (pause delay, death stagger) come
+// from gsRNG in that fixed order; no thread, clock or hash order.
 // Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Builders/BuildersState.h: the factory defs the gadget pushed once (its
-//             Initialize; its saved Lua does not push them again). Busy() reads everything else at the call; its id list is scratch.
+//             Initialize; its saved Lua does not push them again), the bot defs from Start, and each builder's bot slots and
+//             return/death frames. Busy() reads everything else at the call; its id list is scratch.
 // Doc:        game-build docs/engine/rules/builders.md
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
+#include "Game/KT1/Rules/Builders/BuildersConfig.h"
+#include "Game/KT1/Core/Builders/BuildersState.h"
+#include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Data/Config.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/Core/Builders/BuildersState.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -36,6 +55,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitTypes/Factory.h"
+#include "System/SpringMath.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
 
@@ -45,10 +65,153 @@ namespace {
 class Builders : public Rule {
 public:
 	// saves its state in a saved game (LUA-FREE H06)
-	Builders() : Rule({"Builders", 1, true, "LuaRules/Gadgets/game_eco.lua (idle-builder test of the builder walk)", false, false, false,
+	Builders() : Rule({"Builders", 2, true, "LuaRules/Gadgets/game_eco.lua (idle-builder test of the builder walk)", false, false, false,
 		Core::Registry::Persist::Saved}) {}
 
-	void Start() override { state.Reset(unitDefHandler->NumUnitDefs()); }
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
+		return Data::ParseInto(text, strictness, config);
+	}
+
+	void ConfigValues(Data::Values& v) const override {
+		v.Add("spawn_y", config.spawnY);
+		v.Add("ring_radius", config.ringRadius);
+		v.Add("start_angle", config.startAngle);
+		v.Add("return_s", config.returnS);
+		v.Add("pause_base_s", config.pauseBaseS);
+		v.Add("pause_span_s", config.pauseSpanS);
+		v.Add("return_elevation", config.returnElevation);
+		v.Add("poll_ticks", config.pollTicks);
+		v.Add("threshold_start", config.thresholdStart);
+		v.Add("threshold_step", config.thresholdStep);
+		v.Add("kill_stagger_min_ticks", config.killStaggerMinTicks);
+		v.Add("kill_stagger_span_ticks", config.killStaggerSpanTicks);
+	}
+
+	void Start() override {
+		state.Reset(unitDefHandler->NumUnitDefs());
+		BuildDefs();
+	}
+
+	// KT1 hot
+	void GameFrame(int f) override {
+		// a dead builder is out of the active walk: its bots die one by one on the stagger
+		std::vector<int32_t> tracked;
+		for (const auto& kv : state.builders) tracked.push_back(kv.first);
+		for (const int32_t id : tracked) {
+			const auto it = state.builders.find(id);
+			if (it == state.builders.end() || Doors::Living(id) != nullptr) continue;
+			Core::Builders::Builder& b = it->second;
+			const auto anyLive = [&b] {
+				for (const int32_t s : b.slots)
+					if (s >= 0 && Doors::Living(s) != nullptr) return true;
+				return false;
+			};
+			if (!anyLive()) {
+				for (const int32_t s : b.slots)
+					if (s >= 0) state.botOwner.erase(s);
+				state.builders.erase(it);
+				continue;
+			}
+			if (b.killAt < 0) b.killAt = f + Stagger();
+			if (f < b.killAt) continue;
+			for (size_t i = 0; i < b.slots.size(); ++i) {   // the first live bot, noisy (it goes off as the Lua's Kill did)
+				CUnit* bot = b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
+				if (bot == nullptr) continue;
+				Doors::Kill(*bot, true, false);
+				DropBot(b, i);
+				break;
+			}
+			if (anyLive()) b.killAt = f + Stagger();
+			else {
+				for (const int32_t s : b.slots)
+					if (s >= 0) state.botOwner.erase(s);
+				state.builders.erase(it);
+			}
+		}
+
+		std::vector<int>& ids = this->ids;
+		ids.clear();
+		for (const CUnit* u : unitHandler.GetActiveUnits()) {
+			const CBuilder* b = dynamic_cast<const CBuilder*>(u);
+			const CFactory* fc = (b == nullptr) ? dynamic_cast<const CFactory*>(u) : nullptr;
+			if (b != nullptr || fc != nullptr) ids.push_back(u->id);
+		}
+		std::sort(ids.begin(), ids.end());
+
+		for (const int32_t id : ids) {
+			CUnit* u = Doors::Living(id);
+			if (u == nullptr || u->beingBuilt) continue;
+			const Core::Builders::DefInfo& d = state.Of(u->unitDef->id);
+			if (!d.botEnabled || d.botDefId == 0 || state.botOwner.count(id) > 0) continue;   // no bot def: no-ops
+			Core::Builders::Builder& b = state.builders[id];
+			if (b.total <= 0) {   // the count is fixed once, at first sight
+				b.total = Core::Builders::BotCount(d.botTotal, u->unitDef->buildSpeed);
+				b.slots.assign(static_cast<size_t>(std::max(0, b.total)), -1);
+			}
+			std::vector<bool> alive(b.slots.size(), false);
+			bool anyLive = false;
+			for (size_t i = 0; i < b.slots.size(); ++i) {
+				if (b.slots[i] >= 0 && Doors::Living(b.slots[i]) != nullptr) { alive[i] = true; anyLive = true; }
+				else if (b.slots[i] >= 0) { state.botOwner.erase(b.slots[i]); b.slots[i] = -1; }
+			}
+			const int32_t target = Doors::Building(*u);   // the Busy() curBuild test (Doors.cpp)
+			if (target != Doors::NO_UNIT && !Doors::Paused(*u)) {
+				b.returnAt = -1; b.returning = false; b.threshold = 0; b.nextCheck = 0;   // new work cancels a return
+				CUnit* t = Doors::Living(target);
+				if (t == nullptr || t->team != u->team) { b.guardTarget = -1; continue; }   // same-team gate
+				const UnitDef* botDef = unitDefHandler->GetUnitDefByID(d.botDefId);
+				if (botDef == nullptr) continue;
+				const bool retask = b.guardTarget != target;
+				const std::vector<int32_t> need = Core::Builders::SlotsToSpawn(alive, b.total);
+				for (const int32_t slot : need) {
+					if (slot < 0 || slot >= b.total) continue;
+					const float a = config.startAngle
+						+ (b.total > 0 ? 2 * math::PI * static_cast<float>(slot) / static_cast<float>(b.total) : 0.0f);
+					CUnit* bot = Doors::Create(botDef, u->pos.x + config.ringRadius * math::cos(a), u->pos.y + config.spawnY,
+						u->pos.z + config.ringRadius * math::sin(a), 0, u->team);
+					if (bot == nullptr) continue;
+					bot->neutral = true;   // untargetable while it works, as the docked drones are
+					b.slots[static_cast<size_t>(slot)] = bot->id;
+					state.botOwner[bot->id] = id;
+					alive[static_cast<size_t>(slot)] = true;
+				}
+				for (size_t i = 0; i < b.slots.size(); ++i) {
+					CUnit* bot = alive[i] && b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
+					if (bot == nullptr) continue;
+					const bool spawned = std::find(need.begin(), need.end(), static_cast<int32_t>(i)) != need.end();
+					if (retask || spawned) Doors::Order(*bot, CMD_GUARD, {static_cast<float>(target)});
+				}
+				b.guardTarget = target;
+				continue;
+			}
+			b.guardTarget = -1;
+			if (!anyLive) { b.returnAt = -1; b.returning = false; b.threshold = 0; continue; }
+			if (b.returnAt < 0 && !b.returning) {
+				const float delayS = Doors::Paused(*u) ? config.pauseBaseS + config.pauseSpanS * gsRNG.NextFloat() : config.returnS;
+				b.returnAt = f + Core::Rate::Steps(delayS);
+				b.threshold = config.thresholdStart;
+			}
+			if (b.returnAt < 0 || f < b.returnAt) continue;
+			if (!b.returning) {
+				b.returning = true;
+				b.nextCheck = f + config.pollTicks;
+				for (const int32_t s : b.slots)
+					if (CUnit* bot = s >= 0 ? Doors::Living(s) : nullptr)
+						Doors::Order(*bot, CMD_MOVE, {u->pos.x, u->pos.y + config.returnElevation, u->pos.z});
+			} else if (f >= b.nextCheck) {
+				b.nextCheck = f + config.pollTicks;
+				bool still = false;
+				for (size_t i = 0; i < b.slots.size(); ++i) {
+					CUnit* bot = b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
+					if (bot == nullptr) continue;
+					if (bot->pos.SqDistance2D(u->pos) < b.threshold) { Doors::Kill(*bot, false, true); DropBot(b, i); }   // silent
+					else still = true;
+					b.threshold += config.thresholdStep;   // per bot per check
+				}
+				if (!still) { b.returning = false; b.returnAt = -1; b.threshold = 0; }
+			}
+		}
+	}
 
 	uint32_t SaveVersion() const override { return Core::Builders::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
@@ -104,7 +267,29 @@ private:
 		return 0;
 	}
 
-	Core::Builders::State state;    // per def id: the gadget's isFactoryDef (saved)
+	void BuildDefs() {
+		for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
+			if (ud.id <= 0 || static_cast<size_t>(ud.id) >= state.defs.size()) continue;
+			Core::Builders::DefInfo d;
+			d.botEnabled = DefParams::Is(ud, "kt1_buildbots", "1");
+			if (const auto n = DefParams::Num(ud, "kt1_buildbot_total"))
+				d.botTotal = std::max<int32_t>(0, static_cast<int32_t>(std::floor(*n)));
+			const std::string name = DefParams::Text(ud, "kt1_buildbot_def");
+			const UnitDef* bot = name.empty() ? nullptr : unitDefHandler->GetUnitDefByName(name);
+			d.botDefId = bot != nullptr ? bot->id : 0;
+			state.defs[static_cast<size_t>(ud.id)] = d;
+		}
+	}
+
+	int32_t RandBelow(int32_t n) { return n > 1 ? static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(n))) : 0; }
+	int32_t Stagger() { return config.killStaggerMinTicks + RandBelow(config.killStaggerSpanTicks); }
+	void DropBot(Core::Builders::Builder& b, size_t slot) {
+		if (b.slots[slot] >= 0) state.botOwner.erase(b.slots[slot]);
+		b.slots[slot] = -1;
+	}
+
+	BuildersConfig config;
+	Core::Builders::State state;    // per def id: the gadget's isFactoryDef and bot defs; per builder: its bots (saved)
 	std::vector<int> ids;           // scratch (not state: cleared before each use)
 };
 
