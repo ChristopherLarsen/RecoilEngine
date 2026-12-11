@@ -308,6 +308,13 @@ void SetReg(int u, Gun& g) {
 	g.reg = t;
 }
 
+// weapon flags read from the weapon def (not saved: defs are rebuilt on load)
+bool WFlag(const CWeapon* wp, const char* key) {
+	const auto& cp = wp->weaponDef->customParams;
+	const auto it = cp.find(key);
+	return it != cp.end() && (it->second == "1" || it->second == "true");
+}
+
 void Visit(int uid, int f) {
 	auto& list = guns[uid];
 	CUnit* u = unitHandler.GetUnit(uid);
@@ -329,6 +336,16 @@ void Visit(int uid, int f) {
 		if (fo >= 0 && g.target != fo && (f + uid) % 3 == 0 && Rank(g, fu) != 0 && Acceptable(u, w, fo, false, failed)
 				&& HDist(u, fu) <= (double)wp->range)
 			g.target = fo;
+		// port 06-062: a weapon that prefers the primary's target takes it when it may and reaches it
+		if (g.n > 0 && (f + uid) % 3 == 0 && WFlag(wp, "prefers_primary")) {
+			for (const Gun& p0: list) {
+				if (p0.n != 0 || p0.target < 0 || p0.target == g.target)
+					continue;
+				const CUnit* pu = U(p0.target);
+				if (pu != nullptr && Rank(g, pu) != 0 && Acceptable(u, w, p0.target, false, failed) && HDist(u, pu) <= (double)wp->range)
+					g.target = p0.target;
+			}
+		}
 		const bool dead = (g.target >= 0 && g.target < (int)deadFlag.size() && deadFlag[g.target]);
 		if (!((g.target >= 0 && ((f + uid) % HOLD_CHECK == 0 || dead)) || (g.target < 0 && f >= g.nextScan)))
 			continue;
@@ -360,14 +377,16 @@ void Visit(int uid, int f) {
 			}
 		}
 		// overkill: at each scan a gun whose target is already doomed takes another one if there is one
-		if (g.target >= 0 && !over && f >= g.nextScan && Doomed(g.target)) {
+		// port 06-015: a weapon flagged disable_while_reloading keeps its target until its reload ends
+		const bool locked = g.target >= 0 && wp->reloadStatus > f && WFlag(wp, "disable_while_reloading");
+		if (!locked && g.target >= 0 && !over && f >= g.nextScan && Doomed(g.target)) {
 			const int c = Scan(u, g, w, range, f, g.target);
 			if (c >= 0)
 				g.target = c;
 			g.nextScan = f + w.scan;
 		}
 		// CMB-004 v3 R5b
-		if (w.retarget && g.target >= 0 && !over && g.target != fo && f >= g.nextBetter) {
+		if (!locked && w.retarget && g.target >= 0 && !over && g.target != fo && f >= g.nextBetter) {
 			g.nextBetter = f + w.scan;
 			const CUnit* cur = U(g.target);
 			const int r0 = (cur != nullptr)? Rank(g, cur): 0;
