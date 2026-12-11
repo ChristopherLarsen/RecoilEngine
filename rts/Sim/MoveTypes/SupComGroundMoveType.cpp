@@ -1989,7 +1989,7 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	const CSolidObject* here[8] = {};
 	int n = 0;
 	Squares(from, [&](const CSolidObject* o) {
-		if (o == nullptr || o == owner || !o->immobile)
+		if (o == nullptr || o == owner || !o->immobile || CMoveMath::IgnoresStructure(*md, o))
 			return false;
 		for (int i = 0; i < n; i++) {
 			if (here[i] == o)
@@ -2001,7 +2001,7 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	});
 
 	return Squares(to, [&](const CSolidObject* o) {
-		if (o == nullptr || o == owner || !o->immobile)
+		if (o == nullptr || o == owner || !o->immobile || CMoveMath::IgnoresStructure(*md, o))
 			return false;
 		for (int i = 0; i < n; i++) {
 			if (here[i] == o)
@@ -3345,7 +3345,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		const auto& cell = groundBlockingObjectMap.GetCellUnsafeConst(sz * mapDims.mapx + sx);
 
 		for (size_t i = 0, n = cell.size(); i < n; i++) {
-			if (cell[i] != owner && cell[i]->immobile)
+			if (cell[i] != owner && cell[i]->immobile && !CMoveMath::IgnoresStructure(*md, cell[i]))
 				return 2;
 		}
 		return (CMoveMath::GetPosSpeedMod(*md, sx, sz) <= 0.0f)? 1: 0;

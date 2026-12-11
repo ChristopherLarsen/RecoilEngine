@@ -1848,6 +1848,9 @@ void CGroundMoveType::CheckCollisionSkid()
 		if (!collidee->HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS))
 			continue;
 
+		if (collider->moveDef != nullptr && CMoveMath::IgnoresStructure(*collider->moveDef, collidee))
+			continue;   // supcom (04-048)
+
 		const UnitDef* collideeUD = collidee->unitDef;
 
 		const float sqDist = (pos - collidee->pos).SqLength();
@@ -2989,6 +2992,8 @@ void CGroundMoveType::HandleUnitCollisions(
 		if (collidee == collider) continue;
 		if (collidee->IsSkidding()) continue;
 		if (collidee->IsFlying()) continue;
+
+		if (colliderMD != nullptr && CMoveMath::IgnoresStructure(*colliderMD, collidee)) continue;   // supcom (04-048)
 
 		const UnitDef* collideeUD = collidee->unitDef;
 		const MoveDef* collideeMD = collidee->moveDef;
