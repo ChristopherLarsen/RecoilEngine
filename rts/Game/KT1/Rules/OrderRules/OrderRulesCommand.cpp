@@ -22,6 +22,8 @@
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
+#include "Lua/SupComTargeting.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/float3.h"
@@ -267,6 +269,9 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 				sub != nullptr && sub->IsSubmergedOrdered()));
 			return false;
 		}
+		case Condition::TargetPriority:   // port 06-061: the order only sets the priorities; it is never queued
+			SupComTargeting::SetPriorities(u.id, (c.GetNumParams() > 0 && c.GetParam(X) >= 0.5f) ? 1 : 0, gs->frameNum);
+			return false;
 		case Condition::StayInWaterToggle: {
 			const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
 			const bool has = c.GetNumParams() > 0;

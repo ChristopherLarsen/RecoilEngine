@@ -36,6 +36,12 @@ namespace SupComTargeting {
 	void SetRules(double insetElmos, int skipSteps, bool overkill);
 	void SetWeapon(int weaponDefID, const WeaponRules& rules);
 	void SetRank(int weaponDefID, int unitDefID, int rank);
+	// port 06-061: the player's snipe priorities. A type's place on the snipe list (1 the first; 0 not on it); 1 is taken only
+	// by a unit with a sniper gun (the original keeps COMMAND off the list for the rest)
+	void SetSnipeRank(int unitDefID, int rank);
+	// mode 0: the default priorities; 1: the snipe list first, then the defaults
+	void SetPriorities(int unitID, int mode, int frame);
+	int PrioritiesOf(int unitID);   // 0 or 1; -1: no guns
 	void AddGun(int unitID, int weaponIndex0, int weaponDefID, int firstScanFrame);
 	void WakeUnit(int unitID, int frame);
 	void UnitGone(int unitID, int nextFrame);

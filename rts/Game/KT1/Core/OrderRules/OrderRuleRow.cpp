@@ -23,7 +23,7 @@ constexpr std::array CONDITIONS = {"always", "beyond_map", "enemy_unseen", "enem
 	"ferry_not_transport",
 	"ferry_route", "ends_ferry", "living_reclaim", "transport_gate", "area_reclaim", "not_in_def_accepts",
 	"indirect_known_target", "short_move", "near_queued_move", "goal_cell", "occupied_unload_spot", "held_idle_mode",
-	"reclaim_while_moving"};
+	"reclaim_while_moving", "target_priority"};
 
 static_assert(CALL_INS.size() == static_cast<size_t>(CallIn::Count));
 static_assert(ACTIONS.size() == static_cast<size_t>(Action::Count));

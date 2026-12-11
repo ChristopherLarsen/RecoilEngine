@@ -63,6 +63,7 @@ struct Gun {
 	int skipEnd = 0;
 	bool noticing = false;   // a target was seen; the next scan takes it
 	int misses = 0;          // port 06-063: shots in a row that missed a still target from a still unit
+	int snipe = 0;           // port 06-061: 0 the default priorities; 1 the snipe list without commanders; 2 with them
 };
 
 int mode = 0;
@@ -71,6 +72,7 @@ int skipFrames = 0;
 bool overkill = false;
 std::vector<WDef> wdefs;
 std::vector<std::vector<unsigned char>> ranks;           // [wd][ud]; 0 = not a target
+std::vector<unsigned char> snipeRank;                    // [ud]; port 06-061: place on the snipe list, 0 none
 std::vector<std::vector<Gun>> guns;                      // [unit]
 std::vector<int> nextVisit;                              // [unit]; -1 none
 std::map<int, std::vector<int>> due;                     // frame -> units
@@ -112,7 +114,14 @@ void Wake(int u, int frame) {
 int Rank(const Gun& g, const CUnit* t) {
 	const auto& r = ranks[g.wd];
 	const int ud = t->unitDef->id;
-	return (ud >= 0 && ud < (int)r.size())? r[ud]: 0;
+	const int r0 = (ud >= 0 && ud < (int)r.size())? r[ud]: 0;
+	if (g.snipe == 0 || r0 == 0)
+		return r0;
+	constexpr int SNIPE_ROWS = 9;   // PARITY:06-061: the snipe list's length; the default ranks follow it
+	const int s = (ud < (int)snipeRank.size())? snipeRank[ud]: 0;
+	if (s > 0 && (s != 1 || g.snipe == 2))
+		return s;
+	return std::min(r0 + SNIPE_ROWS, 255);
 }
 
 double HDist(const CUnit* a, const CUnit* b) {
@@ -524,7 +533,7 @@ void Visit(int uid, int f) {
 }
 
 void Reset() {
-	guns.clear(); nextVisit.clear(); due.clear(); shooters.clear(); focus.clear(); focusUnits.clear(); inflight.clear();
+	guns.clear(); snipeRank.clear(); nextVisit.clear(); due.clear(); shooters.clear(); focus.clear(); focusUnits.clear(); inflight.clear();
 	deadNow.clear(); deadFlag.clear(); todo.clear();
 	stScans = stCand = stHolds = 0;
 	Grow(0);
@@ -764,6 +773,31 @@ void SupComTargeting::UnitGone(int u, int nextFrame) { DestroyedImpl(u, nextFram
 void SupComTargeting::FireStateChanged(int u, int frame) { FireStateImpl(u, frame); }
 void SupComTargeting::SetFocus(int u, int t) { FocusImpl(u, t); }
 void SupComTargeting::SetInflight(int t, double damage) { InflightImpl(t, damage); }
+void SupComTargeting::SetSnipeRank(int ud, int rk) {
+	if (ud < 0 || ud > 65535) return;
+	if ((int)snipeRank.size() <= ud) snipeRank.resize(ud + 1, 0);
+	snipeRank[ud] = (unsigned char)std::clamp(rk, 0, 255);
+}
+void SupComTargeting::SetPriorities(int uid, int mode, int f) {
+	const CUnit* u = U(uid);
+	if (u == nullptr || uid < 0 || uid >= (int)guns.size()) return;
+	bool sniper = false;   // the original's SNIPEMODE units keep COMMAND on the list
+	for (const CWeapon* w: u->weapons) sniper = sniper || SniperMode(w) >= 0;
+	const int s = (mode == 0) ? 0 : (sniper ? 2 : 1);
+	for (Gun& g: guns[uid]) {
+		if (g.snipe == s) continue;
+		g.snipe = s;
+		g.target = -1;   // the original's ResetTarget
+		g.noticing = false;
+		g.nextScan = f;
+		if (g.n >= 0 && g.n < (int)u->weapons.size()) u->weapons[g.n]->DropCurrentTarget();
+	}
+	Wake(uid, f);
+}
+int SupComTargeting::PrioritiesOf(int uid) {
+	if (uid < 0 || uid >= (int)guns.size() || guns[uid].empty()) return -1;
+	return guns[uid].front().snipe > 0 ? 1 : 0;
+}
 void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	constexpr int MISS_LIMIT = 9;      // PARITY:06-063: misses in a row before the target is given up (the original's 10)
 	constexpr int MISS_SKIP = 32;      // PARITY:06-063: frames the given-up target is skipped (the original's 1 s)
@@ -885,15 +919,15 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 3;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION = 4;   // DESIGN: bump when SaveState writes something else
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
-	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses);
+	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.snipe);
 }
 void GetGun(std::istream& is, Gun& g) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.snipe);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
 	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);
@@ -921,6 +955,7 @@ void SupComTargeting::SaveState(std::ostream& os)
 	for (const WDef& w: wdefs) PutWDef(os, w);   // field by field: no padding bytes in the save
 	SIO::Put(os, std::uint64_t(ranks.size()));
 	for (const auto& r: ranks) SIO::PutVec(os, r);
+	SIO::PutVec(os, snipeRank);
 	SIO::Put(os, std::uint64_t(guns.size()));
 	for (const auto& list: guns) {
 		SIO::Put(os, std::uint64_t(list.size()));
@@ -955,6 +990,7 @@ void SupComTargeting::LoadState(std::istream& is)
 	n = Count(is, maxDefs);
 	ranks.assign(n, {});
 	for (auto& r: ranks) SIO::GetVec(is, r);
+	SIO::GetVec(is, snipeRank);
 	n = Count(is, maxUnits);
 	guns.assign(n, {});
 	for (auto& list: guns) {
