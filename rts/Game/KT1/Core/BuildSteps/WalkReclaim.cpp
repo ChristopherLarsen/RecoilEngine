@@ -141,11 +141,22 @@ bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts,
 	return direct || (facts.exists && !facts.dead && facts.beingBuilt);   // ECO-019 v3: no area reclaim exists (ORD-010 v10 R3)
 }
 
+// PARITY: a unit somebody is building takes no reclaim (port 10-062). DESIGN: for every reclaimer, its own side too.
+bool Walk::BeingBuilt(UnitId target, int32_t now) const {
+	for (const UnitId b : builders) {
+		const Unit& u = At(b);
+		if (u.workedStep == now && u.worked && !u.workedFeature && u.workedTarget == target && unitReclaim.count(b) == 0)
+			return true;
+	}
+	return false;
+}
+
 bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& world, Pending& out) {
 	const float rate = At(builder).rate;
 	const UnitFacts u = Valid(target) ? world.Unit(target) : UnitFacts{};
 	const bool allowed = ReclaimAllowed(builder, target, u, world);
 	if (!allowed || !u.exists || u.dead || target == builder || !(rate > 0) || !Def(u.def).reclaimable) return false;
+	if (u.progress < 1 && BeingBuilt(target, now)) return false;
 	if (!SetupDone(builder, {WorkKind::Unit, target}, false, now, world)) return false;
 	const DefFacts& d = Def(u.def);
 	const DefFacts& own = Def(DefOfBuilder(builder, world));

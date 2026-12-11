@@ -228,6 +228,22 @@ KT1_CASE("ECOB-WALK-RECLAIM-UNFINISHED", "an unfinished unit goes to a guard's s
 	}
 }
 
+KT1_CASE("ECOB-WALK-RECLAIM-PROTECTED", "a unit somebody is building takes no reclaim until the building stops") {
+	Run r;
+	r.world.Add(3, SITE, 1, 0.5f, 50);
+	r.world.Add(4, BUILDER, 1, 1, 100);
+	r.walk.Apply(Change(Op::Existing, 4, NONE, BUILDER));
+	r.world.building[4] = 3;
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(r.world.units[3].progress == 0.5f);
+	r.world.building.erase(4);
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(6);
+	KT1_CHECK(r.world.units[3].progress < 0.5f);
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete capture pauses, replaces the unit and carries health") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
