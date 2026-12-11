@@ -39,7 +39,7 @@ public:
 private:
 	void BuildDefs();                 // the gunships and winged attackers, from the unit defs
 	void TakeNext(CUnit& g, Core::AirAttack::Circle& s);
-	void Turn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, CUnit& target, int32_t f);
+	void Turn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, CUnit& centre, Core::AirAttack::CircleMode mode, int32_t f);
 	void StopTurn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t f);
 	void PassStep(CUnit& u, Core::AirAttack::Pass& t, const Core::AirAttack::PassDef& d, int32_t f);
 	void Resume(CUnit& u, Core::AirAttack::Pass& t, int32_t f);

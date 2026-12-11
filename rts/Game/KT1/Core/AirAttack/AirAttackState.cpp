@@ -17,6 +17,12 @@ float CircleRadius(float range, float draw, bool air, const Values& v) {
 	return range * (v.minShare + (v.maxShare - v.minShare) * draw) * (air ? v.airShare : 1.0f);
 }
 float CircleHeight(float base, float draw, const Values& v) { return base * (1 + v.heightShare * (2 * draw - 1)); }
+float NextDir(float dir, float draw, bool change) { return change && draw < 0.52f ? -dir : dir; }
+CircleMode CircleModeOf(bool hoverOverAttack, bool hasAttack, bool hasFocus) {
+	if (hoverOverAttack) return CircleMode::None;
+	if (hasFocus) return CircleMode::Work;
+	return hasAttack ? CircleMode::Attack : CircleMode::None;
+}
 bool Passed(float minD, float d, float trigger) { return minD <= trigger && d > minD; }
 float Draw(float random, float mult) { return 1 + (mult - 1) * random; }
 bool BomberOn(bool fighterBomber, bool hasTarget, bool airTarget, bool moveOrder) {

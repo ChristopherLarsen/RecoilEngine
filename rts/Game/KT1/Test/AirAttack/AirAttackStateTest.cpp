@@ -29,6 +29,26 @@ KT1_CASE("AIRATTACK-CIRCLE-ROLL", "MOV-PAR M-7: the circle radius stays in its b
 		KT1_CHECK(AA::CircleRadius(100, draw, true, v) < r);
 	}
 }
+KT1_CASE("AIRATTACK-CIRCLE-DIRGATE", "MOV-016 v10: a def that keeps its direction never flips it on a re-roll") {
+	KT1_CHECK(AA::NextDir(1, 0.1f, false) == 1);
+	KT1_CHECK(AA::NextDir(1, 0.1f, true) == -1);
+	KT1_CHECK(AA::NextDir(1, 0.9f, true) == 1);
+}
+KT1_CASE("AIRATTACK-CIRCLE-MODE", "MOV-016 v10: a build or repair focus circles first, an attack target next, hover-over-attack never") {
+	KT1_CHECK(AA::CircleModeOf(false, true, true) == AA::CircleMode::Work);
+	KT1_CHECK(AA::CircleModeOf(false, true, false) == AA::CircleMode::Attack);
+	KT1_CHECK(AA::CircleModeOf(true, true, true) == AA::CircleMode::None);
+	KT1_CHECK(AA::CircleModeOf(false, false, false) == AA::CircleMode::None);
+}
+KT1_CASE("AIRATTACK-BUILD-BASE", "MOV-016 v10: the build/repair circle sits on the start-turn radius band") {
+	AA::Values v;
+	v.minShare = 0.51f;
+	v.maxShare = 0.69f;
+	for (float draw = 0; draw < 1; draw += 0.125f) {
+		const float r = AA::CircleRadius(41, draw, false, v);
+		KT1_CHECK(r >= 20.9f && r <= 28.3f);
+	}
+}
 KT1_CASE("AIRATTACK-PASS", "MOV-016 R4: a close pass, and the drawn factor") {
 	KT1_CHECK(AA::Passed(10, 11, 10) && !AA::Passed(10, 10, 10) && !AA::Passed(11, 12, 10));
 	KT1_CHECK(AA::Draw(0.5f, 3) == 2 && AA::Draw(0.9f, 1) == 1);
@@ -57,8 +77,9 @@ KT1_CASE("AIRATTACK-BOMBER-OFF", "MOV-016 v10: under a move order, with no targe
 }
 KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	AA::State s, t;
-	s.circleDefs[3] = {50, -1, 4, 9};
+	s.circleDefs[3] = {50, -1, 4, 9, 41, false};
 	s.circles[7].target = 8;
+	s.circles[7].mode = 2;
 	s.passDefs[4] = {1, 2, 3, true};
 	s.passes[9].tag = 12;
 	Registry::Writer w;
@@ -67,5 +88,6 @@ KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	Registry::Reader r(w.Bytes());
 	Registry::WalkIn b(r);
 	b(t);
-	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circles[7].target == 8 && t.passDefs[4].hold && t.passes[9].tag == 12);
+	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circleDefs[3].startTurn == 41 && !t.circleDefs[3].dirChange);
+	KT1_CHECK(t.circles[7].target == 8 && t.circles[7].mode == 2 && t.passDefs[4].hold && t.passes[9].tag == 12);
 }
