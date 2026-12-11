@@ -381,3 +381,40 @@ KT1_CASE("ECOR-UP-AFTER", "the chain goes on until the named step or the end; an
 	up.Reset(Values(), Inputs());
 	KT1_CHECK(up.Count() == 0);
 }
+
+KT1_CASE("ECOR-UP-ONLY", "upgrade-only: an upgrade target no builder lists; a listed target is not, and planted or unresolved links make none") {
+	Upgrades up;
+	{
+		std::vector<DefInput> in = Inputs();
+		in[MEX2].listed = true;                                     // a builder fresh-builds mex2
+		up.Reset(Values(), in);
+		KT1_CHECK(!up.UpgradeOnly(MEX2));
+		KT1_CHECK(up.UpgradeOnly(MEX3));                            // mex2's target is still unlisted
+	}
+	{
+		std::vector<DefInput> in = Inputs();
+		in[MEX3].listed = true;
+		up.Reset(Values(), in);
+		KT1_CHECK(up.UpgradeOnly(MEX2) && !up.UpgradeOnly(MEX3) && !up.UpgradeOnly(MEX1) && !up.UpgradeOnly(PLANT));
+		KT1_CHECK(up.UpgradeOnlyDefs() == std::vector<int>{MEX2});  // the sole upgrade-only def
+	}
+	{
+		std::vector<DefInput> in(4);                                // nothing listed
+		in[0].name = "plantSrc";
+		in[0].upgradeTo = "plantTgt";
+		in[0].plant = true;                                         // a plant is never upgraded
+		in[1].name = "plantTgt";
+		in[2].name = "lostSrc";
+		in[2].upgradeTo = "missing";                                // no such def
+		in[3].name = "plain";
+		up.Reset(Values(), in);
+		KT1_CHECK(up.UpgradeOnlyDefs().empty() && !up.UpgradeOnly(1));
+	}
+	{
+		std::vector<DefInput> in = Inputs();
+		for (DefInput& d : in) d.listed = true;                     // every target listed
+		up.Reset(Values(), in);
+		KT1_CHECK(up.UpgradeOnlyDefs().empty());
+		KT1_CHECK(!up.UpgradeOnly(-1) && !up.UpgradeOnly(DEFS));
+	}
+}
