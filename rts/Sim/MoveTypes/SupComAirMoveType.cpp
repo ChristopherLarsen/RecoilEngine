@@ -154,9 +154,15 @@ static bool HasAirAndGroundWeapons(const UnitDef* ud)
 	bool ground = false;
 
 	for (const UnitDefWeapon& w: ud->weapons) {
+		if (w.def == nullptr)
+			continue;
+
 		const std::vector<std::string> cats = CCategoryHandler::Instance()->GetCategoryNames(w.onlyTargetCat);
 
-		bool onlyAir = !cats.empty();
+		if (cats.empty())
+			continue;
+
+		bool onlyAir = true;
 
 		for (const std::string& c: cats) {
 			if (c != "air" && c != "AIR")
