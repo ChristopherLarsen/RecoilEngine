@@ -388,15 +388,29 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand) {
 	int32_t n = 0;
 	UnitCapApi::Bypass(true);
 	if (!p.share) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
-	for (const int32_t id : Doors::TeamUnits(p.team)) {
+	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
+	if (p.share)                                                // the most valuable first, while the receiver has room
+		std::stable_sort(ids.begin(), ids.end(), [](int32_t a, int32_t b) {
+			const CUnit* x = Doors::Unit(a);
+			const CUnit* y = Doors::Unit(b);
+			return (x != nullptr ? x->unitDef->cost.metal : 0.0f) > (y != nullptr ? y->unitDef->cost.metal : 0.0f);
+		});
+	int32_t over = 0;
+	for (const int32_t id : ids) {
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
+		if (p.share && UnitCapApi::AtCap(to, 0)) {              // PARITY: what is over the receiver's unit cap is destroyed
+			Doors::Kill(*u, false, true);
+			over++;
+			continue;
+		}
 		Doors::Param(*u, OLDOWNER, 0.0f);                       // the new owner has them for good
 		Doors::Give(*u, to);
 		n++;
 	}
 	UnitCapApi::Bypass(false);
+	if (over > 0) LOG("[MCH] %d units over army %d's unit cap destroyed", over, to);
 	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
 	LOG("[MCH] army %d's %d units handed over (%s) to %s %d, frame %d", p.team, n, p.share ? "share" : "neutral",
 		Neutral(to) ? "the neutral army" : "army", to, gs->GetLuaSimFrame());

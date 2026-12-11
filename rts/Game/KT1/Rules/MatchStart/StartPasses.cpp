@@ -20,6 +20,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/SideParser.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -165,7 +166,9 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	MS::Spec spec;
 	spec.mode = MatchOptionsApi::Text("start_assignment", "fixed");
 	spec.autoTeam = MatchOptionsApi::Text("auto_team", "none");
-	spec.seed = MatchFacts::ToNumber(MatchFacts::Option("mch_seed")).value_or(1.0f);   // DESIGN: the lobby's, else 1
+	const std::optional<float> seed = MatchFacts::ToNumber(MatchFacts::Option("mch_seed"));
+	// DESIGN: the lobby's; else drawn from the match's synced random numbers when the layout is a random one
+	spec.seed = seed ? *seed : (spec.mode == "fixed" ? 1.0f : static_cast<float>(1 + gsRNG.NextInt(1000000)));
 	spec.flexTolerance = MatchFacts::Number(v, "flex_tolerance", 0);
 	const std::vector<int32_t> teams = Teams();
 	for (const int32_t t : teams) {

@@ -113,10 +113,14 @@ int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs) {
 
 bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const {
 	if (state.protectSteps <= 0 || static_cast<float>(gs->GetLuaSimFrame()) >= state.protectSteps) return true;
-	if (cmd != CMD_MOVE || params.size() < POINT) return true;
+	// orders that would take a unit out: moving, fighting, patrolling, attacking and building
+	if (cmd >= 0 && cmd != CMD_MOVE && cmd != CMD_FIGHT && cmd != CMD_PATROL && cmd != CMD_ATTACK) return true;
+	const CUnit* target = (cmd == CMD_ATTACK && params.size() == 1) ? Doors::Unit(static_cast<int32_t>(params[0])) : nullptr;
+	if (target == nullptr && params.size() < POINT) return true;
 	const auto it = state.positions.find(team);
 	if (it == state.positions.end()) return true;
-	const float dx = params[0] - it->second.x, dz = params[2] - it->second.z;   // DESIGN: x, y, z
+	const float x = (target != nullptr) ? target->pos.x : params[0], z = (target != nullptr) ? target->pos.z : params[2];   // DESIGN: x, y, z
+	const float dx = x - it->second.x, dz = z - it->second.z;
 	return math::sqrt(dx * dx + dz * dz) <= state.protectRadius;
 }
 
