@@ -89,6 +89,7 @@ public:
 	int Frame() override;
 	void State(CR::UnitId unit, CR::Upgrade::Param param, float value) override;
 	void Suspend(CR::UnitId unit, bool suspended) override;
+	void Clear(CR::UnitId unit) override;
 	void AddUpkeep(CR::UnitId unit, float energyPerSecond) override;
 	void Started(CR::UnitId unit, const CR::Upgrade::Task& task) override;
 	void Chained(CR::UnitId unit, float step) override;

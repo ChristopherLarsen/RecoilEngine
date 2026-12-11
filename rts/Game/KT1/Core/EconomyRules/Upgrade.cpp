@@ -41,6 +41,7 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		const DefInput& in = inputs[i];
 		DefUpgrade& d = defs[i];
 		d.name = in.name;
+		d.immediateUpgrade = in.immediateUpgrade;
 		d.enhanceWork = in.enhanceWork;
 		d.enhanceUpkeep = in.enhanceUpkeep;
 		d.extractor = in.extractor;
@@ -130,7 +131,7 @@ bool Upgrades::Taken(UnitId unit, World& world) {
 }
 
 Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
-	World& world) {
+	World& world, bool shift) {
 	Answer a;
 	const DefUpgrade* d = Def(def);
 	const auto task = tasks.find(unit);
@@ -151,12 +152,19 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 				a.refusal = Refusal::Unfinished;
 				return a;
 			}
+			// 10-082 immediate upgrade: a plain order on a flagged def clears the whole queue first; Shift queues as before
+			if (d->immediateUpgrade && !shift) world.Clear(unit);
 			Start(unit, Kind::Upgrade, world);
 			const auto made = tasks.find(unit);
 			if (want && made != tasks.end() && *want != static_cast<float>(made->second.target)) {
 				made->second.chainTo = want;
 				world.Chained(unit, *want);
 			}
+		} else if (d->immediateUpgrade && task->second.kind == Kind::Upgrade && want
+			&& *want != static_cast<float>(task->second.target)) {
+			// already upgrading: the later step is chained on, nothing is cleared or restarted (10-082)
+			task->second.chainTo = want;
+			world.Chained(unit, *want);
 		}
 		a.allowed = false;
 	} else if (command == settings.enhanceCommand && d != nullptr && d->enhanceWork) {

@@ -472,12 +472,15 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 		case Item::Kind::Upgrade: Upgrade(it.name); return;
 		case Item::Kind::Arrow: return;
 		case Item::Kind::TierUp:
-		case Item::Kind::Step:
+		case Item::Kind::Step: {
 			for (const int u: M::Selection()) if (Upgradable(u)) structures.push_back(u);
-			if (it.def != nullptr) U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(it.def->id)}, option);
-			else U::Give(L, structures, UPGRADE_ORDER, {}, option);
+			const bool shift = U::Keys().shift;   // 10-082: Shift queues the upgrade; a plain click on a flagged def clears first
+			const unsigned char opts = static_cast<unsigned char>(option | (shift ? U::SHIFT : U::NONE));
+			if (it.def != nullptr) U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(it.def->id)}, opts);
+			else U::Give(L, structures, UPGRADE_ORDER, {}, opts);
 			dirty = true;
 			return;
+		}
 	}
 }
 

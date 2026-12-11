@@ -91,6 +91,7 @@ struct UpgradeWorld: Upgrade::World {
 	int Frame() override { return 7; }
 	void State(UnitId, Upgrade::Param, float) override {}
 	void Suspend(UnitId, bool) override {}
+	void Clear(UnitId) override {}
 	void AddUpkeep(UnitId, float) override {}
 	void Started(UnitId, const Upgrade::Task&) override {}
 	void Chained(UnitId, float) override {}

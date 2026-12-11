@@ -28,7 +28,7 @@
 //   UpgradeReset({ upgrade, enhance, fps, assist_radius, assist_look, upgrade_name, upgrade_action, upgrade_tip,
 //     enhance_name, enhance_action, enhance_tip })
 //   UpgradeCreated(unit, unitDefID); UpgradeDestroyed(unit); UpgradeTaken(unit) -> true: its task went
-//   UpgradeCommand(unit, unitDefID, cmdID, right, internal, param1 | nil)
+//   UpgradeCommand(unit, unitDefID, cmdID, right, internal, param1 | nil, shift)
 //     -> allowed, reason | nil [, team, mass, energy]       the last three: a refund was paid
 //   UpgradeTask(unit) -> { serial, kind, progress, start, target, work, m, e, chainTo, share, assistFrames, guardFrames,
 //     maxAssistDist } | nil

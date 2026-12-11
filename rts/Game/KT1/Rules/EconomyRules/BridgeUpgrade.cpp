@@ -22,6 +22,7 @@ namespace CU = Core::EconomyRules::Upgrade;
 constexpr int RIGHT_AT = 4;      // DESIGN: UpgradeCommand's arguments
 constexpr int INTERNAL_AT = 5;   // DESIGN
 constexpr int WANT_AT = 6;       // DESIGN
+constexpr int SHIFT_AT = 7;      // DESIGN: the order's Shift (10-082 immediate upgrade); absent: no Shift
 
 std::optional<float> MaybeFloat(lua_State* L, int at) {
 	if (!lua_isnumber(L, at)) return std::nullopt;
@@ -100,7 +101,8 @@ int UpgradeCommand(lua_State* L) {
 	const int def = luaL_checkint(L, 2);
 	const int command = luaL_checkint(L, 3);   // DESIGN: the third argument
 	const CU::Answer a = system->upgrades.Command(unit, def, command, lua_toboolean(L, RIGHT_AT) != 0,
-		lua_toboolean(L, INTERNAL_AT) != 0, MaybeFloat(L, WANT_AT), system->upgradeWorld);
+		lua_toboolean(L, INTERNAL_AT) != 0, MaybeFloat(L, WANT_AT), system->upgradeWorld,
+		lua_toboolean(L, SHIFT_AT) != 0);
 	system->upgradeWorld.stores.clear();
 	CR::ReportCommand(unit, a, Reporter(system->Checking()));
 	lua_pushboolean(L, a.allowed);

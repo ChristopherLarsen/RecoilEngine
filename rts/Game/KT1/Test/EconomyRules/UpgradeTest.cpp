@@ -16,7 +16,7 @@ namespace {
 using namespace KT1::Core::EconomyRules;
 using namespace KT1::Core::EconomyRules::Upgrade;
 
-enum Defs { MEX1, MEX2, MEX3, PLANT, LOST, TUNE, BUILDER, PLAIN, DEFS };
+enum Defs { MEX1, MEX2, MEX3, PLANT, LOST, TUNE, BUILDER, PLAIN, HIVE1, HIVE2, HIVE3, DEFS };
 constexpr int UP = 100;
 constexpr int ENH = 101;
 constexpr int WAIT = 5;
@@ -48,6 +48,19 @@ std::vector<DefInput> Inputs() {
 	d[BUILDER].buildDistance = 20;
 	d[PLAIN].name = "plain";
 	d[PLAIN].enhanceWork = 0.0f;
+	d[HIVE1].name = "hive1";
+	d[HIVE1].upgradeTo = "hive2";
+	d[HIVE1].immediateUpgrade = true;
+	d[HIVE2].name = "hive2";
+	d[HIVE2].upgradeTo = "hive3";
+	d[HIVE2].immediateUpgrade = true;
+	d[HIVE2].buildTime = 10;
+	d[HIVE2].metal = 50;
+	d[HIVE2].energy = 100;
+	d[HIVE3].name = "hive3";
+	d[HIVE3].buildTime = 12;
+	d[HIVE3].metal = 70;
+	d[HIVE3].energy = 140;
 	return d;
 }
 
@@ -110,6 +123,7 @@ public:
 		did.push_back("state " + std::to_string(u) + " " + std::to_string(static_cast<int>(p)) + " " + Num(v));
 	}
 	void Suspend(UnitId u, bool on) override { did.push_back("suspend " + std::to_string(u) + (on ? " 1" : " 0")); }
+	void Clear(UnitId u) override { did.push_back("clear " + std::to_string(u)); }
 	void AddUpkeep(UnitId u, float e) override { did.push_back("upkeep " + std::to_string(u) + " " + Num(e)); }
 	void Started(UnitId u, const Task& t) override {
 		did.push_back("started " + std::to_string(u) + " " + std::to_string(t.target) + " " + Num(t.work) + " " + Num(t.m) +
@@ -380,4 +394,67 @@ KT1_CASE("ECOR-UP-AFTER", "the chain goes on until the named step or the end; an
 	KT1_CHECK(w.did.empty());
 	up.Reset(Values(), Inputs());
 	KT1_CHECK(up.Count() == 0);
+}
+
+KT1_CASE("ECOR-UP-HIVE-CLEAR", "a plain order on a flagged def clears the queue first; Shift, and an unflagged def, do not (10-082)") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {HIVE1};
+	Answer a = up.Command(1, HIVE1, UP, false, false, static_cast<float>(HIVE2), w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Find(1) != nullptr && up.Find(1)->target == HIVE2);
+	KT1_CHECK(w.Take({"clear 1", "started 1 9 10 50 100", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	w.units[2] = {HIVE1};
+	a = up.Command(2, HIVE1, UP, false, false, static_cast<float>(HIVE2), w, true);
+	KT1_CHECK(!a.allowed && up.Find(2) != nullptr && up.Find(2)->target == HIVE2);
+	KT1_CHECK(w.Take({"started 2 9 10 50 100", "state 2 0 2", "suspend 2 1", "state 2 1 0"}));
+	w.units[3] = {MEX1};
+	a = up.Command(3, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && up.Find(3) != nullptr && up.Find(3)->target == MEX2);
+	KT1_CHECK(w.Take({"started 3 1 8 40 80", "state 3 0 2", "suspend 3 1", "state 3 1 0"}));
+}
+
+KT1_CASE("ECOR-UP-HIVE-CHAIN", "a plain order naming the last step clears, starts the next step and chains on to it (10-082)") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {HIVE1};
+	Answer a = up.Command(1, HIVE1, UP, false, false, static_cast<float>(HIVE3), w);
+	KT1_CHECK(!a.allowed);
+	KT1_CHECK(w.Take({"clear 1", "started 1 9 10 50 100", "state 1 0 2", "suspend 1 1", "state 1 1 0", "chained 1 10"}));
+	const Task* t = up.Find(1);
+	KT1_CHECK(t != nullptr && t->target == HIVE2 && t->chainTo && *t->chainTo == static_cast<float>(HIVE3));
+	const std::optional<float> chain = t->chainTo;
+	w.units[5] = {HIVE2};
+	up.After(1, 5, Kind::Upgrade, chain, w);
+	KT1_CHECK(up.Find(5) != nullptr && up.Find(5)->target == HIVE3);
+	KT1_CHECK(w.Take({"started 5 10 12 70 140", "state 5 0 2", "suspend 5 1", "state 5 1 0", "chained 5 10"}));
+}
+
+KT1_CASE("ECOR-UP-HIVE-RUNNING", "an order on a running flagged upgrade chains the later step only; an unfinished one is refused (10-082)") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {HIVE1};
+	up.Command(1, HIVE1, UP, false, false, std::nullopt, w);
+	const uint32_t serial = up.Find(1)->serial;
+	w.did.clear();
+	Answer a = up.Command(1, HIVE1, UP, false, false, static_cast<float>(HIVE3), w);
+	KT1_CHECK(!a.allowed && up.Find(1)->serial == serial && up.Find(1)->target == HIVE2);
+	KT1_CHECK(up.Find(1)->chainTo && *up.Find(1)->chainTo == static_cast<float>(HIVE3));
+	KT1_CHECK(w.Take({"chained 1 10"}));
+	a = up.Command(1, HIVE1, UP, false, false, static_cast<float>(HIVE2), w);
+	KT1_CHECK(!a.allowed && up.Find(1)->serial == serial && up.Find(1)->chainTo
+		&& *up.Find(1)->chainTo == static_cast<float>(HIVE3) && w.did.empty());
+	w.units[2] = {HIVE1};
+	up.Command(2, HIVE1, UP, false, false, std::nullopt, w, true);
+	const uint32_t other = up.Find(2)->serial;
+	w.did.clear();
+	a = up.Command(2, HIVE1, UP, false, false, static_cast<float>(HIVE3), w, true);
+	KT1_CHECK(!a.allowed && up.Find(2)->serial == other && up.Find(2)->chainTo
+		&& *up.Find(2)->chainTo == static_cast<float>(HIVE3));
+	KT1_CHECK(w.Take({"chained 2 10"}));
+	w.units[3] = {HIVE1, 0, 0.5f};
+	a = up.Command(3, HIVE1, UP, false, false, static_cast<float>(HIVE2), w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::Unfinished && up.Find(3) == nullptr && w.did.empty());
 }
