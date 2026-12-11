@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Input/Edge.h"
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/Queue.h"
+#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Game/KT1/Core/Input/Rings.h"
 #include "Game/KT1/Core/Input/Split.h"
 
@@ -287,4 +288,10 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 	};
 	KT1_CHECK(!I::LeadEngineer({member(1, 3, false)}));
 	KT1_CHECK(I::LeadEngineer({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)}) == 7);
+}
+
+KT1_CASE("INPUT-WRECK-NAME", "port 10-081: a unit's own wreck is named after its model file") {
+	KT1_CHECK(KT1::Wrecks::OwnWreckName("units/T1_Pgen.s3o") == "pmu_t1_pgen");
+	KT1_CHECK(KT1::Wrecks::OwnWreckName("units/box.dae").empty());
+	KT1_CHECK(KT1::Wrecks::OwnWreckName(".s3o").empty());
 }

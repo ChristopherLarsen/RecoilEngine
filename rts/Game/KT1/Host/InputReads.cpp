@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "InputReads.h"
+#include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include "Game/Camera.h"
 #include "Game/Camera/CameraController.h"
@@ -149,6 +150,25 @@ std::optional<Spot> FeaturePlace(lua_State* L, int id) {
 	const auto* feature = featureHandler.GetFeature(id);
 	if (feature == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
 	return Spot{feature->pos.x, feature->pos.y, feature->pos.z};
+}
+
+std::optional<Rebuild> RebuildOf(lua_State* L, int id, int builder) {
+	const auto* feature = featureHandler.GetFeature(id);
+	const auto* unit = unitHandler.GetUnit(builder);
+	if (feature == nullptr || unit == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
+	std::optional<int> found;
+	for (const auto& [slot, name]: unit->unitDef->buildOptions) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByName(name);
+		if (def == nullptr || def->canmove) continue;
+		const auto placeholder = def->customParams.find("pm_wreck");
+		const bool leaves = Wrecks::OwnWreckName(def->modelName) == feature->def->name ||
+			(placeholder != def->customParams.end() && placeholder->second == feature->def->name);
+		if (!leaves) continue;
+		if (found && *found != def->id) return std::nullopt;   // DESIGN: a shared placeholder wreck names no one structure
+		found = def->id;
+	}
+	if (!found) return std::nullopt;
+	return Rebuild{*found, Spot{feature->pos.x, feature->pos.y, feature->pos.z}, feature->buildFacing};
 }
 
 std::optional<int> DefaultCommand() {

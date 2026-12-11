@@ -184,10 +184,26 @@ private:
 			area = AreaDrag{x, y, *c, std::nullopt};
 			return true;
 		}
+		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
 		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
 		const auto w = key ? At(x, y) : std::nullopt;                   // R1: without the key no marker can be grabbed
 		if (w) drag = Drag{*w, std::nullopt};
 		return w.has_value();
+	}
+	// port 10-081: a repair order on a structure's wreck is the order to build that structure there again
+	bool Rebuild(float x, float y) const {
+		const auto t = Input::TraceAt(x, y);
+		if (t.kind != Input::Hit::Feature) return false;
+		const bool shift = U::Keys().shift;
+		bool given = false;
+		for (const int u: M::Selection()) {
+			const auto r = Input::RebuildOf(L, t.id, u);
+			if (!r) continue;
+			Input::Give(L, {u}, -r->def, {r->at.x, r->at.y, r->at.z, static_cast<float>(r->facing)}, shift ? Input::SHIFT : 0);
+			given = true;
+		}
+		if (given && !shift) Input::Disarm();
+		return given;
 	}
 	std::optional<float> Radius(const AreaDrag& a, float x, float y) const {
 		const auto p = Past(x, y, a.x, a.y, AREA_LEAST) ? Ground(x, y) : std::nullopt;

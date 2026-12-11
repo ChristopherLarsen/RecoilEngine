@@ -47,6 +47,10 @@ Sight SightOf(int unit);                                                    // S
 bool PosInLos(lua_State* L, float x, float y, float z);                     // Spring.IsPosInLos
 bool CanStand(lua_State* L, int def, const Spot& at, bool centreOnly);      // Spring.TestMoveOrder(def, x, y, z, 0, 0, 0, true, false, centreOnly)
 std::optional<Spot> FeaturePlace(lua_State* L, int feature);                // Spring.GetFeaturePosition
+// port 10-081: the build order that puts back the structure whose wreck this is, as this builder can give it; none: the
+// wreck is not seen, or not exactly one structure in the builder's list leaves it
+struct Rebuild { int def = 0; Spot at; int facing = 0; };
+std::optional<Rebuild> RebuildOf(lua_State* L, int feature, int builder);
 
 std::optional<int> DefaultCommand();                                        // Spring.GetDefaultCommand's id
 void Disarm();                                                              // Spring.SetActiveCommand(-1)
