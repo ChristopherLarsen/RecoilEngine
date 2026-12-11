@@ -609,6 +609,12 @@ void CBuilderCAI::SlowUpdate()
 
 			if (c.GetNumParams() == 1 || c.GetNumParams() == 5 || cmd == CMD_GUARD)
 				target = unitHandler.GetUnit(c.GetParam(0));
+			else if (c.GetNumParams() == 4) {
+				// area repair/capture: the area centre and radius stand in for a target
+				targetPos = c.GetPos(0);
+				targetRadius = c.GetParam(3);
+				havePos = true;
+			}
 		} else if (cmd == CMD_RESTORE) {
 			if (c.GetNumParams() >= 4) {
 				work = true;
@@ -619,7 +625,12 @@ void CBuilderCAI::SlowUpdate()
 		} else if (cmd == CMD_RECLAIM || cmd == CMD_RESURRECT) {
 			work = true;
 
-			if (c.GetNumParams() == 1 || c.GetNumParams() == 5) {
+			if (c.GetNumParams() == 4) {
+				// area reclaim/resurrect: the area centre and radius stand in for a target
+				targetPos = c.GetPos(0);
+				targetRadius = c.GetParam(3);
+				havePos = true;
+			} else if (c.GetNumParams() == 1 || c.GetNumParams() == 5) {
 				const int signedId = static_cast<int>(c.GetParam(0));
 
 				if (signedId >= 0) {

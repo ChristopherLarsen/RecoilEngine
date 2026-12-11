@@ -57,4 +57,5 @@ KT1_CASE("ABORTNAV-DROP", "a stopped unloading transport close to its order poin
 	KT1_CHECK(!TransportMayDrop(v, 0, 160, 20, 80, 48));     // too high above the goal
 	KT1_CHECK(!TransportMayDrop(v, 1.0f, 160, 20, 70, 48));  // still moving
 	KT1_CHECK(!TransportMayDrop(v, 0, 170, 20, 70, 48));     // too far from the order point
+	KT1_CHECK(!TransportMayDrop(v, 0, 160, 22, 70, 48));     // too far from the navigator goal
 }

@@ -163,7 +163,7 @@ bool AbortNav::PlayerMessage(const std::string& msg, int player) {
 	while (at < body.size()) {   // DESIGN: the message's ids, comma by comma
 		const size_t comma = body.find(',', at);
 		const std::string one = body.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
-		if (one.empty() || one.find_first_not_of("0123456789") != std::string::npos) return true;   // malformed: handled, nothing done
+		if (one.empty() || one.size() > 9 || one.find_first_not_of("0123456789") != std::string::npos) return true;   // malformed: handled, nothing done (the 9-digit cap keeps atoi in range)
 		ids.push_back(std::atoi(one.c_str()));
 		if (comma == std::string::npos) break;
 		at = comma + 1;
