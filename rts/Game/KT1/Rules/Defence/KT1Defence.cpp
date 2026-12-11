@@ -16,7 +16,7 @@
 //   ProjectileCreated(pro, owner, wd), ProjectileDestroyed(pro), UnitCreated(u, def), UnitDestroyed(u)
 //   Adopt(u, def): a unit made before the gadget (one it has is left alone)
 //   GameFrame(f) -> whether it shot; Take() -> the shots and kills since, as GG.CmbDefence's entries ({ kill = true, ... })
-//   Watched() -> the missile weapon defs; ShareOn(), AbmReady(u) -> step | nothing, SetAbmReady(u, step | nil): spc_silo's table
+//   Watched() -> the missile and flare weapon defs; ShareOn(), AbmReady(u) -> step | nothing, SetAbmReady(u, step | nil): spc_silo's table
 // Determinism: defenders ascending unit id, guns ascending weapon number, missiles ascending projectile id (a tie in distance
 //             takes the lowest id, the Lua's rule too since S22).
 // Doc:        game-build docs/engine/rules/defence.md
@@ -38,6 +38,7 @@
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Objects/SolidObject.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -47,6 +48,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/ObjectDependenceTypes.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -66,6 +68,27 @@ struct Entry { bool kill = false; int32_t unit = NONE, step = 0, target = NONE; 
 
 int32_t Period(float seconds) {   // Lua: math.max(1, math.floor(seconds * FPS + 0.5))
 	return std::max(1, static_cast<int32_t>(std::floor(seconds * static_cast<float>(Core::Rate::StepsPerSecond()) + ROUND)));
+}
+
+// the death dependence a weapon projectile's constructor registers for a target of this kind (DamageWorld::DepType):
+// without it DependentDied never nulls the target when the target dies
+DependenceType TargetDependence(const CWorldObject* o) {
+	if (dynamic_cast<const CSolidObject*>(o) != nullptr) return DEPENDENCE_WEAPONTARGET;
+	if (dynamic_cast<const CWeaponProjectile*>(o) != nullptr) return DEPENDENCE_INTERCEPTTARGET;
+	return DEPENDENCE_NONE;
+}
+
+// how a weapon def's projectile is classified (ReadWeapon and, before Start fills the tables, LuaPasses read it alike)
+struct Look { bool rocket = false, torpedo = false; };
+Look Classify(const WeaponDef& wd) {
+	const auto& cp = wd.customParams;
+	const std::string* look = Param(cp, "fx_plain_class");
+	if (look == nullptr) look = Param(cp, "fx_class");
+	Look l;
+	l.rocket = ParamIs(cp, "targetable", "1")
+		|| (look != nullptr && *look == "missile" && !ParamIs(cp, "below_water_only", "1"));
+	l.torpedo = !l.rocket && look != nullptr && *look == "torpedo";   // REQ CMB-025 v1 R1
+	return l;
 }
 
 class EngineWorld final : public DF::DefenceWorld {
@@ -103,6 +126,11 @@ public:
 		CProjectile* f = projectileHandler.GetProjectileBySyncedID(flare);
 		if (m == nullptr || f == nullptr || !m->weapon) return;
 		CWeaponProjectile* w = static_cast<CWeaponProjectile*>(m);
+		if (CWorldObject* old = w->GetTargetObject()) {   // DamageWorld::SetAim: the old target's dependence goes first
+			w->DeleteDeathDependence(old, TargetDependence(old));
+			w->SetTargetObject(nullptr);
+		}
+		w->AddDeathDependence(f, TargetDependence(f));
 		w->SetTargetObject(f);
 		w->SetTimeToLive(Period(3.05f));   // DESIGN: near the original 3 s; Recoil has no per-shot turn-rate setter, the def's turnrate steers it
 	}
@@ -145,8 +173,14 @@ public:
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {
 		LuaPass p{"Missile defence", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed", "UnitCreated", "UnitDestroyed"}, {}, {}};
-		for (size_t id = 0; id < missiles.size(); ++id)
-			if (missiles[id].known || (id < state.isFlare.size() && state.isFlare[id])) p.shots.push_back(static_cast<int32_t>(id));   // a flare projectile's creation reaches the pass too
+		// the passes are snapshotted at EnsureInit, before Start fills the tables: read the defs themselves
+		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
+		for (int id = 0; id < nw; ++id) {
+			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
+			if (wd == nullptr) continue;
+			const Look look = Classify(*wd);
+			if (look.rocket || look.torpedo || ParamIs(wd->customParams, "flare_lure", "1")) p.shots.push_back(id);
+		}
 		out.push_back(std::move(p));
 	}
 	void RunPass(const std::string&, int frame) override {
@@ -209,13 +243,9 @@ private:
 
 	void ReadWeapon(int id, const WeaponDef& wd) {
 		const auto& cp = wd.customParams;
-		const std::string* look = Param(cp, "fx_plain_class");
-		if (look == nullptr) look = Param(cp, "fx_class");
-		const bool rocket = ParamIs(cp, "targetable", "1")
-			|| (look != nullptr && *look == "missile" && !ParamIs(cp, "below_water_only", "1"));
-		const bool torpedo = !rocket && look != nullptr && *look == "torpedo";   // REQ CMB-025 v1 R1
-		if (rocket || torpedo)
-			missiles[id] = {true, ParamNumber(cp, "prj_health", 1), torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};
+		const Look look = Classify(wd);
+		if (look.rocket || look.torpedo)
+			missiles[id] = {true, ParamNumber(cp, "prj_health", 1), look.torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};
 		if (ParamIs(cp, "flare_lure", "1")) {   // DESIGN: the Aeon flare projectile's lure (07-002); a flare need not defend
 			state.isFlare[id] = true;
 			DF::FlareWeapon& fw = state.flareWeapons[id];
@@ -333,7 +363,7 @@ private:
 		lua_newtable(L);
 		int at = 0;
 		for (size_t id = 0; id < r->missiles.size(); ++id) {
-			if (!r->missiles[id].known) continue;
+			if (!r->missiles[id].known && !(id < r->state.isFlare.size() && r->state.isFlare[id])) continue;   // a flare-only def is watched too
 			lua_pushnumber(L, static_cast<float>(id));
 			lua_rawseti(L, -2, ++at);
 		}
