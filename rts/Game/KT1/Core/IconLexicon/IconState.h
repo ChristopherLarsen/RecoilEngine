@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Column.h"
@@ -56,6 +57,7 @@ struct IconUnitFacts {
 	bool carried = false;              // aboard a transport or carrier: no icon
 	bool paused = false;               // own or allied, held or switched off: the pause badge at every zoom
 	bool stunned = false;              // the stun badge
+	uint8_t underlay = 0;              // script-set strategic underlay kind (UnderlayKindFor); 0: none
 };
 
 struct IconParams {
@@ -84,6 +86,7 @@ Paint PaintFor(const IconConfig& config, RelationMode mode, bool minimap, Relati
 // what a unit shows: past the switch every unit the viewer may see; below it radar-only enemies (not ghosts) alone;
 // a known fake never, a hidden one as any contact
 IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParams& params);
+uint8_t UnderlayKindFor(std::string_view name);   // exact objective underlay names to kinds 1/2/3; else 0
 ContactLayer LayerOf(float height, float groundHeight, const IconViewConfig& view);
 
 // the instance of a unit that shows an icon; false: hidden (a wall below the size limit). cls may be null for a contact

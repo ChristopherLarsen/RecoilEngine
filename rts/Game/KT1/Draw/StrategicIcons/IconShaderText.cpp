@@ -83,6 +83,15 @@ std::string FragmentSource(const IL::IconConfig& config, const std::string& decl
 	                                   + Literal(style.pause_colour[2]) + ")");
 	Replace(source, "@STUN_RGB@", "vec3(" + Literal(style.stun_colour[0]) + ", " + Literal(style.stun_colour[1]) + ", "
 	                                  + Literal(style.stun_colour[2]) + ")");
+	Replace(source, "@UNDERLAY_EXPAND@", Literal(style.underlay_expand));
+	Replace(source, "@UNDERLAY_SCALE@", Literal(style.underlay_scale));
+	Replace(source, "@UNDERLAY_RING@", Literal(style.underlay_ring_px));
+	Replace(source, "@UNDERLAY_PRIMARY_RGB@", "vec3(" + Literal(style.underlay_primary[0]) + ", " + Literal(style.underlay_primary[1]) + ", "
+	                                   + Literal(style.underlay_primary[2]) + ")");
+	Replace(source, "@UNDERLAY_SECONDARY_RGB@", "vec3(" + Literal(style.underlay_secondary[0]) + ", " + Literal(style.underlay_secondary[1]) + ", "
+	                                   + Literal(style.underlay_secondary[2]) + ")");
+	Replace(source, "@UNDERLAY_BONUS_RGB@", "vec3(" + Literal(style.underlay_bonus[0]) + ", " + Literal(style.underlay_bonus[1]) + ", "
+	                                   + Literal(style.underlay_bonus[2]) + ")");
 	return source;
 }
 

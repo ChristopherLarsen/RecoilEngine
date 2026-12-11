@@ -141,6 +141,14 @@ IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParam
 	return (unit.paused && Friendly(unit)) ? IconKind::Badge : IconKind::None;
 }
 
+// the script-set underlay names (SimObjectives' objective types); "" and any other name: no underlay
+uint8_t UnderlayKindFor(std::string_view name) {
+	if (name == "icon_objective_primary") return 1;
+	if (name == "icon_objective_secondary") return 2;
+	if (name == "icon_objective_bonus") return 3;
+	return 0;
+}
+
 ContactLayer LayerOf(float height, float groundHeight, const IconViewConfig& view) {
 	if (height > std::max(groundHeight, 0.0f) + view.contact_air_above) return ContactLayer::Air;
 	if (height < view.contact_sub_below) return ContactLayer::Sub;
@@ -187,8 +195,11 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 		out.flags = static_cast<float>(SHADE_NO_BASE | paused);
 		return true;
 	}
+	const bool underlay = unit.underlay >= 1 && unit.underlay <= 3;   // Full only: Badge returned above, Contact earlier
 	out.flags = static_cast<float>((unit.selected ? SHADE_SELECTED : 0) | (unit.id == params.hovered ? SHADE_HOVERED : 0)
-	                               | (cls->mark ? SHADE_MARK : 0) | paused | (unit.stunned ? SHADE_STUNNED : 0));
+	                               | (cls->mark ? SHADE_MARK : 0) | paused | (unit.stunned ? SHADE_STUNNED : 0)
+	                               | (underlay ? SHADE_UNDERLAY : 0));
+	if (underlay) out.unused[0] = static_cast<float>(unit.underlay);   // spare slot: the shader's par.z
 	out.colour[0] = paint.colour.r;
 	out.colour[1] = paint.colour.g;
 	out.colour[2] = paint.colour.b;

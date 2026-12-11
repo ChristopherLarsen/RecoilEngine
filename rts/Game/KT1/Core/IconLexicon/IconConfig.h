@@ -68,6 +68,12 @@ struct IconStyleConfig {
 	float badge_rise = 6.0f;               // PARITY (icons I-7): px from the icon centre up to the badge centre
 	float pause_colour[3] = {0.86f, 0.12f, 0.10f};   // DESIGN: our own red
 	float stun_colour[3] = {0.98f, 0.84f, 0.16f};    // DESIGN: our own yellow
+	float underlay_scale = 1.04f;        // DESIGN: the script-set underlay's extra scale over the icon scale
+	float underlay_expand = 1.52f;       // DESIGN: the underlay ring's size, x the body box
+	float underlay_ring_px = 2.52f;      // DESIGN: the underlay ring's band, px at scale one
+	float underlay_primary[3] = {0.93f, 0.72f, 0.21f};    // DESIGN: a primary objective's underlay ring
+	float underlay_secondary[3] = {0.25f, 0.65f, 0.93f};  // DESIGN: a secondary objective's underlay ring
+	float underlay_bonus[3] = {0.35f, 0.85f, 0.45f};      // DESIGN: a bonus objective's underlay ring
 	float lod_px[4] = {12.0f, 18.0f, 28.0f, 48.0f};   // DESIGN: pixel sizes from which detail levels 1..4 hold
 	float bar_size[2] = {7.0f, 1.0f};      // DESIGN: one tier bar, px
 	float bar_pitch = 2.0f;                // DESIGN: px between bar centres
@@ -95,6 +101,12 @@ struct IconStyleConfig {
 		s.Field("badge_rise", badge_rise);
 		s.Field("pause_colour", pause_colour);
 		s.Field("stun_colour", stun_colour);
+		s.Field("underlay_scale", underlay_scale);
+		s.Field("underlay_expand", underlay_expand);
+		s.Field("underlay_ring_px", underlay_ring_px);
+		s.Field("underlay_primary", underlay_primary);
+		s.Field("underlay_secondary", underlay_secondary);
+		s.Field("underlay_bonus", underlay_bonus);
 		s.Field("lod_px", lod_px);
 		s.Field("bar_size", bar_size);
 		s.Field("bar_pitch", bar_pitch);
