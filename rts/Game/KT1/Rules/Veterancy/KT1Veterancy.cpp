@@ -42,6 +42,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
@@ -136,6 +137,8 @@ public:
 		const CUnit* x = U(t);
 		if (x != nullptr && x->unitDef != nullptr && x->unitDef->IsTransportUnit())
 			for (const CUnit::TransportedUnit& tu : x->transportedUnits) if (tu.unit != nullptr) out.push_back(tu.unit->id);
+		if (const CFactory* f = dynamic_cast<const CFactory*>(x); f != nullptr && f->curBuild != nullptr && f->curBuild->beingBuilt)
+			out.push_back(f->curBuild->id);                    // port 13-104: a factory's unfinished job counts as its cargo
 		const KT1::Carry* c = KT1::Carry::Find();
 		if (c == nullptr) return;
 		const auto it = c->state.stored.find(t);
