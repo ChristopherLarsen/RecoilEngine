@@ -28,6 +28,8 @@ public:
 	int32_t PeriodOverride(int32_t) override { return NONE; }
 	void Shot(int32_t, int32_t, int32_t m) override { shots.push_back(m); }
 	void Kill(int32_t, int32_t, int32_t m) override { kills.push_back(m); }
+	void Lure(int32_t, int32_t) override {}
+	float Random() override { return 0; }
 };
 
 DefenceState Make() {

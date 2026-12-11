@@ -7,11 +7,11 @@
 // Switch:     mod option kt1_defence = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/defence.lua
 // Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_plain_class / fx_class,
-//             below_water_only, prj_health, targets, interceptor, fire_period
+//             below_water_only, prj_health, targets, interceptor, fire_period, flare_lure / flare_radius / flare_damage
 // Phases:     none: the gadget's call-ins drive it
-// State:      Core/Defence/DefenceState.h: missiles, defenders, the periods shared with the silo missile defence
+// State:      Core/Defence/DefenceState.h: missiles, defenders, flares, the periods shared with the silo missile defence
 // Saved game: Persist::Saved, Core/Defence/DefenceSave.h
-// Writes:     the deletion of a missile that is shot down
+// Writes:     the deletion of a missile that is shot down or flare-killed; a lured missile's new target and lifetime
 // Lua (synced handles only), called by cmb_defence.lua and spc_silo.lua:
 //   ProjectileCreated(pro, owner, wd), ProjectileDestroyed(pro), UnitCreated(u, def), UnitDestroyed(u)
 //   Adopt(u, def): a unit made before the gadget (one it has is left alone)
@@ -40,6 +40,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -97,6 +98,15 @@ public:
 		return u != nullptr ? periods[u->unitDef->id] : NONE;
 	}
 	void Shot(int32_t unit, int32_t step, int32_t missile) override { entries.push_back({false, unit, step, missile, false, 0, 0}); }
+	void Lure(int32_t missile, int32_t flare) override {
+		CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
+		CProjectile* f = projectileHandler.GetProjectileBySyncedID(flare);
+		if (m == nullptr || f == nullptr || !m->weapon) return;
+		CWeaponProjectile* w = static_cast<CWeaponProjectile*>(m);
+		w->SetTargetObject(f);
+		w->SetTimeToLive(Period(3.05f));   // DESIGN: near the original 3 s; Recoil has no per-shot turn-rate setter, the def's turnrate steers it
+	}
+	float Random() override { return gsRNG.NextFloat(); }
 	void Kill(int32_t unit, int32_t step, int32_t missile) override {
 		Entry e{true, unit, step, missile, false, 0, 0};
 		CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
@@ -130,12 +140,13 @@ public:
 
 	void Start() override {
 		ReadDefs();
+		values.stepsPerSecond = Core::Rate::StepsPerSecond();
 		state.shares = true;   // the silo rule's defences share the guns' ready steps
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {
 		LuaPass p{"Missile defence", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed", "UnitCreated", "UnitDestroyed"}, {}, {}};
 		for (size_t id = 0; id < missiles.size(); ++id)
-			if (missiles[id].known) p.shots.push_back(static_cast<int32_t>(id));
+			if (missiles[id].known || (id < state.isFlare.size() && state.isFlare[id])) p.shots.push_back(static_cast<int32_t>(id));   // a flare projectile's creation reaches the pass too
 		out.push_back(std::move(p));
 	}
 	void RunPass(const std::string&, int frame) override {
@@ -179,6 +190,8 @@ private:
 		missiles.assign(nw + 1, MissileDef{});
 		state.weapons.assign(nw + 1, DF::DefenceWeapon{});
 		state.defends.assign(nw + 1, false);
+		state.flareWeapons.assign(nw + 1, DF::FlareWeapon{});
+		state.isFlare.assign(nw + 1, false);
 		for (int id = 0; id < nw; ++id) {
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd != nullptr) ReadWeapon(id, *wd);
@@ -203,6 +216,12 @@ private:
 		const bool torpedo = !rocket && look != nullptr && *look == "torpedo";   // REQ CMB-025 v1 R1
 		if (rocket || torpedo)
 			missiles[id] = {true, ParamNumber(cp, "prj_health", 1), torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};
+		if (ParamIs(cp, "flare_lure", "1")) {   // DESIGN: the Aeon flare projectile's lure (07-002); a flare need not defend
+			state.isFlare[id] = true;
+			DF::FlareWeapon& fw = state.flareWeapons[id];
+			fw.radii[2] = ParamNumber(cp, "flare_radius", 23.5f);   // the outer sphere; the inner radii are not checked
+			fw.damage = ParamNumber(cp, "flare_damage", 205);
+		}
 		const std::string* targets = Param(cp, "targets");
 		const bool roster = targets != nullptr && targets->find("incoming rocket") != std::string::npos;
 		const bool torp = targets != nullptr && targets->find("incoming torpedo") != std::string::npos;
@@ -226,15 +245,22 @@ private:
 	static int LProjectileCreated(lua_State* L) {
 		DefenceRule* r = Self(L);
 		const int wd = luaL_checkint(L, 3);
-		if (r == nullptr || wd < 0 || static_cast<size_t>(wd) >= r->missiles.size() || !r->missiles[wd].known) return 0;
-		const MissileDef& m = r->missiles[wd];
-		const int32_t ally = lua_isnumber(L, 2) ? r->world.AllyTeam(lua_toint(L, 2)) : NONE;
+		if (r == nullptr || wd < 0 || static_cast<size_t>(wd) >= r->state.flareWeapons.size()) return 0;
+		const int32_t owner = lua_isnumber(L, 2) ? lua_toint(L, 2) : NONE;
+		const int32_t ally = lua_isnumber(L, 2) ? r->world.AllyTeam(owner) : NONE;
+		if (r->state.isFlare[static_cast<size_t>(wd)])
+			r->state.FlareCreated(luaL_checkint(L, 1), ally, owner, wd);
+		if (!r->missiles[static_cast<size_t>(wd)].known) return 0;
+		const MissileDef& m = r->missiles[static_cast<size_t>(wd)];
 		r->state.MissileCreated(luaL_checkint(L, 1), ally, m.health, m.kind);
 		return 0;
 	}
 
 	static int LProjectileDestroyed(lua_State* L) {
-		if (DefenceRule* r = Self(L)) r->state.MissileGone(luaL_checkint(L, 1));
+		if (DefenceRule* r = Self(L)) {
+			r->state.MissileGone(luaL_checkint(L, 1));
+			r->state.FlareGone(luaL_checkint(L, 1));
+		}
 		return 0;
 	}
 
