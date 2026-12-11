@@ -50,6 +50,8 @@ constexpr float SAME = 1e-3f;              // DESIGN (ord_pickup.lua): the same 
 constexpr float CLOSER = 0.5f;             // DESIGN (ord_pickup.lua): of the reach, what counts as getting closer
 constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, so that a closed region is always filled
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
+constexpr float FERRY_BOARD_REACH = 2.5f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
+                                           // (the walk's last map unit is a slow creep; 18 s on train-4, 8.1 s against 8 on train-5)
 constexpr float FERRY_STILL = 0.05f;       // DESIGN: elmos a frame; slower than this a ferry transport stands waiting
 
 bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
@@ -404,9 +406,10 @@ void Pickup::Step(int32_t id, int32_t f) {
 	// R3: below the transport, hand over; UI-GAP-024 v6 R7: every unit there in the same step, in job order, so the
 	// loads run back to back instead of one per walk-and-return
 	float handed = 0;
+	const float handReach = Orders::HasFerry(Doors::Now(), id) ? reach * FERRY_BOARD_REACH : reach;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
-		if (d > reach) continue;
+		if (d > handReach) continue;
 		attachDist[c] = d;
 		for (const auto& [tag, o] : Look(*t)) {
 			if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
