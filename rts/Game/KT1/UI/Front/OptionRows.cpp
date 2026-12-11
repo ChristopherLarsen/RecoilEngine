@@ -203,6 +203,13 @@ void QualityRows(Host& host, std::vector<OptionRow>& rows) {
 	auto zoom = Engine("v_zoomswitch", "options.video.zoomswitch", Steps(ZOOM_SWITCH), ZOOM_DEFAULT, "KardashevZoomSwitch", nullptr);
 	zoom.show = Names(ZOOM_SWITCH, 2);       // DESIGN: the last
 	rows.push_back(std::move(zoom));
+	auto sky = Row("v_sky", "options.video.sky", Switch(), Value(true));   // 20-081
+	sky.get = [] { return Value(Video::Int("KardashevSky", 1) != 0); };
+	sky.set = [](const Value& v) { Video::SetInt("KardashevSky", v.Truthy() ? 1 : 0); };
+	rows.push_back(std::move(sky));
+	auto cap = Engine("v_framecap", "options.video.framecap", {Value(0), Value(30), Value(60), Value(120), Value(144)}, 0, "KardashevFrameCap", nullptr);   // DESIGN: frames a second. KT1 lint: allow frame-literal a rate, not a count
+	cap.show = [](const Value& v) { return v.n == 0.0f ? T("options.off") : v.Text(); };
+	rows.push_back(std::move(cap));
 }
 void EffectRows(std::vector<OptionRow>& rows) {
 	for (const auto& e: F::EFFECTS) {

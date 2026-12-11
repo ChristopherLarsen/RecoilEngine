@@ -180,8 +180,8 @@ struct PreviewCommandInput {
 	}
 };
 
-// GEOM.PreviewKinds with the straight ones: fight, patrol, attack, manual fire (UI-150 v3 R4: move draws none)
-inline bool PreviewKind(int id) { return id == 16 || id == 15 || id == 20 || id == 105; }
+// GEOM.PreviewKinds with the straight ones: move, fight, patrol, attack, manual fire (20-051: an armed move shows its path too)
+inline bool PreviewKind(int id) { return id == 10 || id == 16 || id == 15 || id == 20 || id == 105; }
 inline bool PreviewStraight(int id) { return id == 20 || id == 105; }   // ATTACK, MANUALFIRE: never routed
 inline bool Animated(int id) { return id == 15 || id == 16 || id == 39404; }   // Kinds' ANIMATED: patrol, fight, attack-move
 
