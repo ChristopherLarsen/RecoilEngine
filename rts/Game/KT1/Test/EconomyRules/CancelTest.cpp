@@ -178,7 +178,7 @@ KT1_CASE("ECOR-CANCEL-CONFIRM", "a kept item is removed a moment later, with the
 	KT1_CHECK(c.Pending() == 0);
 }
 
-KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned structure site loses progress; a worked one, a factory and a mover do not") {
+KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site or mobile unit loses progress; a worked one and a factory do not") {
 	Cancels c;
 	Fake w;
 	c.Reset(Values(), Inputs());
@@ -194,10 +194,10 @@ KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned structure site loses progress; a wor
 	const UnitId targets[] = {4};
 	c.Decay(targets, w);                                         // the units there already are taken up
 	const float build = 0.5f - 0.125f * 4 / 10;
-	KT1_CHECK(w.Take({"decay 3 45 " + Num(build), "decay 9 0 0"}));
-	KT1_CHECK(c.Abandoned() == 2 && c.Has(Flag::Abandoned, 3) && c.Unfinished() == 7);
+	KT1_CHECK(w.Take({"decay 3 45 " + Num(build), "decay 6 45 " + Num(build), "decay 9 0 0"}));
+	KT1_CHECK(c.Abandoned() == 3 && c.Has(Flag::Abandoned, 3) && c.Unfinished() == 7);
 	c.Decay(targets, w);
-	KT1_CHECK(w.did.size() == 1 && w.units[3].h.health == w.units[3].h.build * 100);   // never above the progress's share
+	KT1_CHECK(w.did.size() == 2 && w.units[3].h.health == w.units[3].h.build * 100);   // never above the progress's share
 	w.did.clear();
 	w.units[1].building = 3;                                     // worked again: no longer abandoned
 	c.Decay(targets, w);

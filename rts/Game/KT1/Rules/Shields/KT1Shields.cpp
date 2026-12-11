@@ -559,6 +559,11 @@ public:
 		out.swap(it->second);
 		look.erase(it);
 	}
+	void NativeSetFraction(int32_t unit, float share) {
+		SH::Shield* s = state.Find(unit);
+		if (s == nullptr || s->def < 0 || static_cast<size_t>(s->def) >= state.defs.size()) return;
+		s->health = share * state.defs[s->def].max;
+	}
 	float NativeTopUp(int32_t unit, float amount) { return SH::TopUp(state, unit, amount, gs->frameNum); }
 	float NativeShelter(int32_t blast, int32_t unit, float damage) { return book.ShelterCalled(state, blast, unit, damage, world); }
 	void NativeFollowUp(int32_t weapon, const float (&p)[3], float radius, float amount, int32_t owner) {
@@ -722,6 +727,7 @@ bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBu
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
 bool Room(int32_t unit, float& room, float& max) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max); }
 float TopUp(int32_t unit, float amount) { return Active() ? ShieldsRule::Live()->NativeTopUp(unit, amount) : 0.0f; }
+void SetFraction(int32_t unit, float share) { if (Active()) ShieldsRule::Live()->NativeSetFraction(unit, share); }
 } // namespace ShieldsApi
 
 KT1_REGISTER_SYSTEM(Shields, 4710, ShieldsRule)

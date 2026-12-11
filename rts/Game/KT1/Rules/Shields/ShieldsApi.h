@@ -21,6 +21,7 @@ bool BubbleDown(int32_t unit);                         // 13-097: the unit has a
 float PersonalHealth(int32_t unit);                    // of a raised shield that is no bubble; 0: none
 bool Room(int32_t unit, float& room, float& max);      // what a raised, damaged shield lacks; false: none
 float TopUp(int32_t unit, float amount);               // what it took
+void SetFraction(int32_t unit, float share);   // a captured shield's charge moves to its successor
 
 // the shield look a unit script shows (ANM-004 v2 R5): the unit's new log events and its health share
 struct LookEvent { int32_t kind; float x, y, z; int32_t frame; };   // kind 1 hit (x, y, z), 2 down, 3 down by collapse

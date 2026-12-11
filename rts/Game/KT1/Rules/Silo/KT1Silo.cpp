@@ -316,6 +316,21 @@ float Store(int unit) {
 	const auto it = r->state.silos.find(unit);
 	return it != r->state.silos.end() ? it->second.store : -1.0f;   // DESIGN: -1 no silo
 }
+float Progress(int unit) {
+	const Silo* r = Silo::Find();
+	if (r == nullptr) return 0.0f;
+	const auto it = r->state.silos.find(unit);
+	return it != r->state.silos.end() ? it->second.prog : 0.0f;
+}
+void Carry(int unit, float store, float progress) {
+	Silo* r = Silo::Find();
+	if (r == nullptr) return;
+	const auto it = r->state.silos.find(unit);
+	if (it == r->state.silos.end()) return;
+	it->second.store = store;
+	it->second.prog = progress;
+	r->Publish(unit);
+}
 } // namespace SiloApi
 
 // ORDER: 4765, after Economy (4620), Shields (4710) and Defence (4730), which it calls
