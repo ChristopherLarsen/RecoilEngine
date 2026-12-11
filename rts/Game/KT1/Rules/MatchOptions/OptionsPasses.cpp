@@ -9,6 +9,7 @@
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -56,11 +57,14 @@ void First(Book& b) {   // game_options.lua: the first step
 	}
 	const auto Option = [&b](const char* id, const char* none) { return Submitted(b, id) ? Shown(b, id) : std::string(none); };
 	const std::optional<std::string> fog = MatchFacts::Given("fog");
+	const bool fogOff = fog && *fog != "1" && *fog != "true";
+	if (fogOff)   // INT-007 fog_mode none: every army sees the whole map and all on it
+		for (int a = 0; a < teamHandler.ActiveAllyTeams(); ++a) losHandler->SetGlobalLOS(a, true);
 	const float truce = MatchFacts::ToNumber(MatchFacts::Given("truce").value_or("")).value_or(0.0f);
 	LOG("[OPTIONS] cap %s, start %s, restrictions %s, surplus %s, locked %s, truce %s s, fog %s", Option("unit_cap", "nil").c_str(),
 		MatchFacts::Given("start_resources").value_or("-").c_str(), MatchFacts::Given("restrictions").value_or("-").c_str(),
 		Option("overflow_default", "nil").c_str(), Option("team_lock", "false").c_str(),
-		MO::Text(MO::Value::Number(truce), b.registry.formatNumber).c_str(), fog && *fog != "1" && *fog != "true" ? "off" : "on");
+		MO::Text(MO::Value::Number(truce), b.registry.formatNumber).c_str(), fogOff ? "off" : "on");
 }
 
 // a restricted unit's upgrade button goes; the build buttons stay, dimmed (bld_reasons)

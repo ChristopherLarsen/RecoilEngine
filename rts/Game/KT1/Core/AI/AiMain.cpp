@@ -193,6 +193,18 @@ void Brain::Census(Team& t, int f) {
 
 // ---------------------------------------------------------------------------- the call-ins
 
+// an army whose players left: set up like one of the start's, from what it owns now
+void Brain::Adopt(int team) {
+	if (!state.started) {
+		state.waiting.insert(team);
+		return;
+	}
+	if (state.teams.count(team) != 0) return;
+	Setup(team);
+	for (const int u : world.TeamUnits(team))
+		if (world.BuildProgress(u) >= 1) UnitFinished(u, world.DefOf(u), team);
+}
+
 void Brain::GameFrame(int f) {
 	const float now = static_cast<float>(f);
 	if (!state.started) {

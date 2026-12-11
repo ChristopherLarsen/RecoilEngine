@@ -12,6 +12,7 @@
 //
 // Differences from the Lua: none intended.
 
+#include "../AI/AiApi.h"
 #include <cctype>
 #include <string>
 #include <vector>
@@ -141,7 +142,10 @@ public:
 			if (u != nullptr) u->ForcedKillUnit(nullptr, false, reclaimed, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the rule has no check mode
 		}
 	}
-	void DestroyAll(int32_t t) override { Kill(t, false, 0); }
+	void DestroyAll(int32_t t) override {
+		RelationsApi::Removing(t);
+		Kill(t, false, 0);
+	}
 	void Depart(int32_t t) override { Kill(t, true, ME::COMMAND); }
 	void KillTeam(int32_t t) override { if (CTeam* team = teamHandler.Team(t)) team->Died(); }
 	void Param(int32_t t, const char* key, const std::string& value) override {
@@ -253,6 +257,8 @@ void MatchEnd::Left() {
 	const std::vector<int32_t> teams(state.inPlay.begin(), state.inPlay.end());
 	for (const int32_t team : teams) {
 		if (state.inPlay.count(team) == 0 || !Commanded(team, false) || Commanded(team, true) || skirmishAIHandler.HasSkirmishAIsInTeam(team)) continue;
+		const std::vector<int32_t> played = AiApi::Teams();
+		if (std::find(played.begin(), played.end(), team) != played.end()) continue;   // the computer already has it
 		bool taken = false;
 		if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
 			for (const int32_t t : state.inPlay)
@@ -261,6 +267,8 @@ void MatchEnd::Left() {
 		if (taken) {
 			RelationsApi::Disconnected(team);
 			LOG("[MCH] army %d left: its allies take control, frame %d", team, gs->GetLuaSimFrame());
+		} else if (AiApi::Takeover(team)) {
+			LOG("[MCH] army %d left: the computer takes it over, frame %d", team, gs->GetLuaSimFrame());
 		} else {
 			Asked(*this).book.Leave(team, gs->GetLuaSimFrame());
 		}

@@ -92,6 +92,7 @@ void Relations::Open() {   // mch_alliance.lua's Initialize
 void Relations::RunPass(const std::string& pass, int f) {
 	if (pass == ALLIANCE) {
 		Enforce();
+		Arrivals(f, GiftMode());
 		if (f % SettleSteps() == 0) Settle(static_cast<float>(GAME_SPEED) / static_cast<float>(SettleSteps()));
 	} else if (pass == DEFEAT) {
 		const size_t before = handed.size();
@@ -173,6 +174,10 @@ void RelationsApi::Abandoned(int32_t team, int32_t f) {
 	const std::string how = MatchOptionsApi::Text("disconnect_share", "keep");
 	if (how == "keep") r->Defeated(team, f, how);
 	else r->Handover({static_cast<float>(f), team, how == "share"}, true);
+}
+
+void RelationsApi::Removing(int32_t team) {
+	if (Relations* r = Relations::Find()) r->Removing(team);
 }
 
 void RelationsApi::Disconnected(int32_t team) {

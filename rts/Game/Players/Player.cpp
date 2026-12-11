@@ -115,6 +115,7 @@ void CPlayer::StartSpectating()
 		if (readMap != nullptr)
 			readMap->BecomeSpectator();
 		unitTracker.Disable();
+		SupComLocalView::Demoted(true); // KT1 hook: MCH-008 allied sight after defeat
 	}
 
 	StopControllingUnit();
@@ -136,6 +137,7 @@ void CPlayer::JoinTeam(int newTeam)
 		gu->spectating           = false;
 		gu->spectatingFullView   = false;
 		gu->spectatingFullSelect = false;
+		SupComLocalView::Demoted(false); // KT1 hook: MCH-008 allied sight after defeat
 		SupComLocalView::Apply(); // supcom: a player of a game with fog of war off keeps the local full view
 
 		CLuaUI::UpdateTeams();

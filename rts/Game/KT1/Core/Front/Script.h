@@ -104,7 +104,7 @@ private:
 	static bool Wired(const std::string& key) {        // read by the match under its plain name; the rest goes on as opt_<key>
 		static const std::set<std::string> keys = {"m1_victory", "start_base", "unit_cap", "start_resources", "restrictions", "surplus",
 			"teams_locked", "truce", "fog", "random_starts", "game_speed", "speed_host_only", "pause", "army_control", "gift_units",
-			"share_on_defeat", "unit_cap_share", "start_mode", "start_spots", "restrict_categories", "restrict_units", "data"};
+			"share_on_defeat", "unit_cap_share", "start_mode", "start_spots", "restrict_categories", "restrict_units", "data", "score"};
 		return keys.contains(key);
 	}
 	static std::string LevelOf(const std::string& level) {

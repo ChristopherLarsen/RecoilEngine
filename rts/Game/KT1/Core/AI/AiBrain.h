@@ -50,6 +50,7 @@ public:
 
 	// the gadget's call-ins
 	void GameFrame(int f);
+	void Adopt(int team);                                       // an army taken over in a running match
 	void UnitFromFactory(int factory, int team);
 	void UnitIdle(int unit, int def, int team);
 	void UnitFinished(int unit, int def, int team);

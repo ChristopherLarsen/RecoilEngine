@@ -5,6 +5,9 @@
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "System/Input/KeyInput.h"
+
+#include <SDL_keycode.h>
 
 #include "lib/lua/include/LuaInclude.h"
 
@@ -130,14 +133,17 @@ private:
 	}
 	void AskGiveUnits(int team) {
 		const auto army = M::Army(team);
-		Call("WG.hudNative.Confirm", {"Give the selected units to " + (army ? army->name : "Army " + std::to_string(team)) + "?",
+		giveQueued = KeyInput::GetKeyModState(KMOD_SHIFT) != 0;   // shift: each unit is given when it gets there
+		Call("WG.hudNative.Confirm", {"Give the selected units to " + (army ? army->name : "Army " + std::to_string(team)) + (giveQueued ? " after their orders?" : "?"),
 			std::string(NAME), std::string("giveunits"), static_cast<float>(team)});
 	}
-	static void GiveUnits(int team) {
+	void GiveUnits(int team) const {
 		std::string list;
 		for (const int id: M::Selection()) list += (list.empty() ? "" : ",") + std::to_string(id);
-		if (!list.empty()) Message("giveunits", std::to_string(team) + ":" + list);
+		if (!list.empty()) Message(giveQueued ? "givequeued" : "giveunits", std::to_string(team) + ":" + list);
 	}
+
+	bool giveQueued = false;
 
 	void Close() {
 		open = false;

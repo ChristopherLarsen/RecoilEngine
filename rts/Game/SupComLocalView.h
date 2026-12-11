@@ -11,6 +11,10 @@
 // orders or messages (unit picking, default commands, the minimap's unit pick, decoy names, allied-only Lua
 // messages) keep using real LOS through OrderFullView(), which is the stock value whenever the local full view is off.
 namespace SupComLocalView {
+	// supcom: a defeated player keeps allied sight only while a human ally still plays; then the full view opens
+	void Demoted(bool defeated); // the local player became a spectator (true) or joined a team (false)
+	void AlliedSight();          // asked again at each army's death
+
 	/// the local client is a player (not a spectator) of a game with fog of war off, and the setting is on
 	bool Active();
 

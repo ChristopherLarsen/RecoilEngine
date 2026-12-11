@@ -3,6 +3,7 @@
 #include "Team.h"
 
 #include "TeamHandler.h"
+#include "Game/SupComLocalView.h"
 #include "GlobalSynced.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/Players/Player.h"
@@ -222,6 +223,7 @@ void CTeam::Died(bool normalDeath)
 	teamHandler.UpdateTeamUnitLimitsOnDeath(teamNum);
 
 	isDead = true;
+	SupComLocalView::AlliedSight(); // KT1 hook: MCH-008 the full view opens when the whole side is out
 }
 
 void CTeam::AddPlayer(int playerNum)

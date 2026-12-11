@@ -18,11 +18,13 @@
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/CommandHooks.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
 #include "Game/KT1/Rules/Relations/RelationsText.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
@@ -30,6 +32,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/Log/ILog.h"
@@ -44,6 +47,8 @@ constexpr const char* NAME = "Relations";
 constexpr int VERSION = 2;                                  // DESIGN: v2 runs the gadgets' call-ins itself
 constexpr const char* NO_ALLY = "only allies can be given units";
 constexpr const char* LOCKED = "teams are locked";
+constexpr const char* OLDOWNER = "kt1_oldowner";            // unit param: the army it is borrowed from, +1; 0 none
+constexpr int FALLBACK_ORDER = 4785;                        // DESIGN: the rule's own place
 
 void SetRelation(int32_t a, int32_t b, bool on) {
 	const int32_t x = teamHandler.AllyTeam(a), y = teamHandler.AllyTeam(b);
@@ -56,6 +61,13 @@ bool BuilderKind(const UnitDef& d) { return d.IsBuilderUnit() || d.builder || d.
 bool CommandUnit(const UnitDef& d) {
 	const auto it = d.customParams.find("command_unit");
 	return it != d.customParams.end() && it->second == "1";
+}
+int32_t OldOwner(const CUnit& u) { return static_cast<int32_t>(Doors::ParamOf(u, OLDOWNER, 0.0f)) - 1; }
+// an ally's gift is a loan: the first owner is remembered through later transfers, and forgotten when the unit is home
+void Lend(CUnit& u, int32_t from, int32_t to) {
+	int32_t owner = OldOwner(u);
+	if (owner < 0 && Relations::Allied(from, to)) owner = from;
+	Doors::Param(u, OLDOWNER, owner < 0 || owner == to ? 0.0f : static_cast<float>(owner + 1));
 }
 } // namespace
 
@@ -81,6 +93,16 @@ void Relations::Start() {
 	notes.clear();
 	handed.clear();
 	FindWalls();
+	CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [](const CUnit* u, const Command& c, Faked) {
+		if (c.GetID() != RL::CMD_GIVE) return Fallback::Pass;
+		Relations* r = Find();
+		if (r == nullptr || u == nullptr || c.GetNumParams() < 1) return Fallback::Done;
+		const int32_t to = static_cast<int32_t>(c.GetParam(0));
+		if (!r->CanGive(*u, u->team, to, MatchOptionsApi::Text("gift_units", "all"))) return Fallback::Done;
+		const auto& list = r->state.arrived;
+		if (std::none_of(list.begin(), list.end(), [u](const RL::Arrived& a) { return a.unit == u->id; })) r->state.arrived.push_back({u->id, to});
+		return Fallback::Keep;
+	});
 	for (const char* need : {"MatchEnd", "Economy"}) {
 		const Rule* r = Registry::Get().Find(need);
 		if (r != nullptr && r->SwitchMode() == Mode::On) continue;
@@ -253,18 +275,17 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 	}
 	for (const int32_t id : units) {
 		CUnit* u = Doors::Unit(id);
-		bool ok = u != nullptr && u->team == giver && mode != "none" && !(mode == "no_builders" && BuilderKind(*u->unitDef))
-			&& !CommandUnit(*u->unitDef)                            // commanders are never given (parity)
-			&& u->captureProgress <= 0                              // ORD-012 R8: not while being captured
-			&& u->GetTransporter() == nullptr;                      // R8: carried units go with their transport
+		bool ok = u != nullptr && CanGive(*u, giver, receiver, mode);
 		std::vector<int32_t> cargo;
 		if (ok) for (const CUnit::TransportedUnit& c : u->transportedUnits) cargo.push_back(c.unit->id);
-		if (ok && UnitCapApi::AtCap(receiver, 1 + static_cast<int>(cargo.size()))) ok = false;   // over the receiver's cap
 		if (ok) {
+			Lend(*u, giver, receiver);
 			Doors::Give(*u, receiver);
 			for (const int32_t c : cargo) {
 				CUnit* x = Doors::Unit(c);
-				if (x != nullptr && x->team != receiver) Doors::Give(*x, receiver);
+				if (x == nullptr) continue;
+				Lend(*x, giver, receiver);
+				if (x->team != receiver) Doors::Give(*x, receiver);
 			}
 			u = Doors::Unit(id);
 			ok = u != nullptr && u->team == receiver;
@@ -274,7 +295,75 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 	return nullptr;
 }
 
+bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode) const {
+	if (u.team != giver || giver == receiver || !Allied(giver, receiver) || Out(giver) || Out(receiver)) return false;
+	if (mode == "none" || (mode == "no_builders" && BuilderKind(*u.unitDef))) return false;
+	if (CommandUnit(*u.unitDef)) return false;                  // commanders are never given (parity)
+	if (u.captureProgress > 0 || u.GetTransporter() != nullptr) return false;   // ORD-012 R8; carried units go with their transport
+	return !UnitCapApi::AtCap(receiver, 1 + static_cast<int>(u.transportedUnits.size()));   // over the receiver's cap
+}
+
+void Relations::QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units) {
+	for (const int32_t id : units) {
+		CUnit* u = Doors::Unit(id);
+		if (u != nullptr && !u->unitDef->IsFactoryUnit() && CanGive(*u, giver, receiver, MatchOptionsApi::Text("gift_units", "all")))
+			Doors::Order(*u, RL::CMD_GIVE, {static_cast<float>(receiver)}, SHIFT_KEY);
+	}
+}
+
+// the units that got to their give order since the last step, and one alert per receiver where the first stands
+void Relations::Arrivals(int32_t f, const std::string& giftMode) {
+	std::vector<RL::Arrived> list;
+	list.swap(state.arrived);
+	std::vector<int32_t> told;
+	for (const RL::Arrived& a : list) {
+		const CUnit* u = Doors::Unit(a.unit);
+		if (u == nullptr) continue;
+		const int32_t giver = u->team;
+		const float x = u->pos.x, z = u->pos.z;
+		std::vector<int32_t> done, refused;
+		GiveUnits(giver, a.to, {a.unit}, giftMode, done, refused);
+		if (done.empty() || std::find(told.begin(), told.end(), a.to) != told.end()) continue;
+		told.push_back(a.to);
+		Ping(giver, "alert", x, z, f);
+	}
+}
+
 // ------------------------------------------------------------------ a defeated army's units (MCH-006)
+void Relations::TakeBack(int32_t team) {
+	for (const int32_t t : Teams()) {
+		if (t == team) continue;
+		for (const int32_t id : Doors::TeamUnits(t)) {
+			CUnit* u = Doors::Unit(id);
+			if (u == nullptr || u->team != t || OldOwner(*u) != team) continue;
+			Doors::Param(*u, OLDOWNER, 0.0f);
+			Doors::Give(*u, team);
+		}
+	}
+}
+
+// parity: units stay with a share, so only the removal of a kept army (or a leaver) ends its loans both ways
+void Relations::Removing(int32_t team) {
+	for (const int32_t t : Teams()) {
+		if (t == team) continue;
+		for (const int32_t id : Doors::TeamUnits(t)) {
+			CUnit* u = Doors::Unit(id);
+			if (u != nullptr && u->team == t && OldOwner(*u) == team) Doors::Kill(*u, false, false);   // it lent them: they die with it
+		}
+	}
+	const std::vector<int32_t> in = MatchEndApi::InPlay();
+	UnitCapApi::Bypass(true);
+	for (const int32_t id : Doors::TeamUnits(team)) {
+		CUnit* u = Doors::Unit(id);
+		if (u == nullptr || u->team != team || std::binary_search(walls.begin(), walls.end(), u->unitDef->id)) continue;
+		const int32_t owner = OldOwner(*u);
+		if (owner < 0 || std::find(in.begin(), in.end(), owner) == in.end()) continue;
+		Doors::Param(*u, OLDOWNER, 0.0f);
+		Doors::Give(*u, owner);                                 // a borrowed unit goes back
+	}
+	UnitCapApi::Bypass(false);
+}
+
 void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
 		for (const int32_t id : Doors::TeamUnits(team)) {
@@ -298,14 +387,30 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand) {
 	if (to < 0 || MatchEndApi::Ending()) return;                // CMD-013 R2: the match is already ending
 	int32_t n = 0;
 	UnitCapApi::Bypass(true);
-	for (const int32_t id : Doors::TeamUnits(p.team)) {
+	if (!p.share) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
+	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
+	if (p.share)                                                // the most valuable first, while the receiver has room
+		std::stable_sort(ids.begin(), ids.end(), [](int32_t a, int32_t b) {
+			const CUnit* x = Doors::Unit(a);
+			const CUnit* y = Doors::Unit(b);
+			return (x != nullptr ? x->unitDef->cost.metal : 0.0f) > (y != nullptr ? y->unitDef->cost.metal : 0.0f);
+		});
+	int32_t over = 0;
+	for (const int32_t id : ids) {
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
+		if (p.share && UnitCapApi::AtCap(to, 0)) {              // PARITY: what is over the receiver's unit cap is destroyed
+			Doors::Kill(*u, false, true);
+			over++;
+			continue;
+		}
+		Doors::Param(*u, OLDOWNER, 0.0f);                       // the new owner has them for good
 		Doors::Give(*u, to);
 		n++;
 	}
 	UnitCapApi::Bypass(false);
+	if (over > 0) LOG("[MCH] %d units over army %d's unit cap destroyed", over, to);
 	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
 	LOG("[MCH] army %d's %d units handed over (%s) to %s %d, frame %d", p.team, n, p.share ? "share" : "neutral",
 		Neutral(to) ? "the neutral army" : "army", to, gs->GetLuaSimFrame());

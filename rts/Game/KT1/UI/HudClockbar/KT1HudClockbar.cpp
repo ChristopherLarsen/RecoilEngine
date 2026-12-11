@@ -45,6 +45,7 @@ protected:
 	void Attach() override {
 		OnClick("cb-slower", [this] { StepSpeed(-1); Draw(); });
 		OnClick("cb-faster", [this] { StepSpeed(1); Draw(); });
+		OnClick("cb-speed", [this] { ResetSpeed(); Draw(); });   // the readout puts the speed back to normal
 		OnClick("cb-pause", [this] { Call("WG.actions.Run", {std::string("pausegame")}); });
 	}
 	void Taken() override {
@@ -64,7 +65,7 @@ protected:
 			for (const auto& k: keyBindings.GetHotkeys(action)) out += (out.empty() ? "" : ", ") + k;
 			return out.empty() ? std::string("none") : out;
 		};
-		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Single player only.";
+		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Click the speed for normal. Single player only.";
 		for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
 			if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", tip);
 		if (auto* bar = HudKit::El("clockbar")) bar->SetAttribute(OWNER, true);
@@ -116,14 +117,20 @@ private:
 	}
 
 	void StepSpeed(int dir) {
+		const auto target = C::NextStep(M::WantedSpeed(), dir);
+		if (target) SetSpeed(*target, dir);
+	}
+	void ResetSpeed() {
+		const float now = M::WantedSpeed();
+		if (now != 1.0f) SetSpeed(1.0f, now < 1.0f ? 1 : -1);
+	}
+	void SetSpeed(float target, int dir) {
 		if (!MayChange()) {
 			LOG("[HUD] game speed change refused: not allowed in this match");
 			return;
 		}
 		const float now = M::WantedSpeed();
-		const auto target = C::NextStep(now, dir);
-		if (!target) return;
-		for (const auto& command: C::Commands(HudKit::Number(*target, "%.14g"), HostOnly())) Command(command);
+		for (const auto& command: C::Commands(HudKit::Number(target, "%.14g"), HostOnly())) Command(command);
 		pending.Start(dir, now);
 	}
 	void Retry(float dt) {

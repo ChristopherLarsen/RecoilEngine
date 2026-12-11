@@ -15,7 +15,8 @@
 
 namespace KT1::Core::Relations {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr int32_t CMD_GIVE = 39408;    // DESIGN: the queued give order; params: the receiving army
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
 
 struct Values {
 	float giftShare = 0, shareDelay = 0, mergeElmos = 0;   // shareDelay: steps
@@ -49,6 +50,11 @@ struct Pending {   // a defeated army's units waiting out the delay
 	template<class A> void Walk(A& a) { a(at, team, share); }
 };
 
+struct Arrived {   // a unit that reached its queued give order, given at the next step
+	int32_t unit = 0, to = 0;
+	template<class A> void Walk(A& a) { a(unit, to); }
+};
+
 struct State {
 	Values values;
 	bool locked = true, enforce = false;
@@ -65,9 +71,10 @@ struct State {
 	std::string signature;
 	std::vector<Pending> pending;
 	std::set<int32_t> queued;
+	std::vector<Arrived> arrived;
 	template<class A> void Walk(A& a) {
 		a(values, locked, enforce, control, offers, never, focus, disconnected, overflow, books, start, lastPing, nextMark, markers, launches, signature,
-			pending, queued);
+			pending, queued, arrived);
 	}
 	bool Offered(int32_t a, int32_t b) const;
 	bool Refuses(int32_t a, int32_t b) const;                     // a takes no offer from b
