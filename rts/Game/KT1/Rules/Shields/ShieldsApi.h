@@ -12,6 +12,8 @@ namespace KT1::ShieldsApi {
 bool Active();
 int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind = "ordinary");   // owner -1: none; a handle
 float Shelter(int32_t blast, int32_t unit, float damage);
+float CrashHit(int32_t unit, const float (&pos)[3], float damage);   // a falling unit strikes an enemy bubble: what it took
+void Nuclear(bool on);                                  // a strategic warhead's damage is being dealt
 // CMB-006 v5 R6, CMB-022 v4: a damage pulse or later stage of an area weapon: a blast of its own, absorbed now; the damage the
 // pulse then deals to the units in its radius is sheltered by it (UnitPreDamaged), not by the shot's first blast
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner);

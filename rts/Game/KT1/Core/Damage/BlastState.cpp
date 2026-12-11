@@ -78,8 +78,8 @@ bool InFlight(const BlastContext& cx, int32_t u, BlastWorld& world) {
 	return p[1] - std::max(world.GroundHeight(p[0], p[2]), 0.0f) > cx.params.inFlightHeight;
 }
 
-void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, const BlastZone& z, const float (&pos)[3], BlastWorld& world) {
-	const int32_t shelter = world.ShieldBlast(pos, z.radius, z.damage, z.damageType, u);
+void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, const BlastZone& z, const float (&pos)[3], float spent, BlastWorld& world) {
+	const int32_t shelter = world.ShieldBlast(pos, z.radius, std::max(0.0f, z.damage - spent), z.damageType, u);
 	const int32_t armourType = z.damageType == NO_TYPE ? cx.armour.TypeIndex("") : z.damageType;
 	std::vector<int32_t> list;
 	world.UnitsInCylinder(pos[0], pos[2], z.radius + cx.params.queryPad, list);   // the engine's order, as the Lua's
@@ -91,7 +91,7 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, const BlastZone
 		const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
 		if (d > z.radius) continue;                                                  // REQ SPC-014 R2; CMB-006 R2
 		const UnitRules* r = cx.damage.Unit(world.UnitDef(v));
-		float amount = z.damage * cx.armour.Mult(r != nullptr ? r->armourClass : NONE, armourType);
+		float amount = std::max(0.0f, z.damage - spent) * cx.armour.Mult(r != nullptr ? r->armourClass : NONE, armourType);
 		if (shelter != NONE) amount = world.Shelter(shelter, v, amount);             // CMB-010 R8
 		auto h = std::find_if(entry.hits.begin(), entry.hits.end(), [v](const BlastVictim& x) { return x.unit == v; });
 		if (h != entry.hits.end()) h->amount += amount;
@@ -101,16 +101,16 @@ void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, const BlastZone
 }
 
 void Blast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], BlastKind kind,
-	int32_t step, BlastWorld& world) {
+	int32_t step, BlastWorld& world, float spent = 0) {
 	const BlastDef* e = cx.blasts.Unit(def);
 	if (e == nullptr || !e->present) return;
 	BlastRecord entry;
 	entry.step = step; entry.unit = u; entry.unitDef = def; entry.team = team; entry.kind = kind;
 	for (int i = 0; i < AXES; ++i) entry.pos[i] = pos[i];
 	entry.radius = e->hasAlso ? std::max(e->zone.radius, e->also.radius) : e->zone.radius;
-	entry.damage = e->zone.damage + (e->hasAlso ? e->also.damage : 0.0f);
-	Zone(entry, cx, u, e->zone, pos, world);
-	if (e->hasAlso) Zone(entry, cx, u, e->also, pos, world);                        // REQ SPC-014 v4 R6: the second zone adds
+	entry.damage = std::max(0.0f, e->zone.damage - spent) + (e->hasAlso ? std::max(0.0f, e->also.damage - spent) : 0.0f);
+	Zone(entry, cx, u, e->zone, pos, spent, world);
+	if (e->hasAlso) Zone(entry, cx, u, e->also, pos, spent, world);                        // REQ SPC-014 v4 R6: the second zone adds
 	if (kind != BlastKind::Death && kind != BlastKind::FallImpact) world.LogBlast(entry);   // giant units only
 	if (s.keepLog) s.log.push_back(entry);
 	s.lastBlast = std::move(entry);
@@ -137,7 +137,7 @@ void Contact(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int3
 	c.set = true; c.step = step; c.from = a.from;
 	for (int i = 0; i < AXES; ++i) c.pos[i] = pos[i];
 	const BlastDef* e = cx.blasts.Unit(def);
-	if (e != nullptr && e->present) Blast(s, cx, u, def, team, pos, BlastKind::FallImpact, step, world);
+	if (e != nullptr && e->present) Blast(s, cx, u, def, team, pos, BlastKind::FallImpact, step, world, a.shielded);
 	world.CrashBurst(pos);                                                           // look (the adapter lifts it)
 	if (pos[1] >= 0 && world.GroundHeight(pos[0], pos[2]) >= 0) world.Scorch(pos);
 }
@@ -393,6 +393,9 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 			if (!world.ValidUnit(u) || world.DeadUnit(u)) { s.airFall[slot] = {}; s.falling.Erase(u); continue; }
 			if (s.airFall[slot].contact != NONE) continue;
 			float p[3];
+			const BlastDef* e = cx.blasts.Unit(world.UnitDef(u));
+			if (s.airFall[slot].shielded == 0 && e != nullptr && e->present && world.Position(u, p))   // once per fall
+				s.airFall[slot].shielded = world.CrashShield(u, p, e->zone.damage);
 			if (world.Position(u, p) && p[1] <= 0 && world.GroundHeight(p[0], p[2]) < 0) {
 				const float at[3] = {p[0], 0.0f, p[2]};
 				Contact(s, cx, u, world.UnitDef(u), s.airFall[slot].team, at, step, world);

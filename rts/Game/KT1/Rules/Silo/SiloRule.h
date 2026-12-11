@@ -78,6 +78,7 @@ private:
 	void Defend(int32_t f, int32_t unit, int32_t after);
 	void Fly(int32_t f);
 	bool FlyOne(int32_t f, int32_t id, Core::Silo::Icpt& i);
+	void KillAircraft(int32_t by, int32_t ally, float ax, float az, float bx, float bz);   // along an interceptor's step
 	void Missiles(int32_t f);
 	void Redirect(int32_t id, Missile& m, int32_t f);
 	void ShotStep(Missile& m, int32_t f) const;

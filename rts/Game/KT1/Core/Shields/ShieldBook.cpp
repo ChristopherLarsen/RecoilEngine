@@ -167,6 +167,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 	}
 	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
 		const Shield* s = v != NONE ? state.Find(v) : nullptr;
+		if (nuclear && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
 		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) { stopped = true; return 0; }
 	}
 	Shield* s = state.Find(h.unit);

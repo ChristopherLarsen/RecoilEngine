@@ -142,6 +142,7 @@ public:
 		c.elmos_per_mu = t.GetFloat("elmos_per_mu", c.elmos_per_mu);
 		c.death_threshold = t.GetFloat("death_threshold", c.death_threshold);
 		c.splash_query_pad = t.GetFloat("splash_query_pad", c.splash_query_pad);
+		c.wall_spill_fraction = t.GetFloat("wall_spill_fraction", c.wall_spill_fraction);
 		if (t.KeyExists("splash_codes")) {
 			const LuaTable codes = t.SubTable("splash_codes");
 			c.splash_codes.clear();
@@ -296,6 +297,8 @@ private:
 			const std::string* code = Param(ud.customParams, "eco_code");
 			u.damageable = dmg == nullptr || *dmg != "0";
 			u.profiled = code != nullptr;
+			if (code != nullptr && code->find("-WALL-") != std::string::npos) u.kind |= KIND_WALL;
+			if (code != nullptr && code->find("-HBOMB-") != std::string::npos) u.kind |= KIND_STRATEGIC_BOMBER;
 			// REQ CMB-007 R1 (death_blast armourOf): cmb_armour_class, else armour_profile, else the default class
 			const std::string* cls = Param(ud.customParams, "cmb_armour_class") ? Param(ud.customParams, "cmb_armour_class") : Param(ud.customParams, "armour_profile");
 			u.armourClass = armour.ClassIndex(cls != nullptr ? *cls : config.default_armour_class);

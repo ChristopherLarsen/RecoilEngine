@@ -124,6 +124,8 @@ public:
 	// shields in a blast (GG.Shields.Blast and Shelter): NONE shelters nobody
 	virtual int32_t ShieldBlast(const float (&pos)[3], float radius, float damage, int32_t damageType, int32_t source) = 0;
 	virtual float Shelter(int32_t shelter, int32_t unit, float amount) = 0;
+	// a falling aircraft inside an enemy bubble strikes it: what the shield took of its crash damage (PORT08-2026-12-11)
+	virtual float CrashShield(int32_t unit, const float (&pos)[3], float damage) { return 0; }
 	virtual void CreditKill(int32_t attacker, float mass) = 0;    // veterancy
 	virtual void CrashTrail(int32_t unit) = 0;                    // look: GG.FxEvents.Crash
 	virtual void CrashBurst(const float (&pos)[3]) = 0;           // look: GG.CombatFx.Forward
@@ -135,6 +137,7 @@ struct AirFallState {
 	int32_t from = NONE;           // the step of the killing hit; NONE: not falling
 	int32_t team = NONE;
 	int32_t contact = NONE;        // the step it met ground or water
+	float shielded = 0;            // crash damage a shield has taken; 0: it struck none
 };
 
 struct CrashKill {

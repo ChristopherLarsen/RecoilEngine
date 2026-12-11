@@ -60,6 +60,7 @@ struct ShieldBook {
 	std::map<BlastKey, Blast> blasts;
 	std::map<std::pair<int32_t, int32_t>, Blast> byShooter;   // (weapon def, attacker or NONE)
 	int32_t blastSeq = 0;
+	bool nuclear = false;   // set while a strategic warhead deals its damage; not saved
 
 	const ShotDef* Shot(int32_t weapon) const {
 		return (weapon >= 0 && static_cast<size_t>(weapon) < shots.size() && shots[weapon].known) ? &shots[weapon] : nullptr;
