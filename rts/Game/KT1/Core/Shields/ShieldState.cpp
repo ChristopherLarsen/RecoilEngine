@@ -312,7 +312,9 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 	for (size_t k = 0; k < state.shields.size(); ++k) {
 		Shield& s = state.shields[k];
 		const ShieldDef& d = state.defs[s.def];
-		if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !Enemy(b.ally, s.unit, world)) continue;
+		// PARITY: a commander's death blast meets every army's structure bubbles and passes mobile ones (PORT08-2026-12-11, 062)
+		const bool met = b.dtype == "death_blast" ? d.structure : Enemy(b.ally, s.unit, world);
+		if (d.kind != Kind::Bubble || !s.up || b.Got(s.unit) || !met) continue;
 		float c[3];
 		if (!Centre(state, s, world, c)) continue;
 		const float dist = Dist3(c, b.x, b.y, b.z);

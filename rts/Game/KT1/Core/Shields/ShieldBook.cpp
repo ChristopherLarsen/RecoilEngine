@@ -121,10 +121,11 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			const ShieldDef& d = state.defs[s.def];
 			float c[3];
 			const bool inNow = Centre(state, s, world, c) && Dist3(at, c) < d.radius;
-			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || (d.kind == Kind::Bubble && !w->area);
+			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || d.kind == Kind::Bubble;   // area shots too (PORT08-2026-12-11, 032)
+			const float amount = w->area ? w->Blast() : w->damage;
 			if (inNow && !p.Inside(s.unit) && s.up && Enemy(p.ally, s.unit, world) && stops) {
-				Absorb(state, s, w->damage, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2)
-				if (d.kind == Kind::Bubble) Spill(state, s, w->damage, w->dtype, step, p.attacker, world);   // R5
+				Absorb(state, s, amount, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2)
+				if (d.kind == Kind::Bubble) Spill(state, s, amount, w->dtype, step, p.attacker, world);   // R5
 				shotWorld.DeleteShot(pro);
 				flying.erase(pro);
 				break;

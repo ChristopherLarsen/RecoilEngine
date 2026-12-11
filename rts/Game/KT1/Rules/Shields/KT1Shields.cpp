@@ -221,6 +221,8 @@ private:
 			d.recharge = ParamNumber(cp, "shd_recharge_time", NONE);
 			d.drainRecharge = ParamNumber(cp, "shd_drain_recharge_time", 0);
 			d.upkeep = ParamNumber(cp, "shd_upkeep_energy", 0);
+			d.paidUpkeep = d.upkeep <= 0 && ParamNumber(cp, "eco_upkeep_energy", 0) > 0;
+			d.structure = ud->IsImmobileUnit();
 			d.spill = ParamNumber(cp, "shd_spill", NONE);
 			if (const std::string* absorb = Param(cp, "shd_absorb")) d.absorb = ShieldsSide::ParseAbsorb(*absorb);
 			const std::string* armour = Param(cp, "cmb_armour_class");
@@ -284,9 +286,9 @@ private:
 		SH::StepInputs in;
 		in.active = u->activated;
 		in.carried = u->GetTransporter() != nullptr;
-		in.upkeepRequested = d.upkeep > 0;
+		in.upkeepRequested = d.upkeep > 0 || d.paidUpkeep;
 		if (in.active && !in.carried && in.upkeepRequested) {
-			Economy::Request(c, u->team, {0.0f, d.upkeep / static_cast<float>(state.stepsPerSecond)}, consumer, s.unit, 0);   // R2, R2b
+			if (d.upkeep > 0) Economy::Request(c, u->team, {0.0f, d.upkeep / static_cast<float>(state.stepsPerSecond)}, consumer, s.unit, 0);   // R2, R2b
 			in.powerFraction = Economy::PowerFraction(c, u->team);
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
