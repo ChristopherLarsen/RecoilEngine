@@ -52,6 +52,8 @@ private:
 	void Beam(int32_t f, Core::Exp::Live& r, const CUnit& u);
 	float MU = 0;
 	int32_t FPS = 1;
+	std::vector<std::pair<int32_t, float>> sinkers;
+	std::vector<int32_t> oneShots;                    // port 13-099: defs with spc_one_shot   // port 13-026: (def, sea floor sink rate, elmos/s), from the defs
 };
 
 } // namespace KT1
