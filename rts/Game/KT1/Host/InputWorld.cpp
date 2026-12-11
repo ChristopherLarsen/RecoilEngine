@@ -25,6 +25,11 @@ namespace KT1::Input {
 static const CUnit* Unit(int id) { return unitHandler.GetUnit(id); }
 static bool InSight(const CUnit* u) { return u != nullptr && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0); }
 
+float BomberHeight(int def) {
+	const auto* d = unitDefHandler->GetUnitDefByID(def);
+	return d != nullptr && d->IsBomberAirUnit() ? d->wantedHeight : 0.0f;
+}
+
 bool CanAttack(int unit, int target) {
 	const CUnit* u = Unit(unit);
 	const CUnit* t = Unit(target);

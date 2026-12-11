@@ -43,6 +43,11 @@ constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailab
 // an armed order's action -> its cursor
 constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpRepairAlly"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}};
 
+constexpr int DOTS = 6;                                  // DESIGN: the aid's dots, and half their size in pixels
+constexpr float DOT = 1.5f, END_DOT = 3.0f;
+const HudDraw::Rgba WET{0.45f, 0.75f, 1.0f, 0.9f};        // DESIGN
+const HudDraw::Rgba HIGH{1.0f, 0.85f, 0.4f, 0.9f};        // DESIGN
+
 class InputCursor final: public InputPanel {
 public:
 	InputCursor(): InputPanel(PanelInfo(NAME, "LuaUI/input/input_cursor.lua (hud_cursor)")) {}
@@ -259,12 +264,52 @@ private:
 			Input::Give(L, M::Selection(), cmd, {static_cast<float>(Input::Carrier(target, HOPS))}, static_cast<unsigned char>(ArgNumber(2)));   // DESIGN: argument place
 			return true;
 		}
+		if (cmd == Input::GUARD || cmd == Input::REPAIR) Unpause(target);
 		if (cmd == Input::CAPTURE && U::Seen(target).def > 0 && Valid(cmd, -1, I::HoverKind::Unit, target) == false)
 			Call("WG.hudAlerts.Raise", {std::string("refused"), std::string("attack"), std::string("Cannot be captured"), std::string("caution")});
 		return false;
 	}
+	// ports 17-073 and 17-065, both off as in the original: dots under the pointer show the water's depth, and the height
+	// a lone selected bomber flies at
+	void Aids() const {
+		const auto choice = Profile("depthcursor");
+		const auto* depth = std::get_if<std::string>(&choice);
+		const bool bomber = ProfileIs("bombercursor", true);
+		if ((depth == nullptr || *depth == "off") && !bomber) return;
+		if (HudKit::OverHud()) return;
+		const auto m = Input::Mouse();
+		const auto g = Input::GroundAt(m.x, m.y);
+		if (!g) return;
+		const float ground = U::Height(g->x, g->z);
+		const int active = U::ActiveId().value_or(0);
+		if (depth != nullptr && ground < 0.0f && (*depth == "on" || (*depth == "building" && active < 0) || (*depth == "commands" && active != 0)))
+			Column(g->x, g->z, ground, 0.0f, WET);
+		if (!bomber) return;
+		const auto selected = M::Selection();
+		const float height = selected.size() == 1 ? Input::BomberHeight(U::Seen(selected.front()).def) : 0.0f;
+		if (height <= 0.0f) return;
+		const float floor = std::max(0.0f, ground);
+		Column(g->x, g->z, floor, floor + height, HIGH);
+	}
+	void Column(float x, float z, float from, float to, const HudDraw::Rgba& colour) const {
+		for (int i = 0; i <= DOTS; ++i) {
+			const auto at = HudSites::OnScreen(x, from + (to - from) * static_cast<float>(i) / DOTS, z);
+			const float h = (i == 0 || i == DOTS ? END_DOT : DOT) * Scale();
+			HudDraw::Rect(colour, {at.x - h, at.y - h, at.x + h, at.y + h});
+		}
+		HudDraw::End();
+	}
+	// port 17-038, off as in the original: assisting a paused structure of mine lets it work again
+	void Unpause(int target) const {
+		if (!ProfileIs("assistunpause", true) || !Input::Allied(target)) return;
+		const auto* d = U::Find(U::Seen(target).def);
+		if (d == nullptr || d->Param("armour_class") != "structure") return;
+		const auto waits = [](const std::vector<U::Order>& o) { return !o.empty() && o.front().id == U::CMD_WAIT_ID; };
+		if (waits(U::Orders(L, target, 1)) || waits(U::FactoryOrders(L, target, 1))) U::Give(L, {target}, U::CMD_WAIT_ID);
+	}
 	// a strategic icon or a radar blip: a light frame round it on screen
 	void Draw() const {
+		Aids();
 		const auto p = mark && mark->box && U::Valid(mark->id) ? HudSites::Place(L, mark->id) : std::nullopt;
 		if (!p) return;
 		const auto at = HudSites::OnScreen(p->x, p->y, p->z);
