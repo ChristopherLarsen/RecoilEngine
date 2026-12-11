@@ -89,6 +89,8 @@ public:
 	static inline BlockType IsBlockedStructure(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread);
 
 	// checks whether an object (collidee) is non-crushable by the given MoveDef
+	/// supcom (04-048): this mover treats that object, a structure, as not there
+	static bool IgnoresStructure(const MoveDef& colliderMD, const CSolidObject* collidee);
 	static bool CrushResistant(const MoveDef& colliderMD, const CSolidObject* collidee);
 	// checks whether an object (collidee) is non-blocking for the given MoveDef
 	// (eg. would return true for a submarine's moveDef vs. a surface ship object)

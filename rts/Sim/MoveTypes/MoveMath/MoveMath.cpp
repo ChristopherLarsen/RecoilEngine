@@ -246,10 +246,18 @@ bool CMoveMath::CrushResistant(const MoveDef& colliderMD, const CSolidObject* co
 	return (collidee->crushResistance > colliderMD.crushStrength);
 }
 
+bool CMoveMath::IgnoresStructure(const MoveDef& colliderMD, const CSolidObject* collidee)
+{
+	// a structure is an immobile unit; wrecks and rocks still block
+	return colliderMD.supcomIgnoreStructures && collidee->immobile && dynamic_cast<const CUnit*>(collidee) != nullptr;
+}
+
 bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::CheckCollisionQuery* collider)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (collider->unit == collidee)
+		return true;
+	if (collider->moveDef != nullptr && IgnoresStructure(*collider->moveDef, collidee))
 		return true;
 	if (!collidee->HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS))
 		return true;

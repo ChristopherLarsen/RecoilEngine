@@ -120,7 +120,8 @@ const std::vector<CameraRow>& CameraRows() {
 		{"cam_pop", "Zoom pop distance", {0.6f, 0.8f, 1.0f, 1.5f, 2.0f, 3.0f}},        // DESIGN
 		{"cam_free", "Free camera: keep turns and tilts (Ctrl+V)", {}},
 		{"cam_lock", "Commander lock: selecting the commander follows it", {}},
-		{"cam_northup", "Return to north up after a turn", {}}};
+		{"cam_northup", "Return to north up after a turn", {}},
+		{"replay_select", "Replays: drag distance before a selection box", {0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 6.0f}}};   // DESIGN
 	return *rows;
 }
 void PushCameraRow(lua_State* L, const CameraRow& r) {

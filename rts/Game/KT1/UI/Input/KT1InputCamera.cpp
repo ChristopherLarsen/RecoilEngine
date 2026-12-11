@@ -29,7 +29,8 @@ constexpr float SPREAD = 1.25f, WITHIN = 0.95f, ENOUGH = 1.29f;                 
 
 struct Row { const char* id; const char* config; bool number; };
 constexpr Row ROWS[] = {{"cam_wheel", "KardashevCamWheelSensitivity", true}, {"cam_pan", "KardashevCamPanSpeed", true},
-	{"cam_rotate", "KardashevCamRotateSpeed", true}, {"cam_invertpan", "KardashevCamInvertPan", false}};
+	{"cam_rotate", "KardashevCamRotateSpeed", true}, {"cam_invertpan", "KardashevCamInvertPan", false},
+	{"replay_select", "KardashevReplaySelectScale", true}};
 
 class InputCamera final: public InputPanel {
 public:

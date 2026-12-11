@@ -5,6 +5,7 @@
 #include "Game/KT1/Audio/Cues/CueAudio.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
+#include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMarks.h"
@@ -16,6 +17,7 @@
 #include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <set>
@@ -36,6 +38,9 @@ constexpr float SUMMARY = 10.0f;           // DESIGN: seconds between the debug 
 constexpr int RIGHT = 16;                  // DESIGN: the order option's coded bit
 constexpr float HUM_REACH = 1500.0f;       // DESIGN (port 02-013): elmos from the camera
 constexpr size_t HUM_MOST = 2;             // DESIGN: structures heard at once
+constexpr float SHARED_ONE = 0.7f;         // DESIGN (port 23-031): a shared loop's loudness for one unit
+constexpr float SHARED_FULL = 8.0f;        // DESIGN: the further units that bring it to full
+constexpr float EXPERIMENTAL = 4.0f;       // DESIGN (port 23-024): the experimentals' tier
 constexpr int AMOVE = 39404;               // DESIGN: the game's attack-move
 constexpr int VOLUME_MOST = 100;           // DESIGN: per cent
 constexpr int PARENTS = 3;                 // DESIGN: a click's element and two above it
@@ -109,6 +114,7 @@ protected:
 			{"callin", "UnitDestroyed", "destroyed", {"strategic.ownsCommanderCue"}},
 			{"callin", "SelectionChanged", "selected"},
 			{"callin", "UnitCommand", "order", {"~6"}},
+			{"callin", "UnitEnteredLos", "seen"},
 			{"callin", "GameStart", "begin"},
 			{"callin", "GameOver", "over"},
 			{"callin", "DrawScreen", "draw"},
@@ -169,6 +175,7 @@ protected:
 		else if (name == "destroyed") Destroyed(ArgBool(0), static_cast<int>(ArgNumber(1)));
 		else if (name == "selected") Selected();
 		else if (name == "order") Order();
+		else if (name == "seen") Spotted(static_cast<int>(ArgNumber(0)));
 		else if (name == "begin") {
 			if ((M::Frame() > 0 || begun) && !FrontEnd()) player.StartAmbience();
 			begun = true;                          // the second one is the match's start
@@ -261,7 +268,7 @@ private:
 	void Destroyed(bool blastOwnsCommanders, int unit) {
 		loops.erase(unit);
 		working.erase(unit);
-		buildNext.erase(unit);
+		spotted.erase(unit);
 		const auto facts = SoundReads::Unit(unit);
 		const int def = static_cast<int>(ArgNumber(2)), team = static_cast<int>(ArgNumber(3));   // DESIGN: argument places
 		const auto* d = U::Find(def);
@@ -373,32 +380,50 @@ private:
 		player.Play("tut_line", {}, o);
 	}
 
-	// a moving unit's loop: short passes, each after the last, until it stops
-	void MoveLoops(float now) {
-		std::vector<int> due;
-		for (const auto& [unit, at]: loops) if (now >= at) due.push_back(unit);
-		for (const int unit: due) {
-			if (!U::Valid(unit)) loops.erase(unit);
-			else loops[unit] = C::NextPass(now, player.Play("move_loop", {unit, 0, -1, {}}).value_or(1.0f));   // DESIGN: a dropped pass
+	// port 23-024: the first sight of each enemy experimental is announced
+	void Spotted(int unit) {
+		if (M::Spectating() || FrontEnd()) return;
+		const auto facts = U::Seen(unit);
+		const auto* d = U::Find(facts.def);
+		const auto u = SoundReads::Unit(unit);
+		if (d == nullptr || !u || M::Allied(facts.team, M::MyTeam())) return;
+		if ((Core::HudQuick::Tier(*d) < EXPERIMENTAL && d->Param("tier") != "S") || !spotted.insert(unit).second) return;
+		Request({"experimental", {}, Audio::AlertPosition{u->at.x, u->at.z}});
+	}
+
+	// port 23-031: units of a kind share one pass of a loop, from the one nearest the camera; its loudness says how many
+	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now) {
+		const auto camera = HudMarks::CameraPos();
+		struct Group { C::Worker near; int count = 0; };
+		std::map<int, Group> kinds;            // by definition
+		for (const int unit: units) {
+			const auto u = SoundReads::Unit(unit);
+			if (!u || !player.Visible(u->at, u->team)) continue;
+			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
+			const float distance = x * x + y * y + z * z;
+			Group& g = kinds[u->def];
+			if (g.count++ == 0 || distance < g.near.distance) g.near = {unit, distance};
+		}
+		for (const auto& [def, g]: kinds) {
+			if (const auto at = next.find(def); at != next.end() && now < at->second) continue;
+			Options o;
+			o.volume = SHARED_ONE + (1.0f - SHARED_ONE) * std::min(1.0f, static_cast<float>(g.count - 1) / SHARED_FULL);
+			if (event == "build_loop")
+				if (const auto* key = player.BuildLoopKey(def)) o.cueKey = *key;
+			next[def] = C::NextPass(now, player.Play(event, {g.near.unit, 0, -1, {}}, o).value_or(1.0f));   // DESIGN: a dropped pass
 		}
 	}
-	// the nearest builders at work in sight are heard
+	// moving units' loops: short passes, each after the last, until they stop
+	void MoveLoops(float now) {
+		std::erase_if(loops, [](const auto& l) { return !U::Valid(l.first); });
+		std::vector<int> moving;
+		for (const auto& [unit, from]: loops) if (now >= from) moving.push_back(unit);
+		Shared(moveNext, moving, "move_loop", now);
+	}
+	// builders at work in sight are heard
 	void BuildLoops(float now) {
-		const auto camera = HudMarks::CameraPos();
-		std::vector<C::Worker> near;
 		std::erase_if(working, [](int unit) { return !SoundReads::Unit(unit); });
-		for (const int unit: working) {
-			const auto u = SoundReads::Unit(unit);
-			if (!player.Visible(u->at, u->team)) continue;
-			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
-			near.push_back({unit, x * x + y * y + z * z});
-		}
-		for (const int unit: C::LoopDue(buildNext, std::move(near), now)) {
-			const auto u = SoundReads::Unit(unit);
-			Options o;
-			if (const auto* key = player.BuildLoopKey(u->def)) o.cueKey = *key;
-			buildNext[unit] = C::NextPass(now, player.Play("build_loop", {unit, 0, -1, {}}, o).value_or(1.0f));   // DESIGN: a dropped pass
-		}
+		Shared(buildNext, {working.begin(), working.end()}, "build_loop", now);
 	}
 
 	// port 02-013: the nearest own structures that run an economy hum while the camera is close
@@ -451,7 +476,9 @@ private:
 	std::vector<Sounds::Voice> lines;
 	std::map<std::string, std::string> captions;
 	std::vector<std::string> steps;            // the tutorial's
-	std::map<int, float> loops, buildNext, idleNext;   // unit -> its next pass
+	std::map<int, float> loops, idleNext;      // unit -> when its loop starts, its next pass
+	std::map<int, float> moveNext, buildNext;  // definition -> the shared loop's next pass
+	std::set<int> spotted;                     // enemy experimentals already announced
 	float idleLook = 0.0f;
 	std::set<int> working, selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause

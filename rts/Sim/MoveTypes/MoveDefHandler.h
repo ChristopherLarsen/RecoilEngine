@@ -208,6 +208,8 @@ struct MoveDef {
 	/// supcom (MOV-009 v7): the slope limit does not apply in a slope cell that reaches under the water surface
 	/// (movedefs key supcom_shore_slope; inside the checksummed range, so the path cache follows it)
 	bool supcomShoreSlope = false;
+	/// supcom (04-048): the footprint paths and moves as if structures were not there (movedefs key supcom_ignore_structures)
+	bool supcomIgnoreStructures = false;
 	bool flowMapping = true;
 #pragma pack(pop)
 };

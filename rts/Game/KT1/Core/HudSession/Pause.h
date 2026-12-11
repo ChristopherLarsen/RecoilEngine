@@ -7,6 +7,7 @@
 
 #include "../HudKit/Format.h"
 
+#include <deque>
 #include <limits>
 #include <map>
 #include <optional>
@@ -52,6 +53,39 @@ inline float DropGrace(const std::string& option) {
 struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = false, dead = false; };
 struct ConnectionPage { std::string rml; int lagging = 0; std::vector<bool> canDrop; };
 
+// one peer's recent samples, oldest first: the dialog's graph and its figures (24-017)
+struct PingHistory {
+	static constexpr size_t SAMPLES = 60;   // DESIGN: half a minute at the dialog's refresh
+	std::deque<float> ping;                 // seconds; SILENT_S or more: that sample was silent
+	float longest = 0.0f;                   // the longest silence seen, seconds
+	void Add(float seconds) {
+		ping.push_back(seconds);
+		if (ping.size() > SAMPLES) ping.pop_front();
+	}
+	std::string Rml() const {
+		constexpr float TALL = 18.0f, TOP_S = 0.5f;   // DESIGN: bar height in dp, the ping that fills it
+		std::string bars;
+		float low = 0.0f, high = 0.0f, sum = 0.0f;
+		int heard = 0, quiet = 0;
+		for (const float p: ping) {
+			const bool silent = p >= SILENT_S;
+			const int tall = silent ? static_cast<int>(TALL) : std::max(1, static_cast<int>(std::min(p / TOP_S, 1.0f) * TALL));
+			bars += HudKit::Fmt("<span style=\"display: inline-block; width: 2dp; height: %ddp; background-color: %s;\"></span>", tall, silent ? "#d05050" : "#70b070");
+			if (silent) { ++quiet; continue; }
+			low = heard == 0 ? p : std::min(low, p);
+			high = std::max(high, p);
+			sum += p;
+			++heard;
+		}
+		constexpr float MS = 1000.0f;   // DESIGN: milliseconds
+		const auto ms = [](float s) { return static_cast<int>(std::floor(s * MS)); };
+		return "<div class=\"cn-graph\">" + bars + "</div><div class=\"cn-stats\">"
+			+ HudKit::Fmt("ping %d / %d / %d ms (low, mean, high), silent %d of %d samples, longest %d s",
+				ms(low), ms(heard == 0 ? 0.0f : sum / heard), ms(high), quiet, static_cast<int>(ping.size()), static_cast<int>(longest))
+			+ "</div>";
+	}
+};
+
 class Connection {
 public:
 	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace) {
@@ -65,6 +99,9 @@ public:
 			if (silent) seconds = now - since.try_emplace(c.id, now).first->second + SILENT_S;
 			else since.erase(c.id);
 			const bool drop = silent && seconds >= grace;
+			auto& past = history[c.id];
+			if (c.active) past.Add(c.ping);
+			past.longest = std::max(past.longest, seconds);
 			page.lagging += silent;
 			page.canDrop.push_back(drop);
 			const std::string state = !c.active ? "<span class=\"cn-gone\">not connected</span>"
@@ -72,14 +109,18 @@ public:
 				: HudKit::Fmt("%d ms", static_cast<int>(std::floor(c.ping * 1000.0f)));   // DESIGN: milliseconds
 			page.rml += "<div class=\"cn-row\"><span class=\"cn-name\">" + HudKit::Esc(c.name) + (c.dead ? " (defeated)" : "")
 				+ "</span><span class=\"cn-state\">" + state + "</span>"
-				+ (c.active ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\">Drop</span>", drop ? "" : " disabled", row) : std::string()) + "</div>";
+				+ (c.active ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\">Drop</span>", drop ? "" : " disabled", row) : std::string()) + "</div>" + past.Rml();
 		}
 		return page;
 	}
-	void Clear() { since.clear(); }
+	void Clear() {
+		since.clear();
+		history.clear();
+	}
 
 private:
 	std::map<int, float> since;       // player -> first seen silent
+	std::map<int, PingHistory> history;
 };
 
 } // namespace KT1::Core::HudSession

@@ -149,6 +149,8 @@ public:
 	Value outside = Value::Table();     // the HUD's and the sound's option rows, the HUD's scale
 	bool overlay = false;               // over a running match
 	int firstRunPage = 0;               // the page the first run opens at; 0: its own choice
+	bool roomHost = false;              // we host a lobby room that is waiting
+	std::string togetherFile, togetherPath;   // a replay that room is to watch together (25-013)
 
 	std::string lobbyClass = "warn", lobbyBadge, lobbyText;   // the lobby's state on the menu
 

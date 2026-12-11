@@ -17,6 +17,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <filesystem>
 
 namespace KT1::Front {
 namespace {
@@ -115,6 +116,7 @@ public:
 		if (access == "SetLabel" && given != nullptr && args.size() > 1) SetLabel(*given, args[1].Text());
 		if (access == "RenameDialog" && given != nullptr) Rename(*given);
 		if (access == "Watch" && given != nullptr) Watch(*given);
+		if (access == "CopyAs" && given != nullptr && args.size() > 1) CopyAs(*given, args[1].Text());
 		if (access == "Rendered") Render();
 		if (access == "Focused" && !th.focus.empty()) return {Value(th.focus)};
 		return {};
@@ -293,11 +295,15 @@ private:
 		t += "<div class=\"th-glass rp-detail\">" + Detail(r) + "<div class=\"th-warn rp-why\" id=\"rp-why\">" + Esc(why) + "</div></div><div class=\"rp-foot\">";
 		t += th.Btn("rp-back", T("replays.back"), "cta") + "<div class=\"rp-right\">";
 		t += th.Btn("rp-rename", T("replays.rename"), r != nullptr ? "cta" : "cta disabled");
+		t += th.Btn("rp-copy", T("replays.copy"), r != nullptr ? "cta" : "cta disabled");
 		t += th.Btn("rp-delete", T("replays.delete"), r != nullptr ? "cta" : "cta disabled");
+		if (host.roomHost) t += th.Btn("rp-together", T("replays.together"), r != nullptr && why.empty() ? "cta" : "cta disabled");
 		t += th.Btn("rp-watch", T("replays.watch"), r != nullptr && why.empty() ? "cta primary" : "cta disabled") + "</div></div>" + Theme::Layer() + "</div>";
 		host.screen.On("rp-watch", [this] { if (const auto* s = Selected(); s != nullptr && Cannot(*s).empty()) Watch(*s); });
 		host.screen.On("rp-delete", [this] { if (const auto* s = Selected()) Delete(*s); });
 		host.screen.On("rp-rename", [this] { if (auto* s = Selected()) Rename(*s); });
+		host.screen.On("rp-together", [this] { if (const auto* s = Selected(); s != nullptr && Cannot(*s).empty()) Together(*s); });
+		host.screen.On("rp-copy", [this] { if (const auto* s = Selected()) Copy(*s); });
 		host.screen.On("rp-back", [this] { host.Back(); });
 		host.screen.Html(t);
 		th.Apply();
@@ -320,18 +326,39 @@ private:
 		host.Remember("replayNames", labels);
 		host.Echo("replay label " + r.name + " = " + (r.label.empty() ? "nil" : r.label));
 	}
+	// the recording written again beside itself, under the name given; no file is overwritten
+	void CopyAs(const Replay& r, const std::string& text) {
+		std::string name;
+		for (const char c: F::BuildStamp::Trim(text).substr(0, LABEL))
+			name += std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' ? c : '_';
+		if (name.empty()) return;
+		const std::filesystem::path from = dataDirsAccess.LocateFile(r.file);
+		std::error_code error;
+		const bool copied = std::filesystem::copy_file(from, from.parent_path() / (name + ".sdfz"), error);
+		host.Echo("replay copy " + r.name + " to " + name + (copied ? " true" : " nil (" + error.message() + ")"));
+		host.Toast(T(copied ? "replays.copied" : "replays.copy_failed"), OPENING);
+		sel = 0;
+		Scan();
+	}
 	void Rename(const Replay& r) {
+		AskName("replays.rename_title", "replays.rename_prompt", "replays.rename", r.name, r.label, [this](Replay& target, const std::string& text) { SetLabel(target, text); });
+	}
+	void Copy(const Replay& r) {
+		AskName("replays.copy_title", "replays.copy_prompt", "replays.copy", r.name, "", [this](Replay& target, const std::string& text) { CopyAs(target, text); });
+	}
+	void AskName(const char* title, const char* prompt, const char* button, const std::string& name, const std::string& initial, std::function<void(Replay&, const std::string&)> done) {
 		Dialog d;
-		d.title = T("replays.rename_title");
-		d.html = "<div class=\"fe-dlg-text\">" + T("replays.rename_prompt") + "</div><input id=\"rp-name\" class=\"fe-in\" type=\"text\" maxlength=\"40\" value=\"\"/>";
-		d.buttons.push_back({.label = T("replays.rename"), .primary = true, .fn = [this] { Render(); }, .before = [this, name = r.name] {
+		d.title = T(title);
+		d.html = "<div class=\"fe-dlg-text\">" + T(prompt) + "</div><input id=\"rp-name\" class=\"fe-in\" type=\"text\" maxlength=\"40\" value=\"\"/>";
+		d.buttons.push_back({.label = T(button), .primary = true, .fn = [this] { Render(); }, .before = [this, name, done] {
 			auto* e = host.El("rp-name");
-			if (auto* target = Named(name)) SetLabel(*target, e == nullptr ? std::string() : std::string(e->GetAttribute<Rml::String>("value", "")));
+			const auto text = e == nullptr ? std::string() : std::string(e->GetAttribute<Rml::String>("value", ""));
+			if (auto* target = Named(name)) done(*target, text);
 			return true;
 		}});
 		d.buttons.push_back({.label = T("replays.cancel"), .cancel = true});
 		host.Open(std::move(d));
-		host.TextInput("rp-name", r.label, [](const std::string&) {});
+		host.TextInput("rp-name", initial, [](const std::string&) {});
 		auto* input = host.El("rp-name");
 		Listen(input, "change", [this](Rml::Event& e) {
 			if (!e.GetParameter("linebreak", false)) return;
@@ -339,6 +366,12 @@ private:
 			host.DialogKey(Key::ENTER);
 		});
 		if (input != nullptr) input->Focus();
+	}
+	// back to the room, which starts it for everyone
+	void Together(const Replay& r) {
+		host.togetherFile = r.file;
+		host.togetherPath = Path(r.file);
+		host.Go("lobby");
 	}
 	void Watch(const Replay& r) {
 		host.Echo("watching replay " + r.name);
