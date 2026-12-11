@@ -717,7 +717,9 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 
 	const bool airTarget = (target != nullptr && target->IsInAir());
 
-	// MOV-016 v10: on the bomb pass the break-off lengths stretch by their multiples, flown at the pass speed
+	// MOV-016 v10: on the bomb pass the break-off trigger and flown distance stretch by their multiples, at the pass speed
+	// (the near-new-target check below stays unscaled: the stretched distance alone would exceed the engage distance, so
+	// scaling that check would break off on every approach instead of only on a target already close)
 	const bool bomber = BomberActive();
 	const float effTrigger = KT1::Core::AirAttack::BomberScale(breakOffTrigger, bomberTriggerMult, bomber);
 	const float effDist = KT1::Core::AirAttack::BomberScale(breakOffDist, bomberDistMult, bomber);
@@ -747,7 +749,7 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 	if (decide) {
 		const bool breakOff =
 			(combatState == ACS_COMBAT && dist < effTrigger) ||
-			(breakOffNearNew && combatState == ACS_NONE && hdist < effDist) ||
+			(breakOffNearNew && combatState == ACS_NONE && hdist < breakOffDist) ||
 			(combatState == ACS_NORMAL_TURN && hdot < 0.0f) ||
 			(turnFrames > SUSTAINED_TURN_FRAMES);
 
