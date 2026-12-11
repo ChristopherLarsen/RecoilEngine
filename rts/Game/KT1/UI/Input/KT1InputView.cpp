@@ -21,8 +21,8 @@ namespace M = HudMatch;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "InputView";
-constexpr float GLIDE = 0.3f;             // DESIGN: seconds
-constexpr int SLOTS = 4;                  // DESIGN: bookmarks
+constexpr float GLIDE = 0.3f;             // DESIGN: seconds, camera back
+constexpr int SLOTS = 10;                 // parity plan 2 C-9: bookmarks
 constexpr size_t BACK = 10, LIST = 20;    // DESIGN: kept states
 constexpr float KEY_SHIFT_L = 1073742049.0f, KEY_SHIFT_R = 1073742053.0f;       // DESIGN: the key codes, as Lua's numbers hold them
 constexpr int SEGMENTS = 72;              // DESIGN: of a ring
@@ -55,6 +55,7 @@ protected:
 			{"step", "", ""},
 			{"action", "wideview", "wide"},
 			{"action", "camback", "back"},
+			{"action", "cam_recall_prev", "previous"},
 			{"action", "cam_listadd", "listadd"},
 			{"action", "cam_listnext", "listnext"},
 			{"action", "ranges", "ranges", {"inputView.Filters"}},
@@ -81,7 +82,9 @@ protected:
 			{"api", "hudCamera.QueuedInHold", "queued"},
 		}};
 		static const char* const places[SLOTS][3] = {{"cam_recall_1", "cam_save_1", "=1"}, {"cam_recall_2", "cam_save_2", "=2"},   // DESIGN: the actions' names
-			{"cam_recall_3", "cam_save_3", "=3"}, {"cam_recall_4", "cam_save_4", "=4"}};
+			{"cam_recall_3", "cam_save_3", "=3"}, {"cam_recall_4", "cam_save_4", "=4"}, {"cam_recall_5", "cam_save_5", "=5"},
+			{"cam_recall_6", "cam_save_6", "=6"}, {"cam_recall_7", "cam_save_7", "=7"}, {"cam_recall_8", "cam_save_8", "=8"},
+			{"cam_recall_9", "cam_save_9", "=9"}, {"cam_recall_10", "cam_save_10", "=10"}};
 		for (const auto& [recall, save, n]: places) {
 			out.doors.push_back({"action", recall, "recall", {n}});
 			out.doors.push_back({"action", save, "save", {n}});
@@ -121,10 +124,14 @@ protected:
 		if (name == "restore") Restore(ArgString(0));
 		else if (name == "wide") Wide();
 		else if (name == "back") Back();
+		else if (name == "previous") Previous();
 		else if (name == "remember") Remember();
 		else if (name == "save") slots[Slot()] = Now();
 		else if (name == "recall") {
-			if (const auto found = slots.find(Slot()); found != slots.end()) Jump(found->second);
+			if (const auto found = slots.find(Slot()); found != slots.end()) {
+				previous = Now();
+				Jump(found->second);
+			}
 		} else if (name == "listadd") {
 			list.push_back(Now());
 			if (list.size() > LIST) list.erase(list.begin());
@@ -165,24 +172,33 @@ private:
 		if (history.size() > BACK) history.erase(history.begin());
 	}
 	void Go(const State& state) const { Input::SetCamera(state, Glide(GLIDE)); }
+	// C-9: a saved view at once, then (outside the free camera) its turn eases back to north and the zoom's angle, as
+	// the original's restore
+	void SetView(State state) const {
+		if (M::CameraState().name == "kardashev" && !Truthy("cam_free")) state["revert"] = 1.0f;
+		Input::SetCamera(state, 0.0f);
+	}
 	void Jump(const State& state) {
 		Remember();
-		Go(state);
+		SetView(state);
 	}
 	void Back() {
 		if (history.empty()) return;
 		Go(history.back());
 		history.pop_back();
 	}
-	// the zoom's own full-map view: its distance, angle and fov at the far end
+	// C-9: back to the view before the last bookmark recall, once
+	void Previous() {
+		if (previous.empty()) return;
+		Remember();
+		SetView(std::exchange(previous, {}));
+	}
+	// C-9: the whole playable area at once (north up, the far angle, its middle, the furthest zoom); again, the view before
 	void Wide() {
-		if (!wide.empty()) return Go(std::exchange(wide, {}));
+		if (!wide.empty()) return SetView(std::exchange(wide, {}));
 		wide = Now();
 		Remember();
-		if (M::CameraState().name == "kardashev") {
-			Steer({{"track", 0.0f}});
-			return Steer({{"zoomTo", Field(wide, "dMax")}});
-		}
+		if (M::CameraState().name == "kardashev") return Input::SetCamera({{"wide", 1.0f}}, 0.0f);
 		constexpr float OUT = 1.15f, DOWN = 2.677f;         // DESIGN: the stock camera's
 		const auto map = Input::MapSize();
 		auto c = wide;
@@ -217,6 +233,7 @@ private:
 		history.clear();
 		list.clear();
 		wide.clear();
+		previous.clear();
 		ranges = false;
 		at = 0;
 		std::istringstream in(text);
@@ -403,7 +420,7 @@ private:
 
 	std::map<int, State> slots;
 	std::vector<State> history, list;
-	State wide;
+	State wide, previous;
 	size_t at = 0;
 	bool ranges = false, queued = false, held = false, shiftWas = false;
 	int armed = 0;

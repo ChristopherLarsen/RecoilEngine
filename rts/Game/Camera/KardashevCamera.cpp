@@ -3,18 +3,24 @@
 // supcom: our own camera controller (Kardashev Type One; owner decision 2026-10-29), beside the stock CSpringController,
 // which stays untouched and selectable (springsetting KardashevCamera = 0, or CamModeName = "spring").
 //
-// The view is a focus on the ground or water surface, a heading, and a zoom position u: 0 at the closest view, 1 at the
-// view that frames the whole playable area, in log distance (every wheel notch moves u by the same amount). The angle
-// below the horizon and the vertical field of view follow u on one strictly monotonic curve: low and oblique close in,
-// almost straight down far out. Only the zoom eases (exponentially, in u); pan, rotation and tilt are direct. A manual
-// tilt holds its angle through zooming until a reset. Zooming in goes toward the focus; zooming out keeps the ground under
-// the pointer on its screen spot, and over the top of the range slides the focus to the middle of the playable area.
-// Tracking follows a unit's drawn (interpolated) position, or its transport's; the lock does the same for one unit (the
-// player's commander, set by Lua) while it is selected. Lua reads and drives it through Spring.Get/SetCameraState (keys
-// in GetState and SetState below). Display only: nothing here touches the simulation.
+// The view is a focus on the ground or water surface, a heading, and a zoom: the visible ground width at the focus
+// (parity plan 2, C-1). Its place in the range, u, runs 0 at the closest zoom to 1 at the furthest, in log zoom (every
+// wheel notch moves u by the same amount). The angle below the horizon and the horizontal field of view follow u on one
+// curve: low, oblique and wide close in, almost straight down far out; the eye distance follows from the width and the
+// fov. Only the zoom eases (in log space, a rate with a floor, so it lands with no jump). Zooming in scales the focus
+// toward the ground under the pointer by each frame's zoom ratio; zooming out has no anchor and the focus limit draws the
+// view to the middle of the playable area. The look key turns and tilts the view (only below a zoom, or in the free
+// camera); letting it go turns the view back to north and the zoom's own angle at a fixed rate, unless the free camera
+// keeps it. Tracking follows a unit's drawn (interpolated) position, or its transport's; the lock does the same for one
+// unit (the player's commander, set by Lua) while it is selected. Lua reads and drives it through
+// Spring.Get/SetCameraState (keys in GetState and SetState below). Display only: nothing here touches the simulation.
+//
+// Parity plan 2 (Planning/docs/plans/parity/PARITY-PLAN-2-CAMERA-ZOOM.md) describes the original's behaviour this follows;
+// the numbers come from the data set (gamedata/camera_values), never equal to the original's.
 
 #include "KardashevCamera.h"
 #include "Game/Camera/SupComCamFar.h"
+#include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/Input/CameraPan.h"
 #include "Game/KT1/Core/Input/Edge.h"
 
@@ -49,8 +55,8 @@ CONFIG(bool,  KardashevCamInvertPan).defaultValue(false).description("supcom: Ka
 CONFIG(float, KardashevCamEdgeBand).defaultValue(KT1::Core::Input::BAND_PX).minimumValue(1.0f).maximumValue(100.0f).description("supcom: KardashevCamera edge scroll within this many pixels of the screen border.");
 
 // The fixed numbers of the camera. DESIGN (2026-10-29): chosen by us and tuned by feel and screenshots (docs/ui/camera.md
-// in the game repository); no outside numbers. The numbers the game tunes (proportions and pacing: limits, the curve, the
-// wheel step, the glide, pan speeds, terrain clearance) are CKardashevCamera::Feel in the header, settable from Lua.
+// in the game repository). The numbers the game tunes (proportions and pacing: limits, the curve, the wheel step, the
+// glide, pan speeds, rotation, the pop) are CKardashevCamera::Feel in the header, settable from Lua.
 namespace kcam {
 	constexpr float KEY_ZOOM         = 8.0f;                    // zoom keys: notches per second
 	constexpr float KEY_ZOOM_FAST    = 2.5f;                    // Shift on the zoom keys
@@ -59,43 +65,31 @@ namespace kcam {
 	constexpr float TILT_DRAG        = 90.0f * math::DEG_TO_RAD; // modifier+drag over the screen's height
 	constexpr float KEY_TILT         = 1.0f;                    // modifier+keys (rad/s)
 	constexpr float RELEASE_BAND     = 2.5f * math::DEG_TO_RAD; // a set angle this close to the curve's is the curve's
-	constexpr float ELEV_MIN         = 3.0f * math::DEG_TO_RAD; // tilt limit near the horizon
-	constexpr float ELEV_MAX         = 88.0f * math::DEG_TO_RAD; // tilt limit near straight down
+	constexpr float ELEV_MAX         = 88.0f * math::DEG_TO_RAD; // terrain clearance steepens up to here
+	constexpr float TURNED           = 1e-3f;                   // a heading further than this (rad) from north is a turn
 	// rotation
 	constexpr float ROT_DRAG         = 1.0f;                    // turns per screen width of modifier+drag
 	constexpr float KEY_ROT          = 1.5f;                    // modifier+keys (rad/s)
-	constexpr float DEFAULT_HEADING  = 0.0f;                    // the reset heading (north up)
 	// pan
-	constexpr float PIN_U            = 0.999f;                  // from here the zoom counts as the farthest (the focus limits)
+	constexpr float PIN_U            = 0.999f;                  // from here the zoom counts as the farthest (the inset limits)
 	constexpr float PAN_TOL          = 1.0f;                    // a focus set further than this (elmos) is a move (ends tracking)
 	// terrain
 	constexpr int   CLEAR_SAMPLES    = 16;
 	constexpr float CLEAR_STEP       = 1.0f * math::DEG_TO_RAD; // over a hill the view steepens in steps of this
-	// tracking
 	// keys
 	constexpr float START_U          = 0.55f;                   // the view before anything sets one
-	constexpr float POP_U            = 0.12f;                   // zoom pop: the close view at the pointer
-	constexpr float POP_SPLIT        = 0.5f;                    // zoom pop goes close above this u, else to the full map
-	constexpr float POP_GLIDE        = 0.3f;                    // zoom pop and reset glides (s)
+	constexpr float POP_GLIDE        = 0.3f;                    // the reset key's glide (s)
+	constexpr float ELMOS_A_UNIT     = KT1::Core::Input::ELMOS_A_UNIT;
 }
 
 namespace {
+	namespace CI = KT1::Core::Input;
+
 	// 2 (deselected) and 6 (lost from sight) are retired (wheel-zoom 2026-10-31): tracking is a latched follow
 	enum TrackEnd { END_NONE = 0, END_PAN = 1, END_DIED = 3, END_KEY = 4, END_SCRIPT = 5 };
 
 	float Smooth(float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
 	float Shape(float u, float shape) { u = std::clamp(u, 0.0f, 1.0f); return (1.0f - shape) * u + shape * Smooth(u); }
-
-	// the view's axes for elevation e and ground heading h: forward D, right R (on the ground), up U (as CCamera's)
-	struct Basis {
-		float3 D, R, U;
-		Basis(float e, const float3& h) {
-			const float ce = std::cos(e), se = std::sin(e);
-			D = float3(ce * h.x, -se, ce * h.z);
-			R = float3(-h.z, 0.0f, h.x);
-			U = R.cross(D);
-		}
-	};
 
 	float FocusHeight(float x, float z) { return CGround::GetHeightAboveWater(x, z, false); }
 
@@ -114,9 +108,7 @@ CKardashevCamera::CKardashevCamera()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	playRect = float4(0.0f, 0.0f, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE);
-	clearIns = float4(0.0f, 0.0f, 0.0f, 0.0f);
 	pos = float3(playRect.x + playRect.z, 0.0f, playRect.y + playRect.w) * 0.5f;
-	curU = tgtU = kcam::START_U;
 	fov = feel.fovNear;
 
 	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "KardashevCamEdgeBand", "ScrollWheelSpeed"});
@@ -126,6 +118,7 @@ CKardashevCamera::CKardashevCamera()
 CKardashevCamera::~CKardashevCamera()
 {
 	configHandler->RemoveObserver(this);
+	iconsHidden = false;
 }
 
 void CKardashevCamera::ConfigUpdate()
@@ -148,10 +141,14 @@ void CKardashevCamera::ConfigNotify(const std::string& key, const std::string& v
 /******************************************************************************/
 // the curve
 
-float CKardashevCamera::DistOf(float u) const { return lim.dMin * std::pow(lim.dMax / lim.dMin, std::clamp(u, 0.0f, 1.0f)); }
-float CKardashevCamera::UOf(float d) const { return std::clamp(std::log(std::max(d, 1.0f) / lim.dMin) / std::log(lim.dMax / lim.dMin), 0.0f, 1.0f); }
+float CKardashevCamera::WidthOfU(float u) const { return lim.wMin * std::pow(lim.wMax / lim.wMin, std::clamp(u, 0.0f, 1.0f)); }
+float CKardashevCamera::ShareOf(float w) const { return CI::ZoomShare(w, lim.wMin, lim.wMax); }
 float CKardashevCamera::ElevCurve(float u) const { return feel.elevNear + (feel.elevFar - feel.elevNear) * Shape(u, feel.shape); }
 float CKardashevCamera::FovCurve(float u) const { return feel.fovNear + (feel.fovFar - feel.fovNear) * Shape(u, feel.shape); }
+float CKardashevCamera::EyeOf(float w) const { return CI::EyeOfWidth(w, FovCurve(ShareOf(w))); }
+float CKardashevCamera::WidthOfDist(float d) const { return CI::WidthAtEye(std::max(d, 1.0f), [this](float w) { return FovCurve(ShareOf(w)); }); }
+float CKardashevCamera::DistOf(float u) const { return EyeOf(WidthOfU(u)); }
+float CKardashevCamera::UOf(float d) const { return ShareOf(WidthOfDist(d)); }
 float CKardashevCamera::CentreWeight(float u) const
 {
 	// centreFrom 1: no pull at any zoom; the player keeps the focus out to the far limit, subject only to the edge clamp
@@ -160,75 +157,93 @@ float CKardashevCamera::CentreWeight(float u) const
 
 	return Smooth((u - feel.centreFrom) / std::max(1e-3f, 1.0f - feel.centreFrom));
 }
-float CKardashevCamera::Elev() const { return (heldElev >= 0.0f)? heldElev: ElevCurve(curU); }
+float CKardashevCamera::Elev() const { return rotated? spinElev: ElevCurve(ShareOf(curW)); }
 float CKardashevCamera::Aspect() const { return globalRendering->viewSizeX / std::max(1.0f, float(globalRendering->viewSizeY)); }
 float3 CKardashevCamera::Heading() const { return float3(std::sin(rotY), 0.0f, -std::cos(rotY)); }
 
-// the furthest view: the least distance that shows the playable area round its middle at the far angle and fov, north up,
-// every corner margin in from the screen border and off the insets Lua keeps clear (the HUD's frame panels). From the
-// playable area and the viewport only: a turn changes neither the limits nor the zoom
+// C-2: the furthest zoom from the playable area (the whole map unless the game sets one) and the view's shape: each axis
+// on its own, so a wide map fills the width and a square one the height. The zoom keeps its width; the target is held
+// inside the new range, and the current zoom too unless the view is turned
 void CKardashevCamera::Refit()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	fitAspect = Aspect();
 	refitNeeded = false;
 
-	const float3 h(0.0f, 0.0f, -1.0f);
-	const Basis b(feel.elevFar, h);
-	const float ta = std::tan(feel.fovFar * 0.5f * math::DEG_TO_RAD);
-	const float3 c((playRect.x + playRect.z) * 0.5f, 0.0f, (playRect.y + playRect.w) * 0.5f);
-	const float3 corners[4] = {{playRect.x, 0.0f, playRect.y}, {playRect.z, 0.0f, playRect.y}, {playRect.x, 0.0f, playRect.w}, {playRect.z, 0.0f, playRect.w}};
-	const float xl = -1.0f + 2.0f * clearIns.x, xr = 1.0f - 2.0f * clearIns.y;
-	const float yt = 1.0f - 2.0f * clearIns.z, yb = -1.0f + 2.0f * clearIns.w;
+	const float playW = (playRect.z - playRect.x) / kcam::ELMOS_A_UNIT, playH = (playRect.w - playRect.y) / kcam::ELMOS_A_UNIT;
+	lim.wMin = feel.minDist;
+	lim.wMax = std::max(CI::MaxZoomWidth(playW, playH, fitAspect, feel.limitFactor, feel.limitMargin) * kcam::ELMOS_A_UNIT, lim.wMin * 1.5f);
 
-	const auto Fits = [&](float d) {
-		const float3 cam = c - b.D * d;
-		for (const float3& g: corners) {
-			const float3 v = g - cam;
-			const float depth = v.dot(b.D);
-			if (depth <= 0.0f)
-				return false;
-			const float x = v.dot(b.R) / (depth * ta * fitAspect) * feel.margin;
-			const float y = v.dot(b.U) / (depth * ta) * feel.margin;
-			if (x < xl || x > xr || y < yb || y > yt)
-				return false;
-		}
-		return true;
-	};
+	if (curW < 0.0f)
+		curW = tgtW = WidthOfU(kcam::START_U);
 
-	float lo = 1.0f, hi = std::max(playRect.z - playRect.x, playRect.w - playRect.y) * 100.0f;
-	for (int i = 0; i < 60; i++) {
-		const float mid = (lo + hi) * 0.5f;
-		(Fits(mid)? hi: lo) = mid;
-	}
+	tgtW = std::clamp(tgtW, lim.wMin, lim.wMax);
+	if (!rotated)
+		curW = std::clamp(curW, lim.wMin, lim.wMax);
 
-	lim.dMin = feel.minDist;
-	lim.dMax = std::max((dMaxOverride > 0.0f)? dMaxOverride: hi, feel.minDist * 1.5f);   // Lua's R5 limit wins over the fit while set
-	SupComCamFar::minFar = lim.dMax * SupComCamFar::FAR_FACTOR;   // the player far plane reaches past the furthest view
+	SupComCamFar::minFar = EyeOf(lim.wMax) * SupComCamFar::FAR_FACTOR;   // the player far plane reaches past the furthest view
 }
 
 
 /******************************************************************************/
 // input
 
-// n notches (< 0 in); pointer: the wheel (in dives at the ground under the pointer), false for keys (never anchor)
+// n notches (< 0 in); pointer: the wheel (in scales the focus toward the ground under the pointer), false: never anchored
 void CKardashevCamera::Notches(float n, bool pointer)
 {
 	if (n == 0.0f)
 		return;
 
-	diveOn = (n < 0.0f && pointer && trackMode == TRACK_NONE);
-	diveHeld = false;
-
-	tgtU = std::clamp(tgtU + n * std::log(1.0f + feel.stepOut) / std::log(lim.dMax / lim.dMin), 0.0f, 1.0f);
-
-	if (glideScale <= 0.0f)
-		curU = tgtU;
+	ZoomAt(tgtW * std::pow(1.0f + feel.stepOut, n), pointer);
 }
 
-void CKardashevCamera::Tilt(float dElev)
+// the zoom glides to width w (elmos); anchor: zooming in follows the pointer (C-6), never while tracking
+void CKardashevCamera::ZoomAt(float w, bool anchor)
 {
-	heldElev = std::clamp(Elev() + dElev, kcam::ELEV_MIN, kcam::ELEV_MAX);
+	tgtW = std::clamp(w, lim.wMin, lim.wMax);
+	diveOn = anchor && tgtW < curW && trackMode == TRACK_NONE;
+
+	if (glideScale <= 0.0f)
+		curW = tgtW;
+}
+
+// C-7: turn the view by dHeading and tilt it by dElev; it stays turned until it turns back (Revert)
+void CKardashevCamera::Turn(float dHeading, float dElev)
+{
+	const float e = Elev();
+	rotated = true;
+	reverting = false;
+	rotY = CI::WrapAngle(rotY + dHeading);
+	spinElev = std::clamp(e + dElev, feel.spinElevMin, feel.spinElevMax);
+}
+
+void CKardashevCamera::Tilt(float dElev) { Turn(0.0f, dElev); }
+
+// a heading and elevation set from outside (a restored view, the engine, Lua): turned when off north or off the curve's
+// angle (held 1: the angle counts as set, 0: it is the curve's, -1: decide by RELEASE_BAND); elev < -10: keep the angle
+void CKardashevCamera::Orient(float heading, float elev, int held)
+{
+	const float curve = ElevCurve(ShareOf(curW));
+	const float e = (elev < -10.0f)? Elev(): elev;
+	const bool tilted = (held >= 0)? (held > 0): (std::abs(e - curve) > kcam::RELEASE_BAND);
+	rotY = CI::WrapAngle(heading);
+	rotated = tilted || std::abs(rotY) > kcam::TURNED;
+	reverting = false;
+	spinElev = std::clamp(tilted? e: curve, feel.spinElevMin, feel.spinElevMax);
+	if (!rotated)
+		rotY = 0.0f;
+}
+
+// C-7: the look key turns the view only below the gate zoom, or with the free camera
+bool CKardashevCamera::SpinAllowed() const
+{
+	return feel.freeRotate || feel.spinGate <= 0.0f || curW < feel.spinGate * kcam::ELMOS_A_UNIT;
+}
+
+void CKardashevCamera::Revert()
+{
+	if (rotated)
+		reverting = true;
 }
 
 void CKardashevCamera::Pan(float dRight, float dFwd)
@@ -238,7 +253,7 @@ void CKardashevCamera::Pan(float dRight, float dFwd)
 
 	const float3 h = Heading();
 	pos += (float3(-h.z, 0.0f, h.x) * dRight + h * dFwd);
-	pos = ClampFocus(pos, curU);
+	pos = ClampFocus(pos, curW);
 }
 
 void CKardashevCamera::KeyMove(float3 move)
@@ -247,9 +262,7 @@ void CKardashevCamera::KeyMove(float3 move)
 	const bool* ms = camHandler->GetActiveCamera()->GetMovState();
 
 	if (ms[CCamera::MOVE_STATE_RTT] && feel.freeRotate) {
-		rotY += move.x * kcam::KEY_ROT * rotSpeed;
-		if (move.y != 0.0f)
-			Tilt(move.y * kcam::KEY_TILT);
+		Turn(move.x * kcam::KEY_ROT * rotSpeed, move.y * kcam::KEY_TILT);
 		Update();
 		return;
 	}
@@ -260,7 +273,8 @@ void CKardashevCamera::KeyMove(float3 move)
 	Update();
 }
 
-// keys and edge, elmos per second. REQ CAM-004 v3 R2, R3 with panPerDist and ctrlFast set; else view heights per second
+// keys and edge, elmos per second: C-10 with panPx (view pixels a second), CAM-004 v3 R2, R3 with panPerDist; else view
+// heights per second
 float CKardashevCamera::KeyRate() const
 {
 	const bool* ms = camHandler->GetActiveCamera()->GetMovState();
@@ -268,8 +282,10 @@ float CKardashevCamera::KeyRate() const
 	const bool fast = ms[(feel.ctrlFast > 0.0f)? CCamera::MOVE_STATE_SLW: CCamera::MOVE_STATE_FST];
 	const float mult = fast? feel.keyFast: 1.0f;
 
+	if (feel.panPx > 0.0f)
+		return CI::PanRatePx(feel.panPx, curW, float(globalRendering->viewSizeX), panSpeed, mult);
 	if (feel.panPerDist > 0.0f)
-		return KT1::Core::Input::PanRate(feel.panPerDist, curDist, panSpeed, mult);
+		return CI::PanRate(feel.panPerDist, curW, panSpeed, mult);
 
 	return 2.0f * curDist * std::tan(fov * 0.5f * math::DEG_TO_RAD) * feel.keyPan * panSpeed * mult;
 }
@@ -281,9 +297,8 @@ void CKardashevCamera::MouseMove(float3 move)
 
 	if (ms[CCamera::MOVE_STATE_RTT] && feel.freeRotate) {
 		// modifier+drag: across turns (a screen width is ROT_DRAG turns), up and down tilts (up: steeper)
-		rotY += move.x / std::max(1.0f, float(globalRendering->viewSizeX)) * math::TWOPI * kcam::ROT_DRAG * rotSpeed;
-		if (move.y != 0.0f)
-			Tilt(-move.y / std::max(1.0f, float(globalRendering->viewSizeY)) * kcam::TILT_DRAG);
+		Turn(move.x / std::max(1.0f, float(globalRendering->viewSizeX)) * math::TWOPI * kcam::ROT_DRAG * rotSpeed,
+			-move.y / std::max(1.0f, float(globalRendering->viewSizeY)) * kcam::TILT_DRAG);
 		Update();
 		return;
 	}
@@ -292,8 +307,7 @@ void CKardashevCamera::MouseMove(float3 move)
 	const float sign = move.z * (invertPan? -1.0f: 1.0f);
 
 	if (feel.dragGrab > 0.0f) {
-		const float longSide = std::max(globalRendering->viewSizeX, globalRendering->viewSizeY);
-		const auto step = KT1::Core::Input::GrabDrag(move.x, move.y, curDist, longSide, Elev(), sign);
+		const auto step = CI::GrabDrag(move.x, move.y, curW, float(globalRendering->viewSizeX), sign);
 		Pan(step.right, step.forward);
 		Update();
 		return;
@@ -310,10 +324,13 @@ void CKardashevCamera::ScreenEdgeMove(float3 move)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// only within the band at the window's edge, whatever EdgeMoveWidth says (KT1InputEdge turns the edge move off over the HUD)
-	// REQ CAM-004 v4 R6 with edgeStrict set: not in a window, without focus or while a button is held
+	// C-10 with edgeStrict 1: not in a window (fullscreen and borderless scroll); 2 (REQ CAM-004 v4 R6): nor without
+	// focus or while a button is held
 	if (feel.edgeStrict > 0.0f) {
 		const bool windowed = !globalRendering->fullScreen && !globalRendering->borderless;
-		if (windowed || SDL_GetKeyboardFocus() == nullptr || mouse->ButtonPressed())
+		if (windowed)
+			return;
+		if (feel.edgeStrict > 1.0f && (SDL_GetKeyboardFocus() == nullptr || mouse->ButtonPressed()))
 			return;
 	}
 	const int x = mouse->lastx, y = mouse->lasty;
@@ -356,51 +373,58 @@ void CKardashevCamera::MouseWheelMove(float move)
 	Update();
 }
 
+// the reset key: north up and the zoom's own angle, gliding
 void CKardashevCamera::ResetView()
 {
-	rotY = kcam::DEFAULT_HEADING;
-	heldElev = -1.0f;
+	rotY = 0.0f;
+	rotated = reverting = false;
 	Update();
 	camHandler->CameraTransition(kcam::POP_GLIDE * glideScale);
 }
 
-void CKardashevCamera::ZoomPop()
+// C-9: the whole playable area at once: north up, the far angle, its middle, the furthest zoom
+void CKardashevCamera::Wide()
 {
-	if (curU > kcam::POP_SPLIT) {
-		const float3 cam = GetPos();
-		const float t = CGround::LineGroundCol(cam, cam + mouse->dir * 1e6f, false);
-		if (t <= 0.0f)
+	StopTrack(END_KEY);
+	rotY = 0.0f;
+	rotated = reverting = false;
+	diveOn = false;
+	pos = float3((playRect.x + playRect.z) * 0.5f, 0.0f, (playRect.y + playRect.w) * 0.5f);
+	curW = tgtW = lim.wMax;
+}
+
+// C-8: from far out (zoom over popSplit of the furthest) at once to a close view of the ground under the pointer, north up,
+// starting at popElev and turning back to the curve's angle; from closer in, the whole map
+void CKardashevCamera::ZoomPop(float scale)
+{
+	if (tgtW / std::max(1.0f, lim.wMax) > feel.popSplit) {
+		float3 g;
+		if (!PointerGround(g))
 			return;
 		StopTrack(END_PAN);
-		pos = cam + mouse->dir * t;
-		curU = tgtU = kcam::POP_U;
+		pos = float3(g.x, 0.0f, g.z);
+		curW = tgtW = std::clamp(feel.popWidth * kcam::ELMOS_A_UNIT * scale, lim.wMin, lim.wMax);
+		rotY = 0.0f;
+		rotated = reverting = (feel.popElev >= 0.0f);
+		spinElev = (feel.popElev >= 0.0f)? feel.popElev: 0.0f;
 	} else {
-		curU = tgtU = 1.0f;
+		Wide();
 	}
 	diveOn = false;
-	Update();
-	camHandler->CameraTransition(kcam::POP_GLIDE * glideScale);
+}
+
+// C-9: a box (elmos) framed: its middle, the zoom its larger side takes with frameExpand round it
+void CKardashevCamera::Frame(float x0, float z0, float x1, float z1)
+{
+	const float e = feel.frameExpand * kcam::ELMOS_A_UNIT;
+	StopTrack(END_SCRIPT);
+	diveOn = false;
+	pos = float3((x0 + x1) * 0.5f, 0.0f, (z0 + z1) * 0.5f);
+	curW = tgtW = std::clamp(std::max(std::abs(x1 - x0), std::abs(z1 - z0)) + 2.0f * e, lim.wMin, lim.wMax);
 }
 
 // the ground or water surface under the pointer (a unit there: the ground at its base, which the ground ray finds); false
 // for the sky or a point off the map
-// the pointer's ground point and its spot on the screen in the view's own axes (the view as it is now, before this frame's
-// zoom step)
-bool CKardashevCamera::PointerAnchor(float3& g, float& sx, float& sy) const
-{
-	if (!PointerGround(g))
-		return false;
-	const float3 md = mouse->dir;
-	const Basis b(rotX - math::HALFPI, Heading());
-	const float depth = md.dot(b.D);
-	if (depth <= 1e-4f)
-		return false;
-	const float ta = std::tan(fov * 0.5f * math::DEG_TO_RAD);
-	sx = md.dot(b.R) / depth / (ta * Aspect());
-	sy = md.dot(b.U) / depth / ta;
-	return true;
-}
-
 bool CKardashevCamera::PointerGround(float3& g) const
 {
 	const float3 cam = GetPos();
@@ -516,18 +540,32 @@ bool CKardashevCamera::TrackFocus(float dt, float3& focus)
 /******************************************************************************/
 // placing the view
 
-float3 CKardashevCamera::ClampFocus(float3 p, float u) const
+float3 CKardashevCamera::ClampFocus(float3 p, float w) const
 {
-	// REQ CAM-004 v3 R7: with panInset set, the focus stays that share of the zoom distance inside each border and is
+	// C-7: the free camera's focus may leave the map
+	if (feel.freeRotate)
+		return p;
+
+	// C-3 with zoomClamp set: on each axis the focus stays (zoom / max) x half the playable extent inside both borders,
+	// the same at both ends; the middle at the furthest zoom
+	if (feel.zoomClamp > 0.0f) {
+		const float z = std::min(w, lim.wMax);
+		p.x = CI::ZoomClamp(p.x, playRect.x, playRect.z, z, lim.wMax);
+		p.z = CI::ZoomClamp(p.z, playRect.y, playRect.w, z, lim.wMax);
+		return p;
+	}
+
+	// REQ CAM-004 v3 R7: with panInset set, the focus stays that share of the zoom width inside each border and is
 	// the middle at the farthest zoom
+	const float u = ShareOf(w);
 	if (feel.panInset > 0.0f) {
-		const float inset = DistOf(u) * ((Aspect() < 1.0f)? feel.panInsetPortrait: feel.panInset);
+		const float inset = w * ((Aspect() < 1.0f)? feel.panInsetPortrait: feel.panInset);
 		const bool pinned = u >= kcam::PIN_U;
-		p.x = KT1::Core::Input::InsetClamp(p.x, playRect.x, playRect.z, inset, pinned);
+		p.x = CI::InsetClamp(p.x, playRect.x, playRect.z, inset, pinned);
 		// R7: the z limits are that share (the portrait one is x only) less a fixed length at each end, north (low z)
 		// and south; the north one may go past the border at close zoom, the south one stops at it
-		const float zInset = DistOf(u) * feel.panInset;
-		p.z = KT1::Core::Input::InsetClamp(p.z, playRect.y, playRect.w, zInset - feel.panInsetNorthLess,
+		const float zInset = w * feel.panInset;
+		p.z = CI::InsetClamp(p.z, playRect.y, playRect.w, zInset - feel.panInsetNorthLess,
 			std::max(0.0f, zInset - feel.panInsetSouthLess), pinned);
 		return p;
 	}
@@ -535,19 +573,21 @@ float3 CKardashevCamera::ClampFocus(float3 p, float u) const
 	// inside the playable area; over the top of the range (phased in from centreFrom) only as far from its middle as keeps
 	// the view's ground footprint (north up, as seen from above) over the area, so the furthest view frames the whole area
 	// round its middle and a mid-range view is not pulled off the point it shows
-	const float w = CentreWeight(u);
-	const float vh = DistOf(u) * std::tan(FovCurve(u) * 0.5f * math::DEG_TO_RAD), vw = vh * Aspect();
-	const float cx = (playRect.x + playRect.z) * 0.5f, hx = std::max(0.0f, (playRect.z - playRect.x) * 0.5f - vw * w);
-	const float cz = (playRect.y + playRect.w) * 0.5f, hz = std::max(0.0f, (playRect.w - playRect.y) * 0.5f - vh * w);
+	const float cw = CentreWeight(u);
+	const float vw = w * 0.5f, vh = vw / std::max(0.1f, Aspect());
+	const float cx = (playRect.x + playRect.z) * 0.5f, hx = std::max(0.0f, (playRect.z - playRect.x) * 0.5f - vw * cw);
+	const float cz = (playRect.y + playRect.w) * 0.5f, hz = std::max(0.0f, (playRect.w - playRect.y) * 0.5f - vh * cw);
 	p.x = std::clamp(p.x, cx - hx, cx + hx);
 	p.z = std::clamp(p.z, cz - hz, cz + hz);
 	return p;
 }
 
 // elevation e raised as little as needed (CLEAR_STEP steps, at most ELEV_MAX) so that the camera and its line to the focus
-// stay CLEARANCE above the ground and water, tapering to 0 at the focus
+// stay CLEARANCE above the ground and water, tapering to 0 at the focus. Off (clearance 0) on parity data (C-11)
 float CKardashevCamera::ClearElev(const float3& f, float d, float e) const
 {
+	if (feel.clearance <= 0.0f)
+		return e;
 	const float3 h = Heading();
 	const auto Ok = [&](float el) {
 		const float ce = std::cos(el), se = std::sin(el);
@@ -572,91 +612,77 @@ void CKardashevCamera::Update()
 	lastTick = now;
 
 	if (refitNeeded || std::abs(Aspect() - fitAspect) > 1e-3f)
-		Refit(); // u stays: the view keeps its place on the curve
+		Refit(); // the zoom keeps its width
 
-	// the lock lets go when its unit leaves the selection or dies (TrackFocus); Lua arms it (SetState "commander")
-	const float u0 = curU;
+	const float w0 = curW;
 
-	if (curU != tgtU) {
-		const float tau = feel.tau * glideScale;
-		if (tau <= 0.0f) {
-			curU = tgtU;
+	// C-5: the zoom glides in log2 space, the rest times k plus a floor a second (wall time: it runs while paused too).
+	// Without glideK and glideFloor, k and the floor follow from tau and snap (the same law: (r + snap) e^(-t / tau))
+	if (curW != tgtW) {
+		const float k = (feel.glideK > 0.0f)? feel.glideK: 1.0f / std::max(feel.tau, 1e-4f);
+		const float f = (feel.glideFloor > 0.0f)? feel.glideFloor: feel.snap * k / std::log(2.0f);
+		if (glideScale <= 0.0f || (feel.glideK <= 0.0f && feel.tau <= 0.0f)) {
+			curW = tgtW;
 		} else {
-			const float span = std::log(lim.dMax / lim.dMin);
-			if (feel.glideEase && span > 0.0f) {
-				// the rest r (log distance) decays as (r + snap) * exp(-t / tau) - snap: the same fast start and length as
-				// the truncated exponential (tau * ln((D + snap) / snap)), but it reaches the target exactly with no last
-				// jump (owner report 2026-11-05: the view snapped to the zoom level at the end). A new notch keeps going
-				// from the current value (CAM-002 R4)
-				const float r = std::abs(tgtU - curU) * span;
-				const float rn = (r + feel.snap) * std::exp(-dt / tau) - feel.snap;
-				curU = (rn <= 0.0f)? tgtU: tgtU - std::copysign(rn / span, tgtU - curU);
-			} else {
-				curU += (tgtU - curU) * (1.0f - std::exp(-dt / tau));
-				if (std::abs(tgtU - curU) * span < feel.snap)
-					curU = tgtU;
-			}
+			curW = std::exp2(CI::GlideLog2(std::log2(curW), std::log2(tgtW), dt, k / glideScale, f / glideScale));
+			if (std::abs(std::log2(curW / tgtW)) < 1e-6f)
+				curW = tgtW;
+		}
+	}
+	if (!rotated)
+		curW = std::clamp(curW, lim.wMin, lim.wMax);   // C-7: a turned view may stay past the furthest zoom
+
+	// C-7: the turn back to north and the curve's angle, a fixed rate on each, then set exactly
+	if (rotated && reverting) {
+		float h = rotY, e = spinElev;
+		const bool done = (feel.revertRate <= 0.0f) || CI::RevertStep(h, e, ElevCurve(ShareOf(curW)), dt, feel.revertRate, feel.revertTol);
+		rotY = h;
+		spinElev = e;
+		if (done) {
+			rotY = 0.0f;
+			rotated = reverting = false;
 		}
 	}
 
-	const float dist = DistOf(curU);
-	const float elev = Elev();
-	const float vfov = FovCurve(curU);
 	float3 f = pos;
 
 	if (trackMode != TRACK_NONE && TrackFocus(dt, f)) {
 		// tracking: the unit at the centre, zoom and angle stay with the player
-	} else if (curU < u0 && diveOn) {
-		// wheel in: dive at the pointer; the ground or water under it (sampled every frame) keeps its place while the distance
-		// shrinks. Sky or off the map: around the focus
-		// (the focus that keeps that point on the pointer's screen spot at this frame's distance, angle and fov; the angle the
-		// terrain allows is settled with it in three passes)
-		// the pivot is taken again only when the pointer has moved (no drift over uneven ground)
-		if (!diveHeld || mouse->lastx != diveMX || mouse->lasty != diveMY) {
-			diveHeld = PointerAnchor(diveG, diveSX, diveSY);
-			diveMX = mouse->lastx;
-			diveMY = mouse->lasty;
+	} else if (curW < w0 && diveOn) {
+		// C-6: zooming in, the focus is scaled toward the ground or water under the pointer by this frame's zoom ratio (the
+		// pointer's ray from the view as it was, so the pivot follows the pointer as it moves). The point drifts a little
+		// as the angle and fov change with the zoom, as the original's. Sky or off the map: around the focus
+		float3 g;
+		if (PointerGround(g)) {
+			const float s = curW / w0;
+			f.x = g.x + (f.x - g.x) * s;
+			f.z = g.z + (f.z - g.z) * s;
 		}
-		const float3 g = diveG;
-		const float sx = diveSX, sy = diveSY;
-		if (diveHeld) {
-			const float3 h = Heading();
-			const float ta = std::tan(vfov * 0.5f * math::DEG_TO_RAD), aspect = Aspect();
-			float fy = pos.y, eUse = ClearElev(pos, dist, elev);
-			for (int i = 0; i < 3; i++) {
-				const Basis b(eUse, h);
-				const float3 wv = b.D + b.R * (sx * ta * aspect) + b.U * (sy * ta);
-				if (wv.y >= -1e-6f)
-					break;
-				const float t = (dist * std::sin(eUse) + fy - g.y) / -wv.y;
-				if (t <= 0.0f)
-					break;
-				const float3 a = g + b.D * dist - wv * t;
-				f = ClampFocus(float3(a.x, 0.0f, a.z), curU);
-				fy = FocusHeight(f.x, f.z);
-				eUse = ClearElev(float3(f.x, fy, f.z), dist, elev);
-			}
-		}
-	} else if (curU > u0) {
-		// wheel or keys out: back from the focus; over the top of the range the focus slides to the middle
+	} else if (curW > w0) {
+		// out: back from the focus; with centreFrom < 1, over the top of the range the focus slides to the middle
 		const float3 c((playRect.x + playRect.z) * 0.5f, 0.0f, (playRect.y + playRect.w) * 0.5f);
-		const float c0 = CentreWeight(u0), c1 = CentreWeight(curU);
+		const float c0 = CentreWeight(ShareOf(w0)), c1 = CentreWeight(ShareOf(curW));
 		if (c1 > c0) {
 			const float r = (c0 < 1.0f)? (1.0f - c1) / (1.0f - c0): 0.0f;
 			f = float3(c.x + (f.x - c.x) * r, 0.0f, c.z + (f.z - c.z) * r);
 		}
 	}
 
-	if (curU == tgtU)
+	if (curW == tgtW)
 		diveOn = false;
 
-	f = ClampFocus(f, curU);
+	f = ClampFocus(f, curW);
 	f.y = FocusHeight(f.x, f.z);
 	pos = f;
-	curDist = dist;
-	fov = vfov;
-	rotX = math::HALFPI + ClearElev(pos, dist, elev);
+
+	// C-1, C-4: the eye distance from the width and the horizontal fov; the engine draws with the vertical one
+	const float hfov = FovCurve(ShareOf(curW));
+	curDist = CI::EyeOfWidth(curW, hfov);
+	fov = CI::VFovOf(hfov, Aspect());
+	rotX = math::HALFPI + ClearElev(pos, curDist, Elev());
 	dir = CCamera::GetFwdFromRot(GetRot());
+
+	iconsHidden = feel.freeRotate || looking;
 }
 
 float3 CKardashevCamera::GetPos() const
@@ -670,16 +696,14 @@ void CKardashevCamera::SetPos(const float3& newPos)
 	if (std::abs(newPos.x - pos.x) + std::abs(newPos.z - pos.z) > kcam::PAN_TOL)
 		StopTrack(END_SCRIPT);
 	diveOn = false;
-	pos = ClampFocus(newPos, curU);
+	pos = ClampFocus(newPos, curW);
 	Update();
 }
 
 void CKardashevCamera::SetRot(const float3& newRot)
 {
-	rotY = newRot.y;
-	const float e = newRot.x - math::HALFPI;
-	if (std::abs(newRot.x - rotX) > 0.005f)
-		heldElev = (std::abs(e - ElevCurve(curU)) > kcam::RELEASE_BAND)? std::clamp(e, kcam::ELEV_MIN, kcam::ELEV_MAX): -1.0f;
+	const bool pitched = std::abs(newRot.x - rotX) > 0.005f;
+	Orient(newRot.y, pitched? newRot.x - math::HALFPI: -100.0f, -1);
 	Update();
 }
 
@@ -700,19 +724,20 @@ void CKardashevCamera::SwitchTo(const CCameraController* oldCam, const bool show
 		return;
 	}
 
+	if (refitNeeded)
+		Refit();
+
 	float3 r = oldCam->GetRot();
 	if (r.x <= math::HALFPI)
-		r.x = math::HALFPI + ElevCurve(curU);
+		r.x = math::HALFPI + Elev();
 
 	const float3 d = CCamera::GetFwdFromRot(r);
 	const float3 from = oldCam->SwitchFrom();
 	const float dist = DistanceToGround(from, d, 0.0f);
 
-	rotY = r.y;
 	if (dist > 0.0f) {
-		Refit();
 		pos = from + d * dist;
-		curU = tgtU = UOf(dist);
+		curW = tgtW = std::clamp(WidthOfDist(dist), lim.wMin, lim.wMax);
 	}
 	rotX = -1.0f; // the angle the old camera had counts as set
 	SetRot(r);
@@ -729,35 +754,51 @@ void CKardashevCamera::GetState(StateMap& sm) const
 	sm["rx"] = rotX;
 	sm["ry"] = rotY;
 	sm["rz"] = 0.0f;
-	sm["tiltHeld"] = (heldElev >= 0.0f)? 1.0f: 0.0f;
+	sm["tiltHeld"] = rotated? 1.0f: 0.0f;
+	// the zoom (C-1): the visible width at the focus, in map units
+	sm["zoom"] = curW / kcam::ELMOS_A_UNIT;
 	// read only
-	sm["u"] = curU;
-	sm["uTarget"] = tgtU;
-	sm["dMin"] = lim.dMin;
-	sm["dMax"] = lim.dMax;
+	sm["width"] = curW;
+	sm["zoomTarget"] = tgtW / kcam::ELMOS_A_UNIT;
+	sm["zoomMin"] = lim.wMin / kcam::ELMOS_A_UNIT;
+	sm["zoomMax"] = lim.wMax / kcam::ELMOS_A_UNIT;
+	sm["u"] = ShareOf(curW);
+	sm["uTarget"] = ShareOf(tgtW);
+	sm["dMin"] = EyeOf(lim.wMin);
+	sm["dMax"] = EyeOf(lim.wMax);
+	sm["rotated"] = rotated? 1.0f: 0.0f;
+	sm["reverting"] = reverting? 1.0f: 0.0f;
+	sm["spinAllowed"] = SpinAllowed()? 1.0f: 0.0f;
+	sm["iconsHidden"] = (feel.freeRotate || looking)? 1.0f: 0.0f;
 	sm["trackUnit"] = trackUnit;
 	sm["trackMode"] = trackMode;
 	sm["trackEnd"] = lastEnd;
 	sm["lockUnit"] = lockUnit;
 }
 
-// State keys (a bookmark or another camera state restores its view; the engine's transition glides to it):
-//   px py pz, dist, rx, ry, tiltHeld   the view; a focus moved further than PAN_TOL ends tracking (unless "track" is given)
+// State keys (a bookmark or another camera state restores its view; the caller's transition time glides to it, 0 jumps):
+//   px py pz, zoom (map units of width; preferred over dist when both agree), dist (eye distance), rx, ry, tiltHeld
+//                                      the view; a focus moved further than PAN_TOL ends tracking (unless "track" is given);
+//                                      rx, ry and tiltHeld set the view turned when off north or off the curve's angle
 // Settings (never in GetState):
 //   playX0 playZ0 playX1 playZ1        the playable rectangle (elmos; default the whole map)
-//   minDist margin elevNear elevFar fovNear fovFar shape centreFrom stepOut tau snap keyPan keyFast dragPan clearance
-//                                      the feel values (Feel in the header; angles in degrees), the game's own numbers
-//   panPerDist ctrlFast dragGrab panInset panInsetPortrait panInsetNorthLess panInsetSouthLess edgeStrict (CAM-004; 0: off)
-//   freeRotate                         1: the rotate modifier with drag or keys turns and the tilt modifier with the wheel
-//                                      tilts (stock-like free rotation); 0: neither (Lua's "rotate" and "tilt" still do)
-//   clearL clearR clearT clearB        screen insets (0..1) the furthest view keeps the map clear of (the HUD's panels)
-//   glideEase                          1 (default): the glide eases into its target, no last-frame jump; 0: the
-//                                      last snap share is jumped in one frame (as before 2026-11-05)
+//   minDist limitFactor limitMargin elevNear elevFar fovNear fovFar shape centreFrom stepOut tau snap glideK glideFloor
+//   keyPan keyFast dragPan clearance   the feel values (Feel in the header; angles in degrees), the game's own numbers
+//   panPerDist panPx ctrlFast dragGrab panInset panInsetPortrait panInsetNorthLess panInsetSouthLess zoomClamp edgeStrict
+//                                      pan and the focus limit (CAM-004, parity plan 2 C-3, C-10; 0: off)
+//   spinGate spinScale spinElevMin spinElevMax revertRate revertTol popWidth popSplit popElev frameExpand
+//                                      rotation, the zoom pop and framing (C-7, C-8, C-9)
+//   freeRotate                         1: the free camera (turns kept, the look key at any zoom, the focus off the map,
+//                                      the rotate modifier with drag or keys turns and the tilt modifier with the wheel tilts)
 //   glide                              1 normal, 0 every zoom instant (reduced motion)
 // Commands (never in GetState):
-//   zoomTo (distance, glides), wheel (notches; < 0 in: dives at the pointer), zoomKey (notches, never anchored: the zoom
-//   keys), tilt (notches; < 0 toward the horizon), reset, pop,
-//   panR panF (view heights right and forward, as a player's pan: ends tracking), rotate (radians, as a player's turn),
+//   zoomTo (eye distance, glides), zoomAt (map units of width, glides, zooming in follows the pointer: the zoom keys),
+//   wheel (notches; < 0 in: follows the pointer), zoomKey (notches, never anchored), tilt (notches; < 0 toward the
+//   horizon), spinX spinY (look-key mouse movement, pixels; only where the zoom allows), look (0: the look key let go),
+//   turn (radians, as the rotate keys), rotate (the same), revert (turn back to north and the curve's angle),
+//   reset (north and the curve's angle, gliding), wide (the whole map at once), pop (the zoom pop; its value scales the
+//   close zoom), frameX0 frameZ0 frameX1 frameZ1 (frame a box, elmos),
+//   panR panF (view heights right and forward, as a player's pan: ends tracking),
 //   track (unit id: follow it; 0: stop; -1: toggle on the first selected unit), commander (unit id the lock arms on
 //   when selected: arms now if it is selected; -1: none)
 bool CKardashevCamera::SetState(const StateMap& sm)
@@ -769,17 +810,11 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		bool refit = false;
 		const auto SetF = [&](const char* k, float& v) { if (Has(k)) { v = sm[k]; refit = true; } };
 		SetF("playX0", playRect.x); SetF("playZ0", playRect.y); SetF("playX1", playRect.z); SetF("playZ1", playRect.w);
-		SetF("clearL", clearIns.x); SetF("clearR", clearIns.y); SetF("clearT", clearIns.z); SetF("clearB", clearIns.w);
-		if (Has("dMax") && !(dMaxOverride <= 0.0f && sm["dMax"] == lim.dMax))   // CAM-001 R5 from Lua; 0 returns to the fit. GetState gives the
-			SetF("dMax", dMaxOverride);                                        // current dMax back: a SetState(GetState()) round trip pins nothing
 		if (refit) {
 			playRect.x = std::clamp(playRect.x, 0.0f, mapDims.mapx * SQUARE_SIZE * 1.0f);
 			playRect.z = std::clamp(playRect.z, playRect.x + SQUARE_SIZE, mapDims.mapx * SQUARE_SIZE * 1.0f);
 			playRect.y = std::clamp(playRect.y, 0.0f, mapDims.mapy * SQUARE_SIZE * 1.0f);
 			playRect.w = std::clamp(playRect.w, playRect.y + SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE * 1.0f);
-			dMaxOverride = std::max(0.0f, dMaxOverride);
-			for (float* v: {&clearIns.x, &clearIns.y, &clearIns.z, &clearIns.w})
-				*v = std::clamp(*v, 0.0f, 0.45f);
 			Refit();
 		}
 		if (Has("glide"))
@@ -791,7 +826,8 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 			if (Has(k)) { v = std::clamp(sm[k], lo, hi) * scale; feelSet = true; }
 		};
 		SetFeel("minDist", feel.minDist, 5.0f, 2000.0f, 1.0f);
-		SetFeel("margin", feel.margin, 1.0f, 1.5f, 1.0f);
+		SetFeel("limitFactor", feel.limitFactor, 1.0f, 3.0f, 1.0f);
+		SetFeel("limitMargin", feel.limitMargin, 0.0f, 100.0f, 1.0f);
 		SetFeel("elevNear", feel.elevNear, 3.0f, 89.5f, math::DEG_TO_RAD);
 		SetFeel("elevFar", feel.elevFar, 3.0f, 89.9f, math::DEG_TO_RAD);
 		SetFeel("fovNear", feel.fovNear, 10.0f, 120.0f, 1.0f);
@@ -800,32 +836,38 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		SetFeel("centreFrom", feel.centreFrom, 0.0f, 1.0f, 1.0f);
 		SetFeel("stepOut", feel.stepOut, 0.01f, 3.0f, 1.0f);
 		SetFeel("tau", feel.tau, 0.0f, 2.0f, 1.0f);
+		SetFeel("snap", feel.snap, 0.0001f, 0.5f, 1.0f);
+		SetFeel("glideK", feel.glideK, 0.0f, 100.0f, 1.0f);
+		SetFeel("glideFloor", feel.glideFloor, 0.0f, 20.0f, 1.0f);
 		SetFeel("keyPan", feel.keyPan, 0.0f, 20.0f, 1.0f);
 		SetFeel("keyFast", feel.keyFast, 1.0f, 20.0f, 1.0f);
 		SetFeel("dragPan", feel.dragPan, 0.0f, 20.0f, 1.0f);
 		SetFeel("clearance", feel.clearance, 0.0f, 200.0f, 1.0f);
 		SetFeel("panPerDist", feel.panPerDist, 0.0f, 20.0f, 1.0f);
+		SetFeel("panPx", feel.panPx, 0.0f, 50000.0f, 1.0f);
 		SetFeel("ctrlFast", feel.ctrlFast, 0.0f, 1.0f, 1.0f);
 		SetFeel("dragGrab", feel.dragGrab, 0.0f, 1.0f, 1.0f);
 		SetFeel("panInset", feel.panInset, 0.0f, 1.0f, 1.0f);
 		SetFeel("panInsetPortrait", feel.panInsetPortrait, 0.0f, 1.0f, 1.0f);
 		SetFeel("panInsetNorthLess", feel.panInsetNorthLess, 0.0f, 1000.0f, 1.0f);
 		SetFeel("panInsetSouthLess", feel.panInsetSouthLess, 0.0f, 1000.0f, 1.0f);
-		SetFeel("edgeStrict", feel.edgeStrict, 0.0f, 1.0f, 1.0f);
-		SetFeel("snap", feel.snap, 0.0001f, 0.5f, 1.0f);
-		if (Has("glideEase"))
-			feel.glideEase = sm["glideEase"] != 0.0f;
+		SetFeel("zoomClamp", feel.zoomClamp, 0.0f, 1.0f, 1.0f);
+		SetFeel("edgeStrict", feel.edgeStrict, 0.0f, 2.0f, 1.0f);
+		SetFeel("spinGate", feel.spinGate, 0.0f, 100000.0f, 1.0f);
+		SetFeel("spinScale", feel.spinScale, 1.0f, 3600.0f, 1.0f);
+		SetFeel("spinElevMin", feel.spinElevMin, 0.0f, 89.9f, math::DEG_TO_RAD);
+		SetFeel("spinElevMax", feel.spinElevMax, 0.0f, 89.9f, math::DEG_TO_RAD);
+		SetFeel("revertRate", feel.revertRate, 0.0f, 100.0f, 1.0f);
+		SetFeel("revertTol", feel.revertTol, 0.001f, 1.0f, 1.0f);
+		SetFeel("popWidth", feel.popWidth, 0.1f, 10000.0f, 1.0f);
+		SetFeel("popSplit", feel.popSplit, 0.0f, 1.0f, 1.0f);
+		SetFeel("popElev", feel.popElev, -1.0f, 89.9f, math::DEG_TO_RAD);
+		SetFeel("frameExpand", feel.frameExpand, 0.0f, 1000.0f, 1.0f);
 		if (Has("freeRotate"))
 			feel.freeRotate = sm["freeRotate"] != 0.0f;
-		if (feelSet) {
-			const float d = curDist;
-			Refit();
-			curU = tgtU = UOf(d);    // the view keeps its distance where the new limits allow
-		}
+		if (feelSet)
+			Refit();             // the view keeps its width where the new limits allow
 	}
-
-	if (Has("ry"))
-		rotY = sm["ry"];
 
 	if (Has("px") || Has("pz")) {
 		const float3 np(Has("px")? sm["px"]: pos.x, pos.y, Has("pz")? sm["pz"]: pos.z);
@@ -837,44 +879,72 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		}
 	}
 
-	if (Has("dist")) {
-		const float d = sm["dist"];
-		if (std::abs(d - curDist) > curDist * 0.005f) {
-			curU = tgtU = UOf(d);
+	// the zoom: its width when given and in step with any eye distance given beside it (a state read back), else the
+	// distance
+	{
+		float w = -1.0f;
+		if (Has("zoom") && (!Has("dist") || std::abs(EyeOf(sm["zoom"] * kcam::ELMOS_A_UNIT) - sm["dist"]) <= std::max(1.0f, sm["dist"] * 0.01f)))
+			w = sm["zoom"] * kcam::ELMOS_A_UNIT;
+		else if (Has("dist") && std::abs(sm["dist"] - curDist) > curDist * 0.005f)
+			w = WidthOfDist(sm["dist"]);
+		if (w > 0.0f && std::abs(w - curW) > curW * 0.001f) {
+			curW = tgtW = std::clamp(w, lim.wMin, lim.wMax);
 			diveOn = false;
 		}
 	}
 
-	if (Has("tiltHeld")) {
-		const float e = (Has("rx")? sm["rx"]: rotX) - math::HALFPI;
-		heldElev = (sm["tiltHeld"] > 0.0f)? std::clamp(e, kcam::ELEV_MIN, kcam::ELEV_MAX): -1.0f;
-	} else if (Has("rx") && std::abs(sm["rx"] - rotX) > 0.005f) {
-		const float e = sm["rx"] - math::HALFPI;
-		heldElev = (std::abs(e - ElevCurve(curU)) > kcam::RELEASE_BAND)? std::clamp(e, kcam::ELEV_MIN, kcam::ELEV_MAX): -1.0f;
+	if (Has("tiltHeld") && !Has("rx") && !Has("ry")) {
+		if (sm["tiltHeld"] > 0.0f)
+			Turn(0.0f, 0.0f);
+		else
+			Revert();               // the old "release the pitch": the angle turns back (with the heading)
+	} else if (Has("rx") || Has("ry")) {
+		const bool pitched = Has("rx") && (Has("tiltHeld") || std::abs(sm["rx"] - rotX) > 0.005f);
+		Orient(Has("ry")? sm["ry"]: rotY, pitched? sm["rx"] - math::HALFPI: -100.0f, Has("tiltHeld")? int(sm["tiltHeld"] > 0.0f): -1);
 	}
 
-	if (Has("zoomTo")) {
-		tgtU = UOf(sm["zoomTo"]);
-		diveOn = false;
-		if (glideScale <= 0.0f)
-			curU = tgtU;
-	}
+	if (Has("zoomTo"))
+		ZoomAt(WidthOfDist(sm["zoomTo"]), false);
+	if (Has("zoomAt"))
+		ZoomAt(sm["zoomAt"] * kcam::ELMOS_A_UNIT, true);
 	if (Has("wheel"))
 		Notches(sm["wheel"], true);
 	if (Has("zoomKey"))
 		Notches(sm["zoomKey"], false);
 	if (Has("tilt"))
 		Tilt(sm["tilt"] * kcam::TILT_STEP);
+	if (Has("spinX") || Has("spinY")) {
+		if (SpinAllowed()) {
+			const float k = feel.spinScale * math::DEG_TO_RAD / std::max(1.0f, float(globalRendering->viewSizeX));
+			looking = true;
+			Turn((Has("spinX")? sm["spinX"]: 0.0f) * k, (Has("spinY")? sm["spinY"]: 0.0f) * k);
+		} else if (looking) {
+			// over the gate the look key lets go (and the view turns back, outside the free camera)
+			looking = false;
+			if (!feel.freeRotate)
+				Revert();
+		}
+	}
+	if (Has("look") && sm["look"] == 0.0f)
+		looking = false;
+	if (Has("turn"))
+		Turn(sm["turn"], 0.0f);
+	if (Has("rotate"))
+		Turn(sm["rotate"], 0.0f);
+	if (Has("revert"))
+		Revert();
 	if (Has("panR") || Has("panF")) {
 		const float viewH = 2.0f * curDist * std::tan(fov * 0.5f * math::DEG_TO_RAD);
 		Pan((Has("panR")? sm["panR"]: 0.0f) * viewH, (Has("panF")? sm["panF"]: 0.0f) * viewH);
 	}
-	if (Has("rotate"))
-		rotY += sm["rotate"];
 	if (Has("reset"))
 		ResetView();
+	if (Has("wide"))
+		Wide();
 	if (Has("pop"))
-		ZoomPop();
+		ZoomPop((sm["pop"] > 0.0f)? sm["pop"]: 1.0f);
+	if (Has("frameX0") && Has("frameZ0") && Has("frameX1") && Has("frameZ1"))
+		Frame(sm["frameX0"], sm["frameZ0"], sm["frameX1"], sm["frameZ1"]);
 
 	if (Has("track")) {
 		const int id = int(sm["track"]);
