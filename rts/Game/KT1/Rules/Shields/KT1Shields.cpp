@@ -233,6 +233,7 @@ private:
 			                  // halved it again, so R8's overlap rule (CMB-010-M) missed units the explosion reached
 			w.artillery = Data::ParamIs(wd->customParams, "artillery", "1");
 			w.beam = wd->type == "BeamLaser";
+			if (const std::string* sd = Param(wd->customParams, "shield_damage")) w.shieldDamage = std::max(0.0f, std::strtof(sd->c_str(), nullptr));
 		}
 	}
 

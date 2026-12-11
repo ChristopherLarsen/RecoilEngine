@@ -123,8 +123,8 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			const bool inNow = Centre(state, s, world, c) && Dist3(at, c) < d.radius;
 			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || (d.kind == Kind::Bubble && !w->area);
 			if (inNow && !p.Inside(s.unit) && s.up && Enemy(p.ally, s.unit, world) && stops) {
-				Absorb(state, s, w->damage, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2)
-				if (d.kind == Kind::Bubble) Spill(state, s, w->damage, w->dtype, step, p.attacker, world);   // R5
+				Absorb(state, s, w->OnShield(), w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
+				if (d.kind == Kind::Bubble) Spill(state, s, w->OnShield(), w->dtype, step, p.attacker, world);   // R5
 				shotWorld.DeleteShot(pro);
 				flying.erase(pro);
 				break;
@@ -160,7 +160,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		for (const Shield& s : state.shields) {
 			if (!s.up || state.defs[s.def].kind != Kind::Bubble || world.AllyTeam(s.unit) == aAlly) continue;
 			if (!Inside(state, s.unit, t[0], t[1], t[2], world) || Inside(state, s.unit, a[0], a[1], a[2], world)) continue;
-			Shields::Hit(state, s.unit, w->damage, w->dtype, true, h.attacker, step, world, t, h.weapon);
+			Shields::Hit(state, s.unit, w->OnShield(), w->dtype, true, h.attacker, step, world, t, h.weapon);
 			stopped = true;
 			return 0;
 		}
@@ -174,7 +174,10 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		float mid[3];
 		const bool has = world.MidPosition(h.unit, mid);
 		stopped = true;
-		return PersonalHit(state, *s, damage, step, has ? mid : nullptr);
+		// port 13-025: the shield takes the shield-only amount too; the unit never more than the shot's own damage
+		const float extra = w != nullptr ? w->shieldDamage : 0;
+		const float through = PersonalHit(state, *s, damage + extra, step, has ? mid : nullptr);
+		return std::min(damage, through);
 	}
 	return damage;
 }
