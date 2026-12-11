@@ -110,6 +110,25 @@ public:
 		}
 	}
 
+	// the host of a waiting room plays a replay for everyone in it (25-013); false: not possible now
+	bool StartReplay(const std::string& file) {
+		if (role != Role::Host || file.empty() || room.status != "waiting") return false;
+		Config cfg;
+		cfg.replay = file;
+		cfg.port = port + 1;
+		room.status = "started";
+		for (auto& p: peers) {
+			Value m = Message("start");
+			m.Set("name", p->name);
+			m.Set("port", cfg.port);
+			m.Set("wait", HOST_WAIT);
+			p->net.Put(m);
+		}
+		starting = std::move(cfg);
+		startAt = clock + 1.0f;   // DESIGN: seconds for the joiners' messages to go, as for a match
+		return true;
+	}
+
 	void Pump(float dt) {
 		clock += dt;
 		std::vector<Task> due;

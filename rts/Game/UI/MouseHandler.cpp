@@ -11,6 +11,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/Camera.h"
 #include "Game/Game.h"
+#include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/InMapDraw.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -62,6 +63,7 @@ CONFIG(float, CrossSize).defaultValue(12.0f);
 CONFIG(float, CrossAlpha).defaultValue(0.5f);
 CONFIG(float, CrossMoveScale).defaultValue(1.0f);
 
+CONFIG(float, KardashevReplaySelectScale).defaultValue(1.0f).description("While watching a replay, MouseDragSelectionThreshold is multiplied by this.");
 CONFIG(float, DoubleClickTime).defaultValue(200.0f).description("Double click time in milliseconds.");
 CONFIG(float, ScrollWheelSpeed).defaultValue(-25.0f).minimumValue(-255.f).maximumValue(255.f);
 
@@ -106,6 +108,7 @@ CMouseHandler::CMouseHandler()
 		"CrossAlpha",
 		"CrossMoveScale",
 		"DoubleClickTime",
+		"KardashevReplaySelectScale",
 	});
 }
 
@@ -1205,6 +1208,8 @@ void CMouseHandler::ConfigUpdate()
 	RECOIL_DETAILED_TRACY_ZONE;
 	dragScrollThreshold = configHandler->GetFloat("MouseDragScrollThreshold");
 	dragSelectionThreshold = configHandler->GetInt("MouseDragSelectionThreshold");
+	if (gameSetup != nullptr && gameSetup->hostDemo)
+		dragSelectionThreshold = static_cast<int>(dragSelectionThreshold * configHandler->GetFloat("KardashevReplaySelectScale"));
 	dragBoxCommandThreshold = configHandler->GetInt("MouseDragBoxCommandThreshold");
 	dragCircleCommandThreshold = configHandler->GetInt("MouseDragCircleCommandThreshold");
 	dragFrontCommandThreshold = configHandler->GetInt("MouseDragFrontCommandThreshold");

@@ -162,11 +162,17 @@ private:
 				host.Join(std::exchange(joining, Value()));
 			}
 		}
-		if (lobby) lobby->Pump(dt);
+		if (!lobby) return;
+		const auto* r = lobby->Now();
+		host.roomHost = r != nullptr && r->host == lobby->Me() && r->status == "waiting";
+		if (!host.togetherPath.empty() && host.roomHost) lobby->StartReplay(host.togetherPath);
+		host.togetherPath.clear();
+		lobby->Pump(dt);
 	}
 
 	// the start
 	void StartMatch(const F::Config& cfg) {
+		if (!cfg.replay.empty()) return StartReplay(cfg);
 		const auto& catalog = host.data.Catalog();
 		if (const auto v = F::Check(cfg, catalog); !v.ok) return host.Toast(Say("lobby.cannot_start", {T(v.key, One(v.arg))}), ERROR_TOAST);
 		host.Echo("lobby start: " + cfg.map + ", " + std::to_string(cfg.Count()) + " slots");
@@ -175,6 +181,16 @@ private:
 		host.Remember("lastMatch", cfg.ToValue());
 		host.RememberFolders();
 		host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
+	}
+	// the engine hosts a demo like a game: it listens where the script says and takes joiners as spectators
+	void StartReplay(const F::Config& cfg) {
+		host.Echo("lobby start: replay " + host.togetherFile);
+		// the replay bar reads the demo it plays from these
+		HudMatch::SetConfig("KardashevReplayFile", host.togetherFile);
+		HudMatch::SetConfig("KardashevReplayPath", cfg.replay);
+		HudMatch::SetConfig("KardashevReplaySeek", "");
+		host.Restart("replay", "app.loading_replay", "[GAME]\n{\n\tDemoFile=" + cfg.replay + ";\n\tHostIP=0.0.0.0;\n\tHostPort=" + std::to_string(cfg.port)
+			+ ";\n\tIsHost=1;\n\tMyPlayerName=" + lobby->Me() + ";\n}\n");
 	}
 	// the host's engine needs a few seconds to listen before the joiners restart
 	void HostStarts(const Value& start) {
@@ -421,6 +437,10 @@ private:
 		else if (allReady) status = T(isHost ? "lobby.status_ready_host" : "lobby.status_ready_guest");
 		else status = Say("lobby.status_waiting", {Joined(waiting)});
 		std::string t = Button("rm-leave", T("lobby.leave"), "left") + "<div class=\"fe-warn\" style=\"float: left; width: 520dp; margin-left: 10dp;\">" + Esc(status) + "</div>";
+		if (isHost && r->status == "waiting") {
+			t += Button("rm-replay", T("lobby.watch_replay"));
+			foot.On("rm-replay", [this] { host.Go("replays"); });
+		}
 		if (isHost) t += Button("rm-start", T("lobby.start"), allReady && r->status == "waiting" ? "primary" : "disabled");
 		if (mine != nullptr) {
 			t += Button("rm-ready", T(mine->ready ? "lobby.not_ready" : "lobby.ready"), mine->ready ? "" : "primary");

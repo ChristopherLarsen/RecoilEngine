@@ -55,6 +55,7 @@ struct Slot {
 };
 
 struct Config {
+	std::string replay;   // set: the host plays this replay file and the others watch it with them
 	std::string map;
 	std::optional<std::string> title;
 	std::vector<Slot> slots;
