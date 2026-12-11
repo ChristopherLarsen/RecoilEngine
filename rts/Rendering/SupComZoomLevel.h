@@ -20,6 +20,11 @@ namespace SupComZoomLevel {
 	void Update();                 // from the active camera; fires SupComZoomLevelChanged on a change
 	int   Get();
 	float Dist();
+	// PARITY (icons I-1): the visible ground width at the focus, map units of 8 elmos (the original's "zoom"), from the
+	// controller's zoom measure (a width in elmos); the widest view's (0: unknown); the zoom measure at a width
+	float ViewWidth();
+	float MaxViewWidth();
+	float DistForWidth(float width);
 	bool  Skip(Pass p);            // p is in the skip mask and the level is SKIP_FROM or more
 	// Per-pass zoom gates (DRAW-ZOOM-MAP): the pass is drawn only at levels <= its max level (springsettings
 	// SupComShadowMaxLevel, SupComDecalMaxLevel; default 7 = always drawn). Re-read every drawn frame, so

@@ -196,6 +196,8 @@ int LSetOptions(lua_State* L) {
 	Flag(L, 1, "minimapHidden", options.minimapHidden);
 	Flag(L, 1, "bars", options.bars);
 	Flag(L, 1, "enemybars", options.enemyBars);
+	Flag(L, 1, "alwaysIcons", options.alwaysIcons);   // PARITY (icons I-12)
+	Flag(L, 1, "iconsOff", options.iconsOff);
 	Palette(L, 1, options);
 	Icons::SetOptions(options);
 	return 0;

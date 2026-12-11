@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: AirAttack (version 1; LUA-FREE S23). Gunships circle a ground target; winged attackers break off after a close pass.
+// KT1 rule: AirAttack (version 1; LUA-FREE S23). Gunships circle their target (MOV-PAR M-7: a radius, direction and height re-rolled
+// every 1 to 2 periods; aircraft targets too); winged attackers break off after a close pass (off while SupComAirCombat is on).
 //
 // Replaces:   LuaRules/Gadgets/mov_gunship_circle.lua (REQ CMB-019 R2), mov_air_pass.lua (REQ MOV-016 R4, R9; AirPass.cpp): its passes
 //             (LuaPasses) stand in their places.
@@ -114,14 +115,20 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
 void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& t, int32_t f) {
 	const AA::Values& v = state.values;
 	const float tx = t.pos.x, tz = t.pos.z, ux = u.pos.x, uz = u.pos.z;
-	if (s.target != t.id) {
+	const bool fresh = s.target != t.id;
+	if (fresh) {
 		s.target = t.id;
-		s.dir = AA::Side(tx, tz, ux, uz, u.speed.x, u.speed.z);
+		s.dir = AA::Side(tx, tz, ux, uz, u.speed.x, u.speed.z);   // the first circle goes the way it already moves
 		s.since = f;
 	}
+	if (fresh || s.rollAt == AA::NONE || f >= s.rollAt) {   // MOV-PAR M-7: radius, direction and height re-rolled every 1 to 2 periods
+		s.radius = AA::CircleRadius(d.range, gsRNG.NextFloat(), !Grounded(t), v);
+		if (!fresh) s.dir = gsRNG.NextFloat() < 0.5f ? -1.0f : 1.0f;   // DESIGN: a coin flip
+		s.height = AA::CircleHeight(d.height >= 0 ? d.height : u.unitDef->wantedHeight, gsRNG.NextFloat(), v);
+		s.rollAt = f + d.every + static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(std::max<int32_t>(1, d.every))));
+	}
 	if (!s.ownGoal) s.ownGoal = SetMove(u, "supcomLuaAttackGoal", true);
-	float r = d.radius;
-	if (d.drift >= 0) r = r + d.drift * (0.5f - 0.5f * math::cos(2.0f * math::PI * static_cast<float>(f - s.since) / v.driftSteps));   // DESIGN: it drifts out and back
+	const float r = s.radius;
 	const float a = math::atan2(ux - tx, uz - tz);
 	const float b = a + s.dir * v.lead;
 	const float rho = math::sqrt(Sq(ux - tx) + Sq(uz - tz));
@@ -129,17 +136,18 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& t, 
 	s.gx = tx + out * math::sin(b);
 	s.gz = tz + out * math::cos(b);
 	Doors::Goal(u, s.gx, CGround::GetHeightReal(s.gx, s.gz), s.gz, 1);
-	if (d.height >= 0) SetMove(u, "wantedHeight", d.height);   // every update: the attack mode may put its own height back
+	SetMove(u, "wantedHeight", s.height);   // every update: the attack mode may put its own height back
 }
 
 void AirAttack::StopTurn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t f) {
 	if (s.ownGoal) SetMove(u, "supcomLuaAttackGoal", false);
 	if (s.target != AA::NONE) {
 		if (Doors::Living(s.target) == nullptr) s.nextAfter = f;   // the order went with the dying target
-		if (d.height >= 0) SetMove(u, "wantedHeight", u.unitDef->wantedHeight);
+		SetMove(u, "wantedHeight", u.unitDef->wantedHeight);
 	}
 	s.target = AA::NONE;
 	s.ownGoal = false;
+	s.rollAt = AA::NONE;
 }
 
 void AirAttack::CircleFrame(int32_t f) {
@@ -161,7 +169,7 @@ void AirAttack::CircleFrame(int32_t f) {
 		const CCommandQueue& q = Doors::Queue(*u);
 		const bool attack = !q.empty() && q.front().GetID() == CMD_ATTACK && q.front().GetNumParams() == 1;
 		CUnit* t = attack ? Doors::Unit(static_cast<int32_t>(q.front().GetParam(0))) : nullptr;
-		if (t != nullptr && Grounded(*t)) Turn(*u, it->second, d->second, *t, f);
+		if (t != nullptr) Turn(*u, it->second, d->second, *t, f);   // MOV-PAR M-7: aircraft targets too
 		else StopTurn(*u, it->second, d->second, f);
 	}
 }

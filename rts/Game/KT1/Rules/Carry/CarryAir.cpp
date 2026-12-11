@@ -10,6 +10,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Map/Ground.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -30,11 +31,13 @@ using namespace CarryWorld;
 
 namespace {
 constexpr int32_t CMD_DOCK = 39500;             // DESIGN: the custom orders of spc_staging.lua
-constexpr int32_t CMD_STATE_A = 39403, CMD_STATE_B = 39405;   // DESIGN: state orders of other gadgets (spc_staging.lua STATE_ORDERS)
 constexpr float HEAD_REACH = 12;                // PLACEHOLDER (three dock reaches of 4; spc_staging.lua), map units
 constexpr float CARRIER_REFUEL_RATE = 30.0f;    // KT1 lint: allow frame-literal DESIGN (T47 2026-11-09; spc_staging.lua): a rate, not frames
 constexpr float CARRIER_REPAIR_AMOUNT = 500;    // DESIGN (T47 2026-11-09; spc_staging.lua)
-constexpr float AIR_IDLE_LAND_DEFAULT = 6.4f;   // DESIGN (MOV-015 v5 air.idle_land_delay_default; spc_staging.lua), seconds
+// MOV-PAR M-1 (parity plan 3, replaces MOV-015 v5's 6.4 s): the idle delay before an aircraft lands when its def has no
+// air_idle_land_delay, seconds: near the original's 1 s for bombers and gunships and 2 s for fighters
+constexpr float AIR_IDLE_LAND_DEFAULT = 1.1f;
+constexpr float AIR_IDLE_LAND_FIGHTER = 1.9f;
 constexpr float LANDED_HEIGHT = 8;              // DESIGN (elmos; spc_staging.lua IdleLand)
 constexpr float QUEUE_LOOK_S = 1.0f / 6;        // DESIGN (spc_staging.lua H.Every(1 / 6))
 constexpr float AWAY = 2;                       // DESIGN (elmos beside it; spc_staging.lua UnitDamaged)
@@ -80,18 +83,28 @@ CY::MoveValues Values(const CUnit& u, const CY::Def& d) {
 	return v;
 }
 
+// MOV-PAR M-1: a fighter has weapons and every one of them may target only air units
+bool Fighter(const UnitDef& ud) {
+	if (ud.weapons.empty()) return false;
+	for (const UnitDefWeapon& w : ud.weapons) {
+		const std::vector<std::string> names = CCategoryHandler::Instance()->GetCategoryNames(w.onlyTargetCat);
+		if (names.empty()) return false;
+		for (const std::string& n : names)
+			if (n != "air" && n != "AIR") return false;
+	}
+	return true;
+}
+
+// MOV-PAR M-1: the idle landing delay of an aircraft, seconds: its def's, else the default for its kind
+float IdleDelay(const CUnit& u, const CY::Def& d) {
+	return d.idleLand.value_or(Fighter(*u.unitDef) ? AIR_IDLE_LAND_FIGHTER : AIR_IDLE_LAND_DEFAULT);
+}
+
 bool Landed(const CUnit& u) {
 	const auto* a = u.UsingScriptMoveType() ? nullptr : dynamic_cast<const AAirMoveType*>(u.moveType);
 	return a != nullptr && a->aircraftState == AAirMoveType::AIRCRAFT_LANDED;
 }
 
-bool StateOrder(int32_t id) {
-	switch (id) {
-		case CMD_FIRE_STATE: case CMD_MOVE_STATE: case CMD_ONOFF: case CMD_REPEAT: case CMD_CLOAK: case CMD_TRAJECTORY:
-		case CMD_IDLEMODE: case CMD_SELFD: case CMD_STATE_A: case CMD_STATE_B: return true;
-		default: return false;
-	}
-}
 
 template<class Map> std::vector<int32_t> KeysOf(const Map& m) {
 	std::vector<int32_t> keys;
@@ -130,7 +143,8 @@ bool Carry::IdleLand(int32_t a, float seconds) {
 	if (u == nullptr) return false;
 	const bool onGround = u->pos.y - std::max(CGround::GetHeightReal(u->pos.x, u->pos.z), 0.0f) < LANDED_HEIGHT;
 	const bool landed = onGround || Landed(*u);
-	if (seconds == 0 || (seconds == -1.0f && !landed)) Order(*u, CMD_IDLEMODE, {seconds == -1.0f ? 0.0f : 1.0f});   // DESIGN: -1 never lands idle
+	// DESIGN: -1 never lands idle; MOV-PAR M-1: any delay >= 0 lands (the engine idle mode has no delay)
+	if (seconds >= 0 || (seconds == -1.0f && !landed)) Order(*u, CMD_IDLEMODE, {seconds == -1.0f ? 0.0f : 1.0f});
 	return false;
 }
 
@@ -157,7 +171,8 @@ void Carry::Penalise(int32_t a) {   // SPC-012 v6 R10
 }
 
 void Carry::Restore(int32_t a) {
-	IdleLand(a, -1.0f);   // DESIGN: -1 never lands idle
+	// MOV-PAR M-1: fuel no longer stops idle landing; the aircraft goes back to its own delay (was -1, never lands idle)
+	if (const CUnit* u = Unit(a)) IdleLand(a, IdleDelay(*u, state.Of(u->unitDef->id)));
 	CY::MoveValues pending;
 	const auto r = state.restoring.find(a);
 	if (r != state.restoring.end()) pending = r->second;
@@ -354,10 +369,10 @@ void Carry::Created(int32_t u, int32_t def) {
 	if (d.fuelCap > 0) {
 		FuelApi::Created(u);                                                    // a reused id starts fresh
 		FuelApi::Set(u, d.fuelCap);                                             // SPC-012 R3: a new aircraft starts full
-		IdleLand(u, -1.0f);                                                     // DESIGN: -1 never lands idle (MOV-015 v5 R3)
-	} else if (unit->unitDef->canfly) {
-		IdleLand(u, d.idleLand.value_or(AIR_IDLE_LAND_DEFAULT));                 // R3b
 	}
+	// MOV-PAR M-1: every aircraft lands when idle, fuelled or not (was -1, never, for fuelled ones: MOV-015 v5 R3)
+	if (unit->unitDef->canfly)
+		IdleLand(u, IdleDelay(*unit, d));                                       // R3b
 }
 
 // MOV-015 v5 R3c: a landed aircraft that takes damage leaves the ground as an order would take it
@@ -368,10 +383,8 @@ void Carry::Damaged(int32_t id, float damage) {
 	Order(*u, CMD_MOVE, {u->pos.x + AWAY, u->pos.y, u->pos.z});
 }
 
-// MOV-015 v5 R3c: an order to a fuelled fallback aircraft restores its fly-when-idle mode
-void Carry::Ordered(int32_t id, int32_t cmd) {
-	if (state.idleFallback.count(id) == 0 || StateOrder(cmd) || state.emptied.count(id) != 0) return;
-	if (CUnit* u = Unit(id)) Order(*u, CMD_IDLEMODE, {0.0f});
-}
+// MOV-015 v5 R3c: an order to a fuelled fallback aircraft restored its fly-when-idle mode. MOV-PAR M-1: fuelled aircraft
+// land when idle too, so an order changes nothing now
+void Carry::Ordered(int32_t, int32_t) {}
 
 } // namespace KT1

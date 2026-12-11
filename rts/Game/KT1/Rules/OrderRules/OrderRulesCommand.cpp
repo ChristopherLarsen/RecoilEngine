@@ -140,33 +140,6 @@ bool GoalCell(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 	return false;
 }
 
-// ECO-019 v2 R3: the def's custom parameter marks a tree (never its kind or slot name)
-bool IsTree(const FeatureDef& def) {
-	const auto it = def.customParams.find(Rows::TREE_PARAM);
-	return it != def.customParams.end() && it->second == Rows::TREE_MARK;
-}
-
-// ord_edge R3: one reclaim for each prop the circle gathers (Core/OrderRules/AreaSelect.h), nearest first
-bool AreaReclaim(Table& table, const CompiledRow& row, const CommandAsk& ask) {
-	const ::Command& c = ask.command;
-	QuadFieldQuery found;
-	quadField.GetFeaturesExact(found, float3(c.GetParam(X), 0, c.GetParam(Z)), c.GetParam(POINT), false);
-	std::vector<Rows::AreaFeature> props;
-	for (const CFeature* f : *found.features) {
-		const Rows::AreaProp prop{f->def->reclaimable, IsTree(*f->def), f->resources.metal};
-		if (!Rows::AreaGathers(prop, table.areaMinWorth)) continue;
-		const float dx = f->pos.x - ask.unit.pos.x, dz = f->pos.z - ask.unit.pos.z;
-		props.push_back({f->id, dx * dx + dz * dz});
-	}
-	Rows::SortAreaFeatures(props);
-	for (size_t i = 0; i < props.size(); ++i) {
-		const std::array<float, 1> param{static_cast<float>(props[i].feature + unitHandler.MaxUnits())};
-		const std::uint8_t options = (i == 0 && !Shifted(c)) ? 0 : SHIFT_KEY;
-		Reissue(table, row, ask.unit.id, CMD_RECLAIM, param, options);
-	}
-	return false;
-}
-
 bool KnownTarget(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 	const ::Command& c = ask.command;
 	const CUnit* target = Target(c);
@@ -321,7 +294,7 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 		}
 		case Condition::OccupiedUnloadSpot: return !IsPoint(c) || UnloadGap(table, row, ask);
 		case Condition::GoalCell: return !IsPoint(c) || GoalCell(table, row, ask);
-		case Condition::AreaReclaim: return c.GetNumParams() != AREA || AreaReclaim(table, row, ask);
+		case Condition::AreaReclaim: return c.GetNumParams() != AREA;   // ORD-010 v10 R3: no area reclaim; refused, as the original
 		case Condition::IndirectKnownTarget: return KnownTarget(table, row, ask);
 		case Condition::ShortMove: return ShortOrder(table, row, ask);
 		case Condition::NearQueuedMove: return ShiftKeep(table, row, ask);

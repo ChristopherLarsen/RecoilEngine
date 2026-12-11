@@ -28,6 +28,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Units/SupComModelCutoff.h"
 
 #include "System/Misc/TracyDefs.h"
 #include "System/Matrix44f.h"
@@ -403,6 +404,10 @@ void CUnitDrawerData::UpdateUnitIconStateScreen(CUnit* unit)
 
 	// don't render unit's model if it is smaller than icon by 10% in screen space
 	// render it anyway in case icon isn't completely opaque (below FadeStart distance)
+	if (SupComModelCutoff::Enabled()) { // KT1 hook: Icons (PARITY icons I-10): the model stays until the def's cutoff zoom
+		unit->SetIsIcon(SupComModelCutoff::HideModel(unit));
+		return;
+	}
 	unit->SetIsIcon(iconZoomDist / iconSizeMult > iconFadeStart && std::abs(pos.x - radiusPos.x) < limit * 0.9);
 }
 

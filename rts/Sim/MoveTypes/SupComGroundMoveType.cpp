@@ -65,6 +65,10 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(reverseDist),
 	CR_MEMBER(reverseAngle),
 	CR_MEMBER(backTurn),
+	CR_MEMBER(backUpDist),
+	CR_MEMBER(steerForce),
+	CR_MEMBER(facingRate),
+	CR_MEMBER(travelHeading),
 	CR_MEMBER(turnGoCos),
 	CR_MEMBER(uprightSink),
 	CR_MEMBER(footprintX),
@@ -183,8 +187,9 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 static constexpr float NO_STOP = std::numeric_limits<float>::infinity();
 
 // direct steering: how far ahead a straight line to the goal is tested, and how often
-static constexpr float DIRECT_MAX_DIST = 128.0f * SQUARE_SIZE;
-static constexpr int DIRECT_CHECK_FRAMES = 8;
+// MOV-PAR M-13 (parity plan 3): within about 49 map units, about every 0.7 s, as the original's shortcut (was 128 and 8 frames)
+static constexpr float DIRECT_MAX_DIST = 49.0f * SQUARE_SIZE;
+static constexpr int DIRECT_CHECK_FRAMES = int(0.69f * GAME_SPEED);
 
 static float CustomParam(const UnitDef* ud, const char* key, float def)
 {
@@ -367,6 +372,21 @@ static constexpr int SGAP_WAIT_MAX = GAME_SPEED * 90;   // DESIGN: queued at suc
 static constexpr float SGAP_MARGIN = 2.0f;          // DESIGN: elmos between queued units beyond their width
 // path smoothing: the room a cut-across line keeps on each side of the footprint, elmos (PLACEHOLDER: one square)
 static constexpr float SMOOTH_CLEARANCE = SQUARE_SIZE * 1.0f;
+// MOV-PAR M-3 (parity plan 3): in a turn a unit drives at this share of the speed its turn rate allows on the circle through its
+// target (near the original's half)
+static constexpr float TURN_CIRCLE_SHARE = 0.49f;
+// MOV-PAR M-4 (parity plan 3): the reverse rules, near the original's
+static constexpr float BACKUP_DEPTHS = 2.9f;        // default back-up distance, footprint depths
+static constexpr float BACKUP_MIN = 5.9f * SQUARE_SIZE; // and at least this (elmos; the original's land units carry about 6 map units)
+static constexpr float REVERSE_START_SHARE = 0.5f;  // a reverse starts only under this share of the top speed
+static constexpr float BACK_STRAIGHT_ALIGN = -0.5f; // backing straight: the goal more than 120 degrees off the front
+static constexpr float SWING_END_ALIGN = 0.16f;     // a three-point turn drives forwards once the goal is within about 81 degrees
+static constexpr float NO_FIT_ALIGN = 0.866f;       // the no-room test runs in turns of more than about 30 degrees
+// MOV-PAR M-11 (parity plan 3): hover defaults, near the original's
+static constexpr float HOVER_HEIGHT_DEFAULT = 0.24f * SQUARE_SIZE;   // elmos above the floor (terrain or water)
+static constexpr float HOVER_STEER_DEFAULT = 2.9f;                  // sideways grip, map units per second squared
+CONFIG(bool, SupComParityReverse).defaultValue(true).description("supcom: MOV-PAR M-4 (parity plan 3): SupComGroundMoveType units without customParams.supcom_reverse_angle back up as the original does: a goal behind within supcom_backup_distance is reached backing straight, one further away by backing while the front swings to it (a three-point turn), and a unit that cannot fit ahead in a sharp turn backs out; only from under half speed; ships too. 0: the older supcom_reverse_dist rules.");
+static bool ParityReverseOn() { static const bool on = SupComSimSwitch::Get("SupComParityReverse", true); return on; }
 
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
 static bool DirectCostOn() { static const bool on = configHandler->GetBool("SupComDirectCost"); return on; }
@@ -395,7 +415,10 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 
 	// the base class has set turnRate, turnAccel, accRate and decRate from the unit definition
 	baseTurnRate = turnRate;
-	turnAccelFactor = turnAccel / turnRate;
+	// MOV-PAR M-3 (parity plan 3): no turn inertia, the full turn rate from the first frame (was 0.333 of it per frame, 0.033 for
+	// ships); supcom_turn_accel (a share of the turn rate per frame) keeps a ramp for a def that wants one
+	turnAccelFactor = std::clamp(CustomParam(ud, "supcom_turn_accel", 1.0f), 0.001f, 1.0f);
+	turnAccel = turnRate * turnAccelFactor;
 
 	// per second -> per frame; a missing settle means constant braking to rest
 	settleRate = std::max(1e-6f, CustomParam(ud, "supcom_settle_rate", 1e6f)) / GAME_SPEED;
@@ -426,8 +449,22 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	reorderDipFrames = std::max(0, int(CustomParam(ud, "supcom_reorder_dip_frames", 0.0f)));
 	footprintX = std::max(0.0f, CustomParam(ud, "supcom_footprint_x", md->xsize * SQUARE_SIZE));
 	footprintZ = std::max(0.0f, CustomParam(ud, "supcom_footprint_z", md->zsize * SQUARE_SIZE));
+	backUpDist = CustomParam(ud, "supcom_backup_distance", -1.0f);
+	if (backUpDist < 0.0f)
+		backUpDist = std::max(BACKUP_DEPTHS * footprintZ, BACKUP_MIN);
 	sinkLower = (CustomParam(ud, "supcom_sink_lower", 0.0f) != 0.0f);
-	hoverHeight = std::max(0.0f, CustomParam(ud, "supcom_hover_height", 0.0f));
+	// MOV-PAR M-11: a hover unit rides HOVER_HEIGHT_DEFAULT above the floor when its def gives no height (was the stock waterline)
+	{
+		const bool hoverClass = (md->speedModClass == MoveDef::Hover);
+		hoverHeight = std::max(0.0f, CustomParam(ud, "supcom_hover_height", hoverClass? HOVER_HEIGHT_DEFAULT: 0.0f));
+		// MOV-PAR M-11: sideways grip, map units per second squared (default HOVER_STEER_DEFAULT for hover units, none for the rest)
+		const float grip = CustomParam(ud, "supcom_max_steer_force", hoverClass? HOVER_STEER_DEFAULT: 0.0f);
+		steerForce = std::max(0.0f, grip) * SQUARE_SIZE / (GAME_SPEED * GAME_SPEED);
+		// MOV-PAR M-11: the body yaws at this rate (deg/s) while the path turns at the def's turn rate (0: one heading for both)
+		const float facing = CustomParam(ud, "supcom_turn_facing_rate", 0.0f);
+		facingRate = (hoverClass && facing > 0.0f)? (facing * (SPRING_CIRCLE_DIVS / 360.0f) / GAME_SPEED): 0.0f;
+		travelHeading = owner->heading;
+	}
 	waterSpeedFactor = std::max(0.01f, CustomParam(ud, "supcom_water_speed_factor", 1.0f));
 	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", 0.0f));
 	seabedSwitchDepth = std::max(0.0f, CustomParam(ud, "supcom_seabed_switch_depth", 0.0f));
@@ -1648,6 +1685,10 @@ void CSupComGroundMoveType::UpdateTurnRate()
 	if (inPlaceRate > 0.0f && math::fabs(scSpeed) <= maxSpeed * 0.1f)
 		rate = std::max(rate, inPlaceRate);
 
+	// MOV-PAR M-11: the body of a unit with a facing rate yaws at that rate (its path direction turns at the def's rate)
+	if (facingRate > 0.0f && !HeadingLocked())
+		rate = facingRate;
+
 	turnRate = std::clamp(rate, 1.0f, SPRING_CIRCLE_DIVS * 0.5f - 1.0f);
 	turnAccel = turnRate * turnAccelFactor;
 }
@@ -2283,9 +2324,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// turn circle (courses trace L5070: a tank arriving on the heading its last turn left it with, 16 deg against a 60 deg
 		// leg, had the next point inside its turn circle and looped round it at full speed): a target at distance D and angle
 		// phi off the heading lies inside the circle of radius R tangent to the heading when D < 2 R sin(phi), so the speed
-		// is capped at turnRate x D / (2 sin phi) (x 0.9 margin) for the goal, and near the goal (within 3 arrival radii)
-		// for the next queued point too. No cap for a target within 15 deg of straight ahead or behind (turn on the spot
-		// and reversing handle those); never below a tenth of the top speed.
+		// is capped at TURN_CIRCLE_SHARE x turnRate x D / (2 sin phi) for the goal, and near the goal (within 3 arrival radii)
+		// for the next queued point too. MOV-PAR M-3 (parity plan 3): about half the speed the turn rate allows on that circle
+		// (was 0.9), with no floor (was a tenth of the top speed) and no dead zone ahead (was 15 deg; a target nearly ahead
+		// has a huge circle, so no cap in effect).
 		{
 			const float3 here = owner->pos * XZVector;
 			const float3 fwd = (flatFrontDir * XZVector).SafeNormalize2D();
@@ -2297,9 +2339,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				if (D <= 1e-3f)
 					return topSpeed;
 				const float sinPhi = math::fabs(fwd.x * rel.z - fwd.z * rel.x) / D;
-				if (sinPhi < math::sin(15.0f * math::DEG_TO_RAD))
+				if (sinPhi < 1e-3f)
 					return topSpeed;
-				return std::max(0.9f * w * D / (2.0f * sinPhi), 0.1f * topSpeed);
+				return TURN_CIRCLE_SHARE * w * D / (2.0f * sinPhi);
 			};
 
 			float circ = CircleCap(p0);
@@ -2416,8 +2458,32 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	if (dist > 0.0f || stop || scBraking)
 		scRestart = false;
 
+	// MOV-PAR M-11: with a facing rate the path direction turns at the def's turn rate towards the way while the body yaws
+	// after it at the facing rate; at rest the path direction is the body's
+	if (facingRate > 0.0f && !HeadingLocked()) {
+		const float3 w = waypointDir * XZVector;
+		if (dist <= 0.0f && scSpeed <= 0.0f) {
+			travelHeading = owner->heading;
+		} else if (w.SqLength2D() > 1e-6f) {
+			const short want = GetHeadingFromVector(w.x, w.z);
+			const int limit = std::max(1, int(baseTurnRate));
+			const int delta = std::clamp(int(short(want - short(travelHeading))), -limit, limit);
+			travelHeading = short(travelHeading + delta);
+		}
+	}
+
 	const float3 motionDir = MotionDir();
 	float3 moveRequest = motionDir * (dist * scDir);
+
+	// MOV-PAR M-11: sideways grip: the part of the last step across the new direction carries over, shrunk by at most the
+	// steer force each frame (a hover slides wide in turns; a unit with high grip barely)
+	if (steerForce > 0.0f && !moveRequest.same(ZeroVector)) {
+		const float3 last = owner->speed * XZVector;
+		float3 lateral = last - motionDir * last.dot(motionDir);
+		const float l = lateral.Length2D();
+		lateral = (l > steerForce)? (lateral * ((l - steerForce) / l)): ZeroVector;
+		moveRequest += lateral;
+	}
 
 	moveRequest.x = GridStep(owner->pos.x, moveRequest.x);
 	moveRequest.z = GridStep(owner->pos.z, moveRequest.z);
@@ -2760,8 +2826,46 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	depthFrames = (diveDepth > 0.0f)? (diveFrames * math::fabs(to - from) / diveDepth): 0.0f;
 }
 
+bool CSupComGroundMoveType::ParityReverse() const
+{
+	return (ParityReverseOn() && reverseAngle <= 0.0f);
+}
+
+bool CSupComGroundMoveType::CanBackUp() const
+{
+	// a unit with a facing rate (MOV-PAR M-11) slides sideways instead
+	return (!HeadingLocked() && facingRate <= 0.0f && owner->unitDef->rSpeed > 0.0f && maxReverseSpeed > 0.0f);
+}
+
+float CSupComGroundMoveType::GoalAlign(float& d) const
+{
+	const float3 toGoal = (goalPos - owner->pos) * XZVector;
+	d = toGoal.Length2D();
+	return ((d > 1e-3f)? (toGoal / d).dot(flatFrontDir): 1.0f);
+}
+
+bool CSupComGroundMoveType::ReverseMayStart() const
+{
+	// already backing (a reverse or a three-point turn under way) or slow enough; a radius-dominant unit (its turn radius
+	// lifts its turn rate above the def's at top speed) may start at any speed
+	if (scDir < 0 || math::fabs(scSpeed) < REVERSE_START_SHARE * maxSpeed)
+		return true;
+	return (turnRadius > 0.0f && (maxSpeed / turnRadius) * (SPRING_CIRCLE_DIVS / math::TWOPI) > baseTurnRate);
+}
+
+bool CSupComGroundMoveType::NoRoomAhead(float align) const
+{
+	if (align >= NO_FIT_ALIGN)
+		return false;
+	// the footprint's length plus the braking distance ahead along the front
+	const float probe = std::max(footprintX, footprintZ) + StoppingDistance(scSpeed);
+	return (FootprintBlocked(owner->pos + flatFrontDir * probe) && !FootprintBlocked(owner->pos));
+}
+
 bool CSupComGroundMoveType::WantReverseTurnGo(const float3& wpDir, const float3& ffDir) const
 {
+	if (ParityReverse())
+		return WantReverse(wpDir, ffDir);
 	if (reverseAngle > 0.0f && reverseDist > 0.0f)
 		return WantReverse(wpDir, ffDir);
 	// a reverse distance set: reverse exactly when the goal is behind (more than 90 degrees off the facing) and within it
@@ -2783,6 +2887,14 @@ bool CSupComGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir
 {
 	// MOV-005 R5: with supcom_reverse_angle the reverse choice (which also sets the heading: rear or front towards the way) is
 	// measured to the goal, not to the current waypoint (the engine's maxReverseDist reads the waypoint, always near)
+	if (ParityReverse()) {
+		// MOV-PAR M-4: back straight to a goal well behind (over 120 degrees off the front) within the back-up distance
+		if (!CanBackUp() || backTurn)
+			return false;
+		float d = 0.0f;
+		const float align = GoalAlign(d);
+		return (d > 1e-3f && d <= backUpDist && align < BACK_STRAIGHT_ALIGN && ReverseMayStart());
+	}
 	if (reverseAngle <= 0.0f || reverseDist <= 0.0f)
 		return CGroundMoveType::WantReverse(wpDir, ffDir);
 	if (owner->unitDef->rSpeed <= 0.0f || maxReverseSpeed <= 0.0f)
@@ -2799,6 +2911,21 @@ bool CSupComGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir
 
 bool CSupComGroundMoveType::WantBackTurn() const
 {
+	// MOV-PAR M-4: a three-point turn: from under half speed with the goal behind (and not a straight back-up), or with no room
+	// ahead in a sharp turn, back while the front swings to the goal, until the goal is within about 81 degrees of it
+	if (ParityReverse()) {
+		if (!CanBackUp())
+			return false;
+		float d = 0.0f;
+		const float align = GoalAlign(d);
+		if (d <= 1e-3f)
+			return false;
+		if (backTurn)
+			return (align < SWING_END_ALIGN || NoRoomAhead(align));   // backed out of a tight spot: until there is room
+		if (d <= backUpDist && align < BACK_STRAIGHT_ALIGN)
+			return false;   // WantReverse backs straight
+		return ((align < 0.0f && ReverseMayStart()) || NoRoomAhead(align));
+	}
 	// MOV-005 R5, second branch: the goal behind (more than a right angle off the heading) but not a reverse goal
 	if (reverseAngle <= 0.0f || reverseDist <= 0.0f || HeadingLocked())
 		return false;
@@ -2832,6 +2959,9 @@ bool CSupComGroundMoveType::HeadingLocked() const
 
 float3 CSupComGroundMoveType::MotionDir() const
 {
+	// MOV-PAR M-11: a unit with a facing rate moves along its path direction, not its body's
+	if (facingRate > 0.0f && !HeadingLocked())
+		return GetVectorFromHeading(short(travelHeading));
 	if (!HeadingLocked())
 		return flatFrontDir;
 

@@ -75,6 +75,17 @@ std::string_view GroupName(Shape shape, const IconSizeConfig& sizes) {
 	}
 }
 
+// PARITY (icons I-4): commanders on top, then experimentals, top-tier air, then intel structures (extractors: icon_priority)
+float DefaultPriority(const IconDefFacts& def, const IconClass& cls, std::string_view glyph, const IconConfig& config) {
+	if (def.command == "cmd") return 0.0f;
+	if (cls.command) return 1.0f;
+	if (cls.tier == TIER_EXPERIMENTAL) return 44.0f;
+	if (cls.domain == Domain::Air && cls.tier >= 3) return 54.0f;
+	if (cls.domain == Domain::Build && (glyph == "radar" || glyph == "sonar" || glyph == "omni" || glyph == "eye"))
+		return 63.0f;
+	return static_cast<float>(config.view.priority_default);
+}
+
 } // namespace
 
 bool ParseNumber(std::string_view text, float& out) {
@@ -125,6 +136,9 @@ IconClass ClassFor(const IconDefFacts& def, const IconConfig& config) {
 	cls.canMove = def.canMove;
 	cls.fake = def.fake;
 	cls.size = def.size >= 0.0f ? def.size : SizeOf(def.command, cls.domain, tier);
+	cls.switchZoom = def.switchZoom >= 0.0f ? def.switchZoom : config.view.switch_zoom;
+	cls.priority = static_cast<uint8_t>(std::clamp(def.priority >= 0.0f ? def.priority : DefaultPriority(def, cls, glyph, config), 0.0f, 255.0f));
+	cls.air = def.canFly || cls.domain == Domain::Air;
 	return cls;
 }
 

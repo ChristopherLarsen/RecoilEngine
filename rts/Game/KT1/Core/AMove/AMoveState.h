@@ -87,6 +87,11 @@ struct Params {
 	float circleSpacing = 0;         // share of the half width
 	float circleRadius = 0;
 	int32_t directPerCircle = 0;
+	float leash = 0;                 // MOV-PAR M-8: elmos from the resume point; 0: none
+	Step pickEvery = 0;              // MOV-PAR M-8: the least steps between picks
+	bool groupCap = false;           // MOV-PAR M-8: CapGroups caps (off: the original has no cap)
+	bool backToRoute = true;         // MOV-PAR M-8: after a fight, back to the resume point first
+	float tierCap[4] = {0, 0, 0, 0}; // MOV-PAR M-8: strip half width at most, by tier; 0: none
 };
 Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig& amove, std::span<const Orders::DefFacts> defs);
 // the strip half width of a def; 0: it has none (unarmed, or no primary weapon)

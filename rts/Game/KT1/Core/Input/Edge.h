@@ -8,7 +8,7 @@
 
 namespace KT1::Core::Input {
 
-inline constexpr float BAND_PX = 2.0f;    // DESIGN (owner bug 2026-10-29)
+inline constexpr float BAND_PX = 1.0f;    // parity plan 2 C-10: the exact edge pixel (was 2, owner bug 2026-10-29)
 
 struct Band { int x = 1, y = 1; };
 // the engine's band in pixels for a window width, a view height and its fraction

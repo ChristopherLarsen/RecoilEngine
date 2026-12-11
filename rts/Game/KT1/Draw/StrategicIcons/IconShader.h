@@ -27,9 +27,12 @@ out vec2 lp;
 flat out vec4 vshape;
 flat out vec2 vbox;
 const float HALO = @HALO@;
+const float BADGE_PAD = @BADGE_PAD@;
 void main() {
 	vec2 corner = vec2(0.5 - 0.5 * quad.x, 0.5 + 0.5 * quad.y);
-	float pad = ((int(uvr.z + 0.5) & 1) != 0) ? HALO + 1.0 : 0.0;   // selected: room for the halo (screen px)
+	int fl = int(uvr.z + 0.5);
+	float pad = ((fl & 1) != 0) ? HALO + 1.0 : 0.0;                 // selected: room for the halo (screen px)
+	if ((fl & 24) != 0) pad = max(pad, BADGE_PAD * uvr.w);          // a pause or stun badge sits above the icon
 	vec2 l = (corner - 0.5) * (rect.zw + 2.0 * pad);
 	lp = l; vshape = uvr; vbox = rect.zw; vcol = col; vfade = par.y;
 	vec4 cp = camProj * camView * vec4(wpos.w > 0.5 ? wpos.xyz : uni[uint(rect.y + 0.5)].drawPos.xyz, 1.0);
@@ -75,17 +78,20 @@ void main() {
 	vec2 p = lp - c;
 	float d = body(p, sh, bsz);
 	vec3 rgb = vcol.rgb;
-	if ((fl & 2) != 0) rgb = mix(rgb, vec3(1.0), @HOVER@);        // hovered: lighter body
-	float aIn = clamp(0.5 - (d + rim), 0.0, 1.0);                 // inside the 1 px outline
-	float aShape = clamp(0.5 - d, 0.0, 1.0);                      // the shape with its outline
+	bool hovered = (fl & 2) != 0;
+	if (hovered) rgb = mix(rgb, vec3(1.0), @HOVER@);              // hovered: lighter body (0: off)
+	bool base = (fl & 32) == 0;                                   // PARITY (icons I-7): 32: the badge alone
+	float aIn = base ? clamp(0.5 - (d + 1.0 * sc), 0.0, 1.0) : 0.0;   // inside the 1 px outline
+	float aShape = base ? clamp(0.5 - d, 0.0, 1.0) : 0.0;         // the shape with its outline
 	vec4 col = vec4(0.0);
-	col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), aShape);             // the black outline (and under the fill)
+	vec3 edge = hovered ? rgb : vec3(0.0);                        // PARITY (icons I-5): hovered, the outline takes the fill
+	col = mix(col, vec4(edge, 1.0), aShape);                      // the outline (and under the fill)
 	col = mix(col, vec4(rgb * vcol.a, vcol.a), aIn);              // the team colour body (faded when cloaked)
-	if ((fl & 4) != 0) {                                          // the role mark: a small black dot
+	if (base && (fl & 4) != 0) {                                  // the role mark: a small black dot
 		float m = clamp(0.5 - (length(p) - @MARK@ * sc), 0.0, 1.0);
 		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), m * aIn);
 	}
-	if ((fl & 1) != 0) {                                          // selected: a hard white rim just outside the outline
+	if (base && (fl & 1) != 0) {                                  // selected: a hard white ring just outside the outline
 		float dpx = d / max(length(vec2(dFdx(d), dFdy(d))), 1e-4);   // distance outside the shape in screen px
 		float r = (dpx > 0.0 && dpx <= rim) ? 1.0 : 0.0;        // hard band, no blur
 		r *= 1.0 - aShape;
@@ -93,11 +99,33 @@ void main() {
 	}
 	float top = c.y - bsz.y * 0.5;                                // the bars: below the body's outline
 	for (int i = 0; i < @BARS@; i++) {
-		if (i >= tier) break;
+		if (i >= tier || !base) break;
 		float yc = top - (@PITCH@ * float(i) + 0.5) * sc;
 		vec2 q = abs(lp - vec2(0.0, yc)) - vec2(@BAR_HALF_W@ * sc, @BAR_HALF_H@ * sc);
 		float a = clamp(0.5 - max(q.x, q.y), 0.0, 1.0);
 		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), a);
+	}
+	// PARITY (icons I-7): the pause badge (our own red with two white strokes) and the stun badge (our own yellow) above
+	// the icon, each in a 1 px black frame; side by side when both show
+	bool paused = (fl & 8) != 0, stunned = (fl & 16) != 0;
+	float shift = (paused && stunned) ? @STUN_W@ * 0.5 + 1.0 : 0.0;
+	if (paused) {
+		vec2 q = lp - (c + vec2(-shift * sc, @RISE@ * sc));
+		vec2 e = abs(q) - vec2(@PAUSE_W@, @PAUSE_H@) * 0.5 * sc;
+		float frame = clamp(0.5 - max(e.x, e.y), 0.0, 1.0);
+		float inner = clamp(0.5 - (max(e.x, e.y) + sc), 0.0, 1.0);
+		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), frame);
+		col = mix(col, vec4(@PAUSE_RGB@, 1.0), inner);
+		vec2 s = abs(vec2(abs(q.x) - 1.5 * sc, q.y)) - vec2(0.5, 2.0) * sc;
+		col = mix(col, vec4(1.0), clamp(0.5 - max(s.x, s.y), 0.0, 1.0) * inner);
+	}
+	if (stunned) {
+		vec2 q = lp - (c + vec2(shift * sc, @RISE@ * sc));
+		vec2 e = abs(q) - vec2(@STUN_W@, @STUN_H@) * 0.5 * sc;
+		float frame = clamp(0.5 - max(e.x, e.y), 0.0, 1.0);
+		float inner = clamp(0.5 - (max(e.x, e.y) + sc), 0.0, 1.0);
+		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), frame);
+		col = mix(col, vec4(@STUN_RGB@, 1.0), inner);
 	}
 	if (col.a < 0.02) discard;                    // nothing outside the shape, whatever the blend state
 	frag = vec4(col.rgb, col.a) * o;

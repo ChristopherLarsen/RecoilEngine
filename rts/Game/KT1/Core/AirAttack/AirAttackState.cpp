@@ -13,6 +13,10 @@ float Side(float tx, float tz, float ux, float uz, float vx, float vz) {
 	return cross < 0 ? -1.0f : 1.0f;
 }
 float GoalRadius(float r, float rho, float near) { return std::max(near * r, 2 * r - rho); }   // DESIGN: half as far out as it lags
+float CircleRadius(float range, float draw, bool air, const Values& v) {
+	return range * (v.minShare + (v.maxShare - v.minShare) * draw) * (air ? v.airShare : 1.0f);
+}
+float CircleHeight(float base, float draw, const Values& v) { return base * (1 + v.heightShare * (2 * draw - 1)); }
 bool Passed(float minD, float d, float trigger) { return minD <= trigger && d > minD; }
 float Draw(float random, float mult) { return 1 + (mult - 1) * random; }
 bool GivesBack(const Pass& p, int32_t f, int32_t window) { return p.attacked && f - p.lastAt <= window * 2; }   // DESIGN: two windows

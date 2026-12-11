@@ -128,21 +128,21 @@ KT1_CASE("ICOCLS-STEP", "a stored scale reads as its nearest step, a tie going u
 KT1_CASE("ICOCLS-BOX", "the box is the extent plus the rim on every side; unmeasured groups take the land bar strip") {
 	const IconConfig config;
 	const IconBox land = BoxFor(Shape::Diamond, 1.0f, config);
-	KT1_CHECK_EQ(land.w, 18.0f);
-	KT1_CHECK_EQ(land.h, 18.0f);
+	KT1_CHECK_EQ(land.w, 20.0f);
+	KT1_CHECK_EQ(land.h, 20.0f);
 	KT1_CHECK_EQ(land.lift, 2.5f);
 	const IconBox structure = BoxFor(Shape::Square, 1.0f, config);
-	KT1_CHECK_EQ(structure.w, 16.0f);
-	KT1_CHECK_EQ(structure.h, 16.0f);
+	KT1_CHECK_EQ(structure.w, 18.0f);
+	KT1_CHECK_EQ(structure.h, 18.0f);
 	KT1_CHECK_EQ(structure.lift, 2.5f);
 	const IconBox factory = BoxFor(Shape::Rect, 1.0f, config);
-	KT1_CHECK_EQ(factory.w, 20.0f);
-	KT1_CHECK_EQ(factory.h, 14.0f);
+	KT1_CHECK_EQ(factory.w, 22.0f);
+	KT1_CHECK_EQ(factory.h, 16.0f);
 	const IconBox air = BoxFor(Shape::Triangle, 1.0f, config);
 	KT1_CHECK_EQ(air.w, land.w);
 	KT1_CHECK_EQ(air.lift, land.lift);
 	const IconBox doubled = BoxFor(Shape::Diamond, 2.0f, config);
-	KT1_CHECK_EQ(doubled.w, 36.0f);
+	KT1_CHECK_EQ(doubled.w, 40.0f);
 	KT1_CHECK_EQ(doubled.lift, 5.0f);
 }
 

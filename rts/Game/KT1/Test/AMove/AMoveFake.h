@@ -166,8 +166,19 @@ struct Run {
 	Scratch scratch;
 	Ord::Step now = 100;
 
-	explicit Run(int32_t scanSteps = 0) {
+	// parity: the MOV-PAR M-8 values (leash, pick interval, no group cap, on to the leg end, tier caps); else the
+	// values these cases were written for (the Lua's)
+	explicit Run(int32_t scanSteps = 0, bool parity = false) {
 		world.scan = scanSteps;
+		if (!parity) {
+			amove.guard_factor = 1.5f;
+			amove.stop_share = 0.9f;
+			amove.leash_elmo = 0;
+			amove.pick_every_s = 0;
+			amove.group_speed_cap = 1;
+			amove.back_to_route = 1;
+			for (float& c : amove.tier_cap_elmo) c = 0;
+		}
 		const Ord::DefFacts defs[] = {Soldier()};
 		params = MakeParams(config, amove, defs);
 		state.Init(UNITS, 4, params);

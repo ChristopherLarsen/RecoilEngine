@@ -3,6 +3,7 @@
 // frame, no depth, view pixels. One instance per place of the draw order, so the buffer order is the draw order.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include "IconPainter.h"
 #include "IconShader.h"
@@ -37,6 +38,9 @@ bool IconPainter::Init(const IL::IconConfig& config) {
 	std::string vertex = ICON_VS;
 	Replace(vertex, "@UNITS@", units);
 	Replace(vertex, "@HALO@", Literal(config.style.halo_px));
+	// room above the box for a badge: its top less half the box, rounded up, plus 1 px
+	const float badgeTop = config.style.badge_rise + 0.5f * std::max(config.style.badge_px[1], config.style.stun_px[1]);
+	Replace(vertex, "@BADGE_PAD@", Literal(std::ceil(std::max(0.0f, badgeTop - 6.0f)) + 1.0f));
 	const std::string fragment = FragmentSource(config, "", "");
 	shader = shaderHandler->CreateProgramObject("[KT1]", NAME);
 	shader->AttachShaderObject(shaderHandler->CreateShaderObject(vertex, "", GL_VERTEX_SHADER));

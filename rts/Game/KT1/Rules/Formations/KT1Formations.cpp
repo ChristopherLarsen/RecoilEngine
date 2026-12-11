@@ -43,6 +43,7 @@
 #include "System/MathConstants.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
+#include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -459,6 +460,27 @@ void Formations::Lags() {
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
+		}
+		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15)
+		if (SupComSimSwitch::Get("SupComFormationLaw", true)) {
+			Num mean = 0, slowest = owns.empty() ? 0 : owns[0];
+			for (size_t i = 0; i < values.size(); ++i) {
+				mean = mean + values[i];
+				slowest = std::min(slowest, owns[i]);
+			}
+			mean = mean / static_cast<Num>(values.size());
+			for (size_t i = 0; i < lags.size(); ++i) {
+				CUnit* u = Doors::Unit(lags[i].first);
+				F::HoldRecord& m = state.held[lags[i].first];
+				const Num want = F::LawWant(lags[i].second, mean, slowest, owns[i], InfoOf(*u).fly);
+				const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
+				const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
+				if (m.boostSet && m.boost == want && inForce) continue;
+				m.boostSet = true;
+				m.boost = want;
+				SetSpeed(*u, want);
+			}
+			continue;
 		}
 		const Num place = F::MedianLag(values);
 		// the slowest: of the members of the lowest top speed, the one nearest their median lag (several artillery of an AI wave, AI-005-F:

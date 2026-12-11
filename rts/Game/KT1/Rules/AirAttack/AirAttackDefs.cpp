@@ -12,6 +12,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
+#include "System/SupComSimSwitch.h"
 #include "System/TimeProfiler.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -36,24 +37,30 @@ void AirAttack::BuildDefs() {
 	constexpr float FPS = static_cast<float>(GAME_SPEED);
 	AA::Values& v = state.values;
 	v.lead = 60.0f * math::DEG_TO_RAD;     // DESIGN (mov_gunship_circle LEAD): how far round the goal leads
-	v.driftSteps = 9.0f * FPS;             // DESIGN (DRIFT_PERIOD): seconds of one swing in and out
+	v.minShare = 0.51f;                    // MOV-PAR M-7: the circle radius band, share of the weapon range (near the original's 0.5 to 0.7)
+	v.maxShare = 0.69f;
+	v.airShare = 0.65f;                    // MOV-PAR M-7: x against an aircraft (near the original's 0.66)
+	v.heightShare = 0.24f;                 // MOV-PAR M-7: the height, up to this share either way (near the original's 25 %)
 	v.near = 0.3f;                         // DESIGN: the least share of the radius
 	v.minExtra = 1e-3f;                    // DESIGN (mov_air_pass MIN_EXTRA)
 	v.period = Core::Rate::Every(1.0f / 15.0f);   // DESIGN (PERIOD): seconds between goals
 	v.window = 30;                         // DESIGN (RESUME_WINDOW)   KT1 lint: allow frame-literal the gadget's count of steps
 	v.idleEvery = Core::Rate::Every(0.1f); // DESIGN: the idle look
+	// MOV-PAR M-5, M-6: with the move type's combat states on, winged attackers break off by them, not by this rule's passes
+	const bool combatStates = SupComSimSwitch::Get("SupComAirCombat", true);
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 		if (ud.id <= 0 || !DefParams::Is(ud, "supcom_air", "1")) continue;
 		const bool winged = DefParams::Is(ud, "supcom_air_winged", "1");
 		const auto share = DefParams::Num(ud, "air_attack_circle_share"), fixed = DefParams::Num(ud, "air_attack_circle_radius");
 		const float range = (share || fixed) && !winged && !DefParams::Is(ud, "air_transport", "1") ? GroundRange(ud) : 0.0f;
-		if (range > 0) {                   // a fixed radius wins over the share while it is inside the weapon's reach
-			const float r = fixed && *fixed > 0 && *fixed < range ? *fixed : share ? *share * range : std::min(*fixed, range);
-			state.circleDefs[ud.id] = {r, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), DefParams::Num(ud, "air_attack_circle_drift").value_or(-1.0f),
+		if (range > 0) {                   // MOV-PAR M-7: the radius is drawn from the range (KT1AirAttack.cpp); the old share and fixed radius only mark a gunship
+			// air_attack_circle_every_s (default about 2): seconds between re-rolls, at least (at most twice this)
+			const float every = std::max(1.0f / FPS, DefParams::Num(ud, "air_attack_circle_every_s").value_or(1.95f));
+			state.circleDefs[ud.id] = {range, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), static_cast<int32_t>(math::floor(every * FPS + 0.5f)),
 				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f))};   // DESIGN: rounds to whole steps
 		}
 		const auto swing = DefParams::Num(ud, "supcom_air_pass_swing"), mult = DefParams::Num(ud, "air_break_off_random_mult");
-		if (DefParams::Num(ud, "supcom_air_pass_random_mult") || !winged || !swing || !(*swing > 0) || !mult || !(*mult >= 1)) continue;
+		if (combatStates || DefParams::Num(ud, "supcom_air_pass_random_mult") || !winged || !swing || !(*swing > 0) || !mult || !(*mult >= 1)) continue;
 		const auto trigger = DefParams::Num(ud, "air_break_off_trigger");
 		state.passDefs[ud.id] = {*swing, *mult, trigger.value_or(0.5f * *swing), trigger.has_value()};   // DESIGN: TRIGGER_SHARE (2026-10-30)
 	}
