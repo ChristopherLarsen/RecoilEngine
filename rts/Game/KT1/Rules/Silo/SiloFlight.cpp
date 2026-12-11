@@ -133,6 +133,18 @@ void Silo::Waves(int32_t f) {
 void Silo::Hit(const Missile& m) {
 	const Def& d = state.Of(m.def);
 	if (m.kind == static_cast<int32_t>(SI::Kind::Tactical)) {
+		if (m.splitChild) {   // 07-078: split damage through the bubbles, like Deliver's area band; ordinary, no pierce
+			const float radius = d.splitRadius.value_or(0), damage = d.splitDamage.value_or(0);
+			const float pos[3] = {m.x, m.y, m.z};
+			const int32_t owner = Unit(m.owner) != nullptr ? m.owner : -1;   // DESIGN: -1 none
+			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, owner);
+			for (const int32_t id : InCylinder(m.x, m.z, radius * MU + SLACK)) {
+				const CUnit* u = Unit(id);
+				if (u != nullptr && SI::Dist(u->pos.x, u->pos.z, m.x, m.z) / MU <= radius + SI::EPS)
+					Damage(m.owner, m.ally, d.friendly, id, ShieldsApi::Shelter(blast, id, damage));
+			}
+			return;
+		}
 		for (const int32_t id : InCylinder(m.x, m.z, d.radius * MU + SLACK)) {
 			const CUnit* u = Unit(id);
 			if (u != nullptr && SI::Dist(u->pos.x, u->pos.z, m.x, m.z) / MU <= d.radius + SI::EPS) Damage(m.owner, m.ally, d.friendly, id, d.damage);
@@ -292,6 +304,7 @@ void Silo::ShotStep(Missile& m, int32_t f) const {   // CMB-015 R3: the defence 
 }
 
 void Silo::Missiles(int32_t f) {
+	std::vector<Missile> born;   // 07-078: split children, placed once the backward walk is done
 	for (size_t i = state.missiles.size(); i > 0; --i) {
 		const int32_t id = state.missiles[i - 1];
 		Missile& m = state.all[id];
@@ -307,8 +320,19 @@ void Silo::Missiles(int32_t f) {
 		}
 		if (m.Alive()) continue;
 		m.deadFrame = f;
+		if (m.dead == static_cast<int32_t>(SI::Dead::Intercepted) || m.dead == static_cast<int32_t>(SI::Dead::ShotDown)) {   // 07-078: a hit or a redirect never splits
+			float mx, mz;
+			SI::PositionAt(m, f, mx, mz);
+			std::vector<Missile> kids = SI::SplitChildren(m, state.Of(m.def), f, mx, mz, state.values.tacticalSpeed, FPS, MU);
+			for (Missile& c : kids) born.push_back(std::move(c));
+		}
 		state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i - 1));
 		ended.push_back({m.kind, m.dead, m.owner});
+	}
+	for (Missile& c : born) {
+		const int32_t id = state.nextMissile++;
+		state.all[id] = std::move(c);
+		state.missiles.push_back(id);
 	}
 }
 

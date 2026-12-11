@@ -81,3 +81,91 @@ KT1_CASE("SILO-SAVE", "a save that reads back to the same bytes; a cut one is re
 	broken(u);
 	KT1_CHECK(!broken.Ok());
 }
+
+KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves three children there for its target point") {
+	Def d;
+	d.splitDamage = 10.5f;
+	d.splitRadius = 0.11f;
+	Missile p;
+	p.kind = static_cast<int32_t>(Kind::Tactical);
+	p.owner = 7; p.team = 3; p.ally = 2; p.def = 5;
+	p.sx = 0; p.sz = 0; p.x = 800; p.z = 0;
+	const std::vector<Missile> kids = SplitChildren(p, d, 100, 400, 0, 8, 10, 8);   // 400 elmos left: 50 MU at 8 MU/s, 63 steps at 10 fps
+	KT1_CHECK(kids.size() == 3);
+	for (const Missile& c : kids) {
+		KT1_CHECK_EQ(c.sx, 400.0f);
+		KT1_CHECK_EQ(c.sz, 0.0f);
+		KT1_CHECK_EQ(c.x, 800.0f);
+		KT1_CHECK_EQ(c.z, 0.0f);
+		KT1_CHECK_EQ(c.dist, 50.0f);
+		KT1_CHECK_EQ(c.launchFrame, 100);
+		KT1_CHECK_EQ(c.hitFrame, 163);
+		KT1_CHECK(c.splitChild);
+		KT1_CHECK_EQ(c.owner, 7);
+		KT1_CHECK_EQ(c.team, 3);
+		KT1_CHECK_EQ(c.ally, 2);
+		KT1_CHECK_EQ(c.def, 5);
+		KT1_CHECK_EQ(c.kind, static_cast<int32_t>(Kind::Tactical));
+		KT1_CHECK_EQ(c.target, -1);
+	}
+	float x, z;
+	PositionAt(kids[0], 100, x, z);
+	KT1_CHECK(x == 400.0f && z == 0.0f);
+	PositionAt(kids[0], 163, x, z);
+	KT1_CHECK(x == 800.0f && z == 0.0f);
+}
+
+KT1_CASE("SILO-SPLIT-GATE", "07-078: a split child, a strategic parent and a def without split damage each leave no children") {
+	Def d;
+	d.splitDamage = 10.5f;
+	d.splitRadius = 0.11f;
+	Missile p;
+	p.kind = static_cast<int32_t>(Kind::Tactical);
+	p.x = 800; p.z = 0;
+	Missile child = p;
+	child.splitChild = true;
+	KT1_CHECK(SplitChildren(child, d, 100, 400, 0, 8, 10, 8).empty());
+	Missile strategic = p;
+	strategic.kind = static_cast<int32_t>(Kind::Strategic);
+	KT1_CHECK(SplitChildren(strategic, d, 100, 400, 0, 8, 10, 8).empty());
+	KT1_CHECK(SplitChildren(p, Def(), 100, 400, 0, 8, 10, 8).empty());
+	const std::vector<Missile> kids = SplitChildren(p, d, 100, 400, 0, 8, 10, 8);
+	KT1_CHECK(kids.size() == 3);
+	KT1_CHECK(SplitChildren(kids[0], d, 110, 600, 0, 8, 10, 8).empty());
+}
+
+KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at once; a split child saves and reads back") {
+	Def d;
+	d.splitDamage = 10.5f;
+	d.splitRadius = 0.11f;
+	Missile p;
+	p.kind = static_cast<int32_t>(Kind::Tactical);
+	p.x = 800; p.z = 0;
+	const std::vector<Missile> kids = SplitChildren(p, d, 100, 800, 0, 8, 10, 8);
+	KT1_CHECK(kids.size() == 3);
+	for (const Missile& c : kids) {
+		KT1_CHECK_EQ(c.launchFrame, 100);
+		KT1_CHECK_EQ(c.hitFrame, c.launchFrame);
+	}
+	const std::vector<Missile> still = SplitChildren(p, d, 100, 400, 0, 0, 10, 8);
+	KT1_CHECK(still.size() == 3);
+	for (const Missile& c : still) KT1_CHECK_EQ(c.hitFrame, c.launchFrame);
+	State s;
+	s.defs.resize(2);
+	s.defs[1] = d;
+	s.all[9] = kids[0];
+	s.missiles = {9};
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	KT1_CHECK(t.all.at(9).splitChild);
+	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
+	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
+	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
+	KT1_CHECK_EQ(SAVE_VERSION, 2u);
+}

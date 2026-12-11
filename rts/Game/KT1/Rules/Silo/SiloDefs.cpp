@@ -106,6 +106,8 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.rmax = n("spc_silo_range_max", 0);
 	d.damage = n("spc_silo_damage", 0);
 	d.radius = n("spc_silo_damage_radius", 0);
+	d.splitDamage = Num(ud, "spc_split_damage");   // 07-078: no params on the def, no split
+	d.splitRadius = Num(ud, "spc_split_radius");
 	d.work = n("spc_silo_missile_work", 1);
 	d.mass = n("spc_silo_missile_cost_mass", 0);
 	d.energy = n("spc_silo_missile_cost_energy", 0);
