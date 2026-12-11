@@ -16,6 +16,8 @@ float Shelter(int32_t blast, int32_t unit, float damage);
 // pulse then deals to the units in its radius is sheltered by it (UnitPreDamaged), not by the shot's first blast
 void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t owner);
 bool Sheltered(int32_t unit, const float (&pos)[3]);   // the point is inside a raised bubble of another unit
+float BubbleMax(int32_t unit);                         // 13-092: the max health of the unit's own raised bubble; 0: none
+bool BubbleDown(int32_t unit);                         // 13-097: the unit has a bubble and it is down
 float PersonalHealth(int32_t unit);                    // of a raised shield that is no bubble; 0: none
 bool Room(int32_t unit, float& room, float& max);      // what a raised, damaged shield lacks; false: none
 float TopUp(int32_t unit, float amount);               // what it took

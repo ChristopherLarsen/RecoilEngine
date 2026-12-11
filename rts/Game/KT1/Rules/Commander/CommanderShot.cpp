@@ -91,6 +91,19 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		float best = 0;
 		if (CO::LargestWanted(list, best)) wanted = best;
 	}
+	// 13-092 (CMD-005 parity, original overcharge): a shot at a unit under its own raised bubble is sized to break that
+	// bubble (a structure's: the minimum); 13-097: a unit flagged spc_oc_shield_dies dies, no wreck, when the shot empties it
+	CUnit* aimed = (!ground && shields && s.target != CO::NONE) ? Doors::Unit(s.target) : nullptr;
+	bool dies = false;
+	if (aimed != nullptr) {
+		const float bubble = ShieldsApi::BubbleMax(aimed->id);
+		if (bubble > 0) {
+			const CO::Def* d = state.DefOf(aimed->unitDef->id);
+			wanted = (d != nullptr && d->structure) ? v.dmgMin : bubble;
+			const auto flag = aimed->unitDef->customParams.find("spc_oc_shield_dies");
+			dies = d != nullptr && d->mobile && flag != aimed->unitDef->customParams.end() && (flag->second == "true" || flag->second == "1");
+		}
+	}
 	const CO::Hit hit = CO::HitOf(v, energy, static_cast<float>(split), wanted);
 	if (teamHandler.IsValidTeam(team)) {
 		CTeam* t = teamHandler.Team(team);
@@ -98,6 +111,9 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 	}
 	state.Release(projectile);
 	const int32_t f = gs->GetLuaSimFrame();
+	// 13-092: the blast meets the bubbles first; what each unit takes is what its shelter lets through
+	const int32_t ally = teamHandler.IsValidTeam(team) ? teamHandler.AllyTeam(team) : Doors::NO_UNIT;
+	const int32_t blast = shields ? ShieldsApi::Blast(p, v.radius, hit.damage, ally, attacker, "ordinary") : 0;
 	// R7: every enemy the blast sphere reaches, its radius counted; no friendly damage
 	for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.radius + v.slack)) {
 		CUnit* u = Doors::Unit(id);
@@ -108,8 +124,13 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		float amount = hit.damage;     // R8: fixed amounts
 		if (d != nullptr && d->structure) amount = v.vsStructure;
 		else if (d != nullptr && d->command) amount = v.vsCommand;
+		if (shields) amount = ShieldsApi::Shelter(blast, id, amount);
 		Doors::Damage(*u, amount, Doors::Unit(attacker), static_cast<int32_t>(v.weapon));
 		Log("[M1J] {\"tag\":\"shot_hit\",\"frame\":%d,\"victim\":%d,\"amount\":%.3f}", f, id, amount);
+	}
+	if (dies && Doors::Living(aimed->id) != nullptr && ShieldsApi::BubbleDown(aimed->id)) {
+		Log("[M1J] {\"tag\":\"shot_shield_kill\",\"frame\":%d,\"unit\":%d}", f, aimed->id);
+		aimed->ForcedKillUnit(Doors::Unit(attacker), false, true, static_cast<int32_t>(v.weapon));   // no wreck
 	}
 	notes.push_back({"impact", {static_cast<float>(f), energy, static_cast<float>(split), hit.wanted, hit.damage, hit.cost, ground ? 1.0f : 0.0f}, ""});
 	Log("[M1J] {\"tag\":\"shot_impact\",\"frame\":%d,\"E\":%.3f,\"split\":%d,\"wanted\":%.3f,\"damage\":%.3f,\"cost\":%.3f,\"ground\":%s}",

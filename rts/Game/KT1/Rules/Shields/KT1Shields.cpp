@@ -529,6 +529,14 @@ public:
 		return std::any_of(state.shields.begin(), state.shields.end(), [&](const SH::Shield& s) {
 			return s.unit != unit && s.up && state.defs[s.def].kind == SH::Kind::Bubble && state.defs[s.def].radius > 0 && SH::Inside(state, s.unit, p[0], p[1], p[2], world); });
 	}
+	float NativeBubbleMax(int32_t unit) const {
+		const SH::Shield* s = state.Find(unit);
+		return s != nullptr && s->up && state.defs[s->def].kind == SH::Kind::Bubble ? state.defs[s->def].max : 0.0f;
+	}
+	bool NativeBubbleDown(int32_t unit) const {
+		const SH::Shield* s = state.Find(unit);
+		return s != nullptr && !s->up && state.defs[s->def].kind == SH::Kind::Bubble;
+	}
 	float NativePersonal(int32_t unit) {
 		const SH::Shield* s = state.Find(unit);
 		return s != nullptr && s->up && state.defs[s->def].kind != SH::Kind::Bubble ? s->health : 0.0f;
@@ -709,6 +717,8 @@ void FollowUp(int32_t weaponDef, const float (&pos)[3], float radius, float amou
 	if (ShieldsRule* r = ShieldsRule::Live()) r->NativeFollowUp(weaponDef, pos, radius, amount, owner);
 }
 bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && ShieldsRule::Live()->NativeSheltered(unit, pos); }
+float BubbleMax(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeBubbleMax(unit) : 0.0f; }
+bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBubbleDown(unit); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
 bool Room(int32_t unit, float& room, float& max) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max); }
 float TopUp(int32_t unit, float amount) { return Active() ? ShieldsRule::Live()->NativeTopUp(unit, amount) : 0.0f; }
