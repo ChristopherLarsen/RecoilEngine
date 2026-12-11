@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/AirAttack/AirAttackState.h" // KT1 hook: AirAttack (MOV-016 v10 bomb pass)
+#include "Game/KT1/Core/Move/ElevationControl.h" // KT1 hook: elevation control (MOV-013 v4)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -51,6 +52,8 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(landHoldHeight),
 	CR_MEMBER(landHoldFrames),
 	CR_MEMBER(cruiseHeight),
+	CR_MEMBER(scriptElevation),
+	CR_MEMBER(jitterOffset),
 	CR_MEMBER(passSwing),
 	CR_MEMBER(maxBank),
 	CR_MEMBER(transportDescent),
@@ -59,6 +62,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(orbitRadius),
 	CR_MEMBER(pickupCmd),
 	CR_MEMBER(attackDip),
+	CR_MEMBER(attackHeight),
 	CR_MEMBER(takeoffOvershoot),
 	CR_MEMBER(takeoffPeak),
 	CR_MEMBER(passRun),
@@ -119,8 +123,6 @@ static constexpr int TURN_PHASE_MIN = int(2.95f * GAME_SPEED);
 static constexpr int TURN_PHASE_MAX = int(5.9f * GAME_SPEED);
 // back from outside the map until this far inside it (elmos; about 4.9 map units)
 static constexpr float RETURN_MARGIN = 4.9f * SQUARE_SIZE;
-// the engagement height against an aircraft is never below this share of the own cruise height
-static constexpr float COMBAT_HEIGHT_FLOOR = 0.49f;
 // the per-unit cruise height offset, up to this either way (elmos; about 0.98 map units)
 static constexpr float CRUISE_JITTER = 0.98f * SQUARE_SIZE;
 // terrain look-ahead: this many seconds of flight at top speed
@@ -231,6 +233,10 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	earlyDescent = (CustomParam(ud, "supcom_air_early_descent", 0.0f) != 0.0f);
 	pickupCmd = int(CustomParam(ud, "supcom_air_pickup_cmd", 0.0f));
 	attackDip = std::max(0.0f, CustomParam(ud, "supcom_air_attack_dip", 0.0f));
+	// MOV-013 v4: the aligned ground attack height (customParams supcom_air_attack_height; absent or 0: no dip)
+	attackHeight = CustomParam(ud, "supcom_air_attack_height", 0.0f);
+	if (attackHeight <= 0.0f)
+		attackHeight = ud->wantedHeight;
 	passRun = std::max(0.0f, CustomParam(ud, "supcom_air_pass_overflight", 0.0f));
 	passRandomMult = std::max(1.0f, CustomParam(ud, "supcom_air_pass_random_mult", 1.0f));
 	passSpeedFactor = std::clamp(CustomParam(ud, "supcom_air_pass_speed_factor", 1.0f), 0.05f, 1.0f);
@@ -251,13 +257,14 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	bomberDistMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_distance_mult", 2.95f));
 	fighterBomber = (winged && HasAirAndGroundWeapons(ud) && bomberSpeedShare < 1.0f);
 
-	// the cruise height as defined (the base class adds its own random offset), and MOV-PAR M-5: a per-unit offset of up to
-	// about a map unit either way, one synced draw per aircraft (none for a cruise height too low to take it)
+	// the cruise lane as defined, plus MOV-PAR M-5: a per-unit offset of up to about a map unit either way, one synced
+	// draw per aircraft (none for a cruise height too low to take it); MOV-013 v4 keeps the draw apart from the lane so
+	// a script elevation can replace the def's
 	cruiseHeight = ud->wantedHeight;
 	if (cruiseHeight > 2.0f * CRUISE_JITTER)
-		cruiseHeight += (gsRNG.NextFloat() * 2.0f - 1.0f) * CRUISE_JITTER;
-	wantedHeight = cruiseHeight;
-	orgWantedHeight = cruiseHeight;
+		jitterOffset = (gsRNG.NextFloat() * 2.0f - 1.0f) * CRUISE_JITTER;
+	wantedHeight = EffectiveCruise();
+	orgWantedHeight = wantedHeight;
 }
 
 
@@ -265,6 +272,12 @@ float CSupComAirMoveType::ReferenceHeight(float x, float z) const
 {
 	// the higher of the terrain and the water surface (height 0)
 	return std::max(CGround::GetHeightReal(x, z), 0.0f);
+}
+
+float CSupComAirMoveType::EffectiveCruise() const
+{
+	// MOV-013 v4: the script lane stands in for the def's, and the per-unit jitter applies either way
+	return ((scriptElevation >= 0.0f)? scriptElevation: cruiseHeight) + jitterOffset;
 }
 
 float CSupComAirMoveType::GridStepDown(float p, float d)
@@ -315,7 +328,7 @@ void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 	if (const CUnit* target = AttackTarget(); target != nullptr && !luaAttackGoal)
 		goalPos = target->pos * XZVector;
 
-	wantedHeight = cruiseHeight;
+	wantedHeight = EffectiveCruise();
 }
 
 void CSupComAirMoveType::KeepPointingTo(float3 pos, float distance, bool aggressive)
@@ -331,7 +344,7 @@ void CSupComAirMoveType::KeepPointingTo(float3 pos, float distance, bool aggress
 			goalPos = target->pos * XZVector;
 	}
 
-	wantedHeight = cruiseHeight;
+	wantedHeight = EffectiveCruise();
 	progressState = AMoveType::Active;
 
 	if (aircraftState == AIRCRAFT_LANDED || aircraftState == AIRCRAFT_LANDING)
@@ -464,6 +477,7 @@ bool CSupComAirMoveType::SetMemberValue(unsigned int memberHash, void* memberVal
 	static const unsigned int combatTurnRateHash = spring::LiteHash("supcomCombatTurnRate", 20, 0);
 	static const unsigned int orbitRadiusHash = spring::LiteHash("supcomOrbitRadius", 17, 0);
 	static const unsigned int idleLandDelayHash = spring::LiteHash("supcomIdleLandDelay", 19, 0);
+	static const unsigned int wantedHeightHash = spring::LiteHash("wantedHeight", 12, 0);
 
 	if (memberHash == luaAttackGoalHash) {
 		// Lua passes a boolean as bool*, a number as float*; the key is boolean
@@ -498,6 +512,15 @@ bool CSupComAirMoveType::SetMemberValue(unsigned int memberHash, void* memberVal
 	}
 	if (memberHash == climbRateHash) {
 		climbRate = std::max(0.0f, *reinterpret_cast<float*>(memberValue)) / GAME_SPEED;
+		return true;
+	}
+	if (memberHash == wantedHeightHash) {
+		// MOV-013 v4, Lua Unit:SetElevation: the value is the script's cruise lane in place of the def's, not the
+		// height itself (the per-unit jitter still applies, and the combat heights keep reading the def's lanes)
+		scriptElevation = *reinterpret_cast<float*>(memberValue);
+		wantedHeight = EffectiveCruise();
+		// the base class restores this snapshot on a stop or take-off: keep it on the script lane
+		orgWantedHeight = wantedHeight;
 		return true;
 	}
 
@@ -673,7 +696,7 @@ void CSupComAirMoveType::UpdateFlight()
 		if (takeoffPeak) {
 			const float peak = wantedHeight * (1.0f + takeoffOvershoot);
 
-			if (inTransport || wantedHeight != cruiseHeight || (pos.y - ref) >= peak - 0.5f)
+			if (inTransport || wantedHeight != EffectiveCruise() || (pos.y - ref) >= peak - 0.5f)
 				takeoffPeak = false;
 			else
 				wh = peak;
@@ -710,6 +733,13 @@ void CSupComAirMoveType::ResetCombat()
 	combatUntil = -1;
 	turnFrames = 0;
 	combatHeight = -1.0f;
+
+	// MOV-013 v4: outside the combat states (combat off or beyond the engage distance) a winged aircraft attacking an
+	// aircraft still flies at the height it would engage it at; only the height changes, the steering is untouched
+	const CUnit* target = AttackTarget();
+
+	if (winged && target != nullptr && target->IsInAir())
+		combatHeight = KT1::Core::Move::DesiredHeight(cruiseHeight, EffectiveCruise(), attackHeight, target->unitDef->wantedHeight, ACS_NONE);
 }
 
 bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, float& topSpeed)
@@ -797,8 +827,12 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 		}
 	}
 
-	// engaging an aircraft: its cruise height, never below about half the own
-	combatHeight = airTarget? std::max(target->unitDef->wantedHeight, cruiseHeight * COMBAT_HEIGHT_FLOOR): -1.0f;
+	// MOV-013 v4: engaging an aircraft, its cruise height (any state, never below about half the own); a ground target
+	// dips to the def's attack height only in the aligned run (ACS_COMBAT), and the other states fly the cruise lane
+	const float airDef = airTarget? target->unitDef->wantedHeight: -1.0f;
+	combatHeight = (airTarget || combatState == ACS_COMBAT)
+		? KT1::Core::Move::DesiredHeight(cruiseHeight, EffectiveCruise(), attackHeight, airDef, combatState)
+		: -1.0f;
 
 	const float maxSpd = topSpeed;
 	const float minSpd = std::min(maxSpd, maxSpeed * minSpeedShare);

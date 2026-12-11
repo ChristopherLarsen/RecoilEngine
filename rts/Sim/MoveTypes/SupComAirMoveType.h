@@ -32,6 +32,9 @@ struct UnitDef;
  *  - attacking, a winged aircraft re-aims at its target's current position every frame and makes passes: it
  *    overshoots, runs out to `supcom_air_pass_overflight` (elmos; else `supcom_air_pass_swing`) and turns back; it banks with its turn rate, up to
  *    `supcom_air_max_bank` degrees (presentation);
+ *  - attacking, an aircraft flies at the target's cruise height against an aircraft (never below about half its own);
+ *    against a ground target it dips to `supcom_air_attack_height` (elmos; absent: the cruise height) only in the
+ *    aligned combat state (MOV-013 v4); a scripted elevation (Unit:SetElevation) moves the cruise lane only;
  *  - attacking, a winged aircraft inbound to its aim point lowers by `supcom_air_attack_dip` (elmos) below the cruise
  *    height over the last 1.5 s of flight before it (bomb runs);
  *  - a hovering aircraft taking off from the ground climbs to the cruise height raised by `supcom_air_takeoff_overshoot`
@@ -113,6 +116,8 @@ private:
 	/// height above the ground during the idle lowering (elmos)
 	float UpdateIdleHeight();
 	float ReferenceHeight(float x, float z) const;
+	/// MOV-013 v4: the cruise lane the aircraft flies, a script elevation in place of the def's, plus the per-unit jitter
+	float EffectiveCruise() const;
 	void ApplyStep(const float3& step);
 	void UpdateBank(short oldHeading);
 	const CUnit* AttackTarget() const;
@@ -139,7 +144,11 @@ private:
 	float landDecay = 0.0f;      ///< per frame
 	float landHoldHeight = 0.0f; ///< elmos; 0 no hold
 	float landHoldFrames = 0.0f;
-	float cruiseHeight = 0.0f;   ///< elmos above the reference
+	float cruiseHeight = 0.0f;   ///< the def's cruise lane, elmos above the reference
+	/// MOV-013 v4, Lua Unit:SetElevation: the script's cruise lane in place of the def's; < 0 = none
+	float scriptElevation = -1.0f;
+	/// MOV-013 v4: the per-unit cruise lane offset of up to about a map unit either way (one synced draw per aircraft)
+	float jitterOffset = 0.0f;
 	float passSwing = 0.0f;      ///< elmos; 0 = plain steering (winged)
 	float maxBank = 0.0f;        ///< radians (winged, presentation)
 	float transportDescent = 0.0f; ///< elmos per frame; 0 = the climb rate
@@ -150,6 +159,9 @@ private:
 	int pickupCmd = 0;
 	/// customParams supcom_air_attack_dip (elmos; 0: none): winged, inbound on an attack order, this far below the cruise height
 	float attackDip = 0.0f;
+	/// MOV-013 v4, customParams supcom_air_attack_height (elmos above the reference; absent or 0: the cruise height):
+	/// the height an aligned attack run on a ground target flies at (the original's AttackElevation)
+	float attackHeight = 0.0f;
 	/// customParams supcom_air_takeoff_overshoot (fraction of the cruise height; 0: none): hovering take-off peak
 	float takeoffOvershoot = 0.0f;
 	/// customParams supcom_air_pass_overflight (elmos; 0: the pass swing): how far past the aim point a pass runs out
