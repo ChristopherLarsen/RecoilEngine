@@ -37,7 +37,9 @@ struct UnitDef;
  *  - a hovering aircraft taking off from the ground climbs to the cruise height raised by `supcom_air_takeoff_overshoot`
  *    (a fraction of it) and then settles back to the cruise height;
  *  - a transport under a load or unload order lowers at no more than `supcom_air_transport_descent` (elmos per
- *    second) and loads and unloads holding `supcom_air_load_height` (elmos) above the ground (TransportHeight).
+ *    second) and loads and unloads holding `supcom_air_load_height` (elmos) above the ground (TransportHeight);
+ *  - an idle transport whose game sets `supcomTransportHoverHeight` (elmos; the Carry rule does this while it loads or
+ *    carries cargo) holds that height instead of touching down, and lowers on once the game clears it.
  *
  * Speeds and heights are integrated exactly over each simulation frame.
  */
@@ -144,6 +146,7 @@ private:
 	float maxBank = 0.0f;        ///< radians (winged, presentation)
 	float transportDescent = 0.0f; ///< elmos per frame; 0 = the climb rate
 	float loadHeight = 0.0f;     ///< elmos above the reference while loading and unloading; 0 = the command AI's
+	float transportHoverHeight = 0.0f; ///< elmos above the reference the idle lowering holds instead of landing (a loading or loaded transport); 0 = land
 	/// customParams supcom_air_early_descent: lower to the load height from a transport order on (during the approach)
 	bool earlyDescent = false;
 	/// customParams supcom_air_pickup_cmd: a game command id that counts as a transport order (0: none)
@@ -197,6 +200,7 @@ private:
 	int idleStage = IDLE_NONE;
 	int idleFrame = 0;           ///< frame the current idle stage started
 	float idleHeight = 0.0f;     ///< height above the ground when the current lowering stage started
+	bool hoverHold = false;      ///< the lowering was held at transportHoverHeight; it resumes from the held height when that clears
 	bool falling = false;
 	bool takeoffPeak = false;    ///< climbing to the take-off overshoot height
 	bool passOut = false;        ///< past the target, running out before turning back

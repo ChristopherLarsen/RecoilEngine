@@ -17,7 +17,7 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 2;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor)
+constexpr uint32_t SAVE_VERSION = 3;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: transport hover: Def.transportHoverHeight)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 
@@ -38,6 +38,7 @@ struct Def {
 	bool canDock = false, canCall = false, canTransport = false, winged = false;
 	std::optional<float> padSize;             // slots an aircraft takes on a pad (none: 1)
 	std::optional<float> rise90, climbRate, combatTurn, idleLand;
+	float transportHoverHeight = 0;           // elmos above the reference a loading or loaded transport holds instead of landing; 0: none
 	float transportReduction = 0;             // elmos/s off a transport's max speed for one carried unit of this def; 0: none (skipped)
 };
 
@@ -101,6 +102,10 @@ float LoadTimeAt(const std::vector<float>& points, float distance);   // seconds
 int32_t FramesOf(float seconds, int32_t stepsPerSecond);              // Lua math.floor(s * FPS + 0.5)
 // the multiplier a load of cargo leaves on a transport's max speed: 1 - min(sum, cap x max) / max, in one speed unit; 1 if max <= 0
 float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction);
+// the original's ShouldHoverInsteadOfLand: a transport with a hover height hovers while it is loading or holds cargo
+bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded);
+// the idle lowering's target height: never below the transport hover height
+float IdleTargetHeight(float height, float hoverHeight);
 
 void Save(const State& s, Registry::Writer& w);
 bool Load(State& s, size_t maxUnits, Registry::Reader& r);

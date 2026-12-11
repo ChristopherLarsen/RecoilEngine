@@ -121,6 +121,7 @@ private:
 	void Orbit(int32_t a, float r);
 
 	bool IdleLand(int32_t a, float seconds);
+	void HoverHold(int32_t t);   // MOV-015 v5: push the transport hover height the move type holds in the idle lowering (0: land)
 	void ApplyCargoSpeed(int32_t t);   // recompute a transport's speeds from its cargo (CarryCargo.cpp)
 	float CargoFactorOf(int32_t a) const;   // the cargo multiplier in force, 1: none (CarryCargo.cpp)
 	std::array<float, 2> SpeedBase(const CUnit& u);   // the unaided max/wanted speeds, captured once (CarryAir.cpp)
