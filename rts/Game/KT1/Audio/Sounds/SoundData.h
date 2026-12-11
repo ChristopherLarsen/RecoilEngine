@@ -56,6 +56,7 @@ struct SoundData {
 	Families families;
 	Ambience ambience;
 	Audio::AlertConfig alerts;
+	float duckEffects = 0.0f, duckAmbience = 0.0f;       // dB while a line is spoken; 0: no ducking
 };
 
 std::optional<SoundData> ReadSoundData(const Data::Node& root);   // nothing: the table misses a section

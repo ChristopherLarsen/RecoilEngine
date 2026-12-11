@@ -104,6 +104,13 @@ std::optional<SoundData> ReadSoundData(const Node& root) {
 	ReadFamilies(*root.Find("families"), out.families);
 	ReadAmbience(*root.Find("ambience"), out.ambience);
 	ReadAlerts(*root.Find("alerts"), out.alerts);
+	if (const auto* mix = root.Find("mix"))
+		if (const auto* ducking = mix->Find("ducking"))
+			Each(ducking->Find("rules"), [&](const std::string& id, const Node& n) {
+				if (!True(n.Find("applies"))) return;
+				if (id == "effects") out.duckEffects = Number(n.Find("db"), 0.0f);
+				else if (id == "ambience") out.duckAmbience = Number(n.Find("db"), 0.0f);
+			});
 	return out;
 }
 

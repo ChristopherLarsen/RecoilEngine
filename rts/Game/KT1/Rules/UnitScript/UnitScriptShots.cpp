@@ -171,18 +171,24 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
 	ProbeKicks(weapon, list);
 	if (!w->kicks) return;
+	const float reload = float(unit->weapons[weapon]->reloadTime) / GAME_SPEED;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
-		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel);
+		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel, reload);
 	}
 }
 
 // R5, R6: back along the barrel, hold, home
-void CKT1UnitScript::Kick(const WeaponDef& w, int piece) {
+void CKT1UnitScript::Kick(const WeaponDef& w, int piece, float reload) {
 	if (piece < 0) return;
 	const KickDef& k = w.kick;
 	const float c = math::cos(k.angle), sn = math::sin(k.angle);
 	Move(piece, 2, k.out * c, -k.back * c);   // DESIGN: the z axis
 	if (k.angle != 0) Move(piece, 1, k.out * sn, -k.back * sn);
-	state->homes.push_back({piece, gs->GetLuaSimFrame() + US::SleepFrames(k.holdMs, GAME_SPEED), k.home * c, k.angle != 0 ? k.home * sn : 0.0f});
+	// a slow gun is seen reloading: the barrel runs out again over most of the reload instead of snapping home
+	constexpr float SLOW_RELOAD = 2.0f;   // DESIGN: seconds from which a reload is long enough to show
+	constexpr float RUN_OUT = 0.7f;       // DESIGN: share of the reload the run-out takes
+	float home = k.home;
+	if (reload >= SLOW_RELOAD && k.back != 0) home = std::min(home, math::fabs(k.back) / (reload * RUN_OUT));
+	state->homes.push_back({piece, gs->GetLuaSimFrame() + US::SleepFrames(k.holdMs, GAME_SPEED), home * c, k.angle != 0 ? home * sn : 0.0f});
 }

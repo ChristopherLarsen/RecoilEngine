@@ -387,15 +387,17 @@ void CKT1CommanderScript::FireWeapon(int weapon) {
 	else charge.armedAt = -1;
 }
 
-void CKT1CommanderScript::StartBuilding(float heading, float) {
+void CKT1CommanderScript::StartBuilding(float heading, float pitch) {
 	building = true;
 	aimWait[0] = Idle;
-	if (definition->panels) Turn(definition->yaw, Y, definition->cfg.yaw, heading);
+	Turn(definition->yaw, Y, definition->cfg.yaw, heading);
+	TurnGuns(pitch, definition->cfg.gunPitch);   // the arms point at what is being built
 	SetUnitVal(INBUILDSTANCE, 1);
 }
 
 void CKT1CommanderScript::StopBuilding() {
 	building = false;
+	TurnGuns(0.0f, definition->cfg.gunPitch);
 	SetUnitVal(INBUILDSTANCE, 0);
 }
 

@@ -122,6 +122,7 @@ KT1_CASE("SOUND-AMBIENCE", "a layer's gain by height, water and battle") {
 
 KT1_CASE("SOUND-TEXT", "alerts by their text, captions, buttons, dialogs") {
 	KT1_CHECK(AlertOfText("Base under attack") == "base_attack" && AlertOfText("Units under attack") == "attack" && AlertOfText("Hello").empty());
+	KT1_CHECK(AlertOfText("Unit lost") == "unit_lost" && AlertOfText("Power low") == "energy_low" && AlertOfText("Material storage full") == "storage_full");
 	KT1_CHECK(SeverityOfLevel("caution") == "high" && SeverityOfLevel("").empty());
 	KT1_CHECK_EQ(Caption("alert_unit_cap"), "Alert: unit cap.");
 	KT1_CHECK_EQ(Caption("ack_select"), "Select.");

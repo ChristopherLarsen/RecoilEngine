@@ -44,6 +44,7 @@ public:
 	std::optional<float> Play(const std::string& event, const Subject& subject = {}, const Options& options = {});   // its length; nothing: dropped
 	void Ambience(float now);
 	void StartAmbience();
+	void GameOver(bool is) { over = is; }                  // world sounds stop; voice, alerts and the interface go on
 	void CueIn(unsigned n = 1) { cues += n; }
 	void Held(const std::string& event, unsigned n);       // cues the engine held back for the zoom
 	const std::string* BuildLoopKey(int def);
@@ -81,6 +82,9 @@ private:
 
 	struct { std::map<std::string, float> next, gains; std::string biome = "neutral"; bool started = false, water = false; float eval = 0.0f, rate = 0.0f; unsigned base = 0; } ambience;
 	unsigned cues = 0;                     // synced cues received: the distant battle's loudness
+	float Duck(float db, float now) const; // the gain while a line is spoken
+	float spokenUntil = 0.0f;
+	bool over = false;
 };
 
 } // namespace KT1::Sounds

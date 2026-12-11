@@ -161,7 +161,7 @@ private:
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch) const;   // frames to wait; 0: ready
 	void PollAims(int frame);
 	void MuzzleEffect(const WeaponDef& w);
-	void Kick(const WeaponDef& w, int piece);
+	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire() const;
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);

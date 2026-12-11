@@ -2,6 +2,8 @@
 
 #include "SoundPlayer.h"
 
+#include <cmath>
+
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -129,6 +131,12 @@ bool Player::Engine(const std::string& item, float volume, const std::optional<A
 	return true;
 }
 
+// port 23-028: a spoken line lowers the world under it
+float Player::Duck(float db, float now) const {
+	return now < spokenUntil ? std::pow(10.0f, db / 20.0f) : 1.0f;   // DESIGN: decibels to amplitude
+}
+
+// KT1 lint: allow function-size one cue, one ladder of reasons to drop it
 std::optional<float> Player::Play(const std::string& event, const Subject& subject, const Options& o) {
 	if (!data) return Drop(event, "no_data");
 	const auto found = data->events.find(event);
@@ -137,6 +145,9 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	const auto& ch = ev.channel;
 	const float now = Now();
 	if (device.Blocked(now)) return Drop(event, "device", ch);
+	const bool spoken = ch == "voice" || ch == "alerts";
+	const bool world = !spoken && ch != "ui";
+	if (world && over) return Drop(event, "over", ch);   // port 23-033
 
 	int def = subject.def, team = subject.team;
 	std::optional<At> at = subject.at;
@@ -199,7 +210,9 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (channel == nullptr) return Drop(event, "no_channel", ch);
 	if (!admission.AdmitVoice(ch, channel->maxVoices, priority, now)) return Drop(event, "voices", ch);
 
-	if (!Engine(pitched.name, o.volume, o.flat ? std::nullopt : at, channel->engine)) return Drop(event, "device", ch);
+	const float volume = world ? o.volume * Duck(data->duckEffects, now) : o.volume;
+	if (!Engine(pitched.name, volume, o.flat ? std::nullopt : at, channel->engine)) return Drop(event, "device", ch);
+	if (spoken) spokenUntil = std::max(spokenUntil, now + length);
 	admission.RecordPlayed(event, View(unitKey), {ch, pitched.name, priority, now + length}, now);
 	++total.played;
 	++perChannel[ch].played;
@@ -232,7 +245,7 @@ void Player::StartAmbience() {
 }
 
 void Player::Ambience(float now) {
-	if (!ambience.started || !data) return;
+	if (!ambience.started || !data || over) return;
 	const auto* bed = ChannelOf("ambience");
 	if (bed == nullptr) return;
 	const auto& a = data->ambience;
@@ -271,7 +284,7 @@ void Player::Ambience(float now) {
 			const auto item = PickItem("shared." + family + "." + id, layer->second.item);
 			const auto meta = data->items.find(item);
 			const float length = meta == data->items.end() ? a.length : meta->second.length;
-			if (!device.Blocked(now)) Engine(item, std::min(1.0f, gain), std::nullopt, bed->engine);
+			if (!device.Blocked(now)) Engine(item, std::min(1.0f, gain) * Duck(data->duckAmbience, now), std::nullopt, bed->engine);
 			admission.TrackVoice({"ambience", item, BED_PRIORITY, now + length});
 			++perChannel["ambience"].played;
 			ambience.next[id] = now + length - a.fade;

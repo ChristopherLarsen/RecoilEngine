@@ -5,6 +5,8 @@
 
 #include "Sim/Units/SupComUnitState.h"
 #include "CueSim.h"
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Map/Ground.h"
 
 #include <cmath>
 #include <string>
@@ -62,7 +64,7 @@ public:
 		if (wd != nullptr) sim.Shot(wd->id, static_cast<int>(p->GetOwnerID()), p->pos);
 	}
 	bool Explosion(int weaponDefID, const WeaponDef*, const CExplosionParams& params) override {
-		sim.Impact(weaponDefID, params.owner, params.pos);
+		sim.Impact(weaponDefID, params.owner, params.pos, params.hitObject.HasStored<CUnit>());
 		return false;   // never claims the explosion's effects
 	}
 	// the gadget never heard of a fake unit
@@ -133,6 +135,16 @@ bool BeamOn(const CUnit* u) {
 	const float dx = target->pos.x - u->pos.x, dz = target->pos.z - u->pos.z;
 	return std::sqrt(dx * dx + dz * dz) <= u->unitDef->buildDistance + target->radius + RANGE_SLACK;
 }
+
+// port 23-001: a builder on a capture order reports the target's progress for the start and stall sounds
+void Capturing(const CUnit* u) {
+	const CCommandQueue* queue = CurrentQueue(u);
+	if (queue == nullptr || queue->empty() || queue->front().GetID() != CMD_CAPTURE) return;
+	const CSolidObject* target = OrderTarget(queue->front());
+	if (target != nullptr) CaptureProgress(target->id, u->id, static_cast<const CUnit*>(target)->captureProgress);
+}
+
+constexpr float WATER_SPLASH = 8.0f;   // DESIGN: an impact this close above the sea sounds as a splash
 
 } // namespace
 
@@ -280,6 +292,7 @@ void CueSim::Loops() {   // KT1 hot
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: Forget stops its loop
 		const bool on = BeamOn(u);
+		if (on) Capturing(u);
 		if (Cue::LoopChanged(state, id, on)) Loop(id, on);
 	}
 }
@@ -302,7 +315,7 @@ void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
 	Trigger("ProjectileCreated", s, ClassOf(owner->unitDef), wd->name);
 }
 
-void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos) {   // KT1 hot
+void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit) {   // KT1 hot
 	const WeaponDef* wd = weaponDef < 0 ? nullptr : weaponDefHandler->GetWeaponDefByID(weaponDef);
 	if (wd == nullptr) return;
 	if (config.beam_weapon_type == wd->type.c_str() && !Cue::BeamAdmit(state, params, weaponDef)) return;
@@ -311,6 +324,10 @@ void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos) {   //
 	s.weapon = weaponDef;
 	s.pos = pos;
 	Trigger("Explosion", s, {}, wd->name);
+	// port 23-002: what was struck adds its own layer over the weapon's impact
+	if (check) return;
+	if (pos.y <= WATER_SPLASH && CGround::GetHeightReal(pos.x, pos.z) < 0.0f) Send("impact_water", s);
+	else if (hitUnit) Send("impact_unit", s);
 }
 
 void CueSim::Listen() {

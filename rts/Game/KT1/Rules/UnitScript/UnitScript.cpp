@@ -169,7 +169,7 @@ void CKT1UnitScript::Tick(int f) {
 	pose.size = d.size;
 	U.sleeping = false;
 	pose.Sense(U, unit, f);
-	pose.Loco(U, this, s.lockMotion, d.submarine);
+	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, s.lockMotion, d.submarine);
 	Crawlers();
 	WorkTick(f);
 	AimPose(f);

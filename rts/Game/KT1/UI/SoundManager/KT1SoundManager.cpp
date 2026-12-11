@@ -179,6 +179,7 @@ protected:
 		else if (name == "begin") {
 			if ((M::Frame() > 0 || begun) && !FrontEnd()) player.StartAmbience();
 			begun = true;                          // the second one is the match's start
+			player.GameOver(false);
 		} else if (name == "over") Over();
 		else if (name == "draw") Draw();
 		else if (name == "play") return PlayFromLua();
@@ -299,6 +300,7 @@ private:
 		} else if (Answered(cmd)) player.Play("ack_ok", Unit(UNIT));
 	}
 	void Over() {
+		player.GameOver(true);
 		if (M::Spectating()) return;
 		bool won = false;
 		for (int i = 0; !ArgNil(i); ++i) won = won || static_cast<int>(ArgNumber(i)) == M::MyAllyTeam();
@@ -426,7 +428,7 @@ private:
 		Shared(buildNext, {working.begin(), working.end()}, "build_loop", now);
 	}
 
-	// port 02-013: the nearest own structures that run an economy hum while the camera is close
+	// port 02-013, 23-005: the nearest own units and structures at rest hum while the camera is close
 	void IdleLoops(float now) {
 		if (now < idleLook) return;
 		idleLook = now + C::LOOP_MIN;
@@ -435,7 +437,7 @@ private:
 		for (const int unit: U::OfTeam(M::MyTeam())) {
 			const auto u = SoundReads::Unit(unit);
 			const auto* d = u ? U::Find(u->def) : nullptr;
-			if (d == nullptr || !d->immobile || (d->energyMake <= 0.0f && d->energyUpkeep <= 0.0f && d->extracts <= 0.0f) || working.contains(unit)) continue;
+			if (d == nullptr || working.contains(unit) || loops.contains(unit)) continue;   // a mover has its own loop
 			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
 			const float distance = x * x + y * y + z * z;
 			if (distance < HUM_REACH * HUM_REACH) near.push_back({unit, distance});

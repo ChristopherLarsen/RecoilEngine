@@ -2,6 +2,8 @@
 // KT1 Shields: ShieldsWorld.h. LUA-FREE S22.
 
 #include "ShieldsWorld.h"
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "System/float3.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -48,6 +50,7 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 	namespace Fx = Core::Fx;
 	if (n.kind == K::MsgHit) {
 		DisplayEvents::Send(Fx::ShieldHit{n.unit, n.weapon, {n.p[0], n.p[1], n.p[2]}, n.amount});   // DESIGN: x, y, z
+		Cues::ShieldHit(n.unit, float3(n.p[0], n.p[1], n.p[2]));   // DESIGN: x, y, z
 	} else if (n.kind == K::MsgState || n.kind == K::MsgGone) {
 		Fx::ShieldState e;
 		e.unit = n.unit;
@@ -58,6 +61,7 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 		e.radius = d.radius;
 		e.height = d.height;
 		DisplayEvents::Send(e);
+		Cues::ShieldState(n.unit, e.up, e.up == 0 && n.amount <= 0.0f ? "collapsed" : "", d.height);
 	}
 }
 

@@ -94,8 +94,13 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const float3 o = unit->pos, m = tgt->midPos;
 		const float rel = Wrap(math::atan2(m.x - o.x, m.z - o.z) - s.unit.hd);
 		const float hor = math::sqrt(math::pow(m.x - o.x, 2.0f) + math::pow(m.z - o.z, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
-		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, rel);
-		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_SPEED, -math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f)));
+		// a unit set to a work cycle but with no spinner piece sweeps the arm over the work instead
+		const float weave = (M.wcyc && M.act < 0 && st == UA::WK_ACTIVE) ? Rad(UA::Work::WEAVE_DEG) : 0.0f;
+		const float beat = float(f) * UA::Work::WEAVE_RATE;
+		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, rel + weave * math::sin(beat));
+		if (M.arm >= 0)
+			Turn(M.arm, 0, UA::Work::ARM_SPEED,
+				-math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f)) + weave * 0.5f * math::cos(beat * 2.0f));   // DESIGN: half the sweep, twice as fast
 	} else if (M.armYaw >= 0 && w.armWas && tgt == nullptr) {
 		Turn(M.armYaw, Y, UA::Work::ARM_REST_SPEED, 0);
 		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_REST_SPEED, 0);
