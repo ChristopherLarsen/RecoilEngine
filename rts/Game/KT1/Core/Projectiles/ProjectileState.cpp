@@ -11,6 +11,10 @@ namespace {
 constexpr float TINY = 1e-6f;      // DESIGN: the Lua's 1e-6 guards
 constexpr float LEVEL = 1e-3f;     // DESIGN: the Lua's 1e-3 guard of a level heading
 constexpr int32_t SINK_TICKS = 8;  // DESIGN: the Lua's 8 ticks at the sink depth
+constexpr float LOFT_RATIO = 4.4f; // DESIGN: distance over the arc's height (near the original's)
+constexpr float LOFT_MIN = 2.2f;   // DESIGN: the lowest arc, map units
+constexpr float LOFT_STEEP = 1.3f; // DESIGN: the steepest launch, radians
+constexpr float LOFT_OVER = 2;     // DESIGN: steps of travel within which the top counts as reached
 
 float Length(const V3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 int32_t CountOf(const std::map<int32_t, int32_t>& m, int32_t u) { const auto it = m.find(u); return it == m.end() ? 0 : it->second; }
@@ -169,6 +173,26 @@ ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const
 	return log;
 }
 
+// a lofted launch: two circular arcs, up to the top half way and down to the target. The launch elevation is twice the
+// elevation of the top seen from the launch point, which is the arc that arrives there level.
+void ProjectileState::Loft(int32_t pro, Flight& f, const V3& p, World& world) {
+	const std::optional<V3> t = TargetPos(f, nullptr, world);
+	V3 v;
+	if (!t || !world.ShotVelocity(pro, v)) return;
+	const float dx = t->x - p.x, dz = t->z - p.z;
+	const float len = std::sqrt(dx * dx + dz * dz), speed = Length(v);
+	if (!(len > 1) || !(speed > TINY)) return;
+	const float rise = std::max(len / LOFT_RATIO, LOFT_MIN * values.elmosPerMu);
+	const V3 top{p.x + dx / 2, std::max(p.y, t->y) + rise, p.z + dz / 2};
+	const float up = top.y - p.y, half = len / 2;
+	const float n = std::sqrt(half * half + up * up);
+	// the double angle without a library call: cos 2a and sin 2a from the sides
+	float c = (half * half - up * up) / (n * n), s = 2 * half * up / (n * n);
+	if (c < trig.cos(LOFT_STEEP)) { c = trig.cos(LOFT_STEEP); s = trig.sin(LOFT_STEEP); }
+	world.SetShotVelocity(pro, V3{dx / len * speed * c, speed * s, dz / len * speed * c});
+	f.apex = top;
+}
+
 // each shot its own speed and heading, so a salvo spreads out; the steering brings it back onto the target
 void ProjectileState::Vary(int32_t pro, float share, World& world) {
 	V3 v;
@@ -219,7 +243,15 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, in
 			const float k = w.speed / Length(v);
 			world.SetShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
 		}
+		if (w.loft) Loft(pro, f, p, world);
 		if (w.vary > 0) Vary(pro, w.vary, world);
+	}
+	if (w.burst) {   // port 07-032: the aimed height, taken once at launch
+		const std::optional<V3> a = TargetPos(f, nullptr, world);
+		if (a) {
+			const float h = a->y - std::max(world.Ground(a->x, a->z), 0.0f);
+			if (h > 0) f.burstAt = h;
+		}
 	}
 	flights[pro] = f;
 	return log;
@@ -269,7 +301,13 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
-	return Rotate(trig, dir, V3{t.x / tn, t.y / tn, t.z / tn}, w.turn > 0 ? w.turn : values.zeroTurn);
+	const V3 u{t.x / tn, t.y / tn, t.z / tn};
+	float turn = w.turn > 0 ? w.turn : values.zeroTurn;
+	if (w.loft) {   // the turn that lies on the circle through the aim point, so it tightens as the distance closes
+		const V3 c{dir.y * u.z - dir.z * u.y, dir.z * u.x - dir.x * u.z, dir.x * u.y - dir.y * u.x};
+		turn = std::max(turn, 2 * Length(c) * speed / tn);
+	}
+	return Rotate(trig, dir, u, turn);
 }
 
 void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world) {
@@ -297,6 +335,12 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 		}
 	}
 	if (!aim) f.lost = true;   // R5
+	if (f.apex && aim) {   // port 07-017: it climbs to the top of its arc before it goes for the target
+		const float ax = f.apex->x - at.x, az = f.apex->z - at.z;
+		const bool past = ax * (aim->x - at.x) + az * (aim->z - at.z) <= 0;
+		if (past || std::sqrt(ax * ax + az * az) <= LOFT_OVER * speed) f.apex.reset();
+		else aim = f.apex;
+	}
 	if (torp && aim) {
 		if (ticks < SINK_TICKS) aim->y = -values.sinkDepth * values.elmosPerMu;
 		else if (!(f.unit != NONE && aim->y < -0.5f * values.elmosPerMu)) aim->y = -values.runDepth * values.elmosPerMu;   // DESIGN: the Lua's half map unit
@@ -320,6 +364,7 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 		for (const auto& kv : passList) if (!world.ShotPosition(kv.first, p)) gone.push_back(kv.first);
 		for (const int32_t pro : gone) EndPass(pro, world);
 	}
+	std::vector<int32_t> burst;    // detonated after the walk: a detonation erases its flight
 	for (auto it = flights.begin(); it != flights.end();) {
 		const int32_t pro = it->first;
 		Flight& f = it->second;
@@ -339,7 +384,12 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 			}
 		}
 		if (steering) Steer(pro, f, w, step, world);
+		if (f.burstAt && p.y - std::max(world.Ground(p.x, p.z), 0.0f) >= *f.burstAt) {
+			f.burstAt.reset();
+			burst.push_back(pro);
+		}
 	}
+	for (const int32_t pro : burst) world.Detonate(pro);
 }
 
 } // namespace KT1::Core::Projectiles

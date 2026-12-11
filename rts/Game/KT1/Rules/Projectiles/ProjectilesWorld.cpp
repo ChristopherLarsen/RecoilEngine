@@ -126,5 +126,9 @@ void EngineWorld::SetCollides(int32_t unit, bool on) {
 }
 float EngineWorld::Ground(float x, float z) { return CGround::GetHeightReal(x, z, true); }
 float EngineWorld::Random() { return gsRNG.NextFloat(); }
+void EngineWorld::Detonate(int32_t pro) {
+	CProjectile* s = Shot(pro);
+	if (s != nullptr && s->weapon && !s->deleteMe) s->Collision();
+}
 
 } // namespace KT1::ProjectilesSide
