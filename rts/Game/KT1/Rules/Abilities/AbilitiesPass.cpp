@@ -62,12 +62,14 @@ void BuildRate(CUnit& u, float rate) {   // SetUnitBuildSpeed
 }
 } // namespace
 
-void Abilities::DoEffects(CUnit& u, const std::vector<float>& v) {   // rate, gunDamage, gunRange, shotRange, mass, energy, teleport
-	enum { ID, RATE, DAMAGE, GUN, SHOT, MASS, ENERGY, TELE };
+void Abilities::DoEffects(CUnit& u, const std::vector<float>& v) {   // rate, gunDamage, gunRange, shotRange, mass, energy, teleport, approach (11-130)
+	enum { ID, RATE, DAMAGE, GUN, SHOT, MASS, ENERGY, TELE, APPROACH };
 	BuildRate(u, v[RATE]);
 	Strength(u, 0, v[DAMAGE], v[GUN]);
 	Strength(u, 1, -1.0f, v[SHOT]);        // DESIGN: the damage stays
-	u.maxRange = std::max(0.0f, std::max(v[GUN], v[SHOT]));
+	const float guns = std::max(v[GUN], v[SHOT]);
+	const float approach = v.size() > APPROACH && v[APPROACH] > 0.0f ? v[APPROACH] : guns;   // 11-130: the layer approach governs the stop
+	u.maxRange = std::max(0.0f, approach);
 	Economy::SetExtra(Doors::Now(), u.id, {v[MASS], v[ENERGY]});
 	Doors::EditDescDisabled(u, TELEPORT, v[TELE] == 0.0f);
 }

@@ -71,8 +71,14 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 	e.mass = res != nullptr ? res->massAdd : 0.0f;
 	e.energy = res != nullptr ? res->energyAdd : 0.0f;
 	e.teleport = Has(TELE) != nullptr;
+	e.torpedo = Has(TORP) != nullptr;   // 11-130: the torpedo tube, fitted
+	e.torpedoRange = e.torpedo ? v.torpedoRange : 0.0f;
 	e.drones = Has(DRONE2) != nullptr ? 2 : Has(DRONE1) != nullptr ? 1 : 0;   // REQ CMD-008 R6: one per drone upgrade in the chain
 	return e;
+}
+
+float ApproachRange(const Effects& e, bool submerged) {
+	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
 }
 
 float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {

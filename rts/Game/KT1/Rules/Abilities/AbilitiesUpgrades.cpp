@@ -8,6 +8,7 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -108,15 +109,17 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	}
 	Doors::Param(*u, "cmd_regen", e.regen);
 	s.rate = e.rate;
-	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f});
+	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'
+	s.approachRange = approach;
+	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f, approach});
 	if (s.carrier) SetUpgrades(id, e.drones);
 	std::vector<std::string> on;
 	for (const int32_t n : s.installed) on.emplace_back(Text(state, n));
 	std::sort(on.begin(), on.end());
 	std::string list;
 	for (const std::string& n : on) list += (list.empty() ? "" : "+") + n;
-	LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"installed\":\"%s\",\"hp\":%.3f,\"max_hp\":%.3f,\"regen\":%.3f,\"rate\":%g,\"gun_damage\":%g,\"gun_range_mu\":%g,\"shot_range_mu\":%g}",
-		id, gs->GetLuaSimFrame(), list.c_str(), u->health, u->maxHealth, e.regen, e.rate, e.gunDamage, e.gunRange / MU, e.shotRange / MU);
+	LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"installed\":\"%s\",\"hp\":%.3f,\"max_hp\":%.3f,\"regen\":%.3f,\"rate\":%g,\"gun_damage\":%g,\"gun_range_mu\":%g,\"shot_range_mu\":%g,\"approach_mu\":%g}",
+		id, gs->GetLuaSimFrame(), list.c_str(), u->health, u->maxHealth, e.regen, e.rate, e.gunDamage, e.gunRange / MU, e.shotRange / MU, approach / MU);
 }
 
 // PARITY: a match may ban commander upgrades (port 10-042). DESIGN: by name, in the same list as banned units.
@@ -307,6 +310,14 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		const CUnit* u = Doors::Living(id);
 		if (it == state.units.end() || u == nullptr) continue;
 		Upgraded& s = it->second;
+		if (!s.other) {   // 11-130: the approach follows the layer and the fitted upgrades
+			const float approach = AB::ApproachRange(AB::EffectsOf(state, s), CGround::GetHeightReal(u->pos) < 0.0f);
+			if (approach != s.approachRange) {
+				s.approachRange = approach;
+				if (approach > 0.0f)
+					if (CUnit* live = Doors::Unit(id)) live->maxRange = approach;   // KT1 lint: allow direct-write the rule has no check mode
+			}
+		}
 		const CCommandQueue& q = Doors::Queue(*u);
 		AB::Task kind;
 		int32_t which;

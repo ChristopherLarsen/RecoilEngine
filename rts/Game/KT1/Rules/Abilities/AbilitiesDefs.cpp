@@ -78,7 +78,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
 	const auto n = [&t](const char* key) { return t.GetFloat(key, 0); };
 	AB::Values v;
-	v.regen = n("regen"); v.gunDamage = n("gun_damage"); v.gunRange = n("gun_range"); v.shotRange = n("shot_range");
+	v.regen = n("regen"); v.gunDamage = n("gun_damage"); v.gunRange = n("gun_range"); v.shotRange = n("shot_range"); v.torpedoRange = n("torpedo_range");   // 11-130: elmos, as gun_range
 	v.buildRate = n("build_rate");
 	v.removeWork = n("remove_work"); v.removeMass = n("remove_mass"); v.removeEnergy = n("remove_energy");
 	v.flat = n("flat"); v.kE = n("k_e"); v.exponent = n("exponent"); v.capE = n("cap_e");

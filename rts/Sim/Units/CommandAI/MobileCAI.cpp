@@ -4,6 +4,7 @@
 #include "MobileCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
 #include "Lua/SupComTargeting.h" // supcom
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -86,7 +87,11 @@ static constexpr float KT1_STOP_REACH = 0.99f;
 static float KT1GroundStopAt(const CUnit* owner, float share) {
 	const float stop = KT1::Orders::AttackStopDistance(KT1::Doors::Now());
 	const float reach = owner->maxRange * share;
-	return (stop > 0.0f) ? std::min(reach, stop) : reach;
+	if (stop <= 0.0f) return reach;
+	// 11-130: submerged, a layer approach past the global stop (the torpedo's 60.5 mu) is not clamped back to that stop
+	const float approach = KT1::AbilitiesApi::ApproachRangeOf(KT1::Doors::Now(), owner->id);
+	const bool submerged = CGround::GetHeightReal(owner->pos) < 0.0f;
+	return (submerged && approach > stop) ? std::max(reach, approach * share) : std::min(reach, stop);
 }
 
 static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float edgeDist) {
@@ -831,7 +836,12 @@ static float KT1AttackStop(const CUnit* owner, const Command& c, bool tempOrder)
 {
 	if (owner->unitDef->canfly || tempOrder || c.IsInternalOrder())
 		return 0.0f;
-	return KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+	const float stop = KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+	if (stop <= 0.0f) return stop;
+	// 11-130: submerged and past the global stop on its layer approach (the torpedo's), the stock approach to that reach governs
+	const float approach = KT1::AbilitiesApi::ApproachRangeOf(KT1::Doors::Now(), owner->id);
+	const bool submerged = CGround::GetHeightReal(owner->pos) < 0.0f;
+	return (submerged && approach > stop) ? 0.0f : stop;
 }
 
 void CMobileCAI::ExecuteObjectAttack(Command& c)
