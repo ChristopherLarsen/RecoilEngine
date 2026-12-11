@@ -189,8 +189,8 @@ void RelationsApi::Abandoned(int32_t team, int32_t f) {
 	Relations* r = Relations::Find();
 	if (r == nullptr) return;
 	const std::string how = MatchOptionsApi::Text("disconnect_share", "keep");
-	if (how == "keep") r->Defeated(team, f, how);
-	else r->Handover({static_cast<float>(f), team, how == "share"}, true);
+	if (how == "keep" || how == "until_death") r->Defeated(team, f, "keep");
+	else r->Handover({static_cast<float>(f), team, how != "neutral"}, true, how);
 }
 
 void RelationsApi::Removing(int32_t team) {
