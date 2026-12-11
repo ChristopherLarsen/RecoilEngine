@@ -8,6 +8,7 @@
 
 namespace KT1::MatchStartApi {
 bool Spawned(int32_t team, float& x, float& y, float& z);   // where the army started (GG.StartPos); false: nowhere
+bool Revealed();   // the start positions are public (the start_revealed option); false without the rule
 }
 
 #endif
