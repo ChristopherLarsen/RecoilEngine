@@ -18,6 +18,28 @@ bool State::IsRemnant(int32_t unit) const {
 	return std::any_of(live.begin(), live.end(), [unit](const Live& r) { return r.unit == unit; });
 }
 
+bool State::Hatching(int32_t unit) const {
+	return std::any_of(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+}
+
+std::optional<float> State::HatchOverkill(int32_t unit) const {
+	if (!Hatching(unit)) return std::nullopt;
+	return EGG_OVERKILL;
+}
+
+void State::BeginHatch(const Hatch& h) {
+	hatching.push_back(h);
+}
+
+void State::BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team, float startY) {
+	BeginHatch(Hatch{unit, spawn, def, team, startY});
+}
+
+void State::EndHatch(int32_t unit) {
+	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+	if (it != hatching.end()) hatching.erase(it);
+}
+
 void State::Drop(size_t i) {
 	live[i] = live.back();
 	live.pop_back();

@@ -61,6 +61,7 @@ void Exp::BuildDefs() {
 		d.flies = ud.canfly;
 		d.pod = DefId(Text(ud, "spc_pod_unit"));
 		d.spawn = DefId(Text(ud, "spc_death_spawn"));
+		d.egg = DefId(Text(ud, "spc_egg_unit"));
 		if (d.spawn == 0) continue;
 		const auto it = remnants.find(Lower(Text(ud, "eco_code")));
 		EX::Remnant& v = d.remnant;
