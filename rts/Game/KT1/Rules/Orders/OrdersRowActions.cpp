@@ -284,9 +284,13 @@ bool AskTransportLoad(const CUnit& transport, const CUnit& cargo, bool engineAll
 	}
 	const CO::TransportParams p = CO::MakeTransportParams(Config());
 	const CO::TransportTimes times = TimesOf(transport, facts);
-	const CO::Step start = CO::OrderStart(state->orderClock[slot], CO::ClockKind::Load, frame, facts.Has(CO::DefFlag::UnloadAll));
+	// UI-GAP-024 v6 R7 (case H, ferry_board_done): a ferry route's riders board together, not one load_time each: the
+	// load time runs from the pickup order (given when the transport stopped), as an unload-all transport's does, and that
+	// clock stays for the riders after the first, so each that has waited it out loads as it arrives
+	const bool ferry = state->ferry[slot].active;
+	const CO::Step start = CO::OrderStart(state->orderClock[slot], CO::ClockKind::Load, frame, ferry || facts.Has(CO::DefFlag::UnloadAll));
 	if (!CO::AskLoad(state->loading[slot], cargo.id, frame, start, times.loadS, p)) return false;
-	state->orderClock[slot] = CO::OrderClock{};
+	if (!ferry) state->orderClock[slot] = CO::OrderClock{};
 	return true;
 }
 
