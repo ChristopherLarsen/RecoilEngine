@@ -154,6 +154,7 @@ CR_REG_METADATA(CMobileCAI, (
 	CR_MEMBER(repairBelowHealth),
 
 	CR_MEMBER(tempOrder),
+	CR_MEMBER(abortedMove),
 	CR_MEMBER(slowGuard),
 	CR_MEMBER(moveDir),
 
@@ -448,6 +449,35 @@ void CMobileCAI::Execute()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	Command& c = commandQue.front();
+
+	// KT1 hook: AbortNav (03-090). A plain move ends; patrol/fight/guard/load-onto
+	// keep their order and their executor re-decides next tick. Unload helpers below
+	// consume the flag themselves, so the front unload commands keep it.
+	if (abortedMove) {
+		switch (c.GetID()) {
+			case CMD_MOVE: {
+				abortedMove = false;
+				StopMoveAndFinishCommand();
+				return;
+			}
+			case CMD_PATROL:
+			case CMD_FIGHT:
+			case CMD_GUARD:
+			case CMD_LOAD_ONTO: {
+				abortedMove = false;
+				StopMove();
+				return;
+			}
+			case CMD_UNLOAD_UNITS:
+			case CMD_UNLOAD_UNIT: {
+				break;
+			}
+			default: {
+				abortedMove = false;
+				break;
+			}
+		}
+	}
 
 	switch (c.GetID()) {
 		case CMD_MOVE:      { ExecuteMove(c);     return; }
@@ -1242,6 +1272,21 @@ void CMobileCAI::StopMove()
 	owner->moveType->StopMoving();
 }
 
+// KT1 hook: AbortNav (03-090) -- stop the navigator now; the flag tells the next
+// Execute/BuilderCAI/unload pass to end (or not re-goal) the move it was serving.
+void CMobileCAI::AbortMove()
+{
+	if (owner == nullptr || owner->moveType == nullptr)
+		return;
+
+	const bool wasMoving = (owner->moveType->progressState == AMoveType::Active);
+
+	StopMove();
+
+	if (wasMoving)
+		abortedMove = true;
+}
+
 void CMobileCAI::StopMoveAndKeepPointing(const float3& p, const float r, bool b)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1351,6 +1396,7 @@ void CMobileCAI::FinishCommand()
 		lastUserGoal = owner->pos;
 
 	tempOrder = false;
+	abortedMove = false;   // KT1 hook: AbortNav (03-090) -- the flag belongs to the finished command
 
 	StopSlowGuard();
 	CCommandAI::FinishCommand();
@@ -2138,13 +2184,18 @@ void CMobileCAI::UnloadUnits_Drop(Command& c)
 void CMobileCAI::UnloadUnits_LandFlood(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	float3 pos = c.GetPos(0);
+	// KT1 hook: AbortNav (03-090) -- drop where it stands instead of travelling on.
+	const bool dropHere = abortedMove;
+	if (dropHere)
+		abortedMove = false;
+
+	float3 pos = dropHere ? owner->pos : c.GetPos(0);
 	float3 found;
 
 	const float radius = c.GetParam(3);
 	const float dist = std::max(64.0f, owner->unitDef->loadingRadius - radius);
 
-	if (pos.SqDistance2D(owner->pos) > dist) {
+	if (!dropHere && pos.SqDistance2D(owner->pos) > dist) {
 		SetGoal(pos, owner->pos, dist);
 		return;
 	}
@@ -2183,11 +2234,17 @@ void CMobileCAI::UnloadLand(Command& c)
 	// default unload
 	CHoverAirMoveType* am = nullptr;
 
-	float3 wantedPos = c.GetPos(0);
+	// KT1 hook: AbortNav (03-090) -- drop where it stands instead of travelling on.
+	const bool dropHere = abortedMove;
+	if (dropHere)
+		abortedMove = false;
+
+	float3 wantedPos = dropHere ? owner->pos : c.GetPos(0);
 
 	const auto& transportees = owner->transportedUnits;
 
-	SetGoal(wantedPos, owner->pos);
+	if (!dropHere)
+		SetGoal(wantedPos, owner->pos);
 
 	const auto transportee = GetTransporteeFromUnloadOrder(c, transportees);
 	if (transportee == nullptr) {
@@ -2195,7 +2252,7 @@ void CMobileCAI::UnloadLand(Command& c)
 		return;
 	}
 
-	if (wantedPos.SqDistance2D(owner->pos) >= Square(owner->unitDef->loadingRadius * 0.9f))
+	if (!dropHere && wantedPos.SqDistance2D(owner->pos) >= Square(owner->unitDef->loadingRadius * 0.9f))
 		return;
 
 	wantedPos.y = TransporteeWantedHeight(owner, wantedPos, transportee);

@@ -557,6 +557,84 @@ void CBuilderCAI::SlowUpdate()
 
 	Command& c = commandQue.front();
 
+	// KT1 hook: AbortNav (03-090): the move serving this order was aborted. A plain
+	// move ends here too (the default branch below would reach the same end through
+	// CMobileCAI::Execute); patrol/fight keep their order for next tick. For a work
+	// order (build, repair, guard-assist, capture, reclaim, resurrect) the move is a
+	// sub-task: out of build range the order ends, in range the executor below starts
+	// the work this tick. Pure IsInBuildRange only -- MoveInBuildRange would re-goal.
+	if (abortedMove) {
+		const int cmd = c.GetID();
+
+		if (cmd == CMD_MOVE) {
+			abortedMove = false;
+			StopMoveAndFinishCommand();
+			return;
+		}
+		if (cmd == CMD_PATROL || cmd == CMD_FIGHT) {
+			abortedMove = false;
+			StopMove();
+			return;
+		}
+
+		const CWorldObject* target = nullptr;
+		float3 targetPos;
+		float targetRadius = 0.0f;
+		bool havePos = false;
+		bool work = false;
+
+		if (cmd < 0) {
+			work = true;
+
+			BuildInfo bi;
+			if (bi.Parse(c) && bi.def != nullptr) {
+				if (!SupComBuildSnap::Fine(bi.def)) {
+					bi.pos.x = math::floor(c.GetParam(0) / SQUARE_SIZE) * SQUARE_SIZE;
+					bi.pos.z = math::floor(c.GetParam(2) / SQUARE_SIZE) * SQUARE_SIZE;
+				}
+
+				float radius = bi.def->buildeeBuildRadius;
+				if (radius < 0.f) {
+					auto* model = bi.def->LoadModel();
+					radius = std::max(0.f, model->radius);
+				}
+
+				targetPos = CGameHelper::Pos2BuildPos(bi, true);
+				targetRadius = radius;
+				havePos = true;
+			}
+		} else if (cmd == CMD_REPAIR || cmd == CMD_CAPTURE || cmd == CMD_GUARD) {
+			work = true;
+
+			if (c.GetNumParams() == 1 || c.GetNumParams() == 5 || cmd == CMD_GUARD)
+				target = unitHandler.GetUnit(c.GetParam(0));
+		} else if (cmd == CMD_RECLAIM || cmd == CMD_RESURRECT) {
+			work = true;
+
+			if (c.GetNumParams() == 1 || c.GetNumParams() == 5) {
+				const int signedId = static_cast<int>(c.GetParam(0));
+
+				if (signedId >= 0) {
+					const unsigned int uid = static_cast<unsigned int>(signedId);
+
+					if (uid >= unitHandler.MaxUnits())
+						target = featureHandler.GetFeature(uid - unitHandler.MaxUnits());
+					else
+						target = unitHandler.GetUnit(uid);
+				}
+			}
+		}
+
+		if (work) {
+			abortedMove = false;
+
+			if ((target != nullptr && !IsInBuildRange(target)) || (havePos && !IsInBuildRange(targetPos, targetRadius))) {
+				StopMoveAndFinishCommand();
+				return;
+			}
+		}
+	}
+
 	if (OutOfImmobileRange(c)) {
 		FinishCommand();
 		return;
