@@ -55,6 +55,7 @@ struct UnitTimed {
 	std::array<int32_t, MAX_UNIT_WEAPONS> weapons{};   // weapon def by weapon number - 1; 0: no weapon
 	bool crusher = false;                   // customParams.crushes
 	bool crushable = false;                 // customParams.crushable
+	WeaponStun deathStun;                   // port 13-101: the stun its death gives (a stun row with weapon 0); empty: none
 };
 
 struct TimedDefs {
@@ -174,6 +175,9 @@ void TimedUnitDestroyed(TimedState& state, int32_t unit);
 // stun
 void StunExplosion(TimedState& state, const TimedContext& context, int32_t weaponDef, const float (&pos)[3], int32_t attacker,
 	int32_t step, TimedWorld& world);
+// port 13-101: a unit of def unitDef and team dies at pos: its death stun (no attacker needed; air never)
+void StunDeath(TimedState& state, const TimedContext& context, int32_t unitDef, int32_t team, const float (&pos)[3], int32_t step,
+	TimedWorld& world);
 // REQ CMB-023 R4, R8: one stun; false: a stun that ends as late or later stands
 bool Stun(TimedState& state, const TimedContext& context, int32_t unit, const StunEntry& entry, int32_t weaponDef, int32_t step,
 	TimedWorld& world);

@@ -388,6 +388,7 @@ private:
 			const std::string eco = code != cp.end() ? code->second : std::string();
 			for (const StunConfig& c : config.stuns) {
 				if (c.unit_code.empty() || c.unit_code != eco || c.entries.empty()) continue;
+				if (c.weapon == 0) { u.deathStun = Stun(c); continue; }   // port 13-101: weapon 0 is the unit's death
 				if (c.weapon < 1 || c.weapon > MAX_UNIT_WEAPONS) {
 					LOG_L(L_WARNING, "[KT1] %s: stun on %s weapon %d is past the rule's %d weapons: not run", NAME, ud.name.c_str(), c.weapon, MAX_UNIT_WEAPONS);
 					continue;
@@ -409,7 +410,7 @@ private:
 			crusherDefs += u.crusher ? 1 : 0;
 		}
 		for (const WeaponDef& wd : wds) {
-			if (!defs.stuns[wd.id].entries.empty()) stunDefs += 1;
+			if (!defs.stuns[wd.id].entries.empty()) stunDefs += 1;   // death stuns are counted with the units
 			const float cost = Number(wd.customParams, "shot_cost_energy", 0);
 			if (cost <= 0) continue;
 			float drain = Number(wd.customParams, "drain_energy", -1);
@@ -429,7 +430,14 @@ private:
 			StunExplosion(state, Cx(), wdID, pos, p.owner != nullptr ? p.owner->id : NONE, gs->frameNum, world);
 			return false;
 		});
-		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) { TimedUnitDestroyed(state, u->id); });
+		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
+			const int32_t def = u->unitDef != nullptr ? u->unitDef->id : NONE;
+			if (def >= 0 && def < static_cast<int32_t>(defs.units.size()) && !defs.units[def].deathStun.entries.empty()) {
+				const float pos[3] = {u->midPos.x, u->midPos.y, u->midPos.z};
+				StunDeath(state, Cx(), def, u->team, pos, gs->frameNum, world);   // port 13-101
+			}
+			TimedUnitDestroyed(state, u->id);
+		});
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated), [this](const SimContext& c) {
 			const TimedContext cx = Cx();
 			c.events.ForEachRaised([&](const Core::SimHost::Event& e) {
