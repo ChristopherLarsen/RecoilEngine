@@ -81,10 +81,18 @@ static constexpr float KT1_STOP_REACH = 0.99f;
 
 // MOV-PAR M-14: the ground close-in goal on the line from the attacker to the target, at the reach less the margin (never nearer
 // the target than its edge, as before for short weapons)
+// MOV-PAR M-14 with ORD-003 v3 (F: an attack-move tank stops within the stopping band of its first target): a ground attacker
+// stops at this share of its reach, but never farther out than the Orders stopping distance where one is set (elmos)
+static float KT1GroundStopAt(const CUnit* owner, float share) {
+	const float stop = KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+	const float reach = owner->maxRange * share;
+	return (stop > 0.0f) ? std::min(reach, stop) : reach;
+}
+
 static float3 KT1CloseInGoal(const CUnit* owner, const float3& targetPos, float edgeDist) {
 	float3 norm = targetPos - owner->pos;
 	norm.Normalize2D();
-	const float reach = std::max(edgeDist, owner->maxRange * KT1_ATTACK_REACH - KT1_CLOSE_IN_MARGIN);
+	const float reach = std::max(edgeDist, KT1GroundStopAt(owner, KT1_ATTACK_REACH) - KT1_CLOSE_IN_MARGIN);
 	return targetPos - norm * reach;
 }
 
@@ -866,7 +874,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	// MOV-PAR M-14: closing on a still target, a ground unit brakes in time to stop at about max range
 	if (const auto* gmt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType); gmt != nullptr && kt1Ring <= 0.0f && owner->moveState != MOVESTATE_HOLDPOS
 	    && !owner->unitDef->stopToAttack && orderTarget->speed.SqLength2D() < 0.01f && owner->speed.w > 0.01f) {
-		const float stopAt = owner->maxRange * KT1_STOP_REACH;
+		const float stopAt = KT1GroundStopAt(owner, KT1_STOP_REACH);
 		// this runs once a slow update: look one update of travel ahead, or the stop falls up to that much inside (L17729)
 		const float nextTravel = owner->speed.w * UNIT_SLOWUPDATE_RATE;
 		if (targetMidPosDist2D > stopAt * 0.9f && targetMidPosDist2D - gmt->BrakingDistance() - nextTravel <= stopAt) {
@@ -905,7 +913,8 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		// TryTargetHeading has no side effects, so it is only run when its result is used
 		if (canChaseTarget && targetBehind && !owner->unitDef->IsHoveringAirUnit() && rotateWeapon->TryTargetHeading(targetHeading, orderTgtInfo)) {
 			// MOV-PAR M-14: after the target itself, no lead (was 80 frames, about 2.7 s, ahead of it)
-			SetGoal(orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
+			// (ORD-003 v3 R18: a player's order on the stop ring keeps the stock lead; its ring test re-aims it)
+			SetGoal((kt1Ring > 0.0f)? (owner->pos + (orderTarget->speed * 80)): orderTarget->pos, owner->pos, SQUARE_SIZE, orderTarget->speed.w * 1.1f);
 		} else if (canChaseTarget && kt1Ring <= 0.0f && !owner->unitDef->canfly && owner->moveType->progressState == AMoveType::Active
 		        && KT1CloseInGoal(owner, targetErrPos, 0.0f).SqDistance2D(owner->moveType->goalPos) <= targetPosDist
 		        && owner->pos.SqDistance2D(owner->moveType->goalPos) > Square(0.49f * SQUARE_SIZE)) {
@@ -933,7 +942,7 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	}
 
 	// target is probably close enough
-	if (targetMidPosDist2D < (owner->maxRange * KT1_ATTACK_REACH)) {
+	if (targetMidPosDist2D < (owner->maxRange * ((kt1Ring > 0.0f)? 0.9f: KT1_ATTACK_REACH))) {
 		if (owner->unitDef->IsHoveringAirUnit() || (targetMidPosVec.SqLength2D() < 1024) || tryOwnerRotation) {
 			StopMove();
 			owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);
