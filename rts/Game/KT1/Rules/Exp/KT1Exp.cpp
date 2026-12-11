@@ -25,6 +25,8 @@
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -71,6 +73,10 @@ void Exp::Start() {
 		std::abort();
 	}
 	BuildDefs();
+	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {   // port 13-026: unit customParam spc_sink_rate
+		const auto it = ud.customParams.find("spc_sink_rate");
+		if (it != ud.customParams.end()) sinkers.emplace_back(ud.id, std::strtof(it->second.c_str(), nullptr));
+	}
 }
 
 void Exp::Save(Core::Registry::Writer& w) const {
@@ -241,6 +247,20 @@ void Exp::Frame(int32_t f) {
 		if (u != nullptr && carrier != nullptr) Doors::PlaceAt(*u, carrier->pos.x, carrier->pos.y, carrier->pos.z);
 	}
 	Orders();
+	// port 13-026: a finished unit with spc_sink_rate goes down to the sea floor and stays there, as the original's sinking
+	// torpedo defence; stateless (its height says where it is), so nothing is saved
+	for (const auto& [def, rate] : sinkers) {
+		for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
+			for (CUnit* u : unitHandler.GetUnitsByTeamAndDef(team, def)) {
+				if (u == nullptr || u->beingBuilt || u->isDead) continue;
+				const float floor = CGround::GetHeightReal(u->pos.x, u->pos.z);
+				if (u->pos.y <= floor) continue;
+				float3 p = u->pos;
+				p.y = std::max(floor, p.y - rate / static_cast<float>(FPS));
+				u->Move(p, false);
+			}
+		}
+	}
 	for (size_t i = 0; i < state.live.size();) {             // R7: the live remnants
 		EX::Live r = state.live[i];
 		CUnit* u = Doors::Unit(r.unit);
