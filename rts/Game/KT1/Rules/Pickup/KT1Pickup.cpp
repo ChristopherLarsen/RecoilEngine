@@ -282,13 +282,6 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		Give(*const_cast<CUnit*>(u), CMD_GUARD, {static_cast<float>(other->id)}, shift ? SHIFT_KEY : 0);
 		return false;
 	}
-	// port 13-029: a guard of a ferry marker (a factory rallied onto the beacon gives one to each new unit) joins the route,
-	// as the original's factory ferry; the guard then walks it to the marker, where the route loads it
-	if (cmd == CMD_GUARD && p.size() == 1 && other != nullptr && !u->unitDef->canfly && other->team == team
-	    && Orders::IsFerryMarker(Doors::Now(), other->id)) {
-		Orders::UseFerry(Doors::Now(), id, other->id);
-		return true;
-	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
 		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team || !Fits(*other, *u)) return true;
 		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
