@@ -67,6 +67,10 @@ struct FakeWorld : TimedWorld {
 		units.erase(u);
 		if (state) TimedUnitDestroyed(*state, u);        // the engine calls UnitDestroyed inside DestroyUnit
 	}
+	struct Dam { int32_t unit; float damage; int32_t attacker; };
+	std::vector<Dam> damaged;
+	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
+	float ArmourMult(int32_t, const char*) override { return 1.0f; }
 	bool StunParam(int32_t u) override { return units.count(u) && units[u].stunParam; }
 	void WriteStunParam(int32_t u, bool on) override { if (units.count(u)) units[u].stunParam = on; }
 	void RequestEnergy(int32_t team, float want, int32_t unit, int32_t weapon) override { requests.push_back({team, want, unit, weapon}); }
