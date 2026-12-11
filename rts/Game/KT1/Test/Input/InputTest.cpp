@@ -204,6 +204,16 @@ KT1_CASE("CAM-004-PAN", "pan speed follows the zoom, the drag grabs the ground a
 	KT1_CHECK(Near(InsetClamp(20, 0, 300, 100, true), 150));            // case H: farthest zoom
 }
 
+KT1_CASE("CAM-004-PANTOGGLE", "edge and arrow pan are on unless explicitly off, independently; an off channel zeroes the step") {
+	KT1_CHECK(PanChannelOn(std::nullopt) && PanChannelOn(true));        // absent and on are on
+	KT1_CHECK(!PanChannelOn(false));                                    // explicitly off is off
+	const bool edge = PanChannelOn(false), arrow = PanChannelOn(std::nullopt);
+	KT1_CHECK(!edge && arrow);                                          // the channels are independent
+	KT1_CHECK(GatePan({3.0f, -2.0f}, false) == (PanStep{0.0f, 0.0f}));
+	const auto kept = GatePan({3.0f, -2.0f}, true);
+	KT1_CHECK(kept == (PanStep{3.0f, -2.0f}));
+}
+
 // parity plan 2 (camera and zoom): the zoom as a width, its range, fov, glide, turn back and focus limit
 namespace {
 constexpr float W_MIN = 5.1f, FOV_NEAR = 64.5f, FOV_FAR = 60.5f;   // the parity data's numbers (map units, degrees)

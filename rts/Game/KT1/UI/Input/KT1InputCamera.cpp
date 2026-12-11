@@ -6,6 +6,7 @@
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/Input/CameraPan.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/InputWorld.h"
@@ -27,9 +28,10 @@ constexpr float KEEP_OUT = 0.9f, OUT_STEP = 1.1f, OUT_NEAR = 6.0f, OUT_AROUND = 
 constexpr int OUT_TRIES = 20;             // DESIGN
 constexpr float SPREAD = 1.25f, WITHIN = 0.95f, ENOUGH = 1.29f;                 // DESIGN: the far plane's hold
 
-struct Row { const char* id; const char* config; bool number; };
+struct Row { const char* id; const char* config; bool number; bool defaultOn = false; };
 constexpr Row ROWS[] = {{"cam_wheel", "KardashevCamWheelSensitivity", true}, {"cam_pan", "KardashevCamPanSpeed", true},
 	{"cam_rotate", "KardashevCamRotateSpeed", true}, {"cam_invertpan", "KardashevCamInvertPan", false},
+	{"cam_edgepan", "KardashevCamEdgePan", false, true}, {"cam_arrowpan", "KardashevCamArrowPan", false, true},
 	{"replay_select", "KardashevReplaySelectScale", true}};
 
 class InputCamera final: public InputPanel {
@@ -242,9 +244,17 @@ private:
 		Options();
 		if (Truthy("cam_lock")) Lock();
 	}
+	// a pan channel's setting: explicit false is off, absent is on (19-007); a present non-boolean counts as on, like Truthy
+	std::optional<bool> Channel(const char* id) const {
+		const auto v = Profile(id);
+		if (const auto* b = std::get_if<bool>(&v)) return *b;
+		if (std::holds_alternative<std::monostate>(v)) return std::nullopt;
+		return true;
+	}
 	void Options() {
 		for (const auto& row: ROWS) {
 			if (row.number) Input::SetFloat(row.config, ProfileNumber(row.id, 1.0f));
+			else if (row.defaultOn) Input::SetInt(row.config, I::PanChannelOn(Channel(row.id)) ? 1 : 0);
 			else Input::SetInt(row.config, Truthy(row.id) ? 1 : 0);
 		}
 		Steer({{"freeRotate", Truthy("cam_free") ? 1.0f : 0.0f}});
