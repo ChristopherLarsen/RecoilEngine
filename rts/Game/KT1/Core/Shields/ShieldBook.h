@@ -29,6 +29,8 @@ struct ShotDef {
 	float radius = 0;              // elmos
 	bool artillery = false;
 	bool beam = false;
+	float shieldDamage = 0;        // port 13-025: more damage that only a shield takes (weapon customParam shield_damage)
+	float OnShield() const { return damage + shieldDamage; }
 };
 
 struct Flight {
