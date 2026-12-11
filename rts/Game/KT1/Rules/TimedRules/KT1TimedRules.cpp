@@ -1,12 +1,13 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: TimedRules (version 1). Stun on impact (REQ CMB-023), energy-charged weapons (ECO-018) and crushing
-// (CMB-017), the per-unit timer walks of cmb_stun.lua, cmb_charge.lua and cmb_crush.lua, on one DueWheel.
+// KT1 rule: TimedRules (version 1). Stun on impact (REQ CMB-023), energy-charged weapons (ECO-018), crushing
+// (CMB-017) and footfall damage (CMB-017 v2, SPC-014 R4), the per-unit timer walks of cmb_stun.lua, cmb_charge.lua
+// and cmb_crush.lua, on one DueWheel.
 //
 // Replaces:   cmb_stun; cmb_charge; cmb_crush (each stands down when this is on: Spring.KT1.Mode("TimedRules") == "on")
 // Switch:     mod option kt1_timedrules = 0 / 1; unset: the family's kt1_fam_combat
 // Config:     gamedata/kt1/timedrules.lua (the stun roster and the fixtures), or data/kt1/timedrules.json
 // Hooks:      SimHooks Explosion (StunExplosion, inside the call as cmb_stun's), UnitDestroyed (each gadget's)
-// Phase:      FrameStart: new units from the events, then RunDue, RunCrush, RunCharges: the gadgets' GameFrame order
+// Phase:      FrameStart: new units from the events, then RunDue, RunCrush, RunFootfall, RunCharges: the gadgets' GameFrame order
 //             (layer 0, by name: "Combat stun", "Crushing", "Weapon charge"; C-TMR-1, C-TMR-2)
 // Lua (synced handles only): Spring.KT1.TimedRules.ChargeFire, ChargeWind, ChargeGrant, Stunned, SetStunEnabled,
 //   Hooks({ energyRequest = fn(teamID, want, unitID, weapon), look = fn(kind, unitID, weapon, progress) }), Debug.StunEnd, Debug.StunLog, Debug.Charge,
@@ -18,6 +19,8 @@
 #include "TimedRulesApi.h"
 #include "TimedRulesLuaRef.h"
 
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -147,7 +150,7 @@ public:
 	}
 	void UnitsInCylinder(float px, float pz, float r, std::vector<int32_t>& out) override {
 		Query(px, pz, r);
-		for (const CUnit* x : scratch) if (!Fakes::Is(x) && x->midPos.SqDistance2D(float3(px, 0.0f, pz)) <= r * r) out.push_back(x->id);
+		for (const CUnit* x : scratch) if (!Fakes::Is(x) && x->pos.SqDistance2D(float3(px, 0.0f, pz)) <= r * r) out.push_back(x->id);   // base XZ, not midPos: the core rechecks the base Position, and the centre's height must not pre-filter a victim out
 	}
 	// Spring.SetUnitHealth(u, { paralyze = damage })
 	void SetParalyze(int32_t u, float damage) override {
@@ -162,6 +165,14 @@ public:
 		if (x == nullptr) return;
 		x->ForcedKillUnit(U(attacker), false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write a call-in-free phase write
 	}
+	// Spring.AddUnitDamage(u, damage, 0, attacker), through Doors::Damage (the normal shield/pre-damage path);
+	// the core has already taken the ExperimentalFootfall armour off the amount
+	void DamageUnit(int32_t u, float damage, int32_t attacker) override {
+		CUnit* x = U(u);
+		if (x != nullptr) Doors::Damage(*x, damage, U(attacker));
+	}
+	bool DamageActive() override { return Damage::Active(); }
+	float ArmourMult(int32_t unitDef, const char* damageType) override { return Damage::ArmourMult(unitDef, damageType); }   // only reached while DamageActive: while the Damage rule is off DamageApi answers the neutral 1.0, and RunFootfall stands down instead of using it
 	bool StunParam(int32_t u) override {
 		const CUnit* x = U(u);
 		if (x == nullptr) return false;
@@ -228,7 +239,7 @@ public:
 		if (!Driven()) return;
 		const TimedContext cx = Cx();
 		if (name == STUN_PASS) RunDue(state, cx, gs->frameNum, world);
-		else if (name == CRUSH_PASS) RunCrush(state, cx, gs->frameNum, world);
+		else if (name == CRUSH_PASS) { RunCrush(state, cx, gs->frameNum, world); RunFootfall(state, cx, gs->frameNum, world); }
 	}
 	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, false, false, Core::Registry::Persist::Saved}) {}
 
@@ -270,6 +281,14 @@ public:
 				config.extra_classes.push_back({c.GetString("code_part", ""), c.GetString("class_name", "")});
 			}
 		}
+		if (t.KeyExists("footfalls")) {
+			config.footfalls.clear();
+			const LuaTable list = t.SubTable("footfalls");
+			for (int i = 1; i <= list.GetLength(); ++i) {
+				const LuaTable f = list.SubTable(i);
+				config.footfalls.push_back({f.GetString("unit_code", ""), f.GetFloat("amount", 0.0f), f.GetFloat("radius_mu", 0.0f), f.GetInt("feet", 2)});
+			}
+		}
 	}
 
 	void Start() override {
@@ -278,8 +297,8 @@ public:
 		state.Init(MAX_UNITS, config);
 		Register();
 		TimedRules::Detail::Provide(this);
-		LOG("[KT1] %s: %d stun weapons, %d charged weapons, %d crusher defs; mode=%s", NAME, stunDefs, chargeDefs, crusherDefs,
-		    ModeName(SwitchMode()));
+		LOG("[KT1] %s: %d stun weapons, %d charged weapons, %d crusher defs, %d footfaller defs; mode=%s", NAME, stunDefs, chargeDefs, crusherDefs,
+		    footfallerDefs, ModeName(SwitchMode()));
 	}
 
 	void PushLua(lua_State* L) override {
@@ -374,7 +393,7 @@ private:
 		defs.stuns.assign(wds.size(), WeaponStun{});
 		defs.charges.assign(wds.size(), ChargeSpec{});
 		defs.units.assign(uds.size(), UnitTimed{});
-		stunDefs = chargeDefs = crusherDefs = 0;
+		stunDefs = chargeDefs = crusherDefs = footfallerDefs = 0;
 		// cmb_stun: the fixtures by weapon name first, then the roster by unit code and weapon number (it overwrites)
 		for (const StunConfig& c : config.stuns) {
 			if (!c.unit_code.empty() || c.weapon_name.empty()) continue;
@@ -408,6 +427,13 @@ private:
 			u.crusher = Is(cp, "crushes", "1");
 			u.crushable = Is(cp, "crushable", "1");
 			crusherDefs += u.crusher ? 1 : 0;
+			for (const FootfallConfig& fc : config.footfalls) {
+				if (fc.unit_code.empty() || fc.unit_code != eco || fc.amount <= 0 || fc.radius_mu <= 0) continue;
+				u.footfallAmount = fc.amount;
+				u.footfallRadiusElmos = fc.radius_mu * config.elmos_per_mu;
+				u.footfallStepElmos = u.footfallRadiusElmos * 2.0f / static_cast<float>(fc.feet > 0 ? fc.feet : 2);
+			}
+			footfallerDefs += u.footfallAmount > 0 ? 1 : 0;
 		}
 		for (const WeaponDef& wd : wds) {
 			if (!defs.stuns[wd.id].entries.empty()) stunDefs += 1;   // death stuns are counted with the units
@@ -448,6 +474,7 @@ private:
 			if (Driven()) return;                                                      // the gadgets call Run
 			RunDue(state, cx, c.frame, world);
 			RunCrush(state, cx, c.frame, world);
+			RunFootfall(state, cx, c.frame, world);
 			RunCharges(state, cx, c.frame, world);
 		});
 	}
@@ -469,7 +496,7 @@ private:
 		const std::string pass = luaL_checkstring(L, 1);
 		const TimedContext cx = r->Cx();
 		if (pass == "stun") RunDue(r->state, cx, gs->frameNum, r->world);
-		else if (pass == "crush") RunCrush(r->state, cx, gs->frameNum, r->world);
+		else if (pass == "crush") { RunCrush(r->state, cx, gs->frameNum, r->world); RunFootfall(r->state, cx, gs->frameNum, r->world); }
 		else if (pass == "charge") RunCharges(r->state, cx, gs->frameNum, r->world);
 		else luaL_error(L, "Spring.KT1.TimedRules.Run: no pass %s", pass.c_str());
 		return 0;
@@ -586,7 +613,7 @@ private:
 	TimedState state;
 	EngineWorld world;
 	bool driven = false;                       // the gadgets call Run at their places (Drive)
-	int stunDefs = 0, chargeDefs = 0, crusherDefs = 0;
+	int stunDefs = 0, chargeDefs = 0, crusherDefs = 0, footfallerDefs = 0;
 };
 
 } // namespace

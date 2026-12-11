@@ -65,6 +65,21 @@ struct StunConfig {
 	}
 };
 
+// REQ CMB-017 v2, SPC-014 R4: footfall damage of one experimental walker; the step between footfalls is
+// radius_mu * 2 / feet mu (DESIGN, replacing the bone-height trigger)
+struct FootfallConfig {
+	std::string unit_code;
+	float amount = 0;                        // DESIGN: the data file gives the values (the defaults below are the roster)
+	float radius_mu = 0;                     // map units
+	int feet = 2;
+	template<class S> void Describe(S& s) {
+		s.Field("unit_code", unit_code);
+		s.Field("amount", amount);
+		s.Field("radius_mu", radius_mu);
+		s.Field("feet", feet);
+	}
+};
+
 // an extra target class for units whose code holds a part
 struct ClassByCode {
 	std::string code_part;
@@ -103,6 +118,14 @@ struct TimedRulesConfig {
 	float crush_query_pad = 24;                // DESIGN: elmos added to the cylinder query
 	float crush_move_threshold = 1e-6f;        // DESIGN: squared horizontal speed, elmos per step, above which it walks
 
+	// footfall damage (REQ CMB-017 v2, SPC-014 R4): DESIGN values near the original (amounts x1.05, radius
+	// 1.05 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
+	std::vector<FootfallConfig> footfalls = {
+		{"UAL0401", 3675.0f, 1.05f, 2},
+		{"URL0402", 1575.0f, 1.05f, 6},
+		{"XRL0403", 2625.0f, 1.05f, 4},
+		{"XSL0401", 3675.0f, 1.05f, 2}};
+
 	template<class S> void Describe(S& s) {
 		s.Field("elmos_per_mu", elmos_per_mu);
 		s.List("rows", rows, [](auto& o, TimedRow& item) { item.Describe(o); });
@@ -121,6 +144,7 @@ struct TimedRulesConfig {
 		s.Field("crush_contact_pad", crush_contact_pad);
 		s.Field("crush_query_pad", crush_query_pad);
 		s.Field("crush_move_threshold", crush_move_threshold);
+		s.List("footfalls", footfalls, [](auto& o, FootfallConfig& item) { item.Describe(o); });
 	}
 };
 

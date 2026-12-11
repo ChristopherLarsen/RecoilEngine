@@ -2,8 +2,8 @@
 // KT1 TimedRules core: the per-unit state of every timed row, and the decisions of stun, weapon charge and crushing
 // (LUA-FREE H01, step S21). No engine include: the adapter (Rules/TimedRules) implements TimedWorld.
 //
-// REQ CMB-023 (stun), ECO-018 (charge), CMB-017 (crushing). After the move, once per step, in this order (the gadgets'
-// order): RunCharges, RunCrush, RunDue. StunExplosion runs inside the Explosion call-in, before the damage; ChargeFire
+// REQ CMB-023 (stun), ECO-018 (charge), CMB-017 (crushing, footfall damage). After the move, once per step, in this order
+// (the gadgets'): RunCharges, RunCrush, RunFootfall, RunDue. StunExplosion runs inside the Explosion call-in, before the damage; ChargeFire
 // and ChargeWind run when a unit script asks. Units are visited in ascending id. A row's end waits on one DueWheel,
 // keyed by row * maxUnits + unit, so a step's ends come out row by row in unit order.
 // Columns (check, trace, replay): rule_state and rule_due = rules.
@@ -55,6 +55,9 @@ struct UnitTimed {
 	std::array<int32_t, MAX_UNIT_WEAPONS> weapons{};   // weapon def by weapon number - 1; 0: no weapon
 	bool crusher = false;                   // customParams.crushes
 	bool crushable = false;                 // customParams.crushable
+	float footfallAmount = 0;               // REQ CMB-017 v2: damage of one footfall; 0: not a footfaller
+	float footfallRadiusElmos = 0;
+	float footfallStepElmos = 0;            // travel between footfalls
 	WeaponStun deathStun;                   // port 13-101: the stun its death gives (a stun row with weapon 0); empty: none
 };
 
@@ -100,6 +103,9 @@ public:
 	virtual void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) = 0;
 	virtual void SetParalyze(int32_t unit, float damage) = 0;
 	virtual void Destroy(int32_t unit, int32_t attacker) = 0;   // Spring.DestroyUnit(unit, false, false, attacker)
+	virtual void DamageUnit(int32_t unit, float damage, int32_t attacker) = 0;   // Spring.AddUnitDamage, through Doors::Damage
+	virtual bool DamageActive() = 0;                                            // the Damage rule is live: ArmourMult below is its table, not the neutral 1.0 it answers while off
+	virtual float ArmourMult(int32_t unitDef, const char* damageType) = 0;       // DamageApi::ArmourMult (only consulted while DamageActive)
 	virtual bool StunParam(int32_t unit) = 0;                   // the rules param stun_enabled is 1
 	virtual void WriteStunParam(int32_t unit, bool on) = 0;
 	// the economy (GG.Eco.Request): energy for one weapon's charge, answered later by ChargeGrant
@@ -153,6 +159,11 @@ struct TimedState {
 	Column<std::array<ChargeSlot, MAX_UNIT_WEAPONS>> charge;
 	Column<uint8_t> stunEnabled;            // REQ CMB-023 R6: GG.Stun.SetEnabled
 	SortedIdList crushers;
+	SortedIdList footfallers;
+	Column<float> footfallLastX;            // the last position each footfaller was seen at (reseeded, not saved)
+	Column<float> footfallLastZ;
+	Column<float> footfallTravelled;        // travel since the last footfall, elmos
+	Column<int32_t> footfallSide;           // 0: unseeded; else the side of the foot now planting (+1/-1)
 	SortedIdList charging;                  // units with a used charge slot
 	DueWheel wheel;                         // key: rule * maxUnits + unit
 	std::vector<std::string> rowIds;        // row index to id
@@ -194,6 +205,7 @@ void ChargeGrant(TimedState& state, const TimedContext& context, int32_t unit, i
 
 void RunCharges(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
+void RunFootfall(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunDue(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);   // once per step
 
 // any row

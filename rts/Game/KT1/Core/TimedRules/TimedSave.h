@@ -4,7 +4,8 @@
 // Kept (TimedState): the unit limit and the row ids (both checked: the save's slots are by row), every unit in the
 // dense index in slot order with its row slots (state, due), its charge slots (used, started, charging, drawn,
 // pending, sent, weapon def) and stunEnabled (a slot or charge slot at its blank value is written as a bit only);
-// crushers and charging; the due wheel's last taken step; lookStep and lookCount; stunLog, shotLog and keepShots.
+// crushers, charging and footfallers; the footfallers' last positions, travel and side are not kept (RunFootfall
+// reseeds them); the due wheel's last taken step; lookStep and lookCount; stunLog, shotLog and keepShots.
 // The due wheel's entries are not written: every live row slot (state not 0) has its own entry at max(due, last
 // taken + 1), which Load schedules again; the other entries (a row armed again later, a cleared row, a dead unit) are
 // skipped when they come out, so they change nothing.
@@ -23,7 +24,7 @@
 
 namespace KT1::Core::TimedRules {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what TimedSave writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list)
 
 // the rule's part: what the glue Lua handed once (Spring.KT1.TimedRules.Drive and Hooks)
 struct TimedHooks {

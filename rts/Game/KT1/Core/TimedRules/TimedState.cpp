@@ -133,7 +133,12 @@ void TimedState::Init(int32_t maxUnits, const TimedRulesConfig& config) {
 	units.Own(rules);
 	units.Own(charge);
 	units.Own(stunEnabled);
+	units.Own(footfallLastX);
+	units.Own(footfallLastZ);
+	units.Own(footfallTravelled);
+	units.Own(footfallSide);
 	crushers.Init(maxIds);
+	footfallers.Init(maxIds);
 	charging.Init(maxIds);
 	wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, maxIds);
 	rowIds.clear();
@@ -154,12 +159,15 @@ void TimedUnitCreated(TimedState& state, const TimedContext& cx, int32_t unit, i
 	if (!state.units.index.Has(unit)) state.units.AddUnit(unit);
 	if (unitDef >= 0 && unitDef < static_cast<int32_t>(cx.defs.units.size()) && cx.defs.units[unitDef].crusher)
 		state.crushers.Insert(unit);                                  // cmb_crush UnitCreated
+	if (unitDef >= 0 && unitDef < static_cast<int32_t>(cx.defs.units.size()) && cx.defs.units[unitDef].footfallAmount > 0)
+		state.footfallers.Insert(unit);
 }
 
 void TimedUnitDestroyed(TimedState& state, int32_t unit) {
 	// cmb_stun: state[u], enabled[u] = nil; cmb_charge: charges[u] = nil; cmb_crush: crushers[u] = nil.
 	// The unit's wheel entries stay and are skipped when they come out (the unit is gone).
 	state.crushers.Erase(unit);
+	state.footfallers.Erase(unit);
 	state.charging.Erase(unit);
 	if (state.units.index.Has(unit)) state.units.RemoveUnit(unit);
 }
@@ -352,6 +360,72 @@ void RunCrush(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& wo
 				world.Destroy(u, c);
 				killed.push_back(u);
 			}
+		}
+	}
+}
+
+// ---- footfall damage (REQ CMB-017 v2, SPC-014 R4) ----
+
+void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld& world) {
+	const TimedParams& p = cx.params;
+	std::vector<int32_t> ids(state.footfallers.begin(), state.footfallers.end());   // a footfaller destroyed meanwhile is skipped
+	std::vector<int32_t> list;
+	for (int32_t u : ids) {
+		if (!state.footfallers.Contains(u) || !world.ValidUnit(u) || world.DeadUnit(u)) continue;
+		const int32_t def = world.UnitDef(u);
+		if (def < 0 || def >= static_cast<int32_t>(cx.defs.units.size())) continue;
+		const UnitTimed& ud = cx.defs.units[def];
+		if (!(ud.footfallAmount > 0) || !(ud.footfallRadiusElmos > 0) || !(ud.footfallStepElmos > 0)) continue;
+		const DenseIndex::Slot s = state.units.index.SlotOf(u);
+		if (s == DenseIndex::NONE) continue;
+		float pos[3];
+		if (!world.Position(u, pos)) continue;
+		int32_t& side = state.footfallSide[s];
+		if (side == 0) {                                 // first sight, or after a load: seed, no footfall
+			state.footfallLastX[s] = pos[0];
+			state.footfallLastZ[s] = pos[2];
+			state.footfallTravelled[s] = 0;
+			side = 1;
+			continue;
+		}
+		float v[3];
+		const bool moving = world.Velocity(u, v) && (v[0] * v[0] + v[2] * v[2]) > p.crushMoveThreshold;
+		if (!moving) {                                   // stationary: no footfalls, and the travel starts again
+			state.footfallTravelled[s] = 0;
+			state.footfallLastX[s] = pos[0];
+			state.footfallLastZ[s] = pos[2];
+			continue;
+		}
+		const float dx = pos[0] - state.footfallLastX[s], dz = pos[2] - state.footfallLastZ[s];
+		const float dist = std::sqrt(dx * dx + dz * dz);
+		if (dist > 2.0f * ud.footfallStepElmos) {        // a jump (a teleport, a lift): seed again, no footfall
+			state.footfallTravelled[s] = 0;
+			state.footfallLastX[s] = pos[0];
+			state.footfallLastZ[s] = pos[2];
+			continue;
+		}
+		state.footfallLastX[s] = pos[0];
+		state.footfallLastZ[s] = pos[2];
+		state.footfallTravelled[s] += dist;
+		if (state.footfallTravelled[s] < ud.footfallStepElmos) continue;
+		state.footfallTravelled[s] -= ud.footfallStepElmos;
+		side = -side;                                    // the feet alternate
+		const float len = std::sqrt(v[0] * v[0] + v[2] * v[2]);   // moving: len > 0
+		const float off = static_cast<float>(side) * 0.6f * ud.footfallRadiusElmos;   // DESIGN: the foot beside the body
+		const float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
+		if (!world.DamageActive()) continue;   // DamageApi answers the neutral 1.0 while its rule is off, which would silently break the Experimental armour immunity (§2): the footfall stands down with Damage instead
+		const int32_t team = world.UnitTeam(u);
+		list.clear();
+		world.UnitsInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, list);   // XZ candidates by base position: a sphere query pre-filters by mid-position height and would drop the victim under the foot
+		std::sort(list.begin(), list.end());
+		const float r2 = ud.footfallRadiusElmos * ud.footfallRadiusElmos;
+		for (int32_t victim : list) {
+			if (victim == u || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
+			if (!Enemy(team, victim, world)) continue;   // DamageFriendly=false: allies spared, neutral counts as an enemy
+			float b[3];
+			if (!world.Position(victim, b) || Dist2(b, foot) > r2) continue;   // the victim's base Position against the foot (the original DamageArea's GetPosition, as RunCrush), the edge inside, no falloff; MidPosition is the unit's centre, a radius above its base, and the 8.4-elmo footfall sphere would miss a ground victim under the foot on that alone
+			const float damage = ud.footfallAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
+			if (damage > 0) world.DamageUnit(victim, damage, u);
 		}
 	}
 }
