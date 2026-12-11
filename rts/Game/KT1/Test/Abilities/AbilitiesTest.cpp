@@ -54,6 +54,10 @@ KT1_CASE("ABILITIES-PRESET", "a gate preset installs its upgrades free at comple
 	s.Install(manual, *s.Find(manual, 1));
 	KT1_CHECK(EffectsOf(s, u).healthAdd == EffectsOf(s, manual).healthAdd && EffectsOf(s, u).rate == EffectsOf(s, manual).rate);
 	KT1_CHECK(u.slots[0] == 1 && u.presetDone.count(1) == 1);
+	s.Empty(u, *s.Find(u, 1));   // removed: no longer its preset's, so a hand-made reinstall counts toward its value again
+	KT1_CHECK(u.installed.empty() && u.presetDone.empty());
+	s.Install(u, *s.Find(u, 1));
+	KT1_CHECK(u.installed.count(1) == 1 && u.presetDone.empty());
 
 	Def d2;
 	d2.preset = {2};   // ENG3 needs ENG2: both go in, the slot ends holding ENG3
@@ -62,6 +66,8 @@ KT1_CASE("ABILITIES-PRESET", "a gate preset installs its upgrades free at comple
 	KT1_CHECK(s.InstallPreset(v, d2) == 2);
 	KT1_CHECK(v.slots[0] == 2 && v.installed.count(1) == 1 && v.installed.count(2) == 1 && v.presetDone.count(1) == 1 && v.presetDone.count(2) == 1);
 	KT1_CHECK(s.InstallPreset(v, d2) == 0 && v.slots[0] == 2 && v.installed.count(1) == 1 && v.installed.count(2) == 1);
+	s.Empty(v, *s.Find(v, 2));   // ENG3's removes take ENG2 with it, presetDone included
+	KT1_CHECK(v.installed.empty() && v.presetDone.empty());
 
 	Def bad;
 	bad.preset = {3};   // POD: a name place, but not in this unit's upgrade set

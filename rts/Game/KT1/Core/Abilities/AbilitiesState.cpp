@@ -37,9 +37,9 @@ void State::Install(Upgraded& u, const Upgrade& up) const {
 	u.installed.insert(up.name);
 }
 
-void State::Empty(Upgraded& u, const Upgrade& up) const {
-	if (up.removes.empty()) u.installed.erase(up.name);
-	for (const int32_t n : up.removes) u.installed.erase(n);
+void State::Empty(Upgraded& u, const Upgrade& up) const {   // CMD-007 v3: a removed upgrade stops being its preset's, so a hand-made reinstall counts
+	if (up.removes.empty()) { u.installed.erase(up.name); u.presetDone.erase(up.name); }
+	for (const int32_t n : up.removes) { u.installed.erase(n); u.presetDone.erase(n); }
 }
 
 // CMD-007 v3: a gate preset's upgrades, free and in order at completion. Checked on a copy first, so a
