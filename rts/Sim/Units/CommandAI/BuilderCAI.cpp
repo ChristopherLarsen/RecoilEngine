@@ -563,6 +563,7 @@ void CBuilderCAI::SlowUpdate()
 	// order (build, repair, guard-assist, capture, reclaim, resurrect) the move is a
 	// sub-task: out of build range the order ends, in range the executor below starts
 	// the work this tick. Pure IsInBuildRange only -- MoveInBuildRange would re-goal.
+	// (CMD_RESTORE mirrors ExecuteRestore below.)
 	if (abortedMove) {
 		const int cmd = c.GetID();
 
@@ -608,6 +609,13 @@ void CBuilderCAI::SlowUpdate()
 
 			if (c.GetNumParams() == 1 || c.GetNumParams() == 5 || cmd == CMD_GUARD)
 				target = unitHandler.GetUnit(c.GetParam(0));
+		} else if (cmd == CMD_RESTORE) {
+			if (c.GetNumParams() >= 4) {
+				work = true;
+				targetPos = float3(c.GetParam(0), CGround::GetHeightReal(c.GetParam(0), c.GetParam(2)), c.GetParam(2));
+				targetRadius = std::min(c.GetParam(3), 200.0f) * 0.7f;
+				havePos = true;
+			}
 		} else if (cmd == CMD_RECLAIM || cmd == CMD_RESURRECT) {
 			work = true;
 
