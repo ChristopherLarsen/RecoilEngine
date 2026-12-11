@@ -428,6 +428,7 @@ private:
 				dirty = true;
 				break;
 			case K::Recall: RulesMsg("mch:vote:1"); break;   // REQ: a yes on a team recall vote
+			case K::ToEngineers: Call("WG.hudQueueEdit.ToEngineers", {}); break;
 			case K::Error: System(a.text); break;
 			case K::Help:
 				for (const auto& h: C::COMMANDS) System(std::string("/") + h.name + " " + h.args + ": " + h.desc);

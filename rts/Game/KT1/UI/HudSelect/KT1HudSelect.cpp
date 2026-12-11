@@ -3,6 +3,8 @@
 // now is no selection (over a panel, an order or a structure armed). The widget answers "face" (a unit kind's tile), mirrors the
 // inspected units for the Lua that reads the selection, and refuses orders to them.
 
+#include <array>
+
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -41,7 +43,7 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-50, {   // DESIGN: the widget's layer
+		HudKit::Entry entry{-50, {   // DESIGN: the widget's layer
 			{"lua", "select", ""},
 			{"step", "", "", {"hudPlacement.Dragging", "hudPlacement.Stamp"}},
 			{"on", "selection", "selection"},
@@ -114,6 +116,18 @@ protected:
 			{"api", "hudSelect.BarEntries", "entries"},
 			{"api", "hudCommander.Action", "commander"},
 		}};
+		// the selection into a group (port leaf 17-053): "append" leaves the selection, "combine" then selects the whole group
+		static const auto keys = [] {
+			std::array<std::array<std::string, 3>, GROUPS> out;
+			for (int n = 0; n < GROUPS; ++n)
+				out[n] = {"group_append_" + std::to_string(n), "group_combine_" + std::to_string(n), "=" + std::to_string(n)};
+			return out;
+		}();
+		for (const auto& k: keys) {
+			entry.doors.push_back({"action", k[0].c_str(), "append", {k[2].c_str()}});
+			entry.doors.push_back({"action", k[1].c_str(), "combine", {k[2].c_str()}});
+		}
+		return entry;
 	}
 	void Taken() override {
 		markup.reset();
@@ -148,6 +162,10 @@ protected:
 			RefreshBar();
 		} else if (name == "recallquiet") {
 			Recall(a, ArgString(1));
+			RefreshBar();
+		} else if (name == "append" || name == "combine") {
+			groups.Add(a, Seen(), Steal());
+			if (name == "combine") Recall(a, "recall");
 			RefreshBar();
 		} else if (name == "assign") groups.Assign(a, Listed(1), Steal());
 		else if (name == "add") groups.Add(a, Listed(1), Steal());

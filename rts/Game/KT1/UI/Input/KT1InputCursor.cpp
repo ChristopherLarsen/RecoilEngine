@@ -4,6 +4,7 @@
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
@@ -42,6 +43,15 @@ constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailab
 	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw"};
 // an armed order's action -> its cursor
 constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpRepairAlly"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}};
+
+constexpr int DOTS = 6;                                  // DESIGN: the aid's dots, and half their size in pixels
+constexpr float DOT = 1.5f, END_DOT = 3.0f;
+const HudDraw::Rgba WET{0.45f, 0.75f, 1.0f, 0.9f};        // DESIGN
+const HudDraw::Rgba HIGH{1.0f, 0.85f, 0.4f, 0.9f};        // DESIGN
+const HudDraw::Rgba SPLASH{1.0f, 0.45f, 0.3f, 0.9f};      // DESIGN
+constexpr int SPLASH_DOTS = 24;                           // DESIGN: round the circle
+constexpr float TURN = 6.2831853f;
+constexpr int UPGRADE_ORDER = 39300;                      // DESIGN (order id), as UI/HudBuild
 
 class InputCursor final: public InputPanel {
 public:
@@ -205,6 +215,8 @@ private:
 			t.self = cmd == Input::RECLAIM && selected.size() == 1 && selected.front() == id;         // ECO-019 R3
 			if (cmd == Input::LOAD) for (const int u: selected) t.canLoad = t.canLoad || (u != id && Input::CanLoad(u, def));
 			if (cmd == Input::CAPTURE && off("eco_capturable")) return false;                          // ECO-010 case E
+			if (cmd == Input::ATTACK && !t.allied && std::none_of(selected.begin(), selected.end(), [id](int u) { return Input::CanAttack(u, id); }))
+				return false;                                                                          // port 17-157
 		}
 		return I::ValidTarget(cmd, {Input::ATTACK, Input::MANUALFIRE, Input::CAPTURE, Input::RECLAIM, Input::REPAIR, Input::LOAD}, t, Input::UnitCommand(type));
 	}
@@ -257,12 +269,85 @@ private:
 			Input::Give(L, M::Selection(), cmd, {static_cast<float>(Input::Carrier(target, HOPS))}, static_cast<unsigned char>(ArgNumber(2)));   // DESIGN: argument place
 			return true;
 		}
+		if (cmd == Input::GUARD || cmd == Input::REPAIR) Unpause(target);
+		if (cmd == Input::GUARD) Upgrade(target);
 		if (cmd == Input::CAPTURE && U::Seen(target).def > 0 && Valid(cmd, -1, I::HoverKind::Unit, target) == false)
 			Call("WG.hudAlerts.Raise", {std::string("refused"), std::string("attack"), std::string("Cannot be captured"), std::string("caution")});
 		return false;
 	}
+	// ports 17-073 and 17-065, both off as in the original: dots under the pointer show the water's depth, and the height
+	// a lone selected bomber flies at
+	void Aids() const {
+		Splash();
+		const auto choice = Profile("depthcursor");
+		const auto* depth = std::get_if<std::string>(&choice);
+		const bool bomber = ProfileIs("bombercursor", true);
+		if ((depth == nullptr || *depth == "off") && !bomber) return;
+		if (HudKit::OverHud()) return;
+		const auto m = Input::Mouse();
+		const auto g = Input::GroundAt(m.x, m.y);
+		if (!g) return;
+		const float ground = U::Height(g->x, g->z);
+		const int active = U::ActiveId().value_or(0);
+		if (depth != nullptr && ground < 0.0f && (*depth == "on" || (*depth == "building" && active < 0) || (*depth == "commands" && active != 0)))
+			Column(g->x, g->z, ground, 0.0f, WET);
+		if (!bomber) return;
+		const auto selected = M::Selection();
+		const float height = selected.size() == 1 ? Input::BomberHeight(U::Seen(selected.front()).def) : 0.0f;
+		if (height <= 0.0f) return;
+		const float floor = std::max(0.0f, ground);
+		Column(g->x, g->z, floor, floor + height, HIGH);
+	}
+	void Column(float x, float z, float from, float to, const HudDraw::Rgba& colour) const {
+		for (int i = 0; i <= DOTS; ++i) {
+			const auto at = HudSites::OnScreen(x, from + (to - from) * static_cast<float>(i) / DOTS, z);
+			const float h = (i == 0 || i == DOTS ? END_DOT : DOT) * Scale();
+			HudDraw::Rect(colour, {at.x - h, at.y - h, at.x + h, at.y + h});
+		}
+		HudDraw::End();
+	}
+	// port 17-071, off as in the original: while an attack is being aimed, a ring shows how wide the selection's shot lands
+	void Splash() const {
+		const int active = U::ActiveId().value_or(0);
+		if ((active != Input::ATTACK && active != Input::AREA_ATTACK) || !ProfileIs("splashcursor", true) || HudKit::OverHud()) return;
+		float radius = 0.0f;
+		for (const int u: M::Selection()) radius = std::max(radius, Input::SplashRadius(U::Seen(u).def));
+		const auto m = Input::Mouse();
+		const auto g = Input::GroundAt(m.x, m.y);
+		if (radius <= 0.0f || !g) return;
+		for (int i = 0; i < SPLASH_DOTS; ++i) {
+			const float a = TURN * static_cast<float>(i) / SPLASH_DOTS;
+			const float x = g->x + radius * std::cos(a), z = g->z + radius * std::sin(a);
+			const auto at = HudSites::OnScreen(x, std::max(0.0f, U::Height(x, z)), z);
+			const float h = DOT * Scale();
+			HudDraw::Rect(SPLASH, {at.x - h, at.y - h, at.x + h, at.y + h});
+		}
+		HudDraw::End();
+	}
+	// port 17-039, both off as in the original: assisting my extractor or radar starts its upgrade
+	void Upgrade(int target) const {
+		const auto seen = U::Seen(target);
+		if (seen.team != M::MyTeam()) return;
+		const auto grows = Input::GrowsAs(seen.def);
+		if (grows == Input::Grows::No) return;
+		const auto choice = Profile(grows == Input::Grows::Extractor ? "assistupgrade" : "assistupgraderadar");
+		const auto* most = std::get_if<std::string>(&choice);
+		const auto* d = U::Find(seen.def);
+		if (most == nullptr || *most == "off" || d == nullptr) return;
+		const int tier = Core::HudBuild::MenuTier(*d);       // 0 is tech 1
+		if (tier == 0 || (tier == 1 && *most == "t2")) U::Give(L, {target}, UPGRADE_ORDER);   // a running upgrade ignores it
+	}
+	// port 17-038, off as in the original: assisting a paused structure of mine lets it work again
+	void Unpause(int target) const {
+		if (!ProfileIs("assistunpause", true) || !Input::Allied(target)) return;
+		const auto* d = U::Find(U::Seen(target).def);
+		if (d == nullptr || d->Param("armour_class") != "structure") return;
+		const auto waits = [](const std::vector<U::Order>& o) { return !o.empty() && o.front().id == U::CMD_WAIT_ID; };
+		if (waits(U::Orders(L, target, 1)) || waits(U::FactoryOrders(L, target, 1))) U::Give(L, {target}, U::CMD_WAIT_ID);
+	}
 	// a strategic icon or a radar blip: a light frame round it on screen
 	void Draw() const {
+		Aids();
 		const auto p = mark && mark->box && U::Valid(mark->id) ? HudSites::Place(L, mark->id) : std::nullopt;
 		if (!p) return;
 		const auto at = HudSites::OnScreen(p->x, p->y, p->z);

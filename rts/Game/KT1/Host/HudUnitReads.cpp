@@ -409,6 +409,7 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 	unsigned char bits = 0;
 	if (options & RIGHT) bits |= RIGHT_MOUSE_KEY;
 	if (options & SHIFT) bits |= SHIFT_KEY;
+	if (options & CTRL) bits |= CONTROL_KEY;
 	Command c(id, bits);
 	for (const float p: params) c.PushParam(p);
 	selectedUnitsHandler.SendCommandsToUnits(units, {c});

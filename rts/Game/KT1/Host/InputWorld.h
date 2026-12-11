@@ -12,6 +12,11 @@ namespace KT1::Input {
 
 std::vector<Core::Input::RangeWeapon> RangesOf(int def);       // UnitDefs[def].weapons with a range
 float BuildDistance(int def);                                  // 0: none
+bool CanAttack(int unit, int target);                          // a weapon of the unit takes the seen target's kind; if it cannot move, in reach
+float SplashRadius(int def);                                   // the widest damage area of its weapons, elmos
+enum class Grows { No, Extractor, Radar };                     // what its upgrade makes a better one of
+Grows GrowsAs(int def);
+float BomberHeight(int def);                                   // the flying height of a bomber; 0: no bomber
 bool Switchable(int def);                                      // onOffable
 bool Active(int unit);                                         // Spring.GetUnitIsActive
 std::vector<int> AlliedInView();                               // Spring.GetVisibleUnits(-1, 30, true) of my ally team
