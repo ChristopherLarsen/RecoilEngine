@@ -29,9 +29,19 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id) {
 	std::vector<Core::Input::RangeWeapon> out;
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	if (d == nullptr) return out;
+	// port 06-093: a secondary weapon with a small share of the unit's best DPS gets no ring
+	// PLACEHOLDER (OUTBOX 06-093): the share; the original cut-off is not yet read
+	constexpr float WEAK_SHARE = 0.1f;
+	const auto dps = [](const WeaponDef* w) {
+		return w->damages.GetDefault() * w->salvosize * w->projectilespershot / std::max(w->reload, 0.01f);
+	};
+	float best = 0.0f;
+	for (unsigned i = 0; i < d->NumWeapons(); ++i)
+		if (const auto* w = d->GetWeapon(i).def; w != nullptr && w->range > 0.0f) best = std::max(best, dps(w));
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->range <= 0.0f) continue;
+		if (i > 0 && w->interceptor == 0 && best > 0.0f && dps(w) < WEAK_SHARE * best) continue;
 		const auto param = [&](const char* key) {
 			const auto found = w->customParams.find(key);
 			return found == w->customParams.end() ? std::string() : found->second;
