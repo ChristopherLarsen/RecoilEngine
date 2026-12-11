@@ -25,6 +25,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -120,7 +121,9 @@ public:
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 
 	void UnitCreated(const CUnit* u, const CUnit*) override {
-		if (!track.active || Fakes::Is(u) || u->unitDef->canmove) return;
+		if (!track.active || Fakes::Is(u)) return;
+		if (u->unitDef->canfly && u->unitDef->IsTransportUnit()) FerryButton(*unitHandler.GetUnit(u->id));
+		if (u->unitDef->canmove) return;
 		if (track.state != nullptr) track.state->structures.Add(u->id, u->pos.x, u->pos.z);
 		NoteMark(u->pos.x, u->pos.z, u->unitDef->xsize, u->unitDef->zsize);
 	}
@@ -146,6 +149,19 @@ public:
 	void FeatureDestroyed(const CFeature* f) override { Blocking(f); }
 
 private:
+	// the ferry order (UI-GAP-024): dragged from the pickup point to the set-down point
+	static void FerryButton(CUnit& transport) {
+		if (transport.commandAI == nullptr || !Check::MayWrite()) return;
+		SCommandDescription d;
+		d.id = CO::CUSTOM_FERRY;
+		d.type = CMDTYPE_ICON_FRONT;
+		d.name = "Ferry";
+		d.action = "ferry";
+		d.tooltip = "Ferry: drag from the pickup point to the set-down point";
+		d.params = {"20"};   // DESIGN: the front line's half width on the cursor, elmos
+		transport.commandAI->InsertCommandDescription(-1u, std::move(d));   // KT1 lint: allow direct-write the mode is tested above
+	}
+
 	static void Blocking(const CFeature* f) {
 		if (track.active && f->def->collidable) NoteMark(f->pos.x, f->pos.z, f->def->xsize, f->def->zsize);
 	}

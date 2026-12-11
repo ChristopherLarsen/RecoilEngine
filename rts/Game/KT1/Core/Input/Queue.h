@@ -86,7 +86,10 @@ inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& t
 	if (queue.empty()) return out;
 	for (const int t: targets) out.push_back({t, {}});
 	for (size_t k = 0; k < queue.size(); ++k)
-		for (size_t i = 0; i < out.size(); ++i) if (!distribute || k % out.size() == i) out[i].orders.push_back({queue[k], append || !out[i].orders.empty()});
+		for (size_t i = 0; i < out.size(); ++i)
+			// dealt one each; units beyond the number of orders start over, so all are spread across the orders
+			if (!distribute || k % out.size() == i || (i >= queue.size() && i % queue.size() == k))
+				out[i].orders.push_back({queue[k], append || !out[i].orders.empty()});
 	std::erase_if(out, [](const Given& g) { return g.orders.empty(); });
 	return out;
 }

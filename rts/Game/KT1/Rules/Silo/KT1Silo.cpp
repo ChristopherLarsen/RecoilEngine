@@ -169,7 +169,13 @@ bool Silo::Order(int32_t id, int32_t cmd, const std::vector<float>& p, Launched&
 		return true;
 	}
 	const CUnit* t = p.empty() ? nullptr : Unit(static_cast<int32_t>(p[0]));
-	if (t == nullptr || cmd != CMD_TACTICAL) return true;
+	if (t == nullptr) return true;
+	if (cmd != CMD_TACTICAL) {   // a strategic missile clicked on a unit flies at the ground it stands on
+		if (!Launch(id, t->pos.x, t->pos.y, t->pos.z, -1, out)) return false;   // DESIGN: -1 no target unit
+		out.done = true;
+		Acknowledge(id, cmd, out);
+		return true;
+	}
 	// SPC-013 v5 R4: the offset is drawn now, the point taken as the missile leaves the launcher (PickAim)
 	const float rx = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
 	const float rz = gsRNG.NextFloat() * 2 - 1;   // DESIGN: -1 to 1
