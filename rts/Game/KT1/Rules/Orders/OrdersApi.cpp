@@ -71,6 +71,9 @@ float PatrolPursuitLimit(const SimContext&) {
 	return Internal::State() != nullptr ? Internal::Config().patrol.pursuit_limit_mu * ELMOS_PER_MU : 0.0f;
 }
 bool PatrolGoesOn(const SimContext&) { return Internal::State() != nullptr; }
+float AttackStopDistance(const SimContext&) {
+	return Internal::State() != nullptr ? Internal::Config().attack_order.stop_mu * ELMOS_PER_MU : 0.0f;
+}
 
 Core::Orders::FireState DefaultFireState(const SimContext&, int) { return Core::Orders::FireState::Hold; }
 Core::Orders::FireState FireStateOf(const SimContext&, int unit) {
@@ -121,6 +124,13 @@ bool IsFerryMarker(const SimContext&, int unit) {
 		if (slot != Core::DenseIndex::NONE && s->ferry[slot].active && s->ferry[slot].marker == unit) return true;
 	}
 	return false;
+}
+
+bool HasGuardRing(const SimContext&, int unit, int guarded) {
+	if (Internal::State() == nullptr) return false;
+	int g = -1;
+	float dx = 0.0f, dz = 0.0f;
+	return Internal::RingOf(unit, g, dx, dz) && g == guarded;
 }
 
 bool FerryBeside(const SimContext&, int transport) {
