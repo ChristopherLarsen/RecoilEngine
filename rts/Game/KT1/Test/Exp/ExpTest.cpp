@@ -63,3 +63,63 @@ KT1_CASE("EXP-SAVE", "a save that reads back to the same bytes; a cut one is ref
 	broken(u);
 	KT1_CHECK(!broken.Ok());
 }
+
+KT1_CASE("EXP-EGG", "a finished egg hatches where it stands; a hatching egg killed with a spawn standing is forced overkill") {
+	State s;
+	s.defs.resize(3);
+	s.defs[1].egg = 2;
+	s.BeginHatch({7, 9, 1, 0});
+	KT1_CHECK(s.Hatching(7) && !s.Hatching(8));
+	KT1_CHECK(s.HatchOverkill(7) == std::optional<float>(1.16f));
+	KT1_CHECK(!s.HatchOverkill(8).has_value());
+	s.BeginHatch({8, 0, 1, 0});   // spawn not made: the egg still hatches (sinks), but no forced overkill
+	KT1_CHECK(s.Hatching(8) && !s.HatchOverkill(8).has_value());
+	s.EndHatch(7);
+	s.EndHatch(7);   // harmless: nothing left to end
+	KT1_CHECK(!s.Hatching(7) && !s.HatchOverkill(7).has_value());
+	s.EndHatch(8);
+	KT1_CHECK(!s.Hatching(8) && !s.HatchOverkill(8).has_value() && s.hatching.empty());
+}
+
+KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25 mu/s is 4 s at either step rate, and the record clears exactly then") {
+	const int32_t rate = testCase.StepsPerSecond();
+	KT1_CHECK(EGG_SINK_DEPTH == 21.0f && EGG_SINK_RATE == 5.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
+	KT1_CHECK(Steps(21.0f / 5.25f, rate) == 4 * rate);
+	KT1_CHECK(Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, rate) == 4 * rate);
+	State s;
+	s.BeginHatch({7, 9, 1, 0});
+	KT1_CHECK(!s.SinkStep(8, rate) && s.Hatching(7) && s.hatching[0].sinkSteps == 0);   // stepping another unit changes nothing
+	const int32_t total = Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, rate);
+	for (int32_t step = 1; step < total; ++step)
+		KT1_CHECK(!s.SinkStep(7, rate) && s.Hatching(7) && s.hatching[0].sinkSteps == step);
+	KT1_CHECK(total == 4 * rate && s.hatching.size() == 1 && s.hatching[0].sinkSteps == total - 1);
+	KT1_CHECK(s.SinkStep(7, rate) && !s.Hatching(7) && s.hatching.empty());   // exactly at the 4 s step
+	KT1_CHECK(!s.SinkStep(7, rate) && s.hatching.empty());   // already gone: harmless
+}
+
+KT1_CASE("EXP-EGG-SAVE", "a hatch in flight reads back to the same bytes; a cut save is refused") {
+	State s;
+	s.defs.resize(2);
+	s.defs[1].egg = 2;
+	s.BeginHatch(7, 9, 1, 3);
+	KT1_CHECK(!s.SinkStep(7, 30) && !s.SinkStep(7, 30) && s.hatching[0].sinkSteps == 2);
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader rd(w.Bytes());
+	State t;
+	WalkIn in(rd);
+	in(t);
+	KT1_CHECK(in.Ok() && rd.AtEnd());
+	KT1_CHECK(t.Hatching(7) && t.hatching.size() == 1 && t.hatching[0].spawn == 9 && t.hatching[0].def == 1 && t.hatching[0].team == 3 && t.hatching[0].sinkSteps == 2);
+	Writer again;
+	WalkOut b(again);
+	b(t);
+	KT1_CHECK(again.Bytes() == w.Bytes());
+	const std::string half = w.Bytes().substr(0, w.Bytes().size() / 2);
+	Reader cut(half);
+	State u;
+	WalkIn broken(cut);
+	broken(u);
+	KT1_CHECK(!broken.Ok());
+}

@@ -149,9 +149,18 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 		const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || carry == nullptr || !(carry->FreePlaces(c) > 0));
 		if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
 	}
-	const int32_t into = state.Of(def).pod;
 	CUnit* u = Doors::Unit(id);
-	if (into == 0 || u == nullptr) return;                   // R6: the pod becomes its unit where it stands
+	if (u == nullptr) return;
+	const int32_t hatched = state.Of(def).egg;
+	if (hatched != 0) {                                      // the egg hatches its unit where it stands, then sinks away
+		const float3 p = u->pos;
+		CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(hatched), p.x, p.y, p.z, 0, team);
+		Doors::Param(*u, "spc_hatching", 1);
+		state.BeginHatch(id, n != nullptr ? n->id : 0, def, team);   // no hatched unit: the egg still sinks
+		return;
+	}
+	const int32_t into = state.Of(def).pod;
+	if (into == 0) return;                                   // R6: the pod becomes its unit where it stands
 	const float3 p = u->pos;
 	const int32_t facing = u->buildFacing;
 	Doors::Kill(*u, false, true);
@@ -188,6 +197,7 @@ void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool re
 	}
 	for (size_t i = 0; i < state.live.size(); ++i)
 		if (state.live[i].unit == id) { state.Drop(i); break; }
+	state.EndHatch(id);                                      // a hatching egg gone early: nothing left to sink
 	const auto it = state.underBy.find(id);
 	if (it != state.underBy.end()) {
 		const int32_t c = it->second;
@@ -251,6 +261,16 @@ void Exp::Frame(int32_t f) {
 		if (u != nullptr && carrier != nullptr) Doors::PlaceAt(*u, carrier->pos.x, carrier->pos.y, carrier->pos.z);
 	}
 	Orders();
+	// a hatched egg sinks EGG_SINK_DEPTH at EGG_SINK_RATE, then is removed without a trace; its hatched unit
+	// stands where it was made and is left alone. The sink is counted in Core steps, not driven from pos.y:
+	// a land building's Y is reset to the ground every update, so it can never report sink progress.
+	for (size_t i = state.hatching.size(); i-- > 0;) {
+		if (i >= state.hatching.size()) continue;
+		const EX::Hatch h = state.hatching[i];
+		CUnit* u = Doors::Unit(h.unit);
+		if (u == nullptr) { state.EndHatch(h.unit); continue; }
+		if (state.SinkStep(h.unit, FPS)) Doors::Kill(*u, false, true);   // SinkStep has cleared the record
+	}
 	// port 13-026: a finished unit with spc_sink_rate goes down to the sea floor and stays there, as the original's sinking
 	// torpedo defence; stateless (its height says where it is), so nothing is saved
 	for (const auto& [def, rate] : sinkers) {
