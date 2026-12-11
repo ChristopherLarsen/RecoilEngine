@@ -224,6 +224,26 @@ void StunExplosion(TimedState& state, const TimedContext& cx, int32_t weaponDef,
 	}
 }
 
+void StunDeath(TimedState& state, const TimedContext& cx, int32_t unitDef, int32_t team, const float (&pos)[3], int32_t step,
+	TimedWorld& world) {
+	if (unitDef < 0 || unitDef >= static_cast<int32_t>(cx.defs.units.size())) return;
+	const WeaponStun& s = cx.defs.units[unitDef].deathStun;
+	std::vector<int32_t> list;
+	for (const StunEntry& e : s.entries) {
+		if (!(e.radius > 0)) continue;
+		list.clear();
+		world.UnitsInSphere(pos, e.radius + cx.params.stunAreaPad, list);
+		std::sort(list.begin(), list.end());
+		const float r2 = e.radius * e.radius + cx.params.stunAreaEpsilon;
+		for (int32_t u : list) {
+			float m[3];
+			if (world.MidPosition(u, m) && Dist2(m, pos) <= r2 && Enemy(team, u, world)
+				&& Passes(cx.defs, e, world.UnitDef(u)) && !world.InAirLayer(u))
+				Stun(state, cx, u, e, NONE, step, world);
+		}
+	}
+}
+
 // ---- weapon charge (REQ ECO-018) ----
 
 bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
