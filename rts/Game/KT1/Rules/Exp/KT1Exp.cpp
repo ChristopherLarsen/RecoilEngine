@@ -27,6 +27,8 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -76,6 +78,8 @@ void Exp::Start() {
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {   // port 13-026: unit customParam spc_sink_rate
 		const auto it = ud.customParams.find("spc_sink_rate");
 		if (it != ud.customParams.end()) sinkers.emplace_back(ud.id, std::strtof(it->second.c_str(), nullptr));
+		const auto os = ud.customParams.find("spc_one_shot");
+		if (os != ud.customParams.end() && (os->second == "1" || os->second == "true")) oneShots.push_back(ud.id);
 	}
 }
 
@@ -258,6 +262,22 @@ void Exp::Frame(int32_t f) {
 				float3 p = u->pos;
 				p.y = std::max(floor, p.y - rate / static_cast<float>(FPS));
 				u->Move(p, false);
+			}
+		}
+	}
+	// port 13-099: a one-shot unit goes the step after its weapon fires (no wreck, no blast), and is killed when its fuel
+	// runs out, as the original's guided missile aircraft; stateless (a fired weapon is reloading)
+	for (const int32_t def : oneShots) {
+		for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
+			const std::vector<CUnit*> list = unitHandler.GetUnitsByTeamAndDef(team, def);   // a copy: kills change it
+			for (CUnit* u : list) {
+				if (u == nullptr || u->beingBuilt || u->isDead) continue;
+				bool fired = false;
+				for (const CWeapon* w : u->weapons) fired = fired || w->reloadStatus > f;
+				float fuel = 1;
+				const bool empty = FuelApi::Active() && FuelApi::Get(u->id, fuel) && fuel <= 0;
+				if (fired) u->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_CHEAT);
+				else if (empty) u->KillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_CHEAT);
 			}
 		}
 	}
