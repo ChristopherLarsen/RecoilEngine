@@ -25,6 +25,22 @@ namespace KT1::Input {
 static const CUnit* Unit(int id) { return unitHandler.GetUnit(id); }
 static bool InSight(const CUnit* u) { return u != nullptr && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0); }
 
+float SplashRadius(int def) {
+	const auto* d = unitDefHandler->GetUnitDefByID(def);
+	float most = 0.0f;
+	if (d == nullptr) return most;
+	for (const auto& w: d->weapons)
+		if (w.def != nullptr && !w.def->isShield) most = std::max(most, w.def->damages.damageAreaOfEffect);
+	return most;
+}
+
+Grows GrowsAs(int def) {
+	const auto* d = unitDefHandler->GetUnitDefByID(def);
+	if (d == nullptr || !d->customParams.contains("eco_upgrade_to")) return Grows::No;
+	if (d->extractsMetal > 0.0f) return Grows::Extractor;
+	return d->radarRadius > 0 ? Grows::Radar : Grows::No;
+}
+
 float BomberHeight(int def) {
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
 	return d != nullptr && d->IsBomberAirUnit() ? d->wantedHeight : 0.0f;
