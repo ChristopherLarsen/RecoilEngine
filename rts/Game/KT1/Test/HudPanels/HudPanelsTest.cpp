@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudPanels/CameraShare.h"
 #include "Game/KT1/Core/HudPanels/Fps.h"
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
@@ -40,6 +41,21 @@ KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out
 	const auto right = AtEdge(2000, 300, false, 800, 600, 28), behind = AtEdge(2000, 300, true, 800, 600, 28);
 	KT1_CHECK(right.x == 772.0f && right.y == 300.0f && right.angle == 0.0f && behind.x == 28.0f);
 	KT1_CHECK(TextPx(11, 1, "normal") == 12.0f && TextPx(20, 1, "large") == 23.0f && TextPx(20, 2, "larger") == 52.0f && ReclaimSize(1e9f) == 22.0f);
+}
+KT1_CASE("HUD-PANELS-CAMSHARE", "camera sends due when moved and as a heartbeat, unseen cameras drop, the drawn focus glides, off-view points are outside, the message round-trips") {
+	KT1_CHECK(!Due(0.20f, 0.0f, true) && Due(0.21f, 0.0f, true));
+	KT1_CHECK(!Due(2.04f, 0.0f, false) && Due(2.05f, 0.0f, false));
+	KT1_CHECK(Live(3.04f, 0.0f) && !Live(3.06f, 0.0f));
+	const auto stepped = StepToward(10, 20, 110, 220);
+	KT1_CHECK(stepped.first > 20.99f && stepped.first < 21.01f && stepped.second > 41.99f && stepped.second < 42.01f);
+	CamView drawn{1, 110.0f, 220.0f, 850.0f, 0.0f, 10.0f, 20.0f};
+	StepToward(drawn);
+	KT1_CHECK(drawn.cx > 20.99f && drawn.cx < 21.01f && drawn.cz > 41.99f && drawn.cz < 42.01f);
+	KT1_CHECK(!Outside(400, 300, 0, 800, 600) && Outside(900, 300, 0, 800, 600) && Outside(400, 300, 1.5f, 800, 600));
+	const auto parsed = ParseCam(FormatCam(1200, 3400, 850));
+	KT1_CHECK(parsed && parsed->x == 1200 && parsed->z == 3400 && parsed->dist == 850);
+	KT1_CHECK(!ParseCam("kt1cam:1:2") && !ParseCam("kt1cur:1:2:3") && !ParseCam("kt1cam:a:b:c"));
+	KT1_CHECK(CAM_SEND_EVERY == 0.21f && CAM_HEARTBEAT == 2.05f && CAM_LIVE_FOR == 3.05f && CAM_SMOOTH == 0.11f && CAM_LABEL_LIFT == 30.5f && CAM_LABEL_FONT == 12.5f && CAM_EDGE_MARGIN == 28.5f && CAM_ARROW_TIP == 16.5f && CAM_CLICK_REACH == 20.5f && CAM_GLIDE == 0.31f && CAM_MAP_RING == 150.5f);
 }
 KT1_CASE("HUD-PANELS-TUTORIAL", "keys in the words, lines of a width, overlapping places") {
 	KT1_CHECK(KeyWords("shift+f1") == "Shift+F1");

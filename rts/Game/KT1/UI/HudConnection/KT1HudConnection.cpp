@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U06: the connection overlay (code/LuaUI/Widgets/hud_connection.lua).
 
+#include "Game/KT1/Core/HudPanels/CameraShare.h"
+#include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -11,12 +13,15 @@
 
 #include "lib/lua/include/LuaInclude.h"
 
+#include <cmath>
 #include <cstdio>
 #include <map>
+#include <numbers>
 
 namespace KT1 {
 namespace {
 
+namespace C = Core::HudPanels;
 namespace S = Core::HudSession;
 constexpr char NAME[] = "HudConnection";
 constexpr float REFRESH = 0.5f;       // DESIGN: seconds, as the Lua
@@ -36,6 +41,9 @@ protected:
 			{"api", "hudConnection.Feed", "feed"},
 			{"callin", "RecvLuaMsg", "message"},
 			{"callin", "DrawWorld", "cursors"},
+			{"callin", "DrawScreen", "camscreen"},
+			{"callin", "DrawInMiniMap", "cammap"},
+			{"callin", "MousePress", "campress"},
 		}};
 	}
 	void Taken() override {
@@ -44,6 +52,7 @@ protected:
 	}
 	void Update(float dt) override {
 		Share(dt);
+		ShareCamera(dt);
 		since += dt;
 		if (since < REFRESH) return;
 		since = 0.0f;
@@ -54,6 +63,18 @@ protected:
 		if (name == "cursors") {
 			Cursors();
 			return 0;
+		}
+		if (name == "camscreen") {
+			CamScreen();
+			return 0;
+		}
+		if (name == "cammap") {
+			CamMap();
+			return 0;
+		}
+		if (name == "campress") {
+			lua_pushboolean(L, CamPress());
+			return 1;
 		}
 		if (name == "feed") {            // the test feed: name, ping, active, dead, ...; no argument ends it
 			feed.reset();
@@ -79,6 +100,7 @@ protected:
 
 private:
 	struct Cursor { float x = 0, z = 0, at = 0; };
+	struct CamArrow { float x = 0, y = 0; C::CamView view; };
 
 	// a player's mouse on the ground, to observers alone, a few times a second while it moves; profile shareMouse = false: not sent
 	void Share(float dt) {
@@ -95,18 +117,68 @@ private:
 		sent = text;
 		Call("Spring.SendLuaUIMsg", {sent, std::string("spectators")});
 	}
+	// a player's camera focus and distance, to observers alone, often while it moves and as a heartbeat standing still; profile shareCamera = false: not sent, never in a replay
+	void ShareCamera(float) {
+		if (HudMatch::Spectating() || HudMatch::Replay() || ProfileIs("shareCamera", false)) return;
+		const auto cam = HudMatch::CameraState();
+		const auto field = [&](const char* key) {
+			const auto found = cam.state.find(key);
+			return found == cam.state.end() ? 0 : static_cast<int>(found->second);
+		};
+		const int px = field("px"), pz = field("pz"), dist = field("dist");   // DESIGN: whole elmos, as the mouse share
+		const bool changed = !camSent || px != lastCamX || pz != lastCamZ || dist != lastCamDist;
+		const float now = HudKit::Now();
+		if (camSent && !C::Due(now, lastCamAt, changed)) return;
+		const std::string text = C::FormatCam(static_cast<float>(px), static_cast<float>(pz), static_cast<float>(dist));
+		Call("Spring.SendLuaUIMsg", {text, std::string("spectators")});
+		lastCamAt = now;
+		lastCamX = px;
+		lastCamZ = pz;
+		lastCamDist = dist;
+		camSent = true;
+	}
+	bool CamShown() const {
+		return HudMatch::Spectating() && !HudMatch::Replay() && !ProfileIs("showCameras", false);
+	}
+	static std::optional<HudDraw::Rgba> CamColour(int player, float alpha) {
+		constexpr float FULL = 255.0f;   // DESIGN: bytes
+		const auto who = HudMatch::Player(player);
+		if (!who || who->spectator) return std::nullopt;
+		const auto army = HudMatch::Army(who->team);
+		if (!army) return std::nullopt;
+		return HudDraw::Rgba{static_cast<float>(army->rgb[0]) / FULL, static_cast<float>(army->rgb[1]) / FULL, static_cast<float>(army->rgb[2]) / FULL, alpha};
+	}
 	int Heard(const std::string& message, int player) {
+		if (message.starts_with("kt1cam:")) {
+			auto view = C::ParseCam(message, player);
+			if (!view) return 0;
+			const auto sender = HudMatch::Player(player);
+			if (HudMatch::Spectating() && !HudMatch::Replay() && player != HudMatch::MyPlayer() && sender && !sender->spectator) {
+				const auto found = cameras.find(player);
+				if (found != cameras.end()) {   // keep the drawn focus gliding from where it is
+					view->cx = found->second.cx;
+					view->cz = found->second.cz;
+				}
+				view->at = HudKit::Now();
+				cameras[player] = *view;
+			}
+			lua_pushboolean(L, true);
+			return 1;
+		}
 		int x = 0, z = 0;
 		if (std::sscanf(message.c_str(), "kt1cur:%d:%d", &x, &z) != 2) return 0;   // DESIGN: two coordinates
 		if (HudMatch::Spectating()) cursors[player] = {static_cast<float>(x), static_cast<float>(z), HudKit::Now()};
 		lua_pushboolean(L, true);
 		return 1;
 	}
-	void Cursors() const {
-		if (cursors.empty() || !HudMatch::Spectating()) return;
+	void Cursors() {
+		if (!HudMatch::Spectating()) return;
+		if (cursors.empty() && cameras.empty()) return;
 		constexpr float FULL = 255.0f, ALPHA = 0.9f, RADIUS = 20.0f, WIDTH = 2.0f;   // DESIGN: the ring
+		constexpr float CAM_RADIUS = 35.0f;                                          // DESIGN: elmos, the camera ring
 		constexpr int PARTS = 12;                                                    // DESIGN
 		const float now = HudKit::Now();
+		const bool showCameras = CamShown();
 		HudScene::DepthTest(false);
 		for (const auto& [id, c]: cursors) {
 			const auto player = HudMatch::Player(id);
@@ -115,8 +187,62 @@ private:
 			if (!army) continue;
 			HudScene::GroundCircle({army->rgb[0] / FULL, army->rgb[1] / FULL, army->rgb[2] / FULL, ALPHA}, WIDTH, {c.x, 0.0f, c.z}, RADIUS, PARTS);
 		}
+		if (showCameras) {
+			std::erase_if(cameras, [&](const auto& entry) { return !C::Live(now, entry.second.at); });
+			for (auto& [id, cam]: cameras) {
+				const auto colour = CamColour(id, ALPHA);
+				if (!colour) continue;
+				C::StepToward(cam);
+				HudScene::GroundCircle(*colour, WIDTH, {cam.cx, 0.0f, cam.cz}, CAM_RADIUS, PARTS);
+			}
+		}
 		HudScene::End();
 		HudScene::DepthTest(true);
+	}
+	void CamScreen() {
+		arrows.clear();
+		if (!CamShown() || cameras.empty()) return;
+		constexpr float BACK = -0.7f, SIDE = 0.6f, DEGREES = 180.0f / std::numbers::pi_v<float>;   // DESIGN: the arrowhead, as HudOverlays
+		const float now = HudKit::Now();
+		std::erase_if(cameras, [&](const auto& entry) { return !C::Live(now, entry.second.at); });
+		const auto view = HudKit::ViewSize();
+		for (const auto& [id, cam]: cameras) {
+			const auto colour = CamColour(id, 1.0f);
+			const auto who = HudMatch::Player(id);
+			if (!colour || !who) continue;
+			const auto at = HudScene::OnScreen({cam.cx, HudUnits::Height(cam.cx, cam.cz), cam.cz});
+			if (!C::Outside(at.x, at.y, at.z, view.width, view.height)) {
+				HudDraw::Text(who->name, at.x, at.y + C::CAM_LABEL_LIFT * Scale(), C::CAM_LABEL_FONT * Scale(), *colour, HudDraw::Align::Centre);
+				continue;
+			}
+			const auto edge = C::AtEdge(at.x, at.y, at.z > 1.0f, view.width, view.height, C::CAM_EDGE_MARGIN * Scale());
+			const float tip = C::CAM_ARROW_TIP * Scale();
+			HudScene::Triangle(*colour, edge.x, edge.y, edge.angle * DEGREES, {{tip, 0.0f, 0.0f}, {tip * BACK, tip * SIDE, 0.0f}, {tip * BACK, -tip * SIDE, 0.0f}});
+			arrows.push_back({edge.x, edge.y, cam});
+		}
+		HudDraw::End();
+	}
+	void CamMap() {
+		if (!CamShown() || cameras.empty()) return;
+		const float now = HudKit::Now();
+		std::erase_if(cameras, [&](const auto& entry) { return !C::Live(now, entry.second.at); });
+		constexpr int PARTS = 12;   // DESIGN
+		for (const auto& [id, cam]: cameras) {
+			const auto colour = CamColour(id, 1.0f);
+			if (!colour) continue;
+			HudScene::MapRing(*colour, cam.cx, cam.cz, C::CAM_MAP_RING, PARTS);
+		}
+	}
+	bool CamPress() {
+		enum { X, Y, BUTTON };   // DESIGN: argument places
+		if (ArgNumber(BUTTON) != 1.0f || !CamShown()) return false;
+		const float reach = C::CAM_CLICK_REACH * Scale();
+		for (const auto& a: arrows) {
+			if (std::hypot(a.x - ArgNumber(X), a.y - ArgNumber(Y)) > reach) continue;
+			Call("Spring.SetCameraTarget", {a.view.x, HudUnits::Height(a.view.x, a.view.z), a.view.z, ProfileIs("reducemotion", true) ? 0.0f : C::CAM_GLIDE});
+			return true;
+		}
+		return false;
 	}
 
 	std::vector<S::Client> Clients() const {
@@ -164,6 +290,11 @@ private:
 	float since = 0.0f, sinceShare = 0.0f;
 	std::string sent;
 	std::map<int, Cursor> cursors;
+	std::map<int, C::CamView> cameras;
+	std::vector<CamArrow> arrows;   // drawn this frame
+	float lastCamAt = 0.0f;
+	int lastCamX = 0, lastCamZ = 0, lastCamDist = 0;
+	bool camSent = false;
 	std::string desync;          // port 18-108: shown until closed, once a match
 	bool desyncSeen = false;
 };
