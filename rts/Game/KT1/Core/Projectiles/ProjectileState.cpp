@@ -213,7 +213,14 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, in
 	}
 	ShellLog log;
 	if (w.high) log = HighShell(pro, f, w, p, world);
-	else if (w.vary > 0) Vary(pro, w.vary, world);
+	else {
+		V3 v;
+		if (w.accel > 0 && world.ShotVelocity(pro, v) && Length(v) > w.speed) {
+			const float k = w.speed / Length(v);
+			world.SetShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
+		}
+		if (w.vary > 0) Vary(pro, w.vary, world);
+	}
 	flights[pro] = f;
 	return log;
 }
@@ -252,7 +259,7 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	const float s = ZigScale(zig, Length(V3{aim.x - at.x, aim.y - at.y, aim.z - at.z}));
 	V3 p{aim.x + f.off.x * s, aim.y + f.off.y * s, aim.z + f.off.z * s};
 	const float gy = world.Ground(p.x, p.z);   // R3: clearance at the aim point; the ground rule wins
-	if (w.under && !torp) p.y = std::min(p.y, values.waterLevel);
+	if (w.under && !torp) p.y = f.unit == NONE ? values.waterLevel : std::min(p.y, values.waterLevel);   // a ground aim: the surface above it
 	p.y = std::max(p.y, gy + values.groundClearance);
 	const float mu = values.elmosPerMu;
 	f.lastAim = V3{aim.x / mu, aim.y / mu, aim.z / mu};
@@ -279,13 +286,23 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	}
 	if (torp) speed = TorpSpeed(ticks, f.airSpeed, values.entryStopTicks, values.ramp, values.elmosPerMu, values.stepsPerSecond, w.speed);
 	else if (speed < TINY) speed = w.speed;
+	else if (w.accel > 0 && speed < w.top) speed = std::min(w.top, speed + w.accel);
 	std::optional<V3> aim = TargetPos(f, &at, world);
+	if (!aim && !torp && f.unit != NONE) {   // port 07-027: its target is gone, so it takes the weapon's new one
+		const int32_t next = world.Retarget(pro);
+		if (next != NONE && next != f.unit) {
+			f.unit = next;
+			aim = TargetPos(f, &at, world);
+			if (aim) f.lost = false;
+		}
+	}
 	if (!aim) f.lost = true;   // R5
 	if (torp && aim) {
 		if (ticks < SINK_TICKS) aim->y = -values.sinkDepth * values.elmosPerMu;
 		else if (!(f.unit != NONE && aim->y < -0.5f * values.elmosPerMu)) aim->y = -values.runDepth * values.elmosPerMu;   // DESIGN: the Lua's half map unit
 	}
-	V3 dir{v.x / speed, v.y / speed, v.z / speed};
+	const float had = Length(v) > TINY ? Length(v) : speed;
+	V3 dir{v.x / had, v.y / had, v.z / had};
 	if (torp) dir = f.dir.value_or(V3{1, 0, 0});
 	if (!f.lost) dir = AimDirection(f, w, at, dir, *aim, speed, torp, step, world);
 	if (torp && f.dirOwn) f.dir = dir;

@@ -32,6 +32,7 @@ struct Spec {
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
 	float vary = 0;                // each shot's speed and heading differ by up to this share
+	float top = 0, accel = 0;      // a shot that starts at `speed` and speeds up to `top` (elmos a step, a step squared)
 };
 
 struct Values {
@@ -110,6 +111,7 @@ public:
 	virtual void SetCollides(int32_t unit, bool on) = 0;
 	virtual float Ground(float x, float z) = 0;
 	virtual float Random() = 0;                               // the synced math.random()
+	virtual int32_t Retarget(int32_t pro) { return NONE; }    // what the firing weapon aims at now; NONE: nothing
 };
 
 // a high-arc shell's record (GG.CmbProjectiles.log); elmos and steps

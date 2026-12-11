@@ -16,6 +16,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
 
 namespace KT1::ProjectilesSide {
 
@@ -62,6 +63,19 @@ ShotTarget EngineWorld::TargetOf(int32_t pro) {   // Spring.GetProjectileTarget
 		t.unit = object->id;
 	}
 	return t;
+}
+int32_t EngineWorld::Retarget(int32_t pro) {
+	const CProjectile* s = Shot(pro);
+	if (s == nullptr || !s->weapon) return Core::Projectiles::NONE;
+	const WeaponDef* wd = static_cast<const CWeaponProjectile*>(s)->GetWeaponDef();
+	const CUnit* owner = UnitOf(s->GetOwnerID());
+	if (owner == nullptr || owner->isDead) return Core::Projectiles::NONE;
+	for (const CWeapon* w: owner->weapons) {
+		if (w->weaponDef != wd) continue;
+		const SWeaponTarget& t = w->GetCurrentTarget();
+		if (t.type == Target_Unit && t.unit != nullptr && !t.unit->isDead) return t.unit->id;
+	}
+	return Core::Projectiles::NONE;
 }
 bool EngineWorld::UnitValid(int32_t unit) { return UnitOf(unit) != nullptr; }
 bool EngineWorld::UnitDead(int32_t unit) {
