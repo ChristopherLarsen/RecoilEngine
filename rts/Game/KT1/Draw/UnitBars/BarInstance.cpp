@@ -109,6 +109,8 @@ struct DefFacts {
 	float shieldMax = 0.0f;        // customParams.shd_max_health
 	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
 	float fuelLow = 0.0f;          // customParams.spc_fuel_low_fraction or 0.19
+	bool massStore = false;        // customParams.eco_code names a storage building
+	bool energyStore = false;
 };
 
 // Lua tonumber(s): the whole string a number (spaces around it allowed), else false and `out` untouched
@@ -256,6 +258,10 @@ private:
 			std::string_view s;
 			if (view.UnitDefParam(id, "shd_max_health", s)) ParseNumber(s, d.shieldMax);
 			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
+			if (view.UnitDefParam(id, "eco_code", s)) {
+				d.massStore = s.find("MSTOR") != std::string_view::npos;
+				d.energyStore = s.find("ESTOR") != std::string_view::npos;
+			}
 			d.fuelLow = config.fuel_low_fraction;
 			if (view.UnitDefParam(id, "spc_fuel_low_fraction", s)) ParseNumber(s, d.fuelLow);
 		}
@@ -325,6 +331,10 @@ private:
 				u.fuel = std::max(0.0f, std::min(1.0f, f / d->fuelCapacity));
 				u.fuelLow = u.fuel < d->fuelLow;
 			}
+			float fill = 0.0f;
+			if (d != nullptr && (d->massStore || d->energyStore) && u.buildProgress >= 1.0f &&
+			    view.TeamStorageFill(st.team, d->energyStore, fill))
+				u.store = fill;
 			const float top = (d != nullptr) ? d->top : config.default_height + config.lift;
 			const float3 at(st.pos.x, st.pos.y + top, st.pos.z);
 			Project(cam, at, u.screen);

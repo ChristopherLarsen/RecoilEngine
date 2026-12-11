@@ -81,6 +81,8 @@ public:
 	bool TeamColour(int team, float (&rgba)[4]) const;       // GetTeamColor; false: no such team
 	// GetTeamUnits of an allied team (or any, with a full view), in the engine's order (not sorted); false: not readable
 	bool TeamUnits(int team, std::vector<int>& out) const;
+	// the share of an allied team's (or any, with a full view) mass or energy storage in use; false: not readable
+	bool TeamStorageFill(int team, bool energy, float& out) const;
 	float GroundHeight(float x, float z) const;              // GetGroundHeight, the unsynced height
 	// Unscoped LuaRules GetUnitsInSphere: true midpoints, all ally teams, excluding fake contacts and the supplied id.
 	bool HasLuaRulesUnitInSphere(const float3& centre, float radius, int excluded) const;
