@@ -131,6 +131,9 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 			"\t\tShortName=KardashevAI;\n\t\tTeam=1;", "\t\tSide=The Grey;", "\t\tRGBColor=0.84 0.37 0.00;", "\t[ALLYTEAM1]"})
 		KT1_CHECK_MSG(Has(text, part), part);
 	KT1_CHECK(!Has(text, "[ALLYTEAM2]") && !Has(text, "Version="));
+	s.cfg.options["spawn"] = Value("balanced");   // only fixed spawn keeps the slots' spots
+	KT1_CHECK(!Has(MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts), "start_spots="));
+	s.cfg.options["spawn"] = Value("fixed");
 	s.cfg.slots[1].name = "Practice";
 	const auto lesson = MatchScript::Text(s.cfg, facts, {{"unit_cap", "tutorial"}, "NullAI", "0.1"});
 	KT1_CHECK(Has(lesson, "ShortName=NullAI;\n\t\tVersion=0.1;") && Has(lesson, "Name=Practice;"));

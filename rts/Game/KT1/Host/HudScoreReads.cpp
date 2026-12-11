@@ -111,14 +111,16 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		row.count = count;
 		row.resources = {Resource(*team, mask, true, readable, mode), Resource(*team, mask, false, readable, mode)};
 		const auto& history = team->statHistory;
-		if ((score || observer) && (readable || gameOver) && !history.empty()) {
+		// PARITY: with the score option on every army's score shows live, an enemy's too
+		if ((score || (observer && (readable || gameOver))) && !history.empty()) {
 			const auto& stats = history[Score::StatsIndex(history.size())];
 			row.stats = Score::Stats{stats.metalUsed, stats.energyUsed, stats.unitsKilled, stats.unitsDied};
 		}
 		if (score && row.stats) {
-			row.totals = {Param(*team, mask, "mch_score_md").value_or(0), Param(*team, mask, "mch_score_ml").value_or(0),
-				Param(*team, mask, "mch_score_ed").value_or(0), Param(*team, mask, "mch_score_el").value_or(0),
-				Param(*team, mask, "mch_score_kills").value_or(0)};
+			const int scoreMask = mask | LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK;
+			row.totals = {Param(*team, scoreMask, "mch_score_md").value_or(0), Param(*team, scoreMask, "mch_score_ml").value_or(0),
+				Param(*team, scoreMask, "mch_score_ed").value_or(0), Param(*team, scoreMask, "mch_score_el").value_or(0),
+				Param(*team, scoreMask, "mch_score_kills").value_or(0)};
 		}
 	}
 	std::sort(out.rows.begin(), out.rows.end(), [](const auto& a, const auto& b) {

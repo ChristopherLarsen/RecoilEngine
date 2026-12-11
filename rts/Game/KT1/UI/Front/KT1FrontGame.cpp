@@ -11,11 +11,13 @@
 #include "FrontPanel.h"
 #include "FrontScreens.h"
 #include "GameMenu.h"
+#include "Game/GlobalUnsynced.h"
 
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Input/KeyInput.h"
 #include "System/Log/ILog.h"
@@ -63,6 +65,7 @@ protected:
 		menu = std::make_unique<Front::GameMenu>(*host);
 		menu->full = [this](bool on) { Full(on); };
 		hooked = false;
+		playing = -1;
 	}
 	void Released() override { Close(); }
 
@@ -74,6 +77,7 @@ protected:
 			host->Echo("session screens ready");
 		}
 		menu->Update(dt);
+		WatchDefeat();
 		if (ArgBool(0)) {
 			Call("WG.hudSession.SetMenu", {false});
 			OpenMenu();
@@ -142,6 +146,14 @@ private:
 		for (int i = 0; !ArgNil(i); ++i) winners.push_back(static_cast<int>(ArgNumber(i)));
 		menu->Over(winners);
 	}
+	// the army I played is gone and I have been made a spectator: say so once
+	void WatchDefeat() {
+		if (!gu->spectating) playing = gu->myTeam;
+		else if (playing >= 0 && teamHandler.IsValidTeam(playing) && teamHandler.Team(playing)->isDead) {
+			playing = -1;
+			if (!M::Replay()) menu->Out();
+		}
+	}
 	void OpenMenu() {
 		host->profile = ReadProfile();
 		menu->Open(static_cast<int>(M::Float(M::TeamParam(L, M::MyTeam(), "mch_recall_vote"), 0.0f)));
@@ -209,6 +221,7 @@ private:
 
 	std::unique_ptr<Front::GameMenu> menu;
 	bool hooked = false;
+	int playing = -1;   // the army I last played; -1 = none, or its defeat is already told
 	std::optional<bool> wasHidden;
 	std::vector<std::pair<std::string, bool>> parts;
 };

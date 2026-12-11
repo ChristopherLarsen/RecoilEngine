@@ -226,6 +226,14 @@ void GameMenu::Banner() {
 		+ "<div class=\"fe-note\">" + T("game.keep_watching") + "</div>" + Button("ig-results", T("game.results"), "primary"));
 	host.Class("ig-banner", "hidden", false);
 }
+void GameMenu::Out() {
+	if (ended) return;
+	banner.On("ig-watch", [this] { host.Class("ig-banner", "hidden", true); });
+	banner.Html(std::string("<div class=\"fe-result ") + Colour("defeat") + "\">" + Esc(T("game.defeated")) + "</div>"
+		+ "<div class=\"fe-note\">" + T("game.keep_watching") + "</div>" + Button("ig-watch", T("game.close"), "primary"));
+	host.Class("ig-banner", "hidden", false);
+	host.Echo("defeated: watching the rest of the match");
+}
 void GameMenu::Over(const std::vector<int>& won) {
 	winners = won;
 	const bool mine = std::find(won.begin(), won.end(), M::MyAllyTeam()) != won.end();

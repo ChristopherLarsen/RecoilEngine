@@ -105,7 +105,8 @@ inline void MatchKeys(Config& cfg) {
 	auto& o = cfg.options;
 	if (const auto spawn = o.find("spawn"); spawn != o.end()) o["start_mode"] = Value(spawn->second);
 	const auto positions = cfg.Option("start_positions");
-	if (!positions.empty() && cfg.Option("spawn") != "random") {
+	const auto mode = cfg.Option("spawn");   // the slots' spots hold in fixed mode alone: random and balanced deal their own
+	if (!positions.empty() && (mode.empty() || mode == "fixed")) {
 		const auto list = Occupied(cfg);
 		const auto plan = PlanTeams(list, cfg.Option("army_control") == "common");
 		std::vector<std::string> spots;

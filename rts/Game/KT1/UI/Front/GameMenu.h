@@ -20,6 +20,7 @@ public:
 	void Back();
 	void OutsideRead();                 // the option rows are there
 	void Over(const std::vector<int>& winners);
+	void Out();                         // my army is defeated and the match goes on
 	bool CanSave() const;
 	bool CanLoad() const;
 	bool Page() const { return !page.empty(); }
