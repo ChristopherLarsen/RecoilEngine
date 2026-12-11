@@ -169,6 +169,18 @@ ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const
 	return log;
 }
 
+// each shot its own speed and heading, so a salvo spreads out; the steering brings it back onto the target
+void ProjectileState::Vary(int32_t pro, float share, World& world) {
+	V3 v;
+	if (!world.ShotVelocity(pro, v)) return;
+	const float speed = Length(v);
+	if (!(speed > TINY)) return;
+	const float k = 1 + Signed(world) * share;
+	const float x = Signed(world) * share * speed;
+	const float z = Signed(world) * share * speed;
+	world.SetShotVelocity(pro, V3{(v.x + x) * k, v.y * k, (v.z + z) * k});
+}
+
 // gadget:ProjectileCreated
 ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, int32_t step, World& world) {
 	if (weapon < 0 || static_cast<size_t>(weapon) >= specs.size()) return {};
@@ -201,6 +213,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, in
 	}
 	ShellLog log;
 	if (w.high) log = HighShell(pro, f, w, p, world);
+	else if (w.vary > 0) Vary(pro, w.vary, world);
 	flights[pro] = f;
 	return log;
 }

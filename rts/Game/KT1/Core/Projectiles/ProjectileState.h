@@ -31,6 +31,7 @@ struct Spec {
 	float speed = 0;               // elmos a step
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
+	float vary = 0;                // each shot's speed and heading differ by up to this share
 };
 
 struct Values {
@@ -143,6 +144,7 @@ private:
 	std::optional<V3> TargetPos(const Flight& f, const V3* from, World& world);
 	void LeadLow(int32_t pro, const Spec& w, World& world);
 	void LeadStraight(int32_t pro, World& world);
+	void Vary(int32_t pro, float share, World& world);
 	ShellLog HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world);
 	void HighStep(int32_t pro, Flight& f, int32_t step, World& world);
 	void Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
