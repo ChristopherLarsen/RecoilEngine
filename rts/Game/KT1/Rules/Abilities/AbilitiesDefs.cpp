@@ -14,6 +14,7 @@
 #include "Lua/LuaParser.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 
 namespace KT1 {
 
@@ -23,6 +24,12 @@ namespace {
 std::string Lower(std::string s) {
 	for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	return s;
+}
+std::string Trim(const std::string& s) {
+	size_t b = 0, e = s.size();
+	while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+	while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+	return s.substr(b, e - b);
 }
 std::optional<AB::Kind> KindAt(const LuaTable& t, const char* key) {
 	const LuaTable k = t.SubTable(key);
@@ -144,6 +151,29 @@ AB::Def Abilities::DefOf(const UnitDef& ud) const {
 	if (command) o.upgrades = 1;
 	const auto set = std::find(setCodes.begin(), setCodes.end(), code);
 	if (!command && set != setCodes.end()) o.upgrades = static_cast<int32_t>(set - setCodes.begin()) + 2;   // DESIGN: 1 is the command unit's set
+	const std::string presetText = Text(ud, "cmd_preset");   // CMD-007 v3: Name1,Name2, in apply order
+	if (!presetText.empty()) {
+		std::vector<int32_t> preset;
+		bool bad = false;
+		size_t at = 0;
+		while (!bad && at <= presetText.size()) {
+			const size_t comma = presetText.find(',', at);
+			const std::string name = Trim(presetText.substr(at, comma == std::string::npos ? std::string::npos : comma - at));
+			if (!name.empty()) {
+				const std::string lowered = Lower(name);
+				int32_t place = 0;
+				for (size_t i = 0; i < state.names.size(); ++i)
+					if (state.names[i] == name || Lower(state.names[i]) == lowered) { place = static_cast<int32_t>(i) + 1; break; }
+				if (place == 0) {
+					LOG_L(L_WARNING, "[M1] cmd_preset on %s names unknown upgrade %s: the preset is dropped", ud.name.c_str(), name.c_str());
+					bad = true;
+				} else preset.push_back(place);
+			}
+			if (comma == std::string::npos) break;
+			at = comma + 1;
+		}
+		if (!bad) o.preset = preset;
+	}
 	return o;
 }
 
