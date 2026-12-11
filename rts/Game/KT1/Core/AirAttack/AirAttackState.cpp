@@ -19,6 +19,10 @@ float CircleRadius(float range, float draw, bool air, const Values& v) {
 float CircleHeight(float base, float draw, const Values& v) { return base * (1 + v.heightShare * (2 * draw - 1)); }
 bool Passed(float minD, float d, float trigger) { return minD <= trigger && d > minD; }
 float Draw(float random, float mult) { return 1 + (mult - 1) * random; }
+bool BomberOn(bool fighterBomber, bool hasTarget, bool airTarget, bool moveOrder) {
+	return fighterBomber && hasTarget && !airTarget && !moveOrder;
+}
+float BomberScale(float base, float mult, bool on) { return on ? base * mult : base; }
 bool GivesBack(const Pass& p, int32_t f, int32_t window) { return p.attacked && f - p.lastAt <= window * 2; }   // DESIGN: two windows
 
 } // namespace KT1::Core::AirAttack

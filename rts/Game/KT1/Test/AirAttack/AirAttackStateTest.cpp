@@ -38,6 +38,23 @@ KT1_CASE("AIRATTACK-PASS", "MOV-016 R4: a close pass, and the drawn factor") {
 	p.lastAt = 10;
 	KT1_CHECK(AA::GivesBack(p, 70, 30) && !AA::GivesBack(p, 71, 30));
 }
+KT1_CASE("AIRATTACK-BOMBER", "MOV-016 v10: a fighter-bomber on a ground target flies the pass slower, with longer break-off lengths") {
+	KT1_CHECK(AA::BomberOn(true, true, false, false));
+	const float speed = AA::BomberScale(100, 0.67f, AA::BomberOn(true, true, false, false));
+	const float trigger = AA::BomberScale(10, 2.05f, true);
+	const float dist = AA::BomberScale(10, 2.95f, true);
+	KT1_CHECK(speed > 66.9f && speed < 67.1f && trigger > 20.4f && trigger < 20.6f && dist > 29.4f && dist < 29.6f);
+}
+KT1_CASE("AIRATTACK-BOMBER-AIR", "MOV-016 v10: against an aircraft the pass is off and every value stands") {
+	KT1_CHECK(!AA::BomberOn(true, true, true, false));
+	KT1_CHECK(AA::BomberScale(100, 0.67f, AA::BomberOn(true, true, true, false)) == 100);
+	KT1_CHECK(AA::BomberScale(10, 2.05f, false) == 10 && AA::BomberScale(10, 2.95f, false) == 10);
+}
+KT1_CASE("AIRATTACK-BOMBER-OFF", "MOV-016 v10: under a move order, with no target, or not a fighter-bomber the pass is off") {
+	KT1_CHECK(!AA::BomberOn(true, true, false, true) && !AA::BomberOn(true, false, false, false) && !AA::BomberOn(false, true, false, false));
+	KT1_CHECK(AA::BomberScale(100, 0.67f, AA::BomberOn(true, true, false, true)) == 100);
+	KT1_CHECK(AA::BomberScale(100, 0.67f, AA::BomberOn(true, false, false, false)) == 100);
+}
 KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	AA::State s, t;
 	s.circleDefs[3] = {50, -1, 4, 9};

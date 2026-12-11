@@ -116,6 +116,8 @@ private:
 	void ApplyStep(const float3& step);
 	void UpdateBank(short oldHeading);
 	const CUnit* AttackTarget() const;
+	/// MOV-016 v10: the fighter-bomber bomb pass is on (a fighter-bomber attack on a non-air unit, front order not a move)
+	bool BomberActive() const;
 	bool InTransportOrder() const;
 	bool InAttackOrder() const;
 	bool InInternalMove() const;
@@ -179,6 +181,12 @@ private:
 	float engageDist = 0.0f;
 	/// supcom_air_break_off_near_new (0/1; fighter 0, else 1): a new target already closer than the break-off distance breaks off first
 	bool breakOffNearNew = false;
+	/// MOV-016 v10 bomb pass (customParams, set in the constructor): while on, the top speed flies at bomberSpeedShare of it and the
+	/// break-off trigger and distance run at bomberTriggerMult and bomberDistMult times their bases, so the passes line up
+	float bomberSpeedShare = 1.0f;   ///< supcom_air_bomber_speed_share (0.67; 0.05-1, 1 disables the pass)
+	float bomberTriggerMult = 1.0f;  ///< supcom_air_bomber_trigger_mult (2.05)
+	float bomberDistMult = 1.0f;     ///< supcom_air_bomber_distance_mult (2.95)
+	bool fighterBomber = false;      ///< winged with both an air-only weapon and a ground weapon, and the pass enabled
 
 	// state
 	int combatState = ACS_NONE;
