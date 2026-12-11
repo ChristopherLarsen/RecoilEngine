@@ -22,6 +22,7 @@ struct DefFacts {
 	std::string maxGroundVariation;   // customParams.max_ground_variation: map units, "unlimited", or empty (the default)
 	bool needsPoint = false;          // customParams.eco_needs_point == "1"
 	bool fine = false;                // customParams.supcom_footprint_squares == "1"
+	bool mobileBuild = false;         // customParams.need_mobile_build == "1": placed by a builder, mobile when done
 };
 
 Kind MakeKind(const DefFacts& d, const PlacementConfig& c);

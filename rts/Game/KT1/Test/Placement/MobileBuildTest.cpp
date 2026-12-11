@@ -1,0 +1,50 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Placement: a mobile def flagged need_mobile_build="1" is placed by a non-factory builder (a structure kind),
+// and queued by a factory; unflagged, shipped behaviour is unchanged.
+
+#include "Game/KT1/Core/HudBuildKeys/Groups.h"
+#include "Game/KT1/Core/HudKit/UnitText.h"
+#include "Game/KT1/Core/Placement/PlacementKinds.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+KT1_CASE("MB-KIND", "flagged mobile and flying defs are structure kinds, with the structure layers and variation") {
+	KT1::Core::Placement::PlacementConfig c;	// default_ground_variation 4 map units
+	KT1::Core::Placement::DefFacts d;
+	d.canMove = true;
+	d.floatOnWater = true;
+	d.mobileBuild = true;
+	const auto k = KT1::Core::Placement::MakeKind(d, c);
+	KT1_CHECK(k.structure);
+	KT1_CHECK(k.layers.water);
+	KT1_CHECK_EQ(k.variation, 32.0f);
+	d.mobileBuild = false;
+	KT1_CHECK(!KT1::Core::Placement::MakeKind(d, c).structure);
+	d.canMove = false;
+	d.canFly = true;
+	d.mobileBuild = true;
+	KT1_CHECK(KT1::Core::Placement::MakeKind(d, c).structure);
+}
+
+KT1_CASE("MB-PLACED", "need_mobile_build=1 is Placed and not Structure; 0 or absent is neither") {
+	KT1::Core::HudKit::Def d;
+	d.canMove = true;
+	d.speed = 10.0f;
+	d.params["need_mobile_build"] = "1";
+	KT1_CHECK(d.Placed());
+	KT1_CHECK(!d.Structure());
+	d.params["need_mobile_build"] = "0";
+	KT1_CHECK(!d.Placed());
+	d.params.erase("need_mobile_build");
+	KT1_CHECK(!d.Placed());
+	KT1_CHECK(!d.Structure());
+}
+
+KT1_CASE("MB-GROUP", "a placed kind reaches a builder group as a structure, never the factory path") {
+	KT1::Core::HudBuildKeys::Table t;
+	t.groups = {{"mega", "Mega", {"MEGA"}, {}}};
+	const KT1::Core::HudBuildKeys::Kind k{"mega_test", "Mega", "T4-MEGA-A", true};
+	const auto& g = t.groups[0];
+	const auto placed = t.Place(g, true, 42, k);
+	KT1_CHECK(placed && placed->id == 42 && placed->tier == 4 && placed->rank == 1);
+	KT1_CHECK(!t.Place(g, false, 42, k));
+}

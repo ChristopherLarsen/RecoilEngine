@@ -60,6 +60,7 @@ constexpr int ARG_FACING = 6;                            // DESIGN: AllowUnitCre
 struct DefRow {
 	P::Kind kind;
 	bool canFly = false;
+	bool mobileBuild = false;   // customParams.need_mobile_build == "1": a structure kind that is mobile when finished
 	bool hasPlace = false;
 	float placeX = 0, placeZ = 0;
 	int upgradeTo = -1;

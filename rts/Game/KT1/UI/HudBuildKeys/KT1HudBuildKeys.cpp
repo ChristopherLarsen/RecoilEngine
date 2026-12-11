@@ -88,7 +88,7 @@ private:
 		return out;
 	}
 	static B::Kind KindOf(const U::Def& d) {
-		return {d.name, d.title.empty() ? d.name : d.title, d.Param("eco_code"), !d.canMove && !d.canFly};
+		return {d.name, d.title.empty() ? d.name : d.title, d.Param("eco_code"), (!d.canMove && !d.canFly) || d.Placed()};
 	}
 	// R1 and R5: the path and the candidates
 	Found Candidates(const B::Group& g, const std::vector<int>& sel) {
