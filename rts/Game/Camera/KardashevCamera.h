@@ -8,6 +8,7 @@
 #define _KARDASHEV_CAMERA_H
 
 #include "CameraController.h"
+#include "Game/KT1/Core/Input/CameraFeel.h"
 #include "System/float4.h"
 #include "System/MathConstants.h"
 
@@ -168,6 +169,7 @@ private:
 	float spinElev = 0.0f;        // the elevation while rotated
 	bool looking = false;         // the look key is held and the zoom allows turning (Lua "look")
 	float glideScale = 1.0f;      // 0: every zoom is instant (reduced motion)
+	KT1::Core::Input::ZoomLock zoomLock;   // CAM-002 R8: lock_zoom; wheel notches gated while on (Lua "wheelLock")
 
 	Feel feel;
 	Limits lim;

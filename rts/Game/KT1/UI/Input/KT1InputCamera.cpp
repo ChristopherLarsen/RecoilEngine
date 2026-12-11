@@ -59,6 +59,7 @@ protected:
 			{"action", "cam_turn_left", "spinkey", {"=-1"}},
 			{"action", "cam_turn_right", "spinkey", {"=1"}},
 			{"action", "cam_free", "free"},
+			{"action", "lock_zoom", "lockzoom"},
 			{"api", "stratZoom.K", "zoom", {"=k"}},
 			{"api", "stratZoom.Dist", "zoom", {"=dist"}},
 			{"api", "stratZoom.Fit", "zoom", {"=fit"}},
@@ -68,6 +69,7 @@ protected:
 			{"api", "stratZoom.Far", "zoom", {"=dMax"}},
 			{"api", "stratZoom.Busy", "busy"},
 			{"api", "stratZoom.Held", "held"},
+			{"api", "stratZoom.ZoomLocked", "zoomLocked"},
 			{"api", "stratZoom.Wheel", "command", {"=wheel"}},
 			{"api", "stratZoom.Tilt", "command", {"=tilt"}},
 			{"api", "stratZoom.ReleasePitch", "command", {"=tiltHeld", "=0"}},
@@ -96,6 +98,8 @@ protected:
 		look.reset();
 		spinKey.reset();
 		glide.reset();
+		zoomLocked = false;   // CAM-002 R8: lock_zoom is session-only, starts unlocked
+		Steer({{"wheelLock", 0.0f}});
 		label = "-";
 	}
 	void Released() override { label = "-"; }
@@ -122,6 +126,7 @@ protected:
 		if (name == "zoom") return number(ZoomValue(c.state, ArgString(0)));
 		if (name == "busy") return Answer(Field(c.state, "u") != Field(c.state, "uTarget"));
 		if (name == "held") return Answer(Field(c.state, "tiltHeld") > 0.0f);
+		if (name == "zoomLocked") return Answer(zoomLocked);
 		if (name == "looking") return Answer(look.has_value());
 		if (name == "settling") return Answer(Field(c.state, "reverting") > 0.0f);
 		if (name == "following") return Answer(Field(c.state, "trackMode") > 0.0f);
@@ -148,6 +153,7 @@ protected:
 		else if (name == "spinkey") StartSpinKey(static_cast<int>(Text(0)));
 		else if (name == "north") Input::SetCamera({{"revert", 1.0f}});
 		else if (name == "free") ToggleFree();
+		else if (name == "lockzoom") ToggleZoomLock();
 		else if (name == "follow") Steer({{ArgString(1) == "commander" ? "commander" : "track", ArgNumber(0)}});
 		else if (name == "selected") {
 			if (Truthy("cam_lock")) Lock();
@@ -239,6 +245,8 @@ private:
 			if (part.size() == PART) { Steer(part); part.clear(); }
 		}
 		if (!part.empty()) Steer(part);
+		zoomLocked = false;   // CAM-002 R8: lock_zoom is session-only, starts unlocked
+		Steer({{"wheelLock", 0.0f}});
 		Options();
 		if (Truthy("cam_lock")) Lock();
 	}
@@ -256,6 +264,11 @@ private:
 		Options();
 		if (!on) Input::SetCamera({{"revert", 1.0f}});   // C-7: the view turns back once the free camera is off
 		Echo(on ? "Free camera on: turns are kept, the view may leave the map" : "Free camera off: north up");
+	}
+	void ToggleZoomLock() {                // CAM-002 R8: lock_zoom, this session only (no profile row)
+		zoomLocked = !zoomLocked;
+		Steer({{"wheelLock", zoomLocked ? 1.0f : 0.0f}});
+		Echo(zoomLocked ? "Zoom locked: wheel zoom off, zoom keys still work" : "Zoom unlocked: wheel zoom back on");
 	}
 	void Lock() {
 		for (const int u: M::Selection()) {
@@ -364,6 +377,7 @@ private:
 	std::optional<Held> look;
 	std::optional<Spin> spinKey;           // the rotate key held
 	std::optional<float> glide;
+	bool zoomLocked = false;               // CAM-002 R8: lock_zoom, this session only
 	std::string label = "-";
 };
 
