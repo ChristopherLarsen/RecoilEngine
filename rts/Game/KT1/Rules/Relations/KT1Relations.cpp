@@ -365,7 +365,7 @@ void Relations::Removing(int32_t team) {
 }
 
 void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
-	if (how == "keep" || how == "until_death") {                // R5 (15-054: share until death = keep): its walls are destroyed at the defeat, without waiting
+	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
 		for (const int32_t id : Doors::TeamUnits(team)) {
 			CUnit* u = Doors::Unit(id);
 			if (u != nullptr && std::binary_search(walls.begin(), walls.end(), u->unitDef->id)) Doors::Kill(*u, false, false);
@@ -373,26 +373,34 @@ void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 		return;
 	}
 	if (!state.queued.insert(team).second) return;              // one handover per army, however often its defeat is reported
-	state.pending.push_back({static_cast<float>(f) + state.values.shareDelay, team, how != "neutral"});
+	if (how == "until_death")                                   // PARITY: share until death kills the walls at once, the rest after the grace
+		for (const int32_t id : Doors::TeamUnits(team)) {
+			CUnit* u = Doors::Unit(id);
+			if (u != nullptr && std::binary_search(walls.begin(), walls.end(), u->unitDef->id)) Doors::Kill(*u, false, false);
+		}
+	state.pending.push_back({static_cast<float>(f) + state.values.shareDelay, team, how != "neutral" && how != "until_death" && how != "civilian"});
 }
 
 void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::string& mode) {
 	const std::string how = mode.empty() ? MatchOptionsApi::Text("share_on_defeat", "share") : mode;   // 15-054, 15-083
 	int32_t to = -1;                                            // DESIGN: no army
+	const bool lendBack = how != "share" && how != "partial";    // PARITY: every other mode first takes back what it lent
 	if (p.share) {
-		const bool toEnemy = how == "defect" || how == "killer";   // DESIGN: "killer" is not tracked, the first enemy in play takes it (PLACEHOLDER)
+		const bool toEnemy = how == "defect" || how == "killer";   // PARITY: defectors go to an enemy; "killer" needs kill tracking: the first enemy takes it (PLACEHOLDER)
 		for (const int32_t t : MatchEndApi::InPlay())
 			if (t != p.team && !Neutral(t) && (toEnemy ? !Allied(p.team, t) : Allied(p.team, t))) { to = t; break; }
 		if (to < 0 && toEnemy)
 			for (const int32_t t : MatchEndApi::InPlay())
 				if (t != p.team && Allied(p.team, t)) { to = t; break; }
+	} else if (how == "until_death") {
+		to = -2;                                                // PARITY: nobody takes them, they are destroyed
 	} else {
-		to = teamHandler.GaiaTeamID();
+		to = teamHandler.GaiaTeamID();                          // PARITY: civilian deserter, and the neutral setting
 	}
-	if (to < 0 || MatchEndApi::Ending()) return;                // CMD-013 R2: the match is already ending
+	if (to == -1 || MatchEndApi::Ending()) return;                // CMD-013 R2: the match is already ending
 	int32_t n = 0;
 	UnitCapApi::Bypass(true);
-	if (!p.share) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
+	if (lendBack) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
 	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
 	if (p.share)                                                // the most valuable first, while the receiver has room
 		std::stable_sort(ids.begin(), ids.end(), [](int32_t a, int32_t b) {
@@ -406,8 +414,12 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
-		if (p.share && how == "partial" && (seen++ & 1) != 0) { // DESIGN: partial share, every second unit (by value) is destroyed
+		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
+		const bool cmd = CommandUnit(*u->unitDef);
+		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
+		if (to == -2 || (p.share && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
 			Doors::Kill(*u, false, true);
+			seen++;
 			continue;
 		}
 		if (p.share && UnitCapApi::AtCap(to, 0)) {              // PARITY: what is over the receiver's unit cap is destroyed
