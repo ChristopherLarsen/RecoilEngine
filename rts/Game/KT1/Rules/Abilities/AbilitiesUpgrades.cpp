@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -111,6 +113,17 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		id, gs->GetLuaSimFrame(), list.c_str(), u->health, u->maxHealth, e.regen, e.rate, e.gunDamage, e.gunRange / MU, e.shotRange / MU);
 }
 
+// PARITY: a match may ban commander upgrades (port 10-042). DESIGN: by name, in the same list as banned units.
+bool Abilities::Banned(const std::string& upgrade) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find("restrict_units");
+	if (it == options.end()) return false;
+	const std::string name = Core::MatchOptions::Lower(upgrade);
+	for (const std::string& w : Core::MatchOptions::Words(it->second))
+		if (Core::MatchOptions::Lower(w) == name) return true;
+	return false;
+}
+
 int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
 	AB::Task kind;
 	int32_t which;
@@ -121,6 +134,7 @@ int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
 	const Upgraded& s = it->second;
 	if (kind == AB::Task::Remove) return s.slots[static_cast<size_t>(which)] != 0 ? 0 : REFUSE;
 	if (kind == AB::Task::Teleport) return s.installed.count(state.values.roles[AB::TELE]) > 0 ? 0 : REFUSE;
+	if (Banned(Text(state, which))) return REFUSE;
 	if (state.CanInstall(s, which)) return 0;
 	const AB::Upgrade* up = state.Find(s, which);
 	if (up != nullptr && up->requires_ != 0)   // UI-SPEC 5.9.6: its prerequisite is queued ahead of it
