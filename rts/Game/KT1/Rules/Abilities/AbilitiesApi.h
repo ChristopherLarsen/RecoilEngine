@@ -11,8 +11,8 @@ namespace KT1 {
 struct SimContext;
 
 namespace AbilitiesApi {
-// 11-130: the unit's layer approach range, elmos (the torpedo's while submerged with it fitted, else the guns');
-// 0: none (system off, a non-commander upgraded unit, or no such unit)
+// 11-130: the torpedo approach range, elmos, only where the torpedo governs (submerged with it fitted), for the
+// ORD-003 stop exemption; 0 otherwise (on land, no torpedo fitted, system off, a non-commander upgraded unit, no such unit)
 float ApproachRangeOf(const SimContext& context, int32_t unit);
 } // namespace AbilitiesApi
 

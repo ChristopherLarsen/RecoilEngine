@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Abilities: AbilitiesApi.h. The layer approach another family reads (11-130).
+// KT1 Abilities: AbilitiesApi.h. The torpedo approach another family reads (11-130).
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
@@ -21,8 +21,9 @@ float ApproachRangeOf(const SimContext&, int32_t unit) {
 	const auto it = r->state.units.find(unit);
 	if (it == r->state.units.end() || it->second.other) return 0.0f;   // a commander's fitted upgrades only (11-130)
 	const CUnit* u = Doors::Unit(unit);
-	if (u == nullptr) return it->second.approachRange;
-	return AB::ApproachRange(AB::EffectsOf(r->state, it->second), CGround::GetHeightReal(u->pos) < 0.0f);
+	if (u == nullptr) return 0.0f;
+	const AB::Effects e = AB::EffectsOf(r->state, it->second);
+	return e.torpedo && CGround::GetHeightReal(u->pos) < 0.0f ? e.torpedoRange : 0.0f;   // 11-130 review: torpedo-governed only, else no exemption
 }
 
 } // namespace AbilitiesApi
