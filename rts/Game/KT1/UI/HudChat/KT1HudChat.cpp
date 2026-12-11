@@ -44,6 +44,7 @@ protected:
 			{"action", "chatallies", "open", {"=allies"}},
 			{"action", "chatcam", "camera"},
 			{"callin", "AddConsoleLine", "console"},
+			{"callin", "MapDrawCmd", "drawn"},
 			{"callin", "RecvLuaMsg", "message"},
 			{"callin", "MouseWheel", "wheel"},
 			{"shutdown", "console 1", ""},
@@ -129,6 +130,11 @@ protected:
 			ShowCamera();
 			Call("Spring.Echo", {std::string("Chat camera view ") + (camera ? "on" : "off")});
 		} else if (name == "console") Console(ArgString(0));
+		else if (name == "drawn") {            // port 18-085: a muted player's strokes and points are dropped
+			const auto p = M::Player(static_cast<int>(ArgNumber(0)));
+			lua_pushboolean(L, p && muted.contains(p->name));
+			return 1;
+		}
 		else if (name == "wheel") {               // over the open window the wheel scrolls it, not the camera
 			const bool over = open && OverFeed();
 			if (over) Scroll(ArgBool(0) ? WHEEL_LINES : -WHEEL_LINES);

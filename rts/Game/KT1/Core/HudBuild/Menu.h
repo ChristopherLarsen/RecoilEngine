@@ -286,6 +286,17 @@ inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed,
 	return rml;
 }
 // the build card; empty: the option turns it off
+inline std::string Abilities(const Def& def) {          // port 18-144
+	const std::pair<bool, const char*> list[] = {
+		{def.canFly, "flies"}, {def.floats && def.canMove, "moves on water"}, {def.canCloak, "cloak"},
+		{def.canKamikaze, "self-detonation"}, {def.radar > 0, "radar"}, {def.sonar > 0, "sonar"}, {def.jammer > 0, "jammer"},
+		{def.transportCapacity > 0, "transport"}, {def.factory, "builds units"}, {def.builder && !def.factory, "builds"},
+		{def.repairSpeed > 0.0f, "repairs"}, {def.reclaimSpeed > 0.0f, "reclaims"}, {def.captureSpeed > 0.0f, "captures"},
+	};
+	std::string out;
+	for (const auto& [has, word]: list) if (has) out += (out.empty() ? "" : ", ") + std::string(word);
+	return out;
+}
 inline std::string Card(const Def& def, const CardContext& c) {
 	using HudKit::CardNumber;
 	using HudKit::Esc;
@@ -343,6 +354,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (!move.empty()) div("dc-desc", move);
 	if (const auto intel = HudKit::IntelLine(def, c.values); !intel.empty()) div("dc-desc dc-intel", Esc(intel));
 	for (const auto& line: HudKit::MetaLines(def, c.values)) div("dc-desc dc-meta", Esc(line));
+	if (const auto can = Abilities(def); !can.empty()) div("dc-desc", Esc("Abilities: " + can));
 	return rml;
 }
 

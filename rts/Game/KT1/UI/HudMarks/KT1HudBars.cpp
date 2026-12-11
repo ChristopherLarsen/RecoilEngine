@@ -28,6 +28,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-46, {   // DESIGN: the widget's layer: over the order lines and the placement, under the panels above
 			{"action", "bars", "toggle"},
+			{"action", "enemybars", "enemy"},      // port 18-039
 			{"callin", "DrawScreen", "draw"},
 			{"api", "hudBars.Drawn", "drawn"},
 			{"api", "hudBars.Count", "drawn"},
@@ -51,6 +52,9 @@ protected:
 		const auto& state = UnitBars::State();
 		if (name == "toggle") {
 			SetProfile("bars", !On());
+			Call("WG.hud.SaveProfile");
+		} else if (name == "enemy") {
+			SetProfile("enemybars", !ProfileIs("enemybars", true));
 			Call("WG.hud.SaveProfile");
 		} else if (name == "draw") {
 			if (!UnitBars::Draw(HudGlue::Selection(L))) return 0;
