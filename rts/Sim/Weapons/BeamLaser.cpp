@@ -358,6 +358,7 @@ void CBeamLaser::FireInternal(float3 curDir)
 
 		// KT1 hook (07-077): a beam that touches a projectile destroys it at once (patch 3652 rules in
 		// BeamHit.h) and stops there; first segment only, sweeping beams excluded (out of scope there).
+		bool shieldsResolved = false;
 		if (tries == 0 && !sweepFireState.IsSweepFiring()) {
 			const auto customFlag = [](const WeaponDef* def, const char* key) {
 				if (def == nullptr)
@@ -383,6 +384,12 @@ void CBeamLaser::FireInternal(float3 curDir)
 
 				CWeaponProjectile* wp = dynamic_cast<CWeaponProjectile*>(p);
 				if (wp == nullptr)
+					continue;
+
+				// hitscan projectiles are beam/lightning visuals, not travelling projectiles: their
+				// radius is the whole segment length and pos is the firing muzzle (WeaponProjectile.cpp),
+				// and their collision is handled by the firing weapon, so they must never be beam victims
+				if (wp->hitscan)
 					continue;
 
 				const float contactR = wp->radius + 0.25f;
@@ -412,7 +419,31 @@ void CBeamLaser::FireInternal(float3 curDir)
 				hitProj = wp;
 			}
 
-			if (hitProj != nullptr) {
+			// an accepting shield closer than the projectile stops/reflects the beam before it can
+			// reach the projectile, so resolve shields first and only kill the projectile when it is
+			// the closer obstacle; IncomingBeam consumes shield power, hence probe exactly once here
+			// (setting shieldsResolved) and reuse the result in the shield handling below
+			const float shieldLimit = (hitProj != nullptr ? hitDist : beamLength);
+			bool shieldFound = false;
+
+			hitShields.clear();
+			TraceRay::TraceRayShields(this, curPos, curDir, shieldLimit, hitShields);
+
+			for (const TraceRay::SShieldDist& sd: hitShields) {
+				if (sd.dist < shieldLimit && sd.rep->IncomingBeam(this, curPos, curPos + (curDir * sd.dist), salvoDamageMult)) {
+					beamLength = sd.dist;
+
+					hitUnit = nullptr;
+					hitFeature = nullptr;
+					hitShield = sd.rep;
+					shieldFound = true;
+					break;
+				}
+			}
+
+			shieldsResolved = true;
+
+			if (!shieldFound && hitProj != nullptr) {
 				beamLength = hitDist;
 				hitUnit = nullptr;
 				hitFeature = nullptr;
@@ -426,17 +457,19 @@ void CBeamLaser::FireInternal(float3 curDir)
 		//
 		// we do more than one trace-iteration and set dir to
 		// newDir only in the case there is a shield in our way
-		hitShields.clear();
-		TraceRay::TraceRayShields(this, curPos, curDir, beamLength, hitShields);
+		if (!shieldsResolved) {
+			hitShields.clear();
+			TraceRay::TraceRayShields(this, curPos, curDir, beamLength, hitShields);
 
-		for (const TraceRay::SShieldDist& sd: hitShields) {
-			if (sd.dist < beamLength && sd.rep->IncomingBeam(this, curPos, curPos + (curDir * sd.dist), salvoDamageMult)) {
-				beamLength = sd.dist;
+			for (const TraceRay::SShieldDist& sd: hitShields) {
+				if (sd.dist < beamLength && sd.rep->IncomingBeam(this, curPos, curPos + (curDir * sd.dist), salvoDamageMult)) {
+					beamLength = sd.dist;
 
-				hitUnit = nullptr;
-				hitFeature = nullptr;
-				hitShield = sd.rep;
-				break;
+					hitUnit = nullptr;
+					hitFeature = nullptr;
+					hitShield = sd.rep;
+					break;
+				}
 			}
 		}
 
