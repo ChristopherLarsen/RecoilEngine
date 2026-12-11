@@ -5,6 +5,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Rendering/GL/glExtra.h"
@@ -48,6 +49,9 @@ protected:
 			{"action", "distributeorders_add", "distribute", {"=add"}},
 			{"action", "killselected", "kill"},
 			{"action", "assisthighest", "assist"},
+			{"action", "ringstorage", "ringstorage"},
+			{"action", "ringfab", "ringfab"},
+			{"action", "ringpower", "ringpower"},
 			{"callin", "MousePress", "press", {"hudOrderLines.QueueKey"}},
 			{"callin", "MouseMove", "move"},
 			{"callin", "MouseRelease", "release"},
@@ -92,6 +96,9 @@ protected:
 		else if (name == "distribute") Distribute(ArgBool(0));
 		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
 		else if (name == "assist") AssistHighest();
+		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
+		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
+		else if (name == "ringpower") RingRound("PGEN", I::Ring::Perimeter);
 		return 0;
 	}
 
@@ -189,6 +196,34 @@ private:
 		const auto w = key ? At(x, y) : std::nullopt;                   // R1: without the key no marker can be grabbed
 		if (w) drag = Drag{*w, std::nullopt};
 		return w.has_value();
+	}
+	// port 10-013, 10-014: the first selected unit that can build the kind rings the own structure under the pointer; the
+	// other selected builders assist it
+	void RingRound(const char* kind, I::Ring shape) {   // wording PLACEHOLDER
+		const auto m = Input::Mouse();
+		const auto t = Input::TraceAt(m.x, m.y);
+		const auto base = t.kind == Input::Hit::Unit && Input::Allied(t.id) ? Input::StructureBase(t.id) : std::nullopt;
+		if (!base) return Echo("[HUD] Ring: point at one of your structures");
+		const bool shift = U::Keys().shift;
+		std::optional<int> lead;
+		for (const int u: M::Selection()) {
+			const auto piece = Input::PieceOf(u, kind);
+			if (!piece) continue;
+			lead = u;
+			unsigned char options = shift ? Input::SHIFT : 0;
+			for (const auto& [dx, dz]: I::RingSpots(shape, {base->halfX, base->halfZ}, {piece->halfX, piece->halfZ})) {
+				Input::Give(L, {u}, -piece->def, {base->at.x + dx, base->at.y, base->at.z + dz, 0.0f}, options);
+				options = Input::SHIFT;
+			}
+			break;
+		}
+		if (!lead) return Echo("[HUD] Ring: no selected unit can build that");
+		std::vector<int> helpers;
+		for (const int u: M::Selection()) {
+			const auto* d = U::Of(L, u);
+			if (u != *lead && d != nullptr && d->builder && !d->factory && Input::CanAssist(d->id)) helpers.push_back(u);
+		}
+		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
 	}
 	// port 10-081: a repair order on a structure's wreck is the order to build that structure there again
 	bool Rebuild(float x, float y) const {

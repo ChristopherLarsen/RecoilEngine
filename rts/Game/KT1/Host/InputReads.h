@@ -51,6 +51,12 @@ std::optional<Spot> FeaturePlace(lua_State* L, int feature);                // S
 // wreck is not seen, or not exactly one structure in the builder's list leaves it
 struct Rebuild { int def = 0; Spot at; int facing = 0; };
 std::optional<Rebuild> RebuildOf(lua_State* L, int feature, int builder);
+// port 10-013, 10-014: a structure's place and half footprint; none: no such unit, or it can move
+struct Base { Spot at; float halfX = 0, halfZ = 0; };
+std::optional<Base> StructureBase(int unit);
+// the lowest-tier unit in the builder's list whose code names this kind ("PGEN" in T1-PGEN-A), and its half footprint
+struct Piece { int def = 0; float halfX = 0, halfZ = 0; };
+std::optional<Piece> PieceOf(int builder, const std::string& kind);
 
 std::optional<int> DefaultCommand();                                        // Spring.GetDefaultCommand's id
 void Disarm();                                                              // Spring.SetActiveCommand(-1)

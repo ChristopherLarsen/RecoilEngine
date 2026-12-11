@@ -171,6 +171,33 @@ std::optional<Rebuild> RebuildOf(lua_State* L, int id, int builder) {
 	return Rebuild{*found, Spot{feature->pos.x, feature->pos.y, feature->pos.z}, feature->buildFacing};
 }
 
+std::optional<Base> StructureBase(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr || unit->unitDef->canmove) return std::nullopt;
+	return Base{Spot{unit->pos.x, unit->pos.y, unit->pos.z}, unit->xsize * SQUARE_SIZE * 0.5f, unit->zsize * SQUARE_SIZE * 0.5f};
+}
+
+std::optional<Piece> PieceOf(int builder, const std::string& kind) {
+	const auto* unit = unitHandler.GetUnit(builder);
+	if (unit == nullptr) return std::nullopt;
+	const std::string mark = "-" + kind + "-";
+	const UnitDef* best = nullptr;
+	int bestTier = 0;
+	for (const auto& [slot, name]: unit->unitDef->buildOptions) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByName(name);
+		if (def == nullptr) continue;
+		const auto code = def->customParams.find("eco_code");
+		if (code == def->customParams.end() || code->second.find(mark) == std::string::npos) continue;
+		const auto param = def->customParams.find("eco_tier");
+		const int tier = param == def->customParams.end() ? 0 : std::atoi(param->second.c_str());
+		if (best != nullptr && (tier > bestTier || (tier == bestTier && def->id > best->id))) continue;
+		best = def;
+		bestTier = tier;
+	}
+	if (best == nullptr) return std::nullopt;
+	return Piece{best->id, best->xsize * SQUARE_SIZE * 0.5f, best->zsize * SQUARE_SIZE * 0.5f};
+}
+
 std::optional<int> DefaultCommand() {
 	if (guihandler == nullptr || mouse == nullptr) return std::nullopt;
 	const int index = guihandler->GetDefaultCommand(mouse->lastx, mouse->lasty);
