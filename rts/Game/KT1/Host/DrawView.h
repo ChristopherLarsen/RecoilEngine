@@ -94,7 +94,9 @@ public:
 	bool Carried(int id) const;                              // a live unit aboard a transporter (GetUnitTransporter)
 	float Heading(int id) const;                             // a seen unit's GetUnitHeading in degrees; else 0
 	bool Status(int id, UnitStatus& out) const;              // false: dead or not seen
-	bool UnitDrawState(int id, ObjectDrawState& out) const;  // false: dead or not seen
+	bool UnitDrawState(int id, ObjectDrawState& out) const;
+	// PARITY:06-018: an allied unit with a weapon whose def has customParams.render_fire_clock, reloading: the share done
+	bool FireClock(int id, float& done) const;  // false: dead or not seen
 	// GetUnitRulesParam: false when the unit is not seen, the name is unset, the viewer may not read it, or the value is
 	// of the other kind. A boolean reads as 0 or 1.
 	bool UnitRulesParam(int id, const std::string& name, float& out) const;

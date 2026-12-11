@@ -48,7 +48,7 @@ bool Allowed(const IconLexicon::HudOptions& o, const BarUnitFacts& u) { return u
 
 // Lua: show = (team == myTeam) or selected or hovered or hp < maxHp or building or upgrading
 bool HealthStack(const BarUnitFacts& u) {
-	return u.mine || u.selected || u.hovered || u.health < u.maxHealth || u.buildProgress < 1.0f || u.upgrading;
+	return u.mine || u.selected || u.hovered || u.health < u.maxHealth || u.buildProgress < 1.0f || u.upgrading || u.reloading;
 }
 
 } // namespace
@@ -142,6 +142,8 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 			Bar(s, c, x, yy, W, h2, building ? u.buildProgress : u.upgradeProgress, c.progress, a);
 		else if (u.allied && u.work >= 0.0f)
 			Bar(s, c, x, yy, W, h2, u.work, c.progress, a);
+		else if (u.reloading)            // PARITY:06-018: the fire clock fills the progress bar over the reload
+			Bar(s, c, x, yy, W, h2, Clamp01(u.reload), c.progress, a);
 	}
 	for (int i = 1; i <= u.veterancy; ++i) {   // R3: one mark per level
 		const float mx = x + W + c.vet_offset * ks + static_cast<float>(i - 1) * c.vet_pitch * ks;

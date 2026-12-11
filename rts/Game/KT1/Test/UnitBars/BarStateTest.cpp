@@ -119,6 +119,17 @@ KT1_CASE("BARS-STACK", "R2: shield, then fuel, then progress below the health ba
 	KT1_CHECK(RectIs(r[7], 478, 285, 478 + 44 * 0.4f, 288));   // build progress
 }
 
+KT1_CASE("BARS-FIRE-CLOCK", "06-018: a reloading fire-clock weapon fills the progress bar; build progress wins") {
+	BarUnitFacts u = Own();
+	u.reloading = true; u.reload = 0.25f;
+	auto r = Draw(u);
+	KT1_CHECK_EQ(r.size(), size_t(4));
+	KT1_CHECK(RectIs(r[3], 478, 295, 478 + 44 * 0.25f, 298));
+	u.buildProgress = 0.5f;
+	r = Draw(u);
+	KT1_CHECK(RectIs(r[3], 478, 295, 478 + 44 * 0.5f, 298));
+}
+
 KT1_CASE("BARS-SHIELD-DOWN", "a down shield: empty, dimmed, with its faint track") {
 	BarUnitFacts u = Own();
 	u.hasShield = true; u.shieldUp = false; u.shield = 0.8f;

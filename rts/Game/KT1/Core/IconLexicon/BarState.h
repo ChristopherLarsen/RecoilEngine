@@ -132,6 +132,8 @@ struct BarUnitFacts {
 	bool fuelFlash = false;            // port 18-143: the tank is empty and this is the lit half of the blink
 	float work = -1.0f;                // port 18-143: the silo's missile in progress 0..1; below 0: none
 	float store = -1.0f;               // a storage building: its army's fill 0..1; below 0: not one
+	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading
+	float reload = 1.0f;               // 0..1 of its reload done
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the point above the unit: view px x, y, depth
 	float cameraDistance = 0.0f;
 };
