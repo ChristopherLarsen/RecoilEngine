@@ -12,7 +12,7 @@ namespace {
 constexpr std::array KINDS = {"other", "stop", "wait", "move", "patrol", "fight", "attack", "area_attack", "manual_fire",
 	"guard", "repair", "reclaim", "capture", "resurrect", "load_units", "load_onto", "unload_unit", "unload_units",
 	"fire_state", "move_state", "idle_mode", "self_destruct", "insert", "remove", "build", "waypoint", "ferry", "dive",
-	"attack_move", "game_fire_state", "pickup", "stay_in_water"};
+	"attack_move", "game_fire_state", "pickup", "stay_in_water", "target_priority"};
 static_assert(KINDS.size() == static_cast<size_t>(CommandKind::Count));
 static_assert(static_cast<size_t>(CommandKind::Count) <= sizeof(CommandMask) * 8);   // KT1 lint: allow number-label bits in a byte
 
@@ -20,10 +20,11 @@ struct Custom {
 	int32_t id;
 	CommandKind kind;
 };
-constexpr std::array<Custom, 7> CUSTOMS = {{   // KT1 lint: allow number-label the count of the ids below
+constexpr std::array<Custom, 8> CUSTOMS = {{   // KT1 lint: allow number-label the count of the ids below
 	{CUSTOM_WAYPOINT, CommandKind::Waypoint}, {CUSTOM_FERRY, CommandKind::Ferry}, {CUSTOM_DIVE, CommandKind::Dive},
 	{CUSTOM_AMOVE, CommandKind::AMove}, {CUSTOM_FIRE_STATE, CommandKind::GameFireState},
 	{CUSTOM_PICKUP, CommandKind::Pickup}, {CUSTOM_STAY_IN_WATER, CommandKind::StayInWater},
+	{CUSTOM_TARGET_PRIORITY, CommandKind::TargetPriority},
 }};
 
 constexpr std::array FIRE_STATES = {"hold", "free", "ground"};

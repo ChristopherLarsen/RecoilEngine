@@ -75,6 +75,7 @@ enum class Condition : uint8_t {
 	HeldIdleMode,          // native, refuses: the player's idle mode is kept for later
 	// ord_reclaim_still.lua
 	ReclaimWhileMoving,    // native (build and feature steps, part < 0): reclaim only standing still
+	TargetPriority,        // native, refuses: sets the player's target priorities (port 06-061)
 	Count
 };
 

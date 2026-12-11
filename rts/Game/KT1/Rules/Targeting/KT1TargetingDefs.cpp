@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -119,6 +120,27 @@ TG::UnitTargets ReadUnit(const UnitDef* ud, const TG::TargetingConfig& cfg) {
 
 } // namespace
 
+// port 06-061: a type's place on the player's snipe list, in the original's order: commanders, strategic units, the T3
+// strategic-missile defence, T3 then T2 mass extractors, T3 then T2 power generators, mass fabricators, shields; 0 none
+int SnipeRankOf(const UnitDef* ud) {
+	const Params& cp = ud->customParams;
+	const std::string code = Text(cp, "eco_code", "");
+	const std::string classes = "," + Text(cp, "target_classes", "") + ",";
+	const auto has = [&](const char* c) { return classes.find(std::string(",") + c + ",") != std::string::npos; };
+	const auto fam = [&](const char* f) { return code.find(std::string("-") + f + "-") != std::string::npos; };
+	const bool t3 = code.rfind("T3-", 0) == 0, t2 = code.rfind("T2-", 0) == 0;
+	if (Is1(cp, "command_unit") || has("chief")) return 1;
+	if ((ud->category & CCategoryHandler::Instance()->GetCategory("STRATEGIC")) != 0) return 2;
+	if (t3 && fam("SABM")) return 3;
+	if (fam("MEX") && t3) return 4;
+	if (fam("MEX") && t2) return 5;
+	if (fam("PGEN") && t3) return 6;
+	if (fam("PGEN") && t2) return 7;
+	if (fam("MFAB")) return 8;
+	if (!(ud->canmove && ud->speed > 0) && fam("SHIELD")) return 9;
+	return 0;
+}
+
 void ReadDefs(TG::TargetingDefs& defs, const TG::TargetingConfig& cfg) {
 	const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
 	defs.weapons.assign(nw + 1, TG::WeaponTargets{});
@@ -162,6 +184,8 @@ void FeedEngineStep(const TG::TargetingDefs& defs, const TG::TargetingParams& p,
 		SupComTargeting::SetWeapon(static_cast<int>(id), r);
 		for (size_t ud = 0; ud < defs.units.size(); ++ud) SupComTargeting::SetRank(static_cast<int>(id), static_cast<int>(ud), defs.Rank(id, ud));
 	}
+	for (int id = 1; id <= unitDefHandler->NumUnitDefs(); ++id)   // port 06-061
+		if (const UnitDef* ud = unitDefHandler->GetUnitDefByID(id)) SupComTargeting::SetSnipeRank(id, SnipeRankOf(ud));
 	(void)cfg;
 }
 

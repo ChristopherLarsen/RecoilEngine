@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
+#include "Lua/SupComTargeting.h"
 
 namespace KT1 {
 namespace {
@@ -165,12 +166,44 @@ private:
 		const auto scheme = M::Config("HudActionScheme");
 		in.accents = scheme.empty() || scheme == "1";
 		grid = O::Build(in);
-		if (grid.rml == markup) return;       // unchanged: keep the elements (hover state, no flicker)
+		if (grid.rml == markup) { MarkPriorities(); return; }       // unchanged: keep the elements (hover state, no flicker)
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
 		for (int i = 0; i < O::POSITIONS; ++i)
-			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { Click(i); });
+			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
+				// port 17-199: the right button on the attack tile switches the selection's target priorities (snipe / default)
+				if (Rml::Get<int>(p, "button", 0) == 1 && grid.slots[i]->cmd->id == O::ATTACK) TogglePriorities();
+				else Click(i);
+			});
+		MarkPriorities();
 		Call("WG.hud.emit", {std::string("ring2")});   // hud_unitpanel places the ring 2 tiles
+	}
+
+	// port 06-061 / 17-199: 1 every selected unit with guns on the snipe list, 0 none, 2 mixed, -1 no unit with guns
+	int PrioritiesState() const {
+		bool on = false, off = false;
+		for (const int id: M::Selection()) {
+			const int s = SupComTargeting::PrioritiesOf(id);
+			if (s == 1) on = true; else if (s == 0) off = true;
+		}
+		return on ? (off ? 2 : 1) : (off ? 0 : -1);
+	}
+	void TogglePriorities() {   // the original: on goes to the defaults, off or mixed to the snipe list
+		const int s = PrioritiesState();
+		if (s < 0) return;
+		U::Give(L, M::Selection(), O::TARGET_PRIORITY, {s == 1 ? 0.0f : 1.0f});
+		dirty = true;
+	}
+	void MarkPriorities() {
+		int at = -1;
+		for (int i = 0; i < O::POSITIONS; ++i)
+			if (grid.slots[i] && grid.slots[i]->cmd && grid.slots[i]->cmd->id == O::ATTACK) at = i;
+		if (at < 0) return;
+		auto* e = HudKit::El("ob-" + std::to_string(at + 1));
+		if (e == nullptr) return;
+		const int s = PrioritiesState();
+		e->SetClass("prio-on", s == 1);
+		e->SetClass("prio-mixed", s == 2);
 	}
 
 	void Click(int position) {
