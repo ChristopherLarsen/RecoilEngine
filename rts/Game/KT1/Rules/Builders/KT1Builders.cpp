@@ -18,13 +18,16 @@
 // empty queue; Busy() is that test, made at the same moment (the gadget calls it where its loop starts), in the same order. A
 // builder that only becomes busy during the gadget's own loop (an order given by a callback inside it) is seen next frame.
 // Build bots (10-028, the Cybran builders KT1's Arachnid inherits; only defs with kt1_buildbots=1 carry them, every other
-// race has none): in GameFrame, a builder with a current build target (the Busy() curBuild test, Doors::Building) spawns
+// race has none): in the walk, a builder with a current build target (the Busy() curBuild test, Doors::Building) spawns
 // only its missing bot slots on a ring at the builder and guards the target with the live ones too (reused, never
 // respawned; same-team gate: the target must be its own team's). An idle or paused builder (Doors::Paused) sends its bots
 // home after the config's delay and silently destroys each that comes within the growing threshold; a dead builder's bots
-// die one by one on the stagger instead (noisy). New work cancels a return. UnitCreated/UnitDestroyed are tracked in a
-// FrameStart phase (a recycled id must not resurrect a dead builder or bot); the Living() polls stay as the fallback for
-// units that existed at Start. Bots give no build power (their def's rate is
+// die one by one on the stagger instead (noisy). New work cancels a return. The walk runs in the FrameStart phase
+// right after that phase's Track consumes UnitCreated/UnitDestroyed (Registry::GameFrame runs before FrameStart, so
+// polling there would treat a destroyed/recycled id as live for one frame: a recycled slot could be guard-ordered or
+// stagger-killed, and a recycled builder id would inherit the dead builder's entry); slot liveness also verifies the
+// unit's def is the builder's bot def. The Living() polls stay as the fallback for units that existed at Start. Bots
+// give no build power (their def's rate is
 // near zero and the engine pays only the builder's), and the def ships in the game data; a def with no bot def is skipped.
 // Determinism: ids ascending, slots ascending; reads synced state only; random draws (pause delay, death stagger) come
 // from gsRNG in that fixed order; no thread, clock or hash order.
@@ -121,8 +124,11 @@ public:
 		RegisterPhases();
 	}
 
-	// KT1 hot
-	void GameFrame(int f) override {
+private:
+	// KT1 hot: the bot walk, run from the FrameStart phase after Track(c) (RegisterPhases below), never from
+	// GameFrame: Registry::GameFrame runs before Phases::Run(FrameStart), so the events of the last step would
+	// land a frame late and a destroyed/recycled id would poll as live in between
+	void BotWalk(int f) {
 		// a dead builder is out of the active walk: its bots die one by one on the stagger
 		std::vector<int32_t> tracked;
 		for (const auto& kv : state.builders) tracked.push_back(kv.first);
@@ -132,9 +138,9 @@ public:
 			// dying even if its id has since been recycled to a new unit
 			if (it == state.builders.end() || (it->second.killAt < 0 && Doors::Living(id) != nullptr)) continue;
 			Core::Builders::Builder& b = it->second;
-			const auto anyLive = [&b] {
+			const auto anyLive = [this, &b] {
 				for (const int32_t s : b.slots)
-					if (s >= 0 && Doors::Living(s) != nullptr) return true;
+					if (s >= 0 && BotAny(s) != nullptr) return true;
 				return false;
 			};
 			if (!anyLive()) {
@@ -146,8 +152,11 @@ public:
 			if (b.killAt < 0) b.killAt = f + Stagger();
 			if (f < b.killAt) continue;
 			for (size_t i = 0; i < b.slots.size(); ++i) {   // the first live bot, noisy (it goes off as the Lua's Kill did)
-				CUnit* bot = b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
-				if (bot == nullptr) continue;
+				CUnit* bot = b.slots[i] >= 0 ? BotAny(b.slots[i]) : nullptr;
+				if (bot == nullptr) {
+					if (b.slots[i] >= 0 && Doors::Living(b.slots[i]) != nullptr) DropBot(b, i);   // the id was recycled to a non-bot: our bot is gone, drop the slot
+					continue;
+				}
 				Doors::Kill(*bot, true, false);
 				DropBot(b, i);
 				break;
@@ -184,7 +193,7 @@ public:
 			std::vector<bool> alive(b.slots.size(), false);
 			bool anyLive = false;
 			for (size_t i = 0; i < b.slots.size(); ++i) {
-				if (b.slots[i] >= 0 && Doors::Living(b.slots[i]) != nullptr) { alive[i] = true; anyLive = true; }
+				if (b.slots[i] >= 0 && Bot(b.slots[i], d.botDefId) != nullptr) { alive[i] = true; anyLive = true; }
 				else if (b.slots[i] >= 0) { state.botOwner.erase(b.slots[i]); b.slots[i] = -1; }
 			}
 			const int32_t target = Doors::Building(*u);   // the Busy() curBuild test (Doors.cpp)
@@ -207,7 +216,7 @@ public:
 					alive[static_cast<size_t>(slot)] = true;
 				}
 				for (size_t i = 0; i < b.slots.size(); ++i) {
-					CUnit* bot = alive[i] && b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
+					CUnit* bot = alive[i] && b.slots[i] >= 0 ? Bot(b.slots[i], d.botDefId) : nullptr;
 					if (bot == nullptr) continue;
 					const bool spawned = std::find(need.begin(), need.end(), static_cast<int32_t>(i)) != need.end();
 					if (retask || spawned) Doors::Order(*bot, CMD_GUARD, {static_cast<float>(target)});
@@ -227,13 +236,13 @@ public:
 				b.returning = true;
 				b.nextCheck = f + config.pollTicks;
 				for (const int32_t s : b.slots)
-					if (CUnit* bot = s >= 0 ? Doors::Living(s) : nullptr)
+					if (CUnit* bot = s >= 0 ? Bot(s, d.botDefId) : nullptr)
 						Doors::Order(*bot, CMD_MOVE, {u->pos.x, u->pos.y + config.returnElevation, u->pos.z});
 			} else if (f >= b.nextCheck) {
 				b.nextCheck = f + config.pollTicks;
 				bool still = false;
 				for (size_t i = 0; i < b.slots.size(); ++i) {
-					CUnit* bot = b.slots[i] >= 0 ? Doors::Living(b.slots[i]) : nullptr;
+					CUnit* bot = b.slots[i] >= 0 ? Bot(b.slots[i], d.botDefId) : nullptr;
 					if (bot == nullptr) continue;
 					if (bot->pos.SqDistance2D(u->pos) < b.threshold) { Doors::Kill(*bot, false, true); DropBot(b, i); }   // silent
 					else {   // re-Move to the builder's current place, as the Lua's return thread did every cycle
@@ -247,10 +256,13 @@ public:
 		}
 	}
 
+public:
 	uint32_t SaveVersion() const override { return Core::Builders::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { state.Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return version == Core::Builders::SAVE_VERSION && state.Load(in);
+		if (version != Core::Builders::SAVE_VERSION || !state.Load(in)) return false;
+		RefreshBotDefs();   // the loaded defs replace Start's: the bot def set follows them
+		return true;
 	}
 
 	void PushLua(lua_State* L) override {
@@ -303,13 +315,13 @@ private:
 
 	void RegisterPhases() {
 		const auto mask = MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitDestroyed);
-		Phases::Add(NAME, Phase::FrameStart, 0, mask, [this](const SimContext& c) { Track(c); });
+		Phases::Add(NAME, Phase::FrameStart, 0, mask, [this](const SimContext& c) { Track(c); BotWalk(c.frame); });
 	}
 
 	// Unit ids are recycled, so liveness by polling alone can resurrect a dead builder or bot as a new unit.
 	// A destroyed bot's slot and owner go now, a destroyed builder starts its stagger now (killAt >= 0 marks it
 	// dying), and a still-dying builder whose id is created again has its remaining bots finished and its entry
-	// dropped. Units that existed at Start raise no event: GameFrame's Living() polls stay the fallback.
+	// dropped. Units that existed at Start raise no event: BotWalk's Living() polls stay the fallback.
 	void Track(const SimContext& c) {
 		c.events.ForEachRaised([this, &c](const Event& e) {
 			if (e.type == EventType::UnitDestroyed) {
@@ -329,7 +341,7 @@ private:
 				if (it == state.builders.end() || it->second.killAt < 0) return;
 				Core::Builders::Builder& b = it->second;
 				for (const int32_t s : b.slots) {
-					if (CUnit* bot = s >= 0 ? Doors::Living(s) : nullptr) Doors::Kill(*bot, true, false);
+					if (CUnit* bot = s >= 0 ? BotAny(s) : nullptr) Doors::Kill(*bot, true, false);
 					if (s >= 0) state.botOwner.erase(s);
 				}
 				state.builders.erase(it);
@@ -350,6 +362,28 @@ private:
 			d.botDefId = bot != nullptr ? bot->id : 0;
 			state.defs[static_cast<size_t>(ud.id)] = d;
 		}
+		RefreshBotDefs();
+	}
+
+	// a slot id is a bot only while it still holds a unit of a bot def: ids are recycled, and a kill/create
+	// earlier in this step (before this FrameStart run) has not been delivered yet, so liveness alone could
+	// guard-order or kill whatever now holds the id. Bot wants the builder's own bot def; BotAny (a dead
+	// builder's entry, whose def is no longer at hand) wants any enabled def's bot def
+	CUnit* Bot(int32_t id, int32_t botDefId) const {
+		CUnit* bot = Doors::Living(id);
+		return bot != nullptr && bot->unitDef->id == botDefId ? bot : nullptr;
+	}
+	CUnit* BotAny(int32_t id) const {
+		CUnit* bot = Doors::Living(id);
+		return bot != nullptr && IsBotDef(bot->unitDef->id) ? bot : nullptr;
+	}
+	bool IsBotDef(int32_t defId) const { return std::binary_search(botDefIds.begin(), botDefIds.end(), defId); }
+	void RefreshBotDefs() {
+		botDefIds.clear();
+		for (const auto& d : state.defs)
+			if (d.botEnabled && d.botDefId != 0) botDefIds.push_back(d.botDefId);
+		std::sort(botDefIds.begin(), botDefIds.end());
+		botDefIds.erase(std::unique(botDefIds.begin(), botDefIds.end()), botDefIds.end());
 	}
 
 	int32_t RandBelow(int32_t n) { return n > 1 ? static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(n))) : 0; }
@@ -362,6 +396,7 @@ private:
 	BuildersConfig config;
 	Core::Builders::State state;    // per def id: the gadget's isFactoryDef and bot defs; per builder: its bots (saved)
 	std::vector<int> ids;           // scratch (not state: cleared before each use)
+	std::vector<int32_t> botDefIds; // scratch (not state): the enabled bot def ids, sorted (BotAny)
 };
 
 } // namespace

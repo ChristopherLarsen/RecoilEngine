@@ -57,8 +57,8 @@ bool State::Load(Registry::Reader& r) {
 	if (!a.Ok() || defs.size() != factoryDef.size()) return false;   // the bot defs are the game's too
 	for (const DefInfo& d : defs)
 		if (d.botTotal < 0 || d.botTotal > BOT_TOTAL_MAX) return false;   // no override demands more slots than the cap
-	for (const auto& kv : builders)   // a builder's slots are its total long; anything else spawns out of bounds
-		if (kv.second.total < 0 || kv.second.slots.size() != static_cast<size_t>(kv.second.total)) return false;
+	for (const auto& kv : builders)   // a builder's slots are its total long; anything else spawns out of bounds, and no legit total passes the cap
+		if (kv.second.total < 0 || kv.second.total > BOT_TOTAL_MAX || kv.second.slots.size() != static_cast<size_t>(kv.second.total)) return false;
 	return r.Ok();
 }
 

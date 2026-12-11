@@ -63,7 +63,7 @@ KT1_CASE("BLDR-BOTS-SLOTS", "only the dead and missing slots spawn; a live slot 
 	KT1_CHECK(SlotsToSpawn(alive, 0).empty());
 }
 
-KT1_CASE("BLDR-BOTS-SAVE", "the extended state comes back and writes the same bytes; a cut chunk is refused (10-028)") {
+KT1_CASE("BLDR-BOTS-SAVE", "the extended state comes back and writes the same bytes; a cut chunk and an oversized bot total are refused (10-028)") {
 	const State a = Filled();
 	const std::string bytes = Saved(a);
 
@@ -88,4 +88,15 @@ KT1_CASE("BLDR-BOTS-SAVE", "the extended state comes back and writes the same by
 	cut.Reset(DEFS);
 	Reader r2(half);
 	KT1_CHECK(!cut.Load(r2) || !r2.Ok());
+
+	State huge;   // a total past the cap, with that many slots: GameFrame would attempt that many spawns a frame
+	huge.Reset(DEFS);
+	auto& hb = huge.builders[9];
+	hb.total = 100000;
+	hb.slots.assign(100000, -1);
+	const std::string hugeBytes = Saved(huge);
+	State refused;
+	refused.Reset(DEFS);
+	Reader r3(hugeBytes);
+	KT1_CHECK(!refused.Load(r3));
 }
