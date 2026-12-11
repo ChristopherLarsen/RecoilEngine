@@ -35,7 +35,9 @@ void State::Save(Registry::Writer& w) const {
 	for (size_t d = 0; d < factoryDef.size(); ++d)
 		if (factoryDef[d]) w.I32(static_cast<int32_t>(d));
 	Registry::WalkOut a(w);
-	auto defsCopy = defs, buildersCopy = builders, botOwnerCopy = botOwner;   // the walk takes mutable refs
+	auto defsCopy = defs;   // the walk takes mutable refs
+	auto buildersCopy = builders;
+	auto botOwnerCopy = botOwner;
 	a(defsCopy, buildersCopy, botOwnerCopy);
 }
 
