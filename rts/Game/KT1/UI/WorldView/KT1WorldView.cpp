@@ -70,7 +70,7 @@ protected:
 			carto.Toggle();
 			SetProfile("cartoview", carto.on);
 			Apply();
-			return Answer(carto.on);
+			return Answer(true);
 		}
 		if (name == "on") return Answer(carto.on);
 		if (name == "atmax") return Answer(carto.atMax);
