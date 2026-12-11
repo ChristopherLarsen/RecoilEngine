@@ -20,6 +20,8 @@ namespace {
 namespace I = Core::Input;
 namespace M = HudMatch;
 namespace U = HudUnits;
+constexpr int DOCK = 39500;               // DESIGN: the game's order id
+constexpr float DOCK_BELOW = 0.88f;       // PARITY: near the original's share of full health that counts as damaged
 
 constexpr char NAME[] = "InputQueue";
 constexpr float GRAB = 10.0f;             // PLACEHOLDER: pixels to grab a waypoint
@@ -52,6 +54,9 @@ protected:
 			{"action", "distributeorders_add", "distribute", {"=add"}},
 			{"action", "killselected", "kill"},
 			{"action", "assisthighest", "assist"},
+			{"action", "softstop", "softstop"},
+			{"action", "dockdamaged", "dockdamaged"},
+			{"action", "loadtransports", "load"},
 			{"action", "ringstorage", "ringstorage"},
 			{"action", "ringfab", "ringfab"},
 			{"action", "ringpower", "ringpower"},
@@ -124,6 +129,9 @@ protected:
 		else if (name == "distribute") Distribute(ArgBool(0));
 		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
 		else if (name == "assist") AssistHighest();
+		else if (name == "softstop") SoftStop();
+		else if (name == "dockdamaged") DockDamaged();
+		else if (name == "load") LoadTransports();
 		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
 		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
 		else if (name == "ringpower") RingRound("PGEN", I::Ring::Perimeter);
@@ -149,6 +157,42 @@ private:
 		std::vector<int> others;
 		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead) others.push_back(m.id);
 		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
+	}
+	// port 17-140: a factory keeps only the job it is on; everything else stops
+	void SoftStop() const {
+		const auto selected = M::Selection();
+		for (const int u: selected) {
+			if (const auto* d = U::Of(L, u); d == nullptr || !d->factory) continue;
+			std::vector<float> tags;
+			bool current = true;
+			for (const auto& o: U::FactoryOrders(L, u)) {
+				if (o.id >= 0) continue;
+				if (!current) tags.push_back(static_cast<float>(o.tag));
+				current = false;
+			}
+			if (!tags.empty()) U::Give(L, {u}, U::CMD_REMOVE_ID, tags, U::CTRL);
+		}
+		Stop(selected);
+	}
+	// port 17-107: only the damaged aircraft of the selection go to a pad
+	void DockDamaged() const {
+		std::vector<int> hurt;
+		for (const int u: M::Selection()) {
+			const auto f = U::Seen(u);
+			if (f.maxHealth > 0 && f.health < DOCK_BELOW * f.maxHealth && U::HasButton(L, u, DOCK)) hurt.push_back(u);
+		}
+		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
+		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
+	}
+	// port 17-111: the selected units board the selected empty transports
+	void LoadTransports() const {
+		const bool shift = U::Keys().shift;
+		std::set<int> loading;
+		for (const auto& l: HudUnits::Lifts(L, M::Selection())) {
+			const bool first = loading.insert(l.transport).second;
+			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
+			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});
+		}
 	}
 	static std::vector<int> OwnUnits() {   // UI-151 v2 R2, R4: any own unit, not only the selection
 		auto out = U::OfTeam(M::MyTeam());

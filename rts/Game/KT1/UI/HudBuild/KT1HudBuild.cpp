@@ -502,7 +502,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 			for (const int f: producers) {
 				std::vector<float> tags;
 				for (const auto& o: U::FactoryOrders(L, f)) if (o.id < 0) tags.push_back(static_cast<float>(o.tag));
-				if (!tags.empty()) U::Give(L, {f}, U::CMD_REMOVE_ID, tags);
+				if (!tags.empty()) U::Give(L, {f}, U::CMD_REMOVE_ID, tags, U::CTRL);   // Ctrl: the build queue, not the rally orders
 			}
 		}
 		for (int k = 0; k < n; ++k) U::Give(L, producers.empty() ? sel : producers, id);

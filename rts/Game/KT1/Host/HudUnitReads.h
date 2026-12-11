@@ -53,7 +53,7 @@ std::string CommandName(int id);                        // Lua's CMD[id]; empty:
 bool ActiveCommand();                                   // an order is armed
 void Arm(int index);                                    // Spring.SetActiveCommand(index)
 
-enum OrderKey: unsigned char { NONE = 0, RIGHT = 1, SHIFT = 2 };   // DESIGN: the option names the panels use
+enum OrderKey: unsigned char { NONE = 0, RIGHT = 1, SHIFT = 2, CTRL = 4 };   // DESIGN: the option names the panels use
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params = {}, unsigned char options = NONE);
 void Select(lua_State* L, const std::vector<int>& units, bool add = false);   // Spring.SelectUnitArray
 bool Selected(int unit);
