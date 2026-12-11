@@ -81,7 +81,8 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id) {
 		};
 		return Core::Input::WeaponRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1);
 	};
-	const bool exempt = (d->category & CCategoryHandler::Instance()->GetCategory("COMMAND")) != 0;   // no STRATEGIC category in our defs
+	const unsigned int exemptCats = CCategoryHandler::Instance()->GetCategory("COMMAND") | CCategoryHandler::Instance()->GetCategory("STRATEGIC");
+	const bool exempt = (d->category & exemptCats) != 0;   // PARITY:06-093: commanders and strategic units keep every ring
 	std::map<std::string, float> groupDps;
 	float top = 0.0f;
 	for (unsigned i = 0; i < d->NumWeapons(); ++i)
