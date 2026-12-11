@@ -12,6 +12,11 @@
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModel.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
+#include "Sim/Units/Unit.h"           // KT1 lint: allow draw-sim-include model piece positions, read only
+#include "Sim/Units/UnitHandler.h"    // KT1 lint: allow draw-sim-include model piece positions, read only
 #include "System/Config/ConfigHandler.h"
 
 namespace KT1::UnitFx {
@@ -67,6 +72,7 @@ Env System::MakeEnv(const DrawContext& ctx) {
 	e.world.admit = &Admitted;
 	e.world.unit = &System::UnitAt;
 	e.world.muzzle = &System::MuzzleAt;
+	e.world.bone = &System::BoneAt;
 	e.world.seen = &SeenPlace;
 	e.world.ground = &System::GroundOf;
 	e.world.plant = &System::PlantAt;
@@ -112,6 +118,40 @@ bool System::MuzzleAt(void* ctx, int32_t unit, int32_t weapon, Vec3& out) {
 		return true;
 	}
 	return false;
+}
+
+// where one of the unit's model pieces is drawn now: `pick` >= 0 chooses a piece with a mesh, the same one each time;
+// below 0 the highest one
+bool System::BoneAt(void* ctx, int32_t unit, int32_t pick, Vec3& out) {
+	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
+	UnitView seen;
+	const CUnit* u = draw.view.Unit(unit, seen) ? unitHandler.GetUnit(unit) : nullptr;
+	if (u == nullptr) return false;
+	const auto& pieces = u->localModel.pieces;
+	int32_t meshes = 0;
+	for (const LocalModelPiece& p : pieces)
+		meshes += p.original->HasGeometryData() ? 1 : 0;
+	if (meshes == 0) return false;
+	// DESIGN: a stride that spreads neighbouring picks over the model
+	int32_t skip = pick < 0 ? -1 : static_cast<int32_t>((static_cast<uint32_t>(unit) + 7u * static_cast<uint32_t>(pick)) % static_cast<uint32_t>(meshes));
+	float3 best;
+	bool found = false;
+	for (const LocalModelPiece& p : pieces) {
+		if (!p.original->HasGeometryData()) continue;
+		const float3 at = p.GetAbsolutePos();
+		if (pick < 0) {
+			if (!found || at.y > best.y) best = at;
+			found = true;
+		} else if (skip-- == 0) {
+			best = at;
+			found = true;
+			break;
+		}
+	}
+	if (!found) return false;
+	const float3 world = u->GetObjectSpacePos(best) + (seen.drawPos - u->pos);
+	out = {world.x, world.y, world.z};
+	return true;
 }
 
 float System::GroundOf(void* ctx, float x, float z) {

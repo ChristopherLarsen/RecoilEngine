@@ -42,6 +42,8 @@ struct FuncIn {
 	bool workActive = false, fnParam = false, aimed = false;   // the door's function test
 	bool deployed = false, cargoOp = false, carried = false;
 	float agl = 0;
+	// 21-025: where the lamp is in its blink (0 to 1) and the share of each blink it is lit; 0 and 1 hold it steady
+	float blinkAt = 0, blinkLit = 1;
 };
 
 struct FuncState {
@@ -92,7 +94,7 @@ namespace Function {
 	inline void AfterShield(FuncState& s, const FuncSpec& d, const FuncIn& in, std::vector<FuncCall>& out) {
 		if (d.lights) {
 			s.lights = in.built && (in.operating || d.dock);
-			out.push_back({s.lights ? FUNC_SHOW : FUNC_HIDE, FP_LAMP});
+			out.push_back({s.lights && in.blinkAt < in.blinkLit ? FUNC_SHOW : FUNC_HIDE, FP_LAMP});
 		}
 		if (d.carrier) {
 			s.cargo = in.cargoOp ? 1 : 0;

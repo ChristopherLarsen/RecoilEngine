@@ -3,6 +3,7 @@
 // hover and selection corner brackets (gfx_hover_brackets.lua, REQ UI-GAP-028 v2), the assist target (gfx_assist_target.lua,
 // REQ UI-153 v9 R17) and the combat cells (gfx_combat_markers.lua, owner decision D-Z3).
 
+#include "Game/Camera.h"
 #include "Game/KT1/Core/HudMarks/Marks.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/HudData.h"
@@ -36,6 +37,8 @@ constexpr float GAP = 1.0f;                        // PLACEHOLDER: cells between
 constexpr float REFRESH = 0.5f;                    // DESIGN: seconds between structure scans while shown
 constexpr float LINK_LIFT = 6.0f, ASSIST_LIFT = 4.0f;   // DESIGN: elmos above the ground
 constexpr size_t LINK_MAX = 400;                   // DESIGN
+constexpr float BEAM_REFRESH = 1.0f;               // DESIGN: seconds between scans for the always-on beams
+constexpr float BEAM_HEIGHT = 1400.0f;             // DESIGN: elmos of camera above ground up to which they show (21-024)
 constexpr float ARM = 0.3f;                        // DESIGN: a corner's arm as a share of the side
 constexpr int GHOST = -1;                          // DESIGN: the placed structure's id
 constexpr float VIEW_RADIUS = 64.0f;               // DESIGN: elmos, a selected unit's on-screen test
@@ -191,7 +194,7 @@ private:
 			}
 		} else if (name == "stats") {
 			auto t = std::make_shared<HudKit::Table>();
-			t->fields = {{"links", static_cast<float>(links.size())}, {"ghost", static_cast<float>(ghostLinks.size())}, {"shown", shown}, {"structs", static_cast<float>(structs.size())}};
+			t->fields = {{"links", static_cast<float>(shown ? links.size() : 0)}, {"ghost", static_cast<float>(ghostLinks.size())}, {"shown", shown}, {"structs", static_cast<float>(structs.size())}};
 			HudKit::PushValue(L, t);
 		} else if (name == "target") {
 			if (target == 0) return 0;
@@ -234,14 +237,16 @@ private:
 	void UpdateLinks() {
 		const auto ghost = Ghost();
 		shown = held || ghost;
+		const auto& eye = camera->GetPos();
+		beams = !shown && eye.y - U::Height(eye.x, eye.z) < BEAM_HEIGHT;
 		links.clear();
 		ghostLinks.clear();
-		if (!shown) return;
+		if (!shown && !beams) return;
 		if (clock >= nextScan) {
 			structs.clear();
 			for (const auto& u: HudMarks::Units(L, Joins))
 				if (u.allied && u.built) structs.push_back({u.unit, u.team, u.x / MU, u.z / MU, AdjacentOf(u.def)});
-			nextScan = clock + REFRESH;
+			nextScan = clock + (shown ? REFRESH : BEAM_REFRESH);
 		}
 		auto all = structs;
 		if (ghost) all.push_back(*ghost);
@@ -249,7 +254,7 @@ private:
 		for (const auto& s: all) places[s.id] = {s.x * MU, s.z * MU};
 		for (const auto& l: C::Links(all, GAP)) {
 			if (l.from == GHOST || l.to == GHOST) ghostLinks.push_back(l);
-			else if (held && links.size() < LINK_MAX) links.push_back(l);
+			else if ((held || beams) && links.size() < LINK_MAX) links.push_back(l);
 		}
 	}
 	void LinkSet(const std::vector<C::Link>& set, float alpha, float width) const {
@@ -284,11 +289,12 @@ private:
 		glEnd();
 	}
 	void Links() const {
-		if (!shown) return;
+		if (!shown && !beams) return;
 		constexpr float ALPHA = 0.7f, WIDTH = 2.0f, GHOST_WIDTH = 3.0f;   // DESIGN
+		constexpr float BEAM_ALPHA = 0.3f, BEAM_WIDTH = 1.5f;             // DESIGN: fainter in normal play
 		glDisable(GL_DEPTH_TEST);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-		LinkSet(links, ALPHA, WIDTH);
+		LinkSet(links, beams ? BEAM_ALPHA : ALPHA, beams ? BEAM_WIDTH : WIDTH);
 		LinkSet(ghostLinks, 1.0f, GHOST_WIDTH);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		Leave();
@@ -431,6 +437,7 @@ private:
 	std::vector<C::Link> links, ghostLinks;
 	std::map<int, std::array<float, 2>> places;    // elmos
 	bool held = false, shown = false;
+	bool beams = false;                        // the faint links of normal play
 	int key = 0, target = 0;
 	float clock = 0.0f, nextScan = 0.0f;
 	Last last;

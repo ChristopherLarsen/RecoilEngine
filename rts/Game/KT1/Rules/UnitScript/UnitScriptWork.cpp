@@ -18,6 +18,10 @@
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
 #include "Map/Ground.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Team.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/UnitDef.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -171,6 +175,20 @@ void CKT1UnitScript::MiscTick(int f) {
 	}
 }
 
+// 21-025: a structure's lamp blinks; a storage's stays lit for as long a share of the blink as the team's store is full
+void CKT1UnitScript::Blink(UA::FuncIn& in) const {
+	constexpr int PERIOD = 45;                       // DESIGN: sim frames a blink
+	constexpr float LIT = 0.7f, LEAST = 0.1f;        // DESIGN: lit share; an empty storage still winks
+	constexpr float STORE = 100.0f;                  // DESIGN: a structure holding this much and building nothing is a storage
+	in.blinkAt = static_cast<float>((gs->frameNum + unit->id) % PERIOD) / PERIOD;
+	in.blinkLit = LIT;
+	const UnitDef* def = unit->unitDef;
+	if (!def->IsImmobileUnit() || def->buildSpeed > 0.0f) return;
+	const CTeam* team = teamHandler.Team(unit->team);
+	if (def->storage.metal >= STORE && team->resStorage.metal > 0.0f) in.blinkLit = std::clamp(team->res.metal / team->resStorage.metal, LEAST, 1.0f);
+	else if (def->storage.energy >= STORE && team->resStorage.energy > 0.0f) in.blinkLit = std::clamp(team->res.energy / team->resStorage.energy, LEAST, 1.0f);
+}
+
 // ANM-004: door, activation, deploy, lights, cargo door, landing gear; the shield between the two parts
 void CKT1UnitScript::FuncTick(bool operating) {
 	constexpr int AIMED = 45;   // PARITY: work.lua FunctionDoor, frames an aim keeps the door open
@@ -182,6 +200,7 @@ void CKT1UnitScript::FuncTick(bool operating) {
 	in.built = !unit->beingBuilt;
 	in.operating = operating;
 	in.agl = s.unit.agl;
+	if (spec.lights) Blink(in);
 	if (spec.open == UA::FN_OPEN_FUNCTION) {
 		in.workActive = s.workState == UA::WK_ACTIVE;
 		in.fnParam = ParamIs1(unit, "anm_function");

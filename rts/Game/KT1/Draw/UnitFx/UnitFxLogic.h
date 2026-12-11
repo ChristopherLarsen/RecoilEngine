@@ -60,6 +60,7 @@ struct World {                            // every pointer may be null: the defa
 	bool (*admit)(void* ctx, Core::Fx::Priority priority) = nullptr;                     // every request admitted
 	bool (*unit)(void* ctx, int32_t unit, UnitNow& out) = nullptr;                       // unknown: the stored place
 	bool (*muzzle)(void* ctx, int32_t unit, int32_t weapon, Vec3& out) = nullptr;        // the stored muzzle
+	bool (*bone)(void* ctx, int32_t unit, int32_t pick, Vec3& out) = nullptr;            // a spot about the body
 	Core::Fx::Tier (*weaponTier)(void* ctx, int32_t unit, int32_t weapon) = nullptr;     // S
 	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view
 	float (*ground)(void* ctx, float x, float z) = nullptr;                              // 0

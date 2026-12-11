@@ -70,6 +70,11 @@ struct LightsConfig {                 // game/data/kt1/fxlights.json
 	float quad_lift = 2.0f;           // DESIGN: the glow quad above the ground
 	int engine_lights = 8;            // DESIGN: at most this many engine lights (and the engine's own limits)
 	std::string gate = "fx_lights";   // DESIGN: zoom gate
+	// 21-018: an explosion lights its surroundings too
+	float impact_color[3] = {1.0f, 0.62f, 0.28f};   // DESIGN
+	float impact_area_min = 24.0f;    // DESIGN: elmos: a smaller blast throws no light
+	float impact_reach = 3.5f;        // DESIGN: light radius per elmo of blast area
+	float impact_life_s = 0.3f;       // DESIGN
 	template<class S> void Describe(S& s) {
 		s.List("types", types, [](auto& o, MuzzleTypeRow& r) { r.Describe(o); });
 		s.Field("radius_min", radius_min);
@@ -96,6 +101,10 @@ struct LightsConfig {                 // game/data/kt1/fxlights.json
 		s.Field("quad_lift", quad_lift);
 		s.Field("engine_lights", engine_lights);
 		s.Field("gate", gate);
+		s.Field("impact_color", impact_color);
+		s.Field("impact_area_min", impact_area_min);
+		s.Field("impact_reach", impact_reach);
+		s.Field("impact_life_s", impact_life_s);
 	}
 };
 
@@ -126,6 +135,7 @@ struct LightList {
 };
 
 Flash FlashOf(const LightsConfig& c, const Core::Fx::WeaponFx& weapon, float stepSeconds);
+Flash ImpactFlashOf(const LightsConfig& c, const Core::Fx::WeaponFx& weapon, float stepSeconds);
 float Envelope(const LightsConfig& c, float age);                       // age 0 .. 1
 Vec3 MuzzleOf(const Vec3& pos, const Vec3& velPerStep);                 // one step back along the velocity
 bool JustFired(const LightsConfig& c, const Vec3& shot, const Vec3& velPerStep, const Vec3& owner, float ownerRadius);

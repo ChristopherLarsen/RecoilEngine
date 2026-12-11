@@ -169,6 +169,7 @@ private:
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);
+	void Blink(KT1::Core::UnitAnim::FuncIn& in) const;
 	void ShieldLook();
 	void LinkTick();
 	uint32_t DockBusy() const;
