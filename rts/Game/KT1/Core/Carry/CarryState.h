@@ -17,7 +17,7 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 1;        // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 
@@ -38,6 +38,7 @@ struct Def {
 	bool canDock = false, canCall = false, canTransport = false, winged = false;
 	std::optional<float> padSize;             // slots an aircraft takes on a pad (none: 1)
 	std::optional<float> rise90, climbRate, combatTurn, idleLand;
+	float transportReduction = 0;             // elmos/s off a transport's max speed for one carried unit of this def; 0: none (skipped)
 };
 
 struct Launching { int32_t next = 0; bool hasZ = false; float x = 0, y = 0, z = 0; };
@@ -55,6 +56,7 @@ struct State {
 	float navalInterval = 25;                 // PLACEHOLDER (seconds; spc_cargo.lua NAVAL_INTERVAL)
 	float lowFuel = 0;
 	float repairSteps = 1;
+	float cargoCap = 0.68f;                   // DESIGN: summed cargo reductions stop at this share of a transport's max speed
 	bool cargoDies = true, autoDock = true, fuelTold = false;   // DESIGN as the Lua's switches
 	int32_t idleLandFailures = 0;
 
@@ -71,6 +73,8 @@ struct State {
 	std::set<int32_t> repairDue, extraDue, idleFallback, callBusy;
 	std::vector<std::array<int32_t, 2>> callDue;
 	std::map<int32_t, MoveValues> emptied, restoring;
+	std::map<int32_t, std::array<float, 2>> speedBase;   // unaided max/wanted speed (elmos/s), captured at first touch: final speed = base x tank x cargo
+	std::map<int32_t, float> cargoFactor;                // the cargo speed multiplier in force, per transport
 	std::map<int32_t, Ask> asks;
 	int32_t nextAsk = 1;
 
@@ -95,6 +99,8 @@ bool Before(const Waiting& a, const Waiting& b);
 float SpacingAt(const std::vector<float>& spacing, int32_t k);
 float LoadTimeAt(const std::vector<float>& points, float distance);   // seconds, distance in map units
 int32_t FramesOf(float seconds, int32_t stepsPerSecond);              // Lua math.floor(s * FPS + 0.5)
+// the multiplier a load of cargo leaves on a transport's max speed: 1 - min(sum, cap x max) / max, in one speed unit; 1 if max <= 0
+float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction);
 
 void Save(const State& s, Registry::Writer& w);
 bool Load(State& s, size_t maxUnits, Registry::Reader& r);

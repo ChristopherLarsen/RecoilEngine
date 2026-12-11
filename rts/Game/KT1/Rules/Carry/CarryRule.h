@@ -4,6 +4,7 @@
 #ifndef KT1_RULES_CARRY_RULE_H
 #define KT1_RULES_CARRY_RULE_H
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -92,6 +93,10 @@ private:
 	struct Config {   // gamedata/kt1/carry.lua; codes and kinds in lower case
 		std::vector<float> need, use;
 		float lowFuel = 0, repairSteps = 1, slotBig = 1;
+		// cargo slowing, map units a second (the original's grid units; DefOf scales them to elmos a second by elmos_per_mu):
+		// the cap on the summed reduction, then a default per carried kind (commander covers support commanders too;
+		// other covers land experimentals, naval units and structures)
+		float cargoCap = 0.68f, cargoT1 = 0.16f, cargoT2 = 0.32f, cargoT3 = 0.62f, cargoCommander = 1.05f, cargoOther = 1.05f;
 		float patrolDockHealth = 0, patrolDockRadius = 0;   // ORD-004 v5 R9; 0 health: off
 		Core::Carry::Empty empty;
 		std::map<int32_t, int32_t> sizeOfClass;
@@ -116,6 +121,9 @@ private:
 	void Orbit(int32_t a, float r);
 
 	bool IdleLand(int32_t a, float seconds);
+	void ApplyCargoSpeed(int32_t t);   // recompute a transport's speeds from its cargo (CarryCargo.cpp)
+	float CargoFactorOf(int32_t a) const;   // the cargo multiplier in force, 1: none (CarryCargo.cpp)
+	std::array<float, 2> SpeedBase(const CUnit& u);   // the unaided max/wanted speeds, captured once (CarryAir.cpp)
 	void Penalise(int32_t a);
 	void Restore(int32_t a);
 	void LowDock(int32_t a);

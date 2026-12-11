@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
@@ -126,12 +127,43 @@ void Carry::NoteRefused(int32_t t, int32_t n, bool add) {
 	Param(*u, "cargo_refused_f", static_cast<float>(f), true);
 }
 
+float Carry::CargoFactorOf(int32_t a) const {
+	const auto it = state.cargoFactor.find(a);
+	return it == state.cargoFactor.end() ? 1.0f : it->second;
+}
+
+// the transport's speeds from scratch: base (one saved pair) x the empty-tank factor x the cargo factor (CarryAir.cpp has the tank's side)
+void Carry::ApplyCargoSpeed(int32_t t) {
+	const CUnit* u = Unit(t);
+	if (u == nullptr) return;
+	float sum = 0;
+	const auto seq = state.loadSeq.find(t);
+	if (seq != state.loadSeq.end())
+		for (const int32_t c : seq->second) {
+			const CUnit* cargo = Unit(c);
+			if (cargo != nullptr) sum += std::max(0.0f, state.Of(cargo->unitDef->id).transportReduction);
+		}
+	const std::array<float, 2> base = SpeedBase(*u);
+	const float factor = CY::TransportSpeedFactor(base[0], sum, state.cargoCap);
+	state.cargoFactor[t] = factor;
+	const float tank = state.emptied.count(t) != 0 ? state.empty.speed : 1.0f;
+	SetMove(t, "maxSpeed", base[0] * tank * factor);
+	SetMove(t, "maxWantedSpeed", base[1] * tank * factor);
+	const auto r = state.restoring.find(t);   // a restore still owing the unaided speeds is settled here
+	if (r != state.restoring.end()) {
+		for (size_t k = 0; k < CY::MOVE_KEYS; ++k)
+			if (const char* key = MoveKey(k); std::strcmp(key, "maxSpeed") == 0 || std::strcmp(key, "maxWantedSpeed") == 0) r->second[k].reset();
+		if (std::none_of(r->second.begin(), r->second.end(), [](const std::optional<float>& v) { return v.has_value(); })) state.restoring.erase(r);
+	}
+}
+
 void Carry::Loaded(int32_t c, int32_t cDef, int32_t t) {
 	const CUnit* u = Unit(t);
 	if (u == nullptr || !state.Of(u->unitDef->id).hasSlots) return;
 	state.alloc[c] = std::max(0, state.Of(cDef).size);   // Lua: sizeOf[cDef] or "small"
 	state.loadSeq[t].push_back(c);
 	Publish(*u);
+	ApplyCargoSpeed(t);
 }
 
 void Carry::Unloaded(int32_t c, int32_t t) {
@@ -143,6 +175,7 @@ void Carry::Unloaded(int32_t c, int32_t t) {
 	}
 	state.lastRelease[t] = gs->GetLuaSimFrame();
 	if (const CUnit* u = Unit(t)) Publish(*u);
+	ApplyCargoSpeed(t);
 }
 
 bool Carry::IsCarrier(int32_t c) const {
