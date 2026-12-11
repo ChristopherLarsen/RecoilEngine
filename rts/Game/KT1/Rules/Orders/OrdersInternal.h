@@ -126,7 +126,7 @@ void Refuse(int unit, const char* reason, int frame);
 // rules param fire_state, the engine's fire-state order (State::settingFire while it is given) and the unit's button
 void SetFireState(int unit, Core::Orders::FireState state);
 void NoteGiven(int unit, const ::Command& command);    // RecordGiven
-void ToggleSelfDestruct(int unit, int frame);          // starts the countdown, or cancels a running one
+void ToggleSelfDestruct(int unit, int frame, bool now = false);   // starts the countdown, or cancels a running one; now: kill-selected
 void CancelSelfDestruct(int unit);                     // a stop
 void SetFerryRoute(int transport, std::span<const float> params, int team, int frame);   // marker, route, stop, OrderAck
 void EndFerry(int transport);                          // removes the marker without a blast

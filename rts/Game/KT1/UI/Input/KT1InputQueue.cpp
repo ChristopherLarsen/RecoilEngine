@@ -5,6 +5,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 
@@ -44,6 +45,7 @@ protected:
 			{"action", "copyorders_add", "copy", {"=add"}},
 			{"action", "distributeorders", "distribute"},
 			{"action", "distributeorders_add", "distribute", {"=add"}},
+			{"action", "killselected", "kill"},
 			{"callin", "MousePress", "press", {"hudOrderLines.QueueKey"}},
 			{"callin", "MouseMove", "move"},
 			{"callin", "MouseRelease", "release"},
@@ -86,6 +88,7 @@ protected:
 		else if (name == "stop") Stop(Listed(0));
 		else if (name == "copy") Copy(ArgBool(0));
 		else if (name == "distribute") Distribute(ArgBool(0));
+		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
 		return 0;
 	}
 

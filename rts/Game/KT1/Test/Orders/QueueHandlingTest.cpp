@@ -262,6 +262,15 @@ KT1_RATE_CASE("ORDQ-SELFD", "ORD-010 R4: the unit dies the delay later, rounded 
 	KT1_CHECK_EQ(SelfDestructAt(0, 0.25f), testCase.StepsPerSecond() == 30 ? 8 : 3);
 }
 
+KT1_RATE_CASE("ORDQ-SELFD-NEXT", "ORD-010 v10 R4: toggle, instant unit, and kill-selected now") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	KT1_CHECK_EQ(SelfDestructNext(NO_STEP, 100, 5.0f, false, false), SelfDestructAt(100, 5.0f));   // starts
+	KT1_CHECK_EQ(SelfDestructNext(250, 100, 5.0f, false, false), NO_STEP);                       // again: cancels
+	KT1_CHECK_EQ(SelfDestructNext(NO_STEP, 100, 5.0f, true, false), 100);                        // instant flag
+	KT1_CHECK_EQ(SelfDestructNext(NO_STEP, 100, 5.0f, false, true), 100);                        // kill-selected
+	KT1_CHECK_EQ(SelfDestructNext(250, 100, 5.0f, false, true), 100);                            // also when counting down
+}
+
 namespace {
 
 using K = FerryAction::Kind;
