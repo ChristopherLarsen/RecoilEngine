@@ -110,6 +110,7 @@ private:
 	};
 
 	bool ValidTeam(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < armies.size(); }
+	void ToggleConverters(const World& world);
 	void OpenUpkeep(Step now, const World& world);
 	void OpenIncome(const World& world);
 	void CloseStanding(Step now);
@@ -120,6 +121,7 @@ private:
 	Settlement settlement;
 	StepValues values;
 	std::vector<Team> armies;
+	std::vector<bool> toggled;                             // this settle: the army has switched a converter
 	std::vector<struct Request> pending;                   // asked since the settle opened (or ever, before it)
 	std::vector<struct Request> current;                   // this settle's
 	std::vector<Grant> granted;

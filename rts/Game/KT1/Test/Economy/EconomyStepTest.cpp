@@ -162,3 +162,22 @@ KT1_CASE("ECOS-HANDLE", "request handles count up from 1 and repeat before a flo
 	KT1_CHECK_EQ(static_cast<uint32_t>(static_cast<float>(HANDLES)), HANDLES);
 	KT1_CHECK_EQ(static_cast<uint32_t>(static_cast<float>(HANDLES - 1)), HANDLES - 1);
 }
+
+KT1_CASE("ECOS-CONVERTER", "a converter goes off when energy runs low and comes back with a full store") {
+	EconomyStep e;
+	e.Init(100, 2, At(30));
+	Game game;
+	game.team[7] = 0;
+	DefEconomy d;
+	d.production = {1, 0};
+	d.upkeep = {0, 40};
+	d.converter = true;
+	e.Units().Finished(7, d);
+	Settle(e, game, 0);                       // 100 of 1000: off
+	KT1_CHECK(e.Units().At(7).idled);
+	KT1_CHECK(!e.Units().UpkeepOn(7));
+	game.stored[0].e = 990;
+	Settle(e, game, 3);
+	KT1_CHECK(!e.Units().At(7).idled);
+	KT1_CHECK(e.Units().UpkeepOn(7));
+}
