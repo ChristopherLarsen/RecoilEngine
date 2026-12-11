@@ -71,8 +71,10 @@ private:
 		}
 		if (driven) return;
 		if (f == OPENING) {
-			HudKit::Panel::RunCommand("setmaxspeed 1");
-			HudKit::Panel::RunCommand("setminspeed 1");
+			// 15-045: "fast" pins everyone to the fast speed (PLACEHOLDER 1.5, the original's value is unread)
+			const std::string pin = M::String(M::GameParam("mch_game_speed")) == "fast" ? "1.5" : "1";
+			HudKit::Panel::RunCommand("setmaxspeed " + pin);
+			HudKit::Panel::RunCommand("setminspeed " + pin);
 		}
 		// any player may change the speed (owner ruling 2026-11-10). With speed_host_only on the range stays pinned at 1: the engine clamps
 		// everyone's speed requests, and only the host's top bar re-pins it (HudScore)

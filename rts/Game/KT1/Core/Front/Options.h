@@ -79,7 +79,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Numbers("Game", "protect_time", 0, {0, 1, 2, 5, 10, 15, 20, 30, 45, 60});   // PARITY: the no-rush times the original offers, minutes
 	for (auto& c: o.rows.back().choices) c.text = std::string("skirmish.opt.protect_time.v.") + (c.value.n == 0 ? "none" : "minutes");
 	o.Named("Team", "disconnect_share", true, {"keep", "share", "neutral"});
-	o.Named("Game", "game_speed", false, {"normal", "adjustable"}, "speed");
+	o.Named("Game", "game_speed", false, {"normal", "adjustable", "fast"}, "speed");
 	o.Switch("Game", "speed_host_only", 0, false, {0, 1});
 	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex"});
 	o.Switch("Game", "random_map", 0, false, {0, 1});
