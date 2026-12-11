@@ -50,7 +50,7 @@ namespace IC = Core::IntelCoverage;
 constexpr const char* NAME = "VisionPoints";
 constexpr const char* MARKER = "spc_vision_point";
 constexpr int32_t CMD_REMOTE_VIEW = 39570;   // DESIGN: our own order id
-constexpr int FALLBACK_ORDER = 4790;         // DESIGN: the rule's own place
+constexpr int FALLBACK_ORDER = 4004;         // DESIGN: the rule's own place
 
 class VisionPoints : public Rule {
 public:
