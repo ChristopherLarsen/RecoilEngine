@@ -146,6 +146,7 @@ public:
 	virtual ~World() = default;
 	virtual UnitFacts Unit(int unit) = 0;
 	virtual Cost UnitCost(int def) = 0;                            // as the def has it now
+	virtual Cost AddedCost(int /*unit*/) { return {}; }            // what upgrades added to this unit
 	virtual float Ground(float x, float z) = 0;
 	virtual FeatureFacts Feature(int feature) = 0;
 	virtual int Make(const Creation& creation) = 0;                // NONE: not made

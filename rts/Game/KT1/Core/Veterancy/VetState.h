@@ -72,6 +72,7 @@ public:
 	virtual bool DeadUnit(int32_t unit) = 0;
 	virtual int32_t UnitDef(int32_t unit) = 0;                  // NONE: gone
 	virtual int32_t UnitTeam(int32_t unit) = 0;                 // NONE: gone
+	virtual float AddedMass(int32_t /*unit*/) { return 0; }     // what upgrades added to this unit's mass cost
 	virtual bool Allied(int32_t teamA, int32_t teamB) = 0;
 	virtual bool Health(int32_t unit, float& health, float& maxHealth) = 0;
 	virtual bool BeingBuilt(int32_t unit, float& progress) = 0;

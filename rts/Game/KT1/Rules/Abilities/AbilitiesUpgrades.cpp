@@ -73,6 +73,13 @@ void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); }
 
 // CMD-008 v4: recomputed from the installed set, so install and removal are symmetric
 void Abilities::Effects(int32_t id, Upgraded& s) {
+	if (CUnit* u = Doors::Unit(id)) {   // PARITY: installed upgrades and their prerequisites are part of the unit's value (port 10-093)
+		float mass = 0, energy = 0;
+		for (const int32_t n : s.installed)
+			if (const AB::Upgrade* up = state.Find(s, n)) { mass += up->mass; energy += up->energy; }
+		Doors::Param(*u, "cmd_value_mass", mass);
+		Doors::Param(*u, "cmd_value_energy", energy);
+	}
 	if (s.other) {   // another unit's upgrades: drones only (SPC-016 R1, R5)
 		const int32_t want = state.DroneUpgrades(s);
 		if (s.carrier) SetUpgrades(id, want);

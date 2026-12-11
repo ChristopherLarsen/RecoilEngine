@@ -47,6 +47,8 @@ struct Fake: World {
 		costAsked.push_back(def);
 		return cost;
 	}
+	Cost added{};
+	Cost AddedCost(int) override { return added; }
 	float Ground(float x, float) override { return x < 0 ? groundWest : ground; }
 	FeatureFacts Feature(int id) override {
 		const auto it = features.find(id);
@@ -537,6 +539,14 @@ KT1_CASE("WRECK-POSE-WALK", "without the rate fix every posed wreck is asked eve
 	fixed.Step(101, {}, {{true, false, {}}});       // young no longer, not a whole second
 	fixed.book.Begin(102);
 	KT1_CHECK(fixed.book.Next(fixed.world).kind == Pause::Kind::None);
+}
+
+KT1_CASE("WRECK-UPGRADES", "port 10-093: what upgrades added to a unit's cost counts in its wreck") {
+	Game g;
+	g.world.added = {100, 400};
+	g.Spawn(LAND);
+	const Result r = g.Kill(LAND, T1, 0);
+	KT1_CHECK(Near(r.wreck.dryMetal, 160) && Near(r.wreck.dryEnergy, 200));
 }
 
 KT1_CASE("WRECK-COST", "a def's cost is read at each death, as it is then, and only when a wreck comes to a value") {

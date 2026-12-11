@@ -33,6 +33,7 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/GameSetup.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -110,6 +111,7 @@ public:
 	bool DeadUnit(int32_t u) override { const CUnit* x = U(u); return x != nullptr && x->isDead; }
 	int32_t UnitDef(int32_t u) override { const CUnit* x = U(u); return (x != nullptr && x->unitDef != nullptr) ? x->unitDef->id : NONE; }
 	int32_t UnitTeam(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->team : NONE; }
+	float AddedMass(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? Doors::ParamOf(*x, "cmd_value_mass", 0) : 0.0f; }
 	bool Allied(int32_t a, int32_t b) override { return teamHandler.AlliedTeams(a, b); }
 	bool Health(int32_t u, float& h, float& m) override {
 		const CUnit* x = U(u);

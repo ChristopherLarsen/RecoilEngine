@@ -128,7 +128,7 @@ float CargoShare(const VetState& s, const VetContext& cx, int32_t c, int32_t d, 
 	const float f = (world.Health(c, hp, mx) && mx > 0) ? std::max(0.0f, std::min(1.0f, hp / mx)) : 0.0f;   // REQ ORD-014 R5
 	const DenseIndex::Slot slot = SlotOf(s, c);
 	const VetDef* def = cx.defs.Unit(d);
-	const float cost = (slot != DenseIndex::NONE && s.cost[slot] >= 0) ? s.cost[slot] : (def != nullptr ? def->mass : 0.0f);
+	const float cost = (slot != DenseIndex::NONE && s.cost[slot] >= 0) ? s.cost[slot] : (def != nullptr ? def->mass : 0.0f) + world.AddedMass(c);
 	return cost * f;
 }
 
@@ -368,7 +368,7 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 	if (enemyKill) {
 		const DenseIndex::Slot slot = SlotOf(s, u);
 		const VetDef* def = cx.defs.Unit(e.unitDef);
-		float mass = (slot != DenseIndex::NONE && s.cost[slot] >= 0) ? s.cost[slot] : (def != nullptr ? def->mass : 0.0f);
+		float mass = (slot != DenseIndex::NONE && s.cost[slot] >= 0) ? s.cost[slot] : (def != nullptr ? def->mass : 0.0f) + world.AddedMass(u);   // PARITY: port 10-093
 		float progress = 0;
 		if (world.BeingBuilt(u, progress)) mass *= std::max(0.0f, std::min(1.0f, progress));     // REQ VET-001 R1
 		Pay(s, cx, u, e.team, e.attacker, mass, world);

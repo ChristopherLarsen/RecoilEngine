@@ -36,6 +36,7 @@ class EngineWorld: public CW::World {
 public:
 	CW::UnitFacts Unit(int unit) override;
 	CW::Cost UnitCost(int def) override;
+	CW::Cost AddedCost(int unit) override;
 	float Ground(float x, float z) override;
 	CW::FeatureFacts Feature(int feature) override;
 	int Make(const CW::Creation& creation) override;
