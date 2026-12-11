@@ -90,7 +90,6 @@ public:
 		rows.shortOrderMu = r.GetFloat("short_order_mu", 0);
 		rows.goalCellMu = r.GetFloat("goal_cell_mu", 0);
 		rows.restShortMu = r.GetFloat("rest_short_mu", 0);
-		rows.areaMinWorth = r.GetFloat("area_min_worth", 0);
 		const LuaTable w = t.SubTable("waypoint");
 		for (int i = 1; i <= w.GetLength(); ++i) waypoint[w.SubTable(i).GetString("name", "")] = w.SubTable(i).GetFloat("advance", 0);
 		const LuaTable a = t.SubTable("accepts");

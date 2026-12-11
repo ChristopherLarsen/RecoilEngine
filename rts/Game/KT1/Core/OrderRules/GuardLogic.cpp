@@ -176,12 +176,6 @@ bool KnownNotSeen(int32_t losBits) {
 
 bool KnownTargetInRange(float range, float distSq) { return range > 0 && distSq <= range * range; }
 
-void SortAreaFeatures(std::span<AreaFeature> features) {
-	std::sort(features.begin(), features.end(), [](const AreaFeature& a, const AreaFeature& b) {
-		return (a.distSq != b.distSq) ? a.distSq < b.distSq : a.feature < b.feature;
-	});
-}
-
 bool Still(float vx, float vz, float limit) { return vx * vx + vz * vz <= limit * limit; }
 
 bool AskReclaim(ReclaimStill& record, bool still, Step now, Step latency) {
