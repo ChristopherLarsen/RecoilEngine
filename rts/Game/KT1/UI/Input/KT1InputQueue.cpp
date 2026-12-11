@@ -57,6 +57,7 @@ protected:
 			{"action", "softstop", "softstop"},
 			{"action", "dockdamaged", "dockdamaged"},
 			{"action", "loadtransports", "load"},
+			{"action", "toggleabilities", "abilities"},
 			{"action", "ringstorage", "ringstorage"},
 			{"action", "ringfab", "ringfab"},
 			{"action", "ringpower", "ringpower"},
@@ -132,6 +133,7 @@ protected:
 		else if (name == "softstop") SoftStop();
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
+		else if (name == "abilities") ToggleAbilities();
 		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
 		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
 		else if (name == "ringpower") RingRound("PGEN", I::Ring::Perimeter);
@@ -193,6 +195,19 @@ private:
 			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
 			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});
 		}
+	}
+	// port 17-117: every switch of the selection at once; any one off turns all on, else all off
+	void ToggleAbilities() const {
+		const auto selected = M::Selection();
+		std::vector<std::pair<int, int>> switches;   // unit, order
+		bool on = false;
+		for (const int u: selected) for (const int order: {CMD_ONOFF, CMD_CLOAK}) {
+			const auto state = U::ButtonState(L, u, order);
+			if (!state) continue;
+			switches.emplace_back(u, order);
+			on = on || *state == 0.0f;
+		}
+		for (const auto& [u, order]: switches) Input::Give(L, {u}, order, {on ? 1.0f : 0.0f});
 	}
 	static std::vector<int> OwnUnits() {   // UI-151 v2 R2, R4: any own unit, not only the selection
 		auto out = U::OfTeam(M::MyTeam());
