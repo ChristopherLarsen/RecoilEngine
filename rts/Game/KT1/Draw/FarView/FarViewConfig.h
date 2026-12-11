@@ -26,8 +26,8 @@ struct FarViewConfig {
 	bool autoSwitch = true;         // DESIGN: switch by zoom
 	float rampDark[3] = {0.45f, 0.38f, 0.41f};   // DESIGN
 	float rampLight[3] = {0.80f, 0.80f, 0.68f};   // DESIGN
-	float contourStep = 0.10f;      // DESIGN: contour spacing as a share of the height range
-	float edgeGain = 16.0f;         // DESIGN: sharpness of a contour line
+	float contourStep = 0.0476f;    // DESIGN: contour spacing as a share of the height range
+	float edgeGain = 16.8f;         // DESIGN: sharpness of a contour line
 	bool drawModels = true;         // DESIGN (owner 2026-11-27; RND-005 withdrawn): the cartographic frame draws unit and feature meshes
 	bool drawFx = true;             // DESIGN: projectiles, particles and ground flashes draw in the far view
 	float fxCutoff = -1.0f;         // DESIGN: a value > 0 culls effects past this view depth
@@ -46,8 +46,8 @@ struct FarViewConfig {
 		s.Field("auto_switch", autoSwitch);
 		s.Field("ramp_dark", rampDark);
 		s.Field("ramp_light", rampLight);
-		// the double nearest 0.001, not the engine's float literal: a file may say exactly 0.001
-		s.Field("contour_step", contourStep, Data::AtLeast(static_cast<double>(1) / 1000));
+		// the double nearest 0.0098, not the engine's float literal: a file may say exactly 0.0098
+		s.Field("contour_step", contourStep, Data::AtLeast(static_cast<double>(98) / 10000));
 		s.Field("contour_edge_gain", edgeGain);
 		s.Field("draw_models", drawModels);
 		s.Field("draw_fx", drawFx);
