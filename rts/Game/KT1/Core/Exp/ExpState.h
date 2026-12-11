@@ -11,7 +11,7 @@
 
 namespace KT1::Core::Exp {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (v2: Def egg and the hatching list)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (v3: Hatch counts sink steps)
 
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_SINK_DEPTH = 21.0f;   // DESIGN: map units the egg sinks below where it finished
@@ -48,8 +48,8 @@ struct Live {
 };
 struct Hatch {   // a finished egg sinking away with its hatched unit standing beside it
 	int32_t unit = 0, spawn = 0, def = 0, team = 0;   // spawn 0: the hatched unit was not made; the egg still sinks
-	float startY = 0;
-	template<class A> void Walk(A& a) { a(unit, spawn, def, team, startY); }
+	int32_t sinkSteps = 0;   // sink steps elapsed; removal is counted, never read back from a land static's pos.y
+	template<class A> void Walk(A& a) { a(unit, spawn, def, team, sinkSteps); }
 };
 
 struct State {
@@ -66,8 +66,9 @@ struct State {
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
 	void BeginHatch(const Hatch& h);
-	void BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team, float startY);
+	void BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team);
 	void EndHatch(int32_t unit);            // out of the hatching list; absent is harmless
+	bool SinkStep(int32_t unit, int32_t stepsPerSecond);   // one sink step; true when the depth is reached and the record is removed
 	void Drop(size_t i);                    // out of the live list
 	void BuildEnded(int32_t carrier);
 	bool Leaves(int32_t def, bool removed, bool reclaimed) const;   // R7: its death leaves a remnant

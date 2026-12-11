@@ -156,7 +156,7 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 		const float3 p = u->pos;
 		CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(hatched), p.x, p.y, p.z, 0, team);
 		Doors::Param(*u, "spc_hatching", 1);
-		state.BeginHatch(id, n != nullptr ? n->id : 0, def, team, p.y);   // no hatched unit: the egg still sinks
+		state.BeginHatch(id, n != nullptr ? n->id : 0, def, team);   // no hatched unit: the egg still sinks
 		return;
 	}
 	const int32_t into = state.Of(def).pod;
@@ -261,20 +261,15 @@ void Exp::Frame(int32_t f) {
 		if (u != nullptr && carrier != nullptr) Doors::PlaceAt(*u, carrier->pos.x, carrier->pos.y, carrier->pos.z);
 	}
 	Orders();
-	// a hatched egg sinks EGG_SINK_DEPTH below where it finished at EGG_SINK_RATE, then is removed without a trace;
-	// its hatched unit stands where it was made and is left alone
+	// a hatched egg sinks EGG_SINK_DEPTH at EGG_SINK_RATE, then is removed without a trace; its hatched unit
+	// stands where it was made and is left alone. The sink is counted in Core steps, not driven from pos.y:
+	// a land building's Y is reset to the ground every update, so it can never report sink progress.
 	for (size_t i = state.hatching.size(); i-- > 0;) {
 		if (i >= state.hatching.size()) continue;
 		const EX::Hatch h = state.hatching[i];
 		CUnit* u = Doors::Unit(h.unit);
 		if (u == nullptr) { state.EndHatch(h.unit); continue; }
-		const float floor = h.startY - EX::EGG_SINK_DEPTH * MU;
-		const float y = std::max(floor, u->pos.y - EX::EGG_SINK_RATE * MU / static_cast<float>(FPS));
-		Doors::PlaceAt(*u, u->pos.x, y, u->pos.z);
-		if (y <= floor) {
-			Doors::Kill(*u, false, true);
-			state.EndHatch(h.unit);
-		}
+		if (state.SinkStep(h.unit, FPS)) Doors::Kill(*u, false, true);   // SinkStep has cleared the record
 	}
 	// port 13-026: a finished unit with spc_sink_rate goes down to the sea floor and stays there, as the original's sinking
 	// torpedo defence; stateless (its height says where it is), so nothing is saved

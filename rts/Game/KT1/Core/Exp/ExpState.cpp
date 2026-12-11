@@ -32,13 +32,22 @@ void State::BeginHatch(const Hatch& h) {
 	hatching.push_back(h);
 }
 
-void State::BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team, float startY) {
-	BeginHatch(Hatch{unit, spawn, def, team, startY});
+void State::BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team) {
+	BeginHatch(Hatch{unit, spawn, def, team, 0});
 }
 
 void State::EndHatch(int32_t unit) {
 	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
 	if (it != hatching.end()) hatching.erase(it);
+}
+
+bool State::SinkStep(int32_t unit, int32_t stepsPerSecond) {
+	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
+	if (it == hatching.end() || stepsPerSecond <= 0) return false;
+	++it->sinkSteps;
+	if (it->sinkSteps < Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, stepsPerSecond)) return false;
+	hatching.erase(it);
+	return true;
 }
 
 void State::Drop(size_t i) {
