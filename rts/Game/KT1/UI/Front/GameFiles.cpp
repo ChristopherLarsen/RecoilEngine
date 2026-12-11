@@ -16,6 +16,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
+#include <filesystem>
 
 namespace KT1::Front {
 namespace {
@@ -23,7 +25,7 @@ namespace {
 namespace F = Core::Front;
 namespace M = HudMatch;
 
-constexpr float NOTE_WAIT = 30.0f;            // KT1 lint: allow frame-literal seconds for the save's file to appear
+constexpr float NOTE_WAIT = 10.0f;            // DESIGN: seconds for the save's file to appear before it counts as failed
 constexpr float CHAIN_WAIT = 2.0f;            // DESIGN: seconds, the engine writes the save a moment later
 constexpr float LONG = 30.0f;                 // KT1 lint: allow frame-literal seconds a restart's toast stays
 constexpr float SAVED = 3.0f, PICK = 2.0f;    // DESIGN: seconds of the toasts
@@ -61,51 +63,62 @@ bool GameFiles::WriteNote(const std::string& name) {
 	return true;
 }
 
+unsigned GameFiles::Written(const std::string& file) {
+	const auto at = dataDirsAccess.LocateFile(file);
+	return FileSystem::FileExists(at) ? FileSystem::GetFileModificationTime(at) : 0;
+}
+// a save's date, and whether this version can load it
+std::string GameFiles::Detail(const File& f) {
+	if (!f.path.ends_with(SSF)) return {};
+	const std::time_t when = Written(f.path);
+	char day[32] = {};   // DESIGN: room for the date
+	if (const auto* t = std::localtime(&when); t != nullptr && when != 0) std::strftime(day, sizeof(day), "  %Y-%m-%d %H:%M", t);
+	return std::string(day) + (Fits(f) ? std::string() : "  (" + T("game.other_version") + ")");
+}
+
 void GameFiles::Update(float dt) {
 	for (auto it = notes.begin(); it != notes.end();) {
-		it->second -= dt;
-		const bool made = CFileHandler::FileExists("Saves/" + it->first + SSF, SPRING_VFS_RAW) && WriteNote(it->first);
-		if (made) host.Echo("note written for save " + it->first);
-		else if (it->second <= 0.0f) host.Echo("no note for save " + it->first + ": the save file did not appear");
-		it = made || it->second <= 0.0f ? notes.erase(it) : std::next(it);
+		it->second.left -= dt;
+		const auto now = Written("Saves/" + it->first + SSF);
+		const bool made = now != 0 && now != it->second.was && WriteNote(it->first);
+		const bool failed = !made && it->second.left <= 0.0f;
+		if (made) {
+			host.Echo("note written for save " + it->first);
+			host.Toast(T("game.saved_as", One(it->first)), SAVED);
+		} else if (failed) {
+			host.Echo("save " + it->first + " failed: the save file did not appear");
+			chain = {};   // leaving now would lose the game
+			Say("game.save_title", T("game.save_failed", One(it->first)));
+		}
+		it = made || failed ? notes.erase(it) : std::next(it);
 	}
-	if (!chain) return;
+	if (!chain || !notes.empty()) return;
 	chainLeft -= dt;
 	if (chainLeft <= 0.0f) std::exchange(chain, {})();
 }
 
 void GameFiles::Save(const std::string& name, Fn after) {
 	host.Remember("lastSave", Value(name));
+	notes[name] = {NOTE_WAIT, Written("Saves/" + name + SSF)};
 	host.Ask("save", {Value(name)});           // with the interface's own state (ui_save_state.lua)
-	notes[name] = NOTE_WAIT;
 	host.Echo("saving " + name);
-	host.Toast(T("game.saved_as", One(name)), SAVED);
 	if (!after) return;
 	chain = std::move(after);
 	chainLeft = CHAIN_WAIT;
 }
-void GameFiles::SaveDialog(Fn after) {
-	const auto check = [this] {
-		const auto* e = host.El("ig-save-name");
-		typed = e == nullptr ? std::string() : Core::HudKit::Trim(e->GetAttribute<Rml::String>("value", ""));
-		const auto why = F::Saves::Wrong(typed);
-		const char* key = why == "empty" ? "game.name_enter" : why == "long" ? "game.name_long" : why == "reserved" ? "game.name_reserved" : "game.name_chars";
-		if (auto* m = host.El("ig-save-msg")) m->SetInnerRML(why.empty() ? std::string() : TE(key));
-		return why.empty();
-	};
-	const auto save = [this, after] {
-		const auto list = Saves();
-		const bool exists = std::any_of(list.begin(), list.end(), [this](const File& f) { return F::Lower(f.name) == F::Lower(typed); });
-		if (!exists) return Save(typed, after);
-		host.Confirm(T("game.overwrite_title"), T("game.overwrite_text", One(typed)), T("game.replace"), [this, after] { Save(typed, after); });
-	};
-	Dialog d;
-	d.title = T("game.save_title");
-	d.html = "<div class=\"fe-dlg-text\">" + T("game.save_name") + "</div><input id=\"ig-save-name\" type=\"text\" maxlength=\"30\" value=\"\"/><div class=\"fe-warn\" id=\"ig-save-msg\"></div>";
-	d.buttons.push_back({.label = T("game.save"), .primary = true, .fn = save, .before = check});
-	d.buttons.push_back({.label = T("game.cancel"), .cancel = true, .fn = [this, after] { if (after) host.Echo("save cancelled: the chain is dropped"); }});
+bool GameFiles::CheckName() {
+	const auto* e = host.El("ig-save-name");
+	typed = e == nullptr ? std::string() : Core::HudKit::Trim(e->GetAttribute<Rml::String>("value", ""));
+	const auto why = F::Saves::Wrong(typed);
+	const char* key = why == "empty" ? "game.name_enter" : why == "long" ? "game.name_long" : why == "reserved" ? "game.name_reserved" : "game.name_chars";
+	if (auto* m = host.El("ig-save-msg")) m->SetInnerRML(why.empty() ? std::string() : TE(key));
+	return why.empty();
+}
+// opens a dialog that holds the name box; Enter presses its primary button
+void GameFiles::NameDialog(Dialog d, const std::string& start) {
+	d.html += "<div class=\"fe-dlg-text\">" + T("game.save_name") + "</div><input id=\"ig-save-name\" type=\"text\" maxlength=\"30\" value=\"\"/><div class=\"fe-warn\" id=\"ig-save-msg\"></div>";
 	host.Open(std::move(d));
-	host.TextInput("ig-save-name", host.Recall("lastSave").Str("skirmish"), [](const std::string&) {});
+	host.TextInput("ig-save-name", start, [](const std::string&) {});
 	auto* input = host.El("ig-save-name");
 	Listen(input, "change", [this](Rml::Event& e) {
 		if (!e.GetParameter("linebreak", false)) return;
@@ -114,13 +127,65 @@ void GameFiles::SaveDialog(Fn after) {
 	});
 	if (input != nullptr) input->Focus();
 }
+void GameFiles::SaveDialog(Fn after) {
+	saveAfter = std::move(after);
+	saveName = host.Recall("lastSave").Str("skirmish");
+	files = Saves();
+	sel = -1;
+	ShowSave();
+}
+// the saves there are: a click takes its name, and it can be deleted from here
+void GameFiles::ShowSave() {
+	saving = true;
+	if (sel >= 0 && sel < static_cast<int>(files.size())) saveName = files[sel].name;
+	const auto save = [this] {
+		const auto list = Saves();
+		const bool exists = std::any_of(list.begin(), list.end(), [this](const File& f) { return F::Lower(f.name) == F::Lower(typed); });
+		if (!exists) return Save(typed, saveAfter);
+		host.Confirm(T("game.overwrite_title"), T("game.overwrite_text", One(typed)), T("game.replace"), [this] { Save(typed, saveAfter); });
+	};
+	Dialog d;
+	d.title = T("game.save_title");
+	d.html = List("ig-sv", "game.no_saves", &GameFiles::ShowSave);
+	d.buttons.push_back({.label = T("game.save"), .primary = true, .fn = save, .before = [this] { return CheckName(); }});
+	if (!files.empty()) d.buttons.push_back({.label = T("game.delete"), .fn = [this] { Picked(&GameFiles::AskDelete); }});
+	d.buttons.push_back({.label = T("game.cancel"), .cancel = true, .fn = [this] { if (saveAfter) host.Echo("save cancelled: the chain is dropped"); }});
+	NameDialog(std::move(d), saveName);
+}
+
+void GameFiles::SaveReplayDialog() {
+	Dialog d;
+	d.title = T("game.save_replay");
+	d.buttons.push_back({.label = T("game.save"), .primary = true, .fn = [this] { KeepReplay(typed); }, .before = [this] { return CheckName(); }});
+	d.buttons.push_back({.label = T("game.cancel"), .cancel = true});
+	NameDialog(std::move(d), M::MapName().substr(0, 30));   // KT1 lint: allow frame-literal the name box's length
+}
+void GameFiles::KeepReplay(const std::string& name) {
+	if (!M::Replay()) {   // the recording is written when the match ends: the replay list shows it under this name
+		const auto demo = M::DemoName();
+		if (demo.empty()) return Say("game.save_replay", T("game.replay_failed"));
+		const Value& kept = host.Recall("replayNames");
+		Value labels = kept.IsTable() ? kept : Value::Table();
+		labels.Set(Value(demo), Value(name));
+		host.Remember("replayNames", labels);
+		host.Echo("recording " + demo + " named " + name);
+		return host.Toast(T("game.replay_named", One(name)), SAVED);
+	}
+	const std::filesystem::path from = dataDirsAccess.LocateFile(M::Config("KardashevReplayFile"));
+	std::error_code failed;
+	const auto to = from.parent_path() / (name + ".sdfz");
+	const bool made = std::filesystem::copy_file(from, to, std::filesystem::copy_options::none, failed);
+	host.Echo(std::string(made ? "replay copied as " : "replay not copied as ") + name);
+	if (!made) return Say("game.save_replay", T("game.replay_failed"));
+	host.Toast(T("game.replay_named", One(name)), SAVED);
+}
 
 std::string GameFiles::List(const char* prefix, const char* none, void (GameFiles::*show)()) {
 	std::string t = "<div class=\"fe-list\" style=\"height: 260dp;\">";
 	if (files.empty()) t += "<div class=\"fe-item dim\">" + T(none) + "</div>";
 	for (int i = 0; i < static_cast<int>(files.size()); ++i) {
 		const auto id = prefix + std::to_string(i + 1);
-		t += std::string("<div class=\"fe-item") + (i == sel ? " current" : "") + "\" id=\"" + id + "\">" + Esc(files[i].name) + "</div>";
+		t += std::string("<div class=\"fe-item") + (i == sel ? " current" : "") + "\" id=\"" + id + "\">" + Esc(files[i].name) + Esc(Detail(files[i])) + "</div>";
 		host.box.On(id, [this, i, show] {
 			sel = i;
 			host.Close();
@@ -142,6 +207,7 @@ void GameFiles::Picked(void (GameFiles::*run)(const File&)) {
 	(this->*run)(f);
 }
 void GameFiles::LoadDialog() {
+	saving = false;
 	files = Saves();
 	sel = -1;
 	ShowLoad();
@@ -174,7 +240,8 @@ void GameFiles::Delete(const File& f) {
 		const auto at = dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
 		if (FileSystem::FileExists(at)) FileSystem::DeleteFile(at);
 	}
-	LoadDialog();
+	if (saving) SaveDialog(std::move(saveAfter));
+	else LoadDialog();
 }
 void GameFiles::Load(const std::string& file) {
 	M::SetConfig("KardashevLoadedSave", file);   // ui_save_state.lua finds the interface's state beside the save through this

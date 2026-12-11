@@ -127,7 +127,7 @@ decltype(CGameServer::commandBlacklist) CGameServer::commandBlacklist{
 	"nopause", "nohelp", "cheat", "desync", "godmode", "globallos",
 	"nocost", "forcestart", "nospectatorchat", "nospecdraw",
 	"skip", "reloadcob", "reloadcegs", "devlua", "editdefs",
-	"singlestep", "spec", "specbynum"
+	"singlestep", "spec", "specbynum", "kt1eject"
 };
 
 
@@ -1880,7 +1880,11 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				if (static_cast<unsigned>(msg.GetPlayerID()) == a) {
 					const bool serverCommand = IsServerCommand(msg.GetAction().command);
 
-					if (serverCommand && players[a].isLocal) {
+					if (msg.GetAction().command == "kt1eject") {
+						// KT1: any player may vote
+						KT1EjectVote(a, msg.GetAction().extra);
+					}
+					else if (serverCommand && players[a].isLocal) {
 						// command is restricted to server but player is allowed to execute it
 						PushAction(msg.GetAction(), false);
 					}
@@ -2932,6 +2936,38 @@ void CGameServer::UpdateLoop()
 	} CATCH_SPRING_ERRORS
 }
 
+
+// KT1: a silent player is dropped once more than half of the other connected players ask for it
+void CGameServer::KT1EjectVote(int voter, const std::string& arg)
+{
+	const int target = atoi(arg.c_str());
+
+	if (arg.empty() || target < 0 || target >= int(players.size()) || players[target].isLocal)
+		return;
+
+	const GameParticipant& silent = players[target];
+	constexpr int SILENT_FRAMES = GAME_SPEED * 3; // PLACEHOLDER: as the overlay's three seconds
+
+	if (silent.myState != GameParticipant::INGAME || (serverFrameNum - silent.lastFrameResponse) < SILENT_FRAMES)
+		return;
+
+	std::vector<int> voters;
+
+	for (const GameParticipant& p: players) {
+		if (p.id != target && !p.spectator && !p.isFromDemo && p.myState == GameParticipant::INGAME)
+			voters.push_back(p.id);
+	}
+
+	const auto tally = kt1Eject.Vote(voter, target, voters);
+
+	if (!tally.counted)
+		return;
+
+	Message(spring::format("%s voted to drop %s (%d of %d)", players[voter].name.c_str(), silent.name.c_str(), tally.yes, tally.of));
+
+	if (tally.passed)
+		KickPlayer(target);
+}
 
 void CGameServer::KickPlayer(int playerNum)
 {

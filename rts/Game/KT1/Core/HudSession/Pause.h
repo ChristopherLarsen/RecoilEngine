@@ -50,7 +50,16 @@ inline float DropGrace(const std::string& option) {
 	return 60.0f;                           // PLACEHOLDER
 }
 
-struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = false, dead = false; };
+struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = false, dead = false; float load = 0.0f; };
+
+constexpr float SLOW_LOAD = 0.9f;     // PLACEHOLDER: share of a frame's time spent simulating that counts as slow
+constexpr float SLOW_PACE = 0.9f;     // PLACEHOLDER: the game runs this far under its set speed
+constexpr float SLOW_S = 5.0f;        // PLACEHOLDER: seconds of both before the overlay names the computer
+
+// what other parts of the interface ask of the overlay
+struct ConnectionAsk {
+	static inline bool open = false;       // the game menu asked for the window
+};
 struct ConnectionPage { std::string rml; int lagging = 0; std::vector<bool> canDrop; };
 
 // one peer's recent samples, oldest first: the dialog's graph and its figures (24-017)
@@ -101,7 +110,8 @@ inline std::string DesyncNotice(const std::string& who) {
 
 class Connection {
 public:
-	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace) {
+	// behind: the game is running under its set speed
+	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false) {
 		ConnectionPage page;
 		page.rml = "<div class=\"dlg-title\">Connection</div>";
 		int row = 0;
@@ -115,25 +125,37 @@ public:
 			auto& past = history[c.id];
 			if (c.active) past.Add(c.ping);
 			past.longest = std::max(past.longest, seconds);
-			page.lagging += silent;
+						const bool slow = Slow(c, now, behind && !silent);
+			page.lagging += silent || slow;
 			page.canDrop.push_back(drop);
 			const std::string state = !c.active ? "<span class=\"cn-gone\">not connected</span>"
 				: silent ? HudKit::Fmt("<span class=\"cn-lag\">silent %d s</span>", static_cast<int>(std::floor(seconds)))
+				: slow ? std::string("<span class=\"cn-lag\">slow computer</span>")
 				: HudKit::Fmt("%d ms", static_cast<int>(std::floor(c.ping * 1000.0f)));   // DESIGN: milliseconds
 			page.rml += "<div class=\"cn-row\"><span class=\"cn-name\">" + HudKit::Esc(c.name) + (c.dead ? " (defeated)" : "")
 				+ "</span><span class=\"cn-state\">" + state + "</span>"
-				+ (c.active ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\">Drop</span>", drop ? "" : " disabled", row) : std::string()) + "</div>" + past.Rml();
+				+ (c.active ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\">Vote to drop</span>", drop ? "" : " disabled", row) : std::string()) + "</div>" + past.Rml();
 		}
 		return page;
 	}
 	void Clear() {
 		since.clear();
 		history.clear();
+		slowSince.clear();
 	}
 
 private:
+	bool Slow(const Client& c, float now, bool behind) {
+		if (!behind || !c.active || c.load < SLOW_LOAD) {
+			slowSince.erase(c.id);
+			return false;
+		}
+		return now - slowSince.try_emplace(c.id, now).first->second >= SLOW_S;
+	}
+
 	std::map<int, float> since;       // player -> first seen silent
 	std::map<int, PingHistory> history;
+	std::map<int, float> slowSince;   // player -> first seen holding the game back
 };
 
 } // namespace KT1::Core::HudSession

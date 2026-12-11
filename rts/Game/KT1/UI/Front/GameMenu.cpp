@@ -8,6 +8,7 @@
 
 #include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 // KT1 lint: allow draw-sim-include the game's name, fixed before the match
 #include "Sim/Misc/ModInfo.h"
@@ -199,6 +200,8 @@ void GameMenu::Open(int recallVote) {
 		items.push_back({"game.save_title", [this] { files.SaveDialog({}); }, false, ended});
 		items.push_back({"game.load_title", [this] { files.LoadDialog(); }});
 	}
+	if (several) items.push_back({"game.connection", [] { Core::HudSession::ConnectionAsk::open = true; }});
+	items.push_back({"game.save_replay", [this] { files.SaveReplayDialog(); }, false, replay ? M::Config("KardashevReplayFile").empty() : M::DemoName().empty()});
 	if (replay) {
 		items.push_back({"game.load_replay", [this] { files.ReplayDialog(); }});
 		items.push_back({"game.restart_replay", [this] {

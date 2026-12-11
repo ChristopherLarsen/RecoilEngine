@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "Game/GameData.h"
+// KT1 lint: allow stock-includes-kt1 the server holds the eject votes
+#include "Game/KT1/Core/HudSession/Eject.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
 #include "System/float3.h"
@@ -294,7 +296,10 @@ private:
 
 
 	/// If the server receives a command, it will forward it to clients if it is not in this set
-	static std::array<std::string, 26> commandBlacklist;
+	static std::array<std::string, 27> commandBlacklist;
+
+	void KT1EjectVote(int voter, const std::string& arg);
+	KT1::Core::HudSession::EjectVotes kt1Eject;
 
 	std::unique_ptr<netcode::UDPListener> udpListener;
 	std::unique_ptr<CDemoReader> demoReader;

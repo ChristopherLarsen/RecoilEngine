@@ -16,6 +16,8 @@
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Map/MapInfo.h"
+#include "Net/Protocol/NetProtocol.h"
+#include "System/LoadSave/DemoRecorder.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
@@ -50,6 +52,7 @@ HudPlayer Of(int id, const CPlayer& player) {
 	out.active = player.active;
 	out.spectator = player.spectator;
 	out.ping = player.ping * 0.001f;   // DESIGN: the engine's milliseconds in seconds, as GetPlayerInfo
+	out.load = player.cpuUsage;
 	return out;
 }
 
@@ -120,6 +123,12 @@ float FramesPerSecond() { return GAME_SPEED; }
 float Seconds() { return gs->GetLuaSimFrame() * INV_GAME_SPEED; }
 bool Allied(int a, int b) { return teamHandler.AlliedTeams(a, b); }
 std::string MapName() { return mapInfo->map.name; }
+std::string DemoName() {
+	auto* recorder = clientNet == nullptr ? nullptr : clientNet->GetDemoRecorder();
+	if (recorder == nullptr) return {};
+	const auto& path = recorder->GetName();
+	return path.substr(path.find_last_of("/\\") + 1);
+}
 
 HudKit::Value GameParam(const char* key) {
 	return Param(CSplitLuaHandle::GetGameParams(), key, LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK);

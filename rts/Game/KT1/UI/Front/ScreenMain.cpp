@@ -3,6 +3,7 @@
 // (code/LuaUI/frontend/screens/main.lua, credits.lua, tutorial.lua, showcase.lua).
 
 #include "FrontScreens.h"
+#include "GameFiles.h"
 
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/UI/HudHost/HudProfile.h"
@@ -16,7 +17,7 @@ namespace F = Core::Front;
 
 // an entry's button; its strings are main.<word> and main.<word>_help
 struct Entry { const char* id; const char* word; const char* target; };
-constexpr Entry ENTRIES[] = {{"mm-skirmish", "skirmish", "skirmish"}, {"mm-multi", "multiplayer", "lobby"}, {"mm-replays", "replays", "replays"},
+constexpr Entry ENTRIES[] = {{"mm-skirmish", "skirmish", "skirmish"}, {"mm-multi", "multiplayer", "lobby"}, {"mm-load", "load", "load"}, {"mm-replays", "replays", "replays"},
 	{"mm-tutorial", "tutorial", "tutorial"}, {"mm-showcase", "showcase", "showcase"}, {"mm-options", "options", "options"},
 	{"mm-credits", "credits", "credits"}, {"mm-quit", "quit", "quit"}};
 constexpr int COUNT = static_cast<int>(std::size(ENTRIES));
@@ -35,7 +36,7 @@ std::string FirstSide(const Host& host) {
 
 class Main final: public Screen {
 public:
-	explicit Main(Host& h): host(h), th(h) {}
+	explicit Main(Host& h): host(h), th(h), files(h) {}
 
 	void Enter() override {
 		th.rerender = [this] { Render(); };
@@ -44,8 +45,9 @@ public:
 		OfferTutorial();
 	}
 	// the first run opens once the HUD's profile is there, which is after the first render
-	void Update(float) override {
+	void Update(float dt) override {
 		th.Update();
+		files.Update(dt);
 		if (!armed || host.DialogOpen()) return;
 		armed = false;
 		if (!FirstRunDone(host)) host.Go("firstrun");
@@ -80,6 +82,7 @@ private:
 		if (target == "tutorial") host.Confirm(T("tut.menu.title"), T("tut.menu.confirm"), T("tut.menu.start"), [this] { StartTutorial(host); });
 		else if (target == "showcase") StartShowcase(host);
 		else if (target == "quit") Leave();
+		else if (target == "load") files.LoadDialog();
 		else host.Go(target);
 	}
 	// Quit asks, unless the player turned the question off
@@ -151,6 +154,7 @@ private:
 
 	Host& host;
 	Theme th;
+	GameFiles files;
 	bool offered = false, armed = true;
 };
 

@@ -16,13 +16,21 @@ public:
 	void SaveDialog(Fn after);          // after: once the save is made; a cancelled save drops it
 	void LoadDialog();
 	void ReplayDialog();
+	void SaveReplayDialog();            // watching: a named copy; playing: a name for this match's recording
 	bool RestartReplay(int seconds, bool paused);   // seconds: fast-forward to them, below 0: from the start
 	void Save(const std::string& name, Fn after = {});
 	void Load(const std::string& file);
 
 private:
 	struct File { std::string path, name; };
+	struct Pending { float left = 0.0f; unsigned was = 0; };   // was: the file's time before this save
 	static std::vector<File> Saves();
+	static unsigned Written(const std::string& file);
+	static std::string Detail(const File& f);
+	void ShowSave();
+	bool CheckName();
+	void NameDialog(Dialog d, const std::string& start);
+	void KeepReplay(const std::string& name);
 	static bool Fits(const File& f);
 	static bool WriteNote(const std::string& name);
 	std::string List(const char* prefix, const char* none, void (GameFiles::*show)());
@@ -36,7 +44,10 @@ private:
 	void Say(const char* title, const std::string& text);
 
 	Host& host;
-	std::map<std::string, float> notes;  // the saves whose file is awaited: seconds left
+	std::map<std::string, Pending> notes;  // the saves whose file is awaited
+	Fn saveAfter;
+	std::string saveName;
+	bool saving = false;                 // the list on screen is the save dialog's
 	Fn chain;
 	float chainLeft = 0.0f;
 	std::vector<File> files;

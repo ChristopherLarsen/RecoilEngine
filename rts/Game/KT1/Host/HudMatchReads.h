@@ -20,6 +20,7 @@ struct HudPlayer {
 	std::string name;
 	bool active = false, spectator = false;
 	float ping = 0.0f;               // seconds
+	float load = 0.0f;    // its share of frame time spent simulating, 0..1
 };
 
 namespace HudMatch {
@@ -42,6 +43,7 @@ namespace HudMatch {
 	float Seconds();                                // Spring.GetGameSeconds
 	bool Allied(int a, int b);
 	std::string MapName();
+	std::string DemoName();   // this match's recording, without folders; empty when none is made
 	HudKit::Value GameParam(const char* key);       // Spring.GetGameRulesParam
 	HudKit::Value TeamParam(lua_State* L, int team, const std::string& key);
 	float Float(const HudKit::Value& value, float def);

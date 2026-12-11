@@ -40,6 +40,7 @@ protected:
 	}
 	void Taken() override {
 		lastRml.reset();
+		S::ConnectionAsk::open = false;
 		Refresh();
 	}
 	void Update(float dt) override {
@@ -125,18 +126,21 @@ private:
 		for (const auto& p: HudMatch::Players()) {
 			if (p.id == HudMatch::MyPlayer() || p.spectator) continue;
 			const auto army = HudMatch::Army(p.team);
-			out.push_back({p.id, p.name, p.ping, p.active, army && army->dead});
+			out.push_back({p.id, p.name, p.ping, p.active, army && army->dead, p.load});
 		}
 		return out;
 	}
 
 	void Refresh() {
 		clients = Clients();
-		auto page = connection.Render(clients, HudKit::Now(), S::DropGrace(HudMatch::ModOption("drop_grace")));
+		const bool behind = !HudMatch::Paused() && HudMatch::ActualSpeed() < HudMatch::WantedSpeed() * S::SLOW_PACE;
+		auto page = connection.Render(clients, HudKit::Now(), S::DropGrace(HudMatch::ModOption("drop_grace")), behind);
 		if (!desync.empty()) page.rml += S::DesyncNotice(desync);
-		const bool want = page.lagging > 0 || !desync.empty();
+		const bool asked = S::ConnectionAsk::open;
+		const bool want = page.lagging > 0 || !desync.empty() || asked;
+		if (asked) page.rml += "<div class=\"cn-row\"><span class=\"ksmall\" id=\"cn-close\">Close</span></div>";
 		canDrop = std::move(page.canDrop);
-		if (want && !shown) LOG("[HUD] connection overlay opened: %d client(s) silent", page.lagging);
+		if (want && !shown) LOG("[HUD] connection overlay opened: %d client(s) silent or slow", page.lagging);
 		shown = want;
 		HudKit::Class("connection", "hidden", !want);
 		if (!want || (lastRml && *lastRml == page.rml)) return;
@@ -146,11 +150,15 @@ private:
 			desync.clear();
 			Refresh();
 		});
+		if (asked) OnClick("cn-close", [this] {
+			S::ConnectionAsk::open = false;
+			Refresh();
+		});
 		for (size_t i = 0; i < clients.size(); ++i) {
 			OnClick("cn-drop-" + std::to_string(i + 1), [this, i] {
 				if (i >= clients.size() || !canDrop[i]) return;
-				Command("kickbynum " + std::to_string(clients[i].id));
-				LOG("[HUD] drop requested for %s", clients[i].name.c_str());
+				Command("kt1eject " + std::to_string(clients[i].id));
+				LOG("[HUD] vote to drop %s", clients[i].name.c_str());
 			});
 		}
 	}
