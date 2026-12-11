@@ -77,6 +77,8 @@ private:
 		int gunKick = -1;
 		KickDef kick;
 		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
+		int yaw2 = -1;                   // port 06-113: a second yaw joint above the gun's (e.g. a torso), turned first
+		float yaw2Rate = 0, yaw2Range = 0;
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
 		float rangeMin = 0;              // elmos
@@ -158,6 +160,7 @@ private:
 	bool AimIdle() const;
 	float NextSleep(int frame);
 	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
+	void TurnYaw(const WeaponDef& w, float yaw);   // port 06-113
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch) const;   // frames to wait; 0: ready
 	void PollAims(int frame);
 	void MuzzleEffect(const WeaponDef& w);

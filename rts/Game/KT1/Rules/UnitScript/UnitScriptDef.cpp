@@ -245,6 +245,18 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		constexpr float TURN = 360, HALF_TURN = 180, QUARTER = 90, TOLERANCE = 2, MU = 8;   // PARITY: m3_unit.lua defaults; map units to elmos
 		w.yawRate = Rad(Param(cp, "yaw_rate", TURN));
 		w.yawRange = Rad(Param(cp, "yaw_range", HALF_TURN));
+		// port 06-113: dual yaw aiming. A weapon with dual_yaw_range turns the piece dual_yaw_piece (its own limits and rate)
+		// and its own yaw piece for the rest; a model without that piece gets the wider arc on its one yaw piece
+		if (const float dual = Param(cp, "dual_yaw_range", -1); dual >= 0) {
+			w.yaw2Range = Rad(dual);
+			w.yaw2Rate = Rad(Param(cp, "dual_yaw_rate", Param(cp, "yaw_rate", TURN)));
+			const auto piece = cp.find("dual_yaw_piece");
+			w.yaw2 = piece != cp.end() ? in.P(piece->second) : -1;
+			if (w.yaw2 < 0) {
+				w.yawRange = std::min(w.yawRange + w.yaw2Range, Rad(HALF_TURN));
+				w.yaw2Range = 0;
+			}
+		}
 		w.pitchRate = Rad(Param(cp, "pitch_rate", TURN));
 		w.pitchRange = Rad(Param(cp, "pitch_range", QUARTER));
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
