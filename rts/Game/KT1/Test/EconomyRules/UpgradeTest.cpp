@@ -16,7 +16,7 @@ namespace {
 using namespace KT1::Core::EconomyRules;
 using namespace KT1::Core::EconomyRules::Upgrade;
 
-enum Defs { MEX1, MEX2, MEX3, PLANT, LOST, TUNE, BUILDER, PLAIN, DEFS };
+enum Defs { MEX1, MEX2, MEX3, PLANT, LOST, TUNE, BUILDER, PLAIN, SONAR1, SONAR2, SONARSHIP, DEFS };
 constexpr int UP = 100;
 constexpr int ENH = 101;
 constexpr int WAIT = 5;
@@ -48,6 +48,17 @@ std::vector<DefInput> Inputs() {
 	d[BUILDER].buildDistance = 20;
 	d[PLAIN].name = "plain";
 	d[PLAIN].enhanceWork = 0.0f;
+	d[SONAR1].name = "sonar1";
+	d[SONAR1].upgradeTo = "sonar2";
+	d[SONAR2].name = "sonar2";
+	d[SONAR2].upgradeTo = "sonarship";
+	d[SONAR2].buildTime = 819;
+	d[SONAR2].metal = 315;
+	d[SONAR2].energy = 7560;
+	d[SONARSHIP].name = "sonarship";
+	d[SONARSHIP].buildTime = 1260;
+	d[SONARSHIP].metal = 1050;
+	d[SONARSHIP].energy = 12600;
 	return d;
 }
 
@@ -379,5 +390,71 @@ KT1_CASE("ECOR-UP-AFTER", "the chain goes on until the named step or the end; an
 	KT1_CHECK(!up.After(4, NONE, Kind::Upgrade, std::nullopt, w) && !up.After(1, NONE, Kind::Enhance, std::nullopt, w));
 	KT1_CHECK(w.did.empty());
 	up.Reset(Values(), Inputs());
+	KT1_CHECK(up.Count() == 0);
+}
+
+KT1_CASE("ECOR-UP-SONAR", "a finished T2 sonar starts the mobile ship upgrade at the ship's full cost; an unfinished one refuses") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	up.Created(1, SONAR2, w);
+	KT1_CHECK(w.Take({"button 1 100 U ua to sonarship"}));
+	w.units[1] = {SONAR2, 0, 0.5f};
+	Answer a = up.Command(1, SONAR2, UP, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::Unfinished && up.Count() == 0 && w.did.empty());
+	KT1_CHECK(std::string(Reason(a.refusal)) == "upgrade_unfinished");
+	w.units[1].built = 1;
+	a = up.Command(1, SONAR2, UP, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Count() == 1);
+	KT1_CHECK(w.Take({"started 1 10 1260 1050 12600", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	const Task* t = up.Find(1);
+	KT1_CHECK(t != nullptr && t->kind == Kind::Upgrade && t->target == SONARSHIP && t->work == 1260 && t->m == 1050 &&
+		t->e == 12600 && t->progress == 0 && !t->chainTo);
+}
+
+KT1_CASE("ECOR-UP-SONAR-CHAIN", "a T1 sonar ordered to the ship chains through the T2 sonar to the ship, and the ship ends the chain") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {SONAR1};
+	w.units[2] = {SONAR2};
+	w.units[3] = {SONARSHIP};
+	up.Command(1, SONAR1, UP, false, false, static_cast<float>(SONARSHIP), w);
+	KT1_CHECK(up.Find(1) != nullptr && up.Find(1)->target == SONAR2 && up.Find(1)->chainTo &&
+		*up.Find(1)->chainTo == static_cast<float>(SONARSHIP));
+	const Granted first = up.Grant(1, up.Find(1)->serial, 1.0f, 1.0f, w);
+	KT1_CHECK(first.live && first.done && first.task.target == SONAR2 && first.task.chainTo &&
+		*first.task.chainTo == static_cast<float>(SONARSHIP));
+	w.did.clear();
+	KT1_CHECK(!up.After(1, 2, Kind::Upgrade, first.task.chainTo, w));
+	const Task* t = up.Find(2);
+	KT1_CHECK(t != nullptr && t->target == SONARSHIP && t->work == 1260 && t->m == 1050 && t->e == 12600 &&
+		t->chainTo && *t->chainTo == static_cast<float>(SONARSHIP));
+	KT1_CHECK(w.Take({"started 2 10 1260 1050 12600", "state 2 0 2", "suspend 2 1", "state 2 1 0", "chained 2 10"}));
+	const Granted second = up.Grant(2, t->serial, 1.0f, 1.0f, w);
+	KT1_CHECK(second.live && second.done && second.task.target == SONARSHIP);
+	w.did.clear();
+	KT1_CHECK(!up.After(2, 3, Kind::Upgrade, second.task.chainTo, w) && up.Count() == 0 && w.did.empty());
+}
+
+KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of the ship's work; cancelling at half refunds half the ship's cost") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {SONAR2, 4};
+	Cost c;
+	KT1_CHECK(!up.CostOf(1, 126, std::nullopt, w, c));
+	up.Command(1, SONAR2, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.CostOf(1, 126, std::nullopt, w, c));
+	const float part = 126.0f / 1260.0f / 10.0f;
+	KT1_CHECK(c.team == 4 && c.part == part && c.m == 1050 * part && c.e == 12600 * part &&
+		c.serial == up.Find(1)->serial);
+	up.Grant(1, up.Find(1)->serial, 0.5f, 1.0f, w);
+	w.storage[0] = 10000;
+	w.storage[1] = 20000;
+	w.did.clear();
+	Answer a = up.Command(1, SONAR2, STOP, false, false, std::nullopt, w);
+	KT1_CHECK(a.allowed && a.refund && a.refund->team == 4 && a.refund->m == 525 && a.refund->e == 6300);
+	KT1_CHECK(w.Take({"store 4 0 535", "store 4 1 6320", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Count() == 0);
 }
