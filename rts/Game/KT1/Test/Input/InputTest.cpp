@@ -275,3 +275,16 @@ KT1_CASE("CAM-PARITY-C7", "a half turn turns back to north in 0.45-0.6 s") {
 	RevertStep(h2, e2, 1.0f, dt, 5.95f, 0.098f);
 	KT1_CHECK(h2 > -2.79f && h2 < -2.6f);
 }
+
+KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier, a tie the lowest id") {
+	namespace I = KT1::Core::Input;
+	const auto member = [](int id, int tier, bool engineer) {
+		I::Member m;
+		m.id = id;
+		m.kind.tier = tier;
+		m.kind.engineer = engineer;
+		return m;
+	};
+	KT1_CHECK(!I::LeadEngineer({member(1, 3, false)}));
+	KT1_CHECK(I::LeadEngineer({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)}) == 7);
+}

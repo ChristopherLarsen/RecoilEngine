@@ -5,6 +5,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
@@ -46,6 +47,7 @@ protected:
 			{"action", "distributeorders", "distribute"},
 			{"action", "distributeorders_add", "distribute", {"=add"}},
 			{"action", "killselected", "kill"},
+			{"action", "assisthighest", "assist"},
 			{"callin", "MousePress", "press", {"hudOrderLines.QueueKey"}},
 			{"callin", "MouseMove", "move"},
 			{"callin", "MouseRelease", "release"},
@@ -89,6 +91,7 @@ protected:
 		else if (name == "copy") Copy(ArgBool(0));
 		else if (name == "distribute") Distribute(ArgBool(0));
 		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
+		else if (name == "assist") AssistHighest();
 		return 0;
 	}
 
@@ -100,6 +103,17 @@ private:
 		I::Queue out;
 		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params)});
 		return out;
+	}
+	// port 10-015: the other selected engineers get a guard order on the highest-tier one
+	void AssistHighest() const {
+		I::Members seen;
+		for (const int u: M::Selection())
+			if (const auto* d = U::Of(L, u)) seen.push_back({u, 0.0f, 0.0f, I::KindOf(*d, {Input::CanAssist(d->id)})});
+		const auto lead = I::LeadEngineer(seen);
+		if (!lead) return;
+		std::vector<int> others;
+		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead) others.push_back(m.id);
+		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
 	}
 	static std::vector<int> OwnUnits() {   // UI-151 v2 R2, R4: any own unit, not only the selection
 		auto out = U::OfTeam(M::MyTeam());
