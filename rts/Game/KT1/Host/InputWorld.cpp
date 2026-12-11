@@ -25,6 +25,21 @@ namespace KT1::Input {
 static const CUnit* Unit(int id) { return unitHandler.GetUnit(id); }
 static bool InSight(const CUnit* u) { return u != nullptr && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0); }
 
+bool CanAttack(int unit, int target) {
+	const CUnit* u = Unit(unit);
+	const CUnit* t = Unit(target);
+	if (u == nullptr || !InSight(t)) return true;                  // unknown: do not refuse
+	const UnitDef* d = u->unitDef;
+	if (d->canKamikaze) return true;
+	const bool fixed = !d->canmove && !d->canfly;
+	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
+		const auto& w = d->GetWeapon(i);
+		if (w.def == nullptr || w.def->isShield || w.def->interceptor > 0 || (w.onlyTargetCat & t->category) == 0) continue;
+		if (!fixed || u->pos.distance2D(t->pos) <= w.def->range + t->radius) return true;
+	}
+	return false;
+}
+
 std::vector<Core::Input::RangeWeapon> RangesOf(int id) {
 	std::vector<Core::Input::RangeWeapon> out;
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
