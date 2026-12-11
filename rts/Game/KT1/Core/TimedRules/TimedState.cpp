@@ -413,16 +413,17 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 		const float len = std::sqrt(v[0] * v[0] + v[2] * v[2]);   // moving: len > 0
 		const float off = static_cast<float>(side) * 0.6f * ud.footfallRadiusElmos;   // DESIGN: the foot beside the body
 		const float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
+		if (!world.DamageActive()) continue;   // DamageApi answers the neutral 1.0 while its rule is off, which would silently break the Experimental armour immunity (§2): the footfall stands down with Damage instead
 		const int32_t team = world.UnitTeam(u);
 		list.clear();
-		world.UnitsInSphere(foot, ud.footfallRadiusElmos, list);
+		world.UnitsInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, list);   // XZ candidates by base position: a sphere query pre-filters by mid-position height and would drop the victim under the foot
 		std::sort(list.begin(), list.end());
 		const float r2 = ud.footfallRadiusElmos * ud.footfallRadiusElmos;
 		for (int32_t victim : list) {
 			if (victim == u || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
 			if (!Enemy(team, victim, world)) continue;   // DamageFriendly=false: allies spared, neutral counts as an enemy
-			float m[3];
-			if (!world.MidPosition(victim, m) || Dist2(m, foot) > r2) continue;   // 3-D, the edge inside, no falloff
+			float b[3];
+			if (!world.Position(victim, b) || Dist2(b, foot) > r2) continue;   // the victim's base Position against the foot (the original DamageArea's GetPosition, as RunCrush), the edge inside, no falloff; MidPosition is the unit's centre, a radius above its base, and the 8.4-elmo footfall sphere would miss a ground victim under the foot on that alone
 			const float damage = ud.footfallAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
 			if (damage > 0) world.DamageUnit(victim, damage, u);
 		}

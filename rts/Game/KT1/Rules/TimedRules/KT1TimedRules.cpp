@@ -150,7 +150,7 @@ public:
 	}
 	void UnitsInCylinder(float px, float pz, float r, std::vector<int32_t>& out) override {
 		Query(px, pz, r);
-		for (const CUnit* x : scratch) if (!Fakes::Is(x) && x->midPos.SqDistance2D(float3(px, 0.0f, pz)) <= r * r) out.push_back(x->id);
+		for (const CUnit* x : scratch) if (!Fakes::Is(x) && x->pos.SqDistance2D(float3(px, 0.0f, pz)) <= r * r) out.push_back(x->id);   // base XZ, not midPos: the core rechecks the base Position, and the centre's height must not pre-filter a victim out
 	}
 	// Spring.SetUnitHealth(u, { paralyze = damage })
 	void SetParalyze(int32_t u, float damage) override {
@@ -171,7 +171,8 @@ public:
 		CUnit* x = U(u);
 		if (x != nullptr) Doors::Damage(*x, damage, U(attacker));
 	}
-	float ArmourMult(int32_t unitDef, const char* damageType) override { return Damage::ArmourMult(unitDef, damageType); }
+	bool DamageActive() override { return Damage::Active(); }
+	float ArmourMult(int32_t unitDef, const char* damageType) override { return Damage::ArmourMult(unitDef, damageType); }   // only reached while DamageActive: while the Damage rule is off DamageApi answers the neutral 1.0, and RunFootfall stands down instead of using it
 	bool StunParam(int32_t u) override {
 		const CUnit* x = U(u);
 		if (x == nullptr) return false;

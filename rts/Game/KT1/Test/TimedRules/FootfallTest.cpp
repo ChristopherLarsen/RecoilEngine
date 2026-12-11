@@ -24,6 +24,7 @@ struct FakeUnit {
 	int32_t def = PLAIN, team = 0;
 	float hp = 100, maxHp = 100;
 	float pos[3] = {};
+	float midDy = 0;                          // MidPosition above Position (a tall unit's centre sits its radius up)
 	float vel[3] = {};
 	float radius = 10;
 	bool dead = false, neutral = false, air = false, order = false, stunParam = false;
@@ -36,6 +37,7 @@ struct FakeWorld : TimedWorld {
 	std::vector<Dam> damaged;
 	std::map<int32_t, float> armour;          // by unit def; unlisted counts 1
 	std::vector<std::string> armourTypes;     // every damage type asked about
+	bool damageLive = true;                   // the Damage rule is live (DamageActive)
 	TimedState* state = nullptr;
 
 	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
@@ -46,18 +48,18 @@ struct FakeWorld : TimedWorld {
 	bool Neutral(int32_t u) override { return units.count(u) && units[u].neutral; }
 	bool Health(int32_t u, float& h, float& m) override { if (!units.count(u)) return false; h = units[u].hp; m = units[u].maxHp; return true; }
 	bool Position(int32_t u, float (&p)[3]) override { if (!units.count(u)) return false; for (int i = 0; i < 3; ++i) p[i] = units[u].pos[i]; return true; }
-	bool MidPosition(int32_t u, float (&p)[3]) override { return Position(u, p); }
+	bool MidPosition(int32_t u, float (&p)[3]) override { if (!units.count(u)) return false; for (int i = 0; i < 3; ++i) p[i] = units[u].pos[i]; p[1] += units[u].midDy; return true; }
 	bool Velocity(int32_t u, float (&v)[3]) override { if (!units.count(u)) return false; for (int i = 0; i < 3; ++i) v[i] = units[u].vel[i]; return true; }
 	float Radius(int32_t u) override { return units.count(u) ? units[u].radius : 0; }
 	bool InAirLayer(int32_t u) override { return units.count(u) && units[u].air; }
 	bool HasOrder(int32_t u) override { return units.count(u) && units[u].order; }
-	void UnitsInSphere(const float (&p)[3], float r, std::vector<int32_t>& out) override {
+	void UnitsInSphere(const float (&p)[3], float r, std::vector<int32_t>& out) override {   // as the engine's: by MidPosition, height included
 		for (auto it = units.rbegin(); it != units.rend(); ++it) {   // descending: the core must sort
-			const float dx = it->second.pos[0] - p[0], dy = it->second.pos[1] - p[1], dz = it->second.pos[2] - p[2];
+			const float dx = it->second.pos[0] - p[0], dy = it->second.pos[1] + it->second.midDy - p[1], dz = it->second.pos[2] - p[2];
 			if (dx * dx + dy * dy + dz * dz <= r * r) out.push_back(it->first);
 		}
 	}
-	void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) override {
+	void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) override {   // as the engine's after the fix: base XZ, height not pre-filtered
 		for (auto& [id, u] : units) { const float dx = u.pos[0] - x, dz = u.pos[2] - z; if (dx * dx + dz * dz <= r * r) out.push_back(id); }
 	}
 	void SetParalyze(int32_t u, float d) override { paralyze[u] = d; }
@@ -67,6 +69,7 @@ struct FakeWorld : TimedWorld {
 		(void)a;
 	}
 	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
+	bool DamageActive() override { return damageLive; }
 	float ArmourMult(int32_t def, const char* type) override {
 		armourTypes.push_back(type != nullptr ? type : "");
 		const auto it = armour.find(def);
@@ -214,6 +217,44 @@ KT1_CASE("TMR-FOOTFALL-3", "a walker that is no footfaller never fires, and a de
 	f.MoveTo(1, 30, step);
 	KT1_CHECK_EQ(Hits(f.world, 4), 1);       // never again
 	KT1_CHECK_EQ(Hits(f.world, 3), 0);
+}
+
+KT1_CASE("TMR-FOOTFALL-4", "a victim whose MidPosition sits far above its base Position is hit at the foot (the test is the base Position, as the original DamageArea's GetPosition), while a base raised above the foot is outside the radius") {
+	Fixture f;
+	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;
+	f.Add(1, w);
+	FakeUnit tall = At(10, -6, 2); tall.midDy = 80; f.Add(2, tall);   // centre 80 up: outside any 10-elmo sphere about the foot, its base under it
+	FakeUnit raised = At(10, -6, 2); raised.pos[1] = 11; f.Add(3, raised);   // base 11 above the foot: outside the radius in base 3-D
+	int32_t step = 0;
+	f.Run(step);                             // first sight: seeds, no footfall
+	f.MoveTo(1, 10, step);                   // the foot lands at (10, -6)
+	KT1_CHECK_EQ(Hits(f.world, 2), 1);
+	KT1_CHECK_EQ(Hits(f.world, 3), 0);
+	KT1_CHECK_EQ(static_cast<int>(f.world.damaged.size()), 1);
+	KT1_CHECK(std::fabs(f.world.damaged[0].damage - 100.0f) < 1e-6f);
+}
+
+KT1_CASE("TMR-FOOTFALL-5", "while the Damage rule is not live the footfall stands down: no damage and no armour lookup (DamageApi would answer the neutral 1.0 and break the Experimental immunity); live again, the next foot hits") {
+	Fixture f;
+	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;
+	f.Add(1, w);
+	f.Add(2, At(10, -6, 2));                 // under the first foot (side -)
+	f.Add(3, At(20, 6, 2));                  // under the second foot (side +)
+	f.Add(4, At(10, -6, 2, EXPERIMENTAL));   // Experimental armour, also under the first foot
+	f.world.armour[EXPERIMENTAL] = 0.0f;
+	f.world.damageLive = false;
+	int32_t step = 0;
+	f.Run(step);                             // first sight: seeds, no footfall
+	f.MoveTo(1, 10, step);                   // the first foot lands, but Damage is off: nothing, and ArmourMult is never consulted
+	KT1_CHECK(f.world.damaged.empty());
+	KT1_CHECK(f.world.armourTypes.empty());
+	f.world.damageLive = true;
+	f.MoveTo(1, 20, step);                   // the other foot now, Damage live again
+	KT1_CHECK_EQ(Hits(f.world, 3), 1);
+	KT1_CHECK_EQ(Hits(f.world, 2), 0);       // its foot passed while gated
+	KT1_CHECK_EQ(static_cast<int>(f.world.damaged.size()), 1);
+	KT1_CHECK(!f.world.armourTypes.empty());
+	KT1_CHECK(f.world.armourTypes.back() == "ExperimentalFootfall");
 }
 
 KT1_CASE("TMR-FOOTFALL-SAVE", "a save keeps the footfallers list only: the last position, travel and side reset, so the first sight after a load seeds without firing") {

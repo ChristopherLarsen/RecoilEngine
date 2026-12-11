@@ -70,6 +70,7 @@ struct FakeWorld : TimedWorld {
 	struct Dam { int32_t unit; float damage; int32_t attacker; };
 	std::vector<Dam> damaged;
 	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
+	bool DamageActive() override { return true; }
 	float ArmourMult(int32_t, const char*) override { return 1.0f; }
 	bool StunParam(int32_t u) override { return units.count(u) && units[u].stunParam; }
 	void WriteStunParam(int32_t u, bool on) override { if (units.count(u)) units[u].stunParam = on; }
