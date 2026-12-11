@@ -24,6 +24,7 @@ public:
 	virtual bool Active(UnitId unit) const = 0;            // the unit's toggle
 	virtual int32_t Team(UnitId unit) const = 0;           // below 0: gone
 	virtual bool Free(int32_t team) const = 0;             // a fixed-time army (dev): pays nothing
+	virtual float IncomeScale(int32_t) const { return 1; } // the army's handicap: times what its producers make
 	virtual Amounts Stored(int32_t team) const = 0;
 	virtual Amounts Storage(int32_t team) const = 0;
 };

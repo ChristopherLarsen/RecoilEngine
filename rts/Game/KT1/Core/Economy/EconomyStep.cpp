@@ -76,8 +76,9 @@ void EconomyStep::OpenIncome(const World& world) {
 		const int32_t team = world.Team(unit);
 		if (team < 0 || !ledger.Produces(unit)) continue;
 		const Amounts booked = ledger.Booked(unit);
-		settlement.AddIncome(team, MASS, booked.m / values.settlesPerSecond);
-		settlement.AddIncome(team, ENERGY, booked.e / values.settlesPerSecond);
+		const float scale = world.IncomeScale(team);
+		settlement.AddIncome(team, MASS, booked.m * scale / values.settlesPerSecond);
+		settlement.AddIncome(team, ENERGY, booked.e * scale / values.settlesPerSecond);
 		++ledger.At(unit).booked;
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
@@ -209,7 +210,7 @@ float EconomyStep::Income(int32_t team, Resource res, const World& world) const 
 		const Amounts booked = ledger.Booked(unit);
 		sum = sum + (res == MASS ? booked.m : booked.e);
 	}
-	return sum;
+	return sum * world.IncomeScale(team);
 }
 
 float EconomyStep::PowerFraction(int32_t team) const {

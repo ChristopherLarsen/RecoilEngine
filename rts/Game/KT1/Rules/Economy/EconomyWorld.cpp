@@ -38,6 +38,19 @@ void SetParam(CTeam& team, const char* name, float value) {
 
 int Radius(float range) { return std::clamp(static_cast<int>(range), 0, MAX_UNIT_SENSOR_RADIUS); }
 
+// the engine's team statistics, which the score and end screens read: one settle's worth
+void AddStats(CTeam& team, const CE::Army& a) {
+	TeamStatistics& s = team.GetCurrentStats();
+	s.metalProduced += a.income.m;                                  // KT1 lint: allow direct-write a live system only (Close)
+	s.energyProduced += a.income.e;                                 // KT1 lint: allow direct-write a live system only (Close)
+	s.metalUsed += a.drawn.m;                                       // KT1 lint: allow direct-write a live system only (Close)
+	s.energyUsed += a.drawn.e;                                      // KT1 lint: allow direct-write a live system only (Close)
+	s.metalSent += a.given.m;                                       // KT1 lint: allow direct-write a live system only (Close)
+	s.energySent += a.given.e;                                      // KT1 lint: allow direct-write a live system only (Close)
+	s.metalExcess += std::max(0.0f, a.after.m - a.max.m);           // KT1 lint: allow direct-write a live system only (Close)
+	s.energyExcess += std::max(0.0f, a.after.e - a.max.e);          // KT1 lint: allow direct-write a live system only (Close)
+}
+
 } // namespace
 
 bool EngineWorld::Active(int32_t unit) const {
@@ -51,6 +64,11 @@ int32_t EngineWorld::Team(int32_t unit) const {
 }
 
 bool EngineWorld::Free(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < facts.free.size() && facts.free[team] != 0; }
+
+// the start script's Advantage or IncomeMultiplier for the team
+float EngineWorld::IncomeScale(int32_t team) const {
+	return teamHandler.IsValidTeam(team) ? teamHandler.Team(team)->GetIncomeMultiplier() : 1.0f;
+}
 
 CE::Amounts EngineWorld::Stored(int32_t team) const {
 	const ::CTeam* t = teamHandler.Team(team);
@@ -82,6 +100,7 @@ void System::WriteStores() {
 		::CTeam* t = teamHandler.Team(team);
 		t->res.metal = std::min(t->resStorage.metal, store.m);     // KT1 lint: allow direct-write a live system only (Close)
 		t->res.energy = std::min(t->resStorage.energy, store.e);   // KT1 lint: allow direct-write a live system only (Close)
+		AddStats(*t, step.ArmyOf(team));
 	}
 }
 
