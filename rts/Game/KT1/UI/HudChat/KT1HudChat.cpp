@@ -25,6 +25,7 @@ constexpr float GLIDE = 0.3f;                 // DESIGN: seconds of a camera mov
 constexpr float REDRAW = 1.0f;                // DESIGN: seconds between two feed checks
 constexpr float CHARACTER = 0.5f;             // PLACEHOLDER: half an em a character
 constexpr int BADGE_ROOM = 4, LEAST_COLUMNS = 20;   // PLACEHOLDER: characters
+constexpr int WHEEL_LINES = 3;                      // DESIGN (2026-12-11): lines a wheel notch scrolls
 constexpr float NO_WIDTH = 400.0f;            // DESIGN: a feed without a size
 constexpr float WINDOW_ALPHA = 0.6f, FEED_ALPHA = 0.35f;   // PLACEHOLDER
 constexpr int ROW_PADDING = 5;                // DESIGN: dp added to the font's size
@@ -44,6 +45,7 @@ protected:
 			{"action", "chatcam", "camera"},
 			{"callin", "AddConsoleLine", "console"},
 			{"callin", "RecvLuaMsg", "message"},
+			{"callin", "MouseWheel", "wheel"},
 			{"shutdown", "console 1", ""},
 			{"api", "hudChat.Open", "openapi"},
 			{"api", "hudChat.Close", "close"},
@@ -82,8 +84,10 @@ protected:
 			if (key == Rml::Input::KI_TAB) {
 				refocus = true;
 				Tab();
-			} else if (key == Rml::Input::KI_UP) MoveHint(-1);
-			else if (key == Rml::Input::KI_DOWN) MoveHint(1);
+			} else if (key == Rml::Input::KI_PRIOR) Scroll(C::WINDOW_LINES);   // port 18-005: page and line up and down
+			else if (key == Rml::Input::KI_NEXT) Scroll(-C::WINDOW_LINES);
+			else if (key == Rml::Input::KI_UP) hints.empty() ? Scroll(1) : MoveHint(-1);
+			else if (key == Rml::Input::KI_DOWN) hints.empty() ? Scroll(-1) : MoveHint(1);
 		});
 		On("chat-to", "mousedown", [this](const Rml::Dictionary&) {
 			if (prompt) return;
@@ -119,6 +123,12 @@ protected:
 			camera = !camera;
 			Call("Spring.Echo", {std::string("Chat camera view ") + (camera ? "on" : "off")});
 		} else if (name == "console") Console(ArgString(0));
+		else if (name == "wheel") {               // over the open window the wheel scrolls it, not the camera
+			const bool over = open && OverFeed();
+			if (over) Scroll(ArgBool(0) ? WHEEL_LINES : -WHEEL_LINES);
+			lua_pushboolean(L, over);
+			return 1;
+		}
 		else if (name == "marker") Marker(static_cast<int>(ArgNumber(0)), ArgString(1), ArgNumber(2), ArgNumber(3), ArgNumber(4));   // DESIGN: argument places
 		else if (name == "add") AddArgs();
 		else return Query(name);
@@ -135,6 +145,17 @@ private:
 		std::optional<std::string> sender;
 		bool observer = false;
 	};
+
+	static bool OverFeed() {
+		const auto r = HudKit::PanelRect("chatfeed");
+		const auto m = HudUnits::Mouse();
+		return r && m.x >= r->x && m.x <= r->x + r->width && m.y >= r->y && m.y <= r->y + r->height;
+	}
+	void Scroll(int older) {                      // lines back from the newest
+		const int most = std::max(0, static_cast<int>(lines.size()) - C::WINDOW_LINES);
+		back = std::clamp(back + older, 0, most);
+		dirty = true;
+	}
 
 	int Query(const std::string& name) {
 		if (name == "message") {
@@ -247,6 +268,7 @@ private:
 		prompt = std::move(ask);
 		target = {allies || ProfileString("chattarget") == "allies" ? C::Target::Kind::Allies : C::Target::Kind::All};
 		open = true;
+		back = 0;
 		ShowTarget();
 		HudKit::Class("chatline", "hidden", false);
 		SetField("");
@@ -481,7 +503,8 @@ private:
 		const int most = open ? C::WINDOW_LINES : C::FEED_LINES;
 		std::string rml;
 		std::vector<int> shown;
-		for (size_t i = lines.size() > static_cast<size_t>(most) ? lines.size() - most : 0; i < lines.size(); ++i) {
+		const size_t end = lines.size() - std::min(lines.size(), static_cast<size_t>(open ? back : 0));
+		for (size_t i = end > static_cast<size_t>(most) ? end - most : 0; i < end; ++i) {
 			const auto& l = lines[i];
 			if ((!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
 			const bool linked = l.link.kind != C::Link::Kind::None;
@@ -515,7 +538,7 @@ private:
 	}
 
 	std::deque<Line> lines;
-	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0;
+	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, back = 0;
 	C::Target target;
 	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog
