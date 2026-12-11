@@ -23,12 +23,14 @@ KT1_CASE("VPT-EXPIRE", "a point goes at its end frame; one with no lifetime stay
 KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut chunk is refused") {
 	State a;
 	a.Add(5, 0, 2.0f, 30); a.Add(9, 0, 0.0f, 30);
+	a.viewers[40] = {Phase::Up, 12.5f, 30, 9, 77};
 	KT1::Core::Registry::Writer w; a.Save(w);
 	const std::string bytes = w.Bytes();
 	State b;
 	KT1::Core::Registry::Reader r(bytes);
 	KT1_CHECK(b.Load(r) && r.AtEnd());
 	KT1_CHECK(b.points[5].end == 60 && b.points[9].end == FOREVER);
+	KT1_CHECK(b.viewers[40].phase == Phase::Up && b.viewers[40].point == 9 && b.viewers[40].readyAt == 77);
 	const std::string part = bytes.substr(0, bytes.size() - 2);
 	KT1::Core::Registry::Reader cut(part);
 	State c;

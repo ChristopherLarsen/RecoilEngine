@@ -9,6 +9,10 @@
 // Config:     data/kt1/visionpoints.json: elmos_per_mu
 // Lua (synced): Spring.KT1.VisionPoints.Add(team, x, z, radius, seconds [, omni]) -> point id (the marker's unit id) or nil
 //               Spring.KT1.VisionPoints.Move(id, x, z)   Spring.KT1.VisionPoints.Remove(id)
+// Remote viewing (12-049..051): a def with kt1_visionpoints_rv_r gets the map-target order CMD_REMOTE_VIEW. Given while idle and
+//   ready it asks the charge (kt1_visionpoints_rv_charge energy, once); granted in full it holds a point of rv_r at the target,
+//   paying kt1_visionpoints_rv_upkeep energy per second. The toggle off or upkeep not met in full removes it and the viewer
+//   waits kt1_visionpoints_rv_cooldown seconds. The order given while up moves the point.
 // A death point is made at the next step (a unit is not created inside a death call-in).
 // Determinism: points in id order; synced reads only.
 // Saved game: Persist::Saved, Core/VisionPoints/VisionPoints.h (the markers are units, saved by the engine).
@@ -18,12 +22,16 @@
 
 #include "Game/KT1/Core/VisionPoints/VisionPoints.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/CommandHooks.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -41,6 +49,8 @@ namespace VP = Core::VisionPoints;
 namespace IC = Core::IntelCoverage;
 constexpr const char* NAME = "VisionPoints";
 constexpr const char* MARKER = "spc_vision_point";
+constexpr int32_t CMD_REMOTE_VIEW = 39570;   // DESIGN: our own order id
+constexpr int FALLBACK_ORDER = 4790;         // DESIGN: the rule's own place
 
 class VisionPoints : public Rule {
 public:
@@ -54,11 +64,17 @@ public:
 		const int n = unitDefHandler->NumUnitDefs();
 		deathR.assign(n + 1, 0);
 		deathS.assign(n + 1, 0);
+		rv.assign(n + 1, {});
 		for (int d = 1; d <= n; ++d) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
 			deathR[d] = DefNum(ud, "visionpoints", "death_r", 0);
 			deathS[d] = DefNum(ud, "visionpoints", "death_s", 0);
+			rv[d] = {DefNum(ud, "visionpoints", "rv_r", 0), DefNum(ud, "visionpoints", "rv_charge", 0),
+				DefNum(ud, "visionpoints", "rv_upkeep", 0), DefNum(ud, "visionpoints", "rv_cooldown", 0)};
+			anyViewer = anyViewer || rv[d].r > 0;
 		}
+		if (Economy::Active()) consumer = Economy::AddConsumer(NAME, this, &VisionPoints::Granted);
+		CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [this](const CUnit* u, const Command& c, Faked) { return Order(u, c); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			const int d = u->unitDef->id;
 			if (d < (int)deathR.size() && deathR[d] > 0) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
@@ -69,6 +85,7 @@ public:
 		for (const Pending& p : deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
 		deaths.clear();
 		for (const int32_t id : state.Expire(f)) Drop(id);
+		if (anyViewer) Viewers(f);
 	}
 
 	void PushLua(lua_State* L) override {
@@ -108,6 +125,89 @@ public:
 
 private:
 	struct Pending { int32_t team; float x, z, r, s; };
+	struct Rv { float r = 0, charge = 0, upkeep = 0, cooldown = 0; };
+
+	const Rv& RvOf(const CUnit& u) const { return rv[u.unitDef->id]; }
+
+	// new viewers get the order; gone ones lose their point; each one up pays its upkeep or stops
+	void Viewers(int f) {
+		for (const CUnit* cu : unitHandler.GetActiveUnits()) {
+			if (cu->beingBuilt || RvOf(*cu).r <= 0 || state.viewers.count(cu->id) != 0) continue;
+			CUnit& u = *unitHandler.GetUnit(cu->id);
+			SCommandDescription c;
+			c.id = CMD_REMOTE_VIEW;
+			c.type = CMDTYPE_ICON_MAP;
+			c.name = "Remote view";
+			c.action = "remoteview";
+			c.tooltip = "See a point of the map while energy lasts";
+			Doors::InsertDesc(u, c);
+			state.viewers[u.id] = {};
+		}
+		const SimContext ctx = Doors::Now();
+		for (auto it = state.viewers.begin(); it != state.viewers.end();) {
+			VP::Viewer& v = it->second;
+			const CUnit* u = Doors::Living(it->first);
+			if (u == nullptr) {
+				if (v.phase == VP::Phase::Up && state.Remove(v.point)) Drop(v.point);
+				it = state.viewers.erase(it);
+				continue;
+			}
+			if (v.phase == VP::Phase::Up) {
+				if (!u->activated) Stop(it->first, v, f);
+				else if (consumer != 0) Economy::Request(ctx, u->team, {0, RvOf(*u).upkeep / GAME_SPEED}, consumer, -1, static_cast<uint32_t>(it->first) * 2 + 1);
+			}
+			++it;
+		}
+	}
+
+	void Stop(int32_t id, VP::Viewer& v, int f) {
+		if (v.phase == VP::Phase::Up && state.Remove(v.point)) Drop(v.point);
+		const CUnit* u = Doors::Unit(id);
+		v.phase = VP::Phase::Idle;
+		v.point = -1;
+		v.readyAt = f + static_cast<int32_t>((u != nullptr ? RvOf(*u).cooldown : 0) * GAME_SPEED);
+	}
+
+	Fallback Order(const CUnit* u, const Command& c) {
+		if (c.GetID() != CMD_REMOTE_VIEW) return Fallback::Pass;
+		const auto it = state.viewers.find(u->id);
+		if (it == state.viewers.end() || c.GetNumParams() < 3) return Fallback::Done;
+		VP::Viewer& v = it->second;
+		v.x = c.GetParam(0);
+		v.z = c.GetParam(2);
+		const int f = gs->frameNum;
+		if (v.phase == VP::Phase::Up) {
+			if (CUnit* m = Doors::Unit(v.point)) Doors::Place(*m, v.x, v.z);
+		} else if (v.phase == VP::Phase::Idle && f >= v.readyAt && u->activated) {
+			v.phase = VP::Phase::Charging;
+			if (consumer != 0) Economy::Request(Doors::Now(), u->team, {0, RvOf(*u).charge}, consumer, -1, static_cast<uint32_t>(u->id) * 2);
+			else Up(u->id, v, f);
+		}
+		return Fallback::Done;
+	}
+
+	void Up(int32_t id, VP::Viewer& v, int f) {
+		const CUnit* u = Doors::Living(id);
+		if (u == nullptr) { v.phase = VP::Phase::Idle; return; }
+		v.point = Add(u->team, v.x, v.z, RvOf(*u).r, 0, false, f);
+		v.phase = v.point >= 0 ? VP::Phase::Up : VP::Phase::Idle;
+	}
+
+	static void Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
+		VisionPoints* r = static_cast<VisionPoints*>(self);
+		const int32_t id = static_cast<int32_t>(tag / 2);
+		const auto it = r->state.viewers.find(id);
+		if (it == r->state.viewers.end()) return;
+		VP::Viewer& v = it->second;
+		const bool full = share >= 0.999f;   // DESIGN: a float share of a whole grant
+		if (tag % 2 == 0) {
+			if (v.phase != VP::Phase::Charging) return;
+			if (full) r->Up(id, v, gs->frameNum);
+			else v.phase = VP::Phase::Idle;   // PLACEHOLDER: a part charge is lost, as nothing refunds it
+		} else if (v.phase == VP::Phase::Up && !full) {
+			r->Stop(id, v, gs->frameNum);
+		}
+	}
 
 	static void Drop(int32_t id) {
 		if (CUnit* m = Doors::Unit(id)) Doors::Kill(*m, false, true);   // reclaimed: no wreck, no death effects
@@ -146,6 +246,9 @@ private:
 	VP::State state;
 	std::vector<float> deathR, deathS;   // per def id
 	std::vector<Pending> deaths;         // made at the next step (not saved: a save falls between steps)
+	std::vector<Rv> rv;                  // per def id: remote viewing
+	bool anyViewer = false;
+	Economy::ConsumerId consumer = 0;
 };
 
 } // namespace
