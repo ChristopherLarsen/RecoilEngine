@@ -391,6 +391,14 @@ void Visit(int uid, int f) {
 					g.target = p0.target;
 			}
 		}
+		// port 06-060: a carried unit's weapon takes the carrier's chosen target when it may and reaches it (the original's
+		// attached-parent desired target, tried before its own scan)
+		if (const CUnit* tp = u->GetTransporter(); tp != nullptr && tp->curTarget.type == Target_Unit && tp->curTarget.unit != nullptr) {
+			const CUnit* pu = tp->curTarget.unit;
+			if (pu->id != g.target && pu->allyteam != u->allyteam && Rank(g, pu) != 0 && Acceptable(u, w, pu->id, false, failed)
+					&& HDist(u, pu) <= (double)wp->range && HDist(u, pu) >= (double)w.rangeMin)
+				g.target = pu->id;
+		}
 		const bool dead = (g.target >= 0 && g.target < (int)deadFlag.size() && deadFlag[g.target]);
 		if (!((g.target >= 0 && ((f + uid) % HOLD_CHECK == 0 || dead)) || (g.target < 0 && f >= g.nextScan)))
 			continue;
