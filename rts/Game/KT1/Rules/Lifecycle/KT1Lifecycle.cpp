@@ -6,7 +6,7 @@
 // Events:     UnitFinished
 // Hooks:      UnitDestroyed (who was repairing it, asked while the orders still stand)
 // Allow:      AllowCommand: an activating unit takes no order from a player
-// State:      rebuild orders due next step; the step each activating unit is released
+// State:      rebuild orders due next step; the step each activating unit is released (both saved)
 // Rule:       02-069 a finished weapon structure turns toward the highest-value enemy it knows of in reach, else the map
 //             centre; long artillery faces the centre in quarter turns; an oblong one only turns half round.
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
@@ -21,6 +21,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Phases.h"
@@ -57,6 +58,7 @@ constexpr int QUARTER_TURN = 16384;   // DESIGN: engine heading units
 constexpr int HALF_TURN = 32768;      // DESIGN: engine heading units
 constexpr float MIDDLE = 0.5f;        // DESIGN: halfway across the map
 constexpr int TYPE_CELL = SQUARE_SIZE * 2;   // DESIGN: the type map is at half resolution
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when the saved fields change
 
 std::string CodeOf(const UnitDef& def) {
 	const auto it = def.customParams.find("eco_code");
@@ -65,7 +67,7 @@ std::string CodeOf(const UnitDef& def) {
 
 class Lifecycle : public Rule {
 public:
-	Lifecycle() : Rule({NAME, 1, true, "", true, true}) {}
+	Lifecycle() : Rule({NAME, 1, true, "", true, true, false, Core::Registry::Persist::Saved}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -91,6 +93,44 @@ public:
 				return fromSynced || locked.count(u->id) == 0;
 			});
 		}
+	}
+
+	uint32_t SaveVersion() const override { return SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		out.U32(static_cast<uint32_t>(rebuilds.size()));
+		for (const Rebuild& r : rebuilds) {
+			out.I32(r.builder);
+			out.I32(r.def);
+			out.F32(r.pos.x);
+			out.F32(r.pos.y);
+			out.F32(r.pos.z);
+			out.I32(r.facing);
+		}
+		out.U32(static_cast<uint32_t>(locked.size()));
+		for (const auto& [unit, until] : locked) {
+			out.I32(unit);
+			out.I32(until);
+		}
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != SAVE_VERSION) return false;
+		rebuilds.clear();
+		locked.clear();
+		for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
+			Rebuild r;
+			r.builder = in.I32();
+			r.def = in.I32();
+			r.pos.x = in.F32();
+			r.pos.y = in.F32();
+			r.pos.z = in.F32();
+			r.facing = in.I32();
+			rebuilds.push_back(r);
+		}
+		for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
+			const int unit = in.I32();
+			locked[unit] = in.I32();
+		}
+		return in.Ok();
 	}
 
 private:
