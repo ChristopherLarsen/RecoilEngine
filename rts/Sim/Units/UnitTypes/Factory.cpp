@@ -33,6 +33,7 @@
 #include "Rendering/Env/NanoParticles/NanoParticleEmitter.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 
 CR_BIND_DERIVED(CFactory, CBuilding, )
 CR_REG_METADATA(CFactory, (
@@ -538,7 +539,9 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 				c.SetPos(0, p2);
 			}
 
+			KT1::PickupApi::FactoryOrders(true);
 			unitCAI->GiveCommand(c);
+			KT1::PickupApi::FactoryOrders(false);
 		}
 	} else if (modInfo.insertBuiltUnitMoveCommand) {
 		unitCmdQue.push_front(c);

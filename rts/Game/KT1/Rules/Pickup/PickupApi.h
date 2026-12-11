@@ -9,6 +9,7 @@
 
 namespace KT1::PickupApi {
 std::string Dropped(int32_t unit);   // why its load order was dropped, for a log; "nil": it was not
+void FactoryOrders(bool on);         // set while a factory copies its rally orders to a new unit (port 13-029)
 }
 
 #endif

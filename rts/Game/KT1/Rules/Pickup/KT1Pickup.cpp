@@ -259,6 +259,9 @@ const CUnit* Pickup::WaitingFerry(int32_t marker) const {
 }
 
 // ------------------------------------------------------------------ call-ins
+namespace { bool factoryOrders = false; }
+void KT1::PickupApi::FactoryOrders(bool on) { factoryOrders = on; }
+
 bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<float>& p, bool shift, bool internal, bool ferry) {
 	if (giving) return true;
 	const CUnit* u = Doors::Unit(id);
@@ -281,6 +284,13 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		}
 		Give(*const_cast<CUnit*>(u), CMD_GUARD, {static_cast<float>(other->id)}, shift ? SHIFT_KEY : 0);
 		return false;
+	}
+	// port 13-029: a factory rallied onto a ferry beacon gives each new unit a guard of the marker; that guard joins the
+	// route, as the original's factory ferry. Only the factory's copy: a player's guard of a marker is unchanged (UI-GAP-024)
+	if (factoryOrders && cmd == CMD_GUARD && p.size() == 1 && other != nullptr && !u->unitDef->canfly && other->team == team
+	    && Orders::IsFerryMarker(Doors::Now(), other->id)) {
+		Orders::UseFerry(Doors::Now(), id, other->id);
+		return true;
 	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
 		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team || !Fits(*other, *u)) return true;
