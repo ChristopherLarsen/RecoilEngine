@@ -1,20 +1,21 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+// KT1 engine-free
+// The effect log's formatting (FxLog.h).
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
 
 #include <algorithm>
-
-#include "Game/GameSetup.h"
-#include "System/Log/ILog.h"
+#include <cstdarg>
+#include <cstdio>
 
 namespace KT1::FxDraw {
 
-bool LogOn() {
-	static const bool on = [] {
-		const auto& options = CGameSetup::GetModOptions();
-		const auto at = options.find("kt1_fxlog");
-		return at != options.end() && at->second == "1";
-	}();
-	return on;
+void LogLine(const char* format, ...) {
+	char line[1024];
+	va_list args;
+	va_start(args, format);
+	std::vsnprintf(line, sizeof(line), format, args);
+	va_end(args);
+	LogSink(line);
 }
 
 namespace {
@@ -44,7 +45,7 @@ void LogLayer::Write(const char* sys, const char* look, const char* stage, const
 	const char* blend, float cutoff, const Vec3& anchor, float now, int blendCode) const {
 	if (n == 0) return;
 	const float k = 1.0f / static_cast<float>(n);
-	LOG("[FXLOG] sys=%s look=%s stage=%s layer=%s n=%d size0=%.3f,%.3f size1=%.3f,%.3f life=%.3f,%.3f birth=%.3f,%.3f"
+	LogLine("[FXLOG] sys=%s look=%s stage=%s layer=%s n=%d size0=%.3f,%.3f size1=%.3f,%.3f life=%.3f,%.3f birth=%.3f,%.3f"
 		" off=%.1f,%.1f,%.1f at=%.1f,%.1f,%.1f t=%.3f blend=%s cutoff=%.1f rgba=%.3f,%.3f,%.3f,%.3f code=%d tex=%s",
 		sys, *look ? look : "-", *stage ? stage : "-", *layer ? layer : "-", n, size0[0], size0[1], size1[0], size1[1],
 		life[0], life[1], birth[0], birth[1], off[0] * k, off[1] * k, off[2] * k, anchor.x, anchor.y, anchor.z, now, blend,

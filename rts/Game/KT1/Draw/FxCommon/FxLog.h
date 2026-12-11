@@ -10,7 +10,9 @@
 
 namespace KT1::FxDraw {
 
-bool LogOn();
+bool LogOn();                          // FxLogEngine.cpp (the tests: Test/FxLog)
+void LogSink(const char* line);        // FxLogEngine.cpp: one line to the engine log
+__attribute__((format(printf, 1, 2))) void LogLine(const char* format, ...);
 
 // the particles of one layer spawned at one anchor (the muzzle or the impact point); sizes and places in elmos
 struct LogLayer {

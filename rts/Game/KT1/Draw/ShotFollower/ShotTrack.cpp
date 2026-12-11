@@ -6,8 +6,6 @@
 
 #include "Game/KT1/Draw/ShotFollower/ShotTrackParts.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
-#include "System/Log/ILog.h"
-#include "System/SpringMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -119,11 +117,11 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 			const std::pair<const char*, const RibbonPart*> parts[] = {{"ribbon", &r.ribbon}, {"dash", &r.dash}, {"thread", &r.thread}};
 			for (const auto& [name, part] : parts)
 				if (part->on)
-					LOG("[FXLOG] sys=ribbon look=%s layer=%s w0=%.3f w1=%.3f life=%.3f length=%.3f cutoff=%.1f blend=%s rgba=%.3f,%.3f,%.3f,%.3f speed=%.3f step=%d",
+					KT1::FxDraw::LogLine("[FXLOG] sys=ribbon look=%s layer=%s w0=%.3f w1=%.3f life=%.3f length=%.3f cutoff=%.1f blend=%s rgba=%.3f,%.3f,%.3f,%.3f speed=%.3f step=%d",
 						r.name.c_str(), name, part->w0, part->w1, part->life, part->length, part->has_cutoff ? part->cutoff : -1.0f,
 						part->smoke ? "smoke" : "hot", part->rgba[0], part->rgba[1], part->rgba[2], part->rgba[3],
-						math::sqrt(m.vel.x * m.vel.x + m.vel.y * m.vel.y + m.vel.z * m.vel.z), c.in.step);
-			LOG("[FXLOG] sys=body look=%s layer=prim on=%d body=%d step=%d", r.name.c_str(), int(r.prim.on), int(r.body.on), c.in.step);
+						std::sqrt(m.vel.x * m.vel.x + m.vel.y * m.vel.y + m.vel.z * m.vel.z), c.in.step);
+			KT1::FxDraw::LogLine("[FXLOG] sys=body look=%s layer=prim on=%d body=%d step=%d", r.name.c_str(), int(r.prim.on), int(r.body.on), c.in.step);
 		}
 		if (t.owner[slot] >= 0 && world.ownerNear != nullptr
 			&& world.ownerNear(world.ctx, t.owner[slot], at, c.in.config.plan.muzzleNearOwnerElmos))
