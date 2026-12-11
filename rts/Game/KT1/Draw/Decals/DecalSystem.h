@@ -63,6 +63,7 @@ std::string MapBiome(const std::string& fallback = {}); // authored biome in the
 std::vector<RateRow> GameRates(float fallback);
 bool MapNumber(const std::string& key, float& value);   // a number of the map's mapinfo.lua; false: none
 bool DecalsOn();                                    // engine config GroundDecals
+bool SpotSeen(float x, float y, float z);           // in the viewer's sight (a full-view spectator sees all)
 void SetTreads(int32_t unit, bool on);              // Spring.SetUnitLeaveTracks
 void SetFade(float nearDist, float farDist);        // Spring.SetGroundDecalDistanceFade; nothing on an engine without it
 bool TakesTracks(float x, float z);                 // the ground type's receiveTracks
@@ -140,6 +141,9 @@ private:
 	DecalOutput out;
 	EngineDecals engine;
 	std::vector<Core::Fx::Scorch> events;           // since the last step, in order
+	std::vector<Core::Fx::Scorch> unseen;           // 20-008: marks out of the viewer's sight, made when the spot is seen
+	struct HeldDeath { float x, z, size, lifeS, alpha; };
+	std::vector<HeldDeath> unseenDeaths;            // 20-008: the same for death marks
 	std::vector<Core::Fx::UnitDefFx> unitDefs;      // by unit def id, the track descriptor's defaults filled in
 	std::vector<int32_t> followed;                  // by unit id: the def the tracks follow it as; -1: none
 	std::vector<int32_t> followedIds;               // those ids, ascending

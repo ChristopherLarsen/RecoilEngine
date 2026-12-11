@@ -10,7 +10,7 @@ using namespace KT1::Core::HudRangeFilters;
 KT1_CASE("HUD-RANGE-FILTER-ORDER", "controls retain section and filter order and toggle exactly their own bits") {
 	const auto controls = Controls();
 	const char* expected[] = {
-		"rfc-selected", "rfc-hovered", "rfc-preview", "rfs-mil", "rfm-mil", "rff-antiair", "rff-antinaval",
+		"rfc-selected", "rfc-hovered", "rfc-preview", "rfc-all", "rfs-mil", "rfm-mil", "rff-antiair", "rff-antinaval",
 		"rff-defence", "rff-direct", "rff-indirect", "rff-build", "rfs-intel", "rfm-intel", "rff-radar",
 		"rff-sonar", "rff-omni", "rff-counter",
 	};
@@ -28,17 +28,17 @@ KT1_CASE("HUD-RANGE-FILTER-ORDER", "controls retain section and filter order and
 		});
 	};
 	KT1_CHECK_EQ(Active(state, SECTIONS[0]), 6u);
-	toggle(8);
+	toggle(9);
 	KT1_CHECK_EQ(Active(state, SECTIONS[0]), 5u);
-	toggle(3);
+	toggle(4);
 	KT1_CHECK_EQ(Active(state, SECTIONS[0]), 0u);
 	KT1_CHECK_EQ(Active(state, SECTIONS[1]), 4u);
-	toggle(3);
-	toggle(12);
+	toggle(4);
+	toggle(13);
 	toggle(1);
 	KT1_CHECK_EQ(Active(state, SECTIONS[0]), 6u);
 	KT1_CHECK(!state.combine[0] && state.combine[1]);
-	KT1_CHECK(state.cond[0] && !state.cond[1] && state.cond[2]);
+	KT1_CHECK(state.cond[0] && !state.cond[1] && state.cond[2] && !state.cond[3]);
 }
 
 KT1_CASE("HUD-RANGE-FILTER-MARKUP", "disabled, dashed and merged samples use the original exact RML") {

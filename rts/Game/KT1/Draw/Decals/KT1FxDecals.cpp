@@ -43,6 +43,7 @@ constexpr int DRAW_ORDER = 6300;          // DESIGN: the system's run order is a
 constexpr size_t EVENTS_MAX = 1024;       // DESIGN: scorch events kept while no frame is drawn; later ones are dropped
 constexpr float SAMPLES_DUE_S = 5.0f;     // DESIGN: no samples this long into a game is reported once
 constexpr float CATCH_UP_S = 1.0f;        // DESIGN: steps older than this are not made up after a long frame (as UnitFx)
+constexpr size_t UNSEEN_MAX = 512;        // DESIGN: marks waiting for sight; the oldest goes first
 constexpr const char* BIOMES[] = {"meadow", "tundra", "dunes", "badlands", "ember", "lunar"};   // DESIGN: our biomes, in gfx_terrain_decals.lua's order
 constexpr int SCORCH_BIOMES = 5;          // DESIGN: gfx_scorch.lua's biomes (lunar has none: it takes the first's)
 constexpr int SCARS_PER_BIOME = 4;        // DESIGN: ScorchConfig::texture_format
@@ -97,6 +98,8 @@ void System::Kill() {
 	tracks = {};
 	out = {};
 	events.clear();
+	unseen.clear();
+	unseenDeaths.clear();
 	prepared = false;
 	lastStep = -1;
 	fadeFar = -1.0f;
@@ -310,9 +313,22 @@ void System::Genesis(const DrawContext& ctx) {
 		const float now = Now(step);
 		ReadOptions(now);
 		const MarkWorld world = World();
+		// 20-008: a mark shows only where the viewer can see; the rest wait until the spot comes into sight
 		for (const Core::Fx::Scorch& e : events)
-			OnScorch(scorch, config.scorch, e, config.criteria_deaths, step, now, world, out);
+			unseen.push_back(e);
 		events.clear();
+		std::erase_if(unseen, [&](const Core::Fx::Scorch& e) {
+			if (!Engine::SpotSeen(e.pos.x, e.pos.y, e.pos.z)) return false;
+			OnScorch(scorch, config.scorch, e, config.criteria_deaths, step, now, world, out);
+			return true;
+		});
+		if (unseen.size() > UNSEEN_MAX) unseen.erase(unseen.begin(), unseen.end() - UNSEEN_MAX);
+		std::erase_if(unseenDeaths, [&](const HeldDeath& d) {
+			if (!Engine::SpotSeen(d.x, GroundOf(nullptr, d.x, d.z), d.z)) return false;
+			DeathMark(scorch, config.scorch, d.x, d.z, d.size, d.lifeS, d.alpha, now, world, out);
+			return true;
+		});
+		if (unseenDeaths.size() > UNSEEN_MAX) unseenDeaths.erase(unseenDeaths.begin(), unseenDeaths.end() - UNSEEN_MAX);
 		ExpireScorch(scorch, config.scorch, now, out);
 		FeedUnits(ctx);
 		const spring_time started = spring_gettime();
@@ -349,6 +365,10 @@ uint32_t System::TestDecal(const DecalRequest& request) {
 
 bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
 	if (!prepared) return false;
+	if (!Engine::SpotSeen(x, GroundOf(nullptr, x, z), z)) {
+		unseenDeaths.push_back({x, z, size, lifeS, alpha});
+		return true;     // taken: it shows when the spot is seen
+	}
 	const bool made = DeathMark(scorch, config.scorch, x, z, size, lifeS, alpha, Now(lastStep), World(), out);
 	engine.Run(out);
 	return made;

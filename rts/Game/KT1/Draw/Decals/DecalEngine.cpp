@@ -10,6 +10,7 @@
 
 #include "Game/Camera.h"
 #include "Game/GameSetup.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"
@@ -19,6 +20,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Env/Decals/GroundDecal.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
+#include "Sim/Misc/LosHandler.h"     // KT1 lint: allow draw-sim-include 20-008: scorch marks wait for sight
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "System/Config/ConfigHandler.h"
 #include "System/FileSystem/VFSHandler.h"
@@ -144,6 +146,10 @@ bool MapNumber(const std::string& key, float& value) {
 	if (!root.KeyExists(key)) return false;
 	value = root.GetFloat(key, value);
 	return true;
+}
+
+bool SpotSeen(float x, float y, float z) {
+	return gu == nullptr || losHandler == nullptr || gu->spectatingFullView || losHandler->InLos(float3(x, y, z), gu->myAllyTeam);
 }
 
 bool DecalsOn() { return configHandler == nullptr || !configHandler->IsSet("GroundDecals") || configHandler->GetInt("GroundDecals") != 0; }

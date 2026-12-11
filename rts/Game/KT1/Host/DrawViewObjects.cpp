@@ -54,6 +54,8 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.sight = def->losRadius;
 	out.speed = def->speed;
 	out.wantedHeight = def->wantedHeight;
+	out.buildTime = def->buildTime;
+	out.buildSpeed = def->buildSpeed;
 	return true;
 }
 

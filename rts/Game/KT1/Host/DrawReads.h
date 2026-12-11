@@ -97,6 +97,8 @@ struct UnitDefView {
 	bool immobile = false;       // UnitDefs[].isImmobile
 	float sight = 0.0f;          // UnitDefs[].sightDistance, elmos
 	float wantedHeight = 0.0f;   // UnitDefs[].wantedHeight (= cruiseAltitude), elmos
+	float buildTime = 0.0f;      // UnitDefs[].buildTime, work units
+	float buildSpeed = 0.0f;     // UnitDefs[].buildSpeed, work units a second
 };
 
 struct FeatureDefView {

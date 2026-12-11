@@ -53,7 +53,13 @@ protected:
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
-		if (name == "screen") Screen();
+		if (name == "screen") {
+			if (!begun) {                        // 20-093: on from the start when the option says so
+				begun = true;
+				if (ProfileIs("relstart", true)) Relate(true);
+			}
+			Screen();
+		}
 		else if (name == "toggle") reclaim = !reclaim;
 		else if (name == "setreclaim") reclaim = ArgBool(0);
 		else if (name == "relate") Relate(!relation);
@@ -136,9 +142,20 @@ private:
 		for (const auto& army: M::Armies()) {
 			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };   // DESIGN: half a step
 			saved.try_emplace(army.team, Rgb{part(0), part(1), part(2)});   // DESIGN: red, green, blue
-			const auto& c = roles[army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy"];
+			const std::string role = army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy";
+			const Rgb c = Chosen(role, roles[role]);
 			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
 		}
+	}
+
+	// 20-093: a colour picked for the role (options relself, relally, relenemy), else the palette's
+	Rgb Chosen(const std::string& role, Rgb palette) const {
+		static const std::map<std::string, Rgb> PICKS = {   // PLACEHOLDER: the colours on offer
+			{"green", {0.25f, 0.85f, 0.3f}}, {"yellow", {0.95f, 0.85f, 0.25f}}, {"red", {0.9f, 0.25f, 0.2f}},
+			{"blue", {0.25f, 0.5f, 0.95f}}, {"cyan", {0.3f, 0.85f, 0.9f}}, {"purple", {0.7f, 0.35f, 0.9f}},
+			{"orange", {0.95f, 0.55f, 0.15f}}, {"white", {0.95f, 0.95f, 0.95f}}};
+		const auto pick = PICKS.find(ProfileString(("rel" + role).c_str()));
+		return pick != PICKS.end() ? pick->second : palette;
 	}
 
 	// ---- drawing ----
@@ -229,7 +246,7 @@ private:
 		return false;
 	}
 
-	bool reclaim = false, relation = false;
+	bool reclaim = false, relation = false, begun = false;
 	size_t drawn = 0;
 	std::map<int, Rgb> saved;             // team -> its own colour, while relation colours are on
 	std::map<std::string, Rgb> roles;

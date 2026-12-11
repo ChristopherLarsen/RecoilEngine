@@ -67,6 +67,7 @@ public:
 			Poll();
 		}
 		Fog();
+		Cap(now);
 		if (!decals || !drawable) return;
 		const float seconds = HudMatch::Seconds();
 		Drop(ctx.view);
@@ -105,8 +106,18 @@ private:
 			water = w;
 			if (!first || w == 0) SetWater(w == 1);   // at start an "on" switch keeps the player's renderer as it is
 		}
+		if (const bool want = Looks::SettingOn("KardashevSky", true); want != skyOn) globalRendering->drawSky = skyOn = want;   // 20-081
+		cap = std::atoi(HudMatch::Config("KardashevFrameCap").c_str());
 		decals = Looks::SettingOn("KardashevFxDecals", true);
 		if (!decals) feet.clear();
+	}
+	// 20-081: the frame cap: waits out what is left of the frame's share of a second
+	void Cap(spring_time now) {
+		if (cap > 0 && drawnAt.isTime()) {
+			const float left = 1.0f / static_cast<float>(cap) - (now - drawnAt).toSecsf();
+			if (left > 0.0f) spring_sleep(spring_secs(left));
+		}
+		drawnAt = spring_gettime();
 	}
 	static std::vector<float> Numbers(const Data::Node& node, const char* key) {
 		std::vector<float> out;
@@ -205,8 +216,9 @@ private:
 	const Data::Node* table = nullptr;
 	Sky own;
 	DistFog distFog;
-	spring_time polled;
-	int atmosphere = -1, water = -1, scanIn = 0;
+	spring_time polled, drawnAt;
+	int atmosphere = -1, water = -1, scanIn = 0, cap = 0;
+	bool skyOn = true;
 	bool started = false, drawable = false, decals = true;
 };
 

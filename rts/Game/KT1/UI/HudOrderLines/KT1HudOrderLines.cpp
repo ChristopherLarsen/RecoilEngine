@@ -492,19 +492,24 @@ private:
 		for (const auto& [g, rank]: Ranks()) {
 			if (rank == OTHERS || g.leader < 0 || entries[g.leader].factory) continue;   // UI-153 v10 R18: an unselected unit's line has no labels (R9)
 			std::vector<OG::Pt> pts = {g.n == 1 ? OG::Pt{entries[g.members[0]].x, entries[g.members[0]].z} : OG::Pt{g.x, g.z}};
-			float speed = std::numeric_limits<float>::max();
+			float speed = std::numeric_limits<float>::max(), power = 0.0f;
 			for (const int i: g.members) {
 				UnitStatus us;
 				UnitDefView def;
-				speed = std::min(speed, view.Status(entries[i].unit, us) && view.UnitDefInfo(us.defId, def) ? def.speed : 0.0f);
+				const bool known = view.Status(entries[i].unit, us) && view.UnitDefInfo(us.defId, def);
+				speed = std::min(speed, known ? def.speed : 0.0f);
+				if (known) power += def.buildSpeed;
 			}
 			for (const auto& l: g.legs) pts.push_back({l.x, l.z});
 			const auto eta = OG::Eta(pts, speed);
+			float work = 0.0f;                         // 20-048: the building time of the orders before this one
 			for (size_t i = 0; i < eta.size(); ++i) {
 				if (static_cast<int>(labels.size()) >= ETA_MAX) return;
 				const auto& l = g.legs[i];
+				const float t = eta[i] + work;
 				labels.push_back({{l.x, view.GroundHeight(l.x, l.z) + ETA_LIFT, l.z},
-					Core::HudKit::Fmt("%d:%02d", static_cast<int>(eta[i] / MINUTE), static_cast<int>(std::fmod(eta[i], MINUTE)))});
+					Core::HudKit::Fmt("%d:%02d", static_cast<int>(t / MINUTE), static_cast<int>(std::fmod(t, MINUTE)))});
+				if (UnitDefView built; l.id < 0 && power > 0.0f && view.UnitDefInfo(-l.id, built)) work += built.buildTime / power;
 			}
 		}
 	}

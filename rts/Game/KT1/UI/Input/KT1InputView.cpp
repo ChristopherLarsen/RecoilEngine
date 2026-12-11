@@ -29,6 +29,7 @@ constexpr int SEGMENTS = 72;              // DESIGN: of a ring
 constexpr float LIFT = 3.0f;              // DESIGN: elmos
 constexpr float SHADOW_SHARE = 0.55f, SHADOW_WIDTH = 2.0f;                      // DESIGN (2026-10-30)
 constexpr float WEAPON = 0.6f, WEAPON_WIDTH = 1.5f;                             // DESIGN: close-view opacity, pixels
+constexpr float HOVER_BOLD = 1.6f;                                             // DESIGN: the hovered unit's ring width
 constexpr float INTEL_BRIGHT = 0.7f, INTEL_FAINT = 0.4f;                        // DESIGN (2026-10-31)
 constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
 constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
@@ -225,7 +226,7 @@ private:
 		for (const auto& state: history) Line(out, "back", 0, state);
 		for (const auto& state: list) Line(out, "list", 0, state);
 		if (!wide.empty()) Line(out, "wide", 0, wide);
-		if (ranges) out << "ranges 1\n";
+		if (!ranges) out << "ranges 0\n";
 		return out.str();
 	}
 	void Restore(const std::string& text) {
@@ -234,7 +235,7 @@ private:
 		list.clear();
 		wide.clear();
 		previous.clear();
-		ranges = false;
+		ranges = true;
 		at = 0;
 		std::istringstream in(text);
 		for (std::string line; std::getline(in, line);) {
@@ -370,8 +371,11 @@ private:
 		filters = {text};
 		std::set<int> units;
 		if (filters.When("selected")) for (const int u: M::Selection()) units.insert(u);
+		// 20-050: with "All my units" on, every allied unit in view shows its enabled categories
+		if (!filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
 		const auto m = Input::Mouse();
-		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")) units.insert(t.id);
+		int hovered = -1;
+		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")) units.insert(hovered = t.id);
 		const auto zoom = ZoomNow();
 		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true), other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
 		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
@@ -379,9 +383,10 @@ private:
 			const auto* d = U::Find(U::Seen(u).def);
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
-			Weapons(*d, *p, focus, width);
+			const float bold = u == hovered ? width * HOVER_BOLD : width;   // 20-057: the hovered unit's rings stand out
+			Weapons(*d, *p, focus, bold);
 			const float reach = d->builder && !d->Structure() && d->options > 0 ? Input::BuildDistance(d->id) : 0.0f;
-			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, width}, "build", d->title)) ++weapons;
+			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, bold}, "build", d->title)) ++weapons;
 		}
 		auto sources = units;
 		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
@@ -422,7 +427,7 @@ private:
 	std::vector<State> history, list;
 	State wide, previous;
 	size_t at = 0;
-	bool ranges = false, queued = false, held = false, shiftWas = false;
+	bool ranges = true, queued = false, held = false, shiftWas = false;
 	int armed = 0;
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, std::vector<std::pair<std::string, float>>> intelOf;

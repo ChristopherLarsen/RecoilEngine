@@ -220,13 +220,16 @@ private:
 		constexpr float OFFSET = -2.0f;            // DESIGN: the depth offset
 		const auto eye = HudMarks::CameraPos();
 		const auto site = Site();
+		const auto option = Profile("worldresources");   // 20-054: on unless switched off
+		const auto* wanted = std::get_if<bool>(&option);
+		shown = wanted == nullptr || *wanted;
 		glEnable(GL_DEPTH_TEST);
 		glEnable(GL_POLYGON_OFFSET_FILL);
 		glPolygonOffset(OFFSET, OFFSET);
 		for (auto& p: points) {
 			p.y = U::Height(p.x, p.z);
 			const float dx = eye.x - p.x, dy = eye.y - p.y, dz = eye.z - p.z;
-			p.stage = p.taken == Taken::No ? C::StageAt(math::sqrt(dx * dx + dy * dy + dz * dz)) : C::Stage{};
+			p.stage = shown && p.taken == Taken::No ? C::StageAt(math::sqrt(dx * dx + dy * dy + dz * dz)) : C::Stage{};
 			p.inView = HudMarks::InView(p.x, p.y, p.z, cell);
 			if (!p.inView) continue;
 			if (site && !p.hydro && P::Nested({site->x - 1.0f, site->z - 1.0f, site->x + 1.0f, site->z + 1.0f}, p.rect)) Outline(p);   // item 7
@@ -267,7 +270,7 @@ private:
 				const auto s = HudSites::OnScreen(p.x, p.y, p.z);
 				Glyph({s.x, s.y, 0.0f, px * C::HALF, true}, p.Colour(), p.stage.icon);
 			}
-			if (p.taken == Taken::No) continue;
+			if (!shown || p.taken == Taken::No) continue;
 			const auto s = HudSites::OnScreen(p.rect.x2, p.y, p.rect.z1);
 			Glyph({s.x, s.y, 0.0f, tpx * C::HALF, true}, Dimmed(p.Colour()), 1.0f);
 			Pip(s.x + tpx * PIP_AT, s.y + tpx * PIP_AT, p.taken == Taken::Own ? PIP_OWN : PIP_ENEMY, std::max(PIP_LEAST, tpx * PIP_SIZE));
@@ -290,7 +293,7 @@ private:
 	}
 
 	std::vector<Point> points;
-	bool loaded = false;
+	bool loaded = false, shown = true;
 	int scanAt = -1;
 	float cell = 16.0f;                            // PLACEHOLDER: until read
 };
