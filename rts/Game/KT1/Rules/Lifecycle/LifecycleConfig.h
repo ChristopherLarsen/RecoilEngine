@@ -22,6 +22,7 @@ struct LifecycleConfig {
 	std::vector<std::string> terrain_health;   // DESIGN (port 02-098): "terrain type name:health per second"; our maps have none
 	float terrain_period_s = 1.0f;     // DESIGN
 	std::vector<std::string> activation;       // DESIGN (port 02-116): "unit code:seconds"; no roster unit has an activation yet
+	std::vector<std::string> slope_families = {"T1-WALL", "T1-PD", "T1-MEX", "T2-MEX", "T3-MEX"};   // DESIGN (port 02-120)
 
 	void Describe(Data::Schema& s) {
 		s.Field("aim_families", aim_families);
@@ -33,6 +34,7 @@ struct LifecycleConfig {
 		s.Field("terrain_health", terrain_health);
 		s.Field("terrain_period_s", terrain_period_s, Data::AtLeast(0));
 		s.Field("activation", activation);
+		s.Field("slope_families", slope_families);
 	}
 };
 

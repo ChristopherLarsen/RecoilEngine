@@ -60,6 +60,7 @@ bool Selected(int unit);
 bool OnScreen(lua_State* L, int unit);                      // Spring.IsUnitVisible(unit)
 struct Spot { float x = 0, y = 0, z = 0; };
 float Height(float x, float z);                             // Spring.GetGroundHeight
+std::string GivenName(int unit);                            // the name a player gave an allied unit; empty: none
 int TeamOf(int unit);                                       // -1: none
 std::optional<int> Transporter(int unit);                   // of a unit of mine
 std::vector<int> Carried(lua_State* L, int unit);            // the kinds an allied transport carries

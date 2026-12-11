@@ -10,6 +10,7 @@
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
+#include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -115,6 +116,17 @@ bool Relations::AllowOrder(lua_State* L, int first) const {
 	return u == nullptr || u->team == team || !Allied(team, u->team);
 }
 
+// 02-089: "unm:<unit>:<name>" names a unit of the sender's army, for its side to read; an empty name takes it away
+static void NameUnit(int32_t team, const std::string& msg) {
+	const size_t at = msg.find(':', HEAD);
+	if (at == std::string::npos) return;
+	CUnit* u = Doors::Unit(std::atoi(msg.substr(HEAD, at - HEAD).c_str()));
+	if (u == nullptr || u->team != team) return;
+	LuaRulesParams::Param& p = u->modParams["kt1_name"];   // as Spring.SetUnitRulesParam writes it, { allied = true }
+	p.los = LuaRulesParams::RULESPARAMLOS_ALLIED;
+	p.value.emplace<std::string>(msg.substr(at + 1, NAME_MAX_CHARS));
+}
+
 int Relations::PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) {
 	if (callin == "Initialize") {
 		if (pass == ALLIANCE) Open();
@@ -133,9 +145,14 @@ int Relations::PassCallIn(const std::string& pass, const std::string& callin, lu
 		return 0;
 	}
 	const std::string msg = luaL_checkstring(L, first), head = msg.substr(0, HEAD);   // RecvLuaMsg(msg, player)
-	const bool mine = pass == ALLIANCE ? head == "mch:" : head == "png:" || head == "mrk:";
+	const bool mine = pass == ALLIANCE ? head == "mch:" : head == "png:" || head == "mrk:" || head == "unm:";
 	if (!mine) return 0;
 	const MatchFacts::Sender from = MatchFacts::Player(luaL_checkint(L, first + 1));
+	if (head == "unm:") {
+		if (!from.spectator) NameUnit(from.team, msg);
+		lua_pushboolean(L, true);
+		return 1;
+	}
 	const bool taken = !from.spectator && Message(from.team, msg, GiftMode());   // PING-GUARD: a spectator's goes nowhere
 	if (pass == ALLIANCE && !taken) return 0;
 	lua_pushboolean(L, true);

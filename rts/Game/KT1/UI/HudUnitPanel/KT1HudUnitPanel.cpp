@@ -178,6 +178,7 @@ private:
 		if (card == nullptr || def == nullptr) return;
 		auto name = HudData::UnitText(def->name, "name");
 		if (name.empty()) name = def->title;
+		if (const auto given = U::GivenName(*lead); !given.empty() && selection.size() == 1) name = given;
 		auto kind = HudData::UnitText(def->name, "class");
 		std::vector<const U::Def*> kinds;
 		for (const int u: selection) if (const auto* d = U::Of(L, u); d != nullptr && std::find(kinds.begin(), kinds.end(), d) == kinds.end()) kinds.push_back(d);

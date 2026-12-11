@@ -11,6 +11,7 @@
 //             centre; long artillery faces the centre in quarter turns; an oblong one only turns half round.
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
 //             02-098 a ground unit on a listed terrain type gains or loses health.
+//             02-120 a listed structure on land leans with the slope it stands on.
 //             02-116 a listed unit cannot be selected or ordered for some seconds after it is finished.
 // Determinism: units in active-list or id order; std::map by id.
 // Doc:        game-build docs/engine/rules/lifecycle.md
@@ -110,6 +111,7 @@ private:
 			CUnit* u = unitHandler.GetUnit(e.id);
 			if (u == nullptr || u->isDead) return;
 			Face(c, *u);
+			Tilt(c, *u);
 			Lock(c, *u);
 		});
 		Release(c);
@@ -144,6 +146,15 @@ private:
 		const int step = def.xsize != def.zsize ? HALF_TURN : (centre ? QUARTER_TURN : 0);
 		const short heading = LC::SnapHeading(u.heading, GetHeadingFromVector(at.x - u.pos.x, at.z - u.pos.z), step);
 		c.Write([&u, heading]() { u.SetHeading(heading, !u.upright, false, 0.0f); });   // KT1 lint: allow direct-write inside c.Write
+	}
+
+	// 02-120: a structure that does not level its ground leans with it
+	void Tilt(const SimContext& c, CUnit& u) {
+		if (!u.unitDef->IsImmobileUnit() || u.IsInWater() || !LC::OfFamily(CodeOf(*u.unitDef), config.slope_families)) return;
+		c.Write([&u]() {
+			u.upright = false;                      // KT1 lint: allow direct-write inside c.Write
+			u.SetHeading(u.heading, true, false, 0.0f);   // KT1 lint: allow direct-write inside c.Write
+		});
 	}
 
 	void Died(const CUnit* dead) {

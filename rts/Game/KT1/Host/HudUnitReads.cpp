@@ -234,6 +234,14 @@ std::vector<Order> ShownOrders(lua_State* L, int id, int most) {
 	if (most >= 0 && static_cast<int>(all.size()) > most) all.resize(most);
 	return all;
 }
+std::string GivenName(int id) {
+	const CUnit* u = unitHandler.GetUnit(id);
+	if (u == nullptr || !(gu->spectatingFullView || teamHandler.AlliedTeams(gu->myTeam, u->team))) return {};
+	const auto it = u->modParams.find("kt1_name");
+	if (it == u->modParams.end()) return {};
+	const auto* text = std::get_if<std::string>(&it->second.value);
+	return text == nullptr ? std::string() : *text;
+}
 std::optional<float> Rule(int id, const char* name) {
 	float value = 0.0f;
 	const DrawView view;
