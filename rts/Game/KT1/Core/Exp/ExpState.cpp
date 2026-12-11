@@ -56,6 +56,11 @@ bool State::Leaves(int32_t def, bool removed, bool reclaimed) const {
 	return (!removed || (reclaimed && d.remnant.reclaim)) && (!reclaimed || d.remnant.reclaim);
 }
 
+float NextHatchY(float startY, float y, int32_t stepsPerSecond) {
+	const float floor = startY - EGG_SINK_DEPTH;
+	return std::max(floor, y - EGG_SINK_RATE / static_cast<float>(stepsPerSecond));
+}
+
 int32_t Steps(float seconds, int32_t stepsPerSecond) {
 	return static_cast<int32_t>(std::floor(seconds * static_cast<float>(stepsPerSecond) + 0.5f));   // DESIGN: rounds as the Lua
 }

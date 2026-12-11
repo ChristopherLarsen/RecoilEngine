@@ -14,8 +14,8 @@ namespace KT1::Core::Exp {
 constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (v2: Def egg and the hatching list)
 
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
-constexpr float EGG_SINK_DEPTH = 21.0f;   // DESIGN: map units the egg sinks below where it finished
-constexpr float EGG_SINK_RATE = 5.25f;    // DESIGN: map units a second; depth/rate is 4 s at any step rate
+constexpr float EGG_SINK_DEPTH = 1.05f;    // DESIGN: elmos the egg sinks below where it finished (21 bone units at the 0.05 pose scale; the original's 20 makes 1)
+constexpr float EGG_SINK_RATE = 0.2625f;   // DESIGN: elmos a second (5.25 bone units through the 0.1 slide rate and 0.05 pose scale at 10 updates a second; depth/rate is 4 s)
 constexpr float EGG_OVERKILL = 1.16f;     // DESIGN: forced overkill of a hatching egg killed with a spawn standing
 
 struct Remnant {   // SPC-015 v8 R7: what a dying unit leaves
@@ -74,6 +74,7 @@ struct State {
 };
 
 int32_t Steps(float seconds, int32_t stepsPerSecond);               // rounded
+float NextHatchY(float startY, float y, int32_t stepsPerSecond);    // one step of an egg sinking, floored at startY - EGG_SINK_DEPTH
 
 } // namespace KT1::Core::Exp
 
