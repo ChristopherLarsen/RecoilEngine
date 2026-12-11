@@ -55,6 +55,12 @@ const char* Of(const Abilities::State& s, const AB::TaskNow& t) {
 void Abilities::PublishSlots(int32_t id, const Upgraded& s) {
 	CUnit* u = Doors::Unit(id);
 	for (size_t k = 0; u != nullptr && k < AB::SLOTS; ++k) Doors::Param(*u, SLOT_PARAMS[k], static_cast<float>(s.slots[k]), Doors::INLOS);
+	if (u == nullptr) return;
+	std::string names;                             // leaf 18-152: what a card of this unit lists, seen by whoever sees it
+	for (size_t k = 0; k < AB::SLOTS; ++k) if (const char* n = Text(state, s.slots[k]); *n != '\0') names += (names.empty() ? "" : ", ") + std::string(n);
+	LuaRulesParams::Param& installed = u->modParams["cmd_installed"];
+	installed.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;
+	installed.value.emplace<std::string>(names);
 }
 
 void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {

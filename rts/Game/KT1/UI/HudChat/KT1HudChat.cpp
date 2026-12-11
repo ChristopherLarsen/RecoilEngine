@@ -425,7 +425,17 @@ private:
 		if (w->to == M::MyPlayer() && !muted.contains(name)) Add("<" + name + "> (whisper) " + w->text, "whisper");
 		return true;
 	}
-	void Console(const std::string& msg) {
+	// leaves 18-004, 18-009: the engine writes an observer's line as "[name] text", which reads like a log line
+	std::string AsPlayerLine(const std::string& msg) const {
+		const auto end = msg.find(']');
+		if (msg.empty() || msg[0] != '[' || end == std::string::npos) return msg;
+		auto name = msg.substr(1, end - 1);
+		if (name.ends_with(" (replay)")) name.resize(name.size() - 9);   // DESIGN: the suffix's length
+		const auto p = Player(name);
+		return p && p->spectator ? "<" + name + ">" + msg.substr(end + 1) : msg;
+	}
+	void Console(const std::string& raw) {
+		const auto msg = AsPlayerLine(raw);
 		if (!showLog) {                            // from the first line: dev and test runs keep log lines
 			showLog = ProfileIs("showlog", true);
 			for (const auto& [key, value]: M::ModOptions()) showLog = *showLog || C::LogOption(key, value);
