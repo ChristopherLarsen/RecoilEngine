@@ -144,6 +144,10 @@ void Relations::GiveMessage(int32_t team, const std::string& verb, const std::st
 		int32_t u = 0;
 		if (Whole(s, u)) units.push_back(u);
 	}
+	if (verb == "givequeued") {
+		QueueGive(team, to, units);
+		return;
+	}
 	GiveUnits(team, to, units, giftMode, done, refused);
 	const std::string no = refused.empty() ? "" : " (" + std::to_string(refused.size()) + " refused)";
 	LOG("[MCH] %s gave %d unit(s) to %s%s", ArmyName(team).c_str(), static_cast<int>(done.size()), ArmyName(to).c_str(), no.c_str());
@@ -154,7 +158,7 @@ bool Relations::AllianceMessage(int32_t team, const std::string& verb, const std
 		SetOverflow(team, rest == "1");
 		return true;
 	}
-	if (verb == "giveres" || verb == "giveunits") {
+	if (verb == "giveres" || verb == "giveunits" || verb == "givequeued") {
 		GiveMessage(team, verb, rest, giftMode);
 		return true;
 	}

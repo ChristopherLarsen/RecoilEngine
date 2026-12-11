@@ -82,6 +82,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
 	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});
+	o.Switch("AI", "ai_replacement", 0, true, {0, 1});
 	if (development) {
 		o.rows.push_back({"Game", "dev_mode", "Dev Mode",
 			"Development: your command unit can build every unit of every faction; your builds take 2 s and cost nothing. AI armies are unchanged.",

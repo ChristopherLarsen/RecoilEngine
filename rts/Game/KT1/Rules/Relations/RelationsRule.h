@@ -40,6 +40,9 @@ public:
 	const char* SetOverflow(int32_t team, bool on);              // nullptr: done
 	float GiveResource(int32_t giver, int32_t receiver, size_t resource, float share);   // share < 0: the default
 	const char* GiveUnits(int32_t giver, int32_t receiver, const std::vector<int32_t>& units, const std::string& mode, std::vector<int32_t>& done, std::vector<int32_t>& refused);
+	bool CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode) const;
+	void QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units);   // each gives itself when it gets to the order
+	void Arrivals(int32_t f, const std::string& giftMode);
 	void Begin();                                                // the relations at the start
 	void Enforce();
 	void Settle(float perSecond);
@@ -59,6 +62,8 @@ public:
 	void Defeated(int32_t team, int32_t f, const std::string& how);
 	void Handovers(int32_t f);
 	void Handover(const Core::Relations::Pending& p, bool keepCommand = false);
+	void Removing(int32_t team);
+	void TakeBack(int32_t team);                                 // the units it lent to others come home
 
 	bool Message(int32_t team, const std::string& msg, const std::string& giftMode);   // a player's: true when it was one of these
 

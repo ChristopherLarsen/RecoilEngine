@@ -81,11 +81,11 @@ public:
 		if (version != CA::SAVE_VERSION || SwitchMode() != Mode::On || !CA::LoadState(brain.state, in)) return false;
 		loaded = true;
 		ready = false;
-		playing = !brain.state.waiting.empty() || !brain.state.teams.empty();
+		playing = Replacing() || !brain.state.waiting.empty() || !brain.state.teams.empty();
 		return true;
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		if (!Armies().empty())
+		if (!Armies().empty() || Replacing())
 			out.push_back({PASS, LAYER, {"Initialize", "GameFrame", "UnitFromFactory", "UnitIdle", "UnitFinished", "UnitDamaged", "UnitDestroyed", "UnitGiven"}});
 	}
 	void RunPass(const std::string&, int f) override {
@@ -113,6 +113,14 @@ public:
 		LuaPushRawNamedCFunc(L, "PickJob", LPickJob);
 	}
 
+	static bool Takeover(int32_t team) {
+		auto* r = static_cast<AIRule*>(Registry::Get().Find(NAME));
+		if (r == nullptr || !r->Enabled() || !Replacing() || !r->playing) return false;
+		if (r->brain.state.waiting.count(team) == 0 && r->brain.state.teams.count(team) == 0)
+			r->Run(false, [team](CA::Brain& b) { b.Adopt(team); });
+		return r->playing;
+	}
+
 	static std::vector<int32_t> Teams() {   // the armies it plays, ascending
 		const auto* r = static_cast<AIRule*>(Registry::Get().Find(NAME));
 		std::vector<int32_t> out;
@@ -127,6 +135,10 @@ private:
 		return (r != nullptr && r->Enabled() && CLuaHandle::GetHandleSynced(L)) ? r : nullptr;
 	}
 
+	static bool Replacing() {   // AI-008: the lobby's choice that it takes over armies whose players left
+		const std::string v = MatchFacts::Option("ai_replacement");
+		return v == "1" || v == "true";
+	}
 	// the armies this opponent plays, ascending: by its name, or, for demos, by mod option
 	static std::vector<int> Armies() {
 		const std::vector<int> asked = CA::OptionNumbers(MatchFacts::Option("ai_teams"));
@@ -156,7 +168,7 @@ private:
 		brain.state = {};
 		brain.MatchGone();
 		const std::vector<int> armies = Armies();
-		playing = !armies.empty() && Able();
+		playing = (!armies.empty() || Replacing()) && Able();
 		if (!playing) return;
 		AIRules::ReadConfig(data, brain.config);
 		ready = true;
@@ -394,6 +406,7 @@ private:
 } // namespace
 
 std::vector<int32_t> AiApi::Teams() { return AIRule::Teams(); }
+bool AiApi::Takeover(int32_t team) { return AIRule::Takeover(team); }
 
 KT1_REGISTER_SYSTEM(AI, 4750, AIRule)
 
