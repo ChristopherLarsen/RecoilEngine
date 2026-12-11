@@ -47,7 +47,7 @@ struct FarViewConfig {
 		s.Field("ramp_dark", rampDark);
 		s.Field("ramp_light", rampLight);
 		// the double nearest 0.0098, not the engine's float literal: a file may say exactly 0.0098
-		s.Field("contour_step", contourStep, Data::AtLeast(0.0098));
+		s.Field("contour_step", contourStep, Data::AtLeast(static_cast<double>(98) / 10000));
 		s.Field("contour_edge_gain", edgeGain);
 		s.Field("draw_models", drawModels);
 		s.Field("draw_fx", drawFx);
