@@ -196,7 +196,9 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 	quadField.GetUnitsExact(query, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
 	for (const CUnit* u : *query.units) {
 		if (u->pos.x < x1 || u->pos.x > x2 || u->pos.z < z1 || u->pos.z > z2) continue;   // Spring.GetUnitsInRectangle
-		if (IsStructure(u->unitDef->id) || u->isDead) continue;
+		const DefRow* row = Def(u->unitDef->id);
+		const bool finishedMobile = row != nullptr && row->mobileBuild && u->buildProgress >= 1;
+		if ((IsStructure(u->unitDef->id) && !finishedMobile) || u->isDead) continue;
 		P::SiteUnit r = Record(*u);
 		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
 		if (u == builder) { r.idle = !r.airborne; r.moving = false; }

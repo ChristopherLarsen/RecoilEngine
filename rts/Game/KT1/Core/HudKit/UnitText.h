@@ -49,6 +49,7 @@ struct Def {                              // a unit definition's fields, named a
 		return *end == '\0' ? std::optional<float>(v) : std::nullopt;
 	}
 	bool Structure() const { return immobile || building || speed == 0.0f; }
+	bool Placed() const { return Param("need_mobile_build") == "1"; }
 	bool CommandUnit() const { return Param("command_unit") == "1"; }
 };
 

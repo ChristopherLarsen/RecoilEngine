@@ -263,9 +263,11 @@ void PlacementRule::ReadDefs() {
 		f.maxGroundVariation = Param(*ud, "max_ground_variation");
 		f.needsPoint = Param(*ud, "eco_needs_point") == "1";
 		f.fine = Param(*ud, "supcom_footprint_squares") == "1";
+		f.mobileBuild = Param(*ud, "need_mobile_build") == "1";
 		DefRow& d = defs[id];
 		d.kind = P::MakeKind(f, config);
 		d.canFly = ud->canfly;
+		d.mobileBuild = f.mobileBuild;
 		float px = 0, pz = 0;
 		d.hasPlace = ParseFloat(Param(*ud, "place_x"), px) && ParseFloat(Param(*ud, "place_z"), pz);
 		d.placeX = px;

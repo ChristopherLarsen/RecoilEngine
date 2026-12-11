@@ -26,7 +26,7 @@ bool ToNumber(const std::string& text, float& out) {
 
 Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 	Kind k;
-	k.structure = !d.canMove && !d.canFly;
+	k.structure = (!d.canMove && !d.canFly) || d.mobileBuild;
 	k.xsize = d.xsize;
 	k.zsize = d.zsize;
 	k.fine = d.fine;

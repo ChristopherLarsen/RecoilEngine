@@ -131,7 +131,7 @@ void HudBuild::AddOptions(Model& model) {
 		for (const auto& run: Runs(producers.front())) queued[run.def] += static_cast<int>(run.tags.size());
 	for (auto& it: items) {
 		it.count = queued[it.def->id];
-		auto& list = model[it.def->Structure() ? B::BUILDINGS : B::UNITS][B::MenuTier(*it.def)];
+		auto& list = model[(it.def->Structure() || it.def->Placed()) ? B::BUILDINGS : B::UNITS][B::MenuTier(*it.def)];
 		list.push_back(std::move(it));
 	}
 }
@@ -494,7 +494,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 	if (button == 1) {                            // reduce the last queued run of that item on every producer (RE UI-219; BLD-QTY)
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 		for (int k = 0; k < n; ++k) U::Give(L, producers, id, {}, U::RIGHT);
-	} else if (it.def->Structure()) {
+	} else if ((it.def->Structure() || it.def->Placed()) && producers.empty()) {
 		U::Arm(it.button);                        // placement mode; the engine draws the preview
 	} else {
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
