@@ -45,8 +45,14 @@ namespace Death {
 	constexpr float COLLAPSE_TILT_SPEED = 0.1f;   // PARITY: death.lua
 	constexpr float SINK_TILT = 0.5f;    // PARITY: death.lua sink tilt, radians
 	constexpr float SINK_DROP = 1.2f;    // PARITY: death.lua sink drop, share of the height
+	constexpr float SINK_WATER_S = 7.0f;   // DESIGN: port 02-077/082, a unit dying over water goes down slowly
 	constexpr int ODD_VARIANT = 2;       // DESIGN: death.lua, even variants turn +, odd -
 	constexpr int Z_VARIANT = 2;         // DESIGN: death.lua, variants from 2 turn about z
+
+	// how long the death plays: a sinking unit over water takes at least SINK_WATER_S
+	inline float Duration(int32_t cls, bool overWater, float delay) {
+		return (cls == DC_SINK && overWater && delay < SINK_WATER_S) ? SINK_WATER_S : delay;
+	}
 
 	inline void Play(const DeathIn& in, std::vector<DeathCall>& out) {
 		for (const int32_t p : in.pieces) out.push_back({DTH_STOP_SPIN, p, 1, 0, STOP_DECEL});

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Wrecks: the call-ins and the step of eco_wrecks.lua, and its pass (WrecksSystem.h).
 
+#include "Game/GameSetup.h"
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
@@ -9,6 +10,8 @@
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -37,6 +40,26 @@ CW::Cargo CargoOf(int unit, int weaponDef) {
 			out.z = f.z;
 	}
 	return out;
+}
+
+// port 02-053: what a map prop (never a wreck of ours) still holds, as a share of what it held
+void Fade(CFeature& f, float share) {
+	f.defResources.metal *= share;    // KT1 lint: allow direct-write callers test the mode first
+	f.defResources.energy *= share;   // KT1 lint: allow direct-write callers test the mode first
+	f.resources.metal *= share;       // KT1 lint: allow direct-write callers test the mode first
+	f.resources.energy *= share;      // KT1 lint: allow direct-write callers test the mode first
+}
+
+// port 02-053: the match option kt1_natural_reclaim scales every map prop once, as the match starts
+void ScaleProps(const CW::Book& book) {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find("kt1_natural_reclaim");
+	if (it == options.end() || it->second.empty()) return;
+	const float share = std::max(0.0f, static_cast<float>(std::atof(it->second.c_str())));
+	for (const int id : featureHandler.GetActiveFeatureIDs()) {
+		CFeature* f = featureHandler.GetFeature(id);
+		if (f != nullptr && !book.Ours(id)) Fade(*f, share);
+	}
 }
 
 } // namespace
@@ -73,7 +96,11 @@ void System::UnitDestroyed(int unit, int def, int weaponDef) {
 float System::FeatureDamaged(int feature, float damage, int weaponDef) {
 	EnsureReady();
 	const Check::Running scope(NAME, false);
-	return book.FeatureDamaged(feature, MatchFreezeApi::Frozen() ? 0.0f : damage, weaponDef >= 0, world);
+	if (MatchFreezeApi::Frozen()) damage = 0.0f;
+	CFeature* f = book.Ours(feature) ? nullptr : featureHandler.GetFeature(feature);
+	if (f != nullptr && f->health > 0.0f && damage > 0.0f && Check::MayWrite())
+		Fade(*f, std::max(0.0f, f->health - damage) / f->health);   // port 02-053
+	return book.FeatureDamaged(feature, damage, weaponDef >= 0, world);
 }
 
 void System::FeatureDestroyed(int feature) {
@@ -85,6 +112,7 @@ void System::FeatureDestroyed(int feature) {
 void System::Step(int frame) {
 	EnsureReady();
 	const Check::Running scope(NAME, false);
+	if (frame == 1) ScaleProps(book);   // DESIGN: the first step, every map prop is placed
 	book.Begin(frame);
 	CW::DeathPose pose;
 	for (CW::Pause pause = book.Next(world); pause.kind != CW::Pause::Kind::None; pause = book.Next(world)) {

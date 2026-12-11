@@ -44,3 +44,10 @@ KT1_CASE("ANM-DEATH-02", "topple, collapse and sink move the base by the variant
 	c.clear(); Death::Play(in, c);
 	KT1_CHECK(c.size() == 2 && c[0].op == DTH_EXPLODE && c[0].flags == 3 && c[1].op == DTH_HIDE && c[1].piece == 6);
 }
+
+KT1_CASE("ANM-DEATH-SINK-WATER", "only a sinking unit over water is held for the slow sink") {
+	KT1_CHECK_EQ(Death::Duration(DC_SINK, true, 0.3f), Death::SINK_WATER_S);
+	KT1_CHECK_EQ(Death::Duration(DC_SINK, false, 0.3f), 0.3f);
+	KT1_CHECK_EQ(Death::Duration(DC_TOPPLE, true, 0.3f), 0.3f);
+	KT1_CHECK_EQ(Death::Duration(DC_SINK, true, 9.0f), 9.0f);
+}

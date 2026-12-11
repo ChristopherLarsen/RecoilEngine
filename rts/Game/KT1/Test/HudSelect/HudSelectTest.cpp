@@ -12,6 +12,13 @@ KT1_CASE("HUD-SELECT-BAND", "a band replaces; a Shift band adds what is missing,
 	KT1_CHECK(Band({}, {7}, true) == Units({7}) && Band({}, {7}, false).empty());
 }
 
+KT1_CASE("HUD-SELECT-PRIORITY", "a mixed band takes fighters, else builders, else structures") {
+	const auto rank = [](int u) { return u / 10; };
+	KT1_CHECK(Preferred({21, 1, 11, 2, 22}, rank) == Units({1, 2}));
+	KT1_CHECK(Preferred({21, 11, 12}, rank) == Units({11, 12}));
+	KT1_CHECK(Preferred({21, 22}, rank) == Units({21, 22}) && Preferred({}, rank).empty());
+}
+
 KT1_CASE("HUD-SELECT-CLICK", "plain, Shift, Ctrl, both, and a double click") {
 	const auto kind = [](int u) { return u % 2; };
 	const Units all{1, 3, 5}, shown{1, 3};

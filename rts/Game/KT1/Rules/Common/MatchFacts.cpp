@@ -103,6 +103,18 @@ std::vector<Core::Placement::Deposit> MapPoints() {
 	}
 	return out;
 }
+std::vector<Core::Placement::Deposit> MapHydroPoints() {
+	std::vector<Core::Placement::Deposit> out;
+	CFileHandler file("mapconfig/m2_resource_points.json", SPRING_VFS_MAP);
+	std::string text, error;
+	Data::Node root;
+	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return out;
+	const Data::Node* list = root.Find("hydrocarbon");
+	if (list == nullptr) return out;
+	for (const Data::Node& p : list->items)
+		if (p.items.size() > 1) out.push_back({Number(&p.items[0], 0), Number(&p.items[1], 0)});
+	return out;
+}
 float DepositCell() {
 	constexpr float CELL = 16;   // DESIGN: the build grid where the table is missing
 	const auto table = Table("gamedata/place_values");

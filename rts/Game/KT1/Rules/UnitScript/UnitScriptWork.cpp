@@ -17,6 +17,7 @@
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
+#include "Map/Ground.h"
 
 using namespace KT1::UnitScripts;
 namespace US = KT1::Core::UnitScript;
@@ -340,7 +341,8 @@ void CKT1UnitScript::Killed() {
 	ClearDeathPose(unit->id);
 	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
 	if (!d.animated && d.kind != Base::Combat) { unit->KilledScriptFinished(0); return; }
-	const float delay = DeathDelay();
+	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
+	const float delay = d.animated ? UA::Death::Duration(d.deathClass, overWater, DeathDelay()) : DeathDelay();
 	float wait = delay;
 	probe.deathT0 = f;
 	probe.deathDelay = delay;

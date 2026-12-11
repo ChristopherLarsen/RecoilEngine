@@ -33,6 +33,7 @@ int32_t FramesPerTick();
 struct Sender { bool known = false, spectator = true; int32_t team = -1; std::string name; };   // DESIGN: no such player, or a replay's viewer
 Sender Player(int32_t id);                                      // GetPlayerInfo
 std::vector<Core::Placement::Deposit> MapPoints();             // the running map's resource points (map_resource_points.lua)
+std::vector<Core::Placement::Deposit> MapHydroPoints();        // the map's hydrocarbon spots; empty on a map without any
 float DepositCell();                                            // gamedata/place_values.lua cell_elmos
 bool Wall(const std::string& name, const std::string& code);    // CMD-013 R6: every roster wall, and the M1 one
 

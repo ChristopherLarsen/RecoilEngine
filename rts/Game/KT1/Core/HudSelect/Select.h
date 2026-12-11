@@ -31,6 +31,22 @@ inline Units Band(const Units& own, const Units& before, bool shift) {
 	return out;
 }
 
+// port 02-008: a band holding units of several ranks takes the lowest rank only
+inline int Rank(const HudKit::Def& d) { return d.immobile ? 2 : d.builder ? 1 : 0; }
+template<class Of>
+Units Preferred(const Units& list, Of rank) {
+	Units out;
+	int best = 0;
+	for (const int u: list) {
+		const int r = rank(u);
+		if (!out.empty() && r > best) continue;
+		if (out.empty() || r < best) out.clear();
+		best = r;
+		out.push_back(u);
+	}
+	return out;
+}
+
 // SEL-002 v1, SEL-004 v1: a click on an own unit. kind(unit): its kind; all, shown: own units of the clicked kind, everywhere and in view
 struct Mods { bool shift = false, ctrl = false; };
 template<class Kind>

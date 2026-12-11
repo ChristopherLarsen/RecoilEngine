@@ -268,6 +268,9 @@ private:
 		for (const int u: list) if (U::TeamOf(u) == M::MyTeam() && U::Of(L, u) != nullptr) out.push_back(u);
 		return out;
 	}
+	Units Boxable(const Units& list) const {
+		return S::Preferred(Mine(list), [this](int u) { return S::Rank(*U::Of(L, u)); });
+	}
 	Units OfKind(const U::Def* def, bool inView) const {
 		Units out;
 		for (const int u: U::OfTeam(M::MyTeam())) if (U::Of(L, u) == def && (!inView || (U::Drawn(u) && !U::Transporter(u)))) out.push_back(u);
@@ -280,7 +283,7 @@ private:
 		if (std::exchange(bandApplied, false)) return;
 		const auto seen = Seen();
 		if (boxed) {                      // a box the engine applied: SEL-001
-			const auto out = Mine(seen);
+			const auto out = Boxable(seen);
 			if (out.size() != seen.size()) U::Select(L, out);
 			return;
 		}
@@ -304,7 +307,7 @@ private:
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > DRAG * Scale()) {
 			box = Boxed{HudKit::Now(), p->shift};
-			const auto band = Mine(U::InRectangle(L, p->x, p->y, m.x, m.y));
+			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y));
 			bandApplied = true;
 			U::Select(L, S::Band(band, p->before, p->shift));
 			return;
