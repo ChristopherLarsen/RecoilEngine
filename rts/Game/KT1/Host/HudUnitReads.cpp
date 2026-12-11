@@ -234,6 +234,10 @@ std::vector<Order> ShownOrders(lua_State* L, int id, int most) {
 	if (most >= 0 && static_cast<int>(all.size()) > most) all.resize(most);
 	return all;
 }
+bool AsIcon(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && unit->GetIsIcon();
+}
 std::string GivenName(int id) {
 	const CUnit* u = unitHandler.GetUnit(id);
 	if (u == nullptr || !(gu->spectatingFullView || teamHandler.AlliedTeams(gu->myTeam, u->team))) return {};

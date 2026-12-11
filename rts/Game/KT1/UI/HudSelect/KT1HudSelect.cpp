@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -94,6 +95,7 @@ protected:
 			{"callin", "UnitDestroyed", "destroyed"},
 			{"callin", "UnitCreated", "created"},
 			{"callin", "UnitFromFactory", "made"},
+			{"callin", "DrawScreen", "groupnames"},
 			{"api", "hudSelect.SameAll", "sameall"},
 			{"api", "hudSelect.Recall", "recallquiet"},
 			{"api", "hudSelect.SetGroup", "assign"},
@@ -132,6 +134,7 @@ protected:
 	int Event(const std::string& name) override {
 		const int a = static_cast<int>(ArgNumber(0, -1));
 		if (name == "selection") SelectionChanged();
+		else if (name == "groupnames") GroupNames();
 		else if (name == "recall") {
 			const auto mode = ArgString(1);
 			Recall(a, mode);
@@ -247,6 +250,24 @@ private:
 		return (b != nullptr ? *b : !std::holds_alternative<std::monostate>(v)) ? 0.0f : t;
 	}
 	bool Steal() const { return ProfileIs("groupsteal", true); }
+	// leaf 18-142: under each own unit in view, the control groups it belongs to (option "groupnames")
+	void GroupNames() {
+		if (hidden || ProfileIs("groupnames", false)) return;
+		constexpr float SIZE = 11.0f, UNDER = 32.0f;                     // DESIGN (2026-12-11): interface pixels, under a custom name
+		std::map<int, std::string> names;
+		for (int n = 1; n <= GROUPS; ++n)
+			for (const int u: Members(n % GROUPS)) {
+				auto& text = names[u];
+				text += (text.empty() ? "" : " ") + std::to_string(n % GROUPS);
+			}
+		for (const auto& [u, text]: names) {
+			if (!U::Drawn(u) || U::AsIcon(u)) continue;
+			const auto unit = M::Unit(L, u);
+			const auto at = HudScene::OnScreen({unit.x, unit.y, unit.z});
+			if (unit.valid && at.z < 1.0f) HudDraw::Text(text, at.x, at.y - UNDER * Scale(), SIZE * Scale(), {0.15f, 0.75f, 0.2f, 1.0f}, HudDraw::Align::Middle);   // DESIGN (2026-12-11)
+		}
+		HudDraw::End();
+	}
 	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u); }); }
 
 	// what the player sees as selected: my units, then the inspected ones
