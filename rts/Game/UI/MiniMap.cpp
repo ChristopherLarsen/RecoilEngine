@@ -18,6 +18,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
 #include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
+#include "Game/KT1/UI/MinimapRings.h" // KT1 hook: MinimapRings
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/Players/Player.h"
@@ -1993,6 +1994,7 @@ void CMiniMap::DrawUnitRanges() const
 		// Interceptor Ranges
 		for (const CWeapon* w: unit->weapons) {
 			auto& wd = *w->weaponDef;
+			if (KT1::minimapWeaponRings && !wd.interceptor && w->range > 100) DrawCircle(rb, unit->pos, SColor(255, 90, 60, 160), w->range); // KT1 hook: MinimapRings
 			if ((w->range > 300) && wd.interceptor) {
 				SColor rangeColor = (w->numStockpiled || !wd.stockpile) ?
 					cmdColors.rangeInterceptorOn : cmdColors.rangeInterceptorOff;

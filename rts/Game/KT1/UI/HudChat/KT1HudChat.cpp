@@ -489,6 +489,9 @@ private:
 		if (read == 3) link = C::MarkerView(M::CameraState().name, static_cast<float>(x), HudUnits::Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z));   // DESIGN: all three numbers
 		return true;
 	}
+	static bool Taunted(const std::string& msg) {
+		return std::any_of(C::TAUNTS.begin(), C::TAUNTS.end(), [&msg](const char* t) { return msg.ends_with(t); });
+	}
 	void Console(const std::string& raw) {
 		const auto msg = AsPlayerLine(raw);
 		if (!showLog) {                            // from the first line: dev and test runs keep log lines
@@ -498,6 +501,7 @@ private:
 		if (!*showLog && C::IsLog(msg)) return;    // owner 2026-11-11: no engine or debug log over the game
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
+		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) return;   // port 18-115: preset taunts switched off
 		C::Link link;
 		std::string text = msg;
 		if (kind == "system" && C::Gift(msg)) {
