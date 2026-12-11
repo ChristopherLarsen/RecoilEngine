@@ -62,6 +62,7 @@ struct Gun {
 	bool hasSkip = false;
 	int skipEnd = 0;
 	bool noticing = false;   // a target was seen; the next scan takes it
+	int misses = 0;          // port 06-063: shots in a row that missed a still target from a still unit
 };
 
 int mode = 0;
@@ -740,6 +741,28 @@ void SupComTargeting::UnitGone(int u, int nextFrame) { DestroyedImpl(u, nextFram
 void SupComTargeting::FireStateChanged(int u, int frame) { FireStateImpl(u, frame); }
 void SupComTargeting::SetFocus(int u, int t) { FocusImpl(u, t); }
 void SupComTargeting::SetInflight(int t, double damage) { InflightImpl(t, damage); }
+void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
+	constexpr int MISS_LIMIT = 9;      // PARITY:06-063: misses in a row before the target is given up (the original's 10)
+	constexpr int MISS_SKIP = 32;      // PARITY:06-063: frames the given-up target is skipped (the original's 1 s)
+	constexpr float STILL_SQ = 0.01f;  // DESIGN: elmos per frame, squared, below which a unit counts as still
+	Gun* g = const_cast<Gun*>(GunOf(owner, n0));
+	const CUnit* u = U(owner);
+	if (g == nullptr || u == nullptr) return;
+	if (hit >= 0 && hit == g->target) { g->misses = 0; return; }
+	const CUnit* t = U(g->target);
+	if (t == nullptr || t->unitDef->canfly || u->speed.SqLength() > STILL_SQ || t->speed.SqLength() > STILL_SQ) return;
+	if (++g->misses <= MISS_LIMIT) return;
+	g->misses = 0;
+	bool found = false;
+	for (auto& s: g->skip)
+		if (s.first == g->target) { s.second = f + MISS_SKIP; found = true; }
+	if (!found) g->skip.emplace_back(g->target, f + MISS_SKIP);
+	g->skipEnd = g->hasSkip ? std::max(g->skipEnd, f + MISS_SKIP) : f + MISS_SKIP;
+	g->hasSkip = true;
+	g->target = -1;
+	g->nextScan = f;
+	if (n0 >= 0 && n0 < (int)u->weapons.size()) u->weapons[n0]->DropCurrentTarget();
+}
 int SupComTargeting::TargetOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->target: -1; }
 int SupComTargeting::NextScanOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->nextScan: -1; }
 void SupComTargeting::Stats(int& scans, int& candidates, int& holds) {
@@ -839,15 +862,15 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 2;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION = 3;   // DESIGN: bump when SaveState writes something else
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
-	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing);
+	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses);
 }
 void GetGun(std::istream& is, Gun& g) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
 	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);

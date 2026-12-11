@@ -42,6 +42,8 @@ namespace SupComTargeting {
 	void FireStateChanged(int unitID, int frame);
 	void SetFocus(int unitID, int targetID);
 	void SetInflight(int targetID, double damage);
+	// port 06-063: a shot of a weapon flagged retarget_on_miss landed; hitUnitID -1: on the ground or a feature
+	void ShotLanded(int ownerID, int weaponIndex0, int hitUnitID, int frame);
 	int TargetOf(int unitID, int weaponIndex0);
 	int NextScanOf(int unitID, int weaponIndex0);
 	void Stats(int& scans, int& candidates, int& holds);   // since the last call

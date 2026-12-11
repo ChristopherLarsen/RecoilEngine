@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Lua/SupComTargeting.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
 #include "Rendering/Colors.h"
@@ -235,6 +237,8 @@ void CWeaponProjectile::Collision()
 		impactDir = targetPos - startPos;
 	};
 
+	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())   // port 06-063
+		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, -1, gs->frameNum);
 	Explode(nullptr, nullptr, nullptr, impactPos, impactDir);
 }
 
@@ -254,6 +258,8 @@ void CWeaponProjectile::Collision(CFeature* feature)
 	if (gsRNG.NextFloat() < weaponDef->fireStarter)
 		feature->StartFire();
 
+	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())   // port 06-063
+		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, -1, gs->frameNum);
 	Explode(nullptr, feature, nullptr, impactPos, impactDir);
 }
 
@@ -270,6 +276,8 @@ void CWeaponProjectile::Collision(CUnit* unit)
 		impactDir = targetPos - startPos;
 	}
 
+	if (weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end())   // port 06-063
+		SupComTargeting::ShotLanded(GetOwnerID(), weaponNum, unit->id, gs->frameNum);
 	Explode(unit, nullptr, nullptr, impactPos, impactDir);
 }
 
