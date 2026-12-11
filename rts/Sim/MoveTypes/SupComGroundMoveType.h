@@ -4,11 +4,13 @@
 
 #include "GroundMoveType.h"
 
+#include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
+
 #include <array>
 #include <cstdint>
 
 /// the words of the footprint water line step (CSupComGroundMoveType::SnapWaterLine)
-using SupComWaterLineWords = std::array<std::uint32_t, 31>;
+using SupComWaterLineWords = std::array<std::uint32_t, 35>;
 
 /**
  * @brief Ground movement with continuous-time speed rules.
@@ -80,6 +82,11 @@ public:
 	/// KT1 hullturn (LUA-FREE S19): the native rule gives the hull direction to itself (on) or back to the move type
 	/// (off), as "supcomHeadingFree" does from Lua; refused (false) for a unit that is not hover, as there
 	bool SetHeadingFree(bool on);
+	/// recoil tilt (03-068): an impulse in world axes; the part along the hull's forward direction is thrown away
+	/// and the rest wobbles the hull (no position push). Synced callers only: the wobble enters the synced
+	/// orientation. No trigger is wired (the original's firing trigger is unknown) and SetMemberValue is not used:
+	/// it carries one float, not an xyz impulse
+	void AddRecoil(float x, float y, float z);
 	/// true while SetWaypointDir steers straight at the goal instead of along the path's waypoints (read-only: the
 	/// last straight-line answer for this goal, never a new test)
 	bool GetDirectSteer() const;
@@ -389,6 +396,7 @@ private:
 	bool yieldReturning = false; ///< driving back to its place
 	bool yieldInternal = false;  ///< a start from the yield code (not a new order)
 	bool headingFree = false;    ///< hover unit following its route without turning (MOV-005 R7, set from Lua)
+	KT1::Core::Recoil::Tilt recoilTilt;   ///< recoil hull wobble (03-068; saved, stepped in AdjustCornersToWaterLine)
 
 	// SupComRouteFollow state (saved)
 	std::vector<float3> rfPts;   ///< the route being followed (start to end)
