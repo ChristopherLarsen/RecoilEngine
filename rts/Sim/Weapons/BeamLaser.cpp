@@ -4,12 +4,15 @@
 #include "PlasmaRepulser.h"
 #include "WeaponDef.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Projectiles/BeamHit.h" // KT1 hook: beam versus projectile (07-077)
 #include "Game/TraceRay.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
@@ -304,6 +307,7 @@ void CBeamLaser::FireInternal(float3 curDir)
 
 	bool tryAgain = true;
 	bool doDamage = true;
+	bool stoppedByProjectile = false;
 
 	float maxLength = range * rangeMod;
 	float curLength = 0.0f;
@@ -349,6 +353,72 @@ void CBeamLaser::FireInternal(float3 curDir)
 
 				hitUnit = nullptr;
 				hitFeature = nullptr;
+			}
+		}
+
+		// KT1 hook (07-077): a beam that touches a projectile destroys it at once (patch 3652 rules in
+		// BeamHit.h) and stops there; first segment only, sweeping beams excluded (out of scope there).
+		if (tries == 0 && !sweepFireState.IsSweepFiring()) {
+			const auto customFlag = [](const WeaponDef* def, const char* key) {
+				if (def == nullptr)
+					return false;
+				const auto it = def->customParams.find(key);
+				return it != def->customParams.end() && (it->second == "1" || it->second == "true");
+			};
+			const bool beamIsDefense = customFlag(weaponDef, "supcom_defense_weapon");
+			const SWeaponTarget& target = GetCurrentTarget();
+
+			// cheap cull: a projectile centre outside the beam's box (grown by its contact radius) cannot touch it
+			const float3 segEnd = curPos + curDir * beamLength;
+			const float minX = std::min(curPos.x, segEnd.x), maxX = std::max(curPos.x, segEnd.x);
+			const float minY = std::min(curPos.y, segEnd.y), maxY = std::max(curPos.y, segEnd.y);
+			const float minZ = std::min(curPos.z, segEnd.z), maxZ = std::max(curPos.z, segEnd.z);
+
+			CWeaponProjectile* hitProj = nullptr;
+			float hitDist = beamLength;
+
+			for (CProjectile* p : projectileHandler.GetActiveProjectiles(true)) {
+				if (p == nullptr || p->deleteMe || !p->weapon)
+					continue;
+
+				CWeaponProjectile* wp = dynamic_cast<CWeaponProjectile*>(p);
+				if (wp == nullptr)
+					continue;
+
+				const float contactR = wp->radius + 0.25f;
+				if (wp->pos.x < minX - contactR || wp->pos.x > maxX + contactR ||
+						wp->pos.y < minY - contactR || wp->pos.y > maxY + contactR ||
+						wp->pos.z < minZ - contactR || wp->pos.z > maxZ + contactR)
+					continue;
+
+				const int projTeam = static_cast<int>(wp->GetTeamID());
+				const bool validTeam = teamHandler.IsValidTeam(projTeam);
+				const bool sameArmy = validTeam && (projTeam == owner->team);
+				const bool beamIsAlly = validTeam && teamHandler.AlliedTeams(projTeam, owner->team);
+				const bool targetsThis = (target.type == Target_Intercept && target.intercept == wp);
+
+				if (!KT1::Core::Projectiles::BeamMayHit(sameArmy, customFlag(wp->GetWeaponDef(), "supcom_missile"),
+						beamIsDefense, targetsThis, (wp->GetCollisionFlags() & Collision::NOFRIENDLIES) != 0, beamIsAlly))
+					continue;
+
+				const float dist = KT1::Core::Projectiles::SegmentSphereDist(
+					KT1::Core::Projectiles::V3{curPos.x, curPos.y, curPos.z},
+					KT1::Core::Projectiles::V3{curDir.x, curDir.y, curDir.z}, beamLength,
+					KT1::Core::Projectiles::V3{wp->pos.x, wp->pos.y, wp->pos.z}, contactR);
+				if (dist < 0.0f || dist >= hitDist)
+					continue;
+
+				hitDist = dist;
+				hitProj = wp;
+			}
+
+			if (hitProj != nullptr) {
+				beamLength = hitDist;
+				hitUnit = nullptr;
+				hitFeature = nullptr;
+				hitProj->Collision(this);
+
+				stoppedByProjectile = true;
 			}
 		}
 
@@ -415,7 +485,8 @@ void CBeamLaser::FireInternal(float3 curDir)
 		actualRange += (hitUnit->radius * weaponDef->targetBorder * (weaponDef->targetBorder > 0.0f));
 	}
 
-	if (curLength < maxLength) {
+	// KT1 hook (07-077): a beam a projectile stopped does no damage itself (the projectile's own hit does)
+	if (!stoppedByProjectile && curLength < maxLength) {
 		// make it possible to always hit with some minimal intensity (melee weapons have use for that)
 		const float hitIntensity = std::max(weaponDef->minIntensity, 1.0f - curLength / (actualRange * 2.0f));
 
