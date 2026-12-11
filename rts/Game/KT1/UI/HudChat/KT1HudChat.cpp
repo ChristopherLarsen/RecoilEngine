@@ -89,6 +89,11 @@ protected:
 			else if (key == Rml::Input::KI_UP) hints.empty() ? Scroll(1) : MoveHint(-1);
 			else if (key == Rml::Input::KI_DOWN) hints.empty() ? Scroll(-1) : MoveHint(1);
 		});
+		On("chat-view", "mousedown", [this](const Rml::Dictionary&) {   // port 18-173: whether a line carries my view
+			camera = !camera;
+			ShowCamera();
+			Focus();
+		});
 		On("chat-to", "mousedown", [this](const Rml::Dictionary&) {
 			if (prompt) return;
 			target = C::NextTarget(target, Players(), Observing());
@@ -121,6 +126,7 @@ protected:
 			HudKit::Class("chatfeed", "hidden", hidden);
 		} else if (name == "camera") {            // R7
 			camera = !camera;
+			ShowCamera();
 			Call("Spring.Echo", {std::string("Chat camera view ") + (camera ? "on" : "off")});
 		} else if (name == "console") Console(ArgString(0));
 		else if (name == "wheel") {               // over the open window the wheel scrolls it, not the camera
@@ -261,6 +267,7 @@ private:
 		SetField(s);
 		RefreshHint(s);
 	}
+	void ShowCamera() { HudKit::Text("chat-view", camera ? "View on" : "View off"); }
 	void ShowTarget() { HudKit::Text("chat-to", Esc(prompt ? *prompt : C::TargetLabel(target))); }
 
 	void Open(bool allies, std::optional<std::string> ask) {
@@ -270,6 +277,7 @@ private:
 		open = true;
 		back = 0;
 		ShowTarget();
+		ShowCamera();
 		HudKit::Class("chatline", "hidden", false);
 		SetField("");
 		Focus();
@@ -381,7 +389,7 @@ private:
 				break;
 			case K::Taunt:
 				SendCamera();
-				command("say " + a.text);
+				command(C::SayCommand(a, M::Spectating() && !M::Replay()));   // port 18-172: an observer's taunt stays with observers
 				break;
 			case K::Whisper:
 				if (const auto p = Player(a.name)) {
@@ -415,6 +423,13 @@ private:
 				break;
 			case K::Recall: RulesMsg("mch:vote:1"); break;   // REQ: a yes on a team recall vote
 			case K::Error: System(a.text); break;
+			case K::Help:
+				for (const auto& h: C::COMMANDS) System(std::string("/") + h.name + " " + h.args + ": " + h.desc);
+				break;
+			case K::Engine:
+				command(a.text);
+				if (!a.name.empty()) command(a.name);
+				break;
 		}
 	}
 	void Send(const std::string& text) {
@@ -505,6 +520,17 @@ private:
 		const auto& rgb = b.observer || !army ? OBSERVER_RGB : army->rgb;
 		return std::string("<span class=\"chatbadge") + (b.observer ? " observer" : "") + "\" style=\"background-color: " + Core::HudKit::Hex(rgb) + ";\">" + Esc(b.letter) + "</span> ";
 	}
+	// port 18-173: a click on a sender's name starts a whisper to them
+	bool WhisperTo(int id) {
+		const auto* l = Find(id);
+		if (l == nullptr || !l->sender || Observing() || !Player(*l->sender)) return false;
+		const std::string name = *l->sender;
+		if (!open) Open(false, std::nullopt);
+		target = {C::Target::Kind::Player, name};
+		ShowTarget();
+		Focus();
+		return true;
+	}
 	float Option(const char* key, float low, float high, float def) const { return std::clamp(ProfileNumber(key, def), low, high); }
 	void Render() {
 		auto* feed = HudKit::El("chatfeed");
@@ -530,7 +556,7 @@ private:
 				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", static_cast<int>(font + ROW_PADDING));
 				if (first && open) rml += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
 				if (r.badge) rml += Badge(l);
-				if (!r.name.empty()) rml += Esc(r.name) + " ";
+				if (!r.name.empty()) rml += Fmt("<span id=\"chatname%d\">", l.id) + Esc(r.name) + "</span> ";
 				if (r.camera) rml += Fmt("<span class=\"chatcam\" id=\"chatcam%d\">cam</span> ", l.id);
 				rml += Esc(r.text) + "</div>";
 				first = false;
@@ -540,11 +566,13 @@ private:
 		}
 		if (feed == nullptr) return;
 		feed->SetInnerRML(rml);
-		onIcon = 0;
+		onIcon = onName = 0;
 		for (const int id: shown) {
+			OnClick("chatname" + std::to_string(id), [this, id] { onName = id; });
 			OnClick("chatcam" + std::to_string(id), [this, id] { onIcon = id; });   // R3: the icon always goes to the target
 			OnClick("chatln" + std::to_string(id), [this, id] {
 				const bool icon = std::exchange(onIcon, 0) == id;
+				if (std::exchange(onName, 0) == id && WhisperTo(id)) return;
 				if (const auto* l = Find(id)) Click(Line(*l), U::Keys().ctrl && !icon);
 			});
 		}
@@ -554,7 +582,7 @@ private:
 	}
 
 	std::deque<Line> lines;
-	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, back = 0;
+	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
 	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog
