@@ -37,7 +37,7 @@ struct Target {
 	bool operator==(const Target&) const = default;
 };
 struct Action {
-	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, Error } kind = Kind::None;
+	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error } kind = Kind::None;
 	std::string text = {}, name = {};
 	bool allies = false;
 	std::optional<float> share = {};
@@ -115,6 +115,7 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		if (word == "mute") return Named(K::Mute, ctx, rest);
 		if (word == "unmute") return Named(K::Unmute, ctx, rest);
 		if (word == "clear") return {K::Clear};
+		if (word == "to-engineers") return {K::ToEngineers};
 		if (word == "taunt") return {K::Taunt, rest.empty() ? TAUNTS[static_cast<size_t>(ctx.roll - 1) % TAUNTS.size()] : rest};
 		if (word == "recall" || word == "surrender") return {K::Recall};   // surrender: the on-screen name (owner 2026-11-08)
 	}
@@ -141,7 +142,7 @@ inline std::string TargetLabel(const Target& t) {
 }
 
 struct Command { const char *name, *args, *desc; };
-constexpr std::array<Command, 10> COMMANDS = {{   // DESIGN (original text), sorted by name
+constexpr std::array<Command, 11> COMMANDS = {{   // DESIGN (original text), sorted by name
 	{"all", "[message]", "Chat goes to everyone"},
 	{"allies", "[message]", "Chat goes to your team"},
 	{"clear", "", "Empty the chat window"},
@@ -150,6 +151,7 @@ constexpr std::array<Command, 10> COMMANDS = {{   // DESIGN (original text), sor
 	{"mute", "<player>", "Mute a player for this game"},
 	{"recall", "", "Vote yes on a team recall vote"},
 	{"taunt", "", "Send a taunt"},
+	{"to-engineers", "", "Keep only the engineers of the selection"},   // port 17-113
 	{"unmute", "<player>", "Unmute a player"},
 	{"whisper", "<player> <message>", "Send to one player"},
 }};

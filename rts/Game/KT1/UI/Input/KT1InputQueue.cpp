@@ -67,6 +67,7 @@ protected:
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"callin", "DrawWorld", "draw"},
 			{"api", "hudQueueEdit.Stop", "stop"},
+			{"api", "hudQueueEdit.ToEngineers", "engineers"},
 			{"api", "hudQueueEdit.StopClear", "stop"},
 			{"api", "hudQueueEdit.CopyOrders", "copy"},
 			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
@@ -134,6 +135,7 @@ protected:
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
 		else if (name == "abilities") ToggleAbilities();
+		else if (name == "engineers") ToEngineers();
 		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
 		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
 		else if (name == "ringpower") RingRound("PGEN", I::Ring::Perimeter);
@@ -208,6 +210,14 @@ private:
 			on = on || *state == 0.0f;
 		}
 		for (const auto& [u, order]: switches) Input::Give(L, {u}, order, {on ? 1.0f : 0.0f});
+	}
+	// port 17-113: keep only the engineers of the selection; says so instead of clearing it when there are none
+	void ToEngineers() {
+		std::vector<int> engineers;
+		for (const int u: M::Selection())
+			if (const auto* d = U::Of(L, u); d != nullptr && I::KindOf(*d, {Input::CanAssist(d->id)}).engineer) engineers.push_back(u);
+		if (engineers.empty()) Echo("No engineers in the selection.");
+		else U::Select(L, engineers);
 	}
 	static std::vector<int> OwnUnits() {   // UI-151 v2 R2, R4: any own unit, not only the selection
 		auto out = U::OfTeam(M::MyTeam());
