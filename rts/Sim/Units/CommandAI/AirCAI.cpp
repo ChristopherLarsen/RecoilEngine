@@ -164,6 +164,7 @@ void CAirCAI::GiveCommandReal(const Command& c, bool fromSynced)
 	if (!(c.GetOpts() & SHIFT_KEY) && nonQueingCommands.find(c.GetID()) == nonQueingCommands.end()) {
 		activeCommand = 0;
 		tempOrder = false;
+		abortedMove = false;   // KT1 hook: AbortNav (03-090) -- a direct order replacing the queue drops the pending abort
 	}
 
 	if (c.GetID() == CMD_AREA_ATTACK && c.GetNumParams() < 4) {

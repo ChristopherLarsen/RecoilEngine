@@ -29,6 +29,7 @@ public:
 	bool SetFrontMoveCommandPos(const float3& pos);
 
 	void StopMove() override;
+	void AbortMove();
 	void StopMoveAndKeepPointing(const float3& p, const float r, bool b);
 	void StopMoveAndFinishCommand() {
 		StopMove();
@@ -91,6 +92,7 @@ public:
 	float repairBelowHealth;
 
 	bool tempOrder;
+	bool abortedMove = false; ///< KT1 hook: AbortNav asked to stop the move; consumed by Execute/BuilderCAI/unload
 
 protected:
 	bool slowGuard;
