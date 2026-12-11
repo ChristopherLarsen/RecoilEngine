@@ -1,0 +1,50 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "MapOverlay.h"
+
+#include "Game/GameSetup.h"
+#include "Game/KT1/Data/DataEngine.h"
+#include "System/FileSystem/FileHandler.h"
+#include "System/FileSystem/VFSModes.h"
+
+namespace KT1::MapOverlay {
+
+void Row::Describe(Data::Schema& s) {
+	s.Field("map", map);
+	s.List("hydrocarbon", hydrocarbon, [](Data::Schema& c, Point& p) { p.Describe(c); });
+	s.Field("playable", playable);
+	s.List("zones", zones, [](Data::Schema& c, Zone& z) { z.Describe(c); });
+	s.List("weather", weather, [](Data::Schema& c, Weather& w) { w.Describe(c); });
+	s.List("decals", decals, [](Data::Schema& c, Decal& d) { d.Describe(c); });
+	s.Field("ramp_dark", ramp_dark);
+	s.Field("ramp_light", ramp_light);
+	s.Field("far_texture", far_texture);
+}
+
+void Config::Describe(Data::Schema& s) {
+	s.List("maps", maps, [](Data::Schema& c, Row& r) { r.Describe(c); });
+}
+
+const Row& Current() {
+	static Row row;
+	static std::string loaded;
+	static bool read = false;
+	const std::string name = gameSetup != nullptr ? gameSetup->mapName : std::string();
+	if (read && name == loaded) return row;
+	read = true;
+	loaded = name;
+	row = Row();
+	CFileHandler file("data/kt1/map_terrain.json", SPRING_VFS_ZIP);
+	std::string text;
+	if (!file.FileExists() || !file.LoadStringData(text)) return row;
+	Config config;
+	Data::Log("map_terrain", Data::ParseInto(text, Data::GameStrictness(), config));
+	for (const Row& r : config.maps)
+		if (!r.map.empty() && name.compare(0, r.map.size(), r.map) == 0) {
+			row = r;
+			break;
+		}
+	return row;
+}
+
+} // namespace KT1::MapOverlay

@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw system: Weather (version 1), WORLDDRAW family: snow, ash, blown sand, dust or pollen by the map's biome.
+//             05-045: the map's own weather spots (data/kt1/map_terrain.json), which stay where they are.
 //
 // Replaces:   gfx_weather.lua and fx_unit_fx.lua's WEATHER tables. Stand-down (game side): the widget's DrawWorld returns
 //             early while Spring.KT1.Enabled("Weather") is true.
@@ -23,6 +24,7 @@
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Shaders/Shader.h"
 #include "System/Misc/SpringTime.h"
@@ -41,6 +43,7 @@ constexpr float UNDER_LOW = 10.0f, UNDER_SHARE = 0.3f;               // DESIGN: 
 constexpr float FADE_FROM = 1600.0f, FADE_TO = 3200.0f;              // DESIGN: camera height over the ground
 constexpr float HIGH_SCALE = 2.0f, HIGH_COUNT = 2.5f;                // DESIGN: the count's factor at the high option
 constexpr float HALF = 0.5f;             // DESIGN: a middle, rounding
+constexpr float CLOUD_LIFT = 300.0f;     // DESIGN (2026-12-11): a cloud spot's height over its ground
 
 struct Layer {
 	int count = 0;                // at Medium
@@ -51,6 +54,9 @@ struct Layer {
 	bool additive = false;
 	float stretch = 1.0f;         // streaks
 	bool low = false;             // hugs the ground
+	float at[2] = {};             // a map spot's middle, x and z
+	float box = 0.0f;             // its width; 0: the box follows the look point
+	float lift = 0.0f;            // elmos over the ground
 };
 
 // DESIGN: the look of each biome (owner 2026-10-30; gamedata/fx_unit_fx.lua U.WEATHER)
@@ -62,6 +68,7 @@ std::vector<Layer> LayersOf(const std::string& key, bool& known) {
 	if (key == "dunes") return {{700, {0.86f, 0.74f, 0.54f}, 0.3f, 1.4f, {130, -4, 40}, 3, false, 6, true}};                  // DESIGN
 	if (key == "badlands") return {{500, {0.62f, 0.52f, 0.42f}, 0.3f, 1.6f, {22, -3, 9}, 6}};                                 // DESIGN
 	if (key == "meadow") return {{350, {1.00f, 0.95f, 0.70f}, 0.45f, 1.3f, {5, -2, 3}, 12, true}};                            // DESIGN
+	if (key == "cloud") return {{60, {0.93f, 0.94f, 0.96f}, 0.12f, 60.0f, {12, 0, 5}, 4}};                                    // DESIGN (2026-12-11)
 	known = key == "lunar" || key == "none";
 	return {};
 }
@@ -135,6 +142,15 @@ public:
 		bool known = false;
 		if (!map.weather.empty()) layers = LayersOf(map.weather, known);
 		if (!known) layers = LayersOf(map.biome, known);
+		for (const MapOverlay::Weather& w: MapOverlay::Current().weather) {
+			for (Layer l: LayersOf(w.look, known)) {
+				l.at[0] = w.x;
+				l.at[1] = w.z;
+				l.box = w.radius * 2.0f;   // DESIGN: the spot is as wide as its circle
+				if (w.look == "cloud") l.lift = CLOUD_LIFT;
+				layers.push_back(l);
+			}
+		}
 		DrawPhases::Add(this);
 	}
 	const char* Name() const override { return NAME; }
@@ -161,7 +177,7 @@ public:
 		if (want == 0.0f && fade < GONE) fade = 0.0f;
 		if (fade <= 0.0f || failed || ZoomGates::Level(ctx.facts) > MAX_LEVEL || !Build()) return;
 		const RayHit hit = ctx.view.Trace(static_cast<int>(cam.viewW * HALF), static_cast<int>(cam.viewH * HALF));
-		Paint(cam, hit.hasGround ? hit.ground : cam.pos);
+		Paint(ctx, hit.hasGround ? hit.ground : cam.pos);
 	}
 	void Kill() override {
 		for (auto& g: gl) FxDraw::KillFxGl(g);
@@ -190,7 +206,8 @@ private:
 		return true;
 	}
 
-	void Paint(const CameraFacts& cam, const float3& at) {
+	void Paint(const DrawContext& ctx, const float3& look) {
+		const CameraFacts& cam = ctx.facts.Camera();
 		for (size_t i = 0; i < layers.size(); ++i) {
 			const Layer& d = layers[i];
 			const int n = CountAt(d, scale);
@@ -199,14 +216,17 @@ private:
 			auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, d.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA),
 				DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL), DepthMask(GL_FALSE), Culling(GL_FALSE));
 			const float h = d.low ? BOX_LOW : BOX_H;
+			const bool spot = d.box > 0.0f;
+			const float wide = spot ? d.box : BOX_W;
+			const float3 at = spot ? float3(d.at[0], ctx.view.GroundHeight(d.at[0], d.at[1]) + d.lift, d.at[1]) : look;
 			Shader::IProgramObject& sh = *gl[i]->shader;
 			sh.Enable();
 			sh.SetUniformMatrix4x4("viewProj", false, &cam.viewProj.m[0]);
 			sh.SetUniform("camRight", cam.right.x, cam.right.y, cam.right.z);
 			sh.SetUniform("camUp", cam.up.x, cam.up.y, cam.up.z);
 			sh.SetUniform("time", clock);
-			sh.SetUniform("boxMin", at.x - BOX_W * HALF, at.y - (d.low ? UNDER_LOW : h * UNDER_SHARE), at.z - BOX_W * HALF);
-			sh.SetUniform("boxSize", BOX_W, h, BOX_W);
+			sh.SetUniform("boxMin", at.x - wide * HALF, at.y - (d.low ? UNDER_LOW : h * UNDER_SHARE), at.z - wide * HALF);
+			sh.SetUniform("boxSize", wide, h, wide);
 			sh.SetUniform("fall", d.fall[0], d.fall[1], d.fall[2]);     // DESIGN: x, y, z
 			sh.SetUniform("sway", d.sway);
 			sh.SetUniform("size", d.size);

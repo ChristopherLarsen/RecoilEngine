@@ -1,0 +1,75 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1: what the game says about a map beyond what the map archive holds (game archive data/kt1/map_terrain.json): extra
+// hydrocarbon deposits, a playable rectangle, terrain zones, weather spots, authored decals and far-view colours.
+// Port-partial-05. A map with no row gets the defaults: nothing changes.
+
+#ifndef KT1_MAP_OVERLAY_H
+#define KT1_MAP_OVERLAY_H
+
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Data/Schema.h"
+
+namespace KT1::MapOverlay {
+
+struct Point {
+	float x = 0, z = 0;
+	void Describe(Data::Schema& s) { s.Field("x", x); s.Field("z", z); }
+};
+// A disc of ground with its own terrain type. speed multiplies ground and hover speed; 0 blocks them.
+struct Zone {
+	std::string type;
+	float x = 0, z = 0, radius = 0;
+	float speed = 1;
+	void Describe(Data::Schema& s) {
+		s.Field("type", type);
+		s.Field("x", x);
+		s.Field("z", z);
+		s.Field("radius", radius);
+		s.Field("speed", speed);
+	}
+};
+struct Weather {
+	std::string look;
+	float x = 0, z = 0, radius = 0;
+	void Describe(Data::Schema& s) { s.Field("look", look); s.Field("x", x); s.Field("z", z); s.Field("radius", radius); }
+};
+// A decal the map's author placed. cutoff: the camera distance past which it is hidden (0 = never).
+struct Decal {
+	std::string texture, normal;
+	float x = 0, z = 0, width = 0, length = 0, rotation = 0, cutoff = 0;
+	void Describe(Data::Schema& s) {
+		s.Field("texture", texture);
+		s.Field("normal", normal);
+		s.Field("x", x);
+		s.Field("z", z);
+		s.Field("width", width);
+		s.Field("length", length);
+		s.Field("rotation", rotation);
+		s.Field("cutoff", cutoff);
+	}
+};
+struct Row {
+	std::string map;   // the start of the map's name, without its version
+	std::vector<Point> hydrocarbon;
+	float playable[4] = {0, 0, 0, 0};   // x0, z0, x1, z1; all 0 = the whole map
+	std::vector<Zone> zones;
+	std::vector<Weather> weather;
+	std::vector<Decal> decals;
+	float ramp_dark[3] = {-1, -1, -1};    // DESIGN: below 0 = the far view keeps its own colours
+	float ramp_light[3] = {-1, -1, -1};   // DESIGN: as above
+	std::string far_texture;
+	void Describe(Data::Schema& s);
+};
+struct Config {
+	std::vector<Row> maps;
+	void Describe(Data::Schema& s);
+};
+
+// The row of the map being played; an empty row when there is none. Read once per map.
+const Row& Current();
+
+} // namespace KT1::MapOverlay
+
+#endif

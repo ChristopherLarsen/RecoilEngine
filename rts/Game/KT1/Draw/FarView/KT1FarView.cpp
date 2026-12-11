@@ -38,6 +38,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/FarView/FarViewConfig.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -143,8 +144,19 @@ int sinceRefresh = 1 << 20;   // DESIGN: drawn frames since it; starts as due
 int stRefreshes = 0, stFrames = 0;
 double stDrawMs = 0.0;
 
+// 05-020: the map's own ramp colours and far-view image (data/kt1/map_terrain.json) win over the config's.
+void ApplyMap() {
+	const MapOverlay::Row& map = MapOverlay::Current();
+	for (int i = 0; i < 3; ++i) {   // DESIGN: 3 colour components
+		if (map.ramp_dark[0] >= 0.0f) cfg.rampDark[i] = map.ramp_dark[i];
+		if (map.ramp_light[0] >= 0.0f) cfg.rampLight[i] = map.ramp_light[i];
+	}
+	if (!map.far_texture.empty() && !glTried) cfg.texture = map.far_texture;
+}
+
 bool InitGL() {
 	if (glTried) return shader != nullptr;
+	ApplyMap();
 	glTried = true;
 	shader = shaderHandler->CreateProgramObject("[KT1]", "KT1 FarView");
 	shader->AttachShaderObject(shaderHandler->CreateShaderObject(VS, "", GL_VERTEX_SHADER));
@@ -324,6 +336,7 @@ public:
 			cfg.grid = grid;
 			cfg.texture = texture;
 		}
+		if (glTried) ApplyMap();
 		return report;
 	}
 	void Start() override {
