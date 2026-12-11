@@ -1,9 +1,10 @@
 /* This file is part of the Recoil engine fork of Kardashev Type One (GPL v2 or later). */
 #include "SupComModelCutoff.h"
 
+#include <atomic>
 #include <cstdlib>
+#include <memory>
 #include <string>
-#include <vector>
 
 #include "Rendering/SupComZoomLevel.h"
 #include "Sim/Units/Unit.h"
@@ -24,21 +25,36 @@ namespace SupComModelCutoff {
 
 	static bool on = true;
 	static float width = 0.0f;
-	static std::vector<float> cutoffs;   // by def id; < 0: not read yet
+	// by def id; < 0: not read yet. Sized on the main thread in Update(); HideModel runs on the unit drawer's worker
+	// threads (for_mt_chunk), so a lookup never resizes and an entry is a relaxed atomic (every writer stores the
+	// same value for a def).
+	static std::unique_ptr<std::atomic<float>[]> cutoffs;
+	static size_t numCutoffs = 0;
+
+	static void SizeCutoffs() {
+		const size_t n = (unitDefHandler != nullptr) ? unitDefHandler->NumUnitDefs() + 1 : 0;
+		if (n == numCutoffs) return;
+		cutoffs = std::make_unique<std::atomic<float>[]>(n);
+		for (size_t i = 0; i < n; ++i) cutoffs[i].store(-1.0f, std::memory_order_relaxed);
+		numCutoffs = n;
+	}
 
 	// by def, read once: the custom parameter, or the size of the first unit of the def seen
 	static float CutoffOf(const CUnit* unit) {
 		const UnitDef* def = unit->unitDef;
-		const int id = def->id;
-		if (id >= static_cast<int>(cutoffs.size())) cutoffs.resize(id + 1, -1.0f);
-		if (cutoffs[id] >= 0.0f) return cutoffs[id];
+		const size_t id = static_cast<size_t>(def->id);
+		const bool cached = id < numCutoffs;
+		if (cached) {
+			const float known = cutoffs[id].load(std::memory_order_relaxed);
+			if (known >= 0.0f) return known;
+		}
 		float value = unit->radius >= LARGE_RADIUS ? LARGE_CUTOFF : SMALL_CUTOFF;
 		const auto it = def->customParams.find("model_cutoff_zoom");
 		if (it != def->customParams.end()) {
 			const float read = std::strtof(it->second.c_str(), nullptr);
 			if (read > 0.0f) value = read;
 		}
-		cutoffs[id] = value;
+		if (cached) cutoffs[id].store(value, std::memory_order_relaxed);
 		return value;
 	}
 
@@ -47,6 +63,7 @@ namespace SupComModelCutoff {
 	void Update() {
 		on = configHandler->GetInt("SupComModelCutoff") != 0;
 		width = SupComZoomLevel::ViewWidth();
+		SizeCutoffs();
 	}
 
 	bool HideModel(const CUnit* unit) {
