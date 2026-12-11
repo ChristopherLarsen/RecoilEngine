@@ -62,6 +62,7 @@ constexpr const char* NAME = "Projectiles";
 constexpr int32_t NONE = PR::NONE;
 constexpr float DEFAULT_SPEED = 20;   // DESIGN: the gadget's speed (map units a second) of a weapon that gives none
 constexpr float ROUND = 0.5f;         // DESIGN: the Lua's floor(x + 0.5)
+constexpr float SHOT_VARIANCE = 0.04f;   // PLACEHOLDER (2026-12-11, port 07-035, 07-071); the config's shot_variance overrides
 
 float EngSin(float a) { return math::sin(a); }
 float EngCos(float a) { return math::cos(a); }
@@ -80,6 +81,7 @@ public:
 		v.stepsPerSecond = Core::Rate::StepsPerSecond();
 		v.stepsPerTick = cfg.GetInt("steps_per_tick", 1);
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
+		shotVariance = cfg.GetFloat("shot_variance", SHOT_VARIANCE);
 		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),
 			cfg.GetFloat("ground_point_spread_unit", 0), cfg.GetFloat("ground_point_spread_ground", 0),
 			cfg.GetFloat("zero_turn_rate_steer_tick", 0), cfg.GetFloat("shell_gravity", 0), cfg.GetFloat("high_arc_elevation", 0)});
@@ -184,6 +186,7 @@ private:
 			s.groundSpread = ParamNumber(cp, "ground_point_spread", NONE);
 			s.groundMargin = ParamNumber(cp, "ground_point_margin", NONE);
 			s.gravity = wd->myGravity;
+			if (s.steer && !s.water) s.vary = ParamNumber(cp, "shot_variance", shotVariance);   // not torpedoes
 			s.low = s.lead && arc != nullptr && *arc == "low";
 			s.straight = s.lead && !s.low && (arc == nullptr || *arc == "none") && !s.steer && !s.under && !beam && wd->type == "Cannon";
 			s.direct = !s.steer && !s.high && !s.under && !beam;
@@ -338,6 +341,7 @@ private:
 	}
 
 	PR::ProjectileState state;
+	float shotVariance = SHOT_VARIANCE;
 	ProjectilesSide::EngineWorld world;
 };
 
