@@ -147,19 +147,53 @@ private:
 		Labels();
 		Arrows();
 	}
+	// leaf 18-093: wrecks whose labels fall within the merge distance on screen (option "reclaimmerge", interface
+	// pixels; 0: never) become one label with their Material summed, at their Material-weighted middle. Zoomed in the
+	// labels stand apart and stay single; zoomed out nearby wrecks merge.
+	struct Heap { float x = 0, y = 0, metal = 0; };
+	std::vector<Heap> Heaps(const std::vector<S::Wreck>& list) const {
+		constexpr float LIFT = 10.0f;                                    // PLACEHOLDER
+		const float reach = ProfileNumber("reclaimmerge", 0.0f) * Scale();
+		std::vector<Heap> heaps;
+		for (const auto& w: list) {                                      // largest first: they seed the heaps
+			const auto at = S::OnScreen({w.at.x, w.at.y + LIFT, w.at.z});
+			if (at.z >= 1.0f) continue;
+			Heap* into = nullptr;
+			if (reach > 0.0f) {
+				for (auto& h: heaps) {
+					const float dx = h.x - at.x, dy = h.y - at.y;
+					if (dx * dx + dy * dy <= reach * reach) {
+						into = &h;
+						break;
+					}
+				}
+			}
+			if (into == nullptr) {
+				heaps.push_back({at.x, at.y, w.metal});
+				continue;
+			}
+			const float sum = into->metal + w.metal;
+			if (sum > 0.0f) {
+				into->x = (into->x * into->metal + at.x * w.metal) / sum;
+				into->y = (into->y * into->metal + at.y * w.metal) / sum;
+			}
+			into->metal = sum;
+		}
+		std::sort(heaps.begin(), heaps.end(), [](const Heap& a, const Heap& b) { return a.metal > b.metal; });
+		heaps.resize(std::min(heaps.size(), LABELS));                    // largest win under the cap
+		return heaps;
+	}
 	void Labels() {
 		drawn = 0;
 		if (!Shown()) return;
 		auto list = S::WrecksInView();
-		std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.metal > b.metal; });   // largest win under the cap
-		list.resize(std::min(list.size(), LABELS));
+		std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.metal > b.metal; });
+		const auto heaps = Heaps(list);
 		const auto size = ProfileString("textsize");
-		for (auto w = list.rbegin(); w != list.rend(); ++w) {                                             // larger drawn last, on top
-			constexpr float LIFT = 10.0f, SMALL = 10.0f, FAINT = 0.6f;   // PLACEHOLDER
-			const auto at = S::OnScreen({w->at.x, w->at.y + LIFT, w->at.z});
-			if (at.z >= 1.0f) continue;
-			HudDraw::Text(std::to_string(static_cast<int>(std::floor(w->metal + 0.5f))), at.x, at.y, C::TextPx(C::ReclaimSize(w->metal), Scale(), size),   // DESIGN: rounding
-				{0.85f, 0.95f, 0.75f, w->metal < SMALL ? FAINT : 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
+		for (auto h = heaps.rbegin(); h != heaps.rend(); ++h) {                                         // larger drawn last, on top
+			constexpr float SMALL = 10.0f, FAINT = 0.6f;   // PLACEHOLDER
+			HudDraw::Text(std::to_string(static_cast<int>(std::floor(h->metal + 0.5f))), h->x, h->y, C::TextPx(C::ReclaimSize(h->metal), Scale(), size),   // DESIGN: rounding
+				{0.85f, 0.95f, 0.75f, h->metal < SMALL ? FAINT : 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
 			++drawn;
 		}
 		HudDraw::End();

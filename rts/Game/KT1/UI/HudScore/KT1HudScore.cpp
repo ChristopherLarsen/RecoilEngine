@@ -9,10 +9,14 @@
 #include "Game/KT1/Host/HudScoreReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/SoundManager/Sounds.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
+#include <RmlUi/Core.h>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <string>
 
@@ -213,7 +217,7 @@ private:
 		if (!view || !clock) return;
 		look.player = view->playerTeam;
 		const int elapsed = static_cast<int>(std::floor(clock->frozenSeconds.value_or(clock->seconds)));
-		HudKit::Text("sb-clock", Core::HudKit::Clock(elapsed));
+		NoRush(elapsed);
 		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
 		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
 		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked));
@@ -228,6 +232,30 @@ private:
 		Class("sb-spec", "hidden", !M::Spectating());
 		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
 		HudKit::Text("sb-mode", "Material / Power: " + modeText);
+	}
+
+	// UI-365 / UI-331 (leaf 18-174): while the opening truce (match option "truce", seconds) runs, the clock shows the
+	// time left as hours, minutes and seconds; at its end a banner and a voice cue say so, once a game
+	void NoRush(int elapsed) {
+		const float truce = std::strtof(M::ModOption("truce").c_str(), nullptr);
+		const int left = static_cast<int>(std::ceil(truce)) - elapsed;
+		Class("sb-clock", "norush", left > 0);
+		if (left > 0) {
+			HudKit::Text("sb-clock", Core::HudKit::Fmt("%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60));
+			Attribute("sb-clock", "tip", "No-rush period: time left");
+			truceSeen = true;
+			return;
+		}
+		HudKit::Text("sb-clock", Core::HudKit::Clock(elapsed));
+		Attribute("sb-clock", "tip", "Game time");
+		if (!truceSeen || truceOver) return;     // a game joined or a replay opened after the end says nothing
+		truceOver = true;
+		Call("WG.hudAlerts.Raise", {std::string("norush_end"), std::string("match"), std::string("No-rush period over"), std::string("caution")});
+		if (Sounds::Current() != nullptr) Sounds::Current()->Warn("norush_end");   // PLACEHOLDER (leaf 18-174): no voice asset yet; a kind with no sound is silent
+	}
+	void Attribute(const char* id, const char* key, const char* text) {
+		auto* e = HudKit::El(id);
+		if (e != nullptr && e->GetAttribute<Rml::String>(key, {}) != text) e->SetAttribute(key, Rml::String(text));
 	}
 
 	void ObserverRow() {
@@ -293,6 +321,7 @@ private:
 	std::map<std::string, std::string> badges;
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
+	bool truceSeen = false, truceOver = false;   // leaf 18-174: the countdown ran in this game, its end was announced
 };
 
 } // namespace

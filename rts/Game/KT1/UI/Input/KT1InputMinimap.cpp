@@ -6,9 +6,11 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/SupComMiniMapZoom.h"
 #include "Rendering/GL/myGL.h"
 
 #include <array>
+#include <cmath>
 #include <sstream>
 
 namespace KT1 {
@@ -24,7 +26,8 @@ constexpr float QUICK_ZOOM = 1200.0f;     // PLACEHOLDER: camera distance
 constexpr float FLASH_HZ = 2.0f;          // PLACEHOLDER
 constexpr float PICK = 1.0f / 80.0f;      // PLACEHOLDER: of the map's longer side
 constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels
-constexpr float WHEEL_GLIDE = 0.3f;       // DESIGN: seconds
+constexpr float MAP_ZOOM_STEP = 1.25f;    // DESIGN: the overview map's zoom factor a wheel notch (UI-GAP-005 v4 R7)
+constexpr float MAP_ZOOM_MAX = 4.0f;      // DESIGN: the overview map's closer limit, the engine's most (SupComMiniMapZoom)
 constexpr int LOGGED = 40;                // DESIGN: log lines a game
 constexpr float FLASH_SHARE = 40.0f;      // DESIGN: a flash's radius is the map's longer side over this
 constexpr int FLASH_SIDES = 16;           // DESIGN
@@ -89,7 +92,9 @@ private:
 		const auto box = Map();
 		if (!box) return std::nullopt;
 		const auto size = Input::MapSize();
-		const float wx = std::clamp((x - box->x) / box->width, 0.0f, 1.0f) * size.x, wz = std::clamp(1.0f - (y - box->y) / box->height, 0.0f, 1.0f) * size.z;
+		float gx = std::clamp((x - box->x) / box->width, 0.0f, 1.0f), gy = std::clamp((y - box->y) / box->height, 0.0f, 1.0f);   // y up
+		SupComMiniMapZoom::Unzoom(gx, gy);       // R7: the map shows its own zoomed region
+		const float wx = std::clamp(gx, 0.0f, 1.0f) * size.x, wz = std::clamp(1.0f - gy, 0.0f, 1.0f) * size.z;
 		return U::Spot{wx, U::Height(wx, wz), wz};
 	}
 	int World(float x, float y) const {
@@ -171,15 +176,22 @@ private:
 		return true;
 	}
 	// in: an eased move of the focus to the map point; a follow keeps its unit
+	// R7 (UI-GAP-005 v4, PFC-06): the wheel over the map zooms the map's own view between the whole map and its closer
+	// limit, about the point under the cursor; the main camera's zoom, focus and tracking are left alone
 	bool Wheel(bool up, float value) const {
-		const auto camera = M::CameraState();
 		const auto m = Input::Mouse();
-		if (U::Keys().ctrl || camera.name != "kardashev" || !OnMap(m.x, m.y)) return false;
+		const auto box = Map();
+		if (!box || !OnMap(m.x, m.y)) return false;
+		const auto at = ToWorld(m.x, m.y);
+		if (!at) return true;
 		const float size = std::abs(value), notch = size > 0.0f && size < 1.0f ? size : 1.0f;
-		const auto mode = camera.state.find("trackMode");
-		const bool follows = mode != camera.state.end() && mode->second > 0.0f;
-		Input::SetCamera({{"wheel", up ? -notch : notch}});
-		if (const auto at = ToWorld(m.x, m.y); up && !follows && at) Input::SetCamera({{"px", at->x}, {"pz", at->z}}, Glide(WHEEL_GLIDE));
+		const float from = SupComMiniMapZoom::Zoom();
+		const float to = std::clamp(from * std::pow(MAP_ZOOM_STEP, up ? notch : -notch), 1.0f, MAP_ZOOM_MAX);
+		const auto mapSize = Input::MapSize();
+		// the cursor's place across the box, 0..1 (y up, world z down), kept on the same world point
+		const float fx = std::clamp((m.x - box->x) / box->width, 0.0f, 1.0f), fy = std::clamp((m.y - box->y) / box->height, 0.0f, 1.0f);
+		const float cx = at->x - (fx - 0.5f) * mapSize.x / to, cz = at->z + (fy - 0.5f) * mapSize.z / to;
+		SupComMiniMapZoom::Set(cx, cz, to);
 		return true;
 	}
 

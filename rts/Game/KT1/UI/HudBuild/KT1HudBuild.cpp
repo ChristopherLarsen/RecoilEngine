@@ -384,6 +384,11 @@ void HudBuild::Grid(std::vector<Item> items) {
 }
 
 void HudBuild::HoverCell(int i) {
+	if (i >= 1 && i <= static_cast<int>(cells.size()) && cells[i - 1].kind == Item::Kind::Upgrade) {
+		ShowUpgrade(cells[i - 1].name);
+		PlaceCard();
+		return;
+	}
 	if (i < 1 || i > static_cast<int>(cells.size()) || cells[i - 1].def == nullptr) return;
 	const auto it = cells[i - 1];
 	ShowDetail(*it.def, it.builder, it.why);
@@ -420,6 +425,23 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 	Show("detail", true);
 	Call("WG.hud.emit", {std::string("detail"), true});
 	Call("WG.hudBuildData.Detail", {static_cast<float>(def.id), builder});
+}
+void HudBuild::ShowUpgrade(const std::string& name) {   // UI-171
+	const auto* u = upgrades.Find(name);
+	const auto sel = M::Selection();
+	if (u == nullptr || sel.empty()) return;
+	float speed = 0.0f;
+	for (const int unit: sel) if (const auto* d = U::Of(L, unit)) speed = std::max(speed, d->buildSpeed);
+	const bool removal = Installed(sel.front(), u->slot) == name;
+	auto mode = ProfileString("buildcard");
+	if (mode.empty()) mode = "full";
+	const auto rml = Core::HudBuild::UpgradeCard(*u, removal, speed, mode);
+	if (rml.empty()) return;
+	cardDef = nullptr;
+	if (auto* e = HudKit::El("detail")) e->SetInnerRML(rml);
+	detail = true;
+	Show("detail", true);
+	Call("WG.hud.emit", {std::string("detail"), true});
 }
 void HudBuild::HideDetail() {
 	if (!detail) return;

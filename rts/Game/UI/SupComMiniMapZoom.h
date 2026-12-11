@@ -25,6 +25,11 @@ namespace SupComMiniMapZoom {
 	void Unzoom(float& gx, float& gy);
 	void ZoomCoords(float& gx, float& gy);
 
+	/// the zoom from engine code, as Spring.SetMiniMapZoom (KT1 minimap wheel, UI-GAP-005 v4 R7)
+	void Set(float centreX, float centreZ, float zoom);
+	/// the zoomed region's centre in world units (the map's centre at zoom 1)
+	void Centre(float& x, float& z);
+
 	/// LuaUnsyncedCtrl: SetMiniMapZoom; LuaUnsyncedRead: GetMiniMapZoom, MiniMapToWorld, WorldToMiniMap
 	void PushUnsyncedCtrl(lua_State* L);
 	void PushUnsyncedRead(lua_State* L);

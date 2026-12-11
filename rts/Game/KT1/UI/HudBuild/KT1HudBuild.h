@@ -44,6 +44,7 @@ private:
 	bool CommanderSelection(const std::vector<int>& sel) const;
 	bool CanUpgrade(const std::vector<int>& sel) const;
 	std::string Installed(int unit, const std::string& slot) const;
+	void ShowUpgrade(const std::string& name);   // UI-171: the hover card of a command-unit upgrade
 	std::set<std::string> Queued(int unit) const;
 	using Model = std::array<std::array<std::vector<Item>, Core::HudBuild::TIERS>, Core::HudBuild::TYPES>;
 	Model MenuModel(const std::vector<int>& sel);
