@@ -34,6 +34,8 @@ struct Factors {                   // ECO-014 adjacency
 	float energy = 1;
 	float mass = 1;
 	float upkeep = 1;
+	float buildEnergy = 1;         // times what its building work drains
+	float buildMass = 1;
 };
 
 struct UnitEconomy {

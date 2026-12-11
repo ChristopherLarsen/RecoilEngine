@@ -97,12 +97,37 @@ CR::Tech::DefInput TechOf(const UnitDef& def) {
 	return in;
 }
 
+// "x" for every receiver size, or "a,b,c,d,e" by size class (missing ones repeat the last)
+CR::Adjacency::BySize SizesOf(const UnitDef& def, const char* key) {
+	CR::Adjacency::BySize out;
+	const std::string* text = Text(def, key);
+	if (text == nullptr) return out;
+	const char* at = text->c_str();
+	float last = 0;
+	for (float& x : out.v) {
+		char* end = nullptr;
+		const float read = std::strtof(at, &end);
+		if (end != at) {
+			last = read;
+			at = (*end == ',') ? end + 1 : end;
+		}
+		x = last;
+	}
+	return out;
+}
+
 CR::Adjacency::DefInput AdjacencyOf(const UnitDef& def) {
 	CR::Adjacency::DefInput in;
 	in.code = CodeOf(def);
-	in.gives.energy = Number(def, "adj_energy_production", 0.0f);
-	in.gives.mass = Number(def, "adj_mass_production", 0.0f);
-	in.gives.upkeep = Number(def, "adj_upkeep_energy", 0.0f);
+	in.gives.energy = SizesOf(def, "adj_energy_production");
+	in.gives.mass = SizesOf(def, "adj_mass_production");
+	in.gives.upkeep = SizesOf(def, "adj_upkeep_energy");
+	in.gives.buildEnergy = SizesOf(def, "adj_build_energy");
+	in.gives.buildMass = SizesOf(def, "adj_build_mass");
+	in.gives.reload = SizesOf(def, "adj_reload");
+	const bool fixed = def.IsImmobileUnit();
+	in.builds = fixed && (!def.buildOptions.empty() || Text(def, "spc_silo_kind") != nullptr);
+	in.armed = fixed && !def.weapons.empty();
 	in.productionEnergy = Number(def, "eco_production_energy", 0.0f);
 	in.productionMass = Number(def, "eco_production_mass", 0.0f);
 	in.upkeepEnergy = Number(def, "eco_upkeep_energy", 0.0f);

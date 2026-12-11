@@ -39,7 +39,9 @@ void SetBuildSpeed(const SimContext& context, int unit, float speed);   // GG's 
 float Rate(const SimContext& context, int unit);                   // build work per second; 0: not a builder
 void SetBase(const SimContext& context, int team, Core::Economy::Amounts storage);   // REQ ECO-001 R2
 void SetExtra(const SimContext& context, int unit, Core::Economy::Amounts perSecond);
-void SetAdjacency(const SimContext& context, int unit, float energy, float mass, float upkeep);   // REQ ECO-014
+void SetAdjacency(const SimContext& context, int unit, float energy, float mass, float upkeep, float buildEnergy = 1, float buildMass = 1);
+// what an adjacency discount leaves of a building drain of this unit's
+void DiscountBuild(int unit, float& mass, float& energy);   // REQ ECO-014
 void Adjacency(const SimContext& context, int unit, float& energy, float& mass, float& upkeep);
 void SetProductionOff(const SimContext& context, int unit, bool off);
 void SetWorkSuspended(const SimContext& context, int unit, bool suspended);   // REQ BLD-003 R4

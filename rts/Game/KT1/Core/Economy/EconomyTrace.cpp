@@ -96,6 +96,8 @@ void Put(Trace::Bytes& b, const Input& in) {
 			b.Put(in.factors.energy);
 			b.Put(in.factors.mass);
 			b.Put(in.factors.upkeep);
+			b.Put(in.factors.buildEnergy);
+			b.Put(in.factors.buildMass);
 			break;
 		case Op::ProductionOff:
 		case Op::WorkSuspended: PutBool(b, in.on); break;
@@ -131,6 +133,8 @@ bool Get(Trace::ByteReader& b, Input& in) {
 			in.factors.energy = b.Get<float>();
 			in.factors.mass = b.Get<float>();
 			in.factors.upkeep = b.Get<float>();
+			in.factors.buildEnergy = b.Get<float>();
+			in.factors.buildMass = b.Get<float>();
 			break;
 		case Op::ProductionOff:
 		case Op::WorkSuspended: in.on = GetBool(b); break;

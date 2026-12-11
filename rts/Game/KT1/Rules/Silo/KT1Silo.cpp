@@ -287,7 +287,9 @@ void Silo::Build(int32_t f) {   // SPC-001
 			const SimContext c{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
 			const int32_t tag = state.nextAsk++;
 			state.asks[tag] = {id, s.serial, frames};
-			Economy::Request(c, u->team, {d.mass / frames, d.energy / frames}, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(tag));
+			Core::Economy::Amounts drain{d.mass / frames, d.energy / frames};
+			Economy::DiscountBuild(id, drain.m, drain.e);
+			Economy::Request(c, u->team, drain, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(tag));
 		} else {
 			s.prog = s.prog + 1 / frames;
 		}

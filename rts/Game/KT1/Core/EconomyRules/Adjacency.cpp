@@ -15,9 +15,15 @@ constexpr float EPS = 1e-6f;         // DESIGN (gamedata/eco_adjacency.lua)
 constexpr float MAP_UNIT = 8;        // REQ OUT-0001: elmos per map unit
 constexpr float REACH_PAD = 2 * 8;   // DESIGN (eco_adjacency.lua RefreshNear): how much further than the gap is looked
 
-bool Gave(const Gives& g) { return g.energy > 0 || g.mass > 0 || g.upkeep > 0; }
+bool Gave(const Gives& g) {
+	return g.energy.Any() || g.mass.Any() || g.upkeep.Any() || g.buildEnergy.Any() || g.buildMass.Any() || g.reload.Any();
+}
 
 } // namespace
+
+int SizeClass(const DefInput& d) {
+	return std::clamp(static_cast<int>(std::lround((d.width + d.depth) / 4)) - 1, 0, SIZES - 1);   // DESIGN (2026-12-11): a class per 4 of width + depth
+}
 
 bool Touching(const Structure& a, const Structure& b, float gap) {
 	const float dx = std::fabs(a.x - b.x) - (a.hx + b.hx);      // negative: the footprints overlap in x
@@ -38,7 +44,7 @@ void Adjacency::Reset(const std::vector<DefInput>& inputs) {
 		Def& d = defs[i];
 		d.in = inputs[i];
 		const bool gives = Gave(d.in.gives);
-		d.relevant = gives || d.in.productionEnergy > 0 || d.in.productionMass > 0 || d.in.upkeepEnergy > 0;
+		d.relevant = gives || d.in.productionEnergy > 0 || d.in.productionMass > 0 || d.in.upkeepEnergy > 0 || d.in.builds || d.in.armed;
 		if (!d.relevant) continue;
 		const auto it = std::find(codes.begin(), codes.end(), d.in.code);
 		d.code = static_cast<int>(it - codes.begin());
@@ -73,18 +79,25 @@ Factors Adjacency::Bonus(const Structure& s, float gap) const {
 	const DefInput& mine = defs[s.def].in;
 	const bool makesEnergy = mine.productionEnergy > 0;
 	const bool makesMass = mine.productionMass > 0;
+	const int c = SizeClass(mine);
 	float e = 0;
 	float m = 0;
 	float u = 0;
+	float be = 0;
+	float bm = 0;
+	float r = 0;
 	for (const auto& [unit, n] : structures) {
 		if (unit == s.unit) continue;
 		const std::optional<Gives>& v = values[defs[n.def].code];
 		if (!v || n.team != s.team || !Touching(s, n, gap)) continue;
-		if (makesEnergy && mine.getsEnergy) e = e + v->energy;
-		if (makesMass && mine.getsMass) m = m + v->mass;
-		if (mine.upkeepEnergy > 0) u = u + v->upkeep;
+		if (makesEnergy && mine.getsEnergy) e = e + v->energy.v[c];
+		if (makesMass && mine.getsMass) m = m + v->mass.v[c];
+		if (mine.upkeepEnergy > 0) u = u + v->upkeep.v[c];
+		if (mine.builds) { be = be + v->buildEnergy.v[c]; bm = bm + v->buildMass.v[c]; }
+		if (mine.armed) r = r + v->reload.v[c];
 	}
-	return {1 + e, 1 + m, std::max(0.0f, 1 - u)};
+	const auto off = [](float x) { return std::max(0.0f, 1 - x); };
+	return {1 + e, 1 + m, off(u), off(be), off(bm), off(r)};
 }
 
 } // namespace KT1::Core::EconomyRules::Adjacency

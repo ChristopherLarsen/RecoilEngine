@@ -93,8 +93,16 @@ void SetExtra(const SimContext&, int unit, CE::Amounts perSecond) {
 	Set(CE::Op::Extra, unit, [&](CE::Input& in) { in.amount = perSecond; });
 }
 
-void SetAdjacency(const SimContext&, int unit, float energy, float mass, float upkeep) {
-	Set(CE::Op::Adjacency, unit, [&](CE::Input& in) { in.factors = {energy, mass, upkeep}; });
+void SetAdjacency(const SimContext&, int unit, float energy, float mass, float upkeep, float buildEnergy, float buildMass) {
+	Set(CE::Op::Adjacency, unit, [&](CE::Input& in) { in.factors = {energy, mass, upkeep, buildEnergy, buildMass}; });
+}
+
+void DiscountBuild(int unit, float& mass, float& energy) {
+	System* system = Live();
+	if (system == nullptr || unit < 0) return;
+	const CE::Factors f = system->Core().Units().Adjacency(unit);
+	mass *= f.buildMass;
+	energy *= f.buildEnergy;
 }
 
 void Adjacency(const SimContext&, int unit, float& energy, float& mass, float& upkeep) {

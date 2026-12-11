@@ -40,14 +40,14 @@ void Get(Reader& r, Upkeep& k) {
 
 void Put(Writer& w, const UnitEconomy& u) {
 	Put(w, u.def); Put(w, u.upkeep); Put(w, u.extra);
-	w.F32(u.adjacency.energy); w.F32(u.adjacency.mass); w.F32(u.adjacency.upkeep);
+	w.F32(u.adjacency.energy); w.F32(u.adjacency.mass); w.F32(u.adjacency.upkeep); w.F32(u.adjacency.buildEnergy); w.F32(u.adjacency.buildMass);
 	w.F32(u.rate); w.F32(u.fraction); w.F32(u.radar); w.F32(u.sonar); w.I32(u.team); w.I32(u.booked);
 	w.Bool(u.producer); w.Bool(u.hasUpkeep); w.Bool(u.hasExtra); w.Bool(u.hasRate); w.Bool(u.productionOff);
 	w.Bool(u.workSuspended); w.Bool(u.hasFraction); w.Bool(u.hasRadar); w.Bool(u.hasSonar);
 }
 void Get(Reader& r, UnitEconomy& u) {
 	Get(r, u.def); Get(r, u.upkeep); Get(r, u.extra);
-	u.adjacency.energy = r.F32(); u.adjacency.mass = r.F32(); u.adjacency.upkeep = r.F32();
+	u.adjacency.energy = r.F32(); u.adjacency.mass = r.F32(); u.adjacency.upkeep = r.F32(); u.adjacency.buildEnergy = r.F32(); u.adjacency.buildMass = r.F32();
 	u.rate = r.F32(); u.fraction = r.F32(); u.radar = r.F32(); u.sonar = r.F32(); u.team = r.I32(); u.booked = r.I32();
 	u.producer = r.Bool(); u.hasUpkeep = r.Bool(); u.hasExtra = r.Bool(); u.hasRate = r.Bool(); u.productionOff = r.Bool();
 	u.workSuspended = r.Bool(); u.hasFraction = r.Bool(); u.hasRadar = r.Bool(); u.hasSonar = r.Bool();

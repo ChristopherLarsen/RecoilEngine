@@ -15,11 +15,24 @@
 
 namespace KT1::Core::EconomyRules::Adjacency {
 
+constexpr int SIZES = 5;       // receiver size classes by width + depth: 4, 8, 12, 16, 20 map units
+
+// a fraction for each receiver size class; one number serves every class
+struct BySize {
+	float v[SIZES] = {};
+	BySize() = default;
+	BySize(float all) { for (float& x : v) x = all; }
+	bool Any() const { for (const float x : v) if (x > 0) return true; return false; }
+};
+
 // what a giver adds, as fractions
 struct Gives {
-	float energy = 0;          // adj_energy_production
-	float mass = 0;            // adj_mass_production
-	float upkeep = 0;          // adj_upkeep_energy: the energy upkeep it takes off
+	BySize energy;             // adj_energy_production
+	BySize mass;               // adj_mass_production
+	BySize upkeep;             // adj_upkeep_energy: the energy upkeep it takes off
+	BySize buildEnergy;        // adj_build_energy: what it takes off a builder's energy drain
+	BySize buildMass;          // adj_build_mass
+	BySize reload;             // adj_reload: what it takes off a weapon's reload time
 };
 
 // what a unit def says, as the gadget reads it at load
@@ -31,6 +44,8 @@ struct DefInput {
 	float upkeepEnergy = 0;        // eco_upkeep_energy
 	bool getsEnergy = true;
 	bool getsMass = true;
+	bool builds = false;       // a structure that spends on building: a builder or a silo
+	bool armed = false;        // a structure with a weapon
 	float width = 1;           // adj_w, map units
 	float depth = 1;           // adj_d
 };
@@ -49,7 +64,12 @@ struct Factors {
 	float energy = 1;
 	float mass = 1;
 	float upkeep = 1;
+	float buildEnergy = 1;
+	float buildMass = 1;
+	float reload = 1;          // times the reload time
 };
+
+int SizeClass(const DefInput& d);   // 0 to SIZES - 1
 
 // a side of one footprint faces a side of the other with at most `gap` cells between them and the sides overlap
 bool Touching(const Structure& a, const Structure& b, float gap);
