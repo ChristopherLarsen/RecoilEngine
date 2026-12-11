@@ -67,6 +67,10 @@ float CircleRadius(float range, float draw, bool air, const Values& v);
 float CircleHeight(float base, float draw, const Values& v);
 bool Passed(float minD, float d, float trigger);   // the distance rises again after its lowest point within the trigger
 float Draw(float random, float mult);              // R4: the break-off distance as a multiple, 1 to mult
+// MOV-016 v10: a fighter-bomber lining up a bomb pass on a ground or naval (non-air) target, not under a move order
+bool BomberOn(bool fighterBomber, bool hasTarget, bool airTarget, bool moveOrder);
+// MOV-016 v10: base times mult while on, base itself while off (the bomb pass: speed share under 1, break-off lengths over 1)
+float BomberScale(float base, float mult, bool on);
 // a drop of the attack order is given back for this unit still
 bool GivesBack(const Pass& p, int32_t f, int32_t window);
 

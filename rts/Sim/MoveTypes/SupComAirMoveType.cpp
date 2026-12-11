@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
+#include "Game/KT1/Core/AirAttack/AirAttackState.h" // KT1 hook: AirAttack (MOV-016 v10 bomb pass)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -71,6 +72,10 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(breakOffMult),
 	CR_MEMBER(engageDist),
 	CR_MEMBER(breakOffNearNew),
+	CR_MEMBER(bomberSpeedShare),
+	CR_MEMBER(bomberTriggerMult),
+	CR_MEMBER(bomberDistMult),
+	CR_MEMBER(fighterBomber),
 	CR_MEMBER(combatState),
 	CR_MEMBER(combatUntil),
 	CR_MEMBER(turnFrames),
@@ -142,6 +147,31 @@ static bool AirOnlyWeapons(const UnitDef* ud)
 	return true;
 }
 
+// MOV-016 v10: a fighter-bomber carries both an air-only weapon and a weapon that can hit the ground
+static bool HasAirAndGroundWeapons(const UnitDef* ud)
+{
+	bool airOnly = false;
+	bool ground = false;
+
+	for (const UnitDefWeapon& w: ud->weapons) {
+		const std::vector<std::string> cats = CCategoryHandler::Instance()->GetCategoryNames(w.onlyTargetCat);
+
+		bool onlyAir = !cats.empty();
+
+		for (const std::string& c: cats) {
+			if (c != "air" && c != "AIR")
+				onlyAir = false;
+		}
+
+		if (onlyAir)
+			airOnly = true;
+		else
+			ground = true;
+	}
+
+	return (airOnly && ground);
+}
+
 static float CustomParam(const UnitDef* ud, const char* key, float def)
 {
 	const auto it = ud->customParams.find(key);
@@ -208,6 +238,12 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
 	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 49.0f)) * SQUARE_SIZE;
 	breakOffNearNew = (CustomParam(ud, "supcom_air_break_off_near_new", fighter? 0.0f: 1.0f) != 0.0f);
+
+	// MOV-016 v10: the fighter-bomber bomb pass (a share of 1 in the def disables it)
+	bomberSpeedShare = std::clamp(CustomParam(ud, "supcom_air_bomber_speed_share", 0.67f), 0.05f, 1.0f);
+	bomberTriggerMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_trigger_mult", 2.05f));
+	bomberDistMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_distance_mult", 2.95f));
+	fighterBomber = (winged && HasAirAndGroundWeapons(ud) && bomberSpeedShare < 1.0f);
 
 	// the cruise height as defined (the base class adds its own random offset), and MOV-PAR M-5: a per-unit offset of up to
 	// about a map unit either way, one synced draw per aircraft (none for a cruise height too low to take it)
@@ -536,6 +572,9 @@ void CSupComAirMoveType::UpdateFlight()
 		if ((passOut || passLeg || passTurn) && passSpeedFactor < 1.0f)
 			topSpeed *= passSpeedFactor;
 
+		// MOV-016 v10: a fighter-bomber lining up on a ground or naval target flies the pass at the bomber share of the top speed
+		topSpeed = KT1::Core::AirAttack::BomberScale(topSpeed, bomberSpeedShare, BomberActive());
+
 		// always forwards along the heading, turning towards the goal (round it when idle)
 		if (orbitRadius > 0.0f && AttackTarget() == nullptr && aimDist > 1.0f) {
 			// supcomOrbitRadius (set from Lua, e.g. an aircraft waiting to be stored): hold a circle of that radius round the
@@ -678,6 +717,12 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 
 	const bool airTarget = (target != nullptr && target->IsInAir());
 
+	// MOV-016 v10: on the bomb pass the break-off lengths stretch by their multiples, flown at the pass speed
+	const bool bomber = BomberActive();
+	const float effTrigger = KT1::Core::AirAttack::BomberScale(breakOffTrigger, bomberTriggerMult, bomber);
+	const float effDist = KT1::Core::AirAttack::BomberScale(breakOffDist, bomberDistMult, bomber);
+	const float effMaxSpeed = KT1::Core::AirAttack::BomberScale(maxSpeed, bomberSpeedShare, bomber);
+
 	// beyond the engage distance: plain steering at the target (a break-off or the return to the map runs on)
 	if (dist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
 		ResetCombat();
@@ -701,14 +746,14 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 
 	if (decide) {
 		const bool breakOff =
-			(combatState == ACS_COMBAT && dist < breakOffTrigger) ||
-			(breakOffNearNew && combatState == ACS_NONE && hdist < breakOffDist) ||
+			(combatState == ACS_COMBAT && dist < effTrigger) ||
+			(breakOffNearNew && combatState == ACS_NONE && hdist < effDist) ||
 			(combatState == ACS_NORMAL_TURN && hdot < 0.0f) ||
 			(turnFrames > SUSTAINED_TURN_FRAMES);
 
 		if (breakOff) {
 			// straight on for a random time: from the break-off distance at top speed to that times the random factor
-			const int minFrames = int(std::ceil(breakOffDist / std::max(maxSpeed, 1e-3f)));
+			const int minFrames = int(std::ceil(effDist / std::max(effMaxSpeed, 1e-3f)));
 			const int maxFrames = std::max(minFrames + 1, int(minFrames * breakOffMult));
 			combatState = ACS_BREAK_OFF;
 			combatUntil = now + minFrames + int(gsRNG.NextInt(maxFrames - minFrames));
@@ -860,6 +905,19 @@ const CUnit* CSupComAirMoveType::AttackTarget() const
 		return nullptr;
 
 	return target;
+}
+
+bool CSupComAirMoveType::BomberActive() const
+{
+	const CUnit* target = AttackTarget();
+
+	if (target == nullptr)
+		return false;
+
+	const auto& queue = owner->commandAI->commandQue;
+	const bool moveOrder = (!queue.empty() && queue.front().GetID() == CMD_MOVE);
+
+	return KT1::Core::AirAttack::BomberOn(fighterBomber, true, target->IsInAir(), moveOrder);
 }
 
 bool CSupComAirMoveType::InAttackOrder() const
