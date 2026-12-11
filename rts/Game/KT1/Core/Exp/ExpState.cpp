@@ -23,7 +23,8 @@ bool State::Hatching(int32_t unit) const {
 }
 
 std::optional<float> State::HatchOverkill(int32_t unit) const {
-	if (!Hatching(unit)) return std::nullopt;
+	const bool standing = std::any_of(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit && h.spawn != 0; });
+	if (!standing) return std::nullopt;
 	return EGG_OVERKILL;
 }
 
@@ -54,11 +55,6 @@ bool State::Leaves(int32_t def, bool removed, bool reclaimed) const {
 	const Def& d = Of(def);
 	if (d.spawn == 0) return false;
 	return (!removed || (reclaimed && d.remnant.reclaim)) && (!reclaimed || d.remnant.reclaim);
-}
-
-float NextHatchY(float startY, float y, int32_t stepsPerSecond) {
-	const float floor = startY - EGG_SINK_DEPTH;
-	return std::max(floor, y - EGG_SINK_RATE / static_cast<float>(stepsPerSecond));
 }
 
 int32_t Steps(float seconds, int32_t stepsPerSecond) {

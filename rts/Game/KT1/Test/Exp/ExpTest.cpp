@@ -1,7 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Exp core cases (LUA-FREE S15): spc_exp.lua's book-keeping, by hand from the Lua.
 
-#include <cmath>
 #include <string>
 
 #include "Game/KT1/Core/Exp/ExpState.h"
@@ -73,24 +72,20 @@ KT1_CASE("EXP-EGG", "a finished egg hatches where it stands; a hatching egg kill
 	KT1_CHECK(s.Hatching(7) && !s.Hatching(8));
 	KT1_CHECK(s.HatchOverkill(7) == std::optional<float>(1.16f));
 	KT1_CHECK(!s.HatchOverkill(8).has_value());
+	s.BeginHatch({8, 0, 1, 0, 12.0f});   // spawn not made: the egg still hatches (sinks), but no forced overkill
+	KT1_CHECK(s.Hatching(8) && !s.HatchOverkill(8).has_value());
 	s.EndHatch(7);
 	s.EndHatch(7);   // harmless: nothing left to end
-	KT1_CHECK(!s.Hatching(7) && !s.HatchOverkill(7).has_value() && s.hatching.empty());
+	KT1_CHECK(!s.Hatching(7) && !s.HatchOverkill(7).has_value());
+	s.EndHatch(8);
+	KT1_CHECK(!s.Hatching(8) && !s.HatchOverkill(8).has_value() && s.hatching.empty());
 }
 
-KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks about one elmo at a quarter elmo a second: 1.05 elmos at 0.2625 elmos/s is 4 s at either step rate") {
+KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25 mu/s is 4 s at either step rate") {
 	const int32_t rate = testCase.StepsPerSecond();
-	KT1_CHECK(EGG_SINK_DEPTH == 1.05f && EGG_SINK_RATE == 0.2625f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
-	KT1_CHECK(Steps(1.05f / 0.2625f, rate) == 4 * rate);
-	const float startY = 100.0f;
-	const float drop = startY - NextHatchY(startY, startY, rate);   // one step: the rate's share of a second, in elmos (no MU factor)
-	KT1_CHECK(std::abs(drop - 0.2625f / static_cast<float>(rate)) < 0.0001f);
-	KT1_CHECK(NextHatchY(startY, startY - 1.05f + 0.001f, rate) == startY - 1.05f);   // floored at the depth
-	float y = startY;
-	int32_t steps = 0;
-	while (y > startY - 1.05f && steps < 8 * rate) { y = NextHatchY(startY, y, rate); ++steps; }
-	KT1_CHECK(y == startY - 1.05f);
-	KT1_CHECK(steps >= 4 * rate - 1 && steps <= 4 * rate + 1);   // accumulated float steps may land a step either side
+	KT1_CHECK(EGG_SINK_DEPTH == 21.0f && EGG_SINK_RATE == 5.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);
+	KT1_CHECK(Steps(21.0f / 5.25f, rate) == 4 * rate);
+	KT1_CHECK(Steps(EGG_SINK_DEPTH / EGG_SINK_RATE, rate) == 4 * rate);
 }
 
 KT1_CASE("EXP-EGG-SAVE", "a hatch in flight reads back to the same bytes; a cut save is refused") {

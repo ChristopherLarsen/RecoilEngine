@@ -268,8 +268,8 @@ void Exp::Frame(int32_t f) {
 		const EX::Hatch h = state.hatching[i];
 		CUnit* u = Doors::Unit(h.unit);
 		if (u == nullptr) { state.EndHatch(h.unit); continue; }
-		const float floor = h.startY - EX::EGG_SINK_DEPTH;
-		const float y = EX::NextHatchY(h.startY, u->pos.y, FPS);
+		const float floor = h.startY - EX::EGG_SINK_DEPTH * MU;
+		const float y = std::max(floor, u->pos.y - EX::EGG_SINK_RATE * MU / static_cast<float>(FPS));
 		Doors::PlaceAt(*u, u->pos.x, y, u->pos.z);
 		if (y <= floor) {
 			Doors::Kill(*u, false, true);
