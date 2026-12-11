@@ -112,6 +112,10 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(directCheckFrame),
 	CR_MEMBER(directClear),
 
+	CR_MEMBER(stayInWater),
+	CR_MEMBER(stayInWaterCapable),
+	CR_MEMBER(amphibMoveDef),
+	CR_MEMBER(waterMoveDef),
 	CR_MEMBER(submarine),
 	CR_MEMBER(subOrdered),
 	CR_MEMBER(diveDepth),
@@ -480,6 +484,24 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	subOrdered = submarine && (CustomParam(ud, "supcom_start_submerged", 0.0f) != 0.0f);
 	depthFrom = depthTo = (subOrdered? diveDepth: 0.0f);
 	depthStartFrame = gs->frameNum;
+
+	// stay-in-water toggle (03-120): supcom_stay_in_water="1" and supcom_water_movedef naming a water-only move
+	// def of the primary footprint: capable, on by default, and the water def drives until toggled off
+	{
+		const auto stayIt = ud->customParams.find("supcom_stay_in_water");
+		const auto waterIt = ud->customParams.find("supcom_water_movedef");
+		if (stayIt != ud->customParams.end() && stayIt->second == "1"
+				&& waterIt != ud->customParams.end() && !waterIt->second.empty()) {
+			MoveDef* waterMd = moveDefHandler.GetMoveDefByName(waterIt->second);
+			if (waterMd != nullptr && waterMd->xsize == md->xsize && waterMd->zsize == md->zsize) {
+				amphibMoveDef = owner->moveDef;
+				waterMoveDef = waterMd;
+				stayInWaterCapable = true;
+				stayInWater = true;
+				owner->moveDef = waterMd;
+			}
+		}
+	}
 }
 
 
@@ -2994,6 +3016,7 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 	static const unsigned int SUBMERGED_HASH = spring::LiteHash("submerged", sizeof("submerged") - 1, 0);
 	static const unsigned int HEADING_FREE_HASH = spring::LiteHash("supcomHeadingFree", sizeof("supcomHeadingFree") - 1, 0);
 	static const unsigned int ROUTE_SCRIPT_HASH = spring::LiteHash("supcomRouteScript", sizeof("supcomRouteScript") - 1, 0);
+	static const unsigned int STAY_IN_WATER_HASH = spring::LiteHash("supcomStayInWater", sizeof("supcomStayInWater") - 1, 0);
 
 	// SupComRouteFollow test hook (Spring.MoveCtrl.SetGroundMoveTypeData(u, "supcomRouteScript", k)): appends one scripted result
 	// for the unit's next route search (0 empty, k > 0 a route of k points that reaches the goal, -k k points that do not reach the
@@ -3026,6 +3049,32 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 		if (submerge != subOrdered)
 			StartDive(submerge);
 
+		return true;
+	}
+
+	if (memberHash == STAY_IN_WATER_HASH) {
+		if (!stayInWaterCapable)
+			return false;
+
+		const bool stay = *(reinterpret_cast<bool*>(memberValue));
+
+		if (stay == stayInWater)
+			return true;
+
+		stayInWater = stay;
+		owner->moveDef = (stay? waterMoveDef: amphibMoveDef);
+
+		// the old path was made with the other move def: drop it and let the move repath under the new one
+		if (pathID != 0) {
+			pathManager->DeletePath(pathID, true);
+			pathID = 0;
+		}
+		// a pending path requested under the old def would be adopted as-is: drop it too (as StopEngine does)
+		if (nextPathId != 0) {
+			pathManager->DeletePath(nextPathId, true);
+			nextPathId = 0;
+		}
+		RouteReset();
 		return true;
 	}
 

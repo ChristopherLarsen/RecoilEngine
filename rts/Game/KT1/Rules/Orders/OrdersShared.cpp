@@ -94,6 +94,7 @@ void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
 	d.Set(DefFlag::Submarine, Is(ud, "supcom_submarine", "1"));
 	d.Set(DefFlag::StartsSubmerged, Is(ud, "supcom_start_submerged", "1"));
 	d.Set(DefFlag::OwnMove, Is(ud, "supcom_move", "1"));
+	d.Set(DefFlag::StayInWater, Is(ud, "supcom_stay_in_water", "1"));
 	d.Set(DefFlag::Naval, IsNaval(ud));
 }
 

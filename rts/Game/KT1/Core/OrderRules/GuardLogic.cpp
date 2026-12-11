@@ -23,6 +23,7 @@ constexpr int32_t LOS_IN_SIGHT = 1;       // DESIGN: the engine's raw line-of-si
 constexpr int32_t LOS_IN_RADAR = 2;       // DESIGN: the engine's raw radar bit
 constexpr int32_t LOS_SEEN_BEFORE = 4;    // DESIGN: the engine's raw previously-seen bit
 constexpr float DIVE_PARAM = 1.0f;        // DESIGN: the dive order's parameter for "dive"
+constexpr float STAY_IN_WATER_PARAM = 1.0f;   // DESIGN: the stay-in-water order's parameter for "stay in water"
 constexpr uint8_t POINT_PARAMS = 3;       // DESIGN: an order to a point holds x, y, z
 
 float DistSq(float ax, float az, float bx, float bz) {
@@ -128,6 +129,10 @@ FireState FireFromEngine(int32_t engineValue, int32_t engineHold) {
 }
 
 bool DiveWanted(bool hasParam, float param, bool submerged) { return hasParam ? param == DIVE_PARAM : !submerged; }
+
+bool StayInWaterWanted(bool hasParam, float param, bool stayInWater) {
+	return hasParam ? param == STAY_IN_WATER_PARAM : !stayInWater;
+}
 
 bool ShortMove(float dx, float dz, float minDistance) { return dx * dx + dz * dz < minDistance * minDistance; }
 

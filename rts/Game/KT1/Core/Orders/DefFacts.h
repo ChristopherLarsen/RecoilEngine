@@ -38,6 +38,7 @@ enum class DefFlag : uint32_t {
 	IdleLands,         // customParams supcom_air "1" with supcom_air_idle_land_delay
 	HasAccepts,        // an accepted-order set from the pack (orders.accepts or customParams ord_accepts)
 	HasSpecAccepts,    // customParams spc_accepts is set
+	StayInWater,       // customParams supcom_stay_in_water "1"
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 

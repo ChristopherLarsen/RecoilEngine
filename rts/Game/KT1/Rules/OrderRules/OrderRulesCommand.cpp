@@ -267,6 +267,13 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 				sub != nullptr && sub->IsSubmergedOrdered()));
 			return false;
 		}
+		case Condition::StayInWaterToggle: {
+			const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+			const bool has = c.GetNumParams() > 0;
+			Internal::SetStayInWater(u.id, Rows::StayInWaterWanted(has, has ? c.GetParam(X) : 0.0f,
+				mt != nullptr && mt->IsStayInWater()));
+			return false;
+		}
 		case Condition::FerryRoute: {
 			std::array<float, Core::Orders::FERRY_PARAMS> params{};
 			const size_t n = std::min<size_t>(c.GetNumParams(), params.size());

@@ -19,7 +19,8 @@ constexpr std::array UNIT_CLASSES = {"any", "not_air", "mobile", "ground", "grou
 	"submarine", "transport", "can_reclaim", "indirect_ground", "gap_transport", "idle_lander"};
 constexpr std::array CONDITIONS = {"always", "beyond_map", "enemy_unseen", "enemy_target", "unreclaimable_target",
 	"attack_move_point", "record_given", "not_accepted", "engine_fire_state", "move_state_from_player", "game_fire_state",
-	"self_destruct", "cancels_self_destruct", "dive_not_submarine", "dive_toggle", "carried", "ferry_not_transport",
+	"self_destruct", "cancels_self_destruct", "dive_not_submarine", "dive_toggle", "stay_in_water_toggle", "carried",
+	"ferry_not_transport",
 	"ferry_route", "ends_ferry", "living_reclaim", "transport_gate", "area_reclaim", "not_in_def_accepts",
 	"indirect_known_target", "short_move", "near_queued_move", "goal_cell", "occupied_unload_spot", "held_idle_mode",
 	"reclaim_while_moving"};

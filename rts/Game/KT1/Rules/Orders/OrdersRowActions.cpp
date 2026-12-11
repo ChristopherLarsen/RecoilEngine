@@ -43,6 +43,7 @@ constexpr const char* FERRY_MARKER = "ord_ferry_marker";   // DESIGN: the game's
 constexpr size_t END_X = 3, END_Y = 4, END_Z = 5;          // DESIGN: the route's end in a ferry order
 constexpr size_t POINT_Z = 2;                              // DESIGN: a point order is x, y, z
 constexpr char DIVE_KEY[] = "submerged";                   // DESIGN: the move type's member (engine fact)
+constexpr char STAY_IN_WATER_KEY[] = "supcomStayInWater";   // DESIGN: the move type's member (engine fact, 03-120)
 
 using Slot = Core::DenseIndex::Slot;
 
@@ -227,6 +228,18 @@ void SetDive(int unit, bool submerged) {
 	// as Spring.MoveCtrl.SetGroundMoveTypeData
 	u->moveType->SetMemberValue(spring::LiteHash(DIVE_KEY, sizeof(DIVE_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write MayWrite is asked above
 	SetButton(*u, CO::CUSTOM_DIVE, submerged ? "1" : "0");
+}
+
+void SetStayInWater(int unit, bool stayInWater) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr || !Check::MayWrite()) return;
+	bool value = stayInWater;
+	// as Spring.MoveCtrl.SetGroundMoveTypeData; the button follows only when the move type accepted
+	// (it refuses a unit that is not stay-in-water capable, and its state then does not move)
+	const bool accepted = u->moveType->SetMemberValue(
+		spring::LiteHash(STAY_IN_WATER_KEY, sizeof(STAY_IN_WATER_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write MayWrite is asked above
+	if (accepted)
+		SetButton(*u, CO::CUSTOM_STAY_IN_WATER, stayInWater ? "1" : "0");
 }
 
 void NoteLivingReclaim(int builder, int target) {

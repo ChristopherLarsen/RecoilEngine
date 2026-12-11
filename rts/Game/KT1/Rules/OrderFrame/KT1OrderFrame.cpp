@@ -31,6 +31,7 @@
 #include "Lua/LuaUtils.h"
 #include "Map/MapDamage.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -48,7 +49,8 @@ constexpr const char* NAME = "OrderFrame";
 constexpr const char* PASS = "Orders";
 constexpr const char* ROWS = "ord_orders";
 constexpr float RECLAIM_LATENCY = 3;   // PARITY (ord_reclaim_still.lua): frames stopped in reach before work starts (reference fixture: 3 ticks)
-constexpr int AMOVE = CO::CUSTOM_AMOVE, DIVE = CO::CUSTOM_DIVE, FIRE = CO::CUSTOM_FIRE_STATE;
+constexpr int AMOVE = CO::CUSTOM_AMOVE, DIVE = CO::CUSTOM_DIVE, FIRE = CO::CUSTOM_FIRE_STATE,
+	STAY = CO::CUSTOM_STAY_IN_WATER;
 
 CO::FireState FireNamed(const std::string& name) {
 	for (int i = 0; i < static_cast<int>(CO::FireState::Count); ++i)
@@ -196,6 +198,16 @@ private:
 			SCommandDescription d = Buttons::Make(DIVE, CMDTYPE_ICON_MODE, "Dive", "dive");
 			d.tooltip = "Dive or surface (ORD-008)";
 			d.params = {Custom(def, "supcom_start_submerged") == "1" ? "1" : "0", "Surfaced", "Submerged"};
+			Buttons::Add(u, std::move(d));
+		}
+		// the button only where the engine can honour it: the move type is capable exactly when both
+		// customParams are set, the def has supcom_move, and the water def resolves with the primary footprint
+		if (const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+				mt != nullptr && mt->StayInWaterCapable()) {
+			SCommandDescription d = Buttons::Make(STAY, CMDTYPE_ICON_MODE, "Stay in water", "stay_in_water");
+			d.tooltip = "Stay in water or may go ashore (03-120)";
+			// ICON_MODE labels follow the mode index (0: may go ashore, 1: stay in water), as the Dive button's do
+			d.params = {mt->IsStayInWater() ? "1" : "0", "May go ashore", "Stay in water"};
 			Buttons::Add(u, std::move(d));
 		}
 	}
