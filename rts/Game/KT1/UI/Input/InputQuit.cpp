@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudDriver.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/UI/HudHost/HudCoreState.h"
+#include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "Lua/LuaHandle.h"
 
 namespace KT1::InputActions {
@@ -47,6 +48,10 @@ bool Asks(lua_State* L) {                                 // the function that a
 }
 int LAllowQuit(lua_State* L) {
 	lua_settop(L, 0);
+	if (HudProfile::Flag("quickexit")) {                  // the player turned the question off
+		lua_pushboolean(L, true);
+		return 1;
+	}
 	if (!quit.asking) {
 		const bool hud = Asks(L);
 		if (!lua_isfunction(L, -1)) {

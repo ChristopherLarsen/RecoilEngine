@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "GameMenu.h"
 
 #include "FrontScreens.h"
@@ -177,7 +178,10 @@ void GameMenu::EndGame(bool replay) {
 }
 void GameMenu::AddLeave(std::vector<Item>& items, bool replay, bool several) {
 	if (!several || replay) items.push_back({replay ? "game.end_replay" : "game.end_game", [this, replay] { EndGame(replay); }});
-	items.push_back({"game.quit_desktop", [this, plain = replay || several || ended] { AskFirst("game.quit_desktop", "game.quit_text", "game.quit", plain, [this] { Quit(); }); }});
+	items.push_back({"game.quit_desktop", [this, plain = replay || several || ended] {
+		if (HudProfile::Flag("quickexit")) return Quit();
+		AskFirst("game.quit_desktop", "game.quit_text", "game.quit", plain, [this] { Quit(); });
+	}});
 }
 void GameMenu::Open(int recallVote) {
 	if (host.DialogOpen() || !page.empty()) return;

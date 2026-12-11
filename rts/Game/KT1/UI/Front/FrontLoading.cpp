@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "FrontLoading.h"
 
 #include "FrontData.h"
@@ -30,7 +31,7 @@ constexpr const char* FACES[] = {"fonts/rajdhani/Rajdhani-Regular.ttf", "fonts/r
 class Screen {
 public:
 	Screen(): start(HudKit::Now()), shell(M::ModOption("frontend") == "1") {
-		scale = B::UiScale(Facts::Read("LuaUI/Config/kardashev_hud.lua", SPRING_VFS_RAW).value_or(""));
+		scale = B::UiScale(Facts::Read(HudProfile::File(), SPRING_VFS_RAW).value_or(""));
 		stamp = T("main.stamp", {{"1", Facts::GameVersion()}});
 		build = Facts::BuildLine();
 		map = M::MapName();

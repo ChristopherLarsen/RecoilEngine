@@ -5,6 +5,7 @@
 #include "FrontScreens.h"
 
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/UI/HudHost/HudProfile.h"
 
 #include <ctime>
 
@@ -78,8 +79,19 @@ private:
 	void Choose(const std::string& target) {
 		if (target == "tutorial") host.Confirm(T("tut.menu.title"), T("tut.menu.confirm"), T("tut.menu.start"), [this] { StartTutorial(host); });
 		else if (target == "showcase") StartShowcase(host);
-		else if (target == "quit") host.Quit();
+		else if (target == "quit") Leave();
 		else host.Go(target);
+	}
+	// Quit asks, unless the player turned the question off
+	void Leave() {
+		if (HudProfile::Flag("quickexit")) host.Quit();
+		else host.Confirm(T("main.quit"), T("main.quit_text"), T("main.quit"), [this] { host.Quit(); });
+	}
+	std::string ProfileCard() {
+		const auto name = HudProfile::Active();
+		host.screen.On("mm-profile", [this] { host.Go("profiles"); });
+		return "<div class=\"th-glass mm-card\"><div class=\"th-label\">" + TE("profiles.title") + "</div><div class=\"mm-line\">"
+			+ Esc(name.empty() ? T("profiles.first") : name) + "</div>" + th.Btn("mm-profile", T("profiles.change"), "wide") + "</div>";
 	}
 	std::string Menu() {
 		std::string t = "<div class=\"th-glass mm-menu\">";
@@ -117,7 +129,7 @@ private:
 	void Render() {
 		th.Begin();
 		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"mm-brand\"><div class=\"mm-logo\">" + TE("main.game_name")
-			+ "</div><div class=\"th-brand\">" + TE("main.tagline") + "</div></div>" + Menu() + "<div class=\"mm-side\">" + LobbyCard() + LastCard();
+			+ "</div><div class=\"th-brand\">" + TE("main.tagline") + "</div></div>" + Menu() + "<div class=\"mm-side\">" + LobbyCard() + LastCard() + ProfileCard();
 		t += RejoinCard();
 		t += "</div><div class=\"th-label mm-ver\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div>"
 			+ Theme::Layer() + "</div>";

@@ -6,13 +6,25 @@
 
 #include "Game/KT1/Core/Front/Profile.h"
 
+#include <string>
+#include <vector>
+
 namespace KT1::HudProfile {
 
 struct Stored {
 	Core::Front::Profile profile;
 	std::string message;     // what the player is told, empty: nothing
 };
-Stored Load();
+Stored Load();                 // the active player's file
+bool Flag(const char* key);    // a true/false setting as last saved
+// player profiles: each has its own settings folder; the first one, "", is the settings file there always was
+std::string Active();
+std::vector<std::string> Names();             // without the first one
+bool Usable(const std::string& name);         // letters, digits, spaces, - and _
+void Use(const std::string& name);            // from the next load on
+bool Create(const std::string& name);
+bool Remove(const std::string& name);         // never the first one or the active one
+std::string File();                           // the settings file this session reads and writes
 void Save(const Core::Front::Value& data);
 
 } // namespace KT1::HudProfile
