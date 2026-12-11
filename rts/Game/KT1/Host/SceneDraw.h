@@ -1,0 +1,18 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 host: draws one live unit's model again with the caller's GL state (for effects that re-draw a unit).
+
+#ifndef KT1_HOST_SCENEDRAW_H
+#define KT1_HOST_SCENEDRAW_H
+
+namespace KT1::SceneDraw {
+
+// false: no such unit. The caller has checked that the viewer may see it.
+bool UnitModel(int unitId);
+
+// what one unit made and used per second over the last second; false: no such unit
+struct Flow { float massMade = 0, massUsed = 0, energyMade = 0, energyUsed = 0; };
+bool Economy(int unitId, Flow& out);
+
+} // namespace KT1::SceneDraw
+
+#endif
