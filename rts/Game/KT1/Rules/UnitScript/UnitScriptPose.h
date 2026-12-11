@@ -43,12 +43,28 @@ struct Pose {
 		if (Fx::Active()) Fx::Move(kind, size, float3(x, y, z));
 	}
 
+	// takeoff, landing, submerging and surfacing each throw up one burst
+	void LayerChange(const UnitState& U, int was) const {
+		const bool wet = U.layer == Y_UNDER || U.layer == Y_FLOOR;
+		const bool wasWet = was == Y_UNDER || was == Y_FLOOR;
+		if (U.layer == Y_AIR || was == Y_AIR) {
+			const int ground = U.layer == Y_AIR ? was : U.layer;
+			if (ground == Y_LAND) { Event(MoveKind::Downwash, U.px, U.gh, U.pz); Event(MoveKind::Dust, U.px, U.gh, U.pz); }
+			else Event(MoveKind::Spray, U.px, 0, U.pz);
+		} else if (wet != wasWet && (U.layer == Y_SURFACE || was == Y_SURFACE)) {
+			Event(MoveKind::Spray, U.px, 0, U.pz);
+			Event(MoveKind::Bubbles, U.px, -6, U.pz);   // DESIGN: bubble depth of scripts/pm/loco.lua
+		}
+	}
+
 	void Sense(UnitState& U, CUnit* u, int f) {
 		const float dt = std::max(1, f - U.lastFrame) / float(GAME_SPEED);
 		U.dt = dt;
 		U.lastFrame = f;
 		const float x = u->pos.x, y = u->pos.y, z = u->pos.z;
 		const float hd = (float)u->heading * TAU / 65536.0f;   // DESIGN: engine heading units per turn
+		const bool known = U.sensed;
+		const int was = U.layer;
 		if (!U.sensed) { U.sensed = true; U.px = x; U.py = y; U.pz = z; U.hd = hd; U.vs = 0; }
 		const float dx = x - U.px, dz = z - U.pz;
 		const float dist = math::sqrt(dx * dx + dz * dz);
@@ -66,6 +82,7 @@ struct Pose {
 		U.land = !U.inAir && U.gh >= 0;
 		// below that, y < -2.5 is "sea floor" (agl < 3) or "under water", else "water surface"; DESIGN: layer thresholds of scripts/pm/anim.lua Sense
 		U.layer = U.inAir ? Y_AIR : (U.land ? Y_LAND : (y < -2.5f ? (U.agl < 3 ? Y_FLOOR : Y_UNDER) : Y_SURFACE));
+		if (known && U.layer != was) LayerChange(U, was);
 	}
 
 	void GroundTilt(UnitState& U, float& p, float& r) {
@@ -227,6 +244,11 @@ struct Pose {
 				if (on & T_SILT) Event(MoveKind::Silt, U.px, U.gh + 3, U.pz);   // DESIGN: silt height of scripts/pm/loco.lua
 				if (U.loco == L_ROTOR && U.inAir && U.agl < U.washAgl) Event(MoveKind::Downwash, U.px, U.gh, U.pz);
 			}
+		} else if (U.loco == L_HOVER || (U.loco == L_ROTOR && U.inAir && U.agl < U.washAgl)) {
+			// standing still, a hovering unit still stirs the surface, less often
+			constexpr int IDLE_SLOW = 3;   // DESIGN: idle bursts come this many times slower than moving ones
+			if (++U.wakeTick % (wakeEvery * IDLE_SLOW) == 0)
+				Event(U.gh < 0 ? MoveKind::Spray : MoveKind::Downwash, U.px, std::max(U.gh, 0.0f), U.pz);
 		}
 	}
 
