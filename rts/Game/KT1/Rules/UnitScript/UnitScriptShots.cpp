@@ -58,10 +58,21 @@ bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind ==
 
 // R3, R4: the turret stops at the edge of its arc; a bearing beyond it by more than the tolerance is out of reach
 bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const {
-	yaw = std::max(-w.yawRange, std::min(w.yawRange, heading));
+	const float reachYaw = std::min(w.yawRange + w.yaw2Range, float(math::PI));   // port 06-113: both joints together
+	yaw = std::max(-reachYaw, std::min(reachYaw, heading));
 	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
 	if (w.elevation) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
 	return !(math::fabs(heading - yaw) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
+}
+
+// port 06-113: the upper joint takes the bearing as far as its arc allows, the gun's yaw the rest
+void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
+	if (w.yaw2 >= 0) {
+		const float upper = std::max(-w.yaw2Range, std::min(w.yaw2Range, yaw));
+		Turn(w.yaw2, 1, w.yaw2Rate, upper);
+		yaw -= upper;
+	}
+	if (w.yaw >= 0) Turn(w.yaw, 1, w.yawRate, yaw);
 }
 
 void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
@@ -78,7 +89,7 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 		Wake();
 		s.unit.W[weapon].aimFrame = f;
 		drop();   // Signal comes before the reach test, and the pieces turn as far as the arc allows
-		if (w->yaw >= 0) Turn(w->yaw, 1, w->yawRate, yaw);
+		TurnYaw(*w, yaw);
 		if (w->pitch >= 0) {
 			Turn(w->pitch, 0, w->pitchRate, -(pit - w->rest));
 			if (w->barrelb >= 0) Turn(w->barrelb, 0, w->pitchRate, -pit);
@@ -87,7 +98,7 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	} else {
 		if (!reach) { unit->weapons[weapon]->AimScriptFinished(false); return; }
 		drop();
-		if (w->yaw >= 0) Turn(w->yaw, 1, w->yawRate, yaw);
+		TurnYaw(*w, yaw);
 		if (w->pitch >= 0) Turn(w->pitch, 0, w->pitchRate, -pit);
 	}
 	const int wait = AimPoll(*w, s.shots[weapon], heading, pitch);
@@ -103,12 +114,16 @@ int CKT1UnitScript::AimPoll(const WeaponDef& w, const US::ShotState& s, float he
 	const bool packed = definition->animated && w.shot.unpack && s.deploy < 1;   // R7: never ready below 1
 	float ey = 0, ep = 0;
 	bool ok = !packed;
-	if (w.yaw >= 0) { ey = math::fabs(Wrap(float(rotation(w.yaw).y) - heading)); ok = ok && ey <= w.tolerance; }
+	if (w.yaw >= 0) {
+		const float upper = w.yaw2 >= 0 ? float(rotation(w.yaw2).y) : 0.0f;   // port 06-113: the two joints add
+		ey = math::fabs(Wrap(float(rotation(w.yaw).y) + upper - heading));
+		ok = ok && ey <= w.tolerance;
+	}
 	if (w.pitch >= 0) { ep = math::fabs(Wrap(-float(rotation(w.pitch).x) + w.rest - pitch)); ok = ok && ep <= ptol; }
 	if (ok) return 0;
 	if (packed || !definition->animated) return 1;
 	float bound = 0;
-	if (w.yaw >= 0) bound = std::max(bound, (ey - w.tolerance) / (w.yawRate / float(GAME_SPEED)));
+	if (w.yaw >= 0) bound = std::max(bound, (ey - w.tolerance) / ((w.yawRate + (w.yaw2 >= 0 ? w.yaw2Rate : 0.0f)) / float(GAME_SPEED)));
 	if (w.pitch >= 0) bound = std::max(bound, (ep - ptol) / (w.pitchRate / float(GAME_SPEED)));
 	const float skip = math::floor(bound) - 1;
 	constexpr float MOST = 1e6f;   // DESIGN: aim.lua's bound of a usable count
