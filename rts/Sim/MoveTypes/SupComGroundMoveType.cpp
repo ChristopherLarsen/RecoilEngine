@@ -29,6 +29,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "System/SpringHash.h"
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
@@ -180,6 +181,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_IGNORED(scLogTarget),
 	CR_IGNORED(rfScript),
 	CR_IGNORED(rfScriptPos),
+	// 03-121: appended so the members above keep their saved places
+	CR_MEMBER(subSpeedMult),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -473,6 +476,8 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	submarine = (CustomParam(ud, "supcom_submarine", 0.0f) != 0.0f);
 	diveDepth = std::max(0.0f, CustomParam(ud, "supcom_dive_depth", 0.0f));
 	diveFrames = std::max(1.0f, CustomParam(ud, "supcom_dive_time", 0.0f) * GAME_SPEED);
+	// 03-121: the submerged top-speed fraction (1 for every unit without the key); never zero or negative
+	subSpeedMult = std::max(0.01f, CustomParam(ud, "supcom_sub_speed_mult", 1.0f));
 	subOrdered = submarine && (CustomParam(ud, "supcom_start_submerged", 0.0f) != 0.0f);
 	depthFrom = depthTo = (subOrdered? diveDepth: 0.0f);
 	depthStartFrame = gs->frameNum;
@@ -2240,6 +2245,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 	float topSpeed = (wantReverse || backTurn)? maxReverseSpeed: maxSpeed;
 
+	// 03-121: a settled submarine is slower; scaling here covers the drive and, through Advance's
+	// stopping distance from this top speed, the braking. Surfaced or still diving: full speed.
+	if (submarine)
+		topSpeed *= SubSpeedFactor();
+
 	// under water, the move class's depth speed rule (depthModParams), the same one the engine's own ground movement
 	// applies through its terrain speed: one rule for both move types (the game's default is no slowdown)
 	// on the sea floor (amphibious) or on water (hover), the unit's water speed factor (MOV-009 R7); ships and
@@ -2810,6 +2820,12 @@ bool CSupComGroundMoveType::IsDiving() const
 bool CSupComGroundMoveType::DepthMoving() const
 {
 	return (submarine && depthFrames > 0.0f && (gs->frameNum - depthStartFrame) <= depthFrames);
+}
+
+float CSupComGroundMoveType::SubSpeedFactor() const
+{
+	// only once the dive has finished: while the depth is still changing the factor is 1, as it is surfaced
+	return KT1::Core::Move::SubSpeedFactor((subOrdered && !DepthMoving()), subSpeedMult);
 }
 
 void CSupComGroundMoveType::StartDive(bool submerge)
