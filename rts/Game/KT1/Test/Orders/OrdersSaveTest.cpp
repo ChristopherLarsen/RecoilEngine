@@ -93,6 +93,8 @@ void Busy(State& s) {
 
 	s.defs[1].reach = 300;
 	s.defs[2].tier = 3;
+	s.defs[2].escortHalt = 228;
+	s.defs[2].Set(DefFlag::PointerOnly, true);
 	s.failures.push_back({5, 44, FailReason::BoxedIn});
 	s.routeEngine = 1;
 	s.fillSquaresUsed = 17;
@@ -142,6 +144,7 @@ KT1_CASE("ORDS-SAVE-ROUNDTRIP", "a loaded state writes the same bytes, keeps slo
 	KT1_CHECK(LoadState(b, r));
 	KT1_CHECK(r.Ok() && r.AtEnd());
 	KT1_CHECK(Saved(b) == bytes);
+	KT1_CHECK(b.defs[2].escortHalt == a.defs[2].escortHalt && b.defs[2].Has(DefFlag::PointerOnly));
 	for (const UnitId u : {3, 5, 9, 12, 20}) KT1_CHECK_EQ(b.SlotOf(u), a.SlotOf(u));
 	KT1_CHECK_EQ(b.turn.Size(), a.turn.Size());
 	for (int32_t i = 0; i < a.turn.Size(); ++i) KT1_CHECK_EQ(b.turn.At(i), a.turn.At(i));

@@ -130,6 +130,11 @@ KT1_CASE("ORDR-TARGETS", "what may not be reclaimed, and the engine attack-move 
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);
 	d.reach = 100;
 	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::AMove);
+	d.Set(DefFlag::PointerOnly, true);   // a pointer-only escort: unarmed, and a Move with no halt radius
+	KT1_CHECK(!d.Armed());
+	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::Move);
+	d.escortHalt = 10;                   // with a halt radius its attack-move stays an attack-move (11-129)
+	KT1_CHECK(AttackMoveRewrite(d) == CommandKind::AMove);
 }
 
 KT1_CASE("ORDR-DEFACCEPTS", "a def's accepted set refuses only the seven kinds it names") {

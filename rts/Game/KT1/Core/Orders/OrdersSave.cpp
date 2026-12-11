@@ -18,7 +18,7 @@ constexpr size_t GIVEN_BYTES = 5;    // DESIGN: GivenWork as written below
 constexpr size_t GOAL_BYTES = 20;    // DESIGN: GoalCellRecord as written below
 constexpr size_t ARRIVAL_BYTES = 8;  // DESIGN: FerryArrival as written below
 constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
-constexpr size_t DEF_BYTES = 64;     // DESIGN: DefFacts as written below
+constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
 constexpr size_t RING_BYTES = 17;    // DESIGN: RingEntry as written below
 
@@ -240,12 +240,12 @@ bool Get(Reader& r, SortedIdList& list, size_t maxUnits) {
 }
 
 void Put(Writer& w, const DefFacts& d) {
-	w.F32(d.reach); w.F32(d.primaryRange); w.F32(d.vision); w.F32(d.buildReach); w.F32(d.speed); w.F32(d.halfX);
+	w.F32(d.reach); w.F32(d.escortHalt); w.F32(d.primaryRange); w.F32(d.vision); w.F32(d.buildReach); w.F32(d.speed); w.F32(d.halfX);
 	w.F32(d.halfZ); w.F32(d.waypointAdvance); w.F32(d.scanPeriodS); w.F32(d.landShortGap); w.F32(d.cargoShortGap);
 	w.I32(d.tier); w.I32(d.transportRow); w.U32(d.accepts); w.U32(d.specAccepts); w.U32(d.flags);
 }
 void Get(Reader& r, DefFacts& d) {
-	d.reach = r.F32(); d.primaryRange = r.F32(); d.vision = r.F32(); d.buildReach = r.F32(); d.speed = r.F32();
+	d.reach = r.F32(); d.escortHalt = r.F32(); d.primaryRange = r.F32(); d.vision = r.F32(); d.buildReach = r.F32(); d.speed = r.F32();
 	d.halfX = r.F32(); d.halfZ = r.F32(); d.waypointAdvance = r.F32(); d.scanPeriodS = r.F32(); d.landShortGap = r.F32();
 	d.cargoShortGap = r.F32(); d.tier = r.I32(); d.transportRow = r.I32(); d.accepts = r.U32(); d.specAccepts = r.U32();
 	d.flags = r.U32();

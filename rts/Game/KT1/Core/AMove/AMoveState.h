@@ -94,7 +94,7 @@ struct Params {
 	float tierCap[4] = {0, 0, 0, 0}; // MOV-PAR M-8: strip half width at most, by tier; 0: none
 };
 Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig& amove, std::span<const Orders::DefFacts> defs);
-// the strip half width of a def; 0: it has none (unarmed, or no primary weapon)
+// the strip half width of a def; 0: it has none (unarmed, or no primary weapon); a PointerOnly escort's is its halt radius
 float GuardRadius(const Orders::DefFacts& def, const Params& p);
 StripShape ShapeFor(float guardRadius, const Params& p);
 

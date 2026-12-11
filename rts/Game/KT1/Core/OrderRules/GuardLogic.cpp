@@ -100,7 +100,11 @@ bool Unreclaimable(UnitId unit, UnitId target, const DefFacts& targetDef) {
 	return target == unit || !targetDef.Has(DefFlag::Reclaimable);
 }
 
-CommandKind AttackMoveRewrite(const DefFacts& def) { return def.Armed() ? CommandKind::AMove : CommandKind::Move; }
+// a pointer-only escort is unarmed but still takes an attack-move: its halt is the attack-move's harmless pick (11-129)
+CommandKind AttackMoveRewrite(const DefFacts& def) {
+	const bool escort = def.Has(DefFlag::PointerOnly) && (def.escortHalt > 0 || def.primaryRange > 0);
+	return def.Armed() || escort ? CommandKind::AMove : CommandKind::Move;
+}
 
 bool PackAccepts(const DefFacts& def, CommandKind kind, bool factoryRally) {
 	if (factoryRally || kind == CommandKind::SelfDestruct || !def.Has(DefFlag::HasAccepts)) return true;

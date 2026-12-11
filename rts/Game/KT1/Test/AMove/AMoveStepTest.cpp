@@ -165,6 +165,24 @@ KT1_RATE_CASE("AM-PICK-HARMLESS", "without a threat the nearest unarmed enemy in
 	KT1_CHECK_EQ(PickEnemy(w, 1, 0, 0).harmless, Ord::NO_UNIT);
 }
 
+KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place for an armed enemy within its halt radius, never fights; with the enemy outside it drives on") {
+	Run run;
+	run.world.Add(1, 0, 0, Escort());
+	run.world.Add(2, 100, 0, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK_EQ(run.TargetOf(1), 2);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
+	KT1_CHECK(!Escort().Armed());
+	KT1_CHECK_EQ(GuardRadius(Escort(), run.params), 150.0f);
+	run.world.At(2).x = 300;                      // outside the halt radius (150): the next pick drives on
+	for (int i = 0; i < 4 * run.params.tick && run.ModeOf(1) != Mode::Route; ++i) run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Route);
+	KT1_CHECK(run.world.Take().find("drive 1 1000,0") != std::string::npos);
+}
+
 KT1_RATE_CASE("AM-HOLD-FIRE", "on hold fire the unit only drives") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier()).holds = true;
