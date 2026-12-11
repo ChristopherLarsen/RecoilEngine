@@ -146,13 +146,22 @@ private:
 			lua_pop(L, 1);
 		}
 	}
+	std::optional<Rgb> Chosen(const char* role) const {   // port 18-178: the player's own colour for a role
+		static const std::map<std::string, Rgb> COLOURS{   // DESIGN (2026-12-11): the choices
+			{"green", {0.25f, 0.85f, 0.3f}}, {"blue", {0.25f, 0.55f, 1.0f}}, {"yellow", {0.95f, 0.85f, 0.25f}}, {"orange", {1.0f, 0.55f, 0.1f}},
+			{"red", {0.9f, 0.25f, 0.2f}}, {"purple", {0.7f, 0.35f, 0.9f}}, {"cyan", {0.2f, 0.85f, 0.9f}}, {"white", {0.95f, 0.95f, 0.95f}},
+		};
+		const auto found = COLOURS.find(ProfileString((std::string("relcol_") + role).c_str()));
+		return found == COLOURS.end() ? std::nullopt : std::optional<Rgb>(found->second);
+	}
 	void Paint() {
 		if (!relation) return;
 		constexpr float FULL = 255.0f;        // DESIGN: bytes, half a step up so they come back whole
 		for (const auto& army: M::Armies()) {
 			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };   // DESIGN: half a step
 			saved.try_emplace(army.team, Rgb{part(0), part(1), part(2)});   // DESIGN: red, green, blue
-			const auto& c = roles[army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy"];
+			const char* role = army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy";
+			const auto c = Chosen(role).value_or(roles[role]);
 			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
 		}
 	}

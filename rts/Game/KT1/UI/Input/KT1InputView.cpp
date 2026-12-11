@@ -383,6 +383,11 @@ private:
 			const float reach = d->builder && !d->Structure() && d->options > 0 ? Input::BuildDistance(d->id) : 0.0f;
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, width}, "build", d->title)) ++weapons;
 		}
+		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
+			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
+			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			if (p) Weapons(*d, *p, other, width);
+		}
 		auto sources = units;
 		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
 		for (const int u: sources) {
