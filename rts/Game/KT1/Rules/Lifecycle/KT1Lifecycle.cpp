@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Lifecycle (version 1). Small things that happen over a unit's life.
 //
-// Switch:     mod option kt1_lifecycle = 0 (default) / 1 / check
+// Switch:     mod option kt1_lifecycle = 1 (default) / 0 / check
 // Config:     data/kt1/lifecycle.json (LifecycleConfig.h)
 // Events:     UnitFinished
 // Hooks:      UnitDestroyed (who was repairing it, asked while the orders still stand)
@@ -63,7 +63,7 @@ std::string CodeOf(const UnitDef& def) {
 
 class Lifecycle : public Rule {
 public:
-	Lifecycle() : Rule({NAME, 1, true, "", false, true}) {}
+	Lifecycle() : Rule({NAME, 1, true, "", true, true}) {}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
