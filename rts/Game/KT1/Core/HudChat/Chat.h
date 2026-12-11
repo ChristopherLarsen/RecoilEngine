@@ -37,7 +37,7 @@ struct Target {
 	bool operator==(const Target&) const = default;
 };
 struct Action {
-	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, Error } kind = Kind::None;
+	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, Error, Help, Engine } kind = Kind::None;
 	std::string text = {}, name = {};
 	bool allies = false;
 	std::optional<float> share = {};
@@ -115,6 +115,13 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		if (word == "mute") return Named(K::Mute, ctx, rest);
 		if (word == "unmute") return Named(K::Unmute, ctx, rest);
 		if (word == "clear") return {K::Clear};
+		if (word == "help") return {K::Help};
+		if (word == "pause" || word == "resume") return {K::Engine, word == "pause" ? "pause 1" : "pause 0"};
+		if (word == "speed") {
+			const float speed = std::strtof(rest.c_str(), nullptr);
+			if (speed <= 0.0f) return {K::Error, "Give a speed, as /speed 2."};
+			return {K::Engine, Fmt("setmaxspeed %.2f", speed), Fmt("setminspeed %.2f", speed)};
+		}
 		if (word == "taunt") return {K::Taunt, rest.empty() ? TAUNTS[static_cast<size_t>(ctx.roll - 1) % TAUNTS.size()] : rest};
 		if (word == "recall" || word == "surrender") return {K::Recall};   // surrender: the on-screen name (owner 2026-11-08)
 	}
@@ -141,14 +148,18 @@ inline std::string TargetLabel(const Target& t) {
 }
 
 struct Command { const char *name, *args, *desc; };
-constexpr std::array<Command, 10> COMMANDS = {{   // DESIGN (original text), sorted by name
+constexpr std::array<Command, 14> COMMANDS = {{   // DESIGN (original text), sorted by name
 	{"all", "[message]", "Chat goes to everyone"},
 	{"allies", "[message]", "Chat goes to your team"},
 	{"clear", "", "Empty the chat window"},
 	{"gift-resources", "<player> [percent]", "Give a share of your stored resources"},
 	{"gift-units", "<player>", "Give the selection to an ally"},
+	{"help", "", "List the commands"},
 	{"mute", "<player>", "Mute a player for this game"},
+	{"pause", "", "Pause the game"},
 	{"recall", "", "Vote yes on a team recall vote"},
+	{"resume", "", "End a pause"},
+	{"speed", "<factor>", "Set the game speed"},
 	{"taunt", "", "Send a taunt"},
 	{"unmute", "<player>", "Unmute a player"},
 	{"whisper", "<player> <message>", "Send to one player"},

@@ -15,11 +15,27 @@ constexpr float GAP = 6.0f;           // PLACEHOLDER: dp between control and too
 constexpr int DEPTH = 8;              // DESIGN: parents searched for a tip
 
 // placeholder wording (UI-BUILD-NOTES 6), keyed by action id
-inline constexpr std::array<std::pair<std::string_view, std::string_view>, 11> DESC{{
+inline constexpr std::array<std::pair<std::string_view, std::string_view>, 27> DESC{{
 	{"move", "Move to a point. Shift queues."}, {"attack", "Attack a unit or the ground; drag a circle for an area."},
 	{"fight", "Move, engaging enemies on the way."}, {"patrol", "Patrol between points."}, {"stop", "Clear orders."},
 	{"guard", "Follow and protect a unit."}, {"menu", "Game menu."}, {"relations", "Allies, enemies and sharing."},
 	{"pause", "Pause the game for everyone."}, {"score", "Score board."}, {"hideui", "Hide the interface."},
+	{"repair", "Restore a unit's health, or help build it."},
+	{"reclaim", "Take materials and power from a wreck, rock or unit."},
+	{"capture", "Take an enemy unit over."},
+	{"manualfire", "Fire the special weapon at a point you choose."},
+	{"firestate", "Choose when the unit fires on its own."},
+	{"movestate", "Choose how far the unit chases."},
+	{"repeat", "Run the order queue over and over."},
+	{"onoff", "Switch the unit's function on or off."},
+	{"selfd", "Destroy the unit after a short countdown."},
+	{"wait", "Hold the order queue until pressed again."},
+	{"load_units", "Pick units up with a transport."},
+	{"unload_units", "Set carried units down at a point."},
+	{"missilelaunch", "Launch a stored missile at a target."},
+	{"strategiclaunch", "Launch a stored strategic missile."},
+	{"screenshot", "Save a picture of the screen."},
+	{"pausegame", "Pause the game for everyone."},
 }};
 
 inline std::string Description(std::string_view action) {

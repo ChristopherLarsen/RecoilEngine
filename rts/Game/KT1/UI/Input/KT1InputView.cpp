@@ -2,6 +2,7 @@
 // Camera bookmarks, wide view and camera back, the armed order's Shift rule (UI-139 v2) and the range rings (UI-SPEC 6.9.1,
 // UI-GAP-017) of code/LuaUI/Widgets/hud_camera.lua. The rings' colours and styles are Core/Input/Rings.h's.
 
+#include "Game/KT1/UI/MinimapRings.h"
 #include "System/Log/ILog.h"
 #include "InputPanel.h"
 
@@ -365,6 +366,7 @@ private:
 		for (const auto& [role, r]: IntelOf(d)) if (Ring(p, r, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
 	}
 	void Draw(const std::string& text) {
+		KT1::minimapWeaponRings = Truthy("minimaprings");
 		drawn.clear();
 		weapons = intel = 0;
 		if (!ranges || hidden) return;
@@ -387,6 +389,11 @@ private:
 			Weapons(*d, *p, focus, bold);
 			const float reach = d->builder && !d->Structure() && d->options > 0 ? Input::BuildDistance(d->id) : 0.0f;
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, bold}, "build", d->title)) ++weapons;
+		}
+		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
+			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
+			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			if (p) Weapons(*d, *p, other, width);
 		}
 		auto sources = units;
 		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);

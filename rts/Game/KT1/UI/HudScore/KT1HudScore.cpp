@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -218,9 +219,12 @@ private:
 		look.player = view->playerTeam;
 		const int elapsed = static_cast<int>(std::floor(clock->frozenSeconds.value_or(clock->seconds)));
 		NoRush(elapsed);
+		Defeats(view->rows);
 		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
 		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
-		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked));
+		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
+		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: "
+			+ (fall == "keep" ? "destroyed" : fall == "neutral" ? "neutral" : "to allies"));
 		ObserverRow();
 		std::string markup;
 		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);
@@ -232,6 +236,18 @@ private:
 		Class("sb-spec", "hidden", !M::Spectating());
 		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
 		HudKit::Text("sb-mode", "Material / Power: " + modeText);
+	}
+
+	// leaf 18-101: an army that falls is announced once; armies already down when the board opens are not
+	template <class Rows> void Defeats(const Rows& rows) {
+		std::set<int> down;
+		for (const auto& row: rows) {
+			if (!row.dead) continue;
+			down.insert(row.team);
+			if (fallen && !fallen->contains(row.team))
+				Call("WG.hudAlerts.Raise", {"defeat_" + std::to_string(row.team), std::string("match"), std::string(row.name) + " has been defeated", std::string("caution")});
+		}
+		fallen = std::move(down);
 	}
 
 	// UI-365 / UI-331 (leaf 18-174): while the opening truce (match option "truce", seconds) runs, the clock shows the
@@ -321,6 +337,7 @@ private:
 	std::map<std::string, std::string> badges;
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
+	std::optional<std::set<int>> fallen;         // leaf 18-101: the armies down at the last look
 	bool truceSeen = false, truceOver = false;   // leaf 18-174: the countdown ran in this game, its end was announced
 };
 

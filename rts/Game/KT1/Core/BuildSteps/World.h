@@ -219,6 +219,7 @@ public:
 	virtual void Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) = 0;   // an economy request
 	virtual void Gain(int32_t team, Amounts amount) = 0;                     // reclaim income of this settle
 	virtual void ReclaimOrder(UnitId builder, int32_t feature) = 0;          // in front of the queue
+	virtual void Reclaimed(UnitId /*builder*/, float /*metal*/, float /*energy*/) {}   // leaf 18-179: what this unit has taken
 	virtual void UnitValue(UnitId unit, Param param, float value) = 0;       // allied; a unit that is gone: nothing
 	virtual void SetTeamValue(int32_t team, Param param, float value, bool allied) = 0;
 	virtual void Rolled(const RollLine& line) = 0;

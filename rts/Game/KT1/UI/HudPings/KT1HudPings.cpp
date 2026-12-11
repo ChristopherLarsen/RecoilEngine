@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudPings, pings and named markers (UI-SPEC 6.11): the keys that send them and the marks of the player's side.
 // The marker key over a selected unit of mine names that unit instead (port 02-089).
+// Ctrl+click on a marker of mine deletes it, Ctrl+drag moves it (port 18-088).
+// The on-screen buttons arm a ping or a marker for the next left click; a right click drops it (port 18-062).
 // The rules are Relations' (rate, cap, IDs, renewal); nothing is sent in a replay, as an observer or for another army (PING-GUARD).
 //
 // Replaces:   code/LuaUI/Widgets/hud_pings.lua
@@ -29,6 +31,7 @@ constexpr float LIFE = 6.0f;              // REQ: relations-chat-pings-setup.md 
 constexpr float LAUNCH_LIFE = 10.0f;      // REQ: Reference follow-up 2026-11-11 (strategic launch ping, 10 s)
 constexpr float PICK = 120.0f;            // PLACEHOLDER: elmos: the marker key over one of my markers edits it
 constexpr float CHECK = 0.5f;             // DESIGN: seconds
+constexpr float GRAB = 24.0f;             // DESIGN (2026-12-11): pixels around a marker's foot
 
 S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three kinds
 	if (kind == "move") return {0.3f, 0.9f, 0.4f, alpha};      // DESIGN
@@ -52,6 +55,10 @@ public:
 	HudPings(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_pings.lua")) {}
 
 protected:
+	void Attach() override {
+		for (const char* kind: {"alert", "move", "attack", "marker"})
+			OnClick(std::string("png-") + kind, [this, kind] { armed = armed == kind ? "" : kind; });
+	}
 	HudKit::Entry Doors() const override {
 		return {-29, {   // DESIGN: the widget's layer
 			{"flag", "minimapAlways"},
@@ -60,6 +67,7 @@ protected:
 			{"api", "hudPings.Ping", "ping"}, {"api", "hudPings.Marker", "marker"}, {"api", "hudPings.Goto", "goto"},
 			{"api", "hudPings.Markers", "markers"}, {"api", "hudPings.Pings", "pings"}, {"api", "hudPings.Rename", "rename"},
 			{"api", "hudPings.Move", "move"}, {"api", "hudPings.Delete", "delete"}, {"api", "hudPings.Renew", "renew"},
+			{"callin", "MousePress", "press"}, {"callin", "MouseRelease", "release"},
 			{"callin", "DrawWorld", "world"}, {"callin", "DrawScreen", "screen"}, {"callin", "DrawInMiniMap", "map"},
 		}};
 	}
@@ -79,6 +87,10 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "world") World();
 		else if (name == "screen") Names();
+		else if (name == "press") {
+			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
+			return 1;
+		} else if (name == "release") Drop(ArgNumber(0), ArgNumber(1));
 		else if (name == "map") for (const auto& p: pings) S::MapRing(Colour(p.kind, 1.0f), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: ring
 		else if (name == "ping" || name == "marker" || name == "goto") {
 			lua_pushboolean(L, name == "ping" ? SendPing(ArgString(0)) : name == "marker" ? Marker() : Goto());
@@ -107,6 +119,30 @@ private:
 		const auto at = CanSend() ? Cursor() : std::nullopt;
 		if (at) RulesMsg("png:" + kind + ":" + Whole(at->x) + ":" + Whole(at->z));
 		return at.has_value();
+	}
+	bool Grab(float x, float y, int button) {      // DESIGN (2026-12-11): the gesture and its reach
+		if (!armed.empty() && (button == 1 || button == 3)) {   // DESIGN (2026-12-11): left places, right drops
+			const auto kind = std::exchange(armed, "");
+			if (button == 1) kind == "marker" ? Marker() : SendPing(kind);
+			return true;
+		}
+		if (button != 1 || !U::Keys().ctrl || !CanSend()) return false;
+		for (const auto& [id, m]: markers[M::MyTeam()]) {
+			const auto at = S::OnScreen(m.place);
+			if (std::hypot(at.x - x, at.y - y) > GRAB) continue;
+			grabbed = id;
+			grabX = x;
+			grabY = y;
+			return true;
+		}
+		return false;
+	}
+	void Drop(float x, float y) {
+		const int id = std::exchange(grabbed, 0);
+		if (id == 0) return;
+		const auto key = std::to_string(id);
+		if (std::hypot(x - grabX, y - grabY) <= GRAB) RulesMsg("mrk:del:" + key);
+		else if (const auto to = S::Ground(x, y)) RulesMsg("mrk:move:" + key + ":" + Whole(to->x) + ":" + Whole(to->z));
 	}
 	bool Marker() {                                // the name dialog, over one of my markers the rename dialog
 		const auto at = CanSend() ? Cursor() : std::nullopt;
@@ -162,6 +198,7 @@ private:
 		if (!Allied(team)) return;
 		const U::Spot at{x, U::Height(x, z), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
+		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind});   // port 18-078: edge arrow
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string("ui_ping"), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
@@ -174,6 +211,7 @@ private:
 		const U::Spot at{x, U::Height(x, z), z};
 		const bool fresh = !list.contains(id);
 		list[id] = {at, title};
+		if (fresh && team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, title});   // port 18-078
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
 	}
 	void Refused(int team, const std::string& why) {
@@ -262,7 +300,10 @@ private:
 	std::vector<Ping> pings;
 	std::map<int, std::map<int, Mark>> markers;   // team, its id
 	std::string asked;                            // the message a name dialog completes
+	std::string armed;                            // the on-screen button waiting for its click
 	int edited = 0;                               // the marker it renames, 0: a new one
+	int grabbed = 0;                              // the marker under a Ctrl press
+	float grabX = 0.0f, grabY = 0.0f;
 	float since = 0.0f;
 };
 

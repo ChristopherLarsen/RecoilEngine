@@ -25,6 +25,7 @@ constexpr float GLIDE = 0.3f;                 // DESIGN: seconds of a camera mov
 constexpr float REDRAW = 1.0f;                // DESIGN: seconds between two feed checks
 constexpr float CHARACTER = 0.5f;             // PLACEHOLDER: half an em a character
 constexpr int BADGE_ROOM = 4, LEAST_COLUMNS = 20;   // PLACEHOLDER: characters
+constexpr int WHEEL_LINES = 3;                      // DESIGN (2026-12-11): lines a wheel notch scrolls
 constexpr float NO_WIDTH = 400.0f;            // DESIGN: a feed without a size
 constexpr float WINDOW_ALPHA = 0.6f, FEED_ALPHA = 0.35f;   // PLACEHOLDER
 constexpr int ROW_PADDING = 5;                // DESIGN: dp added to the font's size
@@ -43,7 +44,9 @@ protected:
 			{"action", "chatallies", "open", {"=allies"}},
 			{"action", "chatcam", "camera"},
 			{"callin", "AddConsoleLine", "console"},
+			{"callin", "MapDrawCmd", "drawn"},
 			{"callin", "RecvLuaMsg", "message"},
+			{"callin", "MouseWheel", "wheel"},
 			{"shutdown", "console 1", ""},
 			{"api", "hudChat.Open", "openapi"},
 			{"api", "hudChat.Close", "close"},
@@ -82,8 +85,15 @@ protected:
 			if (key == Rml::Input::KI_TAB) {
 				refocus = true;
 				Tab();
-			} else if (key == Rml::Input::KI_UP) MoveHint(-1);
-			else if (key == Rml::Input::KI_DOWN) MoveHint(1);
+			} else if (key == Rml::Input::KI_PRIOR) Scroll(C::WINDOW_LINES);   // port 18-005: page and line up and down
+			else if (key == Rml::Input::KI_NEXT) Scroll(-C::WINDOW_LINES);
+			else if (key == Rml::Input::KI_UP) hints.empty() ? Scroll(1) : MoveHint(-1);
+			else if (key == Rml::Input::KI_DOWN) hints.empty() ? Scroll(-1) : MoveHint(1);
+		});
+		On("chat-view", "mousedown", [this](const Rml::Dictionary&) {   // port 18-173: whether a line carries my view
+			camera = !camera;
+			ShowCamera();
+			Focus();
 		});
 		On("chat-to", "mousedown", [this](const Rml::Dictionary&) {
 			if (prompt) return;
@@ -117,8 +127,20 @@ protected:
 			HudKit::Class("chatfeed", "hidden", hidden);
 		} else if (name == "camera") {            // R7
 			camera = !camera;
+			ShowCamera();
 			Call("Spring.Echo", {std::string("Chat camera view ") + (camera ? "on" : "off")});
 		} else if (name == "console") Console(ArgString(0));
+		else if (name == "drawn") {            // port 18-085: a muted player's strokes and points are dropped
+			const auto p = M::Player(static_cast<int>(ArgNumber(0)));
+			lua_pushboolean(L, p && muted.contains(p->name));
+			return 1;
+		}
+		else if (name == "wheel") {               // over the open window the wheel scrolls it, not the camera
+			const bool over = open && OverFeed();
+			if (over) Scroll(ArgBool(0) ? WHEEL_LINES : -WHEEL_LINES);
+			lua_pushboolean(L, over);
+			return 1;
+		}
 		else if (name == "marker") Marker(static_cast<int>(ArgNumber(0)), ArgString(1), ArgNumber(2), ArgNumber(3), ArgNumber(4));   // DESIGN: argument places
 		else if (name == "add") AddArgs();
 		else return Query(name);
@@ -135,6 +157,17 @@ private:
 		std::optional<std::string> sender;
 		bool observer = false;
 	};
+
+	static bool OverFeed() {
+		const auto r = HudKit::PanelRect("chatfeed");
+		const auto m = HudUnits::Mouse();
+		return r && m.x >= r->x && m.x <= r->x + r->width && m.y >= r->y && m.y <= r->y + r->height;
+	}
+	void Scroll(int older) {                      // lines back from the newest
+		const int most = std::max(0, static_cast<int>(lines.size()) - C::WINDOW_LINES);
+		back = std::clamp(back + older, 0, most);
+		dirty = true;
+	}
 
 	int Query(const std::string& name) {
 		if (name == "message") {
@@ -240,6 +273,7 @@ private:
 		SetField(s);
 		RefreshHint(s);
 	}
+	void ShowCamera() { HudKit::Text("chat-view", camera ? "View on" : "View off"); }
 	void ShowTarget() { HudKit::Text("chat-to", Esc(prompt ? *prompt : C::TargetLabel(target))); }
 
 	void Open(bool allies, std::optional<std::string> ask) {
@@ -247,7 +281,9 @@ private:
 		prompt = std::move(ask);
 		target = {allies || ProfileString("chattarget") == "allies" ? C::Target::Kind::Allies : C::Target::Kind::All};
 		open = true;
+		back = 0;
 		ShowTarget();
+		ShowCamera();
 		HudKit::Class("chatline", "hidden", false);
 		SetField("");
 		Focus();
@@ -359,7 +395,7 @@ private:
 				break;
 			case K::Taunt:
 				SendCamera();
-				command("say " + a.text);
+				command(C::SayCommand(a, M::Spectating() && !M::Replay()));   // port 18-172: an observer's taunt stays with observers
 				break;
 			case K::Whisper:
 				if (const auto p = Player(a.name)) {
@@ -393,6 +429,13 @@ private:
 				break;
 			case K::Recall: RulesMsg("mch:vote:1"); break;   // REQ: a yes on a team recall vote
 			case K::Error: System(a.text); break;
+			case K::Help:
+				for (const auto& h: C::COMMANDS) System(std::string("/") + h.name + " " + h.args + ": " + h.desc);
+				break;
+			case K::Engine:
+				command(a.text);
+				if (!a.name.empty()) command(a.name);
+				break;
 		}
 	}
 	void Send(const std::string& text) {
@@ -425,7 +468,32 @@ private:
 		if (w->to == M::MyPlayer() && !muted.contains(name)) Add("<" + name + "> (whisper) " + w->text, "whisper");
 		return true;
 	}
-	void Console(const std::string& msg) {
+	// leaves 18-004, 18-009: the engine writes an observer's line as "[name] text", which reads like a log line
+	std::string AsPlayerLine(const std::string& msg) const {
+		const auto end = msg.find(']');
+		if (msg.empty() || msg[0] != '[' || end == std::string::npos) return msg;
+		auto name = msg.substr(1, end - 1);
+		if (name.ends_with(" (replay)")) name.resize(name.size() - 9);   // DESIGN: the suffix's length
+		const auto p = Player(name);
+		return p && p->spectator ? "<" + name + ">" + msg.substr(end + 1) : msg;
+	}
+	// port 18-182: a gift line is for the giver's side (and observers), can be turned off, and links to the units
+	bool Gifted(std::string& text, C::Link& link) const {
+		const auto tag = text.rfind(" #gift:");
+		if (tag == std::string::npos) return true;
+		int from = 0, x = 0, z = 0;
+		const int read = std::sscanf(text.c_str() + tag, " #gift:%d:%d:%d", &from, &x, &z);
+		text.resize(tag);
+		if (read < 1 || ProfileIs("chatgifts", false)) return false;
+		if (!M::Spectating() && from != M::MyTeam() && !M::Allied(from, M::MyTeam())) return false;
+		if (read == 3) link = C::MarkerView(M::CameraState().name, static_cast<float>(x), HudUnits::Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z));   // DESIGN: all three numbers
+		return true;
+	}
+	static bool Taunted(const std::string& msg) {
+		return std::any_of(C::TAUNTS.begin(), C::TAUNTS.end(), [&msg](const char* t) { return msg.ends_with(t); });
+	}
+	void Console(const std::string& raw) {
+		const auto msg = AsPlayerLine(raw);
 		if (!showLog) {                            // from the first line: dev and test runs keep log lines
 			showLog = ProfileIs("showlog", true);
 			for (const auto& [key, value]: M::ModOptions()) showLog = *showLog || C::LogOption(key, value);
@@ -433,8 +501,13 @@ private:
 		if (!*showLog && C::IsLog(msg)) return;    // owner 2026-11-11: no engine or debug log over the game
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
-		if (kind == "system" && C::Gift(msg)) kind = "gift";
+		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) return;   // port 18-115: preset taunts switched off
 		C::Link link;
+		std::string text = msg;
+		if (kind == "system" && C::Gift(msg)) {
+			kind = "gift";
+			if (!Gifted(text, link)) return;
+		}
 		std::optional<int> team;
 		bool observer = false;
 		if (!name.empty()) {
@@ -446,7 +519,7 @@ private:
 			if (p) team = p->team;
 			observer = kind == "spec" || (p && p->spectator);
 		}
-		auto [line, sender] = C::Head(msg);        // UI-GAP-027 v3 R2
+		auto [line, sender] = C::Head(text);        // UI-GAP-027 v3 R2
 		Add(line, kind, std::move(link), team, std::move(sender), observer);
 	}
 
@@ -456,6 +529,17 @@ private:
 		const auto b = C::BadgeFor(army ? army->side : "", l.observer);
 		const auto& rgb = b.observer || !army ? OBSERVER_RGB : army->rgb;
 		return std::string("<span class=\"chatbadge") + (b.observer ? " observer" : "") + "\" style=\"background-color: " + Core::HudKit::Hex(rgb) + ";\">" + Esc(b.letter) + "</span> ";
+	}
+	// port 18-173: a click on a sender's name starts a whisper to them
+	bool WhisperTo(int id) {
+		const auto* l = Find(id);
+		if (l == nullptr || !l->sender || Observing() || !Player(*l->sender)) return false;
+		const std::string name = *l->sender;
+		if (!open) Open(false, std::nullopt);
+		target = {C::Target::Kind::Player, name};
+		ShowTarget();
+		Focus();
+		return true;
 	}
 	float Option(const char* key, float low, float high, float def) const { return std::clamp(ProfileNumber(key, def), low, high); }
 	void Render() {
@@ -471,7 +555,8 @@ private:
 		const int most = open ? C::WINDOW_LINES : C::FEED_LINES;
 		std::string rml;
 		std::vector<int> shown;
-		for (size_t i = lines.size() > static_cast<size_t>(most) ? lines.size() - most : 0; i < lines.size(); ++i) {
+		const size_t end = lines.size() - std::min(lines.size(), static_cast<size_t>(open ? back : 0));
+		for (size_t i = end > static_cast<size_t>(most) ? end - most : 0; i < end; ++i) {
 			const auto& l = lines[i];
 			if ((!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
 			const bool linked = l.link.kind != C::Link::Kind::None;
@@ -481,7 +566,7 @@ private:
 				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", static_cast<int>(font + ROW_PADDING));
 				if (first && open) rml += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
 				if (r.badge) rml += Badge(l);
-				if (!r.name.empty()) rml += Esc(r.name) + " ";
+				if (!r.name.empty()) rml += Fmt("<span id=\"chatname%d\">", l.id) + Esc(r.name) + "</span> ";
 				if (r.camera) rml += Fmt("<span class=\"chatcam\" id=\"chatcam%d\">cam</span> ", l.id);
 				rml += Esc(r.text) + "</div>";
 				first = false;
@@ -491,11 +576,13 @@ private:
 		}
 		if (feed == nullptr) return;
 		feed->SetInnerRML(rml);
-		onIcon = 0;
+		onIcon = onName = 0;
 		for (const int id: shown) {
+			OnClick("chatname" + std::to_string(id), [this, id] { onName = id; });
 			OnClick("chatcam" + std::to_string(id), [this, id] { onIcon = id; });   // R3: the icon always goes to the target
 			OnClick("chatln" + std::to_string(id), [this, id] {
 				const bool icon = std::exchange(onIcon, 0) == id;
+				if (std::exchange(onName, 0) == id && WhisperTo(id)) return;
 				if (const auto* l = Find(id)) Click(Line(*l), U::Keys().ctrl && !icon);
 			});
 		}
@@ -505,7 +592,7 @@ private:
 	}
 
 	std::deque<Line> lines;
-	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0;
+	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
 	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog

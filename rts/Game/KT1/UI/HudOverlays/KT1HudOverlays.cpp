@@ -3,6 +3,11 @@
 //   Reclaim labels (UI-SPEC 6.9.3, REQ UI-150 v3 R3): while the key is on or Shift is held, each wreck and prop shows its Material.
 //   Relation colours (UI-SPEC 6.9.4): armies in the colours of their role; again restores their own. Not in replays.
 //   Off-screen indicators (UI-SPEC 6.9.5): a ping or map mark outside the view has an arrow at its edge; a click looks at it.
+//   Unit labels (leaves 18-064, 18-140): army names over commanders in sight (option "playernames"), the names players gave
+//   allied units under them (options "unitnames", "unitnamesize", "unitnamecolor").
+//   Ally upgrades (leaves 18-067, 18-073): a notice when an ally's commander starts, cancels or completes an upgrade, and a
+//   progress bar over it while it runs.
+//   Economy overlay (UI-311, leaf 18-022): over each own unit in view that is drawn as a model, its net Energy and Material a second.
 //
 // Replaces:   code/LuaUI/Widgets/hud_overlays.lua
 // Switch:     mod option kt1_hudoverlays. Unsynced
@@ -12,11 +17,16 @@
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
 #include <array>
+#include <map>
+#include <string>
 #include <cmath>
+#include <cstdio>
 #include <numbers>
 
 namespace KT1 {
@@ -25,6 +35,7 @@ namespace {
 namespace C = Core::HudPanels;
 namespace M = HudMatch;
 namespace S = HudScene;
+namespace U = HudUnits;
 
 constexpr char NAME[] = "HudOverlays";
 constexpr size_t LABELS = 60;             // PLACEHOLDER: most drawn
@@ -37,10 +48,14 @@ public:
 	HudOverlays(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_overlays.lua")) {}
 
 protected:
+	void Attach() override {
+		OnClick("png-economy", [this] { economy = !economy; });   // port 18-061, 081: the key's button
+	}
 	HudKit::Entry Doors() const override {
 		return {-43, {   // DESIGN: the widget's layer
 			{"action", "reclaimlabels", "toggle"},
 			{"action", "relcolours", "relate"},
+			{"action", "ecooverlay", "economy"},
 			{"api", "hudOverlays.SetReclaim", "setreclaim"}, {"api", "hudOverlays.Reclaim", "reclaim"}, {"api", "hudOverlays.Labels", "labels"},
 			{"api", "hudOverlays.ReclaimShown", "shown", {"hudOverlays.queueKey"}},   // the key stands in, for checks (UI-150-D)
 			{"api", "hudOverlays.SetRelation", "setrelation"}, {"api", "hudOverlays.Relation", "relation"},
@@ -61,6 +76,7 @@ protected:
 			Screen();
 		}
 		else if (name == "toggle") reclaim = !reclaim;
+		else if (name == "economy") economy = !economy;
 		else if (name == "setreclaim") reclaim = ArgBool(0);
 		else if (name == "relate") Relate(!relation);
 		else if (name == "setrelation") Relate(ArgBool(0));
@@ -154,13 +170,18 @@ private:
 			{"green", {0.25f, 0.85f, 0.3f}}, {"yellow", {0.95f, 0.85f, 0.25f}}, {"red", {0.9f, 0.25f, 0.2f}},
 			{"blue", {0.25f, 0.5f, 0.95f}}, {"cyan", {0.3f, 0.85f, 0.9f}}, {"purple", {0.7f, 0.35f, 0.9f}},
 			{"orange", {0.95f, 0.55f, 0.15f}}, {"white", {0.95f, 0.95f, 0.95f}}};
-		const auto pick = PICKS.find(ProfileString(("rel" + role).c_str()));
+		// 18-178 (relcol_<role>) first, then 20-093 (rel<role>)
+		auto pick = PICKS.find(ProfileString(("relcol_" + role).c_str()));
+		if (pick == PICKS.end()) pick = PICKS.find(ProfileString(("rel" + role).c_str()));
 		return pick != PICKS.end() ? pick->second : palette;
 	}
 
 	// ---- drawing ----
 	void Screen() {
+		Upgrades();
 		if (hidden) return;
+		Names();
+		if (economy) Economy();
 		Labels();
 		Arrows();
 	}
@@ -170,7 +191,7 @@ private:
 	struct Heap { float x = 0, y = 0, metal = 0; };
 	std::vector<Heap> Heaps(const std::vector<S::Wreck>& list) const {
 		constexpr float LIFT = 10.0f;                                    // PLACEHOLDER
-		const float reach = ProfileNumber("reclaimmerge", 0.0f) * Scale();
+		const float reach = ProfileNumber("reclaimmerge", 14.0f) * Scale();
 		std::vector<Heap> heaps;
 		for (const auto& w: list) {                                      // largest first: they seed the heaps
 			const auto at = S::OnScreen({w.at.x, w.at.y + LIFT, w.at.z});
@@ -215,6 +236,90 @@ private:
 		}
 		HudDraw::End();
 	}
+	void Names() {
+		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);   // the options' defaults: on, off
+		if (!players && !given) return;
+		constexpr float OVER = 36.0f, UNDER = 20.0f, PLAYER = 14.0f;     // DESIGN (2026-12-11): interface pixels
+		const float size = ProfileNumber("unitnamesize", 12.0f) * Scale();   // DESIGN (2026-12-11): the option's default
+		const auto chosen = ProfileString("unitnamecolor");
+		const HudDraw::Rgba colour = chosen == "white" ? HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f}
+			: chosen == "yellow" ? HudDraw::Rgba{0.95f, 0.85f, 0.3f, 1.0f} : HudDraw::Rgba{0.15f, 0.75f, 0.2f, 1.0f};   // DESIGN (2026-12-11)
+		constexpr float FULL = 255.0f;                                   // DESIGN: bytes
+		for (const auto& army: M::Armies()) {
+			if (army.gaia) continue;
+			for (const int u: U::OfTeam(army.team)) {
+				if (!U::OnScreen(L, u)) continue;
+				const auto* d = U::Find(U::Seen(u).def);
+				const bool commander = players && d != nullptr && d->CommandUnit();
+				const auto name = given ? U::GivenName(u) : std::string();
+				if (!commander && name.empty()) continue;
+				const auto unit = M::Unit(L, u);
+				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
+				if (!unit.valid || at.z >= 1.0f) continue;
+				if (commander) HudDraw::Text(army.name, at.x, at.y + OVER * Scale(), PLAYER * Scale(),
+					{static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
+				if (!name.empty()) HudDraw::Text(name, at.x, at.y - UNDER * Scale(), size, colour, HudDraw::Align::Middle);
+			}
+		}
+		HudDraw::End();
+	}
+	void Upgrades() {
+		if (M::Spectating()) { upgrading.clear(); }
+		constexpr float HALF = 40.0f, FROM = 52.0f, TO = 58.0f, TEXT = 11.0f;   // DESIGN (2026-12-11): interface pixels over the unit
+		for (const auto& army: M::Armies()) {
+			if (army.gaia || army.team == M::MyTeam() || army.allyTeam != M::MyAllyTeam()) continue;
+			for (const int u: U::OfTeam(army.team)) {
+				const auto* d = U::Find(U::Seen(u).def);
+				if (d == nullptr || !d->CommandUnit()) continue;
+				const bool now = U::Rule(u, "cmd_upgrading") == 1.0f;
+				const auto name = U::TextParam(u, "cmd_upgrade_name");
+				const auto was = upgrading.find(u);
+				if (now && (was == upgrading.end() || was->second != name)) {
+					upgrading[u] = name;
+					Notice(u, army.name + " started an upgrade: " + name);
+				} else if (!now && was != upgrading.end()) {
+					Notice(u, army.name + (U::Rule(u, "cmd_upgrade_done") == 1.0f ? " completed an upgrade: " : " cancelled an upgrade: ") + was->second);
+					upgrading.erase(was);
+				}
+				if (!now || hidden || !U::OnScreen(L, u)) continue;
+				const auto unit = M::Unit(L, u);
+				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
+				if (!unit.valid || at.z >= 1.0f) continue;
+				const float s = Scale(), done = std::clamp(U::Rule(u, "cmd_upgrade_progress").value_or(0.0f), 0.0f, 1.0f);
+				HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.65f}, {at.x - HALF * s, at.y + FROM * s, at.x + HALF * s, at.y + TO * s});          // DESIGN (2026-12-11)
+				HudDraw::Rect({0.95f, 0.75f, 0.2f, 0.95f}, {at.x - HALF * s, at.y + FROM * s, at.x + (2.0f * done - 1.0f) * HALF * s, at.y + TO * s});   // DESIGN (2026-12-11)
+				HudDraw::Text(name, at.x, at.y + (TO + TEXT) * s, TEXT * s, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);
+			}
+		}
+		HudDraw::End();
+	}
+	void Notice(int unit, const std::string& text) {
+		Call("WG.hudAlerts.Raise", {std::string("ally_upgrade_") + std::to_string(unit), std::string("commander"), text, std::string()});
+	}
+	void Economy() {
+		constexpr float TEXT = 10.0f, HALF = 22.0f, LINE = 11.0f, LEAST = 0.05f, WHOLE = 10.0f;   // DESIGN (2026-12-11)
+		const HudDraw::Rgba gain{0.15f, 0.85f, 0.15f, 1.0f}, loss{0.95f, 0.2f, 0.15f, 1.0f};      // DESIGN (2026-12-11)
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			if (!U::Drawn(u) || U::AsIcon(u)) continue;
+			const auto flows = U::Resources(L, u);
+			if (!flows) continue;
+			const float energy = flows->energyMade - flows->energyUsed, metal = flows->metalMade - flows->metalUsed;
+			if (std::fabs(energy) < LEAST && std::fabs(metal) < LEAST) continue;
+			const auto unit = M::Unit(L, u);
+			const auto at = S::OnScreen({unit.x, unit.y, unit.z});
+			if (!unit.valid || at.z >= 1.0f) continue;
+			const float s = Scale();
+			HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.55f}, {at.x - HALF * s, at.y - LINE * s, at.x + HALF * s, at.y + LINE * s});   // DESIGN (2026-12-11)
+			const auto line = [&](float value, float y) {
+				std::array<char, 16> text{};                             // DESIGN: room for the number
+				std::snprintf(text.data(), text.size(), std::fabs(value) < WHOLE ? "%+.1f" : "%+.0f", value);
+				HudDraw::Text(text.data(), at.x, y, TEXT * s, value < 0.0f ? loss : gain, HudDraw::Align::Middle);
+			};
+			line(metal, at.y + LINE * s * 0.5f);                         // Material over Energy
+			line(energy, at.y - LINE * s * 0.5f);
+		}
+		HudDraw::End();
+	}
 	void Arrows() {
 		arrows.clear();
 		if (pings.empty()) return;
@@ -246,7 +351,8 @@ private:
 		return false;
 	}
 
-	bool reclaim = false, relation = false, begun = false;
+	bool reclaim = false, relation = false, begun = false, economy = false;
+	std::map<int, std::string> upgrading;   // ally commander -> the upgrade it was last seen running
 	size_t drawn = 0;
 	std::map<int, Rgb> saved;             // team -> its own colour, while relation colours are on
 	std::map<std::string, Rgb> roles;

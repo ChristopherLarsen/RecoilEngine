@@ -95,7 +95,7 @@ HealthBand BandOf(const BarConfig& config, float fraction) {
 }
 
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit) {
-	return Allowed(options, unit) && HealthStack(unit);
+	return Allowed(options, unit) && (HealthStack(unit) || !unit.allied);
 }
 
 // Lua: if count >= MAX_BARS and not selected[u] and u ~= hovered then break end
@@ -105,7 +105,7 @@ bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts
 
 void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions& o, const BarUnitFacts& u) {
 	if (!(u.maxHealth > 0.0f) || !Allowed(o, u)) return;
-	const bool show = HealthStack(u);
+	const bool show = HealthStack(u) || (!u.allied && o.enemyBars);   // port 18-045: enemy bars on shows undamaged enemies too
 	const bool building = u.buildProgress < 1.0f;
 	const bool countdown = u.allied && u.selfDestructSeconds >= 0.0f;   // Lua: sd = own and SelfdLeft(u)
 	if (!(u.screen[2] < 1.0f) || !(show || u.veterancy > 0 || countdown)) return;
@@ -131,7 +131,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		}
 		if (u.hasFuel) {                 // SPC-012 fuel
 			s.fuels += 1;
-			Bar(s, c, x, yy, W, h2, u.fuel, u.fuelLow ? c.fuel_low : c.fuel, a);
+			Bar(s, c, x, yy, W, h2, u.fuelFlash ? 1.0f : u.fuel, u.fuelLow ? c.fuel_low : c.fuel, a);
 			yy = yy - h2 - c.gap;
 		}
 		if (u.store >= 0.0f) {           // storage light, in the health colours
@@ -140,6 +140,8 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		}
 		if (building || u.upgrading)     // progress beside the health bar
 			Bar(s, c, x, yy, W, h2, building ? u.buildProgress : u.upgradeProgress, c.progress, a);
+		else if (u.allied && u.work >= 0.0f)
+			Bar(s, c, x, yy, W, h2, u.work, c.progress, a);
 	}
 	for (int i = 1; i <= u.veterancy; ++i) {   // R3: one mark per level
 		const float mx = x + W + c.vet_offset * ks + static_cast<float>(i - 1) * c.vet_pitch * ks;

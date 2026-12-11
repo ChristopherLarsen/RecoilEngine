@@ -406,10 +406,10 @@ private:
 		Call("WG.hudAlerts.Raise", {std::string("draw_cancel"), std::string("input"), std::string("Drawing cancelled"), std::string("caution")});
 		return true;
 	}
-	// leaf 18-086: the drawing lifetime option ("drawlife", seconds; 0 keeps lines until erased) erases this player's
+	// leaf 18-086: the drawing lifetime options ("drawlife", or "drawlifewatch" while spectating; seconds) erase this player's
 	// own lines once they are that old
 	void Fade() {
-		const float life = ProfileNumber("drawlife", 0.0f);
+		const float life = M::Spectating() ? ProfileNumber("drawlifewatch", 14.0f) : ProfileNumber("drawlife", 24.0f);   // DESIGN (2026-12-11): the options' defaults
 		if (life <= 0.0f) {
 			drawnLines.clear();
 			return;

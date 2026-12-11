@@ -290,12 +290,16 @@ private:
 	void Collect(const DrawContext& ctx, const std::vector<int>& units) {
 		state.Begin();
 		shownFrame = frameStamp;
-		if (!CB::BarsShown(config, options, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
+		const bool hoverOnly = !options.bars;   // port 18-045: with bars off the unit under the pointer still shows its own
+		Core::IconLexicon::HudOptions shownOptions = options;
+		shownOptions.bars = true;
+		if (!CB::BarsShown(config, shownOptions, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
 		const DrawView& view = ctx.view;
 		const FrameFacts& facts = ctx.facts;
 		const ViewerView viewer = view.Viewer();
 		const PointerFacts& pointer = facts.Pointer();
 		const int hovered = (pointer.hit.kind == RayHit::Unit) ? pointer.hit.unitId : -1;
+		if (hoverOnly && hovered < 0) return;
 		const CameraFacts& cam = facts.Camera();
 		const float step = static_cast<float>(facts.Step());
 		ReadSelection(units, view.UnitCapacity());
@@ -303,6 +307,7 @@ private:
 		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return selected.Test(id); },
 		                  [&](CB::BarUnitFacts& u) {
 			const int id = u.id;
+			if (hoverOnly && !u.hovered) return;
 			UnitStatus st;
 			if (!view.Status(id, st)) return;
 			u.allied = st.allyTeam == viewer.allyTeam;
@@ -330,7 +335,9 @@ private:
 				u.hasFuel = true;
 				u.fuel = std::max(0.0f, std::min(1.0f, f / d->fuelCapacity));
 				u.fuelLow = u.fuel < d->fuelLow;
+				u.fuelFlash = u.fuel <= 0.0f && static_cast<int>(step / (GAME_FPS * HALF)) % 2 == 0;   // DESIGN (2026-12-11): twice a second
 			}
+			if (view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
 			float fill = 0.0f;
 			if (d != nullptr && (d->massStore || d->energyStore) && u.buildProgress >= 1.0f &&
 			    view.TeamStorageFill(st.team, d->energyStore, fill))

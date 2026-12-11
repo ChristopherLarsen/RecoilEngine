@@ -6,6 +6,7 @@
 #include "KT1HudPlates.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -131,7 +132,7 @@ private:
 			} else {
 				rml = kind == "contact" ? ContactCard() : std::string();
 				shown = rml.empty() ? "unknown" : "contact";
-				if (rml.empty()) rml = "<div class=\"ic-name\">Unknown unit</div>";
+				if (rml.empty()) rml = "<div class=\"ic-port\" id=\"ic-port\"><div class=\"face\">?</div></div><div class=\"ic-name\">Unknown unit</div>";   // leaf 18-167: the generic mark
 			}
 		}
 		const bool on = !shown.empty() && !detail;
@@ -174,11 +175,13 @@ private:
 		const auto picture = "unitpics/" + def.name + ".png";
 		const auto face = U::FileExists(picture) ? "<img class=\"face pic\" src=\"../../" + picture + "\"/>" : HudIcons::Lexicon(def.id, ICON);
 		if (!face.empty()) out += "<div class=\"ic-port\" id=\"ic-port\">" + face + "</div>";
-		if (field != Field::Own) out += "<div class=\"ic-desc\" id=\"ic-player\">" + Esc(Player(facts.team).substr(0, NAME_LENGTH)) + "</div>";
+		if (field != Field::Own) out += OwnerLine(facts.team);
 		out += "<div class=\"ic-name\">" + Esc(def.title) + (tier.empty() ? std::string() : "  T" + tier) + "</div>";
 		auto line = K::ClassLine(def);
 		if (line.empty() && !def.tooltip.empty()) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
 		out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";
+		if (const auto text = HudData::UnitText(def.name, "desc"); !text.empty()) out += "<div class=\"ic-desc\" id=\"ic-text\">" + Esc(text) + "</div>";   // leaf 18-146
+		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) out += "<div class=\"ic-desc\" id=\"ic-upgrades\">Upgrades: " + Esc(fitted) + "</div>";   // leaf 18-152
 		out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
 			part >= HEALTHY ? "healthy" : part >= CRITICAL ? "damaged" : "critical", PercentDown(part));
 		out += "<div class=\"ic-hp\">" + K::Whole(hp) + " / " + K::Whole(most) + "</div>";
@@ -190,6 +193,12 @@ private:
 		if (field != Field::Ally) out += Aims(field == Field::Own);
 		if (field == Field::Own) out += CurrentAction(def);
 		return out;
+	}
+	// leaf 18-168: another army's unit says whose it is: faction, shortened player name, in the army's colour
+	static std::string OwnerLine(int team) {
+		const auto army = M::Army(team);
+		const auto name = (army && !army->side.empty() ? army->side + "  " : std::string()) + Player(team).substr(0, NAME_LENGTH);
+		return "<div class=\"ic-desc\" id=\"ic-player\"" + (army ? " style=\"color: " + Core::HudKit::Hex(army->rgb) + ";\"" : std::string()) + ">" + Esc(name) + "</div>";
 	}
 	static std::string Player(int team) {
 		const auto army = M::Army(team);

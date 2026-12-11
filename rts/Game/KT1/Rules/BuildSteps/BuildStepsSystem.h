@@ -55,6 +55,7 @@ public:
 	void Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uint32_t tag) override;
 	void Gain(int32_t team, CB::Amounts amount) override;
 	void ReclaimOrder(CB::UnitId builder, int32_t feature) override;
+	void Reclaimed(CB::UnitId builder, float metal, float energy) override;
 	void UnitValue(CB::UnitId unit, CB::Param param, float value) override;
 	void SetTeamValue(int32_t team, CB::Param param, float value, bool allied) override;
 	void Rolled(const CB::RollLine& line) override;

@@ -167,7 +167,8 @@ inline Grid Build(const Input& in) {
 			}
 		}
 		const std::string action = spec ? spec->action : "";
-		out.rml += "<div class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + action
+		const std::string tip = action.empty() ? std::string() : "tip=\"" + HudKit::Esc(label) + "\" tipaction=\"" + action + "\" ";   // port 18-118
+		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + action
 			+ "\"><div class=\"tc\"><div class=\"ti ic-" + (icon.empty() ? "other" : icon) + "\"" + (in.accents ? Accent(action, disabled) : "") + "></div>" + extra + "</div></div>";
 	}
 	return out;

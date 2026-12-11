@@ -10,6 +10,8 @@
 #include "Game/KT1/Rules/Relations/RelationsText.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 
 namespace KT1 {
@@ -135,7 +137,7 @@ void Relations::GiveMessage(int32_t team, const std::string& verb, const std::st
 		float share = -1;                                   // DESIGN: the default share
 		if (p.size() > 2 && !p[2].empty() && !Number(p[2], share)) share = -1;   // DESIGN: the default share
 		const float n = GiveResource(team, to, p[1] == "metal" ? 0 : 1, share);
-		if (n > 0) LOG("[MCH] %s sent %d %s to %s", ArmyName(team).c_str(), static_cast<int>(std::floor(n)), p[1] == "metal" ? "Material" : "Power", ArmyName(to).c_str());
+		if (n > 0) LOG("[MCH] %s sent %d %s to %s #gift:%d", ArmyName(team).c_str(), static_cast<int>(std::floor(n)), p[1] == "metal" ? "Material" : "Power", ArmyName(to).c_str(), team);
 		return;
 	}
 	if (p.size() > 2 || !Only(p[1], "0123456789,")) return;   // DESIGN: parts of a message
@@ -150,7 +152,10 @@ void Relations::GiveMessage(int32_t team, const std::string& verb, const std::st
 	}
 	GiveUnits(team, to, units, giftMode, done, refused);
 	const std::string no = refused.empty() ? "" : " (" + std::to_string(refused.size()) + " refused)";
-	LOG("[MCH] %s gave %d unit(s) to %s%s", ArmyName(team).c_str(), static_cast<int>(done.size()), ArmyName(to).c_str(), no.c_str());
+	std::string at;                                        // port 18-182: where the first gifted unit is, for the chat's camera link
+	if (const CUnit* u = done.empty() ? nullptr : unitHandler.GetUnit(done.front()))
+		at = ":" + std::to_string(static_cast<int>(u->pos.x)) + ":" + std::to_string(static_cast<int>(u->pos.z));
+	LOG("[MCH] %s gave %d unit(s) to %s%s #gift:%d%s", ArmyName(team).c_str(), static_cast<int>(done.size()), ArmyName(to).c_str(), no.c_str(), team, at.c_str());
 }
 
 bool Relations::AllianceMessage(int32_t team, const std::string& verb, const std::string& rest, const std::string& giftMode) {

@@ -64,6 +64,7 @@ void Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 	}
 	if (t.gain.m > 0) AddGain(team, std::min(t.gain.m, room));      // only what fits is banked
 	if (t.gain.e > 0) AddGainE(team, t.gain.e);
+	world.Reclaimed(builder, std::max(0.0f, std::min(t.gain.m, room)), std::max(0.0f, t.gain.e));
 	if (t.gone) Push({EventKind::Reclaimed, feature, builder, NONE, false, now});
 }
 
@@ -82,6 +83,7 @@ void Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 		AddGain(team, t.gain.m);
 	}
 	if (t.gain.e > 0) AddGainE(team, t.gain.e);
+	world.Reclaimed(builder, mass ? std::max(0.0f, t.gain.m) : 0.0f, std::max(0.0f, t.gain.e));
 	if (t.gone) {
 		world.DestroyFeature(feature);
 		Push({EventKind::Reclaimed, feature, builder, NONE, false, now});
@@ -171,6 +173,7 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
 		AddGain(team, std::min(d.metal * part, room));
 		AddGainE(team, d.energy * part);
+		world.Reclaimed(builder, std::min(d.metal * part, room), d.energy * part);
 		paid.Take(target, {d.metal, d.energy}, part);
 		if (u.progress - part <= NOTHING) {
 			waiting = target;
@@ -192,6 +195,7 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
 		AddGain(team, std::min(d.metal * part, room));
 		AddGainE(team, d.energy * part);
+		world.Reclaimed(builder, std::min(d.metal * part, room), d.energy * part);
 		if (health <= USED_UP) {
 			waiting = target;
 			waitingBuilder = builder;

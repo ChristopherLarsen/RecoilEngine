@@ -24,7 +24,7 @@ constexpr char NAME[] = "HudEconomy";
 constexpr float REFRESH = 1.0f / 10.0f;   // DESIGN: seconds, UI-SPEC 5.2 E6
 constexpr char OWNER[] = "data-kt1-hud-economy";
 constexpr char DOT[] = " \xC2\xB7 ";
-constexpr float SLIDE_TIME = 0.25f;       // DESIGN: seconds for the bar to slide fully in or out (UI-308)
+constexpr float SLIDE_TIME = 0.32f;       // DESIGN (2026-12-11): seconds for the bar to slide fully in or out (UI-308)
 constexpr float BAR_HEIGHT_DP = 68.0f;    // the bar's height in hud.rcss (#eco); the edge tab hangs below it
 
 constexpr const char* WARNING_NAMES[] = {"clear", "caution", "alert", "full"};

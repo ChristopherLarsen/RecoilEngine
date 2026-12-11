@@ -219,6 +219,10 @@ private:
 		const auto c = P::Read(facts->selection, facts->activity, segments);
 		std::string numbers = std::string(DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
 		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + Short(facts->selection.shield);
+		if (const auto* d = U::Of(L, *lead); d != nullptr && selection.size() == 1) {   // leaf 18-158: the tank
+			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f)
+				numbers += std::string(DOT) + "FUEL " + std::to_string(static_cast<int>(100.0f * std::clamp(U::Rule(*lead, "spc_fuel").value_or(tank) / tank, 0.0f, 1.0f))) + "%";
+		}
 		if (c.jobPercent) numbers += std::string(DOT) + "JOB " + std::to_string(*c.jobPercent) + "%";
 		Text("uc-nums", numbers);
 		Text("uc-state", Esc(c.state));
@@ -293,6 +297,7 @@ private:
 
 	// the hovered tile's name and its first key
 	void Hint() {
+		if (ProfileIs("tooltips", false)) return SetHint(std::nullopt);
 		for (auto* e = HudKit::Hover(); e != nullptr && e->GetId() != "orders-grid"; e = e->GetParentNode()) {
 			const auto name = e->GetAttribute<Rml::String>("data-name", "");
 			if (name.empty()) continue;
