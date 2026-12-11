@@ -121,6 +121,9 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	out.carried = from.Carried(id);
 	out.paused = s.paused;                          // PARITY (icons I-7)
 	out.stunned = s.stunned;
+	std::string underlay;
+	if (from.UnitRulesParamText(id, "kt1_icon_underlay", underlay))
+		out.underlay = IL::UnderlayKindFor(underlay);   // script-set ({public=true}); "": cleared, on a rewrite
 	return true;
 }
 

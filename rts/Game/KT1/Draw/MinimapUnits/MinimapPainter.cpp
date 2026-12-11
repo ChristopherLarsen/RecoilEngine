@@ -39,6 +39,7 @@ flat out float vmode;
 out vec2 lp;
 flat out vec4 vshape;
 flat out vec2 vbox;
+flat out float vunder;
 void main() {
 	vec2 corner = vec2(0.5 - 0.5 * quad.x, 0.5 + 0.5 * quad.y);
 	vec2 c = at.xy;
@@ -52,7 +53,7 @@ void main() {
 		if (par.z > 0.5) a = atan(-f.x, -f.z);            // world +z is down on the minimap
 	}
 	vec2 l = (corner - 0.5) * par.yy;
-	lp = l; vshape = uvr; vbox = par.yy; vcol = col; vfade = 0.0; vmode = par.x;
+	lp = l; vshape = uvr; vbox = par.yy; vcol = col; vfade = 0.0; vmode = par.x; vunder = 0.0;   // no underlay on the minimap
 	float cs = cos(a), sn = sin(a);
 	vec2 q = c + vec2(cs * l.x - sn * l.y, sn * l.x + cs * l.y);
 	gl_Position = vec4(q / viewSize * 2.0 - 1.0, 0.0, 1.0);

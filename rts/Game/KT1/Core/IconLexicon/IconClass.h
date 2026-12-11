@@ -82,6 +82,7 @@ constexpr uint16_t ICON_OWN = 32;   // the viewer's own unit: its icon blinks on
 // the shader's flag bits (IconInstance::flags)
 constexpr int SHADE_SELECTED = 1, SHADE_HOVERED = 2, SHADE_MARK = 4;   // DESIGN
 constexpr int SHADE_PAUSED = 8, SHADE_STUNNED = 16, SHADE_NO_BASE = 32;   // PARITY (icons I-7): badges; only the badge
+constexpr int SHADE_UNDERLAY = 64;   // DESIGN: a script-set strategic underlay ring behind the body
 
 // One icon as the GPU reads it: five vec4 attributes at locations 1..5, 80 bytes, no padding. Floats throughout, so the
 // colours are bit for bit what the Lua passed. The vertex shader takes the screen point from the engine's per-unit

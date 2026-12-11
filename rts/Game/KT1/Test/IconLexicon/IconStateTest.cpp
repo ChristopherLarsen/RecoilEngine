@@ -30,7 +30,7 @@ struct World {
 		params.force = true;
 		state.Init(64, limit);
 	}
-	IconUnitFacts Own(int id, int def = 0) const {
+	IconUnitFacts Own(int id, int def = 0, uint8_t underlay = 0) const {
 		IconUnitFacts u;
 		u.id = id;
 		u.defId = def;
@@ -38,6 +38,7 @@ struct World {
 		u.relation = Relation::Self;
 		u.inLos = true;
 		u.health = u.maxHealth = 10.0f;
+		u.underlay = underlay;
 		return u;
 	}
 	IconUnitFacts Enemy(int id, bool inLos, bool inRadar, int def = 0) const {
@@ -361,6 +362,58 @@ KT1_CASE("ICOSET-PAINT", "parity I-6: the flat team fill by default; darkening o
 	KT1_CHECK(enemy.inverted && enemy.colour.r == 230.0f / 255.0f);
 	const Paint neutral = PaintFor(config, RelationMode::Everywhere, false, Relation::Neutral, team);
 	KT1_CHECK(!neutral.inverted && neutral.colour.r == 216.0f / 255.0f);
+}
+
+KT1_CASE("ICOSET-UNDERLAY-MAP", "the three objective underlay names map to kinds; empty, absolute and other names give none") {
+	KT1_CHECK(UnderlayKindFor("icon_objective_primary") == 1);
+	KT1_CHECK(UnderlayKindFor("icon_objective_secondary") == 2);
+	KT1_CHECK(UnderlayKindFor("icon_objective_bonus") == 3);
+	KT1_CHECK(UnderlayKindFor("") == 0);
+	KT1_CHECK(UnderlayKindFor("/abs/path") == 0);
+	KT1_CHECK(UnderlayKindFor("icon_other") == 0);
+}
+
+KT1_CASE("ICOSET-UNDERLAY-KIND", "a full icon carries flag 64 and its kind in the spare slot; a contact and a badge carry neither") {
+	World w;
+	IconInstance out;
+	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], w.Own(1, 0, 2), w.paints[0], IconKind::Full, out));
+	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_UNDERLAY));
+	KT1_CHECK_EQ(out.unused[0], 2.0f);
+	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], w.Own(1), w.paints[0], IconKind::Full, out));
+	KT1_CHECK_EQ(out.flags, 0.0f);
+	KT1_CHECK_EQ(out.unused[0], 0.0f);
+	IconUnitFacts blip = w.Enemy(2, false, true);
+	blip.underlay = 2;
+	KT1_CHECK(MakeInstance(w.config, w.params, nullptr, blip, w.paints[1], IconKind::Contact, out));
+	KT1_CHECK_EQ(out.flags, 0.0f);
+	KT1_CHECK_EQ(out.unused[0], 0.0f);
+	IconUnitFacts badge = w.Own(3, 0, 2);
+	badge.paused = true;
+	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], badge, w.paints[0], IconKind::Badge, out));
+	KT1_CHECK_EQ(out.flags, static_cast<float>(SHADE_NO_BASE | SHADE_PAUSED));
+	KT1_CHECK_EQ(out.unused[0], 0.0f);
+}
+
+KT1_CASE("ICOSET-UNDERLAY-APPLY", "toggling the underlay rewrites the instance in place: dirty, same order, no rebuild") {
+	World w;
+	IconCreated(w.state, 1);
+	IconCreated(w.state, 2);
+	w.Rebuild({w.Own(1), w.Own(2)});
+	w.state.dirty.clear();
+	KT1_CHECK(w.Apply(w.Own(1, 0, 2)));
+	KT1_CHECK(!w.state.rebuild);
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{1, 2}));
+	KT1_CHECK_EQ(w.state.dirty.size(), size_t(1));
+	KT1_CHECK_EQ(w.state.dirty[0].first, 0);
+	KT1_CHECK_EQ(w.At(0).flags, static_cast<float>(SHADE_UNDERLAY));
+	KT1_CHECK_EQ(w.At(0).unused[0], 2.0f);
+	w.state.dirty.clear();
+	KT1_CHECK(w.Apply(w.Own(1)));                     // "": cleared, still in place
+	KT1_CHECK(!w.state.rebuild);
+	KT1_CHECK(w.state.order == (std::vector<int32_t>{1, 2}));
+	KT1_CHECK_EQ(w.state.dirty.size(), size_t(1));
+	KT1_CHECK_EQ(w.At(0).flags, 0.0f);
+	KT1_CHECK_EQ(w.At(0).unused[0], 0.0f);
 }
 
 KT1_CASE("ICOSET-HIT", "the topmost box under the point wins; a double click needs type, time and distance") {

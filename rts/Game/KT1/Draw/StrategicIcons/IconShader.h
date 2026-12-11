@@ -16,7 +16,7 @@ layout (location = 1) in vec4 rect;      // lift (px the box sits above the unit
 layout (location = 2) in vec4 uvr;       // shape, tier bars, flags, scale
 layout (location = 3) in vec4 col;
 layout (location = 4) in vec4 wpos;      // a radar contact's world position and w = 1; 0: the unit's drawn position
-layout (location = 5) in vec4 par;       // angle, fade
+layout (location = 5) in vec4 par;       // angle, fade, underlay kind, spare
 @UNITS@
 uniform mat4 camView;
 uniform mat4 camProj;
@@ -26,15 +26,18 @@ flat out float vfade;
 out vec2 lp;
 flat out vec4 vshape;
 flat out vec2 vbox;
+flat out float vunder;
 const float HALO = @HALO@;
 const float BADGE_PAD = @BADGE_PAD@;
+const float UNDERLAY_PAD = @UNDERLAY_PAD@;
 void main() {
 	vec2 corner = vec2(0.5 - 0.5 * quad.x, 0.5 + 0.5 * quad.y);
 	int fl = int(uvr.z + 0.5);
 	float pad = ((fl & 1) != 0) ? HALO + 1.0 : 0.0;                 // selected: room for the halo (screen px)
 	if ((fl & 24) != 0) pad = max(pad, BADGE_PAD * uvr.w);          // a pause or stun badge sits above the icon
+	if ((fl & 64) != 0) pad = max(pad, UNDERLAY_PAD * uvr.w);       // the underlay ring sits outside the body
 	vec2 l = (corner - 0.5) * (rect.zw + 2.0 * pad);
-	lp = l; vshape = uvr; vbox = rect.zw; vcol = col; vfade = par.y;
+	lp = l; vshape = uvr; vbox = rect.zw; vcol = col; vfade = par.y; vunder = par.z;
 	vec4 cp = camProj * camView * vec4(wpos.w > 0.5 ? wpos.xyz : uni[uint(rect.y + 0.5)].drawPos.xyz, 1.0);
 	if (cp.w <= 0.0 || rect.z <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // behind the camera, or hidden
 	vec2 c = floor((cp.xy / cp.w * 0.5 + 0.5) * viewSize - vec2(0.0, rect.x)) + 0.5;   // on a pixel centre: the 1 px outline and rim fall on whole pixels on every side
@@ -51,6 +54,7 @@ flat in float vfade;
 in vec2 lp;
 flat in vec4 vshape;
 flat in vec2 vbox;
+flat in float vunder;
 out vec4 frag;
 @DECL@
 // signed distance (px, < 0 inside) of the body shape about its centre
@@ -84,6 +88,16 @@ void main() {
 	float aIn = base ? clamp(0.5 - (d + 1.0 * sc), 0.0, 1.0) : 0.0;   // inside the 1 px outline
 	float aShape = base ? clamp(0.5 - d, 0.0, 1.0) : 0.0;         // the shape with its outline
 	vec4 col = vec4(0.0);
+	if (base && (fl & 64) != 0) {                                 // DESIGN: the script-set underlay, first and untinted
+		int uk = int(vunder + 0.5);
+		if (uk >= 1 && uk <= 3) {
+			vec3 urg = uk == 1 ? @UNDERLAY_PRIMARY_RGB@ : uk == 2 ? @UNDERLAY_SECONDARY_RGB@ : @UNDERLAY_BONUS_RGB@;
+			float ud = body(p, sh, bsz * (@UNDERLAY_EXPAND@ * @UNDERLAY_SCALE@));
+			float uband = @UNDERLAY_RING@ * sc;
+			float uring = clamp(0.5 - ud, 0.0, 1.0) * (1.0 - clamp(0.5 - (ud + uband), 0.0, 1.0));
+			col = mix(col, vec4(urg, 1.0), uring);
+		}
+	}
 	vec3 edge = hovered ? rgb : vec3(0.0);                        // PARITY (icons I-5): hovered, the outline takes the fill
 	col = mix(col, vec4(edge, 1.0), aShape);                      // the outline (and under the fill)
 	col = mix(col, vec4(rgb * vcol.a, vcol.a), aIn);              // the team colour body (faded when cloaked)
