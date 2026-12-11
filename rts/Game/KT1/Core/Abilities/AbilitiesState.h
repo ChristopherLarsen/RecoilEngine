@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Abilities {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: torpedo approach, 11-130)
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -49,15 +49,15 @@ struct Upgrade {
 		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes);
 	}
 };
-enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, ROLES };   // DESIGN: the command unit's upgrades by name
+enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
 struct Values {
-	float regen = 0, gunDamage = 0, gunRange = 0, shotRange = 0, buildRate = 0;
+	float regen = 0, gunDamage = 0, gunRange = 0, shotRange = 0, torpedoRange = 0, buildRate = 0;
 	float removeWork = 0, removeMass = 0, removeEnergy = 0;
 	float flat = 0, kE = 0, exponent = 1, capE = 0, delay = 0, kT = 0, capT = 0, arrivalRadius = 0, arrivalDamage = 0;   // CMD-008 v5 R5
 	std::array<int32_t, ROLES> roles{};
 	std::optional<Kind> drone;             // the command unit's drone kind
 	template<class A> void Walk(A& a) {
-		a(regen, gunDamage, gunRange, shotRange, buildRate, removeWork, removeMass, removeEnergy, flat, kE, exponent, capE, delay, kT, capT, arrivalRadius,
+		a(regen, gunDamage, gunRange, shotRange, torpedoRange, buildRate, removeWork, removeMass, removeEnergy, flat, kE, exponent, capE, delay, kT, capT, arrivalRadius,
 			arrivalDamage, roles, drone);
 	}
 };
@@ -103,10 +103,10 @@ struct Upgraded {
 	int32_t team = 0, set = 0;
 	std::array<int32_t, SLOTS> slots{};    // a name's place, 0: empty
 	std::set<int32_t> installed;
-	float bonusHealth = 0, baseRate = 0, rate = 0;
+	float bonusHealth = 0, baseRate = 0, rate = 0, approachRange = 0;   // 11-130: the cached layer approach, elmos
 	bool other = false, carrier = false;
 	std::optional<TaskNow> task;
-	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, other, carrier, task); }
+	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, other, carrier, task); }
 };
 enum class AskKind : int32_t { Station = 0, Carrier = 1, Assist = 2, Task = 3 };   // DESIGN: the save's codes
 struct Ask {
@@ -144,11 +144,12 @@ struct State {
 };
 
 struct Effects {   // CMD-008 R1 to R4 of the installed set
-	float healthAdd = 0, regen = 0, rate = 0, gunDamage = 0, gunRange = 0, shotRange = 0, mass = 0, energy = 0;
-	bool teleport = false;
+	float healthAdd = 0, regen = 0, rate = 0, gunDamage = 0, gunRange = 0, shotRange = 0, torpedoRange = 0, mass = 0, energy = 0;
+	bool teleport = false, torpedo = false;
 	int32_t drones = 0;
 };
 Effects EffectsOf(const State& s, const Upgraded& u);
+float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 

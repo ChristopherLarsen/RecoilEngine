@@ -48,6 +48,7 @@ public:
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Abilities* Find();   // the running rule, else nullptr
+	static float ApproachRangeOf(const SimContext& context, int32_t unit);   // 11-130: AbilitiesApi.h's torpedo approach, elmos; 0: no torpedo approach
 
 	// AbilitiesDrones.cpp: spc_abilities.lua
 	void Created(int32_t u, int32_t def);
