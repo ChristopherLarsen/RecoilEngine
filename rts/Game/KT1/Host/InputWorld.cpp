@@ -1,5 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Sim/Misc/CategoryHandler.h"
+#include <map>
 #include "InputWorld.h"
 
 #include "Game/Camera.h"
@@ -29,19 +31,30 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id) {
 	std::vector<Core::Input::RangeWeapon> out;
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	if (d == nullptr) return out;
-	// port 06-093: a secondary weapon with a small share of the unit's best DPS gets no ring
-	// PLACEHOLDER (OUTBOX 06-093): the share; the original cut-off is not yet read
-	constexpr float WEAK_SHARE = 0.1f;
+	// port 06-093: a weapon whose range group (the ring role) deals under a share of the strongest group's DPS gets no
+	// ring; never for countermeasures (interceptors) or commanders. PARITY:06-093 share 0.19 (the
+	// original flags a category weak under one fifth of the top category's summed DPS)
+	constexpr float WEAK_SHARE = 0.19f;
 	const auto dps = [](const WeaponDef* w) {
 		return w->damages.GetDefault() * w->salvosize * w->projectilespershot / std::max(w->reload, 0.01f);
 	};
-	float best = 0.0f;
+	const auto roleOf = [](const WeaponDef* w) {
+		const auto p = [&](const char* key) {
+			const auto f = w->customParams.find(key);
+			return f == w->customParams.end() ? std::string() : f->second;
+		};
+		return Core::Input::WeaponRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1);
+	};
+	const bool exempt = (d->category & CCategoryHandler::Instance()->GetCategory("COMMAND")) != 0;   // no STRATEGIC category in our defs
+	std::map<std::string, float> groupDps;
+	float top = 0.0f;
 	for (unsigned i = 0; i < d->NumWeapons(); ++i)
-		if (const auto* w = d->GetWeapon(i).def; w != nullptr && w->range > 0.0f) best = std::max(best, dps(w));
+		if (const auto* w = d->GetWeapon(i).def; w != nullptr && w->range > 0.0f && w->interceptor == 0)
+			top = std::max(top, groupDps[roleOf(w)] += dps(w));
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
 		if (w == nullptr || w->range <= 0.0f) continue;
-		if (i > 0 && w->interceptor == 0 && best > 0.0f && dps(w) < WEAK_SHARE * best) continue;
+		if (!exempt && w->interceptor == 0 && groupDps[roleOf(w)] < WEAK_SHARE * top) continue;
 		const auto param = [&](const char* key) {
 			const auto found = w->customParams.find(key);
 			return found == w->customParams.end() ? std::string() : found->second;
