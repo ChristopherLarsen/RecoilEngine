@@ -266,4 +266,9 @@ bool MatchStartApi::Spawned(int32_t team, float& x, float& y, float& z) {
 	return true;
 }
 
+bool MatchStartApi::Revealed() {
+	const MatchStart* r = MatchStart::Find();
+	return r != nullptr && r->state.revealed;
+}
+
 } // namespace KT1

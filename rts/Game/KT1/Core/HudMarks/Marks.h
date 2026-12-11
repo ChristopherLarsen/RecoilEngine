@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -110,6 +111,43 @@ private:
 	float size, life;
 	std::map<std::pair<int, int>, Cell> cells;
 };
+
+// ---- start marks (lua/ui/game/worldview.lua MarkStartPositions): the armies the viewer may see labelled at their start
+constexpr float PLAQUE_PAD_ICON = 6.5f, PLAQUE_PAD = 4.5f, PLAQUE_PAD_H = 4.5f;   // DESIGN: the original 6, 4, 4
+struct Spawn { float x = 0, y = 0, z = 0; };
+struct Army { int team = 0; bool gaia = false; std::string name; float rgb[3] = {0, 0, 0}; bool hasIcon = false; };
+struct StartMark { int team = 0; float x = 0, y = 0, z = 0; std::string name; float rgb[3] = {0, 0, 0}; bool hasIcon = false; };
+struct Plaque { float w = 0, h = 0; };
+struct Box { float x = 0, y = 0, w = 0, h = 0; };   // from its lower left, GL pixels
+// no civilians and no army without a start; an observer (the focus army is none) sees all, else only enemies of myTeam
+inline std::vector<StartMark> SelectStartMarks(const std::vector<Army>& armies, const std::map<int, Spawn>& spawnedByTeam, bool observer, int myTeam,
+	const std::function<bool(int, int)>& allied) {
+	std::vector<StartMark> out;
+	for (const auto& army : armies) {
+		if (army.gaia) continue;
+		const auto at = spawnedByTeam.find(army.team);
+		if (at == spawnedByTeam.end()) continue;
+		if (!observer && (army.team == myTeam || (allied && allied(myTeam, army.team)))) continue;
+		StartMark mark;
+		mark.team = army.team;
+		mark.x = at->second.x;
+		mark.y = at->second.y;
+		mark.z = at->second.z;
+		mark.name = army.name;
+		for (int i = 0; i < 3; ++i) mark.rgb[i] = army.rgb[i];
+		mark.hasIcon = army.hasIcon;
+		out.push_back(mark);
+	}
+	return out;
+}
+// the plaque's size round the name: the icon is a square as tall as the name
+inline Plaque PlaqueBox(float nameW, float nameH, bool hasIcon) {
+	return {nameW + (hasIcon ? nameH + PLAQUE_PAD_ICON : PLAQUE_PAD), nameH + PLAQUE_PAD_H};
+}
+// flush with an edge is inside; a point behind the camera is never inside
+inline bool FullyInside(const Box& box, float viewW, float viewH, bool behind = false) {
+	return !behind && box.x >= 0.0f && box.y >= 0.0f && box.x + box.w <= viewW && box.y + box.h <= viewH;
+}
 
 } // namespace KT1::Core::HudMarks
 
