@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Abilities {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -34,8 +34,9 @@ struct Def {
 	int32_t count = -1, unit = 0;          // DESIGN: -1 no drone_count; unit: the drone's def
 	float fixed = 0, retask = 0;
 	int32_t upgrades = 0;                  // 1 + its upgrade set, 0: none
+	std::vector<int32_t> preset;           // CMD-007 v3: its gate preset's upgrade places, in apply order
 	template<class A> void Walk(A& a) {
-		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades);
+		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, preset);
 	}
 };
 struct Upgrade {
@@ -106,7 +107,9 @@ struct Upgraded {
 	float bonusHealth = 0, baseRate = 0, rate = 0;
 	bool other = false, carrier = false;
 	std::optional<TaskNow> task;
-	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, other, carrier, task); }
+	std::vector<int32_t> presetPending;    // CMD-007 v3: its preset, stashed at UnitFinished for the next frame
+	std::set<int32_t> presetDone;          // CMD-007 v3: the upgrades its preset installed
+	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, other, carrier, task, presetPending, presetDone); }
 };
 enum class AskKind : int32_t { Station = 0, Carrier = 1, Assist = 2, Task = 3 };   // DESIGN: the save's codes
 struct Ask {
@@ -140,8 +143,10 @@ struct State {
 	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
 	void Install(Upgraded& u, const Upgrade& up) const;
 	void Empty(Upgraded& u, const Upgrade& up) const;             // removes it and what goes with it, its slot left as is
+	int32_t InstallPreset(Upgraded& u, const Def& def) const;     // CMD-007 v3: all or nothing, prerequisites included; 0: refused
 	int32_t DroneUpgrades(const Upgraded& u) const;
 };
+int32_t InstallPreset(State& s, Upgraded& u, const Def& def);   // CMD-007 v3: InstallPreset above, by the state
 
 struct Effects {   // CMD-008 R1 to R4 of the installed set
 	float healthAdd = 0, regen = 0, rate = 0, gunDamage = 0, gunRange = 0, shotRange = 0, mass = 0, energy = 0;

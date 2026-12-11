@@ -42,6 +42,60 @@ KT1_CASE("ABILITIES-UPGRADES", "an extending suite needs the one below, replaces
 	KT1_CHECK(u.installed.empty() && EffectsOf(s, u).rate == 10.0f);
 }
 
+KT1_CASE("ABILITIES-PRESET", "a gate preset installs its upgrades free at completion, prerequisites included, all or nothing (CMD-007 v3)") {
+	State s = Set();
+	Def d1;
+	d1.preset = {1};
+	Upgraded u;
+	u.baseRate = 10;
+	KT1_CHECK(InstallPreset(s, u, d1) == 1);
+	Upgraded manual;
+	manual.baseRate = 10;
+	s.Install(manual, *s.Find(manual, 1));
+	KT1_CHECK(EffectsOf(s, u).healthAdd == EffectsOf(s, manual).healthAdd && EffectsOf(s, u).rate == EffectsOf(s, manual).rate);
+	KT1_CHECK(u.slots[0] == 1 && u.presetDone.count(1) == 1);
+
+	Def d2;
+	d2.preset = {2};   // ENG3 needs ENG2: both go in, the slot ends holding ENG3
+	Upgraded v;
+	v.baseRate = 10;
+	KT1_CHECK(s.InstallPreset(v, d2) == 2);
+	KT1_CHECK(v.slots[0] == 2 && v.installed.count(1) == 1 && v.installed.count(2) == 1 && v.presetDone.count(1) == 1 && v.presetDone.count(2) == 1);
+	KT1_CHECK(s.InstallPreset(v, d2) == 0 && v.slots[0] == 2 && v.installed.count(1) == 1 && v.installed.count(2) == 1);
+
+	Def bad;
+	bad.preset = {3};   // POD: a name place, but not in this unit's upgrade set
+	Upgraded w;
+	w.baseRate = 10;
+	KT1_CHECK(InstallPreset(s, w, bad) == 0);
+	KT1_CHECK(w.installed.empty() && w.presetDone.empty() && w.slots[0] == 0);
+	Def mixed;
+	mixed.preset = {1, 3};
+	KT1_CHECK(InstallPreset(s, w, mixed) == 0 && w.installed.empty() && w.presetDone.empty() && w.slots[0] == 0);
+
+	State savedState = Set();
+	savedState.defs.resize(2);
+	savedState.defs[1].preset = {1};
+	Upgraded saved;
+	saved.baseRate = 10;
+	KT1_CHECK(InstallPreset(savedState, saved, savedState.defs[1]) == 1);
+	saved.presetPending = {2};
+	savedState.units[8] = saved;
+	Writer sw;
+	WalkOut sa(sw);
+	sa(savedState);
+	Reader sr(sw.Bytes());
+	State t;
+	WalkIn sin(sr);
+	sin(t);
+	KT1_CHECK(sin.Ok() && sr.AtEnd());
+	Writer again;
+	WalkOut sb(again);
+	sb(t);
+	KT1_CHECK(again.Bytes() == sw.Bytes());
+	KT1_CHECK(t.defs[1].preset.size() == 1 && t.defs[1].preset[0] == 1 && t.units.at(8).presetDone.count(1) == 1 && t.units.at(8).presetPending.size() == 1 && t.units.at(8).presetPending[0] == 2);
+}
+
 KT1_CASE("ABILITIES-SACRIFICE", "the smaller of the two shares, never past 1 (SPC-007 R2, R3)") {
 	KT1_CHECK(Sacrificed(0.25f, 100, 1000, 0.5f, 0.5f, 100, 1000) == 0.75f);
 	KT1_CHECK(Sacrificed(0.25f, 100, 1000, 0.5f, 0.5f, 100, 2000) == 0.5f);

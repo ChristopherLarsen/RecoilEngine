@@ -83,8 +83,10 @@ void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); }
 void Abilities::Effects(int32_t id, Upgraded& s) {
 	if (CUnit* u = Doors::Unit(id)) {   // PARITY: installed upgrades and their prerequisites are part of the unit's value (port 10-093)
 		float mass = 0, energy = 0;
-		for (const int32_t n : s.installed)
+		for (const int32_t n : s.installed) {
+			if (s.presetDone.count(n) != 0) continue;   // CMD-007 v3 §1.7: a preset's cost is in its def, not counted again
 			if (const AB::Upgrade* up = state.Find(s, n)) { mass += up->mass; energy += up->energy; }
+		}
 		Doors::Param(*u, "cmd_value_mass", mass);
 		Doors::Param(*u, "cmd_value_energy", energy);
 	}
@@ -307,6 +309,29 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		const CUnit* u = Doors::Living(id);
 		if (it == state.units.end() || u == nullptr) continue;
 		Upgraded& s = it->second;
+		if (!s.presetPending.empty()) {   // CMD-007 v3: stashed at UnitFinished, applied here, a tick later, for free
+			const std::vector<int32_t> pending = s.presetPending;
+			s.presetPending.clear();
+			int32_t banned = 0;
+			for (const int32_t name : pending) {
+				std::set<int32_t> seen;
+				for (int32_t cur = name; cur != 0 && seen.insert(cur).second; ) {
+					if (Banned(Text(state, cur))) { banned = cur; break; }
+					const AB::Upgrade* up = state.Find(s, cur);
+					cur = up != nullptr ? up->requires_ : 0;
+				}
+				if (banned != 0) break;
+			}
+			if (banned != 0) {
+				LOG("[M1J] {\"tag\":\"preset_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, banned));
+			} else {
+				AB::Def presetDef;
+				presetDef.preset = pending;
+				if (AB::InstallPreset(state, s, presetDef) != 0) { PublishSlots(id, s); Effects(id, s); }
+				else LOG("[M1J] {\"tag\":\"preset_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, pending.front()));
+			}
+			if (state.units.count(id) == 0) continue;
+		}
 		const CCommandQueue& q = Doors::Queue(*u);
 		AB::Task kind;
 		int32_t which;

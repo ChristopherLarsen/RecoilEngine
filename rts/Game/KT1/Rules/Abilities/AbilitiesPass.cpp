@@ -101,7 +101,7 @@ void Abilities::Flush() {
 
 void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the layers are the gadgets'
 	out.push_back({SPECIAL, 5, {"GameFrame", "UnitCreated", "UnitFinished", "UnitGiven", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});   // DESIGN: the gadget layer
-	out.push_back({UPGRADES, 0, {"GameFrame", "UnitCreated", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
+	out.push_back({UPGRADES, 0, {"GameFrame", "UnitCreated", "UnitFinished", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
 	out.push_back({SETTLED, 1000.5, {}, {}, {}});   // DESIGN: after the settlement's layer, 1000: what the settled requests completed
 }
 void Abilities::RunPass(const std::string& name, int frame) {
@@ -202,6 +202,12 @@ int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first)
 	}
 	if (callin == "CommandFallback") return Yes(L, UpgradeReason(cmd) != nullptr && state.units.count(unit) != 0) + Yes(L, false);
 	if (callin == "UnitDestroyed") UpgradeDestroyed(unit);
+	if (callin == "UnitFinished") {   // CMD-007 v3: its preset waits for the next upgrades frame
+		const auto it = state.units.find(unit);
+		if (it != state.units.end() && def >= 0 && static_cast<size_t>(def) < state.defs.size())
+			it->second.presetPending = state.defs[static_cast<size_t>(def)].preset;
+		return 0;
+	}
 	if (callin != "UnitCreated" || state.defs.size() <= static_cast<size_t>(def) || state.defs[static_cast<size_t>(def)].upgrades == 0) return 0;
 	const int32_t set = state.defs[static_cast<size_t>(def)].upgrades - 1;
 	UpgradeCreated(unit, def, lua_toint(L, first + 2));

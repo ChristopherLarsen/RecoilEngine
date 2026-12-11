@@ -42,6 +42,42 @@ void State::Empty(Upgraded& u, const Upgrade& up) const {
 	for (const int32_t n : up.removes) u.installed.erase(n);
 }
 
+// CMD-007 v3: a gate preset's upgrades, free and in order at completion. Checked on a copy first, so a
+// name outside the set (or a slot that will not take it) refuses the whole preset and leaves u as it was.
+// A prerequisite the slot does not yet hold is installed ahead of the upgrade that needs it.
+int32_t State::InstallPreset(Upgraded& u, const Def& def) const {
+	if (def.preset.empty()) return 0;
+	Upgraded sim = u;
+	std::vector<int32_t> todo;
+	for (const int32_t name : def.preset) {
+		std::vector<int32_t> chain;   // the name and its prerequisites, deepest last
+		std::set<int32_t> seen;
+		for (int32_t cur = name; cur != 0; ) {
+			if (!seen.insert(cur).second) return 0;   // a cycle in the prerequisites
+			const Upgrade* up = Find(sim, cur);
+			if (up == nullptr || up->slot < 0 || up->slot >= SLOTS) return 0;
+			chain.push_back(cur);
+			cur = up->requires_;
+		}
+		for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+			if (sim.installed.count(*it) != 0) continue;
+			if (!CanInstall(sim, *it)) return 0;
+			Install(sim, *Find(sim, *it));
+			todo.push_back(*it);
+		}
+	}
+	if (todo.empty()) return 0;
+	for (const int32_t name : todo) {
+		const Upgrade* up = Find(u, name);
+		if (up == nullptr) return 0;   // validated on the copy above: the set has not moved
+		Install(u, *up);
+		u.presetDone.insert(name);
+	}
+	return static_cast<int32_t>(todo.size());
+}
+
+int32_t InstallPreset(State& s, Upgraded& u, const Def& def) { return s.InstallPreset(u, def); }
+
 int32_t State::DroneUpgrades(const Upgraded& u) const {
 	int32_t n = 0;
 	for (const int32_t name : u.installed) {
