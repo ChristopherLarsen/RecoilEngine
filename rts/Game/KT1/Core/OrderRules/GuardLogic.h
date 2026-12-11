@@ -79,7 +79,7 @@ bool BeyondMap(float x, float z, float mapX, float mapZ);
 // raw line-of-sight bits of the issuer's army: 1 in sight, 2 radar, 4 seen before
 bool EnemyUnseen(bool allied, bool hasLosState, int32_t losBits);
 bool Unreclaimable(UnitId unit, UnitId target, const Orders::DefFacts& targetDef);
-// the kind an engine fight order to a point becomes: attack-move for an armed unit, else move
+// the kind an engine fight order to a point becomes: attack-move for an armed unit (or a pointer-only escort with a halt radius), else move
 Orders::CommandKind AttackMoveRewrite(const Orders::DefFacts& def);
 // ORD-010 v6 R6: false: refuse. factoryRally: a factory's fight to a point. Internal orders and self-destruct pass.
 // An attack-move order counts as a fight, here and for the Carried condition; a unit that accepts attack accepts it.

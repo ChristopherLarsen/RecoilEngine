@@ -22,6 +22,7 @@ namespace {
 constexpr int32_t DEF_TANK = 1;      // armed
 constexpr int32_t DEF_BUILDER = 2;   // builds and repairs
 constexpr int32_t DEF_FACTORY = 3;
+constexpr int32_t DEF_ESCORT = 4;      // pointer-only
 constexpr int32_t MAX_UNITS = 1000;
 
 float Cos(float a) { return std::cos(a); }
@@ -134,8 +135,8 @@ struct Rig {
 	explicit Rig(int steps) {
 		Rate::SetStepsPerSecond(steps);
 		OrdersConfig config;
-		state.Init(MAX_UNITS, DEF_FACTORY, 4096, 4096, config);
-		state.defs.assign(DEF_FACTORY + 1, DefFacts{});
+		state.Init(MAX_UNITS, DEF_ESCORT, 4096, 4096, config);
+		state.defs.assign(DEF_ESCORT + 1, DefFacts{});
 		DefFacts& tank = state.defs[DEF_TANK];
 		tank.reach = 300;
 		tank.vision = 300;
@@ -147,6 +148,11 @@ struct Rig {
 		builder.Set(DefFlag::Assists, true);
 		builder.Set(DefFlag::Reclaims, true);
 		state.defs[DEF_FACTORY].Set(DefFlag::FactoryOrPlant, true);
+		DefFacts& escort = state.defs[DEF_ESCORT];
+		escort.reach = 300;              // the pointer's range: not reach, and PointerOnly is never armed
+		escort.escortHalt = 228;
+		escort.vision = 300;
+		escort.Set(DefFlag::PointerOnly, true);
 		params = MakeActParams(config, MAX_UNITS, {Cos, Sin, Atan2});
 	}
 	void Put(UnitId id, int32_t def, int32_t ally, float x, float z, float health = 100) {
@@ -362,6 +368,28 @@ KT1_RATE_CASE("ORD-ACT-ASSIST-LOOP", "guards that guard each other have no work"
 	const Task task = GuardTask(a, 1);
 	KT1_CHECK(task.kind == WorkKind::None);
 	KT1_CHECK_EQ(task.lead, 2);
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-ESCORT", "a pointer-only guard does not attack an enemy near the guarded unit: it follows; when the guarded unit dies the guard order goes (the halt is on again)") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_ESCORT, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 900, 100);
+	rig.Put(3, DEF_TANK, 1, 950, 100);   // an armed enemy within guard.half (120) of the guarded unit
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(!rig.state.defs[DEF_ESCORT].Armed());
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK(rig.world.log[0].find("insert 1 move ") == 0);   // Follow, no attack insert
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow);
+	rig.world.units[2].dead = true;    // R6: the own step and the guard order are removed
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(3));
+	KT1_CHECK_EQ(rig.world.log[1], std::string("remove 1 100"));
+	KT1_CHECK_EQ(rig.world.log[2], std::string("remove 1 7"));
+	KT1_CHECK(rig.world.queues[1].empty());
+	// the halt is derived state (PointerOnly with a halt radius): with the guard off it is on again for an attack-move
+	KT1_CHECK(rig.state.defs[DEF_ESCORT].Has(DefFlag::PointerOnly) && rig.state.defs[DEF_ESCORT].escortHalt > 0);
 }
 
 KT1_RATE_CASE("ORD-ACT-REACH", "a builder held out of reach walks round to a spot, and the walk ends in reach") {

@@ -50,6 +50,13 @@ inline Ord::DefFacts Worker() {      // unarmed
 	d.primaryRange = 0;
 	return d;
 }
+inline Ord::DefFacts Escort(float halt = 150) {      // pointer-only: unarmed, halts for an armed enemy within halt
+	Ord::DefFacts d = Worker();
+	d.escortHalt = halt;
+	d.primaryRange = halt;
+	d.Set(Ord::DefFlag::PointerOnly, true);
+	return d;
+}
 
 inline std::string Num(float v) {
 	char text[32];
@@ -105,7 +112,10 @@ public:
 	Engaged Engage(UnitId u, UnitId t, bool noLine, int32_t only) override {
 		const Body& by = At(u);
 		const Body& on = At(t);
-		if (by.holds || !by.def.Armed() || (only == 1 && !on.primary)) return {};
+		if (by.holds || (only == 1 && !on.primary)) return {};
+		// a pointer can take a target (its reach here is the halt radius; the pick tests the distance itself)
+		if (by.def.Has(Ord::DefFlag::PointerOnly)) return {noLine || on.line, by.def.escortHalt, on.rank};
+		if (!by.def.Armed()) return {};
 		return {noLine || on.line, by.def.reach, on.rank};
 	}
 	EngagedPair Engage2(UnitId u, UnitId t) override {

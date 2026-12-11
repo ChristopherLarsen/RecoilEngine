@@ -39,6 +39,7 @@ enum class DefFlag : uint32_t {
 	HasAccepts,        // an accepted-order set from the pack (orders.accepts or customParams ord_accepts)
 	HasSpecAccepts,    // customParams spc_accepts is set
 	StayInWater,       // customParams supcom_stay_in_water "1"
+	PointerOnly,       // every non-interceptor weapon deals 0 damage (a harmless pointer: its range is not reach)
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 
@@ -55,6 +56,7 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word);   // false: no accepted-o
 
 struct DefFacts {
 	float reach = 0;              // the longest non-interceptor weapon range, elmos; 0: unarmed
+	float escortHalt = 0;         // PointerOnly: an armed enemy this close (elmos) halts an attack-move; 0: none
 	float primaryRange = 0;       // weapon 1's range, elmos; 0: no weapon (the attack-move strip is a factor of it)
 	float vision = 0;             // elmos: customParams int_vision (map units) or sightDistance
 	float buildReach = 0;         // buildDistance, elmos
@@ -73,7 +75,7 @@ struct DefFacts {
 
 	bool Has(DefFlag flag) const { return (flags & BitOf(flag)) != 0; }
 	void Set(DefFlag flag, bool on) { flags = on ? (flags | BitOf(flag)) : (flags & ~BitOf(flag)); }
-	bool Armed() const { return reach > 0; }
+	bool Armed() const { return reach > 0 && !Has(DefFlag::PointerOnly); }
 	bool Air() const { return Has(DefFlag::CanFly); }
 	bool GroundMover() const { return Has(DefFlag::CanMove) && !Has(DefFlag::CanFly); }
 };

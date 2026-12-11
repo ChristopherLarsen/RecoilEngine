@@ -37,6 +37,8 @@ namespace {
 	// the best armed threat of the strip: weapon 1's targets first, then rank, then distance, then id
 	Choice PickThreat(Walker& w, UnitId unit, float x, float z) {
 		Choice choice;
+		// a pointer-only escort's pointer can take a target but deals no damage: it halts (PickHarmless), never fights
+		if (w.port.Facts(unit).Has(Orders::DefFlag::PointerOnly)) return choice;
 		PickKey best;
 		for (const UnitId e : w.scratch.strip) {
 			if (!w.port.Facts(e).Armed()) continue;
@@ -61,18 +63,23 @@ namespace {
 		return choice;
 	}
 
-	// the nearest unarmed enemy in sight that the unit could hit; never for an aircraft
+	// the nearest unarmed enemy in sight that the unit could hit; never for an aircraft. A pointer-only escort
+	// (11-129) instead halts for the nearest armed enemy within its halt radius that its pointer can take, so the
+	// tick's harmless answer puts it in Mode::Halt at its own place rather than driving on ahead of the army
 	UnitId PickHarmless(Walker& w, UnitId unit, float x, float z) {
 		const Orders::DefFacts& def = w.port.Facts(unit);
 		if (def.Air()) return Orders::NO_UNIT;
+		const bool escort = def.Has(Orders::DefFlag::PointerOnly);
+		const float limit = escort ? GuardRadius(def, w.params) : def.vision;
+		if (escort && limit <= 0) return Orders::NO_UNIT;
 		UnitId harmless = Orders::NO_UNIT;
 		float best = 0;
 		for (const UnitId e : w.scratch.strip) {
-			if (w.port.Facts(e).Armed()) continue;
+			if (w.port.Facts(e).Armed() != escort) continue;
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
-			if (dd <= def.vision * def.vision && (harmless == Orders::NO_UNIT || dd < best) && w.port.Engage(unit, e, true, 0).can) {
+			if (dd <= limit * limit && (harmless == Orders::NO_UNIT || dd < best) && w.port.Engage(unit, e, true, 0).can) {
 				harmless = e;
 				best = dd;
 			}

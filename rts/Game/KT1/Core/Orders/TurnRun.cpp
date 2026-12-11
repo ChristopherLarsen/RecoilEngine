@@ -514,7 +514,9 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	UnitView me;
 	if (!a.port.Unit(unit, me))
 		return;
-	if (def->Armed()) {   // R2
+	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
+	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
+	if (def->Armed() && !def->Has(DefFlag::PointerOnly)) {   // R2
 		const UnitId e = EnemyNearGuarded(a, me, g);
 		if (e != NO_UNIT) {
 			if (frontOwn)

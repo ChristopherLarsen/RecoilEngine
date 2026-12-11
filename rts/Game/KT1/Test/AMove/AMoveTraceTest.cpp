@@ -125,7 +125,7 @@ KT1_CASE("AM-TRACE-ROUNDTRIP", "the init and call rows give back every field; a 
 	a.params.directPerCircle = 4;
 	a.params.circleRadius = 1.42f;
 	a.patrol.repair_threshold = 0.5f;
-	a.defs = {Soldier(), Worker()};
+	a.defs = {Soldier(), Escort()};
 	a.maxUnits = 64;
 	a.allyTeams = 3;
 	Trace::Bytes b;
@@ -135,7 +135,8 @@ KT1_CASE("AM-TRACE-ROUNDTRIP", "the init and call rows give back every field; a 
 	KT1_CHECK(Get(r, back) && r.Left() == 0);
 	KT1_CHECK(back.params.tick == 6 && back.params.directPerCircle == 4 && back.params.circleRadius == 1.42f);
 	KT1_CHECK(back.patrol.repair_threshold == 0.5f && back.maxUnits == 64 && back.allyTeams == 3);
-	KT1_CHECK(back.defs.size() == 2 && back.defs[0].reach == REACH && back.defs[1].flags == a.defs[1].flags);
+	KT1_CHECK(back.defs.size() == 2 && back.defs[0].reach == REACH && back.defs[1].flags == a.defs[1].flags
+	          && back.defs[1].escortHalt == a.defs[1].escortHalt);
 
 	Call c;
 	c.kind = CallKind::Start;

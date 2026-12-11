@@ -87,8 +87,16 @@ Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig&
 }
 
 float GuardRadius(const Orders::DefFacts& def, const Params& p) {
-	if (!def.Armed() || def.primaryRange <= 0) return 0;
-	const float g = p.guardFactor * def.primaryRange;
+	// a pointer-only escort is unarmed, but its halt radius is its strip: without it the tick only drives (11-129);
+	// with no halt radius set, the factor-of-primary strip is the pointer's scan radius, as the original derived it
+	float g = 0;
+	if (def.Has(Orders::DefFlag::PointerOnly))
+		g = def.escortHalt > 0 ? def.escortHalt : p.guardFactor * def.primaryRange;
+	else if (!def.Armed() || def.primaryRange <= 0)
+		return 0;
+	else
+		g = p.guardFactor * def.primaryRange;
+	if (g <= 0) return 0;
 	const float cap = p.tierCap[std::clamp(def.tier, 1, 4) - 1];   // MOV-PAR M-8: the tier's cap
 	return cap > 0 ? std::min(g, cap) : g;
 }

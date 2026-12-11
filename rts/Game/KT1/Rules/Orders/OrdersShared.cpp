@@ -125,15 +125,42 @@ void SetTransport(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
 	}
 }
 
-void SetWeapons(const UnitDef& ud, DefFacts& d) {
+// a harmless pointer (11-129): every non-interceptor weapon deals 0 damage, or ord_escort_halt is set on the
+// unit or on a non-interceptor weapon; its range is not reach and the unit is not armed; escortHalt is the scan
+// radius it halts at (customParams ord_escort_halt, map units, else the pointer's own range), elmos
+void SetWeapons(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {
+	bool any = false;          // a non-interceptor weapon seen
+	bool allZero = true;
+	float pointerRange = 0;    // the longest zero-damage non-interceptor range, elmos
+	float unitHalt = 0, weaponHalt = 0;
+	if (!NumberOf(ud.customParams, "ord_escort_halt", unitHalt)) unitHalt = 0;   // none handed
 	for (unsigned i = 0; i < ud.NumWeapons(); ++i) {
 		const WeaponDef* wd = ud.GetWeapon(i).def;
 		if (i == 0) d.primaryRange = wd->range;
-		if (Param(wd->customParams, "interceptor") == nullptr) d.reach = std::max(d.reach, wd->range);
+		float damage = wd->damages.GetDefault();
+		for (int t = 1; t < wd->damages.GetNumTypes(); ++t) damage = std::max(damage, wd->damages.Get(t));
+		const bool zero = damage <= 0;
+		if (Param(wd->customParams, "interceptor") == nullptr) {
+			any = true;
+			float handed = 0;
+			if (NumberOf(wd->customParams, "ord_escort_halt", handed) && handed > 0)
+				weaponHalt = std::max(weaponHalt, handed);
+			if (zero) {
+				pointerRange = std::max(pointerRange, wd->range);
+			} else {
+				allZero = false;
+				d.reach = std::max(d.reach, wd->range);
+			}
+		}
 		const std::string* arc = Param(wd->customParams, "arc");
 		if (arc != nullptr && *arc == "high") d.Set(DefFlag::IndirectFire, true);
 		float scan = 0;
 		if (d.scanPeriodS <= 0 && NumberOf(wd->customParams, "scan_interval", scan) && scan > 0) d.scanPeriodS = scan;
+	}
+	const float haltMu = unitHalt > 0 ? unitHalt : weaponHalt;
+	if ((any && allZero) || haltMu > 0) {
+		d.Set(DefFlag::PointerOnly, true);
+		d.escortHalt = haltMu > 0 ? haltMu * config.elmos_per_mu : pointerRange;
 	}
 }
 
@@ -165,7 +192,7 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	SetBodyFlags(ud, d);
 	SetWorkFlags(ud, d);
 	SetTransport(ud, config, d);
-	SetWeapons(ud, d);
+	SetWeapons(ud, config, d);
 	SetAccepts(ud, config, d);
 	float seen = 0, tier = 0;
 	d.vision = NumberOf(ud.customParams, "int_vision", seen) ? seen * config.elmos_per_mu : ud.losRadius;
