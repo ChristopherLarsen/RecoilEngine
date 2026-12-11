@@ -1,0 +1,59 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 OrbitBase core (port leaf 12-065): a base that keeps one child unit (the satellite). No engine include.
+//
+// The base holds at most one child. With none it orders one built (when finished and idle); the child it builds is its
+// own. The base's death kills the child; the base given to another army takes the child with it.
+
+#ifndef KT1_CORE_ORBIT_BASE_H
+#define KT1_CORE_ORBIT_BASE_H
+
+#include <cstdint>
+#include <map>
+
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+
+namespace KT1::Core::OrbitBase {
+
+constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what State::Save writes changes
+constexpr int32_t NONE = -1;
+
+struct State {
+	std::map<int32_t, int32_t> child;   // base unit id -> its child (NONE: none); ordered: determinism
+
+	// whether the base should order a new child now
+	bool Wants(int32_t base, bool childAlive, bool idle) {
+		int32_t& c = child.try_emplace(base, NONE).first->second;
+		if (!childAlive) c = NONE;
+		return c == NONE && idle;
+	}
+	void Adopt(int32_t base, int32_t unit) { child[base] = unit; }
+	// the base is gone: its child (NONE: none)
+	int32_t Gone(int32_t base) {
+		const auto it = child.find(base);
+		if (it == child.end()) return NONE;
+		const int32_t c = it->second;
+		child.erase(it);
+		return c;
+	}
+	int32_t Of(int32_t base) const { const auto it = child.find(base); return it == child.end() ? NONE : it->second; }
+
+	void Save(Registry::Writer& w) const {
+		w.U32(static_cast<uint32_t>(child.size()));
+		for (const auto& [b, c] : child) { w.I32(b); w.I32(c); }
+	}
+	bool Load(Registry::Reader& r) {
+		child.clear();
+		const uint32_t n = r.U32();
+		if (!r.Ok() || !r.Fits(n, 8)) return false;   // DESIGN: one pair is 8 bytes
+		for (uint32_t i = 0; i < n; ++i) {
+			const int32_t b = r.I32(), c = r.I32();
+			if (!r.Ok() || child.count(b) != 0) return false;
+			child[b] = c;
+		}
+		return r.Ok();
+	}
+};
+
+} // namespace KT1::Core::OrbitBase
+
+#endif
