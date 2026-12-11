@@ -52,6 +52,19 @@ inline float DropGrace(const std::string& option) {
 struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = false, dead = false; };
 struct ConnectionPage { std::string rml; int lagging = 0; std::vector<bool> canDrop; };
 
+// port 18-108: the player named by the server's sync mismatch line; empty for any other line, chat included
+inline std::string DesyncWho(const std::string& line) {
+	constexpr std::string_view HEAD = "Sync error for ";
+	if (line.starts_with("<") || line.starts_with("[")) return {};
+	const auto a = line.find(HEAD), b = line.find(" in frame ", a);
+	if (a == std::string::npos || b == std::string::npos) return {};
+	return line.substr(a + HEAD.size(), b - a - HEAD.size());
+}
+inline std::string DesyncNotice(const std::string& who) {
+	return "<div class=\"cn-row\"><span class=\"cn-name cn-lag\">Out of sync: " + HudKit::Esc(who)
+		+ ". The players no longer see the same game.</span><span class=\"ksmall\" id=\"cn-desync-close\">Close</span></div>";
+}
+
 class Connection {
 public:
 	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace) {

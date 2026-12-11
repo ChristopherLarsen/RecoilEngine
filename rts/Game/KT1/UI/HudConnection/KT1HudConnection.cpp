@@ -23,6 +23,7 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		return {-36, {   // DESIGN: the widget's layer
+			{"callin", "AddConsoleLine", "console"},
 			{"api", "hudConnection.Refresh", "refresh"},
 			{"api", "hudConnection.Shown", "shown"},
 			{"api", "hudConnection.Feed", "feed"},
@@ -46,6 +47,12 @@ protected:
 			constexpr int FIELDS = 4;   // DESIGN: argument place or text format
 			for (int i = 0; !ArgNil(i); i += FIELDS)
 				feed->push_back({i / FIELDS + 1, ArgString(i), ArgNumber(i + 1), ArgBool(i + 2), ArgBool(i + 3)});   // DESIGN: argument place or text format
+		} else if (name == "console") {
+			if (const auto who = S::DesyncWho(ArgString(0)); !who.empty() && !desyncSeen) {
+				desync = who;
+				desyncSeen = true;
+				Refresh();
+			}
 		} else if (name == "refresh") {
 			Refresh();
 		} else if (name == "shown") {
@@ -70,7 +77,8 @@ private:
 	void Refresh() {
 		clients = Clients();
 		auto page = connection.Render(clients, HudKit::Now(), S::DropGrace(HudMatch::ModOption("drop_grace")));
-		const bool want = page.lagging > 0;
+		if (!desync.empty()) page.rml += S::DesyncNotice(desync);
+		const bool want = page.lagging > 0 || !desync.empty();
 		canDrop = std::move(page.canDrop);
 		if (want && !shown) LOG("[HUD] connection overlay opened: %d client(s) silent", page.lagging);
 		shown = want;
@@ -78,6 +86,10 @@ private:
 		if (!want || (lastRml && *lastRml == page.rml)) return;
 		lastRml = page.rml;
 		if (auto* e = HudKit::El("connection")) e->SetInnerRML(page.rml);
+		if (!desync.empty()) OnClick("cn-desync-close", [this] {
+			desync.clear();
+			Refresh();
+		});
 		for (size_t i = 0; i < clients.size(); ++i) {
 			OnClick("cn-drop-" + std::to_string(i + 1), [this, i] {
 				if (i >= clients.size() || !canDrop[i]) return;
@@ -93,6 +105,8 @@ private:
 	std::vector<bool> canDrop;
 	std::optional<std::string> lastRml;
 	bool shown = false;
+	std::string desync;          // port 18-108: shown until closed, once a match
+	bool desyncSeen = false;
 	float since = 0.0f;
 };
 

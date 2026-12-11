@@ -132,7 +132,12 @@ void GameMenu::Info() {
 	std::erase_if(list, [](const auto& o) { return o.first.starts_with("setup_") || o.first.starts_with("m0_") || o.first.starts_with("fe_") || o.first == "frontend"; });
 	std::sort(list.begin(), list.end());
 	if (list.empty()) t += "<div class=\"fe-note\" style=\"padding: 2dp 6dp;\">" + T("game.default_rules") + "</div>";
-	for (const auto& [key, value]: list) t += Row(key, value);
+	for (auto [key, value]: list) {   // port 18-176: option keys as words
+		if (key.starts_with("kt1_")) key.erase(0, 4);
+		std::replace(key.begin(), key.end(), '_', ' ');
+		if (!key.empty()) key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
+		t += Row(key, value);
+	}
 	Dialog d;
 	d.title = T("game.match_info");
 	d.wide = true;
