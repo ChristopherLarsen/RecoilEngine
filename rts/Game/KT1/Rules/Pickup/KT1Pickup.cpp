@@ -402,11 +402,12 @@ void Pickup::Step(int32_t id, int32_t f) {
 	if (q.empty() || q.front().second.GetID() != CMD_PICKUP) {   // a handed-over load runs in the engine
 		if (q.empty() || !Orders::HasFerry(Doors::Now(), id)) return;
 		// case H: while a ferry loads, the riders still walking keep coming in
-		for (const PK::Member& m : std::vector<PK::Member>(state.jobs[id].seq)) {
-			if (m.way != PK::WALK) continue;
-			bool ended = false;
-			Walk(*t, m.unit, true, Dist(t, Doors::Unit(m.unit)), reach, f, ended);
-			if (ended || state.jobs.count(id) == 0) return;
+		// (only the creep goal: no strand check here, so a rider waiting its turn never ends the job or the route)
+		if (f % state.values.creepEvery != 0) return;
+		for (const PK::Member& m : state.jobs[id].seq) {
+			CUnit* c = Doors::Unit(m.unit);
+			if (m.way != PK::WALK || c == nullptr || c->GetTransporter() != nullptr || OurMoveFront(*c, m)) continue;
+			Doors::Goal(*c, t->pos.x, CGround::GetHeightReal(t->pos.x, t->pos.z), t->pos.z, reach * state.values.creepShare);
 		}
 		return;
 	}
