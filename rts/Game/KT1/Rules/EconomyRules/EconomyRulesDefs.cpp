@@ -72,13 +72,31 @@ CR::Upgrade::DefInput UpgradeOf(const UnitDef& def) {
 	return in;
 }
 
-CR::Cancel::DefInput CancelOf(const UnitDef& def) {
+// `list` is comma separated; a code is of a family when it continues it with '-'
+bool FamilyIn(const std::string& code, const std::string& list) {
+	for (size_t from = 0; from < list.size();) {
+		size_t to = list.find(',', from);
+		if (to == std::string::npos) to = list.size();
+		const size_t n = to - from;
+		if (n > 0 && code.compare(0, n, list, from, n) == 0 && (code.size() == n || code[n] == '-')) return true;
+		from = to + 1;
+	}
+	return false;
+}
+
+CR::Cancel::DefInput CancelOf(const UnitDef& def, const KT1::Core::EconomyRules::EconomyRulesConfig& config) {
 	CR::Cancel::DefInput in;
 	in.builder = def.IsBuilderUnit() && def.buildSpeed > 0;
 	in.factory = def.IsFactoryUnit();
 	in.canMove = def.canmove;
 	in.metal = def.cost.metal;
 	in.energy = def.cost.energy;
+	// port 02-110: both values are seconds of the unit's own build time
+	const std::string* code = Text(def, "eco_code");
+	if (def.buildTime > 0 && code != nullptr && FamilyIn(*code, config.fast_decay_families)) {
+		in.fastBelow = config.fast_decay_work / def.buildTime;
+		in.fastPerSecond = config.fast_decay_rate / def.buildTime;
+	}
 	return in;
 }
 
@@ -146,6 +164,8 @@ std::vector<std::vector<int>> ReadBuildOptions() { return ByDef<std::vector<int>
 
 std::vector<CR::Upgrade::DefInput> ReadUpgradeDefs() { return ByDef<CR::Upgrade::DefInput>(UpgradeOf); }
 
-std::vector<CR::Cancel::DefInput> ReadCancelDefs() { return ByDef<CR::Cancel::DefInput>(CancelOf); }
+std::vector<CR::Cancel::DefInput> ReadCancelDefs(const KT1::Core::EconomyRules::EconomyRulesConfig& config) {
+	return ByDef<CR::Cancel::DefInput>([&config](const UnitDef& def) { return CancelOf(def, config); });
+}
 
 } // namespace KT1::EconomyRules

@@ -14,6 +14,10 @@ namespace KT1::Core::EconomyRules {
 
 struct EconomyRulesConfig {
 	float cancel_decay_per_s = 0.0005f;                   // PLACEHOLDER: an abandoned site's progress lost (REQ ECO-016 R2)
+	// port 02-110: a barely started site of these unit families decays faster while abandoned
+	std::string fast_decay_families = "T1-PD,T1-AA,T1-TORP"; // DESIGN
+	float fast_decay_work = 14.0f;                        // PLACEHOLDER: below this many seconds of its build time
+	float fast_decay_rate = 0.7f;                         // PLACEHOLDER: build-time seconds lost per second
 	float cancel_check_s = 0.2f;                          // DESIGN: between abandoned-site passes
 	float cancel_confirm_s = 0.1f;                        // DESIGN: wait for the engine to drop a cancelled item
 	float adjacency_gap_cells = 1.0f;                     // PLACEHOLDER (REQ ECO-014)
@@ -31,6 +35,9 @@ struct EconomyRulesConfig {
 
 	template<class S> void Describe(S& s) {
 		s.Field("cancel_decay_per_s", cancel_decay_per_s);
+		s.Field("fast_decay_families", fast_decay_families);
+		s.Field("fast_decay_work", fast_decay_work);
+		s.Field("fast_decay_rate", fast_decay_rate);
 		s.Field("cancel_check_s", cancel_check_s);
 		s.Field("cancel_confirm_s", cancel_confirm_s);
 		s.Field("adjacency_gap_cells", adjacency_gap_cells);

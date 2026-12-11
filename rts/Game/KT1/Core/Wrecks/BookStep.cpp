@@ -120,6 +120,7 @@ void Book::Pose(const DeathPose& pose, World& world) {
 	world.Finish(feature, w);
 	Set(ours, feature, true);
 	Record(w.unit, Made::Placed, feature);
+	Cap(feature, world);
 	stage = Stage::Report;
 }
 

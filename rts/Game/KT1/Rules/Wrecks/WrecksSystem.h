@@ -46,6 +46,7 @@ public:
 	void Keep(int feature, const CW::Angles& angles) override;
 	void Finish(int feature, const CW::Wreck& wreck) override;
 	void Shrink(int feature, float metal, float energy, float maxMetal, float maxEnergy) override;
+	void Remove(int feature) override;
 
 	void Reset(bool check) {
 		checking = check;

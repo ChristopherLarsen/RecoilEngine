@@ -32,6 +32,7 @@ void System::Reset(bool rateFix, float damageScale) {
 	settings.damageScale = damageScale;
 	settings.poseHold = config.pose_hold_s;
 	settings.posePeriod = config.pose_period_s;
+	settings.maxWrecks = config.max_wrecks;
 	bool hasWreckFeature = false;
 	std::vector<CW::DefFacts> defs = ReadDefs(hasWreckFeature);
 	book.Reset(settings, std::move(defs), hasWreckFeature, gs->GetLuaSimFrame());

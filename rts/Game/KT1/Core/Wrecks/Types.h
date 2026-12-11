@@ -67,6 +67,7 @@ struct Settings {
 	float damageScale = 1;     // DESIGN: share of an explosion's damage a wreck takes (wreck_values.lua)
 	float poseHold = 0;        // s a posed wreck is turned back every step
 	float posePeriod = 0;      // s between the looks after that
+	int maxWrecks = 0;         // port 02-041: the most wrecks lying at once; 0: no cap
 };
 
 struct UnitFacts {
@@ -156,6 +157,7 @@ public:
 	virtual void Keep(int feature, const Angles& angles) = 0;      // turned back to its pose
 	virtual void Finish(int feature, const Wreck& wreck) = 0;      // health, then resources and their maxima
 	virtual void Shrink(int feature, float metal, float energy, float maxMetal, float maxEnergy) = 0;
+	virtual void Remove(int /*feature*/) {}                        // evicted by the cap
 };
 
 } // namespace KT1::Core::Wrecks

@@ -29,6 +29,9 @@ struct DefInput {
 	bool canMove = false;
 	float metal = 0;
 	float energy = 0;
+	// port 02-110: a barely started frame decays fast. 0: this unit never does
+	float fastBelow = 0;             // progress below which it does
+	float fastPerSecond = 0;         // progress it loses then
 };
 
 // handed in by the stub when the gadget loads

@@ -1,0 +1,41 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Lifecycle config: data/kt1/lifecycle.json. Engine-free. Families are unit code prefixes (eco_code).
+
+#ifndef KT1_LIFECYCLE_CONFIG_H
+#define KT1_LIFECYCLE_CONFIG_H
+
+#include "Game/KT1/Data/Schema.h"
+
+#include <string>
+#include <vector>
+
+namespace KT1 {
+
+struct LifecycleConfig {
+	// port 02-069: structures that turn toward the enemy when finished
+	std::vector<std::string> aim_families = {"T1-PD", "T1-AA", "T1-TORP", "T2-PD", "T2-AA", "T2-TORP", "T2-ABM", "T3-PD", "T3-AA", "T3-TORP"};  // DESIGN
+	std::vector<std::string> air_families = {"T1-AA", "T2-AA", "T3-AA"};   // DESIGN: of those, the ones that look for aircraft
+	std::vector<std::string> centre_families = {"T2-ARTY", "T3-ARTY"};     // DESIGN: face the map centre in quarter turns
+	float aim_min_radius = 320.0f;     // PLACEHOLDER: the least search radius, elmos
+	float aim_range_factor = 1.1f;     // PLACEHOLDER: search radius over weapon range
+	bool rebuild = true;               // DESIGN (port 02-070): repairers of a structure that dies rebuild it
+	std::vector<std::string> terrain_health;   // DESIGN (port 02-098): "terrain type name:health per second"; our maps have none
+	float terrain_period_s = 1.0f;     // DESIGN
+	std::vector<std::string> activation;       // DESIGN (port 02-116): "unit code:seconds"; no roster unit has an activation yet
+
+	void Describe(Data::Schema& s) {
+		s.Field("aim_families", aim_families);
+		s.Field("air_families", air_families);
+		s.Field("centre_families", centre_families);
+		s.Field("aim_min_radius", aim_min_radius, Data::AtLeast(0));
+		s.Field("aim_range_factor", aim_range_factor, Data::AtLeast(0));
+		s.Field("rebuild", rebuild);
+		s.Field("terrain_health", terrain_health);
+		s.Field("terrain_period_s", terrain_period_s, Data::AtLeast(0));
+		s.Field("activation", activation);
+	}
+};
+
+} // namespace KT1
+
+#endif

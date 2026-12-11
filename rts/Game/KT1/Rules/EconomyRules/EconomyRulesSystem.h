@@ -14,6 +14,7 @@
 
 #include "Game/KT1/Core/EconomyRules/Adjacency.h"
 #include "Game/KT1/Core/EconomyRules/Cancel.h"
+#include "Game/KT1/Core/EconomyRules/EconomyRulesConfig.h"
 #include "Game/KT1/Core/EconomyRules/Reasons.h"
 #include "Game/KT1/Core/EconomyRules/T36.h"
 #include "Game/KT1/Core/EconomyRules/Tech.h"
@@ -137,6 +138,7 @@ public:
 	void ResetReasons(CR::Reasons::Settings settings, bool debug);
 	void ResetUpgrades(CR::Upgrade::Settings settings);
 	void ResetCancels(const CR::Cancel::Settings& settings);
+	const KT1::Core::EconomyRules::EconomyRulesConfig* defsConfig = nullptr;   // the rule's own, for what is read per unit def
 
 	// a unit left a factory; luaMoves: check mode, the moves Lua read before it ordered
 	void FromFactory(int unit, int def, int factory, int factoryDef);
@@ -176,7 +178,7 @@ std::vector<CR::Tech::DefInput> ReadTechDefs();
 std::vector<CR::Adjacency::DefInput> ReadAdjacencyDefs();
 std::vector<std::vector<int>> ReadBuildOptions();
 std::vector<CR::Upgrade::DefInput> ReadUpgradeDefs();
-std::vector<CR::Cancel::DefInput> ReadCancelDefs();
+std::vector<CR::Cancel::DefInput> ReadCancelDefs(const KT1::Core::EconomyRules::EconomyRulesConfig& config);
 
 // the running system: nullptr when it is off
 System* Running();

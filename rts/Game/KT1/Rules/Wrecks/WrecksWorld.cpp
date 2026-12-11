@@ -205,4 +205,11 @@ void EngineWorld::Shrink(int feature, float metal, float energy, float maxMetal,
 	if (f != nullptr) SetResources(*f, metal, energy, maxMetal, maxEnergy);
 }
 
+// port 02-041
+void EngineWorld::Remove(int feature) {
+	if (checking) return;
+	CFeature* f = featureHandler.GetFeature(feature);
+	if (f != nullptr) featureHandler.DeleteFeature(f);               // KT1 lint: allow direct-write the mode is tested above
+}
+
 } // namespace KT1::Wrecks

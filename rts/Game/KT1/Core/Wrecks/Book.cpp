@@ -254,6 +254,30 @@ float Book::FeatureDamaged(int feature, float damage, bool byWeapon, World& worl
 	return damage;
 }
 
+// port 02-041: over the cap the wreck worth least goes (then the lowest id), never the one just placed
+void Book::Cap(int newest, World& world) {
+	if (settings.maxWrecks <= 0) return;
+	int count = 0;
+	for (const uint8_t f : ours) count += f;
+	while (count > settings.maxWrecks) {
+		int least = NONE;
+		float worth = 0;
+		for (int id = 0; id < static_cast<int>(ours.size()); ++id) {
+			if (id == newest || !Ours(id)) continue;
+			const FeatureFacts f = world.Feature(id);
+			const float metal = f.valid ? f.metal : 0.0f;
+			if (least == NONE || metal < worth) {
+				least = id;
+				worth = metal;
+			}
+		}
+		if (least == NONE) return;
+		FeatureDestroyed(least);
+		world.Remove(least);
+		--count;
+	}
+}
+
 void Book::FeatureDestroyed(int feature) {
 	Set(ours, feature, false);
 	const auto it = std::lower_bound(posed.begin(), posed.end(), feature, [](const Lying& l, int id) { return l.feature < id; });
