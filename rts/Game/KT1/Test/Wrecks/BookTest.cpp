@@ -227,7 +227,7 @@ KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the
 	KT1_CHECK(outcome(STRUCTURE, 0, 1) == Outcome::Pending);
 	Death factory;
 	factory.inFactory = true;
-	KT1_CHECK(outcome(T1, 0, 0.9f, factory) == Outcome::UnfinishedStructure);
+	KT1_CHECK(outcome(T1, 0, 0.9f, factory) == Outcome::Pending);
 	KT1_CHECK(outcome(T1, 0, 1, factory) == Outcome::Pending);
 	KT1_CHECK(outcome(GIANT, 0, 0.9f) == Outcome::UnfinishedGiant);
 	Death cargo;

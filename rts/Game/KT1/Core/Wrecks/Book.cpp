@@ -140,7 +140,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	if (overkill > values.overkillLimit) return Outcome::Overkill;
 	const float build = u.progress;
 	if (build < values.minBuilt) return Outcome::HalfBuilt;
-	if (build < 1 && (def.structure || death.inFactory)) return Outcome::UnfinishedStructure;
+	if (build < 1 && def.structure) return Outcome::UnfinishedStructure;
 	if (build < 1 && def.tier >= GIANT_TIER) return Outcome::UnfinishedGiant;
 	// the factor of a whole tier the list holds, else 1
 	const float tier = GIANT_TIER < def.tier ? GIANT_TIER : def.tier;

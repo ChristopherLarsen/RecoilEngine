@@ -12,6 +12,7 @@
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
 //             02-098 a ground unit on a listed terrain type gains or loses health.
 //             02-120 a listed structure on land leans with the slope it stands on.
+//             02-099 a unit counts its kills (rules param kills).
 //             02-116 a listed unit cannot be selected or ordered for some seconds after it is finished.
 // Determinism: units in active-list or id order; std::map by id.
 // Doc:        game-build docs/engine/rules/lifecycle.md
@@ -25,6 +26,7 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Lua/LuaRulesParams.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/DamageArray.h"
@@ -80,7 +82,10 @@ public:
 		locked.clear();
 		terrainEvery = Core::Rate::Every(config.terrain_period_s);
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
-		if (config.rebuild) SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) { Died(u); });
+		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* by, int) {
+			Count(u, by);
+			if (config.rebuild) Died(u);
+		});
 		if (!config.activation.empty()) {
 			AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command&, int, bool fromSynced, bool, Faked) {
 				return fromSynced || locked.count(u->id) == 0;
@@ -155,6 +160,17 @@ private:
 			u.upright = false;                      // KT1 lint: allow direct-write inside c.Write
 			u.SetHeading(u.heading, true, false, 0.0f);   // KT1 lint: allow direct-write inside c.Write
 		});
+	}
+
+	// 02-099: each unit keeps its own kill count
+	void Count(const CUnit* dead, const CUnit* by) {
+		if (dead == nullptr || by == nullptr || dead->beingBuilt || teamHandler.Ally(by->allyteam, dead->allyteam)) return;
+		CUnit* u = unitHandler.GetUnit(by->id);
+		if (u == nullptr) return;
+		LuaRulesParams::Param& p = u->modParams["kills"];
+		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;
+		const float* had = std::get_if<float>(&p.value);
+		p.value.emplace<float>((had != nullptr ? *had : 0.0f) + 1.0f);
 	}
 
 	void Died(const CUnit* dead) {

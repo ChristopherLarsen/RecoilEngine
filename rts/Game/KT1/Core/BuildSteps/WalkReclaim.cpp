@@ -184,15 +184,20 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		world.Note(Column::BuildProgress, target, 0, u.progress - part);
 		world.Note(Column::Health, target, 0, health);
 		world.SetBuild(target, health, u.progress - part);
-	} else {                                            // finished: its health goes; then its ordinary wreck
+	} else {                                            // finished: its health goes and pays its cost; no wreck (port 02-114)
 		const float health = u.health - u.maxHealth * step;
+		const float part = u.maxHealth > 0 ? std::max(0.0f, std::min(u.health / u.maxHealth, step)) : 0.0f;
+		const int32_t team = world.Unit(builder).team;
+		const float stored = world.Stored(team).m;
+		const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
+		AddGain(team, std::min(d.metal * part, room));
+		AddGainE(team, d.energy * part);
 		if (health <= USED_UP) {
-			toWreck[target].push_back(builder);
 			waiting = target;
 			waitingBuilder = builder;
 			waitingFinished = true;
 			stage = Stage::UnitDestroy;
-			out = {Await::Reclaimed, target, NONE};
+			out = {Await::Remove, target, NONE};
 			return true;
 		}
 		world.Note(Column::Health, target, 0, health);

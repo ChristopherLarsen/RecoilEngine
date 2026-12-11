@@ -193,7 +193,7 @@ KT1_CASE("ECOB-WALK-BUILD", "a build asks its cost for the settle; the grant pay
 	KT1_CHECK_EQ(r.pauses.size(), size_t(2));
 }
 
-KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a unit goes and leaves a wreck order") {
+KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a finished unit pays and goes without a wreck") {
 	Run r;
 	r.world.features[5] = {true, false, {100, 0}, {100, 0}};
 	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
@@ -203,17 +203,10 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	r.world.Add(3, SITE, 1, 1, 0.5f);
 	r.world.orders[1] = {true, true, false, 1, 3.0f};
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
-	r.Step(3, [&](const Pending& p) {
-		if (p.kind == Await::Wrecks) {
-			std::vector<int32_t> pending;
-			r.walk.PendingWrecks(pending);
-			Input made = Change(Op::WreckMade, pending.at(0), 5);
-			made.on = true;
-			r.walk.Apply(made);
-		}
-	});
-	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Reclaimed, Await::Wrecks}));
-	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("order 1 5"));
+	const float before = r.world.gained.m;
+	r.Step(3);
+	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Remove}));
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.gained.m > before);
 }
 
 KT1_CASE("ECOB-WALK-RECLAIM-UNFINISHED", "an unfinished unit goes to a guard's step and to a one-target order") {
