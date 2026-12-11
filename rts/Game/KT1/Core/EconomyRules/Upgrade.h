@@ -38,6 +38,7 @@ struct DefInput {
 	std::string name;
 	std::optional<std::string> upgradeTo;     // customParams.eco_upgrade_to
 	bool plant = false;                       // customParams.plant == "1": never upgraded
+	bool listed = false;                      // in a buildOptions: a builder can fresh-build it
 	std::optional<float> enhanceWork;         // customParams.eco_enhance_work
 	std::optional<float> enhanceUpkeep;       // customParams.eco_enhance_upkeep_energy, per second
 	bool extractor = false;                   // customParams.eco_needs_point == "1"
@@ -50,6 +51,7 @@ struct DefInput {
 struct DefUpgrade {
 	std::string name;
 	int to = NONE;                            // the def an upgrade makes
+	bool upgradeOnly = false;                 // an upgrade target no builder lists: only by upgrading
 	std::optional<float> enhanceWork;
 	std::optional<float> enhanceUpkeep;
 	bool extractor = false;
@@ -166,6 +168,8 @@ public:
 	// returns the upkeep added, if one was
 	std::optional<float> After(UnitId old, UnitId made, Kind kind, std::optional<float> chainTo, World& world);
 
+	bool UpgradeOnly(int def) const;                    // an upgrade target no builder lists
+	std::vector<int> UpgradeOnlyDefs() const;           // those defs, ascending
 	const Task* Find(UnitId unit) const;
 	size_t Count() const { return tasks.size(); }
 	std::vector<UnitId> Ids() const {   // the structures with a task, ascending

@@ -187,7 +187,17 @@ std::vector<CR::Adjacency::DefInput> ReadAdjacencyDefs() { return ByDef<CR::Adja
 
 std::vector<std::vector<int>> ReadBuildOptions() { return ByDef<std::vector<int>>(OptionsOf); }
 
-std::vector<CR::Upgrade::DefInput> ReadUpgradeDefs() { return ByDef<CR::Upgrade::DefInput>(UpgradeOf); }
+std::vector<CR::Upgrade::DefInput> ReadUpgradeDefs() {
+	std::vector<CR::Upgrade::DefInput> out = ByDef<CR::Upgrade::DefInput>(UpgradeOf);
+	// listed: in a buildOptions, so a builder can fresh-build it; an upgrade target that is not
+	// listed is upgrade-only (its only way in is the upgrade that makes it)
+	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
+		for (const int option : OptionsOf(def)) {
+			if (option >= 0 && static_cast<size_t>(option) < out.size()) out[static_cast<size_t>(option)].listed = true;
+		}
+	}
+	return out;
+}
 
 std::vector<CR::Cancel::DefInput> ReadCancelDefs(const KT1::Core::EconomyRules::EconomyRulesConfig& config) {
 	return ByDef<CR::Cancel::DefInput>([&config](const UnitDef& def) { return CancelOf(def, config); });

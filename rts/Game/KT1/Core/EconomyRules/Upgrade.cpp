@@ -53,10 +53,30 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		const auto it = byName.find(*in.upgradeTo);
 		if (it != byName.end()) d.to = it->second;
 	}
+	// upgrade-only: a target a resolved upgrade makes that no builder lists; plant sources and
+	// unresolved names left no `to` above, so they make none
+	for (size_t i = 0; i < defs.size(); ++i) {
+		const int to = defs[i].to;
+		if (to == NONE || inputs[static_cast<size_t>(to)].listed) continue;
+		defs[static_cast<size_t>(to)].upgradeOnly = true;
+	}
 }
 
 const DefUpgrade* Upgrades::Def(int def) const {
 	return (def >= 0 && static_cast<size_t>(def) < defs.size()) ? &defs[def] : nullptr;
+}
+
+bool Upgrades::UpgradeOnly(int def) const {
+	const DefUpgrade* d = Def(def);
+	return d != nullptr && d->upgradeOnly;
+}
+
+std::vector<int> Upgrades::UpgradeOnlyDefs() const {
+	std::vector<int> out;
+	for (size_t i = 0; i < defs.size(); ++i) {
+		if (defs[i].upgradeOnly) out.push_back(static_cast<int>(i));
+	}
+	return out;
 }
 
 const Task* Upgrades::Find(UnitId unit) const {

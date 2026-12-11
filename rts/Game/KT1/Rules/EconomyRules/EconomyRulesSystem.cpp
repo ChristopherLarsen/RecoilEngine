@@ -138,7 +138,15 @@ void System::ResetUpgrades(CR::Upgrade::Settings settings) {
 	settings.stopCommand = CMD_STOP;
 	upgradeWorld.checking = Checking();
 	upgradeWorld.stores.clear();
-	upgrades.Reset(std::move(settings), ReadUpgradeDefs());
+	const std::vector<CR::Upgrade::DefInput> inputs = ReadUpgradeDefs();
+	upgrades.Reset(std::move(settings), inputs);
+	const std::vector<int> only = upgrades.UpgradeOnlyDefs();   // the audit list: upgrade-only categories
+	std::string names;
+	for (const int def : only) {
+		names += (names.empty() ? "" : ", ") + inputs[static_cast<size_t>(def)].name;
+	}
+	LOG_L(L_NOTICE, "[KT1] EconomyRules: upgrade-only defs (%zu): %s", only.size(),
+		names.empty() ? "none" : names.c_str());
 }
 
 void System::ResetCancels(const CR::Cancel::Settings& settings) {
