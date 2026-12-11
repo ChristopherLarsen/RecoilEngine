@@ -7,6 +7,7 @@
 #include "../Front/FrontData.h"
 #include "../Front/ScoreReads.h"
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/HudKit/UnitText.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
@@ -270,13 +271,37 @@ void UnitValues(lua_State* L) {                    // the regeneration and water
 		Send(L, panel, "values", 2);               // DESIGN: the regeneration, the water
 	}
 }
-void BuildTables(lua_State* L) {                   // the command unit's upgrades: name, slot, the one before
-	constexpr int FIELDS = 3;                      // DESIGN: of each
+// UI-171: an upgrade's effect in our own words, from the values the rules use
+std::string UpgradeEffect(const Node* u) {
+	std::string out;
+	const auto add = [&](const char* key, const char* words, const char* unit) {
+		const float v = Number(At(u, {key}), 0.0f);
+		if (v == 0.0f) return;
+		if (!out.empty()) out += ", ";
+		out += std::string(words) + " " + (v > 0.0f ? "+" : "") + Core::HudKit::CardNumber(v) + unit;
+	};
+	add("health_add", "health", "");
+	add("regen_add", "regeneration", "/s");
+	add("damage_add", "gun damage", "");
+	add("range_up", "gun range", "%");
+	add("mass_add", "Material", "/s");
+	add("energy_add", "Power", "/s");
+	add("rate", "build rate", "");
+	if (Number(At(u, {"flat"}), 0.0f) > 0.0f) out += std::string(out.empty() ? "" : ", ") + "teleport";
+	return out;
+}
+
+void BuildTables(lua_State* L) {                   // the command unit's upgrades: name, slot, the one before, and the hover card's figures
+	constexpr int FIELDS = 9;                      // DESIGN: of each (UI/HudBuild/KT1HudBuildKeys.cpp "upgrades")
 	if (const auto* all = At(HudData::Table("gamedata/cmd_values"), {"upgrades"})) {
 		std::vector<std::string> names = all->keys;
 		std::sort(names.begin(), names.end());
 		lua_checkstack(L, static_cast<int>(names.size()) * FIELDS + LUA_MINSTACK);
-		for (const auto& n: names) for (const auto& text: {n, Word(all->Find(n), "slot"), Word(all->Find(n), "requires")}) Push(L, text);
+		for (const auto& n: names) {
+			const auto* u = all->Find(n);
+			for (const auto& text: {n, Word(u, "slot"), Word(u, "requires"), Word(u, "kind"), UpgradeEffect(u)}) Push(L, text);
+			for (const char* key: {"work", "mass", "energy", "shield"}) lua_pushnumber(L, Number(At(u, {key}), 0.0f));
+		}
 		Send(L, "HudBuild", "upgrades", static_cast<int>(names.size()) * FIELDS);
 	}
 	UnitValues(L);

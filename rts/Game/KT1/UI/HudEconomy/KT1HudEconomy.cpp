@@ -24,6 +24,8 @@ constexpr char NAME[] = "HudEconomy";
 constexpr float REFRESH = 1.0f / 10.0f;   // DESIGN: seconds, UI-SPEC 5.2 E6
 constexpr char OWNER[] = "data-kt1-hud-economy";
 constexpr char DOT[] = " \xC2\xB7 ";
+constexpr float SLIDE_TIME = 0.25f;       // DESIGN: seconds for the bar to slide fully in or out (UI-308)
+constexpr float BAR_HEIGHT_DP = 68.0f;    // the bar's height in hud.rcss (#eco); the edge tab hangs below it
 
 constexpr const char* WARNING_NAMES[] = {"clear", "caution", "alert", "full"};
 constexpr const char* STATUS_NAMES[] = {"ok", "caution", "alert", "full"};
@@ -182,6 +184,7 @@ protected:
 			{"api", "hudEconomy.ToggleRateMode", "toggle"},
 			{"api", "hudEconomy.RateMode", "ratemode"},
 			{"take", "economy"},
+			{"action", "ecopanel", "collapse"},   // UI-308: the bar hides and shows from a key as well as its tab
 		}};
 	}
 	void Attach() override {
@@ -196,6 +199,7 @@ protected:
 				e->SetAttribute("tipdesc", t.after == nullptr ? std::string(t.before) : t.before + name + t.after);
 			}
 		}
+		OnClick("eco-tab", [this] { open = !open; });
 	}
 	void Taken() override {
 		since = REFRESH;
@@ -215,10 +219,12 @@ protected:
 			if (!ArgNil(0)) forced[i].reset();
 			if (!ArgNil(2 + static_cast<int>(i))) forced[i] = ArgString(2 + static_cast<int>(i));   // DESIGN: argument places
 		}
+		Slide(dt);
 		since += dt;
 		if (since >= REFRESH) Refresh();
 	}
 	int Event(const std::string& name) override {   // "state", key -> the row's figures
+		if (name == "collapse") open = !open;
 		if (name == "limit") limit = ArgNil(0) ? std::optional<std::string>() : ArgString(0);
 		else if (name == "toggle" || name == "ratemode") {
 			const auto key = ArgString(0);
@@ -237,6 +243,25 @@ protected:
 	}
 
 private:
+	// UI-308 / UI-504: the bar slides in at the start and off the top and back from its edge tab; with the interface
+	// animations option off it shows and hides at once. Income and spending stay hidden while it moves.
+	void Slide(float dt) {
+		const float target = open ? 1.0f : 0.0f;
+		if (ProfileIs("uianim", false) || dt <= 0.0f) shown = target;
+		else shown = target > shown ? std::min(target, shown + dt / SLIDE_TIME) : std::max(target, shown - dt / SLIDE_TIME);
+		auto* panel = HudKit::El("eco");
+		if (panel == nullptr) return;
+		if (shown != drawn) {
+			drawn = shown;
+			panel->SetProperty("top", Decimal(-BAR_HEIGHT_DP * (1.0f - shown)) + "dp");
+		}
+		panel->SetClass("sliding", shown < 1.0f);
+		if (auto* tab = HudKit::El("eco-tab")) {
+			tab->SetClass("open", open);
+			const char* desc = open ? "Hide the economy bar." : "Show the economy bar.";
+			if (tab->GetAttribute<Rml::String>("tipdesc", {}) != desc) tab->SetAttribute("tipdesc", Rml::String(desc));
+		}
+	}
 	bool Efficiency(const char* key) const {
 		const auto mode = ProfileField("ratemode", key);
 		const auto* text = std::get_if<std::string>(&mode);
@@ -267,6 +292,9 @@ private:
 	std::optional<std::string> limit;           // the display limit's text (UI-GAP-021 R2)
 	std::array<bool, 2> efficiency{};
 	float since = REFRESH;
+	bool open = true;                           // the player's choice: the bar on screen
+	float shown = 0.0f;                         // how much of the bar is on screen, 0..1; 0 at the start so it slides in
+	float drawn = -1.0f;                        // the last value applied to the document
 };
 
 } // namespace

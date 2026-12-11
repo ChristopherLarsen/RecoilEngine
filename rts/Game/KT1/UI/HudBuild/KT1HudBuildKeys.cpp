@@ -313,10 +313,17 @@ int HudBuild::Event(const std::string& name) {
 	} else if (name == "hover") HoverCell(static_cast<int>(ArgNumber(0)));
 	else if (name == "hide") HideDetail();
 	else if (name == "upgrade") Upgrade(ArgString(0));
-	else if (name == "upgrades") {                // name, slot, requires each, sorted by name
+	else if (name == "upgrades") {                // name, slot, requires, kind, effect, work, mass, energy, shield each, sorted by name
 		upgrades.all.clear();
-		constexpr int FIELDS = 3;                 // DESIGN: fields a row
-		for (int i = 0; !ArgNil(i); i += FIELDS) upgrades.all.push_back({ArgString(i), ArgString(i + 1), ArgString(i + 2)});   // DESIGN: field places
+		constexpr int FIELDS = 9;                 // DESIGN: fields a row (UI/HudHost/GlueData.cpp BuildTables)
+		for (int i = 0; !ArgNil(i); i += FIELDS) {
+			Core::HudBuild::Upgrade u{ArgString(i), ArgString(i + 1), ArgString(i + 2), ArgString(i + 3), ArgString(i + 4)};   // DESIGN: field places
+			u.work = ArgNumber(i + 5);
+			u.mass = ArgNumber(i + 6);
+			u.energy = ArgNumber(i + 7);
+			u.shield = ArgNumber(i + 8);
+			upgrades.all.push_back(std::move(u));
+		}
 	} else if (name == "values") {
 		values.commandRegen = ArgNumber(0);
 		values.reqWater = ArgBool(1);

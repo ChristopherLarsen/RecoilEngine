@@ -183,7 +183,11 @@ inline bool Before(const Def& a, const Def& b, bool split) {
 }
 
 // the commander's upgrades (config/upgrades_view.lua)
-struct Upgrade { std::string name, slot, requires_; };
+struct Upgrade {
+	std::string name, slot, requires_;
+	std::string kind, effect;                    // UI-171: the card's title words and its effect line
+	float work = 0, mass = 0, energy = 0, shield = 0;   // 0 shield: none
+};
 class Upgrades {
 public:
 	std::vector<Upgrade> all;                    // sorted by name
@@ -264,6 +268,22 @@ struct CardContext {
 inline std::string MinutesSeconds(float t) {
 	const int s = std::max(0, static_cast<int>(std::floor(t + 0.5f)));   // DESIGN: to the nearest second
 	return HudKit::Fmt("%d:%02d", s / 60, s % 60);
+}
+// UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
+// removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
+inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed, const std::string& mode) {
+	using HudKit::CardNumber;
+	using HudKit::Esc;
+	if (mode == "off") return {};
+	std::string rml = "<div class=\"dc-name\">" + Esc(u.name) + (u.kind.empty() ? std::string() : "  \xC2\xB7 " + Esc(u.kind))
+		+ "  (" + Esc(u.slot) + " slot)</div>";
+	if (removal) return rml + "<div class=\"dc-why\">Removes the installed upgrade.</div>";
+	rml += "<div class=\"dc-cost\">Material " + CardNumber(u.mass) + " \xC2\xB7 Power " + CardNumber(u.energy) + "</div>";
+	if (buildSpeed > 0.0f && u.work > 0.0f) rml += "<div>Time " + MinutesSeconds(std::max(0.1f, u.work / buildSpeed)) + "</div>";   // DESIGN: the build card's floor
+	if (u.shield > 0.0f) rml += "<div>Shield " + CardNumber(u.shield) + "</div>";
+	if (!u.requires_.empty()) rml += "<div class=\"dc-desc\">Needs " + Esc(u.requires_) + "</div>";
+	if (!u.effect.empty() && mode != "limited") rml += "<div class=\"dc-desc\">" + Esc(u.effect) + "</div>";
+	return rml;
 }
 // the build card; empty: the option turns it off
 inline std::string Card(const Def& def, const CardContext& c) {

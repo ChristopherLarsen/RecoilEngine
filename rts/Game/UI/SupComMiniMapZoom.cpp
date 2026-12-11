@@ -103,6 +103,17 @@ static void SetZoom(float x, float z, float zm)
 		minimap->UpdateGeometry();
 }
 
+void SupComMiniMapZoom::Set(float x, float z, float zm)
+{
+	SetZoom(x, z, zm);
+}
+
+void SupComMiniMapZoom::Centre(float& x, float& z)
+{
+	x = (zoom > 1.0001f)? centreX: MapX() * 0.5f;
+	z = (zoom > 1.0001f)? centreZ: MapZ() * 0.5f;
+}
+
 static int SetMiniMapZoom(lua_State* L)
 {
 	SetZoom(luaL_checkfloat(L, 1), luaL_checkfloat(L, 2), luaL_optfloat(L, 3, 1.0f));
