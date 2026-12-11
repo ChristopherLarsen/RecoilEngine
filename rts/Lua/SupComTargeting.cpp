@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -338,6 +339,14 @@ bool WFlag(const CWeapon* wp, const char* key) {
 	return it != cp.end() && (it->second == "1" || it->second == "true");
 }
 
+// port 13-027: a gun of a two-mode unit (weapon customParam sniper_mode "0": the normal gun, "1": the sniper gun); -1: not one
+int SniperMode(const CWeapon* wp) {
+	const auto& cp = wp->weaponDef->customParams;
+	const auto it = cp.find("sniper_mode");
+	return it == cp.end() ? -1 : (it->second == "1" ? 1 : 0);
+}
+constexpr int MODE_HOLD = 30;   // DESIGN: frames a gun of the other mode is held from firing between visits
+
 void Visit(int uid, int f) {
 	auto& list = guns[uid];
 	CUnit* u = unitHandler.GetUnit(uid);
@@ -349,10 +358,23 @@ void Visit(int uid, int f) {
 	if (fu == nullptr)
 		fo = -1;
 	const bool apply = (mode == 1);
+	bool sniping = false;
 	for (Gun& g: list) {
 		if (g.n < 0 || g.n >= (int)u->weapons.size())
 			continue;
 		CWeapon* wp = u->weapons[g.n];
+		// port 13-027: the on/off state picks the mode (on: the sniper gun); the other mode's gun holds no target and does not fire
+		const int sm = SniperMode(wp);
+		if (sm >= 0) {
+			if ((sm == 1) != u->activated) {
+				g.target = -1;
+				wp->DropCurrentTarget();
+				wp->reloadStatus = std::max(wp->reloadStatus, f + MODE_HOLD);
+				g.nextScan = std::min(g.nextScan > f ? g.nextScan : f + MODE_HOLD / 2, f + MODE_HOLD / 2);
+				continue;
+			}
+			if (sm == 1 && wp->reloadStatus > f && wp->reloadStatus <= f + (int)wp->reloadTime) sniping = true;   // after a shot, until it reloads
+		}
 		const WDef& w = wdefs[g.wd];
 		bool failed;
 		// attack-move focus: a weapon that can take it and reaches it holds it
@@ -444,6 +466,18 @@ void Visit(int uid, int f) {
 				if (const CUnit* tu = U(g.target))
 					wp->Attack(SWeaponTarget(tu, false));
 			}
+		}
+	}
+	// port 13-027: while the sniper gun reloads after a shot the unit moves slower (unit customParam spc_sniper_slow)
+	{
+		const auto& cp = u->unitDef->customParams;
+		const auto it = cp.find("spc_sniper_slow");
+		if (it != cp.end()) {
+			const float full = u->unitDef->speed / GAME_SPEED;
+			const float slow = full * std::strtof(it->second.c_str(), nullptr);
+			const float now = u->moveType->GetMaxSpeed();
+			if (sniping && std::fabs(now - full) < 1e-4f) u->moveType->SetMaxSpeed(slow);
+			else if (!sniping && std::fabs(now - slow) < 1e-4f) u->moveType->SetMaxSpeed(full);
 		}
 	}
 	// the next visit, and the shooters index for the death wake
