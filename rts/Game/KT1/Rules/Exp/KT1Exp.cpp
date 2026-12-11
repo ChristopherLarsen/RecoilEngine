@@ -92,10 +92,17 @@ static bool NoSlot(const EX::State& s, int32_t carrier) {
 	return free - static_cast<float>(it != s.building.end() ? it->second : 0) <= 0;
 }
 
+// port 13-093: a carrier flagged spc_auto_deploy acts as the original's: with its switch on (the unit active), or with no
+// place left, an aircraft it finishes leaves at once instead of being stored; its builds never wait for a place
+static bool AutoDeploys(const CUnit& c) {
+	const auto it = c.unitDef->customParams.find("spc_auto_deploy");
+	return it != c.unitDef->customParams.end() && (it->second == "1" || it->second == "true");
+}
+
 bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift) {
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr || !state.Of(def).builder) return true;
-	if (cmd < 0 && IsCarrier(id) && state.Of(-cmd).flies && NoSlot(state, id)) {   // R2: with every slot taken the build waits
+	if (cmd < 0 && IsCarrier(id) && state.Of(-cmd).flies && !AutoDeploys(*u) && NoSlot(state, id)) {   // R2: with every slot taken the build waits
 		state.retry[id] = {cmd, 0, params};
 		return false;
 	}
@@ -109,6 +116,7 @@ bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& 
 // R2: a built aircraft that has no slot waits in the factory queue
 bool Exp::AllowCreation(int32_t def, int32_t builder, const std::vector<float>& site) {
 	if (builder < 0 || !IsCarrier(builder) || !state.Of(def).flies || !NoSlot(state, builder)) return true;
+	if (const CUnit* b = Doors::Unit(builder); b != nullptr && AutoDeploys(*b)) return true;   // 13-093: it will leave at once
 	state.retry[builder] = {-def, 0, site};
 	return false;
 }
@@ -127,7 +135,9 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 		state.underBy.erase(it);
 		state.BuildEnded(c);
 		Carry* carry = Carry::Find();
-		if (carry != nullptr && Doors::Unit(c) != nullptr) carry->Store(c, id);
+		const CUnit* cu = Doors::Unit(c);
+		const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || carry == nullptr || !(carry->FreePlaces(c) > 0));
+		if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
 	}
 	const int32_t into = state.Of(def).pod;
 	CUnit* u = Doors::Unit(id);
