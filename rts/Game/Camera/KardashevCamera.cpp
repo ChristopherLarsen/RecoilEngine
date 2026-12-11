@@ -52,6 +52,8 @@ CONFIG(float, KardashevCamWheelSensitivity).defaultValue(1.0f).minimumValue(0.1f
 CONFIG(float, KardashevCamPanSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera pan speed (keys, edge, middle-drag), times the default.");
 CONFIG(float, KardashevCamRotateSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera rotation speed, times the default.");
 CONFIG(bool,  KardashevCamInvertPan).defaultValue(false).description("supcom: KardashevCamera middle-drag pans the other way.");
+CONFIG(bool,  KardashevCamEdgePan).defaultValue(true).description("supcom: KardashevCamera screen-edge panning of the main view; 0 turns it off.");
+CONFIG(bool,  KardashevCamArrowPan).defaultValue(true).description("supcom: KardashevCamera arrow-key panning of the main view; 0 turns it off.");
 CONFIG(float, KardashevCamEdgeBand).defaultValue(KT1::Core::Input::BAND_PX).minimumValue(1.0f).maximumValue(100.0f).description("supcom: KardashevCamera edge scroll within this many pixels of the screen border.");
 
 // The fixed numbers of the camera. DESIGN (2026-10-29): chosen by us and tuned by feel and screenshots (docs/ui/camera.md
@@ -111,7 +113,7 @@ CKardashevCamera::CKardashevCamera()
 	pos = float3(playRect.x + playRect.z, 0.0f, playRect.y + playRect.w) * 0.5f;
 	fov = feel.fovNear;
 
-	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "KardashevCamEdgeBand", "ScrollWheelSpeed"});
+	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "KardashevCamEdgePan", "KardashevCamArrowPan", "KardashevCamEdgeBand", "ScrollWheelSpeed"});
 	ConfigUpdate();
 }
 
@@ -128,6 +130,8 @@ void CKardashevCamera::ConfigUpdate()
 	panSpeed = configHandler->GetFloat("KardashevCamPanSpeed");
 	rotSpeed = configHandler->GetFloat("KardashevCamRotateSpeed");
 	invertPan = configHandler->GetBool("KardashevCamInvertPan");
+	edgePan = configHandler->GetBool("KardashevCamEdgePan");
+	arrowPan = configHandler->GetBool("KardashevCamArrowPan");
 	edgeBand = configHandler->GetFloat("KardashevCamEdgeBand");
 	scrollWheelSpeed = std::max(std::abs(configHandler->GetFloat("ScrollWheelSpeed")), 0.001f);
 }
@@ -267,9 +271,12 @@ void CKardashevCamera::KeyMove(float3 move)
 		return;
 	}
 
-	// move.xy are seconds of key hold this frame
+	// move.xy are seconds of key hold this frame; 19-007: arrow pan gates this branch only (the turn above is unaffected)
 	const float rate = KeyRate();
-	Pan(move.x * rate, move.y * rate);
+	const auto step = CI::GatePan({move.x * rate, move.y * rate}, arrowPan);
+	if (step == CI::PanStep{})
+		return;
+	Pan(step.right, step.forward);
 	Update();
 }
 
@@ -323,6 +330,8 @@ void CKardashevCamera::MouseMove(float3 move)
 void CKardashevCamera::ScreenEdgeMove(float3 move)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (!edgePan)
+		return;
 	// only within the band at the window's edge, whatever EdgeMoveWidth says (KT1InputEdge turns the edge move off over the HUD)
 	// C-10 with edgeStrict 1: not in a window (fullscreen and borderless scroll); 2 (REQ CAM-004 v4 R6): nor without
 	// focus or while a button is held

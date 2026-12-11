@@ -194,6 +194,8 @@ private:
 	float panSpeed = 1.0f;
 	float rotSpeed = 1.0f;
 	bool invertPan = false;
+	bool edgePan = true;
+	bool arrowPan = true;
 	float edgeBand = 1.0f;        // KardashevCamEdgeBand (pixels)
 	float scrollWheelSpeed = 25.0f;
 

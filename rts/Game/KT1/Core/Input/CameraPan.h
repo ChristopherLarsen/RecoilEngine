@@ -6,13 +6,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace KT1::Core::Input {
 
 // REQ CAM-004 v3 R2, R3: keys and edge, distance units per second; proportional to the zoom distance
 inline float PanRate(float perDist, float dist, float speed, float fast) { return perDist * dist * speed * fast; }
 
-struct PanStep { float right = 0.0f, forward = 0.0f; };
+struct PanStep {
+	float right = 0.0f, forward = 0.0f;
+	bool operator==(const PanStep&) const = default;
+};
+
+// 19-007: a pan channel (screen edge, arrow keys) is on unless explicitly off; an absent setting counts as on
+inline bool PanChannelOn(std::optional<bool> setting) { return !setting.has_value() || *setting; }
+// 19-007: an off channel's step is zero; controllers skip Pan()/Update() on a zero step
+inline PanStep GatePan(PanStep step, bool on) { return on ? step : PanStep{}; }
 // REQ CAM-004 v3 R5, R12, parity plan 2 C-10: the middle-drag focus move. dx right and dy down in pixels; both axes move
 // the visible width at the focus over the view's width per pixel (forward flattened onto the ground, not stretched by
 // the elevation, as the original); sign -1 inverts
