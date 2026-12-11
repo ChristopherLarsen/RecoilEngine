@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -33,10 +34,12 @@
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
@@ -196,9 +199,8 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 		if (shift && !u->commandAI->commandQue.empty()) return YES;
 		return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;                       // an empty queue or no queue key: carried out at once
 	}
-	if (cmd == CMD_STOP && silo) {                                            // UI-132: stop clears the missile in progress and pauses
+	if (cmd == CMD_STOP && silo) {                                            // PARITY: stop pauses; the missile in progress keeps its work
 		it->second.automatic = false;
-		it->second.prog = 0;
 		return STOPPED;
 	}
 	if (cmd != CMD_BUILD) return YES;
@@ -240,7 +242,31 @@ void Silo::Granted(void* self, const SimContext&, int, uint32_t tag, float share
 	s->second.prog = s->second.prog + share / ask.frames;
 }
 
+namespace {
+float BuildRate(const CUnit& u) {
+	const auto it = u.unitDef->customParams.find("eco_build_rate");
+	return it != u.unitDef->customParams.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
+}
+// PARITY: builders guarding a silo add their build rate to its missile. Silo id -> the sum, over guards in build range that do not wait
+std::map<int32_t, float> Assisting(const SI::State& state) {
+	std::map<int32_t, float> sum;
+	for (const CUnit* b : unitHandler.GetActiveUnits()) {
+		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->commandAI->commandQue.empty()) continue;
+		const Command& c = b->commandAI->commandQue.front();
+		if (c.GetID() != CMD_GUARD || c.GetNumParams() < 1) continue;
+		const int32_t id = static_cast<int32_t>(c.GetParam(0));
+		const CUnit* u = state.silos.count(id) != 0 ? Unit(id) : nullptr;
+		if (u == nullptr || !teamHandler.Ally(b->allyteam, u->allyteam)) continue;
+		const float reach = b->unitDef->buildDistance + u->radius;
+		if (b->pos.SqDistance2D(u->pos) <= reach * reach) sum[id] += BuildRate(*b);
+	}
+	return sum;
+}
+} // namespace
+
 void Silo::Build(int32_t f) {   // SPC-001
+	if (state.silos.empty()) return;
+	const std::map<int32_t, float> help = Assisting(state);
 	const bool publish = f % Core::Rate::Every(PUBLISH_S) == 0;
 	for (auto& [id, s] : state.silos) {
 		const Def& d = state.Of(s.def);
@@ -248,7 +274,8 @@ void Silo::Build(int32_t f) {   // SPC-001
 		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || Paused(*u)) continue;
 		const bool tactical = d.kind == static_cast<int32_t>(SI::Kind::Tactical);
 		const float T = d.buildTime ? *d.buildTime : d.work / d.rate * (tactical ? state.values.timeFactor : 1.0f);   // R3; R3a measured
-		const float frames = T * FPS;
+		const auto h = help.find(id);
+		const float frames = T * FPS / (1.0f + (h != help.end() ? h->second / d.rate : 0.0f));   // the cost is spread over fewer frames
 		if (d.mass > 0 || d.energy > 0) {
 			static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
 			const SimContext c{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};

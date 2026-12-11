@@ -208,6 +208,10 @@ int32_t Builds(const CUnit& u) {   // the build items in a factory's queue (REQ 
 	for (const Command& c : u.commandAI->commandQue) n += c.GetID() < 0 ? 1 : 0;
 	return n;
 }
+// PARITY: a repeating queue keeps what its assistant takes: the item goes to the back of the loop
+void Recycle(CUnit& u, int32_t def) {
+	if (u.commandAI->repeatOrders) Doors::Order(u, def, {});
+}
 } // namespace
 
 void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
@@ -243,9 +247,13 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		if (Builds(*b) < s.n0) {
 			s.waiting = false;
 			Doors::Order(*a, r.def, {});
+			Recycle(*b, r.def);
 		}
 	}
-	else if (act == RA::AssistAct::GiveAssistant) Doors::Order(*a, r.def, {});
+	else if (act == RA::AssistAct::GiveAssistant) {
+		Doors::Order(*a, r.def, {});
+		Recycle(*b, r.def);
+	}
 	if (act != RA::AssistAct::None && act != RA::AssistAct::Release) {   // FAC-002 K: each assist step, for the hand-off's trace
 		LOG("[FACG] f=%d act=%d A=%d B=%d def=%d n0=%d Bq=%d Bbuilding=%d Aq=%d Abuilding=%d waiting=%d", f, static_cast<int>(act), id, s.of, r.def,
 		    s.n0, Builds(*b), Doors::Building(*b) != Doors::NO_UNIT ? 1 : 0,
