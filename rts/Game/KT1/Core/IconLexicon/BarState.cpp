@@ -131,7 +131,7 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		}
 		if (u.hasFuel) {                 // SPC-012 fuel
 			s.fuels += 1;
-			Bar(s, c, x, yy, W, h2, u.fuel, u.fuelLow ? c.fuel_low : c.fuel, a);
+			Bar(s, c, x, yy, W, h2, u.fuelFlash ? 1.0f : u.fuel, u.fuelLow ? c.fuel_low : c.fuel, a);
 			yy = yy - h2 - c.gap;
 		}
 		if (u.store >= 0.0f) {           // storage light, in the health colours
@@ -140,6 +140,8 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		}
 		if (building || u.upgrading)     // progress beside the health bar
 			Bar(s, c, x, yy, W, h2, building ? u.buildProgress : u.upgradeProgress, c.progress, a);
+		else if (u.allied && u.work >= 0.0f)
+			Bar(s, c, x, yy, W, h2, u.work, c.progress, a);
 	}
 	for (int i = 1; i <= u.veterancy; ++i) {   // R3: one mark per level
 		const float mx = x + W + c.vet_offset * ks + static_cast<float>(i - 1) * c.vet_pitch * ks;

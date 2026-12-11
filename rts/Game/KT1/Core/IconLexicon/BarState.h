@@ -129,6 +129,8 @@ struct BarUnitFacts {
 	bool hasFuel = false;
 	float fuel = 0.0f;                 // 0..1
 	bool fuelLow = false;
+	bool fuelFlash = false;            // port 18-143: the tank is empty and this is the lit half of the blink
+	float work = -1.0f;                // port 18-143: the silo's missile in progress 0..1; below 0: none
 	float store = -1.0f;               // a storage building: its army's fill 0..1; below 0: not one
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the point above the unit: view px x, y, depth
 	float cameraDistance = 0.0f;

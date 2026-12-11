@@ -2,6 +2,7 @@
 // KT1 interface system: HudPings, pings and named markers (UI-SPEC 6.11): the keys that send them and the marks of the player's side.
 // The marker key over a selected unit of mine names that unit instead (port 02-089).
 // Ctrl+click on a marker of mine deletes it, Ctrl+drag moves it (port 18-088).
+// The on-screen buttons arm a ping or a marker for the next left click; a right click drops it (port 18-062).
 // The rules are Relations' (rate, cap, IDs, renewal); nothing is sent in a replay, as an observer or for another army (PING-GUARD).
 //
 // Replaces:   code/LuaUI/Widgets/hud_pings.lua
@@ -54,6 +55,10 @@ public:
 	HudPings(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_pings.lua")) {}
 
 protected:
+	void Attach() override {
+		for (const char* kind: {"alert", "move", "attack", "marker"})
+			OnClick(std::string("png-") + kind, [this, kind] { armed = armed == kind ? "" : kind; });
+	}
 	HudKit::Entry Doors() const override {
 		return {-29, {   // DESIGN: the widget's layer
 			{"flag", "minimapAlways"},
@@ -116,6 +121,11 @@ private:
 		return at.has_value();
 	}
 	bool Grab(float x, float y, int button) {      // DESIGN (2026-12-11): the gesture and its reach
+		if (!armed.empty() && (button == 1 || button == 3)) {   // DESIGN (2026-12-11): left places, right drops
+			const auto kind = std::exchange(armed, "");
+			if (button == 1) kind == "marker" ? Marker() : SendPing(kind);
+			return true;
+		}
 		if (button != 1 || !U::Keys().ctrl || !CanSend()) return false;
 		for (const auto& [id, m]: markers[M::MyTeam()]) {
 			const auto at = S::OnScreen(m.place);
@@ -290,6 +300,7 @@ private:
 	std::vector<Ping> pings;
 	std::map<int, std::map<int, Mark>> markers;   // team, its id
 	std::string asked;                            // the message a name dialog completes
+	std::string armed;                            // the on-screen button waiting for its click
 	int edited = 0;                               // the marker it renames, 0: a new one
 	int grabbed = 0;                              // the marker under a Ctrl press
 	float grabX = 0.0f, grabY = 0.0f;

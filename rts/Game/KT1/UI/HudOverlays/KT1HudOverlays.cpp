@@ -48,6 +48,9 @@ public:
 	HudOverlays(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_overlays.lua")) {}
 
 protected:
+	void Attach() override {
+		OnClick("png-economy", [this] { economy = !economy; });   // port 18-061, 081: the key's button
+	}
 	HudKit::Entry Doors() const override {
 		return {-43, {   // DESIGN: the widget's layer
 			{"action", "reclaimlabels", "toggle"},
