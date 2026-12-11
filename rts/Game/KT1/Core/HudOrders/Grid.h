@@ -40,6 +40,7 @@ inline const std::array<Spec, 7>& Extra() {       // PLACEHOLDER labels; DESIGN:
 		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}}};                                                                 // DESIGN: places
 	return list;
 }
+constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 // every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
 inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	std::vector<Spec> out{{39100, "Auto special shot", "cmd_shot_auto"}, {39260, "Teleport", "cmd_teleport"}, {39300, "Upgrade", "eco_upgrade"},   // DESIGN: ids

@@ -58,6 +58,7 @@ protected:
 			{"api", "hudTemplates.Use", "use"},
 			{"api", "hudTemplates.CanSave", "cansave"},
 			{"api", "hudTemplates.Save", "save"},
+			{"action", "savetemplate", "save"},     // port leaf 17-028
 			{"api", "hudTemplates.SaveQueue", "savequeue"},
 		}};
 	}

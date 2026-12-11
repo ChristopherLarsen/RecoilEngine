@@ -44,6 +44,8 @@ protected:
 			{"api", "hudOrders.PickFire", "pickfire"},
 			{"api", "hudOrders.ModeState", "mode"},
 			{"api", "hudOrders.WatchAttack", "watched"},
+			{"action", "dive_all", "diveall"},        // port leaf 17-106
+			{"action", "undive_all", "surfaceall"},
 		}};
 	}
 	void Taken() override {
@@ -73,6 +75,7 @@ protected:
 			dirty = true;
 		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1);
 		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
+		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
 		else if (name == "notified") {        // the call-in: the order, its parameters, its options
 			int params = 0;
