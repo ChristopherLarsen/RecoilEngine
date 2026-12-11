@@ -28,6 +28,9 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Misc/GlobalSynced.h"
 
 namespace KT1 {
 
@@ -198,6 +201,19 @@ float DrawView::Heading(int id) const {
 	const CUnit* u = SeenUnit(id);
 	constexpr float TURN_DEGREES = 360.0f, TURN_UNITS = 65536.0f;   // DESIGN (stock): a heading is a 16-bit turn
 	return u != nullptr ? u->heading * (TURN_DEGREES / TURN_UNITS) : 0.0f;
+}
+
+bool DrawView::FireClock(int id, float& done) const {
+	const CUnit* u = SeenUnit(id);
+	if (u == nullptr || !ViewerRules::ReadsAsAlly(*u)) return false;
+	for (const CWeapon* w: u->weapons) {
+		if (w->weaponDef->customParams.find("render_fire_clock") == w->weaponDef->customParams.end()) continue;
+		const int left = w->reloadStatus - gs->frameNum;
+		if (left <= 0 || w->reloadTime <= 0) return false;
+		done = 1.0f - static_cast<float>(left) / static_cast<float>(w->reloadTime);
+		return true;
+	}
+	return false;
 }
 
 bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot

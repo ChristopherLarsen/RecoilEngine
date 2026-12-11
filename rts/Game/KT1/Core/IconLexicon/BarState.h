@@ -130,6 +130,8 @@ struct BarUnitFacts {
 	float fuel = 0.0f;                 // 0..1
 	bool fuelLow = false;
 	float store = -1.0f;               // a storage building: its army's fill 0..1; below 0: not one
+	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading
+	float reload = 1.0f;               // 0..1 of its reload done
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the point above the unit: view px x, y, depth
 	float cameraDistance = 0.0f;
 };

@@ -335,6 +335,7 @@ private:
 			if (d != nullptr && (d->massStore || d->energyStore) && u.buildProgress >= 1.0f &&
 			    view.TeamStorageFill(st.team, d->energyStore, fill))
 				u.store = fill;
+			if (u.allied && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018
 			const float top = (d != nullptr) ? d->top : config.default_height + config.lift;
 			const float3 at(st.pos.x, st.pos.y + top, st.pos.z);
 			Project(cam, at, u.screen);
