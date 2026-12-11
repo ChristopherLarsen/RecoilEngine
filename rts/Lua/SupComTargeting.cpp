@@ -243,6 +243,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const float fx = u->pos.x;
 	const float fz = u->pos.z;
 	const float radSqr = fr * fr;
+	const bool behindOff = u->speed.w > 0.1f && u->unitDef->customParams.count("spc_drop_behind") > 0;
 	QuadFieldQuery qfq;
 	quadField.GetUnitsExact(qfq, float3(fx - fr, 0.0f, fz - fr), float3(fx + fr, 0.0f, fz + fr));
 	int best = -1, bestR = 0, bestA = 0;
@@ -254,6 +255,8 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		stCand++;
 		if (t->allyteam == u->allyteam || t->IsNeutral())   // 06-112: a docked drone is neutral, never picked
 			continue;
+		if (behindOff && (t->pos.x - fx) * u->frontdir.x + (t->pos.z - fz) * u->frontdir.z < 0.0f)
+			continue;   // port 06-109: a moving walker re-picks only ahead
 		const int r = Rank(g, t);
 		if (r == 0)
 			continue;
@@ -359,6 +362,7 @@ void Visit(int uid, int f) {
 		fo = -1;
 	const bool apply = (mode == 1);
 	bool sniping = false;
+	const bool dropBehind = u->unitDef->customParams.count("spc_drop_behind") > 0;
 	for (Gun& g: list) {
 		if (g.n < 0 || g.n >= (int)u->weapons.size())
 			continue;
@@ -389,6 +393,17 @@ void Visit(int uid, int f) {
 				const CUnit* pu = U(p0.target);
 				if (pu != nullptr && Rank(g, pu) != 0 && Acceptable(u, w, p0.target, false, failed) && HDist(u, pu) <= (double)wp->range)
 					g.target = p0.target;
+			}
+		}
+		// port 06-109: a unit with spc_drop_behind drops, while moving, any target behind its heading so it
+		// keeps advancing and re-picks ahead (the original giant walker)
+		if (g.target >= 0 && dropBehind && u->speed.w > 0.1f) {
+			if (const CUnit* tu = U(g.target)) {
+				const float3 to = tu->pos - u->pos;
+				if (to.x * u->frontdir.x + to.z * u->frontdir.z < 0.0f) {
+					g.target = -1;
+					g.nextScan = f;
+				}
 			}
 		}
 		const bool dead = (g.target >= 0 && g.target < (int)deadFlag.size() && deadFlag[g.target]);
