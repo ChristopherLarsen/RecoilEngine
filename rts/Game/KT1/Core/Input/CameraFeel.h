@@ -37,6 +37,12 @@ inline float KeyZoom(const CamValues& v, float dMin, float dMax, float u, int di
 	const float t = dMin * std::pow(dMax / dMin, u);
 	return std::clamp(t + static_cast<float>(dir) * (fast ? v.keyShareFast : v.keyShare) * (dMax - dMin), dMin, dMax);
 }
+// CAM-002 R8 (UI-402): lock_zoom: while on, wheel notches do nothing; zoom keys and other paths pass
+struct ZoomLock {
+	bool on = false;
+	void Toggle() { on = !on; }
+	float Gate(float notches, bool pointer) const { return on && pointer ? 0.0f : notches; }
+};
 
 inline float WrapAngle(float a) {
 	constexpr float PI = std::numbers::pi_v<float>;

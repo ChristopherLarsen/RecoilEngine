@@ -102,6 +102,15 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
 }
 
+KT1_CASE("INPUT-ZOOMLOCK", "lock_zoom gates wheel notches only; keys pass and a second toggle restores the wheel") {
+	ZoomLock lock;
+	KT1_CHECK(!lock.on && lock.Gate(-1, true) == -1 && lock.Gate(1, true) == 1);   // 1: unlocked, the wheel passes
+	lock.Toggle();
+	KT1_CHECK(lock.on && lock.Gate(-2.5f, true) == 0.0f && lock.Gate(-2.5f, false) == -2.5f);   // 2: locked, wheel gated, key passes
+	lock.Toggle();
+	KT1_CHECK(!lock.on && lock.Gate(-2.5f, true) == -2.5f);   // 3: unlocked again, the wheel passes
+}
+
 KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	OrderIds c{20, 105, 130, 90, 40, 75};
 	TargetFacts ally, enemy, rock;

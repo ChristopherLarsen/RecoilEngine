@@ -193,8 +193,10 @@ void CKardashevCamera::Refit()
 // input
 
 // n notches (< 0 in); pointer: the wheel (in scales the focus toward the ground under the pointer), false: never anchored
+// CAM-002 R8: while the zoom is locked, pointer (wheel) notches are gated to 0; keys (pointer=false) still pass
 void CKardashevCamera::Notches(float n, bool pointer)
 {
+	n = zoomLock.Gate(n, pointer);
 	if (n == 0.0f)
 		return;
 
@@ -779,6 +781,7 @@ void CKardashevCamera::GetState(StateMap& sm) const
 	sm["reverting"] = reverting? 1.0f: 0.0f;
 	sm["spinAllowed"] = SpinAllowed()? 1.0f: 0.0f;
 	sm["iconsHidden"] = (feel.freeRotate || looking)? 1.0f: 0.0f;
+	sm["zoomLocked"] = zoomLock.on? 1.0f: 0.0f;   // CAM-002 R8: lock_zoom (set with "wheelLock")
 	sm["trackUnit"] = trackUnit;
 	sm["trackMode"] = trackMode;
 	sm["trackEnd"] = lastEnd;
@@ -809,7 +812,8 @@ void CKardashevCamera::GetState(StateMap& sm) const
 //   close zoom), frameX0 frameZ0 frameX1 frameZ1 (frame a box, elmos),
 //   panR panF (view heights right and forward, as a player's pan: ends tracking),
 //   track (unit id: follow it; 0: stop; -1: toggle on the first selected unit), commander (unit id the lock arms on
-//   when selected: arms now if it is selected; -1: none)
+//   when selected: arms now if it is selected; -1: none),
+//   wheelLock (1: lock_zoom, wheel notches gated to 0 while zoom keys pass; 0: unlocked; read back as "zoomLocked")
 bool CKardashevCamera::SetState(const StateMap& sm)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -874,6 +878,8 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		SetFeel("frameExpand", feel.frameExpand, 0.0f, 1000.0f, 1.0f);
 		if (Has("freeRotate"))
 			feel.freeRotate = sm["freeRotate"] != 0.0f;
+		if (Has("wheelLock"))
+			zoomLock.on = sm["wheelLock"] != 0.0f;   // CAM-002 R8: lock_zoom (read back as "zoomLocked")
 		if (feelSet)
 			Refit();             // the view keeps its width where the new limits allow
 	}
