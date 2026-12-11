@@ -439,6 +439,8 @@ private:
 	bool subOrdered = false;     ///< the last dive order: true = submerged, false = surfaced
 	float diveDepth = 0.0f;      ///< elmos below the surface when submerged
 	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction while submerged and settled (supcom_sub_speed_mult)
+	bool seabedFollow = false;   ///< seabed-following dive (03-119; customParams supcom_seabed_follow)
+	float seabedDepth = 0.0f;    ///< following depth below the surface (elmos; 0 = not following, for smooth surfacing)
 	float diveFrames = 0.0f;     ///< frames for a full dive or surfacing
 	float depthFrom = 0.0f;
 	float depthTo = 0.0f;

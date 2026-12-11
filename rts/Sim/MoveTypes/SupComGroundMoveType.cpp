@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "SupComGroundMoveType.h"
+#include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "Sim/Units/UnitHandler.h"
@@ -120,6 +121,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(submarine),
 	CR_MEMBER(subOrdered),
 	CR_MEMBER(diveDepth),
+	CR_MEMBER(seabedFollow),
+	CR_MEMBER(seabedDepth),
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
 	CR_MEMBER(depthTo),
@@ -477,7 +480,9 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 		travelHeading = owner->heading;
 	}
 	waterSpeedFactor = std::max(0.01f, CustomParam(ud, "supcom_water_speed_factor", 1.0f));
-	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", 0.0f));
+	// seabed-following dive (03-119): a following unit with no clearance given rides 0.26 elmos above the floor
+	seabedFollow = (CustomParam(ud, "supcom_seabed_follow", 0.0f) != 0.0f);
+	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", seabedFollow? 0.26f: 0.0f));
 	seabedSwitchDepth = std::max(0.0f, CustomParam(ud, "supcom_seabed_switch_depth", 0.0f));
 
 	// submarine: depth in elmos, dive time in seconds
@@ -2856,7 +2861,10 @@ float CSupComGroundMoveType::SubSpeedFactor() const
 
 void CSupComGroundMoveType::StartDive(bool submerge)
 {
-	const float from = CurrentDepth();
+	// surfacing from a seabed follow starts at the following depth (seabedDepth), not the fixed dive depth; the
+	// proportional frames below then smoothstep that depth to 0 (03-119)
+	const float from = (!submerge && seabedDepth > 0.0f)? seabedDepth: CurrentDepth();
+	seabedDepth = 0.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
 	subOrdered = submerge;
@@ -3139,9 +3147,14 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		return;
 
 	if (submarine) {
-		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7)
+		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7).
+		// A seabed-following submarine (03-119), once fully dived (the GetLayerName "sub" test), instead rides
+		// floorClearance above the floor at any depth; seabedDepth records that depth for smooth surfacing.
 		const float floor = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
-		const float height = std::max(floor + floorClearance, -CurrentDepth());
+		const bool following = seabedFollow && subOrdered && !IsDiving() && depthTo >= diveDepth;
+		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, following);
+		if (following)
+			seabedDepth = -height;
 		owner->Move(UpVector * (height - owner->pos.y), true);
 		return;
 	}
