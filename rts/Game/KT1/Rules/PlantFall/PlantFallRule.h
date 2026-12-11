@@ -43,6 +43,7 @@ public:
 private:
 	void BuildDefs();                 // the plants, from the feature defs
 	void Contact(float x, float z, int32_t feature, int32_t f);
+	void Topple(int32_t f);           // 16-053: the swing, a tick at a time
 	void Sink(int32_t f);
 	void Burn(int32_t f);             // R5b: a fire that ends fells a standing plant
 	bool Roll(float chance) const;

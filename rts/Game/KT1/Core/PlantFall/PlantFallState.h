@@ -11,7 +11,7 @@
 
 namespace KT1::Core::PlantFall {
 
-constexpr uint32_t SAVE_VERSION = 3;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b)   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 4;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053)   // DESIGN: the save's format
 
 enum KindCode : int32_t { SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
 enum DamageKind : int32_t { OTHER = 0, FORCE = 1, FIRE = 2, NUKE = 3 };   // R5a: by the weapon's damage_type
@@ -28,14 +28,26 @@ struct Values {                        // steps and elmos; the ranges in seconds
 	int32_t singles = 0, sinkEvery = 1;
 	float damageIgnite = 0, fireIgnite = 0, nukeIgnite = 0, burningCap = 0, burnLow = 0, burnHigh = 0;   // R5a; burn time in seconds (OPEN-M7)
 	float fellFraction = 0, fellChance = 0, fellFarSq = 0, deathFellRadius = 0;   // R3b: prop.splash_fell_*, prop.death_fell_radius_default
+	float accel = 0.11f, spring = 0.48f, damp = 0.52f, uproot = 0.11f;   // 16-053: the swing, the sway, and the base lift
 	template<class A> void Walk(A& a) { a(sinkLow, sinkHigh, fireLow, fireHigh, remove, spread, depth, tip, stepsPerSecond, singles, sinkEvery,
-		damageIgnite, fireIgnite, nukeIgnite, burningCap, burnLow, burnHigh, fellFraction, fellChance, fellFarSq, deathFellRadius); }
+		damageIgnite, fireIgnite, nukeIgnite, burningCap, burnLow, burnHigh, fellFraction, fellChance, fellFarSq, deathFellRadius, accel, spring, damp, uproot); }
+};
+struct Fall {                          // 16-053: a plant's swing about its base
+	float fallAngle = 0;               // radians from upright
+	float angVel = 0;
+	float fallDir = 0;                 // yaw of the fall in the XZ plane
+	bool broken = false;
+	bool hit = false;                  // a whack has chosen the direction
+	template<class A> void Walk(A& a) { a(fallAngle, angVel, fallDir, broken, hit); }
 };
 struct Fallen {
 	int32_t at = 0, sinkAt = 0, noFireAt = 0, goneAt = 0;
 	float y0 = 0, dy = 0, ux = 0, uz = 0;
 	bool noFire = false;
-	template<class A> void Walk(A& a) { a(at, sinkAt, noFireAt, goneAt, y0, dy, ux, uz, noFire); }
+	Fall fall;
+	bool flat = false;                 // 16-053: lying at HALFPI, the sink may start
+	float sinkY0 = 0;                  // 16-053: the lifted base the sink counts down from
+	template<class A> void Walk(A& a) { a(at, sinkAt, noFireAt, goneAt, y0, dy, ux, uz, noFire, fall, flat, sinkY0); }
 };
 struct Biome {
 	std::string name;
@@ -63,6 +75,8 @@ struct State {
 float Draw(int32_t feature, float salt, float low, float high);   // from the feature id: no random generator
 float FellDraw(uint32_t n);   // R3b: the n-th felling draw in [0, 1): an integer hash, so the game's random generator is not drawn
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz);   // away from (x, z)
+void Whack(Fall& f, float nx, float nz, float force, bool breakFlag);   // 16-053: a hit sets the way and kicks the swing
+void StepFall(Fall& f, const Values& v);                                // 16-053: one sim tick of the swing
 
 } // namespace KT1::Core::PlantFall
 

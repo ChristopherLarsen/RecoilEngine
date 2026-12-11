@@ -12,6 +12,8 @@ namespace KT1::Core::PlantFall {
 namespace {
 float Mod(float a, float b) { return a - std::floor(a / b) * b; }   // DESIGN: Lua's %
 constexpr float TOUCH = 1e-3f;         // DESIGN (map_plants.lua): touching at the very centre, elmos
+constexpr float PI = 3.14159265358979323846f;
+constexpr float HALFPI = PI * 0.5f;
 }
 
 const Def* State::DefOf(int32_t def) const {
@@ -58,6 +60,35 @@ void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux,
 	}
 	ux = feature % 2 == 0 ? 1.0f : -1.0f;   // DESIGN: along x, by the id's parity
 	uz = 0;
+}
+
+void Whack(Fall& f, float nx, float nz, float force, bool breakFlag) {
+	if (!f.hit) {                       // the first hit chooses the way; the rest only add
+		f.fallDir = std::atan2(nx, nz);
+		f.broken = breakFlag;
+		f.hit = true;
+	}
+	f.angVel += force;
+}
+
+void StepFall(Fall& f, const Values& v) {
+	if (f.broken) {                     // gravity-like: the further over, the faster it goes
+		f.angVel += v.accel * f.fallAngle;
+		f.fallAngle += f.angVel;
+	} else {                            // a spring brings it back, damped
+		f.angVel -= v.spring * f.fallAngle;
+		f.fallAngle += f.angVel;
+		f.angVel *= (1.0f - v.damp);
+	}
+	if (f.fallAngle < 0.0f) {           // it swung past upright: fall the other way
+		f.fallAngle = -f.fallAngle;
+		f.angVel = -f.angVel;
+		f.fallDir += PI;
+	}
+	if (f.fallAngle > HALFPI) {         // lying flat
+		f.fallAngle = HALFPI;
+		f.angVel = 0.0f;
+	}
 }
 
 } // namespace KT1::Core::PlantFall
