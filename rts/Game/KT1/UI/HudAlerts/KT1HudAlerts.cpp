@@ -111,6 +111,7 @@ private:
 	void Raise(const std::string& kind, const std::string& category, const std::string& text, const std::string& level,
 		std::optional<A::Pos> pos = std::nullopt) {
 		if (!Enabled(category.c_str())) return;
+		if (category == "resource" && ProfileIs("ecowarn", false)) return;   // OPT-ECOWARN
 		const float now = HudKit::Now();
 		if (pos) {
 			alerts.Remember(kind, *pos, now);

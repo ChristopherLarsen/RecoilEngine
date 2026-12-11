@@ -93,7 +93,8 @@ inline float LayerGain(const Ambience& a, const Layer& layer, float height, bool
 inline std::string AlertOfText(const std::string& text) {
 	constexpr std::pair<const char*, const char*> LINES[] = {{"Commander destroyed", "commander_lost"}, {"Commander under attack", "commander_attack"},
 		{"Commander health", "commander_health"}, {"Base under attack", "base_attack"}, {"under attack", "attack"},
-		{"Construction complete", "built"}, {"Resource", "resource"}};
+		{"Construction complete", "built"}, {"Resource", "resource"},
+		{"Power depleted", "resource"}, {"Power low", "resource"}, {"Material storage full", "resource"}};
 	for (const auto& [part, kind]: LINES) if (text.find(part) != std::string::npos) return kind;
 	return {};
 }
