@@ -27,6 +27,7 @@ constexpr char NAME[] = "InputFormation";
 constexpr float DRAG = 12.0f;             // PLACEHOLDER: pixels
 constexpr float EVERY = 0.1f;             // DESIGN (2026-10-27): seconds between two layouts of the preview
 constexpr int STROKE_MOST = 200;          // PLACEHOLDER: segments a stroke
+constexpr int KEY_ESCAPE = 27;            // the escape key's code (SDLK_ESCAPE)
 constexpr float STROKE_LEAST = 16.0f, STROKE_SHARE = 1.0f / 60.0f, STROKE_FAR = 1000.0f;   // DESIGN: elmos, of the camera's distance
 constexpr float RING = 0.4f, ARROW = 2.0f, ARROW_WIDTH = 3.0f;                  // DESIGN: of a slot; elmos
 constexpr float HEAD = 0.3f, WING = 0.6f, LIFT = 4.0f, LINE = 2.0f;             // DESIGN: the classic look
@@ -118,6 +119,7 @@ protected:
 			{"api", "hudFormation.LastRefusal", "refusal"},
 			{"api", "hudFormation.Strokes", "strokes"},
 			{"api", "hudFormation.PingAt", "ping"},
+			{"callin", "KeyPress", "key"},      // UI-187: Escape cancels the stroke being drawn
 		}};
 	}
 	void Taken() override {
@@ -130,11 +132,13 @@ protected:
 	void Released() override { ClearPreview(); }
 	void Update(float) override {
 		Told();
+		Fade();
 		if (!drag || HudKit::Now() - drag->at < EVERY) return;      // the preview follows the shape toggle while the mouse rests
 		const auto m = Input::Mouse();
 		Refresh(m.x, m.y);
 	}
 	int Event(const std::string& name) override {
+		if (name == "key") return Answer(static_cast<int>(ArgNumber(0)) == KEY_ESCAPE && CancelStroke());
 		const float x = ArgNumber(0), y = ArgNumber(1);
 		if (name == "press") return Answer(static_cast<int>(ArgNumber(2)) == Input::RIGHT_BUTTON && Press(x, y));   // DESIGN: argument place
 		if (name == "order") return Answer(Order());
@@ -173,7 +177,8 @@ private:
 		bool armed = false;
 		float at = -EVERY;
 	};
-	struct Stroke { I::Point last; bool erase = false; int n = 0; };
+	struct Stroke { I::Point last; bool erase = false; int n = 0; std::vector<I::Point> drawn; };
+	struct Drawn { I::Point at; float time = 0; };   // a line this player drew, for the lifetime option
 
 	static std::optional<I::Point> Ground(float x, float y) {       // the overview map counts as ground too
 		const auto at = Input::GroundAt(x, y, true);
@@ -359,9 +364,16 @@ private:
 		ribboned = false;
 	}
 
-	// map drawing (UI-SPEC 6.11): a right drag with nothing selected; Alt erases
+	// map drawing (UI-SPEC 6.11, UI-187): a right drag with nothing selected; Alt erases. The drawing option: everyone
+	// (default), spectators only, or off (false and "off"; the older "observing" value reads as spectators only)
+	bool DrawingAllowed() const {
+		const auto mode = ProfileString("drawing");
+		if (ProfileIs("drawing", false) || mode == "off") return false;
+		if (mode == "spectators" || mode == "observing") return M::Spectating();
+		return true;
+	}
 	bool StartStroke(const std::optional<I::Point>& p, const U::Pressed& keys) {
-		if (keys.shift || !p || ProfileIs("drawing", false) || (M::Spectating() && ProfileString("drawing") == "observing")) return false;
+		if (keys.shift || !p || !DrawingAllowed()) return false;
 		stroke = Stroke{*p, keys.alt, 0};
 		if (keys.alt) Call("Spring.MarkerErasePosition", {p->x, p->y, p->z});
 		return true;
@@ -377,9 +389,39 @@ private:
 		const float step = std::max(STROKE_LEAST, far * STROKE_SHARE);
 		if (std::sqrt(SquareTo(p->x, p->z, l.x, l.z)) < step || stroke->n >= STROKE_MOST) return;
 		Call("Spring.MarkerAddLine", {l.x, l.y, l.z, p->x, p->y, p->z});
+		const I::Point mid{(l.x + p->x) * 0.5f, (l.y + p->y) * 0.5f, (l.z + p->z) * 0.5f};
+		stroke->drawn.push_back(mid);
+		drawnLines.push_back({mid, HudKit::Now()});
 		stroke->last = *p;
 		++stroke->n;
 		++strokes;
+	}
+	// UI-187: Escape takes back the stroke being drawn and says so briefly
+	bool CancelStroke() {
+		if (!stroke) return false;
+		for (const auto& at: stroke->drawn) Call("Spring.MarkerErasePosition", {at.x, at.y, at.z});
+		const size_t n = stroke->drawn.size();
+		drawnLines.resize(drawnLines.size() >= n ? drawnLines.size() - n : 0);
+		stroke.reset();
+		Call("WG.hudAlerts.Raise", {std::string("draw_cancel"), std::string("input"), std::string("Drawing cancelled"), std::string("caution")});
+		return true;
+	}
+	// leaf 18-086: the drawing lifetime option ("drawlife", seconds; 0 keeps lines until erased) erases this player's
+	// own lines once they are that old
+	void Fade() {
+		const float life = ProfileNumber("drawlife", 0.0f);
+		if (life <= 0.0f) {
+			drawnLines.clear();
+			return;
+		}
+		const float now = HudKit::Now();
+		size_t gone = 0;
+		while (gone < drawnLines.size() && now - drawnLines[gone].time >= life) {
+			const auto& at = drawnLines[gone].at;
+			Call("Spring.MarkerErasePosition", {at.x, at.y, at.z});
+			++gone;
+		}
+		if (gone > 0) drawnLines.erase(drawnLines.begin(), drawnLines.begin() + static_cast<std::ptrdiff_t>(gone));
 	}
 	void Ping(const std::string& label) {  // older drivers'; hud_pings has the keys
 		const std::map<std::string, std::string> kinds{{"Alert", "alert"}, {"Move here", "move"}, {"Attack here", "attack"}};
@@ -488,6 +530,7 @@ private:
 	std::optional<Drag> drag;
 	std::optional<I::Decision> preview;
 	std::optional<Stroke> stroke;
+	std::vector<Drawn> drawnLines;            // oldest first
 	std::optional<float> unplaced;
 	std::string heard, refusal;
 	int pick = -1, strokes = 0;
