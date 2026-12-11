@@ -138,6 +138,7 @@ protected:
 			{"callin", "DrawWorld", "drawall", view},
 			{"callin", "DrawScreen", "screen", {"hudOrderLines.off"}},
 			{"callin", "UnitCommand", "command", {"~6"}},
+			{"callin", "CommandNotify", "predict", {"~3"}},
 			{"callin", "UnitCmdDone", "queue"},
 			{"callin", "UnitIdle", "queue"},
 			{"callin", "UnitDestroyed", "gone"},
@@ -178,6 +179,7 @@ protected:
 		} else if (name == "screen") DrawText(*port);
 		else if (name == "command") Command(*port);
 		else if (name == "order") Order(*port);
+		else if (name == "predict") Predict(*port);
 		else if (name == "queue") port->Ribbon().Event(Int(0), false);
 		else if (name == "gone") port->Ribbon().Event(Int(0), true);
 		else if (name == "created") {
@@ -297,6 +299,14 @@ private:
 			return Acknowledge(port, Int(0), ownClick ? CMD_LOAD_UNITS : CMD_LOAD_ONTO, ownClick ? params : std::vector<float>{static_cast<float>(Int(0))});
 		}
 		Acknowledge(port, Int(0), Int(ORDER), params);
+	}
+	// port 11-124: the click's mark shows as the order is given; the sim's echo of it lands on the same mark
+	void Predict(OrderLinesPort& port) {          // the call-in: order, parameters, options
+		std::vector<float> params;
+		for (int n = 1; !ArgNil(n); ++n) params.push_back(ArgNumber(n));
+		if (!params.empty()) params.pop_back();
+		const auto sel = M::Selection();
+		if (!sel.empty() && !ArgNil(0)) Acknowledge(port, sel.front(), Int(0), params);
 	}
 	void Order(OrderLinesPort& port) {            // an order carried out at once, with a place: unit, order, x, y, z, team
 		constexpr int X = 2, TEAM = 5;            // DESIGN: argument places

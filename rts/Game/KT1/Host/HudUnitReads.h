@@ -63,6 +63,9 @@ float Height(float x, float z);                             // Spring.GetGroundH
 int TeamOf(int unit);                                       // -1: none
 std::optional<int> Transporter(int unit);                   // of a unit of mine
 std::vector<int> Carried(lua_State* L, int unit);            // the kinds an allied transport carries
+std::vector<int> CarriedIds(lua_State* L, int unit);         // the units, in the same order
+struct Lift { int transport = 0, rider = 0; };
+std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units);   // which empty flying transport of these takes which other
 bool Drawn(int unit);                                       // a unit of mine Spring.GetVisibleUnits lists
 std::optional<int> UnitAt(int x, int y);                    // Spring.TraceScreenRay's unit at a window point from the top left
 std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2);   // my units, Spring.GetUnitsInScreenRectangle

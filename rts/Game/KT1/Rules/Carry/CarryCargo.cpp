@@ -273,7 +273,8 @@ void Carry::Launches(int32_t f) {
 	}
 }
 
-// ORD-011 R5: the last loaded unit first, one per interval from the moment the transport is at the unload point
+// ORD-011 R5: the last loaded unit first, one per interval from the moment the transport is at the unload point.
+// An unload order that names a carried unit (4th parameter, port 11-071) puts down that one only and ends.
 void Carry::PaceUnloads(int32_t f) {
 	std::vector<int32_t> keys;
 	for (const auto& [t, seq] : state.loadSeq) keys.push_back(t);
@@ -300,10 +301,20 @@ void Carry::PaceUnloads(int32_t f) {
 		const auto last = state.lastRelease.find(t);
 		const int32_t from = std::max(since, last != state.lastRelease.end() ? last->second : 0);
 		if (static_cast<float>(f - from) < *iv * static_cast<float>(FPS) - EPS_FRAME) continue;
-		CUnit* c = Unit(seq->second.back());
+		int32_t next = seq->second.back();
+		std::optional<float> one;   // the tag of an order for one named unit
+		if (q.front().GetID() == CMD_UNLOAD_UNIT && q.front().GetNumParams() > 3) {   // DESIGN: x, y, z, unit
+			const int32_t named = static_cast<int32_t>(q.front().GetParam(3));
+			if (std::find(seq->second.begin(), seq->second.end(), named) != seq->second.end()) {
+				next = named;
+				one = static_cast<float>(q.front().GetTag());
+			}
+		}
+		CUnit* c = Unit(next);
 		CUnit* by = c != nullptr ? c->GetTransporter() : nullptr;
 		if (by != nullptr) by->DetachUnit(c);
 		state.lastRelease[t] = f;
+		if (one) Order(*u, CMD_REMOVE, {*one});
 	}
 }
 

@@ -80,7 +80,10 @@ inline D::Box Plate(bool card, float height, float s) {
 	return {x, y, x + w, y + height};
 }
 
-inline void Cargo(lua_State* L, int unit, const U::Def& def, bool card, float s) {
+// where a carried unit's picture was last drawn: a click on it unloads that unit alone (port 11-071)
+struct CargoCell { D::Box box; int transport = 0, unit = 0; };
+
+inline void Cargo(lua_State* L, int unit, const U::Def& def, bool card, float s, std::vector<CargoCell>& cells) {
 	const float fs = FONT * s, pad = PAD * s, icon = ICON * s;
 	std::string line = "Cargo  ";
 	bool first = true;
@@ -91,6 +94,7 @@ inline void Cargo(lua_State* L, int unit, const U::Def& def, bool card, float s)
 		first = false;
 	}
 	const auto carried = U::Carried(L, unit);
+	const auto ids = U::CarriedIds(L, unit);
 	const auto note = Note(unit);
 	const int perRow = std::max(1, static_cast<int>(std::floor((WIDTH * s - pad) / (icon + pad))));
 	const int rows = (static_cast<int>(carried.size()) + perRow - 1) / perRow;
@@ -100,7 +104,9 @@ inline void Cargo(lua_State* L, int unit, const U::Def& def, bool card, float s)
 	D::Text(line, box.x0 + pad, y, fs, WORDS);
 	for (int i = 0; i < static_cast<int>(carried.size()); ++i) {
 		const float x = box.x0 + pad + static_cast<float>(i % perRow) * (icon + pad), top = y - pad - icon - static_cast<float>(i / perRow) * (icon + pad);
-		D::BuildPicture(carried[i], {x, top, x + icon, top + icon});
+		const D::Box cell{x, top, x + icon, top + icon};
+		D::BuildPicture(carried[i], cell);
+		if (i < static_cast<int>(ids.size())) cells.push_back({cell, unit, ids[i]});
 	}
 	if (!note.empty()) D::Text(note, box.x0 + pad, box.y0 + pad, fs, REFUSED);
 }
