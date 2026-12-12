@@ -175,7 +175,7 @@ private:
 			const auto count = grouped || t.units.size() > 1 ? Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span>", n, static_cast<int>(t.units.size())) : std::string();
 			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + count + Face(t)
 				+ Fmt("<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp%d\"></div></div><div class=\"ss-bar sh\" id=\"ss-shw%d\">"
-					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div><div class=\"ss-nm\">%s</div></div>", n, n, n, title.c_str());
+					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div><div class=\"ss-nm\">%s</div><span class=\"ss-bdg\" id=\"ss-b%d\"></span></div>", n, n, n, title.c_str(), n);
 		}
 		if (tiles.size() > static_cast<size_t>(TILES)) rml += all ? std::string("<div class=\"ss-more\" id=\"ss-more\">less</div>")
 			: Fmt("<div class=\"ss-more\" id=\"ss-more\">+%d</div>", static_cast<int>(tiles.size() - Shown()));
@@ -249,7 +249,23 @@ private:
 		HudKit::Text("ss-sum", Fmt("units<span>%d</span>types<span>%d</span>health<span>%d</span>", static_cast<int>(all.size()), static_cast<int>(kinds.size()),
 			Whole(whole.health)) + (whole.shieldMost > 0.0f ? Fmt("shield<span>%d</span>", Whole(whole.shield)) : std::string()));
 		Fills(whole, "ss-hp", "ss-shwrap", "ss-sh");
-		for (size_t i = 0; i < Shown(); ++i) Fills(Sum(tiles[i].units), Id("ss-hp", i), Id("ss-shw", i), Id("ss-sh", i));
+		for (size_t i = 0; i < Shown(); ++i) {
+			Fills(Sum(tiles[i].units), Id("ss-hp", i), Id("ss-shw", i), Id("ss-sh", i));
+			HudKit::Text(Id("ss-b", i), Badge(tiles[i]));
+		}
+	}
+	// UI-T9: a tile's badge: low fuel first, else idle (a mobile unit with nothing queued); empty when neither
+	std::string Badge(const Tile& t) const {
+		constexpr float LOW = 0.19f;         // DESIGN (2026-11-10): the measured low-fuel fraction, as the unit bar uses
+		bool idle = !t.units.empty(), low = false;
+		for (const int u: t.units) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr) { idle = false; continue; }
+			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f)
+				low = low || std::clamp(U::Rule(u, "spc_fuel").value_or(tank) / tank, 0.0f, 1.0f) < d->Number("spc_fuel_low_fraction").value_or(LOW);
+			idle = idle && d->canMove && !d->factory && U::Orders(L, u, 1).empty();
+		}
+		return low ? "low fuel" : idle ? "idle" : std::string();
 	}
 
 	static float Left() {                            // dp: centred, but never over the rings
