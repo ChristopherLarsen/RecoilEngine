@@ -83,6 +83,7 @@ const char* KindName(SH::Kind k) {
 		case SH::Kind::Personal: return "personal";
 		case SH::Kind::Transport: return "transport";
 		case SH::Kind::AntiArtillery: return "anti_artillery";
+		case SH::Kind::Czar: return "czar";
 		case SH::Kind::Other: break;
 	}
 	return "other";
@@ -468,7 +469,7 @@ private:
 			num(static_cast<float>(n.unit));
 			for (const float v : n.p) num(v);
 			num(n.amount);
-			if (state.Find(n.unit) == nullptr || state.defs[n.def].kind != SH::Kind::Personal || n.weapon != NONE) num(static_cast<float>(n.weapon));
+			if (state.Find(n.unit) == nullptr || (state.defs[n.def].kind != SH::Kind::Personal && state.defs[n.def].kind != SH::Kind::Czar) || n.weapon != NONE) num(static_cast<float>(n.weapon));
 		} else if (n.kind == K::MsgState || n.kind == K::MsgGone) {
 			const bool gone = n.kind == K::MsgGone;
 			const SH::ShieldDef& d = state.defs[n.def];

@@ -53,6 +53,7 @@ Kind KindOf(const std::string& name) {
 	if (name == "personal") return Kind::Personal;
 	if (name == "transport") return Kind::Transport;
 	if (name == "anti_artillery") return Kind::AntiArtillery;
+	if (name == "czar") return Kind::Czar;
 	return Kind::Other;
 }
 
@@ -384,6 +385,12 @@ float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step, con
 	LogHit(state, s, step, took, mid);
 	SendHit(state, s, step, took, mid, NONE);
 	return excess;
+}
+
+CzarImpact CzarImpactOf(float dirY) {
+	if (dirY > 1.0f) return CzarImpact::Top;
+	if (dirY < -1.0f) return CzarImpact::Bottom;
+	return CzarImpact::Side;
 }
 
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {

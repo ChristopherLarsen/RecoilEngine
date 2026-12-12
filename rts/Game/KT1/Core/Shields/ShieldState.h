@@ -22,7 +22,7 @@ namespace KT1::Core::Shields {
 
 constexpr int32_t NONE = -1;
 
-enum class Kind : uint8_t { Bubble, Personal, Transport, AntiArtillery, Other };
+enum class Kind : uint8_t { Bubble, Personal, Transport, AntiArtillery, Czar, Other };
 Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
 
 // why a shield went down (the log's reason; "off" also when switched off)
@@ -183,6 +183,10 @@ float TopUp(ShieldState& state, int32_t unit, float amount, int32_t step);   // 
 
 // a personal shield's hit at UnitPreDamaged (CMB-011 R1, R2): returns the excess that reaches the owner
 float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step, const float* mid = nullptr);
+
+// a czar shield's impact: the top or bottom mesh when the impact vector's y passes 1 in magnitude, else the side mesh
+enum class CzarImpact : uint8_t { Side, Top, Bottom };
+CzarImpact CzarImpactOf(float dirY);
 
 // one step of a shield's state (CMB-009 R2, R4, R6, R7, R8, R10), from GameFrame's walk
 struct StepInputs {
