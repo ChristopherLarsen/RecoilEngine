@@ -181,6 +181,10 @@ void CPlayer::StartControllingUnit()
 		if (newControlleeUnit == nullptr || newControlleeUnit->weapons.empty())
 			return;
 
+		// KT1 (recheck 01-017): the selection may be stale (a captured unit); recheck control now, as GiveCommandNet does
+		if (!CanControlTeam(newControlleeUnit->team))
+			return;
+
 		if (newControlleeUnit->fpsControlPlayer != nullptr) {
 			if (this->playerNum == gu->myPlayerNum) {
 				LOG_L(L_WARNING,
