@@ -361,7 +361,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.loco = LocoOf(D.Str("a_loco", "fixed"), out.submarine);
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
-	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.feet = in.List("foot");
+	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");
 	U.rotors = in.List("rotor"); U.jets = in.List("jet"); U.fans = in.List("fan");
 	U.rotSpun.assign(U.rotors.size(), 0); U.rotSet.assign(U.rotors.size(), 0);
 	U.jetSpun.assign(U.jets.size(), 0); U.jetSet.assign(U.jets.size(), 0);
@@ -398,6 +398,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.feet.resize(U.legs.size(), -1);
 	for (int j = 0; j < legs; ++j) U.legOff.push_back(LegOffset(j, legs));
 	U.legAng.assign(U.legs.size(), 0);
+	U.plantHip.assign(U.legs.size(), 0); U.kneeAng.assign(U.legs.size(), 0);
 	U.bobMul = GaitOf(legs).bob;
 	U.vmax = D.Num("vmax", 0);
 	U.wr = D.Num("wr", 1);
@@ -411,6 +412,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.cap = D.Num("band_cap", Band(band, CAP[0], CAP[1], CAP[2]));
 	U.rockAmp = Band(band, ROCK[0], ROCK[1], ROCK[2]);
 	U.h = D.Num("h", 4);                                                 // PLACEHOLDER: anim.lua's default height, elmos
+	U.plantFall = D.Num("plant_fall", 0);                                // MaxFootFall, elmos (0: the foot)
 	U.hoverH = D.Num("hover_h", 0.5f);                                   // PLACEHOLDER: loco.lua's default
 	U.spin = D.Is1("a_spin");
 	U.pfwd = D.Is1("a_pfwd");

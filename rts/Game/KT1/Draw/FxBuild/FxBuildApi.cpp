@@ -19,4 +19,8 @@ void Hit(float x, float y, float z, int32_t weaponDef) {
 	if (System* s = System::Running()) s->Push(HitAsk{{x, y, z}, weaponDef});
 }
 
+void FootShake(float x, float y, float z, float reach, float strength, float time) {
+	if (System* s = System::Running()) s->Push(FootShakeAsk{{x, y, z}, reach, strength, time});
+}
+
 } // namespace KT1::FxBuild

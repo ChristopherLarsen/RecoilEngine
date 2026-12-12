@@ -14,7 +14,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
 namespace {
-constexpr uint32_t VERSION = 2;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4)
+constexpr uint32_t VERSION = 3;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4; 3: the UnitAnim record carries plantHip/kneeAng, 03-051)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {

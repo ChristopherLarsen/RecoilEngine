@@ -64,6 +64,10 @@ CKT1UnitScript::~CKT1UnitScript() {
 void CKT1UnitScript::RestoreModel() {
 	if (unit == nullptr) return;
 	definition = &DefinitionFor(*unit->unitDef);
+	if (state) {   // knees and plantFall are derived from the definition, not saved with the unit state
+		state->unit.knees = definition->unit.knees;
+		state->unit.plantFall = definition->unit.plantFall;
+	}
 	Bind();
 }
 
@@ -171,7 +175,7 @@ void CKT1UnitScript::Tick(int f) {
 	pose.size = d.size;
 	U.sleeping = false;
 	pose.Sense(U, unit, f);
-	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, s.lockMotion, d.submarine);
+	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine);
 	Crawlers();
 	WorkTick(f);
 	AimPose(f);

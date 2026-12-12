@@ -296,6 +296,9 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.ambient = AmbientKindOf(Value(p, "eco_code"), Find(p, "spc_jam_radius") != nullptr);
 	out.buildSlot = synced.buildSlot;
 	ReadMoveDesc(Value(p, "pm_desc"), out);
+	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);
+	out.footShakeMax = NumberOr(Value(p, "kt1_footfall_shake_max"), 0.0f);
+	out.footShakeTimeS = NumberOr(Value(p, "kt1_footfall_shake_time"), 0.0f);
 	return out;
 }
 

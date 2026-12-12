@@ -98,6 +98,7 @@ void System::HandleAsks(const DrawContext& ctx, const CriteriaEnv& env) {
 		if (const auto* death = std::get_if<Fx::CritDeath>(&ask)) HandleDeath(ctx, *death, env);
 		else if (const auto* gone = std::get_if<Fx::FogDeath>(&ask)) HandleFogDeath(ctx, *gone);
 		else if (const auto* hit = std::get_if<HitAsk>(&ask)) HandleHit(ctx, *hit, env);
+		else if (const auto* shake = std::get_if<FootShakeAsk>(&ask)) HandleFootShake(*shake, env);
 	}
 }
 
@@ -116,6 +117,12 @@ void System::HandleHit(const DrawContext& ctx, const HitAsk& hit, const Criteria
 	const auto* weapons = ctx.view.Snapshots<Fx::WeaponFx>();
 	const Fx::WeaponFx* weapon = (weapons != nullptr && hit.weaponDef >= 0) ? weapons->Current(hit.weaponDef) : nullptr;
 	OnHit(criteria, config.criteria, config.shake, hit.pos, weapon, env, clock.now);
+}
+
+// no sight gate: the shake's falloff with distance does it (the shake switch is AddShake's)
+void System::HandleFootShake(const FootShakeAsk& ask, const CriteriaEnv& env) {
+	if (!criteriaOn) return;
+	AddShake(criteria, env, ask.pos, ask.reach, ask.strength, ask.time, clock.now);
 }
 
 void System::HandleFogDeath(const DrawContext& ctx, const Fx::FogDeath& e) {

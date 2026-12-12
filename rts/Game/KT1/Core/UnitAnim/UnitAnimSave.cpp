@@ -94,9 +94,10 @@ void Put(Writer& w, const UnitState& u) {
 	w.F32(u.phase); w.F32(u.cycle); w.F32(u.rate); w.F32(u.sl); w.F32(u.sr); w.F32(u.pitch); w.F32(u.roll); w.F32(u.rollSent);
 	w.F32(u.pitchSent);
 	w.Bool(u.tiltSet); w.F32(u.tiltX); w.F32(u.tiltZ); w.F32(u.tiltH); w.F32(u.tiltP); w.F32(u.tiltR);
+	Put(w, u.plantHip); Put(w, u.kneeAng);   // version 9: appended at the record's end (03-051)
 }
 
-bool Get(Reader& r, UnitState& u) {
+bool Get(Reader& r, UnitState& u, uint32_t version) {
 	u.loco = r.I32(); u.body = r.I32();
 	u.spin = r.Bool(); u.dust = r.Bool(); u.quiet = r.Bool(); u.canIdle = r.Bool(); u.slowIdle = r.Bool();
 	u.air = r.Bool(); u.pfwd = r.Bool(); u.wings = r.Bool();
@@ -132,6 +133,11 @@ bool Get(Reader& r, UnitState& u) {
 	u.phase = r.F32(); u.cycle = r.F32(); u.rate = r.F32(); u.sl = r.F32(); u.sr = r.F32(); u.pitch = r.F32(); u.roll = r.F32();
 	u.rollSent = r.F32(); u.pitchSent = r.F32();
 	u.tiltSet = r.Bool(); u.tiltX = r.F32(); u.tiltZ = r.F32(); u.tiltH = r.F32(); u.tiltP = r.F32(); u.tiltR = r.F32();
+	if (version >= 9) {   // the foot-plant rolls (03-051); older records restart them at rest
+		if (!Get(r, u.plantHip) || !Get(r, u.kneeAng)) return false;
+	} else {
+		u.plantHip.assign(u.legs.size(), 0.0f); u.kneeAng.assign(u.legs.size(), 0.0f);
+	}
 	if (!r.Ok()) return false;
 	// what Add and the tick always make: kinds in range, one entry per piece in every per-piece list, counts not negative
 	if (u.loco < 0 || u.loco >= N_LOCO || u.body < 0 || u.body >= N_BODY || u.layer < 0 || u.layer >= N_LAYER) return false;
@@ -140,6 +146,7 @@ bool Get(Reader& r, UnitState& u) {
 	if (u.fanSpun.size() != u.fans.size() || u.fanSet.size() != u.fans.size()) return false;
 	if (u.wside.size() != u.wheels.size() || u.wang.size() != u.wheels.size()) return false;
 	if (u.legOff.size() != u.legs.size() || u.legAng.size() != u.legs.size()) return false;
+	if (u.plantHip.size() != u.legs.size() || u.kneeAng.size() != u.legs.size()) return false;
 	return u.idleTicks >= 0 && u.wakeTick >= 0 && u.wakes >= 0 && u.bubbles >= 0;
 }
 
@@ -345,7 +352,7 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 		const int32_t id = r.I32();
 		if (!r.Ok() || id < 0 || id >= idLimit || (i > 0 && id <= got.ids[i - 1])) return false;   // ascending, each once
 		got.ids[i] = id;
-		if (!Get(r, got.units[i])) return false;
+		if (!Get(r, got.units[i], version)) return false;
 	}
 	if (version >= 2) {   // DESIGN: the save version that added the ram looks
 		if (!GetLooks(r, MIN_RAM_BYTES, idLimit, got.ramIds, got.rams)) return false;

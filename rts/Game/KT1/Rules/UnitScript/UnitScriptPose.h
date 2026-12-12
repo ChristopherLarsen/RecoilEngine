@@ -10,8 +10,10 @@
 #include <cmath>
 
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitScript/FootPlant.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
@@ -108,6 +110,16 @@ struct Pose {
 		last = speed; set = 1;
 	}
 
+	// a piece's emit point in the world (Rules/FxEvents/FxEventsPublishWork.cpp PiecePos); false: no such piece
+	static bool PiecePos(const CUnit* u, int p, Core::UnitScript::FootPoint& out) {
+		if (u == nullptr || p < 0 || p >= static_cast<int>(u->localModel.pieces.size())) return false;
+		float3 pos, dir;
+		if (!u->localModel.pieces[p].GetEmitDirPos(pos, dir)) return false;
+		const float3 w = u->GetObjectSpacePos(pos);
+		out = {w.x, w.y, w.z};
+		return true;
+	}
+
 	// pm/loco.lua Tick, the parts an engine unit has (Turn(p, axis, dest, speed) in Lua is S->Turn(p, axis, speed, dest))
 	// KT1 lint: allow function-size one ported block, scripts/pm/loco.lua Tick
 	// a carried walker folds its legs under it; set down, it unfolds them slowly. True while carried
@@ -124,7 +136,7 @@ struct Pose {
 		return carried;
 	}
 
-	void Loco(UnitState& U, CUnitScript* S, bool lock, bool submarine) {
+	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine) {
 		const float dt = U.dt;
 		U.t += dt;
 		const bool moving = math::fabs(U.vs) > 0.3f;   // DESIGN: animation tuning of scripts/pm/loco.lua
@@ -151,9 +163,38 @@ struct Pose {
 			} else {
 				float bobAmp = 0;
 				if (rate != 0) {
+					if (U.plantHip.size() != U.legs.size()) U.plantHip.assign(U.legs.size(), 0.0f);
+					if (U.kneeAng.size() != U.legs.size()) U.kneeAng.assign(U.legs.size(), 0.0f);
 					for (size_t i = 0; i < U.legs.size(); ++i) {
 						const float ph = LuaMod(U.phase + U.legOff[i], 1.0f);
-						const float a = math::sin(ph * TAU) * U.swing;
+						float a = math::sin(ph * TAU) * U.swing;
+						// foot planting, on the gait angle: a leg with a knee (and a foot) plants on land. The solver's
+						// rolls are residuals from the sampled pose, which already carries last tick's plant (Turn
+						// targets persist), so they accumulate: plantHip rides on the gait target, kneeAng is the knee
+						// destination. An unplanted leg (not land, no knee, no sample) decays both back to rest.
+						// StraightLegs is effectively always true in the original.
+						const bool hasKnee = i < U.knees.size() && U.knees[i] >= 0 && i < U.feet.size() && U.feet[i] >= 0;
+						bool planted = false;
+						if (U.land && hasKnee) {
+							Core::UnitScript::FootPoint hip, knee, foot;
+							if (PiecePos(u, U.legs[i], hip) && PiecePos(u, U.knees[i], knee) && PiecePos(u, U.feet[i], foot)) {
+								const float groundY = (float)CGround::GetHeightReal(foot.x, foot.z, true);
+								const float fx = math::sin(U.hd), fz = math::cos(U.hd);
+								const Core::UnitScript::FootPlantDelta plant =
+									Core::UnitScript::FootPlant(hip, knee, foot, groundY, U.plantFall, true, fx, fz);
+								U.plantHip[i] += plant.hipDelta;
+								U.kneeAng[i] += plant.kneeDelta;
+								a += U.plantHip[i];
+								S->Turn(U.knees[i], 0, (float)std::max(1.0f, math::fabs(plant.kneeDelta) / dt * 1.5f), (float)U.kneeAng[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
+								planted = true;
+							}
+						}
+						if (!planted) {
+							const float wasKnee = U.kneeAng[i];
+							U.plantHip[i] = 0.0f; U.kneeAng[i] = 0.0f;
+							if (hasKnee && wasKnee != 0.0f)
+								S->Turn(U.knees[i], 0, (float)std::max(1.0f, math::fabs(wasKnee) / dt * 1.5f), 0.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
+						}
 						S->Turn(U.legs[i], 0, (float)std::max(1.0f, math::fabs(a - U.legAng[i]) / dt * 1.2f), (float)a);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						U.legAng[i] = a;
 						if (i < U.feet.size() && U.feet[i] >= 0) {

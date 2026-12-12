@@ -154,8 +154,8 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 		KT1_CHECK(!old6.radars.back().scriptWake && !old6.rams.front().orderedWake);
 		KT1_CHECK(old6.radars.back().s.at == DA_MAST_UP && old6.radars.back().s.wait == DW_MOVE);
 	}
-	KT1_CHECK(restore(5, v6, refused) == "UnitAnim: save version 5, this engine reads 6 through 8");
-	KT1_CHECK(restore(9, v8, refused) == "UnitAnim: save version 9, this engine reads 6 through 8");
+	KT1_CHECK(restore(5, v6, refused) == "UnitAnim: save version 5, this engine reads 6 through 9");
+	KT1_CHECK(restore(10, v8, refused) == "UnitAnim: save version 10, this engine reads 6 through 9");
 	KT1_CHECK(restore(6, v6 + "x", refused) == "UnitAnim: its chunk did not read back");
 
 	Sim resumed;

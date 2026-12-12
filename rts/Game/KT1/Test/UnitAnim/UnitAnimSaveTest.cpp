@@ -49,7 +49,7 @@ UnitState Copter() {
 	u.wingL = 10; u.wingR = 11; u.vmax = 4.5f; u.washAgl = 80;
 	u.tilt = true; u.tiltWant = 90; u.tiltDeg = 45; u.tiltDegSet = true; u.tiltStill = false;
 	u.layer = Y_AIR; u.inAir = true; u.land = false; u.agl = 120; u.liftSpin = 0.875f;
-	u.legs = {20}; u.legOff = {0.5f}; u.legAng = {-0.25f}; u.feet = {21, -1};
+	u.legs = {20}; u.legOff = {0.5f}; u.legAng = {-0.25f}; u.plantHip = {0.125f}; u.kneeAng = {-0.375f}; u.feet = {21, -1};
 	u.wakeAt = std::numeric_limits<int>::max();
 	return u;
 }

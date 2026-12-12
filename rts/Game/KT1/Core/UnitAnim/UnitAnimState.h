@@ -57,8 +57,9 @@ struct UnitState {
 	bool tilt = false; float tiltWant = 0, tiltDeg = 0; bool tiltDegSet = false, tiltStill = true;   // descriptor tilt=x:<deg>
 	int layer = Y_LAND, wakes = 0, bubbles = 0;      // probes trail.wakes, trail.bubbles
 	int base = -1;
-	std::vector<int> wheels, legs, feet;
-	std::vector<float> wside, wang, legOff, legAng;
+	std::vector<int> wheels, legs, knees, feet;
+	float plantFall = 0;   // descriptor plant_fall, elmos (derived like legs, not saved: re-read from the definition)
+	std::vector<float> wside, wang, legOff, legAng, plantHip, kneeAng;   // plantHip/kneeAng: accumulated foot-plant rolls per leg
 	float stride = 1, wr = 1, swing = 0, lift = 0, bob = 0, h = 4, bobMul = 1, cap = 0, bankRate = 1;   // PLACEHOLDER: value for a descriptor that gives none
 	std::vector<Weapon> W;                     // by weapon number (1-based in Lua; index n-1)
 	// state
