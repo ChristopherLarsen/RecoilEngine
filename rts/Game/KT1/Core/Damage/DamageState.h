@@ -50,10 +50,6 @@ struct WeaponRules {
 	float childWeaveMu = 0;        // customParams.split_child_weave
 	float childWeaveFrequency = 0;
 	float selfDestructS = -1;      // below 0: none
-	int32_t childWeaponDef = NONE; // burst_fragments: customParams.child_weapon, else the weapon itself
-	int32_t childCount = 0;        // burst_fragments: customParams.child_count
-	float childScatterElmos = 0;   // burst_fragments: customParams.child_scatter (map units) in elmos
-	bool childZigzag = false;      // customParams.child_zigzag is "1": this weapon's projectiles zigzag as children
 };
 
 // per unit def
@@ -163,16 +159,6 @@ public:
 	virtual ProjectileAim Aim(int32_t projectile) = 0;
 	// Spring.SpawnProjectile with the parent's weapon, place, velocity, owner and team; NONE: refused
 	virtual int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&velocity)[3], int32_t owner, int32_t team) = 0;
-	// a burst's children at pos with the parent's velocity, fanned and scattered by the engine world; the spawned ids go to out.
-	// The default loops SpawnChild (no fan, no scatter), so a fake that never bursts still compiles and behaves.
-	virtual void SpawnFan(int32_t weaponDef, const float (&pos)[3], const float (&velocity)[3], int32_t owner, int32_t team, int32_t count,
-		float scatterElmos, std::vector<int32_t>& out) {
-		(void)scatterElmos;
-		for (int32_t i = 0; i < count; ++i) {
-			const int32_t id = SpawnChild(weaponDef, pos, velocity, owner, team);
-			if (id != NONE) out.push_back(id);
-		}
-	}
 	virtual void SetAim(int32_t projectile, const ProjectileAim& aim) = 0;   // the engine target and the flight's (projectiles)
 	// the guided flight's weave (GG.CmbProjectiles.flights: zig in elmos, redraw every n steps); false: no flight
 	virtual bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) = 0;
@@ -234,9 +220,6 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 	int32_t attacker, int32_t step);
 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef);
-// Explosion of a burst_fragments parent (07-019): once only, never against an air unit; returns the children spawned
-int32_t ChildImpact(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t weaponDef, const float (&pos)[3], int32_t owner,
-	bool airHit, int32_t step, World& world);
 // check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would
 void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step);
 void ProjectileDestroyed(DamageState& state, int32_t projectile);
