@@ -103,10 +103,15 @@ int32_t EngineWorld::AllyTeam(int32_t unit) {
 }
 float EngineWorld::Radius(int32_t unit) { return UnitOf(unit)->radius; }
 float EngineWorld::Heading(int32_t unit) { return static_cast<float>(UnitOf(unit)->heading); }
-void EngineWorld::SizeBox(int32_t unit, float& x, float& z) {
-	const float3& s = UnitOf(unit)->collisionVolume.GetScales();
-	x = s.x;
-	z = s.z;
+void EngineWorld::UnitBox(int32_t unit, float& sx, float& sy, float& sz, float& cy, float& cz) {
+	const CUnit* u = UnitOf(unit);
+	const float3& s = u->collisionVolume.GetScales();
+	const float3& o = u->collisionVolume.GetOffsets();
+	sx = s.x;
+	sy = s.y;
+	sz = s.z;
+	cy = u->relMidPos.y + o.y;   // centre offset from pos: mid position plus volume offset
+	cz = u->relMidPos.z + o.z;
 }
 bool EngineWorld::Passable(int32_t unit) {
 	const CUnit* u = UnitOf(unit);

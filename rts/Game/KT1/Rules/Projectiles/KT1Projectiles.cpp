@@ -8,7 +8,8 @@
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, spread, speed,
-//             steer_from, aims_at, ground_point_spread, ground_point_margin
+//             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
+//             (the aliases over the old names)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Projectiles/ProjectileState.h
 // Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
@@ -84,7 +85,7 @@ public:
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
 		shotVariance = cfg.GetFloat("shot_variance", SHOT_VARIANCE);
 		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),
-			cfg.GetFloat("ground_point_spread_unit", 0), cfg.GetFloat("ground_point_spread_ground", 0),
+			cfg.GetFloat("ground_point_spread_unit", 0.83f), cfg.GetFloat("ground_point_spread_ground", 0),
 			cfg.GetFloat("zero_turn_rate_steer_tick", 0), cfg.GetFloat("shell_gravity", 0), cfg.GetFloat("high_arc_elevation", 0)});
 		v.hasTorpDrop = cfg.KeyExists("entry_stop_ticks");
 		v.entryStopTicks = cfg.GetFloat("entry_stop_ticks", 0);
@@ -188,8 +189,8 @@ private:
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.spread = ParamNumber(cp, "spread", 0) * mu;
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
-			s.groundSpread = ParamNumber(cp, "ground_point_spread", NONE);
-			s.groundMargin = ParamNumber(cp, "ground_point_margin", NONE);
+			s.groundSpread = ParamNumber(cp, "ground_point_fuzziness", ParamNumber(cp, "ground_point_spread", NONE));
+			s.groundMargin = ParamNumber(cp, "ground_point_offset", ParamNumber(cp, "ground_point_margin", NONE));
 			s.gravity = wd->myGravity;
 			if (s.steer && !s.water && wd->weaponacceleration > 0 && s.speed < wd->projectilespeed) {   // port 07-036
 				s.top = wd->projectilespeed;

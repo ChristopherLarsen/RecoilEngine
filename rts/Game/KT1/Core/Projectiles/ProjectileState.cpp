@@ -68,27 +68,30 @@ void ProjectileState::EndPass(int32_t pro, World& world) {
 	for (const int32_t u : e.list) { Less(passes, u); Refresh(u, world); }
 }
 
-// GroundPoint (CMB-005 v3 R6): the draws in the Lua's order
+// GroundPoint (CMB-005 v3 R6): the one-shot snapshot, the draws in X, Y, Z order (port 07-021)
 std::optional<V3> ProjectileState::GroundPoint(const Spec& w, const Flight& f, World& world) {
 	const float margin = w.groundMargin >= 0 ? w.groundMargin * values.elmosPerMu : values.groundPointMargin * values.elmosPerMu;
 	if (f.unit != NONE) {
 		V3 p;
-		if (!world.UnitMid(f.unit, p)) return std::nullopt;
+		if (!world.UnitPosition(f.unit, p)) return std::nullopt;
 		const float spread = w.groundSpread >= 0 ? w.groundSpread : values.groundPointSpreadUnit;
-		float sx = 0, sz = 0;
-		world.SizeBox(f.unit, sx, sz);
-		const float hx = sx / 2 + margin, hz = sz / 2 + margin;   // DESIGN: half the full widths
-		const float ox = Signed(world) * hx * spread;
-		const float oz = Signed(world) * hz * spread;
+		float sx = 0, sy = 0, sz = 0, cy = 0, cz = 0;
+		world.UnitBox(f.unit, sx, sy, sz, cy, cz);
+		if (cy < 0) { sy = sy + cy; cy = 0; }   // no aim below the surface part of the hitbox
+		sx = sx + margin;
+		sz = sz + margin;
+		const float dx = sx * (world.Random() - 0.5f) * spread;
+		const float dy = (sy + margin) * (world.Random() - 0.5f) * spread + sy / 2 + cy;
+		const float dz = sz * (world.Random() - 0.5f) * spread + cz;
 		const float a = world.Heading(f.unit) / 32768 * trig.pi;   // DESIGN: engine headings, half a turn is 32768
 		const float ca = trig.cos(a), sa = trig.sin(a);
-		return V3{p.x + ox * ca + oz * sa, p.y, p.z - ox * sa + oz * ca};
+		return V3{p.x + dx * ca + dz * sa, p.y + dy, p.z - dx * sa + dz * ca};
 	}
 	if (!f.aim) return std::nullopt;
 	const float spread = w.groundSpread >= 0 ? w.groundSpread : values.groundPointSpreadGround;
-	const float x = f.aim->x + Signed(world) * margin * spread;
-	const float z = f.aim->z + Signed(world) * margin * spread;
-	return V3{x, f.aim->y, z};
+	const float x = f.aim->x + (world.Random() - 0.5f) * spread * (1 + margin);
+	const float z = f.aim->z + (world.Random() - 0.5f) * spread * (1 + margin);
+	return V3{x, world.Ground(x, z), z};
 }
 
 // TargetPos: with `from` (a steered projectile) a unit target is led (CMB-005 v2 R1)

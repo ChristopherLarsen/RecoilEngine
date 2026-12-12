@@ -13,7 +13,11 @@
 namespace {
 using namespace KT1::Core::Projectiles;
 
-struct U { V3 pos, vel; int32_t ally = 0; bool collides = true; bool dead = false; };
+struct U {
+	V3 pos, vel; int32_t ally = 0; bool collides = true; bool dead = false;
+	float sx = 20, sy = 12, sz = 40, cy = 0, cz = 0;   // the UnitBox the fake reports
+	float heading = 0;
+};
 struct S { V3 pos, vel; ShotTarget target; float gravity = 0; };
 
 class Field final : public World {
@@ -22,6 +26,7 @@ public:
 	std::map<int32_t, S> shots;
 	std::vector<float> draws;      // what Random gives, in order; then 0.5
 	size_t drawn = 0;
+	float groundHeight = -1000;    // what Ground gives
 	bool ShotPosition(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].pos; return true; }
 	bool ShotVelocity(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].vel; return true; }
 	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; }
@@ -34,13 +39,17 @@ public:
 	bool UnitVelocity(int32_t u, V3& v) override { v = units[u].vel; return true; }
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	float Radius(int32_t) override { return 8; }
-	float Heading(int32_t) override { return 0; }
-	void SizeBox(int32_t, float& x, float& z) override { x = 20; z = 40; }
+	float Heading(int32_t u) override { return units.count(u) ? units[u].heading : 0; }
+	void UnitBox(int32_t u, float& sx, float& sy, float& sz, float& cy, float& cz) override {
+		if (!units.count(u)) { sx = 20; sy = 12; sz = 40; cy = 0; cz = 0; return; }
+		const U& t = units[u];
+		sx = t.sx; sy = t.sy; sz = t.sz; cy = t.cy; cz = t.cz;
+	}
 	bool Passable(int32_t) override { return true; }
 	void UnitsInCylinder(float, float, float, std::vector<int32_t>& out) override { out.clear(); for (const auto& kv : units) out.push_back(kv.first); }
 	bool Collides(int32_t u) override { return units[u].collides; }
 	void SetCollides(int32_t u, bool on) override { units[u].collides = on; }
-	float Ground(float, float) override { return -1000; }
+	float Ground(float, float) override { return groundHeight; }
 	float Random() override { return drawn < draws.size() ? draws[drawn++] : 0.5f; }
 };
 
@@ -141,14 +150,14 @@ KT1_CASE("PRJ-SHELL", "CMB-014: along then across drawn, the shell gravity set a
 	KT1_CHECK(std::fabs(w.shots[10].vel.y - vy - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
 }
 
-KT1_CASE("PRJ-POINT-TORP", "CMB-005 v3 R6: one ground point from two draws; CMB-022 v2 R8: straight to the water, then the entry stop") {
+KT1_CASE("PRJ-POINT-TORP", "CMB-005 v3 R6: one ground point from three draws; CMB-022 v2 R8: straight to the water, then the entry stop") {
 	ProjectileState s = Make();
 	Field w;
 	w.units[2] = {{400, 5, 0}, {1, 0, 0}, 1};
 	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
-	w.draws = {1.0f, 0.0f};
+	w.draws = {1.0f, 0.5f, 0.0f};
 	s.Created(10, 1, POINT, 1, w);
-	KT1_CHECK(s.flights[10].unit == NONE && s.flights[10].aim->x == 410 && s.flights[10].aim->z == -20);
+	KT1_CHECK(s.flights[10].unit == NONE && s.flights[10].aim->x == 410 && s.flights[10].aim->y == 11 && s.flights[10].aim->z == -20);
 	w.shots[11] = {{0, 20, 0}, {3, -4, 0}, {2, {}}};
 	s.Created(11, 1, TORPEDO, 1, w);
 	s.GameFrame(2, w);
@@ -159,6 +168,50 @@ KT1_CASE("PRJ-POINT-TORP", "CMB-005 v3 R6: one ground point from two draws; CMB-
 	s.GameFrame(6, w);   // one tick into a stop of two: half the air speed
 	const V3 v = w.shots[11].vel;
 	KT1_CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - 2.5f) < 1e-4f);
+}
+
+KT1_CASE("PRJ-GROUND-SNAPSHOT", "port 07-021: a unit ground point is a snapshot at launch; the unit moving after does not move the aim") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 0, 0}, {1, 0, 0}, 1};   // moving
+	w.units[2].sx = 20; w.units[2].sy = 12; w.units[2].sz = 40; w.units[2].cy = 0; w.units[2].cz = 0; w.units[2].heading = 0;
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {1.0f, 1.0f, 0.0f};
+	s.Created(10, 1, POINT, 1, w);
+	KT1_CHECK(w.drawn == 3 && s.flights[10].unit == NONE && s.flights[10].aim->x == 410 && s.flights[10].aim->y == 12 && s.flights[10].aim->z == -20);
+	const V3 aim = *s.flights[10].aim;
+	const V3 point = *s.flights[10].point;
+	w.units[2].pos = {4000, 0, 4000};
+	s.GameFrame(2, w);
+	s.GameFrame(3, w);
+	const Flight& f = s.flights[10];
+	KT1_CHECK(f.unit == NONE && !f.lost && f.aim->x == aim.x && f.aim->y == aim.y && f.aim->z == aim.z);
+	KT1_CHECK(f.point->x == point.x && f.point->y == point.y && f.point->z == point.z);
+}
+
+KT1_CASE("PRJ-GROUND-OFFSET-HEADING", "port 07-021: the offset widens the box, a negative Y offset is clamped and the point turns with the heading") {
+	ProjectileState s = Make();
+	s.specs[POINT].groundMargin = 0.325f;   // 2.6 elmos at 8 elmos a map unit; the spread is already 1
+	Field w;
+	w.units[2] = {{400, 10, 0}, {0, 0, 0}, 1};
+	w.units[2].sy = 12; w.units[2].cy = -4;   // clamped: sy 8, cy 0
+	w.units[2].heading = 16384;   // a quarter turn
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {1.0f, 0.5f, 0.5f};
+	s.Created(10, 1, POINT, 1, w);
+	KT1_CHECK(w.drawn == 3 && std::fabs(s.flights[10].aim->x - 400) < 1e-4f && s.flights[10].aim->y == 14 && std::fabs(s.flights[10].aim->z + 11.3f) < 1e-4f);
+}
+
+KT1_CASE("PRJ-GROUND-POINT-GROUND", "port 07-021: a ground aim is jittered in X and Z and put on the surface at the jittered place") {
+	ProjectileState s = Make();
+	s.specs[POINT].groundSpread = 0.52f;
+	s.specs[POINT].groundMargin = 0.325f;
+	Field w;
+	w.groundHeight = 4;
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {NONE, V3{100, 7, 200}}};
+	w.draws = {1.0f, 0.0f};
+	s.Created(10, 1, POINT, 1, w);
+	KT1_CHECK(w.drawn == 2 && s.flights[10].unit == NONE && std::fabs(s.flights[10].aim->x - 100.936f) < 1e-4f && s.flights[10].aim->y == 4 && std::fabs(s.flights[10].aim->z - 199.064f) < 1e-4f);
 }
 
 KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut chunk are refused") {

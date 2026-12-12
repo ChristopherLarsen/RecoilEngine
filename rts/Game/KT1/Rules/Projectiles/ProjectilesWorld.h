@@ -27,7 +27,7 @@ public:
 	int32_t AllyTeam(int32_t unit) override;
 	float Radius(int32_t unit) override;
 	float Heading(int32_t unit) override;
-	void SizeBox(int32_t unit, float& x, float& z) override;
+	void UnitBox(int32_t unit, float& sx, float& sy, float& sz, float& cy, float& cz) override;
 	bool Passable(int32_t unit) override;
 	// Spring.GetUnitsInCylinder for a synced full-read handle: the quad field's order, mid points within r, no fakes
 	void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) override;

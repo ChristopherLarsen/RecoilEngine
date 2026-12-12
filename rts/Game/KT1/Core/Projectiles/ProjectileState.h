@@ -112,7 +112,7 @@ public:
 	virtual int32_t AllyTeam(int32_t unit) = 0;
 	virtual float Radius(int32_t unit) = 0;
 	virtual float Heading(int32_t unit) = 0;
-	virtual void SizeBox(int32_t unit, float& x, float& z) = 0;   // the collision volume's full widths
+	virtual void UnitBox(int32_t unit, float& sx, float& sy, float& sz, float& cy, float& cz) = 0;   // full scales; centre offsets Y/Z from pos
 	virtual bool Passable(int32_t unit) = 0;                  // mobile and not a wall
 	virtual void UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) = 0;
 	virtual bool Collides(int32_t unit) = 0;                  // the projectile bit of its collidable state
