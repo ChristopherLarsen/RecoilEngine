@@ -10,6 +10,10 @@ KT1_CASE("GUARD-DRIVEN", "a run that sets its own speed keeps it") {
 	KT1_CHECK(!Driven({{"test_speed", "5"}, {"game_speed", "normal"}}));
 }
 
+KT1_CASE("GUARD-DISCONNECT-DELAY", "15-081: the disconnection delay drops a silent player at twice the delay, at least 90 s") {
+	KT1_CHECK(DropAfter("10") == 90 && DropAfter("30") == 90 && DropAfter("90") == 180 && !DropAfter("") && !DropAfter("45"));
+}
+
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {
 	KT1_CHECK(Allowance("none", "unlimited", 3) == 0 && Allowance("few", "", 3) == 3 && !Allowance("unlimited", "none", 3));
 	KT1_CHECK(Allowance("", "a few", 3) == 3 && Allowance("", "none", 3) == 0 && !Allowance("", "", 3));
