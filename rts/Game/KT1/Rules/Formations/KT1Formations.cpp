@@ -17,12 +17,14 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaParser.h"
@@ -75,9 +77,30 @@ F::Role RoleOf(const std::string& s) {
 	if (s == "artillery") return F::Role::Artillery;
 	return s == "support" ? F::Role::Support : F::Role::Other;
 }
+bool Bomber(const UnitDef& def) {
+	if (DefParams::Is(def, "bomber", "1")) return true;
+	const std::string code = DefParams::Text(def, "eco_code");
+	return code.find("-BOMB-") != std::string::npos || code.find("-HBOMB-") != std::string::npos;
+}
+std::optional<int32_t> TierOf(const UnitDef& def) {
+	for (const char* key : {"tier", "eco_tier", "techlevel"})
+		if (const auto n = DefParams::Num(def, key)) return static_cast<int32_t>(*n);
+	const std::string code = DefParams::Text(def, "eco_code");
+	if (code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') return code[1] - '0';
+	return std::nullopt;
+}
+// FRM-001 v10: gated-in air is normalised (Core::Formations::AirFootprint); all else keeps frm_footprint / xsize
 Num Footprint(const UnitDef& def) {
 	const std::string s = Custom(def, "frm_footprint");
-	return s.empty() ? static_cast<Num>(def.xsize) : std::strtof(s.c_str(), nullptr);
+	const Num fallback = s.empty() ? static_cast<Num>(def.xsize) : std::strtof(s.c_str(), nullptr);
+	if (!def.IsAirUnit()) return fallback;
+	const bool bomber = Bomber(def);
+	const bool gunship = !bomber && (DefParams::Is(def, "gunship", "1") || DefParams::Text(def, "eco_code").find("-AIR-GUN-") != std::string::npos);
+	const bool transport = DefParams::Is(def, "air_transport", "1") || def.IsTransportUnit() || def.transportCapacity > 0;
+	const std::optional<int32_t> tier = TierOf(def);
+	const bool excluded = (tier && *tier >= 4) || DefParams::Is(def, "icon_tier", "X") || def.speed <= 0 || def.IsBuildingUnit() || (transport && !gunship);
+	const int32_t tech = tier ? std::clamp(*tier, 1, 3) : 0;
+	return F::AirFootprint(bomber, gunship, tech, excluded, fallback);
 }
 // what a slot can be given
 bool Positional(int32_t cmd) { return cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == Core::Orders::CUSTOM_AMOVE; }

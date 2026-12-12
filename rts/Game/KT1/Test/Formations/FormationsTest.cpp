@@ -356,3 +356,33 @@ KT1_CASE("FRM-CORE-RINGPICK", "frm_guard_rings.lua: in id order each unit takes 
 	KT1_CHECK(out[3].place == 3 && out[3].dz == -16);
 	KT1_CHECK(out[4].place == -1);
 }
+
+KT1_CASE("FRM-AIR-FP", "FRM-001 v10: bomber 4.16, gunship 3.12, other air 2.08, capped by tech (T1 2.08, T2 3.12, T3 4.16)") {
+	// bases capped: bomber min(4.16, cap), gunship min(3.12, cap), fighter min(2.08, cap); no tech: the base
+	KT1_CHECK_EQ(AirFootprint(true, false, 1, false, 1), static_cast<Num>(2.08));
+	KT1_CHECK_EQ(AirFootprint(true, false, 2, false, 1), static_cast<Num>(3.12));
+	KT1_CHECK_EQ(AirFootprint(true, false, 3, false, 1), static_cast<Num>(4.16));
+	KT1_CHECK_EQ(AirFootprint(false, true, 1, false, 1), static_cast<Num>(2.08));
+	KT1_CHECK_EQ(AirFootprint(false, true, 3, false, 1), static_cast<Num>(3.12));
+	KT1_CHECK_EQ(AirFootprint(false, false, 3, false, 1), static_cast<Num>(2.08));
+	KT1_CHECK_EQ(AirFootprint(true, false, 0, false, 1), static_cast<Num>(4.16));
+}
+
+KT1_CASE("FRM-AIR-FP-EXCL", "FRM-001 v10 gate: excluded units keep their fallback; a transport gunship is not excluded") {
+	// excluded is the adapter's gate (experimental, transport that is no gunship, not air): the fallback comes back
+	KT1_CHECK_EQ(AirFootprint(true, false, 3, true, 5), static_cast<Num>(5));
+	KT1_CHECK_EQ(AirFootprint(false, false, 2, true, 5), static_cast<Num>(5));
+	KT1_CHECK_EQ(AirFootprint(false, false, 1, true, 5), static_cast<Num>(5));
+	KT1_CHECK_EQ(AirFootprint(false, true, 2, false, 5), static_cast<Num>(3.12));
+}
+
+KT1_CASE("FRM-AIR-FP-SLOT", "FRM-001 v10 on SF-FRM-1: a T3 bomber's 4.16 spaces slots 7.16 apart, a fighter's 2.08 only 5.08") {
+	// slot = footprint + spacing_extra 3
+	std::vector<Member> bombers = WithCats({Unit(1, Role::Front, 1), Unit(2, Role::Front, 1)});
+	for (Member& u: bombers) u.footprint = AirFootprint(true, false, 3, false, 1);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(bombers, Kind::Line, Sf1(), Sf1Width, s), static_cast<Num>(7.16));
+	std::vector<Member> fighters = WithCats({Unit(1, Role::Front, 2), Unit(2, Role::Front, 2)});
+	for (Member& u: fighters) u.footprint = AirFootprint(false, false, 3, false, 1);
+	KT1_CHECK_EQ(Slots(fighters, Kind::Line, Sf1(), Sf1Width, s), static_cast<Num>(5.08));
+}

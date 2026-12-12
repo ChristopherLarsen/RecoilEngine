@@ -16,6 +16,9 @@ constexpr Num TWO = 2;   // DESIGN: halving (a midpoint), as frm_layout.lua
 constexpr Num FACING_MIN = static_cast<Num>(1e-6);        // PARITY:frm_layout.lua L.Facing `l > 1e-6`
 constexpr Num CEIL_EPS = static_cast<Num>(1e-9);          // PARITY:frm_layout.lua L.Block `- 1e-9`
 constexpr Num KEY_FACING = 1000;                          // PARITY:frm_layout.lua L.Key facing to a thousandth
+constexpr Num AIR_SMALL = static_cast<Num>(2.08);         // FRM-001 v10: other air (and the T1 cap)
+constexpr Num AIR_MEDIUM = static_cast<Num>(3.12);        // FRM-001 v10: gunship (and the T2 cap)
+constexpr Num AIR_LARGE = static_cast<Num>(4.16);         // FRM-001 v10: bomber (and the T3 cap)
 
 // Lua 5.1 math.max(a, b) / math.min(a, b): the first unless the second is strictly beyond it
 Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }
@@ -100,6 +103,19 @@ Category CategoryOf(const Member& m) {
 }
 
 Num RowFootprint(const Member& m) { return LuaMax(1, std::floor(m.footprint + DetMath::HALF)); }
+
+// FRM-001 v10 (blueprints-units.lua PostProcessUnit): bombers 4, gunships 3, other air 2, capped by tech
+// (T1 2, T2 3, T3 4); an excluded unit (experimental, structure/pod, transport that is no gunship) keeps its own.
+Num AirFootprint(bool bomber, bool gunship, int32_t tech, bool excluded, Num fallback) {
+	if (excluded) return fallback;
+	const Num base = bomber ? AIR_LARGE : gunship ? AIR_MEDIUM : AIR_SMALL;
+	switch (tech) {
+		case 1: return LuaMin(base, AIR_SMALL);
+		case 2: return LuaMin(base, AIR_MEDIUM);
+		case 3: return LuaMin(base, AIR_LARGE);
+		default: return base;
+	}
+}
 
 Num RowStep(std::span<const StepPoint> t, Num f) {
 	if (f <= t[0].footprint) return t[0].step;

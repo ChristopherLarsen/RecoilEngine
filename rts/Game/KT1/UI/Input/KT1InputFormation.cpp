@@ -212,7 +212,24 @@ private:
 		m.def = d.id;
 		m.role = role == "front" ? F::Role::Front : role == "artillery" ? F::Role::Artillery : role == "support" ? F::Role::Support : F::Role::Other;
 		m.missile = d.Param("frm_missile") == "1";
-		m.footprint = d.Number("frm_footprint").value_or(static_cast<float>(Input::XSize(d.id)));
+		// FRM-001 v10: the preview mirrors the synced Formations footprint (KT1Formations.cpp)
+		const float fallback = d.Number("frm_footprint").value_or(static_cast<float>(Input::XSize(d.id)));
+		float footprint = fallback;
+		if (d.canFly) {
+			const std::string code = d.Param("eco_code");
+			const bool bomber = d.Param("bomber") == "1" || code.find("-BOMB-") != std::string::npos || code.find("-HBOMB-") != std::string::npos;
+			const bool gunship = !bomber && (d.Param("gunship") == "1" || code.find("-AIR-GUN-") != std::string::npos);
+			const bool transport = d.Param("air_transport") == "1" || d.transportCapacity > 0;
+			int32_t tier = 0;
+			bool hasTier = false;
+			for (const char* key : {"tier", "eco_tier", "techlevel"})
+				if (const auto n = d.Number(key)) { tier = static_cast<int32_t>(*n); hasTier = true; break; }
+			if (!hasTier && code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') { tier = code[1] - '0'; hasTier = true; }
+			const bool excluded = (hasTier && tier >= 4) || d.Param("icon_tier") == "X" || d.Structure() || (transport && !gunship);
+			const int32_t tech = hasTier ? std::clamp(tier, 1, 3) : 0;
+			footprint = F::AirFootprint(bomber, gunship, tech, excluded, fallback);
+		}
+		m.footprint = footprint;
 		m.speed = d.speed;
 		m.fly = d.canFly;
 		m.water = d.minWaterDepth >= 1.0f;
