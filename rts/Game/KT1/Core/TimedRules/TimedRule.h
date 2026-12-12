@@ -80,6 +80,22 @@ struct FootfallConfig {
 	}
 };
 
+// tread crushing of one tracked experimental (REQ CMB-017 v3): a moving unit's four contact points pulse damage
+// every pulse_s seconds; the points are the unit's corners (centre +/- heading and +/- perpendicular, each 0.8 x
+// the unit's radius: DESIGN, replacing the wheel bone positions)
+struct TreadCrushConfig {
+	std::string unit_code;
+	float amount = 0;                        // DESIGN: the data file gives the values (the default below is the roster)
+	float radius_mu = 0;                     // map units
+	float pulse_s = 0;                       // seconds between pulses; 0: the 3.15 s default (BuildDefs)
+	template<class S> void Describe(S& s) {
+		s.Field("unit_code", unit_code);
+		s.Field("amount", amount);
+		s.Field("radius_mu", radius_mu);
+		s.Field("pulse_s", pulse_s);
+	}
+};
+
 // an extra target class for units whose code holds a part
 struct ClassByCode {
 	std::string code_part;
@@ -126,6 +142,12 @@ struct TimedRulesConfig {
 		{"XRL0403", 2625.0f, 1.05f, 4},
 		{"XSL0401", 3675.0f, 1.05f, 2}};
 
+	// tread crushing (REQ CMB-017 v3): DESIGN values near the original (amount x1.05, radius 1.05 mu, pulse
+	// 0.52 s), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental
+	// armour immune, exactly four contact points (the corners, see TreadCrushConfig)
+	std::vector<TreadCrushConfig> treadCrushes = {
+		{"UEL0401", 420.0f, 1.26f, 0.52f}};
+
 	template<class S> void Describe(S& s) {
 		s.Field("elmos_per_mu", elmos_per_mu);
 		s.List("rows", rows, [](auto& o, TimedRow& item) { item.Describe(o); });
@@ -145,6 +167,7 @@ struct TimedRulesConfig {
 		s.Field("crush_query_pad", crush_query_pad);
 		s.Field("crush_move_threshold", crush_move_threshold);
 		s.List("footfalls", footfalls, [](auto& o, FootfallConfig& item) { item.Describe(o); });
+		s.List("tread_crushes", treadCrushes, [](auto& o, TreadCrushConfig& item) { item.Describe(o); });
 	}
 };
 
