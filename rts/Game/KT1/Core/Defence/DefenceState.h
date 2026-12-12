@@ -34,11 +34,17 @@ struct FlareWeapon {                 // per weapon def that spawns a lure flare
 	float damage = 205;
 };
 
+struct ChargeWeapon {                // per weapon def that spawns a decoy charge
+	float radius = 9.5f;             // elmos; DESIGN: near the original 9 (UEF)
+	int32_t deflect = 3;             // torpedoes it can deflect; the original cap, exact
+};
+
 struct Missile {
 	int32_t projectile = NONE; int32_t ally = NONE; float health = 0; MissileKind kind = MissileKind::Rocket;
 	bool redirected = false; int32_t killAt = NONE; int32_t launcher = NONE;   // a flare's delayed kill, by its launcher unit
 };
 struct Flare { int32_t projectile = NONE; int32_t ally = NONE; int32_t launcher = NONE; int32_t weaponDef = NONE; int32_t redirected = 0; };
+struct Charge { int32_t projectile = NONE; int32_t ally = NONE; int32_t launcher = NONE; int32_t weaponDef = NONE; int32_t deflected = 0; };
 struct Gun { int32_t weapon = 0; int32_t weaponDef = NONE; int32_t ready = 0; };   // weapon number from 1
 struct Defender { int32_t unit = NONE; std::vector<Gun> guns; };                    // guns ascending weapon number
 
@@ -47,8 +53,11 @@ struct DefenceState {
 	std::vector<bool> defends;            // by weapon def id
 	std::vector<FlareWeapon> flareWeapons;   // by weapon def id
 	std::vector<bool> isFlare;            // by weapon def id
+	std::vector<ChargeWeapon> chargeWeapons;   // by weapon def id
+	std::vector<bool> isCharge;           // by weapon def id
 	std::vector<Missile> missiles;        // ascending projectile id
 	std::vector<Flare> flares;            // ascending projectile id
+	std::vector<Charge> charges;          // ascending projectile id
 	std::vector<Defender> defenders;      // ascending unit id
 	bool shares = false;                  // spc_silo.lua shares its missile defence's table (GG.SpcSilo.abmReady)
 	std::map<int32_t, int32_t> sharedReady;   // unit -> the step of its next shot; absent: 0
@@ -60,6 +69,8 @@ struct DefenceState {
 	void MissileGone(int32_t projectile);
 	void FlareCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef);
 	void FlareGone(int32_t projectile);
+	void ChargeCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef);
+	void ChargeGone(int32_t projectile);
 	void DefenderCreated(int32_t unit, const std::vector<std::pair<int32_t, int32_t>>& weapons);   // (number, def)
 	void DefenderGone(int32_t unit);
 };

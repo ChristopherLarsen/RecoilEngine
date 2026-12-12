@@ -35,6 +35,19 @@ void DefenceState::FlareGone(int32_t projectile) {
 		[projectile](const Flare& f) { return f.projectile == projectile; }), flares.end());
 }
 
+void DefenceState::ChargeCreated(int32_t projectile, int32_t ally, int32_t launcher, int32_t weaponDef) {
+	auto at = std::lower_bound(charges.begin(), charges.end(), projectile,
+		[](const Charge& c, int32_t p) { return c.projectile < p; });
+	const Charge c{projectile, ally, launcher, weaponDef, 0};
+	if (at != charges.end() && at->projectile == projectile) *at = c;
+	else charges.insert(at, c);
+}
+
+void DefenceState::ChargeGone(int32_t projectile) {
+	charges.erase(std::remove_if(charges.begin(), charges.end(),
+		[projectile](const Charge& c) { return c.projectile == projectile; }), charges.end());
+}
+
 // gadget:UnitCreated: defences[u][n] = { wd, ready = 0 } for each defending weapon (a unit made again starts fresh guns
 // only for the weapons it has; the Lua keeps an existing table, then sets each n)
 void DefenceState::DefenderCreated(int32_t unit, const std::vector<std::pair<int32_t, int32_t>>& list) {
@@ -98,6 +111,36 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 				const float seconds = FLARE_KILL_BASE_S + FLARE_KILL_SPREAD_S * world.Random();
 				m.killAt = f + static_cast<int32_t>(std::floor(seconds * sps + 0.5f));
 				++flare.redirected;
+			}
+			++i;
+		}
+		if (state.missiles.empty()) return;
+	}
+	// charges after flares, before guns: an enemy torpedo inside the charge's sphere is lured onto the charge
+	// (the charge counts to its deflect cap); one touching the charge body dies at once, cap or not.
+	// No delayed kill: the torpedo steers into the charge and is expended on impact.
+	for (Charge& charge : state.charges) {
+		if (charge.weaponDef < 0 || static_cast<size_t>(charge.weaponDef) >= state.isCharge.size() || !state.isCharge[charge.weaponDef]) continue;
+		const ChargeWeapon& cw = state.chargeWeapons[static_cast<size_t>(charge.weaponDef)];
+		float cp[3];
+		if (!world.MissilePosition(charge.projectile, cp)) continue;
+		for (size_t i = 0; i < state.missiles.size();) {
+			Missile& m = state.missiles[i];
+			if (m.kind != MissileKind::Torpedo || m.ally == charge.ally) { ++i; continue; }
+			float p[3];
+			if (!world.MissilePosition(m.projectile, p)) { ++i; continue; }
+			const float dx = p[0] - cp[0], dy = p[1] - cp[1], dz = p[2] - cp[2];
+			const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+			if (dist <= FLARE_CONTACT_RADIUS) {
+				const int32_t projectile = m.projectile;
+				state.missiles.erase(state.missiles.begin() + static_cast<std::ptrdiff_t>(i));
+				world.Kill(charge.launcher, f, projectile);
+				continue;
+			}
+			if (dist <= cw.radius && !m.redirected && charge.deflected < cw.deflect) {
+				world.Lure(m.projectile, charge.projectile);
+				m.redirected = true;
+				++charge.deflected;
 			}
 			++i;
 		}

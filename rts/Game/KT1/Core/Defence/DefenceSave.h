@@ -2,9 +2,10 @@
 // KT1 Defence core: what a saved game keeps (LUA-FREE H06 pattern). No engine include.
 //
 // Saved: the missiles in flight (with a flare's redirect and delayed kill), each defender's guns with the step they are
-// ready at, the periods shared with the silo missile defence, and the flares with their redirected counts.
+// ready at, the periods shared with the silo missile defence, the flares with their redirected counts, and the charges
+// with their deflected counts.
 // Not saved: the weapon tables (rebuilt at Start). Refused: ids out of order, a gun of a def that does not defend, a flare
-// of a def that does not flare, a cut chunk.
+// of a def that does not flare, a charge of a def that does not charge, a cut chunk.
 
 #ifndef KT1_CORE_DEFENCE_DEFENCESAVE_H
 #define KT1_CORE_DEFENCE_DEFENCESAVE_H
@@ -14,7 +15,7 @@
 
 namespace KT1::Core::Defence {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveDefence writes changes (2: flares, missile redirects)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what SaveDefence writes changes (2: flares, missile redirects; 3: charges)
 
 void SaveDefence(const DefenceState& state, Registry::Writer& w);
 bool LoadDefence(DefenceState& state, Registry::Reader& r);

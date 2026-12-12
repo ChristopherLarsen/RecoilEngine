@@ -36,11 +36,20 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 		w.I32(f.weaponDef);
 		w.I32(f.redirected);
 	}
+	Registry::PutCount(w, state.charges.size());
+	for (const Charge& c : state.charges) {
+		w.I32(c.projectile);
+		w.I32(c.ally);
+		w.I32(c.launcher);
+		w.I32(c.weaponDef);
+		w.I32(c.deflected);
+	}
 }
 
 bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 	state.missiles.clear();
 	state.flares.clear();
+	state.charges.clear();
 	state.defenders.clear();
 	const bool missiles = Registry::GetIds(r, [&](int32_t id) {
 		Missile m;
@@ -87,7 +96,22 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 		state.flares.push_back(f);
 		return r.Ok();
 	});
-	return flares && r.Ok();
+	if (!flares) return false;
+	const bool charges = Registry::GetIds(r, [&](int32_t id) {
+		Charge c;
+		c.projectile = id;
+		c.ally = r.I32();
+		c.launcher = r.I32();
+		c.weaponDef = r.I32();
+		c.deflected = r.I32();
+		if (id < 0 || c.ally < NONE || c.launcher < NONE) return false;
+		if (!Registry::InRange(c.weaponDef, state.isCharge.size()) || !state.isCharge[static_cast<size_t>(c.weaponDef)]) return false;
+		if (!Registry::InRange(c.weaponDef, state.chargeWeapons.size())) return false;
+		if (c.deflected < 0 || c.deflected > state.chargeWeapons[static_cast<size_t>(c.weaponDef)].deflect) return false;
+		state.charges.push_back(c);
+		return r.Ok();
+	});
+	return charges && r.Ok();
 }
 
 } // namespace KT1::Core::Defence
