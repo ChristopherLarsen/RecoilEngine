@@ -30,6 +30,9 @@ struct Values {
 
 int32_t Steps(float seconds, int32_t stepsPerSecond);   // the Lua's floor(x * FPS + 0.5)
 
+// one fake's offset from its jammer in elmos {x, z}: the original's ComputeJamOffset (REQ SPC-006 v3)
+std::array<float, 2> JamOffset(float minMu, float maxMu, float elmosPerMu, float uRadius, float uAngle, float uMagnitude);
+
 struct Plan {
 	bool stagger = false;
 	int32_t SG = 0;         // the detection slice period

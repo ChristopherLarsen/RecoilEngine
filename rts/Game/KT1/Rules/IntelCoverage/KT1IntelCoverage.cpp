@@ -188,7 +188,11 @@ void IntelCoverage::Unsettle(int32_t unit) { IntelFactsApi::Unsettle(unit); }
 void IntelCoverage::FakePlaced(int32_t fake, int32_t jammer) { state.fakeOf[fake] = jammer; }
 void IntelCoverage::FakesGone(int32_t jammer) {
 	state.jamming.erase(jammer);
-	std::erase_if(state.fakeOf, [jammer](const auto& f) { return f.second == jammer; });
+	for (auto it = state.fakeOf.begin(); it != state.fakeOf.end();) {
+		if (it->second != jammer) { ++it; continue; }
+		state.jamOffset.erase(it->first);
+		it = state.fakeOf.erase(it);
+	}
 }
 
 // GG.Int.SetRadius (engine cases)

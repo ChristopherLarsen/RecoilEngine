@@ -1,0 +1,57 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 IntelCoverage: a fake blip's fixed offset from its jammer (REQ SPC-006 v3), as the original's ComputeJamOffset.
+
+#include <array>
+#include <cmath>
+
+#include "Game/KT1/Core/IntelCoverage/CoveragePlan.h"
+#include "Game/KT1/Core/IntelCoverage/CoverageState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+
+using namespace KT1::Core::IntelCoverage;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::Writer;
+
+} // namespace
+
+KT1_CASE("JAMOFF-RANGE", "the radius is picked in [min,max) and the magnitude in [0,picked), no sqrt") {
+	const std::array<float, 2> atMin = JamOffset(1.3125f, 3.28125f, 8.0f, 0.0f, 0.0f, 0.5f);
+	KT1_CHECK_EQ(atMin[0], 5.25f);   // 0.5 * min * 8
+	KT1_CHECK_EQ(atMin[1], 0.0f);
+	const std::array<float, 2> atMid = JamOffset(1.3125f, 3.28125f, 8.0f, 0.5f, 0.0f, 1.0f);
+	KT1_CHECK_EQ(atMid[0], 18.375f);   // (min + (max - min) / 2) * 8
+	const std::array<float, 2> atTop = JamOffset(1.3125f, 3.28125f, 8.0f, 0.999999f, 0.25f, 1.0f);
+	KT1_CHECK(std::abs(atTop[0]) < 0.001f);
+	KT1_CHECK(atTop[1] > 26.2f && atTop[1] < 26.25f);   // max exclusive
+}
+
+KT1_CASE("JAMOFF-FIXED", "min equal to max gives the same radius whatever the radius draw") {
+	const std::array<float, 2> a = JamOffset(9.1875f, 9.1875f, 8.0f, 0.0f, 0.0f, 0.5f);
+	const std::array<float, 2> b = JamOffset(9.1875f, 9.1875f, 8.0f, 0.999999f, 0.0f, 0.5f);
+	KT1_CHECK_EQ(a[0], b[0]);
+	KT1_CHECK_EQ(a[0], 36.75f);   // 0.5 * 9.1875 * 8
+	KT1_CHECK_EQ(JamOffset(9.1875f, 9.1875f, 8.0f, 0.25f, 0.0f, 1.0f)[0], 73.5f);
+}
+
+KT1_CASE("JAMOFF-SAVE", "a fake's offset and the def's minimum radius save and read back") {
+	State s;
+	s.book.Reset(64);
+	s.jamOffset[20] = {1.5f, -2.5f};
+	s.defs.resize(2);
+	s.defs[1].jamRadius = 5.25f;
+	s.defs[1].jamRadiusMin = 2.625f;
+	Writer w;
+	Save(s, w);
+	State t;
+	t.book.Reset(64);
+	Reader r(w.Bytes());
+	KT1_CHECK(Load(t, 64, r) && r.AtEnd());
+	KT1_CHECK_EQ(t.jamOffset[20][0], 1.5f);
+	KT1_CHECK_EQ(t.jamOffset[20][1], -2.5f);
+	KT1_CHECK_EQ(t.defs[1].jamRadiusMin, 2.625f);
+	Writer again;
+	Save(t, again);
+	KT1_CHECK(again.Bytes() == w.Bytes());
+}

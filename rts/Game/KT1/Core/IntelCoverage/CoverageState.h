@@ -18,7 +18,7 @@
 
 namespace KT1::Core::IntelCoverage {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what Save writes changes
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what Save writes changes
 
 // the source kinds; the last four are the counter fields
 enum Kind : uint8_t { VISION, WATER_VISION, RADAR, SONAR, OMNI, STEALTH_RADAR, STEALTH_SONAR, CLOAK_FIELD, JAM_FIELD, KINDS };
@@ -33,6 +33,7 @@ enum class Seen : int8_t { Nothing = -1, None = 0, Contact = 1, Sight = 2 };   /
 struct Def {                              // from the gadget's tables, per unit def
 	bool floater = false, canMove = false, onoff = false, cloak = false, mayCloak = false, air = false, hover = false;
 	float jamRadius = 0;                  // map units; fakes 0: no jammer
+	float jamRadiusMin = 0;               // map units; the picked radius is in [min, max)
 	int32_t fakes = 0;
 	float spoof = NONE;                   // map units; NONE: the def's spoof is not its own value
 	bool spoofs = false, spoofAsJammer = false;   // spoofAsJammer: only with jam_spoof
@@ -81,6 +82,7 @@ struct State {
 	std::map<int32_t, int32_t> contacts;  // unit -> armies holding it as a contact
 	std::map<int32_t, int32_t> fakeOf;    // fake -> its jammer
 	std::map<int32_t, std::vector<int32_t>> blips;   // jammer -> its fakes
+	std::map<int32_t, std::array<float, 2>> jamOffset;   // fake -> its offset from the jammer, elmos
 	std::set<int32_t> jammers, jamming;   // jamming: its fakes are placed
 	std::map<int32_t, Reset> jamReset;
 	std::map<int32_t, int32_t> jamGap, jamSlot;   // jamSlot: the slot a jammer's facts were last read in

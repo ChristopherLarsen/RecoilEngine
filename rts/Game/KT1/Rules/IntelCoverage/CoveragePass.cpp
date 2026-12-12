@@ -4,6 +4,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -99,6 +100,7 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	const bool jams = Text(ud, "spc_jam_radius") != nullptr;
 	if (jams && fakes > 0) {
 		d.jamRadius = Number(ud, "spc_jam_radius");
+		d.jamRadiusMin = std::clamp(Number(ud, "spc_jam_radius_min"), 0.0f, std::max(0.0f, d.jamRadius));
 		d.fakes = fakes;
 	}
 	d.spoof = IC::NONE;
@@ -144,6 +146,7 @@ void IntelCoverage::RunPass(const std::string&, int f) {
 			else RemoveFakes(a.unit);
 		}
 	}
+	FollowFakes();
 	const std::vector<Note> list = Run(f, !jam.empty() && blip != nullptr);
 	for (const Note& n : list) {
 		if (n.share) {
@@ -172,9 +175,11 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 	const int32_t team = j->team;
 	state.blips[jammer].clear();
 	for (int32_t i = 0; i < d.fakes; ++i) {
-		const float ang = gsRNG.NextFloat() * 2 * math::PI;   // DESIGN: a full turn; the Lua's order of evaluation
-		const float r = d.jamRadius * elmosPerMu * math::sqrt(gsRNG.NextFloat());
-		const float ox = r * math::cos(ang), oz = r * math::sin(ang);
+		const float uRadius = gsRNG.NextFloat();   // DESIGN: the original's order: radius, angle, magnitude
+		const float uAngle = gsRNG.NextFloat();
+		const float uMagnitude = gsRNG.NextFloat();
+		const std::array<float, 2> offset = IC::JamOffset(d.jamRadiusMin, d.jamRadius, elmosPerMu, uRadius, uAngle, uMagnitude);
+		const float ox = offset[0], oz = offset[1];
 		CUnit* b = Doors::Create(&blip, x, 0, z, 0, team);
 		if (b == nullptr) continue;
 		FakePlaced(b->id, jammer);
@@ -193,7 +198,25 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 			if (moved) quadField.MovedUnit(b);
 		}
 		Doors::Place(*b, x + ox, z + oz);
+		state.jamOffset[b->id] = offset;
 		state.blips[jammer].push_back(b->id);
+	}
+}
+
+// the fakes follow their jammer at the offset drawn when they were placed (the original's Refresh)
+void IntelCoverage::FollowFakes() {
+	for (const int32_t jammer : state.jamming) {
+		const CUnit* j = unitHandler.GetUnit(jammer);
+		const auto blips = state.blips.find(jammer);
+		if (j == nullptr || blips == state.blips.end()) continue;
+		for (const int32_t fake : blips->second) {
+			CUnit* b = Doors::Unit(fake);
+			const auto offset = state.jamOffset.find(fake);
+			if (b == nullptr || offset == state.jamOffset.end()) continue;
+			const float x = j->pos.x + offset->second[0], z = j->pos.z + offset->second[1];
+			if (b->pos.x == x && b->pos.z == z) continue;
+			Doors::Place(*b, x, z);
+		}
 	}
 }
 
@@ -213,8 +236,10 @@ void IntelCoverage::RemoveFakes(int32_t jammer) {
 
 void IntelCoverage::Destroyed(int32_t unit) {
 	RemoveFakes(unit);
-	if (const auto of = state.fakeOf.find(unit); of != state.fakeOf.end())
+	if (const auto of = state.fakeOf.find(unit); of != state.fakeOf.end()) {
 		if (const auto list = state.blips.find(of->second); list != state.blips.end()) std::erase(list->second, unit);
+		state.jamOffset.erase(unit);
+	}
 	UnitDestroyed(unit);
 }
 
