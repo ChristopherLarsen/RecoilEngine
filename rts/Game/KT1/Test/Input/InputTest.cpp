@@ -337,3 +337,20 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 	const auto round = I::RingSpots(I::Ring::Perimeter, mex, pgen);
 	KT1_CHECK(round.size() == 8 && apart(round, pgen));
 }
+
+KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {
+	const Point c{100, 0, 200};
+	KT1_CHECK(AreaSpread(c, 50, 0).empty());
+	const auto one = AreaSpread(c, 50, 1);
+	KT1_CHECK(one.size() == 1 && Near(std::hypot(one[0].x - c.x, one[0].z - c.z), 50));
+	const auto many = AreaSpread(c, 50, 9);   // ring of round(2*3) = 6 on the edge, 3 inside
+	KT1_CHECK(many.size() == 9);
+	int edge = 0;
+	for (const auto& p: many) {
+		const float d = std::hypot(p.x - c.x, p.z - c.z);
+		KT1_CHECK(d <= 50.001f);
+		if (Near(d, 50)) ++edge;
+	}
+	KT1_CHECK(edge == 6);
+	KT1_CHECK(Near(std::hypot(many[0].x - c.x, many[0].z - c.z), 50 * std::sqrt(0.5f / 5.5f)));
+}

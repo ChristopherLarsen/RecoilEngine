@@ -106,6 +106,27 @@ inline Point OnMap(const Point& p, float mapX, float mapZ) {
 	return {std::min(std::max(p.x, 0.0f), mapX - 1.0f), p.y, std::min(std::max(p.z, 0.0f), mapZ - 1.0f)};
 }
 
+// PARITY-VALUES: the area ground attack's spread (FAF lua sim/commands/area-attack-ground-order.lua, read for reference).
+// count points over a disc of the given radius: the outer ring holds about 2 sqrt(count) of them, the rest fill the inside
+// evenly, each turned on from the last by the golden angle. y is left at 0 for the caller's ground height.
+inline std::vector<Point> AreaSpread(const Point& centre, float radius, int count) {
+	std::vector<Point> out;
+	if (count <= 0) return out;
+	constexpr double RING = 2.0;                              // PARITY:area-attack-ground-order, outer ring share 2 sqrt(n)
+	constexpr double TURN = 2.6180339887498949;               // PARITY:area-attack-ground-order, golden ratio squared
+	constexpr double FULL = 6.2831853071795865;               // DESIGN: radians in a turn
+	const double n = count;
+	const double ring = std::round(RING * std::sqrt(n));
+	const double inner = n - (ring + 1.0) / 2.0;
+	for (int k = 1; k <= count; ++k) {
+		const double r = (k > n - ring || inner <= 0.0) ? 1.0 : std::sqrt(k - 0.5) / std::sqrt(inner);
+		const double a = FULL * k / TURN;
+		out.push_back({centre.x + static_cast<float>(radius * r * std::cos(a)), 0.0f,
+		               centre.z + static_cast<float>(radius * r * std::sin(a))});
+	}
+	return out;
+}
+
 } // namespace KT1::Core::Input
 
 #endif

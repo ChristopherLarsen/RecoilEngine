@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Map/Ground.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -410,7 +411,8 @@ private:
 		}
 	}
 
-	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack
+	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack, then
+	// (11-001, parity) one more ground attack per unit spread over the circle, each given to every unit
 	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) const {
 		std::vector<std::pair<float, int>> targets;
 		if (radius) for (const int u: Input::EnemiesNear(L, c.x, c.z, *radius)) {
@@ -419,7 +421,11 @@ private:
 		}
 		std::sort(targets.begin(), targets.end());
 		const unsigned char shift = append ? Input::SHIFT : 0;
-		if (targets.empty()) Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
+		if (targets.empty()) {
+			Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
+			if (radius) for (const auto& p: I::AreaSpread(c, *radius, static_cast<int>(units.size())))
+				Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);
+		}
 		for (size_t i = 0; i < targets.size(); ++i) Input::Give(L, units, Input::ATTACK, {static_cast<float>(targets[i].second)}, i > 0 ? Input::SHIFT : shift);
 		return static_cast<int>(targets.size());
 	}
