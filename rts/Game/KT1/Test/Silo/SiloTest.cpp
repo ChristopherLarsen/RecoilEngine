@@ -30,6 +30,56 @@ KT1_CASE("SILO-BANDS", "CMB-010 v6 R10: a zone without spread is one area hit; a
 	KT1_CHECK(b[4].at == 115 && b[4].hi == 8.0f);
 }
 
+KT1_CASE("SILO-NUKE-INSTANT", "SPC-002 v3: no spread, each zone is one area hit at the hit frame, inner first") {
+	Def d;
+	d.inner = {3.77f, 70350.0f, 25, 0.0f};
+	d.outer = {5.03f, 502.5f, 21, 0.0f};
+	const std::vector<Band> b = Bands(d, 100, 10);
+	KT1_CHECK(b.size() == 2);
+	KT1_CHECK(b[0].inner && b[0].area && b[0].lo == -1.0f && b[0].hi == 3.77f && b[0].at == 100);
+	KT1_CHECK(!b[1].inner && b[1].area && b[1].lo == -1.0f && b[1].hi == 5.03f && b[1].at == 100);
+}
+
+KT1_CASE("SILO-NUKE-SLOW", "SPC-002 v3: a spread zone is a centre disc then rings to its radius, inner before outer on a tie") {
+	Def d;
+	d.inner = {5.65f, 1005001.0f, 25, 12.06f};
+	d.outer = {7.54f, 7537.5f, 21, 5.03f};
+	const std::vector<Band> b = Bands(d, 100, 10);
+	KT1_CHECK(b.size() == 46);
+	std::vector<Band> in, out;
+	for (const Band& band : b) (band.inner ? in : out).push_back(band);
+	KT1_CHECK(in.size() == 25 && out.size() == 21);
+	KT1_CHECK(in.front().area && in.front().lo == -1.0f && in.front().at == 100 && std::fabs(in.front().hi - 0.226f) < EPS);
+	KT1_CHECK(out.front().area && out.front().lo == -1.0f && out.front().at == 100);
+	for (size_t i = 1; i < in.size(); ++i) KT1_CHECK(!in[i].area && in[i].lo == in[i - 1].hi);
+	for (size_t i = 1; i < out.size(); ++i) KT1_CHECK(!out[i].area && out[i].lo == out[i - 1].hi);
+	KT1_CHECK(in.back().at == 216 && std::fabs(in.back().hi - 5.65f) < EPS);
+	KT1_CHECK(out.back().at == 148 && std::fabs(out.back().hi - 7.54f) < EPS);
+	for (size_t i = 1; i < b.size(); ++i)
+		KT1_CHECK(b[i - 1].at <= b[i].at && (b[i - 1].at != b[i].at || b[i - 1].inner || !b[i].inner));
+}
+
+KT1_CASE("SILO-NUKE-GATE", "SPC-002 v3: a zone without radius or damage, or with no radius, makes no bands and leaves the other zone") {
+	Def d;
+	d.outer = {5.03f, 502.5f, 21, 0.0f};
+	const auto onlyOuter = [&d](const Zone& inner) {
+		Def t = d;
+		t.inner = inner;
+		const std::vector<Band> b = Bands(t, 100, 10);
+		return b.size() == 1 && !b[0].inner && b[0].area && b[0].hi == 5.03f && b[0].at == 100;
+	};
+	KT1_CHECK(onlyOuter({std::nullopt, 70350.0f, 25, 12.06f}));
+	KT1_CHECK(onlyOuter({3.77f, std::nullopt, 25, 0.0f}));
+	KT1_CHECK(onlyOuter({0.0f, 70350.0f, 25, 0.0f}));
+	KT1_CHECK(onlyOuter({-1.0f, 70350.0f, 25, 0.0f}));
+	Def e;
+	e.inner = {3.77f, 70350.0f, 25, 0.0f};
+	e.outer = {std::nullopt, 502.5f, 21, 5.03f};
+	const std::vector<Band> b = Bands(e, 100, 10);
+	KT1_CHECK(b.size() == 1 && b[0].inner && b[0].area && b[0].hi == 3.77f);
+	KT1_CHECK(Bands(Def(), 100, 10).empty());
+}
+
 KT1_CASE("SILO-FLIGHT", "a missile's place is the straight line; an interceptor's time is its run-up and then its top speed") {
 	Missile m;
 	m.kind = 1;
