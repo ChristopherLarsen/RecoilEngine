@@ -2,10 +2,12 @@
 
 #include <assert.h>
 #include <algorithm>
+#include <cstring>
 #include "Builder.h"
 #include "Building.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Builders/SubmergedBuild.h"
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
 #include "Map/SupComTerrain.h"
@@ -19,6 +21,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Units/Scripts/CobInstance.h"
 #include "Sim/Units/CommandAI/BuilderCAI.h"
@@ -64,6 +67,20 @@ CR_REG_METADATA(CBuilder, (
 	CR_MEMBER(terraformType),
 	CR_MEMBER(nanoPieceCache)
 ))
+
+namespace {
+
+// 03-085: a settled submerged submarine cannot build. Settled is the engine layer test ("sub" with the
+// dive finished), never raw depth: a surfaced unit below y=0 in the shallows still builds.
+bool SubmergedBuildBlockedFor(const CUnit* unit)
+{
+	const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+	const bool submarine = (scmt != nullptr && scmt->IsSubmarine());
+	const bool settled = (submarine && std::strcmp(scmt->GetLayerName(), "sub") == 0 && !scmt->IsDiving());
+	return KT1::Core::Builders::SubmergedBuildBlocked(submarine, settled);
+}
+
+} // namespace
 
 
 //////////////////////////////////////////////////////////////////////
@@ -329,6 +346,12 @@ bool CBuilder::UpdateBuild(const Command& fCommand)
 	}
 
 	if (curBuildee->soloBuilder != nullptr && (curBuildee->soloBuilder != this)) {
+		StopBuild();
+		return true;
+	}
+
+	// 03-085: diving under mid-build stops construction (repair, reclaim and resurrect are untouched)
+	if (curBuildee->beingBuilt && SubmergedBuildBlockedFor(this)) {
 		StopBuild();
 		return true;
 	}
@@ -828,6 +851,10 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 			if (u != nullptr) {
 				if (CanAssistUnit(u, buildInfo.def)) {
+					// 03-085: a settled submerged submarine cannot build (assisting a repair is not building)
+					if (u->beingBuilt && SubmergedBuildBlockedFor(this))
+						return false;
+
 					// StopBuild sets this to false, fix it here if picking up the same buildee again
 					terraforming = (u == prvBuild && u->terraformLeft > 0.0f);
 
@@ -849,6 +876,10 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 	// at this point we know the builder is going to create a new unit, bail if at the limit
 	if ((limitReached = (unitHandler.NumUnitsByTeamAndDef(team, buildInfo.def->id) >= buildInfo.def->maxThisUnit)))
+		return false;
+
+	// 03-085: a settled submerged submarine cannot build
+	if (SubmergedBuildBlockedFor(this))
 		return false;
 
 	if ((inWaitStance = !ScriptStartBuilding(buildInfo.pos, true)))
