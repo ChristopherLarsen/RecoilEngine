@@ -8,7 +8,8 @@
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, spread, speed,
-//             steer_from, aims_at, ground_point_spread, ground_point_margin
+//             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
+//             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Projectiles/ProjectileState.h
 // Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
@@ -18,6 +19,8 @@
 //   ProjectileCreated(pro, owner, wd) -> v, R, x0, y0, z0, aimX, aimZ, along, across of a high-arc shell (nothing otherwise)
 //   ProjectileDestroyed(pro) -> peak, backFrame, bx, bz of a high-arc shell; GameFrame(f); Watched() -> the weapon defs
 //   SetAim(pro, unit | nil, x, y, z), SetWeave(pro, zig, every) -> whether it has a flight (a split torpedo's own)
+//   ChangeMaxZigZag(pro, mu), ChangeZigZagFrequency(pro, seconds) -> whether it has a flight; GetMaxZigZag(pro) -> mu,
+//   GetZigZagFrequency(pro) -> seconds (a flight's override, else its weapon def's)
 //   Flight(pro) -> what the tests read of it, as a table; Flights() -> the ids in flight, ascending
 //   SetRules(waterClearance, groundClearance, margin, spreadUnit, spreadGround, zeroTurn, gravity, highArc): a dev fixture's
 //   values, in the config's units
@@ -84,7 +87,7 @@ public:
 		v.sweepSteps = Core::Rate::Every(cfg.GetFloat("sweep_s", 1));
 		shotVariance = cfg.GetFloat("shot_variance", SHOT_VARIANCE);
 		SetRules({cfg.GetFloat("water_clearance_mu", 0), cfg.GetFloat("ground_clearance_mu", 0), cfg.GetFloat("ground_point_margin_mu", 0),
-			cfg.GetFloat("ground_point_spread_unit", 0), cfg.GetFloat("ground_point_spread_ground", 0),
+			cfg.GetFloat("ground_point_spread_unit", 0.83f), cfg.GetFloat("ground_point_spread_ground", 0),
 			cfg.GetFloat("zero_turn_rate_steer_tick", 0), cfg.GetFloat("shell_gravity", 0), cfg.GetFloat("high_arc_elevation", 0)});
 		v.hasTorpDrop = cfg.KeyExists("entry_stop_ticks");
 		v.entryStopTicks = cfg.GetFloat("entry_stop_ticks", 0);
@@ -138,6 +141,10 @@ public:
 		LuaPushRawNamedCFunc(L, "Watched", LWatched);
 		LuaPushRawNamedCFunc(L, "SetAim", LSetAim);
 		LuaPushRawNamedCFunc(L, "SetWeave", LSetWeave);
+		LuaPushRawNamedCFunc(L, "ChangeMaxZigZag", LChangeMaxZigZag);
+		LuaPushRawNamedCFunc(L, "ChangeZigZagFrequency", LChangeZigZagFrequency);
+		LuaPushRawNamedCFunc(L, "GetMaxZigZag", LGetMaxZigZag);
+		LuaPushRawNamedCFunc(L, "GetZigZagFrequency", LGetZigZagFrequency);
 		LuaPushRawNamedCFunc(L, "Flight", LFlight);
 		LuaPushRawNamedCFunc(L, "Flights", LFlights);
 		LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
@@ -168,8 +175,12 @@ private:
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd == nullptr) continue;
 			const auto& cp = wd->customParams;
-			if (Param(cp, "scan_interval") == nullptr) continue;
 			PR::Spec& s = state.specs[id];
+			// the surface gates (07-042): true unless the def turns one off, as today
+			s.collideSurface = !ParamIs(cp, "collide_surface", "0") && !ParamIs(cp, "collide_surface", "false");
+			s.collideEntity = !ParamIs(cp, "collide_entity", "0") && !ParamIs(cp, "collide_entity", "false");
+			s.destroyOnWater = !ParamIs(cp, "destroy_on_water", "0") && !ParamIs(cp, "destroy_on_water", "false");
+			if (Param(cp, "scan_interval") == nullptr) continue;
 			const std::string* arc = Param(cp, "arc");
 			const bool beam = Param(cp, "beam_interval") != nullptr;
 			s.steer = ParamIs(cp, "steer", "1");
@@ -182,14 +193,15 @@ private:
 			s.water = ParamIs(cp, "steer_from", "water_entry");
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
-			s.zigEvery = std::max(1, static_cast<int32_t>(std::floor(ParamNumber(cp, "zigzag_interval", 1) * rate + ROUND)));
+			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
+			s.zigEvery = zigInterval <= 0 ? 0 : std::max(1, static_cast<int32_t>(std::floor(zigInterval * rate + ROUND)));
 			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.spread = ParamNumber(cp, "spread", 0) * mu;
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
-			s.groundSpread = ParamNumber(cp, "ground_point_spread", NONE);
-			s.groundMargin = ParamNumber(cp, "ground_point_margin", NONE);
+			s.groundSpread = ParamNumber(cp, "ground_point_fuzziness", ParamNumber(cp, "ground_point_spread", NONE));
+			s.groundMargin = ParamNumber(cp, "ground_point_offset", ParamNumber(cp, "ground_point_margin", NONE));
 			s.gravity = wd->myGravity;
 			if (s.steer && !s.water && wd->weaponacceleration > 0 && s.speed < wd->projectilespeed) {   // port 07-036
 				s.top = wd->projectilespeed;
@@ -294,6 +306,41 @@ private:
 		return 1;
 	}
 
+	static int LChangeMaxZigZag(lua_State* L) {
+		PR::Flight* f = FlightOf(L);
+		if (f != nullptr) f->zig = luaL_checkfloat(L, 2) * Self(L)->state.values.elmosPerMu;
+		lua_pushboolean(L, f != nullptr);
+		return 1;
+	}
+
+	static int LChangeZigZagFrequency(lua_State* L) {
+		PR::Flight* f = FlightOf(L);
+		if (f != nullptr) {
+			const float rate = static_cast<float>(Self(L)->state.values.stepsPerSecond);
+			f->zigEvery = std::max(1, static_cast<int32_t>(std::floor(luaL_checkfloat(L, 2) * rate + ROUND)));
+		}
+		lua_pushboolean(L, f != nullptr);
+		return 1;
+	}
+
+	static int LGetMaxZigZag(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		const PR::Flight* f = FlightOf(L);
+		if (r == nullptr || f == nullptr) return 0;
+		const float fallback = (f->def >= 0 && static_cast<size_t>(f->def) < r->state.specs.size()) ? r->state.specs[f->def].zig : 0;
+		lua_pushnumber(L, f->zig.value_or(fallback) / r->state.values.elmosPerMu);
+		return 1;
+	}
+
+	static int LGetZigZagFrequency(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		const PR::Flight* f = FlightOf(L);
+		if (r == nullptr || f == nullptr) return 0;
+		const int32_t fallback = (f->def >= 0 && static_cast<size_t>(f->def) < r->state.specs.size()) ? r->state.specs[f->def].zigEvery : 0;
+		lua_pushnumber(L, static_cast<float>(f->zigEvery.value_or(fallback)) / static_cast<float>(r->state.values.stepsPerSecond));
+		return 1;
+	}
+
 	static void Field(lua_State* L, const char* key, float v) {
 		lua_pushnumber(L, v);
 		lua_setfield(L, -2, key);
@@ -379,6 +426,18 @@ bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) {
 	PR::Flight* f = Of(projectile);
 	if (f == nullptr) return false;
 	f->zig = amplitude;
+	f->zigEvery = everySteps;
+	return true;
+}
+bool SetZigZagAmplitude(int32_t projectile, float amplitude) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
+	f->zig = amplitude;
+	return true;
+}
+bool SetZigZagInterval(int32_t projectile, int32_t everySteps) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
 	f->zigEvery = everySteps;
 	return true;
 }

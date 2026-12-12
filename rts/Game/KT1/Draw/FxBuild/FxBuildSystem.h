@@ -25,8 +25,9 @@ namespace KT1::FxBuild {
 constexpr int32_t CRITERIA_POOLS = static_cast<int32_t>(CriteriaPool::Count);
 
 struct HitAsk { Core::Fx::Vec3 pos; int32_t weaponDef = -1; };
+struct FootShakeAsk { Core::Fx::Vec3 pos; float reach = 0.0f, strength = 0.0f, time = 0.0f; };
 // what arrived since the last drawn frame, in order
-using Ask = std::variant<Core::Fx::CritDeath, Core::Fx::FogDeath, HitAsk>;
+using Ask = std::variant<Core::Fx::CritDeath, Core::Fx::FogDeath, HitAsk, FootShakeAsk>;
 
 struct SiteDraw { int32_t defId = -1, team = 0, facing = 0; Core::Fx::Vec3 pos; float progress = 0.0f; };
 
@@ -81,6 +82,7 @@ private:
 	void HandleAsks(const DrawContext& ctx, const CriteriaEnv& env);
 	void HandleDeath(const DrawContext& ctx, const Core::Fx::CritDeath& e, const CriteriaEnv& env);
 	void HandleHit(const DrawContext& ctx, const HitAsk& hit, const CriteriaEnv& env);
+	void HandleFootShake(const FootShakeAsk& ask, const CriteriaEnv& env);
 	void HandleFogDeath(const DrawContext& ctx, const Core::Fx::FogDeath& e);
 	void StepBuild(const DrawContext& ctx);
 	void GatherBuilders(const DrawContext& ctx);

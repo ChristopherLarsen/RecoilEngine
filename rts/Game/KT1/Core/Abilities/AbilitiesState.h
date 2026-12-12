@@ -16,7 +16,11 @@
 
 namespace KT1::Core::Abilities {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: station given work, 10-004; 2: torpedo approach, 11-130; preset lists, CMD-007 v3)
+// DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
+// 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2). Loads 4 and 3 too.
+constexpr uint32_t SAVE_VERSION = 5;
+constexpr uint32_t LEGACY_V4 = 4;        // DESIGN: the train 23 stack's format, its station walk with given second
+constexpr uint32_t LEGACY_VERSION = 3;   // DESIGN: train 24's format, its station -> construction assist map, no bones
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -47,8 +51,9 @@ struct Upgrade {
 	std::optional<float> rate, rangeUp;
 	int32_t requires_ = 0;                 // a name's place, 0: none
 	std::vector<int32_t> removes;
+	std::vector<std::string> showBones, hideBones;   // CMD-008 v5: the model's enhancement pieces
 	template<class A> void Walk(A& a) {
-		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes);
+		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes, showBones, hideBones);
 	}
 };
 enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
@@ -88,6 +93,18 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 	float distSq = 0;   // squared distance to the resolved target
 	Work work;
 };
+enum class AssistKind : int32_t { Build = 0, Repair = 1, Reclaim = 2 };   // SPC-008 v2: what a station's scan found
+struct Fact {   // SPC-008 v2: one unit or reclaimable feature the scan saw
+	int32_t id = 0;
+	float distSq = 0, radius = 0;
+	bool ally = false, air = false, moving = false, building = false, damaged = false, reclaimable = false;
+};
+struct AssistPick {
+	AssistKind kind = AssistKind::Build;
+	int32_t id = 0;
+	bool operator==(const AssistPick&) const = default;
+};
+std::optional<AssistPick> PickAssist(const std::vector<Fact>& facts, float reach, bool exact);   // SPC-008 R2: the nearest in reach
 struct Carrier {
 	int32_t def = 0, upgrades = 0, serial = 0;
 	bool toggle = true, ownRate = false;   // ownRate: the upgrades' current rate
@@ -125,13 +142,20 @@ struct Ask {
 	template<class A> void Walk(A& a) { a(kind, unit, serial, job, part); }
 };
 
+struct UpgradeV3 : Upgrade {   // LEGACY_VERSION's upgrade: no bones
+	template<class A> void Walk(A& a) { a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes); }
+};
+struct StationV4 : Station {   // LEGACY_V4's station: given second
+	template<class A> void Walk(A& a) { a(drones, given, want, serial, job, pend); }
+};
+
 struct State {
 	std::vector<Def> defs;                 // by unit def id
 	Values values;
 	std::vector<std::map<int32_t, Upgrade>> sets;   // by upgrade set, by name place
 	std::vector<std::string> names;        // from place 1
 	std::set<int32_t> stationUnits, assistOff;
-	std::map<int32_t, int32_t> assisting;  // station -> construction
+	std::map<int32_t, Work> assistingWork;   // station -> what its drones do
 	std::map<int32_t, float> assistPend;
 	std::map<int32_t, Station> stations;
 	std::map<int32_t, int32_t> droneOwner, cmdDroneOwner;
@@ -141,7 +165,17 @@ struct State {
 	std::map<int32_t, Ask> asks;
 	int32_t nextSerial = 1, nextAsk = 1, droneDef = 0;
 	template<class A> void Walk(A& a) {
-		a(defs, values, sets, names, stationUnits, assistOff, assisting, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+			nextSerial, nextAsk, droneDef);
+	}
+	// LEGACY_VERSION's walk: upgrades without bones and its station -> construction map in place of assistingWork
+	template<class A> void WalkV3(A& a, std::vector<std::map<int32_t, UpgradeV3>>& oldSets, std::map<int32_t, int32_t>& assisting) {
+		a(defs, values, oldSets, names, stationUnits, assistOff, assisting, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+			nextSerial, nextAsk, droneDef);
+	}
+	// LEGACY_V4's walk: its stations with given second
+	template<class A> void WalkV4(A& a, std::map<int32_t, StationV4>& oldStations) {
+		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, oldStations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef);
 	}
 	const Def& Of(int32_t def) const;
@@ -155,6 +189,13 @@ struct State {
 };
 int32_t InstallPreset(State& s, Upgraded& u, const Def& def);   // CMD-007 v3: InstallPreset above, by the state
 
+struct BoneCall {   // CMD-008 v5: one model piece's visibility, in the order it is applied
+	std::string name;
+	bool show = false;
+	bool operator==(const BoneCall&) const = default;
+};
+void BonesOf(const State& s, const Upgraded& u, std::vector<BoneCall>& out);   // unit.lua's ShowEnhancementBones
+
 struct Effects {   // CMD-008 R1 to R4 of the installed set
 	float healthAdd = 0, regen = 0, rate = 0, gunDamage = 0, gunRange = 0, shotRange = 0, torpedoRange = 0, mass = 0, energy = 0;
 	bool teleport = false, torpedo = false;
@@ -165,6 +206,9 @@ float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo'
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none
+std::optional<Kind> StationKind(   // SPC-016: a station's drone kind, its own else the drone def's
+	const std::optional<Kind>& configured, const std::optional<Kind>& droneDef);
+float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a station's rate its live drones work at
 
 } // namespace KT1::Core::Abilities
 

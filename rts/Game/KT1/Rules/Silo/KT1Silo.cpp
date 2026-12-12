@@ -142,6 +142,7 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	m.team = u->team;
 	m.ally = u->allyteam;
 	m.def = s.def;
+	m.health = d0.prjHealth;   // 07-026: the missile starts with its weapon's prj_health (0 = none)
 	m.x = x; m.y = y; m.z = z;
 	m.orderFrame = f;
 	m.launchFrame = f + SI::Frames(delay, FPS);

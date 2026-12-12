@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -75,10 +76,25 @@ void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {
 	s.baseRate = s.rate = s.other ? u->unitDef->buildSpeed : state.values.buildRate;
 	state.units[id] = s;
 	PublishSlots(id, s);
+	Bones(id, s);   // CMD-008 v5: the base state, every enhancement bone hidden
 	state.units[id].carrier = Register(id, def, true);
 }
 
 void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); }
+
+// CMD-008 v5: the model's enhancement pieces follow the installed set (unit.lua's ShowEnhancementBones)
+void Abilities::Bones(int32_t id, const Upgraded& s) {
+	CUnit* u = Doors::Unit(id);
+	const S3DModel* model = u != nullptr ? u->unitDef->LoadModel() : nullptr;
+	if (model == nullptr) return;
+	std::vector<AB::BoneCall> calls;
+	AB::BonesOf(state, s, calls);
+	for (const AB::BoneCall& c : calls) {
+		const size_t piece = model->FindPieceOffset(c.name);
+		if (piece == size_t(-1) || !u->localModel.HasPiece(static_cast<unsigned>(piece))) continue;
+		u->localModel.GetPiece(static_cast<unsigned>(piece))->SetScriptVisible(c.show);
+	}
+}
 
 // CMD-008 v4: recomputed from the installed set, so install and removal are symmetric
 void Abilities::Effects(int32_t id, Upgraded& s) {
@@ -91,6 +107,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		Doors::Param(*u, "cmd_value_mass", mass);
 		Doors::Param(*u, "cmd_value_energy", energy);
 	}
+	Bones(id, s);   // CMD-008 v5: before the drones-only return, so every upgraded unit follows its set
 	if (s.other) {   // another unit's upgrades: drones only (SPC-016 R1, R5)
 		const int32_t want = state.DroneUpgrades(s);
 		if (s.carrier) SetUpgrades(id, want);

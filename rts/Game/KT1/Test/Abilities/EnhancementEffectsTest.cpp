@@ -1,0 +1,128 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Abilities core cases (10-040): the enhancement effects and their bones, by hand from the Lua and our near values.
+
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Abilities;
+
+std::vector<BoneCall> Calls(const State& s, const Upgraded& u) {
+	std::vector<BoneCall> out;
+	BonesOf(s, u, out);
+	return out;
+}
+
+bool Shown(const std::vector<BoneCall>& calls, const std::string& name) {
+	for (const BoneCall& c : calls) if (c.name == name && c.show) return true;
+	return false;
+}
+
+bool AnyShown(const std::vector<BoneCall>& calls) {
+	for (const BoneCall& c : calls) if (c.show) return true;
+	return false;
+}
+
+State Set() {
+	State s;
+	s.names = {"T2", "T3", "NANO", "GUN", "RAS", "POD"};
+	s.sets.resize(1);
+	Upgrade t2, t3, nano, gun, ras, pod;
+	t2.name = 1; t2.slot = 0; t2.healthAdd = 2100; t2.regenAdd = 10.5f; t2.rate = 44.1f; t2.showBones = {"Left_Upgrade"};
+	t3.name = 2; t3.slot = 0; t3.healthAdd = 3150; t3.regenAdd = 21; t3.rate = 105;
+	t3.requires_ = 1; t3.removes = {1, 2}; t3.showBones = {"Left_Upgrade"};
+	nano.name = 3; nano.slot = 0; nano.healthAdd = 1575; nano.regenAdd = 42; nano.showBones = {"Left_Upgrade"};
+	gun.name = 4; gun.slot = 1; gun.damageAdd = 105; gun.rangeUp = 31.5f * 8.0f; gun.showBones = {"Right_Upgrade"};
+	ras.name = 5; ras.slot = 1; ras.energyAdd = 2625; ras.massAdd = 14.7f; ras.showBones = {"Right_Upgrade"};
+	pod.name = 6; pod.slot = 2; pod.hideBones = {"Left_Upgrade"}; pod.showBones = {"Back_Upgrade_B01"};
+	s.sets[0] = {{1, t2}, {2, t3}, {3, nano}, {4, gun}, {5, ras}, {6, pod}};
+	s.values.gunRange = 22.5f * 8.0f;
+	s.values.shotRange = 22.5f * 8.0f;
+	s.values.roles[ENG2] = 1;
+	s.values.roles[ENG3] = 2;
+	s.values.roles[REPAIR] = 3;
+	s.values.roles[GUN] = 4;
+	s.values.roles[RES] = 5;
+	s.values.roles[DRONE1] = 6;
+	return s;
+}
+}
+
+KT1_CASE("ABILITIES-BONES-BASE", "no install hides every bone the set names; installing T2 shows Left_Upgrade, removing it hides it again (CMD-008 v5)") {
+	const State s = Set();
+	Upgraded u;
+	const std::vector<BoneCall> base = Calls(s, u);
+	KT1_CHECK(!base.empty() && !AnyShown(base));
+	for (const BoneCall& c : base) KT1_CHECK(c.name == "Left_Upgrade" || c.name == "Right_Upgrade" || c.name == "Back_Upgrade_B01");
+	s.Install(u, *s.Find(u, 1));
+	const std::vector<BoneCall> t2 = Calls(s, u);
+	KT1_CHECK_EQ(t2.size(), base.size() + 1);
+	KT1_CHECK((t2.back() == BoneCall{"Left_Upgrade", true}));
+	KT1_CHECK(Shown(t2, "Left_Upgrade"));
+	s.Empty(u, *s.Find(u, 1));
+	KT1_CHECK(Calls(s, u) == base);
+	Upgraded bad;
+	bad.set = 7;
+	KT1_CHECK(Calls(s, bad).empty());
+}
+
+KT1_CASE("ABILITIES-BONES-PRESET", "a T2 preset gives the same calls as a hand install; a shared bone stays shown while either upgrade is in (CMD-007 v3, CMD-008 v5)") {
+	const State s = Set();
+	Def d;
+	d.preset = {1};
+	Upgraded preset;
+	preset.baseRate = 10;
+	KT1_CHECK(s.InstallPreset(preset, d) == 1);
+	Upgraded hand;
+	hand.baseRate = 10;
+	s.Install(hand, *s.Find(hand, 1));
+	KT1_CHECK(Calls(s, preset) == Calls(s, hand));
+	KT1_CHECK(Shown(Calls(s, preset), "Left_Upgrade"));
+
+	State shared;
+	shared.names = {"POD", "SHIELD"};
+	shared.sets.resize(1);
+	Upgrade pod, shield;
+	pod.name = 1; pod.slot = 0; pod.showBones = {"Back_Upgrade_B01"};
+	shield.name = 2; shield.slot = 1; shield.showBones = {"Back_Upgrade_B01"};
+	shared.sets[0] = {{1, pod}, {2, shield}};
+	Upgraded both;
+	shared.Install(both, *shared.Find(both, 1));
+	shared.Install(both, *shared.Find(both, 2));
+	KT1_CHECK(Shown(Calls(shared, both), "Back_Upgrade_B01"));
+	shared.Empty(both, *shared.Find(both, 1));
+	KT1_CHECK(Shown(Calls(shared, both), "Back_Upgrade_B01"));
+	shared.Empty(both, *shared.Find(both, 2));
+	KT1_CHECK(!AnyShown(Calls(shared, both)));
+}
+
+KT1_CASE("ABILITIES-EFFECT-VALUES", "the audited near values: health, regen, rate, gun, energy and mass (CMD-008 R1 to R4)") {
+	const State s = Set();
+	Upgraded u;
+	u.baseRate = 10;
+	s.Install(u, *s.Find(u, 1));
+	KT1_CHECK_EQ(EffectsOf(s, u).healthAdd, 2100.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 10.5f);
+	KT1_CHECK_EQ(EffectsOf(s, u).rate, 44.1f);
+	s.Install(u, *s.Find(u, 2));
+	KT1_CHECK_EQ(EffectsOf(s, u).healthAdd, 3150.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 21.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).rate, 105.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).gunRange, 180.0f);
+	s.Empty(u, *s.Find(u, 2));
+	s.Empty(u, *s.Find(u, 1));
+	s.Install(u, *s.Find(u, 3));
+	KT1_CHECK_EQ(EffectsOf(s, u).healthAdd, 1575.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 42.0f);
+	s.Empty(u, *s.Find(u, 3));
+	s.Install(u, *s.Find(u, 4));
+	KT1_CHECK_EQ(EffectsOf(s, u).gunDamage, 105.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).gunRange, 252.0f);
+	s.Empty(u, *s.Find(u, 4));
+	s.Install(u, *s.Find(u, 5));
+	KT1_CHECK_EQ(EffectsOf(s, u).energy, 2625.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).mass, 14.7f);
+}

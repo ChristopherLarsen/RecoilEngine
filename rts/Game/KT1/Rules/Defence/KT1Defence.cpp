@@ -64,7 +64,7 @@ constexpr const char* NAME = "Defence";
 constexpr int32_t NONE = DF::NONE;
 constexpr float ROUND = 0.5f;   // DESIGN: the Lua's floor(x + 0.5)
 
-struct MissileDef { bool known = false; float health = 1; DF::MissileKind kind = DF::MissileKind::Rocket; };
+struct MissileDef { bool known = false; float health = 0; DF::MissileKind kind = DF::MissileKind::Rocket; };
 struct Entry { bool kill = false; int32_t unit = NONE, step = 0, target = NONE; bool at = false; float x = 0, z = 0; };
 
 int32_t Period(float seconds) {   // Lua: math.max(1, math.floor(seconds * FPS + 0.5))
@@ -248,7 +248,7 @@ private:
 		const auto& cp = wd.customParams;
 		const Look look = Classify(wd);
 		if (look.rocket || look.torpedo)
-			missiles[id] = {true, ParamNumber(cp, "prj_health", 1), look.torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};
+			missiles[id] = {true, ParamNumber(cp, "prj_health", 0), look.torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};   // 07-026: absent prj_health = no health, dies on any hit
 		if (ParamIs(cp, "flare_lure", "1")) {   // DESIGN: the Aeon flare projectile's lure (07-002); a flare need not defend
 			state.isFlare[id] = true;
 			DF::FlareWeapon& fw = state.flareWeapons[id];
@@ -272,7 +272,6 @@ private:
 		w.period = Period(ParamNumber(cp, "fire_period", wd.reload));
 		w.damage = wd.damages.Get(0);
 		w.roster = roster;
-		w.sure = roster || torp;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
 	}
 

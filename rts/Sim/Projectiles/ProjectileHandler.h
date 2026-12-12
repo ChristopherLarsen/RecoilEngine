@@ -21,7 +21,23 @@ class CUnit;
 class CFeature;
 class CPlasmaRepulser;
 class CGroundFlash;
+struct LocalModelPiece;
 struct UnitDef;
+
+enum class ProjectileHitKind { Water, Ground, Shield, Unit, Feature };
+
+// one swept hit on a projectile's segment this pass (07-042): its distance along ppos0 -> ppos1 in
+// elmos (a negative or NaN dist never wins the earliest-hit pick) and where it was struck
+struct ProjectileHitCandidate {
+	ProjectileHitKind kind = ProjectileHitKind::Ground;
+	float dist = -1.0f;
+	float3 hitPos;
+	CUnit* unit = nullptr;
+	CFeature* feature = nullptr;
+	CPlasmaRepulser* repulser = nullptr;
+	const LocalModelPiece* hitPiece = nullptr;
+	bool inside = false; // the segment starts inside the volume: fire at the current position
+};
 
 typedef std::vector<CGroundFlash*> GroundFlashContainer;
 typedef std::vector<FlyingPiece> FlyingPieceContainer;
@@ -44,11 +60,12 @@ public:
 		return projectiles[synced];
 	}
 
-	void CheckUnitCollisions(CProjectile*, std::vector<CUnit*>&, const float3, const float3);
-	void CheckFeatureCollisions(CProjectile*, std::vector<CFeature*>&, const float3, const float3);
-	void CheckShieldCollisions(CProjectile*, std::vector<CPlasmaRepulser*>&, const float3, const float3);
+	// the Check* record their hits on the segment (07-042); CheckCollisions fires the earliest only
+	void CheckUnitCollisions(CProjectile*, std::vector<CUnit*>&, const float3, const float3, std::vector<ProjectileHitCandidate>&);
+	void CheckFeatureCollisions(CProjectile*, std::vector<CFeature*>&, const float3, const float3, std::vector<ProjectileHitCandidate>&);
+	void CheckShieldCollisions(CProjectile*, std::vector<CPlasmaRepulser*>&, const float3, const float3, std::vector<ProjectileHitCandidate>&);
+	void CheckGroundCollisions(CProjectile*, const float3, const float3, bool synced, std::vector<ProjectileHitCandidate>&);
 	void CheckUnitFeatureCollisions(bool synced);
-	void CheckGroundCollisions(bool synced);
 	void CheckCollisions();
 
 	void SetMaxParticles(int value) { maxParticles = std::max(0, value); }

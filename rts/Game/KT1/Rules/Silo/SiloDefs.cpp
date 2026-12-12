@@ -106,6 +106,7 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.rmax = n("spc_silo_range_max", 0);
 	d.damage = n("spc_silo_damage", 0);
 	d.radius = n("spc_silo_damage_radius", 0);
+	d.prjHealth = weapon != nullptr ? Num(*weapon, "prj_health").value_or(0) : 0;   // 07-026: the launched missile's health, from its weapon; absent = none
 	d.splitDamage = Num(ud, "spc_split_damage");   // 07-078: no params on the def, no split
 	d.splitRadius = Num(ud, "spc_split_radius");
 	d.zigMu = Num(ud, "zigzag");   // 07-018: like splitDamage, the unit's own, else its first weapon's
@@ -154,6 +155,7 @@ void Silo::BuildDefs() {
 			d.abmRange = w.def->range;
 			d.abmPeriod = std::max(1, static_cast<int32_t>(std::floor(period * FPS + 0.5f)));   // DESIGN: to the nearest step
 			d.abmSpeed = *speed * MU / FPS;   // elmos per step
+			d.abmDamage = w.def->damages.Get(0);   // 07-026: each of its hits takes this off a missile's health
 		}
 	}
 	DefsRead();

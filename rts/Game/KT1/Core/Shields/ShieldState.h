@@ -3,8 +3,8 @@
 // adapter (Rules/Shields) implements ShieldWorld, tests give their own.
 //
 // REQ CMB-009 v1..v4 (bubble state, energy, collapse, recharge, regeneration, decay at zero power), CMB-010 v1..v6
-// (absorbing, bleed-through, spill, area hits and the covering bubbles), CMB-011 v1 (personal), CMB-012 v1 (transport,
-// anti-artillery). Every number is the Lua number type (float); times are converted to steps as the Lua did,
+// (absorbing, bleed-through, spill, area hits and the covering bubbles), CMB-011 v1 (personal and its personal-bubble
+// variant), CMB-012 v1 (transport, anti-artillery). Every number is the Lua number type (float); times are converted to steps as the Lua did,
 // floor(seconds x steps per second + 0.5) (Core::Rate::Steps).
 //
 // Not here (the adapter's): reading defs and values, the projectile walk (which shot crosses into which bubble), the
@@ -22,7 +22,7 @@ namespace KT1::Core::Shields {
 
 constexpr int32_t NONE = -1;
 
-enum class Kind : uint8_t { Bubble, Personal, Transport, AntiArtillery, Czar, Other };
+enum class Kind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar, Other };
 Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
 
 // why a shield went down (the log's reason; "off" also when switched off)

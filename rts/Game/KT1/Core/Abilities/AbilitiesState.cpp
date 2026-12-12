@@ -113,6 +113,45 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 	return e;
 }
 
+// SPC-008 R2: the original guard scan's order in one place. Allies only, at rest and on the ground, inside the reach
+// (the target's radius added unless the reach is exact); the nearest unfinished or damaged unit wins, and a
+// reclaimable feature is taken only when no such unit is in reach.
+std::optional<AssistPick> PickAssist(const std::vector<Fact>& facts, float reach, bool exact) {
+	std::optional<AssistPick> work, reclaim;
+	float workSq = 0, reclaimSq = 0;
+	for (const Fact& f : facts) {
+		if (!f.ally || f.air || f.moving) continue;
+		const float r = exact ? reach : reach + f.radius;
+		if (f.distSq > r * r) continue;
+		if (f.building || f.damaged) {
+			if (!work || f.distSq < workSq) {
+				workSq = f.distSq;
+				work = AssistPick{f.building ? AssistKind::Build : AssistKind::Repair, f.id};
+			}
+		} else if (f.reclaimable && (!reclaim || f.distSq < reclaimSq)) {
+			reclaimSq = f.distSq;
+			reclaim = AssistPick{AssistKind::Reclaim, f.id};
+		}
+	}
+	return work ? work : reclaim;
+}
+
+// CMD-008 v5: hide every bone the set's upgrades name, then show the installed upgrades' own (unit.lua
+// ShowEnhancementBones). A bone two installed upgrades share stays shown while either of them is.
+void BonesOf(const State& s, const Upgraded& u, std::vector<BoneCall>& out) {
+	out.clear();
+	if (u.set < 0 || static_cast<size_t>(u.set) >= s.sets.size()) return;
+	for (const auto& entry : s.sets[static_cast<size_t>(u.set)]) {
+		for (const std::string& bone : entry.second.showBones) out.push_back({bone, false});
+		for (const std::string& bone : entry.second.hideBones) out.push_back({bone, false});
+	}
+	for (const int32_t name : u.installed) {
+		const Upgrade* up = s.Find(u, name);
+		if (up == nullptr) continue;
+		for (const std::string& bone : up->showBones) out.push_back({bone, true});
+	}
+}
+
 float ApproachRange(const Effects& e, bool submerged) {
 	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
 }
@@ -135,6 +174,15 @@ float Sacrificed(float build, float costM, float costE, float shareM, float shar
 		frac = frac ? std::min(*frac, e) : e;
 	}
 	return std::min(1.0f, build + frac.value_or(0.0f));
+}
+
+std::optional<Kind> StationKind(const std::optional<Kind>& configured, const std::optional<Kind>& droneDef) {
+	return configured ? configured : droneDef;
+}
+
+float AssistScale(int32_t alive, int32_t want) {
+	if (want <= 0) return 1.0f;
+	return std::min(1.0f, std::max(0.0f, static_cast<float>(alive) / static_cast<float>(want)));
 }
 
 } // namespace KT1::Core::Abilities

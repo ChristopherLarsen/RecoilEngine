@@ -37,14 +37,14 @@ public:
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
 };
 
-constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3;
+constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3, PERSONAL_BUBBLE = 4;
 constexpr int32_t SHOT = 1, SHELL = 2, BEAM = 3;
 
 ShieldState Make() {
 	ShieldState s;
 	s.stepsPerSecond = 30;
-	s.defs.resize(4);
-	s.hasDef.assign(4, true);
+	s.defs.resize(5);
+	s.hasDef.assign(5, true);
 	s.defs[BUBBLE].kind = Kind::Bubble;
 	s.defs[BUBBLE].max = 1000;
 	s.defs[BUBBLE].radius = 100;
@@ -52,6 +52,11 @@ ShieldState Make() {
 	s.defs[PERSONAL].max = 50;
 	s.defs[TRANSPORT].kind = Kind::Transport;
 	s.defs[TRANSPORT].max = 50;
+	s.defs[PERSONAL_BUBBLE].kind = Kind::PersonalBubble;
+	s.defs[PERSONAL_BUBBLE].max = 210;
+	s.defs[PERSONAL_BUBBLE].radius = 25;
+	s.defs[PERSONAL_BUBBLE].height = 10;
+	s.defs[PERSONAL_BUBBLE].regenDelay = 1;
 	return s;
 }
 ShieldBook Book() {
@@ -189,21 +194,87 @@ KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blas
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 50, 14, stopped, w, w), 50.0f);
 }
 
-KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier and cargo; CMB-011 the excess and the FAF_AntiShield guard") {
+KT1_CASE("SHD-BEAMSTOP", "CMB-009 v4 R9: a beam stops at the nearest up enemy bubble's surface and pulses it; down, origin-inside and allied bubbles pass") {
+	{
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		w.units[6] = {-200, 0, 0, 0};   // the victim beyond the bubble
+		w.units[7] = {300, 0, 0, 1};
+		s.UnitCreated(5, BUBBLE);
+		const float from[3] = {300, 0, 0}, dir[3] = {-1, 0, 0};
+		ShieldBook::BeamHit hit;
+		KT1_CHECK(b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, false, from, dir, 600, 1, w, hit));
+		KT1_CHECK_EQ(hit.unit, 5);
+		KT1_CHECK_EQ(hit.dist, 200.0f);
+		KT1_CHECK(hit.point[0] == 100 && hit.point[1] == 0 && hit.point[2] == 0);
+		KT1_CHECK_EQ(s.Find(5)->health, 990.0f);
+		KT1_CHECK(!b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, false, from, dir, 200, 1, w, hit));   // entry at the segment's end: no stop
+		KT1_CHECK_EQ(s.Find(5)->health, 990.0f);
+	}
+	{
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		w.units[7] = {300, 0, 0, 1};
+		s.UnitCreated(5, BUBBLE);
+		const float from[3] = {300, 0, 0}, dir[3] = {-1, 0, 0}, inside[3] = {0, 0, 0};
+		ShieldBook::BeamHit hit;
+		s.Find(5)->up = false;
+		KT1_CHECK(!b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, false, from, dir, 600, 1, w, hit));
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		s.Find(5)->up = true;
+		KT1_CHECK(!b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, false, inside, dir, 600, 1, w, hit));
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+	}
+	{
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		w.units[8] = {200, 0, 0, 0};
+		w.units[7] = {500, 0, 0, 1};
+		s.UnitCreated(5, BUBBLE);
+		s.UnitCreated(8, BUBBLE);
+		const float from[3] = {500, 0, 0}, dir[3] = {-1, 0, 0};
+		ShieldBook::BeamHit hit;
+		KT1_CHECK(b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, false, from, dir, 600, 1, w, hit));
+		KT1_CHECK_EQ(hit.unit, 8);
+		KT1_CHECK_EQ(hit.dist, 200.0f);
+		KT1_CHECK_EQ(hit.point[0], 300.0f);
+		KT1_CHECK_EQ(s.Find(8)->health, 990.0f);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+	}
+	{
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 1};
+		w.units[7] = {300, 0, 0, 1};
+		s.UnitCreated(5, BUBBLE);
+		const float from[3] = {300, 0, 0}, dir[3] = {-1, 0, 0};
+		ShieldBook::BeamHit hit;
+		KT1_CHECK(!b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, false, from, dir, 600, 1, w, hit));
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK(b.BeamStop(s, BEAM, *b.Shot(BEAM), 7, true, from, dir, 600, 1, w, hit));
+		KT1_CHECK_EQ(hit.dist, 200.0f);
+		KT1_CHECK_EQ(s.Find(5)->health, 990.0f);
+	}
+}
+
+KT1_CASE("SHD-PREDAMAGED", "CMB-012 R1 the carrier and cargo; CMB-011 the excess and the FAF_AntiShield guard") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
-	w.units[5] = {0, 0, 0, 0};
 	w.units[6] = {20, 0, 0, 0};
 	w.units[7] = {300, 0, 0, 1};
 	w.units[8] = {500, 0, 0, 0};
 	w.units[9] = {600, 0, 0, 0};
-	s.UnitCreated(5, BUBBLE);
 	s.UnitCreated(8, TRANSPORT);
 	s.UnitCreated(9, PERSONAL);
 	bool stopped = false;
-	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, BEAM, NONE, 7}, 25, 1, stopped, w, w), 0.0f);
-	KT1_CHECK(stopped && s.Find(5)->health == 990);
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 25, 1, stopped, w, w), 0.0f);
 	KT1_CHECK(stopped);
 	KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 1, stopped, w, w), 10.0f);
@@ -287,6 +358,56 @@ KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a perso
 		KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 1, stopped, w, w), 10.0f);
 		KT1_CHECK(stopped && !s.Find(9)->up && s.Find(9)->collapsed);
 	}
+}
+
+KT1_CASE("SHD-PB-PASS", "CMB-011 variant: a personal bubble takes the hit like a personal shield, hull takes only the excess") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[20] = {0, 0, 0, 0};
+	w.units[21] = {100, 0, 0, 0};
+	s.UnitCreated(20, PERSONAL_BUBBLE);
+	s.UnitCreated(21, PERSONAL_BUBBLE);
+	s.Find(20)->health = 50;
+	s.Find(21)->health = 50;
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {20, NONE, SHOT, NONE, 7}, 60, 1, stopped, w, w), 10.0f);
+	KT1_CHECK(stopped && !s.Find(20)->up && s.Find(20)->collapsed);
+	KT1_CHECK_EQ(b.PreDamaged(s, {21, NONE, SHOT, NONE, 7}, 40, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped && s.Find(21)->up && s.Find(21)->health == 10);
+}
+
+KT1_CASE("SHD-PB-NOCROSS", "CMB-011 variant: no shot stops at its sphere and no bystander is sheltered by the drawn bubble") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[20] = {0, 0, 0, 0};
+	w.units[21] = {10, 10, 0, 0};
+	s.UnitCreated(20, PERSONAL_BUBBLE);
+	w.shots[10] = {100, 10, 0, 0};
+	b.Created(s, 10, 7, 1, SHOT, w, w);
+	w.shots[10].x = 10;
+	b.Crossing(s, 2, w, w);
+	KT1_CHECK(w.deleted.empty() && b.flying.count(10) != 0 && s.Find(20)->health == 210);
+	const float p[3] = {30, 10, 0};
+	b.Exploded(s, SHELL, p, 7, 1, NONE, 3, w);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {21, NONE, SHELL, NONE, 7}, 80, 4, stopped, w, w), 80.0f);
+	KT1_CHECK(!stopped && s.Find(20)->health == 210);
+}
+
+KT1_CASE("SHD-PB-GEOM", "CMB-011 variant: personal_bubble kind, its sphere about pos+height, and no spill into it") {
+	ShieldState s = Make();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[20] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(20, PERSONAL_BUBBLE);
+	KT1_CHECK(KindOf("personal_bubble") == Kind::PersonalBubble);
+	KT1_CHECK(Inside(s, 20, 0, 10, 0, w) && !Inside(s, 20, 26, 10, 0, w));
+	s.defs[BUBBLE].spill = 0.5f;
+	KT1_CHECK_EQ(Hit(s, 5, 100, "kinetic", true, 3, 1, w), 0.0f);
+	KT1_CHECK(s.Find(5)->health == 900 && s.Find(20)->health == 210);
 }
 
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {

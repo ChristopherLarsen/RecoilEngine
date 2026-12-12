@@ -76,6 +76,13 @@ AB::Upgrade UpgradeAt(const LuaTable& t) {
 	const LuaTable removes = t.SubTable("removes");
 	const int n = removes.IsValid() ? removes.GetLength() : 0;
 	for (int i = 1; i <= n; ++i) u.removes.push_back(removes.GetInt(i, 0));
+	const auto strings = [&t](const char* key, std::vector<std::string>& into) {
+		const LuaTable list = t.SubTable(key);
+		const int len = list.IsValid() ? list.GetLength() : 0;
+		for (int i = 1; i <= len; ++i) into.push_back(list.GetString(i, ""));
+	};
+	strings("show_bones", u.showBones);
+	strings("hide_bones", u.hideBones);
 	return u;
 }
 } // namespace
@@ -133,7 +140,12 @@ AB::Def Abilities::DefOf(const UnitDef& ud) const {
 	if (Has(ud, "spc_drones") && ud.IsBuilderUnit()) {
 		o.exact = c != nullptr && c->reach.has_value();
 		o.reach = o.exact ? *c->reach : ud.buildDistance;
-		if (c != nullptr) o.kind = c->kind;
+		std::optional<AB::Kind> droneKind;   // SPC-016: no configured kind: the drone def's work and costs
+		const UnitDef* drone = state.droneDef != 0 ? unitDefHandler->GetUnitDefByID(state.droneDef) : nullptr;
+		if (drone != nullptr && drone->buildTime > 0)
+			droneKind = AB::Kind{drone->buildTime, drone->cost.metal, drone->cost.energy};
+		const std::optional<AB::Kind> configured = c != nullptr ? c->kind : std::nullopt;
+		o.kind = AB::StationKind(configured, droneKind);
 		o.drones = std::max(0, static_cast<int32_t>(std::floor(Num(ud, "spc_drones").value_or(0.0f))));
 	}
 	const CarrierConfig* own = c != nullptr && c->command ? c : command && commandCarrier ? &*commandCarrier : nullptr;

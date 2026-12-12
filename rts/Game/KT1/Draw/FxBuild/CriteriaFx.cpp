@@ -113,7 +113,7 @@ void Flash(CriteriaState& s, const CriteriaConfig& c, const Fx::Vec3& pos, float
 
 void AddShake(CriteriaState& s, const CriteriaEnv& env, const Fx::Vec3& pos, float reach, float strength, float time,
 	float now) {
-	if (!env.shakeOn) return;
+	if (!env.shakeOn || reach <= 0.0f) return;
 	s.shake.shakes.push_back({pos, reach, strength, time, now});
 	s.stats.shakes++;
 }

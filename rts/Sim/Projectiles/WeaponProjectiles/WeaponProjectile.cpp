@@ -4,6 +4,8 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
+#include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: segment versus projectile (07-042)
+#include "Sim/Misc/GlobalConstants.h"
 #include "Rendering/Colors.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Sim/Features/Feature.h"
@@ -334,12 +336,27 @@ void CWeaponProjectile::UpdateInterception()
 	};
 
 	if (hitscan) {
-		if (ClosestPointOnLine(startPos, targetPos, po->pos).SqDistance(po->pos) < Square(weaponDef->collisionSize)) {
-			if (auto* weapon = GetWeapon(po); weapon)
-				po->Collision(weapon);
-			else
-				po->Collision();
-			Collision();
+		// KT1 hook (07-042): the target projectile (no collision extents of its own) is tested
+		// against this beam's segment, not a point on the infinite line: its squared distance to
+		// the segment within its velocity squared plus the slack (SQUARE_SIZE elmos a map unit).
+		// The army/category gates on the target assignment stand; collide_entity off: no hit.
+		const auto gateIt = weaponDef->customParams.find("collide_entity");
+		const bool collideEntity = gateIt == weaponDef->customParams.end() || (gateIt->second != "0" && gateIt->second != "false");
+		if (collideEntity) {
+			const float3 seg = targetPos - startPos;
+			float frac = 1.0f;
+			const float distSq = KT1::Core::Projectiles::SegmentPointDistSq(
+				KT1::Core::Projectiles::V3{startPos.x, startPos.y, startPos.z},
+				KT1::Core::Projectiles::V3{seg.x, seg.y, seg.z}, seg.Length(),
+				KT1::Core::Projectiles::V3{po->pos.x, po->pos.y, po->pos.z}, frac);
+			const float slackSq = KT1::Core::Projectiles::HomingSlackSq(static_cast<float>(SQUARE_SIZE));
+			if (distSq <= po->speed.SqLength() + slackSq) {
+				if (auto* weapon = GetWeapon(po); weapon)
+					po->Collision(weapon);
+				else
+					po->Collision();
+				Collision();
+			}
 		}
 	} else {
 		// FIXME: if (pos.SqDistance(po->pos) < Square(weaponDef->collisionSize)) {

@@ -25,7 +25,6 @@ struct DefenceWeapon {             // per weapon def that defends
 	int32_t period = 1;            // steps: max(1, floor(fire period x rate + 0.5))
 	float damage = 0;
 	bool roster = false;           // targets "incoming rocket": shares its period with the silo-missile defence
-	bool sure = false;             // a roster or torpedo defence always destroys what it hits
 	MissileKind kind = MissileKind::Rocket;
 };
 
@@ -89,7 +88,8 @@ public:
 	virtual float Random() = 0;                                                 // the synced math.random()
 };
 
-// death_threshold; scan_extra_tick x steps per tick; stepsPerSecond handed in by the adapter
+// scan_extra_tick x steps per tick; stepsPerSecond handed in by the adapter. threshold (the config's death_threshold) is kept
+// harmless for the config's sake: since 07-026 a missile dies only when its health reaches 0 (CMB-015 v1 R4)
 struct StepValues { float threshold = 0; int32_t extraSteps = 0; int32_t stepsPerSecond = 1; };
 
 // one GameFrame: each defender ascending, each gun ascending

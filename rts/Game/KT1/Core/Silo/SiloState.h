@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026)
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
@@ -47,13 +47,16 @@ struct Def {
 	std::optional<float> abmRange;
 	int32_t abmPeriod = 1;
 	float abmSpeed = 0;
+	float abmDamage = 0;   // 07-026: that weapon's damage, taken off a missile it hits
+	// the launched missile's health (07-026, CMB-015 v1 R4): 0 = none, dies on any hit
+	float prjHealth = 0;
 	// a tactical missile that splits when intercepted (07-078)
 	std::optional<float> splitDamage, splitRadius;
 	std::optional<float> zigMu;   // 07-018: the missile's weave in map units; none: no weave
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
-			splitDamage, splitRadius, zigMu);
+			abmDamage, prjHealth, splitDamage, splitRadius, zigMu);
 	}
 };
 // the engine-wide values (gamedata/spc_core.lua V.engine)
@@ -86,12 +89,13 @@ struct Missile {
 	bool hasG = false, redirected = false, splitChild = false;
 	int32_t orderFrame = 0, launchFrame = 0, hitFrame = 0, deadFrame = 0, icpt = 0, icptFrame = 0, target = -1;   // DESIGN: -1 none
 	float icptX = 0, icptZ = 0;
+	float health = 0;   // 07-026: the health a defence or interceptor hit takes off; 0 = none, dies on any hit
 	std::optional<Aim> aim;
 	std::optional<Shot> shot;
 	std::map<int32_t, int32_t> engageable;   // defence -> the frame the missile became engageable by it
 	template<class A> void Walk(A& a) {
 		a(kind, dead, owner, team, ally, def, x, y, z, sx, sz, dist, gx, gz, hasG, redirected, splitChild, orderFrame, launchFrame, hitFrame, deadFrame, icpt, icptFrame,
-			target, icptX, icptZ, aim, shot, engageable);
+			target, icptX, icptZ, health, aim, shot, engageable);
 	}
 	bool Alive() const { return dead == 0; }
 };
@@ -162,6 +166,10 @@ std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6
 float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);
 // SPC-003 v3 R6: a strategic missile a defence may still fire at
 bool Hittable(const Missile& m, int32_t f, int32_t after);
+// 07-026 (CMB-015 v1 R4): a defence or interceptor hit subtracts its damage; the missile is destroyed (dead = how) only when its
+// health reaches 0 or below, and the call returns true then. A survivor's defence shot is spent and cleared, so the defence
+// engages it again after its period (the caller releases an interceptor's claim on it the same way)
+bool DamageMissile(Missile& m, float damage, Dead how);
 // the point an interceptor steers at: where the missile will be when reached
 void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float zigMu, SinFn sine, float& x, float& z);
 

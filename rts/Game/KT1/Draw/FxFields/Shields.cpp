@@ -173,6 +173,7 @@ bool ShieldVisible(const ShieldConfig& c, const Shield& shield, float now, bool 
 float DrawRadius(const ShieldConfig& c, const Shield& shield, float unitRadius) {
 	const float ur = unitRadius > 0.0f ? unitRadius : NO_RADIUS;
 	float r = shield.radius;
+	if (shield.kind == ShieldKind::PersonalBubble) return r;   // its own radius, never unit-sized
 	if (shield.kind == ShieldKind::Personal || r <= 0.0f) r = ur * c.personal_radius;
 	if (shield.kind == ShieldKind::Transport) r = std::max(r, ur * c.transport_radius);
 	return r;
@@ -185,7 +186,7 @@ float DomeCode(const Shield& shield, float radius) {
 
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldPlace& place, float now, bool detail) {
 	const float r = DrawRadius(c, sh, place.unitRadius);
-	const Vec3 at = IsDome(sh.kind) ? Vec3{place.pos.x, place.pos.y + sh.height, place.pos.z} : place.mid;
+	const Vec3 at = IsDome(sh.kind) || sh.kind == ShieldKind::PersonalBubble ? Vec3{place.pos.x, place.pos.y + sh.height, place.pos.z} : place.mid;
 	const ShieldStyle& st = StyleOf(c, sh.faction);
 	const Rgb fill = ShieldTint(c, sh.faction, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
 	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * ShieldOpacity(c, sh.fraction)},

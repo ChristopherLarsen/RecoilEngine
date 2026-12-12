@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Draw/FxBuild/FxBuildApi.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxApi.h"
 #include "Game/KT1/KT1Registry.h"
 
@@ -121,6 +122,16 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	else
 		for (const Contact& c : contacts)
 			KT1::UnitFx::Foot(c.unit, c.x, c.y, c.z, static_cast<Core::Fx::SizeBucket>(c.size), c.legs, c.step);
+	// the step's camera shake, when the def asks for one (no sight gate: the shake's falloff does it); not routed
+	// by the native branch above: it fires whether or not the unit effects took the footfall dust
+	for (const Contact& c : contacts) {
+		const int32_t defId = (c.unit >= 0 && c.unit < static_cast<int32_t>(followed.size())) ? followed[c.unit] : -1;
+		if (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) {
+			const Core::Fx::UnitDefFx& def = unitDefs[defId];
+			if (def.footShakeReachMu > 0.0f)
+				KT1::FxBuild::FootShake(c.x, c.y, c.z, def.footShakeReachMu, def.footShakeMax, def.footShakeTimeS);
+		}
+	}
 }
 
 // the engine's tread tracks: units not drawn as icons, below the all scale the nearest the view's centre

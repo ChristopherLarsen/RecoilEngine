@@ -30,6 +30,56 @@ KT1_CASE("SILO-BANDS", "CMB-010 v6 R10: a zone without spread is one area hit; a
 	KT1_CHECK(b[4].at == 115 && b[4].hi == 8.0f);
 }
 
+KT1_CASE("SILO-NUKE-INSTANT", "SPC-002 v3: no spread, each zone is one area hit at the hit frame, inner first") {
+	Def d;
+	d.inner = {3.77f, 70350.0f, 25, 0.0f};
+	d.outer = {5.03f, 502.5f, 21, 0.0f};
+	const std::vector<Band> b = Bands(d, 100, 10);
+	KT1_CHECK(b.size() == 2);
+	KT1_CHECK(b[0].inner && b[0].area && b[0].lo == -1.0f && b[0].hi == 3.77f && b[0].at == 100);
+	KT1_CHECK(!b[1].inner && b[1].area && b[1].lo == -1.0f && b[1].hi == 5.03f && b[1].at == 100);
+}
+
+KT1_CASE("SILO-NUKE-SLOW", "SPC-002 v3: a spread zone is a centre disc then rings to its radius, inner before outer on a tie") {
+	Def d;
+	d.inner = {5.65f, 1005001.0f, 25, 12.06f};
+	d.outer = {7.54f, 7537.5f, 21, 5.03f};
+	const std::vector<Band> b = Bands(d, 100, 10);
+	KT1_CHECK(b.size() == 46);
+	std::vector<Band> in, out;
+	for (const Band& band : b) (band.inner ? in : out).push_back(band);
+	KT1_CHECK(in.size() == 25 && out.size() == 21);
+	KT1_CHECK(in.front().area && in.front().lo == -1.0f && in.front().at == 100 && std::fabs(in.front().hi - 0.226f) < EPS);
+	KT1_CHECK(out.front().area && out.front().lo == -1.0f && out.front().at == 100);
+	for (size_t i = 1; i < in.size(); ++i) KT1_CHECK(!in[i].area && in[i].lo == in[i - 1].hi);
+	for (size_t i = 1; i < out.size(); ++i) KT1_CHECK(!out[i].area && out[i].lo == out[i - 1].hi);
+	KT1_CHECK(in.back().at == 216 && std::fabs(in.back().hi - 5.65f) < EPS);
+	KT1_CHECK(out.back().at == 148 && std::fabs(out.back().hi - 7.54f) < EPS);
+	for (size_t i = 1; i < b.size(); ++i)
+		KT1_CHECK(b[i - 1].at <= b[i].at && (b[i - 1].at != b[i].at || b[i - 1].inner || !b[i].inner));
+}
+
+KT1_CASE("SILO-NUKE-GATE", "SPC-002 v3: a zone without radius or damage, or with no radius, makes no bands and leaves the other zone") {
+	Def d;
+	d.outer = {5.03f, 502.5f, 21, 0.0f};
+	const auto onlyOuter = [&d](const Zone& inner) {
+		Def t = d;
+		t.inner = inner;
+		const std::vector<Band> b = Bands(t, 100, 10);
+		return b.size() == 1 && !b[0].inner && b[0].area && b[0].hi == 5.03f && b[0].at == 100;
+	};
+	KT1_CHECK(onlyOuter({std::nullopt, 70350.0f, 25, 12.06f}));
+	KT1_CHECK(onlyOuter({3.77f, std::nullopt, 25, 0.0f}));
+	KT1_CHECK(onlyOuter({0.0f, 70350.0f, 25, 0.0f}));
+	KT1_CHECK(onlyOuter({-1.0f, 70350.0f, 25, 0.0f}));
+	Def e;
+	e.inner = {3.77f, 70350.0f, 25, 0.0f};
+	e.outer = {std::nullopt, 502.5f, 21, 5.03f};
+	const std::vector<Band> b = Bands(e, 100, 10);
+	KT1_CHECK(b.size() == 1 && b[0].inner && b[0].area && b[0].hi == 3.77f);
+	KT1_CHECK(Bands(Def(), 100, 10).empty());
+}
+
 KT1_CASE("SILO-FLIGHT", "a missile's place is the straight line; an interceptor's time is its run-up and then its top speed") {
 	Missile m;
 	m.kind = 1;
@@ -85,10 +135,11 @@ KT1_CASE("SILO-SAVE", "a save that reads back to the same bytes; a cut one is re
 	KT1_CHECK(!broken.Ok());
 }
 
-KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves three children there for its target point") {
+KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves three children there for its target point, each with the def's projectile health (07-026)") {
 	Def d;
 	d.splitDamage = 10.5f;
 	d.splitRadius = 0.11f;
+	d.prjHealth = 2.05f;
 	Missile p;
 	p.kind = static_cast<int32_t>(Kind::Tactical);
 	p.owner = 7; p.team = 3; p.ally = 2; p.def = 5;
@@ -110,6 +161,7 @@ KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves 
 		KT1_CHECK_EQ(c.def, 5);
 		KT1_CHECK_EQ(c.kind, static_cast<int32_t>(Kind::Tactical));
 		KT1_CHECK_EQ(c.target, -1);
+		KT1_CHECK_EQ(c.health, 2.05f);
 	}
 	float x, z;
 	PositionAt(kids[0], 100, 0.0f, 10.0f, 8.0f, Sin, x, z);
@@ -135,6 +187,24 @@ KT1_CASE("SILO-SPLIT-GATE", "07-078: a split child, a strategic parent and a def
 	const std::vector<Missile> kids = SplitChildren(p, d, 100, 400, 0, 8, 10, 8);
 	KT1_CHECK(kids.size() == 3);
 	KT1_CHECK(SplitChildren(kids[0], d, 110, 600, 0, 8, 10, 8).empty());
+}
+
+KT1_CASE("SILO-HEALTH", "07-026 CMB-015 v1 R4: a tactical missile of health 2.05 survives a 1.05 defence hit with its shot cleared, and dies on the second; one of no health dies on the first") {
+	Def d;
+	d.prjHealth = 2.05f;
+	d.abmDamage = 1.05f;
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.health = d.prjHealth;
+	m.shot = Shot{9, 0, 10, 0, 0, 0, 0, 5};
+	KT1_CHECK(!DamageMissile(m, d.abmDamage, Dead::ShotDown));   // still flying, its shot spent
+	KT1_CHECK(m.Alive() && !m.shot && m.health > 0);
+	m.shot = Shot{9, 0, 40, 0, 0, 0, 0, 5};   // the defence fires at it again after its period
+	KT1_CHECK(DamageMissile(m, d.abmDamage, Dead::ShotDown));
+	KT1_CHECK(m.dead == static_cast<int32_t>(Dead::ShotDown) && !(m.health > 0));
+	Missile bare;   // no prj_health: any hit destroys it
+	bare.kind = static_cast<int32_t>(Kind::Tactical);
+	KT1_CHECK(DamageMissile(bare, 0.52f, Dead::ShotDown) && bare.dead == static_cast<int32_t>(Dead::ShotDown));
 }
 
 KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at once; a split child saves and reads back") {
@@ -170,7 +240,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 3u);
+	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -361,5 +431,5 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 2u);
+	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }

@@ -1,0 +1,194 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Damage fragmentation and cluster visuals (07-016), engine-free. Fixture values are the task's own
+// (+~1% on the originals), not the pack's.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Damage/DamageSave.h"
+#include "Game/KT1/Core/Damage/DamageState.h"
+
+#include <array>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace KT1::Core::Damage;
+using KT1::Core::Registry::Reader;
+using KT1::Core::Registry::Writer;
+
+namespace {
+
+constexpr int32_t FRAG = 0, CLUSTER = 1, CHILD = 2;   // weapon defs
+
+struct FakeWorld : World {
+	std::map<int32_t, int32_t> unitTeam;
+	std::map<int32_t, std::array<float, 3>> proPos;
+	std::map<int32_t, std::array<float, 3>> proVel;
+	float ground = 0;
+	float random = 0.5f;
+	int32_t nextId = 100;
+	DamageState* state = nullptr;
+	const DamageDefs* defs = nullptr;
+	struct Spawn { int32_t id, wd, owner, team; float pos[3]; float vel[3]; };
+	std::vector<Spawn> spawned;
+	std::vector<int32_t> deleted;
+	int aims = 0;
+
+	bool ValidUnit(int32_t u) override { return unitTeam.count(u) != 0; }
+	bool DeadUnit(int32_t) override { return false; }
+	int32_t UnitTeam(int32_t u) override { return unitTeam.count(u) ? unitTeam[u] : NONE; }
+	bool Allied(int32_t a, int32_t b) override { return a == b; }
+	bool Truce(int32_t, int32_t) override { return false; }
+	bool Health(int32_t, float&, float&) override { return false; }
+	bool Position(int32_t, float (&)[3]) override { return false; }
+	void UnitsInSphere(const float (&)[3], float, std::vector<int32_t>&) override {}
+	void UnitsInCylinder(float, float, float, std::vector<int32_t>&) override {}
+	void AddDamage(int32_t, float, int32_t, int32_t) override {}
+	void ClearBlocking(int32_t) override {}
+	void Show(const DotTick&) override {}
+	void HitEffect(int32_t, const float (&)[3]) override {}
+	bool ProjectilePosition(int32_t p, float (&out)[3]) override {
+		auto it = proPos.find(p);
+		if (it == proPos.end()) return false;
+		for (int i = 0; i < 3; ++i) out[i] = it->second[i];
+		return true;
+	}
+	void ProjectileVelocity(int32_t p, float (&v)[3]) override {
+		auto it = proVel.find(p);
+		const std::array<float, 3> dflt = {1, -1, 0};
+		const auto& s = it != proVel.end() ? it->second : dflt;
+		for (int i = 0; i < 3; ++i) v[i] = s[i];
+	}
+	ProjectileAim Aim(int32_t) override { return {}; }
+	int32_t SpawnChild(int32_t wd, const float (&pos)[3], const float (&vel)[3], int32_t owner, int32_t team) override {
+		const int32_t id = nextId++;
+		Spawn s;
+		s.id = id; s.wd = wd; s.owner = owner; s.team = team;
+		for (int i = 0; i < 3; ++i) { s.pos[i] = pos[i]; s.vel[i] = vel[i]; }
+		spawned.push_back(s);
+		proPos[id] = {pos[0], pos[1], pos[2]};
+		if (state && defs) ProjectileCreated(*state, *defs, id, owner, wd);   // the engine calls ProjectileCreated inside the spawn
+		return id;
+	}
+	void SetAim(int32_t, const ProjectileAim&) override { aims += 1; }
+	bool SetWeave(int32_t, float, int32_t) override { return true; }
+	void DeleteProjectile(int32_t p) override { deleted.push_back(p); }
+	void BurstProjectile(int32_t) override {}
+	float GroundHeight(float, float) override { return ground; }
+	float Random() override { return random; }
+};
+
+DamageDefs Defs() {
+	DamageDefs d;
+	d.weapons.resize(3);
+	WeaponRules& frag = d.weapons[FRAG];
+	frag.pattern = Pattern::Fragment;
+	frag.fragCount = 6; frag.fragHeightMu = 45.45f; frag.fragRadiusMu = 7.07f; frag.fragChildSpeed = 12.12f;
+	frag.frag2Count = 6; frag.frag2HeightMu = 24.24f; frag.frag2RadiusMu = 4.04f; frag.frag2ChildSpeed = 34.34f;
+	WeaponRules& cluster = d.weapons[CLUSTER];
+	cluster.pattern = Pattern::ClusterVisual;
+	cluster.clusterCount = 7;
+	cluster.clusterChildWeapon = CHILD;
+	d.units.resize(1);
+	return d;
+}
+
+DamageParams Params() {
+	return MakeParams(DamageConfig{}, 30);   // elmos_per_mu 8, 30 steps a second
+}
+
+bool Near(float a, float b) { return std::fabs(a - b) < 0.01f; }
+
+} // namespace
+
+KT1_CASE("FRAG-STAGE1", "a descending fragment shell just below its band spawns its ring once, as stage-1 parents, and is gone") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.unitTeam[1] = 0;
+	const DamageParams p = Params();
+	ProjectileCreated(s, d, 50, 1, FRAG);
+	KT1_CHECK_EQ(static_cast<int>(s.parents.size()), 1);
+	w.proPos[50] = {0, 400, 0};                                  // above the 45.45 MU band (363.6 elmos)
+	w.proVel[50] = {10, -5, 0};
+	RunSplits(s, d, p, 0, w);
+	KT1_CHECK(w.spawned.empty());
+	w.proPos[50] = {0, 300, 0};                                  // below the band, but ascending
+	w.proVel[50] = {10, 5, 0};
+	RunSplits(s, d, p, 1, w);
+	KT1_CHECK(w.spawned.empty());
+	w.proVel[50] = {10, -5, 0};                                  // below the band and descending
+	RunSplits(s, d, p, 2, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 6);
+	for (const auto& c : w.spawned) {
+		KT1_CHECK_EQ(c.wd, FRAG);
+		KT1_CHECK_EQ(c.pos[1], 300.0f);
+		KT1_CHECK(Near(std::sqrt(c.pos[0] * c.pos[0] + c.pos[2] * c.pos[2]), 7.07f * 8.0f));
+		KT1_CHECK(Near(std::sqrt(c.vel[0] * c.vel[0] + c.vel[1] * c.vel[1] + c.vel[2] * c.vel[2]), 12.12f * 8.0f / 30.0f));
+	}
+	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
+	KT1_CHECK_EQ(w.deleted[0], 50);
+	KT1_CHECK_EQ(s.splits, 1);
+	KT1_CHECK_EQ(static_cast<int>(s.parents.size()), 6);
+	for (const SplitParent& par : s.parents) KT1_CHECK_EQ(par.stage, 1);
+}
+
+KT1_CASE("FRAG-STAGE2", "a stage-1 child below the second band spawns terminals untracked; a save keeps its stage") {
+	const DamageDefs d = Defs(); const DamageParams p = Params();
+	DamageState s; s.Init(64);
+	s.parents.push_back(SplitParent{50, FRAG, 1, 1});
+	Writer wr;
+	SaveDamage(s, wr);
+	const std::string bytes = wr.Bytes();
+	DamageState loaded; loaded.Init(64);
+	Reader rd(bytes);
+	KT1_CHECK(LoadDamage(loaded, rd, SaveLimits{64, 3, 1}));
+	KT1_CHECK(rd.AtEnd());
+	KT1_CHECK_EQ(static_cast<int>(loaded.parents.size()), 1);
+	KT1_CHECK_EQ(loaded.parents[0].projectile, 50);
+	KT1_CHECK_EQ(loaded.parents[0].stage, 1);
+	FakeWorld w;
+	w.state = &loaded; w.defs = &d;
+	w.unitTeam[1] = 0;
+	w.proPos[50] = {0, 100, 0};                                  // below the 24.24 MU band (193.92 elmos)
+	w.proVel[50] = {0, -2, 10};
+	RunSplits(loaded, d, p, 0, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 6);
+	for (const auto& c : w.spawned) {
+		KT1_CHECK_EQ(c.wd, FRAG);
+		KT1_CHECK(Near(std::sqrt(c.pos[0] * c.pos[0] + c.pos[2] * c.pos[2]), 4.04f * 8.0f));
+		KT1_CHECK(Near(std::sqrt(c.vel[0] * c.vel[0] + c.vel[1] * c.vel[1] + c.vel[2] * c.vel[2]), 34.34f * 8.0f / 30.0f));
+	}
+	KT1_CHECK(loaded.parents.empty());                           // terminals untracked
+	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
+	KT1_CHECK_EQ(w.deleted[0], 50);
+	KT1_CHECK_EQ(loaded.splits, 1);
+}
+
+KT1_CASE("CLUSTER-ONCE", "a cluster bomb's first impact spawns its seven visual children once, upward, in the pattern's directions") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.unitTeam[1] = 0;
+	const DamageParams p = Params();
+	ProjectileCreated(s, d, 60, 1, CLUSTER);
+	KT1_CHECK_EQ(static_cast<int>(s.parents.size()), 1);
+	const float at[3] = {0, 10, 0};
+	ClusterExplosion(s, d, p, CLUSTER, at, 1, 60, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 7);
+	const int xs[7] = {0, 1, 0, 1, -1, -1, -1};                   // the signs at Random() = 0.5 ...
+	const int zs[7] = {1, 1, -1, 0, -1, 0, 1};
+	for (size_t i = 0; i < w.spawned.size() && i < 7; ++i) {
+		const auto& c = w.spawned[i];
+		KT1_CHECK_EQ(c.wd, CHILD);
+		KT1_CHECK_EQ(c.owner, 1);
+		KT1_CHECK(c.vel[1] > 0);
+		KT1_CHECK(Near(c.vel[1], 2.0f * 1.01f * 8.0f / 30.0f));   // the y ranges' midpoint, +1%, in elmos a step
+		if (xs[i] == 0) KT1_CHECK(std::fabs(c.vel[0]) < 1e-6f); else KT1_CHECK((c.vel[0] > 0) == (xs[i] > 0));
+		if (zs[i] == 0) KT1_CHECK(std::fabs(c.vel[2]) < 1e-6f); else KT1_CHECK((c.vel[2] > 0) == (zs[i] > 0));
+	}
+	KT1_CHECK(s.parents.empty());
+	KT1_CHECK(w.deleted.empty());
+	KT1_CHECK_EQ(w.aims, 0);
+	ClusterExplosion(s, d, p, CLUSTER, at, 1, 60, w);            // the same projectile again: nothing new
+	KT1_CHECK_EQ(static_cast<int>(w.spawned.size()), 7);
+}

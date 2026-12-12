@@ -937,6 +937,7 @@ private:
 		List(L, 2, "wside", U.wside, 0); List(L, 2, "leg_off", U.legOff, 0);   // DESIGN: Lua stack index
 		U.wside.resize(U.wheels.size(), 1); U.wang.assign(U.wheels.size(), 0);
 		U.legOff.resize(U.legs.size(), 0); U.legAng.assign(U.legs.size(), 0);
+		U.plantHip.assign(U.legs.size(), 0); U.kneeAng.assign(U.legs.size(), 0);
 		U.stride = Num(L, 2, "stride", 1); U.wr = Num(L, 2, "wr", 1); U.swing = Num(L, 2, "swing", 0); U.lift = Num(L, 2, "lift", 0);   // PLACEHOLDER: value for a descriptor that gives none
 		U.bob = Num(L, 2, "bob", 0); U.h = Num(L, 2, "h", 4); U.bobMul = Num(L, 2, "bob_mul", 1);   // PLACEHOLDER: value for a descriptor that gives none
 		U.cap = Num(L, 2, "cap", 0); U.bankRate = Num(L, 2, "bank_rate", 1);   // PLACEHOLDER: value for a descriptor that gives none

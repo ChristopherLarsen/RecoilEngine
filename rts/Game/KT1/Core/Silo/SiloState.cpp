@@ -114,6 +114,7 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 		c.team = parent.team;
 		c.ally = parent.ally;
 		c.def = parent.def;
+		c.health = def.prjHealth;   // 07-026: a child starts with the def's projectile health, like a launched tactical missile
 		c.x = parent.x; c.y = parent.y; c.z = parent.z;   // the parent's target point, as ground
 		c.sx = mx; c.sz = mz;
 		c.dist = rest;
@@ -171,6 +172,13 @@ float ReachFrames(float d, float v, float a, float vmax, float mu, float fps) {
 	if (dm <= da && a > 0) t = (-v + std::sqrt(v * v + 2 * a * dm)) / a;   // DESIGN: kinematics
 	else t = ta + (dm - da) / std::max(vmax, LEAST);
 	return t * fps;
+}
+
+bool DamageMissile(Missile& m, float damage, Dead how) {
+	m.health = m.health - damage;
+	if (m.health > 0) { m.shot.reset(); return false; }
+	m.dead = static_cast<int32_t>(how);
+	return true;
 }
 
 bool Hittable(const Missile& m, int32_t f, int32_t after) {

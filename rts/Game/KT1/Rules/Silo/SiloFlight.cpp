@@ -18,6 +18,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
 
 namespace KT1 {
@@ -273,10 +274,18 @@ bool Silo::FlyOne(int32_t f, int32_t, SI::Icpt& i) {
 	const float px = i.x - ox, pz = i.z - oz, pl = px * px + pz * pz;
 	const float at = pl > 0 ? std::max(0.0f, std::min(1.0f, ((mx - ox) * px + (mz - oz) * pz) / pl)) : 0.0f;
 	if (SI::Dist(ox + px * at, oz + pz * at, mx, mz) > E.hitRadius * MU) return false;
-	m.dead = static_cast<int32_t>(SI::Dead::Intercepted);
-	m.icptFrame = f;
-	m.icptX = mx;
-	m.icptZ = mz;
+	// 07-026 (CMB-015 v1 R4): the hit takes the interceptor weapon's damage off the missile; it is intercepted only at 0 or below
+	float damage = 0;
+	if (const CUnit* b = Unit(i.by); b != nullptr) {
+		for (const UnitDefWeapon& w : b->unitDef->weapons)
+			if (w.def != nullptr) { damage = w.def->damages.Get(0); break; }
+		if (!(damage > 0)) damage = state.Of(b->unitDef->id).damage;   // DESIGN: a pack that carries it as the silo def's damage
+	}
+	if (SI::DamageMissile(m, damage, SI::Dead::Intercepted)) {
+		m.icptFrame = f;
+		m.icptX = mx;
+		m.icptZ = mz;
+	} else m.icpt = 0;   // it flies on: another interceptor may engage it again
 	i.result = HIT;
 	i.x = mx;
 	i.z = mz;
@@ -295,7 +304,11 @@ void Silo::ShotStep(Missile& m, int32_t f) const {   // CMB-015 R3: the defence 
 		sh.x = m.gx;
 		sh.z = m.gz;
 		sh.frame = f;
-		m.dead = static_cast<int32_t>(SI::Dead::ShotDown);
+		// 07-026 (CMB-015 v1 R4): the shot takes the defence weapon's damage off the missile; shot down only at 0 or below,
+		// and a survivor's shot is cleared (in DamageMissile) so the defence engages it again after its period
+		const CUnit* b = Unit(sh.by);
+		const float damage = b != nullptr ? state.Of(b->unitDef->id).abmDamage : 0;
+		SI::DamageMissile(m, damage, SI::Dead::ShotDown);
 	} else {
 		sh.x = sh.x + dx / d * sh.speed;
 		sh.z = sh.z + dz / d * sh.speed;
