@@ -141,6 +141,21 @@ void Weapons(CoreFx::FxDefsPlan& plan, CoreFx::FxDefs& defs, CoreFx::FxDrawDefs*
 		facts.rgb[0] = wd->visuals.color.x;
 		facts.rgb[1] = wd->visuals.color.y;
 		facts.rgb[2] = wd->visuals.color.z;   // DESIGN: red, green, blue
+		if (wd->type == "BeamLaser") {        // only a beam weapon gets a beam row (SampleWeapon's BeamFx)
+			facts.thickness = wd->visuals.thickness;
+			facts.coreThickness = wd->visuals.corethickness;
+			facts.flareSize = wd->visuals.laserflaresize;
+			facts.tileLength = wd->visuals.tilelength;
+			facts.scrollSpeed = wd->visuals.scrollspeed;
+			facts.pulseSpeed = wd->visuals.pulseSpeed;
+			facts.beamDecay = wd->visuals.beamdecay;
+			facts.lodCutoff = static_cast<float>(wd->visuals.lodDistance);
+			facts.rgb2[0] = wd->visuals.color2.x;
+			facts.rgb2[1] = wd->visuals.color2.y;
+			facts.rgb2[2] = wd->visuals.color2.z;
+			facts.largeBeam = wd->largeBeamLaser;
+			facts.tex1 = wd->visuals.texNames[0];
+		}
 		defs.weapons[id] = plan.Weapon(facts);
 		if (draw != nullptr) draw->weapons.emplace_back(id, plan.SampleWeapon(facts));
 	}
