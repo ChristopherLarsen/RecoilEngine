@@ -172,7 +172,7 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			auto it = std::find_if(state.missiles.begin(), state.missiles.end(),
 				[best](const Missile& m) { return m.projectile == best; });
 			it->health = it->health - w.damage;
-			if (it->health < values.threshold || w.sure) {
+			if (it->health <= 0) {   // 07-026 (CMB-015 v1 R4): dies only at 0 or below; no health (0) dies on the first hit
 				state.missiles.erase(it);
 				world.Kill(u, f, best);
 			}

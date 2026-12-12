@@ -85,10 +85,11 @@ KT1_CASE("SILO-SAVE", "a save that reads back to the same bytes; a cut one is re
 	KT1_CHECK(!broken.Ok());
 }
 
-KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves three children there for its target point") {
+KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves three children there for its target point, each with the def's projectile health (07-026)") {
 	Def d;
 	d.splitDamage = 10.5f;
 	d.splitRadius = 0.11f;
+	d.prjHealth = 2.05f;
 	Missile p;
 	p.kind = static_cast<int32_t>(Kind::Tactical);
 	p.owner = 7; p.team = 3; p.ally = 2; p.def = 5;
@@ -110,6 +111,7 @@ KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves 
 		KT1_CHECK_EQ(c.def, 5);
 		KT1_CHECK_EQ(c.kind, static_cast<int32_t>(Kind::Tactical));
 		KT1_CHECK_EQ(c.target, -1);
+		KT1_CHECK_EQ(c.health, 2.05f);
 	}
 	float x, z;
 	PositionAt(kids[0], 100, 0.0f, 10.0f, 8.0f, Sin, x, z);
@@ -135,6 +137,24 @@ KT1_CASE("SILO-SPLIT-GATE", "07-078: a split child, a strategic parent and a def
 	const std::vector<Missile> kids = SplitChildren(p, d, 100, 400, 0, 8, 10, 8);
 	KT1_CHECK(kids.size() == 3);
 	KT1_CHECK(SplitChildren(kids[0], d, 110, 600, 0, 8, 10, 8).empty());
+}
+
+KT1_CASE("SILO-HEALTH", "07-026 CMB-015 v1 R4: a tactical missile of health 2.05 survives a 1.05 defence hit with its shot cleared, and dies on the second; one of no health dies on the first") {
+	Def d;
+	d.prjHealth = 2.05f;
+	d.abmDamage = 1.05f;
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.health = d.prjHealth;
+	m.shot = Shot{9, 0, 10, 0, 0, 0, 0, 5};
+	KT1_CHECK(!DamageMissile(m, d.abmDamage, Dead::ShotDown));   // still flying, its shot spent
+	KT1_CHECK(m.Alive() && !m.shot && m.health > 0);
+	m.shot = Shot{9, 0, 40, 0, 0, 0, 0, 5};   // the defence fires at it again after its period
+	KT1_CHECK(DamageMissile(m, d.abmDamage, Dead::ShotDown));
+	KT1_CHECK(m.dead == static_cast<int32_t>(Dead::ShotDown) && !(m.health > 0));
+	Missile bare;   // no prj_health: any hit destroys it
+	bare.kind = static_cast<int32_t>(Kind::Tactical);
+	KT1_CHECK(DamageMissile(bare, 0.52f, Dead::ShotDown) && bare.dead == static_cast<int32_t>(Dead::ShotDown));
 }
 
 KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at once; a split child saves and reads back") {
@@ -170,7 +190,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 3u);
+	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -361,5 +381,5 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 2u);
+	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }

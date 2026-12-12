@@ -36,9 +36,9 @@ DefenceState Make() {
 	DefenceState s;
 	s.weapons.resize(3);
 	s.defends.assign(3, false);
-	s.weapons[1] = DefenceWeapon{300, 30, 1, false, false, MissileKind::Rocket};
+	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Rocket};
 	s.defends[1] = true;
-	s.weapons[2] = DefenceWeapon{300, 60, 1, true, true, MissileKind::Rocket};
+	s.weapons[2] = DefenceWeapon{300, 60, 1, true, MissileKind::Rocket};
 	s.defends[2] = true;
 	return s;
 }
@@ -67,7 +67,7 @@ KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one
 	KT1_CHECK(w.shots.size() == 2 && w.shots[1] == 41);
 }
 
-KT1_CASE("DEF-HEALTH-SHARED", "CMB-015 R4: a hit kills below the threshold; a roster defence always kills and shares its period") {
+KT1_CASE("DEF-HEALTH-SHARED", "07-026 CMB-015 v1 R4: a missile dies only when its health reaches 0; a roster defence shares its period and needs its hits") {
 	DefenceState s = Make();
 	World w;
 	w.units[5] = {0, 0, 0};
@@ -77,15 +77,64 @@ KT1_CASE("DEF-HEALTH-SHARED", "CMB-015 R4: a hit kills below the threshold; a ro
 	w.missiles[40] = {100, 0, 0};
 	Step(s, 10, StepValues{0.5f, 0}, w);
 	KT1_CHECK(w.kills.empty() && s.missiles[0].health == 2);
+	// 07-026 (a): health 3.05 against a roster defence's 1.05 a hit: alive after hits 1-2, dies on the 3rd
 	DefenceState r = Make();
+	r.weapons[2].damage = 1.05f;
 	r.shares = true;
 	r.DefenderCreated(6, {{1, 2}});
 	w.units[6] = {0, 0, 0};
 	w.ally[6] = 0;
-	r.MissileCreated(40, 1, 3, MissileKind::Rocket);
+	r.MissileCreated(40, 1, 3.05f, MissileKind::Rocket);
 	Step(r, 10, StepValues{0.5f, 0}, w);
-	KT1_CHECK(w.kills.size() == 1 && r.missiles.empty());
+	KT1_CHECK(w.kills.empty() && r.missiles.size() == 1 && r.missiles[0].health > 0);
 	KT1_CHECK_EQ(r.SharedReady(6), 70);
+	Step(r, 69, StepValues{0.5f, 0}, w);   // the shared period has not run out
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));
+	Step(r, 70, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.kills.empty() && r.missiles.size() == 1 && r.missiles[0].health > 0);
+	Step(r, 130, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.kills.size() == 1 && r.missiles.empty());
+}
+
+KT1_CASE("DEF-HEALTH-TIERS", "07-026 CMB-015 v1 R4: no health dies on the first hit; 25500 against 30500 dies at once, 61000 survives one such hit and dies on the second") {
+	{   // (b) health 0 against 0.52 a hit
+		World w;
+		DefenceState s = Make();
+		s.weapons[1].damage = 0.52f;
+		w.units[5] = {0, 0, 0};
+		w.ally[5] = 0;
+		s.DefenderCreated(5, {{1, 1}});
+		s.MissileCreated(40, 1, 0, MissileKind::Rocket);
+		w.missiles[40] = {100, 0, 0};
+		Step(s, 10, StepValues{0.5f, 0}, w);
+		KT1_CHECK(w.kills.size() == 1 && s.missiles.empty());
+	}
+	{
+		DefenceState s = Make();   // (c) a strategic warhead against an anti-nuke hit
+		s.weapons[1].damage = 30500;
+		World v;
+		v.units[5] = {0, 0, 0};
+		v.ally[5] = 0;
+		v.missiles[40] = {100, 0, 0};
+		s.DefenderCreated(5, {{1, 1}});
+		s.MissileCreated(40, 1, 25500, MissileKind::Rocket);
+		Step(s, 10, StepValues{0.5f, 0}, v);
+		KT1_CHECK(v.kills.size() == 1 && s.missiles.empty());
+	}
+	{
+		DefenceState s = Make();   // (c) the experimental warhead: one 30500 hit is not enough
+		s.weapons[1].damage = 30500;
+		World v;
+		v.units[5] = {0, 0, 0};
+		v.ally[5] = 0;
+		v.missiles[40] = {100, 0, 0};
+		s.DefenderCreated(5, {{1, 1}});
+		s.MissileCreated(40, 1, 61000, MissileKind::Rocket);
+		Step(s, 10, StepValues{0.5f, 0}, v);
+		KT1_CHECK(v.kills.empty() && s.missiles.size() == 1 && s.missiles[0].health == 30500);
+		Step(s, 40, StepValues{0.5f, 0}, v);   // the gun's 30-step period has run
+		KT1_CHECK(v.kills.size() == 1 && s.missiles.empty());
+	}
 }
 
 KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of another def and a cut chunk are refused") {
