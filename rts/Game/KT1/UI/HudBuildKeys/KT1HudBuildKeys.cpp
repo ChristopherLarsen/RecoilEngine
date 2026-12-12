@@ -130,8 +130,8 @@ private:
 		if (c.builder) {
 			for (const auto& b: U::ActiveButtons()) if (b.id == -id) { U::Arm(b.index); break; }
 		} else {
-			Commit();                                      // a pick in another group settles the earlier one
-			pending = Pending{c.producers, id, shift ? BATCH : 1};
+			if (pending.group != group) Commit();          // a pick in another group settles the earlier one
+			pending = Pending{c.producers, id, shift ? BATCH : 1, group};
 		}
 		std::string rml = "<span class=\"cpv-key\">" + Core::HudKit::Esc(g->label) + "</span>";
 		for (size_t i = 0; i < c.items.size(); ++i) {
@@ -142,7 +142,7 @@ private:
 		return id;
 	}
 
-	struct Pending { std::vector<int> producers; int id = 0; int n = 0; };
+	struct Pending { std::vector<int> producers; int id = 0; int n = 0; std::string group; };
 	void Commit() {
 		if (pending.n <= 0) return;
 		for (int i = 0; i < pending.n; ++i) U::Give(L, pending.producers, -pending.id);
