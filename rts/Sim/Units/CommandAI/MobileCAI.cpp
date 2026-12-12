@@ -1467,6 +1467,10 @@ bool CMobileCAI::GenerateAttackCmd()
 	if (owner->fireState == FIRESTATE_HOLDFIRE)
 		return false;
 
+	// KT1 hook: port 06-033 hold ground: no idle attack order, so no chase (its weapons still fire in reach)
+	if (!KT1::Core::Orders::IdleEngages(KT1::Orders::FireStateOf(KT1::Doors::Now(), owner->id)))
+		return false;
+
 	// MOV-PAR M-9: an aircraft landed after going idle (M-1) does not take off to engage
 	if (const auto* air = dynamic_cast<const AAirMoveType*>(owner->moveType); air != nullptr && air->aircraftState == AAirMoveType::AIRCRAFT_LANDED)
 		return false;
