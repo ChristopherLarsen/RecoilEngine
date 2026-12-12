@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Shields (version 1). Bubble, personal, transport and anti-artillery shields: absorbing, spill, collapse,
-// recharge, regeneration, upkeep and decay, area hits under bubbles (LUA-FREE S22, COMBAT §10).
+// KT1 rule: Shields (version 1). Bubble, personal, personal-bubble, transport and anti-artillery shields: absorbing,
+// spill, collapse, recharge, regeneration, upkeep and decay, area hits under bubbles (LUA-FREE S22, COMBAT §10).
 //
 // Replaces:   the rules of LuaRules/Gadgets/cmb_shields.lua, which hands its call-ins over (same call-in, same layer -5) and
 //             keeps GG.Shields as a bridge
@@ -30,6 +30,7 @@
 
 #include "ShieldsWorld.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -53,7 +54,9 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
@@ -64,6 +67,7 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
+#include "System/float3.h"
 
 namespace KT1 {
 namespace {
@@ -82,6 +86,7 @@ const char* KindName(SH::Kind k) {
 	switch (k) {
 		case SH::Kind::Bubble: return "bubble";
 		case SH::Kind::Personal: return "personal";
+		case SH::Kind::PersonalBubble: return "personal_bubble";
 		case SH::Kind::Transport: return "transport";
 		case SH::Kind::AntiArtillery: return "anti_artillery";
 		case SH::Kind::Czar: return "czar";
@@ -171,6 +176,7 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SH::SAVE_VERSION || SwitchMode() != Mode::On) return false;
 		look.clear();   // look only: events of the run before the load
+		bubbleOrig.clear();   // the loaded units carry their defs' volumes; StepOne swaps an up bubble again
 		shown = 0;
 		return SH::LoadShields(state, book, static_cast<int32_t>(unitHandler.MaxUnits()), in);
 	}
@@ -281,6 +287,41 @@ private:
 		for (SH::Shield& s : state.shields) StepOne(c, s);
 	}
 
+	// a personal bubble's hit area is a sphere on its owner (CMB-011 variant): while up the owner's collision volume is
+	// that sphere, radius d.radius centred d.height above its base; while down the saved original volume comes back
+	struct SavedVolume {
+		CollisionVolume volume;
+		float radius = 0, height = 0;
+	};
+	std::map<int32_t, SavedVolume> bubbleOrig;   // personal-bubble owners swapped to the sphere, by unit
+
+	void RestoreBubble(CUnit& u, int32_t unit) {
+		const auto it = bubbleOrig.find(unit);
+		if (it == bubbleOrig.end()) return;
+		quadField.RemoveUnit(&u);   // as KT1Commander Box: out of the quads while the shape changes, back in after
+		u.collisionVolume = it->second.volume;
+		u.SetRadiusAndHeight(it->second.radius, it->second.height);
+		quadField.MovedUnit(&u);
+		bubbleOrig.erase(it);
+	}
+
+	void ReconcileBubble(CUnit& u, const SH::Shield& s, const SH::ShieldDef& d) {
+		if (d.kind != SH::Kind::PersonalBubble) return;
+		if (!s.up) { RestoreBubble(u, s.unit); return; }
+		if (!(d.radius > 0) || bubbleOrig.count(s.unit) != 0) return;
+		SavedVolume saved;
+		saved.volume = u.collisionVolume;
+		saved.radius = u.radius;
+		saved.height = u.height;
+		bubbleOrig[s.unit] = saved;
+		const float3 offset(0.0f, (u.pos.y + d.height) - u.midPos.y, 0.0f);   // DESIGN: centred d.height above the base, wrt midPos
+		quadField.RemoveUnit(&u);
+		u.collisionVolume.InitShape(OnesVector * d.radius * 2.0f, offset, CollisionVolume::COLVOL_TYPE_SPHERE,
+			CollisionVolume::COLVOL_HITTEST_CONT, CollisionVolume::COLVOL_AXIS_Z);
+		u.SetRadiusAndHeight(d.radius, std::max(1.0f, d.height + d.radius));
+		quadField.MovedUnit(&u);
+	}
+
 	// state, upkeep, regeneration (CMB-009), then the rules params the HUD reads
 	void StepOne(const SimContext& c, SH::Shield& s) {
 		CUnit* u = unitHandler.GetUnit(s.unit);
@@ -296,6 +337,7 @@ private:
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
 		SH::StepShield(state, s, c.frame, in);
+		ReconcileBubble(*u, s, d);
 		const int flick = s.decaying != NONE ? 1 : 0;
 		SetParam(*u, "shield_health", s.health);   // hud_bars, hud_strip, hud_unitpanel
 		SetParam(*u, "shield_up", s.up ? 1.0f : 0.0f);
@@ -383,8 +425,10 @@ private:
 	static int LUnitDestroyed(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		if (r != nullptr) {
-			r->state.UnitDestroyed(luaL_checkint(L, 1), gs->frameNum);
-			r->look.erase(luaL_checkint(L, 1));
+			const int32_t unit = luaL_checkint(L, 1);
+			if (CUnit* u = unitHandler.GetUnit(unit)) r->RestoreBubble(*u, unit);   // best effort: the unit is going
+			r->state.UnitDestroyed(unit, gs->frameNum);
+			r->look.erase(unit);
 		}
 		return Pending(L, r);
 	}
@@ -470,7 +514,7 @@ private:
 			num(static_cast<float>(n.unit));
 			for (const float v : n.p) num(v);
 			num(n.amount);
-			if (state.Find(n.unit) == nullptr || (state.defs[n.def].kind != SH::Kind::Personal && state.defs[n.def].kind != SH::Kind::Czar) || n.weapon != NONE) num(static_cast<float>(n.weapon));
+			if (state.Find(n.unit) == nullptr || (state.defs[n.def].kind != SH::Kind::Personal && state.defs[n.def].kind != SH::Kind::PersonalBubble && state.defs[n.def].kind != SH::Kind::Czar) || n.weapon != NONE) num(static_cast<float>(n.weapon));
 		} else if (n.kind == K::MsgState || n.kind == K::MsgGone) {
 			const bool gone = n.kind == K::MsgGone;
 			const SH::ShieldDef& d = state.defs[n.def];

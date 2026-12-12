@@ -173,7 +173,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 	}
 	const std::string dtype = w != nullptr ? w->dtype : ShotDef{}.dtype;
 	Shield* s = state.Find(h.unit);
-	if (s != nullptr && s->up && (state.defs[s->def].kind == Kind::Personal || state.defs[s->def].kind == Kind::Czar)) {
+	if (s != nullptr && s->up && (state.defs[s->def].kind == Kind::Personal || state.defs[s->def].kind == Kind::PersonalBubble || state.defs[s->def].kind == Kind::Czar)) {
 		float mid[3];
 		const bool has = world.MidPosition(h.unit, mid);
 		stopped = true;

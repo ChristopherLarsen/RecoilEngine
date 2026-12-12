@@ -54,6 +54,20 @@ KT1_CASE("FXF-HIT", "four ripples, the oldest replaced; a dome's stay above the 
 	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hit[0][3] > 0.0f);
 }
 
+KT1_CASE("FXF-PB-DRAW", "a personal bubble draws as a full sphere at pos+height with its own radius, not a dome nor the unit's") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	Fx::ShieldState e = State(1, 1.0f);
+	e.kind = Fx::ShieldKind::PersonalBubble;
+	e.radius = 25.0f;
+	e.height = 10.0f;
+	KT1_CHECK(OnShieldState(s, c, e, 0.0f) == ShieldChange::None);
+	const Shield& sh = s.shields[s.units.SlotOf(5)];
+	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.0f, true);
+	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), 25.0f) && Near(o.posRad[1], 12) && Near(o.posRad[3], 25) && Near(o.state[3], 0));
+}
+
 KT1_CASE("FXF-CLOAK", "own haze, ally outline, enemy nothing, a flash for who sees the decloak") {
 	CloakConfig c;
 	CloakState s;

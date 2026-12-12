@@ -51,6 +51,7 @@ const float* GotOf(const Blast& b, int32_t unit) {
 Kind KindOf(const std::string& name) {
 	if (name == "bubble") return Kind::Bubble;
 	if (name == "personal") return Kind::Personal;
+	if (name == "personal_bubble") return Kind::PersonalBubble;
 	if (name == "transport") return Kind::Transport;
 	if (name == "anti_artillery") return Kind::AntiArtillery;
 	if (name == "czar") return Kind::Czar;
