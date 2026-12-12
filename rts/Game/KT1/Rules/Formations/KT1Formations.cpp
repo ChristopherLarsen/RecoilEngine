@@ -37,6 +37,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"   // 03-023: the priority facts of a capped member
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -117,6 +118,13 @@ bool Ends(int32_t cmd) {
 float Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
 // MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed), or the SupCom aircraft's wanted speed (MOV-012 v7):
 // false for any other move type
+// 03-023: the move type's formation facts belong to the hold; a unit that leaves it (or is uncapped) forgets them
+void ClearFormationPriority(int32_t id) {
+	if (CUnit* u = Doors::Unit(id)) {
+		if (CSupComGroundMoveType* mover = dynamic_cast<CSupComGroundMoveType*>(u->moveType)) mover->SetFormationPriority(0, 0, 0, 0.0f);
+	}
+}
+// MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed): false for any move type but ground
 bool SetSpeed(CUnit& u, float speed) {
 	if (CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u.moveType)) {
 		float value = speed;
@@ -311,6 +319,7 @@ void Formations::Uncap(int32_t unit, F::HoldRecord& m) {
 	}
 	if (m.capped && u != nullptr) SetSpeed(*u, InfoOf(*u).member.speed);
 	m.capped = m.capPending = false;
+	ClearFormationPriority(unit);
 }
 
 void Formations::EndHold(int32_t unit) {
@@ -490,6 +499,15 @@ void Formations::Lags() {
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
+		}
+		// 03-023: each capped member's live formation facts for the priority rules (lead, slot order, lag to the lead)
+		for (const auto& [id, lag] : lags) {
+			CUnit* u = Doors::Unit(id);
+			CSupComGroundMoveType* mover = (u != nullptr)? dynamic_cast<CSupComGroundMoveType*>(u->moveType): nullptr;
+			if (mover == nullptr) continue;
+			const auto slot = std::find(g.ids.begin(), g.ids.end(), id);
+			if (slot == g.ids.end()) continue;
+			mover->SetFormationPriority(state.held[id].group, g.ids.front(), static_cast<int>(slot - g.ids.begin()), static_cast<float>(lag));
 		}
 		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15)
 		if (SupComSimSwitch::Get("SupComFormationLaw", true)) {

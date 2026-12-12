@@ -5,6 +5,7 @@
 #include "GroundMoveType.h"
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
+#include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
 
 #include <array>
 #include <cstdint>
@@ -113,6 +114,8 @@ public:
 	bool IsSubmergedOrdered() const { return subOrdered; }
 	/// 03-120: the stay-in-water toggle as ordered (true while the water-only move def drives)
 	bool IsStayInWater() const { return stayInWater; }
+	/// 03-023: the live formation facts the priority rules compare (group, lead, slot order, lag to the lead)
+	void SetFormationPriority(int group, int lead, int order, float distance);
 	bool StayInWaterCapable() const { return stayInWaterCapable; }
 	bool IsDiving() const;
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
@@ -237,6 +240,10 @@ private:
 	bool CanYield() const;
 	bool HoldsAgainstPush() const override;
 	bool GoalCrowdIsObstacle() const override;
+	/// 03-023: one unit's priority facts (mt supplies the cached role, footprint and live formation, if it is one)
+	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const;
+	/// 03-023: recompute the cached role from the def (a load constructs through the null-owner bind, not this one's ctor body)
+	void RefreshPriorityRole();
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way
@@ -403,6 +410,14 @@ private:
 	bool yieldInternal = false;  ///< a start from the yield code (not a new order)
 	bool headingFree = false;    ///< hover unit following its route without turning (MOV-005 R7, set from Lua)
 	KT1::Core::Recoil::Tilt recoilTilt;   ///< recoil hull wobble (03-068; saved, stepped in AdjustCornersToWaterLine)
+
+	// 03-023 priority: the role (frm_role, else armed front / unarmed support, as KT1Formations::Start) and the live
+	// formation facts fed by KT1Formations::Lags every lag period (not saved: both are derived and refreshed)
+	std::uint8_t priorityRole = static_cast<std::uint8_t>(KT1::Core::Move::Role::Other);
+	int priorityGroup = 0;
+	int priorityLead = 0;
+	int priorityOrder = 0;
+	float priorityDistance = 0.0f;
 
 	// SupComRouteFollow state (saved)
 	std::vector<float3> rfPts;   ///< the route being followed (start to end)

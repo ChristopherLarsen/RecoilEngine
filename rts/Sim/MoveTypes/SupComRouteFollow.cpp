@@ -635,6 +635,9 @@ void CSupComGroundMoveType::RouteDefer(int op, const char* why)
 // and search again (a search the uninterrupted game never made: Lua7's h06_targeting save/load proof, train 27)
 void CSupComGroundMoveType::PostLoad()
 {
+	// 03-023: the cached priority role is CR_IGNORED and the load did not run the constructor's owner branch
+	RefreshPriorityRole();
+
 	// 03-120: the toggle as saved drives again (the base PostLoad re-requests the path with owner->moveDef)
 	if (stayInWaterCapable && waterMoveDef != nullptr && amphibMoveDef != nullptr)
 		owner->moveDef = (stayInWater? waterMoveDef: amphibMoveDef);
