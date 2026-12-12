@@ -20,11 +20,11 @@ struct Custom {
 	int32_t id;
 	CommandKind kind;
 };
-constexpr std::array<Custom, 8> CUSTOMS = {{   // KT1 lint: allow number-label the count of the ids below
+constexpr std::array<Custom, 9> CUSTOMS = {{   // KT1 lint: allow number-label the count of the ids below
 	{CUSTOM_WAYPOINT, CommandKind::Waypoint}, {CUSTOM_FERRY, CommandKind::Ferry}, {CUSTOM_DIVE, CommandKind::Dive},
 	{CUSTOM_AMOVE, CommandKind::AMove}, {CUSTOM_FIRE_STATE, CommandKind::GameFireState},
 	{CUSTOM_PICKUP, CommandKind::Pickup}, {CUSTOM_STAY_IN_WATER, CommandKind::StayInWater},
-	{CUSTOM_TARGET_PRIORITY, CommandKind::TargetPriority},
+	{CUSTOM_TARGET_PRIORITY, CommandKind::TargetPriority}, {CUSTOM_AUTO_SURFACE, CommandKind::AutoSurface},
 }};
 
 constexpr std::array FIRE_STATES = {"hold", "free", "ground"};

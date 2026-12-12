@@ -272,6 +272,11 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 		case Condition::TargetPriority:   // port 06-061: the order only sets the priorities; it is never queued
 			SupComTargeting::SetPriorities(u.id, (c.GetNumParams() > 0 && c.GetParam(X) >= 0.5f) ? 1 : 0, gs->frameNum);
 			return false;
+		case Condition::AutoSurface: {   // UI-T14: the flag only; the frame step surfaces the unit
+			const bool has = c.GetNumParams() > 0;
+			Internal::SetAutoSurface(u.id, has ? c.GetParam(X) >= 0.5f : !Internal::AutoSurface(u.id));
+			return false;
+		}
 		case Condition::StayInWaterToggle: {
 			const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
 			const bool has = c.GetNumParams() > 0;

@@ -82,7 +82,7 @@ bool ChangesState(Condition c) {
 	switch (c) {
 		case Condition::EngineFireState: case Condition::GameFireState: case Condition::SelfDestruct:
 		case Condition::CancelsSelfDestruct: case Condition::DiveToggle:
-		case Condition::StayInWaterToggle: case Condition::FerryRoute:
+		case Condition::StayInWaterToggle: case Condition::AutoSurface: case Condition::FerryRoute:
 		case Condition::EndsFerry: case Condition::GoalCell: case Condition::LivingReclaim:
 		case Condition::TransportGate: return true;
 		default: return false;

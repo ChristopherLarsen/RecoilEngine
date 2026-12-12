@@ -28,12 +28,13 @@ constexpr int32_t CUSTOM_AMOVE = 39404;        // DESIGN: the game's attack-move
 constexpr int32_t CUSTOM_FIRE_STATE = 39405;   // DESIGN: the game's fire-state order (ORD-010 R1)
 constexpr int32_t CUSTOM_PICKUP = 39406;       // DESIGN: the transport pickup order (ord_pickup.lua, family GLUE)
 constexpr int32_t CUSTOM_TARGET_PRIORITY = 39409;   // DESIGN: port 06-061 the player's target priorities; param 0 default, 1 snipe
+constexpr int32_t CUSTOM_AUTO_SURFACE = 39410;    // DESIGN: UI-T14 sub auto-surface toggle (the Dive toggle pattern); param 1 on, 0 off
 constexpr int32_t CUSTOM_STAY_IN_WATER = 39407;   // DESIGN: stay-in-water toggle (03-120, the Dive toggle ORD-008 pattern)
 
 enum class CommandKind : uint8_t {
 	Other, Stop, Wait, Move, Patrol, Fight, Attack, AreaAttack, ManualFire, Guard, Repair, Reclaim, Capture, Resurrect,
 	LoadUnits, LoadOnto, UnloadUnit, UnloadUnits, FireState, MoveState, IdleMode, SelfDestruct, Insert, Remove, Build,
-	Waypoint, Ferry, Dive, AMove, GameFireState, Pickup, StayInWater, TargetPriority,
+	Waypoint, Ferry, Dive, AMove, GameFireState, Pickup, StayInWater, TargetPriority, AutoSurface,
 	Count
 };
 
@@ -44,7 +45,7 @@ constexpr CommandMask MaskOf(CommandKind k) { return CommandMask(1) << static_ca
 // Config names: "move", "patrol", "fight", "attack", "area_attack", "manual_fire", "guard", "repair", "reclaim",
 // "capture", "resurrect", "load_units", "load_onto", "unload_unit", "unload_units", "fire_state", "move_state",
 // "idle_mode", "self_destruct", "insert", "remove", "build", "stop", "wait", "waypoint", "ferry", "dive",
-// "attack_move", "game_fire_state", "pickup", "stay_in_water". An unknown name: Other.
+// "attack_move", "game_fire_state", "pickup", "stay_in_water", "target_priority", "auto_surface". An unknown name: Other.
 CommandKind ParseCommandKind(std::string_view name);
 // "move, patrol": the mask of the names in a comma list; false when a name is unknown (the mask holds the known ones)
 bool ParseCommandList(std::string_view list, CommandMask& mask);

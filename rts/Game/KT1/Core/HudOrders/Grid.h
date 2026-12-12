@@ -48,7 +48,7 @@ constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the ta
 // every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
 inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	std::vector<Spec> out{{39100, "Auto special shot", "cmd_shot_auto"}, {39260, "Teleport", "cmd_teleport"}, {39300, "Upgrade", "eco_upgrade"},   // DESIGN: ids
-		{39301, "Enhance", "eco_enhance"}, {39402, "Ferry", "ferry"}, {39403, "Dive", "dive"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
+		{39301, "Enhance", "eco_enhance"}, {39402, "Ferry", "ferry"}, {39403, "Dive", "dive"}, {39410, "Auto-surface", "autosurface"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
 		{39500, "Dock", "dock"}, {39501, "Call transport", "callcarrier"}, {39510, "Launch", "missilelaunch"}, {39511, "Launch", "strategiclaunch"},   // DESIGN: ids
 		{39512, "Build missiles", "silobuild"}, {39520, "Sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild"},                         // DESIGN: ids
 		{39531, "Drone auto-assist", "drone_assist"}};                                                                                               // DESIGN: ids
