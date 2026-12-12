@@ -32,7 +32,12 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		HudKit::Entry entry = DoorList();
-		for (const char* kind: O::ToggleKindList()) entry.doors.push_back({"action", std::string("toggle_") + kind, std::string("toggle_") + kind});   // UI-T3
+		static const std::vector<std::string> names = [] {   // Door holds const char*: the strings live as long as the program
+			std::vector<std::string> out;
+			for (const char* kind: O::ToggleKindList()) out.push_back(std::string("toggle_") + kind);
+			return out;
+		}();
+		for (const std::string& name: names) entry.doors.push_back({"action", name.c_str(), name.c_str()});   // UI-T3
 		return entry;
 	}
 	HudKit::Entry DoorList() const {

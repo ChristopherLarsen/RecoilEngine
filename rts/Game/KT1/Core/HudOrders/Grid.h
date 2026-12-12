@@ -29,6 +29,7 @@ struct Spec {
 	int pos = 0;                          // 0: after the known ones, in order
 	bool state = false, custom = false;
 };
+constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
 	static const std::array<Spec, RING1> list{{{FIGHT, "Attack-move", "fight", "fight"}, {MOVE, "Move", "move", "move"}, {ATTACK, "Attack", "attack", "attack"},
 		{PATROL, "Patrol", "patrol", "patrol"}, {STOP, "Stop", "stop", "stop"}, {GUARD, "Assist", "guard", "guard"}, {RECLAIM, "Reclaim", "reclaim", "reclaim"}}};
@@ -41,7 +42,6 @@ inline const std::array<Spec, 8>& Extra() {       // PLACEHOLDER labels; DESIGN:
 		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}, {REPEAT, "Repeat", "repeat", "repeat", 6, true}}};                                                                 // DESIGN: places
 	return list;
 }
-constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
