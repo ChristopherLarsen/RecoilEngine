@@ -18,6 +18,7 @@
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/CommandHooks.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/KT1Register.h"
@@ -93,6 +94,13 @@ void Relations::Start() {
 	notes.clear();
 	handed.clear();
 	FindWalls();
+	// 15-003: armies that stand neutral pick no targets of each other (DESIGN: an order to attack one still stands)
+	AllowChain::AddWeaponTarget(NAME, FALLBACK_ORDER, [](unsigned attacker, unsigned target, unsigned, unsigned, float*, Faked) {
+		const Relations* r = Find();
+		const CUnit* a = r != nullptr ? Doors::Unit(static_cast<int32_t>(attacker)) : nullptr;
+		const CUnit* t = a != nullptr ? Doors::Unit(static_cast<int32_t>(target)) : nullptr;
+		return t == nullptr || !r->Neutral(a->team, t->team);
+	});
 	CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [](const CUnit* u, const Command& c, Faked) {
 		if (c.GetID() != RL::CMD_GIVE) return Fallback::Pass;
 		Relations* r = Find();

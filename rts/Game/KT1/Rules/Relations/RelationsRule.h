@@ -44,6 +44,8 @@ public:
 	void QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units);   // each gives itself when it gets to the order
 	void Arrivals(int32_t f, const std::string& giftMode);
 	void Begin();                                                // the relations at the start
+	void Civilians();                                            // 15-012, 15-025: civilian armies at the start
+	bool Neutral(int32_t a, int32_t b) const;                    // 15-003: a neutral pair takes no aim at each other
 	void Enforce();
 	void Settle(float perSecond);
 

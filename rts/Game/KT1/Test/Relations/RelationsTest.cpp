@@ -58,6 +58,23 @@ KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
 	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(0, 2) != nullptr);
 }
 
+KT1_CASE("RELATIONS-NEUTRAL", "15-003: a neutral pair holds both ways and clears both ways; an army is never neutral to itself") {
+	State s;
+	KT1_CHECK(!s.Neutral(0, 1));
+	s.SetNeutral(0, 1, true);
+	KT1_CHECK(s.Neutral(0, 1) && s.Neutral(1, 0) && !s.Neutral(0, 2));
+	s.SetNeutral(2, 2, true);
+	KT1_CHECK(!s.Neutral(2, 2));
+	s.SetNeutral(1, 0, false);
+	KT1_CHECK(!s.Neutral(0, 1) && !s.Neutral(1, 0) && s.neutral.empty());
+}
+
+KT1_CASE("RELATIONS-CIVILIAN", "15-012, 15-025: the start script's civilian key; the civilian alliance option") {
+	KT1_CHECK(CivilianKey("1") && CivilianKey("true") && CivilianKey("yes"));
+	KT1_CHECK(!CivilianKey("") && !CivilianKey("0") && !CivilianKey("false"));
+	KT1_CHECK(CivilianNeutral("neutral") && !CivilianNeutral("hostile") && !CivilianNeutral(""));
+}
+
 KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
 	State s;
 	s.offers[1] = {2};
@@ -65,6 +82,7 @@ KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.markers[1][2] = {1, 2, "x"};
 	s.pending.push_back({4, 1, true});
 	s.overflow[1] = true;
+	s.SetNeutral(1, 3, true);
 	Writer w;
 	WalkOut a(w);
 	a(s);
