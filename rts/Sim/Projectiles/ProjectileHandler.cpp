@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include <algorithm>
+#include <cmath>
 
 #include "Projectile.h"
 #include "ProjectileHandler.h"
@@ -20,6 +21,7 @@
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "Rendering/Env/Particles/Classes/NanoProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: earliest swept hit (07-042)
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -434,24 +436,114 @@ static bool CheckProjectileCollisionFlags(const CProjectile* p, const CUnit* u)
 }
 
 
+// KT1 hook (07-042): the per-weapon surface gates, as in the Projectiles rule's Spec (default on, as
+// before; a def turns one off with collide_surface / collide_entity / destroy_on_water = "0")
+struct HitGates {
+	bool collideSurface = true;
+	bool collideEntity = true;
+	bool destroyOnWater = true;
+};
+
+static HitGates SweptGatesOf(const CProjectile* p)
+{
+	HitGates gates;
+	if (p == nullptr || !p->weapon)
+		return gates;
+	const WeaponDef* wdef = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+	if (wdef == nullptr)
+		return gates;
+	const auto gateOf = [&wdef](const char* key) {
+		const auto it = wdef->customParams.find(key);
+		return it == wdef->customParams.end() || (it->second != "0" && it->second != "false");
+	};
+	gates.collideSurface = gateOf("collide_surface");
+	gates.collideEntity = gateOf("collide_entity");
+	gates.destroyOnWater = gateOf("destroy_on_water");
+	return gates;
+}
+
+// the hit's distance along the segment (0 when the segment starts inside the volume), elmos
+static float HitDistAlong(const CollisionQuery& cq, const float3& ppos0, const float3& dirUnit)
+{
+	if (cq.InsideHit())
+		return 0.0f;
+	return std::max(0.0f, (cq.GetHitPos() - ppos0).dot(dirUnit));
+}
+
+// fires one recorded hit the way the checks fired it inline before: a temporary move to the hit
+// position, the collision, and (for units and features) a move back to the segment start; surface
+// hits keep the hit position, as the ground check left it
+static void FireHitCandidate(CProjectile* p, const ProjectileHitCandidate& cand, const float3& ppos0, bool synced)
+{
+	switch (cand.kind) {
+		case ProjectileHitKind::Unit: {
+			if (cand.hitPiece != nullptr)
+				cand.unit->SetLastHitPiece(cand.hitPiece, gs->frameNum, p->synced);
+			if (!cand.inside) {
+				p->SetPosition(cand.hitPos);
+				p->Collision(cand.unit);
+				p->SetPosition(ppos0);
+			} else {
+				p->Collision(cand.unit);
+			}
+		} break;
+		case ProjectileHitKind::Feature: {
+			if (cand.hitPiece != nullptr)
+				cand.feature->SetLastHitPiece(cand.hitPiece, gs->frameNum, p->synced);
+			if (!cand.inside) {
+				p->SetPosition(cand.hitPos);
+				p->Collision(cand.feature);
+				p->SetPosition(ppos0);
+			} else {
+				p->Collision(cand.feature);
+			}
+		} break;
+		case ProjectileHitKind::Ground: {
+			float3 hitPos = cand.hitPos;
+			if (p->blockPreciseCol || p->speed.w <= 0.0f)
+				hitPos.y = CGround::GetHeightReal(hitPos.x, hitPos.z, synced);
+			p->SetPosition(hitPos);
+			p->Collision();
+		} break;
+		case ProjectileHitKind::Water: {
+			p->SetPosition(cand.hitPos);
+			p->Collision();
+		} break;
+		case ProjectileHitKind::Shield: {
+			// resolved by the caller, which probes the shield exactly once; kept for completeness
+			cand.repulser->IncomingProjectile(static_cast<CWeaponProjectile*>(p), cand.hitPos);
+		} break;
+	}
+}
+
+
 void CProjectileHandler::CheckUnitCollisions(
 	CProjectile* p,
 	std::vector<CUnit*>& tempUnits,
 	const float3 ppos0,
-	const float3 ppos1
+	const float3 ppos1,
+	std::vector<ProjectileHitCandidate>& hits
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!p->checkCol)
 		return;
+	if (!SweptGatesOf(p).collideEntity)
+		return;
+
+	const float3 segDir = ppos1 - ppos0;
+	const float segLen = segDir.Length();
+	const float3 dirUnit = (segLen > 0.0f) ? segDir / segLen : ZeroVector;
 
 	CollisionQuery cq;
 
+	// no early-out (07-042): every struck unit is recorded; the earliest along the segment wins
 	for (CUnit* unit: tempUnits) {
 		assert(unit != nullptr);
 
 		// if this unit fired this projectile, always ignore
 		if (unit == p->owner())
 			continue;
+		// the pass corridor clears this bit on the units it passes (CMB-016 R1): they stay skipped
 		if (!unit->HasCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES))
 			continue;
 
@@ -459,18 +551,14 @@ void CProjectileHandler::CheckUnitCollisions(
 			continue;
 
 		if (CCollisionHandler::DetectHit(unit, unit->GetTransformMatrix(true), ppos0, ppos1, &cq)) {
-			if (cq.GetHitPiece() != nullptr)
-				unit->SetLastHitPiece(cq.GetHitPiece(), gs->frameNum, p->synced);
-
-			if (!cq.InsideHit()) {
-				p->SetPosition(cq.GetHitPos());
-				p->Collision(unit);
-				p->SetPosition(ppos0);
-			} else {
-				p->Collision(unit);
-			}
-
-			break;
+			ProjectileHitCandidate cand;
+			cand.kind = ProjectileHitKind::Unit;
+			cand.dist = HitDistAlong(cq, ppos0, dirUnit);
+			cand.hitPos = cq.GetHitPos();
+			cand.unit = unit;
+			cand.hitPiece = cq.GetHitPiece();
+			cand.inside = cq.InsideHit();
+			hits.push_back(cand);
 		}
 	}
 }
@@ -479,18 +567,25 @@ void CProjectileHandler::CheckFeatureCollisions(
 	CProjectile* p,
 	std::vector<CFeature*>& tempFeatures,
 	const float3 ppos0,
-	const float3 ppos1
+	const float3 ppos1,
+	std::vector<ProjectileHitCandidate>& hits
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// already collided with unit?
 	if (!p->checkCol)
+		return;
+	if (!SweptGatesOf(p).collideEntity)
 		return;
 
 	if ((p->GetCollisionFlags() & Collision::NOFEATURES) != 0)
 		return;
 
+	const float3 segDir = ppos1 - ppos0;
+	const float segLen = segDir.Length();
+	const float3 dirUnit = (segLen > 0.0f) ? segDir / segLen : ZeroVector;
+
 	CollisionQuery cq;
 
+	// no early-out (07-042): every struck feature is recorded; the earliest along the segment wins
 	for (CFeature* feature: tempFeatures) {
 		assert(feature != nullptr);
 
@@ -498,18 +593,14 @@ void CProjectileHandler::CheckFeatureCollisions(
 			continue;
 
 		if (CCollisionHandler::DetectHit(feature, feature->GetTransformMatrix(true), ppos0, ppos1, &cq)) {
-			if (cq.GetHitPiece() != nullptr)
-				feature->SetLastHitPiece(cq.GetHitPiece(), gs->frameNum, p->synced);
-
-			if (!cq.InsideHit()) {
-				p->SetPosition(cq.GetHitPos());
-				p->Collision(feature);
-				p->SetPosition(ppos0);
-			} else {
-				p->Collision(feature);
-			}
-
-			break;
+			ProjectileHitCandidate cand;
+			cand.kind = ProjectileHitKind::Feature;
+			cand.dist = HitDistAlong(cq, ppos0, dirUnit);
+			cand.hitPos = cq.GetHitPos();
+			cand.feature = feature;
+			cand.hitPiece = cq.GetHitPiece();
+			cand.inside = cq.InsideHit();
+			hits.push_back(cand);
 		}
 	}
 }
@@ -519,7 +610,8 @@ void CProjectileHandler::CheckShieldCollisions(
 	CProjectile* p,
 	std::vector<CPlasmaRepulser*>& tempRepulsers,
 	const float3 ppos0,
-	const float3 ppos1
+	const float3 ppos1,
+	std::vector<ProjectileHitCandidate>& hits
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!p->checkCol)
@@ -538,8 +630,14 @@ void CProjectileHandler::CheckShieldCollisions(
 	if (interceptType == 0)
 		return;
 
+	const float3 segDir = ppos1 - ppos0;
+	const float segLen = segDir.Length();
+	const float3 dirUnit = (segLen > 0.0f) ? segDir / segLen : ZeroVector;
+
 	CollisionQuery cq;
 
+	// a candidate only (07-042): IncomingProjectile acts on the shield (power, repulse), so it is
+	// probed exactly once, by the caller, and only when this shield is the earliest hit
 	for (CPlasmaRepulser* repulser: tempRepulsers) {
 		assert(repulser != nullptr);
 
@@ -564,8 +662,13 @@ void CProjectileHandler::CheckShieldCollisions(
 		if (cq.InsideHit() && repulser->IgnoreInteriorHit(wpro))
 			continue;
 
-		if (repulser->IncomingProjectile(wpro, cq.GetHitPos()))
-			return;
+		ProjectileHitCandidate cand;
+		cand.kind = ProjectileHitKind::Shield;
+		cand.dist = HitDistAlong(cq, ppos0, dirUnit);
+		cand.hitPos = cq.GetHitPos();
+		cand.repulser = repulser;
+		cand.inside = cq.InsideHit();
+		hits.push_back(cand);
 	}
 }
 
@@ -575,6 +678,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 	static std::vector<CUnit*> tempUnits;
 	static std::vector<CFeature*> tempFeatures;
 	static std::vector<CPlasmaRepulser*> tempRepulsers;
+	static std::vector<ProjectileHitCandidate> hits;
 
 	//can't use iterators here, because instructions inside the loop modify projectiles[synced]
 	for (size_t i = 0; i < projectiles[synced].size(); ++i) {
@@ -589,62 +693,106 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 
 		quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers);
 
-		CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); tempRepulsers.clear();
-		CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); tempUnits.clear();
-		CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1); tempFeatures.clear();
+		// record every hit on the segment, in the incumbent order the original stamps them
+		// (water, terrain, then entities; ties keep the incumbent), across all four checks
+		hits.clear();
+		CheckGroundCollisions (p, ppos0, ppos1, synced, hits);
+		CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1, hits); tempRepulsers.clear();
+		CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1, hits); tempUnits.clear();
+		CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1, hits); tempFeatures.clear();
+
+		// fire only the earliest hit (07-042); a shield that does not act (vetoed, or too weak to
+		// absorb or repulse) leaves the projectile flying, so the next earliest is considered
+		while (!hits.empty()) {
+			const int win = KT1::Core::Projectiles::EarliestHit(hits);
+			if (win < 0)
+				break;
+
+			const ProjectileHitCandidate cand = hits[win];
+			if (cand.kind == ProjectileHitKind::Shield) {
+				CWeaponProjectile* wpro = static_cast<CWeaponProjectile*>(p);
+				const float3 oldSpeed = p->speed;
+				const float3 oldDir = p->dir;
+				const bool destroyed = cand.repulser->IncomingProjectile(wpro, cand.hitPos);
+				if (destroyed || !p->checkCol || p->deleteMe)
+					break;
+				// repulsed: some projectiles only steer (dir) instead of changing speed
+				if ((p->speed - oldSpeed).SqLength() > 0.0f || (p->dir - oldDir).SqLength() > 0.0f)
+					break; // the shield acted
+				hits.erase(hits.begin() + win);
+				continue;
+			}
+
+			FireHitCandidate(p, cand, ppos0, synced);
+			break;
+		}
+		hits.clear();
 	}
 }
 
-void CProjectileHandler::CheckGroundCollisions(bool synced)
-{
+void CProjectileHandler::CheckGroundCollisions(
+	CProjectile* p,
+	const float3 ppos0,
+	const float3 ppos1,
+	bool synced,
+	std::vector<ProjectileHitCandidate>& hits
+) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	//can't use iterators here, because instructions inside the loop modify projectiles[synced]
-	for (size_t i = 0; i < projectiles[synced].size(); ++i) {
-		CProjectile* p = projectiles[synced][i];
+	if (!p->checkCol)
+		return;
 
-		if (!p->checkCol)
-			continue;
+	const HitGates gates = SweptGatesOf(p);
+	if (!gates.collideSurface)
+		return;
 
-		// NOTE:
-		//   if <p> is a MissileProjectile and does not have
-		//   selfExplode set, tbis will cause it to never be
-		//   removed (!)
-		if (p->GetCollisionFlags() & Collision::NOGROUND)
-			continue;
+	// NOTE:
+	//   if <p> is a MissileProjectile and does not have
+	//   selfExplode set, tbis will cause it to never be
+	//   removed (!)
+	if (p->GetCollisionFlags() & Collision::NOGROUND)
+		return;
 
-		// don't collide with ground yet if last update scheduled a bounce
-		if (p->weapon && static_cast<const CWeaponProjectile*>(p)->HasScheduledBounce())
-			continue;
+	// don't collide with ground yet if last update scheduled a bounce
+	if (p->weapon && static_cast<const CWeaponProjectile*>(p)->HasScheduledBounce())
+		return;
 
-		// NOTE:
-		//   don't add p->radius to groundHeight, or most (esp. modelled)
-		//   projectiles will collide with the ground one or more frames
-		//   too early
-		const float& px = p->pos.x;
-		const float& py = p->pos.y;
-		const float& pz = p->pos.z;
+	// NOTE:
+	//   don't add p->radius to the segment (nor to groundHeight), or most (esp. modelled)
+	//   projectiles will collide with the ground one or more frames too early
+	const float3 segDir = ppos1 - ppos0;
+	const float segLen = segDir.Length();
+	const float3 dirUnit = (segLen > 0.0f) ? segDir / segLen : ZeroVector;
 
-		const float gy = CGround::GetHeightReal(px, pz);
-
-		const bool belowGround = (py < gy);
-		const bool insideWater = (py <= CGround::GetWaterLevel(px, pz));
-
-		if (!belowGround && (!insideWater || p->ignoreWater))
-			continue;
-
-		if likely(belowGround) {
-			//ZoneScopedN("CheckGroundCollisions::BG");
-			if likely(p->speed.w > 0 && !p->blockPreciseCol) {
-				const auto& prePos = p->preFrameTra.t;
-				const auto groundDistance = std::clamp(CGround::LineGroundCol(prePos, p->pos, synced), 0.0f, p->speed.w);
-				p->SetPosition(prePos + static_cast<float3>(p->speed) * groundDistance / p->speed.w);
-			}
-			else {
-				p->pos.y = gy;
-			}
+	// the water crossing first (the incumbent stamp): a crossing in either direction destroys,
+	// unless the weapon ignores water or must not destroy on it
+	if (gates.destroyOnWater && !p->ignoreWater) {
+		const float waterY = CGround::GetWaterLevel(ppos0.x, ppos0.z, synced);
+		float waterDist = CGround::LinePlaneCol(ppos0, dirUnit, segLen, waterY);
+		if (!(waterDist >= 0.0f && waterDist <= segLen)) {
+			// leaving the water (or a parallel graze) is no LinePlaneCol hit: test the crossing
+			waterDist = KT1::Core::Projectiles::WaterCrossDist(
+				KT1::Core::Projectiles::V3{ppos0.x, ppos0.y, ppos0.z},
+				KT1::Core::Projectiles::V3{ppos1.x, ppos1.y, ppos1.z}, waterY);
 		}
+		if (waterDist >= 0.0f && waterDist <= segLen) {
+			ProjectileHitCandidate cand;
+			cand.kind = ProjectileHitKind::Water;
+			cand.dist = waterDist;
+			cand.hitPos = ppos0 + dirUnit * waterDist;
+			hits.push_back(cand);
+		}
+	}
 
-		p->Collision();
+	// the terrain line-test along the whole segment, even when the endpoint is still above the
+	// ground (a ridge crossing the segment mid-flight is a hit, not a tunnel)
+	const float groundDist = CGround::LineGroundCol(ppos0, ppos1, synced);
+	if (groundDist >= 0.0f && std::isfinite(groundDist)) {
+		const float dist = (segLen > 0.0f) ? std::clamp(groundDist, 0.0f, segLen) : 0.0f;
+		ProjectileHitCandidate cand;
+		cand.kind = ProjectileHitKind::Ground;
+		cand.dist = dist;
+		cand.hitPos = ppos0 + dirUnit * dist;
+		hits.push_back(cand);
 	}
 }
 
@@ -652,11 +800,9 @@ void CProjectileHandler::CheckCollisions()
 {
 	SCOPED_TIMER("Sim::Projectiles::Collisions");
 
+	// both passes record on the same segment and fire the earliest hit only (07-042)
 	CheckUnitFeatureCollisions(true ); // changes simulation state
 	CheckUnitFeatureCollisions(false); // does not change simulation state
-
-	CheckGroundCollisions(true ); // changes simulation state
-	CheckGroundCollisions(false); // does not change simulation state
 }
 
 

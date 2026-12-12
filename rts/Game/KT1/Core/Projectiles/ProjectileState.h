@@ -26,6 +26,9 @@ struct Spec {
 	bool ground = false;           // aims at one ground point
 	bool burst = false;            // port 07-032: bursts at the height above the surface it was aimed at
 	bool low = false, straight = false, direct = false;
+	bool collideSurface = true;    // the surface gates (07-042): terrain and water, entities, water alone
+	bool collideEntity = true;
+	bool destroyOnWater = true;
 	float zig = 0;                 // elmos
 	int32_t zigEvery = 1;          // steps
 	float termFrac = 0.26f;        // 07-018: share of the launch distance still to go where the terminal shrink starts

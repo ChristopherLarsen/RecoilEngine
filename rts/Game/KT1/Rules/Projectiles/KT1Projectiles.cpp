@@ -9,7 +9,7 @@
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
 //             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, spread, speed,
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
-//             (the aliases over the old names)
+//             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on)
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Projectiles/ProjectileState.h
 // Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
@@ -169,8 +169,12 @@ private:
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd == nullptr) continue;
 			const auto& cp = wd->customParams;
-			if (Param(cp, "scan_interval") == nullptr) continue;
 			PR::Spec& s = state.specs[id];
+			// the surface gates (07-042): true unless the def turns one off, as today
+			s.collideSurface = !ParamIs(cp, "collide_surface", "0") && !ParamIs(cp, "collide_surface", "false");
+			s.collideEntity = !ParamIs(cp, "collide_entity", "0") && !ParamIs(cp, "collide_entity", "false");
+			s.destroyOnWater = !ParamIs(cp, "destroy_on_water", "0") && !ParamIs(cp, "destroy_on_water", "false");
+			if (Param(cp, "scan_interval") == nullptr) continue;
 			const std::string* arc = Param(cp, "arc");
 			const bool beam = Param(cp, "beam_interval") != nullptr;
 			s.steer = ParamIs(cp, "steer", "1");
