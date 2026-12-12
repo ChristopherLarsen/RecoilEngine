@@ -40,7 +40,6 @@ constexpr uint32_t MuzzleOff = 1u << 7;       // fx_muzzle 0
 constexpr uint32_t MuzzleColour = 1u << 8;    // muzzleRgb is fx_muzzle_color
 constexpr uint32_t BeamColour = 1u << 9;      // beamRgb is the weapon's visual colour
 constexpr uint32_t Bomb = 1u << 10;           // fx_class bomb
-constexpr uint32_t BeamFx = 1u << 11;         // BeamLaser: the beam* row below is filled
 }
 
 struct WeaponFx {
@@ -57,15 +56,6 @@ struct WeaponFx {
 	float damageAreaOfEffect = 0.0f, areaOfEffect = 0.0f;
 	float muzzleRgb[3] = {0.0f, 0.0f, 0.0f};
 	float beamRgb[3] = {0.0f, 0.0f, 0.0f};
-	// the BeamLaser beam row (BeamFx only; every field stays 0 off a beam): near the blueprint's defaults where a
-	// def carries nothing, the authored value where it carries one (FxSampleDefs.cpp SampleWeapon)
-	char beamTex[NAME_LEN] = {0};
-	float beamRgb2[3] = {0.0f, 0.0f, 0.0f};
-	float beamThickness = 0.0f, beamCoreThickness = 0.0f, beamFlareSize = 0.0f, beamTileLength = 0.0f;
-	float beamScrollSpeed = 0.0f, beamPulseSpeed = 0.0f, beamDecay = 0.0f, beamLodCutoff = 0.0f;
-	float beamUShift = 0.0f, beamVShift = 0.0f, beamRepeatRate = 0.0f;
-	float beamFallbackLength = 0.0f, beamLifetimeTicks = 0.0f;
-	bool beamLargeBeam = false;
 };
 
 namespace UnitDefFlag {

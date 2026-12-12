@@ -128,33 +128,6 @@ void Flag(uint32_t& flags, uint32_t bit, bool on) {
 	if (on) flags |= bit;
 }
 
-// a beam lane's near value where the def carries <= 0 (unset) or exactly an old default `original` (a blueprint
-// default, or the engine tag default once WeaponDef has filled it: either way indistinguishable from unset);
-// an authored value passes through
-float BeamFallback(float value, float original, float fallback) {
-	return value <= 0.0f || value == original ? fallback : value;
-}
-// thickness has two old defaults to recognise: the blueprint's 1 and the engine tag's 2 (WeaponDef.cpp thickness)
-float BeamThickness(float value) {
-	return value <= 0.0f || value == 1.0f || value == 2.0f ? 1.05f : value;
-}
-float BeamCoreThickness(float value) {   // the 0.25 engine default nudged, then clamped to [0, 1]
-	return value <= 0.0f || value == 0.25f ? 0.26f : std::clamp(value, 0.0f, 1.0f);
-}
-float BeamLodCutoff(float value) {       // <= 0 stays 0 (no cull); the old defaults nudged to near values
-	if (value <= 0.0f) return 0.0f;
-	if (value == 200.0f) return 210.0f;   // the blueprint default
-	if (value == 150.0f) return 160.0f;   // the create-params path's
-	if (value == 1000.0f) return 210.0f;  // the engine lodDistance tag default (FxDefsBuild sources lodCutoff from it)
-	return value;
-}
-bool SameColour(const float (&rgb)[3], float r, float g, float b) {
-	return rgb[0] == r && rgb[1] == g && rgb[2] == b;
-}
-bool ColourUnset(const float (&rgb)[3], float r, float g, float b) {   // all zero, or exactly the engine default
-	return SameColour(rgb, 0.0f, 0.0f, 0.0f) || SameColour(rgb, r, g, b);
-}
-
 uint32_t WeaponFlags(const FxWeaponFacts& weapon, bool death) {
 	const FxTextMap& p = weapon.params;
 	const std::string_view cls = Value(p, "fx_class"), scale = Value(p, "fx_scale");
@@ -293,36 +266,6 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 		Flag(out.flags, WeaponFlag::MuzzleColour, ReadMuzzleColour(*colour, out.muzzleRgb));
 	std::copy_n(weapon.rgb, 3, out.beamRgb);   // DESIGN: red, green, blue
 	out.flags |= WeaponFlag::BeamColour;       // every engine weapon has a visual colour
-	if (out.type == WeaponType::BeamLaser) {
-		Flag(out.flags, WeaponFlag::BeamFx, true);
-		out.beamThickness = BeamThickness(weapon.thickness);
-		out.beamCoreThickness = BeamCoreThickness(weapon.coreThickness);
-		out.beamFlareSize = BeamFallback(weapon.flareSize, 15.0f, 15.5f);
-		out.beamTileLength = BeamFallback(weapon.tileLength, 200.0f, 210.0f);
-		out.beamScrollSpeed = BeamFallback(weapon.scrollSpeed, 5.0f, 5.25f);
-		out.beamPulseSpeed = BeamFallback(weapon.pulseSpeed, 1.0f, 1.05f);
-		out.beamDecay = BeamFallback(weapon.beamDecay, 1.0f, 0.98f);
-		out.beamLodCutoff = BeamLodCutoff(weapon.lodCutoff);
-		out.beamUShift = weapon.uShift == 0.0f ? 0.02f : weapon.uShift;
-		out.beamVShift = weapon.vShift == 0.0f ? 0.02f : weapon.vShift;
-		out.beamRepeatRate = std::max(weapon.repeatRate, 0.0f);   // 0 is the single-stretch sentinel, kept exact
-		out.beamFallbackLength = BeamFallback(weapon.fallbackLength, 10.0f, 10.5f);
-		out.beamLifetimeTicks = BeamFallback(weapon.lifetimeTicks, 1.0f, 1.05f);
-		if (ColourUnset(weapon.rgb, 1.0f, 0.5f, 0.0f)) {
-			out.beamRgb[0] = 1.0f;
-			out.beamRgb[1] = 0.52f;
-			out.beamRgb[2] = 0.0f;
-		}
-		if (ColourUnset(weapon.rgb2, 1.0f, 1.0f, 1.0f)) {
-			out.beamRgb2[0] = 1.0f;
-			out.beamRgb2[1] = 1.0f;
-			out.beamRgb2[2] = 0.98f;
-		} else {
-			std::copy_n(weapon.rgb2, 3, out.beamRgb2);
-		}
-		out.beamLargeBeam = weapon.largeBeam;
-		CopyName(out.beamTex, weapon.tex1);
-	}
 	return out;
 }
 

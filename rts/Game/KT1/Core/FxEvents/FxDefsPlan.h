@@ -64,14 +64,6 @@ struct FxWeaponFacts {
 	float damage = 0.0f;                 // armour class 0
 	float areaOfEffect = 0.0f;           // damages.damageAreaOfEffect, elmos
 	float rgb[3] = {0.0f, 0.0f, 0.0f};   // visuals.color
-	// BeamLaser-only beam facts (Rules/FxEvents/FxDefsBuild.cpp fills these from visuals.*): 0 is unset, except
-	// lodCutoff, which defaults to the blueprint's 200 here and where an explicit 0 means no cull (SampleWeapon).
-	float thickness = 0.0f, coreThickness = 0.0f, flareSize = 0.0f, tileLength = 0.0f;
-	float scrollSpeed = 0.0f, pulseSpeed = 0.0f, beamDecay = 0.0f, lodCutoff = 200.0f;
-	float uShift = 0.0f, vShift = 0.0f, repeatRate = 0.0f, fallbackLength = 0.0f, lifetimeTicks = 0.0f;
-	float rgb2[3] = {0.0f, 0.0f, 0.0f};   // visuals.color2, the beam core colour
-	bool largeBeam = false;               // wd->largeBeamLaser
-	std::string tex1;                     // visuals.texNames[0], the beam texture name
 };
 
 struct FxUnitFacts {
