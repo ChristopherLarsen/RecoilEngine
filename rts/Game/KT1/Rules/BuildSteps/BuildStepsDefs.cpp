@@ -52,6 +52,7 @@ CB::DefFacts Read(const UnitDef& def) {
 	d.capturable = !Is(def, "eco_capturable", "0") && def.capturable;
 	d.reclaimable = !Is(def, "eco_reclaimable", "0");   // REQ ECO-019 v2 R1: the unit data's flag
 	d.needsPoint = Is(def, "eco_needs_point", "1");
+	d.needsHydrocarbon = Is(def, "eco_needs_hydrocarbon", "1");
 	d.fine = Is(def, "supcom_footprint_squares", "1");
 	d.buildSpeed = def.buildSpeed;
 	d.buildDistance = def.buildDistance;

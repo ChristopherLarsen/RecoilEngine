@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 BuildSteps core: capture (ECO-010) and the Allow call-ins' judgement (ECO-010 R6 and case E, BLD-001 R7: a
-// structure that needs a resource point), in game_eco.lua's order of tests and float operations.
+// structure that needs a mass or hydrocarbon deposit), in game_eco.lua's order of tests and float operations.
 
 #include "Walk.h"
 
@@ -16,6 +16,10 @@ constexpr float WEST = 3.0f;         // REQ OUT-0001
 constexpr int EAST_FACING = 1;       // REQ OUT-0001
 constexpr int WEST_FACING = 3;       // REQ OUT-0001
 constexpr int FACING_PARAM = 3;      // DESIGN: a build order's fourth parameter
+
+// the deposit kind a def needs: a mass point wins when a malformed def asks for both
+bool NeedsPoint(const DefFacts& d) { return d.needsPoint || d.needsHydrocarbon; }
+bool HydroPoint(const DefFacts& d) { return d.needsHydrocarbon && !d.needsPoint; }
 
 } // namespace
 
@@ -134,27 +138,29 @@ void Walk::DropCaptor(UnitId captor, UnitId target, World& world) {
 }
 
 // one structure per deposit; an extractor being replaced by its upgrade frees the point
-bool Walk::PointTaken(const Core::Placement::Deposit& point, World& world) {
+bool Walk::PointTaken(const Core::Placement::Deposit& point, bool hydrocarbon, World& world) {
 	const Core::Placement::Rect r = Core::Placement::DepositRect(point, values.cell);
 	nearby.clear();
 	world.Near({r.x1 - AROUND, r.z1 - AROUND, r.x2 + AROUND, r.z2 + AROUND}, nearby);
 	return std::any_of(nearby.begin(), nearby.end(), [&](const NearUnit& n) {
 		const DefFacts& d = Def(n.def);
-		if (!d.needsPoint || n.dead) return false;
+		if (!(hydrocarbon ? d.needsHydrocarbon : d.needsPoint) || n.dead) return false;
 		return Core::Placement::Overlap(Core::Placement::Around(n.x, n.z,
 			Core::Placement::FootprintHalf(d.xsize, d.zsize, 0)), r);
 	});
 }
 
-// REQ BLD-001 R7, R10: the footprint snapped to the grid is nested with a free deposit
+// REQ BLD-001 R7, R10: the footprint snapped to the grid is nested with a free deposit of its own kind
 bool Walk::PointFree(int32_t def, float x, float z, int32_t facing, World& world) {
 	const DefFacts& d = Def(def);
+	const bool hydrocarbon = HydroPoint(d);
 	const Core::Placement::Half half = Core::Placement::FootprintHalf(d.xsize, d.zsize, facing);
 	float sx = 0;
 	float sz = 0;
 	Core::Placement::Snap(x, z, half, values.cell, d.fine, sx, sz);
-	const int found = Core::Placement::Find(points, Core::Placement::Around(sx, sz, half), values.cell);
-	return found >= 0 && !PointTaken(points[static_cast<size_t>(found)], world);
+	const auto& list = hydrocarbon ? hydroPoints : points;
+	const int found = Core::Placement::Find(list, Core::Placement::Around(sx, sz, half), values.cell);
+	return found >= 0 && !PointTaken(list[static_cast<size_t>(found)], hydrocarbon, world);
 }
 
 bool Walk::AllowCommand(const CommandAsk& ask, World& world) {
@@ -166,7 +172,7 @@ bool Walk::AllowCommand(const CommandAsk& ask, World& world) {
 		// REQ ECO-010 case E: a unit that cannot be captured is refused
 		const UnitFacts u = world.Unit(static_cast<UnitId>(ask.p[0]));
 		allow = !u.exists || Def(u.def).capturable;
-	} else if (ask.command < 0 && Def(-ask.command).needsPoint && ask.params >= FACING_PARAM) {
+	} else if (ask.command < 0 && NeedsPoint(Def(-ask.command)) && ask.params >= FACING_PARAM) {
 		const float turn = (ask.params > FACING_PARAM) ? ask.p[FACING_PARAM] : 0.0f;
 		const int facing = (turn == EAST) ? EAST_FACING : ((turn == WEST) ? WEST_FACING : 0);
 		allow = PointFree(-ask.command, ask.p[0], ask.p[2], facing, world);
@@ -176,7 +182,7 @@ bool Walk::AllowCommand(const CommandAsk& ask, World& world) {
 }
 
 bool Walk::AllowCreation(const CreationAsk& ask, World& world) {
-	if (!Def(ask.def).needsPoint || !ask.placed) return true;
+	if (!NeedsPoint(Def(ask.def)) || !ask.placed) return true;
 	const bool allow = PointFree(ask.def, ask.x, ask.z, ask.facing, world);
 	world.Note(Column::AllowAnswer, NONE, ask.def, allow ? 1.0f : 0.0f);
 	return allow;

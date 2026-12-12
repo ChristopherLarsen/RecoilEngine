@@ -21,10 +21,11 @@ namespace Trace = KT1::Core::Trace;
 constexpr int32_t BUILDER = 0;
 constexpr int32_t SITE = 1;
 constexpr int32_t VICTIM = 2;
+constexpr int32_t HYDRO = 3;
 constexpr int32_t CAPTURE_COMMAND = 130;
 
 std::vector<DefFacts> Defs() {
-	std::vector<DefFacts> d(3);
+	std::vector<DefFacts> d(4);
 	d[BUILDER].builder = true;
 	d[BUILDER].buildSpeed = 10;
 	d[BUILDER].buildDistance = 100;
@@ -37,6 +38,10 @@ std::vector<DefFacts> Defs() {
 	d[VICTIM].needsPoint = true;
 	d[VICTIM].xsize = 2;
 	d[VICTIM].zsize = 2;
+	d[HYDRO] = d[SITE];
+	d[HYDRO].needsHydrocarbon = true;
+	d[HYDRO].xsize = 3;
+	d[HYDRO].zsize = 3;
 	return d;
 }
 
@@ -278,6 +283,23 @@ KT1_CASE("ECOB-WALK-ALLOW", "another order drops a captor's work; a queued one k
 	points.points = {{40, 40, 0, 0}};
 	r.walk.Apply(points);
 	KT1_CHECK(r.walk.AllowCreation(site, r.world));
+}
+
+KT1_CASE("ECOB-WALK-HYDRO", "a hydrocarbon kind's order needs a hydrocarbon spot: a mass point is not enough") {
+	Run r;
+	Input mass = Change(Op::Points, NONE);
+	mass.points = {{40, 40, 0, 0}};
+	r.walk.Apply(mass);
+	const CommandAsk order{1, -HYDRO, false, 4, {40.0f, 0.0f, 40.0f, 0.0f}};
+	const CreationAsk site{HYDRO, true, 40, 40, 0};
+	KT1_CHECK(!r.walk.AllowCommand(order, r.world) && !r.walk.AllowCreation(site, r.world));
+	Input hydro = Change(Op::HydroPoints, NONE);
+	hydro.points = {{40, 40, 0, 0}};
+	r.walk.Apply(hydro);
+	KT1_CHECK(r.walk.AllowCommand(order, r.world) && r.walk.AllowCreation(site, r.world));
+	CommandAsk off = order;
+	off.p[0] = 72.0f;                       // three cells east: clear of the spot
+	KT1_CHECK(!r.walk.AllowCommand(off, r.world) && !r.walk.AllowCreation({HYDRO, true, 72, 40, 0}, r.world));
 }
 
 namespace {

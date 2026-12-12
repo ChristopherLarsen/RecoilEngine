@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Placement core: a kind's placement facts from what its unit def says, as game_placement.lua builds its per-kind
-// tables (isStructure, layers, variation, surfaceDepth, depositOnly; REQ BLD-001 R7, BLD-002 v2 R1 to R5). No engine include.
+// tables (isStructure, layers, variation, surfaceDepth, deposit; REQ BLD-001 R7, BLD-002 v2 R1 to R5). No engine include.
 #ifndef KT1_PLACEMENT_KINDS_H
 #define KT1_PLACEMENT_KINDS_H
 
@@ -20,7 +20,8 @@ struct DefFacts {
 	float minWaterDepth = 0, maxWaterDepth = 0;
 	std::string buildOn;              // customParams.build_on: comma-separated layer names ("seabed" is the sea floor)
 	std::string maxGroundVariation;   // customParams.max_ground_variation: map units, "unlimited", or empty (the default)
-	bool needsPoint = false;          // customParams.eco_needs_point == "1"
+	bool needsPoint = false;          // customParams.eco_needs_point == "1": a mass deposit
+	bool needsHydrocarbon = false;    // customParams.eco_needs_hydrocarbon == "1": a hydrocarbon deposit
 	bool fine = false;                // customParams.supcom_footprint_squares == "1"
 	bool mobileBuild = false;         // customParams.need_mobile_build == "1": placed by a builder, mobile when done
 };

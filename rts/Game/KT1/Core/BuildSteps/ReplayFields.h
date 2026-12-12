@@ -69,7 +69,7 @@ template<class S> void Input(S& s, Core::BuildSteps::Input& in) {
 		s.List(in.facts.frozen);
 		s.List(in.facts.fixed);
 	}
-	if (in.op == Op::Points) s.List(in.points);
+	if (in.op == Op::Points || in.op == Op::HydroPoints) s.List(in.points);
 }
 
 template<class S> void Command(S& s, CommandAsk& ask) {

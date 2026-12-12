@@ -12,15 +12,18 @@
 namespace KT1::Core::Placement {
 
 // BLD-004 R6, in order. NONE: allowed
-enum class Reason : uint8_t { NONE, NOT_LISTED, OUTSIDE_MAP, WRONG_TERRAIN, TOO_STEEP, OVERLAPS, NO_DEPOSIT };
+enum class Reason : uint8_t { NONE, NOT_LISTED, OUTSIDE_MAP, WRONG_TERRAIN, TOO_STEEP, OVERLAPS, ON_DEPOSIT, NO_DEPOSIT };
 const char* ReasonText(Reason r);   // the Lua's text: "not in the builder's build list", ... ("" for NONE)
+
+// what a kind needs under it (BLD-001 R7): a mass or a hydrocarbon deposit, or nothing
+enum class DepositKind : uint8_t { NONE, MASS, HYDROCARBON };
 
 // what Check needs of a kind (game_placement's per-kind tables)
 struct Kind {
 	bool structure = false;
 	int xsize = 2, zsize = 2;          // engine squares
 	bool fine = false;                 // customParams.supcom_footprint_squares
-	bool depositOnly = false;          // customParams.eco_needs_point
+	DepositKind deposit = DepositKind::NONE;   // customParams.eco_needs_point / eco_needs_hydrocarbon
 	Layers layers;
 	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
 	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth, else min_surface_depth
@@ -33,8 +36,9 @@ struct SiteValues {
 };
 
 // heightAt(x, z) -> float; occupied(bx, bz) -> bool (a structure clashes with the snapped site, place_rules SiteClash);
-// onPoint(x, z, hx, hz, fine) -> bool (deposit test at the ORDERED position, as the Lua). listed: the builder may build it
-// (true when there is no builder). Returns the reason; bx, bz: the snapped build position (set once the order is inside).
+// onPoint(want, x, z, hx, hz, fine) -> bool: a deposit of `want` (NONE: any kind) under the footprint at the ORDERED
+// position, as the Lua. listed: the builder may build it (true when there is no builder). Returns the reason; bx, bz: the
+// snapped build position (set once the order is inside).
 template<class HeightAt, class Occupied, class OnPoint>
 Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const SiteValues& v, HeightAt&& heightAt,
 	Occupied&& occupied, OnPoint&& onPoint, float& bx, float& bz) {
@@ -54,7 +58,9 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 		case Terrain::OK: break;
 	}
 	if (occupied(bx, bz)) return Reason::OVERLAPS;                             // BLD-001 R2
-	if (k.depositOnly && !onPoint(x, z, (r.x2 - r.x1) / 2, (r.z2 - r.z1) / 2, k.fine)) return Reason::NO_DEPOSIT;   // R7
+	const bool onDeposit = onPoint(k.deposit, x, z, (r.x2 - r.x1) / 2, (r.z2 - r.z1) / 2, k.fine);
+	if (k.deposit != DepositKind::NONE) return onDeposit ? Reason::NONE : Reason::NO_DEPOSIT;   // R7, last
+	if (onDeposit) return Reason::ON_DEPOSIT;                                  // other kinds may not sit on one
 	return Reason::NONE;
 }
 

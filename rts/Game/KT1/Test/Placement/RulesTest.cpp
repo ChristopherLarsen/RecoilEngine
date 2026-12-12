@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <limits>
 #include <string>
 
 namespace {
@@ -224,25 +225,28 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 	v.mapX = v.mapZ = 1024;
 	auto flat = [](float, float) { return 10.0f; };
 	auto none = [](float, float) { return false; };
-	auto yes = [](float, float, float, float, bool) { return true; };
-	auto no = [](float, float, float, float, bool) { return false; };
+	auto yes = [](DepositKind, float, float, float, float, bool) { return true; };
+	auto no = [](DepositKind, float, float, float, float, bool) { return false; };
 	float bx = 0, bz = 0;
-	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::NONE);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);
 	KT1_CHECK_EQ(bx, 200.0f);
-	KT1_CHECK(CheckSite(k, 200, 200, 0, false, v, flat, none, yes, bx, bz) == Reason::NOT_LISTED);
-	KT1_CHECK(CheckSite(k, 4, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::OUTSIDE_MAP);   // as ordered: x1 < 0
+	KT1_CHECK(CheckSite(k, 200, 200, 0, false, v, flat, none, no, bx, bz) == Reason::NOT_LISTED);
+	KT1_CHECK(CheckSite(k, 4, 200, 0, true, v, flat, none, no, bx, bz) == Reason::OUTSIDE_MAP);   // as ordered: x1 < 0
 	auto sea = [](float, float) { return -50.0f; };
-	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, sea, none, yes, bx, bz) == Reason::WRONG_TERRAIN);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, sea, none, no, bx, bz) == Reason::WRONG_TERRAIN);
 	auto ramp = [](float x, float) { return 4 * x; };   // samples at 196 and 204: 32 elmos apart, over the 16 allowed
-	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, ramp, none, yes, bx, bz) == Reason::TOO_STEEP);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, ramp, none, no, bx, bz) == Reason::TOO_STEEP);
 	auto taken = [](float, float) { return true; };
-	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, taken, no, bx, bz) == Reason::OVERLAPS);   // before the deposit
-	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);        // not a deposit kind
-	k.depositOnly = true;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, taken, yes, bx, bz) == Reason::OVERLAPS);   // before the deposit
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);         // not a deposit kind
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::ON_DEPOSIT);  // other kinds may not sit on one
+	k.deposit = DepositKind::MASS;
 	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NO_DEPOSIT);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::NONE);
 	Kind mobile;
 	KT1_CHECK(CheckSite(mobile, -5, -5, 0, false, v, sea, taken, no, bx, bz) == Reason::NONE);    // not a structure: never refused
 	KT1_CHECK(std::string(ReasonText(Reason::OVERLAPS)) == "overlaps structure");
+	KT1_CHECK(std::string(ReasonText(Reason::ON_DEPOSIT)) == "on a deposit");
 }
 
 KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
@@ -264,14 +268,62 @@ KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floo
 	d.maxGroundVariation = "unlimited";
 	KT1_CHECK(MakeKind(d, c).variation > 1e30f);
 	d.maxGroundVariation = "";
-	d.needsPoint = true;                    // a deposit kind: no slope limit
-	KT1_CHECK(MakeKind(d, c).variation > 1e30f && MakeKind(d, c).depositOnly);
+	d.needsPoint = true;                    // a mass deposit kind: no slope limit
+	KT1_CHECK(MakeKind(d, c).variation > 1e30f && MakeKind(d, c).deposit == DepositKind::MASS);
+	d.needsPoint = false;
+	d.needsHydrocarbon = true;              // a hydrocarbon kind: no slope limit either
+	KT1_CHECK(MakeKind(d, c).variation > 1e30f && MakeKind(d, c).deposit == DepositKind::HYDROCARBON);
+	d.needsPoint = true;                    // a def asking for both: mass wins
+	KT1_CHECK(MakeKind(d, c).deposit == DepositKind::MASS);
 	DefFacts mover;
 	mover.canMove = true;
 	KT1_CHECK(!MakeKind(mover, c).structure);
 	const SiteValues v = MakeSiteValues(c, 2048, 1024);
 	KT1_CHECK_EQ(v.minSubDepth, 48.0f);
 	KT1_CHECK(v.hasSub && v.mapX == 2048 && v.cell == 16);
+}
+
+KT1_CASE("BLD-001-R7-DEPOSITS", "a deposit kind needs its own type: hydrocarbon spots for a hydrocarbon kind, mass points for an extractor") {
+	PlacementConfig c;
+	DefFacts d;
+	d.needsHydrocarbon = true;
+	d.maxGroundVariation = "2.5";
+	d.xsize = 3;
+	d.zsize = 3;
+	Kind k = MakeKind(d, c);
+	KT1_CHECK(k.structure && k.deposit == DepositKind::HYDROCARBON && k.variation > 1e30f);   // 3 by 3: half 12
+	SiteValues v;
+	v.mapX = v.mapZ = 1024;
+	const std::vector<Deposit> hydro{{200, 200}};   // one 16-elmo cell: 192 to 208
+	const std::vector<Deposit> mass{{408, 200}};
+	const auto spot = [&](DepositKind want, float x, float z, float hx, float hz, bool fine) {
+		float sx = 0, sz = 0;
+		Snap(x, z, Half{hx, hz}, 16, fine, sx, sz);
+		const Rect r = Around(sx, sz, Half{hx, hz});
+		const bool onHydro = Find(hydro, r, 16) >= 0;
+		if (want == DepositKind::HYDROCARBON) return onHydro;
+		const bool onMass = Find(mass, r, 16) >= 0;
+		return want == DepositKind::MASS ? onMass : onMass || onHydro;
+	};
+	const auto flat = [](float, float) { return 10.0f; };
+	const auto ramp = [](float x, float) { return 4 * x; };
+	const auto none = [](float, float) { return false; };
+	float bx = 0, bz = 0;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::NONE);
+	KT1_CHECK(CheckSite(k, 232, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::NO_DEPOSIT);
+	KT1_CHECK(CheckSite(k, 408, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::NO_DEPOSIT);   // a mass spot is not a hydrocarbon one
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, ramp, none, spot, bx, bz) == Reason::NONE);         // a deposit waives the slope
+	Kind ordinary = k;
+	ordinary.deposit = DepositKind::NONE;
+	ordinary.variation = 32;
+	KT1_CHECK(CheckSite(ordinary, 200, 200, 0, true, v, ramp, none, spot, bx, bz) == Reason::TOO_STEEP);
+	KT1_CHECK(CheckSite(ordinary, 200, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::ON_DEPOSIT);
+	KT1_CHECK(CheckSite(ordinary, 408, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::ON_DEPOSIT);   // either kind
+	Kind extractor = ordinary;
+	extractor.deposit = DepositKind::MASS;
+	extractor.variation = std::numeric_limits<float>::infinity();
+	KT1_CHECK(CheckSite(extractor, 200, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::NO_DEPOSIT);   // a hydrocarbon spot is not a mass one
+	KT1_CHECK(CheckSite(extractor, 408, 200, 0, true, v, flat, none, spot, bx, bz) == Reason::NONE);
 }
 
 KT1_CASE("MAP-001-H-PROPS", "map_props: a fixed prop only as a site's clearing; energy-only only once energy is paid; an empty fixed prop's step") {

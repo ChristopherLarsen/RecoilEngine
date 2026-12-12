@@ -30,7 +30,7 @@ Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 	k.xsize = d.xsize;
 	k.zsize = d.zsize;
 	k.fine = d.fine;
-	k.depositOnly = d.needsPoint;
+	k.deposit = d.needsPoint ? DepositKind::MASS : (d.needsHydrocarbon ? DepositKind::HYDROCARBON : DepositKind::NONE);
 	k.surfaceDepth = c.min_surface_depth * MU;
 	k.variation = std::numeric_limits<float>::infinity();
 	if (!k.structure) return k;
@@ -56,7 +56,7 @@ Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 		k.layers.seaFloor = d.maxWaterDepth > 0;
 	}
 	// BLD-002 R3, R4: deposit kinds and "unlimited" have no limit; else the number (map units) or the default
-	if (!(d.needsPoint || d.maxGroundVariation == "unlimited")) {
+	if (!(d.needsPoint || d.needsHydrocarbon || d.maxGroundVariation == "unlimited")) {
 		float mv = 0;
 		k.variation = (ToNumber(d.maxGroundVariation, mv) ? mv : c.default_ground_variation) * MU;
 	}

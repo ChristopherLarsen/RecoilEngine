@@ -54,7 +54,7 @@ struct Event {
 };
 
 enum class Op : uint8_t { Created, Existing, Finished, Destroyed, Given, BuildSpeed, BuiltBy, ReclaimStep, FeatureStep,
-	CaptureStep, ForgetPaid, WreckMult, WreckMade, PairHold, IdealClear, Values, Facts, Points };
+	CaptureStep, ForgetPaid, WreckMult, WreckMade, PairHold, IdealClear, Values, Facts, Points, HydroPoints };
 
 // one change from outside; only the fields its op names are used
 struct Input {
@@ -68,7 +68,7 @@ struct Input {
 	bool on = false;               // WreckMult: given. WreckMade: a wreck was made
 	Core::BuildSteps::Values values;
 	Core::BuildSteps::Facts facts;
-	std::vector<Core::Placement::Deposit> points;
+	std::vector<Core::Placement::Deposit> points;   // Points: the mass points; HydroPoints: the hydrocarbon spots
 };
 
 // an order or a start the Allow call-ins judge
@@ -227,7 +227,7 @@ private:
 	void GiveGains(World& world);
 	void DropCaptor(UnitId captor, UnitId target, World& world);
 	bool PointFree(int32_t def, float x, float z, int32_t facing, World& world);
-	bool PointTaken(const Core::Placement::Deposit& point, World& world);
+	bool PointTaken(const Core::Placement::Deposit& point, bool hydrocarbon, World& world);
 
 	Core::BuildSteps::Values values;
 	std::vector<DefFacts> defs;
@@ -256,6 +256,7 @@ private:
 	std::map<std::pair<int32_t, int32_t>, float> pairHold;   // factory def, unit def -> seconds
 	std::map<int32_t, float> idealClear;           // unit def -> seconds
 	std::vector<Core::Placement::Deposit> points;
+	std::vector<Core::Placement::Deposit> hydroPoints;
 	std::vector<Job> jobs;                         // this settle's requests, by tag
 	std::vector<Event> events;
 

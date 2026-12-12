@@ -194,6 +194,8 @@ void SaveAccess::Save(const Walk& s, Writer& w) {
 	PutMap(w, s.idealClear, [&w](float seconds) { w.F32(seconds); });
 	PutCount(w, s.points.size());
 	for (const Core::Placement::Deposit& p : s.points) { w.F32(p.x); w.F32(p.z); w.I32(p.nx); w.I32(p.nz); }
+	PutCount(w, s.hydroPoints.size());
+	for (const Core::Placement::Deposit& p : s.hydroPoints) { w.F32(p.x); w.F32(p.z); w.I32(p.nx); w.I32(p.nz); }
 	PutCount(w, s.jobs.size());
 	for (const Walk::Job& j : s.jobs) {
 		w.U8(static_cast<uint8_t>(j.kind)); w.I32(j.builder); w.I32(j.target); w.F32(j.part); w.F32(j.gain); Put(w, j.cost);
@@ -253,6 +255,9 @@ bool SaveAccess::Load(Walk& s, Reader& r) {
 	if (!GetCount(r, n, DEPOSIT_BYTES)) return false;
 	s.points.assign(n, {});
 	for (Core::Placement::Deposit& p : s.points) { p.x = r.F32(); p.z = r.F32(); p.nx = r.I32(); p.nz = r.I32(); }
+	if (!GetCount(r, n, DEPOSIT_BYTES)) return false;
+	s.hydroPoints.assign(n, {});
+	for (Core::Placement::Deposit& p : s.hydroPoints) { p.x = r.F32(); p.z = r.F32(); p.nx = r.I32(); p.nz = r.I32(); }
 	if (!GetCount(r, n)) return false;
 	s.jobs.clear();
 	for (size_t i = 0; i < n; ++i) {
