@@ -8,13 +8,17 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/SpringMath.h"
 
 namespace KT1 {
@@ -29,6 +33,7 @@ constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
+int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 void Remove(std::vector<int32_t>& list, int32_t d) {
 	const auto it = std::find(list.begin(), list.end(), d);
 	if (it != list.end()) list.erase(it);
@@ -94,6 +99,7 @@ void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured st
 
 void Abilities::Destroyed(int32_t id) {
 	state.stationUnits.erase(id);
+	state.assistingWork.erase(id);
 	CmdDroneLost(id);
 	CarrierGone(id);
 	const auto owner = state.droneOwner.find(id);
@@ -133,11 +139,12 @@ void Abilities::Rebuild() {
 }
 
 void Abilities::Tend(int32_t f) {
-	for (const auto& [id, s] : state.stations) {
+	for (auto& [id, s] : state.stations) {
 		const CUnit* u = Doors::Unit(id);
 		if (u == nullptr) continue;
-		const auto t = state.assisting.find(id);
-		const CUnit* site = t != state.assisting.end() ? Doors::Unit(t->second) : nullptr;
+		std::optional<AB::Work> work;
+		if (const auto t = state.assistingWork.find(id); t != state.assistingWork.end()) work = t->second;
+		const CUnit* site = work && work->id == CMD_REPAIR ? Doors::Unit(static_cast<int32_t>(work->target)) : nullptr;
 		const float3 c = site != nullptr ? site->pos : u->pos;
 		const std::vector<int32_t> list = s.drones;
 		for (size_t k = 1; k <= list.size(); ++k) {
@@ -321,32 +328,48 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 	}
 }
 
-// ------------------------------------------------------------------ SPC-008 R2: a station assists the nearest own construction in reach
+// ------------------------------------------------------------------ SPC-008 R2: a station assists the nearest ally in reach
 void Abilities::Assist(int32_t id, float reach) {
-	state.assisting.erase(id);
+	state.assistingWork.erase(id);
 	const CUnit* u = Doors::Unit(id);
-	const bool exact = state.Of(u->unitDef->id).exact;
-	int32_t best = Doors::NO_UNIT;
-	float bd = 0;
-	for (const int32_t t : Doors::InCylinder(u->pos.x, u->pos.z, reach + SLACK, u->team)) {
-		const CUnit* x = Doors::Unit(t);
-		if (t == id || !Building(x)) continue;
+	if (u == nullptr) return;
+	std::vector<AB::Fact> facts;
+	for (const int32_t t : Doors::InCylinder(u->pos.x, u->pos.z, reach + SLACK, Doors::NO_UNIT)) {
+		if (t == id) continue;
+		const CUnit* x = Doors::Living(t);
+		if (x == nullptr) continue;
 		const float dx = x->pos.x - u->pos.x, dz = x->pos.z - u->pos.z;
-		const float d = dx * dx + dz * dz;
-		const float r = exact ? reach : reach + x->radius;
-		if (d <= r * r && (best == Doors::NO_UNIT || d < bd)) { best = t; bd = d; }
+		facts.push_back({x->id, dx * dx + dz * dz, x->radius, x->allyteam == u->allyteam, x->unitDef->canfly, x->speed.w > WALKING,
+			x->buildProgress < 1, x->health < x->maxHealth, false});
 	}
-	if (best != Doors::NO_UNIT) state.assisting[id] = best;
+	if (u->unitDef->canReclaim) {   // the reclaimable features in reach, as Orders' Wrecks scan lists them
+		QuadFieldQuery q;
+		quadField.GetFeaturesExact(q, float3(u->pos.x, 0.0f, u->pos.z), reach + SLACK, false);
+		for (const CFeature* f : *q.features) {
+			if (!f->def->reclaimable) continue;
+			const float dx = f->pos.x - u->pos.x, dz = f->pos.z - u->pos.z;
+			const int32_t target = static_cast<int32_t>(unitHandler.MaxUnits()) + static_cast<int32_t>(f->id);
+			facts.push_back({target, dx * dx + dz * dz, f->radius, true, false, false, false, false, true});
+		}
+	}
+	const std::optional<AB::AssistPick> pick = AB::PickAssist(facts, reach, state.Of(u->unitDef->id).exact);
+	if (!pick) return;
+	state.assistingWork[id] = AB::Work{OrderOf(pick->kind), static_cast<float>(pick->id)};
 }
 
 // 10-004 (SPC-008 v2): a station drone with no order of its own takes the nearest work in reach. A unit under
 // construction or damaged is repaired itself; a finished healthy unit's own work is taken up instead (its build
-// focus, else its front repair/reclaim); a unit already being reclaimed is left alone.
+// focus, else its front repair/reclaim); a unit already being reclaimed is left alone. With none in reach it reclaims
+// the station's own reclaim pick (SPC-008 v2): one rule and one given map order every station drone.
 void Abilities::StationDrones(int32_t id, float reach) {
 	const auto sit = state.stations.find(id);
 	if (sit == state.stations.end()) return;
 	AB::Station& s = sit->second;
 	const auto Front = [](const CUnit& x) { const CCommandQueue& q = Doors::Queue(x); return q.empty() ? nullptr : &q.front(); };
+	std::optional<AB::Work> reclaim;   // SPC-008 v2: the station's own reclaim pick, for a drone with no ally work
+	const CUnit* station = Doors::Unit(id);
+	const auto w = state.assistingWork.find(id);
+	if (w != state.assistingWork.end() && w->second.id == CMD_RECLAIM && station != nullptr && station->unitDef->canReclaim) reclaim = w->second;
 	const std::vector<int32_t> list = s.drones;
 	for (const int32_t d : list) {
 		CUnit* x = Doors::Unit(d);
@@ -385,7 +408,8 @@ void Abilities::StationDrones(int32_t id, float reach) {
 			const float dx = target->pos.x - x->pos.x, dz = target->pos.z - x->pos.z;
 			candidates.push_back(AB::PodCandidate{true, dx * dx + dz * dz, *work});
 		}
-		const std::optional<AB::Work> picked = AB::NearestPodWork(candidates);
+		std::optional<AB::Work> picked = AB::NearestPodWork(candidates);
+		if (!picked) picked = reclaim;   // SPC-008 v2: no ally work in reach, the drone reclaims what the station picked
 		if (picked) {
 			if (g != s.given.end() && g->second == *picked) continue;   // already on it
 			s.given[d] = *picked;
@@ -401,16 +425,22 @@ void Abilities::AssistWork() {   // its build rate on top of the construction's 
 	std::set<int32_t> tasked;
 	for (const auto& [sid, station] : state.stations)
 		for (const auto& [d, w] : station.given) tasked.insert(static_cast<int32_t>(w.target));
-	const std::map<int32_t, int32_t> list = state.assisting;
-	for (const auto& [id, t] : list) {
+	const std::map<int32_t, AB::Work> list = state.assistingWork;
+	for (const auto& [id, work] : list) {
 		const CUnit* u = Doors::Unit(id);
+		if (work.id == CMD_RECLAIM) {   // SPC-008 v2: the drones reclaim on their own
+			if (u == nullptr) state.assistingWork.erase(id);
+			continue;
+		}
+		const int32_t t = static_cast<int32_t>(work.target);
 		const CUnit* x = Doors::Unit(t);
-		if (u == nullptr || !Building(x)) { state.assisting.erase(id); continue; }
+		if (u == nullptr || x == nullptr || (x->buildProgress >= 1 && x->health >= x->maxHealth)) { state.assistingWork.erase(id); continue; }
 		if (tasked.count(t) > 0) continue;   // 10-004: a drone is already on it; no second helping from the station
 		const UnitDef& ud = *x->unitDef;
 		const auto p = state.assistPend.find(t);
 		const float pend = p != state.assistPend.end() ? p->second : 0.0f;
-		const float part = std::min(u->unitDef->buildSpeed / std::max(1.0f, ud.buildTime) / FPS, 1 - x->buildProgress - pend);
+		const float left = x->buildProgress < 1 ? 1 - x->buildProgress : 1 - x->health / x->maxHealth;   // SPC-008 v2: a complete unit repairs by missing health
+		const float part = std::min(u->unitDef->buildSpeed / std::max(1.0f, ud.buildTime) / FPS, left - pend);
 		if (!(part > AB::LEAST)) continue;
 		state.assistPend[t] = pend + part;
 		Request({static_cast<int32_t>(AB::AskKind::Assist), t, 0, 0, part}, u->team, ud.cost.metal * part, ud.cost.energy * part);
@@ -444,7 +474,7 @@ int32_t Abilities::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector
 	if (cmd == ASSIST) {
 		if (!state.Of(def).reach) return REFUSE;
 		if (on) state.assistOff.erase(id);
-		else { state.assistOff.insert(id); state.assisting.erase(id); }
+		else { state.assistOff.insert(id); state.assistingWork.erase(id); }
 		Doors::Param(*u, "spc_drone_assist", on ? 1.0f : 0.0f);
 		Note("assist", {static_cast<float>(id), on ? 1.0f : 0.0f});
 		return 1;

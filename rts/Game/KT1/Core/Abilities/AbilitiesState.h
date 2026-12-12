@@ -16,7 +16,10 @@
 
 namespace KT1::Core::Abilities {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: station given work, 10-004; 2: torpedo approach, 11-130; preset lists, CMD-007 v3)
+// DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
+// 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2). Loads 3 too (LEGACY_VERSION).
+constexpr uint32_t SAVE_VERSION = 5;
+constexpr uint32_t LEGACY_VERSION = 3;   // DESIGN: train 24's format, its station -> construction assist map
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -88,6 +91,18 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 	float distSq = 0;   // squared distance to the resolved target
 	Work work;
 };
+enum class AssistKind : int32_t { Build = 0, Repair = 1, Reclaim = 2 };   // SPC-008 v2: what a station's scan found
+struct Fact {   // SPC-008 v2: one unit or reclaimable feature the scan saw
+	int32_t id = 0;
+	float distSq = 0, radius = 0;
+	bool ally = false, air = false, moving = false, building = false, damaged = false, reclaimable = false;
+};
+struct AssistPick {
+	AssistKind kind = AssistKind::Build;
+	int32_t id = 0;
+	bool operator==(const AssistPick&) const = default;
+};
+std::optional<AssistPick> PickAssist(const std::vector<Fact>& facts, float reach, bool exact);   // SPC-008 R2: the nearest in reach
 struct Carrier {
 	int32_t def = 0, upgrades = 0, serial = 0;
 	bool toggle = true, ownRate = false;   // ownRate: the upgrades' current rate
@@ -131,7 +146,7 @@ struct State {
 	std::vector<std::map<int32_t, Upgrade>> sets;   // by upgrade set, by name place
 	std::vector<std::string> names;        // from place 1
 	std::set<int32_t> stationUnits, assistOff;
-	std::map<int32_t, int32_t> assisting;  // station -> construction
+	std::map<int32_t, Work> assistingWork;   // station -> what its drones do
 	std::map<int32_t, float> assistPend;
 	std::map<int32_t, Station> stations;
 	std::map<int32_t, int32_t> droneOwner, cmdDroneOwner;
@@ -141,6 +156,11 @@ struct State {
 	std::map<int32_t, Ask> asks;
 	int32_t nextSerial = 1, nextAsk = 1, droneDef = 0;
 	template<class A> void Walk(A& a) {
+		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+			nextSerial, nextAsk, droneDef);
+	}
+	// LEGACY_VERSION's walk: its station -> construction map in place of assistingWork; the rule turns it into repair work
+	template<class A> void WalkLegacy(A& a, std::map<int32_t, int32_t>& assisting) {
 		a(defs, values, sets, names, stationUnits, assistOff, assisting, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef);
 	}

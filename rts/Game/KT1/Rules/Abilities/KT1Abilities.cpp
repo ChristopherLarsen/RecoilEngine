@@ -22,6 +22,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Lua/LuaParser.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
@@ -57,9 +58,17 @@ void Abilities::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Abilities::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != AB::SAVE_VERSION) return false;
 	Core::Registry::WalkIn a(r);
-	a(state);
+	if (version == AB::SAVE_VERSION) {
+		a(state);
+	} else if (version == AB::LEGACY_VERSION) {   // a train 24 save: each station's construction becomes its repair work
+		std::map<int32_t, int32_t> assisting;
+		state.WalkLegacy(a, assisting);
+		state.assistingWork.clear();
+		for (const auto& [id, t] : assisting) state.assistingWork[id] = AB::Work{CMD_REPAIR, static_cast<float>(t)};
+	} else {
+		return false;
+	}
 	return a.Ok();
 }
 
@@ -110,7 +119,11 @@ void Abilities::Apply(const AB::Ask& a, float share) {
 			if (left <= AB::LEAST) state.assistPend.erase(a.unit);
 			else state.assistPend[a.unit] = left;
 			CUnit* t = Doors::Unit(a.unit);
-			if (t == nullptr || !(t->buildProgress < 1)) return;
+			if (t == nullptr) return;
+			if (!(t->buildProgress < 1)) {   // SPC-008 v2: a complete, damaged unit repairs instead of building
+				if (t->health < t->maxHealth) Doors::Health(*t, std::min(t->maxHealth, t->health + a.part * share * t->maxHealth));
+				return;
+			}
 			const float nb = std::min(1.0f, t->buildProgress + a.part * share);
 			Doors::HealthAndBuild(*t, std::min(t->maxHealth, t->health + (nb - t->buildProgress) * t->maxHealth), nb);
 			return;
