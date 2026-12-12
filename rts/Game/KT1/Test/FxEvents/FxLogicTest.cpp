@@ -259,8 +259,8 @@ KT1_RATE_CASE("FXEV-SCALE", "the effect option is sent once a second") {
 	KT1_CHECK_EQ(r.Get<Scale>().scale, 0.5f);
 }
 
-// WVFX-BEAM-001 case H: the beam end leaves a mark at the class's interval, only after it moved the class's distance; none in the air
-KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and distance, none in the air or without a row") {
+// WVFX-BEAM-001 case H: the beam end leaves a mark at the class's interval, only after it moved the class's distance or waited the fallback; none in the air
+KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and distance, a stationary end after the fallback, none in the air, on water or without a shooter or row") {
 	Rig r;
 	r.AllRows();
 	r.defs.weapons.resize(8);
@@ -289,4 +289,25 @@ KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and dist
 	KT1_CHECK_EQ(Count(), 3);                                    // another shooter has its own last mark
 	OnExplosion(r.Env(60), {1, 3, {170.0f, 10.0f, 200.0f}});
 	KT1_CHECK_EQ(Count(), 3);                                    // a weapon without the row
+	w.beamScorch.fallbackSteps = 30;
+	OnExplosion(r.Env(48), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 3);                                    // stationary, past the interval but before the fallback (last at 19)
+	OnExplosion(r.Env(49), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 4);                                    // at the fallback: a stationary end re-marks and stamps
+	OnExplosion(r.Env(50), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 4);                                    // inside the interval again
+	OnExplosion(r.Env(79), {2, 3, {110.0f, 300.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 4);                                    // air at the fallback: no mark, no stamp
+	OnExplosion(r.Env(79), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 5);                                    // land at the same step still falls back
+	r.world.ground = 0.0f;
+	OnExplosion(r.Env(109), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 5);                                    // water at the fallback: no mark, no stamp
+	r.world.ground = 10.0f;
+	OnExplosion(r.Env(109), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 6);                                    // land at the same step still falls back
+	OnExplosion(r.Env(139), {2, -1, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 6);                                    // no shooter at the fallback: no mark, no stamp
+	OnExplosion(r.Env(139), {2, 3, {110.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 7);                                    // the shooter at the same step still falls back
 }

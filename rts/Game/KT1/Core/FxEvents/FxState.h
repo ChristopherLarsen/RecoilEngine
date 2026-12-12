@@ -53,6 +53,7 @@ struct GatedScorch {                                 // a look's scorch row (WVF
 struct BeamScorch {                               // WVFX-BEAM-001 R7: the beam end's sweeping ground mark (a beam class; none: on false)
 	bool on = false;
 	int32_t everySteps = 0;                          // the class's drop interval
+	int32_t fallbackSteps = 0;                       // a stationary end re-marks after this; 0: never
 	float moveMin = 0.0f, size = 0.0f, sizePlus = 0.0f, lifeS = 0.0f;   // elmos, elmos (diameter), elmos, seconds
 };
 
