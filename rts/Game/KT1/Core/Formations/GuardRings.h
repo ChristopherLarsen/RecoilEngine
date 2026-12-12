@@ -18,10 +18,11 @@ namespace KT1::Core::Formations {
 // frm_guard_values (G0-PFB guard table): P = { first_ring, ring_places, squeeze, spacing_extra }, map units;
 // FRM-001 v10 shield shares (section 2)
 struct GuardValues {
-	int32_t firstRing = 1;
-	int32_t ringPlaces = 6;
-	Num squeeze = static_cast<Num>(1.17);
-	Num spacingExtra = 0;
+	// Q-FRM (owner): with no guard table in the data set the ring still runs, on the built values
+	int32_t firstRing = 2;                       // PLACEHOLDER (Q-FRM: the built value)
+	int32_t ringPlaces = 6;                      // PLACEHOLDER (Q-FRM: the built value)
+	Num squeeze = static_cast<Num>(1.167);       // PLACEHOLDER (Q-FRM: the built value)
+	Num spacingExtra = 2;                        // PLACEHOLDER (Q-FRM: the built value)
 	Num shieldHalfShare = static_cast<Num>(0.193);
 	Num shieldThirdShare = static_cast<Num>(0.133);
 	Num shieldPoolOffset = static_cast<Num>(6.1);

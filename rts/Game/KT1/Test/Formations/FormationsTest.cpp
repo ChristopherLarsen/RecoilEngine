@@ -909,3 +909,9 @@ KT1_CASE("FRM-CORE-FREESLOT", "FRM-001 v10: the spiral round a blocked slot, rin
 	KT1_CHECK(x == 92 && z == 200);
 	KT1_CHECK(!FindFreeSlot(100, 200, mu, [](Num, Num) { return false; }, x, z));
 }
+
+KT1_CASE("FRM-CORE-GUARD-DEFAULTS", "Q-FRM: with no guard table the ring runs on the built values {2, 6, 1.167, 2}") {
+	const GuardValues d{};
+	KT1_CHECK(d.firstRing == 2 && d.ringPlaces == 6);
+	KT1_CHECK(d.squeeze == static_cast<Num>(1.167) && d.spacingExtra == 2);
+}
