@@ -26,6 +26,31 @@ int32_t State::StoredCount(int32_t carrier) const {
 	return it == stored.end() ? 0 : static_cast<int32_t>(it->second.size());
 }
 
+float State::FreePlaces(int32_t carrier, int32_t carrierDef) const {
+	return Of(carrierDef).storage.value_or(0.0f) - static_cast<float>(StoredCount(carrier));
+}
+
+// SPC-015 v11: the front aircraft leaves the deck, and with one still stored the next launch is due a def's interval later
+int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32_t stepsPerSecond) {
+	const auto it = launching.find(carrier);
+	if (it == launching.end() || frame < it->second.next) return -1;
+	const auto list = stored.find(carrier);
+	if (list == stored.end() || list->second.empty()) {
+		launching.erase(it);
+		return -1;
+	}
+	const int32_t aircraft = list->second.front();
+	list->second.erase(list->second.begin());
+	carrierOf.erase(aircraft);
+	if (list->second.empty()) {
+		stored.erase(list);
+		launching.erase(carrier);
+	} else {
+		it->second.next = frame + FramesOf(interval, stepsPerSecond);
+	}
+	return aircraft;
+}
+
 std::vector<int32_t> State::Aboard(int32_t transport) const {
 	std::vector<int32_t> out;
 	const auto it = loadSeq.find(transport);

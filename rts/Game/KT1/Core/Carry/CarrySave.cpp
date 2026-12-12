@@ -56,7 +56,7 @@ template<class A, class T> void F(A& a, std::vector<T>& v) {
 	for (T& x : v) F(a, x);
 }
 template<class A> void F(A& a, Def& d) {
-	F(a, d.hasSlots); F(a, d.slots); F(a, d.unloadInterval); F(a, d.storage); F(a, d.naval); F(a, d.loadRate); F(a, d.size);
+	F(a, d.hasSlots); F(a, d.slots); F(a, d.unloadInterval); F(a, d.storage); F(a, d.naval); F(a, d.loadRate); F(a, d.launchInterval); F(a, d.size);
 	F(a, d.spacing); F(a, d.loadTime); F(a, d.padSlots); F(a, d.refuel); F(a, d.repairAmount); F(a, d.repairEnergy); F(a, d.fuelCap);
 	F(a, d.canDock); F(a, d.canCall); F(a, d.canTransport); F(a, d.winged); F(a, d.padSize); F(a, d.rise90); F(a, d.climbRate);
 	F(a, d.combatTurn); F(a, d.idleLand); F(a, d.airSphere); F(a, d.transportHoverHeight); F(a, d.transportReduction);

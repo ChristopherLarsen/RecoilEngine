@@ -142,6 +142,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	if (Has(ud, "spc_carry_storage_slots")) {
 		d.storage = Num(ud, "spc_carry_storage_slots");
 		d.loadRate = Num(ud, "spc_load_rate");
+		d.launchInterval = Num(ud, "spc_launch_interval").value_or(d.launchInterval);
 		d.naval = Is(ud, "spc_naval", "1") || (!Is(ud, "eco_mode", "aircraft") && !Is(ud, "spc_naval", "0"));
 		d.spacing = Of(config.spacing, code);
 		d.loadTime = Of(config.loadTime, code);

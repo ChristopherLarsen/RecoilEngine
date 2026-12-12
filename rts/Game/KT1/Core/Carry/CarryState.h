@@ -17,7 +17,7 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 4;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight)
+constexpr uint32_t SAVE_VERSION = 5;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float LANDED_VISION = 0.52f;      // DESIGN near-parity (MOV-015 v5): a landed aircraft keeps this share of its vision and water vision (the original's half); the same value in gamedata/kt1/intelcoverage.lua's landed_vision
@@ -40,6 +40,7 @@ struct Def {
 	std::optional<float> storage;             // a carrier's places
 	bool naval = false;
 	std::optional<float> loadRate;
+	float launchInterval = 0.52f;             // seconds between launches; the original's 0.5 (SPC-015 v11)
 	int32_t size = Cargo::NO_SIZE;            // as cargo
 	std::vector<float> spacing;               // load_spacing, seconds
 	std::vector<float> loadTime;              // two points, or none
@@ -94,6 +95,9 @@ struct State {
 
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
+	float FreePlaces(int32_t carrier, int32_t carrierDef) const;   // a carrier def's storage less what it stores
+	// the front stored aircraft a carrier launches at this frame, if the launch is due; -1: none (SPC-015 v11)
+	int32_t LaunchFront(int32_t carrier, int32_t frame, float interval, int32_t stepsPerSecond);
 	std::vector<int32_t> Aboard(int32_t transport) const;   // the size classes aboard, in loading order
 	bool WaitsAt(int32_t pad, int32_t unit) const;
 	void LeaveQueue(int32_t pad, int32_t unit);

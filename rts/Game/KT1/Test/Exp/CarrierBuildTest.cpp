@@ -1,0 +1,68 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Exp/Carry core cases (SPC-015 v11): carriers that build, their slots and their launch pace.
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "Game/KT1/Core/Carry/CarryState.h"
+#include "Game/KT1/Core/Exp/ExpState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+namespace CY = KT1::Core::Carry;
+namespace EX = KT1::Core::Exp;
+}
+
+KT1_CASE("CARRIER-SLOTS", "storage 2, one stored and one building leave no place: the next aircraft build waits, and the finish releases it") {
+	CY::State carry;
+	carry.defs.resize(2);
+	carry.defs[1].storage = 2.0f;
+	carry.stored[5] = {20};
+	EX::State s;
+	KT1_CHECK(carry.FreePlaces(5, 1) == 1.0f && !s.NoSlot(5, carry.FreePlaces(5, 1)));   // one place left for the first build
+	s.BuildStarted(21, 5, true);
+	KT1_CHECK(s.building.at(5) == 1 && s.underBy.at(21) == 5);
+	KT1_CHECK(s.NoSlot(5, carry.FreePlaces(5, 1)));                                      // stored 1 + building 1 fill the two places
+	const std::optional<EX::Finish> done = s.BuildFinished(21);
+	KT1_CHECK(done && done->carrier == 5 && !done->external);
+	KT1_CHECK(!s.NoSlot(5, carry.FreePlaces(5, 1)));                                     // the finish frees the place: the retry runs
+}
+
+KT1_CASE("CARRIER-EXTERNAL", "a no-storage carrier's naval build is never stored or ridden: it rolls off beside the carrier") {
+	CY::State carry;
+	carry.defs.resize(2);   // def 1, the battleship, has no spc_carry_storage_slots
+	EX::State s;
+	s.defs.resize(3);
+	s.defs[1].builder = true;
+	s.defs[2].flies = false;
+	s.BuildStarted(20, 5, false);
+	KT1_CHECK(s.external.count(20) == 1 && s.external.at(20) == 5);
+	KT1_CHECK(s.underBy.count(20) == 0);                  // it never rides the hull
+	KT1_CHECK(s.building.count(5) == 0);                  // and takes no aircraft slot
+	KT1_CHECK(carry.FreePlaces(5, 1) == 0.0f && carry.StoredCount(5) == 0);
+	const std::optional<EX::Finish> done = s.BuildFinished(20);
+	KT1_CHECK(done && done->carrier == 5 && done->external);
+	KT1_CHECK(s.external.empty() && s.underBy.empty() && carry.StoredCount(5) == 0);
+}
+
+KT1_CASE("CARRIER-LAUNCH", "0.52 s at 30 steps/s: the front aircraft launches every 16 steps until the deck is empty") {
+	KT1_CHECK(CY::Def{}.launchInterval == 0.52f);
+	CY::State s;
+	s.defs.resize(2);
+	KT1_CHECK(s.Of(1).launchInterval == 0.52f);
+	s.stored[5] = {10, 11, 12};
+	s.carrierOf = {{10, 5}, {11, 5}, {12, 5}};
+	s.launching[5] = {0, false, 0, 0, 0};
+	std::vector<int32_t> launched, at;
+	for (int32_t f = 0; f <= 40; ++f) {
+		const int32_t a = s.LaunchFront(5, f, s.Of(1).launchInterval, 30);
+		if (a >= 0) {
+			launched.push_back(a);
+			at.push_back(f);
+		}
+	}
+	KT1_CHECK(launched == std::vector<int32_t>({10, 11, 12}));
+	KT1_CHECK(at == std::vector<int32_t>({0, 16, 32}));
+	KT1_CHECK(s.stored.count(5) == 0 && s.launching.count(5) == 0 && s.carrierOf.empty());
+}

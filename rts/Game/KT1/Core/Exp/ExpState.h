@@ -11,7 +11,7 @@
 
 namespace KT1::Core::Exp {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (v3: Hatch counts sink steps)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (v3: Hatch counts sink steps; v4: non-flying builds waiting to roll off)
 
 constexpr float EGG_OPEN_RATE = 0.105f;   // DESIGN: presentation only; the original plays the open animation at 0.1
 constexpr float EGG_SINK_DEPTH = 21.0f;   // DESIGN: map units the egg sinks below where it finished
@@ -40,6 +40,10 @@ struct Order {
 	std::vector<float> params;
 	template<class A> void Walk(A& a) { a(cmd, options, params); }
 };
+struct Finish {   // a build's last moment: its carrier, and whether it was non-flying and leaves the hull at once
+	int32_t carrier = 0;
+	bool external = false;
+};
 struct Live {
 	int32_t unit = 0, def = 0, nextBeam = 0, nextMove = 0, hits = 0, last = -1;
 	float x = 0, z = 0;
@@ -60,7 +64,8 @@ struct State {
 	std::map<int32_t, Order> retry, held;   // by carrier, by mobile unit builder
 	std::map<int32_t, int32_t> building;    // carrier -> aircraft under construction
 	std::map<int32_t, int32_t> underBy;     // aircraft under construction -> its carrier
-	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy); }
+	std::map<int32_t, int32_t> external;    // non-flying unit under construction -> its carrier; rolls off, rides nothing
+	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); }
 	const Def& Of(int32_t def) const;
 	bool IsRemnant(int32_t unit) const;
 	bool Hatching(int32_t unit) const;
@@ -70,6 +75,9 @@ struct State {
 	void EndHatch(int32_t unit);            // out of the hatching list; absent is harmless
 	bool SinkStep(int32_t unit, int32_t stepsPerSecond);   // one sink step; true when the depth is reached and the record is removed
 	void Drop(size_t i);                    // out of the live list
+	void BuildStarted(int32_t unit, int32_t carrier, bool flies);   // aircraft take a slot, the rest only roll off
+	std::optional<Finish> BuildFinished(int32_t unit);              // out of the books; none: not a carrier's build
+	bool NoSlot(int32_t carrier, float freePlaces) const;           // the aircraft under construction leave no place
 	void BuildEnded(int32_t carrier);
 	bool Leaves(int32_t def, bool removed, bool reclaimed) const;   // R7: its death leaves a remnant
 };

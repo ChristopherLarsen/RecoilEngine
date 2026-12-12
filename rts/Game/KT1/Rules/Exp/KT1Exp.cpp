@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -45,6 +46,7 @@ namespace {
 constexpr const char* NAME = "Exp";
 constexpr size_t LOOK = 32;              // DESIGN (spc_exp.lua Busy): orders looked at for a queued build
 constexpr float ROAM_S = 2;              // DESIGN (2026-11-21, spc_exp.lua): a new point every 2 s
+constexpr float ROLL_OFF_MARGIN = 2;     // DESIGN: map units of clearance between a carrier and its rolled-off build
 constexpr int32_t CMD_AMOVE = 39404;     // DESIGN: the custom order of ord_orders (spc_exp.lua MOVE_LIKE)
 
 bool MoveLike(int32_t c) { return c == CMD_MOVE || c == CMD_PATROL || c == CMD_FIGHT || c == CMD_AMOVE || c == CMD_GUARD; }
@@ -96,10 +98,9 @@ bool Exp::Load(Core::Registry::Reader& r, uint32_t version) {
 }
 
 static bool NoSlot(const EX::State& s, int32_t carrier) {
-	const auto it = s.building.find(carrier);
 	const Carry* c = Carry::Find();
 	const float free = c != nullptr ? c->FreePlaces(carrier) : 0.0f;
-	return free - static_cast<float>(it != s.building.end() ? it->second : 0) <= 0;
+	return s.NoSlot(carrier, free);
 }
 
 // port 13-093: a carrier flagged spc_auto_deploy acts as the original's: with its switch on (the unit active), or with no
@@ -133,21 +134,34 @@ bool Exp::AllowCreation(int32_t def, int32_t builder, const std::vector<float>& 
 
 void Exp::Created(int32_t id, int32_t def, int32_t builder) {
 	const CUnit* b = Doors::Unit(builder);
-	if (b == nullptr || !IsCarrier(builder) || !state.Of(def).flies || !state.Of(b->unitDef->id).builder) return;
-	state.building[builder]++;                               // the slot is taken from the first frame of the build
-	state.underBy[id] = builder;
+	if (b == nullptr || !state.Of(b->unitDef->id).builder) return;
+	if (state.Of(def).flies && !IsCarrier(builder)) return;   // an aircraft rides only a carrier with places
+	state.BuildStarted(id, builder, state.Of(def).flies);     // an aircraft takes a slot from the build's first frame
+}
+
+// SPC-015 v11: a non-flying build is never stored or ridden; it leaves beside its carrier at once, as FactoryUnit.lua's roll-off
+void Exp::RollOff(int32_t id, int32_t carrier) {
+	CUnit* u = Doors::Unit(id);
+	const CUnit* c = Doors::Unit(carrier);
+	if (u == nullptr || c == nullptr) return;
+	const float reach = c->unitDef->GetModelRadius() + u->unitDef->GetModelRadius() + ROLL_OFF_MARGIN * MU;
+	const float x = c->pos.x + c->frontdir.x * reach;
+	const float z = c->pos.z + c->frontdir.z * reach;
+	Doors::PlaceAt(*u, x, c->pos.y, z);
+	Doors::Order(*u, CMD_MOVE, {x, c->pos.y, z});
 }
 
 void Exp::Finished(int32_t id, int32_t def, int32_t team) {
-	const auto it = state.underBy.find(id);
-	if (it != state.underBy.end()) {
-		const int32_t c = it->second;
-		state.underBy.erase(it);
-		state.BuildEnded(c);
-		Carry* carry = Carry::Find();
-		const CUnit* cu = Doors::Unit(c);
-		const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || carry == nullptr || !(carry->FreePlaces(c) > 0));
-		if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
+	if (const std::optional<EX::Finish> done = state.BuildFinished(id); done) {
+		const int32_t c = done->carrier;
+		if (done->external) {
+			RollOff(id, c);
+		} else {
+			Carry* carry = Carry::Find();
+			const CUnit* cu = Doors::Unit(c);
+			const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || carry == nullptr || !(carry->FreePlaces(c) > 0));
+			if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
+		}
 	}
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
@@ -198,12 +212,7 @@ void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool re
 	for (size_t i = 0; i < state.live.size(); ++i)
 		if (state.live[i].unit == id) { state.Drop(i); break; }
 	state.EndHatch(id);                                      // a hatching egg gone early: nothing left to sink
-	const auto it = state.underBy.find(id);
-	if (it != state.underBy.end()) {
-		const int32_t c = it->second;
-		state.underBy.erase(it);
-		state.BuildEnded(c);
-	}
+	state.BuildFinished(id);                                 // an unfinished build leaves its carrier's books
 	state.held.erase(id);
 }
 

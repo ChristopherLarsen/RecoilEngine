@@ -55,6 +55,34 @@ void State::Drop(size_t i) {
 	live.pop_back();
 }
 
+void State::BuildStarted(int32_t unit, int32_t carrier, bool flies) {
+	if (flies) {
+		++building[carrier];
+		underBy[unit] = carrier;
+	} else {
+		external[unit] = carrier;
+	}
+}
+
+std::optional<Finish> State::BuildFinished(int32_t unit) {
+	if (const auto it = underBy.find(unit); it != underBy.end()) {
+		const int32_t carrier = it->second;
+		underBy.erase(it);
+		BuildEnded(carrier);
+		return Finish{carrier, false};
+	}
+	const auto it = external.find(unit);
+	if (it == external.end()) return std::nullopt;
+	const Finish done{it->second, true};
+	external.erase(it);
+	return done;
+}
+
+bool State::NoSlot(int32_t carrier, float freePlaces) const {
+	const auto it = building.find(carrier);
+	return freePlaces - static_cast<float>(it != building.end() ? it->second : 0) <= 0;
+}
+
 void State::BuildEnded(int32_t carrier) {
 	const auto it = building.find(carrier);
 	building[carrier] = std::max(0, (it != building.end() ? it->second : 1) - 1);

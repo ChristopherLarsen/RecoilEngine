@@ -47,6 +47,7 @@ private:
 	std::map<std::string, Core::Exp::Remnant> remnants;   // by unit code, in lower case
 	void BuildDefs();
 	void Flush();
+	void RollOff(int32_t id, int32_t carrier);   // a finished non-flying build leaves beside its carrier
 	void Make(const Core::Exp::Due& d);
 	void Orders();
 	void Beam(int32_t f, Core::Exp::Live& r, const CUnit& u);

@@ -30,7 +30,6 @@ constexpr float AIR_REACH = 20;           // PLACEHOLDER (Q55; spc_cargo.lua), m
 constexpr float ORBIT_MARGIN = 2;         // DESIGN (map units of clearance; spc_cargo.lua)
 constexpr float ORBIT_SHARE = 0.85f;      // DESIGN (of the storing reach; spc_cargo.lua)
 constexpr float UNLOAD_REACH = 6;         // DESIGN (map units; spc_cargo.lua PaceUnloads)
-constexpr float LAUNCH_INTERVAL = 0.5f;   // PLACEHOLDER (SPC-015 v5 R2; spc_cargo.lua), seconds
 constexpr float NOTE_JOIN_S = 2;          // PLACEHOLDER (spc_cargo.lua NOTE_JOIN), seconds
 constexpr float LOOK_S = 0.5f;            // DESIGN (spc_cargo.lua H.Every(0.5))
 constexpr float FLIGHT_HEIGHT = 4;        // DESIGN (elmos, the height the fuel rules use; spc_cargo.lua)
@@ -189,8 +188,7 @@ bool Carry::IsCarrier(int32_t c) const {
 
 float Carry::FreePlaces(int32_t c) const {
 	const CUnit* u = Unit(c);
-	const float places = u != nullptr ? state.Of(u->unitDef->id).storage.value_or(0.0f) : 0.0f;
-	return places - static_cast<float>(state.StoredCount(c));
+	return state.FreePlaces(c, u != nullptr ? u->unitDef->id : -1);
 }
 
 float Carry::Interval(const Def& d) const { return d.loadRate && *d.loadRate > 0 ? 1.0f / *d.loadRate : state.navalInterval; }
@@ -300,22 +298,19 @@ void Carry::Launches(int32_t f) {
 	for (const int32_t c : keys) {
 		const auto it = state.launching.find(c);
 		if (it == state.launching.end()) continue;
-		if (Unit(c) == nullptr || state.StoredCount(c) == 0) {
+		CUnit* carrier = Unit(c);
+		if (carrier == nullptr) {
 			state.launching.erase(it);
 			continue;
 		}
-		if (f < it->second.next) continue;
 		const CY::Launching l = it->second;
-		const int32_t a = state.stored[c].front();
+		const int32_t a = state.LaunchFront(c, f, state.Of(carrier->unitDef->id).launchInterval, FPS);
+		if (a < 0) continue;
 		Orbit(a, 0);
-		state.DropStored(c, a);
-		state.carrierOf.erase(a);
 		HoverHold(c);   // MOV-015 v5: the last stored aircraft launched
 		Show(a);
 		CUnit* u = Unit(a);
 		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
-		const auto again = state.launching.find(c);
-		if (again != state.launching.end()) again->second.next = f + CY::FramesOf(LAUNCH_INTERVAL, FPS);
 	}
 }
 
