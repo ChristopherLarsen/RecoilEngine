@@ -44,6 +44,10 @@ struct ShotWorld {
 	virtual bool Pay(float energy) = 0;       // without the charge rule: at once from the store
 };
 
+// 06-019: a weapon that must unpack fires only from a unit standing still
+constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
+inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
+
 inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds half up, as the Lua
 
 // m3_unit.lua Block after the hold fire and minimum range tests; true: no shot

@@ -160,6 +160,7 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		if (US::BlockAim(w->shot, s, id, f, GAME_SPEED, world, blocked)) return blocked;
 	}
 	if (HoldsFire()) return true;
+	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
 	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
 		const float dx = target->pos.x - unit->pos.x, dz = target->pos.z - unit->pos.z;
 		if (dx * dx + dz * dz < w->rangeMin * w->rangeMin) return true;

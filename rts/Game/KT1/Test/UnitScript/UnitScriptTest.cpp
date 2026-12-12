@@ -133,3 +133,9 @@ KT1_CASE("UNITSCRIPT-07", "port 06-001: a heading arc sits on its centre; rear a
 	KT1_CHECK(near(up, PI - 0.4f) && near(WrapAngle((PI - 0.6f) - up), -0.2f));
 	KT1_CHECK(near(UpperYaw(0.3f, 0, 0.4f), 0.3f));
 }
+
+KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire while its unit moves") {
+	KT1_CHECK(MoveBlocks(true, 1.5f));
+	KT1_CHECK(!MoveBlocks(true, 0));
+	KT1_CHECK(!MoveBlocks(false, 1.5f));
+}
