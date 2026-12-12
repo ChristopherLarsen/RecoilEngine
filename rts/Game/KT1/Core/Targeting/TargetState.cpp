@@ -480,6 +480,24 @@ bool AllowTarget(TargetState& s, const TargetingContext& c, int32_t attacker, in
 		const bool order = cmd.command == c.params.commands.attack && cmd.nparams == 1
 			&& static_cast<int32_t>(cmd.p1) == target && !Internal(cmd.options, internal);
 		allow = order;
+		// 11-127: while a player attack order leads the queue, a weapon may fire at the nearest queued
+		// attack target inside its own range (the group shares the queue; the first target keeps the lead)
+		if (!allow && cmd.command == c.params.commands.attack && cmd.nparams == 1 && !Internal(cmd.options, internal)) {
+			std::vector<int32_t> queued;
+			world.QueuedAttackTargets(attacker, c.params.commands.attack, internal, queued);
+			float range = 0;
+			if (!queued.empty() && world.WeaponRange(attacker, weapon, range)) {
+				int32_t best = -1;
+				float bestD = 0;
+				for (const int32_t q : queued) {
+					if (!world.ValidUnit(q) || world.DeadUnit(q)) continue;
+					float d = 0;
+					if (!HDistUnits(world, attacker, q, d) || d > range) continue;
+					if (best < 0 || d < bestD) { best = q; bestD = d; }
+				}
+				allow = best == target;
+			}
+		}
 	}
 	if (allow && weaponDef == c.defs.gunWeaponDef) {
 		const auto slot = s.units.index.SlotOf(attacker);

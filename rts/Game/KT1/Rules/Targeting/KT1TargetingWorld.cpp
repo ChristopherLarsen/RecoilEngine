@@ -160,6 +160,19 @@ TG::CommandView EngineWorld::CurrentCommand(int32_t unit) {
 	return v;
 }
 
+// every player attack order on a unit in the queue, in order (11-127)
+void EngineWorld::QueuedAttackTargets(int32_t unit, int32_t attackId, int32_t internalBit, std::vector<int32_t>& out) {
+	out.clear();
+	const CUnit* u = U(unit);
+	if (u == nullptr) return;
+	const CFactoryCAI* f = dynamic_cast<const CFactoryCAI*>(u->commandAI);
+	const CCommandQueue& q = (f == nullptr) ? u->commandAI->commandQue : f->newUnitCommands;
+	for (const Command& c : q) {
+		if (c.GetID() != attackId || c.GetNumParams() != 1 || (c.GetOpts() & internalBit) != 0) continue;
+		out.push_back(static_cast<int32_t>(c.GetParam(0)));
+	}
+}
+
 // Spring.GetUnitWeaponState(u, n, "range")
 bool EngineWorld::WeaponRange(int32_t unit, int32_t weapon, float& range) {
 	const CUnit* u = U(unit);

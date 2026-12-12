@@ -170,6 +170,10 @@ public:
 	virtual int32_t FireState(int32_t unit) = 0;            // 0: hold fire
 	virtual CommandView CurrentCommand(int32_t unit) = 0;
 	virtual bool WeaponRange(int32_t unit, int32_t weapon, float& range) = 0;
+	// the targets of every player attack order (one parameter, not internal) in the unit's queue, in queue order (11-127)
+	virtual void QueuedAttackTargets(int32_t unit, int32_t attackId, int32_t internalBit, std::vector<int32_t>& out) {
+		(void)unit; (void)attackId; (void)internalBit; out.clear();
+	}
 	virtual int32_t WeaponTarget(int32_t unit, int32_t weapon) = 0;   // the weapon's unit target; NONE
 	virtual int32_t ChosenTarget(int32_t unit, int32_t weapon) = 0;   // the engine step's target; NONE
 	virtual void SetWeaponTarget(int32_t unit, int32_t weapon, int32_t target) = 0;   // Spring.SetUnitTarget

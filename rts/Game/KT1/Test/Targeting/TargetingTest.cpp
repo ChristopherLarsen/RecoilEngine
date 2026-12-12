@@ -20,6 +20,7 @@ struct FakeUnit {
 	int32_t los = 1;              // bits as seen by ally 1 (the other side)
 	int32_t fire = 2;
 	CommandView cmd;
+	std::vector<int32_t> queued;     // attack order targets in the queue (11-127)
 	std::map<int32_t, float> range;   // by weapon number
 	int32_t weaponTarget = NONE;
 };
@@ -59,6 +60,10 @@ public:
 	void UnitsInRectangle(float, float, float, float, std::vector<int32_t>& out) override { out = order; }
 	int32_t FireState(int32_t id) override { return F(id) ? F(id)->fire : 0; }
 	CommandView CurrentCommand(int32_t id) override { return F(id) ? F(id)->cmd : CommandView{}; }
+	void QueuedAttackTargets(int32_t id, int32_t, int32_t, std::vector<int32_t>& out) override {
+		out.clear();
+		if (F(id)) out = F(id)->queued;
+	}
 	bool WeaponRange(int32_t id, int32_t n, float& r) override {
 		if (!F(id) || !F(id)->range.count(n)) return false;
 		r = F(id)->range[n];
@@ -402,4 +407,26 @@ KT1_RATE_CASE("TGT-MIDGAME-CADENCE", "a gun made at step N first scans at N + 1 
 		TargetUnitDestroyed(s, 9);
 		KT1_CHECK(!s.units.index.Has(9));
 	}
+}
+
+KT1_RATE_CASE("TGT-QUEUED-ATTACK", "11-127: while the first attack order leads, the nearest queued target in range may be fired at") {
+	const TargetingDefs d = Defs();
+	const TargetingParams p = Params();
+	const TargetingContext c{d, p};
+	FakeWorld w = World();
+	TargetState s;
+	s.Init(64);
+	TargetUnitCreated(s, c, 1, 1, 0);
+	w.u[1].cmd = CommandView{20, 0, 1, 11};
+	w.u[1].queued = {11, 12, 10};
+	KT1_CHECK(AllowTarget(s, c, 1, 11, 1, 1, 0, w));    // the lead target
+	KT1_CHECK(AllowTarget(s, c, 1, 10, 1, 1, 0, w));    // nearest queued (100) inside range 300
+	KT1_CHECK(!AllowTarget(s, c, 1, 12, 1, 1, 0, w));   // queued, but not the nearest
+	w.u[10].dead = true;
+	KT1_CHECK(AllowTarget(s, c, 1, 12, 1, 1, 0, w));    // the next nearest takes over
+	w.u[1].range[1] = 50;
+	KT1_CHECK(!AllowTarget(s, c, 1, 12, 1, 1, 0, w));   // out of this weapon's range
+	w.u[1].range[1] = 300;
+	w.u[1].cmd.options = 8;                             // an internal attack leads: no queue override
+	KT1_CHECK(!AllowTarget(s, c, 1, 12, 1, 1, 0, w));
 }
