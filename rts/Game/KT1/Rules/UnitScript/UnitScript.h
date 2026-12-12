@@ -91,6 +91,7 @@ private:
 		Base kind = Base::Static;
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
+		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		int base = -1, nano = -1;
 		std::vector<WeaponDef> weapons;
@@ -171,6 +172,7 @@ private:
 	void MuzzleEffect(const WeaponDef& w);
 	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire() const;
+	bool CommandWorking() const;      // 13-096
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);
 	void WorkBlock(int frame);

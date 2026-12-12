@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
@@ -16,6 +17,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
 
@@ -148,6 +150,14 @@ void CKT1UnitScript::PollAims(int f) {
 // ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
 bool CKT1UnitScript::HoldsFire() const { return !definition->holdExempt && unit->fireState == FIRESTATE_HOLDFIRE; }
 
+// 13-096, REQ CMD-006 v4 R8: a command unit on the plain script holds its gun while it builds, or stands on a work order
+bool CKT1UnitScript::CommandWorking() const {
+	const Command* c = US::FirstCommand(unit);
+	const int id = c != nullptr ? c->GetID() : CMD_STOP;
+	const bool work = id < 0 || id == CMD_REPAIR || id == CMD_RECLAIM || id == CMD_CAPTURE || id == CMD_RESURRECT;
+	return KT1::Core::UnitAnim::AraCommander::Working(state->building, unit->speed.SqLength() > 0.0001f, work);
+}
+
 bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return false;
@@ -160,6 +170,7 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		if (US::BlockAim(w->shot, s, id, f, GAME_SPEED, world, blocked)) return blocked;
 	}
 	if (HoldsFire()) return true;
+	if (weapon == 0 && definition->commandUnit && CommandWorking()) return true;   // 13-096 (REQ CMD-006 v4 R8)
 	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
 	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
 		const float dx = target->pos.x - unit->pos.x, dz = target->pos.z - unit->pos.z;
