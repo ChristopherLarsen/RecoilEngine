@@ -51,7 +51,8 @@ std::string Digest(const std::string& name) {
 	return std::string(hex.data());
 }
 std::string Signature() {
-	return SpringVersion::GetFull() + "|" + gameSetup->modName + "|" + gameSetup->mapName + "|game=" + Digest(gameSetup->modName) + "|map=" + Digest(gameSetup->mapName);
+	return SpringVersion::GetSync() +   // the sync version, as the engine handshake (PreGame); GetFull adds build flags (headless, debug)
+		 "|" + gameSetup->modName + "|" + gameSetup->mapName + "|game=" + Digest(gameSetup->modName) + "|map=" + Digest(gameSetup->mapName);
 }
 
 class VersionGuard : public Rule {
