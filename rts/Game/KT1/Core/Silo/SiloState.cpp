@@ -67,6 +67,22 @@ std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_
 	return out;
 }
 
+bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu) {
+	if (m.redirected || !rd.redirectRange) return false;
+	const bool tactical = m.kind == static_cast<int32_t>(Kind::Tactical);
+	if (tactical ? !rd.redirectTactical : !rd.redirectStrategic) return false;
+	const float unit = mu > 0 ? mu : 1.0f;   // DESIGN: elmos a MU, guarded as SplitChildren guards its mu
+	if (Dist(redirX, redirZ, turnX, turnZ) / unit > *rd.redirectRange) return false;
+	m.sx = turnX; m.sz = turnZ;
+	m.x = launchX; m.z = launchZ;
+	m.launchFrame = f;
+	m.target = -1;   // DESIGN: -1 none
+	m.redirected = true;
+	m.dist = Dist(turnX, turnZ, launchX, launchZ) / unit;
+	m.hitFrame = speed > 0 ? f + Frames(m.dist / speed, fps) : f;
+	return true;
+}
+
 std::vector<Band> Bands(const Def& d, int32_t start, float fps) {
 	std::vector<Band> out;
 	for (const bool inner : {true, false}) {

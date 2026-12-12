@@ -149,6 +149,9 @@ void Velocity(const Missile& m, float& vx, float& vz);       // elmos a step
 // 07-078: the three ground-bound children a tactical missile leaves at (mx, mz) when shot down; empty unless tactical
 // with split damage and not itself a split child. Speed in MU a second; mu elmos a MU (1: the points already are MU).
 std::vector<Missile> SplitChildren(const Missile& parent, const Def& def, int32_t frame, float mx, float mz, float speed, float fps, float mu = 1.0f);
+// 07-003 (SPC-011 v2): send a missile at its turn point back to its launcher's point; false (no change) if already
+// redirected, its kind is not allowed, or the turn is outside the redirector's range. Speed in MU a second; mu elmos a MU.
+bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ, float redirX, float redirZ, float launchX, float launchZ, float speed, float fps, float mu);
 std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6 R10, in delivery order
 // steps an interceptor needs to cover d elmos from speed v (map units a second)
 float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);

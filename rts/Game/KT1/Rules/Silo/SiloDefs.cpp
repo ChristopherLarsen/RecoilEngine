@@ -137,7 +137,7 @@ void Silo::BuildDefs() {
 			if (!DefParams::Has(ud, "spc_redirect_kinds")) kinds = "tactical";
 			const bool both = kinds == "both" || kinds == "tactical,strategic";
 			d.redirectRange = Num(ud, "spc_redirect_range");
-			d.redirectPeriod = DefParams::Has(ud, "spc_redirect_period") ? Num(ud, "spc_redirect_period").value_or(0.0f) : 10.0f;   // PLACEHOLDER: the gadget's
+			d.redirectPeriod = DefParams::Has(ud, "spc_redirect_period") ? Num(ud, "spc_redirect_period").value_or(0.0f) : 1.05f;   // PLACEHOLDER: the gadget's
 			d.redirectOffset = Num(ud, "spc_redirect_offset").value_or(0.0f);
 			d.redirectTactical = both || kinds == "tactical";
 			d.redirectStrategic = both || kinds == "strategic";
