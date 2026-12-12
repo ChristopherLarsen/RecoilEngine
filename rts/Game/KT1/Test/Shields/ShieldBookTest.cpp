@@ -208,6 +208,25 @@ KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier
 	KT1_CHECK(!stopped);
 }
 
+KT1_CASE("SHD-TRANSPORT", "CMB-012 R1: a Transport shield up spares the carrier and its cargo; down (off, drained) both take the hit again") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[6] = {20, 0, 0, 0};
+	w.units[8] = {500, 0, 0, 0};
+	s.UnitCreated(8, TRANSPORT);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHOT, NONE, 7}, 25, 1, stopped, w, w), 0.0f);   // the carrier itself
+	KT1_CHECK(stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 25, 1, stopped, w, w), 0.0f);      // its cargo
+	KT1_CHECK(stopped);
+	Down(s, *s.Find(8), 2, Reason::Drained);   // the original's DamageDrained/EnergyDrained state
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHOT, NONE, 7}, 25, 2, stopped, w, w), 25.0f);
+	KT1_CHECK(!stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 25, 2, stopped, w, w), 25.0f);
+	KT1_CHECK(!stopped);
+}
+
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
