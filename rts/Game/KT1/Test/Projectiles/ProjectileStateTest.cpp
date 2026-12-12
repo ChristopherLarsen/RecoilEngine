@@ -184,3 +184,56 @@ KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut 
 		KT1_CHECK(!Loads(bytes.substr(0, cut), x));
 	}
 }
+
+KT1_CASE("PRJ-TERM", "07-018: above 1.08 mu the terminal phase shrinks the redraws to zig*0.27 and raises the turn; at/below it, nothing changes") {
+	ProjectileState s = Make();
+	s.specs[MISSILE].zig = 33.6f;   // 4.2 mu at 8 elmos a mu; termFrac/termMult keep their 0.26/0.27 defaults
+	Field w;
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+	s.Created(10, 1, MISSILE, 1, w);
+	KT1_CHECK(s.flights[10].launchDist == 400.0f);
+	s.GameFrame(1, w);
+	KT1_CHECK(!s.flights[10].terminal && s.flights[10].off.x == 33.6f);
+	w.shots[10].pos = {320, 50, 0};   // 80 elmos to go: inside the last 0.26 of 400
+	w.shots[10].vel = {0, 0, 4};
+	s.GameFrame(2, w);   // the latch redraws at once, shrunk, though the next redraw was due at step 6
+	const float shrunk = 33.6f * 0.27f;
+	KT1_CHECK(s.flights[10].terminal && s.flights[10].offsets == 2);
+	KT1_CHECK(std::fabs(s.flights[10].off.x - shrunk) < 1e-4f && std::fabs(s.flights[10].off.z - shrunk) < 1e-4f);
+	KT1_CHECK(std::fabs(s.flights[10].lastOff.x - shrunk / 8.0f) < 1e-4f);
+	const float termVelX = w.shots[10].vel.x;
+	KT1_CHECK(termVelX > 0.8f);
+	w.shots[10].pos = {0, 50, 0};   // latched stays latched: the next redraw, far out again, is still shrunk
+	w.shots[10].vel = {0, 0, 4};
+	s.GameFrame(7, w);
+	KT1_CHECK(s.flights[10].terminal && std::fabs(s.flights[10].off.x - shrunk) < 1e-4f);
+
+	ProjectileState c = Make();   // the same geometry near the target, but no terminal phase (launched close)
+	c.specs[MISSILE].zig = 33.6f;
+	Field v;
+	v.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	v.shots[10] = {{300, 50, 0}, {0, 0, 4}, {2, {}}};
+	v.draws = {1.0f, 1.0f, 1.0f};
+	c.Created(10, 1, MISSILE, 1, v);
+	KT1_CHECK(c.flights[10].launchDist == 100.0f);
+	v.shots[10].pos = {320, 50, 0};
+	v.shots[10].vel = {0, 0, 4};
+	c.GameFrame(1, v);
+	KT1_CHECK(!c.flights[10].terminal && c.flights[10].off.x == 33.6f);
+	KT1_CHECK(v.shots[10].vel.x > 0.15f && termVelX > 2.5f * v.shots[10].vel.x);   // the boosted turn, same geometry
+
+	ProjectileState b = Make();   // 1.0 mu: at/below the threshold, jitter only, unchanged in the terminal phase
+	b.specs[MISSILE].zig = 8.0f;
+	Field u;
+	u.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	u.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	u.draws = {1.0f, 1.0f, 1.0f};
+	b.Created(10, 1, MISSILE, 1, u);
+	u.shots[10].pos = {320, 50, 0};
+	u.shots[10].vel = {0, 0, 4};
+	b.GameFrame(1, u);
+	KT1_CHECK(!b.flights[10].terminal && b.flights[10].off.x == 8.0f);
+	KT1_CHECK(u.shots[10].vel.x > 0.2f && u.shots[10].vel.x < 0.45f);
+}

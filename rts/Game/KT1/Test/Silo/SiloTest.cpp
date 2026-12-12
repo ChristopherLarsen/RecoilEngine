@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Silo core cases (LUA-FREE S14): spc_silo.lua's sums, by hand from the Lua.
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -33,9 +35,9 @@ KT1_CASE("SILO-FLIGHT", "a missile's place is the straight line; an interceptor'
 	m.launchFrame = 10; m.hitFrame = 20;
 	m.x = 100;
 	float x, z;
-	PositionAt(m, 15, x, z);
+	PositionAt(m, 15, 0.0f, 10.0f, 8.0f, x, z);
 	KT1_CHECK(x == 50.0f && z == 0.0f);
-	PositionAt(m, 5, x, z);
+	PositionAt(m, 5, 0.0f, 10.0f, 8.0f, x, z);
 	KT1_CHECK(x == 0.0f);
 	KT1_CHECK(ReachFrames(16, 0, 0, 2, 8, 10) == 10.0f);
 	KT1_CHECK(Hittable(m, 13, 3) && !Hittable(m, 12, 3));
@@ -109,9 +111,9 @@ KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves 
 		KT1_CHECK_EQ(c.target, -1);
 	}
 	float x, z;
-	PositionAt(kids[0], 100, x, z);
+	PositionAt(kids[0], 100, 0.0f, 10.0f, 8.0f, x, z);
 	KT1_CHECK(x == 400.0f && z == 0.0f);
-	PositionAt(kids[0], 163, x, z);
+	PositionAt(kids[0], 163, 0.0f, 10.0f, 8.0f, x, z);
 	KT1_CHECK(x == 800.0f && z == 0.0f);
 }
 
@@ -167,5 +169,50 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 2u);
+	KT1_CHECK_EQ(SAVE_VERSION, 3u);
+}
+
+KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
+	KT1_CHECK_EQ(WeaveAmp(0.0f, 1.0f, true, 0.0f), 10.5f);
+	KT1_CHECK_EQ(WeaveAmp(0.9f, 1.0f, true, 4.2f), 10.5f);   // the hold; zigMu plays no part for a child
+	KT1_CHECK_EQ(WeaveAmp(0.95f, 1.0f, true, 0.0f), 9.5f);   // the first step, at the hold's end
+	KT1_CHECK_EQ(WeaveAmp(1.1f, 1.0f, true, 0.0f), 9.5f);
+	KT1_CHECK_EQ(WeaveAmp(3.5f, 1.0f, true, 0.0f), 1.5f);    // the last step
+	KT1_CHECK_EQ(WeaveAmp(4.0f, 1.0f, true, 0.0f), 0.52f);   // the end value, and it stays there
+	KT1_CHECK_EQ(WeaveAmp(20.0f, 0.1f, true, 999.0f), 0.52f);
+	KT1_CHECK_EQ(WeaveAmp(0.0f, 0.9f, false, 4.2f), 4.2f);
+	KT1_CHECK(std::fabs(WeaveAmp(0.0f, 0.1f, false, 4.2f) - 4.2f * 0.27f) < 1e-6f);   // the last 26%: base * 0.27
+	KT1_CHECK_EQ(WeaveAmp(0.0f, 0.1f, false, 1.04f), 1.04f);   // at/below the threshold: jitter only, no shrink
+	KT1_CHECK_EQ(WeaveAmp(0.0f, 0.1f, false, 1.08f), 1.08f);
+	KT1_CHECK_EQ(WeaveAmp(0.0f, 0.1f, false, 0.0f), 0.0f);
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.def = 3;
+	m.launchFrame = 0; m.hitFrame = 200;
+	m.x = 8000;
+	float x, z;
+	PositionAt(m, 0, 4.2f, 10.0f, 8.0f, x, z);   // the straight line at launch and at the hit, weave or none
+	KT1_CHECK(x == 0.0f && z == 0.0f);
+	PositionAt(m, 200, 4.2f, 10.0f, 8.0f, x, z);
+	KT1_CHECK(x == 8000.0f && z == 0.0f);
+	float widest = 0;
+	for (int32_t f = 1; f < 200; ++f) {
+		PositionAt(m, f, 4.2f, 10.0f, 8.0f, x, z);
+		widest = std::max(widest, std::fabs(z));
+	}
+	KT1_CHECK(widest > 1.0f && widest <= 4.2f * 8.0f + 1e-3f);   // woven between, never past its amplitude in elmos
+	Missile c = m;
+	c.splitChild = true;
+	c.launchFrame = 100; c.hitFrame = 300;
+	c.sx = 400; c.x = 800;
+	PositionAt(c, 100, 0.0f, 10.0f, 8.0f, x, z);
+	KT1_CHECK(x == 400.0f && z == 0.0f);
+	PositionAt(c, 300, 0.0f, 10.0f, 8.0f, x, z);
+	KT1_CHECK(x == 800.0f && z == 0.0f);
+	widest = 0;
+	for (int32_t f = 101; f < 300; ++f) {
+		PositionAt(c, f, 0.0f, 10.0f, 8.0f, x, z);
+		widest = std::max(widest, std::fabs(z));
+	}
+	KT1_CHECK(widest > 1.0f && widest <= 10.5f * 8.0f + 1e-3f);   // a child's decaying weave, with no zigMu of its own
 }

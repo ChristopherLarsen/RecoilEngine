@@ -70,7 +70,7 @@ private:
 	};
 	struct Tactical {
 		int ally = 0, step = -1, seenStep = -1, ended = -1;
-		float gx = 0.0f, gz = 0.0f, hx = 0.0f, hz = 1.0f, progress = 0.0f, length = 0.0f, owed = 0.0f;
+		float gx = 0.0f, gz = 0.0f, progress = 0.0f, length = 0.0f, owed = 0.0f;
 		bool known = false, trailOn = false, hasVis = false, hasBefore = false;
 		Vec3 vis, before;
 		TrailLine trail;
