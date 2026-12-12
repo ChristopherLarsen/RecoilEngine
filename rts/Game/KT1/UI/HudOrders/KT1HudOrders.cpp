@@ -4,6 +4,8 @@
 // count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include <cstring>
+#include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -29,6 +31,11 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
+		HudKit::Entry entry = DoorList();
+		for (const char* kind: O::ToggleKindList()) entry.doors.push_back({"action", std::string("toggle_") + kind, std::string("toggle_") + kind});   // UI-T3
+		return entry;
+	}
+	HudKit::Entry DoorList() const {
 		return {-80, {   // DESIGN: the widget's layer
 			{"lua", "orders", ""},
 			{"step", "", "", {"#hud.Selection"}},
@@ -76,7 +83,10 @@ protected:
 			dirty = true;
 		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1);
 		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
-		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
+		else if (name.rfind("toggle_", 0) == 0) {
+			const auto at = std::find(grid.toggleKinds.begin(), grid.toggleKinds.end(), name.substr(7));
+			if (at != grid.toggleKinds.end()) ClickToggle(static_cast<int>(at - grid.toggleKinds.begin()));
+		} else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
 		else if (name == "notified") {        // the call-in: the order, its parameters, its options
 			int params = 0;
@@ -131,6 +141,36 @@ private:
 		std::sort(names.begin(), names.end());
 		return O::Customs(names);
 	}
+	// UI-T1: one tile per toggle kind among the selected units; a unit's state is its on/off order's
+	std::vector<O::Toggle> Toggles() const {
+		std::vector<O::Toggle> out;
+		for (const int u: M::Selection()) {
+			for (const auto& kind: O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")))) {
+				auto it = std::find_if(out.begin(), out.end(), [&](const O::Toggle& t) { return t.kind == kind; });
+				if (it == out.end()) it = out.insert(out.end(), O::Toggle{kind, {}});
+				const auto v = U::ButtonState(L, u, O::ONOFF);
+				if (!v) continue;
+				if (!it->mode.value) it->mode.value = v;
+				else if (it->mode.value != v) it->mode.mixed = true;
+			}
+		}
+		if (out.size() > static_cast<size_t>(O::TOGGLE_MAX)) out.resize(O::TOGGLE_MAX);
+		return out;
+	}
+	void ClickToggle(int i) {              // flips every selected unit that has the kind: mixed goes on
+		if (i < 0 || i >= static_cast<int>(grid.toggleKinds.size())) return;
+		const auto& kind = grid.toggleKinds[i];
+		std::vector<int> units;
+		bool anyOff = false;
+		for (const int u: M::Selection()) {
+			const auto kinds = O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")));
+			if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) continue;
+			units.push_back(u);
+			if (U::ButtonState(L, u, O::ONOFF).value_or(0.0f) <= 0.0f) anyOff = true;
+		}
+		if (!units.empty()) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
+		dirty = true;
+	}
 	static std::string FireLabel(size_t i) { return HudData::T(std::string("hud.fire.") + FIRE[i]); }
 
 	void Rebuild() {
@@ -145,7 +185,13 @@ private:
 		std::vector<O::Silo> silos;
 		bool on = false, off = false;
 		if (any) {
-			for (const auto& b: U::ActiveButtons()) in.cmds.push_back({b.id, b.type, b.disabled, b.name, b.action, b.params});
+			float need = 0.0f;                  // UI-T8: the special shot is greyed below the stored energy it needs
+			if (const auto* values = HudData::Table("gamedata/cmd_values"))
+				if (const auto* shot = values->Find("shot"))
+					if (const auto* n = shot->Find("min_stored")) need = std::strtof(n->text.c_str(), nullptr);
+			const auto stored = M::Resources(L, M::MyTeam(), false);
+			const bool low = stored && stored->current < need;
+			for (const auto& b: U::ActiveButtons()) in.cmds.push_back({b.id, b.type, b.disabled || (low && b.id == O::MANUAL_FIRE), b.name, b.action, b.params});
 			for (const int u: M::Selection()) {
 				const auto* d = U::Of(L, u);
 				if (d == nullptr) continue;
@@ -159,16 +205,34 @@ private:
 			}
 		}
 		in.droneMixed = on && off;
+		if (any) in.toggles = Toggles();
 		launch = in.launch = O::LaunchOf(silos);
 		in.mode = [this](int id) { return ModeOf(id); };
 		for (size_t i = 0; i < FIRE.size(); ++i) in.fire[i] = FireLabel(i);
 		in.active = U::ActiveId();
+		if (ProfileIs("keyletters", false)) in.letter = [](const std::string& action) -> std::string {   // UI-T5: the option, off by default
+			const auto* a = HudActions::Map().Find(action);
+			if (a == nullptr || a->keys.empty()) return {};
+			std::string k = a->keys[0];
+			for (auto& c: k) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+			for (const auto& [from, to]: {std::pair<const char*, const char*>{"CTRL+", "C+"}, {"SHIFT+", "S+"}, {"ALT+", "A+"}}) for (size_t p; (p = k.find(from)) != std::string::npos;) k.replace(p, std::strlen(from), to);
+			return k;
+		};
 		const auto scheme = M::Config("HudActionScheme");
 		in.accents = scheme.empty() || scheme == "1";
 		grid = O::Build(in);
+		if (auto* e = HudKit::El("orders-toggles")) {
+			if (grid.toggleRml != toggleMarkup) {
+				toggleMarkup = grid.toggleRml;
+				e->SetInnerRML(grid.toggleRml);
+				for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i) On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { ClickToggle(i); });
+			}
+		}
 		if (grid.rml == markup) { MarkPriorities(); return; }       // unchanged: keep the elements (hover state, no flicker)
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
+		for (size_t k = 0; k < grid.extra.size(); ++k)    // UI-T2
+			if (grid.extra[k].cmd) On("ob-" + std::to_string(O::POSITIONS + k + 1), "mousedown", [this, k](const Rml::Dictionary&) { Click(O::POSITIONS + static_cast<int>(k)); });
 		for (int i = 0; i < O::POSITIONS; ++i)
 			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
 				// port 17-199: the right button on the attack tile switches the selection's target priorities (snipe / default)
@@ -207,8 +271,12 @@ private:
 	}
 
 	void Click(int position) {
-		if (position < 0 || position >= O::POSITIONS || !grid.slots[position] || !grid.slots[position]->cmd) return;
-		const auto c = *grid.slots[position]->cmd;
+		const O::Slot* slot = nullptr;
+		if (position >= O::POSITIONS) {
+			if (position - O::POSITIONS < static_cast<int>(grid.extra.size())) slot = &grid.extra[position - O::POSITIONS];
+		} else if (position >= 0 && grid.slots[position]) slot = &*grid.slots[position];
+		if (slot == nullptr || !slot->cmd) return;
+		const auto c = *slot->cmd;
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled()))) return;   // no missile ready
 		if (c.id == O::FIRE_STATE) {
 			if (popup) ClosePopup(); else OpenPopup();
@@ -316,6 +384,7 @@ private:
 	O::Grid grid;
 	std::optional<O::Launch> launch;
 	std::optional<std::string> markup;
+	std::string toggleMarkup;
 	std::optional<int> lastActive;
 	std::optional<Watched> watch;
 	std::optional<Refusal> refusal;

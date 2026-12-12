@@ -145,6 +145,7 @@ private:
 	std::optional<std::string> lastTabs, lastTiers, lastGrid, lastPager, lastQueue, lastControls;
 	std::vector<Template> templates;
 	bool canSaveQueue = false;
+	bool queueAll = false;               // UI-T11: every queued group shown
 	Core::HudBuild::Upgrades upgrades;
 	Core::HudKit::UnitValues values;
 	std::optional<std::set<int>> filter;

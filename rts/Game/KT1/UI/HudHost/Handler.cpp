@@ -9,6 +9,9 @@
 #include "HudCoreState.h"
 #include "Lua/LuaHandle.h"
 #include "SaveState.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Game/GlobalUnsynced.h"
 #include "System/Log/ILog.h"
 
 #include <algorithm>
@@ -234,6 +237,14 @@ void Selection(lua_State* L) {
 	Each(L, "SelectionChanged", 1, false, NEVER);
 	lua_remove(L, 1);
 	lua_settop(L, top);
+}
+int LUnitFromFactory(lua_State* L) {                        // UI-T10: a unit joins its factory's control group (unitID, defID, team, factoryID)
+	if (lua_gettop(L) < 4) return 0;
+	CUnit* unit = unitHandler.GetUnit(static_cast<int>(lua_tonumber(L, 1)));
+	CUnit* factory = unitHandler.GetUnit(static_cast<int>(lua_tonumber(L, 4)));
+	if (unit != nullptr && factory != nullptr && unit->team == gu->myTeam && factory->GetGroup() != nullptr && unit->GetGroup() == nullptr)
+		unit->SetGroup(factory->GetGroup(), false);
+	return 0;
 }
 int LUpdate(lua_State* L) {
 	const int count = lua_gettop(L);
@@ -506,7 +517,7 @@ void CallIns(lua_State* L) {
 		"UnitEnteredLos", "UnitLeftLos", "UnitEnteredRadar", "UnitLeftRadar", "UnitLoaded", "UnitUnloaded", "UnitExperience"}) SetForward(L, name, UNIT);
 	for (const char* name: {"KeyRelease", "TextInput", "CommandNotify", "MouseWheel", "IsAbove"}) SetForward(L, name, UNTIL_TRUE);
 	SetForward(L, "DefaultCommand", FIRST);
-	for (const auto& [name, fn]: {std::pair<const char*, lua_CFunction>{"Update", LUpdate}, {"KeyPress", LKeyPress}, {"AllowQuit", LAllowQuit}, {"MousePress", LMousePress},
+	for (const auto& [name, fn]: {std::pair<const char*, lua_CFunction>{"Update", LUpdate}, {"UnitFromFactory", LUnitFromFactory}, {"KeyPress", LKeyPress}, {"AllowQuit", LAllowQuit}, {"MousePress", LMousePress},
 		{"MouseMove", LMouseMove}, {"MouseRelease", LMouseRelease}, {"LayoutButtons", LLayoutButtons}, {"Shutdown", LShutdown}}) {
 		lua_pushcfunction(L, fn);
 		lua_setglobal(L, name);

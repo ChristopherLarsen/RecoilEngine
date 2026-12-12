@@ -96,7 +96,8 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 	if (state == 1) ahead = static_cast<int>(M::Float(U::Param(L, f, "eco_upgrade_ahead"), 0.0f));
 	else if (state == 2) ahead = 0;               // DESIGN: eco_upgrade's running state
 	int more = 0;
-	for (size_t i = B::QUEUE_MAX; i < runs.size(); ++i) more += static_cast<int>(runs[i].tags.size());
+	const size_t limit = queueAll ? runs.size() : static_cast<size_t>(B::QUEUE_MAX);   // UI-T11: "(...)" opens the rest
+	for (size_t i = limit; i < runs.size(); ++i) more += static_cast<int>(runs[i].tags.size());
 	for (int i = 1; i <= static_cast<int>(runs.size()); ++i) {
 		const auto& run = runs[i - 1];
 		const int n = static_cast<int>(run.tags.size());
@@ -104,7 +105,7 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 			rml += UpgradeCell(f, state);
 			ahead.reset();
 		}
-		if (i > B::QUEUE_MAX) break;
+		if (i > static_cast<int>(limit)) break;
 		std::string marks;
 		if (i == 1 && producers == 1) {
 			marks = "<div class=\"progress\"><div class=\"progress-fill\" id=\"bq-prog\"></div></div>";
@@ -122,6 +123,7 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 	}
 	if (ahead) rml += UpgradeCell(f, state);
 	if (more > 0) rml += Fmt("<div class=\"qmore\" id=\"bq-more\">(...) + %d</div>", more);
+	else if (queueAll && runs.size() > static_cast<size_t>(B::QUEUE_MAX)) rml += "<div class=\"qmore\" id=\"bq-more\">less</div>";
 	return rml;
 }
 
@@ -175,6 +177,7 @@ void HudBuild::Queue() {
 }
 
 void HudBuild::QueueListeners() {
+	OnClick("bq-more", [this] { queueAll = !queueAll; dirty = true; });   // UI-T11
 	On("bq-u", "mousedown", [this](const Rml::Dictionary&) {
 		U::Give(L, Producers(), UPGRADE_ORDER, {}, U::RIGHT);
 		dirty = true;

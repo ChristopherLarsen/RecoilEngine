@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <functional>
 #include <optional>
 
@@ -19,8 +20,8 @@ constexpr int POSITIONS = 16, RING1 = 7, PIP_CAP = 5;   // DESIGN: the bar's til
 constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, MOVE_STATE = 50, RECLAIM = 90;   // DESIGN: ids
 constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: ids
 constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
-// shown elsewhere or not player orders: fire state, repeat, waits, self-destruct, load onto
-inline constexpr std::array<int, 9> SKIPPED{45, 115, 5, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
+// shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
+inline constexpr std::array<int, 8> SKIPPED{45, 5, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
 
 struct Spec {
 	int id = 0;
@@ -33,19 +34,21 @@ inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
 		{PATROL, "Patrol", "patrol", "patrol"}, {STOP, "Stop", "stop", "stop"}, {GUARD, "Assist", "guard", "guard"}, {RECLAIM, "Reclaim", "reclaim", "reclaim"}}};
 	return list;
 }
-inline const std::array<Spec, 7>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
-	static const std::array<Spec, 7> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
+inline const std::array<Spec, 8>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
+	static const std::array<Spec, 8> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
 		{MANUAL_FIRE, "Special", "manualfire", "manualfire", 4}, {FIRE_STATE, "Fire", "firestate", "firestate", 1, true},             // DESIGN: places
 		{MOVE_STATE, "Move state", "", "movestate", 2, true}, {TACTICAL, "Launch", "missilelaunch", "manualfire", 5},                 // DESIGN: places
-		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}}};                                                                 // DESIGN: places
+		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}, {REPEAT, "Repeat", "repeat", "repeat", 6, true}}};                                                                 // DESIGN: places
 	return list;
 }
+constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
+constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
 // every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
 inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	std::vector<Spec> out{{39100, "Auto special shot", "cmd_shot_auto"}, {39260, "Teleport", "cmd_teleport"}, {39300, "Upgrade", "eco_upgrade"},   // DESIGN: ids
-		{39301, "Enhance", "eco_enhance"}, {39403, "Dive", "dive"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
+		{39301, "Enhance", "eco_enhance"}, {39402, "Ferry", "ferry"}, {39403, "Dive", "dive"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
 		{39500, "Dock", "dock"}, {39501, "Call transport", "callcarrier"}, {39510, "Launch", "missilelaunch"}, {39511, "Launch", "strategiclaunch"},   // DESIGN: ids
 		{39512, "Build missiles", "silobuild"}, {39520, "Sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild"},                         // DESIGN: ids
 		{39531, "Drone auto-assist", "drone_assist"}};                                                                                               // DESIGN: ids
@@ -80,6 +83,30 @@ inline std::string Accent(const std::string& action, bool disabled) {   // DESIG
 	return colour == nullptr ? std::string() : std::string(" style=\"image-color: ") + colour + (disabled ? "66" : "") + ";\"";
 }
 
+// UI-T1: a toggle kind (shield, stealth, cloak, jamming, intel, production, weapon, special, generic) and its on/off/mixed state
+struct Toggle { std::string kind; Mode mode; };
+inline const std::array<const char*, 9>& ToggleKindList() {   // DESIGN: UI-T1/T3, the kinds a unit may name, each a bindable action toggle_<kind>
+	static const std::array<const char*, 9> list{"shield", "stealth", "cloak", "jamming", "intel", "production", "weapon", "special", "generic"};
+	return list;
+}
+inline std::string ToggleLabel(const std::string& kind) {
+	std::string out = kind.empty() ? "Toggle" : kind;
+	if (!kind.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
+	return out;
+}
+// kinds in a unit's spc_toggles string (comma or space separated), "generic" when none is named
+inline std::vector<std::string> ToggleKinds(const std::string& list) {
+	std::vector<std::string> out;
+	std::string cur;
+	for (const char ch: list + ",") {
+		if (ch == ',' || ch == ' ' || ch == ';') {
+			if (!cur.empty() && std::find(out.begin(), out.end(), cur) == out.end()) out.push_back(cur);
+			cur.clear();
+		} else cur += ch;
+	}
+	return out;
+}
+
 struct Input {
 	std::vector<Cmd> cmds;                // empty without a selection
 	std::vector<Spec> customs;
@@ -89,9 +116,16 @@ struct Input {
 	std::optional<int> active;            // the armed order
 	bool mobile = false;                  // something selected moves and is no factory (UI-124)
 	bool droneMixed = false, accents = true;
+	std::function<std::string(const std::string&)> letter;   // UI-T5: an action's key as a short text; empty function: no key letters
+	std::vector<Toggle> toggles;          // UI-T1: one per kind among the selection, in order
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
-struct Grid { std::array<std::optional<Slot>, POSITIONS> slots; std::string rml; };
+struct Grid {
+	std::array<std::optional<Slot>, POSITIONS> slots;
+	std::vector<Slot> extra;              // UI-T2: orders past the 16 tiles, never dropped; ids ob-17 and up
+	std::vector<std::string> toggleKinds; // UI-T1: the toggle row's tiles, ids tg-1 and up
+	std::string rml, toggleRml;
+};
 
 inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool droneMixed) {
 	if (spec && !spec->label.empty()) return spec->label;
@@ -130,11 +164,23 @@ inline Grid Build(const Input& in) {
 	int at = RING1;
 	for (auto* list: {&unit, &state}) {
 		std::stable_sort(list->begin(), list->end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
-		for (auto& r: *list) if (at < POSITIONS) out.slots[at++] = std::move(r.slot);   // overflow is dropped without error
+		for (auto& r: *list) {
+			if (r.slot.cmd && r.slot.cmd->id == ONOFF && !in.toggles.empty()) continue;   // UI-T1: the toggle row replaces the shared tile
+			if (at < POSITIONS) out.slots[at++] = std::move(r.slot);
+			else out.extra.push_back(std::move(r.slot));   // UI-T2: kept, shown after the grid
+		}
 	}
-	for (int i = 0; i < POSITIONS; ++i) {
-		if (!out.slots[i]) continue;
-		const auto& [c, spec, sector] = *out.slots[i];
+	for (const auto& t: in.toggles) {      // UI-T1
+		std::string cls = "obtn tgl" + std::string(t.mode.mixed ? " mixed" : t.mode.value.value_or(0.0f) > 0.0f ? " on" : "");
+		const std::string label = ToggleLabel(t.kind);
+		out.toggleRml += "<div tip=\"" + HudKit::Esc(label) + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
+			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div></div></div>";
+		out.toggleKinds.push_back(t.kind);
+	}
+	for (int i = 0; i < POSITIONS + static_cast<int>(out.extra.size()); ++i) {
+		const Slot* sp = i < POSITIONS ? (out.slots[i] ? &*out.slots[i] : nullptr) : &out.extra[i - POSITIONS];
+		if (sp == nullptr) continue;
+		const auto& [c, spec, sector] = *sp;
 		std::string cls = i < RING1 ? "obtn" : "obtn r2t sec-" + sector;
 		std::string label = spec && !spec->label.empty() ? spec->label : c ? Label(*c, spec, in.droneMixed) : "";
 		std::string icon = spec ? spec->icon : "";
@@ -169,6 +215,10 @@ inline Grid Build(const Input& in) {
 			}
 		}
 		const std::string action = spec ? spec->action : "";
+		if (in.letter && !action.empty()) {
+			const auto k = in.letter(action);
+			if (!k.empty()) extra += "<div class=\"tk\">" + HudKit::Esc(k) + "</div>";
+		}
 		const std::string tip = action.empty() ? std::string() : "tip=\"" + HudKit::Esc(label) + "\" tipaction=\"" + action + "\" ";   // port 18-118
 		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + action
 			+ "\"><div class=\"tc\"><div class=\"ti ic-" + (icon.empty() ? "other" : icon) + "\"" + (in.accents ? Accent(action, disabled) : "") + "></div>" + extra + "</div></div>";
