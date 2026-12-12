@@ -220,6 +220,9 @@ public:
 	bool fastQueryPointUpdate;
 	unsigned int accurateLeading;
 	unsigned int burstControlWhenOutOfArc;
+	float kt1SprayStill;                    // KT1 port 06-108: the spray at rest and while moving (< 0: none)
+	float kt1SprayMoving;
+	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
 
 protected:

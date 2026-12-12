@@ -30,3 +30,15 @@ KT1_CASE("PRJ-SALVOSTOP-LOSS", "06-111: only a marked launcher without a target 
 	KT1_CHECK(!SalvoStops(true, true));
 	KT1_CHECK(!SalvoStops(false, false));
 }
+
+KT1_CASE("PRJ-MOVESPREAD-SWITCH", "06-108: the spray switches only when moving starts or stops; none without a moving spread") {
+	bool was = false;
+	KT1_CHECK(MoveSpreadStep(was, false, 0.1f, 0.3f) < 0.0f);
+	KT1_CHECK_EQ(MoveSpreadStep(was, true, 0.1f, 0.3f), 0.3f);
+	KT1_CHECK(was);
+	KT1_CHECK(MoveSpreadStep(was, true, 0.1f, 0.3f) < 0.0f);   // still moving: a script value stays
+	KT1_CHECK_EQ(MoveSpreadStep(was, false, 0.1f, 0.3f), 0.1f);
+	bool none = false;
+	KT1_CHECK(MoveSpreadStep(none, true, 0.1f, -1.0f) < 0.0f);
+	KT1_CHECK(!none);
+}

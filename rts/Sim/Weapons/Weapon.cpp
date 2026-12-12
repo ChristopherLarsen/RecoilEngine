@@ -118,6 +118,9 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(fastQueryPointUpdate),
 	CR_MEMBER(accurateLeading),
 	CR_MEMBER(burstControlWhenOutOfArc),
+	CR_MEMBER(kt1SprayStill),
+	CR_MEMBER(kt1SprayMoving),
+	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss)
 ))
 
@@ -202,6 +205,9 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	fastQueryPointUpdate(false),
 	accurateLeading(0),
 	burstControlWhenOutOfArc(0),
+	kt1SprayStill(0.0f),
+	kt1SprayMoving(-1.0f),
+	kt1WasMoving(false),
 	kt1SalvoStopsOnLoss(false)
 {
 	assert(weaponMemPool.alloced(this));
@@ -515,6 +521,10 @@ void CWeapon::UpdateFire()
 
 	salvoLeft = salvoSize;
 	nextSalvo = gs->frameNum + salvoWindup;
+	// KT1 hook: port 06-108 the spread widens when the unit starts moving and narrows when it stops
+	if (const float s = KT1::Core::Projectiles::MoveSpreadStep(kt1WasMoving, owner->IsMoving(), kt1SprayStill, kt1SprayMoving); s >= 0.0f)
+		sprayAngle = s;
+
 	salvoError = gsRNG.NextVector() * (owner->IsMoving()? weaponDef->movingAccuracy: accuracyError);
 
 	owner->lastMuzzleFlameSize = muzzleFlareSize;

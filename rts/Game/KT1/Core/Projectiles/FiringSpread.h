@@ -30,6 +30,15 @@ inline float SprayFromSpread(float sinSpread) {
 // the rest of its salvo once it has no target; the next shot is the first one skipped
 inline bool SalvoStops(bool stopsOnLoss, bool haveTarget) { return stopsOnLoss && !haveTarget; }
 
+// port 06-108 (PARITY:lua DefaultProjectileWeapon, the while-moving randomness): a weapon with a moving spread
+// switches only when its unit starts or stops moving, so a value script set in between stays until the next
+// switch. movingSpray < 0: no moving spread. Returns the spray to set, or a negative value for no change.
+inline float MoveSpreadStep(bool& wasMoving, bool moving, float stillSpray, float movingSpray) {
+	if (movingSpray < 0.0f || moving == wasMoving) return -1.0f;
+	wasMoving = moving;
+	return moving ? movingSpray : stillSpray;
+}
+
 } // namespace KT1::Core::Projectiles
 
 #endif
