@@ -116,6 +116,10 @@ bool PackAccepts(const DefFacts& def, CommandKind kind, bool factoryRally) {
 	return word == AcceptWord::AttackMove && (def.accepts & Orders::BitOf(AcceptWord::Attack)) != 0;
 }
 
+bool FactoryAssistsFactory(const DefFacts& def, CommandKind kind, bool targetAlliedFactory) {
+	return targetAlliedFactory && kind == CommandKind::Guard && def.Has(DefFlag::Factory);
+}
+
 bool DefAccepts(const DefFacts& def, CommandKind kind) {
 	AcceptWord word = AcceptWord::Count;
 	if (!def.Has(DefFlag::HasSpecAccepts) || !SpecWord(kind, word)) return true;

@@ -200,7 +200,13 @@ bool Refuses(const CompiledRow& row, const CommandAsk& ask) {
 			const Core::Orders::DefFacts* facts = (t != nullptr) ? FactsOf(*t) : nullptr;
 			return facts != nullptr && Rows::Unreclaimable(u.id, t->id, *facts);
 		}
-		case Condition::NotAccepted: return !Rows::PackAccepts(ask.def, ask.kind, factoryRally);
+		case Condition::NotAccepted: {
+			const CUnit* t = (ask.kind == CommandKind::Guard) ? Target(c) : nullptr;
+			const Core::Orders::DefFacts* tf = (t != nullptr && Allied(*t, u)) ? FactsOf(*t) : nullptr;
+			const bool alliedFactory = tf != nullptr && tf->Has(DefFlag::Factory);
+			return !Rows::PackAccepts(ask.def, ask.kind, factoryRally)
+				&& !Rows::FactoryAssistsFactory(ask.def, ask.kind, alliedFactory);
+		}
 		case Condition::NotInDefAccepts: return !Rows::DefAccepts(ask.def, ask.kind);
 		// ord_orders.lua tests the player number as "synced", so it never refuses; the correction waits for a ruling
 		case Condition::MoveStateFromPlayer: return false;
