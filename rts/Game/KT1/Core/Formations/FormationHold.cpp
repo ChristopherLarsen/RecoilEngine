@@ -55,6 +55,11 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 	return far || player;   // Reference 2026-11-10 item 2: any player order ends it
 }
 
+bool FirstIsOwn(int32_t front, int32_t held, int32_t move, int32_t waypoint, int32_t fight, int32_t amove) {
+	if (front == held || front == move || front == waypoint) return true;
+	return (held == fight || held == amove) && (front == fight || front == amove);
+}
+
 bool SameFormationLayer(int32_t a, int32_t b, bool attackingA, bool attackingB) {
 	return a > 0 && a == b && !attackingA && !attackingB;
 }

@@ -499,6 +499,10 @@ KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn s
 	KT1_CHECK(AtRest(h, true, true, 5, 8, false, false) == RestStep::Turn);
 	KT1_CHECK(AtRest(h, false, false, 5, 8, true, false) == RestStep::OtherOrder);
 	KT1_CHECK(AtRest(h, false, false, 5, 8, true, true) == RestStep::None);
+	// 11-048: a fight order rewritten to the game's attack-move stays the hold's own (ids: move 10, waypoint 50, fight 16, amove 39404)
+	KT1_CHECK(FirstIsOwn(39404, 16, 10, 50, 16, 39404) && FirstIsOwn(16, 39404, 10, 50, 16, 39404));
+	KT1_CHECK(FirstIsOwn(10, 15, 10, 50, 16, 39404) && FirstIsOwn(50, 15, 10, 50, 16, 39404));
+	KT1_CHECK(!FirstIsOwn(39404, 15, 10, 50, 16, 39404) && !FirstIsOwn(20, 16, 10, 50, 16, 39404));
 	h.retries = 10;
 	KT1_CHECK(AtRest(h, true, true, 20, 8, false, false) == RestStep::Turn);              // retries spent
 	h.retries = 0;
