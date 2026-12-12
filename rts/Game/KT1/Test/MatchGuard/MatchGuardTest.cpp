@@ -17,3 +17,9 @@ KT1_CASE("GUARD-PAUSES", "the pause allowance") {
 	KT1_CHECK(!p.Refused(1, 1, 1, false) && !p.Refused(1, 1, 2, false) && p.Refused(1, 1, 2, false) && !p.Refused(2, 1, 2, false));
 	KT1_CHECK(!p.Refused(1, std::nullopt, 2, false) && !p.Refused(3, 1, 1, true) && p.Refused(3, 1, 1, true));
 }
+
+KT1_CASE("GUARD-CHEATS", "the setup's cheats row decides; the match value wins; a bare run keeps its cheats") {
+	KT1_CHECK(!CheatsAllowed("", "0") && CheatsAllowed("", "1") && CheatsAllowed("", ""));
+	KT1_CHECK(CheatsAllowed("1", "0") && !CheatsAllowed("0", "1") && !CheatsAllowed("0", ""));
+	KT1_CHECK(CheatsAtStart("", "1") && !CheatsAtStart("", "") && !CheatsAtStart("", "0") && !CheatsAtStart("0", "1"));
+}

@@ -35,6 +35,16 @@ inline std::optional<int> Allowance(const std::string& timeouts, const std::stri
 	return older == "a few" ? std::optional<int>(few) : std::nullopt;
 }
 
+// MCH-001 R8, 15-040: may cheats stay on? param: the match's mch_cheats value ("" none, else "1" or "0"); option: the setup screen's
+// cheats row ("" none). Neither (a development or test run): yes, as before
+inline bool CheatsAllowed(const std::string& param, const std::string& option) {
+	if (!param.empty()) return param == "1";
+	if (!option.empty()) return option == "1";
+	return true;
+}
+// 15-023: a match whose setup turned cheats on opens with them on, so the cheats panel (spawning) is in the game menu
+inline bool CheatsAtStart(const std::string& param, const std::string& option) { return option == "1" && CheatsAllowed(param, option); }
+
 struct Pauses {
 	std::map<int, int> made;
 	// a player pauses: is it refused? UI-520: alone, pausing is always allowed

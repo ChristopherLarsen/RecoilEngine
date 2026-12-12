@@ -65,7 +65,14 @@ public:
 private:
 	void Frame(int f) {
 		if (!Enabled()) return;
-		if (f % every == 0 && M::Cheating() && M::Float(M::GameParam("mch_cheats"), 1.0f) != 1.0f) {
+		const float value = M::Float(M::GameParam("mch_cheats"), -1.0f);   // DESIGN: -1, no value
+		const std::string param = value < 0 ? "" : (value == 1.0f ? "1" : "0");
+		const std::string option = MatchFacts::Given("cheats").value_or("");
+		if (f == OPENING && !M::Cheating() && G::CheatsAtStart(param, option)) {
+			LOG("[MCH] cheats are on for this match (setup)");
+			HudKit::Panel::RunCommand("cheat 1");
+		}
+		if (f % every == 0 && M::Cheating() && !G::CheatsAllowed(param, option)) {
 			LOG("[MCH] cheats are off for this match: cheat switch cleared");
 			HudKit::Panel::RunCommand("cheat 0");
 		}
