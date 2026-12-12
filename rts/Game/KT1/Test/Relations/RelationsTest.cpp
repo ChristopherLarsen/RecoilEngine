@@ -58,6 +58,32 @@ KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
 	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(0, 2) != nullptr);
 }
 
+KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed over only under union_on_disconnect, and only while disconnected") {
+	State s;
+	s.disconnected.insert(1);
+	KT1_CHECK(!s.HandedOver(1));
+	s.control = "union_on_disconnect";
+	KT1_CHECK(s.HandedOver(1) && !s.HandedOver(2));
+	s.disconnected.erase(1);
+	KT1_CHECK(!s.HandedOver(1));
+}
+
+KT1_CASE("RELATIONS-TAKEOVER", "recheck 01-019: a connected ally takes over an abandoned army, a defeated one too; never itself, an enemy or an abandoned ally") {
+	KT1_CHECK(State::TakesOver(1, 0, true, true, false));    // defeat is no input: a defeated, connected ally qualifies
+	KT1_CHECK(!State::TakesOver(1, 0, false, true, false));  // gone
+	KT1_CHECK(!State::TakesOver(1, 1, true, true, false));   // itself
+	KT1_CHECK(!State::TakesOver(1, 2, true, false, false));  // not allied both ways
+	KT1_CHECK(!State::TakesOver(1, 3, true, true, true));    // abandoned itself
+}
+
+KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an abandoned army's commanders; they explode before the rest is handed over") {
+	KT1_CHECK(AbandonedCommand("destroy") == CommandFate::Explode);
+	KT1_CHECK(AbandonedCommand("share") == CommandFate::Share);
+	KT1_CHECK(AbandonedCommand("keep") == CommandFate::Keep);
+	KT1_CHECK(AbandonedCommand("") == CommandFate::Keep);
+	KT1_CHECK(ABANDON_EXPLODE_S < ABANDON_SHARE_S);
+}
+
 KT1_CASE("RELATIONS-NEUTRAL", "15-003: a neutral pair holds both ways and clears both ways; an army is never neutral to itself") {
 	State s;
 	KT1_CHECK(!s.Neutral(0, 1));
@@ -80,7 +106,8 @@ KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.offers[1] = {2};
 	s.books[0].stored[1] = 4.0f;
 	s.markers[1][2] = {1, 2, "x"};
-	s.pending.push_back({4, 1, true});
+	s.pending.push_back({4, 1, true, true, "share"});
+	s.explode.push_back({3, 2, false, false, std::string()});
 	s.overflow[1] = true;
 	s.SetNeutral(1, 3, true);
 	Writer w;

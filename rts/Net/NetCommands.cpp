@@ -1131,6 +1131,12 @@ void CGame::ClientReadNet()
 					break;
 				}
 
+				// KT1 (recheck 01-017): only a player who controls the team may set its share, as the original's OkayToMessWithArmy gate
+				if (!playerHandler.Player(playerNum)->CanControlTeam(teamNum)) {
+					LOG_L(L_WARNING, "[Game::%s][NETMSG_SETSHARE] player %i does not control team %i", __func__, playerNum, teamNum);
+					break;
+				}
+
 				CTeam* team = teamHandler.Team(teamNum);
 
 				const float metalShare = *reinterpret_cast<const float*>(&inbuf[3]);

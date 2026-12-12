@@ -17,6 +17,7 @@
 #include "Game/GameData.h"
 // KT1 lint: allow stock-includes-kt1 the server holds the eject votes
 #include "Game/KT1/Core/HudSession/Eject.h"
+#include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
 #include "System/float3.h"
@@ -134,6 +135,8 @@ private:
 	 * @brief kick the specified player from the battle
 	 */
 	void KickPlayer(int playerNum);
+	// KT1 recheck 01-019: a player who leaves while holding the pause resumes the game
+	void ResumeIfPauser(int playerNum);
 	/**
 	 * @brief force the specified player to spectate
 	 */
@@ -281,6 +284,8 @@ private:
 	float minUserSpeed = 1.0f;
 
 	bool isPaused = false;
+	/// KT1 recheck 01-019: the player whose pause holds
+	KT1::Core::MatchGuard::PauseOwner pauseOwner;
 	/// whether the game is pausable for others than the host
 	bool gamePausable = true;
 

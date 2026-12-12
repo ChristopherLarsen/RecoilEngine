@@ -5,6 +5,7 @@
 
 #include "Player.h"
 #include "Game/SupComLocalView.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "PlayerHandler.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -73,11 +74,20 @@ void CPlayer::SetControlledTeams()
 		return;
 	}
 
-	if (spectator)
+	// KT1 hook (recheck 01-019): a defeated player (spectating, its army dead) may still rejoin by a hand-over below
+	const bool defeated = spectator && team >= 0 && team < teamHandler.ActiveTeams() && teamHandler.Team(team)->isDead;
+	if (spectator && !defeated)
 		return;
 
 	// my team
-	controlledTeams.insert(team);
+	if (!spectator)
+		controlledTeams.insert(team);
+
+	// KT1 hook (recheck 01-019): allies of a disconnected army hold real control of it (army_control union_on_disconnect)
+	for (int t = 0; t < teamHandler.ActiveTeams(); t++) {
+		if (KT1::RelationsApi::Controls(team, t))
+			controlledTeams.insert(t);
+	}
 }
 
 
@@ -179,6 +189,10 @@ void CPlayer::StartControllingUnit()
 		newControlleeUnit = unitHandler.GetUnit(ourSelectedUnits[0]);
 
 		if (newControlleeUnit == nullptr || newControlleeUnit->weapons.empty())
+			return;
+
+		// KT1 (recheck 01-017): the selection may be stale (a captured unit); recheck control now, as GiveCommandNet does
+		if (!CanControlTeam(newControlleeUnit->team))
 			return;
 
 		if (newControlleeUnit->fpsControlPlayer != nullptr) {

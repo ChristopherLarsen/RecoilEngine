@@ -49,6 +49,8 @@ const char* State::MayOrder(int32_t issuer, int32_t owner) const {
 	return "army control is separate";
 }
 
+bool State::HandedOver(int32_t owner) const { return control == "union_on_disconnect" && disconnected.count(owner) > 0; }   // PARITY: the original adds the allies' command sources to a disconnected army
+
 bool State::Ping(int32_t team, int32_t frame) {
 	const auto it = lastPing.find(team);
 	if (it != lastPing.end() && frame - it->second < values.pingRate) return false;

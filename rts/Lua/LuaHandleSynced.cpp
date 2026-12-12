@@ -36,6 +36,7 @@
 #include "LuaZip.h"
 
 #include "Game/Game.h"
+#include "Game/KT1/Core/Common/LuaRandom.h" // KT1 recheck 01-033: synced math.random draws
 #include "Game/WordCompletion.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -1920,7 +1921,7 @@ int CSyncedLuaHandle::SyncedRandom(lua_State* L)
 
 	switch (lua_gettop(L)) {
 		case 0: {
-			lua_pushnumber(L, gsRNG.NextFloat());
+			lua_pushnumber(L, KT1::Core::Common::LuaRandom::Unit(gsRNG));
 			return 1;
 		} break;
 
@@ -1931,7 +1932,7 @@ int CSyncedLuaHandle::SyncedRandom(lua_State* L)
 				if (u < 1)
 					luaL_error(L, "error: too small upper limit (%d) given to math.random(), should be >= 1 {synced}", u);
 
-				lua_pushnumber(L, 1 + gsRNG.NextInt(u));
+				lua_pushnumber(L, KT1::Core::Common::LuaRandom::UpTo(gsRNG, u));
 				return 1;
 			}
 		} break;
@@ -1944,10 +1945,7 @@ int CSyncedLuaHandle::SyncedRandom(lua_State* L)
 				if (lower > upper)
 					luaL_error(L, "Empty interval in math.random() {synced}");
 
-				const float diff  = (upper - lower);
-				const float r = gsRNG.NextFloat(); // [0,1], not [0,1) ?
-
-				lua_pushnumber(L, std::clamp(lower + int(r * (diff + 1)), lower, upper));
+				lua_pushnumber(L, KT1::Core::Common::LuaRandom::Between(gsRNG, lower, upper));
 				return 1;
 			}
 		} break;

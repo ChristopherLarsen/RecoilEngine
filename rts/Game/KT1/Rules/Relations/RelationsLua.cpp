@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
+#include "Game/Players/Player.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -113,6 +114,7 @@ int LDisconnected(lua_State* L) {
 	if (!lua_isnoneornil(L, A2)) {
 		if (lua_toboolean(L, A2)) r->state.disconnected.insert(t);
 		else r->state.disconnected.erase(t);
+		CPlayer::UpdateControlledTeams();   // recheck 01-019: the hand-over grants or ends real control
 	}
 	return Yes(L, r->state.disconnected.count(t) > 0);
 }

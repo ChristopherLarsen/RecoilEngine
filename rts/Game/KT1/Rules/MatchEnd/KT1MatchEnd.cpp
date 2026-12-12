@@ -22,6 +22,7 @@
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
+#include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/KT1Register.h"
@@ -273,8 +274,15 @@ void MatchEnd::Left() {
 		if (std::find(played.begin(), played.end(), team) != played.end()) continue;   // the computer already has it
 		bool taken = false;
 		if (MatchOptionsApi::Text("army_control", "") == "union_on_disconnect") {
-			for (const int32_t t : state.inPlay)
-				taken = taken || (t != team && teamHandler.AlliedTeams(team, t) && teamHandler.AlliedTeams(t, team) && Commanded(t, true));
+			// recheck 01-019: any connected human ally, a defeated (spectating) one too, while its own army is not abandoned
+			for (int p = 0; p < playerHandler.ActivePlayers() && !taken; ++p) {
+				const CPlayer* c = playerHandler.Player(p);
+				const int32_t t = c->team;
+				if (t < 0 || t >= teamHandler.ActiveTeams() || skirmishAIHandler.HasSkirmishAIsInTeam(t)) continue;
+				const bool defeated = c->spectator && teamHandler.Team(t)->isDead;   // a lobby spectator never played: skipped
+				if (c->spectator && !defeated) continue;
+				taken = Core::Relations::State::TakesOver(team, t, c->active, teamHandler.AlliedTeams(team, t) && teamHandler.AlliedTeams(t, team), RelationsApi::IsDisconnected(t));
+			}
 		}
 		if (taken) {
 			RelationsApi::Disconnected(team);
