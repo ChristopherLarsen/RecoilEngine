@@ -109,7 +109,24 @@ private:
 		const auto* b = std::get_if<bool>(&r.copy);
 		return b == nullptr ? "nil" : *b ? "On" : "Off";
 	}
+	// UI-T19: a layout preset sets the scales it stands for; the panels stay where they are (owner 2026-12-11)
+	void ApplyLayout() {
+		struct Preset { const char* name; float ui, icon; };
+		constexpr Preset PRESETS[] = {{"classic", 100.0f, 1.0f}, {"compact", 75.0f, 1.0f}, {"large", 150.0f, 1.5f}};   // DESIGN: UI-T19
+		for (const auto& l: rows) {
+			const auto* name = std::get_if<std::string>(&l.copy);
+			if (l.id != "layout" || name == nullptr || l.copy == Current(l)) continue;
+			for (const auto& p: PRESETS) {
+				if (*name != p.name) continue;
+				for (auto& r: rows) {
+					if (r.id == "uiscale") r.copy = p.ui;
+					if (r.id == "iconscale") r.copy = p.icon;
+				}
+			}
+		}
+	}
 	void Apply() {
+		ApplyLayout();
 		for (auto& r: rows) {
 			if (std::holds_alternative<std::monostate>(r.copy) || r.copy == Current(r)) continue;
 			const auto* number = std::get_if<float>(&r.copy);

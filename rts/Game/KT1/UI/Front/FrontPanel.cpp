@@ -122,6 +122,17 @@ void FrontPanel::LoadOutside() {
 		if (own || live) hud.Set(++huds, std::move(row));
 		else sound.Set(++sounds, std::move(row));
 	}
+	HudCore::PushWg(L, {"cameraOptions", "schema"});   // UI-T18: the camera's rows, kept in the HUD's profile like the others
+	const Value camera = lua_istable(L, -1) ? ReadLua(L, -1) : Value::Table();
+	for (int i = 1;; ++i) {
+		Value row = camera.At(Value(i));
+		if (!row.IsTable()) break;
+		lua_getfield(L, profile, row.At("id").Str().c_str());
+		const Value now = lua_istable(L, profile) ? ReadLua(L, -1) : Value();
+		lua_pop(L, 1);
+		row.Set("now", now.IsNil() ? row.At("default") : now);
+		hud.Set(++huds, std::move(row));
+	}
 	lua_settop(L, top);
 	host->outside = Value::Table();
 	host->outside.Set("hud", std::move(hud));
@@ -139,6 +150,13 @@ void FrontPanel::Option(const std::string& id, const Value& value) {
 	const auto v = ToKit(value);
 	if (Session(id)) return Call("WG.hudDiag.Set", {HudKit::Value(id), v});
 	if (id == "uiscale") return Call("WG.hud.SetScale", {v});
+	if (id == "layout") {                          // UI-T19: a preset sets the two scales
+		const auto name = value.Str();
+		const float ui = name == "compact" ? 75.0f : name == "large" ? 150.0f : 100.0f, icon = name == "large" ? 1.5f : 1.0f;   // DESIGN: as HudOptions
+		Call("WG.hud.SetScale", {HudKit::Value(ui)});
+		SetProfile("iconscale", HudKit::Value(icon));
+		Command("iconscaleui " + HudKit::Number(icon, "%.2f"));
+	}
 	SetProfile(id.c_str(), v);
 	if (id == "iconscale") Command("iconscaleui " + HudKit::Number(value.n, "%.2f"));
 }
