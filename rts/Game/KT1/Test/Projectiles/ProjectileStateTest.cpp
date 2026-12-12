@@ -236,4 +236,22 @@ KT1_CASE("PRJ-TERM", "07-018: above 1.08 mu the terminal phase shrinks the redra
 	b.GameFrame(1, u);
 	KT1_CHECK(!b.flights[10].terminal && b.flights[10].off.x == 8.0f);
 	KT1_CHECK(u.shots[10].vel.x > 0.2f && u.shots[10].vel.x < 0.45f);
+
+	ProjectileState l = Make();   // review 1: a lofted shot near its apex aims at the apex: nothing latches there
+	l.specs[MISSILE].zig = 33.6f;
+	l.specs[MISSILE].loft = true;
+	Field t;
+	t.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	t.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	t.draws = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+	l.Created(10, 1, MISSILE, 1, t);
+	KT1_CHECK(l.flights[10].apex.has_value() && l.flights[10].launchDist == 400.0f);   // the apex is half way up, at (200, ~141, 0)
+	t.shots[10].pos = {150, 100, 0};   // ~65 elmos short of the apex: inside 0.26 of the launch distance, mid-climb
+	t.shots[10].vel = {4, 0, 0};
+	l.GameFrame(1, t);
+	KT1_CHECK(l.flights[10].apex.has_value() && !l.flights[10].terminal && l.flights[10].off.x == 33.6f);
+	t.shots[10].pos = {320, 50, 0};   // past the apex and inside the terminal share of the target distance: now it latches
+	t.shots[10].vel = {0, 0, 4};
+	l.GameFrame(2, t);
+	KT1_CHECK(!l.flights[10].apex && l.flights[10].terminal && std::fabs(l.flights[10].off.x - 33.6f * 0.27f) < 1e-4f);
 }

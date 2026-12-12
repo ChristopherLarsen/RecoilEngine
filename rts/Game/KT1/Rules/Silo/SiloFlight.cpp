@@ -29,6 +29,7 @@ constexpr float SLACK = 64;          // DESIGN (elmos added to a hit's search; s
 constexpr float HEADING = 32768;     // DESIGN: the engine's heading units in half a turn
 
 CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
+float EngSin(float a) { return math::sin(a); }   // 07-018 review 4: the handed-in sine for Silo PositionAt/Lead
 
 // Spring.GetUnitsInCylinder for a synced gadget: the quad field's order, no fakes
 std::vector<int32_t> InCylinder(float x, float z, float radius) {
@@ -175,7 +176,7 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 		if (f < (ready != state.redirectReady.end() ? ready->second : 0) || u->beingBuilt || !u->activated) continue;
 		if (!(tactical ? r.redirectTactical : r.redirectStrategic)) continue;
 		float mx, mz;
-		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, mx, mz);
+		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > *r.redirectRange) continue;
 		const float a = RedirectAngle();                                        // DESIGN: a random direction (R2)
 		const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
@@ -201,7 +202,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 		Missile& m = state.all[id];
 		if (!SI::Hittable(m, f, after) || teamHandler.AlliedTeams(u->team, m.team)) continue;
 		float mx, mz;
-		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, mx, mz);
+		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > d.rmax + SI::EPS) continue;
 		const int32_t at = m.engageable.emplace(unit, f).first->second;
 		if (pick == 0 || at < pickAt) { pick = id; pickAt = at; }
@@ -209,7 +210,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	if (pick == 0 || s.store < 1 || f < s.readyAt || u->beingBuilt) return;
 	Missile& m = state.all[pick];
 	float mx, mz;
-	SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, mx, mz);
+	SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 	s.store = s.store - 1;
 	Publish(unit);
 	s.readyAt = f + SI::Frames(d.firePeriod, FPS);
@@ -255,9 +256,9 @@ bool Silo::FlyOne(int32_t f, int32_t, SI::Icpt& i) {
 	const float step = i.speed * MU / FPS;
 	float mx, mz;
 	const float zigMu = state.Of(m.def).zigMu.value_or(0.0f);   // 07-018
-	SI::PositionAt(m, f, zigMu, FPS, MU, mx, mz);
+	SI::PositionAt(m, f, zigMu, FPS, MU, EngSin, mx, mz);
 	float aimx = mx, aimz = mz;
-	if (i.spec.lead) SI::Lead(m, i, f, accel, vmax, MU, FPS, zigMu, aimx, aimz);
+	if (i.spec.lead) SI::Lead(m, i, f, accel, vmax, MU, FPS, zigMu, EngSin, aimx, aimz);
 	const float want = math::atan2(aimz - i.z, aimx - i.x);
 	float cur = math::atan2(i.hz, i.hx);
 	const float full = 2 * math::PI, off = want - cur + math::PI;           // DESIGN: a whole turn
@@ -311,7 +312,7 @@ void Silo::Missiles(int32_t f) {
 		Missile& m = state.all[id];
 		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
 		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {
-			SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, m.gx, m.gz);
+			SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, m.gx, m.gz);
 			m.hasG = true;
 		}
 		if (m.shot && m.Alive()) ShotStep(m, f);
@@ -323,7 +324,7 @@ void Silo::Missiles(int32_t f) {
 		m.deadFrame = f;
 		if (m.dead == static_cast<int32_t>(SI::Dead::Intercepted) || m.dead == static_cast<int32_t>(SI::Dead::ShotDown)) {   // 07-078: a hit or a redirect never splits
 			float mx, mz;
-			SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, mx, mz);
+			SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 			std::vector<Missile> kids = SI::SplitChildren(m, state.Of(m.def), f, mx, mz, state.values.tacticalSpeed, FPS, MU);
 			for (Missile& c : kids) born.push_back(std::move(c));
 		}

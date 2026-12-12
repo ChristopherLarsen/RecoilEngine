@@ -289,11 +289,14 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	// At or below TERM_ZIGMU there is jitter only, no shrink and no boost (categorical).
 	const float zigMu = !f.zig && mu > 0 ? w.zig / mu : 0;
 	const float distToAim = Length(V3{aim.x - at.x, aim.y - at.y, aim.z - at.z});
+	// while climbing to the apex Steer aims at the apex, not the target: distances to it say nothing about the terminal
+	// share, so nothing latches (or shrinks) until the apex is passed and the aim is the target again (07-018 review 1)
+	const bool climbing = f.apex.has_value();
 	const bool wasTerminal = f.terminal;
-	if (!f.terminal && zigMu > TERM_ZIGMU && w.termFrac > 0 && f.launchDist > 0 && distToAim <= w.termFrac * f.launchDist)
+	if (!f.terminal && !climbing && zigMu > TERM_ZIGMU && w.termFrac > 0 && f.launchDist > 0 && distToAim <= w.termFrac * f.launchDist)
 		f.terminal = true;
 	const bool latched = f.terminal && !wasTerminal;
-	const float effZig = f.terminal && !f.zig ? zig * w.termMult : zig;
+	const float effZig = f.terminal && !climbing && !f.zig ? zig * w.termMult : zig;
 	if (zig > 0 && (!f.nextZig || step >= *f.nextZig || latched)) {
 		f.off.x = Signed(world) * effZig;
 		f.off.y = Signed(world) * effZig;
@@ -320,7 +323,7 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 		const V3 c{dir.y * u.z - dir.z * u.y, dir.z * u.x - dir.x * u.z, dir.x * u.y - dir.y * u.x};
 		turn = std::max(turn, 2 * Length(c) * speed / tn);
 	}
-	if (f.terminal && zigMu > 0) turn *= 1 + TERM_BOOST * zigMu;   // 07-018: raised so the shrunk weave still hits; frequency unchanged
+	if (f.terminal && !climbing && zigMu > 0) turn *= 1 + TERM_BOOST * zigMu;   // 07-018: raised so the shrunk weave still hits; frequency unchanged
 	return Rotate(trig, dir, u, turn);
 }
 

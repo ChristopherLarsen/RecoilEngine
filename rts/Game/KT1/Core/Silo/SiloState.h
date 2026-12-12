@@ -148,7 +148,8 @@ int32_t Frames(float seconds, float fps);                    // Lua math.floor(s
 // 07-018: the weave's amplitude in map units. distFrac is the share of the flight still to go (1 at launch, 0 at the hit).
 // A split child decays from 10.5 by age alone; a parent keeps zigMu, cut to 0.27x in its last 0.26 above 1.08 mu.
 float WeaveAmp(float ageS, float distFrac, bool splitChild, float zigMu);
-void PositionAt(const Missile& m, int32_t f, float zigMu, float fps, float mu, float& x, float& z);
+using SinFn = float (*)(float);   // 07-018 review 4: the engine's sine, handed in; synced positions never call libm
+void PositionAt(const Missile& m, int32_t f, float zigMu, float fps, float mu, SinFn sine, float& x, float& z);
 void Velocity(const Missile& m, float& vx, float& vz);       // elmos a step
 // 07-078: the three ground-bound children a tactical missile leaves at (mx, mz) when shot down; empty unless tactical
 // with split damage and not itself a split child. Speed in MU a second; mu elmos a MU (1: the points already are MU).
@@ -159,7 +160,7 @@ float ReachFrames(float d, float v, float a, float vmax, float mu, float fps);
 // SPC-003 v3 R6: a strategic missile a defence may still fire at
 bool Hittable(const Missile& m, int32_t f, int32_t after);
 // the point an interceptor steers at: where the missile will be when reached
-void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float zigMu, float& x, float& z);
+void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float zigMu, SinFn sine, float& x, float& z);
 
 } // namespace KT1::Core::Silo
 

@@ -15,6 +15,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::WalkIn;
 using KT1::Core::Registry::WalkOut;
 using KT1::Core::Registry::Writer;
+float Sin(float a) { return std::sin(a); }   // review 4: the handed-in sine; the sim rule hands math::sin
 }
 
 KT1_CASE("SILO-BANDS", "CMB-010 v6 R10: a zone without spread is one area hit; a spread one a ring per step, inner first in a step") {
@@ -35,9 +36,9 @@ KT1_CASE("SILO-FLIGHT", "a missile's place is the straight line; an interceptor'
 	m.launchFrame = 10; m.hitFrame = 20;
 	m.x = 100;
 	float x, z;
-	PositionAt(m, 15, 0.0f, 10.0f, 8.0f, x, z);
+	PositionAt(m, 15, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 50.0f && z == 0.0f);
-	PositionAt(m, 5, 0.0f, 10.0f, 8.0f, x, z);
+	PositionAt(m, 5, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 0.0f);
 	KT1_CHECK(ReachFrames(16, 0, 0, 2, 8, 10) == 10.0f);
 	KT1_CHECK(Hittable(m, 13, 3) && !Hittable(m, 12, 3));
@@ -111,9 +112,9 @@ KT1_CASE("SILO-SPLIT", "07-078: a tactical missile split at its midpoint leaves 
 		KT1_CHECK_EQ(c.target, -1);
 	}
 	float x, z;
-	PositionAt(kids[0], 100, 0.0f, 10.0f, 8.0f, x, z);
+	PositionAt(kids[0], 100, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 400.0f && z == 0.0f);
-	PositionAt(kids[0], 163, 0.0f, 10.0f, 8.0f, x, z);
+	PositionAt(kids[0], 163, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 800.0f && z == 0.0f);
 }
 
@@ -191,13 +192,13 @@ KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0
 	m.launchFrame = 0; m.hitFrame = 200;
 	m.x = 8000;
 	float x, z;
-	PositionAt(m, 0, 4.2f, 10.0f, 8.0f, x, z);   // the straight line at launch and at the hit, weave or none
+	PositionAt(m, 0, 4.2f, 10.0f, 8.0f, Sin, x, z);   // the straight line at launch and at the hit, weave or none
 	KT1_CHECK(x == 0.0f && z == 0.0f);
-	PositionAt(m, 200, 4.2f, 10.0f, 8.0f, x, z);
+	PositionAt(m, 200, 4.2f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 8000.0f && z == 0.0f);
 	float widest = 0;
 	for (int32_t f = 1; f < 200; ++f) {
-		PositionAt(m, f, 4.2f, 10.0f, 8.0f, x, z);
+		PositionAt(m, f, 4.2f, 10.0f, 8.0f, Sin, x, z);
 		widest = std::max(widest, std::fabs(z));
 	}
 	KT1_CHECK(widest > 1.0f && widest <= 4.2f * 8.0f + 1e-3f);   // woven between, never past its amplitude in elmos
@@ -205,14 +206,37 @@ KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0
 	c.splitChild = true;
 	c.launchFrame = 100; c.hitFrame = 300;
 	c.sx = 400; c.x = 800;
-	PositionAt(c, 100, 0.0f, 10.0f, 8.0f, x, z);
+	PositionAt(c, 100, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 400.0f && z == 0.0f);
-	PositionAt(c, 300, 0.0f, 10.0f, 8.0f, x, z);
+	PositionAt(c, 300, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 800.0f && z == 0.0f);
 	widest = 0;
 	for (int32_t f = 101; f < 300; ++f) {
-		PositionAt(c, f, 0.0f, 10.0f, 8.0f, x, z);
+		PositionAt(c, f, 0.0f, 10.0f, 8.0f, Sin, x, z);
 		widest = std::max(widest, std::fabs(z));
 	}
 	KT1_CHECK(widest > 1.0f && widest <= 10.5f * 8.0f + 1e-3f);   // a child's decaying weave, with no zigMu of its own
+}
+
+KT1_CASE("SILO-LEAD", "07-018 review 2: Lead predicts the woven place at the meeting frame, not today's weave carried forward") {
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.def = 3;
+	m.launchFrame = 0; m.hitFrame = 200;
+	m.x = 8000;
+	Icpt i;
+	i.x = 4000; i.z = 3000; i.speed = 37;
+	float x, z;
+	Lead(m, i, 50, 0.0f, 50.0f, 8.0f, 10.0f, 4.2f, Sin, x, z);
+	int32_t found = -1;   // exactly PositionAt at some frame after now, the meeting frame Lead settled on
+	for (int32_t f = 50; f <= 200 && found < 0; ++f) {
+		float px, pz;
+		PositionAt(m, f, 4.2f, 10.0f, 8.0f, Sin, px, pz);
+		if (px == x && pz == z) found = f;
+	}
+	KT1_CHECK(found > 50);
+	Icpt at;
+	at.x = 8000; at.z = 0; at.speed = 50;   // an interceptor standing on the target: the meeting is the hit point itself
+	Lead(m, at, 50, 0.0f, 50.0f, 8.0f, 10.0f, 4.2f, Sin, x, z);
+	KT1_CHECK(x == 8000.0f && z == 0.0f);
 }
