@@ -1,8 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Core: who has priority between two units (03-023, the original's Unit::IsHigherPriorityThan). No engine
-// include: tested engine-free (Test/Move). The rules fire in the original's order; ComparePriority says which side
-// a rule separates (0: none, so the caller keeps its own tie test) and HigherPriority adds the entity id as the
-// original's last rule.
+// include: tested engine-free (Test/Move). The rules fire in the task's order (the formation slot order and distance
+// at rule 8, Moving at rule 9); ComparePriority says which side a rule separates (0: none, so the caller keeps its
+// own tie test) and HigherPriority adds the entity id as the original's last rule.
 
 #ifndef KT1_CORE_MOVE_PRIORITY_H
 #define KT1_CORE_MOVE_PRIORITY_H

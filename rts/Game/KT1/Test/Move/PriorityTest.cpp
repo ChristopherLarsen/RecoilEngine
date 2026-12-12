@@ -107,8 +107,9 @@ KT1_CASE("MOVE-PRIORITY-LINE", "the follower behind loses; a guard loses to the 
 	KT1_CHECK_EQ(ComparePriority(follower, leader), -1);
 	KT1_CHECK_EQ(ComparePriority(leader, follower), 1);
 
-	PriorityFacts guard = Unit(3, 0.0f, 0.0f, 1.0f, 0.0f);
-	PriorityFacts guarded = Unit(4, 10.0f, 0.0f, 1.0f, 0.0f);
+	// the guard stands in front of the guarded unit, so only rule 7 (not the in-line rule) can decide
+	PriorityFacts guard = Unit(3, 10.0f, 0.0f, 1.0f, 0.0f);
+	PriorityFacts guarded = Unit(4, 0.0f, 0.0f, 1.0f, 0.0f);
 	guard.guards = guarded.id;
 
 	KT1_CHECK_EQ(ComparePriority(guard, guarded), -1);

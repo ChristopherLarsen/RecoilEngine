@@ -92,6 +92,12 @@ bool Ends(int32_t cmd) {
 	}
 }
 float Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
+// 03-023: the move type's formation facts belong to the hold; a unit that leaves it (or is uncapped) forgets them
+void ClearFormationPriority(int32_t id) {
+	if (CUnit* u = Doors::Unit(id)) {
+		if (CSupComGroundMoveType* mover = dynamic_cast<CSupComGroundMoveType*>(u->moveType)) mover->SetFormationPriority(0, 0, 0, 0.0f);
+	}
+}
 // MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed): false for any move type but ground
 bool SetSpeed(CUnit& u, float speed) {
 	CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u.moveType);
@@ -282,6 +288,7 @@ void Formations::Uncap(int32_t unit, F::HoldRecord& m) {
 	}
 	if (m.capped && u != nullptr) SetSpeed(*u, InfoOf(*u).member.speed);
 	m.capped = m.capPending = false;
+	ClearFormationPriority(unit);
 }
 
 void Formations::EndHold(int32_t unit) {

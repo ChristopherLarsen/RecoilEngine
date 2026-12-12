@@ -240,6 +240,8 @@ private:
 	bool GoalCrowdIsObstacle() const override;
 	/// 03-023: one unit's priority facts (mt supplies the cached role, footprint and live formation, if it is one)
 	KT1::Core::Move::PriorityFacts PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const;
+	/// 03-023: recompute the cached role from the def (a load constructs through the null-owner bind, not this one's ctor body)
+	void RefreshPriorityRole();
 	float3 TrafficAim(const float3& aim, const float3& opos) const;   ///< PTH-002-E traffic rules (side by side, head-on)
 	float HalfSize() const { return 0.5f * std::max(footprintX, footprintZ); }
 	bool CrowdDetour(const float3& opos, float3& aim);   ///< PTH-008 v4 R3, R4c: round a crowd of standing units on the way

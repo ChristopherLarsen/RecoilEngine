@@ -448,6 +448,13 @@ void CSupComGroundMoveType::SetFormationPriority(int group, int lead, int order,
 	priorityDistance = distance;
 }
 
+// 03-023: the role cache is CR_IGNORED; a savegame load constructs through the null-owner bind, so the ctor body never ran
+void CSupComGroundMoveType::RefreshPriorityRole()
+{
+	if (owner != nullptr && owner->unitDef != nullptr)
+		priorityRole = PriorityRoleOf(owner->unitDef);
+}
+
 CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owner)
 {
 	// creg

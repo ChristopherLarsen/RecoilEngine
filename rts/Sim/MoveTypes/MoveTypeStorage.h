@@ -9,7 +9,7 @@
 // not include the move type headers. A change to a move type then recompiles only its own users, not every file that
 // includes Unit.h. MoveTypeFactory.cpp static_asserts that each move type fits; raise this when one outgrows it.
 // Sizes on 2026-11-29: CGroundMoveType 640, CSupComGroundMoveType 1096, CSupComAirMoveType 584 (alignment 8).
-static constexpr size_t MOVETYPE_BUFFER_BYTES = 1456;   // 03-068 + 03-121 + 03-119 grew CSupComGroundMoveType to 1448
+static constexpr size_t MOVETYPE_BUFFER_BYTES = 1472;   // 03-068 + 03-121 + 03-119 + 03-023 grew CSupComGroundMoveType to 1472
 static constexpr size_t MOVETYPE_BUFFER_ALIGN = 16;
 
 #endif
