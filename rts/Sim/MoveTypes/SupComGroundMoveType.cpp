@@ -3727,7 +3727,11 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
 	quadField.GetUnitsExact(q, gqPos, ((gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): GAPQ_REACH) * 3.0f + SQUARE_SIZE * 2.0f, false);
 
-	const CSupComGroundMoveType* ahead = nullptr;
+	// 03-023: the queue predecessor is chosen separately for the units this one outranks nobody (equal pair: the
+	// original keys) and for the higher-priority ones (the same keys, the arrival/position filter waived), then
+	// between the two by the GapDist ahead of this unit; one variable with two keys would depend on iteration order
+	const CSupComGroundMoveType* aheadEqual = nullptr;
+	const CSupComGroundMoveType* aheadHigher = nullptr;
 	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
 
 	for (const CUnit* u: *q.units) {
@@ -3760,12 +3764,26 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			if (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES)
 				continue;
 			if (priority < 0) {
-				if (ahead == nullptr || theirs < GapDist(ahead->owner->pos))
-					ahead = mt;
+				// the original key (the largest GapDist, the immediate predecessor), a unit ahead of this one
+				// before one still behind it
+				bool take = (aheadHigher == nullptr);
+
+				if (!take) {
+					const float heldDist = GapDist(aheadHigher->owner->pos);
+					const bool aheadOfMe = (theirs < mine);
+					const bool heldAhead = (heldDist < mine);
+
+					if (aheadOfMe != heldAhead)
+						take = aheadOfMe;
+					else
+						take = (theirs > heldDist);
+				}
+				if (take)
+					aheadHigher = mt;
 				continue;
 			}
-			if (ahead == nullptr || theirs > GapDist(ahead->owner->pos))
-				ahead = mt;
+			if (aheadEqual == nullptr || theirs > GapDist(aheadEqual->owner->pos))
+				aheadEqual = mt;
 			continue;
 		}
 		if (priority == 0 && (mt->gqFrame > gqFrame || (mt->gqFrame == gqFrame && u->id > owner->id)))
@@ -3773,12 +3791,48 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		if (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES)
 			continue;
 		if (priority < 0) {
-			if (ahead == nullptr || GapDist(u->pos) < GapDist(ahead->owner->pos))
-				ahead = mt;
+			// the original key (the latest queue frame), a unit ahead of this one before one still behind it
+			bool take = (aheadHigher == nullptr);
+
+			if (!take) {
+				const float mine = GapDist(pos);
+				const bool aheadOfMe = (GapDist(u->pos) < mine);
+				const bool heldAhead = (GapDist(aheadHigher->owner->pos) < mine);
+
+				if (aheadOfMe != heldAhead)
+					take = aheadOfMe;
+				else
+					take = (mt->gqFrame > aheadHigher->gqFrame || (mt->gqFrame == aheadHigher->gqFrame && u->id > aheadHigher->owner->id));
+			}
+			if (take)
+				aheadHigher = mt;
 			continue;
 		}
-		if (ahead == nullptr || mt->gqFrame > ahead->gqFrame || (mt->gqFrame == ahead->gqFrame && u->id > ahead->owner->id))
-			ahead = mt;
+		if (aheadEqual == nullptr || mt->gqFrame > aheadEqual->gqFrame || (mt->gqFrame == aheadEqual->gqFrame && u->id > aheadEqual->owner->id))
+			aheadEqual = mt;
+	}
+
+	// between the two predecessors: the nearer the GapDist ahead of this unit (a unit ahead of it before one
+	// behind it; among those ahead, the nearest is the largest GapDist), ties by the lower id: no iteration order
+	const CSupComGroundMoveType* ahead = aheadEqual;
+
+	if (aheadHigher != nullptr) {
+		if (ahead == nullptr) {
+			ahead = aheadHigher;
+		} else {
+			const float ownDist = GapDist(pos);
+			const float equalDist = GapDist(ahead->owner->pos);
+			const float higherDist = GapDist(aheadHigher->owner->pos);
+			const bool equalAhead = (equalDist < ownDist);
+			const bool higherAhead = (higherDist < ownDist);
+
+			if (equalAhead != higherAhead)
+				ahead = higherAhead ? aheadHigher : ahead;
+			else if (equalDist != higherDist)
+				ahead = (higherAhead ? (higherDist > equalDist) : (higherDist < equalDist)) ? aheadHigher : ahead;
+			else if (aheadHigher->owner->id < ahead->owner->id)
+				ahead = aheadHigher;
+		}
 	}
 
 	if (ahead == nullptr)
@@ -3857,13 +3911,15 @@ void CSupComGroundMoveType::UpdateCrossing()
 			continue;
 
 		// the second to arrive gives way (ties by unit id); once giving way it stays so. 03-023: a higher-priority
-		// unit keeps its line and a lower one gives way; only an equal pair keeps the arrival/id test
+		// unit keeps its line and a lower one gives way; only an equal pair keeps the arrival/id test. The held
+		// give-way beats a positive priority: yielding slows this unit under the Moving test's speed threshold, so
+		// rule 9 would otherwise hand it the priority mid-crossing and release the yield it is held by
 		const float mine = room / maxSpeed;
 		const float theirs = (b - need) / mt->maxSpeed;
 
 		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
 
-		if (priority > 0)
+		if (priority > 0 && held != u->id)
 			continue;
 		if (priority == 0 && held != u->id && (mine < theirs - 0.5f || (math::fabs(mine - theirs) <= 0.5f && owner->id < u->id)))
 			continue;
