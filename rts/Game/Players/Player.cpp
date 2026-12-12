@@ -74,11 +74,14 @@ void CPlayer::SetControlledTeams()
 		return;
 	}
 
-	if (spectator)
+	// KT1 hook (recheck 01-019): a defeated player (spectating, its army dead) may still rejoin by a hand-over below
+	const bool defeated = spectator && team >= 0 && team < teamHandler.ActiveTeams() && teamHandler.Team(team)->isDead;
+	if (spectator && !defeated)
 		return;
 
 	// my team
-	controlledTeams.insert(team);
+	if (!spectator)
+		controlledTeams.insert(team);
 
 	// KT1 hook (recheck 01-019): allies of a disconnected army hold real control of it (army_control union_on_disconnect)
 	for (int t = 0; t < teamHandler.ActiveTeams(); t++) {

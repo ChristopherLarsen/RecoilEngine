@@ -223,6 +223,11 @@ void RelationsApi::Disconnected(int32_t team) {
 	CPlayer::UpdateControlledTeams();   // recheck 01-019: the hand-over is real control, not only a focus flag
 }
 
+bool RelationsApi::IsDisconnected(int32_t team) {
+	const Relations* r = Relations::Find();
+	return r != nullptr && r->state.disconnected.count(team) > 0;
+}
+
 bool RelationsApi::Controls(int32_t team, int32_t owner) {
 	const Relations* r = Relations::Find();
 	return r != nullptr && team != owner && Relations::Allied(team, owner) && r->state.HandedOver(owner);

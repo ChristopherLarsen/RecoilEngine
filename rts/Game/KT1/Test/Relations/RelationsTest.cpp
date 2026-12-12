@@ -68,6 +68,14 @@ KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed ov
 	KT1_CHECK(!s.HandedOver(1));
 }
 
+KT1_CASE("RELATIONS-TAKEOVER", "recheck 01-019: a connected ally takes over an abandoned army, a defeated one too; never itself, an enemy or an abandoned ally") {
+	KT1_CHECK(State::TakesOver(1, 0, true, true, false));    // defeat is no input: a defeated, connected ally qualifies
+	KT1_CHECK(!State::TakesOver(1, 0, false, true, false));  // gone
+	KT1_CHECK(!State::TakesOver(1, 1, true, true, false));   // itself
+	KT1_CHECK(!State::TakesOver(1, 2, true, false, false));  // not allied both ways
+	KT1_CHECK(!State::TakesOver(1, 3, true, true, true));    // abandoned itself
+}
+
 KT1_CASE("RELATIONS-NEUTRAL", "15-003: a neutral pair holds both ways and clears both ways; an army is never neutral to itself") {
 	State s;
 	KT1_CHECK(!s.Neutral(0, 1));
