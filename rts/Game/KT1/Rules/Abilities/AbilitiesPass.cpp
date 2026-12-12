@@ -109,7 +109,7 @@ void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the la
 void Abilities::RunPass(const std::string& name, int frame) {
 	ScopedTimer t(hashString("KT1::Abilities"));
 	if (name == SPECIAL) Frame(frame);
-	if (name == UPGRADES) UpgradesFrame(frame, fixed);
+	if (name == UPGRADES) { UpgradesFrame(frame, fixed); AurasFrame(frame); }
 	Flush();
 }
 

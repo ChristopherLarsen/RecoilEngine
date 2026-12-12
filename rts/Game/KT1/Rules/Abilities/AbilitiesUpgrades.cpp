@@ -7,7 +7,10 @@
 #include <set>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Map/Ground.h"
@@ -17,6 +20,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -121,6 +125,8 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		return;
 	}
 	const AB::Effects e = AB::EffectsOf(state, s);
+	const int32_t pulse = state.extraRoles[AB::PULSE];   // 13-094: the stun pulse runs in TimedRules
+	TimedRules::SetPulse(id, pulse != 0 && s.installed.count(pulse) != 0);
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
 	const float delta = e.healthAdd - s.bonusHealth;   // R1: maximum and current health move by the same amount
@@ -409,6 +415,50 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		if (s.task && (cmd == 0 || tag != s.task->tag)) Cancel(f, id, s);
 		if (cmd != 0 && !s.task) Begin(f, id, s, cmd, tag, params.data());
 		if (s.task && !paused) StepTask(id, s, fixed);
+	}
+}
+
+// 13-049 / 13-010: a fitted regen aura buffs allied mobile units near the command unit every period (REPLACE: a new
+// pulse restarts the buff); a buff raises max health by its share (no fill) and heals each frame until it ends
+void Abilities::AurasFrame(int32_t f) {
+	const auto setMax = [](CUnit& u, float delta) {
+		u.maxHealth = std::max(0.1f, u.maxHealth + delta);   // KT1 lint: allow direct-write the rule has no check mode
+		if (u.health > u.maxHealth) Doors::Health(u, u.maxHealth);
+	};
+	if (f % AB::AURA_PERIOD_FRAMES == 0) {
+		for (const auto& [id, s] : state.units) {
+			if (s.other) continue;
+			const int32_t adv = state.extraRoles[AB::AURA_ADV], base = state.extraRoles[AB::AURA];
+			const AB::RegenFieldDef* d = adv != 0 && s.installed.count(adv) != 0 ? &AB::ADVANCED_REGEN_AURA
+				: base != 0 && s.installed.count(base) != 0 ? &AB::REGEN_AURA : nullptr;   // the advanced one wins
+			const CUnit* src = d != nullptr ? Doors::Living(id) : nullptr;
+			if (src == nullptr || src->beingBuilt) continue;
+			std::vector<int32_t> near = Doors::InSphere(src->pos.x, src->pos.y, src->pos.z, d->radius);
+			std::sort(near.begin(), near.end());   // DESIGN: a fixed order
+			for (const int32_t t : near) {
+				CUnit* u = Doors::Unit(t);
+				if (t == id || u == nullptr || u->isDead || u->beingBuilt || !teamHandler.AlliedTeams(src->team, u->team)) continue;
+				if (u->unitDef->IsImmobileUnit()) continue;   // PARITY: mobile units only
+				const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
+				const AB::Tech tech = AB::TechOfTier(tier, state.units.count(t) != 0);   // DESIGN: a command unit takes the SCU ceiling (OUTBOX)
+				AB::AuraBuff& b = state.auras[t];
+				setMax(*u, AB::AuraHealthDelta(u->maxHealth, b.added, d->healthMult));
+				b.regen = AB::RegenFromField(*d, u->maxHealth - b.added, tech);
+				b.until = f + AB::AURA_BUFF_FRAMES;
+			}
+		}
+	}
+	for (auto it = state.auras.begin(); it != state.auras.end(); ) {
+		CUnit* u = Doors::Unit(it->first);
+		if (u == nullptr || u->isDead) { it = state.auras.erase(it); continue; }
+		if (f >= it->second.until) {   // the buff ends: its max health goes
+			setMax(*u, AB::AuraHealthDelta(u->maxHealth, it->second.added, 1.0f));
+			it = state.auras.erase(it);
+			continue;
+		}
+		const float hp = AB::AuraHealed(u->health, u->maxHealth, it->second.regen, static_cast<float>(GAME_SPEED));
+		if (hp != u->health) Doors::Health(*u, hp);
+		++it;
 	}
 }
 

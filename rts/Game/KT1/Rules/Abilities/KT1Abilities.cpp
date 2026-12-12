@@ -59,8 +59,11 @@ void Abilities::Save(Core::Registry::Writer& w) const {
 }
 bool Abilities::Load(Core::Registry::Reader& r, uint32_t version) {
 	Core::Registry::WalkIn a(r);
+	state.auras.clear();   // the older formats keep no aura buffs; their extra roles stay this run's config
 	if (version == AB::SAVE_VERSION) {
 		a(state);
+	} else if (version == AB::LEGACY_V5) {   // a train 27 save: no extra roles, no aura buffs
+		state.WalkV5(a);
 	} else if (version == AB::LEGACY_V4) {   // a train 23 stack save: the stations walked in their old order
 		std::map<int32_t, AB::StationV4> stations;
 		state.WalkV4(a, stations);

@@ -239,7 +239,7 @@ public:
 		if (!Driven()) return;
 		const TimedContext cx = Cx();
 		if (name == STUN_PASS) RunDue(state, cx, gs->frameNum, world);
-		else if (name == CRUSH_PASS) { RunCrush(state, cx, gs->frameNum, world); RunFootfall(state, cx, gs->frameNum, world); RunTreadCrush(state, cx, gs->frameNum, world); }
+		else if (name == CRUSH_PASS) { RunCrush(state, cx, gs->frameNum, world); RunFootfall(state, cx, gs->frameNum, world); RunTreadCrush(state, cx, gs->frameNum, world); RunPulses(state, cx, gs->frameNum, world); }
 	}
 	TimedRulesRule() : Rule({NAME, 1, true, "cmb_stun; cmb_charge; cmb_crush", true, false, false, Core::Registry::Persist::Saved}) {}
 
@@ -247,6 +247,7 @@ public:
 	bool Live() const override { return Enabled(); }
 	bool OnChargeFire(int32_t u, int32_t n) override { return ChargeFire(state, Cx(), u, n, gs->frameNum, world); }
 	void OnChargeWind(int32_t u, int32_t n, float progress) override { ChargeWind(state, Cx(), u, n, progress, gs->frameNum, world); }
+	void OnSetPulse(int32_t u, bool on) override { Core::TimedRules::SetPulse(state, u, on); }
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
@@ -347,12 +348,12 @@ public:
 		world.L = nullptr;
 		world.handle = 0;
 		world.energyRequest = world.look = LUA_NOREF;
-		if (version != SAVE_VERSION) return false;
+		if (version != SAVE_VERSION && version != Core::TimedRules::LEGACY_VERSION) return false;   // 3: before the stun pulse
 		TimedHooks h;
 		if (!LoadHooks(h, in)) return false;
 		lua_State* L = nullptr;
 		if (h.handle != 0 && (L = KT1::TimedRules::SyncedLua(h.handle)) == nullptr) return false;   // the Lua that made the refs is gone
-		if (!Core::TimedRules::Load(state, Cx(), in)) return false;
+		if (!Core::TimedRules::Load(state, Cx(), in, version)) return false;
 		driven = h.driven;
 		world.L = L;
 		world.handle = h.handle;
@@ -461,6 +462,10 @@ private:
 			chargeDefs += 1;
 		}
 		ClassId("anything");                   // "anything" and "any" pass every unit (cmb_stun Passes)
+		defs.pulse = {};                       // PARITY:G0-CMD 13-094: the stun pulse takes mobile land units, never giants or commanders
+		defs.pulse.allow = {ClassId("roamer")};
+		defs.pulse.deny = {ClassId("megaunit"), ClassId("chief")};
+		defs.pulseConfig = {};
 	}
 
 	TimedContext Cx() const { return {defs, params}; }
@@ -492,6 +497,7 @@ private:
 			RunCrush(state, cx, c.frame, world);
 			RunFootfall(state, cx, c.frame, world);
 			RunTreadCrush(state, cx, c.frame, world);
+			RunPulses(state, cx, c.frame, world);
 			RunCharges(state, cx, c.frame, world);
 		});
 	}
@@ -513,7 +519,7 @@ private:
 		const std::string pass = luaL_checkstring(L, 1);
 		const TimedContext cx = r->Cx();
 		if (pass == "stun") RunDue(r->state, cx, gs->frameNum, r->world);
-		else if (pass == "crush") { RunCrush(r->state, cx, gs->frameNum, r->world); RunFootfall(r->state, cx, gs->frameNum, r->world); RunTreadCrush(r->state, cx, gs->frameNum, r->world); }
+		else if (pass == "crush") { RunCrush(r->state, cx, gs->frameNum, r->world); RunFootfall(r->state, cx, gs->frameNum, r->world); RunTreadCrush(r->state, cx, gs->frameNum, r->world); RunPulses(r->state, cx, gs->frameNum, r->world); }
 		else if (pass == "charge") RunCharges(r->state, cx, gs->frameNum, r->world);
 		else luaL_error(L, "Spring.KT1.TimedRules.Run: no pass %s", pass.c_str());
 		return 0;

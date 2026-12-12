@@ -102,6 +102,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 	for (size_t i = 0; i < v.roles.size(); ++i) v.roles[i] = roles.GetInt(static_cast<int>(i) + 1, 0);
 	v.drone = KindAt(t, "drone");
 	state.values = v;
+	for (size_t i = 0; i < state.extraRoles.size(); ++i) state.extraRoles[i] = roles.GetInt(static_cast<int>(AB::ROLES + i) + 1, 0);   // save 6: after TORP
 	state.names.clear();
 	state.sets.clear();
 	tips.clear();

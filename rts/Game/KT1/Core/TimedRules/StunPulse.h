@@ -1,59 +1,45 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 TimedRules core, port 13-094: a stun pulse that spreads outward in rings, one ring per step. Nearer rings stun
-// longer; a unit stunned by a pulse is protected from further pulses until the weapon has reloaded. Engine-free.
+// KT1 TimedRules core, port 13-094: a command unit's stun pulse. It fires when an eligible enemy is near and the pulse
+// has reloaded, then grows outward in slices; each slice covers everything within its radius, nearer slices stun
+// longer, and a unit a pulse stunned is protected from further slices until the pulse's protection ends. Engine-free.
 
 #ifndef KT1_CORE_TIMEDRULES_STUNPULSE_H
 #define KT1_CORE_TIMEDRULES_STUNPULSE_H
 
+#include <cmath>
 #include <cstdint>
-#include <vector>
 
 namespace KT1::Core::TimedRules {
 
 struct StunPulseConfig {
-	float radius = 22.0f;        // PLACEHOLDER: elmos the last ring reaches (no released value; 13-094 open)
-	int steps = 5;               // PLACEHOLDER: rings, one per sim step
-	float nearSeconds = 3.5f;    // PLACEHOLDER: stun of the first ring
-	float farSeconds = 1.5f;     // PLACEHOLDER: stun of the last ring
-	int32_t reloadFrames = 80;   // PLACEHOLDER: the weapon's reload; protection lasts this long after a stun
+	int slices = 10;               // PARITY:G0-CMD StunPulse: 10 slices
+	float sliceRadius = 3.5f;      // PARITY:G0-CMD 3.5 elmos per slice (35 at the last)
+	float baseSeconds = 3.5f;      // PARITY:G0-CMD stun of the first slice, scaled down by slice
+	float extraSeconds = 0.1f;     // PARITY:G0-CMD added to every slice's stun
+	int32_t sliceFrames = 5;       // PLACEHOLDER: the original steps a slice every 4.5 ticks; we round up (OUTBOX)
+	int32_t protectFrames = 50;    // PARITY:G0-CMD a stunned unit is spared for 5 s
+	int32_t reloadFrames = 50;     // PARITY:G0-CMD the pulse reloads in 5 s
 };
 
-struct PulseTarget {
-	float distance = 0;                // from the pulse's centre, elmos
-	int32_t protectedUntil = -1;       // frame; a pulse stuns it only after this
-};
+// the radius slice `i` (1..slices) covers, from the centre
+inline float SliceRadius(const StunPulseConfig& c, int i) { return c.sliceRadius * static_cast<float>(i); }
+inline float PulseReach(const StunPulseConfig& c) { return SliceRadius(c, c.slices); }
 
-struct PulseHit { int index; float seconds; };
-
-// The ring a pulse reaches on its step (1..steps): (step-1, step] * radius/steps, the first ring from 0 inclusive.
-inline bool InRing(const StunPulseConfig& c, int step, float distance)
+// the stun of slice `i`: baseSeconds * (slices - i + 1) / slices + extraSeconds
+inline float SliceSeconds(const StunPulseConfig& c, int i)
 {
-	if (c.steps <= 0 || step < 1 || step > c.steps) return false;
-	const float w = c.radius / static_cast<float>(c.steps);
-	const float lo = w * static_cast<float>(step - 1), hi = w * static_cast<float>(step);
-	return (step == 1 ? distance >= 0.0f : distance > lo) && distance <= hi;
+	if (c.slices <= 0) return c.extraSeconds;
+	return c.baseSeconds * static_cast<float>(c.slices - i + 1) / static_cast<float>(c.slices) + c.extraSeconds;
 }
 
-// The stun of a ring: nearSeconds on the first, farSeconds on the last, linear between.
-inline float RingSeconds(const StunPulseConfig& c, int step)
-{
-	if (c.steps <= 1) return c.nearSeconds;
-	const float t = static_cast<float>(step - 1) / static_cast<float>(c.steps - 1);
-	return c.nearSeconds + (c.farSeconds - c.nearSeconds) * t;
-}
+// the frame slice `i` runs on, slice 1 on the firing frame
+inline int32_t SliceFrame(const StunPulseConfig& c, int32_t fired, int i) { return fired + c.sliceFrames * (i - 1); }
 
-// One step of the pulse at frame `now`: the targets it stuns, each then protected until now + reloadFrames.
-inline std::vector<PulseHit> StunPulseStep(const StunPulseConfig& c, int step, int32_t now, std::vector<PulseTarget>& targets)
+// whether slice `i` stuns a unit `dist2` (squared) away that is protected until `protectedUntil`
+inline bool SliceHits(const StunPulseConfig& c, int i, float dist2, int32_t now, int32_t protectedUntil)
 {
-	std::vector<PulseHit> hits;
-	const float s = RingSeconds(c, step);
-	for (int i = 0; i < static_cast<int>(targets.size()); ++i) {
-		PulseTarget& t = targets[i];
-		if (!InRing(c, step, t.distance) || now < t.protectedUntil) continue;
-		t.protectedUntil = now + c.reloadFrames;
-		hits.push_back({i, s});
-	}
-	return hits;
+	const float r = SliceRadius(c, i);
+	return i >= 1 && i <= c.slices && dist2 <= r * r && now >= protectedUntil;
 }
 
 } // namespace KT1::Core::TimedRules

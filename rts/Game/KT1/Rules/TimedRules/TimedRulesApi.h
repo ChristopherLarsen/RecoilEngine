@@ -28,6 +28,7 @@ void ChargeGrant(int32_t unit, int32_t weapon, float want, float share);   // th
 
 bool Stunned(int32_t unit);
 void SetStunEnabled(int32_t unit, bool on);   // REQ CMB-023 R6: the unit's enabling upgrade
+void SetPulse(int32_t unit, bool on);         // port 13-094: the stun pulse upgrade fitted or removed
 
 // rows of data/kt1/timedrules.json. A system that adds an effect registers it at game setup, then arms rows on units;
 // the effect is called at the start and at the end.
@@ -46,6 +47,7 @@ struct Answers {
 	virtual bool Live() const = 0;                                   // switched on, not check
 	virtual bool OnChargeFire(int32_t unit, int32_t weapon) = 0;
 	virtual void OnChargeWind(int32_t unit, int32_t weapon, float progress) = 0;
+	virtual void OnSetPulse(int32_t, bool) {}
 };
 void Provide(Answers* answers);
 } // namespace Detail

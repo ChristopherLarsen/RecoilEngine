@@ -4,7 +4,8 @@
 // Kept (TimedState): the unit limit and the row ids (both checked: the save's slots are by row), every unit in the
 // dense index in slot order with its row slots (state, due), its charge slots (used, started, charging, drawn,
 // pending, sent, weapon def) and stunEnabled (a slot or charge slot at its blank value is written as a bit only);
-// crushers, charging, footfallers and treadCrushers; the footfallers' last positions, travel and side and the
+// crushers, charging, footfallers and treadCrushers; the stun pulse (save 4): pulsers, the ready and protected steps
+// of the units that have one, and the growing pulses; the footfallers' last positions, travel and side and the
 // tread crushers' due steps are not kept (RunFootfall and RunTreadCrush reseed them); the due wheel's last taken
 // step; lookStep and lookCount; stunLog, shotLog and keepShots.
 // The due wheel's entries are not written: every live row slot (state not 0) has its own entry at max(due, last
@@ -25,7 +26,9 @@
 
 namespace KT1::Core::TimedRules {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list; 3: the treadCrushers list)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: bump when what TimedSave writes changes (2: the footfallers list; 3: the treadCrushers list;
+                                       // 4: the stun pulse)
+constexpr uint32_t LEGACY_VERSION = 3; // DESIGN: still loaded (no stun pulse)
 
 // the rule's part: what the glue Lua handed once (Spring.KT1.TimedRules.Drive and Hooks)
 struct TimedHooks {
@@ -41,7 +44,7 @@ bool LoadHooks(TimedHooks& hooks, Registry::Reader& in);
 void Save(const TimedState& state, Registry::Writer& out);
 // false (refused) on another unit limit or row list, a bad id, a charge slot whose weapon def this run has not charged,
 // or a cut chunk. Whatever was in `state` before is gone either way.
-bool Load(TimedState& state, const TimedContext& context, Registry::Reader& in);
+bool Load(TimedState& state, const TimedContext& context, Registry::Reader& in, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::TimedRules
 

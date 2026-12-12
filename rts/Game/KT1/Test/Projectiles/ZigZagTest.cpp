@@ -34,7 +34,7 @@ public:
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	float Radius(int32_t) override { return 8; }
 	float Heading(int32_t) override { return 0; }
-	void SizeBox(int32_t, float& x, float& z) override { x = 20; z = 40; }
+	void UnitBox(int32_t, float& sx, float& sy, float& sz, float& cy, float& cz) override { sx = 20; sy = 20; sz = 40; cy = 0; cz = 0; }   // DESIGN fixture (was SizeBox)
 	bool Passable(int32_t) override { return true; }
 	void UnitsInCylinder(float, float, float, std::vector<int32_t>& out) override { out.clear(); for (const auto& kv : units) out.push_back(kv.first); }
 	bool Collides(int32_t u) override { return units[u].collides; }
