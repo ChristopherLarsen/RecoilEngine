@@ -109,6 +109,7 @@ struct DefFacts {
 	float shieldMax = 0.0f;        // customParams.shd_max_health
 	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
 	float fuelLow = 0.0f;          // customParams.spc_fuel_low_fraction or 0.19
+	bool hideBars = false;         // customParams.hud_hide_bars (recheck 02-007: this unit never shows a life bar)
 	bool massStore = false;        // customParams.eco_code names a storage building
 	bool energyStore = false;
 };
@@ -258,6 +259,7 @@ private:
 			std::string_view s;
 			if (view.UnitDefParam(id, "shd_max_health", s)) ParseNumber(s, d.shieldMax);
 			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
+			d.hideBars = view.UnitDefParam(id, "hud_hide_bars", s) && s == "1";
 			if (view.UnitDefParam(id, "eco_code", s)) {
 				d.massStore = s.find("MSTOR") != std::string_view::npos;
 				d.energyStore = s.find("ESTOR") != std::string_view::npos;
@@ -324,6 +326,7 @@ private:
 			if (u.allied && view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
 				u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
 			const DefFacts* d = DefOf(st.defId);
+			if (d != nullptr && d->hideBars) return;   // recheck 02-007: a def that hides its bars
 			if (d != nullptr && d->shieldMax > 0.0f && view.UnitRulesParam(id, "shield_health", v)) {
 				u.hasShield = true;
 				float upV = 0.0f;
