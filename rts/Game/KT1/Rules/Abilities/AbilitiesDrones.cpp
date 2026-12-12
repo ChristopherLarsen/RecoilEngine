@@ -22,7 +22,7 @@ namespace AB = Core::Abilities;
 
 namespace {
 constexpr float ORBIT = 40;          // DESIGN (spc_abilities.lua DRONE_ORBIT): elmos from the job the drones keep
-constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, WALKING = 0.01f, STOP_AT = 0.8f, REACH_MU = 3;   // DESIGN (spc_abilities.lua)
+constexpr float NEAR = 8, TURN = 0.5f, SLACK = 64, WALKING = 0.01f, STOP_AT = 0.84f, REACH_MU = 3.15f;   // DESIGN (spc_abilities.lua; 10-005 near: 0.8 and 3)
 constexpr float OUT_X = 20, OUT_Y = 30;   // DESIGN (spc_abilities.lua SpawnCmdDrone), elmos. KT1 lint: allow frame-literal a distance
 constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
@@ -384,8 +384,11 @@ int32_t Abilities::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector
 		return 1;
 	}
 	if (cmd != SACRIFICE) return 0;
+	const AB::Def& d = state.Of(def);
 	const CUnit* site = p.empty() ? nullptr : Doors::Unit(static_cast<int32_t>(p[0]));
-	if (!state.Of(def).shareM || site == nullptr || site == u || site->allyteam != u->allyteam) return REFUSE;
+	if (!d.shareM || !d.shareE) return REFUSE;   // SPC-007 v2: both shares, or the donor dies for nothing
+	if (site == nullptr || site == u || site->allyteam != u->allyteam) return REFUSE;
+	if (site->unitDef->IsAirUnit()) return REFUSE;   // the original aborts a recipient on the air layer
 	return Building(site) ? 0 : REFUSE;   // a site under construction only
 }
 
