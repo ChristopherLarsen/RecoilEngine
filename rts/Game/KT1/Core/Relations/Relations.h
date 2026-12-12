@@ -82,6 +82,7 @@ struct State {
 	bool Neutral(int32_t a, int32_t b) const;                     // 15-003: neither army takes the other as a target
 	void SetNeutral(int32_t a, int32_t b, bool on);               // both ways; a == b: nothing
 	const char* MayOrder(int32_t issuer, int32_t owner) const;    // of an ally: nullptr: yes, else why not
+	bool HandedOver(int32_t owner) const;                        // its allies hold real control of it (union_on_disconnect, owner disconnected)
 	bool Ping(int32_t team, int32_t frame);                       // false: too soon
 	bool LaunchPing(int32_t team, float x, float z, int32_t frame);   // false: merged
 	int32_t AddMarker(int32_t team, float x, float z, const std::string& name);   // 0: at the cap

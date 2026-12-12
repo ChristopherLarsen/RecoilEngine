@@ -58,6 +58,16 @@ KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
 	KT1_CHECK(s.MayOrder(0, 1) == nullptr && s.MayOrder(0, 2) != nullptr);
 }
 
+KT1_CASE("RELATIONS-HANDOVER", "recheck 01-019: a disconnected army is handed over only under union_on_disconnect, and only while disconnected") {
+	State s;
+	s.disconnected.insert(1);
+	KT1_CHECK(!s.HandedOver(1));
+	s.control = "union_on_disconnect";
+	KT1_CHECK(s.HandedOver(1) && !s.HandedOver(2));
+	s.disconnected.erase(1);
+	KT1_CHECK(!s.HandedOver(1));
+}
+
 KT1_CASE("RELATIONS-NEUTRAL", "15-003: a neutral pair holds both ways and clears both ways; an army is never neutral to itself") {
 	State s;
 	KT1_CHECK(!s.Neutral(0, 1));

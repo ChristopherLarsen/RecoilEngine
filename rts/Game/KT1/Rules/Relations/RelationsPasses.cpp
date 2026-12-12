@@ -10,6 +10,7 @@
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
+#include "Game/Players/Player.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -216,7 +217,15 @@ void RelationsApi::Removing(int32_t team) {
 }
 
 void RelationsApi::Disconnected(int32_t team) {
-	if (Relations* r = Relations::Find()) r->state.disconnected.insert(team);
+	Relations* r = Relations::Find();
+	if (r == nullptr) return;
+	r->state.disconnected.insert(team);
+	CPlayer::UpdateControlledTeams();   // recheck 01-019: the hand-over is real control, not only a focus flag
+}
+
+bool RelationsApi::Controls(int32_t team, int32_t owner) {
+	const Relations* r = Relations::Find();
+	return r != nullptr && team != owner && Relations::Allied(team, owner) && r->state.HandedOver(owner);
 }
 
 void RelationsApi::Defeated(int32_t team, int32_t f) {

@@ -5,6 +5,7 @@
 
 #include "Player.h"
 #include "Game/SupComLocalView.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "PlayerHandler.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -78,6 +79,12 @@ void CPlayer::SetControlledTeams()
 
 	// my team
 	controlledTeams.insert(team);
+
+	// KT1 hook (recheck 01-019): allies of a disconnected army hold real control of it (army_control union_on_disconnect)
+	for (int t = 0; t < teamHandler.ActiveTeams(); t++) {
+		if (KT1::RelationsApi::Controls(team, t))
+			controlledTeams.insert(t);
+	}
 }
 
 
