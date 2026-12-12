@@ -57,6 +57,7 @@ protected:
 		}};
 	}
 	void Taken() override {
+		all = false;
 		narrow.reset();
 		key.reset();
 		since = EVERY;
@@ -104,6 +105,7 @@ protected:
 
 private:
 	struct Tile { std::vector<int> units; int def = 0; };
+	bool all = false;                     // UI-T9: every kind shown, not the first TILES
 
 	static std::vector<int> Selection() {
 		auto out = M::Selection();
@@ -156,7 +158,7 @@ private:
 			if (i < Shown()) HudKit::Text(Id("ss-n", i), std::to_string(tiles[i].units.size()));
 		}
 	}
-	size_t Shown() const { return std::min(tiles.size(), static_cast<size_t>(TILES)); }
+	size_t Shown() const { return all ? tiles.size() : std::min(tiles.size(), static_cast<size_t>(TILES)); }   // UI-T9: all: the "+N" opened the rest
 	static std::string Face(const Tile& t) {
 		std::string rml = t.units.size() == 1 ? HudIcons::OfUnit(t.units[0], FACE_PX) : HudIcons::Lexicon(t.def, FACE_PX);
 		if (rml.empty() && t.def != 0) rml = HudIcons::Image(t.def, "class=\"face\"");
@@ -175,13 +177,15 @@ private:
 				+ Fmt("<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp%d\"></div></div><div class=\"ss-bar sh\" id=\"ss-shw%d\">"
 					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div><div class=\"ss-nm\">%s</div></div>", n, n, n, title.c_str());
 		}
-		if (tiles.size() > Shown()) rml += Fmt("<div class=\"ss-more\">+%d</div>", static_cast<int>(tiles.size() - Shown()));
+		if (tiles.size() > static_cast<size_t>(TILES)) rml += all ? std::string("<div class=\"ss-more\" id=\"ss-more\">less</div>")
+			: Fmt("<div class=\"ss-more\" id=\"ss-more\">+%d</div>", static_cast<int>(tiles.size() - Shown()));
 		rml += "</div><div class=\"ss-sum\" id=\"ss-sum\"></div>";
 		// Save template (owner 2026-10-30, docs/ui/build-bar/PLAN.md 0): at the strip's right end while the selection makes a template
 		if (canSave) rml += "<div class=\"ss-tplrow\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
 		auto* strip = HudKit::El("selstrip");
 		if (strip == nullptr) return;
 		strip->SetInnerRML(rml);
+		if (tiles.size() > static_cast<size_t>(TILES)) OnClick("ss-more", [this] { all = !all; Render(); });   // UI-T9
 		if (canSave) OnClick("ss-tpl", [this] { Call("WG.hudTemplates.Save"); });   // it checks the selection itself
 		for (size_t i = 0; i < Shown(); ++i)
 			On(Id("ss-t", i), "mousedown", [this, i](const Rml::Dictionary& event) {
