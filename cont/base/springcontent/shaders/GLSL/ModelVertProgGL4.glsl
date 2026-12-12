@@ -385,7 +385,7 @@ void main(void)
 	teamCol.a = teamColorAlpha;
 
 	uvCoord = uv;
-	{ if (kt1Uni[instData.y].v[1].x > 0.5) uvCoord.xy += kt1Uni[instData.y].v[0].zw; } // KT1 hook: texture scroller (ANM-001 v4: slots 0..3, the end lane; slot 4 on)
+	{ if (kt1Uni[instData.y].v[5].x > 0.5) uvCoord.xy += kt1Uni[instData.y].v[4].zw; } // KT1 hook: texture scroller (ANM-001 v4: userDefined[0..3] is v[4], the end lane; slot 4, v[5].x, on)
 
 	shadowVertexPos = shadowView * worldPos;
 	shadowVertexPos.xy += vec2(0.5);  //no need for shadowParams anymore

@@ -43,7 +43,7 @@ KT1_CASE("UNITSCRIPT-08", "ping-pong: tick one snaps to ping, the pong after the
 
 KT1_CASE("UNITSCRIPT-09", "motion: a heading-only change does not scroll, forward motion scrolls both treads; none freezes") {
 	ScrollerDef d; d.mode = ScrollMode::Thread; d.mult = 0.5f;
-	KT1_CHECK(Near(d.side, 1.05f));
+	KT1_CHECK(Near(d.side, 1.05f) && Near(ScrollerDef().mult, 0.21f));
 	ScrollerTrack t;
 	Step(d, t, {0, 0, 0}, 0);          // seeds the previous position
 	Step(d, t, {0, 0, 1.0f}, 1);       // heading only: no scroll
