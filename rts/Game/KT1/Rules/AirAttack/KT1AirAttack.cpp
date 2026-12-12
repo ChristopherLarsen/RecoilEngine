@@ -96,6 +96,8 @@ void AirAttack::CircleDestroyed(int32_t id) {
 }
 
 void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
+	const auto d = state.circleDefs.find(g.unitDef->id);
+	if (d == state.circleDefs.end() || d->second.range <= 0) return;   // MOV-016 v10: a builder with no weapon does not re-acquire
 	const CCommandQueue& q = Doors::Queue(g);
 	if (!q.empty()) {                  // the player's own orders go first
 		const Command& o = q.front();
@@ -105,8 +107,7 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
 	CUnit* e = CGameHelper::GetClosestEnemyUnit(&g, g.pos, static_cast<float>(g.losRadius), g.allyteam);
 	if (e == nullptr || !Grounded(*e)) return;
 	Doors::Order(g, CMD_ATTACK, {static_cast<float>(e->id)});
-	const auto d = state.circleDefs.find(g.unitDef->id);
-	if (d == state.circleDefs.end() || d->second.reacquire == 0 || s.diedAt == AA::NONE) return;
+	if (d->second.reacquire == 0 || s.diedAt == AA::NONE) return;
 	s.holdTarget = e->id;              // MOV-016 R9: no weapon is ready before the delay is over
 	s.holdUntil = s.diedAt + d->second.reacquire;
 	for (CWeapon* w : g.weapons) if (w->reloadStatus < s.holdUntil) w->reloadStatus = s.holdUntil;
@@ -144,7 +145,8 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& cen
 void AirAttack::StopTurn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t f) {
 	if (s.ownGoal) SetMove(u, "supcomLuaAttackGoal", false);
 	if (s.target != AA::NONE) {
-		if (Doors::Living(s.target) == nullptr) s.nextAfter = f;   // the order went with the dying target
+		// MOV-016 v10: only a dead attack target re-acquires; a dead build or repair focus just ends the circle
+		if (s.mode == static_cast<int32_t>(AA::CircleMode::Attack) && Doors::Living(s.target) == nullptr) s.nextAfter = f;
 		SetMove(u, "wantedHeight", u.unitDef->wantedHeight);
 	}
 	s.target = AA::NONE;
