@@ -2373,7 +2373,7 @@ int LuaSyncedCtrl::SetUnitHealth(lua_State* L)
 		return 0;
 
 	if (lua_isnumber(L, 2)) {
-		unit->health = std::min(unit->maxHealth, lua_tofloat(L, 2));
+		unit->health = std::clamp(lua_tofloat(L, 2), 0.0f, unit->maxHealth);
 	} else if (lua_istable(L, 2)) {
 		constexpr int tableIdx = 2;
 
@@ -2383,7 +2383,7 @@ int LuaSyncedCtrl::SetUnitHealth(lua_State* L)
 
 			switch (hashString(lua_tolstring(L, LUA_TABLE_KEY_INDEX, nullptr))) {
 				case hashString("health"): {
-					unit->health = std::min(unit->maxHealth, lua_tofloat(L, LUA_TABLE_VALUE_INDEX));
+					unit->health = std::clamp(lua_tofloat(L, LUA_TABLE_VALUE_INDEX), 0.0f, unit->maxHealth);
 				} break;
 				case hashString("capture"): {
 					unit->captureProgress = lua_tofloat(L, LUA_TABLE_VALUE_INDEX);
