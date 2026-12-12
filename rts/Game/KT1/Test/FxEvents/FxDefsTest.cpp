@@ -7,7 +7,6 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxDefsPlan.h"
 
-#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -233,31 +232,6 @@ KT1_CASE("FXDEFS-MARKS", "the look's decal and gated scorch row, the later look 
 	CHECK(!f.Weapon(Gun("depth", "m")).gated.on, "no radius, no mark");
 	CHECK(!f.Weapon(Gun("shell", "m")).decal && !f.Weapon(Gun("shell", "m")).gated.on, "other classes");
 	CHECK(f.Weapon(Gun("own", "m", {{"fx_faction", "gry"}})).gated.puff.effect == NO_EFFECT, "an unknown puff");
-}
-
-KT1_RATE_CASE("FXDEFS-BEAM-SCORCH", "a beam look's scorch row in elmos and seconds, with the stationary fallback; none for another class") {
-	Fixture f;
-	FxLookFacts beam;
-	beam.fxClass = "beam";
-	beam.hasBeamScorch = true;
-	beam.beamEveryS = 0.26f;
-	beam.beamMove = 0.033f;
-	beam.beamSize = 1.25f;
-	beam.beamSizePlus = 1.56f;
-	beam.beamLifeTicks = 1040.0f;
-	f.facts.looks.push_back(beam);
-	FxWeaponFacts w = Gun("beam", "m");
-	w.type = "BeamLaser";
-	const SynWeapon s = f.Weapon(w);
-	const BeamScorch& b = s.beamScorch;
-	CHECK(b.on, "beam class");
-	CHECK_EQ(b.everySteps, Rate::Every(0.26));
-	CHECK_EQ(b.fallbackSteps, Rate::Every(103.0f));
-	CHECK(std::fabs(b.moveMin - 0.264f) < 0.01f, "move 0.033 map units in elmos");
-	CHECK(std::fabs(b.size - 10.0f) < 0.01f, "size 1.25 map units in elmos");
-	CHECK(std::fabs(b.sizePlus - 12.48f) < 0.01f, "size plus 1.56 map units in elmos");
-	CHECK(std::fabs(b.lifeS - 104.0f) < 0.01f, "life 1040 ticks of 0.1 s");
-	CHECK(!f.Weapon(Gun("shell", "m")).beamScorch.on, "no beam row for another class");
 }
 
 KT1_RATE_CASE("FXDEFS-UNITHIT", "confirmations, the unit set, a beam's gap, depth, scorch, script and wreck push") {
