@@ -24,3 +24,9 @@ KT1_CASE("PRJ-FIRINGSPREAD-CONVERT", "06-021: spray = sin(deg) * sqrt(5); per-ax
 	KT1_CHECK(std::fabs(SprayFromSpread(s) / std::sqrt(5.0f) - s) < 1e-6f);
 	KT1_CHECK_EQ(SprayFromSpread(-0.1f), 0.0f);
 }
+
+KT1_CASE("PRJ-SALVOSTOP-LOSS", "06-111: only a marked launcher without a target cuts its salvo") {
+	KT1_CHECK(SalvoStops(true, false));
+	KT1_CHECK(!SalvoStops(true, true));
+	KT1_CHECK(!SalvoStops(false, false));
+}

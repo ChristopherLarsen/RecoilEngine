@@ -26,6 +26,10 @@ inline float SprayFromSpread(float sinSpread) {
 	return std::max(0.0f, sinSpread) * kSpreadBallPerSigma;
 }
 
+// port 06-111 (PARITY:units XEL0306 script, OnLostTarget): a launcher marked salvo_stops_on_target_loss cuts
+// the rest of its salvo once it has no target; the next shot is the first one skipped
+inline bool SalvoStops(bool stopsOnLoss, bool haveTarget) { return stopsOnLoss && !haveTarget; }
+
 } // namespace KT1::Core::Projectiles
 
 #endif

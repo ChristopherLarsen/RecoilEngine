@@ -220,6 +220,7 @@ public:
 	bool fastQueryPointUpdate;
 	unsigned int accurateLeading;
 	unsigned int burstControlWhenOutOfArc;
+	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
 
 protected:
 	SWeaponTarget currentTarget;

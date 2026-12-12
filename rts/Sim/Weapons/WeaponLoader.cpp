@@ -178,6 +178,8 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 		const float deg = num("spread");
 		if (KT1::Core::Projectiles::SpreadIsAngular(deg, arc != cp.end() && arc->second == "high", num("fixed_spread_radius"), weapon->sprayAngle))
 			weapon->sprayAngle = KT1::Core::Projectiles::SprayFromSpread(math::sin(deg * math::DEG_TO_RAD));
+		// KT1 hook: port 06-111 salvo stops when the target is lost
+		weapon->kt1SalvoStopsOnLoss = (num("salvo_stops_on_target_loss") != 0.0f);
 	}
 
 	weapon->salvoSize = weaponDef->salvosize;

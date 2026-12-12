@@ -4,6 +4,7 @@
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
 #include "Lua/LuaConfig.h"
@@ -116,7 +117,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(fastAutoRetargeting),
 	CR_MEMBER(fastQueryPointUpdate),
 	CR_MEMBER(accurateLeading),
-	CR_MEMBER(burstControlWhenOutOfArc)
+	CR_MEMBER(burstControlWhenOutOfArc),
+	CR_MEMBER(kt1SalvoStopsOnLoss)
 ))
 
 
@@ -199,7 +201,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	fastAutoRetargeting(false),
 	fastQueryPointUpdate(false),
 	accurateLeading(0),
-	burstControlWhenOutOfArc(0)
+	burstControlWhenOutOfArc(0),
+	kt1SalvoStopsOnLoss(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -554,6 +557,14 @@ void CWeapon::UpdateSalvo()
 
 	salvoLeft--;
 	nextSalvo = gs->frameNum + salvoDelay;
+
+	// KT1 hook: port 06-111 a marked launcher drops the rest of its salvo once its target is lost
+	if (KT1::Core::Projectiles::SalvoStops(kt1SalvoStopsOnLoss, HaveTarget())) {
+		salvoLeft = 0;
+		owner->script->EndBurst(weaponNum);
+		owner->commandAI->WeaponFired(this, currentTarget == owner->curTarget, false);
+		return;
+	}
 
 	if (burstControlWhenOutOfArc) {
 		bool haveTarget = HaveTarget();
