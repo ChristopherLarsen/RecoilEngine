@@ -39,6 +39,7 @@ protected:
 			{"api", "hudRelations.OfferFrom", "offerfrom"},
 			{"api", "hudRelations.OpenGive", "opengive"},
 			{"action", "relations", "toggle"},
+			{"action", "recallvote", "recallkey"},   // port 18-040: the team recall vote on its own key
 			{"intercept", "offer", "offerkey", {"textFocus", "hudModal.Top"}},
 		}};
 	}
@@ -90,7 +91,7 @@ protected:
 			return 1;
 		} else if (name == "askgive") AskGiveUnits(team);
 		else if (name == "giveunits") GiveUnits(team);
-		else if (name == "recall") {
+		else if (name == "recall" || name == "recallkey") {
 			Message("recall");
 			recallPending = true;
 			Close();
