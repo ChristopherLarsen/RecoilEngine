@@ -43,8 +43,8 @@ KT1_CASE("VIEW-LEVEL", "the level at each bound, the band for one level, none at
 	KT1_CHECK_EQ(LevelFor(b, 473, 0, false), 1);
 	KT1_CHECK_EQ(LevelFor(b, 440, 1, false), 1);
 	KT1_CHECK_EQ(LevelFor(b, 427, 1, false), 0);
-	KT1_CHECK_EQ(LevelFor(b, 1040, 3, false), 4);                  // the icon switch: one step
-	KT1_CHECK_EQ(LevelFor(b, 1039, 4, false), 3);
+	KT1_CHECK_EQ(LevelFor(b, 1036, 3, false), 4);                  // the icon switch: one step
+	KT1_CHECK_EQ(LevelFor(b, 1035, 4, false), 3);
 	KT1_CHECK_EQ(LevelFor(b, 5000, 0, false), 6);                  // a jump takes no band
 	KT1_CHECK_EQ(LevelFor(b, 100, 3, true), 7);
 	KT1_CHECK_EQ(LevelFor(b, 460, ZOOM_NONE, false), 1);

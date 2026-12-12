@@ -81,7 +81,7 @@ struct ZoomSwitchConfig {
 	float reflection_fade_span = 6.0f;               // DESIGN (render.reflection_fade_span): width of the cross-fade, px
 	float tank_length = 19.3f;                       // DESIGN: the typical tank, elmos
 	float close_elmos = 100.0f;                      // DESIGN (config/camera.lua MIN_DIST): the closest view the setting scales from
-	float icon_elmos = 1040.0f;                      // REQ CAM-003 v4: the icon switch, where the map-object fade has ended
+	float icon_elmos = 1036.0f;                      // REQ CAM-003 v4: the icon switch, where the map-object fade has ended
 	float fov_default = 45.0f;                       // DESIGN: degrees, when the camera gives none
 	float step_s = 0.1f;                             // DESIGN: seconds between passes
 	int strength_steps = 32;                         // DESIGN: reflection strength is written in this many steps

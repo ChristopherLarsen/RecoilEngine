@@ -477,16 +477,16 @@ KT1_CASE("DEC-ICON-VIEW", "with every unit an icon no mark shows; otherwise the 
 	const TrackConfig config;
 	IconView view;
 	view.screenIcons = true;
-	view.fadeStart = 1040.0f;
+	view.fadeStart = 1036.0f;
 	float nearDist = -1.0f, farDist = -1.0f;
 	MarkFadeRange(config, view, nearDist, farDist);
-	KT1_CHECK_EQ(farDist, 1040.0f * config.icon_size_factor);
+	KT1_CHECK_EQ(farDist, 1036.0f * config.icon_size_factor);
 	KT1_CHECK_EQ(nearDist, farDist * config.fade_from);
 	view.allIcons = true;
 	MarkFadeRange(config, view, nearDist, farDist);
 	KT1_CHECK_EQ(nearDist, 0.0f);
 	KT1_CHECK_EQ(farDist, 1.0f);                                           // every mark is beyond it
-	KT1_CHECK_EQ(MarkFadeFar(config, view), 1040.0f * config.icon_size_factor);   // the distance the stats report stays
+	KT1_CHECK_EQ(MarkFadeFar(config, view), 1036.0f * config.icon_size_factor);   // the distance the stats report stays
 	view.screenIcons = false;
 	KT1_CHECK_EQ(MarkFadeFar(config, view), view.iconDist * config.icon_dist_factor);
 }

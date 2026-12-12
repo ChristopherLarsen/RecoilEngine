@@ -31,7 +31,7 @@ constexpr float NO_END = -1.0f;      // a row's `to` or `cap` that is not set
 
 // The level bounds and hysteresis.
 struct ZoomBounds {
-	float upper[ZOOM_LEVELS - 1] = {450.0f, 820.0f, 930.0f, 1040.0f, 2000.0f, 4000.0f, 8000.0f};   // DESIGN (render.zoom_levels): upper[n] ends level n, elmos; upper[3] is REQ CAM-003 v4 icon_zoom
+	float upper[ZOOM_LEVELS - 1] = {450.0f, 820.0f, 930.0f, 1036.0f, 2000.0f, 4000.0f, 8000.0f};   // DESIGN (render.zoom_levels): upper[n] ends level n, elmos; upper[3] is REQ CAM-003 v4 icon_zoom
 	float hysteresis = 0.05f;        // DESIGN: the fraction a distance must pass a bound by to change level by one
 	int no_hysteresis_split = 4;     // REQ CAM-003 v4: the icon switch is one step; counted from 1 (4: upper[3]); 0: every split has the band
 	float whole_map_from = 0.5f;     // DESIGN: the whole-map check is made only from this share of the last bound

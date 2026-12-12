@@ -125,7 +125,7 @@ inline float Smooth(float t) {
 	return t * t * (3.0f - 2.0f * t);     // DESIGN: smoothstep
 }
 inline float IconAlpha(float d) {
-	constexpr float SWITCH = 1040.0f;     // REQ CAM-003 v3: elmos
+	constexpr float SWITCH = 1036.0f;     // REQ CAM-003 v3: elmos
 	return Smooth(d - (SWITCH - 1.0f));
 }
 inline float FarShare(float d, float fit) {            // K: 0 at play zoom, 1 at the whole-map view
