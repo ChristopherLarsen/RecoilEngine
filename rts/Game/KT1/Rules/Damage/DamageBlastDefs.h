@@ -137,6 +137,7 @@ inline void LoadBlastConfig(const LuaTable& t, DamageConfig& c) {
 	c.land_death_to_wreck_s = t.GetFloat("land_death_to_wreck_s", c.land_death_to_wreck_s);
 	c.death_blast_beat_s = t.GetFloat("death_blast_beat_s", c.death_blast_beat_s);
 	c.fall_gravity_mu_s2 = t.GetFloat("fall_gravity_mu_s2", c.fall_gravity_mu_s2);
+	c.crash_bounce_retain = t.GetFloat("crash_bounce_retain", c.crash_bounce_retain);
 	c.giant_tier = t.GetInt("giant_tier", c.giant_tier);
 	if (t.KeyExists("armour")) {
 		const LuaTable list = t.SubTable("armour");

@@ -186,6 +186,7 @@ void AirFall(BlastState& s, const BlastContext& cx, const UnitDamage& d, int32_t
 	if (slot == DenseIndex::NONE) return;
 	s.crashingSince[slot] = step;
 	s.airFall[slot] = {step, d.team, NONE};                                         // R6: no time limit
+	world.Position(u, s.airFall[slot].prevPos);                                   // the bounce test's segment starts here
 	s.falling.Insert(u);
 	Credit(s, cx, u, d.unitDef, d.team, d.attacker, d.attackerTeam, step, world);
 	world.SetNeutral(u);
@@ -289,6 +290,7 @@ BlastParams MakeBlastParams(const DamageConfig& c, int32_t stepsPerSecond, int32
 	p.queryPad = c.blast_query_pad;
 	p.inFlightHeight = c.in_flight_height;
 	p.fallGravity = c.fall_gravity_mu_s2 * c.elmos_per_mu / (sps * sps);
+	p.crashBounceRetain = c.crash_bounce_retain;
 	return p;
 }
 
@@ -393,10 +395,22 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 			if (!world.ValidUnit(u) || world.DeadUnit(u)) { s.airFall[slot] = {}; s.falling.Erase(u); continue; }
 			if (s.airFall[slot].contact != NONE) continue;
 			float p[3];
+			if (!world.Position(u, p)) continue;
 			const BlastDef* e = cx.blasts.Unit(world.UnitDef(u));
-			if (s.airFall[slot].shielded == 0 && e != nullptr && e->present && world.Position(u, p))   // once per fall
-				s.airFall[slot].shielded = world.CrashShield(u, p, e->zone.damage);
-			if (world.Position(u, p) && p[1] <= 0 && world.GroundHeight(p[0], p[2]) < 0) {
+			AirFallState& a = s.airFall[slot];
+			if (!a.bounced && e != nullptr && e->present) {                       // MOV-014: crossing a bubble surface bounces it, once
+				const float remaining = std::max(0.0f, e->zone.damage - a.shielded);   // capped by the crash damage left
+				const float take = world.CrashBounce(u, a.prevPos, p, remaining, cx.params.crashBounceRetain);
+				if (take > 0) {
+					a.bounced = true;
+					a.shielded += take;
+					world.Position(u, p);                                         // the bounce set it on the surface
+				}
+			}
+			for (int i = 0; i < AXES; ++i) a.prevPos[i] = p[i];
+			if (!a.bounced && a.shielded == 0 && e != nullptr && e->present)      // killed inside a bubble: once per fall, as before
+				a.shielded = world.CrashShield(u, p, e->zone.damage);
+			if (p[1] <= 0 && world.GroundHeight(p[0], p[2]) < 0) {
 				const float at[3] = {p[0], 0.0f, p[2]};
 				Contact(s, cx, u, world.UnitDef(u), s.airFall[slot].team, at, step, world);
 				world.Destroy(u);                                                         // R7: death delay and wreck from here

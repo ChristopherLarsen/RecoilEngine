@@ -17,7 +17,7 @@ constexpr size_t SHOT_BYTES = 11;     // DESIGN: ShotMemory with no units hit
 constexpr size_t DOT_BYTES = 33;      // DESIGN: DotPulse as written below
 constexpr size_t STAGE_BYTES = 32;    // DESIGN: PatternPulse as written below
 constexpr size_t SPLIT_BYTES = 12;    // DESIGN: SplitParent or SplitChild
-constexpr size_t MARK_BYTES = 59;     // DESIGN: a marked slot as written below
+constexpr size_t MARK_BYTES = 72;     // DESIGN: a marked slot as written below
 constexpr size_t QUEUED_BYTES = 29;   // DESIGN: QueuedBlast as written below
 constexpr size_t RECORD_BYTES = 41;   // DESIGN: BlastRecord with no hits
 constexpr size_t VICTIM_BYTES = 16;   // DESIGN: BlastVictim
@@ -228,7 +228,7 @@ void SaveBlast(const BlastState& s, Writer& w) {
 		w.I32(ids[i]);
 		w.I32(s.crashingSince[slot]);
 		const AirFallState& a = s.airFall[slot];
-		w.I32(a.from); w.I32(a.team); w.I32(a.contact); w.F32(a.shielded);
+		w.I32(a.from); w.I32(a.team); w.I32(a.contact); w.F32(a.shielded); w.Bool(a.bounced); PutPos(w, a.prevPos);
 		const CrashKill& k = s.crashKill[slot];
 		w.Bool(k.set); w.I32(k.attacker); w.I32(k.team); w.I32(k.step);
 		const CrashContact& c = s.crashContact[slot];
@@ -261,6 +261,8 @@ bool LoadBlast(BlastState& s, Reader& r, const SaveLimits& l) {
 		s.crashingSince[slot] = r.I32();
 		AirFallState& a = s.airFall[slot];
 		a.from = r.I32(); a.team = r.I32(); a.contact = r.I32(); a.shielded = r.F32();
+		if (!GetBool(r, a.bounced)) return false;
+		GetPos(r, a.prevPos);
 		CrashKill& k = s.crashKill[slot];
 		if (!GetBool(r, k.set)) return false;
 		k.attacker = r.I32(); k.team = r.I32(); k.step = r.I32();

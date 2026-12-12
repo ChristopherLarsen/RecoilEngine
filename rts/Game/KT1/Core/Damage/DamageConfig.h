@@ -100,6 +100,7 @@ struct DamageConfig {
 	float in_flight_height = 1;                    // DESIGN: elmos above ground or water at which an aircraft is in flight
 	float crash_burst_lift = 4;                    // DESIGN: elmos the crash burst is raised (look only)
 	float fall_gravity_mu_s2 = 5.0f;               // PLACEHOLDER REQ MOV-014: for a move type with no fall of its own
+	float crash_bounce_retain = 0.52f;             // DESIGN (MOV-014): share of the fall velocity a shield bounce keeps
 	float landing_bound_s = 3600;                  // DESIGN: loop bound of the worked-out fall; destroys nothing
 	int giant_tier = 4;                            // REQ ECO-009 v1: the tier of a giant unit
 	std::vector<BlastByCode> blasts;               // REQ CMB-008 R5, SPC-014; DESIGN: empty (def parameters win)
@@ -138,6 +139,7 @@ struct DamageConfig {
 		s.Field("in_flight_height", in_flight_height);
 		s.Field("crash_burst_lift", crash_burst_lift);
 		s.Field("fall_gravity_mu_s2", fall_gravity_mu_s2);
+		s.Field("crash_bounce_retain", crash_bounce_retain);
 		s.Field("landing_bound_s", landing_bound_s);
 		s.Field("giant_tier", giant_tier);
 		s.List("blasts", blasts, [](auto& o, BlastByCode& item) { item.Describe(o); });

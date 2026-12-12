@@ -13,6 +13,8 @@ bool Active();
 int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind = "ordinary");   // owner -1: none; a handle
 float Shelter(int32_t blast, int32_t unit, float damage);
 float CrashHit(int32_t unit, const float (&pos)[3], float damage);   // a falling unit strikes an enemy bubble: what it took
+// a falling unit whose step crosses an enemy bubble surface (MOV-014): what it took, and the surface point and outward normal there; 0: no crossing
+float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]);
 void Nuclear(bool on);                                  // a strategic warhead's damage is being dealt
 // CMB-006 v5 R6, CMB-022 v4: a damage pulse or later stage of an area weapon: a blast of its own, absorbed now; the damage the
 // pulse then deals to the units in its radius is sheltered by it (UnitPreDamaged), not by the shot's first blast
