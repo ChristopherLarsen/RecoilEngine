@@ -29,6 +29,7 @@ constexpr Num AIR_MEDIUM = static_cast<Num>(3.12);        // FRM-001 v10: gunshi
 constexpr Num AIR_LARGE = static_cast<Num>(4.16);         // FRM-001 v10: bomber (and the T3 cap)
 constexpr Num EXTENT_MIN = static_cast<Num>(2.1);         // DESIGN (FRM-002 v2): a layer extent's floor, elmos (the original's 2)
 constexpr Num MERGED_EXTENT_MIN = static_cast<Num>(10.5); // DESIGN (FRM-002 v2): a merged extent's floor, elmos (the original's 10)
+constexpr int32_t MAX_PROBES = 1950;                      // DESIGN (FRM-001 v10): near the original's 2000 spiral probes
 
 // Lua 5.1 math.max(a, b) / math.min(a, b): the first unless the second is strictly beyond it
 Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }
@@ -869,6 +870,41 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Nu
 	}
 }
 
+void SlotWorld(Num cx, Num cz, Num fx, Num fz, Num rx, Num rz, Num across, Num behind, Num mu, Num& x, Num& z) {
+	x = cx + (rx * across - fx * behind) * mu;
+	z = cz + (rz * across - fz * behind) * mu;
+}
+
+bool PosIsFree(std::span<const AssignedSlot> assigned, Num x, Num z, Num sizeMu, Num mu, bool fly) {
+	for (const AssignedSlot& s: assigned) {
+		if (s.fly != fly) continue;   // another layer (air against ground) never blocks
+		const Num spacing = LuaMax(s.sizeMu, sizeMu) * mu;
+		if (spacing > std::fabs(x - s.x)) {
+			if (spacing > std::fabs(z - s.z)) return false;
+		}
+	}
+	return true;
+}
+
+bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ) {
+	int32_t attempts = 0;
+	for (int32_t radius = 1; attempts < MAX_PROBES; ++radius) {
+		for (int32_t dx = -radius; dx <= radius; ++dx) {
+			const int32_t step = (dx == -radius || dx == radius) ? 1 : radius * 2;   // inner rows probed only at their ends
+			for (int32_t dz = -radius; dz <= radius; dz += step) {
+				++attempts;
+				const Num x = reqX + static_cast<Num>(dx) * mu;
+				const Num z = reqZ + static_cast<Num>(dz) * mu;
+				if (!isFree(x, z)) continue;
+				outX = x;
+				outZ = z;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
               Plan& out) {
 	Num fx = 0, fz = 1;
@@ -891,8 +927,7 @@ void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutV
 	out.slot = Slots(list, kind, F, rankWidth, out.slots);
 	Assign(out.slots, list, o.x, o.z, rx, rz);
 	for (Slot& s: out.slots) {
-		s.x = o.x + (rx * s.across - fx * s.behind) * o.mu;
-		s.z = o.z + (rz * s.across - fz * s.behind) * o.mu;
+		SlotWorld(o.x, o.z, fx, fz, rx, rz, s.across, s.behind, o.mu, s.x, s.z);
 		s.front = s.behind == 0;
 	}
 	std::sort(out.slots.begin(), out.slots.end(), [](const Slot& a, const Slot& b) { return a.id < b.id; });

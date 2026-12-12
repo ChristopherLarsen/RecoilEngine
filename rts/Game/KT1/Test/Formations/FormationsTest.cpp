@@ -4,10 +4,12 @@
 // text; the working is in the comment above the checks.
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Formations/FormationLayout.h"
+#include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Formations/GuardRings.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -821,4 +823,79 @@ KT1_CASE("FRM-CORE-LANDBLOCK-FORCE", "03-046: a unit wider than the row is force
 	KT1_CHECK_EQ(s.size(), size_t(2));
 	KT1_CHECK(Find(s, 2)->across == -2 && Find(s, 2)->behind == 0);
 	KT1_CHECK(Find(s, 1)->across == 2 && Find(s, 1)->behind == 8);
+KT1_CASE("FRM-CORE-SLOTWORLD", "FRM-001 v10: a slot's world place from its stored offset, the centre and the facing") {
+	// facing +x (fx 1, fz 0, rx 0, rz -1), offset (4, 8) map units, mu 8: x = 100 + (0 * 4 - 1 * 8) * 8 = 36,
+	// z = 200 + (-1 * 4 - 0 * 8) * 8 = 168
+	Num x = 0, z = 0;
+	SlotWorld(100, 200, 1, 0, 0, -1, 4, 8, 8, x, z);
+	KT1_CHECK(x == 36 && z == 168);
+}
+
+KT1_CASE("FRM-CORE-CENTREMOVE", "FRM-001 v10: moving the centre re-lays each held slot from its offset; the assignment is kept") {
+	// 4 front units planned at (0, 0) facing +z; the holds keep each slot's offset. Centre (100, 200): every hold
+	// moves by exactly that, id to offset as planned; the same centre again, a NaN centre and a missing group refuse
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 4; ++id) m.push_back(Unit(id, Role::Front, 7, 0, 0));
+	Plan p;
+	MakePlan(m, {0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, p);
+	KT1_CHECK_EQ(p.slots.size(), size_t(4));
+	State s;
+	const int32_t group = s.NewGroup(0, 0);
+	Group& g = s.groups[group];
+	g.cx = 0;
+	g.cz = 0;
+	g.fx = p.fx;
+	g.fz = p.fz;
+	g.rx = p.rx;
+	g.rz = p.rz;
+	g.kind = p.kind;
+	for (const Slot& slot: p.slots) {
+		HoldRecord h;
+		h.x = slot.x;
+		h.z = slot.z;
+		h.across = slot.across;
+		h.behind = slot.behind;
+		h.fx = p.fx;
+		h.fz = p.fz;
+		h.front = slot.front;
+		h.group = group;
+		h.settledSet = true;
+		h.retryAt = 77;
+		s.held[slot.id] = h;
+		g.ids.push_back(slot.id);
+	}
+	KT1_CHECK(s.SetGroupCentre(group, 100, 200, 8));
+	for (const Slot& slot: p.slots) {
+		const HoldRecord& h = s.held[slot.id];
+		KT1_CHECK(h.x == slot.x + 100 && h.z == slot.z + 200);
+		KT1_CHECK(h.across == slot.across && h.behind == slot.behind);
+		KT1_CHECK(!h.settledSet && h.retryAt == 0);
+	}
+	KT1_CHECK(!s.SetGroupCentre(group, 100, 200, 8));   // the same centre again
+	KT1_CHECK(!s.SetGroupCentre(group, std::numeric_limits<Num>::quiet_NaN(), 300, 8));   // a NaN centre
+	KT1_CHECK(!s.SetGroupCentre(group + 1, 500, 600, 8));   // no such group
+	for (const Slot& slot: p.slots) {
+		const HoldRecord& h = s.held[slot.id];
+		KT1_CHECK(h.x == slot.x + 100 && h.z == slot.z + 200);
+		KT1_CHECK(h.across == slot.across && h.behind == slot.behind);
+	}
+}
+
+KT1_CASE("FRM-CORE-FREESLOT", "FRM-001 v10: the spiral round a blocked slot, ring by ring; PosIsFree strict on both axes, per layer") {
+	// requested (100, 200), mu 8: the first ring-1 probe is (-1, -1) cells out, (92, 192). Reserved at size 1 map
+	// unit (spacing 8 elmos), that probe is taken, the next, (-1, 0) at (92, 200), is free (8 on z is not under 8);
+	// a predicate that refuses everything finds nothing
+	const Num mu = 8;
+	std::vector<AssignedSlot> assigned;
+	const FreeSlotFn isFree = [&assigned, mu](Num x, Num z) { return PosIsFree(assigned, x, z, 1, mu, false); };
+	Num x = 0, z = 0;
+	KT1_CHECK(FindFreeSlot(100, 200, mu, isFree, x, z));
+	KT1_CHECK(x == 92 && z == 192);
+	assigned.push_back({x, z, 1, false});
+	KT1_CHECK(PosIsFree(assigned, 100, 192, 1, mu, false));    // 8 away on x: the spacing itself, free (strict)
+	KT1_CHECK(!PosIsFree(assigned, 99, 192, 1, mu, false));    // 7 on x and 0 on z: inside on both axes
+	KT1_CHECK(PosIsFree(assigned, 92, 192, 1, mu, true));      // an air candidate: the ground slot is another layer
+	KT1_CHECK(FindFreeSlot(100, 200, mu, isFree, x, z));
+	KT1_CHECK(x == 92 && z == 200);
+	KT1_CHECK(!FindFreeSlot(100, 200, mu, [](Num, Num) { return false; }, x, z));
 }

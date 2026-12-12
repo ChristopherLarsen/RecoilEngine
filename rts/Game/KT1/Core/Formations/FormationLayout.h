@@ -225,6 +225,21 @@ bool Overlap(const LayerInfo& a, const LayerInfo& b);
 // FRM-002 v2: on overlap the layers merge into the ground group's: both take the slower speed, the air leader
 // follows the ground leader, both extents the larger floored at 10.5 and the air centre the ground centre
 void MergeLayers(LayerInfo& ground, LayerInfo& air);
+// a slot's world place (L.Plan's loop): the centre plus its stored offset, `mu` elmos a map unit
+void SlotWorld(Num cx, Num cz, Num fx, Num fz, Num rx, Num rz, Num across, Num behind, Num mu, Num& x, Num& z);
+// one slot already handed out (CAiFormationInstance SAssignedLocInfo): its place, its size in map units and its layer (fly: air)
+struct AssignedSlot {
+	Num x = 0, z = 0;
+	Num sizeMu = 0;
+	bool fly = false;
+};
+// CAiFormationInstance::PosIsFree: no assigned slot of the candidate's layer within max(assigned size, candidate size)
+// map units of it on both axes (strict, both axes)
+bool PosIsFree(std::span<const AssignedSlot> assigned, Num x, Num z, Num sizeMu, Num mu, bool fly);
+// CAiFormationInstance::FindSlotFor's spiral: the first free cell around (reqX, reqZ), (dx, dz) map units out
+// (ring by ring, the original's probe order); isFree is the caller's test of a candidate; false: none in the probe cap
+using FreeSlotFn = std::function<bool(Num x, Num z)>;
+bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ);
 
 // L.Key: the batch key of one formation order (team, shift, rounded destination and facing, kind, travel, order)
 struct BatchKey {

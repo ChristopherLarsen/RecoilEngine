@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_FORMATIONS_FORMATION_STATE_H
 #define KT1_CORE_FORMATIONS_FORMATION_STATE_H
 
+#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <map>
@@ -14,6 +15,7 @@
 namespace KT1::Core::Formations {
 
 constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10)
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
 	std::vector<int32_t> ids;
@@ -28,6 +30,15 @@ struct Group {                         // the Lua's grp: one formation move's un
 		a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare, speed.backupPeakShare, speed.backupDistance, speed.backupEndS,
 		  orderFrame, backedUp, leader, layerInt);
 		layer = static_cast<Layer>(layerInt);
+	Num cx = 0, cz = 0;                // the centre the slots were laid around, elmos (FRM-001 v10)
+	Num fx = 0, fz = 1;                // the facing, normalised
+	Num rx = 1, rz = 0;                // right of the facing
+	Kind kind = Kind::Line;
+	template<class A> void Walk(A& a) {
+		int32_t k = static_cast<int32_t>(kind);   // DESIGN: the save's code for kind
+		a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare, speed.backupPeakShare, speed.backupDistance, speed.backupEndS,
+		  orderFrame, backedUp, cx, cz, fx, fz, rx, rz, k);
+		kind = static_cast<Kind>(k);
 	}
 };
 struct Batch {                         // the units that got the same order in one frame
@@ -53,6 +64,26 @@ struct State {
 	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}, int32_t frame = 0, UnitId leader = -1, Layer layer = Layer::Ground) {
 		groups[++lastGroup] = {{}, dx, dz, speed, frame, false, leader, layer};
 		return lastGroup;
+	}
+	// FRM-001 v10 (CAiFormationInstance::SetCoords): the centre alone moves. False (nothing kept) when the group is
+	// missing, the centre is the same (exact) or either coordinate is NaN. The stored offsets and so the
+	// unit-to-slot assignment stay; each held member's slot is laid again from its offset round the new centre.
+	bool SetGroupCentre(int32_t id, Num x, Num z, Num mu) {
+		const auto it = groups.find(id);
+		if (it == groups.end()) return false;
+		if (std::isnan(x) || std::isnan(z)) return false;
+		Group& g = it->second;
+		if (x == g.cx && z == g.cz) return false;
+		g.cx = x;
+		g.cz = z;
+		for (auto& kv: held) {
+			HoldRecord& m = kv.second;
+			if (m.group != id) continue;
+			SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, m.across, m.behind, mu, m.x, m.z);
+			m.settledSet = false;   // no longer settled on the slot it just left (CAiFormationInstance::ClearSlotCaches)
+			m.retryAt = 0;
+		}
+		return true;
 	}
 	// a group that no held unit is of any more goes
 	void DropEmptyGroups() {
