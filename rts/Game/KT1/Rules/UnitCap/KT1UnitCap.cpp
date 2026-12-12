@@ -3,6 +3,8 @@
 // layer -30) and mch_score.lua ("Army score", layer 0); Lua's Spring.CreateUnit asks AllowSpawn (LuaSyncedCtrl).
 // Check computes the shadow cap and score answers before the Lua hooks drive the world.
 
+#include <cstdlib>
+
 #include "UnitCapWorld.h"
 #include "UnitCapApi.h"
 #include "Game/KT1/Core/UnitCap/UnitCapSave.h"
@@ -60,7 +62,7 @@ public:
 			int32_t n = 0;
 			if (!teamHandler.IsValidTeam(team)) return n;
 			for (const CUnit* u : unitHandler.GetUnitsByTeam(team))
-				if (u != nullptr && !u->isDead && cap.IsCounted(u->unitDef->id)) ++n;
+				if (u != nullptr && !u->isDead) n += cap.CostMilli(u->unitDef->id);
 			return n;
 		};
 	}
@@ -72,6 +74,8 @@ public:
 			if (ud.id <= 0) continue;
 			const auto it = ud.customParams.find("cap_exempt");
 			if (it != ud.customParams.end() && it->second == "1") cap.exempt.insert(ud.id);
+			const auto cc = ud.customParams.find("cap_cost");   // PARITY:CapCost (15-092): the def's cap cost, 1 when absent
+			if (cc != ud.customParams.end()) cap.SetCost(ud.id, N(std::atof(cc->second.c_str())));
 		}
 	}
 
@@ -294,7 +298,7 @@ private:
 		UnitCap* r = Self(L);
 		if (r == nullptr) return 0;
 		const int t = luaL_checkint(L, 1);
-		const int32_t n = r->cap.Count(r->world, t);
+		const N n = r->cap.Count(r->world, t);   // 15-092: the cap cost total (GetArmyUnitCostTotal)
 		lua_pushnumber(L, n);
 		return 1;
 	}

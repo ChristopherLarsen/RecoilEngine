@@ -16,7 +16,7 @@ namespace {
 		World w;
 		Fake() {
 			w.allyTeams = [this](int32_t) { return ally; };
-			w.recount = [this](int32_t t) { return live[t]; };
+			w.recount = [this](int32_t t) { return live[t] * MILLI; };
 		}
 	};
 }
@@ -66,7 +66,27 @@ KT1_CASE("UCAP-CORE-COMMON", "common control: one cap at the allyteam's first te
 	c.SetCap(f.w, 1, 10);
 	KT1_CHECK(c.cap.at(0) == 10.0f);
 	c.Given(2, 5, 0);
-	KT1_CHECK(c.count.at(1) == 0 && c.count.at(0) == 2);
+	KT1_CHECK(c.count.at(1) == 0 && c.count.at(0) == 2 * MILLI);
+}
+
+KT1_CASE("UCAP-CORE-COST", "15-092: units count by cap cost; ten walls at 0.1 make one unit; a wall fits where a full unit does not") {
+	Fake f;
+	Cap c;
+	c.Start({0}, true, 2);
+	c.SetCost(4, 0.1f);   // PARITY:CapCost walls
+	c.SetCost(6, 0);      // a zero-cost kind is never counted
+	c.Created(1, 5, 0);
+	for (int32_t u = 10; u < 19; ++u) c.Created(u, 4, 0);
+	KT1_CHECK(c.CountMilli(f.w, 0) == 1900 && !c.IsCounted(6));
+	f.live[0] = 0;
+	f.w.recount = [&](int32_t) { return c.count[0]; };
+	KT1_CHECK(c.AllowCreation(f.w, 4, -1, 0, false, 0, 0, 0, 0, 0).allow);    // 1.9 + 0.1 = 2: not past the cap
+	KT1_CHECK(!c.AllowCreation(f.w, 5, -1, 0, false, 0, 0, 0, 0, 0).allow);   // 1.9 + 1 > 2
+	c.Created(19, 4, 0);
+	KT1_CHECK(c.Count(f.w, 0) == 2.0f && c.AtCap(f.w, 0));
+	c.Destroyed(19); c.Destroyed(1);
+	KT1_CHECK(c.CountMilli(f.w, 0) == 900 && c.counted.size() == 9 && c.unitMilli.size() == 9);
+	KT1_CHECK(c.AllowCreation(f.w, 6, -1, 0, false, 0, 0, 0, 0, 0).allow);
 }
 
 KT1_CASE("UCAP-CORE-TRANSFER", "transfers and captures over the cap are refused; the game's own handovers pass") {
@@ -111,6 +131,7 @@ KT1_CASE("UCAP-CORE-SAVE-WAIT", "H06 preserves changed caps and a blocked positi
 	before.strict = false;
 	before.bypass = true;
 	before.exempt.insert(8);
+	before.SetCost(9, 0.1f);
 	before.Created(10, 5, 0);
 	before.Created(11, 6, 0);
 	f.live[0] = 2;
@@ -123,7 +144,7 @@ KT1_CASE("UCAP-CORE-SAVE-WAIT", "H06 preserves changed caps and a blocked positi
 	Cap after;
 	R::Reader in(out.Bytes());
 	KT1_CHECK(Load(after, ready, in, 3, 256, 10));
-	KT1_CHECK(ready && after.bypass && !after.strict && after.exempt.count(8) == 1);
+	KT1_CHECK(ready && after.bypass && !after.strict && after.exempt.count(8) == 1 && after.CostMilli(9) == 100);
 	KT1_CHECK(after.Count(f.w, 0) == 2 && after.CapOf(f.w, 0) == 2 && after.AtCap(f.w, 0));
 	R::Writer repeat;
 	Save(after, ready, repeat);

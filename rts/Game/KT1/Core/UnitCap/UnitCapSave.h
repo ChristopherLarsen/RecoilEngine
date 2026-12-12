@@ -9,7 +9,7 @@
 
 namespace KT1::Core::UnitCap {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: 2: a row for each refused order of a producer
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: 2: a row for each refused order of a producer; 3: cap costs (15-092)
 
 inline void Save(const Cap& cap, bool initialized, Registry::Writer& out) {
 	out.Bool(initialized);
@@ -22,10 +22,15 @@ inline void Save(const Cap& cap, bool initialized, Registry::Writer& out) {
 	out.I32(cap.lastRestoreFrame);
 	out.U32(static_cast<uint32_t>(cap.exempt.size()));
 	for (int32_t def : cap.exempt) out.I32(def);
+	out.U32(static_cast<uint32_t>(cap.costMilli.size()));
+	for (const auto& [def, m] : cap.costMilli) { out.I32(def); out.I32(m); }
 	out.U32(static_cast<uint32_t>(cap.cap.size()));
 	for (const auto& [team, value] : cap.cap) { out.I32(team); out.F32(value); }
 	out.U32(static_cast<uint32_t>(cap.counted.size()));
-	for (const auto& [unit, team] : cap.counted) { out.I32(unit); out.I32(team); }
+	for (const auto& [unit, team] : cap.counted) {
+		const auto mi = cap.unitMilli.find(unit);
+		out.I32(unit); out.I32(team); out.I32(mi == cap.unitMilli.end() ? UNIT_COST : mi->second);
+	}
 	out.U32(static_cast<uint32_t>(cap.count.size()));
 	for (const auto& [team, value] : cap.count) { out.I32(team); out.I32(value); }
 	uint32_t rows = 0;
@@ -61,6 +66,12 @@ inline bool Load(Cap& dest, bool& initialized, Registry::Reader& in, int32_t tea
 		if (!defOk(def) || !cap.exempt.insert(def).second) return false;
 	}
 	n = in.U32();
+	if (!in.Fits(n, 2 * sizeof(int32_t))) return false;
+	for (uint32_t i = 0; i < n; ++i) {
+		const int32_t def = in.I32(), m = in.I32();
+		if (!defOk(def) || m < 0 || !cap.costMilli.emplace(def, m).second) return false;
+	}
+	n = in.U32();
 	if (!in.Fits(n, sizeof(int32_t) + sizeof(float))) return false;
 	for (uint32_t i = 0; i < n; ++i) {
 		const int32_t team = in.I32();
@@ -68,10 +79,11 @@ inline bool Load(Cap& dest, bool& initialized, Registry::Reader& in, int32_t tea
 		if (!teamOk(team) || std::isnan(amount) || !cap.cap.emplace(team, amount).second) return false;
 	}
 	n = in.U32();
-	if (!in.Fits(n, 2 * sizeof(int32_t))) return false;
+	if (!in.Fits(n, 3 * sizeof(int32_t))) return false;
 	for (uint32_t i = 0; i < n; ++i) {
-		const int32_t unit = in.I32(), team = in.I32();
-		if (!unitOk(unit) || !teamOk(team) || !cap.counted.emplace(unit, team).second) return false;
+		const int32_t unit = in.I32(), team = in.I32(), m = in.I32();
+		if (!unitOk(unit) || !teamOk(team) || m < 0 || !cap.counted.emplace(unit, team).second) return false;
+		cap.unitMilli.emplace(unit, m);
 	}
 	n = in.U32();
 	if (!in.Fits(n, 2 * sizeof(int32_t))) return false;
