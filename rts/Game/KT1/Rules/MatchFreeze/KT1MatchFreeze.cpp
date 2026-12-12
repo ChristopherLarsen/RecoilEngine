@@ -17,6 +17,7 @@
 // Differences from the Lua: the refusals are asked before every Lua gadget and the engine's other rules.
 // KT1 lint: allow direct-write the gadget's writes; the rule has no check mode
 
+#include "Sim/Units/BuildInfo.h"
 #include <algorithm>
 #include <string>
 #include <vector>

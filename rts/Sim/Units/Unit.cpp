@@ -57,6 +57,7 @@
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/MoveTypeFactory.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/Units/Scripts/LuaUnitScript.h"
 #include "Rendering/Env/NanoParticles/NanoParticleConfig.h"
 #include "Rendering/Env/NanoParticles/NanoParticleEmitter.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
@@ -3072,3 +3073,7 @@ CR_REG_METADATA(GlobalUnitParams, (
 	CR_MEMBER(expReloadScale),
 	CR_MEMBER(expGrade      )
 ))
+
+static_assert(sizeof(CScriptMoveType) <= UNIT_SMT_BUFFER_BYTES && alignof(CScriptMoveType) <= UNIT_OBJ_BUFFER_ALIGN, "smtMemBuffer too small");
+static_assert(sizeof(CBuilderCAI) <= UNIT_CAI_BUFFER_BYTES && alignof(CBuilderCAI) <= UNIT_OBJ_BUFFER_ALIGN, "caiMemBuffer too small");
+static_assert(sizeof(CLuaUnitScript) <= UNIT_US_BUFFER_BYTES && alignof(CLuaUnitScript) <= UNIT_OBJ_BUFFER_ALIGN, "usMemBuffer too small");

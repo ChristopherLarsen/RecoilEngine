@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Defence/DefenceSave.h"
 #include "Game/KT1/Data/LuaParams.h"

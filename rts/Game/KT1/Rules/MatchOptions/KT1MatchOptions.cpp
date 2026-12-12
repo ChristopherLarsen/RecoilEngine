@@ -31,6 +31,7 @@
 //   PropsKeep(choice)       -> the fraction kept        PropRemoved(x, z, keep) -> bool
 // Determinism: sorted maps throughout; the props test in lua_Number (float) as the Lua.
 
+#include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsSave.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"

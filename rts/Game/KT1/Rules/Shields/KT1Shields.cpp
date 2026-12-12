@@ -28,6 +28,7 @@
 // Determinism: flights ascending projectile id; shields ascending unit id; units in a sphere in the engine's quad order.
 // Doc:        game-build docs/engine/rules/shields.md
 
+#include "Game/KT1/Data/Check.h"
 #include "ShieldsWorld.h"
 
 #include <cmath>

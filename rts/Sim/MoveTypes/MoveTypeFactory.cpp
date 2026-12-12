@@ -11,6 +11,8 @@
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "MoveTypeStorage.h"
+static_assert(MOVETYPE_BUFFER_BYTES == UNIT_AMT_BUFFER_BYTES && MOVETYPE_BUFFER_ALIGN == UNIT_AMT_BUFFER_ALIGN, "Unit.h amtMemBuffer out of step with MoveTypeStorage.h");
 
 #include "System/Misc/TracyDefs.h"
 

@@ -2,6 +2,7 @@
 // KT1 registry core tests (LUA-FREE H06 part 2): the native rules' save block round-trips byte for byte, and a wrong
 // version, a missing chunk or a cut block is refused.
 
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Test/KT1Test.h"
 

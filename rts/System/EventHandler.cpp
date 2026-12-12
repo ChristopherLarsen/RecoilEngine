@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Sim/Units/BuildInfo.h"
 #include "System/EventHandler.h"
 
 #include "Game/GameHelper.h"

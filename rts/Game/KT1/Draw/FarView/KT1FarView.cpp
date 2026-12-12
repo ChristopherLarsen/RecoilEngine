@@ -24,6 +24,7 @@
 //             Spring.KT1.FarView.Force(b)   true: far view at any height; false: never; nil: by height (tests, A/B)
 // Determinism: draw only. Reads the unsynced heightmap and the camera; writes no sim state.
 
+#include "Game/KT1/Data/Check.h"
 #include "KT1FarView.h"
 
 #include <algorithm>

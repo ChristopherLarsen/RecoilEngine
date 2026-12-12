@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/UnitAnim/Radar.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
 #include "Game/KT1/Test/KT1Test.h"

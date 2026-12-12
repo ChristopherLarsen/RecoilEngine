@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "Game/KT1/Data/Check.h"
 #include "KT1TargetingDefs.h"
 #include "KT1TargetingRule.h"
 #include "KT1TargetingWorld.h"

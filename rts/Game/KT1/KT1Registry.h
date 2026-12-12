@@ -9,6 +9,7 @@
 #include <iosfwd>
 #include <vector>
 
+#include "Game/KT1/Data/Check.h"
 #include "KT1Rule.h"
 #include "Core/Registry/LuaLayers.h"
 #include "Core/SimHost/StartGate.h"

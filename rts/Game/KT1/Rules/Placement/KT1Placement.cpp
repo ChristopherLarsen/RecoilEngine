@@ -46,6 +46,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "Game/KT1/Data/Check.h"
 #include "PlacementAdapter.h"
 #include "PlacementApi.h"
 #include "PlacementCheck.h"

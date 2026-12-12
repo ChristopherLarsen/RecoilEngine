@@ -22,6 +22,7 @@
 // Timer:      KT1::TemplatePanel
 // Doc:        game-build docs/engine/rules/<system>.md
 
+#include "Game/KT1/Data/Check.h"
 #include "TemplatePanelConfig.h"
 
 #include "Game/KT1/Core/_TEMPLATE/TemplatePanelCore.h"

@@ -2,6 +2,7 @@
 // The unit detail view (code/LuaUI/Widgets/hud_unitdetail.lua). Step and "open", "toggle", "refresh" argument: the hovered
 // unit, else the first selected one (nil: none). Events: those, "close", "soon", "redraw"; "visible" and "body" read it.
 
+#include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Core/HudUnitDetail/Detail.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"

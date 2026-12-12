@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Host: the native Allow* chains. See AllowChain.h.
 
+#include "Sim/Units/BuildInfo.h"
 #include "AllowChain.h"
 
 #include <algorithm>

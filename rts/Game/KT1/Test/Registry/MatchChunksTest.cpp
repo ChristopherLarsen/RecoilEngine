@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/AiRefit/AiRefitState.h"
 #include "Game/KT1/Core/EcoFrame/EcoFrameState.h"
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
