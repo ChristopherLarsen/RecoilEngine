@@ -580,6 +580,8 @@ KT1_CASE("FRM-AIR-FP-SLOT", "FRM-001 v10 on SF-FRM-1: a T3 bomber's 4.16 spaces 
 	std::vector<Member> fighters = WithCats({Unit(1, Role::Front, 2), Unit(2, Role::Front, 2)});
 	for (Member& u: fighters) u.footprint = AirFootprint(false, false, 3, false, 1);
 	KT1_CHECK_EQ(Slots(fighters, Kind::Line, Sf1(), Sf1Width, s), static_cast<Num>(5.08));
+}
+
 KT1_CASE("FRM-TYPE-ATTACK", "FRM-001 v10 attack (Line): the front rank holds no shield/anti-air/intel; anti-air ends, shields quarters, intel behind") {
 	// Slot 4 (footprint 1 + spacing_extra 3), W = 7 for 12 units. Front rank: [artillery 11, fronts 1-5] at behind 0,
 	// across -10..10. Behind rank of 6 at behind 4, across -10,-6,-2,2,6,10: anti-air 8,9 at the ends (-10, 10),
