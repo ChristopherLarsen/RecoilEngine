@@ -1291,8 +1291,12 @@ KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUni
 		f.lead = static_cast<std::uint32_t>(mt->priorityLead);
 		f.order = mt->priorityOrder;
 		f.distance = mt->priorityDistance;
-	} else if (u->moveDef != nullptr) {
-		f.footprint = std::max(int(u->moveDef->xsize), int(u->moveDef->zsize));
+	} else {
+		// another move type has no cached role or live formation: derive the role from the def, as the cache does
+		if (u->moveDef != nullptr)
+			f.footprint = std::max(int(u->moveDef->xsize), int(u->moveDef->zsize));
+		if (u->unitDef != nullptr)
+			f.role = static_cast<KT1::Core::Move::Role>(PriorityRoleOf(u->unitDef));
 	}
 
 	return f;

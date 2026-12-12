@@ -46,6 +46,23 @@ KT1_CASE("MOVE-PRIORITY-STATE", "idle before moving; both idle the larger footpr
 	KT1_CHECK_EQ(ComparePriority(high, low), 0);
 	KT1_CHECK(!HigherPriority(high, low));
 	KT1_CHECK(HigherPriority(low, high));
+
+	// the one-way waiting-for-transport rule: the waiting side wins from either side of the comparison
+	PriorityFacts waiting = Unit(5, 0.0f, 0.0f, 1.0f, 0.0f);
+	waiting.waitingTransport = true;
+	PriorityFacts ready = Unit(6, 5.0f, 0.0f, 1.0f, 0.0f);
+
+	KT1_CHECK_EQ(ComparePriority(waiting, ready), 1);
+	KT1_CHECK_EQ(ComparePriority(ready, waiting), -1);
+
+	// both waiting for transport: rule 6 decides nothing (facing away, so the in-line rule does not either)
+	PriorityFacts alsoWaiting = Unit(7, 5.0f, 0.0f, 1.0f, 0.0f);
+	alsoWaiting.waitingTransport = true;
+	PriorityFacts awayWaiting = Unit(8, 0.0f, 0.0f, -1.0f, 0.0f);
+	awayWaiting.waitingTransport = true;
+
+	KT1_CHECK_EQ(ComparePriority(awayWaiting, alsoWaiting), 0);
+	KT1_CHECK_EQ(ComparePriority(alsoWaiting, awayWaiting), 0);
 }
 
 KT1_CASE("MOVE-PRIORITY-FORM", "no group: role order; same group: lead, then slot order, then the nearer lead") {
@@ -98,6 +115,20 @@ KT1_CASE("MOVE-PRIORITY-FORM", "no group: role order; same group: lead, then slo
 
 	KT1_CHECK_EQ(ComparePriority(near, far), 1);
 	KT1_CHECK_EQ(ComparePriority(far, near), -1);
+
+	// the lead is also named when only the follower's lead field points at it (the leader's own field unset)
+	PriorityFacts unnamedLead = Unit(11, 0.0f, 0.0f, 1.0f, 0.0f);
+	unnamedLead.formation = 10;
+	unnamedLead.order = 4;
+	unnamedLead.distance = 9.0f;
+	PriorityFacts namedFollower = Unit(12, 10.0f, 0.0f, 1.0f, 0.0f);
+	namedFollower.formation = 10;
+	namedFollower.lead = unnamedLead.id;
+	namedFollower.order = 0;
+	namedFollower.distance = 1.0f;
+
+	KT1_CHECK_EQ(ComparePriority(unnamedLead, namedFollower), 1);
+	KT1_CHECK_EQ(ComparePriority(namedFollower, unnamedLead), -1);
 }
 
 KT1_CASE("MOVE-PRIORITY-LINE", "the follower behind loses; a guard loses to the guarded unit; facing away falls to the id") {

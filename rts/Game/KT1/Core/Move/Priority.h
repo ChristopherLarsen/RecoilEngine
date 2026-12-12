@@ -77,9 +77,10 @@ inline int ComparePriority(const PriorityFacts& a, const PriorityFacts& b)
 	if (a.flyingOffLayer != b.flyingOffLayer)
 		return a.flyingOffLayer ? +1 : -1;
 
-	// 6: the binary checks only a waiting for transport, not the other way
-	if (a.waitingTransport && !b.waitingTransport)
-		return +1;
+	// 6: the binary checks only a waiting for transport (IsHigherPriorityThan is one-way); as a comparison the
+	// waiting side wins from either side, and both waiting decides nothing here
+	if (a.waitingTransport != b.waitingTransport)
+		return a.waitingTransport ? +1 : -1;
 
 	// 7: a guard loses to the unit it guards
 	const bool aGuardsB = (a.guards != 0 && a.guards == b.id);
@@ -89,8 +90,10 @@ inline int ComparePriority(const PriorityFacts& a, const PriorityFacts& b)
 
 	// 8: a shared live formation: its lead, then slot order, then the nearer lead; otherwise the role order
 	if (a.formation != 0 && a.formation == b.formation) {
-		const bool aLeads = (a.lead == a.id);
-		const bool bLeads = (a.lead == b.id);
+		// a lead is named by either side's lead field (its own, or the other's pointing at it); both claiming leads
+		// decides nothing here, so the slot order below separates them
+		const bool aLeads = (a.lead == a.id) || (b.lead == a.id);
+		const bool bLeads = (b.lead == b.id) || (a.lead == b.id);
 		if (aLeads != bLeads)
 			return aLeads ? +1 : -1;
 		if (a.order != b.order)
