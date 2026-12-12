@@ -400,7 +400,7 @@ private:
 	bool yieldReturning = false; ///< driving back to its place
 	bool yieldInternal = false;  ///< a start from the yield code (not a new order)
 	bool headingFree = false;    ///< hover unit following its route without turning (MOV-005 R7, set from Lua)
-	KT1::Core::Recoil::Tilt recoilTilt;   ///< recoil hull wobble (03-068; saved, stepped in AdjustCornersToWaterLine)
+	KT1::Core::Recoil::Tilt recoilTilt;   ///< recoil hull wobble (03-068; saved, stepped in AdjustCornersToWaterLine, for surface ships in AdjustPosToWaterLine: 03-089)
 
 	// SupComRouteFollow state (saved)
 	std::vector<float3> rfPts;   ///< the route being followed (start to end)
