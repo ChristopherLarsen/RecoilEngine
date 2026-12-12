@@ -424,6 +424,7 @@ bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& 
 		}
 		const float reach = (u->unitDef->canfly ? AIR_REACH : DOCK_REACH) * MU;
 		if (d2 > reach * reach || (d.naval && f < due)) continue;
+		if (d.naval && carrier.IsUnderWater()) continue;   // port 13-013 (PARITY:CUnitCarrierLand): aircraft hold until a dived carrier surfaces
 		list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
 		Store(c, a);
 		if (spaced) {
