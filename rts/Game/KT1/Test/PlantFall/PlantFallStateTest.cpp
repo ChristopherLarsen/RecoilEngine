@@ -57,7 +57,7 @@ KT1_CASE("PLANTFALL-AWAY", "R4: it falls away from the toucher; at the centre al
 KT1_CASE("PLANTFALL-SWING", "16-053: a broken whack reaches lying flat over several ticks, not one") {
 	PF::Fall f;
 	PF::Values v;
-	PF::Whack(f, 1.0f, 0.0f, 0.01f, true);
+	PF::Whack(f, 1.0f, 0.0f, 0.01f, true, std::atan2(1.0f, 0.0f));
 	KT1_CHECK(f.broken && f.hit && f.angVel == 0.01f);
 	KT1_CHECK(std::fabs(f.fallDir - std::atan2(1.0f, 0.0f)) < 1e-6f);
 	PF::StepFall(f, v);
@@ -72,7 +72,7 @@ KT1_CASE("PLANTFALL-SWING", "16-053: a broken whack reaches lying flat over seve
 KT1_CASE("PLANTFALL-SWAY", "16-053: an unbroken small whack swings back toward upright") {
 	PF::Fall f;
 	PF::Values v;
-	PF::Whack(f, 0.0f, 1.0f, 0.05f, false);
+	PF::Whack(f, 0.0f, 1.0f, 0.05f, false, std::atan2(0.0f, 1.0f));
 	KT1_CHECK(!f.broken && f.hit);
 	float peak = 0.0f;
 	for (int i = 0; i < 30; ++i) {
