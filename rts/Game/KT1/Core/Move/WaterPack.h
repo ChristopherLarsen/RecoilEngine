@@ -1,0 +1,44 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: the water pack (Q-WATERPACK). No engine include: tested engine-free (Test/Move).
+// Three rules the per-unit water keys drive:
+//  - an amphibious unit changes layer between Land and Seabed at its own depth (customParams
+//    supcom_seabed_switch_depth, from profile.move.seabed_switch_depth); back to Land at depth zero (MOV-009 R8);
+//  - a land-only unit may enter water up to its wade depth (movedef maxWaterDepth, from profile.move.wade_depth);
+//    0 means it stops at the shoreline;
+//  - a hover or amphibious unit in water or on the seabed moves at its factor times its land speed
+//    (customParams supcom_water_speed_factor, from profile.move.water_speed_factor); ships and submarines keep theirs.
+
+#ifndef KT1_CORE_MOVE_WATERPACK_H
+#define KT1_CORE_MOVE_WATERPACK_H
+
+namespace KT1::Core::Move {
+
+inline constexpr float WATER_SPEED_FACTOR_MIN = 0.01f;   // DESIGN: a bad factor can never stop the unit
+
+// the unit's layer after this step: Seabed from depth >= switchDepth, Land again once the depth falls to zero.
+// switchDepth <= 0: the unit has no own depth and follows the water line (the caller keeps that stock rule).
+inline bool NextOnSeabed(bool onSeabed, float depth, float switchDepth) {
+	if (switchDepth <= 0.0f)
+		return depth > 0.0f;
+	if (!onSeabed && depth >= switchDepth)
+		return true;
+	if (onSeabed && depth <= 0.0f)
+		return false;
+	return onSeabed;
+}
+
+// does water of this depth block a land unit with this wade depth (0: blocked at the shoreline)
+inline bool WaterBlocksLand(float depth, float wadeDepth) {
+	return depth > 0.0f && depth > wadeDepth;
+}
+
+// the factor on the top speed: the def's factor in the water layer for a unit that is neither ship nor submarine, else 1
+inline float WaterSpeedFactor(bool inWaterLayer, bool shipOrSub, float factor) {
+	if (!inWaterLayer || shipOrSub)
+		return 1.0f;
+	return (factor < WATER_SPEED_FACTOR_MIN)? WATER_SPEED_FACTOR_MIN: factor;
+}
+
+} // namespace KT1::Core::Move
+
+#endif
