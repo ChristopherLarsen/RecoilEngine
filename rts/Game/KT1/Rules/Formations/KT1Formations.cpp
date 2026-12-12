@@ -36,6 +36,7 @@
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -114,13 +115,19 @@ bool Ends(int32_t cmd) {
 	}
 }
 float Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
-// MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed): false for any move type but ground
+// MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed), or the SupCom aircraft's wanted speed (MOV-012 v7):
+// false for any other move type
 bool SetSpeed(CUnit& u, float speed) {
-	CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u.moveType);
-	if (ground == nullptr) return false;
-	float value = speed;
-	ground->SetMemberValue(spring::LiteHash(SPEED_KEY, sizeof(SPEED_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write a rule without a check mode
-	return true;
+	if (CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u.moveType)) {
+		float value = speed;
+		ground->SetMemberValue(spring::LiteHash(SPEED_KEY, sizeof(SPEED_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write a rule without a check mode
+		return true;
+	}
+	if (CSupComAirMoveType* air = dynamic_cast<CSupComAirMoveType*>(u.moveType)) {
+		air->SetWantedMaxSpeed(speed / GAME_SPEED);
+		return true;
+	}
+	return false;
 }
 // on the map and passable for the def (Spring.TestMoveOrder, terrain only)
 bool CanStand(const UnitDef& def, float x, float z) {
@@ -496,8 +503,7 @@ void Formations::Lags() {
 				CUnit* u = Doors::Unit(lags[i].first);
 				F::HoldRecord& m = state.held[lags[i].first];
 				const Num want = F::LawWant(lags[i].second, mean, slowest, owns[i], InfoOf(*u).fly);
-				const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
-				const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
+				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;
 				m.boost = want;
@@ -539,8 +545,7 @@ void Formations::Lags() {
 			const Num want = F::PlaceWant(F::MemberExcess(lag, id == slowestId, place, slowestLag), far, id == slowestId, pace, InfoOf(*u).member.speed, g.speed, trailed);
 			// unchanged and still in force: another order step (an attack-move's own moves, a guard) can put the move type's wanted
 			// speed back to the unit's top speed, so the value in force is compared too (AI-005-F: the artillery ran uncapped)
-			const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
-			const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;   // the member setter divides
+			const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;   // the member setter divides
 			if (m.boostSet && m.boost == want && inForce) continue;
 			m.boostSet = true;
 			m.boost = want;

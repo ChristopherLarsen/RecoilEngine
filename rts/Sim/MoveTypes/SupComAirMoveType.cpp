@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/AirAttack/AirAttackState.h" // KT1 hook: AirAttack (MOV-016 v10 bomb pass)
 #include "Game/KT1/Core/Move/ElevationControl.h" // KT1 hook: elevation control (MOV-013 v4)
 #include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
+#include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -41,6 +42,9 @@ static float RiseRate(float rise90)
 CR_BIND_DERIVED(CSupComAirMoveType, CHoverAirMoveType, (nullptr))
 CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(winged),
+	CR_MEMBER(kMove),
+	CR_MEMBER(kMoveDamping),
+	CR_MEMBER(targetChaser),
 	CR_MEMBER(speedResponse),
 	CR_MEMBER(luaAttackGoal),
 	CR_MEMBER(riseRate),
@@ -209,6 +213,11 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	const UnitDef* ud = owner->unitDef;
 
 	winged = (CustomParam(ud, "supcom_air_winged", 0.0f) != 0.0f);
+
+	// MOV-012 v7: the blueprint's air damping, and the TARGETCHASER category that bypasses it
+	kMove = std::max(0.0f, CustomParam(ud, "supcom_air_kmove", KT1::Core::AirMove::DEFAULT_KMOVE));
+	kMoveDamping = std::max(0.0f, CustomParam(ud, "supcom_air_kmove_damping", KT1::Core::AirMove::DEFAULT_KMOVE_DAMPING));
+	targetChaser = (ud->category & CCategoryHandler::Instance()->GetCategory("TARGETCHASER")) != 0;
 
 	// per second -> per frame
 	speedResponse = std::max(0.0f, CustomParam(ud, "supcom_air_speed_response", 0.0f)) / GAME_SPEED;
@@ -636,15 +645,26 @@ void CSupComAirMoveType::UpdateFlight()
 			dir = (aimDist > 0.0f)? (toAim / aimDist): ZeroVector;
 		}
 	} else {
+		// MOV-012 v7: the damping factor scales the response and the braking cap (near the goal a larger factor slows
+		// both); far from the goal the factor is KMove and the response is unchanged
+		float response = speedResponse;
+
+		if (!idle && kMove > 0.0f) {
+			const float formationTop = GAME_SPEED * topSpeed;
+			const float desiredLen = KT1::Core::AirMove::DesiredLen(goalDist, topSpeed, GAME_SPEED);
+			const float factor = KT1::Core::AirMove::DampingFactor(desiredLen, formationTop, kMove, kMoveDamping, targetChaser);
+			response = speedResponse * std::clamp(kMove / factor, 0.52f, 1.95f);
+		}
+
 		// exponential approach to the top speed, and to rest at the goal
 		const float target = idle? 0.0f: topSpeed;
-		horSpeed = target - (target - horSpeed) * math::exp(-speedResponse);
+		horSpeed = target - (target - horSpeed) * math::exp(-response);
 
 		if (idle) {
 			float3 flatSpeed = owner->speed * XZVector;
 			dir = (flatSpeed.SqLength2D() > 0.0f)? flatSpeed.SafeNormalize2D(): ZeroVector;
 		} else {
-			horSpeed = std::min(horSpeed, speedResponse * goalDist);
+			horSpeed = std::min(horSpeed, response * goalDist);
 			dir = (goalDist > 0.0f)? (toGoal / goalDist): ZeroVector;
 
 			if (goalDist > 1.0f)

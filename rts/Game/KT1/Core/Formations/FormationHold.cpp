@@ -43,8 +43,9 @@ void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num&
 	dz = rl > 1 ? (z - cz) / rl : 0;
 }
 
-bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed) {
-	return travel && slots > 1 && !fly && pace < speed;
+bool CapOnMove(bool travel, int32_t slots, bool /*fly*/, Num pace, Num speed) {
+	// MOV-012 v7: fliers are capped too (the rule's SetSpeed now accepts SupCom aircraft)
+	return travel && slots > 1 && pace < speed;
 }
 
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player) {
