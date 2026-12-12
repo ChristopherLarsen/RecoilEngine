@@ -171,6 +171,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		if (nuclear && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
 		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) { stopped = true; return 0; }
 	}
+	const std::string dtype = w != nullptr ? w->dtype : ShotDef{}.dtype;
 	Shield* s = state.Find(h.unit);
 	if (s != nullptr && s->up && (state.defs[s->def].kind == Kind::Personal || state.defs[s->def].kind == Kind::Czar)) {
 		float mid[3];
@@ -178,9 +179,10 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		stopped = true;
 		// port 13-025: the shield takes the shield-only amount too; the unit never more than the shot's own damage
 		const float extra = w != nullptr ? w->shieldDamage : 0;
-		const float through = PersonalHit(state, *s, damage + extra, step, has ? mid : nullptr);
+		const float through = PersonalHit(state, *s, damage + extra, dtype, step, h.attacker, world, has ? mid : nullptr);
 		return std::min(damage, through);
 	}
+	if (dtype == "FAF_AntiShield") { stopped = true; return 0; }   // CMB-011: the hull ignores it without an up personal shield
 	return damage;
 }
 

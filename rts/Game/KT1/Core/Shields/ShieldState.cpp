@@ -375,16 +375,20 @@ float TopUp(ShieldState& state, int32_t unit, float amount, int32_t step) {
 	return add;
 }
 
-float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step, const float* mid) {
+float PersonalHit(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, int32_t attacker,
+		ShieldWorld& world, const float* mid) {
+	if (attacker == s.unit) return 0;   // CMB-011: a hit from the owner itself does nothing at all
+	const ShieldDef& d = state.defs[s.def];
 	const float before = s.health;
-	s.health = s.health - damage;
-	const float excess = std::max(0.0f, damage - before);
+	const float took = std::min(before, amount * Mult(d, dtype, world));
+	const float overkill = dtype == "FAF_AntiShield" ? 0.0f
+		: std::max(0.0f, amount * world.ArmourMult(d.armour, dtype) - before);
+	s.health = s.health - took;
 	if (s.health <= 0) Collapse(state, s, step);
-	else s.regenAt = step + state.Steps(state.defs[s.def].regenDelay);
-	const float took = std::min(before, damage);
+	else s.regenAt = step + state.Steps(d.regenDelay);
 	LogHit(state, s, step, took, mid);
 	SendHit(state, s, step, took, mid, NONE);
-	return excess;
+	return overkill;
 }
 
 CzarImpact CzarImpactOf(float dirY) {

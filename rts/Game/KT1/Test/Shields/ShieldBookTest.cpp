@@ -16,6 +16,7 @@ struct P { float x, y, z; int32_t ally; };
 class Field final : public ShieldWorld, public ShotWorld {
 public:
 	std::map<int32_t, P> units, shots;
+	std::map<std::string, float> armour;   // "class:type"
 	std::vector<int32_t> deleted;
 	static bool Get(const std::map<int32_t, P>& m, int32_t id, float (&p)[3]) {
 		const auto it = m.find(id);
@@ -28,7 +29,10 @@ public:
 	int32_t AllyTeam(int32_t u) override { return units.count(u) ? units[u].ally : NONE; }
 	bool TeamsAllied(int32_t a, int32_t b) override { return units[a].ally == units[b].ally; }
 	void UnitsInSphere(float, float, float, float, std::vector<int32_t>& out) override { out.clear(); }
-	float ArmourMult(const std::string&, const std::string&) override { return 1; }
+	float ArmourMult(const std::string& a, const std::string& t) override {
+		auto it = armour.find(a + ":" + t);
+		return it == armour.end() ? 1.0f : it->second;
+	}
 	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
 };
@@ -185,7 +189,7 @@ KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blas
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 50, 14, stopped, w, w), 50.0f);
 }
 
-KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier and cargo; CMB-011 the excess") {
+KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier and cargo; CMB-011 the excess and the FAF_AntiShield guard") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
 	Field w;
@@ -206,6 +210,18 @@ KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier
 	KT1_CHECK(stopped && !s.Find(9)->up && s.Find(9)->collapsed);
 	KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 2, stopped, w, w), 60.0f);
 	KT1_CHECK(!stopped);
+	// FAF_AntiShield: an up personal shield collapses with no overkill; with it down (or absent) the hull ignores the hit
+	w.units[10] = {700, 0, 0, 0};
+	s.UnitCreated(10, PERSONAL);
+	b.shots[SHOT].dtype = "FAF_AntiShield";
+	KT1_CHECK_EQ(b.PreDamaged(s, {10, NONE, SHOT, NONE, 7}, 60, 3, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped && !s.Find(10)->up && s.Find(10)->collapsed);
+	KT1_CHECK_EQ(b.PreDamaged(s, {10, NONE, SHOT, NONE, 7}, 60, 4, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 5, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHOT, NONE, 7}, 60, 6, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped);
 }
 
 KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a personal shield still takes its part (08-003)") {

@@ -202,15 +202,55 @@ KT1_CASE("SHD-REGEN", "CMB-009 R6: regen_rate per second after the delay, scaled
 
 KT1_CASE("SHD-PERSONAL-TOPUP", "CMB-011: a personal shield passes the excess; TopUp fills an up shield only") {
 	ShieldState s = Make();
+	World w;
 	s.UnitCreated(9, PERSONAL);
-	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 150, 5), 0.0f);
+	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 150, "kinetic", 5, 7, w), 0.0f);
 	KT1_CHECK_EQ(s.Find(9)->health, 50.0f);
-	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 80, 6), 30.0f);
+	KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 80, "kinetic", 6, 7, w), 30.0f);
 	KT1_CHECK(!s.Find(9)->up);
 	KT1_CHECK_EQ(TopUp(s, 9, 50, 5), 0.0f);
 	s.UnitCreated(10, PERSONAL);
-	PersonalHit(s, *s.Find(10), 100, 5);
+	PersonalHit(s, *s.Find(10), 100, "kinetic", 5, 7, w);
 	KT1_CHECK_EQ(TopUp(s, 10, 500, 5), 100.0f);
 	float room = 0, max = 0;
 	KT1_CHECK(!Room(s, 10, room, max));
+}
+
+KT1_CASE("SHD-PERSONAL-OVERKILL", "CMB-011: shield loss scales by absorb else armour, overkill by armour alone; self and FAF_AntiShield hits never overkill") {
+	{   // scaling + collapse: armour kinetic=2, no absorb
+		ShieldState s = Make();
+		World w;
+		w.units[9] = {0, 0, 0, 0, 0};
+		s.defs[PERSONAL].armour = "light";
+		w.armour["light:kinetic"] = 2;
+		s.UnitCreated(9, PERSONAL);
+		KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 80, "kinetic", 5, 7, w), 0.0f);
+		KT1_CHECK_EQ(s.Find(9)->health, 40.0f);
+		KT1_CHECK(s.Find(9)->up);
+		KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 80, "kinetic", 6, 7, w), 120.0f);
+		KT1_CHECK(!s.Find(9)->up && s.Find(9)->collapsed);
+	}
+	{   // absorb vs overkill split: absorb kinetic=0.5 shields the loss, armour kinetic=2 drives the overkill
+		ShieldState s = Make();
+		World w;
+		w.units[9] = {0, 0, 0, 0, 0};
+		s.defs[PERSONAL].armour = "light";
+		s.defs[PERSONAL].absorb = {{"kinetic", 0.5f}};
+		w.armour["light:kinetic"] = 2;
+		s.UnitCreated(9, PERSONAL);
+		KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 150, "kinetic", 5, 7, w), 100.0f);
+		KT1_CHECK_EQ(s.Find(9)->health, 125.0f);
+		KT1_CHECK(s.Find(9)->up);
+	}
+	{   // exemptions: the owner itself, and FAF_AntiShield overkill
+		ShieldState s = Make();
+		World w;
+		w.units[9] = {0, 0, 0, 0, 0};
+		s.UnitCreated(9, PERSONAL);
+		KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 500, "kinetic", 5, 9, w), 0.0f);
+		KT1_CHECK_EQ(s.Find(9)->health, 200.0f);
+		KT1_CHECK(s.Find(9)->up && s.notes.empty());
+		KT1_CHECK_EQ(PersonalHit(s, *s.Find(9), 500, "FAF_AntiShield", 6, 7, w), 0.0f);
+		KT1_CHECK(!s.Find(9)->up && s.Find(9)->collapsed);
+	}
 }
