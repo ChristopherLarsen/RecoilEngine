@@ -56,7 +56,7 @@ void Show(const Core::Shields::Note& n, const Core::Shields::ShieldDef& d) {
 		e.unit = n.unit;
 		e.up = n.kind == K::MsgGone ? static_cast<int8_t>(NONE) : (n.direct ? 1 : 0);
 		e.fraction = n.amount;
-		e.kind = d.kind == Kind::Bubble ? Fx::ShieldKind::Bubble : d.kind == Kind::Personal ? Fx::ShieldKind::Personal
+		e.kind = d.kind == Kind::Bubble ? Fx::ShieldKind::Bubble : (d.kind == Kind::Personal || d.kind == Kind::Czar) ? Fx::ShieldKind::Personal
 			: d.kind == Kind::AntiArtillery ? Fx::ShieldKind::AntiArtillery : Fx::ShieldKind::Transport;
 		e.radius = d.radius;
 		e.height = d.height;

@@ -172,7 +172,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) { stopped = true; return 0; }
 	}
 	Shield* s = state.Find(h.unit);
-	if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Personal) {
+	if (s != nullptr && s->up && (state.defs[s->def].kind == Kind::Personal || state.defs[s->def].kind == Kind::Czar)) {
 		float mid[3];
 		const bool has = world.MidPosition(h.unit, mid);
 		stopped = true;
