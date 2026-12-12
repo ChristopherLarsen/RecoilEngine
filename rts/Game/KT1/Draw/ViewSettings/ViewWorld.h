@@ -10,6 +10,9 @@
 #include "ViewNow.h"
 #include "ViewShared.h"
 
+#include "Game/KT1/Core/ViewSettings/WaveGen.h"
+#include "Game/KT1/Draw/FxCommon/FxRender.h"
+
 #include "System/Misc/SpringTime.h"
 
 namespace KT1::ViewSet {
@@ -32,7 +35,9 @@ private:
 	void UpdateDeferred();
 	void UpdateReflection(const ViewNow& now);
 	void SetReflection(float s);
-	void UpdateWater();
+	void UpdateWater(const ViewNow& now);
+	void DrawWaves(const FrameFacts& facts);     // the WorldPreUnit phase: the wave quads gathered in UpdateWater
+	void ResetWaves();
 	void RestoreWater();                     // the player's mode back after the far cut
 	void UpdateLook(const ViewNow& now);
 	void WriteLook(float far, float near);
@@ -48,6 +53,15 @@ private:
 	bool haveLookBase = false;
 	Core::View::GroundLook lookBase;
 	std::vector<int> rows;
+	Core::View::WaveGenState waves;              // 05-044: the map's wave generators, from the first frame
+	FxDraw::InstanceList<FxDraw::GroundQuad> waveQuads;
+	FxDraw::GroundQuadRenderer waveRenderer;
+	bool wavesInit = false;
+	bool wavesDrawable = false;
+	bool haveWaveBase = false;
+	spring_time waveBase;
+	float wavesNow = 0.0f;
+	int waveFrame = 0;
 };
 
 } // namespace KT1::ViewSet

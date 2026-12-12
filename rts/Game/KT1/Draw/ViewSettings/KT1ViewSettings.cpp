@@ -9,7 +9,7 @@
 //             over in PreDraw, after they have given theirs back.
 // Config:     data/kt1/viewsettings.json
 // Reads:      the camera, config settings, mod options; unit and feature facts through Host/ViewDoor
-// Draws:      nothing
+// Draws:      WorldPreUnit: the map's wave-generator quads (05-044)
 // Timer:      KT1::ViewSettings
 // Doc:        game-build docs/engine/rules/viewsettings.md
 
@@ -44,11 +44,15 @@ public:
 	void Start() override { DrawPhases::Add(this); }
 
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::Update) | PhaseBit(DrawPhase::PreDraw); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::Update) | PhaseBit(DrawPhase::PreDraw) | PhaseBit(DrawPhase::WorldPreUnit); }
 	int Order() const override { return 1; }
 	bool Active() const override { return true; }   // called while switched off too: to give back what it changed
 
 	void Draw(const DrawContext& ctx) override {
+		if (ctx.phase == DrawPhase::WorldPreUnit) {   // the wave quads gathered in PreDraw (05-044)
+			world.DrawWaves(ctx.facts);
+			return;
+		}
 		if (!Shared().started || Shared().view.first) return;
 		if (ctx.phase == DrawPhase::Update) {
 			if (running && (!Enabled() || restart)) Stop();

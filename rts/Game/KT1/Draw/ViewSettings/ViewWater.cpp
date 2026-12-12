@@ -3,10 +3,13 @@
 
 #include "ViewWorld.h"
 
+#include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "Map/BaseGroundDrawer.h"
+#include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/Env/MapRendering.h"
@@ -22,6 +25,9 @@ namespace View = Core::View;
 namespace {
 
 constexpr float FOV_NO_ZOOM = 45.0f;   // DESIGN: degrees, as gfx_zoomswitch took for a camera without a zoom distance
+constexpr int32_t WAVE_QUAD_MAX = 512; // DESIGN: wave quads alive at once (05-044)
+constexpr float WAVE_LIFT = 2.0f;      // DESIGN: elmos above the ground, as the other ground quads
+constexpr float WAVE_ALPHA = 0.35f;    // DESIGN: the foam-white wave quad's share
 
 int WaterMode() { return static_cast<int>(IWater::GetWater()->GetID()); }
 
@@ -94,7 +100,23 @@ void ViewWorld::UpdateReflection(const ViewNow& now) {
 	SetReflection(s);
 }
 
-void ViewWorld::UpdateWater() {
+void ViewWorld::ResetWaves() {
+	waveRenderer.Kill();
+	waves = {};
+	waveQuads.items.clear();
+	wavesInit = false;
+	wavesDrawable = false;
+	haveWaveBase = false;
+	wavesNow = 0.0f;
+	waveFrame = 0;
+}
+
+void ViewWorld::DrawWaves(const FrameFacts& facts) {
+	if (!wavesDrawable) return;
+	waveRenderer.Draw(waveQuads, facts, wavesNow);
+}
+
+void ViewWorld::UpdateWater(const ViewNow& now) {
 	const View::WaterConfig& w = Shared().config.water;
 	// dynamic water hangs the engine when the camera is far out: checked every frame, whoever chose it
 	const int safe = opt.waterGuard ? View::GuardWaterMode(w, WaterMode()) : View::NO_WATER_MODE;
@@ -103,6 +125,47 @@ void ViewWorld::UpdateWater() {
 		if (configHandler->IsSet(w.safe_setting) && configHandler->GetString(w.safe_setting) == std::to_string(w.dynamic_mode))
 			configHandler->SetString(w.safe_setting, std::to_string(safe));
 		LOG("[WATER] mode %d switched to %d (dynamic water can hang the engine)", w.dynamic_mode, safe);
+	}
+	// map-placed wave generators (05-044): built from the map on the first frame; the schedule runs whether or not
+	// the far cut does. Time is relative to the first frame, as UpdateReflection's (t - at).toSecsf(): a float of
+	// clock seconds since boot would quantise the intervals away. Core computes framerate and textureSelection too,
+	// but the quad shader has no strip UV: unused in v1.
+	if (!wavesInit) {
+		wavesInit = true;
+		waveBase = spring_gettime();
+		haveWaveBase = true;
+		if (!opt.frontend && mapInfo != nullptr && !mapInfo->water.waveGenerators.empty()) {
+			std::vector<View::WaveGenParams> params;
+			params.reserve(mapInfo->water.waveGenerators.size());
+			for (const auto& gen : mapInfo->water.waveGenerators) {
+				View::WaveGenParams p;
+				p.pos[0] = gen.position.x; p.pos[1] = gen.position.y; p.pos[2] = gen.position.z;
+				p.dir[0] = gen.direction.x; p.dir[1] = gen.direction.y; p.dir[2] = gen.direction.z;
+				p.angle = gen.angle;
+				p.minLifetime = gen.minLifetime; p.maxLifetime = gen.maxLifetime;
+				p.minInterval = gen.minInterval; p.maxInterval = gen.maxInterval;
+				p.beginSize = gen.beginSize; p.endSize = gen.endSize;
+				p.rampValueScale = gen.rampValueScale;
+				p.minFramerate = gen.minFramerate; p.maxFramerate = gen.maxFramerate;
+				p.textureSelectionRange = gen.textureSelectionRange;
+				params.push_back(p);
+			}
+			waves.Init(params, 0.0f);
+			FxDraw::InitQuads(waveQuads, WAVE_QUAD_MAX);
+			wavesDrawable = waveRenderer.Init("ViewSettings.waves", FxDraw::GroundLook::Glow, WAVE_QUAD_MAX, WAVE_LIFT);
+		}
+	}
+	if (!waves.gens.empty() && haveWaveBase) {
+		const float nowSec = (spring_gettime() - waveBase).toSecsf();
+		wavesNow = nowSec;
+		if (waveFrame++ % 5 == 0) View::RebuildCache(waves, now.pos.x, now.pos.z);
+		const auto emissions = waves.Update(nowSec, now.zoomDist, waves.cache);
+		std::erase_if(waveQuads.items, [&](const FxDraw::GroundQuad& q) { return nowSec >= q.timing[0] + q.timing[1]; });
+		for (const View::WaveEmission& e : emissions) {
+			const float half = e.endSize * 0.5f;
+			FxDraw::AddQuad(waveQuads, {{e.pos[0] + e.dir[0] * e.lifetime * 0.5f, e.pos[2] + e.dir[2] * e.lifetime * 0.5f, half, half},
+				{1.0f, 1.0f, 1.0f, WAVE_ALPHA}, {nowSec, e.lifetime, 1.0f, 0.0f}});
+		}
 	}
 	if (opt.frontend || !(w.far_cut || opt.waterFar)) return;
 	const int level = Shared().view.level;
@@ -121,6 +184,7 @@ void ViewWorld::RestoreWater() {
 }
 
 void ViewWorld::EndGame() {
+	ResetWaves();
 	View::SceneState& scene = Shared().scene;
 	if (scene.reflection != 1.0f) {          // a global the next game's water would start from; no renderer is rebuilt here
 		if (haveWaterBase) {

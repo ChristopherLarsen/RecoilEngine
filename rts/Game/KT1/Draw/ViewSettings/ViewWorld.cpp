@@ -86,11 +86,12 @@ void ViewWorld::Update(const ViewNow& now) {
 	UpdateEffects();
 	UpdateDeferred();
 	if (opt.zoomSwitch) UpdateReflection(now);
-	UpdateWater();
+	UpdateWater(now);
 	if (lookOn) UpdateLook(now);
 }
 
 void ViewWorld::Release() {
+	ResetWaves();
 	if (deferredOff) {
 		CUnitDrawer::SetDrawDeferredPass(true);
 		CFeatureDrawer::SetDrawDeferredPass(true);
