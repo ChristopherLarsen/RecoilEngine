@@ -5,6 +5,8 @@
 
 #include "Weapon.h"
 
+#include "Game/KT1/Core/Projectiles/BeamCadence.h" // KT1 port 07-004: beam collision cadence (CMB-013); after Weapon.h: its creg chain defines USING_CREG for BeamCadence
+
 class CBeamLaser: public CWeapon
 {
 	CR_DECLARE_DERIVED(CBeamLaser)
@@ -32,6 +34,9 @@ private:
 	float3 oldDir;
 
 	float salvoDamageMult;
+
+	KT1::Core::Projectiles::BeamCadence cadence; // KT1 port 07-004 (CMB-013): intervalSteps < 0 = no beam_interval, cadence off
+	bool beamOn = false;                         // a salvo is running (first shot enables the cadence)
 
 	struct SweepFireState {
 	public:
