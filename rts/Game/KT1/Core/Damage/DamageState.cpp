@@ -409,7 +409,7 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 		for (const int32_t v : units) world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
 		state.inStage = false;
 		const WeaponRules* w = defs.Weapon(p.weaponDef);
-		if (w != nullptr && w->pattern == Pattern::Incendiary) {
+		if (w != nullptr && (w->pattern == Pattern::Incendiary || w->pattern == Pattern::TwoStage)) {   // R4: the second stage's area look too
 			DotTick t;
 			t.unit = NONE;
 			t.pos[0] = p.pos[0]; t.pos[1] = p.pos[1]; t.pos[2] = p.pos[2];

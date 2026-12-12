@@ -102,7 +102,7 @@ DamageDefs Defs() {
 	fire.rules = true; fire.damage = 8; fire.patternDamage = 8; fire.pattern = Pattern::Incendiary; fire.patternDot = true;
 	fire.dotTime = 2; fire.dotPulses = 5; fire.radius = 16;
 	WeaponRules& two = d.weapons[TWO];
-	two.pattern = Pattern::TwoStage; two.patternDamage = 100; two.radius = 20; two.hasHitEffect = true;
+	two.rules = true; two.pattern = Pattern::TwoStage; two.patternDamage = 100; two.radius = 20; two.hasHitEffect = true;
 	WeaponRules& torp = d.weapons[TORP];
 	torp.split = true; torp.splitCount = 3; torp.selfDestructS = 1;
 	WeaponRules& plain = d.weapons[PLAIN];
@@ -298,6 +298,68 @@ KT1_CASE("DMG-CMB-022-R4", "two stage: the engine hit is the first fraction; the
 	KT1_CHECK_EQ(w.hitFx, 1);
 	s.inStage = true;
 	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 75, TWO, -1, NONE), 0, w).damage, 75.0f);   // the second stage is whole
+}
+
+KT1_RATE_CASE("DMG-CMB-022-R4-DEFAULTS", "the default config: 0.26 of a 100 hit at impact, the second stage 0.74 after 1.55 s") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	DamageConfig c;                                                                    // the defaults, no fixture overlay
+	const DamageParams p = MakeParams(c, sps);
+	KT1_CHECK_EQ(p.twoStageFirst, 0.26f);
+	KT1_CHECK_EQ(p.twoStageSecond, 0.74f);
+	KT1_CHECK_EQ(p.twoStageDelayS, 1.55f);
+	w.units[1] = {}; w.units[1].hp = 1000;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 100, TWO, 30, NONE), 0, w).damage, 100 * p.twoStageFirst);   // 26
+	const float at[3] = {0, 0, 0};
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at, NONE, 10));
+	KT1_CHECK_EQ(static_cast<int>(s.stages.size()), 1);
+	KT1_CHECK_EQ(s.stages[0].atStep, 10 + static_cast<int32_t>(std::floor(1.55f * sps + 0.5f)));
+	KT1_CHECK_EQ(s.stages[0].amount, 100 * p.twoStageSecond);                          // 74
+}
+
+KT1_RATE_CASE("DMG-CMB-022-R4-AREA", "the second stage at its due step: whoever is then in the radius, edge inside; a blast of its own, look included") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	DamageConfig c;
+	const DamageParams p = MakeParams(c, sps);
+	w.units[1] = {}; w.units[1].hp = 1000;                                             // stays at the centre
+	w.units[2] = {}; w.units[2].hp = 1000; w.units[2].pos[0] = 20;                     // on the edge (radius 20)
+	w.units[3] = {}; w.units[3].hp = 1000; w.units[3].pos[0] = 100;                    // enters before the second stage
+	w.units[4] = {}; w.units[4].hp = 1000;                                             // leaves before it
+	const float at[3] = {0, 0, 0};
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at, NONE, 10));
+	KT1_CHECK_EQ(static_cast<int>(s.stages.size()), 1);
+	const int32_t due = s.stages[0].atStep;
+	const float second = s.stages[0].amount;
+	KT1_CHECK_EQ(due, 10 + static_cast<int32_t>(std::floor(1.55f * sps + 0.5f)));
+	w.units[3].pos[0] = 5;
+	w.units[4].pos[0] = 30;
+	RunPatternPulses(s, d, due - 1, w);
+	KT1_CHECK(w.adds.empty());
+	RunPatternPulses(s, d, due, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 3);
+	for (const auto& a : w.adds) KT1_CHECK(a.unit != 4 && a.amount == second);          // 74 each; unit 4 took nothing
+	KT1_CHECK(s.stages.empty());
+	KT1_CHECK_EQ(static_cast<int>(w.follows.size()), 1);
+	KT1_CHECK(w.follows[0].wd == TWO && w.follows[0].amount == second && w.follows[0].radius == 20.0f && w.follows[0].pos[0] == 0.0f);
+	KT1_CHECK_EQ(w.hitFx, 1);
+	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 1);
+	KT1_CHECK(w.ticks[0].unit == NONE && w.ticks[0].radius == 20.0f && w.ticks[0].pos[0] == 0.0f);
+	s.inStage = true;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, second, TWO, -1, NONE), 0, w).damage, second);   // the second stage is whole
+}
+
+KT1_CASE("DMG-CMB-022-R4-UNSET", "fractions unset (-1): the engine hit stays whole and no second stage is scheduled") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	DamageConfig c;
+	c.two_stage_first_fraction = -1; c.two_stage_second_fraction = -1; c.two_stage_second_delay_s = -1;
+	const DamageParams p = MakeParams(c, 30);
+	w.units[1] = {}; w.units[1].hp = 1000;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 100, TWO, 30, NONE), 0, w).damage, 100.0f);
+	const float at[3] = {0, 0, 0};
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at, NONE, 10));
+	KT1_CHECK(s.stages.empty());
+	KT1_CHECK_EQ(FirstHitAmount(d, p, TWO, 100), 100.0f);
 }
 
 KT1_RATE_CASE("DMG-CMB-022-R3", "incendiary: the pattern's pulses at the impact point, to whoever is in the radius then; cmb_damage adds none") {

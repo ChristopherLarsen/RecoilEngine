@@ -106,9 +106,9 @@ struct DamageConfig {
 	std::vector<StructureBlast> structure_blasts;  // REQ SPC-014 v4 R6; DESIGN: empty
 
 	// cmb_impact_patterns (REQ CMB-022 R4): a fraction or delay below 0 is unset
-	float two_stage_first_fraction = -1;           // DESIGN: unset: the engine hit stays whole
-	float two_stage_second_fraction = -1;          // DESIGN: unset: no second stage
-	float two_stage_second_delay_s = -1;           // DESIGN: unset
+	float two_stage_first_fraction = 0.26f;          // DESIGN: the first stage's share; below 0 the hit stays whole
+	float two_stage_second_fraction = 0.74f;         // DESIGN: the second stage's share; below 0 no second stage
+	float two_stage_second_delay_s = 1.55f;          // DESIGN: seconds to the second stage; below 0 unset
 	// REQ CMB-022 R5: the decaying weave of split torpedoes
 	float weave_hold_s = 0;                        // DESIGN: unset
 	float weave_start_amplitude_mu = 0;            // DESIGN: unset
