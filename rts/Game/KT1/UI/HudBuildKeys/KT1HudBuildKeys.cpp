@@ -38,6 +38,7 @@ protected:
 	void Update(float) override {
 		if (!cycle.running || HudKit::Now() - cycle.t <= B::RESET) return;   // R4: the preview goes with the cycle
 		cycle.running = false;
+		Commit();                                          // UI-T12: the factory order is queued once the cycle settles
 		HudKit::Class(PREVIEW, "hidden", true);
 	}
 	int Event(const std::string& name) override {
@@ -129,7 +130,8 @@ private:
 		if (c.builder) {
 			for (const auto& b: U::ActiveButtons()) if (b.id == -id) { U::Arm(b.index); break; }
 		} else {
-			for (int i = 0; i < (shift ? BATCH : 1); ++i) U::Give(L, c.producers, -id);
+			Commit();                                      // a pick in another group settles the earlier one
+			pending = Pending{c.producers, id, shift ? BATCH : 1};
 		}
 		std::string rml = "<span class=\"cpv-key\">" + Core::HudKit::Esc(g->label) + "</span>";
 		for (size_t i = 0; i < c.items.size(); ++i) {
@@ -140,6 +142,13 @@ private:
 		return id;
 	}
 
+	struct Pending { std::vector<int> producers; int id = 0; int n = 0; };
+	void Commit() {
+		if (pending.n <= 0) return;
+		for (int i = 0; i < pending.n; ++i) U::Give(L, pending.producers, -pending.id);
+		pending = Pending{};
+	}
+	Pending pending;
 	B::Table table;
 	B::Cycle cycle;
 };
