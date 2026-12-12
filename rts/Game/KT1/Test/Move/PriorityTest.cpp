@@ -22,7 +22,7 @@ PriorityFacts Unit(std::uint32_t id, float x, float z, float dirX, float dirZ)
 }
 }
 
-KT1_CASE("MOVE-PRIORITY-STATE", "idle before moving; both idle the larger footprint; otherwise facing away the lower id") {
+KT1_CASE("MOVE-PRIORITY-STATE", "idle before moving; the larger footprint; the state flags (rules 2-5); the 0.02 alignment gate; otherwise facing away the lower id") {
 	PriorityFacts idle = Unit(1, 0.0f, 0.0f, 1.0f, 0.0f);
 	idle.footprint = 2;
 	PriorityFacts moving = Unit(2, 5.0f, 0.0f, 1.0f, 0.0f);
@@ -63,6 +63,50 @@ KT1_CASE("MOVE-PRIORITY-STATE", "idle before moving; both idle the larger footpr
 
 	KT1_CHECK_EQ(ComparePriority(awayWaiting, alsoWaiting), 0);
 	KT1_CHECK_EQ(ComparePriority(alsoWaiting, awayWaiting), 0);
+
+	// rules 2-5: immobile/upgrading, naval, ignore-structures and flying off the air layer each outrank the
+	// plain unit from either side; with the flag on both, the rule decides nothing and the larger footprint
+	// (a later rule) separates them
+	for (bool PriorityFacts::* flag : {&PriorityFacts::immobile, &PriorityFacts::upgrading, &PriorityFacts::naval, &PriorityFacts::ignoreStructures, &PriorityFacts::flyingOffLayer}) {
+		PriorityFacts flagged = Unit(20, 0.0f, 0.0f, -1.0f, 0.0f);
+		flagged.*flag = true;
+		PriorityFacts plain = Unit(21, 5.0f, 0.0f, 1.0f, 0.0f);
+
+		KT1_CHECK_EQ(ComparePriority(flagged, plain), 1);
+		KT1_CHECK_EQ(ComparePriority(plain, flagged), -1);
+
+		PriorityFacts bothFlagged = plain;
+		bothFlagged.*flag = true;
+		bothFlagged.footprint = 3;
+
+		KT1_CHECK_EQ(ComparePriority(flagged, bothFlagged), -1);
+		KT1_CHECK_EQ(ComparePriority(bothFlagged, flagged), 1);
+	}
+
+	// rule 2 mixes its two states: immobile against upgrading is still both-at-once, so the footprint decides
+	PriorityFacts beingBuilt = Unit(22, 0.0f, 0.0f, -1.0f, 0.0f);
+	beingBuilt.immobile = true;
+	PriorityFacts upgrading = Unit(23, 5.0f, 0.0f, 1.0f, 0.0f);
+	upgrading.upgrading = true;
+	upgrading.footprint = 3;
+
+	KT1_CHECK_EQ(ComparePriority(beingBuilt, upgrading), -1);
+	KT1_CHECK_EQ(ComparePriority(upgrading, beingBuilt), 1);
+
+	// the alignment gate at ALIGN_EPS (0.02, not the original's exact 0): both dots just over 0 but at or
+	// under the gate (about 0.01 and 0.005 here) decide nothing, where the exact-0 gate would have let the
+	// less aligned unit win
+	PriorityFacts nearSideways = Unit(24, 0.0f, 0.0f, 0.01f, 0.99995f);
+	PriorityFacts farSideways = Unit(25, 10.0f, 0.0f, -0.005f, 0.99999f);
+
+	KT1_CHECK_EQ(ComparePriority(nearSideways, farSideways), 0);
+	KT1_CHECK_EQ(ComparePriority(farSideways, nearSideways), 0);
+
+	// one dot over the gate (about 0.5 against 0.01) and the less aligned unit wins, as rule 11 says
+	PriorityFacts turned = Unit(26, 10.0f, 0.0f, -0.5f, 0.86602f);
+
+	KT1_CHECK_EQ(ComparePriority(nearSideways, turned), 1);
+	KT1_CHECK_EQ(ComparePriority(turned, nearSideways), -1);
 }
 
 KT1_CASE("MOVE-PRIORITY-FORM", "no group: role order; same group: lead, then slot order, then the nearer lead") {

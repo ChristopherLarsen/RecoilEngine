@@ -3637,6 +3637,10 @@ bool CSupComGroundMoveType::WaitsAtGap() const
 void CSupComGroundMoveType::UpdateGapQueue()
 {
 	// runs in the serial move type update: it reads other units' queue state, written here or in the parallel phase
+	// 03-023: the held queue wait (gqHeld from the speed step, gqAhead from this call's last run) snapshotted
+	// before gqAhead is reset below; it beats a positive priority at the predecessor test further down
+	const bool gapHeld = gqHeld || gqAhead;
+
 	gqAhead = false;
 	gqPlugged = false;
 
@@ -3747,9 +3751,15 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
 			continue;
 
-		// 03-023: a unit this one outranks is not ahead of it; only an equal pair keeps the current arrangement
-		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+		// 03-023: a unit this one outranks is not ahead of it; only an equal pair keeps the current arrangement.
+		// The held queue wait beats a positive priority (as the held give-way in UpdateCrossing): held at rest
+		// behind a moving predecessor, rule 9 would otherwise hand this unit the priority, release gqAhead and
+		// let it accelerate unchecked until the Moving threshold flips it back; a held positive counts as equal
+		// here, so the predecessor is still chosen by the arrival/position test below
+		int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
 
+		if (priority > 0 && gapHeld)
+			priority = 0;
 		if (priority > 0)
 			continue;
 
