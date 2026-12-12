@@ -133,6 +133,12 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	KT1_CHECK(!Has(text, "[ALLYTEAM2]") && !Has(text, "Version="));
 	s.cfg.options["spawn"] = Value("balanced");   // only fixed spawn keeps the slots' spots
 	KT1_CHECK(!Has(MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts), "start_spots="));
+	s.cfg.options["spawn"] = Value("random_reveal");   // PARITY:15-087 a revealed spawn draws as its plain mode, starts shown
+	{
+		const auto t = MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts);
+		KT1_CHECK(Has(t, "start_mode=random;") && Has(t, "start_revealed=1;") && Has(t, "random_starts=1;") && !Has(t, "start_spots="));
+	}
+	KT1_CHECK(SpawnMode("balanced_flex_reveal") == "balanced_flex" && !Revealed("balanced") && !Revealed("_reveal"));
 	s.cfg.options["spawn"] = Value("fixed");
 	s.cfg.slots[1].name = "Practice";
 	const auto lesson = MatchScript::Text(s.cfg, facts, {{"unit_cap", "tutorial"}, "NullAI", "0.1"});

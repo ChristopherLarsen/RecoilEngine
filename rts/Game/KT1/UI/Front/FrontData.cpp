@@ -185,7 +185,7 @@ std::optional<std::pair<MO::Registry, MO::Result>> Validate(const std::map<std::
 	if (!text || !reader.Read(*text, registry, values)) return std::nullopt;
 	MO::ModOptions options;
 	for (const auto& [key, value]: given) options[key] = value.Text();
-	if (const auto spawn = options.find("spawn"); spawn != options.end()) options["start_mode"] = std::string(spawn->second);
+	if (const auto spawn = options.find("spawn"); spawn != options.end()) options["start_mode"] = F::SpawnMode(spawn->second);
 	auto result = MO::ValidateConfig(registry, MO::Resolve(registry, options).submitted, false);
 	return std::pair(std::move(registry), std::move(result));
 }
