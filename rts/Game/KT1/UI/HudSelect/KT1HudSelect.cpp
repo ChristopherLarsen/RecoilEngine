@@ -316,8 +316,19 @@ private:
 		return out;
 	}
 
+	// port 17-167: a selection change that is no box drops the low-priority units (scouts) from a mixed selection
+	void DropLow() {
+		const auto own = M::Selection();
+		Units keep;
+		for (const int u: own) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || d->Param("low_priority") != "1") keep.push_back(u);
+		}
+		if (!keep.empty() && keep.size() != own.size()) U::Select(L, keep);
+	}
 	void SelectionChanged() {
 		const bool boxed = box && HudKit::Now() - box->at < SETTLE && !box->shift;
+		const bool anyBox = box && HudKit::Now() - box->at < SETTLE;
 		box.reset();
 		if (std::exchange(bandApplied, false)) return;
 		const auto seen = Seen();
@@ -326,6 +337,7 @@ private:
 			if (out.size() != seen.size()) U::Select(L, out);
 			return;
 		}
+		if (!anyBox) DropLow();
 		if (!M::Selection().empty() && !inspected.empty() && !(shiftInspect && HudKit::Now() - *shiftInspect < SETTLE)) Inspect({});
 	}
 

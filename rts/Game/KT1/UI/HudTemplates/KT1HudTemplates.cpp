@@ -60,6 +60,7 @@ protected:
 			{"api", "hudTemplates.Save", "save"},
 			{"action", "savetemplate", "save"},     // port leaf 17-028
 			{"api", "hudTemplates.SaveQueue", "savequeue"},
+			{"api", "hudTemplates.Cycle", "cycle"},   // port leaf 17-082: the template group key
 		}};
 	}
 	void Attach() override {
@@ -105,6 +106,7 @@ protected:
 			return 1;
 		} else if (name == "save") Save();
 		else if (name == "savequeue") SaveQueue();
+		else if (name == "cycle") Cycle(ArgBool(0));
 		else if (name == "message") {              // the call-in: text, player
 			const auto msg = ArgString(0);
 			if (!msg.starts_with(T::PREFIX + "|")) return 0;
@@ -359,6 +361,20 @@ private:
 		Call("WG.hudModal.Closed", {std::string(DIALOG)});
 		Dirty();
 	}
+	// leaf 17-082: the template group key arms the next (or, back, the previous) template this selection can use
+	void Cycle(bool back) {
+		const auto list = Available();
+		if (list.empty()) {
+			Call("WG.sound.UI", {std::string("denied")});
+			return;
+		}
+		const int n = static_cast<int>(list.size());
+		int at = -1;
+		for (int i = 0; i < n; ++i) if (list[i].handle == cycled) at = i;
+		at = at < 0 ? (back ? n - 1 : 0) : (at + (back ? n - 1 : 1)) % n;
+		cycled = list[at].handle;
+		Arm(cycled);
+	}
 	bool KeyPress(const std::string& tab, int key) {
 		const auto mods = U::Keys();
 		if (managing != 0 || mods.ctrl || mods.alt || tab != "T") return false;
@@ -374,6 +390,7 @@ private:
 	T::List all;                                   // both kinds, each in its list's order
 	int handles = 0, managing = 0;                 // managing: the dialog's template
 	float notice = 0.0f;
+	int cycled = 0;                                // leaf 17-082: the handle the group key armed last
 };
 
 } // namespace

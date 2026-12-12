@@ -145,6 +145,13 @@ private:
 		}
 		return 1;
 	}
+	// leaf 17-182: a same-type match also needs the same installed enhancements (the three slots Abilities publishes)
+	static bool SameInstalled(int ref, int unit) {
+		static constexpr const char* SLOTS[] = {"cmd_slot_left", "cmd_slot_right", "cmd_slot_back"};   // DESIGN: Abilities' slot rules params
+		if (ref < 0) return true;
+		for (const char* slot: SLOTS) if (U::Rule(ref, slot).value_or(0.0f) != U::Rule(unit, slot).value_or(0.0f)) return false;
+		return true;
+	}
 	int All(const std::string& name, bool append) {
 		const auto category = CategoryOf(name);
 		if (!category) return 0;
@@ -156,7 +163,7 @@ private:
 		const auto kind = ref < 0 ? std::nullopt : KindOf(ref);
 		I::Units out;
 		if (*category != I::Category::Engineers && !kind) return PushUnits(out);
-		for (const int u: U::OfTeam(M::MyTeam())) if (const auto k = KindOf(u); k && I::Matches(*category, kind ? &*kind : nullptr, *k)) out.push_back(u);
+		for (const int u: U::OfTeam(M::MyTeam())) if (const auto k = KindOf(u); k && I::Matches(*category, kind ? &*kind : nullptr, *k) && (*category != I::Category::Type || SameInstalled(ref, u))) out.push_back(u);
 		U::Select(L, out, append);
 		return PushUnits(out);
 	}
@@ -170,6 +177,7 @@ private:
 		f.sonar = d.sonar > 0;
 		f.radar = d.radar > 0;
 		f.extractor = d.extracts > 0.0f;
+		f.code = d.Param("eco_code");
 		f.idle = U::Orders(L, unit, 1).empty();
 		f.working = U::Building(L, unit).has_value();
 		f.upgrading = M::Float(U::Param(L, unit, "eco_upgrade_state"), 0.0f) == 2.0f;   // DESIGN: eco_upgrade's running state

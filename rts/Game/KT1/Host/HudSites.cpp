@@ -29,6 +29,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/FileSystem/FileHandler.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace KT1::HudSites {
@@ -37,6 +38,9 @@ namespace {
 namespace C = Core::Placement;
 constexpr float REACH = 96.0f;            // PLACEHOLDER: elmos past a site searched for structures reaching into it
 constexpr float PICK_TOL = 2.0f;          // DESIGN: elmos of slack around a deposit
+constexpr float PULL_MIN_PX = 12.0f;       // PLACEHOLDER (leaf 17-025): pixels a deposit pulls an extractor at the nearest zoom
+constexpr float PULL_MAX_PX = 40.0f;       // PLACEHOLDER (leaf 17-025): pixels it pulls at the farthest zoom
+constexpr float PULL_ZOOM_FAR = 4000.0f;   // PLACEHOLDER (leaf 17-025): camera height in elmos that counts as farthest zoom
 constexpr int MAX_REACH = 40;             // PLACEHOLDER: builders
 constexpr float HALF = 0.5f;              // DESIGN: halves
 constexpr float HALF_SQUARE = 4.0f;       // REQ OUT-0001: elmos of half a footprint square
@@ -125,6 +129,23 @@ bool CanBuild(lua_State* L, int def) {
 	return false;
 }
 
+// leaf 17-203: whether a selected builder has a build order whose site clashes with this one
+bool QueuedClash(lua_State* L, const C::Rect& site, const C::Rect& place) {
+	constexpr size_t FACING = 3;          // DESIGN: x, y, z, then the facing
+	for (const int u: HudMatch::Selection()) {
+		const auto* known = HudUnits::Of(L, u);
+		if (known == nullptr || !known->builder || known->factory) continue;
+		for (const auto& o: HudUnits::Orders(L, u)) {
+			if (o.id >= 0 || o.params.size() < FACING || Def(-o.id) == nullptr) continue;
+			const int facing = o.params.size() > FACING ? static_cast<int>(o.params[FACING]) : 0;
+			const auto old = C::Around(o.params[0], o.params[2], HalfOf(Footprint(-o.id, facing)));
+			const auto oldPlace = C::Around(o.params[0], o.params[2], HalfOf(PlaceSize(-o.id, facing)));
+			if (C::SiteClash(site, place, old, oldPlace)) return true;
+		}
+	}
+	return false;
+}
+
 } // namespace
 
 P::Size Footprint(int def, int facing) {
@@ -149,6 +170,23 @@ float Cell() {
 	return cell == nullptr ? CELL : std::strtof(cell->text.c_str(), nullptr);
 }
 
+// leaf 17-025: the deposit nearest the cursor on screen, if within a pixel tolerance that grows with the camera's height; -1: none
+static int PulledDeposit(const std::vector<C::Deposit>& all, float x, float z, float cell) {
+	const float zoom = std::clamp(camera->GetPos().y / PULL_ZOOM_FAR, 0.0f, 1.0f);
+	const float tol = PULL_MIN_PX + (PULL_MAX_PX - PULL_MIN_PX) * zoom;
+	const auto from = OnScreen(x, HudUnits::Height(x, z), z);
+	int best = -1;
+	float least = tol * tol;
+	for (size_t k = 0; k < all.size(); ++k) {
+		const auto r = C::DepositRect(all[k], cell);
+		const float cx = (r.x1 + r.x2) * HALF, cz = (r.z1 + r.z2) * HALF;
+		const auto at = OnScreen(cx, HudUnits::Height(cx, cz), cz);
+		const float d = (at.x - from.x) * (at.x - from.x) + (at.y - from.y) * (at.y - from.y);
+		if (d < least) { least = d; best = static_cast<int>(k); }
+	}
+	return best;
+}
+
 Site Snap(int def, float x, float z, int facing) {
 	const auto half = HalfOf(Footprint(def, facing));
 	const float cell = Cell();
@@ -157,7 +195,9 @@ Site Snap(int def, float x, float z, int facing) {
 	Site out{x, 0.0f, z, def, facing};
 	if (point || hydro) {                                                             // gamedata/deposit_cells.lua Place
 		const auto& all = hydro ? Deposits().hydrocarbon : Deposits().mass;
-		if (const int k = C::OnCell(all, x, z, cell, PICK_TOL); k >= 0) {
+		int k = C::OnCell(all, x, z, cell, PICK_TOL);
+		if (k < 0) k = PulledDeposit(all, x, z, cell);                                // leaf 17-025: the pixel pull
+		if (k >= 0) {
 			const auto r = C::DepositRect(all[k], cell);
 			x = (r.x1 + r.x2) * HALF;
 			z = (r.z1 + r.z2) * HALF;
@@ -206,7 +246,10 @@ P::Verdict Check(lua_State* L, const Site& s) {
 	}
 	f.needsPoint = NeedsPoint(s.def) || NeedsHydrocarbon(s.def);
 	f.deposit = !f.needsPoint || C::Find(NeedsHydrocarbon(s.def) ? Deposits().hydrocarbon : Deposits().mass, site, Cell()) >= 0;
-	return P::Judge(f);
+	auto verdict = P::Judge(f);
+	// leaf 17-203: a site already queued by a selected builder is not free (the ghost shows invalid over it)
+	if (verdict.reason.empty() && QueuedClash(L, site, place)) verdict.reason = "already queued";
+	return verdict;
 }
 
 std::vector<P::Builder> Reach(lua_State* L) {

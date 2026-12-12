@@ -358,6 +358,7 @@ void HudBuild::Grid(std::vector<Item> items) {
 	pages = at.pages;
 	Pager();
 	std::string rml;
+	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
 	for (int k = 1; k <= barSize; ++k) {
 		const int i = at.first + k - 1;
 		B::Cell c;
@@ -369,6 +370,16 @@ void HudBuild::Grid(std::vector<Item> items) {
 			c.count = it.count;
 			c.label = it.label;
 			c.image = Image(it.def, CELL_ICON, it.builder);
+			c.tpl = it.kind == Item::Kind::Template;
+			if (c.tpl) {   // leaf 17-032: option tplnamecut, a whole number of characters; empty or 0: the whole name
+				const auto cut = ProfileString("tplnamecut");
+				c.nameCut = cut.empty() ? 0 : std::max(0, std::atoi(cut.c_str()));
+			}
+			if (keyLetters && it.builder && it.def != nullptr && it.kind == Item::Kind::Option)   // leaf 17-081: UI-T5's option
+				if (const auto* key = Ask("key", it.def->id)) if (!key->front().empty()) {
+					c.letter = key->front();
+					for (auto& ch: c.letter) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+				}
 			if (it.def != nullptr) {
 				const auto n = kindCount.find(it.def->id);
 				c.some = n != kindCount.end() && n->second < kinds;

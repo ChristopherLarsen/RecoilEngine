@@ -56,6 +56,7 @@ protected:
 			{"action", "assisthighest", "assist"},
 			{"action", "softstop", "softstop"},
 			{"action", "abortnav", "abortnav"},
+			{"action", "upgradehover", "upgradehover"},
 			{"action", "dockdamaged", "dockdamaged"},
 			{"action", "loadtransports", "load"},
 			{"action", "toggleabilities", "abilities"},
@@ -134,6 +135,7 @@ protected:
 		else if (name == "assist") AssistHighest();
 		else if (name == "softstop") SoftStop();
 		else if (name == "abortnav") AbortNav();
+		else if (name == "upgradehover") UpgradeHovered();
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
 		else if (name == "abilities") ToggleAbilities();
@@ -169,6 +171,18 @@ private:
 		std::string ids;
 		for (const int u: M::Selection()) ids += (ids.empty() ? "" : ",") + std::to_string(u);
 		if (!ids.empty()) RulesMsg("kt1_abortnav " + ids);
+	}
+	// port 17-118: the own structure under the pointer gets the upgrade order; none there: the selected structures that offer it
+	void UpgradeHovered() {
+		constexpr int CMD_UPGRADE = 39300;   // DESIGN: eco_upgrade.lua's order (ECO-011)
+		const auto m = Input::Mouse();
+		const auto t = Input::TraceAt(m.x, m.y);
+		std::vector<int> targets;
+		if (t.kind == Input::Hit::Unit && U::TeamOf(t.id) == M::MyTeam()) targets.push_back(t.id);
+		else targets = M::Selection();
+		std::erase_if(targets, [this](int u) { return !U::HasButton(L, u, CMD_UPGRADE); });
+		if (targets.empty()) return Echo("[HUD] Upgrade: point at one of your structures that can be upgraded");
+		Input::Give(L, targets, CMD_UPGRADE, {}, U::Keys().shift ? Input::SHIFT : 0);
 	}
 	// port 17-140: a factory keeps only the job it is on; everything else stops
 	void SoftStop() const {
@@ -467,7 +481,8 @@ private:
 	void Distribute(bool append) {
 		const auto m = Input::Mouse();
 		const auto at = Ground(m.x, m.y);
-		if (!at) return Echo("[HUD] Distribute orders: point at the ground");
+		const auto under = Input::TraceAt(m.x, m.y);   // port 17-145: a unit under the pointer is the source of the orders
+		if (!at && under.kind != Input::Hit::Unit) return Echo("[HUD] Distribute orders: point at the ground");
 		std::vector<int> units;
 		std::optional<std::pair<float, int>> source;
 		for (const int u: M::Selection()) {
@@ -475,11 +490,12 @@ private:
 			if (d != nullptr && d->factory) continue;
 			units.push_back(u);
 			const auto p = HudSites::Place(L, u);
-			const float distance = p ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
+			const float distance = p && at ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
 			if (p && (!source || distance < source->first)) source = {distance, u};
 		}
 		if (!source) return Echo("[HUD] Distribute orders: select units (factories are left out)");
-		const auto queue = QueueOf(L, source->second);
+		const bool pointed = under.kind == Input::Hit::Unit && std::find(units.begin(), units.end(), under.id) != units.end();
+		const auto queue = QueueOf(L, pointed ? under.id : source->second);
 		if (queue.empty()) return Echo("[HUD] Distribute orders: the unit nearest the pointer has no orders");
 		GiveAll(I::CopyPlan(queue, units, true, append));
 		Echo("[HUD] Distributed " + std::to_string(queue.size()) + " orders over " + std::to_string(units.size()) + " units");

@@ -10,6 +10,8 @@
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/MouseHandler.h"
+#include "System/Config/ConfigHandler.h"
 #include "Rendering/GlobalRendering.h"
 
 namespace KT1 {
@@ -72,6 +74,19 @@ protected:
 			{"api", "hudCursor.HoverMark", "mark"},
 		}};
 	}
+	// leaf 17-063: the hardware cursor and clip-to-window options, put on the engine's HardwareCursor setting and window input grab
+	void SyncDevice() {
+		const bool hw = ProfileIs("hwcursor", true), clip = ProfileIs("cursorclip", true);
+		if (hw != hwOn) {
+			hwOn = hw;
+			mouse->ToggleHwCursor(hw);
+			configHandler->Set("HardwareCursor", hw);
+		}
+		if (clip != clipOn) {
+			clipOn = clip;
+			globalRendering->SetWindowInputGrabbing(clip);
+		}
+	}
 	void Taken() override {
 		size = 0;
 		mark.reset();
@@ -80,6 +95,7 @@ protected:
 	void Update(float) override {
 		constexpr int MODE = 1, DRAGGING = 2, HOVERING = 3;                    // DESIGN: pass places
 		if (size != Wanted()) Apply(false);
+		SyncDevice();
 		mark.reset();
 		I::CursorFacts s;
 		s.forced = ArgString(0);
@@ -364,6 +380,7 @@ private:
 	Under over;
 	unsigned hoverFrame = ~0u;
 	int size = 0;
+	bool hwOn = false, clipOn = false;   // what SyncDevice last applied
 };
 
 } // namespace
