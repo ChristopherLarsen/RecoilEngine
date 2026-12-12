@@ -300,9 +300,11 @@ void CFactory::UpdateBuild(CUnit* buildee) {
 		return;
 	}
 
-	// 03-085: settled submerged, the build pauses: no build power, the buildee is kept
-	if (SubmergedBuildBlockedFor(this))
+	// 03-085: settled submerged, the build pauses: no build power, but zero power keeps the buildee from decaying
+	if (SubmergedBuildBlockedFor(this)) {
+		buildee->AddBuildPower(this, 0.0f);
 		return;
+	}
 
 	if (!buildee->AddBuildPower(this, buildSpeed))
 		return;

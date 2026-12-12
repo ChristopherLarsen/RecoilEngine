@@ -170,6 +170,13 @@ bool CBuilder::UpdateTerraform(const Command&)
 	if (!terraforming || !inBuildStance)
 		return false;
 
+	// 03-085: levelling ground for a buildee is construction and stops on diving under, like UpdateBuild
+	// (terrain restore is not building and is untouched; Update() runs this before UpdateBuild)
+	if (terraformType == Terraform_Building && curBuildee != nullptr && curBuildee->beingBuilt && SubmergedBuildBlockedFor(this)) {
+		StopBuild();
+		return true;
+	}
+
 	const float* heightmap = readMap->GetCornerHeightMapSynced();
 	float terraformScale = 0.1f;
 	bool heightsChanged = false;
@@ -313,6 +320,12 @@ bool CBuilder::AssistTerraform(const Command&)
 	if (!helpTerraformee->terraforming) {
 		// delete our helpTerraform dependence
 		StopBuild(true);
+		return true;
+	}
+
+	// 03-085: a settled submerged submarine does not help level ground for another builder's build
+	if (SubmergedBuildBlockedFor(this)) {
+		StopBuild();
 		return true;
 	}
 
