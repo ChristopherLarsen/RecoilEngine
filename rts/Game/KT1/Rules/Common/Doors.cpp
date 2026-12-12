@@ -54,6 +54,7 @@ void EditDescParams(CUnit& u, int32_t cmd, const std::vector<std::string>& param
 void EditDescDisabled(CUnit& u, int32_t cmd, bool disabled) {
 	const int i = DescAt(u, cmd);
 	if (i == NO_UNIT) return;
+	if (u.commandAI->GetPossibleCommands()[i]->disabled == disabled) return;   // unchanged: no update
 	SCommandDescription d = *u.commandAI->GetPossibleCommands()[i];
 	d.disabled = disabled;
 	u.commandAI->UpdateCommandDescription(i, std::move(d));

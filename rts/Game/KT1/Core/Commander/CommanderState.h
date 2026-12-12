@@ -90,7 +90,10 @@ struct Hit {
 };
 // R5, R6: the shot's damage and cost from the stored energy, shared between split shells
 Hit HitOf(const Shot& v, float energy, float split, float wanted);
-float Wrap(float headingDifference);       // into [-32768, 32768)
+float Wrap(float headingDifference);
+// 13-044 (PARITY: the original pauses the special shot): paused while the cooldown since `lastShot` runs or the store is
+// below the minimum; the order panel greys the Special button while it holds. lastShot NONE: never fired.
+bool ShotPaused(const Shot& v, int32_t now, int32_t lastShot, float energy);       // into [-32768, 32768)
 
 } // namespace KT1::Core::Commander
 

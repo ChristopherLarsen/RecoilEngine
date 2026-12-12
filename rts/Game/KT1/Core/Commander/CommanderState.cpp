@@ -53,4 +53,10 @@ float Wrap(float d) {
 	return (a - std::floor(a / FULL) * FULL) - HALF;
 }
 
+bool ShotPaused(const Shot& v, int32_t now, int32_t lastShot, float energy)
+{
+	if (energy < v.minStored) return true;
+	return lastShot != NONE && static_cast<float>(now - lastShot) < v.period;
+}
+
 } // namespace KT1::Core::Commander
