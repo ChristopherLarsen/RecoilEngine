@@ -266,9 +266,9 @@ KT1_CASE("SILO-REDIRECT-BACK", "07-003: a tactical missile turned within range f
 	KT1_CHECK_EQ(m.def, 5);
 	KT1_CHECK_EQ(m.kind, static_cast<int32_t>(Kind::Tactical));
 	float x, z;
-	PositionAt(m, 100, x, z);
+	PositionAt(m, 100, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 400.0f && z == 0.0f);
-	PositionAt(m, 163, x, z);
+	PositionAt(m, 163, 0.0f, 10.0f, 8.0f, Sin, x, z);
 	KT1_CHECK(x == 0.0f && z == 0.0f);
 }
 

@@ -827,6 +827,8 @@ KT1_CASE("FRM-CORE-LANDBLOCK-FORCE", "03-046: a unit wider than the row is force
 	KT1_CHECK_EQ(s.size(), size_t(2));
 	KT1_CHECK(Find(s, 2)->across == -2 && Find(s, 2)->behind == 0);
 	KT1_CHECK(Find(s, 1)->across == 2 && Find(s, 1)->behind == 8);
+}
+
 KT1_CASE("FRM-CORE-SLOTWORLD", "FRM-001 v10: a slot's world place from its stored offset, the centre and the facing") {
 	// facing +x (fx 1, fz 0, rx 0, rz -1), offset (4, 8) map units, mu 8: x = 100 + (0 * 4 - 1 * 8) * 8 = 36,
 	// z = 200 + (-1 * 4 - 0 * 8) * 8 = 168
