@@ -89,6 +89,7 @@ void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
 	d.Set(DefFlag::Building, ud.IsBuildingUnit());
 	d.Set(DefFlag::Factory, ud.IsFactoryUnit());
 	d.Set(DefFlag::FactoryOrPlant, ud.IsFactoryUnit() || Is(ud, "plant", "1"));
+	d.Set(DefFlag::QueueUnbuilt, Is(ud, "ord_queue_unbuilt", "1"));   // PARITY:faf-re Sim.cpp (queue-while-built category)
 	d.Set(DefFlag::CommandUnit, command);
 	d.Set(DefFlag::Reclaimable, !Is(ud, "eco_reclaimable", "0"));
 	d.Set(DefFlag::Submarine, Is(ud, "supcom_submarine", "1"));

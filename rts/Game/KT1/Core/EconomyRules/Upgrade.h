@@ -40,6 +40,7 @@ struct DefInput {
 	bool plant = false;                       // customParams.plant == "1": never upgraded
 	bool listed = false;                      // in a buildOptions: a builder can fresh-build it
 	bool immediateUpgrade = false;            // customParams.eco_immediate_upgrade == "1": a plain order clears the queue first
+	bool queueUnbuilt = false;                // customParams.ord_queue_unbuilt == "1": may queue an upgrade while built (11-125)
 	std::optional<float> enhanceWork;         // customParams.eco_enhance_work
 	std::optional<float> enhanceUpkeep;       // customParams.eco_enhance_upkeep_energy, per second
 	bool extractor = false;                   // customParams.eco_needs_point == "1"
@@ -54,6 +55,7 @@ struct DefUpgrade {
 	int to = NONE;                            // the def an upgrade makes
 	bool upgradeOnly = false;                 // an upgrade target no builder lists: only by upgrading
 	bool immediateUpgrade = false;
+	bool queueUnbuilt = false;
 	std::optional<float> enhanceWork;
 	std::optional<float> enhanceUpkeep;
 	bool extractor = false;

@@ -11,6 +11,7 @@
 using namespace KT1::Core::Orders;
 using KT1::Core::OrderRules::FactoryAssistsFactory;
 using KT1::Core::OrderRules::PackAccepts;
+using KT1::Core::OrderRules::RefusesUnbuilt;
 
 KT1_CASE("ORDT-KINDS", "every command kind has one name that parses back to it") {
 	for (int i = 1; i < static_cast<int>(CommandKind::Count); ++i) {
@@ -56,6 +57,17 @@ KT1_CASE("ORDT-PACK", "a pack set refuses an order it lacks, except self-destruc
 	d.accepts = BitOf(AcceptWord::Move);
 	KT1_CHECK(!PackAccepts(d, CommandKind::Fight, false) && !PackAccepts(d, CommandKind::GameFireState, false));
 	KT1_CHECK(PackAccepts(d, CommandKind::Fight, true));
+}
+
+KT1_CASE("ORDT-UNBUILT", "a unit being built refuses orders but a factory or a flagged def (11-125)") {
+	DefFacts d;
+	KT1_CHECK(RefusesUnbuilt(d, true, false));
+	KT1_CHECK(!RefusesUnbuilt(d, false, false) && !RefusesUnbuilt(d, true, true));
+	d.Set(DefFlag::QueueUnbuilt, true);
+	KT1_CHECK(!RefusesUnbuilt(d, true, false));
+	DefFacts f;
+	f.Set(DefFlag::Factory, true);
+	KT1_CHECK(!RefusesUnbuilt(f, true, false));
 }
 
 KT1_CASE("ORDT-FACTORY-GUARD", "a factory may guard an allied factory to assist it (11-052)") {

@@ -227,6 +227,21 @@ KT1_CASE("ECOR-UP-START", "an order starts the target's cost; a structure being 
 	KT1_CHECK(up.Command(1, MEX1, ENH, false, false, std::nullopt, w).allowed);      // no enhancement
 }
 
+KT1_CASE("ECOR-UP-QUEUE-UNBUILT", "a flagged def queues its upgrade while built; the cost waits for the finish (11-125)") {
+	Upgrades up;
+	Fake w;
+	std::vector<DefInput> in = Inputs();
+	in[MEX1].queueUnbuilt = true;
+	up.Reset(Values(), in);
+	w.units[1] = {MEX1, 0, 0.5f};
+	const Answer a = up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(a.refusal != Refusal::Unfinished && up.Count() == 1);
+	Cost c;
+	KT1_CHECK(!up.CostOf(1, 2, std::nullopt, w, c));
+	w.units[1].built = 1;
+	KT1_CHECK(up.CostOf(1, 2, std::nullopt, w, c));
+}
+
 KT1_CASE("ECOR-UP-CHAIN-WANT", "a later step of the chain is kept; the target itself is not") {
 	Upgrades up;
 	Fake w;
