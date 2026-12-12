@@ -36,6 +36,7 @@ constexpr int MAX_WEAPONS = 16;
 struct Weapon {
 	LuaNumber arc = 0;   // radians either side of the hull's front (customParams.yaw_range, degrees, default 180)
 	LuaNumber tol = 0;   // radians (customParams.fire_tolerance, degrees, default 2)
+	LuaNumber centre = 0;   // port 06-085: radians from the hull's front to the arc's middle (customParams.yaw_center, degrees, default 0)
 };
 
 // per unit def, made once at Start; only defs that can move, cannot fly, turn, and have a weapon with an arc under 180

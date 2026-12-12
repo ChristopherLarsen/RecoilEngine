@@ -245,6 +245,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		constexpr float TURN = 360, HALF_TURN = 180, QUARTER = 90, TOLERANCE = 2, MU = 8;   // PARITY: m3_unit.lua defaults; map units to elmos
 		w.yawRate = Rad(Param(cp, "yaw_rate", TURN));
 		w.yawRange = Rad(Param(cp, "yaw_range", HALF_TURN));
+		w.yawCentre = Rad(Param(cp, "yaw_center", 0));   // PARITY:FAF unit blueprints (Weapon TurretYaw, degrees): the arc's middle; 0 = the bow
 		// port 06-113: dual yaw aiming. A weapon with dual_yaw_range turns the piece dual_yaw_piece (its own limits and rate)
 		// and its own yaw piece for the rest; a model without that piece gets the wider arc on its one yaw piece
 		if (const float dual = Param(cp, "dual_yaw_range", -1); dual >= 0) {

@@ -80,6 +80,7 @@ private:
 		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
 		int yaw2 = -1;                   // port 06-113: a second yaw joint above the gun's (e.g. a torso), turned first
 		float yaw2Rate = 0, yaw2Range = 0;
+		float yawCentre = 0;             // port 06-085: radians from the hull's front to the middle of the heading arc (customParams yaw_center)
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
 		float rangeMin = 0;              // elmos

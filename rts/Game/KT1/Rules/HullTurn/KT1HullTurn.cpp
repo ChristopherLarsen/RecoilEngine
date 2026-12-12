@@ -178,7 +178,8 @@ private:
 				if (s.weapons >= HT::MAX_WEAPONS || w.def == nullptr) break;
 				const float arc = ParamNum(w.def->customParams, "yaw_range", FULL_ARC_DEG) * math::DEG_TO_RAD;
 				const float tol = ParamNum(w.def->customParams, "fire_tolerance", FIRE_TOLERANCE_DEG) * math::DEG_TO_RAD;
-				s.w[s.weapons++] = {arc, tol};
+				const float centre = ParamNum(w.def->customParams, "yaw_center", 0) * math::DEG_TO_RAD;   // port 06-085
+				s.w[s.weapons++] = {arc, tol, centre};
 				if (arc < pi) limited = true;
 			}
 			const MoveDef* md = (ud->pathType != -1U) ? moveDefHandler.GetMoveDefByPathType(ud->pathType) : nullptr;
