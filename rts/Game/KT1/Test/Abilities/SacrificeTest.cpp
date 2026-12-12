@@ -1,0 +1,19 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Abilities core cases (SPC-007 v2): a roster engineer's sacrifice, its 0.63 donation and the site's gain.
+
+#include <cmath>
+
+#include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Abilities;
+
+bool Near(float a, float b) { return std::fabs(a - b) <= 1e-6f; }
+}
+
+KT1_CASE("SPC-007", "a roster engineer's 0.63 shares: the smaller fraction, energy when it limits, capped at 1 (SPC-007 R2, R3)") {
+	KT1_CHECK(Near(Sacrificed(0.25f, 100, 1000, 0.63f, 0.63f, 100, 1000), 0.88f));
+	KT1_CHECK(Near(Sacrificed(0.25f, 100, 1000, 0.63f, 0.63f, 100, 2000), 0.565f));
+	KT1_CHECK(Near(Sacrificed(0.75f, 100, 0, 0.63f, 0.63f, 100, 0), 1.0f));
+}
