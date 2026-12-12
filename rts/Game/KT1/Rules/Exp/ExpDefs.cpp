@@ -120,7 +120,7 @@ int Exp::PassCallIn(const std::string&, const std::string& callin, lua_State* L,
 		lua_pushnumber(L, 0);
 		return 2;                          // DESIGN: the values pushed
 	}
-	if (callin == "UnitCreated" && lua_isnumber(L, first + 3) && state.Of(def).flies) Created(unit, def, lua_toint(L, first + 3));   // DESIGN: the call-in's arguments
+	if (callin == "UnitCreated" && lua_isnumber(L, first + 3)) Created(unit, def, lua_toint(L, first + 3));   // DESIGN: the call-in's arguments
 	if (callin == "UnitFinished") {
 		Finished(unit, def, team);
 		Flush();
