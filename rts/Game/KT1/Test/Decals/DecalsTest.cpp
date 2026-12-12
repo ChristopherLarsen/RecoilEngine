@@ -537,6 +537,7 @@ KT1_CASE("DEC-TERRAIN-CUTOFF", "terrain cut-offs: the long fade for Albedo, Wate
 	}
 	KT1_CHECK(LookupTerrainDecalType("") == TerrainDecalType::Albedo);
 	KT1_CHECK(LookupTerrainDecalType("no such type") == TerrainDecalType::Undefined);
+	KT1_CHECK(LookupTerrainDecalType("WaterAlbedo") == TerrainDecalType::Undefined);     // names are exact: no joined spellings
 }
 
 // TER-008: the far fade runs from fade_fraction of the cut-off, the near fade up to the near cut-off, both linear
@@ -549,11 +550,11 @@ KT1_CASE("DEC-TERRAIN-LOD", "terrain decal alpha: the far and near fades, and dr
 	KT1_CHECK(Near(TerrainLodAlpha(1200.8f, cutoff, 0.0f, cfg), 0.5f));
 	KT1_CHECK(Near(TerrainLodAlpha(1580.0f, cutoff, 0.0f, cfg), 0.0f));
 	KT1_CHECK(Near(TerrainLodAlpha(3000.0f, cutoff, 0.0f, cfg), 0.0f));
-	const float nearCutoff = 1000.0f;     // 0.52 of it is 520; the midpoint of the near fade is 760; no far cut-off here
-	KT1_CHECK(Near(TerrainLodAlpha(520.0f, 0.0f, nearCutoff, cfg), 0.0f));
-	KT1_CHECK(Near(TerrainLodAlpha(760.0f, 0.0f, nearCutoff, cfg), 0.5f));
-	KT1_CHECK(Near(TerrainLodAlpha(1000.0f, 0.0f, nearCutoff, cfg), 1.0f));
-	KT1_CHECK(Near(TerrainLodAlpha(1500.0f, 0.0f, nearCutoff, cfg), 1.0f));
+	const float nearCutoff = 1000.0f;     // 0.52 of it is 520; the midpoint of the near fade is 760; the near lane alone, cut-off kept
+	KT1_CHECK(Near(TerrainLodAlpha(520.0f, cutoff, nearCutoff, cfg), 0.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(760.0f, cutoff, nearCutoff, cfg), 0.5f));
+	KT1_CHECK(Near(TerrainLodAlpha(1000.0f, cutoff, nearCutoff, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(1500.0f, cutoff, nearCutoff, cfg), 1.0f));
 	const float atMin = cutoff - cfg.min_alpha * (cutoff - cfg.fade_fraction * cutoff);     // where the far alpha reaches min_alpha
 	KT1_CHECK(Near(TerrainLodAlpha(atMin, cutoff, 0.0f, cfg), cfg.min_alpha, 0.0005f));
 	KT1_CHECK(TerrainDecalDrawn(atMin - 0.1f, cutoff, 0.0f, cfg));

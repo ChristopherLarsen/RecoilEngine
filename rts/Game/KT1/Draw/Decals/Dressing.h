@@ -33,8 +33,7 @@ enum class TerrainDecalType : uint8_t {
 	AlbedoXP = 9,
 };
 
-// The type of a name: "" is Albedo; the spaced names above and their joined forms ("WaterMask") are read; any other
-// text is Undefined.
+// The type of a name: "" is Albedo; the names above are matched exactly; any other text is Undefined.
 TerrainDecalType LookupTerrainDecalType(const std::string& name);
 
 struct DressingTypeRow {
@@ -187,8 +186,8 @@ float TerrainDiagonal(float halfW, float halfL, float rotation);
 // TER-008: a terrain decal's cut-off distance: `explicitCutoff` over 0 wins for every type; else the diagonal times the
 // type's factor (albedo_factor for Albedo, Water Albedo and Glow Mask; normal_factor for all the others).
 float TerrainCutoffLOD(TerrainDecalType type, float diag, float explicitCutoff, const DressingConfig& cfg);
-// TER-008: a terrain decal's alpha at camera distance `dist`: 1 until fade_fraction of the cut-off, then linear to 0 at
-// the cut-off; and, when `nearCutoff` is over 0, 0 until fade_fraction of it, then linear to 1 at it. Clamped to 0..1.
+// TER-008: a terrain decal's alpha at camera distance `dist`, from one lane alone: when `nearCutoff` is over 0, 0 until
+// fade_fraction of it then linear to 1 at it; else 1 until fade_fraction of the cut-off then linear to 0 at the cut-off. Clamped 0..1.
 float TerrainLodAlpha(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg);
 // TER-008: whether TerrainLodAlpha's alpha reaches the config's min_alpha.
 bool TerrainDecalDrawn(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg);

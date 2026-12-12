@@ -213,12 +213,12 @@ TerrainDecalType LookupTerrainDecalType(const std::string& name) {
 	if (name.empty() || name == "Albedo") return TerrainDecalType::Albedo;
 	if (name == "Undefined") return TerrainDecalType::Undefined;
 	if (name == "Normals") return TerrainDecalType::Normals;
-	if (name == "Water Mask" || name == "WaterMask") return TerrainDecalType::WaterMask;
-	if (name == "Water Albedo" || name == "WaterAlbedo") return TerrainDecalType::WaterAlbedo;
-	if (name == "Water Normals" || name == "WaterNormals") return TerrainDecalType::WaterNormals;
+	if (name == "Water Mask") return TerrainDecalType::WaterMask;
+	if (name == "Water Albedo") return TerrainDecalType::WaterAlbedo;
+	if (name == "Water Normals") return TerrainDecalType::WaterNormals;
 	if (name == "Glow") return TerrainDecalType::Glow;
-	if (name == "Alpha Normals" || name == "AlphaNormals") return TerrainDecalType::AlphaNormals;
-	if (name == "Glow Mask" || name == "GlowMask") return TerrainDecalType::GlowMask;
+	if (name == "Alpha Normals") return TerrainDecalType::AlphaNormals;
+	if (name == "Glow Mask") return TerrainDecalType::GlowMask;
 	if (name == "AlbedoXP") return TerrainDecalType::AlbedoXP;
 	return TerrainDecalType::Undefined;
 }
@@ -242,18 +242,15 @@ float TerrainLodAlpha(float dist, float cutoff, float nearCutoff, const Dressing
 	const float d = std::max(dist, 0.0f);
 	const float fade = std::clamp(cfg.fade_fraction, 0.0f, 1.0f);     // DESIGN (TER-008): where a fade starts, as a share
 	float alpha = 1.0f;
-	if (cutoff > 0.0f) {
+	if (nearCutoff > 0.0f) {     // TER-008: a near cut-off's lane alone, as CWldTerrainDecal::GetLODAlpha has it
+		const float nearStart = fade * nearCutoff;
+		if (nearCutoff <= nearStart) alpha = d >= nearCutoff ? 1.0f : 0.0f;     // a fade of 1 or more: a step at the near cut-off
+		else if (d <= nearStart) alpha = 0.0f;
+		else if (d < nearCutoff) alpha = (d - nearStart) / (nearCutoff - nearStart);
+	} else if (cutoff > 0.0f) {     // else the far lane alone
 		const float farStart = fade * cutoff;
 		if (d >= cutoff) alpha = 0.0f;
 		else if (d > farStart && cutoff > farStart) alpha = (cutoff - d) / (cutoff - farStart);
-	}
-	if (nearCutoff > 0.0f) {
-		const float nearStart = fade * nearCutoff;
-		float nearAlpha = 1.0f;
-		if (nearCutoff <= nearStart) nearAlpha = d >= nearCutoff ? 1.0f : 0.0f;     // a fade of 1 or more: a step at the near cut-off
-		else if (d <= nearStart) nearAlpha = 0.0f;
-		else if (d < nearCutoff) nearAlpha = (d - nearStart) / (nearCutoff - nearStart);
-		alpha *= nearAlpha;
 	}
 	return std::clamp(alpha, 0.0f, 1.0f);
 }
