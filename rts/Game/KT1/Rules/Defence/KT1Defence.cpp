@@ -7,16 +7,17 @@
 // Switch:     mod option kt1_defence = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/defence.lua
 // Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_plain_class / fx_class,
-//             below_water_only, prj_health, targets, interceptor, fire_period, flare_lure / flare_radius / flare_damage
+//             below_water_only, prj_health, targets, interceptor, fire_period, flare_lure / flare_radius / flare_damage,
+//             depthcharge_lure / depthcharge_radius / depthcharge_deflect
 // Phases:     none: the gadget's call-ins drive it
-// State:      Core/Defence/DefenceState.h: missiles, defenders, flares, the periods shared with the silo missile defence
+// State:      Core/Defence/DefenceState.h: missiles, defenders, flares, charges, the periods shared with the silo missile defence
 // Saved game: Persist::Saved, Core/Defence/DefenceSave.h
 // Writes:     the deletion of a missile that is shot down or flare-killed; a lured missile's new target and lifetime
 // Lua (synced handles only), called by cmb_defence.lua and spc_silo.lua:
 //   ProjectileCreated(pro, owner, wd), ProjectileDestroyed(pro), UnitCreated(u, def), UnitDestroyed(u)
 //   Adopt(u, def): a unit made before the gadget (one it has is left alone)
 //   GameFrame(f) -> whether it shot; Take() -> the shots and kills since, as GG.CmbDefence's entries ({ kill = true, ... })
-//   Watched() -> the missile and flare weapon defs; ShareOn(), AbmReady(u) -> step | nothing, SetAbmReady(u, step | nil): spc_silo's table
+//   Watched() -> the missile, flare and charge weapon defs; ShareOn(), AbmReady(u) -> step | nothing, SetAbmReady(u, step | nil): spc_silo's table
 // Determinism: defenders ascending unit id, guns ascending weapon number, missiles ascending projectile id (a tie in distance
 //             takes the lowest id, the Lua's rule too since S22).
 // Doc:        game-build docs/engine/rules/defence.md
@@ -179,7 +180,7 @@ public:
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd == nullptr) continue;
 			const Look look = Classify(*wd);
-			if (look.rocket || look.torpedo || ParamIs(wd->customParams, "flare_lure", "1")) p.shots.push_back(id);
+			if (look.rocket || look.torpedo || ParamIs(wd->customParams, "flare_lure", "1") || ParamIs(wd->customParams, "depthcharge_lure", "1")) p.shots.push_back(id);
 		}
 		out.push_back(std::move(p));
 	}
@@ -226,6 +227,8 @@ private:
 		state.defends.assign(nw + 1, false);
 		state.flareWeapons.assign(nw + 1, DF::FlareWeapon{});
 		state.isFlare.assign(nw + 1, false);
+		state.chargeWeapons.assign(nw + 1, DF::ChargeWeapon{});
+		state.isCharge.assign(nw + 1, false);
 		for (int id = 0; id < nw; ++id) {
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd != nullptr) ReadWeapon(id, *wd);
@@ -251,6 +254,12 @@ private:
 			DF::FlareWeapon& fw = state.flareWeapons[id];
 			fw.radii[2] = ParamNumber(cp, "flare_radius", 23.5f);   // the outer sphere; the inner radii are not checked
 			fw.damage = ParamNumber(cp, "flare_damage", 205);
+		}
+		if (ParamIs(cp, "depthcharge_lure", "1")) {   // DESIGN: the smart-charge decoy (07-001); a charge need not defend
+			state.isCharge[id] = true;
+			DF::ChargeWeapon& cw = state.chargeWeapons[id];
+			cw.radius = ParamNumber(cp, "depthcharge_radius", 9.5f);
+			cw.deflect = static_cast<int32_t>(ParamNumber(cp, "depthcharge_deflect", 3));
 		}
 		const std::string* targets = Param(cp, "targets");
 		const bool roster = targets != nullptr && targets->find("incoming rocket") != std::string::npos;
@@ -280,6 +289,8 @@ private:
 		const int32_t ally = lua_isnumber(L, 2) ? r->world.AllyTeam(owner) : NONE;
 		if (r->state.isFlare[static_cast<size_t>(wd)])
 			r->state.FlareCreated(luaL_checkint(L, 1), ally, owner, wd);
+		if (r->state.isCharge[static_cast<size_t>(wd)])
+			r->state.ChargeCreated(luaL_checkint(L, 1), ally, owner, wd);
 		if (!r->missiles[static_cast<size_t>(wd)].known) return 0;
 		const MissileDef& m = r->missiles[static_cast<size_t>(wd)];
 		r->state.MissileCreated(luaL_checkint(L, 1), ally, m.health, m.kind);
@@ -290,6 +301,7 @@ private:
 		if (DefenceRule* r = Self(L)) {
 			r->state.MissileGone(luaL_checkint(L, 1));
 			r->state.FlareGone(luaL_checkint(L, 1));
+			r->state.ChargeGone(luaL_checkint(L, 1));
 		}
 		return 0;
 	}
@@ -363,7 +375,7 @@ private:
 		lua_newtable(L);
 		int at = 0;
 		for (size_t id = 0; id < r->missiles.size(); ++id) {
-			if (!r->missiles[id].known && !(id < r->state.isFlare.size() && r->state.isFlare[id])) continue;   // a flare-only def is watched too
+			if (!r->missiles[id].known && !(id < r->state.isFlare.size() && r->state.isFlare[id]) && !(id < r->state.isCharge.size() && r->state.isCharge[id])) continue;   // a flare- or charge-only def is watched too
 			lua_pushnumber(L, static_cast<float>(id));
 			lua_rawseti(L, -2, ++at);
 		}
