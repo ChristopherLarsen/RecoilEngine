@@ -162,6 +162,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	}
 	d.winged = Is(ud, "supcom_air_winged", "1");
 	d.idleLand = Num(ud, "air_idle_land_delay");
+	d.transportHoverHeight = Num(ud, "supcom_air_transport_hover_height").value_or(0.0f);
 	d.rise90 = Num(ud, "supcom_air_rise_90");
 	d.airSphere = Num(ud, "supcom_air_size_sphere");   // MOV-015 v5: the flying sphere's radius, elmos (already scaled at bake)
 	d.climbRate = Num(ud, "supcom_air_climb_rate");

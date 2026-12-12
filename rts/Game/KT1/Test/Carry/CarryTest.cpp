@@ -66,6 +66,7 @@ KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is r
 	s.defs[1].storage = 4.0f;
 	s.defs[2].spacing = {0, 1};
 	s.defs[2].transportReduction = 1.28f;
+	s.defs[2].transportHoverHeight = 16.5f;
 	s.cargoCap = 0.5f;
 	s.speedBase[9] = {10.0f, 9.0f};
 	s.cargoFactor[9] = 0.8f;
@@ -80,7 +81,7 @@ KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is r
 	Reader r(w.Bytes());
 	State t;
 	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
-	KT1_CHECK(t.defs[2].transportReduction == 1.28f && t.cargoCap == 0.5f && t.speedBase[9][1] == 9.0f && t.cargoFactor[9] == 0.8f);
+	KT1_CHECK(t.defs[2].transportReduction == 1.28f && t.defs[2].transportHoverHeight == 16.5f && t.cargoCap == 0.5f && t.speedBase[9][1] == 9.0f && t.cargoFactor[9] == 0.8f);
 	Writer again;
 	Save(t, again);
 	KT1_CHECK(again.Bytes() == w.Bytes());

@@ -194,6 +194,41 @@ bool Carry::IdleLand(int32_t a, float seconds) {
 	return false;
 }
 
+// MOV-015 v5 R3d: the original's ShouldHoverInsteadOfLand, pushed to the move type as the height to hold in the idle
+// lowering. Loading: the front load or unload order, or a carrier's pending list. Loaded: what the cargo books or the
+// engine hold aboard (a non-slot transport's transportees, View). No def height, or neither: 0, so it lands as before.
+void Carry::HoverHold(int32_t t) {
+	CUnit* u = Unit(t);
+	if (u == nullptr) return;
+	const Def& d = state.Of(u->unitDef->id);
+	const int32_t front = FrontId(*u);
+	const bool order = front == CMD_LOAD_UNITS || front == CMD_LOAD_ONTO || front == CMD_UNLOAD_UNIT || front == CMD_UNLOAD_UNITS;
+	const auto pend = state.pending.find(t);
+	const bool loading = order || (pend != state.pending.end() && !pend->second.empty());
+	const int32_t loaded = state.StoredCount(t) + static_cast<int32_t>(View(*u).aboard.size());
+	const bool hover = CY::HoverInsteadOfLand(d.transportHoverHeight, loading, loaded);
+	const bool held = SetMove(t, "supcomTransportHoverHeight", hover ? d.transportHoverHeight : 0.0f);
+	if (held && hover) hoverHeld.insert(t);
+	else hoverHeld.erase(t);
+}
+
+// MOV-015 v5: the hover height follows the books every cargo frame, so a change no event reports ends it at once (the last
+// unload order popping after its UnitUnloaded, a launch, a destroyed load); after a load the tracked set is found again
+// from the units, a superset of those whose move type still holds a height
+void Carry::HoverRefresh() {
+	if (hoverRebuild) {
+		hoverRebuild = false;
+		hoverHeld.clear();
+		for (const CUnit* u : unitHandler.GetActiveUnits())
+			if (state.Of(u->unitDef->id).transportHoverHeight > 0) hoverHeld.insert(u->id);
+	}
+	const std::vector<int32_t> ids(hoverHeld.begin(), hoverHeld.end());
+	for (const int32_t t : ids) {
+		if (Unit(t) == nullptr) hoverHeld.erase(t);
+		else HoverHold(t);
+	}
+}
+
 const char* Carry::MoveKey(size_t k) { return KEYS[k]; }
 
 // the one saved unaided pair of speeds (max, wanted; elmos a second): captured at the first touch by either the tank
@@ -441,8 +476,10 @@ void Carry::Created(int32_t u, int32_t def) {
 		FuelApi::Set(u, d.fuelCap);                                             // SPC-012 R3: a new aircraft starts full
 	}
 	// MOV-PAR M-1: every aircraft lands when idle, fuelled or not (was -1, never, for fuelled ones: MOV-015 v5 R3)
-	if (unit->unitDef->canfly)
+	if (unit->unitDef->canfly) {
 		IdleLand(u, IdleDelay(*unit, d));                                       // R3b
+		HoverHold(u);                                                           // MOV-015 v5 R3d
+	}
 }
 
 // MOV-015 v5 R3c: a landed aircraft that takes damage leaves the ground as an order would take it

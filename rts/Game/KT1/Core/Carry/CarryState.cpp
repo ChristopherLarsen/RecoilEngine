@@ -162,4 +162,10 @@ float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction
 	return std::max(0.0f, 1.0f - capped / maxSpeed);
 }
 
+bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded) {
+	return hoverHeight > 0.0f && (loading || loaded > 0);
+}
+
+float IdleTargetHeight(float height, float hoverHeight) { return std::max(height, hoverHeight); }
+
 } // namespace KT1::Core::Carry

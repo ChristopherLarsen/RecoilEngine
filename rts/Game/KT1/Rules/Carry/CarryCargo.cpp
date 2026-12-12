@@ -159,11 +159,14 @@ void Carry::ApplyCargoSpeed(int32_t t) {
 
 void Carry::Loaded(int32_t c, int32_t cDef, int32_t t) {
 	const CUnit* u = Unit(t);
-	if (u == nullptr || !state.Of(u->unitDef->id).hasSlots) return;
-	state.alloc[c] = std::max(0, state.Of(cDef).size);   // Lua: sizeOf[cDef] or "small"
-	state.loadSeq[t].push_back(c);
-	Publish(*u);
-	ApplyCargoSpeed(t);
+	if (u == nullptr) return;
+	if (state.Of(u->unitDef->id).hasSlots) {
+		state.alloc[c] = std::max(0, state.Of(cDef).size);   // Lua: sizeOf[cDef] or "small"
+		state.loadSeq[t].push_back(c);
+		Publish(*u);
+		ApplyCargoSpeed(t);
+	}
+	HoverHold(t);   // MOV-015 v5: also a non-slot transport's UnitLoaded (its cargo is the engine's transportees)
 }
 
 void Carry::Unloaded(int32_t c, int32_t t) {
@@ -176,6 +179,7 @@ void Carry::Unloaded(int32_t c, int32_t t) {
 	state.lastRelease[t] = gs->GetLuaSimFrame();
 	if (const CUnit* u = Unit(t)) Publish(*u);
 	ApplyCargoSpeed(t);
+	HoverHold(t);   // MOV-015 v5
 }
 
 bool Carry::IsCarrier(int32_t c) const {
@@ -197,6 +201,7 @@ void Carry::Store(int32_t c, int32_t a) {
 	Orbit(a, 0);
 	state.stored[c].push_back(a);
 	state.carrierOf[a] = c;
+	HoverHold(c);   // MOV-015 v5: a carrier holding aircraft holds its hover height
 	CUnit* u = Unit(a);
 	if (u == nullptr) return;
 	Order(*u, CMD_STOP, {});
@@ -214,6 +219,7 @@ int32_t Carry::Release(int32_t c) {
 		state.carrierOf.erase(a);
 		Show(a);
 	}
+	HoverHold(c);   // MOV-015 v5: nothing stored any more
 	return static_cast<int32_t>(list.size());
 }
 
@@ -236,6 +242,7 @@ void Carry::Pend(int32_t c, int32_t a) {
 		}
 	}
 	list.push_back(a);
+	HoverHold(c);   // MOV-015 v5: a pending load is loading (it may idle before the first one arrives)
 }
 
 // false: the order is taken here
@@ -280,7 +287,12 @@ bool Carry::PreDamaged(int32_t id, float damage) {
 	return false;
 }
 
-void Carry::CargoDestroyed(int32_t u) { state.ForgetCargo(u); }
+void Carry::CargoDestroyed(int32_t u) {
+	const auto c = state.carrierOf.find(u);
+	const int32_t carrier = c != state.carrierOf.end() ? c->second : -1;
+	state.ForgetCargo(u);
+	if (carrier >= 0) HoverHold(carrier);   // MOV-015 v5: a destroyed stored aircraft may be the last
+}
 
 void Carry::Launches(int32_t f) {
 	std::vector<int32_t> keys;
@@ -298,6 +310,7 @@ void Carry::Launches(int32_t f) {
 		Orbit(a, 0);
 		state.DropStored(c, a);
 		state.carrierOf.erase(a);
+		HoverHold(c);   // MOV-015 v5: the last stored aircraft launched
 		Show(a);
 		CUnit* u = Unit(a);
 		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
@@ -452,6 +465,7 @@ void Carry::CargoFrame(int32_t f) {
 	Ride();
 	if (f % Core::Rate::Every(LOOK_S) == 0) DropRefused();
 	Loads(f);
+	HoverRefresh();   // MOV-015 v5: a hover height ends as soon as its books say so, not only on a reported event
 }
 
 } // namespace KT1

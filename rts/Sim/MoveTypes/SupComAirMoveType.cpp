@@ -3,6 +3,7 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/AirAttack/AirAttackState.h" // KT1 hook: AirAttack (MOV-016 v10 bomb pass)
 #include "Game/KT1/Core/Move/ElevationControl.h" // KT1 hook: elevation control (MOV-013 v4)
+#include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -58,6 +59,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(maxBank),
 	CR_MEMBER(transportDescent),
 	CR_MEMBER(loadHeight),
+	CR_MEMBER(transportHoverHeight),
 	CR_MEMBER(earlyDescent),
 	CR_MEMBER(orbitRadius),
 	CR_MEMBER(pickupCmd),
@@ -89,6 +91,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(idleStage),
 	CR_MEMBER(idleFrame),
 	CR_MEMBER(idleHeight),
+	CR_MEMBER(hoverHold),
 	CR_MEMBER(falling),
 	CR_MEMBER(fallVelocity),
 	CR_MEMBER(passOut),
@@ -478,6 +481,7 @@ bool CSupComAirMoveType::SetMemberValue(unsigned int memberHash, void* memberVal
 	static const unsigned int orbitRadiusHash = spring::LiteHash("supcomOrbitRadius", 17, 0);
 	static const unsigned int idleLandDelayHash = spring::LiteHash("supcomIdleLandDelay", 19, 0);
 	static const unsigned int wantedHeightHash = spring::LiteHash("wantedHeight", 12, 0);
+	static const unsigned int transportHoverHeightHash = spring::LiteHash("supcomTransportHoverHeight", 26, 0);
 
 	if (memberHash == luaAttackGoalHash) {
 		// Lua passes a boolean as bool*, a number as float*; the key is boolean
@@ -492,6 +496,12 @@ bool CSupComAirMoveType::SetMemberValue(unsigned int memberHash, void* memberVal
 		// height (MOV-015 v4 R3, empty tank), not as if it had begun at idle start + delay
 		if (idleLandDelay >= 0.0f && idleStage == IDLE_WAIT && (gs->frameNum - idleFrame) >= idleLandDelay)
 			idleFrame = gs->frameNum - int(idleLandDelay);
+		return true;
+	}
+	if (memberHash == transportHoverHeightHash) {
+		// MOV-015 v5: elmos above the reference the idle lowering holds instead of landing (CustomParams supcom_air_transport_hover_height,
+		// pushed by the Carry rule while a transport loads or carries cargo); 0 lands as usual
+		transportHoverHeight = std::max(0.0f, *reinterpret_cast<float*>(memberValue));
 		return true;
 	}
 	if (memberHash == orbitRadiusHash) {
@@ -668,9 +678,21 @@ void CSupComAirMoveType::UpdateFlight()
 	}
 
 	if (idleStage >= IDLE_LOWER) {
-		const float h = UpdateIdleHeight();
+		float h = UpdateIdleHeight();
 
-		if (h < LAND_HEIGHT) {
+		// MOV-015 v5: a loading or loaded transport holds its hover height instead of touching down; once that clears,
+		// the lowering resumes from the height it held, not from the descent clock the hover froze
+		if (transportHoverHeight > 0.0f) {
+			hoverHold = true;
+			h = KT1::Core::Carry::IdleTargetHeight(h, transportHoverHeight);
+		} else if (hoverHold) {
+			hoverHold = false;
+			idleHeight = std::max(0.0f, pos.y - ref);
+			idleFrame = gs->frameNum;
+			h = idleHeight;
+		}
+
+		if (!hoverHold && h < LAND_HEIGHT) {
 			step.y = ref - pos.y;
 			ApplyStep(step * UpVector);
 			owner->SetVelocityAndSpeed(ZeroVector);
