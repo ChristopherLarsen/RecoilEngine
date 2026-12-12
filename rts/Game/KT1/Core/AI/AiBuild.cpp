@@ -103,6 +103,7 @@ void Brain::SetJob(Team& t, int unit, const std::string& what, int target) {
 
 void Brain::Build(Team& t, int unit, int def, const Vec& p, const std::string& why) {
 	Give(t, unit, -def, {p.x, p.y, p.z, 0}, why.c_str());
+	Reserve(t, unit, def, p);
 	SetJob(t, unit, why, NONE);
 	Emit(Make("job_start", t.team).N("unit", unit).S("what", why).N("x", p.x).N("z", p.z));
 }
@@ -209,7 +210,7 @@ int Brain::Helpers(const Team& t, int structure) const {
 
 bool Brain::GenNear(Team& t, int unit, const Options& o, float reach) {
 	Vec b;
-	if (!Spot(o.First(Kind::Gen), t.gx, t.gz, reach, b)) return false;
+	if (!Spot(t, o.First(Kind::Gen), t.gx, t.gz, reach, b)) return false;
 	Build(t, unit, o.First(Kind::Gen), b, "gen");
 	return true;
 }
@@ -232,7 +233,7 @@ bool Brain::TaskStore(Team& t, int unit, const Options& o, const Counts& c) {
 		const Kind k = i == 0 ? Kind::Mstor : Kind::Estor;
 		if (!o.Any(k) || c[k] >= 1 || (t.storePending[i] != NEVER && t.storePending[i] > f)) continue;
 		Vec b;
-		if (Spot(o.First(k), t.gx, t.gz, 700, b)) {   // DESIGN: the Lua's reach
+		if (Spot(t, o.First(k), t.gx, t.gz, 700, b)) {   // DESIGN: the Lua's reach
 			t.storePending[i] = f + F(20);   // DESIGN: the Lua's
 			Build(t, unit, o.First(k), b, KindName(k));
 			return true;
@@ -257,7 +258,7 @@ bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 		}
 		const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 12 * MU);   // DESIGN: in front of the start, towards the map centre
 		Vec b;
-		if (!Spot(o.First(k), a.x, a.z, 700, b) && !Spot(o.First(k), t.gx, t.gz, 900, b)) continue;   // DESIGN: the stores' reach, then near the generators
+		if (!Spot(t, o.First(k), a.x, a.z, 700, b) && !Spot(t, o.First(k), t.gx, t.gz, 900, b)) continue;   // DESIGN: the stores' reach, then near the generators
 		Build(t, unit, o.First(k), b, KindName(k));
 		return true;
 	}
@@ -277,7 +278,7 @@ bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers
 		Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: the Lua's
 		if (nav && t.hasWater) a = t.water;
 		Vec b;
-		const bool site = Spot(def, a.x, a.z, nav ? 30 * MU : 900, b);   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
+		const bool site = Spot(t, def, a.x, a.z, nav ? 30 * MU : 900, b);   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
 		if (!site) {
 			if (t.noTechSpotLog < f) {
 				t.noTechSpotLog = f + F(30);   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
@@ -318,7 +319,7 @@ bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Ti
 	const int def = At1(kk);
 	const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: the Lua's
 	Vec b;
-	if (def == NONE || !Spot(def, a.x, a.z, 900, b)) return false;   // DESIGN: the Lua's
+	if (def == NONE || !Spot(t, def, a.x, a.z, 900, b)) return false;   // DESIGN: the Lua's
 	t.facPending = f + F(10);   // DESIGN: the Lua's
 	Build(t, unit, def, b, KindName(kk));
 	return true;
@@ -331,11 +332,11 @@ bool Brain::TaskStrike(Team& t, int unit, const Options& o, const Counts& c, flo
 	const auto strategic = seen.find("strategic");
 	Vec b;
 	if (o.Any(Kind::Abm) && c[Kind::Abm] < 1 && (c[Kind::Strike] >= 1 || (strategic != seen.end() && strategic->second > 0))
-			&& Spot(o.First(Kind::Abm), t.sx, t.sz, 700, b)) {   // DESIGN: the Lua's
+			&& Spot(t, o.First(Kind::Abm), t.sx, t.sz, 700, b)) {   // DESIGN: the Lua's
 		Build(t, unit, o.First(Kind::Abm), b, "abm");
 		return true;
 	}
-	if (o.Any(Kind::Strike) && static_cast<float>(c[Kind::Strike]) < A.strike_max && Spot(o.First(Kind::Strike), t.gx, t.gz, 900, b)) {   // DESIGN: the Lua's
+	if (o.Any(Kind::Strike) && static_cast<float>(c[Kind::Strike]) < A.strike_max && Spot(t, o.First(Kind::Strike), t.gx, t.gz, 900, b)) {   // DESIGN: the Lua's
 		Build(t, unit, o.First(Kind::Strike), b, "strike");
 		return true;
 	}
@@ -421,7 +422,7 @@ void Brain::Task(Team& t, int unit) {
 		// still starts at open_delay (AI-009 v2 unchanged). The pause goes in without an event: the build order is the
 		// first order the harness sees (first_order). Once: t.firstOrder (saved).
 		Vec b;
-		if (isCu && !t.firstOrder && time >= 6.0f && o.Any(Kind::Gen) && Spot(o.First(Kind::Gen), t.gx, t.gz, 700, b)) {   // PARITY m AEV-01 (6.0 s); DESIGN: GenNear's reach
+		if (isCu && !t.firstOrder && time >= 6.0f && o.Any(Kind::Gen) && Spot(t, o.First(Kind::Gen), t.gx, t.gz, 700, b)) {   // PARITY m AEV-01 (6.0 s); DESIGN: GenNear's reach
 			world.Give(unit, CMD_WAIT, {}, 0);
 			world.Give(unit, -o.First(Kind::Gen), {b.x, b.y, b.z, 0}, OPT_SHIFT);
 			t.firstOrder = true;
@@ -452,7 +453,7 @@ void Brain::Task(Team& t, int unit) {
 	const int navDef = o.FacAt(Kind::FacNav, 1);
 	if (navDef != NONE && t.hasWater && c[Kind::FacNav] < 1 && !c.buildingFac && t.facPending < f && static_cast<float>(c.fac) >= A.naval_after) {
 		Vec b;
-		if (Spot(navDef, t.water.x, t.water.z, 30 * MU, b)) {   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
+		if (Spot(t, navDef, t.water.x, t.water.z, 30 * MU, b)) {   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
 			t.facPending = f + F(10);   // DESIGN: the Lua's
 			Build(t, unit, navDef, b, "fac_nav");
 			return;
@@ -469,7 +470,7 @@ void Brain::Task(Team& t, int unit) {
 	// 2c. second-tier economy structures
 	if (o.Any(Kind::Mfab) && static_cast<float>(c[Kind::Mfab]) < A.mfab_max && e.size > 0 && e.now > 0.5f * e.size) {   // DESIGN: the Lua's share
 		Vec b;
-		if (Spot(o.First(Kind::Mfab), t.gx, t.gz, 700, b)) {   // DESIGN: the Lua's
+		if (Spot(t, o.First(Kind::Mfab), t.gx, t.gz, 700, b)) {   // DESIGN: the Lua's
 			Build(t, unit, o.First(Kind::Mfab), b, "mfab");
 			return;
 		}
