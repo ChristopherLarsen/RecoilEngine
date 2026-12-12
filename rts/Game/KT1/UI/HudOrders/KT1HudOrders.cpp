@@ -29,6 +29,11 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
+		HudKit::Entry entry = DoorList();
+		for (const char* kind: O::ToggleKindList()) entry.doors.push_back({"action", std::string("toggle_") + kind, std::string("toggle_") + kind});   // UI-T3
+		return entry;
+	}
+	HudKit::Entry DoorList() const {
 		return {-80, {   // DESIGN: the widget's layer
 			{"lua", "orders", ""},
 			{"step", "", "", {"#hud.Selection"}},
@@ -76,7 +81,10 @@ protected:
 			dirty = true;
 		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1);
 		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
-		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
+		else if (name.rfind("toggle_", 0) == 0) {
+			const auto at = std::find(grid.toggleKinds.begin(), grid.toggleKinds.end(), name.substr(7));
+			if (at != grid.toggleKinds.end()) ClickToggle(static_cast<int>(at - grid.toggleKinds.begin()));
+		} else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
 		else if (name == "notified") {        // the call-in: the order, its parameters, its options
 			int params = 0;

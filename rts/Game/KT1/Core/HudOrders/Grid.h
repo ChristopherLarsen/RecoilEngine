@@ -84,6 +84,10 @@ inline std::string Accent(const std::string& action, bool disabled) {   // DESIG
 
 // UI-T1: a toggle kind (shield, stealth, cloak, jamming, intel, production, weapon, special, generic) and its on/off/mixed state
 struct Toggle { std::string kind; Mode mode; };
+inline const std::array<const char*, 9>& ToggleKindList() {   // DESIGN: UI-T1/T3, the kinds a unit may name, each a bindable action toggle_<kind>
+	static const std::array<const char*, 9> list{"shield", "stealth", "cloak", "jamming", "intel", "production", "weapon", "special", "generic"};
+	return list;
+}
 inline std::string ToggleLabel(const std::string& kind) {
 	std::string out = kind.empty() ? "Toggle" : kind;
 	if (!kind.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
