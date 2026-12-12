@@ -131,6 +131,36 @@ private:
 		std::sort(names.begin(), names.end());
 		return O::Customs(names);
 	}
+	// UI-T1: one tile per toggle kind among the selected units; a unit's state is its on/off order's
+	std::vector<O::Toggle> Toggles() const {
+		std::vector<O::Toggle> out;
+		for (const int u: M::Selection()) {
+			for (const auto& kind: O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")))) {
+				auto it = std::find_if(out.begin(), out.end(), [&](const O::Toggle& t) { return t.kind == kind; });
+				if (it == out.end()) it = out.insert(out.end(), O::Toggle{kind, {}});
+				const auto v = U::ButtonState(L, u, O::ONOFF);
+				if (!v) continue;
+				if (!it->mode.value) it->mode.value = v;
+				else if (it->mode.value != v) it->mode.mixed = true;
+			}
+		}
+		if (out.size() > static_cast<size_t>(O::TOGGLE_MAX)) out.resize(O::TOGGLE_MAX);
+		return out;
+	}
+	void ClickToggle(int i) {              // flips every selected unit that has the kind: mixed goes on
+		if (i < 0 || i >= static_cast<int>(grid.toggleKinds.size())) return;
+		const auto& kind = grid.toggleKinds[i];
+		std::vector<int> units;
+		bool anyOff = false;
+		for (const int u: M::Selection()) {
+			const auto kinds = O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")));
+			if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) continue;
+			units.push_back(u);
+			if (U::ButtonState(L, u, O::ONOFF).value_or(0.0f) <= 0.0f) anyOff = true;
+		}
+		if (!units.empty()) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
+		dirty = true;
+	}
 	static std::string FireLabel(size_t i) { return HudData::T(std::string("hud.fire.") + FIRE[i]); }
 
 	void Rebuild() {
@@ -159,6 +189,7 @@ private:
 			}
 		}
 		in.droneMixed = on && off;
+		if (any) in.toggles = Toggles();
 		launch = in.launch = O::LaunchOf(silos);
 		in.mode = [this](int id) { return ModeOf(id); };
 		for (size_t i = 0; i < FIRE.size(); ++i) in.fire[i] = FireLabel(i);
@@ -166,9 +197,18 @@ private:
 		const auto scheme = M::Config("HudActionScheme");
 		in.accents = scheme.empty() || scheme == "1";
 		grid = O::Build(in);
+		if (auto* e = HudKit::El("orders-toggles")) {
+			if (grid.toggleRml != toggleMarkup) {
+				toggleMarkup = grid.toggleRml;
+				e->SetInnerRML(grid.toggleRml);
+				for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i) On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { ClickToggle(i); });
+			}
+		}
 		if (grid.rml == markup) { MarkPriorities(); return; }       // unchanged: keep the elements (hover state, no flicker)
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
+		for (size_t k = 0; k < grid.extra.size(); ++k)    // UI-T2
+			if (grid.extra[k].cmd) On("ob-" + std::to_string(O::POSITIONS + k + 1), "mousedown", [this, k](const Rml::Dictionary&) { Click(O::POSITIONS + static_cast<int>(k)); });
 		for (int i = 0; i < O::POSITIONS; ++i)
 			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
 				// port 17-199: the right button on the attack tile switches the selection's target priorities (snipe / default)
@@ -207,8 +247,12 @@ private:
 	}
 
 	void Click(int position) {
-		if (position < 0 || position >= O::POSITIONS || !grid.slots[position] || !grid.slots[position]->cmd) return;
-		const auto c = *grid.slots[position]->cmd;
+		const O::Slot* slot = nullptr;
+		if (position >= O::POSITIONS) {
+			if (position - O::POSITIONS < static_cast<int>(grid.extra.size())) slot = &grid.extra[position - O::POSITIONS];
+		} else if (position >= 0 && grid.slots[position]) slot = &*grid.slots[position];
+		if (slot == nullptr || !slot->cmd) return;
+		const auto c = *slot->cmd;
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled()))) return;   // no missile ready
 		if (c.id == O::FIRE_STATE) {
 			if (popup) ClosePopup(); else OpenPopup();
@@ -316,6 +360,7 @@ private:
 	O::Grid grid;
 	std::optional<O::Launch> launch;
 	std::optional<std::string> markup;
+	std::string toggleMarkup;
 	std::optional<int> lastActive;
 	std::optional<Watched> watch;
 	std::optional<Refusal> refusal;

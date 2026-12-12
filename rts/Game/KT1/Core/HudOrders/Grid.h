@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <functional>
 #include <optional>
 
@@ -40,6 +41,7 @@ inline const std::array<Spec, 7>& Extra() {       // PLACEHOLDER labels; DESIGN:
 		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}}};                                                                 // DESIGN: places
 	return list;
 }
+constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
 // every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
@@ -80,6 +82,26 @@ inline std::string Accent(const std::string& action, bool disabled) {   // DESIG
 	return colour == nullptr ? std::string() : std::string(" style=\"image-color: ") + colour + (disabled ? "66" : "") + ";\"";
 }
 
+// UI-T1: a toggle kind (shield, stealth, cloak, jamming, intel, production, weapon, special, generic) and its on/off/mixed state
+struct Toggle { std::string kind; Mode mode; };
+inline std::string ToggleLabel(const std::string& kind) {
+	std::string out = kind.empty() ? "Toggle" : kind;
+	if (!kind.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
+	return out;
+}
+// kinds in a unit's spc_toggles string (comma or space separated), "generic" when none is named
+inline std::vector<std::string> ToggleKinds(const std::string& list) {
+	std::vector<std::string> out;
+	std::string cur;
+	for (const char ch: list + ",") {
+		if (ch == ',' || ch == ' ' || ch == ';') {
+			if (!cur.empty() && std::find(out.begin(), out.end(), cur) == out.end()) out.push_back(cur);
+			cur.clear();
+		} else cur += ch;
+	}
+	return out;
+}
+
 struct Input {
 	std::vector<Cmd> cmds;                // empty without a selection
 	std::vector<Spec> customs;
@@ -89,9 +111,15 @@ struct Input {
 	std::optional<int> active;            // the armed order
 	bool mobile = false;                  // something selected moves and is no factory (UI-124)
 	bool droneMixed = false, accents = true;
+	std::vector<Toggle> toggles;          // UI-T1: one per kind among the selection, in order
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
-struct Grid { std::array<std::optional<Slot>, POSITIONS> slots; std::string rml; };
+struct Grid {
+	std::array<std::optional<Slot>, POSITIONS> slots;
+	std::vector<Slot> extra;              // UI-T2: orders past the 16 tiles, never dropped; ids ob-17 and up
+	std::vector<std::string> toggleKinds; // UI-T1: the toggle row's tiles, ids tg-1 and up
+	std::string rml, toggleRml;
+};
 
 inline std::string Label(const Cmd& c, const std::optional<Spec>& spec, bool droneMixed) {
 	if (spec && !spec->label.empty()) return spec->label;
@@ -130,11 +158,23 @@ inline Grid Build(const Input& in) {
 	int at = RING1;
 	for (auto* list: {&unit, &state}) {
 		std::stable_sort(list->begin(), list->end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
-		for (auto& r: *list) if (at < POSITIONS) out.slots[at++] = std::move(r.slot);   // overflow is dropped without error
+		for (auto& r: *list) {
+			if (r.slot.cmd && r.slot.cmd->id == ONOFF && !in.toggles.empty()) continue;   // UI-T1: the toggle row replaces the shared tile
+			if (at < POSITIONS) out.slots[at++] = std::move(r.slot);
+			else out.extra.push_back(std::move(r.slot));   // UI-T2: kept, shown after the grid
+		}
 	}
-	for (int i = 0; i < POSITIONS; ++i) {
-		if (!out.slots[i]) continue;
-		const auto& [c, spec, sector] = *out.slots[i];
+	for (const auto& t: in.toggles) {      // UI-T1
+		std::string cls = "obtn tgl" + std::string(t.mode.mixed ? " mixed" : t.mode.value.value_or(0.0f) > 0.0f ? " on" : "");
+		const std::string label = ToggleLabel(t.kind);
+		out.toggleRml += "<div tip=\"" + HudKit::Esc(label) + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
+			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div></div></div>";
+		out.toggleKinds.push_back(t.kind);
+	}
+	for (int i = 0; i < POSITIONS + static_cast<int>(out.extra.size()); ++i) {
+		const Slot* sp = i < POSITIONS ? (out.slots[i] ? &*out.slots[i] : nullptr) : &out.extra[i - POSITIONS];
+		if (sp == nullptr) continue;
+		const auto& [c, spec, sector] = *sp;
 		std::string cls = i < RING1 ? "obtn" : "obtn r2t sec-" + sector;
 		std::string label = spec && !spec->label.empty() ? spec->label : c ? Label(*c, spec, in.droneMixed) : "";
 		std::string icon = spec ? spec->icon : "";
