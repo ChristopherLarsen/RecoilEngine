@@ -595,6 +595,7 @@ void CMobileCAI::ExecutePatrol(Command& c)
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));
 
 	commandQue.push_back(c);
+	commandQue.back().SetTag(c.GetTag()); // KT1 hook: 11-024 a rotated patrol point keeps its tag (its age)
 	commandQue.pop_front();
 	commandQue.push_front(temp);
 

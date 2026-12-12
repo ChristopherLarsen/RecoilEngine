@@ -23,6 +23,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
+#include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/Unit.h"
@@ -825,6 +826,26 @@ void CCommandAI::GiveCommand(const Command& c, bool fromSynced)
 	RECOIL_DETAILED_TRACY_ZONE;
 	GiveCommand(c, teamHandler.Team(owner->team)->leader, fromSynced, false);
 }
+// KT1 11-024 (parity, faf-re CUnitCommandQueue): while the unit patrols, a queued patrol point goes in front of the
+// oldest entry, so it is the loop's last point, not after the rotated points. false: append as usual.
+bool CCommandAI::KT1PatrolInsert(const Command& c)
+{
+	if (commandQue.empty())
+		return false;
+	const Command& front = commandQue.front();
+	const bool rotated = front.GetID() == CMD_FIGHT && (front.GetOpts() & INTERNAL_ORDER) != 0 &&
+		std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
+	std::vector<uint32_t> tags;
+	tags.reserve(commandQue.size());
+	for (const Command& q: commandQue)
+		tags.push_back(q.GetTag());
+	const int32_t at = KT1::Core::Orders::PatrolInsertIndex(tags, front.GetID() == CMD_PATROL || rotated);
+	if (at < 0)
+		return false;
+	commandQue.insert(commandQue.begin() + at, c);
+	return true;
+}
+
 // KT1 UI-153 v11 R25: whether the order being given came from Lua (a synced gadget, a scene script, or the game's own
 // engine rules through Doors::Order), kept from GiveCommand to GiveAllowedCommand (the sub-classes call it with fromSynced
 // always true, and a player's order arrives from the net as synced too). The same on every client: set in synced code only.
@@ -1061,6 +1082,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 		}
 	}
 
+	if (c.GetID() == CMD_PATROL && KT1PatrolInsert(c)) return; // KT1 hook: 11-024 a queued patrol point joins the loop's end
 	commandQue.push_back(c);
 
 	if (commandQue.size() == 1 && !owner->beingBuilt && !owner->IsStunned()) {

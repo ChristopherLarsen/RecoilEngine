@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 
 using namespace KT1::Core::Orders;
@@ -534,4 +535,16 @@ KT1_RATE_CASE("ORDQ-WP-DUE-DURING", "on mode: a point set during the insert goes
 	KT1_CHECK(!s.waypointUnits.Contains(3) && !s.waypointDue[s.SlotOf(3)].active);
 	KT1_CHECK(!s.waypointUnits.Contains(8));
 	KT1_CHECK(s.waypointUnits.Contains(5) && s.waypointDue[s.SlotOf(5)].active);   // new during the pass: next call
+}
+
+KT1_CASE("ORDERS-PATROL-INSERT", "a queued patrol point goes in front of the oldest entry while patrolling (11-024)") {
+	using KT1::Core::Orders::PatrolInsertIndex;
+	// rotated loop: internal fight step (new tag), points 2 and 3, then point 1 (oldest, kept its tag at the rotation)
+	const std::vector<uint32_t> rotated{40, 12, 13, 11};
+	KT1_CHECK(PatrolInsertIndex(rotated, true) == 3);
+	KT1_CHECK(PatrolInsertIndex(rotated, false) == -1);
+	// not rotated yet: the oldest is in front, so append
+	const std::vector<uint32_t> fresh{11, 12, 13};
+	KT1_CHECK(PatrolInsertIndex(fresh, true) == -1);
+	KT1_CHECK(PatrolInsertIndex(std::vector<uint32_t>{11}, true) == -1);
 }
