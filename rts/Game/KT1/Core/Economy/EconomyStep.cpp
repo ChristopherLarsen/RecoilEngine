@@ -90,6 +90,47 @@ void EconomyStep::ToggleConverters(const World& world) {
 	}
 }
 
+// SPC-014: an infinite generator books its army's demand share this settle, up to its caps, first-fit in unit id order
+// KT1 hot
+void EconomyStep::UpdateInfiniteGenerators(const World& world) {
+	for (int32_t team = 0; team < Teams(); ++team) {
+		Amounts other;
+		Amounts caps;
+		for (const UnitId unit : ledger.Producers()) {
+			if (world.Team(unit) != team || !ledger.Produces(unit)) continue;
+			const UnitEconomy& u = ledger.At(unit);
+			if (u.def.infinite) {
+				if (u.productionOff) continue;
+				caps.m = caps.m + std::max(0.0f, u.def.productionCap.m);
+				caps.e = caps.e + std::max(0.0f, u.def.productionCap.e);
+				continue;
+			}
+			const Amounts booked = ledger.Booked(unit);
+			other.m = other.m + booked.m;
+			other.e = other.e + booked.e;
+		}
+		const Amounts stored = world.Stored(team);
+		const Amounts storage = world.Storage(team);
+		const Spend& spend = armies[static_cast<size_t>(team)].spend;
+		Amounts demand;
+		demand.m = std::clamp((storage.m - stored.m) / values.spendSeconds + spend.granted.m - other.m, 0.0f, caps.m);
+		demand.e = std::clamp((storage.e - stored.e) / values.spendSeconds + spend.granted.e - other.e, 0.0f, caps.e);
+		for (const UnitId unit : ledger.Producers()) {
+			if (world.Team(unit) != team || !ledger.Produces(unit)) continue;
+			UnitEconomy& u = ledger.At(unit);
+			if (!u.def.infinite) continue;
+			Amounts share;
+			if (!u.productionOff) {
+				share.m = std::min(demand.m, std::max(0.0f, u.def.productionCap.m));
+				share.e = std::min(demand.e, std::max(0.0f, u.def.productionCap.e));
+				demand.m = demand.m - share.m;
+				demand.e = demand.e - share.e;
+			}
+			u.dynamicProduction = share;
+		}
+	}
+}
+
 // KT1 hot
 void EconomyStep::OpenUpkeep(Step now, const World& world) {
 	for (const UnitId unit : ledger.Upkeeps()) {
@@ -139,6 +180,7 @@ void EconomyStep::Open(Step now, const World& world) {
 		settlement.SetStore(team, world.Stored(team), world.Storage(team));
 		armies[static_cast<size_t>(team)].requested = {};
 	}
+	UpdateInfiniteGenerators(world);
 	OpenIncome(world);
 	current.swap(pending);
 	pending.clear();

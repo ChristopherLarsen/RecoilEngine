@@ -111,6 +111,7 @@ private:
 
 	bool ValidTeam(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < armies.size(); }
 	void ToggleConverters(const World& world);
+	void UpdateInfiniteGenerators(const World& world);
 	void OpenUpkeep(Step now, const World& world);
 	void OpenIncome(const World& world);
 	void CloseStanding(Step now);
