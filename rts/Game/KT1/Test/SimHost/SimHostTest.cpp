@@ -428,6 +428,70 @@ KT1_CASE("SIMHOST-SYNC-ECONOMY", "the step's economy hash sees every field of ev
 	KT1_CHECK(h(0, full, Pack{{3.0f, 20.0f}}) != h(0, Pack{{3.0f, 20.0f}}, full));   // pack order counts
 }
 
+namespace {
+
+// The seeded-desync proof in miniature (recheck 01-005 item 3): two clients step the same game; one of them gets a
+// single planted divergence at frame `at`. Each step ends as SyncState::Close does: the unit column, then
+// "Engine/economy" (HashEconomy), then "Engine/rng" (HashRng). The check must report frame `at` first and name only the
+// planted column. The engine run of the same three plants: net_desync=pairs|rng|economy (game harness).
+enum class Plant { None, UnitPos, Rng, Economy };
+
+struct Client {
+	uint64_t rngState = 0x9E3779B97F4A7C15ull, rngSeq = 1;
+	float unitX = 755.5f;
+	struct Pack { float res[2] = {0.0f, 0.0f}; const float* begin() const { return res; } const float* end() const { return res + 2; } };
+	Pack stored, income{{3.0f, 20.0f}};
+
+	void Step(int frame, Plant plant, int at) {
+		rngState = rngState * 6364136223846793005ull + rngSeq;   // one synced draw a step on every client
+		unitX += 0.25f;
+		for (int r = 0; r < 2; ++r) stored.res[r] += income.res[r];
+		if (frame != at) return;
+		switch (plant) {
+			case Plant::UnitPos: unitX += 8.0f; break;                                          // net_desync=pairs
+			case Plant::Rng: rngState = rngState * 6364136223846793005ull + rngSeq; break;      // one extra draw
+			case Plant::Economy: stored.res[0] += 1.0f; break;                                  // resource only
+			case Plant::None: break;
+		}
+	}
+	std::vector<std::pair<std::string, uint32_t>> Close() const {
+		StateHash u, e, r;
+		u.Add(int32_t(6033)); u.Add(unitX);
+		HashEconomy<Pack>(e, 0, {&stored, &income});
+		HashRng(r, rngState, rngSeq);
+		return {{"Units/pos", u.Get()}, {"Engine/economy", e.Get()}, {"Engine/rng", r.Get()}};
+	}
+};
+
+struct Found { int frame = -1; std::vector<std::string> columns; };
+
+Found RunSeeded(Plant plant, int at, int frames) {
+	Client a, b;
+	for (int f = 1; f <= frames; ++f) {
+		a.Step(f, Plant::None, at);
+		b.Step(f, plant, at);
+		const auto ha = a.Close(), hb = b.Close();
+		Found out;
+		for (size_t i = 0; i < ha.size(); ++i) {
+			if (ha[i].second != hb[i].second) out.columns.push_back(ha[i].first);
+		}
+		if (!out.columns.empty()) { out.frame = f; return out; }
+	}
+	return {};
+}
+
+} // namespace
+
+KT1_CASE("SIMHOST-SYNC-SEEDED", "a planted unit, RNG-only or economy-only divergence is caught in its frame and named (recheck 01-005)") {
+	KT1_CHECK(RunSeeded(Plant::None, 600, 900).frame == -1);
+	const auto pos = RunSeeded(Plant::UnitPos, 600, 900);
+	KT1_CHECK(pos.frame == 600 && pos.columns == std::vector<std::string>{"Units/pos"});
+	const auto rng = RunSeeded(Plant::Rng, 600, 900);
+	KT1_CHECK(rng.frame == 600 && rng.columns == std::vector<std::string>{"Engine/rng"});
+	const auto eco = RunSeeded(Plant::Economy, 600, 900);
+	KT1_CHECK(eco.frame == 600 && eco.columns == std::vector<std::string>{"Engine/economy"});
+}
+
 KT1_CASE("SIMHOST-DISPLAY", "display events: after publish, in emit order, once") {
 	DisplayQueue q;
 	const auto emit = [&](int id) { DisplayEvent d; d.kind = DisplayKind::Sound; d.id = id; q.Emit(d); };
