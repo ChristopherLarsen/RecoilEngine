@@ -31,6 +31,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
+#include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "System/SpringHash.h"
@@ -2451,8 +2452,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// hover units over water; amphibious units on the sea floor (their layer, MOV-009 R8)
 		const bool inWaterLayer = (md->speedModClass == MoveDef::Hover)? (terrain < 0.0f): OnSeabed();
 
-		if (inWaterLayer && !submarine && md->speedModClass != MoveDef::Ship)
-			topSpeed *= waterSpeedFactor;
+		topSpeed *= KT1::Core::Move::WaterSpeedFactor(inWaterLayer, submarine || md->speedModClass == MoveDef::Ship, waterSpeedFactor); // KT1 hook: Q-WATERPACK
 	}
 
 	if (maxWantedSpeed > 0.0f)
@@ -3568,10 +3568,7 @@ bool CSupComGroundMoveType::Update()
 		SupComMoveTimers::Section st(SupComMoveTimers::GSeabed);
 		const float depth = -CGround::GetHeightReal(owner->pos.x, owner->pos.z);
 
-		if (!onSeabed && depth >= seabedSwitchDepth)
-			onSeabed = true;
-		else if (onSeabed && depth <= 0.0f)
-			onSeabed = false;
+		onSeabed = KT1::Core::Move::NextOnSeabed(onSeabed, depth, seabedSwitchDepth); // KT1 hook: Q-WATERPACK
 	}
 
 	// arrived (or stopped) after making way: an ordinary idle unit again
