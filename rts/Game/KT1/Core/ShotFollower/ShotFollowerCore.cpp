@@ -95,6 +95,8 @@ float DepthAlpha(const ShotFollowerConfig& c, float y)
 
 bool Visible(bool enemy, bool inLos, bool fullView) { return fullView || !enemy || inLos; }
 
+bool BeamVisible(bool enemy, bool startSeen, bool endSeen, bool fullView) { return fullView || !enemy || startSeen || endSeen; }
+
 bool Collapsed(bool overview, bool ownerIcon) { return overview || ownerIcon; }
 
 bool Eligible(const RibbonTraits& t, Band band, const Mode& mode, bool started)
