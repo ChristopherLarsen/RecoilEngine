@@ -184,3 +184,29 @@ KT1_RATE_CASE("HULL-DUE", "a resting unit is visited every 0.1 s, phased by id; 
 	r.turning = true;
 	KT1_CHECK(Due(r, 1, 7, every));
 }
+
+KT1_RATE_CASE("HULL-06-077-REAR", "port 06-077: a stern weapon's arc sits on its centre; the hull turns its stern to the target") {
+	DefSpec s = Fixed();
+	s.w[0] = {0.3f, 2 * TRIG.pi / 180, TRIG.pi};   // 0.3 rad each side of the stern
+	{   // target astern, inside the stern arc: no turn
+		UnitState r; Shared sh;
+		const float a = 0.3f + TRIG.pi - 0.1f;
+		const Out o = Update(r, s, Idle(std::sin(a) * 100, std::cos(a) * 100), P(), TRIG, sh);
+		KT1_CHECK(!o.face && !r.turning);
+	}
+	{   // target a little to port of the bow: the stern swings round the short way, the hull turns negative
+		UnitState r; Shared sh;
+		const float a = 0.3f + 0.2f;
+		const Out o = Update(r, s, Idle(std::sin(a) * 100, std::cos(a) * 100), P(), TRIG, sh);
+		KT1_CHECK(o.face && r.turning);
+		KT1_CHECK(std::fabs(o.faceA - (0.3f - 0.05f)) < 1e-6f);
+	}
+	{   // the same target with a bow arc: covered at once (the old behaviour)
+		UnitState r; Shared sh;
+		DefSpec bow = Fixed();
+		bow.w[0] = {0.3f, 2 * TRIG.pi / 180, 0.0f};
+		const float a = 0.3f + 0.2f;
+		const Out o = Update(r, bow, Idle(std::sin(a) * 100, std::cos(a) * 100), P(), TRIG, sh);
+		KT1_CHECK(!o.face);
+	}
+}
