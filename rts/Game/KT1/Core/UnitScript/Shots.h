@@ -94,6 +94,29 @@ inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f, int fps,
 	return true;
 }
 
+// port 06-001: an angle in radians brought into [-pi, pi]
+inline float WrapAngle(float a) {
+	constexpr float PI = 3.14159265358979f, TAU = 2 * PI;
+	while (a > PI) a -= TAU;
+	while (a < -PI) a += TAU;
+	return a;
+}
+
+// port 06-001, 06-085: a heading arc is a centre and a half-width, radians from the hull's front. The bearing a turret takes
+// for a target bearing: the target's when inside the arc, else the nearer edge; a half-width of pi or more turns all round
+inline float ArcYaw(float heading, float centre, float half) {
+	constexpr float PI = 3.14159265358979f;
+	if (half >= PI) return WrapAngle(heading);
+	const float off = std::max(-half, std::min(half, WrapAngle(heading - centre)));
+	return WrapAngle(centre + off);
+}
+
+// port 06-001: a two-joint turret (06-113) with the arc's centre on the upper joint: the upper joint's angle for a bearing
+// `yaw` (already inside the whole arc); the gun's own joint takes WrapAngle(yaw - upper)
+inline float UpperYaw(float yaw, float centre, float upperHalf) {
+	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
+}
+
 // the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one
 enum class BarrelOrder : uint8_t { Single, Together, Alternate };
 inline void Kicked(BarrelOrder order, int barrels, int shots, std::vector<int>& out) {

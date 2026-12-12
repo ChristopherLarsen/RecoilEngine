@@ -59,18 +59,18 @@ bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind ==
 // R3, R4: the turret stops at the edge of its arc; a bearing beyond it by more than the tolerance is out of reach
 bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const {
 	const float reachYaw = std::min(w.yawRange + w.yaw2Range, float(math::PI));   // port 06-113: both joints together
-	yaw = std::max(-reachYaw, std::min(reachYaw, heading));
+	yaw = US::ArcYaw(heading, w.yawCentre, reachYaw);   // port 06-001: the arc sits on its centre, not always the bow
 	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
 	if (w.elevation) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
-	return !(math::fabs(heading - yaw) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
+	return !(math::fabs(US::WrapAngle(heading - yaw)) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
 }
 
 // port 06-113: the upper joint takes the bearing as far as its arc allows, the gun's yaw the rest
 void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
 	if (w.yaw2 >= 0) {
-		const float upper = std::max(-w.yaw2Range, std::min(w.yaw2Range, yaw));
+		const float upper = US::UpperYaw(yaw, w.yawCentre, w.yaw2Range);   // port 06-001: the centre is the upper joint's
 		Turn(w.yaw2, 1, w.yaw2Rate, upper);
-		yaw -= upper;
+		yaw = US::WrapAngle(yaw - upper);
 	}
 	if (w.yaw >= 0) Turn(w.yaw, 1, w.yawRate, yaw);
 }
