@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Register.h"
@@ -35,6 +36,7 @@
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -200,11 +202,17 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 		if (!silo || p.empty() || u == nullptr) return REFUSE_LAUNCH;
 		const Def& d = state.Of(it->second.def);
 		if ((cmd == CMD_TACTICAL) != (d.kind == static_cast<int32_t>(SI::Kind::Tactical))) return REFUSE_LAUNCH;
-		if (u->beingBuilt || it->second.store < 1) return REFUSE_LAUNCH;
+		if (u->beingBuilt) return REFUSE_LAUNCH;
 		// SPC-004 v4 R6 (queued behind a move: measured on a mobile launcher) and UI-153 v10 R2 (a queued launch has its waypoint): a
 		// launch queued behind other orders stands in the queue on every launcher and is carried out in Fallback when it reaches the front
 		if (shift && !u->commandAI->commandQue.empty()) return YES;
-		return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;                       // an empty queue or no queue key: carried out at once
+		// 11-100: in the band with a round, carried out at once; a launcher that must move or wait for its round keeps the order (Fallback)
+		bool inBand = true;
+		switch (Plan(id, p, inBand)) {
+			case SI::FireAt::Fire: return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;
+			case SI::FireAt::Fail: return inBand ? REFUSE_LAUNCH : REFUSE_RANGE;
+			default: return YES;
+		}
 	}
 	if (cmd == CMD_STOP && silo) {                                            // PARITY: stop pauses; the missile in progress keeps its work
 		it->second.automatic = false;
@@ -225,9 +233,52 @@ void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_
 	auto q = state.queuedAt.find(id);
 	if (q == state.queuedAt.end() || q->second.tag != tag) q = state.queuedAt.insert_or_assign(id, SI::Queued{tag, f}).first;
 	if (f - q->second.frame < SI::Frames(state.values.queuedDelay, FPS)) { remove = false; return; }
-	state.queuedAt.erase(q);
-	if (it->second.store < 1) { refuse = REFUSE_LAUNCH; return; }
-	if (!Order(id, cmd, p, out)) refuse = REFUSE_RANGE;
+	// 11-100 (PARITY:faf-re CUnitFireAtTask): close on the target or back off to the band, have a round built and wait, then fire
+	CUnit* u = Unit(id);
+	bool inBand = true;
+	const SI::FireAt a = Plan(id, p, inBand);
+	if (a == SI::FireAt::Fire || a == SI::FireAt::Fail) {
+		state.queuedAt.erase(q);
+		if (u != nullptr && u->moveType != nullptr && state.Of(it->second.def).mobile && Check::MayWrite())
+			u->moveType->StopMoving(false, true, true);   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
+		if (a == SI::FireAt::Fail) refuse = inBand ? REFUSE_LAUNCH : REFUSE_RANGE;
+		else if (!Order(id, cmd, p, out)) refuse = REFUSE_RANGE;
+		return;
+	}
+	remove = false;
+	if (a == SI::FireAt::Wait) { it->second.automatic = true; return; }   // the silo takes a round in hand (SiloAddBuild)
+	const Def& d = state.Of(it->second.def);
+	float tx = 0, tz = 0;
+	if (u == nullptr || u->moveType == nullptr || !Target(p, tx, tz) || !Check::MayWrite()) return;
+	if (u->moveType->progressState == AMoveType::Active) return;          // PARITY: a new goal only when the last move has ended
+	float gx = tx, gz = tz;
+	float radius = (d.rmin + d.rmax) * 0.5f * MU;                          // DESIGN: closing ends in the middle of the band
+	if (a == SI::FireAt::BackOff) { SI::BackOffPoint(u->pos.x, u->pos.z, tx, tz, d.rmin * MU, gx, gz); radius = d.rmin * 0.05f * MU; }   // DESIGN: arrive close to the back-off point
+	if (radius < 0) radius = 0;
+	u->moveType->StartMoving(float3(gx, u->pos.y, gz), radius, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
+}
+
+// the ground point a launch order aims at (a unit: where it stands); false: the target is gone
+bool Silo::Target(const std::vector<float>& p, float& x, float& z) const {
+	if (p.size() > 2) { x = p[0]; z = p[2]; return true; }   // DESIGN: x, y, z
+	const CUnit* t = p.empty() ? nullptr : Unit(static_cast<int32_t>(p[0]));
+	if (t == nullptr) return false;
+	x = t->pos.x; z = t->pos.z;
+	return true;
+}
+
+// 11-100: the launch order's next step; inBand false: the target lies outside the band
+SI::FireAt Silo::Plan(int32_t id, const std::vector<float>& p, bool& inBand) const {
+	inBand = true;
+	const auto it = state.silos.find(id);
+	const CUnit* u = Unit(id);
+	float tx = 0, tz = 0;
+	if (it == state.silos.end() || u == nullptr || !Target(p, tx, tz)) return SI::FireAt::Fire;   // Order handles a lost target as before
+	const Def& d = state.Of(it->second.def);
+	const float dist = SI::Dist(u->pos.x, u->pos.z, tx, tz) / MU;
+	inBand = dist >= d.rmin - SI::EPS && dist <= d.rmax + SI::EPS;
+	const bool mobile = d.mobile && u->moveType != nullptr;
+	return SI::FireAtStep(dist, d.rmin, d.rmax, mobile, it->second.store >= 1, d.max >= 1);
 }
 
 // ORD-008 R2: a wait in front pauses any builder

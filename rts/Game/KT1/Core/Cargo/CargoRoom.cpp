@@ -66,4 +66,30 @@ bool Full(const Transport& t, const RoomModel& m) {
 	return true;
 }
 
+std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const LoadUnit> units, const RoomModel& m) {
+	const int32_t nt = static_cast<int32_t>(ts.size()), nu = static_cast<int32_t>(units.size());
+	std::vector<int32_t> out(static_cast<size_t>(nu), -1);
+	std::vector<int32_t> tOrder(static_cast<size_t>(nt)), uOrder(static_cast<size_t>(nu));
+	for (int32_t i = 0; i < nt; ++i) tOrder[i] = i;
+	for (int32_t i = 0; i < nu; ++i) uOrder[i] = i;
+	// the small room a transport offers: its small slots, or its engine capacity when it has none
+	const auto smallRoom = [&](int32_t i) { return ts[i].hasSlots ? ts[i].slots[SMALL] : static_cast<float>(ts[i].capacity); };
+	std::stable_sort(tOrder.begin(), tOrder.end(), [&](int32_t a, int32_t b) { return smallRoom(a) > smallRoom(b); });
+	std::stable_sort(uOrder.begin(), uOrder.end(), [&](int32_t a, int32_t b) { return units[a].dist2 < units[b].dist2; });
+	for (const int32_t ti : tOrder) {
+		Transport t = ts[ti];                  // a copy: the units placed so far count as aboard
+		for (int32_t z = CLASSES - 1; z >= 0; --z) {
+			for (const int32_t ui : uOrder) {
+				if (out[ui] >= 0 || units[ui].size != z) continue;
+				const bool fits = t.hasSlots ? Place(t, z, Room{}, m) != NO_SIZE
+				                             : static_cast<int32_t>(t.aboard.size()) < t.capacity;
+				if (!fits) continue;
+				t.aboard.push_back(z);
+				out[ui] = ti;
+			}
+		}
+	}
+	return out;
+}
+
 } // namespace KT1::Core::Cargo

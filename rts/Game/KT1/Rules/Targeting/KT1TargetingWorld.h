@@ -33,6 +33,7 @@ public:
 	int32_t FireState(int32_t unit) override;
 	Core::Targeting::CommandView CurrentCommand(int32_t unit) override;
 	bool WeaponRange(int32_t unit, int32_t weapon, float& range) override;
+	void QueuedAttackTargets(int32_t unit, int32_t attackId, int32_t internalBit, std::vector<int32_t>& out) override;
 	int32_t WeaponTarget(int32_t unit, int32_t weapon) override;
 	int32_t ChosenTarget(int32_t unit, int32_t weapon) override;
 	void SetWeaponTarget(int32_t unit, int32_t weapon, int32_t target) override;

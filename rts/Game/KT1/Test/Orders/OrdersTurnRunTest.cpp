@@ -59,6 +59,7 @@ public:
 		}
 	}
 	bool Seen(int32_t, UnitId) override { return true; }
+	bool Blip(int32_t, UnitId) override { return true; }
 	UnitId Building(UnitId u) override { return building.count(u) ? building[u] : NO_UNIT; }
 	void Queue(UnitId u, int32_t max, std::vector<OrderView>& out) override {
 		out = queues[u];

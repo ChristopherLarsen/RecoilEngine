@@ -42,6 +42,7 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		DefUpgrade& d = defs[i];
 		d.name = in.name;
 		d.immediateUpgrade = in.immediateUpgrade;
+		d.queueUnbuilt = in.queueUnbuilt;
 		d.enhanceWork = in.enhanceWork;
 		d.enhanceUpkeep = in.enhanceUpkeep;
 		d.extractor = in.extractor;
@@ -166,8 +167,9 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 			if (running) cancel();
 		} else if (!running) {
 			float built = 0;
-			// REQ BLD-003 R3: a structure under construction cannot be upgraded
-			if (world.Built(unit, built) && built < 1) {
+			// REQ BLD-003 R3: a structure under construction cannot be upgraded; 11-125: a flagged def queues it
+			// (PARITY:faf-re Sim.cpp), and its cost waits for the finish (CostOf)
+			if (!d->queueUnbuilt && world.Built(unit, built) && built < 1) {
 				a.allowed = false;
 				a.refusal = Refusal::Unfinished;
 				return a;
@@ -240,6 +242,8 @@ void Upgrades::Assist(UnitId unit, World& world, std::vector<UnitId>& builders) 
 bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out) const {
 	const Task* t = Find(unit);
 	if (t == nullptr) return false;
+	float built = 0;
+	if (world.Built(unit, built) && built < 1) return false;     // 11-125: a queued upgrade starts once built
 	float part = rate / t->work / settings.stepsPerSecond;       // REQ ECO-011 R1
 	out.team = world.Team(unit);
 	if (fixedSeconds) part = 1.0f / (*fixedSeconds * settings.stepsPerSecond);   // a fixed-time army (development)

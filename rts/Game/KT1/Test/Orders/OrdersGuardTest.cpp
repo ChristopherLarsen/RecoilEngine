@@ -7,6 +7,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 
@@ -26,6 +27,37 @@ namespace {
 		p.trig.atan2 = [](float y, float x) { return std::atan2(y, x); };
 		return p;
 	}
+}
+
+KT1_CASE("ORD-GUARD-SCAN", "the guard scan radius from the def (11-078)") {
+	GuardScanFacts f;
+	f.structure = true;
+	f.armed = true;
+	f.primaryRangeMu = 30;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 0));            // structures do not scan
+	f = {};
+	f.mobileBuilder = true;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 26));           // engineers
+	f = {};
+	f.armed = true;
+	f.land = true;
+	f.tier = 1;
+	f.primaryRangeMu = 20;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 22));           // 1.10 of the weapon's reach
+	f.primaryRangeMu = 100;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 40));           // the tier 1 land cap
+	f.antiAir = true;
+	f.primaryRangeMu = 30;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 24));           // anti-air reads 0.80
+	f = {};
+	f.armed = true;
+	f.naval = true;
+	f.tier = 3;
+	f.primaryRangeMu = 500;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 160));          // tier 3 naval caps as an experimental
+	f.handed = true;
+	f.handedMu = 55;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 55));           // a value in the def wins
 }
 
 KT1_CASE("ORD-GUARD-NEAREST", "the two tie rules of the Lua, and the repair threshold") {

@@ -89,6 +89,7 @@ void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
 	d.Set(DefFlag::Building, ud.IsBuildingUnit());
 	d.Set(DefFlag::Factory, ud.IsFactoryUnit());
 	d.Set(DefFlag::FactoryOrPlant, ud.IsFactoryUnit() || Is(ud, "plant", "1"));
+	d.Set(DefFlag::QueueUnbuilt, Is(ud, "ord_queue_unbuilt", "1"));   // PARITY:faf-re Sim.cpp (queue-while-built category)
 	d.Set(DefFlag::CommandUnit, command);
 	d.Set(DefFlag::Reclaimable, !Is(ud, "eco_reclaimable", "0"));
 	d.Set(DefFlag::Submarine, Is(ud, "supcom_submarine", "1"));
@@ -196,7 +197,23 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	SetAccepts(ud, config, d);
 	float seen = 0, tier = 0;
 	d.vision = NumberOf(ud.customParams, "int_vision", seen) ? seen * config.elmos_per_mu : ud.losRadius;
+	Core::Orders::GuardScanFacts scan;
+	scan.handed = NumberOf(ud.customParams, "guard_scan_radius", scan.handedMu);
+	scan.structure = !ud.canmove;
+	scan.mobileBuilder = ud.canmove && ud.buildSpeed > 0.0f && ud.builder;
+	scan.armed = ud.NumWeapons() > 0 && d.primaryRange > 0 && !d.Has(DefFlag::PointerOnly);
+	scan.antiAir = ud.NumWeapons() > 0 && !ud.GetWeapon(0).def->canAttackGround;
+	scan.naval = d.Has(DefFlag::Naval);
+	scan.land = ud.canmove && !ud.canfly && !scan.naval;
+	scan.primaryRangeMu = d.primaryRange / config.elmos_per_mu;
 	if (NumberOf(ud.customParams, "tier", tier)) d.tier = static_cast<int32_t>(tier);
+	float amoveStrip = 0;   // 11-003: an attack-move strip set on the unit, map units
+	if (NumberOf(ud.customParams, "ord_guard_scan", amoveStrip) && amoveStrip > 0) d.amoveStrip = amoveStrip * config.elmos_per_mu;
+	const std::string* aa = Param(ud.customParams, "frm_antiair");
+	d.Set(DefFlag::LandAntiAir, aa != nullptr && *aa == "1" && !d.Has(DefFlag::CanFly));
+	scan.tier = d.tier;
+	scan.experimental = d.tier >= config.fire.experimental_tier;
+	d.guardScan = Core::Orders::GuardScanRadiusMu(scan) * config.elmos_per_mu;
 	d.buildReach = ud.buildDistance;
 	d.speed = ud.speed;
 	d.halfX = ud.xsize * HALF_FOOTPRINT;

@@ -793,7 +793,7 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	const Num off = F::OffSlot(m, u->pos.x, u->pos.z);
 	if (!F::OnSlot(off, MU)) m.settledSet = false;
 	const int32_t front = q.empty() ? 0 : q.front().GetID();
-	const bool own = front == m.order || front == CMD_MOVE || front == Core::Orders::CUSTOM_WAYPOINT;
+	const bool own = F::FirstIsOwn(front, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE);
 	switch (F::AtRest(m, Live(q) == 0, F::Stopped(u->speed.x, u->speed.z), off, MU, !q.empty(), own)) {
 		case F::RestStep::Retry: Retry(*u, m, off, f); break;
 		case F::RestStep::Turn: Turn(*u, m, f); break;

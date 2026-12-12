@@ -84,6 +84,12 @@ Orders::CommandKind AttackMoveRewrite(const Orders::DefFacts& def);
 // ORD-010 v6 R6: false: refuse. factoryRally: a factory's fight to a point. Internal orders and self-destruct pass.
 // An attack-move order counts as a fight, here and for the Carried condition; a unit that accepts attack accepts it.
 bool PackAccepts(const Orders::DefFacts& def, Orders::CommandKind kind, bool factoryRally);
+// 11-052: a factory guarding an allied factory assists its production (PARITY:fa-lua factory assist); the pack's
+// short factory list must not refuse it
+// 11-125: a unit still being built refuses a given order, unless it is a factory or its def takes orders while built
+// (PARITY:faf-re Sim.cpp); internal orders pass
+bool RefusesUnbuilt(const Orders::DefFacts& def, bool beingBuilt, bool internal);
+bool FactoryAssistsFactory(const Orders::DefFacts& def, Orders::CommandKind kind, bool targetAlliedFactory);
 bool DefAccepts(const Orders::DefFacts& def, Orders::CommandKind kind);      // ord_edge.lua R6 (spc_accepts)
 // the fire state a game fire-state order sets: its parameter, else the next in the cycle
 Orders::FireState NextFireState(Orders::FireState current, bool hasParam, float param);

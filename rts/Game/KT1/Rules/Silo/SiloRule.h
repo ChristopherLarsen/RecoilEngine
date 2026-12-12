@@ -69,6 +69,8 @@ private:
 
 	void Build(int32_t f);
 	bool Paused(const CUnit& u) const;
+	bool Target(const std::vector<float>& params, float& x, float& z) const;
+	Core::Silo::FireAt Plan(int32_t u, const std::vector<float>& params, bool& inBand) const;
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);
 
 	// SiloFlight.cpp

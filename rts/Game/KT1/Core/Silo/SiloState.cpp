@@ -56,6 +56,21 @@ float Dist(float ax, float az, float bx, float bz) {
 	return std::sqrt(dx * dx + dz * dz);
 }
 
+FireAt FireAtStep(float d, float rmin, float rmax, bool mobile, bool loaded, bool canBuild) {
+	if (d < rmin - EPS) return mobile ? FireAt::BackOff : FireAt::Fail;
+	if (d > rmax + EPS) return mobile ? FireAt::Close : FireAt::Fail;
+	if (loaded) return FireAt::Fire;
+	return canBuild ? FireAt::Wait : FireAt::Fail;
+}
+
+void BackOffPoint(float ux, float uz, float tx, float tz, float rmin, float& x, float& z) {
+	float dx = ux - tx, dz = uz - tz;
+	const float n = std::sqrt(dx * dx + dz * dz);
+	if (n > EPS) { dx /= n; dz /= n; } else { dx = 1; dz = 0; }   // DESIGN: on the target itself, back off along +x
+	x = tx + dx * rmin * BACK_OFF_SHARE;
+	z = tz + dz * rmin * BACK_OFF_SHARE;
+}
+
 int32_t Frames(float seconds, float fps) { return static_cast<int32_t>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds as the Lua
 
 // 07-018, after Damage SplitWeave's hold/steps/end: a split child starts at 10.5 mu, holds, steps down, ends at 0.52 mu

@@ -433,3 +433,19 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	KT1_CHECK(again.Bytes() == w.Bytes());
 	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }
+
+KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close backs off, too far closes, empty waits for a round, a fixed launcher gives up") {
+	KT1_CHECK(FireAtStep(50, 10, 100, false, true, true) == FireAt::Fire);
+	KT1_CHECK(FireAtStep(5, 10, 100, true, true, true) == FireAt::BackOff);
+	KT1_CHECK(FireAtStep(5, 10, 100, false, true, true) == FireAt::Fail);
+	KT1_CHECK(FireAtStep(150, 10, 100, true, true, true) == FireAt::Close);
+	KT1_CHECK(FireAtStep(150, 10, 100, false, true, true) == FireAt::Fail);
+	KT1_CHECK(FireAtStep(50, 10, 100, false, false, true) == FireAt::Wait);
+	KT1_CHECK(FireAtStep(50, 10, 100, true, false, false) == FireAt::Fail);
+	KT1_CHECK(FireAtStep(100, 10, 100, false, true, true) == FireAt::Fire);   // the band's edge counts
+	float x = 0, z = 0;
+	BackOffPoint(3, 4, 0, 0, 10, x, z);   // away from the target through the launcher, to 1.1 x rmin
+	KT1_CHECK(std::fabs(x - 6.6f) < 1e-4f && std::fabs(z - 8.8f) < 1e-4f);
+	BackOffPoint(0, 0, 0, 0, 10, x, z);
+	KT1_CHECK(std::fabs(x - 11.0f) < 1e-4f && z == 0.0f);
+}

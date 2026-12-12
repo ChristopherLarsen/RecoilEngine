@@ -293,3 +293,18 @@ KT1_RATE_CASE("AM-MOVPAR-PICKS", "MOV-PAR M-8: the strip is capped by tier, and 
 	KT1_CHECK_EQ(GuardRadius(Soldier(), run.params), run.params.guardFactor * Soldier().primaryRange);
 	KT1_CHECK_EQ(run.params.pickEvery, Rate::Every(0.6f));
 }
+
+KT1_RATE_CASE("AM-GUARDSCAN", "11-003: a set strip is used uncapped; land anti-air takes the lower factor; ships the next cap") {
+	Run run(0, true);
+	Ord::DefFacts aa = Soldier();
+	aa.Set(Ord::DefFlag::LandAntiAir, true);
+	KT1_CHECK_EQ(GuardRadius(aa, run.params), run.params.landAaFactor * aa.primaryRange);
+	KT1_CHECK(run.params.landAaFactor < run.params.guardFactor);
+	Ord::DefFacts ship = Soldier();
+	ship.primaryRange = 1000;
+	ship.Set(Ord::DefFlag::Naval, true);
+	KT1_CHECK_EQ(GuardRadius(ship, run.params), run.params.tierCap[1]);
+	Ord::DefFacts set = ship;
+	set.amoveStrip = 2000;
+	KT1_CHECK_EQ(GuardRadius(set, run.params), 2000.0f);
+}

@@ -86,13 +86,20 @@ UnitId NearestSeenEnemy(Actor& a, const UnitView& me, float reach) {
 	return best.id;
 }
 
-// R2: an enemy near the guarded unit, the first of the nearest in the engine's order
-UnitId EnemyNearGuarded(Actor& a, const UnitView& me, const UnitView& guarded) {
+// R2: an enemy near the guarded unit, the first of the nearest in the engine's order. The radius is the guard's own
+// scan radius (11-078), else half the shared guard radius; an enemy on radar counts as well as one in sight.
+// 11-078: the guarding unit's own scan radius from its def; a def without one (0) keeps the shared half radius
+// (PLACEHOLDER: the old fixed value)
+float GuardScan(const DefFacts& def, const GuardParams& p) {
+	return def.guardScan > 0 ? def.guardScan : p.half;
+}
+
+UnitId EnemyNearGuarded(Actor& a, const UnitView& me, const UnitView& guarded, const DefFacts& def) {
 	Nearest best;
-	a.port.InCylinder(guarded.x, guarded.z, a.params.guard.half, a.scratch.near);
+	a.port.InCylinder(guarded.x, guarded.z, GuardScan(def, a.params.guard), a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
-		if (!a.port.Unit(e, v) || v.ally == me.ally || !a.port.Seen(me.ally, e))
+		if (!a.port.Unit(e, v) || v.ally == me.ally || !a.port.Blip(me.ally, e))
 			continue;
 		best.OfferFirst(e, Gap(guarded, v));
 	}
@@ -517,7 +524,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	if (def->Armed() && !def->Has(DefFlag::PointerOnly)) {   // R2
-		const UnitId e = EnemyNearGuarded(a, me, g);
+		const UnitId e = EnemyNearGuarded(a, me, g, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)
 				RemoveOne(a, unit, front.tag);

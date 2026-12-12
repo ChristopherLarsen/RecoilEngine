@@ -79,3 +79,30 @@ KT1_CASE("CARGO-NO-SLOTS", "a transport without slots takes up to its engine cap
 	t.aboard.push_back(L);
 	KT1_CHECK(Full(t, Roster()));
 }
+
+namespace {
+std::vector<int32_t> Spread(std::vector<Transport> ts, std::vector<LoadUnit> us) { return SpreadLoad(ts, us, Roster()); }
+Transport Small2() { Transport t; t.hasSlots = true; t.slots = {2, 1, 0}; return t; }   // 2 small, 1 medium, no large
+}
+
+KT1_CASE("CARGO-SPREAD-OVERFLOW", "port 11-118: six small units over two SF-ORD-11 transports: four in the first, two in the second") {
+	const std::vector<LoadUnit> us(6, LoadUnit{S, 0});
+	KT1_CHECK(Spread({Sf11(), Sf11()}, us) == std::vector<int32_t>({0, 0, 0, 0, 1, 1}));
+}
+
+KT1_CASE("CARGO-SPREAD-BIG-TRANSPORT-FIRST", "port 11-118: the transport with the most small room is filled first") {
+	KT1_CHECK(Spread({Small2(), Sf11()}, {{S, 0}, {S, 0}}) == std::vector<int32_t>({1, 1}));
+}
+
+KT1_CASE("CARGO-SPREAD-LARGE-FIRST", "port 11-118: the large unit goes first even when listed last; the small ones go to the next transport") {
+	KT1_CHECK(Spread({Sf11(), Sf11()}, {{S, 0}, {S, 0}, {L, 9}}) == std::vector<int32_t>({1, 1, 0}));
+}
+
+KT1_CASE("CARGO-SPREAD-NEAREST", "port 11-118: inside a class the nearest units are taken first; the farthest is left") {
+	std::vector<LoadUnit> us = {{S, 50}, {S, 10}, {S, 40}, {S, 20}, {S, 30}};
+	KT1_CHECK(Spread({Sf11()}, us) == std::vector<int32_t>({-1, 0, 0, 0, 0}));
+}
+
+KT1_CASE("CARGO-SPREAD-NO-CLASS", "port 11-118: a unit with no size class and a large unit no transport can take are left") {
+	KT1_CHECK(Spread({Small2()}, {{NO_SIZE, 0}, {L, 0}, {M, 0}}) == std::vector<int32_t>({-1, -1, 0}));
+}

@@ -45,6 +45,17 @@ void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomMo
 // Lua GG.SpcCargo.Full(t)
 bool Full(const Transport& t, const RoomModel& m);
 
+// port 11-118 smart load (PARITY: the original's load-into-transports command, read for reference): a selection of units
+// spread over several transports. Transports are filled one at a time, the one with the most small room first (ties keep
+// the given order); into each go the largest size class first, then medium, then small, and inside a class the units
+// nearest the transports' mean position first (`dist2`, ascending; ties keep the given order). A unit with no size class
+// is never placed. Each unit gets the index of its transport in `ts`, or -1 when none has room.
+struct LoadUnit {
+	int32_t size = NO_SIZE;
+	float dist2 = 0;                           // squared distance to the transports' mean position (the caller's)
+};
+std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const LoadUnit> units, const RoomModel& m);
+
 } // namespace KT1::Core::Cargo
 
 #endif

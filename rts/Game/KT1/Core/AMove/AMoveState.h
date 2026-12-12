@@ -92,6 +92,7 @@ struct Params {
 	bool groupCap = false;           // MOV-PAR M-8: CapGroups caps (off: the original has no cap)
 	bool backToRoute = true;         // MOV-PAR M-8: after a fight, back to the resume point first
 	float tierCap[4] = {0, 0, 0, 0}; // MOV-PAR M-8: strip half width at most, by tier; 0: none
+	float landAaFactor = 0;          // 11-003: the guard factor of a land anti-air unit
 };
 Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig& amove, std::span<const Orders::DefFacts> defs);
 // the strip half width of a def; 0: it has none (unarmed, or no primary weapon); a PointerOnly escort's is its halt radius
