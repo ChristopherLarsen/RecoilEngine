@@ -40,6 +40,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
+#include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/ProjectileParams.h"
@@ -362,6 +363,17 @@ public:
 		static_cast<CPlasmaRepulser*>(u->shieldWeapon)->SetEnabled(false);   // KT1 lint: allow direct-write a call-in listener has no SimContext
 	}
 	float CrashShield(int32_t unit, const float (&pos)[3], float damage) override { return ShieldsApi::CrashHit(unit, pos, damage); }
+	// MOV-014: a step crossing an enemy bubble surface: the shield takes its share and a SupCom wreck bounces off the surface
+	float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) override {
+		float surface[3] = {}, normal[3] = {};
+		const float take = ShieldsApi::CrashBounce(unit, prev, pos, damage, surface, normal);
+		if (take > 0) {
+			const CUnit* u = U(unit);
+			if (auto* m = u != nullptr ? dynamic_cast<CSupComAirMoveType*>(u->moveType) : nullptr)   // non-SupCom crashers do not bounce
+				m->BounceFall(float3(surface[0], surface[1], surface[2]), float3(normal[0], normal[1], normal[2]), retain);   // KT1 lint: allow direct-write a call-in listener has no SimContext
+		}
+		return take;
+	}
 	// Spring.DestroyUnit(u, false, false)
 	void Destroy(int32_t unit) override {
 		if (CUnit* u = U(unit)) u->ForcedKillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write FrameStart, as the Lua

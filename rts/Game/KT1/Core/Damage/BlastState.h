@@ -78,6 +78,7 @@ struct BlastParams {
 	float queryPad = 0;
 	float inFlightHeight = 0;
 	float fallGravity = 0;         // elmos per step per step
+	float crashBounceRetain = 0.52f;   // DESIGN (MOV-014): share of the fall velocity a shield bounce keeps
 };
 
 BlastParams MakeBlastParams(const DamageConfig& config, int32_t stepsPerSecond, int32_t blastWeaponDef);
@@ -126,6 +127,9 @@ public:
 	virtual float Shelter(int32_t shelter, int32_t unit, float amount) = 0;
 	// a falling aircraft inside an enemy bubble strikes it: what the shield took of its crash damage (PORT08-2026-12-11)
 	virtual float CrashShield(int32_t unit, const float (&pos)[3], float damage) { return 0; }
+	// a falling aircraft crossing an enemy bubble surface between prev and pos strikes it and bounces (MOV-014):
+	// what the shield took of its crash damage; 0: no crossing. The adapter bounces the wreck at the surface it finds
+	virtual float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) { return 0; }
 	virtual void CreditKill(int32_t attacker, float mass) = 0;    // veterancy
 	virtual void CrashTrail(int32_t unit) = 0;                    // look: GG.FxEvents.Crash
 	virtual void CrashBurst(const float (&pos)[3]) = 0;           // look: GG.CombatFx.Forward
@@ -138,6 +142,8 @@ struct AirFallState {
 	int32_t team = NONE;
 	int32_t contact = NONE;        // the step it met ground or water
 	float shielded = 0;            // crash damage a shield has taken; 0: it struck none
+	bool bounced = false;          // the shield bounce has happened this fall (once only)
+	float prevPos[3] = {};         // where it was last step: the segment the bounce test starts from
 };
 
 struct CrashKill {

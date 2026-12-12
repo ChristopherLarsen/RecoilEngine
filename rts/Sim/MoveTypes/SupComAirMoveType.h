@@ -84,6 +84,9 @@ public:
 	float TransportHeight(const float3& pos, float engineHeight) const;
 	/// true when a load height is set: the transport docks only once it holds that height
 	bool HoldsLoadHeight() const { return (loadHeight > 0.0f); }
+	/// MOV-014: a falling wreck struck a shield surface: reflect the fall velocity about the surface outward
+	/// normal, keeping the retain share of it, and set the wreck on the surface point; the fall continues there
+	void BounceFall(const float3& surfacePos, const float3& normal, float retain);
 
 private:
 	enum IdleStage {

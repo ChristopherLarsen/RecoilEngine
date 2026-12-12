@@ -1078,6 +1078,24 @@ void CSupComAirMoveType::UpdateFall()
 		owner->AddHeading(short(int(tumbleRate)), false, false, 0.0f);
 }
 
+void CSupComAirMoveType::BounceFall(const float3& surfacePos, const float3& normal, float retain)
+{
+	// MOV-014: the wreck bounces off the shield surface it struck: its fall velocity reflected about the
+	// surface normal and scaled by retain, set down on the surface point it crossed at
+	if (!falling) {
+		falling = true;
+		fallVelocity = owner->speed;
+	}
+
+	const float len2 = normal.SqLength();
+	if (len2 > 0.0f) {
+		const float3 n = normal * (1.0f / std::sqrt(len2));
+		fallVelocity = (fallVelocity - n * (2.0f * fallVelocity.dot(n))) * retain;
+	}
+
+	ApplyStep(surfacePos - owner->pos);
+}
+
 bool CSupComAirMoveType::AirPassThrough(const CUnit* owner, const CUnit* other)
 {
 	if (owner == nullptr || other == nullptr || dynamic_cast<const CSupComAirMoveType*>(owner->moveType) == nullptr)
