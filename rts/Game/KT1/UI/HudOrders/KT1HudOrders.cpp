@@ -185,7 +185,13 @@ private:
 		std::vector<O::Silo> silos;
 		bool on = false, off = false;
 		if (any) {
-			for (const auto& b: U::ActiveButtons()) in.cmds.push_back({b.id, b.type, b.disabled, b.name, b.action, b.params});
+			float need = 0.0f;                  // UI-T8: the special shot is greyed below the stored energy it needs
+			if (const auto* values = HudData::Table("gamedata/cmd_values"))
+				if (const auto* shot = values->Find("shot"))
+					if (const auto* n = shot->Find("min_stored")) need = std::strtof(n->text.c_str(), nullptr);
+			const auto stored = M::Resources(L, M::MyTeam(), false);
+			const bool low = stored && stored->current < need;
+			for (const auto& b: U::ActiveButtons()) in.cmds.push_back({b.id, b.type, b.disabled || (low && b.id == O::MANUAL_FIRE), b.name, b.action, b.params});
 			for (const int u: M::Selection()) {
 				const auto* d = U::Of(L, u);
 				if (d == nullptr) continue;
