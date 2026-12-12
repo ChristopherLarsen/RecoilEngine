@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Pickup (version 1; LUA-FREE S15). Transport pickup: the pickup point, walking cargo, the hand-over to the load (REQ ORD-013).
+// KT1 rule: Pickup (version 2; LUA-FREE S15). Transport pickup: the pickup point, walking cargo, the hand-over to the load (REQ ORD-013).
 //
 // Replaces:   LuaRules/Gadgets/ord_pickup.lua. Its place is the pass "Transport pickup" (PickupLua.cpp).
 // Switch:     mod option kt1_pickup (default off); needs kt1_carry on
@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
+#include "Game/KT1/Core/Pickup/FactoryFerry.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -55,7 +56,6 @@ constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, 
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
 constexpr float FERRY_BOARD_REACH = 4.0f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
                                            // (the walk's last map unit is a slow creep; 18 s on train-4, 8.1 s against 8 on train-5)
-constexpr float ASSIST_UNLOAD_RADIUS = 100.0f;   // PLACEHOLDER (11-101): elmos round the move goal the carried units are set down in
 constexpr float FERRY_STILL = 0.05f;       // DESIGN: elmos a frame; slower than this a ferry transport stands waiting
 
 bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
@@ -93,7 +93,7 @@ std::vector<std::pair<int32_t, Command>> Look(const CUnit& u) {
 bool Fits(const CUnit& t, const CUnit& c) { const Carry* r = Carry::Find(); return r == nullptr || r->FitsCargo(t, c); }
 } // namespace
 
-Pickup::Pickup() : Rule({NAME, 1, true, "LuaRules/Gadgets/ord_pickup.lua", false, false, true, Core::Registry::Persist::Saved}) {}
+Pickup::Pickup() : Rule({NAME, 2, true, "LuaRules/Gadgets/ord_pickup.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
 Pickup* Pickup::Find() {
 	Rule* r = Registry::Get().Find(NAME);
@@ -273,6 +273,14 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return true;
 	const CUnit* other = p.size() == 1 ? Doors::Unit(static_cast<int32_t>(p[0])) : nullptr;
+	// Q-PORT11D-A (PARITY:faf-re CUnitGuardTask, the transport's guard of a stationary factory): an air transport's guard
+	// of its team's factory is the order to ferry that factory's output; any other order of the player's ends it
+	if (!internal && !Keeps(cmd)) state.factoryFerry.erase(id);
+	if (cmd == CMD_GUARD && other != nullptr && other->id != id && other->team == team && KindOf(u) != nullptr
+	    && u->unitDef->canfly && other->unitDef->IsFactoryUnit() && !other->unitDef->canmove) {
+		state.factoryFerry[id] = PK::FactoryFerry{other->id, false};
+		return true;
+	}
 	if (cmd == CMD_LOAD_UNITS && p.size() == 1 && KindOf(u) != nullptr && !ferry) {
 		if (other == nullptr || other->unitDef->canfly || other->GetTransporter() != nullptr || !Fits(*u, *other)) return true;
 		Take(id, other->id, shift);
@@ -350,6 +358,9 @@ bool Pickup::Loaded(int32_t c, int32_t t) {
 }
 
 void Pickup::Destroyed(int32_t u) {
+	state.factoryFerry.erase(u);
+	state.factoryRiders.erase(u);
+	for (auto& [f, rs] : state.factoryRiders) rs.erase(std::remove(rs.begin(), rs.end(), u), rs.end());
 	const auto it = state.jobOf.find(u);
 	if (it != state.jobOf.end()) Drop(it->second, u, "destroyed", false);   // R5: the rest are loaded
 	const auto job = state.jobs.find(u);
@@ -514,13 +525,103 @@ void Pickup::Assist() {
 		}
 		for (const int32_t t : used) {
 			if (CUnit* tu = Doors::Unit(t))
-				Give(*tu, CMD_UNLOAD_UNITS, {g.x, g.y, g.z, ASSIST_UNLOAD_RADIUS}, SHIFT_KEY);
+				Give(*tu, CMD_UNLOAD_UNITS, {g.x, g.y, g.z, PK::ASSIST_UNLOAD_RADIUS}, SHIFT_KEY);
 		}
+	}
+}
+
+void KT1::PickupApi::FromFactory(int32_t unit, int32_t factory) {
+	if (Pickup* r = Pickup::Find()) r->FromFactory(unit, factory);
+}
+void Pickup::FromFactory(int32_t unit, int32_t factory) {
+	bool ferried = false;
+	for (const auto& [t, ff] : state.factoryFerry) ferried = ferried || ff.factory == factory;
+	const CUnit* c = Doors::Unit(unit);
+	if (!ferried || c == nullptr || c->unitDef->canfly) return;   // PARITY:faf-re CUnitFerryTask FilterTransportableUnits: land units
+	state.factoryRiders[factory].push_back(unit);
+}
+
+namespace {
+bool RiderGoal(const CUnit& c, float& x, float& z) {   // the last point of its own orders (its rally queue)
+	const CCommandQueue& q = Doors::Queue(c);
+	for (size_t i = q.size(); i-- > 0;) {
+		const Command& o = q.at(i);
+		if (o.GetNumParams() >= 3 && (o.GetID() == CMD_MOVE || o.GetID() == CMD_FIGHT || o.GetID() == CMD_PATROL)) {
+			x = o.GetParam(0);   // DESIGN: x, y, z
+			z = o.GetParam(2);
+			return true;
+		}
+	}
+	return false;
+}
+}
+
+void Pickup::FactoryFerries() {
+	std::vector<int32_t> keys;
+	for (const auto& [t, ff] : state.factoryFerry) keys.push_back(t);
+	for (const int32_t id : keys) {
+		PK::FactoryFerry& ff = state.factoryFerry[id];
+		CUnit* t = Doors::Unit(id);
+		const CUnit* fac = Doors::Unit(ff.factory);
+		if (t == nullptr || fac == nullptr) { state.factoryFerry.erase(id); continue; }
+		std::vector<int32_t>& riders = state.factoryRiders[ff.factory];
+		riders.erase(std::remove_if(riders.begin(), riders.end(), [](int32_t c) {
+			const CUnit* u = Doors::Unit(c);
+			return u == nullptr || u->GetTransporter() != nullptr;
+		}), riders.end());
+		const CCommandQueue& q = Doors::Queue(*t);
+		const CCommandQueue& fq = fac->commandAI->commandQue;   // the build queue (Doors::Queue gives a factory's rally orders)
+		PK::FerryFacts facts;
+		facts.onTrip = ff.onTrip;
+		facts.pickingUp = state.jobs.count(id) > 0;
+		facts.guarding = !q.empty() && q.front().GetID() == CMD_GUARD && q.front().GetNumParams() == 1
+		                 && static_cast<int32_t>(q.front().GetParam(0)) == ff.factory;
+		facts.loaded = static_cast<int32_t>(t->transportedUnits.size());
+		// DESIGN: one rider per transport capacity point, as the assisted move; Fits (Carry) still refuses what it cannot take
+		facts.room = std::max(0, t->unitDef->transportCapacity - facts.loaded);
+		int32_t next = -1;
+		for (const int32_t c : riders) {
+			if (const CUnit* cu = Doors::Unit(c); cu != nullptr && Fits(*t, *cu)) { ++facts.waiting; if (next < 0) next = c; }
+		}
+		facts.factoryBuilding = !fq.empty() && fq.front().GetID() < 0;   // engine: a build order's id is minus the def id
+		switch (PK::NextFerryStep(facts)) {
+			case PK::FerryStep::Load:
+				riders.erase(std::remove(riders.begin(), riders.end(), next), riders.end());
+				state.factoryFerry[id].onTrip = false;
+				Take(id, next, false);
+				break;
+			case PK::FerryStep::Go: {
+				std::vector<std::pair<float, float>> goals;
+				for (const CUnit::TransportedUnit& tu : t->transportedUnits) {
+					float x = 0, z = 0;
+					if (tu.unit != nullptr && RiderGoal(*tu.unit, x, z)) goals.emplace_back(x, z);
+				}
+				float gx = 0, gz = 0;
+				if (!PK::MeanGoal(goals, gx, gz)) { gx = fac->pos.x; gz = fac->pos.z; }   // no goal: set down by the factory
+				Give(*t, CMD_UNLOAD_UNITS, {gx, CGround::GetHeightReal(gx, gz), gz, PK::ASSIST_UNLOAD_RADIUS});
+				Give(*t, CMD_GUARD, {static_cast<float>(ff.factory)}, SHIFT_KEY);
+				state.factoryFerry[id].onTrip = true;
+				break;
+			}
+			case PK::FerryStep::Back:
+				state.factoryFerry[id].onTrip = false;
+				break;
+			case PK::FerryStep::Wait:
+				if (!facts.onTrip && !facts.pickingUp && !facts.guarding && facts.loaded == 0 && q.empty())
+					Give(*t, CMD_GUARD, {static_cast<float>(ff.factory)});   // a rider died before its pickup: guard again
+				break;
+		}
+	}
+	for (auto it = state.factoryRiders.begin(); it != state.factoryRiders.end();) {
+		bool ferried = false;
+		for (const auto& [t, ff] : state.factoryFerry) ferried = ferried || ff.factory == it->first;
+		it = ferried ? std::next(it) : state.factoryRiders.erase(it);
 	}
 }
 
 void Pickup::Frame(int32_t f) {
 	Assist();
+	FactoryFerries();
 	std::vector<int32_t> keys;
 	for (const auto& [t, job] : state.jobs) keys.push_back(t);
 	for (const int32_t t : keys) {

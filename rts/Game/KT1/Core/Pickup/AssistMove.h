@@ -15,6 +15,10 @@
 
 namespace KT1::Core::Pickup {
 
+// Q-PORT11D-B: the unload goal is one nav cell round the goal (PARITY:faf-re CUnitAssistMoveTask::Start, a one-cell
+// unload rect; 1 MU = 8 elmos, REQ OUT-0001), elmos. It is also the engine's least unload radius (SQUARE_SIZE)
+constexpr float ASSIST_UNLOAD_RADIUS = 8.0f;
+
 struct AssistCarrier { int32_t id = 0; int32_t room = 0; };   // room: cargo it can still take (DESIGN: one per land unit)
 
 // pairs (transport, cargo), cargo ascending. fits(t, c): the transport's kind can take that unit.

@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
+#include "Game/KT1/Core/Pickup/FactoryFerry.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core;
@@ -79,4 +80,38 @@ KT1_CASE("QFIELD-LOOSE-PACE", "Q-FIELD (FRM-001 R5): a group travels at one comm
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 80, v), pace);                              // a fast member at its place: the common pace
 	KT1_CHECK_EQ(PlaceWant(0, false, true, pace, 40, v), pace);                               // the slowest too
 	KT1_CHECK(CapOnMove(true, 3, false, pace, 80) && !CapOnMove(true, 1, false, pace, 80));   // capped while travelling, alone free
+}
+
+KT1_CASE("FACTORY-FERRY-STEP", "Q-PORT11D-A: a transport guarding a factory loads its output, waits while it builds, then goes") {
+	using Pickup::FerryStep;
+	Pickup::FerryFacts f;
+	f.room = 2;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Wait);                 // nothing made yet
+	f.waiting = 1;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Load);
+	f.pickingUp = true;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Wait);                 // one pickup at a time
+	f.pickingUp = false;
+	f.waiting = 0;
+	f.loaded = 1;
+	f.room = 1;
+	f.factoryBuilding = true;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Wait);                 // room and the factory builds: wait for the next
+	f.factoryBuilding = false;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Go);                   // the factory is idle: go with what it carries
+	f.factoryBuilding = true;
+	f.room = 0;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Go);                   // full
+	f.onTrip = true;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Wait);                 // still carrying
+	f.loaded = 0;
+	f.guarding = true;
+	KT1_CHECK(Pickup::NextFerryStep(f) == FerryStep::Back);
+}
+
+KT1_CASE("FACTORY-FERRY-GOAL", "Q-PORT11D-A/B: the unload goal is the mean of the riders' goals; one nav cell round it") {
+	float x = 0, z = 0;
+	KT1_CHECK(!Pickup::MeanGoal({}, x, z));
+	KT1_CHECK(Pickup::MeanGoal({{100, 200}, {300, 400}}, x, z) && x == 200.0f && z == 300.0f);
+	KT1_CHECK(Pickup::ASSIST_UNLOAD_RADIUS == 8.0f);
 }

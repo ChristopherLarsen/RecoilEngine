@@ -11,9 +11,11 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/Pickup/FactoryFerry.h"
+
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A)
 
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2 };   // DESIGN: what a cargo unit does: codes
 
@@ -48,7 +50,9 @@ struct State {
 	std::map<int32_t, Job> jobs;          // by transport
 	std::map<int32_t, int32_t> jobOf;     // cargo -> transport
 	std::map<int32_t, std::string> dropped;   // cargo -> why it last left a load
-	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped); }
+	std::map<int32_t, FactoryFerry> factoryFerry;               // Q-PORT11D-A: by transport
+	std::map<int32_t, std::vector<int32_t>> factoryRiders;      // Q-PORT11D-A: factory -> the units it made, waiting for a ferry
+	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders); }
 };
 
 // D1: the pickup point for a transport at (tx, tz) and the cargo's places; its second: the cargo's way

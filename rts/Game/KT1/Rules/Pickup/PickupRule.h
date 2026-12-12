@@ -36,7 +36,9 @@ public:
 	bool Loaded(int32_t cargo, int32_t transport);    // false: not one of a load
 	void Destroyed(int32_t unit);
 	void Frame(int32_t f);
-	void Assist();   // port 11-101: the moves since the last frame; transports carry the land units of the same order
+	void Assist();
+	void FactoryFerries();   // Q-PORT11D-A: transports guarding a factory ferry its output
+	void FromFactory(int32_t unit, int32_t factory);   // port 11-101: the moves since the last frame; transports carry the land units of the same order
 
 	Core::Pickup::State state;
 	std::map<int32_t, float> attachDist;   // ORD-013 C: cargo -> the distance at its hand-over step (elmos); read by tests, not saved
