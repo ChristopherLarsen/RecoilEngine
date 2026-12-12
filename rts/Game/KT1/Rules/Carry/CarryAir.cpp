@@ -298,28 +298,36 @@ void Carry::Restore(int32_t a) {
 	else state.restoring.erase(a);
 }
 
-// SPC-012 v9 R8: below the low fraction only an aircraft on patrol returns
-void Carry::LowDock(int32_t a) {
-	CUnit* u = Unit(a);
-	if (u == nullptr) return;
-	const int32_t front = FrontId(*u);
-	if (front != CMD_PATROL && front != CMD_FIGHT) return;
-	size_t i = 0;
-	while (FrontId(*u, i) != 0 && FrontId(*u, i) != CMD_PATROL) ++i;
-	if (FrontId(*u, i) == 0) return;
-	const int32_t pad = NearestPad(a);
-	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol stays behind it
+// SPC-012 v9 R8: below the low fraction an aircraft on patrol returns; 11-079: a guarding one too
+static KT1::Core::Carry::DockFront DockFrontOf(int32_t id) {
+	using KT1::Core::Carry::DockFront;
+	if (id == CMD_PATROL) return DockFront::Patrol;
+	if (id == CMD_FIGHT) return DockFront::Fight;
+	if (id == CMD_GUARD) return DockFront::Guard;
+	return DockFront::Other;
 }
 
-// ORD-004 v5 R9: a badly damaged aircraft on patrol, with no enemy in its sight, goes to a pad near enough
+bool Carry::MayBreakOff(const CUnit& u) const {
+	size_t i = 0;
+	while (FrontId(u, i) != 0 && FrontId(u, i) != CMD_PATROL) ++i;
+	return KT1::Core::Carry::BreaksOffToPad(DockFrontOf(FrontId(u)), FrontId(u, i) != 0);
+}
+
+void Carry::LowDock(int32_t a) {
+	CUnit* u = Unit(a);
+	if (u == nullptr || !MayBreakOff(*u)) return;
+	const int32_t pad = NearestPad(a);
+	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol or guard stays behind it
+}
+
+// ORD-004 v5 R9: a badly damaged aircraft on patrol (11-079: or guard), with no enemy in its sight, goes to a pad near enough
 void Carry::DamagedDock() {
 	if (!(config.patrolDockHealth > 0)) return;
 	std::vector<int32_t> hurt;   // collected first: the order changes nothing in the list walked, but may later
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (!u->unitDef->canfly || u->beingBuilt || u->health > config.patrolDockHealth * u->maxHealth) continue;
 		if (state.Of(u->unitDef->id).fuelCap <= 0 || state.padOf.count(u->id) != 0) continue;
-		const int32_t front = FrontId(*u);   // a patrol runs as an internal FIGHT in front of it
-		if (front != CMD_PATROL && front != CMD_FIGHT) continue;
+		if (!MayBreakOff(*u)) continue;   // a patrol runs as an internal FIGHT in front of it; 11-079: a guard too
 		hurt.push_back(u->id);
 	}
 	for (const int32_t a : hurt) {

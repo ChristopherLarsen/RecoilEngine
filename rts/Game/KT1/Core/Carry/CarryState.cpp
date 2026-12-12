@@ -193,4 +193,9 @@ bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded) {
 
 float IdleTargetHeight(float height, float hoverHeight) { return std::max(height, hoverHeight); }
 
+bool BreaksOffToPad(DockFront front, bool patrolQueued) {
+	if (front == DockFront::Guard) return true;
+	return (front == DockFront::Patrol || front == DockFront::Fight) && patrolQueued;
+}
+
 } // namespace KT1::Core::Carry

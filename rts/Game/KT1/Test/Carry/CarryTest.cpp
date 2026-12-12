@@ -90,3 +90,11 @@ KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is r
 	State u;
 	KT1_CHECK(!Load(u, 100, cut));
 }
+
+KT1_CASE("CARRY-BREAKOFF-GUARD", "11-079: a guarding aircraft breaks off to a pad; a patrol only with its patrol queued") {
+	KT1_CHECK(BreaksOffToPad(DockFront::Guard, false));
+	KT1_CHECK(BreaksOffToPad(DockFront::Patrol, true));
+	KT1_CHECK(BreaksOffToPad(DockFront::Fight, true));
+	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, false));   // a plain fight order
+	KT1_CHECK(!BreaksOffToPad(DockFront::Other, true));
+}

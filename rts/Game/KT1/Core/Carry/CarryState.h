@@ -122,6 +122,12 @@ int32_t FramesOf(float seconds, int32_t stepsPerSecond);              // Lua mat
 // the multiplier a load of cargo leaves on a transport's max speed: 1 - min(sum, cap x max) / max, in one speed unit; 1 if max <= 0
 float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction);
 // the original's ShouldHoverInsteadOfLand: a transport with a hover height hovers while it is loading or holds cargo
+// SPC-012 v9 R8, ORD-004 v5 R9, 11-079: which front orders let an aircraft break off to a pad. A patrol (run as an
+// internal fight in front of it) only with the patrol still queued; a guard always, the guard kept behind the dock
+// (PARITY:faf-re CUnitGuardTask Execute: a guard looks for a refuel or repair platform before anything else)
+enum class DockFront : uint8_t { Patrol, Fight, Guard, Other };
+bool BreaksOffToPad(DockFront front, bool patrolQueued);
+
 bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded);
 // the idle lowering's target height: never below the transport hover height
 float IdleTargetHeight(float height, float hoverHeight);
