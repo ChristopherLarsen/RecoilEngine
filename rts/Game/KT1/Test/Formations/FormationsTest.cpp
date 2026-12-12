@@ -242,6 +242,17 @@ KT1_CASE("FRM-CORE-HOLD", "frm_formations.lua: which order ends a hold, the spee
 	KT1_CHECK(dx == 0 && dz == 0);
 }
 
+KT1_CASE("FRM-CORE-LANE", "FRM-005 v1: same formation layer - same positive group, neither unit attacking") {
+	KT1_CHECK(SameFormationLayer(7, 7, false, false));
+	KT1_CHECK(!SameFormationLayer(7, 7, true, false));
+	KT1_CHECK(!SameFormationLayer(7, 7, false, true));
+	KT1_CHECK(!SameFormationLayer(7, 7, true, true));
+	KT1_CHECK(!SameFormationLayer(7, 8, false, false));
+	KT1_CHECK(!SameFormationLayer(-1, -1, false, false));
+	KT1_CHECK(!SameFormationLayer(7, -1, false, false));
+	KT1_CHECK(!SameFormationLayer(0, 0, false, false));
+}
+
 KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the group pace and the speed each member wants") {
 	HoldRecord h;
 	h.x = 100;

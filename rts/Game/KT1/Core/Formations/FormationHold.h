@@ -51,6 +51,10 @@ bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed);
 // orders (the Lua's `issuing`).
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player);
 
+// FRM-005 v1: do two units share a formation lane? `a`/`b` are hold groups (issued from 1; absent is -1, never shared);
+// an attacking unit shares no lane
+bool SameFormationLayer(int32_t a, int32_t b, bool attackingA, bool attackingB);
+
 // The lag of one member along the route (what is left to its slot), map units
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu);
 // The same to a point (px, pz): map units along the route (dx, dz) from the unit to it

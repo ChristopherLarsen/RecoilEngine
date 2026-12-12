@@ -54,6 +54,10 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 	return far || player;   // Reference 2026-11-10 item 2: any player order ends it
 }
 
+bool SameFormationLayer(int32_t a, int32_t b, bool attackingA, bool attackingB) {
+	return a > 0 && a == b && !attackingA && !attackingB;
+}
+
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu) { return LagTo(m.x, m.z, ux, uz, dx, dz, mu); }
 
 Num PlaceOffset(Num off) { return LuaMax(-PLACE_DEPTH, LuaMin(PLACE_DEPTH, off)); }

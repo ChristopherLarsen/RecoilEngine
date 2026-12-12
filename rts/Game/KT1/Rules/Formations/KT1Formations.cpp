@@ -257,6 +257,15 @@ void Formations::UseFixture(const std::string& name) { layout = layouts.count(na
 
 const Formations::Info& Formations::InfoOf(const CUnit& u) const { return infos[u.unitDef->id]; }
 
+// FRM-005 v1: group from the hold (absent: -1, no lane); attacking from HaveTarget (Core predicate)
+bool Formations::ShareLane(const CUnit& a, const CUnit& b) const {
+	const auto groupOf = [this](const CUnit& u) {
+		const auto it = state.held.find(u.id);
+		return it != state.held.end() ? it->second.group : -1;
+	};
+	return F::SameFormationLayer(groupOf(a), groupOf(b), a.HaveTarget(), b.HaveTarget());
+}
+
 void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
 	issuing = true;
 	Doors::Order(u, cmd, params, options);
@@ -424,9 +433,12 @@ void Formations::Lags() {
 		std::vector<int32_t> ids, loose;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
-			if (it == state.held.end() || it->second.group != key || Doors::Unit(id) == nullptr) continue;
-			if (it->second.capped) ids.push_back(id);
-			else if (!it->second.capPending) loose.push_back(id);
+			const CUnit* u = Doors::Unit(id);
+			if (it == state.held.end() || it->second.group != key || u == nullptr) continue;
+			// FRM-005 v1: an attacking member shares no lane, so it is out of this pass (centre, median, speed); it stays capped
+			if (it->second.capped) {
+				if (F::SameFormationLayer(it->second.group, key, u->HaveTarget(), false)) ids.push_back(id);
+			} else if (!it->second.capPending) loose.push_back(id);
 		}
 		if (ids.empty()) continue;
 		// a member of a travelling group that lost its cap on the way (an at-rest step while it stood to fire on an attack-move, AI-005-F)
@@ -434,6 +446,7 @@ void Formations::Lags() {
 		for (const int32_t id : loose) {
 			CUnit* u = Doors::Unit(id);
 			F::HoldRecord& m = state.held[id];
+			if (!F::SameFormationLayer(m.group, key, u->HaveTarget(), false)) continue;   // FRM-005 v1: attacking; re-capped once the target clears, moving off its slot
 			if (F::OnSlot(F::OffSlot(m, u->pos.x, u->pos.z), MU) || F::Stopped(u->speed.x, u->speed.z)) continue;
 			if (!F::CapOnMove(true, static_cast<int32_t>(g.ids.size()), InfoOf(*u).fly, F::GroupPace(m.slowest, g.speed), InfoOf(*u).member.speed)) continue;
 			if (!SetSpeed(*u, F::GroupPace(m.slowest, g.speed))) continue;
