@@ -31,6 +31,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
+#include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "System/SpringHash.h"
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
@@ -194,6 +195,12 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_IGNORED(rfScriptPos),
 	// 03-121: appended so the members above keep their saved places
 	CR_MEMBER(subSpeedMult),
+	// 03-023: derived and refreshed (role from the def, the formation from KT1Formations::Lags), never saved
+	CR_IGNORED(priorityRole),
+	CR_IGNORED(priorityGroup),
+	CR_IGNORED(priorityLead),
+	CR_IGNORED(priorityOrder),
+	CR_IGNORED(priorityDistance),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -213,6 +220,20 @@ static float CustomParam(const UnitDef* ud, const char* key, float def)
 		return def;
 
 	return std::strtof(it->second.c_str(), nullptr);
+}
+
+// 03-023: the role the priority rules fall back on when a pair shares no formation group; as KT1Formations::Start
+// (frm_role, else armed front / unarmed support)
+static std::uint8_t PriorityRoleOf(const UnitDef* ud)
+{
+	const auto it = ud->customParams.find("frm_role");
+	if (it != ud->customParams.end()) {
+		if (it->second == "front") return static_cast<std::uint8_t>(KT1::Core::Move::Role::Front);
+		if (it->second == "artillery") return static_cast<std::uint8_t>(KT1::Core::Move::Role::Artillery);
+		if (it->second == "support") return static_cast<std::uint8_t>(KT1::Core::Move::Role::Support);
+		if (!it->second.empty()) return static_cast<std::uint8_t>(KT1::Core::Move::Role::Other);
+	}
+	return static_cast<std::uint8_t>((ud->NumWeapons() > 0)? KT1::Core::Move::Role::Front: KT1::Core::Move::Role::Support);
 }
 
 
@@ -418,6 +439,15 @@ bool CSupComGroundMoveType::IsWantedBy(const UnitDef* ud)
 	return (it != ud->customParams.end() && it->second == "1");
 }
 
+// 03-023: KT1Formations::Lags feeds each capped member its live group, lead, slot order and lag to the lead
+void CSupComGroundMoveType::SetFormationPriority(int group, int lead, int order, float distance)
+{
+	priorityGroup = group;
+	priorityLead = lead;
+	priorityOrder = order;
+	priorityDistance = distance;
+}
+
 CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owner)
 {
 	// creg
@@ -426,6 +456,9 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 
 	const UnitDef* ud = owner->unitDef;
 	const MoveDef* md = owner->moveDef;
+
+	// 03-023: the role the priority rules use when no live formation group is shared
+	priorityRole = PriorityRoleOf(ud);
 
 	// the base class has set turnRate, turnAccel, accRate and decRate from the unit definition
 	baseTurnRate = turnRate;
@@ -1205,6 +1238,59 @@ static bool SupComOwnMover(const CUnit* u, const CUnit* owner)
 	return (u->speed.SqLength2D() >= 0.01f);
 }
 
+// 03-023: one unit's facts for KT1::Core::Move::ComparePriority; mt (may be null) supplies the cached role, the
+// supcom footprint and the live formation
+KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const
+{
+	KT1::Core::Move::PriorityFacts f;
+
+	if (u == nullptr)
+		return f;
+
+	f.id = u->id;
+	f.immobile = (u->beingBuilt || (u->unitDef != nullptr && u->unitDef->IsImmobileUnit()));
+
+	if (const auto up = u->modParams.find("cmd_upgrading"); up != u->modParams.end()) {
+		const float* value = std::get_if<float>(&up->second.value);
+		f.upgrading = (value != nullptr && *value > 0.0f);
+	}
+
+	if (u->moveDef != nullptr) {
+		f.naval = (u->moveDef->speedModClass == MoveDef::Ship);
+		f.ignoreStructures = u->moveDef->supcomIgnoreStructures;
+	}
+
+	if (u->commandAI != nullptr && !u->commandAI->commandQue.empty()) {
+		const Command& c = u->commandAI->commandQue.front();
+
+		if (c.GetID() == CMD_GUARD) {
+			const float target = c.GetParam(0);
+			if (target > 0.0f)
+				f.guards = static_cast<std::uint32_t>(target + 0.5f);
+		}
+		f.waitingTransport = (c.GetID() == CMD_LOAD_ONTO);
+	}
+
+	f.moving = (u->moveType != nullptr && u->moveType->progressState == AMoveType::Active && u->speed.SqLength2D() >= 0.01f);
+	f.x = u->pos.x;
+	f.z = u->pos.z;
+	f.dirX = u->frontdir.x;
+	f.dirZ = u->frontdir.z;
+
+	if (mt != nullptr) {
+		f.footprint = std::max(int(std::ceil(mt->footprintX / SQUARE_SIZE)), int(std::ceil(mt->footprintZ / SQUARE_SIZE)));
+		f.role = static_cast<KT1::Core::Move::Role>(mt->priorityRole);
+		f.formation = mt->priorityGroup;
+		f.lead = static_cast<std::uint32_t>(mt->priorityLead);
+		f.order = mt->priorityOrder;
+		f.distance = mt->priorityDistance;
+	} else if (u->moveDef != nullptr) {
+		f.footprint = std::max(int(u->moveDef->xsize), int(u->moveDef->zsize));
+	}
+
+	return f;
+}
+
 float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) const
 {
 	const float fp = HalfSize() * 2.0f;
@@ -1218,6 +1304,8 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 
 	QuadFieldQuery qfQuery;
 	quadField.GetUnitsExact(qfQuery, opos, fp * 5.0f + SQUARE_SIZE, false);
+
+	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
 
 	for (const CUnit* u: *qfQuery.units) {
 		if (!SupComOwnMover(u, owner))
@@ -1246,7 +1334,15 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 
 		if (facing < 0.5f || to.SqLength2D() > Square(touch) || math::fabs(along) > HalfSize())
 			continue;
-		if (along < -0.05f || (math::fabs(along) <= 0.05f && owner->id < u->id))
+
+		// 03-023: a higher-priority unit keeps its line and a lower one gives way; only an equal pair keeps the
+		// behind/id test (PTH-002 v8 R9)
+		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+
+		if (priority > 0)
+			continue;
+		if (priority == 0 && (along < -0.05f || (math::fabs(along) <= 0.05f && owner->id < u->id)))
 			continue;   // this unit leads
 
 		const float away = (lat > 0.0f)? -1.0f: 1.0f;
@@ -3621,6 +3717,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	quadField.GetUnitsExact(q, gqPos, ((gqWidth > 0.0f)? (gqDepth + gqWidth * SGAP_JOIN): GAPQ_REACH) * 3.0f + SQUARE_SIZE * 2.0f, false);
 
 	const CSupComGroundMoveType* ahead = nullptr;
+	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner)
@@ -3634,24 +3731,41 @@ void CSupComGroundMoveType::UpdateGapQueue()
 
 		if (mt == nullptr || mt->gqKey != gqKey || mt->gqFrame < 0 || mt->gqDir.dot(gqDir) <= 0.0f)
 			continue;
+
+		// 03-023: a unit this one outranks is not ahead of it; only an equal pair keeps the current arrangement
+		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+
+		if (priority > 0)
+			continue;
+
 		// between structures the order is by the way left, not by arrival: one that came level or slipped past an earlier
 		// one would otherwise go through beside it
 		if (gqWidth > 0.0f) {
 			const float theirs = GapDist(u->pos);
 			const float mine = GapDist(pos);
 
-			if (theirs > mine || (theirs == mine && u->id > owner->id))
+			if (priority == 0 && (theirs > mine || (theirs == mine && u->id > owner->id)))
 				continue;
 			if (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES)
 				continue;
+			if (priority < 0) {
+				if (ahead == nullptr || theirs < GapDist(ahead->owner->pos))
+					ahead = mt;
+				continue;
+			}
 			if (ahead == nullptr || theirs > GapDist(ahead->owner->pos))
 				ahead = mt;
 			continue;
 		}
-		if (mt->gqFrame > gqFrame || (mt->gqFrame == gqFrame && u->id > owner->id))
+		if (priority == 0 && (mt->gqFrame > gqFrame || (mt->gqFrame == gqFrame && u->id > owner->id)))
 			continue;
 		if (!mt->gqHeld && (gs->frameNum - mt->gqBestFrame) > GAPQ_STALL_FRAMES)
 			continue;
+		if (priority < 0) {
+			if (ahead == nullptr || GapDist(u->pos) < GapDist(ahead->owner->pos))
+				ahead = mt;
+			continue;
+		}
 		if (ahead == nullptr || mt->gqFrame > ahead->gqFrame || (mt->gqFrame == ahead->gqFrame && u->id > ahead->owner->id))
 			ahead = mt;
 	}
@@ -3700,6 +3814,8 @@ void CSupComGroundMoveType::UpdateCrossing()
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
 	quadField.GetUnitsExact(q, owner->pos, reach, false);
 
+	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
+
 	for (const CUnit* u: *q.units) {
 		if (u == owner || u->allyteam != owner->allyteam)
 			continue;
@@ -3729,11 +3845,16 @@ void CSupComGroundMoveType::UpdateCrossing()
 		if (room <= 0.0f || room > CROSS_LOOK || b <= -need)
 			continue;
 
-		// the second to arrive gives way (ties by unit id); once giving way it stays so
+		// the second to arrive gives way (ties by unit id); once giving way it stays so. 03-023: a higher-priority
+		// unit keeps its line and a lower one gives way; only an equal pair keeps the arrival/id test
 		const float mine = room / maxSpeed;
 		const float theirs = (b - need) / mt->maxSpeed;
 
-		if (held != u->id && (mine < theirs - 0.5f || (math::fabs(mine - theirs) <= 0.5f && owner->id < u->id)))
+		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+
+		if (priority > 0)
+			continue;
+		if (priority == 0 && held != u->id && (mine < theirs - 0.5f || (math::fabs(mine - theirs) <= 0.5f && owner->id < u->id)))
 			continue;
 
 		// frames until the other is out of the conflict, and until this one would be in it, speeding up from now

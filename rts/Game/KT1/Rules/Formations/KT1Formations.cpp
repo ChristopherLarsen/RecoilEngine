@@ -34,6 +34,7 @@
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"   // 03-023: the priority facts of a capped member
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
@@ -460,6 +461,15 @@ void Formations::Lags() {
 			lags.emplace_back(id, lag);
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
+		}
+		// 03-023: each capped member's live formation facts for the priority rules (lead, slot order, lag to the lead)
+		for (const auto& [id, lag] : lags) {
+			CUnit* u = Doors::Unit(id);
+			CSupComGroundMoveType* mover = (u != nullptr)? dynamic_cast<CSupComGroundMoveType*>(u->moveType): nullptr;
+			if (mover == nullptr) continue;
+			const auto slot = std::find(g.ids.begin(), g.ids.end(), id);
+			if (slot == g.ids.end()) continue;
+			mover->SetFormationPriority(state.held[id].group, g.ids.front(), static_cast<int>(slot - g.ids.begin()), static_cast<float>(lag));
 		}
 		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15)
 		if (SupComSimSwitch::Get("SupComFormationLaw", true)) {

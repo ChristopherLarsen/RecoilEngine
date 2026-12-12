@@ -1,0 +1,123 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Move Priority: the original's unit priority rules (03-023).
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Move/Priority.h"
+
+using namespace KT1::Core::Move;
+
+namespace {
+PriorityFacts Unit(std::uint32_t id, float x, float z, float dirX, float dirZ)
+{
+	PriorityFacts f;
+	f.id = id;
+	f.x = x;
+	f.z = z;
+	f.dirX = dirX;
+	f.dirZ = dirZ;
+	f.footprint = 2;
+	f.role = Role::Other;
+	return f;
+}
+}
+
+KT1_CASE("MOVE-PRIORITY-STATE", "idle before moving; both idle the larger footprint; otherwise facing away the lower id") {
+	PriorityFacts idle = Unit(1, 0.0f, 0.0f, 1.0f, 0.0f);
+	idle.footprint = 2;
+	PriorityFacts moving = Unit(2, 5.0f, 0.0f, 1.0f, 0.0f);
+	moving.footprint = 4;
+	moving.moving = true;
+
+	KT1_CHECK_EQ(ComparePriority(idle, moving), 1);
+	KT1_CHECK_EQ(ComparePriority(moving, idle), -1);
+
+	PriorityFacts big = Unit(3, 0.0f, 0.0f, 1.0f, 0.0f);
+	big.footprint = 3;
+	PriorityFacts small = Unit(4, 5.0f, 0.0f, 1.0f, 0.0f);
+	small.footprint = 2;
+
+	KT1_CHECK_EQ(ComparePriority(big, small), 1);
+	KT1_CHECK_EQ(ComparePriority(small, big), -1);
+
+	PriorityFacts high = Unit(10, 0.0f, 0.0f, -1.0f, 0.0f);
+	PriorityFacts low = Unit(3, 10.0f, 0.0f, 1.0f, 0.0f);
+
+	KT1_CHECK_EQ(ComparePriority(high, low), 0);
+	KT1_CHECK(!HigherPriority(high, low));
+	KT1_CHECK(HigherPriority(low, high));
+}
+
+KT1_CASE("MOVE-PRIORITY-FORM", "no group: role order; same group: lead, then slot order, then the nearer lead") {
+	PriorityFacts front = Unit(1, 0.0f, 0.0f, 1.0f, 0.0f);
+	front.role = Role::Front;
+	PriorityFacts support = Unit(2, 10.0f, 0.0f, 1.0f, 0.0f);
+	support.role = Role::Support;
+
+	KT1_CHECK_EQ(ComparePriority(front, support), 1);
+	KT1_CHECK_EQ(ComparePriority(support, front), -1);
+
+	PriorityFacts lead = Unit(3, 0.0f, 0.0f, 1.0f, 0.0f);
+	lead.formation = 7;
+	lead.lead = lead.id;
+	lead.order = 2;
+	lead.distance = 4.0f;
+	PriorityFacts follower = Unit(4, 10.0f, 0.0f, 1.0f, 0.0f);
+	follower.formation = 7;
+	follower.lead = lead.id;
+	follower.order = 0;
+	follower.distance = 1.0f;
+
+	KT1_CHECK_EQ(ComparePriority(lead, follower), 1);
+	KT1_CHECK_EQ(ComparePriority(follower, lead), -1);
+
+	PriorityFacts early = Unit(5, 0.0f, 0.0f, 1.0f, 0.0f);
+	early.formation = 8;
+	early.lead = 99;
+	early.order = 3;
+	early.distance = 8.0f;
+	PriorityFacts late = Unit(6, 10.0f, 0.0f, 1.0f, 0.0f);
+	late.formation = 8;
+	late.lead = 99;
+	late.order = 5;
+	late.distance = 4.0f;
+
+	KT1_CHECK_EQ(ComparePriority(early, late), 1);
+	KT1_CHECK_EQ(ComparePriority(late, early), -1);
+
+	PriorityFacts near = Unit(7, 0.0f, 0.0f, 1.0f, 0.0f);
+	near.formation = 9;
+	near.lead = 99;
+	near.order = 1;
+	near.distance = 8.0f;
+	PriorityFacts far = Unit(8, 10.0f, 0.0f, 1.0f, 0.0f);
+	far.formation = 9;
+	far.lead = 99;
+	far.order = 1;
+	far.distance = 12.0f;
+
+	KT1_CHECK_EQ(ComparePriority(near, far), 1);
+	KT1_CHECK_EQ(ComparePriority(far, near), -1);
+}
+
+KT1_CASE("MOVE-PRIORITY-LINE", "the follower behind loses; a guard loses to the guarded unit; facing away falls to the id") {
+	PriorityFacts follower = Unit(1, -10.0f, 0.0f, 1.0f, 0.0f);
+	PriorityFacts leader = Unit(2, 0.0f, 0.0f, 1.0f, 0.0f);
+
+	KT1_CHECK_EQ(ComparePriority(follower, leader), -1);
+	KT1_CHECK_EQ(ComparePriority(leader, follower), 1);
+
+	PriorityFacts guard = Unit(3, 0.0f, 0.0f, 1.0f, 0.0f);
+	PriorityFacts guarded = Unit(4, 10.0f, 0.0f, 1.0f, 0.0f);
+	guard.guards = guarded.id;
+
+	KT1_CHECK_EQ(ComparePriority(guard, guarded), -1);
+	KT1_CHECK_EQ(ComparePriority(guarded, guard), 1);
+
+	PriorityFacts high = Unit(9, 0.0f, 0.0f, -1.0f, 0.0f);
+	PriorityFacts low = Unit(4, 10.0f, 0.0f, 1.0f, 0.0f);
+
+	KT1_CHECK_EQ(ComparePriority(high, low), 0);
+	KT1_CHECK(!HigherPriority(high, low));
+	KT1_CHECK(HigherPriority(low, high));
+}
