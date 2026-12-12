@@ -6,14 +6,18 @@
 #include "WrecksSystem.h"
 
 #include <algorithm>
+#include <span>
 
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -94,7 +98,18 @@ CW::Cost EngineWorld::AddedCost(int unit) {
 	return {Doors::ParamOf(*u, "cmd_value_mass", 0), Doors::ParamOf(*u, "cmd_value_energy", 0)};
 }
 
-float EngineWorld::Ground(float x, float z) { return CGround::GetHeightReal(x, z, true); }
+// the ground a wreck is laid on: the heightmap plus the terrain type's height offset (05-036, as the Lua adds
+// GetTerrainOffset for wreck placement); the engine's own ground is untouched
+float EngineWorld::Ground(float x, float z) {
+	const float height = CGround::GetHeightReal(x, z, true);
+	if (readMap == nullptr) return height;
+	const uint8_t* types = readMap->GetTypeMapSynced();
+	if (types == nullptr) return height;
+	constexpr int TYPE_CELL = SQUARE_SIZE * 2;   // DESIGN: the type map is at half resolution
+	const std::span<const uint8_t> grid(types, static_cast<size_t>(mapDims.hmapx) * static_cast<size_t>(mapDims.hmapy));
+	return height + Core::TerrainTypes::OffsetAt(Core::TerrainTypes::SharedTable(), grid, mapDims.hmapx, mapDims.hmapy,
+		static_cast<int>(x) / TYPE_CELL, static_cast<int>(z) / TYPE_CELL);
+}
 
 CW::FeatureFacts EngineWorld::Feature(int feature) {
 	CW::FeatureFacts out;

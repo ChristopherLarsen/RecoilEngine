@@ -20,7 +20,7 @@ struct LifecycleConfig {
 	float aim_range_factor = 1.1f;     // PLACEHOLDER: search radius over weapon range
 	bool rebuild = true;               // DESIGN (port 02-070): repairers of a structure that dies rebuild it
 	std::vector<std::string> terrain_health;   // DESIGN (port 02-098): "terrain type name:health per second"; our maps have none
-	float terrain_period_s = 1.0f;     // DESIGN
+	float terrain_period_s = 1.05f;    // DESIGN (port 05-036: near the original's 1.0 s, never equal)
 	std::vector<std::string> activation;       // DESIGN (port 02-116): "unit code:seconds"; no roster unit has an activation yet
 	std::vector<std::string> slope_families = {"T1-WALL", "T1-PD", "T1-MEX", "T2-MEX", "T3-MEX"};   // DESIGN (port 02-120)
 
