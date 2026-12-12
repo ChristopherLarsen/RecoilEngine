@@ -281,6 +281,26 @@ private:
 					w.patternDamage = d0;
 					w.hasHitEffect = Param(cp, "fx_hit") != nullptr;
 				}
+				if (*pattern == "burst_fragments") {
+					w.pattern = Pattern::Fragment;
+					w.fragCount = static_cast<int32_t>(std::floor(Number(cp, "frag_count", 0)));
+					w.fragHeightMu = Number(cp, "frag_height_mu", 0);
+					w.fragRadiusMu = Number(cp, "frag_radius_mu", 0);
+					w.fragChildSpeed = Number(cp, "frag_child_speed", 0);
+					w.frag2Count = static_cast<int32_t>(std::floor(Number(cp, "frag2_count", 0)));
+					w.frag2HeightMu = Number(cp, "frag2_height_mu", 0);
+					w.frag2RadiusMu = Number(cp, "frag2_radius_mu", 0);
+					w.frag2ChildSpeed = Number(cp, "frag2_child_speed", 0);
+					splitDefs += 1;
+				}
+				if (*pattern == "cluster_visual") {
+					w.pattern = Pattern::ClusterVisual;
+					w.clusterCount = static_cast<int32_t>(std::floor(Number(cp, "cluster_count", 0)));
+					const std::string* child = Param(cp, "cluster_child_weapon");
+					const WeaponDef* childWd = child != nullptr ? weaponDefHandler->GetWeaponDef(*child) : nullptr;
+					w.clusterChildWeapon = childWd != nullptr ? childWd->id : NONE;
+					splitDefs += 1;
+				}
 			}
 		}
 		armour.Build(config);
@@ -367,6 +387,7 @@ private:
 			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), pos);   // before its damage: the pulses' centre
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
 			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum);      // cmb_impact_patterns (-9)
+			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);
 			return false;
 		});
 		SimHooks::AddProjectileCreated(NAME, 0, [this](const CProjectile* p) {

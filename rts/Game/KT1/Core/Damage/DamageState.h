@@ -50,6 +50,16 @@ struct WeaponRules {
 	float childWeaveMu = 0;        // customParams.split_child_weave
 	float childWeaveFrequency = 0;
 	float selfDestructS = -1;      // below 0: none
+	int32_t fragCount = 0;         // burst_fragments, first fragmentation (customParams.frag_count)
+	float fragHeightMu = 0;        // customParams.frag_height_mu; split below this height above the surface
+	float fragRadiusMu = 0;        // customParams.frag_radius_mu; the ring the children spawn on
+	float fragChildSpeed = 0;      // customParams.frag_child_speed, MU/s
+	int32_t frag2Count = 0;        // a second fragmentation of the first children, if any (frag2_*)
+	float frag2HeightMu = 0;
+	float frag2RadiusMu = 0;
+	float frag2ChildSpeed = 0;     // MU/s
+	int32_t clusterCount = 0;      // cluster_visual: visual children on the first impact (cluster_count)
+	int32_t clusterChildWeapon = NONE;   // cluster_child_weapon resolved at def-build; NONE: off
 };
 
 // per unit def
@@ -159,6 +169,8 @@ public:
 	virtual bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) = 0;
 	virtual void DeleteProjectile(int32_t projectile) = 0;
 	virtual void BurstProjectile(int32_t projectile) = 0;           // Spring.SetProjectileCollision
+	virtual float GroundHeight(float, float) { return 0; }          // elmos; BlastWorld makes it abstract again
+	virtual float Random() { return 0.5f; }                         // 0..1: a cluster child's velocity draw
 };
 
 // what one shot has already done (REQ CMB-006 R5, R6): cmb_damage's firstHit and dotDone
@@ -171,11 +183,12 @@ struct ShotMemory {
 	float at[3] = {};
 };
 
-// a split torpedo before and after it enters the water
+// a split torpedo before and after it enters the water; for a fragment shell, its fragmentation stage
 struct SplitParent {
 	int32_t projectile = NONE;
 	int32_t weaponDef = NONE;
 	int32_t owner = NONE;
+	int32_t stage = 0;             // fragment shells: 0 first fragmentation, 1 the second (terminals untracked)
 };
 
 struct SplitChild {
@@ -213,6 +226,9 @@ int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const Damage
 // Explosion, cmb_impact_patterns (and GG.CmbPatterns.Impact): schedules a pattern's pulses; false: no pattern
 bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
 	int32_t attacker, int32_t step);
+// Explosion, a cluster bomb's first impact: the visual children once (its parent entry is the guard); no SetAim/Delete
+void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
+	int32_t attacker, int32_t projectile, World& world);
 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef);
 // check mode: a child the Lua spawned (its own split), so the child's share and weave are worked out as RunSplits would

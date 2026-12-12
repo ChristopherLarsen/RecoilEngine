@@ -8,12 +8,14 @@
 #include "Game/KT1/Core/Damage/DamageState.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace KT1::Core::Damage {
 namespace {
 
 constexpr float ROUND = 0.5f;          // DESIGN: the Lua's math.floor(x + 0.5)
+constexpr float PI = 3.14159265358979323846f;   // DESIGN: math.pi
 constexpr int32_t MIN_PULSES = 2;      // REQ CMB-006 R6: damage over time needs at least two pulses (the first is the hit)
 
 // a pulse's step: step + floor(seconds * steps a second + 0.5), as the Lua's frame + math.floor(t * FPS + 0.5)
@@ -278,6 +280,40 @@ bool PatternImpact(DamageState& state, const DamageDefs& defs, const DamageParam
 	return true;
 }
 
+void ClusterExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],
+	int32_t attacker, int32_t projectile, World& world) {
+	const WeaponRules* w = defs.Weapon(weaponDef);
+	if (w == nullptr || w->pattern != Pattern::ClusterVisual || projectile < 0) return;
+	if (Find(state.parents, projectile) == nullptr) return;                    // only the tracked parent, once
+	Erase(state.parents, projectile);                                          // the guard: a second impact spawns nothing
+	if (w->clusterChildWeapon == NONE || w->clusterCount <= 0) return;
+	const int32_t team = (attacker != NONE && world.ValidUnit(attacker)) ? world.UnitTeam(attacker) : NONE;
+	struct Span { float lo, hi; };
+	struct ChildVel { Span x, y, z; };
+	// the neutron cluster's absolute child velocities, MU/s, each axis' range (07-016 §1C)
+	constexpr std::array<ChildVel, 7> RANGES = {{
+		{{0.0f, 0.0f}, {1.0f, 3.0f}, {1.5f, 3.0f}},
+		{{1.0f, 2.0f}, {1.0f, 3.0f}, {1.0f, 2.0f}},
+		{{0.0f, 0.0f}, {1.0f, 3.0f}, {-3.0f, -1.5f}},
+		{{1.5f, 3.0f}, {1.0f, 3.0f}, {0.0f, 0.0f}},
+		{{-2.0f, -1.0f}, {1.0f, 3.0f}, {-2.0f, -1.0f}},
+		{{-2.5f, -1.5f}, {1.0f, 3.0f}, {0.0f, 0.0f}},
+		{{-2.0f, -1.0f}, {1.0f, 3.0f}, {2.0f, 4.0f}},
+	}};
+	constexpr float BOOST = 1.01f;                                             // DESIGN: our values, the originals +~1%
+	const float scale = params.elmosPerMu / static_cast<float>(std::max<int32_t>(1, params.stepsPerSecond));
+	for (int32_t k = 0; k < w->clusterCount; ++k) {
+		const ChildVel& r = RANGES[static_cast<size_t>(k) % RANGES.size()];
+		const float rx = world.Random(), ry = world.Random(), rz = world.Random();
+		const float vel[3] = {
+			(r.x.lo + rx * (r.x.hi - r.x.lo)) * BOOST * scale,
+			(r.y.lo + ry * (r.y.hi - r.y.lo)) * BOOST * scale,
+			(r.z.lo + rz * (r.z.hi - r.z.lo)) * BOOST * scale,
+		};
+		world.SpawnChild(w->clusterChildWeapon, pos, vel, attacker, team);   // no SetAim, no Delete: the engine's impact runs on
+	}
+}
+
 // ---- projectiles ----
 
 void ExplosionAt(DamageState& state, const DamageDefs& defs, int32_t weaponDef, int32_t projectile, const float (&pos)[3]) {
@@ -291,10 +327,14 @@ void ExplosionAt(DamageState& state, const DamageDefs& defs, int32_t weaponDef, 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef) {
 	Erase(state.shots, projectile);                                                  // the id's earlier projectile is long gone
 	const WeaponRules* w = defs.Weapon(weaponDef);
-	if (w == nullptr || !w->split || Find(state.children, projectile) != nullptr) return;
+	if (w == nullptr || Find(state.children, projectile) != nullptr) return;
+	const bool track = w->split || (w->pattern == Pattern::Fragment && w->fragCount > 0)
+		|| (w->pattern == Pattern::ClusterVisual && w->clusterCount > 0);
+	if (!track) return;
 	SplitParent& p = Insert(state.parents, projectile);
 	p.weaponDef = weaponDef;
 	p.owner = owner;
+	p.stage = 0;
 }
 
 void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32_t step) {
@@ -353,11 +393,12 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 		SplitParent* pp = Find(state.parents, pro);
 		if (pp == nullptr) continue;
 		const SplitParent p = *pp;
+		const WeaponRules* w = defs.Weapon(p.weaponDef);
+		if (w == nullptr || !w->split) continue;                                     // fragment and cluster parents are not torpedoes
 		float pos[3] = {};
 		if (!world.ProjectilePosition(pro, pos)) { Erase(state.parents, pro); continue; }
 		if (!(pos[1] < 0)) continue;
 		Erase(state.parents, pro);                                                   // R5: under the surface: it splits
-		const WeaponRules* w = defs.Weapon(p.weaponDef);
 		float vel[3] = {};
 		world.ProjectileVelocity(pro, vel);
 		const ProjectileAim aim = world.Aim(pro);
@@ -372,6 +413,56 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 			if (aim.present) world.SetAim(cid, aim);
 		}
 		world.DeleteProjectile(pro);
+		state.splits += 1;
+	}
+	ids.clear();
+	for (const SplitParent& p : state.parents) ids.push_back(p.projectile);         // fragment shells, before any spawn
+	for (const int32_t pro : ids) {
+		SplitParent* pp = Find(state.parents, pro);
+		if (pp == nullptr) continue;
+		const SplitParent p = *pp;
+		const WeaponRules* w = defs.Weapon(p.weaponDef);
+		if (w == nullptr || w->pattern != Pattern::Fragment) continue;
+		const bool stage1 = p.stage >= 1;
+		const int32_t count = stage1 ? w->frag2Count : w->fragCount;
+		const float heightMu = stage1 ? w->frag2HeightMu : w->fragHeightMu;
+		const float radiusMu = stage1 ? w->frag2RadiusMu : w->fragRadiusMu;
+		const float childSpeed = stage1 ? w->frag2ChildSpeed : w->fragChildSpeed;   // MU/s
+		if (count <= 0) continue;
+		float pos[3] = {};
+		if (!world.ProjectilePosition(pro, pos)) { Erase(state.parents, pro); continue; }
+		float vel[3] = {};
+		world.ProjectileVelocity(pro, vel);
+		if (!(vel[1] < 0)) continue;                                                 // only while descending
+		const float ground = std::max(world.GroundHeight(pos[0], pos[2]), 0.0f);     // water at 0: the effective surface
+		if (!(pos[1] - ground < heightMu * params.elmosPerMu)) continue;
+		Erase(state.parents, pro);
+		const int32_t team = (p.owner != NONE && world.ValidUnit(p.owner)) ? world.UnitTeam(p.owner) : NONE;
+		const float heading = std::atan2(vel[2], vel[0]);
+		const float dirLen = std::sqrt(vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]);
+		const float pdx = dirLen > 0 ? vel[0] / dirLen : 0.0f, pdy = dirLen > 0 ? vel[1] / dirLen : 0.0f, pdz = dirLen > 0 ? vel[2] / dirLen : 0.0f;
+		const float speed = childSpeed * params.elmosPerMu / static_cast<float>(std::max<int32_t>(1, params.stepsPerSecond));
+		const float ring = radiusMu * params.elmosPerMu;
+		for (int32_t k = 0; k < count; ++k) {
+			const float a = heading + 2.0f * PI * static_cast<float>(k) / static_cast<float>(count);
+			const float ox = std::cos(a), oz = std::sin(a);
+			const float cpos[3] = {pos[0] + ox * ring, pos[1], pos[2] + oz * ring};
+			const float dx = pdx + 0.35f * ox, dy = pdy, dz = pdz + 0.35f * oz;
+			const float dl = std::sqrt(dx * dx + dy * dy + dz * dz);
+			float cvel[3] = {};
+			if (dl > 0) { cvel[0] = dx / dl * speed; cvel[1] = dy / dl * speed; cvel[2] = dz / dl * speed; }
+			else { cvel[0] = ox * speed; cvel[2] = oz * speed; }
+			const int32_t cid = world.SpawnChild(p.weaponDef, cpos, cvel, p.owner, team);
+			if (cid == NONE) continue;
+			Erase(state.parents, cid);                                                // ProjectileCreated ran inside the spawn: stage 0 again
+			if (!stage1 && w->frag2Count > 0) {                                       // terminals stay untracked
+				SplitParent& np = Insert(state.parents, cid);
+				np.weaponDef = p.weaponDef;
+				np.owner = p.owner;
+				np.stage = 1;
+			}
+		}
+		world.DeleteProjectile(pro);                                                 // the parent deals no damage itself
 		state.splits += 1;
 	}
 	ids.clear();

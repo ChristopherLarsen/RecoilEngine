@@ -16,7 +16,8 @@ constexpr size_t HURT_BYTES = 27;     // DESIGN: a hurt slot as written below (i
 constexpr size_t SHOT_BYTES = 11;     // DESIGN: ShotMemory with no units hit
 constexpr size_t DOT_BYTES = 33;      // DESIGN: DotPulse as written below
 constexpr size_t STAGE_BYTES = 32;    // DESIGN: PatternPulse as written below
-constexpr size_t SPLIT_BYTES = 12;    // DESIGN: SplitParent or SplitChild
+constexpr size_t PARENT_BYTES = 16;   // DESIGN: SplitParent as written below (incl. stage)
+constexpr size_t SPLIT_BYTES = 12;    // DESIGN: SplitChild as written below
 constexpr size_t MARK_BYTES = 72;     // DESIGN: a marked slot as written below
 constexpr size_t QUEUED_BYTES = 29;   // DESIGN: QueuedBlast as written below
 constexpr size_t RECORD_BYTES = 41;   // DESIGN: BlastRecord with no hits
@@ -168,7 +169,7 @@ void SaveDamage(const DamageState& s, Writer& w) {
 	PutCount(w, s.stages.size());
 	for (const PatternPulse& p : s.stages) Put(w, p);
 	PutCount(w, s.parents.size());
-	for (const SplitParent& p : s.parents) { w.I32(p.projectile); w.I32(p.weaponDef); w.I32(p.owner); }
+	for (const SplitParent& p : s.parents) { w.I32(p.projectile); w.I32(p.weaponDef); w.I32(p.owner); w.I32(p.stage); }
 	PutCount(w, s.children.size());
 	for (const SplitChild& c : s.children) { w.I32(c.projectile); w.I32(c.weaponDef); w.I32(c.bornStep); }
 	w.I32(s.splits);
@@ -205,9 +206,9 @@ bool LoadDamage(DamageState& s, Reader& r, const SaveLimits& l) {
 	if (!GetList(r, s.dots, DOT_BYTES, [&](DotPulse& p) { return Get(r, p, l); })) return false;
 	if (!GetList(r, s.stages, STAGE_BYTES, [&](PatternPulse& p) { return Get(r, p, l); })) return false;
 	last = NONE;
-	if (!GetList(r, s.parents, SPLIT_BYTES, [&](SplitParent& p) {
-		p.projectile = r.I32(); p.weaponDef = r.I32(); p.owner = r.I32();
-		return r.Ok() && Ascending(p.projectile, last) && InWeapons(p.weaponDef, l) && UnitOrNone(p.owner, l);
+	if (!GetList(r, s.parents, PARENT_BYTES, [&](SplitParent& p) {
+		p.projectile = r.I32(); p.weaponDef = r.I32(); p.owner = r.I32(); p.stage = r.I32();
+		return r.Ok() && Ascending(p.projectile, last) && InWeapons(p.weaponDef, l) && UnitOrNone(p.owner, l) && (p.stage == 0 || p.stage == 1);
 	})) return false;
 	last = NONE;
 	if (!GetList(r, s.children, SPLIT_BYTES, [&](SplitChild& c) {

@@ -14,8 +14,8 @@ namespace KT1::Core::Damage {
 
 constexpr int32_t NONE = -1;
 
-// customParams.impact_pattern (REQ CMB-022). "burst_fragments" and "single" are look only: None.
-enum class Pattern : uint8_t { None, Incendiary, TwoStage, SplitOnWater };
+// customParams.impact_pattern (REQ CMB-022). "single" is look only: None.
+enum class Pattern : uint8_t { None, Incendiary, TwoStage, SplitOnWater, Fragment, ClusterVisual };
 
 // which rules changed a hit: the check column rule_hit (bits, both layers of the chain together)
 enum RuleBit : uint8_t {

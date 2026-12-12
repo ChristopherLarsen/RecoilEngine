@@ -329,6 +329,7 @@ public:
 		return true;
 	}
 	float GroundHeight(float x, float z) override { return CGround::GetHeightReal(x, z, true); }
+	float Random() override { return gsRNG.NextFloat(); }
 	// Spring.SetUnitCrashing(u, true): a non-landed aircraft starts crashing
 	bool StartCrash(int32_t unit) override {
 		CUnit* u = U(unit);
