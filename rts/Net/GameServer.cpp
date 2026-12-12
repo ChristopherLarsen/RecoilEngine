@@ -745,6 +745,7 @@ void CGameServer::CheckSync()
 					Broadcast(CBaseNetProtocol::Get().SendPause(gu->myPlayerNum, true));
 
 				isPaused = true;
+				pauseOwner.Set(gu->myPlayerNum, true);
 				Broadcast(CBaseNetProtocol::Get().SendSdCheckrequest(serverFrameNum));
 			#endif
 
@@ -1191,6 +1192,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 					if ((isPaused != !!inbuf[2]) || demoReader)
 						isPaused = !isPaused;
+					pauseOwner.Set(a, isPaused);
 					if (demoReader) // pause is a synced message, thus demo spectators may not pause for real
 						Message(spring::format("%s %s the demo", players[a].name.c_str(), (isPaused ? "paused" : "unpaused")));
 					else
@@ -1214,6 +1216,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		case NETMSG_QUIT: {
 			Message(spring::format(PlayerLeft, players[a].GetType(), players[a].name.c_str(), " normal quit"));
 			Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(a, 1));
+			ResumeIfPauser(a);
 			players[a].Kill("[GameServer] user exited", true);
 			if (hostif != nullptr)
 				hostif->SendPlayerLeft(a, 1);
@@ -2124,6 +2127,7 @@ void CGameServer::ServerReadNet()
 			// this must happen BEFORE the reset!
 			Message(spring::format(PlayerLeft, player.GetType(), player.name.c_str(), " timeout"));
 			Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(player.id, 0));
+			ResumeIfPauser(player.id);
 
 			player.Kill("User timeout");
 
@@ -2727,6 +2731,7 @@ void CGameServer::PushAction(const Action& action, bool fromAutoHost)
 			}
 
 			isPaused = newPausedState;
+			pauseOwner.Set(KT1::Core::MatchGuard::PauseOwner::NONE, isPaused);
 		} break;
 
 		default: {
@@ -2979,11 +2984,24 @@ void CGameServer::KickPlayer(int playerNum)
 
 	Message(spring::format(PlayerLeft, players[playerNum].GetType(), players[playerNum].name.c_str(), "kicked"));
 	Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(playerNum, 2));
+	ResumeIfPauser(playerNum);
 
 	players[playerNum].Kill("Kicked from the battle", true);
 
 	if (hostif != nullptr)
 		hostif->SendPlayerLeft(playerNum, 2);
+}
+
+void CGameServer::ResumeIfPauser(int playerNum)
+{
+	// PARITY: the original resumes when the command source that paused terminates (OnCommandSourceTerminated)
+	if (!pauseOwner.Left(playerNum) || !isPaused || demoReader != nullptr)
+		return;
+
+	isPaused = false;
+	frameTimeLeft = 0.0f;
+	Message(spring::format("%s left while holding the pause: the game resumes", players[playerNum].name.c_str()));
+	Broadcast(CBaseNetProtocol::Get().SendPause(playerNum, false));
 }
 
 

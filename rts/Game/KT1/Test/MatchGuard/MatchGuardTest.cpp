@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::MatchGuard;
@@ -26,4 +27,18 @@ KT1_CASE("GUARD-CHEATS", "the setup's cheats row decides; the match value wins; 
 	KT1_CHECK(!CheatsAllowed("", "0") && CheatsAllowed("", "1") && CheatsAllowed("", ""));
 	KT1_CHECK(CheatsAllowed("1", "0") && !CheatsAllowed("0", "1") && !CheatsAllowed("0", ""));
 	KT1_CHECK(CheatsAtStart("", "1") && !CheatsAtStart("", "") && !CheatsAtStart("", "0") && !CheatsAtStart("0", "1"));
+}
+
+KT1_CASE("MATCHGUARD-PAUSE-LEAVE", "recheck 01-019: a player who leaves while holding the pause resumes the game; anyone else leaving does not") {
+	KT1::Core::MatchGuard::PauseOwner p;
+	KT1_CHECK(!p.Left(0));                       // running: nothing to resume
+	p.Set(1, true);
+	KT1_CHECK(!p.Left(2) && p.by == 1);          // another player leaves: the pause holds
+	KT1_CHECK(p.Left(1) && p.by == KT1::Core::MatchGuard::PauseOwner::NONE);
+	KT1_CHECK(!p.Left(1));                       // once only
+	p.Set(1, true);
+	p.Set(2, false);                             // unpaused by hand
+	KT1_CHECK(!p.Left(1));
+	p.Set(KT1::Core::MatchGuard::PauseOwner::NONE, true);   // the host interface's pause has no player
+	KT1_CHECK(!p.Left(0) && !p.Left(1));
 }
