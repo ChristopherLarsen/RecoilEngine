@@ -73,7 +73,7 @@ int LDefs(lua_State* L) {
 			const int t = lua_gettop(L);
 			IC::Def& d = defs[id];
 			d.floater = Flag(L, t, "floater"); d.canMove = Flag(L, t, "canMove"); d.onoff = Flag(L, t, "onoff"); d.cloak = Flag(L, t, "cloak");
-			d.mayCloak = Flag(L, t, "mayCloak"); d.air = Flag(L, t, "air"); d.hover = Flag(L, t, "hover");
+			d.mayCloak = Flag(L, t, "mayCloak"); d.air = Flag(L, t, "air"); d.hover = Flag(L, t, "hover"); d.radarStealth = Flag(L, t, "radarStealth");
 			d.jamRadius = Number(L, t, "jamRadius", 0);
 			d.fakes = static_cast<int32_t>(Number(L, t, "fakes", 0));
 			d.spoofs = Flag(L, t, "spoofs"); d.spoofAsJammer = Flag(L, t, "spoofAsJammer");

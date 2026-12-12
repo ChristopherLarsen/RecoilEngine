@@ -15,7 +15,7 @@
 // Timer:      KT1::Intel (each Run() call)
 // Lua (synced only):
 //   Spring.KT1.Intel.Rules{exact, water_sees_sub, sonar_ships, cell, rate}   exact false: Run decides nothing
-//   Spring.KT1.Intel.Defs{[defID] = {floater, jam, canMove, hover}}   hover: motion class hover (absent: the hull test, def floater)
+//   Spring.KT1.Intel.Defs{[defID] = {floater, jam, canMove, hover, radarStealth}}   hover: motion class hover (absent: the hull test, def floater)
 //   Spring.KT1.Intel.Group(a, {ally teams of a's group, a included})
 //   Spring.KT1.Intel.UnitFlags(u, cloak, fake)                              a fake unit is skipped (Lua decides it)
 //   Spring.KT1.Intel.Forget(u)                                              a unit died: its states start over
@@ -186,7 +186,7 @@ private:
 		if (a.size() != b.size()) return false;
 		for (size_t i = 0; i < a.size(); ++i)
 			if (a[i].floater != b[i].floater || a[i].jam != b[i].jam || a[i].canMove != b[i].canMove || a[i].hover != b[i].hover
-				|| a[i].layered != b[i].layered) return false;
+				|| a[i].layered != b[i].layered || a[i].radarStealth != b[i].radarStealth) return false;
 		return true;
 	}
 	St& StOf(Army& ar, int id) {
@@ -262,9 +262,10 @@ private:
 					const bool inJam = SeesAny("jam_field", ol, 1, x, z);
 					const bool inCl = SeesAny("cloak_field", ol, 1, x, z);
 					const bool cloak = r.cloak || inCl;
+					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
 					if (!sub || df.floater) {
 						vok = !cloak;
-						rok = !inStR && (df.jam || !inJam);
+						rok = !inStR && !df.radarStealth && (df.jam || !inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
 					}
 					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 					if (sonarCase != 0)
@@ -380,7 +381,7 @@ private:
 			const int id = lua_toint(L, -2);
 			if (id < 0 || id >= (int)d.size()) continue;
 			const int t = lua_gettop(L);
-			d[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover") };
+			d[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover"), Bool(L, t, "radarStealth") };
 		}
 		r->NativeDefs(d);
 		return 0;

@@ -133,7 +133,7 @@ IconKind KindOf(const IconClass* cls, const IconUnitFacts& unit, const IconParam
 	if (cls != nullptr && cls->fake) return IconKind::None;
 	const bool other = unit.relation == Relation::Enemy || unit.relation == Relation::Neutral;
 	const bool unseenEnemy = !unit.fullView && other && !unit.inLos;
-	const bool ghost = unit.seenBefore && cls != nullptr && !cls->canMove;   // a structure seen before keeps its icon
+	const bool ghost = unit.seenBefore && cls != nullptr && (!cls->canMove || unit.inRadar);   // a structure seen before keeps its icon; 12-037: an identified mobile unit tracked on radar too, not a grey blip
 	const bool contact = unseenEnemy && !ghost;
 	if (contact) return (unit.inRadar && !params.iconsOff) ? IconKind::Contact : IconKind::None;
 	if (cls == nullptr || unit.beingBuilt || unit.carried) return IconKind::None;
