@@ -75,6 +75,10 @@ DamageParams MakeParams(const DamageConfig& c, int32_t stepsPerSecond) {
 	return p;
 }
 
+bool WeaponRuled(bool scanInterval, float dotTime, float dotPulses, float initial) {
+	return scanInterval || (dotTime > 0 && dotPulses >= MIN_PULSES) || initial > 0;
+}
+
 // ---- armour (REQ CMB-007 v2) ----
 
 void ArmourTable::Build(const DamageConfig& c) {

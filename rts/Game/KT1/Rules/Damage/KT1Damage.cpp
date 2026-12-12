@@ -251,14 +251,14 @@ private:
 			                  // cmb_damage's / 2 halved it again: pulses must repeat in the first hit's radius (CMB-006 R6, CMB-022 R3, R4)
 			w.dotTime = Number(cp, "dot_time", 0);
 			w.dotPulses = Number(cp, "dot_pulses", 0);
-			if (Param(cp, "scan_interval") != nullptr) {                                 // cmb_damage's WD
+			w.initial = Number(cp, "initial_damage", 0);
+			if (WeaponRuled(Param(cp, "scan_interval") != nullptr, w.dotTime, w.dotPulses, w.initial)) {   // cmb_damage's WD
 				w.rules = true;
 				ruled += 1;
 				const std::string* ff = Param(cp, "friendly_fire");
 				const std::string* self = Param(cp, "self_damage");
 				w.friendlyFire = ff != nullptr && *ff == "1";
 				w.selfDamage = self != nullptr && *self == "1";
-				w.initial = Number(cp, "initial_damage", 0);
 				w.patternDot = pattern != nullptr && *pattern == "incendiary";
 				w.damage = d0;
 			}

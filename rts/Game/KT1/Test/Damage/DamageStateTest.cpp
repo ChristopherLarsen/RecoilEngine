@@ -16,6 +16,7 @@ using namespace KT1::Core::Damage;
 namespace {
 
 constexpr int32_t RIFLE = 0, BOMB = 1, FIRE = 2, TWO = 3, TORP = 4, PLAIN = 5, ADOT = 6;   // weapon defs
+constexpr int32_t DOTAREA = 7, DOTPOINT = 8, DOTBOMB = 9;                                  // the baked DoT weapons (07-012)
 constexpr int32_t TANK = 0, WALL = 1, ROCK = 2;                                  // unit defs: profiled, unprofiled, not damageable
 
 struct FakeUnit { int32_t team = 0; float hp = 100, maxHp = 100; float pos[3] = {}; bool dead = false; };
@@ -93,7 +94,7 @@ struct FakeWorld : World {
 
 DamageDefs Defs() {
 	DamageDefs d;
-	d.weapons.resize(7);
+	d.weapons.resize(10);
 	WeaponRules& rifle = d.weapons[RIFLE];
 	rifle.rules = true; rifle.damage = 10; rifle.initial = 5;
 	WeaponRules& bomb = d.weapons[BOMB];
@@ -109,6 +110,18 @@ DamageDefs Defs() {
 	plain.rules = true; plain.damage = 6; plain.dotTime = 1; plain.dotPulses = 3;
 	WeaponRules& adot = d.weapons[ADOT];
 	adot.rules = true; adot.damage = 10; adot.initial = 30; adot.radius = 24; adot.dotTime = 2; adot.dotPulses = 5;
+	WeaponRules& dotarea = d.weapons[DOTAREA];   // Miasma-like area artillery: 578 in 2.27 over 0.83 s, 5 pulses, friendly fire
+	dotarea.rules = WeaponRuled(false, 0.83f, 5, 0);
+	dotarea.damage = 578; dotarea.radius = 2.27f; dotarea.aoe = 2.27f; dotarea.dotTime = 0.83f; dotarea.dotPulses = 5;
+	dotarea.friendlyFire = true;
+	WeaponRules& dotpoint = d.weapons[DOTPOINT];   // point control with pulses: 957, no radius, 4 pulses over 1.5 s
+	dotpoint.rules = WeaponRuled(false, 1.5f, 4, 0);
+	dotpoint.damage = 957; dotpoint.dotTime = 1.5f; dotpoint.dotPulses = 4;
+	WeaponRules& dotbomb = d.weapons[DOTBOMB];   // napalm-bomb-like: 4.63 + 43.3 initial in 3.06 over 3.67 s, 10 pulses, friendly fire
+	dotbomb.rules = WeaponRuled(false, 3.67f, 10, 43.3f);
+	dotbomb.damage = 4.63f; dotbomb.initial = 43.3f; dotbomb.radius = 3.06f; dotbomb.aoe = 3.06f;
+	dotbomb.dotTime = 3.67f; dotbomb.dotPulses = 10;
+	dotbomb.friendlyFire = true;
 	d.units.resize(3);
 	d.units[TANK].profiled = true;
 	d.units[ROCK].damageable = false;
@@ -265,6 +278,111 @@ KT1_RATE_CASE("DMG-CMB-006-V5-R6", "an area shot's pulses: centred on its impact
 	RunPatternPulses(s, d, s.stages[0].atStep, w);
 	KT1_CHECK_EQ(static_cast<int>(w.follows.size()), 2);                       // a later stage: a blast of its own too
 	KT1_CHECK(w.follows[1].wd == TWO && w.follows[1].amount == 75.0f && w.follows[1].radius == 20.0f);
+}
+
+KT1_RATE_CASE("DMG-DOT-AREA", "area DoT (578/2.27/5/0.83): immediate hit, 4 pulses at the impact centre, a late entrant is hit and the attacker is not") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(sps);
+	const float centre[3] = {10, 0, 10};
+	w.units[1] = {}; w.units[1].hp = 10000; w.units[1].pos[0] = 11; w.units[1].pos[2] = 10;   // inside the radius
+	w.units[2] = {}; w.units[2].hp = 10000; w.units[2].pos[0] = 10; w.units[2].pos[2] = 10;   // the attacker, at the centre
+	ExplosionAt(s, d, DOTAREA, 9, centre);
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, TANK, 0, 578, DOTAREA, 9, 2), 0, w).damage, 578.0f);   // the immediate hit
+	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 4);                                        // pulses - 1 more
+	const float gap = 0.83f / 4.0f;
+	int32_t at[4] = {};
+	for (int i = 1; i <= 4; ++i) {
+		at[i - 1] = s.dots[i - 1].atStep;
+		KT1_CHECK_EQ(at[i - 1], static_cast<int32_t>(std::floor(static_cast<float>(i) * gap * sps + 0.5f)));
+		KT1_CHECK(s.dots[i - 1].area && s.dots[i - 1].attacker == 2 && s.dots[i - 1].amount == 578.0f);
+		KT1_CHECK_EQ(s.dots[i - 1].pos[0], centre[0]);                                       // the impact point, not the victim
+		KT1_CHECK_EQ(s.dots[i - 1].pos[2], centre[2]);
+	}
+	w.units[3] = {}; w.units[3].hp = 10000; w.units[3].pos[0] = 12; w.units[3].pos[2] = 10;   // a late entrant, inside
+	w.units[4] = {}; w.units[4].hp = 10000; w.units[4].pos[0] = 13; w.units[4].pos[2] = 10;   // outside the radius
+	RunDotPulses(s, d, at[0] - 1, w);
+	KT1_CHECK(w.adds.empty() && w.ticks.empty());
+	RunDotPulses(s, d, at[3], w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 8);                                        // units 1 and 3, four pulses
+	for (const auto& a : w.adds) KT1_CHECK((a.unit == 1 || a.unit == 3) && a.amount == 578.0f);
+	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 4);                                       // one DotTick per pulse
+	for (const auto& t : w.ticks) KT1_CHECK(t.unit == NONE && t.pos[0] == centre[0] && t.pos[2] == centre[2] && t.radius == 2.27f);
+	KT1_CHECK(s.dots.empty());
+}
+
+KT1_RATE_CASE("DMG-DOT-POINT", "point DoT (957, radius 0): pulses follow the unit and stop when it dies; one pulse or no time schedules none") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(sps);
+	w.units[1] = {}; w.units[1].hp = 10000;
+	w.units[2] = {}; w.units[2].team = 3;
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, TANK, 0, 957, DOTPOINT, 9, 2), 0, w).damage, 957.0f);
+	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 3);                                        // pulses - 1 more
+	const float gap = 1.5f / 3.0f;
+	int32_t at[3] = {};
+	for (int i = 1; i <= 3; ++i) {
+		at[i - 1] = s.dots[i - 1].atStep;
+		KT1_CHECK_EQ(at[i - 1], static_cast<int32_t>(std::floor(static_cast<float>(i) * gap * sps + 0.5f)));
+		KT1_CHECK(!s.dots[i - 1].area && s.dots[i - 1].unit == 1 && s.dots[i - 1].amount == 957.0f);
+	}
+	w.units[1].pos[0] = 100;                                                                 // moved far: the pulses follow the unit
+	RunDotPulses(s, d, at[0], w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);
+	KT1_CHECK(w.adds[0].unit == 1 && w.adds[0].amount == 957.0f);
+	w.units[1].dead = true;
+	RunDotPulses(s, d, at[2], w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);                                        // gone: no more damage
+	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 3);
+	KT1_CHECK(s.dots.empty());
+	KT1_CHECK(WeaponRuled(true, 0, 0, 0));                                                   // a scan interval alone
+	KT1_CHECK(WeaponRuled(false, 1.5f, 4, 0));                                               // a DoT stream alone
+	KT1_CHECK(WeaponRuled(false, 0, 0, 43.3f));                                              // initial damage alone
+	KT1_CHECK(!WeaponRuled(false, 0, 0, 0));                                                 // the point control: no DoT keys at all
+	KT1_CHECK(!WeaponRuled(false, 1.5f, 1, 0));
+	KT1_CHECK(!WeaponRuled(false, 0, 4, 0));
+	DamageState s1; s1.Init(64); DamageDefs d1 = Defs(); d1.weapons[DOTPOINT].dotPulses = 1; FakeWorld w1;
+	w1.units[1] = {}; w1.units[1].hp = 10000;
+	Chain(s1, d1, p, H(1, TANK, 0, 957, DOTPOINT, 9, NONE), 0, w1);
+	KT1_CHECK(s1.dots.empty());                                                              // one pulse: nothing scheduled
+	DamageState s2; s2.Init(64); DamageDefs d2 = Defs(); d2.weapons[DOTPOINT].dotTime = 0; FakeWorld w2;
+	w2.units[1] = {}; w2.units[1].hp = 10000;
+	Chain(s2, d2, p, H(1, TANK, 0, 957, DOTPOINT, 9, NONE), 0, w2);
+	KT1_CHECK(s2.dots.empty());                                                              // no time: nothing scheduled
+}
+
+KT1_RATE_CASE("DMG-DOT-INITIAL", "bomb DoT (4.63 + 43.3 in 3.06 over 3.67 s, 10 pulses): first hit once per unit per projectile, then 9 pulses of 4.63") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(sps);
+	const float centre[3] = {0, 0, 0};
+	w.units[1] = {}; w.units[1].hp = 10000; w.units[1].pos[0] = 1;
+	w.units[2] = {}; w.units[2].hp = 10000; w.units[2].pos[0] = -2;
+	w.units[9] = {}; w.units[9].hp = 10000;                                                  // the attacker, at the centre
+	ExplosionAt(s, d, DOTBOMB, 77, centre);
+	const HitResult first = Chain(s, d, p, H(1, TANK, 0, 4.63f, DOTBOMB, 77, 9), 0, w);
+	KT1_CHECK_EQ(first.damage, 4.63f + 43.3f);                                               // damage + initial, once
+	KT1_CHECK(first.rules & RULE_INITIAL);
+	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 9);                                        // pulses - 1 more
+	const HitResult again = Chain(s, d, p, H(1, TANK, 0, 4.63f, DOTBOMB, 77, 9), 0, w);
+	KT1_CHECK_EQ(again.damage, 4.63f);                                                       // the same unit again: no initial
+	KT1_CHECK(!(again.rules & RULE_INITIAL));
+	KT1_CHECK_EQ(Chain(s, d, p, H(2, TANK, 0, 4.63f, DOTBOMB, 77, 9), 0, w).damage, 4.63f + 43.3f);   // another unit: its first hit
+	KT1_CHECK_EQ(static_cast<int>(s.dots.size()), 9);                                        // one stream for the shot
+	const float gap = 3.67f / 9.0f;
+	int32_t last = 0;
+	for (int i = 1; i <= 9; ++i) {
+		last = s.dots[i - 1].atStep;
+		KT1_CHECK_EQ(last, static_cast<int32_t>(std::floor(static_cast<float>(i) * gap * sps + 0.5f)));
+		KT1_CHECK(s.dots[i - 1].area && s.dots[i - 1].amount == 4.63f);                      // plain damage, no initial bonus
+		KT1_CHECK_EQ(s.dots[i - 1].pos[0], centre[0]);
+	}
+	KT1_CHECK_EQ(FirstHitAmount(d, p, DOTBOMB, 4.63f), 4.63f + 43.3f);
+	RunDotPulses(s, d, last, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 18);                                       // units 1 and 2, nine pulses
+	for (const auto& a : w.adds) KT1_CHECK((a.unit == 1 || a.unit == 2) && a.amount == 4.63f);
+	KT1_CHECK_EQ(static_cast<int>(w.ticks.size()), 9);
+	KT1_CHECK(s.dots.empty());
 }
 
 KT1_CASE("DMG-CMB-008-R2", "a hit that leaves less than the threshold kills: at least the health is dealt and the kill is recorded") {
