@@ -73,7 +73,7 @@ KT1_CASE("ORDT-UNBUILT", "a unit being built refuses orders but a factory or a f
 KT1_CASE("ORDT-FACTORY-GUARD", "a factory may guard an allied factory to assist it (11-052)") {
 	DefFacts d;
 	d.Set(DefFlag::HasAccepts, true);
-	d.accepts = BitOf(AcceptWord::Stop);
+	d.accepts = BitOf(AcceptWord::Move);
 	KT1_CHECK(!PackAccepts(d, CommandKind::Guard, false));
 	KT1_CHECK(!FactoryAssistsFactory(d, CommandKind::Guard, true));   // not a factory
 	d.Set(DefFlag::Factory, true);
