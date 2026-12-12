@@ -3,6 +3,7 @@
 #include "UnitDef.h"
 #include "UnitDefHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Move/UnitWeight.h"
 #include "Lua/LuaParser.h"
 #include "Map/MapInfo.h"
 #include "Sim/Misc/CategoryHandler.h"
@@ -13,6 +14,7 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Rendering/IconHandler.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
@@ -348,6 +350,10 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 
 	buildeeBuildRadius = udTable.GetFloat("buildeeBuildRadius", -1.f);
 
+	// KT1 (03-059): an explicit def mass wins; without one the mass is set from UnitWeight after
+	// xsize/zsize below, so the cost fallback stands here (seismic below still reads it).
+	const bool hasMass = udTable.KeyExists("mass");
+	const bool hasCrushResistance = udTable.KeyExists("crushResistance");
 	mass = std::clamp(udTable.GetFloat("mass", cost.metal), CSolidObject::MINIMUM_MASS, CSolidObject::MAXIMUM_MASS);
 	crushResistance = udTable.GetFloat("crushResistance", mass);
 
@@ -587,6 +593,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 	needGeo = false;
 	extractRange = mapInfo->map.extractorRadius * int(extractsMetal > 0.0f);
 
+	bool isHoverMove = false; // KT1 (03-059): the parsed moveDef's Hover class, for the weight below
 	{
 		MoveDef* moveDef = nullptr;
 
@@ -619,6 +626,7 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 			cantBeTransported |= (!modInfo.transportGround && moveDef->speedModClass == MoveDef::KBot );
 			cantBeTransported |= (!modInfo.transportShip   && moveDef->speedModClass == MoveDef::Ship );
 			cantBeTransported |= (!modInfo.transportHover  && moveDef->speedModClass == MoveDef::Hover);
+			isHoverMove = (moveDef->speedModClass == MoveDef::Hover);
 		}
 
 		if (seismicSignature == -1.0f) {
@@ -673,6 +681,19 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 	const int footprintScale = (udTable.SubTable("customParams").GetInt("supcom_footprint_squares", 0) != 0)? 1: SPRING_FOOTPRINT_SCALE;
 	xsize = std::max(1 * footprintScale, (udTable.GetInt("footprintX", 1) * footprintScale));
 	zsize = std::max(1 * footprintScale, (udTable.GetInt("footprintZ", 1) * footprintScale));
+
+	if (!hasMass) {
+		// KT1 (03-059, PTH-002 v8): no explicit mass, so the weight is the health density times
+		// the footprint squares and the model height. 1 square = 8 elmos = 1 metre, so X/Z are
+		// the squares and Y is the model height in metres (fallback 1.05), clamped as above.
+		const bool hasHealth = udTable.KeyExists("health") || udTable.KeyExists("maxDamage");
+		const S3DModel* model = LoadModel(); // as OwnPassApi::SizeOf
+		const float sizeY = (model != nullptr && model->height > 0.0f)? model->height * ELMOS_TO_METERS: 1.05f; // DESIGN: 1.05 m when there is no model height
+		const float density = KT1::Core::Move::Density(hasHealth, health, isHoverMove);
+		mass = std::clamp(KT1::Core::Move::CollisionMass(density, float(xsize), sizeY, float(zsize)), CSolidObject::MINIMUM_MASS, CSolidObject::MAXIMUM_MASS);
+		if (!hasCrushResistance)
+			crushResistance = mass;
+	}
 
 	buildingMask = (std::uint16_t)udTable.GetInt("buildingMask", 1); //1st bit set to 1 constitutes for "normal building"
 	if (IsImmobileUnit())
