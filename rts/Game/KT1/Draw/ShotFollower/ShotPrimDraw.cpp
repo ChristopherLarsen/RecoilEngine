@@ -58,17 +58,16 @@ constexpr const char* VERTEX = R"(#version 330
 layout(location = 0) in vec4 shape;
 layout(location = 1) in vec4 centreLength;
 layout(location = 2) in vec4 directionRadius;
-layout(location = 3) in vec4 colour;
+layout(location = 3) in vec4 side;
+layout(location = 4) in vec4 colour;
 uniform mat4 viewProj;
 out vec3 vColour;
 
 void main() {
 	vec3 dir = directionRadius.xyz;
-	vec3 up = abs(dir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-	vec3 side = normalize(cross(dir, up));
-	vec3 across = cross(side, dir);
+	vec3 across = cross(side.xyz, dir);
 	vec3 world = centreLength.xyz + dir * (shape.z * centreLength.w)
-		+ (side * shape.x + across * shape.y) * directionRadius.w;
+		+ (side.xyz * shape.x + across * shape.y) * directionRadius.w;
 	vColour = colour.rgb * shape.w;
 	gl_Position = viewProj * vec4(world, 1.0);
 }

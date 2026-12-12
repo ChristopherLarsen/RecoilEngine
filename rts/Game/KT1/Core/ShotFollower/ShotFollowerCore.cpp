@@ -14,6 +14,39 @@ namespace KT1::Core::ShotFollower {
 namespace {
 constexpr int64_t LCG_MOD = 2147483647;      // DESIGN: 2^31 - 1, the Park-Miller modulus (gfx_shots.lua Lcg)
 constexpr int64_t LCG_MUL = 16807;           // DESIGN: the minimal standard multiplier (gfx_shots.lua Lcg)
+constexpr float DEG_TO_RAD = 0.01745329252f; // DESIGN: pi / 180; the original 0.1 s tick used TurnRate x 0.0017453292
+constexpr float ORIENT_EPS = 1e-6f;          // DESIGN: at or under this a vector is taken as zero
+
+float Dot3(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec3 Cross3(const Vec3& a, const Vec3& b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+Vec3 Add3(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec3 Scale3(const Vec3& a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+float Length3(const Vec3& a) { return std::sqrt(Dot3(a, a)); }
+
+// Rodrigues rotation of v about a unit axis by an angle in radians
+Vec3 Rotate3(const Vec3& v, const Vec3& axis, float angle)
+{
+	const float c = std::cos(angle), s = std::sin(angle);
+	return Add3(Add3(Scale3(v, c), Scale3(Cross3(axis, v), s)), Scale3(axis, Dot3(axis, v) * (1.0f - c)));
+}
+
+// fwd and up unit and perpendicular; a collapsed up is rebuilt from fwd alone (as upright does)
+void Orthonormalize(Basis& b)
+{
+	const float fl = Length3(b.fwd);
+	if (!(fl > ORIENT_EPS)) {
+		b = Basis{};
+		return;
+	}
+	b.fwd = Scale3(b.fwd, 1.0f / fl);
+	const Vec3 up = {b.up.x - b.fwd.x * Dot3(b.up, b.fwd), b.up.y - b.fwd.y * Dot3(b.up, b.fwd),
+	                  b.up.z - b.fwd.z * Dot3(b.up, b.fwd)};
+	const float ul = Length3(up);
+	if (ul > 1e-4f)
+		b.up = Scale3(up, 1.0f / ul);
+	else
+		b.up = MakeBasis(b.fwd).up;
+}
 }
 
 // ---------------------------------------------------------------- setting, caps, mode
@@ -321,6 +354,95 @@ float Lcg::Next()
 {
 	q = (q * LCG_MUL) % LCG_MOD;
 	return static_cast<float>(static_cast<double>(q) / LCG_MOD);   // KT1 lint: allow double the generator's 31-bit state does not fit a float exactly
+}
+
+// ---------------------------------------------------------------- orientation
+
+Basis MakeBasis(const Vec3& fwd)
+{
+	const float len = Length3(fwd);
+	if (!(len > ORIENT_EPS))
+		return Basis{};                              // a zero vector is the identity
+	const Vec3 f = Scale3(fwd, 1.0f / len);
+	const float horiz = std::sqrt(f.x * f.x + f.z * f.z);
+	Vec3 right{1.0f, 0.0f, 0.0f};                    // vertical fwd: a quarter-turn about X (below)
+	if (horiz > ORIENT_EPS)
+		right = {f.z / horiz, 0.0f, -f.x / horiz};
+	return {f, Cross3(f, right)};                    // fwd.y's sign puts the vertical up on -Z or +Z
+}
+
+Vec3 SideOf(const Basis& basis) { return Cross3(basis.fwd, basis.up); }
+
+Vec3 SeedOmega(int32_t projectileId, float rotationalDegS, float rangeDegS)
+{
+	Lcg random(static_cast<int64_t>(projectileId) * 7919);   // DESIGN: Arc's seed spread (ShotTrackEmit.cpp), no step: once per shot
+	const auto gauss = [&random] { return random.Next() + random.Next() + random.Next() - 1.5f; };   // near-Gaussian, -1.5 to 1.5
+	Vec3 axis{gauss(), gauss(), gauss()};
+	const float speedRad = (rotationalDegS + (random.Next() * 2.0f - 1.0f) * rangeDegS) * DEG_TO_RAD;
+	const float len = Length3(axis);
+	if (!(len > ORIENT_EPS))
+		return {0.0f, 0.0f, speedRad};               // a (near) zero axis: local fwd, the look cannot tell
+	return Scale3(axis, speedRad / len);
+}
+
+OrientSample SeedOrient(int32_t projectileId, const Vec3& firstVelocity, float rotationalDegS, float rangeDegS)
+{
+	OrientSample s;
+	s.basis = MakeBasis(firstVelocity);
+	s.omega = SeedOmega(projectileId, rotationalDegS, rangeDegS);
+	s.seeded = true;
+	return s;
+}
+
+void StepOrient(Basis& basis, Vec3& omega, const Vec3& velocity, const OrientParams& params, float dtS)
+{
+	if (!(dtS > 0.0f))
+		return;
+	Orthonormalize(basis);
+
+	// a: velocity align, shortest arc, capped; roll (up) carried by the same rotation
+	if (params.velocityAlign && params.turnRateDegS > 0.0f) {
+		const float speed = Length3(velocity);
+		if (speed > ORIENT_EPS) {
+			const Vec3 target = Scale3(velocity, 1.0f / speed);
+			const float dot = std::clamp(Dot3(basis.fwd, target), -1.0f, 1.0f);
+			const float angle = std::acos(dot);
+			const float cap = params.turnRateDegS * DEG_TO_RAD * dtS;
+			if (angle > ORIENT_EPS && cap > 0.0f) {
+				Vec3 axis = Cross3(basis.fwd, target);
+				const float axisLen = Length3(axis);
+				axis = axisLen > ORIENT_EPS ? Scale3(axis, 1.0f / axisLen) : Vec3{0.0f, 1.0f, 0.0f};   // opposed: +Y fallback
+				const float turn = std::min(angle, cap);
+				basis.fwd = Rotate3(basis.fwd, axis, turn);
+				basis.up = Rotate3(basis.up, axis, turn);
+				Orthonormalize(basis);
+			}
+		}
+	}
+
+	// b: stay upright, rebuilt from the forward alone; roll discarded
+	if (params.stayUpright)
+		basis = MakeBasis(basis.fwd);
+
+	// c: spin about the reprojected local axis, magnitude preserved and written back
+	const float magSq = Dot3(omega, omega);
+	if (magSq > 0.0f) {
+		const float mag = std::sqrt(magSq);
+		if (params.velocityAlign)
+			omega = {0.0f, 0.0f, mag};               // local fwd (0,0,1)
+		else if (params.stayUpright)
+			omega = {0.0f, mag, 0.0f};               // local up (0,1,0)
+		const Vec3 right = Cross3(basis.up, basis.fwd);   // local +X
+		Vec3 axis = Add3(Add3(Scale3(right, omega.x), Scale3(basis.up, omega.y)), Scale3(basis.fwd, omega.z));
+		const float axisLen = Length3(axis);
+		if (axisLen > ORIENT_EPS) {
+			axis = Scale3(axis, 1.0f / axisLen);
+			const float angle = mag * dtS;
+			basis.fwd = Rotate3(basis.fwd, axis, angle);
+			basis.up = Rotate3(basis.up, axis, angle);
+			Orthonormalize(basis);
+		}
+	}
 }
 
 } // namespace KT1::Core::ShotFollower
